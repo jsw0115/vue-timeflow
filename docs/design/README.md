@@ -28,7 +28,7 @@
 | [15-service-topology.md](15-service-topology.md) | 선배 플랫폼·AI 서버·관리자 통계의 서버 구성(DEC-15)과 진행 단계 | 서비스 확장 설계 |
 | [15-service-topology-qna.md](15-service-topology-qna.md) | 15 문서를 정한 질의응답 정리(2026-11-27~28, 질문 6개) | 결정 과정 확인 |
 | [16-mentor-feature-details.md](16-mentor-feature-details.md) | 선배 기능 24개의 세부 기능·상태·규칙(제안, DEC-25~28 반영) | 선배 기능 설계 |
-| [17-admin-console.md](17-admin-console.md) | 관리자 화면 기능, 모니터링 데이터, 관리자 권한(DEC-29~32) | 관리자 화면 설계 |
+| [17-admin-console.md](17-admin-console.md) | 관리자 화면 기능·관리자 권한과 별도 모니터링(DEC-29~32) | 관리자 화면·모니터링 설계 |
 
 ## 적용 원칙
 
