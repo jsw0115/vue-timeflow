@@ -143,7 +143,8 @@ test('사이드바는 커리어를 메인 다음 묶음으로 두고 기존 경�
   assert.match(app, /v-if="canOpenAdmin"[^>]*openAdmin\('\/admin'\)/)
   // 버튼은 서버가 DB에서 읽은 내 역할(/api/auth/me)로 정한다(IMP-021). 콘솔은 들어갈 때 관리자 지표 API로 다시 확인한다
   assert.match(app, /const canOpenAdmin = computed\(\(\) => adminButton\.visible\)/)
-  assert.match(read('frontend/src/features/admin/adminClient.mjs'), /request\('\/api\/auth\/me'\)\)\?\.role === 'ADMIN'/)
+  // S1: 관리자 역할(roles)이 하나라도 있으면 보인다. 예전 서버의 role ADMIN은 최고 관리자로 본다
+  assert.match(read('frontend/src/features/admin/adminClient.mjs'), /hasAdminRole\(rolesOf\(await request\('\/api\/auth\/me'\)\)\)/)
   assert.match(read('frontend/src/AdminApp.vue'), /adminAccess\.state === 'allowed'/)
 })
 

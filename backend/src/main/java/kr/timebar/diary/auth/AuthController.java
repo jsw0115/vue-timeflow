@@ -22,9 +22,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/auth")
 public class AuthController {
     private final AuthService authService;
+    private final UserRepository users;
+    private final UserRoleStore roles;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, UserRepository users, UserRoleStore roles) {
         this.authService = authService;
+        this.users = users;
+        this.roles = roles;
     }
 
     @PostMapping("/signup")
@@ -51,6 +55,8 @@ public class AuthController {
 
     @GetMapping("/me")
     public ApiResponse<MeResponse> me() {
-        return ApiResponse.ok(authService.me(CurrentUser.id()));
+        var me = authService.me(CurrentUser.id());
+        var account = users.findById(me.userId()).orElseThrow();
+        return ApiResponse.ok(me.withRoles(roles.effective(account).stream().map(Enum::name).sorted().toList()));
     }
 }

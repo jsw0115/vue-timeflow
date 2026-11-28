@@ -34,9 +34,9 @@ public class IntegrationController {
     @PostMapping("/billing/cancel")
     public ApiResponse<?> cancel(@RequestBody Map<String,Object> body) { CurrentUser.id(); FeatureInput.keys(body, Set.of("reason")); throw unavailable("구독"); }
     @PostMapping("/admin/billing/{id}/refund")
-    public ApiResponse<?> refund(@PathVariable String id) { admin.requireAdmin(); throw unavailable("환불"); }
+    public ApiResponse<?> refund(@PathVariable String id) { admin.require(kr.timebar.diary.auth.AccountRole.ADMIN_OPS); throw unavailable("환불"); }
     @PostMapping("/admin/billing/{id}/retry")
-    public ApiResponse<?> retry(@PathVariable String id) { admin.requireAdmin(); throw unavailable("결제 재시도"); }
+    public ApiResponse<?> retry(@PathVariable String id) { admin.require(kr.timebar.diary.auth.AccountRole.ADMIN_OPS); throw unavailable("결제 재시도"); }
     @GetMapping("/user/social-accounts")
     public ApiResponse<?> socialAccounts() { CurrentUser.id(); return ApiResponse.ok(List.of()); }
     @PostMapping("/user/social-accounts/{provider}/connect")

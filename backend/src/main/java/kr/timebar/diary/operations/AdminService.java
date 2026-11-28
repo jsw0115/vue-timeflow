@@ -14,61 +14,131 @@ import java.util.*;
 @Service
 @Transactional
 public class AdminService {
+    private static final AccountRole OPS = AccountRole.ADMIN_OPS, REVIEW = AccountRole.ADMIN_MENTOR_REVIEW, CONTENT = AccountRole.ADMIN_CONTENT, SYSTEM = AccountRole.ADMIN_SYSTEM;
     private final UserRepository users;
     private final FeatureStore store;
     private final RefreshTokenRepository tokens;
     private final PasswordEncoder encoder;
     private final PasswordPolicy passwords;
-    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords) {
-        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords;
+    private final UserRoleStore roles;
+    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles) {
+        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles;
     }
+    /** 관리자 역할이 하나라도 있는 활성 계정인지 확인한다(관리자 창 입장·통계). */
     public void requireAdmin() {
         var account = account(CurrentUser.id());
-        if (!account.isActive() || account.getRole() != UserRole.ADMIN) throw new ApiException(ErrorCode.FORBIDDEN);
+        if (!account.isActive() || !AccountRole.hasAdmin(roles.effective(account))) throw new ApiException(ErrorCode.FORBIDDEN);
+    }
+    /**
+     * 허용한 관리자 역할 가운데 하나가 있는지 확인한다. 최고 관리자는 모든 관리자 기능을 쓸 수 있다(S1, 설계 17 3-1절).
+     * 메뉴 숨김은 보안 통제가 아니어서 서버가 요청마다 다시 확인한다.
+     */
+    public Set<AccountRole> require(AccountRole... allowed) {
+        var account = account(CurrentUser.id());
+        var mine = roles.effective(account);
+        if (!account.isActive() || !(mine.contains(AccountRole.SUPER_ADMIN) || Arrays.stream(allowed).anyMatch(mine::contains))) throw new ApiException(ErrorCode.FORBIDDEN);
+        return mine;
     }
     public FeaturePage users(String q, String role, String status, int page, int size) {
-        requireAdmin();
-        if (role != null) UserRole.valueOf(role); if (status != null) UserStatus.valueOf(status);
-        var records = users.findAll().stream().filter(user -> role == null || role.equals(user.getRole().name())).filter(user -> status == null || status.equals(user.getStatus().name())).map(this::userResponse).toList();
+        require(OPS, REVIEW, SYSTEM);
+        AccountRole accountRole = null;
+        if (role != null && !Set.of("USER", "ADMIN").contains(role)) {
+            try { accountRole = AccountRole.valueOf(role); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 역할입니다."); }
+        }
+        if (status != null) { try { UserStatus.valueOf(status); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 상태입니다."); } }
+        var stored = roles.storedByUser(); final AccountRole wanted = accountRole;
+        var records = users.findAll().stream()
+            .filter(user -> status == null || status.equals(user.getStatus().name()))
+            .map(user -> Map.entry(user, UserRoleStore.effective(user, stored.getOrDefault(user.getId(), Set.of()))))
+            .filter(entry -> role == null || (wanted != null ? entry.getValue().contains(wanted) : role.equals(entry.getKey().getRole().name())))
+            .map(entry -> userResponse(entry.getKey(), entry.getValue())).toList();
         return FeaturePage.of(records, null, null, q, null, page, size);
     }
-    public Map<String,Object> getUser(String id) { requireAdmin(); return userResponse(account(id)); }
+    public Map<String,Object> getUser(String id) { require(OPS, REVIEW, SYSTEM); return userResponse(account(id)); }
+    /** 계정 만들기는 최고 관리자만 한다(DEC-51). 역할은 만든 뒤 역할 바꾸기로 준다. */
     public Map<String,Object> createUser(Map<String,Object> body) {
-        requireAdmin(); FeatureInput.keys(body, Set.of("email", "nickname", "password", "role"));
+        require(); FeatureInput.keys(body, Set.of("email", "nickname", "password"));
         String email = FeatureInput.requiredText(body, "email").toLowerCase(Locale.ROOT);
         if (!email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) FeatureInput.fail("이메일을 확인해주세요.");
         String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다.");
         if (users.existsByEmail(email)) throw new ApiException(ErrorCode.DUPLICATE_EMAIL);
         String password = FeatureInput.requiredText(body, "password"); passwords.validateOrThrow(password);
-        UserRole role = body.get("role") == null ? UserRole.USER : UserRole.valueOf(body.get("role").toString());
-        var account = users.save(new UserEntity(email, nickname, encoder.encode(password), role, UserStatus.ACTIVE));
-        audit("USER_CREATE", account.getId(), Map.of("role", role.name())); return userResponse(account);
+        var account = users.save(new UserEntity(email, nickname, encoder.encode(password), UserRole.USER, UserStatus.ACTIVE));
+        audit("USER_CREATE", account.getId(), Map.of()); return userResponse(account);
     }
+    /**
+     * 정지·복구는 운영·CS도, 삭제와 닉네임 변경은 최고 관리자만 한다(DEC-51).
+     * 관리자 역할이 있는 계정은 최고 관리자만 정지·삭제할 수 있다. 자기 계정은 활성 상태를 유지한다.
+     */
     public Map<String,Object> updateUser(String id, Map<String,Object> body) {
-        requireAdmin(); FeatureInput.keys(body, Set.of("nickname", "role", "status"));
-        var account = account(id); UserRole role = body.get("role") == null ? account.getRole() : UserRole.valueOf(body.get("role").toString());
-        UserStatus status = body.get("status") == null ? account.getStatus() : UserStatus.valueOf(body.get("status").toString());
-        if (id.equals(CurrentUser.id()) && (role != UserRole.ADMIN || status != UserStatus.ACTIVE)) throw new ApiException(ErrorCode.CONFLICT, "자신의 관리자 권한과 활성 상태는 유지해야 합니다.");
+        FeatureInput.keys(body, Set.of("nickname", "status"));
+        var account = account(id);
+        UserStatus status = account.getStatus();
+        if (body.get("status") != null) { try { status = UserStatus.valueOf(body.get("status").toString()); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 상태입니다."); } }
+        boolean superOnly = body.get("nickname") != null || status == UserStatus.DELETED;
+        var mine = superOnly ? require() : require(OPS);
+        guardAdminTarget(mine, account);
+        if (id.equals(CurrentUser.id()) && status != UserStatus.ACTIVE) throw new ApiException(ErrorCode.CONFLICT, "자신의 활성 상태는 유지해야 합니다.");
+        if (status != UserStatus.ACTIVE && roles.effective(account).contains(AccountRole.SUPER_ADMIN)) requireOtherSuperAdmin(account);
         if (body.get("nickname") != null) { String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다."); account.changeProfile(nickname); }
-        account.changeAdminState(role, status); revoke(account);
-        audit("USER_UPDATE", id, Map.of("role", role.name(), "status", status.name())); return userResponse(account);
+        account.changeAdminState(account.getRole(), status); revoke(account);
+        audit("USER_UPDATE", id, Map.of("status", status.name())); return userResponse(account);
     }
     public void deleteUser(String id) { updateUser(id, Map.of("status", "DELETED")); }
-    public void logout(String id) { requireAdmin(); var account = account(id); account.invalidateSessions(); revoke(account); audit("FORCE_LOGOUT", id, Map.of()); }
+    public void logout(String id) { var mine = require(OPS); var account = account(id); guardAdminTarget(mine, account); account.invalidateSessions(); revoke(account); audit("FORCE_LOGOUT", id, Map.of()); }
+    /**
+     * 역할 바꾸기(최고 관리자만, DEC-34). S1에서는 관리자 역할만 줄 수 있고 선배·채용 파트너는 줄 수 없다(DEC-52).
+     * 자기 최고 관리자는 뺄 수 없고, 활성 최고 관리자가 한 명은 남아야 한다. 바꾸면 그 계정의 로그인을 모두 끊는다.
+     */
+    public Map<String,Object> updateRoles(String id, Map<String,Object> body) {
+        require(); FeatureInput.keys(body, Set.of("roles"));
+        if (!(body.get("roles") instanceof Collection<?> values)) { FeatureInput.fail("역할 목록이 필요합니다."); return Map.of(); }
+        var account = account(id);
+        if (account.getStatus() == UserStatus.DELETED) throw new ApiException(ErrorCode.CONFLICT, "삭제된 계정에는 역할을 줄 수 없습니다.");
+        var requested = EnumSet.noneOf(AccountRole.class);
+        for (Object value : values) {
+            AccountRole role = null;
+            try { role = AccountRole.valueOf(String.valueOf(value)); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 역할입니다."); }
+            if (!role.isGrantable()) FeatureInput.fail("선배·채용 파트너 역할은 아직 줄 수 없습니다.");
+            requested.add(role);
+        }
+        var before = roles.effective(account);
+        if (id.equals(CurrentUser.id()) && !requested.contains(AccountRole.SUPER_ADMIN)) throw new ApiException(ErrorCode.CONFLICT, "자신의 최고 관리자 역할은 뺄 수 없습니다.");
+        if (before.contains(AccountRole.SUPER_ADMIN) && !requested.contains(AccountRole.SUPER_ADMIN)) requireOtherSuperAdmin(account);
+        // 줄 수 없는 역할(선배 등)이 이미 있으면 그대로 둔다
+        var next = EnumSet.copyOf(requested);
+        roles.stored(id).stream().filter(role -> !role.isGrantable()).forEach(next::add);
+        roles.replace(id, next, CurrentUser.id());
+        account.changeAdminState(AccountRole.hasAdmin(next) ? UserRole.ADMIN : UserRole.USER, account.getStatus()); revoke(account);
+        var added = next.stream().filter(role -> !before.contains(role)).map(Enum::name).sorted().toList();
+        var removed = before.stream().filter(role -> !next.contains(role)).map(Enum::name).sorted().toList();
+        audit("USER_ROLES", id, Map.of("added", added, "removed", removed));
+        return userResponse(account, next);
+    }
+    /** 관리자 역할이 있는 계정의 상태는 최고 관리자만 바꾼다. */
+    private void guardAdminTarget(Set<AccountRole> mine, UserEntity target) {
+        if (!mine.contains(AccountRole.SUPER_ADMIN) && AccountRole.hasAdmin(roles.effective(target))) throw new ApiException(ErrorCode.FORBIDDEN);
+    }
+    private void requireOtherSuperAdmin(UserEntity target) {
+        var stored = roles.storedByUser();
+        boolean other = users.findAll().stream().anyMatch(user -> !user.getId().equals(target.getId()) && user.isActive()
+            && UserRoleStore.effective(user, stored.getOrDefault(user.getId(), Set.of())).contains(AccountRole.SUPER_ADMIN));
+        if (!other) throw new ApiException(ErrorCode.CONFLICT, "활성 최고 관리자가 한 명은 남아야 합니다.");
+    }
 
     public FeaturePage list(FeatureType type, int page, int size, String q) {
-        requireAdmin(); return FeaturePage.of(store.all(FeatureStore.SYSTEM, type), null, null, q, null, page, size);
+        requireFor(type); return FeaturePage.of(store.all(FeatureStore.SYSTEM, type), null, null, q, null, page, size);
     }
     public Map<String,Object> create(FeatureType type, Map<String,Object> body) {
-        requireAdmin(); var row = store.create(FeatureStore.SYSTEM, type, FeatureInput.validate(type, body)); audit(type + "_CREATE", row.get("id").toString(), Map.of()); return row;
+        requireFor(type); var row = store.create(FeatureStore.SYSTEM, type, FeatureInput.validate(type, body)); audit(type + "_CREATE", row.get("id").toString(), Map.of()); return row;
     }
     public Map<String,Object> update(FeatureType type, String id, Map<String,Object> body) {
-        requireAdmin(); var row = store.replace(FeatureStore.SYSTEM, type, id, FeatureInput.version(body), FeatureInput.validate(type, body)); audit(type + "_UPDATE", id, Map.of()); return row;
+        requireFor(type); var row = store.replace(FeatureStore.SYSTEM, type, id, FeatureInput.version(body), FeatureInput.validate(type, body)); audit(type + "_UPDATE", id, Map.of()); return row;
     }
-    public void delete(FeatureType type, String id, long version) { requireAdmin(); store.delete(FeatureStore.SYSTEM, type, id, version); audit(type + "_DELETE", id, Map.of()); }
-    public List<Map<String,Object>> tickets() { requireAdmin(); return store.allOwners(FeatureType.TICKET); }
+    public void delete(FeatureType type, String id, long version) { requireFor(type); store.delete(FeatureStore.SYSTEM, type, id, version); audit(type + "_DELETE", id, Map.of()); }
+    public List<Map<String,Object>> tickets() { require(OPS); return store.allOwners(FeatureType.TICKET); }
     public Map<String,Object> reply(String id, Map<String,Object> body) {
-        requireAdmin(); FeatureInput.keys(body, Set.of("userId", "version", "reply", "status"));
+        require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "reply", "status"));
         String user = FeatureInput.requiredText(body, "userId"), reply = FeatureInput.text(body, "reply");
         if (reply.length() > 20000) FeatureInput.fail("답변은 최대 20000자입니다.");
         FeatureInput.choice(body, "status", "OPEN", "IN_PROGRESS", "ANSWERED", "HOLD");
@@ -82,11 +152,11 @@ public class AdminService {
         requireAdmin(); return Map.of("users", users.count(), "activeUsers", users.findAll().stream().filter(UserEntity::isActive).count(), "tickets", store.allOwners(FeatureType.TICKET).size(), "communities", store.all(FeatureStore.SYSTEM, FeatureType.COMMUNITY).size());
     }
     public Map<String,Object> monitoring() {
-        requireAdmin(); Runtime runtime = Runtime.getRuntime(); return Map.of("uptimeMs", java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime(), "heapUsedBytes", runtime.totalMemory() - runtime.freeMemory(), "heapMaxBytes", runtime.maxMemory(), "processors", runtime.availableProcessors());
+        require(SYSTEM); Runtime runtime = Runtime.getRuntime(); return Map.of("uptimeMs", java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime(), "heapUsedBytes", runtime.totalMemory() - runtime.freeMemory(), "heapMaxBytes", runtime.maxMemory(), "processors", runtime.availableProcessors());
     }
-    public Map<String,Object> settings() { requireAdmin(); return store.optional(FeatureStore.SYSTEM, FeatureType.SETTING, "admin").orElse(Map.of("version", 0, "value", Map.of())); }
+    public Map<String,Object> settings() { require(SYSTEM); return store.optional(FeatureStore.SYSTEM, FeatureType.SETTING, "admin").orElse(Map.of("version", 0, "value", Map.of())); }
     public Map<String,Object> settings(Map<String,Object> body) {
-        requireAdmin(); var data = FeatureInput.validate(FeatureType.SETTING, body);
+        require(SYSTEM); var data = FeatureInput.validate(FeatureType.SETTING, body);
         var current = store.optional(FeatureStore.SYSTEM, FeatureType.SETTING, "admin");
         var row = current.isEmpty() ? store.create(FeatureStore.SYSTEM, FeatureType.SETTING, "admin", data) : store.replace(FeatureStore.SYSTEM, FeatureType.SETTING, "admin", FeatureInput.version(body), data);
         audit("SETTINGS_SAVE", "admin", Map.of()); return row;
@@ -97,7 +167,7 @@ public class AdminService {
      * 신고 기록에 글을 복사하지 않는다. 글이 지워졌으면 postBody는 null이다(PR-10 7-7).
      */
     public List<Map<String,Object>> moderation() {
-        requireAdmin();
+        require(OPS);
         return store.allOwners(FeatureType.MODERATION).stream().map(report -> {
             Map<String,Object> row = new LinkedHashMap<>(report);
             String community = FeatureInput.text(report, "communityId"), post = FeatureInput.text(report, "postId");
@@ -107,7 +177,7 @@ public class AdminService {
         }).toList();
     }
     public Map<String,Object> moderate(String id, Map<String,Object> body) {
-        requireAdmin(); FeatureInput.keys(body, Set.of("userId", "version", "action")); FeatureInput.choice(body, "action", "REMOVE", "IGNORE");
+        require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "action")); FeatureInput.choice(body, "action", "REMOVE", "IGNORE");
         String user = FeatureInput.requiredText(body, "userId"); var report = store.lock(user, FeatureType.MODERATION, id);
         if (((Number)report.get("version")).longValue() != FeatureInput.version(body)) throw new ApiException(ErrorCode.CONFLICT);
         if (report.containsKey("decision")) throw new ApiException(ErrorCode.CONFLICT, "이미 처리한 신고입니다.");
@@ -119,5 +189,21 @@ public class AdminService {
     }
     private void revoke(UserEntity account) { tokens.revokeAllActiveByUserId(account.getId(), LocalDateTime.now(ZoneOffset.UTC)); }
     private UserEntity account(String id) { return users.findById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
-    private Map<String,Object> userResponse(UserEntity user) { return Map.of("id", user.getId(), "name", user.getNickname(), "nickname", user.getNickname(), "email", user.getEmail(), "role", user.getRole().name(), "status", user.getStatus().name(), "createdAt", Objects.toString(user.getCreatedAt(), "")); }
+    /** 감사 로그는 시스템, 콘텐츠는 콘텐츠, 공지는 운영·CS와 콘텐츠가 다룬다. */
+    private void requireFor(FeatureType type) {
+        switch (type) {
+            case AUDIT -> require(SYSTEM);
+            case CONTENT -> require(CONTENT);
+            case NOTICE -> require(OPS, CONTENT);
+            default -> require();
+        }
+    }
+    private Map<String,Object> userResponse(UserEntity user) { return userResponse(user, roles.effective(user)); }
+    private Map<String,Object> userResponse(UserEntity user, Set<AccountRole> accountRoles) {
+        var result = new LinkedHashMap<String,Object>();
+        result.put("id", user.getId()); result.put("name", user.getNickname()); result.put("nickname", user.getNickname()); result.put("email", user.getEmail());
+        result.put("role", user.getRole().name()); result.put("roles", accountRoles.stream().map(Enum::name).sorted().toList());
+        result.put("status", user.getStatus().name()); result.put("createdAt", Objects.toString(user.getCreatedAt(), ""));
+        return result;
+    }
 }

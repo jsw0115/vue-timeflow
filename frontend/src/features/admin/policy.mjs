@@ -1,6 +1,7 @@
 // 관리자 정책 보기(/api/admin/policy)의 값을 화면 문구로 바꾼다(Q-30). 서버가 적용하지 않는 항목은 "지원하지 않음"으로만 보인다.
 
 import { korean } from '../i18n/translate.mjs'
+import { roleLabel } from './adminClient.mjs'
 
 export const loadPolicy = (request) => request('/api/admin/policy')
 
@@ -27,7 +28,6 @@ export function megabytes(bytes) {
 export const UNSUPPORTED_LABELS = {
   adminTwoFactor: '관리자 2단계 인증',
   ipAllowlist: '관리자 IP 허용 목록',
-  operatorRoles: '세부 운영자 역할(최고 관리자·운영자·읽기 전용)',
   signupControl: '신규 가입 막기·초대 가입',
   emailVerification: '이메일 인증 필수',
   dataRetention: '휴지통·감사 로그·첨부파일 자동 보관 기간',
@@ -46,8 +46,8 @@ export function policySections(policy, t = korean) {
       ...off(['signupControl', 'emailVerification']),
     ] },
     { id: 'members', label: '운영자 권한', rows: [
-      { label: '계정 역할', value: (p.roles ?? []).join(' · ') || '—' },
-      ...off(['operatorRoles']),
+      { label: '계정 역할', value: (p.roles ?? []).map((id) => t(id === 'USER' ? '사용자' : roleLabel(id))).join(' · ') || '—' },
+      { label: '최고 관리자가 줄 수 있는 역할', value: (p.grantableRoles ?? []).map((id) => t(roleLabel(id))).join(' · ') || '—' },
     ] },
     { id: 'security', label: '보안', rows: [
       { label: '비밀번호 길이', value: p.password ? t('{min}~{max}자', { min: p.password.minLength, max: p.password.maxLength }) : '—' },

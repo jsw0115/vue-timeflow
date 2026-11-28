@@ -26,11 +26,12 @@ public class FeatureTestConfig {
     @Bean DataSource dataSource() {
         var source = new DriverManagerDataSource("jdbc:h2:mem:features_" + java.util.UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000", "sa", "");
         var jdbc = new JdbcTemplate(source);
-        jdbc.execute("CREATE TABLE users(id VARCHAR(36) PRIMARY KEY)");
+        // 계정 역할 표(V14)가 예전 관리자(users.role=ADMIN)를 옮길 때 읽는 role 열을 둔다
+        jdbc.execute("CREATE TABLE users(id VARCHAR(36) PRIMARY KEY, role VARCHAR(20) NOT NULL DEFAULT 'USER')");
         jdbc.execute("CREATE TABLE planner_item(id BIGINT PRIMARY KEY,date DATE)");
         // 기록 연결(PR-08)이 소유자·삭제 여부를 확인하는 할 일 열만 둔다
         jdbc.execute("CREATE TABLE task(id VARCHAR(26) PRIMARY KEY,user_id VARCHAR(36) NOT NULL,title VARCHAR(200) NOT NULL,d_at TIMESTAMP(6) NULL)");
-        new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V6__frontend_feature_records.sql"), new ClassPathResource("db/workspace/V9__idempotency_key.sql"), new ClassPathResource("db/workspace/V10__record_link.sql"), new ClassPathResource("db/workspace/V11__group_share_level.sql"), new ClassPathResource("db/workspace/V12__challenge_checkin.sql")).execute(source);
+        new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V6__frontend_feature_records.sql"), new ClassPathResource("db/workspace/V9__idempotency_key.sql"), new ClassPathResource("db/workspace/V10__record_link.sql"), new ClassPathResource("db/workspace/V11__group_share_level.sql"), new ClassPathResource("db/workspace/V12__challenge_checkin.sql"), new ClassPathResource("db/workspace/V14__user_roles.sql")).execute(source);
         return source;
     }
     @Bean DataSourceTransactionManager transactionManager(DataSource source) { return new DataSourceTransactionManager(source); }
@@ -59,7 +60,8 @@ public class FeatureTestConfig {
     @Bean kr.timebar.diary.social.ChallengeService challenges(FeatureStore store, JdbcTemplate jdbc, SocialService social, DayPolicy days, UserRepository users) { return new kr.timebar.diary.social.ChallengeService(store, jdbc, social, days, users); }
     @Bean kr.timebar.diary.social.PeopleFinder peopleFinder(UserRepository users, SocialService social) { return new kr.timebar.diary.social.PeopleFinder(users, social); }
     @Bean kr.timebar.diary.records.ContactAccounts contactAccounts(FeatureStore store, kr.timebar.diary.social.PeopleFinder people) { return new kr.timebar.diary.records.ContactAccounts(store, people); }
-    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords) { return new AdminService(users, store, tokens, encoder, passwords); }
+    @Bean UserRoleStore userRoles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
+    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles) { return new AdminService(users, store, tokens, encoder, passwords, roles); }
     @Bean LoginThrottleRepository throttles() { return mock(LoginThrottleRepository.class); }
     @Bean SettingsService settings(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles) { return new SettingsService(store, users, encoder, passwords, tokens, throttles); }
 }

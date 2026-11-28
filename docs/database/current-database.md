@@ -1,8 +1,8 @@
 # 현재 데이터베이스 ERD와 테이블 정의서
 
-작성일 2026-11-22. 수정일 2026-11-22. 상태는 현재 격리 개발 설치의 물리 스키마입니다.
+작성일 2026-11-22. 수정일 2026-11-28(`user_role` 추가, V14). 상태는 현재 격리 개발 설치의 물리 스키마입니다.
 
-MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 31개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 29개이며, 컬럼 232개와 물리 FK 16개를 확인했습니다.
+MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 31개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 29개이며, 컬럼 232개와 물리 FK 16개를 확인했습니다. 2026-11-28에 V14로 `user_role`(컬럼 4개, FK 없음)을 더해 32개 테이블이 되었습니다.
 
 운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.
 
@@ -120,6 +120,10 @@ erDiagram
     task_checklist_item {
         varchar id PK
     }
+    user_role {
+        varchar user_id PK
+        varchar role PK
+    }
     users {
         varchar id PK
     }
@@ -184,6 +188,7 @@ erDiagram
 | [task](#task) | 구형 할 일과 분류 스냅샷 |
 | [task_assignee](#task-assignee) | 할 일별 담당자 후보 |
 | [task_checklist_item](#task-checklist-item) | 할 일 체크리스트와 담당자·낙관적 버전 |
+| [user_role](#user-role) | 계정별 역할(한 계정 여러 역할, S1) |
 | [users](#users) | 통합 사용자 계정과 인증 무효화 버전 |
 
 ## 테이블 정의
@@ -892,6 +897,25 @@ Core·workspace 마이그레이션 이력.
 - `ix_checklist_task_created`. 일반 인덱스 `(task_id, created_at, id)`.
 - `PRIMARY`. 고유 인덱스 `(id)`.
 
+<a id="user-role"></a>
+### `user_role`
+
+계정별 역할. 한 계정이 여러 역할을 가진다(S1, 설계 12 DEC-16·30·34). 모든 계정의 기본인 '사용자'는 행으로 두지 않는다. 값은 `SUPER_ADMIN`, `ADMIN_OPS`, `ADMIN_MENTOR_REVIEW`, `ADMIN_CONTENT`, `ADMIN_SYSTEM`, `MENTOR`, `RECRUITER`이고 `MENTOR`·`RECRUITER`는 아직 주지 않는다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`(격리 설치의 DB 기본값)입니다. `users`(`utf8mb4_unicode_ci`)와 비교 규칙이 달라 두 표를 직접 조인하는 SQL은 비교 규칙을 맞춰야 합니다. 앱 코드는 조인하지 않습니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `user_id` | varchar(36) | NO | NULL | PRI | 계정 ID(`users.id`, FK 없음) |
+| `role` | varchar(30) | NO | NULL | PRI | 역할 이름 |
+| `granted_by` | varchar(36) | YES | NULL | 없음 | 역할을 준 최고 관리자 ID. V14가 옮긴 행은 NULL |
+| `granted_at` | datetime(6) | NO | NULL | 없음 | 역할을 준 UTC 시각 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `PRIMARY`. 고유 인덱스 `(user_id, role)`.
+- `ix_user_role_role`. 일반 인덱스 `(role)`.
+
 <a id="users"></a>
 ### `users`
 
@@ -905,7 +929,7 @@ Core·workspace 마이그레이션 이력.
 | `email` | varchar(255) | NO | NULL | UNI | 로그인 이메일 |
 | `pw_hash` | varchar(255) | NO | NULL | 없음 | 비밀번호 해시 |
 | `nick` | varchar(80) | NO | NULL | 없음 | 닉네임 |
-| `role` | varchar(20) | NO | NULL | 없음 | 권한 또는 참여 역할 |
+| `role` | varchar(20) | NO | NULL | 없음 | 예전 계정 역할(USER·ADMIN). S1부터는 관리자 역할(`user_role`)이 하나라도 있으면 ADMIN으로 맞춘다 |
 | `st` | varchar(20) | NO | NULL | MUL | 도메인 상태 |
 | `tz` | varchar(64) | NO | Asia/Seoul | 없음 | 사용자 시간대 |
 | `email_vfy` | tinyint(1) | NO | 0 | 없음 | 이메일 확인 상태 |

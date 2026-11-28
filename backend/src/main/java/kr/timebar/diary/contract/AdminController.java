@@ -23,6 +23,9 @@ public class AdminController {
     @DeleteMapping("/users/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteUser(@PathVariable String id) { service.deleteUser(id); }
+    /** 역할 바꾸기(최고 관리자만, S1). 본문 {roles: [...]}는 바꾼 뒤의 관리자 역할 전체다. */
+    @PutMapping("/users/{id}/roles")
+    public ApiResponse<?> updateRoles(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(service.updateRoles(id, body)); }
     @PostMapping("/users/{id}/force-logout")
     public ApiResponse<?> logout(@PathVariable String id) { service.logout(id); return ApiResponse.ok(null); }
     @GetMapping("/tickets")

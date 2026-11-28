@@ -62,7 +62,9 @@ class AdminPolicyTest {
                 .andExpect(jsonPath("$.data.login.lockMinutes").value(LoginThrottleEntity.LOCK_MINUTES))
                 .andExpect(jsonPath("$.data.session.accessTtlSeconds").value(600))
                 .andExpect(jsonPath("$.data.uploads.attachmentMaxBytes").value(10 * 1024 * 1024))
-                .andExpect(jsonPath("$.data.roles.length()").value(2))
+                // 계정 역할(S1): USER + 여러 개 가질 수 있는 역할 7개. 지금 줄 수 있는 것은 관리자 역할 5개다
+                .andExpect(jsonPath("$.data.roles.length()").value(8))
+                .andExpect(jsonPath("$.data.grantableRoles.length()").value(5))
                 .andExpect(jsonPath("$.data.unsupported[0]").value("adminTwoFactor"))
                 .andExpect(content().string(not(containsString("never-shown-secret-value"))))
                 .andExpect(content().string(not(containsString("secret"))));

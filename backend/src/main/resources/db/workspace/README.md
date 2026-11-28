@@ -52,3 +52,12 @@ See [actual recovery verification](../../../../../../docs/development/database-r
 연결 종류는 `task`, `schedule`, `actual`이다. 할 일(`task` 표)과 일정·실제 기록(`feature_record`)이 다른 저장소라 FK를 두지 않는다. `RecordLinks`가 쓰기 전에 양쪽이 같은 계정의 기록인지 확인하고, 일정·할 일을 지울 때 그 기록의 연결 행을 같은 트랜잭션에서 지운다. 표를 직접 다루는 코드도 같은 검사를 해야 한다. 기존 `task.event_id`는 구형 `events`용 열이라 연결에 쓰지 않는다.
 
 2026-11-19 이 작업 환경에서 새로 만든 격리 MySQL 8.4에 적용했고 운영에는 적용하지 않았다. 운영 적용 조건은 V7과 같다.
+
+## 계정 역할 추가 V14
+
+`V14__user_roles.sql`은 새 표 `user_role(user_id, role, granted_by, granted_at)`를 만들고, `users.role = 'ADMIN'`인 계정마다 `SUPER_ADMIN` 행을 넣는다(S1, 설계 12 DEC-50). 기본 키 `(user_id, role)`이 같은 역할을 하나로 묶고, `role` 색인으로 역할별 계정을 찾는다. `users` 표는 바꾸지 않는다.
+
+`users.role`은 남겨서 맞춘다. 관리자 역할이 하나라도 있으면 ADMIN, 없으면 USER다. 그래서 JWT의 role과 `/api/admin/**` 1차 차단은 예전 방식을 그대로 쓰고, 세부 역할 검사는 `AdminService.require`가 한다. 역할 행이 하나도 없는데 `users.role = 'ADMIN'`인 계정은 최고 관리자로 본다. V14 뒤에 처음 최고 관리자를 정할 때는 예전처럼 DB에서 `users.role`을 ADMIN으로 바꾼다.
+
+ID 형식·비교 규칙이 위치마다 달라 FK를 두지 않는다. 격리 MySQL에서는 새 표가 DB 기본 비교 규칙(`utf8mb4_0900_ai_ci`)을 받아 `users`(`utf8mb4_unicode_ci`)와 다르다. 앱 코드는 두 표를 조인하지 않는다. 2026-11-28 격리 MySQL 8.4에 적용해 ADMIN 5개가 SUPER_ADMIN 5행으로 옮겨진 것을 확인했고 운영에는 적용하지 않았다. 운영 적용 조건은 V7과 같다(백업, 새 서버와 함께 배포).
+

@@ -127,7 +127,7 @@ public class AuthService {
     @Transactional(readOnly = true)
     public MeResponse me(String userId) {
         UserEntity user = userRepository.findById(userId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        return new MeResponse(user.getId(), user.getEmail(), user.getNickname(), user.getRole().name());
+        return new MeResponse(user.getId(), user.getEmail(), user.getNickname(), user.getRole().name(), java.util.List.of());
     }
 
     private String issueRefreshToken(UserEntity user) {

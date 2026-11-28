@@ -1,4 +1,4 @@
-// 관리자 셸의 서버 권한 확인과 사용자 관리·지표 API를 한곳에 둔다. 권한은 서버 응답으로만 판단한다(PR-10 5단계, UF-117).
+// 관리자 셸의 서버 권한 확인과 사용자 관리·지표·역할 API를 한곳에 둔다. 권한은 서버 응답으로만 판단한다(PR-10 5단계, UF-117, S1 역할 구조).
 
 export const ADMIN_ACCESS_TEXT = {
   signedOut: '관리자 화면은 관리자 계정으로 로그인해야 볼 수 있어요. 로그인한 뒤 다시 열어 주세요.',
@@ -9,13 +9,44 @@ export const ADMIN_ACCESS_TEXT = {
 }
 
 /**
- * 관리자 지표를 불러 권한을 확인한다. 로그인 정보에 적힌 역할은 쓰지 않는다.
- * 돌려주는 state는 allowed·signedOut·forbidden·blocked·error 중 하나다(UT-199).
+ * 계정 역할(S1). 관리자 역할 다섯 가지와 선배·채용 파트너. '사용자'는 모든 계정의 기본이라 목록에 없다.
+ * grantable은 지금 관리자 화면에서 최고 관리자가 줄 수 있는 역할이다(선배는 S2 인증, 채용 파트너는 S5).
+ */
+export const ACCOUNT_ROLES = [
+  { id: 'SUPER_ADMIN', label: '최고 관리자', desc: '모든 관리자 기능과 역할 주고 빼기', admin: true, grantable: true },
+  { id: 'ADMIN_OPS', label: '운영·CS', desc: '사용자 조회·정지·복구, 1:1 문의, 신고, 공지', admin: true, grantable: true },
+  { id: 'ADMIN_MENTOR_REVIEW', label: '선배 심사', desc: '선배 인증 심사(심사 화면은 다음 단계에서 열려요)', admin: true, grantable: true },
+  { id: 'ADMIN_CONTENT', label: '콘텐츠', desc: '콘텐츠·공지', admin: true, grantable: true },
+  { id: 'ADMIN_SYSTEM', label: '시스템', desc: '모니터링, 관리자 설정, 감사 로그', admin: true, grantable: true },
+  { id: 'MENTOR', label: '선배', desc: '선배 인증을 통과하면 받아요(다음 단계)', admin: false, grantable: false },
+  { id: 'RECRUITER', label: '채용 파트너', desc: '공고·스카우트를 열 때 정해요(보류)', admin: false, grantable: false },
+]
+const ROLE_BY_ID = Object.fromEntries(ACCOUNT_ROLES.map((role) => [role.id, role]))
+export const roleLabel = (id) => ROLE_BY_ID[id]?.label ?? id
+
+/** 내 역할 목록. 예전 서버(roles 없음)는 ADMIN을 최고 관리자로 본다(V14가 그렇게 옮긴다). */
+export function rolesOf(me) {
+  if (Array.isArray(me?.roles)) return me.roles.filter((id) => ROLE_BY_ID[id])
+  return me?.role === 'ADMIN' ? ['SUPER_ADMIN'] : []
+}
+export const hasAdminRole = (roles) => (roles ?? []).some((id) => ROLE_BY_ID[id]?.admin)
+/** 허용한 역할 가운데 하나가 있는지. 최고 관리자는 모두 쓸 수 있다. allowed가 비어 있으면 관리자 역할 아무거나다. */
+export function canUse(roles, allowed) {
+  const mine = roles ?? []
+  if (mine.includes('SUPER_ADMIN')) return true
+  if (!allowed?.length) return hasAdminRole(mine)
+  return allowed.some((id) => mine.includes(id))
+}
+
+/**
+ * 관리자 지표를 불러 권한을 확인하고, 메뉴를 거르려고 내 역할(GET /api/auth/me)을 함께 받는다. 로그인 정보에 적힌 역할은 쓰지 않는다.
+ * 돌려주는 state는 allowed·signedOut·forbidden·blocked·error 중 하나다(UT-199). 메뉴를 숨겨도 서버가 요청마다 역할을 다시 확인한다.
  */
 export async function checkAdminAccess(request, signedIn) {
   if (!signedIn) return { state: 'signedOut' }
   try {
-    return { state: 'allowed', metrics: await request('/api/admin/stats') }
+    const metrics = await request('/api/admin/stats')
+    return { state: 'allowed', metrics, roles: rolesOf(await request('/api/auth/me')) }
   } catch (error) {
     if (error?.status === 401) return { state: 'signedOut' }
     if (error?.status === 403) return { state: 'forbidden' }
@@ -32,7 +63,7 @@ export async function checkAdminAccess(request, signedIn) {
 export async function checkAdminRole(request, signedIn) {
   if (!signedIn) return false
   try {
-    return (await request('/api/auth/me'))?.role === 'ADMIN'
+    return hasAdminRole(rolesOf(await request('/api/auth/me')))
   } catch (error) {
     return error?.status === 401 || error?.status === 403 || error?.status === 404 ? false : null
   }
@@ -42,9 +73,10 @@ export async function checkAdminRole(request, signedIn) {
 export const USER_STATUS = { ACTIVE: '활성', SUSPENDED: '정지', DELETED: '삭제됨' }
 export const USER_ROLE = { USER: '일반', ADMIN: '관리자' }
 
-/** 서버 사용자 행을 화면 행으로 바꾼다. */
+/** 서버 사용자 행을 화면 행으로 바꾼다. roles는 계정이 가진 역할(사용자 기본 제외), roleLabels는 그 화면 이름이다. */
 export function toUserRow(row) {
-  return { ...row, state: USER_STATUS[row.status] ?? row.status, roleLabel: USER_ROLE[row.role] ?? row.role, joined: String(row.createdAt ?? '').slice(0, 10) }
+  const roles = rolesOf(row)
+  return { ...row, roles, roleLabels: roles.map(roleLabel), state: USER_STATUS[row.status] ?? row.status, roleLabel: USER_ROLE[row.role] ?? row.role, joined: String(row.createdAt ?? '').slice(0, 10) }
 }
 
 export function adminErrorText(error) {
@@ -72,5 +104,7 @@ export function createAdminClient({ request }) {
     },
     setStatus: (user, status) => request(`/api/admin/users/${q(user.id)}`, { method: 'PUT', body: JSON.stringify({ status }) }),
     forceLogout: (user) => request(`/api/admin/users/${q(user.id)}/force-logout`, { method: 'POST' }),
+    /** 역할 바꾸기(최고 관리자만). roles는 바꾼 뒤의 관리자 역할 전체다. */
+    setRoles: (user, roles) => request(`/api/admin/users/${q(user.id)}/roles`, { method: 'PUT', body: JSON.stringify({ roles }) }),
   }
 }

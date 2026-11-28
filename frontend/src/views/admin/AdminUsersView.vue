@@ -2,11 +2,15 @@
 import { tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
+import Modal from '../../components/Modal.vue'
 import { session } from '../../features/auth/session.js'
-import { adminClient } from '../../features/admin/admin.js'
-import { adminErrorText, toUserRow } from '../../features/admin/adminClient.mjs'
+import { adminAccess, adminClient } from '../../features/admin/admin.js'
+import { ACCOUNT_ROLES, adminErrorText, hasAdminRole, toUserRow } from '../../features/admin/adminClient.mjs'
 
-/** 사용자 관리. 서버 계정 목록을 불러 정지·해제와 강제 로그아웃을 한다. 감사 로그는 서버가 남긴다(PR-10 5단계, UF-117). */
+/**
+ * 사용자 관리. 서버 계정 목록을 불러 정지·해제와 강제 로그아웃을 한다. 감사 로그는 서버가 남긴다(PR-10 5단계, UF-117).
+ * 역할(S1): 계정마다 가진 역할을 보이고, 최고 관리자만 관리자 역할을 바꾼다. 관리자 역할이 있는 계정의 상태는 최고 관리자만 바꾼다.
+ */
 const users = ref([])
 const total = ref(0)
 const status = ref('loading')
@@ -65,6 +69,36 @@ async function act(key, task, done) {
   notice.value = ''
   try { await task(); notice.value = done; await load() } catch (e) { actionError.value = adminErrorText(e) } finally { busy.value = '' }
 }
+const isSuper = computed(() => (adminAccess.roles ?? []).includes('SUPER_ADMIN'))
+/** 이 행의 정지·로그아웃을 내가 할 수 있는지. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다. */
+const canManage = (u) => isSuper.value || !hasAdminRole(u.roles)
+
+// 역할 관리 창(최고 관리자만)
+const editingRoles = ref(null)
+const draftRoles = ref([])
+const roleError = ref('')
+function openRoles(u) {
+  editingRoles.value = u
+  draftRoles.value = u.roles.filter((id) => ACCOUNT_ROLES.find((role) => role.id === id)?.grantable)
+  roleError.value = ''
+}
+function toggleRole(id) {
+  draftRoles.value = draftRoles.value.includes(id) ? draftRoles.value.filter((value) => value !== id) : [...draftRoles.value, id]
+}
+async function saveRoles() {
+  const u = editingRoles.value
+  if (!u || busy.value) return
+  busy.value = 'roles:' + u.id
+  roleError.value = ''
+  notice.value = ''
+  try {
+    await adminClient.setRoles(u, draftRoles.value)
+    notice.value = tr('{name}님의 역할을 바꿨어요. 그 계정은 다시 로그인해야 해요.', { name: u.name })
+    editingRoles.value = null
+    await load()
+  } catch (e) { roleError.value = adminErrorText(e) } finally { busy.value = '' }
+}
+
 function toggleBlock(u) {
   const next = u.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED'
   const label = tr(next === 'SUSPENDED' ? '정지' : '활성')
@@ -106,22 +140,52 @@ function forceLogout(u) {
   </section>
 
   <section v-else class="card list">
-    <div class="list-head" style="grid-template-columns: 1.2fr 1.8fr .8fr 1fr 1.6fr">
-      <span>{{ tr('사용자') }}</span><span>{{ tr('이메일') }}</span><span>{{ tr('상태') }}</span><span>{{ tr('가입일') }}</span><span>{{ tr('관리') }}</span>
+    <div class="list-head" style="grid-template-columns: 1.1fr 1.6fr 1.3fr .8fr 1fr 1.8fr">
+      <span>{{ tr('사용자') }}</span><span>{{ tr('이메일') }}</span><span>{{ tr('역할') }}</span><span>{{ tr('상태') }}</span><span>{{ tr('가입일') }}</span><span>{{ tr('관리') }}</span>
     </div>
-    <div class="row" style="grid-template-columns: 1.2fr 1.8fr .8fr 1fr 1.6fr" v-for="u in visible" :key="u.id">
-      <label>{{ u.name }}<small v-if="u.role === 'ADMIN'" class="tag" style="margin-left: 6px">{{ tr(u.roleLabel) }}</small></label>
+    <div class="row" style="grid-template-columns: 1.1fr 1.6fr 1.3fr .8fr 1fr 1.8fr" v-for="u in visible" :key="u.id">
+      <label>{{ u.name }}</label>
       <span>{{ u.email }}</span>
+      <span class="user-roles"><small v-for="label in u.roleLabels" :key="label" class="tag">{{ tr(label) }}</small><small v-if="!u.roleLabels.length" class="form-note" style="margin: 0">{{ tr('일반') }}</small></span>
       <span class="badge" :class="stateClass(u.status)">{{ tr(u.state) }}</span>
       <span class="figure">{{ u.joined }}</span>
-      <span v-if="u.id === session.userId" class="form-note" style="margin: 0">{{ tr('내 계정') }}</span>
-      <span v-else-if="u.status === 'DELETED'" class="form-note" style="margin: 0">{{ tr('삭제된 계정') }}</span>
-      <span v-else style="display: flex; gap: 6px">
-        <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'status:' + u.id ? 'true' : undefined" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
-        <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'logout:' + u.id ? 'true' : undefined" @click="forceLogout(u)">{{ busy === 'logout:' + u.id ? tr('처리하는 중') : tr('강제 로그아웃') }}</button>
+      <span v-if="u.status === 'DELETED'" class="form-note" style="margin: 0">{{ tr('삭제된 계정') }}</span>
+      <span v-else style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
+        <button v-if="isSuper" class="review" style="margin: 0" :disabled="!!busy" @click="openRoles(u)">{{ tr('역할 관리') }}</button>
+        <template v-if="u.id !== session.userId && canManage(u)">
+          <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'status:' + u.id ? 'true' : undefined" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
+          <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'logout:' + u.id ? 'true' : undefined" @click="forceLogout(u)">{{ busy === 'logout:' + u.id ? tr('처리하는 중') : tr('강제 로그아웃') }}</button>
+        </template>
+        <small v-else-if="u.id === session.userId" class="form-note" style="margin: 0">{{ tr('내 계정') }}</small>
+        <small v-else class="form-note" style="margin: 0">{{ tr('관리자 계정은 최고 관리자만 바꿀 수 있어요') }}</small>
       </span>
     </div>
     <p v-if="!visible.length" class="empty-state" role="status">{{ tr('조건에 맞는 사용자가 없어요. 검색어나 필터를 바꿔 보세요.') }}</p>
   </section>
-  <p class="form-note" style="margin-top: 12px">{{ tr('상태 변경과 강제 로그아웃은 서버 감사 로그에 남아요.') }}{{ total > users.length ? ' ' + tr('지금은 {n}명까지만 보여요.', { n: users.length }) : '' }}</p>
+  <p class="form-note" style="margin-top: 12px">{{ tr('상태 변경, 강제 로그아웃, 역할 변경은 서버 감사 로그에 남아요.') }}{{ total > users.length ? ' ' + tr('지금은 {n}명까지만 보여요.', { n: users.length }) : '' }}</p>
+
+  <Modal v-if="editingRoles" :title="tr('{name}님의 역할', { name: editingRoles.name })" @close="editingRoles = null">
+    <p class="form-note" style="margin: 0 0 8px">{{ tr('모든 계정은 기본으로 사용자예요. 관리자 역할을 고르면 그 메뉴만 쓸 수 있고, 최고 관리자는 모든 메뉴를 써요. 저장하면 그 계정은 다시 로그인해야 해요.') }}</p>
+    <fieldset class="role-options">
+      <legend class="sr-only">{{ tr('역할') }}</legend>
+      <label v-for="role in ACCOUNT_ROLES" :key="role.id" class="task" :class="{ disabled: !role.grantable }">
+        <input type="checkbox" :checked="role.grantable ? draftRoles.includes(role.id) : editingRoles.roles.includes(role.id)" :disabled="!role.grantable || (role.id === 'SUPER_ADMIN' && editingRoles.id === session.userId)" @change="toggleRole(role.id)" />
+        <span><b>{{ tr(role.label) }}</b><small>{{ tr(role.desc) }}</small></span>
+      </label>
+    </fieldset>
+    <p v-if="editingRoles.id === session.userId" class="form-note">{{ tr('자신의 최고 관리자 역할은 뺄 수 없어요.') }}</p>
+    <p v-if="roleError" class="input-field-help" data-state="error" role="alert">{{ tr(roleError) }}</p>
+    <template #footer>
+      <button type="button" class="modal-secondary" @click="editingRoles = null">{{ tr('취소') }}</button>
+      <button type="button" class="primary" :disabled="!!busy" :aria-busy="busy === 'roles:' + editingRoles.id ? 'true' : undefined" @click="saveRoles">{{ busy === 'roles:' + editingRoles.id ? tr('저장하는 중') : tr('역할 저장') }}</button>
+    </template>
+  </Modal>
 </template>
+
+<style scoped>
+.user-roles { display: flex; flex-wrap: wrap; gap: var(--space-xxs); }
+.role-options { display: grid; margin: 0; padding: 0; border: 0; min-width: 0; }
+.role-options .task span { display: grid; gap: var(--space-xxs); }
+.role-options .task small { color: var(--color-muted); font-size: var(--type-caption-size); }
+.role-options .task.disabled { color: var(--color-muted); }
+</style>

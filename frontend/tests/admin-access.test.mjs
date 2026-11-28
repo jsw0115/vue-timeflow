@@ -1,7 +1,7 @@
 // 관리자 셸이 서버 응답으로만 권한을 판단하는지 검사한다(PR-10 5단계, UT-199).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ADMIN_ACCESS_TEXT, checkAdminAccess, toUserRow, adminErrorText, createAdminClient } from '../src/features/admin/adminClient.mjs'
+import { ACCOUNT_ROLES, ADMIN_ACCESS_TEXT, canUse, checkAdminAccess, hasAdminRole, rolesOf, toUserRow, adminErrorText, createAdminClient } from '../src/features/admin/adminClient.mjs'
 
 const failing = (status) => async () => { throw Object.assign(new Error('x'), { status }) }
 
@@ -17,9 +17,13 @@ test('로그아웃 상태는 요청을 보내지 않고 로그인 안내를 보�
   assert.deepEqual(await checkAdminAccess(failing(401), true), { state: 'signedOut' })
 })
 
-test('관리자는 지표를 함께 받고, 연결 실패는 오류 상태다', async () => {
+test('관리자는 지표와 내 역할을 함께 받고, 연결 실패는 오류 상태다', async () => {
   const metrics = { users: 3, activeUsers: 2, tickets: 0, communities: 1 }
-  assert.deepEqual(await checkAdminAccess(async (path) => { assert.equal(path, '/api/admin/stats'); return metrics }, true), { state: 'allowed', metrics })
+  const paths = []
+  const request = async (path) => { paths.push(path); return path === '/api/admin/stats' ? metrics : { role: 'ADMIN', roles: ['ADMIN_CONTENT'] } }
+  assert.deepEqual(await checkAdminAccess(request, true), { state: 'allowed', metrics, roles: ['ADMIN_CONTENT'] })
+  // 지표로 권한을 먼저 확인하고, 메뉴를 거르려고 내 역할을 받는다
+  assert.deepEqual(paths, ['/api/admin/stats', '/api/auth/me'])
   assert.deepEqual(await checkAdminAccess(failing(0), true), { state: 'error' })
   // 운영 프록시가 바깥 요청을 404로 막으면 내부 경로 안내를 보인다
   assert.deepEqual(await checkAdminAccess(failing(404), true), { state: 'blocked' })
@@ -32,6 +36,30 @@ test('사용자 행의 상태·역할을 화면 이름으로 바꾼다', () => {
   assert.equal(row.state, '정지')
   assert.equal(row.roleLabel, '관리자')
   assert.equal(row.joined, '2026-11-20')
+  // 예전 서버(roles 없음)의 ADMIN은 최고 관리자로, 새 서버는 roles를 화면 이름으로 보인다
+  assert.deepEqual(row.roleLabels, ['최고 관리자'])
+  assert.deepEqual(toUserRow({ id: 'u2', name: '이', email: 'b@c.d', role: 'ADMIN', roles: ['ADMIN_CONTENT', 'ADMIN_OPS'], status: 'ACTIVE' }).roleLabels, ['콘텐츠', '운영·CS'])
+  assert.deepEqual(toUserRow({ id: 'u3', name: '박', email: 'c@d.e', role: 'USER', roles: [], status: 'ACTIVE' }).roleLabels, [])
+})
+
+test('S1 역할: 최고 관리자는 모든 메뉴, 다른 관리자 역할은 자기 메뉴만, 일반 사용자는 관리자 메뉴가 없다', () => {
+  assert.equal(canUse(['SUPER_ADMIN'], ['ADMIN_SYSTEM']), true)
+  assert.equal(canUse(['ADMIN_CONTENT'], ['ADMIN_OPS', 'ADMIN_CONTENT']), true)
+  assert.equal(canUse(['ADMIN_CONTENT'], ['ADMIN_OPS']), false)
+  assert.equal(canUse(['ADMIN_CONTENT'], []), true)
+  assert.equal(canUse([], []), false)
+  assert.equal(canUse(['MENTOR'], []), false)
+  assert.deepEqual(rolesOf({ role: 'ADMIN' }), ['SUPER_ADMIN'])
+  assert.deepEqual(rolesOf({ role: 'ADMIN', roles: ['ADMIN_OPS', 'UNKNOWN'] }), ['ADMIN_OPS'])
+  assert.equal(hasAdminRole(['MENTOR']), false)
+  assert.deepEqual(ACCOUNT_ROLES.filter((role) => role.grantable).map((role) => role.id), ['SUPER_ADMIN', 'ADMIN_OPS', 'ADMIN_MENTOR_REVIEW', 'ADMIN_CONTENT', 'ADMIN_SYSTEM'])
+})
+
+test('S1 역할 바꾸기는 바꾼 뒤의 역할 전체를 PUT으로 보낸다', async () => {
+  const calls = []
+  const client = createAdminClient({ request: async (path, init) => { calls.push([path, init.method, JSON.parse(init.body)]); return {} } })
+  await client.setRoles({ id: 'u/1' }, ['ADMIN_OPS'])
+  assert.deepEqual(calls, [['/api/admin/users/u%2F1/roles', 'PUT', { roles: ['ADMIN_OPS'] }]])
 })
 
 test('사용자 목록은 100명이 넘어도 끝 쪽까지 이어 부른다', async () => {

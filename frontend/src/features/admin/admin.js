@@ -6,7 +6,7 @@ import { checkAdminAccess, checkAdminRole, createAdminClient } from './adminClie
 export const adminClient = createAdminClient({ request: apiRequest })
 
 /** 셸이 한 번 확인한 권한 상태. 지표 화면은 확인할 때 받은 지표를 그대로 쓴다. */
-export const adminAccess = reactive({ state: 'checking', metrics: null })
+export const adminAccess = reactive({ state: 'checking', metrics: null, roles: [] })
 let pending = 0
 export async function refreshAdminAccess(signedIn) {
   const ticket = ++pending
@@ -15,6 +15,7 @@ export async function refreshAdminAccess(signedIn) {
   if (ticket !== pending) return
   adminAccess.state = result.state
   adminAccess.metrics = result.metrics ?? null
+  adminAccess.roles = result.roles ?? []
 }
 
 /**
