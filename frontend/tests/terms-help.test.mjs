@@ -20,7 +20,7 @@ test('범례·표 머리글·글양식 필드 이름에 영어 Plan·Actual이�
     assert.doesNotMatch(text, /<i class="swatch actual"><\/i>실제<\/span>/, file)
     assert.doesNotMatch(text, /<span>실제<\/span>/, file)
   }
-  const labels = [...read('store/modeProfiles.js').matchAll(/label: '([^']+)'/g)].map((match) => match[1])
+  const labels = [...read('store/formProfile.js').matchAll(/label: '([^']+)'/g)].map((match) => match[1])
   assert.ok(labels.includes('계획 시간대'))
   for (const label of labels) assert.doesNotMatch(label, /\b(Plan|Actual)\b/, label)
 })

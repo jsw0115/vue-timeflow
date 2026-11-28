@@ -220,7 +220,7 @@ nav button.active::before {
 /* 글자 옆 작은 아이콘: 같은 줄에 세우고 4px 띄운다 */
 .with-icon { display: inline-flex; align-items: center; gap: var(--space-xs); }
 .nav-icon { display: grid; place-items: center; }
-.workspace-chev, .nav-ext { display: grid; place-items: center; }
+.nav-ext { display: grid; place-items: center; }
 
 /* ---------- Screen-reader only ---------- */
 /* 눈으로는 모양(점선·실선)으로 구분하고, 화면 읽기 프로그램에는 같은 뜻을 글자로 알린다. */

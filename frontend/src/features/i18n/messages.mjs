@@ -1,5 +1,5 @@
 // 다국어 1단계(PR-32) 영어 문구. 한국어가 원문이고(DESIGN.md Voice and microcopy), 여기 없는 문구는 한국어 그대로 보인다.
-// 범위: 사이드바·상단 머리글·환경설정 목록·하루 모드 이름. 각 화면 본문과 사용자가 쓴 글은 바꾸지 않는다.
+// 범위: 사이드바·상단 머리글·환경설정 목록. 각 화면 본문과 사용자가 쓴 글은 바꾸지 않는다.
 
 /** 앱 공통 화면 문구. 키는 화면 코드가 쓰는 이름이다. */
 export const SHELL = {
@@ -7,9 +7,6 @@ export const SHELL = {
   skipToContent: { ko: '본문 바로가기', en: 'Skip to main content' },
   sessionEnded: { ko: '로그인이 끝났어요. 지금 보이는 기록은 이 브라우저에 있는 것이에요. 계정 기록을 보려면 다시 로그인해 주세요.', en: "You've been signed out. The records shown now are the ones in this browser. Sign in again to see your account records." },
   close: { ko: '닫기', en: 'Close' },
-  dayMode: { ko: '하루 모드', en: 'Day mode' },
-  chooseDayMode: { ko: '하루 모드 선택', en: 'Choose day mode' },
-  chooseDayModeHelp: { ko: '하루를 보내는 방식을 선택하세요', en: 'Choose how you spend your day' },
   selected: { ko: '선택됨', en: 'Selected' },
   favorites: { ko: '즐겨찾기', en: 'Favorites' },
   editFavorites: { ko: '즐겨찾기 편집', en: 'Edit favorites' },
@@ -116,11 +113,4 @@ export const SETTINGS_EN = {
   data: ['Data', 'Backup, export, import'],
   trash: ['Trash', 'Restore deleted items'],
   support: ['Support', 'Questions and help'],
-}
-
-/** 하루 모드(J·P·B) 표시 이름과 설명. 저장값은 바꾸지 않는다. */
-export const MODES_EN = {
-  J: { name: 'Plan-first', desc: 'You like to plan in detail and follow it' },
-  P: { name: 'Free-form', desc: 'You set the big picture and stay flexible' },
-  B: { name: 'Balanced', desc: 'You mix planning and spontaneity evenly' },
 }

@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { GROUPS_EN, MODES_EN, NAV_EN, SETTINGS_EN, SETTINGS_GROUPS_EN, SHELL } from '../src/features/i18n/messages.mjs'
+import { GROUPS_EN, NAV_EN, SETTINGS_EN, SETTINGS_GROUPS_EN, SHELL } from '../src/features/i18n/messages.mjs'
 import { DEFAULT_LOCALE, LOCALES, cleanLocale, formatDate, formatWon, groupLabel, navName, navTitle, settingLabel, shellText } from '../src/features/i18n/locale.mjs'
 import { createLocaleAccount } from '../src/features/i18n/localeAccount.mjs'
 
@@ -16,15 +16,14 @@ const settingIds = [...settings.matchAll(/\{ id: '([^']+)', label: '/g)].map((m)
 const settingGroups = [...settings.matchAll(/^ {4}label: '([^']+)'/gm)].map((m) => m[1])
 const hangul = /[가-힣]/
 
-test('메뉴·묶음·설정 구역·하루 모드의 영어가 모두 있고 한글이 섞이지 않는다', () => {
+test('메뉴·묶음·설정 구역의 영어가 모두 있고 한글이 섞이지 않는다', () => {
   assert.ok(navPaths.length > 40)
   assert.deepEqual(navPaths.filter((p) => !NAV_EN[p]), [])
   assert.deepEqual(Object.keys(NAV_EN).filter((p) => !navPaths.includes(p)), [])
   assert.deepEqual(navGroupLabels.filter((l) => !GROUPS_EN[l]), [])
   assert.deepEqual(settingIds.filter((id) => !SETTINGS_EN[id]), [])
   assert.deepEqual(settingGroups.filter((l) => !SETTINGS_GROUPS_EN[l]), [])
-  assert.deepEqual(Object.keys(MODES_EN), ['J', 'P', 'B'])
-  const english = [...Object.values(NAV_EN).flat(), ...Object.values(GROUPS_EN), ...Object.values(SETTINGS_EN).flat(), ...Object.values(SETTINGS_GROUPS_EN), ...Object.values(MODES_EN).flatMap((m) => [m.name, m.desc]), ...Object.values(SHELL).map((e) => e.en)]
+  const english = [...Object.values(NAV_EN).flat(), ...Object.values(GROUPS_EN), ...Object.values(SETTINGS_EN).flat(), ...Object.values(SETTINGS_GROUPS_EN), ...Object.values(SHELL).map((e) => e.en)]
   assert.deepEqual(english.filter((text) => !text || hangul.test(text)), [])
 })
 

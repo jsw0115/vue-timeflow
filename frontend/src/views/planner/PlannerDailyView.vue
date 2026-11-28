@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { tasks, events, taskStore, openPostComposer } from '../../store/appState'
 import { eventOccurrences } from '../../utils/recurrence.mjs'
-import { modeState, modeContent } from '../../store/modeProfiles'
+import { PLANNER_REVIEW_PROMPT } from '../../store/formProfile'
 import { dayLabel, cursor, shift, goToday } from '../../store/plannerDate'
 import { plannerReviews } from '../../store/plannerReviews'
 import { localDate } from '../../utils/postValidation.mjs'
@@ -24,10 +24,6 @@ watch(() => route.query.date, value => { if (typeof value === 'string' && /^\d{4
 const view = ref('모두')
 // 보기 값은 그대로 두고 화면 글자만 한국어 용어로 보인다(DESIGN.md 7장 용어: Plan=계획, Actual=실제 기록)
 const VIEWS = [{ id: '모두', label: '모두' }, { id: 'Plan', label: '계획' }, { id: 'Actual', label: '실제 기록' }]
-const content = computed(() => modeContent(modeState.activeMode).planner)
-function order(key) {
-  return content.value.cardOrder[key]
-}
 
 // 기록 제목 기본값. 사용자가 바꿔 저장하는 값이라 화면을 연 때의 본문 언어로 한 번 정한다
 const recordTitle = ref(tr('실제 기록'))
@@ -88,8 +84,8 @@ watch(() => [reviewDate.value, plannerReviews.value.find(item => item.id === rev
 
 <template>
   <!-- 기간 이동·보기 전환은 앱이 그리는 PlannerViewSettings 한 줄에 있다. 타임바(계획·실제 비교)가 넓은 주 열, 할 일·회고가 좁은 보조 열이다 -->
-  <div class="planner planner-day" :class="{ 'tasks-first': order('tasks') < order('timeline') }">
-    <section class="card planner-timebar" :style="{ order: order('timeline') }" aria-labelledby="timebar-title">
+  <div class="planner planner-day">
+    <section class="card planner-timebar" aria-labelledby="timebar-title">
       <div class="head">
         <div><h3 id="timebar-title">{{ tr('오늘의 타임바') }}</h3><p>{{ tr('점선은 계획, 실선은 실제 기록이에요') }}</p></div>
         <div class="segmented-tab" role="group" :aria-label="tr('타임바에 보일 기록')"><button v-for="v in VIEWS" :key="v.id" type="button" :aria-pressed="view === v.id" @click="view = v.id">{{ tr(v.label) }}</button></div>
@@ -152,7 +148,7 @@ watch(() => [reviewDate.value, plannerReviews.value.find(item => item.id === rev
       </section>
     </section>
 
-    <section class="card planner-side" :style="{ order: order('tasks') }" aria-labelledby="day-tasks-title">
+    <section class="card planner-side" aria-labelledby="day-tasks-title">
       <div class="head">
         <div><h3 id="day-tasks-title">{{ tr('오늘의 할 일') }}</h3><p>{{ tr('완료하면 리듬이 기록돼요') }}</p></div>
         <button type="button" class="icon-button" :aria-label="tr('할 일 추가')" :title="tr('할 일 추가')" @click="router.push({ path: '/tasks', query: { new: String(Date.now()) } })">+</button>
@@ -162,7 +158,7 @@ watch(() => [reviewDate.value, plannerReviews.value.find(item => item.id === rev
       <p v-if="taskStore.notice.message" class="input-field-help" data-state="error" role="status">{{ tr(taskStore.notice.message) }}</p>
       <div class="day-review">
         <h3>{{ tr('하루 회고') }}</h3>
-        <p>{{ reviewText || tr(content.reviewPrompt) }}</p>
+        <p>{{ reviewText || tr(PLANNER_REVIEW_PROMPT) }}</p>
         <button type="button" class="button-secondary" @click="openPostComposer('회고', '', { date: reviewDate, body: reviewText })">{{ reviewText ? tr('회고 수정') : tr('회고 작성') }}</button>
       </div>
     </section>
@@ -173,9 +169,8 @@ watch(() => [reviewDate.value, plannerReviews.value.find(item => item.id === rev
 <style scoped>
 /* 계획 블록(플래너 항목)은 일정과 같은 계획 모양이고, 글자 "블록"으로 구분한다(색만으로 구분하지 않음) */
 .plan-block-tag { color: var(--color-muted); font-size: var(--type-caption-size); }
-/* 넓은 열은 타임바, 좁은 열(280~340px)은 할 일·회고. 하루 모드가 할 일을 앞에 두면 열 순서만 바뀐다 */
+/* 넓은 열은 타임바, 좁은 열(280~340px)은 할 일·회고 */
 .planner-day { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); align-items: start; }
-.planner-day.tasks-first { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); }
 .planner-timebar .head { gap: var(--space-lg); flex-wrap: wrap; }
 .record-bar { display: grid; gap: var(--space-sm); margin-top: var(--space-xxl); padding: var(--space-xl); border-radius: var(--radius-md); background: var(--color-surface); }
 .record-bar-label { font-size: var(--type-body-sm-size); font-weight: 600; }
@@ -215,6 +210,6 @@ watch(() => [reviewDate.value, plannerReviews.value.find(item => item.id === rev
 .day-review { display: grid; gap: var(--space-sm); justify-items: start; margin-top: var(--space-xxl); padding-top: var(--space-xl); border-top: 1px solid var(--color-hairline); }
 .day-review h3 { font-size: var(--type-body-size); }
 .day-review p { margin: 0; }
-@media (max-width: 1150px) { .planner-day, .planner-day.tasks-first { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1150px) { .planner-day { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .record-bar { padding: var(--space-lg); } .record-bar-row { flex-direction: column; } .record-bar .record { width: 100%; } }
 </style>

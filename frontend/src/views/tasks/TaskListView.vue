@@ -7,7 +7,6 @@ import Modal from '../../components/Modal.vue'
 import StorageNote from '../../components/StorageNote.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import { contactById } from '../../store/contacts'
-import { modeState, modeMeta, isFieldOn } from '../../store/modeProfiles'
 import { OFFLINE_LABEL } from '../../features/records/syncedCollection.mjs'
 import PageActions from '../../components/PageActions.vue'
 

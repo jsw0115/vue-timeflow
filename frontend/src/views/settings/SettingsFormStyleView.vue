@@ -1,31 +1,22 @@
 <script setup>
+// 글양식(작성 항목)과 홈·통계 포틀릿 구성을 고르는 설정 화면. 하루 모드(J·P·B)는 없앴고 설정은 한 가지다(설계 12 DEC-01).
 import { bodyLocale, tr } from '../../store/locale'
-import { modeText } from '../../features/i18n/locale.mjs'
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { FIELD_CATALOG, modeState, modeMeta, currentVersion, saveNewVersion } from '../../store/modeProfiles'
+import { FIELD_CATALOG, formProfile, currentVersion, saveNewVersion } from '../../store/formProfile'
 import { WIDGET_CATALOG, readLayout, writeLayout, templateFor } from '../../store/dashboard'
 import { STATS_CATALOG, readStatsPortlets, writeStatsPortlets, statsTemplateFor } from '../../store/statsPortlets'
 
 const router = useRouter()
-const modes = ['J', 'P', 'B']
 const domains = Object.keys(FIELD_CATALOG)
 
 const tab = ref('form') // form | screen
-const editingMode = ref(modeState.activeMode)
 const editingDomain = ref('event')
 const draftFields = ref(cloneCurrentFields())
 const justSavedVersion = ref(null)
 
 function cloneCurrentFields() {
-  return JSON.parse(JSON.stringify(currentVersion(editingMode.value).fields))
-}
-function switchMode(m) {
-  editingMode.value = m
-  draftFields.value = cloneCurrentFields()
-  justSavedVersion.value = null
-  homeLayout.value = readLayout(m)
-  statsLayout.value = readStatsPortlets(m)
+  return JSON.parse(JSON.stringify(currentVersion().fields))
 }
 function toggleField(domain, key, locked) {
   if (locked) return
@@ -39,15 +30,13 @@ function isOn(domain, key) {
   return draftFields.value[domain].includes(key)
 }
 const isDirty = computed(
-  () => JSON.stringify(draftFields.value) !== JSON.stringify(currentVersion(editingMode.value).fields),
+  () => JSON.stringify(draftFields.value) !== JSON.stringify(currentVersion().fields),
 )
 function save() {
-  justSavedVersion.value = saveNewVersion(editingMode.value, draftFields.value).version
+  justSavedVersion.value = saveNewVersion(JSON.parse(JSON.stringify(draftFields.value))).version
 }
-const versions = computed(() => [...modeState.profiles[editingMode.value].versions].reverse())
-// 모드 이름·설명과 날짜는 본문 언어로 보인다(PR-32)
-const modeName = (m) => modeText(m, bodyLocale.value, modeMeta(m)).name
-const modeDesc = (m) => modeText(m, bodyLocale.value, modeMeta(m)).desc
+const versions = computed(() => [...formProfile.versions].reverse())
+// 날짜는 본문 언어로 보인다(PR-32)
 function formatDate(iso) {
   return new Date(iso).toLocaleString(bodyLocale.value === 'ko' ? 'ko-KR' : 'en-US', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
@@ -63,19 +52,19 @@ const onCount = computed(() => {
 /* ---------- 화면 구성(포틀릿) ---------- */
 const SIZE_LABEL = { sm: '작게', md: '보통', lg: '크게' } // 화면에는 tr로 옮겨 보인다
 const SIZE_ORDER = ['sm', 'md', 'lg']
-const homeLayout = ref(readLayout(editingMode.value))
-const statsLayout = ref(readStatsPortlets(editingMode.value))
+const homeLayout = ref(readLayout())
+const statsLayout = ref(readStatsPortlets())
 
 function toggleHome(id) {
   const w = homeLayout.value.find((x) => x.id === id)
   if (w) w.visible = !w.visible
-  writeLayout(editingMode.value, homeLayout.value)
+  writeLayout(homeLayout.value)
 }
 function cycleHomeSize(id) {
   const w = homeLayout.value.find((x) => x.id === id)
   if (!w) return
   w.size = SIZE_ORDER[(SIZE_ORDER.indexOf(w.size) + 1) % SIZE_ORDER.length]
-  writeLayout(editingMode.value, homeLayout.value)
+  writeLayout(homeLayout.value)
 }
 function moveHome(id, delta) {
   const i = homeLayout.value.findIndex((x) => x.id === id)
@@ -83,12 +72,12 @@ function moveHome(id, delta) {
   if (i === -1 || j < 0 || j >= homeLayout.value.length) return
   const [item] = homeLayout.value.splice(i, 1)
   homeLayout.value.splice(j, 0, item)
-  writeLayout(editingMode.value, homeLayout.value)
+  writeLayout(homeLayout.value)
 }
 function toggleStats(id) {
   const p = statsLayout.value.find((x) => x.id === id)
   if (p) p.visible = !p.visible
-  writeStatsPortlets(editingMode.value, statsLayout.value)
+  writeStatsPortlets(statsLayout.value)
 }
 function moveStats(id, delta) {
   const i = statsLayout.value.findIndex((x) => x.id === id)
@@ -96,13 +85,13 @@ function moveStats(id, delta) {
   if (i === -1 || j < 0 || j >= statsLayout.value.length) return
   const [item] = statsLayout.value.splice(i, 1)
   statsLayout.value.splice(j, 0, item)
-  writeStatsPortlets(editingMode.value, statsLayout.value)
+  writeStatsPortlets(statsLayout.value)
 }
 function resetScreen() {
-  homeLayout.value = templateFor(editingMode.value)
-  statsLayout.value = statsTemplateFor(editingMode.value)
-  writeLayout(editingMode.value, homeLayout.value)
-  writeStatsPortlets(editingMode.value, statsLayout.value)
+  homeLayout.value = templateFor()
+  statsLayout.value = statsTemplateFor()
+  writeLayout(homeLayout.value)
+  writeStatsPortlets(statsLayout.value)
 }
 const homeOn = computed(() => homeLayout.value.filter((w) => w.visible).length)
 const statsOn = computed(() => statsLayout.value.filter((p) => p.visible).length)
@@ -114,19 +103,9 @@ const statsOn = computed(() => statsLayout.value.filter((p) => p.visible).length
 
     <div class="setting-head">
       <div>
-        <h2>{{ tr('모드별 글양식 · 화면 구성') }}</h2>
-        <p>{{ tr('J/P/B 모드마다 작성 항목과 화면 구성이 달라져요. 기본 템플릿에서 시작해 직접 바꿀 수 있어요.') }}</p>
+        <h2>{{ tr('글양식 · 화면 구성') }}</h2>
+        <p>{{ tr('작성 항목과 홈·통계 화면 구성을 기본 구성에서 시작해 직접 바꿀 수 있어요.') }}</p>
       </div>
-      <span class="badge" :class="editingMode === modeState.activeMode ? 'ok' : ''">
-        {{ editingMode === modeState.activeMode ? tr('현재 사용중인 모드') : tr('다른 모드 편집중') }}
-      </span>
-    </div>
-
-    <div class="mode-picker">
-      <button v-for="m in modes" :key="m" :class="{ selected: editingMode === m }" @click="switchMode(m)">
-        <b>{{ m }}</b>
-        <span>{{ modeName(m) }}<small>{{ modeDesc(m) }}</small></span>
-      </button>
     </div>
 
     <div class="tabs" style="width: fit-content; margin: 20px 0 18px">
@@ -155,7 +134,7 @@ const statsOn = computed(() => statsLayout.value.filter((p) => p.visible).length
           <span>
             <b>{{ tr(f.label) }}</b>
             <small v-if="f.locked">{{ tr('항상 표시되는 필수 항목이에요') }}</small>
-            <small v-else>{{ tr('{mode} 작성 화면에 이 항목을 보여줘요', { mode: modeName(editingMode) }) }}</small>
+            <small v-else>{{ tr('작성 화면에 이 항목을 보여줘요') }}</small>
           </span>
           <button
             type="button"
@@ -172,13 +151,13 @@ const statsOn = computed(() => statsLayout.value.filter((p) => p.visible).length
       </div>
 
       <div class="form-style-save">
-        <button class="primary" :disabled="!isDirty" @click="save">{{ tr('이 모드에 새 버전으로 저장') }}</button>
+        <button class="primary" :disabled="!isDirty" @click="save">{{ tr('새 버전으로 저장') }}</button>
         <span v-if="justSavedVersion" class="badge new">{{ tr('v{n}로 저장했어요 · 이제부터 새 글에 적용돼요', { n: justSavedVersion }) }}</span>
         <span v-else-if="isDirty" class="badge warn">{{ tr('저장하지 않은 변경사항이 있어요') }}</span>
       </div>
 
       <div class="version-history">
-        <h3>{{ tr('{mode} 버전 기록', { mode: modeName(editingMode) }) }}</h3>
+        <h3>{{ tr('버전 기록') }}</h3>
         <div class="version-item" v-for="(v, i) in versions" :key="v.version">
           <div class="version-item-head">
             <b>v{{ v.version }}</b>
@@ -195,10 +174,8 @@ const statsOn = computed(() => statsLayout.value.filter((p) => p.visible).length
     <!-- ============ 화면 구성 ============ -->
     <template v-else>
       <div class="callout">
-        <b>{{ tr('모드마다 화면이 다르게 시작해요') }}</b>
-        <p>
-          {{ tr('계획 중심(J)은 계획·진척 지표를 촘촘히, 자유 기록(P)은 지금 할 것만 크게, 균형(B)은 그 중간으로 기본 구성이 잡혀 있어요. 아래에서 바꾸면') }} <b>{{ tr('이 모드에만') }}</b> {{ tr('저장되고, 다른 모드 구성은 그대로 남아요.') }}
-        </p>
+        <b>{{ tr('홈·통계 화면 구성') }}</b>
+        <p>{{ tr('홈과 통계 화면에 보일 포틀릿과 순서를 고르세요. 기본 구성으로 언제든 되돌릴 수 있어요.') }}</p>
       </div>
 
       <div class="section-label">{{ tr('홈 포틀릿 · {n}개 표시중', { n: homeOn }) }}</div>
@@ -228,7 +205,7 @@ const statsOn = computed(() => statsLayout.value.filter((p) => p.visible).length
       </div>
 
       <div class="form-style-save">
-        <button class="review" style="margin: 0" @click="resetScreen">{{ tr('{mode} 기본 구성으로 되돌리기', { mode: modeName(editingMode) }) }}</button>
+        <button class="review" style="margin: 0" @click="resetScreen">{{ tr('기본 구성으로 되돌리기') }}</button>
         <span class="badge">{{ tr('바꾸는 즉시 저장돼요') }}</span>
       </div>
     </template>

@@ -1,6 +1,6 @@
 <script setup>
 import { bodyLocale, tr, unit } from '../../store/locale'
-import { formatDate, modeText } from '../../features/i18n/locale.mjs'
+import { formatDate } from '../../features/i18n/locale.mjs'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -20,7 +20,7 @@ import { routineError } from '../../utils/postValidation.mjs'
 import Modal from '../../components/Modal.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
-import { modeState, modeMeta, isFieldOn } from '../../store/modeProfiles'
+import { currentVersion } from '../../store/formProfile'
 import PageActions from '../../components/PageActions.vue'
 
 const route = useRoute()
@@ -92,10 +92,10 @@ const draft = ref(emptyDraft())
 function emptyDraft() {
   return { startDate: localDate(), recurrence: makeRecurrence({ frequency: 'weekly', weekdays: [0,1,2,3,4,5,6] }), title: '', time: '19:00', duration: 30, reminderMinutes: 10, body: '', category: '건강', days: [0, 1, 2, 3, 4, 5, 6], goalCount: 1, goalUnit: '회', notify: true }
 }
-// 수정 창을 연 순간의 모드로 필드를 고정한다(UF-133). 열려 있는 동안 하루 모드가 바뀌어도 입력 항목이 그대로다
-const formMode = ref(modeState.activeMode)
+// 수정 창을 연 순간의 글양식으로 필드를 고정한다. 열려 있는 동안 설정에서 글양식을 바꿔도 입력 항목이 그대로다
+const formFields = ref([...(currentVersion().fields.routine ?? [])])
 function on(key) {
-  return isFieldOn(formMode.value, 'routine', key)
+  return formFields.value.includes(key)
 }
 function openModal() { openPostComposer('루틴') }
 function openEdit(r) {
@@ -116,7 +116,7 @@ function openEdit(r) {
     goalUnit: r.goal?.unit ?? '회',
     notify: r.notify !== false,
   }
-  formMode.value = modeState.activeMode
+  formFields.value = [...(currentVersion().fields.routine ?? [])]
   showModal.value = true
 }
 watch(() => route.query.new, (v) => { if (v) openModal() }, { immediate: true })
@@ -339,7 +339,6 @@ function removeRoutine(r) {
   </section>
 
   <Modal v-if="showModal" :title="editingId ? tr('루틴 수정') : tr('새 루틴 만들기')" :edit-resource="editingId ? 'routine:' + editingId : ''" wide @close="showModal = false">
-    <p class="form-note" style="margin: 0 0 4px">{{ tr('{mode} 글양식이 적용돼요', { mode: modeText(formMode, bodyLocale, modeMeta(formMode)).name }) }}</p>
     <label>{{ tr('루틴 이름') }}<input v-model="draft.title" :placeholder="tr('예: 저녁 러닝 30분')" autofocus /></label>
     <div class="form-row">
       <label style="flex: 1">{{ tr('시작 시간') }}<input v-model="draft.time" type="time" /></label>

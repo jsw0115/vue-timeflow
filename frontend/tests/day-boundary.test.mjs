@@ -31,9 +31,9 @@ test('UT-148: 서머타임 날은 25시간·23시간이고 이웃한 날과 빈�
   } finally { process.env.TZ = previous }
 })
 
-test('프로필 저장은 하루 시작·시간대와 함께 이미 있는 소개·모드를 보내 지워지지 않게 한다', () => {
+test('프로필 저장은 하루 시작·시간대와 함께 이미 있는 소개를 보내 지워지지 않게 하고, 없앤 하루 모드는 보내지 않는다', () => {
   const profile = { nickname: '지수', timeZone: 'Asia/Seoul', extra: { intro: '안녕하세요', mode: 'P', dayStartHour: 0 } }
-  assert.deepEqual(profileBody(profile, { timeZone: 'Asia/Seoul', dayStartHour: 4 }), { nickname: '지수', timeZone: 'Asia/Seoul', dayStartHour: 4, intro: '안녕하세요', mode: 'P' })
+  assert.deepEqual(profileBody(profile, { timeZone: 'Asia/Seoul', dayStartHour: 4 }), { nickname: '지수', timeZone: 'Asia/Seoul', dayStartHour: 4, intro: '안녕하세요' })
   assert.deepEqual(profileBody({ nickname: '지수', extra: {} }, { timeZone: 'UTC', dayStartHour: 0 }), { nickname: '지수', timeZone: 'UTC', dayStartHour: 0 })
 })
 

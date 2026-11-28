@@ -19,14 +19,14 @@ const EXTRA_PROFILES = {
 }
 
 const PROFILE_DETAIL = {
-  박민준: { intro: '아침형 개발자 · 러닝 3년차', streak: 42, mode: 'J', joined: '2025.03' },
-  이서연: { intro: '기록으로 하루를 정리하는 기획자', streak: 28, mode: 'B', joined: '2025.06' },
-  최지우: { intro: '주 3회 독서 인증중', streak: 12, mode: 'P', joined: '2026.01' },
-  아빠: { intro: '가족 일정 담당', streak: 5, mode: 'B', joined: '2025.11' },
-  이현우: { intro: '', streak: 0, mode: 'P', joined: '2026.02' },
-  김지수: { intro: '기록으로 팀의 리듬을 만드는 프로덕트 엔지니어', streak: 61, mode: 'J', joined: '2025.01' },
-  한소율: { intro: '홈트 3개월차', streak: 9, mode: 'P', joined: '2026.03' },
-  정우진: { intro: '주말 등산러', streak: 3, mode: 'P', joined: '2026.04' },
+  박민준: { intro: '아침형 개발자 · 러닝 3년차', streak: 42, joined: '2025.03' },
+  이서연: { intro: '기록으로 하루를 정리하는 기획자', streak: 28, joined: '2025.06' },
+  최지우: { intro: '주 3회 독서 인증중', streak: 12, joined: '2026.01' },
+  아빠: { intro: '가족 일정 담당', streak: 5, joined: '2025.11' },
+  이현우: { intro: '', streak: 0, joined: '2026.02' },
+  김지수: { intro: '기록으로 팀의 리듬을 만드는 프로덕트 엔지니어', streak: 61, joined: '2025.01' },
+  한소율: { intro: '홈트 3개월차', streak: 9, joined: '2026.03' },
+  정우진: { intro: '주말 등산러', streak: 3, joined: '2026.04' },
 }
 
 /** 이름으로 프로필을 찾는다 — 주소록에 있으면 그 정보를, 없으면 보조 표를 쓴다 */
@@ -42,7 +42,6 @@ export function profileOf(name) {
     favorite: contact?.favorite ?? false,
     intro: detail.intro ?? '',
     streak: detail.streak ?? 0,
-    mode: detail.mode ?? 'B',
     joined: detail.joined ?? '-',
     blocked: contact ? isBlocked(contact.id) : false,
     groups: contact ? groups.value.filter((g) => g.memberIds.includes(contact.id)).map((g) => g.title) : [],

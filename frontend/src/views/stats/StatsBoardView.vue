@@ -1,6 +1,6 @@
 <script setup>
 import { bodyLocale, tr, unit as unitText } from '../../store/locale'
-import { formatDate, modeText } from '../../features/i18n/locale.mjs'
+import { formatDate } from '../../features/i18n/locale.mjs'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { appearance } from '../../store/appearance'
@@ -15,7 +15,6 @@ import {
   moveStatsPortlet,
   resetStatsPortlets,
 } from '../../store/statsPortlets'
-import { modeState, modeMeta } from '../../store/modeProfiles'
 import PageActions from '../../components/PageActions.vue'
 
 /**
@@ -107,7 +106,7 @@ const focusPath = FOCUS_TREND.map((v, i) => (i * 100) / (FOCUS_TREND.length - 1)
       <button v-for="r in RANGES" :key="r" :class="{ selected: range === r }" @click="range = r">{{ tr(r) }}</button>
     </div>
     <span class="form-note" style="margin: 0">
-      {{ tr('{mode} 기본 구성 · 포틀릿 {n}개', { mode: modeText(modeState.activeMode, bodyLocale, modeMeta(modeState.activeMode)).name, n: visible.length }) }}
+      {{ tr('포틀릿 {n}개', { n: visible.length }) }}
     </span>
     <PageActions><button class="primary" @click="showConfig = true">{{ tr('포틀릿 구성') }}</button></PageActions>
   </div>
@@ -228,7 +227,7 @@ const focusPath = FOCUS_TREND.map((v, i) => (i * 100) / (FOCUS_TREND.length - 1)
 
   <Modal v-if="showConfig" :title="tr('포틀릿 구성')" wide @close="showConfig = false">
     <p class="form-note" style="margin-top: 0">
-      {{ tr('지금은 {mode} 기준이에요. 여기서 바꾼 구성은 이 모드에만 저장되고, 다른 모드는 그대로 유지돼요.', { mode: modeText(modeState.activeMode, bodyLocale, modeMeta(modeState.activeMode)).name }) }}
+      {{ tr('여기서 바꾼 구성은 이 브라우저에 저장돼요.') }}
     </p>
     <div class="portlet-config">
       <div v-for="(p, i) in statsState.portlets" :key="p.id" class="portlet-row">
@@ -244,7 +243,7 @@ const focusPath = FOCUS_TREND.map((v, i) => (i * 100) / (FOCUS_TREND.length - 1)
 
     <template #footer>
       <div class="form-row">
-      <button class="review" style="margin: 0" @click="resetStatsPortlets">{{ tr('모드 기본값으로 되돌리기') }}</button>
+      <button class="review" style="margin: 0" @click="resetStatsPortlets">{{ tr('기본 구성으로 되돌리기') }}</button>
       <button class="primary" style="flex: 1" @click="showConfig = false">{{ tr('완료') }}</button>
           </div>
     </template>

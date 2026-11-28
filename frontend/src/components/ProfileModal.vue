@@ -2,10 +2,8 @@
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Modal from './Modal.vue'
-import { tr, bodyLocale, unit } from '../store/locale'
-import { modeText } from '../features/i18n/locale.mjs'
+import { tr, unit } from '../store/locale'
 import { profileModal, profileOf, closeProfile, blockFromProfile } from '../store/people'
-import { modeMeta } from '../store/modeProfiles'
 
 /** 어느 화면에서든 이름 옆 ⓘ를 누르면 뜨는 공통 프로필 모달 */
 const router = useRouter()
@@ -37,9 +35,8 @@ function onChat() {
       <span v-if="p.blocked" class="badge danger">{{ tr('차단됨') }}</span>
     </div>
 
-    <div class="metrics" style="--metric-cols: 3; margin: 16px 0">
+    <div class="metrics" style="--metric-cols: 2; margin: 16px 0">
       <article><span>{{ tr('연속 기록') }}</span><b class="figure">{{ p.streak }}<small>{{ unit('일', p.streak) }}</small></b></article>
-      <article><span>{{ tr('사용 모드') }}</span><b class="figure" style="font-size: 1.0625rem">{{ p.mode }}</b><small>{{ modeText(p.mode, bodyLocale, modeMeta(p.mode)).name }}</small></article>
       <article><span>{{ tr('가입') }}</span><b class="figure" style="font-size: 1.0625rem">{{ p.joined }}</b></article>
     </div>
 

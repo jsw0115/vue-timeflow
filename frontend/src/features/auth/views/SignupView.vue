@@ -1,5 +1,5 @@
 <script setup>
-// 회원가입: POST /api/auth/signup으로 계정을 만들고, 같은 정보로 바로 로그인한 뒤 하루 모드 고르기(온보딩)로 간다.
+// 회원가입: POST /api/auth/signup으로 계정을 만들고, 같은 정보로 바로 로그인한 뒤 시작 구성 고르기(온보딩)로 간다.
 // 동의는 서버 SignupRequest처럼 이용약관·개인정보 처리방침을 따로 받는다(예전에는 체크 하나로 둘 다 보냈다).
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'

@@ -1,5 +1,5 @@
 // 다국어 1단계(PR-32): 표시 언어 값, 문구 고르기, 날짜·숫자·통화 형식. 서버 SettingsService.LOCALES와 같은 값만 쓴다.
-import { GROUPS_EN, MODES_EN, NAV_EN, SETTINGS_EN, SETTINGS_GROUPS_EN, SHELL } from './messages.mjs'
+import { GROUPS_EN, NAV_EN, SETTINGS_EN, SETTINGS_GROUPS_EN, SHELL } from './messages.mjs'
 
 export const LOCALES = [
   { id: 'ko', label: '한국어', tag: 'ko-KR' },
@@ -23,7 +23,6 @@ export const navTitle = (item, locale) => (locale === 'en' && NAV_EN[item.path]?
 export const settingsGroupLabel = (label, locale) => (locale === 'en' && SETTINGS_GROUPS_EN[label]) || label
 export const settingLabel = (item, locale) => (locale === 'en' && SETTINGS_EN[item.id]?.[0]) || item.label
 export const settingDesc = (item, locale) => (locale === 'en' && SETTINGS_EN[item.id]?.[1]) || item.desc || ''
-export const modeText = (mode, locale, korean) => (locale === 'en' && MODES_EN[mode]) || korean
 
 /** 날짜. timeZone을 주면 그 시간대 기준이다. 잘못된 값이면 빈 문자열이다. */
 export function formatDate(value, locale, options = { dateStyle: 'full' }) {

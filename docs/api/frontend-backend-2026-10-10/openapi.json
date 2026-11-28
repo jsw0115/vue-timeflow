@@ -35466,11 +35466,8 @@
                   },
                   "mode": {
                     "type": "string",
-                    "enum": [
-                      "J",
-                      "P",
-                      "B"
-                    ]
+                    "deprecated": true,
+                    "description": "없앤 하루 모드 값(설계 12 DEC-01). 예전 앱이 보내도 실패하지 않게 받지만 검사·저장하지 않는다."
                   },
                   "dayStartHour": {
                     "type": "integer",
@@ -55412,14 +55409,6 @@
               "intro": {
                 "type": "string",
                 "maxLength": 200
-              },
-              "mode": {
-                "type": "string",
-                "enum": [
-                  "J",
-                  "P",
-                  "B"
-                ]
               },
               "dayStartHour": {
                 "type": "integer",

@@ -8,7 +8,7 @@ import { appearance } from '../../store/appearance'
 import { tasks, routines, events, openPostComposer, toggle, toggleRoutine, isRoutineToday, routineStore } from '../../store/appState'
 import { localDate } from '../../utils/postValidation.mjs'
 import { eventOccurrences } from '../../utils/recurrence.mjs'
-import { modeState, modeContent } from '../../store/modeProfiles'
+import { HOME_CONTENT } from '../../store/formProfile'
 import { dashboardState, WIDGET_CATALOG, cycleSize, toggleVisible, moveWidget, resetLayout } from '../../store/dashboard'
 import QuickCapture from '../../components/QuickCapture.vue'
 import { session } from '../../features/auth/session.js'
@@ -80,7 +80,7 @@ const godlifeScore = computed(() => {
   return Math.round(routinePart + taskPart)
 })
 
-const content = computed(() => modeContent(modeState.activeMode).home)
+const content = HOME_CONTENT
 
 // 점수 숨기기(UF-136)를 켜면 갓생 점수 위젯을 빼고 보인다. 저장된 배치는 바꾸지 않는다
 const visibleWidgets = computed(() => dashboardState.layout.filter((w) => w.visible && !(appearance.hideScores && w.id === 'godlifeScore')))

@@ -21,13 +21,13 @@ const writeJson = (key, value) => { try { localStorage.setItem(key, JSON.stringi
 export const startPreset = reactive({ category: readJson(CATEGORY_KEY), undo: readJson(UNDO_KEY), status: 'idle', message: '' })
 
 /** 지금 구성. 미리 보기와 되돌리기 기록에 쓴다. */
-export function currentStart(mode) {
-  return { favorites: [...navFavorites.paths], collapsed: [...collapsedGroups], layout: readLayout(mode), goal: careerGoal.goal }
+export function currentStart() {
+  return { favorites: [...navFavorites.paths], collapsed: [...collapsedGroups], layout: readLayout(), goal: careerGoal.goal }
 }
 
-/** 즐겨찾기·묶음 접힘·홈 위젯(mode)을 직접 바꾼 적이 있는지. 있으면 화면이 "구성도 맞추기"를 기본으로 끄고 둔다(UT-230). */
-export function hasManualStart(mode) {
-  return navFavorites.paths.length > 0 || collapsedGroups.size > 0 || JSON.stringify(readLayout(mode)) !== JSON.stringify(templateFor(mode))
+/** 즐겨찾기·묶음 접힘·홈 위젯을 직접 바꾼 적이 있는지. 있으면 화면이 "구성도 맞추기"를 기본으로 끄고 둔다(UT-230). */
+export function hasManualStart() {
+  return navFavorites.paths.length > 0 || collapsedGroups.size > 0 || JSON.stringify(readLayout()) !== JSON.stringify(templateFor())
 }
 
 export function planStart({ category, goal }) {
@@ -35,14 +35,14 @@ export function planStart({ category, goal }) {
 }
 
 /**
- * 커리어 목표를 먼저 저장하고, 저장되면 applyLayout일 때만 즐겨찾기·묶음 접힘·홈 위젯(mode의 배치)을 바꾼다.
+ * 커리어 목표를 먼저 저장하고, 저장되면 applyLayout일 때만 즐겨찾기·묶음 접힘·홈 위젯 배치를 바꾼다.
  * 목표 저장이 실패하면 아무것도 바꾸지 않는다.
  */
-export async function applyStart({ category, goal, mode, applyLayout }) {
+export async function applyStart({ category, goal, applyLayout }) {
   const clean = goalFor(category, goal)
   writeJson(CATEGORY_KEY, category)
   startPreset.category = category
-  const before = currentStart(mode)
+  const before = currentStart()
   startPreset.status = 'saving'; startPreset.message = ''
   if (!(await chooseCareerGoal(clean))) {
     Object.assign(startPreset, { status: 'failed', message: careerGoal.message })
@@ -50,11 +50,11 @@ export async function applyStart({ category, goal, mode, applyLayout }) {
   }
   if (applyLayout) {
     const plan = planStart({ category, goal: clean })
-    const undo = { ...before, mode, at: new Date().toISOString() }
+    const undo = { ...before, at: new Date().toISOString() }
     writeJson(UNDO_KEY, undo); startPreset.undo = undo
     navFavorites.paths = plan.favorites
     replaceCollapsedGroups(foldableGroups())
-    writeLayout(mode, arrangeWidgets(readLayout(mode), plan.widgets))
+    writeLayout(arrangeWidgets(readLayout(), plan.widgets))
   }
   Object.assign(startPreset, { status: 'saved', message: applyLayout ? '커리어 목표를 저장하고 메뉴·홈 위젯 구성을 바꿨어요.' : '커리어 목표를 저장했어요. 메뉴·홈 위젯은 그대로 뒀어요.' })
   return true
@@ -69,7 +69,7 @@ export async function undoStart() {
   if (!undo) return false
   navFavorites.paths = undo.favorites
   replaceCollapsedGroups(undo.collapsed)
-  writeLayout(undo.mode, undo.layout)
+  writeLayout(undo.layout)
   let goalNote = ''
   if (undo.goal && undo.goal !== careerGoal.goal) {
     if (!(await chooseCareerGoal(undo.goal))) goalNote = ' 커리어 목표는 되돌리지 못했어요.'

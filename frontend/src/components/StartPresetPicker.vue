@@ -1,18 +1,16 @@
 <script setup>
 // 목적별 시작 구성 고르기(PR-23 UF-130, Q-34). 분류 → 그 분류의 커리어 목표 후보 → 적용 전 미리 보기 순서다. 저장은 부모가 store/startPreset으로 한다.
 import { bodyLocale, tr } from '../store/locale'
-import { groupLabel, modeText, navName } from '../features/i18n/locale.mjs'
+import { groupLabel, navName } from '../features/i18n/locale.mjs'
 import { goalText } from '../features/i18n/careerMessages.mjs'
 import { computed, useId, watch } from 'vue'
 import { CAREER_GOALS } from '../features/career/careerModel.mjs'
 import { CATEGORIES, categoryOf, goalFor, startDiff } from '../features/start/startPresets.mjs'
 import { WIDGET_CATALOG } from '../store/dashboard'
-import { modeMeta } from '../store/modeProfiles'
 import { pinnableMenus } from '../store/navFavorites'
 import { currentStart, foldableGroups, planStart } from '../store/startPreset'
 import { MAX_FAVORITES } from '../features/nav/favorites.mjs'
 
-const props = defineProps({ mode: { type: String, required: true } })
 const category = defineModel('category', { type: String, required: true })
 const goal = defineModel('goal', { type: String, required: true })
 const applyLayout = defineModel('applyLayout', { type: Boolean, default: false })
@@ -22,12 +20,12 @@ const goals = computed(() => categoryOf(category.value).goals.map((g) => CAREER_
 // 분류를 바꿔 지금 목표가 후보에 없으면 그 분류의 첫 후보로 맞춘다
 watch(category, (value) => { goal.value = goalFor(value, goal.value) })
 
-// 메뉴·묶음·위젯·모드 이름은 본문 언어로 보인다(PR-32)
+// 메뉴·묶음·위젯 이름은 본문 언어로 보인다(PR-32)
 const menuName = (path) => { const item = pinnableMenus().find((entry) => entry.path === path); return item ? navName(item, bodyLocale.value) : path }
 const widgetName = (w) => (WIDGET_CATALOG[w]?.title ? tr(WIDGET_CATALOG[w].title) : w)
 const plan = computed(() => planStart({ category: category.value, goal: goal.value }))
 const diff = computed(() => {
-  const now = currentStart(props.mode)
+  const now = currentStart()
   return startDiff(now, plan.value, { groups: foldableGroups() })
 })
 </script>
@@ -60,7 +58,7 @@ const diff = computed(() => {
         <li>{{ tr('즐겨찾기(이 순서로): {names}', { names: plan.favorites.map(menuName).join(', ') }) }}</li>
         <li v-if="diff.dropped.length">{{ tr('즐겨찾기 한도({max}개)를 넘어 빠지는 메뉴: {names}', { max: MAX_FAVORITES, names: diff.dropped.map(menuName).join(', ') }) }}</li>
         <li v-if="diff.folded.length">{{ tr('접는 메뉴 묶음: {names}. 묶음 제목을 누르면 다시 펼쳐져요.', { names: diff.folded.map((label) => groupLabel(label, bodyLocale)).join(', ') }) }}</li>
-        <li>{{ tr('홈 위젯({mode})에서 앞에 둘 위젯: {names}', { mode: modeText(mode, bodyLocale, modeMeta(mode)).name, names: plan.widgets.map(widgetName).join(', ') }) }}<template v-if="diff.turnedOn.length"> · {{ tr('새로 켜는 위젯: {names}', { names: diff.turnedOn.map(widgetName).join(', ') }) }}</template></li>
+        <li>{{ tr('홈 위젯에서 앞에 둘 위젯: {names}', { names: plan.widgets.map(widgetName).join(', ') }) }}<template v-if="diff.turnedOn.length"> · {{ tr('새로 켜는 위젯: {names}', { names: diff.turnedOn.map(widgetName).join(', ') }) }}</template></li>
         <li>{{ tr('숨기거나 지우는 메뉴, 끄는 위젯은 없어요. 적용한 뒤 환경설정에서 이전 구성으로 되돌릴 수 있어요.') }}</li>
       </ul>
       <p v-else class="input-field-help">{{ tr('커리어 목표만 저장하고, 메뉴 즐겨찾기·묶음 접힘·홈 위젯은 지금 그대로 둬요.') }}</p>

@@ -15,10 +15,9 @@ import { createSaveState } from '../features/records/saveState.mjs'
 import { MOODS } from '../utils/mood.mjs'
 import { NOTIFY_OPTIONS } from '../store/ddays'
 import { contacts, isBlocked } from '../store/contacts'
-import { modeState, modeMeta, isFieldOn } from '../store/modeProfiles'
+import { currentVersion } from '../store/formProfile'
 import { WIKI_SPACES, wiki } from '../store/wiki'
-import { bodyLocale, tr } from '../store/locale'
-import { modeText } from '../features/i18n/locale.mjs'
+import { tr } from '../store/locale'
 
 const kind = ref(kinds.includes(composerKind.value) ? composerKind.value : '일정')
 const router = useRouter()
@@ -39,11 +38,10 @@ const categories = computed(() => kind.value === '머니로그' ? ['식비', '�
 const workTypes = WORK_TYPES
 watch(composerKind, value => { if (kinds.includes(value)) kind.value = value })
 watch(kind, async () => { saving.reset(); await nextTick(); formRoot.value?.closest('.modal-body')?.scrollTo({ top: 0 }) })
-// 작성 창을 연 순간의 모드로 필드를 고정한다. 그 사이 하루 모드가 바뀌어도(요일별 모드, UF-133) 열린 초안은 그대로다
-const composeMode = modeState.activeMode
-// 모드 이름은 본문 언어로 보인다. 종류·분류·상태 같은 값은 한국어로 저장하고 글자만 옮긴다(option의 value를 한국어로 고정)
-const modeName = (mode) => modeText(mode, bodyLocale.value, modeMeta(mode)).name
-function on(section, field) { return isFieldOn(composeMode, section, field) }
+// 작성 창을 연 순간의 글양식으로 필드를 고정한다. 그 사이 설정에서 글양식을 바꿔도 열린 초안은 그대로다.
+// 종류·분류·상태 같은 값은 한국어로 저장하고 글자만 옮긴다(option의 value를 한국어로 고정)
+const composeFields = JSON.parse(JSON.stringify(currentVersion().fields))
+function on(section, field) { return (composeFields[section] ?? []).includes(field) }
 function toggleValue(list, value) { const index = list.indexOf(value); if (index < 0) list.push(value); else list.splice(index, 1) }
 function setHalf() {
   if (draft.value.type !== '반차') return
@@ -74,7 +72,7 @@ async function save() {
       <label class="composer-kind-select" :for="tabsId + '-kind'">{{ tr('작성 종류') }}<select :id="tabsId + '-kind'" v-model="kind"><option v-for="option in kinds" :key="option" :value="option">{{ tr(option) }}</option></select></label>
     </template>
     <form ref="formRoot" :id="formId" :aria-label="tr('{kind} 작성', { kind: tr(kind) })" @submit.prevent="save">
-      <p class="form-note">{{ tr('{mode} 글양식 · 종류를 바꿔도 작성 중인 내용이 유지돼요.', { mode: modeName(composeMode) }) }}<template v-if="modeState.activeMode !== composeMode"> {{ tr('하루 모드가 {mode}으로 바뀌었지만, 이 글은 처음 열었을 때의 양식을 그대로 써요.', { mode: modeName(modeState.activeMode) }) }}</template></p>
+      <p class="form-note">{{ tr('종류를 바꿔도 작성 중인 내용이 유지돼요.') }}</p>
       <label v-if="kind !== '회고'">{{ tr('제목') }}<input v-model="draft.title" required maxlength="200" :placeholder="tr('무엇을 남기고 싶으세요?')" :aria-invalid="saving.state.field === 'title' ? 'true' : undefined" :aria-describedby="saving.state.field === 'title' ? formId + '-title-error' : undefined" /><span v-if="saving.state.field === 'title'" :id="formId + '-title-error'" class="input-field-help" data-state="error">{{ tr(saving.state.fieldMessage) }}</span></label>
       <EventDateFields v-if="kind === '일정'" :draft="draft" />
       <RepeatSettings v-if="kind === '일정'" v-model="draft.recurrence" :start-date="draft.startDate" />

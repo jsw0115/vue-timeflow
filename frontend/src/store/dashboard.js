@@ -1,7 +1,8 @@
 import { reactive, watch } from 'vue'
-import { modeState } from './modeProfiles.js'
 
-const STORAGE_PREFIX = 'timeflow.dashboard.v2.'
+const STORAGE_KEY = 'timeflow.dashboard.v3'
+/** 하루 모드(J·P·B)별로 저장하던 예전 키. 이어 쓰지 않고 기본 배치로 시작한다(설계 12 DEC-01) */
+const LEGACY_KEYS = ['timeflow.dashboard.v2.J', 'timeflow.dashboard.v2.P', 'timeflow.dashboard.v2.B']
 const SIZE_ORDER = ['sm', 'md', 'lg']
 
 export const WIDGET_CATALOG = {
@@ -23,42 +24,9 @@ export const WIDGET_CATALOG = {
 }
 
 /**
- * 모드별 기본 포틀릿 템플릿.
- * J형은 계획·진척 위주로 촘촘하게, P형은 지금 할 것만 크게,
- * B형은 계획과 여백을 절반씩 보여준다. 사용자가 바꾸면 모드별로 따로 저장된다.
+ * 홈 위젯 기본 배치. 예전 '균형(B)' 모드의 값이다(DEC-01). 사용자가 바꾸면 이 브라우저에 저장한다.
  */
-export const MODE_LAYOUTS = {
-  J: [
-    { id: 'events', size: 'lg', visible: true },
-    { id: 'career', size: 'md', visible: true },
-    { id: 'tasksProgress', size: 'sm', visible: true },
-    { id: 'routineRate', size: 'sm', visible: true },
-    { id: 'eventsCount', size: 'sm', visible: true },
-    { id: 'routine', size: 'md', visible: true },
-    { id: 'dday', size: 'md', visible: true },
-    { id: 'focusTime', size: 'sm', visible: true },
-    { id: 'planVsActual', size: 'md', visible: true },
-    { id: 'weekdayBar', size: 'md', visible: false },
-    { id: 'categoryDonut', size: 'md', visible: false },
-    { id: 'streak', size: 'sm', visible: false },
-    { id: 'godlifeScore', size: 'sm', visible: false },
-  ],
-  P: [
-    { id: 'routine', size: 'lg', visible: true },
-    { id: 'career', size: 'md', visible: true },
-    { id: 'events', size: 'md', visible: true },
-    { id: 'focusTime', size: 'sm', visible: true },
-    { id: 'dday', size: 'sm', visible: true },
-    { id: 'tasksProgress', size: 'sm', visible: false },
-    { id: 'routineRate', size: 'sm', visible: false },
-    { id: 'eventsCount', size: 'sm', visible: false },
-    { id: 'streak', size: 'sm', visible: true },
-    { id: 'godlifeScore', size: 'sm', visible: false },
-    { id: 'categoryDonut', size: 'md', visible: false },
-    { id: 'weekdayBar', size: 'md', visible: false },
-    { id: 'planVsActual', size: 'md', visible: false },
-  ],
-  B: [
+export const DEFAULT_LAYOUT = [
     { id: 'events', size: 'lg', visible: true },
     { id: 'career', size: 'md', visible: true },
     { id: 'routine', size: 'md', visible: true },
@@ -72,26 +40,22 @@ export const MODE_LAYOUTS = {
     { id: 'streak', size: 'sm', visible: false },
     { id: 'weekdayBar', size: 'md', visible: false },
     { id: 'planVsActual', size: 'md', visible: false },
-  ],
+]
+
+export function templateFor() {
+  return DEFAULT_LAYOUT.map((w) => ({ ...w }))
 }
 
-export function templateFor(mode) {
-  return (MODE_LAYOUTS[mode] ?? MODE_LAYOUTS.B).map((w) => ({ ...w }))
-}
-
-function storageKey(mode) {
-  return STORAGE_PREFIX + mode
-}
-
-function loadLayout(mode) {
+function loadLayout() {
   try {
-    const raw = localStorage.getItem(storageKey(mode))
+    for (const key of LEGACY_KEYS) localStorage.removeItem(key)
+    const raw = localStorage.getItem(STORAGE_KEY)
     const parsed = raw ? JSON.parse(raw) : null
     if (!Array.isArray(parsed)) return null
-    // 카탈로그에 없는(구버전) 위젯 id는 걸러내고, 새로 추가된 위젯은 모드 템플릿 값으로 보충한다
+    // 카탈로그에 없는(구버전) 위젯 id는 걸러내고, 새로 추가된 위젯은 기본 배치 값으로 보충한다
     const known = parsed.filter((w) => WIDGET_CATALOG[w.id])
     if (!known.length) return null
-    const missing = templateFor(mode).filter((d) => !known.some((w) => w.id === d.id))
+    const missing = templateFor().filter((d) => !known.some((w) => w.id === d.id))
     return [...known, ...missing]
   } catch {
     return null
@@ -99,14 +63,13 @@ function loadLayout(mode) {
 }
 
 export const dashboardState = reactive({
-  mode: modeState.activeMode,
-  layout: loadLayout(modeState.activeMode) ?? templateFor(modeState.activeMode),
+  layout: loadLayout() ?? templateFor(),
   editing: false,
 })
 
 function persist() {
   try {
-    localStorage.setItem(storageKey(dashboardState.mode), JSON.stringify(dashboardState.layout))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(dashboardState.layout))
   } catch {
     // localStorage를 쓸 수 없는 환경 — 세션 내 상태만 유지
   }
@@ -114,17 +77,8 @@ function persist() {
 
 watch(() => dashboardState.layout, persist, { deep: true })
 
-// 모드를 바꾸면 그 모드의 사용자 설정(없으면 기본 템플릿)으로 화면 구성이 통째로 바뀐다
-watch(
-  () => modeState.activeMode,
-  (mode) => {
-    dashboardState.mode = mode
-    dashboardState.layout = loadLayout(mode) ?? templateFor(mode)
-  },
-)
-
 export function resetLayout() {
-  dashboardState.layout = templateFor(dashboardState.mode)
+  dashboardState.layout = templateFor()
 }
 
 export function cycleSize(id) {
@@ -147,9 +101,9 @@ export function moveWidget(fromId, toId) {
   list.splice(toIndex, 0, item)
 }
 
-/** 지금 레이아웃이 모드 기본값과 같은지 — 설정 화면에서 "기본값 사용중" 표시에 쓴다 */
+/** 지금 레이아웃이 기본 배치와 같은지 — 설정 화면에서 "기본값 사용중" 표시에 쓴다 */
 export function isTemplateDefault() {
-  const t = templateFor(dashboardState.mode)
+  const t = templateFor()
   if (t.length !== dashboardState.layout.length) return false
   return t.every((w, i) => {
     const cur = dashboardState.layout[i]
@@ -157,20 +111,10 @@ export function isTemplateDefault() {
   })
 }
 
-/** 활성 모드가 아닌 모드의 구성도 설정 화면에서 편집할 수 있게 하는 헬퍼 */
-export function readLayout(mode) {
-  if (mode === dashboardState.mode) return dashboardState.layout.map((w) => ({ ...w }))
-  return loadLayout(mode) ?? templateFor(mode)
+/** 설정 화면에서 홈 위젯 배치를 읽고 쓰는 헬퍼 */
+export function readLayout() {
+  return dashboardState.layout.map((w) => ({ ...w }))
 }
-export function writeLayout(mode, layout) {
-  const next = layout.map((w) => ({ ...w }))
-  if (mode === dashboardState.mode) {
-    dashboardState.layout = next
-    return
-  }
-  try {
-    localStorage.setItem(storageKey(mode), JSON.stringify(next))
-  } catch {
-    // 저장할 수 없는 환경 — 무시한다
-  }
+export function writeLayout(layout) {
+  dashboardState.layout = layout.map((w) => ({ ...w }))
 }

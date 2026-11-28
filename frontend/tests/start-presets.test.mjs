@@ -44,7 +44,7 @@ test('즐겨찾기는 목표 메뉴 → 분류 메뉴 → 지금 즐겨찾기 �
 })
 
 test('위젯은 고른 것만 앞으로 옮겨 켜고, 나머지는 순서·크기·표시 여부를 그대로 둔다', () => {
-  const layout = templateFor('J')
+  const layout = templateFor()
   const next = arrangeWidgets(layout, ['dday', 'streak', 'nope'])
   assert.deepEqual(next.slice(0, 2).map((w) => [w.id, w.visible]), [['dday', true], ['streak', true]])
   assert.deepEqual(next.slice(2), layout.filter((w) => !['dday', 'streak'].includes(w.id)))
@@ -63,30 +63,30 @@ test('UT-230 구성 맞추기를 끄면 목표만 저장하고 메뉴·위젯은
   initNavFavorites(groups)
   assert.deepEqual(foldableGroups(), ['커리어', '기록', '업무·프로젝트'])
   navFavorites.paths = ['/money']
-  assert.equal(hasManualStart('J'), true)
-  const before = { favorites: [...navFavorites.paths], collapsed: [...collapsedGroups], layout: readLayout('J') }
+  assert.equal(hasManualStart(), true)
+  const before = { favorites: [...navFavorites.paths], collapsed: [...collapsedGroups], layout: readLayout() }
 
-  assert.equal(await applyStart({ category: 'worker', goal: 'job-changer', mode: 'J', applyLayout: false }), true)
+  assert.equal(await applyStart({ category: 'worker', goal: 'job-changer', applyLayout: false }), true)
   assert.equal(careerGoal.goal, 'job-changer')
-  assert.deepEqual({ favorites: [...navFavorites.paths], collapsed: [...collapsedGroups], layout: readLayout('J') }, before)
+  assert.deepEqual({ favorites: [...navFavorites.paths], collapsed: [...collapsedGroups], layout: readLayout() }, before)
   assert.equal(startPreset.undo, null)
 
-  assert.equal(await applyStart({ category: 'worker', goal: 'employee', mode: 'J', applyLayout: true }), true)
+  assert.equal(await applyStart({ category: 'worker', goal: 'employee', applyLayout: true }), true)
   assert.equal(careerGoal.goal, 'employee')
   assert.deepEqual(navFavorites.paths, ['/events', '/routines', '/work/wbs', '/work/wiki', '/career/activities', '/tasks', '/work', '/money'])
   assert.deepEqual([...collapsedGroups], ['커리어', '기록', '업무·프로젝트'])
-  assert.deepEqual(readLayout('J').slice(0, 3).map((w) => w.id), ['events', 'routine', 'career'])
+  assert.deepEqual(readLayout().slice(0, 3).map((w) => w.id), ['events', 'routine', 'career'])
 
   assert.equal(await undoStart(), true)
-  assert.deepEqual({ favorites: [...navFavorites.paths], collapsed: [...collapsedGroups], layout: readLayout('J') }, before)
+  assert.deepEqual({ favorites: [...navFavorites.paths], collapsed: [...collapsedGroups], layout: readLayout() }, before)
   assert.equal(careerGoal.goal, 'job-changer')
   assert.equal(startPreset.undo, null)
 })
 
 test('온보딩·환경설정은 같은 고르기 화면을 쓰고, 묶음 버튼은 펼침 상태를 알리며 메인 묶음은 접지 않는다', () => {
   const onboarding = read('views/auth/OnboardingView.vue')
-  assert.match(onboarding, /<StartPresetPicker v-model:category="category" v-model:goal="goal" v-model:apply-layout="applyLayout" :mode="mode" \/>/)
-  assert.match(onboarding, /const applyLayout = ref\(!hasManualStart\(mode\.value\)\)/)
+  assert.match(onboarding, /<StartPresetPicker v-model:category="category" v-model:goal="goal" v-model:apply-layout="applyLayout" \/>/)
+  assert.match(onboarding, /const applyLayout = ref\(!hasManualStart\(\)\)/)
   const env = read('views/settings/SettingsEnvView.vue')
   assert.match(env, /<StartPresetPicker v-model:category="startCategory"/)
   assert.match(env, /const startApplyLayout = ref\(false\)/)

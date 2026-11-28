@@ -17,13 +17,12 @@ export function dayRange(date, startHour = 0) {
   return { start: +start, end: +end }
 }
 
-/** 프로필 PUT은 보낸 키로 추가 정보를 통째로 바꾼다. 이미 있는 소개·모드를 함께 보내 지워지지 않게 한다. */
+/** 프로필 PUT은 보낸 키로 추가 정보를 통째로 바꾼다. 이미 있는 소개를 함께 보내 지워지지 않게 한다. 하루 모드는 없앴다(설계 12 DEC-01). */
 export function profileBody(profile, { timeZone, dayStartHour }) {
   const extra = profile.extra ?? {}
   return {
     nickname: profile.nickname, timeZone, dayStartHour,
     ...(extra.intro != null ? { intro: extra.intro } : {}),
-    ...(extra.mode != null ? { mode: extra.mode } : {}),
   }
 }
 

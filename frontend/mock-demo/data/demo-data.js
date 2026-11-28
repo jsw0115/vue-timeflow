@@ -1,6 +1,6 @@
 export const demo = {
   date: '2026년 9월 20일 토요일',
-  profile: { name: '지수', mode: 'Balance' },
+  profile: { name: '지수' },
   summary: [
     { label: '오늘 일정', value: '3', detail: '다음: 디자인 싱크 · 11:00' },
     { label: '할 일 진행', value: '4 / 7', detail: '완료율 57%' },

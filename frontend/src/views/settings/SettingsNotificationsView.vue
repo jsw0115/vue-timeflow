@@ -1,8 +1,7 @@
 <script setup>
 import { bodyLocale, tr } from '../../store/locale'
-import { modeText } from '../../features/i18n/locale.mjs'
 import { computed, ref } from 'vue'
-import { modeState, modeMeta, modeContent } from '../../store/modeProfiles'
+import { NOTIFICATION_DEFAULTS } from '../../store/formProfile'
 import { session } from '../../features/auth/session.js'
 import DueReminderSettings from '../../components/DueReminderSettings.vue'
 
@@ -53,7 +52,7 @@ const KAKAO_TEMPLATES = [
 ]
 const kakaoTemplates = ref({ dday: true, event: true, approval: false })
 
-const defaults = modeContent(modeState.activeMode).notifications.defaults
+const defaults = NOTIFICATION_DEFAULTS
 const categories = ref([
   { title: '일정 리마인더', on: defaults['일정 리마인더'] ?? true },
   { title: '루틴 리마인더', on: defaults['루틴 리마인더'] ?? true },
@@ -139,7 +138,6 @@ function save() {
     </div>
     <div class="section-label">
       {{ tr('카테고리별 알림') }} <span class="badge new">{{ tr('보충 반영 · SET-004-F03') }}</span>
-      <span class="form-note">{{ tr('{mode} 추천 기본값이 적용돼 있어요', { mode: modeText(modeState.activeMode, bodyLocale, modeMeta(modeState.activeMode)).name }) }}</span>
     </div>
     <div class="trow" v-for="c in categories" :key="c.title"><b>{{ tr(c.title) }}</b><button type="button" role="switch" class="toggle" :aria-label="tr('{name} 알림', { name: tr(c.title) })" :aria-checked="c.on" :class="{ on: c.on }" @click="c.on = !c.on"><em></em></button></div>
     <div class="section-label">{{ tr('방해 금지') }}</div>

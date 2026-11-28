@@ -1,11 +1,11 @@
 import { reactive, watch } from 'vue'
-import { modeState } from './modeProfiles'
 
 /**
- * 통계 화면 포틀릿 — 종류를 늘리고, 사용자가 직접 켜고 끄고 순서를 바꿀 수 있게 한다.
- * 대시보드와 마찬가지로 J/P/B 모드별 기본 템플릿을 두고, 변경하면 모드별로 저장한다.
+ * 통계 화면 포틀릿 — 종류를 늘리고, 사용자가 직접 켜고 끄고 순서를 바꿀 수 있게 한다. 바꾼 구성은 이 브라우저에 저장한다.
  */
-const STORAGE_PREFIX = 'timeflow.statsPortlets.v1.'
+const STORAGE_KEY = 'timeflow.statsPortlets.v2'
+/** 하루 모드(J·P·B)별로 저장하던 예전 키. 이어 쓰지 않고 기본 구성으로 시작한다(설계 12 DEC-01) */
+const LEGACY_KEYS = ['timeflow.statsPortlets.v1.J', 'timeflow.statsPortlets.v1.P', 'timeflow.statsPortlets.v1.B']
 
 export const STATS_CATALOG = {
   summary: { title: '한눈에 보기', desc: '총 기록 시간·달성률·연속일', kind: 'metric' },
@@ -20,17 +20,11 @@ export const STATS_CATALOG = {
   godlifeScore: { title: '갓생 점수', desc: '루틴·집중·기록을 합친 종합 점수', kind: 'metric' },
 }
 
-export const MODE_STATS_LAYOUTS = {
-  // J형: 수치와 계획 대비 실적 위주
-  J: ['summary', 'planVsActual', 'taskThroughput', 'weekdayBar', 'routineRate', 'categoryDonut'],
-  // P형: 부담 적은 회고형 지표 위주
-  P: ['summary', 'categoryDonut', 'focusTrend', 'streak'],
-  // B형: 균형
-  B: ['summary', 'categoryDonut', 'planVsActual', 'weekdayBar', 'streak', 'godlifeScore'],
-}
+/** 처음 보이는 포틀릿. 예전 '균형(B)' 모드의 값이다(DEC-01) */
+export const DEFAULT_STATS = ['summary', 'categoryDonut', 'planVsActual', 'weekdayBar', 'streak', 'godlifeScore']
 
-export function statsTemplateFor(mode) {
-  const on = MODE_STATS_LAYOUTS[mode] ?? MODE_STATS_LAYOUTS.B
+export function statsTemplateFor() {
+  const on = DEFAULT_STATS
   return [
     ...on.map((id) => ({ id, visible: true })),
     ...Object.keys(STATS_CATALOG)
@@ -39,17 +33,15 @@ export function statsTemplateFor(mode) {
   ]
 }
 
-function key(mode) {
-  return STORAGE_PREFIX + mode
-}
-function load(mode) {
+function load() {
   try {
-    const raw = localStorage.getItem(key(mode))
+    for (const key of LEGACY_KEYS) localStorage.removeItem(key)
+    const raw = localStorage.getItem(STORAGE_KEY)
     const parsed = raw ? JSON.parse(raw) : null
     if (!Array.isArray(parsed)) return null
     const known = parsed.filter((p) => STATS_CATALOG[p.id])
     if (!known.length) return null
-    const missing = statsTemplateFor(mode).filter((t) => !known.some((k) => k.id === t.id))
+    const missing = statsTemplateFor().filter((t) => !known.some((k) => k.id === t.id))
     return [...known, ...missing]
   } catch {
     return null
@@ -57,8 +49,7 @@ function load(mode) {
 }
 
 export const statsState = reactive({
-  mode: modeState.activeMode,
-  portlets: load(modeState.activeMode) ?? statsTemplateFor(modeState.activeMode),
+  portlets: load() ?? statsTemplateFor(),
   editing: false,
 })
 
@@ -66,20 +57,12 @@ watch(
   () => statsState.portlets,
   (val) => {
     try {
-      localStorage.setItem(key(statsState.mode), JSON.stringify(val))
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(val))
     } catch {
       // 저장할 수 없는 환경 — 세션 내 상태만 유지
     }
   },
   { deep: true },
-)
-
-watch(
-  () => modeState.activeMode,
-  (mode) => {
-    statsState.mode = mode
-    statsState.portlets = load(mode) ?? statsTemplateFor(mode)
-  },
 )
 
 export function toggleStatsPortlet(id) {
@@ -95,23 +78,13 @@ export function moveStatsPortlet(id, delta) {
   list.splice(j, 0, item)
 }
 export function resetStatsPortlets() {
-  statsState.portlets = statsTemplateFor(statsState.mode)
+  statsState.portlets = statsTemplateFor()
 }
 
-/** 활성 모드가 아닌 모드의 통계 구성도 설정 화면에서 편집할 수 있게 하는 헬퍼 */
-export function readStatsPortlets(mode) {
-  if (mode === statsState.mode) return statsState.portlets.map((p) => ({ ...p }))
-  return load(mode) ?? statsTemplateFor(mode)
+/** 설정 화면에서 통계 포틀릿 구성을 읽고 쓰는 헬퍼 */
+export function readStatsPortlets() {
+  return statsState.portlets.map((p) => ({ ...p }))
 }
-export function writeStatsPortlets(mode, portlets) {
-  const next = portlets.map((p) => ({ ...p }))
-  if (mode === statsState.mode) {
-    statsState.portlets = next
-    return
-  }
-  try {
-    localStorage.setItem(key(mode), JSON.stringify(next))
-  } catch {
-    // 저장할 수 없는 환경 — 무시한다
-  }
+export function writeStatsPortlets(portlets) {
+  statsState.portlets = portlets.map((p) => ({ ...p }))
 }

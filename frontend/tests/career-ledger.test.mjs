@@ -160,13 +160,13 @@ test('지원 달력은 월요일 시작 주로 만들고 마감·면접을 날�
   assert.deepEqual([shiftMonth('2026-01', -1), shiftMonth('2026-12', 1)], ['2025-12', '2027-01'])
 })
 
-test('지원 관리에 달력 보기가 있고 홈에는 커리어 요약 위젯이 모든 모드 기본 배치에 있다', async () => {
+test('지원 관리에 달력 보기가 있고 홈에는 커리어 요약 위젯이 기본 배치에 있다', async () => {
   assert.match(read('frontend/src/views/career/JobApplicationsView.vue'), /view === 'calendar'/)
-  const { WIDGET_CATALOG, MODE_LAYOUTS } = await import('../src/store/dashboard.js').catch(() => ({}))
+  const { WIDGET_CATALOG, DEFAULT_LAYOUT } = await import('../src/store/dashboard.js').catch(() => ({}))
   // dashboard.js는 브라우저 저장소를 쓰므로 Node에서 읽히지 않으면 원문으로 확인한다
   if (WIDGET_CATALOG) {
     assert.ok(WIDGET_CATALOG.career)
-    for (const mode of Object.keys(MODE_LAYOUTS)) assert.ok(MODE_LAYOUTS[mode].some((w) => w.id === 'career' && w.visible))
+    assert.ok(DEFAULT_LAYOUT.some((w) => w.id === 'career' && w.visible))
   } else {
     const source = read('frontend/src/store/dashboard.js')
     assert.match(source, /career: \{ title: '커리어 요약'/)

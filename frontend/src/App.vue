@@ -1,10 +1,10 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect } from 'vue'
+import { computed, provide, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { navGroups } from './router'
 import { isGroupCollapsed, setGroupCollapsed } from './store/navCollapse'
 import { localeState, setBodyLocale, tr } from './store/locale'
-import { formatDate, groupLabel, modeText, navName, navTitle, shellText } from './features/i18n/locale.mjs'
+import { formatDate, groupLabel, navName, navTitle, shellText } from './features/i18n/locale.mjs'
 import { documentLang } from './features/i18n/translatedRoutes.mjs'
 import { composer, openPostComposer } from './store/appState'
 import PostComposer from './components/PostComposer.vue'
@@ -15,10 +15,9 @@ import './store/postIndex'
 import { storageWarning } from './store/localCollection'
 import { communityComposer } from './store/communities'
 import CommunityCreateModal from './components/CommunityCreateModal.vue'
-import { modeState, modeMeta, applyWeekdayMode } from './store/modeProfiles'
 import { favoriteMenus, initNavFavorites } from './store/navFavorites'
-import { dayBoundary } from './features/records/dayBoundary.mjs'
-import { accountToday } from './features/quickInput/parseQuickInput.mjs'
+// 계정의 하루 시작 시각을 로그인하면 바로 불러온다(불러오는 일은 모듈이 맡는다)
+import './features/records/dayBoundary.mjs'
 import GlobalSearchModal from './components/GlobalSearchModal.vue'
 import ProfileModal from './components/ProfileModal.vue'
 import SidePanel from './components/SidePanel.vue'
@@ -63,7 +62,6 @@ watch(() => [locale.value, route.path], () => {
 }, { immediate: true })
 const todayLabel = computed(() => formatDate(new Date(), locale.value))
 const currentNav = computed(() => navGroups.flatMap((group) => group.items).find((item) => item.path === route.path))
-const modeName = (mode) => modeText(mode, locale.value, modeMeta(mode)).name
 const pageName = computed(() => {
   if (route.name === '화면 상세') return route.params.id ? tr('{id} 화면 미리보기', { id: route.params.id }) : tr('화면 상세')
   if (route.name === '홈') return t('today')
@@ -153,20 +151,12 @@ function openAdmin(path) {
   adminWindow?.focus()
 }
 
-const workspaceOpen = ref(false)
-function changeMode(mode) { modeState.activeMode = mode; workspaceOpen.value = false }
 // 평일·주말 기본 모드(UF-133): 앱을 열 때, 1분마다, 화면으로 돌아올 때, 계정 하루 기준을 불러온 뒤 확인한다
-const checkWeekdayMode = () => applyWeekdayMode(accountToday({ timeZone: dayBoundary.state.timeZone, startHour: dayBoundary.state.startHour }))
-const onVisible = () => { if (document.visibilityState === 'visible') checkWeekdayMode() }
-let weekdayTimer
-onMounted(() => { checkWeekdayMode(); weekdayTimer = setInterval(checkWeekdayMode, 60000); document.addEventListener('visibilitychange', onVisible) })
-onBeforeUnmount(() => { clearInterval(weekdayTimer); document.removeEventListener('visibilitychange', onVisible) })
-watch(() => [dayBoundary.state.timeZone, dayBoundary.state.startHour, modeState.weekdaySchedule.appliedFor, modeState.weekdaySchedule.enabled], checkWeekdayMode)
 function openComposer() {
   const kind = route.path.startsWith('/tasks') ? '할 일' : route.path.startsWith('/diary') ? '다이어리' : route.path.startsWith('/memos') ? '메모' : route.path.startsWith('/routines') ? '루틴' : route.path.startsWith('/money') ? '머니로그' : route.path.startsWith('/dday') || route.path === '/events/dday' ? 'D-Day' : route.path === '/work/wiki' ? '업무 위키' : route.path === '/work/wbs' ? '업무 기록' : '일정'
   openPostComposer(kind)
 }
-watch(() => route.path, () => { mobileNav.value = false; workspaceOpen.value = false })
+watch(() => route.path, () => { mobileNav.value = false })
 </script>
 
 <template>
@@ -177,12 +167,6 @@ watch(() => route.path, () => { mobileNav.value = false; workspaceOpen.value = f
     <a class="skip-link" href="#main-content" :lang="locale" @click.prevent="skipToMain">{{ t('skipToContent') }}</a>
     <aside class="sidebar" :class="{ open: mobileNav }" :lang="locale">
       <router-link to="/" class="brand" :aria-label="t('homeLink')"><BrandMark class="brand-mark" label="" /><span class="brand-name">Timebar Diary</span></router-link>
-      <div class="workspace-switcher" @keydown.esc.stop="workspaceOpen = false" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (workspaceOpen = false)">
-      <button class="workspace" aria-controls="workspace-options" :aria-expanded="workspaceOpen" @click="workspaceOpen = !workspaceOpen"><i>{{ modeState.activeMode }}</i><span><b>{{ t('dayMode') }}</b><small>{{ modeName(modeState.activeMode) }}</small></span><em class="workspace-chev" aria-hidden="true"><AppIcon name="chevronDown" :size="16" /></em></button>
-      <div v-if="workspaceOpen" id="workspace-options" class="workspace-options" :aria-label="t('chooseDayMode')">
-        <p>{{ t('chooseDayModeHelp') }}</p>
-        <button v-for="mode in ['J', 'P', 'B']" :key="mode" :aria-pressed="modeState.activeMode === mode" @click="changeMode(mode)">{{ modeName(mode) }}<span v-if="modeState.activeMode === mode">{{ t('selected') }}</span></button>
-      </div></div>
       <nav>
         <template v-if="favorites.length">
           <div class="nav-section nav-favorites-head">{{ t('favorites') }}<router-link to="/settings/menu" class="nav-favorites-edit" :aria-label="t('editFavorites')" @click="mobileNav = false">{{ t('edit') }}</router-link></div>
