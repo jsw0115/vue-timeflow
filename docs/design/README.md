@@ -29,6 +29,7 @@
 | [15-service-topology-qna.md](15-service-topology-qna.md) | 15 문서를 정한 질의응답 정리(2026-11-27~28, 질문 6개) | 결정 과정 확인 |
 | [16-mentor-feature-details.md](16-mentor-feature-details.md) | 선배 기능 24개의 세부 기능·상태·규칙(제안, DEC-25~28 반영) | 선배 기능 설계 |
 | [17-admin-console.md](17-admin-console.md) | 관리자 화면 기능·관리자 권한과 별도 모니터링(DEC-29~32) | 관리자 화면·모니터링 설계 |
+| [18-persona-start.md](18-persona-start.md) | 사용자 유형별 첫 화면: 핵심 메뉴·모든 메뉴·홈 위젯 줄이기(설계안, DEC-53~57) | 첫 사용 경험 설계 |
 
 ## 적용 원칙
 
