@@ -15,9 +15,13 @@ import java.util.*;
 public class SettingsService {
     /** 표시 언어(PR-32). 기본은 한국어(DESIGN.md Voice and microcopy). */
     public static final List<String> LOCALES = List.of("ko", "en");
-    public static final Set<String> SECTIONS = Set.of("general", "categories", "notifications", "share-visibility", "theme-sticker", "appearance", "mode-profiles", "form-style", "dashboard", "stats-portlets", "automation", "ai", "work-privacy", "security", "widgets", "integrations", "career");
+    public static final Set<String> SECTIONS = Set.of("general", "categories", "notifications", "share-visibility", "theme-sticker", "appearance", "mode-profiles", "form-style", "dashboard", "stats-portlets", "automation", "ai", "work-privacy", "security", "widgets", "integrations", "career", "start");
     /** 커리어 목표(docs/design 03 §5). 첫 화면 위젯 순서만 바꾸고 권한·공개 범위는 바꾸지 않는다. */
     public static final Set<String> CAREER_GOALS = Set.of("job-seeker", "job-changer", "employee", "project-member");
+    /** 사용자 유형(설계 18, DEC-53). 커리어 목표 4개와 기록·시간관리(records). */
+    public static final Set<String> PERSONAS = Set.of("job-seeker", "job-changer", "employee", "project-member", "records");
+    /** 내 메뉴는 화면 경로 목록이다. 한도는 화면(features/nav/favorites.mjs MAX_FAVORITES)과 같다. */
+    public static final int MAX_MENU = 10;
     private final FeatureStore store;
     private final UserRepository users;
     private final PasswordEncoder encoder;
@@ -37,6 +41,8 @@ public class SettingsService {
         if (section.equals("security") && data.get("value") instanceof Map<?,?> value && Boolean.TRUE.equals(value.get("twoFactor"))) throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE, "2단계 인증 제공자를 설정해야 합니다.");
         if (section.equals("work-privacy") && data.get("value") instanceof Map<?,?> value && value.containsKey("portfolioVisibility") && !Set.of("private", "link").contains(value.get("portfolioVisibility"))) FeatureInput.fail("포트폴리오 공개 설정은 private/link입니다. 링크는 별도 발급이 필요합니다.");
         if (section.equals("career") && data.get("value") instanceof Map<?,?> value && value.get("goal") != null && !CAREER_GOALS.contains(value.get("goal"))) FeatureInput.fail("커리어 목표 값을 확인해주세요.");
+        if (section.equals("start")) validateStart(data.get("value"));
+        if (section.equals("dashboard")) validateDashboard(data.get("value"));
         // 표시 언어(PR-32 1단계). 화면 문구만 바꾸고 저장된 기록은 바꾸지 않는다
         if (section.equals("general") && data.get("value") instanceof Map<?,?> value && value.get("locale") != null && !LOCALES.contains(value.get("locale"))) FeatureInput.fail("표시 언어는 ko 또는 en입니다.");
         // 랭킹 참여(PR-19 UF-136). false면 다른 회원의 챌린지 랭킹 응답에서 빠진다(ChallengeService.ranking)
@@ -49,6 +55,29 @@ public class SettingsService {
         }
         if (store.optional(user, FeatureType.SETTING, section).isEmpty()) return store.create(user, FeatureType.SETTING, section, data);
         return store.replace(user, FeatureType.SETTING, section, FeatureInput.version(body), data);
+    }
+    /**
+     * 사용자 유형과 내 메뉴(설계 18, DEC-53~57). persona는 다섯 유형 중 하나 또는 null, menu는 화면 경로 목록(최대 10개), expandAll은 '모든 메뉴 항상 펼치기'다.
+     * 메뉴 경로는 화면이 정하는 값이라 형식과 길이만 확인한다. 서버는 이 값으로 권한을 정하지 않는다.
+     */
+    private static void validateStart(Object raw) {
+        if (!(raw instanceof Map<?,?> value)) { FeatureInput.fail("사용자 유형 설정은 객체여야 합니다."); return; }
+        for (Object key : value.keySet()) if (!Set.of("persona", "menu", "expandAll").contains(key)) FeatureInput.fail("알 수 없는 시작 구성 항목입니다.");
+        if (value.get("persona") != null && !PERSONAS.contains(value.get("persona"))) FeatureInput.fail("사용자 유형 값을 확인해주세요.");
+        if (value.containsKey("expandAll") && !(value.get("expandAll") instanceof Boolean)) FeatureInput.fail("모든 메뉴 펼치기 값은 true 또는 false입니다.");
+        if (value.containsKey("menu")) {
+            if (!(value.get("menu") instanceof List<?> menu) || menu.size() > MAX_MENU) { FeatureInput.fail("내 메뉴는 " + MAX_MENU + "개까지입니다."); return; }
+            for (Object path : menu) if (!(path instanceof String text) || !text.matches("/[a-z0-9/-]{0,60}")) FeatureInput.fail("내 메뉴 경로를 확인해주세요.");
+        }
+    }
+    /** 홈 위젯 배치(설계 18). layout은 {id, size, visible} 목록이다. */
+    private static void validateDashboard(Object raw) {
+        if (!(raw instanceof Map<?,?> value)) { FeatureInput.fail("홈 위젯 설정은 객체여야 합니다."); return; }
+        if (!(value.get("layout") instanceof List<?> layout) || layout.size() > 30) { FeatureInput.fail("홈 위젯 배치는 30개까지의 목록이어야 합니다."); return; }
+        for (Object entry : layout) {
+            if (!(entry instanceof Map<?,?> widget) || !(widget.get("id") instanceof String id) || !id.matches("[A-Za-z0-9]{1,40}")
+                || !Set.of("sm", "md", "lg").contains(widget.get("size")) || !(widget.get("visible") instanceof Boolean)) FeatureInput.fail("홈 위젯 값을 확인해주세요.");
+        }
     }
     public Map<String,Object> profile(String user) {
         UserEntity account = account(user);

@@ -1,8 +1,9 @@
-// 사이드바 메뉴 즐겨찾기 규칙(PR-19 UF-131, CF-001). 고정·순서 변경·해제만 하고 메뉴 접근 권한과는 무관하다.
+// 사이드바 내 메뉴(예전 즐겨찾기) 규칙(PR-19 UF-131, CF-001, 설계 18). 고정·순서 변경·해제만 하고 메뉴 접근 권한과는 무관하다.
 
-export const MAX_FAVORITES = 8
-/** 즐겨찾기로 둘 수 없는 메뉴: 사이드바에 따로 있거나(채팅·플래너 묶음 머리) 화면이 아니라 동작인 것(커뮤니티 만들기). */
-export const NOT_PINNABLE = ['/chat', '/planner', '/community/new']
+/** 내 메뉴 한도. 유형별 내 메뉴 8개에 사용자가 두 개를 더할 수 있다(설계 18). 서버 SettingsService.MAX_MENU와 같다 */
+export const MAX_FAVORITES = 10
+/** 내 메뉴로 둘 수 없는 메뉴: 떠 있는 대화 버튼이 따로 있는 채팅, 화면이 아니라 동작인 커뮤니티 만들기. 플래너는 내 메뉴에 둔다(설계 18) */
+export const NOT_PINNABLE = ['/chat', '/community/new']
 
 /** 메뉴 묶음에서 즐겨찾기 후보를 펼친다. */
 export function pinnableItems(groups) {

@@ -185,6 +185,18 @@ nav button.active::before {
 .sidebar nav .nav-section { min-height: auto; padding: var(--space-xxl) var(--space-md) var(--space-sm); letter-spacing: 0; }
 .sidebar nav .nav-section:first-child { padding-top: 0; }
 .sidebar nav .nav-section .chev { transition: transform var(--motion-fast) var(--ease-standard); }
+/* 사용자 유형(설계 18): '모든 메뉴'는 내 메뉴 아래 버튼 하나다. 펼치면 묶음 7개가 나온다. 지금 화면이 내 메뉴 밖이거나 '항상 펼치기'면 펼친 채로 둔다 */
+.sidebar nav .nav-all { margin-top: var(--space-lg); color: var(--color-body); }
+.sidebar nav .nav-all:disabled { cursor: default; opacity: 1; }
+.sidebar nav .nav-all .chev { margin-left: auto; display: inline-flex; transition: transform var(--motion-fast) var(--ease-standard); }
+.sidebar nav .nav-all .chev:not(.open) { transform: rotate(-90deg); }
+.sidebar nav .nav-all-groups { display: grid; gap: 2px; align-content: start; }
+/* 묶음을 감싸도 첫 묶음 제목 위 간격은 감싸기 전과 같다. 모든 메뉴 버튼 바로 아래는 조금 좁게 둔다 */
+.sidebar nav > * + .nav-all-groups > .nav-section:first-child { padding-top: var(--space-xxl); }
+.sidebar nav > .nav-all + .nav-all-groups > .nav-section:first-child { padding-top: var(--space-lg); }
+/* 메뉴 상태(DEC-56): 시연 화면 '준비 중', 외부 연결이 없는 화면 '연결 전'. 색이 아니라 글자로 알린다 */
+.sidebar nav .nav-status { flex: none; margin-left: auto; padding: 0 var(--space-xs); border: 1px solid var(--color-hairline); border-radius: var(--radius-xs); color: var(--color-muted); font-size: var(--type-caption-size); font-weight: 500; line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { .sidebar nav .nav-all .chev { transition: none; } }
 /* 안 읽은 수 배지: 굵기 600, 글자색은 표면 반전 */
 .icon-badge em { font-weight: 600; }
 

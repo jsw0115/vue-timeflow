@@ -23,7 +23,7 @@ test('활동 유형·지원 상태·커리어 목표가 서버 허용값과 같�
   const settings = read('backend/src/main/java/kr/timebar/diary/operations/SettingsService.java')
   const goals = JSON.parse('[' + settings.match(/CAREER_GOALS = Set\.of\(([^)]*)\)/)[1] + ']')
   assert.deepEqual([...goals].sort(), CAREER_GOALS.map((goal) => goal.id).sort())
-  assert.match(settings, /"career"\);/)
+  assert.match(settings, /SECTIONS = Set\.of\([^)]*"career"/)
 })
 
 test('활동은 비공개로만 보내고 빈 선택 값은 빼며 서버 필드 이름(skillTags)을 쓴다', async () => {

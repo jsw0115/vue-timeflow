@@ -11,6 +11,7 @@ import { eventOccurrences } from '../../utils/recurrence.mjs'
 import { HOME_CONTENT } from '../../store/formProfile'
 import { dashboardState, WIDGET_CATALOG, cycleSize, toggleVisible, moveWidget, resetLayout } from '../../store/dashboard'
 import QuickCapture from '../../components/QuickCapture.vue'
+import { dismissPersonaHint, personaStart } from '../../store/personaStart'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { loadPublicContent, quoteOfDay } from '../../features/content/publicContent.mjs'
@@ -96,6 +97,11 @@ function onDrop(id) {
 
 <template>
   <section class="home">
+    <!-- 사용자 유형을 아직 고르지 않았으면 한 번 안내한다(설계 18 5절). 강제로 바꾸지 않고 닫을 수 있다 -->
+    <p v-if="!personaStart.persona && !personaStart.hintDismissed" class="persona-hint" role="note">
+      <span>{{ tr('사용자 유형을 고르면 사이드바와 홈에 필요한 것만 남겨 보여 줘요.') }}</span>
+      <span class="persona-hint-actions"><router-link to="/settings/env" class="inline-link">{{ tr('유형 고르기') }}</router-link><button type="button" class="button-text" @click="dismissPersonaHint">{{ tr('닫기') }}</button></span>
+    </p>
     <!-- 오늘 띠: 빠른 할 일 입력(주요 행동)과 오늘 수치를 한 구획에 둔다. 안에 카드를 겹치지 않는다(DESIGN.md 4장 Cards). -->
     <div class="today-band">
       <div class="quick-capture">
@@ -241,6 +247,8 @@ function onDrop(id) {
 </template>
 
 <style scoped>
+.persona-hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm) var(--space-lg); margin: 0 0 var(--space-xl); padding: var(--space-md) var(--space-lg); border: 1px solid var(--color-hairline); border-radius: var(--radius-md); background: var(--color-surface); font-size: var(--type-body-sm-size); }
+.persona-hint-actions { display: flex; align-items: center; gap: var(--space-md); }
 .home { display: grid; gap: var(--space-block); }
 .today-band {
   display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--space-block); align-items: center;

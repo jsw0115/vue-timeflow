@@ -4,10 +4,9 @@ import { useRouter } from 'vue-router'
 import { appearance, DENSITIES, FONT_SIZES } from '../../store/appearance'
 import DayBoundarySettings from '../../components/DayBoundarySettings.vue'
 import { careerGoal } from '../../store/careerGoal'
-import { DEFAULT_GOAL } from '../../features/career/careerModel.mjs'
-import { DEFAULT_CATEGORY, goalFor } from '../../features/start/startPresets.mjs'
-import StartPresetPicker from '../../components/StartPresetPicker.vue'
-import { applyStart, startPreset, undoStart } from '../../store/startPreset'
+import PersonaPicker from '../../components/PersonaPicker.vue'
+import { personaOf } from '../../features/start/personas.mjs'
+import { applyPersona, clearPersona, personaStart, undoPersona } from '../../store/personaStart'
 import { savedAt } from '../../features/career/documentVersions.mjs'
 import { bodyLocale, chooseLocale, localeState, tr } from '../../store/locale'
 import { LOCALES, formatDate, formatWon } from '../../features/i18n/locale.mjs'
@@ -19,16 +18,13 @@ const dateFormat = ref('2026.08.24 (월) · 24시간제')
 const weekStart = ref('월요일')
 const saved = ref(false)
 
-// 시작 구성(PR-23 Q-34): 분류 → 커리어 목표. 설정 화면에서는 메뉴·위젯 맞추기를 기본으로 끄고 둔다(직접 고친 구성을 지키기 위해)
-const startCategory = ref(startPreset.category || DEFAULT_CATEGORY)
-const startGoal = ref(goalFor(startCategory.value, careerGoal.goal || DEFAULT_GOAL))
-const startApplyLayout = ref(false)
-watch(() => careerGoal.goal, (value) => { if (value && startPreset.status !== 'saving') startGoal.value = goalFor(startCategory.value, value) })
+// 사용자 유형(설계 18): 지금 유형을 먼저 골라 두고, 바꾸기를 눌러야 적용한다
+const personaChoice = ref(personaStart.persona || '')
+watch(() => personaStart.persona, (value) => { if (value && personaStart.status !== 'saving') personaChoice.value = value })
 // 표시 언어(PR-32 1단계). 날짜·금액 형식 미리 보기는 고정 예시 값이다
 const LOCALE_SAMPLE_DATE = new Date(2026, 10, 25)
 // 저장소 안내는 문장을 이어 붙인 것이 있어(예: 되돌린 뒤 목표 안내) 문장마다 옮긴다
 const sentences = (text) => String(text ?? '').split(/(?<=\.) /).map((part) => tr(part)).join(' ')
-const applyStartPreset = () => applyStart({ category: startCategory.value, goal: startGoal.value, applyLayout: startApplyLayout.value })
 
 // 아래 '기본값'(시작 화면·날짜 형식·한 주의 시작)은 저장하는 곳이 없는 예시다. 누르면 저장하지 않았다고 알린다(PR-32 12단계에서 "저장했어요"를 고침)
 function save() {
@@ -42,19 +38,20 @@ function save() {
     <div class="setting-head">
       <div>
         <h2>{{ tr('환경 설정') }}</h2>
-        <p>{{ tr('시작 구성, 화면 밀도, 표시 언어, 하루의 기준을 정해요') }}</p>
+        <p>{{ tr('사용자 유형, 화면 밀도, 표시 언어, 하루의 기준을 정해요') }}</p>
       </div>
       <span v-if="saved" class="badge" role="status">{{ tr('기본값은 예시라 저장되지 않았어요') }}</span>
     </div>
 
-    <!-- 커리어 목표·시작 구성(docs/design 03 §5, PR-23 Q-34). 저장을 누른 뒤에만 바꾸고, 저장이 끝난 뒤에만 완료 문구를 보인다 -->
-    <div class="section-label">{{ tr('커리어 목표 · 시작 구성') }}</div>
-    <StartPresetPicker v-model:category="startCategory" v-model:goal="startGoal" v-model:apply-layout="startApplyLayout" />
+    <!-- 사용자 유형(설계 18, DEC-53). 적용을 누른 뒤에만 바꾸고, 저장이 끝난 뒤에만 완료 문구를 보인다. 커리어 목표가 있는 유형은 목표도 함께 저장한다 -->
+    <div class="section-label">{{ tr('사용자 유형') }}</div>
+    <PersonaPicker v-model="personaChoice" />
     <div class="start-actions">
-      <button type="button" class="button-secondary" :disabled="startPreset.status === 'saving' || careerGoal.status === 'saving'" :aria-busy="startPreset.status === 'saving' ? 'true' : undefined" @click="applyStartPreset">{{ startPreset.status === 'saving' ? tr('저장하는 중') : startApplyLayout ? tr('목표 저장하고 구성 적용') : tr('목표 저장') }}</button>
-      <button v-if="startPreset.undo" type="button" class="button-text" :disabled="startPreset.status === 'saving'" @click="undoStart">{{ tr('이전 구성으로 되돌리기') }}<span class="figure"> {{ tr('({time} 적용 전)', { time: savedAt(startPreset.undo.at) }) }}</span></button>
+      <button type="button" class="button-secondary" :disabled="!personaChoice || personaStart.status === 'saving' || careerGoal.status === 'saving'" :aria-busy="personaStart.status === 'saving' ? 'true' : undefined" @click="applyPersona(personaChoice)">{{ personaStart.status === 'saving' ? tr('저장하는 중') : tr('이 유형으로 바꾸기') }}</button>
+      <button v-if="personaStart.undo" type="button" class="button-text" :disabled="personaStart.status === 'saving'" @click="undoPersona">{{ tr('이전 구성으로 되돌리기') }}<span class="figure"> {{ tr('({time} 적용 전)', { time: savedAt(personaStart.undo.at) }) }}</span></button>
+      <button v-if="personaStart.persona" type="button" class="button-text" :disabled="personaStart.status === 'saving'" @click="clearPersona">{{ tr('유형 없이 모든 메뉴 보기') }}</button>
     </div>
-    <p class="input-field-help" role="status" :data-state="startPreset.status === 'failed' ? 'error' : startPreset.status === 'saved' ? 'success' : undefined">{{ startPreset.status === 'saving' ? tr('저장하는 중이에요.') : startPreset.message ? sentences(startPreset.message) : [careerGoal.goal ? '' : tr('아직 목표를 고르지 않아 기본 목표(취업 준비) 순서로 보여요.'), session.userId ? '' : tr('로그아웃 상태에서는 이 브라우저에 저장해요.')].filter(Boolean).join(' ') }}</p>
+    <p class="input-field-help" role="status" :data-state="personaStart.status === 'failed' ? 'error' : personaStart.status === 'saved' ? 'success' : undefined">{{ personaStart.status === 'saving' ? tr('저장하는 중이에요.') : personaStart.message ? sentences(personaStart.message) : personaStart.persona ? tr('지금 유형: {name}', { name: tr(personaOf(personaStart.persona).label) }) : tr('아직 유형을 고르지 않았어요. 고르면 사이드바와 홈이 짧아져요.') }}</p>
 
     <div class="form-style-cta">
       <div>

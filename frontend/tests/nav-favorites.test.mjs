@@ -13,7 +13,10 @@ const groups = [
 
 test('즐겨찾기 후보는 화면 메뉴만이고 묶음 이름을 함께 갖는다', () => {
   const items = pinnableItems(groups)
-  assert.deepEqual(items.map((item) => item.path), ['/', '/calendar', '/focus', '/community'])
+  // 플래너는 내 메뉴에 둘 수 있다(설계 18). 채팅·커뮤니티 만들기는 둘 수 없다
+  assert.deepEqual(items.map((item) => item.path), ['/', '/calendar', '/planner', '/focus', '/community'])
+  assert.deepEqual(NOT_PINNABLE, ['/chat', '/community/new'])
+  assert.equal(MAX_FAVORITES, 10)
   assert.equal(items.find((item) => item.path === '/focus').group, '플래너')
   for (const path of NOT_PINNABLE) assert.ok(!items.some((item) => item.path === path), path)
 })
@@ -40,17 +43,19 @@ test('UT-233 추가·이동·해제가 모두 되고 끝을 넘는 이동과 한
   assert.equal(toggleFavorite(full, '/new'), full)
 })
 
-test('설정 화면은 버튼·체크박스로만 다루고, 옮긴 뒤 포커스를 지키며, 이 브라우저 저장임을 밝힌다', () => {
+test('설정 화면은 버튼·체크박스로만 다루고, 옮긴 뒤 포커스를 지키며, 어디에 저장되는지 밝힌다', () => {
   const view = read('views/settings/SettingsMenuView.vue')
   assert.match(view, /type="checkbox"/)
   assert.match(view, /data-move="up"[^>]*:disabled="index === 0"/)
   assert.match(view, /data-move="down"[^>]*:disabled="index === favorites\.length - 1"/)
   assert.match(view, /\?\.focus\(\)/)
   assert.match(view, /role="status"/)
-  assert.match(view, /이 브라우저에만 저장돼요/)
+  // 로그인하면 계정, 로그아웃이면 이 브라우저(DEC-57)
+  assert.match(view, /session\.userId \? tr\('로그인한 계정에 저장돼요\.'\) : tr\('로그아웃 상태라 이 브라우저에 저장돼요\.'\)/)
+  assert.match(view, /role="switch"/)
   assert.doesNotMatch(view, /draggable/)
   assert.doesNotMatch(view, /을\(를\)/)
-  assert.match(read('router/settingsSections.js'), /\{ id: 'menu', label: '메뉴 · 즐겨찾기'/)
+  assert.match(read('router/settingsSections.js'), /\{ id: 'menu', label: '내 메뉴'/)
 })
 
 test('사이드바는 즐겨찾기가 있을 때만 맨 위에 보이고 원래 묶음 메뉴는 그대로다', () => {

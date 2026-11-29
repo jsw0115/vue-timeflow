@@ -16,6 +16,8 @@ import { storageWarning } from './store/localCollection'
 import { communityComposer } from './store/communities'
 import CommunityCreateModal from './components/CommunityCreateModal.vue'
 import { favoriteMenus, initNavFavorites } from './store/navFavorites'
+import { personaStart } from './store/personaStart'
+import { MENU_STATUS, personaOf } from './features/start/personas.mjs'
 // 계정의 하루 시작 시각을 로그인하면 바로 불러온다(불러오는 일은 모듈이 맡는다)
 import './features/records/dayBoundary.mjs'
 import GlobalSearchModal from './components/GlobalSearchModal.vue'
@@ -110,6 +112,14 @@ function isNavActive(item) {
 // 메뉴 즐겨찾기(UF-131): 사이드바 맨 위 바로가기. 원래 묶음의 메뉴는 그대로 둔다
 initNavFavorites(navGroups)
 const favorites = computed(() => favoriteMenus())
+// 사용자 유형(설계 18, DEC-54): 유형을 고르면 즐겨찾기가 '내 메뉴'가 되고, 묶음 7개는 '모든 메뉴'를 펼쳐야 보인다.
+// 지금 화면이 내 메뉴 밖이면 '모든 메뉴'를 자동으로 펼친다. 유형이 없으면 예전처럼 모든 묶음을 보인다
+const persona = computed(() => personaOf(personaStart.persona))
+const allMenusManual = ref(false)
+const outsideMyMenu = computed(() => Boolean(persona.value) && !favorites.value.some((item) => isNavActive(item))
+  && navGroups.some((group) => group.items.some((item) => isNavActive(item) || (item.path !== '/' && route.path.startsWith(item.path + '/')))))
+const allMenusOpen = computed(() => !persona.value || personaStart.expandAll || allMenusManual.value || outsideMyMenu.value)
+const menuStatus = (path) => MENU_STATUS[path] ?? ''
 
 // 묶음 접힘은 store/navCollapse.js가 이 브라우저에 저장한다(시작 구성과 함께 쓴다)
 function toggleGroup(label) {
@@ -169,13 +179,17 @@ watch(() => route.path, () => { mobileNav.value = false })
       <router-link to="/" class="brand" :aria-label="t('homeLink')"><BrandMark class="brand-mark" label="" /><span class="brand-name">Timebar Diary</span></router-link>
       <nav>
         <template v-if="favorites.length">
-          <div class="nav-section nav-favorites-head">{{ t('favorites') }}<router-link to="/settings/menu" class="nav-favorites-edit" :aria-label="t('editFavorites')" @click="mobileNav = false">{{ t('edit') }}</router-link></div>
+          <div class="nav-section nav-favorites-head">{{ persona ? t('myMenu') + ' · ' + tr(persona.label) : t('favorites') }}<router-link to="/settings/menu" class="nav-favorites-edit" :aria-label="persona ? t('editMyMenu') : t('editFavorites')" @click="mobileNav = false">{{ t('edit') }}</router-link></div>
           <router-link v-for="item in favorites" :key="'fav:' + item.path" :to="item.path" custom v-slot="{ navigate }">
             <button :class="{ active: isNavActive(item) }" :aria-current="isNavActive(item) ? 'page' : undefined" @click="navigate(); mobileNav = false">
               <span class="nav-icon"><AppIcon :name="NAV_ICONS[item.path]" :fallback="item.icon" /></span><span class="nav-text">{{ navName(item, locale) }}</span>
             </button>
           </router-link>
         </template>
+        <button v-if="persona" type="button" class="nav-all" :aria-expanded="allMenusOpen" aria-controls="nav-all-groups" :disabled="personaStart.expandAll || outsideMyMenu" @click="allMenusManual = !allMenusManual">
+          <span class="nav-icon"><AppIcon name="menu" :size="18" /></span><span class="nav-text">{{ t('allMenus') }}</span><i class="chev" :class="{ open: allMenusOpen }" aria-hidden="true"><AppIcon name="chevronDown" :size="14" /></i>
+        </button>
+        <div v-if="allMenusOpen" id="nav-all-groups" class="nav-all-groups">
         <template v-for="group in navGroups" :key="group.label">
           <button type="button" class="nav-section" :class="{ collapsed: isGroupCollapsed(group.label) }" :aria-expanded="group.label === '플래너' ? undefined : !isGroupCollapsed(group.label)" @click="toggleGroup(group.label)">
             {{ groupLabel(group.label, locale) }}<i class="chev" aria-hidden="true"><AppIcon name="chevronDown" :size="14" /></i>
@@ -184,12 +198,13 @@ watch(() => route.path, () => { mobileNav.value = false })
             <template v-for="item in group.items.filter(item => !['/chat', '/planner'].includes(item.path))" :key="item.path">
               <router-link :to="item.path" custom v-slot="{ navigate }">
                 <button :class="{ active: isNavActive(item) }" :aria-current="isNavActive(item) ? 'page' : undefined" @click="item.path === '/community/new' ? (communityComposer = true) : navigate(); mobileNav = false">
-                  <span class="nav-icon"><AppIcon :name="NAV_ICONS[item.path]" :fallback="item.icon" /></span><span class="nav-text">{{ navName(item, locale) }}</span>
+                  <span class="nav-icon"><AppIcon :name="NAV_ICONS[item.path]" :fallback="item.icon" /></span><span class="nav-text">{{ navName(item, locale) }}</span><small v-if="menuStatus(item.path)" class="nav-status">{{ t(menuStatus(item.path) === 'demo' ? 'menuDemo' : 'menuOffline') }}</small>
                 </button>
               </router-link>
             </template>
           </template>
         </template>
+        </div>
       </nav>
 
       <!-- 스크롤과 무관하게 항상 보이는 하단 고정 영역 -->

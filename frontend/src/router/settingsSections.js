@@ -35,7 +35,7 @@ export const SETTINGS_GROUPS = [
       { id: 'forms', label: '글양식 · 화면 구성', icon: '✎', desc: '모드별 작성 항목과 포틀릿', component: SettingsFormStyleView },
       { id: 'theme', label: '테마 · 디자인', icon: '◑', desc: '표면 테마와 포인트 컬러', component: SettingsThemeView },
       { id: 'widgets', label: '위젯 설정', icon: '▦', desc: '홈 위젯 표시와 크기', component: SettingsWidgetsView },
-      { id: 'menu', label: '메뉴 · 즐겨찾기', icon: '☆', desc: '사이드바 맨 위에 둘 메뉴', component: SettingsMenuView },
+      { id: 'menu', label: '내 메뉴', icon: '☆', desc: '사이드바 맨 위에 둘 메뉴와 모든 메뉴 펼치기', component: SettingsMenuView },
     ],
   },
   {

@@ -149,8 +149,8 @@ test('환경설정(PR-32 12단계)이 저장소에서 꺼내 tr에 넘기는 이
   const demoTitles = new Set(['분기 킥오프 미팅', '디자인 리뷰 아이디어', '세금 신고 준비', '주간 회고 메모', '헬스장 등록하기'])
   const files = [
     'store/theme.js', 'store/appearance.js', 'store/aiSettings.js', 'store/automations.js', 'store/dashboard.js', 'store/statsPortlets.js',
-    'features/start/startPresets.mjs', 'features/integrations/integrationStatus.mjs', 'features/integrations/useCapabilityStatus.mjs',
-    'features/settings/themeAccount.mjs', 'features/backup/backupClient.mjs', 'features/support/tickets.mjs', 'store/startPreset.js', 'store/locale.js',
+    'features/start/personas.mjs', 'features/start/startAccount.mjs', 'features/integrations/integrationStatus.mjs', 'features/integrations/useCapabilityStatus.mjs',
+    'features/settings/themeAccount.mjs', 'features/backup/backupClient.mjs', 'features/support/tickets.mjs', 'store/personaStart.js', 'store/locale.js',
     'features/i18n/localeAccount.mjs', 'views/settings/SettingsNotificationsView.vue', 'views/settings/SettingsSecurityView.vue', 'views/settings/SettingsCategoryView.vue',
     'views/settings/SettingsThemeView.vue', 'views/settings/SettingsWidgetsView.vue', 'views/settings/SettingsFormStyleView.vue', 'views/settings/SettingsDataView.vue',
     'views/settings/SettingsSupportView.vue', 'views/trash/TrashView.vue', 'components/DueReminderSettings.vue', 'components/DayBoundarySettings.vue', 'features/notifications/dueSettings.mjs',
