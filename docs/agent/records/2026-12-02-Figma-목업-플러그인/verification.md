@@ -1,0 +1,21 @@
+# 검증 기록
+
+- 실행 일시/환경: 2026-12-02, Linux 클라우드 컨테이너, Node v22.23.5, Python 3. Figma 앱 없음.
+- 명령/버전/종료코드:
+  - `node docs/design/figma/generate-figma-data.mjs` → 0 (색 조합 20개, 아이콘 68개, 메뉴 묶음 7개)
+  - `node docs/design/figma/generate-figma-data.mjs --check` → 0
+  - `python3 scripts/docs/verify_documentation.py` → 0 (errors [])
+  - `python3 -B scripts/verify_agent_kit.py` → 0 (PASS)
+  - 모의 Figma 실행(스크래치 폴더의 figma-mock-run.mjs, 저장소 미포함): `all:forest` 모드 4개·Pretendard, `all:moss` 모드 1개·Pretendard 없음, `all:clay` 모드 2개·Pretendard 없음, `all:ink` 모드 4개, `tokens:forest` → 모두 0
+- 실제 테스트 결과:
+  - PASS: 생성 데이터와 소스 일치(`--check`).
+  - PASS: 모의 실행에서 페이지 5개, 컴포넌트 16개(세트 4개), 인스턴스 52개, 색 변수 25개, 치수 변수 24개, 텍스트 스타일 9개, 효과 스타일 2개 생성. FILL·HUG 제약, 글꼴 로드 전 글자 수정, 모드 수 제한 위반 0건.
+  - PASS: 메뉴 항목 수가 라우터와 같음(메인 5·커리어 4·플래너 5·업무·프로젝트 4·기록 12·인사이트 7·소셜 13, 환경설정 15).
+  - REVIEW: 목업 문구 186개 중 소스에 그대로 없는 27개를 하나씩 대조. 템플릿 조합 문구(날짜·`{n}일 연속`·`{done}/{all} 완료` 등)와 플러그인 안내 문구였다. 이 과정에서 시간축 라벨 `23:00`(소스에 없음)을 지우고, `지금부터 기록` 버튼을 `.record` 스타일로, 두 줄 배치·격자선 수를 CSS 값으로 고쳤다.
+  - NOT_RUN: 실제 Figma 데스크톱 앱 실행과 화면 캡처 비교(앱이 없는 환경).
+  - PASS(부분): 독립 검토 에이전트가 Figma MCP가 제공하는 Plugin API 참조(index·api-reference·variable-patterns·component-patterns·gotchas)와 대조했다. 어긋난 API 사용 0건. 권고 1건(컴포넌트 세트는 resizeWithoutConstraints 사용)을 반영하고 줄바꿈 설정을 크기 지정 뒤로 옮겼다. 반영 뒤 `--check`·모의 실행 5종·`node --check` 모두 0.
+  - REVIEW: `figma.command`, `textTruncation`·`maxLines`, manifest의 `documentAccess`·`networkAccess`·중첩 `menu`는 제공된 참조 문서에 없어 확인하지 못했다(공개 플러그인 형식과는 일치한다고 검토자가 보고). 실제 Figma 실행으로 확인해야 한다.
+- 보안: 비밀값·개인정보 없음. 플러그인 네트워크 차단. 사용자 입력·인증·DB 변경 없음 → SW 49·웹 28·OWASP 해당 항목 N/A.
+- 웹 접근성: 앱 UI 변경 없음 → KWCAG N/A.
+- 오탐 제외: 모의 실행기의 금지 문법 검사가 주석의 `(?.)` 문구를 잡은 건 → 주석 제외로 수정.
+- 남은 위험과 승인 필요: 실제 Figma에서 처음 실행할 때 결과 문구와 안내 페이지 알림 확인 필요.
