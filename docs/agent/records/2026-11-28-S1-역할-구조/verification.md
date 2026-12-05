@@ -12,3 +12,4 @@
 - 웹 접근성: 역할 창은 Modal(dialog)·label 체크 상자·fieldset legend(sr-only)를 쓴다. 키보드·화면 낭독기 별도 점검 NOT_RUN.
 - 오탐 제외: 없음
 - 남은 위험과 승인 필요: 운영 DB에는 V14를 적용하지 않았다(운영 적용 조건은 workspace README V7과 같음). 관리자 2단계 인증(DEC-36)은 아직 없다.
+- 후속(2026-12-05): S1에서 `node frontend/scripts/api-inventory.mjs --check`(GitLab CI build_pages 단계)를 실행하지 않아 `docs/api/current-api-inventory.md`에 `PUT /api/admin/users/{id}/roles`가 빠져 있었다. main·master 반영 전에 다시 생성했다(334 → 335개). 같은 때 `npm run build:pages`, `./gradlew --no-daemon check bootJar`도 종료 코드 0.
