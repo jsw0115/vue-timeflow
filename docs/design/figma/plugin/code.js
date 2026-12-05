@@ -592,6 +592,41 @@ function uniquePageName(name) {
   return name + ' (' + i + ')';
 }
 
+// 페이지를 더 만들 수 없을 때 페이지 대신 쓰는 묶음. 섹션을 만들 수 없으면 채움 없는 프레임으로 대신한다.
+function createContainer(page, name) {
+  let box;
+  try { box = figma.createSection(); } catch (e) {
+    box = figma.createFrame();
+    box.fills = [];
+    box.clipsContent = false;
+  }
+  page.appendChild(box);
+  box.name = name;
+  return box;
+}
+// 묶음 안의 내용을 여백만큼 옮기고, 내용에 맞게 크기를 정한 뒤, 기존 내용 오른쪽에 위에서 아래로 쌓는다.
+function layoutContainers(page, boxes) {
+  const PAD = 80, TOP = 120, GAP = 240;
+  let startX = 0;
+  for (const n of page.children) if (boxes.indexOf(n) < 0) startX = Math.max(startX, n.x + n.width + GAP);
+  let y = 0;
+  for (const box of boxes) {
+    let w = 0, h = 0;
+    for (const c of box.children) {
+      c.x += PAD;
+      c.y += TOP;
+      w = Math.max(w, c.x + c.width);
+      h = Math.max(h, c.y + c.height);
+    }
+    const width = Math.max(400, w + PAD), height = Math.max(200, h + PAD);
+    if (box.type === 'SECTION') box.resizeWithoutConstraints(width, height);
+    else box.resize(width, height);
+    box.x = startX;
+    box.y = y;
+    y += height + GAP;
+  }
+}
+
 async function rootFrame(page, spec, entry, ctx, x, y) {
   const node = await render(Object.assign({}, spec, { w: entry.w, h: entry.h === 'hug' ? undefined : entry.h, name: entry.name }), page, ctx);
   node.x = x;
@@ -751,27 +786,44 @@ async function run(command) {
   if (what === 'tokens') return '변수 컬렉션과 텍스트 스타일을 만들었습니다(' + accentLabel + ').';
 
   // 컴포넌트를 먼저 만들어야 화면이 인스턴스를 쓸 수 있다. 페이지는 명세 순서대로 만든다.
-  const pages = [];
+  // Starter 요금제처럼 페이지 수가 제한된 파일이면 이번 실행에서 만든 빈 페이지를 지우고, 현재 페이지에 섹션으로 나눠 그린다.
+  const hosts = [];
+  let singlePage = false;
   for (const def of SCREENS.pages) {
-    const page = figma.createPage();
+    let page = null;
+    try { page = figma.createPage(); } catch (e) { singlePage = true; break; }
     page.name = uniquePageName(def.name + ' · ' + accentLabel);
-    pages.push({ def: def, page: page });
+    hosts.push({ def: def, host: page });
   }
-  const order = pages.filter(function (p) { return p.def.builtin === 'components'; }).concat(pages.filter(function (p) { return p.def.builtin !== 'components'; }));
+  let target = null;
+  if (singlePage) {
+    for (const h of hosts) h.host.remove();
+    hosts.length = 0;
+    target = figma.currentPage;
+    S.notes.push('이 파일의 요금제는 페이지 수가 제한되어 있어 모든 목업을 현재 페이지("' + target.name + '")의 섹션으로 나눠 만들었습니다.');
+    for (const def of SCREENS.pages) hosts.push({ def: def, host: createContainer(target, def.name + ' · ' + accentLabel) });
+  }
+  const order = hosts.filter(function (p) { return p.def.builtin === 'components'; }).concat(hosts.filter(function (p) { return p.def.builtin !== 'components'; }));
   let first = null;
   for (const item of order) {
-    await figma.setCurrentPageAsync(item.page);
-    if (item.def.builtin === 'components') await buildComponents(item.page);
-    else if (item.def.builtin === 'cover') { await buildCover(item.page); first = item.page; }
-    else if (item.def.builtin === 'tokens') await buildTokens(item.page);
-    else await buildScreens(item.page, item.def);
+    if (!singlePage) await figma.setCurrentPageAsync(item.host);
+    if (item.def.builtin === 'components') await buildComponents(item.host);
+    else if (item.def.builtin === 'cover') { await buildCover(item.host); first = item.host; }
+    else if (item.def.builtin === 'tokens') await buildTokens(item.host);
+    else await buildScreens(item.host, item.def);
+  }
+  if (singlePage) {
+    layoutContainers(target, hosts.map(function (h) { return h.host; }));
+    if (first) figma.viewport.scrollAndZoomIntoView([first]);
+    const extraSingle = ' 알림 ' + S.notes.length + '건은 안내 섹션에 적었습니다.';
+    return '목업을 만들었습니다(' + accentLabel + ', 현재 페이지에 섹션 ' + hosts.length + '개).' + extraSingle;
   }
   if (first) {
     await figma.setCurrentPageAsync(first);
     figma.viewport.scrollAndZoomIntoView(first.children);
   }
   const extra = S.notes.length ? ' 알림 ' + S.notes.length + '건은 안내 페이지에 적었습니다.' : '';
-  return '목업을 만들었습니다(' + accentLabel + ', 페이지 ' + pages.length + '개).' + extra;
+  return '목업을 만들었습니다(' + accentLabel + ', 페이지 ' + hosts.length + '개).' + extra;
 }
 
 run(figma.command).then(function (message) {
