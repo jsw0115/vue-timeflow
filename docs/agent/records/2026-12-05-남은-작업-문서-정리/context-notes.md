@@ -8,3 +8,4 @@
 - 완료한 체크리스트 항목과 남은 작업: checklist.md 모두 완료.
 - 중단 원인과 재개 시 첫 명령: 중단 없음. 재확인은 `python3 scripts/docs/verify_documentation.py`.
 - 사용자 변경과 자체 변경 구분: 시작 시 작업 트리에 미커밋 변경이 없었다. 이번 변경은 모두 자체 변경이다.
+- 후속(2026-12-05): 사용자 지시 "IMP-001·002·003 닫아줘"에 따라 backlog 세 항목을 체크하고, 낡은 설명이 남아 있던 `docs/product/screen-design.md`(IMP-002)·`docs/standards/coding-standards.md`(IMP-003) 문단을 현재 상태로 고쳤다. `docs/output/Timebar-Diary-근거집.md`는 2026-11-16 분석 원문 보존 문서라 그대로 두었다.
