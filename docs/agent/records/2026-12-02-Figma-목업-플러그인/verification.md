@@ -1,0 +1,31 @@
+# 검증 기록
+
+- 실행 일시/환경: 2026-12-02, Linux 클라우드 컨테이너, Node v22.23.5, Python 3. Figma 앱 없음.
+- 명령/버전/종료코드:
+  - `node docs/design/figma/generate-figma-data.mjs` → 0 (색 조합 20개, 아이콘 68개, 메뉴 묶음 7개)
+  - `node docs/design/figma/generate-figma-data.mjs --check` → 0
+  - `python3 scripts/docs/verify_documentation.py` → 0 (errors [])
+  - `python3 -B scripts/verify_agent_kit.py` → 0 (PASS)
+  - 모의 Figma 실행(스크래치 폴더의 figma-mock-run.mjs, 저장소 미포함): `all:forest` 모드 4개·Pretendard, `all:moss` 모드 1개·Pretendard 없음, `all:clay` 모드 2개·Pretendard 없음, `all:ink` 모드 4개, `tokens:forest` → 모두 0
+- 실제 테스트 결과:
+  - PASS: 생성 데이터와 소스 일치(`--check`).
+  - PASS: 모의 실행에서 페이지 5개, 컴포넌트 16개(세트 4개), 인스턴스 52개, 색 변수 25개, 치수 변수 24개, 텍스트 스타일 9개, 효과 스타일 2개 생성. FILL·HUG 제약, 글꼴 로드 전 글자 수정, 모드 수 제한 위반 0건.
+  - PASS: 메뉴 항목 수가 라우터와 같음(메인 5·커리어 4·플래너 5·업무·프로젝트 4·기록 12·인사이트 7·소셜 13, 환경설정 15).
+  - REVIEW: 목업 문구 186개 중 소스에 그대로 없는 27개를 하나씩 대조. 템플릿 조합 문구(날짜·`{n}일 연속`·`{done}/{all} 완료` 등)와 플러그인 안내 문구였다. 이 과정에서 시간축 라벨 `23:00`(소스에 없음)을 지우고, `지금부터 기록` 버튼을 `.record` 스타일로, 두 줄 배치·격자선 수를 CSS 값으로 고쳤다.
+  - NOT_RUN: 실제 Figma 데스크톱 앱 실행과 화면 캡처 비교(앱이 없는 환경).
+  - PASS(부분): 독립 검토 에이전트가 Figma MCP가 제공하는 Plugin API 참조(index·api-reference·variable-patterns·component-patterns·gotchas)와 대조했다. 어긋난 API 사용 0건. 권고 1건(컴포넌트 세트는 resizeWithoutConstraints 사용)을 반영하고 줄바꿈 설정을 크기 지정 뒤로 옮겼다. 반영 뒤 `--check`·모의 실행 5종·`node --check` 모두 0.
+  - REVIEW: `figma.command`, `textTruncation`·`maxLines`, manifest의 `documentAccess`·`networkAccess`·중첩 `menu`는 제공된 참조 문서에 없어 확인하지 못했다(공개 플러그인 형식과는 일치한다고 검토자가 보고). 실제 Figma 실행으로 확인해야 한다.
+- 보안: 비밀값·개인정보 없음. 플러그인 네트워크 차단. 사용자 입력·인증·DB 변경 없음 → SW 49·웹 28·OWASP 해당 항목 N/A.
+- 웹 접근성: 앱 UI 변경 없음 → KWCAG N/A.
+- 오탐 제외: 모의 실행기의 금지 문법 검사가 주석의 `(?.)` 문구를 잡은 건 → 주석 제외로 수정.
+- 2026-12-05 후속 수정: 사용자가 Starter 요금제 파일에서 실행해 `목업을 만들지 못했습니다: in createPage: The Starter plan only comes with 3 pages.` 오류를 받았다(화면 캡처).
+  - 수정: `createPage`가 실패하면 이번 실행에서 만든 페이지를 지우고 현재 페이지에 섹션(`createSection`, 실패 시 채움 없는 프레임)으로 나눠 그린다.
+  - PASS: `node --check plugin/code.js` 0, `--check` 0. 모의 실행(페이지 제한 3개·모드 1개, 페이지 제한 1개·Pretendard 없음, 제한 없음·모드 4개, 제한 없음·모드 2개, 토큰만) 모두 0, 위반 0건.
+  - NOT_RUN: 실제 Figma Starter 파일에서의 재실행 확인(사용자 확인 대기).
+- 2026-12-05 main 병합 전 갱신: `main`에 하루 모드 제거(d92f69d)와 사용자 유형별 첫 화면(08e7aea)이 들어와 목업을 `main` 기준으로 고쳤다.
+  - 충돌: `docs/design/README.md` 목록 표 1곳 → 양쪽 행을 모두 남겼다.
+  - `--check`가 settingsNav 변경(메뉴 · 즐겨찾기 → 내 메뉴)을 잡아 데이터를 다시 만들었다.
+  - 고친 것: 사이드바 하루 모드 전환 버튼 제거, 메뉴 상태 표시(personas.mjs MENU_STATUS), 홈 문구(formProfile.js HOME_CONTENT)·유형 고르기 안내·기본 위젯 9개(dashboard.js), 플래너 오른쪽 열 340px(PlannerDailyView `minmax(280px, 340px)`, 이전 목업 438px는 잘못)·회고 안내(PLANNER_REVIEW_PROMPT)·600px 이하 기록 줄 세로 배치.
+  - PASS: `node --check` 0, `--check` 0, 모의 실행 5종(페이지 제한 3·1개 포함) 0·위반 0건. 문구 202개 중 소스에 그대로 없는 24개는 템플릿 조합 문구·시간 라벨·안내 페이지 설명문으로 확인했다. 하루 모드·J 모드 문구는 목업에 남아 있지 않다.
+  - NOT_RUN: 실제 Figma 실행, `arcData`(도넛 원호)의 실제 표시 확인.
+- 남은 위험과 승인 필요: 실제 Figma에서 처음 실행할 때 결과 문구와 안내 페이지 알림 확인 필요.

@@ -1,0 +1,711 @@
+{
+  "$description": "Timebar Diary Figma 목업 화면 명세. 플러그인(plugin/code.js)이 이 구조를 읽어 프레임을 그린다. 문구와 예시 데이터는 frontend 소스(store/appState.js 시연 시드, 각 화면 템플릿)에서 옮겼다. 로그아웃 상태의 시연 화면이며 서버 저장·실연동 상태를 나타내지 않는다.",
+  "meta": {
+    "date": "2026-12-02",
+    "state": "로그아웃 · 사용자 유형 고르기 전 · 라이트 + 포레스트",
+    "sampleNote": "플래너의 실제 기록 블록(디자인 싱크 미팅 48:00)은 비교 모습을 보여 주려고 넣은 목업 예시다. 앱의 실제 기록은 서버에서 온다."
+  },
+  "templates": {
+    "icon-btn": {
+      "type": "frame", "name": "icon-button · {{label}}", "dir": "H", "w": 40, "h": 40, "align": "center", "cross": "center",
+      "fill": "card", "stroke": "hairline", "radius": "full",
+      "children": [{ "type": "icon", "icon": "{{icon}}", "size": 20, "color": "foreground" }]
+    },
+    "text-btn": {
+      "type": "frame", "name": "button-text · {{label}}", "dir": "H", "pad": [8, 12], "radius": "sm", "cross": "center",
+      "children": [{ "type": "text", "text": "{{label}}", "style": "button", "color": "{{color}}" }]
+    },
+    "page-header": {
+      "type": "frame", "name": "header", "dir": "H", "w": "fill", "align": "between", "cross": "end", "gap": "md",
+      "children": [
+        { "type": "frame", "name": "page-heading", "dir": "V", "gap": "xs", "w": "fill", "children": [
+          { "type": "text", "text": "{{eyebrow}}", "style": "caption", "color": "muted" },
+          { "type": "text", "text": "{{title}}", "style": "display-md", "color": "foreground" },
+          { "if": "{{desc}}", "type": "text", "text": "{{desc}}", "style": "body-sm", "color": "body" }
+        ] },
+        { "type": "frame", "name": "actions", "dir": "H", "gap": "xs", "cross": "center", "children": [
+          { "type": "ref", "ref": "icon-btn", "args": { "icon": "search", "label": "통합 검색" } },
+          { "type": "ref", "ref": "icon-btn", "args": { "icon": "bell", "label": "알림" } },
+          { "type": "ref", "ref": "icon-btn", "args": { "icon": "at", "label": "멘션함" } },
+          { "if": "{{primaryCompose}}", "type": "instance", "component": "Button/Kind=Primary, State=Default", "texts": { "Label": "새 글 작성" }, "showIcon": true },
+          { "if": "{{secondaryCompose}}", "type": "instance", "component": "Button/Kind=Secondary, State=Default", "texts": { "Label": "새 글 작성" }, "showIcon": true }
+        ] }
+      ]
+    },
+    "mobile-header": {
+      "type": "frame", "name": "header · 모바일", "dir": "H", "w": "fill", "cross": "center", "gap": "sm",
+      "children": [
+        { "type": "frame", "name": "hamburger · 메뉴 열기", "dir": "H", "w": 44, "h": 44, "align": "center", "cross": "center", "children": [
+          { "type": "icon", "icon": "menu", "size": 22, "color": "foreground" }
+        ] },
+        { "type": "frame", "name": "page-heading", "dir": "V", "gap": "xxs", "w": "fill", "children": [
+          { "type": "text", "text": "{{eyebrow}}", "style": "caption", "color": "muted" },
+          { "type": "text", "text": "{{title}}", "style": "display-md", "size": 24, "color": "foreground" },
+          { "if": "{{desc}}", "type": "text", "text": "{{desc}}", "style": "body-sm", "color": "body", "w": "fill" }
+        ] },
+        { "if": "{{primaryCompose}}", "type": "instance", "component": "Button/Kind=Primary, State=Default", "texts": { "Label": "새 글 작성" }, "showIcon": true }
+      ]
+    },
+    "card-head": {
+      "type": "frame", "name": "head", "dir": "H", "w": "fill", "align": "between", "cross": "start", "gap": "sm",
+      "children": [
+        { "type": "frame", "dir": "V", "gap": "xxs", "w": "fill", "children": [
+          { "type": "text", "text": "{{title}}", "style": "title-md", "color": "foreground" },
+          { "type": "text", "text": "{{desc}}", "style": "body-sm", "color": "muted", "w": "fill" }
+        ] },
+        { "if": "{{link}}", "type": "ref", "ref": "text-btn", "args": { "label": "{{link}}", "color": "accent" } }
+      ]
+    },
+    "sample-label": { "type": "text", "name": "sample-label", "text": "시연용 예시 데이터", "style": "caption", "color": "muted" },
+    "event-row": {
+      "type": "frame", "name": "event · {{title}}", "dir": "H", "w": "fill", "gap": "sm", "cross": "center", "pad": [12, 0],
+      "strokeBottom": "hairline",
+      "children": [
+        { "type": "text", "text": "{{time}}", "style": "time", "color": "muted", "w": 44 },
+        { "type": "rect", "w": 3, "h": 32, "fill": "data", "radius": "xs" },
+        { "type": "frame", "dir": "V", "gap": "xxs", "w": "fill", "children": [
+          { "type": "text", "text": "{{title}}", "style": "body-md", "weight": 600, "color": "foreground" },
+          { "type": "text", "text": "{{meta}}", "style": "caption", "color": "muted" }
+        ] }
+      ]
+    },
+    "check-row": {
+      "type": "frame", "name": "check · {{title}}", "dir": "H", "w": "fill", "gap": "sm", "cross": "center", "pad": [8, 0],
+      "children": [
+        { "if": "{{done}}", "type": "instance", "component": "Checkbox/State=On" },
+        { "if": "{{todo}}", "type": "instance", "component": "Checkbox/State=Off" },
+        { "type": "frame", "dir": "V", "gap": "xxs", "w": "fill", "children": [
+          { "type": "text", "text": "{{title}}", "style": "body-md", "color": "{{titleColor}}", "strike": "{{done}}", "w": "fill" },
+          { "type": "text", "text": "{{meta}}", "style": "caption", "color": "muted" }
+        ] }
+      ]
+    },
+    "metric": {
+      "type": "frame", "name": "widget · {{label}}", "dir": "V", "w": "fill", "h": 132, "pad": "lg", "gap": "xs",
+      "fill": "card", "stroke": "hairline", "radius": "lg",
+      "children": [
+        { "if": "{{sample}}", "type": "ref", "ref": "sample-label" },
+        { "type": "text", "text": "{{label}}", "style": "body-sm", "weight": 500, "color": "body" },
+        { "type": "frame", "dir": "H", "gap": "xxs", "cross": "baseline", "children": [
+          { "type": "text", "text": "{{value}}", "style": "time", "size": 28, "color": "foreground" },
+          { "type": "text", "text": "{{unit}}", "style": "body-sm", "color": "foreground" }
+        ] },
+        { "if": "{{progress}}", "type": "frame", "name": "progress", "w": "fill", "h": 6, "fill": "surface", "radius": "full", "clip": true, "children": [
+          { "type": "rect", "w": "{{progress}}", "h": 6, "fill": "{{progressColor}}", "radius": "full", "abs": { "x": 0, "y": 0 } }
+        ] },
+        { "type": "text", "text": "{{note}}", "style": "body-sm", "color": "body" }
+      ]
+    },
+    "segmented": {
+      "type": "frame", "name": "segmented-tab", "dir": "H", "gap": "xxs", "pad": "xxs", "fill": "surface", "radius": "md",
+      "children": [
+        { "type": "frame", "name": "{{a}} · 선택됨", "dir": "H", "pad": [8, 14], "fill": "card", "stroke": "hairline", "radius": "sm", "cross": "center", "children": [
+          { "type": "text", "text": "{{a}}", "style": "button", "color": "foreground" }
+        ] },
+        { "type": "frame", "name": "{{b}}", "dir": "H", "pad": [8, 14], "radius": "sm", "cross": "center", "children": [
+          { "type": "text", "text": "{{b}}", "style": "button", "color": "body" }
+        ] },
+        { "if": "{{c}}", "type": "frame", "name": "{{c}}", "dir": "H", "pad": [8, 14], "radius": "sm", "cross": "center", "children": [
+          { "type": "text", "text": "{{c}}", "style": "button", "color": "body" }
+        ] }
+      ]
+    },
+    "bar-pair": {
+      "type": "frame", "name": "bar · {{label}}", "dir": "V", "w": "fill", "gap": "xxs", "cross": "center",
+      "children": [
+        { "type": "frame", "dir": "H", "gap": "xxs", "h": 96, "cross": "end", "children": [
+          { "type": "rect", "name": "계획", "w": 14, "h": "{{plan}}", "fill": "card", "stroke": "control-border", "dash": true, "radius": "xs" },
+          { "type": "rect", "name": "실제 기록", "w": 14, "h": "{{actual}}", "fill": "data", "radius": "xs" }
+        ] },
+        { "type": "text", "text": "{{label}}", "style": "caption", "color": "muted" }
+      ]
+    },
+    "legend": {
+      "type": "frame", "name": "범례", "dir": "H", "gap": "md", "cross": "center",
+      "children": [
+        { "type": "frame", "dir": "H", "gap": "xxs", "cross": "center", "children": [
+          { "type": "rect", "w": 14, "h": 10, "fill": "card", "stroke": "control-border", "dash": true, "radius": "xs" },
+          { "type": "text", "text": "계획", "style": "caption", "color": "body" }
+        ] },
+        { "type": "frame", "dir": "H", "gap": "xxs", "cross": "center", "children": [
+          { "type": "rect", "w": 14, "h": 10, "fill": "data", "radius": "xs" },
+          { "type": "text", "text": "실제 기록", "style": "caption", "color": "body" }
+        ] }
+      ]
+    },
+    "hour": { "type": "text", "text": "{{t}}", "style": "time", "size": 12, "color": "muted" },
+    "field": {
+      "type": "frame", "name": "field · {{label}}", "dir": "V", "w": "fill", "gap": "xxs",
+      "children": [
+        { "type": "text", "text": "{{label}}", "style": "body-sm", "size": 13, "weight": 600, "color": "foreground" },
+        { "type": "frame", "name": "input", "dir": "H", "w": "fill", "h": 44, "pad": [0, 12], "cross": "center", "fill": "card", "stroke": "hairline", "radius": "sm" }
+      ]
+    },
+    "option-card": {
+      "type": "frame", "name": "option-card · {{label}}", "dir": "H", "w": "fill", "gap": "sm", "pad": "md", "cross": "center",
+      "fill": "{{fill}}", "stroke": "{{stroke}}", "strokeW": "{{strokeW}}", "radius": "lg",
+      "children": [
+        { "type": "frame", "name": "surface-swatch", "mode": "{{mode}}", "dir": "H", "w": 56, "h": 40, "pad": 6, "gap": "xxs", "cross": "end", "fill": "canvas", "stroke": "hairline", "radius": "sm", "children": [
+          { "type": "frame", "dir": "V", "w": "fill", "h": 28, "pad": 4, "gap": 3, "fill": "card", "stroke": "hairline", "radius": "xs", "children": [
+            { "type": "rect", "w": 18, "h": 3, "fill": "foreground", "radius": "xs" },
+            { "type": "rect", "w": 12, "h": 3, "fill": "muted", "radius": "xs" }
+          ] },
+          { "type": "rect", "w": 12, "h": 8, "fill": "accent", "radius": "xs" }
+        ] },
+        { "type": "frame", "dir": "V", "gap": "xxs", "w": "fill", "children": [
+          { "type": "text", "text": "{{label}}", "style": "body-md", "weight": 600, "color": "foreground" },
+          { "type": "text", "text": "{{desc}}", "style": "caption", "color": "muted", "w": "fill" }
+        ] },
+        { "if": "{{selected}}", "type": "icon", "icon": "check", "size": 18, "color": "accent" }
+      ]
+    },
+    "accent-card": {
+      "type": "frame", "name": "accent-card · {{label}}", "dir": "H", "w": "fill", "gap": "sm", "pad": "md", "cross": "center",
+      "fill": "{{fill}}", "stroke": "{{stroke}}", "strokeW": "{{strokeW}}", "radius": "lg",
+      "children": [
+        { "type": "frame", "name": "accent-chips", "dir": "H", "gap": "xxs", "children": [
+          { "type": "ellipse", "w": 18, "h": 18, "fill": "@{{key}}.accent" },
+          { "type": "ellipse", "w": 18, "h": 18, "fill": "@{{key}}.data" }
+        ] },
+        { "type": "frame", "dir": "V", "gap": "xxs", "w": "fill", "children": [
+          { "type": "text", "text": "{{label}}", "style": "body-md", "weight": 600, "color": "foreground" },
+          { "type": "text", "text": "{{desc}}", "style": "caption", "color": "muted" }
+        ] },
+        { "if": "{{selected}}", "type": "icon", "icon": "check", "size": 18, "color": "accent" }
+      ]
+    }
+  },
+  "components": [
+    { "set": "Button", "variant": "Kind=Primary, State=Default", "node": { "type": "frame", "dir": "H", "h": 42, "pad": [0, 24], "gap": "xs", "align": "center", "cross": "center", "fill": "accent", "radius": "md", "children": [
+      { "type": "icon", "name": "Icon", "icon": "plus", "size": 16, "color": "on-accent", "hidden": true },
+      { "type": "text", "name": "Label", "text": "버튼", "style": "button", "color": "on-accent" } ] } },
+    { "set": "Button", "variant": "Kind=Primary, State=Hover", "node": { "type": "frame", "dir": "H", "h": 42, "pad": [0, 24], "align": "center", "cross": "center", "fill": "accent-hover", "radius": "md", "children": [
+      { "type": "text", "name": "Label", "text": "버튼", "style": "button", "color": "on-accent" } ] } },
+    { "set": "Button", "variant": "Kind=Primary, State=Focus", "node": { "type": "frame", "dir": "H", "pad": 4, "stroke": "accent", "strokeW": 2, "radius": 14, "children": [
+      { "type": "frame", "dir": "H", "h": 42, "pad": [0, 24], "align": "center", "cross": "center", "fill": "accent", "radius": "md", "children": [
+        { "type": "text", "name": "Label", "text": "버튼", "style": "button", "color": "on-accent" } ] } ] } },
+    { "set": "Button", "variant": "Kind=Primary, State=Disabled", "node": { "type": "frame", "dir": "H", "h": 42, "pad": [0, 24], "align": "center", "cross": "center", "fill": "accent", "radius": "md", "opacity": 0.5, "children": [
+      { "type": "text", "name": "Label", "text": "버튼", "style": "button", "color": "on-accent" } ] } },
+    { "set": "Button", "variant": "Kind=Primary, State=Loading", "node": { "type": "frame", "dir": "H", "h": 42, "pad": [0, 24], "align": "center", "cross": "center", "fill": "accent", "radius": "md", "children": [
+      { "type": "text", "name": "Label", "text": "로그인하는 중…", "style": "button", "color": "on-accent" } ] } },
+    { "set": "Button", "variant": "Kind=Secondary, State=Default", "node": { "type": "frame", "dir": "H", "h": 42, "pad": [0, 24], "gap": "xs", "align": "center", "cross": "center", "fill": "card", "stroke": "control-border", "radius": "md", "children": [
+      { "type": "icon", "name": "Icon", "icon": "plus", "size": 16, "color": "foreground", "hidden": true },
+      { "type": "text", "name": "Label", "text": "버튼", "style": "button", "color": "foreground" } ] } },
+    { "set": "Button", "variant": "Kind=Secondary, State=Hover", "node": { "type": "frame", "dir": "H", "h": 42, "pad": [0, 24], "align": "center", "cross": "center", "fill": "surface", "stroke": "control-border", "radius": "md", "children": [
+      { "type": "text", "name": "Label", "text": "버튼", "style": "button", "color": "foreground" } ] } },
+    { "set": "Button", "variant": "Kind=Secondary, State=Disabled", "node": { "type": "frame", "dir": "H", "h": 42, "pad": [0, 24], "align": "center", "cross": "center", "fill": "card", "stroke": "control-border", "radius": "md", "opacity": 0.5, "children": [
+      { "type": "text", "name": "Label", "text": "버튼", "style": "button", "color": "foreground" } ] } },
+    { "set": "Button", "variant": "Kind=Text, State=Default", "node": { "type": "frame", "dir": "H", "pad": [8, 12], "align": "center", "cross": "center", "radius": "sm", "children": [
+      { "type": "text", "name": "Label", "text": "버튼", "style": "button", "color": "accent" } ] } },
+    { "set": "Input", "variant": "State=Default", "node": { "type": "frame", "dir": "V", "w": 320, "gap": "xxs", "children": [
+      { "type": "text", "name": "Label", "text": "라벨", "style": "body-sm", "weight": 600, "color": "foreground" },
+      { "type": "frame", "dir": "H", "w": "fill", "h": 44, "pad": [0, 12], "cross": "center", "fill": "card", "stroke": "control-border", "radius": "md", "children": [
+        { "type": "text", "name": "Value", "text": "입력값", "style": "body-md", "color": "foreground" } ] },
+      { "type": "text", "name": "Help", "text": "도움말", "style": "caption", "color": "muted" } ] } },
+    { "set": "Input", "variant": "State=Focus", "node": { "type": "frame", "dir": "V", "w": 320, "gap": "xxs", "children": [
+      { "type": "text", "name": "Label", "text": "라벨", "style": "body-sm", "weight": 600, "color": "foreground" },
+      { "type": "frame", "dir": "H", "w": "fill", "pad": 2, "stroke": "accent", "strokeW": 2, "radius": 14, "children": [
+        { "type": "frame", "dir": "H", "w": "fill", "h": 44, "pad": [0, 12], "cross": "center", "fill": "card", "stroke": "control-border", "radius": "md", "children": [
+          { "type": "text", "name": "Value", "text": "입력값", "style": "body-md", "color": "foreground" } ] } ] },
+      { "type": "text", "name": "Help", "text": "도움말", "style": "caption", "color": "muted" } ] } },
+    { "set": "Input", "variant": "State=Error", "node": { "type": "frame", "dir": "V", "w": 320, "gap": "xxs", "children": [
+      { "type": "text", "name": "Label", "text": "라벨", "style": "body-sm", "weight": 600, "color": "foreground" },
+      { "type": "frame", "dir": "H", "w": "fill", "h": 44, "pad": [0, 12], "cross": "center", "fill": "card", "stroke": "status-danger", "radius": "md", "children": [
+        { "type": "text", "name": "Value", "text": "입력값", "style": "body-md", "color": "foreground" } ] },
+      { "type": "frame", "dir": "H", "gap": "xxs", "cross": "center", "children": [
+        { "type": "icon", "icon": "help", "size": 16, "color": "status-danger" },
+        { "type": "text", "name": "Help", "text": "오류 문구", "style": "caption", "color": "status-danger" } ] } ] } },
+    { "set": "Checkbox", "variant": "State=Off", "node": { "type": "frame", "dir": "H", "w": 20, "h": 20, "fill": "card", "stroke": "control-border", "radius": "xs" } },
+    { "set": "Checkbox", "variant": "State=On", "node": { "type": "frame", "dir": "H", "w": 20, "h": 20, "align": "center", "cross": "center", "fill": "accent", "radius": "xs", "children": [
+      { "type": "svg", "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\" width=\"14\" height=\"14\"><path d=\"M3.5 8.5l3 3 6-7\" fill=\"none\" stroke=\"#000000\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>", "color": "on-accent" } ] } },
+    { "set": "TimeBlock", "variant": "Type=Plan", "node": { "type": "frame", "dir": "H", "w": 240, "h": 31, "pad": [4, 8], "gap": "xs", "cross": "center", "fill": "card", "stroke": "control-border", "dash": true, "radius": "sm", "children": [
+      { "type": "text", "name": "Title", "text": "계획", "style": "body-sm", "color": "body" } ] } },
+    { "set": "TimeBlock", "variant": "Type=Actual", "node": { "type": "frame", "dir": "H", "w": 240, "h": 31, "pad": [4, 8], "gap": "xs", "cross": "center", "fill": "card", "stroke": "hairline", "strokeLeft": 3, "strokeLeftColor": "data", "radius": "sm", "children": [
+      { "type": "text", "name": "Title", "text": "실제 기록", "style": "body-sm", "size": 13, "weight": 600, "color": "foreground" },
+      { "type": "text", "name": "Time", "text": "00:00", "style": "time", "size": 12, "color": "muted" } ] } }
+  ],
+  "pages": [
+    { "name": "00 안내", "builtin": "cover" },
+    { "name": "01 토큰", "builtin": "tokens" },
+    { "name": "02 컴포넌트", "builtin": "components" },
+    {
+      "name": "03 웹 1440",
+      "frames": [
+        {
+          "name": "웹 · 로그인 (/auth/login)", "w": 1440, "h": 900,
+          "node": { "type": "frame", "dir": "H", "fill": "canvas", "children": [
+            { "type": "frame", "name": "auth-side", "dir": "V", "w": "fill", "h": "fill", "pad": 48, "align": "between", "fill": "foreground", "children": [
+              { "type": "frame", "name": "auth-brand", "dir": "H", "gap": "xs", "cross": "center", "children": [
+                { "type": "brand", "size": 28, "color": "on-accent" },
+                { "type": "text", "text": "Timebar Diary", "style": "body-md", "weight": 600, "color": "on-accent" } ] },
+              { "type": "frame", "dir": "V", "w": 400, "gap": "md", "children": [
+                { "type": "text", "text": "계획과 실제 기록", "style": "caption", "weight": 600, "color": "on-accent" },
+                { "type": "text", "text": "계획한 하루와\n실제로 산 하루,\n같은 타임라인 위에서.", "style": "display-lg", "lineHeight": 1.25, "color": "on-accent", "w": "fill" },
+                { "type": "text", "text": "타임바 다이어리는 당신의 계획과 실행 사이의 간격을 시각화해 더 나은 내일을 계획하도록 돕습니다.", "style": "body-md", "color": "on-accent", "opacity": 0.7, "w": "fill" } ] },
+              { "type": "text", "text": "© 2026 Timebar Diary", "style": "body-sm", "color": "on-accent", "opacity": 0.6 } ] },
+            { "type": "frame", "name": "auth-form", "dir": "V", "w": "fill", "h": "fill", "pad": 48, "align": "center", "cross": "center", "children": [
+              { "type": "ref", "ref": "login-form" } ] }
+          ] }
+        },
+        {
+          "name": "웹 · 홈 (/)", "w": 1440, "h": 1360, "themeVariants": ["dark", "sepia", "contrast"],
+          "node": { "type": "frame", "dir": "H", "fill": "canvas", "children": [
+            { "type": "sidebar", "active": "/", "open": ["메인"] },
+            { "type": "frame", "name": "main", "dir": "V", "w": "fill", "h": "fill", "pad": [32, 40, 64, 40], "gap": "xl", "clip": true, "children": [
+              { "type": "ref", "ref": "page-header", "args": { "eyebrow": "메인", "title": "오늘", "desc": "2026년 12월 2일 수요일", "primaryCompose": true } },
+              { "type": "frame", "name": "home 위쪽", "dir": "V", "w": "fill", "gap": "xxl", "children": [
+                { "type": "ref", "ref": "persona-hint" },
+                { "type": "ref", "ref": "today-band" } ] },
+              { "type": "ref", "ref": "dashboard-toolbar" },
+              { "type": "frame", "name": "widget-grid · 1~2행", "dir": "H", "w": "fill", "gap": "md", "children": [
+                { "type": "ref", "ref": "events-widget", "args": { "h": 280 } },
+                { "type": "frame", "dir": "V", "w": "fill", "gap": "md", "children": [
+                  { "type": "ref", "ref": "career-widget", "args": { "h": 132 } },
+                  { "type": "ref", "ref": "routine-widget", "args": { "h": 132 } } ] } ] },
+              { "type": "frame", "name": "widget-grid · 3행", "dir": "H", "w": "fill", "gap": "md", "children": [
+                { "type": "ref", "ref": "metric", "args": { "label": "할 일 진행", "value": "33", "unit": "%", "progress": 72, "progressColor": "accent", "note": "1/3 완료" } },
+                { "type": "ref", "ref": "metric", "args": { "label": "루틴 달성률", "value": "33", "unit": "%", "progress": 72, "progressColor": "data", "note": "1/3 완료" } },
+                { "type": "ref", "ref": "metric", "args": { "label": "집중 시간", "value": "2", "unit": "h 40m", "note": "어제보다 24분 더 집중했어요", "sample": true } },
+                { "type": "ref", "ref": "metric", "args": { "label": "갓생 점수", "value": "33", "unit": "점", "note": "루틴 50% + 할 일 50%" } } ] },
+              { "type": "frame", "name": "widget-grid · 4행", "dir": "H", "w": "fill", "gap": "md", "children": [
+                { "type": "ref", "ref": "dday-widget", "args": { "h": 132 } },
+                { "type": "ref", "ref": "donut-widget", "args": { "h": 132 } } ] }
+            ] }
+          ] }
+        },
+        {
+          "name": "웹 · 일간 플래너 (/planner/daily)", "w": 1440, "h": 1240,
+          "node": { "type": "frame", "dir": "H", "fill": "canvas", "children": [
+            { "type": "sidebar", "active": "/planner", "open": ["메인", "플래너"] },
+            { "type": "frame", "name": "main", "dir": "V", "w": "fill", "h": "fill", "pad": [32, 40, 64, 40], "gap": "xl", "clip": true, "children": [
+              { "type": "ref", "ref": "page-header", "args": { "eyebrow": "플래너", "title": "일간 플래너", "secondaryCompose": true } },
+              { "type": "ref", "ref": "planner-controls" },
+              { "type": "frame", "name": "planner planner-day", "dir": "H", "w": "fill", "gap": "md", "cross": "start", "children": [
+                { "type": "ref", "ref": "timebar-card", "args": { "w": "fill", "gridW": 668, "midX": 334, "planX": 8, "laneW": 322, "actualX": 338, "recordDir": "H", "recordPad": "md" } },
+                { "type": "ref", "ref": "planner-side", "args": { "w": 340 } } ] }
+            ] }
+          ] }
+        },
+        {
+          "name": "웹 · 환경설정 > 테마 · 디자인 (/settings/theme)", "w": 1440, "h": 1100,
+          "node": { "type": "frame", "dir": "H", "fill": "canvas", "children": [
+            { "type": "sidebar", "active": "/settings", "open": ["메인"] },
+            { "type": "frame", "name": "main", "dir": "V", "w": "fill", "h": "fill", "pad": [32, 40, 64, 40], "gap": "xl", "clip": true, "children": [
+              { "type": "ref", "ref": "page-header", "args": { "eyebrow": "환경설정", "title": "환경설정", "secondaryCompose": true } },
+              { "type": "frame", "name": "settings", "dir": "H", "w": "fill", "gap": "lg", "cross": "start", "children": [
+                { "type": "settingsMenu", "active": "theme", "w": 248 },
+                { "type": "ref", "ref": "theme-settings", "args": { "controlsW": 360 } } ] }
+            ] }
+          ] }
+        }
+      ]
+    },
+    {
+      "name": "04 모바일 390",
+      "frames": [
+        {
+          "name": "모바일 · 로그인", "w": 390, "h": "hug",
+          "node": { "type": "frame", "dir": "V", "fill": "canvas", "children": [
+            { "type": "frame", "name": "auth-side", "dir": "V", "w": "fill", "pad": 32, "gap": "lg", "fill": "foreground", "children": [
+              { "type": "frame", "name": "auth-brand", "dir": "H", "gap": "xs", "cross": "center", "children": [
+                { "type": "brand", "size": 28, "color": "on-accent" },
+                { "type": "text", "text": "Timebar Diary", "style": "body-md", "weight": 600, "color": "on-accent" } ] },
+              { "type": "frame", "dir": "V", "w": "fill", "gap": "md", "children": [
+                { "type": "text", "text": "계획과 실제 기록", "style": "caption", "weight": 600, "color": "on-accent" },
+                { "type": "text", "text": "계획한 하루와\n실제로 산 하루,\n같은 타임라인 위에서.", "style": "display-lg", "size": 30, "lineHeight": 1.25, "color": "on-accent", "w": "fill" },
+                { "type": "text", "text": "타임바 다이어리는 당신의 계획과 실행 사이의 간격을 시각화해 더 나은 내일을 계획하도록 돕습니다.", "style": "body-md", "color": "on-accent", "opacity": 0.7, "w": "fill" } ] },
+              { "type": "text", "text": "© 2026 Timebar Diary", "style": "body-sm", "color": "on-accent", "opacity": 0.6 } ] },
+            { "type": "frame", "name": "auth-form", "dir": "V", "w": "fill", "pad": [32, 16, 48, 16], "cross": "center", "children": [
+              { "type": "ref", "ref": "login-form" } ] }
+          ] }
+        },
+        {
+          "name": "모바일 · 홈", "w": 390, "h": "hug",
+          "node": { "type": "frame", "dir": "V", "pad": [16, 16, 64, 16], "gap": "xl", "fill": "canvas", "children": [
+            { "type": "ref", "ref": "mobile-header", "args": { "eyebrow": "메인", "title": "오늘", "desc": "2026년 12월 2일 수요일", "primaryCompose": true } },
+            { "type": "frame", "name": "home 위쪽", "dir": "V", "w": "fill", "gap": "xxl", "children": [
+              { "type": "ref", "ref": "persona-hint" },
+              { "type": "ref", "ref": "today-band-mobile" } ] },
+            { "type": "ref", "ref": "dashboard-toolbar" },
+            { "type": "frame", "name": "widget-grid · 1열", "dir": "V", "w": "fill", "gap": "md", "children": [
+              { "type": "ref", "ref": "events-widget" },
+              { "type": "ref", "ref": "career-widget" },
+              { "type": "ref", "ref": "routine-widget" },
+              { "type": "ref", "ref": "metric", "args": { "label": "할 일 진행", "value": "33", "unit": "%", "progress": 102, "progressColor": "accent", "note": "1/3 완료" } },
+              { "type": "ref", "ref": "metric", "args": { "label": "루틴 달성률", "value": "33", "unit": "%", "progress": 102, "progressColor": "data", "note": "1/3 완료" } },
+              { "type": "ref", "ref": "metric", "args": { "label": "집중 시간", "value": "2", "unit": "h 40m", "note": "어제보다 24분 더 집중했어요", "sample": true } },
+              { "type": "ref", "ref": "dday-widget" },
+              { "type": "ref", "ref": "donut-widget" },
+              { "type": "ref", "ref": "metric", "args": { "label": "갓생 점수", "value": "33", "unit": "점", "note": "루틴 50% + 할 일 50%" } }
+            ] }
+          ] }
+        },
+        {
+          "name": "모바일 · 일간 플래너", "w": 390, "h": "hug",
+          "node": { "type": "frame", "dir": "V", "pad": [16, 16, 64, 16], "gap": "xl", "fill": "canvas", "children": [
+            { "type": "ref", "ref": "mobile-header", "args": { "eyebrow": "플래너", "title": "일간 플래너" } },
+            { "type": "ref", "ref": "planner-controls-mobile" },
+            { "type": "ref", "ref": "timebar-card", "args": { "w": "fill", "gridW": 270, "midX": 135, "planX": 8, "laneW": 123, "actualX": 139, "recordDir": "V", "recordPad": "sm", "recordW": "fill" } },
+            { "type": "ref", "ref": "planner-side", "args": { "w": "fill" } }
+          ] }
+        },
+        {
+          "name": "모바일 · 메뉴 열림", "w": 390, "h": 844,
+          "node": { "type": "frame", "fill": "canvas", "clip": true, "children": [
+            { "type": "frame", "name": "본문(가려짐)", "dir": "V", "w": 390, "pad": 16, "gap": "xl", "fill": "canvas", "abs": { "x": 0, "y": 0 }, "children": [
+              { "type": "ref", "ref": "mobile-header", "args": { "eyebrow": "메인", "title": "오늘", "desc": "2026년 12월 2일 수요일", "primaryCompose": true } },
+              { "type": "ref", "ref": "persona-hint" },
+              { "type": "ref", "ref": "today-band-mobile" } ] },
+            { "type": "rect", "name": "scrim", "w": 390, "h": 844, "fill": "#000000", "fillOpacity": 0.4, "abs": { "x": 0, "y": 0 } },
+            { "type": "sidebar", "active": "/", "open": ["메인"], "h": 844, "abs": { "x": 0, "y": 0 } }
+          ] }
+        }
+      ]
+    }
+  ],
+  "fragments": {
+    "login-form": {
+      "type": "frame", "name": "auth-form-inner", "dir": "V", "w": 358, "gap": "md",
+      "children": [
+        { "type": "text", "text": "로그인", "style": "title-lg", "color": "foreground" },
+        { "type": "ref", "ref": "field", "args": { "label": "이메일" } },
+        { "type": "frame", "name": "field · 비밀번호", "dir": "V", "w": "fill", "gap": "xxs", "children": [
+          { "type": "frame", "dir": "H", "w": "fill", "align": "between", "cross": "center", "children": [
+            { "type": "text", "text": "비밀번호", "style": "body-sm", "size": 13, "weight": 600, "color": "foreground" },
+            { "type": "text", "text": "비밀번호를 잊으셨나요?", "style": "body-sm", "size": 13, "color": "accent" } ] },
+          { "type": "frame", "name": "input", "dir": "H", "w": "fill", "h": 44, "pad": [0, 12], "cross": "center", "fill": "card", "stroke": "hairline", "radius": "sm" },
+          { "type": "text", "text": "이 탭을 사용하는 동안 로그인 상태를 유지해요.", "style": "caption", "color": "muted", "w": "fill" } ] },
+        { "type": "instance", "component": "Button/Kind=Primary, State=Default", "texts": { "Label": "로그인" }, "w": "fill" },
+        { "type": "frame", "name": "또는", "dir": "H", "w": "fill", "gap": "xs", "cross": "center", "children": [
+          { "type": "rect", "w": "fill", "h": 1, "fill": "hairline" },
+          { "type": "text", "text": "또는", "style": "caption", "color": "muted" },
+          { "type": "rect", "w": "fill", "h": 1, "fill": "hairline" } ] },
+        { "type": "frame", "name": "auth-social", "dir": "H", "w": "fill", "gap": "xs", "children": [
+          { "type": "frame", "name": "Google", "dir": "H", "w": "fill", "h": 42, "align": "center", "cross": "center", "fill": "card", "stroke": "hairline", "radius": "sm", "children": [
+            { "type": "text", "text": "Google", "style": "body-sm", "size": 13, "weight": 600, "color": "foreground" } ] },
+          { "type": "frame", "name": "Kakao", "dir": "H", "w": "fill", "h": 42, "align": "center", "cross": "center", "fill": "card", "stroke": "hairline", "radius": "sm", "children": [
+            { "type": "text", "text": "Kakao", "style": "body-sm", "size": 13, "weight": 600, "color": "foreground" } ] } ] },
+        { "type": "frame", "dir": "H", "w": "fill", "gap": "xxs", "align": "center", "children": [
+          { "type": "text", "text": "아직 계정이 없으신가요?", "style": "body-sm", "color": "body" },
+          { "type": "text", "text": "회원가입", "style": "body-sm", "weight": 600, "color": "accent" } ] }
+      ]
+    },
+    "today-band": {
+      "type": "frame", "name": "today-band", "dir": "H", "w": "fill", "pad": [24, 32], "gap": "xl", "cross": "center", "fill": "surface", "radius": "xl",
+      "children": [
+        { "type": "frame", "name": "quick-capture", "dir": "V", "w": "fill", "gap": "md", "children": [
+          { "type": "text", "text": "중요한 한 가지에\n집중해 볼까요?", "style": "title-lg", "color": "foreground" },
+          { "type": "ref", "ref": "quick-capture-form", "args": { "rowDir": "H" } } ] },
+        { "type": "frame", "name": "today-side", "dir": "V", "w": 440, "gap": "md", "pad": [0, 0, 0, 32], "strokeLeftOnly": "hairline", "children": [
+          { "type": "ref", "ref": "today-glance" },
+          { "type": "ref", "ref": "today-links" } ] }
+      ]
+    },
+    "today-band-mobile": {
+      "type": "frame", "name": "today-band", "dir": "V", "w": "fill", "pad": 16, "gap": "md", "fill": "surface", "radius": "xl",
+      "children": [
+        { "type": "text", "text": "중요한 한 가지에\n집중해 볼까요?", "style": "title-lg", "color": "foreground" },
+        { "type": "ref", "ref": "quick-capture-form", "args": { "rowDir": "V", "btnW": "fill" } },
+        { "type": "rect", "w": "fill", "h": 1, "fill": "hairline" },
+        { "type": "ref", "ref": "today-glance" },
+        { "type": "ref", "ref": "today-links" }
+      ]
+    },
+    "quick-capture-form": {
+      "type": "frame", "name": "quick-capture-form", "dir": "V", "w": "fill", "gap": "xs",
+      "children": [
+        { "type": "text", "text": "빠른 기록", "style": "body-sm", "weight": 600, "color": "foreground" },
+        { "type": "frame", "name": "quick-row", "dir": "{{rowDir}}", "w": "fill", "gap": "md", "children": [
+          { "type": "frame", "name": "input", "dir": "H", "w": "fill", "h": 44, "pad": [0, 12], "cross": "center", "fill": "card", "stroke": "control-border", "radius": "md", "clip": true, "children": [
+            { "type": "text", "text": "작지만 확실한 진전을 만들기", "style": "body-md", "color": "muted" } ] },
+          { "type": "instance", "component": "Button/Kind=Secondary, State=Disabled", "texts": { "Label": "저장" }, "w": "{{btnW}}" } ] },
+        { "type": "text", "text": "\"내일 오후 3시 치과\"처럼 적으면 날짜·시간을 찾아 미리 보여 줘요. 확인하고 저장하세요.", "style": "caption", "color": "muted", "w": "fill" }
+      ]
+    },
+    "today-glance": {
+      "type": "frame", "name": "today-glance", "dir": "H", "w": "fill", "gap": "md",
+      "children": [
+        { "type": "frame", "dir": "V", "w": "fill", "gap": "xxs", "children": [
+          { "type": "text", "text": "오늘 일정", "style": "body-sm", "color": "body" },
+          { "type": "text", "text": "2", "style": "time", "size": 28, "lineHeight": 1.2, "color": "foreground" } ] },
+        { "type": "frame", "dir": "V", "w": "fill", "gap": "xxs", "children": [
+          { "type": "text", "text": "남은 할 일", "style": "body-sm", "color": "body" },
+          { "type": "text", "text": "2", "style": "time", "size": 28, "lineHeight": 1.2, "color": "foreground" } ] },
+        { "type": "frame", "dir": "V", "w": "fill", "gap": "xxs", "children": [
+          { "type": "text", "text": "오늘 루틴", "style": "body-sm", "color": "body" },
+          { "type": "frame", "dir": "H", "cross": "baseline", "children": [
+            { "type": "text", "text": "1", "style": "time", "size": 28, "lineHeight": 1.2, "color": "foreground" },
+            { "type": "text", "text": "/3", "style": "body-sm", "color": "muted" } ] } ] }
+      ]
+    },
+    "today-links": {
+      "type": "frame", "name": "today-links", "dir": "H", "gap": "xxs", "wrap": true, "w": "fill",
+      "children": [
+        { "type": "ref", "ref": "text-btn", "args": { "label": "일정 추가", "color": "accent" } },
+        { "type": "ref", "ref": "text-btn", "args": { "label": "루틴 확인", "color": "accent" } },
+        { "type": "ref", "ref": "text-btn", "args": { "label": "하루 회고", "color": "accent" } }
+      ]
+    },
+    "dashboard-toolbar": {
+      "type": "frame", "name": "widget-toolbar", "dir": "H", "w": "fill", "gap": "xs", "cross": "center",
+      "children": [
+        { "type": "frame", "dir": "V", "w": "fill", "gap": "xxs", "children": [
+          { "type": "text", "text": "나의 대시보드", "style": "title-md", "color": "foreground" },
+          { "type": "text", "text": "오늘의 할 일을 한눈에 보고 바로 실행하세요.", "style": "body-sm", "color": "body", "w": "fill" } ] },
+        { "type": "ref", "ref": "segmented", "args": { "a": "보기", "b": "화면 편집" } }
+      ]
+    },
+    "persona-hint": {
+      "type": "frame", "name": "persona-hint", "dir": "H", "w": "fill", "wrap": true, "align": "between", "cross": "center", "gap": "sm", "pad": [16, 24], "fill": "surface", "stroke": "hairline", "radius": "md",
+      "children": [
+        { "type": "text", "text": "사용자 유형을 고르면 사이드바와 홈에 필요한 것만 남겨 보여 줘요.", "style": "body-sm", "color": "foreground" },
+        { "type": "frame", "name": "persona-hint-actions", "dir": "H", "gap": "md", "cross": "center", "children": [
+          { "type": "text", "text": "유형 고르기", "style": "body-sm", "color": "accent" },
+          { "type": "ref", "ref": "text-btn", "args": { "label": "닫기", "color": "accent" } } ] }
+      ]
+    },
+    "events-widget": {
+      "type": "frame", "name": "widget · 오늘의 흐름 (lg)", "dir": "V", "w": "fill", "h": "{{h}}", "clip": true, "pad": "lg", "gap": "xs", "fill": "card", "stroke": "hairline", "radius": "lg",
+      "children": [
+        { "type": "ref", "ref": "card-head", "args": { "title": "오늘의 흐름", "desc": "계획과 실제 기록을 확인하세요", "link": "플래너 열기 →" } },
+        { "type": "ref", "ref": "event-row", "args": { "time": "11:00", "title": "디자인 싱크 미팅", "meta": "업무 · 12:00까지" } },
+        { "type": "ref", "ref": "event-row", "args": { "time": "19:00", "title": "저녁 운동", "meta": "건강 · 20:00까지" } }
+      ]
+    },
+    "career-widget": {
+      "type": "frame", "name": "widget · 커리어 요약 (md)", "dir": "V", "w": "fill", "h": "{{h}}", "clip": true, "pad": "lg", "gap": "xs", "fill": "card", "stroke": "hairline", "radius": "lg",
+      "children": [
+        { "type": "ref", "ref": "card-head", "args": { "title": "커리어 요약", "desc": "14일 안 지원 마감·면접과 최근 활동", "link": "커리어 대시보드 →" } },
+        { "type": "text", "name": "empty-state", "text": "로그인하면 지원 마감과 최근 활동을 볼 수 있어요. 로그아웃 상태에서는 커리어 기록을 저장하지 않아요.", "style": "body-sm", "color": "body", "w": "fill" }
+      ]
+    },
+    "dday-widget": {
+      "type": "frame", "name": "widget · 다가오는 날 (md)", "dir": "V", "w": "fill", "h": "{{h}}", "clip": true, "pad": "lg", "gap": "xs", "fill": "surface", "stroke": "hairline", "radius": "lg",
+      "children": [
+        { "type": "ref", "ref": "sample-label" },
+        { "type": "text", "text": "다가오는 날", "style": "caption", "color": "muted" },
+        { "type": "text", "text": "엄마 생신까지", "style": "title-md", "color": "foreground" },
+        { "type": "text", "text": "D-7", "style": "time", "size": 36, "lineHeight": 1.2, "color": "foreground" },
+        { "type": "text", "text": "8월 22일 · 저녁 식사", "style": "body-sm", "color": "body" },
+        { "type": "text", "text": "일정 보기 →", "style": "body-sm", "size": 13, "weight": 600, "color": "accent" }
+      ]
+    },
+    "donut-widget": {
+      "type": "frame", "name": "widget · 카테고리 비중 (md)", "dir": "V", "w": "fill", "h": "{{h}}", "clip": true, "pad": "lg", "gap": "xs", "fill": "card", "stroke": "hairline", "radius": "lg",
+      "children": [
+        { "type": "ref", "ref": "sample-label" },
+        { "type": "ref", "ref": "card-head", "args": { "title": "카테고리 비중", "desc": "이번 주 기록 시간", "link": "통계 →" } },
+        { "type": "frame", "name": "donut-wrap", "dir": "H", "w": "fill", "gap": 20, "cross": "center", "children": [
+          { "type": "frame", "name": "donut", "w": 118, "h": 118, "children": [
+            { "type": "ellipse", "name": "업무 42%", "w": 118, "h": 118, "fill": "data", "arc": { "start": -90, "end": 61.2, "inner": 0 }, "abs": { "x": 0, "y": 0 } },
+            { "type": "ellipse", "name": "공부 22%", "w": 118, "h": 118, "fill": "foreground", "arc": { "start": 61.2, "end": 140.4, "inner": 0 }, "abs": { "x": 0, "y": 0 } },
+            { "type": "ellipse", "name": "건강 18%", "w": 118, "h": 118, "fill": "control-border", "arc": { "start": 140.4, "end": 205.2, "inner": 0 }, "abs": { "x": 0, "y": 0 } },
+            { "type": "ellipse", "name": "휴식 18%", "w": 118, "h": 118, "fill": "hairline", "arc": { "start": 205.2, "end": 270, "inner": 0 }, "abs": { "x": 0, "y": 0 } },
+            { "type": "frame", "name": "donut 가운데", "dir": "H", "w": 74, "h": 74, "align": "center", "cross": "center", "fill": "card", "radius": "full", "abs": { "x": 22, "y": 22 }, "children": [
+              { "type": "text", "text": "10h", "style": "time", "size": 15, "weight": 600, "color": "foreground" } ] } ] },
+          { "type": "frame", "name": "donut-legend", "dir": "V", "w": "fill", "gap": "xs", "children": [
+            { "type": "ref", "ref": "legend-row", "args": { "label": "업무", "color": "data", "pct": "42%" } },
+            { "type": "ref", "ref": "legend-row", "args": { "label": "공부", "color": "foreground", "pct": "22%" } },
+            { "type": "ref", "ref": "legend-row", "args": { "label": "건강", "color": "control-border", "pct": "18%" } },
+            { "type": "ref", "ref": "legend-row", "args": { "label": "휴식", "color": "hairline", "pct": "18%" } } ] } ] }
+      ]
+    },
+    "legend-row": {
+      "type": "frame", "name": "legend · {{label}}", "dir": "H", "w": "fill", "gap": "xs", "cross": "center",
+      "children": [
+        { "type": "rect", "w": 10, "h": 10, "fill": "{{color}}", "radius": "sm" },
+        { "type": "text", "text": "{{label}}", "style": "body-sm", "size": 13, "color": "foreground", "w": "fill" },
+        { "type": "text", "text": "{{pct}}", "style": "time", "size": 13, "weight": 600, "color": "foreground" }
+      ]
+    },
+    "routine-widget": {
+      "type": "frame", "name": "widget · 오늘의 루틴 (md)", "dir": "V", "w": "fill", "h": "{{h}}", "clip": true, "pad": "lg", "gap": "xs", "fill": "card", "stroke": "hairline", "radius": "lg",
+      "children": [
+        { "type": "ref", "ref": "card-head", "args": { "title": "오늘의 루틴", "desc": "작은 반복이 하루를 만들어요", "link": "전체 보기 →" } },
+        { "type": "ref", "ref": "check-row", "args": { "title": "물 2L 마시기", "meta": "08:00 · 12일 연속", "done": true, "todo": false, "titleColor": "muted" } },
+        { "type": "ref", "ref": "check-row", "args": { "title": "영어 단어 20개", "meta": "21:00 · 30일 연속", "done": false, "todo": true, "titleColor": "foreground" } },
+        { "type": "ref", "ref": "check-row", "args": { "title": "하루 회고 5분", "meta": "22:30 · 3일 연속", "done": false, "todo": true, "titleColor": "foreground" } }
+      ]
+    },
+    "plan-actual-widget": {
+      "type": "frame", "name": "widget · 계획 대비 실제 (md)", "dir": "V", "w": "fill", "pad": "lg", "gap": "sm", "fill": "card", "stroke": "hairline", "radius": "lg",
+      "children": [
+        { "type": "ref", "ref": "sample-label" },
+        { "type": "ref", "ref": "card-head", "args": { "title": "계획 대비 실제", "desc": "이번 주 카테고리별", "link": "비교 분석 →" } },
+        { "type": "frame", "name": "chart", "dir": "H", "w": "fill", "gap": "md", "cross": "end", "children": [
+          { "type": "ref", "ref": "bar-pair", "args": { "label": "업무", "plan": 67, "actual": 58 } },
+          { "type": "ref", "ref": "bar-pair", "args": { "label": "건강", "plan": 38, "actual": 46 } },
+          { "type": "ref", "ref": "bar-pair", "args": { "label": "공부", "plan": 29, "actual": 17 } },
+          { "type": "ref", "ref": "bar-pair", "args": { "label": "휴식", "plan": 19, "actual": 21 } } ] },
+        { "type": "ref", "ref": "legend" }
+      ]
+    },
+    "planner-controls": {
+      "type": "frame", "name": "planner-view-controls", "dir": "H", "w": "fill", "align": "between", "cross": "center", "gap": "md",
+      "children": [
+        { "type": "ref", "ref": "planner-period" },
+        { "type": "ref", "ref": "planner-view-switch" }
+      ]
+    },
+    "planner-controls-mobile": {
+      "type": "frame", "name": "planner-view-controls", "dir": "V", "w": "fill", "gap": "sm",
+      "children": [
+        { "type": "ref", "ref": "planner-period" },
+        { "type": "ref", "ref": "planner-view-switch" }
+      ]
+    },
+    "planner-period": {
+      "type": "frame", "name": "planner-period", "dir": "H", "gap": "xs", "cross": "center",
+      "children": [
+        { "type": "ref", "ref": "icon-btn", "args": { "icon": "chevronLeft", "label": "이전 날" } },
+        { "type": "text", "text": "12월 2일 (수)", "style": "title-md", "color": "foreground" },
+        { "type": "ref", "ref": "icon-btn", "args": { "icon": "chevronRight", "label": "다음 날" } },
+        { "type": "ref", "ref": "text-btn", "args": { "label": "오늘", "color": "accent" } }
+      ]
+    },
+    "planner-view-switch": {
+      "type": "frame", "name": "planner-view-switch", "dir": "H", "gap": "xs", "cross": "center",
+      "children": [
+        { "type": "frame", "name": "planner-mode-switch", "dir": "H", "gap": "xxs", "pad": "xxs", "fill": "surface", "radius": "md", "children": [
+          { "type": "frame", "name": "일간 · 현재", "dir": "H", "pad": [8, 12], "fill": "card", "stroke": "hairline", "radius": "sm", "children": [
+            { "type": "text", "text": "일간", "style": "button", "color": "foreground" } ] },
+          { "type": "frame", "dir": "H", "pad": [8, 12], "radius": "sm", "children": [ { "type": "text", "text": "주간", "style": "button", "color": "body" } ] },
+          { "type": "frame", "dir": "H", "pad": [8, 12], "radius": "sm", "children": [ { "type": "text", "text": "월간", "style": "button", "color": "body" } ] },
+          { "type": "frame", "dir": "H", "pad": [8, 12], "radius": "sm", "children": [ { "type": "text", "text": "연간", "style": "button", "color": "body" } ] } ] },
+        { "type": "instance", "component": "Button/Kind=Secondary, State=Disabled", "texts": { "Label": "기본 보기" } }
+      ]
+    },
+    "timebar-card": {
+      "type": "frame", "name": "card planner-timebar", "dir": "V", "w": "{{w}}", "pad": "lg", "gap": "lg", "fill": "card", "stroke": "hairline", "radius": "lg",
+      "children": [
+        { "type": "frame", "name": "head", "dir": "H", "w": "fill", "align": "between", "cross": "start", "gap": "sm", "wrap": true, "children": [
+          { "type": "frame", "dir": "V", "gap": "xxs", "children": [
+            { "type": "text", "text": "오늘의 타임바", "style": "title-md", "color": "foreground" },
+            { "type": "text", "text": "점선은 계획, 실선은 실제 기록이에요", "style": "body-sm", "color": "muted" } ] },
+          { "type": "ref", "ref": "segmented", "args": { "a": "모두", "b": "계획", "c": "실제 기록" } } ] },
+        { "type": "frame", "name": "record-bar", "dir": "V", "w": "fill", "pad": "{{recordPad}}", "gap": "sm", "fill": "surface", "radius": "md", "children": [
+          { "type": "text", "text": "기록할 활동", "style": "body-sm", "weight": 600, "color": "foreground" },
+          { "type": "frame", "name": "record-bar-row", "dir": "{{recordDir}}", "w": "fill", "gap": "md", "children": [
+            { "type": "frame", "name": "input", "dir": "H", "w": "fill", "h": 44, "pad": [0, 12], "cross": "center", "fill": "card", "stroke": "control-border", "radius": "md" },
+            { "type": "frame", "name": "record · 지금부터 기록", "dir": "H", "w": "{{recordW}}", "h": 44, "pad": [0, 24], "align": "center", "cross": "center", "fill": "card", "stroke": "control-border", "radius": "md", "children": [
+              { "type": "text", "text": "지금부터 기록", "style": "button", "color": "accent" } ] } ] } ] },
+        { "type": "frame", "name": "timeline-tools", "dir": "H", "w": "fill", "align": "between", "cross": "center", "gap": "sm", "wrap": true, "children": [
+          { "type": "ref", "ref": "segmented", "args": { "a": "08~23시", "b": "24시간" } },
+          { "type": "ref", "ref": "legend" } ] },
+        { "type": "frame", "name": "timeline two-lanes", "dir": "H", "w": "fill", "h": 465, "children": [
+          { "type": "frame", "name": "hours", "dir": "V", "w": 40, "h": 465, "align": "between", "children": [
+            { "type": "each", "ref": "hour", "items": [
+              { "t": "08:00" }, { "t": "09:00" }, { "t": "10:00" }, { "t": "11:00" }, { "t": "12:00" }, { "t": "13:00" }, { "t": "14:00" }, { "t": "15:00" },
+              { "t": "16:00" }, { "t": "17:00" }, { "t": "18:00" }, { "t": "19:00" }, { "t": "20:00" }, { "t": "21:00" }, { "t": "22:00" } ] } ] },
+          { "type": "frame", "name": "grid", "w": "{{gridW}}", "h": 465, "strokeLeftOnly": "hairline", "clip": true, "children": [
+            { "type": "hlines", "count": 15, "step": 31, "w": "{{gridW}}", "color": "hairline" },
+            { "type": "rect", "name": "두 줄 구분선", "w": 1, "h": 465, "stroke": "hairline", "dash": true, "abs": { "x": "{{midX}}", "y": 0 } },
+            { "type": "instance", "component": "TimeBlock/Type=Plan", "texts": { "Title": "디자인 싱크 미팅" }, "w": "{{laneW}}", "h": 31, "abs": { "x": "{{planX}}", "y": 93 } },
+            { "type": "instance", "component": "TimeBlock/Type=Plan", "texts": { "Title": "저녁 운동" }, "w": "{{laneW}}", "h": 31, "abs": { "x": "{{planX}}", "y": 341 } },
+            { "type": "instance", "component": "TimeBlock/Type=Actual", "texts": { "Title": "디자인 싱크 미팅", "Time": "48:00" }, "w": "{{laneW}}", "h": 25, "abs": { "x": "{{actualX}}", "y": 96 } } ] } ] },
+        { "type": "frame", "name": "actual-list", "dir": "V", "w": "fill", "gap": "xs", "children": [
+          { "type": "frame", "dir": "H", "gap": "xs", "cross": "center", "children": [
+            { "type": "text", "text": "실제 기록", "style": "body-md", "weight": 600, "color": "foreground" },
+            { "type": "text", "text": "1", "style": "time", "color": "muted" } ] },
+          { "type": "frame", "name": "row", "dir": "H", "w": "fill", "h": 48, "align": "between", "cross": "center", "strokeBottom": "hairline", "children": [
+            { "type": "text", "text": "디자인 싱크 미팅", "style": "body-md", "color": "accent" },
+            { "type": "text", "text": "48:00", "style": "time", "color": "foreground" } ] } ] }
+      ]
+    },
+    "planner-side": {
+      "type": "frame", "name": "card planner-side", "dir": "V", "w": "{{w}}", "pad": "lg", "gap": "sm", "fill": "card", "stroke": "hairline", "radius": "lg",
+      "children": [
+        { "type": "frame", "name": "head", "dir": "H", "w": "fill", "align": "between", "cross": "start", "children": [
+          { "type": "frame", "dir": "V", "gap": "xxs", "children": [
+            { "type": "text", "text": "오늘의 할 일", "style": "title-md", "color": "foreground" },
+            { "type": "text", "text": "완료하면 리듬이 기록돼요", "style": "body-sm", "color": "muted" } ] },
+          { "type": "ref", "ref": "icon-btn", "args": { "icon": "plus", "label": "할 일 추가" } } ] },
+        { "type": "ref", "ref": "check-row", "args": { "title": "서비스 API 명세 검토", "meta": "업무", "done": false, "todo": true, "titleColor": "foreground" } },
+        { "type": "ref", "ref": "check-row", "args": { "title": "Spring Security 인증 흐름 설계", "meta": "공부", "done": false, "todo": true, "titleColor": "foreground" } },
+        { "type": "ref", "ref": "check-row", "args": { "title": "헬스장 예약하기", "meta": "건강", "done": true, "todo": false, "titleColor": "muted" } },
+        { "type": "frame", "name": "day-review 위 여백", "w": "fill", "h": 12 },
+        { "type": "frame", "name": "day-review", "dir": "V", "w": "fill", "gap": "sm", "pad": [16, 0, 0, 0], "strokeTop": "hairline", "children": [
+          { "type": "text", "text": "하루 회고", "style": "body-md", "weight": 600, "color": "foreground" },
+          { "type": "text", "text": "잘한 점, 아쉬운 점, 내일을 위해...", "style": "body-sm", "color": "body", "w": "fill" },
+          { "type": "instance", "component": "Button/Kind=Secondary, State=Default", "texts": { "Label": "회고 작성" } } ] }
+      ]
+    },
+    "theme-settings": {
+      "type": "frame", "name": "card setting-content theme-settings", "dir": "V", "w": "fill", "pad": "lg", "gap": "lg", "fill": "card", "stroke": "hairline", "radius": "lg",
+      "children": [
+        { "type": "frame", "name": "setting-head", "dir": "H", "w": "fill", "align": "between", "cross": "start", "gap": "md", "children": [
+          { "type": "frame", "dir": "V", "gap": "xxs", "w": "fill", "children": [
+            { "type": "text", "text": "화면 테마", "style": "title-lg", "color": "foreground" },
+            { "type": "text", "text": "배경과 포인트 색을 조합해 나에게 편한 화면을 만들어 보세요.", "style": "body-sm", "color": "body", "w": "fill" } ] },
+          { "type": "frame", "name": "tag applied", "dir": "H", "pad": [4, 10], "fill": "accent-soft", "radius": "full", "children": [
+            { "type": "text", "text": "지금 적용 중 · 라이트 · 포레스트", "style": "caption", "color": "foreground" } ] } ] },
+        { "type": "frame", "name": "theme-layout", "dir": "H", "w": "fill", "gap": "lg", "cross": "start", "children": [
+          { "type": "frame", "name": "theme-controls", "dir": "V", "w": "{{controlsW}}", "gap": "lg", "children": [
+            { "type": "frame", "name": "표면 모드", "dir": "V", "w": "fill", "gap": "xs", "children": [
+              { "type": "text", "text": "표면 모드", "style": "body-sm", "weight": 600, "color": "foreground" },
+              { "type": "ref", "ref": "option-card", "args": { "label": "라이트", "desc": "따뜻한 종이색 바탕의 기본 화면", "mode": "light", "selected": true, "fill": "accent-soft", "stroke": "accent", "strokeW": 2 } },
+              { "type": "ref", "ref": "option-card", "args": { "label": "다크", "desc": "어두운 곳에서 눈부심을 줄여요", "mode": "dark", "selected": false, "fill": "card", "stroke": "hairline", "strokeW": 1 } },
+              { "type": "ref", "ref": "option-card", "args": { "label": "세피아", "desc": "종이와 잉크처럼 따뜻한 화면", "mode": "sepia", "selected": false, "fill": "card", "stroke": "hairline", "strokeW": 1 } },
+              { "type": "ref", "ref": "option-card", "args": { "label": "고대비", "desc": "글자와 경계를 가장 또렷하게", "mode": "contrast", "selected": false, "fill": "card", "stroke": "hairline", "strokeW": 1 } },
+              { "type": "frame", "name": "follow-system", "dir": "H", "w": "fill", "gap": "xs", "cross": "start", "pad": [8, 0], "children": [
+                { "type": "instance", "component": "Checkbox/State=Off" },
+                { "type": "frame", "dir": "V", "gap": "xxs", "w": "fill", "children": [
+                  { "type": "text", "text": "기기의 다크 모드 설정 따르기", "style": "body-sm", "color": "foreground", "w": "fill" },
+                  { "type": "text", "text": "켜면 기기가 다크 모드일 때 다크 표면을 써요.", "style": "caption", "color": "muted", "w": "fill" } ] } ] } ] },
+            { "type": "frame", "name": "색상 분위기", "dir": "V", "w": "fill", "gap": "xs", "children": [
+              { "type": "text", "text": "색상 분위기", "style": "body-sm", "weight": 600, "color": "foreground" },
+              { "type": "ref", "ref": "accent-card", "args": { "key": "forest", "label": "포레스트", "desc": "차분함 · 성장 · 균형", "selected": true, "fill": "accent-soft", "stroke": "accent", "strokeW": 2 } },
+              { "type": "ref", "ref": "accent-card", "args": { "key": "ink", "label": "잉크", "desc": "집중 · 신뢰 · 절제", "selected": false, "fill": "card", "stroke": "hairline", "strokeW": 1 } },
+              { "type": "ref", "ref": "accent-card", "args": { "key": "plum", "label": "플럼", "desc": "사색 · 창의 · 개성", "selected": false, "fill": "card", "stroke": "hairline", "strokeW": 1 } },
+              { "type": "ref", "ref": "accent-card", "args": { "key": "clay", "label": "클레이", "desc": "따뜻함 · 안정 · 온기", "selected": false, "fill": "card", "stroke": "hairline", "strokeW": 1 } },
+              { "type": "ref", "ref": "accent-card", "args": { "key": "moss", "label": "모스", "desc": "자연 · 고요 · 지속성", "selected": false, "fill": "card", "stroke": "hairline", "strokeW": 1 } },
+              { "type": "text", "text": "고급 설정 · 직접 고른 색", "style": "body-sm", "color": "accent" } ] } ] },
+          { "type": "frame", "name": "live-col", "dir": "V", "w": "fill", "gap": "sm", "children": [
+            { "type": "text", "text": "지금 적용 중인 테마예요.", "style": "body-sm", "color": "body" },
+            { "type": "ref", "ref": "live-preview" } ] } ] },
+        { "type": "frame", "name": "theme-actions", "dir": "H", "w": "fill", "align": "between", "cross": "center", "pad": [16, 0, 0, 0], "strokeTop": "hairline", "children": [
+          { "type": "ref", "ref": "text-btn", "args": { "label": "기본값으로 복원", "color": "accent" } },
+          { "type": "frame", "name": "theme-action-buttons", "dir": "H", "gap": "xs", "children": [
+            { "type": "instance", "component": "Button/Kind=Secondary, State=Disabled", "texts": { "Label": "취소" } },
+            { "type": "instance", "component": "Button/Kind=Primary, State=Disabled", "texts": { "Label": "적용하기" } } ] } ] },
+        { "type": "text", "text": "로그아웃 상태라 이 브라우저에만 저장돼요. 로그인하면 계정에 저장할 수 있어요.", "style": "caption", "color": "muted", "w": "fill" }
+      ]
+    },
+    "live-preview": {
+      "type": "frame", "name": "live-preview", "dir": "H", "w": "fill", "h": 360, "fill": "canvas", "stroke": "hairline", "radius": "xl", "clip": true,
+      "children": [
+        { "type": "frame", "name": "pv-side", "dir": "V", "w": 132, "h": "fill", "pad": "sm", "gap": "xxs", "fill": "surface", "children": [
+          { "type": "brand", "size": 20, "color": "accent" },
+          { "type": "frame", "dir": "H", "w": "fill", "pad": [6, 8], "fill": "accent-soft", "radius": "sm", "children": [ { "type": "text", "text": "오늘", "style": "caption", "weight": 600, "color": "foreground" } ] },
+          { "type": "frame", "dir": "H", "w": "fill", "pad": [6, 8], "radius": "sm", "children": [ { "type": "text", "text": "일간 플래너", "style": "caption", "color": "body" } ] },
+          { "type": "frame", "dir": "H", "w": "fill", "pad": [6, 8], "radius": "sm", "children": [ { "type": "text", "text": "할 일", "style": "caption", "color": "body" } ] } ] },
+        { "type": "frame", "name": "pv-main", "dir": "V", "w": "fill", "h": "fill", "pad": "md", "gap": "sm", "children": [
+          { "type": "frame", "name": "pv-head", "dir": "H", "w": "fill", "align": "between", "cross": "end", "children": [
+            { "type": "frame", "dir": "V", "children": [
+              { "type": "text", "text": "메인", "style": "caption", "color": "muted" },
+              { "type": "text", "text": "오늘", "style": "title-md", "color": "foreground" } ] },
+            { "type": "frame", "dir": "H", "pad": [6, 12], "fill": "accent", "radius": "md", "children": [ { "type": "text", "text": "새 글 작성", "style": "caption", "weight": 600, "color": "on-accent" } ] } ] },
+          { "type": "frame", "name": "pv-card", "dir": "V", "w": "fill", "pad": "sm", "gap": "xs", "fill": "card", "stroke": "hairline", "radius": "lg", "children": [
+            { "type": "frame", "dir": "H", "w": "fill", "align": "between", "cross": "center", "children": [
+              { "type": "text", "text": "오늘의 흐름", "style": "body-sm", "weight": 600, "color": "foreground" },
+              { "type": "frame", "dir": "H", "pad": [2, 8], "fill": "surface", "radius": "full", "children": [ { "type": "text", "text": "진행 중", "style": "caption", "color": "body" } ] } ] },
+            { "type": "text", "text": "계획과 실제 기록을 같은 시간축에서 비교해요.", "style": "caption", "color": "body", "w": "fill" },
+            { "type": "frame", "dir": "H", "w": "fill", "pad": [4, 8], "align": "between", "fill": "card", "stroke": "control-border", "dash": true, "radius": "sm", "children": [
+              { "type": "text", "text": "계획 · 디자인 리뷰", "style": "caption", "color": "body" }, { "type": "text", "text": "10:00", "style": "time", "size": 12, "color": "muted" } ] },
+            { "type": "frame", "dir": "H", "w": "fill", "pad": [4, 8], "align": "between", "fill": "card", "stroke": "hairline", "strokeLeft": 3, "strokeLeftColor": "data", "radius": "sm", "children": [
+              { "type": "text", "text": "실제 기록 · 디자인 리뷰", "style": "caption", "color": "foreground" }, { "type": "text", "text": "48분", "style": "time", "size": 12, "color": "muted" } ] },
+            { "type": "frame", "name": "pv-progress", "w": "fill", "h": 6, "fill": "surface", "radius": "full", "clip": true, "children": [
+              { "type": "rect", "w": 120, "h": 6, "fill": "data", "radius": "full", "abs": { "x": 0, "y": 0 } } ] },
+            { "type": "frame", "dir": "H", "w": "fill", "gap": "xs", "children": [
+              { "type": "frame", "dir": "H", "w": "fill", "pad": [6, 8], "fill": "card", "stroke": "control-border", "radius": "md", "children": [ { "type": "text", "text": "메모를 적어 주세요", "style": "caption", "color": "muted" } ] },
+              { "type": "frame", "dir": "H", "pad": [6, 10], "fill": "card", "stroke": "control-border", "radius": "md", "children": [ { "type": "text", "text": "취소", "style": "caption", "weight": 600, "color": "foreground" } ] } ] },
+            { "type": "frame", "dir": "H", "w": "fill", "gap": "xs", "cross": "center", "wrap": true, "children": [
+              { "type": "frame", "dir": "H", "pad": 2, "fill": "surface", "radius": "md", "children": [
+                { "type": "frame", "dir": "H", "pad": [2, 8], "fill": "card", "radius": "sm", "children": [ { "type": "text", "text": "오늘", "style": "caption", "color": "foreground" } ] },
+                { "type": "frame", "dir": "H", "pad": [2, 8], "children": [ { "type": "text", "text": "이번 주", "style": "caption", "color": "body" } ] } ] },
+              { "type": "text", "text": "자세히 보기", "style": "caption", "color": "accent" },
+              { "type": "text", "text": "저장 실패 · 다시 시도", "style": "caption", "color": "status-danger" } ] } ] } ] }
+      ]
+    }
+  }
+}

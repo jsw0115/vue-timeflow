@@ -1,0 +1,20 @@
+{
+  "name": "Timebar Diary 목업 생성",
+  "id": "timebar-diary-mockup-local",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": { "allowedDomains": ["none"] },
+  "menu": [
+    { "name": "전체 목업 만들기 · 포레스트(기본)", "command": "all:forest" },
+    { "name": "다른 색상 분위기로 만들기", "menu": [
+      { "name": "잉크", "command": "all:ink" },
+      { "name": "플럼", "command": "all:plum" },
+      { "name": "클레이", "command": "all:clay" },
+      { "name": "모스", "command": "all:moss" }
+    ] },
+    { "separator": true },
+    { "name": "변수·텍스트 스타일만 만들기 · 포레스트", "command": "tokens:forest" }
+  ]
+}

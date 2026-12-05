@@ -1,0 +1,1731 @@
+{
+  "$description": "Timebar Diary Figma 목업용 토큰. generate-figma-data.mjs가 frontend 소스에서 만든다. 직접 고치지 말고 소스를 고친 뒤 다시 생성한다.",
+  "meta": {
+    "generator": "docs/design/figma/generate-figma-data.mjs",
+    "sources": [
+      "frontend/src/design-system/tokens.css",
+      "frontend/src/store/theme.js",
+      "frontend/src/utils/colorTheme.mjs",
+      "frontend/src/components/icons/iconPaths.mjs",
+      "frontend/src/components/brand/BrandMark.vue",
+      "frontend/src/router/index.js",
+      "frontend/src/router/settingsSections.js",
+      "frontend/src/features/start/personas.mjs",
+      "DESIGN.md"
+    ],
+    "defaultSurface": "light",
+    "defaultAccent": "forest"
+  },
+  "surfaces": {
+    "light": {
+      "label": "라이트",
+      "desc": "따뜻한 종이색 바탕의 기본 화면"
+    },
+    "dark": {
+      "label": "다크",
+      "desc": "어두운 곳에서 눈부심을 줄여요"
+    },
+    "sepia": {
+      "label": "세피아",
+      "desc": "종이와 잉크처럼 따뜻한 화면"
+    },
+    "contrast": {
+      "label": "고대비",
+      "desc": "글자와 경계를 가장 또렷하게"
+    }
+  },
+  "accents": {
+    "forest": {
+      "label": "포레스트",
+      "desc": "차분함 · 성장 · 균형",
+      "seed": "#2f5d46"
+    },
+    "ink": {
+      "label": "잉크",
+      "desc": "집중 · 신뢰 · 절제",
+      "seed": "#243b53"
+    },
+    "plum": {
+      "label": "플럼",
+      "desc": "사색 · 창의 · 개성",
+      "seed": "#5b2f4d"
+    },
+    "clay": {
+      "label": "클레이",
+      "desc": "따뜻함 · 안정 · 온기",
+      "seed": "#7a4327"
+    },
+    "moss": {
+      "label": "모스",
+      "desc": "자연 · 고요 · 지속성",
+      "seed": "#3f4d24"
+    }
+  },
+  "themes": {
+    "forest": {
+      "light": {
+        "adjusted": false,
+        "color": {
+          "canvas": "#faf9f6",
+          "surface": "#f3f0e9",
+          "card": "#ffffff",
+          "foreground": "#242721",
+          "body": "#41463f",
+          "muted": "#62675f",
+          "hairline": "#e1ddd4",
+          "control-border": "#767b72",
+          "accent": "#2f5d46",
+          "accent-hover": "#254a38",
+          "on-accent": "#ffffff",
+          "data": "#4e7963",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#815e26",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#eaefed",
+          "divider": "#e1ddd4",
+          "text-disabled": "#62675f",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      },
+      "dark": {
+        "adjusted": true,
+        "color": {
+          "canvas": "#171b18",
+          "surface": "#222822",
+          "card": "#292f29",
+          "foreground": "#f4f2ec",
+          "body": "#d7dbd3",
+          "muted": "#b8c0b7",
+          "hairline": "#3b443d",
+          "control-border": "#7e8c80",
+          "accent": "#6ab48f",
+          "accent-hover": "#7dbe9e",
+          "on-accent": "#171b18",
+          "data": "#62997d",
+          "on-data": "#171b18",
+          "status-success": "#52a571",
+          "status-warning": "#c08c39",
+          "status-danger": "#d17e7a",
+          "status-info": "#6d99b8",
+          "accent-soft": "#303c33",
+          "divider": "#3b443d",
+          "text-disabled": "#b8c0b7",
+          "content-sage": "#8fb5a0",
+          "content-slate": "#9db1c2",
+          "content-steel": "#a3b8cb",
+          "content-ochre": "#cfae7c",
+          "content-rose": "#d69bb0"
+        }
+      },
+      "sepia": {
+        "adjusted": true,
+        "color": {
+          "canvas": "#f4ebdd",
+          "surface": "#ebddca",
+          "card": "#fbf6ed",
+          "foreground": "#30291f",
+          "body": "#4b4133",
+          "muted": "#685847",
+          "hairline": "#d4c3ab",
+          "control-border": "#82715d",
+          "accent": "#2c5641",
+          "accent-hover": "#224332",
+          "on-accent": "#ffffff",
+          "data": "#4a735e",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#7f5d25",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#e6e6dc",
+          "divider": "#d4c3ab",
+          "text-disabled": "#685847",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      },
+      "contrast": {
+        "adjusted": false,
+        "color": {
+          "canvas": "#ffffff",
+          "surface": "#f0f0f0",
+          "card": "#ffffff",
+          "foreground": "#000000",
+          "body": "#1f1f1f",
+          "muted": "#404040",
+          "hairline": "#bdbdbd",
+          "control-border": "#767676",
+          "accent": "#2f5d46",
+          "accent-hover": "#254a38",
+          "on-accent": "#ffffff",
+          "data": "#476e5a",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#815e26",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#eaefed",
+          "divider": "#bdbdbd",
+          "text-disabled": "#404040",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      }
+    },
+    "ink": {
+      "light": {
+        "adjusted": false,
+        "color": {
+          "canvas": "#faf9f6",
+          "surface": "#f3f0e9",
+          "card": "#ffffff",
+          "foreground": "#242721",
+          "body": "#41463f",
+          "muted": "#62675f",
+          "hairline": "#e1ddd4",
+          "control-border": "#767b72",
+          "accent": "#243b53",
+          "accent-hover": "#1b2d3f",
+          "on-accent": "#ffffff",
+          "data": "#415870",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#815e26",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#e9ebee",
+          "divider": "#e1ddd4",
+          "text-disabled": "#62675f",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      },
+      "dark": {
+        "adjusted": true,
+        "color": {
+          "canvas": "#171b18",
+          "surface": "#222822",
+          "card": "#292f29",
+          "foreground": "#f4f2ec",
+          "body": "#d7dbd3",
+          "muted": "#b8c0b7",
+          "hairline": "#3b443d",
+          "control-border": "#7e8c80",
+          "accent": "#87a8cb",
+          "accent-hover": "#9bb7d4",
+          "on-accent": "#171b18",
+          "data": "#728fad",
+          "on-data": "#171b18",
+          "status-success": "#52a571",
+          "status-warning": "#c08c39",
+          "status-danger": "#d17e7a",
+          "status-info": "#6d99b8",
+          "accent-soft": "#323b39",
+          "divider": "#3b443d",
+          "text-disabled": "#b8c0b7",
+          "content-sage": "#8fb5a0",
+          "content-slate": "#9db1c2",
+          "content-steel": "#a3b8cb",
+          "content-ochre": "#cfae7c",
+          "content-rose": "#d69bb0"
+        }
+      },
+      "sepia": {
+        "adjusted": false,
+        "color": {
+          "canvas": "#f4ebdd",
+          "surface": "#ebddca",
+          "card": "#fbf6ed",
+          "foreground": "#30291f",
+          "body": "#4b4133",
+          "muted": "#685847",
+          "hairline": "#d4c3ab",
+          "control-border": "#82715d",
+          "accent": "#243b53",
+          "accent-hover": "#1b2d3f",
+          "on-accent": "#ffffff",
+          "data": "#415870",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#7f5d25",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#e6e3de",
+          "divider": "#d4c3ab",
+          "text-disabled": "#685847",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      },
+      "contrast": {
+        "adjusted": false,
+        "color": {
+          "canvas": "#ffffff",
+          "surface": "#f0f0f0",
+          "card": "#ffffff",
+          "foreground": "#000000",
+          "body": "#1f1f1f",
+          "muted": "#404040",
+          "hairline": "#bdbdbd",
+          "control-border": "#767676",
+          "accent": "#243b53",
+          "accent-hover": "#1b2d3f",
+          "on-accent": "#ffffff",
+          "data": "#415870",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#815e26",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#e9ebee",
+          "divider": "#bdbdbd",
+          "text-disabled": "#404040",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      }
+    },
+    "plum": {
+      "light": {
+        "adjusted": false,
+        "color": {
+          "canvas": "#faf9f6",
+          "surface": "#f3f0e9",
+          "card": "#ffffff",
+          "foreground": "#242721",
+          "body": "#41463f",
+          "muted": "#62675f",
+          "hairline": "#e1ddd4",
+          "control-border": "#767b72",
+          "accent": "#5b2f4d",
+          "accent-hover": "#48253d",
+          "on-accent": "#ffffff",
+          "data": "#774d6a",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#815e26",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#efeaed",
+          "divider": "#e1ddd4",
+          "text-disabled": "#62675f",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      },
+      "dark": {
+        "adjusted": true,
+        "color": {
+          "canvas": "#171b18",
+          "surface": "#222822",
+          "card": "#292f29",
+          "foreground": "#f4f2ec",
+          "body": "#d7dbd3",
+          "muted": "#b8c0b7",
+          "hairline": "#3b443d",
+          "control-border": "#7e8c80",
+          "accent": "#c895b8",
+          "accent-hover": "#d2a8c5",
+          "on-accent": "#171b18",
+          "data": "#ab7f9e",
+          "on-data": "#171b18",
+          "status-success": "#52a571",
+          "status-warning": "#c08c39",
+          "status-danger": "#d17e7a",
+          "status-info": "#6d99b8",
+          "accent-soft": "#393937",
+          "divider": "#3b443d",
+          "text-disabled": "#b8c0b7",
+          "content-sage": "#8fb5a0",
+          "content-slate": "#9db1c2",
+          "content-steel": "#a3b8cb",
+          "content-ochre": "#cfae7c",
+          "content-rose": "#d69bb0"
+        }
+      },
+      "sepia": {
+        "adjusted": false,
+        "color": {
+          "canvas": "#f4ebdd",
+          "surface": "#ebddca",
+          "card": "#fbf6ed",
+          "foreground": "#30291f",
+          "body": "#4b4133",
+          "muted": "#685847",
+          "hairline": "#d4c3ab",
+          "control-border": "#82715d",
+          "accent": "#5b2f4d",
+          "accent-hover": "#48253d",
+          "on-accent": "#ffffff",
+          "data": "#774d6a",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#7f5d25",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#ebe2dd",
+          "divider": "#d4c3ab",
+          "text-disabled": "#685847",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      },
+      "contrast": {
+        "adjusted": false,
+        "color": {
+          "canvas": "#ffffff",
+          "surface": "#f0f0f0",
+          "card": "#ffffff",
+          "foreground": "#000000",
+          "body": "#1f1f1f",
+          "muted": "#404040",
+          "hairline": "#bdbdbd",
+          "control-border": "#767676",
+          "accent": "#5b2f4d",
+          "accent-hover": "#48253d",
+          "on-accent": "#ffffff",
+          "data": "#774d6a",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#815e26",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#efeaed",
+          "divider": "#bdbdbd",
+          "text-disabled": "#404040",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      }
+    },
+    "clay": {
+      "light": {
+        "adjusted": false,
+        "color": {
+          "canvas": "#faf9f6",
+          "surface": "#f3f0e9",
+          "card": "#ffffff",
+          "foreground": "#242721",
+          "body": "#41463f",
+          "muted": "#62675f",
+          "hairline": "#e1ddd4",
+          "control-border": "#767b72",
+          "accent": "#7a4327",
+          "accent-hover": "#643720",
+          "on-accent": "#ffffff",
+          "data": "#946148",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#815e26",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#f2ece9",
+          "divider": "#e1ddd4",
+          "text-disabled": "#62675f",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      },
+      "dark": {
+        "adjusted": true,
+        "color": {
+          "canvas": "#171b18",
+          "surface": "#222822",
+          "card": "#292f29",
+          "foreground": "#f4f2ec",
+          "body": "#d7dbd3",
+          "muted": "#b8c0b7",
+          "hairline": "#3b443d",
+          "control-border": "#7e8c80",
+          "accent": "#d49778",
+          "accent-hover": "#dba88e",
+          "on-accent": "#171b18",
+          "data": "#b58167",
+          "on-data": "#171b18",
+          "status-success": "#52a571",
+          "status-warning": "#c08c39",
+          "status-danger": "#d17e7a",
+          "status-info": "#6d99b8",
+          "accent-soft": "#3a3931",
+          "divider": "#3b443d",
+          "text-disabled": "#b8c0b7",
+          "content-sage": "#8fb5a0",
+          "content-slate": "#9db1c2",
+          "content-steel": "#a3b8cb",
+          "content-ochre": "#cfae7c",
+          "content-rose": "#d69bb0"
+        }
+      },
+      "sepia": {
+        "adjusted": true,
+        "color": {
+          "canvas": "#f4ebdd",
+          "surface": "#ebddca",
+          "card": "#fbf6ed",
+          "foreground": "#30291f",
+          "body": "#4b4133",
+          "muted": "#685847",
+          "hairline": "#d4c3ab",
+          "control-border": "#82715d",
+          "accent": "#744025",
+          "accent-hover": "#5e341e",
+          "on-accent": "#ffffff",
+          "data": "#8e5e45",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#7f5d25",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#eee4d9",
+          "divider": "#d4c3ab",
+          "text-disabled": "#685847",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      },
+      "contrast": {
+        "adjusted": false,
+        "color": {
+          "canvas": "#ffffff",
+          "surface": "#f0f0f0",
+          "card": "#ffffff",
+          "foreground": "#000000",
+          "body": "#1f1f1f",
+          "muted": "#404040",
+          "hairline": "#bdbdbd",
+          "control-border": "#767676",
+          "accent": "#7a4327",
+          "accent-hover": "#643720",
+          "on-accent": "#ffffff",
+          "data": "#8b5b44",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#815e26",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#f2ece9",
+          "divider": "#bdbdbd",
+          "text-disabled": "#404040",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      }
+    },
+    "moss": {
+      "light": {
+        "adjusted": false,
+        "color": {
+          "canvas": "#faf9f6",
+          "surface": "#f3f0e9",
+          "card": "#ffffff",
+          "foreground": "#242721",
+          "body": "#41463f",
+          "muted": "#62675f",
+          "hairline": "#e1ddd4",
+          "control-border": "#767b72",
+          "accent": "#3f4d24",
+          "accent-hover": "#2f391b",
+          "on-accent": "#ffffff",
+          "data": "#5c6b41",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#815e26",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#ecede9",
+          "divider": "#e1ddd4",
+          "text-disabled": "#62675f",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      },
+      "dark": {
+        "adjusted": true,
+        "color": {
+          "canvas": "#171b18",
+          "surface": "#222822",
+          "card": "#292f29",
+          "foreground": "#f4f2ec",
+          "body": "#d7dbd3",
+          "muted": "#b8c0b7",
+          "hairline": "#3b443d",
+          "control-border": "#7e8c80",
+          "accent": "#90af54",
+          "accent-hover": "#9db868",
+          "on-accent": "#171b18",
+          "data": "#81955a",
+          "on-data": "#171b18",
+          "status-success": "#52a571",
+          "status-warning": "#c08c39",
+          "status-danger": "#d17e7a",
+          "status-info": "#6d99b8",
+          "accent-soft": "#333c2d",
+          "divider": "#3b443d",
+          "text-disabled": "#b8c0b7",
+          "content-sage": "#8fb5a0",
+          "content-slate": "#9db1c2",
+          "content-steel": "#a3b8cb",
+          "content-ochre": "#cfae7c",
+          "content-rose": "#d69bb0"
+        }
+      },
+      "sepia": {
+        "adjusted": false,
+        "color": {
+          "canvas": "#f4ebdd",
+          "surface": "#ebddca",
+          "card": "#fbf6ed",
+          "foreground": "#30291f",
+          "body": "#4b4133",
+          "muted": "#685847",
+          "hairline": "#d4c3ab",
+          "control-border": "#82715d",
+          "accent": "#3f4d24",
+          "accent-hover": "#2f391b",
+          "on-accent": "#ffffff",
+          "data": "#5c6b41",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#7f5d25",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#e8e5d9",
+          "divider": "#d4c3ab",
+          "text-disabled": "#685847",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      },
+      "contrast": {
+        "adjusted": false,
+        "color": {
+          "canvas": "#ffffff",
+          "surface": "#f0f0f0",
+          "card": "#ffffff",
+          "foreground": "#000000",
+          "body": "#1f1f1f",
+          "muted": "#404040",
+          "hairline": "#bdbdbd",
+          "control-border": "#767676",
+          "accent": "#3f4d24",
+          "accent-hover": "#2f391b",
+          "on-accent": "#ffffff",
+          "data": "#5c6b41",
+          "on-data": "#ffffff",
+          "status-success": "#356b49",
+          "status-warning": "#815e26",
+          "status-danger": "#a83f3a",
+          "status-info": "#3c617b",
+          "accent-soft": "#ecede9",
+          "divider": "#bdbdbd",
+          "text-disabled": "#404040",
+          "content-sage": "#4e7963",
+          "content-slate": "#43596b",
+          "content-steel": "#5c7891",
+          "content-ochre": "#8a6a3c",
+          "content-rose": "#a15a72"
+        }
+      }
+    }
+  },
+  "spacing": {
+    "xxs": {
+      "value": 4,
+      "cssVar": "--space-xs"
+    },
+    "xs": {
+      "value": 8,
+      "cssVar": "--space-sm"
+    },
+    "sm": {
+      "value": 12,
+      "cssVar": "--space-lg"
+    },
+    "md": {
+      "value": 16,
+      "cssVar": "--space-xl"
+    },
+    "lg": {
+      "value": 24,
+      "cssVar": "--space-xxl"
+    },
+    "xl": {
+      "value": 32,
+      "cssVar": "--space-block"
+    },
+    "xxl": {
+      "value": 48,
+      "cssVar": "--space-gutter"
+    },
+    "section": {
+      "value": 64,
+      "cssVar": "--space-section"
+    }
+  },
+  "radius": {
+    "xs": {
+      "value": 4,
+      "cssVar": "--radius-xs"
+    },
+    "sm": {
+      "value": 8,
+      "cssVar": "--radius-sm"
+    },
+    "md": {
+      "value": 10,
+      "cssVar": "--radius-md"
+    },
+    "lg": {
+      "value": 14,
+      "cssVar": "--radius-lg"
+    },
+    "xl": {
+      "value": 18,
+      "cssVar": "--radius-xl"
+    },
+    "full": {
+      "value": 9999,
+      "cssVar": "--radius-full"
+    }
+  },
+  "size": {
+    "control-height": {
+      "value": 42,
+      "cssVar": "--control-height"
+    },
+    "input-height": {
+      "value": 44,
+      "cssVar": "--input-height"
+    },
+    "icon-button-size": {
+      "value": 40,
+      "cssVar": "--icon-button-size"
+    },
+    "tab-height": {
+      "value": 36,
+      "cssVar": "--tab-height"
+    },
+    "row-height": {
+      "value": 48,
+      "cssVar": "--row-height"
+    },
+    "nav-item-height": {
+      "value": 36,
+      "cssVar": "--nav-item-height"
+    },
+    "sidebar-width": {
+      "value": 248,
+      "cssVar": "--sidebar-width"
+    },
+    "content-max": {
+      "value": 1240,
+      "cssVar": "--content-max"
+    },
+    "page-padding-x": {
+      "value": 40,
+      "cssVar": "--page-padding-x"
+    },
+    "page-padding-y": {
+      "value": 32,
+      "cssVar": "--page-padding-y"
+    }
+  },
+  "shadow": {
+    "popover": {
+      "x": 0,
+      "y": 8,
+      "blur": 24,
+      "color": "#242721",
+      "alpha": 0.08,
+      "cssVar": "--shadow-popover",
+      "darkSurface": "none"
+    },
+    "overlay": {
+      "x": 0,
+      "y": 24,
+      "blur": 70,
+      "color": "#242721",
+      "alpha": 0.14,
+      "cssVar": "--shadow-overlay",
+      "darkSurface": "none"
+    }
+  },
+  "typography": {
+    "display-lg": {
+      "family": "Pretendard Variable",
+      "fallbacks": [
+        "Pretendard",
+        "sans-serif"
+      ],
+      "size": 36,
+      "weight": 600,
+      "lineHeight": 1.2,
+      "letterSpacing": -0.8
+    },
+    "display-md": {
+      "family": "Pretendard Variable",
+      "fallbacks": [
+        "Pretendard",
+        "sans-serif"
+      ],
+      "size": 30,
+      "weight": 600,
+      "lineHeight": 1.25,
+      "letterSpacing": -0.6
+    },
+    "title-lg": {
+      "family": "Pretendard Variable",
+      "fallbacks": [
+        "Pretendard",
+        "sans-serif"
+      ],
+      "size": 22,
+      "weight": 600,
+      "lineHeight": 1.35,
+      "letterSpacing": -0.3
+    },
+    "title-md": {
+      "family": "Pretendard Variable",
+      "fallbacks": [
+        "Pretendard",
+        "sans-serif"
+      ],
+      "size": 18,
+      "weight": 600,
+      "lineHeight": 1.4,
+      "letterSpacing": -0.2
+    },
+    "body-md": {
+      "family": "Pretendard Variable",
+      "fallbacks": [
+        "Pretendard",
+        "sans-serif"
+      ],
+      "size": 15,
+      "weight": 400,
+      "lineHeight": 1.6,
+      "letterSpacing": 0
+    },
+    "body-sm": {
+      "family": "Pretendard Variable",
+      "fallbacks": [
+        "Pretendard",
+        "sans-serif"
+      ],
+      "size": 14,
+      "weight": 400,
+      "lineHeight": 1.55,
+      "letterSpacing": 0
+    },
+    "caption": {
+      "family": "Pretendard Variable",
+      "fallbacks": [
+        "Pretendard",
+        "sans-serif"
+      ],
+      "size": 12,
+      "weight": 500,
+      "lineHeight": 1.45,
+      "letterSpacing": 0
+    },
+    "button": {
+      "family": "Pretendard Variable",
+      "fallbacks": [
+        "Pretendard",
+        "sans-serif"
+      ],
+      "size": 14,
+      "weight": 600,
+      "lineHeight": 1,
+      "letterSpacing": 0
+    },
+    "time": {
+      "family": "JetBrains Mono",
+      "fallbacks": [
+        "ui-monospace",
+        "monospace"
+      ],
+      "size": 13,
+      "weight": 500,
+      "lineHeight": 1.4,
+      "letterSpacing": 0
+    }
+  },
+  "icons": {
+    "home": [
+      "M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"
+    ],
+    "bell": [
+      "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z",
+      "M10 20.5a2 2 0 0 0 4 0"
+    ],
+    "calendar": [
+      "r:3.5,5,17,15.5,2",
+      "M3.5 9.5h17",
+      "M8 3v4",
+      "M16 3v4"
+    ],
+    "flag": [
+      "M5.5 21V4",
+      "M5.5 4.5h11.5l-2.2 4 2.2 4H5.5"
+    ],
+    "at": [
+      "c:12,12,3.5",
+      "M15.5 12v1.5a2.5 2.5 0 0 0 5 0V12a8.5 8.5 0 1 0-3.4 6.8"
+    ],
+    "timeline": [
+      "M5 4v16",
+      "M9 8h10",
+      "M9 16h6.5",
+      "c:18.5,16,1.6"
+    ],
+    "layers": [
+      "M12 4 3.5 8.5 12 13l8.5-4.5z",
+      "M3.5 13 12 17.5l8.5-4.5"
+    ],
+    "board": [
+      "r:3.5,4.5,17,15,2",
+      "M9.2 4.5v15",
+      "M14.8 4.5v9"
+    ],
+    "target": [
+      "c:12,12,8.5",
+      "c:12,12,4.5",
+      "c:12,12,1"
+    ],
+    "users": [
+      "c:9,8.5,3",
+      "M3.5 19.5a5.5 5.5 0 0 1 11 0",
+      "c:17,9.5,2.5",
+      "M15.8 14.3a4.5 4.5 0 0 1 4.7 5.2"
+    ],
+    "clock": [
+      "c:12,12,8.5",
+      "M12 7.5V12l3 2"
+    ],
+    "check": [
+      "r:4,4,16,16,3",
+      "M8.5 12.2l2.5 2.5 4.5-5"
+    ],
+    "repeat": [
+      "M17 3.5 20 6.5l-3 3",
+      "M20 6.5H9a5 5 0 0 0-5 5",
+      "M7 20.5l-3-3 3-3",
+      "M4 17.5h11a5 5 0 0 0 5-5"
+    ],
+    "history": [
+      "M3.5 12a8.5 8.5 0 1 0 2.5-6",
+      "M3.5 4.5V9H8",
+      "M12 8v4.5l3 1.5"
+    ],
+    "book": [
+      "M5 5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2z",
+      "M5 20a1 1 0 0 0 1 1h13",
+      "M9 7.5h6"
+    ],
+    "doc": [
+      "M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z",
+      "M14 3v5h5",
+      "M9 13h6",
+      "M9 17h4"
+    ],
+    "note": [
+      "M5 4h14v10.5L14.5 19H5z",
+      "M14.5 19v-4.5H19"
+    ],
+    "hash": [
+      "M9.5 4 8 20",
+      "M16 4l-1.5 16",
+      "M4.5 9h15.5",
+      "M4 15h15.5"
+    ],
+    "list": [
+      "M9 6h11",
+      "M9 12h11",
+      "M9 18h11",
+      "M4.5 6h.01",
+      "M4.5 12h.01",
+      "M4.5 18h.01"
+    ],
+    "wallet": [
+      "r:3.5,6,17,13,2",
+      "M3.5 10h17",
+      "M15.5 14.5h2"
+    ],
+    "bars": [
+      "M4 20h16",
+      "M7.5 16.5v-5",
+      "M12 16.5v-10",
+      "M16.5 16.5v-7"
+    ],
+    "pie": [
+      "M12 3.5a8.5 8.5 0 1 0 8.5 8.5H12z",
+      "M15 3.9A8.5 8.5 0 0 1 20.1 9H15z"
+    ],
+    "pulse": [
+      "M3 12h4l2.5-6 5 12 2.5-6h4"
+    ],
+    "compare": [
+      "M7 4 3.5 7.5 7 11",
+      "M3.5 7.5H17",
+      "M17 13l3.5 3.5L17 20",
+      "M20.5 16.5H7"
+    ],
+    "star": [
+      "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"
+    ],
+    "sparkle": [
+      "M12 3.5v4",
+      "M12 16.5v4",
+      "M3.5 12h4",
+      "M16.5 12h4",
+      "M6.3 6.3l2.4 2.4",
+      "M15.3 15.3l2.4 2.4",
+      "M6.3 17.7l2.4-2.4",
+      "M15.3 8.7l2.4-2.4"
+    ],
+    "briefcase": [
+      "r:3.5,7,17,12.5,2",
+      "M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7",
+      "M3.5 12.5h17"
+    ],
+    "archive": [
+      "r:3.5,4,17,4.5,1",
+      "M5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5",
+      "M10 12.5h4"
+    ],
+    "calculator": [
+      "r:5,3,14,18,2",
+      "M8.5 7h7",
+      "M8.5 11.5h.01",
+      "M12 11.5h.01",
+      "M15.5 11.5h.01",
+      "M8.5 15.5h.01",
+      "M12 15.5h.01",
+      "M15.5 15.5h.01"
+    ],
+    "tree": [
+      "r:9,3,6,4.5,1",
+      "r:3.5,16.5,6,4.5,1",
+      "r:14.5,16.5,6,4.5,1",
+      "M12 7.5v4.5",
+      "M6.5 16.5V12h11v4.5"
+    ],
+    "bookOpen": [
+      "M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z",
+      "M12 6.5V20"
+    ],
+    "lock": [
+      "r:5,10.5,14,10,2",
+      "M8 10.5v-3a4 4 0 0 1 8 0v3"
+    ],
+    "share": [
+      "c:6,12,2.5",
+      "c:18,6,2.5",
+      "c:18,18,2.5",
+      "M8.2 10.8l7.6-3.6",
+      "M8.2 13.2l7.6 3.6"
+    ],
+    "eye": [
+      "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z",
+      "c:12,12,3"
+    ],
+    "clip": [
+      "M20 11.5l-7.8 7.8a5 5 0 0 1-7-7l8.3-8.3a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6"
+    ],
+    "image": [
+      "r:3.5,4.5,17,15,2",
+      "c:9,10,1.5",
+      "M20.5 16 15.5 11 7 19.5"
+    ],
+    "ban": [
+      "c:12,12,8.5",
+      "M6 6l12 12"
+    ],
+    "contacts": [
+      "r:4.5,3.5,15,17,2",
+      "c:12,10,2.5",
+      "M8 17a4 4 0 0 1 8 0"
+    ],
+    "message": [
+      "M4.5 5h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-4.5 3.5V17h-1a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"
+    ],
+    "globe": [
+      "c:12,12,8.5",
+      "M3.5 12h17",
+      "M12 3.5c2.4 2.4 3.5 5.5 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.5-3.5-8.5s1.1-6.1 3.5-8.5z"
+    ],
+    "plusSquare": [
+      "r:4,4,16,16,3",
+      "M12 8.5v7",
+      "M8.5 12h7"
+    ],
+    "trophy": [
+      "M8 4h8v5a4 4 0 0 1-8 0z",
+      "M8 6H5.5a2.5 2.5 0 0 0 2.6 3.4",
+      "M16 6h2.5a2.5 2.5 0 0 1-2.6 3.4",
+      "M12 13v4",
+      "M8.5 20h7",
+      "M10 17h4"
+    ],
+    "medal": [
+      "c:12,14.5,5",
+      "M9 3.5l3 5.5 3-5.5"
+    ],
+    "sync": [
+      "M20 11a8 8 0 0 0-14.5-4.5L4 8",
+      "M4 4v4h4",
+      "M4 13a8 8 0 0 0 14.5 4.5L20 16",
+      "M20 20v-4h-4"
+    ],
+    "sliders": [
+      "M4 7h9",
+      "M17 7h3",
+      "c:15,7,2",
+      "M4 17h3",
+      "M11 17h9",
+      "c:9,17,2"
+    ],
+    "shield": [
+      "M12 3.5 5 6v5.5c0 4.3 3 7.6 7 9 4-1.4 7-4.7 7-9V6z"
+    ],
+    "user": [
+      "c:12,8.5,3.5",
+      "M5 20a7 7 0 0 1 14 0"
+    ],
+    "droplet": [
+      "M12 3.5c3 3.5 6 6.8 6 10a6 6 0 0 1-12 0c0-3.2 3-6.5 6-10z"
+    ],
+    "grid": [
+      "r:4,4,7,7,1.5",
+      "r:13,4,7,7,1.5",
+      "r:4,13,7,7,1.5",
+      "r:13,13,7,7,1.5"
+    ],
+    "pen": [
+      "M15.5 4.5l4 4L9 19H5v-4z",
+      "M13 7l4 4"
+    ],
+    "zap": [
+      "M13 3 5 13.5h6L10 21l9-11h-6z"
+    ],
+    "tag": [
+      "M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1 1 0 0 1 0 1.4l-7.2 7.2a1 1 0 0 1-1.4 0z",
+      "c:8,8,1.2"
+    ],
+    "link": [
+      "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1",
+      "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"
+    ],
+    "database": [
+      "e:12,6,7,2.5",
+      "M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6",
+      "M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"
+    ],
+    "trash": [
+      "M4.5 7h15",
+      "M9.5 7V4.5h5V7",
+      "M6.5 7l1 13h9l1-13"
+    ],
+    "help": [
+      "c:12,12,8.5",
+      "M9.6 9.5a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2.2-2.5 3.8",
+      "M12 17h.01"
+    ],
+    "search": [
+      "c:10.5,10.5,6",
+      "M15 15l5 5"
+    ],
+    "menu": [
+      "M4 7h16",
+      "M4 12h16",
+      "M4 17h16"
+    ],
+    "external": [
+      "M14 4h6v6",
+      "M20 4l-9 9",
+      "M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
+    ],
+    "plus": [
+      "M12 5v14",
+      "M5 12h14"
+    ],
+    "close": [
+      "M6.5 6.5l11 11",
+      "M17.5 6.5l-11 11"
+    ],
+    "mic": [
+      "r:9,3.5,6,11,3",
+      "M5.5 11.5a6.5 6.5 0 0 0 13 0",
+      "M12 18v3",
+      "M8.5 21h7"
+    ],
+    "tool": [
+      "M14.5 4.2a4.6 4.6 0 0 0-4.2 6.3l-5.6 5.6a2 2 0 0 0 2.8 2.8l5.6-5.6a4.6 4.6 0 0 0 6.3-4.2l-2.9 2.1-2.6-.8-.8-2.6z"
+    ],
+    "mail": [
+      "r:3.5,5.5,17,13,2",
+      "M4 7.5l8 5.5 8-5.5"
+    ],
+    "sun": [
+      "c:12,12,4",
+      "M12 3v2",
+      "M12 19v2",
+      "M3 12h2",
+      "M19 12h2",
+      "M5.6 5.6 7 7",
+      "M17 17l1.4 1.4",
+      "M5.6 18.4 7 17",
+      "M17 7l1.4-1.4"
+    ],
+    "chevronLeft": [
+      "M15 5l-7 7 7 7"
+    ],
+    "chevronRight": [
+      "M9 5l7 7-7 7"
+    ],
+    "chevronDown": [
+      "M6 9l6 6 6-6"
+    ]
+  },
+  "navIcons": {
+    "/": "home",
+    "/notifications": "bell",
+    "/calendar": "calendar",
+    "/dday": "flag",
+    "/mentions": "at",
+    "/career": "briefcase",
+    "/career/activities": "pen",
+    "/career/applications": "mail",
+    "/planner": "timeline",
+    "/planner/templates": "layers",
+    "/planner/canvas": "board",
+    "/focus": "target",
+    "/focus/together": "users",
+    "/events": "clock",
+    "/events/dday": "flag",
+    "/events/templates": "layers",
+    "/tasks": "check",
+    "/routines": "repeat",
+    "/routines/history": "history",
+    "/diary": "book",
+    "/diary/summary": "doc",
+    "/memos": "note",
+    "/tags": "hash",
+    "/my-posts": "list",
+    "/money": "wallet",
+    "/stats": "bars",
+    "/stats/daily": "pulse",
+    "/stats/category": "pie",
+    "/stats/compare": "compare",
+    "/stats/godlife": "star",
+    "/insight": "sparkle",
+    "/work": "briefcase",
+    "/work/history": "archive",
+    "/work/labor": "calculator",
+    "/work/wbs": "tree",
+    "/work/wiki": "bookOpen",
+    "/work/career": "lock",
+    "/share": "share",
+    "/share/groups": "users",
+    "/share/visibility": "eye",
+    "/share/files": "clip",
+    "/share/preview": "image",
+    "/share/blocked": "ban",
+    "/address": "contacts",
+    "/chat": "message",
+    "/community": "globe",
+    "/community/new": "plusSquare",
+    "/community/ranking": "trophy",
+    "/community/challenge": "medal",
+    "/sync": "sync",
+    "/admin": "user",
+    "/admin/cs": "message",
+    "/admin/billing": "wallet",
+    "/admin/moderation": "ban",
+    "/admin/content": "grid",
+    "/admin/notices": "bell",
+    "/admin/stats": "bars",
+    "/admin/logs": "pulse",
+    "/admin/audit": "history",
+    "/admin/settings": "sliders",
+    "/sitemap": "grid"
+  },
+  "settingsIcons": {
+    "profile": "user",
+    "security": "shield",
+    "billing": "star",
+    "env": "sliders",
+    "forms": "pen",
+    "theme": "droplet",
+    "widgets": "grid",
+    "notifications": "bell",
+    "automation": "zap",
+    "category": "tag",
+    "integrations": "link",
+    "data": "database",
+    "trash": "trash",
+    "support": "help"
+  },
+  "brandSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"24\" height=\"24\"><path d=\"M5 4.5v15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"/><path d=\"M9 8h10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-dasharray=\"2.2 2.2\"/><path d=\"M9 16h6.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"/><circle cx=\"18\" cy=\"16\" r=\"2\" fill=\"currentColor\"/></svg>",
+  "nav": [
+    {
+      "label": "메인",
+      "items": [
+        {
+          "path": "/",
+          "name": "홈",
+          "title": "오늘의 리듬을 시작해요"
+        },
+        {
+          "path": "/notifications",
+          "name": "알림",
+          "title": "초대·승인·시스템 알림을 확인해요"
+        },
+        {
+          "path": "/calendar",
+          "name": "캘린더",
+          "title": "일정·D-Day·기록을 한눈에"
+        },
+        {
+          "path": "/dday",
+          "name": "D-Day",
+          "title": "기다리는 순간을 모아봐요"
+        },
+        {
+          "path": "/mentions",
+          "name": "멘션함",
+          "title": "나를 언급한 글을 모아봐요"
+        }
+      ]
+    },
+    {
+      "label": "커리어",
+      "items": [
+        {
+          "path": "/career",
+          "name": "커리어 대시보드",
+          "title": "목표와 다음 마감, 최근 활동을 한눈에"
+        },
+        {
+          "path": "/career/activities",
+          "name": "활동 타임라인",
+          "title": "업무·학습·프로젝트 활동을 경력 자산으로 남겨요"
+        },
+        {
+          "path": "/work/career",
+          "name": "경력·포트폴리오",
+          "title": "나만 보는 경력 기록이에요"
+        },
+        {
+          "path": "/career/applications",
+          "name": "취업·이직 지원",
+          "title": "공고와 지원 단계, 마감·면접을 관리해요"
+        }
+      ]
+    },
+    {
+      "label": "플래너",
+      "items": [
+        {
+          "path": "/planner",
+          "name": "플래너",
+          "title": "계획과 실제를 나란히"
+        },
+        {
+          "path": "/planner/templates",
+          "name": "템플릿 관리",
+          "title": "자주 쓰는 하루를 저장해요"
+        },
+        {
+          "path": "/planner/canvas",
+          "name": "프로젝트 캔버스",
+          "title": "프로젝트를 보드로 관리해요"
+        },
+        {
+          "path": "/focus",
+          "name": "집중 모드",
+          "title": "지금 이 순간에 몰입해요"
+        },
+        {
+          "path": "/focus/together",
+          "name": "같이 집중",
+          "title": "함께라서 더 잘 되는 집중"
+        }
+      ]
+    },
+    {
+      "label": "업무·프로젝트",
+      "items": [
+        {
+          "path": "/work/wbs",
+          "name": "WBS",
+          "title": "작업을 분해하고 진척을 굴려요"
+        },
+        {
+          "path": "/work",
+          "name": "업무 리포트",
+          "title": "업무 시간을 정리해요"
+        },
+        {
+          "path": "/work/wiki",
+          "name": "업무 위키",
+          "title": "업무 지식을 문서로 쌓아요"
+        },
+        {
+          "path": "/work/labor",
+          "name": "공수 계산",
+          "title": "인원·기간·투입률로 공수를 계산해요"
+        }
+      ]
+    },
+    {
+      "label": "기록",
+      "items": [
+        {
+          "path": "/events",
+          "name": "일정",
+          "title": "일정을 한눈에 관리해요"
+        },
+        {
+          "path": "/events/dday",
+          "name": "D-Day 관리",
+          "title": "중요한 날짜를 관리해요"
+        },
+        {
+          "path": "/events/templates",
+          "name": "일정 템플릿",
+          "title": "자주 쓰는 일정을 저장해요"
+        },
+        {
+          "path": "/tasks",
+          "name": "할 일",
+          "title": "오늘 해야 할 일"
+        },
+        {
+          "path": "/routines",
+          "name": "루틴",
+          "title": "작은 반복을 쌓아가요"
+        },
+        {
+          "path": "/routines/history",
+          "name": "루틴 히스토리",
+          "title": "꾸준함의 기록"
+        },
+        {
+          "path": "/diary",
+          "name": "다이어리",
+          "title": "오늘을 기록해요"
+        },
+        {
+          "path": "/diary/summary",
+          "name": "기간 요약",
+          "title": "지난 기록을 요약해요"
+        },
+        {
+          "path": "/memos",
+          "name": "메모",
+          "title": "생각을 놓치지 마세요 · 작성/변환은 모달로 열려요"
+        },
+        {
+          "path": "/tags",
+          "name": "태그 모아보기",
+          "title": "해시태그로 모든 글을 모아봐요"
+        },
+        {
+          "path": "/my-posts",
+          "name": "내 글",
+          "title": "내가 쓴 글을 모아봐요"
+        },
+        {
+          "path": "/money",
+          "name": "머니로그",
+          "title": "수입과 지출을 기록해요"
+        }
+      ]
+    },
+    {
+      "label": "인사이트",
+      "items": [
+        {
+          "path": "/stats",
+          "name": "통계 보드",
+          "title": "포틀릿으로 내 통계를 구성해요"
+        },
+        {
+          "path": "/stats/daily",
+          "name": "일간 통계",
+          "title": "내 리듬을 돌아봐요"
+        },
+        {
+          "path": "/stats/category",
+          "name": "카테고리 통계",
+          "title": "카테고리별 추이를 봐요"
+        },
+        {
+          "path": "/stats/compare",
+          "name": "비교 분석",
+          "title": "계획 대비 실제를 깊게 비교해요"
+        },
+        {
+          "path": "/stats/godlife",
+          "name": "갓생 리포트",
+          "title": "이번 주 갓생 점수"
+        },
+        {
+          "path": "/insight",
+          "name": "AI 리포트",
+          "title": "AI가 발견한 나의 패턴"
+        },
+        {
+          "path": "/work/history",
+          "name": "업무 히스토리",
+          "title": "업무 인수인계 기록"
+        }
+      ]
+    },
+    {
+      "label": "소셜",
+      "items": [
+        {
+          "path": "/share",
+          "name": "공유",
+          "title": "함께 쓰는 캘린더"
+        },
+        {
+          "path": "/share/groups",
+          "name": "캘린더 그룹",
+          "title": "그룹으로 일정을 공유해요"
+        },
+        {
+          "path": "/share/visibility",
+          "name": "공유 가시성",
+          "title": "공개 범위를 설정해요"
+        },
+        {
+          "path": "/share/files",
+          "name": "공유 첨부",
+          "title": "공유된 파일과 다운로드 기간을 관리해요"
+        },
+        {
+          "path": "/share/preview",
+          "name": "공유 프리뷰",
+          "title": "SNS 공유 이미지를 만들어요"
+        },
+        {
+          "path": "/share/blocked",
+          "name": "차단 목록",
+          "title": "차단한 사용자를 관리해요"
+        },
+        {
+          "path": "/address",
+          "name": "주소록",
+          "title": "친구·지인을 관리해요"
+        },
+        {
+          "path": "/chat",
+          "name": "채팅",
+          "title": "대화를 이어가요"
+        },
+        {
+          "path": "/community",
+          "name": "커뮤니티",
+          "title": "함께 갓생을 살아봐요"
+        },
+        {
+          "path": "/community/new",
+          "name": "커뮤니티 만들기",
+          "title": "새 커뮤니티를 만들어요"
+        },
+        {
+          "path": "/community/ranking",
+          "name": "랭킹",
+          "title": "챌린지 인증 랭킹"
+        },
+        {
+          "path": "/community/challenge",
+          "name": "커뮤니티 챌린지",
+          "title": "커뮤니티에서 함께하는 챌린지"
+        },
+        {
+          "path": "/sync",
+          "name": "동기화",
+          "title": "외부 캘린더와 동기화해요"
+        }
+      ]
+    }
+  ],
+  "settingsNav": [
+    {
+      "label": "내 계정",
+      "items": [
+        {
+          "id": "profile",
+          "label": "프로필",
+          "fallbackIcon": "☺",
+          "desc": "닉네임·사진·비밀번호"
+        },
+        {
+          "id": "security",
+          "label": "보안 · 계정",
+          "fallbackIcon": "⊘",
+          "desc": "로그인과 계정 보호"
+        },
+        {
+          "id": "billing",
+          "label": "구독 · 멤버십",
+          "fallbackIcon": "★",
+          "desc": "요금제와 결제"
+        }
+      ]
+    },
+    {
+      "label": "화면 · 작성",
+      "items": [
+        {
+          "id": "env",
+          "label": "환경 설정",
+          "fallbackIcon": "⚙",
+          "desc": "기본 모드·화면 밀도·표시 언어·기본값"
+        },
+        {
+          "id": "forms",
+          "label": "글양식 · 화면 구성",
+          "fallbackIcon": "✎",
+          "desc": "모드별 작성 항목과 포틀릿"
+        },
+        {
+          "id": "theme",
+          "label": "테마 · 디자인",
+          "fallbackIcon": "◑",
+          "desc": "표면 테마와 포인트 컬러"
+        },
+        {
+          "id": "widgets",
+          "label": "위젯 설정",
+          "fallbackIcon": "▦",
+          "desc": "홈 위젯 표시와 크기"
+        },
+        {
+          "id": "menu",
+          "label": "내 메뉴",
+          "fallbackIcon": "☆",
+          "desc": "사이드바 맨 위에 둘 메뉴와 모든 메뉴 펼치기"
+        }
+      ]
+    },
+    {
+      "label": "알림 · 자동화",
+      "items": [
+        {
+          "id": "notifications",
+          "label": "알림 설정",
+          "fallbackIcon": "◈",
+          "desc": "채널·카테고리·알림톡"
+        },
+        {
+          "id": "automation",
+          "label": "자동화 · AI",
+          "fallbackIcon": "⚡",
+          "desc": "자동 규칙과 AI 연동"
+        }
+      ]
+    },
+    {
+      "label": "데이터",
+      "items": [
+        {
+          "id": "category",
+          "label": "카테고리",
+          "fallbackIcon": "▧",
+          "desc": "기록 분류 기준"
+        },
+        {
+          "id": "integrations",
+          "label": "연동 설정",
+          "fallbackIcon": "⇄",
+          "desc": "외부 캘린더 연결"
+        },
+        {
+          "id": "data",
+          "label": "데이터 관리",
+          "fallbackIcon": "⇅",
+          "desc": "백업·내보내기·가져오기"
+        },
+        {
+          "id": "trash",
+          "label": "휴지통",
+          "fallbackIcon": "⊗",
+          "desc": "삭제한 항목 복구"
+        }
+      ]
+    },
+    {
+      "label": "도움",
+      "items": [
+        {
+          "id": "support",
+          "label": "고객지원",
+          "fallbackIcon": "♧",
+          "desc": "문의와 도움말"
+        }
+      ]
+    }
+  ],
+  "menuStatus": {
+    "/focus/together": "준비 중",
+    "/work": "준비 중",
+    "/events/templates": "준비 중",
+    "/stats/daily": "준비 중",
+    "/stats/category": "준비 중",
+    "/stats/compare": "준비 중",
+    "/work/history": "준비 중",
+    "/insight": "연결 전",
+    "/sync": "연결 전"
+  }
+}
