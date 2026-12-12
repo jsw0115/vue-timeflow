@@ -45,7 +45,8 @@ defineProps({ sections: { type: Array, required: true } })
 .resume-preview-text { white-space: pre-line; }
 .resume-preview-table { overflow-x: auto; }
 .resume-preview-table table { width: 100%; border-collapse: collapse; font-size: var(--type-body-sm-size); }
-.resume-preview-table th, .resume-preview-table td { padding: var(--space-xs); border-bottom: 1px solid var(--color-hairline); text-align: left; vertical-align: top; }
+/* 좁은 화면에서 칸이 한 글자씩 끊기지 않게 줄바꿈하지 않고, 표 안에서만 가로로 스크롤한다 */
+.resume-preview-table th, .resume-preview-table td { padding: var(--space-xs); border-bottom: 1px solid var(--color-hairline); text-align: left; vertical-align: top; white-space: nowrap; }
 .resume-preview-table th { color: var(--color-muted); font-weight: 600; }
 .resume-preview-item { display: grid; gap: var(--space-xxs); }
 .resume-preview-item p { color: var(--color-body); font-size: var(--type-body-sm-size); }

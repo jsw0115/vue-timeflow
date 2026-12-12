@@ -93,21 +93,21 @@ const addSkill = (word) => set({ skills: String(r.value.skills ?? '').trim() ? S
       <fieldset class="resume-group">
         <legend>{{ tr('연락처') }}</legend>
         <div class="resume-grid">
-          <label>{{ tr('이메일') }}<input type="email" maxlength="200" autocomplete="email" :value="r.email" @input="set({ email: $event.target.value })" /></label>
-          <label>{{ tr('전화번호') }}<input type="tel" maxlength="40" autocomplete="tel" :value="r.phone" @input="set({ phone: $event.target.value.replace(/[^0-9 +()-]/g, '') })" /></label>
+          <label class="input-field">{{ tr('이메일') }}<input type="email" maxlength="200" autocomplete="email" :value="r.email" @input="set({ email: $event.target.value })" /></label>
+          <label class="input-field">{{ tr('전화번호') }}<input type="tel" maxlength="40" autocomplete="tel" :value="r.phone" @input="set({ phone: $event.target.value.replace(/[^0-9 +()-]/g, '') })" /></label>
         </div>
-        <label>{{ tr('링크(한 줄에 하나, 최대 {n}개)', { n: MAX_LINKS }) }}<textarea rows="2" placeholder="https://" :value="linksText" :aria-invalid="linksError ? 'true' : undefined" :aria-describedby="uid + '-links'" @input="onLinks($event.target.value)"></textarea></label>
+        <label class="input-field">{{ tr('링크(한 줄에 하나, 최대 {n}개)', { n: MAX_LINKS }) }}<textarea rows="2" placeholder="https://" :value="linksText" :aria-invalid="linksError ? 'true' : undefined" :aria-describedby="uid + '-links'" @input="onLinks($event.target.value)"></textarea></label>
         <p :id="uid + '-links'" class="input-field-help" :data-state="linksError ? 'error' : undefined">{{ linksError || tr('깃허브·블로그 같은 주소를 넣어요.') }}</p>
       </fieldset>
 
-      <label>{{ tr('학력') }}<textarea rows="2" maxlength="2000" :value="r.education" @input="set({ education: $event.target.value })"></textarea></label>
+      <label class="input-field">{{ tr('학력') }}<textarea rows="2" maxlength="2000" :value="r.education" @input="set({ education: $event.target.value })"></textarea></label>
 
       <fieldset v-for="kind in ENTRY_KINDS" :key="kind.key" class="resume-group">
         <legend>{{ tr(kind.legend) }} <span class="figure">{{ rows(kind.key).length }}/{{ ENTRY_LIMIT }}</span></legend>
         <div v-for="(row, i) in rows(kind.key)" :key="i" class="resume-entry">
-          <label>{{ tr(kind.firstLabel) }}<input maxlength="200" :value="row[kind.first]" :aria-invalid="!String(row[kind.first] ?? '').trim() ? 'true' : undefined" @input="editRow(kind.key, i, kind.first, $event.target.value)" /></label>
-          <label>{{ tr(kind.secondLabel) }}<input :maxlength="kind.second === 'score' ? 100 : 200" :value="row[kind.second]" @input="editRow(kind.key, i, kind.second, $event.target.value)" /></label>
-          <label>{{ tr('취득·수상 월') }}<input type="month" :value="String(row.date ?? '').slice(0, 7)" @input="editRow(kind.key, i, 'date', $event.target.value)" /></label>
+          <label class="input-field">{{ tr(kind.firstLabel) }}<input maxlength="200" :value="row[kind.first]" :aria-invalid="!String(row[kind.first] ?? '').trim() ? 'true' : undefined" @input="editRow(kind.key, i, kind.first, $event.target.value)" /></label>
+          <label class="input-field">{{ tr(kind.secondLabel) }}<input :maxlength="kind.second === 'score' ? 100 : 200" :value="row[kind.second]" @input="editRow(kind.key, i, kind.second, $event.target.value)" /></label>
+          <label class="input-field">{{ tr('취득·수상 월') }}<input type="month" :value="String(row.date ?? '').slice(0, 7)" @input="editRow(kind.key, i, 'date', $event.target.value)" /></label>
           <button type="button" class="button-text" :aria-label="tr('{name} 줄 삭제', { name: tr(kind.legend) + ' ' + (i + 1) })" @click="removeRow(kind.key, i)">{{ tr('삭제') }}</button>
         </div>
         <button type="button" class="button-secondary" :disabled="rows(kind.key).length >= ENTRY_LIMIT" @click="addRow(kind)">{{ tr('{name} 추가', { name: tr(kind.legend) }) }}</button>

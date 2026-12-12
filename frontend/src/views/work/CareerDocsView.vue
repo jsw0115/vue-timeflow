@@ -466,11 +466,11 @@ function onVisibilityChange(v) {
     <section class="card resume-form">
       <h3>{{ tr('기본 정보') }}</h3>
       <div class="form-row" style="margin-top: 12px">
-        <label style="flex: 1">{{ tr('이름') }}<input v-model="resume.name" /></label>
-        <label style="flex: 1">{{ tr('경력') }}<input type="number" min="0" v-model.number="resume.years" /></label>
+        <label class="input-field" style="flex: 1">{{ tr('이름') }}<input v-model="resume.name" /></label>
+        <label class="input-field" style="flex: 1">{{ tr('경력') }}<input type="number" min="0" v-model.number="resume.years" /></label>
       </div>
-      <label>{{ tr('한 줄 소개') }}<input v-model="resume.headline" /></label>
-      <label>{{ tr('보유 기술') }}<input v-model="resume.skills" /></label>
+      <label class="input-field">{{ tr('한 줄 소개') }}<input v-model="resume.headline" /></label>
+      <label class="input-field">{{ tr('보유 기술') }}<input v-model="resume.skills" /></label>
       <ResumeTemplateEditor v-model="resumeModel" v-model:links-invalid="resumeLinksInvalid" :careers="projects" :activities="resumeLists.activities" :portfolio="portfolio" :editable="onServer" :careers-ready="!onServer || !!careerStore.state.loaded" class="resume-template-editor" />
       <p class="form-note">{{ tr('이력서는 어떤 경우에도 커뮤니티·랭킹·공유 화면에 나타나지 않아요.') }}</p>
       <template v-if="onServer">
