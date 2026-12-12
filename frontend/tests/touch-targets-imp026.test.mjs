@@ -48,3 +48,7 @@ test('DEC-43 캔버스 열 이동 버튼: 터치 기기에서는 항상 보이�
   assert.match(touch, /\.kanban-card-move button\{[^}]*width:44px;height:44px/)
   assert.match(touch, /\.kanban-card-top\{[^}]*padding-right/)
 })
+
+test('DEC-42 루틴 목록 완료 체크: 줄 전체가 체크 영역이라 라벨 높이를 44px로 하되 줄 높이는 그대로 둔다', () => {
+  assert.match(css, /\.routine-grid > label\{[^}]*min-height:44px;margin-block:-11px/)
+})
