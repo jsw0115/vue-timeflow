@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { DOCUMENTS, MAX_VERSIONS, createDocumentVersionClient, savedAt, snapshotSections, versionErrorText, versionName } from '../src/features/career/documentVersions.mjs'
+import { DOCUMENTS, MAX_VERSIONS, compareVersions, createDocumentVersionClient, savedAt, snapshotSections, versionErrorText, versionName } from '../src/features/career/documentVersions.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -113,3 +113,19 @@ test('버전 언어 표시(PR-32, Q-38 (3)): 서버와 같은 값, 고른 언어
   assert.equal(languageLabel('en'), '영어')
 })
 
+
+test('템플릿 이력서 버전은 고정된 기록으로 템플릿 순서의 항목이 되고, 비교는 항목 단위다(PR-25 템플릿)', () => {
+  const content = (activities) => ({
+    resume: { name: '김지수', years: 2, template: 'entry', education: '한국대학교', email: 'me@example.com' },
+    careers: [{ id: 'c1', title: '결제', role: '인턴', company: '가나다', startDate: '2024-01-01', endDate: '2024-06-30', employmentStatus: 'ended' }],
+    activities, portfolio: [],
+  })
+  const v1 = { document: 'resume', content: content([{ id: 'a1', title: '해커톤', activityType: 'project', date: '2025-05-01' }]) }
+  const sections = snapshotSections(v1, { maskCompany: true })
+  assert.deepEqual(sections.map((s) => s.heading), ['기본 정보', '연락처', '학력', '활동·프로젝트', '경력·인턴'])
+  assert.deepEqual(sections[0].rows, [['이름', '김지수'], ['경력', '2년']])
+  assert.deepEqual(sections.find((s) => s.heading === '경력·인턴').rows, [['결제', '2024.01 ~ 2024.06 · 인턴 · 회사명 비공개']])
+  assert.deepEqual(sections.find((s) => s.heading === '활동·프로젝트').rows, [['해커톤', '2025-05-01 · 개인 프로젝트']])
+  const v2 = { document: 'resume', content: content([{ id: 'a1', title: '해커톤', activityType: 'project', date: '2025-05-01' }, { id: 'a2', title: '스터디', activityType: 'study', date: '2025-06-01' }]) }
+  assert.deepEqual(compareVersions(v1, v2).changed, [{ heading: '활동·프로젝트', fields: [{ label: '스터디', before: '', after: '2025-06-01 · 학습' }] }])
+})

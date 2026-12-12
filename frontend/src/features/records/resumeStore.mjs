@@ -5,7 +5,9 @@ import { session } from '../auth/session.js'
 import { apiRequest } from '../auth/apiRequest.js'
 import { errorKind } from './recordClient.mjs'
 
-const RESUME = { path: '/api/work/resume', fields: ['name', 'headline', 'years', 'skills', 'education'], empty: () => ({ name: '', headline: '', years: 0, skills: '', education: '' }), required: 'name' }
+// 이력서 템플릿(PR-25): 선택 ID가 null이면 한 번도 고르지 않은 예전 이력서다. 화면은 저장할 때 늘 배열로 보낸다
+const RESUME_FIELDS = ['name', 'headline', 'years', 'skills', 'education', 'template', 'hiddenSections', 'careerIds', 'activityIds', 'portfolioIds', 'certificates', 'languages', 'awards', 'email', 'phone', 'links']
+const RESUME = { path: '/api/work/resume', fields: RESUME_FIELDS, empty: () => ({ name: '', headline: '', years: 0, skills: '', education: '', template: '', hiddenSections: [], careerIds: null, activityIds: null, portfolioIds: null, certificates: [], languages: [], awards: [], email: '', phone: '', links: [] }), required: 'name' }
 /** 자기소개서 칸(개편안 문서 유형 표: 지원 동기·직무 역량·문제 해결·협업·성장 경험). 제목은 서버 필수 값이다. */
 export const COVER_LETTER_SECTIONS = [
   { key: 'motivation', label: '지원 동기' },

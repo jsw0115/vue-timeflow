@@ -63,3 +63,20 @@ test('로그아웃 상태 이력서는 서버를 부르지 않는다', async () 
   await resume.load()
   assert.equal(resume.state.loaded, false)
 })
+
+test('이력서 저장소는 템플릿·선택·자격증·연락처 칸을 주고받고, 처음 값의 선택은 비어 있음(null)이다(PR-25 템플릿)', async () => {
+  const sent = []
+  const request = async (path, options = {}) => {
+    if (!options.method) return { version: 0 }
+    const body = JSON.parse(options.body); sent.push(body)
+    return { ...body, id: 'default', version: 1 }
+  }
+  const resume = createResumeStore({ request, owner: () => ME })
+  await resume.load()
+  assert.deepEqual([resume.state.value.careerIds, resume.state.value.certificates, resume.state.value.template], [null, [], ''])
+  await resume.save({ name: '김지수', template: 'entry', careerIds: ['c1'], activityIds: [], portfolioIds: [], hiddenSections: ['awards'], certificates: [{ name: '정보처리기사', issuer: '', date: '2024-06' }], email: 'me@example.com', phone: '010', links: ['https://github.com/me'] })
+  assert.deepEqual(sent[0].careerIds, ['c1'])
+  assert.deepEqual(sent[0].certificates, [{ name: '정보처리기사', issuer: '', date: '2024-06' }])
+  assert.equal(sent[0].template, 'entry')
+  assert.deepEqual(resume.state.value.links, ['https://github.com/me'])
+})

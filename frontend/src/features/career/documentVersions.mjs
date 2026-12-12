@@ -1,6 +1,7 @@
 // 문서 버전(PR-25): 요청 경로, 문서 이름, 고정본 내용을 화면 행으로 바꾸는 규칙. 서버 DocumentVersions와 같은 문서 종류만 다룬다.
 import { EMPLOYMENT_STATUSES, employmentTypeLabel, korean, periodLabel } from './careerPeriods.mjs'
 import { COVER_LETTER_SECTIONS } from '../records/resumeStore.mjs'
+import { composeResume } from './resumeTemplate.mjs'
 
 export const DOCUMENTS = [
   { id: 'resume', label: '이력서' },
@@ -67,6 +68,7 @@ const filled = (rows) => rows.filter(([, value]) => value.trim() !== '')
  */
 export function snapshotSections(version, { maskCompany = false, t = korean } = {}) {
   const content = version?.content ?? {}
+  if (version?.document === 'resume' && Array.isArray(content.careers)) return templateSections(content, { maskCompany, t })
   if (version?.document === 'resume') {
     const r = content.resume ?? {}
     return [{ heading: t('기본 정보'), rows: filled([row(t('이름'), r.name), row(t('경력'), r.years != null && r.years !== '' ? t('{n}년', { n: r.years }) : ''), row(t('한 줄 소개'), r.headline), row(t('보유 기술'), r.skills), row(t('학력'), r.education)]) }]
@@ -90,6 +92,17 @@ export function snapshotSections(version, { maskCompany = false, t = korean } = 
   return items.map((item) => ({ heading: item.title ?? '', rows: filled([row(t('종류'), item.kind), row(t('내용'), item.body)]) }))
 }
 
+/** 템플릿 이력서 버전(PR-25): 고정된 기록을 템플릿 순서로 조립해 항목마다 { id, heading, rows }로 바꾼다. */
+function templateSections(content, { maskCompany, t }) {
+  const sections = composeResume(content.resume, { careers: content.careers, activities: content.activities ?? [], portfolio: content.portfolio ?? [] }, { maskCompany, t })
+  return sections.map((s) => {
+    if (s.id === 'profile') return { id: s.id, heading: t('기본 정보'), rows: filled([row(t('이름'), s.name), row(t('경력'), s.years != null && s.years !== '' ? t('{n}년', { n: s.years }) : ''), row(t('한 줄 소개'), s.headline)]) }
+    if (s.table) return { id: s.id, heading: s.heading, rows: s.table.rows.map(([period, role, company, title]) => row(title, [period, role, company].filter(Boolean).join(' · '))) }
+    if (s.items) return { id: s.id, heading: s.heading, rows: s.items.map((item) => row(item.title, [item.meta, ...item.bullets].filter(Boolean).join('\n'))) }
+    return { id: s.id, heading: s.heading, rows: [row(s.heading, s.text ?? s.lines.join('\n'))] }
+  })
+}
+
 export function versionErrorText(error) {
   if (error?.status === 409) return error.message || '지금은 이 작업을 할 수 없어요.'
   if (error?.status === 404) return '그 버전이나 지원 기록을 찾을 수 없어요. 목록을 새로 불러와 주세요.'
@@ -101,7 +114,7 @@ export function versionErrorText(error) {
 /** 비교용 항목 목록. 이력서는 하나, 경력기술서·포트폴리오는 원본 기록 ID로 묶는다(ID가 없으면 순서로). */
 function entries(version, options) {
   const sections = snapshotSections(version, options)
-  if (version?.document === 'resume' || version?.document === 'cover-letter') return sections.map((s) => ({ key: version.document, ...s }))
+  if (version?.document === 'resume' || version?.document === 'cover-letter') return sections.map((s) => ({ key: s.id ? 'section:' + s.id : version.document, ...s }))
   const items = Array.isArray(version?.content?.items) ? version.content.items : []
   return sections.map((s, index) => ({ key: items[index]?.id ? 'id:' + items[index].id : 'at:' + index, ...s }))
 }
