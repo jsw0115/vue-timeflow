@@ -1,0 +1,42 @@
+// IMP-026 남은 작은 터치 대상(공수 숫자 칸·할 일 완료 체크·캔버스 열 이동 버튼)이 44px로 유지되는지 소스 문자열로 검사한다.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const read = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
+const css = read('styles.css')
+// 미디어 쿼리 블록 안의 본문을 괄호 균형으로 잘라 낸다.
+const blocks = (query) => {
+  const found = []
+  let at = css.indexOf(query)
+  while (at !== -1) {
+    let depth = 0
+    let start = css.indexOf('{', at)
+    for (let i = start; i < css.length; i += 1) {
+      if (css[i] === '{') depth += 1
+      if (css[i] === '}' && (depth -= 1) === 0) { found.push(css.slice(start + 1, i)); break }
+    }
+    at = css.indexOf(query, at + 1)
+  }
+  return found.join('\n')
+}
+
+test('DEC-41 공수 숫자 칸: 휴대폰 폭에서만 높이 44px', () => {
+  assert.match(blocks('@media (max-width: 600px)'), /\.labor-input\{[^}]*min-height:\s*44px/)
+  assert.doesNotMatch(css.match(/\.labor-input\{[^}]*\}/)[0], /min-height/)
+})
+
+test('DEC-42 할 일 완료 체크: 보이는 원은 17px, 감싼 영역만 44px이고 클릭이 줄 상세로 번지지 않는다', () => {
+  assert.match(css, /\.row input\{[^}]*width:17px;height:17px/)
+  assert.match(css, /\.check-hit\{[^}]*width:44px;height:44px/)
+  const list = read('views/tasks/TaskListView.vue')
+  assert.match(list, /<label @click\.stop>\s*<span class="check-hit"><input type="checkbox"/)
+})
+
+test('DEC-43 캔버스 열 이동 버튼: 터치 기기에서는 항상 보이고 44px, 키보드 포커스에서도 보인다', () => {
+  assert.match(css, /\.kanban-card:focus-within \.kanban-card-move\{opacity:1\}/)
+  const touch = blocks('@media (hover: none), (pointer: coarse)')
+  assert.match(touch, /\.kanban-card-move\{[^}]*opacity:1/)
+  assert.match(touch, /\.kanban-card-move button\{[^}]*width:44px;height:44px/)
+  assert.match(touch, /\.kanban-card-top\{[^}]*padding-right/)
+})
