@@ -900,7 +900,7 @@ nav button:focus-visible{outline:2px solid var(--color-accent);outline-offset:-2
 .tag-chip:hover{border-color:var(--color-accent)}
 .tag-chip.selected{background:var(--color-accent-soft);color:var(--color-accent);border-color:var(--color-accent);font-weight:600}
 .tag-chip em{font-style:normal;font-size:0.75rem;color:var(--color-muted);font-weight:400}
-.tag-chip.selected em{color:var(--color-accent);opacity:.75}
+.tag-chip.selected em{color:var(--color-accent)}
 
 .post-row{border-bottom:1px solid var(--color-hairline);padding:14px 0;cursor:pointer}
 .post-row:last-child{border-bottom:0}

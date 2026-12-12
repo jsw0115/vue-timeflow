@@ -80,3 +80,9 @@ test('굵기 또는 aria로 색 외 신호를 둔 선택 칩은 font-weight 600�
 test('개수 배지는 선택 상태가 아니므로 foreground를 유지한다', () => {
   for (const selector of ['.icon-badge em', '.chat-unread']) assert.equal(decl(bodies(selector)[0].text, 'background'), 'var(--color-foreground)', selector)
 })
+
+test('선택된 태그 칩의 개수 글자는 accent 글자이고 투명도를 낮추지 않는다(대비 4.5:1)', () => {
+  const rules = bodies('.tag-chip.selected em')
+  assert.equal(decl(rules.at(-1).text, 'color'), 'var(--color-accent)')
+  for (const { file, text } of rules) assert.ok(Number(decl(text, 'opacity') ?? 1) >= 1, `${file}: ${text}`)
+})
