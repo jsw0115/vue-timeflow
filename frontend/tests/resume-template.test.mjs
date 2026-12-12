@@ -81,3 +81,13 @@ test('내보내기는 이름을 제목으로 두고 항목별 제목과 내용�
   assert.deepEqual(out.filter((s) => s.type === 'h2').map((s) => s.text), ['연락처', '학력', '활동·프로젝트', '보유 기술', '자격증', '경력·인턴'])
   assert.ok(out.some((s) => s.type === 'table' && s.rows[0][3] === '결제'))
 })
+
+test('저장 본문은 템플릿을 늘 유효한 값으로, 세 선택을 늘 배열로 보내고, 빈 이름 줄을 센다', async () => {
+  const { blankEntries, resumeSaveBody } = await import('../src/features/career/resumeTemplate.mjs')
+  const legacy = resumeSaveBody({ ...base, template: '', careerIds: null, activityIds: null, portfolioIds: null }, careers)
+  assert.equal(legacy.template, 'experienced')
+  assert.deepEqual([legacy.careerIds, legacy.activityIds, legacy.portfolioIds], [['c1', 'c2'], [], []])
+  assert.equal(resumeSaveBody({ ...base, template: 'skills', careerIds: [], activityIds: ['a1'], portfolioIds: [] }, careers).template, 'skills')
+  assert.equal(blankEntries(base), 0)
+  assert.equal(blankEntries({ ...base, certificates: [{ name: ' ', issuer: 'x', date: '' }], languages: [{ test: '', score: '900', date: '' }], awards: [{ name: '상', issuer: '', date: '' }] }), 2)
+})

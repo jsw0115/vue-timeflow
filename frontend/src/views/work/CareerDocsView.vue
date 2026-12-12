@@ -21,6 +21,9 @@ import DocumentVersionPanel from '../../components/DocumentVersionPanel.vue'
 import { activityStore } from '../../store/careerLedger'
 import { MAX_ACTIVITIES, MAX_LINKS, PORTFOLIO_SECTIONS, evidenceOf, filledSections, linksFromText, portfolioDraft, portfolioValues } from '../../features/career/portfolioItems.mjs'
 import { exportPdf, exportWord, sectionsToHtml } from '../../store/docExport'
+import ResumeTemplateEditor from '../../components/ResumeTemplateEditor.vue'
+import ResumePreview from '../../components/ResumePreview.vue'
+import { blankEntries, composeResume, resumeSaveBody, selectRecords, templateOf, toExportSections } from '../../features/career/resumeTemplate.mjs'
 
 /**
  * 경력기술서 · 이력서 · 포트폴리오.
@@ -62,6 +65,8 @@ const demoResume = ref({
   years: 6,
   skills: 'Vue 3 · TypeScript · Spring Boot · MySQL · 디자인 시스템',
   education: '한국대학교 컴퓨터공학 학사 (2020)',
+  template: 'experienced',
+  certificates: [{ name: '정보처리기사', issuer: '한국산업인력공단', date: '2019-06' }],
 })
 
 const demoPortfolio = ref([
@@ -79,6 +84,15 @@ const resumeDraft = ref({ ...resumeStore.state.value })
 // 자기소개서(PR-25 Q-41): 로그인 상태에서만 쓰고 계정에 하나다. 회사별 제출본은 아래 버전으로 남긴다
 const coverDraft = ref({ ...coverLetterStore.state.value })
 const resume = computed(() => (onServer.value ? resumeDraft.value : demoResume.value))
+// 이력서 템플릿(PR-25) 입력은 새 객체로 바꿔 넣는다. 로그아웃 예시는 이 화면 안에서만 바뀐다
+const resumeModel = computed({ get: () => resume.value, set: (value) => { if (onServer.value) resumeDraft.value = value; else demoResume.value = value } })
+const resumeLinksInvalid = ref(false)
+const resumeBlankRows = computed(() => blankEntries(resume.value))
+// 예전 이력서(선택 없음)는 경력 목록을 받아야 '경력 전체'를 배열로 고정할 수 있다
+const resumeSelectionReady = computed(() => Array.isArray(resume.value.careerIds) || !!careerStore.state.loaded)
+const resumeBlocked = computed(() => !resume.value.name.trim() || resumeBlankRows.value > 0 || resumeLinksInvalid.value || !resumeSelectionReady.value)
+const resumeLists = computed(() => ({ careers: projects.value, activities: onServer.value ? activityStore.list.value : [], portfolio: portfolio.value }))
+const resumeSections = computed(() => composeResume(resume.value, selectRecords(resume.value, resumeLists.value), { maskCompany: workPrivacy.maskCompanyNames, t: tr }))
 watch(careerMode, async (mode) => {
   if (mode !== 'server') return
   await resumeStore.load()
@@ -155,14 +169,20 @@ const resumeSaving = createSaveState({ fields: { name: ['name', '이름'], years
 const resumeConflict = ref(null)
 async function saveResume() {
   resumeConflict.value = null
-  const result = await resumeSaving.run(() => resumeStore.save(resumeDraft.value))
+  if (resumeBlocked.value) return
+  const result = await resumeSaving.run(() => resumeStore.save(resumeSaveBody(resumeDraft.value, careerStore.list.value)))
   if (result.ok) { resumeDraft.value = { ...result.value }; return }
   if (result.error.kind === 'conflict' && result.error.latest) resumeConflict.value = { latest: result.error.latest, version: result.error.latestVersion }
 }
 const resumeCompareRows = computed(() => {
   if (!resumeConflict.value) return []
   const latest = resumeConflict.value.latest, mine = resumeDraft.value
-  return ['name', 'headline', 'years', 'skills', 'education'].map((key) => ({ label: { name: '이름', headline: '한 줄 소개', years: '경력', skills: '보유 기술', education: '학력' }[key], mine: String(mine[key] ?? ''), latest: String(latest[key] ?? '') }))
+  const basic = ['name', 'headline', 'years', 'skills', 'education'].map((key) => ({ label: { name: '이름', headline: '한 줄 소개', years: '경력', skills: '보유 기술', education: '학력' }[key], mine: String(mine[key] ?? ''), latest: String(latest[key] ?? '') }))
+  // 템플릿(PR-25) 칸: 미리보기와 같은 조립으로 항목별 내용을 나란히 보인다
+  const lines = (r) => Object.fromEntries(composeResume(r, selectRecords(r, resumeLists.value), { t: tr }).filter((s) => s.id !== 'profile').map((s) => [s.id, [s.text, ...(s.lines ?? []), ...(s.table?.rows ?? []).map((row) => row.join(' · ')), ...(s.items ?? []).map((i) => i.title)].filter(Boolean).join('\n')]))
+  const a = lines(mine), b = lines(latest)
+  const ids = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((id) => id !== 'education' && id !== 'skills')
+  return [...basic, { label: '템플릿', mine: tr(templateOf(mine.template).label), latest: tr(templateOf(latest.template).label) }, ...ids.map((id) => ({ label: templateOf(mine.template).headings[id], mine: a[id] ?? '', latest: b[id] ?? '' }))]
 })
 function keepMyResume() {
   resumeStore.adopt(resumeConflict.value.latest, resumeConflict.value.version)
@@ -318,23 +338,8 @@ function buildDoc(kind) {
     }
   }
   if (kind === 'resume') {
-    return {
-      title: resume.value.name + ' 이력서',
-      sections: [
-        { type: 'title', text: resume.value.name },
-        { type: 'meta', text: resume.value.headline + ' · 경력 ' + resume.value.years + '년' },
-        { type: 'h2', text: '보유 기술' },
-        { type: 'p', text: resume.value.skills },
-        { type: 'h2', text: '학력' },
-        { type: 'p', text: resume.value.education },
-        { type: 'h2', text: '주요 경력' },
-        {
-          type: 'table',
-          head: ['기간', '역할', '소속', '프로젝트'],
-          rows: projects.value.map((p) => [periodLabel(p), p.role, companyLabel(p), p.title]),
-        },
-      ],
-    }
+    // 미리보기와 같은 조립(템플릿 순서·고른 기록·넣지 않을 항목). 문서는 한국어로 낸다
+    return { title: resume.value.name + ' 이력서', sections: toExportSections(composeResume(resume.value, selectRecords(resume.value, resumeLists.value), { maskCompany: workPrivacy.maskCompanyNames })) }
   }
   const items = portfolio.value
   return {
@@ -457,7 +462,8 @@ function onVisibilityChange(v) {
 
   <!-- 이력서 -->
   <template v-else-if="tab === 'resume'">
-    <section class="card">
+    <div class="resume-layout">
+    <section class="card resume-form">
       <h3>{{ tr('기본 정보') }}</h3>
       <div class="form-row" style="margin-top: 12px">
         <label style="flex: 1">{{ tr('이름') }}<input v-model="resume.name" /></label>
@@ -465,15 +471,19 @@ function onVisibilityChange(v) {
       </div>
       <label>{{ tr('한 줄 소개') }}<input v-model="resume.headline" /></label>
       <label>{{ tr('보유 기술') }}<input v-model="resume.skills" /></label>
-      <label>{{ tr('학력') }}<input v-model="resume.education" /></label>
+      <ResumeTemplateEditor v-model="resumeModel" v-model:links-invalid="resumeLinksInvalid" :careers="projects" :activities="resumeLists.activities" :portfolio="portfolio" :editable="onServer" class="resume-template-editor" />
       <p class="form-note">{{ tr('이력서는 어떤 경우에도 커뮤니티·랭킹·공유 화면에 나타나지 않아요.') }}</p>
       <template v-if="onServer">
+        <p v-if="resumeBlankRows" class="input-field-help" data-state="error" role="status">{{ tr('이름이 빈 줄이 있어요. 채우거나 삭제해야 저장할 수 있어요.') }}</p>
         <ConflictCompare v-if="resumeConflict" :rows="resumeCompareRows" :busy="resumeSaving.state.status === 'saving'" @keep-mine="keepMyResume" @use-latest="useLatestResume" />
         <SaveStatus :state="resumeSaving.state" mode="server" @retry="saveResume" />
-        <button type="button" class="button-secondary" style="margin-top: 12px" :disabled="!resume.name.trim() || !!resumeConflict || !resumeStore.state.loaded" :aria-busy="resumeSaving.state.status === 'saving' ? 'true' : undefined" @click="saveResume">{{ resumeSaving.state.status === 'saving' ? tr('저장하는 중') : tr('이력서 저장') }}</button>
+        <button type="button" class="button-secondary" style="margin-top: 12px" :disabled="resumeBlocked || !!resumeConflict || !resumeStore.state.loaded" :aria-busy="resumeSaving.state.status === 'saving' ? 'true' : undefined" @click="saveResume">{{ resumeSaving.state.status === 'saving' ? tr('저장하는 중') : tr('이력서 저장') }}</button>
         <p v-if="resumeStore.state.error" class="input-field-help" data-state="error" role="status">{{ tr('이력서를 불러오지 못했어요. 새로고침한 뒤 다시 시도해 주세요.') }}</p>
       </template>
+      <p v-else class="form-note">{{ tr('예시 이력서로 템플릿만 바꿔 볼 수 있어요. 로그인하면 고른 구성을 저장해요.') }}</p>
     </section>
+    <ResumePreview :sections="resumeSections" class="resume-preview-pane" />
+    </div>
     <DocumentVersionPanel v-if="onServer" document="resume" />
   </template>
 
@@ -647,6 +657,14 @@ function onVisibilityChange(v) {
 
 <style>
 .career-note { display: block; margin: 0 0 var(--space-md); }
+/* 이력서 템플릿(PR-25): 1024px 이상에서 입력·미리보기 2열, 그 아래는 1열(입력 먼저) */
+.resume-layout { display: grid; gap: var(--space-lg); margin-bottom: var(--space-lg); }
+.resume-layout > * { min-width: 0; }
+.resume-template-editor { margin-top: var(--space-lg); }
+@media (min-width: 1024px) {
+  .resume-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .resume-preview-pane { position: sticky; top: var(--space-lg); }
+}
 .career-period-notes { margin: 0 0 var(--space-md); padding: var(--space-md) var(--space-lg); border: 1px solid var(--color-hairline); border-radius: var(--radius-md); background: var(--color-card); }
 .career-period-notes ul { margin: var(--space-xs) 0; padding-left: var(--space-lg); }
 .career-duties { margin: var(--space-sm) 0 0; white-space: pre-line; overflow-wrap: anywhere; }

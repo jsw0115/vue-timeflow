@@ -112,3 +112,14 @@ export function toExportSections(sections, t = korean) {
   }
   return out
 }
+
+/** 저장 본문: 템플릿은 늘 유효한 값, 세 선택은 늘 배열이다(설계 5-3, 저장하면 선택이 고정된다). */
+export function resumeSaveBody(draft, careers = []) {
+  return { ...draft, template: templateOf(draft?.template).id, ...initialSelection(draft, careers) }
+}
+
+/** 첫 칸(이름·시험)이 빈 자격증·어학·수상 줄 수. 서버가 거부하므로 화면에서 저장을 막는다. */
+export function blankEntries(resume) {
+  const blank = (list, key) => (Array.isArray(list) ? list : []).filter((row) => !String(row?.[key] ?? '').trim()).length
+  return blank(resume?.certificates, 'name') + blank(resume?.awards, 'name') + blank(resume?.languages, 'test')
+}
