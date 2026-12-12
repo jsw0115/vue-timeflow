@@ -148,7 +148,7 @@ function pickTag(tag) {
   <section v-if="wikiTags.length" class="card" style="margin-bottom: 16px">
     <div class="tag-cloud">
       <small style="color: var(--color-muted); margin-right: 4px">{{ tr('태그') }}</small>
-      <button v-for="t in wikiTags" :key="t.tag" class="tag-chip" :class="{ selected: activeTag === t.tag }" @click="pickTag(t.tag)">
+      <button v-for="t in wikiTags" :key="t.tag" class="tag-chip" :class="{ selected: activeTag === t.tag }" :aria-pressed="activeTag === t.tag" @click="pickTag(t.tag)">
         #{{ t.tag }}<em>{{ t.count }}</em>
       </button>
     </div>
