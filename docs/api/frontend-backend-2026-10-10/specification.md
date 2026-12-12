@@ -734,7 +734,7 @@ status는 관심(interested)·준비 중(preparing)·지원 완료(applied)·서
 | note | string | 아니오 | 길이 ≤ 500 |
 | language | string | 아니오 | ko/en |
 
-language는 버전 언어 표시다(PR-32, 09 Q-38 (3)). 빼면 ko다. 번역문이 원문을 덮어쓰지 않도록 언어별 내용을 새 버전으로 남긴다. 지금 저장된 이력서(resume)·경력기술서 항목(career)·포트폴리오 항목(portfolio)·자기소개서(cover-letter)를 서버가 복사해 고정 버전을 만든다(PR-25). 내용은 요청으로 받지 않는다. 번호는 문서마다 1부터 늘고 ID는 "문서-번호"다. 저장된 내용이 없거나 문서마다 100개를 넘으면 409. 버전은 고치는 경로가 없다.
+language는 버전 언어 표시다(PR-32, 09 Q-38 (3)). 빼면 ko다. 번역문이 원문을 덮어쓰지 않도록 언어별 내용을 새 버전으로 남긴다. 지금 저장된 이력서(resume)·경력기술서 항목(career)·포트폴리오 항목(portfolio)·자기소개서(cover-letter)를 서버가 복사해 고정 버전을 만든다(PR-25). 내용은 요청으로 받지 않는다. 번호는 문서마다 1부터 늘고 ID는 "문서-번호"다. 저장된 내용이 없거나 문서마다 100개를 넘으면 409. 이력서 버전이 128 KiB를 넘으면 409("고른 항목이 너무 많아 버전을 만들 수 없어요. 넣을 항목을 줄여 주세요."). 버전은 고치는 경로가 없다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -4170,7 +4170,20 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | years | integer 또는 null | 아니오 | 기능 규약 참조 |
 | skills | string 또는 null | 아니오 | 기능 규약 참조 |
 | education | string 또는 null | 아니오 | 기능 규약 참조 |
+| template | string 또는 null | 아니오 | 기능 규약 참조 |
+| hiddenSections | array 또는 null | 아니오 | 기능 규약 참조 |
+| careerIds | array 또는 null | 아니오 | 기능 규약 참조 |
+| activityIds | array 또는 null | 아니오 | 기능 규약 참조 |
+| portfolioIds | array 또는 null | 아니오 | 기능 규약 참조 |
+| certificates | array 또는 null | 아니오 | 기능 규약 참조 |
+| languages | array 또는 null | 아니오 | 기능 규약 참조 |
+| awards | array 또는 null | 아니오 | 기능 규약 참조 |
+| email | string 또는 null | 아니오 | 기능 규약 참조 |
+| phone | string 또는 null | 아니오 | 기능 규약 참조 |
+| links | array 또는 null | 아니오 | 기능 규약 참조 |
 | version | integer | 아니오 | 최소 1 |
+
+이력서 템플릿(PR-25). template은 신입(entry)·경력(experienced)·기술 중심(skills), 없으면 화면이 경력으로 본다. careerIds·activityIds·portfolioIds는 이력서에 넣을 본인 경력·커리어 활동·포트폴리오 ID이며 없으면(예전 이력서) 경력 전체·활동 없음·포트폴리오 없음으로 본다. 저장 때 소유를 확인하지 않고, 버전·화면이 본인 기록에서만 찾는다. 자격증·어학·수상은 각 30건, 날짜는 빈 값·YYYY-MM·YYYY-MM-DD. 연락처(email·phone·links)는 이력서 화면·내보내기·버전에만 쓴다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
