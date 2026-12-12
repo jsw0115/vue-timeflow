@@ -507,7 +507,8 @@ p{font-size:var(--type-body-sm-size);color:var(--color-body);line-height:1.6;fon
 .labor-grid{grid-template-columns:1.6fr .6fr .7fr .7fr .7fr .7fr 1.1fr 1.4fr}
 .labor-input{width:100%;max-width:72px;padding:5px 7px;font-size:0.8125rem;border:1px solid var(--color-hairline);border-radius:var(--radius-sm);background:var(--color-card);font-family:var(--font-mono)}
 .labor-input:focus-visible{outline:2px solid var(--color-accent);outline-offset:1px}
-@media (max-width: 600px){.labor-input{min-height:44px}}
+/* 600px 이하에서는 components.css가 행을 flex로 쌓는다. `.row input`(17px 완료 원)을 이겨야 해서 `.row .labor-input`으로 쓴다 */
+@media (max-width: 600px){.row .labor-input{width:72px;height:auto;min-height:44px;border-radius:var(--radius-sm)}}
 
 /* 설정·관리자 공통 헤드 (UI 통일) */
 .setting-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding-bottom:14px;margin-bottom:6px;border-bottom:1px solid var(--color-hairline)}

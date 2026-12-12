@@ -22,7 +22,12 @@ const blocks = (query) => {
 }
 
 test('DEC-41 공수 숫자 칸: 휴대폰 폭에서만 높이 44px', () => {
-  assert.match(blocks('@media (max-width: 600px)'), /\.labor-input\{[^}]*min-height:\s*44px/)
+  const phone = blocks('@media (max-width: 600px)')
+  // `.row input`(완료 체크 17px 원)보다 우선해야 해서 `.row .labor-input`으로 쓴다. 폭도 44px 이상이어야 값이 보인다.
+  const rule = phone.match(/\.row \.labor-input\{([^}]*)\}/)[1]
+  assert.match(rule, /min-height:\s*44px/)
+  assert.ok(Number(rule.match(/(?:^|;)width:(\d+)px/)[1]) >= 56)
+  assert.match(rule, /height:auto/)
   assert.doesNotMatch(css.match(/\.labor-input\{[^}]*\}/)[0], /min-height/)
 })
 
