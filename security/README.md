@@ -4,7 +4,7 @@
 
 Timebar Diary에는 사용자 제공 ZIP의 개발 참고표로 도입했다. 이번 설치는 공식 원문의 최신성·계약 적합성 검증이나 앱 보안·접근성 인증이 아니다. 프로젝트 사실은 [PROJECT_CONTEXT.md](../PROJECT_CONTEXT.md), 실행 증거는 [적용 기록](../docs/agent/records/2026-11-14-codex-kit/verification.md)을 따른다. 현재 JSP 소스는 확인되지 않았으므로 JSP 전용 검토만 N/A다. Vue의 출력·DOM·권한·접근성 위험은 계속 검토한다.
 
-루트 SECURITY.md에 남아 있는 Artibot 신고처·버전을 이 프로젝트의 신고 정책으로 사용하지 않는다. 이 폴더는 개발 검토 자료이며 별도 신고 창구를 확정하지 않는다.
+취약점 신고 방법과 지원 버전은 루트 [SECURITY.md](../SECURITY.md)에 있다(2026-12-12 Artibot 내용 교체). 이 폴더는 개발 검토 자료다.
 
 | 문서 | 내용 | 개발 흐름에서 사용 시점 |
 |---|---|---|

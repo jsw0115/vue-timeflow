@@ -98,7 +98,7 @@ python scripts/docs/verify_documentation.py
 ## 6. 주의할 기존 문서 상태
 
 - DESIGN.md는 2026-11-18에 9장 형식(Visual Theme ~ Agent Prompt Guide)으로 다시 썼고, 하단에 섞여 있던 ezConference Master를 제거했다. `.omd/system` 그래프의 해시는 이전 7장 형식에 묶여 있어 지금은 DESIGN.md가 독립 계약으로 쓰인다. 목표 값과 코드 값의 차이는 DESIGN.md 부록 B를 본다.
-- 루트 SECURITY.md에는 다른 프로젝트(Artibot)의 신고·버전 정보가 섞여 있다. Timebar Diary의 확정 사실로 인용하지 않는다.
+- 루트 SECURITY.md는 2026-12-12에 Timebar Diary 내용(지원 버전 0.1.x, GitHub 비공개 보안 신고)으로 바꿨다. 이전 Artibot 내용은 쓰지 않는다.
 - `.omd/preferences.md`에 pending 항목이 쌓여 있다. 팔레트 밖 색·radius를 새로 쓰지 말고, 정리는 `/omd-learn`으로 한다.
 
 ## 7. 작업 프로토콜
