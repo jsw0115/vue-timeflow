@@ -25,6 +25,11 @@ public class DocumentVersions {
     /** 버전 언어 표시(PR-32, 09 Q-38 (3)). 원문을 번역으로 덮어쓰지 않고 언어별 버전을 따로 남긴다. 예전 버전은 ko로 본다. */
     public static final List<String> LANGUAGES = List.of("ko", "en");
     public static final String DEFAULT_LANGUAGE = "ko";
+    /** 이력서 버전에 복사하는 칸(설계 5-6). 담당 업무·본문 같은 긴 글은 이력서에 그리지 않아 복사하지 않는다(기록 한 건 128 KiB 한도). */
+    private static final List<String> CAREER_FIELDS = List.of("title", "period", "startDate", "endDate", "employmentStatus", "role", "company", "department", "stack");
+    private static final List<String> ACTIVITY_FIELDS = List.of("title", "activityType", "date", "endDate", "role", "skillTags", "achievements");
+    private static final List<String> PORTFOLIO_FIELDS = List.of("title", "kind", "links", "updatedAt");
+    private static final int RECORD_LIMIT = 131072;
     private final FeatureStore store;
     private final RecordLinks links;
     private final JdbcTemplate jdbc;
@@ -60,6 +65,7 @@ public class DocumentVersions {
         if (!note.isEmpty()) data.put("note", note);
         data.put("language", language);
         data.put("content", content(owner, document));
+        if (document.equals("resume") && store.encodedSize(data) > RECORD_LIMIT) throw new ApiException(ErrorCode.CONFLICT, "고른 항목이 너무 많아 버전을 만들 수 없어요. 넣을 항목을 줄여 주세요.");
         // 같은 번호를 두 요청이 함께 만들면 기본 키가 겹쳐 뒤 요청이 409로 끝난다
         return view(store.create(owner, FeatureType.DOC_VERSION, document + "-" + number, data), true);
     }
@@ -151,6 +157,10 @@ public class DocumentVersions {
             var resume = store.optional(owner, FeatureType.RESUME, "default").orElseThrow(() -> new ApiException(ErrorCode.CONFLICT, "저장한 이력서가 없어요. 이력서를 먼저 저장해 주세요."));
             content.put("resume", FeatureStore.payload(resume));
             content.put("sourceVersion", resume.get("version"));
+            // 이력서 템플릿(PR-25): 고른 기록에서 이력서에 그리는 칸만 복사한다. 선택이 없으면(예전 이력서) 경력 전체·활동 없음·포트폴리오 없음
+            content.put("careers", picked(owner, FeatureType.CAREER, resume.get("careerIds"), true, CAREER_FIELDS));
+            content.put("activities", picked(owner, FeatureType.CAREER_ACTIVITY, resume.get("activityIds"), false, ACTIVITY_FIELDS));
+            content.put("portfolio", picked(owner, FeatureType.PORTFOLIO, resume.get("portfolioIds"), false, PORTFOLIO_FIELDS));
             return content;
         }
         if (document.equals("cover-letter")) {
@@ -168,6 +178,19 @@ public class DocumentVersions {
         if (items.isEmpty()) throw new ApiException(ErrorCode.CONFLICT, "저장한 " + NAMES.get(document) + " 항목이 없어요. 먼저 항목을 추가해 주세요.");
         content.put("items", items);
         return content;
+    }
+    /** 선택 ID 순서대로 자기 계정 기록만 찾는다. 남의 기록·지운 기록 ID는 빠진다. ids가 없으면 allWhenUnset일 때 전체, 아니면 빈 목록이다. */
+    private List<Map<String, Object>> picked(String owner, FeatureType type, Object ids, boolean allWhenUnset, List<String> fields) {
+        List<Map<String, Object>> rows;
+        if (ids instanceof List<?> list) rows = list.stream().distinct().map(id -> store.optional(owner, type, Objects.toString(id))).flatMap(Optional::stream).toList();
+        else rows = allWhenUnset ? store.all(owner, type) : List.of();
+        var result = new ArrayList<Map<String, Object>>();
+        for (var row : rows) {
+            var item = new LinkedHashMap<String, Object>(); item.put("id", row.get("id")); item.put("sourceVersion", row.get("version"));
+            for (String field : fields) if (row.get(field) != null) item.put(field, row.get(field));
+            result.add(item);
+        }
+        return result;
     }
     private static Map<String, Object> view(Map<String, Object> row, boolean withContent) {
         var result = new LinkedHashMap<String, Object>();

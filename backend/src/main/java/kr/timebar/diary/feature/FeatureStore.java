@@ -95,6 +95,12 @@ public class FeatureStore {
         } catch (java.io.IOException e) { throw new IllegalStateException("저장된 JSON을 읽을 수 없습니다.", e); }
     }
 
+    /** 저장 전 크기 확인용(UTF-8 바이트). encode와 같은 직렬화를 쓴다. */
+    public int encodedSize(Map<String, Object> body) {
+        try { return mapper.writeValueAsString(body).getBytes(StandardCharsets.UTF_8).length; }
+        catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalArgumentException("JSON 형식이 올바르지 않습니다."); }
+    }
+
     private String encode(Map<String, Object> body) {
         try {
             String json = mapper.writeValueAsString(body);

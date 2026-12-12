@@ -138,4 +138,68 @@ class DocumentVersionsTest {
         store.create(me, FeatureType.DOC_VERSION, "resume-99", legacy);
         assertEquals("ko", versions.get(me, "resume-99").get("language"));
     }
+
+    // ---- 이력서 템플릿(PR-25): 고른 기록에서 이력서에 그리는 칸만 고정한다 ----
+    private String saved(String owner, FeatureType type, Map<String, Object> data) { return store.create(owner, type, new HashMap<>(data)).get("id").toString(); }
+    private void resumeWith(String owner, Map<String, Object> extra) {
+        var data = new HashMap<String, Object>(Map.of("name", "김지수")); data.putAll(extra);
+        store.create(owner, FeatureType.RESUME, "default", data);
+    }
+    @SuppressWarnings("unchecked")
+    private List<String> idsOf(Map<String, Object> version, String key) {
+        return ((List<Map<String, Object>>) ((Map<String, Object>) version.get("content")).get(key)).stream().map(row -> row.get("id").toString()).toList();
+    }
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> first(Map<String, Object> version, String key) { return ((List<Map<String, Object>>) ((Map<String, Object>) version.get("content")).get(key)).get(0); }
+
+    @Test void resumeVersionCopiesSelectedRecordsOnly() {
+        saved(me, FeatureType.CAREER, Map.of("title", "결제", "role", "프런트엔드"));
+        String c2 = saved(me, FeatureType.CAREER, Map.of("title", "정산", "role", "백엔드", "duties", "긴 담당 업무", "stack", "Java"));
+        String a1 = saved(me, FeatureType.CAREER_ACTIVITY, Map.of("title", "해커톤", "activityType", "project", "date", "2025-05-01", "body", "긴 본문", "skillTags", List.of("Vue")));
+        saved(me, FeatureType.CAREER_ACTIVITY, Map.of("title", "스터디", "activityType", "study", "date", "2025-06-01"));
+        saved(me, FeatureType.PORTFOLIO, Map.of("title", "포트폴리오", "kind", "웹"));
+        resumeWith(me, Map.of("careerIds", List.of(c2), "activityIds", List.of(a1), "portfolioIds", List.of()));
+        var version = versions.get(me, versions.create(me, new HashMap<>(Map.of("document", "resume"))).get("id").toString());
+        assertEquals(List.of(c2), idsOf(version, "careers"));
+        assertEquals(List.of(a1), idsOf(version, "activities"));
+        assertEquals(List.of(), idsOf(version, "portfolio"));
+        assertEquals("Java", first(version, "careers").get("stack"));
+        assertNull(first(version, "careers").get("duties"));
+        assertNull(first(version, "activities").get("body"));
+        assertEquals(List.of("Vue"), first(version, "activities").get("skillTags"));
+        assertEquals(1, ((Number) first(version, "careers").get("sourceVersion")).intValue());
+        var row = store.get(me, FeatureType.CAREER, c2);
+        store.replace(me, FeatureType.CAREER, c2, ((Number) row.get("version")).longValue(), new HashMap<>(Map.of("title", "바뀐 정산", "role", "백엔드")));
+        assertEquals("정산", first(versions.get(me, version.get("id").toString()), "careers").get("title"));
+    }
+
+    @Test void legacyResumeKeepsAllCareers() {
+        saved(me, FeatureType.CAREER, Map.of("title", "결제", "role", "프런트엔드"));
+        saved(me, FeatureType.CAREER, Map.of("title", "정산", "role", "백엔드"));
+        saved(me, FeatureType.CAREER_ACTIVITY, Map.of("title", "해커톤", "activityType", "project", "date", "2025-05-01"));
+        resume(me, "소개");
+        var version = versions.get(me, versions.create(me, new HashMap<>(Map.of("document", "resume"))).get("id").toString());
+        assertEquals(2, idsOf(version, "careers").size());
+        assertEquals(List.of(), idsOf(version, "activities"));
+        assertEquals(List.of(), idsOf(version, "portfolio"));
+    }
+
+    @Test void ignoresForeignAndDeletedIds() {
+        String foreign = saved(other, FeatureType.CAREER, Map.of("title", "남의 경력", "role", "x"));
+        String gone = saved(me, FeatureType.CAREER_ACTIVITY, Map.of("title", "지울 활동", "activityType", "project", "date", "2025-05-01"));
+        store.delete(me, FeatureType.CAREER_ACTIVITY, gone, 1);
+        resumeWith(me, Map.of("careerIds", List.of(foreign), "activityIds", List.of(gone)));
+        var version = versions.get(me, versions.create(me, new HashMap<>(Map.of("document", "resume"))).get("id").toString());
+        assertEquals(List.of(), idsOf(version, "careers"));
+        assertEquals(List.of(), idsOf(version, "activities"));
+    }
+
+    @Test void tooLargeResumeVersionIsConflict() {
+        var ids = new ArrayList<String>();
+        for (int i = 0; i < 40; i++) ids.add(saved(me, FeatureType.CAREER_ACTIVITY, Map.of("title", "활동 " + i, "activityType", "project", "date", "2025-05-01", "achievements", Collections.nCopies(20, "가".repeat(200)))));
+        resumeWith(me, Map.of("activityIds", ids));
+        var thrown = assertThrows(ApiException.class, () -> versions.create(me, new HashMap<>(Map.of("document", "resume"))));
+        assertEquals(ErrorCode.CONFLICT, thrown.errorCode());
+        assertEquals("고른 항목이 너무 많아 버전을 만들 수 없어요. 넣을 항목을 줄여 주세요.", thrown.getMessage());
+    }
 }
