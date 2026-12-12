@@ -28,7 +28,7 @@ test('DEC-41 공수 숫자 칸: 휴대폰 폭에서만 높이 44px', () => {
   assert.ok(Number(shape.match(/(?:^|;)width:(\d+)px/)[1]) >= 56)
   assert.match(shape, /height:auto/)
   assert.match(shape, /border-width:1px/)
-  assert.match(shape, /border-radius:var\(--radius-sm\)/)
+  assert.doesNotMatch(shape, /border-radius/)
   assert.doesNotMatch(shape, /min-height/)
   assert.match(phone, /\.row \.labor-input\{[^}]*min-height:\s*44px/)
   assert.doesNotMatch(css.match(/\.labor-input\{[^}]*\}/)[0], /min-height/)
@@ -50,5 +50,6 @@ test('DEC-43 캔버스 열 이동 버튼: 터치 기기에서는 항상 보이�
 })
 
 test('DEC-42 루틴 목록 완료 체크: 줄 전체가 체크 영역이라 라벨 높이를 44px로 하되 줄 높이는 그대로 둔다', () => {
-  assert.match(css, /\.routine-grid > label\{[^}]*min-height:44px;margin-block:-11px/)
+  assert.match(css, /\.routine-grid > label\{[^}]*padding-block:11px;margin-block:-11px/)
+  assert.doesNotMatch(css.match(/\.routine-grid > label\{[^}]*\}/)[0], /min-height/)
 })

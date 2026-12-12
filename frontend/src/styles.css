@@ -81,6 +81,7 @@ p{font-size:var(--type-body-sm-size);color:var(--color-body);line-height:1.6;fon
 .routine label small{margin-left:auto;font-size:0.75rem;color:var(--color-muted)}
 .routine input,.task input,.row input{appearance:none;width:17px;height:17px;border:1.5px solid var(--color-hairline);border-radius:50%;margin:0;flex:none;transition:background .15s,border-color .15s}
 .routine input:checked,.task input:checked,.row input:checked{background:var(--color-foreground);border-color:var(--color-foreground);box-shadow:inset 0 0 0 4px var(--color-canvas)}
+/* 음수 margin(-13.5px / -27px)은 17px 원 기준이다: (44-17)/2=13.5, 44-17=27. 원 크기를 바꾸면 같이 바꾼다. */
 .check-hit{display:inline-flex;align-items:center;justify-content:flex-start;width:44px;height:44px;margin:-13.5px -27px -13.5px 0;flex:none}
 .dday{background:var(--color-surface);border-color:var(--color-hairline);display:flex;flex-direction:column}
 .dday h3{margin:12px 0 3px}
@@ -368,7 +369,7 @@ p{font-size:var(--type-body-sm-size);color:var(--color-body);line-height:1.6;fon
 .toggle{width:40px;height:24px;cursor:pointer;border-radius:var(--radius-full);background:var(--color-surface);display:inline-flex;align-items:center;padding:2px;flex:none;vertical-align:middle;border:1px solid var(--color-control-border);transition:background-color var(--motion-fast)}
 .toggle em{width:18px;height:18px;border-radius:50%;background:var(--color-control-border);display:block;font-style:normal}
 /* 켜짐: data 색 채움 + 손잡이 오른쪽 + 흰 손잡이(위치로도 상태를 알린다). 꺼짐: 조작 경계 3:1 이상 */
-.toggle.on{background:var(--color-data);border-color:var(--color-data);justify-content:flex-end}.toggle.on em{background:var(--color-on-data)}
+.toggle.on{background:var(--color-accent);border-color:var(--color-accent);justify-content:flex-end}.toggle.on em{background:var(--color-on-accent)}
 .toggle:disabled{opacity:var(--opacity-disabled);cursor:not-allowed}
 .trow{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--color-hairline)}
 .trow:last-child{border-bottom:0}
@@ -507,8 +508,8 @@ p{font-size:var(--type-body-sm-size);color:var(--color-body);line-height:1.6;fon
 .labor-grid{grid-template-columns:1.6fr .6fr .7fr .7fr .7fr .7fr 1.1fr 1.4fr}
 .labor-input{width:100%;max-width:72px;padding:5px 7px;font-size:0.8125rem;border:1px solid var(--color-hairline);border-radius:var(--radius-sm);background:var(--color-card);font-family:var(--font-mono)}
 .labor-input:focus-visible{outline:2px solid var(--color-accent);outline-offset:1px}
-/* `.row input`(17px 완료 원: 폭·높이·1.5px 테두리·50% 모서리)이 숫자 칸을 덮지 않게 `.row .labor-input`으로 되돌린다. 경계색은 components.css의 입력 규칙(control-border)이 맡는다. */
-.row .labor-input{width:72px;height:auto;border-width:1px;border-radius:var(--radius-sm)}
+/* `.row input`(17px 완료 원: 폭·높이·1.5px 테두리)이 숫자 칸을 덮지 않게 `.row .labor-input`으로 되돌린다. 경계색과 모서리(radius-md)는 components.css의 입력 규칙이 맡는다. */
+.row .labor-input{width:72px;height:auto;border-width:1px}
 @media (max-width: 600px){.row .labor-input{min-height:44px}}
 
 /* 설정·관리자 공통 헤드 (UI 통일) */
@@ -735,7 +736,7 @@ p{font-size:var(--type-body-sm-size);color:var(--color-body);line-height:1.6;fon
 /* 루틴 상세 */
 .routine-grid{grid-template-columns:2.2fr .8fr .8fr 1.1fr 1.3fr 1.5fr}
 /* 줄 전체가 완료 체크라서 라벨을 44px로 늘리고, 같은 크기의 음수 margin으로 줄 높이는 그대로 둔다(IMP-026) */
-.routine-grid > label{min-height:44px;margin-block:-11px}
+.routine-grid > label{padding-block:11px;margin-block:-11px}
 .routine-paused{opacity:.55}
 .week-dots{display:flex;align-items:center;gap:3px}
 .week-dots i{width:9px;height:9px;border-radius:var(--radius-xs);background:var(--color-hairline);display:inline-block}
@@ -902,7 +903,7 @@ nav button:focus-visible{outline:2px solid var(--color-accent);outline-offset:-2
 .tag-cloud{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:10px}
 .tag-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--color-hairline);border-radius:var(--radius-full);padding:5px 11px;background:var(--color-card);color:var(--color-accent);font-weight:600;cursor:pointer;line-height:1.4}
 .tag-chip:hover{border-color:var(--color-accent)}
-.tag-chip.selected{background:var(--color-accent-soft);color:var(--color-accent);border-color:var(--color-accent);font-weight:600}
+.tag-chip.selected{background:var(--color-accent-soft);color:var(--color-accent);border-color:var(--color-accent);font-weight:600;box-shadow:inset 0 0 0 1px var(--color-accent)}
 .tag-chip em{font-style:normal;font-size:0.75rem;color:var(--color-muted);font-weight:400}
 .tag-chip.selected em{color:var(--color-accent)}
 

@@ -149,6 +149,7 @@ const ACCENT_FILL_ALLOWED = new Set([
   'styles.css :: .record.record-on',
   // 스위치 켜짐은 accent 채움이다. 손잡이 위치가 색 외 신호다(Q-33, 2026-12-12)
   'styles.css :: .switch.on',
+  'styles.css :: .toggle.on',
 ])
 test('accent 채움은 주 버튼·현재 위치·선택 표식·상태 점·콘텐츠 색에만 쓴다', async () => {
   const { parse } = await import('@vue/compiler-sfc')
