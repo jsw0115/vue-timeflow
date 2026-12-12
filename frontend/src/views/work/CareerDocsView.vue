@@ -471,7 +471,7 @@ function onVisibilityChange(v) {
       </div>
       <label>{{ tr('한 줄 소개') }}<input v-model="resume.headline" /></label>
       <label>{{ tr('보유 기술') }}<input v-model="resume.skills" /></label>
-      <ResumeTemplateEditor v-model="resumeModel" v-model:links-invalid="resumeLinksInvalid" :careers="projects" :activities="resumeLists.activities" :portfolio="portfolio" :editable="onServer" class="resume-template-editor" />
+      <ResumeTemplateEditor v-model="resumeModel" v-model:links-invalid="resumeLinksInvalid" :careers="projects" :activities="resumeLists.activities" :portfolio="portfolio" :editable="onServer" :careers-ready="!onServer || !!careerStore.state.loaded" class="resume-template-editor" />
       <p class="form-note">{{ tr('이력서는 어떤 경우에도 커뮤니티·랭킹·공유 화면에 나타나지 않아요.') }}</p>
       <template v-if="onServer">
         <p v-if="resumeBlankRows" class="input-field-help" data-state="error" role="status">{{ tr('이름이 빈 줄이 있어요. 채우거나 삭제해야 저장할 수 있어요.') }}</p>

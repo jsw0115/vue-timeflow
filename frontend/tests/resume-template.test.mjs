@@ -91,3 +91,12 @@ test('저장 본문은 템플릿을 늘 유효한 값으로, 세 선택을 늘 �
   assert.equal(blankEntries(base), 0)
   assert.equal(blankEntries({ ...base, certificates: [{ name: ' ', issuer: 'x', date: '' }], languages: [{ test: '', score: '900', date: '' }], awards: [{ name: '상', issuer: '', date: '' }] }), 2)
 })
+
+test('예전 이력서는 경력을 다 불러오기 전에 체크해도 선택을 고정하지 않는다(PR-25 리뷰)', async () => {
+  const { toggleSelection } = await import('../src/features/career/resumeTemplate.mjs')
+  const legacy = { ...base, careerIds: null, activityIds: null, portfolioIds: null }
+  assert.equal(toggleSelection(legacy, [], 'activityIds', 'a1', false), null)
+  assert.deepEqual(toggleSelection(legacy, careers, 'activityIds', 'a1', true), { careerIds: ['c1', 'c2'], activityIds: ['a1'], portfolioIds: [] })
+  const saved = { ...base, careerIds: ['c1'], activityIds: ['a1'], portfolioIds: [] }
+  assert.deepEqual(toggleSelection(saved, [], 'careerIds', 'c1', false), { careerIds: [], activityIds: ['a1'], portfolioIds: [] }, '이미 고정된 선택은 목록과 상관없이 바꾼다')
+})

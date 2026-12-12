@@ -34,6 +34,17 @@ export function initialSelection(resume, careers = []) {
   return { careerIds: [...resume.careerIds], activityIds: Array.isArray(resume.activityIds) ? [...resume.activityIds] : [], portfolioIds: Array.isArray(resume.portfolioIds) ? [...resume.portfolioIds] : [] }
 }
 
+/**
+ * 넣을 기록 체크 한 번. 선택이 아직 없는 예전 이력서는 경력 목록을 다 불러온 뒤에만 고정한다
+ * (빈 목록으로 고정하면 '경력 전체'가 사라진다). 고정할 수 없으면 null.
+ */
+export function toggleSelection(resume, careers, key, id, careersReady) {
+  if (!Array.isArray(resume?.careerIds) && !careersReady) return null
+  const selection = initialSelection(resume, careers)
+  const ids = selection[key]
+  return { ...selection, [key]: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] }
+}
+
 /** 선택을 저장한 이력서에서 아직 고르지 않은 기록 수. 한 번도 저장하지 않았으면 0이다. */
 export function unselectedCount(resume, { careers = [], activities = [], portfolio = [] }) {
   if (!['careerIds', 'activityIds', 'portfolioIds'].every((key) => Array.isArray(resume?.[key]))) return 0

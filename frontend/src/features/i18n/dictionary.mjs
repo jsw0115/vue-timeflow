@@ -3542,6 +3542,7 @@ export const EN = {
   "접근 권한이 없습니다.": "You don't have permission to do this.",
   "회원가입이 완료되었습니다.": "You're signed up.",
   // 이력서 템플릿(PR-25)
+  "경력을 불러온 뒤에 고를 수 있어요.": "You can pick records after experience loads.",
   "{name} 줄 삭제": "Delete {name} row",
   "{name} 추가": "Add {name}",
   "경력 {n}년": "{n} years of experience",

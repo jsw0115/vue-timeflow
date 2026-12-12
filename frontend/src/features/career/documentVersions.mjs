@@ -1,7 +1,7 @@
 // 문서 버전(PR-25): 요청 경로, 문서 이름, 고정본 내용을 화면 행으로 바꾸는 규칙. 서버 DocumentVersions와 같은 문서 종류만 다룬다.
 import { EMPLOYMENT_STATUSES, employmentTypeLabel, korean, periodLabel } from './careerPeriods.mjs'
 import { COVER_LETTER_SECTIONS } from '../records/resumeStore.mjs'
-import { composeResume } from './resumeTemplate.mjs'
+import { composeResume, selectRecords } from './resumeTemplate.mjs'
 
 export const DOCUMENTS = [
   { id: 'resume', label: '이력서' },
@@ -93,12 +93,17 @@ export function snapshotSections(version, { maskCompany = false, t = korean } = 
 }
 
 /** 템플릿 이력서 버전(PR-25): 고정된 기록을 템플릿 순서로 조립해 항목마다 { id, heading, rows }로 바꾼다. */
+// 기록 행은 셋째 값으로 원본 ID를 달아 비교가 제목이 아니라 원본 기록으로 짝을 맞춘다(설계 5-6)
 function templateSections(content, { maskCompany, t }) {
-  const sections = composeResume(content.resume, { careers: content.careers, activities: content.activities ?? [], portfolio: content.portfolio ?? [] }, { maskCompany, t })
+  const ids = (list) => (Array.isArray(list) ? list.map((r) => r.id) : [])
+  // 서버는 고른 순서대로 복사한다. 미리보기·내보내기와 같은 최근 순으로 다시 놓는다
+  const lists = selectRecords({ careerIds: ids(content.careers), activityIds: ids(content.activities), portfolioIds: ids(content.portfolio) }, { careers: content.careers, activities: content.activities ?? [], portfolio: content.portfolio ?? [] })
+  const sections = composeResume(content.resume, lists, { maskCompany, t })
+  const recordKey = (list, i) => (list[i]?.id ? 'record:' + list[i].id : undefined)
   return sections.map((s) => {
     if (s.id === 'profile') return { id: s.id, heading: t('기본 정보'), rows: filled([row(t('이름'), s.name), row(t('경력'), s.years != null && s.years !== '' ? t('{n}년', { n: s.years }) : ''), row(t('한 줄 소개'), s.headline)]) }
-    if (s.table) return { id: s.id, heading: s.heading, rows: s.table.rows.map(([period, role, company, title]) => row(title, [period, role, company].filter(Boolean).join(' · '))) }
-    if (s.items) return { id: s.id, heading: s.heading, rows: s.items.map((item) => row(item.title, [item.meta, ...item.bullets].filter(Boolean).join('\n'))) }
+    if (s.table) return { id: s.id, heading: s.heading, rows: s.table.rows.map(([period, role, company, title], i) => [title, [period, role, company].filter(Boolean).join(' · '), recordKey(lists.careers, i)]) }
+    if (s.items) return { id: s.id, heading: s.heading, rows: s.items.map((item, i) => [item.title, [item.meta, ...item.bullets].filter(Boolean).join('\n'), recordKey(lists[s.id === 'activities' ? 'activities' : 'portfolio'], i)]) }
     return { id: s.id, heading: s.heading, rows: [row(s.heading, s.text ?? s.lines.join('\n'))] }
   })
 }
@@ -132,9 +137,11 @@ export function compareVersions(base, target, options = {}) {
     const old = before.get(entry.key)
     if (!old) { result.added.push({ heading: entry.heading }); continue }
     before.delete(entry.key)
-    const oldRows = new Map(old.rows), newRows = new Map(entry.rows)
-    const labels = [...new Set([...old.rows.map(([l]) => l), ...entry.rows.map(([l]) => l)])]
-    const fields = labels.filter((l) => (oldRows.get(l) ?? '') !== (newRows.get(l) ?? '')).map((l) => ({ label: l, before: oldRows.get(l) ?? '', after: newRows.get(l) ?? '' }))
+    // 행의 셋째 값(원본 ID)이 있으면 그것으로, 없으면 칸 이름으로 짝을 맞춘다
+    const key = (r) => r[2] ?? r[0]
+    const oldRows = new Map(old.rows.map((r) => [key(r), r])), newRows = new Map(entry.rows.map((r) => [key(r), r]))
+    const keys = [...new Set([...oldRows.keys(), ...newRows.keys()])]
+    const fields = keys.filter((k) => (oldRows.get(k)?.[1] ?? '') !== (newRows.get(k)?.[1] ?? '')).map((k) => ({ label: (newRows.get(k) ?? oldRows.get(k))[0], before: oldRows.get(k)?.[1] ?? '', after: newRows.get(k)?.[1] ?? '' }))
     if (old.heading !== entry.heading) fields.unshift({ label: (options.t ?? korean)('제목'), before: old.heading, after: entry.heading })
     if (fields.length) result.changed.push({ heading: entry.heading, fields })
     else result.unchanged += 1

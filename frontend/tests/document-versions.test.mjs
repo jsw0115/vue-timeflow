@@ -124,8 +124,19 @@ test('템플릿 이력서 버전은 고정된 기록으로 템플릿 순서의 �
   const sections = snapshotSections(v1, { maskCompany: true })
   assert.deepEqual(sections.map((s) => s.heading), ['기본 정보', '연락처', '학력', '활동·프로젝트', '경력·인턴'])
   assert.deepEqual(sections[0].rows, [['이름', '김지수'], ['경력', '2년']])
-  assert.deepEqual(sections.find((s) => s.heading === '경력·인턴').rows, [['결제', '2024.01 ~ 2024.06 · 인턴 · 회사명 비공개']])
-  assert.deepEqual(sections.find((s) => s.heading === '활동·프로젝트').rows, [['해커톤', '2025-05-01 · 개인 프로젝트']])
+  assert.deepEqual(sections.find((s) => s.heading === '경력·인턴').rows, [['결제', '2024.01 ~ 2024.06 · 인턴 · 회사명 비공개', 'record:c1']])
+  assert.deepEqual(sections.find((s) => s.heading === '활동·프로젝트').rows, [['해커톤', '2025-05-01 · 개인 프로젝트', 'record:a1']])
   const v2 = { document: 'resume', content: content([{ id: 'a1', title: '해커톤', activityType: 'project', date: '2025-05-01' }, { id: 'a2', title: '스터디', activityType: 'study', date: '2025-06-01' }]) }
   assert.deepEqual(compareVersions(v1, v2).changed, [{ heading: '활동·프로젝트', fields: [{ label: '스터디', before: '', after: '2025-06-01 · 학습' }] }])
+})
+
+test('템플릿 이력서 버전은 미리보기와 같은 순서이고, 같은 제목의 기록도 원본 ID로 따로 비교한다(PR-25 리뷰)', () => {
+  const content = (careers) => ({ resume: { name: '김지수', template: 'experienced' }, careers, activities: [], portfolio: [] })
+  const old = { id: 'o', title: '사내 시스템 개선', role: '개발', startDate: '2019-01-01', endDate: '2019-12-31', employmentStatus: 'ended' }
+  const recent = { id: 'n', title: '사내 시스템 개선', role: '개발', startDate: '2024-01-01', employmentStatus: 'current' }
+  const v1 = { document: 'resume', content: content([old, recent]) }
+  const career = snapshotSections(v1).find((s) => s.heading === '경력')
+  assert.deepEqual(career.rows.map((r) => r[1].slice(0, 4)), ['2024', '2019'], '고른 순서가 아니라 최근 순')
+  const v2 = { document: 'resume', content: content([{ ...old, role: '리드' }, recent]) }
+  assert.deepEqual(compareVersions(v1, v2).changed, [{ heading: '경력', fields: [{ label: '사내 시스템 개선', before: '2019.01 ~ 2019.12 · 개발', after: '2019.01 ~ 2019.12 · 리드' }] }])
 })

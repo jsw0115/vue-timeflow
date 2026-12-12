@@ -29,7 +29,7 @@ const sections = computed(() => (version.value ? snapshotSections(version.value,
       <section v-for="(section, index) in sections" :key="index" class="version-section">
         <h3>{{ section.heading }}</h3>
         <dl>
-          <template v-for="[label, value] in section.rows" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></template>
+          <template v-for="[label, value, rowKey] in section.rows" :key="rowKey ?? label"><dt>{{ label }}</dt><dd>{{ value }}</dd></template>
         </dl>
       </section>
     </template>

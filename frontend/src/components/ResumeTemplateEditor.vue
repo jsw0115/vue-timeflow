@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { tr } from '../store/locale'
 import { periodLabel } from '../features/career/careerPeriods.mjs'
 import { linksFromText, MAX_LINKS } from '../features/career/portfolioItems.mjs'
-import { HIDEABLE_SECTIONS, TEMPLATES, initialSelection, selectRecords, skillSuggestions, templateOf, unselectedCount } from '../features/career/resumeTemplate.mjs'
+import { HIDEABLE_SECTIONS, TEMPLATES, initialSelection, selectRecords, skillSuggestions, templateOf, toggleSelection, unselectedCount } from '../features/career/resumeTemplate.mjs'
 
 const props = defineProps({
   modelValue: { type: Object, required: true },
@@ -13,6 +13,8 @@ const props = defineProps({
   portfolio: { type: Array, default: () => [] },
   /** 로그아웃 예시는 템플릿만 바꿔 볼 수 있다 */
   editable: { type: Boolean, default: true },
+  /** 경력 목록을 다 불러왔는지. 예전 이력서의 선택을 빈 경력으로 고정하지 않게 한다 */
+  careersReady: { type: Boolean, default: true },
 })
 const emit = defineEmits(['update:modelValue', 'update:linksInvalid'])
 const uid = 'resume-' + Math.random().toString(36).slice(2, 8)
@@ -35,9 +37,10 @@ const lists = computed(() => ({ careers: props.careers, activities: props.activi
 
 /* 넣을 기록: 한 번이라도 고르면 세 선택을 모두 배열로 고정한다 */
 const selection = computed(() => initialSelection(r.value, props.careers))
+const picksLocked = computed(() => !Array.isArray(r.value.careerIds) && !props.careersReady)
 function toggle(key, id) {
-  const ids = selection.value[key]
-  set({ ...selection.value, [key]: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] })
+  const next = toggleSelection(r.value, props.careers, key, id, props.careersReady)
+  if (next) set(next)
 }
 const notPicked = computed(() => unselectedCount(r.value, lists.value))
 const recordLabel = (kind, row) => (kind === 'careers' ? [row.title, periodLabel(row, tr)] : kind === 'activities' ? [row.date, row.title] : [row.title, row.kind]).filter(Boolean).join(' · ')
@@ -113,12 +116,13 @@ const addSkill = (word) => set({ skills: String(r.value.skills ?? '').trim() ? S
       <fieldset class="resume-group">
         <legend>{{ tr('넣을 기록') }}</legend>
         <p class="input-field-help">{{ tr('이력서에 넣을 기록만 골라요. 새로 남긴 기록은 저절로 들어가지 않아요.') }}</p>
+        <p v-if="picksLocked" class="input-field-help" role="status">{{ tr('경력을 불러온 뒤에 고를 수 있어요.') }}</p>
         <p v-if="notPicked" class="input-field-help" role="status">{{ tr('아직 고르지 않은 기록이 {n}건 있어요.', { n: notPicked }) }}</p>
         <div v-for="pick in PICKS" :key="pick.key" class="resume-pick">
           <b>{{ tr(pick.legend) }} <span class="figure">{{ selection[pick.key].length }}</span></b>
           <p v-if="!props[pick.list].length" class="input-field-help">{{ tr(pick.empty) }}</p>
           <div v-else class="resume-pick-list">
-            <label v-for="row in props[pick.list]" :key="row.id" class="menu-check"><input type="checkbox" :checked="selection[pick.key].includes(row.id)" @change="toggle(pick.key, row.id)" />{{ recordLabel(pick.list, row) }}</label>
+            <label v-for="row in props[pick.list]" :key="row.id" class="menu-check"><input type="checkbox" :checked="selection[pick.key].includes(row.id)" :disabled="picksLocked" @change="toggle(pick.key, row.id)" />{{ recordLabel(pick.list, row) }}</label>
           </div>
         </div>
       </fieldset>
