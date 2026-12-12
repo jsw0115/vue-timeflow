@@ -24,7 +24,8 @@ public enum FeatureType {
     WBS("title body parentId md progress owner open startDate endDate", "title md progress"),
     WIKI("title body space parentId pinned", "title space"),
     CAREER("title period role company stack achievements employmentType department startDate endDate employmentStatus duties", "title role"),
-    RESUME("name headline years skills education", "name"),
+    // 이력서 템플릿(PR-25): 템플릿·숨길 항목·넣을 경력·활동·포트폴리오 ID, 자격증·어학·수상, 연락처. 선택 ID가 없으면 예전 이력서(경력 전체)다
+    RESUME("name headline years skills education template hiddenSections careerIds activityIds portfolioIds certificates languages awards email phone links", "name"),
     // 자기소개서(PR-25, 09 Q-41): 개편안 문서 유형 표의 지원 동기·직무 역량·문제 해결·협업·성장 경험. 계정에 하나이고 회사별 제출본은 문서 버전으로 남긴다
     COVER_LETTER("title motivation competency problemSolving collaboration growth", "title"),
     // 포트폴리오 항목(PR-26): 개편안 4.3·문서 유형 표의 소개(body)·문제·역할·기술·과정·성과·개인 기여·결과물 링크와 근거(커리어 활동·경력) 연결

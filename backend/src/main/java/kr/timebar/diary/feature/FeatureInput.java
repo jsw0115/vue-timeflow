@@ -13,7 +13,7 @@ import java.util.*;
 public final class FeatureInput {
     private static final Set<String> BOOLEANS = Set.of("pinned", "actionable", "open", "favorite", "read", "live", "published", "popup", "paused", "notify", "completed", "openRecords");
     private static final Set<String> NUMBERS = Set.of("amount", "duration", "alarm", "leaveDays", "expense", "md", "progress", "years", "capacity", "reminderMinutes", "days", "minMinutes");
-    private static final Set<String> ARRAYS = Set.of("tags", "notifyDays", "blocks", "columns", "cards", "achievements", "attendeeIds", "itemIds", "skillTags", "links", "activityIds");
+    private static final Set<String> ARRAYS = Set.of("tags", "notifyDays", "blocks", "columns", "cards", "achievements", "attendeeIds", "itemIds", "skillTags", "links", "activityIds", "hiddenSections", "careerIds", "portfolioIds", "certificates", "languages", "awards");
     /** 20000자까지 받는 긴 글 필드. 포트폴리오의 문제·과정·성과·개인 기여(PR-26)를 더했다. */
     private static final Set<String> LONG_TEXTS = Set.of("body", "handover", "problem", "process", "outcome", "contribution", "duties", "motivation", "competency", "problemSolving", "collaboration", "growth");
     /** 포트폴리오 항목 하나에 이을 수 있는 커리어 활동 수. 원문에 없는 제안값이다. */
@@ -24,6 +24,10 @@ public final class FeatureInput {
     /** 지원 상태. 관심·준비 중·지원 완료·서류 통과·면접 예정·최종 합격·불합격·보류·철회(docs/design 04 FD-88). 상태 전이 제한은 문서에 정해지지 않아 두지 않는다. */
     public static final List<String> APPLICATION_STATUSES = List.of("interested", "preparing", "applied", "screening-passed", "interview", "accepted", "rejected", "on-hold", "withdrawn");
     private static final int URL_LIMIT = 2000;
+    /** 이력서 템플릿(PR-25, docs/superpowers/specs/2026-12-12-resume-template-design.md 5-1). */
+    public static final List<String> RESUME_TEMPLATES = List.of("entry", "experienced", "skills");
+    public static final List<String> RESUME_HIDEABLE = List.of("contact", "education", "career", "activities", "portfolio", "skills", "certificates", "languages", "awards");
+    private static final int RESUME_PICK_LIMIT = 200, RESUME_ENTRY_LIMIT = 30, EDUCATION_LIMIT = 2000;
     private static final int LINK_COUNT = 10;
 
     private FeatureInput() { }
@@ -50,7 +54,7 @@ public final class FeatureInput {
             else {
                 if (!(value instanceof String)) fail(key + "는 문자열이어야 합니다.");
                 String text = (String) value;
-                if (text.length() > (LONG_TEXTS.contains(key) ? 20000 : key.equals("postingUrl") ? URL_LIMIT : 200)) fail(key + " 길이가 너무 깁니다.");
+                if (text.length() > (LONG_TEXTS.contains(key) ? 20000 : key.equals("postingUrl") ? URL_LIMIT : key.equals("education") ? EDUCATION_LIMIT : 200)) fail(key + " 길이가 너무 깁니다.");
                 if (key.equals("title") || key.equals("name")) body.put(key, text.trim());
                 if (DATES.contains(key) && !text.isEmpty()) date(text);
                 if (key.equals("startTime") || key.equals("endTime")) time(text);
@@ -100,7 +104,7 @@ public final class FeatureInput {
                 number(body, "md", 0, 100000, false); number(body, "progress", 0, 100, false);
                 if (!text(body, "startDate").isEmpty() || !text(body, "endDate").isEmpty()) range(text(body, "startDate"), text(body, "endDate"));
             }
-            case RESUME -> { if (body.get("years") != null) number(body, "years", 0, 100, true); }
+            case RESUME -> { if (body.get("years") != null) number(body, "years", 0, 100, true); validateResume(body); }
             case COMMUNITY -> { choice(body, "joinPolicy", "open", "approval"); choice(body, "visibility", "public", "private"); number(body, "capacity", 2, 500, true); }
             case CHALLENGE -> validateChallenge(body);
             case CAREER_ACTIVITY -> validateActivity(body);
@@ -157,6 +161,46 @@ public final class FeatureInput {
         if (body.get("activityIds") instanceof List<?> ids) {
             if (ids.size() > PORTFOLIO_ACTIVITY_LIMIT) fail("근거 활동은 최대 " + PORTFOLIO_ACTIVITY_LIMIT + "개입니다.");
             for (Object id : ids) if (!(id instanceof String text) || text.isBlank() || text.length() > 100) fail("activityIds는 활동 ID 문자열 배열입니다.");
+        }
+    }
+
+    /** 이력서 템플릿(PR-25). 선택 ID의 소유는 저장 때 보지 않는다. 버전·화면이 자기 기록에서만 찾으므로 남의 ID는 무시된다. */
+    private static void validateResume(Map<String, Object> body) {
+        if (body.get("template") != null) choice(body, "template", RESUME_TEMPLATES.toArray(String[]::new));
+        if (body.get("hiddenSections") instanceof List<?> hidden) {
+            if (hidden.size() > RESUME_HIDEABLE.size()) fail("숨길 항목이 너무 많습니다.");
+            for (Object id : hidden) if (!RESUME_HIDEABLE.contains(id)) fail("숨길 수 없는 항목입니다.");
+        }
+        for (String key : List.of("careerIds", "activityIds", "portfolioIds")) {
+            if (!(body.get(key) instanceof List<?> ids)) continue;
+            if (ids.size() > RESUME_PICK_LIMIT) fail(key + "는 최대 " + RESUME_PICK_LIMIT + "개입니다.");
+            for (Object id : ids) if (!(id instanceof String text) || text.isBlank() || text.length() > 100) fail(key + "는 기록 ID 문자열 배열입니다.");
+        }
+        entries(body, "certificates", "name", "issuer");
+        entries(body, "awards", "name", "issuer");
+        entries(body, "languages", "test", "score");
+        String phone = text(body, "phone");
+        if (phone.length() > 40 || !phone.matches("[0-9 +()\\-]*")) fail("전화번호는 숫자·공백·+·-·괄호만 40자까지입니다.");
+        validateLinks(body);
+    }
+    /** 자격증·어학·수상 줄: 첫 칸 필수 200자, 둘째 칸 200자(어학 점수는 100자), date는 빈 값·YYYY-MM·YYYY-MM-DD. 다른 키는 거부한다. */
+    private static void entries(Map<String, Object> body, String key, String first, String second) {
+        if (!(body.get(key) instanceof List<?> list)) return;
+        if (list.size() > RESUME_ENTRY_LIMIT) fail(key + "는 최대 " + RESUME_ENTRY_LIMIT + "건입니다.");
+        int secondLimit = second.equals("score") ? 100 : 200;
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> entry)) { fail(key + "는 객체 배열입니다."); return; }
+            for (Object field : entry.keySet()) if (!List.of(first, second, "date").contains(field)) fail(key + "에 허용되지 않은 칸입니다. " + field);
+            for (Object value : entry.values()) if (value != null && !(value instanceof String)) fail(key + "의 칸은 문자열입니다.");
+            String head = entry.get(first) instanceof String text ? text.trim() : "";
+            if (head.isEmpty() || head.length() > 200) fail(key + "의 " + first + "는 1~200자입니다.");
+            if (entry.get(second) instanceof String text && text.length() > secondLimit) fail(key + "의 " + second + " 길이가 너무 깁니다.");
+            String date = entry.get("date") instanceof String text ? text : "";
+            if (!date.isEmpty()) {
+                if (date.matches("\\d{4}-\\d{2}")) date(date + "-01");
+                else if (date.matches("\\d{4}-\\d{2}-\\d{2}")) date(date);
+                else fail(key + "의 날짜는 YYYY-MM 또는 YYYY-MM-DD입니다.");
+            }
         }
     }
 
