@@ -16,7 +16,9 @@ import java.util.*;
 public class PortfolioLinkController {
     /** 공개 범위(Q-22, 2026-11-22 사용자 결정): public은 누구나(만료 없음·검색 허용), link는 링크를 받은 사람만(만료 있음·검색 차단). */
     public static final Set<String> SCOPES = Set.of("public", "link");
-    public static final Set<Integer> LINK_DAYS = Set.of(1, 7, 30);
+    /** 링크 공개 기간. 기본 90일(DEC-61). 이미 만든 링크의 만료일은 바꾸지 않는다. */
+    public static final Set<Integer> LINK_DAYS = Set.of(1, 7, 30, 90);
+    public static final int DEFAULT_LINK_DAYS = 90;
     public static final int MAX_ACTIVE_LINKS = 20;
     /** 링크 공개의 선택 비밀번호(Q-39). 길이 4~100자, 틀린 횟수 10번이면 그 링크를 잠근다. 원문에 없는 제안값이다. */
     public static final int PASSWORD_MIN = 4, PASSWORD_MAX = 100, MAX_FAILED = 10;
@@ -47,9 +49,9 @@ public class PortfolioLinkController {
             if (!(passwordValue instanceof String text) || text.length() < PASSWORD_MIN || text.length() > PASSWORD_MAX) FeatureInput.fail("비밀번호는 " + PASSWORD_MIN + "~" + PASSWORD_MAX + "자로 정해 주세요.");
             password = (String) passwordValue;
         }
-        int days = 7;
+        int days = DEFAULT_LINK_DAYS;
         if (daysValue != null) {
-            if (!(daysValue instanceof Number number) || number.doubleValue() != number.intValue() || !LINK_DAYS.contains(number.intValue())) FeatureInput.fail("링크 유효 기간은 1·7·30일 중 하나입니다.");
+            if (!(daysValue instanceof Number number) || number.doubleValue() != number.intValue() || !LINK_DAYS.contains(number.intValue())) FeatureInput.fail("링크 유효 기간은 1·7·30·90일 중 하나입니다.");
             days = ((Number) daysValue).intValue();
         }
         var data = FeatureInput.validate(FeatureType.PORTFOLIO_LINK, input);

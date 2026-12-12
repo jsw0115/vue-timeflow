@@ -7,7 +7,9 @@ export const SCOPES = [
   { id: 'link', label: '링크 공개', desc: '링크를 받은 사람만 볼 수 있어요. 기간이 지나면 닫히고, 검색에 나오지 않게 해요.' },
   { id: 'public', label: '전체 공개', desc: '링크를 아는 누구나 볼 수 있고 닫을 때까지 열려 있어요. 검색에 나올 수 있어요.' },
 ]
-export const LINK_DAYS = [1, 7, 30]
+/** 링크 공개 기간(서버 PortfolioLinkController와 같음). 기본 90일(DEC-61). */
+export const LINK_DAYS = [1, 7, 30, 90]
+export const DEFAULT_LINK_DAYS = 90
 /** 링크 공개의 선택 비밀번호 길이(Q-39, 서버 PortfolioLinkController와 같음). */
 export const PASSWORD_MIN = 4
 export const PASSWORD_MAX = 100

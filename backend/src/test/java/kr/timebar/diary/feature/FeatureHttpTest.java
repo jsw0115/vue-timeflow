@@ -230,6 +230,16 @@ class FeatureHttpTest {
         mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("itemIds", List.of(item.get("id")), "scope", "everyone")))).andExpect(status().isBadRequest());
         mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("itemIds", List.of(item.get("id")), "expiresInDays", 3)))).andExpect(status().isBadRequest());
     }
+    /** DEC-61: 링크 공개는 기간을 보내지 않으면 90일 뒤 닫히고, 90일도 고를 수 있다. 검색 차단은 link 범위 그대로다. */
+    @Test void portfolioLinkDefaultsToNinetyDays() throws Exception {
+        var item = work.create(owner, FeatureType.PORTFOLIO, Map.of("title", "기본 기간", "kind", "사례"));
+        for (var body : List.of(Map.of("itemIds", List.of(item.get("id"))), Map.of("itemIds", List.of(item.get("id")), "expiresInDays", 90))) {
+            String json = mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body))).andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.scope").value("link")).andReturn().getResponse().getContentAsString();
+            long days = java.time.Duration.between(java.time.Instant.now(), java.time.Instant.parse(mapper.readTree(json).path("data").path("expiresAt").asText())).toHours() / 24;
+            assertTrue(days >= 89 && days <= 90, "만료까지 " + days + "일");
+        }
+    }
     /** 로컬 자료 이전(UF-86)이 같은 멱등 키로 다시 보내도 업무 기록·위키·WBS가 하나만 생긴다(PR-10 4단계). */
     @Test void workCreatesReplayTheSameRecordForTheSameIdempotencyKey() throws Exception {
         var bodies = Map.of(

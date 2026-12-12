@@ -4,7 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { tr } from '../store/locale'
-import { LINK_DAYS, PASSWORD_MAX, PASSWORD_MIN, SCOPES, createPortfolioLinkClient, expiryText, linkErrorText, publicPagePath, scopeLabel } from '../features/career/portfolioLinks.mjs'
+import { DEFAULT_LINK_DAYS, LINK_DAYS, PASSWORD_MAX, PASSWORD_MIN, SCOPES, createPortfolioLinkClient, expiryText, linkErrorText, publicPagePath, scopeLabel } from '../features/career/portfolioLinks.mjs'
 
 const props = defineProps({ items: { type: Array, default: () => [] } })
 const router = useRouter()
@@ -14,7 +14,7 @@ const scope = ref('link')
 // 링크 공개의 선택 비밀번호(Q-39). 비우면 비밀번호 없이 만든다
 const password = ref('')
 const passwordOk = computed(() => !password.value || (password.value.length >= PASSWORD_MIN && password.value.length <= PASSWORD_MAX))
-const days = ref(7)
+const days = ref(DEFAULT_LINK_DAYS)
 const links = ref([])
 const status = ref('loading')
 const message = ref('')

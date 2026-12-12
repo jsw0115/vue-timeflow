@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { LINK_DAYS, createPortfolioLinkClient, expiryText, linkErrorText, publicPagePath, scopeLabel } from '../src/features/career/portfolioLinks.mjs'
+import { DEFAULT_LINK_DAYS, LINK_DAYS, createPortfolioLinkClient, expiryText, linkErrorText, publicPagePath, scopeLabel } from '../src/features/career/portfolioLinks.mjs'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -19,8 +19,11 @@ test('요청 본문: 링크 공개는 기간을 보내고 전체 공개는 보�
     ['GET', '/api/work/portfolio-links', undefined],
     ['DELETE', '/api/work/portfolio-links/abc%2Fdef', undefined],
   ])
-  assert.deepEqual(LINK_DAYS, [1, 7, 30])
-  assert.match(read('../../backend/src/main/java/kr/timebar/diary/work/PortfolioLinkController.java'), /LINK_DAYS = Set\.of\(1, 7, 30\)/)
+  assert.deepEqual(LINK_DAYS, [1, 7, 30, 90])
+  assert.equal(DEFAULT_LINK_DAYS, 90)
+  const server = read('../../backend/src/main/java/kr/timebar/diary/work/PortfolioLinkController.java')
+  assert.match(server, /LINK_DAYS = Set\.of\(1, 7, 30, 90\)/)
+  assert.match(server, /DEFAULT_LINK_DAYS = 90/)
 })
 
 test('문구: 범위 이름·만료·오류', () => {
