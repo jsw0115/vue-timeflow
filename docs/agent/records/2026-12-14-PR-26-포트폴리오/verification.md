@@ -12,12 +12,17 @@
 | `npm run build:web`(`2f83631`의 내용) | 0 | 500 kB 초과 청크 경고만 | PASS |
 | 44px 시험(수정 전, `portfolio-bundles.test.mjs`) | 1 | 22개 중 새 시험 1개 실패 | 실패 확인 |
 | BUG-019 시험(수정 전) | 1 | `'이직용· 3개 …'` ≠ `'이직용 · 3개 …'` | 실패 확인 |
+| 최종 검토 수정 시험(수정 전, `node --test tests/portfolio-bundles.test.mjs`) | 1 | 25개 중 새 시험 3개 실패. 지운 `b`가 남음(`['a','b','c']` ≠ `['a','c']`, 다시 연 입력·열린 창 2개), 빈 내보내기 안내가 `<!---->`라 `role="status"` 없음 | 실패 확인 |
+| `node --test --test-concurrency=1 tests/*.test.mjs`(`ba89979`의 내용) | 0 | 501개 통과 | PASS |
+| `npm run build:web`(`ba89979`의 내용) | 0 | 500 kB 초과 청크 경고 | PASS |
+| `./gradlew test --console=plain`(`ba89979`의 내용, 1번째) | 1 | 409개 중 1개 실패: `TimerRecordingTest.serverInstantsAreMillisecondsSoTargetEndIsExact` | REVIEW(기존 간헐 실패) |
+| 같은 명령(2번째) | 0 | 409개, 실패 0 | PASS |
 | `python3 scripts/docs/verify_documentation.py` | 0 | 문서 구조 | PASS |
 | `python3 -B scripts/verify_agent_kit.py` | 0 | 지침 구조 | PASS |
 
 ## 브라우저(Playwright, headless Chromium, 로그인한 실제 앱)
 
-시험 계정과 자료는 격리 개발 DB에만 만들었다. 실패 상황은 요청 가로채기로 만들었다. 화면 캡처는 저장소에 넣지 않았다. 자동 단언 169건: PASS 157, REVIEW 8, FAIL 4(FAIL 4건은 모두 아래 21번, 폭 4가지). 이 수는 누르는 높이를 고치기 전 첫 확인의 값이다. 고친 뒤(`2f83631`)에는 누르는 높이 확인(1440·390, 16건 PASS), 긴 이름의 목록·편집 320·390·1440 넘침·높이(모두 PASS), 409·실패 줄 390(2건 PASS)만 다시 돌렸고 나머지 흐름은 다시 돌리지 않았다.
+시험 계정과 자료는 격리 개발 DB에만 만들었다. 실패 상황은 요청 가로채기로 만들었다. 화면 캡처는 저장소에 넣지 않았다. 자동 단언 169건: PASS 157, REVIEW 8, FAIL 4(FAIL 4건은 모두 아래 21번, 폭 4가지). 이 169건에는 `layout.js`의 `390-dark`·`1440-dark` 14건이 없다. 그 14건은 `colorScheme: 'dark'`만 주고 돌려 앱 테마가 라이트(`data-theme=light`)였으므로 다크 확인이 아니어서 뺐다. 이 수는 누르는 높이를 고치기 전 첫 확인의 값이다. 고친 뒤(`2f83631`)에는 누르는 높이 확인(1440·390, 16건 PASS), 긴 이름의 목록·편집 320·390·1440 넘침·높이(모두 PASS), 409·실패 줄 390(2건 PASS)만 다시 돌렸고 나머지 흐름은 다시 돌리지 않았다.
 
 | # | 확인 | 관찰 | 상태 |
 | --- | --- | --- | --- |
@@ -40,7 +45,7 @@
 | 17 | 묶음·전체 Word·PDF 문서 내용(1440·390) | 묶음 순서 2건/전체 3건, 제목·파일 이름 "{이름} 포트폴리오", 묶음 이름·메모 없음, 열람 기록에도 없음 | PASS |
 | 18 | 워터마크 켬·끔, 회사명 가리기 | 켬이면 묶음 문서에 있음, 끄면 없음. 회사명 가리기는 경력 문서에 적용(포트폴리오 문서에는 회사명 칸이 없음) | PASS |
 | 19 | 새 버튼·선택 상자·체크 줄의 누르는 높이, 패널의 "다시 시도"·"다시 열기"(1440·390) | 모두 44px 이상(두 버튼은 101.7×44px) | PASS |
-| 20 | 다크 테마(390·1440) | 목록·편집 창을 눈으로 확인 | PASS |
+| 20 | 다크 테마(390·1440) | 저장 테마를 다크로 지정해(`extra.js`, `data-theme=dark`, 페이지 예외 없음) 목록·편집 창 캡처를 눈으로 확인. 판정 근거는 이것뿐이다. 다크의 가로 넘침·누르는 높이 자동 단언은 없고(`layout.js`의 "dark" 14건은 라이트였다), 44px 수정(`2f83631`) 전 화면이다 | PASS |
 | 21 | 묶음 편집 창의 닫기 ×·글 입력·저장 실패 "다시 시도"·409 비교 두 버튼 높이(1440·390) | 고치기 전: × 40×40px, 글 입력 1440에서 41px(390은 44px), "다시 시도"·비교 두 버튼 42px(이 셋은 첫 확인에서 재지 않았다). `2f83631` 뒤: × 44×44px, 글 입력·"다시 시도"·비교 두 버튼 높이 44px. 기존 항목 편집 창은 그대로(글 입력 1440에서 41px, × 40×40px) | PASS(수정 후) |
 | 22 | 체크박스 크기 비교 | 편집 창 18×18px, 링크 패널 13×13px(기존), 보안 설정 17×17px | REVIEW |
 | 23 | 긴 묶음 이름의 "내보낼 범위" 상자(1440) | 한 줄을 다 써 PDF·Word 버튼이 다음 줄로 감. 넘침은 없음 | REVIEW |
@@ -62,7 +67,15 @@
 
 - 소유권: `PortfolioBundleTest.otherAccountCannotReadOrChange`, `FeatureHttpTest.portfolioBundlesArePrivate`(타 계정 GET·PUT·DELETE 404, 남의 항목 ID로 만들기 400).
 - 입력 검사: `PortfolioBundleTest.keepsOrderAndDropsForeignMissingDuplicateItems`·`rejectsInvalidBundles`·`limitsTwentyBundlesPerAccount`·`staleVersionConflictsAndDeletedItemDropsOnSave`.
+- 실패 확인(fail-first)의 강도: `PortfolioBundleTest`의 수정 전 실행은 컴파일 실패(`cannot find symbol`)뿐이라 소유권·입력 검사 단언이 실패하는 것은 보지 못했다. `FeatureHttpTest.portfolioBundlesArePrivate`의 수정 전 실행은 첫 POST에서 멈췄다(201 기대, 404). 그래서 타 계정 404 단언은 실패한 적이 없다(없는 경로도 404다). 이 단언이 뜻을 갖는 것은 같은 시험의 본인 GET 200·PUT 200·DELETE 204(경로를 만든 뒤 추가, 실패 실행 없음)가 경로가 있음을 보이기 때문이다.
+- 최종 검토 수정에서 더한 단언(남는 항목이 없는 수정은 `VALIDATION_FAILED`, 저장값 그대로)은 기존 동작을 고정한 것이라 처음부터 통과했다.
 - 누출: 위 15~17번. SW 49·웹 28·OWASP의 나머지 항목은 이번에 점검하지 않았다(N/A 판정이 아니라 NOT_RUN).
+
+## 최종 검토 수정(`ba89979`)
+
+- BUG-020: 지운 항목 ID가 다시 연 실패 입력·열려 있는 편집 창에 남던 것. `createBundleEditor`에서 창의 입력을 남은 항목으로 거른다. 시험: `portfolio-bundles.test.mjs`의 "실패로 남은 사이…"(모두 지워지면 저장 불가 포함)·"창이 열려 있는 동안…".
+- IMP-031 (13): 내보내기 안내의 `role="status"` 요소를 늘 두고 안의 배지만 넣고 뺀다. 시험: 같은 파일의 "내보내기 안내의 낭독 영역은…".
+- 브라우저·화면 낭독기 확인: NOT_RUN. 위 브라우저 표는 이 수정 전 화면이다.
 
 ## 남은 위험
 
