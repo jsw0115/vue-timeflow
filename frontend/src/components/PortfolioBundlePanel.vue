@@ -94,7 +94,7 @@ async function remove(bundle, event) {
     <ul v-if="bundles.length" class="bundle-list">
       <li v-for="bundle in bundles" :key="bundle.id">
         <div class="bundle-info">
-          <p><b>{{ bundle.title }}</b><template v-if="itemsLoaded"> {{ tr('· {n}개', { n: bundleItems(bundle, items).length }) }}</template><template v-if="itemsLoaded && missingCount(bundle, items)"> · {{ tr('지운 항목 {n}건', { n: missingCount(bundle, items) }) }}</template></p>
+          <p><b>{{ bundle.title }}</b><template v-if="itemsLoaded">{{ ' ' + tr('· {n}개', { n: bundleItems(bundle, items).length }) }}</template><template v-if="itemsLoaded && missingCount(bundle, items)"> · {{ tr('지운 항목 {n}건', { n: missingCount(bundle, items) }) }}</template></p>
           <p v-if="itemsLoaded">{{ bundleItems(bundle, items).map((item) => item.title).join(', ') }}</p>
           <p v-if="bundle.purpose" class="input-field-help">{{ tr('메모: {text}', { text: bundle.purpose }) }}</p>
         </div>

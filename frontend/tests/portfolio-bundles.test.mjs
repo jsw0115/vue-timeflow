@@ -2,6 +2,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import { ref } from 'vue'
 import { MAX_BUNDLES, MAX_BUNDLE_ITEMS, bundleDraft, bundleItems, createBundleEditor, createBundlePick, deleteFailureText, missingCount, moveItem, portfolioDocument, rejectCreate, toggleItem } from '../src/features/career/portfolioBundles.mjs'
 import { portfolioBundleKind } from '../src/features/records/featureKinds.mjs'
@@ -273,6 +275,15 @@ test('패널 연결', () => {
   assert.equal(EN['· {n}개'], '· Items: {n}')
   // 충돌 비교에 tr로 넘기는 이름표
   for (const label of ['이름', '목적 메모', '담은 항목']) assert.ok(label in EN, label)
+})
+
+test('묶음 줄의 개수와 지운 항목 앞에는 빈칸이 있다', async () => {
+  // Vue는 태그 앞머리 빈칸을 지우므로 실제로 그려 본다
+  const template = read('src/components/PortfolioBundlePanel.vue').match(/<p><b>\{\{ bundle\.title \}\}<\/b>.*?<\/p>/)[0]
+  const tr = (text, values) => text.replace('{n}', values?.n)
+  const setup = () => ({ bundle: { title: '이직용' }, itemsLoaded: true, items: [], bundleItems: () => [1, 2, 3], missingCount: () => 1, tr })
+  const html = await renderToString(createSSRApp({ template, setup }))
+  assert.equal(html.replace(/<[^>]*>/g, ''), '이직용 · 3개 · 지운 항목 1건')
 })
 
 const full = [
