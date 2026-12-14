@@ -28,7 +28,12 @@ public class FeatureStore {
     }
 
     public Map<String, Object> create(String owner, FeatureType type, String id, Map<String, Object> body) {
-        String json = encode(body);
+        return create(owner, type, id, body, 131072);
+    }
+
+    /** 원본 기록을 감싸 저장하는 이력처럼 한도를 더 줘야 하는 기록에만 maxBytes를 넘긴다. */
+    public Map<String, Object> create(String owner, FeatureType type, String id, Map<String, Object> body, int maxBytes) {
+        String json = encode(body, maxBytes);
         String now = Instant.now().toString();
         try {
             jdbc.update("INSERT INTO feature_record(owner_id,kind,record_id,payload,version,created_at,updated_at) VALUES (?,?,?,?,1,?,?)",
@@ -53,6 +58,12 @@ public class FeatureStore {
         return jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=? ORDER BY created_at DESC,record_id", this::row, owner, type.name());
     }
 
+    /** payload를 읽지 않고 record_id만 오름차순으로 돌려준다. */
+    @Transactional(readOnly = true)
+    public List<String> ids(String owner, FeatureType type) {
+        return jdbc.queryForList("SELECT record_id FROM feature_record WHERE owner_id=? AND kind=? ORDER BY record_id", String.class, owner, type.name());
+    }
+
     @Transactional(readOnly = true)
     public List<Map<String, Object>> allOwners(FeatureType type) {
         return jdbc.query("SELECT * FROM feature_record WHERE kind=? ORDER BY created_at DESC,record_id", (rs, index) -> {
@@ -61,7 +72,7 @@ public class FeatureStore {
     }
 
     public Map<String, Object> replace(String owner, FeatureType type, String id, long version, Map<String, Object> body) {
-        String json = encode(body);
+        String json = encode(body, 131072);
         int changed = jdbc.update("UPDATE feature_record SET payload=?,version=version+1,updated_at=? WHERE owner_id=? AND kind=? AND record_id=? AND version=?",
                 json, Instant.now().toString(), owner, type.name(), id, version);
         if (changed == 0) conflict(owner, type, id);
@@ -101,10 +112,10 @@ public class FeatureStore {
         catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalArgumentException("JSON 형식이 올바르지 않습니다."); }
     }
 
-    private String encode(Map<String, Object> body) {
+    private String encode(Map<String, Object> body, int maxBytes) {
         try {
             String json = mapper.writeValueAsString(body);
-            if (json.getBytes(StandardCharsets.UTF_8).length > 131072) FeatureInput.fail("기록 크기는 최대 128 KiB입니다.");
+            if (json.getBytes(StandardCharsets.UTF_8).length > maxBytes) FeatureInput.fail("기록 크기는 최대 128 KiB입니다.");
             return json;
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalArgumentException("JSON 형식이 올바르지 않습니다."); }
     }
