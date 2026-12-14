@@ -100,6 +100,9 @@ test('패널 연결', () => {
   assert.match(panel, /tr\('\{title\} 위로'/)
   assert.match(panel, /tr\('\{title\} 아래로'/)
   assert.match(panel, /create\(values\)\.catch\(rejectCreate\)/)
+  // 항목 수는 영어에서도 무엇의 수인지 알 수 있다("{n}개"의 영어는 숫자만이다)
+  assert.match(panel, /tr\('· \{n\}개'/)
+  assert.equal(EN['· {n}개'], '· Items: {n}')
   // 충돌 비교에 tr로 넘기는 이름표
   for (const label of ['이름', '목적 메모', '담은 항목']) assert.ok(label in EN, label)
 })

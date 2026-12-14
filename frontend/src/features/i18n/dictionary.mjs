@@ -3602,6 +3602,7 @@ export const EN = {
   "묶음을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Couldn't load bundles. Check your connection and try again.",
   "포트폴리오 항목을 불러오지 못해 묶음을 만들거나 고칠 수 없어요. 연결을 확인하고 다시 시도해 주세요.": "Couldn't load portfolio items, so bundles can't be created or edited. Check your connection and try again.",
   "지운 항목 {n}건": "Deleted items: {n}",
+  "· {n}개": "· Items: {n}",
   "메모: {text}": "Note: {text}",
   "‘{title}’ 묶음을 삭제할까요? 항목과 이미 만든 공개 링크는 그대로예요.": "Delete the bundle \"{title}\"? Its items and public links you already made stay as they are.",
   "목적 메모": "Purpose note",
