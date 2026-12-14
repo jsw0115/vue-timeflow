@@ -735,8 +735,8 @@ p{font-size:var(--type-body-sm-size);color:var(--color-body);line-height:1.6;fon
 
 /* 루틴 상세 */
 .routine-grid{grid-template-columns:2.2fr .8fr .8fr 1.1fr 1.3fr 1.5fr}
-/* 줄 전체가 완료 체크라서 라벨을 44px로 늘리고, 같은 크기의 음수 margin으로 줄 높이는 그대로 둔다(IMP-026) */
-.routine-grid > label{padding-block:11px;margin-block:-11px}
+/* 줄 전체가 완료 체크라서 라벨이 줄 높이를 채운다. 음수 margin이 없어 옆 줄을 넘지 않는다(IMP-026) */
+.routine-grid > label{align-self:stretch}
 .routine-paused{opacity:.55}
 .week-dots{display:flex;align-items:center;gap:3px}
 .week-dots i{width:9px;height:9px;border-radius:var(--radius-xs);background:var(--color-hairline);display:inline-block}

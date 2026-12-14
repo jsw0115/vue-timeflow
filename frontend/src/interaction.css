@@ -81,7 +81,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .hero { flex-direction: column; align-items: stretch; padding: 24px; }
   .routine-grid { grid-template-columns: minmax(0,1fr) auto !important; gap: 12px; padding: 16px 0; }
   .routine-grid.list-head { display: none; }
-  .routine-grid > label { grid-column: 1 / -1; flex-wrap: wrap; }
+  /* 여러 단으로 쌓이면 label이 글자 높이만 되므로 줄 여백 안에서 44px로 늘린다(IMP-026) */
+  .routine-grid > label { grid-column: 1 / -1; flex-wrap: wrap; padding-block: 11px; margin-block: -11px; }
   .routine-grid > span:last-child { grid-column: 1 / -1; flex-wrap: wrap; }
   .memo-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
