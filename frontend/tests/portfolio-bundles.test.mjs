@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ref } from 'vue'
-import { MAX_BUNDLES, MAX_BUNDLE_ITEMS, bundleDraft, bundleItems, createBundleEditor, deleteFailureText, missingCount, moveItem, rejectCreate, toggleItem } from '../src/features/career/portfolioBundles.mjs'
+import { MAX_BUNDLES, MAX_BUNDLE_ITEMS, bundleDraft, bundleItems, createBundleEditor, createBundlePick, deleteFailureText, missingCount, moveItem, portfolioDocument, rejectCreate, toggleItem } from '../src/features/career/portfolioBundles.mjs'
 import { portfolioBundleKind } from '../src/features/records/featureKinds.mjs'
 import { createFeatureStore } from '../src/features/records/featureStore.mjs'
 import { createSaveState } from '../src/features/records/saveState.mjs'
@@ -273,4 +273,88 @@ test('패널 연결', () => {
   assert.equal(EN['· {n}개'], '· Items: {n}')
   // 충돌 비교에 tr로 넘기는 이름표
   for (const label of ['이름', '목적 메모', '담은 항목']) assert.ok(label in EN, label)
+})
+
+const full = [
+  { id: 'a', title: '가', kind: '문서', updated: '2026.12.01', body: '소개 글', role: '백엔드', links: ['https://example.com/a'] },
+  { id: 'b', title: '나', kind: '회고', updated: '2026.11.02' },
+]
+
+test('내보내는 포트폴리오 문서는 받은 항목 순서대로 같은 구역을 낸다', () => {
+  assert.deepEqual(portfolioDocument([full[1], full[0]], { name: '김지수', visibilityLabel: '나만 보기' }), {
+    title: '김지수 포트폴리오',
+    sections: [
+      { type: 'title', text: '김지수 포트폴리오' },
+      { type: 'meta', text: '항목 2건 · 공개 범위 나만 보기' },
+      { type: 'table', head: ['항목', '종류', '수정일'], rows: [['나', '회고', '2026.11.02'], ['가', '문서', '2026.12.01']] },
+      { type: 'h2', text: '나' },
+      { type: 'h2', text: '가' },
+      { type: 'meta', text: '프로젝트 소개' },
+      { type: 'p', text: '소개 글' },
+      { type: 'meta', text: '내 역할' },
+      { type: 'p', text: '백엔드' },
+      { type: 'meta', text: '결과물 링크' },
+      { type: 'list', items: ['https://example.com/a'] },
+    ],
+  })
+})
+
+test('묶음에서 만든 문서에는 묶음 이름과 목적 메모가 없다. 제목은 파일 이름과 열람 기록에도 쓰인다', () => {
+  const secret = { id: 'x', title: '비밀 묶음 이름', purpose: '비밀 목적 메모', itemIds: ['b'] }
+  const doc = portfolioDocument(bundleItems(secret, full), { name: '김지수', visibilityLabel: '나만 보기' })
+  assert.equal(doc.title, '김지수 포트폴리오')
+  assert.doesNotMatch(JSON.stringify(doc), /비밀/)
+})
+
+test('고른 내보내기 범위는 그 묶음이 지워지거나 계정이 바뀌면 전체로 돌아간다', async () => {
+  const account = ref('me')
+  const request = (path, options) => Promise.resolve(options?.method ? null : account.value === 'me' ? { items: [saved], total: 1 } : { items: [], total: 0 })
+  const store = createFeatureStore({ local: ref([]), request, owner: () => account.value, ...portfolioBundleKind })
+  await settle()
+  const scope = createBundlePick(() => store.list.value)
+  assert.equal(scope.bundle.value, null)
+  scope.id.value = 'y'
+  assert.equal(scope.bundle.value.title, '다른 묶음')
+  await store.remove(scope.bundle.value)
+  assert.equal(scope.id.value, '')
+
+  await store.reload()
+  scope.id.value = 'y'
+  account.value = 'you'
+  assert.equal(scope.id.value, '', '새 목록을 받기 전에 바로 비운다')
+  account.value = 'me'
+  await settle()
+  assert.equal(scope.id.value, '', '돌아와도 다시 고르지 않은 범위는 전체다')
+  store.stop()
+})
+
+test('공개 링크 패널은 묶음 항목으로 체크를 바꾼다(더하지 않는다)', () => {
+  const panel = read('src/components/PortfolioLinkPanel.vue')
+  const fn = panel.slice(panel.indexOf('function pickBundle'), panel.indexOf('async function create'))
+  assert.match(fn, /const ids = bundleItems\(bundle, props\.items\)\.map\(\(item\) => item\.id\)/)
+  // 남은 항목이 없으면 선택을 그대로 둔다
+  assert.match(fn, /if \(ids\.length\) selected\.value = ids\n/)
+  assert.equal(fn.match(/selected\.value/g).length, 1)
+  assert.match(fn, /ids\.length \? '' : '이 묶음에 남아 있는 항목이 없어요\.'/)
+  // 고른 뒤 상자를 비우고, 묶음이 없으면 상자를 보이지 않는다
+  assert.match(fn, /event\.target\.value = ''/)
+  assert.match(panel, /<label v-if="bundles\.length"[^>]*>\{\{ tr\('묶음에서 고르기'\) \}\}/)
+  assert.match(panel, /<p[^>]*role="status"[^>]*>\{\{ bundleNotice && tr\(bundleNotice\) \}\}<\/p>/)
+})
+
+test('묶음 선택은 로그인 상태에서 항목을 불러온 뒤에만 나오고, 남은 항목이 없으면 내보내지 않는다', () => {
+  const view = read('src/views/work/CareerDocsView.vue')
+  assert.match(view, /const pickableBundles = computed\(\(\) => \(onServer\.value && portfolioStore\.state\.loaded \? bundleStore\.list\.value : \[\]\)\)/)
+  assert.match(view, /createBundlePick\(\(\) => pickableBundles\.value\)/)
+  assert.match(view, /<PortfolioLinkPanel v-if="onServer" :items="portfolio" :bundles="pickableBundles" \/>/)
+  assert.match(view, /<label v-if="tab === 'portfolio' && pickableBundles\.length"[^>]*>\{\{ tr\('내보낼 범위'\) \}\}/)
+  assert.match(view, /<option value="">\{\{ tr\('전체 항목'\) \}\}<\/option>/)
+  // 문서를 만들거나 열람 기록을 남기기 전에 멈춘다
+  const exporting = view.slice(view.indexOf('function exportDoc'), view.indexOf('const sharedCount'))
+  const stop = exporting.match(/if \(kind === 'portfolio' && exportBundle\.value && !bundleItems\(exportBundle\.value, portfolio\.value\)\.length\) \{[^}]*return/)
+  assert.ok(stop)
+  assert.ok(stop[0].includes('이 묶음에 남아 있는 항목이 없어 내보내지 않았어요.'))
+  assert.ok(stop.index < exporting.indexOf('buildDoc(kind)'))
+  assert.match(view, /const items = exportBundle\.value \? bundleItems\(exportBundle\.value, portfolio\.value\) : portfolio\.value\n\s*return portfolioDocument\(items, \{ name: resume\.value\.name, visibilityLabel: VISIBILITY\[workPrivacy\.portfolioVisibility\]\.label \}\)/)
+  for (const ko of ['묶음에서 고르기', '선택 안 함', '이 묶음에 남아 있는 항목이 없어요.', '내보낼 범위', '전체 항목', '이 묶음에 남아 있는 항목이 없어 내보내지 않았어요.']) assert.ok(ko in EN, ko)
 })

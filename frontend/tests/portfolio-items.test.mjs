@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { MAX_ACTIVITIES, MAX_LINKS, PORTFOLIO_SECTIONS, evidenceOf, filledSections, linksFromText, portfolioDraft, portfolioValues, safeLinks } from '../src/features/career/portfolioItems.mjs'
 import { portfolioKind } from '../src/features/records/featureKinds.mjs'
+import { portfolioDocument } from '../src/features/career/portfolioBundles.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -49,7 +50,9 @@ test('화면: 수정 버튼과 충돌 비교, 공개 주의 문구, 공개 화�
   assert.match(view, /@click="openPortfolio\(p\)">\{\{ tr\('수정'\) \}\}<\/button>/)
   assert.match(view, /<ConflictCompare v-if="portfolioConflict"/)
   assert.match(view, /회사 기밀·개인정보·비공개 저장소 내용은 적지 마세요/)
-  assert.match(view, /근거 연결\(활동·경력\)은 내보내지 않는다/)
+  // 근거 연결(활동·경력)은 내보내지 않는다
+  const exported = portfolioDocument([{ title: 't', activityIds: ['act-1'], experienceId: 'exp-1' }], { name: 'n', visibilityLabel: 'v' })
+  assert.doesNotMatch(JSON.stringify(exported), /act-1|exp-1/)
   const pub = read('src/views/share/PublicPortfolioView.vue')
   assert.match(pub, /rel="noopener noreferrer nofollow"/)
   assert.match(pub, /v-for="link in safeLinks\(item\)"/)

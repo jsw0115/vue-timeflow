@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import Modal from '../../components/Modal.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
-import { careerStore, coverLetterStore, portfolioStore, resumeStore } from '../../store/career'
+import { bundleStore, careerStore, coverLetterStore, portfolioStore, resumeStore } from '../../store/career'
 import { COVER_LETTER_SECTIONS } from '../../features/records/resumeStore.mjs'
 import { achievementsFromText } from '../../features/records/featureKinds.mjs'
 import { EMPLOYMENT_STATUSES, EMPLOYMENT_TYPES, GAP_NOTICE_DAYS, careerDetailError, careerPeriodNotes, employmentTypeLabel, periodLabel } from '../../features/career/careerPeriods.mjs'
@@ -21,7 +21,8 @@ import PortfolioLinkPanel from '../../components/PortfolioLinkPanel.vue'
 import DocumentVersionPanel from '../../components/DocumentVersionPanel.vue'
 import CareerHistoryPanel from '../../components/CareerHistoryPanel.vue'
 import { activityStore } from '../../store/careerLedger'
-import { MAX_ACTIVITIES, MAX_LINKS, PORTFOLIO_SECTIONS, evidenceOf, filledSections, linksFromText, portfolioDraft, portfolioValues } from '../../features/career/portfolioItems.mjs'
+import { MAX_ACTIVITIES, MAX_LINKS, PORTFOLIO_SECTIONS, evidenceOf, linksFromText, portfolioDraft, portfolioValues } from '../../features/career/portfolioItems.mjs'
+import { bundleItems, createBundlePick, portfolioDocument } from '../../features/career/portfolioBundles.mjs'
 import { exportPdf, exportWord, sectionsToHtml } from '../../store/docExport'
 import ResumeTemplateEditor from '../../components/ResumeTemplateEditor.vue'
 import ResumePreview from '../../components/ResumePreview.vue'
@@ -82,6 +83,9 @@ const careerMode = careerStore.mode
 const onServer = computed(() => careerMode.value === 'server')
 const projects = computed(() => (onServer.value ? careerStore.list.value : demoProjects.value))
 const portfolio = computed(() => (onServer.value ? portfolioStore.list.value : demoPortfolio.value))
+// 묶음(PR-26)은 항목을 불러온 뒤에만 고른다. 모르는 채로는 '남은 항목이 없다'고 잘못 알린다
+const pickableBundles = computed(() => (onServer.value && portfolioStore.state.loaded ? bundleStore.list.value : []))
+const { id: exportBundleId, bundle: exportBundle } = createBundlePick(() => pickableBundles.value)
 const resumeDraft = ref({ ...resumeStore.state.value })
 // 자기소개서(PR-25 Q-41): 로그인 상태에서만 쓰고 계정에 하나다. 회사별 제출본은 아래 버전으로 남긴다
 const coverDraft = ref({ ...coverLetterStore.state.value })
@@ -343,24 +347,16 @@ function buildDoc(kind) {
     // 미리보기와 같은 조립(템플릿 순서·고른 기록·넣지 않을 항목). 문서는 한국어로 낸다
     return { title: resume.value.name + ' 이력서', sections: toExportSections(composeResume(resume.value, selectRecords(resume.value, resumeLists.value), { maskCompany: workPrivacy.maskCompanyNames })) }
   }
-  const items = portfolio.value
-  return {
-    title: resume.value.name + ' 포트폴리오',
-    sections: [
-      { type: 'title', text: resume.value.name + ' 포트폴리오' },
-      { type: 'meta', text: '항목 ' + items.length + '건 · 공개 범위 ' + VISIBILITY[workPrivacy.portfolioVisibility].label },
-      { type: 'table', head: ['항목', '종류', '수정일'], rows: items.map((p) => [p.title, p.kind, p.updated]) },
-      // 항목별 구성 칸과 결과물 링크(PR-26). 근거 연결(활동·경력)은 내보내지 않는다
-      ...items.flatMap((p) => [
-        { type: 'h2', text: p.title },
-        ...filledSections(p).flatMap((sec) => [{ type: 'meta', text: sec.label }, { type: 'p', text: sec.value }]),
-        ...((p.links ?? []).length ? [{ type: 'meta', text: '결과물 링크' }, { type: 'list', items: p.links }] : []),
-      ]),
-    ],
-  }
+  const items = exportBundle.value ? bundleItems(exportBundle.value, portfolio.value) : portfolio.value
+  return portfolioDocument(items, { name: resume.value.name, visibilityLabel: VISIBILITY[workPrivacy.portfolioVisibility].label })
 }
 function exportDoc(format) {
   const kind = tab.value === 'privacy' ? 'career' : tab.value
+  if (kind === 'portfolio' && exportBundle.value && !bundleItems(exportBundle.value, portfolio.value).length) {
+    exportNotice.value = '이 묶음에 남아 있는 항목이 없어 내보내지 않았어요.'
+    setTimeout(() => (exportNotice.value = ''), 4000)
+    return
+  }
   const doc = buildDoc(kind)
   const bodyHtml = sectionsToHtml(doc.sections)
   const result = format === 'pdf'
@@ -408,10 +404,16 @@ function onVisibilityChange(v) {
     />
     <span class="badge danger">{{ tr('비공개 · 타 사용자 노출 없음') }}</span>
     <span></span>
+    <label v-if="tab === 'portfolio' && pickableBundles.length" class="export-scope">{{ tr('내보낼 범위') }}
+      <select v-model="exportBundleId">
+        <option value="">{{ tr('전체 항목') }}</option>
+        <option v-for="b in pickableBundles" :key="b.id" :value="b.id">{{ b.title }}</option>
+      </select>
+    </label>
     <button class="review" style="margin: 0" @click="exportDoc('pdf')">{{ tr('PDF 내보내기') }}</button>
     <button class="review" style="margin: 0" @click="exportDoc('word')">{{ tr('Word 내보내기') }}</button>
   </div>
-  <p v-if="exportNotice" class="badge ok" style="display: inline-block; margin-bottom: 12px">{{ tr(exportNotice) }}</p>
+  <p v-if="exportNotice" class="badge ok" role="status" style="display: inline-block; margin-bottom: 12px">{{ tr(exportNotice) }}</p>
 
   <div class="tabs" style="width: fit-content; margin-bottom: 16px">
     <button v-for="t in TABS" :key="t.id" :class="{ selected: tab === t.id }" @click="tab = t.id">{{ tr(t.label) }}</button>
@@ -511,7 +513,7 @@ function onVisibilityChange(v) {
   <template v-else-if="tab === 'portfolio'">
     <!-- 로그인 상태: 계정 포트폴리오의 공개 링크(Q-22). 아래 공개 범위 토글은 로그아웃 상태의 예시에만 쓴다 -->
     <PortfolioBundlePanel v-if="onServer" :items="portfolio" :items-loaded="portfolioStore.state.loaded" />
-    <PortfolioLinkPanel v-if="onServer" :items="portfolio" />
+    <PortfolioLinkPanel v-if="onServer" :items="portfolio" :bundles="pickableBundles" />
     <section v-else class="card" style="margin-bottom: 16px">
       <div class="head">
         <div><h3 style="margin: 0">{{ tr('공개 범위') }}</h3><p style="margin: 4px 0 0">{{ tr(VISIBILITY[workPrivacy.portfolioVisibility].desc) }}</p></div>
@@ -661,6 +663,9 @@ function onVisibilityChange(v) {
 
 <style>
 .career-note { display: block; margin: 0 0 var(--space-md); }
+/* 긴 묶음 이름의 선택 상자가 좁은 화면을 밀어내지 않게 한다 */
+.export-scope { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; max-width: 100%; margin: 0; white-space: nowrap; }
+.export-scope select { min-width: 0; max-width: 100%; min-height: var(--input-height); padding: 0 var(--space-sm); text-overflow: ellipsis; }
 /* 이력서 템플릿(PR-25): 1024px 이상에서 입력·미리보기 2열, 그 아래는 1열(입력 먼저) */
 .resume-layout { display: grid; gap: var(--space-lg); margin-bottom: var(--space-lg); }
 .resume-layout > * { min-width: 0; }

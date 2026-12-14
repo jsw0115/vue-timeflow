@@ -1,6 +1,7 @@
-// 목적별 포트폴리오 묶음(PR-26): 담은 항목 찾기, 편집 값, 순서 바꾸기, 편집 창 상태, 저장·삭제 실패 안내.
+// 목적별 포트폴리오 묶음(PR-26): 담은 항목 찾기, 편집 값, 순서 바꾸기, 편집 창 상태, 저장·삭제 실패 안내, 내보낼 범위와 문서.
 import { computed, ref, watch } from 'vue'
 import { createSaveState } from '../records/saveState.mjs'
+import { filledSections } from './portfolioItems.mjs'
 
 /** 서버 FeatureInput의 PORTFOLIO_BUNDLE_ITEM_LIMIT·PORTFOLIO_BUNDLE_LIMIT과 같다. */
 export const MAX_BUNDLE_ITEMS = 50
@@ -23,6 +24,32 @@ export function moveItem(ids, index, delta) {
   const to = index + delta
   if (index >= 0 && index < ids.length && to >= 0 && to < ids.length) next.splice(to, 0, ...next.splice(index, 1))
   return next
+}
+
+/** 내보낼 문서(PR-26). 묶음 이름·목적 메모가 나가지 않도록 묶음이 아니라 항목만 받는다. */
+export function portfolioDocument(items, { name, visibilityLabel }) {
+  return {
+    title: name + ' 포트폴리오',
+    sections: [
+      { type: 'title', text: name + ' 포트폴리오' },
+      { type: 'meta', text: '항목 ' + items.length + '건 · 공개 범위 ' + visibilityLabel },
+      { type: 'table', head: ['항목', '종류', '수정일'], rows: items.map((p) => [p.title, p.kind, p.updated]) },
+      // 항목별 구성 칸과 결과물 링크(PR-26). 근거 연결(활동·경력)은 내보내지 않는다
+      ...items.flatMap((p) => [
+        { type: 'h2', text: p.title },
+        ...filledSections(p).flatMap((sec) => [{ type: 'meta', text: sec.label }, { type: 'p', text: sec.value }]),
+        ...((p.links ?? []).length ? [{ type: 'meta', text: '결과물 링크' }, { type: 'list', items: p.links }] : []),
+      ]),
+    ],
+  }
+}
+
+/** 고른 내보내기 범위. bundles는 지금 고를 수 있는 묶음을 돌려주는 함수다. 고른 묶음이 사라지면(삭제·계정 전환) 전체('')로 되돌린다. */
+export function createBundlePick(bundles) {
+  const id = ref('')
+  const bundle = computed(() => bundles().find((b) => b.id === id.value) ?? null)
+  watch(bundle, (found) => { if (!found) id.value = '' }, { flush: 'sync' })
+  return { id, bundle }
 }
 
 /** 만들기의 409는 버전 충돌이 아니라 개수 상한이다. 서버 안내를 그대로 보이고 비교 화면은 열지 않는다. */

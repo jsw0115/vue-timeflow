@@ -50,7 +50,7 @@ test('공개 화면은 로그인 없이 열리는 bare 경로이고, 내용을 �
 
 test('로그인 상태 포트폴리오 탭은 "준비 중" 대신 공개 링크 관리를 보인다', () => {
   const docs = read('../src/views/work/CareerDocsView.vue')
-  assert.match(docs, /<PortfolioLinkPanel v-if="onServer" :items="portfolio" \/>/)
+  assert.match(docs, /<PortfolioLinkPanel v-if="onServer" :items="portfolio" :bundles="pickableBundles" \/>/)
   assert.doesNotMatch(docs, /링크로 공개하는 기능은 아직 준비 중/)
   const panel = read('../src/components/PortfolioLinkPanel.vue')
   assert.match(panel, /rel="noopener noreferrer"/)
