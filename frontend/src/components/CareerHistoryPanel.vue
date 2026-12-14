@@ -1,8 +1,8 @@
 <script setup>
 // 경력 수정·삭제 이력(PR-24). 고치거나 지우기 전 내용을 경력마다 읽기 전용으로 보이고, 이력을 지울 수 있다.
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { apiRequest } from '../features/auth/apiRequest.js'
-import { createCareerHistoryClient, historyGroups } from '../features/career/careerHistory.mjs'
+import { createCareerHistoryClient, historyGroups, purgeFailed } from '../features/career/careerHistory.mjs'
 import { savedAt } from '../features/career/documentVersions.mjs'
 import { tr } from '../store/locale'
 
@@ -11,7 +11,8 @@ const client = createCareerHistoryClient(apiRequest)
 const history = ref([])
 const status = ref('loading')
 const busy = ref('')
-const message = ref('')
+const failedId = ref('')
+const heading = ref(null)
 const announce = ref('')
 const groups = computed(() => historyGroups(history.value, { maskCompany: props.maskCompany, t: tr }))
 
@@ -20,9 +21,10 @@ let latest = 0
 async function load() {
   const request = ++latest
   try {
-    const result = await client.list()
-    if (request !== latest) return
-    history.value = result ?? []; status.value = 'ready'
+    const result = (await client.list()) ?? []
+    if (request === latest) { history.value = result; status.value = 'ready' }
+    // 더 늦은 요청에 밀렸어도 지우기 결과 확인에는 쓸 수 있다
+    return result
   } catch { if (request === latest) status.value = 'error' }
 }
 onMounted(load)
@@ -30,22 +32,25 @@ onMounted(load)
 watch(() => props.projects.map((p) => p.id + ':' + p.version).join(), load)
 function retry() { status.value = 'loading'; load() }
 
-async function purge(group) {
+async function purge(group, event) {
+  const button = event.currentTarget
   const vars = { title: group.title }
   const question = group.deleted
     ? tr('‘{title}’의 변경 이력을 모두 지울까요? 지운 이력은 되돌릴 수 없어요.', vars)
     : tr('‘{title}’의 변경 이력을 모두 지울까요? 경력은 그대로 두고, 지운 이력은 되돌릴 수 없어요.', vars)
   if (!window.confirm(question)) return
-  busy.value = group.careerId; message.value = ''; announce.value = ''
-  try {
-    await client.purge(group.careerId)
-    announce.value = tr('‘{title}’의 변경 이력을 지웠어요.', vars)
-    await load()
-  } catch (error) {
-    // 404는 다른 곳에서 이미 지운 것이라 목록만 새로 불러온다
-    if (error.status !== 404) message.value = '이력을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.'
-    else await load()
-  } finally { busy.value = '' }
+  busy.value = group.careerId; failedId.value = ''; announce.value = ''
+  const failed = await purgeFailed(group.careerId, {
+    purge: async (id) => { await client.purge(id); announce.value = tr('‘{title}’의 변경 이력을 지웠어요.', vars) },
+    reload: load,
+  })
+  if (failed) failedId.value = group.careerId
+  busy.value = ''
+  await nextTick()
+  // 누른 버튼은 비활성화되며 포커스를 잃는다. 실패하면 되돌리고, 지워졌으면 버튼이 없으니 제목으로 보낸다
+  if (!failed) return heading.value?.focus()
+  button.focus()
+  button.parentElement?.scrollIntoView({ block: 'nearest' })
 }
 const shown = (value) => value || tr('(비어 있음)')
 const changeText = (action, change) => (action === 'deleted' ? change.before : `${shown(change.before)} → ${shown(change.after)}`)
@@ -53,7 +58,7 @@ const changeText = (action, change) => (action === 'deleted' ? change.before : `
 
 <template>
   <section class="card career-history" aria-labelledby="career-history-title">
-    <h3 id="career-history-title">{{ tr('변경 이력') }}</h3>
+    <h3 id="career-history-title" ref="heading" tabindex="-1">{{ tr('변경 이력') }}</h3>
     <p class="input-field-help">{{ tr('고치거나 지우기 전 내용을 경력마다 최근 20건까지 남겨요. 나만 볼 수 있어요.') }}</p>
     <p v-if="status === 'loading'" class="input-field-help" role="status">{{ tr('이력을 불러오는 중이에요.') }}</p>
     <div v-else-if="status === 'error'" class="history-failed" role="status">
@@ -77,12 +82,14 @@ const changeText = (action, change) => (action === 'deleted' ? change.before : `
             </li>
           </ol>
         </details>
-        <button type="button" class="button-text" :disabled="!!busy" :aria-busy="busy === group.careerId ? 'true' : undefined" :aria-label="tr('{name} 이력 지우기', { name: group.title })" @click="purge(group)">{{ tr('이력 지우기') }}</button>
+        <div class="history-purge">
+          <button type="button" class="button-text" :disabled="!!busy" :aria-busy="busy === group.careerId ? 'true' : undefined" :aria-label="tr('{name} 이력 지우기', { name: group.title })" @click="purge(group, $event)">{{ tr('이력 지우기') }}</button>
+          <p v-if="failedId === group.careerId" class="input-field-help" data-state="error" role="alert">{{ tr('이력을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.') }}</p>
+        </div>
       </li>
     </ul>
     <p v-else class="input-field-help">{{ tr('아직 이력이 없어요. 경력을 고치거나 지우면 이전 내용이 여기에 남아요.') }}</p>
     <p class="sr-only" role="status">{{ announce }}</p>
-    <p v-if="message" class="input-field-help" data-state="error" role="status">{{ tr(message) }}</p>
   </section>
 </template>
 
@@ -94,7 +101,12 @@ const changeText = (action, change) => (action === 'deleted' ? change.before : `
 .history-list, .history-list ol { margin: 0; padding: 0; list-style: none; }
 .history-list > li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-xs) var(--space-md); padding: var(--space-xs) 0; border-top: 1px solid var(--color-hairline); }
 .history-list details { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
-.history-list summary { padding-block: 12px; cursor: pointer; }
+/* compact의 --space-lg(9px)에서는 42px이라 누르는 높이를 따로 받친다 */
+.history-list summary { min-height: 44px; padding-block: var(--space-lg); cursor: pointer; }
+/* 80px: 화면 아래에 떠 있는 채팅 버튼에 안내가 가리지 않게 남기는 자리 */
+.history-purge { display: grid; justify-items: start; scroll-margin-bottom: 80px; }
+/* 안내가 버튼 열을 넓히면 펼친 목록 아래로 밀리므로, 버튼 폭 안에서 줄을 바꾼다 */
+.history-purge p { contain: inline-size; justify-self: stretch; word-break: keep-all; overflow-wrap: anywhere; }
 .history-list ol { display: grid; gap: var(--space-md); padding: 0 0 var(--space-sm) var(--space-lg); }
 .history-list dl { display: grid; gap: var(--space-xs); margin: var(--space-xs) 0 0; }
 .history-list dl div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-sm); }

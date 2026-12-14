@@ -9,6 +9,17 @@ export function createCareerHistoryClient(request) {
   }
 }
 
+// 404는 다른 곳에서 이미 지운 것일 수 있어 다시 읽고, 그 경력의 이력이 남아 있으면(동시 수정이 지우기를 되돌린 것) 실패로 본다
+export async function purgeFailed(careerId, { purge, reload }) {
+  let missing = false
+  try { await purge(careerId) } catch (error) {
+    if (error.status !== 404) return true
+    missing = true
+  }
+  const list = await reload()
+  return missing && !!list?.some((group) => group.careerId === careerId)
+}
+
 // 문서 버전의 기간은 월까지라 일만 고친 것이 사라지므로 날짜를 그대로 보인다. 기간은 시작일이 없을 때만 넣는다
 export function historyRows(item, { maskCompany = false, t = korean } = {}) {
   const c = item ?? {}

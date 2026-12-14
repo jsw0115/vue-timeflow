@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createCareerHistoryClient, historyGroups, historyRows } from '../src/features/career/careerHistory.mjs'
+import { createCareerHistoryClient, historyGroups, historyRows, purgeFailed } from '../src/features/career/careerHistory.mjs'
 
 const base = { title: '리뉴얼', role: '개발', company: '타임바', startDate: '2026-03-01', endDate: '2026-09-30', employmentStatus: 'ended', employmentType: 'full-time', achievements: ['하나', '둘'] }
 const entry = (version, snapshot, action = 'updated') => ({ version, action, changedAt: '2026-12-14T06:20:00Z', snapshot })
@@ -80,6 +80,23 @@ test('client paths', async () => {
   assert.deepEqual(calls, [['GET', '/api/work/career/history'], ['DELETE', '/api/work/career/history/a%2Fb']])
 })
 
+test('purge fails on an error, or on 404 while the history is still there', async () => {
+  const run = async (status, left) => {
+    const calls = []
+    const failed = await purgeFailed('c1', {
+      purge: async () => { calls.push('purge'); if (status) throw Object.assign(new Error(), { status }) },
+      reload: async () => { calls.push('reload'); return left },
+    })
+    return [failed, calls]
+  }
+  assert.deepEqual(await run(0, []), [false, ['purge', 'reload']])
+  assert.deepEqual(await run(500, []), [true, ['purge']])
+  assert.deepEqual(await run(404, [{ careerId: 'c2' }]), [false, ['purge', 'reload']])
+  assert.deepEqual(await run(404, [{ careerId: 'c1' }]), [true, ['purge', 'reload']])
+  // 다시 읽기도 실패하면 남았는지 모르므로 패널의 조회 실패 안내에 맡긴다
+  assert.deepEqual(await run(404, undefined), [false, ['purge', 'reload']])
+})
+
 test('panel wiring', () => {
   const read = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
   const view = read('views/work/CareerDocsView.vue')
@@ -92,4 +109,9 @@ test('panel wiring', () => {
   assert.match(panel.slice(panel.indexOf('</details>')), /<button[^>]*:aria-label="[^"]*이력 지우기/)
   assert.ok(panel.includes('‘{title}’의 변경 이력을 모두 지울까요? 경력은 그대로 두고, 지운 이력은 되돌릴 수 없어요.'))
   assert.ok(panel.includes('‘{title}’의 변경 이력을 모두 지울까요? 지운 이력은 되돌릴 수 없어요.'))
+  // 실패 안내는 누른 버튼 바로 뒤(같은 <li>), 성공하면 제목으로 포커스(BUG-018·IMP-030(1))
+  const afterDetails = panel.slice(panel.indexOf('</details>'))
+  assert.match(afterDetails.slice(0, afterDetails.indexOf('</li>')), /<\/button>\s*<p v-if="failedId === group\.careerId"[^>]*role="alert"/)
+  assert.match(panel, /<h3 id="career-history-title" ref="heading" tabindex="-1">/)
+  assert.match(panel, /heading\.value\?\.focus\(\)/)
 })
