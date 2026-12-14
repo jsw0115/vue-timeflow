@@ -5,16 +5,20 @@
 
 | 명령 | 종료 코드 | 결과 | 상태 |
 | --- | --- | --- | --- |
-| `./gradlew test --console=plain`(607ea76, 2차. task-2 보고) | 0 | 402개 통과 | PASS |
-| 같은 명령 1차 | 1 | `TimerRecordingTest.serverInstantsAreMillisecondsSoTargetEndIsExact` 1개 실패. 이 기능과 무관한 간헐 실패(task-1 보고: base 3f1dc81에서도 5번째 실행에 실패) | REVIEW |
-| `node --test --test-concurrency=1 tests/*.test.mjs`(cfd1dfe, task-3 보고) | 0 | 475개 통과 | PASS |
-| `npm run build:web`(cfd1dfe, task-3 보고) | 0 | 500 kB 청크 경고만 | PASS |
-| `node scripts/frontend-api-contract.mjs --check`(607ea76, task-2 보고) | 0 | 337 operations, 224 schemas | PASS |
+| `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`(4e3c49b, 1차) | 1 | 아래 6개 중 백엔드만 실패(402개 중 1개) | REVIEW |
+| 같은 명령 2차 | 1 | 1차와 같음 | REVIEW |
+| ↳ `backend`: `./gradlew test --console=plain --rerun-tasks` | 1 | 402개 중 `TimerRecordingTest.serverInstantsAreMillisecondsSoTargetEndIsExact` 1개 실패(2번 모두) | FAIL |
+| ↳ 백엔드 시험만 다시 실행(같은 명령, 4e3c49b) | 0 | 402개 통과, 실패 0 | PASS |
+| ↳ `frontend`: `node --test --test-concurrency=1 tests/*.test.mjs` | 0 | 476/476 통과 | PASS |
+| ↳ `frontend`: `npm run build:web` | 0 | 500 kB 청크 경고만 | PASS |
+| ↳ `frontend`: `node scripts/frontend-api-contract.mjs --check` | 0 | 337 operations, 224 schemas | PASS |
+| ↳ `.`: `python3 scripts/docs/verify_documentation.py` | 0 | - | PASS |
+| ↳ `.`: `python3 -B scripts/verify_agent_kit.py` | 0 | - | PASS |
 | 브라우저 확인 스크립트 3개(이번 실행) | 0 | 아래 표. 처음 실행의 종료 코드 1은 스크립트 시험 자료가 서버 한도(성과 한 줄 200자, 고용 형태 값)를 넘은 것으로 고쳐 다시 실행 | PASS |
-| `python3 scripts/docs/verify_documentation.py` | 0 | `errors` 빈 목록 | PASS |
-| `python3 -B scripts/verify_agent_kit.py` | 0 | PASS | PASS |
 
-- 실제 테스트 결과(브라우저, cfd1dfe):
+`TimerRecordingTest`의 실패는 이 기능 전부터 있던 간헐 실패다(base 3f1dc81에서도 실패한 적이 있다. 이번에는 base를 다시 돌리지 않았다). 최종 검토 수정은 백엔드를 바꾸지 않았다.
+
+- 실제 테스트 결과(브라우저, cfd1dfe. 지우기 실패 안내·지운 뒤 포커스 두 행은 최종 검토 수정 뒤 4e3c49b의 코드로 다시 확인):
 
 | 확인 | 결과·측정 | 상태 |
 | --- | --- | --- |
@@ -29,22 +33,25 @@
 | 불러오는 중·실패·다시 시도 | 조회를 늦추면 "이력을 불러오는 중이에요.", 차단하면 실패 문구와 다시 시도, 풀고 누르면 3개 표시 | PASS |
 | 지우기 확인 문구 | 살아 있는 경력 "… 경력은 그대로 두고, …", 삭제한 경력은 그 말 없이. 영어도 둘로 나뉨. 취소하면 그대로 | PASS |
 | 지우기(살아 있는 경력·삭제한 경력) | 항목이 사라지고 새로 고침 뒤에도 없음. 살아 있는 경력은 카드와 서버 목록에 남음. 안내 "‘{title}’의 변경 이력을 지웠어요." | PASS |
-| 지우기 실패 안내 | 안내는 나오지만 패널 맨 아래. 390×844에서 두 경력을 펼친 상태: 누른 버튼 top 400, 안내 top 1430(화면 밖). 목록이 짧으면 보임(top 796) | FAIL(BUG-018) |
+| 지우기 실패 안내(BUG-018) | 처음(cfd1dfe): 패널 맨 아래라 390×844에서 버튼 top 400, 안내 top 1430(화면 밖), 포커스는 `body`. 수정 뒤: 누른 버튼 바로 아래(390: 버튼 400~444, 안내 444~514. 1440: 버튼 428~472, 안내 472~541), `role="alert"`, 포커스는 버튼(클릭·Enter, 390은 터치 에뮬레이션 화면). 버튼을 화면 아래 끝에 두고 눌러도 안내가 기본 위치의 채팅 버튼에 가리지 않는다. DELETE를 500으로 가로챔 | PASS |
+| 404인데 이력이 남아 있음 | DELETE를 404로 가로채고 서버에는 보내지 않음: 같은 실패 안내. 서버에서 실제로 지운 뒤 404를 돌려주면 안내 없이 항목이 사라지고 제목으로 포커스. 실제 동시 수정으로 만든 404는 아니다 | PASS |
 | 늦게 온 응답 | 연속 저장: 1건짜리 첫 응답을 2건 응답 뒤에 보내도 2건 유지. 계정 전환: A의 응답을 B 로그인 뒤 보내도 B 화면에 A 제목 없음 | PASS |
 | 계정 전환(새로 고침 없음) | B는 빈 상태, 관찰 중 A 제목이 패널에 나타난 적 없음 | PASS |
 | 가로 넘침 | 1440: 문서 1440=1440, 패널 1110=1110. 390: 390=390, 356=356. 제목 124자·역할 180자·기술 190자·담당 업무 2000자 넘는 띄어쓰기 없는 주소·성과 196자. 영어 390도 없음 | PASS |
-| 390 누르는 높이(터치 에뮬레이션) | 요약 48px(긴 제목 240px), 이력 지우기 87.8×44, 다시 시도 101.7×44 | PASS |
+| 390 누르는 높이(터치 에뮬레이션) | 요약 48px(긴 제목 240px), 이력 지우기 87.8×44, 다시 시도 101.7×44. 수정 뒤 요약은 기본 48px·compact 44px(여백만 `--space-lg`로 바꾸면 compact 42px라 `min-height: 44px`를 둠) | PASS |
 | 390 값 칸 너비 | 104px(패널 358, 항목 줄 316, 펼친 영역 220, 지우기 버튼 88, 이름 칸 96). 넘치지는 않지만 한 줄에 몇 글자뿐 | REVIEW(IMP-030) |
 | 키보드 펼치기·지우기 | Tab으로 요약(2px 외곽선) → Enter 펼침 → Tab으로 지우기(2px) → Enter 확인 창 | PASS |
-| 지운 뒤 포커스 | `document.activeElement`가 `body`(살아 있는·삭제한 경력 모두). 다음 Tab은 다음 항목 요약, 마지막 항목이었으면 아래 버전 패널 입력칸(Chromium) | REVIEW(IMP-030) |
+| 지운 뒤 포커스(IMP-030 (1)) | 처음: `body`. 수정 뒤: `career-history-title`(1440·390, Enter로 누르면 2px 외곽선) | PASS |
 | 영어 표시 | 패널 제목·항목 이름·고용 형태 값이 영어, 사용자 값 밖의 한글 없음. 건수는 숫자만, 종류 'Edit'·'Delete', 'Employment type'·'Employment status' 두 줄 | REVIEW(IMP-030) |
 | 여러 줄 값 비교 | 성과의 `이전 → 이후`가 줄 중간에 붙어 경계가 흐림 | REVIEW(IMP-030) |
 | 다크 테마 | 390·1440 캡처를 눈으로 확인. 글자·라벨·버튼이 읽힘. 대비 수치는 재지 않음 | PASS(눈) |
 | 콘솔 오류 | 일부러 낸 차단·500 외 없음 | PASS |
+| 수정 뒤 실패 안내의 다크 테마·영어 표시 | 하지 않음 | NOT_RUN |
 | 200% 확대, 화면 낭독기, 실제 휴대폰 기기, 320·768px | 하지 않음 | NOT_RUN |
 
 - 보안: 타 계정 조회는 빈 목록·삭제는 404, 입력 거부·409면 이력 미저장, 128 KiB에 가까운 경력 저장·삭제 성공, 내보내기 포함(CareerHistoryTest 5개, `FeatureHttpTest.careerHistoryIsPrivate`). 화면은 `{{ }}` 출력만 쓴다. SW 49·웹 28 전체 점검은 하지 않았다(NOT_RUN).
 - 웹 접근성: 위 표의 키보드·누르는 높이·포커스. KWCAG 전체 점검 아님(REVIEW).
 - 오탐 제외: 없음.
-- 남은 위험과 승인 필요: BUG-018·IMP-030. 이력 지우기는 문서 버전 사본을 지우지 않는다. 지우기와 수정이 겹치는 경합은 재현하지 않았다. 푸시·PR은 최종 검토 뒤.
+- 남은 위험과 승인 필요: IMP-030 (2)~(4). 실패 안내는 버튼 폭(88px) 안에서 4~5줄로 접힌다(1440 포함). 이력 지우기는 문서 버전 사본을 지우지 않는다. 지우기와 수정이 겹치는 경합은 재현하지 않았다. 푸시·PR은 최종 검토 뒤.
+- 수정 확인 스크립트·캡처: 저장소 밖 임시 폴더의 `fix.mjs`·`fix/`(수정 전 `before-*`, 수정 뒤 `after-*`). 2026-12-14 수정 확인 뒤에도 같은 방식으로 정리했다.
 - 정리: 내가 켠 `bootRun`·`vite`를 끄고 `docker compose -f infra/chat/compose.yml stop`(down 아님). 8080·5173·13316·16389 비어 있음 확인. 내가 켠 Docker Desktop도 껐다. 스크립트·캡처는 저장소 밖 임시 폴더다.
