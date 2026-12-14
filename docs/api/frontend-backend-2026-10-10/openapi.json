@@ -56633,13 +56633,15 @@
           "current": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/CAREERResponse"
+                "type": "object",
+                "properties": {},
+                "additionalProperties": true
               },
               {
                 "type": "null"
               }
             ],
-            "description": "지금 경력. 지워진 경력은 null이다."
+            "description": "지금 경력의 내용(snapshot처럼 id·version·시각 없음). 지워진 경력은 null이다."
           },
           "entries": {
             "type": "array",

@@ -261,7 +261,8 @@ class FeatureHttpTest {
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/id").asText();
         mvc.perform(put("/api/work/career/projects/" + id).contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"새 제목\",\"role\":\"개발\",\"version\":1}")).andExpect(status().isOk());
         mvc.perform(get("/api/work/career/history")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].careerId").value(id)).andExpect(jsonPath("$.data[0].entries[0].snapshot.title").value("이전 제목"));
+                .andExpect(jsonPath("$.data[0].careerId").value(id)).andExpect(jsonPath("$.data[0].entries[0].snapshot.title").value("이전 제목"))
+                .andExpect(jsonPath("$.data[0].current.title").value("새 제목"));
         assertTrue(settings.export(owner).containsKey("career_history"));
         authenticate(other, "USER");
         mvc.perform(get("/api/work/career/history")).andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
