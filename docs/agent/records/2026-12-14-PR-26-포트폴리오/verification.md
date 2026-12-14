@@ -19,6 +19,10 @@
 | 같은 명령(2번째) | 0 | 409개, 실패 0 | PASS |
 | `python3 scripts/docs/verify_documentation.py` | 0 | 문서 구조 | PASS |
 | `python3 -B scripts/verify_agent_kit.py` | 0 | 지침 구조 | PASS |
+| `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`(PR 직전, `611f821`) | 0 | 백엔드 `--rerun-tasks` 409개, 프런트 501개, `build:web`, 계약 `--check`, 문서·지침 구조 | PASS |
+| `node scripts/api-inventory.mjs --check`(`611f821`) | 0 | verify.sh에 없어 따로 실행 | PASS |
+
+이 뒤의 커밋은 문서만 바꾸며 문서 검사 2개만 다시 돌린다.
 
 ## 브라우저(Playwright, headless Chromium, 로그인한 실제 앱)
 
