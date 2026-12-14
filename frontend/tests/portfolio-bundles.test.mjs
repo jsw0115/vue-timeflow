@@ -336,8 +336,10 @@ test('공개 링크 패널은 묶음 항목으로 체크를 바꾼다(더하지 
   assert.match(fn, /if \(ids\.length\) selected\.value = ids\n/)
   assert.equal(fn.match(/selected\.value/g).length, 1)
   assert.match(fn, /ids\.length \? '' : '이 묶음에 남아 있는 항목이 없어요\.'/)
-  // 고른 뒤 상자를 비우고, 묶음이 없으면 상자를 보이지 않는다
-  assert.match(fn, /event\.target\.value = ''/)
+  // 상자는 포커스가 떠날 때 비운다. 방향키마다 change가 나는 브라우저에서 바로 비우면 첫 묶음만 고르게 된다
+  assert.doesNotMatch(fn, /event\.target\.value = /)
+  assert.match(panel, /<select @change="pickBundle" @blur="\$event\.target\.value = ''">/)
+  // 묶음이 없으면 상자를 보이지 않는다
   assert.match(panel, /<label v-if="bundles\.length"[^>]*>\{\{ tr\('묶음에서 고르기'\) \}\}/)
   assert.match(panel, /<p[^>]*role="status"[^>]*>\{\{ bundleNotice && tr\(bundleNotice\) \}\}<\/p>/)
 })

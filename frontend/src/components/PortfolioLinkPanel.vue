@@ -35,7 +35,6 @@ const bundleNotice = ref('')
 // 묶음은 체크를 바꾸기만 한다(더하지 않음). 없는 ID가 섞이면 링크 만들기가 404라 남은 항목만 고른다
 function pickBundle(event) {
   const bundle = props.bundles.find((b) => b.id === event.target.value)
-  event.target.value = ''
   if (!bundle) return
   const ids = bundleItems(bundle, props.items).map((item) => item.id)
   bundleNotice.value = ids.length ? '' : '이 묶음에 남아 있는 항목이 없어요.'
@@ -69,7 +68,8 @@ async function copy(text) {
     <fieldset class="portfolio-pick">
       <legend>{{ tr('공개할 항목') }}</legend>
       <label v-if="bundles.length" class="portfolio-from-bundle">{{ tr('묶음에서 고르기') }}
-        <select @change="pickBundle">
+        <!-- 상자는 떠날 때 비운다. 닫힌 상자에서 방향키마다 change가 나는 브라우저는 바로 비우면 첫 묶음만 고를 수 있다 -->
+        <select @change="pickBundle" @blur="$event.target.value = ''">
           <option value="">{{ tr('선택 안 함') }}</option>
           <option v-for="b in bundles" :key="b.id" :value="b.id">{{ b.title }}</option>
         </select>
