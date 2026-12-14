@@ -2,12 +2,12 @@
 
 - 실행 일시/환경: 2026-12-14, macOS(Darwin 27.2), Node v26.13.1(프로젝트 요구 Node >=22.12), Vite 개발 서버 127.0.0.1:4179, Playwright Chromium(headless). 백엔드 없음.
 - 명령/버전/종료코드:
-  - `cd frontend && node --test --test-concurrency=1 tests/*.test.mjs`(`90db0fd`): 465개 통과, 0 실패, 종료 코드 0.
+  - `cd frontend && node --test --test-concurrency=1 tests/*.test.mjs`(`ec449a0` 이후 `1d4e946`에서 다시 실행): 465개 통과, 0 실패, 종료 코드 0.
   - `cd frontend && npm run build:web`: 종료 코드 0(청크 크기 안내 있음).
   - `python3 scripts/docs/verify_documentation.py`: 종료 코드 0, `errors` 빈 목록.
   - `python3 -B scripts/verify_agent_kit.py`: 종료 코드 0, PASS.
 - 실제 테스트 결과:
-  - PASS(브라우저 38/38, 1440): 4종 컨트롤의 aria 값이 클릭·Enter·Space에 선택을 따라 바뀜. 라디오 묶음 3개는 화살표 4방향·양 끝 순환, Tab 진입은 선택 항목, 다음 Tab은 묶음 밖. 페이지 오류 0. 커뮤니티 창은 브라우저에서 세션 `userId`를 넣어 열었다(실제 로그인 아님).
+  - PASS(브라우저 37/37, 1440): 4종 컨트롤의 aria 값이 클릭·Enter·Space에 선택을 따라 바뀜. 라디오 묶음 3개는 화살표 4방향·양 끝 순환, Tab 진입은 선택 항목, 다음 Tab은 묶음 밖. 페이지 오류 0. 커뮤니티 창은 브라우저에서 세션 `userId`를 넣어 열었다(실제 로그인 아님).
   - PASS(브라우저, 수정 전후 비교): 아래 표. 다섯 화면에서 줄 높이·제목과 체크의 위치 같음, 가로 넘침 0. 목록 캡처 같음(390·800은 촬영마다 픽셀이 달라질 때가 있어 재촬영본이 수정 전과 일치함을 확인).
 
     | 화면 | 제목 | 줄 높이 | label 전 → 후 | 줄 밖으로(전 → 후) |
