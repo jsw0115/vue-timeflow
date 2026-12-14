@@ -1,4 +1,4 @@
-// 비공개 업무 기록과 위키·WBS 계층 및 수정 이력을 관리한다.
+// 비공개 업무 기록과 위키·WBS 계층, 위키·경력의 수정 이력을 관리한다.
 package kr.timebar.diary.work;
 
 import kr.timebar.diary.feature.*;
@@ -7,11 +7,14 @@ import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.IdempotencyKeys;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.Instant;
 import java.util.*;
 
 @Service
 @Transactional
 public class WorkService {
+    /** 경력 하나에 남기는 이력 수(DEC-65). */
+    private static final int CAREER_HISTORY_LIMIT = 20;
     private final FeatureStore store;
     private final IdempotencyKeys idempotency;
     public WorkService(FeatureStore store, IdempotencyKeys idempotency) { this.store = store; this.idempotency = idempotency; }
@@ -39,6 +42,7 @@ public class WorkService {
         if (type == FeatureType.WIKI) {
             store.create(user, FeatureType.WIKI, id + "@" + version, FeatureStore.payload(old));
         }
+        if (type == FeatureType.CAREER && !FeatureStore.payload(old).equals(data)) keepCareerHistory(user, id, version, "updated", old);
         return store.replace(user, type, id, version, data);
     }
 
@@ -61,8 +65,48 @@ public class WorkService {
                 var data = FeatureStore.payload(row); data.put("parentId", old.get("parentId"));
                 store.replace(user, type, row.get("id").toString(), ((Number) row.get("version")).longValue(), data);
             }
+            if (type == FeatureType.CAREER) keepCareerHistory(user, id, version, "deleted", old);
             store.delete(user, type, id, version);
         }
+    }
+
+    /** 경력마다 바꾸기 직전 내용을 묶어 돌려준다. 최근에 바뀐 경력이 먼저이고 지워진 경력의 current는 null이다. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> careerHistory(String user) {
+        var rows = new ArrayList<>(store.all(user, FeatureType.CAREER_HISTORY));
+        // record_id의 버전은 0으로 채워 두었으므로 내림차순이 곧 경력 안의 최신순이다
+        rows.sort(Comparator.comparing((Map<String, Object> row) -> row.get("id").toString()).reversed());
+        Map<String, List<Map<String, Object>>> groups = new LinkedHashMap<>();
+        for (var row : rows) groups.computeIfAbsent(row.get("careerId").toString(), key -> new ArrayList<>()).add(row);
+        return groups.entrySet().stream()
+                .sorted(Comparator.comparing((Map.Entry<String, List<Map<String, Object>>> group) -> Instant.parse(group.getValue().get(0).get("createdAt").toString())).reversed())
+                .map(group -> {
+                    Map<String, Object> result = new LinkedHashMap<>();
+                    result.put("careerId", group.getKey());
+                    result.put("current", store.optional(user, FeatureType.CAREER, group.getKey()).map(FeatureStore::payload).orElse(null));
+                    result.put("entries", group.getValue().stream().map(row -> Map.of("version", row.get("sourceVersion"), "action", row.get("action"),
+                            "changedAt", row.get("createdAt"), "snapshot", row.get("snapshot"))).toList());
+                    return result;
+                }).toList();
+    }
+
+    /** 그 경력의 이력만 지운다(경력은 그대로). 본인 이력이 없으면 404다. */
+    public void purgeCareerHistory(String user, String careerId) {
+        var ids = careerHistoryIds(user, careerId);
+        if (ids.isEmpty()) throw new ApiException(ErrorCode.NOT_FOUND);
+        for (String id : ids) store.delete(user, FeatureType.CAREER_HISTORY, id, 1);
+    }
+
+    private void keepCareerHistory(String user, String careerId, long version, String action, Map<String, Object> old) {
+        // 경력 한도(128 KiB)에 가까운 기록도 저장·삭제가 되도록 감싸는 필드만큼 1 KiB를 더 준다
+        store.create(user, FeatureType.CAREER_HISTORY, careerId + "@" + String.format("%010d", version),
+                Map.of("careerId", careerId, "action", action, "sourceVersion", version, "snapshot", FeatureStore.payload(old)), 131072 + 1024);
+        var ids = careerHistoryIds(user, careerId);
+        for (String id : ids.subList(0, Math.max(0, ids.size() - CAREER_HISTORY_LIMIT))) store.delete(user, FeatureType.CAREER_HISTORY, id, 1);
+    }
+
+    private List<String> careerHistoryIds(String user, String careerId) {
+        return store.ids(user, FeatureType.CAREER_HISTORY).stream().filter(id -> id.startsWith(careerId + "@")).toList();
     }
 
     public List<Map<String, Object>> current(String user, FeatureType type) {
