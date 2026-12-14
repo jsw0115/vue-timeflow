@@ -1,0 +1,104 @@
+<script setup>
+// 경력 수정·삭제 이력(PR-24). 고치거나 지우기 전 내용을 경력마다 읽기 전용으로 보이고, 이력을 지울 수 있다.
+import { computed, onMounted, ref, watch } from 'vue'
+import { apiRequest } from '../features/auth/apiRequest.js'
+import { createCareerHistoryClient, historyGroups } from '../features/career/careerHistory.mjs'
+import { savedAt } from '../features/career/documentVersions.mjs'
+import { tr } from '../store/locale'
+
+const props = defineProps({ projects: { type: Array, required: true }, maskCompany: Boolean })
+const client = createCareerHistoryClient(apiRequest)
+const history = ref([])
+const status = ref('loading')
+const busy = ref('')
+const message = ref('')
+const announce = ref('')
+const groups = computed(() => historyGroups(history.value, { maskCompany: props.maskCompany, t: tr }))
+
+// 늦게 온 응답이 새 목록을 덮지 않게 마지막 요청만 반영한다
+let latest = 0
+async function load() {
+  const request = ++latest
+  try {
+    const result = await client.list()
+    if (request !== latest) return
+    history.value = result ?? []; status.value = 'ready'
+  } catch { if (request === latest) status.value = 'error' }
+}
+onMounted(load)
+// 경력을 저장·삭제하면 다시 불러온다
+watch(() => props.projects.map((p) => p.id + ':' + p.version).join(), load)
+function retry() { status.value = 'loading'; load() }
+
+async function purge(group) {
+  const vars = { title: group.title }
+  const question = group.deleted
+    ? tr('‘{title}’의 변경 이력을 모두 지울까요? 지운 이력은 되돌릴 수 없어요.', vars)
+    : tr('‘{title}’의 변경 이력을 모두 지울까요? 경력은 그대로 두고, 지운 이력은 되돌릴 수 없어요.', vars)
+  if (!window.confirm(question)) return
+  busy.value = group.careerId; message.value = ''; announce.value = ''
+  try {
+    await client.purge(group.careerId)
+    announce.value = tr('‘{title}’의 변경 이력을 지웠어요.', vars)
+    await load()
+  } catch (error) {
+    // 404는 다른 곳에서 이미 지운 것이라 목록만 새로 불러온다
+    if (error.status !== 404) message.value = '이력을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.'
+    else await load()
+  } finally { busy.value = '' }
+}
+const shown = (value) => value || tr('(비어 있음)')
+const changeText = (action, change) => (action === 'deleted' ? change.before : `${shown(change.before)} → ${shown(change.after)}`)
+</script>
+
+<template>
+  <section class="card career-history" aria-labelledby="career-history-title">
+    <h3 id="career-history-title">{{ tr('변경 이력') }}</h3>
+    <p class="input-field-help">{{ tr('고치거나 지우기 전 내용을 경력마다 최근 20건까지 남겨요. 나만 볼 수 있어요.') }}</p>
+    <p v-if="status === 'loading'" class="input-field-help" role="status">{{ tr('이력을 불러오는 중이에요.') }}</p>
+    <div v-else-if="status === 'error'" class="history-failed" role="status">
+      <p class="input-field-help" data-state="error">{{ tr('이력을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p>
+      <button type="button" class="button-secondary" @click="retry">{{ tr('다시 시도') }}</button>
+    </div>
+    <ul v-else-if="groups.length" class="history-list">
+      <li v-for="group in groups" :key="group.careerId">
+        <details>
+          <summary>{{ group.title }} <span v-if="group.deleted" class="tag">{{ tr('삭제됨') }}</span> · {{ tr('{n}건', { n: group.entries.length }) }}</summary>
+          <ol>
+            <li v-for="entry in group.entries" :key="entry.version">
+              <p><span class="figure">{{ savedAt(entry.changedAt) }}</span> · {{ entry.action === 'deleted' ? tr('삭제') : tr('수정') }}</p>
+              <dl v-if="entry.changes.length">
+                <div v-for="change in entry.changes" :key="change.label">
+                  <dt>{{ change.label }}</dt>
+                  <dd>{{ changeText(entry.action, change) }}</dd>
+                </div>
+              </dl>
+              <p v-else class="input-field-help">{{ tr('표시할 바뀐 내용이 없어요.') }}</p>
+            </li>
+          </ol>
+        </details>
+        <button type="button" class="button-text" :disabled="!!busy" :aria-busy="busy === group.careerId ? 'true' : undefined" :aria-label="tr('{name} 이력 지우기', { name: group.title })" @click="purge(group)">{{ tr('이력 지우기') }}</button>
+      </li>
+    </ul>
+    <p v-else class="input-field-help">{{ tr('아직 이력이 없어요. 경력을 고치거나 지우면 이전 내용이 여기에 남아요.') }}</p>
+    <p class="sr-only" role="status">{{ announce }}</p>
+    <p v-if="message" class="input-field-help" data-state="error" role="status">{{ tr(message) }}</p>
+  </section>
+</template>
+
+<style scoped>
+.career-history { display: grid; gap: var(--space-sm); margin-top: var(--space-lg); }
+.career-history h3, .career-history p { margin: 0; }
+.history-failed { display: grid; justify-items: start; gap: var(--space-sm); }
+.history-failed button, .history-list button { min-height: 44px; }
+.history-list, .history-list ol { margin: 0; padding: 0; list-style: none; }
+.history-list > li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-xs) var(--space-md); padding: var(--space-xs) 0; border-top: 1px solid var(--color-hairline); }
+.history-list details { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.history-list summary { padding-block: 12px; cursor: pointer; }
+.history-list ol { display: grid; gap: var(--space-md); padding: 0 0 var(--space-sm) var(--space-lg); }
+.history-list dl { display: grid; gap: var(--space-xs); margin: var(--space-xs) 0 0; }
+.history-list dl div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-sm); }
+.history-list dt { color: var(--color-muted); }
+.history-list dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.figure { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+</style>

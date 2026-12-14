@@ -18,6 +18,7 @@ import { useCapabilityStatus } from '../../features/integrations/useCapabilitySt
 import HelpPopover from '../../components/HelpPopover.vue'
 import PortfolioLinkPanel from '../../components/PortfolioLinkPanel.vue'
 import DocumentVersionPanel from '../../components/DocumentVersionPanel.vue'
+import CareerHistoryPanel from '../../components/CareerHistoryPanel.vue'
 import { activityStore } from '../../store/careerLedger'
 import { MAX_ACTIVITIES, MAX_LINKS, PORTFOLIO_SECTIONS, evidenceOf, filledSections, linksFromText, portfolioDraft, portfolioValues } from '../../features/career/portfolioItems.mjs'
 import { exportPdf, exportWord, sectionsToHtml } from '../../store/docExport'
@@ -157,7 +158,7 @@ function useLatestProject() {
   openProject(projectConflict.value.latest)
 }
 async function removeProject(p) {
-  if (!window.confirm(tr('‘{title}’ 프로젝트를 삭제할까요?', { title: p.title }))) return
+  if (!window.confirm(tr('‘{title}’ 프로젝트를 삭제할까요? 지운 내용은 변경 이력에 남고, 거기서 완전히 지울 수 있어요.', { title: p.title }))) return
   listMessage.value = ''
   try { await careerStore.remove(p) } catch (error) {
     if (error.kind !== 'stale' && error.kind !== 'notFound') listMessage.value = error.kind === 'conflict' ? tr('다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.') : tr(saveFailureMessage(error).replace('저장하지', '삭제하지'))
@@ -457,6 +458,7 @@ function onVisibilityChange(v) {
       <template v-else-if="aiStatus.available === false">{{ tr('AI 기능은 준비 중이에요. 지금은 규칙 기반으로 만들어요.') }}</template>
       <template v-else-if="aiStatus.available === true">{{ tr('AI 다듬기는 설정 > 자동화 > AI 연동에서 민감 데이터 사용에 동의해야 켜집니다.') }}</template>
     </p>
+    <CareerHistoryPanel v-if="onServer" :projects="projects" :mask-company="workPrivacy.maskCompanyNames" />
     <DocumentVersionPanel v-if="onServer" document="career" />
   </template>
 
