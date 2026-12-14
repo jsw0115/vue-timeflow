@@ -10,6 +10,7 @@ import { applyPersona, clearPersona, personaStart, undoPersona } from '../../sto
 import { savedAt } from '../../features/career/documentVersions.mjs'
 import { bodyLocale, chooseLocale, localeState, tr } from '../../store/locale'
 import { LOCALES, formatDate, formatWon } from '../../features/i18n/locale.mjs'
+import { radioKeys } from '../../utils/radioKeys.mjs'
 import { session } from '../../features/auth/session.js'
 
 const router = useRouter()
@@ -76,10 +77,14 @@ function save() {
 
     <div class="section-label" style="margin-top: 22px">{{ tr('화면 밀도') }}</div>
     <p class="form-note" style="margin-top: 0">{{ tr('간격과 글자 크기를 바꾸면 앱 전체에 바로 적용돼요.') }}</p>
-    <div class="density-picker">
+    <div class="density-picker" role="radiogroup" :aria-label="tr('화면 밀도')" @keydown="radioKeys">
       <button
         v-for="(d, key) in DENSITIES"
         :key="key"
+        type="button"
+        role="radio"
+        :aria-checked="appearance.density === key"
+        :tabindex="appearance.density === key ? 0 : -1"
         :class="{ selected: appearance.density === key }"
         @click="appearance.density = key"
       >

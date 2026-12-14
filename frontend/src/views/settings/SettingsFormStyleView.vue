@@ -123,7 +123,7 @@ const statsOn = computed(() => statsLayout.value.filter((p) => p.visible).length
       </div>
 
       <div class="domain-tabs">
-        <button v-for="d in domains" :key="d" :class="{ selected: editingDomain === d }" @click="editingDomain = d">
+        <button v-for="d in domains" :key="d" :class="{ selected: editingDomain === d }" :aria-pressed="editingDomain === d" @click="editingDomain = d">
           {{ tr(FIELD_CATALOG[d].label) }}
         </button>
         <span class="domain-count">{{ tr('표시 항목 {n}개', { n: onCount }) }}</span>

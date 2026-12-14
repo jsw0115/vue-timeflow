@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import Modal from './Modal.vue'
 import TagMentionInput from './TagMentionInput.vue'
 import { integerBetween, localDate } from '../utils/postValidation.mjs'
+import { radioKeys } from '../utils/radioKeys.mjs'
 import { session } from '../features/auth/session.js'
 import { communityClient } from '../features/community/community.js'
 import { COMMUNITY_CATEGORIES, communityErrorText } from '../features/community/communityClient.mjs'
@@ -75,11 +76,14 @@ async function create() {
         </div>
 
         <div class="section-label">{{ tr('공개 설정') }}</div>
-        <div class="policy-row">
+        <div class="policy-row" role="radiogroup" :aria-label="tr('공개 설정')" @keydown="radioKeys">
           <button
             v-for="v in VISIBILITY"
             :key="v.id"
             type="button"
+            role="radio"
+            :aria-checked="draft.visibility === v.id"
+            :tabindex="draft.visibility === v.id ? 0 : -1"
             :class="{ selected: draft.visibility === v.id }"
             @click="draft.visibility = v.id"
           >
@@ -88,11 +92,14 @@ async function create() {
         </div>
 
         <div class="section-label" style="margin-top: 18px">{{ tr('가입 정책') }}</div>
-        <div class="policy-row">
+        <div class="policy-row" role="radiogroup" :aria-label="tr('가입 정책')" @keydown="radioKeys">
           <button
             v-for="j in JOIN_POLICY"
             :key="j.id"
             type="button"
+            role="radio"
+            :aria-checked="draft.joinPolicy === j.id"
+            :tabindex="draft.joinPolicy === j.id ? 0 : -1"
             :class="{ selected: draft.joinPolicy === j.id }"
             @click="draft.joinPolicy = j.id"
           >

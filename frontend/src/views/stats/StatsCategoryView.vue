@@ -68,7 +68,7 @@ function hm(min) {
   <section class="card" style="margin-top: 16px">
     <h3>{{ tr('카테고리 비교') }}</h3>
     <div v-for="c in CATS" :key="c.label" class="rate-row">
-      <button class="cat-compare" :class="{ selected: active === c.label }" @click="active = c.label">{{ tr(c.label) }}</button>
+      <button class="cat-compare" :class="{ selected: active === c.label }" :aria-pressed="active === c.label" @click="active = c.label">{{ tr(c.label) }}</button>
       <div class="progress"><em :style="{ width: (c.avgMin / 1100) * 100 + '%' }"></em></div>
       <b class="figure">{{ hm(c.avgMin) }}</b>
     </div>

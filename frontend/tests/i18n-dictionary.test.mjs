@@ -3,13 +3,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { EN } from '../src/features/i18n/dictionary.mjs'
 import { translate } from '../src/features/i18n/translate.mjs'
 import { TRANSLATED_PATHS, documentLang } from '../src/features/i18n/translatedRoutes.mjs'
 import { relativeLabelIn, relativeTimeIn } from '../src/features/notifications/notificationClient.mjs'
 import { SearchIndex } from '../src/utils/searchIndex.mjs'
 
-const root = new URL('../src/', import.meta.url).pathname
+const root = fileURLToPath(new URL('../src/', import.meta.url))
 const files = (dir) => readdirSync(dir).flatMap((name) => { const p = join(dir, name); return statSync(p).isDirectory() ? files(p) : /\.(vue|js|mjs)$/.test(name) ? [p] : [] })
 const used = new Map()
 for (const file of files(root)) {

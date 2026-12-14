@@ -6,17 +6,17 @@ import { readFileSync } from 'node:fs'
 const read = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
 const css = read('styles.css')
 // 미디어 쿼리 블록 안의 본문을 괄호 균형으로 잘라 낸다.
-const blocks = (query) => {
+const blocks = (query, source = css) => {
   const found = []
-  let at = css.indexOf(query)
+  let at = source.indexOf(query)
   while (at !== -1) {
     let depth = 0
-    let start = css.indexOf('{', at)
-    for (let i = start; i < css.length; i += 1) {
-      if (css[i] === '{') depth += 1
-      if (css[i] === '}' && (depth -= 1) === 0) { found.push(css.slice(start + 1, i)); break }
+    let start = source.indexOf('{', at)
+    for (let i = start; i < source.length; i += 1) {
+      if (source[i] === '{') depth += 1
+      if (source[i] === '}' && (depth -= 1) === 0) { found.push(source.slice(start + 1, i)); break }
     }
-    at = css.indexOf(query, at + 1)
+    at = source.indexOf(query, at + 1)
   }
   return found.join('\n')
 }
@@ -49,7 +49,16 @@ test('DEC-43 캔버스 열 이동 버튼: 터치 기기에서는 항상 보이�
   assert.match(touch, /\.kanban-card-top\{[^}]*padding-right/)
 })
 
-test('DEC-42 루틴 목록 완료 체크: 줄 전체가 체크 영역이라 라벨 높이를 44px로 하되 줄 높이는 그대로 둔다', () => {
-  assert.match(css, /\.routine-grid > label\{[^}]*padding-block:11px;margin-block:-11px/)
-  assert.doesNotMatch(css.match(/\.routine-grid > label\{[^}]*\}/)[0], /min-height/)
+test('DEC-42 루틴 목록 완료 체크: 라벨이 줄 높이를 채워 옆 줄을 넘지 않고, 여러 단으로 쌓이는 폭에서만 줄 여백 안에서 늘린다', () => {
+  const desktop = css.match(/\.routine-grid > label\{([^}]*)\}/)[1]
+  assert.match(desktop, /align-self:stretch/)
+  assert.doesNotMatch(desktop, /margin-block|padding-block|min-height/)
+  const narrow = blocks('@media(max-width:1000px)', read('interaction.css'))
+  const stacked = narrow.match(/\.routine-grid > label \{([^}]*)\}/)[1]
+  assert.match(stacked, /padding-block: 11px/)
+  assert.match(stacked, /margin-block: -11px/)
+  // 휴대폰 폭에서 메타 글자가 label 아래쪽을 덮지 않고, 뒤에 오는 버튼은 label에 가려지지 않는다.
+  assert.match(stacked, /position: relative/)
+  assert.match(narrow.match(/\.routine-grid > span:last-child \{([^}]*)\}/)[1], /position: relative/)
+  assert.match(narrow, /:root\[data-density='compact'\] \.routine-grid > label \{ padding-block: 9px 13px; margin-block: -9px -13px; \}/)
 })

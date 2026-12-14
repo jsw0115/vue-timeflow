@@ -5,7 +5,7 @@
   - `cd frontend && node --test --test-concurrency=1 tests/*.test.mjs`: 최종 리뷰 수정 뒤 447개 중 446 통과, 1 실패(`tests/i18n-dictionary.test.mjs` ENOENT, 기존 문제). 종료 코드 1. (28c8f51에서는 444개 중 443 통과.)
   - `cd frontend && npm run build:web`: 종료 코드 0(최종 리뷰 수정 뒤 다시 실행).
   - `node --test --test-concurrency=1 tests/touch-targets-imp026.test.mjs tests/selection-state-q33.test.mjs tests/design-tokens.test.mjs`: 44개 통과, 0 실패.
-  - 후속 커밋 `69a7f8f`(루틴 목록 완료 체크): 새 테스트 `touch-targets-imp026.test.mjs`에 4줄 추가. 브라우저에서 `/routines` label 높이 22.4→44px(390·320·1440), 가로 넘침 없음, label 오른쪽 아래 모서리를 눌러 루틴이 바뀜을 확인했다(controller 측정). 이 `min-height` 방식은 2줄 이상 제목에서 줄이 줄어 최종 리뷰 뒤 `padding-block:11px;margin-block:-11px`로 바꿨다. 다시 측정: 짧은 제목 label 44.4px·줄 48px(1440)·128.2px(390), 2줄 제목 줄 68.2px(1440, 이전 방식은 48px로 줄었다)·205px(390).
+  - 후속 커밋 `69a7f8f`(루틴 목록 완료 체크): 새 테스트 `touch-targets-imp026.test.mjs`에 4줄 추가. 브라우저에서 `/routines` label 높이 22.4→44px(390·320·1440), 가로 넘침 없음, label 오른쪽 아래 모서리를 눌러 루틴이 바뀜을 확인했다(controller 측정). 이 `min-height` 방식은 3줄 이상 제목에서 줄이 줄어 최종 리뷰 뒤 `padding-block:11px;margin-block:-11px`로 바꿨다. 다시 측정: 짧은 제목 label 44.4px·줄 48px(1440)·128.2px(390), 3줄 제목 줄 68.2px(1440, 이전 방식은 48px로 줄었다)·205px(390).
   - 브라우저 측정(작업 폴더 밖 임시 스크립트, 18항목): 17 통과, 1 실패(기존 동작).
   - 문서 검사(루트): `python3 scripts/docs/verify_documentation.py`, `python3 -B scripts/verify_agent_kit.py` — `verify_documentation.py` 종료 코드 0(errors 빈 목록), `verify_agent_kit.py` 종료 코드 0(PASS 출력). 구조·링크 검사이며 앱의 접근성·보안 통과를 뜻하지 않는다.
 - 실제 테스트 결과:
