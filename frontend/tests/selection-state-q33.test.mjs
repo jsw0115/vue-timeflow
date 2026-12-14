@@ -128,7 +128,9 @@ for (const [file, cls, index, name, condition, path] of RADIO_GROUPS) {
   test(`${name} 묶음은 radiogroup·radio·aria-checked·roving tabindex·화살표 키를 둔다`, () => {
     const group = src(file).split(new RegExp(`(?=<div class="${cls}")`)).slice(1)[index]?.split('</div>')[0]
     has(group?.match(tag('div', `class="${cls}"`))?.[0], 'role="radiogroup"', `:aria-label="tr('${name}')"`, '@keydown="radioKeys"')
-    has(group?.match(tag('button', 'role="radio"'))?.[0] ?? group, 'type="button"', 'role="radio"', `:class="{ selected: ${condition} }"`, `:aria-checked="${condition}"`, `:tabindex="${condition} ? 0 : -1"`)
+    const button = group?.match(tag('button', 'role="radio"'))?.[0]
+    assert.ok(button, `role="radio" 버튼 태그 없음: ${group}`)
+    has(button, 'type="button"', 'role="radio"', `:class="{ selected: ${condition} }"`, `:aria-checked="${condition}"`, `:tabindex="${condition} ? 0 : -1"`)
     has(src(file), `import { radioKeys } from '${path}'`)
   })
 }
