@@ -53,7 +53,12 @@ test('DEC-42 루틴 목록 완료 체크: 라벨이 줄 높이를 채워 옆 줄
   const desktop = css.match(/\.routine-grid > label\{([^}]*)\}/)[1]
   assert.match(desktop, /align-self:stretch/)
   assert.doesNotMatch(desktop, /margin-block|padding-block|min-height/)
-  const stacked = blocks('@media(max-width:1000px)', read('interaction.css')).match(/\.routine-grid > label \{([^}]*)\}/)[1]
+  const narrow = blocks('@media(max-width:1000px)', read('interaction.css'))
+  const stacked = narrow.match(/\.routine-grid > label \{([^}]*)\}/)[1]
   assert.match(stacked, /padding-block: 11px/)
   assert.match(stacked, /margin-block: -11px/)
+  // 휴대폰 폭에서 메타 글자가 label 아래쪽을 덮지 않고, 뒤에 오는 버튼은 label에 가려지지 않는다.
+  assert.match(stacked, /position: relative/)
+  assert.match(narrow.match(/\.routine-grid > span:last-child \{([^}]*)\}/)[1], /position: relative/)
+  assert.match(narrow, /:root\[data-density='compact'\] \.routine-grid > label \{ padding-block: 9px 13px; margin-block: -9px -13px; \}/)
 })
