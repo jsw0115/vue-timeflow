@@ -3604,6 +3604,8 @@ export const EN = {
   "지운 항목 {n}건": "Deleted items: {n}",
   "· {n}개": "· Items: {n}",
   "묶음을 저장하는 중이에요.": "Saving the bundle.",
+  "‘{title}’ 묶음: {message}": "Bundle \"{title}\": {message}",
+  "다시 열기": "Reopen",
   "메모: {text}": "Note: {text}",
   "‘{title}’ 묶음을 삭제할까요? 항목과 이미 만든 공개 링크는 그대로예요.": "Delete the bundle \"{title}\"? Its items and public links you already made stay as they are.",
   "목적 메모": "Purpose note",

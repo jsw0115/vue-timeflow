@@ -1,11 +1,11 @@
 <script setup>
 // 목적별 포트폴리오 묶음(PR-26). 내 항목을 골라 이름·목적 메모·순서를 저장한다. 이름과 메모는 이 패널에만 보인다.
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import Modal from './Modal.vue'
 import SaveStatus from './SaveStatus.vue'
 import ConflictCompare from './ConflictCompare.vue'
-import { bundleStore, portfolioStore } from '../store/career'
-import { MAX_BUNDLE_ITEMS, bundleItems, createBundleEditor, deleteFailureText, missingCount, moveItem, toggleItem } from '../features/career/portfolioBundles.mjs'
+import { bundleEditor, bundleStore, portfolioStore } from '../store/career'
+import { MAX_BUNDLE_ITEMS, bundleItems, deleteFailureText, missingCount, moveItem, toggleItem } from '../features/career/portfolioBundles.mjs'
 import { tr } from '../store/locale'
 
 const props = defineProps({ items: { type: Array, required: true }, itemsLoaded: Boolean })
@@ -20,14 +20,22 @@ function retry() {
 }
 const titles = (ids) => ids.map((id) => props.items.find((item) => item.id === id)?.title ?? tr('지운 항목')).join('\n')
 
-const { editor, conflict, saving, canSave, open, close, save, keepMine } = createBundleEditor({ store: bundleStore, items: () => props.items, ready: () => ready.value })
-const busySaving = computed(() => saving.state.status === 'saving')
+const { editor, failed, busy, canSave, open, close, reopen, forget, save, keepMine } = bundleEditor
+// 상태는 패널 밖에 남고 창만 닫는다. 저장 중이었다면 실패가 failed에 남는다
+onBeforeUnmount(close)
 const chosen = computed(() => (editor.value ? bundleItems(editor.value.draft, props.items) : []))
 const announce = ref('')
-watch(editor, () => { announce.value = '' })
+const heading = ref(null)
+watch(editor, async (value) => {
+  announce.value = ''
+  if (value) return
+  // 창이 닫히며 돌려줄 버튼이 비활성이거나 없으면 포커스가 문서로 떨어진다
+  await nextTick()
+  if (document.activeElement === document.body) heading.value?.focus()
+})
 const compareRows = computed(() => {
-  if (!conflict.value) return []
-  const latest = conflict.value.latest, mine = editor.value.draft
+  if (!editor.value?.conflict) return []
+  const latest = editor.value.conflict.latest, mine = editor.value.draft
   return [
     { label: '이름', mine: mine.title.trim(), latest: latest.title },
     { label: '목적 메모', mine: mine.purpose, latest: latest.purpose },
@@ -46,7 +54,6 @@ async function move(index, delta) {
   ;(same.disabled ? other : same).focus()
 }
 
-const heading = ref(null)
 const deleting = ref('')
 const failure = ref({ id: '', text: '' })
 async function remove(bundle, event) {
@@ -56,6 +63,7 @@ async function remove(bundle, event) {
   failure.value = { id: '', text: '' }
   try {
     await bundleStore.remove(bundle)
+    forget(bundle.id)
   } catch (error) {
     failure.value = { id: bundle.id, text: deleteFailureText(error) }
   }
@@ -71,14 +79,18 @@ async function remove(bundle, event) {
   <section class="card portfolio-bundles" aria-labelledby="portfolio-bundles-title">
     <div class="bundle-head">
       <h3 id="portfolio-bundles-title" ref="heading" tabindex="-1">{{ tr('묶음') }}</h3>
-      <button type="button" class="button-secondary" :disabled="!ready || busySaving" @click="open()">{{ tr('묶음 만들기') }}</button>
+      <button type="button" class="button-secondary" :disabled="!ready || busy" @click="open()">{{ tr('묶음 만들기') }}</button>
     </div>
     <div v-if="itemsFailed || bundlesFailed" class="bundle-failed" role="status">
       <p class="input-field-help" data-state="error">{{ itemsFailed ? tr('포트폴리오 항목을 불러오지 못해 묶음을 만들거나 고칠 수 없어요. 연결을 확인하고 다시 시도해 주세요.') : tr('묶음을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p>
       <button type="button" class="button-secondary" @click="retry">{{ tr('다시 시도') }}</button>
     </div>
     <p v-else-if="!ready" class="input-field-help" role="status">{{ tr('묶음을 불러오는 중이에요.') }}</p>
-    <p v-if="busySaving && !editor" class="input-field-help" role="status">{{ tr('묶음을 저장하는 중이에요.') }}</p>
+    <p v-if="busy && !editor" class="input-field-help" role="status">{{ tr('묶음을 저장하는 중이에요.') }}</p>
+    <div v-if="failed" class="bundle-failed">
+      <p class="input-field-help" data-state="error" role="alert">{{ tr('‘{title}’ 묶음: {message}', { title: failed.draft.title.trim(), message: tr(failed.saving.state.message) }) }}</p>
+      <button type="button" class="button-secondary" :disabled="busy || bundleStore.isPending(failed.base)" @click="reopen">{{ tr('다시 열기') }}</button>
+    </div>
     <ul v-if="bundles.length" class="bundle-list">
       <li v-for="bundle in bundles" :key="bundle.id">
         <div class="bundle-info">
@@ -87,8 +99,8 @@ async function remove(bundle, event) {
           <p v-if="bundle.purpose" class="input-field-help">{{ tr('메모: {text}', { text: bundle.purpose }) }}</p>
         </div>
         <div class="bundle-actions">
-          <button type="button" class="button-secondary" :disabled="!ready || busySaving" :aria-label="tr('{name} 수정', { name: bundle.title })" @click="open(bundle)">{{ tr('수정') }}</button>
-          <button type="button" class="button-secondary" :disabled="!!deleting" :aria-busy="deleting === bundle.id ? 'true' : undefined" :aria-label="tr('{name} 삭제', { name: bundle.title })" @click="remove(bundle, $event)">{{ tr('삭제') }}</button>
+          <button type="button" class="button-secondary" :disabled="!ready || busy || bundleStore.isPending(bundle)" :aria-label="tr('{name} 수정', { name: bundle.title })" @click="open(bundle)">{{ tr('수정') }}</button>
+          <button type="button" class="button-secondary" :disabled="!!deleting || bundleStore.isPending(bundle)" :aria-busy="deleting === bundle.id ? 'true' : undefined" :aria-label="tr('{name} 삭제', { name: bundle.title })" @click="remove(bundle, $event)">{{ tr('삭제') }}</button>
         </div>
         <p v-if="failure.id === bundle.id" class="input-field-help bundle-error" data-state="error" role="alert">{{ tr(failure.text) }}</p>
       </li>
@@ -117,11 +129,11 @@ async function remove(bundle, event) {
       </template>
       <p class="sr-only" role="status">{{ announce }}</p>
       <p v-if="!editor.draft.title.trim() || !editor.draft.itemIds.length" class="form-note">{{ tr('이름을 넣고 담을 항목을 하나 이상 골라야 저장할 수 있어요.') }}</p>
-      <ConflictCompare v-if="conflict" :rows="compareRows" :busy="busySaving" @keep-mine="keepMine" @use-latest="open(conflict.latest)" />
-      <SaveStatus :state="saving.state" mode="server" @retry="save" />
+      <ConflictCompare v-if="editor.conflict" :rows="compareRows" :busy="busy" @keep-mine="keepMine" @use-latest="open(editor.conflict.latest)" />
+      <SaveStatus :state="editor.saving.state" mode="server" @retry="save" />
       <template #footer>
         <button type="button" class="modal-secondary bundle-target" @click="close">{{ tr('취소') }}</button>
-        <button type="button" class="primary bundle-target" :disabled="!canSave || !!conflict" :aria-busy="busySaving ? 'true' : undefined" @click="save">{{ busySaving ? tr('저장하는 중') : editor.base ? tr('저장하기') : tr('묶음 만들기') }}</button>
+        <button type="button" class="primary bundle-target" :disabled="!canSave || !!editor.conflict" :aria-busy="busy ? 'true' : undefined" @click="save">{{ busy ? tr('저장하는 중') : editor.base ? tr('저장하기') : tr('묶음 만들기') }}</button>
       </template>
     </Modal>
   </section>

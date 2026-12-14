@@ -1,5 +1,5 @@
 // 목적별 포트폴리오 묶음(PR-26): 담은 항목 찾기, 편집 값, 순서 바꾸기, 편집 창 상태, 저장·삭제 실패 안내.
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { createSaveState } from '../records/saveState.mjs'
 
 /** 서버 FeatureInput의 PORTFOLIO_BUNDLE_ITEM_LIMIT·PORTFOLIO_BUNDLE_LIMIT과 같다. */
@@ -41,39 +41,54 @@ export function deleteFailureText(error) {
 }
 
 /**
- * 편집 창의 상태. store는 bundleStore, items·ready는 지금 값을 돌려주는 함수다.
- * 창은 저장 중에도 닫힌다(Chromium은 Esc를 두 번 누르면 cancel을 막아도 dialog를 닫는다).
- * 대신 저장이 끝날 때까지 다른 창을 열지 않아 저장 상태가 섞이지 않고, 닫은 창의 저장이 실패하면 입력 그대로 다시 연다.
+ * 편집 창의 상태. 탭·화면을 옮겨도 남도록 패널 밖에 하나만 만든다(store/career.js).
+ * store는 bundleStore, items·ready·owner는 지금 값을 돌려주는 함수다. 창마다 { base, draft, saving, conflict }를 따로 갖는다.
+ * 창은 저장 중에도 닫힌다(Chromium은 Esc를 두 번 누르면 cancel을 막아도 dialog를 닫는다). 닫은 창의 저장이 실패하면 failed에 남긴다.
+ * 저장·삭제가 끝나지 않은 기록에 다시 보내면 요청 없이 성공으로 답하므로(syncedCollection), 그동안은 열거나 보내지 않는다.
  */
-export function createBundleEditor({ store, items, ready }) {
+export function createBundleEditor({ store, items, ready, owner }) {
   const editor = ref(null)
-  const conflict = ref(null)
-  const saving = createSaveState()
+  const sending = ref(null)
+  const failed = ref(null)
+  const busy = computed(() => !!sending.value)
   const canSave = computed(() => ready() && !!editor.value?.draft.title.trim() && editor.value.draft.itemIds.length > 0 && editor.value.draft.itemIds.length <= MAX_BUNDLE_ITEMS)
+  // 이전 계정의 입력은 어디에도 남기지 않는다
+  watch(owner, () => { editor.value = sending.value = failed.value = null }, { flush: 'sync' })
   function open(bundle = null) {
-    if (!ready() || saving.state.status === 'saving') return
-    saving.reset()
-    conflict.value = null
-    editor.value = { base: bundle ? { ...bundle } : null, draft: bundleDraft(bundle, items()) }
+    if (!ready() || busy.value || (bundle && store.isPending(bundle))) return
+    editor.value = { base: bundle ? { ...bundle } : null, draft: bundleDraft(bundle, items()), saving: createSaveState(), conflict: null }
   }
   function close() { editor.value = null }
+  function reopen() {
+    if (!failed.value || busy.value || store.isPending(failed.value.base)) return
+    editor.value = failed.value
+    failed.value = null
+  }
+  /** 지운 묶음의 실패 안내는 걷는다. */
+  function forget(id) { if (failed.value?.base?.id === id) failed.value = null }
   async function save() {
-    if (!canSave.value) return
     const current = editor.value
+    if (!canSave.value || busy.value || store.isPending(current.base)) return
     const { base, draft } = current
     const values = { title: draft.title.trim(), purpose: draft.purpose, itemIds: [...draft.itemIds] }
-    conflict.value = null
-    const result = await saving.run(() => (base ? store.update(base, values) : store.create(values).catch(rejectCreate)))
-    if (result.busy) return
-    if (result.ok) { editor.value = null; return }
-    // 계정이 바뀐 결과로는 이전 계정의 입력을 다시 보이지 않는다
-    if (result.error.kind !== 'stale') editor.value ??= current
-    if (result.error.kind === 'conflict') conflict.value = { latest: { ...(result.error.latest ?? base) } }
+    current.conflict = null
+    sending.value = current
+    const result = await current.saving.run(() => (base ? store.update(base, values) : store.create(values).catch(rejectCreate)))
+    // 그사이 계정이 바뀌어 비웠으면 결과를 버린다
+    if (sending.value !== current) return
+    sending.value = null
+    if (result.ok) {
+      if (base) forget(base.id)
+      if (editor.value === current) editor.value = null
+      return
+    }
+    if (result.error.kind === 'conflict') current.conflict = { latest: { ...(result.error.latest ?? base) } }
+    if (editor.value !== current) failed.value = current
   }
   function keepMine() {
-    editor.value.base = { ...conflict.value.latest }
-    conflict.value = null
+    editor.value.base = { ...editor.value.conflict.latest }
+    editor.value.conflict = null
     save()
   }
-  return { editor, conflict, saving, canSave, open, close, save, keepMine }
+  return { editor, failed, busy, canSave, open, close, reopen, forget, save, keepMine }
 }

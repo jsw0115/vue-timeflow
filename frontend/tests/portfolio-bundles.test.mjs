@@ -68,13 +68,21 @@ test('만들기의 409는 개수 상한이라 서버 안내를 보이고 충돌�
   await assert.rejects(Promise.reject(Object.assign(failure(500), { kind: 'server' })).catch(rejectCreate), { kind: 'server' })
 })
 
-/** 응답 시점을 시험이 정하는 저장소로 만든 편집 창 상태. */
-function editing() {
-  const pending = []
-  const send = () => new Promise((resolve, reject) => pending.push({ resolve, reject }))
-  return { ...createBundleEditor({ store: { create: send, update: send }, items: () => items, ready: () => true }), pending }
+const saved = { id: 'y', version: 1, title: '다른 묶음', purpose: '', itemIds: ['b'] }
+/** 실제 기록 저장소(같은 기록의 중복 요청을 막는 track 포함)로 만든 편집 창 상태. 쓰기 요청의 응답 시점은 시험이 정한다. */
+async function editing() {
+  const account = ref('me')
+  const sent = []
+  const request = (path, options) => {
+    if (options?.method) return new Promise((resolve, reject) => sent.push({ method: options.method, resolve, reject }))
+    return Promise.resolve(path.includes('?') ? { items: [saved], total: 1 } : { ...saved, title: '서버 이름', version: 2 })
+  }
+  const store = createFeatureStore({ local: ref([]), request, owner: () => account.value, ...portfolioBundleKind })
+  await settle()
+  const e = createBundleEditor({ store, items: () => items, ready: () => true, owner: () => account.value })
+  return { ...e, store, sent, account, row: () => store.list.value[0] }
 }
-const other = { id: 'y', title: '다른 묶음', purpose: '', itemIds: ['b'] }
+const answer = (id = 'x') => ({ ...saved, id })
 /** 새 묶음을 적고 저장을 보낸 뒤 응답 전에 창을 닫는다. */
 function saveThenClose(e) {
   e.open()
@@ -82,67 +90,134 @@ function saveThenClose(e) {
   const first = e.editor.value
   const done = e.save()
   e.close()
-  assert.equal(e.editor.value, null)
   return { first, done }
 }
 
-test('저장 중에 닫으면 다른 창을 열지 않고, 실패하면 입력을 그대로 둔 창이 다시 열린다', async () => {
-  const e = editing()
+test('닫은 창의 저장이 실패하면 창을 띄우지 않고 남겨 두며, 다시 열면 입력과 실패 안내가 그대로다', async () => {
+  const e = await editing()
   const { first, done } = saveThenClose(e)
-  e.open(other)
-  assert.equal(e.editor.value, null, '저장이 끝나기 전에는 다른 창을 열지 않는다')
-  e.pending[0].reject(failure(500))
+  e.sent[0].reject(failure(500))
   await done
+  assert.equal(e.editor.value, null, '창을 스스로 띄우지 않는다')
+  assert.equal(e.failed.value, first)
+  assert.ok(e.failed.value.saving.state.message)
+  e.reopen()
   assert.equal(e.editor.value, first)
-  assert.equal(first.draft.title, '새 묶음')
-  assert.equal(e.saving.state.status, 'failed')
-  assert.ok(e.saving.state.message)
+  assert.equal(e.editor.value.draft.title, '새 묶음')
+  assert.equal(e.editor.value.saving.state.status, 'failed')
+  assert.equal(e.failed.value, null)
 })
 
-test('닫은 뒤 저장되면 닫힌 채로 두고, 다음 창에는 앞선 저장 상태가 남지 않는다', async () => {
-  const e = editing()
+test('저장이 끝나기 전에는 창을 닫아도 다른 창을 열거나 다시 보내지 않는다(화면을 옮겼다 와도 상태는 하나다)', async () => {
+  const e = await editing()
   const { done } = saveThenClose(e)
-  e.pending[0].resolve({})
+  e.open()
+  e.open(e.row())
+  assert.equal(e.editor.value, null)
+  assert.equal(e.busy.value, true)
+  await e.save()
+  assert.equal(e.sent.length, 1)
+  e.sent[0].resolve(answer())
   await done
   assert.equal(e.editor.value, null)
-  e.open(other)
-  assert.equal(e.editor.value.draft.title, '다른 묶음')
-  assert.equal(e.saving.state.status, 'idle')
+  assert.equal(e.failed.value, null)
+  assert.equal(e.busy.value, false)
 })
 
-test('닫은 수정이 version 충돌이면 비교 화면과 함께 다시 열리고, 계정이 바뀐 결과는 열지 않는다', async () => {
-  const e = editing()
-  e.open(other)
+test('실패 안내는 다른 창을 열어도 남고, 같은 묶음이 저장되거나 지워지면 걷는다', async () => {
+  const e = await editing()
+  e.open(e.row())
+  let done = e.save()
+  e.close()
+  e.sent[0].reject(failure(500))
+  await done
+  e.open()
+  assert.equal(e.editor.value.saving.state.status, 'idle', '새 창에는 앞선 실패가 없다')
+  assert.ok(e.failed.value)
+  e.close()
+  e.forget('other')
+  assert.ok(e.failed.value)
+  e.forget('y')
+  assert.equal(e.failed.value, null)
+
+  e.open(e.row())
+  done = e.save()
+  e.close()
+  e.sent[1].reject(failure(500))
+  await done
+  e.open(e.row())
+  done = e.save()
+  e.sent[2].resolve(answer('y'))
+  await done
+  assert.equal(e.failed.value, null)
+})
+
+test('삭제 요청이 끝나지 않은 묶음은 수정 창을 열거나 다시 열어 저장하지 않는다', async () => {
+  const e = await editing()
+  e.open(e.row())
   const done = e.save()
   e.close()
-  e.pending[0].reject(Object.assign(failure(409), { kind: 'conflict', latest: { ...other, title: '서버 이름' } }))
+  e.sent[0].reject(failure(500))
   await done
-  assert.equal(e.editor.value.base.id, 'y')
-  assert.equal(e.conflict.value.latest.title, '서버 이름')
+  const removing = e.store.remove(e.row())
+  assert.equal(e.store.isPending(saved), true)
+  e.open(e.row())
+  assert.equal(e.editor.value, null)
+  e.reopen()
+  assert.equal(e.editor.value, null)
+  assert.ok(e.failed.value)
+  e.sent[1].resolve(null)
+  await removing
+})
 
-  const gone = editing()
-  const { done: late } = saveThenClose(gone)
-  gone.pending[0].reject(Object.assign(failure(0), { kind: 'stale' }))
-  await late
-  assert.equal(gone.editor.value, null)
+test('닫은 수정이 version 충돌이면 다시 열 때 비교 화면이 함께 온다', async () => {
+  const e = await editing()
+  e.open(e.row())
+  const done = e.save()
+  e.close()
+  e.sent[0].reject(failure(409))
+  await done
+  assert.equal(e.editor.value, null)
+  e.reopen()
+  assert.equal(e.editor.value.conflict.latest.title, '서버 이름')
+  e.keepMine()
+  assert.equal(e.editor.value.base.version, 2)
+  assert.equal(e.editor.value.conflict, null)
+})
+
+test('계정이 바뀌면 열린 창·실패 안내를 비우고, 늦게 온 이전 계정의 결과는 남기지 않는다', async () => {
+  const e = await editing()
+  const { done } = saveThenClose(e)
+  e.account.value = 'you'
+  e.sent[0].reject(failure(500))
+  await done
+  assert.equal(e.editor.value, null)
+  assert.equal(e.failed.value, null)
+  assert.equal(e.busy.value, false)
+
+  await settle()
+  const { done: again } = saveThenClose(e)
+  e.sent[1].reject(failure(500))
+  await again
+  assert.ok(e.failed.value)
+  e.account.value = 'third'
+  assert.equal(e.failed.value, null)
 })
 
 test('만들기의 409는 편집 창에서도 비교 화면을 열지 않는다', async () => {
-  const e = editing()
+  const e = await editing()
   e.open()
   Object.assign(e.editor.value.draft, { title: '새 묶음', itemIds: ['a'] })
   const done = e.save()
-  await e.save()
-  assert.equal(e.pending.length, 1, '저장 중에는 다시 보내지 않는다')
-  e.pending[0].reject(Object.assign(failure(409, '상한'), { kind: 'conflict' }))
+  e.sent[0].reject(failure(409, '상한'))
   await done
-  assert.equal(e.conflict.value, null)
-  assert.equal(e.saving.state.message, '저장하지 못했어요. 상한')
+  assert.equal(e.editor.value.conflict, null)
+  assert.equal(e.editor.value.saving.state.message, '저장하지 못했어요. 상한')
 })
 
 test('항목을 다 불러오기 전에는 편집 창을 열지 않는다', () => {
-  const e = createBundleEditor({ store: {}, items: () => [], ready: () => false })
-  e.open(other)
+  const e = createBundleEditor({ store: {}, items: () => [], ready: () => false, owner: () => 'me' })
+  e.open(saved)
   assert.equal(e.editor.value, null)
 })
 
@@ -179,10 +254,20 @@ test('패널 연결', () => {
   // 편집 창을 닫는 길(×·Esc·배경·취소)은 모두 close를 거친다
   assert.match(panel, /<Modal v-if="editor"[^>]*@close="close">/)
   assert.match(panel, /class="modal-secondary bundle-target" @click="close"/)
-  // 저장 중에는 만들기·수정이 비활성이고, 창을 닫았으면 이유를 알린다
-  assert.equal(panel.match(/:disabled="!ready \|\| busySaving" [^>]*@click="open\(/g)?.length, 2)
-  assert.match(panel, /<p v-if="busySaving && !editor"[^>]*role="status"/)
-  assert.ok('묶음을 저장하는 중이에요.' in EN)
+  // 편집 창 상태는 패널 밖에 하나만 두어 탭·화면을 옮겨도 남는다. 패널이 사라지면 창은 닫는다
+  assert.match(read('src/store/career.js'), /export const bundleEditor = createBundleEditor\(/)
+  assert.doesNotMatch(panel, /createBundleEditor/)
+  assert.match(panel, /onBeforeUnmount\(close\)/)
+  // 저장 중에는 만들기·수정이 비활성이고, 저장·삭제 중인 줄은 수정·삭제가 모두 비활성이다
+  assert.match(panel, /:disabled="!ready \|\| busy" @click="open\(\)"/)
+  assert.match(panel, /:disabled="!ready \|\| busy \|\| bundleStore\.isPending\(bundle\)"[^>]*@click="open\(bundle\)"/)
+  assert.match(panel, /:disabled="!!deleting \|\| bundleStore\.isPending\(bundle\)"[^>]*@click="remove\(/)
+  assert.match(panel, /<p v-if="busy && !editor"[^>]*role="status"/)
+  // 닫은 뒤 실패한 저장은 패널에 묶음 이름과 함께 알리고 다시 열 수 있다
+  assert.match(panel, /<div v-if="failed"[\s\S]*?role="alert"[\s\S]*?tr\('‘\{title\}’ 묶음: \{message\}'[\s\S]*?@click="reopen"/)
+  // 닫은 뒤 누른 버튼이 비활성이라 포커스가 문서로 떨어지면 패널 제목으로 옮긴다
+  assert.match(panel, /document\.activeElement === document\.body\) heading\.value\?\.focus\(\)/)
+  for (const ko of ['묶음을 저장하는 중이에요.', '‘{title}’ 묶음: {message}', '다시 열기']) assert.ok(ko in EN, ko)
   // 항목 수는 영어에서도 무엇의 수인지 알 수 있다("{n}개"의 영어는 숫자만이다)
   assert.match(panel, /tr\('· \{n\}개'/)
   assert.equal(EN['· {n}개'], '· Items: {n}')
