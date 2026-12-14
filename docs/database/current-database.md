@@ -1,6 +1,6 @@
 # 현재 데이터베이스 ERD와 테이블 정의서
 
-작성일 2026-11-22. 수정일 2026-11-28(`user_role` 추가, V14). 상태는 현재 격리 개발 설치의 물리 스키마입니다.
+작성일 2026-11-22. 수정일 2026-12-14(`feature_record` 종류 `CAREER_HISTORY` 설명, 스키마 변경 없음). 이전: 2026-11-28(`user_role` 추가, V14). 상태는 현재 격리 개발 설치의 물리 스키마입니다.
 
 MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 31개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 29개이며, 컬럼 232개와 물리 FK 16개를 확인했습니다. 2026-11-28에 V14로 `user_role`(컬럼 4개, FK 없음)을 더해 32개 테이블이 되었습니다.
 
@@ -149,6 +149,7 @@ erDiagram
 
 - `feature_record`의 PK는 `(owner_id, kind, record_id)`이며 `version`으로 충돌을 검사합니다. `payload`는 LONGTEXT이지만 서비스에서 JSON·종류·허용 필드·크기를 검증합니다. DB JSON 타입이나 FK가 자동으로 내용의 무결성을 보장하는 구조가 아닙니다.
 - 신규 일정·다이어리·메모·업무·WBS·위키·경력·커뮤니티 등의 계약은 [최신 API 상세 명세](../api/frontend-backend-2026-10-10/specification.md)와 `FeatureType`을 따릅니다. 별도의 동명 물리 테이블이 있다고 가정하지 않습니다.
+- `kind`=`CAREER_HISTORY`는 경력 프로젝트를 고치거나 지우기 전 내용입니다(2026-12-14, 스키마 변경 없음). `record_id`는 `경력ID@버전(10자리)`, `payload`는 `careerId`·`action`(updated·deleted)·`sourceVersion`·`snapshot`이며 시각은 행의 `created_at`입니다. 경력마다 최근 20건만 남기고, 서버의 수정·삭제 처리만 만듭니다. 본인이 지울 수 있고, 내 자료 내보내기에는 들어가며 수동 백업에는 들어가지 않습니다. 문서 버전(`DOC_VERSION`)에 복사된 내용은 이력 지우기로 없어지지 않습니다.
 - `feature_member`의 공간과 `feature_record` 부모, 파일의 그룹, WBS·위키 부모와 공유는 서비스에서 같은 소유자·공간·활성 상태를 확인합니다.
 - `users`와 `chat_user`는 인증 어댑터로 연결됩니다. Core 계정 ID의 UUID·ULID 호환과 채팅 V4의 폭 확장을 반영하며, 모든 ID가 무조건 26자리라고 가정하지 않습니다.
 - `task.event_id` 문자열과 `events.id` BIGINT의 차이는 남아 있습니다. 연결 FK를 새로 그리거나 데이터를 강제 변환하지 않습니다.
