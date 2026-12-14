@@ -16,6 +16,7 @@ import {
 import { aiSettings, isFeatureOn } from '../../store/aiSettings'
 import { useCapabilityStatus } from '../../features/integrations/useCapabilityStatus.mjs'
 import HelpPopover from '../../components/HelpPopover.vue'
+import PortfolioBundlePanel from '../../components/PortfolioBundlePanel.vue'
 import PortfolioLinkPanel from '../../components/PortfolioLinkPanel.vue'
 import DocumentVersionPanel from '../../components/DocumentVersionPanel.vue'
 import CareerHistoryPanel from '../../components/CareerHistoryPanel.vue'
@@ -509,6 +510,7 @@ function onVisibilityChange(v) {
   <!-- 포트폴리오 -->
   <template v-else-if="tab === 'portfolio'">
     <!-- 로그인 상태: 계정 포트폴리오의 공개 링크(Q-22). 아래 공개 범위 토글은 로그아웃 상태의 예시에만 쓴다 -->
+    <PortfolioBundlePanel v-if="onServer" :items="portfolio" :items-loaded="portfolioStore.state.loaded" />
     <PortfolioLinkPanel v-if="onServer" :items="portfolio" />
     <section v-else class="card" style="margin-bottom: 16px">
       <div class="head">

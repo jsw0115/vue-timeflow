@@ -48,6 +48,12 @@ export const portfolioKind = {
   toLocal: (row) => ({ ...row, links: row.links ?? [], activityIds: row.activityIds ?? [], updated: String(row.updatedAt ?? '').slice(0, 10).replaceAll('-', '.') }),
 }
 
+/** 목적별 포트폴리오 묶음(PR-26). itemIds의 순서가 보이는 순서다. 로컬 자료가 없어 demoFields는 비교에 쓰이지 않는다. */
+export const portfolioBundleKind = {
+  kind: 'portfolioBundle', path: '/api/work/portfolio-bundles', fields: ['title', 'purpose', 'itemIds'], demoFields: ['title'],
+  toLocal: (row) => ({ ...row, purpose: row.purpose ?? '', itemIds: row.itemIds ?? [] }),
+}
+
 /** 업무 기록 종류. 서버(FeatureInput.validateWork)가 받는 다섯 가지다(PR-10 4단계). */
 export const WORK_TYPES = ['연차', '반차', '외근', '출장', '이직']
 
