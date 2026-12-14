@@ -71,6 +71,11 @@ public class WorkController {
     @DeleteMapping("/work/career/projects/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void careerDelete(@PathVariable String id, @RequestParam long version) { work.delete(CurrentUser.id(), FeatureType.CAREER, id, version); }
+    @GetMapping("/work/career/history")
+    public ApiResponse<?> careerHistory() { return ApiResponse.ok(work.careerHistory(CurrentUser.id())); }
+    @DeleteMapping("/work/career/history/{careerId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void careerHistoryPurge(@PathVariable String careerId) { work.purgeCareerHistory(CurrentUser.id(), careerId); }
     @GetMapping("/work/portfolio")
     public ApiResponse<?> portfolioList(@RequestParam(required=false) String from, @RequestParam(required=false) String to, @RequestParam(required=false) String q, @RequestParam(required=false) String category, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) {
         return ApiResponse.ok(records.list(CurrentUser.id(), FeatureType.PORTFOLIO, from, to, q, category, page, size));

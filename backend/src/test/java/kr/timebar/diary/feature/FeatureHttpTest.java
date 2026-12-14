@@ -256,5 +256,20 @@ class FeatureHttpTest {
         assertEquals(1, store.all(owner, FeatureType.WIKI).size());
         assertEquals(1, store.all(owner, FeatureType.WBS).size());
     }
+    @Test void careerHistoryIsPrivate() throws Exception {
+        String id = mapper.readTree(mvc.perform(post("/api/work/career/projects").contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"이전 제목\",\"role\":\"개발\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/id").asText();
+        mvc.perform(put("/api/work/career/projects/" + id).contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"새 제목\",\"role\":\"개발\",\"version\":1}")).andExpect(status().isOk());
+        mvc.perform(get("/api/work/career/history")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].careerId").value(id)).andExpect(jsonPath("$.data[0].entries[0].snapshot.title").value("이전 제목"));
+        assertTrue(settings.export(owner).containsKey("career_history"));
+        authenticate(other, "USER");
+        mvc.perform(get("/api/work/career/history")).andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(delete("/api/work/career/history/" + id)).andExpect(status().isNotFound());
+        authenticate(owner, "USER");
+        mvc.perform(delete("/api/work/career/history/" + id)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/work/career/history")).andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(get("/api/work/career/projects/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.data.title").value("새 제목"));
+    }
     private void authenticate(String user, String role) { SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(user, "test@example.test", role), null, List.of())); }
 }

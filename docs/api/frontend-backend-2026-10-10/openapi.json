@@ -36162,6 +36162,195 @@
         "x-test-evidence": "verification.md"
       }
     },
+    "/api/work/career/history": {
+      "get": {
+        "operationId": "WorkController_get__api_work_career_history",
+        "tags": [
+          "WorkController"
+        ],
+        "summary": "GET /api/work/career/history",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CareerHistoryGroup"
+                      },
+                      "maxItems": 500,
+                      "description": "내 경력을 고치거나 지우기 직전 내용. 최근에 바뀐 경력이 먼저이고 경력마다 최신순 20건만 남는다. 지워진 경력은 current가 null이다."
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "WorkController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/work/career/history/{careerId}": {
+      "delete": {
+        "operationId": "WorkController_delete__api_work_career_history__careerId_",
+        "tags": [
+          "WorkController"
+        ],
+        "summary": "DELETE /api/work/career/history/{careerId}",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "careerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "본문 없음."
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "WorkController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      }
+    },
     "/api/work/career/projects": {
       "get": {
         "operationId": "WorkController_get__api_work_career_projects",
@@ -56433,6 +56622,69 @@
         ],
         "additionalProperties": false,
         "description": "보통은 버전 정보다. 연결된 버전은 지울 수 없어 broken=true는 예외 상황에서만 보인다."
+      },
+      "CareerHistoryGroup": {
+        "type": "object",
+        "properties": {
+          "careerId": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CAREERResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "지금 경력. 지워진 경력은 null이다."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "updated",
+                    "deleted"
+                  ]
+                },
+                "changedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "snapshot": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": true
+                }
+              },
+              "required": [
+                "version",
+                "action",
+                "changedAt",
+                "snapshot"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "careerId",
+          "current",
+          "entries"
+        ],
+        "additionalProperties": false,
+        "description": "DELETE /api/work/career/history/{careerId}는 그 경력의 이력만 지우고 경력은 그대로 둔다. 본인 이력이 없으면 404."
       },
       "Stats": {
         "type": "object",
