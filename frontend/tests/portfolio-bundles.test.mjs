@@ -286,6 +286,14 @@ test('묶음 줄의 개수와 지운 항목 앞에는 빈칸이 있다', async (
   assert.equal(html.replace(/<[^>]*>/g, ''), '이직용 · 3개 · 지운 항목 1건')
 })
 
+test('편집 창의 입력·버튼은 이 창에서만 44px(--input-height)로 받친다', () => {
+  // 닫기·다시 시도·비교 버튼은 공용 컴포넌트 안에 있어 scoped 규칙이 닿지 않는다. .bundle-pick이 있는 창으로만 좁힌다
+  const panel = read('src/components/PortfolioBundlePanel.vue')
+  assert.match(panel, /\n\.app-dialog:has\(\.bundle-pick\) :is\(button, input:not\(\[type='checkbox'\]\)\) \{ min-height: var\(--input-height\); \}/)
+  assert.match(panel, /\n\.app-dialog:has\(\.bundle-pick\) \.modal-head button \{ min-width: var\(--input-height\); \}/)
+  assert.match(panel, /<fieldset class="bundle-pick">/)
+})
+
 const full = [
   { id: 'a', title: '가', kind: '문서', updated: '2026.12.01', body: '소개 글', role: '백엔드', links: ['https://example.com/a'] },
   { id: 'b', title: '나', kind: '회고', updated: '2026.11.02' },
