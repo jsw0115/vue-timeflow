@@ -21,6 +21,9 @@ public class WorkService {
 
     public Map<String, Object> create(String user, FeatureType type, Map<String, Object> body) {
         var data = FeatureInput.validate(type, body);
+        // shortcut: 세고 나서 넣으므로 동시에 만들면 상한을 넘을 수 있다. 정확한 상한이 필요해지면 계정 단위 잠금을 둔다
+        if (type == FeatureType.PORTFOLIO_BUNDLE && store.ids(user, type).size() >= FeatureInput.PORTFOLIO_BUNDLE_LIMIT)
+            throw new ApiException(ErrorCode.CONFLICT, "묶음은 " + FeatureInput.PORTFOLIO_BUNDLE_LIMIT + "개까지 만들 수 있어요. 쓰지 않는 묶음을 먼저 지워 주세요.");
         parent(user, type, null, data);
         evidence(user, type, data);
         return store.create(user, type, data);
@@ -147,17 +150,23 @@ public class WorkService {
     /**
      * 포트폴리오 근거(PR-26): 이 계정의 커리어 활동·경력만 남긴다. 지워졌거나 다른 계정의 ID는 저장할 때 빼서
      * 지워진 근거가 있어도 수정이 막히지 않고, 다른 계정 기록이 있는지도 드러나지 않는다. 중복 ID는 하나만 남긴다.
+     * 묶음의 항목도 같은 규칙이고 남는 항목이 없으면 거부한다.
      */
     private void evidence(String user, FeatureType type, Map<String, Object> data) {
-        if (type != FeatureType.PORTFOLIO) return;
-        if (data.get("activityIds") instanceof List<?> ids) {
-            var kept = new ArrayList<String>();
-            for (Object id : ids) if (!kept.contains(id.toString()) && store.optional(user, FeatureType.CAREER_ACTIVITY, id.toString()).isPresent()) kept.add(id.toString());
-            data.put("activityIds", kept);
+        if (type == FeatureType.PORTFOLIO_BUNDLE) {
+            var kept = owned(user, FeatureType.PORTFOLIO, (List<?>) data.get("itemIds"));
+            if (kept.isEmpty()) FeatureInput.fail("담을 포트폴리오 항목을 골라 주세요.");
+            data.put("itemIds", kept);
         }
+        if (type != FeatureType.PORTFOLIO) return;
+        if (data.get("activityIds") instanceof List<?> ids) data.put("activityIds", owned(user, FeatureType.CAREER_ACTIVITY, ids));
         String experience = FeatureInput.text(data, "experienceId").trim();
         if (experience.isEmpty() || store.optional(user, FeatureType.CAREER, experience).isEmpty()) data.remove("experienceId");
         else data.put("experienceId", experience);
+    }
+
+    private List<String> owned(String user, FeatureType type, List<?> ids) {
+        return ids.stream().map(Object::toString).distinct().filter(id -> store.optional(user, type, id).isPresent()).toList();
     }
 
     private void parent(String user, FeatureType type, String id, Map<String, Object> data) {
