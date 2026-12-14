@@ -14,7 +14,10 @@
 | ↳ `frontend`: `node scripts/frontend-api-contract.mjs --check` | 0 | 337 operations, 224 schemas | PASS |
 | ↳ `.`: `python3 scripts/docs/verify_documentation.py` | 0 | - | PASS |
 | ↳ `.`: `python3 -B scripts/verify_agent_kit.py` | 0 | - | PASS |
-| 브라우저 확인 스크립트 3개(이번 실행) | 0 | 아래 표. 처음 실행의 종료 코드 1은 스크립트 시험 자료가 서버 한도(성과 한 줄 200자, 고용 형태 값)를 넘은 것으로 고쳐 다시 실행 | PASS |
+| 브라우저 확인 스크립트 3개(첫 확인, cfd1dfe) | 0 | 아래 표. 처음 실행의 종료 코드 1은 스크립트 시험 자료가 서버 한도(성과 한 줄 200자, 고용 형태 값)를 넘은 것으로 고쳐 다시 실행 | PASS |
+| `node fix.mjs before`(최종 검토 수정 전 화면 코드) | 0 | 아래 표의 '처음' 값(안내 화면 밖, 포커스 `body`) | PASS(재현) |
+| `node fix.mjs after`(4e3c49b의 화면 코드) | 마지막 실행은 출력을 걸러 종료 코드 미기록 | 끝까지 실행돼 `results-after.json` 기록. 아래 표의 '수정 뒤' 값 | PASS |
+| `docker compose -f infra/chat/compose.yml up -d --wait` → 확인 뒤 `stop` | 미기록(출력으로 Healthy·Stopped 확인) | - | PASS |
 
 `TimerRecordingTest`의 실패는 이 기능 전부터 있던 간헐 실패다(base 3f1dc81에서도 실패한 적이 있다. 이번에는 base를 다시 돌리지 않았다). 최종 검토 수정은 백엔드를 바꾸지 않았다.
 
