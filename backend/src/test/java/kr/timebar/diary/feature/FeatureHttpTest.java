@@ -272,5 +272,39 @@ class FeatureHttpTest {
         mvc.perform(get("/api/work/career/history")).andExpect(jsonPath("$.data").isEmpty());
         mvc.perform(get("/api/work/career/projects/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.data.title").value("새 제목"));
     }
+    /** PR-26: 묶음은 본인만 읽고 고치고 지우며, 묶음 이름·메모는 공개 화면에 나가지 않는다. */
+    @Test void portfolioBundlesArePrivate() throws Exception {
+        var a = work.create(owner, FeatureType.PORTFOLIO, Map.of("title", "항목 A", "kind", "사례"));
+        var b = work.create(owner, FeatureType.PORTFOLIO, Map.of("title", "항목 B", "kind", "사례"));
+        var ids = List.of(b.get("id"), a.get("id"));
+        String body = mapper.writeValueAsString(Map.of("title", "비밀묶음이름", "purpose", "비밀묶음메모", "itemIds", ids));
+        String id = mapper.readTree(mvc.perform(post("/api/work/portfolio-bundles").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/id").asText();
+        mvc.perform(get("/api/work/portfolio-bundles")).andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].id").value(id));
+        assertTrue(settings.export(owner).containsKey("portfolio_bundle"));
+
+        authenticate(other, "USER");
+        mvc.perform(get("/api/work/portfolio-bundles/" + id)).andExpect(status().isNotFound());
+        mvc.perform(put("/api/work/portfolio-bundles/" + id).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("title", "남의 것", "itemIds", ids, "version", 1)))).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/work/portfolio-bundles/" + id).param("version", "1")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/work/portfolio-bundles")).andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(0));
+        mvc.perform(post("/api/work/portfolio-bundles").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
+
+        // 같은 경로가 본인에게는 열려야 위의 404가 소유권 때문임이 확인된다
+        authenticate(owner, "USER");
+        var stored = mapper.readTree(mvc.perform(get("/api/work/portfolio-bundles/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.data.title").value("비밀묶음이름"))
+                .andReturn().getResponse().getContentAsString()).at("/data/itemIds");
+        assertEquals(mapper.valueToTree(ids), stored);
+        mvc.perform(put("/api/work/portfolio-bundles/" + id).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("title", "비밀묶음이름", "purpose", "비밀묶음메모", "itemIds", ids, "version", 1)))).andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(2));
+        String token = mapper.readTree(mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("itemIds", stored))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/token").asText();
+        SecurityContextHolder.clearContext();
+        String shown = mvc.perform(get("/api/public/portfolios/" + token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].title").value("항목 B")).andExpect(jsonPath("$.data.items[1].title").value("항목 A"))
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertFalse(shown.contains("비밀묶음이름") || shown.contains("비밀묶음메모"));
+        authenticate(owner, "USER");
+        mvc.perform(delete("/api/work/portfolio-bundles/" + id).param("version", "2")).andExpect(status().isNoContent());
+    }
     private void authenticate(String user, String role) { SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(user, "test@example.test", role), null, List.of())); }
 }

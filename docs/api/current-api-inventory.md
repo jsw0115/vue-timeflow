@@ -2,7 +2,7 @@
 
 기준 2026-10-10. 생성 명령: frontend에서 npm run docs:api. 현재 컨트롤러의 단일 문자열 매핑 형식에 한정된 생성기입니다.
 
-총 335개. 기존 지정 계약 검증 10, 서비스 연결 312, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
+총 342개. 기존 지정 계약 검증 10, 서비스 연결 319, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
 
 | 상태 | 의미 |
 |---|---|
@@ -349,8 +349,15 @@ ChatController의 19개 경로는 CHAT_ENABLED=true일 때 등록됩니다. [채
 | POST | /api/work/career/projects | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
 | PUT | /api/work/career/projects/{id} | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
 | DELETE | /api/work/career/projects/{id} | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
+| GET | /api/work/career/history | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
+| DELETE | /api/work/career/history/{careerId} | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
 | GET | /api/work/portfolio | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
 | GET | /api/work/portfolio/{id} | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
 | POST | /api/work/portfolio | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
 | PUT | /api/work/portfolio/{id} | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
 | DELETE | /api/work/portfolio/{id} | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
+| GET | /api/work/portfolio-bundles | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
+| GET | /api/work/portfolio-bundles/{id} | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
+| POST | /api/work/portfolio-bundles | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
+| PUT | /api/work/portfolio-bundles/{id} | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |
+| DELETE | /api/work/portfolio-bundles/{id} | 서비스 연결 · 검증 범위 별도 | JWT | WorkController |

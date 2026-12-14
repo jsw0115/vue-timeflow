@@ -90,4 +90,18 @@ public class WorkController {
     @DeleteMapping("/work/portfolio/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void portfolioDelete(@PathVariable String id, @RequestParam long version) { work.delete(CurrentUser.id(), FeatureType.PORTFOLIO, id, version); }
+    @GetMapping("/work/portfolio-bundles")
+    public ApiResponse<?> portfolioBundleList(@RequestParam(required=false) String from, @RequestParam(required=false) String to, @RequestParam(required=false) String q, @RequestParam(required=false) String category, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) {
+        return ApiResponse.ok(records.list(CurrentUser.id(), FeatureType.PORTFOLIO_BUNDLE, from, to, q, category, page, size));
+    }
+    @GetMapping("/work/portfolio-bundles/{id}")
+    public ApiResponse<?> portfolioBundleGet(@PathVariable String id) { return ApiResponse.ok(records.get(CurrentUser.id(), FeatureType.PORTFOLIO_BUNDLE, id)); }
+    @PostMapping("/work/portfolio-bundles")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<?> portfolioBundleCreate(@RequestBody Map<String,Object> body) { return ApiResponse.ok(work.create(CurrentUser.id(), FeatureType.PORTFOLIO_BUNDLE, body)); }
+    @PutMapping("/work/portfolio-bundles/{id}")
+    public ApiResponse<?> portfolioBundleUpdate(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(work.update(CurrentUser.id(), FeatureType.PORTFOLIO_BUNDLE, id, body)); }
+    @DeleteMapping("/work/portfolio-bundles/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void portfolioBundleDelete(@PathVariable String id, @RequestParam long version) { work.delete(CurrentUser.id(), FeatureType.PORTFOLIO_BUNDLE, id, version); }
 }
