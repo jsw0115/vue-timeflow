@@ -68,6 +68,12 @@ class PortfolioBundleTest {
         var body = Map.<String, Object>of("title", "묶음", "itemIds", List.of(b, a), "version", 1);
         assertEquals(List.of(b), work.update(owner, FeatureType.PORTFOLIO_BUNDLE, id, body).get("itemIds"));
         assertError(ErrorCode.CONFLICT, () -> work.update(owner, FeatureType.PORTFOLIO_BUNDLE, id, body));
+
+        var nothingLeft = Map.<String, Object>of("title", "바꾼 이름", "itemIds", List.of(a), "version", 2);
+        assertError(ErrorCode.VALIDATION_FAILED, () -> work.update(owner, FeatureType.PORTFOLIO_BUNDLE, id, nothingLeft));
+        var kept = store.get(owner, FeatureType.PORTFOLIO_BUNDLE, id);
+        assertEquals(List.of(b), kept.get("itemIds"));
+        assertEquals("묶음", kept.get("title"));
     }
 
     @Test void otherAccountCannotReadOrChange() {

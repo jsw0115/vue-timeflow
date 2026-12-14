@@ -72,7 +72,7 @@ test('만들기의 409는 개수 상한이라 서버 안내를 보이고 충돌�
 
 const saved = { id: 'y', version: 1, title: '다른 묶음', purpose: '', itemIds: ['b'] }
 /** 실제 기록 저장소(같은 기록의 중복 요청을 막는 track 포함)로 만든 편집 창 상태. 쓰기 요청의 응답 시점은 시험이 정한다. */
-async function editing() {
+async function editing(list = ref(items)) {
   const account = ref('me')
   const sent = []
   const request = (path, options) => {
@@ -81,7 +81,7 @@ async function editing() {
   }
   const store = createFeatureStore({ local: ref([]), request, owner: () => account.value, ...portfolioBundleKind })
   await settle()
-  const e = createBundleEditor({ store, items: () => items, ready: () => true, owner: () => account.value })
+  const e = createBundleEditor({ store, items: () => list.value, ready: () => true, owner: () => account.value })
   return { ...e, store, sent, account, row: () => store.list.value[0] }
 }
 const answer = (id = 'x') => ({ ...saved, id })
@@ -204,6 +204,52 @@ test('계정이 바뀌면 열린 창·실패 안내를 비우고, 늦게 온 이
   assert.ok(e.failed.value)
   e.account.value = 'third'
   assert.equal(e.failed.value, null)
+})
+
+test('실패로 남은 사이 지운 항목은 다시 연 입력에서 빠지고, 다 지워졌으면 저장할 수 없다', async () => {
+  const list = ref(items)
+  const e = await editing(list)
+  const fail = async () => {
+    e.open()
+    Object.assign(e.editor.value.draft, { title: '새 묶음', itemIds: ['a', 'b', 'c'] })
+    const done = e.save()
+    e.close()
+    e.sent.at(-1).reject(failure(500))
+    await done
+  }
+  await fail()
+  list.value = [items[0], items[2]]
+  e.reopen()
+  assert.deepEqual(e.editor.value.draft.itemIds, ['a', 'c'])
+  assert.equal(e.canSave.value, true)
+
+  e.close()
+  list.value = items
+  await fail()
+  list.value = []
+  e.reopen()
+  assert.deepEqual(e.editor.value.draft.itemIds, [])
+  assert.equal(e.canSave.value, false)
+})
+
+test('창이 열려 있는 동안 지워진 항목도 입력에서 빠진다(순서 자리와 개수가 어긋나지 않는다)', async () => {
+  const list = ref(items)
+  const e = await editing(list)
+  e.open()
+  Object.assign(e.editor.value.draft, { title: '새 묶음', itemIds: ['a', 'b', 'c'] })
+  list.value = [items[0], items[2]]
+  assert.deepEqual(e.editor.value.draft.itemIds, ['a', 'c'])
+  list.value = []
+  assert.equal(e.canSave.value, false)
+})
+
+test('내보내기 안내의 낭독 영역은 비어 있을 때도 화면에 있고, 빈 배지는 그리지 않는다', async () => {
+  const template = read('src/views/work/CareerDocsView.vue').match(/^.*tr\(exportNotice\).*$/m)[0]
+  const render = (exportNotice) => renderToString(createSSRApp({ template, setup: () => ({ exportNotice, tr: (text) => text }) }))
+  const empty = await render('')
+  assert.match(empty, /role="status"/)
+  assert.doesNotMatch(empty, /badge/)
+  assert.match(await render('안내'), /role="status"[^>]*><p class="badge ok"[^>]*>안내<\/p>/)
 })
 
 test('만들기의 409는 편집 창에서도 비교 화면을 열지 않는다', async () => {

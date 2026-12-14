@@ -413,7 +413,8 @@ function onVisibilityChange(v) {
     <button class="review" style="margin: 0" @click="exportDoc('pdf')">{{ tr('PDF 내보내기') }}</button>
     <button class="review" style="margin: 0" @click="exportDoc('word')">{{ tr('Word 내보내기') }}</button>
   </div>
-  <p v-if="exportNotice" class="badge ok" role="status" style="display: inline-block; margin-bottom: 12px">{{ tr(exportNotice) }}</p>
+  <!-- 낭독 영역은 늘 두고 글만 바꾼다. 영역이 글과 함께 생기면 화면 낭독기가 건너뛴다 -->
+  <div role="status"><p v-if="exportNotice" class="badge ok" style="display: inline-block; margin-bottom: 12px">{{ tr(exportNotice) }}</p></div>
 
   <div class="tabs" style="width: fit-content; margin-bottom: 16px">
     <button v-for="t in TABS" :key="t.id" :class="{ selected: tab === t.id }" @click="tab = t.id">{{ tr(t.label) }}</button>

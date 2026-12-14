@@ -81,6 +81,10 @@ export function createBundleEditor({ store, items, ready, owner }) {
   const canSave = computed(() => ready() && !!editor.value?.draft.title.trim() && editor.value.draft.itemIds.length > 0 && editor.value.draft.itemIds.length <= MAX_BUNDLE_ITEMS)
   // 이전 계정의 입력은 어디에도 남기지 않는다
   watch(owner, () => { editor.value = sending.value = failed.value = null }, { flush: 'sync' })
+  // 창의 입력은 남아 있는 항목만 담는다(열려 있는 창·다시 연 실패 입력). 지운 ID가 남으면 순서 자리·개수·저장 가능이 어긋난다
+  watch([editor, () => items().map((item) => item.id).join()], () => {
+    if (editor.value && ready()) editor.value.draft.itemIds = bundleItems(editor.value.draft, items()).map((item) => item.id)
+  }, { flush: 'sync' })
   function open(bundle = null) {
     if (!ready() || busy.value || (bundle && store.isPending(bundle))) return
     editor.value = { base: bundle ? { ...bundle } : null, draft: bundleDraft(bundle, items()), saving: createSaveState(), conflict: null }
