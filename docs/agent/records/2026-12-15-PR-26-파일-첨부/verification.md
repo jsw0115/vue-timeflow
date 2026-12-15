@@ -29,7 +29,10 @@
 | `python3 -B scripts/verify_agent_kit.py`(작업 3) | `PASS: Codex 스킬 11종, 필수 문서·로컬 링크·Python 구문 및 고유 49/28/33 항목 확인` | PASS |
 | `python3 -B scripts/verify_agent_kit.py`(이 기록에서 실행, 문서 수정 뒤) | 종료 코드 0, 같은 PASS 문구 | PASS |
 | `python3 scripts/docs/build_current_database.py --check`(이 기록에서 실행) | `a0113f5` 위 작업 트리와 병합 직후 `9f18100`의 작업 트리 모두 종료 코드 1, "DB 마이그레이션 소스가 달라졌습니다. 격리 DB 갱신 후 다시 캡처하세요." 이 PR 이전부터 있던 실패이고 `current-database.md`는 손으로 고침 | REVIEW |
-| `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`(PR 직전 전체 검증) | 실행하지 않음 | NOT_RUN |
+| `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`(HEAD `fc76bd9`, 통제 담당 실행) | backend `./gradlew test --console=plain --rerun-tasks` 종료 코드 1, 430개 중 1개 실패 = `TimerRecordingTest.serverInstantsAreMillisecondsSoTargetEndIsExact`. 같은 시험이 main(`9f18100`, 임시 워크트리, `--rerun-tasks`)에서도 409개 중 1개 실패로 재현되어 이 PR과 무관한 기존 실패다. frontend `node --test --test-concurrency=1 tests/*.test.mjs` 543/543(종료 0), `npm run build:web`, `node scripts/frontend-api-contract.mjs --check`, `python3 scripts/docs/verify_documentation.py`, `python3 -B scripts/verify_agent_kit.py` 모두 통과 | FAIL(`verify.sh` 전체 종료 코드는 기존 간헐 실패 때문. REVIEW: 이 PR과 무관, 고쳐진 것이 아님)·나머지 PASS |
+| `cd frontend && node scripts/api-inventory.mjs --check`(`fc76bd9`, 통제 담당 실행) | `API inventory verified: 349 routes` | PASS |
+| 전체 브랜치 최종 검토(opus, 12커밋) | 판정 "고친 뒤 병합", Critical 0, Important 1(서버 400 문구 두 개의 영어 번역 누락)·Minor 5 → 최종 검토 수정 커밋에서 반영. 수정분의 범위 재검토 결과는 PR 본문에 적는다 | REVIEW |
+| 최종 검토 수정 후: `node --test --test-concurrency=1 tests/*.test.mjs`·`npm run build:web`·`./gradlew compileJava`(주석만 바꿈)·`verify_documentation.py`·`verify_agent_kit.py` | 543/543 통과(번역 시험 목록에 두 문구를 먼저 넣어 `portfolio-attachments.test.mjs` 1건 실패를 확인한 뒤 사전을 더해 통과), 빌드 성공, `BUILD SUCCESSFUL`, 문서 검사 `"errors": []`·종료 코드 0, 에이전트 키트 종료 코드 0. 백엔드 전체 시험은 로직을 바꾸지 않아 다시 돌리지 않음 | PASS |
 | 전체 diff 최종 검토 | 실행하지 않음(작업별 검토만 함, 수정 묶음의 재검토는 최종 검토에 합치기로 함) | NOT_RUN |
 
 ## 실서버(MySQL 8.4, 통제 담당 실행)
@@ -75,7 +78,7 @@
 - 공개 접근: 공유한 파일만, 링크가 열리는 조건(닫힘·만료·링크에 없는 항목은 404)과 같음. 시험 `PortfolioAttachmentPublicTest`(404 본문 동일 단언 포함), 실서버.
 - 비밀번호 링크: GET 404, POST만, 틀린 횟수는 `unlock`과 합산되어 10번 뒤 403. `PortfolioAttachmentPasswordProxyTest`가 프록시에서 롤백되지 않고 커밋됨을 확인.
 - 응답 헤더·콘텐츠 스니핑·저장 XSS: 5개 헤더를 실서버에서 확인. PDF 안의 스크립트는 해석하지 않고 열기는 사용자 기기의 뷰어가 맡는다(문서에 한계로 적음).
-- 자원 고갈: 계정 합계는 세고 나서 넣는 방식이라 동시 업로드면 상한을 조금 넘을 수 있다(코드의 `shortcut:` 주석). 시험하지 않음(NOT_RUN).
+- 자원 고갈: 계정 합계는 세고 나서 넣는 방식이라 합계 50 MiB는 다른 항목에 동시에 올리면 최대 5 MiB × (동시 요청 수 − 1)까지 넘을 수 있다(항목당 5개 상한은 항목 행 잠금으로 동시 업로드에도 지켜진다)(코드의 `shortcut:` 주석). 시험하지 않음(NOT_RUN).
 - SW 49·웹 28·OWASP의 나머지 항목은 이번에 점검하지 않았다(N/A 판정이 아니라 NOT_RUN).
 
 ## 남은 위험과 승인 필요
@@ -83,5 +86,5 @@
 - 백엔드 간헐 실패 1건(`TimerRecordingTest.serverInstantsAreMillisecondsSoTargetEndIsExact`), 고쳐지지 않았다.
 - `build_current_database.py --check` 기존 실패와 `current-database.md`의 손 편집.
 - Chromium 밖의 브라우저·화면 낭독기·키보드만의 삭제·가득 찬 상태 안내 미확인, IMP-032의 Minor.
-- 계정 합계 50 MiB는 동시 업로드에서 조금 넘을 수 있다.
+- 계정 합계 50 MiB는 다른 항목에 동시에 올리면 최대 5 MiB × (동시 요청 수 − 1)까지 넘을 수 있다(항목당 5개 상한은 항목 행 잠금으로 동시 업로드에도 지켜진다).
 - 운영 MySQL·배포·병합 미확인. 푸시·PR은 승인된 범위 안에서 통제 담당이 한다.

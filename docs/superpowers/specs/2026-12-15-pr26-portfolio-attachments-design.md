@@ -62,7 +62,7 @@
 2. 크기 1바이트~5 MiB(5 242 880). 0바이트와 초과는 400. 전역 multipart 한도(10 MB)는 그대로 두고 그 안쪽에서 5 MiB로 거른다.
 3. 이름: 경로 구분자(`\` `/`)·줄바꿈·제어 문자는 `_`로 바꾸고, 앞뒤 공백과 점만 남는 이름·빈 이름·200자 초과는 400(잘라서 확장자를 잃는 일을 막는다). 확장자는 `pdf`·`png`·`jpg`·`jpeg`·`webp`(대소문자 무시)만 허용한다.
 4. 내용: 처음 몇 바이트로 형식을 정한다. PDF `%PDF-`, PNG `89 50 4E 47 0D 0A 1A 0A`, JPEG `FF D8 FF`, WebP `RIFF`(0~3) + `WEBP`(8~11). 어느 것도 아니면 400. **확장자의 형식과 내용으로 정한 형식이 다르면 400**(PNG 내용에 `.pdf` 이름 등). 클라이언트가 보낸 `Content-Type`은 보지 않는다. 저장하는 `media_type`은 내용으로 정한 값이다.
-5. 개수: 항목당 5개, 넘으면 409 "항목마다 파일을 5개까지 붙일 수 있어요". 계정 합계 50 MiB, 넘으면 409. 세고 나서 넣으므로 동시에 올리면 조금 넘을 수 있다(`shortcut:` 주석, 계정 단위 잠금은 필요해질 때).
+5. 개수: 항목당 5개, 넘으면 409 "항목마다 파일을 5개까지 붙일 수 있어요". 계정 합계 50 MiB, 넘으면 409. 세고 나서 넣으므로 다른 항목에 동시에 올리면 최대 5 MiB × (동시 요청 수 − 1)까지 넘을 수 있다(항목당 5개 상한은 항목 행 잠금으로 동시 업로드에도 지켜진다)(`shortcut:` 주석, 계정 단위 잠금은 필요해질 때).
 
 내려받기(내 파일·공개 모두)는 `Content-Type: application/octet-stream`, `Content-Disposition: attachment`(파일 이름은 UTF-8 `filename*`), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: no-store`. 이름은 `ContentDisposition` 빌더로 만들어 헤더 주입을 막는다. 화면에는 이름을 글자로만 보인다(`v-html` 없음).
 

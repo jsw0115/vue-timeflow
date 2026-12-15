@@ -46,7 +46,7 @@ public class PortfolioAttachmentService {
         if (bytes.length < 1 || bytes.length > MAX_BYTES) FeatureInput.fail("파일은 1바이트~5 MiB까지 올릴 수 있어요.");
         String name = cleanName(originalName);
         String mediaType = mediaType(name, bytes);
-        // shortcut: 세고 나서 넣으므로 동시에 올리면 상한을 조금 넘을 수 있다. 정확한 상한이 필요해지면 계정 단위 잠금을 둔다
+        // shortcut: 합계는 세고 나서 넣으므로 다른 항목에 동시에 올리면 최대 5 MiB × (동시 요청 수 − 1)까지 넘을 수 있다(항목당 5개 상한은 항목 행 잠금으로 동시 업로드에도 지켜진다), 정확한 상한이 필요해지면 계정 단위 잠금을 둔다
         if (jdbc.queryForObject("SELECT COUNT(*) FROM portfolio_attachment WHERE owner_id=? AND portfolio_id=?", Integer.class, owner, itemId) >= MAX_PER_ITEM)
             throw new ApiException(ErrorCode.CONFLICT, "항목마다 파일을 5개까지 붙일 수 있어요. 쓰지 않는 파일을 먼저 지워 주세요.");
         long used = jdbc.queryForObject("SELECT COALESCE(SUM(size_bytes),0) FROM portfolio_attachment WHERE owner_id=?", Long.class, owner);

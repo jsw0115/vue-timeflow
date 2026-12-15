@@ -15,4 +15,4 @@
 - [x] 테스트/실제 증빙 기록 — verification.md, 07 RUN-307
 - [x] 기존 사용자 변경 보존, 자체 변경만 커밋 — `graphify-out/`·`screenshots/`는 건드리지 않음
 - [x] 중단·재개를 위한 마지막 결과와 다음 작업 기록 — context-notes.md
-- [ ] 전체 diff 최종 검토, `verify.sh`, 푸시, PR 생성 — 최종 검토·`verify.sh`는 이 기록 시점에 실행하지 않음(NOT_RUN). 푸시·PR은 사용자 요청에 따라 통제 담당이 한다
+- [x] 전체 diff 최종 검토(opus, 12커밋: 고친 뒤 병합, Critical 0·Important 1·Minor 5 → 반영), `verify.sh`(`fc76bd9`: 백엔드는 기존 간헐 실패 1건으로 종료 코드 1, main에서도 재현, 나머지 통과) — 완료. 푸시·PR 생성은 사용자 요청에 따라 통제 담당이 한다(NOT_RUN)

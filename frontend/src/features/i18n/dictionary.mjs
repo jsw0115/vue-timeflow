@@ -3293,6 +3293,8 @@ export const EN = {
   "비밀번호가 맞지 않아요. 다시 넣어 주세요.": "Wrong password. Try again.",
   "비밀번호가 바뀌었을 수 있어요. 페이지를 새로 고쳐 다시 열어 주세요.": "The password may have changed. Reload the page and open it again.",
   "받는 중…": "Downloading…",
+  "파일 이름의 확장자와 내용의 형식이 달라요.": "The file extension doesn't match the file's actual format.",
+  "파일 이름은 1~200자로 써 주세요. 점만으로 된 이름은 쓸 수 없어요.": "Use a file name of 1 to 200 characters. A name made only of dots isn't allowed.",
   "비밀번호를 여러 번 틀려 이 링크를 잠갔어요. 링크를 보낸 사람에게 새 링크를 받아 주세요.": "Too many wrong passwords, so this link is locked. Ask the sender for a new link.",
   "포트폴리오를 열지 못했어요. 잠시 뒤 다시 시도해 주세요.": "Couldn't open the portfolio. Try again in a moment.",
   "약관/정책 뷰어": "Terms & policies",
