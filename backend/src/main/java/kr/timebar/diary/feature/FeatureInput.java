@@ -18,6 +18,8 @@ public final class FeatureInput {
     private static final Set<String> LONG_TEXTS = Set.of("body", "handover", "problem", "process", "outcome", "contribution", "duties", "motivation", "competency", "problemSolving", "collaboration", "growth");
     /** 포트폴리오 항목 하나에 이을 수 있는 커리어 활동 수. 원문에 없는 제안값이다. */
     public static final int PORTFOLIO_ACTIVITY_LIMIT = 20;
+    /** 포트폴리오 묶음 하나의 항목 수와 계정당 묶음 수(PR-26). 원문에 없는 제안값이다. */
+    public static final int PORTFOLIO_BUNDLE_ITEM_LIMIT = 50, PORTFOLIO_BUNDLE_LIMIT = 20;
     private static final Set<String> DATES = Set.of("date", "startDate", "endDate", "from", "to", "deadline", "appliedDate", "interviewDate");
     /** 커리어 활동 유형. 회사 업무·인턴·아르바이트·프리랜서·개인 프로젝트·학습·커뮤니티 활동(docs/design 04 FD-85). */
     public static final List<String> ACTIVITY_TYPES = List.of("work", "intern", "part-time", "freelance", "project", "study", "community");
@@ -68,6 +70,10 @@ public final class FeatureInput {
         if (body.get("notifyDays") instanceof List<?> days) for (Object day : days) number(Map.of("day", day), "day", 0, 365, true);
         switch (type) {
             case PORTFOLIO_LINK -> { if (((List<?>)body.get("itemIds")).isEmpty() || ((List<?>)body.get("itemIds")).stream().anyMatch(value -> !(value instanceof String s) || s.isBlank() || s.length() > 100)) fail("선택한 포트폴리오 ID가 필요합니다."); }
+            case PORTFOLIO_BUNDLE -> {
+                List<?> ids = (List<?>) body.get("itemIds");
+                if (ids.isEmpty() || ids.size() > PORTFOLIO_BUNDLE_ITEM_LIMIT || ids.stream().anyMatch(value -> !(value instanceof String s) || s.isBlank() || s.length() > 100)) fail("담을 항목은 1~" + PORTFOLIO_BUNDLE_ITEM_LIMIT + "개의 포트폴리오 ID여야 합니다.");
+            }
             case SCHEDULE -> {
                 LocalDateTime start = date(text(body, "startDate")).atTime(time(text(body, "startTime")));
                 LocalDateTime end = date(text(body, "endDate")).atTime(time(text(body, "endTime")));

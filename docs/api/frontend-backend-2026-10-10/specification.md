@@ -3931,6 +3931,75 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/work/portfolio-bundles
+
+인증은 JWT이며 소스는 WorkController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | from | String | 아니오 | 없음 |
+| query | to | String | 아니오 | 없음 |
+| query | q | String | 아니오 | 없음 |
+| query | category | String | 아니오 | 없음 |
+| query | page | int | 아니오 | 0 |
+| query | size | int | 아니오 | 20 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/work/portfolio-bundles
+
+인증은 JWT이며 소스는 WorkController.java다. 성공 HTTP는 201다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| title | string | 예 | 길이 ≤ 200 |
+| purpose | string 또는 null | 아니오 | 기능 규약 참조 |
+| itemIds | array | 예 | 기능 규약 참조 |
+
+목적별 포트폴리오 묶음(PR-26). title은 묶음 이름, purpose는 메모, itemIds는 담을 본인 포트폴리오 항목 1~50개를 보일 순서대로 보낸다. 지워졌거나 다른 계정의 항목 ID는 오류 없이 저장에서 빠지고, 남는 항목이 없으면 400. 계정마다 20개까지(넘으면 409). 묶음 이름과 메모는 공개 화면에 나가지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/work/portfolio-bundles/{id}
+
+인증은 JWT이며 소스는 WorkController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| query | version | long | 예 | 없음 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/work/portfolio-bundles/{id}
+
+인증은 JWT이며 소스는 WorkController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/work/portfolio-bundles/{id}
+
+인증은 JWT이며 소스는 WorkController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| title | string | 예 | 길이 ≤ 200 |
+| purpose | string 또는 null | 아니오 | 기능 규약 참조 |
+| itemIds | array | 예 | 기능 규약 참조 |
+| version | integer | 예 | 최소 1 |
+
+목적별 포트폴리오 묶음(PR-26). title은 묶음 이름, purpose는 메모, itemIds는 담을 본인 포트폴리오 항목 1~50개를 보일 순서대로 보낸다. 지워졌거나 다른 계정의 항목 ID는 오류 없이 저장에서 빠지고, 남는 항목이 없으면 400. 계정마다 20개까지(넘으면 409). 묶음 이름과 메모는 공개 화면에 나가지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/work/portfolio-links
 
 인증은 JWT이며 소스는 PortfolioLinkController.java다. 성공 HTTP는 200다.

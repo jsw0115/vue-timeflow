@@ -5,8 +5,9 @@ import { useRouter } from 'vue-router'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { tr } from '../store/locale'
 import { DEFAULT_LINK_DAYS, LINK_DAYS, PASSWORD_MAX, PASSWORD_MIN, SCOPES, createPortfolioLinkClient, expiryText, linkErrorText, publicPagePath, scopeLabel } from '../features/career/portfolioLinks.mjs'
+import { bundleItems } from '../features/career/portfolioBundles.mjs'
 
-const props = defineProps({ items: { type: Array, default: () => [] } })
+const props = defineProps({ items: { type: Array, default: () => [] }, bundles: { type: Array, default: () => [] } })
 const router = useRouter()
 const client = createPortfolioLinkClient(apiRequest)
 const selected = ref([])
@@ -30,6 +31,15 @@ async function load() {
 }
 onMounted(load)
 function toggle(id) { selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id] }
+const bundleNotice = ref('')
+// 묶음은 체크를 바꾸기만 한다(더하지 않음). 없는 ID가 섞이면 링크 만들기가 404라 남은 항목만 고른다
+function pickBundle(event) {
+  const bundle = props.bundles.find((b) => b.id === event.target.value)
+  if (!bundle) return
+  const ids = bundleItems(bundle, props.items).map((item) => item.id)
+  bundleNotice.value = ids.length ? '' : '이 묶음에 남아 있는 항목이 없어요.'
+  if (ids.length) selected.value = ids
+}
 async function create() {
   if (!canCreate.value) return
   busy.value = true; message.value = ''; created.value = null
@@ -57,6 +67,14 @@ async function copy(text) {
 
     <fieldset class="portfolio-pick">
       <legend>{{ tr('공개할 항목') }}</legend>
+      <label v-if="bundles.length" class="portfolio-from-bundle">{{ tr('묶음에서 고르기') }}
+        <!-- 상자는 떠날 때 비운다. 닫힌 상자에서 방향키마다 change가 나는 브라우저는 바로 비우면 첫 묶음만 고를 수 있다 -->
+        <select @change="pickBundle" @blur="$event.target.value = ''">
+          <option value="">{{ tr('선택 안 함') }}</option>
+          <option v-for="b in bundles" :key="b.id" :value="b.id">{{ b.title }}</option>
+        </select>
+      </label>
+      <p v-if="bundles.length" class="input-field-help" role="status">{{ bundleNotice && tr(bundleNotice) }}</p>
       <label v-for="item in items" :key="item.id" class="portfolio-check"><input type="checkbox" :checked="selected.includes(item.id)" @change="toggle(item.id)" />{{ item.title }}</label>
       <p v-if="!items.length" class="input-field-help">{{ tr('먼저 포트폴리오 항목을 추가해 주세요.') }}</p>
     </fieldset>
@@ -98,6 +116,8 @@ async function copy(text) {
 .portfolio-check { display: flex; align-items: flex-start; gap: var(--space-sm); min-height: var(--input-height); margin: 0; font-weight: 400; }
 .portfolio-check span { display: grid; gap: var(--space-xs); }
 .portfolio-check small { color: var(--color-muted); }
+.portfolio-from-bundle { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); margin: 0; }
+.portfolio-from-bundle select { width: 100%; min-width: 0; min-height: var(--input-height); padding: 0 var(--space-sm); text-overflow: ellipsis; }
 .portfolio-days { display: inline-grid; gap: var(--space-xs); margin: 0; }
 .portfolio-created { display: grid; gap: var(--space-sm); padding: var(--space-md); border: 1px solid var(--color-hairline); border-radius: var(--radius-md); }
 .portfolio-created input { min-width: 0; }

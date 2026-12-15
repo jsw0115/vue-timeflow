@@ -33,6 +33,8 @@ public enum FeatureType {
     // 포트폴리오 항목(PR-26): 개편안 4.3·문서 유형 표의 소개(body)·문제·역할·기술·과정·성과·개인 기여·결과물 링크와 근거(커리어 활동·경력) 연결
     PORTFOLIO("title body kind role stack problem process outcome contribution links activityIds experienceId", "title kind"),
     PORTFOLIO_LINK("itemIds", "itemIds"),
+    // 포트폴리오 묶음(PR-26): 목적별로 고른 내 항목의 순서 있는 목록. purpose는 본인만 보는 메모다
+    PORTFOLIO_BUNDLE("title purpose itemIds", "title itemIds"),
     // 커리어 활동 원장(docs/design 04 FD-85 후보). 기존 경력(CAREER)을 experienceId로 참조하고 원천 기록을 복제하지 않는다
     CAREER_ACTIVITY("title body activityType date endDate experienceId role skillTags achievements links visibility tags", "title activityType date"),
     // 취업·이직 지원 관리(docs/design 04 FD-88 후보). 공고 자동 수집·자동 지원은 하지 않는다
