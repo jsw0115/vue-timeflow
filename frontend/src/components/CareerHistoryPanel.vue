@@ -2,7 +2,7 @@
 // 경력 수정·삭제 이력(PR-24). 고치거나 지우기 전 내용을 경력마다 읽기 전용으로 보이고, 이력을 지울 수 있다.
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { apiRequest } from '../features/auth/apiRequest.js'
-import { createCareerHistoryClient, historyGroups, purgeFailed } from '../features/career/careerHistory.mjs'
+import { changeText, createCareerHistoryClient, historyGroups, isPair, purgeFailed, shown } from '../features/career/careerHistory.mjs'
 import { savedAt } from '../features/career/documentVersions.mjs'
 import { tr } from '../store/locale'
 
@@ -52,8 +52,6 @@ async function purge(group, event) {
   button.focus()
   button.parentElement?.scrollIntoView({ block: 'nearest' })
 }
-const shown = (value) => value || tr('(비어 있음)')
-const changeText = (action, change) => (action === 'deleted' ? change.before : `${shown(change.before)} → ${shown(change.after)}`)
 </script>
 
 <template>
@@ -68,14 +66,18 @@ const changeText = (action, change) => (action === 'deleted' ? change.before : `
     <ul v-else-if="groups.length" class="history-list">
       <li v-for="group in groups" :key="group.careerId">
         <details>
-          <summary>{{ group.title }} <span v-if="group.deleted" class="tag">{{ tr('삭제됨') }}</span> · {{ tr('{n}건', { n: group.entries.length }) }}</summary>
+          <summary>{{ group.title }} <span v-if="group.deleted" class="tag">{{ tr('삭제됨') }}</span> {{ tr('· {n}건', { n: group.entries.length }) }}</summary>
           <ol>
             <li v-for="entry in group.entries" :key="entry.version">
-              <p><span class="figure">{{ savedAt(entry.changedAt) }}</span> · {{ entry.action === 'deleted' ? tr('삭제') : tr('수정') }}</p>
+              <p><span class="figure">{{ savedAt(entry.changedAt) }}</span> {{ entry.action === 'deleted' ? tr('· 삭제') : tr('· 수정') }}</p>
               <dl v-if="entry.changes.length">
                 <div v-for="change in entry.changes" :key="change.label">
                   <dt>{{ change.label }}</dt>
-                  <dd>{{ changeText(entry.action, change) }}</dd>
+                  <dd v-if="isPair(entry.action, change)" class="history-pair">
+                    <p><span class="history-side">{{ tr('이전') }}</span>{{ shown(change.before, tr) }}</p>
+                    <p><span class="history-side">{{ tr('이후') }}</span>{{ shown(change.after, tr) }}</p>
+                  </dd>
+                  <dd v-else>{{ changeText(entry.action, change, tr) }}</dd>
                 </div>
               </dl>
               <p v-else class="input-field-help">{{ tr('표시할 바뀐 내용이 없어요.') }}</p>
@@ -100,7 +102,7 @@ const changeText = (action, change) => (action === 'deleted' ? change.before : `
 .history-failed button, .history-list button { min-height: 44px; }
 .history-list, .history-list ol { margin: 0; padding: 0; list-style: none; }
 .history-list > li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-xs) var(--space-md); padding: var(--space-xs) 0; border-top: 1px solid var(--color-hairline); }
-.history-list details { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.history-list details { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
 /* compact의 --space-lg(9px)에서는 42px이라 누르는 높이를 따로 받친다 */
 .history-list summary { min-height: 44px; padding-block: var(--space-lg); cursor: pointer; }
 /* 80px: 화면 아래에 떠 있는 채팅 버튼에 안내가 가리지 않게 남기는 자리 */
@@ -108,9 +110,15 @@ const changeText = (action, change) => (action === 'deleted' ? change.before : `
 /* 안내가 버튼 열을 넓히면 펼친 목록 아래로 밀리므로, 버튼 폭 안에서 줄을 바꾼다 */
 .history-purge p { contain: inline-size; justify-self: stretch; word-break: keep-all; overflow-wrap: anywhere; }
 .history-list ol { display: grid; gap: var(--space-md); padding: 0 0 var(--space-sm) var(--space-lg); }
-.history-list dl { display: grid; gap: var(--space-xs); margin: var(--space-xs) 0 0; }
-.history-list dl div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-sm); }
+/* 이름표 칸은 줄마다 맞추되(subgrid) 영어 'Employment status'도 한 줄이 되게 내용 폭을 따른다 */
+.history-list dl { display: grid; grid-template-columns: fit-content(10rem) minmax(0, 1fr); gap: var(--space-xs) var(--space-sm); margin: var(--space-xs) 0 0; }
+.history-list dl div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .history-list dt { color: var(--color-muted); }
 .history-list dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+/* 여러 줄 값: 이전·이후를 글자 라벨이 붙은 두 덩어리로 나눈다(색만으로 구분하지 않는다) */
+.history-pair { display: grid; gap: var(--space-xs); }
+.history-side { display: block; color: var(--color-muted); font-size: var(--type-caption-size); font-weight: 600; }
+/* 좁은 화면(390px): 이름표를 값 위에 쌓아 값 칸이 패널 폭을 쓴다 */
+@media (max-width: 600px) { .history-list dl { grid-template-columns: minmax(0, 1fr); } }
 .figure { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 </style>

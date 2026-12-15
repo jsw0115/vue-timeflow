@@ -3647,6 +3647,8 @@ export const EN = {
   "‘{name}’ 파일을 삭제할까요? 공개 링크에서도 사라져요.": "Delete \"{name}\"? It will also disappear from public links.",
   "아직 첨부한 파일이 없어요.": "No files attached yet.",
   "공개 링크에 포함한 파일은 이 항목을 담은 링크를 연 사람이 내려받을 수 있어요(비밀번호 링크는 비밀번호를 넣은 뒤). 켜고 끄는 것은 이미 만든 링크에도 바로 적용돼요.": "Anyone who opens a link that includes this item can download the files you include in the public link (for a password link, after entering the password). Turning this on or off applies to links you already made right away.",
+  "· {n}건": "· Entries: {n}",
+  "· 수정": "· Edited",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */
