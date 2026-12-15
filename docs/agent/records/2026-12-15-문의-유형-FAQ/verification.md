@@ -26,7 +26,7 @@
 | 유형 Tab | 문의 폼 | 1440·390·320 | Shift+Tab으로 들어가면 선택 항목(두 번째 선택 상태에서 확인)에 포커스, 다음 Tab은 제목 입력(묶음 밖) | PASS |
 | 유형 포커스 링 | 문의 폼 | 1440·390·320 | 유형 버튼 `:focus-visible` true, outline 2px solid accent, offset 2px | PASS |
 | 유형 높이 | 문의 폼 | 1440·390·320 | 수정 뒤 모든 폭 51px(≥44). 수정 전 320px에서는 72px(한글)·135px(영어)로 글자가 여러 줄 | PASS |
-| 선택 모양(Q-33) | 문의 폼 | 1440·390·320 | 선택: 테두리 1px accent(rgb 47,93,70)+안쪽 1px 링(inset box-shadow, 합쳐 2px 윤곽)+옅은 틴트 배경(rgb 약 234,239,237). 비선택: 테두리 1px hairline(rgb 225,221,212), 흰 배경, 그림자 없음. 글자 굵기는 둘 다 400. 색만이 아니라 테두리 두께·링으로도 구분된다. 체크 표시 글자는 없다(DESIGN.md 4장 "선택 상태는 체크 아이콘·손잡이·레이블로도 확인"과 비교하면 체크가 없어 열린 문제). 스크린샷 `screenshots/support-form-ko-1440.png`·`support-form-ko-320.png`·`support-type-focus-*` | REVIEW |
+| 선택 모양(Q-33) | 문의 폼 | 1440·390·320 | 선택: 테두리 1px accent(rgb 47,93,70)+안쪽 1px 링(inset box-shadow, 합쳐 2px 윤곽)+옅은 틴트 배경(rgb 약 234,239,237). 비선택: 테두리 1px hairline(rgb 225,221,212), 흰 배경, 그림자 없음. 글자 굵기는 둘 다 400. 보통 모드에서의 구분 근거와 한계는 아래 주 참고. 체크 표시 글자는 없다(DESIGN.md 4장 "선택 상태는 체크 아이콘·손잡이·레이블로도 확인"과 비교하면 체크가 없어 열린 문제). 스크린샷 `screenshots/support-form-ko-1440.png`·`support-form-ko-320.png`·`support-type-focus-*` | REVIEW |
 | 유형 영어 줄바꿈 | 문의 폼 | 390·320(en, 수정 전) | 세 열이 좁아 "Improvement"가 "Improvem/ent", "General question"이 "Gener/al/questi/on"처럼 단어 중간에서 끊김(가로 넘침은 없음) | FAIL(수정함) |
 | 유형 영어 줄바꿈(수정 뒤) | 문의 폼 | 390·320(en·ko), 761~1280(en·ko 측정) | 760px 이하는 한 열(버튼 너비 316/246px, 높이 51px, 줄바꿈 없음). 761px 이상은 세 열이고 가장 좁은 761px에서 버튼 133px, 영어는 단어 사이에서만 줄이 바뀜. 스크린샷 `support-form-en-390.png` | PASS |
 | 유형별 안내 | 문의 폼 | 1440·390·320 | 유형마다 내용 칸 안내·placeholder가 바뀌고 textarea `aria-describedby="support-body-hint"`로 연결. 버그 제보 안내는 "무엇을 하다가 → 어떤 일이 생겼는지 → 기대한 결과" 순서와 자동 첨부 없음 문장 | PASS |
@@ -52,6 +52,8 @@
 | 낭독기 | 화면 낭독기 | - | 이 환경에서 못 함 | NOT_RUN |
 | 확대 | 200% 확대 | - | 점검 안 함 | NOT_RUN |
 | 태블릿 | 600~1024px 전체 화면 | - | 유형 선택 버튼의 너비·줄바꿈만 761~1280에서 측정, 화면 전체는 보지 않음 | NOT_RUN |
+
+- 선택 모양(Q-33) 주(2026-12-16 정정): 보통 모드(1440·390·320, Chrome for Testing)에서는 테두리 색 + 안쪽 1px 고리(합쳐 2px 윤곽, 두께 차이) + 옅은 배경으로 구분함(위 계산 스타일 측정). 강제 색상·고대비 모드는 측정하지 않았다(NOT_RUN): 소스에 `forced-colors` 규칙이 없고(`grep -rn "forced-colors\|prefers-contrast" frontend/src` 결과 없음) 안쪽 고리는 `box-shadow`라 그 모드에서 지워질 수 있으며, 그러면 `aria-checked` 외 시각 단서가 없다(체크 표시 없음) → REVIEW. 이 모양을 쓰는 공용 `.policy-row` 버튼 라디오 묶음은 소스에서 `CommunityCreateModal.vue` 2곳(공개 설정·가입 정책)과 이 화면 1곳으로 확인했다(`AdminSettingsView.vue`의 `.policy-row`는 scoped dl 줄이라 다른 것이다).
 
 ### 결함과 수정
 
