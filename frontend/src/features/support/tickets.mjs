@@ -47,6 +47,10 @@ export function ticketMetrics(tickets, now = Date.now()) {
   }
 }
 
+/** 관리자 보기 거르기. status·category가 'ALL'(기본)이면 그 기준은 거르지 않고, 둘을 함께 주면 모두 맞는 문의만 남긴다. 입력은 바꾸지 않고 순서를 지킨다. */
+export const filterTickets = (tickets, { status = 'ALL', category = 'ALL' } = {}) =>
+  tickets.filter((ticket) => (status === 'ALL' || statusOf(ticket) === status) && (category === 'ALL' || categoryOf(ticket) === category))
+
 /** 오래된 미답변이 위로 오도록: 답변 완료가 아닌 문의 먼저, 그다음 접수 시각 오래된 순. */
 export function sortForTriage(tickets) {
   return [...tickets].sort((a, b) => Number(statusOf(a) === 'ANSWERED') - Number(statusOf(b) === 'ANSWERED') || String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')))
