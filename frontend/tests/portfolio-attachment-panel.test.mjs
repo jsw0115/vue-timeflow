@@ -325,12 +325,15 @@ test('항목이 바뀌거나 창이 닫힌 뒤에 도착한 응답은 화면 상
   gate.reject(failure(500))
   await pending
   assert.equal(h.state.rowError.a, undefined)
-  const closing = await harness({ download: () => gate.promise })
+  // 위 gate는 이미 거절되어 다시 쓰면 download가 늘 실패해 save에 닿지 않는다. 새 deferred로 성공 응답을 늦게 보낸다
+  const lateGate = deferred()
+  const closing = await harness({ download: () => lateGate.promise })
   const late = closing.actions.download(closing.rows[0])
   closing.actions.dispose() // 창이 닫힘
-  gate.resolve({ blob: 'late' })
+  lateGate.resolve({ blob: 'late' })
   await late
   assert.deepEqual(closing.saved, [])
+  assert.deepEqual(closing.state.rowError, {})
 })
 
 test('받은 파일 저장은 임시 링크로 내려받고 주소를 1초 뒤에 해제한다', async () => {
