@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   ACCEPT, ALLOWED_EXTENSIONS, MAX_BYTES, MAX_PER_ITEM, MAX_TOTAL_BYTES,
-  attachmentCountText, attachmentLabel, attachmentProblem, createPortfolioAttachmentClient, portfolioAttachmentErrorText, publicCounts,
+  attachmentCountText, attachmentLabel, attachmentProblem, createPortfolioAttachmentClient, portfolioAttachmentErrorText, publicCounts, publicDownloadErrorText,
 } from '../src/features/career/portfolioAttachments.mjs'
 import { EN } from '../src/features/i18n/dictionary.mjs'
 import { translate } from '../src/features/i18n/translate.mjs'
@@ -156,4 +156,20 @@ test('새 문구는 모두 영어 사전에 있다', () => {
     '파일을 내려받지 못했어요.', '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', '첨부 {n}건', '첨부 {n}건 · 공개 {m}건',
   ]
   assert.deepEqual(ko.filter((text) => !(text in EN)), [])
+})
+
+test('공개 내려받기 실패 문구: 404는 닫힌 링크·바뀐 파일, 401은 비밀번호, 403은 서버 잠금 문구, 그 밖은 첨부 공통 문구', () => {
+  const e = (status, message = '') => Object.assign(new Error(message), { status })
+  assert.equal(publicDownloadErrorText(e(404)), '파일을 받을 수 없어요. 링크가 닫혔거나 파일이 바뀌었을 수 있어요.')
+  assert.equal(publicDownloadErrorText(e(401, '비밀번호가 맞지 않아요.')), '비밀번호가 맞지 않아요. 다시 넣어 주세요.')
+  assert.equal(publicDownloadErrorText(e(403, '이 링크는 잠겼어요.')), '이 링크는 잠겼어요.')
+  assert.match(publicDownloadErrorText(e(403)), /잠갔어요/)
+  assert.equal(publicDownloadErrorText({ status: 0 }), '서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
+  assert.equal(publicDownloadErrorText(e(500)), '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+  const en = (text) => translate(text, 'en')
+  assert.equal(publicDownloadErrorText(e(404), en), 'This file can\'t be downloaded. The link may be closed or the file may have changed.')
+})
+
+test('공개 화면 새 문구는 영어 사전에 있다', () => {
+  assert.ok('파일을 받을 수 없어요. 링크가 닫혔거나 파일이 바뀌었을 수 있어요.' in EN)
 })

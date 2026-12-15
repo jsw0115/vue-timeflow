@@ -3639,6 +3639,7 @@ export const EN = {
   "공개 링크에 포함": "Include in public link",
   "{name} 공개 링크에 포함": "Include {name} in public link",
   "{name} 내려받기": "Download {name}",
+  "파일을 받을 수 없어요. 링크가 닫혔거나 파일이 바뀌었을 수 있어요.": "This file can't be downloaded. The link may be closed or the file may have changed.",
   "‘{name}’ 파일을 삭제할까요? 공개 링크에서도 사라져요.": "Delete \"{name}\"? It will also disappear from public links.",
   "아직 첨부한 파일이 없어요.": "No files attached yet.",
   "공개 링크에 포함한 파일은 이 항목을 담은 링크를 연 사람이 내려받을 수 있어요(비밀번호 링크는 비밀번호를 넣은 뒤). 켜고 끄는 것은 이미 만든 링크에도 바로 적용돼요.": "Anyone who opens a link that includes this item can download the files you include in the public link (for a password link, after entering the password). Turning this on or off applies to links you already made right away.",

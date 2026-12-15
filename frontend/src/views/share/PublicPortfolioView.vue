@@ -6,6 +6,9 @@ import { useRoute } from 'vue-router'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { filledSections, safeLinks } from '../../features/career/portfolioItems.mjs'
 import { unlockErrorText, unlockPublic } from '../../features/career/portfolioLinks.mjs'
+import { attachmentLabel, publicDownloadErrorText } from '../../features/career/portfolioAttachments.mjs'
+import { portfolioAttachmentClient } from '../../features/career/portfolioAttachmentClient'
+import { formatBytes } from '../../features/attachments/attachmentClient.mjs'
 
 const route = useRoute()
 const items = ref([])
@@ -15,6 +18,12 @@ const locked = ref(false)
 const password = ref('')
 const unlocking = ref(false)
 const unlockMessage = ref('')
+// 비밀번호 링크의 파일은 열 때 넣은 비밀번호를 POST 본문으로 보내야 받는다. 메모리에만 두고 주소·저장소·화면에는 쓰지 않는다
+const isProtected = ref(false)
+const unlockedPassword = ref('')
+const busy = ref({})
+const errors = ref({})
+let alive = true
 let robots = null
 
 function setNoIndex(on) {
@@ -29,7 +38,8 @@ async function load() {
   try {
     const data = await apiRequest(`/api/public/portfolios/${token}`)
     items.value = data?.items ?? []
-    locked.value = data?.protected === true && !items.value.length
+    isProtected.value = data?.protected === true
+    locked.value = isProtected.value && !items.value.length
     setNoIndex(data?.scope !== 'public')
     status.value = 'ready'
   } catch (error) { status.value = error?.status === 404 ? 'missing' : 'error' }
@@ -39,11 +49,31 @@ async function unlock() {
   unlocking.value = true; unlockMessage.value = ''
   try {
     const data = await unlockPublic(apiRequest, String(route.params.token ?? ''), password.value)
-    items.value = data?.items ?? []; locked.value = false; password.value = ''
+    items.value = data?.items ?? []; locked.value = false; isProtected.value = true
+    unlockedPassword.value = password.value; password.value = ''
   } catch (error) { unlockMessage.value = unlockErrorText(error) } finally { unlocking.value = false }
 }
+// 파일마다 한 번에 하나씩 받고, 실패는 그 줄 아래에 보인다
+async function download(file) {
+  if (busy.value[file.id]) return
+  busy.value = { ...busy.value, [file.id]: true }
+  errors.value = { ...errors.value, [file.id]: '' }
+  try {
+    const token = String(route.params.token ?? '')
+    const blob = await portfolioAttachmentClient.downloadPublic(token, file.id, isProtected.value ? unlockedPassword.value : '')
+    if (!alive) return
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = file.name
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (error) { if (alive) errors.value = { ...errors.value, [file.id]: publicDownloadErrorText(error, tr) } } finally { if (alive) busy.value = { ...busy.value, [file.id]: false } }
+}
 onMounted(load)
-onBeforeUnmount(() => setNoIndex(false))
+onBeforeUnmount(() => { alive = false; unlockedPassword.value = ''; setNoIndex(false) })
 </script>
 
 <template>
@@ -70,6 +100,22 @@ onBeforeUnmount(() => setNoIndex(false))
           <h3>{{ tr('결과물') }}</h3>
           <ul><li v-for="link in safeLinks(item)" :key="link"><a :href="link" target="_blank" rel="noopener noreferrer nofollow">{{ link }}</a></li></ul>
         </div>
+        <!-- 주인이 '공개 링크에 포함'으로 켠 파일만 서버가 보낸다 -->
+        <div v-if="item.attachments?.length" class="public-portfolio-files">
+          <h3>{{ tr('첨부 파일') }}</h3>
+          <ul>
+            <li v-for="file in item.attachments" :key="file.id">
+              <div class="public-portfolio-file">
+                <div class="public-portfolio-file-info">
+                  <b>{{ file.name }}</b>
+                  <span class="input-field-help">{{ attachmentLabel(file.mediaType, tr) }} · <span class="figure">{{ formatBytes(file.sizeBytes) }}</span></span>
+                </div>
+                <button type="button" class="button-secondary" :aria-label="tr('{name} 내려받기', { name: file.name })" :aria-busy="busy[file.id] ? 'true' : undefined" @click="download(file)">{{ tr('내려받기') }}</button>
+              </div>
+              <p v-if="errors[file.id]" class="input-field-help" data-state="error" role="alert">{{ errors[file.id] }}</p>
+            </li>
+          </ul>
+        </div>
       </article>
       <p v-if="!items.length" class="empty-state">{{ tr('공개된 항목이 없어요. 링크를 보낸 사람에게 다시 확인해 주세요.') }}</p>
     </template>
@@ -91,6 +137,15 @@ onBeforeUnmount(() => setNoIndex(false))
 .public-portfolio-links h3 { margin: var(--space-md) 0 var(--space-xs); font-size: var(--type-body-sm-size); }
 .public-portfolio-links ul { margin: 0; padding-left: var(--space-xl); }
 .public-portfolio-links a { overflow-wrap: anywhere; }
+.public-portfolio-files h3 { margin: var(--space-md) 0 var(--space-xs); font-size: var(--type-body-sm-size); }
+.public-portfolio-files ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.public-portfolio-files li { display: grid; gap: var(--space-xs); padding: var(--space-sm) 0; border-top: 1px solid var(--color-hairline); }
+.public-portfolio-file { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm) var(--space-md); }
+.public-portfolio-file-info { display: grid; flex: 1 1 200px; gap: var(--space-xs); min-width: 0; overflow-wrap: anywhere; }
+.public-portfolio-files :is(b, p) { overflow-wrap: anywhere; }
+/* 공용 보조 버튼(42px)로는 모자라 누르는 높이를 44px로 받친다 */
+.public-portfolio-files button.button-secondary { min-height: var(--input-height); }
+.figure { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .public-portfolio-lock { display: grid; gap: var(--space-md); padding: var(--space-xxl); }
 .public-portfolio-lock p { margin: 0; }
 .public-portfolio-lock label { display: grid; gap: var(--space-xs); font-weight: 600; }

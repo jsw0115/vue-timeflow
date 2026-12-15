@@ -35,6 +35,14 @@ export function portfolioAttachmentErrorText(error, t = korean) {
   return (error.message && t(error.message)) || t('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
 }
 
+/** 공개 화면의 내려받기 실패 문구. 404는 닫힌 링크·바뀐 파일, 401은 비밀번호, 403은 서버의 잠금 문구, 그 밖은 첨부 공통 문구다. */
+export function publicDownloadErrorText(error, t = korean) {
+  if (error?.status === 404) return t('파일을 받을 수 없어요. 링크가 닫혔거나 파일이 바뀌었을 수 있어요.')
+  if (error?.status === 401) return t('비밀번호가 맞지 않아요. 다시 넣어 주세요.')
+  if (error?.status === 403) return t(error.message || '비밀번호를 여러 번 틀려 이 링크를 잠갔어요. 링크를 보낸 사람에게 새 링크를 받아 주세요.')
+  return portfolioAttachmentErrorText(error, t)
+}
+
 /** 한 항목 첨부 목록의 전체·공개 건수. */
 export function publicCounts(list) {
   const rows = Array.isArray(list) ? list : []
