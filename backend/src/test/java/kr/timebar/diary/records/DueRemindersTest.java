@@ -86,4 +86,75 @@ class DueRemindersTest {
         jdbc.update("DELETE FROM feature_record WHERE owner_id=? AND kind='NOTIFICATION'", user);
         assertEquals(0, service.refresh(user), "5분 안에 다시 부르면 계산하지 않는다");
     }
+
+    private static final List<Integer> EVERY_DAY = List.of(0, 1, 2, 3, 4, 5, 6);
+    private Map<String, Object> routine(String title, Map<String, Object> extra) {
+        var body = new HashMap<String, Object>(Map.of("title", title, "startDate", "2026-11-01", "time", "19:00", "duration", 30, "days", EVERY_DAY, "goal", Map.of("count", 1, "unit", "회")));
+        body.putAll(extra);
+        return store.create(user, FeatureType.ROUTINE_RECORD, body);
+    }
+    private void clearAll() { jdbc.update("DELETE FROM feature_record WHERE owner_id=? AND kind IN ('NOTIFICATION','ROUTINE_RECORD','ROUTINE_COMPLETION')", user); }
+    private void notificationSettings(Map<String, Object> value) { store.create(user, FeatureType.SETTING, "notifications", Map.of("value", value)); }
+
+    /** 루틴은 자기 reminderMinutes 전부터 한 번만 알리고, 알림에는 바로 처리할 대상과 만료 시각이 붙는다. */
+    @Test void routineIsRemindedFromItsOwnLeadTimeOnce() {
+        var saved = routine("스트레칭", Map.of("reminderMinutes", 10, "notify", true));
+        String id = saved.get("id").toString();
+        assertEquals(0, run("2026-11-23T18:49"));
+        assertEquals(1, run("2026-11-23T18:50"));
+        assertEquals(0, run("2026-11-23T18:50"));
+        assertEquals(1, notes().size());
+        var note = notes().get(0);
+        assertEquals("routine:" + id + ":2026-11-23", note.get("id"));
+        assertEquals("루틴", note.get("kind"));
+        assertEquals("/routines", note.get("link"));
+        assertEquals("오늘 ‘스트레칭’ 루틴 19:00", note.get("title"));
+        assertEquals(Map.of("kind", "routine", "id", id, "date", "2026-11-23"), note.get("action"));
+        assertEquals(LocalDateTime.parse("2026-11-24T00:00").atZone(ZoneId.of("Asia/Seoul")).toInstant().toString(), note.get("expiresAt"));
+    }
+
+    /** 끈 루틴·중지한 루틴·시작 전·쉬는 날·오늘 요일이 아닌 루틴·오늘 이미 끝낸 루틴은 알리지 않는다. */
+    @Test void routineReminderSkipsRoutinesThatDoNotApplyToday() {
+        var skipToday = Map.<String, Object>of("frequency", "daily", "interval", 1, "endMode", "never", "exceptions", List.of(Map.of("date", "2026-11-23", "action", "skip")));
+        record Case(String name, Map<String, Object> extra) {}
+        for (var c : List.of(new Case("notify false", Map.of("notify", false)), new Case("paused", Map.of("paused", true)),
+                new Case("starts tomorrow", Map.of("startDate", "2026-11-24")), new Case("rest day", Map.of("recurrence", skipToday)),
+                new Case("other weekday", Map.of("days", List.of(2))))) {
+            clearAll();
+            routine("루틴", c.extra());
+            assertEquals(0, run("2026-11-23T19:00"), c.name());
+        }
+        clearAll();
+        var done = routine("끝낸 루틴", Map.of());
+        String id = done.get("id").toString();
+        store.create(user, FeatureType.ROUTINE_COMPLETION, id + "@2026-11-23", Map.of("routineId", id, "date", "2026-11-23", "completed", true));
+        assertEquals(0, run("2026-11-23T19:00"), "completed today");
+    }
+
+    /** 루틴 알림과 마감 알림은 서로의 설정에 영향을 받지 않는다. reminderMinutes가 없으면 10분 전, 0이면 시작 시각부터다. */
+    @Test void routineReminderIsIndependentFromDueReminders() {
+        when(tasks.findByUserIdAndDeletedAtIsNullOrderByDueAscCreatedAtAsc(user)).thenReturn(List.of(task("오늘 일", "2026-11-23", null)));
+        routine("기본", Map.of());
+        run("2026-11-23T18:49");
+        assertEquals(List.of("마감"), kinds(), "reminderMinutes 없음: 10분 전 전에는 할 일만");
+        run("2026-11-23T18:50");
+        assertEquals(List.of("루틴", "마감"), kinds(), "reminderMinutes 없음: 10분 전부터");
+        jdbc.update("DELETE FROM feature_record WHERE owner_id=? AND kind='NOTIFICATION'", user);
+        notificationSettings(Map.of("dueReminders", false));
+        run("2026-11-23T18:50");
+        assertEquals(List.of("루틴"), kinds(), "dueReminders=false는 루틴 알림을 막지 않는다");
+        jdbc.update("DELETE FROM feature_record WHERE owner_id=? AND kind='NOTIFICATION'", user);
+        var row = store.get(user, FeatureType.SETTING, "notifications");
+        store.replace(user, FeatureType.SETTING, "notifications", ((Number) row.get("version")).longValue(), Map.of("value", Map.of("routineReminders", false)));
+        run("2026-11-23T19:00");
+        assertEquals(List.of("마감"), kinds(), "routineReminders=false는 할 일 알림을 막지 않는다");
+        clearAll();
+        routine("정시", Map.of("reminderMinutes", 0));
+        store.replace(user, FeatureType.SETTING, "notifications", ((Number) store.get(user, FeatureType.SETTING, "notifications").get("version")).longValue(), Map.of("value", Map.of()));
+        run("2026-11-23T18:59");
+        assertEquals(List.of("마감"), kinds(), "reminderMinutes 0: 시작 전에는 루틴 알림 없음");
+        run("2026-11-23T19:00");
+        assertEquals(List.of("루틴", "마감"), kinds(), "reminderMinutes 0: 시작 시각부터");
+    }
+    private List<String> kinds() { return notes().stream().map(n -> n.get("kind").toString()).sorted().toList(); }
 }
