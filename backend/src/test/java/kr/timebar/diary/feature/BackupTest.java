@@ -61,6 +61,13 @@ class BackupTest {
         assertEquals("[첨부](/api/attachments/" + newFile + "/download)", store.all(destination, FeatureType.DIARY).get(0).get("body"));
         assertEquals("내용", store.all(destination, FeatureType.MEMO).get(0).get("body"));
     }
+    @Test void excludedListNamesPortfolioAttachmentsAndBackupsMadeBeforeStillRestore() throws Exception {
+        var backup = service.export(source);
+        assertTrue(((List<?>) backup.get("excluded")).contains("포트폴리오 첨부 파일"));
+        // 새 문구가 생기기 전에 받은 백업도 복원되어야 한다
+        var old = service.export(source); var excluded = new ArrayList<Object>((List<?>) old.get("excluded")); excluded.remove("포트폴리오 첨부 파일"); old.put("excluded", excluded); sign(old);
+        assertEquals("COMPLETED", service.restore(destination, service.preview(destination, bytes(old)).get("id").toString(), bytes(old)).get("state"));
+    }
     @Test void existingRecordsAreShownAsSkippedAndNeverOverwritten() throws Exception {
         store.create(destination, FeatureType.MEMO, "memo-1", Map.of("title", "기존", "body", "보존"));
         byte[] file = bytes(service.export(source)); var preview = service.preview(destination, file);

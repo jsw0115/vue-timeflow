@@ -24647,6 +24647,193 @@
         "x-test-evidence": "verification.md"
       }
     },
+    "/api/public/portfolios/{token}/attachments/{id}": {
+      "get": {
+        "operationId": "PortfolioLinkController_get__api_public_portfolios__token__attachments__id_",
+        "tags": [
+          "PortfolioLinkController"
+        ],
+        "summary": "GET /api/public/portfolios/{token}/attachments/{id}",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "비밀번호 없는 링크만. 비밀번호가 걸린 링크는 파일 존재를 알리지 않으려 없는 링크와 같은 404이고, 이때는 POST로 비밀번호를 보낸다. 파일 본문. Content-Type은 항상 application/octet-stream이고 Content-Disposition: attachment, X-Content-Type-Options: nosniff, Content-Security-Policy: default-src 'none'; sandbox, Cache-Control: no-store를 붙인다. 서버는 PDF 안의 스크립트를 해석하지 않으며, 받은 파일을 여는 것은 사용자 기기의 뷰어다.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "PortfolioLinkController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      },
+      "post": {
+        "operationId": "PortfolioLinkController_post__api_public_portfolios__token__attachments__id_",
+        "tags": [
+          "PortfolioLinkController"
+        ],
+        "summary": "POST /api/public/portfolios/{token}/attachments/{id}",
+        "security": [],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "required": [],
+                "additionalProperties": false,
+                "description": "공개 첨부 내려받기. 비밀번호 링크는 unlock과 같은 확인·같은 틀린 횟수 세기(틀리면 401, 10번이면 403 잠김)이고, 비밀번호 없는 링크는 본문 없이 받는다. 링크가 열려 있고 파일이 링크 소유자의 공개로 켠 파일이며 링크 항목에 붙은 것일 때만 주고, 하나라도 어긋나면 같은 404다."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "비밀번호 링크는 unlock과 같은 틀린 횟수를 공유한다(틀리면 401, 10번이면 403). 비밀번호 없는 링크는 본문 없이 받는다. 파일 본문. Content-Type은 항상 application/octet-stream이고 Content-Disposition: attachment, X-Content-Type-Options: nosniff, Content-Security-Policy: default-src 'none'; sandbox, Cache-Control: no-store를 붙인다. 서버는 PDF 안의 스크립트를 해석하지 않으며, 받은 파일을 여는 것은 사용자 기기의 뷰어다.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "PortfolioLinkController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      }
+    },
     "/api/public/portfolios/{token}/unlock": {
       "post": {
         "operationId": "PortfolioLinkController_post__api_public_portfolios__token__unlock",
@@ -24654,11 +24841,7 @@
           "PortfolioLinkController"
         ],
         "summary": "POST /api/public/portfolios/{token}/unlock",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "security": [],
         "parameters": [
           {
             "name": "token",
@@ -37542,6 +37725,552 @@
         },
         "x-implementation-status": "서비스 연결 · 검증 범위 별도",
         "x-source": "WorkController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/work/portfolio-attachments": {
+      "get": {
+        "operationId": "PortfolioAttachmentController_get__api_work_portfolio_attachments",
+        "tags": [
+          "PortfolioAttachmentController"
+        ],
+        "summary": "GET /api/work/portfolio-attachments",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PortfolioAttachment"
+                      },
+                      "maxItems": 500,
+                      "description": "내 포트폴리오 첨부 메타. itemId가 없으면 내 것 전체, 있으면 그 항목만이다(남의 항목이면 빈 목록). 본문은 없고 올린 순서다."
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "PortfolioAttachmentController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      },
+      "post": {
+        "operationId": "PortfolioAttachmentController_post__api_work_portfolio_attachments",
+        "tags": [
+          "PortfolioAttachmentController"
+        ],
+        "summary": "POST /api/work/portfolio-attachments",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "PDF·PNG·JPEG·WebP만, 1바이트~5 MiB. 항목(itemId)마다 5개, 계정 합계 50 MiB. 확장자(pdf·png·jpg·jpeg·webp)와 파일 내용의 형식(매직 넘버)이 다르면 400이고 클라이언트가 보낸 Content-Type은 보지 않는다. 이름은 200자 이하이며 경로 구분자·제어 문자는 _로 바꾸고 빈 이름·점만 있는 이름은 400. 내 포트폴리오 항목이 아니면 404, 개수·합계를 넘으면 409. 올린 파일은 기본으로 공개 링크에 포함하지 않는다. itemId는 쿼리나 폼 필드로 보낸다."
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "올림 성공. 본문 없는 메타 201.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PortfolioAttachment"
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "PortfolioAttachmentController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/work/portfolio-attachments/{id}": {
+      "delete": {
+        "operationId": "PortfolioAttachmentController_delete__api_work_portfolio_attachments__id_",
+        "tags": [
+          "PortfolioAttachmentController"
+        ],
+        "summary": "DELETE /api/work/portfolio-attachments/{id}",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "본문 없음."
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "PortfolioAttachmentController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      },
+      "put": {
+        "operationId": "PortfolioAttachmentController_put__api_work_portfolio_attachments__id_",
+        "tags": [
+          "PortfolioAttachmentController"
+        ],
+        "summary": "PUT /api/work/portfolio-attachments/{id}",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "shared": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "shared"
+                ],
+                "additionalProperties": false,
+                "description": "내 첨부를 공개 링크에 포함할지 바꾼다(PR-26 ②). 기본값은 false(공개 링크에 포함 안 함). 켠 파일만 링크로 내려받을 수 있고, 링크를 만든 뒤에 바꿔도 읽는 때 바로 반영된다. 모르는 필드와 불리언이 아닌 값은 400, 내 첨부가 아니면 404."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/PortfolioAttachment"
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "PortfolioAttachmentController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/work/portfolio-attachments/{id}/download": {
+      "get": {
+        "operationId": "PortfolioAttachmentController_get__api_work_portfolio_attachments__id__download",
+        "tags": [
+          "PortfolioAttachmentController"
+        ],
+        "summary": "GET /api/work/portfolio-attachments/{id}/download",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "내 첨부만. 파일 본문. Content-Type은 항상 application/octet-stream이고 Content-Disposition: attachment, X-Content-Type-Options: nosniff, Content-Security-Policy: default-src 'none'; sandbox, Cache-Control: no-store를 붙인다. 서버는 PDF 안의 스크립트를 해석하지 않으며, 받은 파일을 여는 것은 사용자 기기의 뷰어다.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "PortfolioAttachmentController.java",
         "x-admin-required": false,
         "x-test-evidence": "verification.md"
       }
@@ -56638,7 +57367,7 @@
           "checksum"
         ],
         "additionalProperties": false,
-        "description": "전체 계정 백업이 아닌 7종 서버 기록·개인 첨부의 수동 백업. 최대 JSON 8 MiB, 기록 500개, 첨부 50개·총 5 MiB. checksum 제외 키를 재귀 정렬한 UTF-8 JSON의 SHA-256. 토큰·설정·공유 권한·진행 중 기록·만료/그룹 첨부 제외. 서명이나 파일 작성자 인증이 아니므로 입력·소유권 검사를 별도로 수행한다."
+        "description": "전체 계정 백업이 아닌 7종 서버 기록·개인 첨부의 수동 백업. 최대 JSON 8 MiB, 기록 500개, 첨부 50개·총 5 MiB. checksum 제외 키를 재귀 정렬한 UTF-8 JSON의 SHA-256. 토큰·설정·공유 권한·진행 중 기록·만료/그룹 첨부·포트폴리오 첨부 파일 제외. 서명이나 파일 작성자 인증이 아니므로 입력·소유권 검사를 별도로 수행한다."
       },
       "BackupJob": {
         "type": "object",
@@ -57176,6 +57905,44 @@
               "maxLength": 2000
             },
             "maxItems": 10
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 26
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "mediaType": {
+                  "type": "string",
+                  "enum": [
+                    "application/pdf",
+                    "image/png",
+                    "image/jpeg",
+                    "image/webp"
+                  ]
+                },
+                "sizeBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5242880
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "mediaType",
+                "sizeBytes"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 5
           }
         },
         "required": [
@@ -57183,7 +57950,56 @@
           "kind"
         ],
         "additionalProperties": false,
-        "description": "공개 화면에 나가는 필드만 있다(PR-26). 근거 연결 ID와 기록 ID는 없다."
+        "description": "공개 화면에 나가는 필드만 있다(PR-26). 근거 연결 ID와 기록 ID는 없다. attachments는 공개로 켠 첨부가 있는 항목에만 있고 없으면 키가 없다(PR-26 ②). 파일 본문은 /api/public/portfolios/{token}/attachments/{id}로 받는다."
+      },
+      "PortfolioAttachment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 26
+          },
+          "itemId": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": [
+              "application/pdf",
+              "image/png",
+              "image/jpeg",
+              "image/webp"
+            ]
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5242880
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "itemId",
+          "name",
+          "mediaType",
+          "sizeBytes",
+          "shared",
+          "createdAt"
+        ],
+        "additionalProperties": false,
+        "description": "포트폴리오 항목에 붙인 PDF·이미지 메타(PR-26 ②). 본문은 내려받기로만 준다. mediaType은 확장자나 요청의 Content-Type이 아니라 파일 내용(앞 바이트)으로 정한 값이다."
       },
       "DocumentVersion": {
         "type": "object",

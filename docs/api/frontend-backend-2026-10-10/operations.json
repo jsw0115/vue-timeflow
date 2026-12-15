@@ -7562,6 +7562,76 @@
     "externalBoundary": false
   },
   {
+    "method": "GET",
+    "route": "/api/public/portfolios/{token}/attachments/{id}",
+    "parameters": [
+      {
+        "name": "token",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "void",
+    "controller": "PortfolioLinkController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": true,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/public/portfolios/{token}/attachments/{id}",
+    "parameters": [
+      {
+        "name": "token",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": false
+      }
+    ],
+    "status": 200,
+    "responseType": "void",
+    "controller": "PortfolioLinkController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": true,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "password": {
+          "type": "string",
+          "maxLength": 100
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "공개 첨부 내려받기. 비밀번호 링크는 unlock과 같은 확인·같은 틀린 횟수 세기(틀리면 401, 10번이면 403 잠김)이고, 비밀번호 없는 링크는 본문 없이 받는다. 링크가 열려 있고 파일이 링크 소유자의 공개로 켠 파일이며 링크 항목에 붙은 것일 때만 주고, 하나라도 어긋나면 같은 404다."
+    },
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
     "method": "POST",
     "route": "/api/public/portfolios/{token}/unlock",
     "parameters": [
@@ -7583,7 +7653,7 @@
     "controller": "PortfolioLinkController",
     "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
-    "public": false,
+    "public": true,
     "requestSchema": {
       "type": "object",
       "properties": {
@@ -11483,6 +11553,142 @@
     "responseSchema": {
       "$ref": "#/components/schemas/PORTFOLIOResponse"
     },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/work/portfolio-attachments",
+    "parameters": [
+      {
+        "name": "itemId",
+        "type": "String",
+        "location": "query",
+        "required": false
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "PortfolioAttachmentController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "array",
+      "items": {
+        "$ref": "#/components/schemas/PortfolioAttachment"
+      },
+      "maxItems": 500,
+      "description": "내 포트폴리오 첨부 메타. itemId가 없으면 내 것 전체, 있으면 그 항목만이다(남의 항목이면 빈 목록). 본문은 없고 올린 순서다."
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/work/portfolio-attachments",
+    "parameters": [
+      {
+        "name": "file",
+        "type": "MultipartFile",
+        "location": "multipart",
+        "required": true
+      },
+      {
+        "name": "itemId",
+        "type": "String",
+        "location": "query",
+        "required": true
+      }
+    ],
+    "status": 201,
+    "responseType": "?",
+    "controller": "PortfolioAttachmentController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "$ref": "#/components/schemas/PortfolioAttachment"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/work/portfolio-attachments/{id}",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "PortfolioAttachmentController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/work/portfolio-attachments/{id}",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "PortfolioAttachmentController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "shared": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "shared"
+      ],
+      "additionalProperties": false,
+      "description": "내 첨부를 공개 링크에 포함할지 바꾼다(PR-26 ②). 기본값은 false(공개 링크에 포함 안 함). 켠 파일만 링크로 내려받을 수 있고, 링크를 만든 뒤에 바꿔도 읽는 때 바로 반영된다. 모르는 필드와 불리언이 아닌 값은 400, 내 첨부가 아니면 404."
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/PortfolioAttachment"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/work/portfolio-attachments/{id}/download",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "void",
+    "controller": "PortfolioAttachmentController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
     "externalBoundary": false
   },
   {

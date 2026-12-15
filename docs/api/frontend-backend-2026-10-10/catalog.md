@@ -1,6 +1,6 @@
 # API 목록
 
-기준 2026-10-10. 총 342개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
+기준 2026-10-10. 총 349개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
 
 | 메서드 | 경로 | 인증 | 처리 | 소스 |
 |---|---|---|---|---|
@@ -207,7 +207,9 @@
 | GET | `/api/planner/weekly` | JWT | 실제 처리 소스 있음 | PlannerViewController |
 | GET | `/api/planner/yearly` | JWT | 실제 처리 소스 있음 | PlannerViewController |
 | GET | `/api/public/portfolios/{token}` | 공개 | 실제 처리 소스 있음 | PortfolioLinkController |
-| POST | `/api/public/portfolios/{token}/unlock` | JWT | 실제 처리 소스 있음 | PortfolioLinkController |
+| GET | `/api/public/portfolios/{token}/attachments/{id}` | 공개 | 실제 처리 소스 있음 | PortfolioLinkController |
+| POST | `/api/public/portfolios/{token}/attachments/{id}` | 공개 | 실제 처리 소스 있음 | PortfolioLinkController |
+| POST | `/api/public/portfolios/{token}/unlock` | 공개 | 실제 처리 소스 있음 | PortfolioLinkController |
 | GET | `/api/record-links` | JWT | 실제 처리 소스 있음 | RecordLinkController |
 | GET | `/api/reports/{reportKey}` | JWT | 실제 처리 소스 있음 | ReportController |
 | POST | `/api/reports/{reportKey}` | JWT | 실제 처리 소스 있음 | ReportController |
@@ -312,6 +314,11 @@
 | PUT | `/api/work/cover-letter` | JWT | 실제 처리 소스 있음 | RecordActionsController |
 | GET | `/api/work/portfolio` | JWT | 실제 처리 소스 있음 | WorkController |
 | POST | `/api/work/portfolio` | JWT | 실제 처리 소스 있음 | WorkController |
+| GET | `/api/work/portfolio-attachments` | JWT | 실제 처리 소스 있음 | PortfolioAttachmentController |
+| POST | `/api/work/portfolio-attachments` | JWT | 실제 처리 소스 있음 | PortfolioAttachmentController |
+| DELETE | `/api/work/portfolio-attachments/{id}` | JWT | 실제 처리 소스 있음 | PortfolioAttachmentController |
+| PUT | `/api/work/portfolio-attachments/{id}` | JWT | 실제 처리 소스 있음 | PortfolioAttachmentController |
+| GET | `/api/work/portfolio-attachments/{id}/download` | JWT | 실제 처리 소스 있음 | PortfolioAttachmentController |
 | GET | `/api/work/portfolio-bundles` | JWT | 실제 처리 소스 있음 | WorkController |
 | POST | `/api/work/portfolio-bundles` | JWT | 실제 처리 소스 있음 | WorkController |
 | DELETE | `/api/work/portfolio-bundles/{id}` | JWT | 실제 처리 소스 있음 | WorkController |

@@ -95,6 +95,9 @@ erDiagram
     planner_preference {
         varchar user_id PK
     }
+    portfolio_attachment {
+        varchar id PK
+    }
     record_link {
         varchar owner_id PK
         varchar source_kind PK
@@ -183,6 +186,7 @@ erDiagram
 | [login_throttle](#login-throttle) | 로그인 시도 제한과 잠금 상태 |
 | [planner_item](#planner-item) | 사용자 소유의 구형 수동 플래너 항목 |
 | [planner_preference](#planner-preference) | 사용자별 기본 플래너 보기 |
+| [portfolio_attachment](#portfolio-attachment) | 포트폴리오 항목에 붙인 PDF·이미지 본문과 공개 링크 포함 여부(항목 ID에 FK 없음) |
 | [record_link](#record-link) | 할 일·일정·실제 기록 사이의 계정별 연결 |
 | [refresh_token](#refresh-token) | 해시된 갱신 토큰과 폐기·만료 이력 |
 | [routine](#routine) | 구형 루틴 정의 |
@@ -719,6 +723,32 @@ Core·workspace 마이그레이션 이력.
 
 - `PRIMARY`. 고유 인덱스 `(user_id)`.
 
+<a id="portfolio-attachment"></a>
+### `portfolio_attachment`
+
+포트폴리오 항목에 붙인 PDF·이미지 본문과 공개 링크 포함 여부(PR-26 ②). `portfolio_id`는 `feature_record`의 포트폴리오 항목 ID이지만 ID 형식이 위치마다 달라 FK를 두지 않고, 항목을 지울 때 서비스가 같은 트랜잭션에서 함께 지웁니다. 본문은 `feature_file`과 섞지 않고 이 표에만 둡니다. 수동 백업은 이 표를 담지 않습니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `id` | varchar(26) | NO | NULL | PRI | 행 식별자 |
+| `owner_id` | varchar(36) | NO | NULL | MUL | 소유자 식별자 |
+| `portfolio_id` | varchar(26) | NO | NULL | MUL | 붙은 포트폴리오 항목(feature_record)의 ID. FK 없이 서비스가 항목 삭제 때 함께 지움 |
+| `name` | varchar(200) | NO | NULL | 없음 | 표시 이름 |
+| `media_type` | varchar(20) | NO | NULL | 없음 | 파일 내용으로 정한 형식(PDF·PNG·JPEG·WebP). 요청의 Content-Type이 아님 |
+| `size_bytes` | int | NO | NULL | 없음 | 파일 바이트 크기 |
+| `sha256` | char(64) | NO | NULL | 없음 | 본문 SHA-256(소문자 16진수) |
+| `content` | mediumblob | NO | NULL | 없음 | 첨부 파일 바이트 |
+| `shared` | tinyint(1) | NO | 0 | 없음 | 공개 링크에 포함 여부(1이면 포함, 기본 0) |
+| `created_at` | varchar(40) | NO | NULL | 없음 | 생성 시각. 실제 저장 타입·API 시간대 규칙 확인 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `ix_portfolio_attachment_item`. 일반 인덱스 `(portfolio_id)`.
+- `ix_portfolio_attachment_owner_item`. 일반 인덱스 `(owner_id, portfolio_id)`.
+- `PRIMARY`. 고유 인덱스 `(id)`.
+
 <a id="record-link"></a>
 ### `record_link`
 
@@ -966,6 +996,8 @@ Core·workspace 마이그레이션 이력.
 | core | 11 | group share level | 1 |
 | core | 12 | challenge checkin | 1 |
 | core | 13 | task due time | 1 |
+| core | 14 | user roles | 1 |
+| core | 15 | portfolio attachment | 1 |
 | chat | 0 | << Flyway Baseline >> | 1 |
 | chat | 1 | chat schema | 1 |
 | chat | 2 | mentions and tags | 1 |
@@ -973,7 +1005,7 @@ Core·workspace 마이그레이션 이력.
 | chat | 4 | legacy account ids | 1 |
 | chat | 5 | community rooms | 1 |
 
-기준은 Core V3, workspace V4·V6~V13, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
+기준은 Core V3, workspace V4·V6~V15, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
 
 [스키마 메타데이터](current-schema.json)에 수집일·마이그레이션 소스의 UTF-8·LF 정규화 SHA-256을 함께 보관합니다. 운영체제 개행 차이는 해시 차이로 취급하지 않습니다. 생성기는 DB 사용자 행을 조회하거나 DDL을 실행하지 않습니다.
 

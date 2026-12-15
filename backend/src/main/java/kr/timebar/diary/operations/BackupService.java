@@ -14,6 +14,7 @@ import java.time.*;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 @Service
 @Transactional
@@ -22,8 +23,10 @@ public class BackupService {
     private static final int MAX_CONTENT_BYTES = 5 * 1024 * 1024;
     private static final List<FeatureType> TYPES = List.of(FeatureType.DIARY, FeatureType.MEMO, FeatureType.DDAY,
             FeatureType.MONEY, FeatureType.REVIEW, FeatureType.FOCUS, FeatureType.ACTUAL_SESSION);
-    private static final List<String> EXCLUDED = List.of("브라우저 로컬·시연 자료", "일정·할 일·루틴·기존 플래너 항목", "업무·경력·소셜·채팅 자료",
+    // 포트폴리오 첨부(PR-26 ②)를 알리기 전에 받은 백업의 제외 목록. 복원 때 이 목록도 받아들인다
+    private static final List<String> EXCLUDED_BEFORE_PORTFOLIO_FILES = List.of("브라우저 로컬·시연 자료", "일정·할 일·루틴·기존 플래너 항목", "업무·경력·소셜·채팅 자료",
             "계정 프로필·설정·토큰·비밀키·공유 권한", "진행 중인 집중·실제 기록", "공유 그룹 첨부·만료 첨부");
+    private static final List<String> EXCLUDED = Stream.concat(EXCLUDED_BEFORE_PORTFOLIO_FILES.stream(), Stream.of("포트폴리오 첨부 파일")).toList();
     private static final Pattern FILE_LINK = Pattern.compile("/api/attachments/([A-Za-z0-9_-]{1,100})/download");
     private final FeatureStore store;
     private final JdbcTemplate jdbc;
@@ -130,7 +133,7 @@ public class BackupService {
         if (!Integer.valueOf(1).equals(backup.get("schemaVersion"))) FeatureInput.fail("지원하지 않는 백업 버전입니다.");
         FeatureInput.instant(FeatureInput.requiredText(backup, "exportedAt"));
         if (!FeatureInput.requiredText(backup, "backupId").matches("[a-zA-Z0-9_-]{16,80}")) FeatureInput.fail("백업 ID가 올바르지 않습니다.");
-        if (!TYPES.stream().map(Enum::name).toList().equals(backup.get("includedTypes")) || !EXCLUDED.equals(backup.get("excluded")) || !"UTC".equals(backup.get("timeZone"))) FeatureInput.fail("백업 범위 정보가 올바르지 않습니다.");
+        if (!TYPES.stream().map(Enum::name).toList().equals(backup.get("includedTypes")) || !(EXCLUDED.equals(backup.get("excluded")) || EXCLUDED_BEFORE_PORTFOLIO_FILES.equals(backup.get("excluded"))) || !"UTC".equals(backup.get("timeZone"))) FeatureInput.fail("백업 범위 정보가 올바르지 않습니다.");
         var records = rows(backup, "records"); var files = rows(backup, "attachments");
         if (records.size() > 500 || files.size() > 50) FeatureInput.fail("최대 기록 500개·첨부 50개입니다.");
         Set<String> fileIds = new HashSet<>(); long total = 0;
