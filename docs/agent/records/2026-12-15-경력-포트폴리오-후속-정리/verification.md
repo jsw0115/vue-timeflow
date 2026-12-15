@@ -113,3 +113,11 @@
 - 표의 REVIEW 5행(4종류: 접힌 행 길이, 영어·좁은 폭 PDF·Word 줄바꿈(2행), 줄 상태 문구의 높이 변화, 내보내기 버튼 40px)은 설계 결정이거나 이번 항목 밖이라 고치지 않았다. Task 5에서 backlog에 남긴다.
 - 링크 만들기 성공 문구가 "링크 공개 링크를 만들었어요."로 "링크"가 겹쳐 읽힌다(범위 이름 "링크 공개" + "링크를 만들었어요"). 이번 항목 밖의 문구 점검 대상으로 backlog에 남긴다.
 - 이 확인은 Chromium 하나이며 위 NOT_RUN을 PASS로 읽으면 안 된다.
+
+## 최종 리뷰 수정(HEAD c5162bf 뒤)
+
+| 확인 | 결과 | 상태 |
+| --- | --- | --- |
+| 창이 닫힌 뒤 도착한 내려받기 응답 시험이 새 `deferred`를 쓰는지(`save` 가드 `if (current(mine)) save(...)`를 작업 트리에서만 지움) | 가드 제거 시 `pass 30 / fail 1`, `actual: [ [ [Object], 'a.pdf' ] ], expected: []`. 원본으로 되돌려 `git diff`가 비어 있음 | PASS |
+| 첨부 삭제 뒤 포커스를 `rescueFocus`로(수정 전 새 시험 `fail 1` → 수정 뒤 통과) | 소스 정규식 시험(브라우저 재확인 안 함) | PASS(소스) / 브라우저 NOT_RUN |
+| `node --test --test-concurrency=1 tests/*.test.mjs`, `npm run build:web` | tests 574, pass 574, fail 0 / `✓ built in 1.24s` | PASS |
