@@ -1,12 +1,15 @@
 <script setup>
 // 고객지원. 로그인하면 1:1 문의를 서버(/api/support/tickets)에 남기고 내 문의의 처리 상태와 답변을 본다(PR-10 UF-117).
 import { tr } from '../../store/locale'
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { radioKeys } from '../../utils/radioKeys.mjs'
+import { FAQ } from '../../features/support/faq.mjs'
 import { TICKET_CATEGORIES, categoryLabel, createSupportClient, emptyDraft, statusLabel, statusOf } from '../../features/support/tickets.mjs'
 
+// FAQ 열림은 이 화면 안에서만 기억하고 저장하지 않는다(여러 개 동시에 열 수 있다)
+const openFaq = reactive({})
 const client = createSupportClient({ request: apiRequest })
 const signedIn = computed(() => Boolean(session.userId))
 const tickets = ref([])
@@ -49,9 +52,14 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
   <section class="card setting-content">
     <h2>{{ tr('고객지원') }}</h2>
     <div class="section-label">{{ tr('자주 묻는 질문') }}</div>
-    <div class="trow"><b>{{ tr('데이터는 얼마나 안전하게 보관되나요?') }}</b><span>›</span></div>
-    <div class="trow"><b>{{ tr('플랜을 변경하고 싶어요') }}</b><span>›</span></div>
-    <div class="trow"><b>{{ tr('계정을 삭제하면 어떻게 되나요?') }}</b><span>›</span></div>
+    <div class="faq-list">
+      <div v-for="item in FAQ" :key="item.id" class="faq-item">
+        <button type="button" class="faq-q" :id="`faq-q-${item.id}`" :aria-expanded="!!openFaq[item.id]" :aria-controls="`faq-a-${item.id}`" @click="openFaq[item.id] = !openFaq[item.id]">
+          <b>{{ tr(item.question) }}</b><span class="faq-mark" aria-hidden="true">{{ openFaq[item.id] ? '−' : '+' }}</span>
+        </button>
+        <div :id="`faq-a-${item.id}`" role="region" :aria-labelledby="`faq-q-${item.id}`" :hidden="!openFaq[item.id]"><p class="faq-a">{{ tr(item.answer) }}</p></div>
+      </div>
+    </div>
 
     <div class="section-label" id="support-inquiry">{{ tr('1:1 문의') }}</div>
     <template v-if="!signedIn">
@@ -105,6 +113,12 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
 </template>
 
 <style scoped>
+.faq-item { border-bottom: 1px solid var(--color-hairline); }
+.faq-item:last-child { border-bottom: 0; }
+.faq-q { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); width: 100%; min-height: 44px; padding: var(--space-sm) 0; text-align: left; }
+.faq-q b { font-size: var(--type-body-sm-size); font-weight: 600; }
+.faq-mark { flex: none; min-width: 1.5em; text-align: center; font-family: var(--font-mono); }
+.faq-a { margin: 0 0 var(--space-md); color: var(--color-body); font-size: var(--type-body-sm-size); overflow-wrap: anywhere; }
 .support-form { display: grid; gap: var(--space-sm); }
 .support-form .section-label { margin: 0; }
 .type-row { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0; }

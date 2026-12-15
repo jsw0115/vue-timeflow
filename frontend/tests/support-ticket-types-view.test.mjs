@@ -118,7 +118,6 @@ test('내 문의 행은 유형 이름표(categoryLabel)와 상태 이름표를 �
   assert.match(VIEW, /\.tag-type\s*\{[^}]*border:\s*1px solid var\(--color-control-border\)/, '색만이 아니라 테두리 모양으로도 구분')
 })
 
-test('기존 FAQ 자리 세 줄과 로그인 안내·실패 문구는 그대로다', () => {
-  for (const q of ['데이터는 얼마나 안전하게 보관되나요?', '플랜을 변경하고 싶어요', '계정을 삭제하면 어떻게 되나요?']) assert.ok(VIEW.includes(`<b>{{ tr('${q}') }}</b><span>›</span>`), q)
+test('로그인 안내·실패 문구는 그대로다(FAQ 자리 세 줄은 Task 3에서 support-faq 목록으로 바뀜)', () => {
   assert.ok(VIEW.includes('문의를 보내지 못했어요. 쓴 내용은 그대로 두었으니 다시 시도해 주세요.'))
 })
