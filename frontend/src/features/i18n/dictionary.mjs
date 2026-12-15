@@ -2454,6 +2454,7 @@ export const EN = {
   "클립보드에 복사했어요.": "Copied to clipboard.",
   "이 브라우저에서는 복사를 지원하지 않아요. 저장을 이용해주세요.": "This browser doesn't support copying. Use Save instead.",
   "SNS 공유 이미지 만들기": "Create a social share image",
+  "이미지 모양": "Image shape",
   "강조 숫자": "Highlight number",
   "이미지 저장": "Save image",
   "정사각형": "Square",

@@ -527,8 +527,9 @@ function onVisibilityChange(v) {
           {{ tr(VISIBILITY[workPrivacy.portfolioVisibility].label) }}
         </span>
       </div>
-      <div class="filter" style="width: fit-content; margin-top: 12px">
-        <button v-for="(v, key) in VISIBILITY" :key="key" :class="{ selected: workPrivacy.portfolioVisibility === key }" @click="onVisibilityChange(key)">
+      <!-- radio가 아니라 aria-pressed: '나만 보기'를 고르면 공유 목록이 비워져 화살표로 옮기며 누르면 안 된다 -->
+      <div class="filter" role="group" :aria-label="tr('공개 범위')" style="width: fit-content; margin-top: 12px">
+        <button v-for="(v, key) in VISIBILITY" :key="key" type="button" :class="{ selected: workPrivacy.portfolioVisibility === key }" :aria-pressed="workPrivacy.portfolioVisibility === key" @click="onVisibilityChange(key)">
           {{ tr(v.label) }}
         </button>
       </div>

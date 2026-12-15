@@ -154,3 +154,101 @@ for (const { name, file, values, setup } of C_TABS) {
   })
 }
 // ---- 묶음 C 끝 ----
+
+// ---- 묶음 D (Task 4): 하나만 고르는 묶음은 radiogroup, 공개 범위는 aria-pressed ----
+// 소스에서 startRe가 시작하는 `<div …>`부터 첫 </div>까지를 그대로 그려 컨테이너 속성과 버튼 속성을 돌려준다.
+async function renderGroup(file, startRe, setup) {
+  const text = src(file)
+  const from = text.search(startRe)
+  assert.ok(from >= 0, `${file}에서 ${startRe} 블록을 못 찾음`)
+  const block = text.slice(from, text.indexOf('</div>', from) + 6)
+  const tr = (t) => t
+  const html = await renderToString(createSSRApp({ template: `<div class="wrap">${block}</div>`, setup: () => ({ tr, ...setup }) }))
+  return {
+    block,
+    group: html.match(/<div class="(?!wrap)[^>]*>/)?.[0] ?? '',
+    items: [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].map(([, attrs, label]) => ({
+      text: label.trim(),
+      selected: /class="[^"]*\bselected\b/.test(attrs),
+      role: attrs.match(/role="([^"]*)"/)?.[1] ?? null,
+      checked: attrs.match(/aria-checked="([^"]*)"/)?.[1] ?? null,
+      pressed: attrs.match(/aria-pressed="([^"]*)"/)?.[1] ?? null,
+      tabindex: attrs.match(/tabindex="([^"]*)"/)?.[1] ?? null,
+    })),
+  }
+}
+
+// 그룹 하나를 설명한다: values는 선택값 목록, state(value)는 setup 재료.
+const D_RADIO = [
+  { name: 'SettingsEnvView 글자 크기', file: 'views/settings/SettingsEnvView.vue', start: /<div class="filter"[^>]*>\s*<button v-for="\(f, key\) in FONT_SIZES"/, label: '글자 크기', click: 'appearance.fontSize = key',
+    values: ['sm', 'md', 'lg'], setup: (v) => ({ FONT_SIZES: { sm: { label: '작게' }, md: { label: '기본' }, lg: { label: '크게' } }, appearance: { fontSize: v } }) },
+  { name: 'SettingsAutomationView 보낼 데이터 범위', file: 'views/settings/SettingsAutomationView.vue', start: /<div class="filter"[^>]*>\s*<button v-for="s in AI_SCOPES"/, label: '보낼 데이터 범위', click: 'aiSettings.scope = s.id',
+    values: ['titles', 'stats', 'body'], setup: (v) => ({ AI_SCOPES: ['titles', 'stats', 'body'].map((id) => ({ id, label: id })), aiSettings: { scope: v } }) },
+  { name: 'SharePreviewView 이미지 모양', file: 'views/share/SharePreviewView.vue', start: /<div class="filter"[^>]*>\s*<button v-for="s in SHAPES"/, label: '이미지 모양', click: 'shape = s.id',
+    values: ['square', 'story', 'card'], setup: (v) => ({ SHAPES: ['square', 'story', 'card'].map((id) => ({ id, label: id })), shape: v }) },
+  { name: 'ShareConsentModal 공유할 소스', file: 'components/ShareConsentModal.vue', start: /<div class="filter"[^>]*>\s*<button type="button"[^>]*kind === 'screen'/, label: '공유할 소스', click: "kind = 'screen'",
+    values: ['screen', 'camera'], setup: (v) => ({ kind: v }) },
+  { name: 'ProjectCanvasView 우선순위', file: 'views/planner/ProjectCanvasView.vue', start: /<div class="filter"[^>]*>\s*(?:<!--[^>]*-->\s*)?<button v-for="\(?p(?:, i\))?[ \S]* in PRIORITIES"/, label: '우선순위', click: 'draft.priority = p.id',
+    values: ['high', 'normal', 'low'], setup: (v) => ({ PRIORITIES: ['high', 'normal', 'low'].map((id) => ({ id, label: id })), draft: { priority: v } }) },
+]
+
+for (const { name, file, start, label, click, values, setup } of D_RADIO) {
+  test(`${name}: radiogroup 이름과 radio·aria-checked·roving tabindex가 선택을 따른다`, async () => {
+    for (const [i, value] of values.entries()) {
+      const { block, group, items } = await renderGroup(file, start, setup(value))
+      assert.match(group, /role="radiogroup"/, `${name}: radiogroup`)
+      assert.ok(group.includes(`aria-label="${label}"`), `${name}: aria-label=${label} → ${group}`)
+      assert.match(block.match(/^<div[^>]*>/)[0], /@keydown="radioKeys"/, `${name}: 컨테이너 @keydown`)
+      assert.ok(block.includes(`@click="${click}"`), `${name}: 클릭 동작이 그대로여야 함`)
+      assert.equal(items.length, values.length, `${name}: 버튼 수`)
+      items.forEach((b, j) => {
+        assert.equal(b.role, 'radio', `${name}/${value}: ${j}번 role`)
+        assert.equal(b.checked, j === i ? 'true' : 'false', `${name}/${value}: ${j}번 aria-checked`)
+        assert.equal(b.selected, j === i, `${name}/${value}: ${j}번 .selected`)
+        assert.equal(b.tabindex, j === i ? '0' : '-1', `${name}/${value}: ${j}번 tabindex`)
+      })
+    }
+  })
+
+  // 실제 radioKeys를 불러 화살표로 옮기고, 클릭이 선택값을 바꾼다고 보고(소스 @click과 같은 대입) 다시 그려 확인한다.
+  test(`${name}: 화살표 키가 다음 항목을 고르고 양 끝에서 돌아가며 Tab 정지점도 따라간다`, async () => {
+    const { radioKeys } = await import('../src/utils/radioKeys.mjs')
+    for (const [key, step] of [['ArrowRight', 1], ['ArrowDown', 1], ['ArrowLeft', -1], ['ArrowUp', -1]]) {
+      for (let from = 0; from < values.length; from++) {
+        let current = values[from]
+        const log = []
+        const items = values.map((v, j) => ({ focus: () => log.push(`focus ${j}`), click: () => { current = v; log.push(`click ${j}`) } }))
+        radioKeys({ key, target: items[from], currentTarget: { querySelectorAll: () => items }, preventDefault: () => log.push('prevent') })
+        const to = (from + step + values.length) % values.length
+        assert.deepEqual(log, ['prevent', `focus ${to}`, `click ${to}`], `${name} ${key} ${from}`)
+        const { items: after } = await renderGroup(file, start, setup(current))
+        assert.deepEqual(after.map((b) => [b.checked, b.tabindex]), values.map((_, j) => (j === to ? ['true', '0'] : ['false', '-1'])), `${name} ${key} ${from} 다시 그림`)
+      }
+    }
+  })
+}
+
+test('ProjectCanvasView 우선순위: 저장값이 세 가지 밖이면 첫 항목만 Tab으로 닿는다', async () => {
+  const d = D_RADIO.find((g) => g.name.startsWith('ProjectCanvasView'))
+  const { items } = await renderGroup(d.file, d.start, d.setup('urgent'))
+  assert.deepEqual(items.map((b) => [b.checked, b.tabindex]), [['false', '0'], ['false', '-1'], ['false', '-1']])
+})
+
+test('CareerDocsView 공개 범위: radio가 아니라 group+aria-label+aria-pressed이고 radioKeys를 쓰지 않는다', async () => {
+  const file = 'views/work/CareerDocsView.vue'
+  const VIS = { private: { label: '나만 보기' }, link: { label: '링크가 있는 사람' } }
+  for (const [i, value] of ['private', 'link'].entries()) {
+    const { group, items } = await renderGroup(file, /<div class="filter"[^>]*>\s*<button v-for="\(v, key\) in VISIBILITY"/, { VISIBILITY: VIS, workPrivacy: { portfolioVisibility: value }, onVisibilityChange() {} })
+    assert.match(group, /role="group"/)
+    assert.ok(group.includes('aria-label="공개 범위"'), group)
+    assert.doesNotMatch(group, /role="radiogroup"/)
+    items.forEach((b, j) => {
+      assert.equal(b.pressed, j === i ? 'true' : 'false', `${value}: ${j}번 aria-pressed`)
+      assert.equal(b.selected, j === i, `${value}: ${j}번 .selected`)
+      assert.equal(b.role, null, `${value}: ${j}번은 role=radio가 아니어야 함`)
+    })
+  }
+  // 나만 보기를 고르면 공유 목록이 비워지므로 화살표 키로 자동 클릭하는 radioKeys는 붙이지 않는다.
+  assert.doesNotMatch(src(file), /radioKeys/)
+})
+// ---- 묶음 D 끝 ----

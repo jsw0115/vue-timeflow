@@ -1,6 +1,7 @@
 <script setup>
 import { tr } from '../../store/locale'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { radioKeys } from '../../utils/radioKeys.mjs'
 
 /**
  * SNS 공유 이미지 — canvas에 실제로 그려서 PNG로 내려받는다.
@@ -98,8 +99,8 @@ function flash(t) {
         <canvas ref="canvasEl" class="share-canvas"></canvas>
       </div>
 
-      <div class="filter" style="margin: 14px 0">
-        <button v-for="s in SHAPES" :key="s.id" :class="{ selected: shape === s.id }" @click="shape = s.id">{{ tr(s.label) }}</button>
+      <div class="filter" role="radiogroup" :aria-label="tr('이미지 모양')" @keydown="radioKeys" style="margin: 14px 0">
+        <button v-for="s in SHAPES" :key="s.id" type="button" role="radio" :class="{ selected: shape === s.id }" :aria-checked="shape === s.id" :tabindex="shape === s.id ? 0 : -1" @click="shape = s.id">{{ tr(s.label) }}</button>
       </div>
       <p class="form-note" style="margin-top: 0">{{ active.w }} × {{ active.h }} px</p>
 
