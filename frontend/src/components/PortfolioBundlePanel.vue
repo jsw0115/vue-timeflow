@@ -5,7 +5,7 @@ import Modal from './Modal.vue'
 import SaveStatus from './SaveStatus.vue'
 import ConflictCompare from './ConflictCompare.vue'
 import { bundleEditor, bundleStore, portfolioStore } from '../store/career'
-import { MAX_BUNDLE_ITEMS, bundleItems, deleteFailureText, missingCount, moveItem, toggleItem } from '../features/career/portfolioBundles.mjs'
+import { MAX_BUNDLE_ITEMS, bundleItems, deleteFailureText, missingCount, moveItem, rescueFocus, toggleItem } from '../features/career/portfolioBundles.mjs'
 import { tr } from '../store/locale'
 
 const props = defineProps({ items: { type: Array, required: true }, itemsLoaded: Boolean })
@@ -14,9 +14,12 @@ const bundles = computed(() => bundleStore.list.value)
 const ready = computed(() => props.itemsLoaded && !!bundleStore.state.loaded)
 const itemsFailed = computed(() => !props.itemsLoaded && !!portfolioStore.state.error)
 const bundlesFailed = computed(() => !bundleStore.state.loaded && !!bundleStore.state.error)
+const heading = ref(null)
+// 다시 시도를 누르면 안내와 버튼이 바로 사라져 포커스가 문서로 떨어지므로 제목으로 옮긴다
 function retry() {
   if (!bundleStore.state.loaded) bundleStore.reload()
   if (!props.itemsLoaded) portfolioStore.reload()
+  return rescueFocus(document, heading.value, nextTick)
 }
 const titles = (ids) => ids.map((id) => props.items.find((item) => item.id === id)?.title ?? tr('지운 항목')).join('\n')
 
@@ -25,13 +28,10 @@ const { editor, failed, busy, canSave, open, close, reopen, forget, save, keepMi
 onBeforeUnmount(close)
 const chosen = computed(() => (editor.value ? bundleItems(editor.value.draft, props.items) : []))
 const announce = ref('')
-const heading = ref(null)
-watch(editor, async (value) => {
+watch(editor, (value) => {
   announce.value = ''
-  if (value) return
   // 창이 닫히며 돌려줄 버튼이 비활성이거나 없으면 포커스가 문서로 떨어진다
-  await nextTick()
-  if (document.activeElement === document.body) heading.value?.focus()
+  if (!value) return rescueFocus(document, heading.value, nextTick)
 })
 const compareRows = computed(() => {
   if (!editor.value?.conflict) return []
