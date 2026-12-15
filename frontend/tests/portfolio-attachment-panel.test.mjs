@@ -172,7 +172,7 @@ test('실패·불러오기·삭제 안내는 role=alert/status이고 삭제는 �
   assert.match(panel, /role="status"/)
   assert.match(panel, /<h4[^>]*ref="heading"[^>]*tabindex="-1"/)
   assert.match(panel, /window\.confirm\(tr\('‘\{name\}’ 파일을 삭제할까요\? 공개 링크에서도 사라져요\.'/)
-  assert.match(panel, /heading\.value\?\.focus\(\)/)
+  assert.match(panel, /rescueFocus\(document, heading\.value, nextTick\)/) // 삭제 뒤 이동은 아래 별도 시험(다른 줄 포커스를 빼앗지 않음)
   assert.match(panel, /:aria-busy="state\.uploading \? 'true' : undefined"/)
   // 올리는 중에 누르면 고르기 창을 열지 않는다(골라도 upload()의 가드가 버리므로). disabled로 막으면 키보드 포커스를 잃어 그렇게 하지 않는다
   assert.match(panel, /@click="state\.uploading \|\| fileInput\.click\(\)"/)
@@ -410,4 +410,13 @@ test('첨부 목록의 다시 시도 뒤 포커스는 제목으로 간다', () =
   const panel = read('src/components/PortfolioAttachmentPanel.vue')
   assert.match(panel, /function retry\(\) \{[^}]*return rescueFocus\(document, heading\.value, nextTick\)/)
   assert.match(panel, /<button type="button" class="button-secondary" @click="retry">\{\{ tr\('다시 시도'\) \}\}<\/button>/)
+})
+
+// 줄마다 따로 도는 지금은 A 줄 삭제 중 사용자가 B 줄로 옮겨 갔을 수 있다. 끝났다고 무조건 제목으로 빼앗지 않고, 포커스가 문서로 떨어졌을 때만 옮긴다
+test('첨부 삭제가 끝나도 포커스가 다른 줄에 있으면 제목으로 빼앗지 않는다', () => {
+  const panel = read('src/components/PortfolioAttachmentPanel.vue')
+  const fn = panel.slice(panel.indexOf('async function remove(row)'))
+  const body = fn.slice(0, fn.indexOf('\n}\n'))
+  assert.match(body, /return rescueFocus\(document, heading\.value, nextTick\)/)
+  assert.doesNotMatch(body, /heading\.value\?\.focus\(\)/)
 })

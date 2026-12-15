@@ -30,8 +30,8 @@ const { toggle, download } = actions
 function retry() { void store.load(); return rescueFocus(document, heading.value, nextTick) }
 async function remove(row) {
   if (!(await actions.remove(row, () => window.confirm(tr('‘{name}’ 파일을 삭제할까요? 공개 링크에서도 사라져요.', { name: row.name }))))) return
-  await nextTick()
-  heading.value?.focus() // 지운 줄의 버튼이 사라져 포커스를 제목으로 돌린다
+  // 지운 줄의 버튼이 사라져 포커스가 문서로 떨어졌을 때만 제목으로 돌린다(그 사이 다른 줄로 옮겨 갔으면 두지 않는다)
+  return rescueFocus(document, heading.value, nextTick)
 }
 </script>
 
