@@ -106,17 +106,20 @@ export function markAllRead() {
   serverNotifications.value.forEach((n) => (n.read = true))
   void onServer(() => notificationClient.readAll())
 }
-/** 알림에서 바로 처리(UF-126). action: complete | snooze. 결과는 서버 알림에 남아 다른 기기에서도 처리됨으로 보인다(UF-127) */
+/** 알림에서 바로 처리(UF-126). action: complete | skip | snooze. 결과는 서버 알림에 남아 다른 기기에서도 처리됨으로 보인다(UF-127) */
 export async function actOnNotification(n, action) {
   notificationState.message = ''
   try {
     const result = await notificationClient.act(n, action)
     const next = fromServer(result.notification)
     serverNotifications.value = serverNotifications.value.map((row) => (row.id === n.id ? next : row))
-    notificationState.message = result.result === 'already' ? '이미 완료된 할 일이었어요. 알림을 처리됨으로 바꿨어요.' : result.result === 'snoozed' ? '10분 뒤에 다시 알려 드릴게요.' : '할 일을 완료했어요.'
+    const routine = n.action?.kind === 'routine'
+    notificationState.message = result.result === 'skipped' ? '오늘은 건너뛰었어요. 루틴 화면의 쉬는 날 목록에서 되돌릴 수 있어요.'
+      : result.result === 'already' ? (routine ? '이미 처리된 루틴이었어요. 알림을 처리됨으로 바꿨어요.' : '이미 완료된 할 일이었어요. 알림을 처리됨으로 바꿨어요.')
+      : result.result === 'snoozed' ? '10분 뒤에 다시 알려 드릴게요.' : routine ? '루틴을 완료했어요.' : '할 일을 완료했어요.'
     return result.result
   } catch (error) {
-    notificationState.message = actionErrorText(error)
+    notificationState.message = actionErrorText(error, n)
     await loadNotifications()
     return null
   }

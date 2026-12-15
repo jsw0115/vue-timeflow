@@ -30,8 +30,8 @@ test('알림함 읽기: 먼저 마감 계산을 요청하고, 계산이 실패�
 })
 
 test('설정은 같은 구역의 다른 값을 지우지 않고, 지원 알림을 비우면 키를 지워 커리어 목표를 따른다', async () => {
-  assert.deepEqual(readDueSettings(undefined), { enabled: true, leadMinutes: 60, leadDays: null })
-  assert.deepEqual(readDueSettings({ dueReminders: false, dueLeadMinutes: 45, applicationLeadDays: 3 }), { enabled: false, leadMinutes: 60, leadDays: 3 })
+  assert.deepEqual(readDueSettings(undefined), { enabled: true, leadMinutes: 60, leadDays: null, routineEnabled: true })
+  assert.deepEqual(readDueSettings({ dueReminders: false, dueLeadMinutes: 45, applicationLeadDays: 3 }), { enabled: false, leadMinutes: 60, leadDays: 3, routineEnabled: true })
   let row = { id: 'notifications', version: 2, value: { quietHours: '22-07', applicationLeadDays: 7 } }
   const sent = []
   const request = async (path, options = {}) => {
@@ -39,7 +39,7 @@ test('설정은 같은 구역의 다른 값을 지우지 않고, 지원 알림�
     const body = JSON.parse(options.body); sent.push(body); row = { ...row, version: row.version + 1, value: body.value }; return row
   }
   const settings = createDueSettings({ request })
-  assert.deepEqual(await settings.save({ enabled: true, leadMinutes: 30, leadDays: null }), { enabled: true, leadMinutes: 30, leadDays: null })
+  assert.deepEqual(await settings.save({ enabled: true, leadMinutes: 30, leadDays: null }), { enabled: true, leadMinutes: 30, leadDays: null, routineEnabled: true })
   assert.deepEqual(sent[0], { value: { quietHours: '22-07', dueReminders: true, dueLeadMinutes: 30 }, version: 2 })
 })
 

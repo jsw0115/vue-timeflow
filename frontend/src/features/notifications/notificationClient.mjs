@@ -49,12 +49,16 @@ export const fromServer = (row, now = Date.now()) => ({
 
 /** 지금 보일 알림인지. "10분 뒤"로 미룬 알림은 그 시각까지 숨긴다. */
 export const isVisible = (n, now = Date.now()) => !n.showAfter || !(Date.parse(n.showAfter) > now)
-/** 바로 처리 버튼을 보일지: 할 일 대상이 있고 아직 처리하지 않았고 기간이 남아 있을 때. */
-export const canAct = (n, now = Date.now()) => n.action?.kind === 'task' && !n.handled && (!n.expiresAt || Date.parse(n.expiresAt) > now)
+/** 바로 처리 대상 종류: 할 일 또는 루틴, 그 밖은 null. */
+export const actionKind = (n) => (n.action?.kind === 'task' || n.action?.kind === 'routine' ? n.action.kind : null)
+/** 바로 처리 버튼을 보일지: 할 일·루틴 대상이 있고 아직 처리하지 않았고 기간이 남아 있을 때. */
+export const canAct = (n, now = Date.now()) => actionKind(n) !== null && !n.handled && (!n.expiresAt || Date.parse(n.expiresAt) > now)
+/** 처리된 알림의 표시 문구. 오늘 건너뛴 루틴은 "건너뜀", 그 밖의 처리는 "처리됨". */
+export const handledLabel = (n) => (n.handled === 'skipped' ? '건너뜀' : n.handled ? '처리됨' : '')
 
-export function actionErrorText(error) {
+export function actionErrorText(error, n) {
   if (error?.status === 409) return error.message || '이미 처리했거나 기간이 지난 알림이에요.'
-  if (error?.status === 404) return '할 일이 지워져 처리하지 않았어요.'
+  if (error?.status === 404) return actionKind(n ?? {}) === 'routine' ? '루틴이 지워져 처리하지 않았어요.' : '할 일이 지워져 처리하지 않았어요.'
   if (error?.status == null || error.status === 0) return '서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
   return '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 }
