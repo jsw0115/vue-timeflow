@@ -3632,14 +3632,15 @@ export const EN = {
   "첨부 파일은 합계 50 MiB까지예요. 쓰지 않는 파일을 먼저 지워 주세요.": "Attachments total up to 50 MiB. Delete a file you no longer use first.",
   "파일을 찾지 못했어요. 이미 지워졌을 수 있어요.": "Couldn't find the file. It may already be deleted.",
   "파일을 내려받지 못했어요.": "Couldn't download the file.",
-  "첨부 {n}건": "Attachments {n}",
-  "첨부 {n}건 · 공개 {m}건": "Attachments {n} · public {m}",
+  "첨부 {n}건": "Attachments: {n}",
+  "첨부 {n}건 · 공개 {m}건": "Attachments: {n} · Public: {m}",
   "첨부 파일": "Attachments",
   "항목을 저장하면 파일을 올릴 수 있어요.": "Save the item to upload files.",
   "PDF·PNG·JPEG·WebP, 파일당 5 MiB까지. 올리는 즉시 저장돼요(취소해도 남아요).": "PDF, PNG, JPEG or WebP, up to 5 MiB each. Files are saved as soon as you upload them (they stay even if you cancel).",
   "첨부 파일을 불러오는 중이에요.": "Loading attachments.",
   "첨부 파일을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Couldn't load the attachments. Check your connection and try again.",
   "파일을 올리는 중이에요.": "Uploading the file.",
+  "이 파일을 처리하는 중이에요.": "Working on this file.",
   "공개 링크에 포함": "Include in public link",
   "{name} 공개 링크에 포함": "Include {name} in public link",
   "{name} 내려받기": "Download {name}",
@@ -3647,6 +3648,8 @@ export const EN = {
   "‘{name}’ 파일을 삭제할까요? 공개 링크에서도 사라져요.": "Delete \"{name}\"? It will also disappear from public links.",
   "아직 첨부한 파일이 없어요.": "No files attached yet.",
   "공개 링크에 포함한 파일은 이 항목을 담은 링크를 연 사람이 내려받을 수 있어요(비밀번호 링크는 비밀번호를 넣은 뒤). 켜고 끄는 것은 이미 만든 링크에도 바로 적용돼요.": "Anyone who opens a link that includes this item can download the files you include in the public link (for a password link, after entering the password). Turning this on or off applies to links you already made right away.",
+  "· {n}건": "· Entries: {n}",
+  "· 수정": "· Edited",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

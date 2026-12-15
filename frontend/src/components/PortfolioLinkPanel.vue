@@ -4,7 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { tr } from '../store/locale'
-import { DEFAULT_LINK_DAYS, LINK_DAYS, PASSWORD_MAX, PASSWORD_MIN, SCOPES, createPortfolioLinkClient, expiryText, linkErrorText, publicPagePath, scopeLabel } from '../features/career/portfolioLinks.mjs'
+import { DEFAULT_LINK_DAYS, LINK_DAYS, PASSWORD_MAX, PASSWORD_MIN, SCOPES, createPortfolioLinkClient, expiryText, linkErrorText, liveItemIds, publicPagePath, scopeLabel } from '../features/career/portfolioLinks.mjs'
 import { bundleItems } from '../features/career/portfolioBundles.mjs'
 
 const props = defineProps({ items: { type: Array, default: () => [] }, bundles: { type: Array, default: () => [] } })
@@ -23,7 +23,9 @@ const created = ref(null)
 const busy = ref(false)
 const titleOf = (id) => props.items.find((item) => item.id === id)?.title ?? tr('지운 항목')
 const absoluteUrl = (token) => new URL(router.resolve(publicPagePath(token)).href, window.location.href).href
-const canCreate = computed(() => selected.value.length > 0 && !busy.value && (scope.value !== 'link' || passwordOk.value))
+// 체크한 뒤 지운 항목의 ID가 남아 있으면 서버가 404로 거절하므로 지금 있는 항목만 쓴다
+const liveSelected = computed(() => liveItemIds(selected.value, props.items))
+const canCreate = computed(() => liveSelected.value.length > 0 && !busy.value && (scope.value !== 'link' || passwordOk.value))
 
 async function load() {
   status.value = 'loading'
@@ -44,7 +46,7 @@ async function create() {
   if (!canCreate.value) return
   busy.value = true; message.value = ''; created.value = null
   try {
-    const row = await client.create({ itemIds: selected.value, scope: scope.value, expiresInDays: days.value, password: scope.value === 'link' ? password.value : '' })
+    const row = await client.create({ itemIds: liveSelected.value, scope: scope.value, expiresInDays: days.value, password: scope.value === 'link' ? password.value : '' })
     created.value = { ...row, href: absoluteUrl(row.token) }
     selected.value = []; password.value = ''
     await load()
@@ -100,7 +102,7 @@ async function copy(text) {
     <p v-if="status === 'loading'" class="input-field-help" role="status">{{ tr('링크를 불러오는 중이에요.') }}</p>
     <ul v-else-if="links.length" class="portfolio-link-list">
       <li v-for="link in links" :key="link.id">
-        <span class="portfolio-link-info"><b>{{ tr(scopeLabel(link.scope)) }}</b> · {{ link.itemIds.map(titleOf).join(', ') }}<small>{{ expiryText(link, Date.now(), tr) }}<template v-if="link.protected"> {{ tr('· 비밀번호 있음') }}</template><template v-if="link.token"> · <a :href="absoluteUrl(link.token)" target="_blank" rel="noopener noreferrer">{{ tr('공개 화면 열기') }}</a></template></small></span>
+        <span class="portfolio-link-info"><b>{{ tr(scopeLabel(link.scope)) }}</b> · {{ link.itemIds.map(titleOf).join(', ') }}<small>{{ expiryText(link, Date.now(), tr) }}<template v-if="link.protected">{{ ' ' + tr('· 비밀번호 있음') }}</template><template v-if="link.token"> · <a :href="absoluteUrl(link.token)" target="_blank" rel="noopener noreferrer">{{ tr('공개 화면 열기') }}</a></template></small></span>
         <button type="button" class="button-secondary" :disabled="busy" :aria-label="tr('{scope} 링크 닫기', { scope: tr(scopeLabel(link.scope)) })" @click="revoke(link)">{{ tr('닫기') }}</button>
       </li>
     </ul>
@@ -113,6 +115,8 @@ async function copy(text) {
 .portfolio-links h3, .portfolio-links h4, .portfolio-links p { margin: 0; }
 .portfolio-pick, .portfolio-scope { display: grid; gap: var(--space-xs); margin: 0; padding: 0; border: 0; }
 .portfolio-pick legend, .portfolio-scope legend { margin-bottom: var(--space-xs); font-weight: 600; }
+/* 공용 보조 버튼(42px)과 기본 선택 상자·글 입력(22~29px)은 누르는 높이가 모자라 이 패널에서 44px로 받친다 */
+.portfolio-links :is(button, select, input:not([type='checkbox'], [type='radio'])) { min-height: var(--input-height); }
 .portfolio-check { display: flex; align-items: flex-start; gap: var(--space-sm); min-height: var(--input-height); margin: 0; font-weight: 400; }
 .portfolio-check span { display: grid; gap: var(--space-xs); }
 .portfolio-check small { color: var(--color-muted); }

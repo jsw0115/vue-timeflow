@@ -52,6 +52,12 @@ export function createBundlePick(bundles) {
   return { id, bundle }
 }
 
+/** 누른 버튼이 사라져 포커스가 문서로 떨어졌으면 제목으로 돌려보낸다. wait는 화면이 갱신될 때까지 기다리는 nextTick이다. */
+export async function rescueFocus(doc, heading, wait) {
+  await wait()
+  if (doc.activeElement === doc.body) heading?.focus()
+}
+
 /** 만들기의 409는 버전 충돌이 아니라 개수 상한이다. 서버 안내를 그대로 보이고 비교 화면은 열지 않는다. */
 export function rejectCreate(error) {
   if (error.kind === 'conflict') error.kind = 'invalid'
@@ -110,6 +116,8 @@ export function createBundleEditor({ store, items, ready, owner }) {
     sending.value = null
     if (result.ok) {
       if (base) forget(base.id)
+      // 만들기에는 ID가 없어 같은 이름으로 다시 만들었으면 같은 묶음으로 본다. 남겨 두면 "다시 열기"로 저장해 둘이 된다
+      else if (failed.value && !failed.value.base && failed.value.draft.title.trim() === values.title) failed.value = null
       if (editor.value === current) editor.value = null
       return
     }

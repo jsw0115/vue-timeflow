@@ -2,7 +2,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import * as history from '../src/features/career/careerHistory.mjs'
 import { createCareerHistoryClient, historyGroups, historyRows, purgeFailed } from '../src/features/career/careerHistory.mjs'
+import { savedAt } from '../src/features/career/documentVersions.mjs'
+import { translate } from '../src/features/i18n/translate.mjs'
 
 const base = { title: '리뉴얼', role: '개발', company: '타임바', startDate: '2026-03-01', endDate: '2026-09-30', employmentStatus: 'ended', employmentType: 'full-time', achievements: ['하나', '둘'] }
 const entry = (version, snapshot, action = 'updated') => ({ version, action, changedAt: '2026-12-14T06:20:00Z', snapshot })
@@ -114,4 +119,60 @@ test('panel wiring', () => {
   assert.match(afterDetails.slice(0, afterDetails.indexOf('</li>')), /<\/button>\s*<p v-if="failedId === group\.careerId"[^>]*role="alert"/)
   assert.match(panel, /<h3 id="career-history-title" ref="heading" tabindex="-1">/)
   assert.match(panel, /heading\.value\?\.focus\(\)/)
+})
+
+// 다시 시도를 누르면 안내와 버튼이 '불러오는 중'으로 바뀌며 사라져 포커스가 문서로 떨어진다. 제목으로 돌려보낸다(브라우저에서 BODY로 떨어지는 것을 확인함)
+test('변경 이력 목록의 다시 시도 뒤 포커스는 제목으로 간다', () => {
+  const panel = readFileSync(new URL('../src/components/CareerHistoryPanel.vue', import.meta.url), 'utf8')
+  assert.match(panel, /function retry\(\) \{[^}]*return rescueFocus\(document, heading\.value, nextTick\)/)
+})
+
+// 패널의 <details> 템플릿을 실제로 그려 글자를 비교한다(IMP-030 (3)(4)). Vue가 태그 앞머리 빈칸을 지우므로 소스 정규식만으로는 알 수 없다
+const panelSource = readFileSync(new URL('../src/components/CareerHistoryPanel.vue', import.meta.url), 'utf8')
+const renderGroup = async (group, locale) => {
+  const tr = (ko, vars) => translate(ko, locale, vars)
+  const template = panelSource.match(/<details>[\s\S]*?<\/details>/)[0]
+  const setup = () => ({ group, tr, savedAt, changeText: (a, c) => history.changeText(a, c, tr), isPair: history.isPair, shown: (v) => history.shown(v, tr) })
+  return renderToString(createSSRApp({ template, setup }))
+}
+const plain = (html) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, '|').replace(/\|+/g, '|')
+const wrote = group({ ...base, role: '리드', achievements: ['하나', '셋'] }, [entry(2, base), entry(1, { ...base, role: '시니어' }, 'deleted')])
+
+test('영어 이력의 건수·종류에는 이름이 붙고, 한국어는 그대로다', async () => {
+  const en = plain(await renderGroup(wrote, 'en'))
+  assert.match(en, /리뉴얼\s+· Entries: 2\|/)
+  assert.match(en, /· Edited\|/)
+  assert.match(en, /· Removed\|/)
+  assert.doesNotMatch(en, /· 2\|/)
+  const ko = plain(await renderGroup(wrote, 'ko'))
+  assert.match(ko, /리뉴얼\s+· 2건\|/)
+  assert.match(ko, /\| · 수정\|/)
+  assert.match(ko, /\| · 삭제\|/)
+})
+
+test('여러 줄 값은 이전·이후 두 덩어리로 나뉘고, 한 줄 값은 화살표로 읽는다', async () => {
+  const html = await renderGroup(wrote, 'ko')
+  // 성과(여러 줄): 라벨이 붙은 두 줄, 화살표 없음. 역할(한 줄): 기존 그대로
+  const pair = html.match(/<dd class="history-pair">[\s\S]*?<\/dd>/)[0]
+  assert.equal(plain(pair), '|이전|하나\n둘|이후|하나\n셋|')
+  assert.doesNotMatch(pair, /→/)
+  assert.match(html, /<dd>개발 → 리드<\/dd>/)
+  // 삭제 항목은 이전 내용만 보이므로 나누지 않는다
+  assert.equal(history.isPair('deleted', { before: '하나\n둘', after: '' }), false)
+  assert.equal(history.isPair('updated', { before: '', after: '하나\n둘' }), true)
+  const en = plain(await renderGroup(wrote, 'en'))
+  assert.match(en, /\|Before\|하나\n둘\|After\|하나\n셋\|/)
+})
+
+test('좁은 폭에서는 지우기 버튼이 값 영역 아래로 내려가고, 영어 이름표는 한 줄이다', () => {
+  const css = panelSource.slice(panelSource.indexOf('<style'))
+  // 목록 줄: 펼친 영역의 기본 폭이 줄 전체에 가까워 좁으면 버튼이 다음 줄로 간다(390px 패널 358px = 펼친 영역 320 + 버튼 88 + 간격 > 358)
+  assert.match(css, /\.history-list details \{[^}]*flex: 1 1 320px/)
+  // 이름표 칸은 내용 폭(영어 'Employment status'도 한 줄)이고, 600px 이하에서는 이름 아래에 값을 쌓는다
+  assert.match(css, /\.history-list dl \{[^}]*grid-template-columns: fit-content\(10rem\) minmax\(0, 1fr\)/)
+  assert.match(css, /\.history-list dl div \{[^}]*grid-template-columns: subgrid/)
+  assert.match(css, /@media \(max-width: 600px\)[\s\S]*\.history-list dl \{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
+  assert.doesNotMatch(css, /96px/)
+  // 지우기 버튼 44px 유지
+  assert.match(css, /\.history-list button \{ min-height: 44px; \}/)
 })

@@ -40,6 +40,11 @@ export function historyRows(item, { maskCompany = false, t = korean } = {}) {
   ].map(([label, value]) => [label, String(value ?? '')])
 }
 
+export const shown = (value, t = korean) => value || t('(비어 있음)')
+// 여러 줄 값(성과)은 '이전 → 이후'가 줄 중간에 붙어 경계가 흐려지므로 이전·이후 두 덩어리로 나눈다. 삭제 항목은 이전 내용만 있다
+export const isPair = (action, { before, after }) => action !== 'deleted' && (before.includes('\n') || after.includes('\n'))
+export const changeText = (action, change, t = korean) => (action === 'deleted' ? change.before : `${shown(change.before, t)} → ${shown(change.after, t)}`)
+
 /**
  * 서버 목록(entries는 최신순, snapshot은 그 변경 전 내용)을 화면 묶음으로 바꾼다. 최신 수정은 지금 내용과, 그 전 수정은 바로 뒤 이력과 비교한다.
  * 삭제 항목은 지우기 전에 채워져 있던 칸을 모두 보인다.

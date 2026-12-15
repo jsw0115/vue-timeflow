@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { ref } from 'vue'
-import { MAX_BUNDLES, MAX_BUNDLE_ITEMS, bundleDraft, bundleItems, createBundleEditor, createBundlePick, deleteFailureText, missingCount, moveItem, portfolioDocument, rejectCreate, toggleItem } from '../src/features/career/portfolioBundles.mjs'
+import { MAX_BUNDLES, MAX_BUNDLE_ITEMS, bundleDraft, bundleItems, createBundleEditor, createBundlePick, deleteFailureText, missingCount, moveItem, portfolioDocument, rejectCreate, rescueFocus, toggleItem } from '../src/features/career/portfolioBundles.mjs'
 import { portfolioBundleKind } from '../src/features/records/featureKinds.mjs'
 import { createFeatureStore } from '../src/features/records/featureStore.mjs'
 import { createSaveState } from '../src/features/records/saveState.mjs'
@@ -152,6 +152,54 @@ test('실패 안내는 다른 창을 열어도 남고, 같은 묶음이 저장�
   e.sent[2].resolve(answer('y'))
   await done
   assert.equal(e.failed.value, null)
+})
+
+test('만들기 실패 안내가 남은 채 같은 이름으로 새로 만들어 성공하면 그 안내를 걷는다(다시 열어 저장하면 같은 묶음이 둘이 된다, IMP-031 6)', async () => {
+  const e = await editing()
+  const { done } = saveThenClose(e)
+  e.sent[0].reject(failure(500))
+  await done
+  assert.equal(e.failed.value.base, null)
+  // 이름이 다른 새 묶음이 만들어져도 실패한 입력은 따로 남는다
+  e.open()
+  Object.assign(e.editor.value.draft, { title: '다른 이름', itemIds: ['b'] })
+  let again = e.save()
+  e.sent[1].resolve(answer('n1'))
+  await again
+  assert.ok(e.failed.value, '이름이 다르면 다른 묶음이다')
+  // 같은 이름(앞뒤 빈칸은 무시)으로 만들어 성공하면 같은 묶음을 다시 만들 일이 없다
+  e.open()
+  Object.assign(e.editor.value.draft, { title: ' 새 묶음 ', itemIds: ['a', 'b'] })
+  again = e.save()
+  e.sent[2].resolve(answer('n2'))
+  await again
+  assert.equal(e.failed.value, null)
+})
+
+test('고치기 실패 안내는 다른 묶음을 만들어도 남는다', async () => {
+  const e = await editing()
+  e.open(e.row())
+  const done = e.save()
+  e.close()
+  e.sent[0].reject(failure(500))
+  await done
+  e.open()
+  Object.assign(e.editor.value.draft, { title: '다른 이름', itemIds: ['b'] })
+  const again = e.save()
+  e.sent[1].resolve(answer('n1'))
+  await again
+  assert.ok(e.failed.value)
+})
+
+test('다시 시도 뒤 눌렀던 버튼이 사라져 포커스가 문서로 떨어지면 제목으로 돌려보낸다(IMP-031 1)', async () => {
+  const body = {}
+  const heading = { focused: 0, focus() { this.focused += 1 } }
+  await rescueFocus({ activeElement: body, body }, heading, () => Promise.resolve())
+  assert.equal(heading.focused, 1)
+  // 포커스가 다른 곳(예: 다시 나타난 버튼)에 있으면 건드리지 않는다
+  await rescueFocus({ activeElement: {}, body }, heading, () => Promise.resolve())
+  assert.equal(heading.focused, 1)
+  await rescueFocus({ activeElement: body, body }, null, () => Promise.resolve())
 })
 
 test('삭제 요청이 끝나지 않은 묶음은 수정 창을 열거나 다시 열어 저장하지 않는다', async () => {
@@ -314,7 +362,9 @@ test('패널 연결', () => {
   // 닫은 뒤 실패한 저장은 패널에 묶음 이름과 함께 알리고 다시 열 수 있다
   assert.match(panel, /<div v-if="failed"[\s\S]*?role="alert"[\s\S]*?tr\('‘\{title\}’ 묶음: \{message\}'[\s\S]*?@click="reopen"/)
   // 닫은 뒤 누른 버튼이 비활성이라 포커스가 문서로 떨어지면 패널 제목으로 옮긴다
-  assert.match(panel, /document\.activeElement === document\.body\) heading\.value\?\.focus\(\)/)
+  assert.match(panel, /if \(!value\) return rescueFocus\(document, heading\.value, nextTick\)/)
+  // 목록 "다시 시도"도 같은 길로 돌려보낸다(IMP-031 1)
+  assert.match(panel, /function retry\(\) \{[^}]*return rescueFocus\(document, heading\.value, nextTick\)/)
   for (const ko of ['묶음을 저장하는 중이에요.', '‘{title}’ 묶음: {message}', '다시 열기']) assert.ok(ko in EN, ko)
   // 항목 수는 영어에서도 무엇의 수인지 알 수 있다("{n}개"의 영어는 숫자만이다)
   assert.match(panel, /tr\('· \{n\}개'/)

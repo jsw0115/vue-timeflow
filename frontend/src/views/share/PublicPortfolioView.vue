@@ -6,9 +6,11 @@ import { useRoute } from 'vue-router'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { filledSections, safeLinks } from '../../features/career/portfolioItems.mjs'
 import { unlockErrorText, unlockPublic } from '../../features/career/portfolioLinks.mjs'
-import { attachmentLabel, publicDownloadErrorText } from '../../features/career/portfolioAttachments.mjs'
+import { attachmentLabel } from '../../features/career/portfolioAttachments.mjs'
 import { portfolioAttachmentClient } from '../../features/career/portfolioAttachmentClient'
+import { createPublicDownloads } from '../../features/career/portfolioAttachmentActions.mjs'
 import { formatBytes } from '../../features/attachments/attachmentClient.mjs'
+import { saveBlob } from '../../features/attachments/saveBlob.mjs'
 
 const route = useRoute()
 const items = ref([])
@@ -21,9 +23,6 @@ const unlockMessage = ref('')
 // 비밀번호 링크의 파일은 열 때 넣은 비밀번호를 POST 본문으로 보내야 받는다. 메모리에만 두고 주소·저장소·화면에는 쓰지 않는다
 const isProtected = ref(false)
 const unlockedPassword = ref('')
-const busy = ref({})
-const errors = ref({})
-let alive = true
 let robots = null
 
 function setNoIndex(on) {
@@ -54,26 +53,13 @@ async function unlock() {
   } catch (error) { unlockMessage.value = unlockErrorText(error) } finally { unlocking.value = false }
 }
 // 파일마다 한 번에 하나씩 받고, 실패는 그 줄 아래에 보인다
-async function download(file) {
-  if (busy.value[file.id]) return
-  busy.value = { ...busy.value, [file.id]: true }
-  errors.value = { ...errors.value, [file.id]: '' }
-  try {
-    const token = String(route.params.token ?? '')
-    const blob = await portfolioAttachmentClient.downloadPublic(token, file.id, isProtected.value ? unlockedPassword.value : '')
-    if (!alive) return
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = file.name
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-  } catch (error) { if (alive) errors.value = { ...errors.value, [file.id]: publicDownloadErrorText(error, tr) } } finally { if (alive) busy.value = { ...busy.value, [file.id]: false } }
-}
+const { busy, errors, download, dispose } = createPublicDownloads({
+  client: portfolioAttachmentClient, tr, save: saveBlob,
+  token: () => String(route.params.token ?? ''),
+  password: () => (isProtected.value ? unlockedPassword.value : ''),
+})
 onMounted(load)
-onBeforeUnmount(() => { alive = false; unlockedPassword.value = ''; setNoIndex(false) })
+onBeforeUnmount(() => { dispose(); unlockedPassword.value = ''; setNoIndex(false) })
 </script>
 
 <template>
@@ -110,8 +96,9 @@ onBeforeUnmount(() => { alive = false; unlockedPassword.value = ''; setNoIndex(f
                   <b>{{ file.name }}</b>
                   <span class="input-field-help">{{ attachmentLabel(file.mediaType, tr) }} · <span class="figure">{{ formatBytes(file.sizeBytes) }}</span></span>
                 </div>
-                <button type="button" class="button-secondary" :aria-label="tr('{name} 내려받기', { name: file.name })" :disabled="busy[file.id] ? true : undefined" :aria-busy="busy[file.id] ? 'true' : undefined" @click="download(file)">{{ busy[file.id] ? tr('받는 중…') : tr('내려받기') }}</button>
+                <button type="button" class="button-secondary" :aria-label="tr('{name} 내려받기', { name: file.name })" :aria-disabled="busy[file.id] ? 'true' : undefined" :aria-busy="busy[file.id] ? 'true' : undefined" @click="download(file)">{{ tr('내려받기') }}</button>
               </div>
+              <p v-if="busy[file.id]" class="input-field-help" role="status">{{ tr('받는 중…') }}</p>
               <p v-if="errors[file.id]" class="input-field-help" data-state="error" role="alert">{{ errors[file.id] }}</p>
             </li>
           </ul>
@@ -145,7 +132,6 @@ onBeforeUnmount(() => { alive = false; unlockedPassword.value = ''; setNoIndex(f
 .public-portfolio-files :is(b, p) { overflow-wrap: anywhere; }
 /* 공용 보조 버튼(42px)로는 모자라 누르는 높이를 44px로 받친다 */
 .public-portfolio-files button.button-secondary { min-height: var(--input-height); }
-.figure { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .public-portfolio-lock { display: grid; gap: var(--space-md); padding: var(--space-xxl); }
 .public-portfolio-lock p { margin: 0; }
 .public-portfolio-lock label { display: grid; gap: var(--space-xs); font-weight: 600; }

@@ -540,7 +540,7 @@ function onVisibilityChange(v) {
     <section class="card list">
       <div class="list-head" style="grid-template-columns: 2fr 1fr 1fr 1fr"><span>{{ tr('항목') }}</span><span>{{ tr('종류') }}</span><span>{{ tr('수정일') }}</span><span>{{ onServer ? tr('관리') : tr('링크 공개') }}</span></div>
       <div class="row" style="grid-template-columns: 2fr 1fr 1fr 1fr" v-for="p in portfolio" :key="p.id">
-        <span class="portfolio-title">{{ p.title }}<small v-if="onServer && (p.activityIds?.length || p.experienceId)" class="portfolio-evidence">{{ tr('근거 {n}건', { n: evidence(p).activities.length + (p.experienceId ? 1 : 0) }) }}<template v-if="evidence(p).activities.some((a) => a.broken) || evidence(p).experience?.broken"> {{ tr('· 지워진 근거 있음') }}</template></small><small v-if="onServer && attachmentCountText(portfolioAttachmentStore.countsFor(p.id), tr)" class="portfolio-evidence">{{ attachmentCountText(portfolioAttachmentStore.countsFor(p.id), tr) }}</small></span>
+        <span class="portfolio-title">{{ p.title }}<small v-if="onServer && (p.activityIds?.length || p.experienceId)" class="portfolio-evidence">{{ tr('근거 {n}건', { n: evidence(p).activities.length + (p.experienceId ? 1 : 0) }) }}<template v-if="evidence(p).activities.some((a) => a.broken) || evidence(p).experience?.broken">{{ ' ' + tr('· 지워진 근거 있음') }}</template></small><small v-if="onServer && attachmentCountText(portfolioAttachmentStore.countsFor(p.id), tr)" class="portfolio-evidence">{{ attachmentCountText(portfolioAttachmentStore.countsFor(p.id), tr) }}</small></span>
         <span class="tag">{{ kindText(p.kind) }}</span>
         <span class="figure">{{ p.updated }}</span>
         <span v-if="onServer" style="display: flex; align-items: center; gap: 6px"><button class="review" style="margin: 0" :aria-label="tr('{name} 수정', { name: p.title })" @click="openPortfolio(p)">{{ tr('수정') }}</button><button class="review" style="margin: 0" :aria-label="tr('{name} 삭제', { name: p.title })" @click="removePortfolio(p)">{{ tr('삭제') }}</button></span>
@@ -670,9 +670,9 @@ function onVisibilityChange(v) {
 
 <style>
 .career-note { display: block; margin: 0 0 var(--space-md); }
-/* 긴 묶음 이름의 선택 상자가 좁은 화면을 밀어내지 않게 한다 */
+/* 긴 묶음 이름의 선택 상자가 한 줄을 다 쓰거나 좁은 화면을 밀어내지 않게 한다(PDF·Word 버튼이 다음 줄로 가지 않게). 상한은 고정 값이어야 라벨 폭이 긴 옵션 글에 끌려가지 않는다 */
 .export-scope { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; max-width: 100%; margin: 0; white-space: nowrap; }
-.export-scope select { min-width: 0; max-width: 100%; min-height: var(--input-height); padding: 0 var(--space-sm); text-overflow: ellipsis; }
+.export-scope select { min-width: 0; max-width: 16rem; min-height: var(--input-height); padding: 0 var(--space-sm); text-overflow: ellipsis; }
 /* 이력서 템플릿(PR-25): 1024px 이상에서 입력·미리보기 2열, 그 아래는 1열(입력 먼저) */
 .resume-layout { display: grid; gap: var(--space-lg); margin-bottom: var(--space-lg); }
 .resume-layout > * { min-width: 0; }
@@ -694,6 +694,9 @@ function onVisibilityChange(v) {
 .portfolio-activity-list { display: grid; max-height: 200px; overflow-y: auto; }
 .portfolio-activity-list .menu-check { display: flex; align-items: center; gap: var(--space-sm); margin: 0; min-height: var(--input-height); font-weight: 400; overflow-wrap: anywhere; }
 .portfolio-activity-list .menu-check input { width: auto; margin: 0; }
+/* 공용 편집 창의 닫기(40px)·글 입력(41px)·버튼(42px)을 이 창(.portfolio-evidence-pick)에서만 44px로 받친다. 켜기 스위치·체크박스·숨은 파일 칸은 그대로 둔다 */
+.app-dialog:has(.portfolio-evidence-pick) :is(button:not(.toggle), input:not([type='checkbox'], [type='file']), select) { min-height: var(--input-height); }
+.app-dialog:has(.portfolio-evidence-pick) .modal-head button { min-width: var(--input-height); }
 /* 경력 편집 창의 상세 입력. 좁은 화면에서는 한 열로 내린다. 전역 규칙의 첫 label 여백 0을 칸마다 같게 맞춘다 */
 .career-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); column-gap: var(--space-md); }
 .career-period-grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
