@@ -72,3 +72,31 @@ test('people.js: 결과별 안내 문구(할 일 문구는 그대로, 루틴 문
   assert.ok(people.includes("'10분 뒤에 다시 알려 드릴게요.'"))
   assert.ok(people.includes("'할 일을 완료했어요.'"))
 })
+
+test('알림함 행: 루틴은 버튼 셋(완료·오늘 건너뛰기·10분 뒤), 할 일은 기존 둘, 처리됨·건너뜀은 글자 배지', () => {
+  const view = read('../src/views/home/NotificationsView.vue')
+  assert.ok(view.includes("actionKind(n) === 'routine'"))
+  for (const s of ["tr('{name} 루틴 완료', { name: n.title })", "tr('{name} 오늘 건너뛰기', { name: n.title })", "tr('{name} 10분 뒤 다시 알림', { name: n.title })", "tr('오늘 건너뛰기')", "actOnNotification(n, 'skip')"]) assert.ok(view.includes(s), s)
+  // 할 일 알림의 버튼·이름은 그대로
+  assert.ok(view.includes("tr('{name} 할 일 완료', { name: n.title })"))
+  // 처리된 알림: 글자 이름표를 배지로(건너뜀은 완료 배지 색을 쓰지 않는다)
+  assert.ok(view.includes('handledLabel(n)') && view.includes('class="badge"'))
+  assert.ok(/ok:\s*n\.handled !== 'skipped'/.test(view))
+  // 건너뛴 알림은 루틴 화면(쉬는 날 되돌리기)으로 안내한다
+  assert.ok(view.includes("n.handled === 'skipped'") && view.includes("tr('쉬는 날 되돌리기')") && view.includes("router.push('/routines')"))
+})
+
+test('설정: 루틴 알림 스위치와 채널 안내, 로그인했을 때만 보인다', () => {
+  const settings = read('../src/components/DueReminderSettings.vue')
+  assert.ok(settings.includes('routineEnabled') && settings.includes("tr('루틴 알림을 알림함에 받기')"))
+  assert.ok(settings.includes('routineEnabled: $event.target.checked'))
+  assert.ok(settings.includes('아직 이 채널로는 보내지 않아요'))
+  assert.ok(read('../src/views/settings/SettingsNotificationsView.vue').includes('<DueReminderSettings v-if="session.userId" />'))
+})
+
+test('새 화면 문구는 모두 영어 사전에 있다', async () => {
+  const { EN } = await import('../src/features/i18n/dictionary.mjs')
+  for (const ko of ['{name} 루틴 완료', '{name} 오늘 건너뛰기', '오늘 건너뛰기', '쉬는 날 되돌리기', '건너뜀', '처리됨', '루틴 알림', '루틴 알림을 알림함에 받기',
+    '오늘은 건너뛰었어요. 루틴 화면의 쉬는 날 목록에서 되돌릴 수 있어요.', '이미 처리된 루틴이었어요. 알림을 처리됨으로 바꿨어요.', '루틴을 완료했어요.', '루틴이 지워져 처리하지 않았어요.']) assert.ok(EN[ko], ko)
+  assert.ok(Object.keys(EN).some((ko) => ko.includes('아직 이 채널로는 보내지 않아요')))
+})
