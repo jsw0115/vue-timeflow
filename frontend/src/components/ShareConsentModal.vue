@@ -2,6 +2,7 @@
 import { tr } from '../store/locale'
 import { ref } from 'vue'
 import Modal from './Modal.vue'
+import { radioKeys } from '../utils/radioKeys.mjs'
 import { giveConsent, startShare, mediaState } from '../store/mediaShare'
 
 const emit = defineEmits(['close', 'started'])
@@ -27,9 +28,9 @@ async function proceed() {
     </p>
 
     <label>{{ tr('공유할 소스') }}</label>
-    <div class="filter" style="width: fit-content; margin-top: 6px">
-      <button type="button" :class="{ selected: kind === 'screen' }" @click="kind = 'screen'">{{ tr('화면 공유') }}</button>
-      <button type="button" :class="{ selected: kind === 'camera' }" @click="kind = 'camera'">{{ tr('캠 공유') }}</button>
+    <div class="filter" role="radiogroup" :aria-label="tr('공유할 소스')" @keydown="radioKeys" style="width: fit-content; margin-top: 6px">
+      <button type="button" role="radio" :class="{ selected: kind === 'screen' }" :aria-checked="kind === 'screen'" :tabindex="kind === 'screen' ? 0 : -1" @click="kind = 'screen'">{{ tr('화면 공유') }}</button>
+      <button type="button" role="radio" :class="{ selected: kind === 'camera' }" :aria-checked="kind === 'camera'" :tabindex="kind === 'camera' ? 0 : -1" @click="kind = 'camera'">{{ tr('캠 공유') }}</button>
     </div>
 
     <div class="callout" style="margin-top: 16px">

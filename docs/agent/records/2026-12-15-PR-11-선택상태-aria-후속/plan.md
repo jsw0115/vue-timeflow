@@ -1,0 +1,9 @@
+# 작업 계획
+
+- 요청(2026-12-15, 요약): PR-11 후속 — 10 문서 7-2절 "PR-11 후속(다른 선택 버튼)"에 남은, 선택을 `.selected` 클래스로만 알리고 aria 상태가 없는 버튼에 선택 상태 알림 속성을 단다. 보기·필터 토글은 `aria-pressed`, 하나만 고르기는 `role="radiogroup"`+`role="radio"`+`aria-checked`(+`radioKeys`), 현재 위치는 `aria-current`(07 RUN-303 기준). 문서 쪽은 사용자 원문대로: "07에 새 RUN 번호, 10 7-2절 'PR-11 후속(다른 선택 버튼)' 행 정리(처리한 묶음 수와 남은 목록), backlog에 남긴 항목 등록. 바꾼 문서는 버전·수정일·변경 이력을 맞춘다. 결과는 PASS/FAIL/REVIEW/NOT_RUN/N/A로 적고, 실행 증빙이 없는 PASS는 쓰지 않는다."
+- 현재 확인한 사실: 시작점은 main `3ac0261`(PR #8 병합 뒤), 브랜치 `feat/pr-11-selection-aria`. 10 문서의 "21개 파일 30개"는 여는 태그 단위의 소스 정규식 집계였고 화면별 확인 전이었다(Task 1이 재현하고 묶음 단위로 다시 셌다: 선택 신호가 있고 aria가 없는 곳 37개 파일·46묶음, 고칠 대상 29묶음). `design-system/components.css:126-127`이 `[aria-pressed='true']`를 `.selected`와 같게 칠한다.
+- 범위/제외: 범위 — 26묶음(22개 파일): `.filter` 단일 파일 8(묶음 A), `aria-current` 2·나머지 보기·필터 7·탭 3(묶음 B·C), `radiogroup` 5·공개 범위 1(묶음 D), 브라우저 확인(1440·390), 문서(07 RUN-309, 10 7-2절, backlog IMP-033). 제외 — 색 견본 3곳, 정식 `tablist`, 네이티브 radio `<label>` 8곳, `Pattern*` 시연 4곳, `.row.picked` 4곳, 죽은 `SettingsMenu.vue`, 글자 `✓`만으로 선택을 알리는 버튼(검색하지 않음), `backend/`·Flyway·`docs/api/`, 새 의존성, 푸시·배포·운영 DB.
+- 성공 기준: 고친 묶음마다 aria 값이 `.selected`와 함께 바뀌는 렌더 시험이 수정 전에 실패하고 수정 뒤 통과한다. 보이는 모양과 마우스 클릭은 그대로이고(main과 계산 스타일 비교), 키보드는 radiogroup 5곳의 화살표 선택·roving tabindex(Tab은 선택 항목만)만 의도적으로 바뀐다(07 RUN-303 기준). 프런트 전체 시험과 `npm run build:web`이 통과한다. 고치지 않은 것은 이유와 함께 backlog에 있다.
+- 보안 관련 ID/검증: 입력·인증·소유권·SQL·업로드를 바꾸지 않는다(속성과 시험만). `radioKeys`가 화살표로 `click()`을 부르므로 클릭이 값을 지우는 곳(경력 문서 공개 범위)에는 쓰지 않았다. 해당 SW·웹·OWASP 항목 전체 점검은 하지 않았다(N/A 판정이 아니라 NOT_RUN).
+- 접근성 대상/검증: 선택 상태가 낭독기에도 전달되는 속성(`aria-pressed`·`aria-checked`·`aria-current`), 라디오 묶음의 화살표·Tab 진입(선택 항목만)·양 끝 순환, 포커스 링. Chromium 하나로 확인했고 화면 낭독기·Safari·iOS·Firefox·200% 확대는 NOT_RUN.
+- 사용자 요청으로 이미 허용된 작업과 추가 확인이 필요한 작업: 허용 — 기능 브랜치 `feat/pr-11-selection-aria`에 검증한 의미 단위 커밋. 확인 필요 — 푸시·PR 생성·병합·배포·운영 DB 변경은 하지 않는다.

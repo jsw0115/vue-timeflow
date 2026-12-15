@@ -108,9 +108,9 @@ const statsOn = computed(() => statsLayout.value.filter((p) => p.visible).length
       </div>
     </div>
 
-    <div class="tabs" style="width: fit-content; margin: 20px 0 18px">
-      <button :class="{ selected: tab === 'form' }" @click="tab = 'form'">{{ tr('글양식') }}</button>
-      <button :class="{ selected: tab === 'screen' }" @click="tab = 'screen'">{{ tr('화면 구성') }}</button>
+    <div class="tabs" role="group" :aria-label="tr('글양식 설정 구역')" style="width: fit-content; margin: 20px 0 18px">
+      <button :class="{ selected: tab === 'form' }" :aria-pressed="tab === 'form'" @click="tab = 'form'">{{ tr('글양식') }}</button>
+      <button :class="{ selected: tab === 'screen' }" :aria-pressed="tab === 'screen'" @click="tab = 'screen'">{{ tr('화면 구성') }}</button>
     </div>
 
     <!-- ============ 글양식 ============ -->

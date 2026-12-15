@@ -95,8 +95,8 @@ function save() {
     </div>
 
     <div class="section-label" style="margin-top: 20px">{{ tr('글자 크기') }}</div>
-    <div class="filter" style="width: fit-content; margin-top: 8px">
-      <button v-for="(f, key) in FONT_SIZES" :key="key" :class="{ selected: appearance.fontSize === key }" @click="appearance.fontSize = key">
+    <div class="filter" role="radiogroup" :aria-label="tr('글자 크기')" @keydown="radioKeys" style="width: fit-content; margin-top: 8px">
+      <button v-for="(f, key) in FONT_SIZES" :key="key" type="button" role="radio" :class="{ selected: appearance.fontSize === key }" :aria-checked="appearance.fontSize === key" :tabindex="appearance.fontSize === key ? 0 : -1" @click="appearance.fontSize = key">
         {{ tr(f.label) }}
       </button>
     </div>

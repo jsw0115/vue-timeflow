@@ -9,6 +9,7 @@ import Modal from '../../components/Modal.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import PersonTag from '../../components/PersonTag.vue'
+import { radioKeys } from '../../utils/radioKeys.mjs'
 import {
   board, PRIORITIES, LABELS, filters, cardsOf, countOf, isWipExceeded, isOverdue,
   assignees, progress, overdueCount, checklistOf,
@@ -174,7 +175,7 @@ function priorityLabel(id) {
     :total-count="progress.total"
   >
     <template #actions>
-      <button class="review" style="margin: 0" :class="{ 'chip-on': filters.overdue }" @click="toggleOverdue">
+      <button class="review" style="margin: 0" :class="{ 'chip-on': filters.overdue }" :aria-pressed="filters.overdue" @click="toggleOverdue">
         {{ overdueCount ? tr('지연만 보기 ({n})', { n: overdueCount }) : tr('지연만 보기') }}
       </button>
     </template>
@@ -250,13 +251,14 @@ function priorityLabel(id) {
     </div>
 
     <div class="section-label">{{ tr('우선순위') }}</div>
-    <div class="filter" style="width: fit-content; margin: 6px 0 12px">
-      <button v-for="p in PRIORITIES" :key="p.id" type="button" :class="{ selected: draft.priority === p.id }" @click="draft.priority = p.id">{{ tr(p.label) }}</button>
+    <div class="filter" role="radiogroup" :aria-label="tr('우선순위')" @keydown="radioKeys" style="width: fit-content; margin: 6px 0 12px">
+      <!-- 저장값이 세 가지 밖이면 선택이 없으므로 첫 항목을 Tab으로 닿게 한다 -->
+      <button v-for="(p, i) in PRIORITIES" :key="p.id" type="button" role="radio" :class="{ selected: draft.priority === p.id }" :aria-checked="draft.priority === p.id" :tabindex="draft.priority === p.id || (i === 0 && !PRIORITIES.some((x) => x.id === draft.priority)) ? 0 : -1" @click="draft.priority = p.id">{{ tr(p.label) }}</button>
     </div>
 
     <div class="section-label">{{ tr('라벨') }}</div>
-    <div class="filter" style="width: fit-content; margin: 6px 0 12px">
-      <button v-for="l in LABELS" :key="l" type="button" :class="{ selected: draft.labels.includes(l) }" @click="toggleDraftLabel(l)">{{ tr(l) }}</button>
+    <div class="filter" role="group" :aria-label="tr('라벨')" style="width: fit-content; margin: 6px 0 12px">
+      <button v-for="l in LABELS" :key="l" type="button" :class="{ selected: draft.labels.includes(l) }" :aria-pressed="draft.labels.includes(l)" @click="toggleDraftLabel(l)">{{ tr(l) }}</button>
     </div>
 
     <label>{{ tr('플래너 타임블록') }}<input v-model="draft.plannerBlock" :placeholder="tr('예: 09:00~11:00 (선택)')" /></label>

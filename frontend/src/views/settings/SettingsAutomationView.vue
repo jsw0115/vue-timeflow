@@ -8,6 +8,7 @@ import {
 } from '../../store/aiSettings'
 import { useCapabilityStatus } from '../../features/integrations/useCapabilityStatus.mjs'
 import { session } from '../../features/auth/session.js'
+import { radioKeys } from '../../utils/radioKeys.mjs'
 
 const groups = automationsByDomain()
 const tab = ref('rules')
@@ -39,9 +40,9 @@ function onToggleFeature(f) {
     <p v-if="aiStatus.error" role="alert">{{ tr(aiStatus.error) }}</p>
     <button v-if="aiStatus.error && session.userId" type="button" class="button-secondary" style="align-self: flex-start" @click="refreshAiStatus">{{ tr('제공 상태 다시 확인') }}</button>
 
-    <div class="tabs" style="width: fit-content; margin: 16px 0">
-      <button :class="{ selected: tab === 'rules' }" @click="tab = 'rules'">{{ tr('자동화 규칙') }}</button>
-      <button :class="{ selected: tab === 'ai' }" @click="tab = 'ai'">{{ tr('AI 연동') }}</button>
+    <div class="tabs" role="group" :aria-label="tr('자동화 설정 구역')" style="width: fit-content; margin: 16px 0">
+      <button :class="{ selected: tab === 'rules' }" :aria-pressed="tab === 'rules'" @click="tab = 'rules'">{{ tr('자동화 규칙') }}</button>
+      <button :class="{ selected: tab === 'ai' }" :aria-pressed="tab === 'ai'" @click="tab = 'ai'">{{ tr('AI 연동') }}</button>
     </div>
 
     <template v-if="tab === 'ai'">
@@ -60,8 +61,8 @@ function onToggleFeature(f) {
       </div>
 
       <div class="section-label" style="margin-top: 20px">{{ tr('보낼 데이터 범위') }}</div>
-      <div class="filter" style="width: fit-content; margin: 8px 0">
-        <button v-for="s in AI_SCOPES" :key="s.id" :class="{ selected: aiSettings.scope === s.id }" @click="aiSettings.scope = s.id">{{ tr(s.label) }}</button>
+      <div class="filter" role="radiogroup" :aria-label="tr('보낼 데이터 범위')" @keydown="radioKeys" style="width: fit-content; margin: 8px 0">
+        <button v-for="s in AI_SCOPES" :key="s.id" type="button" role="radio" :class="{ selected: aiSettings.scope === s.id }" :aria-checked="aiSettings.scope === s.id" :tabindex="aiSettings.scope === s.id ? 0 : -1" @click="aiSettings.scope = s.id">{{ tr(s.label) }}</button>
       </div>
       <p class="form-note">{{ tr(AI_SCOPES.find((s) => s.id === aiSettings.scope).desc) }}</p>
 

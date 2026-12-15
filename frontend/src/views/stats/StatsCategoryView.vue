@@ -30,7 +30,7 @@ function hm(min) {
 
   <section class="card" style="margin-bottom: 16px">
     <div class="filter" style="width: fit-content; margin-bottom: 16px">
-      <button v-for="c in CATS" :key="c.label" :class="{ selected: active === c.label }" @click="active = c.label">{{ tr(c.label) }}</button>
+      <button v-for="c in CATS" :key="c.label" :class="{ selected: active === c.label }" :aria-pressed="active === c.label" @click="active = c.label">{{ tr(c.label) }}</button>
     </div>
 
     <div class="head">

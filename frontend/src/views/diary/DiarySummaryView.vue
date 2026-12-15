@@ -72,8 +72,8 @@ const bucketName = (b, i) => bodyLocale.value === 'ko' ? b.label : tr(b.label.en
   <p class="sample-label">{{ tr('이 화면의 기간 요약과 수치는 시연용 예시 데이터예요. 실제 다이어리 기록이나 AI로 계산하지 않아요.') }}</p>
   <div class="page-tools">
     <span></span>
-    <div class="filter">
-      <button v-for="p in PRESETS" :key="p.id" :class="{ selected: preset === p.id }" @click="applyPreset(p)">{{ tr(p.label) }}</button>
+    <div class="filter" role="group" :aria-label="tr('기간')">
+      <button v-for="p in PRESETS" :key="p.id" :class="{ selected: preset === p.id }" :aria-pressed="preset === p.id" @click="applyPreset(p)">{{ tr(p.label) }}</button>
     </div>
   </div>
 

@@ -162,6 +162,7 @@ function pickTag(tag) {
         :key="d.id"
         class="wiki-item"
         :class="{ active: activeId === d.id, child: Boolean(d.parentId) }"
+        :aria-current="activeId === d.id ? 'true' : undefined"
         @click="activeId = d.id"
       >
         <span class="wiki-item-main">

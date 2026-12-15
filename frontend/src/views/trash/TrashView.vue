@@ -36,7 +36,7 @@ function purge(item) {
 
   <div class="page-tools">
     <div class="filter">
-      <button v-for="t in TYPES" :key="t" :class="{ selected: filter === t }" @click="filter = t">{{ tr(t) }} {{ countOf(t) }}</button>
+      <button v-for="t in TYPES" :key="t" :class="{ selected: filter === t }" :aria-pressed="filter === t" @click="filter = t">{{ tr(t) }} {{ countOf(t) }}</button>
     </div>
     <span></span>
     <small style="color: var(--color-muted)">{{ tr('30일이 지나면 자동으로 영구 삭제돼요') }}</small>

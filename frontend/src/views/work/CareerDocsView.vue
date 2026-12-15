@@ -421,8 +421,8 @@ function onVisibilityChange(v) {
   <!-- 낭독 영역은 늘 두고 글만 바꾼다. 영역이 글과 함께 생기면 화면 낭독기가 건너뛴다 -->
   <div role="status"><p v-if="exportNotice" class="badge ok" style="display: inline-block; margin-bottom: 12px">{{ tr(exportNotice) }}</p></div>
 
-  <div class="tabs" style="width: fit-content; margin-bottom: 16px">
-    <button v-for="t in TABS" :key="t.id" :class="{ selected: tab === t.id }" @click="tab = t.id">{{ tr(t.label) }}</button>
+  <div class="tabs" role="group" :aria-label="tr('경력 문서 종류')" style="width: fit-content; margin-bottom: 16px">
+    <button v-for="t in TABS" :key="t.id" :class="{ selected: tab === t.id }" :aria-pressed="tab === t.id" @click="tab = t.id">{{ tr(t.label) }}</button>
   </div>
 
   <!-- 경력기술서 -->
@@ -527,8 +527,9 @@ function onVisibilityChange(v) {
           {{ tr(VISIBILITY[workPrivacy.portfolioVisibility].label) }}
         </span>
       </div>
-      <div class="filter" style="width: fit-content; margin-top: 12px">
-        <button v-for="(v, key) in VISIBILITY" :key="key" :class="{ selected: workPrivacy.portfolioVisibility === key }" @click="onVisibilityChange(key)">
+      <!-- radio가 아니라 aria-pressed: '나만 보기'를 고르면 공유 목록이 비워져 화살표로 옮기며 누르면 안 된다 -->
+      <div class="filter" role="group" :aria-label="tr('공개 범위')" style="width: fit-content; margin-top: 12px">
+        <button v-for="(v, key) in VISIBILITY" :key="key" type="button" :class="{ selected: workPrivacy.portfolioVisibility === key }" :aria-pressed="workPrivacy.portfolioVisibility === key" @click="onVisibilityChange(key)">
           {{ tr(v.label) }}
         </button>
       </div>

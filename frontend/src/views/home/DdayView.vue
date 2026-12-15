@@ -30,9 +30,9 @@ watch(() => route.query.new, value => { if (value) openPostComposer('D-Day') }, 
 <template>
   <div class="page-tools">
     <div class="filter">
-      <button :class="{ selected: filter === '전체' }" @click="filter = '전체'">{{ tr('전체 {n}', { n: ddays.filter((d) => !isPast(d.dday)).length }) }}</button>
-      <button :class="{ selected: filter === '고정됨' }" @click="filter = '고정됨'">{{ tr('고정됨 {n}', { n: ddays.filter((d) => d.pinned).length }) }}</button>
-      <button :class="{ selected: filter === '지난 일정' }" @click="filter = '지난 일정'">{{ tr('지난 일정') }}</button>
+      <button :class="{ selected: filter === '전체' }" :aria-pressed="filter === '전체'" @click="filter = '전체'">{{ tr('전체 {n}', { n: ddays.filter((d) => !isPast(d.dday)).length }) }}</button>
+      <button :class="{ selected: filter === '고정됨' }" :aria-pressed="filter === '고정됨'" @click="filter = '고정됨'">{{ tr('고정됨 {n}', { n: ddays.filter((d) => d.pinned).length }) }}</button>
+      <button :class="{ selected: filter === '지난 일정' }" :aria-pressed="filter === '지난 일정'" @click="filter = '지난 일정'">{{ tr('지난 일정') }}</button>
     </div>
     <span></span>
     <PageActions><button class="primary" @click="openPostComposer('D-Day')">{{ tr('+ D-Day 추가') }}</button></PageActions>

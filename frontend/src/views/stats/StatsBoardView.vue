@@ -103,7 +103,7 @@ const focusPath = FOCUS_TREND.map((v, i) => (i * 100) / (FOCUS_TREND.length - 1)
 <template>
   <div class="page-tools">
     <div class="filter">
-      <button v-for="r in RANGES" :key="r" :class="{ selected: range === r }" @click="range = r">{{ tr(r) }}</button>
+      <button v-for="r in RANGES" :key="r" :class="{ selected: range === r }" :aria-pressed="range === r" @click="range = r">{{ tr(r) }}</button>
     </div>
     <span class="form-note" style="margin: 0">
       {{ tr('포틀릿 {n}개', { n: visible.length }) }}
