@@ -121,6 +121,12 @@ test('panel wiring', () => {
   assert.match(panel, /heading\.value\?\.focus\(\)/)
 })
 
+// 다시 시도를 누르면 안내와 버튼이 '불러오는 중'으로 바뀌며 사라져 포커스가 문서로 떨어진다. 제목으로 돌려보낸다(브라우저에서 BODY로 떨어지는 것을 확인함)
+test('변경 이력 목록의 다시 시도 뒤 포커스는 제목으로 간다', () => {
+  const panel = readFileSync(new URL('../src/components/CareerHistoryPanel.vue', import.meta.url), 'utf8')
+  assert.match(panel, /function retry\(\) \{[^}]*return rescueFocus\(document, heading\.value, nextTick\)/)
+})
+
 // 패널의 <details> 템플릿을 실제로 그려 글자를 비교한다(IMP-030 (3)(4)). Vue가 태그 앞머리 빈칸을 지우므로 소스 정규식만으로는 알 수 없다
 const panelSource = readFileSync(new URL('../src/components/CareerHistoryPanel.vue', import.meta.url), 'utf8')
 const renderGroup = async (group, locale) => {

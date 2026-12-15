@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { portfolioAttachmentStore as store } from '../store/career'
 import { portfolioAttachmentClient } from '../features/career/portfolioAttachmentClient'
 import { createAttachmentActions } from '../features/career/portfolioAttachmentActions.mjs'
+import { rescueFocus } from '../features/career/portfolioBundles.mjs'
 import { ACCEPT, MAX_PER_ITEM, attachmentLabel } from '../features/career/portfolioAttachments.mjs'
 import { formatBytes } from '../features/attachments/attachmentClient.mjs'
 import { saveBlob } from '../features/attachments/saveBlob.mjs'
@@ -25,6 +26,8 @@ function choose(event) {
   if (file) void actions.upload(file)
 }
 const { toggle, download } = actions
+// 안내와 버튼이 '불러오는 중'으로 바뀌며 사라져 포커스가 문서로 떨어지므로 제목으로 옮긴다
+function retry() { void store.load(); return rescueFocus(document, heading.value, nextTick) }
 async function remove(row) {
   if (!(await actions.remove(row, () => window.confirm(tr('‘{name}’ 파일을 삭제할까요? 공개 링크에서도 사라져요.', { name: row.name }))))) return
   await nextTick()
@@ -41,7 +44,7 @@ async function remove(row) {
       <p v-if="store.state.loading && !store.state.loaded" class="input-field-help" role="status">{{ tr('첨부 파일을 불러오는 중이에요.') }}</p>
       <div v-else-if="!store.state.loaded" class="attach-failed">
         <p class="input-field-help" data-state="error" role="alert">{{ tr('첨부 파일을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p>
-        <button type="button" class="button-secondary" @click="store.load()">{{ tr('다시 시도') }}</button>
+        <button type="button" class="button-secondary" @click="retry">{{ tr('다시 시도') }}</button>
       </div>
       <template v-else>
         <div class="attach-upload">

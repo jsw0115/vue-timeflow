@@ -3,6 +3,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { changeText, createCareerHistoryClient, historyGroups, isPair, purgeFailed, shown } from '../features/career/careerHistory.mjs'
+import { rescueFocus } from '../features/career/portfolioBundles.mjs'
 import { savedAt } from '../features/career/documentVersions.mjs'
 import { tr } from '../store/locale'
 
@@ -30,7 +31,8 @@ async function load() {
 onMounted(load)
 // 경력을 저장·삭제하면 다시 불러온다
 watch(() => props.projects.map((p) => p.id + ':' + p.version).join(), load)
-function retry() { status.value = 'loading'; load() }
+// 안내와 버튼이 '불러오는 중'으로 바뀌며 사라져 포커스가 문서로 떨어지므로 제목으로 옮긴다
+function retry() { status.value = 'loading'; load(); return rescueFocus(document, heading.value, nextTick) }
 
 async function purge(group, event) {
   const button = event.currentTarget

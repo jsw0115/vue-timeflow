@@ -393,3 +393,10 @@ test('영어 건수 표기는 "라벨: 값" 순서이고 한국어는 그대로�
   assert.equal(EN['첨부 {n}건'], 'Attachments: {n}')
   assert.equal(EN['첨부 {n}건 · 공개 {m}건'], 'Attachments: {n} · Public: {m}')
 })
+
+// 다시 시도를 누르면 안내와 버튼이 '불러오는 중'으로 바뀌며 사라져 포커스가 문서(BODY)로 떨어진다. 제목으로 돌려보낸다
+test('첨부 목록의 다시 시도 뒤 포커스는 제목으로 간다', () => {
+  const panel = read('src/components/PortfolioAttachmentPanel.vue')
+  assert.match(panel, /function retry\(\) \{[^}]*return rescueFocus\(document, heading\.value, nextTick\)/)
+  assert.match(panel, /<button type="button" class="button-secondary" @click="retry">\{\{ tr\('다시 시도'\) \}\}<\/button>/)
+})
