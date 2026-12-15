@@ -78,7 +78,10 @@ test('IMP-031 (2) 포트폴리오 항목 편집 창: 닫기 ×와 글 입력·�
 
 test('IMP-031 (3) 내보낼 범위 상자는 긴 묶음 이름이어도 한 줄을 다 쓰지 않는다', () => {
   const view = sfc('views/work/CareerDocsView.vue')
-  assert.match(rule(view, '.export-scope select'), /max-width: min\(100%, 16rem\)/)
+  // min(100%, 16rem)는 라벨의 고유 폭을 잴 때 % 상한이 무시되어(옵션 가장 긴 글 폭 그대로) 라벨이 한 줄을 다 써 PDF·Word 버튼이 다음 줄로 갔다(브라우저 실측). 고정 상한만 쓴다
+  const select = rule(view, '.export-scope select')
+  assert.match(select, /max-width: 16rem;/)
+  assert.doesNotMatch(select, /min\(/)
 })
 
 test('IMP-031 (4) 체크 줄은 글리프가 작아도 줄 전체(라벨)가 44px 누름 영역이다(DESIGN.md 4·8장)', () => {

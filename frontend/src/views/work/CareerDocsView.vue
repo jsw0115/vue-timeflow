@@ -670,9 +670,9 @@ function onVisibilityChange(v) {
 
 <style>
 .career-note { display: block; margin: 0 0 var(--space-md); }
-/* 긴 묶음 이름의 선택 상자가 한 줄을 다 쓰거나 좁은 화면을 밀어내지 않게 한다(PDF·Word 버튼이 다음 줄로 가지 않게) */
+/* 긴 묶음 이름의 선택 상자가 한 줄을 다 쓰거나 좁은 화면을 밀어내지 않게 한다(PDF·Word 버튼이 다음 줄로 가지 않게). 상한은 고정 값이어야 라벨 폭이 긴 옵션 글에 끌려가지 않는다 */
 .export-scope { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; max-width: 100%; margin: 0; white-space: nowrap; }
-.export-scope select { min-width: 0; max-width: min(100%, 16rem); min-height: var(--input-height); padding: 0 var(--space-sm); text-overflow: ellipsis; }
+.export-scope select { min-width: 0; max-width: 16rem; min-height: var(--input-height); padding: 0 var(--space-sm); text-overflow: ellipsis; }
 /* 이력서 템플릿(PR-25): 1024px 이상에서 입력·미리보기 2열, 그 아래는 1열(입력 먼저) */
 .resume-layout { display: grid; gap: var(--space-lg); margin-bottom: var(--space-lg); }
 .resume-layout > * { min-width: 0; }
