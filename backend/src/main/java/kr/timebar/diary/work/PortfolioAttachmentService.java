@@ -119,9 +119,9 @@ public class PortfolioAttachmentService {
         return meta;
     }
 
-    /** 경로 구분자·제어 문자는 _로 바꾼다. 비었거나 점만 있거나 200자를 넘으면 거부한다(잘라서 받지 않는다). */
+    /** 경로 구분자·제어·서식 문자(오른쪽→왼쪽 덮어쓰기 등)·줄/문단 구분은 _로 바꾼다. 비었거나 점만 있거나 200자를 넘으면 거부한다(잘라서 받지 않는다). */
     static String cleanName(String original) {
-        String name = Objects.toString(original, "").replaceAll("[\\p{Cc}\\\\/]", "_").trim();
+        String name = Objects.toString(original, "").replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\\\/]", "_").trim();
         if (name.isEmpty() || name.matches("\\.+") || name.length() > NAME_LIMIT) FeatureInput.fail("파일 이름은 1~200자로 써 주세요. 점만으로 된 이름은 쓸 수 없어요.");
         return name;
     }

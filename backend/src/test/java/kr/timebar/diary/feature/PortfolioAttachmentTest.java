@@ -28,6 +28,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PortfolioAttachmentTest {
     private static final int MIB5 = 5 * 1024 * 1024;
     private static final String BASE = "/api/work/portfolio-attachments";
+    // 400 사유를 가르는 문구(서비스와 같은 글자). 사유가 바뀌면 시험이 알아챈다
+    private static final String SIZE_MSG = "파일은 1바이트~5 MiB까지 올릴 수 있어요.", FORMAT_MSG = "PDF·PNG·JPEG·WebP 파일만 올릴 수 있어요.",
+            MISMATCH_MSG = "파일 이름의 확장자와 내용의 형식이 달라요.", NAME_MSG = "파일 이름은 1~200자로 써 주세요. 점만으로 된 이름은 쓸 수 없어요.";
     @Autowired WorkService work;
     @Autowired PortfolioAttachmentService attachments;
     @Autowired JdbcTemplate jdbc;
@@ -77,21 +80,21 @@ class PortfolioAttachmentTest {
 
     @Test void rejectsSpoofedFiles() throws Exception {
         byte[] exe = pad(new byte[] {'M', 'Z', (byte) 0x90, 0}, 200);
-        // [이름, 요청 Content-Type, 내용]
+        // [이름, 요청 Content-Type, 내용, 기대하는 400 문구]
         List<Object[]> spoofed = List.of(
-                new Object[] {"x.pdf", "application/pdf", png(100)},
-                new Object[] {"x.png", "image/png", pdf(100)},
-                new Object[] {"x.png", "image/png", "<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8)},
-                new Object[] {"x.png", "image/png", "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".getBytes(StandardCharsets.UTF_8)},
-                new Object[] {"x.pdf", "application/pdf", exe},
-                new Object[] {"noextension", "application/pdf", pdf(100)},
-                new Object[] {"x.svg", "image/svg+xml", "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".getBytes(StandardCharsets.UTF_8)},
-                new Object[] {"x.html", "text/html", "<html></html>".getBytes(StandardCharsets.UTF_8)},
-                new Object[] {"x.pdf", "application/pdf", png(100)},
-                new Object[] {"x.webp", "image/webp", pad("RIFF".getBytes(StandardCharsets.US_ASCII), 100)},
-                new Object[] {"x.pdf", "application/pdf", new byte[] {'%', 'P', 'D'}});
+                new Object[] {"x.pdf", "application/pdf", png(100), MISMATCH_MSG},
+                new Object[] {"x.png", "image/png", pdf(100), MISMATCH_MSG},
+                new Object[] {"x.webp", "image/webp", jpeg(100), MISMATCH_MSG},
+                new Object[] {"x.png", "image/png", "<html><script>alert(1)</script></html>".getBytes(StandardCharsets.UTF_8), FORMAT_MSG},
+                new Object[] {"x.png", "image/png", "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".getBytes(StandardCharsets.UTF_8), FORMAT_MSG},
+                new Object[] {"x.pdf", "application/pdf", exe, FORMAT_MSG},
+                new Object[] {"noextension", "application/pdf", pdf(100), FORMAT_MSG},
+                new Object[] {"x.svg", "image/svg+xml", "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>".getBytes(StandardCharsets.UTF_8), FORMAT_MSG},
+                new Object[] {"x.html", "text/html", "<html></html>".getBytes(StandardCharsets.UTF_8), FORMAT_MSG},
+                new Object[] {"x.webp", "image/webp", pad("RIFF".getBytes(StandardCharsets.US_ASCII), 100), FORMAT_MSG},
+                new Object[] {"x.pdf", "application/pdf", new byte[] {'%', 'P', 'D'}, FORMAT_MSG});
         for (var sample : spoofed) {
-            upload(a, (String) sample[0], (String) sample[1], (byte[]) sample[2]).andExpect(status().isBadRequest());
+            upload(a, (String) sample[0], (String) sample[1], (byte[]) sample[2]).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value((String) sample[3]));
             mvc.perform(get(BASE).param("itemId", a)).andExpect(jsonPath("$.data.length()").value(0));
         }
         mvc.perform(get(BASE)).andExpect(jsonPath("$.data.length()").value(0));
@@ -100,9 +103,9 @@ class PortfolioAttachmentTest {
     }
 
     @Test void enforcesSizeLimits() throws Exception {
-        upload(a, "empty.pdf", "application/pdf", new byte[0]).andExpect(status().isBadRequest());
+        upload(a, "empty.pdf", "application/pdf", new byte[0]).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(SIZE_MSG));
         upload(a, "limit.pdf", "application/pdf", pdf(MIB5)).andExpect(status().isCreated()).andExpect(jsonPath("$.data.sizeBytes").value(MIB5));
-        upload(a, "over.pdf", "application/pdf", pdf(MIB5 + 1)).andExpect(status().isBadRequest());
+        upload(a, "over.pdf", "application/pdf", pdf(MIB5 + 1)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(SIZE_MSG));
         mvc.perform(get(BASE).param("itemId", a)).andExpect(jsonPath("$.data.length()").value(1));
     }
 
@@ -111,9 +114,15 @@ class PortfolioAttachmentTest {
         upload(a, "a\\b.pdf", "application/pdf", pdf(50)).andExpect(status().isCreated()).andExpect(jsonPath("$.data.name").value("a_b.pdf"));
         upload(a, "a\u0001b\r\nc\u007f.pdf", "application/pdf", pdf(50)).andExpect(status().isCreated()).andExpect(jsonPath("$.data.name").value("a_b__c_.pdf"));
         upload(a, "n".repeat(196) + ".pdf", "application/pdf", pdf(50)).andExpect(status().isCreated());
-        for (String bad : List.of("n".repeat(197) + ".pdf", "...", ".", "", "   ", "\r\n"))
-            upload(b, bad, "application/pdf", pdf(50)).andExpect(status().isBadRequest());
-        mvc.perform(get(BASE).param("itemId", b)).andExpect(jsonPath("$.data.length()").value(0));
+        // 제어 문자·서식 문자(오른쪽→왼쪽 덮어쓰기 U+202E, 줄 구분 U+2028·2029)는 _로 바뀐다
+        upload(b, "photo\u202Egnp.pdf", "application/pdf", pdf(50)).andExpect(status().isCreated()).andExpect(jsonPath("$.data.name").value("photo_gnp.pdf"));
+        upload(b, "a\u2028b\u2029c.pdf", "application/pdf", pdf(50)).andExpect(status().isCreated()).andExpect(jsonPath("$.data.name").value("a_b_c.pdf"));
+        for (String bad : List.of("n".repeat(197) + ".pdf", "...", ".", "", "   "))
+            upload(b, bad, "application/pdf", pdf(50)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(NAME_MSG));
+        // 줄바꿈만 있는 이름은 "__"로 바뀌어 이름 검사를 지나고, 확장자가 없어 형식 검사에서 막힌다
+        upload(b, "\r\n", "application/pdf", pdf(50)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value(FORMAT_MSG));
+        // 거부된 이름은 저장되지 않아 b에는 위에서 올린 두 개만 있다
+        mvc.perform(get(BASE).param("itemId", b)).andExpect(jsonPath("$.data.length()").value(2));
     }
 
     @Test void limitsFivePerItemAndFiftyMiBPerAccount() throws Exception {

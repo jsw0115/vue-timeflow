@@ -95,18 +95,18 @@ class PortfolioAttachmentPublicTest {
         String ok = share(attachments.upload(owner, a, "ok.pdf", pdf(100)).get("id").toString());
         String token = link(List.of(a), null);
         mvc.perform(get(PUBLIC + token + "/attachments/" + ok)).andExpect(status().isOk());
-        for (String id : List.of(off, outside, foreign, "01ARZ3NDEKTSV4RRFFQ69G5FAV")) mvc.perform(get(PUBLIC + token + "/attachments/" + id)).andExpect(status().isNotFound());
+        for (String id : List.of(off, outside, foreign, "01ARZ3NDEKTSV4RRFFQ69G5FAV")) sameNotFound(PUBLIC + token + "/attachments/" + id);
         // 다른 사람 파일 ID를 내 링크의 항목에 끼워도 소유자 조건으로 막힌다
         String sneaky = link(List.of(a), null);
         jdbc.update("UPDATE portfolio_attachment SET portfolio_id=? WHERE id=?", a, foreign);
-        mvc.perform(get(PUBLIC + sneaky + "/attachments/" + foreign)).andExpect(status().isNotFound());
+        sameNotFound(PUBLIC + sneaky + "/attachments/" + foreign);
         jdbc.update("UPDATE portfolio_attachment SET portfolio_id=? WHERE id=?", c, foreign);
         // 형식 틀린 토큰
-        mvc.perform(get(PUBLIC + "short/attachments/" + ok)).andExpect(status().isNotFound());
-        mvc.perform(get(PUBLIC + "A".repeat(43) + "/attachments/" + ok)).andExpect(status().isNotFound());
+        sameNotFound(PUBLIC + "short/attachments/" + ok);
+        sameNotFound(PUBLIC + "A".repeat(43) + "/attachments/" + ok);
         // 만료 링크
         String expired = expiredLink(List.of(a));
-        mvc.perform(get(PUBLIC + expired + "/attachments/" + ok)).andExpect(status().isNotFound());
+        sameNotFound(PUBLIC + expired + "/attachments/" + ok);
         // 비활성 계정
         var suspended = new UserEntity("pub-off@example.test", "정지", "hash", UserRole.USER, UserStatus.SUSPENDED);
         when(users.findById(suspended.getId())).thenReturn(Optional.of(suspended));
@@ -114,11 +114,11 @@ class PortfolioAttachmentPublicTest {
         String offFile = attachments.upload(suspended.getId(), off2, "x.pdf", pdf(100)).get("id").toString();
         attachments.setShared(suspended.getId(), offFile, true);
         String suspendedToken = rawLink(suspended.getId(), List.of(off2), Instant.now().plus(Duration.ofDays(1)));
-        mvc.perform(get(PUBLIC + suspendedToken + "/attachments/" + offFile)).andExpect(status().isNotFound());
+        sameNotFound(PUBLIC + suspendedToken + "/attachments/" + offFile);
         // 닫은(삭제한) 링크
         String closedId = TokenHashSupporter.sha256Hex(token);
         store.delete(FeatureStore.SYSTEM, FeatureType.PORTFOLIO_LINK, closedId, 1);
-        mvc.perform(get(PUBLIC + token + "/attachments/" + ok)).andExpect(status().isNotFound());
+        sameNotFound(PUBLIC + token + "/attachments/" + ok);
     }
 
     @Test void togglingOffTakesEffectImmediately() throws Exception {
@@ -180,6 +180,13 @@ class PortfolioAttachmentPublicTest {
         mvc.perform(post(PUBLIC + token + "/unlock").contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"secret-1\"}")).andExpect(status().isForbidden());
     }
 
+    @Test void passwordLinkPostWithoutBodyIsUnauthorizedAndCounted() throws Exception {
+        String id = share(attachments.upload(owner, a, "비밀.pdf", pdf(150)).get("id").toString());
+        String token = link(List.of(a), "secret-1");
+        mvc.perform(post(PUBLIC + token + "/attachments/" + id)).andExpect(status().isUnauthorized());
+        assertEquals(1, failed(token));
+    }
+
     @Test void postOnLinkWithoutPasswordNeedsNoPassword() throws Exception {
         byte[] bytes = png(120);
         String id = share(attachments.upload(owner, a, "그림.png", bytes).get("id").toString());
@@ -190,6 +197,15 @@ class PortfolioAttachmentPublicTest {
 
     @Test void publicFieldsUnchanged() {
         assertEquals(List.of("title", "kind", "body", "role", "stack", "problem", "process", "outcome", "contribution", "links"), PortfolioLinkController.PUBLIC_FIELDS);
+    }
+
+    private String reference404;
+
+    /** 거절은 이유와 상관없이 같은 404여야 하므로 상태뿐 아니라 본문도 처음 본 404와 같아야 한다(이유가 새면 안 된다). */
+    private void sameNotFound(String url) throws Exception {
+        String body = mvc.perform(get(url)).andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        if (reference404 == null) { reference404 = body; assertFalse(body.isBlank(), "404 본문이 비어 있으면 비교가 의미 없다"); }
+        assertEquals(reference404, body, url);
     }
 
     private String share(String id) { attachments.setShared(owner, id, true); return id; }
