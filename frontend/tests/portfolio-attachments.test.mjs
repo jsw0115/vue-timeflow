@@ -161,7 +161,9 @@ test('새 문구는 모두 영어 사전에 있다', () => {
 test('공개 내려받기 실패 문구: 404는 닫힌 링크·바뀐 파일, 401은 비밀번호, 403은 서버 잠금 문구, 그 밖은 첨부 공통 문구', () => {
   const e = (status, message = '') => Object.assign(new Error(message), { status })
   assert.equal(publicDownloadErrorText(e(404)), '파일을 받을 수 없어요. 링크가 닫혔거나 파일이 바뀌었을 수 있어요.')
-  assert.equal(publicDownloadErrorText(e(401, '비밀번호가 맞지 않아요.')), '비밀번호가 맞지 않아요. 다시 넣어 주세요.')
+  // 열린 뒤에는 비밀번호를 다시 넣을 곳이 없어, 다시 넣으라고 하지 않고 새로 열도록 안내한다
+  assert.equal(publicDownloadErrorText(e(401, '비밀번호가 맞지 않아요.')), '비밀번호가 바뀌었을 수 있어요. 페이지를 새로 고쳐 다시 열어 주세요.')
+  assert.ok('비밀번호가 바뀌었을 수 있어요. 페이지를 새로 고쳐 다시 열어 주세요.' in EN)
   assert.equal(publicDownloadErrorText(e(403, '이 링크는 잠겼어요.')), '이 링크는 잠겼어요.')
   assert.match(publicDownloadErrorText(e(403)), /잠갔어요/)
   assert.equal(publicDownloadErrorText({ status: 0 }), '서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')

@@ -110,7 +110,7 @@ onBeforeUnmount(() => { alive = false; unlockedPassword.value = ''; setNoIndex(f
                   <b>{{ file.name }}</b>
                   <span class="input-field-help">{{ attachmentLabel(file.mediaType, tr) }} · <span class="figure">{{ formatBytes(file.sizeBytes) }}</span></span>
                 </div>
-                <button type="button" class="button-secondary" :aria-label="tr('{name} 내려받기', { name: file.name })" :aria-busy="busy[file.id] ? 'true' : undefined" @click="download(file)">{{ tr('내려받기') }}</button>
+                <button type="button" class="button-secondary" :aria-label="tr('{name} 내려받기', { name: file.name })" :disabled="busy[file.id] ? true : undefined" :aria-busy="busy[file.id] ? 'true' : undefined" @click="download(file)">{{ busy[file.id] ? tr('받는 중…') : tr('내려받기') }}</button>
               </div>
               <p v-if="errors[file.id]" class="input-field-help" data-state="error" role="alert">{{ errors[file.id] }}</p>
             </li>

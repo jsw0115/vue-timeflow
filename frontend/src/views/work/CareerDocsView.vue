@@ -287,6 +287,7 @@ async function removePortfolio(p) {
   if (!window.confirm(tr('‘{title}’ 항목을 삭제할까요?', { title: p.title }))) return
   listMessage.value = ''
   try { await portfolioStore.remove(p); portfolioAttachmentStore.dropItem(p.id) } catch (error) {
+    if (error.kind === 'notFound') portfolioAttachmentStore.dropItem(p.id) // 다른 곳에서 이미 지워진 항목의 파일도 합계에서 뺀다
     if (error.kind !== 'stale' && error.kind !== 'notFound') listMessage.value = error.kind === 'conflict' ? tr('다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.') : tr(saveFailureMessage(error).replace('저장하지', '삭제하지'))
   }
 }

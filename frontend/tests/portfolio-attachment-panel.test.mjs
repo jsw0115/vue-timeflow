@@ -169,6 +169,9 @@ test('실패·불러오기·삭제 안내는 role=alert/status이고 삭제는 �
   assert.match(panel, /window\.confirm\(tr\('‘\{name\}’ 파일을 삭제할까요\? 공개 링크에서도 사라져요\.'/)
   assert.match(panel, /heading\.value\?\.focus\(\)/)
   assert.match(panel, /aria-busy="uploading \? 'true' : undefined"|:aria-busy="uploading \? 'true' : undefined"/)
+  // 올리는 중에 누르면 고르기 창을 열지 않는다(골라도 upload()의 가드가 버리므로). disabled로 막으면 키보드 포커스를 잃어 그렇게 하지 않는다
+  assert.match(panel, /@click="uploading \|\| fileInput\.click\(\)"/)
+  assert.doesNotMatch(panel, /@click="fileInput\.click\(\)"/)
 })
 
 test('누르는 곳은 모두 44px(--input-height)이고 좁은 폭에서 줄바꿈한다. 새 색·모서리·그림자를 만들지 않는다', () => {
@@ -188,6 +191,14 @@ test('항목 수정 창의 근거 아래·저장 오류 위에 패널을 두고,
   assert.match(view, /<small v-if="onServer && attachmentCountText\([^"]*\)" class="portfolio-evidence">/)
   assert.match(view, /portfolioAttachmentStore\.ensure\(\)/)
   assert.match(view, /portfolioAttachmentStore\.dropItem\(p\.id\)/)
+})
+
+test('항목 삭제가 notFound(다른 곳에서 이미 지워짐)로 끝나도 그 항목의 첨부를 저장소에서 뺀다', () => {
+  const body = view.slice(view.indexOf('async function removePortfolio'))
+  const fn = body.slice(0, body.indexOf('\n}\n'))
+  // 성공 경로와 notFound 경로 둘 다에서 dropItem을 부른다(합계가 남은 파일로 부풀지 않게)
+  assert.ok((fn.match(/portfolioAttachmentStore\.dropItem\(p\.id\)/g) ?? []).length >= 2)
+  assert.match(fn, /catch \(error\) \{\s*if \(error\.kind === 'notFound'\) portfolioAttachmentStore\.dropItem\(p\.id\)/)
 })
 
 test('백업에서 빠지는 자료 안내에 포트폴리오 첨부 파일을 더한다(서버 제외 목록과 같다)', () => {

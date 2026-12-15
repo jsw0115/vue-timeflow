@@ -90,7 +90,7 @@ async function remove(row) {
       </div>
       <template v-else>
         <div class="attach-upload">
-          <button type="button" class="button-secondary" :aria-busy="uploading ? 'true' : undefined" :aria-describedby="notice ? 'portfolio-attach-notice' : undefined" @click="fileInput.click()">{{ uploading ? tr('올리는 중') : tr('파일 올리기') }}</button>
+          <button type="button" class="button-secondary" :aria-busy="uploading ? 'true' : undefined" :aria-describedby="notice ? 'portfolio-attach-notice' : undefined" @click="uploading || fileInput.click()">{{ uploading ? tr('올리는 중') : tr('파일 올리기') }}</button>
           <input ref="fileInput" class="attach-file" type="file" hidden :accept="ACCEPT" tabindex="-1" @change="choose" />
           <span v-if="uploading" class="input-field-help" role="status">{{ tr('파일을 올리는 중이에요.') }}</span>
         </div>

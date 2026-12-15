@@ -28,6 +28,10 @@ test('내려받기 버튼은 이름이 있는 aria-label과 aria-busy를 갖고,
   assert.match(template, /<button type="button" class="button-secondary"[^>]*:aria-label="tr\('\{name\} 내려받기', \{ name: file\.name \}\)"/)
   assert.match(template, /:aria-busy="busy\[file\.id\] \? 'true' : undefined"/)
   assert.match(template, /@click="download\(file\)"/)
+  // 받는 동안은 눈에 보이게 막고 글자도 바꾼다(aria-busy만으로는 보이지 않는다)
+  assert.match(template, /:disabled="busy\[file\.id\] \? true : undefined"/)
+  assert.match(template, /\{\{ busy\[file\.id\] \? tr\('받는 중…'\) : tr\('내려받기'\) \}\}/)
+  assert.equal(EN['받는 중…'], 'Downloading…')
   assert.match(template, /<p v-if="errors\[file\.id\]"[^>]*role="alert"[^>]*>\{\{ errors\[file\.id\] \}\}<\/p>/)
 })
 
