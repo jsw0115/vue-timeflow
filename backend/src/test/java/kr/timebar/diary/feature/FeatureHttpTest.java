@@ -44,6 +44,7 @@ class FeatureHttpTest {
     @Autowired SettingsService settings;
     @Autowired ScheduleService schedules;
     @Autowired RecordLinks links;
+    @Autowired PortfolioAttachmentService portfolioAttachments;
     @Autowired UserRepository users;
     @Autowired ObjectMapper mapper;
     @Autowired org.springframework.security.crypto.password.PasswordEncoder encoder;
@@ -60,7 +61,7 @@ class FeatureHttpTest {
         var actions = new RecordActionsController(records, store, mock(TaskService.class), mock(kr.timebar.diary.planner.PlannerService.class), work);
         mvc = MockMvcBuilders.standaloneSetup(new RecordsController(records), new ContactsController(records), new WorkController(records, work), actions,
                 new EventDiaryMemoController(records), new SettingsController(settings), new UserProfileController(settings), new ShareController(social, shareCalendar, peopleFinder),
-                new CommunityController(social, challenges), new AdminController(admin), new SupportController(records, store), new IntegrationController(admin), new AttachmentController(jdbc, social), new ScheduleController(records, schedules, links), new PortfolioLinkController(store, users, encoder))
+                new CommunityController(social, challenges), new AdminController(admin), new SupportController(records, store), new IntegrationController(admin), new AttachmentController(jdbc, social), new ScheduleController(records, schedules, links), new PortfolioLinkController(store, users, encoder, portfolioAttachments))
                 .setControllerAdvice(new ApiExceptionHandler()).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }

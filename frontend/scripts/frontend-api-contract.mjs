@@ -53,7 +53,8 @@ function argumentText(source, offset) {
   throw Error('Unbalanced record')
 }
 for (const source of java) for (const match of source.matchAll(/public record (\w+)(?:<[^>]+>)?\s*\(/g)) {
-  if (match[1] === 'ApiResponse' || match[1] === 'FeaturePage') continue
+  // Download는 첨부 내려받기의 서버 안쪽 값(byte[] 본문)이라 응답 schema가 아니다
+  if (match[1] === 'ApiResponse' || match[1] === 'FeaturePage' || match[1] === 'Download') continue
   const fields = splitTop(argumentText(source, match.index + match[0].length - 1))
   const properties = {}, required = []
   for (const field of fields) {
@@ -158,6 +159,8 @@ const custom = {
   'PUT /api/planner/reviews/{date}': ref('REVIEWDateUpsert'), 'PUT /api/planner/canvas': ref('BOARDUpsert'), 'PUT /api/work/resume': ref('RESUMEUpsert'), 'PUT /api/work/cover-letter': ref('COVER_LETTERUpsert'),
   'POST /api/work/portfolio-links': { ...object({ itemIds: array(string(100)), scope: { type: 'string', enum: ['public', 'link'] }, expiresInDays: { type: 'integer', enum: [1, 7, 30, 90] }, password: { type: 'string', minLength: 4, maxLength: 100 } }, ['itemIds']), description: '고른 포트폴리오 항목만 여는 링크(Q-22). scope 기본 link: 1·7·30·90일(기본 90, DEC-61) 뒤 만료, 검색 차단, 주소는 이 응답에서 한 번만 보인다. public: 만료 없음, 목록에서 주소를 다시 보인다. 열린 링크는 20개까지(넘으면 409). password(Q-39)는 link에만 선택으로 받고 해시만 저장한다. public에 보내면 400.' },
   'POST /api/public/portfolios/{token}/unlock': { ...object({ password: string(100) }, ['password']), description: '비밀번호가 걸린 링크 열기(Q-39). 맞으면 공개 항목, 틀리면 401, 틀린 횟수가 10번이 되면 403(잠김). 비밀번호가 없는 링크는 바로 내용을 준다. 만료·닫힘은 404.' },
+  'PUT /api/work/portfolio-attachments/{id}': { ...object({ shared: boolean }, ['shared']), description: '내 첨부를 공개 링크에 포함할지 바꾼다(PR-26 ②). 기본값은 false(공개 링크에 포함 안 함). 켠 파일만 링크로 내려받을 수 있고, 링크를 만든 뒤에 바꿔도 읽는 때 바로 반영된다. 모르는 필드와 불리언이 아닌 값은 400, 내 첨부가 아니면 404.' },
+  'POST /api/public/portfolios/{token}/attachments/{id}': { ...object({ password: string(100) }), description: '공개 첨부 내려받기. 비밀번호 링크는 unlock과 같은 확인·같은 틀린 횟수 세기(틀리면 401, 10번이면 403 잠김)이고, 비밀번호 없는 링크는 본문 없이 받는다. 링크가 열려 있고 파일이 링크 소유자의 공개로 켠 파일이며 링크 항목에 붙은 것일 때만 주고, 하나라도 어긋나면 같은 404다.' },
   'POST /api/share/friends/invite': object({ userId: string(36) }, ['userId']),
   'POST /api/share/groups/{id}/members': object({ userId: string(36), role: choice('viewer', 'editor') }, ['userId']),
   'PUT /api/share/groups/{id}/share-level': { ...object({ level: choice('none', 'busy', 'title', 'detail') }, ['level']), description: '이 그룹에 내 일정을 보이는 범위. none 공유 안 함(철회), busy 바쁜 시간만, title 제목 포함, detail 상세 포함(내용·분류·색). 활성 멤버만 바꾼다. 처음 값은 none이다.' },
@@ -200,7 +203,7 @@ const actualBackup = object({ title: string(200), startedAt: instant, endedAt: i
 schemas.BackupRecord = { oneOf: backupTypes.map(kind => object({ kind: { const: kind }, id: { ...string(100), pattern: '^[A-Za-z0-9_@-]+$' }, version: integer(1), data: kind === 'ACTUAL_SESSION' ? actualBackup : ref(kind + 'Create') }, ['kind', 'id', 'version', 'data'])) }
 schemas.BackupAttachment = object({ id: string(100), name: string(200), sizeBytes: integer(1, 5242880), expiresAt: { type: ['string', 'null'], format: 'date-time' }, contentBase64: { type: 'string', maxLength: 8388608 }, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' } }, ['id', 'name', 'sizeBytes', 'expiresAt', 'contentBase64', 'sha256'])
 schemas.BackupFile = object({ schemaVersion: { const: 1 }, backupId: string(80), exportedAt: instant, timeZone: { const: 'UTC' }, includedTypes: { type: 'array', items: choice(...backupTypes) }, excluded: array(string()), records: array(ref('BackupRecord')), attachments: { type: 'array', maxItems: 50, items: ref('BackupAttachment') }, checksum: { type: 'string', pattern: '^[a-f0-9]{64}$' } }, ['schemaVersion', 'backupId', 'exportedAt', 'timeZone', 'includedTypes', 'excluded', 'records', 'attachments', 'checksum'])
-schemas.BackupFile.description = '전체 계정 백업이 아닌 7종 서버 기록·개인 첨부의 수동 백업. 최대 JSON 8 MiB, 기록 500개, 첨부 50개·총 5 MiB. checksum 제외 키를 재귀 정렬한 UTF-8 JSON의 SHA-256. 토큰·설정·공유 권한·진행 중 기록·만료/그룹 첨부 제외. 서명이나 파일 작성자 인증이 아니므로 입력·소유권 검사를 별도로 수행한다.'
+schemas.BackupFile.description = '전체 계정 백업이 아닌 7종 서버 기록·개인 첨부의 수동 백업. 최대 JSON 8 MiB, 기록 500개, 첨부 50개·총 5 MiB. checksum 제외 키를 재귀 정렬한 UTF-8 JSON의 SHA-256. 토큰·설정·공유 권한·진행 중 기록·만료/그룹 첨부·포트폴리오 첨부 파일 제외. 서명이나 파일 작성자 인증이 아니므로 입력·소유권 검사를 별도로 수행한다.'
 schemas.BackupJob = flexible({ id: string(100), operation: choice('EXPORT', 'RESTORE'), state: choice('FILE_READY', 'PREVIEWED', 'COMPLETED'), recordCount: integer(0,500), attachmentCount: integer(0,50), finishedAt: instant, items: { type: 'array', maxItems: 550, items: flexible({ kind: string(), sourceId: string(100), targetId: string(100), action: choice('CREATE','SKIP'), title: string(), reason: string(), result: choice('CREATED','PRESERVED') }) } })
 schemas.BackupJob.description = '인증 계정별 저장 작업. 미리보기 후 같은 파일로 복원하며 전체 트랜잭션 또는 롤백. 같은 파일의 완료 재시도는 저장된 결과를 반환한다. 기존 ID/회고 날짜는 건너뛰고 새 첨부 ID를 본문 링크에 반영한다.'
 schemas.CategoryStats = object({ category: string(), plannedMinutes: integer(0), actualMinutes: integer(0) }, ['category', 'plannedMinutes', 'actualMinutes'])
@@ -212,7 +215,8 @@ schemas.StatSources = object({ planned: array(ref('StatSource')), actual: array(
 schemas.RescheduleMove = object({ kind: choice('block', 'task'), id: string(100), version: integer(1), title: string(200), before: flexible({ startTime: clock, endTime: clock, dueTime: clock }), after: flexible({ startTime: clock, endTime: clock, dueTime: clock }) }, ['kind', 'id', 'version', 'title', 'before', 'after'])
 schemas.ProjectActual = object({ id: string(100), title: string(200), startedAt: instant, endedAt: instant, minutes: integer(0), linked: boolean, linkedProjectId: { type: ['string', 'null'] }, linkedProjectTitle: string(200) }, ['id', 'title', 'startedAt', 'endedAt', 'minutes'])
 schemas.ProjectReportDraft = { ...object({ projectId: string(100), projectTitle: string(200), from: date, to: date, actualMinutes: integer(0), sessions: array(ref('ProjectActual')), done: array(object({ id: string(100), title: string(200), progress: integer(0, 100) }, ['id', 'title', 'progress'])), remaining: array(object({ id: string(100), title: string(200), progress: integer(0, 100) }, ['id', 'title', 'progress'])) }, ['projectId', 'from', 'to', 'actualMinutes', 'sessions', 'done', 'remaining']), description: '이 프로젝트에 이은 기간 안 끝낸 실제 기록의 분(기간 밖·일시정지 제외, 사용자 하루 기준)과 합계, 프로젝트 아래 진척 100% 작업(done)과 미만 작업(remaining). 아무것도 저장하지 않는다. 기간은 366일까지.' }
-schemas.PublicPortfolioItem = { ...object({ title: string(200), kind: string(200), body: string(20000), role: string(200), stack: string(200), problem: string(20000), process: string(20000), outcome: string(20000), contribution: string(20000), links: { ...array(string(2000)), maxItems: 10 } }, ['title', 'kind']), description: '공개 화면에 나가는 필드만 있다(PR-26). 근거 연결 ID와 기록 ID는 없다.' }
+schemas.PublicPortfolioItem = { ...object({ title: string(200), kind: string(200), body: string(20000), role: string(200), stack: string(200), problem: string(20000), process: string(20000), outcome: string(20000), contribution: string(20000), links: { ...array(string(2000)), maxItems: 10 }, attachments: { ...array(object({ id: string(26), name: string(200), mediaType: choice('application/pdf', 'image/png', 'image/jpeg', 'image/webp'), sizeBytes: integer(1, 5242880) }, ['id', 'name', 'mediaType', 'sizeBytes'])), maxItems: 5 } }, ['title', 'kind']), description: '공개 화면에 나가는 필드만 있다(PR-26). 근거 연결 ID와 기록 ID는 없다. attachments는 공개로 켠 첨부가 있는 항목에만 있고 없으면 키가 없다(PR-26 ②). 파일 본문은 /api/public/portfolios/{token}/attachments/{id}로 받는다.' }
+schemas.PortfolioAttachment = { ...object({ id: string(26), itemId: string(100), name: string(200), mediaType: choice('application/pdf', 'image/png', 'image/jpeg', 'image/webp'), sizeBytes: integer(1, 5242880), shared: boolean, createdAt: instant }, ['id', 'itemId', 'name', 'mediaType', 'sizeBytes', 'shared', 'createdAt']), description: '포트폴리오 항목에 붙인 PDF·이미지 메타(PR-26 ②). 본문은 내려받기로만 준다. mediaType은 확장자나 요청의 Content-Type이 아니라 파일 내용(앞 바이트)으로 정한 값이다.' }
 schemas.DocumentVersion = object({ id: string(100), document: choice('resume', 'career', 'portfolio', 'cover-letter'), number: integer(1), label: string(100), note: string(500), language: choice('ko', 'en'), title: string(), createdAt: instant, applicationCount: integer(0) }, ['id', 'document', 'number', 'title'])
 schemas.DocumentVersionDetail = { ...object({ ...schemas.DocumentVersion.properties, content: flexible({ resume: flexible({}), coverLetter: flexible({}), items: array(flexible({ id: string(100), sourceVersion: integer(1) })), sourceVersion: integer(1) }) }, ['id', 'document', 'number', 'title', 'content']), description: 'content.resume(이력서)와 이력서에 고른 기록의 그리는 칸 content.careers·activities·portfolio(PR-25 템플릿, 원본 id·version 포함. 예전 버전에는 없다), content.coverLetter(자기소개서) 또는 content.items(경력기술서·포트폴리오 항목, 원본 id와 그때의 version 포함). 원본을 고쳐도 바뀌지 않는다.' }
 schemas.AttachedDocument = { ...object({ ...schemas.DocumentVersion.properties, broken: boolean }, ['id']), description: '보통은 버전 정보다. 연결된 버전은 지울 수 없어 broken=true는 예외 상황에서만 보인다.' }
@@ -269,6 +273,10 @@ const responseOverrides = {
   'GET /api/work/portfolio-links': { ...array(object({ id: string(64), scope: { type: 'string', enum: ['public', 'link'] }, itemIds: array(string(100)), token: string(43), protected: boolean, expiresAt: { type: 'string', format: 'date-time' }, createdAt: { type: 'string', format: 'date-time' } }, ['id', 'scope', 'itemIds'])), description: '내가 만든 링크 중 열려 있는 것. token은 전체 공개(public)에만 있다.' },
   'GET /api/public/portfolios/{token}': { ...object({ items: array(ref('PublicPortfolioItem')), scope: { type: 'string', enum: ['public', 'link'] }, expiresAt: { type: 'string', format: 'date-time' }, protected: boolean }, ['items', 'scope']), description: '비밀번호가 걸린 링크는 items를 비우고 protected=true만 준다. 내용은 unlock으로 연다.' },
   'POST /api/public/portfolios/{token}/unlock': object({ items: array(ref('PublicPortfolioItem')), scope: { type: 'string', enum: ['public', 'link'] }, expiresAt: { type: 'string', format: 'date-time' }, protected: boolean }, ['items', 'scope']),
+  // 첨부 내려받기는 ResponseEntity<byte[]>라 파서가 형식을 알 수 없다. 본문은 바이너리라 binary 처리가 덮어쓴다
+  'GET /api/work/portfolio-attachments/{id}/download': {}, 'GET /api/public/portfolios/{token}/attachments/{id}': {}, 'POST /api/public/portfolios/{token}/attachments/{id}': {},
+  'GET /api/work/portfolio-attachments': { ...array(ref('PortfolioAttachment')), description: '내 포트폴리오 첨부 메타. itemId가 없으면 내 것 전체, 있으면 그 항목만이다(남의 항목이면 빈 목록). 본문은 없고 올린 순서다.' },
+  'POST /api/work/portfolio-attachments': ref('PortfolioAttachment'), 'PUT /api/work/portfolio-attachments/{id}': ref('PortfolioAttachment'),
   'GET /api/user/profile': ref('Profile'), 'PUT /api/user/profile': ref('Profile'),
   'GET /api/attachments': array(ref('Attachment')), 'POST /api/attachments': ref('Attachment'), 'PUT /api/attachments/{id}/retention': ref('Attachment'), 'POST /api/attachments/purge-expired': object({ deleted: integer(0) }, ['deleted']),
   'GET /api/search': pageOf(flexible({ id: string(), domain: string(), title: string(), body: string(20000), date })), 'GET /api/search/tags': array(object({ tag: string(), count: integer(0) }, ['tag', 'count'])),
@@ -285,11 +293,21 @@ const responseOverrides = {
 }
 schemas.ChallengeCheckin = object({ userId: string(36), nickname: string(), date, method: choice('self', 'record'), minutes: integer(0), startedAt: { type: 'string', format: 'date-time' }, endedAt: { type: 'string', format: 'date-time' }, title: string() }, ['userId', 'nickname', 'date', 'method'])
 schemas.Error = object({ success: { const: false }, data: { type: 'null' }, message: { type: 'string' } }, ['success', 'data', 'message'])
+const downloadNote = '파일 본문. Content-Type은 항상 application/octet-stream이고 Content-Disposition: attachment, X-Content-Type-Options: nosniff, Content-Security-Policy: default-src \'none\'; sandbox, Cache-Control: no-store를 붙인다. 서버는 PDF 안의 스크립트를 해석하지 않으며, 받은 파일을 여는 것은 사용자 기기의 뷰어다.'
+const successNotes = {
+  'POST /api/work/portfolio-attachments': '올림 성공. 본문 없는 메타 201.',
+  'DELETE /api/work/portfolio-attachments/{id}': '지움 성공. 본문 없음.',
+  'GET /api/work/portfolio-attachments/{id}/download': '내 첨부만. ' + downloadNote,
+  'GET /api/public/portfolios/{token}/attachments/{id}': '비밀번호 없는 링크만. 비밀번호가 걸린 링크는 파일 존재를 알리지 않으려 없는 링크와 같은 404이고, 이때는 POST로 비밀번호를 보낸다. ' + downloadNote,
+  'POST /api/public/portfolios/{token}/attachments/{id}': '비밀번호 링크는 unlock과 같은 틀린 횟수를 공유한다(틀리면 401, 10번이면 403). 비밀번호 없는 링크는 본문 없이 받는다. ' + downloadNote
+}
 const paths = {}, contract = []
 const envelope = data => object({ success: { const: true }, data, message: { type: ['string', 'null'] } }, ['success', 'data', 'message'])
 for (const operation of operations) {
   const key = operation.method + ' ' + operation.route
-  const publicRoute = operation.public || operation.route === '/api/public/portfolios/{token}'
+  const publicRoute = operation.public || operation.route.startsWith('/api/public/portfolios/')
+  // 비밀번호를 받는 공개 POST(unlock·첨부 내려받기)는 틀리면 401, 틀린 횟수가 10번이면 403이다
+  const passwordRoute = operation.method === 'POST' && operation.route.startsWith('/api/public/portfolios/')
   const external = operation.controller === 'IntegrationController'
   const parameters = operation.parameters.filter(parameter => !['body', 'multipart'].includes(parameter.location)).map(parameter => ({ name: parameter.name, in: parameter.location, required: parameter.required, schema: { ...javaType(parameter.type), ...(parameter.default == null ? {} : { default: parameter.type === 'int' ? Number(parameter.default) : parameter.default }) } }))
   if (operation.controller === 'PlannerController') for (const parameter of parameters) if (parameter.name === 'version') parameter.schema.minimum = 1
@@ -302,17 +320,17 @@ for (const operation of operations) {
     request = javaType(body.type)
   }
   const multipart = operation.parameters.some(parameter => parameter.location === 'multipart')
-  const requestBody = request ? { required: true, content: { 'application/json': { schema: request } } } : multipart ? { required: true, content: { 'multipart/form-data': { schema: object({ file: { type: 'string', format: 'binary', description: operation.controller === 'BackupController' ? 'schemaVersion=1인 백업 JSON. 최대 8 MiB. 미리보기와 같은 파일로만 복원.' : '첨부 최대 10 MiB. STT는 제공자 미설정.' } }, ['file']) } } } : undefined
+  const requestBody = request ? { required: key !== 'POST /api/public/portfolios/{token}/attachments/{id}', content: { 'application/json': { schema: request } } } : multipart ? { required: true, content: { 'multipart/form-data': { schema: object({ file: { type: 'string', format: 'binary', description: operation.controller === 'BackupController' ? 'schemaVersion=1인 백업 JSON. 최대 8 MiB. 미리보기와 같은 파일로만 복원.' : operation.controller === 'PortfolioAttachmentController' ? 'PDF·PNG·JPEG·WebP만, 1바이트~5 MiB. 항목(itemId)마다 5개, 계정 합계 50 MiB. 확장자(pdf·png·jpg·jpeg·webp)와 파일 내용의 형식(매직 넘버)이 다르면 400이고 클라이언트가 보낸 Content-Type은 보지 않는다. 이름은 200자 이하이며 경로 구분자·제어 문자는 _로 바꾸고 빈 이름·점만 있는 이름은 400. 내 포트폴리오 항목이 아니면 404, 개수·합계를 넘으면 409. 올린 파일은 기본으로 공개 링크에 포함하지 않는다. itemId는 쿼리나 폼 필드로 보낸다.' : '첨부 최대 10 MiB. STT는 제공자 미설정.' } }, ['file']) } } } : undefined
   let data = operation.responseType === 'void' ? {} : javaType(operation.responseType)
   if (resource && operation.responseType === '?') data = operation.method === 'GET' && operation.route === Object.keys(resources).find(base => resources[base] === resource) ? object({ items: array(ref(resource + 'Response')), page: integer(0), size: integer(1, 100), total: integer(0) }, ['items', 'page', 'size', 'total']) : ref(resource + 'Response')
   data = responseOverrides[key] ?? data
   if (operation.controller === 'SettingsController' && operation.method !== 'DELETE') data = flexible({ ...schemas.SETTINGResponse.properties, version: integer(0) })
-  const binary = key === 'GET /api/attachments/{id}/download'
+  const binary = ['GET /api/attachments/{id}/download', 'GET /api/work/portfolio-attachments/{id}/download', 'GET /api/public/portfolios/{token}/attachments/{id}', 'POST /api/public/portfolios/{token}/attachments/{id}'].includes(key)
   const sse = operation.responseType === 'SseEmitter'
   const unavailable = external && operation.method !== 'GET'
   const responses = {}
-  if (!unavailable) responses[operation.status] = operation.status === 204 ? { description: '본문 없음.' } : { description: external ? '미연결 상태. 연동 성공이 아님.' : '성공. 세부 정책은 README와 기능 규약을 따른다.', content: { [binary ? 'application/octet-stream' : sse ? 'text/event-stream' : 'application/json']: { schema: binary || sse ? { type: 'string', ...(binary ? { format: 'binary' } : {}) } : envelope(data) } } }
-  for (const status of ['400', ...(publicRoute ? [] : ['401', '403']), '404', '409', ...(external || operation.controller === 'SettingsController' ? ['503'] : [])]) responses[status] = { description: ({ 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 503: '외부 제공자 및 어댑터 미설정.' })[status], content: { 'application/json': { schema: ref('Error') } } }
+  if (!unavailable) responses[operation.status] = operation.status === 204 ? { description: '본문 없음.' } : { description: external ? '미연결 상태. 연동 성공이 아님.' : successNotes[key] ?? '성공. 세부 정책은 README와 기능 규약을 따른다.', content: { [binary ? 'application/octet-stream' : sse ? 'text/event-stream' : 'application/json']: { schema: binary || sse ? { type: 'string', ...(binary ? { format: 'binary' } : {}) } : envelope(data) } } }
+  for (const status of ['400', ...(publicRoute && !passwordRoute ? [] : ['401', '403']), '404', '409', ...(external || operation.controller === 'SettingsController' ? ['503'] : [])]) responses[status] = { description: ({ 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 503: '외부 제공자 및 어댑터 미설정.' })[status], content: { 'application/json': { schema: ref('Error') } } }
   const specification = { operationId: operation.controller + '_' + operation.method.toLowerCase() + '_' + operation.route.replace(/[^A-Za-z0-9]/g, '_'), tags: [operation.controller], summary: key, security: publicRoute ? [] : [{ bearerAuth: [] }], parameters, ...(requestBody ? { requestBody } : {}), responses, 'x-implementation-status': operation.implementationStatus, 'x-source': operation.controller + '.java', 'x-admin-required': operation.route.startsWith('/api/admin/'), 'x-test-evidence': 'verification.md' }
   ;(paths[operation.route] ??= {})[operation.method.toLowerCase()] = specification
   contract.push({ ...operation, public: publicRoute, requestSchema: request, responseSchema: data, externalBoundary: external })

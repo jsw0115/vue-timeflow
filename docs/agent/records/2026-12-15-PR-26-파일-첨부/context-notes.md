@@ -1,0 +1,22 @@
+# 결정·근거·인수인계 메모
+
+- 구현 커밋(`0652ae6`~`a0113f5`): `0652ae6`(설계·계획 승인), `3c700f8`(저장·검증·내 첨부 API), `ac3e2d0`(공개 링크 첨부), `f3b62d6`·`d481edc`(계약·API·DB 문서), `e630788`·`ed18124`(확인·요청·문구 모듈과 번역 누락·403 오표시 수정), `3f46e91`(항목 수정 창의 첨부 구역), `979fab7`(공개 화면 내려받기), `0bf265f`(백엔드 시험 보강·이름 서식 문자), `a0113f5`(올리는 중·받는 중 상태·지운 항목 정리).
+- 결정(2026-12-15 사용자 선택, 설계 12 DEC-71~DEC-73):
+  - DEC-71 PDF·PNG·JPEG·WebP만, 파일당 5 MiB·항목당 5개·계정 50 MiB, 확장자와 앞 바이트 시그니처가 일치해야 하고 요청 Content-Type은 믿지 않는다. 이유: 공유 첨부는 형식 검사가 없어 위장 파일을 막을 수 없다.
+  - DEC-72 전용 테이블 `portfolio_attachment`(MySQL, Flyway V15), `feature_file`·`AttachmentController`는 바꾸지 않는다. 이유: `feature_file`은 보관 30일 만료·삭제와 공유 첨부 화면에 섞인다.
+  - DEC-73 파일마다 "공개 링크에 포함", 기본 꺼짐. 내려받기는 공개 링크와 같은 조건이고 비밀번호 링크는 GET 404·POST로 비밀번호를 확인한다(URL에 싣지 않는다).
+- 설계 9절에서 내가 정한 것(승인 때 바꿀 수 있다고 적었고 승인됨): 평평한 API 경로 `/api/work/portfolio-attachments`, 수동 백업·내 자료 내보내기에 첨부를 넣지 않음(백업 `excluded`에 "포트폴리오 첨부 파일" 추가), 항목 줄에 첨부 건수, 올리는 즉시 서버 저장("저장" 버튼과 무관), 계정 삭제 기능이 없어 계정 삭제 때의 첨부 정리는 만들지 않음.
+- 작업 중 정정·결정(근거는 작업 보고서와 진행 원장):
+  - 작업 3의 계약 수정에서 `frontend-api-contract.mjs`의 `publicRoute`를 `/api/public/portfolios/` 접두로 넓혔다. 그 결과 기존 `POST …/unlock`이 카탈로그에서 JWT가 아니라 공개로 바뀌었다. 원래 표기가 틀렸고 의도한 부수 변경이다. `api-inventory.mjs`의 목록은 정확한 경로 목록이다.
+  - `BackupService` 복원 검사가 `EXCLUDED.equals(excluded)`라 새 문구가 옛 백업의 복원을 막을 뻔해, 이전 목록(`EXCLUDED_BEFORE_PORTFOLIO_FILES`)도 받아들이게 했다. 시험이 이 경로도 확인한다.
+  - `FeatureTestConfig`가 스키마를 SQL 파일별로 나열하므로 V15를 목록에 더했고 `WorkService`·`PortfolioLinkController` 생성 호출부를 맞췄다(작업 1·2).
+  - 작업 1 검토: 올리기가 `store.optional`을 써 항목 삭제와 겹치면 고아 파일이 생길 수 있어 작업 2에서 `store.lock`으로 바꿨고, 공개 쪽은 링크 `itemIds` 중 살아 있는 항목만 서비스에 넘긴다.
+  - 작업 3 검토: `current-database.md`의 테이블 수(32→33)와 수정일을 고쳤다. 생성기 `--check`는 이 PR 이전부터 실패(V14 소스 해시가 스냅샷에 없음, 앞선 변경이 `user_role` 절을 손으로 넣어 생성기가 KeyError)해 문서를 손으로 고쳤다.
+  - 작업 4 검토: 영어 사전에 '파일을 내려받지 못했어요.' 추가, `portfolioAttachmentErrorText`의 403 분기 제거(공개 링크 잠금을 "권한 없음"으로 잘못 알림). 공개 화면의 401·403은 서버 문구를 쓴다.
+  - 수정 묶음(통제 담당 판정: 값이 있는 Minor만 브라우저 전에 고침): 백엔드 400 시험의 `$.message` 단언·위장 중복 행 교체·이름 정규식에 `\p{Cf}\p{Zl}\p{Zp}` 추가(RLO), 비밀번호 틀림 10번의 프록시 롤백 시험(`PortfolioAttachmentPasswordProxyTest`), 공개 404 본문 동일 단언, 본문 없는 POST 401 시험. 프런트는 올리는 중 파일 선택 창을 열지 않게, 지운 항목이 404면 `dropItem`, 공개 내려받기 버튼의 `disabled`와 "받는 중…", 401 문구를 "비밀번호가 바뀌었을 수 있어요…"로 바꿈. 순수 스타일 Minor는 고치지 않았다.
+- 기존 불안정 시험: `TimerRecordingTest.serverInstantsAreMillisecondsSoTargetEndIsExact`가 백엔드 전체 실행의 1차에서 실패하고 재실행에서 통과했다(작업 1·2·수정 묶음 모두). 이번 변경 전부터의 간헐 실패이고 고쳐지지 않았다. PR 본문에 적는다.
+- 예외·고치지 않은 것: backlog IMP-032에 모았다(올리는 중 안내 중복, 다른 줄 동작 무시, 스타일 정리, 패널 동작 시험 부족, 공개 내려받기 기본 경로 시험 없음, 업로드 로컬 거절 문구 번역·영어 어순, 저장 코드 중복, 계약 생성물의 409·400·`responseType`, 생성기 `--check`).
+- 미확인: verification.md의 NOT_RUN·REVIEW 목록. 운영 MySQL·배포·병합은 하지 않았다.
+- 남은 일: 푸시·PR 생성(통제 담당), ③ 공동 포트폴리오(설계 12 6절 3번 공개 승인 정책이 사용자 입력으로 먼저 필요), IMP-032, IMP-031. **PR-26은 ①②만 구현되었고 ③이 남아 완료가 아니다. ②는 PR 병합 전이다.**
+- 사용자 변경과 자체 변경: `graphify-out/`·`screenshots/`는 사용자 것이라 커밋하지 않았다.
+- 재개 첫 명령: `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`(PR 직전 전체 검증, 이 기록 시점에는 실행하지 않음)

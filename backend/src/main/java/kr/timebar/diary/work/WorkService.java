@@ -17,7 +17,8 @@ public class WorkService {
     private static final int CAREER_HISTORY_LIMIT = 20;
     private final FeatureStore store;
     private final IdempotencyKeys idempotency;
-    public WorkService(FeatureStore store, IdempotencyKeys idempotency) { this.store = store; this.idempotency = idempotency; }
+    private final PortfolioAttachmentService attachments;
+    public WorkService(FeatureStore store, IdempotencyKeys idempotency, PortfolioAttachmentService attachments) { this.store = store; this.idempotency = idempotency; this.attachments = attachments; }
 
     public Map<String, Object> create(String user, FeatureType type, Map<String, Object> body) {
         var data = FeatureInput.validate(type, body);
@@ -70,6 +71,8 @@ public class WorkService {
             }
             if (type == FeatureType.CAREER) keepCareerHistory(user, id, version, "deleted", old);
             store.delete(user, type, id, version);
+            // 항목을 지우면 붙인 파일도 같은 트랜잭션에서 지운다(PR-26 ②)
+            if (type == FeatureType.PORTFOLIO) attachments.deleteForItem(user, id);
         }
     }
 

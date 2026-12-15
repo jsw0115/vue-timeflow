@@ -1,8 +1,8 @@
 # 설계 결정 및 미해결 항목
 
-- 문서 버전: v2.4
+- 문서 버전: v2.5
 - 기준일: 2026-11-20
-- 수정일: 2026-12-14(DEC-68~DEC-70: PR-26 ① 포트폴리오 묶음). 이전: 2026-12-14(DEC-63~DEC-67: PR-24 경력 이력). 이전: 2026-12-12(DEC-58~DEC-62 기록: DEC-33·35·46 구체값, 포트폴리오 링크 기본값, 직접 편집 저장 실패). 이전: 2026-11-29(DEC-53~DEC-57 기록과 구현). 이전: 2026-11-28(DEC-25~DEC-52, DEC-01·03·08·13·14 갱신). 이전: 2026-11-27(DEC-15~DEC-24)
+- 수정일: 2026-12-15(DEC-71~DEC-73: PR-26 ② 포트폴리오 파일 첨부). 이전: 2026-12-14(DEC-68~DEC-70: PR-26 ① 포트폴리오 묶음). 이전: 2026-12-14(DEC-63~DEC-67: PR-24 경력 이력). 이전: 2026-12-12(DEC-58~DEC-62 기록: DEC-33·35·46 구체값, 포트폴리오 링크 기본값, 직접 편집 저장 실패). 이전: 2026-11-29(DEC-53~DEC-57 기록과 구현). 이전: 2026-11-28(DEC-25~DEC-52, DEC-01·03·08·13·14 갱신). 이전: 2026-11-27(DEC-15~DEC-24)
 - 목적: 추정으로 확정하지 말아야 할 항목을 모아 결정·담당·검증을 추적한다.
 
 ## 1. 기존 문서의 기준일 충돌
@@ -278,4 +278,21 @@
 마이그레이션·하위 호환 영향: 마이그레이션 없음. 이미 만든 링크는 그대로다.
 테스트 및 완료 증거: PortfolioBundleTest, FeatureHttpTest.portfolioBundlesArePrivate, portfolio-bundles.test.mjs, 브라우저 확인(dev-docs 07 RUN-305). 설계 docs/superpowers/specs/2026-12-14-pr26-portfolio-bundles-design.md.
 재검토 조건: 묶음 20개·항목 50개가 모자란다는 요청이 나올 때, 링크가 묶음을 따라가게 해 달라는 요청이 나올 때. ③ 착수 전에 6절 3번(회사/팀 결과물 공개 승인 정책)을 정해야 한다.
+```
+
+```text
+결정 ID: DEC-71~DEC-73
+제목: PR-26 ② 포트폴리오 파일 첨부(허용 형식·한도, 저장 위치, 공개 링크 포함)
+상태: 승인(② 파일 첨부 구현은 브랜치 `feat/pr-26-attachments`에서 끝났고 PR은 아직 병합 전이다. ③ 공동 포트폴리오는 미착수)
+작성일: 2026-12-15
+결정자: 사용자(질문 선택, 설계·계획 승인)
+문제와 배경: 포트폴리오 항목은 글과 링크만 담아, 결과물이 PDF나 화면 캡처인 경우 밖에 올려 두고 링크를 적어야 했다. 공유 첨부(`AttachmentController`)는 형식 검사 없이 10 MiB까지 `feature_file`에 저장하고 보관 30일 만료·삭제 규칙을 따라 포트폴리오에 맞지 않는다.
+선택지: 사용자가 DEC-71 허용 형식·한도, DEC-72 저장 위치, DEC-73 공개 링크 포함 방식을 질문으로 골랐다(고르지 않은 안은 설계 문서 2절에 따로 적혀 있지 않다). 설계가 근거로 든 현재 코드: 공유 첨부는 형식 검사가 없고 10 MiB이며 `feature_file`은 보관 30일 만료·삭제와 공유 첨부 화면에 섞인다.
+선택한 안: DEC-71 PDF·PNG·JPEG·WebP만, 파일당 5 MiB, 항목당 5개, 계정 합계 50 MiB. 확장자와 파일 앞부분(시그니처)이 일치해야 하며 요청 Content-Type은 믿지 않는다. DEC-72 전용 테이블 `portfolio_attachment`(MySQL, Flyway V15)에 두고 `feature_file`과 `AttachmentController`는 바꾸지 않는다(새 인프라 없음). DEC-73 파일마다 "공개 링크에 포함"을 두고 기본은 꺼짐이다. 켠 파일만 공개 응답에 나가고, 내려받기는 공개 링크가 열리는 조건과 같다(닫힘·만료·링크에 없는 항목은 404). 비밀번호 링크는 GET이 404이고 비밀번호를 본문에 담은 POST로 확인한다(URL에 싣지 않는다). 공개 링크의 공개 필드·비밀번호·만료와 비밀번호 틀림 횟수(10번)는 바꾸지 않았다.
+선택 근거: 사용자 선택. 설계 제안이며 설계 승인에 포함된 것: 내 첨부 API는 항목 아래 중첩 대신 평평한 `/api/work/portfolio-attachments`, 공개 내려받기는 비밀번호 없는 링크 GET·비밀번호 링크 POST, 수동 백업·내 자료 내보내기에는 첨부를 넣지 않음(백업 `excluded`에 "포트폴리오 첨부 파일" 추가), 항목 줄에 첨부 건수 표시, 올린 파일은 "저장" 버튼과 무관하게 올리는 즉시 서버에 저장, 계정 삭제 기능이 저장소에 없어 계정 삭제 때의 첨부 정리는 만들지 않음.
+영향 받는 REQ/MN/FD/PR/API/DB: REQ-F29, PR-26, GET·POST `/api/work/portfolio-attachments`, PUT·DELETE `…/{id}`, GET `…/{id}/download`, GET·POST `/api/public/portfolios/{token}/attachments/{id}`(공개 경로, 공개 응답 항목에 `attachments`는 공개로 켠 파일이 있을 때만), 새 테이블 `portfolio_attachment`(V15).
+보안·개인정보 영향: 본인만 올리고 보고 내려받고 지운다(다른 계정의 요청은 없는 id와 같은 404). 위장 파일·허용 목록 밖 형식·한도 초과는 저장하지 않는다. 내려받기 응답은 `application/octet-stream`, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: no-store`다. 파일 이름의 제어·서식 문자와 경로 구분자는 `_`로 바꾼다. PDF 안의 스크립트는 해석하지 않으며 열기는 사용자 기기의 뷰어가 맡는다.
+마이그레이션·하위 호환 영향: Flyway V15 추가(새 테이블, FK 없음). 이미 만든 공개 링크와 공개 응답(첨부가 없는 항목)은 키까지 그대로다. 옛 백업 파일의 복원은 이전 `excluded` 문구도 받아들인다.
+테스트 및 완료 증거: PortfolioAttachmentTest, PortfolioAttachmentPublicTest, PortfolioAttachmentPasswordProxyTest, FeatureHttpTest, BackupTest, portfolio-attachments.test.mjs, portfolio-attachment-panel.test.mjs, public-portfolio-attachments.test.mjs, 실서버·브라우저 확인(dev-docs 07 RUN-307). 설계 docs/superpowers/specs/2026-12-15-pr26-portfolio-attachments-design.md.
+재검토 조건: SVG·Office·한글 문서·동영상, 미리보기·PDF 보기가 필요하다는 요청이 나올 때, 5 MiB·5개·50 MiB가 모자란다는 요청이 나올 때, 수동 백업·내보내기에 첨부를 넣어 달라는 요청이 나올 때, 파일이 MySQL에 쌓여 DB 크기·백업 시간이 문제가 될 때(파일 시스템·객체 저장소로 옮길지 검토).
 ```

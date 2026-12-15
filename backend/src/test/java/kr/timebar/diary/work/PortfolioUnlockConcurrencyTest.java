@@ -31,7 +31,7 @@ class PortfolioUnlockConcurrencyTest {
     @Configuration
     static class Beans {
         // 트랜잭션 프록시를 거친 컨트롤러로 실제 요청과 같은 경계를 쓴다
-        @Bean PortfolioLinkController portfolioLinks(FeatureStore store, UserRepository users, PasswordEncoder encoder) { return new PortfolioLinkController(store, users, encoder); }
+        @Bean PortfolioLinkController portfolioLinks(FeatureStore store, UserRepository users, PasswordEncoder encoder, PortfolioAttachmentService attachments) { return new PortfolioLinkController(store, users, encoder, attachments); }
     }
 
     @Autowired PortfolioLinkController links;
