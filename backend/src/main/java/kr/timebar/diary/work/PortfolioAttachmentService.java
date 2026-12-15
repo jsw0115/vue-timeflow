@@ -40,7 +40,9 @@ public class PortfolioAttachmentService {
 
     /** 검사를 모두 마친 뒤에만 저장한다. 400(형식·크기·이름)·404(내 항목이 아님)·409(개수·합계). */
     public Map<String, Object> upload(String owner, String itemId, String originalName, byte[] bytes) {
-        if (itemId == null || store.optional(owner, FeatureType.PORTFOLIO, itemId).isEmpty()) throw new ApiException(ErrorCode.NOT_FOUND);
+        if (itemId == null) throw new ApiException(ErrorCode.NOT_FOUND);
+        // 항목 행을 잠가 항목 삭제(같은 잠금 후 파일 삭제)와 순서를 맞춘다. 없으면 NOT_FOUND라 지워진 항목에 파일이 남지 않는다
+        store.lock(owner, FeatureType.PORTFOLIO, itemId);
         if (bytes.length < 1 || bytes.length > MAX_BYTES) FeatureInput.fail("파일은 1바이트~5 MiB까지 올릴 수 있어요.");
         String name = cleanName(originalName);
         String mediaType = mediaType(name, bytes);

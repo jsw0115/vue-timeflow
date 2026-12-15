@@ -27,7 +27,8 @@ public class PortfolioLinkController {
     private final FeatureStore store;
     private final kr.timebar.diary.auth.UserRepository users;
     private final org.springframework.security.crypto.password.PasswordEncoder encoder;
-    public PortfolioLinkController(FeatureStore store, kr.timebar.diary.auth.UserRepository users, org.springframework.security.crypto.password.PasswordEncoder encoder) { this.store = store; this.users = users; this.encoder = encoder; }
+    private final PortfolioAttachmentService attachments;
+    public PortfolioLinkController(FeatureStore store, kr.timebar.diary.auth.UserRepository users, org.springframework.security.crypto.password.PasswordEncoder encoder, PortfolioAttachmentService attachments) { this.store = store; this.users = users; this.encoder = encoder; this.attachments = attachments; }
 
     /**
      * 고른 포트폴리오 항목만 여는 링크를 만든다. 링크 공개의 주소(토큰)는 해시만 저장해 이 응답에서 한 번만 보인다.
@@ -104,8 +105,37 @@ public class PortfolioLinkController {
     public ApiResponse<?> unlock(@PathVariable String token, @RequestBody(required = false) Map<String,Object> body) {
         var row = openLink(token);
         if (row.get("passwordHash") == null) return ApiResponse.ok(content(row));
+        var result = new LinkedHashMap<String,Object>(content(checkPassword(row, body))); result.put("protected", true);
+        return ApiResponse.ok(result);
+    }
+
+    /** 공개 첨부 내려받기(GET). 비밀번호가 걸린 링크는 비밀번호 없이 파일을 줄 수 없으므로 없는 링크와 같은 404다. */
+    @GetMapping("/public/portfolios/{token}/attachments/{id}")
+    public org.springframework.http.ResponseEntity<byte[]> attachment(@PathVariable String token, @PathVariable String id) {
+        var row = openLink(token);
+        if (row.get("passwordHash") != null) throw new ApiException(ErrorCode.NOT_FOUND);
+        return file(row, id);
+    }
+
+    /** 공개 첨부 내려받기(POST). 비밀번호 링크는 unlock과 같은 확인·횟수 규칙을 따르고, 비밀번호 없는 링크는 비밀번호 없이 준다. */
+    @PostMapping("/public/portfolios/{token}/attachments/{id}")
+    @Transactional(noRollbackFor = ApiException.class)
+    public org.springframework.http.ResponseEntity<byte[]> attachmentWithPassword(@PathVariable String token, @PathVariable String id, @RequestBody(required = false) Map<String,Object> body) {
+        var row = openLink(token);
+        if (row.get("passwordHash") != null) row = checkPassword(row, body);
+        return file(row, id);
+    }
+
+    /** 링크 소유자의 살아 있는 항목에 붙은, 공개로 켠 파일만 준다. 어떤 조건이 어긋나도 같은 404다. */
+    private org.springframework.http.ResponseEntity<byte[]> file(Map<String,Object> row, String id) {
+        var itemIds = liveItems(row).stream().map(item -> item.get("id").toString()).toList();
+        return attachments.publicDownload(row.get("userId").toString(), itemIds, id).map(PortfolioAttachmentController::fileResponse).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+    }
+
+    /** 비밀번호가 걸린 링크의 비밀번호를 확인하고 잠근 채 다시 읽은 행을 돌려준다. 틀리면 횟수를 저장한 뒤 401, 10번이면 403이다. */
+    private Map<String,Object> checkPassword(Map<String,Object> link, Map<String,Object> body) {
         // 틀린 횟수는 행을 잠근 채 다시 읽고 센다. 동시에 보낸 추측이 버전 충돌(409)로 빠져 세지지 않으면 잠금을 넘길 수 있다
-        row = store.lock(FeatureStore.SYSTEM, FeatureType.PORTFOLIO_LINK, row.get("id").toString());
+        var row = store.lock(FeatureStore.SYSTEM, FeatureType.PORTFOLIO_LINK, link.get("id").toString());
         int failed = row.get("failedAttempts") instanceof Number n ? n.intValue() : 0;
         if (failed >= MAX_FAILED) throw new ApiException(ErrorCode.FORBIDDEN, "비밀번호를 여러 번 틀려 이 링크를 잠갔어요. 링크를 보낸 사람에게 새 링크를 받아 주세요.");
         String password = body == null ? "" : Objects.toString(body.get("password"), "");
@@ -114,8 +144,7 @@ public class PortfolioLinkController {
             store.replace(FeatureStore.SYSTEM, FeatureType.PORTFOLIO_LINK, row.get("id").toString(), ((Number) row.get("version")).longValue(), data);
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS, "비밀번호가 맞지 않아요.");
         }
-        var result = new LinkedHashMap<String,Object>(content(row)); result.put("protected", true);
-        return ApiResponse.ok(result);
+        return row;
     }
 
     /** 열 수 있는 링크. 만료·닫힘·계정 비활성·형식 오류는 같은 404다. */
@@ -127,9 +156,23 @@ public class PortfolioLinkController {
         return row;
     }
 
-    private Map<String,Object> content(Map<String,Object> row) {
+    /** 링크의 itemIds 중 소유자에게 아직 있는 항목(지운 항목의 낡은 ID는 건너뛴다). 링크에 적힌 순서다. */
+    private List<Map<String,Object>> liveItems(Map<String,Object> row) {
         List<Map<String,Object>> items = new ArrayList<>();
-        for (Object id : (List<?>)row.get("itemIds")) store.optional(row.get("userId").toString(), FeatureType.PORTFOLIO, id.toString()).ifPresent(item -> items.add(publicView(item)));
+        for (Object id : (List<?>)row.get("itemIds")) store.optional(row.get("userId").toString(), FeatureType.PORTFOLIO, id.toString()).ifPresent(items::add);
+        return items;
+    }
+
+    private Map<String,Object> content(Map<String,Object> row) {
+        var live = liveItems(row);
+        var files = attachments.publicMeta(row.get("userId").toString(), live.stream().map(item -> item.get("id").toString()).toList());
+        List<Map<String,Object>> items = new ArrayList<>();
+        for (var item : live) {
+            var view = publicView(item);
+            var shared = files.get(item.get("id").toString());
+            if (shared != null) view.put("attachments", shared);
+            items.add(view);
+        }
         var result = new LinkedHashMap<String,Object>();
         result.put("items", items); result.put("scope", scope(row));
         if (row.get("expiresAt") != null) result.put("expiresAt", row.get("expiresAt"));
