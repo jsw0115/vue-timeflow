@@ -7,7 +7,7 @@
 - 마지막 실행 명령·종료 코드·증거 경로: verification.md "Task 5" 표(브라우저)와 "문서·전체 검증" 표. 스크린샷 50장은 `screenshots/pr11-*.png`(추적 안 됨).
 - 완료한 체크리스트 항목과 남은 작업: checklist.md.
 - 중단 원인과 재개 시 첫 명령: 중단 없음. 이어서 하려면 `git log --oneline 3ac0261..HEAD`와 `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`.
-- 사용자 변경과 자체 변경 구분: 사용자의 미커밋 변경(`graphify-out/`·`screenshots/`)은 건드리지 않았다. 자체 변경은 위 코드 커밋 3개와 문서 커밋(07 v1.124, 10 v1.91, backlog 수정일 2026-12-15, 이 폴더). 01은 PR-11 후속 문장이 없어 바꾸지 않았다.
+- 사용자 변경과 자체 변경 구분: 사용자의 미커밋 변경(`graphify-out/`·`screenshots/`)은 건드리지 않았다. 자체 변경은 위 코드 커밋 3개와 문서 커밋(07 v1.126, 10 v1.92, backlog 수정일 2026-12-15, 이 폴더). 01은 PR-11 후속 문장이 없어 바꾸지 않았다.
 
 ---
 
