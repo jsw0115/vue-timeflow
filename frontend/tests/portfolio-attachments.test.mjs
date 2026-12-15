@@ -55,7 +55,10 @@ test('오류 문구: 연결 실패·413·404·403·서버 문구·기본', () =>
   assert.match(portfolioAttachmentErrorText(null), /서버에 연결하지 못했어요/)
   assert.equal(portfolioAttachmentErrorText({ status: 413 }), '파일은 1바이트~5 MiB까지 올릴 수 있어요.')
   assert.equal(portfolioAttachmentErrorText({ status: 404, message: '무시' }), '파일을 찾지 못했어요. 이미 지워졌을 수 있어요.')
-  assert.match(portfolioAttachmentErrorText({ status: 403 }), /권한/)
+  const locked = '비밀번호를 여러 번 틀려 이 링크를 잠갔어요. 링크를 보낸 사람에게 새 링크를 받아 주세요.'
+  assert.equal(portfolioAttachmentErrorText({ status: 403, message: locked }), locked)
+  assert.match(portfolioAttachmentErrorText({ status: 403 }), /요청을 처리하지 못했어요/)
+  assert.equal(portfolioAttachmentErrorText({ status: 502, message: '파일을 내려받지 못했어요.' }, (ko) => translate(ko, 'en')), "Couldn't download the file.")
   assert.equal(portfolioAttachmentErrorText({ status: 409, message: '항목마다 파일을 5개까지 붙일 수 있어요. 쓰지 않는 파일을 먼저 지워 주세요.' }), '항목마다 파일을 5개까지 붙일 수 있어요. 쓰지 않는 파일을 먼저 지워 주세요.')
   assert.match(portfolioAttachmentErrorText({ status: 500 }), /요청을 처리하지 못했어요/)
 })
@@ -150,7 +153,7 @@ test('새 문구는 모두 영어 사전에 있다', () => {
     'PDF·PNG·JPEG·WebP 파일만 올릴 수 있어요.', '파일은 1바이트~5 MiB까지 올릴 수 있어요.',
     '항목마다 파일을 5개까지 붙일 수 있어요. 쓰지 않는 파일을 먼저 지워 주세요.', '첨부 파일은 합계 50 MiB까지예요. 쓰지 않는 파일을 먼저 지워 주세요.',
     '올릴 파일을 골라 주세요.', '파일', '서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.', '파일을 찾지 못했어요. 이미 지워졌을 수 있어요.',
-    '이 파일을 다룰 권한이 없어요.', '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', '첨부 {n}건', '첨부 {n}건 · 공개 {m}건',
+    '파일을 내려받지 못했어요.', '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', '첨부 {n}건', '첨부 {n}건 · 공개 {m}건',
   ]
   assert.deepEqual(ko.filter((text) => !(text in EN)), [])
 })

@@ -26,13 +26,13 @@ export function attachmentProblem(file, { existing = 0, totalBytes = 0 } = {}, t
 const LABELS = { 'application/pdf': 'PDF', 'image/png': 'PNG', 'image/jpeg': 'JPEG', 'image/webp': 'WebP' }
 export const attachmentLabel = (mediaType, t = korean) => LABELS[mediaType] ?? t('파일')
 
-/** 실패를 화면 문구로 바꾼다. 400·409의 서버 문구는 그대로 보이고, 프록시가 본문 없이 413을 돌려줘도 한도 문구를 보인다. */
+/** 실패를 화면 문구로 바꾼다. 400·403·409의 서버 문구가 우선하고, 프록시가 본문 없이 413을 돌려줘도 한도 문구를 보인다. */
 export function portfolioAttachmentErrorText(error, t = korean) {
   if (error?.status == null || error.status === 0) return t('서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
   if (error.status === 413) return t('파일은 1바이트~5 MiB까지 올릴 수 있어요.')
   if (error.status === 404) return t('파일을 찾지 못했어요. 이미 지워졌을 수 있어요.')
-  if (error.status === 403) return t('이 파일을 다룰 권한이 없어요.')
-  return error.message || t('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+  // 서버 문구(400·403 잠금·409)는 사전에 있으면 번역하고 없으면 그대로 보인다
+  return (error.message && t(error.message)) || t('요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
 }
 
 /** 한 항목 첨부 목록의 전체·공개 건수. */

@@ -3627,7 +3627,7 @@ export const EN = {
   "항목마다 파일을 5개까지 붙일 수 있어요. 쓰지 않는 파일을 먼저 지워 주세요.": "Each item can have up to 5 files. Delete a file you no longer use first.",
   "첨부 파일은 합계 50 MiB까지예요. 쓰지 않는 파일을 먼저 지워 주세요.": "Attachments total up to 50 MiB. Delete a file you no longer use first.",
   "파일을 찾지 못했어요. 이미 지워졌을 수 있어요.": "Couldn't find the file. It may already be deleted.",
-  "이 파일을 다룰 권한이 없어요.": "You don't have permission to manage this file.",
+  "파일을 내려받지 못했어요.": "Couldn't download the file.",
   "첨부 {n}건": "Attachments {n}",
   "첨부 {n}건 · 공개 {m}건": "Attachments {n} · public {m}",
 }
