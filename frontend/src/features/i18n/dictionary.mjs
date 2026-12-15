@@ -1846,7 +1846,7 @@ export const EN = {
   "포함되지 않는 자료 확인": "See what isn't included",
   "브라우저 로컬·시연 자료와 진행 중인 기록.": "Browser-only and demo data, and records in progress.",
   "일정·할 일·루틴·기존 플래너 항목·업무·경력·소셜·채팅 자료.": "Events, tasks, routines, legacy planner items, work, career, social and chat data.",
-  "프로필·설정·토큰·비밀키·공유 권한과 공유 그룹·만료 첨부.": "Profile, settings, tokens, secret keys, sharing permissions, sharing groups and expired attachments.",
+  "프로필·설정·토큰·비밀키·공유 권한과 공유 그룹·만료 첨부·포트폴리오 첨부 파일.": "Profile, settings, tokens, secret keys, sharing permissions, sharing groups, expired attachments and portfolio attachment files.",
   "자동 백업은 제공하지 않습니다. 백업 생성 시각은 서버에서 파일을 만든 시각이며 기기에 저장됐다는 확인은 아닙니다.": "Automatic backup isn't offered. The backup time is when the server created the file, not confirmation that it was saved to your device.",
   "마지막 파일 생성": "Last file created",
   "마지막 복원 완료": "Last restore completed",
@@ -3630,6 +3630,18 @@ export const EN = {
   "파일을 내려받지 못했어요.": "Couldn't download the file.",
   "첨부 {n}건": "Attachments {n}",
   "첨부 {n}건 · 공개 {m}건": "Attachments {n} · public {m}",
+  "첨부 파일": "Attachments",
+  "항목을 저장하면 파일을 올릴 수 있어요.": "Save the item to upload files.",
+  "PDF·PNG·JPEG·WebP, 파일당 5 MiB까지. 올리는 즉시 저장돼요(취소해도 남아요).": "PDF, PNG, JPEG or WebP, up to 5 MiB each. Files are saved as soon as you upload them (they stay even if you cancel).",
+  "첨부 파일을 불러오는 중이에요.": "Loading attachments.",
+  "첨부 파일을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Couldn't load the attachments. Check your connection and try again.",
+  "파일을 올리는 중이에요.": "Uploading the file.",
+  "공개 링크에 포함": "Include in public link",
+  "{name} 공개 링크에 포함": "Include {name} in public link",
+  "{name} 내려받기": "Download {name}",
+  "‘{name}’ 파일을 삭제할까요? 공개 링크에서도 사라져요.": "Delete \"{name}\"? It will also disappear from public links.",
+  "아직 첨부한 파일이 없어요.": "No files attached yet.",
+  "공개 링크에 포함한 파일은 이 항목을 담은 링크를 연 사람이 내려받을 수 있어요(비밀번호 링크는 비밀번호를 넣은 뒤). 켜고 끄는 것은 이미 만든 링크에도 바로 적용돼요.": "Anyone who opens a link that includes this item can download the files you include in the public link (for a password link, after entering the password). Turning this on or off applies to links you already made right away.",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

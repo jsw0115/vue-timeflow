@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import Modal from '../../components/Modal.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
-import { bundleStore, careerStore, coverLetterStore, portfolioStore, resumeStore } from '../../store/career'
+import { bundleStore, careerStore, coverLetterStore, portfolioAttachmentStore, portfolioStore, resumeStore } from '../../store/career'
 import { COVER_LETTER_SECTIONS } from '../../features/records/resumeStore.mjs'
 import { achievementsFromText } from '../../features/records/featureKinds.mjs'
 import { EMPLOYMENT_STATUSES, EMPLOYMENT_TYPES, GAP_NOTICE_DAYS, careerDetailError, careerPeriodNotes, employmentTypeLabel, periodLabel } from '../../features/career/careerPeriods.mjs'
@@ -18,11 +18,13 @@ import { useCapabilityStatus } from '../../features/integrations/useCapabilitySt
 import HelpPopover from '../../components/HelpPopover.vue'
 import PortfolioBundlePanel from '../../components/PortfolioBundlePanel.vue'
 import PortfolioLinkPanel from '../../components/PortfolioLinkPanel.vue'
+import PortfolioAttachmentPanel from '../../components/PortfolioAttachmentPanel.vue'
 import DocumentVersionPanel from '../../components/DocumentVersionPanel.vue'
 import CareerHistoryPanel from '../../components/CareerHistoryPanel.vue'
 import { activityStore } from '../../store/careerLedger'
 import { MAX_ACTIVITIES, MAX_LINKS, PORTFOLIO_SECTIONS, evidenceOf, linksFromText, portfolioDraft, portfolioValues } from '../../features/career/portfolioItems.mjs'
 import { bundleItems, createBundlePick, portfolioDocument } from '../../features/career/portfolioBundles.mjs'
+import { attachmentCountText } from '../../features/career/portfolioAttachments.mjs'
 import { exportPdf, exportWord, sectionsToHtml } from '../../store/docExport'
 import ResumeTemplateEditor from '../../components/ResumeTemplateEditor.vue'
 import ResumePreview from '../../components/ResumePreview.vue'
@@ -107,6 +109,8 @@ watch(careerMode, async (mode) => {
   coverDraft.value = { ...coverLetterStore.state.value }
 }, { immediate: true })
 const listMessage = ref('')
+// 항목 줄의 첨부 건수는 포트폴리오 탭을 서버 상태로 열 때 한 번 불러온다. 실패해도 건수만 안 보이고 수정 창 패널이 다시 시도를 안내한다
+watch([onServer, tab], ([server, current]) => { if (server && current === 'portfolio') void portfolioAttachmentStore.ensure() }, { immediate: true })
 
 /* 경력 프로젝트 추가·수정(로그인 상태) */
 const projectEditor = ref(null)
@@ -282,7 +286,7 @@ function useLatestPortfolio() {
 async function removePortfolio(p) {
   if (!window.confirm(tr('‘{title}’ 항목을 삭제할까요?', { title: p.title }))) return
   listMessage.value = ''
-  try { await portfolioStore.remove(p) } catch (error) {
+  try { await portfolioStore.remove(p); portfolioAttachmentStore.dropItem(p.id) } catch (error) {
     if (error.kind !== 'stale' && error.kind !== 'notFound') listMessage.value = error.kind === 'conflict' ? tr('다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.') : tr(saveFailureMessage(error).replace('저장하지', '삭제하지'))
   }
 }
@@ -535,7 +539,7 @@ function onVisibilityChange(v) {
     <section class="card list">
       <div class="list-head" style="grid-template-columns: 2fr 1fr 1fr 1fr"><span>{{ tr('항목') }}</span><span>{{ tr('종류') }}</span><span>{{ tr('수정일') }}</span><span>{{ onServer ? tr('관리') : tr('링크 공개') }}</span></div>
       <div class="row" style="grid-template-columns: 2fr 1fr 1fr 1fr" v-for="p in portfolio" :key="p.id">
-        <span class="portfolio-title">{{ p.title }}<small v-if="onServer && (p.activityIds?.length || p.experienceId)" class="portfolio-evidence">{{ tr('근거 {n}건', { n: evidence(p).activities.length + (p.experienceId ? 1 : 0) }) }}<template v-if="evidence(p).activities.some((a) => a.broken) || evidence(p).experience?.broken"> {{ tr('· 지워진 근거 있음') }}</template></small></span>
+        <span class="portfolio-title">{{ p.title }}<small v-if="onServer && (p.activityIds?.length || p.experienceId)" class="portfolio-evidence">{{ tr('근거 {n}건', { n: evidence(p).activities.length + (p.experienceId ? 1 : 0) }) }}<template v-if="evidence(p).activities.some((a) => a.broken) || evidence(p).experience?.broken"> {{ tr('· 지워진 근거 있음') }}</template></small><small v-if="onServer && attachmentCountText(portfolioAttachmentStore.countsFor(p.id), tr)" class="portfolio-evidence">{{ attachmentCountText(portfolioAttachmentStore.countsFor(p.id), tr) }}</small></span>
         <span class="tag">{{ kindText(p.kind) }}</span>
         <span class="figure">{{ p.updated }}</span>
         <span v-if="onServer" style="display: flex; align-items: center; gap: 6px"><button class="review" style="margin: 0" :aria-label="tr('{name} 수정', { name: p.title })" @click="openPortfolio(p)">{{ tr('수정') }}</button><button class="review" style="margin: 0" :aria-label="tr('{name} 삭제', { name: p.title })" @click="removePortfolio(p)">{{ tr('삭제') }}</button></span>
@@ -652,6 +656,7 @@ function onVisibilityChange(v) {
       </div>
       <p v-if="portfolioBroken.length" class="input-field-help">{{ tr('지워진 활동 {n}건은 저장할 때 빠져요.', { n: portfolioBroken.length }) }}</p>
     </fieldset>
+    <PortfolioAttachmentPanel v-if="onServer" :item-id="portfolioEditor.base?.id ?? ''" />
     <p v-if="portfolioSaving.state.fieldMessage" class="input-field-help" data-state="error" role="alert">{{ tr(portfolioSaving.state.fieldMessage) }}</p>
     <ConflictCompare v-if="portfolioConflict" :rows="portfolioCompareRows" :busy="portfolioSaving.state.status === 'saving'" @keep-mine="keepMyPortfolio" @use-latest="useLatestPortfolio" />
     <SaveStatus :state="portfolioSaving.state" mode="server" @retry="savePortfolio" />

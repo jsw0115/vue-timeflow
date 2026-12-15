@@ -63,7 +63,7 @@ const when = (iso) => new Date(iso).toLocaleString(bodyLocale.value === 'ko' ? '
     <h2>{{ tr('수동 백업과 복원') }}</h2>
     <p>{{ tr('서버에 저장된 일기·메모·디데이·가계부·회고·완료한 집중/실제 기록과 개인 첨부를 JSON 파일로 보관합니다.') }}</p>
     <p>{{ tr('최대 기록 500개, 첨부 50개·합계 5 MiB, 백업 JSON 8 MiB입니다. 한도를 넘으면 일부 자료를 누락한 파일을 만들지 않습니다.') }}</p>
-    <details><summary>{{ tr('포함되지 않는 자료 확인') }}</summary><ul><li>{{ tr('브라우저 로컬·시연 자료와 진행 중인 기록.') }}</li><li>{{ tr('일정·할 일·루틴·기존 플래너 항목·업무·경력·소셜·채팅 자료.') }}</li><li>{{ tr('프로필·설정·토큰·비밀키·공유 권한과 공유 그룹·만료 첨부.') }}</li></ul></details>
+    <details><summary>{{ tr('포함되지 않는 자료 확인') }}</summary><ul><li>{{ tr('브라우저 로컬·시연 자료와 진행 중인 기록.') }}</li><li>{{ tr('일정·할 일·루틴·기존 플래너 항목·업무·경력·소셜·채팅 자료.') }}</li><li>{{ tr('프로필·설정·토큰·비밀키·공유 권한과 공유 그룹·만료 첨부·포트폴리오 첨부 파일.') }}</li></ul></details>
     <p>{{ tr('자동 백업은 제공하지 않습니다. 백업 생성 시각은 서버에서 파일을 만든 시각이며 기기에 저장됐다는 확인은 아닙니다.') }}</p>
     <div class="trow"><b>{{ tr('마지막 파일 생성') }}</b><span>{{ status?.lastExport?.finishedAt ? when(status.lastExport.finishedAt) : tr('확인된 기록 없음') }}</span></div>
     <div class="trow"><b>{{ tr('마지막 복원 완료') }}</b><span>{{ status?.lastRestore?.finishedAt ? when(status.lastRestore.finishedAt) : tr('확인된 기록 없음') }}</span></div>
