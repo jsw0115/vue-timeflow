@@ -35,7 +35,7 @@
 
 | 명령 | 종료 코드·결과 | 상태 |
 | --- | --- | --- |
-| `python3 scripts/docs/verify_documentation.py`(07 v1.122·10 v1.89·backlog 수정 뒤) | 종료 코드 0, `"errors": []`, markdownFiles 69, localLinks 1075 | PASS |
+| `python3 scripts/docs/verify_documentation.py`(07 v1.123·10 v1.90·01 v1.91·backlog 수정 뒤, 리뷰 수정 2라운드 후 다시 실행) | 종료 코드 0, `"errors": []`, markdownFiles 69, localLinks 1075 | PASS |
 | `python3 -B scripts/verify_agent_kit.py` | 종료 코드 0, `PASS: Codex 스킬 11종, 필수 문서·로컬 링크·Python 구문 및 고유 49/28/33 항목 확인` | PASS |
 
 한계: 위 두 문서 검사는 구조·링크 검사이며 앱의 SAST/DAST·접근성 통과의 증거가 아니다. `backend` 시험의 `TimerRecordingTest.serverInstantsAreMillisecondsSoTargetEndIsExact`는 RUN-307에서 main에서도 실패로 재현된 간헐 실패이고 1차 실행에서는 통과했고 2차 실행에서는 실패했다(간헐 실패이며 고쳐졌다는 뜻이 아니다, 원인 미확인, REVIEW). 이번 변경 때문이 아니라고 보는 근거는 RUN-307의 main(`9f18100`) 재현과 `backend/` 무변경이다. `build_current_database.py --check`는 이번에 돌리지 않았다(NOT_RUN, DB 문서 변경 없음).
