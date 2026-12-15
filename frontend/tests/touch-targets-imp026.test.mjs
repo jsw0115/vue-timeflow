@@ -62,3 +62,34 @@ test('DEC-42 루틴 목록 완료 체크: 라벨이 줄 높이를 채워 옆 줄
   assert.match(narrow.match(/\.routine-grid > span:last-child \{([^}]*)\}/)[1], /position: relative/)
   assert.match(narrow, /:root\[data-density='compact'\] \.routine-grid > label \{ padding-block: 9px 13px; margin-block: -9px -13px; \}/)
 })
+
+// IMP-031: 포트폴리오 편집 창·묶음·링크 패널의 누르는 대상. 소스 문자열로 검사하며 실제 높이는 브라우저에서 잰다.
+const sfc = (file) => read(file)
+const rule = (source, selector) => source.match(new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\{([^}]*)\\}'))?.[1] ?? ''
+
+test('IMP-031 (2) 포트폴리오 항목 편집 창: 닫기 ×와 글 입력·선택 상자·버튼이 44px이다', () => {
+  const view = sfc('views/work/CareerDocsView.vue')
+  const scope = ".app-dialog:has(.portfolio-evidence-pick)"
+  // 체크박스·파일 선택(숨김)·켜기 스위치는 제외하고, 닫기 ×는 가로도 44px로 받친다
+  assert.match(rule(view, scope + " :is(button:not(.toggle), input:not([type='checkbox'], [type='file']), select)"), /min-height: var\(--input-height\)/)
+  assert.match(rule(view, scope + ' .modal-head button'), /min-width: var\(--input-height\)/)
+  assert.match(view, /<fieldset class="portfolio-evidence-pick">/)
+})
+
+test('IMP-031 (3) 내보낼 범위 상자는 긴 묶음 이름이어도 한 줄을 다 쓰지 않는다', () => {
+  const view = sfc('views/work/CareerDocsView.vue')
+  assert.match(rule(view, '.export-scope select'), /max-width: min\(100%, 16rem\)/)
+})
+
+test('IMP-031 (4) 체크 줄은 글리프가 작아도 줄 전체(라벨)가 44px 누름 영역이다(DESIGN.md 4·8장)', () => {
+  const bundle = sfc('components/PortfolioBundlePanel.vue')
+  const link = sfc('components/PortfolioLinkPanel.vue')
+  const view = sfc('views/work/CareerDocsView.vue')
+  for (const css of [rule(bundle, '.bundle-check'), rule(link, '.portfolio-check'), rule(view, '.portfolio-activity-list .menu-check')]) {
+    assert.match(css, /min-height: var\(--input-height\)/)
+    assert.match(css, /display: flex/)
+  }
+  // 글리프를 키우거나 라벨 밖으로 빼지 않는다: 체크박스는 라벨 안에 있다
+  assert.match(bundle, /<label v-for="item in items" :key="item\.id" class="bundle-check"><input type="checkbox"/)
+  assert.match(link, /<label v-for="item in items" :key="item\.id" class="portfolio-check"><input type="checkbox"/)
+})

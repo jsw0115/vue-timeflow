@@ -2,7 +2,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { DEFAULT_LINK_DAYS, LINK_DAYS, createPortfolioLinkClient, expiryText, linkErrorText, publicPagePath, scopeLabel } from '../src/features/career/portfolioLinks.mjs'
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { DEFAULT_LINK_DAYS, LINK_DAYS, createPortfolioLinkClient, expiryText, linkErrorText, liveItemIds, publicPagePath, scopeLabel } from '../src/features/career/portfolioLinks.mjs'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -55,4 +57,39 @@ test('로그인 상태 포트폴리오 탭은 "준비 중" 대신 공개 링크 
   const panel = read('../src/components/PortfolioLinkPanel.vue')
   assert.match(panel, /rel="noopener noreferrer"/)
   assert.match(panel, /이 주소는 지금만 보여요/)
+})
+
+// Vue는 <template> 앞머리 빈칸을 지우므로(BUG-019) 가운뎃점 앞 빈칸은 실제로 그려 본다
+const plain = (html) => html.replace(/<[^>]*>/g, '')
+const tr = (text, values) => text.replace('{n}', values?.n)
+
+test('공개 링크 줄: 만료 안내와 "· 비밀번호 있음" 사이에 빈칸이 있다(IMP-031 14)', async () => {
+  const template = read('../src/components/PortfolioLinkPanel.vue').match(/<span class="portfolio-link-info">.*?<\/span>/)[0]
+  const render = (link) => renderToString(createSSRApp({ template, setup: () => ({ link, titleOf: () => '항목', tr, scopeLabel, expiryText: () => '7일 뒤 닫혀요', absoluteUrl: () => '/p/t' }) }))
+  assert.equal(plain(await render({ scope: 'link', itemIds: ['a'], protected: true })), '링크 공개 · 항목7일 뒤 닫혀요 · 비밀번호 있음')
+  assert.equal(plain(await render({ scope: 'link', itemIds: ['a'], protected: true, token: 't' })), '링크 공개 · 항목7일 뒤 닫혀요 · 비밀번호 있음 · 공개 화면 열기')
+})
+
+test('포트폴리오 항목 줄: 근거 건수와 "· 지워진 근거 있음" 사이에 빈칸이 있다(IMP-031 14)', async () => {
+  const template = read('../src/views/work/CareerDocsView.vue').match(/<span class="portfolio-title">.*?<\/small>/)[0] + '</span>'
+  const p = { title: '항목', activityIds: ['x'] }
+  const render = (broken) => renderToString(createSSRApp({ template, setup: () => ({ p, onServer: true, tr, evidence: () => ({ activities: [{ broken }], experience: null }), attachmentCountText: () => '', portfolioAttachmentStore: { countsFor: () => ({}) } }) }))
+  assert.equal(plain(await render(true)), '항목근거 1건 · 지워진 근거 있음')
+  assert.equal(plain(await render(false)), '항목근거 1건')
+})
+
+test('링크 만들기에는 지금 있는 항목만 보낸다. 지운 항목의 ID가 남아 404가 되지 않는다(IMP-031 11)', async () => {
+  const items = [{ id: 'a' }, { id: 'b' }]
+  assert.deepEqual(liveItemIds(['b', 'gone', 'a'], items), ['b', 'a'])
+  assert.deepEqual(liveItemIds(['gone'], items), [])
+  assert.deepEqual(liveItemIds(['a'], []), [])
+  // 패널은 이 값으로 요청 본문을 만들고, 남은 항목이 없으면 만들 수 없다
+  const panel = read('../src/components/PortfolioLinkPanel.vue')
+  assert.match(panel, /const liveSelected = computed\(\(\) => liveItemIds\(selected\.value, props\.items\)\)/)
+  assert.match(panel, /const canCreate = computed\(\(\) => liveSelected\.value\.length > 0/)
+  assert.match(panel, /client\.create\(\{ itemIds: liveSelected\.value,/)
+  const calls = []
+  const client = createPortfolioLinkClient(async (path, options) => { calls.push(JSON.parse(options.body).itemIds); return {} })
+  await client.create({ itemIds: liveItemIds(['gone', 'a'], items), scope: 'public' })
+  assert.deepEqual(calls, [['a']])
 })

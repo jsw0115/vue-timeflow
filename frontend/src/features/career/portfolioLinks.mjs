@@ -22,6 +22,9 @@ export function createPortfolioLinkClient(request) {
   }
 }
 
+/** 고른 ID 중 지금 있는 항목만. 지운 항목의 ID가 남으면 서버가 링크 만들기를 404로 거절한다. */
+export const liveItemIds = (ids, items) => ids.filter((id) => items.some((item) => item.id === id))
+
 /** 앱 안의 공개 화면 경로. 실제 주소는 화면이 router.resolve로 만든다(해시·기본 경로 차이를 router가 처리). */
 export const publicPagePath = (token) => `/p/${token}`
 export const scopeLabel = (scope) => SCOPES.find((s) => s.id === scope)?.label ?? '링크 공개'
