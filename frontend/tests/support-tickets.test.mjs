@@ -21,7 +21,7 @@ test('상태가 없는 새 문의는 접수로 보고, 48시간을 넘긴 미답
   assert.deepEqual(sortForTriage(list).map((t) => t.id), ['b', 'c', 'a'])
 })
 
-test('사용자 문의는 다듬은 제목·내용만 보내고, 관리자 답변은 문의 주인·version·상태를 함께 보낸다', async () => {
+test('사용자 문의는 다듬은 제목·내용과 유형(비면 GENERAL)만 보내고, 관리자 답변은 문의 주인·version·상태를 함께 보낸다', async () => {
   const sent = []
   const client = createSupportClient({ request: async (path, options = {}) => { sent.push({ path, method: options.method ?? 'GET', body: options.body && JSON.parse(options.body) }); return { items: [{ id: 't1' }] } } })
   assert.deepEqual(await client.mine(), [{ id: 't1' }])
@@ -29,7 +29,7 @@ test('사용자 문의는 다듬은 제목·내용만 보내고, 관리자 답�
   await client.reply({ id: 't/1', ownerId: 'u1', version: 3 }, { reply: '확인 중', status: 'IN_PROGRESS' })
   assert.deepEqual(sent, [
     { path: '/api/support/tickets?page=0&size=100', method: 'GET', body: undefined },
-    { path: '/api/support/tickets', method: 'POST', body: { title: '알림', body: '안 와요' } },
+    { path: '/api/support/tickets', method: 'POST', body: { title: '알림', body: '안 와요', category: 'GENERAL' } },
     { path: '/api/admin/tickets/t%2F1', method: 'PUT', body: { userId: 'u1', version: 3, reply: '확인 중', status: 'IN_PROGRESS' } },
   ])
 })

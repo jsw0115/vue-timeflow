@@ -85,6 +85,44 @@ class SupportTicketFlowTest {
         mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"x\",\"body\":\"y\",\"reply\":\"z\"}")).andExpect(status().isBadRequest());
     }
 
+    @Test void categoryDefaultsToGeneralAndKeepsTheThreeTypes() throws Exception {
+        authenticate(member, "USER");
+        mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"a\",\"body\":\"b\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.category").value("GENERAL"));
+        mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"a\",\"body\":\"b\",\"category\":null}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.data.category").value("GENERAL"));
+        for (String category : List.of("GENERAL", "BUG", "IMPROVEMENT")) {
+            mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content(body(Map.of("title", "t", "body", "b", "category", category))))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.data.category").value(category));
+        }
+        mvc.perform(get("/api/support/tickets")).andExpect(jsonPath("$.data.total").value(5))
+                .andExpect(jsonPath("$.data.items[?(@.category == 'BUG')]").isNotEmpty()).andExpect(jsonPath("$.data.items[?(@.category == 'IMPROVEMENT')]").isNotEmpty());
+    }
+
+    @Test void categoryOutsideTheListIsRejectedAndNothingIsSaved() throws Exception {
+        authenticate(member, "USER");
+        for (String category : List.of("xyz", "bug", "Bug", " ", "", "GENERAL ", "일반 문의"))
+            mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content(body(Map.of("title", "t", "body", "b", "category", category))))
+                    .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"t\",\"body\":\"b\",\"category\":1}")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/support/tickets")).andExpect(jsonPath("$.data.total").value(0));
+    }
+
+    @Test void adminReplyKeepsCategoryAndOnlyTheOwnerSeesIt() throws Exception {
+        authenticate(member, "USER");
+        String created = mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content(body(Map.of("title", "t", "body", "b", "category", "BUG"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String id = mapper.readTree(created).path("data").path("id").asText();
+        authenticate(operator, "ADMIN");
+        mvc.perform(put("/api/admin/tickets/" + id).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("userId", member, "version", 1, "reply", "확인했어요", "status", "ANSWERED"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.category").value("BUG"));
+        mvc.perform(get("/api/admin/tickets")).andExpect(jsonPath("$.data[?(@.id == '" + id + "')].category").value("BUG"));
+        authenticate(member, "USER");
+        mvc.perform(get("/api/support/tickets")).andExpect(jsonPath("$.data.items[0].category").value("BUG")).andExpect(jsonPath("$.data.items[0].reply").value("확인했어요"));
+        authenticate("other-account", "USER");
+        mvc.perform(get("/api/support/tickets")).andExpect(jsonPath("$.data.total").value(0));
+    }
+
     private String body(Map<String, Object> value) throws Exception { return mapper.writeValueAsString(value); }
     private void authenticate(String user, String role) {
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(user, "test@example.test", role), null, List.of()));

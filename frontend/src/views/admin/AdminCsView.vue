@@ -7,7 +7,7 @@ import { apiRequest } from '../../features/auth/apiRequest.js'
 import { adminClient } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import {
-  REPLY_TEMPLATES, TICKET_STATUSES, createSupportClient, daysOpen, isOverdue, sortForTriage, statusLabel, statusOf, ticketMetrics,
+  REPLY_TEMPLATES, TICKET_CATEGORIES, TICKET_STATUSES, categoryLabel, createSupportClient, daysOpen, filterTickets, isOverdue, sortForTriage, statusLabel, statusOf, ticketMetrics,
 } from '../../features/support/tickets.mjs'
 
 const support = createSupportClient({ request: apiRequest })
@@ -33,9 +33,11 @@ const who = (ticket) => names.value.get(ticket.ownerId) ?? tr('계정 {id}', { i
 
 const filter = ref('ALL')
 const FILTERS = [{ id: 'ALL', label: '전체' }, ...TICKET_STATUSES]
+const CATEGORY_FILTERS = [{ id: 'ALL', label: '전체' }, ...TICKET_CATEGORIES]
+const categoryFilter = ref('ALL')
 const now = ref(Date.now())
 const metrics = computed(() => ticketMetrics(tickets.value, now.value))
-const visible = computed(() => sortForTriage(filter.value === 'ALL' ? tickets.value : tickets.value.filter((ticket) => statusOf(ticket) === filter.value)))
+const visible = computed(() => sortForTriage(filterTickets(tickets.value, { status: filter.value, category: categoryFilter.value })))
 
 const replying = ref(null)
 const saving = ref({ state: 'idle', message: '' })
@@ -79,6 +81,9 @@ async function reloadAfterConflict() { replying.value = null; await load() }
       <div class="filter" role="group" :aria-label="tr('처리 상태 거르기')">
         <button v-for="f in FILTERS" :key="f.id" type="button" :class="{ selected: filter === f.id }" :aria-pressed="filter === f.id" @click="filter = f.id">{{ tr(f.label) }}</button>
       </div>
+      <div class="filter" role="group" :aria-label="tr('유형 거르기')">
+        <button v-for="f in CATEGORY_FILTERS" :key="f.id" type="button" :class="{ selected: categoryFilter === f.id }" :aria-pressed="categoryFilter === f.id" @click="categoryFilter = f.id">{{ tr(f.label) }}</button>
+      </div>
       <button type="button" class="button-secondary" @click="load">{{ tr('새로 불러오기') }}</button>
     </div>
 
@@ -89,9 +94,9 @@ async function reloadAfterConflict() { replying.value = null; await load() }
         <span class="cs-title">{{ ticket.title }}<small v-if="ticket.reply">{{ tr('답변 있음') }}</small></span>
         <span class="figure">{{ String(ticket.createdAt ?? '').slice(0, 10) }}</span>
         <span class="figure">{{ daysOpen(ticket, now) ?? '—' }}{{ unit('일', daysOpen(ticket, now)) }}<small v-if="isOverdue(ticket, now)" class="cs-over">{{ tr('48시간 초과') }}</small></span>
-        <span class="cs-actions"><span class="tag">{{ tr(statusLabel(ticket)) }}</span><button type="button" class="review" style="margin: 0" :aria-label="tr('{name} 문의 {title} 처리', { name: who(ticket), title: ticket.title })" @click="openReply(ticket)">{{ tr('처리') }}</button></span>
+        <span class="cs-actions"><span class="tag tag-type">{{ tr(categoryLabel(ticket)) }}</span><span class="tag">{{ tr(statusLabel(ticket)) }}</span><button type="button" class="review" style="margin: 0" :aria-label="tr('{name} 문의 {title} 처리', { name: who(ticket), title: ticket.title })" @click="openReply(ticket)">{{ tr('처리') }}</button></span>
       </div>
-      <p v-if="!visible.length" class="empty-state" role="status">{{ tickets.length ? tr('이 상태의 문의가 없어요. 다른 상태를 골라 보세요.') : tr('아직 들어온 문의가 없어요. 사용자가 환경설정 > 고객지원에서 문의를 남기면 여기에 보여요.') }}</p>
+      <p v-if="!visible.length" class="empty-state" role="status">{{ tickets.length ? tr('이 조건의 문의가 없어요. 다른 상태나 유형을 골라 보세요.') : tr('아직 들어온 문의가 없어요. 사용자가 환경설정 > 고객지원에서 문의를 남기면 여기에 보여요.') }}</p>
     </section>
   </template>
 
@@ -122,6 +127,8 @@ async function reloadAfterConflict() { replying.value = null; await load() }
 .cs-over { color: var(--color-status-warning); }
 .cs-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; }
 .cs-actions .tag { padding: 0 var(--space-xs); }
+/* 유형 이름표는 윤곽선으로 상태 이름표(채움)와 모양을 달리해 색 없이도 구분한다 */
+.tag-type { background: transparent; border: 1px solid var(--color-control-border); }
 .cs-question { margin-bottom: var(--space-md); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-sm); background: var(--color-surface); }
 .cs-question p { margin: var(--space-xs) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cs-template-label { display: block; font-weight: 600; }

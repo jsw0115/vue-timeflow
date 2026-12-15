@@ -21,6 +21,8 @@ public final class FeatureInput {
     /** 포트폴리오 묶음 하나의 항목 수와 계정당 묶음 수(PR-26). 원문에 없는 제안값이다. */
     public static final int PORTFOLIO_BUNDLE_ITEM_LIMIT = 50, PORTFOLIO_BUNDLE_LIMIT = 20;
     private static final Set<String> DATES = Set.of("date", "startDate", "endDate", "from", "to", "deadline", "appliedDate", "interviewDate");
+    /** 1:1 문의 유형: 일반 문의(기본)·버그 제보·개선 요청(DEC-29). 예전 문의의 자유 글자는 저장을 바꾸지 않고 화면이 일반 문의로 읽는다. */
+    public static final List<String> TICKET_CATEGORIES = List.of("GENERAL", "BUG", "IMPROVEMENT");
     /** 커리어 활동 유형. 회사 업무·인턴·아르바이트·프리랜서·개인 프로젝트·학습·커뮤니티 활동(docs/design 04 FD-85). */
     public static final List<String> ACTIVITY_TYPES = List.of("work", "intern", "part-time", "freelance", "project", "study", "community");
     /** 지원 상태. 관심·준비 중·지원 완료·서류 통과·면접 예정·최종 합격·불합격·보류·철회(docs/design 04 FD-88). 상태 전이 제한은 문서에 정해지지 않아 두지 않는다. */
@@ -120,6 +122,7 @@ public final class FeatureInput {
                 choice(body, "status", APPLICATION_STATUSES.toArray(String[]::new));
                 if (!text(body, "postingUrl").isEmpty()) webUrl(text(body, "postingUrl"));
             }
+            case TICKET -> { if (body.get("category") == null) body.put("category", TICKET_CATEGORIES.get(0)); else choice(body, "category", TICKET_CATEGORIES.toArray(String[]::new)); }
             case NOTICE -> { if (!text(body, "from").isEmpty() && !text(body, "to").isEmpty()) range(text(body, "from"), text(body, "to")); }
             default -> { }
         }
