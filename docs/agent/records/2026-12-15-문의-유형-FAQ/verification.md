@@ -77,23 +77,23 @@
 
 | 명령 | 종료 코드 | 결과 | 상태 |
 |---|---|---|---|
-| `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh` (문서 변경 전) | 1 | 아래 여섯 줄 중 백엔드만 실패 | FAIL(간헐 시험 1개, 아래) |
+| `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh` (1. 첫 실행, 문서 변경 전) | 1 | 아래 여섯 줄 중 백엔드만 실패 | FAIL(간헐 시험 1개, 아래) |
 | `backend`: `./gradlew test --console=plain --rerun-tasks` (위 실행 안) | 1 | 433개 중 1개 실패: `TimerRecordingTest.serverInstantsAreMillisecondsSoTargetEndIsExact`(`TimerRecordingTest.java:47`, `ApiException`) | FAIL |
 | `frontend`: `node --test --test-concurrency=1 tests/*.test.mjs` | 0 | tests 633, pass 633, fail 0, cancelled 0, skipped 0 | PASS |
 | `frontend`: `npm run build:web` | 0 | `✓ built in 1.29s`(500 kB 초과 청크 경고만, 기존과 같음) | PASS |
 | `frontend`: `node scripts/frontend-api-contract.mjs --check` | 0 | Verified 349 operations and 229 schemas | PASS |
 | `python3 scripts/docs/verify_documentation.py` (문서 변경 전) | 0 | errors [] | PASS |
 | `python3 -B scripts/verify_agent_kit.py` (문서 변경 전) | 0 | Codex 스킬 11종, 필수 문서·로컬 링크·49/28/33 항목 확인 | PASS |
-| `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh` (문서 변경 뒤 한 번 더) | 0 | 백엔드 433개, 프런트 633/633, 빌드·계약 검사·`verify_documentation.py`·`verify_agent_kit.py` 모두 종료 코드 0, 여섯 줄 모두 PASS(이때 간헐 실패는 나오지 않음) | PASS |
-| `backend`: `./gradlew test --console=plain --rerun-tasks --tests '*TimerRecordingTest*'` 3번 | 0, 0, 0 | 모두 BUILD SUCCESSFUL | PASS |
-| `backend`: `./gradlew test --console=plain --rerun-tasks` (전체 다시) | 0 | BUILD SUCCESSFUL, test-results XML 합계 433개, `SupportTicketFlowTest` 5개(실패·오류·건너뜀 0) | PASS |
+| (2) `backend`: `./gradlew test --console=plain --rerun-tasks --tests '*TimerRecordingTest*'` 3번 | 0, 0, 0 | 모두 BUILD SUCCESSFUL | PASS |
+| (2) `backend`: `./gradlew test --console=plain --rerun-tasks` (전체 다시, 클래스 3번 다음) | 0 | BUILD SUCCESSFUL, test-results XML 합계 433개, `SupportTicketFlowTest` 5개(실패·오류·건너뜀 0) | PASS |
+| `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh` (3. 문서 변경 뒤 한 번 더) | 0 | 백엔드 433개, 프런트 633/633, 빌드·계약 검사·`verify_documentation.py`·`verify_agent_kit.py` 모두 종료 코드 0, 여섯 줄 모두 PASS(이때 간헐 실패는 나오지 않음) | PASS |
 | `frontend`: `node scripts/api-inventory.mjs --check` | 0 | API inventory verified: 349 routes | PASS |
 | `git diff --stat 08cfd6c..948fdd2 -- backend/src/main/resources` | 0 | 출력 없음(Flyway·리소스 무변경). `backend/`에서 바뀐 파일은 `FeatureInput.java`와 `SupportTicketFlowTest.java` 둘 | PASS |
 | `git diff --check -- docs` (07·10·README·설계 17·backlog 수정 뒤) | 0 | 출력 없음 | PASS |
 | `python3 scripts/docs/verify_documentation.py` (07·10·README·설계 17·backlog·이 폴더 수정 뒤) | 0 | markdownFiles 69, localLinks 1082, fragmentLinks 493, errors [] | PASS |
 | `python3 -B scripts/verify_agent_kit.py` (같은 시점) | 0 | 위와 같은 PASS 줄 | PASS |
 
-- 백엔드 간헐 실패를 있었던 그대로 적는다: `verify.sh` 첫 실행에서 위 시험 1개가 실패해 `verify.sh`는 종료 코드 1이었다. 그 시험은 `TimerRecordingTest.java:47`(`service.finish`)에서 `ApiException`을 받았다. 곧바로 같은 클래스를 3번, 백엔드 전체를 1번 다시 돌렸고 모두 통과했다. 이전 RUN(RUN-301·RUN-305·RUN-306·RUN-308)에도 같은 시험의 간헐 실패가 적혀 있고 원인은 아직 확인하지 않았다. 이번 `backend/` 변경은 `FeatureInput.java`의 TICKET 분기와 `SupportTicketFlowTest.java`뿐이고 타이머 코드는 바뀌지 않았다. 그러나 원인을 모르므로 "안정됐다"고 쓰지 않는다. 문서를 고친 뒤 `verify.sh`를 다시 돌렸을 때는 종료 코드 0이었다. 두 실행은 코드가 같고 결과가 달랐으므로 그 시험은 여전히 불안정한 것으로 읽는다.
+- 백엔드 간헐 실패를 있었던 순서대로 적는다. (1) `verify.sh` 첫 실행에서 위 시험 1개가 실패해 `verify.sh`는 종료 코드 1이었다(`TimerRecordingTest.java:47`의 `service.finish`에서 `ApiException`). (2) 곧바로 같은 클래스를 3번, 백엔드 전체를 1번 다시 돌렸고 모두 종료 코드 0이었다. (3) 문서를 고친 뒤 `verify.sh`를 한 번 더 돌렸을 때는 종료 코드 0이었다. 코드가 같은데 결과가 달랐으므로 그 시험은 여전히 불안정한 것으로 읽는다. 이전 RUN(RUN-301·RUN-305·RUN-306·RUN-308)에도 같은 시험의 간헐 실패가 적혀 있고, RUN-307은 같은 시험의 실패를 main(`9f18100`, 임시 워크트리)에서도 재현했다고 적었다. 원인은 아직 확인하지 않았다. 이번 `backend/` 변경은 `FeatureInput.java`의 TICKET 분기와 `SupportTicketFlowTest.java`뿐이고 타이머 코드는 바뀌지 않았다. 그러나 원인을 모르므로 "안정됐다"고 쓰지 않는다.
 - 첫 `verify.sh`의 문서 검사 두 줄은 이 작업의 문서 변경 전에 돈 것이라, 변경 뒤 결과는 위 표 마지막 두 줄이다.
 - 계산한 값(측정 아님): 프런트 633 − 606 = 27, 백엔드 433 − 430 = 3. 기준 606·430은 07 RUN-309의 기록값이다.
 - 브라우저 표는 위 "Task 5"의 것을 옮겼고 이번에 다시 재지 않았다(브라우저·Docker를 켜지 않음). 결과 행을 다시 센 값: PASS 30, PASS(주) 2, FAIL(수정함) 1, REVIEW 2, NOT_RUN 4, 판정 없음 1(스크린샷 행), 합계 40.

@@ -9,7 +9,7 @@
   - 유형 버튼의 체크 표시(Ruling): 넣지 않았다. 선택은 `.policy-row`의 `.selected`(테두리+링+틴트)를 재사용했고, 공용 패턴을 한 번에 바꾸는 것이 맞아 DESIGN.md 4장·Q-33 주제로 IMP-034 (6)에 남겼다. 비용: 이 컨트롤은 체크 표시 기준에 못 미친다(REVIEW).
   - 그 밖: 하나만 고르기는 PR-11 후속 기준(`radiogroup`+`radio`+`aria-checked`+`radioKeys`+선택 항목만 tabindex 0), 보기·필터는 `aria-pressed`. 유형 이름표는 윤곽선(유형)과 채움(상태)·다른 어휘로 구분해 색만 쓰지 않는다. 새 토큰·hex·radius·그림자·의존성 없음.
 - 오탐/예외와 근거·승인 상태: 오탐 제외 없음. 브라우저 결과 PASS(주) 2행의 주석은 verification.md. 백엔드 `TimerRecordingTest.serverInstantsAreMillisecondsSoTargetEndIsExact`가 `verify.sh` 첫 실행에서 실패했다(verification.md "문서·전체 검증"). 원인 미확인.
-- 다음 작업·미확인: backlog IMP-034 (1)~(18). Safari·iOS·Firefox·실기기, 화면 낭독기, 200% 확대, 600~1024px 전체 화면은 NOT_RUN. 푸시·PR 생성은 하지 않았다.
+- 다음 작업·미확인: backlog IMP-034 (1)~(19). Safari·iOS·Firefox·실기기, 화면 낭독기, 200% 확대, 600~1024px 전체 화면은 NOT_RUN. 푸시·PR 생성은 하지 않았다.
 - 마지막 실행 명령·종료 코드·증거 경로: verification.md의 "Task 5 브라우저 확인"(2026-12-15)과 "문서·전체 검증(Task 6)"(2026-12-16). 스크린샷 63장은 `screenshots/support-*.png`(추적 안 됨, 이 저장소에 커밋하지 않음).
 - 완료한 체크리스트 항목과 남은 작업: checklist.md.
 - 중단 원인과 재개 시 첫 명령: 중단 없음. 이어서 하려면 `git log --oneline 08cfd6c..HEAD`와 `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`(Docker 불필요, 백엔드는 H2).
