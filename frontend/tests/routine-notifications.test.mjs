@@ -100,3 +100,10 @@ test('새 화면 문구는 모두 영어 사전에 있다', async () => {
     '오늘은 건너뛰었어요. 루틴 화면의 쉬는 날 목록에서 되돌릴 수 있어요.', '이미 처리된 루틴이었어요. 알림을 처리됨으로 바꿨어요.', '루틴을 완료했어요.', '루틴이 지워져 처리하지 않았어요.']) assert.ok(EN[ko], ko)
   assert.ok(Object.keys(EN).some((ko) => ko.includes('아직 이 채널로는 보내지 않아요')))
 })
+
+test('헤더 알림 패널(SidePanel): 루틴은 버튼 셋, 할 일은 기존 둘, 처리 배지는 handledLabel', () => {
+  const panel = read('../src/components/SidePanel.vue')
+  assert.ok(panel.includes("actionKind(n) === 'routine'"))
+  for (const s of ["tr('{name} 루틴 완료', { name: n.title })", "tr('{name} 오늘 건너뛰기', { name: n.title })", "tr('오늘 건너뛰기')", "actOnNotification(n, 'skip')", "tr('{name} 할 일 완료', { name: n.title })", "tr('{name} 10분 뒤 다시 알림', { name: n.title })"]) assert.ok(panel.includes(s), s)
+  assert.ok(panel.includes('handledLabel(n)') && /ok:\s*n\.handled !== 'skipped'/.test(panel))
+})
