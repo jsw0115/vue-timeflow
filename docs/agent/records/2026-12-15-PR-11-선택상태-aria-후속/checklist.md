@@ -7,7 +7,7 @@
   - [x] 묶음 B `aria-current` 2곳, 묶음 C 나머지 보기·필터 7곳·탭 3곳 — 수정 전 시험 12개 실패 확인, 수정 뒤 통과
   - [x] 묶음 D `radiogroup` 5곳과 공개 범위 `role="group"`+`aria-pressed` — 수정 전 시험 12개 실패 확인, 수정 뒤 통과(32개)
   - [ ] 색 견본 3곳·정식 `tablist`·네이티브 radio `<label>` 8곳·`Pattern*` 4곳·`.row.picked` 4곳·`SettingsMenu.vue`·글자 `✓`만으로 알리는 버튼·그룹 이름 없는 묶음 — 고치지 않음, 이유는 backlog IMP-033과 context-notes.md
-- [ ] 브라우저 확인 — 확인한 것은 끝났으나 NOT_RUN이 남음(화면 낭독기, Safari·iOS·Firefox·실기기, 200% 확대, 호버 비교)이고 REVIEW 3행·기대를 고친 2개 항목이 있음. Chromium(playwright-core + Chrome for Testing) 1440·390, main과 계산 스타일 비교. 표는 verification.md
+- [ ] 브라우저 확인 — 확인한 것은 끝났으나 NOT_RUN이 남음(화면 낭독기, Safari·iOS·Firefox·실기기, 200% 확대, 호버 비교)이고 REVIEW 4행(main도 같은 3행 + 기대를 고친 `/community/ranking` 행, 재실행 없음)이 있음. Chromium(playwright-core + Chrome for Testing) 1440·390, main과 계산 스타일 비교. 표는 verification.md
 - [ ] 관련 SW 49·웹 28·OWASP 체크 — 이번 변경은 속성·시험이라 입력·인증·소유권·SQL을 바꾸지 않았다. 전체 점검은 하지 않음(N/A 판정이 아니라 NOT_RUN)
 - [ ] UI KWCAG 2.2 확인 — 선택 상태 속성·키보드 이동·포커스 링을 Chromium에서 확인. 화면 낭독기·200% 확대·다른 브라우저 NOT_RUN, `.filter` 버튼 높이 36px는 REVIEW(backlog IMP-033)
 - [x] 테스트/실제 증빙 기록 — verification.md, 07 RUN-309, backlog IMP-033, 10 7-2절

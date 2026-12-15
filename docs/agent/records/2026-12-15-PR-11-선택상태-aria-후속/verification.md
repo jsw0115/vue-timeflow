@@ -16,7 +16,7 @@
 | A | 통계 보드·카테고리·비교 분석·갓생 리포트(`.filter`) | 1440·390 | 항목을 클릭하면 `aria-pressed`가 그 항목만 true, `.selected` 클래스와 일치. 다른 항목에서 Enter·Space로도 바뀜 | PASS |
 | A | 휴지통(설정>휴지통), D-Day, 구독/결제 관리, 전체 화면(`.filter`) | 1440·390 | 같음 | PASS |
 | B | 커뮤니티 하위 헤더 `SubPageHeader`: 게시판·챌린지·멤버(+홈 탭으로 이동) 3개 경로 | 1440·390 | 현재 탭에만 `aria-current="page"`(나머지는 속성 없음), 다른 탭을 누르면 이동한 화면의 탭으로 옮겨 감 | PASS |
-| B | `/community/ranking`(탭 목록에 없는 화면) | 1440·390 | 현재 탭이 없는 화면이라 `aria-current`도 `.selected`도 없음(일치). 시험의 "정확히 하나" 기대가 이 화면엔 맞지 않아 실패로 나온 것 | PASS(기대 수정) |
+| B | `/community/ranking`(탭 목록에 없는 화면) | 1440·390 | 현재 탭이 없는 화면이라 `aria-current`도 `.selected`도 없음(일치). 시험의 "정확히 하나" 기대가 이 화면엔 맞지 않아 실패로 나온 것 | REVIEW(기대 수정, 재실행 없음) |
 | B | 업무 위키 문서 목록 | 1440·390 | 열린 문서 하나에만 `aria-current="true"`, 다른 문서를 누르면 옮겨 감 | PASS |
 | C | `ListFilterBar` 8개 화면 13개 그룹: 할 일(2), 루틴(2), 일정(2), 메모(1), 머니로그(1), 프로젝트 캔버스(3), 업무 위키(1), 주소록(1) | 1440·390 | 클릭·Enter·Space에 aria-pressed가 선택을 따라 바뀜 | PASS |
 | C | 알림 사이드 패널(전체/안 읽음) | 1440·390 | 같음. 390에서는 머리글 알림 아이콘이 `display:none`(styles.css 760px 이하, 이 브랜치 변경 아님)이라 코드로 클릭해 열었다 | PASS(주) |
@@ -42,7 +42,7 @@
 | 접근성 | 390px에서 머리글 알림·검색·멘션 아이콘이 `display:none`(styles.css:340, `.actions .icon`)이라 알림 패널을 열 수단이 없어 보임(`/notifications` 화면은 별도) | 390 | 이 브랜치 변경 아님, main도 같음 | REVIEW |
 | 모양 | 홈 390에서 떠 있는 채팅 버튼이 "화면 편집" 버튼 일부를 가림(스크린샷 확인) | 390 | 이 브랜치 변경 아님(레이아웃 불변). 별도 확인 대상 | REVIEW |
 
-- 표 집계: PASS 22행(PASS 19, PASS(주) 2, PASS(기대 수정) 1), REVIEW 3행, NOT_RUN 3행, FAIL 0행. 706개 확인 항목 중 704개 통과, 2개는 `/community/ranking` 시험 기대가 틀려서 실패로 나왔다. 그 기대를 고친 뒤 이 항목을 따로 다시 돌리지는 않았고 화면 값(aria·클래스 모두 없음, 서로 일치)을 읽은 해석에 근거한다. 그러므로 "PASS(기대 수정)" 행은 재실행 증빙이 없는 PASS가 아니라 REVIEW로 읽는다.
+- 표 집계: PASS 21행(PASS 19, PASS(주) 2), REVIEW 4행(main도 같은 3행 + 기대를 고친 `/community/ranking` 행), NOT_RUN 3행, FAIL 0행. 706개 확인 항목 중 704개 통과, 2개는 `/community/ranking` 시험 기대가 틀려서 실패로 나왔다. 그 기대를 고친 뒤 이 항목을 따로 다시 돌리지는 않았고 화면 값(aria·클래스 모두 없음, 서로 일치)을 읽은 해석에 근거한다. 그러므로 이 행은 PASS로 세지 않고 REVIEW(기대 수정, 재실행 없음)로 센다.
 - 변경한 코드: 없음(결함을 찾지 못해 이 Task에서 코드 변경·커밋 없음).
 - 코드가 바뀌지 않아 `node --test`·`npm run build:web`은 이 Task에서 다시 돌리지 않았다(Task 4 보고: 606 통과, 빌드 성공) → 이 Task 범위 N/A.
 - 보안: N/A — 입력·인증·권한·소유권·업로드·DB 쿼리 변경 없음.
@@ -56,7 +56,7 @@
 
 | 명령 | 종료 코드 | 결과 | 상태 |
 | --- | --- | --- | --- |
-| `cd frontend && node --test --test-concurrency=1 tests/*.test.mjs` | 0 | tests 606, pass 606, fail 0(수정 전 main 시점 574개에 새 시험 32개) | PASS |
+| `cd frontend && node --test --test-concurrency=1 tests/*.test.mjs` | 0 | tests 606, pass 606, fail 0(실측은 묶음 A 582 → B·C 594 → D 606개. 574개는 582−8로 계산한 값이며 시작 시점 전체 시험은 실행하지 않음) | PASS |
 | `cd frontend && npm run build:web` | 0 | `✓ built in 1.73s`(500 kB 초과 청크 경고만, 기존과 같음) | PASS |
 | `git diff --stat 3ac0261..9be262b -- backend docs/api`(코드 커밋 범위) | 0 | 출력 없음 = `backend/`·`docs/api/` 무변경. 같은 범위의 변경은 `frontend/src` 22개 .vue 파일과 `dictionary.mjs`, 새 시험 1개 | PASS |
 | `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh` | 0 | backend 430개(`./gradlew test --console=plain --rerun-tasks`, 종료 코드 0), frontend 606/606, `build:web`, `frontend-api-contract.mjs --check`, `verify_documentation.py`, `verify_agent_kit.py` 모두 종료 코드 0 | PASS |

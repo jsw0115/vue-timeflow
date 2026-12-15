@@ -26,7 +26,7 @@
 5. DOM 직접 조작·렌더 함수: `grep -rnE "classList\.(add|toggle|remove)|setAttribute\('class'|\.className"` → 0건. `h(`·`createVNode`는 `AppIcon.vue`뿐. `v-html`은 `HomeView.vue:108` 제목 한 곳(선택 아님).
 6. 모든 `:class` 객체의 키 이름 전수(파이썬 한 줄 스크립트)로 `selected·on·active·picked·chip-on·record-on` 외에 선택처럼 쓰이는 키를 찾았다. 나머지(`done·ok·warn·today·open·mine·filled·next·sla-over·danger·collapsed·unread·changed·written·locked·out·pinned·editing·dragging·closed`)는 상태 표시·배지·열림이라 각각 `grep`으로 사용처를 열어 봤고 선택 버튼은 없었다(`pinned`는 `aria-pressed` 있음, `open`·`collapsed`는 `aria-expanded`).
 7. CSS 선택자: `grep -rnE "(selected|\.active|\.picked|chip-on|is-active|\.on)\b" --include='*.css' .`와 `.vue` `<style>` 블록. 선택을 칠하는 클래스는 `selected, active, picked, on, chip-on, current(PlannerYearlyView 달력 장식)`뿐이다. `design-system/components.css:126-127`이 `:is(.segmented-tab, .tabs, .filter, .compose-tabs) > button`의 `.selected`·`[aria-selected='true']`·`[aria-pressed='true']`를 같은 모양으로 칠하므로 aria만 달아도 모양은 그대로다.
-8. 판정 스크립트(임시 파일 `/private/tmp/claude-501/s/072384424092/scratchpad/scan.py`, 저장소 밖): 모든 `.vue`의 여는 태그(여러 줄·따옴표 안 `>` 처리)를 뽑아 `:class`에 선택 키가 있으면 같은 태그에 `aria-(pressed|checked|selected|current)`나 `role=(radio|tab|option|switch…)`가 있는지 표시했다. 결과 107개 태그: aria 있음 49, 없음 58.
+8. 판정 스크립트(저장소 밖 임시 파일): 모든 `.vue`의 여는 태그(여러 줄·따옴표 안 `>` 처리)를 뽑아 `:class`에 선택 키가 있으면 같은 태그에 `aria-(pressed|checked|selected|current)`나 `role=(radio|tab|option|switch…)`가 있는지 표시했다. 결과 107개 태그: aria 있음 49, 없음 58.
 9. 스크립트 결과가 1번 grep(`selected` 67줄)를 다 덮는지 대조: 빠진 5줄은 여러 줄 태그의 `:class` 줄이라 태그 시작 줄로 이미 들어 있었다(`CommunityCreateModal` 87·103, `ListFilterBar` 61, `CalendarView` 138, `SettingsEnvView` 88).
 10. 클래스 없이 `:style`로만 선택을 칠하는 버튼: 여러 줄 태그를 파싱해 `:style`에 `===`·`includes(`와 `click`이 있는 태그를 찾음 → `EventListView.vue:361` 색 견본(이미 `aria-label`+`aria-pressed`), `CareerDocsView.vue:548` 불투명도(이미 aria). 새 대상 없음.
 11. 읽은 뒤 확인한 것: 각 대상의 스크립트(`ref`·`computed` 값, 배열 길이), `ListFilterBar` 사용처(14개 화면), `SubPageHeader` 사용처(7개 화면), `SettingsMenu.vue` 사용처(없음), `SelectionState` 시험 방식, `node_modules/@vue/{compiler-sfc,server-renderer}`(실제 렌더 시험 가능; `tests/portfolio-attachment-panel.test.mjs`가 `createSSRApp`·`renderToString` 선례).
@@ -35,7 +35,7 @@
 
 - **재현됨**: 위 8번 결과에서 `<button>` 태그 + `selected:` 객체 꼴 + aria 없음을 세면 정확히 **21개 파일, 30개 태그**다. 즉 10 문서의 수는 "여는 태그(`v-for` 한 줄은 1개)" 단위이고 `<label>`(8개, 아래 d)·`active`·`picked`·`chip-on` 꼴·정적 `class="selected"`는 센 적이 없다.
 - 이번 재집계(의미 묶음 단위, 화면에서 한 묶음 = 버튼들이 한 줄로 모인 것): 선택 신호가 있는데 aria가 없는 곳은 **37개 파일, 46개 묶음(선택 컨트롤이 아닌 7곳은 제외)**, 이 중 **고칠 대상 29개 묶음·25개 파일**(고치지 않음 권장 제외하면 26개 묶음·22개 파일). 렌더되는 버튼 수로 보면 (a) 54개 + `ListFilterBar` 동적, (b) 28개, (c) 9개다(`v-for`라 태그 30개가 실제 버튼 약 90개).
-- 차이의 원인: ① 태그 수가 아니라 묶음 수로 셈 ② `<label>` 라디오 8개 묶음(네이티브 `input[type=radio]`라 이미 낭독됨)을 d로 분리 ③ 다른 클래스명(`active`·`picked`·`chip-on`)과 정적 클래스, `ListFilterBar`처럼 한 태그가 14개 화면에 퍼지는 공용 컴포넌트를 따로 밝힘.
+- 차이의 원인: ① 태그 수가 아니라 묶음 수로 셈 ② `<label>` 라디오 8개 묶음(소스상 네이티브 `input[type=radio]`이며 낭독기는 NOT_RUN)을 d로 분리 ③ 다른 클래스명(`active`·`picked`·`chip-on`)과 정적 클래스, `ListFilterBar`처럼 한 태그가 14개 화면에 퍼지는 공용 컴포넌트를 따로 밝힘.
 
 ## 3. 분류 표
 
@@ -139,7 +139,7 @@
 4. **묶음 D(라디오와 탭)**: `SettingsEnvView`(19)·`SettingsAutomationView`(18 + 탭 22)·`SharePreviewView`(20)·`ShareConsentModal`(21)·`SettingsFormStyleView`(탭 23)·`CareerDocsView`(탭 24 + 공개 범위 16). 파일 6개, 묶음 8개. 키보드(`radioKeys`) 변경이 들어가므로 마지막에, Task 3(브라우저)에서 화살표·Tab 진입·양 끝 순환 확인이 필요. 탭은 컨트롤러가 4절 결정을 먼저.
 5. 각 묶음마다 `selection-state-q33.test.mjs`에 실제 렌더 시험(수정 전 RED)을 추가. 파일당 템플릿 정규식만으로는 증명 못 함(원칙). 새 SFC 렌더가 어려운 `SidePanel`·`SubPageHeader`는 모의 라우터를 쓰거나 `@vue/compiler-sfc`로 템플릿만 컴파일해 렌더.
 
-**고치지 않기를 권하는 것**: ① 색 견본 3곳(27~29): 이름 짓기가 디자인 결정이고 29번은 선택 0개 상태가 있어 라디오가 안 맞음 → 후속 IMP로 backlog. ② 네이티브 radio `label` 8묶음(30~37): 이미 낭독됨, 손대면 오히려 중복. ③ 시연 `Pattern*` 4곳: 선택이 안 바뀌는 뼈대. ④ `.row.picked` 4곳: 토글이 아니고 의미 애매, 행이 `div @click`이라 키보드 문제가 먼저. ⑤ `SettingsMenu.vue`: 죽은 파일(삭제는 별도 정리). ⑥ 정식 `tablist`: 후속.
+**고치지 않기를 권하는 것**: ① 색 견본 3곳(27~29): 이름 짓기가 디자인 결정이고 29번은 선택 0개 상태가 있어 라디오가 안 맞음 → 후속 IMP로 backlog. ② 네이티브 radio `label` 8묶음(30~37): 소스상 네이티브 radio라 낭독될 것으로 봄(낭독기 NOT_RUN, 직접 고른 색 `input[type=color]`는 같은 근거 아님), 손대면 중복일 수 있음. ③ 시연 `Pattern*` 4곳: 선택이 안 바뀌는 뼈대. ④ `.row.picked` 4곳: 토글이 아니고 의미 애매, 행이 `div @click`이라 키보드 문제가 먼저. ⑤ `SettingsMenu.vue`: 죽은 파일(삭제는 별도 정리). ⑥ 정식 `tablist`: 후속.
 
 ## 7. 기계적으로 찾지 못한 것(한계)
 
