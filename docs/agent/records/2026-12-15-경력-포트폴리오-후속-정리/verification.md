@@ -22,7 +22,7 @@
 
 ## 문서·전체 검증(Task 5, 2026-12-15)
 
-`bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`(두 번 실행한 결과는 아래 표). 백엔드 시험은 이 스크립트에 들어 있어 실제로 돌았고, 이번 변경은 `backend/`·`docs/api/`를 바꾸지 않았다(`git diff --stat bc47540..HEAD -- backend docs`가 비어 있음).
+`bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`(두 번 실행한 결과는 아래 표). 백엔드 시험은 이 스크립트에 들어 있어 실제로 돌았고, 이번 변경은 `backend/`·`docs/api/`를 바꾸지 않았다(코드 커밋 시점 기준: `git diff --stat bc47540..040a7b3 -- backend docs`가 비어 있음. 이 뒤의 문서 커밋은 `docs/dev-docs`·`docs/releases`·`docs/agent`만 바꾼다).
 
 | 명령(`verify.sh`가 실행) | 1차(문서 수정 전) | 2차(07·10·backlog 수정 뒤) | 상태 |
 | --- | --- | --- | --- |
@@ -38,7 +38,7 @@
 | `python3 scripts/docs/verify_documentation.py`(07 v1.122·10 v1.89·backlog 수정 뒤) | 종료 코드 0, `"errors": []`, markdownFiles 69, localLinks 1075 | PASS |
 | `python3 -B scripts/verify_agent_kit.py` | 종료 코드 0, `PASS: Codex 스킬 11종, 필수 문서·로컬 링크·Python 구문 및 고유 49/28/33 항목 확인` | PASS |
 
-한계: 위 두 문서 검사는 구조·링크 검사이며 앱의 SAST/DAST·접근성 통과의 증거가 아니다. `backend` 시험의 `TimerRecordingTest.serverInstantsAreMillisecondsSoTargetEndIsExact`는 RUN-307에서 main에서도 실패로 재현된 간헐 실패이고 이번 실행에서는 통과했다(고쳐졌다는 뜻이 아니다, REVIEW). `build_current_database.py --check`는 이번에 돌리지 않았다(NOT_RUN, DB 문서 변경 없음).
+한계: 위 두 문서 검사는 구조·링크 검사이며 앱의 SAST/DAST·접근성 통과의 증거가 아니다. `backend` 시험의 `TimerRecordingTest.serverInstantsAreMillisecondsSoTargetEndIsExact`는 RUN-307에서 main에서도 실패로 재현된 간헐 실패이고 1차 실행에서는 통과했고 2차 실행에서는 실패했다(간헐 실패이며 고쳐졌다는 뜻이 아니다, 원인 미확인, REVIEW). 이번 변경 때문이 아니라고 보는 근거는 RUN-307의 main(`9f18100`) 재현과 `backend/` 무변경이다. `build_current_database.py --check`는 이번에 돌리지 않았다(NOT_RUN, DB 문서 변경 없음).
 
 ## 브라우저 확인(Chromium 하나, 1440·390)
 
@@ -110,6 +110,6 @@
 
 ## 남은 위험과 승인 필요
 
-- 표의 REVIEW 4건(접힌 행 길이, 영어·좁은 폭 PDF·Word 줄바꿈, 줄 상태 문구의 높이 변화, 내보내기 버튼 40px)은 설계 결정이거나 이번 항목 밖이라 고치지 않았다. Task 5에서 backlog에 남긴다.
+- 표의 REVIEW 5행(4종류: 접힌 행 길이, 영어·좁은 폭 PDF·Word 줄바꿈(2행), 줄 상태 문구의 높이 변화, 내보내기 버튼 40px)은 설계 결정이거나 이번 항목 밖이라 고치지 않았다. Task 5에서 backlog에 남긴다.
 - 링크 만들기 성공 문구가 "링크 공개 링크를 만들었어요."로 "링크"가 겹쳐 읽힌다(범위 이름 "링크 공개" + "링크를 만들었어요"). 이번 항목 밖의 문구 점검 대상으로 backlog에 남긴다.
 - 이 확인은 Chromium 하나이며 위 NOT_RUN을 PASS로 읽으면 안 된다.
