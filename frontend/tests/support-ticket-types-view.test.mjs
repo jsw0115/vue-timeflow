@@ -121,3 +121,13 @@ test('내 문의 행은 유형 이름표(categoryLabel)와 상태 이름표를 �
 test('로그인 안내·실패 문구는 그대로다(FAQ 자리 세 줄은 Task 3에서 support-faq 목록으로 바뀜)', () => {
   assert.ok(VIEW.includes('문의를 보내지 못했어요. 쓴 내용은 그대로 두었으니 다시 시도해 주세요.'))
 })
+
+// 브라우저 확인(Task 5)에서 영어 화면 390·320px에 세 열이 좁아 "Improvement"가 단어 중간에서 끊겼다.
+// scoped CSS는 SSR로 그릴 수 없어 소스로 본다: 세 열 덮어쓰기는 공용 .policy-row가 한 열로 접히는 760px 위에만 건다.
+test('유형 선택 세 열은 760px 이하에서 공용 한 열 규칙을 덮어쓰지 않는다', () => {
+  const style = VIEW.slice(VIEW.indexOf('<style scoped>'))
+  const threeCols = [...style.matchAll(/\.type-row\s*\{[^}]*grid-template-columns:\s*repeat\(3/g)]
+  assert.equal(threeCols.length, 1)
+  const before = style.slice(0, threeCols[0].index)
+  assert.match(before, /@media\s*\(min-width:\s*761px\)\s*\{[^}]*$/, '세 열 규칙이 min-width 761px 미디어 쿼리 안에 있어야 함')
+})

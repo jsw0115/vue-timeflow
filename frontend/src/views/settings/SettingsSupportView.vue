@@ -121,7 +121,9 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
 .faq-a { margin: 0 0 var(--space-md); color: var(--color-body); font-size: var(--type-body-sm-size); overflow-wrap: anywhere; }
 .support-form { display: grid; gap: var(--space-sm); }
 .support-form .section-label { margin: 0; }
-.type-row { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0; }
+/* 760px 이하는 공용 .policy-row의 한 열을 쓴다(세 열이면 영어 "Improvement"가 단어 중간에서 끊김) */
+.type-row { margin-top: 0; }
+@media (min-width: 761px) { .type-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .type-row button { min-height: 44px; text-align: center; }
 .support-tags { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); }
 /* 유형 이름표는 윤곽선으로 상태 이름표(채움)와 모양을 달리해 색 없이도 구분한다 */
