@@ -115,6 +115,8 @@ async function copy(text) {
 .portfolio-links h3, .portfolio-links h4, .portfolio-links p { margin: 0; }
 .portfolio-pick, .portfolio-scope { display: grid; gap: var(--space-xs); margin: 0; padding: 0; border: 0; }
 .portfolio-pick legend, .portfolio-scope legend { margin-bottom: var(--space-xs); font-weight: 600; }
+/* 공용 보조 버튼(42px)과 기본 선택 상자·글 입력(22~29px)은 누르는 높이가 모자라 이 패널에서 44px로 받친다 */
+.portfolio-links :is(button, select, input:not([type='checkbox'], [type='radio'])) { min-height: var(--input-height); }
 .portfolio-check { display: flex; align-items: flex-start; gap: var(--space-sm); min-height: var(--input-height); margin: 0; font-weight: 400; }
 .portfolio-check span { display: grid; gap: var(--space-xs); }
 .portfolio-check small { color: var(--color-muted); }

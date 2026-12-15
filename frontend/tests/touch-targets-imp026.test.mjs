@@ -96,3 +96,9 @@ test('IMP-031 (4) 체크 줄은 글리프가 작아도 줄 전체(라벨)가 44p
   assert.match(bundle, /<label v-for="item in items" :key="item\.id" class="bundle-check"><input type="checkbox"/)
   assert.match(link, /<label v-for="item in items" :key="item\.id" class="portfolio-check"><input type="checkbox"/)
 })
+
+test('IMP-031 브라우저 확인: 링크 패널의 버튼·선택 상자·글 입력도 44px이다(실측 전 22~42px)', () => {
+  const link = sfc('components/PortfolioLinkPanel.vue')
+  const css = rule(link, ".portfolio-links :is(button, select, input:not([type='checkbox'], [type='radio']))")
+  assert.match(css, /min-height: var\(--input-height\)/)
+})
