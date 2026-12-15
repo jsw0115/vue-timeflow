@@ -3622,6 +3622,14 @@ export const EN = {
   "내보낼 범위": "Export scope",
   "전체 항목": "All items",
   "이 묶음에 남아 있는 항목이 없어 내보내지 않았어요.": "Nothing was exported because this bundle has no items left.",
+  "PDF·PNG·JPEG·WebP 파일만 올릴 수 있어요.": "Only PDF, PNG, JPEG and WebP files can be uploaded.",
+  "파일은 1바이트~5 MiB까지 올릴 수 있어요.": "Files must be 1 byte to 5 MiB.",
+  "항목마다 파일을 5개까지 붙일 수 있어요. 쓰지 않는 파일을 먼저 지워 주세요.": "Each item can have up to 5 files. Delete a file you no longer use first.",
+  "첨부 파일은 합계 50 MiB까지예요. 쓰지 않는 파일을 먼저 지워 주세요.": "Attachments total up to 50 MiB. Delete a file you no longer use first.",
+  "파일을 찾지 못했어요. 이미 지워졌을 수 있어요.": "Couldn't find the file. It may already be deleted.",
+  "이 파일을 다룰 권한이 없어요.": "You don't have permission to manage this file.",
+  "첨부 {n}건": "Attachments {n}",
+  "첨부 {n}건 · 공개 {m}건": "Attachments {n} · public {m}",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */
