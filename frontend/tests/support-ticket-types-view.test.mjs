@@ -1,6 +1,7 @@
 // 사용자 문의 화면의 유형 선택(radiogroup)·버그 제보 안내·내 문의 유형 이름표를 소스에서 잘라 실제로 그려 검사한다(DEC-29).
 // 화면은 소스에서 잘라 낸 블록(유형 선택 radiogroup, 내용 칸+안내, 내 문의 행)만 그린다. 값(draft·ticket)만 시험이 setup으로 준다.
 // 한계: 블록 추출은 시작 문자열부터 첫 닫는 태그까지라 그 안에 같은 태그가 중첩되면 시험을 고쳐야 한다. 라우터·서버 호출은 불러오지 않는다.
+// 스크립트의 ref 연결(초안 초기값·보내기 성공 뒤 초기화·안내 대체값)은 SSR이 실행하지 못해 소스 줄이 정확히 한 번 있는지만 본다(클릭·초기화가 실제로 일어나는지는 브라우저 확인이 증거).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -96,6 +97,11 @@ test('안내가 본문을 채우거나 전송 형식을 바꾸지 않는다: 본
   assert.equal([...VIEW.matchAll(/<textarea/g)].length, 1)
   assert.deepEqual(Object.keys(emptyDraft()).sort(), ['body', 'category', 'title'])
   assert.doesNotMatch(VIEW, /draft\.value\.body\s*=|draft\.body\s*=/)
+  // 스크립트 쪽 연결(SSR이 그리지 못하는 부분)은 소스 줄이 정확히 한 번 있는지만 본다. 줄을 지우거나 바꾸면 여기서 실패한다.
+  const once = (re) => assert.equal(VIEW.match(new RegExp(re.source, 'g'))?.length, 1, `SettingsSupportView 스크립트에 ${re} 줄이 정확히 한 번 있어야 함`)
+  once(/const draft = ref\(emptyDraft\(\)\)/) // 처음 초안과 유형(일반 문의)
+  once(/draft\.value = emptyDraft\(\)/) // 보내기 성공 뒤 초안·유형 초기화
+  once(/const current = computed\(\(\) => TICKET_CATEGORIES\.find\(\(c\) => c\.id === draft\.value\.category\) \?\? TICKET_CATEGORIES\[0\]\)/) // 안내·placeholder의 대체값
 })
 
 // ---- 내 문의 목록 ----
