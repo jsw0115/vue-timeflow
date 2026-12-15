@@ -253,14 +253,17 @@ test('줄마다 따로 돈다: 한 줄의 공개 바꾸기가 진행 중이어�
 
 test('같은 줄은 진행 중에 다시 눌러도 한 번만 보내고, 끝나면 다시 누를 수 있다', async () => {
   const gate = deferred()
-  const h = await harness({ setShared: (id, shared) => { return gate.promise } })
+  let setSharedCalls = 0
+  const h = await harness({ setShared: () => { setSharedCalls += 1; return gate.promise } })
   const first = h.actions.toggle(h.rows[0])
   assert.equal(await h.actions.toggle(h.rows[0]), false)
   assert.equal(await h.actions.download(h.rows[0]), false)
   assert.equal(await h.actions.remove(h.rows[0], () => true), false)
+  assert.equal(setSharedCalls, 1) // 두 번째 누름은 서버까지 가지 않는다
   gate.resolve(row('a', 'i1'))
   await first
   assert.deepEqual(h.calls, [])
+  assert.equal(setSharedCalls, 1)
   assert.equal(await h.actions.download(h.rows[0]), true)
 })
 
@@ -286,12 +289,15 @@ test('삭제는 확인에서 취소하면 아무것도 하지 않고, 성공하�
 
 test('올리기는 한 번에 하나이고, 항목당 5개·합계 50 MiB 한도를 다른 줄 작업과 상관없이 지킨다', async () => {
   const gate = deferred()
-  const h = await harness({ upload: () => gate.promise })
+  let uploadCalls = 0
+  const h = await harness({ upload: () => { uploadCalls += 1; return gate.promise } })
   const first = h.actions.upload(pdf())
   assert.equal(h.state.uploading, true)
   await h.actions.upload(pdf('y.pdf')) // 올리는 중의 두 번째는 버린다
+  assert.equal(uploadCalls, 1)
   gate.resolve(row('n', 'i1'))
   await first
+  assert.equal(uploadCalls, 1)
   assert.equal(h.state.uploading, false)
   // 한 줄을 지우는 중이어도(목록에는 아직 있다) 한도는 지금 목록 기준으로 센다
   const full = await harness({ rows: ['a', 'b', 'c', 'd', 'e'].map((id) => row(id, 'i1')) })
