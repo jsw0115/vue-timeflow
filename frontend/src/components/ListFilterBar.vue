@@ -59,6 +59,7 @@ function reset() {
           :key="o.value"
           type="button"
           :class="{ selected: valueOf(g) === o.value }"
+          :aria-pressed="valueOf(g) === o.value"
           @click="setFilter(g.id, o.value)"
         >{{ tr(o.label) }}</button>
       </div>

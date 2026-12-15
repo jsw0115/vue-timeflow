@@ -39,9 +39,9 @@ function onToggleFeature(f) {
     <p v-if="aiStatus.error" role="alert">{{ tr(aiStatus.error) }}</p>
     <button v-if="aiStatus.error && session.userId" type="button" class="button-secondary" style="align-self: flex-start" @click="refreshAiStatus">{{ tr('제공 상태 다시 확인') }}</button>
 
-    <div class="tabs" style="width: fit-content; margin: 16px 0">
-      <button :class="{ selected: tab === 'rules' }" @click="tab = 'rules'">{{ tr('자동화 규칙') }}</button>
-      <button :class="{ selected: tab === 'ai' }" @click="tab = 'ai'">{{ tr('AI 연동') }}</button>
+    <div class="tabs" role="group" :aria-label="tr('자동화 설정 구역')" style="width: fit-content; margin: 16px 0">
+      <button :class="{ selected: tab === 'rules' }" :aria-pressed="tab === 'rules'" @click="tab = 'rules'">{{ tr('자동화 규칙') }}</button>
+      <button :class="{ selected: tab === 'ai' }" :aria-pressed="tab === 'ai'" @click="tab = 'ai'">{{ tr('AI 연동') }}</button>
     </div>
 
     <template v-if="tab === 'ai'">

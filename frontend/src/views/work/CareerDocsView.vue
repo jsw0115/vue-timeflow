@@ -421,8 +421,8 @@ function onVisibilityChange(v) {
   <!-- 낭독 영역은 늘 두고 글만 바꾼다. 영역이 글과 함께 생기면 화면 낭독기가 건너뛴다 -->
   <div role="status"><p v-if="exportNotice" class="badge ok" style="display: inline-block; margin-bottom: 12px">{{ tr(exportNotice) }}</p></div>
 
-  <div class="tabs" style="width: fit-content; margin-bottom: 16px">
-    <button v-for="t in TABS" :key="t.id" :class="{ selected: tab === t.id }" @click="tab = t.id">{{ tr(t.label) }}</button>
+  <div class="tabs" role="group" :aria-label="tr('경력 문서 종류')" style="width: fit-content; margin-bottom: 16px">
+    <button v-for="t in TABS" :key="t.id" :class="{ selected: tab === t.id }" :aria-pressed="tab === t.id" @click="tab = t.id">{{ tr(t.label) }}</button>
   </div>
 
   <!-- 경력기술서 -->

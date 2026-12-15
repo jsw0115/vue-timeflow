@@ -121,7 +121,7 @@ async function copyDraft() {
   <p class="input-field-help">{{ tr('아래 업무 유형별 통계와 업무보고는 화면 예시예요. 계정 기록으로 만든 보고서는 위 \'프로젝트 업무 보고서 초안\'을 써 주세요.') }}</p>
   <div class="toolbar">
     <b>{{ tr(active.caption) }}</b><span></span>
-    <button v-for="p in PERIODS" :key="p.key" :class="{ selected: view === p.key }" @click="view = p.key">{{ tr(p.key) }}</button>
+    <button v-for="p in PERIODS" :key="p.key" :class="{ selected: view === p.key }" :aria-pressed="view === p.key" @click="view = p.key">{{ tr(p.key) }}</button>
   </div>
 
   <div class="metrics">

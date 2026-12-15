@@ -40,7 +40,7 @@ function isActive(tab) {
   </div>
   <div v-if="tabs.length" class="tabs subpage-tabs">
     <router-link v-for="t in tabs" :key="t.path" :to="t.path" custom v-slot="{ navigate }">
-      <button :class="{ selected: isActive(t) }" @click="navigate">{{ tr(t.label) }}</button>
+      <button :class="{ selected: isActive(t) }" :aria-current="isActive(t) ? 'page' : undefined" @click="navigate">{{ tr(t.label) }}</button>
     </router-link>
   </div>
 </template>

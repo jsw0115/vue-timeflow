@@ -174,7 +174,7 @@ function priorityLabel(id) {
     :total-count="progress.total"
   >
     <template #actions>
-      <button class="review" style="margin: 0" :class="{ 'chip-on': filters.overdue }" @click="toggleOverdue">
+      <button class="review" style="margin: 0" :class="{ 'chip-on': filters.overdue }" :aria-pressed="filters.overdue" @click="toggleOverdue">
         {{ overdueCount ? tr('지연만 보기 ({n})', { n: overdueCount }) : tr('지연만 보기') }}
       </button>
     </template>
@@ -255,8 +255,8 @@ function priorityLabel(id) {
     </div>
 
     <div class="section-label">{{ tr('라벨') }}</div>
-    <div class="filter" style="width: fit-content; margin: 6px 0 12px">
-      <button v-for="l in LABELS" :key="l" type="button" :class="{ selected: draft.labels.includes(l) }" @click="toggleDraftLabel(l)">{{ tr(l) }}</button>
+    <div class="filter" role="group" :aria-label="tr('라벨')" style="width: fit-content; margin: 6px 0 12px">
+      <button v-for="l in LABELS" :key="l" type="button" :class="{ selected: draft.labels.includes(l) }" :aria-pressed="draft.labels.includes(l)" @click="toggleDraftLabel(l)">{{ tr(l) }}</button>
     </div>
 
     <label>{{ tr('플래너 타임블록') }}<input v-model="draft.plannerBlock" :placeholder="tr('예: 09:00~11:00 (선택)')" /></label>
