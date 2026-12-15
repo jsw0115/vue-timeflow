@@ -1,6 +1,7 @@
 // 보기·필터 버튼 묶음(.filter)이 선택 상태를 aria-pressed로도 알리는지, 템플릿을 실제로 그려 확인한다(PR-11 후속).
 // 한계: 화면 파일 전체가 아니라 소스에서 잘라 낸 `<div class="filter">…</div>` 블록만 그린다(라우터·저장소를 불러오지 않으려고).
 // 블록 안의 :class·:aria-pressed 식은 실제 소스 그대로이고, 값(선택값·목록)만 시험이 setup으로 준다.
+// 블록 추출은 첫 `</div>`에서 끊으므로 `.filter` 안에 중첩 div가 생기면 시험 수정이 필요하다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -109,16 +110,28 @@ test('ListFilterBar(14개 화면 공용): valueOf(g)와 같은 옵션만 aria-pr
 
 const C_GROUPS = [
   { name: 'SidePanel 알림 거르기', file: 'components/SidePanel.vue', start: /<div class="filter">/, end: '</div>', values: ['전체', '안 읽음'], setup: (v) => ({ NOTIF_FILTERS: ['전체', '안 읽음'], notifFilter: v }) },
-  { name: 'DiarySummaryView 기간', file: 'views/diary/DiarySummaryView.vue', start: /<div class="filter"[ >]/, end: '</div>', values: ['week', 'month', 'custom'], setup: (v) => ({ PRESETS: ['week', 'month', 'custom'].map((id) => ({ id, label: id })), preset: v, applyPreset() {} }) },
+  { name: 'DiarySummaryView 기간', file: 'views/diary/DiarySummaryView.vue', start: /<div class="filter"[ >]/, end: '</div>', groupName: '기간', values: ['week', 'month', 'custom'], setup: (v) => ({ PRESETS: ['week', 'month', 'custom'].map((id) => ({ id, label: id })), preset: v, applyPreset() {} }) },
   { name: 'WorkReportView 기간', file: 'views/work/WorkReportView.vue', start: /<div class="toolbar">\s*<b>/, end: '</div>', values: ['일간', '주간', '월간'], setup: (v) => ({ active: { caption: 'c' }, PERIODS: ['일간', '주간', '월간'].map((key) => ({ key })), view: v }) },
-  { name: 'ProjectCanvasView 라벨(여러 개)', file: 'views/planner/ProjectCanvasView.vue', start: /<div class="filter"[^>]*>\s*<button v-for="l in LABELS"/, end: '</div>', multi: true, values: ['버그', '디자인', '문서'], setup: (v) => ({ LABELS: ['버그', '디자인', '문서'], draft: { labels: v }, toggleDraftLabel() {} }) },
+  { name: 'ProjectCanvasView 라벨(여러 개)', file: 'views/planner/ProjectCanvasView.vue', start: /<div class="filter"[^>]*>\s*<button v-for="l in LABELS"/, end: '</div>', multi: true, groupName: '라벨', values: ['버그', '디자인', '문서'], setup: (v) => ({ LABELS: ['버그', '디자인', '문서'], draft: { labels: v }, toggleDraftLabel() {} }) },
 ]
-for (const { name, file, start, end, values, setup, multi } of C_GROUPS) {
+for (const { name, file, start, end, values, setup, multi, groupName } of C_GROUPS) {
   test(`${name}: aria-pressed가 선택과 함께 바뀐다`, async () => {
     for (const [i, value] of values.entries()) {
-      const { buttons } = await renderCut(file, start, end, setup(multi ? values.filter((_, k) => k === i || k === (i + 1) % values.length) : value))
-      if (multi) buttons.forEach((b, k) => assert.equal(b.pressed, k === i || k === (i + 1) % values.length ? 'true' : 'false', `${name}: ${k}번 aria-pressed(다중)`))
-      else assertPressedFollowsSelection(buttons, i, `${name}/${value}`)
+      const { wrapAttrs, buttons } = await renderCut(file, start, end, setup(multi ? values.filter((_, k) => k === i || k === (i + 1) % values.length) : value))
+      // 잘라내기가 틀려 버튼이 0개여도 통과하지 않게, 먼저 버튼 수를 values와 맞춘다
+      assert.equal(buttons.length, values.length, `${name}: 버튼 수`)
+      if (multi) {
+        buttons.forEach((b, k) => {
+          const on = k === i || k === (i + 1) % values.length
+          assert.equal(b.pressed, on ? 'true' : 'false', `${name}: ${k}번 aria-pressed(다중)`)
+          assert.equal(b.selected, on, `${name}: ${k}번 .selected(다중)`)
+        })
+      } else assertPressedFollowsSelection(buttons, i, `${name}/${value}`)
+      // 이름 있는 묶음은 감싼 태그가 role="group"과 aria-label을 가진다
+      if (groupName) {
+        assert.match(wrapAttrs, /role="group"/, `${name}: role="group"`)
+        assert.ok(wrapAttrs.includes(`aria-label="${groupName}"`), `${name}: aria-label="${groupName}" (${wrapAttrs})`)
+      }
     }
   })
 }
@@ -248,7 +261,10 @@ test('CareerDocsView 공개 범위: radio가 아니라 group+aria-label+aria-pre
       assert.equal(b.role, null, `${value}: ${j}번은 role=radio가 아니어야 함`)
     })
   }
-  // 나만 보기를 고르면 공유 목록이 비워지므로 화살표 키로 자동 클릭하는 radioKeys는 붙이지 않는다.
-  assert.doesNotMatch(src(file), /radioKeys/)
+  // 나만 보기를 고르면 공유 목록이 비워지므로 화살표 키로 자동 클릭하는 radioKeys는 붙이지 않는다(공개 범위 블록만 검사).
+  const text = src(file)
+  const from = text.indexOf(`<div class="filter" role="group" :aria-label="tr('공개 범위')"`)
+  assert.ok(from >= 0, '공개 범위 블록을 못 찾음')
+  assert.doesNotMatch(text.slice(from, text.indexOf('</div>', from)), /radioKeys|@keydown/)
 })
 // ---- 묶음 D 끝 ----
