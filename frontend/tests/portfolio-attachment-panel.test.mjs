@@ -2,9 +2,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { ref } from 'vue'
+import { reactive, ref, createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import { createPortfolioAttachmentStore } from '../src/features/career/portfolioAttachmentStore.mjs'
 import { EN } from '../src/features/i18n/dictionary.mjs'
+import { translate } from '../src/features/i18n/translate.mjs'
+import { MAX_PER_ITEM, attachmentLabel } from '../src/features/career/portfolioAttachments.mjs'
+import { formatBytes } from '../src/features/attachments/attachmentClient.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const settle = () => new Promise((resolve) => setImmediate(resolve))
@@ -149,13 +153,14 @@ test('패널은 v-html을 쓰지 않고 파일 이름을 글자로만 보이며 
 
 test('고르기 입력은 숨기고 ACCEPT를 쓰며, 올리기 전에 attachmentProblem으로 개수·합계를 확인한다', () => {
   assert.match(panel, /<input[^>]*type="file"[^>]*hidden[^>]*:accept="ACCEPT"|<input[^>]*type="file"[^>]*:accept="ACCEPT"[^>]*hidden/)
-  assert.match(panel, /attachmentProblem\(file, \{ existing: rows\.value\.length, totalBytes: store\.totalBytes\(\) \}, tr\)/)
+  // 개수·합계 확인은 화면 동작 모듈에서 돌려 확인한다(아래 '올리기는 한 번에 하나이고…')
+  assert.match(read('src/features/career/portfolioAttachmentActions.mjs'), /attachmentProblem\(file, \{ existing: rows\(\)\.length, totalBytes: store\.totalBytes\(\) \}, tr\)/)
   assert.match(panel, /\.attach-file \{ display: none; \}/)
 })
 
 test('화면 문구는 모두 tr을 거친다(영어 사용자에게 한국어가 새지 않게 한다)', () => {
-  const errorCalls = panel.match(/portfolioAttachmentErrorText\([^)]*\)/g) ?? []
-  assert.ok(errorCalls.length >= 2 && errorCalls.every((call) => call.endsWith(', tr)')))
+  const errorCalls = read('src/features/career/portfolioAttachmentActions.mjs').match(/(?:portfolioAttachmentErrorText|publicDownloadErrorText)\([^)]*\)/g) ?? []
+  assert.ok(errorCalls.length >= 3 && errorCalls.every((call) => call.endsWith(', tr)')))
   assert.match(view, /attachmentCountText\(portfolioAttachmentStore\.countsFor\(p\.id\), tr\)/)
   const keys = [...trKeys(panel), ...trKeys(view)]
   assert.ok(keys.includes('첨부 파일을 불러오는 중이에요.'))
@@ -168,9 +173,9 @@ test('실패·불러오기·삭제 안내는 role=alert/status이고 삭제는 �
   assert.match(panel, /<h4[^>]*ref="heading"[^>]*tabindex="-1"/)
   assert.match(panel, /window\.confirm\(tr\('‘\{name\}’ 파일을 삭제할까요\? 공개 링크에서도 사라져요\.'/)
   assert.match(panel, /heading\.value\?\.focus\(\)/)
-  assert.match(panel, /aria-busy="uploading \? 'true' : undefined"|:aria-busy="uploading \? 'true' : undefined"/)
+  assert.match(panel, /:aria-busy="state\.uploading \? 'true' : undefined"/)
   // 올리는 중에 누르면 고르기 창을 열지 않는다(골라도 upload()의 가드가 버리므로). disabled로 막으면 키보드 포커스를 잃어 그렇게 하지 않는다
-  assert.match(panel, /@click="uploading \|\| fileInput\.click\(\)"/)
+  assert.match(panel, /@click="state\.uploading \|\| fileInput\.click\(\)"/)
   assert.doesNotMatch(panel, /@click="fileInput\.click\(\)"/)
 })
 
@@ -208,4 +213,183 @@ test('백업에서 빠지는 자료 안내에 포트폴리오 첨부 파일을 �
   assert.ok(text in EN)
   assert.ok(!('프로필·설정·토큰·비밀키·공유 권한과 공유 그룹·만료 첨부.' in EN))
   assert.match(read('../backend/src/main/java/kr/timebar/diary/operations/BackupService.java'), /Stream\.of\("포트폴리오 첨부 파일"\)/)
+})
+
+/* ---------- IMP-032: 줄마다 따로 도는 동작과 올리는 중 안내(실제로 돌려 확인) ---------- */
+const tr = (ko, vars) => translate(ko, 'ko', vars)
+const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b }); return { promise, resolve, reject } }
+const loadActions = () => import('../src/features/career/portfolioAttachmentActions.mjs')
+async function harness({ rows = [row('a', 'i1'), row('b', 'i1')], total = 250, ...overrides } = {}) {
+  const { createAttachmentActions } = await loadActions()
+  const calls = [], saved = []
+  const fake = {
+    totalBytes: () => total,
+    upload: async (itemId, file) => { calls.push(['upload', file.name]); return row('n', itemId) },
+    setShared: async (id, shared) => { calls.push(['setShared', id, shared]); return row(id, 'i1', { shared }) },
+    remove: async (id) => { calls.push(['remove', id]) },
+    download: async (id) => { calls.push(['download', id]); return { blob: id } },
+    ...overrides,
+  }
+  const store = { totalBytes: fake.totalBytes, upload: fake.upload, setShared: fake.setShared, remove: fake.remove }
+  const actions = createAttachmentActions({ store, client: { download: fake.download }, tr, itemId: () => 'i1', rows: () => rows, save: (blob, name) => saved.push([blob, name]) })
+  return { actions, rows, calls, saved, state: actions.state }
+}
+const pdf = (name = 'x.pdf', size = 10) => ({ name, size })
+
+test('줄마다 따로 돈다: 한 줄의 공개 바꾸기가 진행 중이어도 다른 줄의 내려받기·삭제는 실행된다', async () => {
+  const gate = deferred()
+  const h = await harness({ setShared: () => gate.promise })
+  const first = h.actions.toggle(h.rows[0])
+  assert.equal(h.state.busy.a, true)
+  assert.equal(await h.actions.download(h.rows[1]), true)
+  assert.deepEqual(h.saved, [[{ blob: 'b' }, 'b.pdf']])
+  assert.equal(await h.actions.remove(h.rows[1], () => true), true)
+  assert.deepEqual(h.calls.filter(([kind]) => kind === 'remove'), [['remove', 'b']])
+  assert.equal(h.state.busy.a, true) // 다른 줄의 작업이 끝나도 이 줄은 아직 진행 중이다
+  gate.resolve(row('a', 'i1', { shared: true }))
+  assert.equal(await first, true)
+  assert.equal(h.state.busy.a, undefined)
+})
+
+test('같은 줄은 진행 중에 다시 눌러도 한 번만 보내고, 끝나면 다시 누를 수 있다', async () => {
+  const gate = deferred()
+  const h = await harness({ setShared: (id, shared) => { return gate.promise } })
+  const first = h.actions.toggle(h.rows[0])
+  assert.equal(await h.actions.toggle(h.rows[0]), false)
+  assert.equal(await h.actions.download(h.rows[0]), false)
+  assert.equal(await h.actions.remove(h.rows[0], () => true), false)
+  gate.resolve(row('a', 'i1'))
+  await first
+  assert.deepEqual(h.calls, [])
+  assert.equal(await h.actions.download(h.rows[0]), true)
+})
+
+test('실패는 누른 줄에만 보이고, 그 줄을 다시 누르면 지워진다. 다른 줄의 실패는 그대로다', async () => {
+  const h = await harness({ setShared: async () => { throw failure(500) }, download: async () => { throw failure(404) } })
+  assert.equal(await h.actions.toggle(h.rows[0]), false)
+  assert.equal(await h.actions.download(h.rows[1]), false)
+  assert.equal(h.state.rowError.a, '실패') // 서버가 준 문구가 우선한다
+  assert.match(h.state.rowError.b, /파일을 찾지 못했어요/)
+  assert.equal(h.state.busy.a, undefined)
+  await h.actions.download(h.rows[0])
+  assert.match(h.state.rowError.a, /파일을 찾지 못했어요/)
+  assert.match(h.state.rowError.b, /파일을 찾지 못했어요/)
+})
+
+test('삭제는 확인에서 취소하면 아무것도 하지 않고, 성공하면 true를 돌려 포커스 이동을 맡긴다', async () => {
+  const h = await harness()
+  assert.equal(await h.actions.remove(h.rows[0], () => false), false)
+  assert.deepEqual(h.calls, [])
+  assert.equal(await h.actions.remove(h.rows[0], () => true), true)
+  assert.deepEqual(h.calls, [['remove', 'a']])
+})
+
+test('올리기는 한 번에 하나이고, 항목당 5개·합계 50 MiB 한도를 다른 줄 작업과 상관없이 지킨다', async () => {
+  const gate = deferred()
+  const h = await harness({ upload: () => gate.promise })
+  const first = h.actions.upload(pdf())
+  assert.equal(h.state.uploading, true)
+  await h.actions.upload(pdf('y.pdf')) // 올리는 중의 두 번째는 버린다
+  gate.resolve(row('n', 'i1'))
+  await first
+  assert.equal(h.state.uploading, false)
+  // 한 줄을 지우는 중이어도(목록에는 아직 있다) 한도는 지금 목록 기준으로 센다
+  const full = await harness({ rows: ['a', 'b', 'c', 'd', 'e'].map((id) => row(id, 'i1')) })
+  await full.actions.upload(pdf())
+  assert.match(full.state.notice, /5개까지/)
+  assert.deepEqual(full.calls, [])
+  const big = await harness({ total: 50 * 1024 * 1024 - 5 })
+  await big.actions.upload(pdf('z.pdf', 10))
+  assert.match(big.state.notice, /50 MiB/)
+  assert.deepEqual(big.calls, [])
+  const ok = await harness()
+  await ok.actions.upload(pdf('ok.pdf'))
+  assert.equal(ok.state.notice, '')
+  assert.deepEqual(ok.calls, [['upload', 'ok.pdf']])
+})
+
+test('항목이 바뀌거나 창이 닫힌 뒤에 도착한 응답은 화면 상태에 반영하지 않는다', async () => {
+  const gate = deferred()
+  const h = await harness({ setShared: () => gate.promise, download: () => gate.promise })
+  const pending = h.actions.toggle(h.rows[0])
+  h.actions.reset() // 항목이 바뀜
+  assert.equal(h.state.busy.a, undefined)
+  gate.reject(failure(500))
+  await pending
+  assert.equal(h.state.rowError.a, undefined)
+  const closing = await harness({ download: () => gate.promise })
+  const late = closing.actions.download(closing.rows[0])
+  closing.actions.dispose() // 창이 닫힘
+  gate.resolve({ blob: 'late' })
+  await late
+  assert.deepEqual(closing.saved, [])
+})
+
+test('받은 파일 저장은 임시 링크로 내려받고 주소를 1초 뒤에 해제한다', async () => {
+  const { saveBlob } = await import('../src/features/attachments/saveBlob.mjs')
+  const log = [], timers = []
+  const link = { click: () => log.push('click'), remove: () => log.push('remove') }
+  const env = {
+    URL: { createObjectURL: (blob) => { log.push(['create', blob]); return 'blob:x' }, revokeObjectURL: (url) => log.push(['revoke', url]) },
+    document: { createElement: (tag) => { log.push(['el', tag]); return link }, body: { appendChild: (el) => log.push(['append', el === link]) } },
+    setTimeout: (fn, ms) => timers.push([fn, ms]),
+  }
+  saveBlob('B', '이력서.pdf', env)
+  assert.equal(link.href, 'blob:x')
+  assert.equal(link.download, '이력서.pdf')
+  assert.deepEqual(log, [['create', 'B'], ['el', 'a'], ['append', true], 'click', 'remove'])
+  assert.equal(timers.length, 1)
+  assert.equal(timers[0][1], 1000)
+  timers[0][0]()
+  assert.deepEqual(log.at(-1), ['revoke', 'blob:x'])
+})
+
+/* 패널 템플릿을 실제로 그려 본다(상태는 가짜로 넣는다) */
+const panelTemplate = panel.match(/<template>([\s\S]*?)<\/template>\s*<style/)[1]
+const textOf = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+function renderPanel({ uploading = false, busy = {}, rowError = {}, notice = '' } = {}) {
+  const state = reactive({ uploading, notice, busy, rowError })
+  const rows = [row('a', 'i1'), row('b', 'i1', { shared: true })]
+  const nothing = () => {}
+  return renderToString(createSSRApp({ template: panelTemplate, setup: () => ({ itemId: 'i1', rows, state, store: { state: { loaded: true, loading: false } }, tr, MAX_PER_ITEM, ACCEPT: '.pdf', attachmentLabel: (m) => attachmentLabel(m, tr), formatBytes, heading: null, fileInput: null, choose: nothing, toggle: nothing, download: nothing, remove: nothing }) }))
+}
+
+test('올리는 중 안내는 한 번만 나온다(낭독 영역이 곧 보이는 문구이고, 버튼 글자는 그대로다)', async () => {
+  const html = await renderPanel({ uploading: true })
+  assert.equal(textOf(html).match(/올리는 중/g)?.length, 1)
+  assert.match(html, /<span[^>]*role="status"[^>]*>파일을 올리는 중이에요\.<\/span>/)
+  assert.match(html, /aria-busy="true"[^>]*>파일 올리기<\/button>/)
+  assert.doesNotMatch(await renderPanel(), /올리는 중/)
+})
+
+test('진행 중인 줄만 aria-disabled이고 이유 문구가 보인다. disabled로 막지 않아 키보드 포커스가 남는다', async () => {
+  const html = await renderPanel({ busy: { a: true } })
+  const [rowA, rowB] = html.split('<li').slice(1)
+  assert.match(rowA, /이 파일을 처리하는 중이에요\./)
+  assert.equal((rowA.match(/aria-disabled="true"/g) ?? []).length, 2) // 내려받기·삭제
+  assert.match(rowA, /role="switch"[^>]*aria-busy="true"|aria-busy="true"[^>]*role="switch"/)
+  assert.doesNotMatch(rowB, /aria-disabled|aria-busy|처리하는 중/)
+  assert.doesNotMatch(html, /\sdisabled(=|\s|>)/)
+  assert.equal(EN['이 파일을 처리하는 중이에요.'], 'Working on this file.')
+})
+
+test('줄 실패 문구는 그 줄 아래에만 보인다', async () => {
+  const html = await renderPanel({ rowError: { b: '실패했어요' } })
+  const [rowA, rowB] = html.split('<li').slice(1)
+  assert.doesNotMatch(rowA, /실패했어요/)
+  assert.match(rowB, /role="alert"[^>]*>실패했어요/)
+})
+
+test('패널 스타일: 안쪽 여백은 한 값(옆 근거 상자와 같은 --space-md)이고 전역 .figure·상속되는 줄바꿈을 다시 쓰지 않는다', () => {
+  const style = panel.match(/<style scoped>([\s\S]*?)<\/style>/)[1]
+  assert.match(style, /\.attach-panel \{[^}]*padding: var\(--space-md\)/)
+  assert.doesNotMatch(style, /padding: var\(--space-xl\)|@media/)
+  assert.doesNotMatch(style, /\.figure/)
+  assert.doesNotMatch(style, /\.attach-info b/)
+  assert.match(read('src/views/work/CareerDocsView.vue'), /\.portfolio-evidence-pick \{[^}]*padding: var\(--space-md\)/)
+})
+
+test('영어 건수 표기는 "라벨: 값" 순서이고 한국어는 그대로다', () => {
+  assert.equal(EN['첨부 {n}건'], 'Attachments: {n}')
+  assert.equal(EN['첨부 {n}건 · 공개 {m}건'], 'Attachments: {n} · Public: {m}')
 })

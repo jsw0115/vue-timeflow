@@ -70,7 +70,7 @@ test('공개 건수 문구', () => {
   assert.equal(attachmentCountText({ total: 0, shared: 0 }), '')
   assert.equal(attachmentCountText({ total: 3, shared: 0 }), '첨부 3건')
   assert.equal(attachmentCountText({ total: 3, shared: 2 }), '첨부 3건 · 공개 2건')
-  assert.equal(attachmentCountText({ total: 3, shared: 2 }, (ko, vars) => translate(ko, 'en', vars)), 'Attachments 3 · public 2')
+  assert.equal(attachmentCountText({ total: 3, shared: 2 }, (ko, vars) => translate(ko, 'en', vars)), 'Attachments: 3 · Public: 2')
 })
 
 const recorder = (result = {}) => {
