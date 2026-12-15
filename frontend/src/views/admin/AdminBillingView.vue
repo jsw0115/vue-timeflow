@@ -47,7 +47,7 @@ function stateClass(s) {
 
   <div class="page-tools">
     <div class="filter">
-      <button v-for="s in STATES" :key="s" :class="{ selected: filter === s }" @click="filter = s">{{ tr(s) }}</button>
+      <button v-for="s in STATES" :key="s" :class="{ selected: filter === s }" :aria-pressed="filter === s" @click="filter = s">{{ tr(s) }}</button>
     </div>
   </div>
 

@@ -110,7 +110,7 @@ function hm(min) {
 <template>
   <div class="page-tools">
     <div class="filter">
-      <button v-for="r in RANGES" :key="r.key" :class="{ selected: range === r.key }" @click="range = r.key">{{ tr(r.label) }}</button>
+      <button v-for="r in RANGES" :key="r.key" :class="{ selected: range === r.key }" :aria-pressed="range === r.key" @click="range = r.key">{{ tr(r.label) }}</button>
     </div>
     <label style="display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.875rem">
       {{ tr('목표 달성률') }}

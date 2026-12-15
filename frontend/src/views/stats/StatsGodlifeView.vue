@@ -94,7 +94,7 @@ const summary = computed(() => {
     />
     <span></span>
     <div class="filter">
-      <button v-for="r in RANGES" :key="r" :class="{ selected: range === r }" @click="range = r">{{ tr(r) }}</button>
+      <button v-for="r in RANGES" :key="r" :class="{ selected: range === r }" :aria-pressed="range === r" @click="range = r">{{ tr(r) }}</button>
     </div>
   </div>
 
