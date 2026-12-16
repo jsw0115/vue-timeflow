@@ -44,7 +44,7 @@ public class FeatureTestConfig {
     @Bean RecordLinks links(JdbcTemplate jdbc, FeatureStore store, kr.timebar.diary.common.IdempotencyKeys idempotency) { return new RecordLinks(jdbc, store, idempotency); }
     @Bean ActualRecordingService actualRecordings(FeatureStore store, JdbcTemplate jdbc, RecordLinks links) { return new ActualRecordingService(store, jdbc, links); }
     @Bean BackupService backups(FeatureStore store, JdbcTemplate jdbc, ObjectMapper mapper) { return new BackupService(store, jdbc, mapper); }
-    @Bean ScheduleService schedules(FeatureStore store) { return new ScheduleService(store); }
+    @Bean ScheduleService schedules(FeatureStore store, DayPolicy days) { return new ScheduleService(store, days); }
     @Bean DayPolicy days(UserRepository users, FeatureStore store) { return new DayPolicy(users, store); }
     @Bean kr.timebar.diary.records.ProjectActuals projectActuals(FeatureStore store, RecordLinks links, JdbcTemplate jdbc, DayPolicy days) { return new kr.timebar.diary.records.ProjectActuals(store, links, jdbc, days); }
     @Bean PortfolioAttachmentService portfolioAttachments(JdbcTemplate jdbc, FeatureStore store) { return new PortfolioAttachmentService(jdbc, store); }
