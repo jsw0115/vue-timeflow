@@ -10,7 +10,7 @@
 - [x] 기존 사용자 변경 보존 확인(추적 안 되는 `graphify-out/`·`screenshots/`는 건드리지 않음). 검증한 자체 변경만 의미 단위로 커밋, 푸시 안 함
 - [x] 중단·재개를 위한 마지막 결과와 다음 작업 기록(context-notes.md)
 - [x] 최종 전체 리뷰(`ba8e233..HEAD`, opus, 2026-12-16): Critical 0, Important 2(알림 건너뛰기 경로의 REPEATABLE READ 틈 → 이 브랜치의 수용 위험으로 판정, 증빙 없는 동시성 PASS 서술 → 이 수정에서 REVIEW로 정정), Minor 4(2건 문서에서 정정, 2건 backlog IMP-036 (10)(11)로 이동)
-- [ ] 최종 리뷰 반영 수정의 범위 재검토: 아직 하지 않았다
+- [x] 최종 리뷰 반영 수정(96dcf7c)의 범위 재검토: APPROVED, Critical·Important 없음
 - [x] `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`를 HEAD `ccfae6f`에서 실행(결과는 verification.md 표, 백엔드는 간헐 실패 1건으로 REVIEW)
 - [ ] 푸시·PR·병합(요청 없음, 하지 않음)
 - [ ] backlog IMP-036 항목 처리(남음)
