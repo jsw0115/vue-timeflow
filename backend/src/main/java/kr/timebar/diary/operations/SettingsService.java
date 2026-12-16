@@ -50,6 +50,7 @@ public class SettingsService {
         // 마감 알림 시점(Q-32). 서버 DueReminders가 같은 허용값으로 읽는다
         if (section.equals("notifications") && data.get("value") instanceof Map<?,?> value) {
             if (value.containsKey("dueReminders") && !(value.get("dueReminders") instanceof Boolean)) FeatureInput.fail("마감 알림 켜기 값은 true 또는 false입니다.");
+            if (value.containsKey("routineReminders") && !(value.get("routineReminders") instanceof Boolean)) FeatureInput.fail("루틴 알림 켜기 값은 true 또는 false입니다.");
             if (value.containsKey("dueLeadMinutes") && !(value.get("dueLeadMinutes") instanceof Number n && n.doubleValue() == n.intValue() && kr.timebar.diary.records.DueReminders.LEAD_MINUTES.contains(n.intValue()))) FeatureInput.fail("할 일 마감 알림 시점은 0·10·30·60·180·1440분 전 중 하나입니다.");
             if (value.containsKey("applicationLeadDays") && !(value.get("applicationLeadDays") instanceof Number n && n.doubleValue() == n.intValue() && kr.timebar.diary.records.DueReminders.LEAD_DAYS.contains(n.intValue()))) FeatureInput.fail("지원 일정 알림 시점은 0·1·3·7일 전 중 하나입니다.");
         }

@@ -1,8 +1,11 @@
 // 알림에서 바로 처리(UF-126·UF-127): 완료는 한 번만, 이미 처리·기간 지남·대상 없음은 자료를 바꾸지 않고, 처리 결과는 알림에 남는다.
 package kr.timebar.diary.records;
 
+import kr.timebar.diary.auth.UserEntity;
+import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.common.IdempotencyKeys;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureTestConfig;
 import kr.timebar.diary.feature.FeatureType;
@@ -22,11 +25,19 @@ import static org.mockito.Mockito.*;
 class NotificationActionsTest {
     static final Instant NOW = Instant.parse("2026-11-23T05:00:00Z");
     @Autowired FeatureStore store;
+    @Autowired ScheduleService schedules;
+    @Autowired UserRepository users;
+    @Autowired IdempotencyKeys idempotency;
     final TaskService tasks = mock(TaskService.class);
     NotificationActions actions;
     String user;
 
-    @BeforeEach void setup() { user = UUID.randomUUID().toString(); actions = new NotificationActions(store, tasks, Clock.fixed(NOW, ZoneOffset.UTC)); }
+    @BeforeEach void setup() {
+        user = UUID.randomUUID().toString();
+        // 루틴 저장의 retro 판단도 같은 고정 시계를 쓰도록 RoutineRules·RecordService를 시험 안에서 만든다
+        var days = new DayPolicy(users, store, Clock.fixed(NOW, ZoneOffset.UTC));
+        actions = new NotificationActions(store, tasks, schedules, new RecordService(store, idempotency, new RoutineRules(days)), days, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
     private String note(String expiresAt, boolean withAction) {
         var data = new LinkedHashMap<String, Object>(Map.of("title", "‘치과’ 마감이 15:00이에요", "kind", "마감", "link", "/tasks/T1", "read", false, "expiresAt", expiresAt));
         if (withAction) data.put("action", Map.of("kind", "task", "id", "T1"));
@@ -85,5 +96,202 @@ class NotificationActionsTest {
         assertNull(stored.get("handled"));
         assertEquals("completed", actions.apply(user, id, "complete").get("result"));
         assertNull(store.get(user, FeatureType.NOTIFICATION, id).get("showAfter"));
+    }
+
+    // ---- 루틴 알림(PR-09) ----
+    static final String TODAY = "2026-11-23"; // NOW의 서울 날짜(월요일)
+
+    private String routine(Map<String, Object> extra) {
+        var data = new LinkedHashMap<String, Object>(Map.of("title", "스트레칭", "startDate", "2026-11-01", "time", "09:00", "duration", 20, "days", List.of(0, 1, 2, 3, 4, 5, 6), "goal", Map.of("count", 1, "unit", "회")));
+        data.putAll(extra);
+        String id = UUID.randomUUID().toString();
+        store.create(user, FeatureType.ROUTINE_RECORD, id, data);
+        return id;
+    }
+    private String routineNote(String routineId, String date, String expiresAt) {
+        String id = "routine:" + routineId + ":" + date;
+        store.create(user, FeatureType.NOTIFICATION, id, new LinkedHashMap<>(Map.of("title", "오늘 ‘스트레칭’ 루틴 09:00", "kind", "루틴", "link", "/routines", "read", false, "expiresAt", expiresAt,
+                "action", Map.of("kind", "routine", "id", routineId, "date", date))));
+        return id;
+    }
+    private String routineNote(String routineId) { return routineNote(routineId, TODAY, "2026-11-23T15:00:00Z"); }
+    private Map<String, Object> routineRow(String id) { return store.get(user, FeatureType.ROUTINE_RECORD, id); }
+    private List<?> exceptions(String id) { return (List<?>) ((Map<?, ?>) routineRow(id).get("recurrence")).get("exceptions"); }
+    private Map<String, Object> note(String id) { return store.get(user, FeatureType.NOTIFICATION, id); }
+    private void complete(String routineId, String date, boolean completed) { store.create(user, FeatureType.ROUTINE_COMPLETION, routineId + "@" + date, Map.of("routineId", routineId, "date", date, "completed", completed)); }
+    private ApiException conflict(Runnable run, String message) { var e = assertThrows(ApiException.class, run::run); assertEquals(ErrorCode.CONFLICT, e.errorCode()); if (message != null) assertEquals(message, e.getMessage()); return e; }
+
+    /** 건너뛰기는 오늘을 쉬는 날로 한 번만 추가하고(retro 아님), 같은 알림을 다시 누르면 거부하며, 통계는 그날을 분모에서 뺀다. */
+    @Test void skipAddsTodayAsARestDayOnce() {
+        String routine = routine(Map.of());
+        complete(routine, "2026-11-22", true);
+        String id = routineNote(routine);
+        assertEquals("skipped", actions.apply(user, id, "skip").get("result"));
+        assertEquals(List.of(Map.of("date", TODAY, "action", "skip")), exceptions(routine));
+        assertEquals("skipped", note(id).get("handled"));
+        assertEquals(true, note(id).get("read"));
+        conflict(() -> actions.apply(user, id, "skip"), "이미 건너뛰었어요.");
+        assertEquals(1, exceptions(routine).size());
+        var history = schedules.history(user, routine, "2026-11-21", TODAY, LocalDate.parse(TODAY));
+        assertEquals(1, history.get("skipped"));
+        assertEquals(2, history.get("total"), "21일 미완료 + 22일 완료만 센다");
+        assertEquals(50L, history.get("rate"));
+    }
+
+    /** 보낸 값이 그대로 돌아온다: 중지 기록·알림 설정·예전 recurrence 필드·이전 쉬는 날이 건너뛰기로 바뀌지 않는다. */
+    @Test void skipKeepsEveryOtherRoutineField() {
+        var extra = new LinkedHashMap<String, Object>();
+        extra.put("body", "목·어깨"); extra.put("category", "운동"); extra.put("notify", true); extra.put("reminderMinutes", 15);
+        extra.put("paused", true); extra.put("pausedFrom", "2026-11-25"); // 내일부터 중지 예정이라 오늘은 아직 회차다
+        extra.put("pausedRanges", List.of(Map.of("from", "2026-11-05", "to", "2026-11-10")));
+        extra.put("recurrence", Map.of("frequency", "daily", "interval", 1, "endMode", "never", "exceptions", List.of(Map.of("date", "2026-11-12", "action", "skip", "retro", true), Map.of("date", "2026-12-01", "action", "skip"))));
+        String routine = routine(extra);
+        var before = new LinkedHashMap<>(routineRow(routine));
+        actions.apply(user, routineNote(routine), "skip");
+        var after = new LinkedHashMap<>(routineRow(routine));
+        assertEquals(3, exceptions(routine).size());
+        assertEquals(Map.of("date", "2026-11-12", "action", "skip", "retro", true), exceptions(routine).get(0));
+        assertEquals(Map.of("date", TODAY, "action", "skip"), exceptions(routine).get(2));
+        for (var key : List.of("recurrence", "version", "updatedAt")) { before.remove(key); after.remove(key); }
+        assertEquals(before, after);
+    }
+
+    /** recurrence가 없는 예전 루틴은 frequency none 규칙에 쉬는 날만 담아 days 기준 회차가 그대로다. */
+    @Test void skipOnRoutineWithoutRecurrenceKeepsOccurrenceDays() {
+        String routine = routine(Map.of("days", List.of(1))); // 월요일만
+        actions.apply(user, routineNote(routine), "skip");
+        var stored = routineRow(routine);
+        assertEquals("none", ((Map<?, ?>) stored.get("recurrence")).get("frequency"));
+        assertTrue(kr.timebar.diary.feature.RecurrenceRule.skipDates(stored.get("recurrence")).contains(LocalDate.parse(TODAY)));
+        assertTrue(ScheduleService.planned(stored, LocalDate.parse("2026-11-30")));
+        assertFalse(ScheduleService.planned(stored, LocalDate.parse("2026-11-24")));
+        assertEquals(1, exceptions(routine).size());
+    }
+
+    /** 이미 완료한 날은 건너뛸 수 없다(DEC-75). 루틴과 알림은 그대로다. */
+    @Test void skipRefusesADayAlreadyCompleted() {
+        String routine = routine(Map.of());
+        complete(routine, TODAY, true);
+        String id = routineNote(routine);
+        long version = ((Number) routineRow(routine).get("version")).longValue();
+        conflict(() -> actions.apply(user, id, "skip"), "이미 완료했어요.");
+        assertNull(routineRow(routine).get("recurrence"));
+        assertEquals(version, ((Number) routineRow(routine).get("version")).longValue());
+        assertNull(note(id).get("handled"));
+    }
+
+    /** 알림을 만든 뒤 루틴 화면에서 오늘을 쉬는 날로 바꿨으면 알림만 닫고 쉬는 날은 늘지 않는다. */
+    @Test void skipOnAlreadyRestDayClosesTheNotification() {
+        String routine = routine(Map.of("recurrence", Map.of("frequency", "daily", "interval", 1, "endMode", "never", "exceptions", List.of(Map.of("date", TODAY, "action", "skip")))));
+        String id = routineNote(routine);
+        var result = actions.apply(user, id, "skip");
+        assertEquals("already", result.get("result"));
+        assertEquals("skipped", note(id).get("handled"));
+        assertEquals(1, exceptions(routine).size());
+        assertEquals(1L, ((Number) routineRow(routine).get("version")).longValue(), "루틴은 다시 저장하지 않는다");
+    }
+
+    /** 완료는 오늘 회차 기록을 한 번 만들고, 이미 완료한 날은 already, 쉬는 날은 거부한다. 완료 안 함으로 남은 기록은 완료로 바꾼다. */
+    @Test void completeRecordsTheRoutineOnceAndAlreadyWhenDone() {
+        String routine = routine(Map.of());
+        String id = routineNote(routine);
+        assertEquals("completed", actions.apply(user, id, "complete").get("result"));
+        var log = store.get(user, FeatureType.ROUTINE_COMPLETION, routine + "@" + TODAY);
+        assertEquals(true, log.get("completed"));
+        assertEquals("completed", note(id).get("handled"));
+        assertEquals(true, note(id).get("read"));
+        conflict(() -> actions.apply(user, id, "complete"), "이미 완료했어요.");
+
+        String done = routine(Map.of()); complete(done, TODAY, true);
+        String doneNote = routineNote(done);
+        assertEquals("already", actions.apply(user, doneNote, "complete").get("result"));
+        assertEquals("completed", note(doneNote).get("handled"));
+
+        String unchecked = routine(Map.of()); complete(unchecked, TODAY, false);
+        assertEquals("completed", actions.apply(user, routineNote(unchecked), "complete").get("result"));
+        assertEquals(true, store.get(user, FeatureType.ROUTINE_COMPLETION, unchecked + "@" + TODAY).get("completed"));
+        assertEquals(2L, ((Number) store.get(user, FeatureType.ROUTINE_COMPLETION, unchecked + "@" + TODAY).get("version")).longValue());
+
+        String rest = routine(Map.of("recurrence", Map.of("frequency", "none", "exceptions", List.of(Map.of("date", TODAY, "action", "skip")))));
+        String restNote = routineNote(rest);
+        conflict(() -> actions.apply(user, restNote, "complete"), null);
+        assertNull(note(restNote).get("handled"));
+        assertTrue(store.optional(user, FeatureType.ROUTINE_COMPLETION, rest + "@" + TODAY).isEmpty());
+    }
+
+    /** 10분 뒤는 루틴 알림도 showAfter만 바꾸고 처리됨으로 만들지 않는다. */
+    @Test void snoozeWorksForRoutineNotifications() {
+        String routine = routine(Map.of());
+        String id = routineNote(routine);
+        assertEquals("snoozed", actions.apply(user, id, "snooze").get("result"));
+        assertEquals(NOW.plus(Duration.ofMinutes(10)).toString(), note(id).get("showAfter"));
+        assertNull(note(id).get("handled"));
+        assertEquals("completed", actions.apply(user, id, "complete").get("result"));
+    }
+
+    /** 어제 알림·기간 지난 알림·지운 루틴·중지/비회차 루틴·할 일 알림 skip·모르는 action은 자료를 바꾸지 않는다. */
+    @Test void routineActionsRejectStaleOrMissingTargets() {
+        String routine = routine(Map.of());
+        String yesterday = routineNote(routine, "2026-11-22", "2026-11-24T00:00:00Z");
+        for (var action : List.of("complete", "skip")) conflict(() -> actions.apply(user, yesterday, action), "오늘 회차가 아니라 처리하지 않았어요.");
+        assertNull(note(yesterday).get("handled"));
+        assertNull(routineRow(routine).get("recurrence"));
+        assertTrue(store.optional(user, FeatureType.ROUTINE_COMPLETION, routine + "@2026-11-22").isEmpty());
+
+        String expired = routineNote(routine, TODAY, NOW.toString());
+        conflict(() -> actions.apply(user, expired, "skip"), "기간이 지난 알림이라 처리하지 않았어요.");
+        assertNull(routineRow(routine).get("recurrence"));
+
+        String gone = routine(Map.of());
+        String goneNote = routineNote(gone);
+        store.delete(user, FeatureType.ROUTINE_RECORD, gone, ((Number) routineRow(gone).get("version")).longValue());
+        for (var action : List.of("complete", "skip")) assertEquals(ErrorCode.NOT_FOUND, error(() -> actions.apply(user, goneNote, action)));
+        assertNull(note(goneNote).get("handled"));
+
+        String paused = routine(Map.of("paused", true)); String pausedNote = routineNote(paused);
+        String wed = routine(Map.of("days", List.of(3))); String wedNote = routineNote(wed); // 수요일만
+        for (var target : List.of(Map.entry(paused, pausedNote), Map.entry(wed, wedNote))) for (var action : List.of("complete", "skip")) {
+            conflict(() -> actions.apply(user, target.getValue(), action), null);
+            assertNull(note(target.getValue()).get("handled"));
+            assertNull(routineRow(target.getKey()).get("recurrence"));
+            assertTrue(store.optional(user, FeatureType.ROUTINE_COMPLETION, target.getKey() + "@" + TODAY).isEmpty());
+        }
+
+        String task = note("2026-11-24T00:00:00Z", true);
+        conflict(() -> actions.apply(user, task, "skip"), "이 알림은 건너뛸 수 없어요.");
+        assertNull(note(task).get("handled"));
+        assertEquals(ErrorCode.VALIDATION_FAILED, error(() -> actions.apply(user, yesterday, "delete")));
+    }
+
+    /** "오늘"은 사용자 시간대 기준이다. 서울과 날짜가 다른 시간대에서도 그 시간대의 오늘 알림은 처리된다. */
+    @Test void routineActionUsesTheUsersToday() {
+        var entity = mock(UserEntity.class);
+        when(entity.getTimeZone()).thenReturn("America/Los_Angeles");
+        when(users.findById(user)).thenReturn(Optional.of(entity));
+        String la = "2026-11-22"; // NOW(05:00Z)는 로스앤젤레스에서 11-22 21:00이다
+        String doneRoutine = routine(Map.of()); String skipRoutine = routine(Map.of());
+        assertEquals("completed", actions.apply(user, routineNote(doneRoutine, la, "2026-11-23T08:00:00Z"), "complete").get("result"));
+        assertEquals("skipped", actions.apply(user, routineNote(skipRoutine, la, "2026-11-23T08:00:00Z"), "skip").get("result"));
+        assertEquals(List.of(Map.of("date", la, "action", "skip")), exceptions(skipRoutine));
+        String seoulDay = routineNote(routine(Map.of()), TODAY, "2026-11-24T08:00:00Z");
+        conflict(() -> actions.apply(user, seoulDay, "complete"), "오늘 회차가 아니라 처리하지 않았어요.");
+    }
+
+    /** 다른 계정의 알림 id, 또는 다른 계정의 루틴을 가리키는 알림은 NOT_FOUND이고 아무것도 쓰지 않는다. */
+    @Test void otherUsersNotificationOrRoutineIsNotFoundAndNothingIsWritten() {
+        String routine = routine(Map.of());
+        String id = routineNote(routine);
+        String stranger = UUID.randomUUID().toString();
+        for (String action : List.of("complete", "skip", "snooze")) assertEquals(ErrorCode.NOT_FOUND, error(() -> actions.apply(stranger, id, action)), action);
+        assertNull(note(id).get("handled"));
+        assertNull(routineRow(routine).get("recurrence"));
+        // 낯선 사용자의 알림이 내 루틴 id를 가리키는 경우: 낯선 사용자에게는 그 루틴이 없다
+        var other = new NotificationActions(store, tasks, schedules, new RecordService(store, idempotency, new RoutineRules(new DayPolicy(users, store, Clock.fixed(NOW, ZoneOffset.UTC)))), new DayPolicy(users, store, Clock.fixed(NOW, ZoneOffset.UTC)), Clock.fixed(NOW, ZoneOffset.UTC));
+        store.create(stranger, FeatureType.NOTIFICATION, "routine:" + routine + ":" + TODAY, new LinkedHashMap<>(Map.of("title", "x", "kind", "루틴", "link", "/routines", "read", false, "expiresAt", "2026-11-23T15:00:00Z", "action", Map.of("kind", "routine", "id", routine, "date", TODAY))));
+        for (String action : List.of("complete", "skip")) assertEquals(ErrorCode.NOT_FOUND, error(() -> other.apply(stranger, "routine:" + routine + ":" + TODAY, action)), action);
+        assertNull(store.get(stranger, FeatureType.NOTIFICATION, "routine:" + routine + ":" + TODAY).get("handled"));
+        assertNull(routineRow(routine).get("recurrence"));
+        assertTrue(store.optional(stranger, FeatureType.ROUTINE_COMPLETION, routine + "@" + TODAY).isEmpty());
+        assertTrue(store.optional(user, FeatureType.ROUTINE_COMPLETION, routine + "@" + TODAY).isEmpty());
     }
 }

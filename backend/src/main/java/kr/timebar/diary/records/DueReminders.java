@@ -5,6 +5,7 @@ import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.feature.FeatureStore;
+import kr.timebar.diary.feature.RecurrenceRule;
 import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.task.TaskEntity;
 import kr.timebar.diary.task.TaskRepository;
@@ -42,6 +43,10 @@ public class DueReminders {
 
     int generate(String user, DayPolicy.Day day, Instant now) {
         var settings = settings(user);
+        return generateDue(user, day, now, settings) + generateRoutines(user, day, now, settings);
+    }
+
+    private int generateDue(String user, DayPolicy.Day day, Instant now, Map<?,?> settings) {
         if (Boolean.FALSE.equals(settings.get("dueReminders"))) return 0;
         int leadMinutes = choice(settings.get("dueLeadMinutes"), LEAD_MINUTES, 60);
         int leadDays = choice(settings.get("applicationLeadDays"), LEAD_DAYS, defaultLeadDays(user));
@@ -79,10 +84,33 @@ public class DueReminders {
         return created;
     }
 
+    /** 오늘 회차인 루틴을 시작 reminderMinutes분 전(기본 10, 루틴마다 notify·reminderMinutes)부터 하루 끝까지 한 번만 알린다(PR-09). 설정 routineReminders가 false면 건너뛴다. */
+    private int generateRoutines(String user, DayPolicy.Day day, Instant now, Map<?,?> settings) {
+        if (Boolean.FALSE.equals(settings.get("routineReminders"))) return 0;
+        LocalDate today = day.today();
+        Instant until = day.end(today);
+        int created = 0;
+        for (var routine : store.all(user, FeatureType.ROUTINE_RECORD)) {
+            if (Boolean.FALSE.equals(routine.get("notify")) || !ScheduleService.planned(routine, today) || RecurrenceRule.skipDates(routine.get("recurrence")).contains(today)) continue;
+            String id = routine.get("id").toString();
+            LocalTime time;
+            // 시각이 비었거나 깨진 루틴 한 건이 다른 알림까지 막지 않게 그 루틴만 건너뛴다
+            try { time = LocalTime.parse(String.valueOf(routine.get("time"))); } catch (java.time.format.DateTimeParseException e) { continue; }
+            int lead = routine.get("reminderMinutes") instanceof Number n ? Math.max(0, n.intValue()) : 10;
+            Instant remindAt = today.atTime(time).atZone(day.zone()).toInstant().minus(Duration.ofMinutes(lead));
+            if (now.isBefore(remindAt) || !now.isBefore(until)) continue;
+            if (store.optional(user, FeatureType.ROUTINE_COMPLETION, id + "@" + today).map(row -> Boolean.TRUE.equals(row.get("completed"))).orElse(false)) continue;
+            created += create(user, "routine:" + id + ":" + today, "오늘 ‘" + routine.get("title") + "’ 루틴 " + time, "/routines", "루틴",
+                    Map.of("action", Map.of("kind", "routine", "id", id, "date", today.toString()), "expiresAt", until.toString()));
+        }
+        return created;
+    }
+
     /** 같은 마감에는 알림을 한 번만 만든다. ID가 같으면 저장소 유일 키로 막힌다. */
-    private int create(String user, String id, String title, String link, Map<String,Object> extra) {
+    private int create(String user, String id, String title, String link, Map<String,Object> extra) { return create(user, id, title, link, "마감", extra); }
+    private int create(String user, String id, String title, String link, String kind, Map<String,Object> extra) {
         String recordId = id.length() <= 100 ? id : id.substring(0, 100);
-        var data = new LinkedHashMap<String,Object>(Map.of("title", title.length() > 200 ? title.substring(0, 200) : title, "kind", "마감", "link", link, "read", false));
+        var data = new LinkedHashMap<String,Object>(Map.of("title", title.length() > 200 ? title.substring(0, 200) : title, "kind", kind, "link", link, "read", false));
         // action: 알림에서 바로 처리할 대상(UF-126). expiresAt이 지나면 처리하지 않는다
         data.putAll(extra);
         try {

@@ -1,16 +1,18 @@
 <script setup>
 import { tr, bodyLocale } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
+import { localDate } from '../../utils/postValidation.mjs'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import { notifications, unreadNotifications, markRead, markAllRead, removeNotification, loadNotifications, notificationState, actOnNotification } from '../../store/people'
-import { canAct, relativeLabelIn, relativeTimeIn } from '../../features/notifications/notificationClient.mjs'
+import { actionKind, canAct, handledLabel, relativeLabelIn, relativeTimeIn } from '../../features/notifications/notificationClient.mjs'
 import { session } from '../../features/auth/session.js'
 import PageActions from '../../components/PageActions.vue'
 
 /** 알림 — 헤더 우측 패널과 같은 people 스토어를 공유한다. */
 const router = useRouter()
 const query = ref('')
+const today = localDate() // 쉬는 날 되돌리기는 오늘 건너뛴 알림에만 보인다
 const filters = ref({ kind: '전체', state: '전체' })
 const FILTER_GROUPS = computed(() => [
   {
@@ -77,13 +79,29 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
         <span><b>{{ n.title }}</b><small>{{ atText(n) }}</small></span>
       </button>
       <template v-if="canAct(n)">
-        <button type="button" class="button-secondary" :aria-label="tr('{name} 할 일 완료', { name: n.title })" @click="actOnNotification(n, 'complete')">{{ tr('완료') }}</button>
-        <button type="button" class="button-text" :aria-label="tr('{name} 10분 뒤 다시 알림', { name: n.title })" @click="actOnNotification(n, 'snooze')">{{ tr('10분 뒤') }}</button>
+        <template v-if="actionKind(n) === 'routine'">
+          <button type="button" class="button-secondary" :aria-label="tr('{name} 루틴 완료', { name: n.title })" @click="actOnNotification(n, 'complete')">{{ tr('완료') }}</button>
+          <button type="button" class="button-secondary" :aria-label="tr('{name} 오늘 건너뛰기', { name: n.title })" @click="actOnNotification(n, 'skip')">{{ tr('오늘 건너뛰기') }}</button>
+          <button type="button" class="button-text" :aria-label="tr('{name} 10분 뒤 다시 알림', { name: n.title })" @click="actOnNotification(n, 'snooze')">{{ tr('10분 뒤') }}</button>
+        </template>
+        <template v-else>
+          <button type="button" class="button-secondary" :aria-label="tr('{name} 할 일 완료', { name: n.title })" @click="actOnNotification(n, 'complete')">{{ tr('완료') }}</button>
+          <button type="button" class="button-text" :aria-label="tr('{name} 10분 뒤 다시 알림', { name: n.title })" @click="actOnNotification(n, 'snooze')">{{ tr('10분 뒤') }}</button>
+        </template>
       </template>
-      <span v-else-if="n.handled" class="badge ok">{{ tr('처리됨') }}</span>
+      <!-- 처리 결과는 글자 이름표로 알린다(색만으로 알리지 않는다). 건너뜀은 완료 배지의 강조색을 쓰지 않는다 -->
+      <span v-else-if="handledLabel(n)" class="badge" :class="{ ok: n.handled !== 'skipped' }">{{ tr(handledLabel(n)) }}</span>
       <button v-if="!n.read" class="review" style="margin: 0" @click="markRead(n)">{{ tr('읽음') }}</button>
       <button class="person-info" :title="tr('삭제')" :aria-label="tr('삭제')" @click="removeNotification(n.id)">×</button>
+      <div v-if="n.handled === 'skipped' && n.action?.date === today" class="notif-undo"><RouterLink to="/routines" class="button-text" :aria-label="tr('{name} 쉬는 날 되돌리기', { name: n.title })">{{ tr('쉬는 날 되돌리기') }}</RouterLink></div>
     </div>
     <p v-if="!visible.length" class="empty-state" role="status">{{ tr('조건에 맞는 알림이 없어요. 필터를 바꿔 보세요.') }}</p>
   </section>
 </template>
+
+<style scoped>
+/* 버튼이 늘어난 좁은 화면에서 행이 넘치지 않게 줄바꿈한다. 같은 클래스를 쓰는 SidePanel은 건드리지 않는다 */
+.notif-row { flex-wrap: wrap; }
+.notif-main { flex: 1 1 auto; }
+.notif-undo { flex-basis: 100%; }
+</style>

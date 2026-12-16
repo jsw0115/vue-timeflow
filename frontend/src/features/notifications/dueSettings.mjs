@@ -14,6 +14,7 @@ export function readDueSettings(value) {
     enabled: v.dueReminders !== false,
     leadMinutes: LEAD_MINUTES.some((o) => o.value === v.dueLeadMinutes) ? v.dueLeadMinutes : 60,
     leadDays: LEAD_DAYS.some((o) => o.value === v.applicationLeadDays) ? v.applicationLeadDays : null,
+    routineEnabled: v.routineReminders !== false,
   }
 }
 
@@ -24,6 +25,7 @@ export function createDueSettings({ request }) {
     async save(next) {
       const row = await request(SETTINGS_PATH)
       const value = { ...(row?.value && typeof row.value === 'object' && !Array.isArray(row.value) ? row.value : {}), dueReminders: next.enabled, dueLeadMinutes: next.leadMinutes }
+      if (typeof next.routineEnabled === 'boolean') value.routineReminders = next.routineEnabled
       if (next.leadDays == null) delete value.applicationLeadDays
       else value.applicationLeadDays = next.leadDays
       const saved = await request(SETTINGS_PATH, { method: 'POST', body: JSON.stringify(row?.version ? { value, version: row.version } : { value }) })

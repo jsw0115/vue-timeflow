@@ -6130,7 +6130,26 @@
     "public": false,
     "responseSchema": {
       "type": "object",
-      "additionalProperties": true
+      "properties": {
+        "result": {
+          "type": "string",
+          "enum": [
+            "completed",
+            "already",
+            "snoozed",
+            "skipped"
+          ]
+        },
+        "notification": {
+          "$ref": "#/components/schemas/NOTIFICATIONResponse"
+        }
+      },
+      "required": [
+        "result",
+        "notification"
+      ],
+      "additionalProperties": false,
+      "description": "알림에서 바로 처리한다(UF-126·UF-127, PR-09). action은 complete(완료)·snooze(10분 뒤 다시 보이기)·skip(오늘 건너뛰기, 루틴 알림만)이며 그 밖은 400이다. 알림의 action.kind가 task면 할 일, routine이면 루틴(action.id·action.date)이 대상이다. result는 completed(완료함)·already(이미 끝나 있어 알림만 닫음, skip은 이미 쉬는 날)·snoozed·skipped이고, 처리한 알림은 handled(completed·skipped)·read=true가 된다. 루틴 skip은 오늘을 쉬는 날(recurrence.exceptions의 skip)로 한 번만 추가하며 지난 날짜 쉬는 날(retro) 한도를 쓰지 않고 완료 기록은 바꾸지 않는다. 이미 처리했거나 기간이 지났거나 알림 날짜가 사용자의 오늘이 아니거나 오늘 회차가 아니거나(중지·쉬는 날 포함) 이미 완료한 날을 건너뛰려 하면 409, 지운 할 일·루틴은 404이며 자료를 바꾸지 않는다. 할 일 알림에 skip은 409다."
     },
     "externalBoundary": false
   },

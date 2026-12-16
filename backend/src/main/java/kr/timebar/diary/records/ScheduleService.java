@@ -43,6 +43,22 @@ public class ScheduleService {
         if (previous.get().get("completed").equals(body.get("completed"))) return previous.get();
         return store.replace(user, FeatureType.ROUTINE_COMPLETION, key, FeatureInput.version(body), data);
     }
+    /**
+     * 알림에서 바로 완료한다(PR-09). 호출한 쪽이 알림 날짜가 사용자의 오늘인지 확인하므로 서울 고정 미래 검사는 하지 않는다.
+     * 이미 완료한 날이면 false, 완료로 바꿨으면 true. 루틴이 없으면 NOT_FOUND, 회차가 아니거나 쉬는 날이면 CONFLICT.
+     */
+    public boolean completeFromReminder(String user, String routineId, LocalDate day) {
+        var routine = store.lock(user, FeatureType.ROUTINE_RECORD, routineId);
+        if (!planned(routine, day)) throw new ApiException(ErrorCode.CONFLICT, "오늘 회차가 아니라 처리하지 않았어요.");
+        if (RecurrenceRule.skipDates(routine.get("recurrence")).contains(day)) throw new ApiException(ErrorCode.CONFLICT, "쉬는 날로 정한 날짜라 완료하지 않았어요.");
+        String key = routineId + "@" + day;
+        var previous = store.optional(user, FeatureType.ROUTINE_COMPLETION, key);
+        if (previous.isPresent() && Boolean.TRUE.equals(previous.get().get("completed"))) return false;
+        var data = Map.<String,Object>of("routineId", routineId, "date", day.toString(), "completed", true);
+        if (previous.isEmpty()) store.create(user, FeatureType.ROUTINE_COMPLETION, key, data);
+        else store.replace(user, FeatureType.ROUTINE_COMPLETION, key, ((Number) previous.get().get("version")).longValue(), data);
+        return true;
+    }
     public Map<String,Object> history(String user, String id, String from, String to) { return history(user, id, from, to, LocalDate.now(ZoneId.of("Asia/Seoul"))); }
     Map<String,Object> history(String user, String id, String from, String to, LocalDate today) {
         var routine = store.get(user, FeatureType.ROUTINE_RECORD, id); LocalDate start = FeatureInput.date(from), end = FeatureInput.date(to);
@@ -65,7 +81,7 @@ public class ScheduleService {
         return Map.of("routineId", id, "items", rows, "done", done, "total", total, "skipped", rest, "rate", total == 0 ? 0 : Math.round(100.0 * done / total), "streak", streak, "best", best);
     }
     /** 반복 규칙(없으면 요일)으로 정한 회차인지 본다. 쉬는 날 예외는 호출하는 쪽에서 따로 확인한다. */
-    private boolean planned(Map<String,Object> routine, LocalDate day) {
+    static boolean planned(Map<String,Object> routine, LocalDate day) {
         // 중지는 중지한 날부터, 지난 중지 기간은 그 기간만 뺀다(Q-20)
         if (RoutineRules.paused(routine, day) || day.isBefore(FeatureInput.date(routine.get("startDate").toString()))) return false;
         if (routine.get("recurrence") != null && !"none".equals(FeatureInput.object(routine.get("recurrence")).get("frequency"))) return !RecurrenceRule.plannedDates(routine.get("startDate").toString(), routine.get("recurrence"), day, day).isEmpty();

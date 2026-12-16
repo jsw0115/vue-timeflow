@@ -118,6 +118,14 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     return synced.onServer() ? synced.state.items.find((item) => item.id === record.id) ?? saved : saved
   }
 
+  /** 알림에서 루틴을 완료·건너뛴 뒤 한 루틴을 다시 읽는다. 목록(쉬는 날·version)과 이력(오늘 완료)은 앱을 연 뒤 한 번만 읽으므로, 다시 읽지 않으면 같은 화면에서 낡은 값으로 남는다. */
+  async function refreshRoutine(id) {
+    if (!synced.onServer()) return
+    await synced.reload()
+    const row = synced.state.items.find((item) => item.id === id)
+    if (row) await loadHistory(row)
+  }
+
   /** 로컬 자료 이전 항목. 시연 루틴은 제목·시각으로 구분한다(Q-11). 오늘 완료했으면 오늘 수행 기록도 옮긴다. */
   function migrationEntry({ label, seeds }) {
     return {
@@ -143,6 +151,7 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     update,
     toggleToday,
     loadHistory,
+    refreshRoutine,
     isBusy: (routine) => busy.has(routine?.id),
     migrationEntry,
     /** 목록과 이력을 다 불러올 때까지 기다린다(테스트용). */

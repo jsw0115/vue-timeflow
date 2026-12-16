@@ -7,7 +7,7 @@ import {
   sidePanel, closePanel, notifications, unreadNotifications, markRead, markAllRead, removeNotification, actOnNotification, notificationState,
 
 } from '../store/people'
-import { canAct, relativeLabelIn, relativeTimeIn } from '../features/notifications/notificationClient.mjs'
+import { actionKind, canAct, handledLabel, relativeLabelIn, relativeTimeIn } from '../features/notifications/notificationClient.mjs'
 
 /** 우측에서 슬라이드로 열리는 채팅·알림 패널 (화면 전환 없이 고정 영역에 표시) */
 const router = useRouter()
@@ -52,17 +52,24 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
         </div>
       </div>
       <div class="side-panel-body">
-        <div v-for="n in visibleNotifs" :key="n.id" class="notif-row" :class="{ unread: !n.read }">
+        <div v-for="n in visibleNotifs" :key="n.id" class="notif-row" :class="{ unread: !n.read, 'notif-routine': canAct(n) && actionKind(n) === 'routine' }">
           <button class="notif-main" @click="goNotif(n)">
             <span class="tag">{{ tr(n.kind) }}</span>
             <span><b>{{ n.title }}</b><small>{{ atText(n) }}</small></span>
           </button>
           <!-- 알림에서 바로 처리(UF-126). 처리 결과는 서버 알림에 남아 다른 기기에서도 처리됨으로 보인다 -->
           <span v-if="canAct(n)" class="notif-actions">
-            <button type="button" class="button-secondary" :aria-label="tr('{name} 할 일 완료', { name: n.title })" @click="actOnNotification(n, 'complete')">{{ tr('완료') }}</button>
-            <button type="button" class="button-text" :aria-label="tr('{name} 10분 뒤 다시 알림', { name: n.title })" @click="actOnNotification(n, 'snooze')">{{ tr('10분 뒤') }}</button>
+            <template v-if="actionKind(n) === 'routine'">
+              <button type="button" class="button-secondary" :aria-label="tr('{name} 루틴 완료', { name: n.title })" @click="actOnNotification(n, 'complete')">{{ tr('완료') }}</button>
+              <button type="button" class="button-secondary" :aria-label="tr('{name} 오늘 건너뛰기', { name: n.title })" @click="actOnNotification(n, 'skip')">{{ tr('오늘 건너뛰기') }}</button>
+              <button type="button" class="button-text" :aria-label="tr('{name} 10분 뒤 다시 알림', { name: n.title })" @click="actOnNotification(n, 'snooze')">{{ tr('10분 뒤') }}</button>
+            </template>
+            <template v-else>
+              <button type="button" class="button-secondary" :aria-label="tr('{name} 할 일 완료', { name: n.title })" @click="actOnNotification(n, 'complete')">{{ tr('완료') }}</button>
+              <button type="button" class="button-text" :aria-label="tr('{name} 10분 뒤 다시 알림', { name: n.title })" @click="actOnNotification(n, 'snooze')">{{ tr('10분 뒤') }}</button>
+            </template>
           </span>
-          <span v-else-if="n.handled" class="badge ok">{{ tr('처리됨') }}</span>
+          <span v-else-if="handledLabel(n)" class="badge" :class="{ ok: n.handled !== 'skipped' }">{{ tr(handledLabel(n)) }}</span>
           <button class="person-info" :title="tr('삭제')" :aria-label="tr('삭제')" @click="removeNotification(n.id)">×</button>
         </div>
         <p v-if="notificationState.message" class="input-field-help" role="status">{{ tr(notificationState.message) }}</p>
@@ -75,4 +82,7 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
 
 <style scoped>
 .notif-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); }
+/* 버튼 셋이 든 루틴 행은 제목이 한 줄 전체를 쓰고 버튼이 그 아래로 내려간다(좁은 패널에서 제목이 세로로 무너지지 않게). 할 일 행은 그대로 */
+.notif-row.notif-routine { flex-wrap: wrap; }
+.notif-row.notif-routine .notif-main { flex: 1 1 100%; }
 </style>

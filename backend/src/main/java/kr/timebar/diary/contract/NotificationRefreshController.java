@@ -19,7 +19,7 @@ public class NotificationRefreshController {
     public NotificationRefreshController(DueReminders reminders, NotificationActions actions) { this.reminders = reminders; this.actions = actions; }
     @PostMapping("/due-refresh")
     public ApiResponse<?> refresh() { return ApiResponse.ok(Map.of("created", reminders.refresh(CurrentUser.id()))); }
-    /** action: complete(할 일 완료) 또는 snooze(10분 뒤 다시 보이기). */
+    /** action: complete(할 일·루틴 완료), snooze(10분 뒤 다시 보이기), skip(루틴 알림만, 오늘을 쉬는 날로 건너뛰기). */
     @PostMapping("/{id}/actions/{action}")
     public ApiResponse<?> act(@PathVariable String id, @PathVariable String action) { return ApiResponse.ok(actions.apply(CurrentUser.id(), id, action)); }
 }
