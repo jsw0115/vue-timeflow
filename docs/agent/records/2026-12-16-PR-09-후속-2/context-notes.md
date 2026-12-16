@@ -1,10 +1,7 @@
 # 결정·근거·인수인계 메모
 
-- 현재 확인된 구현/설정: [기입]
-- 선택한 대안/이유: [기입]
-- 오탐/예외와 근거·승인 상태: [기입]
-- 다음 작업·미확인: [기입]
-- 마지막 실행 명령·종료 코드·증거 경로: [기입]
-- 완료한 체크리스트 항목과 남은 작업: [기입]
-- 중단 원인과 재개 시 첫 명령: [기입]
-- 사용자 변경과 자체 변경 구분: [기입]
+- 현재 확인된 구현/설정(2026-12-16, 소스·실행 확인): `NotificationActions.apply`에 `@Transactional(isolation = READ_COMMITTED)`가 걸려 있고(DEC-80, 시험은 애노테이션 값만 확인), `DueReminders.generateRoutines`가 `handled: skipped`인 오늘 알림을 지운 표지·만료·날짜·완료한 날을 보고 되살린다(DEC-81, `handled`·`showAfter`를 지우고 `read=false`, 저장 버전 사용). `RoutineRules`는 새로 더한 쉬는 날이 7개 이하면 날짜별 조회, 8개 이상이면 완료 기록을 한 번에 읽는다. 프런트는 400의 서버 문구를 그대로 보이고(DEC-82), `routineStore.readOne`(기존 `GET /api/routine-records/{id}`)·`needsRoutineLookup`으로 목록에 없는 루틴의 되돌리기 링크를 판단하며, 오늘 건너뛴 알림 중 되돌릴 수 있는 것이 없으면 옛 안내를 지운다. Flyway 없음.
+- 결정·근거: 사용자가 정한 것은 DEC-80·DEC-81·DEC-82 세 가지 선택뿐이다. 구현자 판단(되살림 조건 전부, 쉬는 날 검사의 7개 문턱, 400 문구를 일반 규칙으로 보임)은 설계 12에 구분해 적었다. 통제 담당의 판단: Task 1 검토의 Important(모든 완료 기록 읽기)를 "7개 이하 날짜별·초과 한 번" 절충으로 고쳤다(문턱은 임의 값). Task 3 검토에서 IMP-036 (4)의 "첫 100개만" 전제가 틀렸음이 드러났다(`routineStore`가 모든 페이지를 읽음). `readOne`은 되돌리지 않고 두었다(요청된 항목, 실패해도 링크만 숨는 코드라 되돌리는 비용이 더 큼). 문서에는 전제가 틀렸고 안전망일 뿐이라고 적고 IMP-037 (1)에 지울 후보로 올렸다.
+- 완료한 체크리스트 항목과 남은 작업: 구현 3개·검토·브라우저·MySQL 확인·문서 기록 완료. 남은 것은 최종 전체 리뷰(아직 안 함)와 그 뒤 수정, 푸시·PR·병합(요청 없음), backlog IMP-037.
+- 중단 원인과 재개 시 첫 명령: 중단 없음. 재개하면 `git status --short`와 `git log --oneline f68c8d4..HEAD`로 브랜치 `feat/pr-09-followup-2`를 확인하고, 서버를 바꿨다면 `./gradlew test --console=plain --rerun-tasks`(`backend`), `node --test --test-concurrency=1 tests/*.test.mjs`(`frontend`)를 돌려 `TimerRecordingTest` 밖의 실패가 없는지 본다. 경합 확인은 격리 MySQL을 띄우고 서울 시간대 계정으로 `node scripts/tests/skip-vs-complete-race.mjs --base=http://127.0.0.1:8080 --rounds=30`(토큰은 인자·환경변수, 문서에 적지 않음).
+- 사용자 변경과 자체 변경 구분: 추적되지 않은 `graphify-out/`·`screenshots/`는 사용자 것이라 건드리지 않았다. 자체 변경은 이 브랜치의 커밋(계획·기록, 서버, API 문서·문구, 화면, 문서)이다.

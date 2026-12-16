@@ -1,10 +1,12 @@
 # 작업 체크리스트
 
-- [ ] 실제 소스·변경 상태 확인
-- [ ] 구현 계획·영향 분석
-- [ ] 최소 변경 구현
-- [ ] 관련 SW 49·웹 28·OWASP 체크
-- [ ] UI라면 KWCAG 2.2 확인
-- [ ] 테스트/실제 증빙 기록
-- [ ] 기존 사용자 변경 보존 확인, 자체 검증 변경만 의미 단위 커밋 또는 환경 제한 기록
-- [ ] 중단·재개를 위한 마지막 결과와 다음 작업 기록
+- [x] 실제 소스·변경 상태 확인(시작 시 main `f68c8d4`, 추적 안 되는 `graphify-out/`·`screenshots/`만 있음)
+- [x] 작업 1 서버(`a8ffb0f`·`045c43a`): DEC-80 READ_COMMITTED, DEC-81 되살리기, 쉬는 날 검사 조회 묶기(7개 이하 날짜별·8개 이상 한 번), 경합 스크립트. 검토 APPROVED(수정 1회차 뒤 재검토 APPROVED)
+- [x] 작업 2 API 문서·한도 문구(`0a362f8`): `operationNotes`, 루틴 저장 400, 알림 삭제 설명, `actionErrorText`의 400 문구. 검토 APPROVED
+- [x] 작업 3 화면(`52796ad`): `readOne`·`needsRoutineLookup`, 옛 안내 지우기, 낡은 행 배지 정렬. 검토 APPROVED
+- [x] 실제 MySQL·브라우저 확인 M1~M8(경합 스크립트는 수정본 틈 0, 한 줄을 지운 판은 30/30 틈)
+- [x] 문서 갱신: 설계 12 DEC-80~DEC-82(v2.9), dev-docs 01(v1.92)·07(v1.132, RUN-313)·09(v1.79)·10(v1.96)·README(v1.125), backlog IMP-036·IMP-035 고침 표시와 IMP-037 등록
+- [x] `python3 scripts/docs/verify_documentation.py`·`python3 -B scripts/verify_agent_kit.py` 종료 코드 0(verification.md)
+- [ ] 최종 전체 리뷰와 그 재검토: 아직 안 함(컨트롤러가 뒤에 이 줄과 07 RUN-313을 고친다)
+- [ ] 푸시·PR·병합(요청 없음, 하지 않음)
+- [ ] backlog IMP-037 항목 처리(남음)
