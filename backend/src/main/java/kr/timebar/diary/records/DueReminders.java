@@ -93,11 +93,13 @@ public class DueReminders {
         for (var routine : store.all(user, FeatureType.ROUTINE_RECORD)) {
             if (Boolean.FALSE.equals(routine.get("notify")) || !ScheduleService.planned(routine, today) || RecurrenceRule.skipDates(routine.get("recurrence")).contains(today)) continue;
             String id = routine.get("id").toString();
-            if (store.optional(user, FeatureType.ROUTINE_COMPLETION, id + "@" + today).map(row -> Boolean.TRUE.equals(row.get("completed"))).orElse(false)) continue;
-            LocalTime time = LocalTime.parse(routine.get("time").toString());
+            LocalTime time;
+            // 시각이 비었거나 깨진 루틴 한 건이 다른 알림까지 막지 않게 그 루틴만 건너뛴다
+            try { time = LocalTime.parse(String.valueOf(routine.get("time"))); } catch (java.time.format.DateTimeParseException e) { continue; }
             int lead = routine.get("reminderMinutes") instanceof Number n ? Math.max(0, n.intValue()) : 10;
             Instant remindAt = today.atTime(time).atZone(day.zone()).toInstant().minus(Duration.ofMinutes(lead));
             if (now.isBefore(remindAt) || !now.isBefore(until)) continue;
+            if (store.optional(user, FeatureType.ROUTINE_COMPLETION, id + "@" + today).map(row -> Boolean.TRUE.equals(row.get("completed"))).orElse(false)) continue;
             created += create(user, "routine:" + id + ":" + today, "오늘 ‘" + routine.get("title") + "’ 루틴 " + time, "/routines", "루틴",
                     Map.of("action", Map.of("kind", "routine", "id", id, "date", today.toString()), "expiresAt", until.toString()));
         }

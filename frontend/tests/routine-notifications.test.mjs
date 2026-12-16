@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { actionErrorText, actionKind, canAct, createNotificationClient, handledLabel } from '../src/features/notifications/notificationClient.mjs'
 import { createDueSettings, readDueSettings } from '../src/features/notifications/dueSettings.mjs'
+import { createRoutineStore } from '../src/features/records/routineStore.mjs'
+import { ref } from 'vue'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const now = Date.parse('2026-12-16T05:00:00Z')
@@ -83,7 +85,8 @@ test('알림함 행: 루틴은 버튼 셋(완료·오늘 건너뛰기·10분 뒤
   assert.ok(view.includes('handledLabel(n)') && view.includes('class="badge"'))
   assert.ok(/ok:\s*n\.handled !== 'skipped'/.test(view))
   // 건너뛴 알림은 루틴 화면(쉬는 날 되돌리기)으로 안내한다
-  assert.ok(view.includes("n.handled === 'skipped'") && view.includes("tr('쉬는 날 되돌리기')") && view.includes("router.push('/routines')"))
+  assert.ok(view.includes("n.handled === 'skipped' && n.action?.date === today") && view.includes("tr('쉬는 날 되돌리기')"))
+  assert.ok(/<RouterLink to="\/routines" class="button-text" :aria-label="tr\('\{name\} 쉬는 날 되돌리기', \{ name: n\.title \}\)"/.test(view))
 })
 
 test('설정: 루틴 알림 스위치와 채널 안내, 로그인했을 때만 보인다', () => {
@@ -114,4 +117,36 @@ test('SidePanel: 처리 가능한 루틴 행은 좁은 폭에서 제목 아래�
   const style = panel.slice(panel.indexOf('<style scoped>'))
   assert.ok(/\.notif-row\.notif-routine\s*\{[^}]*flex-wrap:\s*wrap/.test(style))
   assert.ok(/\.notif-row\.notif-routine \.notif-main\s*\{[^}]*flex:\s*1 1 100%/.test(style))
+})
+
+test('알림에서 루틴을 처리한 뒤 refreshRoutine이 목록과 그 루틴의 이력(오늘 완료)을 다시 읽는다', async () => {
+  const TODAY = '2026-12-16'
+  let server = { id: 'r1', version: 1, title: '물', time: '08:00', days: [0, 1, 2, 3, 4, 5, 6], recurrence: null }, completedToday = false
+  const request = async (path) => {
+    if (path.includes('/history')) return { routineId: 'r1', items: [{ date: TODAY, completed: completedToday, status: completedToday ? 'done' : 'pending', version: completedToday ? 1 : 0 }], streak: completedToday ? 1 : 0, best: 1 }
+    return { items: [{ ...server }], page: 0, size: 100, total: 1 }
+  }
+  const store = createRoutineStore({ local: ref([]), request, owner: () => 'U1', today: () => TODAY })
+  await store.whenSettled()
+  assert.equal(store.list.value[0].recurrence, null)
+  assert.equal(store.list.value[0].done, false)
+  // 서버에서 알림으로 건너뛰기(쉬는 날 추가, version 올림)와 완료가 일어난 상황
+  server = { ...server, version: 2, recurrence: { frequency: 'none', exceptions: [{ date: TODAY, action: 'skip' }] } }; completedToday = true
+  await store.refreshRoutine('r1')
+  const row = store.list.value[0]
+  assert.equal(row.version, 2)
+  assert.deepEqual(row.recurrence.exceptions, [{ date: TODAY, action: 'skip' }])
+  assert.equal(row.done, true)
+  store.stop()
+})
+
+test('actOnNotification: 루틴 알림을 완료·건너뜀·이미 처리로 끝내면 루틴 저장소를 다시 읽는다(snooze는 제외)', () => {
+  const people = read('../src/store/people.js')
+  assert.ok(/import \{ routineStore \} from '\.\/appState'/.test(people))
+  assert.ok(/routine && result\.result !== 'snoozed'[\s\S]*routineStore\.refreshRoutine\(n\.action\.id\)/.test(people))
+})
+
+test('새 서버 안내 문구는 모두 영어 사전에 있다', async () => {
+  const { EN } = await import('../src/features/i18n/dictionary.mjs')
+  for (const ko of ['이미 건너뛰었어요.', '이 알림은 건너뛸 수 없어요.', '오늘 회차가 아니라 처리하지 않았어요.', '쉬는 날로 정한 날짜라 완료하지 않았어요.', '이미 완료했어요.', '{name} 쉬는 날 되돌리기']) assert.ok(EN[ko], ko)
 })

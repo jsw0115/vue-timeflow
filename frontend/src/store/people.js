@@ -3,6 +3,7 @@ import { session } from '../features/auth/session.js'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { actionErrorText, createNotificationClient, fromServer, isVisible } from '../features/notifications/notificationClient.mjs'
 import { contacts, isBlocked, toggleBlock, groups } from './contacts'
+import { routineStore } from './appState'
 
 /**
  * 사용자 프로필 · 채팅 · 알림 공용 스토어.
@@ -114,6 +115,8 @@ export async function actOnNotification(n, action) {
     const next = fromServer(result.notification)
     serverNotifications.value = serverNotifications.value.map((row) => (row.id === n.id ? next : row))
     const routine = n.action?.kind === 'routine'
+    // 서버가 루틴을 바꿨으면(완료·쉬는 날 추가) 같은 화면의 루틴 목록·이력을 다시 읽는다
+    if (routine && result.result !== 'snoozed') await routineStore.refreshRoutine(n.action.id)
     notificationState.message = result.result === 'skipped' ? '오늘은 건너뛰었어요. 루틴 화면의 쉬는 날 목록에서 되돌릴 수 있어요.'
       : result.result === 'already' ? (routine ? '이미 처리된 루틴이었어요. 알림을 처리됨으로 바꿨어요.' : '이미 완료된 할 일이었어요. 알림을 처리됨으로 바꿨어요.')
       : result.result === 'snoozed' ? '10분 뒤에 다시 알려 드릴게요.' : routine ? '루틴을 완료했어요.' : '할 일을 완료했어요.'

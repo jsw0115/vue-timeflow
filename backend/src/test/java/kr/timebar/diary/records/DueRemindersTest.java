@@ -156,5 +156,26 @@ class DueRemindersTest {
         run("2026-11-23T19:00");
         assertEquals(List.of("루틴", "마감"), kinds(), "reminderMinutes 0: 시작 시각부터");
     }
+    /** 시각이 비었거나 깨진 루틴 한 건이 나머지 알림을 막지 않는다. 할 일 알림도 그대로 만들어진다(순서와 상관없이). */
+    @Test void aRoutineWithABadTimeIsSkippedAndTheRestStillGetAlerts() {
+        when(tasks.findByUserIdAndDeletedAtIsNullOrderByDueAscCreatedAtAsc(user)).thenReturn(List.of(task("오늘 일", "2026-11-23", null)));
+        for (String bad : new String[] { "", "abc", null }) for (boolean badFirst : new boolean[] { true, false }) {
+            clearAll();
+            var badExtra = new HashMap<String, Object>(); badExtra.put("time", bad);
+            if (badFirst) store.create(user, FeatureType.ROUTINE_RECORD, new HashMap<>(Map.of("title", "깨진", "startDate", "2026-11-01", "days", EVERY_DAY, "goal", Map.of("count", 1, "unit", "회"))) {{ if (bad != null) put("time", bad); }});
+            var good = routine("정상", Map.of());
+            if (!badFirst) store.create(user, FeatureType.ROUTINE_RECORD, new HashMap<>(Map.of("title", "깨진", "startDate", "2026-11-01", "days", EVERY_DAY, "goal", Map.of("count", 1, "unit", "회"))) {{ if (bad != null) put("time", bad); }});
+            assertEquals(2, run("2026-11-23T19:00"), "bad=" + bad + " badFirst=" + badFirst);
+            assertEquals(List.of("루틴", "마감"), kinds());
+            assertEquals("routine:" + good.get("id") + ":2026-11-23", notes().stream().filter(n -> "루틴".equals(n.get("kind"))).findFirst().orElseThrow().get("id"));
+        }
+    }
+
+    /** 오늘 알릴 시각 밖인 루틴은 완료 기록을 읽지 않는다(동작은 그대로). */
+    @Test void routineOutsideTheWindowIsNotLookedUpForCompletion() {
+        routine("저녁", Map.of());
+        assertEquals(0, run("2026-11-23T10:00"));
+    }
+
     private List<String> kinds() { return notes().stream().map(n -> n.get("kind").toString()).sorted().toList(); }
 }

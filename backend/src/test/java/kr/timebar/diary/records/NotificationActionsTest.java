@@ -276,4 +276,22 @@ class NotificationActionsTest {
         String seoulDay = routineNote(routine(Map.of()), TODAY, "2026-11-24T08:00:00Z");
         conflict(() -> actions.apply(user, seoulDay, "complete"), "오늘 회차가 아니라 처리하지 않았어요.");
     }
+
+    /** 다른 계정의 알림 id, 또는 다른 계정의 루틴을 가리키는 알림은 NOT_FOUND이고 아무것도 쓰지 않는다. */
+    @Test void otherUsersNotificationOrRoutineIsNotFoundAndNothingIsWritten() {
+        String routine = routine(Map.of());
+        String id = routineNote(routine);
+        String stranger = UUID.randomUUID().toString();
+        for (String action : List.of("complete", "skip", "snooze")) assertEquals(ErrorCode.NOT_FOUND, error(() -> actions.apply(stranger, id, action)), action);
+        assertNull(note(id).get("handled"));
+        assertNull(routineRow(routine).get("recurrence"));
+        // 낯선 사용자의 알림이 내 루틴 id를 가리키는 경우: 낯선 사용자에게는 그 루틴이 없다
+        var other = new NotificationActions(store, tasks, schedules, new RecordService(store, idempotency, new RoutineRules(new DayPolicy(users, store, Clock.fixed(NOW, ZoneOffset.UTC)))), new DayPolicy(users, store, Clock.fixed(NOW, ZoneOffset.UTC)), Clock.fixed(NOW, ZoneOffset.UTC));
+        store.create(stranger, FeatureType.NOTIFICATION, "routine:" + routine + ":" + TODAY, new LinkedHashMap<>(Map.of("title", "x", "kind", "루틴", "link", "/routines", "read", false, "expiresAt", "2026-11-23T15:00:00Z", "action", Map.of("kind", "routine", "id", routine, "date", TODAY))));
+        for (String action : List.of("complete", "skip")) assertEquals(ErrorCode.NOT_FOUND, error(() -> other.apply(stranger, "routine:" + routine + ":" + TODAY, action)), action);
+        assertNull(store.get(stranger, FeatureType.NOTIFICATION, "routine:" + routine + ":" + TODAY).get("handled"));
+        assertNull(routineRow(routine).get("recurrence"));
+        assertTrue(store.optional(stranger, FeatureType.ROUTINE_COMPLETION, routine + "@" + TODAY).isEmpty());
+        assertTrue(store.optional(user, FeatureType.ROUTINE_COMPLETION, routine + "@" + TODAY).isEmpty());
+    }
 }
