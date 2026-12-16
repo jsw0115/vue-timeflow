@@ -19,7 +19,7 @@
 | `backend`: `./gradlew test --console=plain` (`7036f29`) | 실패 | 471개 중 1개 실패(같은 `TimerRecordingTest`뿐) | REVIEW(IMP-035 (16)) |
 | `frontend`: `node --test --test-concurrency=1 tests/*.test.mjs`·`npm run build:web`·`node scripts/frontend-api-contract.mjs --check` (`7036f29`) | 0 / 0 / 0 | 662/662, 빌드 성공, 349 작업·229 스키마(`docs/api` 변경 없음) | PASS |
 | `.`: `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh` (통제 담당, `bec1e76`, 최종 리뷰 수정 전) | 0 | backend 468개 통과(알려진 간헐 실패가 그 실행에서 실패하지 않았을 뿐 고쳐졌다는 증거 아님), frontend 662/662, build·`--check`·문서 검사 두 개 종료 코드 0 | PASS(그 시점) |
-| `.`: 수정 뒤 `verify.sh` 재실행 | NOT_RUN | 아직 안 함(컨트롤러가 이어서 한다) | NOT_RUN |
+| `.`: 수정 뒤 `verify.sh` 재실행(b31d88d·7036f29 포함, 문서 커밋 전) | 0 | 백엔드 `--rerun-tasks` 471개 PASS(이번에는 `TimerRecordingTest`도 통과, 고쳐졌다는 뜻 아님), 프런트 662/662, `build:web`·API 계약 `--check`·문서·지침 검사 종료 코드 0 | PASS |
 | `.`: `python3 scripts/docs/verify_documentation.py` (문서 수정 뒤) | 0 | `"errors": []` | PASS |
 | `.`: `python3 -B scripts/verify_agent_kit.py` (문서 수정 뒤) | 0 | 스킬 11종·필수 문서·로컬 링크·49/28/33 항목 확인 | PASS |
 
@@ -32,4 +32,4 @@
 - SW 49·웹 28·OWASP 나머지 항목: 점검하지 않았다(N/A 판정이 아니라 NOT_RUN).
 - 웹 접근성(KWCAG 해당 항목만): 낡음·건너뜀은 색이 아니라 글자 배지(영어 포함)로 알리고, "쉬는 날 되돌리기"는 실제 `<a href="/routines">`(RouterLink, aria-label에 알림 제목)이며 버튼이 아니다. 한도 문구는 안내 영역의 글자로 보이고 처리 버튼이 남는다. 폭 1440·768·390에서 문서 가로 넘침 없음(실측). 키보드 순서와 포커스 윤곽은 PR-09 본 작업(07 RUN-311)에서 잰 값에서 달라지지 않았고 이번에는 다시 재지 않았다. 화면 낭독기, 200% 확대, 폭 320px, Chrome 외 브라우저·실기기는 NOT_RUN이다. KWCAG 전체 통과가 아니다.
 - 오탐 제외: 없음.
-- 남은 위험과 승인 필요: 푸시·이메일·카카오톡 발송과 채널 선택은 만들지 않았다(DEC-77). 두 트랜잭션을 겹친 Java 시험이 없고 MySQL 스크립트가 자동 시험이 아니다, `TimerRecordingTest` 간헐 실패(REVIEW, 원인 미확인), `readOne`·`needsRoutineLookup`은 안전망일 뿐이며 IMP-036 (4)의 "첫 100개만" 전제는 틀렸다(IMP-037 (1)), 되살린 알림이 헤더 종 아이콘 수에 반영되는지는 NOT_RUN. 최종 리뷰 수정의 범위 재검토와 수정 뒤 전체 검증 스크립트 재실행은 아직 안 함(컨트롤러가 이어서 한다). 되살림 재조회 직후의 쉬는 날 재추가라는 좁은 틈은 남았다(IMP-037 (11)). 나머지는 backlog IMP-037. 푸시·PR·병합·배포는 요청이 없어 하지 않았다.
+- 남은 위험과 승인 필요: 푸시·이메일·카카오톡 발송과 채널 선택은 만들지 않았다(DEC-77). 두 트랜잭션을 겹친 Java 시험이 없고 MySQL 스크립트가 자동 시험이 아니다, `TimerRecordingTest` 간헐 실패(REVIEW, 원인 미확인), `readOne`·`needsRoutineLookup`은 안전망일 뿐이며 IMP-036 (4)의 "첫 100개만" 전제는 틀렸다(IMP-037 (1)), 되살린 알림이 헤더 종 아이콘 수에 반영되는지는 NOT_RUN. 최종 리뷰 수정의 범위 재검토는 APPROVED(Critical·Important 없음)이고 수정 뒤 전체 검증 스크립트 재실행은 종료 코드 0(백엔드 471개 PASS, 프런트 662/662, 빌드·API 계약·문서·지침 검사 종료 코드 0). 되살림 재조회 직후의 쉬는 날 재추가라는 좁은 틈은 남았다(IMP-037 (11)). 나머지는 backlog IMP-037. 푸시·PR·병합·배포는 요청이 없어 하지 않았다.

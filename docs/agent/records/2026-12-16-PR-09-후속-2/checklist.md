@@ -9,7 +9,7 @@
 - [x] `python3 scripts/docs/verify_documentation.py`·`python3 -B scripts/verify_agent_kit.py` 종료 코드 0(verification.md)
 - [x] 최종 전체 리뷰(`f68c8d4..bec1e76`, opus, 2026-12-16): Critical 0, Important 2, Minor 여러 건, 판정 "수정 후 병합 가능"
 - [x] 최종 리뷰 수정: `b31d88d`(되살리기 직전 재조회, 경합 스크립트 보강), `7036f29`(틀린 "첫 100개" 주석·시험 제목, 생성기 공백)
-- [ ] 최종 리뷰 수정의 범위 재검토: 아직 안 함
-- [ ] 수정 뒤 전체 검증 스크립트(`verify.sh`) 재실행: 아직 안 함(컨트롤러가 이어서 한다)
+- [x] 최종 리뷰 수정의 범위 재검토: APPROVED(Critical·Important 없음)
+- [x] 수정 뒤 전체 검증 스크립트(`verify.sh`) 재실행: 종료 코드 0(백엔드 471개 PASS, 프런트 662/662, 빌드·API 계약·문서·지침 검사 종료 코드 0)
 - [ ] 푸시·PR·병합(요청 없음, 하지 않음)
 - [ ] backlog IMP-037 항목 처리(남음)
