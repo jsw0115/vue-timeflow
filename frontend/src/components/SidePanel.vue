@@ -52,7 +52,7 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
         </div>
       </div>
       <div class="side-panel-body">
-        <div v-for="n in visibleNotifs" :key="n.id" class="notif-row" :class="{ unread: !n.read, 'notif-routine': canAct(n) && actionKind(n) === 'routine' }">
+        <div v-for="n in visibleNotifs" :key="n.id" class="notif-row" :class="{ unread: !n.read, 'notif-routine': canAct(n) && actionKind(n) === 'routine', 'notif-stale': isActionStale(n) && !n.handled }">
           <button class="notif-main" @click="goNotif(n)">
             <span class="tag">{{ tr(n.kind) }}</span>
             <span><b>{{ n.title }}</b><small>{{ atText(n) }}</small></span>
@@ -86,4 +86,7 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
 /* 버튼 셋이 든 루틴 행은 제목이 16rem보다 좁아질 때만 버튼이 아래로 내려간다(좁은 패널에서 제목이 세로로 무너지지 않게, 넓은 패널은 한 줄). 할 일·처리 불가 행은 그대로 */
 .notif-row.notif-routine { flex-wrap: wrap; }
 .notif-row.notif-routine .notif-main { flex: 1 1 16rem; }
+/* 409로 처리 버튼이 사라진 행도 같다. 긴 글자 배지가 제목 옆에 끼어 제목이 세로로 무너지지 않게 좁은 폭에서는 배지가 제목 아래로 내려간다 */
+.notif-row.notif-stale { flex-wrap: wrap; }
+.notif-row.notif-stale .notif-main { flex: 1 1 16rem; }
 </style>

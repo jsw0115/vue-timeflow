@@ -150,6 +150,10 @@ test('SidePanel: 처리 가능한 루틴 행은 좁은 폭에서 제목 아래�
   // 제목은 16rem 밑으로 줄 때만 버튼과 다른 줄이 된다(넓은 패널에서는 한 줄). 할 일·처리 불가 행은 notif-routine이 없어 그대로다
   assert.ok(/\.notif-row\.notif-routine \.notif-main\s*\{[^}]*flex:\s*1 1 16rem\s*;/.test(style))
   assert.ok(!/flex:\s*1 1 100%/.test(style))
+  // 409로 버튼이 사라진 행(긴 글자 배지)도 같은 규칙: 제목이 세로로 무너지지 않는다
+  assert.ok(/:class="\{[^}]*'notif-stale': isActionStale\(n\) && !n\.handled/.test(panel))
+  assert.ok(/\.notif-row\.notif-stale\s*\{[^}]*flex-wrap:\s*wrap/.test(style))
+  assert.ok(/\.notif-row\.notif-stale \.notif-main\s*\{[^}]*flex:\s*1 1 16rem\s*;/.test(style))
 })
 
 test('알림에서 루틴을 처리한 뒤 refreshRoutine이 목록과 그 루틴의 이력(오늘 완료)을 다시 읽는다', async () => {
