@@ -70,7 +70,7 @@ test('UF-126·UF-127: 바로 처리 버튼은 처리 전·기간 안의 할 일 
     const view = read(file)
     assert.match(view, /actOnNotification\(n, 'complete'\)/, file)
     assert.match(view, /actOnNotification\(n, 'snooze'\)/, file)
-    // 알림함은 처리 이름표를 handledLabel(처리됨·건너뜀)로 만든다(PR-09)
-    assert.match(view, file.endsWith('NotificationsView.vue') ? /handledLabel\(n\)/ : /처리됨/, file)
+    // 알림함·헤더 패널은 처리 이름표를 handledLabel(처리됨·건너뜀)로 만든다(PR-09)
+    assert.match(view, /handledLabel\(n\)/, file)
   }
 })

@@ -52,7 +52,7 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
         </div>
       </div>
       <div class="side-panel-body">
-        <div v-for="n in visibleNotifs" :key="n.id" class="notif-row" :class="{ unread: !n.read }">
+        <div v-for="n in visibleNotifs" :key="n.id" class="notif-row" :class="{ unread: !n.read, 'notif-routine': canAct(n) && actionKind(n) === 'routine' }">
           <button class="notif-main" @click="goNotif(n)">
             <span class="tag">{{ tr(n.kind) }}</span>
             <span><b>{{ n.title }}</b><small>{{ atText(n) }}</small></span>
@@ -82,4 +82,7 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
 
 <style scoped>
 .notif-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); }
+/* 버튼 셋이 든 루틴 행은 제목이 한 줄 전체를 쓰고 버튼이 그 아래로 내려간다(좁은 패널에서 제목이 세로로 무너지지 않게). 할 일 행은 그대로 */
+.notif-row.notif-routine { flex-wrap: wrap; }
+.notif-row.notif-routine .notif-main { flex: 1 1 100%; }
 </style>

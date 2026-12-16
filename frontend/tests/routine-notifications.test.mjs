@@ -107,3 +107,11 @@ test('헤더 알림 패널(SidePanel): 루틴은 버튼 셋, 할 일은 기존 �
   for (const s of ["tr('{name} 루틴 완료', { name: n.title })", "tr('{name} 오늘 건너뛰기', { name: n.title })", "tr('오늘 건너뛰기')", "actOnNotification(n, 'skip')", "tr('{name} 할 일 완료', { name: n.title })", "tr('{name} 10분 뒤 다시 알림', { name: n.title })"]) assert.ok(panel.includes(s), s)
   assert.ok(panel.includes('handledLabel(n)') && /ok:\s*n\.handled !== 'skipped'/.test(panel))
 })
+
+test('SidePanel: 처리 가능한 루틴 행은 좁은 폭에서 제목 아래로 버튼이 줄바꿈한다', () => {
+  const panel = read('../src/components/SidePanel.vue')
+  assert.ok(/:class="\{[^}]*'notif-routine': canAct\(n\) && actionKind\(n\) === 'routine'/.test(panel))
+  const style = panel.slice(panel.indexOf('<style scoped>'))
+  assert.ok(/\.notif-row\.notif-routine\s*\{[^}]*flex-wrap:\s*wrap/.test(style))
+  assert.ok(/\.notif-row\.notif-routine \.notif-main\s*\{[^}]*flex:\s*1 1 100%/.test(style))
+})
