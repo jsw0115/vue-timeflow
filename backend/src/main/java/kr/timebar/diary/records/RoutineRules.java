@@ -29,9 +29,22 @@ public class RoutineRules {
     private void refuseCompletedRestDays(String user, Map<String,Object> previous, Map<String,Object> data) {
         var added = new TreeSet<>(RecurrenceRule.skipDates(data.get("recurrence")));
         added.removeAll(RecurrenceRule.skipDates(previous.get("recurrence")));
-        for (LocalDate day : added)
-            if (store.optional(user, FeatureType.ROUTINE_COMPLETION, previous.get("id") + "@" + day).map(log -> Boolean.TRUE.equals(log.get("completed"))).orElse(false))
-                FeatureInput.fail("이미 완료한 날은 쉬는 날로 정할 수 없어요.");
+        if (added.isEmpty()) return;
+        // 적게 더하면 날짜별로 조회하고(완료 기록이 많은 계정에서 전체를 읽지 않는다), 많이 더하면 한 번에 읽어 routineId@날짜 키로 맞춰 본다
+        Set<String> done = added.size() > PER_DATE_LOOKUPS ? completedKeys(user) : null;
+        for (LocalDate day : added) {
+            String key = previous.get("id") + "@" + day;
+            boolean completed = done != null ? done.contains(key) : store.optional(user, FeatureType.ROUTINE_COMPLETION, key).map(log -> Boolean.TRUE.equals(log.get("completed"))).orElse(false);
+            if (completed) FeatureInput.fail("이미 완료한 날은 쉬는 날로 정할 수 없어요.");
+        }
+    }
+
+    /** 새 쉬는 날이 이 개수 이하면 완료 기록을 날짜별로 조회한다. */
+    static final int PER_DATE_LOOKUPS = 7;
+    private Set<String> completedKeys(String user) {
+        var keys = new HashSet<String>();
+        for (var log : store.all(user, FeatureType.ROUTINE_COMPLETION)) if (Boolean.TRUE.equals(log.get("completed"))) keys.add(String.valueOf(log.get("id")));
+        return keys;
     }
 
     static Map<String,Object> prepare(Map<String,Object> previous, Map<String,Object> data, LocalDate today) {

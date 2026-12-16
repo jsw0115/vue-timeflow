@@ -91,8 +91,17 @@ export const canUndoSkip = (n, routines, today) => {
   return skipDates(routine?.recurrence).has(n.action.date)
 }
 
+/** 되돌리기 링크를 판단하려고 루틴 한 건을 따로 읽어야 하는지: 오늘 건너뛴 알림인데 읽어 둔 루틴 목록에 그 루틴이 없을 때만(지워진 루틴이거나 목록을 읽은 뒤 다른 탭에서 만든 루틴). */
+export const needsRoutineLookup = (n, routines, today) => (
+  n?.handled === 'skipped' && n.action?.date === today && n.action.id != null
+  && !(routines ?? []).some((r) => String(r.id) === String(n.action.id))
+)
+/** 건너뜀 안내("오늘은 건너뛰었어요…")를 지울지: 그 안내가 떠 있고 되돌릴 알림이 더는 없을 때만. 다른 안내(409·오류 등)는 그대로 둔다. */
+export const shouldClearSkipNotice = (message, stillUndoable) => message === actionNotice('skipped') && !stillUndoable
+
 export function actionErrorText(error, n) {
   if (error?.status === 409) return error.message || '이미 처리했거나 기간이 지난 알림이에요.'
+  if (error?.status === 400 && error.message) return error.message
   if (error?.status === 404) return actionKind(n ?? {}) === 'routine' ? '루틴이 지워져 처리하지 않았어요.' : '할 일이 지워져 처리하지 않았어요.'
   if (error?.status == null || error.status === 0) return '서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
   return '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.'

@@ -320,4 +320,11 @@ class NotificationActionsTest {
         assertNull(note(yesterday).get("showAfter"));
         assertNull(note(yesterday).get("handled"));
     }
+
+    /** 루틴 행 잠금을 기다리는 사이 커밋된 완료를 이어지는 읽기가 보도록 apply는 READ_COMMITTED로 돈다(DEC-80). 서비스를 new로 만드는 시험이라 애노테이션으로 확인하고, 실제 MySQL 확인은 scripts/tests/skip-vs-complete-race.mjs로 한다. */
+    @Test void applyReadsCommittedSoItSeesCompletionsCommittedWhileWaitingOnTheLock() throws Exception {
+        var tx = NotificationActions.class.getMethod("apply", String.class, String.class, String.class).getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        assertNotNull(tx);
+        assertEquals(org.springframework.transaction.annotation.Isolation.READ_COMMITTED, tx.isolation());
+    }
 }

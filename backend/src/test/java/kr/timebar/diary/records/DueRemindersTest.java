@@ -258,5 +258,130 @@ class DueRemindersTest {
         assertEquals(1, notes().size());
     }
 
+    // ---- 쉬는 날을 풀면 건너뛴 알림을 되살린다(PR-09 후속 2, DEC-81) ----
+    private static final Map<String, Object> SKIP_TODAY = Map.of("frequency", "daily", "interval", 1, "endMode", "never", "exceptions", List.of(Map.of("date", "2026-11-23", "action", "skip")));
+    private static final Map<String, Object> NO_EXCEPTIONS = Map.of("frequency", "daily", "interval", 1, "endMode", "never");
+    private Map<String, Object> setRecurrence(Map<String, Object> routine, Map<String, Object> rule) {
+        var body = new HashMap<String, Object>(); for (String f : FeatureType.ROUTINE_RECORD.fields()) if (routine.get(f) != null) body.put(f, routine.get(f));
+        body.put("recurrence", rule);
+        return store.replace(user, FeatureType.ROUTINE_RECORD, routine.get("id").toString(), ((Number) routine.get("version")).longValue(), body);
+    }
+    /** 알림이 만들어진 상태에서 오늘을 쉬는 날로 하고 알림을 건너뜀 처리한 상태를 만든다. 루틴(최신 버전)을 돌려준다. */
+    private Map<String, Object> skippedToday(String handled) {
+        var saved = routine("스트레칭", Map.of("recurrence", NO_EXCEPTIONS));
+        assertEquals(1, run("2026-11-23T18:50"));
+        var rest = setRecurrence(saved, SKIP_TODAY);
+        var note = notes().get(0); var data = new LinkedHashMap<String, Object>(FeatureStore.payload(note));
+        data.put("handled", handled); data.put("read", true); data.put("showAfter", "2026-11-23T10:00:00Z");
+        store.replace(user, FeatureType.NOTIFICATION, note.get("id").toString(), ((Number) note.get("version")).longValue(), data);
+        assertEquals(0, run("2026-11-23T19:00"), "쉬는 날인 동안은 그대로");
+        assertEquals(handled, notes().get(0).get("handled"));
+        return rest;
+    }
+
+    /** 쉬는 날을 풀고 새로고침하면 건너뛴 알림의 처리 표시가 사라지고 안 읽음으로 돌아오며, 새로 만든 것으로 세지 않는다. */
+    @Test void skippedAlertComesBackWhenTheRestDayIsReleased() {
+        var rest = skippedToday("skipped");
+        setRecurrence(rest, NO_EXCEPTIONS);
+        assertEquals(0, run("2026-11-23T19:05"), "되살린 알림은 만든 수에 세지 않는다");
+        var note = notes().get(0);
+        assertFalse(note.containsKey("handled"));
+        assertFalse(note.containsKey("showAfter"));
+        assertEquals(false, note.get("read"));
+        assertEquals(1, notes().size());
+        assertEquals(0, run("2026-11-23T19:11"));
+        assertEquals(note.get("version"), notes().get(0).get("version"), "되살린 뒤에는 다시 쓰지 않는다");
+    }
+
+    /** 사용자가 지운 알림(지운 표지가 있는 경우)은 쉬는 날을 풀어도 되살리지 않는다. */
+    @Test void dismissedSkippedAlertStaysGone() {
+        var rest = skippedToday("skipped");
+        String noteId = notes().get(0).get("id").toString();
+        store.create(user, FeatureType.DISMISSED_REMINDER, noteId, Map.of("removeAfter", "2026-11-30T00:00:00Z"));
+        setRecurrence(rest, NO_EXCEPTIONS);
+        assertEquals(0, run("2026-11-23T19:05"));
+        assertEquals("skipped", notes().get(0).get("handled"));
+    }
+
+    /** 그날 완료 기록이 있으면 쉬는 날을 풀어도 되살리지 않는다. */
+    @Test void completedDayIsNotRevived() {
+        var rest = skippedToday("skipped");
+        String id = rest.get("id").toString();
+        store.create(user, FeatureType.ROUTINE_COMPLETION, id + "@2026-11-23", Map.of("routineId", id, "date", "2026-11-23", "completed", true));
+        setRecurrence(rest, NO_EXCEPTIONS);
+        assertEquals(0, run("2026-11-23T19:05"));
+        assertEquals("skipped", notes().get(0).get("handled"));
+    }
+
+    /** 알림의 날짜가 오늘이 아니거나 만료 시각이 지났으면 되살리지 않는다. */
+    @Test void expiredOrWrongDayAlertIsNotRevived() {
+        for (var tweak : List.<Map<String, Object>>of(Map.of("expiresAt", "2026-11-23T10:05:00Z"), Map.of("action", Map.of("kind", "routine", "id", "x", "date", "2026-11-22")))) {
+            clearAll();
+            var rest = skippedToday("skipped");
+            var note = notes().get(0); var data = new LinkedHashMap<String, Object>(FeatureStore.payload(note)); data.putAll(tweak);
+            if (tweak.containsKey("action")) data.put("action", Map.of("kind", "routine", "id", rest.get("id"), "date", "2026-11-22"));
+            store.replace(user, FeatureType.NOTIFICATION, note.get("id").toString(), ((Number) note.get("version")).longValue(), data);
+            setRecurrence(rest, NO_EXCEPTIONS);
+            assertEquals(0, run("2026-11-23T19:05"));
+            assertEquals("skipped", notes().get(0).get("handled"), tweak.keySet().toString());
+        }
+    }
+
+    /** 만료 시각이 없는 알림은 되살리지 않는다. */
+    @Test void alertWithoutExpiresAtIsNotRevived() {
+        var rest = skippedToday("skipped");
+        var note = notes().get(0); var data = new LinkedHashMap<String, Object>(FeatureStore.payload(note)); data.remove("expiresAt");
+        store.replace(user, FeatureType.NOTIFICATION, note.get("id").toString(), ((Number) note.get("version")).longValue(), data);
+        setRecurrence(rest, NO_EXCEPTIONS);
+        assertEquals(0, run("2026-11-23T19:05"));
+        assertEquals("skipped", notes().get(0).get("handled"));
+    }
+
+    /** 알림 행을 읽은 직후 hook을 실행하는 저장소. 생성기가 루틴 목록을 읽은 뒤 다른 기기가 끼어드는 경우를 흉내 낸다. */
+    private int runWithRace(String seoul, Runnable afterAlertRead) {
+        var racing = new FeatureStore(jdbc, new com.fasterxml.jackson.databind.ObjectMapper()) {
+            @Override public Optional<Map<String, Object>> optional(String owner, FeatureType type, String id) {
+                var result = super.optional(owner, type, id);
+                if (type == FeatureType.NOTIFICATION && result.isPresent()) afterAlertRead.run();
+                return result;
+            }
+        };
+        Instant now = LocalDateTime.parse(seoul).atZone(ZoneId.of("Asia/Seoul")).toInstant();
+        var policy = new DayPolicy(users, store, Clock.fixed(now, ZoneOffset.UTC));
+        return new DueReminders(racing, tasks, policy).generate(user, policy.of(user), now);
+    }
+
+    /** 생성기가 쉬는 날 없는 루틴을 읽은 뒤 다른 기기가 오늘을 쉬는 날로 건너뛰면, 되살리기 직전 다시 읽어 되살리지 않는다. */
+    @Test void restDayAddedWhileReviveIsDecidingKeepsTheAlertSkipped() {
+        var released = setRecurrence(skippedToday("skipped"), NO_EXCEPTIONS);
+        assertEquals(0, runWithRace("2026-11-23T19:05", () -> setRecurrence(store.get(user, FeatureType.ROUTINE_RECORD, released.get("id").toString()), SKIP_TODAY)));
+        assertEquals("skipped", notes().get(0).get("handled"));
+        assertEquals(true, notes().get(0).get("read"));
+    }
+
+    /** 같은 틈에 다른 기기가 오늘을 완료해도 되살리지 않는다. */
+    @Test void completionAddedWhileReviveIsDecidingKeepsTheAlertSkipped() {
+        var released = setRecurrence(skippedToday("skipped"), NO_EXCEPTIONS);
+        String id = released.get("id").toString();
+        assertEquals(0, runWithRace("2026-11-23T19:05", () -> store.create(user, FeatureType.ROUTINE_COMPLETION, id + "@2026-11-23", Map.of("routineId", id, "date", "2026-11-23", "completed", true))));
+        assertEquals("skipped", notes().get(0).get("handled"));
+    }
+
+    /** 다시 읽어도 루틴이 열려 있으면(훅 없음) 되살린다. 위 두 시험이 우연히 통과하지 않음을 확인한다. */
+    @Test void reReadStillRevivesWhenNothingChanged() {
+        setRecurrence(skippedToday("skipped"), NO_EXCEPTIONS);
+        assertEquals(0, runWithRace("2026-11-23T19:05", () -> { }));
+        assertFalse(notes().get(0).containsKey("handled"));
+    }
+
+    /** 완료로 처리한 알림은 건드리지 않는다. */
+    @Test void completedAlertIsNotRevived() {
+        var rest = skippedToday("completed");
+        setRecurrence(rest, NO_EXCEPTIONS);
+        assertEquals(0, run("2026-11-23T19:05"));
+        assertEquals("completed", notes().get(0).get("handled"));
+        assertEquals(true, notes().get(0).get("read"));
+    }
+
     @Autowired RecordService records;
 }

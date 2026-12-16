@@ -134,6 +134,7 @@ schemas.PORTFOLIOCreate.description = '포트폴리오 항목(PR-26). body는 �
 schemas.PORTFOLIO_BUNDLECreate.description = '목적별 포트폴리오 묶음(PR-26). title은 묶음 이름, purpose는 메모, itemIds는 담을 본인 포트폴리오 항목 1~50개를 보일 순서대로 보낸다. 지워졌거나 다른 계정의 항목 ID는 오류 없이 저장에서 빠지고, 남는 항목이 없으면 400. 계정마다 20개까지(넘으면 409). 묶음 이름과 메모는 공개 화면에 나가지 않는다.'
 schemas.TICKETCreate.description = '1:1 문의 유형 category는 일반 문의(GENERAL)·버그 제보(BUG)·개선 요청(IMPROVEMENT). 빼거나 null이면 서버가 GENERAL로 저장하고, 목록 밖 값(소문자·공백 포함)은 400이다. 예전 문의의 자유 글자는 그대로 두며 화면이 일반 문의로 읽는다. 관리자 답변 뒤에도 유형은 유지된다.'
 schemas.SCHEDULECreate.description = '종료 일시는 시작 이후, 최대 366일. 참석자 ID는 메타데이터이며 공유 권한을 만들지 않는다.'
+schemas.ROUTINE_RECORDCreate.description = '저장할 때 recurrence.exceptions에 새로 더한 쉬는 날(skip)이 이미 완료한 날이면 400 "이미 완료한 날은 쉬는 날로 정할 수 없어요."다. 이미 있던 쉬는 날은 다시 검사하지 않는다. 예외는 반복마다 최대 366개이며 넘으면 400 "쉬는 날·회차 변경은 반복마다 최대 366개입니다."다.'
 schemas.SETTINGCreate.description = 'JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. 자동화·AI 설정 저장은 실행을 의미하지 않는다.'
 
 // 응답은 예전 문의의 자유 글자 유형도 담을 수 있어 enum으로 좁히지 않는다.
@@ -306,6 +307,10 @@ const successNotes = {
   'GET /api/public/portfolios/{token}/attachments/{id}': '비밀번호 없는 링크만. 비밀번호가 걸린 링크는 파일 존재를 알리지 않으려 없는 링크와 같은 404이고, 이때는 POST로 비밀번호를 보낸다. ' + downloadNote,
   'POST /api/public/portfolios/{token}/attachments/{id}': '비밀번호 링크는 unlock과 같은 틀린 횟수를 공유한다(틀리면 401, 10번이면 403). 비밀번호 없는 링크는 본문 없이 받는다. ' + downloadNote
 }
+// 요청 본문이 없는 operation의 설명 칸(OpenAPI operation.description과 specification.md 본문)
+const operationNotes = {
+  'DELETE /api/notifications/{id}': '사용자가 지운 마감(due:)·루틴(routine:) 알림은 그 알림이 유효한 동안(루틴은 그날, 지원 마감은 최대 8일 안) 다시 만들지 않는다(DEC-79).',
+}
 const paths = {}, contract = []
 const envelope = data => object({ success: { const: true }, data, message: { type: ['string', 'null'] } }, ['success', 'data', 'message'])
 for (const operation of operations) {
@@ -336,7 +341,7 @@ for (const operation of operations) {
   const responses = {}
   if (!unavailable) responses[operation.status] = operation.status === 204 ? { description: '본문 없음.' } : { description: external ? '미연결 상태. 연동 성공이 아님.' : successNotes[key] ?? '성공. 세부 정책은 README와 기능 규약을 따른다.', content: { [binary ? 'application/octet-stream' : sse ? 'text/event-stream' : 'application/json']: { schema: binary || sse ? { type: 'string', ...(binary ? { format: 'binary' } : {}) } : envelope(data) } } }
   for (const status of ['400', ...(publicRoute && !passwordRoute ? [] : ['401', '403']), '404', '409', ...(external || operation.controller === 'SettingsController' ? ['503'] : [])]) responses[status] = { description: ({ 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 503: '외부 제공자 및 어댑터 미설정.' })[status], content: { 'application/json': { schema: ref('Error') } } }
-  const specification = { operationId: operation.controller + '_' + operation.method.toLowerCase() + '_' + operation.route.replace(/[^A-Za-z0-9]/g, '_'), tags: [operation.controller], summary: key, security: publicRoute ? [] : [{ bearerAuth: [] }], parameters, ...(requestBody ? { requestBody } : {}), responses, 'x-implementation-status': operation.implementationStatus, 'x-source': operation.controller + '.java', 'x-admin-required': operation.route.startsWith('/api/admin/'), 'x-test-evidence': 'verification.md' }
+  const specification = { operationId: operation.controller + '_' + operation.method.toLowerCase() + '_' + operation.route.replace(/[^A-Za-z0-9]/g, '_'), tags: [operation.controller], summary: key, ...(operationNotes[key] ? { description: operationNotes[key] } : {}), security: publicRoute ? [] : [{ bearerAuth: [] }], parameters, ...(requestBody ? { requestBody } : {}), responses, 'x-implementation-status': operation.implementationStatus, 'x-source': operation.controller + '.java', 'x-admin-required': operation.route.startsWith('/api/admin/'), 'x-test-evidence': 'verification.md' }
   ;(paths[operation.route] ??= {})[operation.method.toLowerCase()] = specification
   contract.push({ ...operation, public: publicRoute, requestSchema: request, responseSchema: data, externalBoundary: external })
 }
@@ -352,6 +357,8 @@ for (const operation of contract) {
   if (operation.parameters.filter(parameter => !['body', 'multipart'].includes(parameter.location)).length) specification += '\n| 위치 | 이름 | 타입 | 필수 | 기본값 |\n|---|---|---|---|---|\n' + operation.parameters.filter(parameter => !['body', 'multipart'].includes(parameter.location)).map(parameter => `| ${parameter.location} | ${parameter.name} | ${parameter.type} | ${parameter.required ? '예' : '아니오'} | ${parameter.default ?? '없음'} |`).join('\n') + '\n'
   if (schema?.properties) specification += '\n| 본문 필드 | 타입 | 필수 | 제약 |\n|---|---|---|---|\n' + Object.entries(schema.properties).map(([field, definition]) => `| ${field} | ${typeLabel(definition)} | ${schema.required?.includes(field) ? '예' : '아니오'} | ${[definition.format, definition.enum?.join('/'), definition.minimum != null ? '최소 ' + definition.minimum : '', definition.maximum != null ? '최대 ' + definition.maximum : '', definition.maxLength ? '길이 ≤ ' + definition.maxLength : '', definition.description].filter(Boolean).join(' · ') || '기능 규약 참조'} |`).join('\n') + '\n'
   if (schema?.description) specification += '\n' + schema.description + '\n'
+  const note = operationNotes[operation.method + ' ' + operation.route]
+  if (note) specification += '\n' + note + '\n'
   if (operation.parameters.some(parameter => parameter.location === 'multipart')) specification += '\nfile을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가 지정한다.\n'
   specification += '\n응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.\n'
 }
