@@ -54718,7 +54718,11 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 200
+                "enum": [
+                  "GENERAL",
+                  "BUG",
+                  "IMPROVEMENT"
+                ]
               },
               {
                 "type": "null"
@@ -54730,7 +54734,8 @@
           "title",
           "body"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "1:1 문의 유형 category는 일반 문의(GENERAL)·버그 제보(BUG)·개선 요청(IMPROVEMENT). 빼거나 null이면 서버가 GENERAL로 저장하고, 목록 밖 값(소문자·공백 포함)은 400이다. 예전 문의의 자유 글자는 그대로 두며 화면이 일반 문의로 읽는다. 관리자 답변 뒤에도 유형은 유지된다."
       },
       "TICKETUpdate": {
         "type": "object",
@@ -54749,7 +54754,11 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 200
+                "enum": [
+                  "GENERAL",
+                  "BUG",
+                  "IMPROVEMENT"
+                ]
               },
               {
                 "type": "null"
@@ -54766,7 +54775,8 @@
           "body",
           "version"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "1:1 문의 유형 category는 일반 문의(GENERAL)·버그 제보(BUG)·개선 요청(IMPROVEMENT). 빼거나 null이면 서버가 GENERAL로 저장하고, 목록 밖 값(소문자·공백 포함)은 400이다. 예전 문의의 자유 글자는 그대로 두며 화면이 일반 문의로 읽는다. 관리자 답변 뒤에도 유형은 유지된다."
       },
       "TICKETUpsert": {
         "type": "object",
@@ -54785,7 +54795,11 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 200
+                "enum": [
+                  "GENERAL",
+                  "BUG",
+                  "IMPROVEMENT"
+                ]
               },
               {
                 "type": "null"
@@ -54801,7 +54815,8 @@
           "title",
           "body"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "1:1 문의 유형 category는 일반 문의(GENERAL)·버그 제보(BUG)·개선 요청(IMPROVEMENT). 빼거나 null이면 서버가 GENERAL로 저장하고, 목록 밖 값(소문자·공백 포함)은 400이다. 예전 문의의 자유 글자는 그대로 두며 화면이 일반 문의로 읽는다. 관리자 답변 뒤에도 유형은 유지된다."
       },
       "TICKETResponse": {
         "type": "object",
@@ -54825,7 +54840,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "새 문의는 GENERAL·BUG·IMPROVEMENT. 예전 문의는 자유 글자나 null일 수 있어 화면이 GENERAL로 읽는다."
           },
           "id": {
             "type": "string",

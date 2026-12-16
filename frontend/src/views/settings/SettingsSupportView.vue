@@ -1,11 +1,15 @@
 <script setup>
 // 고객지원. 로그인하면 1:1 문의를 서버(/api/support/tickets)에 남기고 내 문의의 처리 상태와 답변을 본다(PR-10 UF-117).
 import { tr } from '../../store/locale'
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
-import { createSupportClient, statusLabel, statusOf } from '../../features/support/tickets.mjs'
+import { radioKeys } from '../../utils/radioKeys.mjs'
+import { FAQ } from '../../features/support/faq.mjs'
+import { TICKET_CATEGORIES, categoryLabel, createSupportClient, emptyDraft, statusLabel, statusOf } from '../../features/support/tickets.mjs'
 
+// FAQ 열림은 이 화면 안에서만 기억하고 저장하지 않는다(여러 개 동시에 열 수 있다)
+const openFaq = reactive({})
 const client = createSupportClient({ request: apiRequest })
 const signedIn = computed(() => Boolean(session.userId))
 const tickets = ref([])
@@ -23,7 +27,8 @@ async function reload() {
 watch(() => session.userId, reload, { immediate: true })
 
 const writing = ref(false)
-const draft = ref({ title: '', body: '' })
+const draft = ref(emptyDraft())
+const current = computed(() => TICKET_CATEGORIES.find((c) => c.id === draft.value.category) ?? TICKET_CATEGORIES[0])
 const send = ref({ state: 'idle', message: '' })
 const canSend = computed(() => draft.value.title.trim() && draft.value.body.trim() && send.value.state !== 'saving')
 async function submit() {
@@ -31,7 +36,7 @@ async function submit() {
   send.value = { state: 'saving', message: '' }
   try {
     await client.create(draft.value)
-    draft.value = { title: '', body: '' }
+    draft.value = emptyDraft()
     writing.value = false
     send.value = { state: 'saved', message: '문의를 보냈어요. 답변이 오면 아래 목록에서 볼 수 있어요.' }
     await reload()
@@ -47,9 +52,14 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
   <section class="card setting-content">
     <h2>{{ tr('고객지원') }}</h2>
     <div class="section-label">{{ tr('자주 묻는 질문') }}</div>
-    <div class="trow"><b>{{ tr('데이터는 얼마나 안전하게 보관되나요?') }}</b><span>›</span></div>
-    <div class="trow"><b>{{ tr('플랜을 변경하고 싶어요') }}</b><span>›</span></div>
-    <div class="trow"><b>{{ tr('계정을 삭제하면 어떻게 되나요?') }}</b><span>›</span></div>
+    <div class="faq-list">
+      <div v-for="item in FAQ" :key="item.id" class="faq-item">
+        <button type="button" class="faq-q" :id="`faq-q-${item.id}`" :aria-expanded="!!openFaq[item.id]" :aria-controls="`faq-a-${item.id}`" @click="openFaq[item.id] = !openFaq[item.id]">
+          <b>{{ tr(item.question) }}</b><span class="faq-mark" aria-hidden="true">{{ openFaq[item.id] ? '−' : '+' }}</span>
+        </button>
+        <div :id="`faq-a-${item.id}`" role="region" :aria-labelledby="`faq-q-${item.id}`" :hidden="!openFaq[item.id]"><p class="faq-a">{{ tr(item.answer) }}</p></div>
+      </div>
+    </div>
 
     <div class="section-label" id="support-inquiry">{{ tr('1:1 문의') }}</div>
     <template v-if="!signedIn">
@@ -59,8 +69,24 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
     <template v-else>
       <button v-if="!writing" type="button" class="button-secondary" @click="writing = true; send = { state: 'idle', message: '' }">{{ tr('문의하기') }}</button>
       <form v-else class="support-form" aria-labelledby="support-inquiry" @submit.prevent="submit">
+        <div class="section-label">{{ tr('문의 유형') }}</div>
+        <div class="policy-row type-row" role="radiogroup" :aria-label="tr('문의 유형')" @keydown="radioKeys">
+          <button
+            v-for="c in TICKET_CATEGORIES"
+            :key="c.id"
+            type="button"
+            role="radio"
+            :aria-checked="draft.category === c.id"
+            :tabindex="draft.category === c.id ? 0 : -1"
+            :class="{ selected: draft.category === c.id }"
+            @click="draft.category = c.id"
+          >
+            <b>{{ tr(c.label) }}</b>
+          </button>
+        </div>
         <label>{{ tr('제목') }}<input v-model="draft.title" maxlength="200" required /></label>
-        <label>{{ tr('내용') }}<textarea v-model="draft.body" rows="5" maxlength="20000" required></textarea></label>
+        <label>{{ tr('내용') }}<textarea v-model="draft.body" rows="5" maxlength="20000" required :placeholder="tr(current.placeholder)" aria-describedby="support-body-hint"></textarea></label>
+        <p id="support-body-hint" class="input-field-help">{{ tr(current.hint) }}</p>
         <p class="form-note">{{ tr('문의 내용은 운영 관리자만 볼 수 있어요. 비밀번호나 결제 카드 번호는 적지 마세요.') }}</p>
         <div class="support-actions">
           <button type="button" class="button-secondary" @click="writing = false">{{ tr('취소') }}</button>
@@ -75,7 +101,7 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
       <p v-else-if="!sorted.length" class="empty-state">{{ tr('아직 남긴 문의가 없어요. 궁금한 점이 있으면 문의하기를 눌러 남겨 주세요.') }}</p>
       <ul v-else class="support-list">
         <li v-for="ticket in sorted" :key="ticket.id">
-          <div class="support-row"><b>{{ ticket.title }}</b><span class="tag" :data-status="statusOf(ticket)">{{ tr(statusLabel(ticket)) }}</span></div>
+          <div class="support-row"><b>{{ ticket.title }}</b><span class="support-tags"><span class="tag tag-type">{{ tr(categoryLabel(ticket)) }}</span><span class="tag" :data-status="statusOf(ticket)">{{ tr(statusLabel(ticket)) }}</span></span></div>
           <p class="input-field-help"><span class="figure">{{ dateOf(ticket) }}</span> {{ tr('접수') }}</p>
           <p class="support-body">{{ ticket.body }}</p>
           <div v-if="ticket.reply" class="support-reply"><b>{{ tr('답변') }}</b><p>{{ ticket.reply }}</p></div>
@@ -87,7 +113,21 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
 </template>
 
 <style scoped>
+.faq-item { border-bottom: 1px solid var(--color-hairline); }
+.faq-item:last-child { border-bottom: 0; }
+.faq-q { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); width: 100%; min-height: 44px; padding: var(--space-sm) 0; text-align: left; }
+.faq-q b { font-size: var(--type-body-sm-size); font-weight: 600; }
+.faq-mark { flex: none; min-width: 1.5em; text-align: center; font-family: var(--font-mono); }
+.faq-a { margin: 0 0 var(--space-md); color: var(--color-body); font-size: var(--type-body-sm-size); overflow-wrap: anywhere; }
 .support-form { display: grid; gap: var(--space-sm); }
+.support-form .section-label { margin: 0; }
+/* 760px 이하는 공용 .policy-row의 한 열을 쓴다(세 열이면 영어 "Improvement"가 단어 중간에서 끊김) */
+.type-row { margin-top: 0; }
+@media (min-width: 761px) { .type-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.type-row button { min-height: 44px; text-align: center; }
+.support-tags { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); }
+/* 유형 이름표는 윤곽선으로 상태 이름표(채움)와 모양을 달리해 색 없이도 구분한다 */
+.tag-type { background: transparent; border: 1px solid var(--color-control-border); }
 .support-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-sm); }
 .support-subhead { margin: var(--space-lg) 0 var(--space-sm); font-size: var(--type-body-size); }
 .support-list { display: grid; gap: 0; margin: 0 0 var(--space-lg); padding: 0; list-style: none; }

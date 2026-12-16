@@ -10,6 +10,22 @@ export const TICKET_STATUSES = [
 export const statusOf = (ticket) => (TICKET_STATUSES.some((status) => status.id === ticket?.status) ? ticket.status : 'OPEN')
 export const statusLabel = (ticket) => TICKET_STATUSES.find((status) => status.id === statusOf(ticket)).label
 
+/**
+ * 문의 유형. id는 서버가 받는 값(GENERAL·BUG·IMPROVEMENT, 그 밖은 400)이고 label은 화면 이름이다.
+ * hint·placeholder는 내용 칸 안내이며 본문을 채우거나 전송 형식을 바꾸지 않는다(본문은 body 한 칸).
+ */
+export const TICKET_CATEGORIES = [
+  { id: 'GENERAL', label: '일반 문의', hint: '궁금한 점이나 불편한 점을 적어 주세요.', placeholder: '궁금한 점을 적어 주세요' },
+  { id: 'BUG', label: '버그 제보', hint: '무엇을 하다가 → 어떤 일이 생겼는지 → 기대한 결과 순서로 적어 주세요. 화면 주소나 기기 정보는 자동으로 보내지지 않으니 필요하면 함께 적어 주세요.', placeholder: '무엇을 하다가: 예) 일정을 저장하려고 했어요\n어떤 일이 생겼는지: 예) 저장 버튼이 반응하지 않았어요\n기대한 결과: 예) 일정이 목록에 나타나야 해요' },
+  { id: 'IMPROVEMENT', label: '개선 요청', hint: '바라는 기능과 그것이 필요한 상황을 적어 주세요.', placeholder: '예) 이런 화면에서 이런 기능이 있으면 좋겠어요' },
+]
+export const DEFAULT_CATEGORY = 'GENERAL'
+/** 목록에 없는 값(옛 문의의 자유 글자·없음)은 일반 문의로 읽는다. 저장값은 바꾸지 않는다. */
+export const categoryOf = (ticket) => (TICKET_CATEGORIES.some((category) => category.id === ticket?.category) ? ticket.category : DEFAULT_CATEGORY)
+export const categoryLabel = (ticket) => TICKET_CATEGORIES.find((category) => category.id === categoryOf(ticket)).label
+/** 문의 쓰기 초안. 보내거나 처음 열 때 이 값으로 돌아간다. */
+export const emptyDraft = () => ({ title: '', body: '', category: DEFAULT_CATEGORY })
+
 const HOUR = 3600000
 /** 접수 뒤 지난 날수(내림). 접수 시각을 읽지 못하면 null이다. */
 export function daysOpen(ticket, now = Date.now()) {
@@ -30,6 +46,10 @@ export function ticketMetrics(tickets, now = Date.now()) {
     overdue: tickets.filter((ticket) => isOverdue(ticket, now)).length,
   }
 }
+
+/** 관리자 보기 거르기. status·category가 'ALL'(기본)이면 그 기준은 거르지 않고, 둘을 함께 주면 모두 맞는 문의만 남긴다. 입력은 바꾸지 않고 순서를 지킨다. */
+export const filterTickets = (tickets, { status = 'ALL', category = 'ALL' } = {}) =>
+  tickets.filter((ticket) => (status === 'ALL' || statusOf(ticket) === status) && (category === 'ALL' || categoryOf(ticket) === category))
 
 /** 오래된 미답변이 위로 오도록: 답변 완료가 아닌 문의 먼저, 그다음 접수 시각 오래된 순. */
 export function sortForTriage(tickets) {
@@ -54,7 +74,7 @@ export function createSupportClient({ request }) {
     },
     create: ({ title, body, category }) => request('/api/support/tickets', {
       method: 'POST',
-      body: JSON.stringify({ title: String(title ?? '').trim(), body: String(body ?? '').trim(), ...(String(category ?? '').trim() ? { category: String(category).trim() } : {}) }),
+      body: JSON.stringify({ title: String(title ?? '').trim(), body: String(body ?? '').trim(), category: categoryOf({ category }) }),
     }),
     /** 관리자: 모든 계정의 문의(ownerId 포함). */
     all: () => request('/api/admin/tickets'),
