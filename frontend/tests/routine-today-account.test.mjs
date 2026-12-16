@@ -71,3 +71,27 @@ test('PR-09 후속 4: 새 루틴 시작일 기본값과 수정 창 폴백은 브
     })
   } finally { Object.assign(dayBoundary.state, { timeZone: '', startHour: 0 }) }
 })
+
+test('PR-09 후속 4: 프로필이 오기 전에 열린 루틴 초안의 시작일은 도착 뒤 계정 오늘로 바뀌고, 손댄 값은 유지된다', async () => {
+  const { makePostDraft, syncRoutineStart } = await server.ssrLoadModule('/src/store/postComposer.js')
+  const { dayBoundary } = await server.ssrLoadModule('/src/features/records/dayBoundary.mjs')
+  const composer = readFileSync(new URL('../src/components/PostComposer.vue', import.meta.url), 'utf8')
+  assert.match(composer, /dayBoundary\.settled\(\)\.then\(\(\) => syncRoutineStart\(drafts\['루틴'\]/, '작성 창이 계정 정보가 정해진 뒤 루틴 초안만 맞춘다')
+  await atInstant('2026-12-16T09:00:00Z', async () => {
+    // 프로필 도착 전: 브라우저(UTC 12-16 09시) 날짜. 도착 후 로스앤젤레스 시작 4시 기준 계정 오늘은 12-15.
+    const opened = makePostDraft('루틴'), touched = makePostDraft('루틴')
+    const initial = opened.startDate
+    assert.equal(initial, '2026-12-16')
+    touched.startDate = '2026-12-20'
+    Object.assign(dayBoundary.state, { timeZone: 'America/Los_Angeles', startHour: 4 })
+    try {
+      syncRoutineStart(opened, initial); syncRoutineStart(touched, initial)
+      assert.equal(opened.startDate, '2026-12-15', '손대지 않았으면 계정 오늘로 갱신')
+      assert.equal(touched.startDate, '2026-12-20', '사용자가 바꾼 값은 덮어쓰지 않는다')
+    } finally { Object.assign(dayBoundary.state, { timeZone: '', startHour: 0 }) }
+    // 이미 같은 날짜면 변화 없음
+    const same = makePostDraft('루틴')
+    syncRoutineStart(same, same.startDate)
+    assert.equal(same.startDate, '2026-12-16')
+  })
+})

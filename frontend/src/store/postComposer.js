@@ -24,6 +24,11 @@ export function makePostDraft(kind) {
     half: '오전', leaveDays: 1, location: '', partner: '', transport: '', expense: 0,
     fromCompany: '', toCompany: '', role: '', handover: '', space: WIKI_SPACES[0], parentId: null }
 }
+/** 계정 정보가 오기 전에 열린 루틴 초안의 시작일이 열 때 값 그대로면 계정 오늘로 맞춘다. 사용자가 바꾼 값은 덮어쓰지 않는다. */
+export function syncRoutineStart(draft, initial) {
+  const today = dayBoundary.today()
+  if (draft.startDate === initial && today !== initial) draft.startDate = today
+}
 const validDate = date => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(+new Date(date + 'T12:00:00')) && localDate(new Date(date + 'T12:00:00')) === date
 export function postDraftError(kind, draft) {
   if (!postKinds.includes(kind)) return '글 종류를 선택해주세요.'
