@@ -126,6 +126,18 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     if (row) await loadHistory(row)
   }
 
+  /** 목록(첫 100개)에 없는 루틴 한 건을 직접 읽는다. 목록·이력은 건드리지 않고, 로컬 모드·404·네트워크 실패는 null이다(알림함의 되돌리기 링크 판단용). */
+  async function readOne(id) {
+    if (!synced.onServer()) return null
+    const expected = generation
+    try {
+      const row = await request(`/api/routine-records/${encodeURIComponent(id)}`)
+      return expected === generation && row && typeof row === 'object' ? toLocal(row) : null
+    } catch {
+      return null
+    }
+  }
+
   /** 로컬 자료 이전 항목. 시연 루틴은 제목·시각으로 구분한다(Q-11). 오늘 완료했으면 오늘 수행 기록도 옮긴다. */
   function migrationEntry({ label, seeds }) {
     return {
@@ -152,6 +164,7 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     toggleToday,
     loadHistory,
     refreshRoutine,
+    readOne,
     isBusy: (routine) => busy.has(routine?.id),
     migrationEntry,
     /** 목록과 이력을 다 불러올 때까지 기다린다(테스트용). */

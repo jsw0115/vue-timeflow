@@ -88,5 +88,7 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
 .notif-row.notif-routine .notif-main { flex: 1 1 16rem; }
 /* 409로 처리 버튼이 사라진 행도 같다. 긴 글자 배지가 제목 옆에 끼어 제목이 세로로 무너지지 않게 좁은 폭에서는 배지가 제목 아래로 내려간다 */
 .notif-row.notif-stale { flex-wrap: wrap; }
-.notif-row.notif-stale .notif-main { flex: 1 1 16rem; }
+.notif-row.notif-stale .notif-main { flex: 1 1 16rem; padding-inline-start: var(--space-sm); }
+/* 아래 줄로 내려간 배지도 제목 줄의 종류 글자와 같은 왼쪽 선에서 시작한다 */
+.notif-row.notif-stale > .badge { margin-inline-start: var(--space-sm); }
 </style>
