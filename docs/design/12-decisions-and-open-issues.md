@@ -1,8 +1,8 @@
 # 설계 결정 및 미해결 항목
 
-- 문서 버전: v2.5
+- 문서 버전: v2.6
 - 기준일: 2026-11-20
-- 수정일: 2026-12-15(DEC-71~DEC-73: PR-26 ② 포트폴리오 파일 첨부). 이전: 2026-12-14(DEC-68~DEC-70: PR-26 ① 포트폴리오 묶음). 이전: 2026-12-14(DEC-63~DEC-67: PR-24 경력 이력). 이전: 2026-12-12(DEC-58~DEC-62 기록: DEC-33·35·46 구체값, 포트폴리오 링크 기본값, 직접 편집 저장 실패). 이전: 2026-11-29(DEC-53~DEC-57 기록과 구현). 이전: 2026-11-28(DEC-25~DEC-52, DEC-01·03·08·13·14 갱신). 이전: 2026-11-27(DEC-15~DEC-24)
+- 수정일: 2026-12-16(DEC-74~DEC-77: PR-09 루틴 알림과 오늘 건너뛰기). 이전: 2026-12-15(DEC-71~DEC-73: PR-26 ② 포트폴리오 파일 첨부). 이전: 2026-12-14(DEC-68~DEC-70: PR-26 ① 포트폴리오 묶음). 이전: 2026-12-14(DEC-63~DEC-67: PR-24 경력 이력). 이전: 2026-12-12(DEC-58~DEC-62 기록: DEC-33·35·46 구체값, 포트폴리오 링크 기본값, 직접 편집 저장 실패). 이전: 2026-11-29(DEC-53~DEC-57 기록과 구현). 이전: 2026-11-28(DEC-25~DEC-52, DEC-01·03·08·13·14 갱신). 이전: 2026-11-27(DEC-15~DEC-24)
 - 목적: 추정으로 확정하지 말아야 할 항목을 모아 결정·담당·검증을 추적한다.
 
 ## 1. 기존 문서의 기준일 충돌
@@ -295,4 +295,21 @@
 마이그레이션·하위 호환 영향: Flyway V15 추가(새 테이블, FK 없음). 이미 만든 공개 링크와 공개 응답(첨부가 없는 항목)은 키까지 그대로다. 옛 백업 파일의 복원은 이전 `excluded` 문구도 받아들인다.
 테스트 및 완료 증거: PortfolioAttachmentTest, PortfolioAttachmentPublicTest, PortfolioAttachmentPasswordProxyTest, FeatureHttpTest, BackupTest, portfolio-attachments.test.mjs, portfolio-attachment-panel.test.mjs, public-portfolio-attachments.test.mjs, 실서버·브라우저 확인(dev-docs 07 RUN-307). 설계 docs/superpowers/specs/2026-12-15-pr26-portfolio-attachments-design.md.
 재검토 조건: SVG·Office·한글 문서·동영상, 미리보기·PDF 보기가 필요하다는 요청이 나올 때, 5 MiB·5개·50 MiB가 모자란다는 요청이 나올 때, 수동 백업·내보내기에 첨부를 넣어 달라는 요청이 나올 때, 파일이 MySQL에 쌓여 DB 크기·백업 시간이 문제가 될 때(파일 시스템·객체 저장소로 옮길지 검토).
+```
+
+```text
+결정 ID: DEC-74~DEC-77
+제목: PR-09 루틴 알림과 "오늘 건너뛰기"(알림 시점, 이미 완료한 날, 알림 버튼, 받을 곳)
+상태: 승인(구현은 브랜치 `feat/pr-09-routine-skip-today`에서 끝났고 PR은 아직 병합 전이다. 이메일·푸시·카카오톡 발송과 채널 선택은 미착수)
+작성일: 2026-12-16
+결정자: 사용자(질문 선택, 설계 승인)
+문제와 배경: 서버 알림은 할 일·지원 마감뿐이었고 루틴의 `notify`·`reminderMinutes`는 저장만 되고 읽는 곳이 없었다. 알림에서 바로 처리하는 기능(UF-126)은 할 일만 받았고 루틴의 "오늘 건너뛰기"는 알림을 만드는 곳이 없어 남아 있었다. 쉬는 날 구조(`recurrence.exceptions`의 `skip`)는 PR-22에서 이미 있다.
+선택지: DEC-74 루틴별 시작 전 알림 값 / 사용자 설정 한 값(`dueLeadMinutes`). DEC-75 이미 완료한 날 알림을 만들지 않고 건너뛰기 거부 / 건너뛰기를 허용하고 완료 기록은 유지. DEC-76 버튼 셋(완료·오늘 건너뛰기·10분 뒤) / 건너뛰기+10분 뒤 / 건너뛰기만. DEC-77 알림함 켜기·끄기만 저장 / 채널 선택 값도 저장하되 "보내지 않음"을 표시 / 이번 범위에서 뺌.
+선택한 안: DEC-74 루틴별 "시작 전 알림" 값(`reminderMinutes`, 없으면 10분)을 쓴다. 오늘 회차인 루틴만, `notify`가 꺼진 루틴은 만들지 않는다. 생성은 Q-32 방식 그대로 앱·알림함을 열 때 계산한다(5분에 한 번 제한). 알림은 시작 `reminderMinutes`분 전부터 사용자 하루의 끝까지 유효하다. DEC-75 이미 완료한 날은 알림을 만들지 않고, 알림에서의 "오늘 건너뛰기"는 409 "이미 완료했어요."로 거부한다. DEC-76 알림 버튼은 "완료"·"오늘 건너뛰기"·"10분 뒤" 셋이다. 건너뛰면 알림은 `handled: skipped`이고 오늘이 쉬는 날(PR-22)로 남아 달성률 분모·연속 기록에서 빠지며 알림함의 "쉬는 날 되돌리기"로 루틴 화면에서 되돌린다. DEC-77 설정 `notifications.routineReminders`(기본 켜짐)로 알림함에 받을지만 저장한다. 푸시·이메일·카카오톡은 보내는 쪽이 없어 만들지 않고, 설정 화면의 채널 목록은 지금처럼 저장되지 않는 예시이며 "아직 이 채널로는 보내지 않아요"를 적는다. 채널 선택은 제공자가 정해진 뒤 별도 항목이다.
+선택 근거: 사용자 선택. 설계 제안이며 설계 승인에 포함된 것: 알림 `until`을 하루 끝으로 둬 시작 뒤에도 건너뛸 수 있게 함, 알림 ID `routine:{루틴ID}:{날짜}`, 제목 "오늘 ‘{제목}’ 루틴 HH:mm", 건너뛰기는 새 저장 방식이 아니라 PR-22의 쉬는 날 항목 추가(오늘은 지난 날짜가 아니라 연 5번 한도에 걸리지 않음), `recurrence`가 없는 루틴은 `frequency: none`+`exceptions`로 저장, 알림 처리는 사용자 시간대(`DayPolicy`)의 오늘을 쓴다. 설계에 없던 것: 헤더 알림 패널(`SidePanel`)의 루틴 행도 같은 버튼 셋을 쓰게 한 것은 `canAct` 확장이 만든 회귀를 막기 위한 구현 중 판단이다.
+영향 받는 REQ/MN/FD/PR/API/DB: PR-09(UF-126), PR-22(쉬는 날 구조 재사용), POST `/api/notifications/{id}/actions/{complete|snooze|skip}`(루틴 알림에 `skip`, 응답 `result`는 completed·already·snoozed·skipped, 알림 `handled`는 completed·skipped), POST `/api/settings/notifications`의 `routineReminders`(boolean). DB 변경 없음(Flyway 없음, 기존 알림 기록과 계정 설정 저장소).
+보안·개인정보 영향: 알림·루틴 행은 로그인한 사용자 기준으로 잠가 읽고 바꾼다. action 값은 허용 목록(`complete|snooze|skip`), 알림 대상 종류는 `task|routine`만 받고 낡은 날짜·만료·이미 처리는 409다. 알림 제목에 루틴 제목이 들어가며 본인에게만 보인다. 새 비밀값·외부 전송은 없다(이메일·푸시·카카오톡 발송을 만들지 않았다).
+마이그레이션·하위 호환 영향: 마이그레이션 없음. 기존 할 일 알림과 응답(`result`의 기존 값, 기존 설정 키)은 그대로다. `routineReminders`가 없는 기존 계정은 기본 켜짐으로 읽는다. 설정에 새 키를 저장해도 다른 키를 지우지 않는다.
+테스트 및 완료 증거: DueRemindersTest, SettingsNotificationsTest, NotificationActionsTest, routine-notifications.test.mjs, due-reminders.test.mjs, 실서버·브라우저 확인(dev-docs 07 RUN-311). 설계 docs/superpowers/specs/2026-12-16-pr09-routine-skip-today-design.md. 확인하지 못했거나 고치지 않은 것은 backlog IMP-035.
+재검토 조건: 메일·푸시·카카오톡 제공자가 정해질 때(DEC-77, 채널 선택·발송), 루틴 알림 시각을 사용자 한 값으로 맞춰 달라는 요청이 나올 때(DEC-74), 완료한 날도 건너뛰어 달라는 요청이 나오거나 루틴 화면의 쉬는 날 추가에도 같은 거부를 둘지 정해야 할 때(DEC-75), 앱을 열지 않아도 알림이 와야 한다는 요청이 나올 때(Q-32).
 ```
