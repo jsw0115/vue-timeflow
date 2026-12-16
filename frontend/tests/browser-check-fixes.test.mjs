@@ -225,7 +225,7 @@ test('IMP-024 작은 아이콘 버튼은 44×44, 한 줄 글자 버튼은 높이
 
 test('IMP-025 앱 셸 창은 화면이 바뀌면 쓴 내용이 없을 때만 닫고, 주소로 여는 창은 주소를 옮긴 뒤 연다', () => {
   const composer = read('components/PostComposer.vue')
-  assert.match(composer, /const pristine = JSON\.stringify\(drafts\)/)
+  assert.match(composer, /let pristine = JSON\.stringify\(drafts\)/)
   assert.match(composer, /watch\(\(\) => route\.path, \(\) => \{ if \(JSON\.stringify\(drafts\) === pristine\) composer\.value = false \}\)/)
   assert.match(read('components/CommunityCreateModal.vue'), /watch\(\(\) => route\.path, \(\) => \{ if \(JSON\.stringify\(draft\.value\) === pristine\) emit\('close'\) \}\)/)
   assert.match(read('components/ProfileModal.vue'), /watch\(\(\) => route\.path, \(\) => \{ if \(profileModal\.open\) closeProfile\(\) \}\)/)

@@ -76,7 +76,7 @@ test('PR-09 후속 4: 프로필이 오기 전에 열린 루틴 초안의 시작�
   const { makePostDraft, syncRoutineStart } = await server.ssrLoadModule('/src/store/postComposer.js')
   const { dayBoundary } = await server.ssrLoadModule('/src/features/records/dayBoundary.mjs')
   const composer = readFileSync(new URL('../src/components/PostComposer.vue', import.meta.url), 'utf8')
-  assert.match(composer, /dayBoundary\.settled\(\)\.then\(\(\) => syncRoutineStart\(drafts\['루틴'\]/, '작성 창이 계정 정보가 정해진 뒤 루틴 초안만 맞춘다')
+  assert.match(composer, /dayBoundary\.settled\(\)\.then\(\(\) => \{ pristine = syncPristine\(drafts, pristine, routineStart\) \}\)/, '작성 창이 계정 정보가 정해진 뒤 루틴 초안을 맞추고 pristine을 함께 갱신한다')
   await atInstant('2026-12-16T09:00:00Z', async () => {
     // 프로필 도착 전: 브라우저(UTC 12-16 09시) 날짜. 도착 후 로스앤젤레스 시작 4시 기준 계정 오늘은 12-15.
     const opened = makePostDraft('루틴'), touched = makePostDraft('루틴')
@@ -93,5 +93,30 @@ test('PR-09 후속 4: 프로필이 오기 전에 열린 루틴 초안의 시작�
     const same = makePostDraft('루틴')
     syncRoutineStart(same, same.startDate)
     assert.equal(same.startDate, '2026-12-16')
+  })
+})
+
+test('PR-09 후속 4: 시작일 동기화는 손대지 않은 창의 pristine 판정을 유지하고, 손댄 창은 pristine이 아니게 둔다', async () => {
+  const { makePostDraft, syncPristine, postKinds } = await server.ssrLoadModule('/src/store/postComposer.js')
+  const { dayBoundary } = await server.ssrLoadModule('/src/features/records/dayBoundary.mjs')
+  const open = () => { const drafts = Object.fromEntries(postKinds.map((kind) => [kind, makePostDraft(kind)])); return { drafts, pristine: JSON.stringify(drafts), initial: drafts['루틴'].startDate } }
+  await atInstant('2026-12-16T09:00:00Z', async () => {
+    Object.assign(dayBoundary.state, { timeZone: 'America/Los_Angeles', startHour: 4 })
+    try {
+      const untouched = open()
+      const next = syncPristine(untouched.drafts, untouched.pristine, untouched.initial)
+      assert.equal(untouched.drafts['루틴'].startDate, '2026-12-15')
+      assert.equal(next, JSON.stringify(untouched.drafts), '값이 바뀌었어도 손대지 않은 창은 여전히 pristine이다')
+      const typed = open()
+      typed.drafts['일정'].title = '쓰던 글'
+      assert.equal(syncPristine(typed.drafts, typed.pristine, typed.initial), typed.pristine, '손댄 창의 스냅샷은 그대로라 pristine이 아니다')
+      assert.equal(typed.drafts['루틴'].startDate, '2026-12-15')
+      assert.notEqual(JSON.stringify(typed.drafts), typed.pristine)
+      const edited = open()
+      edited.drafts['루틴'].startDate = '2026-12-20'
+      assert.equal(syncPristine(edited.drafts, edited.pristine, edited.initial), edited.pristine, '시작일을 직접 바꾼 창도 pristine이 아니다')
+    } finally { Object.assign(dayBoundary.state, { timeZone: '', startHour: 0 }) }
+    const same = open() // 계정 오늘이 이미 같은 날짜(서울·0시 등): 동기화가 값을 바꾸지 않으면 스냅샷도 그대로
+    assert.equal(syncPristine(same.drafts, same.pristine, same.initial), same.pristine)
   })
 })
