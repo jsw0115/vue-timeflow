@@ -9,3 +9,4 @@
 - 중단 원인과 재개 시 첫 명령: 중단 없음. 재개하면 `git status`와 `git log --oneline -8`로 브랜치 `feat/pr-09-followup-3`를 확인한다.
 - 사용자 변경과 자체 변경 구분: 시작 전 작업 트리에는 추적되지 않은 `graphify-out/`, `screenshots/`뿐이었고 건드리지 않았다. 나머지는 모두 이번 작업의 변경이다.
 - 남은 개발 서버: 내가 켠 백엔드·프런트는 종료했다. Docker 컨테이너 `timeflow-chat-mysql-1`·`timeflow-chat-redis-1`은 켜 둔 채다(`stop/down` 금지 지시). 시험 계정 4개가 격리 DB에 남아 있다.
+- 최종 전체 리뷰 반영: Critical 0·Important 1(`isRoutineToday`·`isRestToday`가 브라우저 날짜를 써 체크하면 400) → `574de87`로 고침, `38e2efc`로 서울 명시 계정 시험 보강. 새 항목은 IMP-038 (11)(12)와 (5)(6)(7)에 기록했다. 다음 명령: `git log --oneline -8`, 푸시·PR은 요청이 있을 때만.
