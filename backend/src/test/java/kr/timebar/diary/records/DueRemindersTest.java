@@ -178,4 +178,85 @@ class DueRemindersTest {
     }
 
     private List<String> kinds() { return notes().stream().map(n -> n.get("kind").toString()).sorted().toList(); }
+
+    // ---- 지운 알림은 다시 만들지 않는다(PR-09 후속, DEC-79) ----
+    private int runFor(String who, String seoul) {
+        Instant now = LocalDateTime.parse(seoul).atZone(ZoneId.of("Asia/Seoul")).toInstant();
+        var policy = new DayPolicy(users, store, Clock.fixed(now, ZoneOffset.UTC));
+        return new DueReminders(store, tasks, policy).generate(who, policy.of(who), now);
+    }
+    private void dismiss(String who, String noteId) { records.delete(who, FeatureType.NOTIFICATION, noteId, ((Number) store.get(who, FeatureType.NOTIFICATION, noteId).get("version")).longValue()); }
+    private List<Map<String, Object>> marks() { return store.all(user, FeatureType.DISMISSED_REMINDER); }
+
+    /** 지운 루틴 알림은 5분 뒤 새로고침해도 다시 만들지 않는다. 다른 계정의 같은 ID 알림은 영향이 없다. */
+    @Test void aDeletedRoutineAlertIsNotRecreated() {
+        String other = UUID.randomUUID().toString(); jdbc.update("INSERT INTO users(id) VALUES (?)", other);
+        String routineId = routine("스트레칭", Map.of()).get("id").toString();
+        store.create(other, FeatureType.ROUTINE_RECORD, routineId, new HashMap<>(Map.of("title", "스트레칭", "startDate", "2026-11-01", "time", "19:00", "duration", 30, "days", EVERY_DAY, "goal", Map.of("count", 1, "unit", "회"))));
+        assertEquals(1, run("2026-11-23T18:50"));
+        String noteId = notes().get(0).get("id").toString();
+        dismiss(user, noteId);
+        assertEquals(1, marks().size());
+        assertEquals(0, run("2026-11-23T18:56"), "지운 알림은 다시 만들지 않는다");
+        assertEquals(0, run("2026-11-23T23:00"));
+        assertTrue(notes().isEmpty());
+        assertEquals(1, runFor(other, "2026-11-23T18:56"), "다른 계정의 같은 ID는 영향이 없다");
+        assertEquals(noteId, store.all(other, FeatureType.NOTIFICATION).get(0).get("id"));
+        assertTrue(store.all(other, FeatureType.DISMISSED_REMINDER).isEmpty());
+    }
+
+    /** 할 일 마감 알림과 지원 마감 알림도 지우면 다시 만들지 않는다. */
+    @Test void aDeletedTaskOrApplicationAlertIsNotRecreated() {
+        var report = task("보고서", "2026-11-23", null);
+        when(tasks.findByUserIdAndDeletedAtIsNullOrderByDueAscCreatedAtAsc(user)).thenReturn(List.of(report));
+        store.create(user, FeatureType.JOB_APPLICATION, Map.of("title", "프런트엔드", "company", "가회사", "status", "applied", "deadline", "2026-11-23"));
+        assertEquals(2, run("2026-11-23T09:00"));
+        for (var note : notes()) dismiss(user, note.get("id").toString());
+        assertEquals(2, marks().size());
+        assertEquals(0, run("2026-11-23T09:06"));
+        assertTrue(notes().isEmpty());
+    }
+
+    /** 사용자가 지운 알림만 표지가 남는다. 마감·루틴 알림이 아닌 알림이나 다른 종류를 지울 때는 남기지 않는다. */
+    @Test void onlyDueAndRoutineAlertsLeaveAMark() {
+        var plain = store.create(user, FeatureType.NOTIFICATION, Map.of("title", "x", "kind", "공지", "link", "/", "read", false));
+        dismiss(user, plain.get("id").toString());
+        assertTrue(marks().isEmpty());
+        var memo = store.create(user, FeatureType.MEMO, Map.of("title", "메모"));
+        records.delete(user, FeatureType.MEMO, memo.get("id").toString(), 1);
+        assertTrue(marks().isEmpty());
+    }
+
+    /** 표지는 지운 뒤 7일(또는 알림이 끝나는 때 중 늦은 때)까지 두고 그 뒤 새로고침 때 정리한다. */
+    @Test void marksAreCleanedAfterSevenDays() {
+        when(tasks.findByUserIdAndDeletedAtIsNullOrderByDueAscCreatedAtAsc(user)).thenReturn(List.of());
+        Instant at = Instant.parse("2026-11-23T10:00:00Z");
+        var soon = Map.<String, Object>of("id", "routine:R1:2026-11-23", "expiresAt", "2026-11-23T15:00:00Z");
+        var long_ = Map.<String, Object>of("id", "due:application:A1:2026-12-01", "expiresAt", "2026-12-02T00:00:00Z");
+        DueReminders.markDismissed(store, user, soon, at);
+        DueReminders.markDismissed(store, user, long_, at);
+        DueReminders.markDismissed(store, user, soon, at); // 두 번 눌러도 하나
+        assertEquals(2, marks().size());
+        run("2026-11-30T18:00"); // 11-30 09:00Z, 7일이 아직 안 지났다
+        assertEquals(2, marks().size());
+        run("2026-11-30T20:00"); // 11-30 11:00Z, 7일 지남
+        assertEquals(List.of("due:application:A1:2026-12-01"), marks().stream().map(m -> m.get("id").toString()).toList(), "알림 만료(12-02)가 더 늦은 표지는 남는다");
+        run("2026-12-02T09:01");
+        assertTrue(marks().isEmpty());
+    }
+
+    /** 다른 탭·서버가 표지를 먼저 지워 정리 삭제가 NOT_FOUND여도 새로고침은 새 알림을 만든다. */
+    @Test void cleanupRaceDoesNotFailTheRefresh() {
+        var stale = Map.<String, Object>of("id", "routine:GONE:2026-11-01", "version", 1L, "removeAfter", "2026-11-08T00:00:00Z");
+        var racing = new FeatureStore(jdbc, new com.fasterxml.jackson.databind.ObjectMapper()) { // 목록에는 보이지만 지우려 하면 이미 없는 표지
+            @Override public List<Map<String, Object>> all(String owner, FeatureType type) { return type == FeatureType.DISMISSED_REMINDER ? List.of(stale) : super.all(owner, type); }
+        };
+        routine("스트레칭", Map.of());
+        Instant now = LocalDateTime.parse("2026-11-23T18:50").atZone(ZoneId.of("Asia/Seoul")).toInstant();
+        var policy = new DayPolicy(users, store, Clock.fixed(now, ZoneOffset.UTC));
+        assertEquals(1, new DueReminders(racing, tasks, policy).generate(user, policy.of(user), now));
+        assertEquals(1, notes().size());
+    }
+
+    @Autowired RecordService records;
 }

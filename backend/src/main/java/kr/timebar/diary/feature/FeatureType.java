@@ -43,6 +43,8 @@ public enum FeatureType {
     DOC_VERSION("document number label note language content", "document number content"),
     CONTACT("name relation email favorite accountId accountNickname", "name"),
     NOTIFICATION("title kind link read", "title kind link"),
+    // 사용자가 지운 마감·루틴 알림의 ID 표지(PR-09 후속). 서버만 만들며 record_id가 알림 ID다. removeAfter 이후 DueReminders가 정리한다. 내보내기에는 싣지 않는다
+    DISMISSED_REMINDER("removeAfter", "removeAfter"),
     REPORT("title body date category parentId", "title date"),
     TICKET("title body category", "title body"),
     CONTENT("title body kind where live", "title body kind"),

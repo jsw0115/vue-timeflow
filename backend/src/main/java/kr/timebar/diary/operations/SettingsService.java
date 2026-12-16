@@ -126,6 +126,7 @@ public class SettingsService {
         Map<String,Object> result = new LinkedHashMap<>();
         result.put("profile", profile(user)); result.put("exportedAt", Instant.now().toString());
         for (FeatureType type : FeatureType.values()) {
+            if (type == FeatureType.DISMISSED_REMINDER) continue; // 서버 내부 표지라 내려받기에서 뺀다
             var rows = store.all(user, type); if (!rows.isEmpty()) result.put(type.name().toLowerCase(Locale.ROOT), rows);
         }
         return result;

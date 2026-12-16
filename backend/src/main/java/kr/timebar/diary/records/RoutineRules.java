@@ -2,6 +2,9 @@
 package kr.timebar.diary.records;
 
 import kr.timebar.diary.feature.FeatureInput;
+import kr.timebar.diary.feature.FeatureStore;
+import kr.timebar.diary.feature.FeatureType;
+import kr.timebar.diary.feature.RecurrenceRule;
 import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 import java.util.*;
@@ -13,11 +16,22 @@ public class RoutineRules {
     /** 중지·재개 기록 한도. 넘기면 오래된 기간을 지우지 않고 거부한다(지우면 지난 통계가 바뀐다). */
     public static final int MAX_PAUSED_RANGES = 100;
     private final DayPolicy days;
-    public RoutineRules(DayPolicy days) { this.days = days; }
+    private final FeatureStore store;
+    public RoutineRules(DayPolicy days, FeatureStore store) { this.days = days; this.store = store; }
 
     /** previous는 수정 전 저장값(새로 만들 때는 null), data는 검증을 마친 요청 값이다. 클라이언트가 보낸 retro·pausedFrom·pausedRanges는 믿지 않고 다시 정한다. */
     public Map<String,Object> prepare(String user, Map<String,Object> previous, Map<String,Object> data) {
+        if (previous != null) refuseCompletedRestDays(user, previous, data);
         return prepare(previous, data, days.of(user).today());
+    }
+
+    /** 이번 저장에서 새로 쉬는 날이 된 날짜 중 이미 완료한 날이 있으면 거부한다(DEC-78). 전에 있던 쉬는 날은 완료 기록과 겹쳐 있어도 다른 필드 수정을 막지 않는다. */
+    private void refuseCompletedRestDays(String user, Map<String,Object> previous, Map<String,Object> data) {
+        var added = new TreeSet<>(RecurrenceRule.skipDates(data.get("recurrence")));
+        added.removeAll(RecurrenceRule.skipDates(previous.get("recurrence")));
+        for (LocalDate day : added)
+            if (store.optional(user, FeatureType.ROUTINE_COMPLETION, previous.get("id") + "@" + day).map(log -> Boolean.TRUE.equals(log.get("completed"))).orElse(false))
+                FeatureInput.fail("이미 완료한 날은 쉬는 날로 정할 수 없어요.");
     }
 
     static Map<String,Object> prepare(Map<String,Object> previous, Map<String,Object> data, LocalDate today) {

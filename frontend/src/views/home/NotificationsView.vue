@@ -5,8 +5,9 @@ import { RouterLink, useRouter } from 'vue-router'
 import { localDate } from '../../utils/postValidation.mjs'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import { notifications, unreadNotifications, markRead, markAllRead, removeNotification, loadNotifications, notificationState, actOnNotification } from '../../store/people'
-import { actionKind, canAct, handledLabel, relativeLabelIn, relativeTimeIn } from '../../features/notifications/notificationClient.mjs'
+import { actionKind, canAct, canUndoSkip, handledLabel, isActionStale, relativeLabelIn, relativeTimeIn, staleLabel } from '../../features/notifications/notificationClient.mjs'
 import { session } from '../../features/auth/session.js'
+import { routines } from '../../store/appState'
 import PageActions from '../../components/PageActions.vue'
 
 /** 알림 — 헤더 우측 패널과 같은 people 스토어를 공유한다. */
@@ -91,9 +92,11 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
       </template>
       <!-- 처리 결과는 글자 이름표로 알린다(색만으로 알리지 않는다). 건너뜀은 완료 배지의 강조색을 쓰지 않는다 -->
       <span v-else-if="handledLabel(n)" class="badge" :class="{ ok: n.handled !== 'skipped' }">{{ tr(handledLabel(n)) }}</span>
+      <!-- 처리 요청이 409로 거부된 알림: 버튼을 숨기고 이유를 글자로 알린다 -->
+      <span v-else-if="isActionStale(n) && !n.handled" class="badge">{{ tr(staleLabel) }}</span>
       <button v-if="!n.read" class="review" style="margin: 0" @click="markRead(n)">{{ tr('읽음') }}</button>
       <button class="person-info" :title="tr('삭제')" :aria-label="tr('삭제')" @click="removeNotification(n.id)">×</button>
-      <div v-if="n.handled === 'skipped' && n.action?.date === today" class="notif-undo"><RouterLink to="/routines" class="button-text" :aria-label="tr('{name} 쉬는 날 되돌리기', { name: n.title })">{{ tr('쉬는 날 되돌리기') }}</RouterLink></div>
+      <div v-if="canUndoSkip(n, routines, today)" class="notif-undo"><RouterLink to="/routines" class="button-text" :aria-label="tr('{name} 쉬는 날 되돌리기', { name: n.title })">{{ tr('쉬는 날 되돌리기') }}</RouterLink></div>
     </div>
     <p v-if="!visible.length" class="empty-state" role="status">{{ tr('조건에 맞는 알림이 없어요. 필터를 바꿔 보세요.') }}</p>
   </section>

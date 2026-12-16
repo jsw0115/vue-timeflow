@@ -3,6 +3,7 @@ package kr.timebar.diary.records;
 
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureTestConfig;
 import kr.timebar.diary.feature.FeatureType;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +23,8 @@ class RoutineRulesTest {
     @Autowired RecordService records;
     @Autowired ScheduleService schedules;
     @Autowired JdbcTemplate jdbc;
+    @Autowired FeatureStore store;
+    @Autowired DayPolicy days;
     private String user;
 
     @BeforeEach void setup() { user = UUID.randomUUID().toString(); jdbc.update("INSERT INTO users(id) VALUES (?)", user); }
@@ -98,4 +101,46 @@ class RoutineRulesTest {
     private static List<Map<String, Object>> exceptions(Map<String, Object> routine) {
         return (List<Map<String, Object>>) ((Map<String, Object>) routine.get("recurrence")).get("exceptions");
     }
+
+    // ---- 완료한 날은 쉬는 날로 정할 수 없다(PR-09 후속, DEC-78) ----
+    private Map<String, Object> saved(List<String> skips) {
+        var body = routine(skips, List.of(), false); body.put("title", "아침 스트레칭"); body.put("startDate", "2026-01-01");
+        return store.create(user, FeatureType.ROUTINE_RECORD, body);
+    }
+    private void done(Object routineId, String date, boolean completed) { store.create(user, FeatureType.ROUTINE_COMPLETION, routineId + "@" + date, Map.of("routineId", routineId, "date", date, "completed", completed)); }
+    private Map<String, Object> edit(Map<String, Object> row, List<String> skips, String title) {
+        var body = routine(skips, List.of(), false); body.put("title", title); body.put("startDate", "2026-01-01"); body.put("version", row.get("version"));
+        return records.update(user, FeatureType.ROUTINE_RECORD, row.get("id").toString(), body);
+    }
+
+    /** 오늘이든 지난 날이든 완료한 날을 새로 쉬는 날로 더하면 400이고 루틴은 바뀌지 않는다. */
+    @Test void addingACompletedDayAsARestDayIsRejected() {
+        String today = days.of(user).today().toString();
+        var row = saved(List.of());
+        done(row.get("id"), today, true); done(row.get("id"), "2026-11-22", true);
+        for (String day : List.of(today, "2026-11-22")) {
+            var error = assertThrows(ApiException.class, () -> edit(row, List.of(day), "새 이름"));
+            assertEquals(ErrorCode.VALIDATION_FAILED, error.errorCode());
+            assertEquals("이미 완료한 날은 쉬는 날로 정할 수 없어요.", error.getMessage());
+        }
+        assertEquals(row.get("version"), store.get(user, FeatureType.ROUTINE_RECORD, row.get("id").toString()).get("version"));
+    }
+
+    /** 완료 기록이 없거나 완료 안 함으로 남은 날은 쉬는 날로 더할 수 있다. */
+    @Test void restDaysWithoutACompletionAreAccepted() {
+        var row = saved(List.of());
+        done(row.get("id"), "2026-11-20", false);
+        var after = edit(row, List.of("2026-11-20", "2026-11-21"), "새 이름");
+        assertEquals(2, exceptions(after).size());
+    }
+
+    /** 예전 자료: 이미 쉬는 날이던 날짜가 완료 기록과 겹쳐 있어도 다른 필드 수정은 되고, 거기에 완료한 다른 날을 새로 더하면 거부한다. */
+    @Test void legacyOverlapDoesNotBlockEditingOtherFields() {
+        var row = saved(List.of("2026-11-22"));
+        done(row.get("id"), "2026-11-22", true); done(row.get("id"), "2026-11-21", true);
+        var renamed = edit(row, List.of("2026-11-22"), "이름만 바꿈");
+        assertEquals("이름만 바꿈", renamed.get("title"));
+        assertEquals(ErrorCode.VALIDATION_FAILED, assertThrows(ApiException.class, () -> edit(renamed, List.of("2026-11-22", "2026-11-21"), "이름만 바꿈")).errorCode());
+    }
+
 }
