@@ -7,7 +7,7 @@ import {
   sidePanel, closePanel, notifications, unreadNotifications, markRead, markAllRead, removeNotification, actOnNotification, notificationState,
 
 } from '../store/people'
-import { actionKind, canAct, handledLabel, relativeLabelIn, relativeTimeIn } from '../features/notifications/notificationClient.mjs'
+import { actionKind, canAct, handledLabel, isActionStale, relativeLabelIn, relativeTimeIn, staleLabel } from '../features/notifications/notificationClient.mjs'
 
 /** 우측에서 슬라이드로 열리는 채팅·알림 패널 (화면 전환 없이 고정 영역에 표시) */
 const router = useRouter()
@@ -70,6 +70,7 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
             </template>
           </span>
           <span v-else-if="handledLabel(n)" class="badge" :class="{ ok: n.handled !== 'skipped' }">{{ tr(handledLabel(n)) }}</span>
+          <span v-else-if="isActionStale(n) && !n.handled" class="badge">{{ tr(staleLabel) }}</span>
           <button class="person-info" :title="tr('삭제')" :aria-label="tr('삭제')" @click="removeNotification(n.id)">×</button>
         </div>
         <p v-if="notificationState.message" class="input-field-help" role="status">{{ tr(notificationState.message) }}</p>
@@ -82,7 +83,7 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
 
 <style scoped>
 .notif-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); }
-/* 버튼 셋이 든 루틴 행은 제목이 한 줄 전체를 쓰고 버튼이 그 아래로 내려간다(좁은 패널에서 제목이 세로로 무너지지 않게). 할 일 행은 그대로 */
+/* 버튼 셋이 든 루틴 행은 제목이 16rem보다 좁아질 때만 버튼이 아래로 내려간다(좁은 패널에서 제목이 세로로 무너지지 않게, 넓은 패널은 한 줄). 할 일·처리 불가 행은 그대로 */
 .notif-row.notif-routine { flex-wrap: wrap; }
-.notif-row.notif-routine .notif-main { flex: 1 1 100%; }
+.notif-row.notif-routine .notif-main { flex: 1 1 16rem; }
 </style>

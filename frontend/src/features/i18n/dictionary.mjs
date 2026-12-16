@@ -937,6 +937,8 @@ export const EN = {
   "이 기간에는 예정된 회차가 없어요.": "No occurrences are scheduled in this period.",
   "이미 쉬는 날로 정한 기간이에요.": "This period is already set as days off.",
   "오늘 완료한 루틴은 쉬는 날로 정할 수 없어요. 체크를 해제한 뒤 정해주세요.": "A routine completed today can't be a day off. Uncheck it first.",
+  "이미 완료한 날은 쉬는 날로 정할 수 없어요.": "A day you already completed can't be a day off.",
+  "저장하지 못했어요. 이미 완료한 날은 쉬는 날로 정할 수 없어요.": "Couldn't save. A day you already completed can't be a day off.",
   "‘{title}’ 루틴을 삭제할까요? 연속 기록도 함께 사라져요.": "Delete the routine \"{title}\"? Its streak is deleted too.",
   "루틴 사용법": "How to use routines",
   "반복 주기와 목표를 정해두면, 오늘 해야 할 루틴만 골라 보여주고 연속 기록을 이어줘요.": "Set a repeat and a goal, and only today's routines are shown while your streak keeps going.",

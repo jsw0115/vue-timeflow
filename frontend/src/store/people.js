@@ -84,7 +84,7 @@ export const notifications = computed(() => (session.userId ? serverNotification
 export const unreadNotifications = computed(() => notifications.value.filter((n) => !n.read).length)
 /** 앱을 열 때·알림함을 볼 때 부른다. 서버가 마감 알림을 계산한 뒤 목록을 읽는다(같은 사용자는 5분에 한 번만 계산). */
 export async function loadNotifications() {
-  if (!session.userId) { serverNotifications.value = []; notificationState.status = 'idle'; return }
+  if (!session.userId) { serverNotifications.value = []; pruneActionStale([]); notificationState.status = 'idle'; return }
   const owner = session.userId
   notificationState.status = 'loading'
   try {

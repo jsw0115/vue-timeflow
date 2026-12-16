@@ -1,6 +1,7 @@
 // 계정 알림함(/api/notifications)과 마감 알림 계산 요청(Q-32). 서버 알림 행을 알림함 화면 모양으로 바꾼다.
 
 import { reactive } from 'vue'
+import { skipDates } from '../../utils/recurrence.mjs'
 
 const PATH = '/api/notifications'
 
@@ -82,6 +83,13 @@ export function actionNotice(result, action, n) {
 }
 /** 처리된 알림의 표시 문구. 오늘 건너뛴 루틴은 "건너뜀", 그 밖의 처리는 "처리됨". */
 export const handledLabel = (n) => (n.handled === 'skipped' ? '건너뜀' : n.handled ? '처리됨' : '')
+
+/** "쉬는 날 되돌리기" 링크를 보일지: 오늘 건너뛴 알림이고, 그 루틴의 쉬는 날 목록에 그 날짜가 아직 있을 때만. 루틴이 없거나(삭제·목록 미로드) 이미 되돌렸으면 링크만 숨긴다. */
+export const canUndoSkip = (n, routines, today) => {
+  if (n?.handled !== 'skipped' || !n.action?.date || n.action.date !== today) return false
+  const routine = (routines ?? []).find((r) => String(r.id) === String(n.action.id))
+  return skipDates(routine?.recurrence).has(n.action.date)
+}
 
 export function actionErrorText(error, n) {
   if (error?.status === 409) return error.message || '이미 처리했거나 기간이 지난 알림이에요.'

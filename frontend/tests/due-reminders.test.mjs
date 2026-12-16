@@ -74,3 +74,30 @@ test('UF-126·UF-127: 바로 처리 버튼은 처리 전·기간 안의 할 일 
     assert.match(view, /handledLabel\(n\)/, file)
   }
 })
+
+test('저장은 바꾼 키만 저장된 값 위에 합친다(다른 기기가 바꾼 나머지는 되돌리지 않는다)', async () => {
+  let row = { id: 'notifications', version: 5, value: { dueReminders: false, dueLeadMinutes: 180, applicationLeadDays: 7, routineReminders: false } }
+  const sent = []
+  const request = async (path, options = {}) => {
+    if ((options.method ?? 'GET') === 'GET') return row
+    const body = JSON.parse(options.body); sent.push(body); row = { ...row, version: row.version + 1, value: body.value }; return row
+  }
+  const settings = createDueSettings({ request })
+  // 화면은 예전 값(기본값)을 들고 있어도 보내는 건 바꾼 키 하나
+  assert.deepEqual(await settings.save({ leadMinutes: 30 }), { enabled: false, leadMinutes: 30, leadDays: 7, routineEnabled: false })
+  assert.deepEqual(sent[0].value, { dueReminders: false, dueLeadMinutes: 30, applicationLeadDays: 7, routineReminders: false })
+  await settings.save({ leadDays: null })
+  assert.deepEqual(sent[1].value, { dueReminders: false, dueLeadMinutes: 30, routineReminders: false })
+  await settings.save({ enabled: true })
+  assert.equal(sent[2].value.dueReminders, true)
+})
+
+test('설정 화면: 처음 불러오기에 실패하면 컨트롤을 모두 막고, 불러온 뒤의 저장 실패에는 막지 않으며, 바꾼 키만 저장한다', () => {
+  const src = read('../src/components/DueReminderSettings.vue')
+  assert.ok(/const loaded = ref\(false\)/.test(src))
+  assert.ok(/form\.value = await client\.load\(\); loaded\.value = true; status\.value = 'ready'/.test(src))
+  assert.ok(/const locked = computed\(\(\) => status\.value === 'loading' \|\| !loaded\.value\)/.test(src))
+  assert.equal((src.match(/:disabled="locked"/g) ?? []).length, 4)
+  assert.ok(!src.includes(`:disabled="status === 'loading'"`))
+  assert.ok(src.includes('client.save(patch)') && !src.includes('client.save(form.value)'))
+})

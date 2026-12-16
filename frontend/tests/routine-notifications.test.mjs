@@ -2,9 +2,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { actionErrorText, actionKind, actionNotice, canAct, clearActionStale, createNotificationClient, handledLabel, isActionStale, noteActionFailure, pruneActionStale, staleLabel } from '../src/features/notifications/notificationClient.mjs'
+import { actionErrorText, actionKind, actionNotice, canAct, canUndoSkip, clearActionStale, createNotificationClient, handledLabel, isActionStale, noteActionFailure, pruneActionStale, staleLabel } from '../src/features/notifications/notificationClient.mjs'
 import { createDueSettings, readDueSettings } from '../src/features/notifications/dueSettings.mjs'
 import { createRoutineStore } from '../src/features/records/routineStore.mjs'
+import { saveFailureMessage } from '../src/features/records/saveState.mjs'
 import { ref } from 'vue'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -115,7 +116,7 @@ test('알림함 행: 루틴은 버튼 셋(완료·오늘 건너뛰기·10분 뒤
   assert.ok(view.includes('handledLabel(n)') && view.includes('class="badge"'))
   assert.ok(/ok:\s*n\.handled !== 'skipped'/.test(view))
   // 건너뛴 알림은 루틴 화면(쉬는 날 되돌리기)으로 안내한다
-  assert.ok(view.includes("n.handled === 'skipped' && n.action?.date === today") && view.includes("tr('쉬는 날 되돌리기')"))
+  assert.ok(view.includes('canUndoSkip(n, routines, today)') && view.includes("tr('쉬는 날 되돌리기')"))
   assert.ok(/<RouterLink to="\/routines" class="button-text" :aria-label="tr\('\{name\} 쉬는 날 되돌리기', \{ name: n\.title \}\)"/.test(view))
 })
 
@@ -146,7 +147,9 @@ test('SidePanel: 처리 가능한 루틴 행은 좁은 폭에서 제목 아래�
   assert.ok(/:class="\{[^}]*'notif-routine': canAct\(n\) && actionKind\(n\) === 'routine'/.test(panel))
   const style = panel.slice(panel.indexOf('<style scoped>'))
   assert.ok(/\.notif-row\.notif-routine\s*\{[^}]*flex-wrap:\s*wrap/.test(style))
-  assert.ok(/\.notif-row\.notif-routine \.notif-main\s*\{[^}]*flex:\s*1 1 100%/.test(style))
+  // 제목은 16rem 밑으로 줄 때만 버튼과 다른 줄이 된다(넓은 패널에서는 한 줄). 할 일·처리 불가 행은 notif-routine이 없어 그대로다
+  assert.ok(/\.notif-row\.notif-routine \.notif-main\s*\{[^}]*flex:\s*1 1 16rem\s*;/.test(style))
+  assert.ok(!/flex:\s*1 1 100%/.test(style))
 })
 
 test('알림에서 루틴을 처리한 뒤 refreshRoutine이 목록과 그 루틴의 이력(오늘 완료)을 다시 읽는다', async () => {
@@ -179,4 +182,55 @@ test('actOnNotification: 루틴 알림을 완료·건너뜀·이미 처리로 �
 test('새 서버 안내 문구는 모두 영어 사전에 있다', async () => {
   const { EN } = await import('../src/features/i18n/dictionary.mjs')
   for (const ko of ['이미 건너뛰었어요.', '이 알림은 건너뛸 수 없어요.', '오늘 회차가 아니라 처리하지 않았어요.', '쉬는 날로 정한 날짜라 완료하지 않았어요.', '이미 완료했어요.', '{name} 쉬는 날 되돌리기']) assert.ok(EN[ko], ko)
+})
+
+const skipped = { id: 'routine:R1:2026-12-16', handled: 'skipped', action: { kind: 'routine', id: 'R1', date: '2026-12-16' } }
+const restRoutine = (exceptions) => ({ id: 'R1', recurrence: { frequency: 'none', exceptions } })
+
+test('canUndoSkip: 오늘 건너뛴 알림이고 그 루틴의 쉬는 날 목록에 그 날짜가 있을 때만 참이다', () => {
+  const today = '2026-12-16'
+  const rest = [restRoutine([{ date: today, action: 'skip' }])]
+  assert.equal(canUndoSkip(skipped, rest, today), true)
+  // 루틴 id는 숫자·문자열 어느 쪽이어도 같은 루틴으로 본다
+  assert.equal(canUndoSkip(skipped, [{ ...rest[0], id: 'R1' }], today), true)
+  assert.equal(canUndoSkip({ ...skipped, action: { ...skipped.action, id: 7 } }, [{ ...rest[0], id: '7' }], today), true)
+  // 쉬는 날을 되돌렸다, 다른 날짜만 있다, override 예외뿐이다
+  assert.equal(canUndoSkip(skipped, [restRoutine([])], today), false)
+  assert.equal(canUndoSkip(skipped, [restRoutine([{ date: '2026-12-17', action: 'skip' }])], today), false)
+  assert.equal(canUndoSkip(skipped, [restRoutine([{ date: today, action: 'override' }])], today), false)
+  assert.equal(canUndoSkip(skipped, [{ id: 'R1', recurrence: null }], today), false)
+  // 루틴이 지워졌거나 목록을 아직 못 읽었다
+  assert.equal(canUndoSkip(skipped, [], today), false)
+  assert.equal(canUndoSkip(skipped, undefined, today), false)
+  assert.equal(canUndoSkip(skipped, [{ ...rest[0], id: 'R2' }], today), false)
+  // 건너뛴 알림이 아니거나 오늘 날짜가 아니다
+  assert.equal(canUndoSkip({ ...skipped, handled: 'completed' }, rest, today), false)
+  assert.equal(canUndoSkip({ ...skipped, handled: null }, rest, today), false)
+  assert.equal(canUndoSkip(skipped, rest, '2026-12-17'), false)
+  assert.equal(canUndoSkip({ ...skipped, action: null }, rest, today), false)
+})
+
+test('알림함: 되돌리기 링크는 canUndoSkip(루틴 저장소 목록)으로 정하고, 409를 받은 알림은 글자 배지를 보인다(알림함·헤더 패널)', () => {
+  const view = read('../src/views/home/NotificationsView.vue')
+  assert.ok(/import \{[^}]*\broutines\b[^}]*\} from '\.\.\/\.\.\/store\/appState'/.test(view))
+  assert.ok(view.includes('v-if="canUndoSkip(n, routines, today)"'))
+  assert.ok(!view.includes("n.handled === 'skipped' && n.action?.date === today"))
+  for (const [name, src] of [['알림함', view], ['패널', read('../src/components/SidePanel.vue')]]) {
+    assert.ok(/<span v-else-if="isActionStale\(n\) && !n\.handled" class="badge">\{\{ tr\(staleLabel\) \}\}<\/span>/.test(src), name)
+    assert.ok(/import \{[^}]*\bisActionStale\b[^}]*\bstaleLabel\b[^}]*\} from/.test(src), name)
+  }
+})
+
+test('로그아웃하면 409 표시도 비운다', () => {
+  assert.ok(/if \(!session\.userId\) \{ serverNotifications\.value = \[\]; pruneActionStale\(\[\]\);/.test(read('../src/store/people.js')))
+})
+
+test('루틴 화면: 서버가 쉬는 날 추가를 400으로 거부하면 그 문구를 그대로 보이고, 영어 사전에도 있다', async () => {
+  const { EN } = await import('../src/features/i18n/dictionary.mjs')
+  const message = '이미 완료한 날은 쉬는 날로 정할 수 없어요.'
+  const shown = saveFailureMessage(Object.assign(new Error(message), { status: 400, kind: 'invalid' }))
+  assert.equal(shown, `저장하지 못했어요. ${message}`)
+  assert.ok(EN[message] && EN[shown])
+  const view = read('../src/views/routines/RoutineListView.vue')
+  assert.ok(view.includes('tr(saveFailureMessage(error))') && view.includes('{{ tr(restMessage) }}'))
 })
