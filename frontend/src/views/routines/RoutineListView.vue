@@ -14,7 +14,6 @@ import StorageNote from '../../components/StorageNote.vue'
 import { isAutomationOn, automationParam } from '../../store/automations'
 import RepeatSettings from '../../components/RepeatSettings.vue'
 import { makeRecurrence, skipDates, addSkipDates, removeSkipDate, recurrenceError, datesBetween, MAX_EXCEPTIONS, RETRO_SKIPS_PER_YEAR, retroSkipCount } from '../../utils/recurrence.mjs'
-import { localDate } from '../../utils/postValidation.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import { routineError } from '../../utils/postValidation.mjs'
@@ -91,7 +90,7 @@ const DAY_PRESETS = [
 ]
 const draft = ref(emptyDraft())
 function emptyDraft() {
-  return { startDate: localDate(), recurrence: makeRecurrence({ frequency: 'weekly', weekdays: [0,1,2,3,4,5,6] }), title: '', time: '19:00', duration: 30, reminderMinutes: 10, body: '', category: '건강', days: [0, 1, 2, 3, 4, 5, 6], goalCount: 1, goalUnit: '회', notify: true }
+  return { startDate: dayBoundary.today(), recurrence: makeRecurrence({ frequency: 'weekly', weekdays: [0,1,2,3,4,5,6] }), title: '', time: '19:00', duration: 30, reminderMinutes: 10, body: '', category: '건강', days: [0, 1, 2, 3, 4, 5, 6], goalCount: 1, goalUnit: '회', notify: true }
 }
 // 수정 창을 연 순간의 글양식으로 필드를 고정한다. 열려 있는 동안 설정에서 글양식을 바꿔도 입력 항목이 그대로다
 const formFields = ref([...(currentVersion().fields.routine ?? [])])
@@ -105,7 +104,7 @@ function openEdit(r) {
   conflict.value = null
   saving.reset()
   draft.value = {
-    startDate: r.startDate ?? localDate(), recurrence: makeRecurrence(r.recurrence ?? { frequency: 'weekly', weekdays: r.days?.length ? r.days : [0,1,2,3,4,5,6] }),
+    startDate: r.startDate ?? dayBoundary.today(), recurrence: makeRecurrence(r.recurrence ?? { frequency: 'weekly', weekdays: r.days?.length ? r.days : [0,1,2,3,4,5,6] }),
     title: r.title,
     time: r.time,
     duration: r.duration ?? 30,

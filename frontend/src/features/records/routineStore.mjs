@@ -45,7 +45,9 @@ const TOGGLE_FAILURE = {
   network: '오늘 완료를 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.',
 }
 
-export function createRoutineStore({ local, request = apiRequest, owner = () => session.userId, today = () => localDate() }) {
+export function createRoutineStore({ local, request = apiRequest, owner = () => session.userId, today = () => localDate(), settled = () => Promise.resolve() }) {
+  // 계정 정보(시간대·하루 시작)가 정해진 뒤에 날짜를 계산한다. 불러오기에 실패해도(거부) 진행한다
+  const ready = async () => { try { await settled() } catch { /* 브라우저 기준 날짜로 진행 */ } }
   // 이력에서 만든 값은 루틴 정의 응답에 없어 따로 두고, 수정으로 항목이 바뀌어도 이어 붙인다
   const derived = new Map()
   const toLocal = (row) => ({ ...Object.fromEntries(FIELDS.filter((key) => row[key] !== undefined).map((key) => [key, row[key]])), id: row.id, version: row.version, ...(derived.get(row.id) ?? EMPTY) })
@@ -56,7 +58,10 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
   let generation = 0, settling = Promise.resolve()
 
   async function loadHistory(routine) {
-    const expected = generation, day = today()
+    const expected = generation
+    await ready()
+    if (expected !== generation) return
+    const day = today()
     try {
       const history = await request(`/api/routine-records/${encodeURIComponent(routine.id)}/history?from=${shift(day, -364)}&to=${day}`)
       if (expected !== generation) return
@@ -93,11 +98,14 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
   async function toggleToday(routine) {
     if (!synced.onServer()) return toggleLocal(routine)
     if (busy.has(routine.id)) return routine
-    const expected = generation, day = today()
+    const expected = generation
     busy.add(routine.id)
     notice.message = ''
-    const body = { completed: !routine.done, ...(routine.todayVersion ? { version: routine.todayVersion } : {}) }
     try {
+      await ready()
+      if (expected !== generation) return routine
+      const day = today()
+      const body = { completed: !routine.done, ...(routine.todayVersion ? { version: routine.todayVersion } : {}) }
       await request(`/api/routine-records/${encodeURIComponent(routine.id)}/history/${day}`, { method: 'PUT', body: JSON.stringify(body) })
       if (expected === generation) await loadHistory(routine)
     } catch (error) {
@@ -143,6 +151,7 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     return {
       kind: 'routine', label, local: synced.local, seeds, fields: ['title', 'time'],
       async adopt(item) {
+        await ready()
         const created = await synced.create({ ...item, startDate: item.startDate ?? today(), duration: item.duration ?? 30 }, { idempotencyKey: `local:routine:${item.id}` })
         if (item.done) {
           try {

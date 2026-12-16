@@ -9,12 +9,13 @@ import { savePlannerReview } from './plannerReviews'
 import { addDoc, WIKI_SPACES, wikiStore } from './wiki'
 import { localDate, rangeError, routineError, workRecordError } from '../utils/postValidation.mjs'
 import { makeRecurrence, recurrenceError } from '../utils/recurrence.mjs'
+import { dayBoundary } from '../features/records/dayBoundary.mjs'
 
 // 커뮤니티 글은 서버 게시판(커뮤니티마다 다름)에서 쓴다. 전역 작성 창에서는 뺐다(PR-10 3단계)
 export const postKinds = ['일정', '할 일', '루틴', '다이어리', '메모', 'D-Day', '머니로그', '회고', '업무 기록', '업무 위키']
 export function makePostDraft(kind) {
   const today = localDate()
-  return { title: '', body: '', category: kind === '머니로그' ? '식비' : '개인', date: today, startDate: today, endDate: today,
+  return { title: '', body: '', category: kind === '머니로그' ? '식비' : '개인', date: today, startDate: kind === '루틴' ? dayBoundary.today() : today, endDate: today,
     startTime: '09:00', endTime: kind === '업무 기록' ? '18:00' : '10:00', dueTime: '', priority: '보통', mood: 'calm',
     color: '#2f5d46', attendeeIds: [], time: '19:00', duration: 30, days: [0, 1, 2, 3, 4, 5, 6],
     recurrence: makeRecurrence(kind === '루틴' ? { frequency: 'weekly', weekdays: [0,1,2,3,4,5,6] } : {}), subtasks: [],
