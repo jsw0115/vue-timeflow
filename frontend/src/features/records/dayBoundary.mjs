@@ -2,6 +2,7 @@
 import { reactive, watch } from 'vue'
 import { session } from '../auth/session.js'
 import { apiRequest } from '../auth/apiRequest.js'
+import { accountToday } from '../quickInput/parseQuickInput.mjs'
 
 export const START_HOURS = [0, 1, 2, 3, 4, 5, 6]
 
@@ -50,7 +51,9 @@ export function createDayBoundary({ request = apiRequest, owner = () => session.
     if (expected === generation) apply(profile)
     return profile
   }
-  return { state, load, save }
+  /** 계정 기준 오늘(YYYY-MM-DD). 계정을 불러오기 전(timeZone 빔)에는 브라우저 시간대·시작 0시로 계산한다. */
+  const today = (now = new Date()) => accountToday({ timeZone: state.timeZone, startHour: state.startHour }, now)
+  return { state, load, save, today }
 }
 
 export const dayBoundary = createDayBoundary()

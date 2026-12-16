@@ -7,6 +7,7 @@ import { createTaskStore } from '../features/records/taskStore.mjs'
 import * as offlineQueue from '../features/offline/offlineQueue.js'
 import { createScheduleStore } from '../features/records/scheduleStore.mjs'
 import { createRoutineStore } from '../features/records/routineStore.mjs'
+import { dayBoundary } from '../features/records/dayBoundary.mjs'
 
 export const composer = ref(false)
 
@@ -36,7 +37,7 @@ export const ROUTINE_SEEDS = [
 ]
 const localRoutines = localCollection('routines', ROUTINE_SEEDS.map(routine => ({ ...routine, goal: { ...routine.goal }, days: [...routine.days], history: [...routine.history] })))
 /** 루틴. 로그인하면 계정의 서버 목록(/api/routine-records)과 이력, 로그아웃이면 이 브라우저의 목록이다(PR-07 5단계). */
-export const routineStore = createRoutineStore({ local: localRoutines })
+export const routineStore = createRoutineStore({ local: localRoutines, today: () => dayBoundary.today() })
 export const routines = routineStore.list
 
 /** 오늘 요일에 해당하는 루틴인지. 오늘을 쉬는 날로 정했으면 오늘 루틴이 아니다(UF-134). */

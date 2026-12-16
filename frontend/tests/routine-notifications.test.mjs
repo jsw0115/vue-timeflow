@@ -303,7 +303,7 @@ const skipped_for = (id) => ({ id: `routine:${id}:${TODAY}`, handled: 'skipped',
 test('알림함: 목록에 없는 루틴은 한 건을 읽어 링크를 판단하고(루틴 id마다 한 번), 되돌린 뒤 건너뜀 안내만 지운다', () => {
   const view = read('../src/views/home/NotificationsView.vue')
   assert.ok(/import \{[^}]*\bneedsRoutineLookup\b[^}]*\bshouldClearSkipNotice\b[^}]*\} from '\.\.\/\.\.\/features\/notifications\/notificationClient\.mjs'/.test(view))
-  assert.ok(view.includes('needsRoutineLookup(n, undoRoutines.value, today)') && view.includes('routineStore.readOne('))
+  assert.ok(view.includes('needsRoutineLookup(n, undoRoutines.value, today.value)') && view.includes('routineStore.readOne('))
   assert.ok(/const undoRoutines = computed\(\(\) => \[\.\.\.routines\.value, \.\.\.extraRoutines\.value\]\)/.test(view))
   assert.ok(/asked\.has\(/.test(view) && /asked\.add\(/.test(view), '루틴 id마다 한 번만 읽는다')
   assert.ok(/shouldClearSkipNotice\(notificationState\.message, false\)/.test(view) && /notificationState\.message = ''/.test(view))
