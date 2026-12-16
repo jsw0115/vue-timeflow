@@ -19,8 +19,8 @@ import java.time.ZoneOffset;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 @SpringJUnitConfig(FeatureTestConfig.class)
 class ScheduleTimeZoneTest {
@@ -28,6 +28,8 @@ class ScheduleTimeZoneTest {
     private static final String REJECTED = "루틴 회차 날짜를 확인해주세요.";
     @Autowired FeatureStore store;
     @Autowired UserRepository users;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired com.fasterxml.jackson.databind.ObjectMapper mapper;
     String user;
     String routineId;
 
@@ -61,6 +63,20 @@ class ScheduleTimeZoneTest {
         var result = new LinkedHashMap<String, String>();
         for (var row : (List<Map<String, Object>>) history.get("items")) result.put(row.get("date").toString(), row.get("status").toString());
         return result;
+    }
+
+    /** 이력 조회 한 번이 읽는 사용자·프로필 설정은 각각 한 번뿐이다(IMP-038 (12) 측정). 루틴마다 요청하는 부담은 호출 안 중복이 아니라 요청 수에서 온다. */
+    @Test void historyReadsAccountAndProfileOncePerCall() {
+        zone("Pacific/Auckland"); startHour(3);
+        var spy = spy(new FeatureStore(jdbc, mapper)); // 빈은 트랜잭션 프록시라 spy가 안 되므로 같은 DB를 보는 새 저장소를 감싼다
+        var service = new ScheduleService(spy, new DayPolicy(users, spy, Clock.fixed(Instant.parse("2026-12-16T14:00:00Z"), ZoneOffset.UTC)));
+        clearInvocations(users);
+        service.history(user, routineId, "2026-12-15", "2026-12-18");
+        verify(users, times(1)).findById(user);
+        verify(spy, times(1)).optional(user, FeatureType.SETTING, "profile");
+        verify(spy, times(1)).get(user, FeatureType.ROUTINE_RECORD, routineId);
+        verify(spy, times(1)).all(user, FeatureType.ROUTINE_COMPLETION);
+        verify(spy, times(2)).optional(eq(user), any(), any());
     }
 
     /** 오클랜드(UTC+13): 서울은 12-16 23:00이지만 오클랜드는 12-17 03:00이라 12-17 회차를 완료할 수 있다. */
