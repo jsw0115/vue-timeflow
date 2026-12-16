@@ -20,7 +20,8 @@ public class DayPolicy {
 
     @Autowired
     public DayPolicy(UserRepository users, FeatureStore store) { this(users, store, Clock.systemUTC()); }
-    DayPolicy(UserRepository users, FeatureStore store, Clock clock) { this.users = users; this.store = store; this.clock = clock; }
+    /** 고정 시계를 주입하는 시험이 다른 패키지에서도 쓰도록 공개한다. */
+    public DayPolicy(UserRepository users, FeatureStore store, Clock clock) { this.users = users; this.store = store; this.clock = clock; }
 
     /** 한 요청 안에서 같은 기준으로 날짜를 계산하도록 사용자의 시간대와 경계를 한 번 읽는다. */
     Day of(String user) {
@@ -30,6 +31,9 @@ public class DayPolicy {
 
     /** 사용자 시간대. 챌린지 인증 시간대처럼 달력 날짜의 시각을 계산할 때 쓴다(PR-10 3b). */
     public ZoneId zone(String user) { return of(user).zone(); }
+
+    /** 사용자 오늘(시간대와 하루 시작 시각 기준). 다른 패키지의 서비스가 서울 고정 대신 쓴다(IMP-038 (5)). */
+    public LocalDate today(String user) { return of(user).today(); }
 
     /** 사용자 하루 기준(시간대·하루 시작 시각)으로 시각이 속한 날짜(PR-10 3b). */
     public LocalDate dateOf(String user, Instant instant) { return of(user).dateOf(instant); }

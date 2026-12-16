@@ -40,7 +40,7 @@ public class FeatureTestConfig {
     @Bean FeatureStore store(JdbcTemplate jdbc, ObjectMapper mapper) { return new FeatureStore(jdbc, mapper); }
     @Bean kr.timebar.diary.common.IdempotencyKeys idempotency(JdbcTemplate jdbc, ObjectMapper mapper) { return new kr.timebar.diary.common.IdempotencyKeys(jdbc, mapper); }
     @Bean kr.timebar.diary.records.RoutineRules routineRules(DayPolicy days, FeatureStore store) { return new kr.timebar.diary.records.RoutineRules(days, store); }
-    @Bean RecordService records(FeatureStore store, kr.timebar.diary.common.IdempotencyKeys idempotency, kr.timebar.diary.records.RoutineRules routines) { return new RecordService(store, idempotency, routines); }
+    @Bean RecordService records(FeatureStore store, kr.timebar.diary.common.IdempotencyKeys idempotency, kr.timebar.diary.records.RoutineRules routines, DayPolicy days) { return new RecordService(store, idempotency, routines, days); }
     @Bean RecordLinks links(JdbcTemplate jdbc, FeatureStore store, kr.timebar.diary.common.IdempotencyKeys idempotency) { return new RecordLinks(jdbc, store, idempotency); }
     @Bean ActualRecordingService actualRecordings(FeatureStore store, JdbcTemplate jdbc, RecordLinks links) { return new ActualRecordingService(store, jdbc, links); }
     @Bean BackupService backups(FeatureStore store, JdbcTemplate jdbc, ObjectMapper mapper) { return new BackupService(store, jdbc, mapper); }
@@ -56,7 +56,7 @@ public class FeatureTestConfig {
     @Bean RefreshTokenRepository tokens() { return mock(RefreshTokenRepository.class); }
     @Bean PasswordEncoder encoder() { return new BCryptPasswordEncoder(); }
     @Bean PasswordPolicy passwords() { return new PasswordPolicy(); }
-    @Bean SocialService social(FeatureStore store, JdbcTemplate jdbc, UserRepository users, org.springframework.context.ApplicationEventPublisher events) { return new SocialService(store, jdbc, users, events); }
+    @Bean SocialService social(FeatureStore store, JdbcTemplate jdbc, UserRepository users, org.springframework.context.ApplicationEventPublisher events, DayPolicy days) { return new SocialService(store, jdbc, users, events, days); }
     @Bean kr.timebar.diary.social.ShareCalendar shareCalendar(SocialService social, ScheduleService schedules, JdbcTemplate jdbc, UserRepository users) { return new kr.timebar.diary.social.ShareCalendar(social, schedules, jdbc, users); }
     @Bean kr.timebar.diary.social.ChallengeService challenges(FeatureStore store, JdbcTemplate jdbc, SocialService social, DayPolicy days, UserRepository users) { return new kr.timebar.diary.social.ChallengeService(store, jdbc, social, days, users); }
     @Bean kr.timebar.diary.social.PeopleFinder peopleFinder(UserRepository users, SocialService social) { return new kr.timebar.diary.social.PeopleFinder(users, social); }

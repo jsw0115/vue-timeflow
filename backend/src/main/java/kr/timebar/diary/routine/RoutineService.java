@@ -2,6 +2,7 @@ package kr.timebar.diary.routine;
 
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.records.DayPolicy;
 import kr.timebar.diary.routine.dto.RoutineHistoryGridResponse;
 import kr.timebar.diary.routine.dto.RoutineLogEntryResponse;
 import kr.timebar.diary.routine.dto.RoutineQuickCreateRequest;
@@ -18,10 +19,12 @@ import java.util.List;
 public class RoutineService {
     private final RoutineRepository routineRepository;
     private final RoutineLogRepository routineLogRepository;
+    private final DayPolicy dayPolicy;
 
-    public RoutineService(RoutineRepository routineRepository, RoutineLogRepository routineLogRepository) {
+    public RoutineService(RoutineRepository routineRepository, RoutineLogRepository routineLogRepository, DayPolicy days) {
         this.routineRepository = routineRepository;
         this.routineLogRepository = routineLogRepository;
+        this.dayPolicy = days;
     }
 
     @Transactional(readOnly = true)
@@ -60,7 +63,7 @@ public class RoutineService {
     @Transactional(readOnly = true)
     public RoutineHistoryGridResponse history(String userId, String routineId, int days) {
         findOwned(userId, routineId);
-        LocalDate to = LocalDate.now();
+        LocalDate to = dayPolicy.today(userId);
         LocalDate from = to.minusDays(days - 1L);
         List<RoutineLogEntryResponse> entries = routineLogRepository
                 .findByRoutineIdAndDateBetweenOrderByDateAsc(routineId, from, to).stream()

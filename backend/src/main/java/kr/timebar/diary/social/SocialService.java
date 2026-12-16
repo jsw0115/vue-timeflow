@@ -4,6 +4,7 @@ package kr.timebar.diary.social;
 import kr.timebar.diary.feature.*;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.common.*;
+import kr.timebar.diary.records.DayPolicy;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -18,7 +19,8 @@ public class SocialService {
     private final JdbcTemplate jdbc;
     private final UserRepository users;
     private final ApplicationEventPublisher events;
-    public SocialService(FeatureStore store, JdbcTemplate jdbc, UserRepository users, ApplicationEventPublisher events) { this.store = store; this.jdbc = jdbc; this.users = users; this.events = events; }
+    private final DayPolicy days;
+    public SocialService(FeatureStore store, JdbcTemplate jdbc, UserRepository users, ApplicationEventPublisher events, DayPolicy days) { this.store = store; this.jdbc = jdbc; this.users = users; this.events = events; this.days = days; }
 
     public List<Map<String,Object>> friends(String user) {
         // 화면이 이름을 보일 수 있게 상대방 ID와 이름을 더한다(PR-10 2단계)
@@ -144,7 +146,7 @@ public class SocialService {
         if (type == FeatureType.COMMUNITY) {
             if (activeCount(type, id) >= ((Number)space.get("capacity")).intValue()) throw new ApiException(ErrorCode.CONFLICT, "정원이 찼습니다.");
             String deadline = FeatureInput.text(space, "deadline");
-            if (!deadline.isEmpty() && FeatureInput.date(deadline).isBefore(LocalDate.now(ZoneId.of("Asia/Seoul")))) throw new ApiException(ErrorCode.CONFLICT, "모집이 마감되었습니다.");
+            if (!deadline.isEmpty() && FeatureInput.date(deadline).isBefore(days.today(user))) throw new ApiException(ErrorCode.CONFLICT, "모집이 마감되었습니다.");
         }
         String message = FeatureInput.text(body, "message"); if (message.length() > 2000) FeatureInput.fail("가입 메시지는 최대 2000자입니다.");
         String status = type == FeatureType.COMMUNITY && !invited && "approval".equals(space.get("joinPolicy")) ? "PENDING" : "ACTIVE";

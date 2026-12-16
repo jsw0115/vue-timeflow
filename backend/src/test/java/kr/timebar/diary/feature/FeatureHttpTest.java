@@ -35,6 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class FeatureHttpTest {
     @Autowired FeatureStore store;
     @Autowired RecordService records;
+    @Autowired DayPolicy days;
     @Autowired WorkService work;
     @Autowired SocialService social;
     @Autowired kr.timebar.diary.social.ChallengeService challenges;
@@ -61,7 +62,7 @@ class FeatureHttpTest {
         var actions = new RecordActionsController(records, store, mock(TaskService.class), mock(kr.timebar.diary.planner.PlannerService.class), work);
         mvc = MockMvcBuilders.standaloneSetup(new RecordsController(records), new ContactsController(records), new WorkController(records, work), actions,
                 new EventDiaryMemoController(records), new SettingsController(settings), new UserProfileController(settings), new ShareController(social, shareCalendar, peopleFinder),
-                new CommunityController(social, challenges), new AdminController(admin), new SupportController(records, store), new IntegrationController(admin), new AttachmentController(jdbc, social), new ScheduleController(records, schedules, links), new PortfolioLinkController(store, users, encoder, portfolioAttachments))
+                new CommunityController(social, challenges), new AdminController(admin), new SupportController(records, store, days), new IntegrationController(admin), new AttachmentController(jdbc, social), new ScheduleController(records, schedules, links), new PortfolioLinkController(store, users, encoder, portfolioAttachments))
                 .setControllerAdvice(new ApiExceptionHandler()).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
