@@ -327,6 +327,16 @@ class DueRemindersTest {
         }
     }
 
+    /** 만료 시각이 없는 알림은 되살리지 않는다. */
+    @Test void alertWithoutExpiresAtIsNotRevived() {
+        var rest = skippedToday("skipped");
+        var note = notes().get(0); var data = new LinkedHashMap<String, Object>(FeatureStore.payload(note)); data.remove("expiresAt");
+        store.replace(user, FeatureType.NOTIFICATION, note.get("id").toString(), ((Number) note.get("version")).longValue(), data);
+        setRecurrence(rest, NO_EXCEPTIONS);
+        assertEquals(0, run("2026-11-23T19:05"));
+        assertEquals("skipped", notes().get(0).get("handled"));
+    }
+
     /** 완료로 처리한 알림은 건드리지 않는다. */
     @Test void completedAlertIsNotRevived() {
         var rest = skippedToday("completed");

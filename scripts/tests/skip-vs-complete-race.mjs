@@ -1,6 +1,6 @@
 // 알림 "오늘 건너뛰기"와 루틴 "오늘 완료"를 실제 MySQL 개발 서버에 동시에 보내, 같은 날이 완료와 쉬는 날로 함께 남는 틈이 없는지 확인한다(PR-09 후속 2, DEC-80).
 // 사용: node scripts/tests/skip-vs-complete-race.mjs --base=http://127.0.0.1:8080 --token=<액세스 토큰> [--rounds=20] [--routine=<루틴 ID> --alert=<알림 ID>] [--keep]
-// 같은 값을 환경변수 BASE_URL·TOKEN·ROUNDS·ROUTINE_ID·ALERT_ID·KEEP으로도 줄 수 있다(인자가 우선). 새 의존성 없이 Node 내장 fetch만 쓴다. 종료 코드: 0 통과, 1 틈 발견, 2 준비 실패.
+// 같은 값을 환경변수 BASE_URL·TOKEN·ROUNDS·ROUTINE_ID·ALERT_ID·KEEP으로도 줄 수 있다(인자가 우선). 새 의존성 없이 Node 내장 fetch만 쓴다. 종료 코드: 0 통과, 1 틈 발견, 2 준비 실패·예상 밖 오류.
 //
 // 알림은 API로 되돌릴 수 없다(건너뜀 처리한 알림을 다시 열거나 같은 ID를 새로 만드는 API가 없고, 서버는 5분에 한 번만 알림을 계산한다).
 // 그래서 라운드마다 새 루틴을 만들고, 알림 계산(due-refresh) 한 번으로 모든 루틴의 알림이 함께 만들어지게 한 뒤 루틴 하나당 한 라운드만 겨룬다.
@@ -36,7 +36,7 @@ async function notifications() {
   }
 }
 
-async function prepare() {
+async function prepare(created) {
   if (PAIR) {
     const alert = (await notifications()).find((n) => n.id === PAIR.alertId)
     if (!alert?.action?.date) throw new Error('알림을 찾지 못했거나 루틴 알림이 아니에요.')
@@ -48,7 +48,7 @@ async function prepare() {
   for (let i = 0; i < ROUNDS; i++) {
     // 시각 00:00·reminderMinutes 0이면 오늘 시작부터 알림 구간이 열려 있다
     const routine = await must('POST', '/api/routine-records', { title: `${stamp} #${i + 1}`, startDate: start, time: '00:00', duration: 10, days: [0, 1, 2, 3, 4, 5, 6], goal: { count: 1, unit: '회' }, notify: true, reminderMinutes: 0 })
-    routines.push(routine.id)
+    routines.push(routine.id); created.push({ routineId: routine.id })
   }
   const found = new Map()
   const deadline = Date.now() + REFRESH_WAIT_MS
@@ -60,9 +60,11 @@ async function prepare() {
     await sleep(20000)
   }
   const missing = routines.filter((id) => !found.has(id))
-  for (const id of missing) await cleanup({ routineId: id }) // 알림이 안 생긴 루틴은 겨루지 못하므로 치운다
+  for (const id of missing) { const orphan = created.find((t) => t.routineId === id); await cleanup(orphan); created.splice(created.indexOf(orphan), 1) } // 알림이 안 생긴 루틴은 겨루지 못하므로 치운다
   if (missing.length) console.warn(`알림이 없는 루틴 ${missing.length}개는 뺐어요(알림 설정이 꺼져 있거나 다른 날짜일 수 있어요).`)
-  return routines.filter((id) => found.has(id)).map((id) => found.get(id))
+  const targets = routines.filter((id) => found.has(id)).map((id) => found.get(id))
+  for (const target of targets) created.splice(created.findIndex((t) => t.routineId === target.routineId), 1, target) // 알림 ID까지 알게 된 대상으로 바꿔 둔다
+  return targets
 }
 
 async function round(target, index) {
@@ -89,14 +91,23 @@ async function cleanup(target) {
   } catch (error) { console.warn(`정리하지 못했어요(${target.routineId}): ${error.message}`) }
 }
 
-let targets
-try { targets = await prepare() } catch (error) { console.error(`준비 실패: ${error.message}`); process.exit(2) }
-if (!targets.length) { console.error('겨룰 루틴·알림이 없어요.'); process.exit(2) }
-const results = []
-for (const [index, target] of targets.entries()) { results.push(await round(target, index)); await cleanup(target) }
-const violations = results.filter((r) => r.violation).length
-const outcomes = results.reduce((acc, r) => ({ ...acc, [r.outcome]: (acc[r.outcome] ?? 0) + 1 }), {})
-console.log(`\n라운드 ${results.length}회, 틈 ${violations}회`)
-console.log('응답 조합:', JSON.stringify(outcomes))
-console.log(violations ? '실패: 같은 날이 완료와 쉬는 날로 함께 남았어요.' : '통과: 완료와 쉬는 날이 함께 남은 경우가 없어요.')
-process.exit(violations ? 1 : 0)
+// 만든 루틴·알림은 중간에 예외가 나도 치운다. 종료 코드: 0 틈 없음, 1 틈 발견, 2 예상 밖 오류·준비 실패
+const created = []
+let exitCode = 2
+try {
+  const targets = await prepare(created)
+  if (!targets.length) throw new Error('겨룰 루틴·알림이 없어요.')
+  const results = []
+  for (const [index, target] of targets.entries()) { results.push(await round(target, index)); await cleanup(target); const at = created.indexOf(target); if (at >= 0) created.splice(at, 1) }
+  const violations = results.filter((r) => r.violation).length
+  const outcomes = results.reduce((acc, r) => ({ ...acc, [r.outcome]: (acc[r.outcome] ?? 0) + 1 }), {})
+  console.log(`\n라운드 ${results.length}회, 틈 ${violations}회`)
+  console.log('응답 조합:', JSON.stringify(outcomes))
+  console.log(violations ? '실패: 같은 날이 완료와 쉬는 날로 함께 남았어요.' : '통과: 완료와 쉬는 날이 함께 남은 경우가 없어요.')
+  exitCode = violations ? 1 : 0
+} catch (error) {
+  console.error(`중단: ${error.message}`)
+} finally {
+  for (const target of created) await cleanup(target)
+}
+process.exit(exitCode)

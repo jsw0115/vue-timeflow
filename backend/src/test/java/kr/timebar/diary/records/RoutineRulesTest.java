@@ -143,21 +143,41 @@ class RoutineRulesTest {
         assertEquals(ErrorCode.VALIDATION_FAILED, assertThrows(ApiException.class, () -> edit(renamed, List.of("2026-11-22", "2026-11-21"), "이름만 바꿈")).errorCode());
     }
 
-    /** 쉬는 날을 한꺼번에 여러 개 더해도 완료 기록은 한 번에 묶어 읽는다. 완료한 날이 하나라도 있으면 거부하고, 없으면 통과한다(PR-09 후속 2). */
-    @Test void severalAddedRestDaysLookUpCompletionsInOneRead() {
+    private int optionalReads, allReads;
+    private RoutineRules countingRules() {
+        optionalReads = 0; allReads = 0;
+        return new RoutineRules(days, new FeatureStore(jdbc, new com.fasterxml.jackson.databind.ObjectMapper()) {
+            @Override public Optional<Map<String, Object>> optional(String owner, FeatureType type, String id) { if (type == FeatureType.ROUTINE_COMPLETION) optionalReads++; return super.optional(owner, type, id); }
+            @Override public List<Map<String, Object>> all(String owner, FeatureType type) { if (type == FeatureType.ROUTINE_COMPLETION) allReads++; return super.all(owner, type); }
+        });
+    }
+    private static List<String> future(int count) { return java.util.stream.IntStream.rangeClosed(1, count).mapToObj(n -> String.format("2099-01-%02d", n)).toList(); }
+
+    /** 새 쉬는 날이 7개 이하면 날짜마다 조회한다(계정의 완료 기록 전체를 읽지 않는다). 완료한 날이 있으면 거부하고, 완료 안 함으로 남은 날은 통과한다(PR-09 후속 2). */
+    @Test void fewAddedRestDaysLookUpCompletionsPerDate() {
         var row = saved(List.of());
-        var optionalReads = new int[1]; var allReads = new int[1];
-        var counting = new FeatureStore(jdbc, new com.fasterxml.jackson.databind.ObjectMapper()) {
-            @Override public Optional<Map<String, Object>> optional(String owner, FeatureType type, String id) { if (type == FeatureType.ROUTINE_COMPLETION) optionalReads[0]++; return super.optional(owner, type, id); }
-            @Override public List<Map<String, Object>> all(String owner, FeatureType type) { if (type == FeatureType.ROUTINE_COMPLETION) allReads[0]++; return super.all(owner, type); }
-        };
-        var rules = new RoutineRules(days, counting);
-        var data = routine(List.of("2026-11-20", "2026-11-21", "2026-11-22"), List.of(), false);
+        var rules = countingRules();
+        var data = routine(future(7), List.of(), false);
+        done(row.get("id"), "2099-01-03", false);
         assertDoesNotThrow(() -> rules.prepare(user, row, data));
-        assertEquals(0, optionalReads[0], "날짜마다 한 건씩 읽지 않는다");
-        assertEquals(1, allReads[0]);
-        done(row.get("id"), "2026-11-21", true);
-        done(row.get("id"), "2026-11-22", false);
+        assertEquals(7, optionalReads);
+        assertEquals(0, allReads, "계정의 완료 기록 전체를 읽지 않는다");
+        done(row.get("id"), "2099-01-05", true);
+        var error = assertThrows(ApiException.class, () -> rules.prepare(user, row, data));
+        assertEquals("이미 완료한 날은 쉬는 날로 정할 수 없어요.", error.getMessage());
+        assertEquals(ErrorCode.VALIDATION_FAILED, error.errorCode());
+    }
+
+    /** 새 쉬는 날이 8개 이상이면 완료 기록을 한 번에 묶어 읽는다. 결과는 같다: 완료한 날이 있으면 거부, 완료 안 함으로 남은 날은 통과. */
+    @Test void manyAddedRestDaysLookUpCompletionsInOneRead() {
+        var row = saved(List.of());
+        var rules = countingRules();
+        var data = routine(future(8), List.of(), false);
+        done(row.get("id"), "2099-01-03", false);
+        assertDoesNotThrow(() -> rules.prepare(user, row, data));
+        assertEquals(0, optionalReads, "날짜마다 한 건씩 읽지 않는다");
+        assertEquals(1, allReads);
+        done(row.get("id"), "2099-01-08", true);
         var error = assertThrows(ApiException.class, () -> rules.prepare(user, row, data));
         assertEquals("이미 완료한 날은 쉬는 날로 정할 수 없어요.", error.getMessage());
         assertEquals(ErrorCode.VALIDATION_FAILED, error.errorCode());
