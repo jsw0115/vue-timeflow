@@ -103,6 +103,15 @@ class ScheduleTimeZoneTest {
         accepted(at("2026-12-16T15:00:00Z"), "2026-12-17"); // 서울 12-17 00:00
     }
 
+    /** 저장된 시간대가 Asia/Seoul인 계정도 폴백 계정과 같다. */
+    @Test void explicitSeoulAccountKeepsTodayAllowedAndTomorrowRejected() {
+        zone("Asia/Seoul");
+        var service = at("2026-12-16T14:59:00Z");
+        rejected(service, "2026-12-17");
+        accepted(service, "2026-12-16");
+        accepted(at("2026-12-16T15:00:00Z"), "2026-12-17");
+    }
+
     /** 이력의 오늘도 같은 기준이다: 오클랜드는 12-16이 이미 지난 날(missed), 12-17이 오늘(pending). */
     @Test void historyUsesTheAccountToday() {
         zone("Pacific/Auckland");
