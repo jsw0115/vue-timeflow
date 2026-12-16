@@ -183,3 +183,88 @@ test('PR-09 후속 3: 오늘 완료 PUT의 날짜는 주입한 오늘(계정 기
   assert.deepEqual(server.sent.filter((entry) => entry.method === 'PUT').map((entry) => entry.path), [`/api/routine-records/${created.id}/history/${accountDay}`])
   store.stop()
 })
+
+/** 계정 정보가 정해질 때 풀리는 약속과, 풀리기 전엔 브라우저 날짜·풀린 뒤엔 계정 날짜를 돌려주는 today를 만든다(PR-09 후속 4, IMP-038 (1)). */
+function gate() {
+  let open = false, release
+  const settled = new Promise((resolve) => { release = () => { open = true; resolve() } })
+  return { settled: () => settled, today: () => (open ? '2026-12-17' : '2026-12-16'), release }
+}
+const historyCalls = (server) => server.sent.filter((entry) => entry.method === 'GET' && entry.path.includes('/history'))
+
+test('PR-09 후속 4: settled 전에는 이력을 읽지 않고, 풀린 뒤 계정 날짜로 읽는다', async () => {
+  const server = fakeServer()
+  await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  const { settled, today, release } = gate()
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => ME, today, settled })
+  await settle(); await settle()
+  assert.equal(store.list.value.length, 1, '목록은 계정 정보를 기다리지 않고 읽는다')
+  assert.equal(historyCalls(server).length, 0, '계정 정보 전에는 /history 요청이 없다')
+  release()
+  await store.whenSettled()
+  const calls = historyCalls(server)
+  assert.equal(calls.length, 1)
+  assert.match(calls[0].path, /to=2026-12-17$/)
+  store.stop()
+})
+
+test('PR-09 후속 4: settled 전에 toggleToday를 불러도 풀린 뒤 계정 날짜로 완료를 보낸다', async () => {
+  const server = fakeServer()
+  const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  const { settled, today, release } = gate()
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => ME, today, settled })
+  await settle(); await settle()
+  const pending = store.toggleToday(store.list.value[0])
+  await settle()
+  assert.equal(server.sent.filter((entry) => entry.method === 'PUT').length, 0, '계정 정보 전에는 PUT이 없다')
+  assert.equal(store.isBusy(store.list.value[0]), true, '기다리는 동안 같은 루틴의 중복 누름은 막는다')
+  release()
+  await pending
+  assert.deepEqual(server.sent.filter((entry) => entry.method === 'PUT').map((entry) => entry.path), [`/api/routine-records/${created.id}/history/2026-12-17`])
+  assert.equal(store.isBusy(store.list.value[0]), false)
+  store.stop()
+})
+
+test('PR-09 후속 4: 기다리는 동안 계정이 바뀌면 완료를 보내지 않고 busy를 푼다', async () => {
+  const server = fakeServer()
+  await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  const { settled, today, release } = gate()
+  const owner = ref(ME)
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => owner.value, today, settled })
+  await settle(); await settle()
+  const row = store.list.value[0]
+  const pending = store.toggleToday(row)
+  owner.value = null
+  release()
+  await pending
+  assert.equal(server.sent.filter((entry) => entry.method === 'PUT').length, 0)
+  assert.equal(store.isBusy(row), false)
+  store.stop()
+})
+
+test('PR-09 후속 4: settled가 거부돼도(프로필 불러오기 실패) 이력 읽기와 완료는 진행한다', async () => {
+  const server = fakeServer()
+  const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => ME, today: () => TODAY, settled: () => Promise.reject(new Error('프로필 실패')) })
+  await store.whenSettled()
+  assert.equal(store.list.value[0].historyLoaded, true)
+  await store.toggleToday(store.list.value[0])
+  assert.deepEqual(server.sent.filter((entry) => entry.method === 'PUT').map((entry) => entry.path), [`/api/routine-records/${created.id}/history/${TODAY}`])
+  store.stop()
+})
+
+test('PR-09 후속 4: settled를 주지 않으면(기본) 서울·0시 계정처럼 요청 순서가 전과 같다', async () => {
+  const server = fakeServer()
+  const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => ME, today: () => TODAY })
+  await store.whenSettled()
+  await store.toggleToday(store.list.value[0])
+  const base = `/api/routine-records/${created.id}`
+  assert.deepEqual(server.sent.slice(1).map((entry) => `${entry.method} ${entry.path}`), [
+    'GET /api/routine-records?page=0&size=100',
+    `GET ${base}/history?from=${iso(-364)}&to=${TODAY}`,
+    `PUT ${base}/history/${TODAY}`,
+    `GET ${base}/history?from=${iso(-364)}&to=${TODAY}`,
+  ])
+  store.stop()
+})

@@ -24,6 +24,7 @@ async function atInstant(iso, run) {
 test('appState는 오늘·요일·쉬는 날을 dayBoundary 기준으로 정하고 루틴 저장소에 같은 오늘을 넘긴다', () => {
   const source = readFileSync(new URL('../src/store/appState.js', import.meta.url), 'utf8')
   assert.match(source, /createRoutineStore\(\{[^}]*today: \(\) => dayBoundary\.today\(\)/)
+  assert.match(source, /createRoutineStore\(\{[^}]*settled: \(\) => dayBoundary\.settled\(\)/, '계정 정보가 정해진 뒤에 이력을 읽고 완료를 보낸다')
   const functions = source.slice(source.indexOf('export function isRoutineToday'), source.indexOf('/** 쉬는 날을 넣을 반복 규칙'))
   assert.doesNotMatch(functions, /localDate\(\)|new Date\(\)\.getDay\(\)/, '두 함수는 브라우저 날짜·요일을 쓰지 않는다')
 })
@@ -49,6 +50,24 @@ test('하루 시작 4시 계정이 새벽(전날이 오늘)일 때 요일 규칙
       assert.equal(isRoutineToday(rest), false)
       assert.equal(isRestToday({ ...ruled, recurrence: addSkipDates(ruled.recurrence, ['2026-12-16']) }), false, '브라우저 날짜(12-16) 쉬는 날은 아직 아니다')
       assert.equal(isRoutineToday({ days: [3] }, 3), true, '요일을 직접 넘기면 그대로 쓴다')
+    })
+  } finally { Object.assign(dayBoundary.state, { timeZone: '', startHour: 0 }) }
+})
+
+test('PR-09 후속 4: 새 루틴 시작일 기본값과 수정 창 폴백은 브라우저 날짜가 아니라 계정 오늘이다', async () => {
+  const view = readFileSync(new URL('../src/views/routines/RoutineListView.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(view, /localDate/, '루틴 화면은 브라우저 날짜를 쓰지 않는다')
+  assert.match(view, /startDate: dayBoundary\.today\(\), recurrence/)
+  assert.match(view, /r\.startDate \?\? dayBoundary\.today\(\)/)
+  const { makePostDraft } = await server.ssrLoadModule('/src/store/postComposer.js')
+  const { dayBoundary } = await server.ssrLoadModule('/src/features/records/dayBoundary.mjs')
+  Object.assign(dayBoundary.state, { timeZone: 'America/Los_Angeles', startHour: 4 })
+  try {
+    await atInstant('2026-12-16T09:00:00Z', () => {
+      // 로스앤젤레스 12-16 01:00, 시작 4시 → 계정 오늘은 12-15. 브라우저(UTC 이동 9시간 안)는 12-16이다.
+      assert.equal(makePostDraft('루틴').startDate, '2026-12-15', '전역 작성 창의 새 루틴 시작일')
+      assert.equal(makePostDraft('일정').startDate, makePostDraft('일정').date, '다른 종류는 그대로다')
+      assert.notEqual(makePostDraft('일정').startDate, '2026-12-15')
     })
   } finally { Object.assign(dayBoundary.state, { timeZone: '', startHour: 0 }) }
 })
