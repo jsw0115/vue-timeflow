@@ -277,6 +277,61 @@ class NotificationActionsTest {
         conflict(() -> actions.apply(user, seoulDay, "complete"), "오늘 회차가 아니라 처리하지 않았어요.");
     }
 
+    // ---- 하루 시작 시각·서울 밖 시간대 계정의 알림 처리 날짜(PR-09 후속 3, DEC-84) ----
+    /** 정한 시각(UTC)으로 시계를 고정한 알림 처리 서비스. */
+    private NotificationActions actionsAt(String utc) {
+        var clock = Clock.fixed(Instant.parse(utc), ZoneOffset.UTC);
+        var days = new DayPolicy(users, store, clock);
+        return new NotificationActions(store, tasks, new ScheduleService(store, days), new RecordService(store, idempotency, new RoutineRules(days, store)), days, clock);
+    }
+    private void account(String zoneId, int startHour) {
+        var entity = mock(UserEntity.class);
+        when(entity.getTimeZone()).thenReturn(zoneId);
+        when(users.findById(user)).thenReturn(Optional.of(entity));
+        if (startHour > 0) store.create(user, FeatureType.SETTING, "profile", Map.of("value", Map.of("dayStartHour", startHour)));
+    }
+
+    /** 시작 4시 계정에서 화 01:55(서울)의 월요일 새벽 루틴 알림은 월요일 날짜로 완료·건너뛰기·10분 뒤가 모두 되고, 만료(화 04:00)가 지난 화 04:05에는 409다. */
+    @Test void dawnRoutineAlertIsHandledOnItsOwnMondayDate() {
+        account("Asia/Seoul", 4);
+        String monday = "2026-11-23";
+        var tuesdayDawn = actionsAt("2026-11-23T16:55:00Z"); // 서울 화 01:55
+        String expires = "2026-11-23T19:00:00Z"; // 서울 화 04:00
+        String done = routine(Map.of("time", "02:00")), skipped = routine(Map.of("time", "02:00")), snoozed = routine(Map.of("time", "02:00"));
+
+        assertEquals("completed", tuesdayDawn.apply(user, routineNote(done, monday, expires), "complete").get("result"));
+        assertEquals(true, store.get(user, FeatureType.ROUTINE_COMPLETION, done + "@" + monday).get("completed"));
+        assertTrue(store.optional(user, FeatureType.ROUTINE_COMPLETION, done + "@2026-11-24").isEmpty(), "화요일 날짜로는 기록하지 않는다");
+
+        assertEquals("skipped", tuesdayDawn.apply(user, routineNote(skipped, monday, expires), "skip").get("result"));
+        assertEquals(List.of(Map.of("date", monday, "action", "skip")), exceptions(skipped));
+
+        String snoozeNote = routineNote(snoozed, monday, expires);
+        assertEquals("snoozed", tuesdayDawn.apply(user, snoozeNote, "snooze").get("result"));
+        assertEquals(Instant.parse("2026-11-23T17:05:00Z").toString(), note(snoozeNote).get("showAfter"));
+        assertNull(note(snoozeNote).get("handled"));
+
+        var afterExpiry = actionsAt("2026-11-23T19:05:00Z"); // 서울 화 04:05
+        for (var action : List.of("complete", "skip", "snooze")) conflict(() -> afterExpiry.apply(user, snoozeNote, action), "기간이 지난 알림이라 처리하지 않았어요.");
+        assertNull(note(snoozeNote).get("handled"));
+    }
+
+    /** 오클랜드(UTC+13)·로스앤젤레스(UTC-8) 계정은 자기 오늘의 알림은 처리하고 서울 날짜의 알림은 409다. 서울과 날짜가 갈리는 시각으로 확인한다. */
+    @Test void aheadAndBehindAccountsHandleOnlyTheirOwnToday() {
+        account("Pacific/Auckland", 0);
+        var auckland = actionsAt("2026-11-23T14:00:00Z"); // 서울 11-23 23:00, 오클랜드 11-24 03:00
+        String routine = routine(Map.of());
+        conflict(() -> auckland.apply(user, routineNote(routine, "2026-11-23", "2026-11-24T14:00:00Z"), "complete"), "오늘 회차가 아니라 처리하지 않았어요.");
+        assertEquals("completed", auckland.apply(user, routineNote(routine, "2026-11-24", "2026-11-24T14:00:00Z"), "complete").get("result"));
+
+        user = UUID.randomUUID().toString();
+        account("America/Los_Angeles", 0);
+        var la = actionsAt("2026-11-23T17:00:00Z"); // 서울 11-24 02:00, 로스앤젤레스 11-23 09:00
+        String laRoutine = routine(Map.of());
+        conflict(() -> la.apply(user, routineNote(laRoutine, "2026-11-24", "2026-11-24T17:00:00Z"), "skip"), "오늘 회차가 아니라 처리하지 않았어요.");
+        assertEquals("skipped", la.apply(user, routineNote(laRoutine, "2026-11-23", "2026-11-24T17:00:00Z"), "skip").get("result"));
+    }
+
     /** 다른 계정의 알림 id, 또는 다른 계정의 루틴을 가리키는 알림은 NOT_FOUND이고 아무것도 쓰지 않는다. */
     @Test void otherUsersNotificationOrRoutineIsNotFoundAndNothingIsWritten() {
         String routine = routine(Map.of());

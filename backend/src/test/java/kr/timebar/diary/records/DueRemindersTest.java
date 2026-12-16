@@ -383,5 +383,84 @@ class DueRemindersTest {
         assertEquals(true, notes().get(0).get("read"));
     }
 
+    // ---- 하루 시작 시각보다 이른 새벽 루틴과 서울 밖 계정의 알림 시각(PR-09 후속 3, DEC-84) ----
+    private int runIn(String zoneId, String local) {
+        Instant now = LocalDateTime.parse(local).atZone(ZoneId.of(zoneId)).toInstant();
+        var policy = new DayPolicy(users, store, Clock.fixed(now, ZoneOffset.UTC));
+        return new DueReminders(store, tasks, policy).generate(user, policy.of(user), now);
+    }
+    /** 시간대와 하루 시작 시각을 가진 계정으로 만든다. */
+    private void account(String zoneId, int startHour) {
+        var entity = org.mockito.Mockito.mock(kr.timebar.diary.auth.UserEntity.class);
+        when(entity.getTimeZone()).thenReturn(zoneId);
+        when(users.findById(user)).thenReturn(Optional.of(entity));
+        if (startHour > 0) store.create(user, FeatureType.SETTING, "profile", Map.of("value", Map.of("dayStartHour", startHour)));
+    }
+    private Instant at(String zoneId, String local) { return LocalDateTime.parse(local).atZone(ZoneId.of(zoneId)).toInstant(); }
+    private Map<String, Object> routineAt(String time) { return routine("새벽", Map.of("time", time, "startDate", "2026-11-23")); }
+
+    /** 시작 4시 계정의 매일 02:00 루틴: 월요일 회차는 화 02:00이라 알림은 화 01:50부터이고 월요일 날짜·화 04:00 만료로 한 번만 만든다. */
+    @Test void dawnRoutineBelongsToTheEndOfItsDay() {
+        account("Asia/Seoul", 4);
+        String id = routineAt("02:00").get("id").toString();
+        assertEquals(0, run("2026-11-23T04:00"));
+        assertEquals(0, run("2026-11-23T23:59"));
+        assertEquals(0, run("2026-11-24T01:49"));
+        assertEquals(1, run("2026-11-24T01:50"));
+        assertEquals(0, run("2026-11-24T02:30"));
+        assertEquals(1, notes().size());
+        var note = notes().get(0);
+        assertEquals("routine:" + id + ":2026-11-23", note.get("id"));
+        assertEquals(Map.of("kind", "routine", "id", id, "date", "2026-11-23"), note.get("action"));
+        assertEquals(at("Asia/Seoul", "2026-11-24T04:00").toString(), note.get("expiresAt"));
+        assertEquals(0, run("2026-11-24T04:00"), "화요일 하루가 시작되면 화요일 새벽 회차는 수요일 새벽에 있다");
+    }
+
+    /** 하루 시작 시각 이상(정확히 04:00, 05:30)은 달력 그날의 시각이고, 시작보다 1분 이른 03:59는 다음 날 새벽이다. 경계의 알림 시각이 이 셋을 가른다. */
+    @Test void routinesAtOrAfterTheDayStartKeepTheirCalendarDay() {
+        account("Asia/Seoul", 4);
+        routineAt("04:00");
+        assertEquals(0, run("2026-11-23T03:59"), "03:50에 알릴 일요일 회차는 시작일 전이라 없다");
+        assertEquals(1, run("2026-11-23T04:00"), "04:00 루틴은 월요일 04:00이고 알림은 03:50이라 하루 시작에 바로 만든다");
+        assertEquals(at("Asia/Seoul", "2026-11-24T04:00").toString(), notes().get(0).get("expiresAt"));
+        clearAll();
+        routineAt("05:30");
+        assertEquals(0, run("2026-11-23T05:19"));
+        assertEquals(1, run("2026-11-23T05:20"));
+        clearAll();
+        routineAt("03:59");
+        assertEquals(0, run("2026-11-24T03:48"), "03:59 루틴은 화요일 03:59라 알림은 화 03:49부터");
+        assertEquals(1, run("2026-11-24T03:49"));
+        assertEquals("2026-11-23", ((Map<?, ?>) notes().get(0).get("action")).get("date"));
+    }
+
+    /** 시작 0시 계정은 02:00 루틴이 달력 그날 02:00이다(전과 같음). */
+    @Test void dawnRoutineWithMidnightStartStaysOnTheCalendarDay() {
+        String id = routineAt("02:00").get("id").toString();
+        assertEquals(0, run("2026-11-23T01:49"));
+        assertEquals(1, run("2026-11-23T01:50"));
+        assertEquals("routine:" + id + ":2026-11-23", notes().get(0).get("id"));
+        assertEquals(at("Asia/Seoul", "2026-11-24T00:00").toString(), notes().get(0).get("expiresAt"));
+    }
+
+    /** 서울 밖 계정은 그 계정 시간대의 시각으로 알림 시각을 계산한다. 오클랜드(UTC+13)는 현지 18:50부터, 로스앤젤레스(UTC-8, 시작 4시)는 화 현지 01:50부터. */
+    @Test void reminderTimesFollowTheAccountsOwnTimeZone() {
+        account("Pacific/Auckland", 0);
+        String id = routine("저녁", Map.of()).get("id").toString();
+        assertEquals(0, runIn("Pacific/Auckland", "2026-11-23T18:49"));
+        assertEquals(1, runIn("Pacific/Auckland", "2026-11-23T18:50"));
+        assertEquals(at("Pacific/Auckland", "2026-11-24T00:00").toString(), notes().get(0).get("expiresAt"));
+        assertEquals("routine:" + id + ":2026-11-23", notes().get(0).get("id"));
+
+        user = UUID.randomUUID().toString(); jdbc.update("INSERT INTO users(id) VALUES (?)", user);
+        account("America/Los_Angeles", 4);
+        id = routineAt("02:00").get("id").toString();
+        assertEquals(0, runIn("America/Los_Angeles", "2026-11-23T04:00"));
+        assertEquals(0, runIn("America/Los_Angeles", "2026-11-24T01:49"));
+        assertEquals(1, runIn("America/Los_Angeles", "2026-11-24T01:50"));
+        assertEquals("routine:" + id + ":2026-11-23", notes().get(0).get("id"));
+        assertEquals(at("America/Los_Angeles", "2026-11-24T04:00").toString(), notes().get(0).get("expiresAt"));
+    }
+
     @Autowired RecordService records;
 }
