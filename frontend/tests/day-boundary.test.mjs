@@ -63,3 +63,14 @@ test('불러온 하루 시작·시간대를 쓰고, 저장 결과를 반영하�
   assert.equal(boundary.state.startHour, 0, '로그아웃 뒤 이전 계정의 늦은 응답을 반영하지 않는다')
   await assert.rejects(boundary.save({ timeZone: 'UTC', dayStartHour: 1 }), /불러온 뒤에/)
 })
+
+test('PR-09 후속 3: today는 계정 시간대·하루 시작 시각 기준이고, 계정을 불러오기 전에는 브라우저 날짜다', async () => {
+  const now = new Date('2026-12-16T13:00:00Z') // 오클랜드(UTC+13) 12-17 02:00, 서울 12-16 22:00
+  const boundary = createDayBoundary({ request: async () => ({ nickname: '지수', timeZone: 'Pacific/Auckland', extra: { dayStartHour: 4 } }), owner: () => 'u1' })
+  const pad = (n) => String(n).padStart(2, '0')
+  const browserDay = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  assert.equal(boundary.today(now), browserDay, '불러오기 전에는 브라우저 시간대·시작 0시')
+  await boundary.load()
+  assert.equal(boundary.today(now), '2026-12-16', '시작 4시이므로 12-17 02:00은 아직 12-16이다')
+  assert.equal(boundary.today(new Date('2026-12-16T15:30:00Z')), '2026-12-17', '오클랜드 12-17 04:30은 12-17이다')
+})

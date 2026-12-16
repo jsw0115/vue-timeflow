@@ -115,7 +115,7 @@ public class DueReminders {
             // 시각이 비었거나 깨진 루틴 한 건이 다른 알림까지 막지 않게 그 루틴만 건너뛴다
             try { time = LocalTime.parse(String.valueOf(routine.get("time"))); } catch (java.time.format.DateTimeParseException e) { continue; }
             int lead = routine.get("reminderMinutes") instanceof Number n ? Math.max(0, n.intValue()) : 10;
-            Instant remindAt = today.atTime(time).atZone(day.zone()).toInstant().minus(Duration.ofMinutes(lead));
+            Instant remindAt = day.at(today, time).minus(Duration.ofMinutes(lead));
             if (now.isBefore(remindAt) || !now.isBefore(until)) continue;
             if (store.optional(user, FeatureType.ROUTINE_COMPLETION, id + "@" + today).map(row -> Boolean.TRUE.equals(row.get("completed"))).orElse(false)) continue;
             if (reviveSkipped(user, id, "routine:" + id + ":" + today, today, now)) continue;

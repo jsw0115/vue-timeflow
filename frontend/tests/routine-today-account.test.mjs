@@ -1,0 +1,54 @@
+// 오늘 루틴·쉬는 날 판정이 계정 시간대·하루 시작 시각 기준인지 검사한다(PR-09 후속 3 최종 리뷰).
+import test, { before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+import vue from '@vitejs/plugin-vue'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const cache = new Map()
+const originalStorage = globalThis.localStorage
+globalThis.localStorage = { getItem: k => cache.get(k) ?? null, setItem: (k, v) => cache.set(k, String(v)), removeItem: k => cache.delete(k) }
+let server
+before(async () => { server = await createServer({ root, configFile: false, plugins: [vue()], server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' }) })
+after(async () => { await server?.close(); if (originalStorage === undefined) delete globalThis.localStorage; else globalThis.localStorage = originalStorage })
+
+/** 인자 없는 new Date()만 고정 시각을 돌려준다. */
+async function atInstant(iso, run) {
+  const RealDate = Date
+  globalThis.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [iso])) } }
+  try { return await run() } finally { globalThis.Date = RealDate }
+}
+
+test('appState는 오늘·요일·쉬는 날을 dayBoundary 기준으로 정하고 루틴 저장소에 같은 오늘을 넘긴다', () => {
+  const source = readFileSync(new URL('../src/store/appState.js', import.meta.url), 'utf8')
+  assert.match(source, /createRoutineStore\(\{[^}]*today: \(\) => dayBoundary\.today\(\)/)
+  const functions = source.slice(source.indexOf('export function isRoutineToday'), source.indexOf('/** 쉬는 날을 넣을 반복 규칙'))
+  assert.doesNotMatch(functions, /localDate\(\)|new Date\(\)\.getDay\(\)/, '두 함수는 브라우저 날짜·요일을 쓰지 않는다')
+})
+
+test('하루 시작 4시 계정이 새벽(전날이 오늘)일 때 요일 규칙·반복 규칙·쉬는 날이 논리 날짜(화)로 판정된다', async () => {
+  const { isRoutineToday, isRestToday, routineRule } = await server.ssrLoadModule('/src/store/appState.js')
+  const { dayBoundary } = await server.ssrLoadModule('/src/features/records/dayBoundary.mjs')
+  const { addSkipDates } = await import('../src/utils/recurrence.mjs')
+  // 로스앤젤레스 2026-12-16(수) 01:00 → 시작 4시 기준 오늘은 12-15(화). 브라우저(UTC~UTC+9)는 12-16(수)이다.
+  Object.assign(dayBoundary.state, { timeZone: 'America/Los_Angeles', startHour: 4 })
+  try {
+    await atInstant('2026-12-16T09:00:00Z', () => {
+      assert.equal(dayBoundary.today(), '2026-12-15')
+      const tuesdayOnly = { days: [2], paused: false }
+      const wednesdayOnly = { days: [3], paused: false }
+      assert.equal(isRoutineToday(tuesdayOnly), true, '화요일 루틴은 새벽에도 오늘 것이다')
+      assert.equal(isRoutineToday(wednesdayOnly), false)
+      const ruled = { startDate: '2026-01-01', recurrence: routineRule({ days: [2] }), days: [2], paused: false }
+      assert.equal(isRoutineToday(ruled), true, '반복 규칙도 논리 날짜로 센다')
+      assert.equal(isRoutineToday({ ...ruled, recurrence: routineRule({ days: [3] }) }), false)
+      const rest = { ...ruled, recurrence: addSkipDates(ruled.recurrence, ['2026-12-15']) }
+      assert.equal(isRestToday(rest), true, '논리 날짜(12-15)를 쉬는 날로 정했으면 쉰다')
+      assert.equal(isRoutineToday(rest), false)
+      assert.equal(isRestToday({ ...ruled, recurrence: addSkipDates(ruled.recurrence, ['2026-12-16']) }), false, '브라우저 날짜(12-16) 쉬는 날은 아직 아니다')
+      assert.equal(isRoutineToday({ days: [3] }, 3), true, '요일을 직접 넘기면 그대로 쓴다')
+    })
+  } finally { Object.assign(dayBoundary.state, { timeZone: '', startHour: 0 }) }
+})

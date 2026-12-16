@@ -46,6 +46,8 @@ public class DayPolicy {
         public LocalDate today() { return dateOf(clock.instant()); }
         public Instant start(LocalDate date) { return date.atTime(startHour, 0).atZone(zone).toInstant(); }
         public Instant end(LocalDate date) { return start(date.plusDays(1)); }
+        /** 날짜 date의 time 회차 시각. 하루 시작 시각보다 이른 시각은 그 하루의 끝(달력상 다음 날)에 있다(DEC-84). */
+        public Instant at(LocalDate date, LocalTime time) { return (time.getHour() < startHour ? date.plusDays(1) : date).atTime(time).atZone(zone).toInstant(); }
         public LocalDate dateOf(Instant instant) {
             LocalDateTime local = instant.atZone(zone).toLocalDateTime();
             return local.getHour() < startHour ? local.toLocalDate().minusDays(1) : local.toLocalDate();

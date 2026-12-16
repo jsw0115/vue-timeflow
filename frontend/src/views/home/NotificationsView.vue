@@ -2,7 +2,7 @@
 import { tr, bodyLocale } from '../../store/locale'
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import { notifications, unreadNotifications, markRead, markAllRead, removeNotification, loadNotifications, notificationState, actOnNotification } from '../../store/people'
 import { actionKind, canAct, canUndoSkip, handledLabel, isActionStale, needsRoutineLookup, relativeLabelIn, relativeTimeIn, shouldClearSkipNotice, staleLabel } from '../../features/notifications/notificationClient.mjs'
@@ -13,7 +13,7 @@ import PageActions from '../../components/PageActions.vue'
 /** 알림 — 헤더 우측 패널과 같은 people 스토어를 공유한다. */
 const router = useRouter()
 const query = ref('')
-const today = localDate() // 쉬는 날 되돌리기는 오늘 건너뛴 알림에만 보인다
+const today = computed(() => dayBoundary.today()) // 쉬는 날 되돌리기는 (계정 기준) 오늘 건너뛴 알림에만 보인다
 const filters = ref({ kind: '전체', state: '전체' })
 const FILTER_GROUPS = computed(() => [
   {
@@ -60,11 +60,11 @@ async function lookUp(id) {
 }
 watch([notifications, undoRoutines, () => routineStore.state.loaded], () => {
   if (!routineStore.state.loaded) return // 목록을 읽기 전에는 "없다"를 알 수 없다
-  for (const n of notifications.value) if (needsRoutineLookup(n, undoRoutines.value, today) && !asked.has(String(n.action.id))) void lookUp(String(n.action.id))
+  for (const n of notifications.value) if (needsRoutineLookup(n, undoRoutines.value, today.value) && !asked.has(String(n.action.id))) void lookUp(String(n.action.id))
 }, { immediate: true })
 
 // 쉬는 날을 되돌려 링크가 모두 사라지면, 알림함 위쪽에 남은 건너뜀 안내도 지운다(읽는 중에는 판단하지 않는다)
-const undoable = computed(() => notifications.value.some((n) => canUndoSkip(n, undoRoutines.value, today)))
+const undoable = computed(() => notifications.value.some((n) => canUndoSkip(n, undoRoutines.value, today.value)))
 watch(() => (routineStore.state.loaded && pending.value === 0 ? undoable.value : null), (value) => {
   if (value === false && shouldClearSkipNotice(notificationState.message, false)) notificationState.message = ''
 }, { immediate: true })

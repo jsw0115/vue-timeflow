@@ -172,3 +172,14 @@ test('로컬 루틴 이전: 시연 루틴은 제목·시각으로 빼고, 오늘
   assert.deepEqual(local.value.map((item) => item.id), [1])
   store.stop(); migration.stop()
 })
+
+test('PR-09 후속 3: 오늘 완료 PUT의 날짜는 주입한 오늘(계정 기준)이다', async () => {
+  const server = fakeServer()
+  const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  const accountDay = '2026-11-18' // 브라우저 달력(TODAY)보다 하루 이른 계정 날짜(하루 시작 시각 전)
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => ME, today: () => accountDay })
+  await store.whenSettled()
+  await store.toggleToday(store.list.value[0])
+  assert.deepEqual(server.sent.filter((entry) => entry.method === 'PUT').map((entry) => entry.path), [`/api/routine-records/${created.id}/history/${accountDay}`])
+  store.stop()
+})

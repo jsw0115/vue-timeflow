@@ -15,6 +15,7 @@ import { isAutomationOn, automationParam } from '../../store/automations'
 import RepeatSettings from '../../components/RepeatSettings.vue'
 import { makeRecurrence, skipDates, addSkipDates, removeSkipDate, recurrenceError, datesBetween, MAX_EXCEPTIONS, RETRO_SKIPS_PER_YEAR, retroSkipCount } from '../../utils/recurrence.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import { routineError } from '../../utils/postValidation.mjs'
 import Modal from '../../components/Modal.vue'
@@ -196,7 +197,7 @@ const restFrom = ref('')
 const restTo = ref('')
 const restMessage = ref('')
 const restSaving = ref(false)
-const today = computed(() => localDate())
+const today = computed(() => dayBoundary.today()) // 서버로 보내는 쉬는 날·완료 비교 기준이라 계정 기준 오늘이다
 function openRest(r) {
   restTargetId.value = r.id
   restMessage.value = ''
