@@ -40,16 +40,16 @@ const localRoutines = localCollection('routines', ROUTINE_SEEDS.map(routine => (
 export const routineStore = createRoutineStore({ local: localRoutines, today: () => dayBoundary.today() })
 export const routines = routineStore.list
 
-/** 오늘 요일에 해당하는 루틴인지. 오늘을 쉬는 날로 정했으면 오늘 루틴이 아니다(UF-134). */
-export function isRoutineToday(routine, weekday = new Date().getDay()) {
+/** 오늘(계정 시간대·하루 시작 시각 기준, DEC-83) 요일에 해당하는 루틴인지. 오늘을 쉬는 날로 정했으면 오늘 루틴이 아니다(UF-134). */
+export function isRoutineToday(routine, weekday = new Date(dayBoundary.today() + 'T12:00:00').getDay()) {
   if (routine.paused) return false
   if (arguments.length < 2 && isRestToday(routine)) return false
-  if (routine.recurrence && routine.startDate && arguments.length < 2) return occurrenceDates(routine.startDate, routine.recurrence, localDate(), localDate()).length > 0
+  if (routine.recurrence && routine.startDate && arguments.length < 2) return occurrenceDates(routine.startDate, routine.recurrence, dayBoundary.today(), dayBoundary.today()).length > 0
   if (!routine.days || !routine.days.length) return true
   return routine.days.includes(weekday)
 }
 export function isRestToday(routine) {
-  return skipDates(routine.recurrence).has(localDate())
+  return skipDates(routine.recurrence).has(dayBoundary.today())
 }
 /** 쉬는 날을 넣을 반복 규칙. 반복 규칙이 없는 예전 루틴은 요일로 같은 규칙을 만든다. */
 export function routineRule(routine) {
