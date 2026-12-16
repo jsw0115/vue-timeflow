@@ -7,6 +7,7 @@ import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.IdempotencyKeys;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -38,8 +39,8 @@ public class RecordService {
     }
     public Map<String, Object> update(String user, FeatureType type, String id, Map<String, Object> body) {
         Map<String, Object> data = FeatureInput.validate(type, body);
-        // 루틴은 수정 전 저장값과 비교해 지난 날짜 쉬는 날·중지 기간을 서버가 정한다(Q-19·Q-20)
-        if (type == FeatureType.ROUTINE_RECORD && routines != null) data = routines.prepare(user, store.get(user, type, id), data);
+        // 루틴은 수정 전 저장값과 비교해 지난 날짜 쉬는 날·중지 기간을 서버가 정한다(Q-19·Q-20). 행을 먼저 잠가 완료 기록 저장(ScheduleService.complete)과 순서를 맞춘다
+        if (type == FeatureType.ROUTINE_RECORD && routines != null) data = routines.prepare(user, store.lock(user, type, id), data);
         if (type == FeatureType.CONTACT) data = ContactAccounts.prepare(store.get(user, type, id), data);
         return store.replace(user, type, id, FeatureInput.version(body), data);
     }
@@ -48,7 +49,12 @@ public class RecordService {
         var request = new LinkedHashMap<String, Object>(); request.put("id", id); request.put("body", body);
         return idempotency.apply(user, idempotencyKey, request, 200, () -> update(user, type, id, body), row -> row.get("id").toString(), recordId -> get(user, type, recordId));
     }
-    public void delete(String user, FeatureType type, String id, long version) { store.delete(user, type, id, version); }
+    public void delete(String user, FeatureType type, String id, long version) {
+        // 지운 마감·루틴 알림은 새로고침 때 다시 만들지 않도록 표지를 남긴다. 지우지 못하면(버전 충돌 등) 표지도 없다
+        var note = type == FeatureType.NOTIFICATION ? store.optional(user, type, id) : java.util.Optional.<Map<String, Object>>empty();
+        store.delete(user, type, id, version);
+        note.ifPresent(row -> DueReminders.markDismissed(store, user, row, Instant.now()));
+    }
 
     public Map<String, Object> saveDate(String user, FeatureType type, String date, Map<String, Object> body) {
         FeatureInput.date(date);

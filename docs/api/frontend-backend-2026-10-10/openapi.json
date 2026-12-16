@@ -54468,6 +54468,84 @@
         },
         "additionalProperties": true
       },
+      "DISMISSED_REMINDERCreate": {
+        "type": "object",
+        "properties": {
+          "removeAfter": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "removeAfter"
+        ],
+        "additionalProperties": false
+      },
+      "DISMISSED_REMINDERUpdate": {
+        "type": "object",
+        "properties": {
+          "removeAfter": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "removeAfter",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "DISMISSED_REMINDERUpsert": {
+        "type": "object",
+        "properties": {
+          "removeAfter": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "removeAfter"
+        ],
+        "additionalProperties": false
+      },
+      "DISMISSED_REMINDERResponse": {
+        "type": "object",
+        "properties": {
+          "removeAfter": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": true
+      },
       "REPORTCreate": {
         "type": "object",
         "properties": {

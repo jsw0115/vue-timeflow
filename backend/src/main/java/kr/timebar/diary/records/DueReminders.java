@@ -41,7 +41,21 @@ public class DueReminders {
         return generate(user, day, now);
     }
 
+    /** 지운 알림 표지를 남기는 기간. 마감·루틴 알림이 만들어지는 구간(할 일 마감 하루 뒤까지)보다 길다. */
+    static final Duration DISMISSED_KEEP = Duration.ofDays(7);
+
+    /** 사용자가 알림 행을 지울 때 부른다. due:·routine: 알림이면 같은 ID를 다시 만들지 않도록 표지를 남긴다. 알림이 사라질 때(expiresAt)와 지운 뒤 7일 중 늦은 때까지 둔다. */
+    static void markDismissed(FeatureStore store, String user, Map<String,Object> note, Instant at) {
+        String id = note.get("id").toString();
+        if (!id.startsWith("due:") && !id.startsWith("routine:")) return;
+        Instant until = at.plus(DISMISSED_KEEP);
+        try { Instant expires = Instant.parse(String.valueOf(note.get("expiresAt"))); if (expires.isAfter(until)) until = expires; } catch (java.time.format.DateTimeParseException e) { /* expiresAt 없음 */ }
+        if (store.optional(user, FeatureType.DISMISSED_REMINDER, id).isEmpty()) store.create(user, FeatureType.DISMISSED_REMINDER, id, Map.of("removeAfter", until.toString()));
+    }
+
     int generate(String user, DayPolicy.Day day, Instant now) {
+        for (var mark : store.all(user, FeatureType.DISMISSED_REMINDER))
+            if (!Instant.parse(mark.get("removeAfter").toString()).isAfter(now)) store.delete(user, FeatureType.DISMISSED_REMINDER, mark.get("id").toString(), ((Number) mark.get("version")).longValue());
         var settings = settings(user);
         return generateDue(user, day, now, settings) + generateRoutines(user, day, now, settings);
     }
@@ -113,6 +127,7 @@ public class DueReminders {
         var data = new LinkedHashMap<String,Object>(Map.of("title", title.length() > 200 ? title.substring(0, 200) : title, "kind", kind, "link", link, "read", false));
         // action: 알림에서 바로 처리할 대상(UF-126). expiresAt이 지나면 처리하지 않는다
         data.putAll(extra);
+        if (store.optional(user, FeatureType.DISMISSED_REMINDER, recordId).isPresent()) return 0; // 사용자가 지운 알림은 다시 만들지 않는다
         try {
             store.create(user, FeatureType.NOTIFICATION, recordId, data);
             return 1;
