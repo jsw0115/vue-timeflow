@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { actionErrorText, actionKind, canAct, createNotificationClient, handledLabel } from '../src/features/notifications/notificationClient.mjs'
+import { actionErrorText, actionKind, actionNotice, canAct, clearActionStale, createNotificationClient, handledLabel, isActionStale, noteActionFailure, pruneActionStale, staleLabel } from '../src/features/notifications/notificationClient.mjs'
 import { createDueSettings, readDueSettings } from '../src/features/notifications/dueSettings.mjs'
 import { createRoutineStore } from '../src/features/records/routineStore.mjs'
 import { ref } from 'vue'
@@ -65,14 +65,44 @@ test('actionErrorText: 루틴 알림의 404는 루틴 문구, 할 일은 기존 
   assert.equal(actionErrorText({ status: 404 }, routine), '루틴이 지워져 처리하지 않았어요.')
 })
 
-test('people.js: 결과별 안내 문구(할 일 문구는 그대로, 루틴 문구 추가)', () => {
+test('actionNotice: 결과·동작·대상별 안내 문구를 정확히 돌려준다', () => {
+  const R = { action: { kind: 'routine' } }, T = { action: { kind: 'task' } }
+  assert.equal(actionNotice('skipped', 'skip', R), '오늘은 건너뛰었어요. 루틴 화면의 쉬는 날 목록에서 되돌릴 수 있어요.')
+  assert.equal(actionNotice('already', 'skip', R), '이미 쉬는 날이었어요. 알림을 건너뜀으로 바꿨어요.')
+  assert.equal(actionNotice('already', 'complete', R), '이미 처리된 루틴이었어요. 알림을 처리됨으로 바꿨어요.')
+  assert.equal(actionNotice('already', 'complete', T), '이미 완료된 할 일이었어요. 알림을 처리됨으로 바꿨어요.')
+  assert.equal(actionNotice('snoozed', 'snooze', R), '10분 뒤에 다시 알려 드릴게요.')
+  assert.equal(actionNotice('snoozed', 'snooze', T), '10분 뒤에 다시 알려 드릴게요.')
+  assert.equal(actionNotice('completed', 'complete', R), '루틴을 완료했어요.')
+  assert.equal(actionNotice('completed', 'complete', T), '할 일을 완료했어요.')
+})
+
+test('people.js는 안내 문구를 actionNotice로, 409 표시를 noteActionFailure로 처리한다', () => {
   const people = read('../src/store/people.js')
-  assert.ok(people.includes("'오늘은 건너뛰었어요. 루틴 화면의 쉬는 날 목록에서 되돌릴 수 있어요.'"))
-  assert.ok(people.includes("'이미 처리된 루틴이었어요. 알림을 처리됨으로 바꿨어요.'"))
-  assert.ok(people.includes("'루틴을 완료했어요.'"))
-  assert.ok(people.includes("'이미 완료된 할 일이었어요. 알림을 처리됨으로 바꿨어요.'"))
-  assert.ok(people.includes("'10분 뒤에 다시 알려 드릴게요.'"))
-  assert.ok(people.includes("'할 일을 완료했어요.'"))
+  assert.ok(people.includes('notificationState.message = actionNotice(result.result, action, n)'))
+  assert.ok(people.includes('notificationState.message = noteActionFailure(error, n)'))
+  assert.ok(people.includes('clearActionStale(n.id)'))
+})
+
+test('409를 받은 알림만 처리 버튼을 숨긴다(isActionStale·canAct)', () => {
+  const n = { ...routine, id: 'routine:R1:2026-12-16' }
+  assert.equal(isActionStale(n), false)
+  assert.equal(canAct(n, now), true)
+  // 네트워크·404·500 같은 오류는 표시하지 않는다(다시 시도할 수 있어야 한다)
+  for (const status of [undefined, 0, 404, 500]) assert.equal(noteActionFailure({ status, message: 'x' }, n), actionErrorText({ status, message: 'x' }, n))
+  assert.equal(isActionStale(n), false); assert.equal(canAct(n, now), true)
+  assert.equal(noteActionFailure({ status: 409, message: '이미 완료한 날은 쉬는 날로 정할 수 없어요.' }, n), '이미 완료한 날은 쉬는 날로 정할 수 없어요.')
+  assert.equal(isActionStale(n), true); assert.equal(canAct(n, now), false)
+  assert.equal(canAct({ ...routine, id: 'other' }, now), true)
+  clearActionStale(n.id)
+  assert.equal(canAct(n, now), true)
+  noteActionFailure({ status: 409 }, n); pruneActionStale([{ id: 'other' }])
+  assert.equal(isActionStale(n), false)
+  noteActionFailure({ status: 409 }, n); pruneActionStale([{ ...n, handled: 'skipped' }])
+  assert.equal(isActionStale(n), false)
+  noteActionFailure({ status: 409 }, n); pruneActionStale([n])
+  assert.equal(isActionStale(n), true); clearActionStale(n.id)
+  assert.equal(staleLabel, '이미 처리됐거나 처리할 수 없는 알림이에요')
 })
 
 test('알림함 행: 루틴은 버튼 셋(완료·오늘 건너뛰기·10분 뒤), 할 일은 기존 둘, 처리됨·건너뜀은 글자 배지', () => {
@@ -100,7 +130,7 @@ test('설정: 루틴 알림 스위치와 채널 안내, 로그인했을 때만 �
 test('새 화면 문구는 모두 영어 사전에 있다', async () => {
   const { EN } = await import('../src/features/i18n/dictionary.mjs')
   for (const ko of ['{name} 루틴 완료', '{name} 오늘 건너뛰기', '오늘 건너뛰기', '쉬는 날 되돌리기', '건너뜀', '처리됨', '루틴 알림', '루틴 알림을 알림함에 받기',
-    '오늘은 건너뛰었어요. 루틴 화면의 쉬는 날 목록에서 되돌릴 수 있어요.', '이미 처리된 루틴이었어요. 알림을 처리됨으로 바꿨어요.', '루틴을 완료했어요.', '루틴이 지워져 처리하지 않았어요.']) assert.ok(EN[ko], ko)
+    '오늘은 건너뛰었어요. 루틴 화면의 쉬는 날 목록에서 되돌릴 수 있어요.', '이미 처리된 루틴이었어요. 알림을 처리됨으로 바꿨어요.', '이미 쉬는 날이었어요. 알림을 건너뜀으로 바꿨어요.', '이미 처리됐거나 처리할 수 없는 알림이에요', '루틴을 완료했어요.', '루틴이 지워져 처리하지 않았어요.']) assert.ok(EN[ko], ko)
   assert.ok(Object.keys(EN).some((ko) => ko.includes('아직 이 채널로는 보내지 않아요')))
 })
 

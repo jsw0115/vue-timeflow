@@ -1602,6 +1602,8 @@ export const EN = {
   "알림함에만 보여요. 아래 푸시·이메일·카카오톡은 아직 이 채널로는 보내지 않아요.": "Shown in the notifications page only. The push, email, and KakaoTalk options below don't send anything through that channel yet.",
   "오늘은 건너뛰었어요. 루틴 화면의 쉬는 날 목록에서 되돌릴 수 있어요.": "Skipped for today. You can undo it from the days-off list on the Routines page.",
   "이미 처리된 루틴이었어요. 알림을 처리됨으로 바꿨어요.": "The routine was already handled. The notification was marked as handled.",
+  "이미 쉬는 날이었어요. 알림을 건너뜀으로 바꿨어요.": "It was already a day off. The notification was marked as skipped.",
+  "이미 처리됐거나 처리할 수 없는 알림이에요": "This notification was already handled or can no longer be handled",
   "루틴을 완료했어요.": "Routine completed.",
   "루틴이 지워져 처리하지 않았어요.": "The routine was deleted, so nothing was changed.",
   "할 일이 지워져 처리하지 않았어요.": "The task was deleted, so nothing was changed.",

@@ -1,5 +1,7 @@
 // 계정 알림함(/api/notifications)과 마감 알림 계산 요청(Q-32). 서버 알림 행을 알림함 화면 모양으로 바꾼다.
 
+import { reactive } from 'vue'
+
 const PATH = '/api/notifications'
 
 /** "방금", "12분 전", "3시간 전", "어제", "11월 20일" 같은 표시. */
@@ -52,7 +54,32 @@ export const isVisible = (n, now = Date.now()) => !n.showAfter || !(Date.parse(n
 /** 바로 처리 대상 종류: 할 일 또는 루틴, 그 밖은 null. */
 export const actionKind = (n) => (n.action?.kind === 'task' || n.action?.kind === 'routine' ? n.action.kind : null)
 /** 바로 처리 버튼을 보일지: 할 일·루틴 대상이 있고 아직 처리하지 않았고 기간이 남아 있을 때. */
-export const canAct = (n, now = Date.now()) => actionKind(n) !== null && !n.handled && (!n.expiresAt || Date.parse(n.expiresAt) > now)
+export const canAct = (n, now = Date.now()) => actionKind(n) !== null && !n.handled && !isActionStale(n) && (!n.expiresAt || Date.parse(n.expiresAt) > now)
+
+// 처리 요청이 409로 거부된 알림 ID. 서버는 쓰기 전에 거부해 행이 그대로라, 다시 읽어도 버튼이 남는다. 그래서 이 화면에서만 버튼을 숨기고 글자 배지를 보인다.
+const staleIds = reactive(new Set())
+export const staleLabel = '이미 처리됐거나 처리할 수 없는 알림이에요'
+/** 이 알림이 409를 받아 처리 버튼을 숨겨야 하는지. */
+export const isActionStale = (n) => staleIds.has(n?.id)
+export const clearActionStale = (id) => { staleIds.delete(id) }
+/** 목록을 다시 읽은 뒤: 사라졌거나 이미 처리된 알림의 표시를 지운다. */
+export const pruneActionStale = (rows) => {
+  const open = new Set(rows.filter((r) => !r.handled).map((r) => r.id))
+  for (const id of [...staleIds]) if (!open.has(id)) staleIds.delete(id)
+}
+/** 처리 실패를 안내 문구로 바꾸고, 409면 그 알림의 버튼을 숨긴다. 그 밖의 오류(네트워크 등)는 다시 시도할 수 있게 둔다. */
+export function noteActionFailure(error, n) {
+  if (error?.status === 409 && n?.id != null) staleIds.add(n.id)
+  return actionErrorText(error, n)
+}
+/** 처리 결과(skipped·already·snoozed·completed)를 안내 문구로. already는 동작에 따라 문구가 다르다. */
+export function actionNotice(result, action, n) {
+  const routine = n?.action?.kind === 'routine'
+  if (result === 'skipped') return '오늘은 건너뛰었어요. 루틴 화면의 쉬는 날 목록에서 되돌릴 수 있어요.'
+  if (result === 'already') return action === 'skip' ? '이미 쉬는 날이었어요. 알림을 건너뜀으로 바꿨어요.' : routine ? '이미 처리된 루틴이었어요. 알림을 처리됨으로 바꿨어요.' : '이미 완료된 할 일이었어요. 알림을 처리됨으로 바꿨어요.'
+  if (result === 'snoozed') return '10분 뒤에 다시 알려 드릴게요.'
+  return routine ? '루틴을 완료했어요.' : '할 일을 완료했어요.'
+}
 /** 처리된 알림의 표시 문구. 오늘 건너뛴 루틴은 "건너뜀", 그 밖의 처리는 "처리됨". */
 export const handledLabel = (n) => (n.handled === 'skipped' ? '건너뜀' : n.handled ? '처리됨' : '')
 
