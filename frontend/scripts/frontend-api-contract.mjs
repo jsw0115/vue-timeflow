@@ -95,7 +95,7 @@ const arrays = { tags: array(string()), achievements: array(string()), skillTags
 const featureSource = java.find(source => source.includes('public enum FeatureType'))
 for (const match of featureSource.matchAll(/(\w+)\("([^"]*)",\s*"([^"]*)"\)/g)) {
   const [_, name, fields, required] = match
-  if (['ACTUAL_SESSION', 'BACKUP_JOB', 'DOC_VERSION', 'CAREER_HISTORY'].includes(name)) continue // 서버 명령 전용 저장 종류는 일반 CRUD 입력을 노출하지 않는다.
+  if (['ACTUAL_SESSION', 'BACKUP_JOB', 'DOC_VERSION', 'CAREER_HISTORY', 'DISMISSED_REMINDER'].includes(name)) continue // 서버 명령 전용 저장 종류는 일반 CRUD 입력을 노출하지 않는다.
   const properties = {}
   for (const field of fields.split(' ')) {
     properties[field] = booleans.has(field) ? boolean : numbers[field] ?? arrays[field] ?? (['date', 'startDate', 'endDate', 'from', 'to', 'deadline', 'appliedDate', 'interviewDate'].includes(field) ? date : ['startedAt', 'endedAt'].includes(field) ? { type: 'string', format: 'date-time' } : field === 'value' ? { oneOf: [{ type: 'object', additionalProperties: true }, { type: 'array', items: {} }] } : field === 'recurrence' ? ref('Recurrence') : field === 'goal' ? ref('Goal') : string(['body', 'handover', 'problem', 'process', 'outcome', 'contribution', 'duties', 'motivation', 'competency', 'problemSolving', 'collaboration', 'growth'].includes(field) ? 20000 : 200))

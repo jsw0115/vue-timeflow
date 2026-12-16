@@ -245,5 +245,18 @@ class DueRemindersTest {
         assertTrue(marks().isEmpty());
     }
 
+    /** 다른 탭·서버가 표지를 먼저 지워 정리 삭제가 NOT_FOUND여도 새로고침은 새 알림을 만든다. */
+    @Test void cleanupRaceDoesNotFailTheRefresh() {
+        var stale = Map.<String, Object>of("id", "routine:GONE:2026-11-01", "version", 1L, "removeAfter", "2026-11-08T00:00:00Z");
+        var racing = new FeatureStore(jdbc, new com.fasterxml.jackson.databind.ObjectMapper()) { // 목록에는 보이지만 지우려 하면 이미 없는 표지
+            @Override public List<Map<String, Object>> all(String owner, FeatureType type) { return type == FeatureType.DISMISSED_REMINDER ? List.of(stale) : super.all(owner, type); }
+        };
+        routine("스트레칭", Map.of());
+        Instant now = LocalDateTime.parse("2026-11-23T18:50").atZone(ZoneId.of("Asia/Seoul")).toInstant();
+        var policy = new DayPolicy(users, store, Clock.fixed(now, ZoneOffset.UTC));
+        assertEquals(1, new DueReminders(racing, tasks, policy).generate(user, policy.of(user), now));
+        assertEquals(1, notes().size());
+    }
+
     @Autowired RecordService records;
 }

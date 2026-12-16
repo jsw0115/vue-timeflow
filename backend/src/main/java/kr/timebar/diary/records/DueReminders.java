@@ -54,8 +54,12 @@ public class DueReminders {
     }
 
     int generate(String user, DayPolicy.Day day, Instant now) {
-        for (var mark : store.all(user, FeatureType.DISMISSED_REMINDER))
-            if (!Instant.parse(mark.get("removeAfter").toString()).isAfter(now)) store.delete(user, FeatureType.DISMISSED_REMINDER, mark.get("id").toString(), ((Number) mark.get("version")).longValue());
+        for (var mark : store.all(user, FeatureType.DISMISSED_REMINDER)) {
+            if (Instant.parse(mark.get("removeAfter").toString()).isAfter(now)) continue;
+            // 다른 탭·서버가 먼저 지웠으면 이미 정리된 것이므로 새로고침을 막지 않는다
+            try { store.delete(user, FeatureType.DISMISSED_REMINDER, mark.get("id").toString(), ((Number) mark.get("version")).longValue()); }
+            catch (ApiException e) { if (e.errorCode() != ErrorCode.NOT_FOUND && e.errorCode() != ErrorCode.CONFLICT) throw e; }
+        }
         var settings = settings(user);
         return generateDue(user, day, now, settings) + generateRoutines(user, day, now, settings);
     }

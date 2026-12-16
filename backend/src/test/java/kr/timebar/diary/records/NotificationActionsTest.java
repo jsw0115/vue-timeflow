@@ -303,7 +303,9 @@ class NotificationActionsTest {
         String routine = routine(Map.of("recurrence", Map.of("frequency", "daily", "interval", 1, "endMode", "never", "exceptions", many)));
         String id = routineNote(routine);
         long version = ((Number) routineRow(routine).get("version")).longValue();
-        assertEquals(ErrorCode.VALIDATION_FAILED, error(() -> actions.apply(user, id, "skip")));
+        var limit = assertThrows(ApiException.class, () -> actions.apply(user, id, "skip"));
+        assertEquals(ErrorCode.VALIDATION_FAILED, limit.errorCode());
+        assertEquals("쉬는 날·회차 변경은 반복마다 최대 366개입니다.", limit.getMessage());
         assertNull(note(id).get("handled"));
         assertEquals(false, note(id).get("read"));
         assertEquals(version, ((Number) routineRow(routine).get("version")).longValue());
