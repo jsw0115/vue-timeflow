@@ -337,6 +337,43 @@ class DueRemindersTest {
         assertEquals("skipped", notes().get(0).get("handled"));
     }
 
+    /** 알림 행을 읽은 직후 hook을 실행하는 저장소. 생성기가 루틴 목록을 읽은 뒤 다른 기기가 끼어드는 경우를 흉내 낸다. */
+    private int runWithRace(String seoul, Runnable afterAlertRead) {
+        var racing = new FeatureStore(jdbc, new com.fasterxml.jackson.databind.ObjectMapper()) {
+            @Override public Optional<Map<String, Object>> optional(String owner, FeatureType type, String id) {
+                var result = super.optional(owner, type, id);
+                if (type == FeatureType.NOTIFICATION && result.isPresent()) afterAlertRead.run();
+                return result;
+            }
+        };
+        Instant now = LocalDateTime.parse(seoul).atZone(ZoneId.of("Asia/Seoul")).toInstant();
+        var policy = new DayPolicy(users, store, Clock.fixed(now, ZoneOffset.UTC));
+        return new DueReminders(racing, tasks, policy).generate(user, policy.of(user), now);
+    }
+
+    /** 생성기가 쉬는 날 없는 루틴을 읽은 뒤 다른 기기가 오늘을 쉬는 날로 건너뛰면, 되살리기 직전 다시 읽어 되살리지 않는다. */
+    @Test void restDayAddedWhileReviveIsDecidingKeepsTheAlertSkipped() {
+        var released = setRecurrence(skippedToday("skipped"), NO_EXCEPTIONS);
+        assertEquals(0, runWithRace("2026-11-23T19:05", () -> setRecurrence(store.get(user, FeatureType.ROUTINE_RECORD, released.get("id").toString()), SKIP_TODAY)));
+        assertEquals("skipped", notes().get(0).get("handled"));
+        assertEquals(true, notes().get(0).get("read"));
+    }
+
+    /** 같은 틈에 다른 기기가 오늘을 완료해도 되살리지 않는다. */
+    @Test void completionAddedWhileReviveIsDecidingKeepsTheAlertSkipped() {
+        var released = setRecurrence(skippedToday("skipped"), NO_EXCEPTIONS);
+        String id = released.get("id").toString();
+        assertEquals(0, runWithRace("2026-11-23T19:05", () -> store.create(user, FeatureType.ROUTINE_COMPLETION, id + "@2026-11-23", Map.of("routineId", id, "date", "2026-11-23", "completed", true))));
+        assertEquals("skipped", notes().get(0).get("handled"));
+    }
+
+    /** 다시 읽어도 루틴이 열려 있으면(훅 없음) 되살린다. 위 두 시험이 우연히 통과하지 않음을 확인한다. */
+    @Test void reReadStillRevivesWhenNothingChanged() {
+        setRecurrence(skippedToday("skipped"), NO_EXCEPTIONS);
+        assertEquals(0, runWithRace("2026-11-23T19:05", () -> { }));
+        assertFalse(notes().get(0).containsKey("handled"));
+    }
+
     /** 완료로 처리한 알림은 건드리지 않는다. */
     @Test void completedAlertIsNotRevived() {
         var rest = skippedToday("completed");
