@@ -135,7 +135,7 @@ schemas.PORTFOLIO_BUNDLECreate.description = '목적별 포트폴리오 묶음(P
 schemas.TICKETCreate.description = '1:1 문의 유형 category는 일반 문의(GENERAL)·버그 제보(BUG)·개선 요청(IMPROVEMENT). 빼거나 null이면 서버가 GENERAL로 저장하고, 목록 밖 값(소문자·공백 포함)은 400이다. 예전 문의의 자유 글자는 그대로 두며 화면이 일반 문의로 읽는다. 관리자 답변 뒤에도 유형은 유지된다.'
 schemas.SCHEDULECreate.description = '종료 일시는 시작 이후, 최대 366일. 참석자 ID는 메타데이터이며 공유 권한을 만들지 않는다.'
 schemas.ROUTINE_RECORDCreate.description = '저장할 때 recurrence.exceptions에 새로 더한 쉬는 날(skip)이 이미 완료한 날이면 400 "이미 완료한 날은 쉬는 날로 정할 수 없어요."다. 이미 있던 쉬는 날은 다시 검사하지 않는다. 예외는 반복마다 최대 366개이며 넘으면 400 "쉬는 날·회차 변경은 반복마다 최대 366개입니다."다.'
-schemas.SETTINGCreate.description ='JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. 자동화·AI 설정 저장은 실행을 의미하지 않는다.'
+schemas.SETTINGCreate.description = 'JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. 자동화·AI 설정 저장은 실행을 의미하지 않는다.'
 
 // 응답은 예전 문의의 자유 글자 유형도 담을 수 있어 enum으로 좁히지 않는다.
 schemas.TICKETResponse.properties.category = { anyOf: [string(), { type: 'null' }], description: '새 문의는 GENERAL·BUG·IMPROVEMENT. 예전 문의는 자유 글자나 null일 수 있어 화면이 GENERAL로 읽는다.' }

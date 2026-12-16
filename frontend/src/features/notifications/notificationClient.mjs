@@ -91,7 +91,7 @@ export const canUndoSkip = (n, routines, today) => {
   return skipDates(routine?.recurrence).has(n.action.date)
 }
 
-/** 되돌리기 링크를 판단하려고 루틴 한 건을 따로 읽어야 하는지: 오늘 건너뛴 알림인데 목록(첫 100개)에 그 루틴이 없을 때만. */
+/** 되돌리기 링크를 판단하려고 루틴 한 건을 따로 읽어야 하는지: 오늘 건너뛴 알림인데 읽어 둔 루틴 목록에 그 루틴이 없을 때만(지워진 루틴이거나 목록을 읽은 뒤 다른 탭에서 만든 루틴). */
 export const needsRoutineLookup = (n, routines, today) => (
   n?.handled === 'skipped' && n.action?.date === today && n.action.id != null
   && !(routines ?? []).some((r) => String(r.id) === String(n.action.id))

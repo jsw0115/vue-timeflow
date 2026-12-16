@@ -271,7 +271,7 @@ test('shouldClearSkipNotice: 건너뜀 안내이고 더는 되돌릴 수 없을 
   for (const other of ['', '이미 처리했거나 기간이 지난 알림이에요.', actionNotice('completed', 'complete', skipped), actionNotice('snoozed', 'snooze', skipped), actionNotice('already', 'skip', skipped), '알림을 불러오지 못했어요.', undefined, null]) assert.equal(shouldClearSkipNotice(other, false), false, String(other))
 })
 
-test('routineStore.readOne: 첫 100개 밖 루틴도 한 건을 읽고, 실패·404·로컬 모드는 던지지 않고 null이다', async () => {
+test('routineStore.readOne: 목록에 없는 루틴도 한 건을 읽고, 실패·404·로컬 모드는 던지지 않고 null이다', async () => {
   const row = { id: 'R150', version: 3, title: '스트레칭', time: '08:00', days: [0, 1, 2, 3, 4, 5, 6], recurrence: { frequency: 'none', exceptions: [{ date: TODAY, action: 'skip' }] } }
   const calls = []
   let mode = 'ok'
@@ -300,7 +300,7 @@ test('routineStore.readOne: 첫 100개 밖 루틴도 한 건을 읽고, 실패·
 })
 const skipped_for = (id) => ({ id: `routine:${id}:${TODAY}`, handled: 'skipped', action: { kind: 'routine', id, date: TODAY } })
 
-test('알림함: 첫 100개 밖 루틴은 한 건을 읽어 링크를 판단하고(루틴 id마다 한 번), 되돌린 뒤 건너뜀 안내만 지운다', () => {
+test('알림함: 목록에 없는 루틴은 한 건을 읽어 링크를 판단하고(루틴 id마다 한 번), 되돌린 뒤 건너뜀 안내만 지운다', () => {
   const view = read('../src/views/home/NotificationsView.vue')
   assert.ok(/import \{[^}]*\bneedsRoutineLookup\b[^}]*\bshouldClearSkipNotice\b[^}]*\} from '\.\.\/\.\.\/features\/notifications\/notificationClient\.mjs'/.test(view))
   assert.ok(view.includes('needsRoutineLookup(n, undoRoutines.value, today)') && view.includes('routineStore.readOne('))

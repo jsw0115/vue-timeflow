@@ -126,7 +126,7 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     if (row) await loadHistory(row)
   }
 
-  /** 목록(첫 100개)에 없는 루틴 한 건을 직접 읽는다. 목록·이력은 건드리지 않고, 로컬 모드·404·네트워크 실패는 null이다(알림함의 되돌리기 링크 판단용). */
+  /** 읽어 둔 목록에 없는 루틴(지워졌거나 목록을 읽은 뒤 다른 탭에서 만든 루틴) 한 건을 직접 읽는다. 목록·이력은 건드리지 않고, 로컬 모드·404·네트워크 실패는 null이다(알림함의 되돌리기 링크 판단용). */
   async function readOne(id) {
     if (!synced.onServer()) return null
     const expected = generation

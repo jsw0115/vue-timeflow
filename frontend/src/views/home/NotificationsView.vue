@@ -46,7 +46,7 @@ const visible = computed(() => {
 // 알림함을 열 때마다 서버가 다가오는 마감 알림을 계산하게 하고 목록을 새로 읽는다(Q-32)
 onMounted(() => { if (session.userId) void loadNotifications() })
 
-// 루틴 목록은 첫 100개만 읽으므로, 오늘 건너뛴 알림의 루틴이 그 밖이면 한 건을 따로 읽어 링크를 판단한다(루틴 id마다 한 번, 실패하면 링크만 숨긴다)
+// 오늘 건너뛴 알림의 루틴이 읽어 둔 목록에 없으면(지워졌거나 목록을 읽은 뒤 다른 탭에서 만들었으면) 한 건을 따로 읽어 링크를 판단한다. 지워졌으면 404라 링크를 숨긴다(루틴 id마다 한 번, 실패하면 링크만 숨긴다)
 const extraRoutines = ref([])
 const pending = ref(0)
 const asked = new Set()
