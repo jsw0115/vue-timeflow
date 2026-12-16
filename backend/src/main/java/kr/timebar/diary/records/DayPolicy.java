@@ -20,8 +20,7 @@ public class DayPolicy {
 
     @Autowired
     public DayPolicy(UserRepository users, FeatureStore store) { this(users, store, Clock.systemUTC()); }
-    /** 고정 시계를 주입하는 시험이 다른 패키지에서도 쓰도록 공개한다. */
-    public DayPolicy(UserRepository users, FeatureStore store, Clock clock) { this.users = users; this.store = store; this.clock = clock; }
+    DayPolicy(UserRepository users, FeatureStore store, Clock clock) { this.users = users; this.store = store; this.clock = clock; }
 
     /** 한 요청 안에서 같은 기준으로 날짜를 계산하도록 사용자의 시간대와 경계를 한 번 읽는다. */
     Day of(String user) {

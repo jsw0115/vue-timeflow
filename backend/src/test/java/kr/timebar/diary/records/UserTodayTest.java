@@ -12,6 +12,7 @@ import kr.timebar.diary.event.EventService;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureTestConfig;
 import kr.timebar.diary.feature.FeatureType;
+import kr.timebar.diary.operations.SettingsService;
 import kr.timebar.diary.operations.SupportController;
 import kr.timebar.diary.planner.PlannerAggregationService;
 import kr.timebar.diary.routine.RoutineEntity;
@@ -61,6 +62,7 @@ class UserTodayTest {
     @Autowired FeatureStore store;
     @Autowired UserRepository users;
     @Autowired JdbcTemplate jdbc;
+    @Autowired SettingsService settings;
 
     @AfterEach void clear() {
         SecurityContextHolder.clearContext();
@@ -132,13 +134,38 @@ class UserTodayTest {
         verify(events).search(seoul, LocalDate.of(2025, 12, 17), LocalDate.of(2027, 12, 17), null, null);
     }
 
-    /** 6. 모집 마감은 지원자의 오늘과 비교한다. 마감일 당일까지는 지원할 수 있다. */
-    @Test void recruitmentDeadlineUsesTheApplicantsToday() {
+    /** 6. 모집 마감은 지원자가 아니라 모집장의 오늘과 비교한다(마감일 당일까지 가능). 서울 모집장이면 마감, 로스앤젤레스 모집장이면 열려 있다. */
+    @Test void recruitmentDeadlineUsesTheRecruitersToday() {
         var social = new SocialService(store, jdbc, users, mock(ApplicationEventPublisher.class), at(MID));
-        String owner = account("Asia/Seoul"), la = account("America/Los_Angeles"), seoul = account("Asia/Seoul");
-        String community = social.createSpace(owner, FeatureType.COMMUNITY, Map.of("title", "러닝", "joinPolicy", "open", "visibility", "public", "capacity", 10, "deadline", "2026-12-16")).get("id").toString();
-        assertEquals("ACTIVE", social.join(la, FeatureType.COMMUNITY, community, Map.of()).get("membership"));
-        assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> social.join(seoul, FeatureType.COMMUNITY, community, Map.of())).errorCode());
+        String seoulOwned = community(social, account("Asia/Seoul")), laOwned = community(social, account("America/Los_Angeles"));
+        for (String applicantZone : List.of("America/Los_Angeles", "Asia/Seoul")) {
+            String applicant = account(applicantZone);
+            assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> social.join(applicant, FeatureType.COMMUNITY, seoulOwned, Map.of())).errorCode());
+            assertEquals("ACTIVE", social.join(applicant, FeatureType.COMMUNITY, laOwned, Map.of()).get("membership"));
+        }
+    }
+
+    /** 지원자가 프로필로 시간대·하루 시작 시각을 바꿔도 마감 결과는 같다. */
+    @Test void applicantCannotMoveTheDeadlineByChangingTheProfile() {
+        var social = new SocialService(store, jdbc, users, mock(ApplicationEventPublisher.class), at(MID));
+        String community = community(social, account("Asia/Seoul")), applicant = account("America/Los_Angeles");
+        settings.profile(applicant, new HashMap<>(Map.of("nickname", "점검", "timeZone", "Pacific/Pago_Pago", "dayStartHour", 6)));
+        assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> social.join(applicant, FeatureType.COMMUNITY, community, Map.of())).errorCode());
+    }
+
+    /** 모집장 행이 없으면 서울 기준 시스템 시계로 비교한다. 먼 과거 마감일은 닫히고 먼 미래 마감일은 열린다. */
+    @Test void withoutARecruiterRowTheDeadlineFallsBackToSeoulSystemClock() {
+        var social = new SocialService(store, jdbc, users, mock(ApplicationEventPublisher.class), at(MID));
+        String applicant = account("America/Los_Angeles");
+        String past = community(social, account("Asia/Seoul"), "2000-01-01"), future = community(social, account("Asia/Seoul"), "2999-01-01");
+        jdbc.update("DELETE FROM feature_member WHERE space_type='COMMUNITY' AND space_id IN (?,?) AND role='owner'", past, future);
+        assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> social.join(applicant, FeatureType.COMMUNITY, past, Map.of())).errorCode());
+        assertEquals("ACTIVE", social.join(applicant, FeatureType.COMMUNITY, future, Map.of()).get("membership"));
+    }
+
+    private String community(SocialService social, String owner) { return community(social, owner, "2026-12-16"); }
+    private String community(SocialService social, String owner, String deadline) {
+        return social.createSpace(owner, FeatureType.COMMUNITY, Map.of("title", "러닝", "joinPolicy", "open", "visibility", "public", "capacity", 10, "deadline", deadline)).get("id").toString();
     }
 
     /** 7. 공지 노출 기간은 요청한 계정의 오늘로 가른다. */
