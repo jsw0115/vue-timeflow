@@ -118,10 +118,28 @@ public class DueReminders {
             Instant remindAt = today.atTime(time).atZone(day.zone()).toInstant().minus(Duration.ofMinutes(lead));
             if (now.isBefore(remindAt) || !now.isBefore(until)) continue;
             if (store.optional(user, FeatureType.ROUTINE_COMPLETION, id + "@" + today).map(row -> Boolean.TRUE.equals(row.get("completed"))).orElse(false)) continue;
+            if (reviveSkipped(user, "routine:" + id + ":" + today, today, now)) continue;
             created += create(user, "routine:" + id + ":" + today, "오늘 ‘" + routine.get("title") + "’ 루틴 " + time, "/routines", "루틴",
                     Map.of("action", Map.of("kind", "routine", "id", id, "date", today.toString()), "expiresAt", until.toString()));
         }
         return created;
+    }
+
+    /**
+     * 건너뜀(handled=skipped)으로 닫은 오늘 루틴 알림을, 쉬는 날이 풀려 오늘 회차가 다시 열렸으면 되살린다(DEC-81). handled·showAfter를 지우고 안 읽음으로 돌린다.
+     * 지운 표지가 있는 알림·만료된 알림·다른 날 알림·다른 처리 상태의 알림은 건드리지 않는다. 되살렸으면 true(새로 만든 것으로 세지 않는다).
+     */
+    private boolean reviveSkipped(String user, String id, LocalDate today, Instant now) {
+        String recordId = id.length() <= 100 ? id : id.substring(0, 100);
+        var note = store.optional(user, FeatureType.NOTIFICATION, recordId).orElse(null);
+        if (note == null || !"skipped".equals(note.get("handled")) || !(note.get("action") instanceof Map<?,?> target) || !today.toString().equals(String.valueOf(target.get("date")))) return false;
+        try { if (!Instant.parse(String.valueOf(note.get("expiresAt"))).isAfter(now)) return false; } catch (java.time.format.DateTimeParseException e) { return false; }
+        if (store.optional(user, FeatureType.DISMISSED_REMINDER, recordId).isPresent()) return false;
+        var data = new LinkedHashMap<String,Object>(FeatureStore.payload(note));
+        data.remove("handled"); data.remove("showAfter"); data.put("read", false);
+        try { store.replace(user, FeatureType.NOTIFICATION, recordId, ((Number) note.get("version")).longValue(), data); }
+        catch (ApiException e) { if (e.errorCode() != ErrorCode.CONFLICT && e.errorCode() != ErrorCode.NOT_FOUND) throw e; return true; } // 다른 요청이 먼저 바꿨으면 그쪽을 따른다
+        return true;
     }
 
     /** 같은 마감에는 알림을 한 번만 만든다. ID가 같으면 저장소 유일 키로 막힌다. */

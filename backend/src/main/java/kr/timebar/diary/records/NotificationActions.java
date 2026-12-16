@@ -10,6 +10,7 @@ import kr.timebar.diary.feature.RecurrenceRule;
 import kr.timebar.diary.task.TaskService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
 import java.util.*;
@@ -34,7 +35,9 @@ public class NotificationActions {
      * action은 complete·snooze·skip(루틴 알림만)이다. 처리한 알림·기간이 지난 알림·처리 대상이 없는 알림은 자료를 바꾸지 않고 409로 이유를 알린다.
      * 할 일·루틴이 이미 끝나 있었으면(skip은 이미 쉬는 날) 알림만 처리됨으로 바꾸고 result=already를 돌려준다.
      * 처리한 알림의 handled는 completed 또는 skipped다.
+     * 격리 수준은 READ_COMMITTED다. 루틴 행 잠금을 기다리는 사이 다른 요청이 커밋한 완료 기록을 뒤이은 읽기가 보도록 한다(DEC-80).
      */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> apply(String user, String id, String action) {
         FeatureInput.choice(Map.of("action", action), "action", "complete", "snooze", "skip");
         var row = store.lock(user, FeatureType.NOTIFICATION, id);

@@ -29,9 +29,12 @@ public class RoutineRules {
     private void refuseCompletedRestDays(String user, Map<String,Object> previous, Map<String,Object> data) {
         var added = new TreeSet<>(RecurrenceRule.skipDates(data.get("recurrence")));
         added.removeAll(RecurrenceRule.skipDates(previous.get("recurrence")));
+        if (added.isEmpty()) return;
+        // 날짜마다 한 건씩 읽지 않고 완료 기록을 한 번에 읽어 routineId@날짜 키로 맞춰 본다
+        var done = new HashSet<String>();
+        for (var log : store.all(user, FeatureType.ROUTINE_COMPLETION)) if (Boolean.TRUE.equals(log.get("completed"))) done.add(String.valueOf(log.get("id")));
         for (LocalDate day : added)
-            if (store.optional(user, FeatureType.ROUTINE_COMPLETION, previous.get("id") + "@" + day).map(log -> Boolean.TRUE.equals(log.get("completed"))).orElse(false))
-                FeatureInput.fail("이미 완료한 날은 쉬는 날로 정할 수 없어요.");
+            if (done.contains(previous.get("id") + "@" + day)) FeatureInput.fail("이미 완료한 날은 쉬는 날로 정할 수 없어요.");
     }
 
     static Map<String,Object> prepare(Map<String,Object> previous, Map<String,Object> data, LocalDate today) {
