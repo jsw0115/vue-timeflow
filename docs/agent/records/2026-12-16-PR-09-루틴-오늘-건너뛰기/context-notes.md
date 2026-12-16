@@ -1,10 +1,10 @@
 # 결정·근거·인수인계 메모
 
-- 현재 확인된 구현/설정(2026-12-16, 소스 확인): 서버 알림은 할 일·지원 마감뿐이다(`DueReminders`). 루틴 `notify`·`reminderMinutes`는 저장만 되고 읽는 곳이 없다. 알림 바로 처리는 `action.kind=="task"`만 받는다(`NotificationActions`). 쉬는 날은 `ROUTINE_RECORD.recurrence.exceptions`의 `skip`이고 지난 날짜만 연 5번 한도(`RoutineRules`). 달성률·연속 기록은 쉬는 날을 뺀다(`ScheduleService.history`). 채널(푸시·이메일·카카오톡) 설정은 저장되지 않는 예시다. 자세한 표는 설계 2절.
-- 선택한 대안/이유: 알림 생성과 건너뛰기 액션은 한 브랜치에서 두 단계로 나눠 만든다(제 판단: 알림이 없으면 건너뛰기를 붙일 곳이 없다. 단계마다 커밋). 접근 A(기존 알림 구조 확장). 사용자 결정 DEC-74~77(루틴별 알림 값, 완료한 날 거부, 버튼 3개, 알림함 켜기/끄기만 저장).
-- 오탐/예외와 근거·승인 상태: 설계 문서 상태 "사용자 승인 대기". 승인 전에는 제품 코드를 쓰지 않는다.
-- 다음 작업·미확인: 설계 승인 → writing-plans로 계획 문서 → 계획을 사용자에게 보여 준 뒤 구현. 시간대(`Asia/Seoul` 고정 vs `DayPolicy`) 어긋남은 구현 중 시험으로 확인. 루틴 화면의 쉬는 날 추가에도 "완료한 날 거부"를 둘지는 구현 중 확인.
-- 마지막 실행 명령·종료 코드·증거 경로: 읽기 전용 확인만 했다(git switch main, git switch -c feat/pr-09-routine-skip-today, grep·Read). 시험·빌드는 아직 실행하지 않았다(NOT_RUN).
-- 완료한 체크리스트 항목과 남은 작업: 현황 확인·설계 문서 작성 완료. 계획·구현·검증·문서 갱신 남음.
-- 중단 원인과 재개 시 첫 명령: 설계 승인 대기. 재개하면 `git status --short`로 브랜치 `feat/pr-09-routine-skip-today` 확인 후 설계 문서를 읽는다.
-- 사용자 변경과 자체 변경 구분: 추적되지 않은 `graphify-out/`, `screenshots/`는 사용자 것이라 건드리지 않았다. `feat/support-ticket-types` 브랜치는 병합 전이라 건드리지 않았다. 자체 변경은 이 작업 기록 폴더와 설계 문서뿐이다.
+- 현재 확인된 구현/설정(2026-12-16, 소스·실행 확인): 앱·알림함을 열 때 `DueReminders`가 오늘 회차 루틴의 알림(`routine:{id}:{날짜}`, 루틴별 `reminderMinutes` 기본 10분 전부터 하루 끝까지)을 만든다. `notify`가 꺼졌거나 중지·다른 요일·쉬는 날·이미 완료면 만들지 않고, 설정 `notifications.routineReminders`(기본 켜짐)는 마감 알림 설정과 독립이다. `NotificationActions`는 `complete|snooze|skip`을 받고 skip은 `RecordService.update`로 오늘을 `recurrence.exceptions`에 더한다(오늘은 `retro` 아님). 응답 `result`는 completed|already|snoozed|skipped, 알림 `handled`는 completed|skipped. Flyway 없음. 화면은 알림함·헤더 패널에 버튼 3개와 글자 배지, 설정에 "루틴 알림을 알림함에 받기" 스위치.
+- 선택한 대안/이유: 사용자 결정(질문으로 선택, 설계 승인) — DEC-74 루틴별 시작 전 알림 값(대안: 사용자 설정 한 값 `dueLeadMinutes`), DEC-75 이미 완료한 날 알림 없음·건너뛰기 409(대안: 건너뛰기 허용+완료 기록 유지), DEC-76 버튼 3개(대안: 건너뛰기+10분 뒤, 건너뛰기만), DEC-77 알림함 켜기·끄기만 저장(대안: 채널 선택도 저장하되 "보내지 않음" 표시, 이번 범위에서 빼기). 자세한 기록은 설계 12 DEC-74~77.
+- 오탐/예외와 근거·승인 상태: 보안 오탐 제외 없음. 판단(제 판단, 승인에 포함): 알림 `until`을 하루 끝으로 두어 시작 뒤에도 건너뛰기 가능, recurrence가 없는 루틴은 `frequency:none`+`exceptions`로 저장, SidePanel 수정(헤더 알림 패널의 루틴 행)은 Task 3의 `canAct` 확장이 만든 회귀라 같은 작업에 포함, `specification.md`는 생성기가 응답 설명을 출력하지 않아 확장하지 않음.
+- 다음 작업·미확인: backlog IMP-035 (1)~(16). 가장 큰 것: 푸시·이메일·카카오톡 발송과 채널 선택(제공자 결정 뒤), 시간대 어긋남과 새벽 루틴 알림 시각 REVIEW, 버튼 44px, 헤더 패널 되돌리기 링크 없음. 병합 전 `feat/support-ticket-types`와 RUN-310·IMP-034 번호가 이어지는지 확인.
+- 마지막 실행 명령·종료 코드·증거 경로: `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh` → backend 종료 코드 1(443개 중 `TimerRecordingTest` 간헐 실패 1, 단독 재실행 종료 코드 0·12개 통과), frontend 618/618·build·contract·문서·키트 모두 종료 코드 0. 브라우저 증거는 `.superpowers/sdd/2026-12-16-pr09-routine-skip-today/browser-report.md`(작업 폴더 밖, 추적 안 됨). 문서 수정 뒤 `python3 scripts/docs/verify_documentation.py`는 종료 코드 0, `python3 -B scripts/verify_agent_kit.py`는 종료 코드 0.
+- 완료한 체크리스트 항목과 남은 작업: 설계·계획·서버·API 계약·프런트·화면·브라우저 확인·문서 기록 완료. 남은 것은 푸시·PR·병합(요청 없음)과 backlog IMP-035.
+- 중단 원인과 재개 시 첫 명령: 중단 없음(작업 완료, 병합 대기). 재개하면 `git status --short`와 `git log --oneline main..HEAD`로 브랜치 `feat/pr-09-routine-skip-today`를 확인하고 backlog IMP-035에서 고를 항목을 정한다.
+- 사용자 변경과 자체 변경 구분: 추적되지 않은 `graphify-out/`·`screenshots/`는 사용자 것이라 건드리지 않았다. `feat/support-ticket-types`는 병합 전이라 건드리지 않았다. 자체 변경은 이 브랜치의 커밋(설계·계획, 서버·프런트·API 계약·문서)이다.
