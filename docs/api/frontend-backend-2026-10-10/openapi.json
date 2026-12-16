@@ -19866,6 +19866,7 @@
           "RecordActionsController"
         ],
         "summary": "DELETE /api/notifications/{id}",
+        "description": "사용자가 지운 마감(due:)·루틴(routine:) 알림은 그 알림이 유효한 동안(루틴은 그날, 지원 마감은 최대 8일 안) 다시 만들지 않는다(DEC-79).",
         "security": [
           {
             "bearerAuth": []
@@ -46218,7 +46219,8 @@
           "days",
           "goal"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "저장할 때 recurrence.exceptions에 새로 더한 쉬는 날(skip)이 이미 완료한 날이면 400 \"이미 완료한 날은 쉬는 날로 정할 수 없어요.\"다. 이미 있던 쉬는 날은 다시 검사하지 않는다. 예외는 반복마다 최대 366개이며 넘으면 400 \"쉬는 날·회차 변경은 반복마다 최대 366개입니다.\"다."
       },
       "ROUTINE_RECORDUpdate": {
         "type": "object",
@@ -46356,7 +46358,8 @@
           "goal",
           "version"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "저장할 때 recurrence.exceptions에 새로 더한 쉬는 날(skip)이 이미 완료한 날이면 400 \"이미 완료한 날은 쉬는 날로 정할 수 없어요.\"다. 이미 있던 쉬는 날은 다시 검사하지 않는다. 예외는 반복마다 최대 366개이며 넘으면 400 \"쉬는 날·회차 변경은 반복마다 최대 366개입니다.\"다."
       },
       "ROUTINE_RECORDUpsert": {
         "type": "object",
@@ -46493,7 +46496,8 @@
           "days",
           "goal"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "저장할 때 recurrence.exceptions에 새로 더한 쉬는 날(skip)이 이미 완료한 날이면 400 \"이미 완료한 날은 쉬는 날로 정할 수 없어요.\"다. 이미 있던 쉬는 날은 다시 검사하지 않는다. 예외는 반복마다 최대 366개이며 넘으면 400 \"쉬는 날·회차 변경은 반복마다 최대 366개입니다.\"다."
       },
       "ROUTINE_RECORDResponse": {
         "type": "object",

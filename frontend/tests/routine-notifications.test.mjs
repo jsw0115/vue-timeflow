@@ -238,3 +238,10 @@ test('루틴 화면: 서버가 쉬는 날 추가를 400으로 거부하면 그 �
   const view = read('../src/views/routines/RoutineListView.vue')
   assert.ok(view.includes('tr(saveFailureMessage(error))') && view.includes('{{ tr(restMessage) }}'))
 })
+
+test('actionErrorText: 400의 서버 문구(한도·완료한 날)를 그대로 보이고, 문구가 없거나 500이면 일반 문구다', () => {
+  const limit = '쉬는 날·회차 변경은 반복마다 최대 366개입니다.'
+  assert.equal(actionErrorText({ status: 400, message: limit }, routine), limit)
+  assert.equal(actionErrorText({ status: 400 }, routine), '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+  assert.equal(actionErrorText({ status: 500, message: limit }, routine), '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+})

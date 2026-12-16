@@ -2171,6 +2171,8 @@ KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.
 | path | id | String | 예 | 없음 |
 | query | version | long | 예 | 없음 |
 
+사용자가 지운 마감(due:)·루틴(routine:) 알림은 그 알림이 유효한 동안(루틴은 그날, 지원 마감은 최대 8일 안) 다시 만들지 않는다(DEC-79).
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## POST /api/notifications/{id}/actions/{action}
@@ -2779,6 +2781,8 @@ KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.
 | pausedRanges | string 또는 null | 아니오 | 기능 규약 참조 |
 | recurrence | Recurrence 또는 null | 아니오 | 기능 규약 참조 |
 
+저장할 때 recurrence.exceptions에 새로 더한 쉬는 날(skip)이 이미 완료한 날이면 400 "이미 완료한 날은 쉬는 날로 정할 수 없어요."다. 이미 있던 쉬는 날은 다시 검사하지 않는다. 예외는 반복마다 최대 366개이며 넘으면 400 "쉬는 날·회차 변경은 반복마다 최대 366개입니다."다.
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## DELETE /api/routine-records/{id}
@@ -2827,6 +2831,8 @@ KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.
 | pausedRanges | string 또는 null | 아니오 | 기능 규약 참조 |
 | recurrence | Recurrence 또는 null | 아니오 | 기능 규약 참조 |
 | version | integer | 예 | 최소 1 |
+
+저장할 때 recurrence.exceptions에 새로 더한 쉬는 날(skip)이 이미 완료한 날이면 400 "이미 완료한 날은 쉬는 날로 정할 수 없어요."다. 이미 있던 쉬는 날은 다시 검사하지 않는다. 예외는 반복마다 최대 366개이며 넘으면 400 "쉬는 날·회차 변경은 반복마다 최대 366개입니다."다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
