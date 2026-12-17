@@ -2,6 +2,7 @@ package kr.timebar.diary.planner;
 
 import kr.timebar.diary.event.EventRepository;
 import kr.timebar.diary.event.dto.EventResponse;
+import kr.timebar.diary.records.DayPolicy;
 import kr.timebar.diary.routine.RoutineEntity;
 import kr.timebar.diary.routine.RoutineRepository;
 import kr.timebar.diary.routine.dto.RoutineResponse;
@@ -27,11 +28,13 @@ public class PlannerAggregationService {
     private final EventRepository eventRepository;
     private final TaskRepository taskRepository;
     private final RoutineRepository routineRepository;
+    private final DayPolicy dayPolicy;
 
-    public PlannerAggregationService(EventRepository eventRepository, TaskRepository taskRepository, RoutineRepository routineRepository) {
+    public PlannerAggregationService(EventRepository eventRepository, TaskRepository taskRepository, RoutineRepository routineRepository, DayPolicy days) {
         this.eventRepository = eventRepository;
         this.taskRepository = taskRepository;
         this.routineRepository = routineRepository;
+        this.dayPolicy = days;
     }
 
     public PlannerViewResponse range(String userId, LocalDate from, LocalDate to) {
@@ -67,7 +70,7 @@ public class PlannerAggregationService {
     }
 
     public List<EventResponse> upcoming(String userId, int days) {
-        LocalDate from = LocalDate.now();
+        LocalDate from = dayPolicy.today(userId);
         LocalDate to = from.plusDays(Math.max(days, 1));
         return eventRepository.findByUserIdAndDateBetweenOrderByDateAscStartTimeAsc(userId, from, to)
                 .stream().map(EventResponse::from).toList();

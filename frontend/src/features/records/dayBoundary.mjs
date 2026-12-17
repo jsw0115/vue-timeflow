@@ -29,11 +29,14 @@ export function profileBody(profile, { timeZone, dayStartHour }) {
 
 export function createDayBoundary({ request = apiRequest, owner = () => session.userId } = {}) {
   const state = reactive({ status: 'idle', profile: null, startHour: 0, timeZone: '' })
-  let generation = 0
+  let generation = 0, pending = Promise.resolve()
   const apply = (profile) => Object.assign(state, { status: 'ready', profile, startHour: Number(profile.extra?.dayStartHour ?? 0), timeZone: profile.timeZone })
 
-  async function load() {
+  function load() {
     const expected = ++generation
+    return (pending = run(expected))
+  }
+  async function run(expected) {
     if (!owner()) { Object.assign(state, { status: 'idle', profile: null, startHour: 0, timeZone: '' }); return }
     state.status = 'loading'
     try {
@@ -42,6 +45,11 @@ export function createDayBoundary({ request = apiRequest, owner = () => session.
     } catch {
       if (expected === generation) state.status = 'error'
     }
+  }
+  /** 마지막 load가 끝날 때(성공·실패·계정 없음)까지 기다린다. 거부하지 않는다. 기다리는 동안 load가 다시 불리면 그것도 기다린다. */
+  async function settled() {
+    let waited
+    do { waited = pending; await waited } while (waited !== pending)
   }
   /** 불러온 프로필을 기준으로 저장한다. 계정이 바뀌는 사이에 온 응답은 반영하지 않는다. */
   async function save(values) {
@@ -53,7 +61,7 @@ export function createDayBoundary({ request = apiRequest, owner = () => session.
   }
   /** 계정 기준 오늘(YYYY-MM-DD). 계정을 불러오기 전(timeZone 빔)에는 브라우저 시간대·시작 0시로 계산한다. */
   const today = (now = new Date()) => accountToday({ timeZone: state.timeZone, startHour: state.startHour }, now)
-  return { state, load, save, today }
+  return { state, load, save, today, settled }
 }
 
 export const dayBoundary = createDayBoundary()

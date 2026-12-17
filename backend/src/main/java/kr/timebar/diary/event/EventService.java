@@ -5,6 +5,7 @@ import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.event.dto.EventRequest;
 import kr.timebar.diary.event.dto.EventResponse;
 import kr.timebar.diary.event.dto.RecurringEventRequest;
+import kr.timebar.diary.records.DayPolicy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,14 +19,16 @@ public class EventService {
     private static final int MAX_OCCURRENCES = 366;
 
     private final EventRepository eventRepository;
+    private final DayPolicy days;
 
-    public EventService(EventRepository eventRepository) {
+    public EventService(EventRepository eventRepository, DayPolicy days) {
         this.eventRepository = eventRepository;
+        this.days = days;
     }
 
     @Transactional(value = "transactionManager", readOnly = true)
     public List<EventResponse> search(String userId, LocalDate from, LocalDate to, String keyword, String category) {
-        LocalDate rangeFrom = from == null ? LocalDate.now().withDayOfMonth(1) : from;
+        LocalDate rangeFrom = from == null ? days.today(userId).withDayOfMonth(1) : from;
         LocalDate rangeTo = to == null ? rangeFrom.plusMonths(1) : to;
         List<EventEntity> events = (keyword == null || keyword.isBlank())
                 ? eventRepository.findByUserIdAndDateBetweenOrderByDateAscStartTimeAsc(userId, rangeFrom, rangeTo)

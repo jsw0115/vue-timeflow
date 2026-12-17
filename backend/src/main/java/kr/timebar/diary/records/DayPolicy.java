@@ -31,6 +31,9 @@ public class DayPolicy {
     /** 사용자 시간대. 챌린지 인증 시간대처럼 달력 날짜의 시각을 계산할 때 쓴다(PR-10 3b). */
     public ZoneId zone(String user) { return of(user).zone(); }
 
+    /** 사용자 오늘(시간대와 하루 시작 시각 기준). 다른 패키지의 서비스가 서울 고정 대신 쓴다(IMP-038 (5)). */
+    public LocalDate today(String user) { return of(user).today(); }
+
     /** 사용자 하루 기준(시간대·하루 시작 시각)으로 시각이 속한 날짜(PR-10 3b). */
     public LocalDate dateOf(String user, Instant instant) { return of(user).dateOf(instant); }
 
@@ -46,8 +49,11 @@ public class DayPolicy {
         public LocalDate today() { return dateOf(clock.instant()); }
         public Instant start(LocalDate date) { return date.atTime(startHour, 0).atZone(zone).toInstant(); }
         public Instant end(LocalDate date) { return start(date.plusDays(1)); }
-        /** 날짜 date의 time 회차 시각. 하루 시작 시각보다 이른 시각은 그 하루의 끝(달력상 다음 날)에 있다(DEC-84). */
-        public Instant at(LocalDate date, LocalTime time) { return (time.getHour() < startHour ? date.plusDays(1) : date).atTime(time).atZone(zone).toInstant(); }
+        /** 날짜 date의 time 회차 시각. 하루 시작 시각보다 이른 시각은 그 하루의 끝(달력상 다음 날)에 있다(DEC-84). 서머타임 틈에 걸려 시각이 하루 끝 이후로 밀리면 끝 1분 전으로 당긴다. */
+        public Instant at(LocalDate date, LocalTime time) {
+            Instant at = (time.getHour() < startHour ? date.plusDays(1) : date).atTime(time).atZone(zone).toInstant(), end = end(date);
+            return at.isBefore(end) ? at : end.minus(Duration.ofMinutes(1));
+        }
         public LocalDate dateOf(Instant instant) {
             LocalDateTime local = instant.atZone(zone).toLocalDateTime();
             return local.getHour() < startHour ? local.toLocalDate().minusDays(1) : local.toLocalDate();

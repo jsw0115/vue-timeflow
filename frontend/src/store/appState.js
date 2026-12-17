@@ -37,7 +37,7 @@ export const ROUTINE_SEEDS = [
 ]
 const localRoutines = localCollection('routines', ROUTINE_SEEDS.map(routine => ({ ...routine, goal: { ...routine.goal }, days: [...routine.days], history: [...routine.history] })))
 /** 루틴. 로그인하면 계정의 서버 목록(/api/routine-records)과 이력, 로그아웃이면 이 브라우저의 목록이다(PR-07 5단계). */
-export const routineStore = createRoutineStore({ local: localRoutines, today: () => dayBoundary.today() })
+export const routineStore = createRoutineStore({ local: localRoutines, today: () => dayBoundary.today(), settled: () => dayBoundary.settled() })
 export const routines = routineStore.list
 
 /** 오늘(계정 시간대·하루 시작 시각 기준, DEC-83) 요일에 해당하는 루틴인지. 오늘을 쉬는 날로 정했으면 오늘 루틴이 아니다(UF-134). */

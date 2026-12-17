@@ -462,5 +462,60 @@ class DueRemindersTest {
         assertEquals(at("America/Los_Angeles", "2026-11-24T04:00").toString(), notes().get(0).get("expiresAt"));
     }
 
+    // ---- 서머타임: 하루 시작 시각보다 이른 새벽 루틴의 알림 시각(PR-09 후속 4, IMP-038 (6)) ----
+    private int runAtInstant(String instant) {
+        Instant now = Instant.parse(instant);
+        var policy = new DayPolicy(users, store, Clock.fixed(now, ZoneOffset.UTC));
+        return new DueReminders(store, tasks, policy).generate(user, policy.of(user), now);
+    }
+
+    /** 봄 전환 전날(03-13) 회차는 달력상 03-14 02:30이라 존재하지 않는 시각이다. 알림이 사라지지 않고 하루 끝(03-14 03:00 PDT) 직전 창 안에서 만들어진다. */
+    @Test void dawnRoutineInTheSpringGapStillGetsItsAlert() {
+        account("America/Los_Angeles", 3);
+        String id = routineAt("02:30").get("id").toString();
+        assertEquals(0, runIn("America/Los_Angeles", "2027-03-14T01:30"), "하루 끝 11분 전 창이 열리기 전");
+        assertEquals(1, runIn("America/Los_Angeles", "2027-03-14T01:55"), "01:55 PST는 하루 끝(03:00 PDT) 5분 전이다");
+        assertEquals("routine:" + id + ":2027-03-13", notes().get(0).get("id"));
+        assertEquals(at("America/Los_Angeles", "2027-03-14T03:00").toString(), notes().get(0).get("expiresAt"));
+        assertEquals(0, runIn("America/Los_Angeles", "2027-03-14T03:00"), "03:00 PDT에 14일이 시작되면 13일 회차는 닫힌다");
+    }
+
+    /** 전환과 무관한 날(03-12, 03-14)은 02:30 루틴이 그날 끝에서 정상 시각(02:20)부터 알린다. 전환을 건너는 03-12→03-13 사이도 그대로다. */
+    @Test void dawnRoutineOnOrdinaryDaysKeepsItsReminderTime() {
+        account("America/Los_Angeles", 3);
+        routineAt("02:30");
+        assertEquals(0, runIn("America/Los_Angeles", "2027-03-13T02:19"));
+        assertEquals(1, runIn("America/Los_Angeles", "2027-03-13T02:20"));
+        assertEquals("routine", ((Map<?, ?>) notes().get(0).get("action")).get("kind"));
+        assertEquals("2027-03-12", ((Map<?, ?>) notes().get(0).get("action")).get("date"));
+        clearAll(); routineAt("02:30");
+        assertEquals(0, runIn("America/Los_Angeles", "2027-03-15T02:19"));
+        assertEquals(1, runIn("America/Los_Angeles", "2027-03-15T02:20"));
+        assertEquals("2027-03-14", ((Map<?, ?>) notes().get(0).get("action")).get("date"));
+        assertEquals(at("America/Los_Angeles", "2027-03-15T03:00").toString(), notes().get(0).get("expiresAt"));
+    }
+
+    /** 가을 전환(2026-11-01 01:00~02:00이 두 번): 02:30은 모호하지 않아 정상이고, 01:30은 이른 쪽(PDT)으로 읽어 하루 끝(03:00 PST) 안에서 한 번 알린다. */
+    @Test void dawnRoutineAroundTheFallOverlapStaysInsideItsDay() {
+        account("America/Los_Angeles", 3);
+        routine("새벽", Map.of("time", "02:30", "startDate", "2026-10-01"));
+        assertEquals(0, runAtInstant("2026-11-01T10:19:00Z"), "02:19 PST");
+        assertEquals(1, runAtInstant("2026-11-01T10:20:00Z"), "02:20 PST");
+        assertEquals("2026-10-31", ((Map<?, ?>) notes().get(0).get("action")).get("date"));
+        assertEquals(at("America/Los_Angeles", "2026-11-01T03:00").toString(), notes().get(0).get("expiresAt"));
+        clearAll(); routine("새벽", Map.of("time", "01:30", "startDate", "2026-10-01"));
+        assertEquals(0, runAtInstant("2026-11-01T08:19:00Z"), "01:19 PDT");
+        assertEquals(1, runAtInstant("2026-11-01T08:20:00Z"), "01:20 PDT");
+        assertEquals(0, runAtInstant("2026-11-01T08:40:00Z"), "이미 만든 알림은 다시 만들지 않는다");
+    }
+
+    /** 시작 0시 계정은 전환 틈(02:30 → 03:30 PDT)의 루틴도 그날 안에서 03:20부터 알린다(전과 같음). */
+    @Test void gapRoutineWithMidnightStartIsUnchanged() {
+        account("America/Los_Angeles", 0);
+        routineAt("02:30");
+        assertEquals(0, runAtInstant("2027-03-14T10:19:00Z"), "03:19 PDT");
+        assertEquals(1, runAtInstant("2027-03-14T10:20:00Z"), "03:20 PDT");
+    }
+
     @Autowired RecordService records;
 }

@@ -17,9 +17,13 @@ public class RecordService {
     private final FeatureStore store;
     private final IdempotencyKeys idempotency;
     private final RoutineRules routines;
-    public RecordService(FeatureStore store, IdempotencyKeys idempotency) { this(store, idempotency, null); }
+    private final DayPolicy days;
+    public RecordService(FeatureStore store, IdempotencyKeys idempotency) { this(store, idempotency, null, null); }
     @org.springframework.beans.factory.annotation.Autowired
-    public RecordService(FeatureStore store, IdempotencyKeys idempotency, RoutineRules routines) { this.store = store; this.idempotency = idempotency; this.routines = routines; }
+    public RecordService(FeatureStore store, IdempotencyKeys idempotency, RoutineRules routines, DayPolicy days) { this.store = store; this.idempotency = idempotency; this.routines = routines; this.days = days; }
+
+    /** DayPolicy가 없는 편의 생성자(시험용)는 서울 기준 시스템 시계로 오늘을 정한다. */
+    private LocalDate today(String user) { return days == null ? LocalDate.now(DayPolicy.DEFAULT_ZONE) : days.today(user); }
 
     public FeaturePage list(String user, FeatureType type, String from, String to, String q, String category, int page, int size) {
         return FeaturePage.of(store.all(user, type), from, to, q, category, page, size);
@@ -27,7 +31,7 @@ public class RecordService {
     public Map<String, Object> get(String user, FeatureType type, String id) { return store.get(user, type, id); }
     public Map<String, Object> create(String user, FeatureType type, Map<String, Object> body) {
         Map<String, Object> data = FeatureInput.validate(type, body);
-        if (type == FeatureType.MEMO && !data.containsKey("date")) data.put("date", LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).toString());
+        if (type == FeatureType.MEMO && !data.containsKey("date")) data.put("date", today(user).toString());
         if (type == FeatureType.ROUTINE_RECORD && routines != null) data = routines.prepare(user, null, data);
         // 연락처의 계정 연결은 연결 API(ContactAccounts.link)로만 정한다(Q-21)
         if (type == FeatureType.CONTACT) data = ContactAccounts.prepare(null, data);

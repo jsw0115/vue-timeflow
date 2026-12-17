@@ -20,7 +20,8 @@ public class SearchController {
     private final TaskService tasks;
     private final RoutineService routines;
     private final EventService events;
-    public SearchController(FeatureStore store, TaskService tasks, RoutineService routines, EventService events) { this.store = store; this.tasks = tasks; this.routines = routines; this.events = events; }
+    private final DayPolicy days;
+    public SearchController(FeatureStore store, TaskService tasks, RoutineService routines, EventService events, DayPolicy days) { this.store = store; this.tasks = tasks; this.routines = routines; this.events = events; this.days = days; }
     @GetMapping
     public ApiResponse<?> search(@RequestParam(required=false) String q, @RequestParam(required=false) String tag, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) {
         List<Map<String,Object>> rows = rows(CurrentUser.id());
@@ -32,7 +33,7 @@ public class SearchController {
         Map<String,Long> counts = new TreeMap<>(); for (var row : rows(CurrentUser.id())) for (String tag : tags(row)) counts.merge(tag, 1L, Long::sum);
         return ApiResponse.ok(counts.entrySet().stream().map(e -> Map.of("tag", e.getKey(), "count", e.getValue())).toList());
     }
-    private List<Map<String,Object>> rows(String user) {
+    List<Map<String,Object>> rows(String user) {
         List<Map<String,Object>> result = new ArrayList<>();
         for (FeatureType type : TYPES) for (var row : store.all(user, type)) {
             if (row.get("id").toString().contains("@")) continue;
@@ -40,7 +41,7 @@ public class SearchController {
         }
         for (var task : tasks.list(user)) result.add(row(task.id(), task.title(), task.note(), "task", task.due() == null ? "" : task.due().toString()));
         for (var routine : routines.list(user)) result.add(row(routine.id(), routine.name(), "", "routine", ""));
-        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        LocalDate today = days.today(user);
         for (var event : events.search(user, today.minusYears(1), today.plusYears(1), null, null)) result.add(row(event.id().toString(), event.title(), event.note(), "event", event.date().toString()));
         return result;
     }

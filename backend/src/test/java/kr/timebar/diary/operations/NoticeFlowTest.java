@@ -11,6 +11,7 @@ import kr.timebar.diary.contract.AdminController;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureTestConfig;
 import kr.timebar.diary.feature.FeatureType;
+import kr.timebar.diary.records.DayPolicy;
 import kr.timebar.diary.records.RecordService;
 import kr.timebar.diary.security.AuthUserPrincipal;
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringJUnitConfig(FeatureTestConfig.class)
 class NoticeFlowTest {
     @Autowired RecordService records;
+    @Autowired DayPolicy days;
     @Autowired FeatureStore store;
     @Autowired AdminService admin;
     @Autowired UserRepository users;
@@ -57,7 +59,7 @@ class NoticeFlowTest {
         member = user.getId(); operator = manager.getId();
         when(users.findById(member)).thenReturn(Optional.of(user));
         when(users.findById(operator)).thenReturn(Optional.of(manager));
-        mvc = MockMvcBuilders.standaloneSetup(new SupportController(records, store), new AdminController(admin))
+        mvc = MockMvcBuilders.standaloneSetup(new SupportController(records, store, days), new AdminController(admin))
                 .setControllerAdvice(new ApiExceptionHandler()).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }

@@ -36,7 +36,7 @@ class NotificationActionsTest {
         user = UUID.randomUUID().toString();
         // 루틴 저장의 retro 판단도 같은 고정 시계를 쓰도록 RoutineRules·RecordService를 시험 안에서 만든다
         var days = new DayPolicy(users, store, Clock.fixed(NOW, ZoneOffset.UTC));
-        actions = new NotificationActions(store, tasks, schedules, new RecordService(store, idempotency, new RoutineRules(days, store)), days, Clock.fixed(NOW, ZoneOffset.UTC));
+        actions = new NotificationActions(store, tasks, schedules, new RecordService(store, idempotency, new RoutineRules(days, store), days), days, Clock.fixed(NOW, ZoneOffset.UTC));
     }
     private String note(String expiresAt, boolean withAction) {
         var data = new LinkedHashMap<String, Object>(Map.of("title", "‘치과’ 마감이 15:00이에요", "kind", "마감", "link", "/tasks/T1", "read", false, "expiresAt", expiresAt));
@@ -282,7 +282,7 @@ class NotificationActionsTest {
     private NotificationActions actionsAt(String utc) {
         var clock = Clock.fixed(Instant.parse(utc), ZoneOffset.UTC);
         var days = new DayPolicy(users, store, clock);
-        return new NotificationActions(store, tasks, new ScheduleService(store, days), new RecordService(store, idempotency, new RoutineRules(days, store)), days, clock);
+        return new NotificationActions(store, tasks, new ScheduleService(store, days), new RecordService(store, idempotency, new RoutineRules(days, store), days), days, clock);
     }
     private void account(String zoneId, int startHour) {
         var entity = mock(UserEntity.class);
@@ -341,7 +341,7 @@ class NotificationActionsTest {
         assertNull(note(id).get("handled"));
         assertNull(routineRow(routine).get("recurrence"));
         // 낯선 사용자의 알림이 내 루틴 id를 가리키는 경우: 낯선 사용자에게는 그 루틴이 없다
-        var other = new NotificationActions(store, tasks, schedules, new RecordService(store, idempotency, new RoutineRules(new DayPolicy(users, store, Clock.fixed(NOW, ZoneOffset.UTC)), store)), new DayPolicy(users, store, Clock.fixed(NOW, ZoneOffset.UTC)), Clock.fixed(NOW, ZoneOffset.UTC));
+        var other = new NotificationActions(store, tasks, schedules, new RecordService(store, idempotency, new RoutineRules(new DayPolicy(users, store, Clock.fixed(NOW, ZoneOffset.UTC)), store), new DayPolicy(users, store, Clock.fixed(NOW, ZoneOffset.UTC))), new DayPolicy(users, store, Clock.fixed(NOW, ZoneOffset.UTC)), Clock.fixed(NOW, ZoneOffset.UTC));
         store.create(stranger, FeatureType.NOTIFICATION, "routine:" + routine + ":" + TODAY, new LinkedHashMap<>(Map.of("title", "x", "kind", "루틴", "link", "/routines", "read", false, "expiresAt", "2026-11-23T15:00:00Z", "action", Map.of("kind", "routine", "id", routine, "date", TODAY))));
         for (String action : List.of("complete", "skip")) assertEquals(ErrorCode.NOT_FOUND, error(() -> other.apply(stranger, "routine:" + routine + ":" + TODAY, action)), action);
         assertNull(store.get(stranger, FeatureType.NOTIFICATION, "routine:" + routine + ":" + TODAY).get("handled"));

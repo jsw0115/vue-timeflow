@@ -4,6 +4,7 @@ package kr.timebar.diary.social;
 import kr.timebar.diary.feature.*;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.common.*;
+import kr.timebar.diary.records.DayPolicy;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -18,7 +19,8 @@ public class SocialService {
     private final JdbcTemplate jdbc;
     private final UserRepository users;
     private final ApplicationEventPublisher events;
-    public SocialService(FeatureStore store, JdbcTemplate jdbc, UserRepository users, ApplicationEventPublisher events) { this.store = store; this.jdbc = jdbc; this.users = users; this.events = events; }
+    private final DayPolicy days;
+    public SocialService(FeatureStore store, JdbcTemplate jdbc, UserRepository users, ApplicationEventPublisher events, DayPolicy days) { this.store = store; this.jdbc = jdbc; this.users = users; this.events = events; this.days = days; }
 
     public List<Map<String,Object>> friends(String user) {
         // 화면이 이름을 보일 수 있게 상대방 ID와 이름을 더한다(PR-10 2단계)
@@ -144,7 +146,7 @@ public class SocialService {
         if (type == FeatureType.COMMUNITY) {
             if (activeCount(type, id) >= ((Number)space.get("capacity")).intValue()) throw new ApiException(ErrorCode.CONFLICT, "정원이 찼습니다.");
             String deadline = FeatureInput.text(space, "deadline");
-            if (!deadline.isEmpty() && FeatureInput.date(deadline).isBefore(LocalDate.now(ZoneId.of("Asia/Seoul")))) throw new ApiException(ErrorCode.CONFLICT, "모집이 마감되었습니다.");
+            if (!deadline.isEmpty() && FeatureInput.date(deadline).isBefore(recruiterToday(type, id))) throw new ApiException(ErrorCode.CONFLICT, "모집이 마감되었습니다.");
         }
         String message = FeatureInput.text(body, "message"); if (message.length() > 2000) FeatureInput.fail("가입 메시지는 최대 2000자입니다.");
         String status = type == FeatureType.COMMUNITY && !invited && "approval".equals(space.get("joinPolicy")) ? "PENDING" : "ACTIVE";
@@ -234,6 +236,11 @@ public class SocialService {
     /** 커뮤니티 회원·이름이 바뀌면 알린다. 채팅이 켜져 있으면 리스너가 같은 트랜잭션에서 채팅방 멤버를 맞춘다(Q-25). */
     private void changed(FeatureType type, String id) { if (type == FeatureType.COMMUNITY) events.publishEvent(new CommunityMembersChanged(id)); }
     private UserEntity account(String user) { return users.findById(user).filter(UserEntity::isActive).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
+    /** 모집 마감은 지원자가 바꿀 수 있는 시간대가 아니라 모집장의 오늘로 비교한다. 모집장 행이 없으면 서울 기준 시스템 시계다. */
+    private LocalDate recruiterToday(FeatureType type, String id) {
+        return jdbc.queryForList("SELECT user_id FROM feature_member WHERE space_type=? AND space_id=? AND role='owner' AND status='ACTIVE' ORDER BY user_id", String.class, type.name(), id).stream().findFirst()
+                .map(days::today).orElseGet(() -> LocalDate.now(DayPolicy.DEFAULT_ZONE));
+    }
     private Optional<Map<String,Object>> member(FeatureType type, String id, String user) { return member(type.name(), id, user); }
     private Optional<Map<String,Object>> member(String type, String id, String user) { return jdbc.queryForList("SELECT * FROM feature_member WHERE space_type=? AND space_id=? AND user_id=?", type, id, user).stream().findFirst(); }
     private void setMember(FeatureType type, String id, String user, String role, String status, String message) { setMember(type.name(), id, user, role, status, message); }

@@ -74,3 +74,36 @@ test('PR-09 후속 3: today는 계정 시간대·하루 시작 시각 기준이�
   assert.equal(boundary.today(now), '2026-12-16', '시작 4시이므로 12-17 02:00은 아직 12-16이다')
   assert.equal(boundary.today(new Date('2026-12-16T15:30:00Z')), '2026-12-17', '오클랜드 12-17 04:30은 12-17이다')
 })
+
+test('PR-09 후속 4: settled는 마지막 load가 끝날 때까지 기다리고, 실패해도 거부하지 않으며, 다시 load하면 새 load를 기다린다', async () => {
+  let release, calls = 0, fail = false
+  const request = () => { calls++; return fail ? Promise.reject(new Error('down')) : new Promise((resolve) => { release = () => resolve({ nickname: '지수', timeZone: 'Pacific/Auckland', extra: { dayStartHour: 0 } }) }) }
+  const boundary = createDayBoundary({ request, owner: () => 'u1' })
+  await boundary.settled() // load 전에는 기다릴 것이 없다
+  const loading = boundary.load()
+  let done = false
+  const waited = boundary.settled().then(() => { done = true })
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  assert.equal(done, false, '프로필 응답 전에는 풀리지 않는다')
+  release(); await loading; await waited
+  assert.equal(boundary.state.timeZone, 'Pacific/Auckland')
+  fail = true
+  await boundary.load()
+  await boundary.settled() // 실패(status error)여도 거부하지 않고 풀린다
+  assert.equal(boundary.state.status, 'error')
+  assert.equal(calls, 2)
+  fail = false
+  const again = boundary.load()
+  let secondDone = false
+  const secondWait = boundary.settled().then(() => { secondDone = true })
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  assert.equal(secondDone, false, '다시 load하면 그 load를 기다린다')
+  release(); await again; await secondWait
+})
+
+test('PR-09 후속 4: 계정이 없으면(로그아웃) settled는 바로 풀린다', async () => {
+  const boundary = createDayBoundary({ request: async () => { throw new Error('호출되면 안 된다') }, owner: () => null })
+  await boundary.load()
+  await boundary.settled()
+  assert.equal(boundary.state.status, 'idle')
+})

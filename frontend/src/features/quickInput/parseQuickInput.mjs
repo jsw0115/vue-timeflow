@@ -19,10 +19,15 @@ const weekday = (iso) => new Date(toDay(iso)).getUTCDay()
 const validDate = (y, m, d) => { const iso = `${y}-${pad(m)}-${pad(d)}`; return m >= 1 && m <= 12 && d >= 1 && fromDay(toDay(iso)) === iso ? iso : null }
 const time = (h, m = 0) => `${pad(h)}:${pad(m)}`
 
-/** 계정 시간대·하루 시작 시각(0~6시) 기준 오늘(YYYY-MM-DD). 새벽 2시에 하루 시작이 4시면 어제 날짜다. */
+/** 계정 시간대·하루 시작 시각(0~6시) 기준 오늘(YYYY-MM-DD). 새벽 2시에 하루 시작이 4시면 어제 날짜다. 서버 Day.dateOf와 같이 그 시간대 벽시계의 시가 시작 시각보다 이르면 전날로 정해 서머타임 전환일에도 어긋나지 않는다. */
 export function accountToday({ timeZone = '', startHour = 0 } = {}, now = new Date()) {
-  const shifted = new Date(now.getTime() - (Number(startHour) || 0) * 3600000)
-  try { return new Intl.DateTimeFormat('en-CA', { timeZone: timeZone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(shifted) } catch { return fromDay(Date.UTC(shifted.getFullYear(), shifted.getMonth(), shifted.getDate())) }
+  const start = Number(startHour) || 0
+  let y, m, d, h
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: timeZone || undefined, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit' }).formatToParts(now).map((x) => [x.type, +x.value]))
+    ;[y, m, d, h] = [p.year, p.month, p.day, p.hour]
+  } catch { [y, m, d, h] = [now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours()] }
+  return fromDay(Date.UTC(y, m - 1, d) - (h < start ? DAY : 0))
 }
 
 function findDate(text, today) {
