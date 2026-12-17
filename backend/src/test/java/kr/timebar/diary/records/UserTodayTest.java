@@ -148,7 +148,9 @@ class UserTodayTest {
     /** 지원자가 프로필로 시간대·하루 시작 시각을 바꿔도 마감 결과는 같다. */
     @Test void applicantCannotMoveTheDeadlineByChangingTheProfile() {
         var social = new SocialService(store, jdbc, users, mock(ApplicationEventPublisher.class), at(MID));
-        String community = community(social, account("Asia/Seoul")), applicant = account("America/Los_Angeles");
+        String community = community(social, account("Asia/Seoul")), applicant = account("Asia/Seoul");
+        // 서울 지원자의 오늘은 12-17(마감 지남)이지만 Pago_Pago·시작 6시로 바꾸면 12-16이 되어 지원자 기준이면 열린다. 모집장 기준이라 그대로 닫혀 있다.
+        assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> social.join(account("Asia/Seoul"), FeatureType.COMMUNITY, community, Map.of())).errorCode());
         settings.profile(applicant, new HashMap<>(Map.of("nickname", "점검", "timeZone", "Pacific/Pago_Pago", "dayStartHour", 6)));
         assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> social.join(applicant, FeatureType.COMMUNITY, community, Map.of())).errorCode());
     }
