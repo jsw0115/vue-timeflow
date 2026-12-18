@@ -95,12 +95,6 @@ export const NAV_ICONS = {
   '/admin/stats': 'bars', '/admin/logs': 'pulse', '/admin/audit': 'history', '/admin/settings': 'sliders', '/sitemap': 'grid',
 }
 
-// 환경설정 섹션 id → 아이콘
-export const SETTINGS_ICONS = {
-  profile: 'user', security: 'shield', billing: 'star', env: 'sliders', forms: 'pen', theme: 'droplet', widgets: 'grid',
-  notifications: 'bell', automation: 'zap', category: 'tag', integrations: 'link', data: 'database', trash: 'trash', support: 'help',
-}
-
 /** 도형 문자열을 SVG 요소 이름과 속성으로 바꾼다. */
 export function shape(spec) {
   if (spec.startsWith('c:')) { const [cx, cy, r] = spec.slice(2).split(','); return ['circle', { cx, cy, r }] }

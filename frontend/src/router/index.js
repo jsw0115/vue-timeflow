@@ -382,7 +382,8 @@ export const routes = [
     path: '/settings/:section?',
     name: '환경설정',
     component: SettingsView,
-    meta: { label: '환경설정', title: '환경설정' },
+    // 본문 TbPageHeader가 h1(목록은 '환경설정', 구역은 그 이름)을 그려 상단 바 제목을 끈다
+    meta: { label: '환경설정', title: '환경설정', ownHeading: true },
   },
   // 어떤 경로에도 맞지 않으면 셸 안에서 '찾을 수 없음'을 보인다. 반드시 마지막에 둔다
   { path: '/:pathMatch(.*)*', name: '찾을 수 없음', component: NotFoundView, meta: { bare: false } },

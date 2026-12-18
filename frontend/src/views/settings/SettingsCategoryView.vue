@@ -2,6 +2,7 @@
 import { tr } from '../../store/locale'
 import { computed, ref } from 'vue'
 import Modal from '../../components/Modal.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 
 /** 카테고리 관리 — 추가/수정/삭제와 하위 카테고리가 실제로 동작한다. */
 const SWATCHES = ['var(--color-accent)', '#43596b', '#8a6a3c', '#b23b3b', '#4a4740', '#2f7a56']
@@ -41,9 +42,9 @@ function save() {
   }
   editing.value = null
 }
-function remove(c) {
+async function remove(c) {
   // 이 화면의 목록은 시연이라 지워도 기록의 분류는 바뀌지 않는다(예전 확인 문구는 '기타'로 옮긴다고 했다. PR-32 12단계에서 고침)
-  if (!window.confirm(tr('‘{name}’ 카테고리를 목록에서 지울까요? 시연 화면이라 기록의 분류는 바뀌지 않아요.', { name: tr(c.label) }))) return
+  if (!(await tbConfirm({ tone: 'destructive', title: tr('‘{name}’ 카테고리를 목록에서 지울까요? 시연 화면이라 기록의 분류는 바뀌지 않아요.', { name: tr(c.label) }), confirmLabel: tr('지우기') }))) return
   cats.value = cats.value.filter((x) => x.id !== c.id)
   editing.value = null
 }

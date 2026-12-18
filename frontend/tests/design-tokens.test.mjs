@@ -163,8 +163,6 @@ test('상태 색 hex는 tokens.css에만 있다', () => {
 const ACCENT_FILL_ALLOWED = new Set([
   'design-system/components.css :: .primary',
   'design-system/components.css :: nav button.active::before',
-  // 테마 설정 미리보기의 주 버튼 견본(실제 주 버튼과 같은 규칙)
-  'views/settings/SettingsThemeView.vue :: .pv-primary',
   // 대화의 주 행동(새 대화·보내기)은 앱 주 버튼과 같은 accent 채움이다(2026-11-20 리뉴얼)
   'features/chat/styles/chat.css :: .chat-primary',
   'features/chat/styles/chat.css :: .chat-status-dot.connected',

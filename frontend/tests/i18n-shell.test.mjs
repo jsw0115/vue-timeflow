@@ -85,11 +85,15 @@ test('앱 셸은 문구를 언어별로 고르고, 바뀐 부분에만 lang을 �
   assert.match(read('src/views/settings/SettingsView.vue'), /settingLabel\(item, locale\)/)
 })
 
-test('좁은 화면(760px 이하)에서도 설정 구역을 고를 수 있다', () => {
+// T8: <select> 대신 /settings 자체가 구역 목록이고(좁은 화면에서 구역 열을 뺀다), 구역 화면 머리에 목록으로 돌아가는 링크가 있다.
+// 13구역 링크가 실제로 그려지는지는 settings-groups.test.mjs가 라우트 모양 그대로 그려 본다
+test('좁은 화면(840px 미만)에서도 설정 구역을 고를 수 있다', () => {
   const view = read('src/views/settings/SettingsView.vue')
-  assert.match(view, /class="setting-mobile-pick"/)
-  assert.match(view, /@media \(max-width: 760px\) \{\n {2}\.setting-mobile-pick \{ display: grid;/)
-  assert.match(view, /\.setting-mobile-pick \{ display: none; \}/)
+  assert.match(view, /<nav ref="listEl" class="settings-list" :aria-label="t\('settingsSection'\)"/)
+  assert.match(view, /<TbListRow v-for="item in g\.items"[^>]*:to="'\/settings\/' \+ item\.id"/)
+  assert.match(view, /<TbButton class="settings-back"[^>]*to="\/settings">\{\{ t\('settings'\) \}\}<\/TbButton>/)
+  assert.match(view, /\.settings-layout\[data-section="false"\] \.settings-pane \{ display: none; \}/)
+  assert.doesNotMatch(view, /\.settings-layout\[data-section="false"\] \.settings-list \{ display: none/)
   assert.equal(shellText('settingsSection', 'en'), 'Settings section')
 })
 

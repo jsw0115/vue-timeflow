@@ -2,6 +2,7 @@
 import { tr } from '../../store/locale'
 import { computed, ref } from 'vue'
 import Modal from '../../components/Modal.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 
 /**
  * 프로필 — 시연 화면이다. 서버에 닉네임·사진·비밀번호 변경과 계정 삭제 경로가 없어(`/api/auth`는 가입·로그인·로그아웃·갱신·내 정보뿐)
@@ -44,8 +45,8 @@ function changePassword() {
 }
 
 /* 계정 삭제 */
-function deleteAccount() {
-  if (!window.confirm(tr('계정을 삭제할까요? 기록과 공유 설정이 모두 사라지고 되돌릴 수 없어요.'))) return
+async function deleteAccount() {
+  if (!(await tbConfirm({ tone: 'destructive', title: tr('계정을 삭제할까요? 기록과 공유 설정이 모두 사라지고 되돌릴 수 없어요.'), confirmLabel: tr('삭제하기') }))) return
   flash(tr('시연 화면이라 계정 삭제 요청을 보내지 않았어요.'))
 }
 </script>
