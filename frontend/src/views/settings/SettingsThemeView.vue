@@ -191,6 +191,7 @@ async function apply() {
 /* iOS 14에는 :has가 없어 focus-within을 쓰고, 마우스로 고를 때는 링을 끈다(PLATFORM 4-6) */
 .option-card:focus-within { outline: 2px solid var(--c-ink); outline-offset: 2px; }
 [data-pointer="mouse"] .option-card:focus-within { outline: none; }
+[data-theme="contrast"] .option-card:focus-within { outline-width: calc(var(--sp-2) + 1px); }
 .option-input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
 .option-text { display: grid; gap: var(--sp-2); min-width: 0; }
 .option-text b { font-size: var(--t-label-size); font-weight: var(--t-body-strong-weight); }

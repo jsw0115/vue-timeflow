@@ -47,13 +47,18 @@ const noResult = computed(() => query.value.trim() && !filteredGroups.value.leng
 // 포커스: 2열에서는 고른 행에 그대로 둔다. 좁은 화면에서 목록이 감춰지면 구역 제목으로 옮기고,
 // '환경설정' 링크·뒤로 가기로 목록에 돌아와 포커스를 잃었으면 열었던 구역의 행으로 돌린다
 const listEl = ref(null)
+const searchEl = ref(null)
 const paneEl = ref(null)
 watch(() => route.params.section, async (id, prev) => {
   await nextTick()
   // 다른 화면으로 떠나 목록이 사라졌으면 건드리지 않는다
   if (!listEl.value) return
   if (id) {
-    if (listEl.value.getClientRects().length) return
+    if (listEl.value.getClientRects().length) {
+      // 2열: 긴 구역을 내려 읽다가 다른 행을 누르면 새 구역 머리가 화면 위에 남는다. 목록은 붙어 있어 행은 그대로 보인다
+      if (paneEl.value && paneEl.value.getBoundingClientRect().top < 0) paneEl.value.scrollIntoView({ block: 'start' })
+      return
+    }
     const heading = paneEl.value?.querySelector('h2')
     if (heading) { heading.tabIndex = -1; heading.focus() }
     return
@@ -71,8 +76,9 @@ watch(() => route.params.section, async (id, prev) => {
       <!-- 지우기 버튼을 label 안에 두면 조작이 겹치므로 div로 묶고 입력 이름은 aria-label로 준다 -->
       <div class="list-search settings-search">
         <AppIcon name="search" :size="16" />
-        <input v-model="query" type="search" :placeholder="t('searchSettings')" :aria-label="t('searchSettings')" />
-        <TbIconButton v-if="query" icon="close" :label="t('clear')" @click="query = ''" />
+        <input ref="searchEl" v-model="query" type="search" :placeholder="t('searchSettings')" :aria-label="t('searchSettings')" />
+        <!-- 지우면 버튼이 사라지므로 포커스를 입력칸으로 돌린다 -->
+        <TbIconButton v-if="query" icon="close" :label="t('clear')" @click="query = ''; searchEl?.focus()" />
       </div>
 
       <template v-for="g in filteredGroups" :key="g.label">
@@ -101,7 +107,9 @@ watch(() => route.params.section, async (id, prev) => {
 /* 기본(좁은 화면)은 한 열이다. 구역을 열면 목록을, 목록이면 구역을 뺀다. 화면 이동 상태라 C4(좁은 화면이 내용을 숨김)와 다르고, display:none이라 포커스·낭독에서도 빠진다 */
 .settings-layout { display: grid; gap: var(--sp-24); align-items: start; }
 .settings-list, .settings-pane { min-width: 0; }
-/* 옛 전역 규칙 nav span(사이드바 아이콘 칸: 폭 18px·가운데 정렬)이 행 제목을 한 글자 폭으로 줄여, 이 목록에서만 되돌린다 */
+.settings-pane { scroll-margin-top: var(--sp-16); }
+/* 옛 전역 nav 규칙(사이드바용 grid·음수 여백·세로 스크롤, nav span 폭 18px·가운데 정렬)이 이 목록에 걸려 되돌린다. span 폭 규칙은 행 제목을 한 글자 폭으로 줄였다 */
+.settings-list { display: block; margin: 0; padding: 0; overflow: visible; }
 .settings-list span { width: auto; text-align: start; }
 .settings-layout[data-section="true"] .settings-list { display: none; }
 .settings-layout[data-section="false"] .settings-pane { display: none; }
@@ -121,5 +129,7 @@ watch(() => route.params.section, async (id, prev) => {
   .settings-layout[data-section] .settings-list,
   .settings-layout[data-section] .settings-pane { display: block; }
   .settings-pane .settings-back { display: none; }
+  /* 목록(13행)이 화면보다 길다. 붙여 두고 목록 안에서만 스크롤해 아래 행을 눌러도 오른쪽 구역 머리와 고른 행이 함께 보인다 */
+  .settings-layout .settings-list { position: sticky; top: var(--sp-16); max-height: calc(var(--vh, 1vh) * 100 - var(--sp-32)); overflow-y: auto; }
 }
 </style>
