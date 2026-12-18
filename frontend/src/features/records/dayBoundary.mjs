@@ -27,27 +27,44 @@ export function profileBody(profile, { timeZone, dayStartHour }) {
   }
 }
 
-export function createDayBoundary({ request = apiRequest, owner = () => session.userId } = {}) {
+export const PROFILE_TIMEOUT_MS = 10000 // 설계 12 DEC-93
+
+export function createDayBoundary({ request = apiRequest, owner = () => session.userId, timeoutMs = PROFILE_TIMEOUT_MS } = {}) {
   const state = reactive({ status: 'idle', profile: null, startHour: 0, timeZone: '' })
-  let generation = 0, pending = Promise.resolve()
+  let generation = 0, pending = Promise.resolve(), loadedFor = null
   const apply = (profile) => Object.assign(state, { status: 'ready', profile, startHour: Number(profile.extra?.dayStartHour ?? 0), timeZone: profile.timeZone })
 
   function load() {
     const expected = ++generation
+    // 다른 계정의 시간대·하루 시작이 남아 새 계정의 날짜 계산에 쓰이지 않게 비운다. 같은 계정의 다시 불러오기는 값을 유지한다
+    if (loadedFor !== owner()) Object.assign(state, { profile: null, startHour: 0, timeZone: '' })
+    loadedFor = owner()
     return (pending = run(expected))
   }
   async function run(expected) {
     if (!owner()) { Object.assign(state, { status: 'idle', profile: null, startHour: 0, timeZone: '' }); return }
     state.status = 'loading'
+    const abort = new AbortController()
+    let timer
     try {
-      const profile = await request('/api/user/profile')
+      // 401 뒤 토큰 갱신 요청에는 signal이 닿지 않아, 끊기(abort)만으로는 끝나지 않을 수 있다
+      const profile = await Promise.race([
+        request('/api/user/profile', { signal: abort.signal }),
+        new Promise((_, reject) => { timer = setTimeout(() => { abort.abort(); reject(new Error('profile timeout')) }, timeoutMs) }),
+      ])
       if (expected === generation) apply(profile)
     } catch {
       if (expected === generation) state.status = 'error'
+    } finally {
+      clearTimeout(timer)
     }
   }
-  /** 마지막 load가 끝날 때(성공·실패·계정 없음)까지 기다린다. 거부하지 않는다. 기다리는 동안 load가 다시 불리면 그것도 기다린다. */
+  /**
+   * 마지막 load가 끝날 때(성공·실패·시간 초과·계정 없음)까지 기다린다. 거부하지 않는다. 기다리는 동안 load가 다시 불리면 그것도 기다린다.
+   * 이 계정의 load가 아직 없으면 직접 시작한다. 응답이 없어도 load마다 timeoutMs 뒤에는 끝난다.
+   */
   async function settled() {
+    if (owner() && loadedFor !== owner()) load() // 첫 load(계정 전환 watcher) 전에 불려도 계정 정보를 기다린다
     let waited
     do { waited = pending; await waited } while (waited !== pending)
   }

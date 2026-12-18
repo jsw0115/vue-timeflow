@@ -65,12 +65,14 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     try {
       const history = await request(`/api/routine-records/${encodeURIComponent(routine.id)}/history?from=${shift(day, -364)}&to=${day}`)
       if (expected !== generation) return
-      const values = routineDerived(history, day)
+      if (day !== today()) return loadHistory(routine) // 읽는 동안 계정의 오늘이 바뀌면 다시 읽는다
+      const values = { ...routineDerived(history, day), historyDay: day }
       derived.set(routine.id, values)
       const row = synced.state.items.find((item) => item.id === routine.id)
       if (row) Object.assign(row, values)
-    } catch {
+    } catch (error) {
       // 이력을 불러오지 못하면 historyLoaded가 false로 남아 화면이 수치를 비워 둔다
+      return error
     }
   }
   scope.run(() => {
@@ -79,6 +81,10 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     watch(() => (synced.state.loaded ? synced.state.items.map((item) => item.id).join(',') : null), (ids) => {
       if (ids === null) return
       settling = Promise.all(synced.state.items.filter((item) => !item.historyLoaded).map(loadHistory))
+    })
+    // 계정 정보가 뒤에 바뀌어 오늘이 달라지면 읽어 둔 이력을 다시 읽는다
+    watch(() => today(), (day) => {
+      for (const item of synced.state.items) if (derived.has(item.id) && derived.get(item.id).historyDay !== day) void loadHistory(item)
     })
   })
 
@@ -98,14 +104,25 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
   async function toggleToday(routine) {
     if (!synced.onServer()) return toggleLocal(routine)
     if (busy.has(routine.id)) return routine
+    const completed = !routine.done // 누른 순간의 의도. 기다리는 동안 이력이 도착해도 뒤집지 않는다
     const expected = generation
     busy.add(routine.id)
     notice.message = ''
     try {
       await ready()
       if (expected !== generation) return routine
-      const day = today()
-      const body = { completed: !routine.done, ...(routine.todayVersion ? { version: routine.todayVersion } : {}) }
+      // 오늘 기준 이력이 없으면 먼저 읽는다
+      let failed
+      if (derived.get(routine.id)?.historyDay !== today()) failed = await loadHistory(routine)
+      if (expected !== generation) return routine
+      const day = today() // 읽는 동안 바뀌었을 수 있다
+      const seen = derived.get(routine.id)
+      // 오늘 이력을 읽지 못했으면 보내지 않는다. version 없이 보내면 서버가 기록이 있을 때 400을 준다
+      if (seen?.historyDay !== day) {
+        notice.message = failed && errorKind(failed) === 'notFound' ? TOGGLE_FAILURE.notFound : TOGGLE_FAILURE.network
+        return routine
+      }
+      const body = { completed, ...(seen.todayVersion ? { version: seen.todayVersion } : {}) }
       await request(`/api/routine-records/${encodeURIComponent(routine.id)}/history/${day}`, { method: 'PUT', body: JSON.stringify(body) })
       if (expected === generation) await loadHistory(routine)
     } catch (error) {
