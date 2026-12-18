@@ -1,17 +1,15 @@
 <script setup>
 import { tr } from '../../store/locale'
 import { ref, computed, watch, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { tasks, taskStore, openPostComposer } from '../../store/appState'
 import Modal from '../../components/Modal.vue'
 import StorageNote from '../../components/StorageNote.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
-import { contactById } from '../../store/contacts'
 import { OFFLINE_LABEL } from '../../features/records/syncedCollection.mjs'
 import PageActions from '../../components/PageActions.vue'
 
 const route = useRoute()
-const router = useRouter()
 const query = ref('')
 const filters = ref({ state: '전체', category: '전체' })
 const FILTER_GROUPS = computed(() => [
@@ -43,20 +41,9 @@ const visible = computed(() => {
     return true
   })
 })
-const activeId = computed(() => visible.value[0]?.id)
-const activeTask = computed(() => visible.value[0])
 const taskMode = taskStore.mode
-// 서버 체크리스트는 목록 응답에 없어서 미리보기할 할 일만 따로 불러온다
-const activeChecklist = computed(() => taskStore.checklist(activeTask.value))
-watch(() => activeTask.value?.id, () => { if (activeTask.value && taskMode.value === 'server' && activeChecklist.value.status === 'idle') taskStore.loadChecklist(activeTask.value) }, { immediate: true })
 // 다른 기기에서 바꾼 내용을 보이도록 목록에 들어올 때 다시 불러온다
 onMounted(() => { if (taskMode.value === 'server' && taskStore.state.loaded) taskStore.reload() })
-function assigneeLabel(item) {
-  if (!item.assigneeId) return tr('담당자 없음')
-  if (item.assigneeId === 'self') return tr('나')
-  return taskMode.value === 'server' ? tr('다른 계정') : contactById(Number(item.assigneeId))?.name ?? tr('담당자 없음')
-}
-
 function openModal() { openPostComposer('할 일') }
 watch(() => route.query.new, (v) => { if (v) openModal() }, { immediate: true })
 </script>
@@ -74,31 +61,31 @@ watch(() => route.query.new, (v) => { if (v) openModal() }, { immediate: true })
     :result-count="visible.length"
     :total-count="tasks.length"
   />
-  <div class="manage">
-    <section class="card list">
-      <div class="list-head"><span>{{ tr('할 일') }}</span><span>{{ tr('카테고리') }}</span><span>{{ tr('상태') }}</span></div>
-      <div class="row" style="grid-template-columns: 2.2fr 1fr 0.8fr; cursor: pointer" v-for="t in visible" :key="t.id" :class="{ picked: t.id === activeId }" @click="router.push(`/tasks/${t.id}`)">
-        <label @click.stop><span class="check-hit"><input type="checkbox" :checked="t.done" :aria-busy="taskStore.isPending(t) ? 'true' : undefined" @click.prevent="taskStore.toggle(t)" /></span><b :class="{ done: t.done }">{{ t.title }}</b><span v-if="t.offline" class="tag" :class="{ warn: t.offline === 'review' }" style="margin-left: var(--space-sm)">{{ OFFLINE_LABEL[t.offline] }}</span></label>
-        <span class="tag">{{ tr(t.category) }}</span>
-        <span class="badge" :class="{ ok: t.done }">{{ t.done ? tr('완료') : tr('진행중') }}</span>
+  <section class="card list">
+    <div class="list-head"><span>{{ tr('할 일') }}</span><span>{{ tr('카테고리') }}</span><span>{{ tr('상태') }}</span></div>
+    <div class="row task-row" style="grid-template-columns: 2.2fr 1fr 0.8fr" v-for="t in visible" :key="t.id">
+      <div class="task-title">
+        <label @click.stop>
+          <span class="check-hit"><input type="checkbox" :checked="t.done" :aria-labelledby="`task-title-${t.id}`" :aria-busy="taskStore.isPending(t) ? 'true' : undefined" @click.prevent="taskStore.toggle(t)" /></span>
+        </label>
+        <RouterLink :to="`/tasks/${t.id}`" class="row-link"><b :id="`task-title-${t.id}`" :class="{ done: t.done }">{{ t.title }}</b></RouterLink>
+        <span v-if="t.offline" class="tag" :class="{ warn: t.offline === 'review' }">{{ OFFLINE_LABEL[t.offline] }}</span>
       </div>
-      <p v-if="taskMode === 'server' && taskStore.state.loading && !taskStore.state.loaded" class="input-field-help" role="status">{{ tr('할 일을 불러오는 중이에요.') }}</p>
-      <div v-else-if="taskMode === 'server' && taskStore.state.error && !taskStore.state.loaded" class="empty-state" role="status"><p>{{ tr('할 일을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="taskStore.reload()">{{ tr('다시 시도') }}</button></div>
-      <p v-else-if="!visible.length" class="empty-state" role="status">{{ tr('조건에 맞는 할 일이 없어요. 검색어나 필터를 바꾸거나 \'+ 새 할 일\'로 추가해 보세요.') }}</p>
-    </section>
-    <aside class="card detail" v-if="activeTask">
-      <h3>{{ activeTask.title }}</h3>
-      <p>{{ activeTask.date ? activeTask.date + (activeTask.dueTime ? ' ' + activeTask.dueTime : '') : tr('마감일 없음') }} · {{ tr(activeTask.category) }}</p>
-      <label>{{ tr('체크리스트 {done}/{all}', { done: activeChecklist.items.filter(item => item.done).length, all: activeChecklist.items.length }) }}</label>
-      <ul class="task-checklist-preview"><li v-for="item in activeChecklist.items" :key="item.id"><label><input type="checkbox" :checked="item.done" :aria-busy="taskStore.isItemBusy(item) ? 'true' : undefined" @click.prevent="taskStore.setItemDone(activeTask, item, !item.done)" /><span :class="{ done: item.done }">{{ item.title }}</span></label><small>{{ assigneeLabel(item) }}</small></li></ul>
-      <p v-if="activeChecklist.status === 'loading'" class="input-field-help" role="status">{{ tr('체크리스트를 불러오는 중이에요.') }}</p>
-      <div v-else-if="activeChecklist.status === 'error'" role="status"><p class="input-field-help" data-state="error">{{ tr('체크리스트를 불러오지 못했어요.') }}</p><button type="button" class="button-secondary" @click="taskStore.loadChecklist(activeTask)">{{ tr('다시 불러오기') }}</button></div>
-      <p v-else-if="!activeChecklist.items.length" class="form-note">{{ tr('상세 보기에서 체크리스트와 담당자를 추가하세요.') }}</p>
-      <button class="button-secondary" @click="router.push(`/tasks/${activeTask.id}`)">{{ tr('상세 보기') }}</button>
-    </aside>
-  </div>
+      <span class="tag">{{ tr(t.category) }}</span>
+      <span class="badge" :class="{ ok: t.done }">{{ t.done ? tr('완료') : tr('진행중') }}</span>
+    </div>
+    <p v-if="taskMode === 'server' && taskStore.state.loading && !taskStore.state.loaded" class="input-field-help" role="status">{{ tr('할 일을 불러오는 중이에요.') }}</p>
+    <div v-else-if="taskMode === 'server' && taskStore.state.error && !taskStore.state.loaded" class="empty-state" role="status"><p>{{ tr('할 일을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="taskStore.reload()">{{ tr('다시 시도') }}</button></div>
+    <p v-else-if="!visible.length" class="empty-state" role="status">{{ tr('조건에 맞는 할 일이 없어요. 검색어나 필터를 바꾸거나 \'+ 새 할 일\'로 추가해 보세요.') }}</p>
+  </section>
 
 </template>
 <style>
-.task-checklist-preview { padding: 0; list-style: none; }.task-checklist-preview li { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; }.task-checklist-preview label { display: flex; align-items: center; gap: 8px; margin: 0; }.task-checklist-preview small { color: var(--color-muted); margin-left: 24px; font-size: .75rem; }
+/* 제목 링크의 ::after가 행 전체를 덮어 행 어디를 눌러도 상세로 간다. 체크박스 label만 그 위에 둔다. */
+.task-row{position:relative}
+.task-title{display:flex;align-items:center;gap:10px;min-width:0}
+.task-title label{position:relative;z-index:1}
+.row-link{color:inherit;text-decoration:none}
+.row-link:hover b{text-decoration:underline;text-underline-offset:2px}
+.row-link::after{content:'';position:absolute;inset:0}
 </style>

@@ -36,10 +36,15 @@ import { themeState, THEMES, ACCENTS } from './store/theme'
 import { createThemeAccount, sameTheme } from './features/settings/themeAccount.mjs'
 import { unreadMentions as unreadPostMentions } from './store/tagging'
 import { adminButton, refreshAdminButton } from './features/admin/admin.js'
+import { useOverlayFocus } from './composables/useOverlayFocus.js'
 
 const route = useRoute()
 const router = useRouter()
 const mobileNav = ref(false)
+const sidebarEl = ref(null)
+const menuButton = ref(null)
+// 모바일 드로어: 열리면 포커스를 가두고 바깥을 숨기며, 닫히면 햄버거로 포커스를 돌려준다
+useOverlayFocus(mobileNav, sidebarEl, { onClose: () => { mobileNav.value = false }, returnTo: menuButton })
 const isBare = computed(() => route.meta?.bare === true)
 const isChat = computed(() => route.path === '/chat' || route.path.startsWith('/chat/') || ['/mentions', '/tags'].includes(route.path))
 // 화면 대표 행동 자리(components/PageActions.vue). 헤더가 있을 때만 헤더 오른쪽으로 옮기고, 화면이 대표 행동을 내놓으면 좁은 화면에서 전역 '새 글 작성'을 접는다.
@@ -175,7 +180,7 @@ watch(() => route.path, () => { mobileNav.value = false })
   <div v-else class="app">
     <!-- 본문 바로가기(BUG-013): 첫 Tab에서 보이고, 누르면 사이드바를 건너뛰어 본문으로 초점을 옮긴다. 해시 주소를 바꾸지 않는다 -->
     <a class="skip-link" href="#main-content" :lang="locale" @click.prevent="skipToMain">{{ t('skipToContent') }}</a>
-    <aside class="sidebar" :class="{ open: mobileNav }" :lang="locale">
+    <aside id="app-sidebar" ref="sidebarEl" class="sidebar" :class="{ open: mobileNav }" :lang="locale">
       <router-link to="/" class="brand" :aria-label="t('homeLink')"><BrandMark class="brand-mark" label="" /><span class="brand-name">Timebar Diary</span></router-link>
       <nav>
         <template v-if="favorites.length">
@@ -227,14 +232,14 @@ watch(() => route.path, () => { mobileNav.value = false })
     <main id="main-content" tabindex="-1" :class="{ 'chat-shell': isChat }">
       <div v-if="isChat" class="chat-mobile-menu"><button :aria-label="t('openFullMenu')" @click="mobileNav = true"><AppIcon name="menu" /></button><span :lang="locale">{{ t('chatTitle') }}</span></div>
       <header v-else>
-        <button class="hamburger" :aria-label="t('openMenu')" @click="mobileNav = true"><AppIcon name="menu" /></button>
+        <button ref="menuButton" class="hamburger" :aria-label="t('openMenu')" :aria-expanded="mobileNav ? 'true' : 'false'" aria-controls="app-sidebar" @click="mobileNav = true"><AppIcon name="menu" /></button>
         <div class="page-heading" :lang="headingLang">
           <p v-if="pageGroup" class="eyebrow">{{ pageGroupText }}</p>
           <h1>{{ pageName }}</h1>
           <p v-if="pageDesc" class="page-desc">{{ pageDesc }}</p>
         </div>
         <div class="actions" :lang="locale">
-          <button class="icon" :title="t('search')" :aria-label="t('search')" @click="goSearch"><AppIcon name="search" /></button>
+          <button class="icon header-search" :title="t('search')" :aria-label="t('search')" @click="goSearch"><AppIcon name="search" /></button>
           <button class="icon icon-badge" :title="t('notifications')" :aria-label="unreadNotifications ? t('unreadNotifications', { n: unreadNotifications }) : t('notifications')" @click="togglePanel('notif')">
             <AppIcon name="bell" /><em v-if="unreadNotifications">{{ unreadNotifications }}</em>
           </button>

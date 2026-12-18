@@ -162,7 +162,7 @@ async function remove() {
 </script>
 
 <template>
-  <div class="crumbs"><a @click="router.push('/tasks')">{{ tr('할 일') }}</a> {{ tr('/ 상세') }}</div>
+  <div class="crumbs"><RouterLink to="/tasks">{{ tr('할 일') }}</RouterLink> {{ tr('/ 상세') }}</div>
   <section v-if="task" class="card" style="max-width: 520px; margin: 0 auto">
     <EditPresence :resource="'task:' + task.id" />
     <div class="head">
@@ -226,7 +226,7 @@ async function remove() {
   </section>
   <p v-else-if="taskMode === 'server' && !taskStore.state.loaded && !taskStore.state.error" role="status">{{ tr('할 일을 불러오는 중이에요.') }}</p>
   <div v-else-if="taskMode === 'server' && taskStore.state.error" class="empty-state" role="status"><p>{{ tr('할 일을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="taskStore.reload()">{{ tr('다시 시도') }}</button></div>
-  <p v-else>{{ tr('할 일을 찾을 수 없어요.') }} <a @click="router.push('/tasks')" style="color: var(--color-accent); font-weight: 600; cursor: pointer">{{ tr('목록으로 돌아가기') }}</a></p>
+  <p v-else>{{ tr('할 일을 찾을 수 없어요.') }} <RouterLink to="/tasks" class="back-link">{{ tr('목록으로 돌아가기') }}</RouterLink></p>
 </template>
 
 <style scoped>

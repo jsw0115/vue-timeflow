@@ -68,7 +68,7 @@ test('표시 언어 저장은 general 구역의 다른 값을 지우지 않고 v
 test('앱 셸은 문구를 언어별로 고르고, 바뀐 부분에만 lang을 붙이며, 문서 기본 언어는 한국어로 둔다', () => {
   const app = read('src/App.vue')
   for (const old of ['>새 글 작성<', '>환경설정<', '<b>하루 모드</b>', '>즐겨찾기<router-link', 'aria-label="통합 검색"', '<b>로그인</b>']) assert.ok(!app.includes(old), old)
-  assert.match(app, /<aside class="sidebar" :class="\{ open: mobileNav \}" :lang="locale">/)
+  assert.match(app, /<aside id="app-sidebar" ref="sidebarEl" class="sidebar" :class="\{ open: mobileNav \}" :lang="locale">/)
   assert.match(app, /<div class="page-heading" :lang="headingLang">/)
   assert.match(app, /\{\{ navName\(item, locale\) \}\}/)
   assert.match(read('index.html'), /<html lang="ko">/)

@@ -1671,6 +1671,7 @@ export const EN = {
   "영어 단어 20개": "20 English words",
   "아침 스트레칭": "Morning stretch",
   "안 읽음": "Unread",
+  "#{name} 태그 빼기": "Remove tag #{name}",
   "공유": "Sharing",
   "커뮤니티": "Community",
   "알림을 불러오지 못했어요.": "Couldn't load notifications.",

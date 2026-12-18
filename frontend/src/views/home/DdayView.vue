@@ -6,7 +6,7 @@ const shownDate = (d) => (bodyLocale.value === 'ko' || !d.isoDate ? tr(d.date) :
 
 import AppIcon from '../../components/icons/AppIcon.vue'
 import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { openPostComposer } from '../../store/appState'
 import { ddays, isPast, togglePin, notifyLabel, ddayNotice, ddayStore } from '../../store/ddays'
 import ListLoadState from '../../components/ListLoadState.vue'
@@ -15,7 +15,6 @@ import StorageNote from '../../components/StorageNote.vue'
 import PageActions from '../../components/PageActions.vue'
 const ddayMode = ddayStore.mode
 
-const router = useRouter()
 const route = useRoute()
 const filter = ref('전체')
 const filteredDdays = computed(() => {
@@ -41,12 +40,12 @@ watch(() => route.query.new, value => { if (value) openPostComposer('D-Day') }, 
   <p v-if="ddayNotice.message" class="input-field-help" data-state="error" role="status">{{ tr(ddayNotice.message) }}</p>
   <ListLoadState :store="ddayStore" loading="D-Day를 불러오는 중이에요." failed="D-Day를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
   <div class="metrics">
-    <article v-for="d in filteredDdays" :key="d.id" class="dday-card" style="cursor: pointer" @click="router.push(`/dday/${d.id}`)">
+    <article v-for="d in filteredDdays" :key="d.id" class="dday-card">
       <div class="head">
         <span class="tag">{{ tr(d.category) }}</span>
         <button type="button" class="icon-button dday-pin" :class="{ pinned: d.pinned }" :title="d.pinned ? tr('고정 해제') : tr('고정하기')" :aria-label="d.pinned ? tr('{name} 고정 해제', { name: d.title }) : tr('{name} 고정하기', { name: d.title })" :aria-pressed="!!d.pinned" @click.stop="togglePin(d)"><AppIcon name="star" :size="18" /></button>
       </div>
-      <h3><RouterLink :to="`/dday/${d.id}`" class="card-link" @click.stop>{{ d.title }}</RouterLink></h3>
+      <h3><RouterLink :to="`/dday/${d.id}`" class="card-link">{{ d.title }}</RouterLink></h3>
       <p>{{ shownDate(d) }}</p>
       <b class="dday-num">{{ d.dday }}</b>
       <small class="dday-notify">{{ tr('알림 · {when}', { when: notifyLabel(d, tr) }) }}</small>

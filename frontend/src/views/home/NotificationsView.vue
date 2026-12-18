@@ -99,8 +99,9 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
   <section class="card">
     <div class="notif-row" v-for="n in visible" :key="n.id" :class="{ unread: !n.read, 'notif-stale': isActionStale(n) && !n.handled }">
       <button class="notif-main" @click="open(n)">
+        <span v-if="!n.read" class="unread-dot" aria-hidden="true"></span>
         <span class="tag">{{ tr(n.kind) }}</span>
-        <span><b>{{ n.title }}</b><small>{{ atText(n) }}</small></span>
+        <span><b>{{ n.title }}<span v-if="!n.read" class="unread-label">{{ tr('안 읽음') }}</span></b><small>{{ atText(n) }}</small></span>
       </button>
       <template v-if="canAct(n)">
         <template v-if="actionKind(n) === 'routine'">

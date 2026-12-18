@@ -108,7 +108,7 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
         </li>
       </ul>
     </template>
-    <router-link to="/legal" custom v-slot="{ navigate }"><div class="trow" @click="navigate" style="cursor: pointer"><b>{{ tr('이용약관 및 개인정보처리방침') }}</b><span>›</span></div></router-link>
+    <RouterLink class="trow" to="/legal"><b>{{ tr('이용약관 및 개인정보처리방침') }}</b><span aria-hidden="true">›</span></RouterLink>
   </section>
 </template>
 
