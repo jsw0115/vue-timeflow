@@ -15,9 +15,13 @@ import { DESTINATIONS, activeDestination, isDestinationRoot } from './destinatio
 import { chatBadgeCount, chatBadgeText } from '../features/chat/model/chatStore'
 import BrandMark from '../components/brand/BrandMark.vue'
 import AppIcon from '../components/icons/AppIcon.vue'
+import TbRecordingBar from '../design-system/components/TbRecordingBar.vue'
 import { NAV_ICONS } from '../components/icons/iconPaths.mjs'
 
 const route = useRoute()
+// 기록 중 막대(compact): 탭 바 바로 위에 둔다. 오늘(/)은 타임라인이 같은 정보를 보이므로 숨긴다(IA 3-5)
+defineProps({ recording: { type: Object, default: null }, elapsed: { type: String, default: '' } })
+const emit = defineEmits(['stop-recording'])
 const locale = computed(() => localeState.locale)
 const t = (key, vars) => shellText(key, locale.value, vars)
 const current = computed(() => activeDestination(route.path, { date: route.query.date }))
@@ -70,6 +74,7 @@ const accountInitial = computed(() => (accountName.value || '나').trim().slice(
 </script>
 
 <template>
+  <TbRecordingBar :recording="route.path === '/' ? null : recording" :elapsed="elapsed" placement="bar" @stop="emit('stop-recording')" />
   <nav class="app-tabbar" :aria-label="t('mainNav')" :lang="locale">
     <router-link v-for="d in DESTINATIONS" :key="d.id" :to="d.path" class="tab-item" :aria-current="current === d.id ? 'page' : undefined" :aria-label="destAria(d)" @click="reselect(d)">
       <AppIcon :name="d.icon" :size="24" /><span class="dest-label">{{ destLabel(d) }}</span><em v-if="destBadge(d)" class="nav-count" aria-hidden="true">{{ destBadge(d) }}</em>

@@ -8,6 +8,7 @@ import { togglePanel, unreadNotifications } from '../store/people'
 import { session } from '../features/auth/session.js'
 import { adminButton } from '../features/admin/admin.js'
 import AppIcon from '../components/icons/AppIcon.vue'
+import TbRecordingBar from '../design-system/components/TbRecordingBar.vue'
 
 defineProps({
   pageName: { type: String, default: '' },
@@ -15,8 +16,10 @@ defineProps({
   pageDesc: { type: String, default: '' },
   headingLang: { type: String, default: undefined },
   hasPageActions: { type: Boolean, default: false },
+  recording: { type: Object, default: null },
+  elapsed: { type: String, default: '' },
 })
-const emit = defineEmits(['open-search', 'open-create'])
+const emit = defineEmits(['open-search', 'open-create', 'stop-recording'])
 
 const route = useRoute()
 const locale = computed(() => localeState.locale)
@@ -70,6 +73,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
       <h1 v-else>{{ pageName }}</h1>
       <p v-if="pageDesc" class="page-desc">{{ pageDesc }}</p>
     </div>
+    <!-- 기록 중 칩(600 이상, IA 3-5): 제목 오른쪽. 오늘(/)은 타임라인이 같은 정보를 보이므로 숨긴다 -->
+    <TbRecordingBar :recording="route.path === '/' ? null : recording" :elapsed="elapsed" placement="chip" @stop="emit('stop-recording')" />
     <!-- 화면 대표 행동(PageActions.vue)이 여기로 옮겨 온다. 좁은 화면에서는 제목 아래 줄이다 -->
     <div id="page-actions" class="page-actions" :class="{ filled: hasPageActions }"></div>
     <div class="actions" :lang="locale">

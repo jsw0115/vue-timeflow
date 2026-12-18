@@ -467,6 +467,8 @@ export const EN = {
   "종료 저장 대기": "Waiting to save the stop",
   "일시정지": "Paused",
   "기록 중": "Recording",
+  "로그인이 필요해요": "Sign-in required",
+  "로그인하면 기록을 계정에 저장할 수 있어요.": "Sign in to save your records to your account.",
   "서버 기록 다시 확인": "Check server records again",
   "{title} 상세 보기": "View {title} details",
   "시간 범위": "Time range",

@@ -1,6 +1,6 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { navGroups } from './router'
 import { localeState, setBodyLocale, tr } from './store/locale'
 import { formatDate, groupLabel, navName, navTitle, shellText } from './features/i18n/locale.mjs'
@@ -32,8 +32,15 @@ import { apiRequest } from './features/auth/apiRequest.js'
 import { themeState, themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
 import { createThemeAccount, sameTheme } from './features/settings/themeAccount.mjs'
 import { refreshAdminButton } from './features/admin/admin.js'
+import { useRecording } from './features/recording/useRecording.js'
+import { recordingSeconds } from './features/recording/recordingClient.mjs'
+import { clockText } from './features/recording/timer.mjs'
+import { formatMinutes } from './features/stats/statsClient.mjs'
+import TbBottomSheet from './design-system/components/TbBottomSheet.vue'
+import TbButton from './design-system/components/TbButton.vue'
 
 const route = useRoute()
+const router = useRouter()
 const isBare = computed(() => route.meta?.bare === true)
 const isChat = computed(() => route.path === '/chat' || route.path.startsWith('/chat/') || ['/mentions', '/tags'].includes(route.path))
 // 화면 대표 행동 자리(components/PageActions.vue). 헤더가 있을 때만 헤더(AppHeader #page-actions)로 옮긴다.
@@ -112,17 +119,46 @@ function openComposer() {
   openPostComposer(kind)
 }
 
-// 전역 단축키(IA 3-1·3-2·3-4): `/`·⌘K·Ctrl+K 검색, N 만들기. 입력 중·한글 조합 중(shortcutFor), 겹침이 열려 있을 때, 셸 밖 화면, 키를 누르고 있을 때는 쓰지 않는다
+// 기록 중 표시(IA 3-5). 상태는 useRecording 한 벌이고, 서버 기록만 있다(로그아웃이면 없음). 막대·칩은 AppNav·AppHeader가 그린다
+const { active: recording, pending: recordingPending, error: recordingError, elapsed: recordingTime, toggle: toggleRecording } = useRecording()
+const recordingElapsed = computed(() => (recording.value ? clockText(recordingTime.value) : ''))
+// 공용 알림 영역: 막대·칩·R로 끝낸 결과만 한 번 알린다. 경과 시간은 알리지 않는다(시작은 시작한 화면이 알린다)
+const recordingAnnounce = ref('')
+const recordingStopError = ref('')
+async function stopRecording() {
+  recordingAnnounce.value = ''
+  const result = await toggleRecording()
+  recordingStopError.value = result ? '' : recordingError.value
+  if (result?.state !== 'COMPLETED') return
+  recordingAnnounce.value = tr('{title} {time}을(를) 실제 기록으로 저장했어요.', { title: result.title, time: formatMinutes(Math.floor(recordingSeconds(result) / 60), tr) })
+  // 누른 종료 버튼이 막대와 함께 사라졌으면 본문으로 포커스를 옮긴다
+  await nextTick()
+  if (document.activeElement === document.body) document.getElementById('main-content')?.focus()
+}
+// 로그아웃이면 기록은 서버 전용이라 로그인 안내 시트를 연다(IA 3-5, F4). 로그인 화면으로 가면 닫는다(로그인 뒤 다시 열리지 않게)
+const loginSheet = ref(false)
+watch(() => route.path, () => { loginSheet.value = false })
+
+// 전역 단축키(IA 3-1·3-2·3-4): `/`·⌘K·Ctrl+K 검색, N 만들기, R 기록. 입력 중·한글 조합 중(shortcutFor), 겹침이 열려 있을 때, 셸 밖 화면, 키를 누르고 있을 때는 쓰지 않는다
 function onShortcut(e) {
   if (isBare.value || e.repeat || e.defaultPrevented || hasOpenOverlay()) return
   const action = shortcutFor(e)
-  // 'record'(R)는 기록 시작·정지에 T5d가 잇는다
-  if (!action || action === 'record') return
+  if (!action) return
   e.preventDefault()
-  // 본문에 포커스가 없을 때 키로 열었으면, 닫을 때 같은 일을 하는 헤더 버튼으로 포커스가 돌아오게 한다
-  if (document.activeElement === document.body) document.querySelector(action === 'search' ? '.header-search' : '.header-create')?.focus()
-  if (action === 'search') showSearch.value = true
-  else openComposer()
+  switch (action) {
+    case 'record':
+      // 기록 중(또는 보관된 종료 요청)이면 끝낸다. 아니면 오늘 화면의 기록 입력으로 간다(?record=1은 T6 오늘 화면이 읽는다)
+      if (!session.userId) loginSheet.value = true
+      else if (recording.value || recordingPending.value?.kind === 'finish') stopRecording()
+      else router.push({ path: '/', query: { record: '1' } })
+      break
+    case 'search':
+    case 'create':
+      // 본문에 포커스가 없을 때 키로 열었으면, 닫을 때 같은 일을 하는 헤더 버튼으로 포커스가 돌아오게 한다
+      if (document.activeElement === document.body) document.querySelector(action === 'search' ? '.header-search' : '.header-create')?.focus()
+      if (action === 'search') showSearch.value = true
+      else openComposer()
+  }
 }
 // :focus-visible 대체(PLATFORM 4-6, iOS 14): 마우스·터치로 누르면 'mouse', 키를 누르면 'keyboard'로 표시해 포커스 링을 가른다
 const markMouse = () => { document.documentElement.dataset.pointer = 'mouse' }
@@ -148,14 +184,15 @@ onBeforeUnmount(() => {
   <div v-else class="app-shell">
     <!-- 본문 바로가기(BUG-013): 첫 Tab에서 보이고, 누르면 내비게이션을 건너뛰어 본문으로 초점을 옮긴다. 해시 주소를 바꾸지 않는다 -->
     <a class="skip-link" href="#main-content" :lang="locale" @click.prevent="skipToMain">{{ t('skipToContent') }}</a>
-    <AppNav />
+    <AppNav :recording="recording" :elapsed="recordingElapsed" @stop-recording="stopRecording" />
     <main id="main-content" tabindex="-1" :class="{ 'chat-shell': isChat }">
-      <AppHeader v-if="!isChat" :page-name="pageName" :page-group="pageGroupText" :page-desc="pageDesc" :heading-lang="headingLang" :has-page-actions="pageActionCount > 0" @open-search="showSearch = true" @open-create="openComposer" />
+      <AppHeader v-if="!isChat" :page-name="pageName" :page-group="pageGroupText" :page-desc="pageDesc" :heading-lang="headingLang" :has-page-actions="pageActionCount > 0" :recording="recording" :elapsed="recordingElapsed" @open-search="showSearch = true" @open-create="openComposer" @stop-recording="stopRecording" />
       <!-- 서버가 세션을 끝냈으면(정지·강제 로그아웃·만료) 조용히 로그아웃하지 않고 알린다(BUG-015) -->
       <p v-if="sessionNotice.ended && !session.userId" class="callout session-ended" role="alert" :lang="locale">{{ t('sessionEnded') }} <router-link to="/auth/login" class="inline-link">{{ t('signIn') }}</router-link> <button type="button" class="button-text" @click="sessionNotice.ended = false">{{ t('close') }}</button></p>
       <NoticeBanner v-if="!isChat" />
       <p v-if="themeMigrationNotice" class="callout" role="status" :lang="locale">{{ t('themeMigrated') }} <button type="button" class="button-text" @click="dismissThemeMigrationNotice">{{ t('close') }}</button></p>
       <p v-if="storageWarning" class="callout" role="alert">{{ storageWarning }}</p>
+      <p v-if="recordingStopError" class="callout" role="alert">{{ tr(recordingStopError) }} <button type="button" class="button-text" @click="recordingStopError = ''">{{ tr('닫기') }}</button></p>
       <OutboxPanel />
       <PlannerViewSettings v-if="['/planner/daily', '/planner/weekly', '/planner/monthly', '/planner/yearly'].includes(route.path)" />
       <!-- 메뉴에서 숨긴 화면(D6·D10)을 주소로 열면 화면은 그대로 열고 위에 안내를 둔다 -->
@@ -168,5 +205,10 @@ onBeforeUnmount(() => {
     <PostComposer v-if="composer" />
     <LocalMigrationPrompt />
     <CommunityCreateModal v-if="communityComposer" @close="communityComposer = false" />
+    <p class="sr-only" role="status">{{ recordingAnnounce }}</p>
+    <TbBottomSheet :open="loginSheet" :title="tr('로그인이 필요해요')" :detents="['medium']" @close="loginSheet = false">
+      <p>{{ tr('로그인하면 기록을 계정에 저장할 수 있어요.') }}</p>
+      <template #actions><TbButton variant="primary" to="/auth/login">{{ tr('로그인') }}</TbButton></template>
+    </TbBottomSheet>
   </div>
 </template>

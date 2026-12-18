@@ -1,15 +1,29 @@
 // 화면 수명과 계정을 구분해 실제 기록을 복구하고 저장 상태를 표시한다. 집중 타이머의 시작·일시정지·재개·종료·취소도 같은 상태로 다룬다(PR-09).
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+// 상태는 앱에 한 벌이다(T5d). 기록 바·플래너·집중 화면이 같은 기록을 보고, 한 곳에서 멈추면 모두 끝난다.
+import { computed, effectScope, getCurrentInstance, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { session } from '../auth/session.js'
 import { apiRequest } from '../auth/apiRequest.js'
 import { createRecordingClient, recordingSeconds } from './recordingClient.mjs'
 
+let store = null, users = 0
+
+/** 쓰는 화면 수를 센다. 1초 타이머는 쓰는 곳이 있을 때만 돌고, 마지막이 사라지면 멈춘다. */
 export function useRecording() {
+  const shared = store ??= effectScope(true).run(createState)
+  let joined = false
+  const join = () => { joined = true; if (users++ === 0) shared.acquire() }
+  // 컴포넌트는 마운트한 뒤에 센다. 서버 렌더(SSR)는 마운트·해제가 없어 타이머가 남지 않는다
+  if (getCurrentInstance()) onMounted(join)
+  else join()
+  onScopeDispose(() => { if (joined && --users === 0) shared.release() })
+  return shared.api
+}
+
+// 계정 감시는 화면 수명과 떨어진 scope에 둔다. 처음 부른 화면이 사라져도 로그아웃·계정 전환에 상태를 비운다
+function createState() {
   const active = ref(null), records = ref([]), pending = ref(null), error = ref(''), busy = ref(false), loaded = ref(false), saved = ref(null)
   const now = ref(Date.now()), offset = ref(0)
-  let client, generation = 0
-  const ticker = setInterval(() => { now.value = Date.now() }, 1000)
-  onBeforeUnmount(() => { clearInterval(ticker); generation += 1 })
+  let client, generation = 0, ticker = null
   function readPending() { pending.value = client?.pending() || null }
   /** 진행 중 기록과 기록 목록을 서버에서 다시 읽는다. 오류 문구는 부른 쪽이 정한다. */
   async function load(current, expected) {
@@ -28,8 +42,8 @@ export function useRecording() {
   watch(() => session.userId, owner => {
     generation += 1; active.value = null; records.value = []; pending.value = null; saved.value = null; loaded.value = false; error.value = ''; busy.value = false
     client = owner ? createRecordingClient({ request: apiRequest, storage: localStorage, owner }) : null
-    if (client) refresh()
-    else error.value = '실제 기록을 저장하려면 먼저 로그인해주세요.'
+    if (!client) error.value = '실제 기록을 저장하려면 먼저 로그인해주세요.'
+    else if (users > 0) refresh()
   }, { immediate: true })
   /**
    * 명령 하나를 보내고 결과로 화면 상태를 바꾼다. 결과가 { cancelled }면 기록을 지운다.
@@ -77,7 +91,24 @@ export function useRecording() {
   const cancel = () => run(async current => { const id = active.value.id; await current.cancel(active.value); return { cancelled: true, id } })
   const serverNow = computed(() => now.value + offset.value)
   const elapsed = computed(() => recordingSeconds(active.value, pending.value?.kind === 'finish' ? Date.parse(pending.value.body.endedAt) : serverNow.value))
-  return { active, records, pending, error, busy, loaded, saved, elapsed, serverNow, refresh, toggle, startTimer, pause, resume, finish, retry, cancel }
+  /** 처음 쓰기 시작할 때: 타이머를 다시 돌리고, 불러온 상태가 없을 때만 서버에서 읽는다(recover는 계정마다 한 번). */
+  function acquire() {
+    now.value = Date.now()
+    ticker = setInterval(() => { now.value = Date.now() }, 1000)
+    if (client && !loaded.value) refresh()
+  }
+  /** 마지막 화면이 사라질 때: 타이머를 멈추고 진행 중 응답은 버린다. 버린 응답이 있으면 다음에 다시 읽게 한다. */
+  function release() {
+    clearInterval(ticker); ticker = null; generation += 1
+    if (busy.value) { busy.value = false; loaded.value = false }
+  }
+  /** 다른 곳(startRecordingFrom)이 서버에서 받은 진행 중 기록을 같은 계정이면 들인다. */
+  function adopt(owner, row) {
+    if (owner !== session.userId || !row) return
+    active.value = row; records.value = [row, ...records.value.filter(item => item.id !== row.id)]
+  }
+  const api = { active, records, pending, error, busy, loaded, saved, elapsed, serverNow, refresh, toggle, startTimer, pause, resume, finish, retry, cancel }
+  return { api, acquire, release, adopt }
 }
 
 /**
@@ -86,8 +117,11 @@ export function useRecording() {
  */
 export async function startRecordingFrom(title, source) {
   if (!session.userId) throw new Error('실제 기록을 저장하려면 먼저 로그인해주세요.')
-  const client = createRecordingClient({ request: apiRequest, storage: localStorage, owner: session.userId })
-  const state = await client.recover()
-  if (state.active) return { started: false, active: state.active }
-  return { started: true, active: await client.start(title, Intl.DateTimeFormat().resolvedOptions().timeZone, source) }
+  const owner = session.userId
+  const client = createRecordingClient({ request: apiRequest, storage: localStorage, owner })
+  const current = await client.recover()
+  const result = current.active ? { started: false, active: current.active } : { started: true, active: await client.start(title, Intl.DateTimeFormat().resolvedOptions().timeZone, source) }
+  // 기록 바가 새 기록을 바로 알게 공유 상태에 넣는다(화면 코드는 그대로)
+  store?.adopt(owner, result.active)
+  return result
 }
