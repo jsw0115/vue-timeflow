@@ -105,7 +105,12 @@ test('더보기 목록 행은 TbListRow이고 묶음 제목·채팅 안 읽음·
   assert.ok([...more.matchAll(/<h2 [^>]*class="more-head"/g)].length >= 3)
   // 채팅 안 읽음은 링크 안(접근 이름)에 남고, 관리자 콘솔은 새 창(target) 링크라 TbListRow의 RouterLink로 그리지 않는다
   assert.match(src, /<template v-if="[^"]*chatBadgeText[^"]*" #trailing><small class="more-count">/)
-  assert.match(src, /href="\/admin" target="timeflow-admin" class="tb-row-link"/)
+  // 최종 리뷰 A M2: 주소는 라우터가 만든다(해시 모드·하위 경로 배포에서도 맞는 주소). 메모리 라우터로 그리면 /admin이다
+  assert.match(src, /:href="adminHref" target="timeflow-admin" class="tb-row-link"/)
+  assert.match(src, /const adminHref = computed\(\(\) => router\.resolve\('\/admin'\)\.href\)/)
+  const { adminButton } = await load('features/admin/admin.js')
+  adminButton.visible = true
+  try { assert.match(await render('views/more/MoreView.vue', {}, '/more'), /<a href="\/admin" target="timeflow-admin" class="tb-row-link"/) } finally { adminButton.visible = false }
 })
 test('사이드바 모든 메뉴를 펼치면 더보기와 같은 화면을 보이고, 숨긴 화면·배지·목적지 루트가 없다', async () => {
   const { want, hidden } = await menuTargets()

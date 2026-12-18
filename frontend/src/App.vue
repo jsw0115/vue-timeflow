@@ -115,7 +115,7 @@ initNavFavorites(navGroups)
 // 통합 검색 대화상자. 헤더 검색 버튼이 연다
 const showSearch = ref(false)
 
-// 평일·주말 기본 모드(UF-133): 앱을 열 때, 1분마다, 화면으로 돌아올 때, 계정 하루 기준을 불러온 뒤 확인한다
+// 만들기(+)·단축키로 여는 작성 창. 지금 화면에 맞는 종류(할 일·다이어리·메모 등)로 연다
 function openComposer() {
   const kind = route.path.startsWith('/tasks') ? '할 일' : route.path.startsWith('/diary') ? '다이어리' : route.path.startsWith('/memos') ? '메모' : route.path.startsWith('/routines') ? '루틴' : route.path.startsWith('/money') ? '머니로그' : route.path.startsWith('/dday') || route.path === '/events/dday' ? 'D-Day' : route.path === '/work/wiki' ? '업무 위키' : route.path === '/work/wbs' ? '업무 기록' : '일정'
   openPostComposer(kind)

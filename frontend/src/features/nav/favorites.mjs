@@ -3,7 +3,7 @@ import { isHiddenPath } from '../start/personas.mjs'
 
 /** 내 메뉴 한도. 유형별 내 메뉴 8개에 사용자가 두 개를 더할 수 있다(설계 18). 서버 SettingsService.MAX_MENU와 같다 */
 export const MAX_FAVORITES = 10
-/** 내 메뉴로 둘 수 없는 메뉴: 떠 있는 대화 버튼이 따로 있는 채팅, 화면이 아니라 동작인 커뮤니티 만들기. 플래너는 내 메뉴에 둔다(설계 18) */
+/** 내 메뉴로 둘 수 없는 메뉴: 더보기 목록에 안 읽음 배지와 함께 따로 있는 채팅, 화면이 아니라 동작인 커뮤니티 만들기. 플래너는 내 메뉴에 둔다(설계 18) */
 export const NOT_PINNABLE = ['/chat', '/community/new']
 
 /** 리다이렉트로 옮긴 옛 경로 → 새 경로. 저장된 고정 항목을 새 경로로 옮길 때 쓴다 */

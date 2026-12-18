@@ -1,7 +1,7 @@
 <script setup>
 // 앱 상단 바: 화면 제목, 화면 대표 행동 자리(#page-actions), 검색·알림·만들기(+)·프로필 메뉴(DESIGN.md 5장 App shell, IA 2-5절).
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { localeState } from '../store/locale'
 import { shellText } from '../features/i18n/locale.mjs'
 import { togglePanel, unreadNotifications } from '../store/people'
@@ -34,13 +34,16 @@ const canOpenAdmin = computed(() => adminButton.visible)
  * 같은 이름("timeflow-admin")으로 열기 때문에, 이미 열려 있으면 새 창을 만들지 않고 그 창으로 포커스가 간다.
  */
 let adminWindow = null
+const router = useRouter()
+// 라우터가 만든 주소(해시 모드면 #/admin)를 지금 주소 기준으로 푼다. file://에서는 origin이 "null"이라 origin 기준은 깨진다
+const adminUrl = (path) => new URL(router.resolve(path).href, window.location.href).href
 function openAdmin(path) {
   if (adminWindow && !adminWindow.closed) {
     adminWindow.focus()
-    if (path) adminWindow.location.href = new URL(path, window.location.origin).href
+    if (path) adminWindow.location.href = adminUrl(path)
     return
   }
-  adminWindow = window.open(new URL(path, window.location.origin).href, 'timeflow-admin')
+  adminWindow = window.open(adminUrl(path), 'timeflow-admin')
   adminWindow?.focus()
 }
 

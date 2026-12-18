@@ -282,6 +282,8 @@ test('기록 바: recording이 없으면 그리지 않고, 정지 버튼 이름�
   assert.match(h, /긴 제목의 기획 회의/)
   const chip = await render('design-system/components/TbRecordingBar.vue', { recording: { title: '집중', startedAt: '2026-12-18T09:00:00Z', state: 'PAUSED' }, elapsed: '05:00', placement: 'chip' })
   assert.match(chip, /data-placement="chip"/); assert.match(chip, />일시정지</); assert.doesNotMatch(chip, />기록 중</)
+  // 최종 리뷰 A M6: 영역 이름도 보이는 상태와 같다(일시정지면 "기록 중"이라 읽지 않는다)
+  assert.match(chip, /<section[^>]*aria-label="일시정지"/); assert.doesNotMatch(chip, /aria-label="기록 중"/)
 })
 
 test('기록 바는 오늘(/)에서 숨고 다른 화면에서는 탭 바 위·헤더 칩에 같은 제목으로 보인다', async () => {

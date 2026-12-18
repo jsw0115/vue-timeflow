@@ -50,7 +50,8 @@ export function registerOverlay(onClose) {
   return () => { const i = stack.indexOf(entry); if (i >= 0) stack.splice(i, 1) }
 }
 
-/** 맨 위 겹침의 onClose를 부르고 true를 돌려준다. 열린 겹침이 없으면 false다(Esc·Android 뒤로 가기). */
+/** 맨 위 겹침의 onClose를 부르고 true를 돌려준다. 열린 겹침이 없으면 false다.
+ * 아직 앱 안 호출처가 없다. T10 Android 뒤로 가기(Capacitor backButton)가 부를 자리로 남겨 둔다(overlays 테스트가 동작을 지킨다). */
 export function closeTopOverlay() {
   const entry = top()
   if (!entry) return false

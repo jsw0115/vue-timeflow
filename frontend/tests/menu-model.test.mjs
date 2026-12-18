@@ -83,8 +83,14 @@ test('/more와 catch-all(마지막)', () => {
   assert.ok(list.includes('/more')); assert.equal(list.at(-1), '/:pathMatch(.*)*')
 })
 test('숨긴 화면 딥링크: 안내와 돌아가기 링크, 아닌 화면은 비어 있다', async () => {
-  const html = await render('shell/HiddenScreenNotice.vue', { path: '/insight' })
+  // 준비 중(demo) 화면은 준비 중 안내. 최종 리뷰 A M3로 예시 경로를 '/insight'(연결 전)에서 '/work'(준비 중)로 바꿨다
+  const html = await render('shell/HiddenScreenNotice.vue', { path: '/work' })
   assert.match(html, /준비 중인 화면이에요\. 여기서 바꾼 내용은 저장되지 않아요\./); assert.match(html, /href="\/more"/)
+  // 연결 전(offline) 화면은 DESIGN.md 문구 "외부 서비스와 아직 연결되지 않았어요."이고 준비 중이라 하지 않는다
+  for (const path of ['/insight', '/sync']) {
+    const off = await render('shell/HiddenScreenNotice.vue', { path })
+    assert.match(off, /외부 서비스와 아직 연결되지 않았어요\./, path); assert.doesNotMatch(off, /준비 중/, path); assert.match(off, /href="\/more"/, path)
+  }
   assert.doesNotMatch(await render('shell/HiddenScreenNotice.vue', { path: '/tasks' }), /준비 중/)
   // 앱 셸 본문(main-content) 안에서 화면(router-view)보다 위에 둔다. 앞쪽 bare 레이아웃의 router-view와 헷갈리지 않게 본문부터 자른다
   // (T4c: /chat 안내 문단을 지워 router-view의 v-else가 없어졌다)

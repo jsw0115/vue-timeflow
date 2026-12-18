@@ -16,7 +16,7 @@ const label = computed(() => (props.recording?.state === 'PAUSED' ? tr('일시�
 </script>
 
 <template>
-  <section v-if="recording" class="tb-recording" :data-placement="placement" :aria-label="tr('기록 중')">
+  <section v-if="recording" class="tb-recording" :data-placement="placement" :aria-label="label">
     <span class="tb-recording-dot" aria-hidden="true"></span>
     <span class="tb-recording-state">{{ label }}</span>
     <span class="tb-recording-title">{{ recording.title }}</span>

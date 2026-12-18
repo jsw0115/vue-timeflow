@@ -1,4 +1,4 @@
-// window.confirm() 대신 부르는 확인 함수(COMPONENT_SPECIFICATION 6-2). 상태는 App.vue의 TbConfirmHost 하나가 TbDialog로 그린다.
+// window.confirm() 대신 부르는 확인 함수(COMPONENT_SPECIFICATION 6-2). 상태는 RootApp.vue의 TbConfirmHost 하나가 TbDialog로 그린다.
 import { reactive } from 'vue'
 
 export const confirmState = reactive({ open: false, opts: null, resolve: null })

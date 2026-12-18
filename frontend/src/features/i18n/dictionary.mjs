@@ -3702,6 +3702,7 @@ export const EN = {
   "약관·정책": "Terms & policies",
   "버전 {version}": "Version {version}",
   "준비 중인 화면이에요. 여기서 바꾼 내용은 저장되지 않아요.": "This screen isn't ready yet. Changes here aren't saved.",
+  "외부 서비스와 아직 연결되지 않았어요.": "Not connected to the external service yet.",
   "돌아가기": "Go back",
   "찾을 수 없음": "Not found",
   "찾는 화면이 없어요.": "We couldn't find that screen.",
