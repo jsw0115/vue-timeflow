@@ -2,6 +2,8 @@
 // 화면에서 tr 함수로 부르는 문구는 tests/i18n-dictionary.test.mjs가 모두 여기에 있는지 검사한다.
 export const EN = {
   "닫기": "Close",
+  "(필수)": "(required)",
+  "(선택)": "(optional)",
   "계정 정보(시간대·하루 시작 시각)를 불러오지 못해 계정 기준 오늘을 확인할 수 없어요.": "Couldn't load your account info (time zone and day start), so your account's today can't be confirmed.",
   "계정 정보를 불러왔어요.": "Account info loaded.",
   "계정 기준 오늘을 확인하지 못해 이 기기의 날짜를 넣었어요. 시작일이 맞는지 확인해 주세요.": "Couldn't confirm today for your account, so this device's date was filled in. Check that the start date is right.",

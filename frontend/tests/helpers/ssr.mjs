@@ -2,7 +2,7 @@
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { createSSRApp } from 'vue'
+import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createRouter, createMemoryHistory } from 'vue-router'
 
@@ -18,12 +18,23 @@ export async function startSsr() {
 }
 export async function stopSsr() { await server?.close(); server = undefined }
 export const load = path => server.ssrLoadModule('/src/' + path)
-export async function render(path, props = {}, url = '/') {
+async function build(path, props, url, slots) {
   const component = (await load(path)).default
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] })
   await router.push(url)
   await router.isReady()
-  const app = createSSRApp(component, props).use(router)
+  return { component, app: createSSRApp({ render: () => h(component, props, slots) }).use(router) }
+}
+export async function render(path, props = {}, url = '/', slots = {}) {
+  const { app } = await build(path, props, url, slots)
   const ctx = {}
   return (await renderToString(app, ctx)) + (ctx.teleports?.body ?? '')
+}
+// 한 번 그린 뒤 컴포넌트의 setupState를 vm으로 돌려준다. dev 모드 <script setup>은 바인딩을 setupState에 두므로 핸들러를 직접 부를 수 있다(가짜 DOM이 없어서).
+export async function mount(path, props = {}, url = '/', slots = {}) {
+  const { component, app } = await build(path, props, url, slots)
+  let vm
+  app.mixin({ created() { if (this.$.type === component) vm = this.$.setupState } })
+  const html = await renderToString(app)
+  return { vm, html }
 }

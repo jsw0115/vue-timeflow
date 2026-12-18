@@ -91,13 +91,32 @@ test('토큰은 tokens.css 한 곳에서만 정의한다', () => {
   }
 })
 
-test('공통 컴포넌트는 색 코드·임의 px 없이 정의된 토큰만 쓴다', () => {
+/** 색 코드·rgb()·1px·2px 밖의 px·정의되지 않은 토큰을 막는다. only가 있으면 그 이름 규칙의 토큰만 허용한다. */
+function assertTokenOnly(css, where, only) {
   const defined = new Set(Object.keys(codeTokens(tokensCss)))
-  postcss.parse(componentsCss).walkDecls(decl => {
-    assert.doesNotMatch(decl.value, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i, `${decl.prop}: ${decl.value}`)
-    for (const [px] of decl.value.matchAll(/\d*\.?\d+px/g)) assert.ok(['1px', '2px'].includes(px), `${decl.prop}: ${decl.value}`)
-    for (const [, name] of decl.value.matchAll(/var\((--[\w-]+)/g)) assert.ok(defined.has(name), `정의되지 않은 토큰 ${name}`)
+  postcss.parse(css).walkDecls(decl => {
+    const at = `${where} ${decl.prop}: ${decl.value}`
+    assert.doesNotMatch(decl.value, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i, at)
+    for (const [px] of decl.value.matchAll(/\d*\.?\d+px/g)) assert.ok(['1px', '2px'].includes(px), at)
+    for (const [, name] of decl.value.matchAll(/var\((--[\w-]+)/g)) {
+      assert.ok(defined.has(name), `${where} 정의되지 않은 토큰 ${name}`)
+      if (only) assert.match(name, only, `${where} 옛 이름 토큰 ${name}`)
+    }
   })
+}
+test('공통 컴포넌트는 색 코드·임의 px 없이 정의된 토큰만 쓴다', () => assertTokenOnly(componentsCss, 'components.css'))
+
+// T5a 공통 컴포넌트(design-system/components/*.vue)의 <style>도 같은 규칙이고, 옛 이름(--color-*·--space-* 등) 대신 새 토큰만 쓴다.
+test('design-system/components/*.vue의 <style>은 색 코드·임의 px 없이 새 토큰만 쓴다', async () => {
+  const { parse } = await import('@vue/compiler-sfc')
+  const dir = path.join(repo, 'frontend/src/design-system/components')
+  const files = readdirSync(dir).filter(f => f.endsWith('.vue'))
+  assert.ok(files.length >= 5, `컴포넌트 파일이 ${files.length}개뿐이다`)
+  for (const file of files) {
+    const styles = parse(readFileSync(path.join(dir, file), 'utf8')).descriptor.styles
+    assert.ok(styles.length, `${file}에 <style>이 없다`)
+    for (const s of styles) assertTokenOnly(s.content, file, /^--(c|sp|r|t|dur|ease|hit|control|font|z|shadow)-/)
+  }
 })
 
 test('DESIGN.md 4장 호환 클래스 표의 공통 클래스가 실제로 정의되어 있다', () => {
