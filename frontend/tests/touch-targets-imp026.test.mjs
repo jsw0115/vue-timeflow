@@ -102,3 +102,18 @@ test('IMP-031 브라우저 확인: 링크 패널의 버튼·선택 상자·글 �
   const css = rule(link, ".portfolio-links :is(button, select, input:not([type='checkbox'], [type='radio']))")
   assert.match(css, /min-height: var\(--input-height\)/)
 })
+
+test('T3 테마 설정: "시스템 설정 따르기"는 행 전체가 role=switch 버튼이고 높이 --hit-min 이상이다(스위치 그림은 aria-hidden)', () => {
+  const view = sfc('views/settings/SettingsThemeView.vue')
+  const row = view.match(/<button[^>]*class="follow-system"[^>]*>([\s\S]*?)<\/button>/)
+  assert.ok(row, '.follow-system 행이 버튼이어야 한다')
+  assert.match(row[0], /role="switch"/)
+  assert.match(row[0], /:aria-checked="draft\.followSystem"/)
+  assert.match(row[0], /aria-labelledby="follow-system-label"/)
+  assert.match(row[0], /type="button"/)
+  assert.match(row[1], /<span class="toggle"[^>]*aria-hidden="true"/)
+  assert.match(row[1], /id="follow-system-label"/)
+  assert.doesNotMatch(row[1], /<button/, '안쪽에 두 번째 버튼이 없어야 한다')
+  assert.match(rule(view, '.follow-system'), /min-height: var\(--hit-min\)/)
+  assert.match(rule(view, '.follow-system'), /width: 100%/)
+})

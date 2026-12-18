@@ -107,10 +107,11 @@ async function apply() {
             </label>
           </div>
         </fieldset>
-        <div class="follow-system">
-          <span class="follow-text"><b>{{ tr('시스템 설정 따르기') }}</b><small id="follow-system-help">{{ tr('켜면 기기가 다크 모드일 때 다크, 아니면 라이트를 써요.') }}</small></span>
-          <button type="button" role="switch" class="toggle" :class="{ on: draft.followSystem }" :aria-checked="draft.followSystem" :aria-label="tr('시스템 설정 따르기')" aria-describedby="follow-system-help" @click="draft.followSystem = !draft.followSystem"><em></em></button>
-        </div>
+        <!-- 행 전체가 스위치다: 누름 영역이 --hit-min 이상이고, 스위치 그림은 꾸밈이다 -->
+        <button type="button" role="switch" class="follow-system" :aria-checked="draft.followSystem" aria-labelledby="follow-system-label" aria-describedby="follow-system-help" @click="draft.followSystem = !draft.followSystem">
+          <span class="follow-text"><b id="follow-system-label">{{ tr('시스템 설정 따르기') }}</b><small id="follow-system-help">{{ tr('켜면 기기가 다크 모드일 때 다크, 아니면 라이트를 써요.') }}</small></span>
+          <span class="toggle" :class="{ on: draft.followSystem }" aria-hidden="true"><em></em></span>
+        </button>
       </div>
 
       <div class="live-col">
@@ -195,7 +196,8 @@ async function apply() {
 .swatch-card em { display: block; height: 4px; border-radius: var(--radius-xs); background: var(--c-ink); }
 .swatch-card em + em { width: 60%; background: var(--c-muted); }
 .swatch-button { position: absolute; right: var(--space-md); bottom: var(--space-md); width: 22%; height: 12px; border-radius: var(--radius-xs); background: var(--c-signal); }
-.follow-system { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); margin-bottom: var(--space-xxl); padding: var(--space-lg); border: 1px solid var(--color-hairline); border-radius: var(--radius-lg); background: var(--color-card); }
+.follow-system { display: flex; align-items: center; justify-content: space-between; gap: var(--space-lg); width: 100%; min-height: var(--hit-min); margin-bottom: var(--space-xxl); padding: var(--space-lg); border: 1px solid var(--color-hairline); border-radius: var(--radius-lg); background: var(--color-card); color: var(--color-foreground); font: inherit; text-align: left; cursor: pointer; }
+.follow-system:hover { border-color: var(--color-control-border); }
 .follow-text { display: grid; gap: 2px; min-width: 0; }
 .follow-text b { font-size: var(--type-body-sm-size); font-weight: 600; }
 .follow-text small { color: var(--color-muted); font-size: var(--type-caption-size); }

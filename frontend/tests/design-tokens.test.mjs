@@ -147,7 +147,6 @@ const ACCENT_FILL_ALLOWED = new Set([
   'styles.css :: .tpl-bar.mint',
   'styles.css :: .cat>strong',
   'views/share/FriendsView.vue :: template',
-  'styles.css :: .record.record-on',
   // 스위치 켜짐은 accent 채움이다. 손잡이 위치가 색 외 신호다(Q-33, 2026-12-12)
   'styles.css :: .switch.on',
   'styles.css :: .toggle.on',
@@ -166,6 +165,19 @@ test('accent 채움은 주 버튼·현재 위치·선택 표식·상태 점·콘
     if (/(background|fill|stroke)\s*[:=]\s*[^>]*?var\(--color-accent\)/.test(template)) found.push(`${name} :: template`)
   }
   assert.deepEqual(found.filter(entry => !ACCENT_FILL_ALLOWED.has(entry)), [])
+})
+
+// DESIGN_SYSTEM 15-3: 옛 accent가 ink·signal로 나뉠 때 기록 버튼만 먼저 신호색으로 옮긴다. 켜짐·꺼짐 모두 신호색 채움 + on-signal 글자다.
+test('기록 버튼(.record, .record.record-on)은 --c-signal 채움 + --c-on-signal 글자다', () => {
+  const styles = postcss.parse(read('frontend/src/styles.css'))
+  const body = selector => { let found; styles.walkRules(selector, r => { found = r }); assert.ok(found, selector); return Object.fromEntries(found.nodes.filter(n => n.type === 'decl').map(n => [n.prop, n.value])) }
+  for (const selector of ['.record', '.record.record-on']) {
+    const d = body(selector)
+    assert.equal(d.background, 'var(--c-signal)', selector)
+    assert.equal(d.color, 'var(--c-on-signal)', selector)
+    assert.doesNotMatch(JSON.stringify(d), /--color-accent/, selector)
+  }
+  assert.equal(body('.record:hover:not(:disabled)').background, 'var(--c-signal-hover)')
 })
 
 test('hero 카드 안 주 버튼도 주 버튼 글자색(on-accent)을 쓴다. styles.css의 .hero button(accent 글자색)이 .primary보다 우선해 글자가 배경과 같아지던 문제(같이 집중 화면)', () => {
