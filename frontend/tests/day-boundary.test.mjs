@@ -79,7 +79,8 @@ test('PR-09 후속 4: settled는 마지막 load가 끝날 때까지 기다리고
   let release, calls = 0, fail = false
   const request = () => { calls++; return fail ? Promise.reject(new Error('down')) : new Promise((resolve) => { release = () => resolve({ nickname: '지수', timeZone: 'Pacific/Auckland', extra: { dayStartHour: 0 } }) }) }
   const boundary = createDayBoundary({ request, owner: () => 'u1' })
-  await boundary.settled() // load 전에는 기다릴 것이 없다
+  const first = boundary.settled() // 첫 load 전이면 settled가 load를 시작해 기다린다
+  release(); await first
   const loading = boundary.load()
   let done = false
   const waited = boundary.settled().then(() => { done = true })
@@ -91,7 +92,7 @@ test('PR-09 후속 4: settled는 마지막 load가 끝날 때까지 기다리고
   await boundary.load()
   await boundary.settled() // 실패(status error)여도 거부하지 않고 풀린다
   assert.equal(boundary.state.status, 'error')
-  assert.equal(calls, 2)
+  assert.equal(calls, 3)
   fail = false
   const again = boundary.load()
   let secondDone = false
@@ -106,4 +107,60 @@ test('PR-09 후속 4: 계정이 없으면(로그아웃) settled는 바로 풀린
   await boundary.load()
   await boundary.settled()
   assert.equal(boundary.state.status, 'idle')
+})
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+// 끝나지 않는 대기가 시험을 멈추지 않고 실패로 보이게 상한을 둔다
+const finishes = (promise) => Promise.race([promise.then(() => true), sleep(500).then(() => false)])
+const auckland = { nickname: '지수', timeZone: 'Pacific/Auckland', extra: { dayStartHour: 0 } }
+// 401 뒤 토큰 갱신 경로처럼 abort를 무시하고, 시험이 resolve할 때만 응답한다
+function manualRequest() {
+  const calls = []
+  return { calls, request: (url, { signal } = {}) => new Promise((resolve) => { calls.push({ signal, resolve }) }) }
+}
+
+test('IMP-040: 프로필 응답이 없으면 시간 제한 뒤 요청을 끊고 settled가 풀려 브라우저 날짜로 진행한다', async () => {
+  const { calls, request } = manualRequest()
+  const boundary = createDayBoundary({ request, owner: () => 'u1', timeoutMs: 20 })
+  void boundary.load()
+  assert.equal(await finishes(boundary.settled()), true, '응답이 없어도 풀린다')
+  assert.equal(boundary.state.status, 'error')
+  assert.equal(calls[0].signal.aborted, true)
+  const now = new Date()
+  assert.equal(boundary.today(now), now.toLocaleDateString('sv-SE'))
+})
+
+test('IMP-040: 시간 제한 뒤에 온 늦은 응답은 반영하지 않는다', async () => {
+  const { calls, request } = manualRequest()
+  const boundary = createDayBoundary({ request, owner: () => 'u1', timeoutMs: 20 })
+  assert.equal(await finishes(boundary.load()), true)
+  calls[0].resolve(auckland)
+  await sleep(0)
+  assert.equal(boundary.state.timeZone, '')
+  assert.equal(boundary.state.status, 'error')
+})
+
+test('IMP-040: 시간 제한 뒤 다시 load하면 성공해 ready가 된다', async () => {
+  const { calls, request } = manualRequest()
+  const boundary = createDayBoundary({ request, owner: () => 'u1', timeoutMs: 20 })
+  assert.equal(await finishes(boundary.load()), true)
+  const again = boundary.load()
+  calls[1].resolve(auckland)
+  await again
+  assert.equal(boundary.state.status, 'ready')
+  assert.equal(boundary.state.timeZone, 'Pacific/Auckland')
+})
+
+test('IMP-040: 첫 load 전에 불린 settled는 프로필을 한 번 요청하고 응답까지 기다린다', async () => {
+  const { calls, request } = manualRequest()
+  const boundary = createDayBoundary({ request, owner: () => 'u1' })
+  let done = false
+  const waited = boundary.settled().then(() => { done = true })
+  await sleep(5)
+  assert.equal(calls.length, 1)
+  assert.equal(done, false, '프로필 응답 전에는 풀리지 않는다')
+  calls[0].resolve(auckland)
+  await waited
+  await boundary.settled()
+  assert.equal(calls.length, 1, '같은 계정은 다시 요청하지 않는다')
 })
