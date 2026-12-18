@@ -136,3 +136,18 @@ test('테마 모드 카드: 고른 카드에만 보이는 "선택됨" 글자, �
   assert.doesNotMatch(css, /var\(--(color|space|radius|type|motion)-/)
   for (const px of css.match(/\b\d+(?:\.\d+)?px/g) ?? []) assert.ok(['1px', '2px', '1200px', '600px'].includes(px), px)
 })
+// 최종 리뷰 C: 840 이상에서 /settings를 열면 첫 구역으로 바꿔 넣는다(replace, 뒤로 가기에 /settings가 남지 않는다). 좁은 화면은 목록에 머문다
+test('/settings: 넓은 화면(840 이상)은 /settings/profile로 replace(push 아님), 좁은 화면은 그대로', async () => {
+  const component = (await load(VIEW)).default
+  for (const [wide, want] of [[true, ['/settings/profile']], [false, []]]) {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/settings/:section?', component }, { path: '/:p(.*)*', component: { render: () => null } }] })
+    await router.push('/settings'); await router.isReady()
+    const replaced = [], pushed = []
+    router.replace = (to) => { replaced.push(to); return Promise.resolve() }
+    router.push = (to) => { pushed.push(to); return Promise.resolve() }
+    const had = Object.prototype.hasOwnProperty.call(globalThis, 'window')
+    globalThis.window = { matchMedia: (q) => ({ matches: wide && q === '(min-width: 840px)' }) }
+    try { await renderToString(createSSRApp({ render: () => h(component) }).use(router)) } finally { if (!had) delete globalThis.window }
+    assert.deepEqual(replaced, want, `wide=${wide}`); assert.deepEqual(pushed, [], `wide=${wide}`)
+  }
+})

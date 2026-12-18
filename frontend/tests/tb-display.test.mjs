@@ -119,6 +119,24 @@ test('TbStateView 행동: to는 링크, onClick은 버튼, 둘 다·둘 다 없�
   assert.match(template('TbStateView.vue'), /<TbButton[^>]*:to="action\.to"[^>]*@click="action\.onClick"/)
   assert.match(template('TbStateView.vue'), /<TbButton[^>]*:to="secondaryAction\.to"[^>]*@click="secondaryAction\.onClick"/)
 })
+// 최종 리뷰 C: 템플릿 연결 정규식만이 아니라, 실제로 그려진 TbButton을 누르면 그 행동의 onClick이 한 번만 불린다
+test('TbStateView 행동 버튼을 누르면 그 행동의 onClick만 한 번 불린다(보조 행동은 안 불린다)', async () => {
+  const [TbStateView, TbButton] = await Promise.all(['TbStateView.vue', 'TbButton.vue'].map(async (f) => (await load('design-system/components/' + f)).default))
+  const calls = { primary: 0, secondary: 0 }
+  const props = { state: 'empty', action: { label: '계획 추가', onClick: () => { calls.primary += 1 } }, secondaryAction: { label: '필터 지우기', onClick: () => { calls.secondary += 1 } } }
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+  await router.push('/'); await router.isReady()
+  const buttons = []
+  const app = createSSRApp({ render: () => vh(TbStateView, props) }).use(router)
+  app.mixin({ created() { if (this.$.type === TbButton) buttons.push(this.$) } })
+  await renderToString(app)
+  assert.equal(buttons.length, 2)
+  // TbButton 자신의 클릭 처리기를 부른다(emit('click') → 부모가 붙인 @click="action.onClick")
+  buttons[0].setupState.onClick({ preventDefault() {} })
+  assert.deepEqual(calls, { primary: 1, secondary: 0 })
+  buttons[1].setupState.onClick({ preventDefault() {} })
+  assert.deepEqual(calls, { primary: 1, secondary: 1 })
+})
 test('TbStateView 스타일: 움직임 없음(반짝임·회전 없음), 신호색 없음', () => {
   const css = style('TbStateView.vue')
   assert.doesNotMatch(css, /animation|@keyframes|transition/); assert.doesNotMatch(css, /--c-signal/)
