@@ -23,25 +23,38 @@ export function hideOutside(container, root = document.body) {
   return () => { for (const [el, prev] of saved) prev === null ? el.removeAttribute('aria-hidden') : el.setAttribute('aria-hidden', prev) }
 }
 
-/** open과 container가 모두 참일 때 활성화한다(마운트 때 이미 열린 오버레이도 DOM이 생긴 뒤 켜진다). */
+/**
+ * open과 container가 모두 참일 때 활성화한다(마운트 때 이미 열린 오버레이도 DOM이 생긴 뒤 켜진다).
+ * 키 처리는 document에 붙인다. 빈 영역을 눌러 포커스가 body로 가도 Esc·Tab이 오버레이를 벗어나지 않게 하려는 것이다.
+ */
 export function useOverlayFocus(open, container, { onClose, returnTo } = {}) {
   let deactivate = null
   function activate(el) {
     const previous = document.activeElement
-    const restore = hideOutside(el)
     const items = () => Array.from(el.querySelectorAll(FOCUSABLE)).filter((n) => n.getClientRects().length > 0)
+    const focusFirst = () => {
+      const first = items()[0]
+      if (!first) el.setAttribute('tabindex', '-1')
+      ;(first ?? el).focus()
+    }
+    // 포커스를 안으로 옮긴 뒤에 바깥을 숨긴다(숨겨진 조상 안에 포커스가 남지 않게)
+    focusFirst()
+    const restore = hideOutside(el)
     const onKeydown = (e) => {
       if (e.key === 'Escape') { onClose?.(); return }
       if (e.key !== 'Tab') return
       e.preventDefault()
       const list = items()
-      const next = nextFocusIndex(list.length, list.indexOf(document.activeElement), e.shiftKey)
-      if (next >= 0) list[next].focus()
+      if (!list.length) { el.focus(); return }
+      const inside = el.contains(document.activeElement)
+      list[nextFocusIndex(list.length, inside ? list.indexOf(document.activeElement) : -1, e.shiftKey)].focus()
     }
-    el.addEventListener('keydown', onKeydown)
-    ;(items()[0] ?? el).focus()
+    const onFocusin = (e) => { if (!el.contains(e.target)) focusFirst() }
+    document.addEventListener('keydown', onKeydown)
+    document.addEventListener('focusin', onFocusin)
     return () => {
-      el.removeEventListener('keydown', onKeydown)
+      document.removeEventListener('keydown', onKeydown)
+      document.removeEventListener('focusin', onFocusin)
       restore()
       ;(returnTo?.value ?? previous)?.focus?.()
     }
