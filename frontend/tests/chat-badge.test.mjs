@@ -11,24 +11,35 @@ after(stopSsr)
 const flush = async () => { for (let i = 0; i < 6; i += 1) { await nextTick(); await new Promise((r) => setTimeout(r, 0)) } }
 const room = (id, unreadCount) => ({ id, unreadCount, members: [] })
 
-// 가짜 fetch·document·setInterval로 chatStore를 돌린다. events는 eventsStatus로 응답한다(200이면 끝나지 않는 스트림)
-async function harness(eventsStatus = 200) {
+// 가짜 fetch·document·setInterval·시계로 chatStore를 돌린다. events(init, n)가 n번째 SSE 응답을 정한다(기본: 끝나지 않는 스트림)
+const openStream = (init) => ({ ok: true, status: 200, body: { getReader: () => ({ read: () => new Promise((resolve, reject) => init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))), cancel: async () => {} }) } })
+const closedStream = () => ({ ok: true, status: 200, body: { getReader: () => ({ read: async () => ({ done: true }), cancel: async () => {} }) } })
+async function harness({ events = openStream, refresh = null } = {}) {
   const { session } = await load('features/auth/session.js')
   const store = await load('features/chat/model/chatStore.js')
-  const calls = [], intervals = []
-  const real = { fetch: globalThis.fetch, setInterval: globalThis.setInterval }
+  const calls = [], intervals = [], live = new Set(), timers = []
+  let clock = 0, eventsN = 0
+  const real = { fetch: globalThis.fetch, setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout }
   globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {} }
-  globalThis.setInterval = (fn, ms) => { intervals.push(ms); return real.setInterval(fn, 1e9) }
+  globalThis.setInterval = (fn, ms) => { const id = { ms, fn }; intervals.push(ms); live.add(id); return id }
+  globalThis.clearInterval = (id) => { live.delete(id) }
+  // 1초 이상 타이머는 가짜 시계에 둔다(advance로 진행). 짧은 것(flush 등)은 그대로 돈다
+  globalThis.setTimeout = (fn, ms = 0, ...args) => { if (ms < 1000) return real.setTimeout(fn, ms, ...args); const id = { at: clock + ms, ms, fn }; timers.push(id); return id }
+  globalThis.clearTimeout = (id) => { const i = timers.indexOf(id); if (i >= 0) timers.splice(i, 1); else real.clearTimeout(id) }
+  const advance = async (ms) => {
+    clock += ms
+    for (let due = timers.filter((t) => t.at <= clock); due.length; due = timers.filter((t) => t.at <= clock)) {
+      for (const t of due) { timers.splice(timers.indexOf(t), 1); t.fn() }
+      await flush()
+    }
+  }
   globalThis.fetch = async (url, init = {}) => {
     const path = String(url)
-    calls.push(`${init.method || 'GET'} ${path}`)
+    calls.push(`${init.method || 'GET'} ${path} ${init.headers?.Authorization || ''}`)
     const json = (data) => ({ ok: true, status: 200, json: async () => ({ success: true, data }) })
-    if (path.includes('/api/chat/events')) {
-      if (eventsStatus !== 200) return { ok: false, status: eventsStatus, json: async () => ({}) }
-      // 열린 채 머무는 스트림. 끊으면(abort) 읽기가 끝난다
-      return { ok: true, status: 200, body: { getReader: () => ({ read: () => new Promise((resolve, reject) => init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))), cancel: async () => {} }) } }
-    }
-    if (path.includes('/api/auth/refresh')) return { ok: false, status: 401, json: async () => ({ success: false }) }
+    if (path.includes('/api/chat/events')) return events(init, eventsN++)
+    if (path.includes('/api/auth/refresh')) return refresh ? json(refresh) : { ok: false, status: 401, json: async () => ({ success: false }) }
+    if (path.includes('/api/chat/rooms/')) return json(path.includes('/messages') ? { items: [], hasNext: false, nextCursor: null } : room('r1', 3))
     if (path.includes('/api/chat/rooms')) return json({ items: [room('r1', 3)], hasNext: false, nextCursor: null })
     if (path.includes('/api/chat/mentions')) return json({ items: [] })
     return json(null)
@@ -37,14 +48,18 @@ async function harness(eventsStatus = 200) {
   await flush()
   const scope = effectScope()
   const count = (needle) => calls.filter((c) => c.includes(needle)).length
+  const polls = () => [...live].filter((id) => id.ms === 15000)
+  const pollNow = async () => { for (const id of polls()) id.fn(); await flush() }
   const cleanup = async () => {
     scope.stop()
+    // 실패한 검사가 남긴 붙잡기(모듈 상태)를 놓아 다음 검사로 새지 않게 한다. stopChat은 0 아래로 내려가지 않는다
+    for (let i = 0; i < 5; i += 1) store.stopChat()
     for (const k of Object.keys(session)) delete session[k]
     await flush()
-    store.chat.rooms = []
-    globalThis.fetch = real.fetch; globalThis.setInterval = real.setInterval; delete globalThis.document
+    store.chat.rooms = []; store.chat.selectedId = null
+    Object.assign(globalThis, real); delete globalThis.document
   }
-  return { session, store, calls, intervals, scope, count, cleanup }
+  return { session, store, calls, intervals, scope, count, cleanup, timers, advance, polls, pollNow }
 }
 
 test('셸 동기화: 로그인하면 목록 폴링 하나만 돌고(SSE·접속 상태 보내기 없음), 로그아웃하면 멈춘다', async () => {
@@ -88,15 +103,121 @@ test('셸 동기화 중 /chat을 열면 SSE 하나·폴링 추가 없음, 떠나
   } finally { await h.cleanup() }
 })
 
-test('SSE가 거절되면(401, 사용자당 5개 초과도 401로 온다) 토큰 갱신을 부르지 않고 짧게 다시 붙지 않는다', async () => {
-  const h = await harness(401)
+test('SSE가 닫히면 2–3.5초 안에 다시 붙고, 만료 토큰 401은 토큰을 갱신해 바로 다시 붙는다(30초 대기 없음)', async () => {
+  // 1번째: 서버가 토큰 만료 시각에 스트림을 닫는다. 2번째: 만료 토큰이라 401. 갱신 뒤 3번째: 열린다
+  const h = await harness({ events: (init, n) => (n === 0 ? closedStream() : n === 1 ? { ok: false, status: 401, json: async () => ({}) } : openStream(init)), refresh: { accessToken: 'new-token', refreshToken: 'r2', userId: 'u-badge' } })
   try {
     await h.store.startChat(); await flush()
-    await new Promise((r) => setTimeout(r, 200)); await flush()
     assert.equal(h.count('/api/chat/events'), 1)
-    assert.equal(h.count('/api/auth/refresh'), 0, 'SSE 401은 refresh를 부르지 않는다')
+    const wait = h.timers.map((t) => t.ms)
+    assert.equal(wait.length, 1, '닫힌 뒤 다시 붙기 하나')
+    assert.ok(wait[0] >= 2000 && wait[0] <= 3500, `2–3.5초 안: ${wait[0]}`)
     assert.equal(h.store.chat.connection, 'reconnecting')
+    await h.advance(4000)
+    assert.equal(h.count('/api/auth/refresh'), 1, 'SSE 401은 보통 요청처럼 토큰을 갱신한다')
+    assert.equal(h.count('/api/chat/events'), 3, '갱신한 토큰으로 바로 다시 요청한다')
+    assert.match(h.calls.filter((c) => c.includes('/api/chat/events')).at(-1), /Bearer new-token/)
+    assert.equal(h.store.chat.connection, 'connected', '4초 안에 다시 연결된다')
+    assert.equal(h.timers.length, 0, '남은 재연결 대기가 없다')
     h.store.stopChat(); await flush()
+  } finally { await h.cleanup() }
+})
+
+test('SSE가 계속 실패해도 다시 붙기 간격은 2–3.5초로 일정하다(지수 대기 없음)', async () => {
+  const h = await harness({ events: () => ({ ok: false, status: 500, json: async () => ({}) }) })
+  try {
+    await h.store.startChat(); await flush()
+    for (let i = 1; i <= 4; i += 1) {
+      assert.equal(h.timers.length, 1)
+      assert.ok(h.timers[0].ms >= 2000 && h.timers[0].ms <= 3500, `${i}번째 대기 ${h.timers[0].ms}`)
+      await h.advance(4000)
+      assert.equal(h.count('/api/chat/events'), i + 1)
+    }
+    h.store.stopChat(); await flush()
+    assert.equal(h.timers.length, 0, '멈추면 재연결 대기를 지운다')
+  } finally { await h.cleanup() }
+})
+
+test('session.js는 401 토큰 갱신을 끄는 옵션(renewAuth)을 두지 않는다', () => {
+  assert.doesNotMatch(read('features/auth/session.js'), /renewAuth/)
+  assert.doesNotMatch(read('features/chat/model/chatStore.js'), /renewAuth|streamFailures/)
+})
+
+test('셸만 붙잡은 동안 폴링은 목록만 부르고, 마지막에 보던 방(selectedId)을 다시 부르지 않는다', async () => {
+  const h = await harness()
+  try {
+    h.scope.run(() => h.store.holdChatWhileSignedIn())
+    await flush()
+    // /chat?room=r1을 보다가 떠난 상태
+    await h.store.startChat(); await h.store.selectRoom('r1'); await flush()
+    h.store.stopChat(); await flush()
+    const before = h.count('/api/chat/rooms/r1'), lists = h.count('/api/chat/rooms ')
+    await h.pollNow(); await h.pollNow()
+    assert.equal(h.count('/api/chat/rooms/r1'), before, '방 상세·메시지를 부르지 않는다')
+    assert.ok(h.count('/api/chat/rooms ') > lists, '목록은 부른다(배지)')
+    // /chat에 다시 붙으면 방 단계도 돈다
+    await h.store.startChat(); await flush()
+    const back = h.count('/api/chat/rooms/r1')
+    await h.pollNow()
+    assert.ok(h.count('/api/chat/rooms/r1') > back, '대화 화면이 있으면 열린 방을 맞춘다')
+    h.store.stopChat(); await flush()
+  } finally { await h.cleanup() }
+})
+
+test('첫 로드 순서: ChatWorkspace가 셸보다 먼저 붙어도 SSE·폴링이 하나씩이고, 떠나도 셸 폴링은 남는다', async () => {
+  const h = await harness()
+  try {
+    // 자식(onMounted)이 App(onMounted)보다 먼저 돈다
+    await h.store.startChat(); h.store.setMessengerActive(true)
+    h.scope.run(() => h.store.holdChatWhileSignedIn())
+    await flush()
+    assert.equal(h.count('/api/chat/events'), 1, 'SSE 하나')
+    assert.equal(h.intervals.filter((ms) => ms === 15000).length, 1, '폴링 하나')
+    h.store.setMessengerActive(false); h.store.stopChat(); await flush()
+    assert.equal(h.store.chat.connection, 'idle', '대화 화면을 떠나면 SSE를 닫는다')
+    assert.equal(h.polls().length, 1, '셸 폴링은 남는다')
+    assert.equal(h.store.chatBadgeText.value, '3')
+  } finally { await h.cleanup() }
+})
+
+test('/chat을 연 채 로그아웃하면 SSE·폴링을 멈추고 배지를 지우며, 화면이 떠난 뒤 다시 로그인하면 폴링 하나만 새로 돈다', async () => {
+  const h = await harness()
+  try {
+    h.scope.run(() => h.store.holdChatWhileSignedIn())
+    await flush()
+    await h.store.startChat(); h.store.setMessengerActive(true); await flush()
+    assert.equal(h.store.chat.connection, 'connected')
+    const firstPoll = h.polls()[0]
+    for (const k of Object.keys(h.session)) delete h.session[k]
+    await flush()
+    assert.equal(h.store.chatBadgeText.value, '')
+    assert.notEqual(h.store.chat.connection, 'connected', '서버 SSE를 닫는다')
+    const eventsAfterLogout = h.count('/api/chat/events')
+    // 로그아웃 뒤 화면이 로그인 화면으로 가며 떠난다
+    h.store.setMessengerActive(false); h.store.stopChat(); await flush()
+    assert.equal(h.polls().length, 0, '이전 폴링을 지웠다')
+    assert.equal(h.count('/api/chat/events'), eventsAfterLogout, '로그아웃 뒤 SSE를 다시 열지 않는다')
+    Object.assign(h.session, { accessToken: 'test-token', userId: 'u-badge' }); await flush()
+    assert.equal(h.polls().length, 1, '새 폴링 하나')
+    assert.notEqual(h.polls()[0], firstPoll)
+    assert.equal(h.count('/api/chat/events'), eventsAfterLogout, '셸만 붙잡으면 SSE가 없다')
+  } finally { await h.cleanup() }
+})
+
+test('셸 폴링 정리: 로그아웃·로그인을 되풀이해도 살아 있는 15초 폴링은 늘 하나 이하다', async () => {
+  const h = await harness()
+  try {
+    h.scope.run(() => h.store.holdChatWhileSignedIn())
+    await flush()
+    for (let i = 0; i < 3; i += 1) {
+      const prev = h.polls()
+      assert.equal(prev.length, 1)
+      for (const k of Object.keys(h.session)) delete h.session[k]
+      await flush()
+      assert.equal(h.polls().length, 0, `${i}: 로그아웃하면 이전 폴링을 지운다`)
+      Object.assign(h.session, { accessToken: 'test-token', userId: 'u-badge' }); await flush()
+      assert.equal(h.polls().length, 1); assert.notEqual(h.polls()[0], prev[0])
+    }
   } finally { await h.cleanup() }
 })
 
@@ -104,7 +225,7 @@ test('ChatWorkspace는 떠날 때 메신저 활성만 끄고 자기 몫만 놓�
   const w = read('features/chat/views/ChatWorkspace.vue')
   assert.match(w, /onBeforeUnmount\(\(\) => \{ setMessengerActive\(false\); stopChat\(\)/)
   const a = read('App.vue')
-  assert.match(a, /onMounted\(\(\) => \{[\s\S]*holdChatWhileSignedIn\(\)/)
+  assert.match(a, /\nonMounted\(\(\) => \{\n(?:  [^\n]*\n)*?  holdChatWhileSignedIn\(\)\n/, 'App의 onMounted 본문 안에서 부른다')
 })
 
 async function withUnread(count, signedIn, fn) {

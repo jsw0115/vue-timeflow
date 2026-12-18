@@ -92,7 +92,8 @@ export async function reconcile() {
       again = false
       await loadRooms()
       const id = chat.selectedId
-      if (!id) continue
+      // 방 단계는 대화 화면이 있을 때만. 셸 폴링(배지)은 목록만 맞추고, /chat을 떠난 뒤 마지막 방을 매번 부르지 않는다
+      if (!id || !viewers) continue
       const room = await chatApi.room(id)
       if (user !== chatUserId.value) return
       upsert(room)
@@ -145,11 +146,9 @@ export async function markRead(id, sequence) {
 async function listen(epoch) {
   stream = new AbortController()
   chat.connection = 'connecting'
-  let opened = false
   try {
-    const response = await authorizedFetch('/api/chat/events', { headers: { Accept: 'text/event-stream' }, signal: stream.signal, renewAuth: false })
+    const response = await authorizedFetch('/api/chat/events', { headers: { Accept: 'text/event-stream' }, signal: stream.signal })
     if (!response.ok) throw new Error('연결을 다시 확인하고 있어요.')
-    opened = true; streamFailures = 0
     chat.connection = 'connected'
     const parse = createSseParser((event, data) => {
       if (event === 'connected') void reconcile()
@@ -168,19 +167,17 @@ async function listen(epoch) {
   finally {
     if (epoch === streamEpoch) {
       chat.connection = 'reconnecting'
-      // 연결이 거절되면(동시 연결 5개 초과도 401로 온다) 30초부터 늘려 기다린다. 그동안 15초 폴링이 목록을 맞춘다
-      const wait = opened ? 2000 : Math.min(300000, 30000 * 2 ** streamFailures++)
-      reconnect = setTimeout(() => listen(epoch), wait + Math.random() * 1500)
+      reconnect = setTimeout(() => listen(epoch), 2000 + Math.random() * 1500)
     }
   }
 }
 // SSE는 대화 화면(viewers)이 붙어 있을 때만 연다. 셸은 목록 폴링만 해서 빈 탭이 사용자당 SSE 5개 한도를 쓰지 않는다
-let viewers = 0, streaming = false, streamEpoch = 0, streamFailures = 0
+let viewers = 0, streaming = false, streamEpoch = 0
 function syncStream() {
   const want = running && viewers > 0 && !isChatPreview.value
   if (want === streaming) return
   streaming = want; streamEpoch += 1; stream?.abort(); clearTimeout(reconnect)
-  if (want) { streamFailures = 0; void listen(streamEpoch) } else chat.connection = isChatPreview.value && running ? 'preview' : 'idle'
+  if (want) void listen(streamEpoch); else chat.connection = isChatPreview.value && running ? 'preview' : 'idle'
 }
 // startChat·stopChat은 붙잡은 쪽 수를 센다(셸 + /chat 화면). 마지막 쪽이 놓을 때만 멈추고, 이미 돌고 있으면 SSE·폴링을 다시 만들지 않는다
 // live: 대화 화면(SSE 필요)인지. 셸 동기화는 live: false로 붙잡는다

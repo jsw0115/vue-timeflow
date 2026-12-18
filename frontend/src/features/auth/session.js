@@ -62,11 +62,10 @@ async function refresh() {
   }
   return refreshing
 }
-// renewAuth: false면 401에 토큰을 갱신하지 않는다(채팅 SSE: 동시 연결 한도 초과도 401로 와서, 갱신하면 다시 붙을 때마다 refresh가 돈다)
-export async function authorizedFetch(url, { renewAuth = true, ...options } = {}) {
+export async function authorizedFetch(url, options = {}) {
   const contentHeaders = typeof FormData !== 'undefined' && options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }
   const run = () => fetch(apiEndpoint(url), { ...options, headers: { ...contentHeaders, ...options.headers, ...(session.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}) } })
   let response = await run()
-  if (response.status === 401 && renewAuth && await refresh()) response = await run()
+  if (response.status === 401 && await refresh()) response = await run()
   return response
 }
