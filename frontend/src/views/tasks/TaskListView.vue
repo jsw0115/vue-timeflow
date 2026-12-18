@@ -1,6 +1,6 @@
 <script setup>
 import { tr } from '../../store/locale'
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, nextTick, watchEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import { tasks, taskStore, openPostComposer } from '../../store/appState'
 import StorageNote from '../../components/StorageNote.vue'
@@ -57,8 +57,11 @@ function openModal() { openPostComposer('할 일') }
 watch(() => route.query.new, (v) => { if (v) openModal() }, { immediate: true })
 
 // 포커스: 2열에서는 행에 그대로 둔다. 좁은 화면에서 목록 열이 감춰지면 상세 제목으로 옮기고,
-// 상세를 닫아(목록 링크·뒤로 가기·삭제) 포커스를 잃으면 열었던 행으로, 그 행이 없으면 본문으로 돌린다
+// 상세를 닫아(목록 링크·뒤로 가기·삭제) 포커스를 잃으면 열었던 행으로, 지워졌으면 그 자리 행으로, 목록이 비면 본문으로 돌린다
 const listEl = ref(null)
+// 선택한 행의 자리(바로 열었거나 필터가 바뀌어도 따라간다). 그 행이 지워진 뒤 포커스를 둘 다음 행을 찾는 데 쓴다
+let lastIndex = 0
+watchEffect(() => { const i = visible.value.findIndex((t) => String(t.id) === String(route.params.id)); if (i >= 0) lastIndex = i })
 watch(() => route.params.id, async (id, prev) => {
   await nextTick()
   // 다른 화면으로 떠나 목록이 사라졌으면(또는 아직 읽는 중이면) 포커스를 건드리지 않는다
@@ -69,7 +72,9 @@ watch(() => route.params.id, async (id, prev) => {
   }
   const active = document.activeElement
   if (active && active !== document.body && active.isConnected && active.getClientRects().length) return
-  const row = [...listEl.value.querySelectorAll('[data-task-id]')].find((el) => el.dataset.taskId === String(prev))
+  const rows = [...listEl.value.querySelectorAll('[data-task-id]')]
+  // 열었던 행이 지워졌으면 그 자리의 다음 행으로(DESIGN.md 대화상자: 연 버튼이 사라지면 목록의 다음 항목), 목록이 비면 본문으로
+  const row = rows.find((el) => el.dataset.taskId === String(prev)) ?? rows[Math.min(lastIndex, rows.length - 1)]
   const target = row?.querySelector('.tb-row-link') ?? document.getElementById('main-content')
   target?.focus()
 })

@@ -44,12 +44,21 @@ const removing = createSaveState()
 const recordStart = createSaveState()
 const recordRunning = ref(false)
 
+// 앞 할 일 요청이 아직 진행 중이면 그 '저장하는 중'은 남겨 겹쳐 보내지 않게 하고, 끝나면 그 요청 쪽에서 지운다
+const settle = (state) => { if (state.state.status !== 'saving') state.reset() }
+// 요청이 끝났을 때 화면이 아직 그 할 일인지. 아니면 결과를 버리고 상태 문구도 지운다
+const stillOn = (id, state) => {
+  if (alive && currentId.value === id) return true
+  if (state) state.reset()
+  return false
+}
+
 async function begin(id) {
   conflict.value = null
-  saving.reset()
-  // 같은 화면에서 다른 할 일로 바뀌면 앞 할 일의 삭제·기록 결과 문구를 남기지 않는다
-  removing.reset()
-  recordStart.reset()
+  // 같은 화면에서 다른 할 일로 바뀌면 앞 할 일의 저장·삭제·기록 결과 문구를 남기지 않는다
+  settle(saving)
+  settle(removing)
+  settle(recordStart)
   recordRunning.value = false
   if (id == null) return
   if (base.value?.id !== id) { base.value = { ...task.value }; draft.value = toDraft(task.value, []) }
@@ -71,7 +80,10 @@ watch(draft, () => { if (quiet) { quiet = false; return } if (saving.state.statu
 
 async function save() {
   if (!task.value || !canSave.value) return
+  const id = currentId.value
   const result = await saving.run(() => taskStore.saveDetail(base.value, draft.value, baseline.value))
+  // 그사이 다른 할 일로 옮겼으면 앞 할 일의 결과를 새 할 일의 기준(version)·입력에 넣지 않는다(다음 저장이 앞 할 일을 덮지 않게)
+  if (result.busy || !stillOn(id, saving)) return
   if (result.ok) {
     base.value = { ...result.value.task }
     baseline.value = result.value.baseline.map(item => ({ ...item }))
@@ -89,6 +101,7 @@ async function save() {
   if (error.kind === 'conflict') {
     const latest = error.latest ?? task.value ?? base.value
     const items = error.latestChecklist ?? (await taskStore.loadChecklist(latest)).items
+    if (!stillOn(id, saving)) return
     conflict.value = { latest: { ...latest }, checklist: items.map(item => ({ ...item })) }
   }
 }
@@ -125,8 +138,9 @@ function useLatest() {
 // 완료 토글도 편집을 시작한 version으로 보내고, 내 변경이면 기준 version을 따라 올린다
 async function toggleDone() {
   if (!task.value) return
+  const id = currentId.value
   const saved = await taskStore.toggle({ ...task.value, version: base.value?.version ?? task.value.version })
-  if (saved && base.value) base.value = { ...base.value, version: saved.version, status: saved.status, done: saved.done }
+  if (saved && base.value && stillOn(id)) base.value = { ...base.value, version: saved.version, status: saved.status, done: saved.done }
 }
 const removeMessage = computed(() => {
   const kind = removing.state.status === 'failed' || removing.state.status === 'conflict' ? removing.state.error?.kind : ''
@@ -163,7 +177,7 @@ async function startRecord() {
   recordRunning.value = false
   const id = currentId.value
   const result = await recordStart.run(() => startRecordingFrom(task.value.title, { kind: 'task', id: String(task.value.id) }))
-  if (!result.ok || !alive || currentId.value !== id) return
+  if (result.busy || !stillOn(id, recordStart) || !result.ok) return
   if (result.value.started) router.push('/planner/daily')
   else recordRunning.value = true
 }
@@ -174,8 +188,9 @@ async function remove() {
   const ok = await tbConfirm({ tone: 'destructive', title: tr('‘{title}’ 할 일을 삭제할까요?', { title: task.value.title }), description: tr('하위 항목도 함께 사라져요.'), confirmLabel: tr('삭제') })
   if (!ok || !task.value || currentId.value !== id) return
   const result = await removing.run(() => taskStore.remove({ ...task.value, version: base.value?.version ?? task.value.version }))
-  // 지운 상세로 뒤로 가기가 돌아오지 않게 기록을 바꾼다. 그사이 다른 할 일로 옮겼으면 그대로 둔다
-  if ((result.ok || result.error?.kind === 'notFound') && alive && currentId.value === id) router.replace('/tasks')
+  // 그사이 다른 할 일로 옮겼으면 이동·실패 문구 없이 둔다. 아니면 지운 상세로 뒤로 가기가 돌아오지 않게 기록을 바꾼다
+  if (result.busy || !stillOn(id, removing)) return
+  if (result.ok || result.error?.kind === 'notFound') router.replace('/tasks')
 }
 </script>
 

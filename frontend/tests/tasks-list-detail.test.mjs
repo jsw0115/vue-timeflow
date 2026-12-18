@@ -147,6 +147,38 @@ test('상세: 이전 id의 체크리스트 응답이 늦게 와도 새 할 일�
   } finally { Object.assign(taskStore, saved) }
 }))
 
+test('상세: 앞 할 일의 저장·완료 응답이 다른 할 일로 옮긴 뒤 와도 새 할 일의 기준·입력·저장 상태를 바꾸지 않는다', () => withTasks(async () => {
+  const { taskStore } = await load('store/appState.js')
+  const saved = { saveDetail: taskStore.saveDetail, toggle: taskStore.toggle }
+  const wait = {}
+  taskStore.saveDetail = (base) => new Promise((ok, fail) => { wait.save = { ok, fail, id: base.id } })
+  taskStore.toggle = (task) => new Promise(ok => { wait.toggle = { ok, id: task.id } })
+  try {
+    const props = reactive({ id: 'a', embedded: true })
+    const m = await clientMount(DETAIL, props, '/tasks/a')
+    m.vm.draft.title = 'T7 가 고침'; await nextTick()
+    const saving = m.vm.save(); await nextTick()
+    assert.equal(wait.save.id, 'a')
+    const toggling = m.vm.toggleDone(); await nextTick()
+    props.id = 'b'; await nextTick(); await nextTick()
+    assert.equal(m.vm.base.id, 'b')
+    // 앞 저장이 끝나기 전에는 B 저장을 겹쳐 보내지 않는다('저장하는 중'을 남겨 둔다)
+    assert.equal(m.vm.saving.state.status, 'saving')
+    await m.vm.save(); assert.equal(wait.save.id, 'a')
+    // 앞 할 일 저장이 끝나도 B의 기준(id·version)·체크리스트·입력을 A로 바꾸지 않는다(다음 저장이 A를 덮어쓰지 않게)
+    wait.save.ok({ task: { id: 'a', title: 'T7 가 고침', version: 9 }, baseline: [{ id: 'sa', title: '가 하위', done: false }], subtasks: [{ id: 'sa', title: '가 하위', done: false }] }); await saving
+    wait.toggle.ok({ id: 'a', version: 10, status: 'DONE', done: true }); await toggling
+    await nextTick()
+    assert.equal(m.vm.base.id, 'b'); assert.notEqual(m.vm.base.version, 9); assert.notEqual(m.vm.base.version, 10)
+    assert.equal(m.vm.draft.title, 'T7 나')
+    assert.deepEqual(m.vm.draft.subtasks.map(i => i.title), [])
+    assert.deepEqual(m.vm.baseline.map(i => i.title), [])
+    assert.equal(m.vm.conflict, null)
+    assert.equal(m.vm.saving.state.status, 'idle')
+    m.app.unmount()
+  } finally { Object.assign(taskStore, saved) }
+}))
+
 test('상세: 삭제는 파괴 확인을 거친다. 취소하면 남고, 확인하면 지우고 /tasks로 옮긴다(뒤로 가기가 지운 상세로 돌아오지 않게 replace)', () => withTasks(async (tasks) => {
   const { confirmState } = await load('design-system/components/tbConfirm.js')
   const m = await clientMount(DETAIL, reactive({ id: 'a', embedded: true }), '/tasks/a')
