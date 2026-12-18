@@ -56,6 +56,10 @@ const badgeText = computed(() => (typeof props.badge === 'number' ? (props.badge
 @media (hover: hover) and (pointer: fine) {
   .tb-icon-button:hover { background: var(--c-surface-sunken); }
 }
+/* 눌림: 글자색 10% 덧칠(TbButton과 같은 상태 레이어). hover·켜짐 바탕(sunken) 위에서도 한 단계 더 보인다 */
+.tb-icon-button::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; pointer-events: none; }
+.tb-icon-button:active::after { opacity: 0.1; }
+:root[data-platform="ios"] .tb-icon-button:active::after { opacity: 0; }
 :root[data-platform="ios"] .tb-icon-button:active { opacity: 0.7; }
 
 .tb-icon-button:focus { outline: 2px solid var(--c-ink); outline-offset: 2px; }

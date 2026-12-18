@@ -20,7 +20,7 @@ const reasonId = useId()
 const blocked = computed(() => props.disabled || props.loading)
 const describedby = computed(() => (props.disabled && props.disabledReason ? reasonId : undefined))
 
-// 막힌 동안은 기본 동작(제출·링크 이동)까지 취소한다. 링크면 click을 알린 뒤 navigate가 이동한다(부모가 preventDefault하면 navigate가 멈춘다).
+// 막힌 동안은 기본 동작(제출·링크 이동)까지 취소한다. 비활성 링크는 href를 빼 가운데 클릭·새 탭 열기도 막고, role=link·tabindex=0으로 이름과 포커스를 지킨다. 링크면 click을 알린 뒤 navigate가 이동한다(부모가 preventDefault하면 navigate가 멈춘다).
 function onClick(event, navigate) {
   if (blocked.value) { event.preventDefault(); return }
   emit('click', event)
@@ -31,8 +31,10 @@ function onClick(event, navigate) {
 <template>
   <RouterLink v-if="to" v-slot="{ href, navigate }" :to="to" custom>
     <a
-      :href="href"
+      :href="disabled ? undefined : href"
       class="tb-button"
+      :role="disabled ? 'link' : undefined"
+      :tabindex="disabled ? 0 : undefined"
       :data-variant="variant"
       :data-size="size"
       :data-block="block ? 'true' : undefined"
@@ -41,10 +43,8 @@ function onClick(event, navigate) {
       :aria-describedby="describedby"
       @click="onClick($event, navigate)"
     >
+      <span class="tb-button-label"><AppIcon v-if="icon" :name="icon" /><slot /><AppIcon v-if="iconEnd" :name="iconEnd" /></span>
       <span v-if="loading" class="tb-button-spinner" aria-hidden="true"></span>
-      <AppIcon v-else-if="icon" :name="icon" />
-      <slot />
-      <AppIcon v-if="iconEnd" :name="iconEnd" />
       <span v-if="describedby" :id="describedby" hidden>{{ disabledReason }}</span>
     </a>
   </RouterLink>
@@ -60,10 +60,8 @@ function onClick(event, navigate) {
     :aria-describedby="describedby"
     @click="onClick($event)"
   >
+    <span class="tb-button-label"><AppIcon v-if="icon" :name="icon" /><slot /><AppIcon v-if="iconEnd" :name="iconEnd" /></span>
     <span v-if="loading" class="tb-button-spinner" aria-hidden="true"></span>
-    <AppIcon v-else-if="icon" :name="icon" />
-    <slot />
-    <AppIcon v-if="iconEnd" :name="iconEnd" />
     <span v-if="describedby" :id="describedby" hidden>{{ disabledReason }}</span>
   </button>
 </template>
@@ -74,7 +72,6 @@ function onClick(event, navigate) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--sp-8);
   min-width: var(--hit-min);
   min-height: var(--hit-min);
   height: var(--control-h);
@@ -93,13 +90,14 @@ function onClick(event, navigate) {
   transition: background-color var(--dur-micro) var(--ease-standard), color var(--dur-micro) var(--ease-standard);
 }
 .tb-button[data-block="true"] { display: flex; width: 100%; }
-/* 상태 레이어: ink 덧칠(hover 6%, pressed 10%). color-mix는 iOS 14에 없어 투명도를 쓴 겹친 면으로 만든다 */
+/* 상태 레이어: 글자색 덧칠(hover 6%, pressed 10%). 보조·ghost는 ink, primary·destructive는 on-ink, record는 on-signal이라
+   채움이 ink여도 눌림이 보인다. color-mix는 iOS 14에 없어 투명도를 쓴 겹친 면으로 만든다 */
 .tb-button::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--c-ink);
+  background: currentColor;
   opacity: 0;
   pointer-events: none;
 }
@@ -112,8 +110,8 @@ function onClick(event, navigate) {
 .tb-button[aria-busy="true"] { cursor: progress; }
 
 @media (hover: hover) and (pointer: fine) {
-  /* primary·record는 덧칠 대신 정해진 hover 색을 쓴다 */
-  .tb-button:not([data-variant="primary"]):not([data-variant="record"]):not([aria-disabled="true"]):not([aria-busy="true"]):hover::after { opacity: 0.06; }
+  /* primary·record는 덧칠 대신 정해진 hover 색을 쓴다. 누르는 동안은 아래 pressed 덧칠이 이기도록 :not(:active)로 비킨다 */
+  .tb-button:not([data-variant="primary"]):not([data-variant="record"]):not([aria-disabled="true"]):not([aria-busy="true"]):hover:not(:active)::after { opacity: 0.06; }
   .tb-button[data-variant="primary"]:not([aria-disabled="true"]):not([aria-busy="true"]):hover { background: var(--c-ink-2); }
   .tb-button[data-variant="record"]:not([aria-disabled="true"]):not([aria-busy="true"]):hover { background: var(--c-signal-hover); }
 }
@@ -135,12 +133,17 @@ function onClick(event, navigate) {
   .tb-button[data-size="dense"]::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: var(--hit-min); transform: translateY(-50%); }
 }
 
-.tb-button > .app-icon { flex: none; }
+.tb-button-label { display: inline-flex; align-items: center; gap: var(--sp-8); }
+.tb-button-label > .app-icon { flex: none; }
+/* 로딩: 라벨은 자리에 남겨 폭을 고정하고 opacity로만 감춘다(visibility·display는 접근 이름까지 지운다). 진행 표시는 가운데 겹친다 */
+.tb-button[aria-busy="true"] .tb-button-label { opacity: 0; }
 .tb-button-spinner {
-  flex: none;
+  position: absolute;
+  top: 50%;
+  left: 50%;
   width: var(--sp-16);
   height: var(--sp-16);
-  margin: var(--sp-2);
+  margin: calc(var(--sp-8) * -1) 0 0 calc(var(--sp-8) * -1);
   border: 2px solid currentColor;
   border-right-color: transparent;
   border-radius: var(--r-full);

@@ -21,6 +21,7 @@ const current = computed(() => {
   if (props.mode !== 'link') return undefined
   let best
   for (const o of props.options) {
+    if (!o.to) continue
     const path = router.resolve(o.to).path.replace(/\/$/, '')
     const hit = route.path.replace(/\/$/, '') === path || (path !== '' && route.path.startsWith(path + '/'))
     if (hit && (!best || path.length > best.length)) best = { value: o.value, length: path.length }
@@ -32,9 +33,13 @@ const current = computed(() => {
 <template>
   <nav v-if="mode === 'link'" :aria-label="label" class="tb-segmented">
     <!-- 같은 묶음 안 전환은 history를 쌓지 않는다(DESIGN 4장 Segmented controls and tabs) -->
-    <RouterLink v-for="o in options" :key="o.value" v-slot="{ href, navigate }" :to="o.to" custom replace>
-      <a :href="href" class="tb-segment" :aria-current="o.value === current ? 'page' : undefined" @click="navigate">{{ o.label }}</a>
-    </RouterLink>
+    <template v-for="o in options" :key="o.value">
+      <RouterLink v-if="o.to" v-slot="{ href, navigate }" :to="o.to" custom replace>
+        <a :href="href" class="tb-segment" :aria-current="o.value === current ? 'page' : undefined" @click="navigate">{{ o.label }}</a>
+      </RouterLink>
+      <!-- to가 빠진 항목은 화면을 멈추지 않고 이동 없는 비활성 항목으로 둔다 -->
+      <span v-else class="tb-segment" aria-disabled="true">{{ o.label }}</span>
+    </template>
   </nav>
   <div v-else role="radiogroup" :aria-label="label" class="tb-segmented" @keydown="radioKeys">
     <button
@@ -92,8 +97,9 @@ const current = computed(() => {
   color: var(--c-ink);
   font-weight: var(--t-body-strong-weight);
 }
+.tb-segment[aria-disabled="true"] { color: var(--c-disabled-fg); cursor: not-allowed; }
 @media (hover: hover) and (pointer: fine) {
-  .tb-segment:hover { color: var(--c-ink); }
+  .tb-segment:not([aria-disabled="true"]):hover { color: var(--c-ink); }
 }
 /* 트랙이 가로 스크롤이라 바깥 링이 잘린다. 링을 안쪽으로 그린다 */
 .tb-segment:focus { outline: 2px solid var(--c-ink); outline-offset: calc(var(--sp-2) * -1); }

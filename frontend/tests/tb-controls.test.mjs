@@ -64,10 +64,29 @@ test('TbButton to: 비활성이면 이동(navigate)을 부르지 않고, 활성�
   // 비활성 링크도 aria-disabled·이유 연결은 같다
   const html = await render('design-system/components/TbButton.vue', { to: '/tasks', disabled: true, disabledReason: '권한이 없어요' })
   assert.match(html, /<a [^>]*aria-disabled="true"/); assert.match(html, /aria-describedby="([^"]+)"[\s\S]*id="\1"[^>]*>권한이 없어요/)
+  // 비활성 링크는 href가 없어 가운데 클릭·새 탭 열기로도 이동하지 않는다. 대신 role=link·tabindex=0으로 이름과 포커스를 지킨다
+  const a = html.match(/<a [^>]*>/)[0]
+  assert.doesNotMatch(a, /\shref=/); assert.match(a, /role="link"/); assert.match(a, /tabindex="0"/)
+  // 활성 링크는 href가 있고 role·tabindex를 덧붙이지 않는다
+  const live = (await render('design-system/components/TbButton.vue', { to: '/tasks' })).match(/<a [^>]*>/)[0]
+  assert.match(live, /href="\/tasks"/); assert.doesNotMatch(live, /role=|tabindex=/)
 })
-test('TbButton: 로딩이면 진행 표시를 앞 아이콘 자리에 두고, 비활성 이유는 이름이 아닌 설명으로만 읽힌다', async () => {
+// 템플릿 연결: 링크는 RouterLink custom slot으로 그리고, 두 갈래 모두 onClick을 거친다(링크는 navigate를 넘긴다)
+test('TbButton 템플릿: RouterLink custom 갈래와 button 갈래가 모두 onClick을 거친다', () => {
+  const t = template('TbButton.vue')
+  assert.match(t, /<RouterLink v-if="to" v-slot="\{ href, navigate \}" :to="to" custom>/)
+  assert.match(t, /<a[^>]*@click="onClick\(\$event, navigate\)"/)
+  assert.match(t, /<button[^>]*@click="onClick\(\$event\)"/)
+})
+test('TbButton: 로딩이면 라벨·아이콘을 자리에 둔 채 안 보이게 하고(폭 고정) 진행 표시를 가운데 겹치며, 비활성 이유는 이름이 아닌 설명으로만 읽힌다', async () => {
   const busy = await render('design-system/components/TbButton.vue', { loading: true, icon: 'check' }, '/', { default: () => '저장하는 중' })
-  assert.match(busy, /class="tb-button-spinner"/); assert.doesNotMatch(busy, /<svg/, '로딩 중에는 앞 아이콘 대신 진행 표시')
+  // 라벨 묶음(앞 아이콘 + 글자)은 그대로 그려 폭을 지키고, 진행 표시는 그 밖에 따로 둔다
+  assert.match(busy, /<span class="tb-button-label"><svg[\s\S]*저장하는 중[\s\S]*?<\/span><span class="tb-button-spinner" aria-hidden="true"><\/span>/)
+  const css = style('TbButton.vue')
+  // visibility:hidden·display:none은 접근 이름까지 지우므로 opacity로만 감춘다
+  assert.match(css, /\.tb-button\[aria-busy="true"\] \.tb-button-label\s*\{[^}]*opacity:\s*0/)
+  assert.doesNotMatch(css, /\.tb-button-label\s*\{[^}]*(visibility:\s*hidden|display:\s*none)/)
+  assert.match(css, /\.tb-button-spinner\s*\{[^}]*position:\s*absolute/)
   const off = await render('design-system/components/TbButton.vue', { disabled: true, disabledReason: '로그인이 필요해요' })
   // 이유는 숨긴 요소(hidden)라서 버튼 이름에 섞이지 않고 aria-describedby로만 읽힌다
   assert.match(off, /aria-describedby="([^"]+)"[\s\S]*<span id="\1" hidden>로그인이 필요해요<\/span>/)
@@ -84,6 +103,18 @@ test('TbButton 상태 CSS: 포커스 링은 :focus-visible과 iOS 14 대체(data
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/)
   assert.match(css, /\[aria-disabled="true"\][^}]*var\(--c-disabled-bg\)/)
   assert.doesNotMatch(source('TbButton.vue'), /<style[^>]*scoped/)
+})
+
+// 눌림 덧칠은 글자색(currentColor)이다. primary·destructive처럼 채움이 ink 계열이어도 on-ink 덧칠이라 보인다(채움과 같은 색을 다시 덮지 않는다)
+test('눌림(:active)은 모든 변형에서 바탕과 다른 색 덧칠로 보인다(TbButton·TbIconButton)', () => {
+  for (const [file, sel] of [['TbButton.vue', 'tb-button'], ['TbIconButton.vue', 'tb-icon-button']]) {
+    const css = style(file)
+    assert.match(css, new RegExp(`\\.${sel}::after\\s*\\{[^}]*background:\\s*currentColor`), `${file} 덧칠 색`)
+    assert.match(css, new RegExp(`\\.${sel}[^{}]*:active::after\\s*\\{[^}]*opacity:\\s*0?\\.\\d`), `${file} :active 덧칠`)
+    assert.doesNotMatch(css, new RegExp(`\\.${sel}::after\\s*\\{[^}]*background:\\s*var\\(--c-(ink|signal|danger)\\)`), `${file} 덧칠이 채움 색과 같으면 안 된다`)
+  }
+  // hover 덧칠(6%)은 누르는 동안 비켜서 pressed(10%)가 특이도에 밀리지 않는다
+  assert.match(style('TbButton.vue'), /:hover:not\(:active\)::after\s*\{[^}]*opacity:\s*0\.06/)
 })
 
 test('눌림 영역은 높이뿐 아니라 폭도 --hit-min 이상이다(한 글자 탭·세그먼트 "주"도)', () => {
@@ -200,4 +231,8 @@ test('TbSegmented link: 하위 경로도 앞부분이 맞으면 현재로 보고
   const withRoot = [{ value: 'home', label: '오늘', to: '/' }, ...options]
   assert.deepEqual(current(await render('design-system/components/TbSegmented.vue', { mode: 'link', label: '기록', options: withRoot }, '/memos')), [])
   assert.deepEqual(current(await render('design-system/components/TbSegmented.vue', { mode: 'link', label: '기록', options: withRoot }, '/')), ['오늘'])
+  // to가 없는 항목은 그리다 멈추지 않고 이동 없는 비활성 항목으로 남는다
+  const broken = await render('design-system/components/TbSegmented.vue', { mode: 'link', label: '기록', options: [{ value: 'x', label: '빠진 링크' }, ...options] }, '/tasks')
+  assert.match(broken, /<span class="tb-segment" aria-disabled="true">빠진 링크<\/span>/)
+  assert.deepEqual(current(broken), ['할 일'])
 })
