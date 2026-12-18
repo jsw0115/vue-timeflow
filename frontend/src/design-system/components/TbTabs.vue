@@ -71,6 +71,7 @@ function select(id) { if (id !== props.modelValue) emit('update:modelValue', id)
 .tb-tab {
   position: relative;
   flex: none;
+  min-width: var(--hit-min);
   min-height: var(--hit-min);
   padding: 0 var(--sp-12);
   border: 0;

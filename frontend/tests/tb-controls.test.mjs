@@ -86,6 +86,12 @@ test('TbButton 상태 CSS: 포커스 링은 :focus-visible과 iOS 14 대체(data
   assert.doesNotMatch(source('TbButton.vue'), /<style[^>]*scoped/)
 })
 
+test('눌림 영역은 높이뿐 아니라 폭도 --hit-min 이상이다(한 글자 탭·세그먼트 "주"도)', () => {
+  for (const [file, sel] of [['TbButton.vue', 'tb-button'], ['TbTabs.vue', 'tb-tab'], ['TbSegmented.vue', 'tb-segment']]) {
+    assert.match(style(file), new RegExp(`\\.${sel}\\s*\\{[^}]*min-width:\\s*var\\(--hit-min\\)`), file)
+  }
+})
+
 test('TbIconButton: toggle이 아니면 aria-pressed가 없고, expanded를 주지 않으면 aria-expanded도 없다', async () => {
   const plain = await render('design-system/components/TbIconButton.vue', { icon: 'close', label: '닫기' })
   assert.match(plain, /<button type="button" class="tb-icon-button"[^>]*aria-label="닫기"/)
@@ -190,4 +196,8 @@ test('TbSegmented link: 하위 경로도 앞부분이 맞으면 현재로 보고
   assert.deepEqual(current(await render('design-system/components/TbSegmented.vue', { mode: 'link', label: '기록', options }, '/planner')), ['플래너'])
   assert.deepEqual(current(await render('design-system/components/TbSegmented.vue', { mode: 'link', label: '기록', options }, '/tasksx')), [], '경로 조각 경계에서만 앞부분 일치')
   assert.deepEqual(current(await render('design-system/components/TbSegmented.vue', { mode: 'link', label: '기록', options }, '/memos')), [])
+  // 루트('/')는 정확히 같을 때만 현재다(모든 경로의 앞부분이 되지 않게)
+  const withRoot = [{ value: 'home', label: '오늘', to: '/' }, ...options]
+  assert.deepEqual(current(await render('design-system/components/TbSegmented.vue', { mode: 'link', label: '기록', options: withRoot }, '/memos')), [])
+  assert.deepEqual(current(await render('design-system/components/TbSegmented.vue', { mode: 'link', label: '기록', options: withRoot }, '/')), ['오늘'])
 })

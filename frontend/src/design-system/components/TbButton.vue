@@ -75,6 +75,7 @@ function onClick(event, navigate) {
   align-items: center;
   justify-content: center;
   gap: var(--sp-8);
+  min-width: var(--hit-min);
   min-height: var(--hit-min);
   height: var(--control-h);
   padding: 0 var(--sp-16);

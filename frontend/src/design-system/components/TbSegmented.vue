@@ -16,13 +16,13 @@ const router = useRouter()
 // 고른 값이 없으면 첫 항목이 Tab 정지점이다
 const stop = computed(() => (props.options.some(o => o.value === props.modelValue) ? props.modelValue : props.options[0]?.value))
 function select(value) { if (value !== props.modelValue) emit('update:modelValue', value) }
-// link 모드의 현재 항목: 경로 조각 경계에서 앞부분이 맞는 것 중 가장 긴 하나(/tasks/123도 '할 일'이 현재다)
+// link 모드의 현재 항목: 경로 조각 경계에서 앞부분이 맞는 것 중 가장 긴 하나(/tasks/123도 '할 일'이 현재다). 루트('/')는 정확히 같을 때만
 const current = computed(() => {
   if (props.mode !== 'link') return undefined
   let best
   for (const o of props.options) {
     const path = router.resolve(o.to).path.replace(/\/$/, '')
-    const hit = route.path === path || route.path.startsWith(path + '/')
+    const hit = route.path.replace(/\/$/, '') === path || (path !== '' && route.path.startsWith(path + '/'))
     if (hit && (!best || path.length > best.length)) best = { value: o.value, length: path.length }
   }
   return best?.value
@@ -69,6 +69,7 @@ const current = computed(() => {
   flex: 1 0 auto;
   align-items: center;
   justify-content: center;
+  min-width: var(--hit-min);
   min-height: var(--hit-min);
   padding: 0 var(--sp-12);
   border: 1px solid transparent;

@@ -107,6 +107,8 @@ function assertTokenOnly(css, where, only) {
 test('공통 컴포넌트는 색 코드·임의 px 없이 정의된 토큰만 쓴다', () => assertTokenOnly(componentsCss, 'components.css'))
 
 // T5a 공통 컴포넌트(design-system/components/*.vue)의 <style>도 같은 규칙이고, 옛 이름(--color-*·--space-* 등) 대신 새 토큰만 쓴다.
+// 새 토큰: --c-·--sp-·--r-·--t-·--dur-·--ease-·--z- 묶음과 이름을 하나씩 적은 치수·글꼴·그림자. --control-height·--shadow-card·--font-mono 같은 옛 별칭은 막는다.
+const NEW_TOKEN = /^--(?:(?:c|sp|r|t|dur|ease|z)-[\w-]+|hit-min|control-h|control-h-dense|font-sans|shadow-overlay|shadow-modal)$/
 test('design-system/components/*.vue의 <style>은 색 코드·임의 px 없이 새 토큰만 쓴다', async () => {
   const { parse } = await import('@vue/compiler-sfc')
   const dir = path.join(repo, 'frontend/src/design-system/components')
@@ -115,7 +117,7 @@ test('design-system/components/*.vue의 <style>은 색 코드·임의 px 없이 
   for (const file of files) {
     const styles = parse(readFileSync(path.join(dir, file), 'utf8')).descriptor.styles
     assert.ok(styles.length, `${file}에 <style>이 없다`)
-    for (const s of styles) assertTokenOnly(s.content, file, /^--(c|sp|r|t|dur|ease|hit|control|font|z|shadow)-/)
+    for (const s of styles) assertTokenOnly(s.content, file, NEW_TOKEN)
   }
 })
 
