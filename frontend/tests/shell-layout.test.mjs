@@ -2,7 +2,7 @@
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { startSsr, stopSsr, render } from './helpers/ssr.mjs'
+import { startSsr, stopSsr, load, render } from './helpers/ssr.mjs'
 import { installViewportHeight } from '../src/shell/viewport.js'
 
 const read = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
@@ -59,5 +59,20 @@ test('내비게이션: 목적지 5개 링크, nav 이름, 첫 방문 사이드�
   assert.doesNotMatch(h, /nav-status|준비 중|연결 전/)
   // '모든 메뉴'는 처음에 접혀 있다
   assert.match(h, /class="nav-all"[^>]*aria-expanded="false"/); assert.doesNotMatch(h, /id="nav-all-groups"/)
+})
+test('사이드바 고정 항목은 목적지와 겹치는 항목(오늘·플래너·할 일)을 다시 보이지 않는다', async () => {
+  const { initNavFavorites, navFavorites } = await load('store/navFavorites.js')
+  initNavFavorites((await load('router/index.js')).navGroups)
+  navFavorites.paths = ['/', '/planner', '/tasks', '/career']
+  try {
+    const h = await render('shell/AppNav.vue')
+    const side = h.slice(h.indexOf('<aside class="sidebar"'), h.indexOf('</aside>'))
+    const pins = side.slice(side.indexOf('nav-favorites-head'), side.indexOf('class="nav-all"'))
+    assert.match(pins, /href="\/career"/)
+    assert.doesNotMatch(pins, /href="\/"|href="\/planner"|href="\/tasks"/)
+    // 사이드바 메뉴(nav) 안에서 현재 위치(/)는 목적지 '오늘' 하나다
+    const nav = side.slice(side.indexOf('<nav'), side.indexOf('</nav>'))
+    assert.equal((nav.match(/aria-current="page"/g) || []).length, 1)
+  } finally { navFavorites.paths = [] }
 })
 test('App.vue에 드로어·햄버거·@ 버튼이 없다', () => { const a = read('App.vue'); assert.doesNotMatch(a, /hamburger|mobileNav|class="scrim"/) })

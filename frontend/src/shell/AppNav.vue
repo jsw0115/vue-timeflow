@@ -37,7 +37,8 @@ function follow(item, navigate, event) {
   event.preventDefault()
   communityComposer.value = true
 }
-const favorites = computed(() => favoriteMenus())
+// 내 메뉴는 유형마다 오늘·플래너·할 일(COMMON_MENUS)을 앞에 둔다. 사이드바 위 목적지와 겹치는 항목은 다시 보이지 않는다
+const favorites = computed(() => favoriteMenus().filter((item) => !isDestinationRoot(item.path)))
 // 사용자 유형(설계 18, DEC-54)을 고르면 즐겨찾기가 '내 메뉴'가 된다. 모든 메뉴는 처음에 접혀 있고(첫 방문 항목 12개 이하, R-IA-1),
 // '항상 펼치기'를 켰거나 지금 화면이 목적지·내 메뉴 밖이면 펼친다
 const persona = computed(() => personaOf(personaStart.persona))
