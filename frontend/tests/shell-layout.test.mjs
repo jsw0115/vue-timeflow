@@ -92,6 +92,21 @@ test('더보기는 목적지 밖의 보이는 메뉴 화면을 모두 링크한�
   for (const p of want) assert.ok(links.includes(p), `더보기에 ${p} 없음`)
   for (const p of [...hidden, '/', '/planner', '/tasks', '/stats', '/more']) assert.ok(!links.includes(p), `더보기에 ${p} 있음`)
 })
+test('더보기 목록 행은 TbListRow이고 묶음 제목·채팅 안 읽음·관리자 새 창 링크를 지킨다', async () => {
+  const src = read('views/more/MoreView.vue')
+  assert.match(src, /import TbListRow from/)
+  assert.doesNotMatch(src, /class="more-row/)
+  const more = await render('views/more/MoreView.vue', {}, '/more')
+  const rows = [...more.matchAll(/<li class="tb-row"/g)].length
+  const links = [...more.matchAll(/<a [^>]*class="tb-row-link"/g)].length
+  assert.ok(rows >= 10 && rows === links, `rows=${rows} links=${links}`)
+  // 목록 밖 링크는 계정 행(TbListRow 아님)·약관뿐이다
+  assert.equal([...more.matchAll(/<a /g)].length, links + 2)
+  assert.ok([...more.matchAll(/<h2 [^>]*class="more-head"/g)].length >= 3)
+  // 채팅 안 읽음은 링크 안(접근 이름)에 남고, 관리자 콘솔은 새 창(target) 링크라 TbListRow의 RouterLink로 그리지 않는다
+  assert.match(src, /<template v-if="[^"]*chatBadgeText[^"]*" #trailing><small class="more-count">/)
+  assert.match(src, /href="\/admin" target="timeflow-admin" class="tb-row-link"/)
+})
 test('사이드바 모든 메뉴를 펼치면 더보기와 같은 화면을 보이고, 숨긴 화면·배지·목적지 루트가 없다', async () => {
   const { want, hidden } = await menuTargets()
   const { personaStart } = await load('store/personaStart.js')
