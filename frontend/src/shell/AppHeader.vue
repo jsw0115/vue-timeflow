@@ -66,12 +66,13 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
 
 <template>
   <header class="app-header">
+    <!-- 본문에 TbPageHeader(h1)가 있는 화면(meta.ownHeading)은 바에 제목·묶음 이름·설명을 두지 않는다. 제목은 본문 h1 한 번만 보이고 읽힌다(COMPONENT_SPECIFICATION 9-5, IA 12-1 와이어프레임) -->
     <div class="page-heading" :lang="headingLang">
-      <p v-if="pageGroup" class="eyebrow">{{ pageGroup }}</p>
-      <!-- 본문에 TbPageHeader(h1)가 있는 화면(meta.ownHeading)은 바 제목을 p로 두고 화면 읽기에서 숨겨 h1·낭독이 겹치지 않게 한다(COMPONENT_SPECIFICATION 9-4·9-5) -->
-      <p v-if="route.meta.ownHeading" class="page-heading" aria-hidden="true">{{ pageName }}</p>
-      <h1 v-else>{{ pageName }}</h1>
-      <p v-if="pageDesc" class="page-desc">{{ pageDesc }}</p>
+      <template v-if="!route.meta.ownHeading">
+        <p v-if="pageGroup" class="eyebrow">{{ pageGroup }}</p>
+        <h1>{{ pageName }}</h1>
+        <p v-if="pageDesc" class="page-desc">{{ pageDesc }}</p>
+      </template>
     </div>
     <!-- 기록 중 칩(600 이상, IA 3-5): 제목 오른쪽. 오늘(/)은 타임라인이 같은 정보를 보이므로 숨긴다 -->
     <TbRecordingBar :recording="route.path === '/' ? null : recording" :elapsed="elapsed" placement="chip" @stop="emit('stop-recording')" />

@@ -16,10 +16,11 @@ const ICON = { info: 'info', success: 'success', warning: 'warning', danger: 'al
 // 명세 11-2 표에서 닫을 수 있는 톤만 닫기를 보인다. 시연·연결 전·오류 안내는 사용자가 지워 사실을 가리지 못하게 한다
 const canDismiss = computed(() => props.dismissible && ['info', 'success', 'local'].includes(props.tone))
 const dismiss = () => emit('dismiss')
+// 처음 그려질 때 낭독하지 않는 페이지 내용이다(COMPONENT_SPECIFICATION 11-2). role="status"는 앱 셸 공용 알림 영역 하나뿐이라(DESIGN.md 4장) 오류(danger)만 alert다
 </script>
 
 <template>
-  <div class="tb-banner" :data-tone="tone" :role="tone === 'danger' ? 'alert' : 'status'">
+  <div class="tb-banner" :data-tone="tone" :role="tone === 'danger' ? 'alert' : undefined">
     <AppIcon :name="ICON[tone]" class="tb-banner-icon" />
     <div class="tb-banner-body">
       <p v-if="title" class="tb-banner-title">{{ title }}</p>

@@ -265,7 +265,8 @@ export const routes = [
     name: item.name,
     component: item.component,
     ...(item.path === '/planner' ? { redirect: to => ({ path: plannerLanding(), query: to.query }) } : {}),
-    meta: { label: item.name, title: item.title },
+    // 오늘(/)은 본문 TbPageHeader가 화면의 h1이다(T6). 상단 바는 제목만 aria-hidden으로 둔다
+    meta: { label: item.name, title: item.title, ...(item.path === '/' ? { ownHeading: true } : {}) },
   })),
   ...adminItems.map((item) => ({
     path: item.path,

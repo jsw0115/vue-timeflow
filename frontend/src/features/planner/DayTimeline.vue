@@ -1,0 +1,166 @@
+<script setup>
+// 하루 타임라인: 계획(점선)과 실제(채움)를 같은 눈금에 두 줄로 그리고, 보조기술에는 시작 시각 순 목록으로 준다(COMPONENT_SPECIFICATION 10-1, DESIGN.md 4장 Plan and Actual).
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { dayBoundary, dayRange } from '../records/dayBoundary.mjs'
+import { recordingSeconds } from '../recording/recordingClient.mjs'
+import { formatMinutes } from '../stats/statsClient.mjs'
+import { eventSpan } from './dayData.js'
+import { tr } from '../../store/locale'
+
+const props = defineProps({
+  date: { type: String, required: true },
+  blocks: { type: Array, default: () => [] },
+  events: { type: Array, default: () => [] },
+  records: { type: Array, default: () => [] },
+  // 그 날짜 0시부터의 분. 지금이 그 날짜가 아니면 null(지금선 없음)
+  nowMinutes: { type: Number, default: null },
+  filter: { type: String, default: 'all', validator: (v) => ['all', 'plan', 'actual'].includes(v) },
+  fullDay: { type: Boolean, default: false },
+  // 실제 기록을 아직 못 읽었으면 비어 있다고 말하지 않는다(서버 사실만 보인다)
+  loading: { type: Boolean, default: false },
+})
+
+const startHour = computed(() => dayBoundary.state.startHour)
+// 24시간 보기(UF-94)는 그 하루 전체를, 기본 보기는 08~23시를 그린다
+const range = computed(() => (props.fullDay ? dayRange(props.date, startHour.value) : { start: +new Date(props.date + 'T08:00:00'), end: +new Date(props.date + 'T23:00:00') }))
+const hourLabels = computed(() => (props.fullDay
+  ? Array.from({ length: 24 }, (_, i) => String((startHour.value + i) % 24).padStart(2, '0'))
+  : Array.from({ length: 15 }, (_, i) => String(8 + i).padStart(2, '0'))))
+const hhmm = (ms) => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') }
+const showPlan = computed(() => props.filter !== 'actual')
+const showActual = computed(() => props.filter !== 'plan')
+
+// 보이는 범위 안 항목만, 시작 시각 순. 위치는 범위에 대한 비율(사용자 정의 속성)로만 준다
+const items = computed(() => {
+  const { start: begin, end } = range.value
+  const rows = []
+  const add = (key, kind, from, to, title, label, extra = '') => {
+    const s = Math.max(begin, from), f = Math.min(end, to)
+    if (f <= s) return
+    rows.push({ key, kind, from, title, label, extra, style: { '--tl-start': ((s - begin) / (end - begin)) * 100 + '%', '--tl-span': Math.max(2, ((f - s) / (end - begin)) * 100) + '%' } })
+  }
+  if (showPlan.value) {
+    for (const e of props.events) { const t = eventSpan(e); add('e:' + e.occurrenceKey, 'plan', t.start, t.end, e.title, tr('계획: {from}–{to} {title}', { from: hhmm(t.start), to: hhmm(t.end), title: e.title })) }
+    for (const b of props.blocks) {
+      const from = +new Date(props.date + 'T' + b.startTime + ':00'), to = +new Date(props.date + 'T' + b.endTime + ':00')
+      add('b:' + b.id, 'block', from, to, b.title, tr('계획 블록: {from}–{to} {title}', { from: b.startTime, to: b.endTime, title: b.title }))
+    }
+  }
+  if (showActual.value) {
+    for (const r of props.records) {
+      const from = Date.parse(r.startedAt), to = Date.parse(r.endedAt), length = formatMinutes(Math.floor(recordingSeconds(r) / 60), tr)
+      add('r:' + r.id, 'actual', from, to, r.title, tr('실제: {from}–{to} {title}, {length}', { from: hhmm(from), to: hhmm(to), title: r.title, length }), length)
+    }
+  }
+  return rows.sort((a, b) => a.from - b.from)
+})
+const KIND_CLASS = { plan: 'tl-item tl-plan', block: 'tl-item tl-plan tl-plan-block', actual: 'tl-item tl-actual' }
+
+// 지금선: 보이는 범위 안일 때만. 시각 글자는 화면 머리의 지금 시각과 같다(지금선은 aria-hidden)
+const viewStartMin = computed(() => (props.fullDay ? startHour.value * 60 : 8 * 60))
+const viewSpanMin = computed(() => (props.fullDay ? 24 * 60 : 15 * 60))
+const now = computed(() => {
+  if (props.nowMinutes === null) return null
+  const at = (props.nowMinutes - viewStartMin.value) / viewSpanMin.value
+  if (at < 0 || at > 1) return null
+  const m = props.nowMinutes % 1440
+  return { style: { '--tl-now': at * 100 + '%' }, text: String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'), at }
+})
+
+// 처음 열 때와 날짜를 바꿀 때 지금선이 보이는 높이의 1/3 지점에 오게 안쪽을 스크롤한다(매분 옮기지 않는다)
+const scroller = ref(null)
+async function scrollToNow() {
+  await nextTick()
+  const el = scroller.value
+  if (!el || !now.value || el.scrollHeight <= el.clientHeight) return
+  el.scrollTop = Math.max(0, now.value.at * el.scrollHeight - el.clientHeight / 3)
+}
+onMounted(scrollToNow)
+watch(() => [props.date, props.fullDay], scrollToNow)
+</script>
+
+<template>
+  <div class="tl" :data-filter="filter" :data-full="fullDay ? 'true' : undefined">
+    <!-- 레인 머리: 색이 아니라 글자로 두 줄을 가른다. 목록 항목마다 "계획:"·"실제:"로 읽히므로 화면 읽기에서는 숨긴다 -->
+    <div class="tl-heads" aria-hidden="true">
+      <span v-if="showPlan" class="tl-head"><i class="tl-key tl-key-plan"></i>{{ tr('계획') }}</span>
+      <span v-if="showActual" class="tl-head"><i class="tl-key tl-key-actual"></i>{{ tr('실제') }}</span>
+    </div>
+    <div ref="scroller" class="tl-scroll" role="region" tabindex="0" :aria-label="tr('타임라인')">
+      <div class="tl-inner">
+        <div class="tl-hours" aria-hidden="true"><small v-for="h in hourLabels" :key="h" class="tl-hour">{{ h }}:00</small></div>
+        <div class="tl-body">
+          <ol class="tl-items" :aria-label="tr('시작 시각 순 계획과 실제 기록')">
+            <li v-for="item in items" :key="item.key" :class="KIND_CLASS[item.kind]" :style="item.style">
+              <span class="sr-only">{{ item.label }}</span>
+              <span class="tl-text" aria-hidden="true"><small v-if="item.kind === 'block'" class="tl-tag">{{ tr('블록') }}</small><b>{{ item.title }}</b><small v-if="item.extra" class="tl-length">{{ item.extra }}</small></span>
+            </li>
+          </ol>
+          <p v-if="!items.length && !loading" class="tl-empty">{{ tr('이 날짜에 계획한 일과 실제 기록이 없어요') }}</p>
+        </div>
+        <div v-if="now" class="tl-now" aria-hidden="true" :style="now.style"><span class="tl-now-time">{{ now.text }}</span></div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style>
+/* 전역 .timeline·.grid·.plan·.block 규칙(styles.css)이 번지지 않게 tl- 이름만 쓴다. 한 시간 높이는 --sp-32 */
+.tl { display: grid; gap: var(--sp-8); min-width: 0; }
+.tl-heads { display: flex; gap: var(--sp-8); padding-left: var(--sp-48); color: var(--c-ink); font-size: var(--t-label-size); line-height: var(--t-label-line); font-weight: var(--t-body-strong-weight); }
+.tl-head { display: inline-flex; flex: 1 1 0; align-items: center; gap: var(--sp-8); min-width: 0; }
+.tl-key { flex: none; width: var(--sp-20); height: var(--sp-12); border-radius: var(--r-4); }
+.tl-key-plan { border-width: 1.5px; border-style: dashed; border-color: var(--c-plan); background: var(--c-plan-fill); }
+.tl-key-actual { background: var(--c-ink); }
+/* 하루 전체는 안쪽 스크롤(DESIGN.md 8장 compact: 제한된 내부 스크롤). 기본 보기(15시간)는 스크롤 없이 다 보인다 */
+.tl-scroll { max-height: calc(var(--sp-32) * 15); overflow-y: auto; border-top: 1px solid var(--c-line); border-bottom: 1px solid var(--c-line); }
+.tl-scroll:focus { outline: 2px solid var(--c-ink); outline-offset: var(--sp-2); }
+.tl-scroll:focus:not(:focus-visible) { outline: none; }
+[data-pointer="mouse"] .tl-scroll:focus { outline: none; }
+[data-theme="contrast"] .tl-scroll:focus-visible { outline-width: calc(var(--sp-2) + 1px); }
+.tl-inner { position: relative; display: flex; height: calc(var(--sp-32) * 15); }
+.tl[data-full="true"] .tl-inner { height: calc(var(--sp-32) * 24); }
+.tl-hours { flex: none; display: grid; grid-auto-rows: var(--sp-32); width: var(--sp-48); padding-right: var(--sp-8); color: var(--c-muted); font-size: var(--t-caption-size); line-height: var(--t-caption-line); font-variant-numeric: tabular-nums; text-align: right; }
+.tl-body {
+  position: relative; flex: 1 1 auto; min-width: 0;
+  border-left: 1px solid var(--c-line);
+  background-image: repeating-linear-gradient(to bottom, var(--c-line) 0, var(--c-line) 1px, transparent 1px, transparent var(--sp-32));
+}
+.tl-items { margin: 0; padding: 0; list-style: none; }
+.tl-item {
+  position: absolute; top: var(--tl-start); height: var(--tl-span); left: var(--sp-4); right: var(--sp-4);
+  display: flex; align-items: flex-start; min-height: var(--sp-4); padding: var(--sp-2) var(--sp-8);
+  border-radius: var(--r-4); overflow: hidden;
+  font-size: var(--t-label-size); line-height: var(--t-label-line);
+}
+/* 모두 보기: 계획은 왼쪽 줄, 실제는 오른쪽 줄. 하나만 보면 전체 폭 */
+.tl[data-filter="all"] .tl-plan { right: calc(50% + var(--sp-2)); }
+.tl[data-filter="all"] .tl-actual { left: calc(50% + var(--sp-2)); }
+/* 계획 = 점선 윤곽(DESIGN.md 2장 값 1.5px) + 옅은 채움, 글자 ink. 고대비는 2px */
+.tl-plan { border-width: 1.5px; border-style: dashed; border-color: var(--c-plan); background: var(--c-plan-fill); color: var(--c-ink); }
+[data-theme="contrast"] .tl-plan, [data-theme="contrast"] .tl-key-plan { border-width: var(--sp-2); }
+/* 실제 = 실선 ink 채움 */
+.tl-actual { border: 0; background: var(--c-ink); color: var(--c-on-ink); }
+.tl-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-8); min-width: 0; overflow-wrap: anywhere; }
+.tl-text b { font-weight: var(--t-body-strong-weight); }
+.tl-tag, .tl-length { font-size: var(--t-caption-size); line-height: var(--t-caption-line); font-variant-numeric: tabular-nums; }
+.tl-tag { color: var(--c-muted); }
+.tl-empty { position: absolute; top: var(--sp-8); left: var(--sp-12); right: var(--sp-12); margin: 0; color: var(--c-muted); font-size: var(--t-label-size); line-height: var(--t-label-line); }
+/* 지금선 = 2px 신호색 + 원형 머리 + 시각. 실제 채움을 지날 때 구분되게 위아래 1px canvas 띠(모든 모드) */
+.tl-now {
+  position: absolute; top: var(--tl-now); left: var(--sp-48); right: 0; height: var(--sp-2); margin-top: -1px;
+  background: var(--c-signal); box-shadow: 0 -1px 0 var(--c-canvas), 0 1px 0 var(--c-canvas); pointer-events: none;
+}
+.tl-now::before { content: ""; position: absolute; left: calc(var(--sp-4) * -1); top: 50%; width: var(--sp-8); height: var(--sp-8); margin-top: calc(var(--sp-4) * -1); border-radius: var(--r-full); background: var(--c-signal); }
+.tl-now-time {
+  position: absolute; right: calc(100% + var(--sp-4)); top: 50%; transform: translateY(-50%);
+  padding: 0 var(--sp-2); background: var(--c-surface); color: var(--c-signal); white-space: nowrap;
+  font-size: var(--t-caption-size); line-height: var(--t-caption-line); font-weight: var(--t-body-strong-weight); font-variant-numeric: tabular-nums;
+}
+[data-theme="contrast"] .tl-now-time { color: var(--c-ink); }
+@media (min-width: 600px) {
+  .tl-heads { padding-left: calc(var(--sp-48) + var(--sp-8)); }
+  .tl-hours { width: calc(var(--sp-48) + var(--sp-8)); }
+  .tl-now { left: calc(var(--sp-48) + var(--sp-8)); }
+}
+</style>

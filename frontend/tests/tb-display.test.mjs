@@ -197,13 +197,14 @@ test('TbBadge 스타일: dot 글자 600, 상태 배지 1px line-strong 테두리
   assert.doesNotMatch(css, /--c-signal/)
 })
 
-test('TbBanner: 톤마다 아이콘과 역할(danger=alert, 나머지 status), 사실 표시 톤의 기본 문구', async () => {
+test('TbBanner: 톤마다 아이콘과 역할(danger=alert, 나머지는 live 역할 없음 — role=status는 셸 공용 알림 영역 하나), 사실 표시 톤의 기본 문구', async () => {
   const icons = await ICONS()
   const want = { info: 'info', success: 'success', warning: 'warning', danger: 'alert', local: 'device', demo: 'info', offline: 'cloudOff', unconnected: 'info' }
   for (const [tone, name] of Object.entries(want)) {
     assert.ok(icons[name], name)
     const h = await render('design-system/components/TbBanner.vue', { tone }, '/', { default: () => '본문' })
-    assert.match(h, new RegExp(`role="${tone === 'danger' ? 'alert' : 'status'}"`), tone)
+    if (tone === 'danger') assert.match(h, /role="alert"/, tone)
+    else assert.doesNotMatch(h, /role="(status|alert)"|aria-live/, tone)
     assert.equal(svgShape(h), svgShape(await render('components/icons/AppIcon.vue', { name })), tone)
   }
   const text = async (tone) => render('design-system/components/TbBanner.vue', { tone })
@@ -250,11 +251,14 @@ async function renderHeader(ownHeading) {
   const AppHeader = (await load('shell/AppHeader.vue')).default
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', meta: { ownHeading }, component: { render: () => null } }] })
   await router.push('/'); await router.isReady()
-  return renderToString(createSSRApp({ render: () => vh(AppHeader, { pageName: '할 일' }) }).use(router))
+  return renderToString(createSSRApp({ render: () => vh(AppHeader, { pageName: '할 일', pageGroup: '기록', pageDesc: '오늘 해야 할 일' }) }).use(router))
 }
-test('AppHeader: ownHeading이 아니면 h1, ownHeading이면 h1 없이 <p class="page-heading">', async () => {
+test('AppHeader: ownHeading이 아니면 h1·묶음 이름·설명, ownHeading이면 바에 제목·묶음 이름·설명을 두지 않는다(본문 h1 하나)', async () => {
   const plain = await renderHeader(false)
-  assert.equal(count(plain, /<h1/g), 1); assert.match(plain, /<h1>할 일<\/h1>/); assert.doesNotMatch(plain, /<p class="page-heading"/)
+  assert.equal(count(plain, /<h1/g), 1); assert.match(plain, /<h1>할 일<\/h1>/)
+  assert.match(plain, /class="eyebrow">기록</); assert.match(plain, /class="page-desc">오늘 해야 할 일</)
   const own = await renderHeader(true)
-  assert.equal(count(own, /<h1/g), 0); assert.match(own, /<p class="page-heading"[^>]*>할 일<\/p>/)
+  // 제목이 바와 본문에 두 번 보이지 않는다. 바의 제목 자리(div.page-heading)는 배치를 위해 하나 남는다
+  assert.equal(count(own, /<h1/g), 0); assert.doesNotMatch(own, />할 일</); assert.doesNotMatch(own, /eyebrow|page-desc/)
+  assert.equal(count(own, /class="page-heading"/g), 1)
 })

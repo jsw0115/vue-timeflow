@@ -10,8 +10,9 @@ const visible = (text) => text.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\
 test('UT-239 계획·실제 필터는 라벨만 한국어이고 내부 값 Plan·Actual은 그대로다', () => {
   const daily = read('views/planner/PlannerDailyView.vue')
   assert.match(daily, /\{ id: 'Plan', label: '계획' \}, \{ id: 'Actual', label: '실제 기록' \}/)
-  assert.match(daily, /view !== 'Actual'/)
-  assert.match(daily, /view !== 'Plan'/)
+  // 범례 대신 타임라인 필터로 넘긴다(T6, DayTimeline 레인 머리 "계획"·"실제"가 범례를 맡는다). 내부 값 Plan·Actual 비교는 그대로다
+  assert.match(daily, /view\.value === 'Plan' \? 'plan' : view\.value === 'Actual' \? 'actual' : 'all'/)
+  assert.match(daily, /:filter="timelineFilter"/)
 })
 
 test('범례·표 머리글·글양식 필드 이름에 영어 Plan·Actual이나 줄인 "실제"가 남지 않았다', () => {

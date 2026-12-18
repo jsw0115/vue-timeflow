@@ -3713,6 +3713,22 @@ export const EN = {
   "예시 데이터예요. 실제 기록이 아니에요": "This is sample data, not your actual records",
   "아직 연결되지 않은 기능이에요. 화면은 볼 수 있지만 실행하면 결과가 나오지 않아요": "This feature isn't connected yet. You can view the screen, but running it won't produce results",
   "연결이 끊겼어요": "You're offline",
+  // 오늘 화면·하루 타임라인(T6)
+  "계획: {from}–{to} {title}": "Plan: {from}–{to} {title}",
+  "계획 블록: {from}–{to} {title}": "Plan block: {from}–{to} {title}",
+  "실제: {from}–{to} {title}, {length}": "Actual: {from}–{to} {title}, {length}",
+  "실제": "Actual",
+  "타임라인": "Timeline",
+  "시작 시각 순 계획과 실제 기록": "Plans and actual records by start time",
+  "이 날짜에 계획한 일과 실제 기록이 없어요": "No plans or actual records on this date",
+  "날짜 이동": "Change date",
+  "전날": "Previous day",
+  "오늘로": "Go to today",
+  "타임라인에 보일 기록": "Records shown on the timeline",
+  "하루 마무리": "Wrap up the day",
+  "실제 기록을 불러오지 못했어요": "Couldn't load actual records",
+  "연결을 확인한 뒤 다시 시도해 주세요": "Check your connection and try again",
+  "{title} 기록을 시작했어요.": "Started recording {title}.",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

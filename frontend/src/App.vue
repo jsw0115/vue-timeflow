@@ -124,7 +124,7 @@ function openComposer() {
 // 기록 중 표시(IA 3-5). 상태는 useRecording 한 벌이고, 서버 기록만 있다(로그아웃이면 없음). 막대·칩은 AppNav·AppHeader가 그린다
 const { active: recording, pending: recordingPending, error: recordingError, elapsed: recordingTime, finish: finishRecording, retry: retryRecording } = useRecording()
 const recordingElapsed = computed(() => (recording.value ? clockText(recordingTime.value) : ''))
-// 공용 알림 영역: 막대·칩·R로 끝낸 결과만 한 번 알린다. 경과 시간은 알리지 않는다(시작은 시작한 화면이 알린다).
+// 공용 알림 영역: 기록 시작(화면이 announceStart로)과 막대·칩·R로 끝낸 결과를 한 번씩 알린다. 경과 시간은 알리지 않는다.
 // 알림·실패 문구는 그 계정 것만 보인다. 계정이 바뀌면 이전 계정의 기록 제목·오류가 다시 나오지 않는다
 const recordingNotice = ref({ owner: null, announce: '', error: '' })
 const recordingAnnounce = computed(() => (recordingNotice.value.owner === session.userId ? recordingNotice.value.announce : ''))
@@ -149,6 +149,10 @@ async function confirmStopRecording() {
 // 로그아웃이면 기록은 서버 전용이라 로그인 안내 시트를 연다(IA 3-5, F4). 로그인 화면으로 가면 닫는다(로그인 뒤 다시 열리지 않게)
 const loginSheet = ref(false)
 watch(() => route.path, () => { loginSheet.value = false })
+// 오늘 화면은 셸 막대 대신 화면 안 기록 행을 그린다(DESIGN.md 5장 App shell). 정지·로그인 안내는 셸과 같은 길(공용 알림 영역·로그인 시트)을 쓴다
+// 시작도 화면이 이 영역에 한 번 알린다(COMPONENT_SPECIFICATION 10-6 "시작·정지를 공용 알림 영역에 한 번씩")
+const announceStart = (row) => { recordingNotice.value = { owner: session.userId, announce: tr('{title} 기록을 시작했어요.', { title: row.title }), error: '' } }
+provide('recordingShell', { stop: stopRecording, started: announceStart, requireLogin: () => { loginSheet.value = true } })
 
 // 전역 단축키(IA 3-1·3-2·3-4): `/`·⌘K·Ctrl+K 검색, N 만들기, R 기록. 입력 중·한글 조합 중(shortcutFor), 겹침이 열려 있을 때, 셸 밖 화면, 키를 누르고 있을 때는 쓰지 않는다
 function onShortcut(e) {
