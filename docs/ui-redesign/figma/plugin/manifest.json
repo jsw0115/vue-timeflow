@@ -1,0 +1,15 @@
+{
+  "name": "Timebar Diary 재설계 시안 생성",
+  "id": "timebar-diary-redesign-local",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": { "allowedDomains": ["none"] },
+  "menu": [
+    { "name": "전체 시안 만들기 (라이트)", "command": "all" },
+    { "separator": true },
+    { "name": "변수·스타일만 만들기", "command": "tokens" },
+    { "name": "화면만 만들기", "command": "screens" }
+  ]
+}
