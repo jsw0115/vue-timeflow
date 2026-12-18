@@ -11,6 +11,7 @@ import { createSaveState, saveFailureMessage } from '../../features/records/save
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import StorageNote from '../../components/StorageNote.vue'
+import AccountDayNotice from '../../components/AccountDayNotice.vue'
 import { isAutomationOn, automationParam } from '../../store/automations'
 import RepeatSettings from '../../components/RepeatSettings.vue'
 import { makeRecurrence, skipDates, addSkipDates, removeSkipDate, recurrenceError, datesBetween, MAX_EXCEPTIONS, RETRO_SKIPS_PER_YEAR, retroSkipCount } from '../../utils/recurrence.mjs'
@@ -290,6 +291,7 @@ function removeRoutine(r) {
   </div>
 
   <StorageNote :mode="routineMode" />
+  <AccountDayNotice />
   <p v-if="routineStore.notice.message || actionMessage" class="input-field-help" data-state="error" role="status">{{ tr(routineStore.notice.message || actionMessage) }}</p>
   <section class="card" style="margin-bottom: 16px">
     <div style="display: flex; align-items: baseline; gap: 4px; margin-bottom: 10px">

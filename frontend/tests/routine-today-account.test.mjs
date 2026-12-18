@@ -25,6 +25,7 @@ test('appState는 오늘·요일·쉬는 날을 dayBoundary 기준으로 정하�
   const source = readFileSync(new URL('../src/store/appState.js', import.meta.url), 'utf8')
   assert.match(source, /createRoutineStore\(\{[^}]*today: \(\) => dayBoundary\.today\(\)/)
   assert.match(source, /createRoutineStore\(\{[^}]*settled: \(\) => dayBoundary\.settled\(\)/, '계정 정보가 정해진 뒤에 이력을 읽고 완료를 보낸다')
+  assert.match(source, /createRoutineStore\(\{[^}]*accountStatus: \(\) => dayBoundary\.state\.status/, '계정 정보를 못 불러왔으면 완료를 보내지 않는다(DEC-95)')
   const functions = source.slice(source.indexOf('export function isRoutineToday'), source.indexOf('/** 쉬는 날을 넣을 반복 규칙'))
   assert.doesNotMatch(functions, /localDate\(\)|new Date\(\)\.getDay\(\)/, '두 함수는 브라우저 날짜·요일을 쓰지 않는다')
 })

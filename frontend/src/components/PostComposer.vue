@@ -9,6 +9,7 @@ import ChecklistEditor from './ChecklistEditor.vue'
 import TagMentionInput from './TagMentionInput.vue'
 import SaveStatus from './SaveStatus.vue'
 import StorageNote from './StorageNote.vue'
+import AccountDayNotice from './AccountDayNotice.vue'
 import { composer, composerKind, composerSeed, composerContext, ROUTINE_DAYS } from '../store/appState'
 import { postKinds as kinds, makePostDraft, syncPristine, postDraftError, savePostDraft, postStorageMode } from '../store/postComposer'
 import { dayBoundary } from '../features/records/dayBoundary.mjs'
@@ -24,6 +25,7 @@ const kind = ref(kinds.includes(composerKind.value) ? composerKind.value : '일�
 const router = useRouter()
 const tabsId = useId(), formId = tabsId + '-form'
 const formRoot = ref(null)
+const startNoticeId = formId + '-start-notice'
 const drafts = reactive(Object.fromEntries(kinds.map(k => [k, makePostDraft(k)])))
 // 프로필보다 먼저 열린 창(/routines?new=1)도 계정 정보가 정해지면 루틴 시작일을 계정 오늘로 맞춘다(손댄 값은 유지)
 const routineStart = drafts['루틴'].startDate
@@ -31,6 +33,8 @@ Object.assign(drafts[kind.value], composerContext.value, { title: composerSeed.v
 // 화면이 바뀌면(뒤로 가기 포함) 쓴 내용이 없을 때만 창을 닫는다. 쓰던 내용이 있으면 잃지 않게 열어 둔다(IMP-025)
 let pristine = JSON.stringify(drafts)
 void dayBoundary.settled().then(() => { pristine = syncPristine(drafts, pristine, routineStart) })
+// 계정 정보를 못 불러온 채 열렸다가 다시 불러오기가 성공하면 손대지 않은 시작일을 계정 오늘로 맞춘다(DEC-96)
+watch(() => dayBoundary.state.status, status => { if (status === 'ready') pristine = syncPristine(drafts, pristine, routineStart) })
 const route = useRoute()
 watch(() => route.path, () => { if (JSON.stringify(drafts) === pristine) composer.value = false })
 const draft = computed(() => drafts[kind.value])
@@ -96,7 +100,8 @@ async function save() {
       </template>
       <template v-if="kind === '루틴'">
         <div class="form-row"><label>{{ tr('시작 시간') }}<input v-model="draft.time" type="time" /></label><label>{{ tr('진행 시간 (분)') }}<input v-model.number="draft.duration" type="number" min="1" max="1440" /></label></div>
-        <label>{{ tr('반복 시작일') }}<input v-model="draft.startDate" type="date" /></label>
+        <label>{{ tr('반복 시작일') }}<input v-model="draft.startDate" type="date" :aria-describedby="startNoticeId" /></label>
+        <AccountDayNotice :id="startNoticeId" message="계정 기준 오늘을 확인하지 못해 이 기기의 날짜를 넣었어요. 시작일이 맞는지 확인해 주세요." />
         <RepeatSettings :model-value="draft.recurrence" required :start-date="draft.startDate" @update:model-value="value => { draft.recurrence = value; draft.days = value.frequency === 'weekly' ? [...value.weekdays] : [0,1,2,3,4,5,6] }" />
         <div class="form-row"><label>{{ tr('목표 수량') }}<input v-model.number="draft.goalCount" type="number" min="1" max="9999" /></label><label>{{ tr('단위') }}<input v-model="draft.goalUnit" :placeholder="tr('회, 개, 분')" /></label></div>
         <label class="check-field"><input v-model="draft.notify" type="checkbox" />{{ tr('알림 받기') }}</label>

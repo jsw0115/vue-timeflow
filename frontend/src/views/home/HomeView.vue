@@ -1,5 +1,6 @@
 <script setup>
 import AppIcon from '../../components/icons/AppIcon.vue'
+import AccountDayNotice from '../../components/AccountDayNotice.vue'
 import { bodyLocale, tr, unit } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { computed, ref, watch } from 'vue'
@@ -166,6 +167,8 @@ function onDrop(id) {
 
         <template v-else-if="w.id === 'routine'">
           <div class="head"><div><h3>{{ tr('오늘의 루틴') }}</h3><p>{{ tr('작은 반복이 하루를 만들어요') }}</p></div><button @click="router.push('/routines')">{{ tr('전체 보기 →') }}</button></div>
+          <AccountDayNotice />
+          <p v-if="routineStore.notice.message" class="input-field-help" data-state="error" role="status">{{ tr(routineStore.notice.message) }}</p>
           <label v-for="item in todayRoutines" :key="item.id"><input type="checkbox" :checked="item.done" :aria-busy="routineStore.isBusy(item) ? 'true' : undefined" @click.prevent="toggleRoutine(item)" /><span :class="{ done: item.done }">{{ item.title }}</span><small>{{ item.time }} · {{ tr('{n}일 연속', { n: item.streak }) }}</small></label>
           <p v-if="!todayRoutines.length" class="empty-state">{{ tr('오늘 예정된 루틴이 없어요. \'전체 보기\'에서 루틴을 만들거나 쉬는 날을 확인해 보세요.') }}</p>
         </template>
