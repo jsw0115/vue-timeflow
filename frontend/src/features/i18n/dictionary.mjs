@@ -3683,6 +3683,19 @@ export const EN = {
   "공개 링크에 포함한 파일은 이 항목을 담은 링크를 연 사람이 내려받을 수 있어요(비밀번호 링크는 비밀번호를 넣은 뒤). 켜고 끄는 것은 이미 만든 링크에도 바로 적용돼요.": "Anyone who opens a link that includes this item can download the files you include in the public link (for a password link, after entering the password). Turning this on or off applies to links you already made right away.",
   "· {n}건": "· Entries: {n}",
   "· 수정": "· Edited",
+  // 메뉴 모델·더보기·숨긴 화면·찾을 수 없음(UI 개편 T4a)
+  "D-Day 관리": "Manage D-Days",
+  "중요한 날짜를 관리해요": "Manage important dates",
+  "표로 관리": "Manage as table",
+  "고정 항목": "Pinned",
+  "도움말·문의": "Help & contact",
+  "약관·정책": "Terms & policies",
+  "버전 {version}": "Version {version}",
+  "준비 중인 화면이에요. 여기서 바꾼 내용은 저장되지 않아요.": "This screen isn't ready yet. Changes here aren't saved.",
+  "돌아가기": "Go back",
+  "찾을 수 없음": "Not found",
+  "찾는 화면이 없어요.": "We couldn't find that screen.",
+  "오늘로 가기": "Go to Today",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

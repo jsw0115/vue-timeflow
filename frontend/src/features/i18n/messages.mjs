@@ -53,6 +53,7 @@ export const NAV_EN = {
   '/notifications': ['Notifications', 'Check invitations, approvals and system notices'],
   '/calendar': ['Calendar', 'Events, D-Days and records at a glance'],
   '/dday': ['D-Day', "Collect the moments you're waiting for"],
+  '/more': ['More', 'All other menus'],
   '/mentions': ['Mentions', 'Posts that mention you'],
   '/career': ['Career dashboard', 'Your goal, next deadlines and recent activity at a glance'],
   '/career/activities': ['Activity timeline', 'Keep work, study and project activities as career assets'],
@@ -68,7 +69,6 @@ export const NAV_EN = {
   '/work/wiki': ['Work wiki', 'Build up work knowledge as documents'],
   '/work/labor': ['Effort calculator', 'Calculate effort from people, period and allocation'],
   '/events': ['Events', 'Manage events at a glance'],
-  '/events/dday': ['Manage D-Days', 'Manage important dates'],
   '/events/templates': ['Event templates', 'Save events you use often'],
   '/tasks': ['Tasks', 'What to do today'],
   '/routines': ['Routines', 'Build small habits'],
@@ -102,7 +102,7 @@ export const NAV_EN = {
 }
 
 /** 환경설정 묶음 이름과 구역 id → [영어 이름, 영어 설명]. */
-export const SETTINGS_GROUPS_EN = { '내 계정': 'My account', '화면 · 작성': 'Display & writing', '알림 · 자동화': 'Notifications & automation', 데이터: 'Data', 도움: 'Help' }
+export const SETTINGS_GROUPS_EN = { 계정: 'Account', '화면과 테마': 'Display & theme', '알림과 연동': 'Notifications & connections', '데이터와 개인정보': 'Data & privacy' }
 export const SETTINGS_EN = {
   profile: ['Profile', 'Nickname, photo, password'],
   security: ['Security & account', 'Sign-in and account protection'],

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { GROUPS_EN, NAV_EN, SETTINGS_EN, SETTINGS_GROUPS_EN, SHELL } from '../src/features/i18n/messages.mjs'
 import { DEFAULT_LOCALE, LOCALES, cleanLocale, formatDate, formatWon, groupLabel, navName, navTitle, settingLabel, shellText } from '../src/features/i18n/locale.mjs'
 import { createLocaleAccount } from '../src/features/i18n/localeAccount.mjs'
+import { DESTINATIONS } from '../src/shell/destinations.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const router = read('src/router/index.js')
@@ -19,7 +20,9 @@ const hangul = /[가-힣]/
 test('메뉴·묶음·설정 구역의 영어가 모두 있고 한글이 섞이지 않는다', () => {
   assert.ok(navPaths.length > 40)
   assert.deepEqual(navPaths.filter((p) => !NAV_EN[p]), [])
-  assert.deepEqual(Object.keys(NAV_EN).filter((p) => !navPaths.includes(p)), [])
+  // 메뉴 묶음 밖 목적지(/more)도 이름표가 있다. 그 밖의 남는 이름표는 없다
+  assert.deepEqual(DESTINATIONS.map((d) => d.path).filter((p) => !NAV_EN[p] && !navPaths.includes(p)), [])
+  assert.deepEqual(Object.keys(NAV_EN).filter((p) => !navPaths.includes(p) && !DESTINATIONS.some((d) => d.path === p)), [])
   assert.deepEqual(navGroupLabels.filter((l) => !GROUPS_EN[l]), [])
   assert.deepEqual(settingIds.filter((id) => !SETTINGS_EN[id]), [])
   assert.deepEqual(settingGroups.filter((l) => !SETTINGS_GROUPS_EN[l]), [])

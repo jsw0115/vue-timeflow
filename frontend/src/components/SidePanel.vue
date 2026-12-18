@@ -35,8 +35,8 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
     <template v-if="sidePanel === 'chat'">
       <p class="form-note">{{ tr('대화와 멘션, 태그를 채팅 화면에서 함께 확인할 수 있어요.') }}</p>
       <button class="primary" @click="closePanel(); router.push('/chat')">{{ tr('채팅 열기') }}</button>
-      <button @click="closePanel(); router.push('/chat/mentions')">{{ tr('멘션함') }}</button>
-      <button @click="closePanel(); router.push('/chat/tags')">{{ tr('태그함') }}</button>
+      <button @click="closePanel(); router.push('/mentions')">{{ tr('멘션함') }}</button>
+      <button @click="closePanel(); router.push('/tags')">{{ tr('태그함') }}</button>
     </template>
 
     <!-- 알림 -->

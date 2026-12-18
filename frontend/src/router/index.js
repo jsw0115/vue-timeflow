@@ -1,4 +1,4 @@
-import { createRouter, createWebHistory, createWebHashHistory } from 'vue-router'
+import { createRouter, createWebHistory, createWebHashHistory, createMemoryHistory } from 'vue-router'
 import { plannerLanding } from '../store/plannerPreferences'
 
 // 메인
@@ -107,6 +107,8 @@ import LegalViewerView from '../views/legal/LegalViewerView.vue'
 import ScreenDirectory from '../views/ScreenDirectory.vue'
 import SettingsView from '../views/settings/SettingsView.vue'
 import ScreenDetail from '../views/ScreenDetail.vue'
+import MoreView from '../views/more/MoreView.vue'
+import NotFoundView from '../views/NotFoundView.vue'
 
 /**
  * navGroups: 사이드바에 섹션 헤더와 함께 그룹으로 렌더링되는 실제 내비게이션 트리.
@@ -157,7 +159,6 @@ export const navGroups = [
     label: '기록',
     items: [
       { path: '/events', name: '일정', icon: '◷', component: EventListView, title: '일정을 한눈에 관리해요' },
-      { path: '/events/dday', name: 'D-Day 관리', icon: '◆', component: DdayManageView, title: '중요한 날짜를 관리해요' },
       { path: '/events/templates', name: '일정 템플릿', icon: '▧', component: EventTemplatesView, title: '자주 쓰는 일정을 저장해요' },
       { path: '/tasks', name: '할 일', icon: '✓', component: TaskListView, title: '오늘 해야 할 일' },
       { path: '/routines', name: '루틴', icon: '↻', component: RoutineListView, title: '작은 반복을 쌓아가요' },
@@ -254,7 +255,7 @@ const bareRoutes = [
 /** 하위 호환: 기존에 flat `navItems`를 참조하던 코드를 위해 평탄화한 배열도 함께 내보낸다 */
 export const navItems = navGroups.flatMap((g) => g.items)
 
-const routes = [
+export const routes = [
   ...[
     ['/planner/daily', PlannerDailyView, '일간 플래너'], ['/planner/weekly', PlannerWeeklyView, '주간 플래너'],
     ['/planner/monthly', PlannerMonthlyView, '월간 플래너'], ['/planner/yearly', PlannerYearlyView, '연간 플래너'],
@@ -283,6 +284,13 @@ const routes = [
     name: '화면 상세',
     component: ScreenDetail,
     meta: { label: '전체 화면', title: '화면 상세', admin: true, adminRoles: [] },
+  },
+  // D-Day 표 보기·삭제. 메뉴에서는 빼고 /dday 화면 머리에서 연다(리다이렉트하지 않는다)
+  {
+    path: '/events/dday',
+    name: 'D-Day 관리',
+    component: DdayManageView,
+    meta: { label: 'D-Day 관리', title: '중요한 날짜를 관리해요' },
   },
   {
     path: '/dday/:id',
@@ -347,8 +355,10 @@ const routes = [
     component: JoinApprovalsView,
     meta: { label: '커뮤니티 승인함', title: '커뮤니티 가입 요청을 관리해요' },
   },
-  { path: '/chat/mentions', component: ChatInbox, meta: { label: 'Chat mentions' } },
-  { path: '/chat/tags', component: ChatInbox, meta: { label: 'Chat tags' } },
+  // 옛 채팅 멘션·태그 주소는 통합함으로 옮겼다. 쿼리(?tag= 등)는 그대로 넘긴다
+  { path: '/chat/mentions', redirect: to => ({ path: '/mentions', query: to.query }) },
+  { path: '/chat/tags', redirect: to => ({ path: '/tags', query: to.query }) },
+  { path: '/more', name: '더보기', component: MoreView },
   {
     path: '/chat/room',
     name: '채팅방',
@@ -374,9 +384,12 @@ const routes = [
     component: SettingsView,
     meta: { label: '환경설정', title: '환경설정' },
   },
+  // 어떤 경로에도 맞지 않으면 셸 안에서 '찾을 수 없음'을 보인다. 반드시 마지막에 둔다
+  { path: '/:pathMatch(.*)*', name: '찾을 수 없음', component: NotFoundView, meta: { bare: false } },
 ]
 
 export const router = createRouter({
-  history: import.meta.env.VITE_ROUTER_MODE === 'hash' ? createWebHashHistory() : createWebHistory(),
+  // Node(테스트의 SSR 불러오기)에는 window가 없어 메모리 기록을 쓴다
+  history: typeof window === 'undefined' ? createMemoryHistory() : import.meta.env.VITE_ROUTER_MODE === 'hash' ? createWebHashHistory() : createWebHistory(),
   routes,
 })

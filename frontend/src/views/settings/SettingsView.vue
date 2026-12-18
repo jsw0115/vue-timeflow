@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { SETTINGS_GROUPS, SETTINGS_SECTIONS } from '../../router/settingsSections'
+import { SETTINGS_SECTIONS, visibleSettingsGroups } from '../../router/settingsSections'
 import AppIcon from '../../components/icons/AppIcon.vue'
 import { SETTINGS_ICONS } from '../../components/icons/iconPaths.mjs'
 import { localeState } from '../../store/locale'
@@ -35,10 +35,12 @@ function select(section) {
 const query = ref('')
 const locale = computed(() => localeState.locale)
 const t = (key) => shellText(key, locale.value)
+// 숨긴 구역(구독·연동, D10)은 목록에 없고 주소로만 열린다
+const groups = visibleSettingsGroups()
 const filteredGroups = computed(() => {
   const k = query.value.trim()
-  if (!k) return SETTINGS_GROUPS
-  return SETTINGS_GROUPS.map((g) => ({
+  if (!k) return groups
+  return groups.map((g) => ({
     ...g,
     // 보이는 언어의 이름·설명과 한국어 원문 둘 다로 찾는다(PR-32)
     items: g.items.filter((i) => [i.label, i.desc ?? '', settingLabel(i, locale.value), settingDesc(i, locale.value)].some((text) => text.toLowerCase().includes(k.toLowerCase()))),
@@ -77,7 +79,7 @@ const noResult = computed(() => query.value.trim() && !filteredGroups.value.leng
     <!-- 760px 이하에서는 위 목록이 숨겨진다(styles.css). 좁은 화면에서도 다른 구역으로 갈 수 있게 선택 상자를 둔다 -->
     <label class="setting-mobile-pick" :lang="locale">{{ t('settingsSection') }}
       <select :value="activeId" @change="select(SETTINGS_SECTIONS.find((s) => s.id === $event.target.value))">
-        <optgroup v-for="g in SETTINGS_GROUPS" :key="g.label" :label="settingsGroupLabel(g.label, locale)">
+        <optgroup v-for="g in groups" :key="g.label" :label="settingsGroupLabel(g.label, locale)">
           <option v-for="item in g.items" :key="item.id" :value="item.id">{{ settingLabel(item, locale) }}</option>
         </optgroup>
       </select>

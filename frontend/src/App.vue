@@ -23,6 +23,7 @@ import './features/records/dayBoundary.mjs'
 import GlobalSearchModal from './components/GlobalSearchModal.vue'
 import ProfileModal from './components/ProfileModal.vue'
 import SidePanel from './components/SidePanel.vue'
+import HiddenScreenNotice from './shell/HiddenScreenNotice.vue'
 import FloatingChat from './features/chat/components/FloatingChat.vue'
 import PlannerViewSettings from './components/PlannerViewSettings.vue'
 import { togglePanel, unreadNotifications } from './store/people'
@@ -264,6 +265,8 @@ watch(() => route.path, () => { mobileNav.value = false })
       <p v-if="storageWarning" class="callout" role="alert">{{ storageWarning }}</p>
       <OutboxPanel />
       <PlannerViewSettings v-if="['/planner/daily', '/planner/weekly', '/planner/monthly', '/planner/yearly'].includes(route.path)" />
+      <!-- 메뉴에서 숨긴 화면(D6·D10)을 주소로 열면 화면은 그대로 열고 위에 안내를 둔다 -->
+      <HiddenScreenNotice :path="route.path" />
       <p v-if="route.path === '/chat'" class="callout" :lang="locale">{{ t('chatCallout') }}</p>
       <router-view v-else />
     </main>
