@@ -27,7 +27,6 @@ import { shortcutFor } from './shell/shortcuts.mjs'
 import { hasOpenOverlay } from './composables/useOverlayFocus.js'
 import { holdChatWhileSignedIn } from './features/chat/model/chatStore'
 import PlannerViewSettings from './components/PlannerViewSettings.vue'
-import TbConfirmHost from './design-system/components/TbConfirmHost.vue'
 import { session, sessionNotice } from './features/auth/session.js'
 import { apiRequest } from './features/auth/apiRequest.js'
 import { themeState, themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
@@ -170,6 +169,4 @@ onBeforeUnmount(() => {
     <LocalMigrationPrompt />
     <CommunityCreateModal v-if="communityComposer" @close="communityComposer = false" />
   </div>
-  <!-- tbConfirm() 확인 대화상자. 로그인 등 셸 밖 화면에서도 쓰도록 셸 바깥에 한 번 둔다 -->
-  <TbConfirmHost />
 </template>

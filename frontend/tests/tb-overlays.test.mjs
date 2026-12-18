@@ -8,6 +8,8 @@ import { startSsr, stopSsr, load, render, mount } from './helpers/ssr.mjs'
 
 const read = path => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
 const style = name => parse(read('design-system/components/' + name)).descriptor.styles.map(s => s.content).join('\n')
+// data-initial-focus를 단 요소들의 보이는 글자(태그·주석을 뺀 것). 같은 태그 안만 보므로 다른 버튼의 라벨이 섞이지 않는다
+const initialFocusLabels = h => [...h.matchAll(/<(\w+)\b[^>]*\sdata-initial-focus\b[^>]*>([\s\S]*?)<\/\1>/g)].map(m => m[2].replace(/<[^>]*>/g, '').trim())
 before(startSsr)
 after(stopSsr)
 
@@ -15,8 +17,9 @@ after(stopSsr)
 
 test('TbDialog destructive: alertdialog, 처음 포커스 취소', async () => {
   const h = await render('design-system/components/TbDialog.vue', { open: true, title: '삭제할까요?', confirmLabel: '삭제', tone: 'destructive' })
-  // TbButton은 라벨을 <span>·조각 주석 안에 그리므로 속성과 라벨 사이의 태그·주석은 건너뛴다(브리프 정규식은 라벨이 바로 붙는 경우만 맞았다)
-  assert.match(h, /role="alertdialog"/); assert.match(h, /aria-modal="true"/); assert.match(h, /data-initial-focus[^>]*>(?:<[^>]*>)*취소|>취소<[\s\S]*data-initial-focus/)
+  // 브리프 정규식의 둘째 갈래(>취소<…data-initial-focus)는 표시가 실행 버튼에 있어도 맞아서 뺐다. 표시는 하나뿐이고 그 요소의 라벨이 취소여야 한다
+  assert.match(h, /role="alertdialog"/); assert.match(h, /aria-modal="true"/); assert.deepEqual(initialFocusLabels(h), ['취소'])
+  assert.match(h, /<button[^>]*data-variant="secondary"[^>]*data-initial-focus/)
   assert.match(read('design-system/components/TbDialog.vue'), /useOverlayFocus\(/)
 })
 test('TbBottomSheet: dialog 역할, 높이는 --vh 대체와 @supports dvh', async () => {
@@ -28,7 +31,11 @@ test('tbConfirm은 확인 true, 취소 false로 끝나고 상태를 비운다', 
   const p = tbConfirm({ title: 'a', confirmLabel: '확인' }); assert.equal(confirmState.open, true); confirmState.resolve(true); assert.equal(await p, true); assert.equal(confirmState.open, false)
   const q = tbConfirm({ title: 'b', confirmLabel: '확인' }); confirmState.resolve(false); assert.equal(await q, false)
 })
-test('App.vue에 TbConfirmHost가 한 번', () => assert.equal((read('App.vue').match(/<TbConfirmHost/g) || []).length, 1))
+// 브리프는 App.vue였지만 관리자 화면(AdminApp)도 확인을 써야 해서 셸 선택기 RootApp.vue에 한 번 둔다
+test('RootApp.vue에 TbConfirmHost가 한 번(App.vue·AdminApp.vue에는 없음)', () => {
+  assert.equal((read('RootApp.vue').match(/<TbConfirmHost/g) || []).length, 1)
+  for (const file of ['App.vue', 'AdminApp.vue']) assert.equal((read(file).match(/TbConfirmHost/g) || []).length, 0, file)
+})
 
 // ── 브리프 밖 동작 검사 ──
 
@@ -43,7 +50,7 @@ test('TbDialog: 설명은 aria-describedby로 잇고, 없으면 달지 않는다
   assert.ok(desc); assert.match(h, new RegExp(`<p[^>]*id="${desc}"[^>]*>받는 사람에게 바로 보여요\\.</p>`))
   const label = h.match(/aria-labelledby="([^"]+)"/)?.[1]
   assert.match(h, new RegExp(`id="${label}"[^>]*>보낼까요\\?<`))
-  assert.match(h, /data-initial-focus[^>]*>(?:<[^>]*>)*보내기/); assert.equal((h.match(/data-initial-focus/g) || []).length, 1)
+  assert.deepEqual(initialFocusLabels(h), ['보내기']); assert.equal((h.match(/data-initial-focus/g) || []).length, 1)
   const plain = await render('design-system/components/TbDialog.vue', { open: true, title: '삭제할까요?', confirmLabel: '삭제', tone: 'destructive' })
   assert.doesNotMatch(plain, /aria-describedby/)
   assert.match(plain, /data-variant="destructive"[^>]*>(?:<[^>]*>)*삭제/)
@@ -84,6 +91,9 @@ test('TbBottomSheet: 제목이 첫 포커스(tabindex=-1)이고 손잡이는 장
   assert.match(h, new RegExp(`<h2[^>]*id="${label}"[^>]*>만들기</h2>`))
   assert.match(h, /<h2[^>]*tabindex="-1"[^>]*data-initial-focus|<h2[^>]*data-initial-focus[^>]*tabindex="-1"/)
   assert.match(h, /class="tb-sheet-handle"[^>]*aria-hidden="true"/)
+  // 닫을 수 없는 시트는 끌어 닫을 수 있을 것처럼 보이는 손잡이를 그리지 않는다. 손잡이는 포인터를 받지 않는다(끌기 없음)
+  assert.doesNotMatch(await render('design-system/components/TbBottomSheet.vue', { open: true, title: '만들기', dismissible: false }), /tb-sheet-handle/)
+  assert.match(style('TbBottomSheet.vue'), /\.tb-sheet-handle\s*\{[^}]*pointer-events:\s*none/)
   assert.doesNotMatch(await render('design-system/components/TbBottomSheet.vue', { open: false, title: '만들기' }), /role="dialog"/)
 })
 test('TbBottomSheet: dismissible이면 닫기 버튼·스크림·Esc가 close, 아니면 닫기 버튼이 없고 셋 다 무시', async () => {
@@ -139,7 +149,7 @@ test('tbConfirm: resolve는 한 번만 듣고, true가 아닌 값은 false다', 
   assert.equal(await p, false)
   assert.deepEqual({ ...confirmState }, { open: false, opts: null, resolve: null })
 })
-test('TbConfirmHost: confirmState를 TbDialog로 그리고 확인 true·취소(Esc·스크림 포함) false, 경로가 바뀌면 false', async () => {
+test('TbConfirmHost: confirmState를 TbDialog로 그리고 확인 true·취소(Esc, 기본 tone의 스크림 포함) false, 경로가 바뀌면 false', async () => {
   const src = read('design-system/components/TbConfirmHost.vue')
   assert.match(src, /@confirm="[^"]*resolve\?\.\(true\)/); assert.match(src, /@cancel="[^"]*resolve\?\.\(false\)/)
   // 열린 확인은 앞 화면의 일을 묻는 것이라 경로(path)가 바뀌면 false로 닫는다. 쿼리만 바뀌면 그대로 둔다
@@ -151,8 +161,59 @@ test('TbConfirmHost: confirmState를 TbDialog로 그리고 확인 true·취소(E
   confirmState.resolve(false); assert.equal(await p, false)
   assert.doesNotMatch(await render('design-system/components/TbConfirmHost.vue'), /role="(?:alert)?dialog"/)
 })
-test('App.vue: TbConfirmHost는 셸 밖(로그인 등 bare 화면 포함) 마지막에 한 번 둔다', () => {
-  const app = read('App.vue')
-  assert.match(app, /<\/div>\s*(?:<!--[^>]*-->\s*)?<TbConfirmHost \/>\s*<\/template>/)
-  assert.match(app, /import TbConfirmHost from '\.\/design-system\/components\/TbConfirmHost\.vue'/)
+test('RootApp.vue: TbConfirmHost는 관리자 v-if·사용자 v-else 바깥에 둔다', () => {
+  const root = read('RootApp.vue')
+  assert.match(root, /<AdminApp v-if="isAdmin" \/>\s*<App v-else \/>\s*(?:<!--[^>]*-->\s*)?<TbConfirmHost \/>\s*<\/template>/)
+  assert.match(root, /import TbConfirmHost from '\.\/design-system\/components\/TbConfirmHost\.vue'/)
+})
+// 실제 RootApp과 실제 경로표를 SSR로 그린다. 관리자(meta.admin)·셸 밖(bare)·사용자 화면 모두에서 열린 확인이 그려진다
+test('RootApp SSR: 관리자·bare·사용자 화면 모두 확인 대화상자를 그린다', async () => {
+  const { createSSRApp } = await import('vue')
+  const { renderToString } = await import('vue/server-renderer')
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  const { routes } = await load('router/index.js')
+  const RootApp = (await load('RootApp.vue')).default
+  const { tbConfirm, confirmState } = await load('design-system/components/tbConfirm.js')
+  for (const [url, admin, bare] of [['/admin/content', true, undefined], ['/legal', undefined, true], ['/', undefined, undefined]]) {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(url); await router.isReady()
+    assert.equal(router.currentRoute.value.meta.admin, admin, url); assert.equal(router.currentRoute.value.meta.bare, bare, url)
+    const p = tbConfirm({ title: `확인 ${url}`, confirmLabel: '실행' })
+    const ctx = {}
+    const h = (await renderToString(createSSRApp(RootApp).use(router), ctx)) + (ctx.teleports?.body ?? '')
+    assert.match(h, /role="dialog"/, url); assert.ok(h.includes(`확인 ${url}`), url)
+    confirmState.resolve(false); assert.equal(await p, false)
+  }
+})
+// 가짜 DOM이 없어, 아무것도 그리지 않는 렌더러로 호스트를 붙였다 뗀다. 확인을 연 뒤 다시 그리기 전에(같은 틱) 떼므로 TbDialog·document가 필요 없다
+async function hostRenderer() {
+  const { createRenderer, ssrContextKey } = await import('vue')
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  const node = () => ({})
+  const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {}, querySelector: () => null })
+  const Host = (await load('design-system/components/TbConfirmHost.vue')).default
+  return () => {
+    const app = createApp(Host).use(createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] }))
+    app.config.warnHandler = () => {} // SSR로 불러온 SFC에는 클라이언트 render가 없다는 경고뿐이다
+    app.provide(ssrContextKey, {}) // SSR로 컴파일한 setup이 모듈 기록용으로 SSR 문맥을 읽는다
+    app.mount({})
+    return app
+  }
+}
+// 회귀하면 Promise가 매달려 멈추므로 시간 제한을 둔다
+test('TbConfirmHost: 마지막 호스트가 떨어지면 열린 확인은 false로 끝나고 상태를 비운다. 다른 호스트가 남아 있으면 그대로 둔다', { timeout: 5000 }, async () => {
+  const mountHost = await hostRenderer()
+  const { tbConfirm, confirmState } = await load('design-system/components/tbConfirm.js')
+  const a = mountHost()
+  const p = tbConfirm({ title: 'a', confirmLabel: '확인' })
+  a.unmount()
+  assert.equal(await p, false); assert.deepEqual({ ...confirmState }, { open: false, opts: null, resolve: null })
+  // 새 호스트가 먼저 붙고 옛 호스트가 떨어지면(다시 그리기) 새 호스트가 이어 그린다
+  const old = mountHost(), next = mountHost()
+  const q = tbConfirm({ title: 'b', confirmLabel: '확인' })
+  old.unmount()
+  assert.equal(confirmState.open, true); assert.equal(confirmState.opts.title, 'b')
+  next.unmount()
+  assert.equal(await q, false); assert.equal(confirmState.open, false)
+  assert.match(read('design-system/components/TbConfirmHost.vue'), /onBeforeUnmount\(release\)/)
 })

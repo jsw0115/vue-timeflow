@@ -40,7 +40,8 @@ const clickScrim = (event) => {
   <Teleport v-if="open" to="body">
     <div class="tb-sheet-scrim" @pointerdown="pressScrim" @click="clickScrim">
       <div ref="box" class="tb-sheet" role="dialog" aria-modal="true" :aria-labelledby="titleId" :data-detent="detent">
-        <span class="tb-sheet-handle" aria-hidden="true"></span>
+        <!-- 손잡이는 장식이다(끌기 없음). 닫을 수 없는 시트는 끌어 닫을 수 있을 것처럼 보이지 않게 그리지 않는다 -->
+        <span v-if="dismissible" class="tb-sheet-handle" aria-hidden="true"></span>
         <div class="tb-sheet-head">
           <h2 :id="titleId" class="tb-sheet-title" tabindex="-1" data-initial-focus>{{ title }}</h2>
           <TbButton v-if="canResize" variant="ghost" class="tb-sheet-resize" @click="toggleDetent">{{ detent === 'large' ? tr('작게 보기') : tr('크게 보기') }}</TbButton>
@@ -98,6 +99,8 @@ const clickScrim = (event) => {
   margin: var(--sp-8) auto 0;
   border-radius: var(--r-full);
   background: var(--c-line-strong);
+  /* 끌 수 있는 손잡이처럼 보이지 않게 커서·포인터를 받지 않는다 */
+  pointer-events: none;
 }
 .tb-sheet-head {
   flex: none;

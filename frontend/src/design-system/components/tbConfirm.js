@@ -4,7 +4,7 @@ import { reactive } from 'vue'
 export const confirmState = reactive({ open: false, opts: null, resolve: null })
 
 /**
- * 확인을 누르면 true, 취소·Esc·스크림·경로 이동이면 false로 끝난다.
+ * 확인을 누르면 true, 취소·Esc·스크림(기본 tone만, 파괴적이면 스크림은 무시)·경로 이동·호스트가 사라지면 false로 끝난다.
  * 열려 있는 동안 다시 부르면 앞의 확인은 false로 끝내고 새 확인을 연다(두 번 누른 삭제가 두 번 묻거나 두 번 지우지 않게).
  */
 export function tbConfirm(opts) {
