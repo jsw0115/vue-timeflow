@@ -133,9 +133,11 @@ test('BUG-012 문장 속 RouterLink는 .inline-link로 accent 색을 쓰고, 화
 })
 
 test('BUG-013 사용자·관리자 화면 맨 앞에 본문 바로가기가 있고 본문으로 초점을 옮긴다', () => {
-  for (const file of ['App.vue', 'AdminApp.vue']) {
+  // 사용자 셸은 내비게이션(사이드바·레일·하단 탭)을 AppNav가 그린다(T4b). 관리자 창은 여전히 <aside>다
+  for (const [file, nav] of [['App.vue', '<AppNav'], ['AdminApp.vue', '<aside']]) {
     const source = read(file)
-    assert.ok(source.indexOf('class="skip-link"') < source.indexOf('<aside'), file)
+    assert.ok(source.indexOf(nav) > 0, file)
+    assert.ok(source.indexOf('class="skip-link"') < source.indexOf(nav), file)
     assert.match(source, /<main id="main-content" tabindex="-1"/, file)
     assert.match(source, /const skipToMain = \(\) => document\.getElementById\('main-content'\)\?\.focus\(\)/, file)
     assert.match(source, /href="#main-content"[^>]*@click\.prevent="skipToMain"/, file)

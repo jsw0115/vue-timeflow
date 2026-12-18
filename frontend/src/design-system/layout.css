@@ -1,0 +1,186 @@
+/* 앱 셸 배치: 창 크기 등급(600·840·1200, 최소폭 우선)별 1차 내비게이션과 상단 바, safe-area, --vh 높이 대체(DESIGN.md 5장 Window size classes·App shell, D13).
+   창 등급 경계 세 값은 이 파일에만 둔다. 이 파일은 styles.css보다 먼저 불러오므로 셸 규칙은 .app-shell로 시작해 옛 전역 규칙(nav·main·header)보다 구체적으로 쓴다.
+   관리자 창(AdminApp.vue, .admin-shell)은 옛 셸 규칙을 그대로 쓴다(D15). */
+
+/* ---------- 셸: compact는 위에서 아래로 [본문][하단 탭], medium 이상은 왼쪽부터 [레일·사이드바][본문] ---------- */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  /* iOS 14 대체: --vh는 shell/viewport.js가 정한다. 지원하는 브라우저는 아래 @supports 블록이 덮는다 */
+  height: calc(var(--vh, 1vh) * 100);
+  min-height: calc(var(--vh, 1vh) * 100);
+  overflow: hidden;
+  /* 노치·상태 바·가로 모드 카메라 쪽을 피한다. 아래쪽은 하단 탭이 맡는다 */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background: var(--c-canvas);
+}
+@supports (height: 100dvh) {
+  .app-shell { height: 100dvh; min-height: 100dvh; }
+}
+/* 본문은 남은 높이를 채우고 안에서 스크롤한다. 하단 탭은 흐름 안 형제라 본문 끝을 가리지 않는다 */
+.app-shell > main { flex: 1; height: auto; min-height: 0; }
+
+/* ---------- 하단 탭(compact) ---------- */
+.app-tabbar {
+  order: 1;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
+  min-height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  margin: 0;
+  padding: 0 0 env(safe-area-inset-bottom);
+  overflow: visible;
+  background: var(--c-surface);
+  border-top: 1px solid var(--c-line);
+}
+.tab-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  min-height: var(--tabbar-h);
+  color: var(--c-muted);
+  font-size: var(--t-caption-size);
+  line-height: var(--t-caption-line);
+  font-weight: 500;
+  text-decoration: none;
+}
+/* 현재 위치는 색만이 아니라 위 막대·굵기·aria-current로 알린다 */
+.tab-item[aria-current="page"] { color: var(--c-ink); font-weight: 600; }
+.tab-item[aria-current="page"]::before { content: ''; position: absolute; top: 0; left: 28%; right: 28%; height: var(--sp-2); background: var(--c-ink); }
+.tab-item:focus-visible, .rail-item:focus-visible { outline-offset: calc(var(--sp-4) * -1); }
+/* 옛 전역 nav span 규칙(18px 아이콘 칸)이 라벨을 줄이지 않게 한다 */
+.app-tabbar .dest-label, .app-rail .dest-label { width: auto; max-width: 100%; font-size: inherit; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- 레일(medium·expanded)과 사이드바(large)는 compact에서 숨긴다. 같은 목적지가 하단 탭에 있다 ---------- */
+.app-rail { display: none; }
+.app-shell .sidebar { display: none; }
+
+/* ---------- 상단 바: compact는 [제목][검색·알림·만들기] 한 줄, 화면 대표 행동은 다음 줄 ---------- */
+.app-shell .app-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--sp-12);
+  margin: 0 0 var(--sp-24);
+}
+.app-shell .app-header > .page-heading { min-width: 0; }
+.app-shell .app-header > .actions { grid-column: 2; grid-row: 1; display: flex; flex: none; align-items: center; gap: var(--sp-4); margin: 0; }
+.app-shell .app-header > .page-actions { display: none; }
+.app-shell .app-header > .page-actions.filled { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); grid-column: 1 / -1; }
+.app-shell .app-header .actions .icon { width: var(--hit-min); height: var(--hit-min); border-color: transparent; background: transparent; }
+.app-shell .app-header .header-search-label { display: none; }
+/* 프로필은 compact에서 더보기 맨 위 계정 행으로 옮긴다(IA 2-5절). 환경설정·관리자 콘솔도 더보기에 있다 */
+.app-shell .profile-menu { display: none; position: relative; }
+.app-shell .profile-button i { display: grid; place-items: center; width: var(--sp-32); height: var(--sp-32); border-radius: var(--r-full); background: var(--c-surface-sunken); border: 1px solid var(--c-line-strong); font-style: normal; font-size: var(--t-caption-size); font-weight: 600; color: var(--c-ink); }
+.app-shell .profile-menu-list {
+  position: absolute;
+  top: calc(100% + var(--sp-4));
+  right: 0;
+  z-index: var(--z-popover);
+  display: grid;
+  min-width: calc(var(--sp-64) * 4);
+  padding: var(--sp-4);
+  background: var(--c-surface-raised);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-10);
+  box-shadow: var(--shadow-overlay);
+}
+.app-shell .profile-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  width: 100%;
+  min-height: var(--hit-min);
+  padding: var(--sp-4) var(--sp-12);
+  border-radius: var(--r-6);
+  color: var(--c-ink);
+  font-size: var(--t-label-size);
+  text-align: left;
+  text-decoration: none;
+}
+.app-shell .profile-menu-item:hover { background: var(--c-surface-sunken); }
+.app-shell .profile-menu-item > span { flex: 1; min-width: 0; }
+.app-shell .profile-menu-item b, .app-shell .profile-menu-item small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell .profile-menu-item small { color: var(--c-muted); font-size: var(--t-caption-size); }
+
+/* ---------- medium(600–839): 레일 72px ---------- */
+@media (min-width: 600px) {
+  .app-shell { flex-direction: row; padding-bottom: env(safe-area-inset-bottom); }
+  .app-tabbar { display: none; }
+  .app-rail {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-12);
+    width: var(--rail-w);
+    min-height: 0;
+    margin: 0;
+    padding: var(--sp-16) 0;
+    overflow-y: auto;
+    background: var(--c-surface-sunken);
+    border-right: 1px solid var(--c-line);
+  }
+  .rail-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-4);
+    width: calc(var(--rail-w) - var(--sp-8));
+    min-height: var(--tabbar-h);
+    color: var(--c-muted);
+    font-size: var(--t-caption-size);
+    line-height: var(--t-caption-line);
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .rail-item .rail-pill { display: grid; place-items: center; width: calc(var(--sp-48) + var(--sp-8)); height: var(--sp-32); border-radius: var(--r-full); }
+  .rail-item[aria-current="page"] { color: var(--c-ink); font-weight: 600; }
+  .rail-item[aria-current="page"] .rail-pill { background: var(--c-surface); box-shadow: inset 0 0 0 1px var(--c-line-strong); }
+  .app-shell .app-header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-16); }
+  .app-shell .app-header > .page-heading { flex: 1 1 auto; }
+  .app-shell .app-header > .page-actions.filled { flex: none; }
+  .app-shell .profile-menu { display: block; }
+}
+
+/* ---------- expanded(840–1199): 검색은 입력 칸 모양 버튼(IA 2-2절) ---------- */
+@media (min-width: 840px) {
+  .app-shell .app-header .actions .header-search {
+    display: inline-flex;
+    align-items: center;
+    width: auto;
+    gap: var(--sp-8);
+    padding: 0 var(--sp-16) 0 var(--sp-12);
+    border: 1px solid var(--c-line-strong);
+    border-radius: var(--r-6);
+    background: var(--c-surface);
+    color: var(--c-muted);
+    font-size: var(--t-label-size);
+  }
+  .app-shell .app-header .header-search-label { display: inline; }
+}
+
+/* ---------- large(≥1200): 고정 사이드바 240px ---------- */
+@media (min-width: 1200px) {
+  .app-rail { display: none; }
+  .app-shell .sidebar {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: var(--sidebar-w);
+    height: auto;
+    min-height: 0;
+    padding: var(--sp-20) var(--sp-12) var(--sp-12);
+    background: var(--c-surface-sunken);
+    border-right: 1px solid var(--c-line);
+  }
+  .app-shell .sidebar .nav-link { color: var(--c-ink-2); text-decoration: none; }
+  /* 현재 위치: surface 배경 + 왼쪽 2px ink 막대 + 굵기 600(signal은 쓰지 않는다) */
+  .app-shell .sidebar .nav-link[aria-current="page"] { background: var(--c-surface); color: var(--c-ink); font-weight: 600; box-shadow: inset var(--sp-2) 0 0 var(--c-ink); }
+  .app-shell .sidebar .nav-link[aria-current="page"] .nav-icon { color: var(--c-ink); }
+}

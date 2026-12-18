@@ -116,7 +116,7 @@ test('계정 값은 믿지 않고 정리하며, 저장은 읽어서 합친 뒤 v
   assert.match(startErrorText(new Error('x')), /이 브라우저에는 바뀐 값이 남아 있어요/)
 })
 
-test('온보딩·환경설정은 같은 유형 고르기를 쓰고, 사이드바 모든 메뉴 버튼은 펼침 상태를 알리며 준비 중·연결 전을 글자로 보인다', () => {
+test('온보딩·환경설정은 같은 유형 고르기를 쓰고, 사이드바 모든 메뉴 버튼은 펼침 상태를 알리며 숨긴 화면과 준비 중 배지는 넣지 않는다', () => {
   assert.match(read('views/auth/OnboardingView.vue'), /<PersonaPicker v-model="persona" \/>/)
   const env = read('views/settings/SettingsEnvView.vue')
   assert.match(env, /<PersonaPicker v-model="personaChoice" \/>/)
@@ -125,10 +125,13 @@ test('온보딩·환경설정은 같은 유형 고르기를 쓰고, 사이드바
   assert.match(picker, /type="radio"/)
   assert.match(picker, /tr\('선택됨'\)/)
   assert.match(picker, /지우는 기록은 없어요/)
-  const app = read('App.vue')
+  // 사이드바는 shell/AppNav.vue에 있다(T4b)
+  const app = read('shell/AppNav.vue')
   assert.match(app, /class="nav-all" :aria-expanded="allMenusOpen" aria-controls="nav-all-groups"/)
   assert.match(app, /<div v-if="allMenusOpen" id="nav-all-groups"/)
-  assert.match(app, /class="nav-status">\{\{ t\(menuStatus\(item\.path\) === 'demo' \? 'menuDemo' : 'menuOffline'\) \}\}/)
-  // 유형을 고르지 않았으면 예전처럼 모든 묶음이 보인다
-  assert.match(app, /const allMenusOpen = computed\(\(\) => !persona\.value \|\|/)
+  // 준비 중·연결 전 화면은 메뉴에서 숨기고(D6·D10) '준비 중'·'연결 전' 배지(nav-status)도 없앤다
+  assert.match(app, /const menuGroups = visibleMenuGroups\(navGroups\)/)
+  assert.doesNotMatch(app, /nav-status|menuStatus|MENU_STATUS/)
+  // '모든 메뉴'는 유형과 상관없이 처음에 접혀 있다(첫 방문 항목 12개 이하, R-IA-1). 항상 펼치기·직접 펼침·지금 화면이 메뉴 밖일 때만 펼친다
+  assert.match(app, /const allMenusOpen = computed\(\(\) => personaStart\.expandAll \|\| allMenusManual\.value \|\| outsideMyMenu\.value\)/)
 })

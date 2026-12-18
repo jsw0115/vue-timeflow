@@ -69,11 +69,14 @@ test('표시 언어 저장은 general 구역의 다른 값을 지우지 않고 v
 })
 
 test('앱 셸은 문구를 언어별로 고르고, 바뀐 부분에만 lang을 붙이며, 문서 기본 언어는 한국어로 둔다', () => {
-  const app = read('src/App.vue')
-  for (const old of ['>새 글 작성<', '>환경설정<', '<b>하루 모드</b>', '>즐겨찾기<router-link', 'aria-label="통합 검색"', '<b>로그인</b>']) assert.ok(!app.includes(old), old)
-  assert.match(app, /<aside id="app-sidebar" ref="sidebarEl" class="sidebar" :class="\{ open: mobileNav \}" :lang="locale">/)
-  assert.match(app, /<div class="page-heading" :lang="headingLang">/)
-  assert.match(app, /\{\{ navName\(item, locale\) \}\}/)
+  // 셸 문구는 App.vue와 상단 바(AppHeader)·내비게이션(AppNav)에 나뉘어 있다(T4b). 셋 모두 한국어 고정 문구를 쓰지 않는다
+  const [app, header, nav] = ['src/App.vue', 'src/shell/AppHeader.vue', 'src/shell/AppNav.vue'].map(read)
+  for (const [file, source] of [['App.vue', app], ['AppHeader.vue', header], ['AppNav.vue', nav]]) {
+    for (const old of ['>새 글 작성<', '>환경설정<', '<b>하루 모드</b>', '>즐겨찾기<router-link', 'aria-label="통합 검색"', '<b>로그인</b>']) assert.ok(!source.includes(old), `${file}: ${old}`)
+  }
+  assert.match(nav, /<aside class="sidebar" :lang="locale">/)
+  assert.match(header, /<div class="page-heading" :lang="headingLang">/)
+  assert.match(nav, /\{\{ navName\(item, locale\) \}\}/)
   assert.match(read('index.html'), /<html lang="ko">/)
   const env = read('src/views/settings/SettingsEnvView.vue')
   // PR-32 12단계: 본문 번역 범위가 넓어져 안내를 바꿨다

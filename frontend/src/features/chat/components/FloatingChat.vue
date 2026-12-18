@@ -57,8 +57,9 @@ watch(() => [route.path, route.query.room], async ([path, room]) => {
   if (typeof room === 'string') await selectRoom(room)
   panel.value?.focus()
 }, { immediate: true })
-function resize() { viewport.value = { width: window.innerWidth, height: window.innerHeight } }
-onMounted(() => window.addEventListener('resize', resize))
+// 하단 탭(compact, T4b)이 보이면 그 위에서만 움직여 '더보기' 탭을 가리지 않는다. 이 버튼은 T4c에서 없어진다
+function resize() { viewport.value = { width: window.innerWidth, height: window.innerHeight - (document.querySelector('.app-tabbar')?.offsetHeight ?? 0) } }
+onMounted(() => { resize(); window.addEventListener('resize', resize) })
 onBeforeUnmount(() => window.removeEventListener('resize', resize))
 </script>
 

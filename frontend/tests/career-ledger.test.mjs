@@ -139,7 +139,8 @@ test('사이드바는 커리어를 메인 다음 묶음으로 두고 기존 경�
   const groups = [...router.slice(0, router.indexOf('export const adminGroups')).matchAll(/label: '([^']+)'/g)].map((match) => match[1])
   assert.deepEqual(groups, ['메인', '커리어', '플래너', '업무·프로젝트', '기록', '인사이트', '소셜'])
   for (const path of ['/career', '/career/activities', '/career/applications', '/work/career', '/work/wbs', '/work/wiki', '/work']) assert.match(router, new RegExp(`path: '${path}'`))
-  const app = read('frontend/src/App.vue')
+  // 관리자 콘솔 버튼은 상단 바 프로필 메뉴에 있다(T4b, shell/AppHeader.vue)
+  const app = read('frontend/src/shell/AppHeader.vue')
   assert.match(app, /v-if="canOpenAdmin"[^>]*openAdmin\('\/admin'\)/)
   // 버튼은 서버가 DB에서 읽은 내 역할(/api/auth/me)로 정한다(IMP-021). 콘솔은 들어갈 때 관리자 지표 API로 다시 확인한다
   assert.match(app, /const canOpenAdmin = computed\(\(\) => adminButton\.visible\)/)

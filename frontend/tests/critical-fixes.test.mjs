@@ -33,16 +33,11 @@ test('C1 같은 패턴: 상세 되돌아가기·D-Day 카드·약관 행·다이
 })
 test('C2 좁은 화면에서도 검색 버튼은 숨기지 않는다', () => {
   assert.doesNotMatch(css, /\.actions \.icon\{display:none\}/)
-  assert.match(read('App.vue'), /class="icon header-search"/)
+  // 상단 바는 shell/AppHeader.vue에 있다(T4b). 검색 버튼을 숨기는 창 크기 규칙이 없는지는 shell-layout 테스트(layout.css)가 함께 본다
+  assert.match(read('shell/AppHeader.vue'), /class="icon header-search"/)
 })
-test('C3 메뉴 버튼은 aria-expanded·aria-controls, 사이드바는 닫히면 탭 순서에서 빠진다', () => {
-  const app = read('App.vue')
-  assert.match(app, /:aria-expanded="mobileNav \? 'true' : 'false'"/)
-  assert.match(app, /aria-controls="app-sidebar"/)
-  assert.match(app, /<aside id="app-sidebar"/)
-  assert.match(app, /useOverlayFocus\(mobileNav,/)
-  assert.match(mediaBlock(css, 'max-width:760px'), /\.sidebar:not\(\.open\)\{visibility:hidden/)
-})
+// C3(모바일 드로어의 aria-expanded·포커스 가두기)는 T4b에서 드로어·햄버거가 없어져 지웠다.
+// 그 자리는 shell-layout.test.mjs '내비게이션' 검사(탭 바·레일이 드로어 없이 목적지 5개를 보인다)와 'App.vue에 드로어·햄버거·@ 버튼이 없다'가 맡는다.
 test('C4 좁은 화면이 내용을 display:none으로 숨기지 않는다(D-Day 마지막 카드, 다이어리 플래너 삽입)', () => {
   assert.doesNotMatch(mediaBlock(css, 'max-width:760px'), /\.metrics article:last-child\{display:none\}|\.routine\{display:none\}/)
   assert.doesNotMatch(mediaBlock(css, 'max-width:1150px'), /\.dday\{display:none\}/)
