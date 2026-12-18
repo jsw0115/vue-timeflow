@@ -302,7 +302,7 @@ watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id,
       <div v-else-if="eventMode === 'server' && eventStore.state.error && !eventStore.state.loaded" class="empty-state" role="status"><p>{{ tr('일정을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="eventStore.reload()">{{ tr('다시 시도') }}</button></div>
       <p v-else-if="!visibleEvents.length" class="empty-state" role="status">{{ tr('조건에 맞는 일정이 없어요. 검색어나 필터를 바꾸거나 \'+ 새 일정\'으로 추가해 보세요.') }}</p>
     </section>
-    <aside class="card detail">
+    <aside class="card detail" v-if="active">
       <h3>{{ active?.title }}</h3>
       <p>{{ active?.startDate }} {{ active?.startTime }}<br />~ {{ active?.endDate }} {{ active?.endTime }}</p><RichText :text="active?.body ?? ''" />
       <label>{{ tr('카테고리') }}</label>

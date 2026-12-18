@@ -51,6 +51,33 @@ test('C4 좁은 화면이 내용을 display:none으로 숨기지 않는다(D-Day
   assert.doesNotMatch(mid, /\.dday\{display:none\}/)
   assert.doesNotMatch(mid, /\.calendar\{display:none\}|,\.calendar\{display:none\}/)
 })
+// 폭 문자열만 보면 760→839.98 같은 교체가 숨는 구간을 넓혀도 통과한다. 두 블록이 숨기는 선택자 전체를 허용 목록으로 고정한다
+function hiddenAt(query) {
+  const out = []
+  for (const file of ['styles.css', 'interaction.css', 'typography.css']) {
+    postcss.parse(read(file)).walkAtRules('media', at => {
+      if (at.params.replace(/\s/g, '') !== `(${query})`) return
+      at.walkDecls('display', d => { if (d.value.trim() === 'none') out.push(d.parent.selector) })
+    })
+  }
+  return out.sort()
+}
+test('C4 좁은 화면 블록의 display:none은 대체 표시가 있는 것만(갓생 총점·곁 상세 패널을 숨기지 않는다)', () => {
+  // .setting-menu는 같은 폭에서 관리자 정책 화면의 구획 선택(.policy-pick)으로 바뀐다(아래 검사)
+  assert.deepEqual(hiddenAt('max-width:839.98px'), ['.setting-menu'])
+  assert.deepEqual(hiddenAt('max-width:1199.98px'), [])
+})
+test('관리자 정책 화면: 구획 메뉴가 숨는 폭과 구획 선택이 보이는 폭이 같다(둘 중 하나만 보인다)', () => {
+  const admin = read('views/admin/AdminSettingsView.vue')
+  assert.match(admin, /\.policy-pick \{ display: none; \}/)
+  assert.match(admin, /@media \(max-width: 839\.98px\) \{ \.policy-pick \{ display: grid;/)
+  assert.doesNotMatch(admin, /max-width: 760px/)
+  assert.ok(hiddenAt('max-width:839.98px').includes('.setting-menu'))
+})
+test('좁은 화면에서 쌓이는 곁 상세 패널은 고른 항목이 있을 때만 그린다(빈 카드 없음)', () => {
+  assert.match(read('views/events/EventListView.vue'), /<aside class="card detail" v-if="active">/)
+  assert.match(read('views/planner/PlannerTemplatesView.vue'), /<aside class="card detail" v-if="active">/)
+})
 test('C5 안 읽음은 점과 보이는 글자로도 구분한다', () => {
   assert.match(read('views/home/NotificationsView.vue'), /v-if="!n\.read"[^>]*class="unread-dot"[\s\S]*tr\('안 읽음'\)/)
   assert.doesNotMatch(read('features/inbox/views/UnifiedInbox.vue'), />N<\/span>/)

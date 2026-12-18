@@ -63,5 +63,6 @@ onMounted(load)
 .policy-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-xs) var(--space-lg); padding: var(--space-md) 0; border-bottom: 1px solid var(--color-hairline); }
 .policy-row dt { color: var(--color-foreground); font-weight: 600; }
 .policy-row dd { margin: 0; color: var(--color-foreground); }
-@media (max-width: 760px) { .policy-pick { display: grid; gap: var(--space-xs); } }
+/* 구획 메뉴(.setting-menu)는 styles.css의 839.98 블록에서 숨는다. 같은 폭에서 이 선택 상자를 보여 둘 중 하나만 보이게 한다 */
+@media (max-width: 839.98px) { .policy-pick { display: grid; gap: var(--space-xs); } }
 </style>
