@@ -129,11 +129,13 @@ test('로그인 안내·실패 문구는 그대로다(FAQ 자리 세 줄은 Task
 })
 
 // 브라우저 확인(Task 5)에서 영어 화면 390·320px에 세 열이 좁아 "Improvement"가 단어 중간에서 끊겼다.
-// scoped CSS는 SSR로 그릴 수 없어 소스로 본다: 세 열 덮어쓰기는 공용 .policy-row가 한 열로 접히는 760px 위에만 건다.
-test('유형 선택 세 열은 760px 이하에서 공용 한 열 규칙을 덮어쓰지 않는다', () => {
+// scoped CSS는 SSR로 그릴 수 없어 소스로 본다: 세 열 덮어쓰기는 공용 .policy-row가 한 열로 접히는 839.98px(T9 전 760px) 위에만 건다.
+test('유형 선택 세 열은 839.98px 이하에서 공용 한 열 규칙을 덮어쓰지 않는다', () => {
   const style = VIEW.slice(VIEW.indexOf('<style scoped>'))
   const threeCols = [...style.matchAll(/\.type-row\s*\{[^}]*grid-template-columns:\s*repeat\(3/g)]
   assert.equal(threeCols.length, 1)
   const before = style.slice(0, threeCols[0].index)
-  assert.match(before, /@media\s*\(min-width:\s*761px\)\s*\{[^}]*$/, '세 열 규칙이 min-width 761px 미디어 쿼리 안에 있어야 함')
+  assert.match(before, /@media\s*\(min-width:\s*840px\)\s*\{[^}]*$/, '세 열 규칙이 min-width 840px 미디어 쿼리 안에 있어야 함')
+  // 공용 한 열 규칙과 경계가 맞물린다(839.98 이하 한 열, 840 이상 세 열)
+  assert.match(readFileSync(new URL('../src/interaction.css', import.meta.url), 'utf8'), /@media\(max-width:839\.98px\) \{(?:(?!@media)[\s\S])*?\.policy-row, \.memo-grid \{ grid-template-columns: minmax\(0,1fr\); \}/)
 })

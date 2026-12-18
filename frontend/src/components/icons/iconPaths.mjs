@@ -57,6 +57,7 @@ export const ICONS = {
   link: ['M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
   database: ['e:12,6,7,2.5', 'M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6', 'M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5'],
   trash: ['M4.5 7h15', 'M9.5 7V4.5h5V7', 'M6.5 7l1 13h9l1-13'],
+  alert: ['c:12,12,8.5', 'M12 7.5v5.5', 'M12 16.5h.01'],
   help: ['c:12,12,8.5', 'M9.6 9.5a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2.2-2.5 3.8', 'M12 17h.01'],
   search: ['c:10.5,10.5,6', 'M15 15l5 5'],
   menu: ['M4 7h16', 'M4 12h16', 'M4 17h16'],
@@ -70,11 +71,17 @@ export const ICONS = {
   chevronLeft: ['M15 5l-7 7 7 7'],
   chevronRight: ['M9 5l7 7-7 7'],
   chevronDown: ['M6 9l6 6 6-6'],
+  // 상태 아이콘(DESIGN_SYSTEM 9-2). 오류는 기존 alert(원 + 느낌표)를 쓴다. 모양이 서로 달라 색 없이도 구분된다
+  info: ['c:12,12,8.5', 'M12 11v5.5', 'M12 7.5h.01'],
+  warning: ['M10.3 4.9 3.2 17.5a2 2 0 0 0 1.7 3h14.2a2 2 0 0 0 1.7-3L13.7 4.9a2 2 0 0 0-3.4 0z', 'M12 9.5v4.5', 'M12 17h.01'],
+  success: ['c:12,12,8.5', 'M8.5 12.2l2.5 2.5 4.5-5'],
+  cloudOff: ['M8 18.5h9a3.8 3.8 0 0 0 .7-7.5 5.7 5.7 0 0 0-10.9.6A3.5 3.5 0 0 0 8 18.5z', 'M4 4l16 16'],
+  device: ['r:7,3,10,18,2', 'M11 17.5h2'],
 }
 
 // 사이드바 경로 → 아이콘. 없는 경로는 라우터의 글자 아이콘을 그대로 쓴다.
 export const NAV_ICONS = {
-  '/': 'home', '/notifications': 'bell', '/calendar': 'calendar', '/dday': 'flag', '/mentions': 'at',
+  '/': 'home', '/more': 'menu', '/notifications': 'bell', '/calendar': 'calendar', '/dday': 'flag', '/mentions': 'at',
   '/career': 'briefcase', '/career/activities': 'pen', '/career/applications': 'mail',
   '/planner': 'timeline', '/planner/templates': 'layers', '/planner/canvas': 'board', '/focus': 'target', '/focus/together': 'users',
   '/events': 'clock', '/events/dday': 'flag', '/events/templates': 'layers', '/tasks': 'check', '/routines': 'repeat', '/routines/history': 'history',
@@ -86,12 +93,6 @@ export const NAV_ICONS = {
   '/sync': 'sync',
   '/admin': 'user', '/admin/cs': 'message', '/admin/billing': 'wallet', '/admin/moderation': 'ban', '/admin/content': 'grid', '/admin/notices': 'bell',
   '/admin/stats': 'bars', '/admin/logs': 'pulse', '/admin/audit': 'history', '/admin/settings': 'sliders', '/sitemap': 'grid',
-}
-
-// 환경설정 섹션 id → 아이콘
-export const SETTINGS_ICONS = {
-  profile: 'user', security: 'shield', billing: 'star', env: 'sliders', forms: 'pen', theme: 'droplet', widgets: 'grid',
-  notifications: 'bell', automation: 'zap', category: 'tag', integrations: 'link', data: 'database', trash: 'trash', support: 'help',
 }
 
 /** 도형 문자열을 SVG 요소 이름과 속성으로 바꾼다. */

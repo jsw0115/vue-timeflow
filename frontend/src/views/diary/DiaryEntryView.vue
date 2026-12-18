@@ -190,7 +190,7 @@ function linkPlannerItem(title) {
 
       <label style="display: block; font-size: 0.8125rem; font-weight: 600; margin-top: 15px">{{ tr('태그') }}</label>
       <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px">
-        <span class="tag" v-for="t in tags" :key="t">#{{ t }} <a style="cursor: pointer; font-weight: 600" @click="removeTag(t)">×</a></span>
+        <span class="tag" v-for="t in tags" :key="t">#{{ t }} <button type="button" class="tag-remove" :aria-label="tr('#{name} 태그 빼기', { name: t })" @click="removeTag(t)">×</button></span>
         <input v-model="tagInput" :aria-label="tr('태그 추가')" @keydown.enter.prevent="addTag" :placeholder="tr('태그 입력 후 Enter')" style="border: 1px solid var(--color-hairline); border-radius: var(--radius-sm); padding: 4px 8px; width: 140px; background: var(--color-card)" />
       </div>
       <DayRecords :date="entryDate" />
@@ -203,9 +203,9 @@ function linkPlannerItem(title) {
       </div>
       <h3>{{ tr('오늘의 플래너 항목') }} <span class="badge new">{{ tr('보충 반영 · DIARY-001-F04') }}</span></h3>
       <p style="margin-bottom: 6px">{{ tr('항목을 클릭하면 일기에 참조로 삽입돼요') }}</p>
-      <div class="event" v-for="e in events" :key="e.title" style="cursor: pointer" @click="linkPlannerItem(e.title)">
+      <button type="button" class="event" v-for="e in events" :key="e.title" @click="linkPlannerItem(e.title)">
         <time>{{ e.time }}</time><i></i><span><b>{{ e.title }}</b><small>{{ e.tag }}</small></span>
-      </div>
+      </button>
       <h3>{{ tr('이번 주 요약') }} <small class="sample-label">{{ tr('예시') }}</small></h3>
       <p>{{ tr('기분 좋은 날이 4일, 평온한 날이 2일이었어요. ‘팀 회의’ 키워드가 가장 자주 등장했어요.') }}</p>
     </aside>

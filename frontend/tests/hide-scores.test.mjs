@@ -11,12 +11,15 @@ test('점수 숨기기 값은 true일 때만 켜지고 기본은 꺼짐이다', 
   assert.match(store, /hideScores: false \}\)/)
 })
 
-test('홈과 통계 보드는 보이는 목록에서만 갓생 점수를 빼고 저장된 배치는 건드리지 않는다', () => {
-  for (const [file, list] of [['views/home/HomeView.vue', 'dashboardState.layout'], ['views/stats/StatsBoardView.vue', 'statsState.portlets']]) {
+test('통계 보드는 보이는 목록에서만 갓생 점수를 빼고 저장된 배치는 건드리지 않는다. 오늘 화면에는 갓생 점수 위젯이 없다', () => {
+  // 오늘 화면(T6)은 갓생 점수 위젯을 지웠다(DESIGN.md 5장: 집중 시간 입력이 시연 상수). 그래서 홈의 점수 숨기기 거르기 검사만 뺐다
+  for (const [file, list] of [['views/stats/StatsBoardView.vue', 'statsState.portlets']]) {
     const source = read(file)
     assert.match(source, new RegExp(list.replace('.', '\\.') + "\\.filter\\(\\([wp]\\) => [wp]\\.visible && !\\(appearance\\.hideScores && [wp]\\.id === 'godlifeScore'\\)\\)"), file)
-    assert.doesNotMatch(source, /hideScores[^\n]*(toggleVisible|splice|layout\s*=)/, file)
   }
+  for (const file of ['views/home/HomeView.vue', 'views/stats/StatsBoardView.vue']) assert.doesNotMatch(read(file), /hideScores[^\n]*(toggleVisible|splice|layout\s*=)/, file)
+  assert.doesNotMatch(read('views/home/HomeView.vue'), /godlifeScore|갓생 점수/)
+  assert.doesNotMatch(read('store/dashboard.js'), /godlifeScore:/)
 })
 
 test('갓생 리포트는 점수와 점수 구성만 감추고 다시 켜는 길을 보인다', () => {

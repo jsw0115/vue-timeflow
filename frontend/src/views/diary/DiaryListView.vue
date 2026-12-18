@@ -11,6 +11,7 @@ import { openPostComposer } from '../../store/appState'
 import { localDate } from '../../utils/postValidation.mjs'
 import RichText from '../../components/RichText.vue'
 import PageActions from '../../components/PageActions.vue'
+import RecordsNav from '../records/RecordsNav.vue'
 const router = useRouter()
 const route = useRoute()
 const month = ref(localDate().slice(0, 7))
@@ -24,6 +25,7 @@ const offset = computed(() => new Date(month.value + '-01T00:00:00').getDay())
 const dayEntries = day => visible.value.filter(d => Number(d.date.slice(-2)) === day)
 </script>
 <template>
+  <RecordsNav />
   <div class="page-tools">
     <label>{{ tr('기록 월') }}<input type="month" v-model="month" /></label><span></span>
     <button class="review" @click="view = view === '목록' ? '캘린더' : '목록'">{{ view === '목록' ? tr('캘린더 보기') : tr('목록 보기') }}</button>

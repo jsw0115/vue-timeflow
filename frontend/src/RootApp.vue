@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import App from './App.vue'
 import AdminApp from './AdminApp.vue'
+import TbConfirmHost from './design-system/components/TbConfirmHost.vue'
 
 /**
  * 최상위 셸 선택기.
@@ -16,4 +17,6 @@ const isAdmin = computed(() => route.meta?.admin === true)
 <template>
   <AdminApp v-if="isAdmin" />
   <App v-else />
+  <!-- tbConfirm() 확인 대화상자. 사용자·관리자·셸 밖(로그인 등) 모든 화면에서 쓰도록 셸 선택 바깥에 한 번 둔다 -->
+  <TbConfirmHost />
 </template>

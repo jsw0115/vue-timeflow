@@ -2,10 +2,10 @@
 import { nextTick, reactive, watch } from 'vue'
 import { session } from '../features/auth/session.js'
 import { apiRequest } from '../features/auth/apiRequest.js'
-import { MAX_FAVORITES, cleanFavorites } from '../features/nav/favorites.mjs'
+import { MAX_FAVORITES } from '../features/nav/favorites.mjs'
 import { cleanPersona, composeMenus, personaLayout, personaOf } from '../features/start/personas.mjs'
 import { cleanStart, createStartAccount, startErrorText } from '../features/start/startAccount.mjs'
-import { navFavorites, pinnableMenus } from './navFavorites.js'
+import { cleanMenuPaths, keepableMenus, navFavorites } from './navFavorites.js'
 import { WIDGET_CATALOG, dashboardState, readLayout, templateFor, writeLayout } from './dashboard.js'
 import { careerGoal, chooseCareerGoal } from './careerGoal.js'
 
@@ -36,7 +36,8 @@ export const personaStart = reactive({
 watch(() => [personaStart.persona, personaStart.expandAll], ([persona, expandAll]) => writeJson(KEY, { persona, expandAll }))
 
 const account = createStartAccount({ request: apiRequest })
-const validMenus = () => pinnableMenus().map((item) => item.path)
+// 숨긴 화면을 고정해 둔 값도 남긴다(한도 초과로 빠졌다고 알리지 않는다). 유형 메뉴에는 숨긴 화면이 없다
+const validMenus = () => keepableMenus().map((item) => item.path)
 let applying = false
 let loadedFor = null
 
@@ -86,7 +87,7 @@ watch(() => session.userId, async (id) => {
     if (saved.start) {
       personaStart.persona = saved.start.persona
       personaStart.expandAll = saved.start.expandAll
-      if (saved.start.menu) navFavorites.paths = cleanFavorites(saved.start.menu, validMenus(), MAX_FAVORITES)
+      if (saved.start.menu) navFavorites.paths = cleanMenuPaths(saved.start.menu)
     }
     if (saved.layout) writeLayout(withCatalog(saved.layout))
     await nextTick()
@@ -109,7 +110,7 @@ async function restore(snap) {
   applying = true
   personaStart.persona = cleanPersona(snap.persona)
   personaStart.expandAll = snap.expandAll === true
-  navFavorites.paths = cleanFavorites(snap.favorites, validMenus(), MAX_FAVORITES)
+  navFavorites.paths = cleanMenuPaths(snap.favorites)
   if (Array.isArray(snap.layout) && snap.layout.length) writeLayout(withCatalog(snap.layout))
   await nextTick()
   applying = false

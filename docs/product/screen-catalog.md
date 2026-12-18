@@ -16,6 +16,7 @@
 | 경로 | 표시 역할 | 컴포넌트 소스 | 확인할 경계 |
 | --- | --- | --- | --- |
 | `/` | 홈 | [HomeView](../../frontend/src/views/home/HomeView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
+| `/:pathMatch(.*)*` | 찾을 수 없음 | [NotFoundView](../../frontend/src/views/NotFoundView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/address` | 주소록 | [AddressBookView](../../frontend/src/views/address/AddressBookView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/address/profile` | 프로필 상세 | [ProfileCardView](../../frontend/src/views/address/ProfileCardView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/admin` | 사용자 관리 | [AdminUsersView](../../frontend/src/views/admin/AdminUsersView.vue) | 관리자 셸·서버 ADMIN·운영 프록시 확인 |
@@ -38,9 +39,7 @@
 | `/career/activities` | 활동 타임라인 | [CareerActivitiesView](../../frontend/src/views/career/CareerActivitiesView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/career/applications` | 취업·이직 지원 | [JobApplicationsView](../../frontend/src/views/career/JobApplicationsView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/chat` | 채팅 | [ChatListView](../../frontend/src/features/chat/views/ChatWorkspace.vue) | 인증 API·채팅 시연·개인 기록 출처 구분 |
-| `/chat/mentions` | 채팅 멘션 | [ChatInbox](../../frontend/src/features/inbox/views/UnifiedInbox.vue) | 인증 API·채팅 시연·개인 기록 출처 구분 |
 | `/chat/room` | 채팅방 | [ChatRoomView](../../frontend/src/views/chat/ChatRoomView.vue) | 인증 API·채팅 시연·개인 기록 출처 구분 |
-| `/chat/tags` | 채팅 태그 | [ChatInbox](../../frontend/src/features/inbox/views/UnifiedInbox.vue) | 인증 API·채팅 시연·개인 기록 출처 구분 |
 | `/community` | 커뮤니티 | [CommunityFeedView](../../frontend/src/views/community/CommunityFeedView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/community/approvals` | 커뮤니티 승인함 | [JoinApprovalsView](../../frontend/src/views/community/JoinApprovalsView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/community/board` | 커뮤니티 게시판 | [CommunityBoardView](../../frontend/src/views/community/CommunityBoardView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
@@ -66,6 +65,7 @@
 | `/memos` | 메모 | [MemoInboxView](../../frontend/src/views/memo/MemoInboxView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/mentions` | 멘션함 | [ChatInbox](../../frontend/src/features/inbox/views/UnifiedInbox.vue) | 인증 API·채팅 시연·개인 기록 출처 구분 |
 | `/money` | 머니로그 | [MoneyLogView](../../frontend/src/views/money/MoneyLogView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
+| `/more` | 더보기 | [MoreView](../../frontend/src/views/more/MoreView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/my-posts` | 내 글 | [MyPostsView](../../frontend/src/views/tags/MyPostsView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/notifications` | 알림 | [NotificationsView](../../frontend/src/views/home/NotificationsView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/p/:token` | 공개 포트폴리오 | [PublicPortfolioView](../../frontend/src/views/share/PublicPortfolioView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
@@ -99,7 +99,7 @@
 | `/system/permission` | 권한 요청 | [PermissionRequestView](../../frontend/src/views/system/PermissionRequestView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/tags` | 태그 모아보기 | [ChatInbox](../../frontend/src/features/inbox/views/UnifiedInbox.vue) | 인증 API·채팅 시연·개인 기록 출처 구분 |
 | `/tasks` | 할 일 | [TaskListView](../../frontend/src/views/tasks/TaskListView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
-| `/tasks/:id` | 할 일 상세 | [TaskDetailView](../../frontend/src/views/tasks/TaskDetailView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
+| `/tasks/:id` | 할 일 상세 | [TaskListView](../../frontend/src/views/tasks/TaskListView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/work` | 업무 리포트 | [WorkReportView](../../frontend/src/views/work/WorkReportView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/work/career` | 경력·포트폴리오 | [CareerDocsView](../../frontend/src/views/work/CareerDocsView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/work/history` | 업무 히스토리 | [WorkHistoryView](../../frontend/src/views/work/WorkHistoryView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |

@@ -3,6 +3,7 @@ import { tr, bodyLocale } from '../store/locale'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { SETTINGS_SECTIONS } from '../router/settingsSections'
+import { isHiddenPath } from '../features/start/personas.mjs'
 import { navName, navTitle, settingDesc, settingLabel } from '../features/i18n/locale.mjs'
 import { translate } from '../features/i18n/translate.mjs'
 import { posts } from '../store/tagging'
@@ -24,8 +25,8 @@ function menuEntry(route) {
 const shown = (entry, key) => (bodyLocale.value !== 'ko' && entry.en?.[key]) || (key === 'title' ? tr(entry.title) : entry[key])
 const entries = computed(() => [
   // 메뉴·설정은 영어 이름(keywords)으로도 찾고, 영어 화면에서는 영어 이름(en)을 보인다. 사용자가 쓴 글은 원문으로만 찾는다
-  ...SETTINGS_SECTIONS.map(section => ({ id: 'setting:' + section.id, kind: '메뉴·설정', title: section.label, body: section.desc, meta: '환경설정', path: '/settings/' + section.id, en: { title: settingLabel(section, 'en'), body: settingDesc(section, 'en') }, keywords: [settingLabel(section, 'en'), settingDesc(section, 'en'), 'Settings'] })),
-  ...router.getRoutes().filter(route => !route.path.includes(':') && !route.meta.admin && !route.meta.bare && (route.meta.label || route.meta.title)).map(route => menuEntry(route)),
+  ...SETTINGS_SECTIONS.filter(section => !section.hidden).map(section => ({ id: 'setting:' + section.id, kind: '메뉴·설정', title: section.label, body: section.desc, meta: '환경설정', path: '/settings/' + section.id, en: { title: settingLabel(section, 'en'), body: settingDesc(section, 'en') }, keywords: [settingLabel(section, 'en'), settingDesc(section, 'en'), 'Settings'] })),
+  ...router.getRoutes().filter(route => !route.path.includes(':') && !isHiddenPath(route.path) && !route.meta.admin && !route.meta.bare && (route.meta.label || route.meta.title)).map(route => menuEntry(route)),
   ...posts.value.map(post => ({ id: 'post:' + post.id, kind: post.kind, title: post.title, body: post.body, meta: [post.kind, post.author, post.at].filter(Boolean).join(' · '), path: post.link })),
   ...wiki.docs.map(doc => ({ id: 'wiki:' + doc.id, kind: '업무 위키', title: doc.title, body: doc.body, meta: doc.space, path: '/work/wiki?id=' + doc.id })),
 ])

@@ -1,8 +1,7 @@
 <script setup>
-import { computed, provide, ref, watch, watchEffect } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { navGroups } from './router'
-import { isGroupCollapsed, setGroupCollapsed } from './store/navCollapse'
 import { localeState, setBodyLocale, tr } from './store/locale'
 import { formatDate, groupLabel, navName, navTitle, shellText } from './features/i18n/locale.mjs'
 import { documentLang } from './features/i18n/translatedRoutes.mjs'
@@ -15,34 +14,38 @@ import './store/postIndex'
 import { storageWarning } from './store/localCollection'
 import { communityComposer } from './store/communities'
 import CommunityCreateModal from './components/CommunityCreateModal.vue'
-import { favoriteMenus, initNavFavorites } from './store/navFavorites'
-import { personaStart } from './store/personaStart'
-import { MENU_STATUS, personaOf } from './features/start/personas.mjs'
+import { initNavFavorites } from './store/navFavorites'
 // 계정의 하루 시작 시각을 로그인하면 바로 불러온다(불러오는 일은 모듈이 맡는다)
 import './features/records/dayBoundary.mjs'
 import GlobalSearchModal from './components/GlobalSearchModal.vue'
 import ProfileModal from './components/ProfileModal.vue'
 import SidePanel from './components/SidePanel.vue'
-import FloatingChat from './features/chat/components/FloatingChat.vue'
+import HiddenScreenNotice from './shell/HiddenScreenNotice.vue'
+import AppHeader from './shell/AppHeader.vue'
+import AppNav from './shell/AppNav.vue'
+import { shortcutFor } from './shell/shortcuts.mjs'
+import { hasOpenOverlay } from './composables/useOverlayFocus.js'
+import { holdChatWhileSignedIn } from './features/chat/model/chatStore'
 import PlannerViewSettings from './components/PlannerViewSettings.vue'
-import { togglePanel, unreadNotifications } from './store/people'
-import { hasUnreadMentions } from './features/chat/model/chatStore'
-import BrandMark from './components/brand/BrandMark.vue'
-import AppIcon from './components/icons/AppIcon.vue'
-import { NAV_ICONS } from './components/icons/iconPaths.mjs'
 import { session, sessionNotice } from './features/auth/session.js'
 import { apiRequest } from './features/auth/apiRequest.js'
-import { themeState, THEMES, ACCENTS } from './store/theme'
+import { themeState, themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
 import { createThemeAccount, sameTheme } from './features/settings/themeAccount.mjs'
-import { unreadMentions as unreadPostMentions } from './store/tagging'
-import { adminButton, refreshAdminButton } from './features/admin/admin.js'
+import { refreshAdminButton } from './features/admin/admin.js'
+import { useRecording } from './features/recording/useRecording.js'
+import { recordingSeconds } from './features/recording/recordingClient.mjs'
+import { clockText } from './features/recording/timer.mjs'
+import { formatMinutes } from './features/stats/statsClient.mjs'
+import TbBottomSheet from './design-system/components/TbBottomSheet.vue'
+import TbButton from './design-system/components/TbButton.vue'
+import TbRecordingBar from './design-system/components/TbRecordingBar.vue'
+import { tbConfirm } from './design-system/components/tbConfirm.js'
 
 const route = useRoute()
 const router = useRouter()
-const mobileNav = ref(false)
 const isBare = computed(() => route.meta?.bare === true)
 const isChat = computed(() => route.path === '/chat' || route.path.startsWith('/chat/') || ['/mentions', '/tags'].includes(route.path))
-// 화면 대표 행동 자리(components/PageActions.vue). 헤더가 있을 때만 헤더 오른쪽으로 옮기고, 화면이 대표 행동을 내놓으면 좁은 화면에서 전역 '새 글 작성'을 접는다.
+// 화면 대표 행동 자리(components/PageActions.vue). 헤더가 있을 때만 헤더(AppHeader #page-actions)로 옮긴다.
 const pageActionCount = ref(0)
 provide('pageActionSlot', {
   available: computed(() => !isBare.value && !isChat.value),
@@ -65,8 +68,8 @@ watch(() => [locale.value, route.path], () => {
 const todayLabel = computed(() => formatDate(new Date(), locale.value))
 const currentNav = computed(() => navGroups.flatMap((group) => group.items).find((item) => item.path === route.path))
 const pageName = computed(() => {
-  if (route.name === '화면 상세') return route.params.id ? tr('{id} 화면 미리보기', { id: route.params.id }) : tr('화면 상세')
-  if (route.name === '홈') return t('today')
+  if (route.path.startsWith('/screens/')) return route.params.id ? tr('{id} 화면 미리보기', { id: route.params.id }) : tr('화면 상세')
+  if (route.path === '/') return t('today')
   if (route.path.startsWith('/settings')) return t('settings')
   if (currentNav.value) return navName(currentNav.value, locale.value)
   // 메뉴에 없는 화면(플래너 일·주·월·연 등)은 라우트 이름표를 본문 언어로 보인다
@@ -76,7 +79,7 @@ const pageName = computed(() => {
 watchEffect(() => { if (typeof document !== 'undefined') document.title = pageName.value ? `${pageName.value} · Timebar Diary` : 'Timebar Diary · 계획과 실제 기록' })
 const pageDesc = computed(() => {
   if (route.path.startsWith('/settings')) return ''
-  const desc = route.name === '홈' ? todayLabel.value : currentNav.value ? navTitle(currentNav.value, locale.value) : route.meta?.title ? tr(route.meta.title) : ''
+  const desc = route.path === '/' ? todayLabel.value : currentNav.value ? navTitle(currentNav.value, locale.value) : route.meta?.title ? tr(route.meta.title) : ''
   return desc === pageName.value ? '' : desc
 })
 const pageGroup = computed(() => {
@@ -87,177 +90,131 @@ const pageGroup = computed(() => {
 })
 const pageGroupText = computed(() => groupLabel(pageGroup.value, locale.value))
 // 머리글은 메뉴에 있는 화면·홈·환경설정만 옮긴다. 상세 화면 제목은 한국어 그대로라 그때는 lang을 붙이지 않는다
-const headingLang = computed(() => (locale.value !== 'ko' && (currentNav.value || route.name === '홈' || route.path.startsWith('/settings')) ? locale.value : undefined))
-// 사이드바 계정 영역은 로그인한 계정만 보인다. 로그아웃이면 로그인 안내다(시연 계정을 실제 계정처럼 보이지 않는다).
-const accountName = computed(() => session.nickname || session.email || tr('내 계정'))
-const accountInitial = computed(() => (accountName.value || '나').trim().slice(0, 1).toUpperCase())
-
+const headingLang = computed(() => (locale.value !== 'ko' && (currentNav.value || route.path === '/' || route.path.startsWith('/settings')) ? locale.value : undefined))
 // 계정에 저장한 화면 테마가 있으면 로그인할 때 그 테마를 쓴다(다른 기기에서 적용한 테마). 저장한 적이 없거나 서버에 닿지 못하면 이 브라우저 테마를 그대로 둔다.
-const themeAccount = createThemeAccount({ request: apiRequest, keys: { surfaces: Object.keys(THEMES), accents: Object.keys(ACCENTS) } })
+const themeAccount = createThemeAccount({ request: apiRequest })
 watch(() => session.userId, async (id) => {
   if (!id) return
   try {
     const saved = await themeAccount.load()
     if (saved && session.userId === id && !sameTheme(saved, themeState)) Object.assign(themeState, saved)
-  } catch { /* 이 브라우저 테마를 그대로 쓴다 */ }
+  } catch {
+    // 로컬 테마 유지: 서버에 닿지 못하면 이 브라우저 테마를 그대로 쓴다
+  }
 }, { immediate: true })
 // 관리자 콘솔 진입 버튼은 서버가 DB에서 읽어 준 내 역할(/api/auth/me)이 관리자인 계정에만 보인다(IMP-021). 메뉴 숨김은 보안 통제가 아니며 관리자 API는 서버가 매 요청 검사하고, 콘솔은 들어갈 때 권한을 다시 확인한다(docs/design 03 §8-5, 09 §2)
 watch([() => session.userId, () => route.path], ([id]) => refreshAdminButton(id), { immediate: true })
-const canOpenAdmin = computed(() => adminButton.visible)
 function isNavActive(item) {
   if (item.path === '/planner') return ['/planner', '/planner/daily', '/planner/weekly', '/planner/monthly', '/planner/yearly'].includes(route.path)
   return route.path === item.path
 }
 
-// 메뉴 즐겨찾기(UF-131): 사이드바 맨 위 바로가기. 원래 묶음의 메뉴는 그대로 둔다
+// 메뉴 즐겨찾기(UF-131) 목록을 넘긴다. 셸 밖 화면(온보딩)에서도 내 메뉴를 다듬으므로 AppNav가 아니라 여기서 한 번 부른다
 initNavFavorites(navGroups)
-const favorites = computed(() => favoriteMenus())
-// 사용자 유형(설계 18, DEC-54): 유형을 고르면 즐겨찾기가 '내 메뉴'가 되고, 묶음 7개는 '모든 메뉴'를 펼쳐야 보인다.
-// 지금 화면이 내 메뉴 밖이면 '모든 메뉴'를 자동으로 펼친다. 유형이 없으면 예전처럼 모든 묶음을 보인다
-const persona = computed(() => personaOf(personaStart.persona))
-const allMenusManual = ref(false)
-const outsideMyMenu = computed(() => Boolean(persona.value) && !favorites.value.some((item) => isNavActive(item))
-  && navGroups.some((group) => group.items.some((item) => isNavActive(item) || (item.path !== '/' && route.path.startsWith(item.path + '/')))))
-const allMenusOpen = computed(() => !persona.value || personaStart.expandAll || allMenusManual.value || outsideMyMenu.value)
-const menuStatus = (path) => MENU_STATUS[path] ?? ''
 
-// 묶음 접힘은 store/navCollapse.js가 이 브라우저에 저장한다(시작 구성과 함께 쓴다)
-function toggleGroup(label) {
-  if (label === '플래너') {
-    setGroupCollapsed(label, false)
-    void router.push('/planner')
-    return
-  }
-  setGroupCollapsed(label, !isGroupCollapsed(label))
-}
-// 지금 보고 있는 화면이 속한 그룹은 접혀 있어도 자동으로 펼쳐서, 현재 위치를 놓치지 않게 한다
-watch(
-  () => route.path,
-  () => {
-    const activeGroup = navGroups.find((g) => g.items.some((item) => isNavActive(item)))
-    if (activeGroup && isGroupCollapsed(activeGroup.label)) setGroupCollapsed(activeGroup.label, false)
-  },
-  { immediate: true },
-)
-
-// 우측 상단 고정 액션바: 통합검색 모달, 공유 바로가기, 빠른 기록(퀵 캡처)
+// 통합 검색 대화상자. 헤더 검색 버튼이 연다
 const showSearch = ref(false)
-function goSearch() {
-  showSearch.value = true
-}
 
-/**
- * 관리자 화면은 앱 안(iframe/라우터)에서 열지 않고 별도 창으로 띄운다.
- * 같은 이름("timeflow-admin")으로 열기 때문에, 이미 열려 있으면 새 창을 만들지 않고 그 창으로 포커스가 간다.
- */
-let adminWindow = null
-function openAdmin(path) {
-  if (adminWindow && !adminWindow.closed) {
-    adminWindow.focus()
-    if (path) adminWindow.location.href = new URL(path, window.location.origin).href
-    return
-  }
-  adminWindow = window.open(new URL(path, window.location.origin).href, 'timeflow-admin')
-  adminWindow?.focus()
-}
-
-// 평일·주말 기본 모드(UF-133): 앱을 열 때, 1분마다, 화면으로 돌아올 때, 계정 하루 기준을 불러온 뒤 확인한다
+// 만들기(+)·단축키로 여는 작성 창. 지금 화면에 맞는 종류(할 일·다이어리·메모 등)로 연다
 function openComposer() {
   const kind = route.path.startsWith('/tasks') ? '할 일' : route.path.startsWith('/diary') ? '다이어리' : route.path.startsWith('/memos') ? '메모' : route.path.startsWith('/routines') ? '루틴' : route.path.startsWith('/money') ? '머니로그' : route.path.startsWith('/dday') || route.path === '/events/dday' ? 'D-Day' : route.path === '/work/wiki' ? '업무 위키' : route.path === '/work/wbs' ? '업무 기록' : '일정'
   openPostComposer(kind)
 }
-watch(() => route.path, () => { mobileNav.value = false })
+
+// 기록 중 표시(IA 3-5). 상태는 useRecording 한 벌이고, 서버 기록만 있다(로그아웃이면 없음). 막대·칩은 AppNav·AppHeader가 그린다
+const { active: recording, pending: recordingPending, error: recordingError, elapsed: recordingTime, finish: finishRecording, retry: retryRecording } = useRecording()
+const recordingElapsed = computed(() => (recording.value ? clockText(recordingTime.value) : ''))
+// 공용 알림 영역: 기록 시작(화면이 announceStart로)과 막대·칩·R로 끝낸 결과를 한 번씩 알린다. 경과 시간은 알리지 않는다.
+// 알림·실패 문구는 그 계정 것만 보인다. 계정이 바뀌면 이전 계정의 기록 제목·오류가 다시 나오지 않는다
+const recordingNotice = ref({ owner: null, announce: '', error: '' })
+const recordingAnnounce = computed(() => (recordingNotice.value.owner === session.userId ? recordingNotice.value.announce : ''))
+const recordingStopError = computed(() => (recordingNotice.value.owner === session.userId ? recordingNotice.value.error : ''))
+const clearRecordingError = () => { recordingNotice.value = { ...recordingNotice.value, error: '' } }
+async function stopRecording() {
+  const owner = session.userId
+  recordingNotice.value = { owner, announce: '', error: '' }
+  // 멈추는 길에서는 새 기록을 시작하지 않는다(toggle은 기록이 없으면 시작한다). 보관된 종료 요청이 있으면 그것을 다시 보낸다
+  const result = recordingPending.value?.kind === 'finish' ? await retryRecording() : recording.value ? await finishRecording() : null
+  if (!result) { recordingNotice.value = { owner, announce: '', error: recordingError.value }; return }
+  if (result.state !== 'COMPLETED') return
+  recordingNotice.value = { owner, announce: tr('{title} {time}을(를) 실제 기록으로 저장했어요.', { title: result.title, time: formatMinutes(Math.floor(recordingSeconds(result) / 60), tr) }), error: '' }
+  // 누른 종료 버튼이 막대와 함께 사라졌으면 본문으로 포커스를 옮긴다
+  await nextTick()
+  if (document.activeElement === document.body) document.getElementById('main-content')?.focus()
+}
+// R은 막대의 종료 버튼과 달리 실수로 누를 수 있어 먼저 묻는다(되돌리기 API가 없다). 취소하면 아무것도 바뀌지 않는다
+async function confirmStopRecording() {
+  if (await tbConfirm({ title: tr('기록을 멈출까요?'), confirmLabel: tr('기록 종료') })) await stopRecording()
+}
+// 로그아웃이면 기록은 서버 전용이라 로그인 안내 시트를 연다(IA 3-5, F4). 로그인 화면으로 가면 닫는다(로그인 뒤 다시 열리지 않게)
+const loginSheet = ref(false)
+watch(() => route.path, () => { loginSheet.value = false })
+// 오늘 화면은 셸 막대 대신 화면 안 기록 행을 그린다(DESIGN.md 5장 App shell). 정지·로그인 안내는 셸과 같은 길(공용 알림 영역·로그인 시트)을 쓴다
+// 시작도 화면이 이 영역에 한 번 알린다(COMPONENT_SPECIFICATION 10-6 "시작·정지를 공용 알림 영역에 한 번씩")
+const announceStart = (row) => { recordingNotice.value = { owner: session.userId, announce: tr('{title} 기록을 시작했어요.', { title: row.title }), error: '' } }
+provide('recordingShell', { stop: stopRecording, started: announceStart, requireLogin: () => { loginSheet.value = true } })
+
+// 전역 단축키(IA 3-1·3-2·3-4): `/`·⌘K·Ctrl+K 검색, N 만들기, R 기록. 입력 중·한글 조합 중(shortcutFor), 겹침이 열려 있을 때, 셸 밖 화면, 키를 누르고 있을 때는 쓰지 않는다
+function onShortcut(e) {
+  if (isBare.value || e.repeat || e.defaultPrevented || hasOpenOverlay()) return
+  const action = shortcutFor(e)
+  if (!action) return
+  e.preventDefault()
+  switch (action) {
+    case 'record':
+      // 기록 중(또는 보관된 종료 요청)이면 끝낸다. 아니면 오늘 화면의 기록 입력으로 간다(?record=1은 T6 오늘 화면이 읽는다)
+      if (!session.userId) loginSheet.value = true
+      else if (recording.value || recordingPending.value?.kind === 'finish') confirmStopRecording()
+      else router.push({ path: '/', query: { record: '1' } })
+      break
+    case 'search':
+    case 'create':
+      // 본문에 포커스가 없을 때 키로 열었으면, 닫을 때 같은 일을 하는 헤더 버튼으로 포커스가 돌아오게 한다
+      if (document.activeElement === document.body) document.querySelector(action === 'search' ? '.header-search' : '.header-create')?.focus()
+      if (action === 'search') showSearch.value = true
+      else openComposer()
+  }
+}
+// :focus-visible 대체(PLATFORM 4-6, iOS 14): 마우스·터치로 누르면 'mouse', 키를 누르면 'keyboard'로 표시해 포커스 링을 가른다
+const markMouse = () => { document.documentElement.dataset.pointer = 'mouse' }
+const markKeyboard = () => { document.documentElement.dataset.pointer = 'keyboard' }
+// SSR(테스트 렌더)에서 window를 건드리지 않도록 마운트 뒤에 단다
+onMounted(() => {
+  // 로그인한 동안 안 읽은 대화 수를 셸이 살려 둔다(더보기 배지, IA O-IA-6)
+  holdChatWhileSignedIn()
+  window.addEventListener('pointerdown', markMouse, true)
+  window.addEventListener('keydown', markKeyboard, true)
+  window.addEventListener('keydown', onShortcut)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', markMouse, true)
+  window.removeEventListener('keydown', markKeyboard, true)
+  window.removeEventListener('keydown', onShortcut)
+})
 </script>
 
 <template>
   <!-- 앱 셸 밖 화면(로그인·안내·약관·공개 포트폴리오)도 본문 영역(main) 안에 둔다(IMP-023) -->
   <main v-if="isBare" class="bare-main"><router-view /></main>
-  <div v-else class="app">
-    <!-- 본문 바로가기(BUG-013): 첫 Tab에서 보이고, 누르면 사이드바를 건너뛰어 본문으로 초점을 옮긴다. 해시 주소를 바꾸지 않는다 -->
+  <div v-else class="app-shell">
+    <!-- 본문 바로가기(BUG-013): 첫 Tab에서 보이고, 누르면 내비게이션을 건너뛰어 본문으로 초점을 옮긴다. 해시 주소를 바꾸지 않는다 -->
     <a class="skip-link" href="#main-content" :lang="locale" @click.prevent="skipToMain">{{ t('skipToContent') }}</a>
-    <aside class="sidebar" :class="{ open: mobileNav }" :lang="locale">
-      <router-link to="/" class="brand" :aria-label="t('homeLink')"><BrandMark class="brand-mark" label="" /><span class="brand-name">Timebar Diary</span></router-link>
-      <nav>
-        <template v-if="favorites.length">
-          <div class="nav-section nav-favorites-head">{{ persona ? t('myMenu') + ' · ' + tr(persona.label) : t('favorites') }}<router-link to="/settings/menu" class="nav-favorites-edit" :aria-label="persona ? t('editMyMenu') : t('editFavorites')" @click="mobileNav = false">{{ t('edit') }}</router-link></div>
-          <router-link v-for="item in favorites" :key="'fav:' + item.path" :to="item.path" custom v-slot="{ navigate }">
-            <button :class="{ active: isNavActive(item) }" :aria-current="isNavActive(item) ? 'page' : undefined" @click="navigate(); mobileNav = false">
-              <span class="nav-icon"><AppIcon :name="NAV_ICONS[item.path]" :fallback="item.icon" /></span><span class="nav-text">{{ navName(item, locale) }}</span>
-            </button>
-          </router-link>
-        </template>
-        <button v-if="persona" type="button" class="nav-all" :aria-expanded="allMenusOpen" aria-controls="nav-all-groups" :disabled="personaStart.expandAll || outsideMyMenu" @click="allMenusManual = !allMenusManual">
-          <span class="nav-icon"><AppIcon name="menu" :size="18" /></span><span class="nav-text">{{ t('allMenus') }}</span><i class="chev" :class="{ open: allMenusOpen }" aria-hidden="true"><AppIcon name="chevronDown" :size="14" /></i>
-        </button>
-        <div v-if="allMenusOpen" id="nav-all-groups" class="nav-all-groups">
-        <template v-for="group in navGroups" :key="group.label">
-          <button type="button" class="nav-section" :class="{ collapsed: isGroupCollapsed(group.label) }" :aria-expanded="group.label === '플래너' ? undefined : !isGroupCollapsed(group.label)" @click="toggleGroup(group.label)">
-            {{ groupLabel(group.label, locale) }}<i class="chev" aria-hidden="true"><AppIcon name="chevronDown" :size="14" /></i>
-          </button>
-          <template v-if="!isGroupCollapsed(group.label)">
-            <template v-for="item in group.items.filter(item => !['/chat', '/planner'].includes(item.path))" :key="item.path">
-              <router-link :to="item.path" custom v-slot="{ navigate }">
-                <button :class="{ active: isNavActive(item) }" :aria-current="isNavActive(item) ? 'page' : undefined" @click="item.path === '/community/new' ? (communityComposer = true) : navigate(); mobileNav = false">
-                  <span class="nav-icon"><AppIcon :name="NAV_ICONS[item.path]" :fallback="item.icon" /></span><span class="nav-text">{{ navName(item, locale) }}</span><small v-if="menuStatus(item.path)" class="nav-status">{{ t(menuStatus(item.path) === 'demo' ? 'menuDemo' : 'menuOffline') }}</small>
-                </button>
-              </router-link>
-            </template>
-          </template>
-        </template>
-        </div>
-      </nav>
-
-      <!-- 스크롤과 무관하게 항상 보이는 하단 고정 영역 -->
-      <div class="nav-footer">
-        <!-- 환경설정은 항목을 LNB에 늘어놓지 않고 버튼 하나로 들어간다 -->
-        <router-link to="/settings" custom v-slot="{ navigate }">
-          <button class="nav-link" :class="{ active: route.path.startsWith('/settings') }" :aria-current="route.path.startsWith('/settings') ? 'page' : undefined" @click="navigate(); mobileNav = false">
-            <span class="nav-icon"><AppIcon name="sliders" /></span><span class="nav-text">{{ t('settings') }}</span>
-          </button>
-        </router-link>
-        <!-- 관리자 콘솔은 사용자 화면과 분리된 별도 창으로 연다 -->
-        <button v-if="canOpenAdmin" class="nav-link" @click="openAdmin('/admin'); mobileNav = false">
-          <span class="nav-icon"><AppIcon name="shield" /></span><span class="nav-text">{{ t('adminConsole') }}</span><small class="nav-ext" :aria-label="t('newWindow')"><AppIcon name="external" :size="14" /></small>
-        </button>
-      </div>
-      <router-link v-if="session.userId" to="/settings/profile" class="account"><i aria-hidden="true">{{ accountInitial }}</i><span><b>{{ accountName }}</b><small>{{ session.email || t('viewProfile') }}</small></span></router-link>
-      <router-link v-else to="/auth/login" class="account"><i aria-hidden="true">?</i><span><b>{{ t('signIn') }}</b><small>{{ t('signInHelp') }}</small></span></router-link>
-    </aside>
-    <div v-if="mobileNav" class="scrim" @click="mobileNav = false"></div>
+    <AppNav :recording="recording" :elapsed="recordingElapsed" @stop-recording="stopRecording" />
     <main id="main-content" tabindex="-1" :class="{ 'chat-shell': isChat }">
-      <div v-if="isChat" class="chat-mobile-menu"><button :aria-label="t('openFullMenu')" @click="mobileNav = true"><AppIcon name="menu" /></button><span :lang="locale">{{ t('chatTitle') }}</span></div>
-      <header v-else>
-        <button class="hamburger" :aria-label="t('openMenu')" @click="mobileNav = true"><AppIcon name="menu" /></button>
-        <div class="page-heading" :lang="headingLang">
-          <p v-if="pageGroup" class="eyebrow">{{ pageGroupText }}</p>
-          <h1>{{ pageName }}</h1>
-          <p v-if="pageDesc" class="page-desc">{{ pageDesc }}</p>
-        </div>
-        <div class="actions" :lang="locale">
-          <button class="icon" :title="t('search')" :aria-label="t('search')" @click="goSearch"><AppIcon name="search" /></button>
-          <button class="icon icon-badge" :title="t('notifications')" :aria-label="unreadNotifications ? t('unreadNotifications', { n: unreadNotifications }) : t('notifications')" @click="togglePanel('notif')">
-            <AppIcon name="bell" /><em v-if="unreadNotifications">{{ unreadNotifications }}</em>
-          </button>
-          <router-link to="/mentions" custom v-slot="{ navigate }">
-            <button class="icon icon-badge" :title="t('mentions')" :aria-label="hasUnreadMentions || unreadPostMentions ? t('mentionsUnread') : t('mentions')" @click="navigate">
-              <AppIcon name="at" /><em v-if="hasUnreadMentions || unreadPostMentions" :aria-label="t('unreadMentions')">N</em>
-            </button>
-          </router-link>
-          <!-- 화면당 주 버튼 하나(DESIGN.md 4장 Buttons). 홈에서만 주 버튼이고, 다른 화면에서는 그 화면의 주 행동을 가리지 않도록 보조 버튼이다 -->
-          <!-- 화면이 자기 주 행동을 내놓으면 '새 글 작성'은 같은 줄의 다른 도구처럼 아이콘 버튼으로 물러난다(+ 버튼 두 개가 나란히 경쟁하지 않게) -->
-          <button v-if="pageActionCount > 0" class="icon compose-icon" :title="t('newPost')" :aria-label="t('newPost')" @click="openComposer"><AppIcon name="pen" /></button>
-          <button v-else :class="route.name === '홈' ? 'primary' : 'button-secondary'" @click="openComposer"><AppIcon name="plus" :size="16" />{{ t('newPost') }}</button>
-          <div id="page-actions" class="page-actions"></div>
-        </div>
-      </header>
+      <!-- 채팅 화면은 헤더가 없어 600 이상에서 기록 칩을 본문 맨 위에 둔다(600 미만은 탭 바 위 막대) -->
+      <TbRecordingBar v-if="isChat" class="chat-recording" :recording="recording" :elapsed="recordingElapsed" placement="chip" @stop="stopRecording" />
+      <AppHeader v-if="!isChat" :page-name="pageName" :page-group="pageGroupText" :page-desc="pageDesc" :heading-lang="headingLang" :has-page-actions="pageActionCount > 0" :recording="recording" :elapsed="recordingElapsed" @open-search="showSearch = true" @open-create="openComposer" @stop-recording="stopRecording" />
       <!-- 서버가 세션을 끝냈으면(정지·강제 로그아웃·만료) 조용히 로그아웃하지 않고 알린다(BUG-015) -->
       <p v-if="sessionNotice.ended && !session.userId" class="callout session-ended" role="alert" :lang="locale">{{ t('sessionEnded') }} <router-link to="/auth/login" class="inline-link">{{ t('signIn') }}</router-link> <button type="button" class="button-text" @click="sessionNotice.ended = false">{{ t('close') }}</button></p>
       <NoticeBanner v-if="!isChat" />
+      <p v-if="themeMigrationNotice" class="callout" role="status" :lang="locale">{{ t('themeMigrated') }} <button type="button" class="button-text" @click="dismissThemeMigrationNotice">{{ t('close') }}</button></p>
       <p v-if="storageWarning" class="callout" role="alert">{{ storageWarning }}</p>
+      <p v-if="recordingStopError" class="callout" role="alert">{{ tr(recordingStopError) }} <button type="button" class="button-text" @click="clearRecordingError">{{ tr('닫기') }}</button></p>
       <OutboxPanel />
       <PlannerViewSettings v-if="['/planner/daily', '/planner/weekly', '/planner/monthly', '/planner/yearly'].includes(route.path)" />
-      <p v-if="route.path === '/chat'" class="callout" :lang="locale">{{ t('chatCallout') }}</p>
-      <router-view v-else />
+      <!-- 메뉴에서 숨긴 화면(D6·D10)을 주소로 열면 화면은 그대로 열고 위에 안내를 둔다 -->
+      <HiddenScreenNotice :path="route.path" />
+      <router-view />
     </main>
     <GlobalSearchModal v-if="showSearch" @close="showSearch = false" />
     <SidePanel />
@@ -265,7 +222,10 @@ watch(() => route.path, () => { mobileNav.value = false })
     <PostComposer v-if="composer" />
     <LocalMigrationPrompt />
     <CommunityCreateModal v-if="communityComposer" @close="communityComposer = false" />
+    <p class="sr-only" role="status">{{ recordingAnnounce }}</p>
+    <TbBottomSheet :open="loginSheet" :title="tr('로그인이 필요해요')" :detents="['medium']" @close="loginSheet = false">
+      <p>{{ tr('로그인하면 기록을 계정에 저장할 수 있어요.') }}</p>
+      <template #actions><TbButton variant="primary" to="/auth/login">{{ tr('로그인') }}</TbButton></template>
+    </TbBottomSheet>
   </div>
-  <!-- 로그인·약관·점검·공개 포트폴리오 같은 앱 셸 밖 화면에는 대화 버튼을 띄우지 않는다 -->
-  <FloatingChat v-if="!isBare" />
 </template>

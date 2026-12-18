@@ -197,6 +197,6 @@ onMounted(() => {
 .activity-points { margin: var(--space-sm) 0 0; padding-left: var(--space-lg); }
 .activity-tags { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin: var(--space-sm) 0 0; }
 .activity-links { display: grid; gap: var(--space-xs); margin: var(--space-sm) 0 0; font-size: var(--type-body-sm-size); overflow-wrap: anywhere; }
-.figure { font-family: var(--font-mono); font-size: var(--type-time-size); font-variant-numeric: tabular-nums; }
+.figure { font-size: var(--type-time-size); font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .activity-item .head { flex-wrap: wrap; } }
 </style>

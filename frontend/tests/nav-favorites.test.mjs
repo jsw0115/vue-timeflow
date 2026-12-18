@@ -60,8 +60,11 @@ test('설정 화면은 버튼·체크박스로만 다루고, 옮긴 뒤 포커�
 
 test('사이드바는 즐겨찾기가 있을 때만 맨 위에 보이고 원래 묶음 메뉴는 그대로다', () => {
   const app = read('App.vue')
-  const nav = app.slice(app.indexOf('<nav>'), app.indexOf('</nav>'))
-  assert.ok(nav.indexOf('v-if="favorites.length"') < nav.indexOf('v-for="group in navGroups"'))
+  // 사이드바는 shell/AppNav.vue에 있다(T4b). 즐겨찾기 목록 초기화는 셸 밖 화면(온보딩)에도 필요해 App.vue에 남는다
+  const source = read('shell/AppNav.vue')
+  const nav = source.slice(source.indexOf('<aside class="sidebar"'), source.indexOf('</aside>'))
+  assert.ok(nav.indexOf('v-if="favorites.length"') >= 0)
+  assert.ok(nav.indexOf('v-if="favorites.length"') < nav.indexOf('v-for="group in menuGroups"'))
   assert.match(nav, /to="\/settings\/menu"/)
   assert.match(nav, /v-for="item in group\.items\.filter/)
   assert.match(app, /initNavFavorites\(navGroups\)/)

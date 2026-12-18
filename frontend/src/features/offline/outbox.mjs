@@ -1,6 +1,7 @@
 // 연결이 없을 때 메모·할 일의 생성·수정을 계정별 대기열에 넣고, 연결되면 넣은 순서대로 같은 요청 ID로 보낸다(PR-12, UF-100·UF-102~UF-104).
 import { reactive } from 'vue'
 import { errorKind } from '../records/recordClient.mjs'
+import { uuid as randomId } from '../../utils/uuid.mjs'
 
 export const OFFLINE_PREFIX = 'offline:'
 export const isOfflineId = (id) => typeof id === 'string' && id.startsWith(OFFLINE_PREFIX)
@@ -13,8 +14,8 @@ export function memoryOutboxStorage() {
   const rows = new Map()
   const key = (owner, seq) => owner + '|' + seq
   return {
-    async list(owner) { return [...rows.values()].filter((row) => row.owner === owner).sort((a, b) => a.seq - b.seq).map((row) => structuredClone(row)) },
-    async put(item) { rows.set(key(item.owner, item.seq), structuredClone(item)) },
+    async list(owner) { return [...rows.values()].filter((row) => row.owner === owner).sort((a, b) => a.seq - b.seq).map((row) => plain(row)) },
+    async put(item) { rows.set(key(item.owner, item.seq), plain(item)) },
     async remove(owner, seq) { rows.delete(key(owner, seq)) },
   }
 }
@@ -51,7 +52,7 @@ export function indexedDbOutboxStorage({ indexedDB = globalThis.indexedDB, name 
  * storage는 위 저장소, request는 apiRequest처럼 성공 응답의 data를 돌려주고 실패면 status를 담아 던지는 함수, owner는 지금 계정 ID다.
  * 항목: { owner, seq, id(요청 ID·멱등 키), kind, op('create'|'update'), ref(대상 서버 ID 또는 offline: 임시 ID), baseVersion, body, preview, status('pending'|'review'), error, latest }.
  */
-export function createOutbox({ storage, request, owner, uuid = () => crypto.randomUUID() }) {
+export function createOutbox({ storage, request, owner, uuid = randomId }) {
   const state = reactive({ items: [], sending: null, flushing: false })
 
   async function refresh() {

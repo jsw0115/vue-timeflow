@@ -12,15 +12,10 @@ export const WIDGET_CATALOG = {
   routine: { title: '오늘의 루틴', desc: '작은 반복이 하루를 만들어요' },
   tasksProgress: { title: '할 일 진행률', desc: '오늘 완료한 할 일 비율' },
   routineRate: { title: '루틴 달성률', desc: '오늘 루틴 체크 비율' },
-  focusTime: { title: '집중 시간', desc: '오늘 누적 집중 시간' },
-  dday: { title: 'D-Day', desc: '다가오는 중요한 날짜' },
   eventsCount: { title: '오늘 일정 개수', desc: '오늘 예정된 일정 수' },
-  // 통계 화면에서 가져온 포틀릿 — 홈에서도 같은 지표를 볼 수 있다
-  categoryDonut: { title: '카테고리 비중', desc: '카테고리별 시간 비중 도넛' },
-  weekdayBar: { title: '요일별 패턴', desc: '요일마다 얼마나 기록했는지' },
-  planVsActual: { title: '계획 대비 실제', desc: '계획 시간과 실제 시간 비교' },
   streak: { title: '연속 기록', desc: '현재·최장 연속 기록' },
-  godlifeScore: { title: '갓생 점수', desc: '루틴·집중·기록 종합 점수' },
+  // 시연 상수나 시연 입력을 쓰던 위젯(집중 시간·D-Day 예시·카테고리 비중·요일별 패턴·계획 대비 실제·갓생 점수)은 오늘 화면에서 뺐다(T6, DESIGN.md 5장).
+  // 같은 지표는 돌아보기(/stats)에 있다. 저장된 배치의 옛 id는 loadLayout이 거른다
 }
 
 /**
@@ -32,14 +27,8 @@ export const DEFAULT_LAYOUT = [
     { id: 'routine', size: 'md', visible: true },
     { id: 'tasksProgress', size: 'sm', visible: true },
     { id: 'routineRate', size: 'sm', visible: true },
-    { id: 'focusTime', size: 'sm', visible: true },
-    { id: 'dday', size: 'md', visible: true },
     { id: 'eventsCount', size: 'sm', visible: false },
-    { id: 'categoryDonut', size: 'md', visible: true },
-    { id: 'godlifeScore', size: 'sm', visible: true },
     { id: 'streak', size: 'sm', visible: false },
-    { id: 'weekdayBar', size: 'md', visible: false },
-    { id: 'planVsActual', size: 'md', visible: false },
 ]
 
 export function templateFor() {

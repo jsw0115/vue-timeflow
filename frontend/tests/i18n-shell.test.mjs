@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { GROUPS_EN, NAV_EN, SETTINGS_EN, SETTINGS_GROUPS_EN, SHELL } from '../src/features/i18n/messages.mjs'
 import { DEFAULT_LOCALE, LOCALES, cleanLocale, formatDate, formatWon, groupLabel, navName, navTitle, settingLabel, shellText } from '../src/features/i18n/locale.mjs'
 import { createLocaleAccount } from '../src/features/i18n/localeAccount.mjs'
+import { DESTINATIONS } from '../src/shell/destinations.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const router = read('src/router/index.js')
@@ -19,7 +20,9 @@ const hangul = /[가-힣]/
 test('메뉴·묶음·설정 구역의 영어가 모두 있고 한글이 섞이지 않는다', () => {
   assert.ok(navPaths.length > 40)
   assert.deepEqual(navPaths.filter((p) => !NAV_EN[p]), [])
-  assert.deepEqual(Object.keys(NAV_EN).filter((p) => !navPaths.includes(p)), [])
+  // 메뉴 묶음 밖 목적지(/more)도 이름표가 있다. 그 밖의 남는 이름표는 없다
+  assert.deepEqual(DESTINATIONS.map((d) => d.path).filter((p) => !NAV_EN[p] && !navPaths.includes(p)), [])
+  assert.deepEqual(Object.keys(NAV_EN).filter((p) => !navPaths.includes(p) && !DESTINATIONS.some((d) => d.path === p)), [])
   assert.deepEqual(navGroupLabels.filter((l) => !GROUPS_EN[l]), [])
   assert.deepEqual(settingIds.filter((id) => !SETTINGS_EN[id]), [])
   assert.deepEqual(settingGroups.filter((l) => !SETTINGS_GROUPS_EN[l]), [])
@@ -66,11 +69,14 @@ test('표시 언어 저장은 general 구역의 다른 값을 지우지 않고 v
 })
 
 test('앱 셸은 문구를 언어별로 고르고, 바뀐 부분에만 lang을 붙이며, 문서 기본 언어는 한국어로 둔다', () => {
-  const app = read('src/App.vue')
-  for (const old of ['>새 글 작성<', '>환경설정<', '<b>하루 모드</b>', '>즐겨찾기<router-link', 'aria-label="통합 검색"', '<b>로그인</b>']) assert.ok(!app.includes(old), old)
-  assert.match(app, /<aside class="sidebar" :class="\{ open: mobileNav \}" :lang="locale">/)
-  assert.match(app, /<div class="page-heading" :lang="headingLang">/)
-  assert.match(app, /\{\{ navName\(item, locale\) \}\}/)
+  // 셸 문구는 App.vue와 상단 바(AppHeader)·내비게이션(AppNav)에 나뉘어 있다(T4b). 셋 모두 한국어 고정 문구를 쓰지 않는다
+  const [app, header, nav] = ['src/App.vue', 'src/shell/AppHeader.vue', 'src/shell/AppNav.vue'].map(read)
+  for (const [file, source] of [['App.vue', app], ['AppHeader.vue', header], ['AppNav.vue', nav]]) {
+    for (const old of ['>새 글 작성<', '>환경설정<', '<b>하루 모드</b>', '>즐겨찾기<router-link', 'aria-label="통합 검색"', '<b>로그인</b>']) assert.ok(!source.includes(old), `${file}: ${old}`)
+  }
+  assert.match(nav, /<aside class="sidebar" :lang="locale">/)
+  assert.match(header, /<div class="page-heading" :lang="headingLang">/)
+  assert.match(nav, /\{\{ navName\(item, locale\) \}\}/)
   assert.match(read('index.html'), /<html lang="ko">/)
   const env = read('src/views/settings/SettingsEnvView.vue')
   // PR-32 12단계: 본문 번역 범위가 넓어져 안내를 바꿨다
@@ -79,11 +85,15 @@ test('앱 셸은 문구를 언어별로 고르고, 바뀐 부분에만 lang을 �
   assert.match(read('src/views/settings/SettingsView.vue'), /settingLabel\(item, locale\)/)
 })
 
-test('좁은 화면(760px 이하)에서도 설정 구역을 고를 수 있다', () => {
+// T8: <select> 대신 /settings 자체가 구역 목록이고(좁은 화면에서 구역 열을 뺀다), 구역 화면 머리에 목록으로 돌아가는 링크가 있다.
+// 13구역 링크가 실제로 그려지는지는 settings-groups.test.mjs가 라우트 모양 그대로 그려 본다
+test('좁은 화면(840px 미만)에서도 설정 구역을 고를 수 있다', () => {
   const view = read('src/views/settings/SettingsView.vue')
-  assert.match(view, /class="setting-mobile-pick"/)
-  assert.match(view, /@media \(max-width: 760px\) \{\n {2}\.setting-mobile-pick \{ display: grid;/)
-  assert.match(view, /\.setting-mobile-pick \{ display: none; \}/)
+  assert.match(view, /<nav ref="listEl" class="settings-list" :aria-label="t\('settingsSection'\)"/)
+  assert.match(view, /<TbListRow v-for="item in g\.items"[^>]*:to="'\/settings\/' \+ item\.id"/)
+  assert.match(view, /<TbButton class="settings-back"[^>]*to="\/settings">\{\{ t\('settings'\) \}\}<\/TbButton>/)
+  assert.match(view, /\.settings-layout\[data-section="false"\] \.settings-pane \{ display: none; \}/)
+  assert.doesNotMatch(view, /\.settings-layout\[data-section="false"\] \.settings-list \{ display: none/)
   assert.equal(shellText('settingsSection', 'en'), 'Settings section')
 })
 

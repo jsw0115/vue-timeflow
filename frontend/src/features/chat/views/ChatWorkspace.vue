@@ -164,7 +164,7 @@ onMounted(async () => {
   if (typeof route.query.room === 'string') { await selectRoom(route.query.room); await bottom() }
   else if (isChatPreview.value) { await pick('preview-group') }
 })
-onBeforeUnmount(() => { stopChat(); clearInterval(clock); clearTimeout(searchTimer); searchVersion++; document.removeEventListener('visibilitychange', readVisible) })
+onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clock); clearTimeout(searchTimer); searchVersion++; document.removeEventListener('visibilitychange', readVisible) })
 </script>
 
 <template>
@@ -175,7 +175,7 @@ onBeforeUnmount(() => { stopChat(); clearInterval(clock); clearTimeout(searchTim
       <button class="chat-detail-button" :aria-label="tr('통합 검색')" @click="showUnifiedSearch = true">{{ tr('⌕ 검색') }}</button>
       <button class="chat-primary" @click="showNew = true"><span aria-hidden="true">＋</span> {{ tr('새 대화') }}</button>
     </header>
-    <nav v-if="!embedded" class="chat-nav" :aria-label="tr('채팅 기능')"><router-link to="/chat" aria-current="page">{{ tr('대화') }}</router-link><router-link to="/chat/mentions">{{ tr('멘션함') }}</router-link><router-link to="/chat/tags">{{ tr('태그함') }}</router-link><button v-if="session.accessToken" class="chat-signout" @click="signOut">{{ tr('로그아웃') }}</button></nav>
+    <nav v-if="!embedded" class="chat-nav" :aria-label="tr('채팅 기능')"><router-link to="/chat" aria-current="page">{{ tr('대화') }}</router-link><router-link to="/mentions">{{ tr('멘션함') }}</router-link><router-link to="/tags">{{ tr('태그함') }}</router-link><button v-if="session.accessToken" class="chat-signout" @click="signOut">{{ tr('로그아웃') }}</button></nav>
       <div v-if="chat.error" class="chat-banner" role="alert"><span>{{ tr(chat.error) }}</span><button @click="reconcile">{{ tr('다시 불러오기') }}</button></div>
       <section class="chat-layout" :class="{ 'has-room': activeRoom }" :aria-label="tr('채팅')">
         <aside class="chat-sidebar" :aria-label="tr('대화 목록')">

@@ -2,6 +2,7 @@
 import { bodyLocale, tr } from '../../store/locale'
 import { computed, ref } from 'vue'
 import SignOutSection from '../../components/SignOutSection.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 
 /**
  * 보안/계정 — "이 기기에서 로그아웃"(SignOutSection)만 서버와 동작한다. 소셜 연동·기기 목록·보안 옵션은 서버 경로가 없는 시연이라
@@ -28,23 +29,23 @@ function flash(text) {
   notice.value = text
   setTimeout(() => (notice.value = ''), 2500)
 }
-function toggleSocial(s) {
+async function toggleSocial(s) {
   if (s.linked && linkedCount.value <= 1) {
     flash(tr('연동 계정을 최소 1개는 유지해야 해요.'))
     return
   }
-  if (s.linked && !window.confirm(tr('{name} 연동을 해제할까요?', { name: s.label }))) return
+  if (s.linked && !(await tbConfirm({ title: tr('{name} 연동을 해제할까요?', { name: s.label }), confirmLabel: tr('연동 해제') }))) return
   s.linked = !s.linked
   s.account = s.linked ? 'jisu@' + s.id + '.com' : ''
 }
-function logout(d) {
+async function logout(d) {
   if (d.current) return
-  if (!window.confirm(tr('‘{name}’ 기기를 로그아웃할까요?', { name: d.label }))) return
+  if (!(await tbConfirm({ tone: 'destructive', title: tr('‘{name}’ 기기를 로그아웃할까요?', { name: d.label }), confirmLabel: tr('로그아웃') }))) return
   devices.value = devices.value.filter((x) => x.id !== d.id)
   flash(tr('시연 목록에서만 뺐어요. 실제 기기는 로그아웃되지 않았어요.'))
 }
-function logoutAll() {
-  if (!window.confirm(tr('이 기기를 제외한 모든 기기를 로그아웃할까요?'))) return
+async function logoutAll() {
+  if (!(await tbConfirm({ tone: 'destructive', title: tr('이 기기를 제외한 모든 기기를 로그아웃할까요?'), confirmLabel: tr('로그아웃') }))) return
   devices.value = devices.value.filter((d) => d.current)
   flash(tr('시연 목록에서만 뺐어요. 실제 기기는 로그아웃되지 않았어요.'))
 }

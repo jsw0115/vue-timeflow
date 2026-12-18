@@ -1,5 +1,5 @@
 // 사용자 유형별 첫 화면(설계 18, DEC-53~56): 유형 다섯 가지와 유형별 내 메뉴·홈 위젯, 메뉴 상태 표시를 정한다.
-// 메뉴는 숨기지 않는다. 내 메뉴 밖의 메뉴는 사이드바 '모든 메뉴'를 펼치면 모두 보인다.
+// 준비 중·연결 전 화면(MENU_STATUS)은 메뉴·검색에서 숨기고 URL은 남긴다(D6·D10).
 
 /** 모든 유형의 내 메뉴 앞에 오는 메뉴 */
 export const COMMON_MENUS = ['/', '/planner', '/tasks']
@@ -20,8 +20,8 @@ export const personaOf = (id) => PERSONAS.find((persona) => persona.id === id) ?
 export const cleanPersona = (id) => (personaOf(id) ? id : null)
 
 /**
- * 메뉴 상태 표시(DEC-56). demo는 아직 시연 값인 화면('준비 중'), offline은 외부 연결이 없는 화면('연결 전')이다.
- * dev-docs 11 메뉴 표의 저장 방식 '시연'·'상태 표시'와 같다. 시연이 끝나면 여기서 지운다.
+ * 숨긴 화면(D6·D10)의 원본. demo는 아직 시연 값인 화면('준비 중'), offline은 외부 연결이 없는 화면('연결 전')이다.
+ * 여기 있는 경로는 메뉴·검색에 나오지 않고 URL로만 열린다. 시연이 끝나면 여기서 지운다.
  */
 export const MENU_STATUS = {
   '/focus/together': 'demo',
@@ -33,8 +33,14 @@ export const MENU_STATUS = {
   '/work/history': 'demo',
   '/insight': 'offline',
   '/sync': 'offline',
+  '/routines/history': 'demo',
+  '/diary/summary': 'demo',
+  '/work/labor': 'demo',
 }
 export const MENU_STATUS_LABEL = { demo: '준비 중', offline: '연결 전' }
+export const isHiddenPath = (path) => Object.prototype.hasOwnProperty.call(MENU_STATUS, path)
+/** 숨긴 항목을 빼고, 그래서 빈 묶음도 뺀다. */
+export const visibleMenuGroups = (groups) => groups.map((g) => ({ ...g, items: g.items.filter((i) => !isHiddenPath(i.path)) })).filter((g) => g.items.length)
 
 const unique = (list) => list.filter((value, index) => list.indexOf(value) === index)
 

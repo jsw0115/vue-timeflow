@@ -50,7 +50,7 @@ function close() {
 .migration-lead { margin: 0 0 var(--space-lg); }
 .migration-counts { margin: 0 0 var(--space-lg); padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-md); }
 .migration-counts li { padding: var(--space-xs) var(--space-md); border: 1px solid var(--color-hairline); border-radius: var(--radius-sm); }
-.migration-figure { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
+.migration-figure { font-variant-numeric: tabular-nums; font-weight: 600; }
 .migration-note { display: block; margin: 0 0 var(--space-sm); }
 .migration-status { margin: var(--space-md) 0 0; }
 .migration-status:empty { display: none; }

@@ -12,6 +12,7 @@ import { listPending } from '../../features/records/listLoadState.mjs'
 import { taskStore, openPostComposer } from '../../store/appState'
 import { OFFLINE_LABEL } from '../../features/records/syncedCollection.mjs'
 import PageActions from '../../components/PageActions.vue'
+import RecordsNav from '../records/RecordsNav.vue'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
@@ -148,6 +149,7 @@ async function convertToTasks() {
 </script>
 
 <template>
+  <RecordsNav />
   <PageActions><button class="primary" @click="openEditor">{{ tr('+ 메모 작성') }}</button></PageActions>
 
   <ListFilterBar

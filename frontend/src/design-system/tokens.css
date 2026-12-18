@@ -1,115 +1,251 @@
-/* Timebar Diary 디자인 토큰. 값과 근거의 원문은 루트 DESIGN.md(2026-11-20 판) 앞머리 YAML과 2~6장이다.
-   기존 변수 이름은 유지하고 값만 새 계약으로 옮겼다(DESIGN.md 2장 "토큰 이름을 한 번에 바꾸는 대규모 치환은 하지 않는다").
-   DESIGN.md 이름과 이 파일 변수의 대응은 tests/design-tokens.test.mjs의 MAP 표가 검사한다.
-   표면·포인트 색은 store/theme.js와 utils/colorTheme.mjs가 :root에 다시 써서 테마를 바꾼다. 아래 값은 라이트 + 포레스트 기본값이다. */
+/* Timebar Diary 디자인 토큰. 이 파일이 토큰의 유일한 원천이고, 값의 근거는 docs/ui-redesign/DESIGN_SYSTEM.md 2~10절과 15절 대응표다.
+   DESIGN.md 앞머리·CSS 매핑과의 일치는 tests/design-tokens.test.mjs, 세 모드의 대비는 tests/theme-modes.test.mjs가 검사한다.
+   모드는 html(또는 미리보기 요소)의 data-theme 속성 하나로 바꾼다. 실행 중 색을 계산해 주입하지 않는다. */
 :root {
-  /* 2장 표면·글자. canvas는 앱 바탕, card는 카드·입력·팝오버·모달 패널이다. */
-  --color-canvas: #faf9f6;
-  --color-surface: #f3f0e9;          /* 사이드바·구획·세그먼트 그룹. muted 5.09:1 */
-  --color-card: #ffffff;
-  --color-foreground: #242721;       /* 제목·본문 */
-  --color-body: #41463f;             /* 설명·보조 본문 */
-  --color-muted: #62675f;            /* 캡션·메타. canvas 5.50:1, surface 5.09:1 */
-  --color-hairline: #e1ddd4;         /* 장식성 구분선·카드 외곽선 */
-  --color-control-border: #767b72;   /* 입력·체크박스 등 조작 경계. card 4.33:1 */
-  --color-divider: var(--color-hairline);       /* 목록 행·구획 구분선(장식). 조작 경계에는 control-border */
-  --color-text-disabled: var(--color-muted);   /* 비활성 글자. 투명도와 함께 쓰고 이유 문구를 곁들인다 */
-
-  /* 2장 포인트·데이터. accent는 주 버튼·링크·포커스·선택 신호다. 한 화면에 강조 하나. */
-  --color-accent: #2f5d46;           /* canvas 7.19:1, 흰 글자 7.57:1 */
-  --color-accent-hover: #254a38;
-  --color-on-accent: #ffffff;
-  --color-on-primary: #ffffff;       /* 이전 컴포넌트 호환 alias(= on-accent) */
-  --color-data: #4e7963;             /* 실제 기록·진행·차트. 흰 글자 4.95:1, hairline 3.66:1 */
-  --color-on-data: #ffffff;
-  /* 선택 상태의 옅은 accent 배경(2장 "선택됨은 accent의 옅은 배경 틴트 + accent 테두리/텍스트 + 체크"). 테마 accent를 따라간다. */
-  --color-accent-soft: color-mix(in srgb, var(--color-accent) 10%, var(--color-card));
-
-  /* 2장 Category and chart colors: 콘텐츠(카테고리·템플릿·메모) 구분 색. 서비스 accent·상태 색과 따로 쓰고, 이름·라벨과 함께 보인다.
-     라이트 card 위 비텍스트 대비 4.5:1 이상. 다크 표면 값은 아래 data-theme='dark' 규칙이 밝게 바꾼다. */
-  --color-content-sage: #4e7963;
-  --color-content-slate: #43596b;
-  --color-content-steel: #5c7891;
-  --color-content-ochre: #8a6a3c;
-  --color-content-rose: #a15a72;
-
-  /* 2장 상태 색. 아이콘·문구와 함께 쓴다. danger는 오류·초과에만, 계획 미완료에는 쓰지 않는다. */
-  --color-status-success: #356b49;
-  --color-status-warning: #815e26;
-  --color-status-danger: #a83f3a;
-  --color-status-info: #3c617b;
-
-  /* 3장 서체 */
+  /* 3장 서체. 글꼴은 Pretendard 하나이고 시각·수치는 tabular-nums를 켠다(D5, typography.css의 :where(time, .num, .num-cell)). */
   --font-sans: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  /* 숫자·시각용 모노. JetBrains Mono에 한글 글리프가 없으므로 한글은 Pretendard로 떨어지게 둔다(시스템 모노 한글은 자간이 벌어진다). */
-  --font-mono: 'JetBrains Mono', 'Pretendard Variable', 'Pretendard', ui-monospace, monospace;
 
-  /* 3장 타입 스케일. 글자 크기 설정을 따르도록 rem으로 쓴다(16px 기준). */
-  --type-display-size: 1.875rem;      /* display-md 30px 앱 페이지 제목. 좁은 화면 1.5rem */
+  /* 3-2 글자 단계. compact 창(600 미만) 값이 기본이고 600 이상에서 display·title-1을 한 단계 키운다. */
+  --t-display-size: 2rem;       --t-display-line: 2.25rem;  --t-display-weight: 700;  --t-display-track: -0.02em;
+  --t-title-1-size: 1.5rem;     --t-title-1-line: 2rem;     --t-title-1-weight: 700;  --t-title-1-track: -0.015em;
+  --t-title-2-size: 1.375rem;   --t-title-2-line: 1.875rem; --t-title-2-weight: 650;  --t-title-2-track: -0.01em;
+  --t-title-3-size: 1.125rem;   --t-title-3-line: 1.625rem; --t-title-3-weight: 600;  --t-title-3-track: 0;
+  --t-body-size: 1rem;          --t-body-line: 1.5rem;      --t-body-weight: 400;     --t-body-track: 0;
+  --t-body-strong-size: 1rem;   --t-body-strong-line: 1.5rem; --t-body-strong-weight: 600; --t-body-strong-track: 0;
+  --t-label-size: 0.875rem;     --t-label-line: 1.25rem;    --t-label-weight: 500;    --t-label-track: 0;
+  --t-caption-size: 0.75rem;    --t-caption-line: 1rem;     --t-caption-weight: 500;  --t-caption-track: 0.01em;
+
+  /* 4-1 간격. 이름이 곧 px 값이다. 다른 값으로 재정의하지 않는다. */
+  --sp-0: 0;
+  --sp-2: 2px;
+  --sp-4: 4px;
+  --sp-8: 8px;
+  --sp-12: 12px;
+  --sp-16: 16px;
+  --sp-20: 20px;
+  --sp-24: 24px;
+  --sp-32: 32px;
+  --sp-40: 40px;
+  --sp-48: 48px;
+  --sp-64: 64px;
+
+  /* 6장 모서리. 이 다섯 값 밖의 모서리를 쓰지 않는다. */
+  --r-4: 4px;
+  --r-6: 6px;
+  --r-10: 10px;
+  --r-16: 16px;
+  --r-full: 9999px;
+
+  /* 7장 그림자. 라이트 값이다. 다크는 그림자 대신 --c-surface-raised와 선을 쓴다(아래 dark 블록). */
+  --shadow-overlay: 0 8px 24px rgba(17, 18, 17, 0.12);
+  --shadow-modal: 0 16px 48px rgba(17, 18, 17, 0.18);
+
+  /* 10-1 모션 */
+  --dur-micro: 120ms;
+  --dur-state: 200ms;
+  --dur-enter: 280ms;
+  --dur-exit: 196ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* 7장 쌓임 순서 */
+  --z-sticky: 10;
+  --z-nav: 20;
+  --z-popover: 30;
+  --z-sheet: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+
+  /* 4-4 조작 높이와 셸 치수. Android는 아래 data-platform 규칙이 --hit-min을 48px로 바꾼다. */
+  --hit-min: 44px;
+  --control-h: 44px;
+  --control-h-dense: 36px;
+  --row-h: 56px;
+  --tabbar-h: 56px;
+  --rail-w: 72px;
+  --sidebar-w: 240px;
+  --topbar-h: 56px;
+  --content-max: 1200px;
+
+  /* ── 옮기는 동안 남긴 옛 이름(15-3). 15절 표에 있는 이름은 새 토큰을 가리키고, 표에 없는 이름은 지금 값을 그대로 둔다. ── */
+  --space-xs: var(--sp-4);
+  --space-sm: var(--sp-8);
+  --space-md: var(--sp-8);
+  --space-lg: var(--sp-12);
+  --space-xl: var(--sp-16);
+  --space-xxl: var(--sp-24);
+  --space-block: var(--sp-32);
+  --space-gutter: var(--sp-48);
+  --space-section: var(--sp-64);
+  --radius-xs: var(--r-4);
+  --radius-sm: var(--r-6);
+  --radius-control: var(--r-6);
+  --radius-md: var(--r-6);
+  --radius-lg: var(--r-10);
+  --radius-xl: var(--r-16);
+  --radius-full: var(--r-full);
+  --control-height: var(--control-h);
+
+  --type-display-size: 1.875rem;
   --type-display-weight: 600;  --type-display-leading: 1.25; --type-display-tracking: -0.02em;
-  --type-title-lg-size: 1.375rem;     /* 22px 주요 섹션 제목 */
-  --type-title-md-size: 1.125rem;     /* 18px 카드·패널 제목 */
+  --type-title-lg-size: 1.375rem;
+  --type-title-md-size: 1.125rem;
   --type-heading-weight: 600;  --type-heading-leading: 1.35; --type-heading-tracking: -0.01em;
-  --type-body-size: 0.9375rem;        /* body-md 15px */
-  --type-body-sm-size: 0.875rem;      /* body-sm 14px 보조 본문·조밀한 표 */
+  --type-body-size: 0.9375rem;
+  --type-body-sm-size: 0.875rem;
   --type-body-weight: 400;     --type-body-leading: 1.6;
-  --type-control-size: 0.875rem;      /* button 14px */
+  --type-control-size: 0.875rem;
   --type-control-weight: 600;  --type-control-leading: 1;
-  --type-caption-size: 0.75rem;       /* caption 12px. 짧은 메타에만 */
-  --type-time-size: 0.8125rem;        /* time 13px */
+  --type-caption-size: 0.75rem;
+  --type-time-size: 0.8125rem;
   --type-figure-weight: 500;   --type-figure-tracking: -0.01em;
-
-  /* 5장 간격. 기존 이름을 유지하고 값을 새 스케일(4·8·12·16·24·32·48·64)에 맞췄다. */
-  --space-xs: 4px;        /* DESIGN xxs */
-  --space-sm: 8px;        /* DESIGN xs (이전 6px) */
-  --space-md: 8px;        /* DESIGN xs */
-  --space-lg: 12px;       /* DESIGN sm */
-  --space-xl: 16px;       /* DESIGN md */
-  --space-xxl: 24px;      /* DESIGN lg (이전 20px). 카드 안쪽·그룹 사이 */
-  --space-block: 32px;    /* DESIGN xl. 페이지 안 영역 구분 */
-  --space-gutter: 48px;   /* DESIGN xxl */
-  --space-section: 64px;  /* DESIGN section(이전 96px). 긴 페이지에서만 */
-  /* 5장 앱 셸. 페이지 좌우 패딩 데스크톱 32–40, 태블릿 24, 모바일 16. 콘텐츠 최대 폭 1240. */
   --page-padding-x: 40px;
   --page-padding-y: 32px;
-  --content-max: 1240px;
   --sidebar-width: 248px;
-  --nav-item-height: 36px;  /* LNB 항목. 앱에서 가장 촘촘한 영역이라 32–36px */
-
-  /* 5장 모서리. 이 여섯 값 밖의 모서리를 새로 만들지 않는다. */
-  --radius-xs: 4px;       /* 작은 상태 요소 */
-  --radius-sm: 8px;       /* nav 항목·작은 칩·시간 블록(이전 4px) */
-  --radius-control: 8px;  /* 이전 이름 호환(= sm) */
-  --radius-md: 10px;      /* 버튼·입력·선택 컨트롤(이전 12px) */
-  --radius-lg: 14px;      /* 카드·패널(이전 16px) */
-  --radius-xl: 18px;      /* 큰 미리보기 패널 */
-  --radius-full: 9999px;  /* 태그·아바타·의미가 맞는 pill */
-
-  /* 6장 그림자. 카드는 그림자 없이 경계로 나누고, 떠 있는 요소에만 쓴다. 다크 표면은 theme.js가 none으로 바꾼다. */
+  --nav-item-height: 36px;
   --shadow-card: none;
   --shadow-raised: none;
   --shadow-popover: 0 8px 24px rgba(36, 39, 33, 0.08);
-  --shadow-overlay: 0 24px 70px rgba(36, 39, 33, 0.14);
-
-  /* 4·8장 컨트롤 치수. 버튼 42px, 입력 44px, 아이콘 버튼 40px, 터치 44px. */
-  --control-height: 42px;
   --input-height: 44px;
   --icon-button-size: 40px;
   --control-padding-y: 12px;
   --control-padding-x: 24px;
   --tab-height: 36px;
-  --row-height: 48px;       /* 데이터 표·목록 행. 24px 줄 + 위아래 12px */
+  --row-height: 48px;
   --input-padding: 12px;
-
-  /* 4장 공통 상호작용. 전환 160ms 안팎, 포커스 accent 2px·오프셋 2px. */
   --motion-fast: 0.16s;
-  --motion-base: 0.22s;     /* 펼침·패널 진입. 피드백(fast)보다 조금 길게 */
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);  /* 화면 전체에서 하나의 감속 곡선 */
+  --motion-base: 0.22s;
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --opacity-disabled: 0.5;
 }
-:root[data-theme='dark']{--color-content-sage:#8fb5a0;--color-content-slate:#9db1c2;--color-content-steel:#a3b8cb;--color-content-ochre:#cfae7c;--color-content-rose:#d69bb0}
+
+/* 색에서 나온 값과 옛 색 이름. var()는 선언한 요소에서 풀리므로, 미리보기처럼 안쪽 요소에 data-theme을 달아도 그 모드 값으로 풀리게 [data-theme]에도 다시 선언한다. */
+:root, [data-theme] {
+  --c-disabled-fg: var(--c-muted);
+  --c-disabled-bg: var(--c-surface-sunken);
+
+  --color-canvas: var(--c-canvas);
+  --color-surface: var(--c-surface-sunken);   /* 뜻 주의: 옛 surface(사이드바 바탕)는 새 surface-sunken */
+  --color-card: var(--c-surface);             /* 뜻 주의: 옛 card(흰 카드)가 새 surface */
+  --color-foreground: var(--c-ink);
+  --color-body: var(--c-ink-2);
+  --color-muted: var(--c-muted);
+  --color-hairline: var(--c-line);
+  --color-divider: var(--c-line);
+  --color-control-border: var(--c-line-strong);
+  --color-text-disabled: var(--c-disabled-fg);
+  /* 옛 accent는 ink와 signal로 나뉜다. 별칭은 ink 쪽이고 기록 버튼만 쓰는 곳에서 signal로 바꾼다(15-3). hover는 신호색이 아니라 한 단계 옅은 잉크다. */
+  --color-accent: var(--c-ink);
+  --color-accent-hover: var(--c-ink-2);
+  --color-accent-soft: var(--c-surface-sunken);
+  --color-on-accent: var(--c-on-ink);
+  --color-on-primary: var(--c-on-ink);
+  --color-data: var(--c-ink);
+  --color-on-data: var(--c-on-ink);
+  --color-content-sage: var(--c-cat-sage);
+  --color-content-slate: var(--c-cat-slate);
+  --color-content-ochre: var(--c-cat-ochre);
+  --color-content-rose: var(--c-cat-rose);
+  --color-content-steel: #5c7891;             /* 새 콘텐츠 색에 없다. 이 색을 고른 기존 항목을 위해 값을 남긴다 */
+  --color-status-success: var(--c-success);
+  --color-status-warning: var(--c-warning);
+  --color-status-danger: var(--c-danger);
+  --color-status-info: var(--c-info);
+}
+
+/* 2-2 라이트(기본). 고대비는 이 값을 깔고 아래 contrast 블록이 덮어쓴다. */
+:root, [data-theme="light"], [data-theme="contrast"] {
+  color-scheme: light;
+  --c-canvas: #F7F7F6;
+  --c-surface: #FFFFFF;
+  --c-surface-sunken: #EFEFED;
+  --c-surface-raised: #FFFFFF;      /* 라이트는 그림자로 띄우므로 surface와 같다 */
+  --c-line: #E4E4E1;
+  --c-line-strong: #7A7C78;
+  --c-ink: #18191A;
+  --c-ink-2: #2E302D;
+  --c-muted: #5E605C;
+  --c-plan: #8A8C88;
+  --c-plan-fill: #F1F1EF;
+  --c-signal: #B8430C;
+  --c-signal-hover: #9E3807;
+  --c-signal-tint: #FBEDE6;
+  --c-on-ink: #FFFFFF;
+  --c-on-signal: #FFFFFF;
+  --c-success: #1F7A4D;
+  --c-warning: #8A5A00;
+  --c-danger: #A3123F;
+  --c-info: #2456A6;
+  --c-scrim: rgba(17, 18, 17, 0.4);
+  --c-cat-slate: #4A6274;
+  --c-cat-sage: #4F7A62;
+  --c-cat-ochre: #8A6A3C;
+  --c-cat-rose: #9E5470;
+  --c-cat-violet: #62559A;
+  --c-cat-teal: #2F7672;
+}
+
+/* 2-3 다크. 라이트를 뒤집지 않는다. 그림자 대신 surface-raised와 선으로 단계를 나눈다(7장). */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --c-canvas: #111211;
+  --c-surface: #1A1B1A;
+  --c-surface-sunken: #0B0C0B;
+  --c-surface-raised: #222321;
+  --c-line: #2A2C2A;
+  --c-line-strong: #7E817C;
+  --c-ink: #F2F2EF;
+  --c-ink-2: #D6D7D2;
+  --c-muted: #A3A59F;
+  --c-plan: #8A8C88;
+  --c-plan-fill: #222321;
+  --c-signal: #FF7A45;
+  --c-signal-hover: #FF9467;
+  --c-signal-tint: #2A1A12;
+  --c-on-ink: #111211;
+  --c-on-signal: #111211;
+  --c-success: #4FC28A;
+  --c-warning: #E0A040;
+  --c-danger: #FFB3C6;
+  --c-info: #7AA7F0;
+  --c-scrim: rgba(0, 0, 0, 0.6);
+  --c-cat-slate: #8FA7BA;
+  --c-cat-sage: #8DB89F;
+  --c-cat-ochre: #C9A673;
+  --c-cat-rose: #D696AE;
+  --c-cat-violet: #A99DDB;
+  --c-cat-teal: #7BBDB8;
+  --color-content-steel: #a3b8cb;
+  --shadow-overlay: none;
+  --shadow-modal: none;
+  --shadow-popover: none;
+}
+
+/* 2-4 고대비(밝은 바탕 하나). 정의하지 않은 값은 위 라이트 블록에서 온다. */
+[data-theme="contrast"] {
+  --c-canvas: #FFFFFF;
+  --c-surface: #FFFFFF;
+  --c-surface-sunken: #EBEBEB;
+  --c-ink: #000000;
+  --c-muted: #3A3A3A;
+  --c-line: #000000;
+  --c-line-strong: #000000;
+  --c-plan: #000000;
+  --c-signal: #B23C00;
+  --c-success: #0A5C34;
+  --c-warning: #6B4500;
+  --c-danger: #8A0F33;
+  --c-info: #0A3F8F;
+}
+
+:root[data-platform="android"] { --hit-min: 48px; }
+@media (min-width: 600px) {
+  :root { --t-display-size: 2.5rem; --t-display-line: 2.75rem; --t-title-1-size: 1.75rem; --t-title-1-line: 2.25rem; }
+}
+@media (min-width: 840px) { :root { --topbar-h: 64px; } }
+
+/* 옛 밀도 설정과 페이지 여백. 의미 간격 토큰(4-3)으로 옮기는 것은 셸 단계다. */
 :root[data-density='compact']{--space-xs:3px;--space-sm:6px;--space-md:6px;--space-lg:9px;--space-xl:12px;--space-xxl:18px;--space-block:24px;--space-section:48px;--space-gutter:32px;--page-padding-y:24px}
 :root[data-density='roomy']{--space-xl:20px;--space-xxl:28px;--space-block:40px;--space-section:80px;--space-gutter:60px;--page-padding-y:40px}
 @media (max-width: 1150px){:root{--page-padding-x:24px;--page-padding-y:24px}}

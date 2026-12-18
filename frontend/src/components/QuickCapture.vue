@@ -114,6 +114,6 @@ const PATHS = { '일정': '/events', '할 일': '/tasks', '메모': '/memos' }
 .quick-preview p { margin: 0; }
 .quick-detail { justify-self: start; }
 .quick-saved { margin: var(--space-xs) 0 0; }
-.figure { font-family: var(--font-mono); font-size: var(--type-time-size); font-variant-numeric: tabular-nums; }
+.figure { font-size: var(--type-time-size); font-variant-numeric: tabular-nums; }
 @media (max-width: 600px) { .quick-row { flex-direction: column; } }
 </style>

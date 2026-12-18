@@ -5,14 +5,16 @@ import { bodyLocale, tr } from '../../store/locale'
 import { groupLabel, navName } from '../../features/i18n/locale.mjs'
 import { computed, nextTick, ref } from 'vue'
 import { MAX_FAVORITES } from '../../features/nav/favorites.mjs'
-import { favoriteMenus, initNavFavorites, isFavorite, moveMenuFavorite, navFavorites, pinnableMenus, toggleMenuFavorite } from '../../store/navFavorites'
+import { initNavFavorites, isFavorite, moveMenuFavorite, navFavorites, pinnableMenus, pinnedMenus, toggleMenuFavorite } from '../../store/navFavorites'
 import { personaStart, setExpandAll } from '../../store/personaStart'
-import { personaOf } from '../../features/start/personas.mjs'
+import { MENU_STATUS, MENU_STATUS_LABEL, personaOf } from '../../features/start/personas.mjs'
 import { session } from '../../features/auth/session.js'
 
 // 메뉴 목록은 App.vue가 먼저 넘겨 둔다. 이 화면은 router를 직접 불러오지 않는다
 initNavFavorites()
-const favorites = computed(() => favoriteMenus())
+// 숨긴 화면(D6·D10)을 고정해 둔 값도 보여 개수·순서가 저장값과 같고 뺄 수 있다. 사이드바에는 보이지 않는다
+const favorites = computed(() => pinnedMenus())
+const statusLabel = (path) => MENU_STATUS_LABEL[MENU_STATUS[path]] ?? ''
 const full = computed(() => navFavorites.paths.length >= MAX_FAVORITES)
 const groups = computed(() => {
   const out = []
@@ -70,7 +72,7 @@ async function remove(item) {
     <p v-if="!favorites.length" class="empty-state">{{ tr('아직 내 메뉴가 없어요. 아래 전체 메뉴에서 고르면 사이드바 맨 위에 보여요.') }}</p>
     <ol v-else ref="list" class="favorite-list">
       <li v-for="(item, index) in favorites" :key="item.path" :data-path="item.path">
-        <span class="favorite-name"><b>{{ name(item) }}</b><small>{{ groupLabel(item.group, bodyLocale) }}</small></span>
+        <span class="favorite-name"><b>{{ name(item) }} <small v-if="statusLabel(item.path)" class="favorite-status">{{ tr(statusLabel(item.path)) }}</small></b><small>{{ statusLabel(item.path) ? tr('메뉴에서 숨긴 화면이에요. 빼도 주소로는 열 수 있어요.') : groupLabel(item.group, bodyLocale) }}</small></span>
         <span class="favorite-actions">
           <button type="button" class="button-secondary" data-move="up" :disabled="index === 0" :aria-label="tr('{name} 위로 옮기기', { name: name(item) })" @click="move(item, -1)">{{ tr('위로') }}</button>
           <button type="button" class="button-secondary" data-move="down" :disabled="index === favorites.length - 1" :aria-label="tr('{name} 아래로 옮기기', { name: name(item) })" @click="move(item, 1)">{{ tr('아래로') }}</button>
@@ -99,6 +101,8 @@ async function remove(item) {
 .favorite-name { display: grid; gap: var(--space-xs); min-width: 0; }
 .favorite-name small { color: var(--color-muted); font-size: var(--type-caption-size); }
 .favorite-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.favorite-actions [data-remove] { min-height: var(--hit-min); min-width: var(--hit-min); }
+.favorite-status { margin-left: var(--sp-4); padding: 0 var(--sp-4); border: 1px solid var(--c-line-strong); border-radius: var(--r-4); color: var(--c-ink-2); font-size: var(--t-caption-size); font-weight: 400; }
 .menu-group { margin: 0 0 var(--space-lg); padding: 0; border: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 0 var(--space-lg); }
 .menu-group legend { margin-bottom: var(--space-sm); padding: 0; color: var(--color-muted); font-size: var(--type-caption-size); font-weight: 600; }
 /* 설정 화면 전역 label 규칙(위 여백 16px·굵은 글씨)을 체크박스 줄에서는 쓰지 않는다 */

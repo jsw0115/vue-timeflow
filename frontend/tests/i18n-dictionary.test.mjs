@@ -203,7 +203,8 @@ test('로그인·가입·온보딩(PR-32 15단계)의 검사·서버 연결 문�
 
 test('남은 화면(PR-32 16단계): 라우터의 모든 화면이 옮긴 목록에 있고, 타이머·화면 공유·채팅·주소록·앱 셸이 tr에 넘기는 값도 사전에 있다', () => {
   const router = readFileSync(new URL('../src/router/index.js', import.meta.url), 'utf8')
-  const paths = [...new Set([...router.matchAll(/(?:path: |\[)'(\/[^']*)'/g)].map((m) => m[1]))]
+  // catch-all(찾을 수 없음)은 화면 경로가 아니라 뺀다
+  const paths = [...new Set([...router.matchAll(/(?:path: |\[)'(\/[^']*)'/g)].map((m) => m[1]))].filter((path) => !path.includes('pathMatch'))
   assert.ok(paths.length > 80, String(paths.length))
   assert.deepEqual(paths.filter((path) => documentLang('en', path.replace(/:[a-z]+\??/gi, '1')) !== 'en'), [])
   const pick = /(?:\b(?:label|title|meta|kind|text|conflict|invalid|notFound|memo|task)\s*:\s*|error = |notice\.value = |return |throw new Error\(|fail\(|\? '' : |\? | : )'([^'\n]*[가-힣][^'\n]*)'/g

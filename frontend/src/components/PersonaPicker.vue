@@ -6,14 +6,14 @@ import { computed, useId } from 'vue'
 import { PERSONAS } from '../features/start/personas.mjs'
 import { MAX_FAVORITES } from '../features/nav/favorites.mjs'
 import { WIDGET_CATALOG } from '../store/dashboard'
-import { pinnableMenus } from '../store/navFavorites'
+import { keepableMenus } from '../store/navFavorites'
 import { planPersona } from '../store/personaStart'
 
 const persona = defineModel({ type: String, default: '' })
 const id = useId()
 
 // 메뉴·위젯 이름은 본문 언어로 보인다(PR-32)
-const menuName = (path) => { const item = pinnableMenus().find((entry) => entry.path === path); return item ? navName(item, bodyLocale.value) : path }
+const menuName = (path) => { const item = keepableMenus().find((entry) => entry.path === path); return item ? navName(item, bodyLocale.value) : path }
 const widgetName = (w) => (WIDGET_CATALOG[w]?.title ? tr(WIDGET_CATALOG[w].title) : w)
 const plan = computed(() => (persona.value ? planPersona(persona.value) : null))
 </script>

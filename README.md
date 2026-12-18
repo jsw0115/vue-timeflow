@@ -27,10 +27,9 @@
 
 ## UI/UX 디자인 기준
 
-`DESIGN.md`는 Timebar Diary의 디자인 목표 계약입니다. 색상 토큰, 테마 분위기, 타이포그래피, 컴포넌트 상태, 레이아웃, Elevation, 브랜드·아이콘, 반응형·접근성, Claude/Codex용 작업 프롬프트를 정의합니다.
+`DESIGN.md`는 Timebar Diary의 디자인 목표 계약입니다. 색상 토큰, 테마 모드, 타이포그래피, 컴포넌트 상태, 레이아웃, Elevation, 브랜드·아이콘, 반응형·접근성, Claude/Codex용 작업 프롬프트를 정의합니다.
 
-- 기본 화면은 **라이트 + 포레스트**입니다.
-- 표면 모드는 라이트·다크·세피아·고대비, 색상 분위기는 포레스트·잉크·플럼·클레이·모스의 독립 선택입니다.
+- 기본 화면은 **라이트**입니다. 모드는 라이트·다크·고대비이고 시스템 설정을 따를 수 있습니다.
 - 로고는 기존 저장소 자산이 있는지 먼저 확인합니다. 문서의 신규 심볼 설명은 기존 자산이 없을 때 적용할 제안이지, 운영 로고가 이미 교체되었다는 뜻은 아닙니다.
 - 디자인 문서는 구현을 자동 변경하지 않습니다. 실제 반영 시 `frontend/src/design-system/tokens.css`, `components.css`, `frontend/src/store/theme.js`, `frontend/src/utils/colorTheme.mjs`와 관련 화면·테스트를 함께 확인해야 합니다.
 - 화면 작업 프롬프트는 [UI 작업 템플릿](docs/design/UI_TASK_TEMPLATE.md)을 사용합니다.
