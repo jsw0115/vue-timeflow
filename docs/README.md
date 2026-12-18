@@ -1,6 +1,6 @@
 # Timebar Diary 전체 문서
 
-작성일 2026-10-31. 수정일 2026-10-31. 한국어 Markdown을 기준 원문으로 관리합니다. 현재 구현·향후 제안·과거 증거·생성 산출물을 구분합니다.
+작성일 2026-10-31. 수정일 2026-12-18. 한국어 Markdown을 기준 원문으로 관리합니다. 현재 구현·향후 제안·과거 증거·생성 산출물을 구분합니다.
 
 ## 목차
 
@@ -25,6 +25,8 @@
 | 모듈·인터페이스·트랜잭션 | [모듈 설계](architecture/modules-and-interfaces.md) |
 | 기능별 현재 동작·권한·한계 | [기능 명세](handbook/source/05-기능-명세서.md) |
 | 화면·와이어프레임·UI/UX 흐름 | [화면 명세](product/screen-design.md) · [실제 경로 목록](product/screen-catalog.md) |
+| UI 전면 개편 1단계 조사(채택된 설계 아님) | [UI 감사](ui-redesign/UI_AUDIT.md) · [현재 아키텍처](ui-redesign/CURRENT_ARCHITECTURE.md) · [화면 목록](ui-redesign/SCREEN_INVENTORY.md) · [개편 요구사항](ui-redesign/REDESIGN_REQUIREMENTS.md) |
+| UI 전면 개편 2단계 설계(채택 전 제안) | [정보구조](ui-redesign/INFORMATION_ARCHITECTURE.md) · [디자인 시스템](ui-redesign/DESIGN_SYSTEM.md) · [컴포넌트 명세](ui-redesign/COMPONENT_SPECIFICATION.md) · [플랫폼 설계 가이드](ui-redesign/PLATFORM_DESIGN_GUIDE.md) · [개편 계획](ui-redesign/REDESIGN_PLAN.md) · [HTML 시안](ui-redesign/mockups/index.html) · [Figma 적용 JSON](ui-redesign/figma/README.md) |
 | ERD·전체 테이블·컬럼·키·인덱스 | [현재 DB 정의](database/current-database.md) |
 | DB·Redis·마이그레이션·보존 | [DB 환경](database/environment.md) |
 | API 목록·상세 계약·OpenAPI | [API 시작점](api/README.md) |

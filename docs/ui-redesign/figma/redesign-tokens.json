@@ -1,0 +1,270 @@
+{
+  "$description": "Timebar Diary 재설계 디자인 토큰(W3C Design Tokens 형식, $type/$value). 상태: 2단계 설계 제안, 채택 전. 기준은 설계 핵심 결정(2026-12-18, 변경 절 포함)과 docs/ui-redesign/DESIGN_SYSTEM.md다. 맨 위 키는 Tokens Studio식 토큰 세트다. light·dark·high-contrast는 같은 경로를 가진 모드별 세트이고, 나머지는 모드와 무관한 세트다. 세트 안 경로가 곧 토큰 이름이다. 설계 핵심 값에 없고 DESIGN_SYSTEM.md가 정한 값은 '추가 정의(DESIGN_SYSTEM …)', 두 곳 모두에 없어 이 파일에서 정한 값은 '추가 정의(제안)'으로 적었다. 참조 문법({...})은 도구마다 세트 이름을 경로에 넣는지가 달라 쓰지 않고 값을 직접 적었다.",
+  "$metadata": {
+    "tokenSetOrder": ["light", "dark", "high-contrast", "dimension", "typography", "shadow", "motion", "state", "grid"],
+    "status": "2단계 설계 제안, 채택 전",
+    "date": "2026-12-18",
+    "sources": ["설계 핵심 결정(2026-12-18) + 변경 절", "docs/ui-redesign/DESIGN_SYSTEM.md", "docs/ui-redesign/COMPONENT_SPECIFICATION.md"],
+    "modeLabels": { "light": "라이트", "dark": "다크", "high-contrast": "고대비" },
+    "webPrefixes": { "color": "--c-", "category": "--c-cat-", "spacing": "--sp-", "radius": "--r-", "typography": "--t-", "duration": "--dur-", "easing": "--ease-", "z": "--z-" }
+  },
+  "$themes": [
+    { "id": "light", "name": "라이트", "selectedTokenSets": { "light": "enabled", "dimension": "source", "typography": "source", "shadow": "source", "motion": "source", "state": "source", "grid": "source" } },
+    { "id": "dark", "name": "다크", "selectedTokenSets": { "dark": "enabled", "dimension": "source", "typography": "source", "shadow": "source", "motion": "source", "state": "source", "grid": "source" } },
+    { "id": "high-contrast", "name": "고대비", "selectedTokenSets": { "high-contrast": "enabled", "dimension": "source", "typography": "source", "shadow": "source", "motion": "source", "state": "source", "grid": "source" } }
+  ],
+  "light": {
+    "color": {
+      "canvas": { "$type": "color", "$value": "#F7F7F6", "$description": "앱 배경" },
+      "surface": { "$type": "color", "$value": "#FFFFFF", "$description": "목록 그룹·입력·시트·모달" },
+      "surface-sunken": { "$type": "color", "$value": "#EFEFED", "$description": "사이드바·구획·세그먼트 트랙" },
+      "surface-raised": { "$type": "color", "$value": "#FFFFFF", "$description": "팝오버·시트 표면. 라이트는 surface와 같고 그림자로 띄운다. 추가 정의(제안)" },
+      "line": { "$type": "color", "$value": "#E4E4E1", "$description": "장식 구분선(의미 없는 선)" },
+      "line-strong": { "$type": "color", "$value": "#7A7C78", "$description": "입력 외곽선·조작 경계. surface 4.22" },
+      "ink": { "$type": "color", "$value": "#18191A", "$description": "제목·본문·주 버튼 채움·Actual 채움·포커스 링. canvas 16.42" },
+      "ink-2": { "$type": "color", "$value": "#2E302D", "$description": "보조 본문, 주 버튼 hover" },
+      "muted": { "$type": "color", "$value": "#5E605C", "$description": "캡션·메타. canvas 5.93, sunken 5.52" },
+      "plan": { "$type": "color", "$value": "#8A8C88", "$description": "Plan 점선 윤곽(dash 4/3). surface 3.39" },
+      "plan-fill": { "$type": "color", "$value": "#F1F1EF", "$description": "Plan 블록 옅은 채움(선택)" },
+      "signal": { "$type": "color", "$value": "#B8430C", "$description": "지금선·기록 버튼·기록 중 상태만. 흰 글자 5.46, canvas 5.09" },
+      "signal-hover": { "$type": "color", "$value": "#9E3807", "$description": "기록 버튼 hover" },
+      "signal-tint": { "$type": "color", "$value": "#FBEDE6", "$description": "기록 중 행 배경" },
+      "on-ink": { "$type": "color", "$value": "#FFFFFF", "$description": "잉크 채움 위 글자" },
+      "on-signal": { "$type": "color", "$value": "#FFFFFF", "$description": "신호색 채움 위 글자. 5.46" },
+      "on-danger": { "$type": "color", "$value": "#FFFFFF", "$description": "destructive 버튼 글자(COMPONENT_SPECIFICATION 3-1의 '흰색'). 추가 정의(제안)" },
+      "success": { "$type": "color", "$value": "#1F7A4D", "$description": "저장 완료. 5.32" },
+      "warning": { "$type": "color", "$value": "#8A5A00", "$description": "주의. 5.93" },
+      "danger": { "$type": "color", "$value": "#A3123F", "$description": "오류·위험(신호색과 다른 장미빛 크림슨). 7.73. 늘 아이콘+글자와 함께, 신호색 요소 바로 옆에 두지 않는다" },
+      "info": { "$type": "color", "$value": "#2456A6", "$description": "정보·시연 표시. 7.10" },
+      "disabled-fg": { "$type": "color", "$value": "#5E605C", "$description": "= muted. 투명도로 흐리게 하지 않는다. 추가 정의(DESIGN_SYSTEM 2-2)" },
+      "disabled-bg": { "$type": "color", "$value": "#EFEFED", "$description": "= surface-sunken. 추가 정의(DESIGN_SYSTEM 2-2)" },
+      "scrim": { "$type": "color", "$value": "#11121166", "$description": "모달·시트 뒤 막 rgba(17,18,17,.40). 추가 정의(DESIGN_SYSTEM 2-2)" }
+    },
+    "category": {
+      "slate": { "$type": "color", "$value": "#4A6274", "$description": "사용자 카테고리 색. 작은 칩·눈금 표식·블록 왼쪽 4px 막대에만, 늘 이름과 함께" },
+      "sage": { "$type": "color", "$value": "#4F7A62" },
+      "ochre": { "$type": "color", "$value": "#8A6A3C" },
+      "rose": { "$type": "color", "$value": "#9E5470" },
+      "violet": { "$type": "color", "$value": "#62559A" },
+      "teal": { "$type": "color", "$value": "#2F7672" }
+    },
+    "stroke": {
+      "hairline": { "$type": "dimension", "$value": "1px", "$description": "장식선·조작 경계" },
+      "plan": { "$type": "dimension", "$value": "1.5px", "$description": "Plan 점선 두께(dash 4/3)" },
+      "focus": { "$type": "dimension", "$value": "2px", "$description": "포커스 링. 바깥 간격 2px" },
+      "now-halo": { "$type": "dimension", "$value": "1px", "$description": "지금선이 Actual 채움을 지날 때 양옆 canvas색 띠. 모든 모드 같은 규칙(설계 핵심 결정 변경 절)" }
+    }
+  },
+  "dark": {
+    "color": {
+      "canvas": { "$type": "color", "$value": "#111211" },
+      "surface": { "$type": "color", "$value": "#1A1B1A" },
+      "surface-sunken": { "$type": "color", "$value": "#0B0C0B" },
+      "surface-raised": { "$type": "color", "$value": "#222321", "$description": "다크에서 그림자 대신 쓰는 팝오버·시트 표면. 추가 정의(DESIGN_SYSTEM 2-3)" },
+      "line": { "$type": "color", "$value": "#2A2C2A" },
+      "line-strong": { "$type": "color", "$value": "#7E817C", "$description": "surface 4.37" },
+      "ink": { "$type": "color", "$value": "#F2F2EF", "$description": "16.74. 다크에서는 Actual 채움도 밝은 잉크" },
+      "ink-2": { "$type": "color", "$value": "#D6D7D2", "$description": "추가 정의(DESIGN_SYSTEM 2-3)" },
+      "muted": { "$type": "color", "$value": "#A3A59F", "$description": "7.55" },
+      "plan": { "$type": "color", "$value": "#8A8C88", "$description": "5.53" },
+      "plan-fill": { "$type": "color", "$value": "#222321", "$description": "추가 정의(DESIGN_SYSTEM 2-3)" },
+      "signal": { "$type": "color", "$value": "#FF7A45", "$description": "7.26, 위 글자는 #111211. Actual 채움(ink)과 2.31이라 지금선이 Actual을 지날 때 양옆 1px canvas 띠 + 둥근 머리 + 시각 라벨(설계 핵심 결정 변경 절)" },
+      "signal-hover": { "$type": "color", "$value": "#FF9467", "$description": "추가 정의(DESIGN_SYSTEM 2-3)" },
+      "signal-tint": { "$type": "color", "$value": "#2A1A12", "$description": "추가 정의(DESIGN_SYSTEM 2-3)" },
+      "on-ink": { "$type": "color", "$value": "#111211", "$description": "추가 정의(DESIGN_SYSTEM 2-3)" },
+      "on-signal": { "$type": "color", "$value": "#111211" },
+      "on-danger": { "$type": "color", "$value": "#111211", "$description": "= canvas(COMPONENT_SPECIFICATION 3-1). 추가 정의(제안)" },
+      "success": { "$type": "color", "$value": "#4FC28A" },
+      "warning": { "$type": "color", "$value": "#E0A040" },
+      "danger": { "$type": "color", "$value": "#FFB3C6", "$description": "설계 핵심 결정 변경 절(2026-12-18): #FF6B8A → #FFB3C6. 이전 값은 signal과 1.05:1로 구분되지 않았다" },
+      "info": { "$type": "color", "$value": "#7AA7F0" },
+      "disabled-fg": { "$type": "color", "$value": "#A3A59F", "$description": "= muted. 추가 정의(DESIGN_SYSTEM 2-2 규칙을 다크에 적용)" },
+      "disabled-bg": { "$type": "color", "$value": "#0B0C0B", "$description": "= surface-sunken. 추가 정의(DESIGN_SYSTEM 2-2 규칙을 다크에 적용)" },
+      "scrim": { "$type": "color", "$value": "#00000099", "$description": "rgba(0,0,0,.60). 추가 정의(DESIGN_SYSTEM 2-3)" }
+    },
+    "category": {
+      "slate": { "$type": "color", "$value": "#8FA7BA", "$description": "다크 보정값. 추가 정의(DESIGN_SYSTEM 2-7)" },
+      "sage": { "$type": "color", "$value": "#8DB89F", "$description": "추가 정의(DESIGN_SYSTEM 2-7)" },
+      "ochre": { "$type": "color", "$value": "#C9A673", "$description": "추가 정의(DESIGN_SYSTEM 2-7)" },
+      "rose": { "$type": "color", "$value": "#D696AE", "$description": "추가 정의(DESIGN_SYSTEM 2-7)" },
+      "violet": { "$type": "color", "$value": "#A99DDB", "$description": "추가 정의(DESIGN_SYSTEM 2-7)" },
+      "teal": { "$type": "color", "$value": "#7BBDB8", "$description": "추가 정의(DESIGN_SYSTEM 2-7)" }
+    },
+    "stroke": {
+      "hairline": { "$type": "dimension", "$value": "1px" },
+      "plan": { "$type": "dimension", "$value": "1.5px" },
+      "focus": { "$type": "dimension", "$value": "2px" },
+      "now-halo": { "$type": "dimension", "$value": "1px" }
+    }
+  },
+  "high-contrast": {
+    "color": {
+      "canvas": { "$type": "color", "$value": "#FFFFFF" },
+      "surface": { "$type": "color", "$value": "#FFFFFF" },
+      "surface-sunken": { "$type": "color", "$value": "#EBEBEB", "$description": "추가 정의(DESIGN_SYSTEM 2-4)" },
+      "surface-raised": { "$type": "color", "$value": "#FFFFFF", "$description": "추가 정의(제안)" },
+      "line": { "$type": "color", "$value": "#000000", "$description": "장식선도 검정 1px" },
+      "line-strong": { "$type": "color", "$value": "#000000" },
+      "ink": { "$type": "color", "$value": "#000000" },
+      "ink-2": { "$type": "color", "$value": "#000000", "$description": "추가 정의(제안)" },
+      "muted": { "$type": "color", "$value": "#3A3A3A" },
+      "plan": { "$type": "color", "$value": "#000000", "$description": "2px dashed" },
+      "plan-fill": { "$type": "color", "$value": "#FFFFFF", "$description": "추가 정의(제안). 고대비는 Plan 채움 없이 검정 점선만" },
+      "signal": { "$type": "color", "$value": "#B23C00", "$description": "5.93. 7:1 미만이라 글자보다 면·선으로 쓰고 글자에는 ink를 쓴다" },
+      "signal-hover": { "$type": "color", "$value": "#8F3000", "$description": "추가 정의(제안)" },
+      "signal-tint": { "$type": "color", "$value": "#FFEDE3", "$description": "추가 정의(제안)" },
+      "on-ink": { "$type": "color", "$value": "#FFFFFF", "$description": "추가 정의(제안)" },
+      "on-signal": { "$type": "color", "$value": "#FFFFFF", "$description": "추가 정의(제안)" },
+      "on-danger": { "$type": "color", "$value": "#FFFFFF", "$description": "추가 정의(제안)" },
+      "success": { "$type": "color", "$value": "#0A5C34", "$description": "추가 정의(DESIGN_SYSTEM 2-4)" },
+      "warning": { "$type": "color", "$value": "#6B4500", "$description": "추가 정의(DESIGN_SYSTEM 2-4)" },
+      "danger": { "$type": "color", "$value": "#8A0F33", "$description": "추가 정의(DESIGN_SYSTEM 2-4)" },
+      "info": { "$type": "color", "$value": "#0A3F8F", "$description": "추가 정의(DESIGN_SYSTEM 2-4)" },
+      "disabled-fg": { "$type": "color", "$value": "#3A3A3A", "$description": "= muted. 추가 정의(DESIGN_SYSTEM 2-2 규칙을 고대비에 적용)" },
+      "disabled-bg": { "$type": "color", "$value": "#EBEBEB", "$description": "= surface-sunken. 추가 정의(DESIGN_SYSTEM 2-2 규칙을 고대비에 적용)" },
+      "scrim": { "$type": "color", "$value": "#00000099", "$description": "추가 정의(제안)" }
+    },
+    "category": {
+      "slate": { "$type": "color", "$value": "#4A6274", "$description": "라이트 값 + 1px 검정 테두리. 추가 정의(DESIGN_SYSTEM 2-7)" },
+      "sage": { "$type": "color", "$value": "#4F7A62", "$description": "추가 정의(DESIGN_SYSTEM 2-7)" },
+      "ochre": { "$type": "color", "$value": "#8A6A3C", "$description": "추가 정의(DESIGN_SYSTEM 2-7)" },
+      "rose": { "$type": "color", "$value": "#9E5470", "$description": "추가 정의(DESIGN_SYSTEM 2-7)" },
+      "violet": { "$type": "color", "$value": "#62559A", "$description": "추가 정의(DESIGN_SYSTEM 2-7)" },
+      "teal": { "$type": "color", "$value": "#2F7672", "$description": "추가 정의(DESIGN_SYSTEM 2-7)" }
+    },
+    "stroke": {
+      "hairline": { "$type": "dimension", "$value": "1px" },
+      "plan": { "$type": "dimension", "$value": "2px", "$description": "고대비 Plan 점선 2px" },
+      "focus": { "$type": "dimension", "$value": "3px", "$description": "고대비 포커스 3px" },
+      "now-halo": { "$type": "dimension", "$value": "1px" }
+    }
+  },
+  "dimension": {
+    "spacing": {
+      "sp-0": { "$type": "dimension", "$value": "0px" },
+      "sp-2": { "$type": "dimension", "$value": "2px" },
+      "sp-4": { "$type": "dimension", "$value": "4px" },
+      "sp-8": { "$type": "dimension", "$value": "8px", "$description": "터치 타깃 사이 최소 간격" },
+      "sp-12": { "$type": "dimension", "$value": "12px" },
+      "sp-16": { "$type": "dimension", "$value": "16px", "$description": "compact 화면 여백, 목록 그룹 안쪽" },
+      "sp-20": { "$type": "dimension", "$value": "20px" },
+      "sp-24": { "$type": "dimension", "$value": "24px", "$description": "medium 화면 여백, compact 섹션 간격" },
+      "sp-32": { "$type": "dimension", "$value": "32px", "$description": "섹션 간격, expanded 화면 여백" },
+      "sp-40": { "$type": "dimension", "$value": "40px", "$description": "large 화면 여백" },
+      "sp-48": { "$type": "dimension", "$value": "48px" },
+      "sp-64": { "$type": "dimension", "$value": "64px" }
+    },
+    "density": {
+      "$description": "의미 간격 토큰. 밀도 설정(data-density)은 --sp-N이 아니라 이 값만 바꾼다. 추가 정의(DESIGN_SYSTEM 4-3)",
+      "gap-section": { "$type": "dimension", "$value": "32px", "$description": "compact 창 24 · 밀도 compact 24 · roomy 40" },
+      "pad-group": { "$type": "dimension", "$value": "16px", "$description": "expanded 이상 20 · 밀도 compact 12 · roomy 24" },
+      "row-pad-y": { "$type": "dimension", "$value": "12px", "$description": "밀도 compact 8 · roomy 16" }
+    },
+    "radius": {
+      "r-4": { "$type": "dimension", "$value": "4px", "$description": "칩·배지·눈금 라벨·타임라인 블록" },
+      "r-6": { "$type": "dimension", "$value": "6px", "$description": "버튼·입력·세그먼트·탭" },
+      "r-10": { "$type": "dimension", "$value": "10px", "$description": "목록 그룹·카드·팝오버·메뉴" },
+      "r-16": { "$type": "dimension", "$value": "16px", "$description": "시트 위 모서리·모달" },
+      "r-full": { "$type": "dimension", "$value": "9999px", "$description": "아바타·스위치·지금선 머리" }
+    },
+    "size": {
+      "hit-min": { "$type": "dimension", "$value": "44px", "$description": "최소 터치 영역, 웹·iOS 44(설계 핵심 결정 변경 절). Android는 hit-min-android" },
+      "hit-min-android": { "$type": "dimension", "$value": "48px", "$description": "Android 48dp(data-platform=android에서 --hit-min = 48)" },
+      "target-gap": { "$type": "dimension", "$value": "8px", "$description": "터치 대상 사이 최소 간격(설계 핵심 결정 변경 절)" },
+      "control-h": { "$type": "dimension", "$value": "44px", "$description": "버튼·입력 기본" },
+      "control-h-dense": { "$type": "dimension", "$value": "36px", "$description": "데스크톱(pointer: fine + expanded 이상) 보조 버튼·탭만. 터치 기기 금지" },
+      "row-h": { "$type": "dimension", "$value": "56px" },
+      "row-h-2line": { "$type": "dimension", "$value": "72px" },
+      "tabbar-h": { "$type": "dimension", "$value": "56px", "$description": "+ safe-area 아래" },
+      "navbar-h-android": { "$type": "dimension", "$value": "80px", "$description": "M3 navigation bar 80dp" },
+      "rail-w": { "$type": "dimension", "$value": "72px" },
+      "sidebar-w": { "$type": "dimension", "$value": "240px" },
+      "topbar-h-compact": { "$type": "dimension", "$value": "56px" },
+      "topbar-h": { "$type": "dimension", "$value": "64px", "$description": "medium 이상" },
+      "icon-16": { "$type": "dimension", "$value": "16px" },
+      "icon-20": { "$type": "dimension", "$value": "20px" },
+      "icon-24": { "$type": "dimension", "$value": "24px" },
+      "hour-h": { "$type": "dimension", "$value": "64px", "$description": "타임라인 1시간 높이(15분 = 16px). 확대 단계 48·64·96" },
+      "time-col-compact": { "$type": "dimension", "$value": "48px" },
+      "time-col": { "$type": "dimension", "$value": "56px", "$description": "medium 이상" }
+    },
+    "z": {
+      "$description": "쌓임 순서. 추가 정의(DESIGN_SYSTEM 7)",
+      "sticky": { "$type": "number", "$value": 10 },
+      "nav": { "$type": "number", "$value": 20 },
+      "popover": { "$type": "number", "$value": 30 },
+      "sheet": { "$type": "number", "$value": 40 },
+      "modal": { "$type": "number", "$value": 50 },
+      "toast": { "$type": "number", "$value": 60 }
+    }
+  },
+  "typography": {
+    "fontFamily": {
+      "sans": { "$type": "fontFamily", "$value": ["Pretendard Variable", "Pretendard", "-apple-system", "BlinkMacSystemFont", "system-ui", "sans-serif"], "$description": "Pretendard 하나(D5). JetBrains Mono 제거. Figma 플러그인 대체 순서: Pretendard → Noto Sans KR → Inter" }
+    },
+    "display": { "$type": "typography", "$value": { "fontFamily": "Pretendard Variable", "fontSize": "40px", "fontWeight": 700, "lineHeight": 1.1, "letterSpacing": "-0.8px" }, "$description": "오늘 화면 현재 시각·큰 수치. 탭형 숫자", "$extensions": { "kr.timebar": { "lineHeightPx": 44, "letterSpacingEm": -0.02, "tabularNums": true, "rem": 2.5 } } },
+    "display-compact": { "$type": "typography", "$value": { "fontFamily": "Pretendard Variable", "fontSize": "32px", "fontWeight": 700, "lineHeight": 1.125, "letterSpacing": "-0.64px" }, "$description": "compact 창의 display. 추가 정의(DESIGN_SYSTEM 3-2)", "$extensions": { "kr.timebar": { "lineHeightPx": 36, "letterSpacingEm": -0.02, "tabularNums": true, "rem": 2 } } },
+    "title-1": { "$type": "typography", "$value": { "fontFamily": "Pretendard Variable", "fontSize": "28px", "fontWeight": 700, "lineHeight": 1.2857, "letterSpacing": "-0.42px" }, "$description": "페이지 제목(iOS large title)", "$extensions": { "kr.timebar": { "lineHeightPx": 36, "letterSpacingEm": -0.015, "tabularNums": false, "rem": 1.75 } } },
+    "title-1-compact": { "$type": "typography", "$value": { "fontFamily": "Pretendard Variable", "fontSize": "24px", "fontWeight": 700, "lineHeight": 1.3333, "letterSpacing": "-0.36px" }, "$description": "compact 창의 title-1. 추가 정의(DESIGN_SYSTEM 3-2)", "$extensions": { "kr.timebar": { "lineHeightPx": 32, "letterSpacingEm": -0.015, "tabularNums": false, "rem": 1.5 } } },
+    "title-2": { "$type": "typography", "$value": { "fontFamily": "Pretendard Variable", "fontSize": "22px", "fontWeight": 650, "lineHeight": 1.3636, "letterSpacing": "-0.22px" }, "$description": "섹션 제목. 650은 가변 글꼴 축 값이고 Figma 정적 글꼴에서는 SemiBold(600)로 대신한다", "$extensions": { "kr.timebar": { "lineHeightPx": 30, "letterSpacingEm": -0.01, "tabularNums": false, "rem": 1.375 } } },
+    "title-3": { "$type": "typography", "$value": { "fontFamily": "Pretendard Variable", "fontSize": "18px", "fontWeight": 600, "lineHeight": 1.4444, "letterSpacing": "0px" }, "$description": "목록 그룹·시트 제목", "$extensions": { "kr.timebar": { "lineHeightPx": 26, "letterSpacingEm": 0, "tabularNums": false, "rem": 1.125 } } },
+    "body": { "$type": "typography", "$value": { "fontFamily": "Pretendard Variable", "fontSize": "16px", "fontWeight": 400, "lineHeight": 1.5, "letterSpacing": "0px" }, "$description": "본문·입력. 모바일 입력은 16px 이상(iOS 확대 방지)", "$extensions": { "kr.timebar": { "lineHeightPx": 24, "letterSpacingEm": 0, "tabularNums": false, "rem": 1 } } },
+    "body-strong": { "$type": "typography", "$value": { "fontFamily": "Pretendard Variable", "fontSize": "16px", "fontWeight": 600, "lineHeight": 1.5, "letterSpacing": "0px" }, "$description": "버튼·강조", "$extensions": { "kr.timebar": { "lineHeightPx": 24, "letterSpacingEm": 0, "tabularNums": false, "rem": 1 } } },
+    "label": { "$type": "typography", "$value": { "fontFamily": "Pretendard Variable", "fontSize": "14px", "fontWeight": 500, "lineHeight": 1.4286, "letterSpacing": "0px" }, "$description": "보조 버튼(36px)·탭·메타", "$extensions": { "kr.timebar": { "lineHeightPx": 20, "letterSpacingEm": 0, "tabularNums": false, "rem": 0.875 } } },
+    "caption": { "$type": "typography", "$value": { "fontFamily": "Pretendard Variable", "fontSize": "12px", "fontWeight": 500, "lineHeight": 1.3333, "letterSpacing": "0.12px" }, "$description": "눈금 숫자·배지. 최소 크기, 본문 금지. 숫자는 탭형", "$extensions": { "kr.timebar": { "lineHeightPx": 16, "letterSpacingEm": 0.01, "tabularNums": true, "rem": 0.75 } } },
+    "numeric": { "$type": "other", "$value": "font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1", "$description": "시각(09:30)·기간(09:00–10:30)·경과 시간·날짜 숫자·D-Day·비율·눈금·배지 숫자에 켠다. 문장 속 숫자에는 쓰지 않는다. Figma 플러그인 API는 글자 노드의 OpenType 기능을 읽기 전용으로만 열어 두어 플러그인이 켤 수 없다. Figma에서는 글자 패널의 숫자 설정에서 고정폭(Tabular)을 손으로 켠다" }
+  },
+  "shadow": {
+    "overlay": { "$type": "shadow", "$value": { "color": "#1112111F", "offsetX": "0px", "offsetY": "8px", "blur": "24px", "spread": "0px" }, "$description": "팝오버·메뉴·토스트. rgba(17,18,17,.12). 다크는 그림자 없이 surface-raised + 1px line-strong" },
+    "modal": { "$type": "shadow", "$value": { "color": "#1112112E", "offsetX": "0px", "offsetY": "16px", "blur": "48px", "spread": "0px" }, "$description": "모달·바텀 시트. rgba(17,18,17,.18) + scrim. 다크는 그림자 없이 surface-raised + scrim. 카드에는 그림자 없음" }
+  },
+  "motion": {
+    "duration": {
+      "micro": { "$type": "duration", "$value": "120ms", "$description": "hover·pressed·체크" },
+      "state": { "$type": "duration", "$value": "200ms", "$description": "탭 전환 cross-fade, 펼침, 실제로 정착" },
+      "enter": { "$type": "duration", "$value": "280ms", "$description": "시트·모달·토스트 진입, 기록이 자라남" },
+      "exit": { "$type": "duration", "$value": "196ms", "$description": "= enter × 0.7. 추가 정의(DESIGN_SYSTEM 10-1)" },
+      "pulse": { "$type": "duration", "$value": "2000ms", "$description": "기록 중 지금선 머리 맥동 한 번(투명도만). 기록 시작 직후·화면 복귀 때 2회만(WCAG 2.2.2, 설계 핵심 결정 변경 절)" }
+    },
+    "easing": {
+      "standard": { "$type": "cubicBezier", "$value": [0.2, 0, 0, 1] },
+      "exit": { "$type": "cubicBezier", "$value": [0.4, 0, 1, 1] }
+    }
+  },
+  "state": {
+    "$description": "상호작용 덧칠. ink 색을 이 투명도로 덮는다. 위치·크기·그림자는 바꾸지 않는다. 추가 정의(DESIGN_SYSTEM 8)",
+    "hover-overlay": { "$type": "number", "$value": 0.06, "$description": "color-mix(in srgb, var(--c-ink) 6%, transparent)" },
+    "pressed-overlay": { "$type": "number", "$value": 0.1, "$description": "ink 10%. iOS는 투명도 .7, Android는 물결 없이 상태 레이어만" }
+  },
+  "grid": {
+    "compact": {
+      "$description": "폭 < 600. 하단 탭 5",
+      "min-width": { "$type": "dimension", "$value": "0px" },
+      "columns": { "$type": "number", "$value": 4 },
+      "margin": { "$type": "dimension", "$value": "16px" },
+      "gutter": { "$type": "dimension", "$value": "16px" }
+    },
+    "medium": {
+      "$description": "폭 600–839. 내비게이션 레일 72px(아이콘+라벨)",
+      "min-width": { "$type": "dimension", "$value": "600px" },
+      "columns": { "$type": "number", "$value": 8 },
+      "margin": { "$type": "dimension", "$value": "24px" },
+      "gutter": { "$type": "dimension", "$value": "16px" }
+    },
+    "expanded": {
+      "$description": "폭 840–1199. 레일 + 목록·상세 2분할",
+      "min-width": { "$type": "dimension", "$value": "840px" },
+      "columns": { "$type": "number", "$value": 12 },
+      "margin": { "$type": "dimension", "$value": "32px" },
+      "gutter": { "$type": "dimension", "$value": "24px" }
+    },
+    "large": {
+      "$description": "폭 ≥ 1200. 고정 사이드바 240px, 본문 최대 1200(사이드바 제외)",
+      "min-width": { "$type": "dimension", "$value": "1200px" },
+      "columns": { "$type": "number", "$value": 12 },
+      "margin": { "$type": "dimension", "$value": "40px" },
+      "gutter": { "$type": "dimension", "$value": "24px" },
+      "content-max": { "$type": "dimension", "$value": "1200px" }
+    }
+  }
+}
