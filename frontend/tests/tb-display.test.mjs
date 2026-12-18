@@ -113,12 +113,11 @@ test('TbStateView 행동: to는 링크, onClick은 버튼, 둘 다·둘 다 없�
       assert.doesNotMatch(h, /tb-button/, JSON.stringify(action))
     }
   } finally { console.warn = warn }
-  // onClick 행동은 버튼을 누르면 한 번 불린다
-  const calls = []
-  const { vm } = await mount('design-system/components/TbStateView.vue', { state: 'error', action: { label: '다시 시도', onClick: () => calls.push(1) } })
+  // 판정 함수와 템플릿 연결(onClick → TbButton @click). 누르면 click을 한 번 내보내는 동작은 tb-controls의 TbButton 테스트가 본다
+  const { vm } = await mount('design-system/components/TbStateView.vue', { state: 'error' })
   assert.equal(vm.valid({ label: '다시 시도', onClick: () => {} }), true); assert.equal(vm.valid({ label: 'x', to: '/', onClick: () => {} }), false)
   assert.match(template('TbStateView.vue'), /<TbButton[^>]*:to="action\.to"[^>]*@click="action\.onClick"/)
-  assert.deepEqual(calls, [])
+  assert.match(template('TbStateView.vue'), /<TbButton[^>]*:to="secondaryAction\.to"[^>]*@click="secondaryAction\.onClick"/)
 })
 test('TbStateView 스타일: 움직임 없음(반짝임·회전 없음), 신호색 없음', () => {
   const css = style('TbStateView.vue')
