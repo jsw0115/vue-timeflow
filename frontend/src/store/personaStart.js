@@ -5,7 +5,7 @@ import { apiRequest } from '../features/auth/apiRequest.js'
 import { MAX_FAVORITES } from '../features/nav/favorites.mjs'
 import { cleanPersona, composeMenus, personaLayout, personaOf } from '../features/start/personas.mjs'
 import { cleanStart, createStartAccount, startErrorText } from '../features/start/startAccount.mjs'
-import { cleanMenuPaths, navFavorites, pinnableMenus } from './navFavorites.js'
+import { cleanMenuPaths, keepableMenus, navFavorites } from './navFavorites.js'
 import { WIDGET_CATALOG, dashboardState, readLayout, templateFor, writeLayout } from './dashboard.js'
 import { careerGoal, chooseCareerGoal } from './careerGoal.js'
 
@@ -36,7 +36,8 @@ export const personaStart = reactive({
 watch(() => [personaStart.persona, personaStart.expandAll], ([persona, expandAll]) => writeJson(KEY, { persona, expandAll }))
 
 const account = createStartAccount({ request: apiRequest })
-const validMenus = () => pinnableMenus().map((item) => item.path)
+// 숨긴 화면을 고정해 둔 값도 남긴다(한도 초과로 빠졌다고 알리지 않는다). 유형 메뉴에는 숨긴 화면이 없다
+const validMenus = () => keepableMenus().map((item) => item.path)
 let applying = false
 let loadedFor = null
 

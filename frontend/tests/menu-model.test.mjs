@@ -8,6 +8,7 @@ import { DESTINATIONS, activeDestination } from '../src/shell/destinations.mjs'
 import { isHiddenPath, visibleMenuGroups } from '../src/features/start/personas.mjs'
 import { LEGACY_PATHS, cleanFavorites, pinnableItems } from '../src/features/nav/favorites.mjs'
 import { favoriteMenus, initNavFavorites, navFavorites } from '../src/store/navFavorites.js'
+import { planPersona } from '../src/store/personaStart.js'
 
 const read = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
 let routes, navGroups, MENU_STATUS, visibleSettingsGroups, router
@@ -23,7 +24,7 @@ after(stopSsr)
 test('목적지 5개와 경로', () => assert.deepEqual(DESTINATIONS.map(d => [d.id, d.label, d.path]), [['today','오늘','/'],['planner','플래너','/planner'],['records','기록','/tasks'],['review','돌아보기','/stats'],['more','더보기','/more']]))
 test('활성 목적지 표(IA 110–114)', () => {
   const t = '2026-12-18'
-  for (const [p, o, want] of [['/',{},'today'],['/focus',{},'today'],['/planner/daily',{today:t},'today'],['/planner/daily',{date:t,today:t},'today'],['/planner/daily',{date:'2026-01-01',today:t},'planner'],['/planner/weekly',{},'planner'],['/calendar',{},'planner'],['/events',{},'planner'],['/dday/3',{},'planner'],['/events/dday',{},'planner'],['/tasks/5',{},'records'],['/routines',{},'records'],['/memos',{},'records'],['/diary/entry',{},'records'],['/stats/godlife',{},'review'],['/career',{},'more'],['/settings/theme',{},'more'],['/more',{},'more']])
+  for (const [p, o, want] of [['/',{},'today'],['/focus',{},'today'],['/planner/daily',{today:t},'today'],['/planner/daily',{date:t,today:t},'today'],['/planner/daily',{date:'2026-01-01',today:t},'planner'],['/planner/weekly',{},'planner'],['/calendar',{},'planner'],['/events',{},'planner'],['/dday/3',{},'planner'],['/events/dday',{},'planner'],['/tasks/5',{},'records'],['/routines',{},'records'],['/memos',{},'records'],['/diary/entry',{},'records'],['/stats/godlife',{},'review'],['/career',{},'more'],['/settings/theme',{},'more'],['/more',{},'more'],['/focus/together',{},'more'],['/stats/daily',{},'more'],['/routines/history',{},'more']])
     assert.equal(activeDestination(p, o), want, p)
 })
 test('숨김 12개(D6·D10)는 메뉴·설정 메뉴·검색에서 빠지고 URL은 남는다', async () => {
@@ -47,6 +48,31 @@ test('저장된 고정 항목: 옛 경로는 새 경로로 옮겨 다시 저장�
   assert.deepEqual(JSON.parse(localStorage.getItem('timeflow.nav.favorites')), ['/tags', '/insight', '/dday'])
   assert.deepEqual(favoriteMenus().map((i) => i.path), ['/tags', '/dday'])
 })
+test('유형을 적용해도 숨긴 고정 항목은 한도 초과로 빠졌다고 알리지 않고 남긴다', () => {
+  navFavorites.paths = ['/insight', '/work/labor']
+  const plan = planPersona('records')
+  assert.deepEqual(plan.dropped, [])
+  assert.deepEqual(plan.menus.slice(-2), ['/insight', '/work/labor'])
+})
+test('설정 내 메뉴 목록은 숨긴 고정 항목도 상태 글자와 빼기 버튼으로 보여 개수·순서가 맞는다', async () => {
+  const store = await load('store/navFavorites.js')
+  const hidden = ['/insight', '/work/labor']
+  const visible = ['/', '/planner', '/tasks', '/events', '/routines', '/diary', '/memos', '/focus']
+  localStorage.setItem('timeflow.nav.favorites', JSON.stringify([...hidden, ...visible]))
+  store.initNavFavorites(navGroups)
+  const html = await render('views/settings/SettingsMenuView.vue')
+  const rows = [...html.matchAll(/<li data-path="([^"]+)"/g)].map((m) => m[1])
+  assert.deepEqual(rows, [...hidden, ...visible])
+  assert.match(html, />10\/10</)
+  for (const [path, label] of [['/insight', '연결 전'], ['/work/labor', '준비 중']]) {
+    const row = html.slice(html.indexOf(`<li data-path="${path}"`), html.indexOf('</li>', html.indexOf(`<li data-path="${path}"`)))
+    assert.match(row, new RegExp(`class="favorite-status"[^>]*>${label}<`), path)
+    assert.match(row, /data-remove[^>]*aria-label="[^"]+ 내 메뉴에서 빼기"/, path)
+  }
+  store.toggleMenuFavorite('/insight')
+  assert.deepEqual(store.navFavorites.paths, ['/work/labor', ...visible])
+  assert.match(read('views/settings/SettingsMenuView.vue'), /\[data-remove\][^{]*\{[^}]*min-height: var\(--hit-min\)/)
+})
 test('리다이렉트는 쿼리를 유지하고, /events/dday는 리다이렉트하지 않는다', () => {
   const r = router.getRoutes().find(x => x.path === '/chat/mentions')
   assert.deepEqual(r.redirect({ query: { q: '1' } }), { path: '/mentions', query: { q: '1' } })
@@ -66,3 +92,9 @@ test('숨긴 화면 딥링크: 안내와 돌아가기 링크, 아닌 화면은 �
   assert.ok(shell.indexOf('<HiddenScreenNotice') < shell.indexOf('<router-view v-else'))
 })
 test('찾을 수 없는 화면 문구', async () => { const h = await render('views/NotFoundView.vue'); assert.match(h, /찾는 화면이 없어요/); assert.match(h, /오늘로 가기/) })
+test('더보기 화면을 라우터보다 먼저 불러와도 /more 라우트의 화면이 비지 않는다(순환 import 없음)', async () => {
+  await stopSsr(); await startSsr()
+  await load('views/more/MoreView.vue')
+  const fresh = await load('router/index.js')
+  assert.ok(fresh.routes.find((r) => r.path === '/more')?.component, '/more component')
+})

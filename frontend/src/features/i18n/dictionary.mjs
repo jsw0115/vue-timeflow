@@ -3696,6 +3696,8 @@ export const EN = {
   "찾을 수 없음": "Not found",
   "찾는 화면이 없어요.": "We couldn't find that screen.",
   "오늘로 가기": "Go to Today",
+  "연결 전": "Not connected",
+  "메뉴에서 숨긴 화면이에요. 빼도 주소로는 열 수 있어요.": "This screen is hidden from the menu. You can still open it by its address after removing it.",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

@@ -2,12 +2,12 @@
 // 더보기(/more): 목적지 4개 밖의 화면을 묶음 목록으로 모아 보이는 화면(정보구조 4절 compact 배치).
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { navGroups } from '../../router'
 import { bodyLocale, tr } from '../../store/locale'
 import { groupLabel, navName, shellText } from '../../features/i18n/locale.mjs'
 import { visibleMenuGroups } from '../../features/start/personas.mjs'
 import { activeDestination } from '../../shell/destinations.mjs'
-import { favoriteMenus } from '../../store/navFavorites'
+// router를 불러오지 않는다(router가 이 화면을 불러오므로 순환이 된다). 메뉴 묶음은 App.vue가 넘긴 것을 읽는다
+import { favoriteMenus, menuGroups } from '../../store/navFavorites'
 import { session } from '../../features/auth/session.js'
 import { adminButton } from '../../features/admin/admin.js'
 import { unreadChats } from '../../features/chat/model/chatStore'
@@ -16,7 +16,7 @@ import { version } from '../../../package.json'
 const t = (key) => shellText(key, bodyLocale.value)
 const favorites = computed(() => favoriteMenus())
 // 목적지(오늘·플래너·기록·돌아보기)에 속한 화면과 숨긴 화면은 빼고, 메뉴 묶음은 그대로 둔다
-const groups = computed(() => visibleMenuGroups(navGroups)
+const groups = computed(() => visibleMenuGroups(menuGroups())
   .map((group) => ({ ...group, items: group.items.filter((item) => activeDestination(item.path) === 'more') }))
   .filter((group) => group.items.length))
 const accountName = computed(() => session.nickname || session.email || tr('내 계정'))
