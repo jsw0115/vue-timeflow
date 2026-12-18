@@ -2,9 +2,8 @@
    DESIGN.md 앞머리·CSS 매핑과의 일치는 tests/design-tokens.test.mjs, 세 모드의 대비는 tests/theme-modes.test.mjs가 검사한다.
    모드는 html(또는 미리보기 요소)의 data-theme 속성 하나로 바꾼다. 실행 중 색을 계산해 주입하지 않는다. */
 :root {
-  /* 3장 서체. 시각·수치는 Pretendard에 tabular-nums를 켠다(D5). --font-mono는 옮기는 동안 남긴 별칭이다(쓰는 곳 정리는 9단계). */
+  /* 3장 서체. 글꼴은 Pretendard 하나이고 시각·수치는 tabular-nums를 켠다(D5, typography.css의 :where(time, .num, .num-cell)). */
   --font-sans: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-mono: var(--font-sans);
 
   /* 3-2 글자 단계. compact 창(600 미만) 값이 기본이고 600 이상에서 display·title-1을 한 단계 키운다. */
   --t-display-size: 2rem;       --t-display-line: 2.25rem;  --t-display-weight: 700;  --t-display-track: -0.02em;

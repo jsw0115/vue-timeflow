@@ -449,7 +449,7 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 | system sans-serif | 글꼴 로딩 실패 시 대체 | 레이아웃 이동을 줄이고 기본 가독성을 보존 |
 
 - `--font-sans: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif`. 현재 값과 같다.
-- 고정폭 글꼴은 없앴다(2단계). `--font-mono`는 옮기는 동안 `--font-sans`를 가리키는 별칭으로 남겼고, 쓰는 곳은 9단계에서 정리한다.
+- 고정폭 글꼴은 없앴다(2단계). 옮기는 동안 남긴 `--font-mono` 별칭과 쓰는 곳은 9단계(2026-12-18)에서 지웠다. 시각·수치는 `typography.css`의 `:where(time, .num, .num-cell)`이 `tabular-nums`를 켠다.
 - 글꼴 파일은 외부 CDN `@import` 대신 앱 번들에 넣는다. Pretendard는 OFL이다. 동적 서브셋 사용은 구현 단계에서 크기를 재고 정한다.
 
 ### Type scale

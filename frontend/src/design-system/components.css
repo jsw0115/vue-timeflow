@@ -6,59 +6,54 @@
    - selected: accent의 옅은 배경(--color-accent-soft) + 테두리·굵기·표식. 색만으로 알리지 않는다.
    - disabled: --opacity-disabled와 not-allowed 커서. hover 변화를 없앤다.
    - loading: 너비를 유지하고 라벨을 진행형 문구로 바꾸며 aria-busy="true", progress 커서.
-   기존 화면 클래스는 별칭으로 같은 규칙을 따른다. .icon → icon-button, .tabs·.filter·.compose-tabs → segmented-tab, .modal-secondary → button-secondary. */
+   기존 화면 클래스는 별칭으로 같은 규칙을 따른다. .icon → icon-button, .tabs·.filter·.compose-tabs → segmented-tab, 옛 버튼 클래스 → TbButton 변형(아래 Buttons). */
 
 /* ---------- 한국어 줄바꿈 ---------- */
 /* 한국어 문장은 어절 단위로 줄을 바꾼다(DESIGN.md 3장). 끊을 어절 경계가 없는 긴 문자열만 글자 단위로 넘긴다. */
 body { word-break: keep-all; overflow-wrap: anywhere; }
 
-/* ---------- Button: primary ---------- */
-/* 화면에서 가장 중요한 행동 하나. 테마 accent를 채우고 10px 모서리, 42px 높이를 쓴다(검정 pill을 모든 테마에 강제하지 않는다). */
-.primary {
+/* ---------- Buttons ---------- */
+/* 버튼 한 벌(DESIGN.md 4장 Buttons). 옛 클래스는 TbButton 변형과 같은 색 선언 블록을 선택자 목록으로 함께 쓴다:
+   .primary = primary, .button-secondary·button.modal-secondary = secondary, .button-text·button.review = ghost.
+   옛 클래스는 아직 TbButton 크기(44px·16px 글자)로 옮기지 않았다. 아래 옛 크기 규칙은 배치·글자 크기만 정하고 색은 정하지 않는다.
+   TbButton.vue의 <style>은 화면을 처음 불러올 때 붙어 이 파일보다 먼저일 수도 나중일 수도 있다. 그래서 변형과 그 뒤에 와야 이기는
+   비활성·로딩 규칙을 함께 여기 둬 순서를 고정한다(.tb-button 기본·상태 레이어·크기는 TbButton.vue). */
+.primary, .button-secondary, button.modal-secondary {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-sm);
   min-height: var(--control-height); padding: 0 var(--space-xxl);
   border: 1px solid transparent; border-radius: var(--radius-md);
-  background: var(--color-accent); color: var(--color-on-accent);
   font-size: var(--type-control-size); font-weight: var(--type-control-weight); line-height: var(--type-control-leading);
-  box-shadow: none; transform: none; white-space: nowrap; word-break: keep-all;
+  white-space: nowrap; word-break: keep-all;
+}
+.primary { box-shadow: none; transform: none; transition: background-color var(--motion-fast); }
+.button-secondary, button.modal-secondary { transition: background-color var(--motion-fast), border-color var(--motion-fast); }
+/* 문맥 안의 낮은 우선순위 행동. 기존 화면의 작은 문맥 행동(button.review, 110여 곳)도 같은 높이를 쓴다 */
+.button-text, button.review {
+  display: inline-flex; align-items: center; gap: var(--space-xs);
+  min-height: var(--icon-button-size); border-radius: var(--radius-sm);
+  font-size: var(--type-control-size); font-weight: var(--type-control-weight);
   transition: background-color var(--motion-fast);
 }
+.button-text { padding: 0 var(--space-lg); }
+button.review { justify-content: center; padding: 0 var(--space-md); line-height: 1; }
+
+.primary, .tb-button[data-variant="primary"] { background: var(--c-ink); color: var(--c-on-ink); }
+.tb-button[data-variant="record"] { background: var(--c-signal); color: var(--c-on-signal); }
+.button-secondary, button.modal-secondary, .tb-button[data-variant="secondary"] { background: var(--c-surface); color: var(--c-ink); border-color: var(--c-line-strong); }
+.button-text, button.review, .tb-button[data-variant="ghost"] { background: transparent; color: var(--c-ink); }
+.tb-button[data-variant="destructive"] { background: var(--c-danger); color: var(--c-on-ink); }
+.tb-button[aria-disabled="true"] { background: var(--c-disabled-bg); color: var(--c-disabled-fg); border-color: transparent; cursor: not-allowed; }
+.tb-button[aria-busy="true"] { cursor: progress; }
+
+/* 옛 클래스 상태: hover는 한 단계 진한 면, 비활성은 투명도(아직 TbButton의 aria-disabled 색으로 옮기지 않았다) */
 .primary:hover:not(:disabled):not([aria-busy='true']) { background-color: var(--color-accent-hover); transform: none; box-shadow: none; }
 .primary:is(:disabled, [aria-disabled='true']) { opacity: var(--opacity-disabled); cursor: not-allowed; transform: none; box-shadow: none; }
 .primary[aria-busy='true'] { cursor: progress; }
 /* styles.css의 `.hero button`(글자색 accent, 안쪽 여백 0)이 .primary보다 우선해, hero 카드 안 주 버튼의 글자가 배경과 같은 색이 되던 문제를 막는다(같이 집중 화면) */
 .hero .primary { padding: 0 var(--space-xxl); color: var(--color-on-accent); font-size: var(--type-control-size); }
-
-/* ---------- Button: secondary ---------- */
-.button-secondary, button.modal-secondary {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-sm);
-  min-height: var(--control-height); padding: 0 var(--space-xxl);
-  border: 1px solid var(--color-control-border); border-radius: var(--radius-md);
-  background: var(--color-card); color: var(--color-foreground);
-  font-size: var(--type-control-size); font-weight: var(--type-control-weight); line-height: var(--type-control-leading);
-  white-space: nowrap; word-break: keep-all;
-  transition: background-color var(--motion-fast), border-color var(--motion-fast);
-}
 :is(.button-secondary, button.modal-secondary):hover:not(:disabled):not([aria-busy='true']) { background: var(--color-surface); border-color: var(--color-foreground); }
 :is(.button-secondary, button.modal-secondary)[aria-busy='true'] { cursor: progress; }
-
-/* ---------- Button: tertiary(text) ---------- */
-/* 문맥 안의 낮은 우선순위 행동. 배경 없이 글자만, hover에서 surface 배경. */
-.button-text {
-  display: inline-flex; align-items: center; gap: var(--space-xs);
-  min-height: var(--icon-button-size); padding: 0 var(--space-lg); border-radius: var(--radius-sm);
-  color: var(--color-foreground); font-size: var(--type-control-size); font-weight: var(--type-control-weight);
-  transition: background-color var(--motion-fast);
-}
 .button-text:hover:not(:disabled) { background: var(--color-surface); }
-
-/* 기존 화면의 작은 문맥 행동(button.review, 110여 곳)은 tertiary 규칙을 따른다. 위치·정렬이 화면마다 달라지지 않게 높이·여백을 고정한다. */
-button.review {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs);
-  min-height: var(--icon-button-size); padding: 0 var(--space-md); border-radius: var(--radius-sm);
-  color: var(--color-foreground); font-size: var(--type-control-size); font-weight: 600; line-height: 1;
-  transition: background-color var(--motion-fast);
-}
 button.review:hover:not(:disabled) { background: var(--color-surface); }
 button.review:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; }
 

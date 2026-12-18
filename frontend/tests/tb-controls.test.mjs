@@ -21,7 +21,8 @@ test('TbButton 변형·로딩·비활성', async () => {
   assert.match(await render('design-system/components/TbButton.vue', { to: '/tasks' }), /<a [^>]*href="\/tasks"[^>]*class="tb-button/)
 })
 test('TbButton 색: primary=ink, record=signal, destructive=danger', () => {
-  const css = style('TbButton.vue')
+  // T9: 변형 색은 옛 버튼 클래스와 한 블록을 나눠 쓰도록 components.css로 옮겼다. 기본(min-height)은 TbButton.vue에 남는다
+  const css = style('TbButton.vue') + readFileSync(new URL('../src/design-system/components.css', import.meta.url), 'utf8')
   assert.match(css, /\[data-variant="primary"\][^}]*background:\s*var\(--c-ink\)/); assert.match(css, /\[data-variant="record"\][^}]*background:\s*var\(--c-signal\)/)
   assert.match(css, /\[data-variant="destructive"\][^}]*var\(--c-danger\)/); assert.match(css, /min-height:\s*var\(--hit-min\)/)
 })
@@ -101,7 +102,8 @@ test('TbButton 상태 CSS: 포커스 링은 :focus-visible과 iOS 14 대체(data
   assert.match(css, /\[data-pointer="mouse"\] \.tb-button:focus\s*\{[^}]*outline:\s*none/)
   assert.match(css, /@media \(hover: hover\) and \(pointer: fine\)/)
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/)
-  assert.match(css, /\[aria-disabled="true"\][^}]*var\(--c-disabled-bg\)/)
+  // T9: 비활성 색은 변형 뒤에 와야 이기므로 변형과 함께 components.css로 옮겼다
+  assert.match(readFileSync(new URL('../src/design-system/components.css', import.meta.url), 'utf8'), /\.tb-button\[aria-disabled="true"\][^}]*var\(--c-disabled-bg\)/)
   assert.doesNotMatch(source('TbButton.vue'), /<style[^>]*scoped/)
 })
 

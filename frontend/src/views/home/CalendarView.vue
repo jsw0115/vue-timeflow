@@ -201,7 +201,7 @@ function labelOf(kind) {
 .cal-cell:hover { background: var(--color-surface); }
 .cal-cell.out { opacity: 1; color: var(--color-muted); }
 .cal-cell.out .cal-date { font-weight: 400; }
-.cal-date { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--radius-full); font-family: var(--font-mono); font-size: var(--type-time-size); font-weight: 600; }
+.cal-date { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--radius-full); font-variant-numeric: tabular-nums; font-size: var(--type-time-size); font-weight: 600; }
 .cal-cell.today { border-color: var(--color-hairline); }
 .cal-cell.today .cal-date { background: transparent; color: var(--color-accent); box-shadow: inset 0 0 0 2px var(--color-accent); width: 26px; height: 26px; }
 .cal-cell.selected { background: var(--color-accent-soft); border-color: var(--color-hairline); outline: 0; box-shadow: inset 0 2px 0 var(--color-accent); }

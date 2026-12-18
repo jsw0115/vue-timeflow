@@ -117,13 +117,13 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
 .faq-item:last-child { border-bottom: 0; }
 .faq-q { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); width: 100%; min-height: 44px; padding: var(--space-sm) 0; text-align: left; }
 .faq-q b { font-size: var(--type-body-sm-size); font-weight: 600; }
-.faq-mark { flex: none; min-width: 1.5em; text-align: center; font-family: var(--font-mono); }
+.faq-mark { flex: none; min-width: 1.5em; text-align: center; }
 .faq-a { margin: 0 0 var(--space-md); color: var(--color-body); font-size: var(--type-body-sm-size); overflow-wrap: anywhere; }
 .support-form { display: grid; gap: var(--space-sm); }
 .support-form .section-label { margin: 0; }
 /* 760px 이하는 공용 .policy-row의 한 열을 쓴다(세 열이면 영어 "Improvement"가 단어 중간에서 끊김) */
 .type-row { margin-top: 0; }
-@media (min-width: 761px) { .type-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 840px) { .type-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .type-row button { min-height: 44px; text-align: center; }
 .support-tags { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); }
 /* 유형 이름표는 윤곽선으로 상태 이름표(채움)와 모양을 달리해 색 없이도 구분한다 */
@@ -139,5 +139,5 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
 .support-body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-body); }
 .support-reply { padding: var(--space-sm) var(--space-md); border-left: 3px solid var(--color-accent); background: var(--color-surface); border-radius: var(--radius-sm); }
 .support-reply p { margin: var(--space-xs) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.figure { font-family: var(--font-mono); font-size: var(--type-time-size); font-variant-numeric: tabular-nums; }
+.figure { font-size: var(--type-time-size); font-variant-numeric: tabular-nums; }
 </style>

@@ -22,7 +22,7 @@ const blocks = (query, source = css) => {
 }
 
 test('DEC-41 공수 숫자 칸: 휴대폰 폭에서만 높이 44px', () => {
-  const phone = blocks('@media (max-width: 600px)')
+  const phone = blocks('@media (max-width:839.98px)')
   // 폭·모양은 모든 폭에서 `.row input`(완료 체크 17px 원)을 이겨야 하고, 44px 높이는 휴대폰에만 둔다.
   const shape = css.replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*\s*\}/g, '').match(/\.row \.labor-input\{([^}]*)\}/)[1]
   assert.ok(Number(shape.match(/(?:^|;)width:(\d+)px/)[1]) >= 56)

@@ -163,5 +163,5 @@ onBeforeUnmount(() => stopShare())
 .timer-title { margin-top: var(--space-lg); font-weight: 600; word-break: keep-all; overflow-wrap: anywhere; }
 .timer-minutes { width: min(260px, 100%); margin: var(--space-lg) auto 0; text-align: left; }
 .timer-cancel { margin-top: var(--space-lg); }
-.session b, .session small, .figure-text { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.session b, .session small, .figure-text { font-variant-numeric: tabular-nums; }
 </style>

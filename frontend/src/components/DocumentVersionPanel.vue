@@ -93,5 +93,5 @@ async function remove(version) {
 .version-name { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .version-name small { color: var(--color-muted); font-size: var(--type-caption-size); }
 .version-actions { display: flex; gap: var(--space-sm); }
-.figure { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.figure { font-variant-numeric: tabular-nums; }
 </style>

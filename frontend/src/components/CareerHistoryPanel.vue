@@ -122,5 +122,5 @@ async function purge(group, event) {
 .history-side { display: block; color: var(--color-muted); font-size: var(--type-caption-size); font-weight: 600; }
 /* 좁은 화면(390px): 이름표를 값 위에 쌓아 값 칸이 패널 폭을 쓴다 */
 @media (max-width: 600px) { .history-list dl { grid-template-columns: minmax(0, 1fr); } }
-.figure { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.figure { font-variant-numeric: tabular-nums; }
 </style>

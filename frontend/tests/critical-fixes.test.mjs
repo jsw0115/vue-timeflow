@@ -44,9 +44,12 @@ test('C2 좁은 화면에서도 검색 버튼은 숨기지 않는다', () => {
 // C3(모바일 드로어의 aria-expanded·포커스 가두기)는 T4b에서 드로어·햄버거가 없어져 지웠다.
 // 그 자리는 shell-layout.test.mjs '내비게이션' 검사(탭 바·레일이 드로어 없이 목적지 5개를 보인다)와 'App.vue에 드로어·햄버거·@ 버튼이 없다'가 맡는다.
 test('C4 좁은 화면이 내용을 display:none으로 숨기지 않는다(D-Day 마지막 카드, 다이어리 플래너 삽입)', () => {
-  assert.doesNotMatch(mediaBlock(css, 'max-width:760px'), /\.metrics article:last-child\{display:none\}|\.routine\{display:none\}/)
-  assert.doesNotMatch(mediaBlock(css, 'max-width:1150px'), /\.dday\{display:none\}/)
-  assert.doesNotMatch(mediaBlock(css, 'max-width:1150px'), /\.calendar\{display:none\}|,\.calendar\{display:none\}/)
+  // T9: 좁은 화면 폭은 760→839.98, 1150→1199.98로 옮겼다. 블록이 비면 검사가 헛돌므로 비어 있지 않음도 본다
+  const narrow = mediaBlock(css, 'max-width:839.98px'), mid = mediaBlock(css, 'max-width:1199.98px')
+  assert.ok(narrow.length > 0 && mid.length > 0)
+  assert.doesNotMatch(narrow, /\.metrics article:last-child\{display:none\}|\.routine\{display:none\}/)
+  assert.doesNotMatch(mid, /\.dday\{display:none\}/)
+  assert.doesNotMatch(mid, /\.calendar\{display:none\}|,\.calendar\{display:none\}/)
 })
 test('C5 안 읽음은 점과 보이는 글자로도 구분한다', () => {
   assert.match(read('views/home/NotificationsView.vue'), /v-if="!n\.read"[^>]*class="unread-dot"[\s\S]*tr\('안 읽음'\)/)

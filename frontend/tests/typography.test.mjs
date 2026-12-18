@@ -59,7 +59,7 @@ test('CSS and component styles parse; all literal text sizes respect the new min
 test('narrow and short viewport guards are present', () => {
   const media = []
   typeCss.walkAtRules('media', r => media.push(r))
-  assert.ok(media.some(m => m.params === '(max-width: 760px)' && m.toString().includes('max(1rem, 16px)')))
+  assert.ok(media.some(m => m.params === '(max-width: 839.98px)' && m.toString().includes('max(1rem, 16px)')))
   assert.ok(media.some(m => m.params === '(max-height: 600px)' && m.toString().includes('overflow-y: auto')))
 })
 test('dynamic tag text and diary inline fields follow shared font preferences', () => {

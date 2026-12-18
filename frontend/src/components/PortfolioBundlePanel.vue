@@ -157,7 +157,7 @@ async function remove(bundle, event) {
 .bundle-check { display: flex; align-items: center; gap: var(--space-sm); min-height: var(--input-height); margin: 0; font-weight: 400; overflow-wrap: anywhere; }
 .bundle-check input { flex: none; width: auto; margin: 0; }
 .bundle-order-title { margin: var(--space-lg) 0 var(--space-xs); font-weight: 600; }
-.figure { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.figure { font-variant-numeric: tabular-nums; }
 </style>
 <style>
 /* 공용 편집 창의 글 입력(41px)·닫기(40px)·다시 시도와 비교 버튼(42px)을 이 창(.bundle-pick)에서만 44px로 받친다 */

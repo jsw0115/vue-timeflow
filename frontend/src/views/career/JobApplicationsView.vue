@@ -239,6 +239,6 @@ async function remove(item) {
 .apply-agenda .apply-event { white-space: normal; font-size: var(--type-body-sm-size); padding: var(--space-xs) var(--space-sm); }
 .apply-cal-note { margin: 0; }
 @media (max-width: 760px) { .apply-month-grid { display: none; } .apply-agenda { display: block; } }
-.figure, .figure-line { font-family: var(--font-mono); font-size: var(--type-time-size); font-variant-numeric: tabular-nums; }
+.figure, .figure-line { font-size: var(--type-time-size); font-variant-numeric: tabular-nums; }
 .figure-line { word-break: keep-all; }
 </style>

@@ -64,5 +64,5 @@ const remove = (source) => run(() => client.remove(props.activityId, source.kind
 .source-add label { display: grid; gap: var(--space-xs); margin: 0; }
 .source-pick { flex: 1 1 200px; min-width: 0; }
 .source-pick select { width: 100%; }
-.figure { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.figure { font-variant-numeric: tabular-nums; }
 </style>

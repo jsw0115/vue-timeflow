@@ -101,13 +101,7 @@ function onClick(event, navigate) {
   opacity: 0;
   pointer-events: none;
 }
-.tb-button[data-variant="primary"] { background: var(--c-ink); color: var(--c-on-ink); }
-.tb-button[data-variant="record"] { background: var(--c-signal); color: var(--c-on-signal); }
-.tb-button[data-variant="secondary"] { background: var(--c-surface); color: var(--c-ink); border-color: var(--c-line-strong); }
-.tb-button[data-variant="ghost"] { background: transparent; color: var(--c-ink); }
-.tb-button[data-variant="destructive"] { background: var(--c-danger); color: var(--c-on-ink); }
-.tb-button[aria-disabled="true"] { background: var(--c-disabled-bg); color: var(--c-disabled-fg); border-color: transparent; cursor: not-allowed; }
-.tb-button[aria-busy="true"] { cursor: progress; }
+/* 변형 색과 비활성·로딩 색은 옛 버튼 클래스와 한 블록을 나눠 쓰도록 design-system/components.css에 있다(T9) */
 
 @media (hover: hover) and (pointer: fine) {
   /* primary·record는 덧칠 대신 정해진 hover 색을 쓴다. 누르는 동안은 아래 pressed 덧칠이 이기도록 :not(:active)로 비킨다 */

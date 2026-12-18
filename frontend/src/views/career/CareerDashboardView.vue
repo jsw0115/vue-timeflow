@@ -241,7 +241,7 @@ const sections = computed(() => goal.value.sections)
 .career-rows { display: grid; margin: calc(-1 * var(--space-sm)) 0 0; padding: 0; list-style: none; }
 .career-rows > li, .career-rows > div { display: grid; align-items: baseline; gap: var(--space-xs) var(--space-lg); padding: var(--space-sm) 0; border-top: 1px solid var(--color-hairline); }
 .career-rows > :first-child { border-top: 0; }
-.career-date { font-family: var(--font-mono); font-size: var(--type-time-size); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.career-date { font-size: var(--type-time-size); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .career-date small { color: var(--color-muted); font-family: var(--font-sans); font-size: var(--type-caption-size); }
 .career-title { min-width: 0; overflow-wrap: anywhere; }
 .career-title b { font-weight: 600; }
@@ -272,7 +272,7 @@ const sections = computed(() => goal.value.sections)
 .career-day.month-start::after { top: 20px; height: 13px; }
 .career-day.today::before { content: ''; position: absolute; top: 15px; left: calc(50% - 1px); width: 2px; height: 24px; border-radius: var(--radius-xs); background: var(--color-foreground); }
 .career-day-marks { position: absolute; top: 0; left: 0; right: 0; height: 33px; display: flex; flex-direction: column-reverse; align-items: center; gap: var(--space-sm); }
-.career-day-label { margin-top: var(--space-lg); color: var(--color-muted); font-family: var(--font-mono); font-size: var(--type-caption-size); font-variant-numeric: tabular-nums; white-space: nowrap; visibility: hidden; }
+.career-day-label { margin-top: var(--space-lg); color: var(--color-muted); font-size: var(--type-caption-size); font-variant-numeric: tabular-nums; white-space: nowrap; visibility: hidden; }
 .career-day.marked .career-day-label, .career-day.month-start .career-day-label { visibility: visible; }
 .career-day.marked .career-day-label { color: var(--color-foreground); }
 .career-day.today .career-day-label { visibility: visible; color: var(--color-foreground); font-family: inherit; font-weight: 600; }
