@@ -20,12 +20,20 @@ export async function refreshMentionBadge() {
 let running = false, stream, poll, reconnect, generation = 0, synchronizing = false, again = false
 let owner = chatUserId.value
 let messengerActive = false, presenceTimer, clientId, presenceChain = Promise.resolve()
+// 마지막 대화 화면이 떠난 뒤 SSE를 이만큼 더 연다. 서버가 끊긴 스트림을 약 60초 붙잡아, 바로 닫고 다시 열면 사용자당 5개 한도가 찬다
+const STREAM_GRACE_MS = 60000
+// 접속 상태 PUT 사이 최소 간격(사용자당 분당 30회 한도 아래로, 최대 24회). 사이에 온 요청은 끝에 한 번 현재 상태로 보낸다
+const PRESENCE_GAP_MS = 2500
+let presenceAt = -Infinity, presenceLater
 export function setMessengerActive(value) { const was = messengerActive; messengerActive = value; if (running && (value || was)) void announcePresence() }
 // 접속 상태는 대화 화면이 열려 있을 때만 주기적으로 보낸다. 셸 동기화만 도는 탭까지 보내면 사용자당 분당 30회 한도를 넘는다
 export function refreshPresence() { return messengerActive ? announcePresence() : Promise.resolve() }
 function announcePresence() {
   const user = chatUserId.value
   if (!user || isChatPreview.value) return Promise.resolve()
+  const wait = presenceAt + PRESENCE_GAP_MS - Date.now()
+  if (wait > 0) { presenceLater ??= setTimeout(() => { presenceLater = null; void announcePresence() }, wait); return presenceChain }
+  presenceAt = Date.now()
   clientId ||= crypto.randomUUID()
   const active = messengerActive && !document.hidden
   presenceChain = presenceChain.catch(() => {}).then(async () => {
@@ -165,17 +173,22 @@ async function listen(epoch) {
     await reader.cancel().catch(() => {})
   } catch (error) { if (error.name !== 'AbortError') chat.connection = 'reconnecting' }
   finally {
-    if (epoch === streamEpoch) {
+    // 유예 중(보는 화면 없음)에 서버가 끊으면 다시 붙지 않고 닫는다
+    if (epoch === streamEpoch && !viewers) syncStream(true)
+    else if (epoch === streamEpoch) {
       chat.connection = 'reconnecting'
       reconnect = setTimeout(() => listen(epoch), 2000 + Math.random() * 1500)
     }
   }
 }
 // SSE는 대화 화면(viewers)이 붙어 있을 때만 연다. 셸은 목록 폴링만 해서 빈 탭이 사용자당 SSE 5개 한도를 쓰지 않는다
-let viewers = 0, streaming = false, streamEpoch = 0
-function syncStream() {
+// 마지막 화면이 떠나면 STREAM_GRACE_MS 뒤에 닫고, 그 안에 돌아오면 같은 스트림을 쓴다. now면 유예 없이 맞춘다
+let viewers = 0, streaming = false, streamEpoch = 0, streamGrace = null
+function syncStream(now = false) {
   const want = running && viewers > 0 && !isChatPreview.value
+  if (want || now) { clearTimeout(streamGrace); streamGrace = null }
   if (want === streaming) return
+  if (!want && !now && running) { streamGrace ??= setTimeout(() => syncStream(true), STREAM_GRACE_MS); return }
   streaming = want; streamEpoch += 1; stream?.abort(); clearTimeout(reconnect)
   if (want) void listen(streamEpoch); else chat.connection = isChatPreview.value && running ? 'preview' : 'idle'
 }
@@ -202,7 +215,7 @@ async function run() {
 // 돌고 있지 않았으면(계정만 바뀐 경우) 새 계정의 접속 상태를 보내거나 문서 리스너를 건드리지 않는다. 비활성 알림은 메신저가 열려 있었을 때만 보낸다
 function halt() {
   const was = running, wasActive = messengerActive
-  messengerActive = false; running = false; generation++; streaming = false; streamEpoch++; stream?.abort(); clearInterval(poll); clearInterval(presenceTimer); clearTimeout(reconnect); chat.connection = 'idle'
+  messengerActive = false; running = false; generation++; streaming = false; streamEpoch++; stream?.abort(); clearTimeout(streamGrace); streamGrace = null; clearInterval(poll); clearInterval(presenceTimer); clearTimeout(reconnect); chat.connection = 'idle'
   if (!was) return
   if (wasActive) void announcePresence()
   document.removeEventListener('visibilitychange', refreshPresence)
