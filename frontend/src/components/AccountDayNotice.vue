@@ -22,7 +22,9 @@ async function reload() {
   if (dayBoundary.state.status !== 'ready') return
   done.value = true
   await nextTick()
-  root.value?.focus()
+  // 불러오는 사이 사용자가 다른 입력으로 옮겼으면 포커스를 빼앗지 않는다. 버튼이 사라져 포커스가 body로 떨어질 때만 옮긴다
+  const active = document.activeElement
+  if (!active || active === document.body || root.value?.contains(active)) root.value?.focus()
 }
 </script>
 

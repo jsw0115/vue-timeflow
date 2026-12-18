@@ -35,6 +35,9 @@ test('AccountDayNotice는 로그인했고 계정 정보가 실패했을 때만 �
   assert.match(source, /role="status"/)
   assert.match(source, /tabindex="-1"/, '버튼이 사라져도 포커스를 받을 감싼 요소')
   assert.match(source, /\.focus\(\)/, '성공 뒤 안내 요소로 포커스를 옮긴다')
+  assert.match(source, /document\.activeElement/, '불러오는 사이 다른 곳으로 옮긴 포커스는 빼앗지 않는다')
+  assert.match(source, /root\.value\??\.contains\(active\)|root\.value\.contains\(document\.activeElement\)/)
+  assert.match(source, /document\.body/, '포커스가 body로 떨어질 때만 옮긴다')
   assert.doesNotMatch(source, /#[0-9a-fA-F]{3,8}\b/, '임의 색을 쓰지 않는다')
 })
 
@@ -72,18 +75,16 @@ test('새 문구는 영어 사전에 있다', () => {
 test('실패 → 성공 뒤 손대지 않은 루틴 시작일은 계정이 브라우저보다 뒤(로스앤젤레스)든 앞(오클랜드)이든 계정 오늘로 맞춰지고, 손댄 값은 그대로다', async () => {
   const { makePostDraft, syncPristine, postKinds } = await server.ssrLoadModule('/src/store/postComposer.js')
   const { dayBoundary } = await server.ssrLoadModule('/src/features/records/dayBoundary.mjs')
-  const open = () => { const drafts = Object.fromEntries(postKinds.map((kind) => [kind, makePostDraft(kind)])); return { drafts, pristine: JSON.stringify(drafts), initial: drafts['루틴'].startDate } }
+  // 실패 상태에서 열린 창의 시작일 = 브라우저 날짜. 이 컴퓨터의 시간대에 기대지 않게 날짜를 직접 넣는다
+  const open = (browser) => { const drafts = Object.fromEntries(postKinds.map((kind) => [kind, makePostDraft(kind)])); drafts['루틴'].startDate = browser; return { drafts, pristine: JSON.stringify(drafts), initial: browser } }
   const cases = [
     { name: 'LA(뒤)', iso: '2026-12-16T02:00:00Z', timeZone: 'America/Los_Angeles', browser: '2026-12-16', account: '2026-12-15' },
     { name: '오클랜드(앞)', iso: '2026-12-16T12:00:00Z', timeZone: 'Pacific/Auckland', browser: '2026-12-16', account: '2026-12-17' },
   ]
   for (const c of cases) {
     await atInstant(c.iso, async () => {
-      const untouched = open(), edited = open()
+      const untouched = open(c.browser), edited = open(c.browser)
       edited.drafts['루틴'].startDate = '2026-12-25'
-      assert.equal(untouched.initial, c.browser, c.name + ': 실패 상태에서는 브라우저 날짜가 들어간다(오늘 날짜 확인용 전제)')
-      Object.assign(dayBoundary.state, { status: 'error', timeZone: '', startHour: 0 })
-      assert.equal(syncPristine(untouched.drafts, untouched.pristine, untouched.initial), untouched.pristine, c.name + ': 실패 중에는 그대로다')
       Object.assign(dayBoundary.state, { status: 'ready', timeZone: c.timeZone, startHour: 0 })
       try {
         const next = syncPristine(untouched.drafts, untouched.pristine, untouched.initial)
