@@ -14,6 +14,7 @@ import { session } from '../../features/auth/session.js'
 import { nowMinutes, useDayData, useNow } from '../../features/planner/dayData.js'
 import DayTimeline from '../../features/planner/DayTimeline.vue'
 import RescheduleDialog from '../../components/RescheduleDialog.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 
@@ -84,7 +85,7 @@ watch(() => [reviewDate.value, plannerReviews.value.find(item => item.id === rev
           </button>
         </div>
         <p v-if="recordError" class="input-field-help" data-state="error" role="alert">{{ tr(recordError) }}</p>
-        <button v-if="recordError" type="button" class="button-text" :disabled="recordBusy" @click="refreshRecords">{{ tr('서버 기록 다시 확인') }}</button>
+        <TbButton v-if="recordError" variant="ghost" size="dense" :disabled="recordBusy" @click="refreshRecords">{{ tr('서버 기록 다시 확인') }}</TbButton>
         <p v-if="saved" class="input-field-help" data-state="success" role="status">{{ tr('저장했어요.') }} <RouterLink :to="{ path: '/planner/daily', query: { date: reviewDate, recording: saved.id } }">{{ tr('{title} 상세 보기', { title: saved.title }) }}</RouterLink></p>
       </form>
 
@@ -93,7 +94,7 @@ watch(() => [reviewDate.value, plannerReviews.value.find(item => item.id === rev
           <button type="button" :aria-pressed="!fullDay" @click="fullDay = false">{{ tr('08~23시') }}</button>
           <button type="button" :aria-pressed="fullDay" @click="fullDay = true">{{ tr('24시간') }}</button>
         </div>
-        <button v-if="session.userId" type="button" class="button-text" @click="rescheduling = true">{{ tr('계획이 밀렸나요?') }}</button>
+        <TbButton v-if="session.userId" variant="ghost" size="dense" @click="rescheduling = true">{{ tr('계획이 밀렸나요?') }}</TbButton>
       </div>
       <p v-if="startHour" class="form-note">{{ tr('하루를 {time}에 시작해요. 그 전 기록은 전날에 들어가요.', { time: String(startHour).padStart(2, '0') + ':00' }) }}</p>
       <p v-if="dayBoundary.state.timeZone && dayBoundary.state.timeZone !== browserZone" class="form-note">{{ tr('계정 시간대({account})와 이 브라우저 시간대({browser})가 달라요. 플래너는 이 브라우저 시간대로 그리고, 통계는 계정 시간대로 나눠요.', { account: dayBoundary.state.timeZone, browser: browserZone }) }}</p>

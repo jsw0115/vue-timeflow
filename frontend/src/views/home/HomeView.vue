@@ -171,7 +171,7 @@ function onDrop(id) {
         <!-- 사용자 유형을 아직 고르지 않았으면 한 번 안내한다(설계 18 5절). 강제로 바꾸지 않고 닫을 수 있다 -->
         <p v-if="!personaStart.persona && !personaStart.hintDismissed" class="persona-hint" role="note">
           <span>{{ tr('사용자 유형을 고르면 사이드바와 홈에 필요한 것만 남겨 보여 줘요.') }}</span>
-          <span class="persona-hint-actions"><router-link to="/settings/env" class="inline-link">{{ tr('유형 고르기') }}</router-link><button type="button" class="button-text" @click="dismissPersonaHint">{{ tr('닫기') }}</button></span>
+          <span class="persona-hint-actions"><router-link to="/settings/env" class="inline-link">{{ tr('유형 고르기') }}</router-link><TbButton variant="ghost" size="dense" @click="dismissPersonaHint">{{ tr('닫기') }}</TbButton></span>
         </p>
         <dl class="today-glance" :aria-label="tr('오늘 한눈에')">
           <div><dt>{{ tr('오늘 일정') }}</dt><dd class="num">{{ todayEvents.length }}</dd></div>
@@ -213,8 +213,8 @@ function onDrop(id) {
           >
             <div v-if="dashboardState.editing" class="widget-editbar">
               <span class="widget-editbar-name">{{ tr(WIDGET_CATALOG[w.id]?.title) }}</span>
-              <button class="review" :disabled="visibleWidgets[0]?.id === w.id" :aria-label="tr('{name} 앞으로 이동', { name: tr(WIDGET_CATALOG[w.id]?.title) })" @click="shiftWidget(w.id, -1)">{{ tr('앞으로') }}</button>
-              <button class="review" :disabled="visibleWidgets[visibleWidgets.length - 1]?.id === w.id" :aria-label="tr('{name} 뒤로 이동', { name: tr(WIDGET_CATALOG[w.id]?.title) })" @click="shiftWidget(w.id, 1)">{{ tr('뒤로') }}</button>
+              <TbButton variant="ghost" size="dense" :disabled="visibleWidgets[0]?.id === w.id" :aria-label="tr('{name} 앞으로 이동', { name: tr(WIDGET_CATALOG[w.id]?.title) })" @click="shiftWidget(w.id, -1)">{{ tr('앞으로') }}</TbButton>
+              <TbButton variant="ghost" size="dense" :disabled="visibleWidgets[visibleWidgets.length - 1]?.id === w.id" :aria-label="tr('{name} 뒤로 이동', { name: tr(WIDGET_CATALOG[w.id]?.title) })" @click="shiftWidget(w.id, 1)">{{ tr('뒤로') }}</TbButton>
               <TbIconButton icon="grid" :label="tr('크기 변경')" :title="tr('크기 변경')" @click="cycleSize(w.id)" />
               <TbIconButton icon="close" :label="tr('숨기기')" :title="tr('숨기기')" @click="toggleVisible(w.id)" />
             </div>

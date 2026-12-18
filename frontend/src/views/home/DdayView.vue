@@ -5,6 +5,7 @@ import { formatDate } from '../../features/i18n/locale.mjs'
 const shownDate = (d) => (bodyLocale.value === 'ko' || !d.isoDate ? tr(d.date) : formatDate(d.isoDate + 'T00:00:00', bodyLocale.value, { month: 'short', day: 'numeric' }))
 
 import AppIcon from '../../components/icons/AppIcon.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { openPostComposer } from '../../store/appState'
@@ -33,7 +34,7 @@ watch(() => route.query.new, value => { if (value) openPostComposer('D-Day') }, 
       <button :class="{ selected: filter === '고정됨' }" :aria-pressed="filter === '고정됨'" @click="filter = '고정됨'">{{ tr('고정됨 {n}', { n: ddays.filter((d) => d.pinned).length }) }}</button>
       <button :class="{ selected: filter === '지난 일정' }" :aria-pressed="filter === '지난 일정'" @click="filter = '지난 일정'">{{ tr('지난 일정') }}</button>
     </div>
-    <RouterLink to="/events/dday" class="button-text">{{ tr('표로 관리') }}</RouterLink>
+    <TbButton variant="ghost" size="dense" to="/events/dday">{{ tr('표로 관리') }}</TbButton>
     <PageActions><button class="primary" @click="openPostComposer('D-Day')">{{ tr('+ D-Day 추가') }}</button></PageActions>
   </div>
   <StorageNote :mode="ddayMode" />

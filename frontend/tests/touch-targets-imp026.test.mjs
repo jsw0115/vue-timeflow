@@ -120,3 +120,29 @@ test('T3 테마 설정: "시스템 설정 따르기"는 행 전체가 role=switc
   assert.match(rule(view, '.follow-system'), /min-height: var\(--hit-min\)/)
   assert.match(rule(view, '.follow-system'), /width: 100%/)
 })
+
+// 최종 리뷰(I4·I3): 옛 글자 버튼(.button-text·button.review, 40px)과 단독 스위치(.toggle 40×24)의 눌림 영역
+const components = read('design-system/components.css')
+test('터치 기기에서는 옛 글자 버튼도 --hit-min 높이다(지역 규칙보다 앞서게 :root로 올린다)', () => {
+  const touch = blocks('@media (hover: none), (pointer: coarse)', components)
+  assert.match(touch, /:root :is\(\.button-text, button\.review\) \{ min-height: var\(--hit-min\); \}/)
+})
+test('개편 화면이 새로 쓰거나 고친 글자 버튼은 포인터와 상관없이 44px(TbButton ghost)이다', () => {
+  const home = read('views/home/HomeView.vue'), daily = read('views/planner/PlannerDailyView.vue'), dday = read('views/home/DdayView.vue')
+  assert.match(home, /<TbButton variant="ghost" size="dense" @click="dismissPersonaHint">\{\{ tr\('닫기'\) \}\}<\/TbButton>/)
+  assert.match(home, /<TbButton variant="ghost" size="dense" :disabled="visibleWidgets\[0\]\?\.id === w\.id" :aria-label="tr\('\{name\} 앞으로 이동'[^"]*" @click="shiftWidget\(w\.id, -1\)">\{\{ tr\('앞으로'\) \}\}<\/TbButton>/)
+  assert.match(home, /<TbButton variant="ghost" size="dense" :disabled="visibleWidgets\[visibleWidgets\.length - 1\]\?\.id === w\.id" :aria-label="tr\('\{name\} 뒤로 이동'[^"]*" @click="shiftWidget\(w\.id, 1\)">\{\{ tr\('뒤로'\) \}\}<\/TbButton>/)
+  assert.match(daily, /<TbButton v-if="recordError" variant="ghost" size="dense" :disabled="recordBusy" @click="refreshRecords">\{\{ tr\('서버 기록 다시 확인'\) \}\}<\/TbButton>/)
+  assert.match(daily, /<TbButton v-if="session\.userId" variant="ghost" size="dense" @click="rescheduling = true">\{\{ tr\('계획이 밀렸나요\?'\) \}\}<\/TbButton>/)
+  assert.match(dday, /<TbButton variant="ghost" size="dense" to="\/events\/dday">\{\{ tr\('표로 관리'\) \}\}<\/TbButton>/)
+  for (const [name, file] of [['home', home], ['daily', daily], ['dday', dday]]) assert.doesNotMatch(file, /class="(button-text|review)"[^>]*>\{\{ tr\('(닫기|앞으로|뒤로|서버 기록 다시 확인|계획이 밀렸나요\?|표로 관리)'\)/, name)
+  // TbButton dense는 보이는 높이가 36이어도 눌림 영역은 --hit-min이다(정밀 포인터·840 이상에서만 dense)
+  assert.match(read('design-system/components/TbButton.vue'), /\.tb-button\[data-size="dense"\]::before \{ content: ""; position: absolute; left: 0; right: 0; top: 50%; height: var\(--hit-min\)/)
+})
+test('단독 스위치(button.toggle)는 보이는 40×24를 두고 눌림 영역만 --hit-min으로 넓힌다', () => {
+  assert.match(components, /button\.toggle \{ position: relative; \}/)
+  assert.match(components, /button\.toggle::before \{ content: ""; position: absolute; left: 50%; top: 50%; width: max\(100%, var\(--hit-min\)\); height: max\(100%, var\(--hit-min\)\); transform: translate\(-50%, -50%\); \}/)
+  // 넓힌 곳: 알림·메뉴·자동화·위젯 설정, 갓생 리포트, 포트폴리오 첨부, 경력 문서. 모두 <button role="switch" class="toggle">이다
+  const sites = ['views/settings/SettingsNotificationsView.vue', 'views/settings/SettingsMenuView.vue', 'views/settings/SettingsAutomationView.vue', 'views/settings/SettingsWidgetsView.vue', 'views/stats/StatsGodlifeView.vue', 'components/PortfolioAttachmentPanel.vue', 'views/work/CareerDocsView.vue']
+  for (const f of sites) assert.match(read(f), /<button[^>]*\brole="switch"[^>]*\bclass="toggle"|<button[\s\S]{0,200}?class="toggle"/, f)
+})

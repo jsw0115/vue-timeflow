@@ -56,6 +56,17 @@ button.review { justify-content: center; padding: 0 var(--space-md); line-height
 .button-text:hover:not(:disabled) { background: var(--color-surface); }
 button.review:hover:not(:disabled) { background: var(--color-surface); }
 button.review:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; }
+/* 옛 글자 버튼은 데스크톱에서 40px(--icon-button-size)이다. 터치 기기에서는 --hit-min(web·iOS 44, Android 48)으로 올린다(DESIGN.md 8장 터치 타깃).
+   .memo-convert처럼 높이를 낮춘 지역 규칙보다 앞서도록 :root로 한 단계 올린다. 높이만 바꾸고 색·여백은 그대로다 */
+@media (hover: none), (pointer: coarse) {
+  :root :is(.button-text, button.review) { min-height: var(--hit-min); }
+}
+
+/* ---------- Switch(옛 .toggle) ---------- */
+/* 보이는 스위치는 40×24 그대로 두고 눌림 영역만 --hit-min으로 넓힌다(DESIGN.md 4장 눌림 영역, TbButton dense와 같은 방법).
+   줄 버튼 안의 aria-hidden 그림(span.toggle, 테마 설정)은 줄 전체가 눌림 영역이라 넓히지 않는다 */
+button.toggle { position: relative; }
+button.toggle::before { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, var(--hit-min)); height: max(100%, var(--hit-min)); transform: translate(-50%, -50%); }
 
 /* ---------- Icon button ---------- */
 /* 아이콘만 있는 40px 원형 버튼. 보이는 라벨이 없으므로 aria-label이 필요하다. */

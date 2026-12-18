@@ -56,5 +56,6 @@ test('화면: 일정은 옮기지 않는다고 밝히고, 고른 것만 옮기�
   assert.match(timeline, /<small v-if="item\.kind === 'block'" class="tl-tag">\{\{ tr\('블록'\) \}\}<\/small>/)
   assert.match(timeline, /<span class="sr-only">\{\{ item\.label \}\}<\/span>/)
   assert.match(timeline, /tr\('계획 블록: \{from\}–\{to\} \{title\}'/)
-  assert.match(planner, /v-if="session\.userId" type="button" class="button-text" @click="rescheduling = true">\{\{ tr\('계획이 밀렸나요\?'\) \}\}/)
+  // 최종 리뷰 I4: 옛 .button-text(40px)에서 TbButton ghost(눌림 영역 --hit-min)로 바꿨다. 로그인 조건·처리기·문구는 같다
+  assert.match(planner, /<TbButton v-if="session\.userId" variant="ghost" size="dense" @click="rescheduling = true">\{\{ tr\('계획이 밀렸나요\?'\) \}\}<\/TbButton>/)
 })
