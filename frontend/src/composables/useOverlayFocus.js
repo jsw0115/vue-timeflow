@@ -79,6 +79,9 @@ export function useOverlayFocus(open, container, { onClose, returnTo } = {}) {
     const isTop = () => top()?.onClose === mine
     const items = () => Array.from(el.querySelectorAll(FOCUSABLE)).filter((n) => n.getClientRects().length > 0)
     const focusFirst = () => {
+      // 정해 둔 첫 포커스(시트 제목 tabindex=-1, 파괴적 확인의 취소 버튼)가 먼저다. 제목은 FOCUSABLE 목록에 없어 따로 찾는다(PLATFORM 4-6)
+      const marked = el.querySelector?.('[data-initial-focus]')
+      if (marked) { marked.focus(); return }
       const list = items()
       // <dialog>가 해 주던 autofocus를 대신한다(검색 입력칸 등)
       const first = list.find((n) => n.hasAttribute?.('autofocus')) ?? list[0]

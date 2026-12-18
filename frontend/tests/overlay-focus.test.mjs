@@ -183,3 +183,21 @@ test('Esc: 한글 조합 중(isComposing)이거나 안쪽 위젯이 이미 처�
   assert.equal(s.closed.length, 0)
   s.key('Escape'); assert.equal(s.closed.length, 1)
 })
+
+// T5b: 시트 제목(tabindex=-1)·파괴적 확인의 취소처럼 data-initial-focus를 단 요소가 autofocus·첫 항목보다 먼저다. FOCUSABLE 목록에 없는 제목도 찾는다
+test('data-initial-focus가 있으면 그 요소에 먼저 포커스하고, Tab은 그다음 첫 항목으로 간다. 없으면 autofocus·첫 항목 그대로', async () => {
+  const s = setup()
+  const heading = { name: 'heading', focus() { s.doc.activeElement = this; s.doc.fire('focusin', { target: this }) } }
+  s.items[1].hasAttribute = k => k === 'autofocus'
+  s.container.querySelector = sel => (sel === '[data-initial-focus]' ? heading : null)
+  const contains = s.container.contains; s.container.contains = n => n === heading || contains(n)
+  s.open.value = true; await flush()
+  assert.equal(s.doc.activeElement, heading)
+  s.key('Tab'); assert.equal(s.doc.activeElement, s.items[0])
+  // 포커스가 밖으로 새면 다시 표시한 요소로 돌아온다
+  s.doc.fire('focusin', { target: s.main }); assert.equal(s.doc.activeElement, heading)
+  s.open.value = false; await flush()
+  s.container.querySelector = () => null
+  s.open.value = true; await flush()
+  assert.equal(s.doc.activeElement, s.items[1]) // 표시가 없으면 예전처럼 autofocus
+})

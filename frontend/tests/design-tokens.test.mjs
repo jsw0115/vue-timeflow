@@ -99,6 +99,8 @@ function assertTokenOnly(css, where, only) {
     assert.doesNotMatch(decl.value, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i, at)
     for (const [px] of decl.value.matchAll(/\d*\.?\d+px/g)) assert.ok(['1px', '2px'].includes(px), at)
     for (const [, name] of decl.value.matchAll(/var\((--[\w-]+)/g)) {
+      // --vh는 디자인 토큰이 아니라 shell/viewport.js가 실행 중에 정하는 보이는 화면 높이의 1%다(D13 dvh 대체). 이 이름 하나만 뺀다
+      if (name === '--vh') continue
       assert.ok(defined.has(name), `${where} 정의되지 않은 토큰 ${name}`)
       if (only) assert.match(name, only, `${where} 옛 이름 토큰 ${name}`)
     }
@@ -114,8 +116,10 @@ test('design-system/components/*.vue의 <style>은 색 코드·임의 px 없이 
   const dir = path.join(repo, 'frontend/src/design-system/components')
   const files = readdirSync(dir).filter(f => f.endsWith('.vue'))
   assert.ok(files.length >= 5, `컴포넌트 파일이 ${files.length}개뿐이다`)
+  // TbConfirmHost는 상태를 TbDialog에 넘기기만 하고 스스로 그리는 요소가 없어 <style>이 없다
   for (const file of files) {
     const styles = parse(readFileSync(path.join(dir, file), 'utf8')).descriptor.styles
+    if (file === 'TbConfirmHost.vue') { assert.equal(styles.length, 0); continue }
     assert.ok(styles.length, `${file}에 <style>이 없다`)
     for (const s of styles) assertTokenOnly(s.content, file, NEW_TOKEN)
   }
