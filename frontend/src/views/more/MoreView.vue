@@ -1,11 +1,11 @@
 <script setup>
-// 더보기(/more): 목적지 4개 밖의 화면을 묶음 목록으로 모아 보이는 화면(정보구조 4절 compact 배치).
+// 더보기(/more): 목적지 첫 화면 밖의 모든 메뉴 화면을 묶음 목록으로 모아 보이는 화면(정보구조 4절 compact 배치, R-NAV-1).
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { bodyLocale, tr } from '../../store/locale'
 import { groupLabel, navName, shellText } from '../../features/i18n/locale.mjs'
 import { visibleMenuGroups } from '../../features/start/personas.mjs'
-import { activeDestination } from '../../shell/destinations.mjs'
+import { isDestinationRoot } from '../../shell/destinations.mjs'
 // router를 불러오지 않는다(router가 이 화면을 불러오므로 순환이 된다). 메뉴 묶음은 App.vue가 넘긴 것을 읽는다
 import { favoriteMenus, menuGroups } from '../../store/navFavorites'
 import { session } from '../../features/auth/session.js'
@@ -15,9 +15,10 @@ import { version } from '../../../package.json'
 
 const t = (key) => shellText(key, bodyLocale.value)
 const favorites = computed(() => favoriteMenus())
-// 목적지(오늘·플래너·기록·돌아보기)에 속한 화면과 숨긴 화면은 빼고, 메뉴 묶음은 그대로 둔다
+// 숨긴 화면과 하단 탭에 이미 있는 목적지 첫 화면만 빼고, 목적지 하위 화면(캘린더·루틴·집중 모드 등)은 묶음 아래 그대로 둔다.
+// 1200 미만에는 사이드바 '모든 메뉴'가 없으므로 이 목록이 그 화면들로 가는 길이다
 const groups = computed(() => visibleMenuGroups(menuGroups())
-  .map((group) => ({ ...group, items: group.items.filter((item) => activeDestination(item.path) === 'more') }))
+  .map((group) => ({ ...group, items: group.items.filter((item) => !isDestinationRoot(item.path)) }))
   .filter((group) => group.items.length))
 const accountName = computed(() => session.nickname || session.email || tr('내 계정'))
 </script>

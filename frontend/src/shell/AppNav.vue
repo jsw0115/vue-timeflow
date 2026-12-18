@@ -47,6 +47,12 @@ const outsideMyMenu = computed(() => current.value === 'more' && route.path !== 
   && menuGroups.some((group) => group.items.some((item) => isNavActive(item) || route.path.startsWith(item.path + '/'))))
 const allMenusOpen = computed(() => personaStart.expandAll || allMenusManual.value || outsideMyMenu.value)
 
+// 사이드바 현재 위치: 지금 화면 항목(고정 항목·펼친 묶음 항목·환경설정)이 보이면 그 항목만 page이고 목적지는 true(상위 위치)다.
+// 보이는 항목이 없을 때만 목적지가 page다. 하단 탭·레일은 항목이 없어 목적지가 늘 page다
+const sidebarItemCurrent = computed(() => route.path.startsWith('/settings') || favorites.value.some((item) => isNavActive(item))
+  || (allMenusOpen.value && menuGroups.some((g) => !isGroupCollapsed(g.label) && g.items.some((item) => !isDestinationRoot(item.path) && isNavActive(item)))))
+const sidebarCurrent = (d) => (current.value !== d.id ? undefined : sidebarItemCurrent.value ? 'true' : 'page')
+
 // 묶음 접힘은 store/navCollapse.js가 이 브라우저에 저장한다. 지금 화면이 속한 묶음은 접혀 있어도 펼친다
 const toggleGroup = (label) => setGroupCollapsed(label, !isGroupCollapsed(label))
 watch(() => route.path, () => {
@@ -73,7 +79,7 @@ const accountInitial = computed(() => (accountName.value || '나').trim().slice(
   <aside class="sidebar" :lang="locale">
     <router-link to="/" class="brand" :aria-label="t('homeLink')"><BrandMark class="brand-mark" label="" /><span class="brand-name">Timebar Diary</span></router-link>
     <nav :aria-label="t('mainNav')">
-      <router-link v-for="d in DESTINATIONS" :key="d.id" :to="d.path" class="nav-link" :aria-current="current === d.id ? 'page' : undefined">
+      <router-link v-for="d in DESTINATIONS" :key="d.id" :to="d.path" class="nav-link" :aria-current="sidebarCurrent(d)">
         <span class="nav-icon"><AppIcon :name="d.icon" /></span><span class="nav-text">{{ destLabel(d) }}</span>
       </router-link>
       <template v-if="favorites.length">

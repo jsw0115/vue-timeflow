@@ -55,8 +55,7 @@ test('내비게이션: 목적지 5개 링크, nav 이름, 첫 방문 사이드�
   assert.equal((rail.match(/<a /g) || []).length, 5)
   for (const part of [tab, rail]) assert.equal((part.match(/aria-current="page"/g) || []).length, 1)
   assert.match(tab, /<a [^>]*href="\/"[^>]*aria-current="page"|<a [^>]*aria-current="page"[^>]*href="\/"/)
-  // 탭 바·레일은 드로어 없이 목적지를 보인다(옛 C3 드로어 검사를 대신한다). 준비 중 배지는 없다
-  assert.doesNotMatch(h, /nav-status|준비 중|연결 전/)
+  // 탭 바·레일은 드로어 없이 목적지를 보인다(옛 C3 드로어 검사를 대신한다). 펼친 모든 메뉴의 배지·숨김 검사는 아래 별도 테스트가 한다
   // '모든 메뉴'는 처음에 접혀 있다
   assert.match(h, /class="nav-all"[^>]*aria-expanded="false"/); assert.doesNotMatch(h, /id="nav-all-groups"/)
 })
@@ -74,5 +73,58 @@ test('사이드바 고정 항목은 목적지와 겹치는 항목(오늘·플래
     const nav = side.slice(side.indexOf('<nav'), side.indexOf('</nav>'))
     assert.equal((nav.match(/aria-current="page"/g) || []).length, 1)
   } finally { navFavorites.paths = [] }
+})
+// 목적지 밖의 보이는 메뉴 화면 전부. 1200 미만에는 사이드바가 없으므로 더보기가 이 화면 모두로 가는 길이다(IA 2-1, R-NAV-1)
+async function menuTargets() {
+  const { navGroups } = await load('router/index.js')
+  ;(await load('store/navFavorites.js')).initNavFavorites(navGroups)
+  const { visibleMenuGroups, MENU_STATUS } = await load('features/start/personas.mjs')
+  const { isDestinationRoot } = await load('shell/destinations.mjs')
+  const want = [...new Set(visibleMenuGroups(navGroups).flatMap((g) => g.items.map((i) => i.path)).filter((p) => !isDestinationRoot(p)))].sort()
+  return { want, hidden: Object.keys(MENU_STATUS) }
+}
+const hrefsIn = (html) => [...new Set([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]))]
+test('더보기는 목적지 밖의 보이는 메뉴 화면을 모두 링크한다(숨긴 화면·목적지 루트 제외)', async () => {
+  const { want, hidden } = await menuTargets()
+  for (const p of ['/calendar', '/dday', '/planner/templates', '/planner/canvas', '/focus', '/events', '/routines', '/diary', '/memos', '/stats/godlife', '/career', '/chat']) assert.ok(want.includes(p), p)
+  const more = await render('views/more/MoreView.vue', {}, '/more')
+  const links = hrefsIn(more)
+  for (const p of want) assert.ok(links.includes(p), `더보기에 ${p} 없음`)
+  for (const p of [...hidden, '/', '/planner', '/tasks', '/stats', '/more']) assert.ok(!links.includes(p), `더보기에 ${p} 있음`)
+})
+test('사이드바 모든 메뉴를 펼치면 더보기와 같은 화면을 보이고, 숨긴 화면·배지·목적지 루트가 없다', async () => {
+  const { want, hidden } = await menuTargets()
+  const { personaStart } = await load('store/personaStart.js')
+  personaStart.expandAll = true
+  try {
+    const h = await render('shell/AppNav.vue')
+    assert.match(h, /class="nav-all"[^>]*aria-expanded="true"/)
+    const groups = h.slice(h.indexOf('id="nav-all-groups"'), h.indexOf('</nav>', h.indexOf('id="nav-all-groups"')))
+    assert.ok(groups.length > 0)
+    assert.deepEqual(hrefsIn(groups).sort(), want)
+    for (const p of [...hidden, '/', '/planner', '/tasks', '/stats', '/more']) assert.ok(!hrefsIn(groups).includes(p), p)
+    assert.doesNotMatch(groups, /nav-status|준비 중|연결 전/)
+  } finally { personaStart.expandAll = false }
+})
+// <a> 태그마다 [href, aria-current]. RouterLink는 aria-current를 href 앞에 쓰므로 속성 순서와 상관없이 읽는다
+const currents = (html) => [...html.matchAll(/<a ([^>]*)>/g)].map((m) => [m[1].match(/href="([^"]+)"/)?.[1], m[1].match(/aria-current="([^"]+)"/)?.[1]]).filter(([, c]) => c)
+const pages = (html) => currents(html).filter(([, c]) => c === 'page').map(([h]) => h)
+test('사이드바: 하위 화면에서는 항목만 aria-current="page", 목적지는 "true"', async () => {
+  const h = await render('shell/AppNav.vue', {}, '/career')
+  const nav = h.slice(h.indexOf('<aside class="sidebar"'), h.indexOf('</aside>'))
+  assert.deepEqual(pages(nav), ['/career'])
+  assert.deepEqual(currents(nav).filter(([, c]) => c === 'true'), [['/more', 'true']])
+  // 하단 탭·레일에는 항목이 없으므로 더보기가 현재 위치(page) 하나다
+  for (const cls of ['app-tabbar', 'app-rail']) {
+    const part = h.slice(h.indexOf(`class="${cls}"`), h.indexOf('</nav>', h.indexOf(`class="${cls}"`)))
+    assert.deepEqual(currents(part), [['/more', 'page']], cls)
+  }
+  const s = await render('shell/AppNav.vue', {}, '/settings/theme')
+  const snav = s.slice(s.indexOf('<aside class="sidebar"'), s.indexOf('</aside>'))
+  assert.deepEqual(pages(snav), ['/settings'])
+  assert.deepEqual(currents(snav).filter(([, c]) => c === 'true'), [['/more', 'true']])
+  // 보이는 항목이 없는 하위 화면(/planner/monthly)에서는 목적지가 page다
+  const p = await render('shell/AppNav.vue', {}, '/planner/monthly')
+  assert.deepEqual(currents(p.slice(p.indexOf('<aside class="sidebar"'), p.indexOf('</aside>'))), [['/planner', 'page']])
 })
 test('App.vue에 드로어·햄버거·@ 버튼이 없다', () => { const a = read('App.vue'); assert.doesNotMatch(a, /hamburger|mobileNav|class="scrim"/) })
