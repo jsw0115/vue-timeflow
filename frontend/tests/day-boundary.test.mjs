@@ -164,3 +164,33 @@ test('IMP-040: 첫 load 전에 불린 settled는 프로필을 한 번 요청하�
   await boundary.settled()
   assert.equal(calls.length, 1, '같은 계정은 다시 요청하지 않는다')
 })
+
+test('IMP-041: 다른 계정으로 바로 바뀌면 이전 계정의 시간대·시작 시각을 버리고, 새 계정 요청이 시간 초과되면 브라우저 날짜다', async () => {
+  const { calls, request } = manualRequest()
+  const owner = ref('a')
+  const boundary = createDayBoundary({ request, owner: () => owner.value, timeoutMs: 20 })
+  const first = boundary.load()
+  calls[0].resolve({ ...auckland, extra: { dayStartHour: 6 } })
+  await first
+  owner.value = 'b' // null을 거치지 않는 직접 전환
+  assert.equal(await finishes(boundary.load()), true)
+  assert.equal(boundary.state.status, 'error')
+  assert.equal(boundary.state.timeZone, '')
+  assert.equal(boundary.state.startHour, 0)
+  assert.equal(boundary.state.profile, null)
+  const now = new Date()
+  assert.equal(boundary.today(now), now.toLocaleDateString('sv-SE'))
+})
+
+test('IMP-041: 같은 계정의 다시 불러오기가 실패하면 이전 값을 유지한다', async () => {
+  const { calls, request } = manualRequest()
+  const boundary = createDayBoundary({ request, owner: () => 'a', timeoutMs: 20 })
+  const first = boundary.load()
+  calls[0].resolve({ ...auckland, extra: { dayStartHour: 6 } })
+  await first
+  assert.equal(await finishes(boundary.load()), true)
+  assert.equal(boundary.state.status, 'error')
+  assert.equal(boundary.state.timeZone, 'Pacific/Auckland')
+  assert.equal(boundary.state.startHour, 6)
+  assert.equal(boundary.state.profile.nickname, '지수')
+})

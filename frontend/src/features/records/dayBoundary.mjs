@@ -36,6 +36,8 @@ export function createDayBoundary({ request = apiRequest, owner = () => session.
 
   function load() {
     const expected = ++generation
+    // 다른 계정의 시간대·하루 시작이 남아 새 계정의 날짜 계산에 쓰이지 않게 비운다. 같은 계정의 다시 불러오기는 값을 유지한다
+    if (loadedFor !== owner()) Object.assign(state, { profile: null, startHour: 0, timeZone: '' })
     loadedFor = owner()
     return (pending = run(expected))
   }

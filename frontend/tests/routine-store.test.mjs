@@ -398,3 +398,16 @@ test('PR-09 후속 5: 누른 뒤 이력을 읽는 동안 오늘이 바뀌면 새
   assert.equal(store.list.value[0].done, true)
   store.stop()
 })
+
+test('IMP-041: 다른 곳에서 삭제된 루틴은 이력이 404면 PUT 없이 삭제 안내를 보인다', async () => {
+  const server = fakeServer({ fail: ({ method, path }) => (method === 'GET' && path.includes('/history') ? failure(404) : null) })
+  await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => ME, today: () => TODAY })
+  await store.whenSettled()
+  const row = store.list.value[0]
+  await store.toggleToday(row)
+  assert.deepEqual(putBodies(server, 0), [])
+  assert.equal(store.notice.message, '다른 곳에서 삭제된 루틴이에요.')
+  assert.equal(store.isBusy(row), false)
+  store.stop()
+})
