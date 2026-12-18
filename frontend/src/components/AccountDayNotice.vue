@@ -1,0 +1,37 @@
+<!-- 계정 정보(시간대·하루 시작 시각)를 못 불러온 동안 원인과 다시 불러오기를 보인다(PR-09 후속 6, IMP-041, DEC-95·DEC-96). -->
+<script setup>
+import { computed, nextTick, ref, watch } from 'vue'
+import { session } from '../features/auth/session.js'
+import { dayBoundary } from '../features/records/dayBoundary.mjs'
+import { tr } from '../store/locale'
+
+defineProps({ message: { type: String, default: '계정 정보(시간대·하루 시작 시각)를 불러오지 못해 계정 기준 오늘을 확인할 수 없어요.' } })
+const root = ref(null)
+const busy = ref(false)
+const done = ref(false)
+const failed = computed(() => !!session.userId && dayBoundary.state.status === 'error')
+// 다시 불러오는 중에도, 성공한 직후에도 같은 요소를 유지해 버튼이 사라져도 포커스가 body로 떨어지지 않게 한다
+const shown = computed(() => !!session.userId && (failed.value || busy.value || done.value))
+watch(() => dayBoundary.state.status, status => { if (status !== 'ready') done.value = false })
+async function reload() {
+  if (busy.value) return
+  busy.value = true
+  done.value = false
+  await dayBoundary.load()
+  busy.value = false
+  if (dayBoundary.state.status !== 'ready') return
+  done.value = true
+  await nextTick()
+  root.value?.focus()
+}
+</script>
+
+<template>
+  <div v-if="shown" ref="root" class="account-day-notice" role="status" tabindex="-1">
+    <p v-if="done" class="input-field-help">{{ tr('계정 정보를 불러왔어요.') }}</p>
+    <template v-else>
+      <p class="input-field-help" data-state="error">{{ tr(message) }}</p>
+      <button type="button" class="button-secondary" :aria-busy="busy ? 'true' : undefined" :aria-disabled="busy ? 'true' : undefined" @click="reload">{{ busy ? tr('불러오는 중') : tr('다시 불러오기') }}</button>
+    </template>
+  </div>
+</template>
