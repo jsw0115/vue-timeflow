@@ -111,6 +111,11 @@ watch(() => session.userId, async (id) => {
 }, { immediate: true })
 const quote = computed(() => quoteOfDay(publicContent.value, localDate()))
 const todayEvents = computed(() => eventOccurrences(events.value, localDate(), localDate()).sort((a, b) => a.startTime.localeCompare(b.startTime)))
+// 로그아웃 시연 기본 일정(EVENT_SEEDS, origin 'demo')은 내가 만든 일정처럼 보이지 않게 띠·한눈에·오늘의 흐름에서 예시라고 알린다(P7)
+const demoEvents = computed(() => [...dayEvents.value, ...todayEvents.value].filter((e) => e.origin === 'demo'))
+const todayDemoCount = computed(() => todayEvents.value.filter((e) => e.origin === 'demo').length)
+// 저장 위치 띠(local)의 기본 문구에, 시연 일정이 보이면 예시라는 문장을 한 칸 띄워 잇는다
+const localNotice = computed(() => [tr('이 브라우저에만 저장돼요. 로그인하면 계정에 저장해 다른 기기에서도 볼 수 있어요.'), demoEvents.value.length ? tr('예시 표시가 붙은 일정은 직접 만든 일정이 아니에요.') : ''].filter(Boolean).join(' '))
 const pendingTasks = computed(() => tasks.value.filter(t => !t.done).length)
 function shiftWidget(id, direction) {
   const index = visibleWidgets.value.findIndex(w => w.id === id)
@@ -143,7 +148,7 @@ function onDrop(id) {
       </template>
     </TbPageHeader>
     <!-- 로그아웃이면 할 일·루틴·일정은 이 브라우저에만 있다(P7). 실제 기록은 서버 전용이라 로그인해야 남는다 -->
-    <TbBanner v-if="!session.userId" tone="local" />
+    <TbBanner v-if="!session.userId" tone="local">{{ localNotice }}</TbBanner>
 
     <div class="today-grid">
       <section class="today-main" aria-labelledby="today-timeline-title">
@@ -174,7 +179,7 @@ function onDrop(id) {
           <span class="persona-hint-actions"><router-link to="/settings/env" class="inline-link">{{ tr('유형 고르기') }}</router-link><TbButton variant="ghost" size="dense" @click="dismissPersonaHint">{{ tr('닫기') }}</TbButton></span>
         </p>
         <dl class="today-glance" :aria-label="tr('오늘 한눈에')">
-          <div><dt>{{ tr('오늘 일정') }}</dt><dd class="num">{{ todayEvents.length }}</dd></div>
+          <div><dt>{{ tr('오늘 일정') }}</dt><dd class="num">{{ todayEvents.length }}<small v-if="todayDemoCount"> · {{ tr('예시 {n}', { n: todayDemoCount }) }}</small></dd></div>
           <div><dt>{{ tr('남은 할 일') }}</dt><dd class="num">{{ pendingTasks }}</dd></div>
           <div><dt>{{ tr('오늘 루틴') }}</dt><dd class="num">{{ routineDone }}<small>/{{ todayRoutines.length }}</small></dd></div>
         </dl>
@@ -221,7 +226,7 @@ function onDrop(id) {
 
             <template v-if="w.id === 'events'">
               <div class="head"><div><h3>{{ tr('오늘의 흐름') }}</h3><p>{{ tr('계획과 실제 기록을 확인하세요') }}</p></div><button @click="router.push('/planner')">{{ tr('플래너 열기 →') }}</button></div>
-              <div class="event" v-for="event in todayEvents" :key="event.title"><time>{{ event.time }}</time><i></i><span><b>{{ event.title }}</b><small>{{ tr(event.tag) }} · {{ tr('{time}까지', { time: (event.endDate && event.endDate !== localDate() ? event.endDate.slice(5) + ' ' : '') + event.endTime }) }}</small></span></div>
+              <div class="event" v-for="event in todayEvents" :key="event.title"><time>{{ event.time }}</time><i></i><span><b>{{ event.title }}<span v-if="event.origin === 'demo'" class="tag">{{ tr('예시') }}</span></b><small>{{ tr(event.tag) }} · {{ tr('{time}까지', { time: (event.endDate && event.endDate !== localDate() ? event.endDate.slice(5) + ' ' : '') + event.endTime }) }}</small></span></div>
               <p v-if="!todayEvents.length" class="empty-state">{{ tr('오늘 예정된 일정이 없어요. \'플래너 열기\'에서 하루를 계획해 보세요.') }}</p>
             </template>
 

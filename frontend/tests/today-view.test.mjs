@@ -159,3 +159,56 @@ test('오늘 화면: 기록을 못 읽으면 명시한 제목·본문의 오류 
   // <time>의 기계 값은 지금의 달력 날짜(하루 시작 시각 뒤 새벽에는 보이는 날짜와 다르다)
   assert.match(v, /:datetime="clockIso"/)
 })
+
+// 최종 리뷰 C I1: 빈 문구는 그날 데이터가 정말 없을 때만. 범위 밖·필터·0분 기록이면 사실대로 말한다
+const DT = 'features/planner/DayTimeline.vue'
+const local = (date, hhmm) => new Date(`${date}T${hhmm}:00`).toISOString()
+const rec = (id, title, from, to, date = '2026-12-18') => ({ id, title, state: 'COMPLETED', startedAt: local(date, from), endedAt: local(date, to), pauses: [] })
+test('빈 문구: 08~23시 보기에서 06–07시 기록만 있으면 "없어요" 대신 보이는 시간 밖에 있다고 말한다', async () => {
+  const empty = /이 날짜에 계획한 일과 실제 기록이 없어요/
+  const records = [rec('r1', '새벽 운동', '06:00', '07:00')]
+  const part = await render(DT, { date: '2026-12-18', records, fullDay: false })
+  assert.doesNotMatch(part, empty)
+  assert.match(part, /보이는 시간 밖에 1개가 있어요/)
+  const full = await render(DT, { date: '2026-12-18', records, fullDay: true })
+  assert.match(full, /실제: 06:00–07:00 새벽 운동/); assert.doesNotMatch(full, /class="tl-empty"/)
+  // 정말 아무것도 없으면 그대로 말한다
+  assert.match(await render(DT, { date: '2026-12-18', fullDay: false }), empty)
+})
+test('빈 문구: 필터가 가린 종류는 없다고 말하지 않는다(계획 보기에 실제 기록만, 실제 보기에 계획만)', async () => {
+  const empty = /이 날짜에 계획한 일과 실제 기록이 없어요/
+  const planView = await render(DT, { date: '2026-12-18', records: [rec('r1', '집중', '10:00', '11:00')], fullDay: true, filter: 'plan' })
+  assert.doesNotMatch(planView, empty); assert.match(planView, /이 날짜에 계획한 일이 없어요/)
+  const events = [{ occurrenceKey: 'e1:2026-12-18', title: '회의', startDate: '2026-12-18', endDate: '2026-12-18', startTime: '10:00', endTime: '11:00' }]
+  const actualView = await render(DT, { date: '2026-12-18', events, fullDay: true, filter: 'actual' })
+  assert.doesNotMatch(actualView, empty); assert.match(actualView, /이 날짜에 실제 기록이 없어요/)
+  // 필터에 맞는 항목이 범위 밖에만 있으면 그 수를 말한다
+  const out = await render(DT, { date: '2026-12-18', events: [{ ...events[0], startTime: '06:00', endTime: '07:00' }], fullDay: false, filter: 'plan' })
+  assert.match(out, /보이는 시간 밖에 1개가 있어요/)
+})
+test('0분 기록은 최소 높이로 그리고 낭독 목록에도 넣는다. 하루 시작에 꼭 맞춰 끝난 앞날 기록은 그리지 않는다', async () => {
+  const z = await render(DT, { date: '2026-12-18', records: [rec('z1', '잠깐 확인', '10:00', '10:00')], fullDay: true })
+  assert.match(z, /실제: 10:00–10:00 잠깐 확인/); assert.doesNotMatch(z, /class="tl-empty"/)
+  assert.match(z, /--tl-span:2%/)
+  const edge = [{ id: 'x', title: '앞날 작업', state: 'COMPLETED', startedAt: local('2026-12-17', '23:00'), endedAt: local('2026-12-18', '00:00'), pauses: [] }]
+  assert.doesNotMatch(await render(DT, { date: '2026-12-18', records: edge, fullDay: true }), /실제: [^<]*앞날 작업/)
+})
+// 최종 리뷰 C I2: 로그아웃 시연 기본 일정(origin 'demo')은 예시로 표시한다(P7)
+test('시연 일정은 타임라인에 "예시" 글자와 "계획(예시):" 낭독 이름을 붙이고, 내 일정은 그대로다', async () => {
+  const events = [
+    { occurrenceKey: 'd1:2026-12-18', title: '디자인 싱크 미팅', startDate: '2026-12-18', endDate: '2026-12-18', startTime: '11:00', endTime: '12:00', origin: 'demo' },
+    { occurrenceKey: 'm1:2026-12-18', title: '내 회의', startDate: '2026-12-18', endDate: '2026-12-18', startTime: '14:00', endTime: '15:00' },
+  ]
+  const h = await render(DT, { date: '2026-12-18', events, fullDay: true })
+  assert.match(h, /계획\(예시\): 11:00–12:00 디자인 싱크 미팅/)
+  assert.match(h, /계획: 14:00–15:00 내 회의/)
+  assert.equal((h.match(/class="tl-tag">예시</g) ?? []).length, 1)
+})
+test('오늘 화면: 시연 일정이 보이면 띠·오늘 한눈에·오늘의 흐름이 예시라고 알린다', () => {
+  const v = read('views/home/HomeView.vue')
+  assert.match(v, /const demoEvents = computed\(\(\) => \[\.\.\.dayEvents\.value, \.\.\.todayEvents\.value\]\.filter\(\(e\) => e\.origin === 'demo'\)\)/)
+  assert.match(v, /<TbBanner v-if="!session\.userId" tone="local">\{\{ localNotice \}\}<\/TbBanner>/)
+  assert.match(v, /const localNotice = computed\(\(\) => \[tr\('이 브라우저에만 저장돼요\. 로그인하면 계정에 저장해 다른 기기에서도 볼 수 있어요\.'\), demoEvents\.value\.length \? tr\('예시 표시가 붙은 일정은 직접 만든 일정이 아니에요\.'\) : ''\]\.filter\(Boolean\)\.join\(' '\)\)/)
+  assert.match(v, /<dt>\{\{ tr\('오늘 일정'\) \}\}<\/dt><dd class="num">\{\{ todayEvents\.length \}\}<small v-if="todayDemoCount"> · \{\{ tr\('예시 \{n\}', \{ n: todayDemoCount \}\) \}\}<\/small><\/dd>/)
+  assert.match(v, /<b>\{\{ event\.title \}\}<span v-if="event\.origin === 'demo'" class="tag">\{\{ tr\('예시'\) \}\}<\/span><\/b>/)
+})

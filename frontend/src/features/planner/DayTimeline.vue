@@ -30,17 +30,21 @@ const hhmm = (ms) => { const d = new Date(ms); return String(d.getHours()).padSt
 const showPlan = computed(() => props.filter !== 'actual')
 const showActual = computed(() => props.filter !== 'plan')
 
-// 보이는 범위 안 항목만, 시작 시각 순. 위치는 범위에 대한 비율(사용자 정의 속성)로만 준다
-const items = computed(() => {
+// 보이는 범위 안 항목만, 시작 시각 순. 위치는 범위에 대한 비율(사용자 정의 속성)로만 준다.
+// 범위 밖이라 그리지 않은 항목 수(outside)도 센다. 빈 문구가 "없어요"라고 거짓말하지 않게 한다(최종 리뷰 C I1)
+const view = computed(() => {
   const { start: begin, end } = range.value
   const rows = []
-  const add = (key, kind, from, to, title, label, extra = '') => {
+  let outside = 0
+  const add = (key, kind, from, to, title, label, extra = '', demo = false) => {
     const s = Math.max(begin, from), f = Math.min(end, to)
-    if (f <= s) return
-    rows.push({ key, kind, from, title, label, extra, style: { '--tl-start': ((s - begin) / (end - begin)) * 100 + '%', '--tl-span': Math.max(2, ((f - s) / (end - begin)) * 100) + '%' } })
+    // 0분 기록(시작 = 끝)은 범위 안이면 최소 높이로 그린다. 하루 시작에 꼭 맞춰 끝난 앞날 기록은 0분이 아니므로 빠진다
+    if (!(f > s || (to === from && from >= begin && from < end))) { outside += 1; return }
+    rows.push({ key, kind, from, title, label, extra, demo, style: { '--tl-start': ((s - begin) / (end - begin)) * 100 + '%', '--tl-span': Math.max(2, ((f - s) / (end - begin)) * 100) + '%' } })
   }
   if (showPlan.value) {
-    for (const e of props.events) { const t = eventSpan(e); add('e:' + e.occurrenceKey, 'plan', t.start, t.end, e.title, tr('계획: {from}–{to} {title}', { from: hhmm(t.start), to: hhmm(t.end), title: e.title })) }
+    // 로그아웃 시연 기본 일정(origin 'demo')은 "예시"로 표시한다(P7)
+    for (const e of props.events) { const t = eventSpan(e), demo = e.origin === 'demo'; add('e:' + e.occurrenceKey, 'plan', t.start, t.end, e.title, tr(demo ? '계획(예시): {from}–{to} {title}' : '계획: {from}–{to} {title}', { from: hhmm(t.start), to: hhmm(t.end), title: e.title }), '', demo) }
     for (const b of props.blocks) {
       const from = +new Date(props.date + 'T' + b.startTime + ':00'), to = +new Date(props.date + 'T' + b.endTime + ':00')
       add('b:' + b.id, 'block', from, to, b.title, tr('계획 블록: {from}–{to} {title}', { from: b.startTime, to: b.endTime, title: b.title }))
@@ -52,7 +56,15 @@ const items = computed(() => {
       add('r:' + r.id, 'actual', from, to, r.title, tr('실제: {from}–{to} {title}, {length}', { from: hhmm(from), to: hhmm(to), title: r.title, length }), length)
     }
   }
-  return rows.sort((a, b) => a.from - b.from)
+  return { items: rows.sort((a, b) => a.from - b.from), outside }
+})
+const items = computed(() => view.value.items)
+// 그린 항목이 없을 때의 문구. 범위 밖에 있으면 그 수를, 필터가 한 종류만 보이면 그 종류만 없다고 말한다
+const emptyText = computed(() => {
+  if (view.value.outside) return tr('보이는 시간 밖에 {n}개가 있어요', { n: view.value.outside })
+  if (props.filter === 'plan') return tr('이 날짜에 계획한 일이 없어요')
+  if (props.filter === 'actual') return tr('이 날짜에 실제 기록이 없어요')
+  return tr('이 날짜에 계획한 일과 실제 기록이 없어요')
 })
 const KIND_CLASS = { plan: 'tl-item tl-plan', block: 'tl-item tl-plan tl-plan-block', actual: 'tl-item tl-actual' }
 
@@ -93,10 +105,10 @@ watch(() => [props.date, props.fullDay], scrollToNow)
           <ol class="tl-items" :aria-label="tr('시작 시각 순 계획과 실제 기록')">
             <li v-for="item in items" :key="item.key" :class="KIND_CLASS[item.kind]" :style="item.style">
               <span class="sr-only">{{ item.label }}</span>
-              <span class="tl-text" aria-hidden="true"><small v-if="item.kind === 'block'" class="tl-tag">{{ tr('블록') }}</small><b>{{ item.title }}</b><small v-if="item.extra" class="tl-length">{{ item.extra }}</small></span>
+              <span class="tl-text" aria-hidden="true"><small v-if="item.kind === 'block'" class="tl-tag">{{ tr('블록') }}</small><small v-if="item.demo" class="tl-tag">{{ tr('예시') }}</small><b>{{ item.title }}</b><small v-if="item.extra" class="tl-length">{{ item.extra }}</small></span>
             </li>
           </ol>
-          <p v-if="!items.length && !loading" class="tl-empty">{{ tr('이 날짜에 계획한 일과 실제 기록이 없어요') }}</p>
+          <p v-if="!items.length && !loading" class="tl-empty">{{ emptyText }}</p>
         </div>
         <div v-if="now" class="tl-now" aria-hidden="true" :style="now.style"><span class="tl-now-time">{{ now.text }}</span></div>
       </div>
