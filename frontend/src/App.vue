@@ -1,5 +1,5 @@
 <script setup>
-import { computed, provide, ref, watch, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch, watchEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import { navGroups } from './router'
 import { localeState, setBodyLocale, tr } from './store/locale'
@@ -23,7 +23,8 @@ import SidePanel from './components/SidePanel.vue'
 import HiddenScreenNotice from './shell/HiddenScreenNotice.vue'
 import AppHeader from './shell/AppHeader.vue'
 import AppNav from './shell/AppNav.vue'
-import FloatingChat from './features/chat/components/FloatingChat.vue'
+import { shortcutFor } from './shell/shortcuts.mjs'
+import { hasOpenOverlay } from './composables/useOverlayFocus.js'
 import PlannerViewSettings from './components/PlannerViewSettings.vue'
 import { session, sessionNotice } from './features/auth/session.js'
 import { apiRequest } from './features/auth/apiRequest.js'
@@ -57,8 +58,8 @@ watch(() => [locale.value, route.path], () => {
 const todayLabel = computed(() => formatDate(new Date(), locale.value))
 const currentNav = computed(() => navGroups.flatMap((group) => group.items).find((item) => item.path === route.path))
 const pageName = computed(() => {
-  if (route.name === '화면 상세') return route.params.id ? tr('{id} 화면 미리보기', { id: route.params.id }) : tr('화면 상세')
-  if (route.name === '홈') return t('today')
+  if (route.path.startsWith('/screens/')) return route.params.id ? tr('{id} 화면 미리보기', { id: route.params.id }) : tr('화면 상세')
+  if (route.path === '/') return t('today')
   if (route.path.startsWith('/settings')) return t('settings')
   if (currentNav.value) return navName(currentNav.value, locale.value)
   // 메뉴에 없는 화면(플래너 일·주·월·연 등)은 라우트 이름표를 본문 언어로 보인다
@@ -68,7 +69,7 @@ const pageName = computed(() => {
 watchEffect(() => { if (typeof document !== 'undefined') document.title = pageName.value ? `${pageName.value} · Timebar Diary` : 'Timebar Diary · 계획과 실제 기록' })
 const pageDesc = computed(() => {
   if (route.path.startsWith('/settings')) return ''
-  const desc = route.name === '홈' ? todayLabel.value : currentNav.value ? navTitle(currentNav.value, locale.value) : route.meta?.title ? tr(route.meta.title) : ''
+  const desc = route.path === '/' ? todayLabel.value : currentNav.value ? navTitle(currentNav.value, locale.value) : route.meta?.title ? tr(route.meta.title) : ''
   return desc === pageName.value ? '' : desc
 })
 const pageGroup = computed(() => {
@@ -79,7 +80,7 @@ const pageGroup = computed(() => {
 })
 const pageGroupText = computed(() => groupLabel(pageGroup.value, locale.value))
 // 머리글은 메뉴에 있는 화면·홈·환경설정만 옮긴다. 상세 화면 제목은 한국어 그대로라 그때는 lang을 붙이지 않는다
-const headingLang = computed(() => (locale.value !== 'ko' && (currentNav.value || route.name === '홈' || route.path.startsWith('/settings')) ? locale.value : undefined))
+const headingLang = computed(() => (locale.value !== 'ko' && (currentNav.value || route.path === '/' || route.path.startsWith('/settings')) ? locale.value : undefined))
 // 계정에 저장한 화면 테마가 있으면 로그인할 때 그 테마를 쓴다(다른 기기에서 적용한 테마). 저장한 적이 없거나 서버에 닿지 못하면 이 브라우저 테마를 그대로 둔다.
 const themeAccount = createThemeAccount({ request: apiRequest })
 watch(() => session.userId, async (id) => {
@@ -109,6 +110,33 @@ function openComposer() {
   const kind = route.path.startsWith('/tasks') ? '할 일' : route.path.startsWith('/diary') ? '다이어리' : route.path.startsWith('/memos') ? '메모' : route.path.startsWith('/routines') ? '루틴' : route.path.startsWith('/money') ? '머니로그' : route.path.startsWith('/dday') || route.path === '/events/dday' ? 'D-Day' : route.path === '/work/wiki' ? '업무 위키' : route.path === '/work/wbs' ? '업무 기록' : '일정'
   openPostComposer(kind)
 }
+
+// 전역 단축키(IA 3-1·3-2·3-4): `/`·⌘K·Ctrl+K 검색, N 만들기. 입력 중·한글 조합 중(shortcutFor), 겹침이 열려 있을 때, 셸 밖 화면, 키를 누르고 있을 때는 쓰지 않는다
+function onShortcut(e) {
+  if (isBare.value || e.repeat || e.defaultPrevented || hasOpenOverlay()) return
+  const action = shortcutFor(e)
+  // 'record'(R)는 기록 시작·정지에 T5d가 잇는다
+  if (!action || action === 'record') return
+  e.preventDefault()
+  // 본문에 포커스가 없을 때 키로 열었으면, 닫을 때 같은 일을 하는 헤더 버튼으로 포커스가 돌아오게 한다
+  if (document.activeElement === document.body) document.querySelector(action === 'search' ? '.header-search' : '.header-create')?.focus()
+  if (action === 'search') showSearch.value = true
+  else openComposer()
+}
+// :focus-visible 대체(PLATFORM 4-6, iOS 14): 마우스·터치로 누르면 'mouse', 키를 누르면 'keyboard'로 표시해 포커스 링을 가른다
+const markMouse = () => { document.documentElement.dataset.pointer = 'mouse' }
+const markKeyboard = () => { document.documentElement.dataset.pointer = 'keyboard' }
+// SSR(테스트 렌더)에서 window를 건드리지 않도록 마운트 뒤에 단다
+onMounted(() => {
+  window.addEventListener('pointerdown', markMouse, true)
+  window.addEventListener('keydown', markKeyboard, true)
+  window.addEventListener('keydown', onShortcut)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', markMouse, true)
+  window.removeEventListener('keydown', markKeyboard, true)
+  window.removeEventListener('keydown', onShortcut)
+})
 </script>
 
 <template>
@@ -129,8 +157,7 @@ function openComposer() {
       <PlannerViewSettings v-if="['/planner/daily', '/planner/weekly', '/planner/monthly', '/planner/yearly'].includes(route.path)" />
       <!-- 메뉴에서 숨긴 화면(D6·D10)을 주소로 열면 화면은 그대로 열고 위에 안내를 둔다 -->
       <HiddenScreenNotice :path="route.path" />
-      <p v-if="route.path === '/chat'" class="callout" :lang="locale">{{ t('chatCallout') }}</p>
-      <router-view v-else />
+      <router-view />
     </main>
     <GlobalSearchModal v-if="showSearch" @close="showSearch = false" />
     <SidePanel />
@@ -139,6 +166,4 @@ function openComposer() {
     <LocalMigrationPrompt />
     <CommunityCreateModal v-if="communityComposer" @close="communityComposer = false" />
   </div>
-  <!-- 로그인·약관·점검·공개 포트폴리오 같은 앱 셸 밖 화면에는 대화 버튼을 띄우지 않는다 -->
-  <FloatingChat v-if="!isBare" />
 </template>

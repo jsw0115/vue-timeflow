@@ -86,10 +86,12 @@ test('숨긴 화면 딥링크: 안내와 돌아가기 링크, 아닌 화면은 �
   const html = await render('shell/HiddenScreenNotice.vue', { path: '/insight' })
   assert.match(html, /준비 중인 화면이에요\. 여기서 바꾼 내용은 저장되지 않아요\./); assert.match(html, /href="\/more"/)
   assert.doesNotMatch(await render('shell/HiddenScreenNotice.vue', { path: '/tasks' }), /준비 중/)
-  // 앱 셸 본문(main-content) 안에서 화면(router-view v-else)보다 위에 둔다. 앞쪽 bare 레이아웃의 router-view와 헷갈리지 않게 본문부터 자른다
+  // 앱 셸 본문(main-content) 안에서 화면(router-view)보다 위에 둔다. 앞쪽 bare 레이아웃의 router-view와 헷갈리지 않게 본문부터 자른다
+  // (T4c: /chat 안내 문단을 지워 router-view의 v-else가 없어졌다)
   const shell = read('App.vue').slice(read('App.vue').indexOf('id="main-content"'))
   assert.ok(shell.indexOf('<HiddenScreenNotice') > 0)
-  assert.ok(shell.indexOf('<HiddenScreenNotice') < shell.indexOf('<router-view v-else'))
+  assert.ok(shell.indexOf('<router-view') > 0)
+  assert.ok(shell.indexOf('<HiddenScreenNotice') < shell.indexOf('<router-view'))
 })
 test('찾을 수 없는 화면 문구', async () => { const h = await render('views/NotFoundView.vue'); assert.match(h, /찾는 화면이 없어요/); assert.match(h, /오늘로 가기/) })
 test('더보기 화면을 라우터보다 먼저 불러와도 /more 라우트의 화면이 비지 않는다(순환 import 없음)', async () => {

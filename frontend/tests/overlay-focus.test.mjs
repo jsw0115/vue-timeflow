@@ -5,7 +5,8 @@ import { effectScope, nextTick, ref, shallowRef } from 'vue'
 import { useOverlayFocus } from '../src/composables/useOverlayFocus.js'
 
 // 필요한 메서드만 가진 가짜 DOM. log에는 focus·aria-hidden 변경 순서를 남긴다.
-function setup({ itemCount = 3 } = {}) {
+const scopes = []
+function fakeDom() {
   const log = []
   const listeners = {}
   const doc = {
@@ -22,31 +23,61 @@ function setup({ itemCount = 3 } = {}) {
       getAttribute: k => (k in attrs ? attrs[k] : null),
       setAttribute(k, v) { attrs[k] = String(v); log.push(`${k}:${name}`) },
       removeAttribute(k) { delete attrs[k] },
-      focus() { doc.activeElement = this; log.push(`focus:${name}`) },
+      // 실제 브라우저처럼 focus()가 focusin을 낸다(다른 오버레이의 focusin 처리까지 확인하려고)
+      focus() { doc.activeElement = this; log.push(`focus:${name}`); doc.fire('focusin', { target: this }) },
       getClientRects: () => [1],
       ...extra,
     }
   }
-  const body = make('body'), skip = make('skip'), main = make('main'), hamburger = make('hamburger'), container = make('drawer')
-  const items = Array.from({ length: itemCount }, (_, i) => make(`item${i}`))
-  container.querySelectorAll = () => items
-  container.addEventListener = () => {}; container.removeEventListener = () => {} // 컨테이너 리스너는 쓰지 않는다(document에 붙인다)
-  container.contains = n => n === container || items.includes(n)
-  body.children = [skip, hamburger, main, container]
-  for (const n of body.children) n.parentElement = body
-  items.forEach(i => { i.parentElement = container })
-  container.children = items
-  doc.body = body; doc.activeElement = hamburger
-  globalThis.document = doc
-  const open = ref(false), el = shallowRef(container), returnTo = shallowRef(hamburger)
-  const closed = []
-  const scope = effectScope()
-  scope.run(() => useOverlayFocus(open, el, { onClose: () => closed.push(1), returnTo }))
+  // 항목 itemCount개를 가진 오버레이 컨테이너
+  const overlay = (name, itemCount) => {
+    const container = make(name)
+    const items = Array.from({ length: itemCount }, (_, i) => make(`${name === 'drawer' ? '' : name + '-'}item${i}`))
+    container.querySelectorAll = () => items
+    container.addEventListener = () => {}; container.removeEventListener = () => {} // 컨테이너 리스너는 쓰지 않는다(document에 붙인다)
+    container.contains = n => n === container || items.includes(n)
+    items.forEach(i => { i.parentElement = container })
+    container.children = items
+    return { container, items }
+  }
+  // 오버레이 하나에 useOverlayFocus를 단다. 스코프는 afterEach가 끝낸다
+  const mount = (container, returnTo) => {
+    const open = ref(false), closed = [], scope = effectScope()
+    scope.run(() => useOverlayFocus(open, shallowRef(container), { onClose: () => closed.push(1), returnTo: shallowRef(returnTo) }))
+    scopes.push(scope)
+    return { open, closed, scope }
+  }
+  const setBody = (body, children) => { body.children = children; for (const n of children) n.parentElement = body; doc.body = body; globalThis.document = doc }
   const key = (k, shiftKey = false) => { const ev = { key: k, shiftKey, prevented: false, preventDefault() { this.prevented = true } }; doc.fire('keydown', ev); return ev }
+  return { doc, log, make, overlay, mount, setBody, key }
+}
+function setup({ itemCount = 3 } = {}) {
+  const { doc, log, make, overlay, mount, setBody, key } = fakeDom()
+  const body = make('body'), skip = make('skip'), main = make('main'), hamburger = make('hamburger')
+  const { container, items } = overlay('drawer', itemCount)
+  setBody(body, [skip, hamburger, main, container])
+  doc.activeElement = hamburger
+  const { open, closed, scope } = mount(container, hamburger)
   return { doc, body, skip, main, hamburger, container, items, open, closed, scope, log, key }
 }
+// 바깥 대화상자 안에서 안쪽 대화상자를 연다. 둘 다 body 바로 아래 형제다(Teleport to body)
+async function setupNested() {
+  const { doc, make, overlay, mount, setBody, key } = fakeDom()
+  const body = make('body'), app = make('app'), opener = make('opener')
+  const outer = overlay('outer', 2), inner = overlay('inner', 2)
+  setBody(body, [app, outer.container]) // 안쪽은 열릴 때 body 끝에 붙는다(Teleport)
+  app.setAttribute('aria-hidden', 'false') // 원래 값이 null이 아니어도 그 값으로 돌아오는지 본다
+  doc.activeElement = opener
+  const a = mount(outer.container, null), b = mount(inner.container, null)
+  a.open.value = true; await flush()
+  assert.equal(doc.activeElement, outer.items[0])
+  outer.items[1].focus() // 안쪽을 연 버튼
+  setBody(body, [app, outer.container, inner.container])
+  b.open.value = true; await flush()
+  return { doc, app, opener, outer, inner, a, b, key, hidden: () => [app, outer.container, inner.container].map(e => e.getAttribute('aria-hidden')) }
+}
 const flush = () => nextTick().then(() => nextTick())
-test.afterEach(() => { delete globalThis.document })
+test.afterEach(() => { for (const s of scopes.splice(0)) s.stop(); delete globalThis.document })
 
 test('열리면 포커스를 먼저 안으로 옮기고 그다음 바깥을 숨긴다', async () => {
   const s = setup(); s.open.value = true; await flush()
@@ -99,4 +130,40 @@ test('스코프가 끝나도 리스너를 떼고 숨김을 되돌린다', async 
   s.scope.stop()
   assert.equal(s.doc.count('keydown') + s.doc.count('focusin'), 0); assert.equal(s.main.getAttribute('aria-hidden'), null)
   assert.equal(s.doc.activeElement, s.hamburger)
+})
+
+test('겹침: 안쪽을 열 때 바깥의 focusin이 포커스를 되찾지 않고, 바깥(앞 대화상자 포함)을 숨긴다', async () => {
+  const s = await setupNested()
+  assert.equal(s.doc.activeElement, s.inner.items[0])
+  assert.deepEqual(s.hidden(), ['true', 'true', null])
+})
+
+test('겹침: Esc·Tab·focusin은 맨 위 겹침에만 작동한다', async () => {
+  const s = await setupNested()
+  s.key('Escape'); assert.deepEqual([s.a.closed.length, s.b.closed.length], [0, 1])
+  s.key('Tab'); assert.equal(s.doc.activeElement, s.inner.items[1])
+  s.key('Tab'); assert.equal(s.doc.activeElement, s.inner.items[0])
+  s.doc.activeElement = s.outer.items[0]; s.doc.fire('focusin', { target: s.outer.items[0] })
+  assert.equal(s.doc.activeElement, s.inner.items[0])
+})
+
+test('겹침: 안쪽 → 바깥 순서로 닫으면 aria-hidden과 포커스가 단계마다 돌아온다', async () => {
+  const s = await setupNested()
+  s.b.open.value = false; await flush()
+  assert.deepEqual(s.hidden(), ['true', null, null]); assert.equal(s.doc.activeElement, s.outer.items[1])
+  s.key('Escape'); assert.deepEqual([s.a.closed.length, s.b.closed.length], [1, 0])
+  s.a.open.value = false; await flush()
+  assert.deepEqual(s.hidden(), ['false', null, null]); assert.equal(s.doc.activeElement, s.opener)
+  assert.equal(s.doc.count('keydown') + s.doc.count('focusin'), 0)
+})
+
+test('겹침: 바깥 → 안쪽 순서로 닫아도(경로 이동 언마운트) 원래 aria-hidden이 돌아오고, 안쪽이 열린 동안 포커스를 빼앗지 않는다', async () => {
+  const s = await setupNested()
+  s.a.scope.stop()
+  assert.deepEqual(s.hidden(), ['true', 'true', null], '안쪽이 열려 있는 동안 배경은 계속 숨는다')
+  assert.equal(s.doc.activeElement, s.inner.items[0])
+  s.key('Escape'); assert.deepEqual([s.a.closed.length, s.b.closed.length], [0, 1])
+  s.b.scope.stop()
+  assert.deepEqual(s.hidden(), ['false', null, null])
+  assert.equal(s.doc.count('keydown') + s.doc.count('focusin'), 0)
 })
