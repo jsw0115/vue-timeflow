@@ -317,6 +317,47 @@ test('유예 중 서버가 스트림을 끊으면 다시 붙지 않고 닫는다
   } finally { await h.cleanup() }
 })
 
+test('재연결 대기 중 마지막 화면이 떠나면 유예 동안 SSE를 새로 열지 않고, 다시 들어오면 새로 연다', async () => {
+  const h = await harness({ events: (init, n) => (n === 0 ? closedStream() : openStream(init)) })
+  try {
+    h.scope.run(() => h.store.holdChatWhileSignedIn()); await flush()
+    await enter(h)
+    assert.equal(h.store.chat.connection, 'reconnecting', '첫 SSE가 닫혀 다시 붙기를 기다린다')
+    await leave(h)
+    await h.advance(4000)
+    assert.equal(h.count('/api/chat/events'), 1, '보는 화면이 없으면 다시 붙지 않는다(사용자당 SSE 한도)')
+    assert.notEqual(h.store.chat.connection, 'connected')
+    await h.advance(60000)
+    assert.equal(h.count('/api/chat/events'), 1)
+    await enter(h)
+    assert.equal(h.count('/api/chat/events'), 2, '다시 들어오면 새 SSE 하나')
+    assert.equal(h.store.chat.connection, 'connected')
+    await h.advance(120000)
+    assert.equal(h.store.chat.connection, 'connected', '보는 동안은 닫지 않는다')
+  } finally { await h.cleanup() }
+})
+
+test('유예 안에 돌아오면 같은 SSE를 쓰되, 그사이 온 메시지를 바로 맞춘다(마지막 방을 다시 읽는다)', async () => {
+  const h = await harness()
+  try {
+    h.scope.run(() => h.store.holdChatWhileSignedIn()); await flush()
+    await enter(h)
+    h.store.chat.selectedId = 'r1'
+    await leave(h)
+    await h.advance(20000)
+    const before = h.calls.length
+    await enter(h)
+    const after = h.calls.slice(before)
+    assert.equal(h.count('/api/chat/events'), 1, 'SSE는 새로 열지 않는다')
+    assert.ok(after.some((c) => c.includes('/api/chat/rooms/r1/messages')), `방 메시지를 바로 읽는다: ${after.join(' | ')}`)
+    // 이미 보고 있던 화면이 하나 더 붙을 때는(0→1이 아니면) 다시 읽지 않는다
+    const again = h.calls.length
+    await h.store.startChat(); await flush()
+    assert.equal(h.calls.slice(again).filter((c) => c.includes('/messages')).length, 0)
+    h.store.stopChat(); await flush()
+  } finally { await h.cleanup() }
+})
+
 test('ChatWorkspace는 떠날 때 메신저 활성만 끄고 자기 몫만 놓는다, App.vue는 마운트 뒤 셸 동기화를 건다', () => {
   const w = read('features/chat/views/ChatWorkspace.vue')
   assert.match(w, /onBeforeUnmount\(\(\) => \{ setMessengerActive\(false\); stopChat\(\)/)

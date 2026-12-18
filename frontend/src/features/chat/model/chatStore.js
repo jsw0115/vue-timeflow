@@ -178,7 +178,7 @@ async function listen(epoch) {
     if (epoch === streamEpoch && !viewers) syncStream(true)
     else if (epoch === streamEpoch) {
       chat.connection = 'reconnecting'
-      reconnect = setTimeout(() => listen(epoch), 2000 + Math.random() * 1500)
+      reconnect = setTimeout(() => { reconnect = null; listen(epoch) }, 2000 + Math.random() * 1500)
     }
   }
 }
@@ -189,14 +189,22 @@ function syncStream(now = false) {
   const want = running && viewers > 0 && !isChatPreview.value
   if (want || now) { clearTimeout(streamGrace); streamGrace = null }
   if (want === streaming) return
-  if (!want && !now && running) { streamGrace ??= setTimeout(() => syncStream(true), STREAM_GRACE_MS); return }
-  streaming = want; streamEpoch += 1; stream?.abort(); clearTimeout(reconnect)
+  // 다시 붙기를 기다리는 중(스트림이 이미 끊김)이면 붙잡아 둘 연결이 없다. 유예 없이 닫아 보는 화면 없는 SSE를 새로 열지 않는다
+  if (!want && !now && running && !reconnect) { streamGrace ??= setTimeout(() => syncStream(true), STREAM_GRACE_MS); return }
+  streaming = want; streamEpoch += 1; stream?.abort(); clearTimeout(reconnect); reconnect = null
   if (want) void listen(streamEpoch); else chat.connection = isChatPreview.value && running ? 'preview' : 'idle'
 }
 // startChat·stopChat은 붙잡은 쪽 수를 센다(셸 + /chat 화면). 마지막 쪽이 놓을 때만 멈추고, 이미 돌고 있으면 SSE·폴링을 다시 만들지 않는다
 // live: 대화 화면(SSE 필요)인지. 셸 동기화는 live: false로 붙잡는다
 let holders = 0
-export function startChat({ live = true } = {}) { holders += 1; if (live) viewers += 1; const started = run(); syncStream(); return started }
+// 유예 중(같은 SSE를 계속 쓰는 중)에 돌아오면 connected 이벤트가 없으니, 떠나 있는 동안 온 메시지를 한 번 맞춘다
+export function startChat({ live = true } = {}) {
+  const resume = live && viewers === 0 && streaming
+  holders += 1; if (live) viewers += 1
+  const started = run(); syncStream()
+  if (resume) void reconcile()
+  return started
+}
 export function stopChat({ live = true } = {}) { holders = Math.max(0, holders - 1); if (live) viewers = Math.max(0, viewers - 1); if (!holders) halt(); else syncStream() }
 async function run() {
   if (running) return
@@ -216,7 +224,7 @@ async function run() {
 // 돌고 있지 않았으면(계정만 바뀐 경우) 새 계정의 접속 상태를 보내거나 문서 리스너를 건드리지 않는다. 비활성 알림은 메신저가 열려 있었을 때만 보낸다
 function halt() {
   const was = running, wasActive = messengerActive
-  messengerActive = false; running = false; generation++; streaming = false; streamEpoch++; stream?.abort(); clearTimeout(streamGrace); streamGrace = null; clearInterval(poll); clearInterval(presenceTimer); clearTimeout(reconnect); chat.connection = 'idle'
+  messengerActive = false; running = false; generation++; streaming = false; streamEpoch++; stream?.abort(); clearTimeout(streamGrace); streamGrace = null; clearInterval(poll); clearInterval(presenceTimer); clearTimeout(reconnect); reconnect = null; chat.connection = 'idle'
   if (!was) return
   if (wasActive) void announcePresence()
   document.removeEventListener('visibilitychange', refreshPresence)
