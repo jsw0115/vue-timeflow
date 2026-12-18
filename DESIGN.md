@@ -161,165 +161,239 @@ components:
 
 # Timebar Diary Design System
 
+이 본문은 2026-12-18에 채택한 UI 개편 계약이다(사용자 결정 D1–D16). 근거와 세부 값은 [개편 계획](docs/ui-redesign/REDESIGN_PLAN.md), [디자인 시스템](docs/ui-redesign/DESIGN_SYSTEM.md), [정보구조](docs/ui-redesign/INFORMATION_ARCHITECTURE.md), [컴포넌트 명세](docs/ui-redesign/COMPONENT_SPECIFICATION.md), [플랫폼 설계 가이드](docs/ui-redesign/PLATFORM_DESIGN_GUIDE.md)에 있다. 이 문서와 원천 문서가 다르면 이 문서와 [구현 계획](docs/superpowers/plans/2026-12-18-ui-redesign-impl.md)의 결정을 따른다.
+
+앞머리(YAML, 1–160행)의 값은 아직 현재 코드 값이다. `tests/design-tokens.test.mjs`가 그 값을 `tokens.css`와 비교하므로, 앞머리와 2장 `CSS token mapping`의 값은 2단계 토큰 변경(T3)과 같은 커밋에서 새 값으로 바꾼다. 그때까지 새 값의 기준은 본문 표다.
+
 ## 1. Overview
 
 ### Product and design intent
 
-Timebar Diary(저장소 이름 `vue-timeflow`)는 계획(Plan)과 실제 기록(Actual)을 같은 시간축에서 비교하는 기반 위에, 업무·학습·프로젝트 활동을 경력·지원 문서·포트폴리오로 이어 가는 통합 커리어 관리 서비스로 확장 중이다(제품 방향은 [docs/design](docs/design/README.md) v2.1). 개인 사용 화면은 메인, 커리어, 플래너, 업무·프로젝트, 기록, 인사이트, 소셜 영역으로 구성된다. 운영·관리 화면은 사용자 화면과 별도 정보 구조를 유지한다.
+Timebar Diary(저장소 이름 `vue-timeflow`)는 계획(Plan)과 실제 기록(Actual)을 같은 시간축에서 비교하는 개인 시간관리 서비스다. 제품의 중심은 **오늘 계획을 세우고 실제 기록을 남기는 일**이다(D1). 커리어·업무·소셜 같은 나머지 영역은 더보기 아래에서 그대로 쓴다(D2).
 
 핵심 사용자 작업은 다음 네 가지다.
 
-1. 오늘의 일정과 할 일을 빠르게 파악한다.
-2. 계획한 시간과 실제로 사용한 시간을 비교한다.
-3. 작성 흐름을 끊지 않고 일정·할 일·루틴·다이어리 기록을 남긴다.
-4. 지난 기록과 통계를 부담 없이 되돌아본다.
+1. 오늘의 계획과 할 일을 한눈에 본다.
+2. "지금부터 기록"으로 실제 시간을 바로 남긴다.
+3. 계획한 시간과 실제로 쓴 시간을 같은 눈금에서 비교한다.
+4. 지난 기록을 부담 없이 돌아본다.
 
-사용자는 글양식·포틀릿 구성을 선택할 수 있다(하루 모드 J/P/B는 2026-11-28에 없앴다. docs/design 12 DEC-01). 새 UI는 이 개인화 구조를 존중하고, 화면마다 별도의 시각 언어를 만들지 않는다.
+운영·관리 화면은 사용자 화면 개편 뒤에 바꾼다. 그동안 관리자 화면에는 새 토큰만 적용한다(D15).
+
+### Adopted decisions
+
+| ID | 결정 |
+|---|---|
+| D1 | 제품 중심은 "오늘 계획 세우고 실제 기록 남기기" |
+| D2 | 오늘 중심 정보구조. 목적지 5개(오늘·플래너·기록·돌아보기·더보기), 나머지는 더보기 |
+| D3 | 새 브랜드 "정밀한 계기판" |
+| D4 | 테마는 모드 3개(라이트·다크·고대비)만. 강조색 선택과 종이색 모드는 없앤다 |
+| D5 | 글꼴은 Pretendard 하나 + 탭형 숫자(`tabular-nums`). 고정폭 글꼴은 없앤다 |
+| D6 | 준비 중·연결 전 화면은 메뉴에서 숨기고 URL은 유지 |
+| D7 | 앱 표시 이름은 Timebar Diary로 통일, 앱 ID `kr.timeflow.app` 유지 |
+| D8 | Figma 새 파일 생성 |
+| D9 | 플래너 기본 보기는 월간. 저장된 `daily`는 `monthly`로 한 번만 옮긴다 |
+| D10 | 배지 없는 시연 화면 3개와 설정 구역 `billing`·`integrations`도 메뉴에서 숨김, URL 유지 |
+| D11 | Critical 결함 5건(C1–C5)은 개편 전에 현재 디자인에서 먼저 고친다 |
+| D12 | Capacitor 플러그인 `@capacitor/app`·`keyboard`·`status-bar`·`haptics` 승인(설치 전 라이선스 재확인) |
+| D13 | iOS 최소 버전 14 유지. `dvh`·`inert`·컨테이너 쿼리·`showModal`은 대체 구현 |
+| D14 | 휴대폰은 세로 고정, 태블릿·폴더블은 회전 허용 |
+| D15 | 관리자 화면은 사용자 화면 개편 뒤. 그동안 새 토큰만 적용 |
+| D16 | 갓생 점수는 통계 식(루틴 40 + 할 일 35 + 집중 25) 하나로 통일 |
 
 ### Atmosphere
 
-**따뜻하고 정돈된 작업 공간**을 기본 분위기로 삼는다. 종이처럼 미세하게 따뜻한 배경, 읽기 쉬운 짙은 잉크색, 얇고 선명한 경계, 안정적인 녹색 계열의 기본 포인트를 사용한다. 차분하지만 밋밋하지 않고, 생산적이지만 차갑지 않은 인상을 목표로 한다.
+**정밀한 계기판(Precision Instrument).** 한 줄 정의는 "하루를 눈금으로 읽는 도구"다. 장식 없이 눈금·숫자·선으로 위계를 만든다.
 
-Claude 또는 다른 서비스의 화면을 그대로 복제하지 않는다. 참고 사이트에서 가져오는 것은 토큰과 근거를 함께 문서화하는 방식, 따뜻한 뉴트럴 표면, 절제된 타이포그래피, 일관된 컴포넌트 규칙이다. Timebar Diary의 색상·로고·정보 구조는 독자적으로 유지한다.
+- 흑연 무채색이 화면의 95%를 차지한다. 신호색(번트 버밀리언) 하나는 **지금**과 **기록 중** 두 의미에만 쓴다.
+- 주 버튼은 잉크(거의 검정) 채움이다. 신호색 버튼은 "지금부터 기록"·"기록 시작" 전용이다.
+- 깊이는 1px 선과 표면 단계로 만든다. 그라디언트·유리 질감·장식 블롭·큰 그림자·이모지 아이콘은 쓰지 않는다.
+- 시간 눈금(timebar)이 브랜드 모티프다. 15분마다 짧은 눈금, 1시간마다 긴 눈금과 탭형 숫자를 둔다. 로고, 빈 상태 그림, 로딩 표시도 이 눈금에서 가져온다.
+
+Claude 또는 다른 서비스의 화면을 그대로 복제하지 않는다. Timebar Diary의 색상·로고·정보 구조는 독자적으로 유지한다.
 
 ### Key characteristics
 
-- 기본 테마는 **라이트 + 포레스트**다.
-- 기본 캔버스는 순백 대신 따뜻한 오프화이트를 사용하고, 카드 표면은 흰색으로 분리한다.
-- 주 액션, 선택 상태, 포커스, 데이터 시각화는 서로 다른 역할 토큰을 사용한다.
-- 화면의 우선순위는 색보다 정보 구조·크기·간격·정렬로 전달한다.
-- Plan은 점선, Actual은 실선과 시간 정보로 구분한다. 색만으로 두 상태를 구별하지 않는다.
-- 카드 수를 늘려 화면을 채우지 않는다. 실제 콘텐츠와 작업 흐름에 필요한 영역만 묶는다.
+- 기본 화면은 **라이트**다. 모드는 라이트·다크·고대비이고 시스템 설정을 따를 수 있다.
+- 신호색은 한 화면에서 면 하나만 차지한다(기록 버튼 또는 기록 중 막대).
+- Plan은 회색 점선 윤곽 + "계획" 라벨, Actual은 잉크 채움 + "실제" 라벨이다. 색만으로 두 상태를 구별하지 않는다.
+- 숫자가 주인공이다. 시각·기간·비율은 Pretendard 탭형 숫자로 크게 쓴다.
+- 카드 수를 늘려 화면을 채우지 않는다. 구획은 선과 표면 단계로 나눈다.
 - 320px 화면과 200% 확대에서도 핵심 흐름을 유지한다.
 
 ### Product principles
 
-| 원칙 | 실제 적용 |
-|---|---|
-| 기록 우선 | 실제 기록은 주요 흐름에서 3번의 탭/클릭 이내에 시작할 수 있어야 한다. |
-| 비난하지 않는 피드백 | 계획 미완료를 빨간색, 실패 아이콘, 벌점 문구로 표시하지 않는다. |
-| 시간 정보의 명료성 | 오늘 → 이번 주 → 과거 순서로 시간 범위를 구분한다. |
-| 한 화면 한 가지 주목점 | 가장 중요한 행동 또는 데이터 하나만 강하게 강조한다. |
-| 일관성 | 동일한 역할의 버튼·입력·탭·상태는 서비스 전역에서 같은 규칙을 따른다. |
-| 신뢰 | 로컬 시연 저장이나 미연결 기능을 서버 저장·실제 연동처럼 표현하지 않는다. |
+| # | 원칙 | Do | Don't |
+|---|---|---|---|
+| P1 | 숫자가 주인공 | 시각·소요 시간·비율을 탭형 숫자로 크게 쓰고, 설명은 옆에 작게 쓴다 | 숫자를 아이콘·일러스트로 감싸 장식한다 |
+| P2 | 신호는 하나 | 신호색은 지금선·기록 버튼·기록 중 행에만 쓴다 | 링크·선택·배지·차트 강조에 신호색을 쓴다 |
+| P3 | 모양으로 말한다 | 계획 = 점선 윤곽, 실제 = 채움, 상태 = 아이콘 + 글자 | 색 차이 하나로 완료·안 읽음·오류를 알린다 |
+| P4 | 선과 면으로 나눈다 | 구획은 1px 선과 표면 단계, 떠 있는 요소만 그림자 | 카드마다 그림자, 카드 안에 카드 |
+| P5 | 행동 하나 | 화면마다 주 행동 하나(오늘 화면은 "지금부터 기록") | 같은 크기의 주 버튼 여러 개를 나란히 둔다 |
+| P6 | 탓하지 않는다 | 계획보다 적게 한 시간은 중립 글자로 "계획보다 40분 적어요" | 미완료에 빨강, 실패 아이콘, 경고 문구 |
+| P7 | 사실대로 보인다 | 시연·이 브라우저 저장·서버 저장을 같은 배너 규칙으로 구분한다 | 시연 수치를 실제 데이터와 같은 묶음에 섞는다 |
+
+실제 기록은 주요 흐름에서 3번의 탭/클릭 안에 시작할 수 있어야 한다. 로컬 시연 저장이나 미연결 기능을 서버 저장·실제 연동처럼 표현하지 않는다.
 
 ## 2. Colors
 
-### Default palette
+### Naming
 
-아래 값은 문서의 **목표 디자인 토큰**이다. 실제 UI 코드에 반영되었다고 간주하지 않는다. UI 구현 전 `frontend/src/design-system/tokens.css`와 `frontend/src/utils/colorTheme.mjs`의 실제 값을 확인하고, 변경이 필요하면 코드·테스트·이 문서를 함께 맞춘다.
+새 색 변수는 `--c-` 접두를 쓴다. 역할 이름만 쓰고 색 이름(`--green`)은 쓰지 않는다. 콘텐츠(카테고리) 색만 `--c-cat-<이름>`으로 색 이름을 쓴다(사용자가 이름으로 고르기 때문). 아래 표는 목표 값이다. 지금 `tokens.css`에는 아직 없고 2단계(T3)에서 들어간다.
 
-| 역할 | 토큰 / CSS 변수 | 기본값 | 사용 위치 |
-|---|---|---:|---|
-| Primary | `--color-accent` | `#2F5D46` | 가장 중요한 CTA, 링크, 포커스 링, 선택 표시의 핵심 신호 |
-| Primary hover | `--color-accent-hover` | `#254A38` | 주 버튼 hover/pressed |
-| On primary | `--color-on-accent` | `#FFFFFF` | 기본 주 버튼 텍스트·아이콘 |
-| Canvas | `--color-canvas` | `#FAF9F6` | 앱 전체 배경 |
-| Surface | `--color-surface` | `#F3F0E9` | 사이드바, 구획, 세그먼트 컨테이너 |
-| Card | `--color-card` | `#FFFFFF` | 입력, 카드, 팝오버, 모달 패널 |
-| Foreground | `--color-foreground` | `#242721` | 제목과 본문 기본 텍스트 |
-| Body | `--color-body` | `#41463F` | 설명·보조 본문 |
-| Muted | `--color-muted` | `#62675F` | 캡션, 보조 메타데이터, 비활성 텍스트 |
-| Hairline | `--color-hairline` | `#E1DDD4` | 장식성 구분선과 카드 외곽선 |
-| Control border | `--color-control-border` | `#767B72` | 입력 등 조작 가능한 컨트롤의 외곽선 |
-| Data | `--color-data` | `#4E7963` | 실제 기록, 진행, 차트, 히트맵 |
-| On data | `--color-on-data` | `#FFFFFF` | 데이터 색 위 텍스트가 필요한 경우 |
-| Success | `--color-status-success` | `#356B49` | 저장 완료, 연결 성공 등 성공 상태 |
-| Warning | `--color-status-warning` | `#815E26` | 주의가 필요한 상태 |
-| Danger | `--color-status-danger` | `#A83F3A` | 오류, 위험, 초과 상태 |
-| Info | `--color-status-info` | `#3C617B` | 정보·도움말 상태 |
+### Light (기본)
 
-기존 코드 호환을 위해 `--color-foreground`, `--color-surface`, `--color-accent`, `--color-on-accent`, `--color-on-primary`, `--color-data`, `--color-on-data`, `--color-status-*` 이름을 우선 유지한다. `colors.on-primary`는 신규 주 버튼의 `--color-on-accent`와 같은 값으로 사용하고, 구형 `--color-on-primary`는 마이그레이션 동안 호환 alias로 남긴다. 새 변수는 기존 변수의 실제 사용처를 검색한 뒤 점진적으로 추가한다. 토큰 이름을 한 번에 바꾸는 대규모 치환은 하지 않는다.
+| 토큰 | 값 | 역할 | 대비(측정) |
+|---|---:|---|---|
+| `--c-canvas` | `#F7F7F6` | 앱 배경 | |
+| `--c-surface` | `#FFFFFF` | 목록 그룹·입력·시트·모달 | canvas와 1.07(선으로 구분) |
+| `--c-surface-sunken` | `#EFEFED` | 사이드바·구획·세그먼트 트랙·선택 배경 | |
+| `--c-line` | `#E4E4E1` | 장식 구분선(의미 없음) | surface 1.27 |
+| `--c-line-strong` | `#7A7C78` | 입력 외곽선·조작 경계 | surface 4.22 · canvas 3.93 · sunken 3.66 |
+| `--c-ink` | `#18191A` | 제목·본문·주 버튼·Actual 채움·포커스 링 | canvas 16.42 · surface 17.61 · sunken 15.29 |
+| `--c-ink-2` | `#2E302D` | 보조 본문 | surface 13.32 · canvas 12.42 |
+| `--c-muted` | `#5E605C` | 캡션·메타 | canvas 5.93 · surface 6.36 · sunken 5.52 |
+| `--c-plan` | `#8A8C88` | Plan 점선 윤곽(1.5px dashed) | surface 3.39 · canvas 3.17 · plan-fill 3.00 |
+| `--c-plan-fill` | `#F1F1EF` | Plan 블록 옅은 채움(선택) | ink 글자 15.57 |
+| `--c-signal` | `#B8430C` | 지금선·기록 버튼·기록 중 | surface 5.46 · canvas 5.09 · ink 채움과 3.23 |
+| `--c-signal-hover` | `#9E3807` | 기록 버튼 hover | 흰 글자 6.95 |
+| `--c-signal-tint` | `#FBEDE6` | 기록 중 행 배경 | signal 글자 4.77 · ink 글자 15.39 |
+| `--c-on-ink` | `#FFFFFF` | 잉크 버튼 글자 | 17.61 |
+| `--c-on-signal` | `#FFFFFF` | 기록 버튼 글자 | 5.46 |
+| `--c-success` | `#1F7A4D` | 저장 완료 | surface 5.32 · canvas 4.96 |
+| `--c-warning` | `#8A5A00` | 주의 | surface 5.93 · canvas 5.53 |
+| `--c-danger` | `#A3123F` | 오류·위험 | surface 7.73 · canvas 7.21 |
+| `--c-info` | `#2456A6` | 정보·시연 | surface 7.10 · canvas 6.63 |
+| `--c-disabled-fg` | = `--c-muted` | 비활성 글자 | sunken 5.52 |
+| `--c-disabled-bg` | = `--c-surface-sunken` | 비활성 채움 | |
+| `--c-scrim` | `rgba(17,18,17,.40)` | 모달·시트 뒤 막 | |
+
+### Dark
+
+다크는 라이트를 뒤집지 않는다. 잉크가 밝은색이 되고, Actual 채움도 밝은 잉크다.
+
+| 토큰 | 값 | 대비(측정) | 비고 |
+|---|---:|---|---|
+| `--c-canvas` | `#111211` | | |
+| `--c-surface` | `#1A1B1A` | canvas와 1.09 | |
+| `--c-surface-sunken` | `#0B0C0B` | | |
+| `--c-surface-raised` | `#222321` | | 다크에서 그림자 대신 쓰는 팝오버·시트 표면 |
+| `--c-line` | `#2A2C2A` | surface 1.23 | 장식 |
+| `--c-line-strong` | `#7E817C` | surface 4.37 · canvas 4.76 | |
+| `--c-ink` | `#F2F2EF` | canvas 16.74 · surface 15.40 · sunken 17.47 | |
+| `--c-ink-2` | `#D6D7D2` | surface 11.94 | |
+| `--c-muted` | `#A3A59F` | canvas 7.55 · surface 6.94 · sunken 7.88 | |
+| `--c-plan` | `#8A8C88` | surface 5.09 · canvas 5.53 · plan-fill 4.65 | |
+| `--c-plan-fill` | `#222321` | ink 글자 14.07 | |
+| `--c-signal` | `#FF7A45` | canvas 7.26 · surface 6.68 · Actual 채움(ink)과 2.31 | 글자는 `#111211` |
+| `--c-signal-hover` | `#FF9467` | on-signal 8.66 | |
+| `--c-signal-tint` | `#2A1A12` | signal 글자 6.47 · ink 글자 14.92 | |
+| `--c-on-ink` | `#111211` | 16.74 | |
+| `--c-on-signal` | `#111211` | 7.26 | |
+| `--c-success` | `#4FC28A` | surface 7.75 | |
+| `--c-warning` | `#E0A040` | surface 7.63 | |
+| `--c-danger` | `#FFB3C6` | surface 10.30 · canvas 11.19 · signal과 1.54 | 신호색과 구분되게 밝게 바꾼 값 |
+| `--c-info` | `#7AA7F0` | surface 7.09 | |
+| `--c-scrim` | `rgba(0,0,0,.60)` | | |
+
+### High contrast
+
+고대비는 밝은 바탕 하나만 둔다(어두운 고대비는 범위 밖). 본문 글자는 7:1(AAA)을 목표로 한다.
+
+| 토큰 | 값 | 대비(측정) | 비고 |
+|---|---:|---|---|
+| `--c-canvas`, `--c-surface` | `#FFFFFF` | | |
+| `--c-surface-sunken` | `#EBEBEB` | ink 17.62 · muted 9.54 | |
+| `--c-ink` | `#000000` | 21.00 | |
+| `--c-muted` | `#3A3A3A` | canvas 11.37 | |
+| `--c-line`, `--c-line-strong` | `#000000` | 21.00 | 1px, 장식선도 검정 |
+| `--c-plan` | `#000000` | 21.00 | 2px dashed |
+| `--c-signal` | `#B23C00` | canvas 5.93 · 흰 글자 5.93 · 검정 Actual과 3.54 | 글자보다 면·선으로 쓰고 글자에는 ink를 쓴다 |
+| `--c-success` | `#0A5C34` | 8.10 | |
+| `--c-warning` | `#6B4500` | 8.48 | |
+| `--c-danger` | `#8A0F33` | 9.56 | |
+| `--c-info` | `#0A3F8F` | 9.90 | |
+| 포커스 링 | 3px ink | | |
+
+Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따른다. Plan은 `border-style: dashed`가 남고 Actual은 `CanvasText` 채움으로 바뀌어 모양 구분이 유지된다(확인 불가).
+
+### Contrast rules
+
+- 일반 텍스트는 배경과 최소 4.5:1, 큰 텍스트는 3:1, 조작 경계·의미 있는 아이콘·포커스 표시는 인접 색과 3:1 이상이다. 위 세 표의 쌍은 모두 이 기준을 넘는다(라이트 38, 다크 31, 고대비 13쌍).
+- 나란히 놓이는 그래픽 쌍은 따로 잰다. 다크 지금선과 Actual 채움은 2.31이라, 지금선이 Actual 블록을 지날 때 위아래에 `--c-canvas` 1px 띠(halo)를 둔다. 지금선 머리에는 원형 표식과 현재 시각 글자를 둬 모양으로도 알린다. 모든 모드에 같은 규칙을 쓴다.
+- `--c-danger`와 `--c-signal`은 밝기 차가 작다(라이트 1.42, 다크 1.54). danger는 늘 아이콘 + 글자와 함께 쓰고 신호색 요소 바로 옆에 두지 않는다.
+- `--c-plan`과 `--c-plan-fill`은 3.00으로 여유가 없다. plan-fill은 선택 사항이고 더 어둡게 칠하지 않는다. Plan 식별의 1차 신호는 점선 모양과 "계획" 라벨이다.
+- 세 모드 값은 CSS `:root[data-theme=…]` 블록에 고정한다. 실행 중 색을 계산해 주입하지 않는다.
 
 ### Color roles
 
-| 역할 | 사용 규칙 | 사용하지 말아야 할 곳 |
-|---|---|---|
-| Primary / accent | 화면에서 가장 중요한 CTA, 링크, 포커스, 현재 선택을 알아보게 하는 작은 신호 | 모든 카드의 테두리, 모든 아이콘, 넓은 배경 장식 |
-| Surface | 페이지 영역과 보조 구획을 나누는 배경 단계 | 상태 의미를 나타내는 유일한 수단 |
-| Neutral text | 제목·본문·설명 등 정보 전달 | 장식용 색상 블록 |
-| Data | 기록량·달성도·실제 시간 등 수치와 데이터 | 일반 버튼이나 내비게이션 |
-| Semantic status | 성공·주의·오류·정보를 일관되게 전달 | 카테고리 및 사용자 콘텐츠 색 |
-| Content color | 사용자 카테고리·템플릿·일정의 구분 | 주 버튼, 사이드바, 서비스 브랜드 로고 |
+| 의미 | 색 | 함께 쓰는 단서 | 쓰지 않는 곳 |
+|---|---|---|---|
+| 지금 | signal | 지금선 원형 머리 + 현재 시각 | 오늘 날짜 외 강조 |
+| 기록 중 | signal, signal-tint | 녹화 점 아이콘 + "기록 중" + 경과 시간 | 일반 진행률 |
+| 계획 | plan | 점선 윤곽 + "계획" 라벨(화면 읽기 "계획:") | |
+| 실제 | ink | 채움 + "실제" 라벨(화면 읽기 "실제:") | |
+| 성공·저장 완료 | success | 체크 아이콘 + "저장했어요" | 계획 달성률 |
+| 주의 | warning | 삼각 아이콘 + 문구 | |
+| 오류·위험 | danger | 원형 느낌표 아이콘 + 원인 문구 | 계획 미완료, 목표 미달 |
+| 정보·시연 | info | 원형 i 아이콘 + 문구 | |
+| 링크 | ink + 밑줄 | 밑줄 | signal |
+| 선택 | surface-sunken + ink 막대 | 체크 아이콘 또는 굵기 600 | signal |
 
-- 한 화면에서 강조색은 기본적으로 하나만 사용한다. 여러 차트 시리즈가 필요한 경우 데이터 색상은 예외지만, CTA의 시각적 우선순위를 넘지 않도록 채도와 면적을 통제한다.
-- 선택됨은 `accent`의 옅은 배경 틴트 + accent 테두리/텍스트 + 체크 또는 선택 아이콘으로 표현한다. 색상만으로 선택을 알리지 않는다.
-- 선택 상태와 키보드 포커스는 다르게 표현한다. 선택은 지속되는 배경·테두리, 포커스는 2px 외곽 링으로 표시한다.
-- `hairline`은 장식성 구분에만 쓴다. 입력·체크박스 등 조작 가능한 경계는 `control-border` 또는 포커스 링처럼 충분히 구별되는 토큰을 쓴다.
-- 오류·경고 상태는 아이콘과 문구를 함께 제공한다. 색만 바꿔 알리지 않는다.
-- 계획 미완료는 `danger`를 사용하지 않는다. `다음에`, `이월`, `미기록`처럼 중립적 문구를 사용한다.
+### Signal color rules
 
-### Theme moods: accent presets
+- 신호색(`--c-signal`)은 **지금**(지금선, 차트의 오늘 칸 눈금 표식)과 **기록**(기록 버튼, 기록 중 행·막대) 두 의미에만 쓴다.
+- 한 화면에서 신호색 면은 하나다. 기록 중에는 기록 버튼이 숨고 기록 중 막대가 그 면을 차지한다.
+- 주 버튼, 링크, 포커스, 선택, 배지, 일반 차트 강조, 넓은 배경에는 신호색을 쓰지 않는다. 이 자리는 ink다.
+- 신호색은 사용자가 바꾸지 않는다. 사용자가 고르는 색은 콘텐츠 색뿐이다.
+- 계획 미완료에는 danger를 쓰지 않는다. "다음에", "이월", "미기록"처럼 중립 문구를 쓴다.
 
-사용자는 같은 화면 구조를 유지한 채 색상 분위기를 바꾼다. 프리셋은 포인트 색의 시작값(seed)이며, 표면 테마에 따라 접근성 대비를 만족하도록 최종 렌더링 값을 조정한다.
+### Content colors
 
-| 프리셋 | 시작 색 | 분위기 | 권장 사용자 인상 |
-|---|---:|---|---|
-| 포레스트 (기본) | `#2F5D46` | 차분함, 성장, 균형 | 오래 사용해도 편안한 기본 작업 공간 |
-| 잉크 | `#243B53` | 집중, 신뢰, 절제 | 업무·일정·분석 중심 |
-| 플럼 | `#5B2F4D` | 사색, 창의, 개성 | 다이어리·개인 기록 중심 |
-| 클레이 | `#7A4327` | 따뜻함, 안정, 온기 | 편안하고 부드러운 분위기 |
-| 모스 | `#3F4D24` | 자연, 고요, 지속성 | 루틴·습관·장기 기록 중심 |
+사용자가 일정·할 일·메모에 붙이는 색이다. 서비스 색(ink·signal·상태)과 따로 쓴다. 작은 칩 표식과 타임라인 블록 왼쪽 4px 막대에만 쓰고 늘 이름과 함께 보인다. 넓은 면을 칠하지 않는다.
 
-각 프리셋은 동일한 컴포넌트 위치와 동일한 의미에 적용한다. 테마를 변경해도 버튼 위치, 정보 구조, 글자 크기, 간격, 모서리, 그림자, 데이터 의미는 바뀌지 않는다.
+| 이름 | 라이트 | surface 대비 | 다크 | 다크 surface 대비 |
+|---|---:|---:|---:|---:|
+| `--c-cat-slate` | `#4A6274` | 6.38 | `#8FA7BA` | 6.91 |
+| `--c-cat-sage` | `#4F7A62` | 4.89 | `#8DB89F` | 7.81 |
+| `--c-cat-ochre` | `#8A6A3C` | 4.99 | `#C9A673` | 7.56 |
+| `--c-cat-rose` | `#9E5470` | 5.31 | `#D696AE` | 7.27 |
+| `--c-cat-violet` | `#62559A` | 6.39 | `#A99DDB` | 7.02 |
+| `--c-cat-teal` | `#2F7672` | 5.31 | `#7BBDB8` | 8.07 |
 
-### Light-mode preset contrast check
+- 사용자가 예전에 직접 고른 hex 색은 그대로 보인다. 다크에서는 표시할 때만 밝기를 옮겨 3:1을 맞추고 저장값은 덮어쓰지 않는다.
+- 고대비에서는 칩 표식을 1px 검정 테두리 안에 둔다.
+- 차트는 범례 상자보다 막대 옆 직접 라벨을 쓰고, 선 모양·점 모양·라벨을 함께 쓴다. 색만으로 시리즈를 구분하지 않는다.
+- 현재 코드의 콘텐츠 색은 `--color-content-*` 5종이다. 6종으로 바꾸는 것은 2단계다.
 
-아래 값은 각 accent 프리셋을 기본 라이트 캔버스(`#FAF9F6`)에 올렸을 때와, 주 버튼 위에 흰색 텍스트를 올렸을 때의 sRGB 대비 계산값이다. 모든 프리셋은 일반 텍스트 4.5:1을 넘는다. 다크·세피아·고대비는 별도의 표면 보정 후 전체 조합을 다시 검사한다.
+### Plan and Actual marks
 
-| 프리셋 | Accent / canvas | White text / accent |
-|---|---:|---:|
-| 포레스트 | 7.19:1 | 7.57:1 |
-| 잉크 | 10.93:1 | 11.50:1 |
-| 플럼 | 10.18:1 | 10.72:1 |
-| 클레이 | 7.50:1 | 7.90:1 |
-| 모스 | 8.68:1 | 9.14:1 |
+| 요소 | Plan(계획) | Actual(실제) | 기록 중 |
+|---|---|---|---|
+| 면 | 없음 또는 `--c-plan-fill` | `--c-ink` 채움 | `--c-signal-tint` |
+| 선 | 1.5px dashed `--c-plan`(고대비 2px 검정) | 없음 | 왼쪽 2px `--c-signal` |
+| 글자 | ink | `--c-on-ink` | ink |
+| 라벨 | "계획" | "실제" | 녹화 점 + "기록 중 00:42" |
+| 화면 읽기 | "계획: 09:00–10:30 기획 회의" | "실제: 09:10–10:20 기획 회의" | "기록 중: 기획 회의, 42분 경과" |
+| 차이 표기 | | "계획보다 20분 적어요"(muted 글자) | |
 
-기본 `muted`(`#62675F`)는 canvas 대비 5.50:1, surface 대비 5.09:1이다. 이 수치는 해당 기본 밝은 표면 조합의 기준값이며, 테마 변경 후에는 다시 계산한다.
+색이 하나도 구분되지 않는 흑백 인쇄에서도 점선(패턴)·채움·라벨로 구분돼야 한다.
 
-### Surface themes
+### Theme modes
 
-| 표면 모드 | Canvas | Surface | Card | Foreground | Muted | Hairline | Control border | 목적 |
-|---|---:|---:|---:|---:|---:|---:|---:|---|
-| 라이트 (기본) | `#FAF9F6` | `#F3F0E9` | `#FFFFFF` | `#242721` | `#62675F` | `#E1DDD4` | `#767B72` | 일상적인 기본 모드 |
-| 다크 | `#171B18` | `#222822` | `#292F29` | `#F4F2EC` | `#B8C0B7` | `#3B443D` | `#7E8C80` | 저조도 환경, 눈부심 감소 |
-| 세피아 | `#F4EBDD` | `#EBDDCA` | `#FBF6ED` | `#30291F` | `#685847` | `#D4C3AB` | `#82715D` | 종이와 잉크의 따뜻한 분위기 |
-| 고대비 | `#FFFFFF` | `#F0F0F0` | `#FFFFFF` | `#000000` | `#404040` | `#BDBDBD` | `#767676` | 시각적 구분을 최우선으로 하는 모드 |
+| 모드 | 저장 키 값 | 화면 이름 | `data-theme` |
+|---|---|---|---|
+| 라이트(기본) | `light` | 라이트 | `light` |
+| 다크 | `dark` | 다크 | `dark` |
+| 고대비 | `contrast` | 고대비 | `contrast` |
 
-표면 모드는 `frontend/src/store/theme.js`의 기존 `THEMES`를 기준으로 확인한다. 위 값과 실제 코드가 다르면 디자인 계약을 목표로 삼되, 구현 전에 기존 컴포넌트의 영향을 조사하고 관련 테스트를 갱신한다.
-
-### Theme contrast rules
-
-- 일반 텍스트는 배경과 최소 4.5:1, 큰 텍스트는 최소 3:1을 목표로 한다.
-- 조작 가능한 경계, 의미 있는 아이콘, 포커스 표시와 같이 시각적으로 구분되어야 하는 UI는 인접 색상과 최소 3:1을 목표로 한다.
-- 기본 라이트 테마에서 `muted`는 canvas 및 surface 모두 4.5:1 이상이어야 한다. 이전 문서에 기록된 `muted on surface` 4.36:1 미달을 허용하지 않는다.
-- 주 버튼 텍스트와 버튼 배경은 4.5:1 이상을 만족한다. 링크 색상으로 쓰는 accent 역시 인접 표면에서 4.5:1 이상이어야 한다.
-- 다크·세피아·고대비 조합에서도 모든 프리셋을 다시 계산한다. 라이트 모드에서 통과한 색을 다른 모드에 그대로 복사하지 않는다.
-- `on-accent`와 `on-data`는 흰색 또는 해당 표면의 짙은 foreground 중 더 높은 대비를 내는 색으로 선택한다. 기준을 통과하지 못하면 accent/data의 명도와 채도를 조정한다.
-- 사용자 지정 색상은 원본 선택값과 실제 적용값을 함께 보여준다. 접근성 대비를 만족하지 못하면 자동 조정 사실과 대비 수치를 설정 화면에서 안내한다.
-- 색상 계산은 `frontend/src/utils/colorTheme.mjs` 한 곳에서 처리한다. 컴포넌트별로 임의의 색 보정 함수를 만들지 않는다.
-
-### Category and chart colors
-
-- 카테고리 색상은 사용자가 고른 콘텐츠 데이터로 저장하며, 서비스의 accent와 분리한다.
-- 테마를 바꿔도 카테고리 이름과 색상 매핑은 유지한다. 다크 모드에서 식별이 어려운 색은 렌더링용 밝기만 보정하고 저장된 원본값을 덮어쓰지 않는다.
-- 차트는 범례·선 모양·점 모양·라벨을 함께 사용한다. 색상만으로 시리즈를 구분하지 않는다.
-- 차트의 녹색은 Actual/완료 데이터, 중립 회색은 Plan/기준 데이터처럼 일관된 의미를 갖는다.
-- 빨강은 오류·위험 상태에 예약한다. 카테고리 팔레트에 사용하더라도 오류 UI에서는 반드시 semantic status 토큰을 사용한다.
-
-코드의 콘텐츠 색 토큰(2026-11-20 추가, `tokens.css`). 카테고리·종류·메모 띠처럼 사용자 콘텐츠를 구분할 때만 쓰고, 이름·라벨·모양과 함께 보인다. 다크 표면에서는 `:root[data-theme='dark']` 규칙이 밝은 값으로 바꾼다.
-
-| 토큰 | 라이트 | 다크 | 예 |
-|---|---:|---:|---|
-| `--color-content-sage` | `#4E7963` | `#8FB5A0` | 일정·건강 |
-| `--color-content-slate` | `#43596B` | `#9DB1C2` | 할 일·업무 |
-| `--color-content-steel` | `#5C7891` | `#A3B8CB` | 공부 |
-| `--color-content-ochre` | `#8A6A3C` | `#CFAE7C` | 내 기록·휴식 |
-| `--color-content-rose` | `#A15A72` | `#D69BB0` | 개인 |
+- "시스템 설정 따르기"(`followSystem`)는 유지한다. 시스템이 어두우면 다크, 아니면 라이트다. 시스템이 `prefers-contrast: more`면 고대비를 제안하는 안내를 한 번 보인다(자동 전환하지 않음).
+- 저장값 읽기 규칙(백엔드 변경 없음): `localStorage('timeflow.theme.v1')`과 계정 `GET /api/settings/appearance`의 `theme`을 `light`→`light`, `dark`→`dark`, `sepia`→`light`, `contrast`→`contrast`, 그 밖→`light`로 읽는다. `accent`·`customAccent`는 무시하고, 다음 저장은 `{ theme, followSystem }`만 쓴다.
+- 없어진 모드를 쓰던 사용자에게는 첫 실행 때 설정 화면 안 정보 배너로 한 번 알린다: "화면 테마가 라이트·다크·고대비 세 가지로 바뀌었어요. 세피아는 라이트로 옮겼어요."(이전 판 모드 이름을 그대로 알리는 문구)
 
 ### CSS token mapping
 
-기본 테마의 목표 매핑 예시는 다음과 같다. 실제 코드 구조를 확인한 뒤 `tokens.css`의 변수명을 유지하면서 적용한다.
+아래 매핑은 현재 코드 값이다. 2단계(T3)에서 새 이름으로 바꾼다.
 
 ```css
 :root {
@@ -346,278 +420,458 @@ Claude 또는 다른 서비스의 화면을 그대로 복제하지 않는다. �
 
 ## 3. Typography
 
-### Font families
+### Font family
 
 | 서체 | 용도 | 원칙 |
 |---|---|---|
-| Pretendard Variable | 제목, 본문, 버튼, 내비게이션, 입력 | 한국어 가독성과 굵기 위계의 기본 서체 |
-| JetBrains Mono | 시간, 날짜, 통계 수치, 화면 ID, 코드 | 정렬이 필요한 숫자와 기술 정보에 한정 |
-| system sans-serif | 폰트 로딩 실패 시 대체 | 레이아웃 이동을 줄이고 기본 가독성을 보존 |
+| Pretendard Variable | 제목, 본문, 버튼, 내비게이션, 입력, 시각·수치 | 하나만 쓴다(D5). 시각·수치는 `font-variant-numeric: tabular-nums` |
+| system sans-serif | 글꼴 로딩 실패 시 대체 | 레이아웃 이동을 줄이고 기본 가독성을 보존 |
 
-기존 프로젝트의 Pretendard 및 JetBrains Mono 로딩 경로를 우선 재사용한다. 새로운 유료/상용 폰트를 추가하지 않으며, 폰트 라이선스와 외부 CDN 이용 가능 여부를 확인하지 않고 의존성을 변경하지 않는다.
+- `--font-sans: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif`. 현재 값과 같다.
+- 고정폭 글꼴과 `--font-mono`는 없앤다. 앞머리 `time` 글자 단계의 글꼴 값은 2단계(T3)에서 바꾼다.
+- 글꼴 파일은 외부 CDN `@import` 대신 앱 번들에 넣는다. Pretendard는 OFL이다. 동적 서브셋 사용은 구현 단계에서 크기를 재고 정한다.
 
 ### Type scale
 
-| 역할 | 크기 | 굵기 | 행간 | 사용 |
-|---|---:|---:|---:|---|
-| display-lg | 36px | 600 | 1.2 | 랜딩·주요 환영 문구 등 제한된 대형 제목 |
-| display-md | 30px | 600 | 1.25 | 앱 페이지 제목 |
-| title-lg | 22px | 600 | 1.35 | 주요 섹션 제목 |
-| title-md | 18px | 600 | 1.4 | 카드·패널 제목 |
-| body-md | 15px | 400 | 1.6 | 기본 본문, 목록, 설명 |
-| body-sm | 14px | 400 | 1.55 | 보조 본문, 조밀한 표 |
-| caption | 12px | 500 | 1.45 | 날짜 메타데이터, 보조 라벨 |
-| button | 14px | 600 | 1.0 | 버튼·탭 라벨 |
-| time | 13px | 500 | 1.4 | 시간, 숫자, 타임스탬프 |
+크기 사이 13px·15px 같은 중간값은 없다. 모든 크기는 rem으로 써서 글자 크기 설정과 iOS Dynamic Type을 따른다.
 
-### Principles
+| 토큰 | 크기/행간(px) | rem | 굵기 | 자간 | 용도 |
+|---|---|---:|---:|---|---|
+| `--t-display` | 40/44 | 2.5 | 700 | -0.02em | 오늘 화면 현재 시각, 큰 수치(tnum) |
+| `--t-title-1` | 28/36 | 1.75 | 700 | -0.015em | 페이지 제목(iOS large title) |
+| `--t-title-2` | 22/30 | 1.375 | 650 | -0.01em | 섹션 제목 |
+| `--t-title-3` | 18/26 | 1.125 | 600 | 0 | 목록 그룹·시트 제목 |
+| `--t-body` | 16/24 | 1 | 400 | 0 | 본문·입력 |
+| `--t-body-strong` | 16/24 | 1 | 600 | 0 | 버튼·강조 |
+| `--t-label` | 14/20 | 0.875 | 500 | 0 | 보조 버튼(36px)·탭·메타 |
+| `--t-caption` | 12/16 | 0.75 | 500 | 0.01em | 눈금 숫자·배지. 최소 크기, 본문 금지 |
 
-- 앱 내부 화면은 랜딩 페이지처럼 과도하게 큰 제목을 사용하지 않는다. 기본 페이지 제목은 30px, 좁은 화면에서는 24–26px로 낮춘다.
-- 글자 위계는 크기·굵기·간격을 함께 사용한다. 본문 전체를 굵게 만들거나 색상으로만 위계를 구분하지 않는다.
-- 긴 한국어 제목과 버튼은 `word-break: keep-all` 및 자연스러운 줄바꿈을 적용한다. 한 글자씩 끊기는 줄바꿈은 금지한다.
-- 시간·수치에는 JetBrains Mono와 `font-variant-numeric: tabular-nums`를 사용한다. 일반 문단 전체를 모노스페이스로 표시하지 않는다.
-- 모노 서체 스택은 JetBrains Mono 다음에 Pretendard를 둔다(`--font-mono`). JetBrains Mono에는 한글이 없어, 시스템 모노로 떨어지면 `12월 22일` 같은 날짜의 자간이 벌어진다.
-- 본문은 14px 미만으로 내리지 않는다. 보조 캡션 12px는 짧은 메타 정보에만 제한한다.
-- 글자 크기는 `rem`을 우선 사용해 사용자 글자 크기 설정과 브라우저 확대를 존중한다.
-- 대문자 영문 eyebrow를 장식처럼 반복하지 않는다. 한국어 서비스에서 제목·섹션 이름은 한국어를 우선한다.
+- 각 토큰은 `--t-<이름>-size`, `--t-<이름>-line`, `--t-<이름>-weight`, `--t-<이름>-track` 네 변수로 푼다. 컴포넌트는 묶음 클래스(`t-title-2`)나 이 변수만 쓴다.
+- compact 창에서 display는 32/36(2rem), title-1은 24/32(1.5rem)로 한 단계 낮춘다.
+- 모바일 입력 글자는 16px 이상(iOS 확대 방지).
+- 앱 화면은 랜딩 페이지처럼 과도하게 큰 제목을 쓰지 않는다. display는 오늘 화면 현재 시각과 큰 수치에만 쓴다.
+
+### Tabular numbers
+
+| 쓰는 곳 | 쓰지 않는 곳 |
+|---|---|
+| 시각(09:30), 기간(1시간 20분), 경과 시간, 날짜 숫자, D-Day, 비율, 표의 숫자 열, 눈금 숫자, 배지 숫자 | 문장 속 숫자("3개의 할 일이 있어요"), 제목 속 연도 |
+
+- 유틸리티 클래스 `num`(= `font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1`) 하나만 둔다. 현재 `num-cell`을 흡수한다.
+- 시각 구분자는 콜론(`09:30`), 기간 구분자는 en dash(`09:00–10:30`)로 통일한다.
+- 큰 수치는 숫자와 단위를 다른 크기로 쓴다. 예: `1`(display) `시간`(label) `20`(display) `분`(label). 화면 읽기는 "1시간 20분"으로 한 번 읽게 `aria-label`을 붙인다.
+
+### Korean typesetting
+
+- `word-break: keep-all; overflow-wrap: anywhere`를 body에 둔다. 한 글자씩 끊기는 줄바꿈은 금지한다.
+- 본문 행간 1.5, 제목 1.27–1.36. 한글은 1.4 아래로 줄이지 않는다(display 숫자 제외).
+- 긴 글(다이어리·메모 본문)의 한 줄 폭은 최대 `38em`이다.
+- 제목 끝에 마침표를 쓰지 않는다. 버튼은 "동사" 또는 "목적어 + 동사"("기록 시작", "할 일 추가").
+- 제목 계층은 한 단계씩 내려간다(h1 → h2 → h3).
+- 대문자 영문 eyebrow를 장식처럼 반복하지 않는다. 제목·섹션 이름은 한국어를 우선한다.
 
 ## 4. Components
 
 ### Shared component rules
 
-- 화면마다 새로운 버튼·입력·탭 디자인을 만들지 않는다. 공통 디자인 시스템 컴포넌트를 재사용한다.
-- 색상은 위의 semantic tokens만 사용한다. 컴포넌트 CSS에 임의의 hex 색상을 직접 쓰지 않는다.
-- 모든 상태를 정의한다: default, hover, focus-visible, active/pressed, selected, disabled, loading, error, success.
-- 모션은 기본 160ms 안팎의 짧은 전환으로 제한한다. `prefers-reduced-motion: reduce`에서는 필수 정보 전달을 제외한 애니메이션을 제거한다.
-- 상호작용 가능한 요소의 클릭 영역은 데스크톱 40px 이상, 터치 환경 44×44px 이상을 목표로 한다.
+- **이름과 위치**: 공통 컴포넌트는 `Tb` 접두(Timebar)를 쓰고 `frontend/src/design-system/components/`에 둔다. 화면마다 새 버튼·입력·탭 디자인을 만들지 않는다.
+- **한 벌**: 버튼 모양 한 벌, 카드 모양 한 벌, 모서리 단계 하나, 링크 모양 하나(ink + 밑줄).
+- **상태 7종**: default · hover · focus-visible · pressed · selected · disabled · loading. 해당하는 것만 정의하되 정의한 것은 세 모드에서 모두 구분돼야 한다.
+- **색·크기**: 2장 토큰만 쓴다. 컴포넌트 CSS에 임의의 hex·px 모서리·그림자·간격을 쓰지 않는다.
+- **눌림 영역**: `--hit-min`(web·iOS 44px, Android 48px) 이상. 눈에 보이는 크기가 작으면 눌림 영역만 키운다. 이웃 타깃 사이 8px 이상.
+- **글자**: 컴포넌트 안 글자는 `tr()` 사전(`features/i18n/dictionary.mjs`)을 거친다. 문구를 바꾸면 사전도 같은 변경에서 바꾼다.
+- **겹쳐 뜨는 화면**: `TbDialog`·`TbModal`·`TbBottomSheet`·`TbSidePanel overlay`·`TbPopover`는 열리면 뒤 배경에 `aria-hidden="true"`를 붙이고, 안에서 Tab을 순환시키고(포커스 가두기), 처음 포커스를 옮기고, 닫을 때 호출 요소로 포커스를 돌린다. 이 동작은 `frontend/src/composables/useOverlayFocus.js` 하나에 둔다. `inert`·`popover` 속성·폴리필에 기대지 않는다(D13).
+- **인라인 스타일 금지**: 정적 `style="…"`을 새 컴포넌트에 만들지 않는다. 위치 계산(타임라인 블록 top·height)만 `:style`을 허용한다.
+- **라이브 영역**: 한 화면에 `role="status"` 영역은 앱 셸의 공용 알림 영역 하나다. 오류는 필드 옆 글자 + `aria-describedby`로 알리고, 제출 실패 때만 오류 요약으로 포커스를 옮긴다.
+
+### Component list
+
+| 묶음 | 컴포넌트 |
+|---|---|
+| 버튼 | `TbButton`, `TbIconButton`, `TbFab`(Android 오늘 화면 전용, 제안) |
+| 입력 | `TbField`, `TbTextField`, `TbTextarea`, `TbSelect`, `TbDateTimeField`, `TbSearchField`, `TbCheckbox`, `TbRadioGroup`, `TbSwitch` |
+| 카드·목록 | `TbCard`, `TbSelectableCard`, `TbListGroup`, `TbListRow` |
+| 겹쳐 뜨는 화면 | `TbDialog`(+ 함수 `tbConfirm()`), `TbModal`, `TbBottomSheet`, `TbSidePanel` |
+| 탭·메뉴 | `TbTabs`, `TbSegmented`, `TbMenu`, `TbPopover` |
+| 내비게이션 | `TbTopBar`, `TbPageHeader`, `TbBottomTabBar`, `TbNavRail`, `TbSidebar`, `TbBreadcrumb` |
+| 타임라인 | `TbTimeRuler`, `TbPlanBlock`, `TbActualBlock`, `TbNowLine`, `TbRecordingBar` |
+| 알림·상태 | `TbToast`, `TbBanner`, `TbBadge`, `TbSaveStatus`, `TbStateView` |
+| 아바타·칩 | `TbAvatar`, `TbChip` |
+
+공통 컴포넌트는 42개다. 아이콘은 새 컴포넌트를 만들지 않고 `AppIcon.vue`를 유지한다. 시연 안내는 `TbBanner tone="demo"`, 상태 글자 배지는 `TbBadge variant="status"`로 쓴다. 상세 해부도·props는 [컴포넌트 명세](docs/ui-redesign/COMPONENT_SPECIFICATION.md)를 따른다.
+
+### Motion
+
+| 토큰 | 값 | 쓰는 곳 |
+|---|---|---|
+| `--dur-micro` | 120ms | hover·pressed·체크 |
+| `--dur-state` | 200ms | 탭 전환 cross-fade, 펼침, 색 정착 |
+| `--dur-enter` | 280ms | 시트·모달·토스트 진입 |
+| `--dur-exit` | 196ms | 퇴장(= enter × 0.7) |
+| `--ease-standard` | `cubic-bezier(.2,0,0,1)` | 진입·상태 변화 |
+| `--ease-exit` | `cubic-bezier(.4,0,1,1)` | 퇴장 |
+
+- 시그니처 모션은 셋이다. (1) 기록이 자라남: "기록 시작"을 누르면 signal-tint 행이 지금선 위치에서 아래로 `--dur-enter` 동안 자란다. (2) 지금선 맥동: 기록 중 지금선 머리가 투명도 1 → .4 → 1로 맥동하되, 기록 시작 직후와 화면에 돌아왔을 때 **2회만** 뛰고 멈춘다(WCAG 2.2.2). (3) 실제로 정착: 기록을 멈추면 signal-tint 블록이 `--dur-state` 동안 ink 채움으로 바뀐다.
+- 화면 하나에 움직이는 요소는 한두 개만. 스크롤 연동 효과, 시차 스크롤, 카드 들림 hover를 쓰지 않는다. 탭·세그먼트 전환은 cross-fade만 쓴다.
+- `prefers-reduced-motion: reduce`와 앱 설정 `data-reduce-motion='on'` 둘 다에서 이동·크기 변화를 없애고 투명도만 쓰거나 즉시 바꾼다.
+- 스켈레톤 반짝임(shimmer)을 쓰지 않는다. 로딩 자리는 정적 `--c-surface-sunken` 막대다.
 
 ### Buttons
 
-| 종류 | 배경 | 텍스트 | 모서리 | 용도 |
-|---|---|---|---|---|
-| Primary | accent | on-accent | 10px | 화면의 가장 중요한 행동 하나 |
-| Secondary | card | foreground | 10px, control-border 1px | 취소·보조 행동 |
-| Tertiary / text | 투명 | foreground 또는 accent | 8px | 문맥 안의 낮은 우선순위 행동 |
-| Icon button | card 또는 투명 | foreground | 원형 | 툴바·헤더의 단일 아이콘 행동 |
+| 변형(`TbButton`) | 채움 | 글자 | 경계 | 쓰는 곳 | 한 화면 개수 |
+|---|---|---|---|---|---|
+| `primary` | `--c-ink` | `--c-on-ink` | 없음 | 화면의 주 행동(저장, 계획 추가) | 1 |
+| `record` | `--c-signal` | `--c-on-signal` | 없음 | "지금부터 기록"·"기록 시작"만 | 1, 신호색 면과 합쳐 1 |
+| `secondary` | `--c-surface` | `--c-ink` | 1px `--c-line-strong` | 취소, 보조 행동 | 제한 없음 |
+| `ghost` | 없음 | `--c-ink` | 없음 | 목록 안 문맥 행동, "더 보기" | 제한 없음 |
+| `destructive` | `--c-danger` | `--c-on-ink` | 없음 | 확인 대화상자 안 삭제 실행만 | 1 |
 
-- Primary 버튼은 화면당 1개를 기본으로 한다. 정말로 서로 다른 핵심 작업이 있을 때만 2개까지 허용한다.
-- 기본 주 버튼은 선택한 theme accent를 사용한다. 검정 버튼을 모든 테마에 강제하지 않는다.
-- Hover는 `primary-hover`로 배경만 자연스럽게 변경한다. 과한 확대, 큰 그림자, 3D 이동을 사용하지 않는다.
-- Loading은 버튼 너비를 유지하고, 중복 제출을 막으며, `aria-busy="true"`와 진행 문구를 제공한다.
-- Disabled는 불투명도만 낮춰 텍스트까지 읽기 어렵게 만들지 않는다. 비활성 이유를 필요할 때 근처에 설명한다.
+- `destructive`는 목록 위에 바로 두지 않는다. 목록·화면의 삭제는 `ghost` + 휴지통 아이콘 또는 메뉴 항목이고, 실행은 `TbDialog` 안에서 한다.
+- 크기: `md` 높이 `--control-h` 44px, 좌우 `--sp-16`, `--t-body-strong`, `--r-6`. `dense` 36px, 좌우 `--sp-12`, `--t-label`은 `pointer: fine`이고 expanded 이상일 때만 허용한다. `block`은 폭 100%.
+- 상태: hover = ink 6% 덧칠(primary는 `--c-ink-2`, record는 `--c-signal-hover`). focus-visible = 2px ink 링 + 2px 간격. pressed = ink 10% 덧칠, 크기·위치 그대로. disabled = `--c-disabled-bg`·`--c-disabled-fg`(투명도 금지)와 이유 글자. loading = 폭 고정, 진행형 라벨("저장하는 중"), `aria-busy="true"`, 두 번 누름 막음.
+- 비활성은 이유를 말할 수 있게 `aria-disabled="true"`를 기본으로 하고, 제출 중 중복만 `disabled`다.
+- 아이콘만 있는 행동은 `TbIconButton`(`label` 필수 → `aria-label`, 변형 `plain`·`outlined`·`toggle`)이다. 켜짐은 색이 아니라 채운 아이콘 + `aria-pressed="true"`로 알린다.
+- 플랫폼: iOS pressed는 투명도 .7, Android pressed는 상태 레이어만(물결 없음), 터치 기기의 hover 규칙은 `@media (hover: hover)` 안에 둔다.
 
 ### Inputs and selection controls
 
-- 입력은 명확한 label, 입력 컨트롤, 선택적 helper text로 구성한다. placeholder를 label 대용으로 사용하지 않는다.
-- 입력 높이는 기본 44px, 최소 높이는 터치 환경 44px로 한다. 배경은 card, 기본 테두리는 control-border, 모서리는 10px이다.
-- Focus-visible는 2px accent 외곽 링과 2px offset을 사용한다. 포커스가 outline을 잘라먹는 `overflow: hidden` 컨테이너 안에 갇히지 않게 한다.
-- Error는 입력과 연결된 텍스트 및 `aria-describedby`, `aria-invalid="true"`로 전달한다. 단순히 테두리만 빨갛게 바꾸지 않는다.
-- Checkbox·radio·toggle의 선택 상태는 체크 아이콘·손잡이 위치·레이블로도 확인할 수 있어야 한다.
+- 입력은 보이는 label, 컨트롤, 선택적 도움말(`TbField`)로 구성한다. placeholder를 label 대용으로 쓰지 않는다.
+- 입력 높이 `--control-h` 44px, 배경 `--c-surface`, 경계 1px `--c-line-strong`, 모서리 `--r-6`.
+- Focus-visible은 2px ink 외곽 링과 2px offset이다. 고대비는 3px. `overflow: hidden` 컨테이너에 잘리지 않게 한다.
+- 오류는 입력과 연결된 글자 + `aria-describedby` + `aria-invalid="true"`로 알린다. 테두리 색만 바꾸지 않는다.
+- Checkbox·radio·switch의 선택 상태는 체크 아이콘·손잡이 위치·레이블로도 확인할 수 있어야 한다.
 
 ### Segmented controls and tabs
 
-- 그룹 배경은 surface, 선택 항목은 card 또는 accent의 옅은 틴트로 한다.
-- 선택 항목은 테두리/체크/`aria-selected` 또는 `aria-pressed`를 함께 적용한다.
-- 탭과 토글을 의미에 맞게 구별한다. 페이지 전환에는 tab/navigation, 값 on/off에는 switch, 같은 화면 보기 변경에는 segmented control을 사용한다.
-- 좁은 화면에서 탭 텍스트가 잘리지 않도록 항목을 줄바꿈하거나 가로 스크롤을 제공하고, 선택 항목이 보이게 한다.
+- 같은 화면 보기 변경은 `TbSegmented`(라디오 그룹), 경로나 내용 패널을 바꾸면 `TbTabs`(`role=tab`), 값 on/off는 `TbSwitch`다.
+- 세그먼트 트랙은 `--c-surface-sunken`, 선택 항목은 `--c-surface` + ink 글자 600 + 아래 2px ink 막대(가로 탭)다. signal을 쓰지 않는다.
+- 선택 항목은 `aria-selected`·`aria-checked`·`aria-current` 중 맞는 것을 함께 적용한다.
+- 탭은 경로와 1:1로 묶고, 탭 전환은 history를 쌓지 않는다(replace). compact에서 탭은 최대 4개다.
 
 ### Existing class compatibility
 
-아래는 이전 디자인 계약에서 기록한 현재 클래스 별칭이다. 실제 사용처와 우선순위는 소스에서 재확인하고, 새 컴포넌트는 공통 클래스를 우선 사용한다.
+아래는 현재 코드의 공통 클래스와 별칭이다. 4단계에서 오른쪽 `Tb*` 컴포넌트로 옮긴다. 옮기기 전까지 새 화면도 이 공통 클래스를 쓴다.
 
-| 역할 | 공통 클래스 | 기존 별칭/화면 클래스 |
-|---|---|---|
-| Primary button | `.primary` | 기존 동일 클래스 |
-| Secondary button | `.button-secondary` | `.modal-secondary` |
-| Icon button | `.icon-button` | `.icon` |
-| Input | `.input-field`, `.input-field-help` | 기존 입력 구조 |
-| Segmented tab | `.segmented-tab` | `.tabs`, `.filter`, `.compose-tabs` |
-| Card | `.card` | 기존 동일 클래스 |
-| Status badge | `.tag` | `.state`, `.ok`, `.warn`, `.danger`, `.info` |
-| Empty state | `.empty-state` | 기존 동일 클래스 |
-| Tertiary(text) button | `.button-text` | `.review`(button) |
-| Switch | `.toggle` | `role="switch"` + `aria-label` 필수 |
-| 화면 대표 행동 자리 | `.page-actions` | `components/PageActions.vue` |
+| 역할 | 공통 클래스 | 기존 별칭/화면 클래스 | 새 컴포넌트 |
+|---|---|---|---|
+| Primary button | `.primary` | 기존 동일 클래스 | `TbButton primary` |
+| Secondary button | `.button-secondary` | `.modal-secondary` | `TbButton secondary` |
+| Icon button | `.icon-button` | `.icon` | `TbIconButton` |
+| Input | `.input-field`, `.input-field-help` | 기존 입력 구조 | `TbField` |
+| Segmented tab | `.segmented-tab` | `.tabs`, `.filter`, `.compose-tabs` | `TbSegmented`, `TbTabs` |
+| Card | `.card` | 기존 동일 클래스 | `TbCard` |
+| Status badge | `.tag` | `.state`, `.ok`, `.warn`, `.danger`, `.info` | `TbChip`, `TbBadge` |
+| Empty state | `.empty-state` | 기존 동일 클래스 | `TbStateView` |
+| Tertiary(text) button | `.button-text` | `.review`(button) | `TbButton ghost` |
+| Switch | `.toggle` | `role="switch"` + `aria-label` 필수 | `TbSwitch` |
+| 화면 대표 행동 자리 | `.page-actions` | `components/PageActions.vue` | `TbPageHeader` |
 
 ### Navigation
 
-- 데스크톱 LNB는 기존 구조를 존중하며 목표 너비는 244–248px다.
-- 기본 nav는 muted 또는 body 텍스트, hover는 surface, active는 accent의 옅은 배경 + foreground/accent 텍스트 + 선택 표식으로 표현한다.
-- 현재 위치를 색상 하나로만 나타내지 않는다. 굵기, 표식 또는 `aria-current="page"`를 함께 사용한다.
-- 항목 높이는 36px(`--nav-item-height`), 항목 사이 2px, 묶음 이름은 위 24px·아래 8px다. 묶음 이름이 자기 항목에 더 가깝게 붙는다.
-- 메뉴 묶음은 처음에 '메인'만 펼치고, 지금 보는 화면의 묶음은 자동으로 펼친다(점진적 공개). 사용자가 펼치고 접은 상태는 그대로 저장한다.
-- 사용자 유형을 고르면(docs/design 18) 맨 위 '내 메뉴'와 '모든 메뉴' 버튼만 보인다. '모든 메뉴'는 `aria-expanded`·`aria-controls`를 갖는 버튼이고, 지금 화면이 내 메뉴 밖이면 펼친 채 잠근다. 시연 화면은 '준비 중', 외부 연결이 없는 화면은 '연결 전'을 이름 옆 작은 테두리 글자(`.nav-status`, hairline·muted·caption)로 붙인다. 색만으로 상태를 알리지 않는다.
-- 아이콘은 같은 라이브러리와 같은 스트로크 스타일을 사용한다. 메뉴마다 다른 아이콘 스타일을 섞지 않는다.
+- 1차 목적지는 5개이고 모든 플랫폼에서 순서가 같다: **오늘 · 플래너 · 기록 · 돌아보기 · 더보기**(D2). 목적지·경로는 5장을 따른다.
+- 창 크기 등급별 1차 내비게이션: compact `TbBottomTabBar`(하단 탭 5개), medium·expanded `TbNavRail`(72px), large `TbSidebar`(240px). 상단은 모든 등급에서 `TbTopBar`다.
+- 하단 탭: 높이 56 + 아래 safe-area, `--c-surface`, 위 1px `--c-line`. 항목 5개 같은 폭, 아이콘 24 + 라벨 `--t-caption`. 선택 = 채운 아이콘 + 라벨 600 + ink, 비선택 = 선 아이콘 + muted. 선택된 탭을 다시 누르면 그 목적지 첫 화면으로 가고 맨 위로 스크롤한다. 키보드가 열리면 탭 바를 숨긴다.
+- 레일: 폭 72, 위에 만들기(+), 그 아래 목적지 5개(아이콘 24 + 라벨 12, 항목 높이 56), 맨 아래 프로필. 더보기 안 항목은 레일에 펼치지 않는다.
+- 사이드바: 폭 240, `--c-surface-sunken`, 오른쪽 1px `--c-line`. 위 워드마크 + 만들기, 가운데 목적지, 더보기 묶음(접힘 상태 저장), 아래 저장 위치·환경설정·도움말·계정. 항목 높이 40(데스크톱 포인터 전용 예외).
+- 현재 위치는 `--c-surface` 배경 + 왼쪽 2px ink 막대 + 굵기 600 + `aria-current="page"`로 알린다. 색 하나로만 알리지 않고 signal을 쓰지 않는다.
+- 메뉴는 `<nav aria-label="주 메뉴">` 안 `<a>`로 만든다. 묶음 펼침은 `<button aria-expanded aria-controls>`다.
+- 준비 중·연결 전 화면과 숨기기로 한 시연 화면·설정 구역은 메뉴(사이드바·레일·하단 탭·더보기·허브 탭)와 검색 결과에 넣지 않는다(D6, D10). 이름 옆 '준비 중'·'연결 전' 배지(`nav-status`)는 없어진다.
+- 아이콘은 한 라이브러리, 한 스트로크 스타일이다.
+- 지금 코드는 아직 LNB 48항목 구조다. 바꾸는 것은 3단계다.
+
+### Overlays
+
+| 상황 | compact | medium | expanded·large |
+|---|---|---|---|
+| 되돌릴 수 없는 행동 확인, 짧은 결정 | `TbDialog` | `TbDialog` | `TbDialog` |
+| 만들기(+) 종류 고르기, 필터, 짧은 폼 | `TbBottomSheet` | `TbBottomSheet` | `TbPopover` 또는 `TbModal sm` |
+| 긴 폼(일정 편집, 다이어리 작성) | 전체 화면 `TbModal` | `TbModal md` | `TbModal md` |
+| 비교·문서 미리보기 | 전체 화면 | `TbModal lg` | `TbModal lg` |
+| 목록 항목 상세 | 새 화면 | 새 화면 | `TbSidePanel`(비모달 2분할) |
+| 알림 목록 | `/notifications` 화면 | 같은 화면 | 헤더 종 `TbPopover`(최근 20개 + "모두 보기") |
+
+- `TbDialog`·`TbModal`·`TbBottomSheet`는 `<dialog>`와 `showModal()`을 쓰지 않고 `div role="dialog"` + `aria-modal="true"` 컨테이너로 만든다. `showModal()`은 Safari 15.4부터라 iOS 14에 없다(D13). 파괴적 확인은 `role="alertdialog"`, `aria-labelledby`·`aria-describedby`를 붙인다.
+- 열리면 제목 또는 첫 행동으로 포커스가 들어가 갇히고, Esc·스크림으로 닫히며, 닫으면 연 버튼으로 포커스가 돌아온다. 연 버튼이 사라졌으면 목록의 다음 항목으로 간다.
+- `TbDialog`: 제목(`--t-title-3`, 질문형) → 본문(무엇이 사라지고 되돌릴 수 있는지) → 행동(취소 `secondary` + 실행 `primary` 또는 `destructive`). 폭 400px(compact는 화면 폭 − 32), `--r-16`. 브라우저 기본 `window.confirm()`은 모두 `tbConfirm()`으로 바꾼다.
+- `TbModal`: 크기 `sm` 400, `md` 560, `lg` 800, compact에서는 전체 화면. 머리·발은 고정, 본문만 스크롤. 저장하지 않은 입력이 있으면 닫기 전에 "작성 중인 내용을 버릴까요?"를 묻는다.
+- `TbBottomSheet`: 위 모서리 `--r-16`, 장식 손잡이(`aria-hidden`), 높이 단계 medium(50%)·large. 끌기 대신 쓸 수 있는 닫기 버튼과 "크게 보기" 버튼을 둔다.
+- 높이 기준은 `calc(var(--vh, 1vh) * 100)`이고 `@supports (height: 100dvh)`에서만 `100dvh`로 덮는다.
 
 ### Cards, lists and tables
 
-- Card는 실제로 서로 다른 콘텐츠 단위나 작업 흐름이 있을 때 사용한다. 모든 영역을 카드로 감싸는 'card soup'를 피한다.
-- 카드 기본은 흰 표면, 1px hairline, 14px 모서리, 20–24px 패딩이다. 기본 카드에 진한 그림자를 사용하지 않는다.
-- 목록은 정렬된 행과 미세한 구분선으로 구성한다. 행 높이와 좌우 정렬을 통일하고 제목·설명·시간의 정보 위계를 유지한다.
-- 데이터 표의 행 높이는 48px(`--row-height`)이다. 금액·수량처럼 비교하는 숫자 열은 오른쪽 정렬 + 고정폭 숫자(`.num-cell`)로 둔다.
-- 지출·감소 같은 음수는 부호와 문구로 알리고 기본 글자색을 쓴다. 빨강은 오류·위험에만 쓴다.
-- 표는 열 제목, 정렬 기준, 빈 상태, 로딩 상태, 오류 상태를 제공한다. 모바일에서는 열을 줄이거나 명시적으로 가로 스크롤 컨테이너를 사용한다.
-- 클릭 가능한 카드 전체 영역은 실제 단일 행동을 나타낼 때만 허용한다. 카드 안에 별도 버튼이 여러 개라면 중첩된 클릭 대상을 만들지 않는다.
+- Card는 실제로 서로 다른 콘텐츠 단위나 작업 흐름이 있을 때만 쓴다. 모든 영역을 카드로 감싸지 않고, 카드 안에 카드를 두지 않는다.
+- 카드(`TbCard`)는 `--c-surface`, 1px `--c-line`, `--r-10`, 그림자 없음이다.
+- 목록은 `TbListGroup` + `TbListRow`다. 행 높이 `--row-h` 56px(제목 + 메타 두 줄이면 72px). 행은 키보드로 열 수 있는 `<a>` 또는 `<button>`이고, 클릭 `div` 행을 만들지 않는다.
+- 표의 비교 숫자 열은 오른쪽 정렬 + `num` 유틸리티다. 지출·감소 같은 음수는 부호와 문구로 알리고 기본 글자색을 쓴다.
+- 표는 열 제목, 정렬 기준, 빈·로딩·오류 상태를 둔다. 600px 미만에서는 표 머리를 숨기고 행을 '제목 줄 + 메타 줄'로 쌓는다.
+- 클릭 가능한 카드 전체 영역은 단일 행동일 때만 허용한다. 중첩된 클릭 대상을 만들지 않는다.
 
 ### Plan and Actual time blocks
 
-| 타입 | 모양 | 의미 |
+| 컴포넌트 | 모양 | 의미 |
 |---|---|---|
-| Plan | card 배경 + 1px 점선 경계 + 중립 텍스트 | 예정·의도한 시간 |
-| Actual | card 배경 + 1px 실선 경계 + 왼쪽 3px 콘텐츠 컬러 띠 | 실제로 기록한 시간 |
-| Shared | 같은 시간축, 같은 시간 포맷, 같은 기준선 | 비교가 가능한 시각적 정렬 |
+| `TbPlanBlock` | 1.5px dashed `--c-plan` 윤곽(타임라인 안은 SVG `stroke-dasharray: 4 3`), 선택적 plan-fill, `--r-4`, 왼쪽 4px 카테고리 막대, "계획" 라벨 | 예정·의도한 시간 |
+| `TbActualBlock` | `--c-ink` 채움, `--c-on-ink` 글자, `--r-4`, 왼쪽 4px 카테고리 막대, "실제" 라벨 | 실제로 기록한 시간 |
+| 기록 중 블록 | `--c-signal-tint` + 왼쪽 2px signal, 멈추면 ink 채움으로 정착 | 아직 끝나지 않은 실제 |
+| `TbNowLine` | 2px signal 가로선 + 원형 머리 8px + 현재 시각 caption. Actual 채움 위에서는 1px canvas 띠 | 지금 |
+| `TbRecordingBar` | 높이 56, signal-tint 배경, 위 1px signal 선, "기록 중" + 제목 + 경과 시간(tnum) + 정지 | 어느 화면에서나 기록 중임을 알림 |
 
-Plan과 Actual 차이는 점선/실선, 라벨, 패턴 및 수치로도 구분한다. 실제 기록이 없거나 계획이 미완료여도 오류 화면처럼 만들지 않는다.
+- Plan과 Actual은 패턴(점선/채움)과 라벨로 구분한다. 색만으로 구분하지 않는다.
+- 보조기술에는 타임라인을 시간순 `<ol>`로 준다. 항목 이름은 "계획: 09:00–10:30 기획 회의", "실제: 09:10–10:20 기획 회의, 계획보다 20분 짧아요". 눈금과 지금선은 `aria-hidden`이다.
+- 계획과 연결된 실제는 블록 옆에 "계획보다 20분 짧아요"를 muted 글자로 쓴다(빨강 금지). 지난 계획을 흐리게 하지 않는다.
+- 끌기로 옮기기·늘리기는 15분 스냅이고, 끌기 대신 상세 안 시각 입력과 "계획 추가" 버튼으로 같은 일을 할 수 있다.
 
-### Empty, loading and feedback states
+### Feedback: toast, banner, badge
 
-- Empty state는 무엇이 비어 있는지 먼저 설명하고, 다음 행동이 유용한 경우에만 보조 버튼 하나를 제공한다.
-- Empty state에 장식용 이모지나 거대한 일러스트를 넣지 않는다. 필요한 경우 제품 내 기존 아이콘 세트에서 단일 아이콘을 사용한다.
-- Loading은 가능한 경우 기존 레이아웃을 유지하는 skeleton 또는 진행 문구를 사용한다. 불필요하게 화면 전체를 깜박이지 않는다.
-- 성공·오류 피드백은 간결한 한국어 문구와 일관된 semantic status를 사용한다.
+- `TbToast`: 서버 성공 응답 뒤에만 띄우는 짧은 성공 알림 + 되돌리기 하나. 로컬 저장이면 "이 브라우저에 저장했어요"라고 쓴다. 오류·저장 실패는 토스트로 알리지 않는다. 6초, 포인터·포커스가 있으면 멈춤.
+- `TbBanner`: 화면 전체에 걸린 사실을 본문 맨 위에 하나만 알린다. 변형은 `info`·`success`·`warning`·`danger`·`local`·`demo`·`offline`·`unconnected`다. `local`·`demo`·`unconnected`는 저장 위치·데이터 출처를 사실대로 알리는 약속(P7)이라 화면마다 따로 쓰지 않는다. `demo` 문구는 "예시 데이터예요. 실제 기록이 아니에요"다.
+- `TbBadge`: `count`(ink 바탕, 99+), `dot`(8px ink 점), `status`(글자 배지, 1px `--c-line-strong` 테두리).
+- 안 읽음은 행 앞 8px ink 점 + 제목 600 + 보이는 "안 읽음" 글자다. 배경색 차이만으로 알리지 않는다(WCAG 1.4.1).
+- `TbSaveStatus`는 지금 `SaveStatus.vue`의 동작(저장 중 → 저장했어요 / 이 브라우저에 저장했어요 / 실패 문구 + 다시 시도)을 유지한다. 실패는 고치거나 다시 시도할 때까지 남는다.
 
-### Settings: theme customization screen
+### Empty, loading and error states
 
-화면 경로의 목표 명칭은 `환경설정 > 화면 테마`다. 기존 설정 구조와 라우팅을 먼저 확인하고, 실제 화면 위치는 프로젝트의 현재 IA에 맞춘다.
+`TbStateView` 하나가 화면·목록·섹션의 상태를 보인다.
 
-**레이아웃**
+| 상태 | 모양 | 문구 예 | 행동 |
+|---|---|---|---|
+| `loading` | 400ms 동안 아무것도 보이지 않음 → 정적 자리 막대(행 3개) + sr-only 문구. 1초 넘으면 보이는 글자 | "할 일을 불러오는 중이에요" | 없음 |
+| `empty`(처음) | 눈금 모티프 그림 48px + 제목 + 한 줄 + 행동 | "오늘 계획한 일이 없어요" | "계획 추가" |
+| `empty`(필터 결과) | 글자만 | "조건에 맞는 할 일이 없어요" | "필터 지우기" |
+| `error` | error 아이콘 + 원인·다음 할 일 | "할 일을 불러오지 못했어요" | "다시 시도" |
+| `login` | user 아이콘 + 설명 | "로그인하면 이 목록을 계정에 저장할 수 있어요" | "로그인", "이 브라우저에서 계속" |
+| `unconnected` | info 아이콘 | "아직 연결되지 않은 기능이에요" | 없음 |
+| `forbidden` | lock 아이콘 | "이 내용을 볼 수 있는 권한이 없어요" | "돌아가기" |
 
-- 페이지 헤더: 제목 `화면 테마`, 한 줄 설명, 현재 적용 중인 테마 상태.
-- 주 편집 영역: 왼쪽 또는 위쪽에 선택 컨트롤, 오른쪽 또는 아래쪽에 큰 실시간 미리보기.
-- 데스크톱은 `controls 360px + preview minmax(0, 1fr)`의 2열을 권장한다. 설정 콘텐츠 최대 폭은 1120px 안팎으로 한다.
-- 태블릿은 1열로 쌓고, 모바일에서는 컨트롤을 먼저 보여준 다음 미리보기를 제공한다.
+- Empty state는 무엇이 비었는지 먼저 말하고, 유용할 때만 행동 하나를 둔다. 장식 이모지·거대 일러스트를 넣지 않는다.
+- 쓰지 않는 말: "오류가 발생했습니다", "실패", "잘못된", "먼저 로그인해주세요".
+- 로그인하지 않은 사용자가 아무 행동도 안 했는데 오류 상태를 보이지 않는다. 상태가 바뀌어도 포커스를 옮기지 않는다.
 
-**사용자 선택 순서**
+### Settings: theme mode screen
 
-1. 표면 모드: 라이트, 다크, 세피아, 고대비.
-2. 색상 분위기: 포레스트, 잉크, 플럼, 클레이, 모스.
-3. 고급 설정(선택): 사용자 지정 accent. 기본 사용자에게는 숨기거나 접힌 영역으로 둔다.
+화면 위치는 `환경설정 > 화면과 테마 > 테마 모드`(`/settings/theme`)다.
 
-**Theme option cards**
-
-- 각 옵션 카드는 팔레트 칩, 이름, 짧은 분위기 설명, 선택 상태를 함께 보여준다.
-- 선택된 카드에는 accent 테두리, 체크 아이콘, `aria-pressed="true"` 또는 적절한 radio semantics를 적용한다.
-- 실제 테마를 연상시키는 작은 미리보기 조각(페이지 배경·카드·텍스트·주 버튼)을 포함한다. 색 원 5개만 나열하지 않는다.
-- 모든 옵션 이름과 설명은 스크린리더가 읽을 수 있어야 한다. 색상 차이만으로 옵션을 구분하지 않는다.
-
-**Preview and apply behavior**
-
-- 사용자가 옵션을 선택하면 미리보기 영역을 즉시 업데이트하되, 저장 전에는 `미리보기 중` 상태를 분명하게 표시한다.
-- `적용하기`는 사용자별 설정 저장이 성공한 뒤에만 완료 상태를 표시한다.
-- `취소`는 저장 전 변경을 이전 저장값으로 되돌린다.
-- `기본값으로 복원`은 라이트 + 포레스트를 미리보기 값으로 설정한 뒤, 실제 저장은 사용자가 적용을 확정했을 때 수행한다.
-- 저장 중 중복 클릭을 막고, 실패하면 기존 설정을 유지하며 오류를 안내한다.
-- 설정은 기존 계정별 환경설정 저장 경로를 먼저 확인해 연결한다. 서버 저장이 구현되지 않았다면 로컬 저장을 서버 동기화처럼 표현하지 말고, 구현 범위를 명시한다.
-
-**Recommended microcopy**
+- 고르는 것은 모드 하나다: 라이트(기본), 다크, 고대비. 그와 따로 "시스템 설정 따르기" 스위치를 둔다. 색 분위기·사용자 지정 색 선택은 없다.
+- 각 모드 카드(`TbSelectableCard`)는 작은 미리보기 조각(바탕·목록 행·주 버튼·Plan/Actual 한 쌍), 이름, 한 줄 설명, 선택 상태(체크 + 테두리 + 라디오 의미)를 함께 보인다. 색 차이만으로 옵션을 구분하지 않는다.
+- 고르면 미리보기에 바로 반영하되, 저장 전에는 "미리보기 중" 상태를 분명히 보인다.
+- `적용하기`는 저장이 성공한 뒤에만 완료를 보인다. `취소`는 이전 저장값으로 되돌린다. `기본값으로 복원`은 라이트를 미리보기 값으로 두고, 실제 저장은 적용을 확정할 때 한다.
+- 저장 중 중복 클릭을 막고, 실패하면 기존 설정을 유지하며 오류를 그 자리에 알린다.
+- 저장은 계정 설정(`/api/settings/appearance`)과 이 브라우저 저장을 지금 구조대로 쓴다. 로컬 저장을 서버 동기화처럼 표현하지 않는다.
 
 | 상황 | 문구 |
 |---|---|
-| 설명 | 배경과 포인트 색을 조합해 나에게 편한 화면을 만들어 보세요. |
+| 설명 | 화면을 밝게, 어둡게, 또는 더 또렷하게 볼 수 있어요. |
 | 미리보기 | 아직 저장되지 않은 테마를 미리 보고 있어요. |
 | 저장 중 | 테마를 적용하는 중이에요. |
 | 저장 완료 | 화면 테마를 적용했어요. |
 | 오류 | 테마를 저장하지 못했어요. 기존 설정을 유지했어요. |
-| 기본값 복원 | 기본 테마(라이트 · 포레스트)로 돌아갑니다. |
+| 기본값 복원 | 기본 테마(라이트)로 돌아갑니다. |
 
 ## 5. Layout
 
+### Destinations
+
+| 순서 | 목적지 | 대표 경로 | 들어 있는 것 | 활성으로 보는 경로 |
+|---|---|---|---|---|
+| 1 | 오늘 | `/` | 계획 대비 실제 타임라인과 지금선, "지금부터 기록"(유일한 주 행동), 오늘 할 일·루틴 체크, 빠른 메모 | `/`, `/planner/daily`(오늘 날짜일 때), `/focus` |
+| 2 | 플래너 | `/planner` | 계획표(주·월·연), 캘린더, 일정, D-Day | `/planner/*`(오늘 날짜 daily 제외), `/calendar`, `/events`, `/dday`, `/dday/:id` |
+| 3 | 기록 | `/tasks` | 할 일 · 루틴 · 메모 · 다이어리 세그먼트 | `/tasks`, `/tasks/:id`, `/routines`, `/memos`, `/diary`, `/diary/entry` |
+| 4 | 돌아보기 | `/stats` | 통계, 갓생 리포트(실제 데이터만, 시연은 분리·표시) | `/stats`, `/stats/godlife`, `/stats/sources` |
+| 5 | 더보기 | `/more` | 커리어, 업무·프로젝트, 소셜, 태그, 휴지통, 환경설정, 도움말(머니로그를 여기 두는 것은 제안) | 그 밖의 모든 셸 화면 |
+
+- 활성 판정은 경로 접두어 표로 한다. 메뉴 정의를 라우트 정의와 분리하고 `route.name ===` 비교를 쓰지 않는다.
+- 플래너 기본 보기는 월간이다(D9). 저장된 `daily` 값은 한 번만 `monthly`로 옮기고, 그 뒤 사용자가 다시 고른 일간은 유지한다.
+- `/events/dday`는 리다이렉트하지 않는다. D-Day 표 보기·삭제 기능이 있어 URL을 유지하고, 메뉴에서만 빼고 `/dday`에서 링크한다. 정보구조 문서의 리다이렉트 제안과 다른 구현 결정이다.
+- 경로 `/chat/mentions`→`/mentions`, `/chat/tags`→`/tags`는 리다이렉트한다. 새 경로는 `/more` 하나다.
+
+### Hidden screens
+
+준비 중·연결 전 화면은 메뉴와 검색 결과에서 숨기고 URL은 그대로 둔다(D6). 배지 없는 시연 화면 3개(`/routines/history`, `/diary/summary`, `/work/labor`)와 설정 구역 `billing`·`integrations`도 숨긴다(D10). 숨김 여부의 원본은 `features/start/personas.mjs`의 `MENU_STATUS` 하나다.
+
+- 숨긴 화면을 URL로 열면 셸 안에서 그대로 열고, 제목 아래 `TbBanner`로 "준비 중인 화면이에요. 여기서 바꾼 내용은 저장되지 않아요."와 상위 목적지로 돌아가는 링크를 보인다. 연결 전 화면은 "외부 서비스와 아직 연결되지 않았어요."다.
+- 숨긴 화면에 있을 때 내비게이션은 그 상위 목적지를 현재 위치로 표시한다.
+- 주간 플래너(`/planner/weekly`)는 숨기지 않고 시연 안내를 붙인다.
+
+### Window size classes
+
+| 등급 | 폭 | 내비게이션 | 열 | 바깥 여백 | 열 간격 | 본문 최대 폭 |
+|---|---|---|---|---|---|---|
+| compact | < 600 | 하단 탭 5 | 4 | 16 | 16 | 없음 |
+| medium | 600–839 | 레일 72px(아이콘 + 라벨) | 8 | 24 | 16 | 없음 |
+| expanded | 840–1199 | 레일 + 목록·상세 2분할 | 12 | 32 | 24 | 없음 |
+| large | ≥ 1200 | 고정 사이드바 240px | 12 | 40 | 24 | 1200(사이드바 제외) |
+
+- 미디어 쿼리 값은 `600`, `840`, `1200` 셋만 쓰고 `min-width` 우선(모바일 먼저)으로 쓴다. 세 값은 `design-system/layout.css` 한 파일에만 둔다.
+- 본문 폭 기준 접기는 레일(72)·사이드바(240)를 더한 뷰포트 경계로 환산한다. 컨테이너 쿼리는 쓰지 않는다(D13).
+- Electron 창 최소 폭이 1024px라 데스크톱 앱은 expanded·large만 쓴다.
+
 ### App shell
 
-- 데스크톱 기본 구조는 LNB + 상단 컨텍스트/헤더 + 메인 콘텐츠다.
-- LNB는 244–248px 범위를 기준으로 하며, 콘텐츠 영역과 독립적으로 스크롤한다.
-- 메인 콘텐츠는 최대 폭 1240px를 권장한다. 화면이 넓어져도 한 줄의 텍스트나 데이터가 지나치게 길어지지 않도록 한다.
-- 앱 내부 페이지의 기본 좌우 패딩은 데스크톱 32–40px, 태블릿 24px, 모바일 16px다.
-- 주요 페이지 제목은 좌측, 화면 대표 CTA는 우측에 배치한다. 한 줄에 들어가지 않으면 자연스럽게 다음 줄로 이동한다.
-- 구현: 화면은 대표 행동을 `<PageActions>`로 감싸 앱 헤더 오른쪽 끝(`#page-actions`)에 둔다. 헤더가 없는 화면(대화·관리자 창)은 제자리에 그린다. 화면이 대표 행동을 내놓으면 전역 '새 글 작성'은 검색·알림과 같은 아이콘 버튼(연필, `aria-label="새 글 작성"`)으로 물러나 + 버튼 두 개가 나란히 경쟁하지 않는다. 760px 이하에서도 검색 버튼은 남고, 다른 아이콘 버튼만 숨는다.
-- 로그인·약관·점검·공개 포트폴리오처럼 앱 셸 밖 화면(라우터 `meta.bare`)에는 떠 있는 대화 버튼을 두지 않는다.
-- 홈 위젯 격자는 보기 모드에서 `grid-auto-flow: dense`로 줄 끝 빈칸을 채우고, 편집 모드에서는 끌어 옮기는 순서가 보이는 순서와 같도록 원래 흐름을 쓴다.
-- 표·목록은 600px 이하에서 표 머리를 숨기고 행을 '제목 줄 + 메타 줄'로 쌓는다. 페이지 전체 가로 스크롤을 만들지 않는다.
+- 셸은 [1차 내비게이션] + `TbTopBar` + 본문이다. `<header>`는 `<main>` 밖에 둬 banner 랜드마크가 되게 하고, 화면 제목은 본문 `<h1>`이 한 번만 쓴다.
+- 상단 바 높이는 56(compact) / 64(medium 이상), 위 safe-area 포함. [앞: 뒤로] [제목] [뒤: 검색 · 알림 · 만들기(+) · 프로필]. compact에서는 뒤쪽 아이콘을 검색·알림·+ 셋으로 줄이고 프로필은 더보기 맨 위 계정 행으로 옮기는 것을 제안한다.
+- 검색 버튼은 모든 창 크기에서 보인다. 지금 코드(3단계 전)에서도 760px 이하에서 검색 버튼은 남고, 다른 아이콘 버튼만 숨는다(C2, 2026-12-18 수정).
+- 전역 "새 글 작성"은 만들기(+) 아이콘 하나로 바꾼다. 종류는 compact에서 바텀 시트, expanded 이상에서 팝오버로 고르고, 저장 뒤에는 현재 화면에 머문다.
+- 화면 대표 행동은 `TbPageHeader`의 제목 줄 오른쪽(compact는 본문 첫 줄)에 하나만 둔다. 만들기(+)는 아이콘 버튼이라 대표 행동과 겨루지 않는다.
+- 떠 있는 대화 버튼은 없앤다. 채팅은 더보기 › 소셜 › 채팅(`/chat`)과 알림으로 들어간다.
+- 기록 중이면 어느 목적지에서든 `TbRecordingBar`가 보인다. compact는 하단 탭 바로 위, medium 이상은 상단 바 아래, 오늘 화면에서는 타임라인 위 머리 자리다.
+- 저장 위치는 셸 한 곳에서 알린다. large는 사이드바 바닥, compact는 오늘 화면 첫 줄과 더보기 맨 위 계정 행이다.
+- 배너(공지, 보내기 대기, 세션 만료)는 상단 바 아래 한 줄로 쌓고 한 번에 하나만 보인다.
+- 로그인·약관·점검·공개 포트폴리오처럼 앱 셸 밖 화면(라우터 `meta.bare`)에는 셸 내비게이션을 두지 않는다.
+
+### Settings groups
+
+환경설정 15구역을 4묶음으로 다시 묶는다. 구역 id와 경로 `/settings/<id>`는 그대로다.
+
+| 묶음 | 구역 |
+|---|---|
+| 계정 | 프로필(`profile`), 보안(`security`), 구독(`billing`, 숨김), 도움말·문의(`support`) |
+| 화면과 테마 | 테마 모드(`theme`), 기본 설정(`env`), 오늘 화면 구성(`widgets`), 고정 항목(`menu`), 작성 양식(`forms`) |
+| 알림과 연동 | 알림(`notifications`), 자동화(`automation`), 연동(`integrations`, 숨김) |
+| 데이터와 개인정보 | 백업·내보내기(`data`), 카테고리(`category`), 휴지통(`trash`) |
+
+compact·medium은 묶음 목록 → 구역 화면, expanded는 2분할, large는 왼쪽 구역 목록 + 오른쪽 내용이다. `<select>` 구역 선택은 쓰지 않는다.
 
 ### Page composition
 
-각 화면은 다음 순서를 기본 골격으로 삼되, 콘텐츠에 맞춰 필요한 영역만 사용한다.
+각 화면은 다음 순서를 기본 골격으로 삼되, 필요한 영역만 쓴다.
 
-1. **Context** — 현재 위치, 날짜 범위, 필터 또는 선택된 프로젝트.
-2. **Page header** — 명확한 제목, 짧은 설명, 대표 행동.
-3. **Primary content** — 사용자의 핵심 작업을 수행하는 영역.
-4. **Supporting content** — 비교·참고·최근 활동 등 보조 정보.
-5. **Feedback** — 저장·오류·빈 상태를 작업 문맥 가까이에 제공.
+1. **Context** — 날짜 범위, 필터, 선택된 프로젝트.
+2. **Page header** — `<h1>`, 짧은 설명, 대표 행동 하나.
+3. **Primary content** — 핵심 작업 영역.
+4. **Supporting content** — 비교·참고·최근 활동.
+5. **Feedback** — 저장·오류·빈 상태를 작업 문맥 가까이에.
 
-첫 화면에서 핵심 작업을 찾기 어렵게 만드는 배너, 과도한 hero, 사용하지 않는 장식 카드, 동일한 중요도의 CTA 반복을 금지한다.
+| 화면 | 1순위 | 2순위 | 3순위 | 신호색 면 |
+|---|---|---|---|---|
+| 오늘 | 계획 vs 실제 타임라인과 지금선, 현재 시각(display, tnum) | "지금부터 기록"(기록 중이면 기록 막대) | 오늘 할 일·루틴 체크 | 기록 버튼 또는 기록 막대 하나 |
+| 플래너 | 계획표 기간 격자(기본 월간) | 고른 날의 일정 목록과 "일정 추가" | 상단 탭(계획표·캘린더·일정·D-Day) | 오늘 칸 눈금 표식 |
+| 기록 | 세그먼트로 고른 목록 | 목록 위 "추가" | 필터·정렬 | 없음 |
+| 돌아보기 | 이번 주 실제 합계와 계획 대비(display 숫자 한 쌍) | 요일별 Plan·Actual 막대 | 카테고리별 분포 | 오늘 칸 눈금 표식 |
+| 더보기 | 묶음별 목록 | 계정 행 | 환경설정·도움말 | 없음 |
 
-### Grid and density
+첫 화면에서 핵심 작업을 찾기 어렵게 만드는 배너, 과도한 hero, 장식 카드, 같은 중요도의 CTA 반복을 금지한다. 갓생 점수는 오늘 화면에 두지 않는다(집중 시간 입력이 아직 시연 상수다).
 
-- 12-column 또는 콘텐츠에 맞는 CSS Grid/Flex를 사용하고, 열에는 `minmax(0, 1fr)`를 적용한다.
-- 홈의 3열 위젯은 화면 너비가 충분할 때만 사용한다. 카드 수가 많아도 모든 카드를 동일한 크기로 강제하지 않는다.
-- 플래너는 시간축과 작업 블록의 정렬을 우선한다. 통계는 비교 기준과 실제 값을 같은 시각 단위로 읽을 수 있게 한다.
-- 목록 + 상세는 넓은 화면에서 1fr + 280–320px를 사용하고, 좁아지면 상세를 별도 패널/아코디언/후속 화면으로 이동한다.
-- 설정 화면은 240–280px 내비게이션 + 나머지 설정 패널을 기본으로 한다. 테마 설정은 컨트롤과 미리보기의 2열 구성이 우선이다.
+### Timeline grid
+
+| 요소 | 규칙 |
+|---|---|
+| 1시간 높이 | 기본 64px(15분 = 16px). 확대 단계 48·64·96px |
+| 눈금 | 15·45분 4px, 30분 6px, 정시 10px + 시각 숫자(caption, tnum, muted) |
+| 눈금 선 | 1px `--c-line`. 정시 가로선만 본문 폭 전체 |
+| 시각 열 폭 | 48px(compact) / 56px(medium 이상), 숫자 오른쪽 정렬 |
+| 열 배치 | compact: Plan 윤곽 위에 Actual 채움을 겹침. medium 이상: Plan 열과 Actual 열 나란히 |
+| 최소 블록 | 15분. 30분 미만 블록은 제목을 블록 밖 오른쪽에 한 줄로 |
+| 스냅 | 15분. 키보드 ↑↓ 15분, Shift+↑↓ 1시간 |
+| 지금선 | 2px signal + 원형 머리 8px + 현재 시각 caption. 오늘 화면을 열면 화면 높이 1/3 지점에 오게 스크롤 |
+| 보이는 범위 | 기본 06:00–24:00, 하루 시작 시각 설정을 따른다 |
 
 ### Spacing and rhythm
 
-| 토큰 | 값 | 사용 |
-|---|---:|---|
-| xxs | 4px | 아이콘과 라벨 사이 등 최소 간격 |
-| xs | 8px | 컨트롤 안쪽의 촘촘한 간격 |
-| sm | 12px | 관련 요소 사이 |
-| md | 16px | 기본 요소 간격 |
-| lg | 24px | 카드 내부와 그룹 사이 |
-| xl | 32px | 페이지 내 영역 구분 |
-| xxl | 48px | 큰 섹션 사이 |
-| section | 64px | 랜딩형 섹션 또는 긴 페이지의 주요 구분 |
+4px 기반이고 **이름이 곧 px 값**이다. `--sp-16`이 16px이 아니게 되는 재정의는 금지한다.
 
-앱 대시보드에 64–96px의 큰 공백을 무조건 넣지 않는다. 콘텐츠 밀도와 반복 작업 효율에 맞춰 16–32px 영역 간격을 우선하고, 긴 페이지에서만 더 큰 섹션 간격을 사용한다.
+| 토큰 | 값 | 주 용도 |
+|---|---:|---|
+| `--sp-0` | 0 | |
+| `--sp-2` | 2px | 아이콘과 글자 미세 보정 |
+| `--sp-4` | 4px | 칩 안쪽, 배지 |
+| `--sp-8` | 8px | 묶인 조작 사이 최소 간격 |
+| `--sp-12` | 12px | 행 안쪽 위아래, 라벨과 입력 사이 |
+| `--sp-16` | 16px | compact 화면 여백, 목록 그룹 안쪽 |
+| `--sp-20` | 20px | expanded 이상 목록 그룹 안쪽 |
+| `--sp-24` | 24px | medium 화면 여백, compact 섹션 간격 |
+| `--sp-32` | 32px | 섹션 간격, expanded 화면 여백 |
+| `--sp-40` | 40px | large 화면 여백 |
+| `--sp-48` | 48px | 큰 영역 구분 |
+| `--sp-64` | 64px | 빈 상태 위아래 |
+
+밀도 설정(`data-density`)은 `--sp-N`을 바꾸지 않고 의미 토큰만 바꾼다.
+
+| 의미 토큰 | 기본 | compact 밀도 | roomy 밀도 |
+|---|---|---|---|
+| `--gap-section` | `--sp-32`(compact 창 `--sp-24`) | `--sp-24` | `--sp-40` |
+| `--pad-group` | `--sp-16`(expanded 이상 `--sp-20`) | `--sp-12` | `--sp-24` |
+| `--row-pad-y` | `--sp-12` | `--sp-8` | `--sp-16` |
+| `--page-margin` | 창 등급 값 | 등급 값 − 8 | 등급 값 |
+
+| 치수 토큰 | 값 |
+|---|---|
+| `--hit-min` | 44px(web·iOS) / 48px(Android, `data-platform="android"`) |
+| `--control-h` | 44px |
+| `--control-h-dense` | 36px(데스크톱 `pointer: fine` + expanded 이상만) |
+| `--row-h` | 56px |
+| `--tabbar-h` | 56px + safe-area |
+| `--rail-w` | 72px |
+| `--sidebar-w` | 240px |
+| `--topbar-h` | 56px(compact) / 64px(medium 이상) |
+| `--content-max` | 1200px |
+
+터치 기기(`pointer: coarse`)에서는 compact 밀도라도 조작 높이가 `--hit-min` 아래로 내려가지 않는다.
 
 ### Corner radius
 
-| 토큰 | 값 | 사용 |
+| 토큰 | 값 | 쓰는 곳 |
 |---|---:|---|
-| xs | 4px | 작은 상태 요소 |
-| sm | 8px | nav 항목, 작은 칩 |
-| md | 10px | 버튼, 입력, 선택 컨트롤 |
-| lg | 14px | 카드, 패널 |
-| xl | 18px | 주요 미리보기 패널, 큰 컨테이너 |
-| pill | 9999px | 태그·아바타·완전한 pill이 의미에 맞는 경우만 |
+| `--r-4` | 4px | 칩·배지·눈금 라벨·타임라인 블록 |
+| `--r-6` | 6px | 버튼·입력·세그먼트·탭 |
+| `--r-10` | 10px | 목록 그룹·카드·팝오버·메뉴 |
+| `--r-16` | 16px | 시트 위 모서리·모달 |
+| `--r-full` | 9999px | 아바타·스위치·지금선 머리 |
+
+이 다섯 값 밖의 모서리를 쓰지 않는다. 둥근 pill 버튼은 쓰지 않는다.
 
 ## 6. Elevation
 
 ### Surface hierarchy
 
-| 단계 | 구성 | 원칙 |
-|---|---|---|
-| 0 | Canvas | 페이지 바탕. 그림자 없음 |
-| 1 | Surface | 내비게이션·구획을 배경색 차이로 나눔 |
-| 2 | Card | 흰색/테마 카드 + hairline. 기본은 그림자 없음 |
-| 3 | Popover / menu | 경계 + 아주 약한 그림자. 주변 콘텐츠 위에 떠 있음을 분명히 함 |
-| 4 | Modal / dialog | 반투명 backdrop + 강한 overlay shadow. 키보드 포커스를 내부에 유지 |
+| 단계 | 쓰는 곳 | 라이트 | 다크 |
+|---|---|---|---|
+| 0 평면 | 캔버스, 목록 그룹, 카드 | 그림자 없음, 1px `--c-line` | 같음 |
+| 1 고정 바 | 상단 바, 하단 탭 | 그림자 없음, 1px `--c-line`(스크롤 시에만 보임) | 같음 |
+| 2 떠 있음 | 팝오버·메뉴·드롭다운·툴팁 | `--shadow-overlay` | 그림자 없음, `--c-surface-raised` + 1px `--c-line-strong` |
+| 3 막 위 | 모달·바텀 시트·사이드 시트 | `--shadow-modal` + `--c-scrim` | `--c-surface-raised` + `--c-scrim` |
+| 4 알림 | 토스트 | `--shadow-overlay` | `--c-surface-raised` + 1px `--c-line-strong` |
 
 ### Shadow rules
 
-- 일반 카드에는 그림자를 기본 적용하지 않는다. 캔버스와 표면 색, 1px 경계로 구분한다.
-- 고정 헤더·팝오버 등 실제로 떠 있는 요소에만 작고 확산된 그림자를 사용한다.
-- 모달 그림자는 계층을 이해하는 데 필요한 수준으로 제한하고 검은 그림자 테두리를 만들지 않는다.
-- 다크 모드에서는 검은 그림자를 추가하지 않는다. surface 단계와 hairline, 필요할 때만 밝은 경계를 사용한다.
-- 동일 화면에서 두 종류 이상의 강한 그림자를 중첩하지 않는다.
+그림자는 두 개뿐이다.
+
+| 토큰 | 값 | 쓰는 곳 |
+|---|---|---|
+| `--shadow-overlay` | `0 8px 24px rgba(17,18,17,.12)` | 팝오버·메뉴·토스트 |
+| `--shadow-modal` | `0 16px 48px rgba(17,18,17,.18)` | 모달·시트 |
+
+- 카드·목록·고정 바에는 그림자를 쓰지 않는다. 선과 표면 단계로 구분한다.
+- 다크 모드에서는 그림자 대신 `--c-surface-raised`와 1px `--c-line-strong`을 쓴다.
+- 한 화면에서 두 종류 이상의 강한 그림자를 겹치지 않는다. 검은 그림자 테두리를 만들지 않는다.
+
+### Stacking order
+
+| 토큰 | 값 | 쓰는 곳 |
+|---|---:|---|
+| `--z-sticky` | 10 | 목록 머리 등 고정 요소 |
+| `--z-nav` | 20 | 상단 바, 하단 탭, 레일, 사이드바 |
+| `--z-popover` | 30 | 팝오버·메뉴 |
+| `--z-sheet` | 40 | 바텀 시트·사이드 시트 |
+| `--z-modal` | 50 | 모달·대화상자 |
+| `--z-toast` | 60 | 토스트 |
+
+화면별 `z-index` 숫자는 이 여섯 값으로 바꾼다.
 
 ## 7. Brand and Iconography
 
 ### Wordmark and app mark
 
-기존 브랜드 파일이 있는지 먼저 확인하고, 실제 운영 자산이 발견되면 비율·색상·파일 형식을 임의로 바꾸지 않는다. 기존 자산이 없다면 아래는 Timebar Diary 신규 마크의 **디자인 제안**으로 사용한다.
+기존 브랜드 파일이 있는지 먼저 확인하고, 운영 자산의 비율·형식을 임의로 바꾸지 않는다.
 
-- 심볼 컨셉은 시간축 위의 두 기록이다. 세로 기준선과 두 개의 짧은 가로 트랙으로 Plan(점선)과 Actual(실선)을 나타낸다.
-- 심볼은 작은 크기에서도 식별 가능한 단순한 기하 형태로 만든다. 1–2개의 선 굵기만 사용하고 작은 장식이나 그라데이션은 넣지 않는다.
-- 워드마크는 `Timebar Diary`를 Pretendard Variable 600으로 표기한다. `Timebar`와 `Diary`를 과도하게 다른 서체나 크기로 나누지 않는다.
-- 라이트/세피아 배경은 기본 잉크색 또는 포레스트 심볼, 다크 배경은 라이트 잉크색 심볼을 사용한다.
-- 앱 아이콘·파비콘은 심볼만 사용하고, 작은 크기에 워드마크를 억지로 넣지 않는다.
-- 로고 주변 최소 여백은 심볼 너비의 0.5배 이상을 확보한다. 로고를 늘리거나 기울이거나 외곽선을 임의로 추가하지 않는다.
-- 로고를 버튼·배지·상태 아이콘처럼 반복 사용하지 않는다.
-- Claude/Anthropic의 radial-spike mark, 다른 서비스의 워드마크, 타사 제품 아이콘을 복제하거나 Timebar Diary 로고로 오인되게 만들지 않는다.
+- 심볼 컨셉은 시간축 위의 두 기록이다. 세로 기준선과 두 개의 짧은 가로 트랙으로 Plan(점선)과 Actual(실선)을 나타낸다. 시간 눈금 모티프와 같은 기하다.
+- 심볼은 1–2개의 선 굵기만 쓰고 장식·그라데이션을 넣지 않는다.
+- 워드마크는 `Timebar Diary`를 Pretendard Variable 600으로 쓴다. 앱 표시 이름도 Timebar Diary로 통일한다(D7). Electron은 설치 경로가 바뀌므로 이번에는 이름을 유지한다.
+- 라이트·고대비 배경은 잉크(`--c-ink`) 심볼, 다크 배경은 밝은 잉크 심볼을 쓴다. 신호색을 앱 아이콘에 쓸지는 남은 결정이다(9장).
+- 앱 아이콘·파비콘은 심볼만 쓰고 작은 크기에 워드마크를 넣지 않는다.
+- 로고 주변 최소 여백은 심볼 너비의 0.5배 이상이다. 늘리거나 기울이거나 외곽선을 추가하지 않는다. 로고를 버튼·배지·상태 아이콘처럼 반복하지 않는다.
+- Claude/Anthropic의 radial-spike mark, 다른 서비스의 워드마크, 타사 제품 아이콘을 복제하지 않는다.
 
 ### Timebar mark construction concept
-
-기존 로고 자산이 없을 때 디자이너/에이전트가 같은 형태를 재현할 수 있도록 심볼의 기하를 고정한다. 아래 SVG는 콘셉트 스케치이며, 기존 로고가 발견되면 교체용으로 사용하지 않는다.
 
 ```svg
 <svg viewBox="0 0 24 24" role="img" aria-label="Timebar Diary">
@@ -628,80 +882,95 @@ Plan과 Actual 차이는 점선/실선, 라벨, 패턴 및 수치로도 구분�
 </svg>
 ```
 
-현재 구현(2026-11-20): 앱 안 심볼은 `frontend/src/components/brand/BrandMark.vue`(currentColor), 파비콘은 같은 기하를 포레스트(`#2F5D46`) 타일 위 흰색으로 그린 `frontend/public/favicon.svg`와 거기서 렌더링한 `favicon.ico`(16·32·48), `apple-touch-icon.png`(180, 모서리 없는 정사각형 — iOS가 둥근 모서리를 씌운다)다. Android·iOS·Electron 앱 아이콘은 아직 바꾸지 않았다.
+심볼은 `viewBox 0 0 24 24`, 둥근 선 끝을 유지한다. 상단 점선은 계획, 하단 실선과 점은 실제 기록이다. 서비스 이름은 별도 워드마크 텍스트로 조합하고 SVG에 텍스트를 경로로 넣지 않는다.
 
-심볼은 `viewBox 0 0 24 24`, 둥근 선 끝, 1.8px 단일 선 굵기를 유지한다. 상단 점선은 계획, 하단 실선과 점은 실제 기록을 나타낸다. 서비스 명칭은 별도 워드마크 텍스트로 조합한다. SVG에 텍스트를 경로로 박아 넣거나 이미지 한 장으로만 제공하지 않아야 크기·접근성·다크 테마 대응이 쉽다.
+현재 구현: 앱 안 심볼은 `frontend/src/components/brand/BrandMark.vue`(currentColor)다. 파비콘 `frontend/public/favicon.svg`·`favicon.ico`·`apple-touch-icon.png`는 같은 기하를 포레스트 녹색 타일 위 흰색으로 그린 이전 판(2026-11-20)이다. 잉크 심볼로 다시 그리는 것은 6단계 플랫폼 작업이다.
 
 ### Iconography
 
-- 현재 프로젝트에 설치된 아이콘 라이브러리와 기존 아이콘을 먼저 재사용한다. 새 라이브러리를 추가하기 전에 의존성과 번들 영향을 확인한다.
-- 현재 구현: 설치된 아이콘 라이브러리가 없어 의존성 없이 `frontend/src/components/icons/iconPaths.mjs`(24 격자, 선 1.75, 둥근 끝)와 `AppIcon.vue`로 한 패밀리를 둔다. 사이드바·헤더·환경설정 메뉴·관리자 창이 이 세트를 쓴다. 라우터의 글자 아이콘은 대응이 없을 때의 fallback이다.
-- 전체 제품에서 하나의 아이콘 패밀리를 사용한다. 기본 크기는 20px, 주요 내비게이션은 20–22px, 보조 아이콘은 16px을 기준으로 한다.
-- 스트로크 아이콘은 1.75–2px 굵기를 유지하고, 채움 아이콘과 선 아이콘을 무작위로 섞지 않는다.
-- 아이콘만 있는 버튼에는 `aria-label`과 hover/focus tooltip을 제공한다.
-- 의미가 없는 장식 이모지를 버튼·메뉴·상태 아이콘으로 사용하지 않는다.
+- 자체 SVG 경로 세트(`frontend/src/components/icons/AppIcon.vue` + `iconPaths.mjs`)를 유지하고 다시 그린다. 새 아이콘 라이브러리 의존성은 추가하지 않는다.
+- 24 격자, 선 1.5px, 둥근 끝·둥근 이음. 크기 토큰 `--icon-16`(문장 안), `--icon-20`(기본), `--icon-24`(하단 탭·레일).
+- 선 아이콘과 채운 아이콘을 섞지 않는다. 채운 모양은 "켜짐" 상태(고정·즐겨찾기, 선택된 하단 탭)와 기록 시작(`record`)에만 쓴다.
+- 아이콘 옆에 글자가 있으면 아이콘은 `aria-hidden`. 아이콘만 있는 버튼은 `--hit-min` 터치 영역 + 접근 이름 필수, 데스크톱은 같은 글자의 툴팁.
+- 글자 대체(`×`, `‹`, `⌕`)와 이모지 폴백을 쓰지 않는다. `AppIcon`의 `fallback` 속성은 4단계에서 지운다.
+- 새로 그릴 아이콘: `today`, `more`, `record`, `stop`, `arrowLeft`, `moreVertical`, `sort`, `settings`, `routine`, `info`, `warning`, `error`, `success`, `cloudOff`, `device`, `grip`. 전체 표는 [디자인 시스템 9절](docs/ui-redesign/DESIGN_SYSTEM.md)이다.
 
 ### Do and Don't
 
 **Do**
 
-- 정렬과 여백을 먼저 바로잡고, 컬러는 마지막에 사용한다.
-- 동일한 의미의 컴포넌트는 동일한 토큰과 상태를 사용한다.
-- 사용자가 실제로 기록한 데이터를 핵심 시각 정보로 보여준다.
-- 로고·아이콘·일러스트는 한 가지 스타일로 제한한다.
-- 작은 화면에서 주요 CTA와 핵심 데이터가 먼저 보이도록 재배치한다.
+- 정렬과 여백을 먼저 바로잡고, 색은 마지막에 쓴다.
+- 같은 의미의 컴포넌트는 같은 토큰과 상태를 쓴다.
+- 사용자가 실제로 기록한 데이터를 핵심 시각 정보로 보인다.
+- 작은 화면에서 주 행동과 핵심 데이터가 먼저 보이도록 재배치한다.
 
 **Don't**
 
-- 보라·파랑 그라데이션 배경, 유리 효과, 네온 테두리, 과한 blur/glow를 기본 스타일로 사용하지 않는다.
-- 모든 요소를 카드로 감싸거나 모든 카드의 크기·비중을 똑같이 만들지 않는다.
-- 페이지마다 임의의 새 포인트 컬러·모서리·그림자를 추가하지 않는다.
-- 이모지, 임의 제작한 SVG, 다른 브랜드의 로고로 브랜드 자산을 대체하지 않는다.
+- 청록 + 주황 SaaS 조합, 보라 그라디언트, 유리 질감, 네온 테두리, 과한 blur/glow를 쓰지 않는다.
+- 큰 둥근 카드와 큰 그림자, 둥근 아이콘 배지 줄, 장식 블롭, 일러스트 히어로를 쓰지 않는다.
+- 신호색을 지금·기록 밖에 쓰거나, 페이지마다 새 포인트 색·모서리·그림자를 추가하지 않는다.
+- 이모지, 임의 SVG, 다른 브랜드의 로고로 브랜드 자산을 대체하지 않는다.
 - 실제 저장·결제·AI·음성·외부 캘린더 연동이 완료되지 않았는데 성공한 것처럼 표현하지 않는다.
 - 계획 미완료나 루틴 미달성을 오류/실패/위험처럼 표시하지 않는다.
 
 ### Voice and microcopy
 
-- 기본 로케일은 한국어(ko)다. 모든 UI 문자열은 한국어를 1차 기준으로 하고, 기존 용어 사전을 따른다.
-- 짧고 구체적인 안내형 문장을 쓴다. 사용자가 다음에 할 행동을 문장 앞부분에 둔다.
-- 과한 느낌표, 장식용 영문 카피, 이모지, 불필요한 전문용어를 피한다.
-- 기존 용어 매핑을 유지한다: Plan=계획, Actual=실제 기록, Event=일정, Task=할 일, Routine=루틴, Diary=다이어리.
+- 기본 로케일은 한국어(ko)다. 모든 UI 문자열은 한국어를 1차 기준으로 하고 `tr()` 사전의 용어를 따른다.
+- 짧고 구체적인 안내형 문장을 쓴다. 사용자가 다음에 할 행동을 문장 앞부분에 둔다. 과한 느낌표, 장식용 영문 카피, 이모지를 피한다.
+- 용어: Plan=계획, Actual=실제 기록(라벨은 "실제"), Event=일정, Task=할 일, Routine=루틴, Diary=다이어리.
+- 목적지 이름: 오늘, 플래너, 기록, 돌아보기, 더보기. 전역 작성은 "만들기", 기록 행동은 "지금부터 기록"·"기록 시작"·"정지"다.
+- 차이는 탓하지 않는 중립 문구로 쓴다: "계획보다 40분 적어요".
 
 ## 8. Responsive Behavior and Accessibility
 
 ### Breakpoints
 
-다음은 디자인 목표 기준이다. 기존 코드의 실제 breakpoint와 충돌하면 먼저 `frontend/src`에서 적용 규칙을 확인하고 회귀 범위를 검토한다.
-
 | 폭 | 레이아웃 |
 |---|---|
-| 1200px 초과 | LNB + 메인 콘텐츠, 충분한 여백, 콘텐츠 최대폭 제한 |
-| 960–1200px | 콘텐츠 패딩 축소, 3열 위젯을 2열로, 보조 패널 축소 |
-| 760–959px | LNB를 축소/접힘 또는 오프캔버스로 전환, 주요 콘텐츠 1열/2열 재구성 |
-| 600–759px | 모바일형 내비게이션, 카드 1열, 헤더 액션 다음 줄 배치 |
-| 600px 미만 | 전체 폭 콘텐츠, 16px 좌우 패딩, 표/타임라인은 제한된 내부 스크롤 |
+| ≥ 1200px(large) | 고정 사이드바 240px + 본문 최대 1200, 목록·상세 2분할 |
+| 840–1199px(expanded) | 레일 72px + 목록·상세 2분할 |
+| 600–839px(medium) | 레일 72px, 상세는 다음 화면 |
+| < 600px(compact) | 하단 탭 5개, 16px 좌우 여백, 상세는 다음 화면, 표·타임라인은 제한된 내부 스크롤 |
 | 320px | 최소 지원 폭. 버튼·폼·핵심 정보가 잘리거나 겹치지 않아야 함 |
 
-기존 구현에 이미 1150px, 1000px, 860px, 760px, 600px breakpoint가 있으므로, 신규 개발 시 이를 무조건 교체하지 않는다. 실제 CSS와 테스트를 확인하고 단계적으로 정리한다.
+- 지금 코드에는 400·420·480·600·759·760·860·1000·1150 등 최대폭 우선 경계가 섞여 있다. 3단계부터 화면을 옮기면서 600·840·1200 최소폭 우선으로 바꾸고, 옮기지 않은 화면의 경계를 한 번에 치환하지 않는다.
+- 휴대폰은 세로 고정, 태블릿·폴더블은 회전을 허용한다(D14). 가로 모드 compact 폰(높이 < 480)은 하단 탭을 유지하되 상단 바를 48px로 줄인다.
 
 ### Accessibility
 
-- 일반 텍스트 대비 4.5:1 이상, 큰 텍스트 3:1 이상, 의미 있는 UI 경계·아이콘·포커스 표시 3:1 이상을 목표로 한다.
-- 키보드로 모든 주요 작업을 수행할 수 있어야 한다. Tab 순서, Enter/Space, Escape, 화살표 이동 등 컴포넌트 역할에 맞는 키 동작을 제공한다.
-- `:focus-visible`은 2px 이상의 선명한 링으로 표현하며, 스크롤 컨테이너나 카드 overflow에 잘리지 않게 한다.
-- 컨트롤은 보이는 label 또는 accessible name을 갖는다. 아이콘 버튼에는 `aria-label`을 지정한다.
-- 상태는 색상 외에 텍스트·아이콘·패턴을 함께 사용한다.
-- 모달은 제목과 설명을 연결하고, 열릴 때 포커스를 이동하며, 닫힐 때 원래 트리거로 복귀한다.
-- 200% 확대에서 텍스트·버튼·입력이 겹치지 않아야 한다. 브라우저 확대를 막는 viewport 설정을 넣지 않는다.
-- 동작 감소 설정(`prefers-reduced-motion`)을 존중한다.
-- 최소 지원 화면 폭은 320px이다. 표나 시간표 내부 스크롤을 제외한 페이지 전체의 불필요한 가로 넘침은 허용하지 않는다.
+- 일반 텍스트 대비 4.5:1 이상, 큰 텍스트 3:1 이상, 의미 있는 UI 경계·아이콘·포커스 표시 3:1 이상이다.
+- 키보드로 모든 주요 작업을 할 수 있어야 한다. Tab 순서, Enter/Space, Escape, 화살표 이동 등 역할에 맞는 키 동작을 둔다. 단축키: `/` 검색, `N` 만들기, `R` 기록 시작·정지(입력 중이 아닐 때).
+- 포커스 링은 `outline: 2px solid var(--c-ink); outline-offset: 2px`(고대비 3px)이고 키보드 포커스에서만 보인다. 고정 바 아래에 가려지지 않게 `scroll-margin`을 둔다.
+- 컨트롤은 보이는 label 또는 접근 이름을 갖는다. 아이콘 버튼에는 `aria-label`, 배지 숫자는 버튼 이름에 넣는다("알림, 안 읽음 3개").
+- 상태는 색 외에 글자·아이콘·패턴을 함께 쓴다(Plan 점선 + "계획", Actual 채움 + "실제", 안 읽음 점 + "안 읽음").
+- 모달은 제목·설명을 연결하고, 열 때 포커스를 옮기고, 닫을 때 원래 트리거로 돌린다.
+- 차트에는 `role="img"`와 요약 `aria-label`을 주고, 같은 데이터를 표나 목록으로 보는 대체 보기를 둔다.
+- 200% 확대에서 글자·버튼·입력이 겹치지 않아야 한다. 확대를 막는 viewport 설정을 넣지 않는다.
+- 최소 지원 폭은 320px이다. 표·시간표 내부 스크롤을 빼고 페이지 전체 가로 넘침을 허용하지 않는다.
+- `prefers-reduced-motion`과 앱 동작 줄이기 설정을 존중한다.
 
-### Mobile interaction
+### iOS 14 fallbacks
 
-- 터치 타깃은 44×44px 이상을 기본으로 한다. 작은 보조 아이콘은 주변 버튼 영역을 넓혀 기준을 만족한다.
+iOS 최소 버전을 14로 유지하므로(D13) 다음 기능은 쓰지 않고 대체한다. 폴리필 의존성은 추가하지 않는다. 웹 모바일 브라우저에도 같은 대체를 쓴다.
+
+| 쓰지 않는 기능 | 대체 구현 | 쓰는 곳 |
+|---|---|---|
+| `100dvh` | `height: calc(var(--vh, 1vh) * 100)`. `--vh`는 `installViewportHeight()`가 `innerHeight`의 1%로 두고 `resize`에서 갱신. 보조 `min-height: -webkit-fill-available`. 지원하면 `@supports (height: 100dvh)`로 덮음 | 셸 높이, 시트·대화상자 최대 높이, 전체 화면 모달 |
+| `inert` | 뒤 배경 `aria-hidden="true"` + 포커스 가두기·처음 포커스·복귀(`useOverlayFocus.js`) | 시트, 대화상자, 모달, 오버레이 사이드 패널, 알림 팝오버 |
+| 컨테이너 쿼리(`@container`) | 창 크기 등급 미디어 쿼리(600·840·1200). 본문 폭 기준은 레일·사이드바를 더한 뷰포트 경계로 환산 | 목록·상세 2분할, 카드 열 수 |
+| `<dialog>` + `showModal()` | `div role="dialog"` + `aria-modal="true"` 컨테이너와 위 포커스 가두기. Esc·포커스 복귀 동작을 직접 구현 | `TbDialog`, `TbModal`, `TbBottomSheet` |
+| `:focus-visible` | `:focus` 규칙 + 마우스·터치 입력 때 JS가 `data-pointer` 표시를 달아 링을 끔 | 포커스 링 |
+
+지원 범위는 저장소 밖 정보라 기기·시뮬레이터로 확인한다(확인 불가).
+
+### Mobile and platform interaction
+
+- 터치 타깃은 `--hit-min`(web·iOS 44px, Android 48px) 이상, 이웃 타깃 사이 8px 이상이다.
 - hover만으로 주요 정보나 행동을 숨기지 않는다.
-- 모바일에서 중요한 작업은 고정 하단 버튼 또는 자연스러운 문서 흐름으로 제공하되, 키보드와 safe-area에 가려지지 않게 한다.
-- 입력 포커스 시 화면이 급격히 확대되거나 키보드에 가려지지 않도록 입력 크기와 스크롤 위치를 검증한다.
+- 하단 탭·시트·고정 버튼은 `env(safe-area-inset-*)`를 더한다. 키보드가 열리면 하단 탭을 숨긴다.
+- 입력 글자는 16px 이상으로 두어 포커스 때 화면이 확대되지 않게 한다.
+- 제안: Android 오늘 화면의 "지금부터 기록"은 Extended FAB(`TbFab`)으로 두고(구현 계획에 아직 없음), iOS·웹은 같은 행동을 오늘 화면 머리의 `TbButton record`로 둔다.
+- 플랫폼별 뒤로 가기·Safe Area·Dynamic Type·TalkBack/VoiceOver 규칙은 [플랫폼 설계 가이드](docs/ui-redesign/PLATFORM_DESIGN_GUIDE.md)를 따른다.
 
 ## 9. Agent Prompt Guide and Known Gaps
 
@@ -709,61 +978,78 @@ Plan과 Actual 차이는 점선/실선, 라벨, 패턴 및 수치로도 구분�
 
 아래 내용을 Claude/Codex 프롬프트에 포함한다.
 
-> 작업 전에 저장소 루트의 `DESIGN.md`를 처음부터 끝까지 읽고, 이번 작업에 영향을 주는 실제 화면·컴포넌트·라우터·테마 저장소·CSS 토큰을 확인한다. 이 문서는 목표 디자인 계약이며, 현재 코드에 이미 구현되었다고 가정하지 않는다. 기존 디자인 시스템과 프로젝트 구조를 재사용하고, 화면 레이아웃·정보 위계·브랜드 자산·반응형·접근성을 함께 검토한다. 새 색상이나 스타일을 임의로 만들지 말고 기존 semantic token을 사용한다. 변경 범위와 검증 결과를 근거와 함께 보고한다.
+> 작업 전에 저장소 루트의 `DESIGN.md`를 처음부터 끝까지 읽고, 이번 작업에 영향을 주는 실제 화면·컴포넌트·라우터·테마 저장소·CSS 토큰을 확인한다. 이 문서는 2026-12-18에 채택한 목표 디자인 계약이며, 현재 코드에 이미 구현되었다고 가정하지 않는다. 기본은 라이트이고 모드는 라이트·다크·고대비다. 신호색은 '지금'과 '기록'에만 쓴다. 공통 컴포넌트(`Tb*`)와 semantic token을 재사용하고, 새 색이나 스타일을 임의로 만들지 않는다. 변경 범위와 검증 결과를 근거와 함께 보고한다.
 
 ### Screen implementation prompt
 
 > Timebar Diary의 [화면명]을 구현/개선한다.
 >
+> - 목적지: [오늘 / 플래너 / 기록 / 돌아보기 / 더보기 중 하나]
 > - 사용자 목표: [사용자가 이 화면에서 완료할 작업]
 > - 핵심 행동: [가장 중요한 행동 1개]
 > - 주요 정보: [항상 보여야 할 정보]
 > - 보조 정보: [필요할 때만 보여줄 정보]
 > - 상태: 기본/로딩/빈 상태/오류/성공/비활성/선택 상태를 포함한다.
-> - 레이아웃: `DESIGN.md`의 앱 셸·페이지 구성·간격 규칙을 따른다. 같은 크기의 카드만 나열하지 않는다.
-> - 테마: 라이트+포레스트를 기본값으로 하고 다크·세피아·고대비 및 나머지 accent 프리셋에서 읽기와 대비가 유지되게 한다.
-> - 브랜드: 기존 Timebar Diary 로고와 아이콘 자산을 재사용한다. 자산이 없으면 신규 도형을 임의 확정하지 말고 디자인 제안으로 분리한다.
+> - 레이아웃: `DESIGN.md`의 창 크기 등급(600·840·1200)·셸·페이지 구성·간격 규칙을 따른다. 같은 크기의 카드만 나열하지 않는다.
+> - 테마: 라이트를 기본값으로 하고 다크·고대비에서도 읽기와 대비가 유지되게 한다. 신호색은 지금·기록 외에 쓰지 않는다.
+> - Plan/Actual: 점선 윤곽 + "계획", 잉크 채움 + "실제"로 구분한다. 색만으로 구분하지 않는다.
+> - 브랜드: 기존 Timebar Diary 로고와 아이콘 자산을 재사용한다.
 > - 반응형: 1440px, 1024px, 768px, 390px, 320px 및 200% 확대를 점검한다.
-> - 접근성: 키보드, focus-visible, accessible name, 색상 외 상태표시, reduced motion을 점검한다.
+> - 접근성: 키보드, focus-visible, accessible name, 색 외 상태 표시, reduced motion, iOS 14 대체를 점검한다.
 > - 구현 제한: 실제 저장·API·연동 상태를 확인하고, 연결되지 않은 기능을 완료된 것처럼 표시하지 않는다.
 > - 검증: 관련 테스트와 빌드를 실행하고, 결과 및 미실행 이유를 보고한다.
 
 ### Theme settings prompt
 
-> `환경설정 > 화면 테마` 화면을 만든다. 표면 테마(라이트/다크/세피아/고대비)와 색상 분위기(포레스트/잉크/플럼/클레이/모스)를 명확히 분리한다. 왼쪽/상단에는 선택 컨트롤, 오른쪽/하단에는 실제 앱 요소가 포함된 실시간 미리보기를 둔다. 각 테마 카드는 이름·짧은 분위기 설명·색상 칩·버튼/카드 축소 미리보기를 보여준다. 선택 상태는 체크와 테두리로도 표시한다. 미리보기와 저장된 테마를 구분하고, 적용/취소/기본값 복원 동작을 구현한다. 저장 성공을 확인하기 전 완료 문구를 표시하지 않는다. 작은 화면에서는 1열로 자연스럽게 쌓는다. 모든 색 조합의 텍스트·컨트롤 대비를 검증한다.
+> `환경설정 > 화면과 테마 > 테마 모드` 화면을 만든다. 모드는 라이트(기본)·다크·고대비 셋이고, "시스템 설정 따르기"는 따로 켜고 끈다. 색 분위기나 사용자 지정 색은 두지 않는다. 각 모드 카드는 이름·한 줄 설명·바탕/목록 행/주 버튼/Plan·Actual 축소 미리보기를 보이고, 선택은 체크와 테두리·라디오 의미로도 알린다. 미리보기와 저장된 값을 구분하고 적용/취소/기본값 복원(라이트)을 구현한다. 저장 성공을 확인하기 전 완료 문구를 보이지 않는다. 없어진 모드 저장값은 2장 읽기 규칙대로 옮기고 한 번 안내한다. 작은 화면에서는 1열로 쌓는다.
 
 ### Visual review checklist
 
 - [ ] 실제 프로젝트의 기존 로고·아이콘·컴포넌트·토큰을 먼저 확인했다.
 - [ ] 디자인 계약과 현재 코드의 차이를 구분했고, 구현되지 않은 기능을 완료된 것처럼 말하지 않았다.
 - [ ] 제목, 핵심 행동, 주요 콘텐츠, 보조 정보의 위계가 분명하다.
-- [ ] 같은 크기 카드의 기계적인 반복과 불필요한 장식이 없다.
-- [ ] 색상은 semantic tokens에서 가져오고 테마별 대비를 확인했다.
+- [ ] 신호색은 지금·기록에만, 한 화면에 면 하나만 썼다.
+- [ ] 색은 semantic token에서 가져오고 세 모드의 대비를 확인했다.
 - [ ] 선택, 포커스, 오류, 성공, 로딩, 빈 상태가 각각 구분된다.
-- [ ] Plan과 Actual을 색뿐 아니라 선·패턴·레이블로 구분했다.
+- [ ] Plan과 Actual을 색뿐 아니라 패턴·라벨로 구분했다.
 - [ ] 로고와 아이콘 스타일이 일관되고 타사 자산을 복제하지 않았다.
 - [ ] 320px, 390px, 768px, 1024px, 1440px 및 200% 확대에서 확인했다.
-- [ ] 키보드 접근성, 터치 타깃, reduced motion, accessible name을 점검했다.
+- [ ] 키보드 접근성, 터치 타깃, reduced motion, accessible name, iOS 14 대체를 점검했다.
 - [ ] 관련 테스트/빌드 결과와 남은 위험을 보고했다.
 
 ### Known gaps and implementation boundary
 
-- 이 문서는 디자인 목표 계약이다. `tokens.css`, `components.css`, `theme.js`, `colorTheme.mjs`, Vue 화면이 자동으로 바뀌는 것은 아니다.
-- 테마 설정 UI의 미리보기·적용·취소·사용자 지정 저장은 현재 API/스토어 동작을 확인한 뒤 구현해야 한다.
-- 로고 콘셉트는 기존 브랜드 파일 확인 전의 제안이다. 실제 자산 교체는 파일과 사용처 확인 후 별도 변경으로 처리한다.
-- 현재 코드의 실제 시각 결과는 이 업로드 문서만으로 검증할 수 없다. 구현 시 브라우저 캡처·반응형 점검·접근성 검사를 수행해야 한다.
-- 아래 파일 경로는 기존 문서에 기록된 경로다. 소스 변경 전 저장소에서 실제 존재 여부와 호출 관계를 확인한다.
+이 문서는 목표 계약이다. 2026-12-18 기준으로 현재 코드와 다음이 다르다(남은 차이).
+
+| 항목 | 계약 | 현재 코드 | 바꾸는 단계 |
+|---|---|---|---|
+| 앞머리 값, 2장 CSS 매핑 | `--c-*` 색, Pretendard 하나 | 현재 코드 값(이전 판) 그대로 | 2단계(T3), `tokens.css`와 같은 커밋 |
+| 테마 | 모드 3개 + 시스템 따르기 | `store/theme.js`·`colorTheme.mjs`의 표면 4종 × 강조색 5종 + 사용자 지정(이전 판) | 2단계(T3) |
+| 플래너 기본 보기 | 월간(한 번 이관) | 일간 | 2단계(T3) |
+| 셸·내비게이션 | 목적지 5개, 하단 탭·레일·사이드바 | LNB 48항목, 모바일 드로어 | 3단계 |
+| 공통 컴포넌트 | `frontend/src/design-system/components/Tb*` | 전역 클래스와 `components/*.vue` | 4단계 |
+| 모달 | `div role="dialog"` | `Modal.vue`의 `<dialog>` + `showModal()` | 4단계 |
+| 경계 | 600·840·1200 | 9종 최대폭 우선 | 3–5단계 |
+| 파비콘·앱 아이콘 | 잉크 심볼 | 녹색 타일 파비콘(이전 판) | 6단계 |
+
+- 앱 아이콘에 신호색을 쓸지, 토스트 "되돌리기" 5초가 화면 읽기 사용자에게 충분한지는 남은 결정이다.
+- 실제 렌더에서 1.5px 점선, Pretendard tnum 폭, 다크 대비 체감, 강제 색 모드, iOS 14 대체 동작은 확인 불가다(구현 후 실기기 확인).
+- `/events/dday`를 `/dday` 보기 전환으로 합치는 정보구조 제안은 남은 일이다(지금은 메뉴에서만 뺌).
+- `.omd/system` 그래프는 이전 형식에 묶여 있어 권위가 아니다. 이번 재작성에서 다시 만들지 않았다.
 
 ### Related source locations
 
 | 파일 | 책임 |
 |---|---|
-| `frontend/src/design-system/tokens.css` | 디자인 토큰 |
+| `frontend/src/design-system/tokens.css` | 디자인 토큰(단일 원천) |
 | `frontend/src/design-system/components.css` | 공통 컴포넌트 스타일 |
-| `frontend/src/utils/colorTheme.mjs` | 테마 색상·대비 계산 |
-| `frontend/src/store/theme.js` | 테마 프리셋과 선택 상태 |
-| `frontend/src/router/index.js` | 화면 라우팅과 영역 구조 |
-| `frontend/tests/color-theme.test.mjs` | 색상 테마 관련 회귀 테스트 |
+| `frontend/src/design-system/components/` | `Tb*` 공통 컴포넌트(4단계에서 생김) |
+| `frontend/src/composables/useOverlayFocus.js` | 겹쳐 뜨는 화면의 포커스 가두기·복귀 |
+| `frontend/src/store/theme.js` | 테마 모드와 선택 상태 |
+| `frontend/src/utils/colorTheme.mjs` | 대비 계산(`contrast()`) |
+| `frontend/src/router/index.js` | 화면 라우팅 |
+| `frontend/src/features/start/personas.mjs` | 숨김 여부 원본(`MENU_STATUS`) |
+| `frontend/src/features/i18n/dictionary.mjs` | UI 문구 사전(`tr()`) |
 | `frontend/tests/design-tokens.test.mjs` | 토큰과 문서 정합성 테스트 |
 | `frontend/scripts/dev/overflow-sweep.html` | 화면 가로 넘침 점검 |
 
@@ -773,13 +1059,15 @@ Plan과 Actual 차이는 점선/실선, 라벨, 패턴 및 수치로도 구분�
 |---|---|
 | 2026-11-20 | getdesign.md의 토큰+근거 구조를 반영해 문서를 재구성하고, 브랜드·레이아웃·테마 설정·접근성·에이전트 프롬프트 기준을 명확히 함 |
 | 2026-11-20 | UI 리뉴얼 적용분 기록: 콘텐츠 색 토큰, 헤더 대표 행동 자리(PageActions), 선 아이콘 세트, 목록 좁은 화면 쌓기, tertiary·switch 호환 클래스 |
-| 2026-11-21 | 정보 구조에 커리어·업무·프로젝트 영역 추가(docs/design 03 §2). 커리어 화면은 기존 토큰·공통 클래스만 사용하며 새 색·모서리·그림자를 추가하지 않음 |
-| 2026-11-23 | 전체 UI 점검 반영: LNB 밀도(36px·묶음 점진적 공개), 헤더 '새 글 작성' 아이콘화, 표 행 48px·숫자 열 오른쪽 정렬, 모노 스택의 한글 폴백, 지출 중립색, 이모지·기호 아이콘을 선 아이콘으로, 굵기 상한 600, 셸 밖 화면의 대화 버튼 제거. 토큰 `--color-divider`·`--color-text-disabled`·`--row-height`·`--nav-item-height`·`--motion-base`·`--ease-standard` 추가 |
-| 2026-11-28 | 하루 모드(J/P/B) 제거: 사이드바 모드 고르기·온보딩 모드 단계·설정의 모드 탭을 뺐다. 글양식·홈 위젯·통계 포틀릿은 예전 '균형' 값 한 가지로 시작한다(docs/design 12 DEC-01) |
-| 2026-11-29 | 사용자 유형별 첫 화면: 사이드바 '내 메뉴'·'모든 메뉴'(펼침 상태를 알리는 버튼)·'준비 중'/'연결 전' 글자, 유형 고르기 라디오 카드(`PersonaPicker`). 새 토큰 없음(docs/design 12 DEC-53~57) |
+| 2026-11-21 | 정보 구조에 커리어·업무·프로젝트 영역 추가(docs/design 03 §2) |
+| 2026-11-23 | 전체 UI 점검 반영: LNB 밀도, 헤더 '새 글 작성' 아이콘화, 표 행 48px·숫자 열 오른쪽 정렬, 지출 중립색, 선 아이콘, 굵기 상한 600, 셸 밖 화면의 대화 버튼 제거 |
+| 2026-11-28 | 하루 모드(J/P/B) 제거(docs/design 12 DEC-01) |
+| 2026-11-29 | 사용자 유형별 첫 화면: 사이드바 '내 메뉴'·'모든 메뉴', 유형 고르기 라디오 카드(docs/design 12 DEC-53~57) |
+| 2026-12-18 | Critical 선수정 C2: 좁은 화면에서도 검색 버튼을 남김 |
+| 2026-12-18 | UI 개편 계약으로 본문을 다시 씀(D1–D16): "정밀한 계기판", 모드 3개(라이트·다크·고대비) + 시스템 따르기, 신호색 하나(지금·기록), Pretendard + 탭형 숫자, 목적지 5개와 창 크기 등급 600·840·1200, `Tb*` 컴포넌트, `div role="dialog"`, 그림자 2개와 z 단계. 앞머리 값은 2단계에서 바꿈 |
 
 ### Reference
 
 - [getdesign.md](https://getdesign.md/) — 에이전트가 읽을 색상·타이포그래피·레이아웃·컴포넌트 디자인 계약의 구조 참고.
 - [What is DESIGN.md?](https://getdesign.md/what-is-design-md) — YAML 토큰, 컴포넌트 참조, Overview 및 Known Gaps 구성 참고.
-- [Claude DESIGN.md example](https://getdesign.md/claude/design-md) — 따뜻한 뉴트럴 표면과 에디토리얼 위계 참고. Anthropic의 로고·고유 색상·자산은 복제하지 않음.
+- UI 개편 설계 문서: [docs/ui-redesign](docs/ui-redesign/REDESIGN_PLAN.md).

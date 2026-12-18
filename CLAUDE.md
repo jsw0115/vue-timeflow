@@ -23,7 +23,7 @@ Claude가 이 저장소에서 작업할 때 참조하는 프로젝트 메모리�
 - Start with the user's task, information hierarchy, primary action, and required states. Then choose layout, spacing, typography, and color.
 - Prefer clear alignment, restrained whitespace, purposeful grouping, and one primary visual focus. Do not fill empty space with generic cards, gradients, decorative blobs, or oversized hero sections.
 - Keep Timebar Diary's identity distinct. Reuse existing logo assets when present; never reproduce the Anthropic/Claude mark or another vendor's wordmark.
-- Use the Forest theme as the default. Keep surface mode (Light/Dark/Sepia/High Contrast) independent from accent mood (Forest/Ink/Plum/Clay/Moss).
+- 기본은 라이트. 모드는 Light/Dark/High Contrast + 시스템 따르기. 신호색은 '지금'과 '기록'에만 쓴다.
 - Use semantic design tokens. Do not introduce component-level arbitrary hex colors, radii, shadows, typography, or spacing.
 - For theme settings, include meaningful option previews, explicit selected state, live preview, apply/cancel/reset behavior, accessible contrast feedback, and persistence that matches the real account settings architecture.
 - For Plan and Actual, use shape/pattern/labels as well as color. Do not communicate completion or failure through color alone.
@@ -97,7 +97,7 @@ python scripts/docs/verify_documentation.py
 
 ## 6. 주의할 기존 문서 상태
 
-- DESIGN.md는 2026-11-18에 9장 형식(Visual Theme ~ Agent Prompt Guide)으로 다시 썼고, 하단에 섞여 있던 ezConference Master를 제거했다. `.omd/system` 그래프의 해시는 이전 7장 형식에 묶여 있어 지금은 DESIGN.md가 독립 계약으로 쓰인다. 목표 값과 코드 값의 차이는 DESIGN.md 부록 B를 본다.
+- DESIGN.md는 2026-11-18에 9장 형식(Visual Theme ~ Agent Prompt Guide)으로 다시 썼고, 하단에 섞여 있던 ezConference Master를 제거했다. `.omd/system` 그래프의 해시는 이전 7장 형식에 묶여 있어 지금은 DESIGN.md가 독립 계약으로 쓰인다. 목표 값과 코드 값의 차이는 DESIGN.md 부록 B를 본다. 2026-12-18 UI 개편 계약으로 본문을 다시 썼다(모드 3개, 신호색, 목적지 5개). 앞머리 값은 2단계에서 바뀐다.
 - 루트 SECURITY.md는 2026-12-12에 Timebar Diary 내용(지원 버전 0.1.x, GitHub 비공개 보안 신고)으로 바꿨다. 이전 Artibot 내용은 쓰지 않는다.
 - `.omd/preferences.md`에 pending 항목이 쌓여 있다. 팔레트 밖 색·radius를 새로 쓰지 말고, 정리는 `/omd-learn`으로 한다.
 

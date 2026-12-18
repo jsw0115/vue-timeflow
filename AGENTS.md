@@ -35,7 +35,7 @@ Repository-wide instructions for coding agents. Keep this file concise; detailed
 - `DESIGN.md` is the design source of truth; source code remains the implementation truth. When they differ, inspect the code, report the mismatch, and update the contract/tests only as part of an intentional change.
 - Reuse existing design tokens, components, icon libraries, routing, state management, and API patterns. Do not add raw hex values or one-off spacing/radius/shadow values to components.
 - Do not copy Claude/Anthropic or another vendor's logo, proprietary assets, or exact brand identity. References describe design patterns, not permission to reuse their assets.
-- Keep theme modes, accent presets, semantic status colors, and user-selected category colors separate.
+- Keep theme modes, the single signal color, semantic status colors, and user-selected category colors separate.
 - Verify default, hover, focus-visible, pressed, selected, disabled, loading, error, success, and empty states as applicable.
 - Do not claim that local mock data, browser storage, or a demo interaction is server-persisted or integrated unless the source confirms it.
 - Check responsive layouts and keyboard/accessibility behavior for UI changes. Preserve reduced-motion preferences and meaningful accessible names.
