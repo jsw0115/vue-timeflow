@@ -38,6 +38,8 @@ import { clockText } from './features/recording/timer.mjs'
 import { formatMinutes } from './features/stats/statsClient.mjs'
 import TbBottomSheet from './design-system/components/TbBottomSheet.vue'
 import TbButton from './design-system/components/TbButton.vue'
+import TbRecordingBar from './design-system/components/TbRecordingBar.vue'
+import { tbConfirm } from './design-system/components/tbConfirm.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -120,20 +122,29 @@ function openComposer() {
 }
 
 // 기록 중 표시(IA 3-5). 상태는 useRecording 한 벌이고, 서버 기록만 있다(로그아웃이면 없음). 막대·칩은 AppNav·AppHeader가 그린다
-const { active: recording, pending: recordingPending, error: recordingError, elapsed: recordingTime, toggle: toggleRecording } = useRecording()
+const { active: recording, pending: recordingPending, error: recordingError, elapsed: recordingTime, finish: finishRecording, retry: retryRecording } = useRecording()
 const recordingElapsed = computed(() => (recording.value ? clockText(recordingTime.value) : ''))
-// 공용 알림 영역: 막대·칩·R로 끝낸 결과만 한 번 알린다. 경과 시간은 알리지 않는다(시작은 시작한 화면이 알린다)
-const recordingAnnounce = ref('')
-const recordingStopError = ref('')
+// 공용 알림 영역: 막대·칩·R로 끝낸 결과만 한 번 알린다. 경과 시간은 알리지 않는다(시작은 시작한 화면이 알린다).
+// 알림·실패 문구는 그 계정 것만 보인다. 계정이 바뀌면 이전 계정의 기록 제목·오류가 다시 나오지 않는다
+const recordingNotice = ref({ owner: null, announce: '', error: '' })
+const recordingAnnounce = computed(() => (recordingNotice.value.owner === session.userId ? recordingNotice.value.announce : ''))
+const recordingStopError = computed(() => (recordingNotice.value.owner === session.userId ? recordingNotice.value.error : ''))
+const clearRecordingError = () => { recordingNotice.value = { ...recordingNotice.value, error: '' } }
 async function stopRecording() {
-  recordingAnnounce.value = ''
-  const result = await toggleRecording()
-  recordingStopError.value = result ? '' : recordingError.value
-  if (result?.state !== 'COMPLETED') return
-  recordingAnnounce.value = tr('{title} {time}을(를) 실제 기록으로 저장했어요.', { title: result.title, time: formatMinutes(Math.floor(recordingSeconds(result) / 60), tr) })
+  const owner = session.userId
+  recordingNotice.value = { owner, announce: '', error: '' }
+  // 멈추는 길에서는 새 기록을 시작하지 않는다(toggle은 기록이 없으면 시작한다). 보관된 종료 요청이 있으면 그것을 다시 보낸다
+  const result = recordingPending.value?.kind === 'finish' ? await retryRecording() : recording.value ? await finishRecording() : null
+  if (!result) { recordingNotice.value = { owner, announce: '', error: recordingError.value }; return }
+  if (result.state !== 'COMPLETED') return
+  recordingNotice.value = { owner, announce: tr('{title} {time}을(를) 실제 기록으로 저장했어요.', { title: result.title, time: formatMinutes(Math.floor(recordingSeconds(result) / 60), tr) }), error: '' }
   // 누른 종료 버튼이 막대와 함께 사라졌으면 본문으로 포커스를 옮긴다
   await nextTick()
   if (document.activeElement === document.body) document.getElementById('main-content')?.focus()
+}
+// R은 막대의 종료 버튼과 달리 실수로 누를 수 있어 먼저 묻는다(되돌리기 API가 없다). 취소하면 아무것도 바뀌지 않는다
+async function confirmStopRecording() {
+  if (await tbConfirm({ title: tr('기록을 멈출까요?'), confirmLabel: tr('기록 종료') })) await stopRecording()
 }
 // 로그아웃이면 기록은 서버 전용이라 로그인 안내 시트를 연다(IA 3-5, F4). 로그인 화면으로 가면 닫는다(로그인 뒤 다시 열리지 않게)
 const loginSheet = ref(false)
@@ -149,7 +160,7 @@ function onShortcut(e) {
     case 'record':
       // 기록 중(또는 보관된 종료 요청)이면 끝낸다. 아니면 오늘 화면의 기록 입력으로 간다(?record=1은 T6 오늘 화면이 읽는다)
       if (!session.userId) loginSheet.value = true
-      else if (recording.value || recordingPending.value?.kind === 'finish') stopRecording()
+      else if (recording.value || recordingPending.value?.kind === 'finish') confirmStopRecording()
       else router.push({ path: '/', query: { record: '1' } })
       break
     case 'search':
@@ -186,13 +197,15 @@ onBeforeUnmount(() => {
     <a class="skip-link" href="#main-content" :lang="locale" @click.prevent="skipToMain">{{ t('skipToContent') }}</a>
     <AppNav :recording="recording" :elapsed="recordingElapsed" @stop-recording="stopRecording" />
     <main id="main-content" tabindex="-1" :class="{ 'chat-shell': isChat }">
+      <!-- 채팅 화면은 헤더가 없어 600 이상에서 기록 칩을 본문 맨 위에 둔다(600 미만은 탭 바 위 막대) -->
+      <TbRecordingBar v-if="isChat" class="chat-recording" :recording="recording" :elapsed="recordingElapsed" placement="chip" @stop="stopRecording" />
       <AppHeader v-if="!isChat" :page-name="pageName" :page-group="pageGroupText" :page-desc="pageDesc" :heading-lang="headingLang" :has-page-actions="pageActionCount > 0" :recording="recording" :elapsed="recordingElapsed" @open-search="showSearch = true" @open-create="openComposer" @stop-recording="stopRecording" />
       <!-- 서버가 세션을 끝냈으면(정지·강제 로그아웃·만료) 조용히 로그아웃하지 않고 알린다(BUG-015) -->
       <p v-if="sessionNotice.ended && !session.userId" class="callout session-ended" role="alert" :lang="locale">{{ t('sessionEnded') }} <router-link to="/auth/login" class="inline-link">{{ t('signIn') }}</router-link> <button type="button" class="button-text" @click="sessionNotice.ended = false">{{ t('close') }}</button></p>
       <NoticeBanner v-if="!isChat" />
       <p v-if="themeMigrationNotice" class="callout" role="status" :lang="locale">{{ t('themeMigrated') }} <button type="button" class="button-text" @click="dismissThemeMigrationNotice">{{ t('close') }}</button></p>
       <p v-if="storageWarning" class="callout" role="alert">{{ storageWarning }}</p>
-      <p v-if="recordingStopError" class="callout" role="alert">{{ tr(recordingStopError) }} <button type="button" class="button-text" @click="recordingStopError = ''">{{ tr('닫기') }}</button></p>
+      <p v-if="recordingStopError" class="callout" role="alert">{{ tr(recordingStopError) }} <button type="button" class="button-text" @click="clearRecordingError">{{ tr('닫기') }}</button></p>
       <OutboxPanel />
       <PlannerViewSettings v-if="['/planner/daily', '/planner/weekly', '/planner/monthly', '/planner/yearly'].includes(route.path)" />
       <!-- 메뉴에서 숨긴 화면(D6·D10)을 주소로 열면 화면은 그대로 열고 위에 안내를 둔다 -->

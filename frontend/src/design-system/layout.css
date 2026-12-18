@@ -65,6 +65,8 @@
    600 이상은 막대 대신 헤더 칩이다 ---------- */
 .app-shell > .tb-recording[data-placement="bar"] { order: 1; flex: none; min-height: var(--tabbar-h); }
 .app-shell .tb-recording[data-placement="chip"] { display: none; }
+/* 채팅 화면(헤더 없음)의 칩은 본문 맨 위 왼쪽에 내용 폭으로 둔다 */
+.app-shell .chat-recording { align-self: flex-start; margin-bottom: var(--sp-12); }
 
 /* ---------- 레일(medium·expanded)과 사이드바(large)는 compact에서 숨긴다. 같은 목적지가 하단 탭에 있다 ---------- */
 .app-rail { display: none; }

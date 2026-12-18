@@ -21,7 +21,7 @@ const label = computed(() => (props.recording?.state === 'PAUSED' ? tr('일시�
     <span class="tb-recording-state">{{ label }}</span>
     <span class="tb-recording-title">{{ recording.title }}</span>
     <span class="num">{{ elapsed }}</span>
-    <TbButton variant="record" :size="placement === 'chip' ? 'dense' : 'md'" class="tb-recording-stop" @click="emit('stop')"><span class="tb-recording-square" aria-hidden="true"></span>{{ tr('기록 종료') }}</TbButton>
+    <TbButton variant="secondary" :size="placement === 'chip' ? 'dense' : 'md'" class="tb-recording-stop" @click="emit('stop')"><span class="tb-recording-square" aria-hidden="true"></span>{{ tr('기록 종료') }}</TbButton>
   </section>
 </template>
 

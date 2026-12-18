@@ -7,11 +7,11 @@ import { createRecordingClient, recordingSeconds } from './recordingClient.mjs'
 
 let store = null, users = 0
 
-/** 쓰는 화면 수를 센다. 1초 타이머는 쓰는 곳이 있을 때만 돌고, 마지막이 사라지면 멈춘다. */
+/** 쓰는 화면 수를 센다. 화면이 들어올 때마다 서버 상태를 다시 읽고, 1초 타이머는 쓰는 곳이 있고 기록 중일 때만 돈다. */
 export function useRecording() {
   const shared = store ??= effectScope(true).run(createState)
   let joined = false
-  const join = () => { joined = true; if (users++ === 0) shared.acquire() }
+  const join = () => { joined = true; users += 1; shared.acquire() }
   // 컴포넌트는 마운트한 뒤에 센다. 서버 렌더(SSR)는 마운트·해제가 없어 타이머가 남지 않는다
   if (getCurrentInstance()) onMounted(join)
   else join()
@@ -24,6 +24,14 @@ function createState() {
   const active = ref(null), records = ref([]), pending = ref(null), error = ref(''), busy = ref(false), loaded = ref(false), saved = ref(null)
   const now = ref(Date.now()), offset = ref(0)
   let client, generation = 0, ticker = null
+  const tick = () => { now.value = Date.now() }
+  /** 1초 타이머: 쓰는 화면이 있고 진행 중 기록이 있을 때만 돈다(로그아웃·기록 없음이면 멈춰 있다). */
+  function syncTicker() {
+    const want = users > 0 && !!active.value
+    if (want && !ticker) { tick(); ticker = setInterval(tick, 1000) }
+    else if (!want && ticker) { clearInterval(ticker); ticker = null }
+  }
+  watch(() => !!active.value, syncTicker, { flush: 'sync' })
   function readPending() { pending.value = client?.pending() || null }
   /** 진행 중 기록과 기록 목록을 서버에서 다시 읽는다. 오류 문구는 부른 쪽이 정한다. */
   async function load(current, expected) {
@@ -45,6 +53,10 @@ function createState() {
     if (!client) error.value = '실제 기록을 저장하려면 먼저 로그인해주세요.'
     else if (users > 0) refresh()
   }, { immediate: true })
+  // 다른 기기·탭에서 바뀐 기록을 화면으로 돌아왔을 때 다시 읽는다
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && users > 0 && client && !busy.value) { tick(); refresh() }
+  })
   /**
    * 명령 하나를 보내고 결과로 화면 상태를 바꾼다. 결과가 { cancelled }면 기록을 지운다.
    * 다른 곳에서 상태가 바뀌어 409·404면 서버 상태를 다시 읽고 오류 문구는 남긴다.
@@ -91,21 +103,27 @@ function createState() {
   const cancel = () => run(async current => { const id = active.value.id; await current.cancel(active.value); return { cancelled: true, id } })
   const serverNow = computed(() => now.value + offset.value)
   const elapsed = computed(() => recordingSeconds(active.value, pending.value?.kind === 'finish' ? Date.parse(pending.value.body.endedAt) : serverNow.value))
-  /** 처음 쓰기 시작할 때: 타이머를 다시 돌리고, 불러온 상태가 없을 때만 서버에서 읽는다(recover는 계정마다 한 번). */
+  /**
+   * 화면이 들어올 때: 서버 상태를 다시 읽는다(다른 기기에서 끝낸 기록·실패한 첫 불러오기). 읽는 중이면 그 응답을 쓴다.
+   * 앞 화면의 저장 안내는 지운다. recover·목록 읽기는 몇 번 불러도 서버를 바꾸지 않는다.
+   */
   function acquire() {
-    now.value = Date.now()
-    ticker = setInterval(() => { now.value = Date.now() }, 1000)
-    if (client && !loaded.value) refresh()
+    tick(); saved.value = null; syncTicker()
+    if (client && !busy.value) refresh()
   }
-  /** 마지막 화면이 사라질 때: 타이머를 멈추고 진행 중 응답은 버린다. 버린 응답이 있으면 다음에 다시 읽게 한다. */
+  /** 마지막 화면이 사라질 때: 타이머를 멈추고 진행 중 응답은 버린다(다음에 들어오면 다시 읽는다). */
   function release() {
-    clearInterval(ticker); ticker = null; generation += 1
-    if (busy.value) { busy.value = false; loaded.value = false }
+    syncTicker(); generation += 1; busy.value = false
   }
-  /** 다른 곳(startRecordingFrom)이 서버에서 받은 진행 중 기록을 같은 계정이면 들인다. */
+  /**
+   * 다른 곳(startRecordingFrom)이 서버에서 받은 진행 중 기록을 같은 계정이면 들인다.
+   * 그보다 먼저 보낸 읽기 응답(기록 없음)이 덮어쓰지 않게 generation을 올리고 다시 읽는다.
+   */
   function adopt(owner, row) {
     if (owner !== session.userId || !row) return
+    generation += 1; busy.value = false
     active.value = row; records.value = [row, ...records.value.filter(item => item.id !== row.id)]
+    if (client) refresh()
   }
   const api = { active, records, pending, error, busy, loaded, saved, elapsed, serverNow, refresh, toggle, startTimer, pause, resume, finish, retry, cancel }
   return { api, acquire, release, adopt }
