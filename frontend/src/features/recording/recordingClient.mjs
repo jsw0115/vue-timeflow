@@ -1,5 +1,6 @@
 // 계정별 미완료 기록 명령을 보존하고 동일 식별자로 서버에 재전송한다. 집중 타이머의 일시정지·재개·취소도 보낸다(PR-09).
-export function createRecordingClient({ request, storage, owner, uuid = () => crypto.randomUUID(), now = () => Date.now() }) {
+import { uuid as randomId } from '../../utils/uuid.mjs'
+export function createRecordingClient({ request, storage, owner, uuid = randomId, now = () => Date.now() }) {
   const key = `timebar.recording.pending.v1.${owner}`
   const pending = () => {
     const raw = storage.getItem(key)

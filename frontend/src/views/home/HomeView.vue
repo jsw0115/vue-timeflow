@@ -214,7 +214,7 @@ function onDrop(id) {
             <div v-if="dashboardState.editing" class="widget-editbar">
               <span class="widget-editbar-name">{{ tr(WIDGET_CATALOG[w.id]?.title) }}</span>
               <button class="review" :disabled="visibleWidgets[0]?.id === w.id" :aria-label="tr('{name} 앞으로 이동', { name: tr(WIDGET_CATALOG[w.id]?.title) })" @click="shiftWidget(w.id, -1)">{{ tr('앞으로') }}</button>
-              <button class="review" :disabled="visibleWidgets.at(-1)?.id === w.id" :aria-label="tr('{name} 뒤로 이동', { name: tr(WIDGET_CATALOG[w.id]?.title) })" @click="shiftWidget(w.id, 1)">{{ tr('뒤로') }}</button>
+              <button class="review" :disabled="visibleWidgets[visibleWidgets.length - 1]?.id === w.id" :aria-label="tr('{name} 뒤로 이동', { name: tr(WIDGET_CATALOG[w.id]?.title) })" @click="shiftWidget(w.id, 1)">{{ tr('뒤로') }}</button>
               <TbIconButton icon="grid" :label="tr('크기 변경')" :title="tr('크기 변경')" @click="cycleSize(w.id)" />
               <TbIconButton icon="close" :label="tr('숨기기')" :title="tr('숨기기')" @click="toggleVisible(w.id)" />
             </div>

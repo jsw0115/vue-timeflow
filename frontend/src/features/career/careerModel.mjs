@@ -208,7 +208,7 @@ export function calendarMonth(applications, yearMonth) {
   for (let index = 0; index < cells; index += 1) {
     const date = iso(first + (index - startOffset) * DAY)
     if (index % 7 === 0) weeks.push([])
-    weeks.at(-1).push({ date, day: +date.slice(8, 10), inMonth: date.slice(0, 7) === yearMonth, items: byDate.get(date) ?? [] })
+    weeks[weeks.length - 1].push({ date, day: +date.slice(8, 10), inMonth: date.slice(0, 7) === yearMonth, items: byDate.get(date) ?? [] })
   }
   return weeks
 }

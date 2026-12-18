@@ -1,4 +1,8 @@
 // The preview is tab-local sample data. It never reads or writes the server.
+import { uuid } from '../../../utils/uuid.mjs'
+
+// 탭 안 시연 데이터를 넘길 때 복사한다(structuredClone은 iOS 14에 없다, D13). 값은 JSON으로 나타낼 수 있는 것뿐이다
+const plain = (value) => JSON.parse(JSON.stringify(value))
 export function createDemoChatApi(now = new Date()) {
   const me = 'preview-jisoo'
   const people = [
@@ -16,7 +20,7 @@ export function createDemoChatApi(now = new Date()) {
   function fail(message) { const error = new Error(message); error.status = 400; throw error }
   function findRoom(id) { return rooms.find(room => room.id === id && !room.left) || fail('대화를 찾지 못했어요.') }
   function tagsOf(body) { return [...new Set([...body.normalize('NFKC').matchAll(/(?:^|\s)#([\p{L}\p{N}_-]{1,32})(?![\p{L}\p{N}_-])/gu)].map(match => match[1].toLowerCase()))] }
-  function append(roomId, senderId, body, mentionUserIds = [], offset = 0, clientMessageId = crypto.randomUUID()) {
+  function append(roomId, senderId, body, mentionUserIds = [], offset = 0, clientMessageId = uuid()) {
     const item = { id: `preview-message-${String(messages.length + 1).padStart(6, '0')}`, roomId, sequence: String(messages.filter(row => row.roomId === roomId).length + 1), senderId, senderName: people.find(p => p.id === senderId).nickname, clientMessageId, body, createdAt: stamp(offset), tags: tagsOf(body), mentionUserIds }
     messages.push(item); return item
   }
@@ -26,12 +30,12 @@ export function createDemoChatApi(now = new Date()) {
   append('preview-group', me, '@서연 함께 읽을 책을 골라볼게요. #회고', [people[1].id])
   function view(room) {
     const items = messages.filter(item => item.roomId === room.id)
-    return { ...room, members: room.ids.map(userId => ({ userId, nickname: people.find(p => p.id === userId).nickname, lastReadSequence: reads[`${room.id}:${userId}`] || '0' })), lastSequence: items.at(-1)?.sequence || '0', lastMessage: items.at(-1) || null, unreadCount: items.filter(item => item.senderId !== me && BigInt(item.sequence) > BigInt(reads[`${room.id}:${me}`] || '0')).length }
+    return { ...room, members: room.ids.map(userId => ({ userId, nickname: people.find(p => p.id === userId).nickname, lastReadSequence: reads[`${room.id}:${userId}`] || '0' })), lastSequence: items[items.length - 1]?.sequence || '0', lastMessage: items[items.length - 1] || null, unreadCount: items.filter(item => item.senderId !== me && BigInt(item.sequence) > BigInt(reads[`${room.id}:${me}`] || '0')).length }
   }
   function page(items, limit = 50, cursor = item => item.id) {
     const size = Math.max(1, Math.min(Number(limit) || 50, 100)), hasNext = items.length > size
     const selected = items.slice(0, size)
-    return structuredClone({ items: selected, hasNext, nextCursor: hasNext ? cursor(selected.at(-1)) : null })
+    return plain({ items: selected, hasNext, nextCursor: hasNext ? cursor(selected[selected.length - 1]) : null })
   }
   function accessible(item) { return rooms.some(room => room.id === item.roomId && !room.left) }
   function inbox(items, query) {
@@ -39,13 +43,13 @@ export function createDemoChatApi(now = new Date()) {
   }
   return {
     rooms: () => page(rooms.filter(room => !room.left).map(view)),
-    room: id => structuredClone(view(findRoom(id))),
-    person: email => structuredClone(people.find(p => p.id !== me && p.email === email.toLowerCase()) || fail('미리보기에서는 seoyeon@example.test 또는 minjun@example.test로 찾아보세요.')),
+    room: id => plain(view(findRoom(id))),
+    person: email => plain(people.find(p => p.id !== me && p.email === email.toLowerCase()) || fail('미리보기에서는 seoyeon@example.test 또는 minjun@example.test로 찾아보세요.')),
     create: data => {
       if (!data.memberIds?.length || data.memberIds.some(id => !people.some(p => p.id === id))) fail('미리보기 참여자를 선택해주세요.')
       const existing = data.kind === 'DM' && rooms.find(room => !room.left && room.kind === 'DM' && room.ids.includes(data.memberIds[0]))
       if (existing) return view(existing)
-      const room = { id: `preview-${crypto.randomUUID()}`, kind: data.kind, name: data.name || people.find(p => p.id === data.memberIds[0]).nickname, ids: [me, ...data.memberIds], ownerId: me, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
+      const room = { id: `preview-${uuid()}`, kind: data.kind, name: data.name || people.find(p => p.id === data.memberIds[0]).nickname, ids: [me, ...data.memberIds], ownerId: me, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
       rooms.unshift(room); return view(room)
     },
     messages: (id, query = {}) => {
@@ -61,10 +65,10 @@ export function createDemoChatApi(now = new Date()) {
       if (!data.body?.trim() || data.body.length > 4000) fail('메시지를 1~4,000자로 입력해주세요.')
       if ((data.mentionUserIds || []).some(user => !room.ids.includes(user) || user === me)) fail('참여자를 확인해주세요.')
       const old = messages.find(item => item.roomId === id && item.senderId === me && item.clientMessageId === data.clientMessageId)
-      if (old) return structuredClone(old)
+      if (old) return plain(old)
       const item = append(id, me, data.body.trim(), data.mentionUserIds, 0, data.clientMessageId)
       item.createdAt = new Date().toISOString(); room.updatedAt = item.createdAt
-      return structuredClone(item)
+      return plain(item)
     },
     read: (id, sequence) => {
       findRoom(id)

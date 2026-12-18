@@ -117,8 +117,8 @@ async function apply() {
 
       <div class="live-col">
         <p class="preview-state" role="status">{{ dirty ? tr('아직 저장되지 않은 테마를 미리 보고 있어요.') : tr('지금 적용 중인 테마예요.') }}</p>
-        <!-- 실제 앱 요소로 만든 미리보기. 눌리지 않도록 inert로 둔다. -->
-        <div ref="previewEl" class="live-preview" :data-theme="previewTheme" inert>
+        <!-- 실제 앱 요소로 만든 미리보기(포커스 요소 없음). inert를 모르는 iOS 14(D13)에서도 화면 읽기가 실제 화면 글자로 읽지 않게 aria-hidden을 함께 둔다 -->
+        <div ref="previewEl" class="live-preview" :data-theme="previewTheme" inert aria-hidden="true">
           <div class="pv-shell">
             <div class="pv-side">
               <span class="pv-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5v15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><path d="M9 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="2.2 2.2" /><path d="M9 16h6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><circle cx="18" cy="16" r="2" fill="currentColor" /></svg>Timebar</span>

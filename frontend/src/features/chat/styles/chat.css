@@ -1,5 +1,5 @@
 .chat-workspace { max-width: 1180px; margin: 0 auto; color: var(--color-foreground); }
-.chat-shell { padding: 32px 48px; height: 100dvh; display: flex; flex-direction: column; }
+.chat-shell { padding: 32px 48px; height: calc(var(--vh, 1vh) * 100); height: 100dvh; display: flex; flex-direction: column; }
 .chat-shell .chat-workspace { width: 100%; }
 .chat-workspace-live { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .chat-mobile-menu { display: none; }
@@ -24,7 +24,7 @@
 /* 대화의 주 행동은 앱 주 버튼과 같다: accent 채움, 10px 모서리(DESIGN.md 4장 Buttons) */
 .chat-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--color-accent); color: var(--color-on-accent); border: 1px solid transparent; border-radius: var(--radius-md); padding: 11px 19px; font-size: var(--type-control-size); font-weight: 600; white-space: nowrap; text-decoration: none; transition: background-color var(--motion-fast); }
 .chat-primary:hover { background: var(--color-accent-hover); }
-.chat-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); height: min(740px, calc(100dvh - 220px)); min-height: 460px; border: 1px solid var(--color-hairline); border-radius: 16px; overflow: hidden; background: var(--color-card); box-shadow: var(--shadow-card, 0 2px 4px #0000000a); }
+.chat-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); height: min(740px, calc(var(--vh, 1vh) * 100 - 220px)); height: min(740px, calc(100dvh - 220px)); min-height: 460px; border: 1px solid var(--color-hairline); border-radius: 16px; overflow: hidden; background: var(--color-card); box-shadow: var(--shadow-card, 0 2px 4px #0000000a); }
 .chat-sidebar { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--color-hairline); }
 .chat-sidebar-title { display: flex; gap: 8px; align-items: center; padding: 24px 20px 16px; }
 .chat-sidebar-title h2 { font-size: 1.125rem; margin: 0; }.chat-sidebar-title>small { margin-left: auto; color: var(--color-muted); }
@@ -61,7 +61,7 @@
   .chat-workspace.in-conversation .chat-page-head { display: none; }
   .chat-workspace .chat-nav { gap: 20px; margin-bottom: 12px; }
   .chat-page-head { align-items: flex-start; margin-bottom: 20px; }.chat-page-head :is(h1, .chat-title) { font-size: 1.75rem; }.chat-page-head p:last-child { max-width: 210px; font-size: 0.75rem; }.chat-page-head>.chat-primary { padding: 9px 12px; margin-top: 18px; }
-  .chat-layout { display: flex; height: calc(100dvh - 240px); min-height: 400px; }.chat-sidebar { width: 100%; border-right: 0; }.chat-no-selection { display: none; }.chat-layout.has-room .chat-sidebar { display: none; }.chat-conversation { width: 100%; }.chat-back { display: inline-block; background: transparent; border: 0; font-size: 1.25rem; padding: 4px; }.chat-conversation-head { gap: 8px; }.chat-conversation-head .chat-avatar { width: 32px; height: 32px; }.chat-conversation-head h2 { font-size: 0.9375rem; }.chat-conversation-head p { font-size: 0.75rem; }.chat-message { max-width: 88%; }.chat-compose { margin: 0 10px 10px; }.chat-compose-foot>small { font-size: 0.75rem; }.chat-message-list { padding: 12px; }.chat-welcome { padding: 24px 16px; }.chat-welcome h2 { font-size: 1.25rem; }
+  .chat-layout { display: flex; height: calc(var(--vh, 1vh) * 100 - 240px); height: calc(100dvh - 240px); min-height: 400px; }.chat-sidebar { width: 100%; border-right: 0; }.chat-no-selection { display: none; }.chat-layout.has-room .chat-sidebar { display: none; }.chat-conversation { width: 100%; }.chat-back { display: inline-block; background: transparent; border: 0; font-size: 1.25rem; padding: 4px; }.chat-conversation-head { gap: 8px; }.chat-conversation-head .chat-avatar { width: 32px; height: 32px; }.chat-conversation-head h2 { font-size: 0.9375rem; }.chat-conversation-head p { font-size: 0.75rem; }.chat-message { max-width: 88%; }.chat-compose { margin: 0 10px 10px; }.chat-compose-foot>small { font-size: 0.75rem; }.chat-message-list { padding: 12px; }.chat-welcome { padding: 24px 16px; }.chat-welcome h2 { font-size: 1.25rem; }
 }
 @media (prefers-reduced-motion: reduce) { .chat-workspace *, .chat-new * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
 

@@ -7,6 +7,7 @@ import { createSaveState } from '../../features/records/saveState.mjs'
 import { createLinkClient } from '../../features/records/recordLinks.mjs'
 import { startRecordingFrom } from '../../features/recording/useRecording.js'
 import { localDate } from '../../utils/postValidation.mjs'
+import { uuid } from '../../utils/uuid.mjs'
 import { isOfflineId } from '../../features/offline/outbox.mjs'
 
 import ChecklistEditor from '../../components/ChecklistEditor.vue'
@@ -165,7 +166,7 @@ let placeKey = null
 watch(slot, () => { placeKey = null; if (placing.state.status !== 'saving') placing.reset() }, { deep: true })
 async function place() {
   if (!task.value || slotError.value) return
-  placeKey ??= crypto.randomUUID()
+  placeKey ??= uuid()
   const result = await placing.run(() => links.placeTask(task.value.id, slot.value, placeKey))
   if (!result.ok) return
   placeKey = null

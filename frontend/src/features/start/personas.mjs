@@ -38,7 +38,7 @@ export const MENU_STATUS = {
   '/work/labor': 'demo',
 }
 export const MENU_STATUS_LABEL = { demo: '준비 중', offline: '연결 전' }
-export const isHiddenPath = (path) => Object.hasOwn(MENU_STATUS, path)
+export const isHiddenPath = (path) => Object.prototype.hasOwnProperty.call(MENU_STATUS, path)
 /** 숨긴 항목을 빼고, 그래서 빈 묶음도 뺀다. */
 export const visibleMenuGroups = (groups) => groups.map((g) => ({ ...g, items: g.items.filter((i) => !isHiddenPath(i.path)) })).filter((g) => g.items.length)
 

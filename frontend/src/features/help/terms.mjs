@@ -10,5 +10,5 @@ export const TERMS = {
 
 /** 모르는 용어는 null. 호출한 화면이 설명 없이 글자만 보이게 한다. */
 export function termOf(term) {
-  return Object.hasOwn(TERMS, term) ? TERMS[term] : null
+  return Object.prototype.hasOwnProperty.call(TERMS, term) ? TERMS[term] : null
 }

@@ -3,6 +3,7 @@ import { authorizedFetch, session } from '../../auth/session'
 import { chatApi } from '../api/chatApi'
 import { chatUserId, isChatPreview } from './chatIdentity'
 import { createSseParser, mergeMessages } from '../domain/messages'
+import { uuid } from '../../../utils/uuid.mjs'
 
 export const chat = reactive({ rooms: [], roomCursor: null, selectedId: null, messages: {}, synced: {}, older: {}, pending: {}, drafts: {}, typing: {}, presence: {}, searchHit: null, loading: false, historyLoading: false, error: '', connection: 'idle' })
 export const activeRoom = computed(() => chat.rooms.find(room => room.id === chat.selectedId))
@@ -34,7 +35,7 @@ function announcePresence() {
   const wait = presenceAt + PRESENCE_GAP_MS - Date.now()
   if (wait > 0) { presenceLater ??= setTimeout(() => { presenceLater = null; void announcePresence() }, wait); return presenceChain }
   presenceAt = Date.now()
-  clientId ||= crypto.randomUUID()
+  clientId ||= uuid()
   const active = messengerActive && !document.hidden
   presenceChain = presenceChain.catch(() => {}).then(async () => {
     if (user !== chatUserId.value) return
@@ -57,7 +58,7 @@ export async function loadRooms(more = false) {
   const page = await chatApi.rooms(more ? chat.roomCursor : null)
   if (user !== chatUserId.value) return
   if (!more) {
-    const boundary = page.items.at(-1)?.id
+    const boundary = page.items[page.items.length - 1]?.id
     chat.rooms = page.hasNext ? chat.rooms.filter(room => room.id < boundary) : []
   }
   for (const room of page.items) upsert(room)
@@ -74,7 +75,7 @@ export async function selectRoom(id) {
     if (user !== chatUserId.value) return
     upsert(room)
     chat.messages[id] = page.items
-    chat.synced[id] = page.items.at(-1)?.sequence || '0'
+    chat.synced[id] = page.items[page.items.length - 1]?.sequence || '0'
     chat.older[id] = page.nextCursor
   } catch (error) { if (id === chat.selectedId) chat.error = error.message }
   finally { if (id === chat.selectedId) chat.loading = false }
@@ -111,7 +112,7 @@ export async function reconcile() {
         page = await chatApi.messages(id, { after })
         if (user !== chatUserId.value) return
         chat.messages[id] = mergeMessages(chat.messages[id] || [], page.items)
-        if (page.items.length) chat.synced[id] = page.items.at(-1).sequence
+        if (page.items.length) chat.synced[id] = page.items[page.items.length - 1].sequence
         after = page.nextCursor
       } while (page.hasNext && running && id === chat.selectedId)
     } while (again && running)
@@ -127,7 +128,7 @@ export async function reconcile() {
 }
 export async function sendMessage(roomId, body, retry, mentionUserIds = []) {
   if (!body.trim() || body.length > 4000) return false
-  const pending = retry || { clientMessageId: crypto.randomUUID(), body: body.trim(), mentionUserIds, status: 'sending' }
+  const pending = retry || { clientMessageId: uuid(), body: body.trim(), mentionUserIds, status: 'sending' }
   chat.pending[roomId] ||= []
   if (!retry) chat.pending[roomId].push(pending)
   pending.status = 'sending'

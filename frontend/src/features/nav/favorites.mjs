@@ -19,7 +19,7 @@ export function cleanFavorites(raw, validPaths, max = MAX_FAVORITES, aliases = {
   const valid = new Set(validPaths)
   const out = []
   for (const entry of Array.isArray(raw) ? raw : []) {
-    const path = typeof entry === 'string' && Object.hasOwn(aliases, entry) ? aliases[entry] : entry
+    const path = typeof entry === 'string' && Object.prototype.hasOwnProperty.call(aliases, entry) ? aliases[entry] : entry
     if (typeof path === 'string' && valid.has(path) && !out.includes(path)) out.push(path)
     if (out.length >= max) break
   }

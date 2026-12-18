@@ -1,6 +1,7 @@
 <script setup>
 import { tr } from '../store/locale'
 import { computed, ref, useId } from 'vue'
+import { uuid } from '../utils/uuid.mjs'
 import { contacts, isBlocked } from '../store/contacts'
 import { assignableContacts } from '../store/accountContacts'
 // accountOnly: 로그인 상태. 서버는 계정만 담당자로 받으므로, 주소록에서 계정과 연결한 연락처만 고를 수 있고 값은 계정 ID다(Q-21)
@@ -10,7 +11,7 @@ const title = ref(''), id = useId()
 const people = computed(() => props.accountOnly ? assignableContacts.value : contacts.value.filter(person => !isBlocked(person.id)))
 const done = computed(() => props.modelValue.filter(item => item.done).length)
 function update(item, patch) { emit('update:modelValue', props.modelValue.map(value => value.id === item.id ? { ...value, ...patch } : value)) }
-function add() { if (!title.value.trim()) return; emit('update:modelValue', [...props.modelValue, { id: crypto.randomUUID(), title: title.value.trim(), done: false, assigneeId: null }]); title.value = '' }
+function add() { if (!title.value.trim()) return; emit('update:modelValue', [...props.modelValue, { id: uuid(), title: title.value.trim(), done: false, assigneeId: null }]); title.value = '' }
 </script>
 <template>
   <fieldset class="checklist-editor"><legend>{{ tr('체크리스트') }} <span>{{ done }}/{{ modelValue.length }}</span></legend>
