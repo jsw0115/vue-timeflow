@@ -24,7 +24,6 @@ import EventListView from '../views/events/EventListView.vue'
 import DdayManageView from '../views/events/DdayManageView.vue'
 import EventTemplatesView from '../views/events/EventTemplatesView.vue'
 import TaskListView from '../views/tasks/TaskListView.vue'
-import TaskDetailView from '../views/tasks/TaskDetailView.vue'
 import RoutineListView from '../views/routines/RoutineListView.vue'
 import RoutineHistoryView from '../views/routines/RoutineHistoryView.vue'
 import DiaryListView from '../views/diary/DiaryListView.vue'
@@ -265,8 +264,8 @@ export const routes = [
     name: item.name,
     component: item.component,
     ...(item.path === '/planner' ? { redirect: to => ({ path: plannerLanding(), query: to.query }) } : {}),
-    // 오늘(/)은 본문 TbPageHeader가 화면의 h1이다(T6). 상단 바는 제목만 aria-hidden으로 둔다
-    meta: { label: item.name, title: item.title, ...(item.path === '/' ? { ownHeading: true } : {}) },
+    // 오늘(/)과 할 일(/tasks)은 본문 TbPageHeader가 화면의 h1이다(T6·T7). 상단 바는 제목을 그리지 않는다
+    meta: { label: item.name, title: item.title, ...(item.path === '/' ? { ownHeading: true } : {}), ...(item.path === '/tasks' ? { ownHeading: true } : {}) },
   })),
   ...adminItems.map((item) => ({
     path: item.path,
@@ -299,12 +298,12 @@ export const routes = [
     component: DdayDetailView,
     meta: { label: 'D-Day', title: 'D-Day 상세·수정' },
   },
-  // 상세 화면은 목록에서만 진입하므로 LNB에는 넣지 않는다(생성은 목록 화면의 모달이 담당)
+  // 상세는 목록 화면이 함께 그린다(840 이상 2열, 좁으면 상세만). 경로 id가 선택이다(T7, IA 12-3). LNB에는 넣지 않는다
   {
     path: '/tasks/:id',
     name: '할 일 상세',
-    component: TaskDetailView,
-    meta: { label: '할 일', title: '할 일 상세·수정' },
+    component: TaskListView,
+    meta: { label: '할 일', title: '할 일 상세·수정', ownHeading: true },
   },
   {
     path: '/share/groups/:id',

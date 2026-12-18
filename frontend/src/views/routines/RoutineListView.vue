@@ -23,6 +23,7 @@ import ListFilterBar from '../../components/ListFilterBar.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import { currentVersion } from '../../store/formProfile'
 import PageActions from '../../components/PageActions.vue'
+import RecordsNav from '../records/RecordsNav.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -260,6 +261,7 @@ function removeRoutine(r) {
 </script>
 
 <template>
+  <RecordsNav />
   <div class="page-tools">
     <HelpPopover
       :title="tr('루틴 사용법')"

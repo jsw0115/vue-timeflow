@@ -21,7 +21,12 @@ test('C1 할 일 행은 링크이고 첫 항목을 상세로 고정하지 않는
   const v = read('views/tasks/TaskListView.vue')
   assert.doesNotMatch(v, /computed\(\(\) => visible\.value\[0\]\)/)
   assert.doesNotMatch(v, /class="row"[^>]*@click="router\.push/)
-  assert.match(v, /<RouterLink[^>]*:to="`\/tasks\/\$\{t\.id\}`"/)
+  // T7: 행은 TbListRow이고, TbListRow 본문은 키보드로 열 수 있는 실제 <a href>다(클릭 div가 아니다)
+  assert.match(v, /<TbListRow[^>]*:to="`\/tasks\/\$\{t\.id\}`"/)
+  assert.doesNotMatch(v, /visible\.value\[0\]/)
+  const row = read('design-system/components/TbListRow.vue')
+  assert.match(row, /<RouterLink v-slot="\{ href, navigate \}" :to="to" custom>\s*<a :href="href" class="tb-row-link"/)
+  assert.doesNotMatch(row, /<(?:div|li|span)[^>]*@click/)
 })
 test('C1 같은 패턴: 상세 되돌아가기·D-Day 카드·약관 행·다이어리 태그와 플래너 항목', () => {
   assert.doesNotMatch(read('views/tasks/TaskDetailView.vue'), /<a @click="router\.push\('\/tasks'\)"/)

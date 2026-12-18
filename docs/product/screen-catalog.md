@@ -99,7 +99,7 @@
 | `/system/permission` | 권한 요청 | [PermissionRequestView](../../frontend/src/views/system/PermissionRequestView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/tags` | 태그 모아보기 | [ChatInbox](../../frontend/src/features/inbox/views/UnifiedInbox.vue) | 인증 API·채팅 시연·개인 기록 출처 구분 |
 | `/tasks` | 할 일 | [TaskListView](../../frontend/src/views/tasks/TaskListView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
-| `/tasks/:id` | 할 일 상세 | [TaskDetailView](../../frontend/src/views/tasks/TaskDetailView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
+| `/tasks/:id` | 할 일 상세 | [TaskListView](../../frontend/src/views/tasks/TaskListView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/work` | 업무 리포트 | [WorkReportView](../../frontend/src/views/work/WorkReportView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/work/career` | 경력·포트폴리오 | [CareerDocsView](../../frontend/src/views/work/CareerDocsView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/work/history` | 업무 히스토리 | [WorkHistoryView](../../frontend/src/views/work/WorkHistoryView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |

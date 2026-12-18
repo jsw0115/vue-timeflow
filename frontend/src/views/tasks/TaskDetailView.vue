@@ -1,6 +1,6 @@
 <script setup>
 import { tr } from '../../store/locale'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { tasks, taskStore, eventStore } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
@@ -16,11 +16,21 @@ import LinkedRecords from '../../components/LinkedRecords.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import StorageNote from '../../components/StorageNote.vue'
 import TagMentionInput from '../../components/TagMentionInput.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
+import TbStateView from '../../design-system/components/TbStateView.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 
+// id: 목록·상세 2열에서는 목록 화면이 경로 id를 넘긴다(T7). embedded면 머리(h1)·되돌아가기는 목록 화면이 그린다
+const props = defineProps({ id: { type: String, default: undefined }, embedded: { type: Boolean, default: false } })
 const route = useRoute()
 const router = useRouter()
 const taskMode = taskStore.mode
-const task = computed(() => tasks.value.find((t) => String(t.id) === String(route.params.id)))
+const currentId = computed(() => String(props.id ?? route.params.id))
+const task = computed(() => tasks.value.find((t) => String(t.id) === currentId.value))
+// 떠난 뒤 끝난 요청이 다른 화면을 옮기지 않게 한다
+let alive = true
+onBeforeUnmount(() => { alive = false })
 
 const toDraft = (value, items) => ({ title: value.title, category: value.category, body: value.body ?? '', date: value.date ?? '', dueTime: value.dueTime ?? '', priority: value.priority ?? '보통', subtasks: items.map(item => ({ ...item })) })
 const draft = ref({ title: '', category: '업무', body: '', date: '', dueTime: '', priority: '보통', subtasks: [] })
@@ -31,10 +41,16 @@ const checklist = ref({ status: 'idle', error: null })
 const conflict = ref(null)
 const saving = createSaveState({ fields: { title: ['제목'], date: ['마감'] } })
 const removing = createSaveState()
+const recordStart = createSaveState()
+const recordRunning = ref(false)
 
 async function begin(id) {
   conflict.value = null
   saving.reset()
+  // 같은 화면에서 다른 할 일로 바뀌면 앞 할 일의 삭제·기록 결과 문구를 남기지 않는다
+  removing.reset()
+  recordStart.reset()
+  recordRunning.value = false
   if (id == null) return
   if (base.value?.id !== id) { base.value = { ...task.value }; draft.value = toDraft(task.value, []) }
   checklist.value = { status: 'loading', error: null }
@@ -142,49 +158,58 @@ async function place() {
   linkVersion.value++
   eventStore.reload()
 }
-const recordStart = createSaveState()
-const recordRunning = ref(false)
 async function startRecord() {
   if (!task.value) return
   recordRunning.value = false
+  const id = currentId.value
   const result = await recordStart.run(() => startRecordingFrom(task.value.title, { kind: 'task', id: String(task.value.id) }))
-  if (!result.ok) return
+  if (!result.ok || !alive || currentId.value !== id) return
   if (result.value.started) router.push('/planner/daily')
   else recordRunning.value = true
 }
 
 async function remove() {
   if (!task.value) return
-  if (!window.confirm(tr('‘{title}’ 할 일을 삭제할까요? 하위 항목도 함께 사라져요.', { title: task.value.title }))) return
+  const id = currentId.value
+  const ok = await tbConfirm({ tone: 'destructive', title: tr('‘{title}’ 할 일을 삭제할까요?', { title: task.value.title }), description: tr('하위 항목도 함께 사라져요.'), confirmLabel: tr('삭제') })
+  if (!ok || !task.value || currentId.value !== id) return
   const result = await removing.run(() => taskStore.remove({ ...task.value, version: base.value?.version ?? task.value.version }))
-  if (result.ok || result.error?.kind === 'notFound') router.push('/tasks')
+  // 지운 상세로 뒤로 가기가 돌아오지 않게 기록을 바꾼다. 그사이 다른 할 일로 옮겼으면 그대로 둔다
+  if ((result.ok || result.error?.kind === 'notFound') && alive && currentId.value === id) router.replace('/tasks')
 }
 </script>
 
 <template>
-  <div class="crumbs"><RouterLink to="/tasks">{{ tr('할 일') }}</RouterLink> {{ tr('/ 상세') }}</div>
+  <!-- 따로 열 때만 자기 머리와 목록 링크를 그린다. 목록 화면 안(embedded)에서는 목록 화면이 h1·저장 위치·알림·목록 링크를 맡는다 -->
+  <template v-if="!embedded">
+    <TbButton variant="ghost" icon="chevronLeft" to="/tasks">{{ tr('목록') }}</TbButton>
+    <TbPageHeader :title="tr('할 일')" />
+  </template>
   <section v-if="task" class="card" style="max-width: 520px; margin: 0 auto">
     <EditPresence :resource="'task:' + task.id" />
     <div class="head">
       <div>
         <span class="tag">{{ tr(task.category) }}</span>
-        <h2 style="margin: 10px 0 4px">{{ task.title }}</h2>
+        <!-- 좁은 화면에서 행을 열면 목록 화면이 이 제목으로 포커스를 옮긴다 -->
+        <h2 id="task-detail-title" class="task-detail-title" tabindex="-1">{{ task.title }}</h2>
         <p>{{ task.done ? tr('완료됨') : tr('진행중') }}</p>
       </div>
-      <label style="display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; font-weight: 600">
+      <label class="task-detail-done">
         <input type="checkbox" :checked="task.done" :aria-busy="taskStore.isPending(task) ? 'true' : undefined" @click.prevent="toggleDone" />{{ tr('완료') }}
       </label>
     </div>
-    <p v-if="taskStore.notice.message" class="input-field-help" data-state="error" role="status">{{ tr(taskStore.notice.message) }}</p>
-    <StorageNote :mode="taskMode" />
+    <template v-if="!embedded">
+      <p v-if="taskStore.notice.message" class="input-field-help" data-state="error" role="alert">{{ tr(taskStore.notice.message) }}</p>
+      <StorageNote :mode="taskMode" />
+    </template>
 
-    <div style="margin-top: 16px; padding-top: 20px; border-top: 1px solid var(--color-hairline)">
-      <label>{{ tr('제목') }}<input v-model="draft.title" :aria-invalid="saving.state.field === 'title' ? 'true' : undefined" :aria-describedby="saving.state.field === 'title' ? 'task-title-error' : undefined" /><span v-if="saving.state.field === 'title'" id="task-title-error" class="input-field-help" data-state="error">{{ tr(saving.state.fieldMessage) }}</span></label>
-      <label>{{ tr('카테고리') }}<select v-model="draft.category"><option value="업무">{{ tr('업무') }}</option><option value="공부">{{ tr('공부') }}</option><option value="건강">{{ tr('건강') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select></label>
-      <label>{{ tr('마감일') }}<input type="date" v-model="draft.date" :aria-invalid="saving.state.field === 'date' ? 'true' : undefined" :aria-describedby="saving.state.field === 'date' ? 'task-date-error' : undefined" /><span v-if="saving.state.field === 'date'" id="task-date-error" class="input-field-help" data-state="error">{{ tr(saving.state.fieldMessage) }}</span></label>
-      <label>{{ tr('마감 시각 (선택)') }}<input type="time" v-model="draft.dueTime" :disabled="!draft.date" /></label>
-      <label>{{ tr('우선순위') }}<select v-model="draft.priority"><option value="높음">{{ tr('높음') }}</option><option value="보통">{{ tr('보통') }}</option><option value="낮음">{{ tr('낮음') }}</option></select></label>
-      <label>{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="draft.body" /></label>
+    <div class="task-detail-form">
+      <label class="input-field">{{ tr('제목') }}<input v-model="draft.title" :aria-invalid="saving.state.field === 'title' ? 'true' : undefined" :aria-describedby="saving.state.field === 'title' ? 'task-title-error' : undefined" /><span v-if="saving.state.field === 'title'" id="task-title-error" class="input-field-help" data-state="error">{{ tr(saving.state.fieldMessage) }}</span></label>
+      <label class="input-field">{{ tr('카테고리') }}<select v-model="draft.category"><option value="업무">{{ tr('업무') }}</option><option value="공부">{{ tr('공부') }}</option><option value="건강">{{ tr('건강') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select></label>
+      <label class="input-field">{{ tr('마감일') }}<input type="date" v-model="draft.date" :aria-invalid="saving.state.field === 'date' ? 'true' : undefined" :aria-describedby="saving.state.field === 'date' ? 'task-date-error' : undefined" /><span v-if="saving.state.field === 'date'" id="task-date-error" class="input-field-help" data-state="error">{{ tr(saving.state.fieldMessage) }}</span></label>
+      <label class="input-field">{{ tr('마감 시각 (선택)') }}<input type="time" v-model="draft.dueTime" :disabled="!draft.date" /></label>
+      <label class="input-field">{{ tr('우선순위') }}<select v-model="draft.priority"><option value="높음">{{ tr('높음') }}</option><option value="보통">{{ tr('보통') }}</option><option value="낮음">{{ tr('낮음') }}</option></select></label>
+      <label class="input-field">{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="draft.body" /></label>
       <p v-if="checklist.status === 'loading'" class="input-field-help" role="status">{{ tr('체크리스트를 불러오는 중이에요.') }}</p>
       <div v-else-if="checklist.status === 'error'" role="status">
         <p class="input-field-help" data-state="error">{{ tr('체크리스트를 불러오지 못했어요. 불러온 뒤에 저장할 수 있어요.') }}</p>
@@ -194,7 +219,7 @@ async function remove() {
       <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
       <p v-if="!canSave && checklist.status === 'ready'" class="form-note" role="status">{{ tr('제목과 체크리스트 항목 이름을 입력해주세요.') }}</p>
       <SaveStatus :state="saving.state" :mode="taskMode" :saved-text="base?.offline ? '연결이 없어 이 기기에 보관했어요. 연결되면 자동으로 보내요.' : ''" @retry="save" />
-      <button class="primary" :disabled="!canSave || !!conflict" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" style="width: 100%; margin-top: 14px" @click="save">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</button>
+      <button class="primary task-detail-save" :disabled="!canSave || !!conflict" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="save">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</button>
     </div>
 
 
@@ -203,10 +228,10 @@ async function remove() {
       <h3 id="task-links-title">{{ tr('일정과 실제 기록') }}</h3>
       <fieldset class="form-fieldset">
         <legend>{{ tr('일정에 배치') }}</legend>
-        <label>{{ tr('날짜') }}<input v-model="slot.date" type="date" /></label>
+        <label class="input-field">{{ tr('날짜') }}<input v-model="slot.date" type="date" /></label>
         <div class="form-row">
-          <label>{{ tr('시작 시간') }}<input v-model="slot.startTime" type="time" /></label>
-          <label>{{ tr('종료 시간') }}<input v-model="slot.endTime" type="time" /></label>
+          <label class="input-field">{{ tr('시작 시간') }}<input v-model="slot.startTime" type="time" /></label>
+          <label class="input-field">{{ tr('종료 시간') }}<input v-model="slot.endTime" type="time" /></label>
         </div>
       </fieldset>
       <p v-if="slotError" class="form-note" role="status">{{ tr(slotError) }}</p>
@@ -221,15 +246,23 @@ async function remove() {
     </section>
     <p v-else class="form-note">{{ tr('로그인하면 이 할 일을 일정에 배치하고 실제 기록과 연결할 수 있어요.') }}</p>
 
-    <button style="width: 100%; margin-top: 20px; color: var(--color-status-danger); font-weight: 600; padding: 10px" :aria-busy="removing.state.status === 'saving' ? 'true' : undefined" @click="remove">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : tr('삭제하기') }}</button>
-    <p v-if="removeMessage" class="input-field-help" data-state="error" role="status">{{ tr(removeMessage) }}</p>
+    <!-- 목록·상세의 삭제는 ghost + 휴지통이고, 실행은 파괴 확인 대화상자 안에서 한다(DESIGN.md Buttons) -->
+    <TbButton class="task-detail-remove" variant="ghost" icon="trash" block :loading="removing.state.status === 'saving'" @click="remove">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : tr('삭제하기') }}</TbButton>
+    <p v-if="removeMessage" class="input-field-help" data-state="error" role="alert">{{ tr(removeMessage) }}</p>
   </section>
-  <p v-else-if="taskMode === 'server' && !taskStore.state.loaded && !taskStore.state.error" role="status">{{ tr('할 일을 불러오는 중이에요.') }}</p>
-  <div v-else-if="taskMode === 'server' && taskStore.state.error" class="empty-state" role="status"><p>{{ tr('할 일을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="taskStore.reload()">{{ tr('다시 시도') }}</button></div>
-  <p v-else>{{ tr('할 일을 찾을 수 없어요.') }} <RouterLink to="/tasks" class="back-link">{{ tr('목록으로 돌아가기') }}</RouterLink></p>
+  <!-- 목록 화면은 다 읽은 뒤에만 상세를 그린다. 아래 두 상태는 따로 열었을 때 쓴다. 기본 오류 본문(쓴 내용 보존)은 이 화면에서 사실이 아니라 넘기지 않는다 -->
+  <TbStateView v-else-if="taskMode === 'server' && !taskStore.state.loaded && !taskStore.state.error" state="loading" />
+  <TbStateView v-else-if="taskMode === 'server' && taskStore.state.error" state="error" :title="tr('할 일을 불러오지 못했어요')" :body="tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: () => taskStore.reload() }" />
+  <!-- 목록에 없는 id: 지워졌는지 이 계정 것이 아닌지 화면에서는 가릴 수 없어 둘 다 말한다(서버에 따로 묻지 않는다) -->
+  <TbStateView v-else state="empty" :title="tr('할 일을 찾을 수 없어요')" :body="tr('삭제됐거나 이 계정에서 볼 수 없는 할 일이에요.')" />
 </template>
 
 <style scoped>
+.task-detail-title { margin: var(--sp-8) 0 var(--sp-4); }
+.task-detail-done { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--hit-min); font-size: var(--t-label-size); line-height: var(--t-label-line); font-weight: var(--t-body-strong-weight); }
+.task-detail-remove { margin-top: var(--sp-20); }
+.task-detail-form { display: grid; gap: var(--sp-12); margin-top: var(--sp-16); padding-top: var(--sp-20); border-top: 1px solid var(--c-line); }
+.task-detail-save { width: 100%; }
 .task-links { margin-top: var(--space-xxl); padding-top: var(--space-xxl); border-top: 1px solid var(--color-hairline); }
 .task-link-actions { display: flex; flex-wrap: wrap; gap: var(--space-md); margin-top: var(--space-lg); }
 </style>

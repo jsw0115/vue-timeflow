@@ -1,13 +1,17 @@
 <script setup>
 import { tr } from '../../store/locale'
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { tasks, taskStore, openPostComposer } from '../../store/appState'
-import Modal from '../../components/Modal.vue'
 import StorageNote from '../../components/StorageNote.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import { OFFLINE_LABEL } from '../../features/records/syncedCollection.mjs'
-import PageActions from '../../components/PageActions.vue'
+import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import TbListRow from '../../design-system/components/TbListRow.vue'
+import TbStateView from '../../design-system/components/TbStateView.vue'
+import RecordsNav from '../records/RecordsNav.vue'
+import TaskDetailView from './TaskDetailView.vue'
 
 const route = useRoute()
 const query = ref('')
@@ -41,51 +45,97 @@ const visible = computed(() => {
     return true
   })
 })
+// 하나도 없을 때와 검색·필터로 비었을 때를 다르게 말한다(DESIGN.md Empty states)
+const emptyTitle = computed(() => (tasks.value.length ? tr('조건에 맞는 할 일이 없어요') : tr('아직 할 일이 없어요')))
+const emptyBody = computed(() => (tasks.value.length ? tr('검색어나 필터를 바꿔 보세요.') : tr('\'+ 새 할 일\'로 추가해 보세요.')))
 const taskMode = taskStore.mode
-// 다른 기기에서 바꾼 내용을 보이도록 목록에 들어올 때 다시 불러온다
+// 계정 목록을 처음 읽는 동안·못 읽었을 때는 목록·상세 대신 상태 하나만 보인다(두 열에 상태가 겹치지 않게)
+const firstLoad = computed(() => taskMode.value === 'server' && !taskStore.state.loaded)
+// 다른 기기에서 바꾼 내용을 보이도록 목록에 들어올 때 다시 불러온다. /tasks와 /tasks/:id 사이 이동은 같은 화면이라 다시 부르지 않는다
 onMounted(() => { if (taskMode.value === 'server' && taskStore.state.loaded) taskStore.reload() })
 function openModal() { openPostComposer('할 일') }
 watch(() => route.query.new, (v) => { if (v) openModal() }, { immediate: true })
+
+// 포커스: 2열에서는 행에 그대로 둔다. 좁은 화면에서 목록 열이 감춰지면 상세 제목으로 옮기고,
+// 상세를 닫아(목록 링크·뒤로 가기·삭제) 포커스를 잃으면 열었던 행으로, 그 행이 없으면 본문으로 돌린다
+const listEl = ref(null)
+watch(() => route.params.id, async (id, prev) => {
+  await nextTick()
+  // 다른 화면으로 떠나 목록이 사라졌으면(또는 아직 읽는 중이면) 포커스를 건드리지 않는다
+  if (!listEl.value) return
+  if (id) {
+    if (!listEl.value.getClientRects().length) document.getElementById('task-detail-title')?.focus()
+    return
+  }
+  const active = document.activeElement
+  if (active && active !== document.body && active.isConnected && active.getClientRects().length) return
+  const row = [...listEl.value.querySelectorAll('[data-task-id]')].find((el) => el.dataset.taskId === String(prev))
+  const target = row?.querySelector('.tb-row-link') ?? document.getElementById('main-content')
+  target?.focus()
+})
 </script>
 
 <template>
-  <PageActions><button class="primary" @click="openModal">{{ tr('+ 새 할 일') }}</button></PageActions>
-
+  <TbPageHeader :title="tr('할 일')">
+    <template #primary><TbButton variant="primary" @click="openModal">{{ tr('+ 새 할 일') }}</TbButton></template>
+  </TbPageHeader>
+  <RecordsNav />
   <StorageNote :mode="taskMode" />
-  <p v-if="taskStore.notice.message" class="input-field-help" data-state="error" role="status">{{ taskStore.notice.message }}</p>
-  <ListFilterBar
-    v-model:query="query"
-    v-model:filters="filters"
-    :groups="FILTER_GROUPS"
-    :placeholder="tr('할 일 제목·분류 검색')"
-    :result-count="visible.length"
-    :total-count="tasks.length"
-  />
-  <section class="card list">
-    <div class="list-head"><span>{{ tr('할 일') }}</span><span>{{ tr('카테고리') }}</span><span>{{ tr('상태') }}</span></div>
-    <div class="row task-row" style="grid-template-columns: 2.2fr 1fr 0.8fr" v-for="t in visible" :key="t.id">
-      <div class="task-title">
-        <label @click.stop>
-          <span class="check-hit"><input type="checkbox" :checked="t.done" :aria-labelledby="`task-title-${t.id}`" :aria-busy="taskStore.isPending(t) ? 'true' : undefined" @click.prevent="taskStore.toggle(t)" /></span>
-        </label>
-        <RouterLink :to="`/tasks/${t.id}`" class="row-link"><b :id="`task-title-${t.id}`" :class="{ done: t.done }">{{ t.title }}</b></RouterLink>
-        <span v-if="t.offline" class="tag" :class="{ warn: t.offline === 'review' }">{{ OFFLINE_LABEL[t.offline] }}</span>
-      </div>
-      <span class="tag">{{ tr(t.category) }}</span>
-      <span class="badge" :class="{ ok: t.done }">{{ t.done ? tr('완료') : tr('진행중') }}</span>
-    </div>
-    <p v-if="taskMode === 'server' && taskStore.state.loading && !taskStore.state.loaded" class="input-field-help" role="status">{{ tr('할 일을 불러오는 중이에요.') }}</p>
-    <div v-else-if="taskMode === 'server' && taskStore.state.error && !taskStore.state.loaded" class="empty-state" role="status"><p>{{ tr('할 일을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="taskStore.reload()">{{ tr('다시 시도') }}</button></div>
-    <p v-else-if="!visible.length" class="empty-state" role="status">{{ tr('조건에 맞는 할 일이 없어요. 검색어나 필터를 바꾸거나 \'+ 새 할 일\'로 추가해 보세요.') }}</p>
-  </section>
+  <p v-if="taskStore.notice.message" class="input-field-help" data-state="error" role="alert">{{ taskStore.notice.message }}</p>
 
+  <TbStateView v-if="firstLoad && !taskStore.state.error" state="loading" />
+  <!-- 기본 오류 본문의 "쓴 내용은 그대로 있어요"는 목록을 읽을 때 사실이 아니라 본문을 직접 넘긴다 -->
+  <TbStateView v-else-if="firstLoad" state="error" :title="tr('할 일을 불러오지 못했어요')" :body="tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: () => taskStore.reload() }" />
+  <div v-else class="tasks-layout" :data-detail="!!route.params.id">
+    <section ref="listEl" class="tasks-list" :aria-label="tr('할 일 목록')">
+      <ListFilterBar
+        v-model:query="query"
+        v-model:filters="filters"
+        :groups="FILTER_GROUPS"
+        :placeholder="tr('할 일 제목·분류 검색')"
+        :result-count="visible.length"
+        :total-count="tasks.length"
+      />
+      <ul v-if="visible.length" class="tasks-rows">
+        <!-- 행 본문은 상세로 가는 링크 하나, 완료 체크는 링크 밖 앞 슬롯의 독립 조작이다(C1, 명세 5-5) -->
+        <TbListRow v-for="t in visible" :key="t.id" :to="`/tasks/${t.id}`" :selected="String(t.id) === String(route.params.id)" :title="t.title" :meta="tr(t.category)" :data-task-id="t.id">
+          <template #leading>
+            <label class="task-check"><span class="check-hit"><input type="checkbox" :checked="t.done" :aria-label="tr('{title} 완료', { title: t.title })" :aria-busy="taskStore.isPending(t) ? 'true' : undefined" @click.prevent="taskStore.toggle(t)" /></span></label>
+          </template>
+          <template #trailing>
+            <span v-if="t.offline" class="tag" :class="{ warn: t.offline === 'review' }">{{ OFFLINE_LABEL[t.offline] }}</span>
+            <span>{{ t.done ? tr('완료') : tr('진행중') }}</span>
+          </template>
+        </TbListRow>
+      </ul>
+      <TbStateView v-else state="empty" :title="emptyTitle" :body="emptyBody" />
+    </section>
+    <section class="tasks-detail" :aria-label="tr('할 일 상세')">
+      <!-- 좁은 화면에서 상세만 보일 때 목록으로 돌아가는 링크. 2열에서는 목록이 옆에 있어 감춘다 -->
+      <TbButton class="tasks-back" variant="ghost" icon="chevronLeft" to="/tasks">{{ tr('목록') }}</TbButton>
+      <TaskDetailView v-if="route.params.id" :id="String(route.params.id)" embedded />
+      <p v-else class="tasks-detail-hint">{{ tr('목록에서 할 일을 고르면 여기에 자세히 보여요.') }}</p>
+    </section>
+  </div>
 </template>
+
 <style>
-/* 제목 링크의 ::after가 행 전체를 덮어 행 어디를 눌러도 상세로 간다. 체크박스 label만 그 위에 둔다. */
-.task-row{position:relative}
-.task-title{display:flex;align-items:center;gap:10px;min-width:0}
-.task-title label{position:relative;z-index:1}
-.row-link{color:inherit;text-decoration:none}
-.row-link:hover b{text-decoration:underline;text-underline-offset:2px}
-.row-link::after{content:'';position:absolute;inset:0}
+/* 기본(좁은 화면)은 한 열. 840 이상은 목록 5 : 상세 7(IA 12-3) */
+.tasks-layout { display: grid; gap: var(--sp-24); align-items: start; }
+.tasks-list, .tasks-detail { min-width: 0; }
+.tasks-rows { margin: var(--sp-12) 0 0; padding: 0; border: 1px solid var(--c-line); border-radius: var(--r-10); overflow: hidden; }
+.tasks-rows > .tb-row + .tb-row { border-top: 1px solid var(--c-line); }
+/* 체크 상자 눌림 영역 44(--hit-min). 행 안 겹침용 음수 여백(.check-hit)은 앞 슬롯에서는 쓰지 않는다 */
+.task-check { display: flex; }
+.task-check .check-hit { justify-content: center; width: var(--hit-min); height: var(--hit-min); margin: 0; cursor: pointer; }
+.tasks-detail-hint { margin: 0; padding: var(--sp-48) var(--sp-16); color: var(--c-muted); text-align: center; }
+/* 화면 이동 상태라 C4(좁은 화면이 내용을 숨김)와 다르다. display:none이라 포커스·낭독에서도 빠진다 */
+@media (max-width: 839.98px) {
+  .tasks-layout[data-detail="true"] .tasks-list { display: none; }
+  .tasks-layout[data-detail="false"] .tasks-detail { display: none; }
+}
+@media (min-width: 840px) {
+  .tasks-layout { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .tasks-detail .tasks-back { display: none; }
+}
 </style>

@@ -38,7 +38,10 @@ test('DEC-42 할 일 완료 체크: 보이는 원은 17px, 감싼 영역만 44px
   assert.match(css, /\.row input\{[^}]*width:17px;height:17px/)
   assert.match(css, /\.check-hit\{[^}]*width:44px;height:44px/)
   const list = read('views/tasks/TaskListView.vue')
-  assert.match(list, /<label @click\.stop>\s*<span class="check-hit"><input type="checkbox"/)
+  // T7: 체크는 TbListRow 앞 슬롯(행 링크 밖 형제)이라 클릭이 상세로 번지지 않는다. 앞 슬롯 안에서는 음수 여백 없이 44(--hit-min) 영역 그대로다
+  assert.match(list, /<template #leading>\s*<label class="task-check"><span class="check-hit"><input type="checkbox"/)
+  assert.match(list, /\.task-check \.check-hit \{[^}]*width: var\(--hit-min\); height: var\(--hit-min\); margin: 0;/)
+  assert.match(read('design-system/components/TbListRow.vue'), /<div v-if="\$slots\.leading" class="tb-row-leading"><slot name="leading" \/><\/div>\s*<RouterLink/)
 })
 
 test('DEC-43 캔버스 열 이동 버튼: 터치 기기에서는 항상 보이고 44px, 키보드 포커스에서도 보인다', () => {
