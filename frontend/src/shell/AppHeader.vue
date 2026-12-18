@@ -65,7 +65,9 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
   <header class="app-header">
     <div class="page-heading" :lang="headingLang">
       <p v-if="pageGroup" class="eyebrow">{{ pageGroup }}</p>
-      <h1>{{ pageName }}</h1>
+      <!-- 본문에 TbPageHeader(h1)가 있는 화면(meta.ownHeading)은 바 제목을 p로 두고 화면 읽기에서 숨겨 h1·낭독이 겹치지 않게 한다(COMPONENT_SPECIFICATION 9-4·9-5) -->
+      <p v-if="route.meta.ownHeading" class="page-heading" aria-hidden="true">{{ pageName }}</p>
+      <h1 v-else>{{ pageName }}</h1>
       <p v-if="pageDesc" class="page-desc">{{ pageDesc }}</p>
     </div>
     <!-- 화면 대표 행동(PageActions.vue)이 여기로 옮겨 온다. 좁은 화면에서는 제목 아래 줄이다 -->

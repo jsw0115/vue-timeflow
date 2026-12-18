@@ -3697,6 +3697,19 @@ export const EN = {
   "오늘로 가기": "Go to Today",
   "연결 전": "Not connected",
   "메뉴에서 숨긴 화면이에요. 빼도 주소로는 열 수 있어요.": "This screen is hidden from the menu. You can still open it by its address after removing it.",
+  // 공통 표시 컴포넌트 기본 문구(TbStateView·TbBanner, COMPONENT_SPECIFICATION 11-2·12-1)
+  "할 일을 불러오는 중이에요": "Loading tasks",
+  "오늘 계획한 일이 없어요": "Nothing planned for today",
+  "시간을 정해 두면 실제 기록과 나란히 볼 수 있어요": "Set a time and you can see it next to your actual records",
+  "할 일을 불러오지 못했어요": "Couldn't load tasks",
+  "연결을 확인한 뒤 다시 시도해 주세요. 지금까지 쓴 내용은 그대로 있어요": "Check your connection and try again. What you've written so far is still here",
+  "로그인하면 이 목록을 계정에 저장할 수 있어요": "Sign in to save this list to your account",
+  "아직 연결되지 않은 기능이에요": "This feature isn't connected yet",
+  "준비되면 이 화면에서 바로 쓸 수 있어요": "When it's ready, you can use it right here",
+  "이 내용을 볼 수 있는 권한이 없어요": "You don't have permission to see this",
+  "예시 데이터예요. 실제 기록이 아니에요": "This is sample data, not your actual records",
+  "아직 연결되지 않은 기능이에요. 화면은 볼 수 있지만 실행하면 결과가 나오지 않아요": "This feature isn't connected yet. You can view the screen, but running it won't produce results",
+  "연결이 끊겼어요": "You're offline",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */
