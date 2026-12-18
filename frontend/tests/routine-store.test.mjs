@@ -411,3 +411,62 @@ test('IMP-041: 다른 곳에서 삭제된 루틴은 이력이 404면 PUT 없이 
   assert.equal(store.isBusy(row), false)
   store.stop()
 })
+
+const ACCOUNT_UNKNOWN = '계정 정보를 불러오지 못해 오늘 완료를 저장하지 않았어요. 다시 불러온 뒤 눌러 주세요.'
+
+for (const [label, offset] of [['브라우저보다 뒤(LA)', -1], ['브라우저보다 앞(오클랜드)', 1]]) {
+  test(`IMP-041 (a): 계정 정보를 못 불러왔으면(${label}) 완료를 보내지 않고 안내한다`, async () => {
+    const server = fakeServer()
+    const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+    server.completions.set(`${created.id}@${iso(offset)}`, { completed: false, version: 1 })
+    const status = ref('error')
+    const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => ME, today: () => TODAY, accountStatus: () => status.value })
+    await store.whenSettled()
+    const row = store.list.value[0], before = server.sent.length
+    await store.toggleToday(row)
+    assert.deepEqual(server.sent.slice(before), []) // 이력 읽기도 PUT도 없다
+    assert.equal(store.notice.message, ACCOUNT_UNKNOWN)
+    assert.equal(store.isBusy(row), false)
+    assert.equal(store.list.value[0].done, false)
+    store.stop()
+  })
+}
+
+test('IMP-041 (c-5): 다시 불러오기에 성공하면(error 뒤 ready) 이전 안내가 사라지고, 그다음 클릭은 계정 날짜로 보낸다', async () => {
+  const server = fakeServer({ fail: ({ method }) => (method === 'PUT' && bad ? failure(400, '루틴 회차 날짜를 확인해주세요.') : null) })
+  let bad = true
+  const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  const status = ref('ready'), day = ref(TODAY)
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => ME, today: () => day.value, accountStatus: () => status.value })
+  await store.whenSettled()
+  const row = store.list.value[0]
+  await store.toggleToday(row) // 서버가 날짜를 거부한 400
+  assert.equal(store.notice.message, '루틴 회차 날짜를 확인해주세요.')
+  status.value = 'error'
+  assert.equal(store.notice.message, '루틴 회차 날짜를 확인해주세요.') // 실패로 바뀐다고 지우지 않는다
+  await store.toggleToday(row)
+  assert.equal(store.notice.message, ACCOUNT_UNKNOWN)
+  status.value = 'loading'
+  assert.equal(store.notice.message, ACCOUNT_UNKNOWN) // 불러오는 중에는 남겨 둔다
+  bad = false
+  day.value = iso(-1) // 다시 불러와 계정의 오늘을 알게 됐다
+  status.value = 'ready'
+  assert.equal(store.notice.message, '')
+  await store.toggleToday(row)
+  assert.deepEqual(putBodies(server, 0).slice(-1), [{ completed: true }])
+  assert.equal(server.sent.filter((entry) => entry.method === 'PUT').at(-1).path, `/api/routine-records/${created.id}/history/${iso(-1)}`)
+  store.stop()
+})
+
+test('IMP-041 (c-5): 실패한 적 없는 정상 상태의 재조회(loading 뒤 ready)는 안내를 지우지 않는다', async () => {
+  const server = fakeServer({ fail: ({ method }) => (method === 'PUT' ? failure(400, '쉬는 날로 정한 날짜입니다.') : null) })
+  await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  const status = ref('ready')
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => ME, today: () => TODAY, accountStatus: () => status.value })
+  await store.whenSettled()
+  await store.toggleToday(store.list.value[0])
+  status.value = 'loading'
+  status.value = 'ready'
+  assert.equal(store.notice.message, '쉬는 날로 정한 날짜입니다.')
+  store.stop()
+})

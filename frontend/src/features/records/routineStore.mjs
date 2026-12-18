@@ -44,8 +44,10 @@ const TOGGLE_FAILURE = {
   notFound: '다른 곳에서 삭제된 루틴이에요.',
   network: '오늘 완료를 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.',
 }
+/** 계정 정보(프로필)를 못 불러와 계정의 오늘을 모르는 상태(DEC-95). 브라우저 날짜로 보내면 하루 어긋나므로 보내지 않는다. */
+const ACCOUNT_UNKNOWN = '계정 정보를 불러오지 못해 오늘 완료를 저장하지 않았어요. 다시 불러온 뒤 눌러 주세요.'
 
-export function createRoutineStore({ local, request = apiRequest, owner = () => session.userId, today = () => localDate(), settled = () => Promise.resolve() }) {
+export function createRoutineStore({ local, request = apiRequest, owner = () => session.userId, today = () => localDate(), settled = () => Promise.resolve(), accountStatus = () => 'ready' }) {
   // 계정 정보(시간대·하루 시작)가 정해진 뒤에 날짜를 계산한다. 불러오기에 실패해도(거부) 진행한다
   const ready = async () => { try { await settled() } catch { /* 브라우저 기준 날짜로 진행 */ } }
   // 이력에서 만든 값은 루틴 정의 응답에 없어 따로 두고, 수정으로 항목이 바뀌어도 이어 붙인다
@@ -77,6 +79,12 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
   }
   scope.run(() => {
     watch(owner, () => { generation++; derived.clear(); notice.message = '' }, { flush: 'sync' })
+    // 계정 정보 불러오기가 실패했다가 다시 불러오기로 성공하면 그때까지의 실패 안내(400·차단)를 지운다(IMP-041 (c-5)). 실패한 적 없는 재조회는 건드리지 않는다
+    let accountFailed = false
+    watch(accountStatus, (status) => {
+      if (status === 'error') accountFailed = true
+      else if (status === 'ready' && accountFailed) { accountFailed = false; notice.message = '' }
+    }, { flush: 'sync' })
     // 목록을 불러왔거나 루틴이 늘면 이력이 없는 루틴만 불러온다
     watch(() => (synced.state.loaded ? synced.state.items.map((item) => item.id).join(',') : null), (ids) => {
       if (ids === null) return
@@ -111,6 +119,10 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     try {
       await ready()
       if (expected !== generation) return routine
+      if (accountStatus() === 'error') {
+        notice.message = ACCOUNT_UNKNOWN
+        return routine
+      }
       // 오늘 기준 이력이 없으면 먼저 읽는다
       let failed
       if (derived.get(routine.id)?.historyDay !== today()) failed = await loadHistory(routine)
