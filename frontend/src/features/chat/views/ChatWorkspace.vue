@@ -164,7 +164,7 @@ onMounted(async () => {
   if (typeof route.query.room === 'string') { await selectRoom(route.query.room); await bottom() }
   else if (isChatPreview.value) { await pick('preview-group') }
 })
-onBeforeUnmount(() => { stopChat(); clearInterval(clock); clearTimeout(searchTimer); searchVersion++; document.removeEventListener('visibilitychange', readVisible) })
+onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clock); clearTimeout(searchTimer); searchVersion++; document.removeEventListener('visibilitychange', readVisible) })
 </script>
 
 <template>

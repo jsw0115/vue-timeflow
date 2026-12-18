@@ -61,12 +61,12 @@ function setup({ itemCount = 3 } = {}) {
   return { doc, body, skip, main, hamburger, container, items, open, closed, scope, log, key }
 }
 // 바깥 대화상자 안에서 안쪽 대화상자를 연다. 둘 다 body 바로 아래 형제다(Teleport to body)
-async function setupNested() {
+async function setupNested({ appHidden = 'false' } = {}) {
   const { doc, make, overlay, mount, setBody, key } = fakeDom()
   const body = make('body'), app = make('app'), opener = make('opener')
   const outer = overlay('outer', 2), inner = overlay('inner', 2)
   setBody(body, [app, outer.container]) // 안쪽은 열릴 때 body 끝에 붙는다(Teleport)
-  app.setAttribute('aria-hidden', 'false') // 원래 값이 null이 아니어도 그 값으로 돌아오는지 본다
+  app.setAttribute('aria-hidden', appHidden) // 원래 값이 null이 아니어도 그 값으로 돌아오는지 본다
   doc.activeElement = opener
   const a = mount(outer.container, null), b = mount(inner.container, null)
   a.open.value = true; await flush()
@@ -166,4 +166,20 @@ test('겹침: 바깥 → 안쪽 순서로 닫아도(경로 이동 언마운트) 
   s.b.scope.stop()
   assert.deepEqual(s.hidden(), ['false', null, null])
   assert.equal(s.doc.count('keydown') + s.doc.count('focusin'), 0)
+})
+
+test('겹침: 원래 aria-hidden="true"였던 요소는 두 순서 모두 닫은 뒤에도 "true"다', async () => {
+  for (const order of [['b', 'a'], ['a', 'b']]) {
+    const s = await setupNested({ appHidden: 'true' })
+    for (const k of order) { s[k].open.value = false; await flush() }
+    assert.deepEqual(s.hidden(), ['true', null, null], order.join('→'))
+  }
+})
+
+test('Esc: 한글 조합 중(isComposing)이거나 안쪽 위젯이 이미 처리했으면(defaultPrevented) 닫지 않는다', async () => {
+  const s = setup(); s.open.value = true; await flush()
+  s.doc.fire('keydown', { key: 'Escape', isComposing: true, preventDefault() {} })
+  s.doc.fire('keydown', { key: 'Escape', defaultPrevented: true, preventDefault() {} })
+  assert.equal(s.closed.length, 0)
+  s.key('Escape'); assert.equal(s.closed.length, 1)
 })

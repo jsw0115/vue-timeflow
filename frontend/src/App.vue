@@ -25,6 +25,7 @@ import AppHeader from './shell/AppHeader.vue'
 import AppNav from './shell/AppNav.vue'
 import { shortcutFor } from './shell/shortcuts.mjs'
 import { hasOpenOverlay } from './composables/useOverlayFocus.js'
+import { holdChatWhileSignedIn } from './features/chat/model/chatStore'
 import PlannerViewSettings from './components/PlannerViewSettings.vue'
 import { session, sessionNotice } from './features/auth/session.js'
 import { apiRequest } from './features/auth/apiRequest.js'
@@ -128,6 +129,8 @@ const markMouse = () => { document.documentElement.dataset.pointer = 'mouse' }
 const markKeyboard = () => { document.documentElement.dataset.pointer = 'keyboard' }
 // SSR(테스트 렌더)에서 window를 건드리지 않도록 마운트 뒤에 단다
 onMounted(() => {
+  // 로그인한 동안 안 읽은 대화 수를 셸이 살려 둔다(더보기 배지, IA O-IA-6)
+  holdChatWhileSignedIn()
   window.addEventListener('pointerdown', markMouse, true)
   window.addEventListener('keydown', markKeyboard, true)
   window.addEventListener('keydown', onShortcut)

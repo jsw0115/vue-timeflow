@@ -33,6 +33,7 @@ export const SHELL = {
   'dest.records': { ko: '기록', en: 'Records' },
   'dest.review': { ko: '돌아보기', en: 'Review' },
   'dest.more': { ko: '더보기', en: 'More' },
+  moreUnreadChats: { ko: '더보기, 안 읽은 대화 {n}개', en: 'More, {n} unread chats' },
   today: { ko: '오늘', en: 'Today' },
   searchSettings: { ko: '설정 검색', en: 'Search settings' },
   settingsSection: { ko: '설정 구역', en: 'Settings section' },

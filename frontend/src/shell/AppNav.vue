@@ -12,6 +12,7 @@ import { personaStart } from '../store/personaStart'
 import { personaOf, visibleMenuGroups } from '../features/start/personas.mjs'
 import { session } from '../features/auth/session.js'
 import { DESTINATIONS, activeDestination, isDestinationRoot } from './destinations.mjs'
+import { chatBadgeCount, chatBadgeText } from '../features/chat/model/chatStore'
 import BrandMark from '../components/brand/BrandMark.vue'
 import AppIcon from '../components/icons/AppIcon.vue'
 import { NAV_ICONS } from '../components/icons/iconPaths.mjs'
@@ -21,6 +22,9 @@ const locale = computed(() => localeState.locale)
 const t = (key, vars) => shellText(key, locale.value, vars)
 const current = computed(() => activeDestination(route.path, { date: route.query.date }))
 const destLabel = (d) => t(`dest.${d.id}`)
+// 더보기에 안 읽은 대화 수를 단다(IA O-IA-6). 이름에 실제 개수를 넣고, 보이는 숫자는 99+로 줄인다
+const destBadge = (d) => (d.id === 'more' ? chatBadgeText.value : '')
+const destAria = (d) => (destBadge(d) ? t('moreUnreadChats', { n: chatBadgeCount.value }) : undefined)
 // 선택된 탭을 다시 누르면 그 목적지 첫 화면의 맨 위로 간다(본문은 #main-content 안에서 스크롤한다)
 function reselect(d) {
   if (route.path === d.path) document.getElementById('main-content')?.scrollTo({ top: 0 })
@@ -67,20 +71,20 @@ const accountInitial = computed(() => (accountName.value || '나').trim().slice(
 
 <template>
   <nav class="app-tabbar" :aria-label="t('mainNav')" :lang="locale">
-    <router-link v-for="d in DESTINATIONS" :key="d.id" :to="d.path" class="tab-item" :aria-current="current === d.id ? 'page' : undefined" @click="reselect(d)">
-      <AppIcon :name="d.icon" :size="24" /><span class="dest-label">{{ destLabel(d) }}</span>
+    <router-link v-for="d in DESTINATIONS" :key="d.id" :to="d.path" class="tab-item" :aria-current="current === d.id ? 'page' : undefined" :aria-label="destAria(d)" @click="reselect(d)">
+      <AppIcon :name="d.icon" :size="24" /><span class="dest-label">{{ destLabel(d) }}</span><em v-if="destBadge(d)" class="nav-count" aria-hidden="true">{{ destBadge(d) }}</em>
     </router-link>
   </nav>
   <nav class="app-rail" :aria-label="t('mainNav')" :lang="locale">
-    <router-link v-for="d in DESTINATIONS" :key="d.id" :to="d.path" class="rail-item" :aria-current="current === d.id ? 'page' : undefined" @click="reselect(d)">
-      <span class="rail-pill"><AppIcon :name="d.icon" :size="24" /></span><span class="dest-label">{{ destLabel(d) }}</span>
+    <router-link v-for="d in DESTINATIONS" :key="d.id" :to="d.path" class="rail-item" :aria-current="current === d.id ? 'page' : undefined" :aria-label="destAria(d)" @click="reselect(d)">
+      <span class="rail-pill"><AppIcon :name="d.icon" :size="24" /></span><span class="dest-label">{{ destLabel(d) }}</span><em v-if="destBadge(d)" class="nav-count" aria-hidden="true">{{ destBadge(d) }}</em>
     </router-link>
   </nav>
   <aside class="sidebar" :lang="locale">
     <router-link to="/" class="brand" :aria-label="t('homeLink')"><BrandMark class="brand-mark" label="" /><span class="brand-name">Timebar Diary</span></router-link>
     <nav :aria-label="t('mainNav')">
-      <router-link v-for="d in DESTINATIONS" :key="d.id" :to="d.path" class="nav-link" :aria-current="sidebarCurrent(d)">
-        <span class="nav-icon"><AppIcon :name="d.icon" /></span><span class="nav-text">{{ destLabel(d) }}</span>
+      <router-link v-for="d in DESTINATIONS" :key="d.id" :to="d.path" class="nav-link" :aria-current="sidebarCurrent(d)" :aria-label="destAria(d)">
+        <span class="nav-icon"><AppIcon :name="d.icon" /></span><span class="nav-text">{{ destLabel(d) }}</span><em v-if="destBadge(d)" class="nav-count" aria-hidden="true">{{ destBadge(d) }}</em>
       </router-link>
       <template v-if="favorites.length">
         <div class="nav-section nav-favorites-head">{{ persona ? t('myMenu') + ' · ' + tr(persona.label) : t('favorites') }}<router-link to="/settings/menu" class="nav-favorites-edit" :aria-label="persona ? t('editMyMenu') : t('editFavorites')">{{ t('edit') }}</router-link></div>

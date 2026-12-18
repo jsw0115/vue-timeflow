@@ -10,7 +10,7 @@ import { isDestinationRoot } from '../../shell/destinations.mjs'
 import { favoriteMenus, menuGroups } from '../../store/navFavorites'
 import { session } from '../../features/auth/session.js'
 import { adminButton } from '../../features/admin/admin.js'
-import { unreadChats } from '../../features/chat/model/chatStore'
+import { chatBadgeText } from '../../features/chat/model/chatStore'
 import { version } from '../../../package.json'
 
 const t = (key) => shellText(key, bodyLocale.value)
@@ -41,7 +41,7 @@ const accountName = computed(() => session.nickname || session.email || tr('내 
         <li v-for="item in group.items" :key="item.path">
           <RouterLink :to="item.path" class="more-row">
             {{ navName(item, bodyLocale) }}
-            <small v-if="item.path === '/chat' && unreadChats" class="more-count">{{ tr('안 읽음 {n}', { n: unreadChats > 99 ? '99+' : unreadChats }) }}</small>
+            <small v-if="item.path === '/chat' && chatBadgeText" class="more-count">{{ tr('안 읽음 {n}', { n: chatBadgeText }) }}</small>
           </RouterLink>
         </li>
       </ul>

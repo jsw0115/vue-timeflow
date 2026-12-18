@@ -1,4 +1,4 @@
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from 'vue'
 import { authorizedFetch, session } from '../../auth/session'
 import { chatApi } from '../api/chatApi'
 import { chatUserId, isChatPreview } from './chatIdentity'
@@ -7,6 +7,9 @@ import { createSseParser, mergeMessages } from '../domain/messages'
 export const chat = reactive({ rooms: [], roomCursor: null, selectedId: null, messages: {}, synced: {}, older: {}, pending: {}, drafts: {}, typing: {}, presence: {}, searchHit: null, loading: false, historyLoading: false, error: '', connection: 'idle' })
 export const activeRoom = computed(() => chat.rooms.find(room => room.id === chat.selectedId))
 export const unreadChats = computed(() => chat.rooms.reduce((total, room) => total + room.unreadCount, 0))
+// 더보기 배지(IA O-IA-6)는 서버 대화만 센다. 로그아웃 시연 대화는 서버 값처럼 보이지 않게 0이다
+export const chatBadgeCount = computed(() => (session.accessToken ? unreadChats.value : 0))
+export const chatBadgeText = computed(() => (chatBadgeCount.value > 99 ? '99+' : chatBadgeCount.value ? String(chatBadgeCount.value) : ''))
 export const hasUnreadMentions = ref(false)
 export async function refreshMentionBadge() {
   const user = chatUserId.value
@@ -17,8 +20,10 @@ export async function refreshMentionBadge() {
 let running = false, stream, poll, reconnect, generation = 0, synchronizing = false, again = false
 let owner = chatUserId.value
 let messengerActive = false, presenceTimer, clientId, presenceChain = Promise.resolve()
-export function setMessengerActive(value) { messengerActive = value; if (running) void refreshPresence() }
-export function refreshPresence() {
+export function setMessengerActive(value) { const was = messengerActive; messengerActive = value; if (running && (value || was)) void announcePresence() }
+// 접속 상태는 대화 화면이 열려 있을 때만 주기적으로 보낸다. 셸 동기화만 도는 탭까지 보내면 사용자당 분당 30회 한도를 넘는다
+export function refreshPresence() { return messengerActive ? announcePresence() : Promise.resolve() }
+function announcePresence() {
   const user = chatUserId.value
   if (!user || isChatPreview.value) return Promise.resolve()
   clientId ||= crypto.randomUUID()
@@ -140,9 +145,11 @@ export async function markRead(id, sequence) {
 async function listen(epoch) {
   stream = new AbortController()
   chat.connection = 'connecting'
+  let opened = false
   try {
-    const response = await authorizedFetch('/api/chat/events', { headers: { Accept: 'text/event-stream' }, signal: stream.signal })
+    const response = await authorizedFetch('/api/chat/events', { headers: { Accept: 'text/event-stream' }, signal: stream.signal, renewAuth: false })
     if (!response.ok) throw new Error('연결을 다시 확인하고 있어요.')
+    opened = true; streamFailures = 0
     chat.connection = 'connected'
     const parse = createSseParser((event, data) => {
       if (event === 'connected') void reconcile()
@@ -151,7 +158,7 @@ async function listen(epoch) {
       else void reconcile()
     })
     const reader = response.body.getReader(), decoder = new TextDecoder()
-    while (running && epoch === generation) {
+    while (epoch === streamEpoch) {
       const result = await reader.read()
       if (result.done) break
       parse(decoder.decode(result.value, { stream: true }))
@@ -159,13 +166,28 @@ async function listen(epoch) {
     await reader.cancel().catch(() => {})
   } catch (error) { if (error.name !== 'AbortError') chat.connection = 'reconnecting' }
   finally {
-    if (running && epoch === generation) {
+    if (epoch === streamEpoch) {
       chat.connection = 'reconnecting'
-      reconnect = setTimeout(() => listen(epoch), 2000 + Math.random() * 1500)
+      // 연결이 거절되면(동시 연결 5개 초과도 401로 온다) 30초부터 늘려 기다린다. 그동안 15초 폴링이 목록을 맞춘다
+      const wait = opened ? 2000 : Math.min(300000, 30000 * 2 ** streamFailures++)
+      reconnect = setTimeout(() => listen(epoch), wait + Math.random() * 1500)
     }
   }
 }
-export async function startChat() {
+// SSE는 대화 화면(viewers)이 붙어 있을 때만 연다. 셸은 목록 폴링만 해서 빈 탭이 사용자당 SSE 5개 한도를 쓰지 않는다
+let viewers = 0, streaming = false, streamEpoch = 0, streamFailures = 0
+function syncStream() {
+  const want = running && viewers > 0 && !isChatPreview.value
+  if (want === streaming) return
+  streaming = want; streamEpoch += 1; stream?.abort(); clearTimeout(reconnect)
+  if (want) { streamFailures = 0; void listen(streamEpoch) } else chat.connection = isChatPreview.value && running ? 'preview' : 'idle'
+}
+// startChat·stopChat은 붙잡은 쪽 수를 센다(셸 + /chat 화면). 마지막 쪽이 놓을 때만 멈추고, 이미 돌고 있으면 SSE·폴링을 다시 만들지 않는다
+// live: 대화 화면(SSE 필요)인지. 셸 동기화는 live: false로 붙잡는다
+let holders = 0
+export function startChat({ live = true } = {}) { holders += 1; if (live) viewers += 1; const started = run(); syncStream(); return started }
+export function stopChat({ live = true } = {}) { holders = Math.max(0, holders - 1); if (live) viewers = Math.max(0, viewers - 1); if (!holders) halt(); else syncStream() }
+async function run() {
   if (running) return
   running = true
   const epoch = ++generation
@@ -174,19 +196,36 @@ export async function startChat() {
   finally { chat.loading = false }
   if (!running || epoch !== generation) return
   if (isChatPreview.value) chat.connection = 'preview'
-  else void listen(epoch)
+  syncStream()
   poll = setInterval(() => { if (!document.hidden) void reconcile() }, 15000)
   presenceTimer = setInterval(refreshPresence, 10000)
   document.addEventListener('visibilitychange', refreshPresence)
   void refreshPresence()
 }
-export function stopChat() { messengerActive = false; void refreshPresence(); running = false; generation++; stream?.abort(); clearInterval(poll); clearInterval(presenceTimer); clearTimeout(reconnect); document.removeEventListener('visibilitychange', refreshPresence); chat.connection = 'idle' }
+// 돌고 있지 않았으면(계정만 바뀐 경우) 새 계정의 접속 상태를 보내거나 문서 리스너를 건드리지 않는다. 비활성 알림은 메신저가 열려 있었을 때만 보낸다
+function halt() {
+  const was = running, wasActive = messengerActive
+  messengerActive = false; running = false; generation++; streaming = false; streamEpoch++; stream?.abort(); clearInterval(poll); clearInterval(presenceTimer); clearTimeout(reconnect); chat.connection = 'idle'
+  if (!was) return
+  if (wasActive) void announcePresence()
+  document.removeEventListener('visibilitychange', refreshPresence)
+}
 watch(() => chatUserId.value, value => {
   if (value === owner) return
   const restart = running
   const wasActive = messengerActive
-  stopChat(); owner = value
+  halt(); owner = value
   hasUnreadMentions.value = false
   Object.assign(chat, { rooms: [], roomCursor: null, selectedId: null, messages: {}, synced: {}, older: {}, pending: {}, drafts: {}, typing: {}, presence: {}, searchHit: null, error: '' })
-  if (restart && value) { messengerActive = wasActive; void startChat() }
+  if (restart && value) { messengerActive = wasActive; void run() }
 })
+// 로그인한 동안 셸이 대화 동기화를 붙잡아 둔다. /chat 밖에서도 안 읽은 대화 수가 살아 있게(떠 있는 채팅 버튼이 하던 일, IA O-IA-6)
+let shellHold = false
+export function holdChatWhileSignedIn() {
+  watch(() => !!session.accessToken, (signedIn) => {
+    if (signedIn && !shellHold) { shellHold = true; void startChat({ live: false }) }
+    else if (!signedIn && shellHold) { shellHold = false; stopChat({ live: false }) }
+  }, { immediate: true })
+  // 붙잡은 곳(App)이 사라지면 놓는다
+  if (getCurrentScope()) onScopeDispose(() => { if (shellHold) { shellHold = false; stopChat({ live: false }) } })
+}

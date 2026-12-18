@@ -53,6 +53,10 @@
 .tab-item[aria-current="page"] { color: var(--c-ink); font-weight: 600; }
 .tab-item[aria-current="page"]::before { content: ''; position: absolute; top: 0; left: 28%; right: 28%; height: var(--sp-2); background: var(--c-ink); }
 .tab-item:focus-visible, .rail-item:focus-visible { outline-offset: calc(var(--sp-4) * -1); }
+/* 더보기의 안 읽은 대화 수(IA O-IA-6). 색만이 아니라 숫자로 보이고, 링크 이름(aria-label)에도 개수가 있다 */
+.nav-count { min-width: var(--sp-16); padding: 0 var(--sp-4); border-radius: var(--r-full); background: var(--c-ink); color: var(--c-on-ink); font-size: var(--t-caption-size); line-height: var(--t-caption-line); font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+.tab-item .nav-count, .rail-item .nav-count { position: absolute; top: var(--sp-4); left: calc(50% + var(--sp-8)); }
+.app-shell .sidebar .nav-link .nav-count { margin-left: auto; }
 /* 옛 전역 nav span 규칙(18px 아이콘 칸)이 라벨을 줄이지 않게 한다 */
 .app-tabbar .dest-label, .app-rail .dest-label { width: auto; max-width: 100%; font-size: inherit; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -127,6 +131,7 @@
     border-right: 1px solid var(--c-line);
   }
   .rail-item {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
