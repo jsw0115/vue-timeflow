@@ -268,3 +268,91 @@ test('PR-09 후속 4: settled를 주지 않으면(기본) 서울·0시 계정처
   ])
   store.stop()
 })
+
+/** 첫 이력 GET의 응답만 release를 부를 때까지 붙잡는다. 응답 내용은 요청 시점의 것이다. */
+function holdFirstHistory(server) {
+  let release, held = false
+  const gatePromise = new Promise((resolve) => { release = resolve })
+  const request = async (path, options) => {
+    const response = server.request(path, options)
+    if (!held && path.includes('/history?')) { held = true; await gatePromise }
+    return response
+  }
+  return { request, release }
+}
+const putBodies = (server, from) => server.sent.slice(from).filter((entry) => entry.method === 'PUT').map((entry) => entry.body)
+
+test('PR-09 후속 5: 기다리는 동안 이력이 도착해도 누른 의도(완료)를 뒤집지 않는다', async () => {
+  const server = fakeServer()
+  const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  await server.request(`/api/routine-records/${created.id}/history/${TODAY}`, { method: 'PUT', body: JSON.stringify({ completed: true }) })
+  const history = holdFirstHistory(server)
+  let wait = Promise.resolve(), open
+  const store = createRoutineStore({ local: ref([]), request: history.request, owner: () => ME, today: () => TODAY, settled: () => wait })
+  await settle(); await settle()
+  const row = store.list.value[0]
+  assert.equal(row.done, false, '이력 전 화면')
+  wait = new Promise((resolve) => { open = resolve })
+  const from = server.sent.length
+  const pending = store.toggleToday(row)
+  history.release()
+  await settle()
+  assert.equal(row.done, true, '누른 뒤 이력이 도착했다')
+  open()
+  await pending
+  assert.deepEqual(putBodies(server, from), [{ completed: true, version: 1 }])
+  assert.equal(store.list.value[0].done, true)
+  store.stop()
+})
+
+test('PR-09 후속 5: 다른 날짜 기준 이력을 가진 루틴은 새 오늘의 이력을 읽고 그 version으로 보낸다', async () => {
+  const server = fakeServer()
+  const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  await server.request(`/api/routine-records/${created.id}/history/${TODAY}`, { method: 'PUT', body: JSON.stringify({ completed: true }) })
+  server.completions.set(`${created.id}@${iso(1)}`, { completed: true, version: 3 })
+  let day = TODAY // 반응형이 아닌 오늘(자정 지남)
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => ME, today: () => day })
+  await store.whenSettled()
+  day = iso(1)
+  const from = server.sent.length
+  await store.toggleToday(store.list.value[0])
+  assert.deepEqual(putBodies(server, from), [{ completed: false, version: 3 }])
+  assert.equal(store.notice.message, '', '409가 나지 않는다')
+  assert.equal(store.list.value[0].done, false)
+  store.stop()
+})
+
+test('PR-09 후속 5: 계정의 오늘이 뒤에 바뀌면 읽어 둔 이력을 새 범위로 한 번 다시 읽고, 로그아웃 뒤에는 읽지 않는다', async () => {
+  const server = fakeServer()
+  const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  server.completions.set(`${created.id}@${iso(1)}`, { completed: true, version: 1 })
+  const day = ref(TODAY), owner = ref(ME)
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => owner.value, today: () => day.value })
+  await store.whenSettled()
+  day.value = iso(1)
+  await settle(); await settle()
+  assert.equal(historyCalls(server).length, 2)
+  assert.match(historyCalls(server)[1].path, new RegExp(`to=${iso(1)}$`))
+  assert.equal(store.list.value[0].done, true)
+  owner.value = null
+  day.value = iso(2)
+  await settle(); await settle()
+  assert.equal(historyCalls(server).length, 2, '로그아웃 상태에서는 다시 읽지 않는다')
+  store.stop()
+})
+
+test('PR-09 후속 5: 이력 응답을 기다리는 동안 오늘이 바뀌면 다시 읽어 옛 날짜 값을 남기지 않는다', async () => {
+  const server = fakeServer()
+  const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  server.completions.set(`${created.id}@${iso(1)}`, { completed: true, version: 1 })
+  const history = holdFirstHistory(server)
+  let day = TODAY
+  const store = createRoutineStore({ local: ref([]), request: history.request, owner: () => ME, today: () => day })
+  await settle(); await settle()
+  day = iso(1)
+  history.release()
+  await store.whenSettled()
+  assert.equal(store.list.value[0].done, true, '새 오늘 기준 값이다')
+  assert.match(historyCalls(server).at(-1).path, new RegExp(`to=${iso(1)}$`))
+  store.stop()
+})
