@@ -1,4 +1,4 @@
-// DESIGN.md(2026-11-20 판) 앞머리 토큰·CSS 매핑과 design-system CSS가 같은지, 공통 컴포넌트가 토큰만 쓰는지 검사한다.
+// DESIGN.md 앞머리 토큰·CSS 매핑과 design-system CSS가 같은지, 공통 컴포넌트가 토큰만 쓰는지 검사한다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -13,18 +13,14 @@ const tokensCss = read('frontend/src/design-system/tokens.css')
 const componentsCss = read('frontend/src/design-system/components.css')
 
 /**
- * DESIGN.md 앞머리 이름 → tokens.css 변수. 기존 변수 이름을 유지해서(DESIGN.md 2장) 간격 이름은 한 칸씩 어긋난다.
- * 예: DESIGN spacing.xs(8px)는 코드 --space-md다. 이 표가 두 이름의 유일한 대응표다.
+ * DESIGN.md 앞머리 이름 → tokens.css 변수. 새 이름은 값 자체다(colors.<key> → --c-<key>, rounded.<key> → --r-<key>, spacing.<key> → --sp-<key>).
+ * 색은 라이트(:root) 값이다. 다크·고대비 값은 tests/theme-modes.test.mjs가 검사한다.
  */
+const COLOR_KEYS = ['canvas', 'surface', 'surface-sunken', 'surface-raised', 'line', 'line-strong', 'ink', 'ink-2', 'muted', 'plan', 'plan-fill', 'signal', 'signal-hover', 'signal-tint', 'on-ink', 'on-signal', 'success', 'warning', 'danger', 'info', 'scrim', 'cat-slate', 'cat-sage', 'cat-ochre', 'cat-rose', 'cat-violet', 'cat-teal']
 export const MAP = {
-  colors: {
-    primary: '--color-accent', 'primary-hover': '--color-accent-hover', 'on-primary': '--color-on-accent', ink: '--color-foreground',
-    body: '--color-body', muted: '--color-muted', canvas: '--color-canvas', 'surface-soft': '--color-surface', 'surface-card': '--color-card',
-    hairline: '--color-hairline', 'control-border': '--color-control-border', focus: '--color-accent', data: '--color-data', 'on-data': '--color-on-data',
-    success: '--color-status-success', warning: '--color-status-warning', error: '--color-status-danger', info: '--color-status-info',
-  },
-  rounded: { xs: '--radius-xs', sm: '--radius-sm', md: '--radius-md', lg: '--radius-lg', xl: '--radius-xl', pill: '--radius-full' },
-  spacing: { xxs: '--space-xs', xs: '--space-md', sm: '--space-lg', md: '--space-xl', lg: '--space-xxl', xl: '--space-block', xxl: '--space-gutter', section: '--space-section' },
+  colors: Object.fromEntries(COLOR_KEYS.map(key => [key, '--c-' + key])),
+  rounded: Object.fromEntries(['4', '6', '10', '16', 'full'].map(key => [key, '--r-' + key])),
+  spacing: Object.fromEntries(['0', '2', '4', '8', '12', '16', '20', '24', '32', '40', '48', '64'].map(key => [key, '--sp-' + key])),
 }
 
 const section = (start, end) => {
@@ -60,9 +56,10 @@ function designTokens() {
   for (const [, name, value] of block.matchAll(/--([\w-]+):\s*([^;]+);/g)) tokens['--' + name] = value.trim()
   return tokens
 }
+/** :root에 걸리는 규칙(쉼표로 묶인 선택자 포함)의 변수. 같은 이름은 먼저 나온 값을 쓴다. */
 function codeTokens(css) {
   const tokens = {}
-  postcss.parse(css).walkRules(':root', rule => rule.walkDecls(/^--/, decl => { tokens[decl.prop] ??= decl.value }))
+  postcss.parse(css).walkRules(rule => { if (rule.selectors.includes(':root')) rule.walkDecls(/^--/, decl => { tokens[decl.prop] ??= decl.value }) })
   return tokens
 }
 function tokenErrors(expected, actual) {
@@ -79,7 +76,7 @@ test('비교 도우미는 값 차이·누락을 찾고 앞머리 YAML을 읽는�
   assert.equal(tokenErrors({ '--a': '#000' }, { '--a': '#111' }).length, 1)
   assert.equal(tokenErrors({ '--a': '#000' }, {}).length, 1)
   assert.equal(normalize('"#2F5D46"'), normalize('#2f5d46'))
-  assert.deepEqual(frontMatter('---\ncolors:\n  primary: "#2F5D46"\nrounded:\n  sm: 8px\n---\n'), { colors: { primary: '#2F5D46' }, rounded: { sm: '8px' } })
+  assert.deepEqual(frontMatter('---\ncolors:\n  ink: "#18191A"\nrounded:\n  6: 6px\n---\n'), { colors: { ink: '#18191A' }, rounded: { 6: '6px' } })
 })
 
 test('tokens.css의 색·간격·모서리 값이 DESIGN.md 앞머리·CSS 매핑과 같다', () => {
@@ -90,7 +87,7 @@ test('tokens.css의 색·간격·모서리 값이 DESIGN.md 앞머리·CSS 매�
 
 test('토큰은 tokens.css 한 곳에서만 정의한다', () => {
   for (const file of ['frontend/src/styles.css', 'frontend/src/interaction.css', 'frontend/src/typography.css', 'frontend/src/design-system/components.css']) {
-    assert.doesNotMatch(read(file), /--(?:color|space|radius|shadow|type|font)-[\w-]+\s*:/, file)
+    assert.doesNotMatch(read(file), /--(?:color|space|radius|shadow|type|font|c|sp|r|t|dur|z|hit|control|row|tabbar|rail|sidebar|topbar|content)-[\w-]+\s*:/, file)
   }
 })
 
@@ -121,15 +118,19 @@ test('토큰은 가장 먼저, 공통 컴포넌트는 가장 나중에 불러온
 const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)])
 const src = path.join(repo, 'frontend/src')
 
-// DESIGN.md 2장 상태 색. 상태 표시는 --color-status-* 변수로만 쓰고, 기준 hex는 테마 계산(colorTheme.mjs)에만 둔다.
-test('상태 색 기준 hex는 colorTheme.mjs·tokens.css에만 있다', () => {
-  const found = {}
+// DESIGN.md 2장 상태 색. 상태 표시는 --c-success·warning·danger·info 변수로만 쓰고, 세 모드의 hex는 tokens.css에만 둔다.
+test('상태 색 hex는 tokens.css에만 있다', () => {
+  const hexes = new Set()
+  postcss.parse(tokensCss).walkDecls(/^--c-(success|warning|danger|info)$/, decl => hexes.add(decl.value.toLowerCase()))
+  assert.equal(hexes.size, 12, '세 모드 × 상태 넷')
+  const found = []
   for (const file of walk(src).filter(f => /\.(vue|css|js|mjs)$/.test(f))) {
     const name = path.relative(src, file).split(path.sep).join('/')
-    const n = (readFileSync(file, 'utf8').match(/#(356b49|815e26|a83f3a|3c617b)\b/gi) ?? []).length
-    if (n) found[name] = n
+    if (name === 'design-system/tokens.css') continue
+    const text = readFileSync(file, 'utf8').toLowerCase()
+    for (const hex of hexes) if (new RegExp(hex + '\\b').test(text)) found.push(`${name} ${hex}`)
   }
-  assert.deepEqual(found, { 'design-system/tokens.css': 4, 'utils/colorTheme.mjs': 4 })
+  assert.deepEqual(found, [])
 })
 
 // DESIGN.md 4장 Buttons·Navigation. accent 채움은 주 버튼, 현재 위치·선택 표식, 상태 점, 사용자 콘텐츠 색에만 쓴다. 넓은 장식 배경에는 쓰지 않는다.

@@ -7,6 +7,7 @@ export const SHELL = {
   skipToContent: { ko: '본문 바로가기', en: 'Skip to main content' },
   sessionEnded: { ko: '로그인이 끝났어요. 지금 보이는 기록은 이 브라우저에 있는 것이에요. 계정 기록을 보려면 다시 로그인해 주세요.', en: "You've been signed out. The records shown now are the ones in this browser. Sign in again to see your account records." },
   close: { ko: '닫기', en: 'Close' },
+  themeMigrated: { ko: '화면 테마가 라이트·다크·고대비 세 가지로 바뀌었어요. 세피아는 라이트로 옮겼어요.', en: 'Themes are now light, dark and high contrast. Sepia has moved to light.' }, // 이전 판 모드 이름을 알리는 문구
   selected: { ko: '선택됨', en: 'Selected' },
   favorites: { ko: '즐겨찾기', en: 'Favorites' },
   editFavorites: { ko: '즐겨찾기 편집', en: 'Edit favorites' },
@@ -108,7 +109,7 @@ export const SETTINGS_EN = {
   billing: ['Subscription', 'Plans and payment'],
   env: ['Preferences', 'Default mode, density, language, defaults'],
   forms: ['Forms & layout', 'Fields and portlets per mode'],
-  theme: ['Theme', 'Surface theme and accent color'],
+  theme: ['Theme', 'Light, dark, high contrast'],
   widgets: ['Widgets', 'Home widget visibility and size'],
   menu: ['My menu', 'Menus at the top of the sidebar and showing all menus'],
   notifications: ['Notifications', 'Channels, categories, KakaoTalk alerts'],

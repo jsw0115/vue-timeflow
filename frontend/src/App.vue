@@ -32,7 +32,7 @@ import AppIcon from './components/icons/AppIcon.vue'
 import { NAV_ICONS } from './components/icons/iconPaths.mjs'
 import { session, sessionNotice } from './features/auth/session.js'
 import { apiRequest } from './features/auth/apiRequest.js'
-import { themeState, THEMES, ACCENTS } from './store/theme'
+import { themeState, themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
 import { createThemeAccount, sameTheme } from './features/settings/themeAccount.mjs'
 import { unreadMentions as unreadPostMentions } from './store/tagging'
 import { adminButton, refreshAdminButton } from './features/admin/admin.js'
@@ -98,13 +98,15 @@ const accountName = computed(() => session.nickname || session.email || tr('내 
 const accountInitial = computed(() => (accountName.value || '나').trim().slice(0, 1).toUpperCase())
 
 // 계정에 저장한 화면 테마가 있으면 로그인할 때 그 테마를 쓴다(다른 기기에서 적용한 테마). 저장한 적이 없거나 서버에 닿지 못하면 이 브라우저 테마를 그대로 둔다.
-const themeAccount = createThemeAccount({ request: apiRequest, keys: { surfaces: Object.keys(THEMES), accents: Object.keys(ACCENTS) } })
+const themeAccount = createThemeAccount({ request: apiRequest })
 watch(() => session.userId, async (id) => {
   if (!id) return
   try {
     const saved = await themeAccount.load()
     if (saved && session.userId === id && !sameTheme(saved, themeState)) Object.assign(themeState, saved)
-  } catch { /* 이 브라우저 테마를 그대로 쓴다 */ }
+  } catch {
+    // 로컬 테마 유지: 서버에 닿지 못하면 이 브라우저 테마를 그대로 쓴다
+  }
 }, { immediate: true })
 // 관리자 콘솔 진입 버튼은 서버가 DB에서 읽어 준 내 역할(/api/auth/me)이 관리자인 계정에만 보인다(IMP-021). 메뉴 숨김은 보안 통제가 아니며 관리자 API는 서버가 매 요청 검사하고, 콘솔은 들어갈 때 권한을 다시 확인한다(docs/design 03 §8-5, 09 §2)
 watch([() => session.userId, () => route.path], ([id]) => refreshAdminButton(id), { immediate: true })
@@ -258,6 +260,7 @@ watch(() => route.path, () => { mobileNav.value = false })
       <!-- 서버가 세션을 끝냈으면(정지·강제 로그아웃·만료) 조용히 로그아웃하지 않고 알린다(BUG-015) -->
       <p v-if="sessionNotice.ended && !session.userId" class="callout session-ended" role="alert" :lang="locale">{{ t('sessionEnded') }} <router-link to="/auth/login" class="inline-link">{{ t('signIn') }}</router-link> <button type="button" class="button-text" @click="sessionNotice.ended = false">{{ t('close') }}</button></p>
       <NoticeBanner v-if="!isChat" />
+      <p v-if="themeMigrationNotice" class="callout" role="status" :lang="locale">{{ t('themeMigrated') }} <button type="button" class="button-text" @click="dismissThemeMigrationNotice">{{ t('close') }}</button></p>
       <p v-if="storageWarning" class="callout" role="alert">{{ storageWarning }}</p>
       <OutboxPanel />
       <PlannerViewSettings v-if="['/planner/daily', '/planner/weekly', '/planner/monthly', '/planner/yearly'].includes(route.path)" />

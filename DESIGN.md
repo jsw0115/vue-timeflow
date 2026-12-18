@@ -2,168 +2,180 @@
 version: alpha
 name: Timebar Diary
 description: >-
-  A calm, precise time-planning workspace that helps people compare what they planned
-  with what they actually did. A warm paper-neutral canvas, deep readable ink, and
-  one user-selected nature-inspired accent create a focused interface. Information
-  hierarchy comes from spacing, typography, and alignment rather than decorative
-  gradients, excessive cards, or loud color.
+  A precise, calm instrument for comparing what people planned with what they actually
+  did on one timeline. A neutral canvas, deep readable ink, and a single signal color
+  reserved for "now" and "recording" keep the focus on time. Hierarchy comes from
+  spacing, type, and alignment rather than decorative cards, gradients, or loud color.
 colors:
-  primary: "#2F5D46"
-  primary-hover: "#254A38"
-  on-primary: "#FFFFFF"
-  ink: "#242721"
-  body: "#41463F"
-  muted: "#62675F"
-  canvas: "#FAF9F6"
-  surface-soft: "#F3F0E9"
-  surface-card: "#FFFFFF"
-  hairline: "#E1DDD4"
-  control-border: "#767B72"
-  focus: "#2F5D46"
-  data: "#4E7963"
-  on-data: "#FFFFFF"
-  success: "#356B49"
-  warning: "#815E26"
-  error: "#A83F3A"
-  info: "#3C617B"
+  canvas: "#F7F7F6"
+  surface: "#FFFFFF"
+  surface-sunken: "#EFEFED"
+  surface-raised: "#FFFFFF"
+  line: "#E4E4E1"
+  line-strong: "#7A7C78"
+  ink: "#18191A"
+  ink-2: "#2E302D"
+  muted: "#5E605C"
+  plan: "#8A8C88"
+  plan-fill: "#F1F1EF"
+  signal: "#B8430C"
+  signal-hover: "#9E3807"
+  signal-tint: "#FBEDE6"
+  on-ink: "#FFFFFF"
+  on-signal: "#FFFFFF"
+  success: "#1F7A4D"
+  warning: "#8A5A00"
+  danger: "#A3123F"
+  info: "#2456A6"
+  scrim: "rgba(17, 18, 17, 0.4)"
+  cat-slate: "#4A6274"
+  cat-sage: "#4F7A62"
+  cat-ochre: "#8A6A3C"
+  cat-rose: "#9E5470"
+  cat-violet: "#62559A"
+  cat-teal: "#2F7672"
 typography:
-  display-lg:
+  display:
     fontFamily: "Pretendard Variable, Pretendard, sans-serif"
-    fontSize: 36px
-    fontWeight: 600
-    lineHeight: 1.2
-    letterSpacing: -0.8px
-  display-md:
+    fontSize: 40px
+    fontWeight: 700
+    lineHeight: 44px
+    letterSpacing: -0.02em
+  title-1:
     fontFamily: "Pretendard Variable, Pretendard, sans-serif"
-    fontSize: 30px
-    fontWeight: 600
-    lineHeight: 1.25
-    letterSpacing: -0.6px
-  title-lg:
+    fontSize: 28px
+    fontWeight: 700
+    lineHeight: 36px
+    letterSpacing: -0.015em
+  title-2:
     fontFamily: "Pretendard Variable, Pretendard, sans-serif"
     fontSize: 22px
-    fontWeight: 600
-    lineHeight: 1.35
-    letterSpacing: -0.3px
-  title-md:
+    fontWeight: 650
+    lineHeight: 30px
+    letterSpacing: -0.01em
+  title-3:
     fontFamily: "Pretendard Variable, Pretendard, sans-serif"
     fontSize: 18px
     fontWeight: 600
-    lineHeight: 1.4
-    letterSpacing: -0.2px
-  body-md:
-    fontFamily: "Pretendard Variable, Pretendard, sans-serif"
-    fontSize: 15px
-    fontWeight: 400
-    lineHeight: 1.6
+    lineHeight: 26px
     letterSpacing: 0
-  body-sm:
+  body:
+    fontFamily: "Pretendard Variable, Pretendard, sans-serif"
+    fontSize: 16px
+    fontWeight: 400
+    lineHeight: 24px
+    letterSpacing: 0
+  body-strong:
+    fontFamily: "Pretendard Variable, Pretendard, sans-serif"
+    fontSize: 16px
+    fontWeight: 600
+    lineHeight: 24px
+    letterSpacing: 0
+  label:
     fontFamily: "Pretendard Variable, Pretendard, sans-serif"
     fontSize: 14px
-    fontWeight: 400
-    lineHeight: 1.55
+    fontWeight: 500
+    lineHeight: 20px
     letterSpacing: 0
   caption:
     fontFamily: "Pretendard Variable, Pretendard, sans-serif"
     fontSize: 12px
     fontWeight: 500
-    lineHeight: 1.45
-    letterSpacing: 0
-  button:
-    fontFamily: "Pretendard Variable, Pretendard, sans-serif"
-    fontSize: 14px
-    fontWeight: 600
-    lineHeight: 1
-    letterSpacing: 0
-  time:
-    fontFamily: "JetBrains Mono, ui-monospace, monospace"
-    fontSize: 13px
-    fontWeight: 500
-    lineHeight: 1.4
-    letterSpacing: 0
+    lineHeight: 16px
+    letterSpacing: 0.01em
 rounded:
-  xs: 4px
-  sm: 8px
-  md: 10px
-  lg: 14px
-  xl: 18px
-  pill: 9999px
+  4: 4px
+  6: 6px
+  10: 10px
+  16: 16px
+  full: 9999px
 spacing:
-  xxs: 4px
-  xs: 8px
-  sm: 12px
-  md: 16px
-  lg: 24px
-  xl: 32px
-  xxl: 48px
-  section: 64px
+  0: 0
+  2: 2px
+  4: 4px
+  8: 8px
+  12: 12px
+  16: 16px
+  20: 20px
+  24: 24px
+  32: 32px
+  40: 40px
+  48: 48px
+  64: 64px
 components:
   app-shell:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
   sidebar:
-    backgroundColor: "{colors.surface-soft}"
-    textColor: "{colors.body}"
-    padding: "{spacing.md}"
+    backgroundColor: "{colors.surface-sunken}"
+    textColor: "{colors.ink-2}"
+    padding: "{spacing.16}"
   button-primary:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
-    typography: "{typography.button}"
-    rounded: "{rounded.md}"
-    padding: "{spacing.sm} {spacing.lg}"
-    height: 42px
-  button-secondary:
-    backgroundColor: "{colors.surface-card}"
-    textColor: "{colors.ink}"
-    typography: "{typography.button}"
-    rounded: "{rounded.md}"
-    padding: "{spacing.sm} {spacing.lg}"
-    height: 42px
-  icon-button:
-    backgroundColor: "{colors.surface-card}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.pill}"
-    size: 40px
-  text-input:
-    backgroundColor: "{colors.surface-card}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body-md}"
-    rounded: "{rounded.md}"
-    padding: "{spacing.sm} {spacing.md}"
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.on-ink}"
+    typography: "{typography.body-strong}"
+    rounded: "{rounded.6}"
+    padding: "{spacing.12} {spacing.16}"
     height: 44px
-  content-card:
-    backgroundColor: "{colors.surface-card}"
+  button-record:
+    backgroundColor: "{colors.signal}"
+    textColor: "{colors.on-signal}"
+    typography: "{typography.body-strong}"
+    rounded: "{rounded.6}"
+    padding: "{spacing.12} {spacing.16}"
+    height: 44px
+  button-secondary:
+    backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.lg}"
-    padding: "{spacing.lg}"
+    typography: "{typography.body-strong}"
+    rounded: "{rounded.6}"
+    padding: "{spacing.12} {spacing.16}"
+    height: 44px
+  icon-button:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.6}"
+    size: 44px
+  text-input:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.6}"
+    padding: "{spacing.12} {spacing.16}"
+    height: 44px
+  list-group:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.10}"
+    padding: "{spacing.16}"
   segmented-control:
-    backgroundColor: "{colors.surface-soft}"
-    textColor: "{colors.body}"
-    typography: "{typography.button}"
-    rounded: "{rounded.md}"
-    padding: "{spacing.xxs}"
+    backgroundColor: "{colors.surface-sunken}"
+    textColor: "{colors.ink-2}"
+    typography: "{typography.label}"
+    rounded: "{rounded.6}"
+    padding: "{spacing.2}"
   theme-option-card:
-    backgroundColor: "{colors.surface-card}"
+    backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.lg}"
-    padding: "{spacing.md}"
+    rounded: "{rounded.10}"
+    padding: "{spacing.12}"
   time-block-plan:
-    backgroundColor: "{colors.surface-card}"
-    textColor: "{colors.body}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.sm}"
-  time-block-actual:
-    backgroundColor: "{colors.surface-card}"
+    backgroundColor: "{colors.plan-fill}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.sm}"
+    typography: "{typography.label}"
+    rounded: "{rounded.4}"
+  time-block-actual:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.on-ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.4}"
 ---
 
 # Timebar Diary Design System
 
 이 본문은 2026-12-18에 채택한 UI 개편 계약이다(사용자 결정 D1–D16). 근거와 세부 값은 [개편 계획](docs/ui-redesign/REDESIGN_PLAN.md), [디자인 시스템](docs/ui-redesign/DESIGN_SYSTEM.md), [정보구조](docs/ui-redesign/INFORMATION_ARCHITECTURE.md), [컴포넌트 명세](docs/ui-redesign/COMPONENT_SPECIFICATION.md), [플랫폼 설계 가이드](docs/ui-redesign/PLATFORM_DESIGN_GUIDE.md)에 있다. 이 문서와 원천 문서가 다르면 이 문서와 [구현 계획](docs/superpowers/plans/2026-12-18-ui-redesign-impl.md)의 결정을 따른다.
 
-앞머리(YAML, 1–160행)의 값은 아직 현재 코드 값이다. `tests/design-tokens.test.mjs`가 그 값을 `tokens.css`와 비교하므로, 앞머리와 2장 `CSS token mapping`의 값은 2단계 토큰 변경(T3)과 같은 커밋에서 새 값으로 바꾼다. 그때까지 새 값의 기준은 본문 표다.
+앞머리(YAML)의 색은 라이트 모드 값이고, 2단계(2026-12-18)부터 `frontend/src/design-system/tokens.css`와 같은 값이다. `tests/design-tokens.test.mjs`가 앞머리와 2장 `CSS token mapping`을 `tokens.css`와 비교하고, 다크·고대비 값과 대비는 `tests/theme-modes.test.mjs`가 검사한다.
 
 ## 1. Overview
 
@@ -239,7 +251,7 @@ Claude 또는 다른 서비스의 화면을 그대로 복제하지 않는다. Ti
 
 ### Naming
 
-새 색 변수는 `--c-` 접두를 쓴다. 역할 이름만 쓰고 색 이름(`--green`)은 쓰지 않는다. 콘텐츠(카테고리) 색만 `--c-cat-<이름>`으로 색 이름을 쓴다(사용자가 이름으로 고르기 때문). 아래 표는 목표 값이다. 지금 `tokens.css`에는 아직 없고 2단계(T3)에서 들어간다.
+새 색 변수는 `--c-` 접두를 쓴다. 역할 이름만 쓰고 색 이름(`--green`)은 쓰지 않는다. 콘텐츠(카테고리) 색만 `--c-cat-<이름>`으로 색 이름을 쓴다(사용자가 이름으로 고르기 때문). 아래 표의 값은 2단계(2026-12-18)부터 `tokens.css`의 모드 블록(`:root, [data-theme="light"]`, `[data-theme="dark"]`, `[data-theme="contrast"]`)에 있다.
 
 ### Light (기본)
 
@@ -364,7 +376,7 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 - 사용자가 예전에 직접 고른 hex 색은 그대로 보인다. 다크에서는 표시할 때만 밝기를 옮겨 3:1을 맞추고 저장값은 덮어쓰지 않는다.
 - 고대비에서는 칩 표식을 1px 검정 테두리 안에 둔다.
 - 차트는 범례 상자보다 막대 옆 직접 라벨을 쓰고, 선 모양·점 모양·라벨을 함께 쓴다. 색만으로 시리즈를 구분하지 않는다.
-- 현재 코드의 콘텐츠 색은 `--color-content-*` 5종이다. 6종으로 바꾸는 것은 2단계다.
+- 콘텐츠 색은 `--c-cat-*` 6종이다(2단계). 옛 `--color-content-*`는 이 색을 가리키는 별칭이고, 새 표에 없는 `--color-content-steel`은 그 색을 고른 기존 항목을 위해 옛 값을 남겼다.
 
 ### Plan and Actual marks
 
@@ -388,33 +400,42 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 | 고대비 | `contrast` | 고대비 | `contrast` |
 
 - "시스템 설정 따르기"(`followSystem`)는 유지한다. 시스템이 어두우면 다크, 아니면 라이트다. 시스템이 `prefers-contrast: more`면 고대비를 제안하는 안내를 한 번 보인다(자동 전환하지 않음).
-- 저장값 읽기 규칙(백엔드 변경 없음): `localStorage('timeflow.theme.v1')`과 계정 `GET /api/settings/appearance`의 `theme`을 `light`→`light`, `dark`→`dark`, `sepia`→`light`, `contrast`→`contrast`, 그 밖→`light`로 읽는다. `accent`·`customAccent`는 무시하고, 다음 저장은 `{ theme, followSystem }`만 쓴다.
+- 저장값 읽기 규칙(백엔드 변경 없음): `localStorage('timeflow.theme.v1')`과 계정 `GET /api/settings/appearance`의 `theme`을 `light`→`light`, `dark`→`dark`, `sepia`→`light`(이전 판 값), `contrast`→`contrast`, 그 밖→`light`로 읽는다. `accent`·`customAccent`는 무시하고, 다음 저장은 `{ theme, followSystem }`만 쓴다. 이 규칙은 `features/settings/themeAccount.mjs`의 `cleanTheme()`에 있다.
 - 없어진 모드를 쓰던 사용자에게는 첫 실행 때 설정 화면 안 정보 배너로 한 번 알린다: "화면 테마가 라이트·다크·고대비 세 가지로 바뀌었어요. 세피아는 라이트로 옮겼어요."(이전 판 모드 이름을 그대로 알리는 문구)
 
 ### CSS token mapping
 
-아래 매핑은 현재 코드 값이다. 2단계(T3)에서 새 이름으로 바꾼다.
-
 ```css
+/* 라이트 값. 다크·고대비는 [data-theme="dark"]·[data-theme="contrast"] 블록이 같은 이름을 덮어쓴다. */
 :root {
-  --color-canvas: #FAF9F6;
-  --color-surface: #F3F0E9;
-  --color-card: #FFFFFF;
-  --color-foreground: #242721;
-  --color-body: #41463F;
-  --color-muted: #62675F;
-  --color-hairline: #E1DDD4;
-  --color-control-border: #767B72;
-  --color-accent: #2F5D46;
-  --color-accent-hover: #254A38;
-  --color-on-accent: #FFFFFF;
-  --color-on-primary: #FFFFFF; /* 이전 컴포넌트 호환 alias */
-  --color-data: #4E7963;
-  --color-on-data: #FFFFFF;
-  --color-status-success: #356B49;
-  --color-status-warning: #815E26;
-  --color-status-danger: #A83F3A;
-  --color-status-info: #3C617B;
+  --c-canvas: #F7F7F6;
+  --c-surface: #FFFFFF;
+  --c-surface-sunken: #EFEFED;
+  --c-surface-raised: #FFFFFF;
+  --c-line: #E4E4E1;
+  --c-line-strong: #7A7C78;
+  --c-ink: #18191A;
+  --c-ink-2: #2E302D;
+  --c-muted: #5E605C;
+  --c-plan: #8A8C88;
+  --c-plan-fill: #F1F1EF;
+  --c-signal: #B8430C;
+  --c-signal-hover: #9E3807;
+  --c-signal-tint: #FBEDE6;
+  --c-on-ink: #FFFFFF;
+  --c-on-signal: #FFFFFF;
+  --c-success: #1F7A4D;
+  --c-warning: #8A5A00;
+  --c-danger: #A3123F;
+  --c-info: #2456A6;
+  --c-disabled-fg: var(--c-muted);
+  --c-disabled-bg: var(--c-surface-sunken);
+  /* 옮기는 동안 남긴 옛 이름(DESIGN_SYSTEM 15-3). 옛 accent는 잉크 쪽을 가리킨다. */
+  --color-accent: var(--c-ink);
+  --color-accent-hover: var(--c-ink-2);
+  --color-surface: var(--c-surface-sunken);
+  --color-card: var(--c-surface);
+  --color-status-danger: var(--c-danger);
 }
 ```
 
@@ -428,7 +449,7 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 | system sans-serif | 글꼴 로딩 실패 시 대체 | 레이아웃 이동을 줄이고 기본 가독성을 보존 |
 
 - `--font-sans: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif`. 현재 값과 같다.
-- 고정폭 글꼴과 `--font-mono`는 없앤다. 앞머리 `time` 글자 단계의 글꼴 값은 2단계(T3)에서 바꾼다.
+- 고정폭 글꼴은 없앴다(2단계). `--font-mono`는 옮기는 동안 `--font-sans`를 가리키는 별칭으로 남겼고, 쓰는 곳은 9단계에서 정리한다.
 - 글꼴 파일은 외부 CDN `@import` 대신 앱 번들에 넣는다. Pretendard는 OFL이다. 동적 서브셋 사용은 구현 단계에서 크기를 재고 정한다.
 
 ### Type scale
@@ -1023,9 +1044,6 @@ iOS 최소 버전을 14로 유지하므로(D13) 다음 기능은 쓰지 않고 �
 
 | 항목 | 계약 | 현재 코드 | 바꾸는 단계 |
 |---|---|---|---|
-| 앞머리 값, 2장 CSS 매핑 | `--c-*` 색, Pretendard 하나 | 현재 코드 값(이전 판) 그대로 | 2단계(T3), `tokens.css`와 같은 커밋 |
-| 테마 | 모드 3개 + 시스템 따르기 | `store/theme.js`·`colorTheme.mjs`의 표면 4종 × 강조색 5종 + 사용자 지정(이전 판) | 2단계(T3) |
-| 플래너 기본 보기 | 월간(한 번 이관) | 일간 | 2단계(T3) |
 | 셸·내비게이션 | 목적지 5개, 하단 탭·레일·사이드바 | LNB 48항목, 모바일 드로어 | 3단계 |
 | 공통 컴포넌트 | `frontend/src/design-system/components/Tb*` | 전역 클래스와 `components/*.vue` | 4단계 |
 | 모달 | `div role="dialog"` | `Modal.vue`의 `<dialog>` + `showModal()` | 4단계 |
@@ -1065,6 +1083,7 @@ iOS 최소 버전을 14로 유지하므로(D13) 다음 기능은 쓰지 않고 �
 | 2026-11-29 | 사용자 유형별 첫 화면: 사이드바 '내 메뉴'·'모든 메뉴', 유형 고르기 라디오 카드(docs/design 12 DEC-53~57) |
 | 2026-12-18 | Critical 선수정 C2: 좁은 화면에서도 검색 버튼을 남김 |
 | 2026-12-18 | UI 개편 계약으로 본문을 다시 씀(D1–D16): "정밀한 계기판", 모드 3개(라이트·다크·고대비) + 시스템 따르기, 신호색 하나(지금·기록), Pretendard + 탭형 숫자, 목적지 5개와 창 크기 등급 600·840·1200, `Tb*` 컴포넌트, `div role="dialog"`, 그림자 2개와 z 단계. 앞머리 값은 2단계에서 바꿈 |
+| 2026-12-18 | 2단계 토큰·테마: 앞머리와 CSS 매핑을 새 토큰(`--c-*`·`--sp-*`·`--r-*`·`--t-*`)으로 바꿈, 테마를 모드 3개 + 시스템 따르기로 줄이고 이전 판 저장값을 라이트로 읽음, 플래너 기본 보기 월간 이관(한 번) |
 
 ### Reference
 
