@@ -1046,7 +1046,7 @@ iOS 최소 버전을 14로 유지하므로(D13) 다음 기능은 쓰지 않고 �
 |---|---|---|---|
 | 셸·내비게이션 | 목적지 5개, 하단 탭·레일·사이드바 | LNB 48항목, 모바일 드로어 | 3단계 |
 | 공통 컴포넌트 | `frontend/src/design-system/components/Tb*` | 전역 클래스와 `components/*.vue` | 4단계 |
-| 모달 | `div role="dialog"` | `Modal.vue`의 `<dialog>` + `showModal()` | 4단계 |
+| 모달 | `TbModal` 크기 sm·md·lg, compact 전체 화면, 작성 중 닫기 확인, 열 때 제목으로 포커스 | `Modal.vue`는 `div role="dialog"` + `useOverlayFocus`(2026-12-18 T4c)지만 한 크기이고, 작성 중 확인이 없으며, 첫 행동으로 포커스 | 4단계 |
 | 경계 | 600·840·1200 | 9종 최대폭 우선 | 3–5단계 |
 | 파비콘·앱 아이콘 | 잉크 심볼 | 녹색 타일 파비콘(이전 판) | 6단계 |
 
