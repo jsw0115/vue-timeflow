@@ -110,13 +110,14 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     try {
       await ready()
       if (expected !== generation) return routine
-      const day = today()
-      // 오늘 기준 이력이 없으면 먼저 읽는다. 다른 날짜의 version은 보내지 않는다
-      if (derived.get(routine.id)?.historyDay !== day) await loadHistory(routine)
+      // 오늘 기준 이력이 없으면 먼저 읽는다
+      if (derived.get(routine.id)?.historyDay !== today()) await loadHistory(routine)
       if (expected !== generation) return routine
+      const day = today() // 읽는 동안 바뀌었을 수 있다
       const seen = derived.get(routine.id)
-      const version = seen?.historyDay === day ? seen.todayVersion : 0
-      const body = { completed, ...(version ? { version } : {}) }
+      // 오늘 이력을 읽지 못했으면 보내지 않는다. version 없이 보내면 서버가 기록이 있을 때 400을 준다
+      if (seen?.historyDay !== day) { notice.message = TOGGLE_FAILURE.network; return routine }
+      const body = { completed, ...(seen.todayVersion ? { version: seen.todayVersion } : {}) }
       await request(`/api/routine-records/${encodeURIComponent(routine.id)}/history/${day}`, { method: 'PUT', body: JSON.stringify(body) })
       if (expected === generation) await loadHistory(routine)
     } catch (error) {

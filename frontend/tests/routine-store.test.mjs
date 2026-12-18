@@ -39,6 +39,7 @@ function fakeServer({ fail = () => null } = {}) {
       const key = id + '@' + date, previous = completions.get(key)
       if (!previous) { const row = { completed: body.completed, version: 1 }; completions.set(key, row); return { id: key, ...row } }
       if (previous.completed === body.completed) return { id: key, ...previous }
+      if (typeof body.version !== 'number') throw failure(400, 'version는 숫자여야 합니다.')
       if (body.version !== previous.version) throw failure(409)
       Object.assign(previous, { completed: body.completed, version: previous.version + 1 })
       return { id: key, ...previous }
@@ -354,5 +355,46 @@ test('PR-09 후속 5: 이력 응답을 기다리는 동안 오늘이 바뀌면 �
   await store.whenSettled()
   assert.equal(store.list.value[0].done, true, '새 오늘 기준 값이다')
   assert.match(historyCalls(server).at(-1).path, new RegExp(`to=${iso(1)}$`))
+  store.stop()
+})
+
+test('PR-09 후속 5: 완료를 누른 뒤 이력 읽기가 실패하면 PUT 없이 알리고, 연결이 돌아오면 다시 눌러 저장한다', async () => {
+  let broken = true
+  const server = fakeServer({ fail: ({ method, path }) => (broken && method === 'GET' && path.includes('/history') ? failure(500) : null) })
+  const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  server.completions.set(`${created.id}@${TODAY}`, { completed: false, version: 1 })
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => ME, today: () => TODAY })
+  await store.whenSettled()
+  const row = store.list.value[0]
+  await store.toggleToday(row)
+  assert.deepEqual(putBodies(server, 0), [])
+  assert.equal(store.notice.message, '오늘 완료를 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.')
+  assert.equal(store.isBusy(row), false)
+  broken = false
+  await store.toggleToday(row)
+  assert.deepEqual(putBodies(server, 0), [{ completed: true, version: 1 }])
+  assert.equal(store.notice.message, '')
+  assert.equal(store.list.value[0].done, true)
+  store.stop()
+})
+
+test('PR-09 후속 5: 누른 뒤 이력을 읽는 동안 오늘이 바뀌면 새 오늘에 그 version으로 보낸다', async () => {
+  const server = fakeServer()
+  const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  server.completions.set(`${created.id}@${iso(2)}`, { completed: false, version: 3 })
+  let day = TODAY, duringRead = null
+  const request = (path, options) => {
+    const response = server.request(path, options)
+    if (path.includes('/history?')) { duringRead?.(); duringRead = null }
+    return response
+  }
+  const store = createRoutineStore({ local: ref([]), request, owner: () => ME, today: () => day })
+  await store.whenSettled()
+  day = iso(1)
+  duringRead = () => { day = iso(2) }
+  const from = server.sent.length
+  await store.toggleToday(store.list.value[0])
+  assert.deepEqual(server.sent.slice(from).filter((entry) => entry.method === 'PUT').map((entry) => [entry.path, entry.body]), [[`/api/routine-records/${created.id}/history/${iso(2)}`, { completed: true, version: 3 }]])
+  assert.equal(store.list.value[0].done, true)
   store.stop()
 })
