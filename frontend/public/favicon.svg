@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <!-- Timebar Diary 파비콘. BrandMark.vue와 같은 기하(DESIGN.md 7장)를 포레스트 타일 위에 흰색으로 그린다. 밝은·어두운 탭 막대 모두에서 보인다. -->
+  <!-- Timebar Diary 파비콘. BrandMark.vue와 같은 기하(DESIGN.md 7장)를 라이트 canvas 타일 위에 라이트 ink로 그린다. 신호색은 쓰지 않는다(P2). 밝은·어두운 탭 막대 모두에서 타일 덕에 심볼이 보인다. -->
   <title>Timebar Diary</title>
-  <rect width="24" height="24" rx="5.5" fill="#2F5D46"/>
-  <g fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round">
+  <rect width="24" height="24" rx="5.5" fill="#F7F7F6"/>
+  <g fill="none" stroke="#18191A" stroke-width="1.8" stroke-linecap="round">
     <path d="M5 4.5v15"/>
     <path d="M9 8h10" stroke-dasharray="2.2 2.2"/>
     <path d="M9 16h6.5"/>
   </g>
-  <circle cx="18" cy="16" r="2" fill="#FFFFFF"/>
+  <circle cx="18" cy="16" r="2" fill="#18191A"/>
 </svg>
