@@ -80,8 +80,8 @@ public class ActualRecordingService {
         // 마지막 일시정지·재개보다 이른 종료는 음수 시간을 만들므로 받지 않는다(UF-122)
         if (end.isBefore(RecordingTime.lastBoundary(row))) FeatureInput.fail("종료 시각은 마지막 일시정지·재개 이후여야 합니다.");
         var data = FeatureStore.payload(row);
-        // 일시정지한 채 끝내면 그 일시정지를 종료 시각에서 닫는다
-        if ("PAUSED".equals(row.get("state"))) data.put("pauses", closeLast(row, end));
+        // 일시정지한 채 끝내면 그 일시정지를 종료 시각에서 닫는다. 일시정지와 같은 시각이면 길이 0이라 기록 시간에 영향이 없으므로 구간을 버린다
+        if ("PAUSED".equals(row.get("state"))) data.put("pauses", end.equals(RecordingTime.lastBoundary(row)) ? dropLast(row) : closeLast(row, end));
         data.put("state", "COMPLETED"); data.put("endedAt", end.toString()); data.put("finishKey", key);
         data.put("elapsedSeconds", RecordingTime.seconds(data));
         return store.replace(user, FeatureType.ACTUAL_SESSION, id, version, data);
@@ -124,6 +124,11 @@ public class ActualRecordingService {
         if (((Number)row.get("version")).longValue() != version) throw new ApiException(ErrorCode.CONFLICT, "기록이 다른 곳에서 바뀌었습니다. 기록 상태를 다시 확인해주세요.");
         if (expected == null ? !active(row) : !expected.equals(row.get("state"))) throw new ApiException(ErrorCode.CONFLICT, message);
         return row;
+    }
+    private static List<Object> dropLast(Map<String,Object> row) {
+        var pauses = new ArrayList<Object>((List<?>)row.get("pauses"));
+        pauses.remove(pauses.size() - 1);
+        return pauses;
     }
     private static List<Object> closeLast(Map<String,Object> row, Instant at) {
         var pauses = new ArrayList<Object>((List<?>)row.get("pauses"));
