@@ -44,7 +44,7 @@
 | D1 | 제품 중심은 "오늘 계획 세우고 실제 기록 남기기" |
 | D2 | 정보구조는 오늘 중심, 나머지는 "더보기"로 내림 |
 | D3 | 완전히 새 브랜드. 컨셉 "정밀한 계기판": 흑연 무채색 + 신호색 하나, 계획 = 회색 점선 윤곽, 실제 = 짙은 잉크 채움, 숫자가 주인공 |
-| D4 | 테마는 모드(라이트·다크·고대비)만 유지. 강조색 5종 선택과 세피아 제거. 기존 저장값 이관 규칙 필요 |
+| D4 | 테마는 모드(라이트·다크·고대비, 2026-12-19부터 파스텔 포함 4개)만 유지. 강조색 5종 선택과 세피아 제거. 기존 저장값 이관 규칙 필요 |
 | D5 | 글꼴은 Pretendard 하나 + 탭형 숫자(tabular-nums). JetBrains Mono 제거 |
 | D6 | 준비 중·연결 전 화면은 메뉴에서 숨김, URL 유지 |
 | D7 | 앱 표시 이름 Timebar Diary로 통일, 앱 ID `kr.timeflow.app` 유지 |
@@ -181,9 +181,18 @@
 
 Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따른다. Plan은 `border-style: dashed`가 남고 Actual은 `CanvasText` 채움으로 바뀌므로 모양 구분이 유지된다(제안, 확인 불가).
 
+### 2-4a. 파스텔(2026-12-19 추가)
+
+네 번째 모드 `pastel`이다. 값·대비 표는 루트 [DESIGN.md](../../DESIGN.md)의 Pastel 절이 원본이고 여기에 다시 적지 않는다. 설계 결정만 남긴다.
+
+- 라벤더 한 색조를 바탕·선·잉크에만 쓴다. 신호색 4개 토큰, `on-ink`·`on-signal`, 상태색 넷, 분류색 여섯, scrim은 라이트와 같은 값이다(신호는 지금·기록 하나, P2). `tests/theme-modes.test.mjs`가 같은 값인지 검사한다.
+- 후보 3개(라벤더·하늘·민트)의 쌍을 계산해 라벤더만 통과했다. 하늘은 info 색과 색조가 겹치고 signal/ink 2.95로 실패했다. 민트는 success 색과 겹치고 plan/plan-fill 2.85·signal/ink 2.90으로 실패했다.
+- 글자 쌍 중 가장 낮은 값은 signal/surface-sunken 4.55다. sunken을 더 어둡게 칠하지 않는다.
+- 시스템 따르기를 켜면 기기가 라이트/다크를 고르고 파스텔은 쓰이지 않는다(고대비와 같은 동작).
+
 ### 2-5. 대비 검토 결과와 조치
 
-글자·선·표면 색 쌍 69개(라이트 38, 다크 31)와 고대비 13개를 계산했고 모두 기준을 넘었다. 그런데 **나란히 놓이는 그래픽 쌍**을 따로 재 보니 아래 셋이 나왔다.
+글자·선·표면 색 쌍 69개(라이트 38, 다크 31)와 고대비 13개를 계산했고 모두 기준을 넘었다(파스텔은 2-4a와 DESIGN.md Pastel 절). 그런데 **나란히 놓이는 그래픽 쌍**을 따로 재 보니 아래 셋이 나왔다.
 
 | 쌍 | 측정 | 판정 | 조치 |
 | --- | --- | --- | --- |
@@ -516,10 +525,11 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 | 라이트 | `light` | 라이트 | `light` |
 | 다크 | `dark` | 다크 | `dark` |
 | 고대비 | `contrast` | 고대비 | `contrast` |
+| 파스텔 | `pastel` | 파스텔 | `pastel` |
 
 - 강조색 선택(포레스트·잉크·플럼·클레이·모스·사용자 지정)과 세피아를 없앤다(D4). 저장 키 값 `contrast`는 그대로 둬 이관을 줄인다.
 - "시스템 설정 따르기"(`followSystem`, 확인한 사실 `store/theme.js`)는 유지한다. 시스템이 어두우면 다크, 아니면 라이트. 시스템이 `prefers-contrast: more`면 고대비를 제안하는 안내를 한 번 보인다(자동 전환하지 않음, 제안).
-- 색 계산은 더 이상 실행 중에 하지 않는다. 세 모드 값은 CSS `:root[data-theme=…]` 블록에 고정하고, `applyTheme()`의 인라인 `setProperty` 주입(확인한 사실)을 `data-theme` 속성 변경 하나로 줄인다. `tokens.css`와 `store/theme.js`의 값 중복(감사)이 사라진다.
+- 색 계산은 더 이상 실행 중에 하지 않는다. 네 모드 값은 CSS `:root[data-theme=…]` 블록에 고정하고, `applyTheme()`의 인라인 `setProperty` 주입(확인한 사실)을 `data-theme` 속성 변경 하나로 줄인다. `tokens.css`와 `store/theme.js`의 값 중복(감사)이 사라진다.
 
 ### 12-2. 기존 저장값 읽기 규칙
 
@@ -527,11 +537,11 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 
 | 저장 위치 | 현재 모양(확인한 사실) | 읽기 규칙(제안) |
 | --- | --- | --- |
-| `localStorage('timeflow.theme.v1')` | `{ theme, accent, customAccent, followSystem }` | `theme`: `light`→`light`, `dark`→`dark`, `sepia`→`light`, `contrast`→`contrast`, 그 밖→`light`. `accent`·`customAccent`는 무시. `followSystem` 유지 |
+| `localStorage('timeflow.theme.v1')` | `{ theme, accent, customAccent, followSystem }` | `theme`: `light`→`light`, `dark`→`dark`, `sepia`→`light`, `contrast`→`contrast`, `pastel`→`pastel`, 그 밖→`light`. `accent`·`customAccent`는 무시. `followSystem` 유지 |
 | 계정 `GET /api/settings/appearance`의 `value.theme` | 같은 모양. `features/settings/themeAccount.mjs`의 `cleanTheme()`가 알 수 없는 `accent`면 `null`을 돌려 덮어쓰기를 건너뜀 | 같은 대응표를 쓴다. `cleanTheme()`이 `accent`를 검사하지 않게 바꾼다 |
 | 다음 저장 | 계정 구역의 다른 값을 보존하며 `theme` 객체를 덮어씀 | `{ theme, followSystem }`만 쓴다. `accent`를 빼면 옛 클라이언트의 `cleanTheme()`이 `null`을 돌려 옛 앱은 자기 로컬 값을 유지한다(서로 깨지지 않음) |
 
-- 세피아·사용자 지정 색을 쓰던 사용자에게는 첫 실행 때 설정 화면 안 정보 배너로 한 번 알린다: "화면 테마가 라이트·다크·고대비 세 가지로 바뀌었어요. 세피아는 라이트로 옮겼어요."
+- 세피아·사용자 지정 색을 쓰던 사용자에게는 첫 실행 때 설정 화면 안 정보 배너로 한 번 알린다: "화면 테마가 라이트·다크·고대비·파스텔 네 가지로 바뀌었어요. 세피아는 라이트로 옮겼어요."
 - 이 규칙의 테스트는 `tests/design-tokens.test.mjs`와 새 이관 단위 검사로 둔다(구현 단계).
 
 ## 13. 화면별 시각 우선순위
