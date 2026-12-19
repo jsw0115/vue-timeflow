@@ -110,8 +110,8 @@ async function apply() {
           </div>
         </fieldset>
         <!-- 행 전체가 스위치다: 누름 영역이 --hit-min 이상이고, 스위치 그림은 꾸밈이다 -->
-        <button type="button" role="switch" class="follow-system" :aria-checked="draft.followSystem" aria-labelledby="follow-system-label" aria-describedby="follow-system-help" @click="draft.followSystem = !draft.followSystem">
-          <span class="follow-text"><b id="follow-system-label">{{ tr('시스템 설정 따르기') }}</b><small id="follow-system-help">{{ tr('켜면 기기가 다크 모드일 때 다크, 아니면 라이트를 써요.') }}</small></span>
+        <button type="button" role="switch" class="follow-system" :aria-checked="draft.followSystem" aria-labelledby="follow-system-label" :aria-describedby="draft.followSystem ? 'follow-system-help follow-system-note' : 'follow-system-help'" @click="draft.followSystem = !draft.followSystem">
+          <span class="follow-text"><b id="follow-system-label">{{ tr('시스템 설정 따르기') }}</b><small id="follow-system-help">{{ tr('켜면 기기가 다크 모드일 때 다크, 아니면 라이트를 써요.') }}</small><!-- 켜 둔 동안은 고른 모드(고대비·파스텔 포함)가 쓰이지 않는다. 카드는 그대로 고를 수 있어 이유를 같은 자리에서 알린다 --><small v-if="draft.followSystem" id="follow-system-note">{{ tr('시스템 설정 따르기를 끄면 고른 모드가 적용돼요.') }}</small></span>
           <span class="toggle" :class="{ on: draft.followSystem }" aria-hidden="true"><em></em></span>
         </button>
       </div>

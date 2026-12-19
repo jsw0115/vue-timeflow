@@ -151,3 +151,23 @@ test('/settings: 넓은 화면(840 이상)은 /settings/profile로 replace(push 
     assert.deepEqual(replaced, want, `wide=${wide}`); assert.deepEqual(pushed, [], `wide=${wide}`)
   }
 })
+
+// 시스템 따르기를 켜면 고른 모드(고대비·파스텔 포함)가 쓰이지 않는다. 카드는 그대로 고를 수 있게 두고, 끄면 적용된다는 안내를 한 줄 보인다.
+test('테마 화면: 시스템 따르기가 켜진 동안에만 "끄면 적용돼요" 안내를 보이고, 스위치 설명에 연결한다', async () => {
+  const { render } = await import('./helpers/ssr.mjs')
+  const { themeState } = await load('store/theme.js')
+  const saved = { ...themeState }
+  const NOTE = '시스템 설정 따르기를 끄면 고른 모드가 적용돼요.'
+  try {
+    Object.assign(themeState, { theme: 'pastel', followSystem: false })
+    assert.doesNotMatch(await render('views/settings/SettingsThemeView.vue'), /id="follow-system-note"/, '꺼져 있으면 안내가 없다')
+    for (const theme of ['contrast', 'pastel']) {
+      Object.assign(themeState, { theme, followSystem: true })
+      const html = await render('views/settings/SettingsThemeView.vue')
+      assert.match(html, new RegExp(`id="follow-system-note"[^>]*>${NOTE}<`), `${theme}: 켜져 있으면 안내가 보인다`)
+      assert.match(html, /aria-describedby="follow-system-help follow-system-note"/, `${theme}: 스위치 설명에 연결`)
+      assert.equal((html.match(/<input[^>]*name="surface"/g) ?? []).length, 4, `${theme}: 카드는 그대로 4개`)
+      assert.doesNotMatch(html, /option-input[^>]*disabled/, `${theme}: 카드는 비활성이 아니다`)
+    }
+  } finally { Object.assign(themeState, saved) }
+})
