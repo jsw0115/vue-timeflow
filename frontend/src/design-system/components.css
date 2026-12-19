@@ -265,8 +265,10 @@ nav button.active::before {
   :root .tab-item[aria-current="page"]::before, :root .tb-tab[aria-selected="true"]::after, :root .tb-row[data-selected="true"]::before { forced-color-adjust: none; background: Highlight; }
   /* 선택 면: 세그먼트, 눌린 아이콘 버튼 */
   :root .tb-segment:is([aria-checked="true"], [aria-current="page"]), :root .tb-icon-button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; }
-  /* 그림자로 그린 현재 위치: 레일 pill, 사이드바 막대 */
-  :root .rail-item[aria-current="page"] .rail-pill, :root .sidebar .nav-link[aria-current="page"] { outline: 2px solid Highlight; outline-offset: calc(var(--sp-2) * -1); }
+  /* 그림자로 그린 현재 위치: 레일 pill은 윤곽, 사이드바는 막대(윤곽이면 포커스 링과 같아 보여 구분이 안 된다) */
+  :root .rail-item[aria-current="page"] .rail-pill { outline: 2px solid Highlight; outline-offset: calc(var(--sp-2) * -1); }
+  :root .sidebar .nav-link[aria-current="page"] { position: relative; }
+  :root .sidebar .nav-link[aria-current="page"]::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--sp-4); forced-color-adjust: none; background: Highlight; }
   /* 포커스 링 */
   :root :focus-visible { outline-color: Highlight; }
   /* 계획은 점선 윤곽이 남는다. 실제 기록의 잉크 채움은 사라지므로 실선 윤곽으로 구분한다 */
