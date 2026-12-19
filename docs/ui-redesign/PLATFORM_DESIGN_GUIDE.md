@@ -68,7 +68,7 @@
 
 - `@capacitor/core`는 이미 의존성이라 판별에 새 패키지가 필요 없다.
 - 판별은 앱 시작 때 한 번, `main.js`에서 `applyTheme()` 근처에 둔다. 사용자 에이전트 문자열로 판별하지 않는다.
-- **분기 허용 범위**: CSS 선택자 `:root[data-platform=…]`와 소수 컴포넌트(`TbTopBar`, `TbBottomTabBar`, `TbNavRail`, `TbButton` pressed, `TbBottomSheet`, `TbSelect`, `TbDateTimeField`, `TbSwitch`, `TbDialog` 버튼 배치, `TbFab`)만. 화면(`views/`)에서 플랫폼으로 분기하지 않는다.
+- **분기 허용 범위**: CSS 선택자 `:root[data-platform=…]`와 소수 컴포넌트(`TbTopBar`, `TbBottomTabBar`, `TbNavRail`, `TbButton` pressed, `TbBottomSheet`, `TbSelect`, `TbDateTimeField`, `TbSwitch`, `TbDialog` 버튼 배치)만. `TbFab`은 채택하지 않았다(5-6절). 화면(`views/`)에서 플랫폼으로 분기하지 않는다.
 - 창 크기 등급(compact·medium·expanded·large)은 플랫폼과 별개다. iPad·Android 태블릿·데스크톱 창 모두 폭으로 등급이 정해진다([디자인 시스템 5절](DESIGN_SYSTEM.md#5-그리드와-창-크기-등급)).
 
 ## 3. 웹
@@ -228,7 +228,7 @@ WebView 안 SPA는 기본으로 iOS의 왼쪽 가장자리 밀기 뒤로 가기�
 | Navigation rail | `TbNavRail` | 같음 |
 | Navigation drawer(standard·permanent) | `TbSidebar`(large) | 모달 드로어는 쓰지 않음(햄버거 없음) |
 | Top app bar(small) | `TbTopBar` | 제목 왼쪽 정렬, 스크롤 시 배경색 변화 대신 1px 선 |
-| Extended FAB | `TbFab`("지금부터 기록", 오늘 화면만) | 색은 `--c-signal`, 모서리 `--r-16` |
+| Extended FAB | 쓰지 않음(채택 안 함, 2026-12-19, 5-6절) | "지금부터 기록"은 오늘 머리의 `TbButton record`가 맡는다 |
 | Buttons(filled·outlined·text) | `TbButton primary`·`secondary`·`ghost` | 모서리 `--r-6`(M3 기본은 완전 둥근 알약). 브랜드 결정 |
 | Icon button | `TbIconButton` | 48dp |
 | Segmented button | `TbSegmented` | |
@@ -248,7 +248,7 @@ WebView 안 SPA는 기본으로 iOS의 왼쪽 가장자리 밀기 뒤로 가기�
 
 | 등급 | 대표 | 내비게이션 | 구성 |
 | --- | --- | --- | --- |
-| compact < 600dp | 폰 세로 360·412 | Navigation bar | 한 열, FAB |
+| compact < 600dp | 폰 세로 360·412 | Navigation bar | 한 열 |
 | medium 600–839dp | 폴더블 펼침 세로, 작은 태블릿 | Navigation rail | 한 열, 상세는 새 화면 |
 | expanded 840–1199dp | 태블릿 가로, 폴더블 펼침 가로 | Navigation rail | 목록·상세 2분할 |
 | large ≥ 1200dp | 큰 태블릿 가로, ChromeOS·데스크톱 모드 창 | Permanent drawer(`TbSidebar`) | 2분할, 본문 최대 1200 |
@@ -291,20 +291,19 @@ WebView 안 SPA는 기본으로 iOS의 왼쪽 가장자리 밀기 뒤로 가기�
 - edge-to-edge에서 `adjustResize`가 WebView 크기를 줄이지 않는 경우가 있다(확인 불가). 그때는 `visualViewport`와 IME inset 값으로 직접 맞춘다.
 - 입력 칸마다 `inputmode`·`enterkeyhint`를 지정한다(시각은 `numeric`, 검색은 `search`).
 
-### 5-6. Extended FAB "지금부터 기록"
+### 5-6. Extended FAB "지금부터 기록" (채택하지 않음)
 
-- 오늘 화면에만 둔다. 다른 탭에는 FAB가 없다(만들기는 상단 +).
-- 위치: 오른쪽 아래, 내비게이션 바 위 16dp, 제스처 inset 반영. 타임라인 마지막 블록이 FAB에 가리지 않게 본문 끝 여백 88dp.
-- 아래로 스크롤하면 아이콘만 남는 FAB로 줄고, 위로 올리면 다시 펼친다.
-- 기록 중이면 FAB는 사라지고 `TbRecordingBar`가 하단 탭 위에 나타난다. 정지하면 FAB가 돌아온다.
-- iOS·웹에서는 같은 행동이 오늘 화면 머리의 `TbButton record`다(FAB를 쓰지 않음: HIG에 FAB 관례가 없음).
+- 2026-12-19 결정: Android에도 FAB를 두지 않는다. "지금부터 기록"은 모든 플랫폼에서 오늘 화면 머리의 `TbButton record`다. M3의 Extended FAB 관례를 따르지 않는 의도적 선택이다.
+- 이유: 같은 행동이 머리에 이미 있고, 떠 있는 버튼은 셸 규칙("떠 있는 대화 버튼은 없앤다")과 어긋나며, 신호색 면 하나 규칙을 지키려면 스크롤 줄어듦·기록 중 교체·본문 끝 여백을 따로 설계·검증해야 한다.
+- 기록 중이면 머리의 record 버튼은 숨고 `TbRecordingBar`가 하단 탭 위에 나타난다. 정지하면 record 버튼이 돌아온다.
+- 확인하지 못한 것: Android 실기에서 머리 버튼의 접근이 불편한지(확인 불가). 불편이 드러나면 새 제안으로 다시 검토한다.
 
 ### 5-7. TalkBack
 
 | 항목 | 설계 |
 | --- | --- |
 | 라벨 | 모든 조작에 이름. 아이콘 버튼은 `aria-label`, 상태는 `aria-pressed`·`aria-checked`·`aria-expanded` |
-| 이동 순서 | DOM 순서 = 보이는 순서. 상단 바 → 본문 → FAB → 하단 탭. FAB를 DOM 끝에 두지 않고 본문 바로 뒤에 둔다 |
+| 이동 순서 | DOM 순서 = 보이는 순서. 상단 바 → 본문 → 하단 탭 |
 | 제목 이동 | 제목 단계 건너뛰기 없음(TalkBack 읽기 컨트롤 "제목") |
 | 동작 | TalkBack 사용자 정의 동작(custom actions)은 웹에서 쓸 수 없다. 행의 보조 행동은 늘 보이는 더보기 버튼으로 제공한다. 스와이프 전용 동작 없음 |
 | 목록 | `<ul>`이라 "목록, 항목 12개" 안내 |
@@ -336,7 +335,7 @@ WebView 안 SPA는 기본으로 iOS의 왼쪽 가장자리 밀기 뒤로 가기�
 | 1차 내비게이션(large) | 사이드바 240 | 사이드바 240(iPad 가로 큰 화면) | Permanent drawer |
 | 상단 바 제목 | 왼쪽 정렬 | 첫 화면 large title → inline 가운데 | 왼쪽 정렬 |
 | 뒤로 | `arrowLeft` + 브라우저 뒤로 | `chevronLeft` + 이전 화면 이름, 가장자리 밀기 | `arrowLeft` + 시스템·예측형 뒤로 |
-| "지금부터 기록" | 오늘 머리의 record 버튼, 단축키 R | 오늘 머리의 record 버튼 | Extended FAB |
+| "지금부터 기록" | 오늘 머리의 record 버튼, 단축키 R | 오늘 머리의 record 버튼 | 오늘 머리의 record 버튼 |
 | 버튼 눌림 | ink 10% 덧칠 | 투명도 .7 | 상태 레이어 10%(물결 없음) |
 | 터치 최소 | 44px(포인터 정밀하면 데스크톱 36px 허용) | 44pt | 48dp |
 | 바텀 시트 | compact만, medium 이상은 팝오버·모달 | medium·large detent | M3 modal bottom sheet |
@@ -437,8 +436,8 @@ WebView 안 SPA는 기본으로 iOS의 왼쪽 가장자리 밀기 뒤로 가기�
 | A3 | 예측형 뒤로 미리보기(Android 14+, 개발자 옵션) | 확인 불가 |
 | A4 | IME가 열리면 입력 칸 보임, 하단 탭 숨김 | 확인 불가 |
 | A5 | 360·412dp 폰, 폴더블 접기·펼치기, 태블릿 가로에서 bar·rail·drawer 전환과 상태 유지. 폰은 가로로 돌려도 세로 유지, 태블릿·펼친 폴더블은 회전(D14) | 확인 불가 |
-| A6 | Extended FAB 줄어듦·펼침, 기록 중 FAB 숨김과 기록 바 | 확인 불가 |
-| A7 | TalkBack 이동 순서(상단 → 본문 → FAB → 탭), 라벨, 48dp 터치 | 확인 불가 |
+| A6 | 기록 중에는 오늘 머리의 record 버튼이 숨고 기록 바가 하단 탭 위에 나타남(FAB 없음, 채택 안 함) | 확인 불가 |
+| A7 | TalkBack 이동 순서(상단 → 본문 → 탭), 라벨, 48dp 터치 | 확인 불가 |
 | A8 | 시스템 글꼴 크기 최대에서 레이아웃 | 확인 불가 |
 | A9 | 다크 모드에서 시스템 바 아이콘 밝기, 스플래시·창 배경 색 | 확인 불가 |
 | A10 | 런처 표시 이름 "Timebar Diary" | 확인 불가 |

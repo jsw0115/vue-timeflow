@@ -208,7 +208,7 @@ Timebar Diary(저장소 이름 `vue-timeflow`)는 계획(Plan)과 실제 기록(
 | D10 | 배지 없는 시연 화면 3개와 설정 구역 `billing`·`integrations`도 메뉴에서 숨김, URL 유지 |
 | D11 | Critical 결함 5건(C1–C5)은 개편 전에 현재 디자인에서 먼저 고친다 |
 | D12 | Capacitor 플러그인 `@capacitor/app`·`keyboard`·`status-bar`·`haptics` 승인(설치 전 라이선스 재확인) |
-| D13 | iOS 최소 버전 14 유지. `dvh`·`inert`·컨테이너 쿼리·`showModal`은 대체 구현 |
+| D13 | iOS 최소 버전 14 유지. `dvh`·`inert`·컨테이너 쿼리·`showModal`은 대체 구현. flex `gap`은 iOS 14.0–14.4.x에서 간격이 0이 되는 한계를 알고 대체하지 않는다(2026-12-19, "iOS 14 fallbacks"의 유지 근거) |
 | D14 | 휴대폰은 세로 고정, 태블릿·폴더블은 회전 허용 |
 | D15 | 관리자 화면은 사용자 화면 개편 뒤. 그동안 새 토큰만 적용 |
 | D16 | 갓생 점수는 통계 식(루틴 40 + 할 일 35 + 집중 25) 하나로 통일 |
@@ -535,7 +535,7 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 
 | 묶음 | 컴포넌트 |
 |---|---|
-| 버튼 | `TbButton`, `TbIconButton`. `TbFab`(Android 오늘 화면 전용)은 제안이며 아직 없다(Known gaps) |
+| 버튼 | `TbButton`, `TbIconButton`. `TbFab`(Android 오늘 화면 Extended FAB)은 채택하지 않았다(2026-12-19, 8장 Mobile and platform interaction) |
 | 입력 | `TbField`, `TbTextField`, `TbTextarea`, `TbSelect`, `TbDateTimeField`, `TbSearchField`, `TbCheckbox`, `TbRadioGroup`, `TbSwitch` |
 | 카드·목록 | `TbCard`, `TbSelectableCard`, `TbListGroup`, `TbListRow` |
 | 겹쳐 뜨는 화면 | `TbDialog`(+ 함수 `tbConfirm()`), `TbModal`, `TbBottomSheet`, `TbSidePanel` |
@@ -545,7 +545,7 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 | 알림·상태 | `TbToast`, `TbBanner`, `TbBadge`, `TbSaveStatus`, `TbStateView` |
 | 아바타·칩 | `TbAvatar`, `TbChip` |
 
-공통 컴포넌트는 42개다. 아이콘은 새 컴포넌트를 만들지 않고 `AppIcon.vue`를 유지한다. 시연 안내는 `TbBanner tone="demo"`, 상태 글자 배지는 `TbBadge variant="status"`로 쓴다. 상세 해부도·props는 [컴포넌트 명세](docs/ui-redesign/COMPONENT_SPECIFICATION.md)를 따른다.
+공통 컴포넌트는 41개다. 아이콘은 새 컴포넌트를 만들지 않고 `AppIcon.vue`를 유지한다. 시연 안내는 `TbBanner tone="demo"`, 상태 글자 배지는 `TbBadge variant="status"`로 쓴다. 상세 해부도·props는 [컴포넌트 명세](docs/ui-redesign/COMPONENT_SPECIFICATION.md)를 따른다.
 
 ### Motion
 
@@ -1013,13 +1013,20 @@ iOS 최소 버전을 14로 유지하므로(D13) 다음 기능은 쓰지 않고 �
 
 지원 범위는 저장소 밖 정보라 기기·시뮬레이터로 확인한다(확인 불가).
 
+**대체하지 않는 것: flex `gap`(2026-12-19 결정, 유지).** flex 컨테이너의 `gap`은 Safari 14.1(iOS 14.5)부터라 iOS 14.0–14.4.x에서는 간격이 0이 된다(grid `gap`은 14.0부터 지원). 대체하지 않고 지금 상태로 둔다.
+
+- 근거 1: 쓰는 곳이 flex 컨테이너 CSS 규칙 324개, 파일 80개다(2026-12-19 `frontend/src`의 `.css`·`.vue` 스타일을 규칙 단위로 센 값). 대체 규칙을 한꺼번에 넣으면 회귀 위험이 크다.
+- 근거 2: iOS 14.0–14.4 사용자 비율은 저장소 밖 정보라 확인 불가다. 이 값 없이 대체나 최소 버전 상향(14.5)을 고를 근거가 없다.
+- 확인하지 않은 것: 간격이 0일 때 글자·버튼이 겹치거나 눌림 영역이 붙는지(기기·시뮬레이터 확인 불가).
+- 다시 정하는 조건: 사용자 비율 자료가 생기거나 iOS 14.0–14.4 기기·시뮬레이터에서 화면이 깨지는 것을 확인했을 때. 선택지는 (A) 최소 버전을 14.5로 올림(D13 변경, `IPHONEOS_DEPLOYMENT_TARGET`·`Podfile` 같은 네이티브 설정도 함께 바꿈) 또는 (B) `@supports not (gap: 1px)`에서 자식 margin으로 대신함이다.
+
 ### Mobile and platform interaction
 
 - 터치 타깃은 `--hit-min`(web·iOS 44px, Android 48px) 이상, 이웃 타깃 사이 8px 이상이다.
 - hover만으로 주요 정보나 행동을 숨기지 않는다.
 - 하단 탭·시트·고정 버튼은 `env(safe-area-inset-*)`를 더한다. 키보드가 열리면 하단 탭을 숨긴다.
 - 입력 글자는 16px 이상으로 두어 포커스 때 화면이 확대되지 않게 한다.
-- 제안(미구현, Known gaps): Android 오늘 화면의 "지금부터 기록"은 Extended FAB(`TbFab`)으로 두고(구현 계획에 아직 없음), iOS·웹은 같은 행동을 오늘 화면 머리의 `TbButton record`로 둔다.
+- Android 오늘 화면의 "지금부터 기록"도 다른 플랫폼과 같이 오늘 화면 머리의 `TbButton record`다. Extended FAB(`TbFab`)는 채택하지 않았다(2026-12-19). 이유: (1) 같은 행동이 머리에 이미 있다. (2) 떠 있는 버튼은 App shell의 "떠 있는 대화 버튼은 없앤다" 방향과 어긋난다. (3) 신호색 면 하나 규칙을 지키려면 스크롤 줄어듦과 기록 중 교체를 따로 설계·검증해야 하는데 얻는 것은 위치 이동뿐이다. Android 실기에서 머리 버튼이 불편한지는 확인하지 않았다(확인 불가).
 - 플랫폼별 뒤로 가기·Safe Area·Dynamic Type·TalkBack/VoiceOver 규칙은 [플랫폼 설계 가이드](docs/ui-redesign/PLATFORM_DESIGN_GUIDE.md)를 따른다.
 
 ## 9. Agent Prompt Guide and Known Gaps
@@ -1073,13 +1080,12 @@ iOS 최소 버전을 14로 유지하므로(D13) 다음 기능은 쓰지 않고 �
 
 | 항목 | 계약 | 현재 코드 | 남은 일 |
 |---|---|---|---|
-| `TbFab` | Android 오늘 화면 "지금부터 기록" Extended FAB(제안) | 없다. 모든 플랫폼이 오늘 화면 머리의 `TbButton record`를 쓴다 | 제안 채택 여부 결정 후 Android 작업 |
 | 공통 컴포넌트 | `TbModal`·`TbSidePanel`·`TbPopover` 등 4장 Component list | `design-system/components/`에 `TbButton`·`TbDialog`·`TbBottomSheet`·`TbListRow` 등 15개. 모달은 아직 `components/Modal.vue`(`div role="dialog"` + `useOverlayFocus`, 한 크기, 작성 중 닫기 확인 없음) | 화면을 옮길 때 차례로 |
 | 확인 창 | `window.confirm()`은 모두 `tbConfirm()` | 설정·셸은 `tbConfirm()`. 나머지 화면 39개 파일에 `confirm()` 호출 53곳이 남았다 | 화면별로 바꾼다 |
 | 고대비 제안 | 시스템이 `prefers-contrast: more`면 고대비를 한 번 제안 | 구현하지 않았다(코드에 `prefers-contrast` 없음) | 테마 설정 다음 작업 |
 | 강제 색 모드 | 상태를 색 하나로만 알리지 않음 | `components.css`의 `@media (forced-colors: active)`가 스위치·탭 바·탭·목록 행·세그먼트·눌린 아이콘 버튼·레일·사이드바 현재 위치·포커스 링·실제 기록·지금선을 시스템 색으로 다시 그린다. 화면별 배경만으로 칠한 선택(달력 날짜 칸, 칩, 카드 선택 등)은 확인하지 않았다 | 실제 Windows 고대비 확인과 화면별 보강 |
 | 경계 | 600·840·1200 | 셸과 옮긴 화면은 839.98·1199.98. 관리자 창 셸(D15)은 760에서 사이드바를 접고, 옮기지 않은 화면에 400·480·760·1000·1150 등이 남았다 | 관리자 창을 옮길 때 840으로 |
-| iOS 14 | 14.0부터 지원(D13) | 런타임 API는 대체했다(`ios14-compat` 테스트가 막는다). flex `gap`은 Safari 14.1(iOS 14.5)부터라 iOS 14.0–14.4.x에서는 간격이 0이 된다. `:has()`(포트폴리오·경력 문서 일부)와 `Intl` `dateStyle`(14.1)은 기능 없이 물러난다 | flex gap 대체 여부 결정(D13) |
+| iOS 14 | 14.0부터 지원(D13) | 런타임 API는 대체했다(`ios14-compat` 테스트가 막는다). flex `gap`은 Safari 14.1(iOS 14.5)부터라 iOS 14.0–14.4.x에서는 간격이 0이 된다. `:has()`(포트폴리오·경력 문서 일부)와 `Intl` `dateStyle`(14.1)은 기능 없이 물러난다 | 없음(flex `gap`은 유지로 결정, 2026-12-19). 다시 정하는 조건은 "iOS 14 fallbacks" 절 |
 | 파비콘·앱 아이콘 | 잉크 심볼(신호색 없음) | 웹 파비콘 3종은 잉크 심볼로 교체했다. iOS·Android·Electron 네이티브 아이콘·스플래시는 이전 판 | 네이티브 아이콘 교체(서명·스토어 검수 상태는 저장소만으로 확인 불가) |
 
 - 토스트 "되돌리기" 5초가 화면 읽기 사용자에게 충분한지는 남은 결정이다. 앱 아이콘 신호색은 쓰지 않기로 정했다(2026-12-19).
@@ -1117,6 +1123,7 @@ iOS 최소 버전을 14로 유지하므로(D13) 다음 기능은 쓰지 않고 �
 | 2026-12-18 | Critical 선수정 C2: 좁은 화면에서도 검색 버튼을 남김 |
 | 2026-12-18 | UI 개편 계약으로 본문을 다시 씀(D1–D16): "정밀한 계기판", 모드 3개(라이트·다크·고대비) + 시스템 따르기, 신호색 하나(지금·기록), Pretendard + 탭형 숫자, 목적지 5개와 창 크기 등급 600·840·1200, `Tb*` 컴포넌트, `div role="dialog"`, 그림자 2개와 z 단계. 앞머리 값은 2단계에서 바꿈 |
 | 2026-12-18 | 2단계 토큰·테마: 앞머리와 CSS 매핑을 새 토큰(`--c-*`·`--sp-*`·`--r-*`·`--t-*`)으로 바꿈, 테마를 모드 3개 + 시스템 따르기로 줄이고 이전 판 저장값을 라이트로 읽음, 플래너 기본 보기 월간 이관(한 번) |
+| 2026-12-19 | 결정 반영(문서만): `TbFab`은 채택하지 않음(컴포넌트 41개, Known gaps 행 삭제, 8장 제안 문구를 결정으로 바꿈), iOS 14 flex `gap`은 대체하지 않고 유지(D13 보강, "iOS 14 fallbacks"에 근거·재검토 조건 추가) |
 | 2026-12-19 | 웹 파비콘 3종(`favicon.svg`·`favicon.ico` 16·32·48·`apple-touch-icon.png` 180)을 라이트 canvas 타일 위 ink 심볼로 교체하고 앱 아이콘 신호색은 쓰지 않기로 결정함. 네이티브 아이콘은 별도 작업으로 남김 |
 | 2026-12-19 | 파스텔 후속: 시스템 따르기가 켜진 동안 모드 카드는 그대로 두고 "끄면 적용돼요" 안내를 더함, `/sitemap`은 관리자 셸 전용으로 유지한다고 적음 |
 | 2026-12-19 | 파스텔 모드 추가(D4 변경): 4번째 모드 `pastel`, 신호색·상태색·분류색은 라이트와 같은 값, 저장값 읽기에 `pastel` 추가, 설정 화면 카드 2×2 |
