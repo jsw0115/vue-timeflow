@@ -46,7 +46,7 @@
 
 - 웹, iOS, Android, 데스크톱은 모두 `frontend/src`의 Vue 3 SPA 하나를 빌드한 `dist`를 쓴다. iOS·Android는 Capacitor 7 WebView, 데스크톱은 Electron 41이다([현재 아키텍처 1절](CURRENT_ARCHITECTURE.md#1-판정-요약)).
 - `src`에 `@capacitor/*` import와 플랫폼 분기가 0건이고, Capacitor 플러그인도 0개다(D12로 4종 도입이 승인됐고 설치는 구현 단계다).
-- 앱 ID는 `kr.timeflow.app`(iOS·Android), `kr.timeflow.desktop`(Electron)이다. 표시 이름은 셋 다 `Timeflow`다(`capacitor.config.ts`의 `appName`, `Info.plist`의 `CFBundleDisplayName`, Android `res/values/strings.xml`의 `app_name`·`title_activity_main`, `electron-builder.yml`의 `productName`).
+- 앱 ID는 `kr.timeflow.app`(iOS·Android), `kr.timeflow.desktop`(Electron)이다. 표시 이름은 iOS·Android가 `Timebar Diary`(`capacitor.config.ts`의 `appName`, `Info.plist`의 `CFBundleDisplayName`, Android `res/values/strings.xml`의 `app_name`·`title_activity_main`, 2026-12-19 변경), Electron이 `Timeflow`(`electron-builder.yml`의 `productName`, 설치 경로가 바뀌므로 유지)다.
 - iOS 최소 버전 14.0(`project.pbxproj`의 `IPHONEOS_DEPLOYMENT_TARGET`, **D13으로 14 유지**), Android `minSdkVersion 23`, `targetSdkVersion 35`(`android/variables.gradle`).
 
 ### 이 가이드의 원칙
@@ -317,7 +317,7 @@ WebView 안 SPA는 기본으로 iOS의 왼쪽 가장자리 밀기 뒤로 가기�
 | --- | --- | --- |
 | 창 크기 | 1440×960, 최소 1024×700 | 최소 1024×700 유지(expanded 등급). 사이드바는 1200 이상에서만. 창 크기·위치 기억은 범위 밖 |
 | 창 배경 | `#f8f8fc`(DESIGN 캔버스 색 아님) | 모드별 `--c-canvas`(#F7F7F6 / #111211 / #FFFFFF). `nativeTheme`으로 시스템 다크 따르기와 맞춤 |
-| 이름 | `productName: Timeflow`, `appId: kr.timeflow.desktop` | 표시 이름 Timebar Diary(D7), appId 유지 |
+| 이름 | `productName: Timeflow`, `appId: kr.timeflow.desktop` | 표시 이름 Timebar Diary(D7)이지만 설치 경로가 바뀌므로 `productName`은 이번에 `Timeflow` 유지, appId 유지 |
 | 메뉴 | 기본 메뉴 | 앱 메뉴: 파일(새로 만들기 ⌘N/Ctrl+N), 보기(오늘~더보기 ⌘1~⌘5, 검색 ⌘K, 확대·축소), 기록(기록 시작·정지 ⌘R/Ctrl+R 대신 ⌘⇧R — ⌘R은 새로 고침과 충돌), 창, 도움말. 메뉴 항목은 웹 단축키와 같은 동작을 부른다 |
 | 제목 표시줄 | 운영체제 기본 | 기본 유지. 사용자 정의 제목 표시줄은 쓰지 않는다 |
 | 키보드 | | 3-2절 웹 단축키 + 메뉴 가속키. macOS ⌘, Windows·Linux Ctrl |
