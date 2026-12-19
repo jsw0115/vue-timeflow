@@ -168,6 +168,36 @@ class TimerRecordingTest {
         assertEquals(60L, elapsed(finish(closed, T.plusSeconds(20 * 60))));
     }
 
+    /**
+     * 일시정지와 같은 시각에 끝내면 길이 0인 구간이 생겨 검증에 걸려 400이 났다(화면은 now+offset이 일시정지보다 이르면 그 시각을 보낸다).
+     * 길이 0 일시정지는 기록 시간에 영향이 없으므로 버리고 정상 종료한다. 더 이른 시각은 계속 거부하고, 같은 요청을 다시 보내면 같은 결과다.
+     */
+    @Test void finishingAtThePauseInstantDropsTheZeroLengthPause() {
+        var from = T.plusSeconds(10 * 60);
+        // 앞선 일시정지가 있으면 그것은 남고 열린 일시정지만 버린다
+        var row = service.start(user, body("stopwatch", null));
+        var paused = service.pause(user, row.get("id").toString(), Map.of("version", version(row)));
+        var timed = rewrite(paused, Map.of("startedAt", T.toString(), "pauses", List.of(pause(T.plusSeconds(60), T.plusSeconds(120)), pause(from, null))));
+        assertEquals(ErrorCode.VALIDATION_FAILED, error(() -> finish(timed, from.minusMillis(1))), "1ms 이른 종료는 그대로 거부");
+        var request = Map.<String,Object>of("requestId", UUID.randomUUID().toString(), "version", version(timed), "endedAt", from.toString());
+        var done = service.finish(user, timed.get("id").toString(), request);
+        assertEquals("COMPLETED", done.get("state"));
+        assertEquals(540L, elapsed(done), "600초에서 앞선 일시정지 60초를 뺀다");
+        assertEquals(List.of(pause(T.plusSeconds(60), T.plusSeconds(120))), done.get("pauses"), "길이 0 구간은 남기지 않는다");
+        var replay = service.finish(user, timed.get("id").toString(), request);
+        assertEquals(540L, elapsed(replay));
+        assertEquals(done.get("pauses"), replay.get("pauses"));
+        assertEquals(version(done), version(replay), "같은 요청은 다시 저장하지 않는다");
+
+        // 일시정지가 하나뿐이면 구간이 모두 사라진다
+        var single = service.start(user, body("stopwatch", null));
+        var singlePaused = service.pause(user, single.get("id").toString(), Map.of("version", version(single)));
+        var singleTimed = rewrite(singlePaused, Map.of("startedAt", T.toString(), "pauses", List.of(pause(from, null))));
+        var singleDone = finish(singleTimed, from);
+        assertEquals(600L, elapsed(singleDone));
+        assertEquals(List.of(), singleDone.get("pauses"));
+    }
+
     /** 일시정지가 자정을 넘으면 날짜마다 그날 실제로 기록한 시간만 센다. */
     @Test void pauseAcrossMidnightIsCountedPerDay() {
         // 서울 11-17 23:50 시작, 23:55~00:10 일시정지, 00:20 종료

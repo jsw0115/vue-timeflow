@@ -2388,7 +2388,7 @@ KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.
 |---|---|---|---|
 | requestId | string | 예 | 길이 ≤ 80 |
 | version | integer | 예 | 최소 1 |
-| endedAt | string | 예 | date-time · 시작 이후·마지막 일시정지·재개 이후·서버 현재 시각+5초 이내. 일시정지 중이면 그 일시정지를 이 시각에서 닫는다. 응답 유실 시 같은 식별자와 시각으로 재전송. |
+| endedAt | string | 예 | date-time · 시작 이후·마지막 일시정지·재개 이후·서버 현재 시각+5초 이내. 일시정지 중이면 그 일시정지를 이 시각에서 닫는다(그 일시정지 시작과 같은 시각이면 길이 0이라 구간을 버리고 끝낸다). 응답 유실 시 같은 식별자와 시각으로 재전송. |
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
