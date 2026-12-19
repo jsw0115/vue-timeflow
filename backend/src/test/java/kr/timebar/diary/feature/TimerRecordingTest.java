@@ -218,6 +218,24 @@ class TimerRecordingTest {
         assertEquals(60L, elapsed(finish(timed, Instant.ofEpochMilli(end))));
     }
 
+    /**
+     * 서버 시각은 밀리초로 잘라 찍으므로 일시정지와 재개가 같은 밀리초에 끝나면 길이 0인 구간이 저장됐다.
+     * 그런 구간은 검증(끝은 시작보다 늦다)에 걸려 그 기록을 끝낼 수 없었다. 재개 시각은 일시정지 시각보다 항상 늦어야 하고 바로 끝낼 수 있어야 한다.
+     * 시계를 주입하지 않아 같은 밀리초를 강제할 수 없으므로, 새 기록 여러 개로 반복한다(JVM이 달면 호출이 1ms 안에 끝나 대부분 같은 밀리초가 된다).
+     */
+    @Test void resumeNeverStoresZeroLengthPauseAndRecordingCanFinish() {
+        for (int i = 0; i < 300; i++) {
+            String owner = UUID.randomUUID().toString(); jdbc.update("INSERT INTO users(id) VALUES (?)", owner);
+            var row = service.start(owner, body("stopwatch", null));
+            var paused = service.pause(owner, row.get("id").toString(), Map.of("version", version(row)));
+            var resumed = service.resume(owner, row.get("id").toString(), Map.of("version", version(paused)));
+            var pause = (Map<?,?>)((List<?>)resumed.get("pauses")).get(0);
+            assertTrue(Instant.parse(pause.get("to").toString()).isAfter(Instant.parse(pause.get("from").toString())), i + "번째: 재개 시각이 일시정지 시각보다 늦어야 한다: " + pause);
+            assertEquals("COMPLETED", service.finish(owner, row.get("id").toString(),
+                    Map.of("requestId", UUID.randomUUID().toString(), "version", version(resumed), "endedAt", Instant.now().toString())).get("state"), i + "번째: 바로 끝낼 수 있어야 한다");
+        }
+    }
+
     /** 일시정지는 한 기록에 100번까지다. 기록 하나의 저장 크기를 묶는다. */
     @Test void pauseCountIsBounded() {
         var row = service.start(user, body("stopwatch", null));

@@ -101,8 +101,10 @@ public class ActualRecordingService {
     /** 일시정지한 기록을 서버 시각으로 다시 시작한다. */
     public Map<String,Object> resume(String user, String id, Map<String,Object> body) {
         var row = command(user, id, body, "PAUSED", "일시정지한 기록만 다시 시작할 수 있습니다.");
+        Instant boundary = RecordingTime.lastBoundary(row);
         Instant now = stamp();
-        if (now.isBefore(RecordingTime.lastBoundary(row))) conflict();
+        if (now.isBefore(boundary)) conflict();
+        now = laterThan(boundary, now);
         var data = FeatureStore.payload(row);
         data.put("pauses", closeLast(row, now)); data.put("state", "RUNNING");
         return store.replace(user, FeatureType.ACTUAL_SESSION, id, FeatureInput.version(body), data);
@@ -135,6 +137,20 @@ public class ActualRecordingService {
      * 그래야 화면이 계산한 목표 도달 시각·마지막 일시정지 시각으로 끝낼 때 1초 모자라거나 400이 되지 않는다(PR-09 2단계).
      */
     private static Instant stamp() { return Instant.now().truncatedTo(ChronoUnit.MILLIS); }
+    /**
+     * 일시정지와 같은 밀리초에 재개하면 길이 0인 구간이 저장돼 검증(끝은 시작보다 늦다)에 걸리고 그 기록을 끝낼 수 없었다.
+     * 같은 밀리초면 시계가 한 칸 지나가기를 기다려 찍는다. 올려 찍지 않으므로 서버 시각보다 앞선 값이 저장되지 않는다.
+     * shortcut: 최대 5ms만 기다리고 그래도 못 넘으면 boundary + 1ms를 쓴다. 시계가 멈춘 환경에서도 잠금을 오래 잡지 않기 위해서다.
+     */
+    private static Instant laterThan(Instant boundary, Instant now) {
+        long deadline = System.nanoTime() + 5_000_000L;
+        while (!now.isAfter(boundary)) {
+            if (System.nanoTime() > deadline) return boundary.plusMillis(1);
+            Thread.onSpinWait();
+            now = stamp();
+        }
+        return now;
+    }
     /** 진행 중이거나 일시정지한 기록. 한 계정에 하나만 있을 수 있다. */
     private static boolean active(Map<String,Object> row) { return "RUNNING".equals(row.get("state")) || "PAUSED".equals(row.get("state")); }
     private void lockAccount(String user) {
