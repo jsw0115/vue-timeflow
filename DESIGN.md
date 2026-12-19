@@ -935,7 +935,7 @@ compact·medium은 묶음 목록 → 구역 화면, expanded는 2분할, large�
 
 심볼은 `viewBox 0 0 24 24`, 둥근 선 끝을 유지한다. 상단 점선은 계획, 하단 실선과 점은 실제 기록이다. 서비스 이름은 별도 워드마크 텍스트로 조합하고 SVG에 텍스트를 경로로 넣지 않는다.
 
-현재 구현: 앱 안 심볼은 `frontend/src/components/brand/BrandMark.vue`(currentColor)다. 웹 파비콘 `frontend/public/favicon.svg`·`favicon.ico`(16·32·48)·`apple-touch-icon.png`(180)는 2026-12-19에 같은 기하를 라이트 canvas 타일 위 라이트 ink 심볼로 다시 그렸다(`tests/brand-icons.test.mjs`가 기하 일치·두 색만 사용·크기별 식별을 검사한다). iOS·Android·Electron 네이티브 앱 아이콘과 스플래시는 2026-12-19에 같은 기하의 ink 심볼로 바꿨다(이전 판은 Capacitor 기본 템플릿). iOS 앱 아이콘 1024는 알파 없는 전면 canvas, 스플래시는 가운데 작은 심볼(라이트 canvas만, 다크 변형은 후속), Android는 적응형 전경(심볼 폭 45dp, 66dp 안전 원 안)·배경 canvas·`monochrome` 테마 아이콘 레이어·옛 방식 런처·둥근 런처·스플래시 11장, Electron은 `frontend/build/icon.png` 1024(기본 경로, 신규)다. `tests/native-icons.test.mjs`가 크기·두 색만 사용·대비·식별·안전 영역을 검사한다. 앱 표시 이름(`Timeflow`)은 이번에 바꾸지 않았다.
+현재 구현: 앱 안 심볼은 `frontend/src/components/brand/BrandMark.vue`(currentColor)다. 웹 파비콘 `frontend/public/favicon.svg`·`favicon.ico`(16·32·48)·`apple-touch-icon.png`(180)는 2026-12-19에 같은 기하를 라이트 canvas 타일 위 라이트 ink 심볼로 다시 그렸다(`tests/brand-icons.test.mjs`가 기하 일치·두 색만 사용·크기별 식별을 검사한다). iOS·Android·Electron 네이티브 앱 아이콘과 스플래시는 2026-12-19에 같은 기하의 ink 심볼로 바꿨다(이전 판은 Capacitor 기본 템플릿). iOS 앱 아이콘 1024는 알파 없는 전면 canvas, 스플래시는 가운데 작은 심볼(라이트 canvas만, 다크 변형은 후속), Android는 적응형 전경(심볼 폭 45dp, 66dp 안전 원 안)·배경 canvas·`monochrome` 테마 아이콘 레이어·옛 방식 런처·둥근 런처·스플래시 11장, Electron은 `frontend/build/icon.png` 1024(기본 경로, 신규)다. `tests/native-icons.test.mjs`가 크기·두 색만 사용·대비·식별·안전 영역을 검사한다. 앱 표시 이름은 같은 날 Capacitor `appName`·iOS `CFBundleDisplayName`·Android `app_name`·`title_activity_main`을 Timebar Diary로 바꿨고(`tests/app-display-name.test.mjs`), 앱 ID와 Electron `productName`(`Timeflow`)은 그대로다.
 
 ### Iconography
 
@@ -1086,7 +1086,8 @@ iOS 최소 버전을 14로 유지하므로(D13) 다음 기능은 쓰지 않고 �
 | 강제 색 모드 | 상태를 색 하나로만 알리지 않음 | `components.css`의 `@media (forced-colors: active)`가 스위치·탭 바·탭·목록 행·세그먼트·눌린 아이콘 버튼·레일·사이드바 현재 위치·포커스 링·실제 기록·지금선을 시스템 색으로 다시 그린다. 화면별 배경만으로 칠한 선택(달력 날짜 칸, 칩, 카드 선택 등)은 확인하지 않았다 | 실제 Windows 고대비 확인과 화면별 보강 |
 | 경계 | 600·840·1200 | 셸과 옮긴 화면은 839.98·1199.98. 관리자 창 셸(D15)은 760에서 사이드바를 접고, 옮기지 않은 화면에 400·480·760·1000·1150 등이 남았다 | 관리자 창을 옮길 때 840으로 |
 | iOS 14 | 14.0부터 지원(D13) | 런타임 API는 대체했다(`ios14-compat` 테스트가 막는다). flex `gap`은 Safari 14.1(iOS 14.5)부터라 iOS 14.0–14.4.x에서는 간격이 0이 된다. `:has()`(포트폴리오·경력 문서 일부)와 `Intl` `dateStyle`(14.1)은 기능 없이 물러난다 | 없음(flex `gap`은 유지로 결정, 2026-12-19). 다시 정하는 조건은 "iOS 14 fallbacks" 절 |
-| 파비콘·앱 아이콘 | 잉크 심볼(신호색 없음) | 웹 파비콘 3종과 iOS·Android·Electron 네이티브 아이콘·스플래시를 잉크 심볼로 교체했다 | 네이티브 빌드·실기기 표시·서명·스토어 검수는 확인하지 않았다(Xcode·Android SDK 없음, 저장소만으로 확인 불가). 스플래시 다크 변형, 앱 표시 이름 통일은 별도 작업 |
+| 파비콘·앱 아이콘 | 잉크 심볼(신호색 없음) | 웹 파비콘 3종과 iOS·Android·Electron 네이티브 아이콘·스플래시를 잉크 심볼로 교체했다 | 네이티브 빌드·실기기 표시·서명·스토어 검수는 확인하지 않았다(Xcode·Android SDK 없음, 저장소만으로 확인 불가). 스플래시 다크 변형은 별도 작업 |
+| 앱 표시 이름 | Timebar Diary로 통일(D7) | iOS·Android(Capacitor)는 Timebar Diary로 바꿨다. Electron `productName`은 `Timeflow`로 유지한다 | Electron 이름 변경(설치 경로가 바뀌므로 별도 결정). 기존 설치본·스토어 표기에 미치는 영향은 확인하지 못했다 |
 
 - 토스트 "되돌리기" 5초가 화면 읽기 사용자에게 충분한지는 남은 결정이다. 앱 아이콘 신호색은 쓰지 않기로 정했다(2026-12-19).
 - 고대비 제안은 브라우저 개발자 도구의 `prefers-contrast: more` 에뮬레이션으로만 확인했다. 실제 OS 설정(macOS '대비 증가', Windows 고대비)과의 연결, 화면 읽기 프로그램의 낭독, 안내가 처음 보이는 위치가 맞는지에 대한 사용자 반응은 확인하지 않았다. 안내는 `role="status"`를 두지 않아 처음 그려질 때 낭독되지 않는다(4장 라이브 영역 규칙).
@@ -1128,6 +1129,7 @@ iOS 최소 버전을 14로 유지하므로(D13) 다음 기능은 쓰지 않고 �
 | 2026-12-19 | 웹 파비콘 3종(`favicon.svg`·`favicon.ico` 16·32·48·`apple-touch-icon.png` 180)을 라이트 canvas 타일 위 ink 심볼로 교체하고 앱 아이콘 신호색은 쓰지 않기로 결정함. 네이티브 아이콘은 별도 작업으로 남김 |
 | 2026-12-19 | 네이티브 아이콘·스플래시 교체: iOS 앱 아이콘·스플래시, Android 적응형(배경·전경·monochrome)·런처·스플래시, Electron `build/icon.png`를 ink 심볼로 바꾸고 쓰지 않던 Android 기본 템플릿 2개를 지움. 앱 표시 이름은 그대로 |
 | 2026-12-19 | 고대비 제안 구현: 시스템이 `prefers-contrast: more`이면 고대비 모드를 제안하는 셸 안내를 한 번 보임(자동 전환 없음, 이미 고대비·시스템 따르기 사용자 제외, 닫음은 이 브라우저 저장소). Known gaps의 "고대비 제안" 행 삭제 |
+| 2026-12-19 | 앱 표시 이름 통일(D7 이행): Capacitor `appName`, iOS `CFBundleDisplayName`, Android `app_name`·`title_activity_main`을 Timebar Diary로 바꿈. 앱 ID는 그대로, Electron `productName`은 설치 경로가 바뀌므로 `Timeflow`로 유지(7장 문구 그대로) |
 | 2026-12-19 | 파스텔 후속: 시스템 따르기가 켜진 동안 모드 카드는 그대로 두고 "끄면 적용돼요" 안내를 더함, `/sitemap`은 관리자 셸 전용으로 유지한다고 적음 |
 | 2026-12-19 | 파스텔 모드 추가(D4 변경): 4번째 모드 `pastel`, 신호색·상태색·분류색은 라이트와 같은 값, 저장값 읽기에 `pastel` 추가, 설정 화면 카드 2×2 |
 | 2026-12-19 | 최종 리뷰 반영: Known gaps를 개편 뒤 코드 기준으로 다시 씀, 라이브 영역 규칙(공용 알림 영역과 자리 상태 글자), 파괴적 확인의 스크림 예외, 기록 행동 이름 "기록 종료", `TbFab`는 제안으로 표시 |
