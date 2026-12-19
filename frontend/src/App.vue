@@ -21,6 +21,7 @@ import GlobalSearchModal from './components/GlobalSearchModal.vue'
 import ProfileModal from './components/ProfileModal.vue'
 import SidePanel from './components/SidePanel.vue'
 import HiddenScreenNotice from './shell/HiddenScreenNotice.vue'
+import ContrastHint from './shell/ContrastHint.vue'
 import AppHeader from './shell/AppHeader.vue'
 import AppNav from './shell/AppNav.vue'
 import { shortcutFor } from './shell/shortcuts.mjs'
@@ -208,6 +209,8 @@ onBeforeUnmount(() => {
       <p v-if="sessionNotice.ended && !session.userId" class="callout session-ended" role="alert" :lang="locale">{{ t('sessionEnded') }} <router-link to="/auth/login" class="inline-link">{{ t('signIn') }}</router-link> <button type="button" class="button-text" @click="sessionNotice.ended = false">{{ t('close') }}</button></p>
       <NoticeBanner v-if="!isChat" />
       <p v-if="themeMigrationNotice" class="callout" role="status" :lang="locale">{{ t('themeMigrated') }} <button type="button" class="button-text" @click="dismissThemeMigrationNotice">{{ t('close') }}</button></p>
+      <!-- 시스템이 높은 대비를 원하면 고대비 모드를 한 번 제안한다. 자동으로 바꾸지 않고, 배너는 한 번에 하나만 보이도록 세피아 이관 안내가 있으면 뒤로 미룬다 -->
+      <ContrastHint v-if="!isChat && !themeMigrationNotice" />
       <p v-if="storageWarning" class="callout" role="alert">{{ storageWarning }}</p>
       <p v-if="recordingStopError" class="callout" role="alert">{{ tr(recordingStopError) }} <button type="button" class="button-text" @click="clearRecordingError">{{ tr('닫기') }}</button></p>
       <OutboxPanel />
