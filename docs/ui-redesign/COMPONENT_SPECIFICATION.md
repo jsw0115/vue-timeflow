@@ -61,7 +61,7 @@
 | ---: | --- | --- | --- |
 | 1 | `TbButton` | 버튼 | `.primary`, `.button-secondary`, `.modal-secondary`, `.button-text`, `button.review`, `.record` |
 | 2 | `TbIconButton` | 버튼 | `.icon`, `.icon-button`, 글자 버튼 `×`·`‹` |
-| 3 | `TbFab` | 버튼 | 없음(Android 오늘 화면 전용) |
+| 3 | `TbFab` | 버튼 | 채택하지 않음(2026-12-19, 3-3절). 번호는 그대로 두고 개수에서 뺀다 |
 | 4 | `TbField` | 입력 | `.input-field`, `.input-field-help`, `.form-note` |
 | 5 | `TbTextField` | 입력 | `<input>` 직접 사용 299건 |
 | 6 | `TbTextarea` | 입력 | `<textarea>` 직접 사용 |
@@ -102,7 +102,7 @@
 | 41 | `TbAvatar` | 아바타·칩 | 화면별 프로필 이미지·이니셜 |
 | 42 | `TbChip` | 아바타·칩 | `.tag`(103), `.pill`(9), `.chip`(6), `PersonTag.vue`, 다이어리 태그 삭제 `div` |
 
-**공통 컴포넌트 42개.** 아이콘은 새 컴포넌트를 만들지 않고 `AppIcon.vue`를 유지한다(글자 폴백만 제거, [디자인 시스템 9절](DESIGN_SYSTEM.md#9-아이콘)). 괄호 숫자는 `.vue` 템플릿의 `class` 속성 grep 횟수다(2026-12-18).
+**공통 컴포넌트 41개**(3번 `TbFab`은 채택하지 않아 세지 않는다). 아이콘은 새 컴포넌트를 만들지 않고 `AppIcon.vue`를 유지한다(글자 폴백만 제거, [디자인 시스템 9절](DESIGN_SYSTEM.md#9-아이콘)). 괄호 숫자는 `.vue` 템플릿의 `class` 속성 grep 횟수다(2026-12-18).
 
 ## 3. 버튼
 
@@ -139,14 +139,12 @@
 - **대체**: `.icon`·`.icon-button`(40px 원형, 확인한 사실), `Modal.vue`의 `×` 글자, 글자 버튼 29개.
 - **props 스케치**: `icon: string`(필수), `label: string`(필수), `variant: 'plain'|'outlined'|'toggle' = 'plain'`, `pressed?: boolean`, `badge?: number|'dot'`, `expanded?: boolean`, `controls?: string`.
 
-### 3-3. TbFab
+### 3-3. TbFab (채택하지 않음)
 
-- **목적**: Android 오늘 화면의 "지금부터 기록" Extended FAB. 다른 화면·플랫폼에서는 쓰지 않는다.
-- **해부도**: 높이 56dp, 좌우 `--sp-16`, `record` 아이콘 + "지금부터 기록" 라벨, `--c-signal` 채움, `--r-16`. 위치: 오른쪽 아래, 하단 내비게이션 바 위 `--sp-16`, 제스처 영역 inset 반영.
-- **상태**: 목록을 아래로 스크롤하면 아이콘만 남는 작은 형태로 줄고(라벨은 `aria-label`로 유지), 위로 올리면 펼친다. 기록이 시작되면 FAB는 사라지고 `TbRecordingBar`가 나타난다.
-- **접근성**: `<button>`, 이름 "지금부터 기록". 줄어든 상태에서도 같은 이름.
-- **플랫폼**: iOS·웹은 같은 행동을 오늘 화면 머리의 `TbButton record`로 둔다([플랫폼 가이드](PLATFORM_DESIGN_GUIDE.md)).
-- **props 스케치**: `label`, `icon = 'record'`, `collapsed = false`.
+- **결정(2026-12-19)**: 만들지 않는다. Android 오늘 화면도 다른 플랫폼처럼 머리의 `TbButton record`가 "지금부터 기록"을 맡는다. 번호를 유지하려고 절 제목만 남기고 이전 제안(해부도·상태·props)은 지웠다.
+- **이유**: (1) 같은 행동이 오늘 화면 머리에 이미 있어 못 하는 일이 없다. (2) 떠 있는 버튼은 DESIGN.md App shell의 "떠 있는 대화 버튼은 없앤다" 방향과 어긋난다. (3) 신호색 면은 한 화면에 하나이고 기록이 시작되면 기록 중 막대가 그 면을 차지한다. FAB를 두면 스크롤 줄어듦과 기록 중 교체를 따로 설계·검증해야 하는데 얻는 것은 같은 행동의 위치 이동뿐이다.
+- **확인하지 못한 것**: Android 실기에서 머리 버튼이 FAB보다 불편한지 측정하지 않았다(확인 불가).
+- **다시 검토할 조건**: Android 실기 확인에서 오늘 화면 머리 버튼의 접근이 문제로 드러날 때. 그때는 새 제안으로 다시 쓴다.
 
 ## 4. 입력
 
@@ -382,7 +380,7 @@
 ### 9-5. TbPageHeader
 
 - **해부도**: `<h1>`(`--t-title-1`) + 한 줄 설명(선택, muted) + 오른쪽 주 행동 하나(`TbButton primary`, compact에서는 제목 아래 전체 폭 또는 TopBar의 +로 흡수) + 보조 행동은 `TbMenu` 하나.
-- **규칙**: 주 행동 위치를 모든 화면에서 같게 한다(감사 3-9절: 30화면은 헤더, 70여 화면은 본문). 오늘 화면은 주 행동이 "지금부터 기록"이고 이 머리 안에 있다(Android는 FAB).
+- **규칙**: 주 행동 위치를 모든 화면에서 같게 한다(감사 3-9절: 30화면은 헤더, 70여 화면은 본문). 오늘 화면은 주 행동이 "지금부터 기록"이고 이 머리 안에 있다(Android도 같다, 3-3절).
 - **대체**: `PageActions.vue`, 본문 안 주 행동, 전역 "새 글 작성"(감사 B1).
 - **props 스케치**: `title`, `description?`, 슬롯 `primary`·`more`.
 
