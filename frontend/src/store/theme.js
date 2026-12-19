@@ -1,5 +1,6 @@
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { cleanTheme, wasSepia, THEME_DEFAULT } from '../features/settings/themeAccount.mjs'
+import { CONTRAST_HINT_KEY, PREFERS_MORE_CONTRAST, shouldSuggestContrast } from '../features/settings/contrastHint.mjs'
 
 /**
  * 테마 — 라이트·다크·고대비·파스텔 네 모드와 "시스템 설정 따르기"만 둔다(D4). 색 값은 design-system/tokens.css의 모드 블록에 고정돼 있고,
@@ -30,6 +31,21 @@ export function dismissThemeMigrationNotice() {
   try { localStorage.setItem(SEPIA_NOTICE_KEY, 'seen') } catch { /* 이번 실행에서만 숨긴다 */ }
 }
 
+const readPrefersMore = () => typeof window !== 'undefined' && window.matchMedia?.(PREFERS_MORE_CONTRAST)?.matches === true
+function hintSeenStored() {
+  try { return localStorage.getItem(CONTRAST_HINT_KEY) !== null } catch { return true }
+}
+/** 시스템이 높은 대비를 원하는지. 실행 중에 바뀌면 watchSystemTheme이 갱신한다. */
+export const prefersMoreContrast = ref(readPrefersMore())
+const contrastHintSeen = ref(hintSeenStored())
+/** 고대비를 제안하는 안내를 보일지(DESIGN.md 2장 Theme modes). 모드를 자동으로 바꾸지 않고, 닫으면 이 브라우저에서 다시 보이지 않는다. */
+export const contrastHintVisible = computed(() => shouldSuggestContrast({ prefersMore: prefersMoreContrast.value, theme: themeState.theme, followSystem: themeState.followSystem, seen: contrastHintSeen.value }))
+
+export function dismissContrastHint() {
+  contrastHintSeen.value = true
+  try { localStorage.setItem(CONTRAST_HINT_KEY, 'seen') } catch { /* 이번 실행에서만 숨긴다 */ }
+}
+
 export function effectiveTheme() {
   if (!themeState.followSystem) return themeState.theme
   const prefersDark = typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches
@@ -45,6 +61,8 @@ watch(
   themeState,
   () => {
     applyTheme()
+    // 고대비를 직접 고른 사용자에게는 나중에 다른 모드로 돌아가도 다시 권하지 않는다
+    if (prefersMoreContrast.value && themeState.theme === 'contrast' && !themeState.followSystem) dismissContrastHint()
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ theme: themeState.theme, followSystem: themeState.followSystem }))
     } catch {
@@ -61,4 +79,8 @@ export function watchSystemTheme() {
   mq.addEventListener?.('change', () => {
     if (themeState.followSystem) applyTheme()
   })
+  // 시스템이 높은 대비를 원하는지는 실행 중에도 바뀔 수 있다. 바뀌어도 모드는 건드리지 않고 안내를 보일지만 다시 정한다
+  const more = window.matchMedia(PREFERS_MORE_CONTRAST)
+  prefersMoreContrast.value = more.matches === true
+  more.addEventListener?.('change', () => { prefersMoreContrast.value = more.matches === true })
 }

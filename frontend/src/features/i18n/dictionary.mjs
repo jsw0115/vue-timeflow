@@ -2142,6 +2142,8 @@ export const EN = {
   "고대비": "High Contrast",
   "파스텔": "Pastel",
   "시스템 설정 따르기를 끄면 고른 모드가 적용돼요.": "Turn off Follow system setting to use the mode you picked.",
+  "이 기기는 높은 대비를 쓰도록 설정돼 있어요. 고대비 모드로 바꾸면 글자와 경계가 더 또렷해요.": "This device is set to high contrast. The High Contrast mode makes text and borders clearer.",
+  "테마 모드 열기": "Open theme mode",
   "연한 라벤더 바탕의 부드러운 밝은 화면": "A soft, light screen with a pale lavender background",
   "글자와 경계를 가장 또렷하게": "The sharpest text and borders",
   "라이트·다크·고대비·파스텔 중에서 고르거나 기기 설정을 따르게 할 수 있어요.": "Choose light, dark, high contrast or pastel, or follow your device setting.",
