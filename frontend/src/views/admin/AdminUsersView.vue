@@ -3,6 +3,7 @@ import { tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import Modal from '../../components/Modal.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { session } from '../../features/auth/session.js'
 import { adminAccess, adminClient } from '../../features/admin/admin.js'
 import { ACCOUNT_ROLES, adminErrorText, hasAdminRole, toUserRow } from '../../features/admin/adminClient.mjs'
@@ -99,14 +100,24 @@ async function saveRoles() {
   } catch (e) { roleError.value = adminErrorText(e) } finally { busy.value = '' }
 }
 
-function toggleBlock(u) {
+async function toggleBlock(u) {
   const next = u.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED'
   const label = tr(next === 'SUSPENDED' ? '정지' : '활성')
-  if (!window.confirm(tr('{name}님을 {state} 상태로 바꿀까요? 바꾸면 그 계정은 모든 기기에서 다시 로그인해야 해요.', { name: u.name, state: label }))) return
+  if (!(await tbConfirm({
+    tone: next === 'SUSPENDED' ? 'destructive' : 'default',
+    title: tr('{name}님을 {state} 상태로 바꿀까요?', { name: u.name, state: label }),
+    description: tr('그 계정은 모든 기기에서 다시 로그인해야 해요. 상태는 언제든 다시 바꿀 수 있어요.'),
+    confirmLabel: tr('상태 바꾸기'),
+  }))) return
   act('status:' + u.id, () => adminClient.setStatus(u, next), tr('{name}님을 {state} 상태로 바꿨어요.', { name: u.name, state: label }))
 }
-function forceLogout(u) {
-  if (!window.confirm(tr('{name}님을 모든 기기에서 로그아웃할까요?', { name: u.name }))) return
+async function forceLogout(u) {
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('{name}님을 모든 기기에서 로그아웃할까요?', { name: u.name }),
+    description: tr('그 계정은 모든 기기에서 다시 로그인해야 해요.'),
+    confirmLabel: tr('로그아웃'),
+  }))) return
   act('logout:' + u.id, () => adminClient.forceLogout(u), tr('{name}님을 모든 기기에서 로그아웃했어요.', { name: u.name }))
 }
 </script>

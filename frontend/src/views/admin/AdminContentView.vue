@@ -4,6 +4,7 @@
 import { tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
 import Modal from '../../components/Modal.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import { CONTENT_KINDS, contentError, createContentClient } from '../../features/admin/contentClient.mjs'
@@ -53,7 +54,12 @@ async function toggleLive(row) {
   try { replaceRow(await client.update(row, { ...row, live: row.live !== true })) } catch (e) { listMessage.value = failText(e) }
 }
 async function remove(row) {
-  if (!window.confirm(tr('‘{name}’ 콘텐츠를 삭제할까요?', { name: row.title }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{name}’ 콘텐츠를 삭제할까요?', { name: row.title }),
+    description: tr('콘텐츠가 목록과 사용자 화면에서 사라지고 되돌릴 수 없어요.'),
+    confirmLabel: tr('콘텐츠 삭제'),
+  }))) return
   listMessage.value = ''
   try { await client.remove(row); rows.value = rows.value.filter((r) => r.id !== row.id) } catch (e) { listMessage.value = failText(e) }
 }

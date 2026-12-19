@@ -3,6 +3,7 @@
 // 처리는 한 번만 할 수 있고 서버가 감사 로그를 남긴다. 금칙어·매니저 관리는 서버 기능이 없어 두지 않는다.
 import { tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { adminClient } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
@@ -34,7 +35,12 @@ const visible = computed(() => reports.value
   .sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? ''))))
 
 async function decide(report, action) {
-  if (action === 'REMOVE' && !window.confirm(tr('신고된 글을 삭제할까요? 삭제한 글은 되돌릴 수 없어요.'))) return
+  if (action === 'REMOVE' && !(await tbConfirm({
+    tone: 'destructive',
+    title: tr('신고된 글을 삭제할까요?'),
+    description: tr('글 내용이 사라지고 되돌릴 수 없어요.'),
+    confirmLabel: tr('글 삭제'),
+  }))) return
   listMessage.value = ''
   busy.value = report.id
   try {
