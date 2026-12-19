@@ -9,6 +9,8 @@ build/
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
+# electron-builder 기본 아이콘 경로(frontend/build/icon.png)는 추적한다
+!frontend/build/
 
 ### STS ###
 .apt_generated
