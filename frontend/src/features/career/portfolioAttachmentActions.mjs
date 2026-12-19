@@ -49,9 +49,9 @@ export function createAttachmentActions({ store, client, tr, itemId, rows, save 
     const blob = await client.download(row.id)
     if (current(mine)) save(blob, row.name)
   })
-  /** ask는 확인 창(취소하면 false). 지웠으면 true를 돌려 화면이 포커스를 옮기게 한다. */
+  /** ask는 확인 창(동기 값이나 Promise, 취소하면 false). 지웠으면 true를 돌려 화면이 포커스를 옮기게 한다. */
   async function remove(row, ask) {
-    if (state.busy[row.id] || !ask()) return false
+    if (state.busy[row.id] || !(await ask())) return false
     return act(row, () => store.remove(row.id))
   }
   return { state, reset, dispose, upload, toggle, download, remove }

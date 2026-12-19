@@ -3,6 +3,7 @@
 import { tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
 import Modal from '../../components/Modal.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import { NOTICE_FILTERS, createNoticeClient, noticeError, noticeState } from '../../features/notices/notices.mjs'
@@ -55,7 +56,12 @@ async function togglePublished(notice) {
   try { replaceRow(await client.update(notice, { ...notice, published: !notice.published })) } catch (e) { listMessage.value = failText(e) }
 }
 async function remove(notice) {
-  if (!window.confirm(tr('‘{name}’ 공지를 삭제할까요?', { name: notice.title }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{name}’ 공지를 삭제할까요?', { name: notice.title }),
+    description: tr('공지가 목록과 사용자 화면에서 사라지고 되돌릴 수 없어요. 숨기기만 하려면 게시를 꺼 두세요.'),
+    confirmLabel: tr('공지 삭제'),
+  }))) return
   listMessage.value = ''
   try { await client.remove(notice); notices.value = notices.value.filter((n) => n.id !== notice.id) } catch (e) { listMessage.value = failText(e) }
 }
