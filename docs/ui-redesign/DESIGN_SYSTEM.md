@@ -528,7 +528,7 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 | 파스텔 | `pastel` | 파스텔 | `pastel` |
 
 - 강조색 선택(포레스트·잉크·플럼·클레이·모스·사용자 지정)과 세피아를 없앤다(D4). 저장 키 값 `contrast`는 그대로 둬 이관을 줄인다.
-- "시스템 설정 따르기"(`followSystem`, 확인한 사실 `store/theme.js`)는 유지한다. 시스템이 어두우면 다크, 아니면 라이트. 시스템이 `prefers-contrast: more`면 고대비를 제안하는 안내를 한 번 보인다(자동 전환하지 않음, 제안).
+- "시스템 설정 따르기"(`followSystem`, 확인한 사실 `store/theme.js`)는 유지한다. 시스템이 어두우면 다크, 아니면 라이트. 시스템이 `prefers-contrast: more`면 고대비를 제안하는 안내를 한 번 보인다(자동 전환하지 않음, 제안). 2026-12-19에 구현했다: 닫음은 이 브라우저 저장소에 남기고 계정 값은 바꾸지 않는다(규칙 전문은 DESIGN.md Theme modes).
 - 색 계산은 더 이상 실행 중에 하지 않는다. 네 모드 값은 CSS `:root[data-theme=…]` 블록에 고정하고, `applyTheme()`의 인라인 `setProperty` 주입(확인한 사실)을 `data-theme` 속성 변경 하나로 줄인다. `tokens.css`와 `store/theme.js`의 값 중복(감사)이 사라진다.
 
 ### 12-2. 기존 저장값 읽기 규칙
