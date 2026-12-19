@@ -14,8 +14,9 @@ function server(initial) {
   return { request, calls }
 }
 
-test('모드는 셋이고, 알 수 없는 모드는 라이트, 객체가 아니면 null, 강조색은 버린다', () => {
-  assert.deepEqual(THEME_MODES, ['light', 'dark', 'contrast'])
+test('모드는 넷이고, 알 수 없는 모드는 라이트, 객체가 아니면 null, 강조색은 버린다', () => {
+  assert.deepEqual(THEME_MODES, ['light', 'dark', 'contrast', 'pastel'])
+  assert.deepEqual(cleanTheme({ theme: 'pastel', followSystem: true }), { theme: 'pastel', followSystem: true })
   assert.deepEqual(THEME_DEFAULT, { theme: 'light', followSystem: false })
   assert.deepEqual(cleanTheme({ theme: 'neon', accent: 'forest' }), { theme: 'light', followSystem: false })
   assert.equal(cleanTheme(null), null)
@@ -48,4 +49,13 @@ test('저장한 적이 없으면 불러오기는 null이고, 잘못된 값은 �
   assert.equal(empty.calls.filter(c => c[0] === 'POST').length, 0)
   assert.match(themeErrorText({ status: 409 }), /기존 설정을 유지했어요/)
   assert.equal(themeErrorText(new Error('x')), '테마를 저장하지 못했어요. 기존 설정을 유지했어요.')
+})
+
+test('파스텔을 저장하고 다시 읽는다(앱이 모르는 모드는 쓰기에서 막는다)', async () => {
+  const s = server({ id: 'appearance', version: 2, value: { density: 'roomy' } })
+  const account = createThemeAccount({ request: s.request })
+  assert.deepEqual(await account.save({ theme: 'pastel', followSystem: false }), { theme: 'pastel', followSystem: false })
+  assert.deepEqual(s.calls.at(-1)[2], { value: { density: 'roomy', theme: { theme: 'pastel', followSystem: false } }, version: 2 })
+  assert.deepEqual(await account.load(), { theme: 'pastel', followSystem: false })
+  await assert.rejects(() => account.save({ theme: 'sepia', followSystem: false }), /알 수 없는 테마/)
 })

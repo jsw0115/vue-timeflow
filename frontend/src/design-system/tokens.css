@@ -239,6 +239,39 @@
   --c-info: #0A3F8F;
 }
 
+/* 2-5 파스텔(밝은 바탕, 라벤더 색조의 중립). 색조는 바탕·선·잉크에만 있고 신호색·상태색·분류색은 라이트와 같은 값이다(신호는 하나, P2).
+   모드 블록은 서로 독립이라 안쪽 미리보기가 바깥 모드 값을 물려받지 않도록 같은 이름을 모두 정의한다. */
+[data-theme="pastel"] {
+  color-scheme: light;
+  --c-canvas: #F5F2FC;
+  --c-surface: #FDFCFF;
+  --c-surface-sunken: #EDE8F8;
+  --c-surface-raised: #FDFCFF;
+  --c-line: #DDD6EF;
+  --c-line-strong: #736C8D;
+  --c-ink: #1B1729;
+  --c-ink-2: #332D47;
+  --c-muted: #585270;
+  --c-plan: #7B7495;
+  --c-plan-fill: #F1EDFA;
+  --c-signal: #B8430C;
+  --c-signal-hover: #9E3807;
+  --c-signal-tint: #FBEDE6;
+  --c-on-ink: #FFFFFF;
+  --c-on-signal: #FFFFFF;
+  --c-success: #1F7A4D;
+  --c-warning: #8A5A00;
+  --c-danger: #A3123F;
+  --c-info: #2456A6;
+  --c-scrim: rgba(17, 18, 17, 0.4);
+  --c-cat-slate: #4A6274;
+  --c-cat-sage: #4F7A62;
+  --c-cat-ochre: #8A6A3C;
+  --c-cat-rose: #9E5470;
+  --c-cat-violet: #62559A;
+  --c-cat-teal: #2F7672;
+}
+
 :root[data-platform="android"] { --hit-min: 48px; }
 @media (min-width: 600px) {
   :root { --t-display-size: 2.5rem; --t-display-line: 2.75rem; --t-title-1-size: 1.75rem; --t-title-1-line: 2.25rem; }

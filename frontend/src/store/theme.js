@@ -2,7 +2,7 @@ import { reactive, ref, watch } from 'vue'
 import { cleanTheme, wasSepia, THEME_DEFAULT } from '../features/settings/themeAccount.mjs'
 
 /**
- * 테마 — 라이트·다크·고대비 세 모드와 "시스템 설정 따르기"만 둔다(D4). 색 값은 design-system/tokens.css의 모드 블록에 고정돼 있고,
+ * 테마 — 라이트·다크·고대비·파스텔 네 모드와 "시스템 설정 따르기"만 둔다(D4). 색 값은 design-system/tokens.css의 모드 블록에 고정돼 있고,
  * 여기서는 html의 data-theme 속성만 바꾼다. 이전 판 저장값(세피아·강조색)은 읽을 때 새 모양으로 옮긴다(DESIGN_SYSTEM 12-2).
  */
 export const STORAGE_KEY = 'timeflow.theme.v1'

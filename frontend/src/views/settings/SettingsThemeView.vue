@@ -1,4 +1,4 @@
-<!-- 환경설정 > 화면 테마. 라이트·다크·고대비와 시스템 따르기를 고르면 미리보기에만 먼저 반영하고, 적용하기에서 계정(로그인)·이 브라우저에 저장한다(DESIGN.md 2장 Theme modes). -->
+<!-- 환경설정 > 화면 테마. 라이트·다크·고대비·파스텔과 시스템 따르기를 고르면 미리보기에만 먼저 반영하고, 적용하기에서 계정(로그인)·이 브라우저에 저장한다(DESIGN.md 2장 Theme modes). -->
 <script setup>
 import { tr } from '../../store/locale'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -15,6 +15,7 @@ const MODES = [
   { id: 'light', label: '라이트', desc: '밝은 바탕의 기본 화면' },
   { id: 'dark', label: '다크', desc: '어두운 곳에서 눈부심을 줄여요' },
   { id: 'contrast', label: '고대비', desc: '글자와 경계를 가장 또렷하게' },
+  { id: 'pastel', label: '파스텔', desc: '연한 라벤더 바탕의 부드러운 밝은 화면' },
 ]
 const stickerPacks = [
   { id: 'basic', label: '기본', items: ['🙂', '✅', '⭐'] },
@@ -87,7 +88,7 @@ async function apply() {
     <div class="setting-head">
       <div>
         <h2>{{ tr('화면 테마') }}</h2>
-        <p>{{ tr('라이트·다크·고대비 중에서 고르거나 기기 설정을 따르게 할 수 있어요.') }}</p>
+        <p>{{ tr('라이트·다크·고대비·파스텔 중에서 고르거나 기기 설정을 따르게 할 수 있어요.') }}</p>
       </div>
       <span class="tag applied">{{ tr('지금 적용 중 · {name}', { name: appliedLabel }) }}</span>
     </div>
@@ -260,7 +261,7 @@ async function apply() {
 .theme-extra { margin-top: var(--sp-32); }
 
 @media (min-width: 600px) {
-  .surface-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .surface-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pv-shell { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
   .pv-side { display: grid; }
   .theme-action-buttons { width: auto; margin-left: auto; }
