@@ -4,6 +4,7 @@ package kr.timebar.diary.records;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,15 +18,19 @@ public class ActualRecordingService {
     private final FeatureStore store;
     private final JdbcTemplate jdbc;
     private final RecordLinks links;
+    private final Clock clock;
 
-    public ActualRecordingService(FeatureStore store, JdbcTemplate jdbc, RecordLinks links) { this.store = store; this.jdbc = jdbc; this.links = links; }
+    @Autowired
+    public ActualRecordingService(FeatureStore store, JdbcTemplate jdbc, RecordLinks links) { this(store, jdbc, links, Clock.systemUTC()); }
+    /** 시각 경계를 시험하려고 시계를 주입한다(DayPolicy와 같은 방식). */
+    ActualRecordingService(FeatureStore store, JdbcTemplate jdbc, RecordLinks links, Clock clock) { this.store = store; this.jdbc = jdbc; this.links = links; this.clock = clock; }
 
     public List<Map<String,Object>> list(String user) { return store.all(user, FeatureType.ACTUAL_SESSION); }
     public Map<String,Object> get(String user, String id) { return store.get(user, FeatureType.ACTUAL_SESSION, id); }
     public Map<String,Object> current(String user) {
         var result = new LinkedHashMap<String,Object>();
         result.put("active", list(user).stream().filter(ActualRecordingService::active).findFirst().orElse(null));
-        result.put("serverTime", Instant.now().toString());
+        result.put("serverTime", clock.instant().toString());
         return result;
     }
     public Map<String,Object> start(String user, Map<String,Object> body) {
@@ -76,7 +81,7 @@ public class ActualRecordingService {
             return row;
         }
         Instant start = Instant.parse(row.get("startedAt").toString());
-        if (end.isBefore(start) || end.isAfter(Instant.now().plusSeconds(5))) FeatureInput.fail("종료 시각은 기록 시작 이후이며 현재 시각을 넘을 수 없습니다.");
+        if (end.isBefore(start) || end.isAfter(clock.instant().plusSeconds(5))) FeatureInput.fail("종료 시각은 기록 시작 이후이며 현재 시각을 넘을 수 없습니다.");
         // 마지막 일시정지·재개보다 이른 종료는 음수 시간을 만들므로 받지 않는다(UF-122)
         if (end.isBefore(RecordingTime.lastBoundary(row))) FeatureInput.fail("종료 시각은 마지막 일시정지·재개 이후여야 합니다.");
         var data = FeatureStore.payload(row);
@@ -141,13 +146,13 @@ public class ActualRecordingService {
      * 서버가 기록에 찍는 시각. 화면(JavaScript)은 밀리초까지만 계산하므로 밀리초로 자른다.
      * 그래야 화면이 계산한 목표 도달 시각·마지막 일시정지 시각으로 끝낼 때 1초 모자라거나 400이 되지 않는다(PR-09 2단계).
      */
-    private static Instant stamp() { return Instant.now().truncatedTo(ChronoUnit.MILLIS); }
+    private Instant stamp() { return clock.instant().truncatedTo(ChronoUnit.MILLIS); }
     /**
      * 일시정지와 같은 밀리초에 재개하면 길이 0인 구간이 저장돼 검증(끝은 시작보다 늦다)에 걸리고 그 기록을 끝낼 수 없었다.
      * 같은 밀리초면 시계가 한 칸 지나가기를 기다려 찍는다. 올려 찍지 않으므로 서버 시각보다 앞선 값이 저장되지 않는다.
      * shortcut: 최대 5ms만 기다리고 그래도 못 넘으면 boundary + 1ms를 쓴다. 시계가 멈춘 환경에서도 잠금을 오래 잡지 않기 위해서다.
      */
-    private static Instant laterThan(Instant boundary, Instant now) {
+    private Instant laterThan(Instant boundary, Instant now) {
         long deadline = System.nanoTime() + 5_000_000L;
         while (!now.isAfter(boundary)) {
             if (System.nanoTime() > deadline) return boundary.plusMillis(1);
