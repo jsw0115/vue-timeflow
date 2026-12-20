@@ -61,7 +61,7 @@ async function remove(d) {
   if (!(await tbConfirm({
     tone: 'destructive',
     title: tr('‘{title}’ D-Day를 삭제할까요?', { title: d.title }),
-    description: deleteScopeText(ddayMode),
+    description: deleteScopeText(ddayMode.value),
     confirmLabel: tr('D-Day 삭제'),
   }))) return
   ddayNotice.message = ''

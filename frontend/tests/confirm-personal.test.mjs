@@ -51,7 +51,7 @@ const SPEC = {
     calls: [{
       name: 'D-Day 삭제', head: /^async function remove\(d\) \{$/, ...NEGATED,
       tone: /^'destructive',$/, label: /^tr\('D-Day 삭제'\),$/, title: /^tr\('‘\{title\}’ D-Day를 삭제할까요\?', \{ title: d\.title \}\),$/,
-      desc: [/^deleteScopeText\(ddayMode\),$/],
+      desc: [/^deleteScopeText\(ddayMode\.value\),$/],
     }],
   },
   event: {
@@ -59,7 +59,7 @@ const SPEC = {
     calls: [{
       name: '일정 삭제', head: /^async function removeActive\(\) \{$/, before: /\n  if \(!active\.value\) return\n  if \(!\(\s*$/, after: NEGATED.after,
       tone: /^'destructive',$/, label: /^tr\('일정 삭제'\),$/, title: /^tr\('‘\{title\}’ 일정을 삭제할까요\?', \{ title: active\.value\.title \}\),$/,
-      desc: [/^\(isRepeating\(active\.value\) \? tr\('반복 일정이라 모든 회차가 함께 지워져요\.'\) \+ ' ' : ''\) \+ deleteScopeText\(eventMode\),$/],
+      desc: [/^\(isRepeating\(active\.value\) \? tr\('반복 일정이라 모든 회차가 함께 지워져요\.'\) \+ ' ' : ''\) \+ deleteScopeText\(eventMode\.value\),$/],
     }],
   },
   eventTemplate: {
@@ -83,7 +83,7 @@ const SPEC = {
     calls: [{
       name: '메모 삭제', head: /^async function removeMemo\(\) \{$/, before: /\n  if \(!editing\.value \|\| !\(\s*$/, after: NEGATED.after,
       tone: /^'destructive',$/, label: /^tr\('메모 삭제'\),$/, title: /^tr\('‘\{title\}’ 메모를 삭제할까요\?', \{ title: editing\.value\.title \}\),$/,
-      desc: [/^deleteScopeText\(memoMode\),$/],
+      desc: [/^deleteScopeText\(memoMode\.value\),$/],
     }],
   },
   money: {
@@ -91,7 +91,7 @@ const SPEC = {
     calls: [{
       name: '머니로그 내역 삭제', head: /^async function removeEntry\(e\) \{$/, ...NEGATED,
       tone: /^'destructive',$/, label: /^tr\('내역 삭제'\),$/, title: /^tr\('‘\{title\}’ 내역을 삭제할까요\?', \{ title: e\.title \}\),$/,
-      desc: [/^deleteScopeText\(moneyMode\),$/],
+      desc: [/^deleteScopeText\(moneyMode\.value\),$/],
     }],
   },
   plannerTemplate: {
@@ -127,7 +127,7 @@ const SPEC = {
     calls: [{
       name: '루틴 삭제', head: /^async function removeRoutine\(r\) \{$/, ...NEGATED,
       tone: /^'destructive',$/, label: /^tr\('루틴 삭제'\),$/, title: /^tr\('‘\{title\}’ 루틴을 삭제할까요\?', \{ title: r\.title \}\),$/,
-      desc: [/^tr\('연속 기록도 함께 사라져요\.'\) \+ ' ' \+ deleteScopeText\(routineMode\),$/],
+      desc: [/^tr\('연속 기록도 함께 사라져요\.'\) \+ ' ' \+ deleteScopeText\(routineMode\.value\),$/],
     }],
   },
 }
@@ -232,7 +232,20 @@ test('도우미를 쓰는 8개 화면은 import하고, 호출 수만큼 deleteSc
   for (const key of ['dday', 'event', 'memo', 'money', 'routine']) {
     const mode = { dday: 'ddayMode', event: 'eventMode', memo: 'memoMode', money: 'moneyMode', routine: 'routineMode' }[key]
     assert.match(read(SPEC[key].file), new RegExp('const ' + mode + ' = \\w+\\.mode'), `${key}: ${mode}는 저장소 mode`)
+    assert.match(read(SPEC[key].file), new RegExp('deleteScopeText\\(' + mode + '\\.value\\)'), `${key}: ${mode}는 computed라 .value로 넘긴다`)
+    assert.doesNotMatch(read(SPEC[key].file), new RegExp('deleteScopeText\\(' + mode + '\\)'), `${key}: ref 객체를 그대로 넘기면 항상 로컬 문구가 나온다`)
   }
+})
+
+test('저장소 mode는 computed라 .value를 넘겨야 서버 문구가 나온다', async () => {
+  const { computed } = await import('vue')
+  const source = read('src/features/records/deleteNotice.mjs')
+  const { deleteScopeText } = await import('data:text/javascript,' + encodeURIComponent(source.replace(/^import \{ tr \}.*$/m, 'const tr = (text) => text')))
+  const mode = computed(() => 'server') // syncedCollection.mjs의 mode와 같은 모양
+  assert.equal(deleteScopeText(mode.value), SERVER)
+  assert.equal(deleteScopeText(mode), LOCAL, 'ref 객체를 그대로 넘기면 서버 문구가 나오지 않는다')
+  assert.equal(deleteScopeText(computed(() => 'local').value), LOCAL)
+  assert.match(read('src/features/records/syncedCollection.mjs'), /mode: computed\(\(\) => \(onServer\(\) \? 'server' : 'local'\)\)/, '저장소 mode는 computed')
 })
 
 test('이 브라우저·예시에만 있는 화면(6·11·12·13)은 서버 문구를 쓰지 않는다', () => {

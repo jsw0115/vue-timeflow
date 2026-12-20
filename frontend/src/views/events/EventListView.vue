@@ -263,7 +263,7 @@ async function removeActive() {
   if (!(await tbConfirm({
     tone: 'destructive',
     title: tr('‘{title}’ 일정을 삭제할까요?', { title: active.value.title }),
-    description: (isRepeating(active.value) ? tr('반복 일정이라 모든 회차가 함께 지워져요.') + ' ' : '') + deleteScopeText(eventMode),
+    description: (isRepeating(active.value) ? tr('반복 일정이라 모든 회차가 함께 지워져요.') + ' ' : '') + deleteScopeText(eventMode.value),
     confirmLabel: tr('일정 삭제'),
   }))) return
   const result = await removing.run(() => eventStore.remove(base.value ?? active.value))

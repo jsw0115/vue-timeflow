@@ -260,7 +260,7 @@ async function removeRoutine(r) {
   if (!(await tbConfirm({
     tone: 'destructive',
     title: tr('‘{title}’ 루틴을 삭제할까요?', { title: r.title }),
-    description: tr('연속 기록도 함께 사라져요.') + ' ' + deleteScopeText(routineMode),
+    description: tr('연속 기록도 함께 사라져요.') + ' ' + deleteScopeText(routineMode.value),
     confirmLabel: tr('루틴 삭제'),
   }))) return
   quick(() => routineStore.remove(r))

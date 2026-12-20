@@ -73,7 +73,7 @@ async function removeEntry(e) {
   if (!(await tbConfirm({
     tone: 'destructive',
     title: tr('‘{title}’ 내역을 삭제할까요?', { title: e.title }),
-    description: deleteScopeText(moneyMode),
+    description: deleteScopeText(moneyMode.value),
     confirmLabel: tr('내역 삭제'),
   }))) return
   moneyMessage.value = ''

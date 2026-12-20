@@ -102,7 +102,7 @@ async function removeMemo() {
   if (!editing.value || !(await tbConfirm({
     tone: 'destructive',
     title: tr('‘{title}’ 메모를 삭제할까요?', { title: editing.value.title }),
-    description: deleteScopeText(memoMode),
+    description: deleteScopeText(memoMode.value),
     confirmLabel: tr('메모 삭제'),
   }))) return
   const result = await removing.run(() => memoStore.remove(editing.value))
