@@ -68,3 +68,11 @@ Summarize the files changed, user-visible behavior changed, verification perform
 - Record results as `PASS / FAIL / REVIEW / NOT_RUN / N/A` with evidence. A successful structure check is not proof that application security or accessibility passed. Exclusions for false positives require individual evidence and valid approval.
 - Preserve existing user changes. Commit only a verified logical change when the repository workflow and user authorization allow it. Pushes, deployments, production database changes, and external scans require explicit authorization.
 - Before ending a non-trivial task, record completed items, the last verification, unresolved causes, and the next useful command in the task notes.
+
+## 9. Web and mobile workflow
+
+- The Vue/Vite app and npm lockfile are under `frontend/`; Capacitor 7 uses `frontend/dist`, app ID `kr.timeflow.app`, and the iOS and Android projects already exist. Do not reinitialize or replace them.
+- Read `MOBILE_DEVELOPMENT.md` and `.agents/skills/mobile-qa/SKILL.md` before mobile QA. Keep web build behavior and API authentication unchanged.
+- From `frontend/`, use `npm run build:web`, `npm run mobile:sync`, `npm run mobile:ios`, or `npm run mobile:android`. Platform execution requires the matching SDK and virtual device.
+- Vite's `/api` proxy is for web development only. Never expose secrets with `VITE_` variables or broadly disable ATS/Android cleartext restrictions to make a local API work.
+- Report web, iOS Simulator, Android Emulator, Maestro, and Playwright results separately. A successful web build or Capacitor asset sync does not establish native build, installation, launch, API, or UI success.

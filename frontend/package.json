@@ -16,6 +16,8 @@
     "build:pages": "node scripts/build-pages.mjs",
     "preview": "vite preview",
     "mobile:sync": "npm run build:web && cap sync",
+    "mobile:ios": "npm run mobile:sync && cap run ios",
+    "mobile:android": "npm run mobile:sync && cap run android",
     "android:open": "cap open android",
     "ios:open": "cap open ios",
     "desktop:dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && electron .\"",
