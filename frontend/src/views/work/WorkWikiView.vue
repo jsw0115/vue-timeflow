@@ -13,6 +13,8 @@ import ListFilterBar from '../../components/ListFilterBar.vue'
 import RichText from '../../components/RichText.vue'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import PersonTag from '../../components/PersonTag.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import {
   wiki, wikiStore, WIKI_SPACES, findDoc, childrenOf, pinnedDocs, wikiTags,
   updateDoc, togglePin, removeDoc, searchDocs, resetWiki, wikiHistory,
@@ -82,15 +84,25 @@ async function save() {
   else if (['conflict', 'notFound'].includes(result.error?.kind) && wikiStore.onServer()) await wikiStore.reload()
 }
 async function onRemove(doc) {
-  if (!window.confirm(tr('‘{title}’ 문서를 삭제할까요? 하위 문서는 상위로 옮겨져요.', { title: doc.title }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 문서를 삭제할까요?', { title: doc.title }),
+    description: tr('하위 문서는 상위 문서로 옮겨져요.') + ' ' + deleteScopeText(wikiStore.mode.value),
+    confirmLabel: tr('문서 삭제'),
+  }))) return
   const result = await saving.run(() => removeDoc(doc))
   if (result.ok && activeId.value === doc.id) activeId.value = wiki.docs[0]?.id ?? null
 }
 async function onPin(doc) {
   await saving.run(() => togglePin(doc))
 }
-function onReset() {
-  if (!window.confirm(tr('위키를 초기 상태로 되돌릴까요? 작성한 문서가 사라져요.'))) return
+async function onReset() {
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('위키를 초기 상태로 되돌릴까요?'),
+    description: tr('작성한 문서가 모두 사라지고 예시 문서로 바뀌어요.') + ' ' + deleteScopeText('local'),
+    confirmLabel: tr('위키 초기화'),
+  }))) return
   resetWiki()
   activeId.value = wiki.docs[0]?.id ?? null
 }

@@ -14,6 +14,8 @@ import { achievementsFromText } from '../../features/records/featureKinds.mjs'
 import { createSaveState, saveFailureMessage } from '../../features/records/saveState.mjs'
 import { ACTIVITY_TYPES, activityTypeLabel, groupByMonth, isWebUrl, listFromText } from '../../features/career/careerModel.mjs'
 import { bodyLocale, tr } from '../../store/locale'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 
@@ -82,7 +84,12 @@ const compareRows = computed(() => {
 function keepMine() { editor.value.base = { ...conflict.value.latest }; conflict.value = null; save() }
 function useLatest() { open(conflict.value.latest) }
 async function remove(item) {
-  if (!window.confirm(tr('‘{title}’ 활동을 삭제할까요?', { title: item.title }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 활동을 삭제할까요?', { title: item.title }),
+    description: tr('연결한 근거와의 연결이 함께 지워지고 원본 일정·기록은 그대로예요. 포트폴리오에는 ‘지워진 근거 있음’이 표시돼요.') + ' ' + deleteScopeText('server'),
+    confirmLabel: tr('활동 삭제'),
+  }))) return
   listMessage.value = ''
   try { await activityStore.remove(item) } catch (error) {
     if (error.kind !== 'stale' && error.kind !== 'notFound') listMessage.value = error.kind === 'conflict' ? tr('다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.') : tr(saveFailureMessage(error).replace('저장하지', '삭제하지'))

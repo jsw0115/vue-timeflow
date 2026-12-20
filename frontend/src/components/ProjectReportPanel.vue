@@ -9,6 +9,7 @@ import { dayBoundary } from '../features/records/dayBoundary.mjs'
 import { accountToday } from '../features/quickInput/parseQuickInput.mjs'
 import { PERIODS, createProjectReportClient, draftKey, draftText, hm, periodRange, reportErrorText } from '../features/work/projectReport.mjs'
 import { wbsNodes } from '../store/wbs'
+import { tbConfirm } from '../design-system/components/tbConfirm.js'
 
 const client = createProjectReportClient(apiRequest)
 const today = accountToday({ timeZone: dayBoundary.state.timeZone, startHour: dayBoundary.state.startHour })
@@ -57,8 +58,17 @@ async function toggle(item) {
     announce.value = item.linked ? tr('‘{title}’ 기록을 이 프로젝트에서 뺐어요.', { title: item.title }) : tr('‘{title}’ 기록을 이 프로젝트에 넣었어요.', { title: item.title })
   } catch (error) { message.value = reportErrorText(error) } finally { busy.value = false }
 }
-function regenerate() {
-  if (edited.value && !window.confirm(tr('고친 초안 글을 지금 기록으로 다시 만들까요? 고친 내용은 사라져요.'))) return
+async function regenerate() {
+  // 확인 창이 열린 사이 프로젝트·기간이 바뀌면(초안이 다시 불려 옴) 그 새 편집창을 덮지 않는다
+  const at = key.value
+  const asked = edited.value
+  if (asked && !(await tbConfirm({
+    tone: 'destructive',
+    title: tr('초안을 다시 만들까요?'),
+    description: tr('고친 초안 글이 지금 기록으로 만든 초안으로 바뀌어요. 저장하지 않은 수정은 사라지고 되돌릴 수 없어요. 서버에 저장한 내용과 원본 기록은 그대로예요.'),
+    confirmLabel: tr('다시 만들기'),
+  }))) return
+  if (asked && (key.value !== at || status.value !== 'ready')) return // 확인이 필요 없던 경로는 기존 동작 그대로
   text.value = generated.value
   announce.value = tr('지금 기록으로 초안을 다시 만들었어요.')
 }

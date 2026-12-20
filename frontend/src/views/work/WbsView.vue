@@ -14,6 +14,8 @@ import TermHint from '../../components/TermHint.vue'
 import { isFeatureOn } from '../../store/aiSettings'
 import { useCapabilityStatus } from '../../features/integrations/useCapabilityStatus.mjs'
 import PageActions from '../../components/PageActions.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 
 // AI 안내는 서버 제공 상태 기준이다. 확인 중·확인 실패에는 아무 안내도 하지 않는다
 const { state: aiStatus } = useCapabilityStatus(() => 'ai')
@@ -87,7 +89,12 @@ async function toggleOpen(n) {
   await persist(() => wbsStore.update(n, { open: n.open === false }))
 }
 async function removeNode(n) {
-  if (!window.confirm(tr('‘{title}’ 작업과 하위 작업을 모두 삭제할까요?', { title: n.title }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 작업을 삭제할까요?', { title: n.title }),
+    description: tr('하위 작업도 모두 함께 지워져요.') + ' ' + deleteScopeText(wbsStore.mode.value),
+    confirmLabel: tr('작업 삭제'),
+  }))) return
   // 로그인 상태는 서버가 하위 작업까지 지우므로 목록을 다시 부른다
   if (wbsStore.onServer()) {
     if ((await persist(() => wbsStore.remove(n))).ok) await wbsStore.reload()
