@@ -44,13 +44,17 @@ function onStart() {
   if (inputError.value) return
   startTimer(title.value.trim() || tr('집중 시간'), { mode: mode.value, targetMinutes: plannedMinutes.value ?? undefined })
 }
+// 확인 창이 열린 사이 타이머가 끝나거나 다른 기기에서 바뀔 수 있어, 묻기 전의 타이머와 같을 때만 취소한다
 async function onCancel() {
-  if (await tbConfirm({
+  const id = active.value?.id
+  if (!id) return
+  const ok = await tbConfirm({
     tone: 'destructive',
     title: tr('타이머를 취소할까요?'),
     description: tr('지금까지 잰 시간은 기록되지 않고, 이 타이머 기록이 삭제돼요. 되돌릴 수 없어요.'),
     confirmLabel: tr('타이머 취소'),
-  })) cancel()
+  })
+  if (ok && active.value?.id === id && !pending.value) cancel()
 }
 
 const today = computed(() => dateIn(serverNow.value, zone))

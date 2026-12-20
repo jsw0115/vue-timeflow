@@ -73,7 +73,7 @@ const SPEC = {
   focus: {
     file: 'src/views/focus/FocusView.vue',
     calls: [{
-      name: '타이머 취소', head: /^async function onCancel\(\) \{$/, before: /\n  if \($/, after: /^\) cancel\(\)\n/,
+      name: '타이머 취소', head: /^async function onCancel\(\) \{$/, before: /\n  if \(!id\) return\n  const ok = $/, after: /^\n  if \(ok && active\.value\?\.id === id/,
       tone: /^'destructive',$/, label: /^tr\('타이머 취소'\),$/, title: /^tr\('타이머를 취소할까요\?'\),$/,
       desc: [/^tr\('지금까지 잰 시간은 기록되지 않고, 이 타이머 기록이 삭제돼요\. 되돌릴 수 없어요\.'\),$/],
     }],
@@ -203,6 +203,20 @@ test('OutboxPanel: 확인은 run(busy) 밖에서 먼저 묻는다(눌린 버튼�
   assert.doesNotMatch(body.slice(0, confirmAt), /run\(/, '확인 앞에서 run을 열면 안 된다')
   assert.match(body.slice(runAt), /run\(async \(\) => \{ await outbox\.discard\(item\); await reload\(item\) \}\)/, '지우기는 확인 뒤 run 안에서')
   assert.doesNotMatch(body.slice(runAt), /tbConfirm/, '확인이 run 콜백 안에 있으면 안 된다')
+})
+
+test('FocusView: 묻기 전에 타이머 id를 잡고, 확인 뒤 같은 타이머일 때만 취소한다(확인 창이 열린 사이 다른 타이머로 바뀌거나 끝나도 안전)', () => {
+  const src = read('src/views/focus/FocusView.vue')
+  const start = src.indexOf('async function onCancel()')
+  const body = src.slice(start, src.indexOf('\n}\n', start))
+  assert.ok(start > 0, 'onCancel 선언')
+  const idAt = body.indexOf('const id = active.value?.id')
+  const guardAt = body.indexOf('if (!id) return')
+  const confirmAt = body.indexOf('await tbConfirm(')
+  const cancelAt = body.indexOf('cancel()')
+  assert.ok(idAt > 0 && idAt < guardAt && guardAt < confirmAt && confirmAt < cancelAt, 'id → 없으면 return → 확인 → cancel 순서')
+  assert.match(body, /if \(ok && active\.value\?\.id === id && !pending\.value\) cancel\(\)/, '같은 id이고 대기 중 명령이 없을 때만 cancel')
+  assert.equal([...body.matchAll(/\bcancel\(\)/g)].length, 1, 'cancel 호출은 한 곳')
 })
 
 test('취소하면 아무 일도 하지 않는다: 확인 결과가 거짓이면 바로 끝나고, 앞 조건은 그대로다', () => {
