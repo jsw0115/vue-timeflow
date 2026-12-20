@@ -4,6 +4,7 @@ import { bodyLocale, tr } from '../../store/locale'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Modal from '../../components/Modal.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import PersonFinder from '../../components/share/PersonFinder.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
@@ -71,23 +72,52 @@ async function act(key, run, done) {
 }
 const setLevel = (level) => level !== group.value?.shareLevel && act('level', () => shareClient.setLevel(id.value, level), tr('내 공개 범위를 \'{level}\'(으)로 바꿨어요.', { level: tr(levelLabel(level)) }))
 const invite = (person) => act('invite', () => shareClient.inviteMember(id.value, person.id), tr('{name}님을 초대했어요. 상대가 수락하면 멤버가 돼요.', { name: person.nickname }))
-function kick(m) {
-  if (window.confirm(tr('{name}님을 이 그룹에서 내보낼까요?', { name: m.nickname }))) act(m.userId, () => shareClient.removeMember(id.value, m.userId), tr('{name}님을 내보냈어요.', { name: m.nickname }))
+async function kick(m) {
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('{name}님을 이 그룹에서 내보낼까요?', { name: m.nickname }),
+    description: tr('그 멤버가 그룹에서 빠지고, 그 멤버의 일정 공개 범위 설정도 사라져요. 상대에게 알림은 가지 않아요. 다시 들어오려면 내가 초대하고 상대가 수락해야 해요.'),
+    confirmLabel: tr('내보내기'),
+  }))) return
+  await act(m.userId, () => shareClient.removeMember(id.value, m.userId), tr('{name}님을 내보냈어요.', { name: m.nickname }))
 }
-function cancelInvite(m) {
-  if (window.confirm(tr('{name}님에게 보낸 초대를 취소할까요?', { name: m.nickname }))) act(m.userId, () => shareClient.removeMember(id.value, m.userId), tr('{name}님에게 보낸 초대를 취소했어요.', { name: m.nickname }))
+async function cancelInvite(m) {
+  if (!(await tbConfirm({
+    title: tr('{name}님에게 보낸 초대를 취소할까요?', { name: m.nickname }),
+    description: tr('보낸 초대가 사라져요. 상대에게 새 알림은 가지 않고, 언제든 다시 초대할 수 있어요.'),
+    confirmLabel: tr('초대 취소'),
+  }))) return
+  await act(m.userId, () => shareClient.removeMember(id.value, m.userId), tr('{name}님에게 보낸 초대를 취소했어요.', { name: m.nickname }))
 }
-function block(m) {
-  if (window.confirm(tr('{name}님을 차단할까요? 서로의 일정이 그룹 캘린더에서 보이지 않고, 내가 만든 그룹에서는 빠져요.', { name: m.nickname }))) act(m.userId, () => shareClient.block(m.userId), tr('{name}님을 차단했어요.', { name: m.nickname }))
+async function block(m) {
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('{name}님을 차단할까요?', { name: m.nickname }),
+    description: tr('친구 관계가 끊기고, 내가 만든 모든 그룹에서 상대가 빠지며, 서로 초대할 수 없고 서로의 일정이 그룹 캘린더에서 보이지 않아요. 차단은 언제든 풀 수 있지만 끊긴 친구 관계와 그룹 멤버십은 돌아오지 않아요.'),
+    confirmLabel: tr('차단하기'),
+  }))) return
+  await act(m.userId, () => shareClient.block(m.userId), tr('{name}님을 차단했어요.', { name: m.nickname }))
 }
 async function leave() {
-  if (busy.value || !window.confirm(tr('‘{name}’ 그룹에서 나갈까요? 내 일정도 이 그룹에 더는 보이지 않아요.', { name: group.value.title }))) return
+  if (busy.value) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{name}’ 그룹에서 나갈까요?', { name: group.value.title }),
+    description: tr('나는 그룹 멤버에서 빠지고, 내 일정 공개 범위 설정도 사라져요. 내 일정은 이 그룹에 더는 보이지 않아요. 다시 들어오려면 방장이 다시 초대해야 해요.'),
+    confirmLabel: tr('그룹 나가기'),
+  }))) return
   busy.value = 'leave'
   error.value = ''
   try { await shareClient.removeMember(id.value, session.userId); router.push('/share/groups') } catch (e) { error.value = shareErrorText(e) } finally { busy.value = '' }
 }
 async function removeGroup() {
-  if (busy.value || !window.confirm(tr('‘{name}’ 그룹을 삭제할까요? 멤버와 공유 설정이 함께 사라지고 되돌릴 수 없어요.', { name: group.value.title }))) return
+  if (busy.value) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{name}’ 그룹을 삭제할까요?', { name: group.value.title }),
+    description: tr('그룹과 멤버, 공유 설정이 모두 사라지고 되돌릴 수 없어요. 그룹에 올린 파일은 올린 사람에게만 남아요.'),
+    confirmLabel: tr('그룹 삭제'),
+  }))) return
   busy.value = 'delete'
   error.value = ''
   try { await shareClient.deleteGroup(group.value); router.push('/share/groups') } catch (e) { error.value = shareErrorText(e) } finally { busy.value = '' }
