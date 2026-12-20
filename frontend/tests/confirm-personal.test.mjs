@@ -32,7 +32,7 @@ const SPEC = {
   outbox: {
     file: 'src/components/OutboxPanel.vue',
     calls: [{
-      name: '보내지 못한 변경 지우기', head: /^const discard = \(item\) => run\(async \(\) => \{$/, ...NEGATED,
+      name: '보내지 못한 변경 지우기', head: /^const discard = async \(item\) => \{$/, before: /\n  if \(busy\.value\) return\n  if \(!\(\s*$/, after: NEGATED.after,
       tone: /^'destructive',$/, label: /^tr\('변경 지우기'\),$/,
       title: /^tr\('‘\{title\}’ 변경을 지울까요\?', \{ title: title\(item\) \}\),$/,
       desc: [/^tr\('아직 서버로 보내지 못한 이 변경이 이 기기에서 지워지고 되돌릴 수 없어요\. 같은 기록의 뒤따른 변경도 함께 지워지고, 서버에 이미 있는 내용은 그대로예요\.'\),$/],
@@ -189,6 +189,20 @@ test('async로 바뀐 함수는 async로 선언되고 템플릿에서 클릭 처
     assert.ok(uses.length >= 2, `${file}: ${name} 선언과 사용`)
     for (const [, prefix] of uses) assert.match(prefix, /(?:async function |@click(?:\.stop)?=")$/, `${file}: ${name}의 반환값을 쓰면 안 된다(앞: ${prefix})`)
   }
+})
+
+test('OutboxPanel: 확인은 run(busy) 밖에서 먼저 묻는다(눌린 버튼이 비활성화되지 않아 닫을 때 포커스가 돌아온다)', () => {
+  const src = read('src/components/OutboxPanel.vue')
+  const start = src.indexOf('const discard = ')
+  assert.ok(start > 0, 'discard 선언')
+  const body = src.slice(start, src.indexOf('\n</script>', start))
+  const confirmAt = body.indexOf('tbConfirm(')
+  const runAt = body.indexOf('run(')
+  assert.ok(confirmAt > 0 && runAt > 0, 'tbConfirm·run 호출')
+  assert.ok(confirmAt < runAt, 'tbConfirm이 run보다 앞이어야 한다')
+  assert.doesNotMatch(body.slice(0, confirmAt), /run\(/, '확인 앞에서 run을 열면 안 된다')
+  assert.match(body.slice(runAt), /run\(async \(\) => \{ await outbox\.discard\(item\); await reload\(item\) \}\)/, '지우기는 확인 뒤 run 안에서')
+  assert.doesNotMatch(body.slice(runAt), /tbConfirm/, '확인이 run 콜백 안에 있으면 안 된다')
 })
 
 test('취소하면 아무 일도 하지 않는다: 확인 결과가 거짓이면 바로 끝나고, 앞 조건은 그대로다', () => {
