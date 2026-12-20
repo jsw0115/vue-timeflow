@@ -7,6 +7,7 @@ import SubPageHeader from '../../components/SubPageHeader.vue'
 import RichText from '../../components/RichText.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { communityClient } from '../../features/community/community.js'
 import { communityErrorText, membershipAction } from '../../features/community/communityClient.mjs'
 import { useCommunity } from '../../features/community/useCommunity.js'
@@ -22,8 +23,17 @@ async function act() {
   const { action } = membershipAction(c)
   if (busy.value || action === 'none') return
   if (action === 'apply') { router.push({ path: '/community/join', query: { id: c.id } }); return }
-  if (action === 'leave' && !window.confirm(tr('‘{name}’ 커뮤니티에서 나갈까요? 다시 들어오려면 가입 절차를 거쳐야 해요.', { name: c.title }))) return
-  if (action === 'cancel' && !window.confirm(tr('가입 신청을 취소할까요?'))) return
+  if (action === 'leave' && !(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{name}’ 커뮤니티에서 나갈까요?', { name: c.title }),
+    description: tr('회원 자격이 사라져 게시판과 챌린지에 들어갈 수 없어요. 쓴 글은 남고, 방장에게 알림은 가지 않아요. 다시 들어오려면 가입 절차(승인제는 승인, 비공개는 초대)를 거쳐야 해요.'),
+    confirmLabel: tr('커뮤니티 나가기'),
+  }))) return
+  if (action === 'cancel' && !(await tbConfirm({
+    title: tr('‘{name}’ 가입 신청을 취소할까요?', { name: c.title }),
+    description: tr('신청이 사라져요. 방장에게 알림은 가지 않아요. 모집이 마감되거나 정원이 차기 전에는 다시 신청할 수 있어요.'),
+    confirmLabel: tr('신청 취소'),
+  }))) return
   busy.value = true
   notice.value = ''
   error.value = ''
