@@ -8,6 +8,7 @@ import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import CommunityPicker from '../../components/community/CommunityPicker.vue'
 import Modal from '../../components/Modal.vue'
 import { session } from '../../features/auth/session.js'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { challengeClient } from '../../features/community/community.js'
 import { useCommunity } from '../../features/community/useCommunity.js'
 import { challengeBody, challengeDraftError, challengeErrorText, challengePeriod, challengeRule, checkinState, emptyChallengeDraft, sessionsForCheckin } from '../../features/community/challengeClient.mjs'
@@ -79,10 +80,14 @@ async function joinNow(c, agreed) {
   if (await run('join:' + c.id, () => challengeClient.join(id.value, c.id, agreed), tr('챌린지에 참여했어요.'))) { consentFor.value = null; await loadList() }
 }
 async function leave(c) {
-  const text = c.openRecords
-    ? tr('참여를 취소할까요? 지금까지의 인증과 공개한 기록이 모두 지워지고 다른 회원에게 더 보이지 않아요.')
-    : tr('참여를 취소할까요? 지금까지의 인증이 모두 지워져요.')
-  if (!window.confirm(text)) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{name}’ 참여를 취소할까요?', { name: c.title }),
+    description: c.openRecords
+      ? tr('지금까지의 인증과 공개한 기록이 모두 지워지고 다른 회원에게도 더 보이지 않아요. 되돌릴 수 없어요. 다시 참여해도 인증은 돌아오지 않고, 끝난 챌린지에는 다시 참여할 수 없어요.')
+      : tr('지금까지의 인증이 모두 지워져요. 되돌릴 수 없어요. 다시 참여해도 인증은 돌아오지 않고, 끝난 챌린지에는 다시 참여할 수 없어요.'),
+    confirmLabel: tr('참여 취소'),
+  }))) return
   if (await run('leave:' + c.id, () => challengeClient.leave(id.value, c.id), tr('참여를 취소했어요.'))) await loadList()
 }
 

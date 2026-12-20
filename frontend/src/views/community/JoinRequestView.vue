@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import SubPageHeader from '../../components/SubPageHeader.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { communityClient } from '../../features/community/community.js'
 import { communityErrorText } from '../../features/community/communityClient.mjs'
 import { useCommunity } from '../../features/community/useCommunity.js'
@@ -32,7 +33,11 @@ async function submit() {
   } catch (e) { error.value = communityErrorText(e) } finally { busy.value = false }
 }
 async function cancel() {
-  if (busy.value || !window.confirm(tr('가입 신청을 취소할까요?'))) return
+  if (busy.value || !(await tbConfirm({
+    title: tr('‘{name}’ 가입 신청을 취소할까요?', { name: community.value.title }),
+    description: tr('신청이 사라져요. 방장에게 알림은 가지 않아요. 모집이 마감되거나 정원이 차기 전에는 다시 신청할 수 있어요.'),
+    confirmLabel: tr('신청 취소'),
+  }))) return
   busy.value = true
   error.value = ''
   try { await communityClient.removeMember(id.value, session.userId); notice.value = tr('가입 신청을 취소했어요.'); await load() } catch (e) { error.value = communityErrorText(e) } finally { busy.value = false }

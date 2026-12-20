@@ -7,6 +7,7 @@ import SubPageHeader from '../../components/SubPageHeader.vue'
 import RichText from '../../components/RichText.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { communityClient } from '../../features/community/community.js'
 import { communityErrorText, localTime } from '../../features/community/communityClient.mjs'
 import { useCommunity } from '../../features/community/useCommunity.js'
@@ -50,7 +51,12 @@ async function toggleLike(post) {
   if (await run('like:' + post.id, () => communityClient.like(id.value, post.id, !post.liked))) await loadPosts()
 }
 async function remove(post) {
-  if (!window.confirm(tr('이 글을 삭제할까요? 댓글과 좋아요도 함께 지워져요.'))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('이 글을 삭제할까요?'),
+    description: tr('글과 댓글, 좋아요가 모두 지워지고 되돌릴 수 없어요.'),
+    confirmLabel: tr('글 삭제'),
+  }))) return
   if (await run('delete:' + post.id, () => communityClient.deletePost(id.value, post), tr('글을 삭제했어요.'))) await loadPosts()
 }
 /* 다른 사람 글 신고. 사유는 운영자만 보고, 처리 결과는 신고한 사람에게 따로 알리지 않는다(서버에 알림이 없다) */

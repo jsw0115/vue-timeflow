@@ -8,6 +8,7 @@ import Modal from '../../components/Modal.vue'
 import PersonFinder from '../../components/share/PersonFinder.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { communityClient } from '../../features/community/community.js'
 import { communityErrorText } from '../../features/community/communityClient.mjs'
 import { useCommunity } from '../../features/community/useCommunity.js'
@@ -41,7 +42,12 @@ function openInvite() {
   showInvite.value = true
 }
 async function kick(m) {
-  if (busy.value || !window.confirm(tr('{name}님을 내보낼까요? 다시 들어오려면 가입 절차를 거쳐야 해요.', { name: m.nickname || tr('이 회원') }))) return
+  if (busy.value || !(await tbConfirm({
+    tone: 'destructive',
+    title: tr('{name}님을 내보낼까요?', { name: m.nickname || tr('이 회원') }),
+    description: tr('회원 자격이 사라지고 상대에게 알림은 가지 않아요. 쓴 글은 남아요. 차단되지는 않아서 상대는 가입 절차를 거쳐 다시 들어올 수 있어요.'),
+    confirmLabel: tr('내보내기'),
+  }))) return
   busy.value = m.userId
   notice.value = ''
   error.value = ''
