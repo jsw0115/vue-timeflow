@@ -9,6 +9,8 @@ import { apiRequest } from '../../features/auth/apiRequest.js'
 import { saveFailureMessage } from '../../features/records/saveState.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 import { plannerTemplateStore } from '../../store/plannerTemplates'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import { loadPublicContent, parseTemplateText, publicTemplates } from '../../features/content/publicContent.mjs'
 
 /** 플래너 템플릿 — 자주 쓰는 하루 구성을 저장했다가 오늘에 적용한다. */
@@ -120,7 +122,12 @@ async function save() {
   editing.value = null
 }
 async function remove(t) {
-  if (!window.confirm(tr('‘{title}’ 템플릿을 삭제할까요?', { title: t.title }))) return
+  if (!(await tbConfirm({
+    tone: onServer.value ? 'destructive' : 'default',
+    title: tr('‘{title}’ 템플릿을 삭제할까요?', { title: t.title }),
+    description: deleteScopeText(onServer.value ? 'server' : 'demo'),
+    confirmLabel: tr('템플릿 삭제'),
+  }))) return
   if (onServer.value) {
     failure.value = ''
     try { await plannerTemplateStore.remove(t) } catch (error) { failure.value = saveFailureMessage(error); return }

@@ -15,6 +15,8 @@ import { listPending } from '../../features/records/listLoadState.mjs'
 import { saveFailureMessage } from '../../features/records/saveState.mjs'
 import StorageNote from '../../components/StorageNote.vue'
 import PageActions from '../../components/PageActions.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 const ddayMode = ddayStore.mode
 
 /**
@@ -56,7 +58,12 @@ const visible = computed(() => {
 
 function openModal() { openPostComposer('D-Day') }
 async function remove(d) {
-  if (!window.confirm(tr('‘{title}’ D-Day를 삭제할까요?', { title: d.title }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ D-Day를 삭제할까요?', { title: d.title }),
+    description: deleteScopeText(ddayMode.value),
+    confirmLabel: tr('D-Day 삭제'),
+  }))) return
   ddayNotice.message = ''
   try { await removeDday(d.id) } catch (error) {
     if (error.kind !== 'stale' && error.kind !== 'notFound') ddayNotice.message = error.kind === 'conflict' ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : saveFailureMessage(error).replace('저장하지', '삭제하지')

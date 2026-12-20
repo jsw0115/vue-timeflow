@@ -23,6 +23,8 @@ import ListFilterBar from '../../components/ListFilterBar.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import { currentVersion } from '../../store/formProfile'
 import PageActions from '../../components/PageActions.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import RecordsNav from '../records/RecordsNav.vue'
 
 const route = useRoute()
@@ -254,8 +256,13 @@ const dayName = (index) => (bodyLocale.value === 'ko' ? ROUTINE_DAYS[index] : fo
 function restLabel(date) {
   return `${date} (${dayName(new Date(date + 'T12:00:00').getDay())})`
 }
-function removeRoutine(r) {
-  if (!window.confirm(tr('‘{title}’ 루틴을 삭제할까요? 연속 기록도 함께 사라져요.', { title: r.title }))) return
+async function removeRoutine(r) {
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 루틴을 삭제할까요?', { title: r.title }),
+    description: tr('연속 기록도 함께 사라져요.') + ' ' + deleteScopeText(routineMode.value),
+    confirmLabel: tr('루틴 삭제'),
+  }))) return
   quick(() => routineStore.remove(r))
 }
 </script>

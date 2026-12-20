@@ -16,6 +16,7 @@ import TagMentionInput from '../../components/TagMentionInput.vue'
 import EditPresence from '../../components/EditPresence.vue'
 import DayRecords from '../../components/DayRecords.vue'
 import PageActions from '../../components/PageActions.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 
 const written = [1, 4, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20, 21, 24]
 
@@ -107,9 +108,13 @@ watch(() => [route.query.id, diaries.value.length], ([id]) => {
 // 요일 머리글(일요일부터). 2024-01-07은 일요일이다
 const WEEK_HEAD = computed(() => Array.from({ length: 7 }, (_, i) => formatDate(new Date(2024, 0, 7 + i), bodyLocale.value, { weekday: 'short' })))
 // 템플릿은 본문에 넣는 글이라 화면 언어의 글을 넣는다(사용자가 고쳐 저장하는 내용)
-function insertTemplate(text) {
+async function insertTemplate(text) {
   if (body.value.trim() && body.value !== saved.value.body) {
-    if (!confirm(tr('이미 작성 중인 내용이 있어요. 템플릿을 이어서 추가할까요?'))) return
+    if (!(await tbConfirm({
+      title: tr('템플릿을 이어서 추가할까요?'),
+      description: tr('지금 쓰는 글 뒤에 템플릿이 붙어요. 쓴 내용은 지워지지 않아요.'),
+      confirmLabel: tr('이어서 추가'),
+    }))) return
     body.value = `${body.value}\n\n${text}`
   } else {
     body.value = text

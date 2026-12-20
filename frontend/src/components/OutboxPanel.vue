@@ -6,6 +6,7 @@ import { session } from '../features/auth/session.js'
 import { outbox, sendPending, knownOffline } from '../features/offline/offlineQueue.js'
 import { memoStore } from '../store/writing'
 import { taskStore } from '../store/appState'
+import { tbConfirm } from '../design-system/components/tbConfirm.js'
 import ConflictCompare from './ConflictCompare.vue'
 
 const KIND = { memo: '메모', task: '할 일' }
@@ -43,11 +44,17 @@ const sendNow = () => run(async () => {
 })
 const keepMine = (item) => run(async () => { await outbox.keepMine(item); await sendPending() })
 const useLatest = (item) => run(async () => { await outbox.discard(item); await reload(item) })
-const discard = (item) => run(async () => {
-  if (!window.confirm(tr('‘{title}’ 변경을 지울까요? 이 기기에서도 사라져요.', { title: title(item) }))) return
-  await outbox.discard(item)
-  await reload(item)
-})
+// 확인은 run(busy) 밖에서 먼저 묻는다. run 안에서 열면 눌린 버튼이 비활성화돼 창을 닫을 때 포커스가 돌아오지 못한다
+const discard = async (item) => {
+  if (busy.value) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 변경을 지울까요?', { title: title(item) }),
+    description: tr('아직 서버로 보내지 못한 이 변경이 이 기기에서 지워지고 되돌릴 수 없어요. 같은 기록의 뒤따른 변경도 함께 지워지고, 서버에 이미 있는 내용은 그대로예요.'),
+    confirmLabel: tr('변경 지우기'),
+  }))) return
+  await run(async () => { await outbox.discard(item); await reload(item) })
+}
 </script>
 
 <template>
