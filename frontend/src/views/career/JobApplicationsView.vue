@@ -12,6 +12,8 @@ import { createSaveState, saveFailureMessage } from '../../features/records/save
 import { APPLICATION_STATUSES, applicationStatusLabel, calendarMonth, daysUntil, dueLabel, isClosedStatus, isWebUrl, shiftMonth } from '../../features/career/careerModel.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 import { bodyLocale, tr } from '../../store/locale'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { dueText, statusText } from '../../features/i18n/careerMessages.mjs'
 
@@ -80,7 +82,12 @@ const compareRows = computed(() => {
 function keepMine() { editor.value.base = { ...conflict.value.latest }; conflict.value = null; save() }
 function useLatest() { open(conflict.value.latest) }
 async function remove(item) {
-  if (!window.confirm(tr('‘{name}’ 지원 기록을 삭제할까요?', { name: item.company + ' · ' + item.title }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{name}’ 지원 기록을 삭제할까요?', { name: item.company + ' · ' + item.title }),
+    description: tr('제출 문서 연결이 함께 지워지고 문서 버전은 그대로예요. 이미 알림함에 온 마감·면접 알림은 만료될 때까지 남아요.') + ' ' + deleteScopeText('server'),
+    confirmLabel: tr('지원 기록 삭제'),
+  }))) return
   listMessage.value = ''
   try { await applicationStore.remove(item) } catch (error) {
     if (error.kind !== 'stale' && error.kind !== 'notFound') listMessage.value = error.kind === 'conflict' ? tr('다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.') : tr(saveFailureMessage(error).replace('저장하지', '삭제하지'))

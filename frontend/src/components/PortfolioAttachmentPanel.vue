@@ -9,6 +9,7 @@ import { ACCEPT, MAX_PER_ITEM, attachmentLabel } from '../features/career/portfo
 import { formatBytes } from '../features/attachments/attachmentClient.mjs'
 import { saveBlob } from '../features/attachments/saveBlob.mjs'
 import { tr } from '../store/locale'
+import { tbConfirm } from '../design-system/components/tbConfirm.js'
 
 // itemId가 비어 있으면 아직 저장 전인 새 항목이다
 const props = defineProps({ itemId: { type: String, default: '' } })
@@ -29,7 +30,12 @@ const { toggle, download } = actions
 // 안내와 버튼이 '불러오는 중'으로 바뀌며 사라져 포커스가 문서로 떨어지므로 제목으로 옮긴다
 function retry() { void store.load(); return rescueFocus(document, heading.value, nextTick) }
 async function remove(row) {
-  if (!(await actions.remove(row, () => window.confirm(tr('‘{name}’ 파일을 삭제할까요? 공개 링크에서도 사라져요.', { name: row.name }))))) return
+  if (!(await actions.remove(row, () => tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{name}’ 파일을 삭제할까요?', { name: row.name }),
+    description: tr('파일이 계정에서 지워지고 공개 링크에서도 바로 사라져요. 되돌릴 수 없어요.'),
+    confirmLabel: tr('파일 삭제'),
+  })))) return
   // 지운 줄의 버튼이 사라져 포커스가 문서로 떨어졌을 때만 제목으로 돌린다(그 사이 다른 줄로 옮겨 갔으면 두지 않는다)
   return rescueFocus(document, heading.value, nextTick)
 }

@@ -6,6 +6,8 @@ import Modal from '../../components/Modal.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import TermHint from '../../components/TermHint.vue'
 import PageActions from '../../components/PageActions.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 
 /**
  * 공수 계산 — 인원 × 기간 × 투입률로 MD/MM을 산정하고,
@@ -70,9 +72,13 @@ function addRow() {
   draft.value = { title: '', role: '기획', people: 1, days: 5, ratio: 100, rate: 400000, actualMd: 0 }
   showAdd.value = false
 }
-function removeRow(id) {
+async function removeRow(id) {
   const row = rows.value.find((r) => r.id === id)
-  if (row && !window.confirm(tr('‘{name}’ 공수 항목을 삭제할까요?', { name: row.title + ' · ' + row.role }))) return
+  if (row && !(await tbConfirm({
+    title: tr('‘{name}’ 공수 항목을 삭제할까요?', { name: row.title + ' · ' + row.role }),
+    description: deleteScopeText('demo'),
+    confirmLabel: tr('항목 삭제'),
+  }))) return
   rows.value = rows.value.filter((r) => r.id !== id)
 }
 function fixAll() {

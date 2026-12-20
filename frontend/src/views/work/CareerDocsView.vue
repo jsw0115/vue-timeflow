@@ -9,6 +9,8 @@ import { achievementsFromText } from '../../features/records/featureKinds.mjs'
 import { EMPLOYMENT_STATUSES, EMPLOYMENT_TYPES, GAP_NOTICE_DAYS, careerDetailError, careerPeriodNotes, employmentTypeLabel, periodLabel } from '../../features/career/careerPeriods.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 import { tr } from '../../store/locale'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import { createSaveState, saveFailureMessage } from '../../features/records/saveState.mjs'
 import {
   workPrivacy, VISIBILITY, isPortfolioShared, togglePortfolioShared, logAccess,
@@ -167,7 +169,12 @@ function useLatestProject() {
   openProject(projectConflict.value.latest)
 }
 async function removeProject(p) {
-  if (!window.confirm(tr('‘{title}’ 프로젝트를 삭제할까요? 지운 내용은 변경 이력에 남고, 거기서 완전히 지울 수 있어요.', { title: p.title }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 프로젝트를 삭제할까요?', { title: p.title }),
+    description: tr('삭제 직전 내용은 변경 이력에 남아 볼 수만 있고, 거기서 완전히 지울 수 있어요.') + ' ' + tr('이 프로젝트에 연결된 포트폴리오·활동은 그대로 남아요.') + ' ' + deleteScopeText('server'),
+    confirmLabel: tr('프로젝트 삭제'),
+  }))) return
   listMessage.value = ''
   try { await careerStore.remove(p) } catch (error) {
     if (error.kind !== 'stale' && error.kind !== 'notFound') listMessage.value = error.kind === 'conflict' ? tr('다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.') : tr(saveFailureMessage(error).replace('저장하지', '삭제하지'))
@@ -284,7 +291,12 @@ function useLatestPortfolio() {
   openPortfolio(portfolioConflict.value.latest)
 }
 async function removePortfolio(p) {
-  if (!window.confirm(tr('‘{title}’ 항목을 삭제할까요?', { title: p.title }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 항목을 삭제할까요?', { title: p.title }),
+    description: tr('올려 둔 첨부 파일도 함께 지워져요. 공개 링크는 그대로 열려 있고 이 항목만 빠져요.') + ' ' + deleteScopeText('server'),
+    confirmLabel: tr('항목 삭제'),
+  }))) return
   listMessage.value = ''
   try { await portfolioStore.remove(p); portfolioAttachmentStore.dropItem(p.id) } catch (error) {
     if (error.kind === 'notFound') portfolioAttachmentStore.dropItem(p.id) // 다른 곳에서 이미 지워진 항목의 파일도 합계에서 뺀다

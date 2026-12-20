@@ -171,7 +171,7 @@ test('실패·불러오기·삭제 안내는 role=alert/status이고 삭제는 �
   assert.ok((panel.match(/role="alert"/g) ?? []).length >= 3)
   assert.match(panel, /role="status"/)
   assert.match(panel, /<h4[^>]*ref="heading"[^>]*tabindex="-1"/)
-  assert.match(panel, /window\.confirm\(tr\('‘\{name\}’ 파일을 삭제할까요\? 공개 링크에서도 사라져요\.'/)
+  assert.match(panel, /actions\.remove\(row, \(\) => tbConfirm\(\{[\s\S]*?title: tr\('‘\{name\}’ 파일을 삭제할까요\?'/)
   assert.match(panel, /rescueFocus\(document, heading\.value, nextTick\)/) // 삭제 뒤 이동은 아래 별도 시험(다른 줄 포커스를 빼앗지 않음)
   assert.match(panel, /:aria-busy="state\.uploading \? 'true' : undefined"/)
   // 올리는 중에 누르면 고르기 창을 열지 않는다(골라도 upload()의 가드가 버리므로). disabled로 막으면 키보드 포커스를 잃어 그렇게 하지 않는다

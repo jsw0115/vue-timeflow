@@ -6,6 +6,8 @@ import { changeText, createCareerHistoryClient, historyGroups, isPair, purgeFail
 import { rescueFocus } from '../features/career/portfolioBundles.mjs'
 import { savedAt } from '../features/career/documentVersions.mjs'
 import { tr } from '../store/locale'
+import { tbConfirm } from '../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../features/records/deleteNotice.mjs'
 
 const props = defineProps({ projects: { type: Array, required: true }, maskCompany: Boolean })
 const client = createCareerHistoryClient(apiRequest)
@@ -37,10 +39,12 @@ function retry() { status.value = 'loading'; load(); return rescueFocus(document
 async function purge(group, event) {
   const button = event.currentTarget
   const vars = { title: group.title }
-  const question = group.deleted
-    ? tr('‘{title}’의 변경 이력을 모두 지울까요? 지운 이력은 되돌릴 수 없어요.', vars)
-    : tr('‘{title}’의 변경 이력을 모두 지울까요? 경력은 그대로 두고, 지운 이력은 되돌릴 수 없어요.', vars)
-  if (!window.confirm(question)) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’의 변경 이력을 모두 지울까요?', vars),
+    description: (group.deleted ? tr('이미 지운 경력이라 이 이력이 그 내용의 마지막 기록이에요.') : tr('경력은 그대로 두고 이력만 지워져요.')) + ' ' + deleteScopeText('server'),
+    confirmLabel: tr('이력 지우기'),
+  }))) return
   busy.value = group.careerId; failedId.value = ''; announce.value = ''
   const failed = await purgeFailed(group.careerId, {
     purge: async (id) => { await client.purge(id); announce.value = tr('‘{title}’의 변경 이력을 지웠어요.', vars) },

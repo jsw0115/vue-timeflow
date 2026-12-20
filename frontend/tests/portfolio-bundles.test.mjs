@@ -337,7 +337,7 @@ test('패널 연결', () => {
 
   const panel = read('src/components/PortfolioBundlePanel.vue')
   assert.match(panel, /<h3 id="portfolio-bundles-title" ref="heading" tabindex="-1">/)
-  assert.ok(panel.includes('‘{title}’ 묶음을 삭제할까요? 항목과 이미 만든 공개 링크는 그대로예요.'))
+  assert.ok(panel.includes('‘{title}’ 묶음을 삭제할까요?') && panel.includes('묶음만 지워지고 안의 항목과 이미 만든 공개 링크는 그대로예요.'))
   assert.ok(panel.includes('아직 묶음이 없어요. 자주 함께 보여 주는 항목을 묶어 두면 링크를 만들거나 내보낼 때 한 번에 고를 수 있어요.'))
   // 항목을 모르면 지운 항목을 세지 않고, 편집 창을 열지 않는다
   assert.match(panel, /v-if="itemsLoaded && missingCount\(/)

@@ -15,6 +15,8 @@ import { createSaveState } from '../features/records/saveState.mjs'
 import StorageNote from './StorageNote.vue'
 import { openPostComposer } from '../store/appState'
 import { localDate, workRecordError } from '../utils/postValidation.mjs'
+import { tbConfirm } from '../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../features/records/deleteNotice.mjs'
 const props = defineProps({ projects: { type: Array, default: () => [] } })
 // 서버가 받는 다섯 가지 종류다(PR-10 4단계). 예전 로컬의 '기타' 기록은 목록에는 보인다
 const types = WORK_TYPES
@@ -54,7 +56,12 @@ async function save() {
 }
 const removeError = ref('')
 async function remove(record) {
-  if (!confirm(tr('이 업무 기록을 삭제할까요?'))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 업무 기록을 삭제할까요?', { title: record.title }),
+    description: deleteScopeText(workRecordStore.mode.value),
+    confirmLabel: tr('업무 기록 삭제'),
+  }))) return
   removeError.value = ''
   try { await workRecordStore.remove(record) } catch (cause) { removeError.value = tr('삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'); if (cause?.status === 409 || cause?.status === 404) await workRecordStore.reload() }
 }

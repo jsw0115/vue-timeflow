@@ -6,6 +6,8 @@ import DocumentVersionCompare from './DocumentVersionCompare.vue'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { LANGUAGES, MAX_VERSIONS, createDocumentVersionClient, languageLabel, documentLabel, savedAt, versionErrorText, versionName as plainName } from '../features/career/documentVersions.mjs'
 import { tr } from '../store/locale'
+import { tbConfirm } from '../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../features/records/deleteNotice.mjs'
 
 const props = defineProps({ document: { type: String, required: true } })
 const client = createDocumentVersionClient(apiRequest)
@@ -41,7 +43,12 @@ async function save() {
   } catch (error) { message.value = versionErrorText(error) } finally { busy.value = false }
 }
 async function remove(version) {
-  if (!window.confirm(tr('‘{name}’ 버전을 지울까요? 지운 버전은 되돌릴 수 없어요.', { name: versionName(version) }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{name}’ 버전을 지울까요?', { name: versionName(version) }),
+    description: tr('원본 문서는 그대로예요.') + ' ' + deleteScopeText('server'),
+    confirmLabel: tr('버전 삭제'),
+  }))) return
   busy.value = true; message.value = ''; announce.value = ''
   try { await client.remove(version.id); announce.value = tr('‘{name}’ 버전을 지웠어요.', { name: versionName(version) }); await load() } catch (error) { message.value = versionErrorText(error) } finally { busy.value = false }
 }

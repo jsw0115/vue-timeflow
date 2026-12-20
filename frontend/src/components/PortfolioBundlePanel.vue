@@ -7,6 +7,8 @@ import ConflictCompare from './ConflictCompare.vue'
 import { bundleEditor, bundleStore, portfolioStore } from '../store/career'
 import { MAX_BUNDLE_ITEMS, bundleItems, deleteFailureText, missingCount, moveItem, rescueFocus, toggleItem } from '../features/career/portfolioBundles.mjs'
 import { tr } from '../store/locale'
+import { tbConfirm } from '../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../features/records/deleteNotice.mjs'
 
 const props = defineProps({ items: { type: Array, required: true }, itemsLoaded: Boolean })
 const bundles = computed(() => bundleStore.list.value)
@@ -58,7 +60,12 @@ const deleting = ref('')
 const failure = ref({ id: '', text: '' })
 async function remove(bundle, event) {
   const button = event.currentTarget
-  if (!window.confirm(tr('‘{title}’ 묶음을 삭제할까요? 항목과 이미 만든 공개 링크는 그대로예요.', { title: bundle.title }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 묶음을 삭제할까요?', { title: bundle.title }),
+    description: tr('묶음만 지워지고 안의 항목과 이미 만든 공개 링크는 그대로예요.') + ' ' + deleteScopeText('server'),
+    confirmLabel: tr('묶음 삭제'),
+  }))) return
   deleting.value = bundle.id
   failure.value = { id: '', text: '' }
   try {
