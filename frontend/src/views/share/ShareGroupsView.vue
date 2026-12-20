@@ -4,6 +4,7 @@ import { tr } from '../../store/locale'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Modal from '../../components/Modal.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
 import { shareClient } from '../../features/share/share.js'
@@ -55,7 +56,12 @@ async function accept(g) {
   try { await shareClient.join(g.id); router.push(`/share/groups/${encodeURIComponent(g.id)}`) } catch (e) { error.value = shareErrorText(e) } finally { busy.value = '' }
 }
 async function decline(g) {
-  if (busy.value || !window.confirm(tr('‘{name}’ 그룹 초대를 거절할까요?', { name: g.title }))) return
+  if (busy.value) return
+  if (!(await tbConfirm({
+    title: tr('‘{name}’ 그룹 초대를 거절할까요?', { name: g.title }),
+    description: tr('받은 초대가 사라져요. 상대에게 알림은 가지 않고, 내가 되돌릴 수도 없어요. 다시 들어오려면 방장이 다시 초대해야 해요.'),
+    confirmLabel: tr('거절'),
+  }))) return
   busy.value = g.id
   error.value = ''
   notice.value = ''

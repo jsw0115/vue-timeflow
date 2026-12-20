@@ -3,6 +3,7 @@ import { bodyLocale, tr } from '../../store/locale'
 import PageActions from '../../components/PageActions.vue'
 import { computed, ref, watch } from 'vue'
 import Modal from '../../components/Modal.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import HelpPopover from '../../components/HelpPopover.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
@@ -122,7 +123,12 @@ async function onDownload(file) {
   })
 }
 async function onRemove(file) {
-  if (!window.confirm(tr('‘{name}’을(를) 삭제할까요? 공유받은 사람도 더 이상 볼 수 없어요.', { name: file.name }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{name}’을(를) 삭제할까요?', { name: file.name }),
+    description: tr('파일이 지워지고 되돌릴 수 없어요. 공유받은 사람도 더 이상 볼 수 없어요.'),
+    confirmLabel: tr('파일 삭제'),
+  }))) return
   if (await act('remove:' + file.id, () => attachmentClient.remove(file))) {
     files.value = files.value.filter((f) => f.id !== file.id)
     if (preview.value?.id === file.id) preview.value = null
@@ -130,7 +136,12 @@ async function onRemove(file) {
   }
 }
 async function onPurge() {
-  if (!window.confirm(tr('기간이 지난 내 파일을 모두 정리할까요?'))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('기간이 지난 내 파일을 모두 정리할까요?'),
+    description: tr('보관 기간이 지난 내 파일이 모두 지워지고 되돌릴 수 없어요. 공유받은 사람도 더 이상 볼 수 없어요.'),
+    confirmLabel: tr('정리'),
+  }))) return
   let deleted = 0
   if (await act('purge', async () => { deleted = (await attachmentClient.purgeExpired())?.deleted ?? 0 })) {
     await load()

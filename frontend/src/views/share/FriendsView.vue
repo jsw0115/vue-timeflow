@@ -3,6 +3,7 @@
 import { tr } from '../../store/locale'
 import { computed, ref, watch } from 'vue'
 import Modal from '../../components/Modal.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import PersonFinder from '../../components/share/PersonFinder.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
@@ -42,17 +43,38 @@ async function act(key, run, done) {
 }
 const request = (person) => act('invite', () => shareClient.inviteFriend(person.id), tr('{name}님에게 친구 요청을 보냈어요.', { name: person.nickname }))
 const accept = (row) => act(row.id, () => shareClient.acceptFriend(row.id), tr('{name}님과 친구가 됐어요.', { name: row.friendName }))
-function reject(row) {
-  if (window.confirm(tr('{name}님의 친구 요청을 거절할까요?', { name: row.friendName }))) act(row.id, () => shareClient.rejectFriend(row.id), tr('친구 요청을 거절했어요.'))
+async function reject(row) {
+  if (!(await tbConfirm({
+    title: tr('{name}님의 친구 요청을 거절할까요?', { name: row.friendName }),
+    description: tr('받은 요청이 사라져요. 상대에게 알림은 가지 않고, 내가 되돌릴 수도 없어요. 다시 친구가 되려면 상대가 새로 요청해야 해요.'),
+    confirmLabel: tr('거절'),
+  }))) return
+  await act(row.id, () => shareClient.rejectFriend(row.id), tr('친구 요청을 거절했어요.'))
 }
-function cancel(row) {
-  if (window.confirm(tr('{name}님에게 보낸 친구 요청을 취소할까요?', { name: row.friendName }))) act(row.id, () => shareClient.removeFriend(row.id), tr('보낸 친구 요청을 취소했어요.'))
+async function cancel(row) {
+  if (!(await tbConfirm({
+    title: tr('{name}님에게 보낸 친구 요청을 취소할까요?', { name: row.friendName }),
+    description: tr('보낸 요청이 사라져요. 상대에게 새 알림은 가지 않고, 언제든 다시 요청할 수 있어요.'),
+    confirmLabel: tr('요청 취소'),
+  }))) return
+  await act(row.id, () => shareClient.removeFriend(row.id), tr('보낸 친구 요청을 취소했어요.'))
 }
-function unfriend(row) {
-  if (window.confirm(tr('{name}님을 친구 목록에서 삭제할까요?', { name: row.friendName }))) act(row.id, () => shareClient.removeFriend(row.id), tr('{name}님을 친구 목록에서 삭제했어요.', { name: row.friendName }))
+async function unfriend(row) {
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('{name}님을 친구 목록에서 삭제할까요?', { name: row.friendName }),
+    description: tr('친구 관계가 끊기고 되돌릴 수 없어요. 상대에게 알림은 가지 않아요. 다시 친구가 되려면 새로 요청하고 상대가 수락해야 해요.'),
+    confirmLabel: tr('친구 삭제'),
+  }))) return
+  await act(row.id, () => shareClient.removeFriend(row.id), tr('{name}님을 친구 목록에서 삭제했어요.', { name: row.friendName }))
 }
 async function block(userId, name) {
-  if (!window.confirm(tr('{name}님을 차단할까요? 친구 관계가 끊기고, 내가 만든 그룹에서 빠지며, 서로 초대할 수 없어요.', { name }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('{name}님을 차단할까요?', { name }),
+    description: tr('친구 관계가 끊기고, 내가 만든 모든 그룹에서 상대가 빠지며, 서로 초대할 수 없고 서로의 일정이 그룹 캘린더에서 보이지 않아요. 차단은 언제든 풀 수 있지만 끊긴 친구 관계와 그룹 멤버십은 돌아오지 않아요.'),
+    confirmLabel: tr('차단하기'),
+  }))) return
   if (await act('block', () => shareClient.block(userId), tr('{name}님을 차단했어요.', { name }))) showFinder.value = false
 }
 const unblock = (row) => act(row.userId, () => shareClient.unblock(row.userId), tr('{name}님의 차단을 풀었어요.', { name: row.nickname }))
