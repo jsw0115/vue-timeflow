@@ -12,6 +12,8 @@ const moneyMode = moneyStore.mode
 const moneyMessage = ref('')
 import { localDate } from '../../utils/postValidation.mjs'
 import { openPostComposer } from '../../store/appState'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import Modal from '../../components/Modal.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import PageActions from '../../components/PageActions.vue'
@@ -68,7 +70,12 @@ const byCategory = computed(() => {
 
 function openAdd() { openPostComposer('머니로그') }
 async function removeEntry(e) {
-  if (!window.confirm(tr('‘{title}’ 내역을 삭제할까요?', { title: e.title }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 내역을 삭제할까요?', { title: e.title }),
+    description: deleteScopeText(moneyMode),
+    confirmLabel: tr('내역 삭제'),
+  }))) return
   moneyMessage.value = ''
   try { await moneyStore.remove(e) } catch (error) {
     if (error.kind !== 'stale' && error.kind !== 'notFound') moneyMessage.value = error.kind === 'conflict' ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : saveFailureMessage(error).replace('저장하지', '삭제하지')

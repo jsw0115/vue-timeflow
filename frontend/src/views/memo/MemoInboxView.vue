@@ -12,6 +12,8 @@ import { listPending } from '../../features/records/listLoadState.mjs'
 import { taskStore, openPostComposer } from '../../store/appState'
 import { OFFLINE_LABEL } from '../../features/records/syncedCollection.mjs'
 import PageActions from '../../components/PageActions.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import RecordsNav from '../records/RecordsNav.vue'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
@@ -97,7 +99,12 @@ function useLatest() {
 }
 const removeMessage = computed(() => (removing.state.status === 'failed' || removing.state.status === 'conflict') ? (removing.state.error?.kind === 'conflict' ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : removing.state.message.replace('저장하지', '삭제하지')) : '')
 async function removeMemo() {
-  if (!editing.value || !window.confirm(tr('‘{title}’ 메모를 삭제할까요?', { title: editing.value.title }))) return
+  if (!editing.value || !(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 메모를 삭제할까요?', { title: editing.value.title }),
+    description: deleteScopeText(memoMode),
+    confirmLabel: tr('메모 삭제'),
+  }))) return
   const result = await removing.run(() => memoStore.remove(editing.value))
   if (result.ok || result.error?.kind === 'notFound') editing.value = null
 }

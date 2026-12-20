@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import Modal from './Modal.vue'
 import { tr, unit } from '../store/locale'
 import { profileModal, profileOf, closeProfile, blockFromProfile } from '../store/people'
+import { tbConfirm } from '../design-system/components/tbConfirm.js'
 
 /** 어느 화면에서든 이름 옆 ⓘ를 누르면 뜨는 공통 프로필 모달 */
 const router = useRouter()
@@ -12,9 +13,13 @@ const p = computed(() => profileOf(profileModal.name))
 const route = useRoute()
 watch(() => route.path, () => { if (profileModal.open) closeProfile() })
 
-function onBlock() {
-  const label = p.value.blocked ? tr('차단을 해제할까요?') : tr('{name}님을 차단할까요? 모든 그룹에서 함께 제외돼요.', { name: p.value.name })
-  if (!window.confirm(label)) return
+async function onBlock() {
+  if (!(await tbConfirm({
+    tone: p.value.blocked ? 'default' : 'destructive',
+    title: p.value.blocked ? tr('{name}님의 차단을 해제할까요?', { name: p.value.name }) : tr('{name}님을 차단할까요?', { name: p.value.name }),
+    description: p.value.blocked ? tr('예시 주소록에서만 바뀌고 서버에는 저장되지 않아요. 이미 빠진 그룹에는 돌아오지 않아요.') : tr('이 화면의 예시 주소록에서만 바뀌고 서버에는 저장되지 않아요. 상대가 내가 만든 모든 그룹에서 빠지고, 나중에 차단을 풀어도 그룹에는 돌아오지 않아요. 새로고침하면 처음 상태로 돌아가요.'),
+    confirmLabel: p.value.blocked ? tr('차단 해제') : tr('차단하기'),
+  }))) return
   if (!blockFromProfile(p.value.name)) window.alert(tr('주소록에 없는 사용자는 차단할 수 없어요.'))
 }
 function onChat() {

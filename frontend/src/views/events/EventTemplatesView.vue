@@ -5,6 +5,8 @@ import { useRouter } from 'vue-router'
 import Modal from '../../components/Modal.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import PageActions from '../../components/PageActions.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 
 /** 일정 템플릿 — 자주 쓰는 일정을 저장했다가 새 일정으로 바로 만든다. */
 const router = useRouter()
@@ -58,8 +60,12 @@ function save() {
   }
   editing.value = null
 }
-function remove(t) {
-  if (!window.confirm(tr('‘{title}’ 템플릿을 삭제할까요?', { title: t.title }))) return
+async function remove(t) {
+  if (!(await tbConfirm({
+    title: tr('‘{title}’ 템플릿을 삭제할까요?', { title: t.title }),
+    description: deleteScopeText('demo'),
+    confirmLabel: tr('템플릿 삭제'),
+  }))) return
   templates.value = templates.value.filter((x) => x.id !== t.id)
 }
 /** 템플릿으로 새 일정 만들기 — 일정 화면의 생성 모달을 연다 */

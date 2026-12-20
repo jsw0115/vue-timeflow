@@ -16,6 +16,8 @@ import {
   addCard, updateCard, removeCard, moveCard, addColumn, renameColumn, setWip, removeColumn,
   resetBoard,
 } from '../../store/canvas'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 
 const router = useRouter()
 
@@ -109,9 +111,14 @@ function save() {
   else updateCard(editing.value.id, { ...draft.value })
   editing.value = null
 }
-function onRemove() {
+async function onRemove() {
   if (editing.value === 'new') return
-  if (!window.confirm(tr('‘{title}’ 카드를 삭제할까요?', { title: editing.value.title }))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 카드를 삭제할까요?', { title: editing.value.title }),
+    description: deleteScopeText('local'),
+    confirmLabel: tr('카드 삭제'),
+  }))) return
   removeCard(editing.value.id)
   editing.value = null
 }
@@ -123,12 +130,22 @@ function createColumn() {
   if (!addColumn(newColumn.value)) return
   newColumn.value = ''
 }
-function onRemoveColumn(col) {
-  if (!window.confirm(tr('‘{title}’ 컬럼과 그 안의 카드 {n}개를 모두 삭제할까요?', { title: storedDefault(col.title), n: countOf(col.id) }))) return
+async function onRemoveColumn(col) {
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 컬럼을 삭제할까요?', { title: storedDefault(col.title) }),
+    description: tr('컬럼과 그 안의 카드 {n}개가 모두 지워져요.', { n: countOf(col.id) }) + ' ' + deleteScopeText('local'),
+    confirmLabel: tr('컬럼 삭제'),
+  }))) return
   removeColumn(col.id)
 }
-function onReset() {
-  if (!window.confirm(tr('보드를 초기 상태로 되돌릴까요? 지금까지 만든 카드가 사라져요.'))) return
+async function onReset() {
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('보드를 처음 상태로 되돌릴까요?'),
+    description: tr('지금까지 만든 카드와 컬럼이 모두 사라지고 예시 보드로 바뀌어요.') + ' ' + deleteScopeText('local'),
+    confirmLabel: tr('처음 상태로'),
+  }))) return
   resetBoard()
 }
 function priorityLabel(id) {

@@ -24,6 +24,8 @@ import PersonTag from '../../components/PersonTag.vue'
 import LinkedRecords from '../../components/LinkedRecords.vue'
 import { startRecordingFrom } from '../../features/recording/useRecording.js'
 import PageActions from '../../components/PageActions.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 
 const route = useRoute()
 const router = useRouter()
@@ -258,7 +260,12 @@ const removeMessage = computed(() => {
 })
 async function removeActive() {
   if (!active.value) return
-  if (!confirm(tr('이 일정을 삭제할까요?'))) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{title}’ 일정을 삭제할까요?', { title: active.value.title }),
+    description: (isRepeating(active.value) ? tr('반복 일정이라 모든 회차가 함께 지워져요.') + ' ' : '') + deleteScopeText(eventMode),
+    confirmLabel: tr('일정 삭제'),
+  }))) return
   const result = await removing.run(() => eventStore.remove(base.value ?? active.value))
   if (!result.ok && result.error?.kind !== 'notFound') return
   closeDetail()

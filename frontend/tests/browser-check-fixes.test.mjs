@@ -156,7 +156,7 @@ test('IMP-019 메모 카드에서 수정 창을 열고, 저장은 version을 담
   const source = read('views/memo/MemoInboxView.vue')
   assert.match(source, /class="memo-open"[^>]*@click="openEdit\(m\)"/)
   assert.match(source, /memoStore\.update\(editing\.value, \{ title: editDraft\.value\.title\.trim\(\), body: editDraft\.value\.body \}\)/)
-  assert.match(source, /window\.confirm\(tr\('‘\{title\}’ 메모를 삭제할까요\?'/)
+  assert.match(source, /await tbConfirm\(\{[\s\S]*?title: tr\('‘\{title\}’ 메모를 삭제할까요\?'/)
   assert.match(source, /memoStore\.remove\(editing\.value\)/)
   assert.match(source, /<ConflictCompare v-if="conflict"/)
   for (const key of ['메모 수정', '‘{title}’ 메모 수정', '‘{title}’ 메모를 삭제할까요?', '메모 저장']) assert.ok(key in EN, key)

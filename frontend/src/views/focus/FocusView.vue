@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import ShareConsentModal from '../../components/ShareConsentModal.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { useRecording } from '../../features/recording/useRecording.js'
 import { recordingSeconds, targetEndAt } from '../../features/recording/recordingClient.mjs'
 import { MODES, POMODORO_MINUTES, modeLabel, minutesError, clockText, timerStatus, dateIn, todayTimerRecords } from '../../features/recording/timer.mjs'
@@ -43,8 +44,13 @@ function onStart() {
   if (inputError.value) return
   startTimer(title.value.trim() || tr('집중 시간'), { mode: mode.value, targetMinutes: plannedMinutes.value ?? undefined })
 }
-function onCancel() {
-  if (window.confirm(tr('기록하지 않고 타이머를 취소할까요? 지금까지 잰 시간은 남지 않아요.'))) cancel()
+async function onCancel() {
+  if (await tbConfirm({
+    tone: 'destructive',
+    title: tr('타이머를 취소할까요?'),
+    description: tr('지금까지 잰 시간은 기록되지 않고, 이 타이머 기록이 삭제돼요. 되돌릴 수 없어요.'),
+    confirmLabel: tr('타이머 취소'),
+  })) cancel()
 }
 
 const today = computed(() => dateIn(serverNow.value, zone))
