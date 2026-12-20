@@ -91,7 +91,7 @@ const SPEC = {
   report: {
     file: 'src/components/ProjectReportPanel.vue',
     calls: [{
-      name: '초안 다시 만들기', head: /^async function regenerate\(\) \{$/, before: /\n  if \(edited\.value && !\(\s*$/, after: NEGATED.after, wrap: /text\.value = generated\.value/, scope: null,
+      name: '초안 다시 만들기', head: /^async function regenerate\(\) \{$/, before: /\n  const asked = edited\.value\n  if \(asked && !\(\s*$/, after: /^\)\) return\n  if \(asked && \(key/, wrap: /text\.value = generated\.value/, scope: null,
       tone: D, label: "tr('다시 만들기'),", title: "tr('초안을 다시 만들까요?'),",
       desc: "tr('고친 초안 글이 지금 기록으로 만든 초안으로 바뀌어요. 저장하지 않은 수정은 사라지고 되돌릴 수 없어요. 서버에 저장한 내용과 원본 기록은 그대로예요.'),",
     }],
@@ -296,4 +296,19 @@ test('영어 확인 단추 글자가 뜻이 겹치지 않고, 옛 한국어 키�
   for (const old of ['‘{title}’ 문서를 삭제할까요? 하위 문서는 상위로 옮겨져요.', '위키를 초기 상태로 되돌릴까요? 작성한 문서가 사라져요.', '‘{title}’ 프로젝트를 삭제할까요? 지운 내용은 변경 이력에 남고, 거기서 완전히 지울 수 있어요.', '‘{title}’ 작업과 하위 작업을 모두 삭제할까요?', '이 업무 기록을 삭제할까요?', '고친 초안 글을 지금 기록으로 다시 만들까요? 고친 내용은 사라져요.', '‘{title}’ 묶음을 삭제할까요? 항목과 이미 만든 공개 링크는 그대로예요.', '‘{name}’ 파일을 삭제할까요? 공개 링크에서도 사라져요.', '‘{name}’ 버전을 지울까요? 지운 버전은 되돌릴 수 없어요.', '‘{title}’의 변경 이력을 모두 지울까요? 경력은 그대로 두고, 지운 이력은 되돌릴 수 없어요.', '‘{title}’의 변경 이력을 모두 지울까요? 지운 이력은 되돌릴 수 없어요.']) {
     assert.equal(old in EN, false, `옛 키: ${old}`)
   }
+})
+
+test('ProjectReportPanel: 묻기 전에 key를 잡고, 확인 뒤 같은 프로젝트·기간이고 준비됐을 때만 초안 글을 바꾼다(확인 창이 열린 사이 프로젝트가 바뀌어도 안전)', () => {
+  const src = read('src/components/ProjectReportPanel.vue')
+  const start = src.indexOf('async function regenerate()')
+  const body = src.slice(start, src.indexOf('\n}\n', start))
+  assert.ok(start > 0, 'regenerate 선언')
+  const atAt = body.indexOf('const at = key.value')
+  const askedAt = body.indexOf('const asked = edited.value')
+  const confirmAt = body.indexOf('await tbConfirm(')
+  const guardAt = body.indexOf("if (asked && (key.value !== at || status.value !== 'ready')) return")
+  const assignAt = body.indexOf('text.value = generated.value')
+  assert.ok(atAt > 0 && atAt < askedAt && askedAt < confirmAt && confirmAt < guardAt && guardAt < assignAt, 'key 잡기 → 편집 여부 → 확인 → 같은 key 가드 → 대입 순서')
+  assert.equal([...body.matchAll(/text\.value = generated\.value/g)].length, 1, '대입은 한 곳')
+  assert.doesNotMatch(body, /const \w+ = generated\.value/, 'generated를 미리 잡으면 옛 프로젝트 초안이 새 편집창에 들어간다')
 })

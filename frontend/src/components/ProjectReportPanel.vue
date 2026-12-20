@@ -59,12 +59,16 @@ async function toggle(item) {
   } catch (error) { message.value = reportErrorText(error) } finally { busy.value = false }
 }
 async function regenerate() {
-  if (edited.value && !(await tbConfirm({
+  // 확인 창이 열린 사이 프로젝트·기간이 바뀌면(초안이 다시 불려 옴) 그 새 편집창을 덮지 않는다
+  const at = key.value
+  const asked = edited.value
+  if (asked && !(await tbConfirm({
     tone: 'destructive',
     title: tr('초안을 다시 만들까요?'),
     description: tr('고친 초안 글이 지금 기록으로 만든 초안으로 바뀌어요. 저장하지 않은 수정은 사라지고 되돌릴 수 없어요. 서버에 저장한 내용과 원본 기록은 그대로예요.'),
     confirmLabel: tr('다시 만들기'),
   }))) return
+  if (asked && (key.value !== at || status.value !== 'ready')) return // 확인이 필요 없던 경로는 기존 동작 그대로
   text.value = generated.value
   announce.value = tr('지금 기록으로 초안을 다시 만들었어요.')
 }
