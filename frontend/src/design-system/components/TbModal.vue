@@ -61,13 +61,20 @@ const clickScrim = (event) => {
 .tb-modal[data-size="lg"] { max-width: calc(var(--sp-40) * 20); }
 @supports (height: 100dvh) { .tb-modal { max-height: calc(100dvh - var(--sp-48)); } }
 .tb-modal-head { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: var(--sp-8); padding: var(--sp-12) var(--sp-16) var(--sp-12) var(--sp-24); border-bottom: 1px solid var(--c-line); }
-.tb-modal-title { margin: 0; min-width: 0; font-size: var(--t-title-3-size); line-height: var(--t-title-3-line); font-weight: var(--t-title-3-weight); letter-spacing: var(--t-title-3-track); }
+.tb-modal-title { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: var(--t-title-3-size); line-height: var(--t-title-3-line); font-weight: var(--t-title-3-weight); letter-spacing: var(--t-title-3-track); }
 .tb-modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--sp-24); }
 .tb-modal-body .input-field + .input-field { margin-top: var(--sp-16); }
-.tb-modal-body .filter button { min-height: var(--hit-min); }
+.tb-modal-body > .form-row, .tb-modal-body > * + .input-field { margin-top: var(--sp-16); }
+.tb-modal-body > .form-row:first-child { margin-top: 0; }
+.tb-modal-body .form-row > .input-field { margin-top: 0; }
+/* .input-field 밖의 맨 입력. :where로 우선순위를 낮춰 .input-field와 화면의 폭 규칙이 이긴다 */
+.tb-modal-body :where(input:not([type=checkbox]):not([type=file]), select) { min-width: 0; max-width: 100%; min-height: var(--hit-min); padding: 0 var(--sp-12); border: 1px solid var(--c-line-strong); border-radius: var(--r-6); font: inherit; }
+.tb-modal .tb-modal-body button { min-width: var(--hit-min); min-height: var(--hit-min); }
+.tb-modal-body :is(.task, .picker-row, .portlet-toggle) { min-height: var(--hit-min); }
 .tb-modal-body input[type=file] { max-width: 100%; }
 .tb-modal-body textarea { padding: var(--sp-8) var(--sp-12); max-width: 100%; resize: vertical; }
-.tb-modal-body input[type=checkbox] { flex: none; width: var(--sp-20); height: var(--sp-20); margin: 0; }
+/* .task input은 원 모양 사용자 정의 체크라, 네이티브 체크 표시로 되돌린다 */
+.tb-modal-body input[type=checkbox] { flex: none; width: var(--sp-20); height: var(--sp-20); margin: 0; -webkit-appearance: checkbox; appearance: auto; box-shadow: none; }
 .tb-modal-footer { display: flex; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-8); padding: var(--sp-16) var(--sp-24); border-top: 1px solid var(--c-line); }
 /* compact는 화면 전체. 위·아래 safe-area를 더한다 */
 @media (max-width: 599.98px) {

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
-import Modal from './Modal.vue'
+import TbButton from '../design-system/components/TbButton.vue'
+import TbModal from '../design-system/components/TbModal.vue'
 import { tr } from '../store/locale'
 
 /**
@@ -26,7 +27,7 @@ const buttonLabel = computed(() => (/사용법$|^How to use/.test(props.title) ?
     <span aria-hidden="true">ⓘ</span> {{ tr('사용법') }}
   </button>
 
-  <Modal v-if="open" :title="title" wide @close="open = false">
+  <TbModal v-if="open" :title="title" @close="open = false">
     <p v-if="summary" class="help-summary">{{ summary }}</p>
 
     <div v-if="formula" class="help-formula">
@@ -59,7 +60,7 @@ const buttonLabel = computed(() => (/사용법$|^How to use/.test(props.title) ?
     </template>
 
     <template #footer>
-      <button class="primary" @click="open = false">{{ tr('닫기') }}</button>
+      <TbButton variant="primary" @click="open = false">{{ tr('닫기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>

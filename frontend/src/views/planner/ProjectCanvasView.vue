@@ -6,6 +6,8 @@ import PageActions from '../../components/PageActions.vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Modal from '../../components/Modal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import PersonTag from '../../components/PersonTag.vue'
@@ -303,7 +305,7 @@ function priorityLabel(id) {
   </Modal>
 
   <!-- 컬럼 관리 -->
-  <Modal v-if="showColumns" :title="tr('컬럼 관리')" wide @close="showColumns = false">
+  <TbModal v-if="showColumns" :title="tr('컬럼 관리')" @close="showColumns = false">
     <p class="form-note" style="margin-top: 0">{{ tr('WIP 제한을 0으로 두면 제한 없이 쌓을 수 있어요.') }}</p>
     <div class="column-row" v-for="col in board.columns" :key="col.id">
       <input :value="storedDefault(col.title)" @change="renameColumn(col.id, $event.target.value)" />
@@ -317,10 +319,8 @@ function priorityLabel(id) {
     </div>
 
     <template #footer>
-      <div class="form-row">
-      <button class="review" style="margin: 0" @click="onReset">{{ tr('보드 초기화') }}</button>
-      <button class="primary" style="flex: 1" @click="showColumns = false">{{ tr('완료') }}</button>
-          </div>
+      <TbButton variant="ghost" @click="onReset">{{ tr('보드 초기화') }}</TbButton>
+      <TbButton variant="primary" @click="showColumns = false">{{ tr('완료') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>

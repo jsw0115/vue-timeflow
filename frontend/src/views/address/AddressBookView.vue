@@ -2,7 +2,6 @@
 import { tr } from '../../store/locale'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import Modal from '../../components/Modal.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
@@ -97,8 +96,8 @@ function inviteToGroup(g) {
     <a href="#" @click.prevent="router.push('/share/blocked')">{{ tr('차단 목록 보기') }}</a>
   </p>
 
-  <Modal v-if="showPicker" :title="tr('참석자 선택')" wide @close="showPicker = false">
-    <input v-model="pickerKeyword" :placeholder="tr('이름으로 검색')" autofocus />
+  <TbModal v-if="showPicker" :title="tr('참석자 선택')" @close="showPicker = false">
+    <label class="input-field"><input v-model="pickerKeyword" :placeholder="tr('이름으로 검색')" :aria-label="tr('이름으로 검색')" autofocus /></label>
     <div class="picker-list invite-list" style="margin-top: 10px">
       <label class="picker-row" v-for="p in pickerCandidates" :key="p.id" :style="{ opacity: isBlocked(p.id) ? 0.45 : 1 }">
         <input type="checkbox" :checked="picked.includes(p.id)" :disabled="isBlocked(p.id)" @change="togglePick(p)" />
@@ -110,10 +109,10 @@ function inviteToGroup(g) {
     <p class="form-note">{{ tr('선택한 사람: {names}', { names: picked.map((i) => contactById(i)?.name).filter(Boolean).join(', ') || tr('없음') }) }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="showPicker = false">{{ tr('취소') }}</button>
-      <button class="primary" @click="confirmPick">{{ tr('{n}명 선택 완료', { n: picked.length }) }}</button>
+      <TbButton variant="secondary" @click="showPicker = false">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" @click="confirmPick">{{ tr('{n}명 선택 완료', { n: picked.length }) }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 
   <TbModal v-if="inviteFor" :title="tr('{name} 그룹 초대', { name: inviteFor.name })" size="sm" @close="inviteFor = null">
     <p class="form-note" style="margin-top: 0">{{ tr('추가할 그룹을 선택하세요. 다시 누르면 해당 그룹에서 빠집니다.') }}</p>

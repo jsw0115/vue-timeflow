@@ -4,7 +4,8 @@ import { formatDate } from '../../features/i18n/locale.mjs'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { appearance } from '../../store/appearance'
-import Modal from '../../components/Modal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
 import { session } from '../../features/auth/session.js'
 import { statsClient } from '../../features/stats/stats.js'
 import { FIGURES, RANGES as SERVER_RANGES, figureSummary, sourcePath, statsErrorText } from '../../features/stats/statsClient.mjs'
@@ -225,7 +226,7 @@ const focusPath = FOCUS_TREND.map((v, i) => (i * 100) / (FOCUS_TREND.length - 1)
     </template>
   </div>
 
-  <Modal v-if="showConfig" :title="tr('포틀릿 구성')" wide @close="showConfig = false">
+  <TbModal v-if="showConfig" :title="tr('포틀릿 구성')" @close="showConfig = false">
     <p class="form-note" style="margin-top: 0">
       {{ tr('여기서 바꾼 구성은 이 브라우저에 저장돼요.') }}
     </p>
@@ -242,12 +243,10 @@ const focusPath = FOCUS_TREND.map((v, i) => (i * 100) / (FOCUS_TREND.length - 1)
     </div>
 
     <template #footer>
-      <div class="form-row">
-      <button class="review" style="margin: 0" @click="resetStatsPortlets">{{ tr('기본 구성으로 되돌리기') }}</button>
-      <button class="primary" style="flex: 1" @click="showConfig = false">{{ tr('완료') }}</button>
-          </div>
+      <TbButton variant="ghost" @click="resetStatsPortlets">{{ tr('기본 구성으로 되돌리기') }}</TbButton>
+      <TbButton variant="primary" @click="showConfig = false">{{ tr('완료') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>

@@ -1,7 +1,8 @@
 <script setup>
 // 문서 버전 하나를 읽기 전용으로 보인다(PR-25). 저장한 때의 내용이라 지금 문서와 다를 수 있다.
 import { computed, onMounted, ref } from 'vue'
-import Modal from './Modal.vue'
+import TbButton from '../design-system/components/TbButton.vue'
+import TbModal from '../design-system/components/TbModal.vue'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { createDocumentVersionClient, documentLabel, languageLabel, savedAt, snapshotSections, versionErrorText, versionTitle } from '../features/career/documentVersions.mjs'
 import { tr } from '../store/locale'
@@ -19,7 +20,7 @@ const sections = computed(() => (version.value ? snapshotSections(version.value,
 </script>
 
 <template>
-  <Modal :title="version ? versionTitle(version, tr) : tr('문서 버전')" wide @close="emit('close')">
+  <TbModal :title="version ? versionTitle(version, tr) : tr('문서 버전')" size="lg" @close="emit('close')">
     <p v-if="!version && !message" class="input-field-help" role="status">{{ tr('버전을 불러오는 중이에요.') }}</p>
     <p v-if="message" class="input-field-help" data-state="error" role="alert">{{ tr(message) }}</p>
     <template v-if="version">
@@ -34,9 +35,9 @@ const sections = computed(() => (version.value ? snapshotSections(version.value,
       </section>
     </template>
     <template #footer>
-      <button type="button" class="primary" @click="emit('close')">{{ tr('닫기') }}</button>
+      <TbButton variant="primary" @click="emit('close')">{{ tr('닫기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>

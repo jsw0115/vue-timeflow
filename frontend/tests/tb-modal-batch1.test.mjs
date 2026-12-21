@@ -8,24 +8,20 @@ import { EN } from '../src/features/i18n/dictionary.mjs'
 const src = fileURLToPath(new URL('../src/', import.meta.url))
 const read = (file) => readFileSync(src + file, 'utf8')
 const vueFiles = readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.vue'))
+// 전체 호출 수는 tb-modal-batch2.test.mjs가 본다
 const uses = (tag) => vueFiles.flatMap((f) => (read(f).match(new RegExp(`<${tag}\\b`, 'g')) ?? []).map(() => f))
 
 // 파일, 그 파일에 남는 Modal 수, TbModal의 v-if
 const BATCH = [
-  ['features/chat/views/ChatWorkspace.vue', 2, 'showPresence'],
-  ['views/address/AddressBookView.vue', 1, 'inviteFor'],
+  ['features/chat/views/ChatWorkspace.vue', 0, 'showPresence'],
+  ['views/address/AddressBookView.vue', 0, 'inviteFor'],
   ['views/focus/CoFocusView.vue', 0, 'showCreate'],
   ['views/money/MoneyLogView.vue', 0, 'showIntegration'],
   ['views/settings/SettingsProfileView.vue', 0, 'showPassword'],
-  ['views/share/SharedFilesView.vue', 3, 'showBulk'],
+  ['views/share/SharedFilesView.vue', 2, 'showBulk'],
   ['views/work/CareerDocsView.vue', 2, 'generating'],
 ]
 const block = (file, open) => read(file).match(new RegExp(`<TbModal v-if="${open}"[\\s\\S]*?</TbModal>`))?.[0] ?? ''
-
-test('호출 수: TbModal 7곳, 남은 Modal 55곳', () => {
-  assert.equal(uses('TbModal').length, 7)
-  assert.equal(uses('Modal').length, 55)
-})
 
 test('첫 묶음 7곳은 TbModal이고 발 버튼은 TbButton이다', () => {
   for (const [file, left, open] of BATCH) {
