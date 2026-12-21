@@ -62,6 +62,38 @@ test('.modal-card에 기대던 입력 모양: TbModal이 맨 입력·체크박�
   assert.equal((block('views/work/WorkHistoryView.vue').match(/class="input-field"/g) ?? []).length, 6)
 })
 
+// 화면의 onRemoveColumn을 꺼내 돌린다. 눌렀던 삭제 버튼은 컬럼과 함께 사라진다(DESIGN.md Overlays: 다음 항목으로)
+async function removeColumnAt(ids, id, answer = true) {
+  const focused = []
+  const board = { columns: ids.map((c) => ({ id: c, title: c })) }
+  const state = {
+    board, tbConfirm: async () => answer, nextTick: async () => {}, tr: (t) => t, storedDefault: (t) => t, countOf: () => 0, deleteScopeText: () => '',
+    removeColumn: (target) => { board.columns = board.columns.filter((c) => c.id !== target) },
+    columnList: { value: { querySelectorAll: () => board.columns.map((c) => ({ disabled: board.columns.length <= 1, focus: () => focused.push(c.id) })) } },
+    newColumnInput: { value: { focus: () => focused.push('새 컬럼') } },
+  }
+  const names = Object.keys(state)
+  const run = new Function(...names, `${fn('views/planner/ProjectCanvasView.vue', 'onRemoveColumn')}\nreturn onRemoveColumn`)(...names.map((n) => state[n]))
+  await run(board.columns.find((c) => c.id === id))
+  return focused
+}
+
+test('컬럼 삭제 뒤 포커스: 같은 자리의 다음 삭제 버튼, 없으면 마지막, 하나만 남으면 새 컬럼 입력, 취소면 옮기지 않는다', async () => {
+  assert.deepEqual(await removeColumnAt(['a', 'b', 'c'], 'b'), ['c'])
+  assert.deepEqual(await removeColumnAt(['a', 'b', 'c'], 'c'), ['b'])
+  assert.deepEqual(await removeColumnAt(['a', 'b'], 'a'), ['새 컬럼'])
+  assert.deepEqual(await removeColumnAt(['a', 'b'], 'a', false), [])
+  const b = block('views/planner/ProjectCanvasView.vue', '컬럼 관리')
+  assert.match(b, /<div ref="columnList">/)
+  assert.match(b, /<input ref="newColumnInput"/)
+})
+
+test('체크된 상자: 체크 모양 규칙의 안쪽 그림자를 스타일 순서와 상관없이 이긴다', () => {
+  // 가장 센 규칙은 components.css의 :is(.routine, .task, .row) input:is(...):checked (0,3,1)이라 (0,4,1)이 필요하다
+  assert.match(read('design-system/components.css'), /^:is\(\.routine, \.task, \.row\) input:is\(\[type='checkbox'\], \[type='radio'\]\):checked \{/m)
+  assert.match(read('design-system/components/TbModal.vue'), /^\.tb-modal \.tb-modal-body input\[type=checkbox\]:checked \{ box-shadow: none; \}/m)
+})
+
 test('긴 파일 이름 제목은 줄을 바꾼다', () => {
   assert.match(read('design-system/components/TbModal.vue'), /\.tb-modal-title \{[^}]*overflow-wrap: anywhere/)
 })

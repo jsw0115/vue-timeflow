@@ -4,9 +4,11 @@
 
 | 명령 | 종료 코드 | 결과 | 상태 |
 |---|---|---|---|
-| `node --test tests/tb-modal-batch*.test.mjs`(구현 전) | 1 | 17개 중 9 실패(묶음 2 전부와 묶음 1의 갱신분) | PASS(RED 확인) |
+| `node --test tests/tb-modal-batch*.test.mjs`(구현 전, 당시 17개) | 1 | 7 통과, 9 실패, 1 시간 초과 취소 | PASS(RED 확인) |
+| 최종 시험 21개를 옛 소스(`0804bbe`의 `frontend/src`, 스크래치에 풀어 실행) | 1 | 7 통과, 14 실패. 구현 뒤에 더한 시험도 옛 소스에서 실패함. 통과 7개는 묶음 1부터 성립한 조건 | PASS(RED 확인) |
+| 컬럼 포커스·체크 상자 시험(수정 전) | 1 | 2개 실패 | PASS(RED 확인) |
 | `npm run build:web` | 0 | 성공 | PASS |
-| `node --test --test-concurrency=1 tests/*.test.mjs` | 0 | 1052 통과, 실패 0 | PASS |
+| `node --test --test-concurrency=1 tests/*.test.mjs` | 0 | 1054 통과, 실패 0 | PASS |
 | `python3 scripts/docs/verify_documentation.py` | 0 | errors 0 | PASS |
 | `python3 -B scripts/verify_agent_kit.py` | 0 | 스킬 11종, 49/28/33 | PASS |
 | `git diff --check` | 0 | 공백 오류 없음 | PASS |
@@ -23,7 +25,9 @@
 | 겹침·이어 열기 | 결과 |
 |---|---|
 | 지원 편집창 위 버전 열기: Esc·×·바깥이 위 창만 닫고 편집창의 `열기`로 복귀 | PASS |
-| 컬럼 관리 위 확인 창: Esc·취소·삭제 | PASS(삭제 뒤 포커스는 context-notes) |
+| 컬럼 관리 위 확인 창: Esc·취소·삭제 | PASS |
+| 컬럼 삭제 뒤 포커스: 가운데 → 다음 줄, 마지막 → 앞 줄, 하나 남음 → 새 컬럼 입력 | PASS |
+| 인수인계·동의의 체크된 상자 `box-shadow`(개발 서버·빌드 결과) | 처음 `inset 2px` 남음 → 수정 뒤 `none` PASS |
 | 미리보기 → 기간 설정: 창 1개, Esc·×·바깥·취소·적용 뒤 처음 파일로 복귀, 내려받기 뒤 창 유지 | PASS |
 | 대화 참여자 열린 채 방 전환(뒤로 가기), 나가기 1차 클릭 뒤 전환, 위임·나가기 요청 지연 중 전환 | PASS(서버 상태로 A만 바뀐 것 확인) |
 | 인수인계 작성 중 닫기: 묻기·유지·버리기·취소 버튼 | PASS |

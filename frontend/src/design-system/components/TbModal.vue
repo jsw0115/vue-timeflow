@@ -73,8 +73,9 @@ const clickScrim = (event) => {
 .tb-modal-body :is(.task, .picker-row, .portlet-toggle) { min-height: var(--hit-min); }
 .tb-modal-body input[type=file] { max-width: 100%; }
 .tb-modal-body textarea { padding: var(--sp-8) var(--sp-12); max-width: 100%; resize: vertical; }
-/* .task input은 원 모양 사용자 정의 체크라, 네이티브 체크 표시로 되돌린다 */
-.tb-modal-body input[type=checkbox] { flex: none; width: var(--sp-20); height: var(--sp-20); margin: 0; -webkit-appearance: checkbox; appearance: auto; box-shadow: none; }
+/* .task input은 원 모양 사용자 정의 체크라, 네이티브 체크 표시로 되돌린다. 아래 줄은 components.css의 체크 모양(0,3,1) 안쪽 그림자보다 우선해야 한다 */
+.tb-modal .tb-modal-body input[type=checkbox] { flex: none; width: var(--sp-20); height: var(--sp-20); margin: 0; -webkit-appearance: checkbox; appearance: auto; }
+.tb-modal .tb-modal-body input[type=checkbox]:checked { box-shadow: none; }
 .tb-modal-footer { display: flex; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-8); padding: var(--sp-16) var(--sp-24); border-top: 1px solid var(--c-line); }
 /* compact는 화면 전체. 위·아래 safe-area를 더한다 */
 @media (max-width: 599.98px) {
