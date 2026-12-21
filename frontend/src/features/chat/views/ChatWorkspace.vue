@@ -3,6 +3,8 @@ import { bodyLocale, tr } from '../../../store/locale'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Modal from '../../../components/Modal.vue'
+import TbModal from '../../../design-system/components/TbModal.vue'
+import TbButton from '../../../design-system/components/TbButton.vue'
 import AppIcon from '../../../components/icons/AppIcon.vue'
 import SearchPanel from '../../../components/SearchPanel.vue'
 import { logout, session } from '../../auth/session'
@@ -235,7 +237,7 @@ onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clo
         <section v-else class="chat-no-selection"><span class="chat-empty-symbol" aria-hidden="true"><AppIcon name="message" :size="32" /></span><h2>{{ tr('오늘의 이야기를 나눠요') }}</h2><p>{{ tr('대화를 선택하거나 새로 시작해보세요.') }}<br />{{ tr('함께하는 계획은 조금 더 가벼워질 거예요.') }}</p><button @click="showNew = true">{{ tr('새 대화 시작하기 ↗') }}</button></section>
       </section>
     <Modal v-if="showUnifiedSearch" :title="tr('통합 검색')" @close="showUnifiedSearch = false"><SearchPanel @room="showUnifiedSearch = false" @close="showUnifiedSearch = false" /><template #footer><button class="modal-secondary" @click="showUnifiedSearch = false">{{ tr('닫기') }}</button></template></Modal>
-    <Modal v-if="showPresence" :title="tr('메신저 활성 상태')" @close="showPresence = false"><p class="form-note">{{ tr('함께 대화하는 참여자의 메신저 상태를 표시해요.') }}</p><ul class="chat-members"><li v-for="member in participants" :key="member.userId"><span>{{ member.nickname }}{{ member.userId === chatUserId ? ' ' + tr('(나)') : '' }}</span><small :class="{ 'chat-presence-active': isActive(member.userId) }">{{ presenceLabel(member.userId) }}</small></li></ul><template #footer><button class="modal-secondary" @click="showPresence = false">{{ tr('닫기') }}</button></template></Modal>
+    <TbModal v-if="showPresence" :title="tr('메신저 활성 상태')" size="sm" @close="showPresence = false"><p class="form-note">{{ tr('함께 대화하는 참여자의 메신저 상태를 표시해요.') }}</p><ul class="chat-members"><li v-for="member in participants" :key="member.userId"><span>{{ member.nickname }}{{ member.userId === chatUserId ? ' ' + tr('(나)') : '' }}</span><small :class="{ 'chat-presence-active': isActive(member.userId) }">{{ presenceLabel(member.userId) }}</small></li></ul><template #footer><TbButton variant="secondary" @click="showPresence = false">{{ tr('닫기') }}</TbButton></template></TbModal>
     <NewConversationDialog v-if="showNew" @close="showNew = false" @created="created" />
     <Modal v-if="showDetails && activeRoom" :title="tr('대화 참여자')" @close="showDetails = false">
       <ul class="chat-members"><li v-for="member in activeRoom.members" :key="member.userId"><span>{{ member.nickname }}{{ member.userId === chatUserId ? ' ' + tr('(나)') : '' }}</span><small :class="{ 'chat-presence-active': isActive(member.userId) }">{{ presenceLabel(member.userId) }}</small><small v-if="member.userId === activeRoom.ownerId && activeRoom.kind === 'GROUP' && !activeRoom.communityId">{{ tr('방장') }}</small></li></ul>

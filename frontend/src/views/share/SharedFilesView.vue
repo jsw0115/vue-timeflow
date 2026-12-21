@@ -3,6 +3,8 @@ import { bodyLocale, tr } from '../../store/locale'
 import PageActions from '../../components/PageActions.vue'
 import { computed, ref, watch } from 'vue'
 import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import HelpPopover from '../../components/HelpPopover.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
@@ -207,10 +209,14 @@ async function applyRetention() {
 }
 const showBulk = ref(false)
 const bulkDays = ref(30)
+function closeBulk() {
+  if (busy.value !== 'bulk') showBulk.value = false
+}
 async function applyBulk() {
   const targets = mine.value
-  if (await act('bulk', async () => { for (const f of targets) await attachmentClient.setRetention(f, bulkDays.value) })) {
-    defaultRetentionDays.value = bulkDays.value
+  const days = bulkDays.value
+  if (await act('bulk', async () => { for (const f of targets) await attachmentClient.setRetention(f, days) })) {
+    defaultRetentionDays.value = days
     showBulk.value = false
     await load()
     flash(tr('내 파일 {n}개의 다운로드 기간을 다시 설정했어요.', { n: targets.length }))
@@ -388,18 +394,18 @@ const sentences = (text) => String(text ?? '').split(/(?<=\.) /).map((part) => t
   </Modal>
 
   <!-- 일괄 기간 설정 -->
-  <Modal v-if="showBulk" :title="tr('일괄 다운로드 기간 설정')" @close="showBulk = false">
+  <TbModal v-if="showBulk" :title="tr('일괄 다운로드 기간 설정')" size="sm" @close="closeBulk">
     <p class="form-note" style="margin-top: 0">{{ tr('내가 올린 파일 중 아직 받을 수 있는 파일의 기간을 한 번에 다시 설정해요. 이 화면에서 새로 올리는 파일의 기본값으로도 씁니다.') }}</p>
     <div class="filter" style="width: fit-content; margin: 8px 0">
-      <button v-for="p in RETENTION_PRESETS" :key="p.days" type="button" :class="{ selected: bulkDays === p.days }" :aria-pressed="bulkDays === p.days" @click="bulkDays = p.days">{{ tr(p.label) }}</button>
+      <button v-for="p in RETENTION_PRESETS" :key="p.days" type="button" :class="{ selected: bulkDays === p.days }" :aria-pressed="bulkDays === p.days" :disabled="busy === 'bulk'" @click="bulkDays = p.days">{{ tr(p.label) }}</button>
     </div>
     <p v-if="actionError" class="input-field-help" data-state="error" role="alert">{{ tr(actionError) }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="showBulk = false">{{ tr('취소') }}</button>
-      <button class="primary" :disabled="busy === 'bulk'" :aria-busy="busy === 'bulk' ? 'true' : undefined" @click="applyBulk">{{ busy === 'bulk' ? tr('저장하는 중') : tr('내 파일 {n}개에 적용', { n: mine.length }) }}</button>
+      <TbButton variant="secondary" :disabled="busy === 'bulk'" @click="closeBulk">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :loading="busy === 'bulk'" @click="applyBulk">{{ busy === 'bulk' ? tr('저장하는 중') : tr('내 파일 {n}개에 적용', { n: mine.length }) }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>

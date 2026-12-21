@@ -1,6 +1,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import { bundleStore, careerStore, coverLetterStore, portfolioAttachmentStore, portfolioStore, resumeStore } from '../../store/career'
@@ -610,16 +612,16 @@ function onVisibilityChange(v) {
     </section>
   </template>
 
-  <Modal v-if="generating" :title="tr('{title} 경력기술서 문장', { title: generating.title })" wide @close="generating = null">
+  <TbModal v-if="generating" :title="tr('{title} 경력기술서 문장', { title: generating.title })" size="md" @close="generating = null">
     <p class="form-note" style="margin-top: 0">
       {{ careerAiOn && !workPrivacy.excludeFromAi ? tr('AI 다듬기가 켜져 있어요.') : aiStatus.available === false ? tr('규칙 기반으로 만들었어요. AI 기능은 준비 중이에요.') : tr('규칙 기반으로 만들었어요. AI 다듬기는 꺼져 있습니다.') }}
     </p>
     <textarea class="report-draft" :value="generated" readonly rows="12"></textarea>
 
     <template #footer>
-      <button class="primary" @click="generating = null">{{ tr('닫기') }}</button>
+      <TbButton variant="primary" @click="generating = null">{{ tr('닫기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
   <Modal v-if="projectEditor" :title="projectEditor.base ? tr('경력 프로젝트 수정') : tr('경력 프로젝트 추가')" @close="projectEditor = null">
     <label>{{ tr('프로젝트') }}<input v-model="projectEditor.draft.title" maxlength="200" /></label>
     <div class="career-detail-grid">

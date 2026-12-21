@@ -1,7 +1,8 @@
 <script setup>
 import { tr } from '../../store/locale'
 import { ref, watch, onBeforeUnmount } from 'vue'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import ShareConsentModal from '../../components/ShareConsentModal.vue'
 import { mediaState, currentStream, startRecording, stopRecording, stopShare, formatElapsed } from '../../store/mediaShare'
 import PageActions from '../../components/PageActions.vue'
@@ -43,6 +44,10 @@ function onStarted({ allowRecording }) {
 function joinRoom(room) {
   rooms.value.forEach((r) => (r.joined = r.id === room.id))
   activeRoom.value = room
+}
+function closeCreate() {
+  showCreate.value = false
+  newRoomTitle.value = ''
 }
 function createRoom() {
   if (!newRoomTitle.value.trim()) return
@@ -109,12 +114,12 @@ onBeforeUnmount(() => stopShare())
   </section>
 
   <ShareConsentModal v-if="showConsent" @close="showConsent = false" @started="onStarted" />
-  <Modal v-if="showCreate" :title="tr('집중 방 만들기')" @close="showCreate = false">
-    <label>{{ tr('방 이름') }}<input v-model="newRoomTitle" :placeholder="tr('예: 새벽 코딩방')" autofocus /></label>
+  <TbModal v-if="showCreate" :title="tr('집중 방 만들기')" size="sm" :dirty="Boolean(newRoomTitle.trim())" @close="closeCreate">
+    <label class="input-field">{{ tr('방 이름') }}<input v-model="newRoomTitle" :placeholder="tr('예: 새벽 코딩방')" autofocus /></label>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="showCreate = false">{{ tr('취소') }}</button>
-      <button class="primary" @click="createRoom">{{ tr('방 만들기') }}</button>
+      <TbButton variant="secondary" @click="closeCreate">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" @click="createRoom">{{ tr('방 만들기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
