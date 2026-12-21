@@ -14,7 +14,8 @@ import { localDate } from '../../utils/postValidation.mjs'
 import { openPostComposer } from '../../store/appState'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import PageActions from '../../components/PageActions.vue'
 
@@ -192,7 +193,7 @@ function importCsv(event) {
     </section>
   </div>
 
-<Modal v-if="showIntegration" :title="tr('외부 연동 검토')" wide @close="showIntegration = false">
+<TbModal v-if="showIntegration" :title="tr('외부 연동 검토')" size="md" @close="showIntegration = false">
     <p class="form-note" style="margin-top: 0">
       {{ tr('은행·카드 자동 연동을 실제로 붙일 수 있는지 검토한 결과예요. 지금 바로 쓸 수 있는 방법은 CSV 가져오기입니다.') }}
     </p>
@@ -215,7 +216,7 @@ function importCsv(event) {
     </div>
 
     <template #footer>
-      <button class="primary" @click="showIntegration = false">{{ tr('닫기') }}</button>
+      <TbButton variant="primary" @click="showIntegration = false">{{ tr('닫기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>

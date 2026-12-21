@@ -1,7 +1,8 @@
 <script setup>
 import { tr } from '../../store/locale'
 import { computed, ref } from 'vue'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 
 /**
@@ -81,15 +82,15 @@ async function deleteAccount() {
     <button class="review" style="margin-top: 6px" @click="deleteAccount">{{ tr('계정 삭제') }}</button>
   </section>
 
-  <Modal v-if="showPassword" :title="tr('비밀번호 변경')" @close="showPassword = false">
-    <label>{{ tr('현재 비밀번호') }}<input type="password" v-model="pw.current" autocomplete="current-password" autofocus /></label>
-    <label>{{ tr('새 비밀번호') }}<input type="password" v-model="pw.next" autocomplete="new-password" :placeholder="tr('8자 이상')" /></label>
-    <label>{{ tr('새 비밀번호 확인') }}<input type="password" v-model="pw.confirm" autocomplete="new-password" @keyup.enter="changePassword" /></label>
+  <TbModal v-if="showPassword" :title="tr('비밀번호 변경')" size="sm" :dirty="Object.values(pw).some(Boolean)" @close="showPassword = false">
+    <label class="input-field">{{ tr('현재 비밀번호') }}<input type="password" v-model="pw.current" autocomplete="current-password" autofocus /></label>
+    <label class="input-field">{{ tr('새 비밀번호') }}<input type="password" v-model="pw.next" autocomplete="new-password" :placeholder="tr('8자 이상')" /></label>
+    <label class="input-field">{{ tr('새 비밀번호 확인') }}<input type="password" v-model="pw.confirm" autocomplete="new-password" @keyup.enter="changePassword" /></label>
     <p v-if="pwError" class="form-note">{{ pwError }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="showPassword = false">{{ tr('취소') }}</button>
-      <button type="button" class="button-secondary" :disabled="Boolean(pwError)" @click="changePassword">{{ tr('비밀번호 변경') }}</button>
+      <TbButton variant="secondary" @click="showPassword = false">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="Boolean(pwError)" @click="changePassword">{{ tr('비밀번호 변경') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>

@@ -3,6 +3,8 @@ import { tr } from '../../store/locale'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import { contacts, groups, membersOf, isBlocked, toggleBlock, toggleMember, contactById } from '../../store/contacts'
 import PageActions from '../../components/PageActions.vue'
@@ -113,7 +115,7 @@ function inviteToGroup(g) {
     </template>
   </Modal>
 
-  <Modal v-if="inviteFor" :title="tr('{name} 그룹 초대', { name: inviteFor.name })" @close="inviteFor = null">
+  <TbModal v-if="inviteFor" :title="tr('{name} 그룹 초대', { name: inviteFor.name })" size="sm" @close="inviteFor = null">
     <p class="form-note" style="margin-top: 0">{{ tr('추가할 그룹을 선택하세요. 다시 누르면 해당 그룹에서 빠집니다.') }}</p>
     <label class="picker-row" v-for="g in groups" :key="g.id" style="border-bottom: 1px solid var(--color-hairline)">
       <input type="checkbox" :checked="g.memberIds.includes(inviteFor.id)" :disabled="isBlocked(inviteFor.id)" @change="inviteToGroup(g)" />
@@ -123,8 +125,8 @@ function inviteToGroup(g) {
     <p v-if="isBlocked(inviteFor.id)" class="form-note">{{ tr('차단된 사용자는 그룹에 초대할 수 없어요.') }}</p>
 
     <template #footer>
-      <button class="primary" @click="inviteFor = null">{{ tr('완료') }}</button>
+      <TbButton variant="primary" @click="inviteFor = null">{{ tr('완료') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
   </template>
 </template>
