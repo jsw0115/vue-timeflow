@@ -60,7 +60,9 @@ const retrying = ref(false), asked = ref(false)
 async function again() {
   if (retrying.value) return
   retrying.value = true
-  await props.retry?.()
+  // 응답은 기다리지 않고 상태(loading)로 끝을 안다. 기다리면 날짜를 옮기거나 로그아웃해도 앞 요청에 묶인다
+  void props.retry?.()
+  await nextTick()
   asked.value = true
 }
 // 하루 시작 시각을 받으면 날짜가 바뀌어 계획을 한 번 더 읽는다. 그것까지 끝난 뒤에 마친다
