@@ -1,6 +1,6 @@
 <script setup>
 // 커리어 대시보드(docs/design 03 MN-130 후보, 11 §4.1). 커리어 목표에 따라 영역 순서만 바꾸고, 숫자에는 기간·분모를 함께 보인다.
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import PageActions from '../../components/PageActions.vue'
 import { session } from '../../features/auth/session.js'
@@ -28,6 +28,9 @@ watch(goal, (value) => { if (!choosing.value) draftGoal.value = value.id })
 watch(() => session.userId, () => { choosing.value = false; draftGoal.value = goal.value.id })
 async function saveGoal() {
   if (await chooseCareerGoal(draftGoal.value)) choosing.value = false
+  // 저장 중 비활성이 된 단추나 닫힌 고르기에서 빠진 포커스를 되돌린다
+  await nextTick()
+  if (document.activeElement === document.body) document.querySelector(choosing.value ? '#career-goal-picker .primary' : '[aria-controls=career-goal-picker]')?.focus()
 }
 
 const activities = computed(() => (signedIn.value ? activityStore.list.value : []))
