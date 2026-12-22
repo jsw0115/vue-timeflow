@@ -307,8 +307,11 @@ const successNotes = {
   'GET /api/public/portfolios/{token}/attachments/{id}': '비밀번호 없는 링크만. 비밀번호가 걸린 링크는 파일 존재를 알리지 않으려 없는 링크와 같은 404이고, 이때는 POST로 비밀번호를 보낸다. ' + downloadNote,
   'POST /api/public/portfolios/{token}/attachments/{id}': '비밀번호 링크는 unlock과 같은 틀린 횟수를 공유한다(틀리면 401, 10번이면 403). 비밀번호 없는 링크는 본문 없이 받는다. ' + downloadNote
 }
-// 요청 본문이 없는 operation의 설명 칸(OpenAPI operation.description과 specification.md 본문)
+// 요청 schema와 별도로 operation에 붙이는 설명 칸(OpenAPI operation.description과 specification.md 본문)
+const singleDocNote = 'version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.'
 const operationNotes = {
+  'PUT /api/work/resume': singleDocNote,
+  'PUT /api/work/cover-letter': singleDocNote,
   'GET /api/planner/reviews': '내 플래너 회고를 최근에 만든 순서로 준다. id는 날짜다. 검색·내 글처럼 지난 회고를 모아 보일 때 쓴다.',
   'DELETE /api/notifications/{id}': '사용자가 지운 마감(due:)·루틴(routine:) 알림은 그 알림이 유효한 동안(루틴은 그날, 지원 마감은 최대 8일 안) 다시 만들지 않는다(DEC-79).',
 }

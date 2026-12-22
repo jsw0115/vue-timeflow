@@ -37505,6 +37505,7 @@
           "RecordActionsController"
         ],
         "summary": "PUT /api/work/cover-letter",
+        "description": "version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.",
         "security": [
           {
             "bearerAuth": []
@@ -41298,6 +41299,7 @@
           "RecordActionsController"
         ],
         "summary": "PUT /api/work/resume",
+        "description": "version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.",
         "security": [
           {
             "bearerAuth": []
