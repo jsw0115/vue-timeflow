@@ -52,7 +52,12 @@ public class FeatureTestConfig {
     @Bean kr.timebar.diary.career.CareerService career(FeatureStore store, kr.timebar.diary.common.IdempotencyKeys idempotency, RecordLinks links) { return new kr.timebar.diary.career.CareerService(store, idempotency, links); }
     @Bean kr.timebar.diary.career.ActivitySources activitySources(RecordLinks links, JdbcTemplate jdbc) { return new kr.timebar.diary.career.ActivitySources(links, jdbc); }
     @Bean kr.timebar.diary.career.DocumentVersions documentVersions(FeatureStore store, RecordLinks links, JdbcTemplate jdbc) { return new kr.timebar.diary.career.DocumentVersions(store, links, jdbc); }
-    @Bean UserRepository users() { return mock(UserRepository.class); }
+    @Bean UserRepository users() {
+        var users = mock(UserRepository.class);
+        // 계정을 바꾸는 코드는 잠가서 읽는다. 시험이 findById에 정한 계정을 그대로 돌려준다
+        org.mockito.Mockito.when(users.findByIdForUpdate(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> users.findById(call.getArgument(0)));
+        return users;
+    }
     @Bean RefreshTokenRepository tokens() { return mock(RefreshTokenRepository.class); }
     @Bean PasswordEncoder encoder() { return new BCryptPasswordEncoder(); }
     @Bean PasswordPolicy passwords() { return new PasswordPolicy(); }

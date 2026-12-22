@@ -21,6 +21,7 @@ class AccountSecurityTest {
     @Autowired UserRepository users;
     @Autowired FeatureStore store;
     @Autowired RefreshTokenRepository tokens;
+    @Autowired SettingsService settings;
     UserEntity operator, user;
     JwtTokenProvider provider;
     @BeforeEach void setup() {
@@ -50,6 +51,29 @@ class AccountSecurityTest {
         assertEquals(ErrorCode.FORBIDDEN, assertThrows(ApiException.class, () -> admin.getUser(operator.getId())).errorCode());
     }
     @Test void administratorCannotDeleteTheirOwnAccount() { assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> admin.deleteUser(operator.getId())).errorCode()); }
+    /** MySQL의 REPEATABLE READ는 첫 일반 조회에서 읽기 시점이 정해진다. 잠그기 전에 읽으면 잠근 뒤에도 옛 user_role이 보인다. */
+    @Test void adminChangesLockTheTargetBeforeTheirFirstPlainRead() {
+        for (Runnable change : List.<Runnable>of(
+                () -> admin.logout(user.getId()),
+                () -> admin.updateRoles(user.getId(), Map.of("roles", List.of("ADMIN_CONTENT"))),
+                () -> admin.updateUser(user.getId(), Map.of("status", "SUSPENDED")))) {
+            clearInvocations(users);
+            change.run();
+            var order = inOrder(users);
+            order.verify(users).findByIdForUpdate(user.getId());
+            order.verify(users, atLeastOnce()).findById(operator.getId());
+        }
+    }
+    @Test void revokingOneSessionLocksTheAccountBeforeTheToken() {
+        var session = new RefreshTokenEntity(user.getId(), "hash", java.time.LocalDateTime.now().plusDays(1));
+        when(tokens.findById(session.getId())).thenReturn(Optional.of(session));
+        clearInvocations(users, tokens);
+        settings.revokeSession(user.getId(), session.getId());
+        var order = inOrder(users, tokens);
+        order.verify(users).findByIdForUpdate(user.getId());
+        order.verify(tokens).findById(session.getId());
+        assertFalse(session.isActive());
+    }
     private boolean authenticated(String token) throws Exception {
         var original = SecurityContextHolder.getContext().getAuthentication(); SecurityContextHolder.clearContext();
         MockHttpServletRequest request = new MockHttpServletRequest(); request.addHeader("Authorization", "Bearer " + token);

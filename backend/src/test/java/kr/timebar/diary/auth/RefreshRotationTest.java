@@ -38,7 +38,7 @@ class RefreshRotationTest {
         provider = new JwtTokenProvider(properties);
         auth = new AuthService(users, tokens, mock(LoginThrottleRepository.class), new BCryptPasswordEncoder(), new PasswordPolicy(), provider);
         user = new UserEntity("user@example.test", "사용자", "hash", UserRole.USER, UserStatus.ACTIVE);
-        when(users.findById(user.getId())).thenReturn(Optional.of(user));
+        when(users.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
     }
 
     private String storeFor(String ownerId, String token) {
@@ -61,6 +61,19 @@ class RefreshRotationTest {
 
         assertEquals(user.getAuthVersion(), provider.parse(pair.refreshToken()).get("av", Number.class).longValue());
         verify(tokens).save(any(RefreshTokenEntity.class));
+    }
+
+    /** 토큰 행을 바꾸면 InnoDB가 users 행에도 잠금을 건다. 갱신과 같은 순서(users → refresh_token)여야 교착이 없다. */
+    @Test
+    void logoutLocksTheAccountBeforeRevoking() {
+        String token = provider.createRefreshToken(user.getId(), user.getAuthVersion());
+        String hash = storeFor(user.getId(), token);
+
+        auth.logout(token);
+
+        var order = inOrder(users, tokens);
+        order.verify(users).findByIdForUpdate(user.getId());
+        order.verify(tokens).revokeByTokenHash(eq(hash), any());
     }
 
     @Test

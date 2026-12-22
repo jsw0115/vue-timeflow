@@ -30,6 +30,8 @@ class PasswordChangeThrottleTest {
     @BeforeEach
     void setUp() {
         when(users.findByIdForUpdate(account.getId())).thenReturn(Optional.of(account));
+        doAnswer(call -> stored == null ? stored = new LoginThrottleEntity(ThrottleKeyType.PASSWORD, account.getId()) : stored)
+                .when(throttles).createIfAbsent(any(), eq(ThrottleKeyType.PASSWORD.name()), eq(account.getId()), any());
         when(throttles.findForUpdate(ThrottleKeyType.PASSWORD, account.getId())).thenAnswer(call -> Optional.ofNullable(stored));
         when(throttles.save(any())).thenAnswer(call -> stored = call.getArgument(0));
     }
@@ -60,9 +62,12 @@ class PasswordChangeThrottleTest {
         verify(tokens).revokeAllActiveByUserId(eq(account.getId()), any());
     }
 
+    /** 행은 로그인처럼 먼저 만든다(IMP-051). 성공만 한 계정에는 실패 횟수도 잠금도 남지 않는다. */
     @Test
-    void firstSuccessDoesNotCreateAThrottleRow() {
+    void firstSuccessLeavesNoFailureCount() {
         assertNull(change("current-pass-1"));
+        assertEquals(0, stored.getFailCount());
+        assertFalse(stored.isLocked());
         verify(throttles, never()).save(any());
     }
 }
