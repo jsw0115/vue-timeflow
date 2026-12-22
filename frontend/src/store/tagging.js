@@ -147,6 +147,7 @@ export function syncPostCollection(source, items, kind, link) {
     const sourceKey = prefix + item.id, found = existing.get(sourceKey)
     const payload = { kind, title: item.title ?? item.body?.split('\n')[0]?.slice(0, 60) ?? '', body: [item.body ?? item.desc ?? item.description ?? '', item.handover ?? '', ...(item.subtasks ?? []).map(entry => entry.title), ...(item.tags ?? []).map(tag => '#' + String(tag).replace(/^#/, ''))].filter(Boolean).join('\n'), author: item.author ?? item.name ?? ME, link: typeof link === 'function' ? link(item) : link }
     if (item.createdAt || item.at) payload.at = item.createdAt || item.at
+    if (item.date) payload.date = item.date // 달력 칸에만 쓴다. 보이는 날짜와 정렬은 at이다
     if (found && Object.entries(payload).every(([key, value]) => found[key] === value)) return found
     return { id: found?.id ?? nextId++, at: found?.at ?? (item.date || localDate()), ...found, ...payload, sourceKey }
   })

@@ -3,7 +3,7 @@ import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { localDate } from '../../utils/postValidation.mjs'
+import { localDate, postCellDate } from '../../utils/postValidation.mjs'
 import { eventOccurrences, occurrenceLink } from '../../utils/recurrence.mjs'
 import { events, tasks } from '../../store/appState'
 import { ddays, isPast } from '../../store/ddays'
@@ -70,7 +70,7 @@ const itemsByDate = computed(() => {
   if (on.value.task) {
     tasks.value.forEach(t => add(t.date, { kind: 'task', title: t.title, meta: t.done ? tr('완료') : tr(t.category), link: '/tasks/' + t.id, done: t.done }))
   }
-  if (on.value.post) posts.value.filter((p) => p.author === ME).forEach((p) => add(p.at, { kind: 'post', title: p.title, meta: tr(p.kind), link: p.link }))
+  if (on.value.post) posts.value.filter((p) => p.author === ME).forEach((p) => add(postCellDate(p), { kind: 'post', title: p.title, meta: tr(p.kind), link: p.link }))
   return map
 })
 
