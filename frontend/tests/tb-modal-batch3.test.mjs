@@ -336,7 +336,8 @@ function page(names, focused, extra = {}) {
   let items = names.map(item)
   const others = Object.fromEntries(Object.entries(extra).map(([selector, name]) => [selector, item(name)]))
   doc.activeElement = items.find((i) => i.name === focused) ?? doc.body
-  doc.querySelectorAll = () => items
+  // 실제 DOM처럼 따로 둔 선택자는 그 항목만 돌려준다
+  doc.querySelectorAll = (selector) => (selector in others ? [others[selector]] : items)
   doc.querySelector = (selector) => others[selector] ?? null
   const remove = (name) => { const gone = items.find((i) => i.name === name); items = items.filter((i) => i !== gone); if (doc.activeElement === gone) doc.activeElement = doc.body }
   return { doc, remove, at: () => doc.activeElement?.name ?? 'body' }

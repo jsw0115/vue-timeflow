@@ -5,6 +5,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { lockFields } from '../src/design-system/components/lockFields.js'
 import { createBundleEditor } from '../src/features/career/portfolioBundles.mjs'
+import { createSyncedCollection } from '../src/features/records/syncedCollection.mjs'
+import { createRecordClient } from '../src/features/records/recordClient.mjs'
+import { saveFailureMessage } from '../src/features/records/saveState.mjs'
+import { listFocus } from '../src/composables/useOverlayFocus.js'
 
 const src = fileURLToPath(new URL('../src/', import.meta.url))
 const read = (file) => readFileSync(src + file, 'utf8')
@@ -388,4 +392,76 @@ test('320px에서 칸이 찌그러지거나 같은 줄에서 어긋나지 않는
   // 체크 줄은 위 칸에 붙지 않는다
   assert.match(read('views/admin/AdminContentView.vue'), /\.content-live \{[^}]*margin-top: var\(--space-sm\)/)
   assert.match(read('views/admin/AdminNoticesView.vue'), /\.notice-publish \{[^}]*margin-top: var\(--space-sm\)/)
+})
+
+// 아래는 diff 검토(새 리뷰어)에서 나온 지적이다
+
+test('진행 중인 기록에 다른 내용을 저장·삭제하면 요청 없이 성공처럼 돌려주지 않는다', async () => {
+  const sent = []
+  const request = (path, options) => (options?.method
+    ? new Promise((resolve) => sent.push({ method: options.method, resolve }))
+    : Promise.resolve({ items: [], total: 0 }))
+  const store = createSyncedCollection({ local: { value: [] }, owner: () => 'me', client: createRecordClient({ request, path: '/api/x' }) })
+  const record = { id: 'a', version: 1, title: '처음' }
+  const first = store.update(record, { title: '하나' })
+  // 완료 체크를 두 번 누르는 것처럼 같은 요청은 전처럼 보내지 않고 넘어간다
+  assert.equal(await store.update(record, { title: '하나' }), record)
+  await assert.rejects(store.update(record, { title: '둘' }), { kind: 'busy' })
+  await assert.rejects(store.remove(record), { kind: 'busy' })
+  assert.equal(sent.length, 1)
+  assert.equal(saveFailureMessage({ kind: 'busy' }), '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+  sent[0].resolve({ id: 'a', version: 2, title: '하나' })
+  await first
+  // 앞 요청이 끝나면 다시 보낸다
+  const next = store.remove(record)
+  assert.equal(sent.length, 2)
+  assert.equal(await store.remove(record), record)
+  sent[1].resolve()
+  await next
+})
+
+test('저장 중(readOnly)에는 태그·멘션 추천을 골라도 본문을 바꾸지 않는다', () => {
+  const sent = []
+  const state = (readOnly) => ({
+    token: ref({ start: 0, sign: '#' }), dismissed: ref(false), caret: ref(2), props: { modelValue: '#회' },
+    emit: (...args) => sent.push(args), nextTick: () => {}, el: ref({ readOnly }),
+  })
+  extract('components/TagMentionInput.vue', 'pick', state(true))({ label: '회의' })
+  assert.equal(sent.length, 0)
+  extract('components/TagMentionInput.vue', 'pick', state(false))({ label: '회의' })
+  assert.deepEqual(sent, [['update:modelValue', '#회의 ']])
+})
+
+test('저장 중 잠금: 날짜·시간 칸은 readOnly를 믿지 않고 disabled로 둔다', () => {
+  // iOS WebKit이 날짜 칸의 readOnly를 무시할 수 있다(실기기 미확인). disabled는 어느 브라우저에서나 막는다
+  let selector = ''
+  lockFields({ querySelectorAll: () => [{ matches: (value) => { selector = value; return false } }] })
+  for (const type of ['date', 'time', 'datetime-local', 'month']) assert.ok(selector.includes(`:not([type=${type}])`), type)
+})
+
+test('숨은 중복 버튼(표와 목록)은 건너뛰고 보이는 항목에 포커스를 준다', async () => {
+  const doc = { body: {} }
+  const button = (shown) => ({ getClientRects: () => (shown ? [1] : []), focus() { if (shown) doc.activeElement = this } })
+  const [first, second, hidden, hiddenSame, shownSame] = [button(true), button(true), button(false), button(false), button(true)]
+  let rows = [first, second, hidden]
+  doc.querySelectorAll = (selector) => (selector === '.same' ? [hiddenSame, shownSame] : rows)
+  doc.querySelector = (selector) => doc.querySelectorAll(selector)[0]
+  // 연 버튼이 옮겨져 사라지면 숨은 사본이 아니라 보이는 앞 항목으로 간다
+  doc.activeElement = second
+  const back = listFocus('.x', '.y', doc)
+  rows = [first, hidden]
+  doc.activeElement = doc.body
+  await back()
+  assert.equal(doc.activeElement, first)
+  // 같은 대상을 따라갈 때도 보이는 것을 고른다
+  rows = [first, second]
+  doc.activeElement = second
+  const follow = listFocus('.x', '.y', doc)
+  doc.activeElement = doc.body
+  await follow('.same')
+  assert.equal(doc.activeElement, shownSame)
+})
+
+test('반복 요일 버튼은 좁으면 줄을 바꿔 44px을 지키고 겹치지 않는다', () => {
+  assert.match(read('components/RepeatSettings.vue'), /\.tb-modal-body \.repeat-weekdays \{ grid-template-columns: repeat\(auto-fit, minmax\(var\(--hit-min\), 1fr\)\); \}/)
 })

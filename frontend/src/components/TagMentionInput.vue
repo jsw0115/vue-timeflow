@@ -62,7 +62,8 @@ function syncCaret(e) {
 }
 function pick(s) {
   const t = token.value
-  if (!t || !s) return
+  // 저장 중에 잠근 칸(readOnly)은 추천으로도 바꾸지 않는다
+  if (!t || !s || el.value?.readOnly) return
   dismissed.value = true
   const before = props.modelValue.slice(0, t.start)
   const after = props.modelValue.slice(caret.value)
