@@ -3,7 +3,8 @@ import AppIcon from '../../components/icons/AppIcon.vue'
 import { bodyLocale, tr } from '../../store/locale'
 // 지표 단위(개·종)는 한국어에만 붙인다(영어는 숫자만 보인다)
 import PageActions from '../../components/PageActions.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import ConflictCompare from '../../components/ConflictCompare.vue'
 import StorageNote from '../../components/StorageNote.vue'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { openPostComposer } from '../../store/appState'
@@ -77,27 +78,71 @@ const formSaving = createSaveState({ fields: { title: ['title', '제목'], space
 const locked = computed(() => formSaving.state.status === 'saving')
 const pristine = ref('')
 const snapshot = () => JSON.stringify(draft.value)
+// 수정 창을 연 때의 문서. 저장은 이 version으로 보내 다른 곳의 변경을 모르고 덮어쓰지 않는다(UF-84)
+const editingBase = ref(null)
+const conflict = ref(null)
+const titleInput = ref(null)
+const valuesOf = (doc) => ({ space: doc.space, title: doc.title, body: doc.body ?? '', parentId: doc.parentId ?? null })
 let docFocus = () => {}
 function openEdit(doc) {
   formSaving.reset()
   if (saving.state.status !== 'saving') saving.reset()
-  docFocus = listFocus('.wiki-edit', '.wiki-add')
+  // 최신 내용 쓰기로 다시 부를 때는 처음 연 버튼의 자리를 지킨다
+  if (!editing.value) docFocus = listFocus('.wiki-edit', '.wiki-add')
   editing.value = doc.id
-  draft.value = { space: doc.space, title: doc.title, body: doc.body, parentId: doc.parentId }
+  editingBase.value = { ...doc }
+  conflict.value = null
+  draft.value = valuesOf(doc)
   pristine.value = snapshot()
+}
+// 창 밖의 내 고정은 남의 변경이 아니다. 창을 연 version에서 이어진 것이면 기준을 따라 올린다
+function follow(sent, result) {
+  const old = editingBase.value
+  if (!result.ok || !editing.value || old?.id !== sent.id || old.version !== sent.version) return
+  editingBase.value = { ...result.value }
 }
 function closeDoc() {
   if (locked.value) return
   editing.value = null
   docFocus()
 }
-const canSave = computed(() => Boolean(draft.value.title.trim()))
+// 고른 상위 문서가 목록에서 사라졌다(다른 곳에서 삭제). 그 ID로 보내면 서버가 404를 줘 이 문서가 삭제된 것처럼 보인다
+const parentSelect = ref(null)
+const parentMissing = computed(() => wikiStore.onServer() && draft.value.parentId != null && !findDoc(draft.value.parentId))
+const canSave = computed(() => Boolean(draft.value.title.trim()) && !parentMissing.value)
 async function save() {
-  if (!canSave.value || locked.value) return
-  const doc = findDoc(editing.value)
-  const result = await formSaving.run(() => updateDoc(doc, { ...draft.value, title: draft.value.title.trim() }))
-  if (result.ok) { editing.value = null; docFocus() }
-  else if (['conflict', 'notFound'].includes(result.error?.kind) && wikiStore.onServer()) await wikiStore.reload()
+  if (!canSave.value || locked.value || conflict.value) return
+  const result = await formSaving.run(() => updateDoc(editingBase.value, { ...draft.value, title: draft.value.title.trim() }))
+  if (result.ok) { editing.value = null; docFocus(); return }
+  // 비교 화면은 목록을 다시 읽기 전에 붙인다. 읽는 동안 다른 창을 열면 늦은 충돌이 그 창에 붙는다
+  if (result.error.kind === 'conflict' && result.error.latest) conflict.value = { latest: result.error.latest }
+  if (['conflict', 'notFound'].includes(result.error.kind) && wikiStore.onServer()) await wikiStore.reload()
+}
+const parentName = (id) => (id == null ? tr('없음 (최상위)') : findDoc(id)?.title ?? tr('목록에 없는 문서'))
+const compareRows = computed(() => {
+  if (!conflict.value) return []
+  const mine = draft.value, latest = valuesOf(conflict.value.latest)
+  return [
+    { label: '제목', mine: mine.title.trim(), latest: latest.title.trim() },
+    { label: '공간', mine: tr(mine.space), latest: tr(latest.space) },
+    { label: '상위 문서', mine: parentName(mine.parentId), latest: parentName(latest.parentId) },
+    { label: '본문', mine: mine.body, latest: latest.body },
+  ]
+})
+// 고른 버튼이 비교 화면과 함께 사라지므로 첫 칸으로 포커스를 옮긴다
+const focusTitle = () => nextTick(() => titleInput.value?.focus())
+// 내 내용으로 다시 저장: 최신 version으로 내 입력을 보낸다. 서버 내용 쓰기: 입력과 작성 중 기준을 최신 값으로 바꾼다
+function keepMine() {
+  // 보낼 수 없으면 비교 화면을 남기고 고칠 칸으로 간다
+  if (!canSave.value) return (draft.value.title.trim() ? parentSelect : titleInput).value?.focus()
+  editingBase.value = { ...conflict.value.latest }
+  conflict.value = null
+  focusTitle()
+  return save()
+}
+function useLatest() {
+  openEdit(conflict.value.latest)
+  focusTitle()
 }
 async function onRemove(doc) {
   if (!(await tbConfirm({
@@ -110,7 +155,7 @@ async function onRemove(doc) {
   if (result.ok && activeId.value === doc.id) activeId.value = wiki.docs[0]?.id ?? null
 }
 async function onPin(doc) {
-  await saving.run(() => togglePin(doc))
+  follow(doc, await saving.run(() => togglePin(doc)))
 }
 async function onReset() {
   if (!(await tbConfirm({
@@ -257,23 +302,25 @@ function pickTag(tag) {
   </div>
 
   <TbModal v-if="editing" :title="editing === 'new' ? tr('새 문서') : tr('문서 수정')" :edit-resource="editing !== 'new' ? 'wiki:' + editing : ''" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeDoc">
-    <label class="input-field">{{ tr('제목') }}<input v-model="draft.title" :placeholder="tr('예: 배포 절차')" autofocus /></label>
+    <label class="input-field">{{ tr('제목') }}<input ref="titleInput" v-model="draft.title" :placeholder="tr('예: 배포 절차')" autofocus /></label>
     <div class="form-row">
       <label class="input-field" style="flex: 1">{{ tr('공간') }}<select v-model="draft.space"><option v-for="s in WIKI_SPACES" :key="s">{{ s }}</option></select></label>
       <label class="input-field" style="flex: 1">{{ tr('상위 문서') }}
-        <select v-model="draft.parentId">
+        <select ref="parentSelect" v-model="draft.parentId">
           <option :value="null">{{ tr('없음 (최상위)') }}</option>
           <option v-for="d in wiki.docs.filter((x) => String(x.id) !== String(editing))" :key="d.id" :value="d.id">{{ d.title }}</option>
         </select>
       </label>
     </div>
+    <p v-if="parentMissing" class="input-field-help" data-state="error" role="alert">{{ tr('상위 문서가 목록에 없어요. 다시 골라 주세요.') }}</p>
     <div class="input-field">{{ tr('본문') }}<TagMentionInput v-model="draft.body" :rows="10" :placeholder="tr('문서 내용을 적어주세요. #태그 와 @이름 을 쓸 수 있어요')" /></div>
-    <p v-if="!canSave" class="form-note">{{ tr('제목을 입력하면 저장할 수 있어요.') }}</p>
-    <p v-if="formSaving.state.message" class="input-field-help" data-state="error" role="alert">{{ formSaving.state.message }} {{ formSaving.state.fieldMessage }}</p>
+    <p v-if="!draft.title.trim()" class="form-note">{{ tr('제목을 입력하면 저장할 수 있어요.') }}</p>
+    <p v-if="formSaving.state.message && !conflict && !parentMissing" class="input-field-help" data-state="error" role="alert">{{ formSaving.state.message }} {{ formSaving.state.fieldMessage }}</p>
+    <ConflictCompare v-if="conflict" :rows="compareRows" :busy="locked" @keep-mine="keepMine" @use-latest="useLatest" />
 
     <template #footer>
       <TbButton variant="secondary" :disabled="locked" @click="closeDoc">{{ tr('취소') }}</TbButton>
-      <TbButton variant="primary" :disabled="!canSave" :loading="locked" @click="save">{{ locked ? tr('저장하는 중') : tr('변경 저장') }}</TbButton>
+      <TbButton variant="primary" :disabled="!canSave || !!conflict" :loading="locked" @click="save">{{ locked ? tr('저장하는 중') : tr('변경 저장') }}</TbButton>
     </template>
   </TbModal>
 </template>

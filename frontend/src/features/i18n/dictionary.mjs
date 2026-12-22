@@ -1252,6 +1252,8 @@ export const EN = {
   "새 문서": "New page",
   "예: 배포 절차": "e.g. Release procedure",
   "없음 (최상위)": "None (top level)",
+  "목록에 없는 문서": "A document not in the list",
+  "상위 문서가 목록에 없어요. 다시 골라 주세요.": "The parent document isn't in the list. Choose it again.",
   "본문": "Body",
   "문서 내용을 적어주세요. #태그 와 @이름 을 쓸 수 있어요": "Write the page content. You can use #tags and @names",
   "확정": "Confirmed",
