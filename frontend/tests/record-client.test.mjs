@@ -202,11 +202,12 @@ test('읽을 때마다 변경이 겹쳐도 정한 횟수에서 멈추고, 마지
 })
 
 test('겹친 변경으로 다시 읽는 중에 계정이 바뀌면 앞 계정의 목록을 버린다(IMP-045)', async () => {
-  const owner = ref('A'), a = pagedServer(201, (n, s) => { if (n === 2) s.remove('r201'); if (n === 3) owner.value = 'B' })
+  // 마지막(세 번째) 읽기의 첫 페이지에서 계정이 바뀐다. A의 읽기는 A의 행을 담은 채 끝나므로, 버리지 않으면 B의 화면에 보인다
+  const owner = ref('A'), a = pagedServer(201, (n, s) => { if (n === 2) s.remove('r201'); if (n === 4) s.remove('r200'); if (n === 5) owner.value = 'B' })
   const client = createRecordClient({ request: (path) => (owner.value === 'A' ? a.request(path) : { items: [{ id: 'b1', version: 1 }], total: 1 }), path: '/api/memos', paged: true })
   const scope = effectScope()
   const memos = scope.run(() => useRecordCollection(client, { owner: () => owner.value }))
-  await settle(); await settle()
+  for (let i = 0; i < 4; i++) await settle()
   assert.equal(owner.value, 'B', '다시 읽기가 시작된 뒤에 계정이 바뀌었다')
   assert.deepEqual(memos.state.items.map((row) => row.id), ['b1'])
   scope.stop()
