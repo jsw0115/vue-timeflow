@@ -7151,6 +7151,65 @@
     "externalBoundary": false
   },
   {
+    "method": "GET",
+    "route": "/api/planner/reviews",
+    "parameters": [
+      {
+        "name": "page",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "0"
+      },
+      {
+        "name": "size",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "20"
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "RecordActionsController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/REVIEWResponse"
+          },
+          "maxItems": 500
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "size",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
     "method": "DELETE",
     "route": "/api/planner/reviews/{date}",
     "parameters": [

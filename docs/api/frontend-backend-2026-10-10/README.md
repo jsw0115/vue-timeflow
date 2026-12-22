@@ -22,7 +22,7 @@
 | 통합 작성의 할 일·루틴, `store/postIndex.js` | 할 일·체크리스트·담당자, 목표가 있는 루틴·완료 이력 | `/tasks`, `/tasks/{taskId}/checklist-items`, `/tasks/{taskId}/assignees`, `/routine-records`, `/routine-records/{id}/history` | 기존 `task/`, `records/ScheduleController` |
 | `store/writing.js`, `views/diary/` | 메모·일기 CRUD, 월별 일기 수, 메모를 할 일로 전환 | `/memos`, `/memos/{id}/convert-to-task`, `/diaries`, `/diary/calendar` | `records/RecordsController`, `RecordActionsController`, `contract/EventDiaryMemoController` |
 | `store/ddays.js`, `store/money.js`, `views/focus/FocusView.vue` | D-Day, 수입·지출, 집중 세션 | `/ddays`, `/money/entries`, `/money/summary`, `/focus/sessions` | `records/RecordsController`, `RecordService` |
-| `store/plannerReviews.js`, `plannerPreferences.js`, `canvas.js`, `views/planner/` | 개인 플래너, 기본 뷰, 회고, 캔버스, 템플릿 적용 | `/planner/items`, `/planner/preferences`, `/planner/reviews/{date}`, `/planner/canvas`, `/planner/templates`, `/events/templates` | `planner/`, `records/RecordActionsController` |
+| `store/plannerReviews.js`, `plannerPreferences.js`, `canvas.js`, `views/planner/` | 개인 플래너, 기본 뷰, 회고, 캔버스, 템플릿 적용 | `/planner/items`, `/planner/preferences`, `/planner/reviews`, `/planner/reviews/{date}`, `/planner/canvas`, `/planner/templates`, `/events/templates` | `planner/`, `records/RecordActionsController` |
 | `store/workRecords.js`, `wiki.js`, `views/work/WbsView.vue` | 업무 유형별 기록, 계층형 WBS와 가중 진행률, 위키 이력 | `/work/records`, `/work/wbs`, `/work/wbs/nodes`, `/work/wiki`, `/work/wiki/{id}/history` | `work/WorkController`, `WorkService` |
 | `views/work/CareerDocsView.vue`, `store/workPrivacy.js` | 경력 프로젝트·이력서·포트폴리오, 선택 항목 공개 링크 | `/work/career/projects`, `/work/resume`, `/work/portfolio`, `/work/portfolio-bundles`, `/work/portfolio-links`, `/work/portfolio-attachments`, `/public/portfolios/{token}`, `/public/portfolios/{token}/attachments/{id}` | `work/WorkController`, `PortfolioAttachmentController`, `PortfolioLinkController` |
 | `views/career/CareerActivitiesView.vue`, `views/career/JobApplicationsView.vue`, `views/career/CareerDashboardView.vue`, `store/careerLedger.js`, `store/careerGoal.js` | 커리어 활동 원장, 취업·이직 지원 관리, 커리어 목표 | `/career/activities`, `/career/applications`, `/settings/career` | `career/CareerController`, `contract/SettingsController` |
@@ -68,6 +68,8 @@
 머니로그는 KRW 정수다. `type=in`이면 양수, `out`이면 음수, 0은 거부한다. 요약의 expense는 양수, balance는 income-expense다. 페이지 크기와 관계없이 전체 필터 구간을 집계한다. 집중 기록은 mode `pomodoro/stopwatch/free`, duration 1~1440분, startedAt 필수, endedAt은 시작 이후다. 집중 통계는 완료 세션의 실제 timestamp 차이를 분으로 집계한다.
 
 템플릿 적용은 실제 일정 또는 플래너 항목을 생성한다. 2026-11-18부터 일정 템플릿 적용(`/events/templates/{id}/apply`)은 구형 `/events`가 아니라 신형 일정(`/schedules`, `SCHEDULE`)을 만들고 그 레코드(문자열 `id`, `version` 1)를 돌려준다. 이벤트 템플릿은 같은 날짜 내에 끝나야 하고 반복/알람 필드는 저장 메타데이터이며 적용 시 반복 시리즈나 알람 작업을 만들지 않는다. 플래너 캔버스는 개인 singleton이며 컬럼/카드 ID 중복, 없는 컬럼 참조, 잘못된 우선순위·체크리스트를 거부한다. 카드의 assignee/plannerBlock은 참조 메타데이터이고 타인 기록을 변경하지 않는다.
+
+플래너 회고는 날짜가 ID인 기록이며 `body`와 `version`만 보낸다(제목 필드는 없다). 2026-12-22부터 목록 `GET /planner/reviews?page=&size=`가 있다. 한 번에 최대 100건이고 최근에 만든 순서다. 회고와 캔버스의 PUT은 처음 저장할 때만 version을 생략한다. 이미 저장된 회고·보드가 있는데 version을 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다(전에는 400). 카드·컬럼의 `id`는 빈 값이 아닌 문자열이다.
 
 2026-11-16부터 기존 `/planner/items`도 version을 검사한다. 생성은 version 생략 또는 0을 허용하며 응답은 1부터 시작한다. PUT 본문과 PATCH `/{id}/status`·DELETE `/{id}`의 query에 조회한 version이 필요하다. 누락·0 이하 값은 400, 오래된 값과 DB 동시 쓰기 충돌은 409, 타인 항목은 404다. 실제 변경이 없는 동일 값 요청은 버전을 올리지 않을 수 있다. 충돌 후에는 최신 값을 다시 조회하고 사용자의 입력과 비교해야 하며 무조건 재전송하지 않는다. 화면 로컬 저장을 서버로 자동 연결하는 변경은 아니다.
 
