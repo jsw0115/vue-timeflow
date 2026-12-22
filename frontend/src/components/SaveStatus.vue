@@ -16,13 +16,13 @@ const text = computed(() => {
 })
 const label = computed(() => (props.state.error?.kind === 'unread' ? '다시 불러오기' : '다시 시도'))
 const canRetry = computed(() => props.state.status === 'failed' && !['invalid', 'notFound'].includes(props.state.error?.kind))
-// 저장하는 동안 단추가 사라지고 창의 입력도 잠겨 키보드 포커스가 풀린다. 다시 실패하면 누른 단추로 돌려준다
-const button = ref(null)
+// 저장하는 동안 단추가 사라지고 창의 입력도 잠겨 키보드 포커스가 풀린다. 끝나면 누른 단추로, 단추가 없으면(삭제됨 등) 결과 문구로 돌려준다
+const button = ref(null), note = ref(null)
 let pressed = false
 watch(() => props.state.status, (status) => {
   if (status === 'saving' || !pressed) return
   pressed = false
-  if (document.activeElement === document.body) button.value?.focus()
+  if (document.activeElement === document.body) (button.value ?? note.value)?.focus()
 }, { flush: 'post' })
 function retry() {
   pressed = true
@@ -32,7 +32,7 @@ function retry() {
 <template>
   <div class="save-status" role="status">
     <template v-if="text">
-      <span class="input-field-help" :data-state="state.status === 'failed' ? 'error' : state.status === 'saved' ? 'success' : undefined">{{ tr(text) }}</span>
+      <span ref="note" tabindex="-1" class="input-field-help" :data-state="state.status === 'failed' ? 'error' : state.status === 'saved' ? 'success' : undefined">{{ tr(text) }}</span>
       <button v-if="canRetry" ref="button" type="button" class="button-secondary" @click="retry">{{ tr(label) }}</button>
     </template>
   </div>

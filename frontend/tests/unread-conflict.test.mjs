@@ -23,13 +23,14 @@ function fakeServer(rows) {
   const db = new Map(rows.map((row) => [row.id, { version: 1, ...row }])), sent = []
   let gate = null, seq = 0
   const api = {
-    db, sent, getFails: null, lists: 0,
+    db, sent, getFails: null, postFails: null, listFailsAfter: Infinity, listLate: false, onList: null, lists: 0,
     holdList() { let release; gate = new Promise((resolve) => { release = resolve }); return () => { gate = null; release() } },
     change(id, patch) { const row = db.get(id); db.set(id, { ...row, ...patch, version: row.version + 1 }) },
     async request(url, { method = 'GET', body } = {}) {
       const [path, query] = url.split('?'), id = path.split('/')[3], data = body && JSON.parse(body)
       if (method !== 'GET' || id) sent.push(method)
-      if (!id && method === 'GET') { api.lists++; const seen = [...db.values()].map((row) => ({ ...row })); await gate; return seen }
+      if (!id && method === 'GET') { if (++api.lists > api.listFailsAfter) throw failure(500); const seen = [...db.values()].map((row) => ({ ...row })); await api.onList?.(); await gate; return api.listLate ? [...db.values()].map((row) => ({ ...row })) : seen }
+      if (method === 'POST' && api.postFails) throw failure(api.postFails)
       if (method === 'POST') { const row = { ...data, id: 'n' + ++seq, version: 1 }; db.set(row.id, row); return { ...row } }
       const row = db.get(id)
       if (method === 'GET' && api.getFails !== null) throw failure(api.getFails)
@@ -93,6 +94,55 @@ test('다시 읽는 사이 계정이 바뀌면 이전 응답을 버리고 더 �
   assert.deepEqual(t.titles(), [])
   assert.equal(t.store.state.loaded, false)
   assert.equal(t.server.lists, before)
+  t.stop()
+})
+
+test('다시 읽기가 실패하면 앞서 읽은 목록에 그사이 끝난 저장을 겹쳐 보인다', async () => {
+  for (const [name, [act, expected]] of Object.entries(during)) {
+    const t = await collection(ROWS)
+    const release = t.server.holdList()
+    const loading = t.store.load()
+    await settle()
+    await act(t)
+    t.server.listFailsAfter = t.server.lists
+    release()
+    await loading
+    assert.deepEqual(t.titles().sort(), [...expected].sort(), name)
+    assert.equal(t.store.state.loaded, true)
+    assert.equal(t.store.state.error, null)
+    t.stop()
+  }
+})
+test('저장이 계속 이어져도 목록은 두 번까지만 읽고 끝나며 마지막 저장이 남는다', async () => {
+  const t = await collection(ROWS)
+  const before = t.server.lists
+  t.server.onList = async () => { if (t.server.lists < before + 9) await t.store.update(t.store.state.items.find((item) => item.id === 'a'), { title: `저장 ${t.server.lists}` }) }
+  await t.store.load()
+  assert.equal(t.server.lists, before + 2)
+  assert.equal(t.store.state.loading, false)
+  assert.equal(t.store.state.items.find((item) => item.id === 'a').title, `저장 ${before + 2}`)
+  assert.equal(t.store.state.items.find((item) => item.id === 'a').version, t.server.db.get('a').version)
+  t.stop()
+})
+test('목록이 내 저장보다 새 version을 담고 있으면 목록 값을 쓴다', async () => {
+  const t = await collection(ROWS)
+  let round = 0
+  t.server.onList = async () => {
+    await t.store.update(t.store.state.items.find((item) => item.id === 'a'), { title: '내 제목' })
+    if (++round === 2) t.server.change('a', { title: '그 뒤 남의 제목' })
+  }
+  t.server.listLate = true
+  await t.store.load()
+  assert.equal(t.store.state.items.find((item) => item.id === 'a').title, '그 뒤 남의 제목')
+  t.stop()
+})
+test('새 기록 추가가 409로 거절되면 비교하라고 하지 않고 실패로 알린다', async () => {
+  const t = await collection(ROWS)
+  t.server.postFails = 409
+  const saving = createSaveState()
+  await saving.run(() => t.store.create({ title: '새 기록' }))
+  assert.equal(saving.state.status, 'failed')
+  assert.equal(saving.state.message, '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
   t.stop()
 })
 
@@ -195,6 +245,36 @@ test('이력서·자기소개서도 최신 문서를 못 읽으면 알리고, �
   store.stop()
 })
 
+test('이력서를 못 읽은 채 계정이 바뀌면 결과를 버리고, 새 계정의 같은 version 저장을 막지 않는다', async () => {
+  const owner = ref('u1')
+  let conflict = true, gate = null, getFails = false, puts = 0
+  const store = createResumeStore({ owner: () => owner.value, request: async (path, { method = 'GET', body } = {}) => {
+    if (method === 'GET') { await gate; if (getFails) throw failure(500); return { name: '문서', version: 1 } }
+    puts++
+    if (conflict) throw failure(409)
+    return { ...JSON.parse(body), version: 2 }
+  } })
+  await store.load()
+  getFails = true
+  await assert.rejects(store.save({ name: '내 이름' }), { kind: 'unread' })
+  owner.value = 'u2'
+  getFails = conflict = false
+  await store.load()
+  puts = 0
+  await store.save({ name: '새 계정' })
+  assert.equal(puts, 1)
+  // 최신 문서를 읽는 사이에 계정이 바뀌면 앞 계정의 문서를 비교 화면에 주지 않는다
+  conflict = true
+  let release
+  gate = new Promise((resolve) => { release = resolve })
+  const late = assert.rejects(store.save({ name: '늦은 저장' }), { kind: 'stale' })
+  await settle()
+  owner.value = 'u3'
+  release()
+  await late
+  store.stop()
+})
+
 test('할 일은 최신 체크리스트를 못 읽어도 옛 항목을 최신이라고 보이지 않는다', async () => {
   let version = 1, listFails = false
   const task = { id: 'k', title: '할 일', status: 'TODO', version: 1 }
@@ -272,6 +352,15 @@ test('다시 불러오기가 또 실패하면 잠겨 풀린 포커스를 그 단
     assert.equal(await attempt(true, body), 1, '누른 단추로 돌아온다')
     assert.equal(await attempt(false, body), 1, '저장 단추로 다시 눌렀으면 옮기지 않는다')
     assert.equal(await attempt(true, other), 1, '사용자가 다른 곳으로 옮겼으면 그대로 둔다')
+    // 다시 읽었더니 삭제됐으면 단추가 없다. 남은 안내 문구로 보낸다
+    page.activeElement = body
+    let told = 0
+    ui.retry()
+    props.state = { status: 'saving' }; await nextTick()
+    ui.button.value = null
+    ui.note.value = { focus: () => { told++ } }
+    props.state = { status: 'failed', message: '삭제됨', error: { kind: 'notFound' } }; await nextTick()
+    assert.equal(told, 1)
   } finally {
     scope.stop()
     if (original) Object.defineProperty(globalThis, 'document', original); else delete globalThis.document

@@ -60,7 +60,7 @@ export async function rescueFocus(doc, heading, wait) {
 
 /** 만들기의 409는 버전 충돌이 아니라 개수 상한이다. 서버 안내를 그대로 보이고 비교 화면은 열지 않는다. */
 export function rejectCreate(error) {
-  if (error.kind === 'conflict') error.kind = 'invalid'
+  if (error.status === 409) error.kind = 'invalid'
   throw error
 }
 
