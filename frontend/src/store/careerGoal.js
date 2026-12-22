@@ -3,7 +3,7 @@ import { reactive, watch } from 'vue'
 import { session } from '../features/auth/session.js'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { cleanGoal, createCareerGoalAccount, goalErrorText } from '../features/career/careerGoalAccount.mjs'
-import { LEGACY_NOTE, LOCAL_KEYS, confirmUpload, readLocal, releaseUpload, startLocal, startUpload } from './startLocal.js'
+import { LEGACY_NOTE, LOCAL_KEYS, confirmUpload, readLocal, startLocal, startUpload } from './startLocal.js'
 
 // 계정이 바뀔 때마다 올린다. 앞 계정이 보낸 요청의 늦은 결과는 버린다
 let generation = 0
@@ -48,7 +48,11 @@ async function follow(id) {
     confirmUpload('goal', saved && saved === picked)
     if (!saved && picked) { uploaded = startUpload('goal'); saved = await saveGoal(picked) }
     show(saved, 'server', 'idle')
-  } catch (error) { show(picked, 'local', 'failed', goalErrorText(error)) }
+  } catch (error) {
+    // 다른 탭이 그 목표를 먼저 다른 계정에 올리기 시작했다. 화면에서 빼고 다시 불러온다
+    if (error?.kind === 'stale' && asked === generation) return follow(id)
+    show(picked, 'local', 'failed', goalErrorText(error))
+  }
 }
 // 앞 계정의 목표를 바로 비운다. 계정에 목표가 없고 로그아웃 상태에서 고른 목표가 있으면 한 번 올리고 브라우저에서 지운다(DEC-101)
 let following = Promise.resolve()
@@ -60,8 +64,6 @@ export async function chooseCareerGoal(goal) {
   const clean = cleanGoal(goal)
   if (!clean || careerGoal.status === 'saving') return false
   if (!session.userId) {
-    // 값이 하나뿐이라 다른 목표를 고르면 앞에 올리던 값이 남지 않는다
-    if (clean !== readGoal()) releaseUpload('goal')
     writeGoal(clean)
     Object.assign(careerGoal, { goal: clean, source: 'local', status: 'saved', message: startLocal.legacy ? `이 브라우저에 저장했어요. ${LEGACY_NOTE}` : '이 브라우저에 저장했어요.' })
     return true

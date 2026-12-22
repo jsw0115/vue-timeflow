@@ -10,7 +10,7 @@ const MARK = 'timeflow.start.local'
 const PARTS = { start: [LOCAL_KEYS.start, LOCAL_KEYS.menu, LOCAL_KEYS.undo], layout: [LOCAL_KEYS.layout], goal: [LOCAL_KEYS.goal] }
 /**
  * 묶음별로 올리기를 보냈지만 저장됐는지 확인하지 못한 계정. 다른 계정에는 그 값을 보이거나 올리지 않는다(IMP-047, DEC-106).
- * 일부만 바꾼 값에는 보낸 값이 섞여 있어 표시를 남긴다. 모두 비우거나 다른 목표를 고르면 푼다(releaseUpload).
+ * 일부만 바꾼 값에는 보낸 값이 섞여 있어 표시를 남긴다. 사용자가 모두 비우면 푼다(forgetLocal).
  */
 const UPLOADING = 'timeflow.start.uploading'
 
@@ -20,7 +20,7 @@ const UPLOADING = 'timeflow.start.uploading'
  */
 export const startLocal = reactive({ legacy: false, uploading: readUploads(), emptied: 0 })
 export const LEGACY_NOTE = '예전 버전에서 쓰던 값이 섞여 있어서, 로그인하면 이 값은 이 브라우저에서 지워져요.'
-const HELD_NOTE = '로그인해서 올리던 값이 섞여 있어서 그때 로그인한 계정에만 올라가고, 모두 비우고 새로 고르면 다른 계정에도 올릴 수 있어요.'
+export const HELD_NOTE = '로그인해서 올리던 값이 섞여 있어서, 그때 로그인한 계정에만 올라가요.'
 /** 로그아웃 상태에서 고른 값이 로그인한 뒤 어떻게 되는지 알려야 할 때의 안내. 없으면 빈 글자다. */
 export const localNote = (part) => (session.userId ? '' : startLocal.legacy ? LEGACY_NOTE : startLocal.uploading[part] ? HELD_NOTE : '')
 
@@ -39,13 +39,15 @@ function markUpload(part, userId) {
   startLocal.uploading = uploads
   try { Object.values(uploads).some(Boolean) ? localStorage.setItem(UPLOADING, JSON.stringify(uploads)) : localStorage.removeItem(UPLOADING) } catch { /* 저장소를 쓸 수 없으면 올릴 값도 없다 */ }
 }
-function heldByOther(key) {
-  const holder = readUploads()[Object.keys(PARTS).find((part) => PARTS[part].includes(key))]
+/** 이 묶음의 브라우저 값이 다른 계정에 올리던 값인가. */
+export function heldByOther(part) {
+  const holder = readUploads()[part]
   return Boolean(session.userId && holder && holder !== session.userId)
 }
+const partOf = (key) => Object.keys(PARTS).find((part) => PARTS[part].includes(key))
 /** 저장된 글자 그대로 준다. 저장소를 쓸 수 없거나 다른 계정에 올리던 값이면 null이다. */
 export function readLocal(key) {
-  try { settleLegacy(); return heldByOther(key) ? null : localStorage.getItem(key) } catch { return null }
+  try { settleLegacy(); return heldByOther(partOf(key)) ? null : localStorage.getItem(key) } catch { return null }
 }
 export function readLocalJson(key) {
   try { return JSON.parse(readLocal(key) ?? 'null') } catch { return null }
@@ -77,9 +79,12 @@ export function startUpload(part) {
 export function confirmUpload(part, same) {
   if (same && readUploads()[part] === session.userId) startUpload(part).done()
 }
-/** 로그아웃 상태에서 올리던 값을 모두 비웠다. 이제 고르는 값은 새로 고른 값이다. */
-export function releaseUpload(part) {
-  if (!session.userId && readUploads()[part]) markUpload(part)
+/** 로그아웃 상태에서 고른 값·되돌리기·올리기 표시를 한꺼번에 비운다. 하나씩 비우면 되돌리기나 다른 탭에 남은 값이 새로 고른 값과 섞인다. */
+export function forgetLocal() {
+  if (session.userId) return
+  removeLocal(...Object.values(LOCAL_KEYS), UPLOADING)
+  startLocal.uploading = {}
+  startLocal.emptied++
 }
 // 다른 탭이 값을 올리고 비우면 로그아웃한 이 탭도 다시 읽는다
 if (typeof window !== 'undefined') window.addEventListener?.('storage', ({ key }) => {

@@ -8,7 +8,7 @@ import { START_PATH, cleanStart, createStartAccount, startErrorText } from '../f
 import { cleanMenuPaths, keepableMenus, localMenus, navFavorites } from './navFavorites.js'
 import { WIDGET_CATALOG, dashboardState, isTemplateDefault, localLayout, readLayout, templateFor, writeLayout } from './dashboard.js'
 import { careerGoal, chooseCareerGoal } from './careerGoal.js'
-import { LOCAL_KEYS, confirmUpload, localNote, readLocalJson, releaseUpload, removeLocal, startLocal, startUpload, writeLocalJson } from './startLocal.js'
+import { LOCAL_KEYS, confirmUpload, heldByOther, localNote, readLocalJson, removeLocal, startLocal, startUpload, writeLocalJson } from './startLocal.js'
 
 const HINT_KEY = 'timeflow.start.hintDismissed'
 /** 2단계 시작 구성(분류 → 목표)을 쓰던 때의 키. 유형 하나로 바뀌어 이어 쓰지 않는다 */
@@ -105,6 +105,8 @@ async function sync(part, task, uploading = false) {
   const asked = generation
   try { await task() } catch (error) {
     if (asked !== generation) return
+    // 다른 탭이 그 값을 먼저 다른 계정에 올리기 시작했다. 화면에서 빼고 다시 불러온다
+    if (error?.kind === 'stale') { following = follow(session.userId); return }
     unsaved.add(part)
     fail(uploading && error?.status !== 409 ? '계정에 저장하지 못했어요. 로그아웃 상태에서 고른 값은 이 브라우저에 남아 있고 새로 고치면 다시 올려요.' : startErrorText(error))
   }
@@ -133,13 +135,6 @@ function showLocal(signedIn) {
 }
 
 watch(() => startLocal.emptied, () => { if (!session.userId) showLocal(false) }, { flush: 'sync' })
-watch(() => navFavorites.ready && !personaStart.persona && !personaStart.expandAll && !navFavorites.paths.length, (empty) => {
-  if (!empty || session.userId || !startLocal.uploading.start) return
-  releaseUpload('start')
-  // 되돌리기에는 앞에 올리던 구성이 들어 있다
-  personaStart.undo = null; removeLocal(LOCAL_KEYS.undo)
-})
-watch(isTemplateDefault, (empty) => { if (empty) releaseUpload('layout') })
 
 /** 로그인하면 계정 값을 쓴다. 계정에 값이 없고 로그아웃 상태에서 고른 값이 있으면 한 번 올리고 브라우저에서 비운다(설계 18 5절, DEC-101). */
 async function follow(id) {
@@ -148,6 +143,8 @@ async function follow(id) {
   moving = {}
   turns = {}
   unsaved.clear()
+  // 앞 계정에 올리던 값은 화면에 보이지 않으므로, 그동안 바뀐 값은 이 계정에서 직접 고른 것이다
+  const own = { start: heldByOther('start'), layout: heldByOther('layout') }
   showLocal(Boolean(id))
   if (!id) return
   let saved
@@ -174,10 +171,10 @@ async function follow(id) {
   loaded = true
   personaStart.loading = false
   // 화면은 위에서 로그아웃 상태의 값으로 되돌렸으므로 앞 계정의 값이 섞이지 않는다
-  if (!saved.start && (personaStart.persona || personaStart.expandAll || navFavorites.paths.length)) moving.start = startUpload('start')
-  if (!saved.layout && !isTemplateDefault()) moving.layout = startUpload('layout')
-  if (moving.start) await sync('start', saveStartNow, true)
-  if (asked === generation && moving.layout) await sync('layout', saveLayoutNow, true)
+  const send = { start: !saved.start && (personaStart.persona || personaStart.expandAll || navFavorites.paths.length), layout: !saved.layout && !isTemplateDefault() }
+  for (const part of ['start', 'layout']) if (send[part] && !own[part]) moving[part] = startUpload(part)
+  if (send.start) await sync('start', saveStartNow, !own.start)
+  if (asked === generation && send.layout) await sync('layout', saveLayoutNow, !own.layout)
 }
 let following = Promise.resolve()
 watch(() => session.userId, (id) => { following = follow(id) }, { immediate: true, flush: 'sync' })

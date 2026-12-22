@@ -91,8 +91,9 @@ test('로그인하면 계정 기록과 이 브라우저의 글을 구분해 보�
     const waiting = { id: 'offline:1', title: '대기 글 #통합표시', author: '이서연' }
     syncPostCollection('memo', [{ ...waiting, offline: 'pending' }], '메모', '/memos')
     assert.equal(new Map(await shown('/tags?tag=통합표시')).get('대기 글'), '이 브라우저의 글')
-    syncPostCollection('memo', [waiting], '메모', '/memos')
-    assert.equal(new Map(await shown('/tags?tag=통합표시')).get('대기 글'), '내 계정의 기록', '보낸 뒤')
+    // 계정에 있는 글을 고쳐 두고 보내기를 기다리는 중이면 원본은 계정에 있다
+    syncPostCollection('memo', [{ ...waiting, id: 'm1', offline: 'pending' }], '메모', '/memos')
+    assert.equal(new Map(await shown('/tags?tag=통합표시')).get('대기 글'), '내 계정의 기록')
     syncPostCollection('memo', [], '메모', '/memos')
   } finally { delete session.userId; globalThis.fetch = plain }
 })

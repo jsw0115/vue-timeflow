@@ -3,6 +3,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import PageActions from '../../components/PageActions.vue'
+import LocalPickNote from '../../components/LocalPickNote.vue'
 import { session } from '../../features/auth/session.js'
 import { activityStore, applicationStore } from '../../store/careerLedger'
 import { careerStore, portfolioStore, resumeStore } from '../../store/career'
@@ -102,6 +103,7 @@ const sections = computed(() => goal.value.sections)
         <span v-if="draftGoal === option.id" class="goal-check">{{ t('selected') }}</span>
       </label>
     </fieldset>
+    <LocalPickNote part="goal" />
     <div class="goal-actions">
       <p class="input-field-help" role="status" :data-state="careerGoal.status === 'failed' ? 'error' : undefined">{{ careerGoal.status === 'saving' ? t('saving') : careerGoal.message ? tr(careerGoal.message) : (signedIn ? t('savesToAccount') : t('savesToBrowser')) }}</p>
       <button type="button" class="primary" :disabled="careerGoal.status === 'saving'" :aria-busy="careerGoal.status === 'saving' ? 'true' : undefined" @click="saveGoal">{{ careerGoal.status === 'saving' ? t('savingShort') : t('useGoal') }}</button>
