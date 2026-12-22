@@ -54,3 +54,37 @@ test('내가 쓴 글의 자기 멘션은 받은 멘션으로 만들지 않는다
   const post = addPost({ kind: '메모', title: '자기 기록', body: '@김지수 #회고', author: ME })
   assert.ok(!mentions.value.some(item => item.postId === post.id))
 })
+test('로그인하면 계정 기록과 이 브라우저의 글을 구분해 보이고, 로그아웃 상태의 표시는 그대로다', async () => {
+  const { createSSRApp, h } = await import('vue')
+  const { renderToString } = await import('vue/server-renderer')
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  const { EN } = await import('../src/features/i18n/dictionary.mjs')
+  const reply = data => new Response(JSON.stringify({ success: true, data }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  const plain = globalThis.fetch
+  globalThis.fetch = async url => reply(String(url).includes('/api/tasks') ? [{ id: 't1', title: '계정 할 일 #통합표시 @김지수', done: false, version: 1, author: '이서연' }] : { items: [], total: 0 })
+  const { session } = await load('features/auth/session.js')
+  const { posts } = await load('store/tagging.js')
+  const { tasks } = await load('store/appState.js')
+  const view = (await load('features/inbox/views/UnifiedInbox.vue')).default
+  /** 화면에 보인 글의 제목과 출처. */
+  const shown = async path => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', component: {} }] })
+    await router.push(path)
+    const html = await renderToString(createSSRApp({ render: () => h(view) }).use(router))
+    return [...html.matchAll(/<article.*?<\/article>/gs)].map(([row]) => [row.match(/inbox-title">([^<]*)/)[1].split(' #')[0], row.match(/<\/strong><span>([^<]*)/)[1]])
+  }
+  try {
+    posts.value.unshift({ id: 9001, kind: '메모', title: '브라우저 글 #통합표시', body: '@김지수', author: '이서연', at: '2026-12-23', link: '/memos' })
+    tasks.value.push({ id: 'local-1', title: '로컬 할 일 #통합표시 @김지수', author: '이서연' })
+    await nextTick()
+    for (const path of ['/tags?tag=통합표시', '/mentions']) {
+      const rows = new Map(await shown(path))
+      assert.deepEqual([rows.get('브라우저 글'), rows.get('로컬 할 일')], ['이 브라우저의 글', '이 브라우저의 글'], path)
+    }
+    session.userId = 'a'
+    for (let i = 0; i < 10; i++) await new Promise(resolve => setTimeout(resolve, 2))
+    const rows = new Map(await shown('/tags?tag=통합표시'))
+    assert.deepEqual([...rows].sort(), [['계정 할 일', '내 계정의 기록'], ['브라우저 글', '이 브라우저의 글']])
+    assert.ok(EN['내 계정의 기록'])
+  } finally { delete session.userId; globalThis.fetch = plain }
+})
