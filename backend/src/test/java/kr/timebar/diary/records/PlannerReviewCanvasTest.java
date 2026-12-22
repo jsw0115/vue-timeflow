@@ -1,4 +1,4 @@
-// 플래너 회고 목록과 회고·캔버스의 계정 격리, 다른 기기에서 먼저 만든 기록과의 충돌을 실제 SQL 저장으로 검증한다.
+// 플래너 회고 목록과 회고·캔버스의 계정 격리, 회고·캔버스·이력서·자기소개서에서 다른 기기가 먼저 만든 기록과의 충돌을 실제 SQL 저장으로 검증한다.
 package kr.timebar.diary.records;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -62,6 +62,19 @@ class PlannerReviewCanvasTest {
         mvc.perform(get("/api/planner/canvas")).andExpect(jsonPath("$.data.cards[0].title").value("다른 기기")).andExpect(jsonPath("$.data.version").value(1));
         authenticate(UlidGenerator.newUlid());
         mvc.perform(get("/api/planner/canvas")).andExpect(jsonPath("$.data.version").value(0)).andExpect(jsonPath("$.data.cards.length()").value(0));
+    }
+
+    /** 이력서·자기소개서도 이미 있는 문서를 version 없이 저장하면 형식 오류(400)가 아니라 충돌(409)이다(IMP-046 (1)). */
+    @Test void savingACareerDocumentAnotherDeviceAlreadyMadeIsAConflict() throws Exception {
+        for (var doc : Map.of("/api/work/resume", "name", "/api/work/cover-letter", "title").entrySet()) {
+            String path = doc.getKey(), field = doc.getValue();
+            save(path, Map.of(field, "다른 기기")).andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(1));
+            save(path, Map.of(field, "이 기기")).andExpect(status().isConflict());
+            save(path, Map.of(field, "이 기기", "version", 9)).andExpect(status().isConflict());
+            save(path, Map.of(field, "이 기기", "version", "1")).andExpect(status().isBadRequest());
+            mvc.perform(get(path)).andExpect(jsonPath("$.data." + field).value("다른 기기"));
+            save(path, Map.of(field, "고친 값", "version", 1)).andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(2));
+        }
     }
 
     /** frontend/src/store/canvas.js의 accountShape가 보내는 모든 필드를 채운 보드다. */

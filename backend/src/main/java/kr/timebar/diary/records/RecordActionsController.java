@@ -114,7 +114,7 @@ public class RecordActionsController {
     public ApiResponse<?> saveCoverLetter(@RequestBody Map<String,Object> body) {
         var data = FeatureInput.validate(FeatureType.COVER_LETTER, body);
         if (store.optional(CurrentUser.id(), FeatureType.COVER_LETTER, "default").isEmpty()) return ApiResponse.ok(store.create(CurrentUser.id(), FeatureType.COVER_LETTER, "default", data));
-        return ApiResponse.ok(store.replace(CurrentUser.id(), FeatureType.COVER_LETTER, "default", FeatureInput.version(body), data));
+        return ApiResponse.ok(store.replace(CurrentUser.id(), FeatureType.COVER_LETTER, "default", FeatureInput.existingVersion(body), data));
     }
     @GetMapping("/work/resume")
     public ApiResponse<?> resume() { return ApiResponse.ok(store.optional(CurrentUser.id(), FeatureType.RESUME, "default").orElse(Map.of("version", 0))); }
@@ -122,6 +122,6 @@ public class RecordActionsController {
     public ApiResponse<?> saveResume(@RequestBody Map<String,Object> body) {
         var data = FeatureInput.validate(FeatureType.RESUME, body);
         if (store.optional(CurrentUser.id(), FeatureType.RESUME, "default").isEmpty()) return ApiResponse.ok(store.create(CurrentUser.id(), FeatureType.RESUME, "default", data));
-        return ApiResponse.ok(store.replace(CurrentUser.id(), FeatureType.RESUME, "default", FeatureInput.version(body), data));
+        return ApiResponse.ok(store.replace(CurrentUser.id(), FeatureType.RESUME, "default", FeatureInput.existingVersion(body), data));
     }
 }
