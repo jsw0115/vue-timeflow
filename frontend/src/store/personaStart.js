@@ -6,7 +6,7 @@ import { MAX_FAVORITES } from '../features/nav/favorites.mjs'
 import { cleanPersona, composeMenus, personaLayout, personaOf } from '../features/start/personas.mjs'
 import { START_PATH, cleanStart, createStartAccount, startErrorText } from '../features/start/startAccount.mjs'
 import { cleanMenuPaths, keepableMenus, localMenus, navFavorites } from './navFavorites.js'
-import { WIDGET_CATALOG, dashboardState, isTemplateDefault, localLayout, readLayout, templateFor, writeLayout } from './dashboard.js'
+import { WIDGET_CATALOG, dashboardState, isTemplateDefault, localLayout, readLayout, withCatalog, writeLayout } from './dashboard.js'
 import { careerGoal, chooseCareerGoal } from './careerGoal.js'
 import { LOCAL_KEYS, MOVED_NOTE, confirmUpload, heldByOther, readLocalJson, removeLocal, startLocal, startUpload, writeLocalJson } from './startLocal.js'
 
@@ -64,11 +64,6 @@ const unsaved = new Set()
 function menusReady() {
   if (navFavorites.ready) return Promise.resolve()
   return new Promise((resolve) => { const stop = watch(() => navFavorites.ready, (ready) => { if (ready) { stop(); resolve() } }) })
-}
-/** 계정에서 온 배치에 없는 새 위젯은 기본 배치 값으로 보충한다(dashboard.js loadLayout과 같은 규칙). */
-function withCatalog(layout) {
-  const known = layout.filter((w) => WIDGET_CATALOG[w.id])
-  return [...known, ...templateFor().filter((d) => !known.some((w) => w.id === d.id))]
 }
 
 /** 화면 값을 바꾸고, 그 변경을 감시하는 쪽이 다 볼 때까지 자동 저장을 막는다. */

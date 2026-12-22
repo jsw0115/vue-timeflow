@@ -37,7 +37,7 @@ test('저장된 배치가 지운 위젯만 가졌으면 기본 배치로 시작�
   assert.deepEqual(m.dashboardState.layout, m.templateFor())
   for (const id of REMOVED) { assert.equal(m.WIDGET_CATALOG[id], undefined, id); assert.ok(!m.DEFAULT_LAYOUT.some((w) => w.id === id), id) }
   // 남긴 위젯은 실제 저장소를 읽는다(커리어·루틴·할 일·일정·연속 기록)
-  assert.deepEqual(Object.keys(m.WIDGET_CATALOG).sort(), ['career', 'events', 'eventsCount', 'routine', 'routineRate', 'streak', 'tasksProgress'])
+  assert.deepEqual(Object.keys(m.WIDGET_CATALOG).sort(), ['career', 'events', 'eventsCount', 'planActual', 'routine', 'routineRate', 'streak', 'tasksProgress'])
 })
 
 test('지금 위치(nowMinutes): 그 날짜의 하루 범위 안일 때만 그 날 0시부터 분, 다른 날은 null', async () => {
@@ -149,7 +149,7 @@ test('오늘 화면: 기록을 못 읽으면 명시한 제목·본문의 오류 
   // 이 화면은 쓰던 내용을 보관하지 않으므로 TbStateView 기본 본문("…그대로 있어요")을 쓰지 않는다
   assert.doesNotMatch(v, /그대로 있어요/)
   assert.match(v, /const recordsUnknown = computed\(\(\) => !!session\.userId && !recordLoaded\.value\)/)
-  assert.match(v, /<DayTimeline [^>]*:loading="recordsUnknown"/)
+  assert.match(v, /<DayTimeline [^>]*:loading="timelineUnknown"/)
   // 기록 버튼 옆 오류는 읽은 뒤의 시작·종료 실패만(못 읽은 오류는 위 상태 보기 하나가 말한다)
   assert.match(v, /<p v-if="recordError && session\.userId && recordLoaded" id="today-record-error"/)
   assert.match(v, /recordingShell\?\.started\(result\)/)

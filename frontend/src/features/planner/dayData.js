@@ -14,6 +14,35 @@ const rescheduleClient = createRescheduleClient(apiRequest)
 /** 일정 회차의 시작·끝(이 브라우저 시간대 밀리초) */
 export const eventSpan = (event) => ({ start: +new Date(event.startDate + 'T' + event.startTime + ':00'), end: +new Date(event.endDate + 'T' + event.endTime + ':00') })
 
+/** 끝낸 기록에서 일시정지를 뺀 구간들. 서버 ExecutionRate와 같은 규칙이다 */
+function activeSpans(record) {
+  const end = Date.parse(record.endedAt), spans = []
+  let cursor = Date.parse(record.startedAt)
+  for (const pause of [...(record.pauses ?? [])].sort((a, b) => Date.parse(a.from) - Date.parse(b.from))) {
+    spans.push({ start: cursor, end: Date.parse(pause.from) })
+    cursor = Math.max(cursor, pause.to ? Date.parse(pause.to) : end)
+  }
+  return [...spans, { start: cursor, end }]
+}
+/** 하루 범위 안의 분. 겹치는 시간은 한 번만 센다 */
+function minutesIn(day, spans) {
+  let total = 0, counted = day.start
+  for (const span of [...spans].sort((a, b) => a.start - b.start)) {
+    const start = Math.max(span.start, counted), end = Math.min(span.end, day.end)
+    if (end > start) { total += end - start; counted = end }
+  }
+  return Math.floor(total / 60000)
+}
+/** 타임라인과 같은 자료로 그 하루의 계획·실제 합계(분)를 낸다. 시연 일정(origin 'demo')은 내 계획이 아니라 세지 않는다(P7) */
+export function dayTotals({ date, events, blocks, records }) {
+  const day = dayRange(date, dayBoundary.state.startHour)
+  const at = (time) => +new Date(date + 'T' + time + ':00')
+  return {
+    plan: minutesIn(day, [...events.filter((event) => event.origin !== 'demo').map(eventSpan), ...blocks.map((block) => ({ start: at(block.startTime), end: at(block.endTime) }))]),
+    actual: minutesIn(day, records.flatMap(activeSpans)),
+  }
+}
+
 /** 화면이 떠 있는 동안 30초마다 바뀌는 지금 시각(밀리초). 타이머는 마운트한 뒤에만 돈다(서버 렌더에서 남지 않는다) */
 export function useNow() {
   const now = ref(Date.now())
@@ -47,12 +76,19 @@ export function useDayData(date) {
   const records = computed(() => allRecords.value.filter((row) => row.state === 'COMPLETED' && Date.parse(row.startedAt) < day.value.end && Date.parse(row.endedAt) > day.value.start))
   // 플래너 계획 블록(템플릿 적용 등으로 서버에 만든 항목, PR-19 UF-137)
   const blockRows = ref([])
+  // 못 읽은 것을 계획이 없는 것으로 보이지 않게 상태를 따로 알린다: loading·ready·error
+  const blocksStatus = ref('ready')
+  let asks = 0
   async function reloadBlocks() {
-    if (!session.userId) { blockRows.value = []; return }
-    const asked = date.value
-    try { const rows = (await rescheduleClient.blocks(asked)) ?? []; if (asked === date.value) blockRows.value = rows } catch { if (asked === date.value) blockRows.value = [] }
+    const asked = ++asks
+    if (!session.userId) { blockRows.value = []; blocksStatus.value = 'ready'; return }
+    blocksStatus.value = 'loading'
+    let rows = [], status = 'ready'
+    try { rows = (await rescheduleClient.blocks(date.value)) ?? [] } catch { status = 'error' }
+    // 날짜나 계정이 바뀐 뒤 늦게 온 응답은 버린다
+    if (asked === asks) { blockRows.value = rows; blocksStatus.value = status }
   }
   watch(() => [date.value, session.userId], reloadBlocks, { immediate: true })
   const blocks = computed(() => timedBlocks(blockRows.value, date.value))
-  return { blocks, records, events, reloadBlocks }
+  return { blocks, blocksStatus, records, events, reloadBlocks }
 }

@@ -22,7 +22,9 @@ test('유형의 메뉴·위젯·커리어 목표는 모두 실제로 있고 내 
     // 유형 메뉴는 준비 중·연결 전 화면을 넣지 않는다(DEC-56)
     for (const path of p.menus) assert.ok(!MENU_STATUS[path], path)
     for (const id of p.widgets) assert.ok(WIDGET_CATALOG[id], id)
-    assert.ok(p.widgets.length >= 3 && p.widgets.length <= 4, p.id)
+    // '계획 대비 실제'는 모든 유형에 켠다(설계 18 3절)
+    assert.ok(p.widgets.includes('planActual'), p.id)
+    assert.ok(p.widgets.length >= 4 && p.widgets.length <= 5, p.id)
     // 유형 메뉴 8개에 사용자가 둘을 더할 수 있다
     assert.ok(COMMON_MENUS.length + p.menus.length <= MAX_FAVORITES - 2, p.id)
     assert.ok(p.goal === null || goals.includes(p.goal), p.id)
@@ -69,7 +71,7 @@ test('유형을 적용하면 커리어 목표·내 메뉴·홈이 바뀌고, 되
   assert.equal(personaStart.persona, 'job-changer')
   assert.equal(careerGoal.goal, 'job-changer')
   assert.deepEqual(navFavorites.paths, plan.menus)
-  assert.deepEqual(readLayout().filter((w) => w.visible).map((w) => w.id), ['career', 'events', 'tasksProgress'])
+  assert.deepEqual(readLayout().filter((w) => w.visible).map((w) => w.id), ['career', 'events', 'tasksProgress', 'planActual'])
   assert.match(personaStart.message, /이 브라우저에 저장했어요/)
   assert.ok(personaStart.undo)
 

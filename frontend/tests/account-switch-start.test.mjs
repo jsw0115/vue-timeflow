@@ -77,7 +77,7 @@ async function openApp({ as } = {}) {
     screen: () => ({ persona: start.personaStart.persona, expandAll: start.personaStart.expandAll, menu: [...nav.navFavorites.paths], on: home.readLayout().filter((w) => w.visible).map((w) => w.id), goal: careerGoal.goal }),
   }
 }
-const EMPTY = { persona: null, expandAll: false, menu: [], on: ['events', 'career', 'routine', 'tasksProgress', 'routineRate'], goal: null }
+const EMPTY = { persona: null, expandAll: false, menu: [], on: ['events', 'planActual', 'career', 'routine', 'tasksProgress', 'routineRate'], goal: null }
 const SCREEN_A = { persona: 'job-seeker', expandAll: true, menu: ['/money', '/diary'], on: ['streak'], goal: 'job-seeker' }
 const sentBy = (who) => sent.filter((entry) => entry.who === who)
 const onDisk = () => LOCAL.filter((key) => disk.has(key))
@@ -788,4 +788,16 @@ test('예전 버전의 값이 있는 브라우저에서는 로그인하면 지�
   for (const file of files) assert.ok(!(await draw(file)).includes(NOTE), file)
   const { EN } = await import('../src/features/i18n/dictionary.mjs')
   assert.ok(EN[NOTE])
+})
+
+test('새 위젯은 배치를 저장한 계정에 꺼진 채 보이고 저장 요청이 나가지 않으며, 유형을 새로 적용하면 켜서 저장한다', async () => {
+  giveA()
+  const app = await openApp()
+  await app.login('a')
+  assert.equal(app.readLayout().find((w) => w.id === 'planActual').visible, false)
+  await sleep(850)
+  assert.deepEqual(sent, [])
+  assert.equal(await app.applyPersona('job-seeker'), true)
+  assert.ok(app.screen().on.includes('planActual'))
+  assert.equal(rows.get('a' + DASHBOARD).value.layout.find((w) => w.id === 'planActual').visible, true)
 })
