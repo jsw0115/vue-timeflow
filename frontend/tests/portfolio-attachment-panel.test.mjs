@@ -189,7 +189,7 @@ test('누르는 곳은 모두 44px(--input-height)이고 좁은 폭에서 줄바
 
 test('항목 수정 창의 근거 아래·저장 오류 위에 패널을 두고, 항목 줄에 첨부 건수를 보인다', () => {
   assert.match(view, /import PortfolioAttachmentPanel from '\.\.\/\.\.\/components\/PortfolioAttachmentPanel\.vue'/)
-  const editor = view.slice(view.indexOf('<Modal v-if="portfolioEditor"'))
+  const editor = view.slice(view.indexOf('<TbModal v-if="portfolioEditor"'))
   const at = (needle) => editor.indexOf(needle)
   assert.ok(at('</fieldset>') > 0 && at('<PortfolioAttachmentPanel v-if="onServer" :item-id="portfolioEditor.base?.id ?? \'\'" />') > at('</fieldset>'))
   assert.ok(at('<PortfolioAttachmentPanel') < at('portfolioSaving.state.fieldMessage'))

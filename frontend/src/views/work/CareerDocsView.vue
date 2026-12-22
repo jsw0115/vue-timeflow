@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import Modal from '../../components/Modal.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import { bundleStore, careerStore, coverLetterStore, portfolioAttachmentStore, portfolioStore, resumeStore } from '../../store/career'
@@ -122,7 +122,13 @@ const projectSaving = createSaveState({ fields: { title: ['title', '제목'], ro
 const projectConflict = ref(null)
 const projectDetailError = computed(() => (projectEditor.value ? careerDetailError(projectEditor.value.draft) : ''))
 const projectCanSave = computed(() => !!projectEditor.value?.draft.title.trim() && !!projectEditor.value?.draft.role.trim() && !projectDetailError.value)
+const projectLocked = computed(() => projectSaving.state.status === 'saving')
+const projectPristine = ref('')
+const projectSnapshot = () => JSON.stringify(projectEditor.value.draft)
+let projectFocus = () => {}
 function openProject(p = null) {
+  // 최신 내용 쓰기로 다시 부를 때는 처음 연 버튼의 자리를 지킨다
+  if (!projectEditor.value) projectFocus = listFocus('.career-project-open', '.career-project-add')
   projectSaving.reset()
   projectConflict.value = null
   projectEditor.value = {
@@ -132,17 +138,23 @@ function openProject(p = null) {
       employmentType: p?.employmentType ?? '', department: p?.department ?? '', startDate: p?.startDate ?? '', endDate: p?.endDate ?? '', employmentStatus: p?.employmentStatus ?? '', duties: p?.duties ?? '',
     },
   }
+  projectPristine.value = projectSnapshot()
+}
+function closeProject() {
+  if (projectLocked.value) return
+  projectEditor.value = null
+  projectFocus()
 }
 async function saveProject() {
   const { base, draft } = projectEditor.value
-  if (!projectCanSave.value) return
+  if (!projectCanSave.value || projectLocked.value) return
   const values = {
     title: draft.title.trim(), period: draft.period, role: draft.role.trim(), company: draft.company, stack: draft.stack, achievements: achievementsFromText(draft.achievementsText),
     employmentType: draft.employmentType, department: draft.department, startDate: draft.startDate, endDate: draft.employmentStatus === 'current' ? '' : draft.endDate, employmentStatus: draft.employmentStatus, duties: draft.duties,
   }
   projectConflict.value = null
   const result = await projectSaving.run(() => (base ? careerStore.update(base, values) : careerStore.create(values)))
-  if (result.ok) { projectEditor.value = null; return }
+  if (result.ok) { projectEditor.value = null; projectFocus(); return }
   if (result.error.kind === 'conflict') projectConflict.value = { latest: { ...(result.error.latest ?? base) } }
 }
 const projectCompareRows = computed(() => {
@@ -257,22 +269,34 @@ const portfolioCanSave = computed(() => {
   const draft = portfolioEditor.value?.draft
   return !!draft?.title.trim() && !portfolioLinks.value.invalid.length && portfolioLinks.value.links.length <= MAX_LINKS && draft.activityIds.length <= MAX_ACTIVITIES
 })
+const portfolioLocked = computed(() => portfolioSaving.state.status === 'saving')
+const portfolioPristine = ref('')
+// 근거는 켠 순서가 달라도 같은 값이다
+const portfolioSnapshot = () => JSON.stringify({ ...portfolioEditor.value.draft, activityIds: [...portfolioEditor.value.draft.activityIds].sort() })
+let portfolioFocus = () => {}
 function openPortfolio(p = null) {
+  if (!portfolioEditor.value) portfolioFocus = listFocus('.portfolio-open', '.portfolio-add')
   portfolioSaving.reset()
   portfolioConflict.value = null
   portfolioEditor.value = { base: p ? { ...p } : null, draft: portfolioDraft(p, PORTFOLIO_KINDS[0]) }
+  portfolioPristine.value = portfolioSnapshot()
+}
+function closePortfolio() {
+  if (portfolioLocked.value) return
+  portfolioEditor.value = null
+  portfolioFocus()
 }
 function toggleEvidence(id) {
   const ids = portfolioEditor.value.draft.activityIds
   portfolioEditor.value.draft.activityIds = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
 }
 async function savePortfolio() {
-  if (!portfolioCanSave.value) return
+  if (!portfolioCanSave.value || portfolioLocked.value) return
   const { base, draft } = portfolioEditor.value
   const values = portfolioValues(draft)
   portfolioConflict.value = null
   const result = await portfolioSaving.run(() => (base ? portfolioStore.update(base, values) : portfolioStore.create(values)))
-  if (result.ok) { portfolioEditor.value = null; return }
+  if (result.ok) { portfolioEditor.value = null; portfolioFocus(); return }
   if (result.error.kind === 'conflict') portfolioConflict.value = { latest: { ...(result.error.latest ?? base) } }
 }
 const portfolioCompareRows = computed(() => {
@@ -446,7 +470,7 @@ function onVisibilityChange(v) {
     <p v-if="onServer && careerStore.state.loading && !careerStore.state.loaded" class="input-field-help" role="status">{{ tr('경력을 불러오는 중이에요.') }}</p>
     <div v-else-if="onServer && careerStore.state.error && !careerStore.state.loaded" class="empty-state" role="status"><p>{{ tr('경력을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="careerStore.reload()">{{ tr('다시 시도') }}</button></div>
     <div v-else-if="onServer && !projects.length" class="empty-state" role="status"><p>{{ tr('아직 남긴 경력 프로젝트가 없어요. 프로젝트를 추가해 보세요.') }}</p></div>
-    <button v-if="onServer" type="button" class="button-secondary" style="margin-bottom: 12px" @click="openProject()">{{ tr('프로젝트 추가') }}</button>
+    <button v-if="onServer" type="button" class="button-secondary career-project-add career-project-open" style="margin-bottom: 12px" @click="openProject()">{{ tr('프로젝트 추가') }}</button>
     <div v-if="periodNotes.overlaps.length || periodNotes.gaps.length" class="career-period-notes" role="note">
       <p class="section-label">{{ tr('기간 확인') }}</p>
       <ul>
@@ -464,7 +488,7 @@ function onVisibilityChange(v) {
         <span style="display: flex; flex-wrap: wrap; gap: 6px">
           <button class="review" style="margin: 0" @click="generateStatement(p)">{{ tr('문장 만들기') }}</button>
           <template v-if="onServer">
-            <button class="review" style="margin: 0" @click="openProject(p)">{{ tr('수정') }}</button>
+            <button class="review career-project-open" style="margin: 0" @click="openProject(p)">{{ tr('수정') }}</button>
             <button class="review" style="margin: 0" @click="removeProject(p)">{{ tr('삭제') }}</button>
           </template>
         </span>
@@ -549,7 +573,7 @@ function onVisibilityChange(v) {
       </div>
       <p class="form-note">{{ tr('링크 공개를 켜도, 아래에서 직접 고른 항목만 열립니다. 지금 공개중인 항목 {n}개.', { n: sharedCount }) }}</p>
     </section>
-    <button v-if="onServer" type="button" class="button-secondary" style="margin-bottom: 12px" @click="openPortfolio()">{{ tr('항목 추가') }}</button>
+    <button v-if="onServer" type="button" class="button-secondary portfolio-add portfolio-open" style="margin-bottom: 12px" @click="openPortfolio()">{{ tr('항목 추가') }}</button>
     <div v-if="onServer && portfolioStore.state.loaded && !portfolio.length" class="empty-state" role="status"><p>{{ tr('아직 포트폴리오 항목이 없어요. 항목을 추가해 보세요.') }}</p></div>
 
     <section class="card list">
@@ -558,7 +582,7 @@ function onVisibilityChange(v) {
         <span class="portfolio-title">{{ p.title }}<small v-if="onServer && (p.activityIds?.length || p.experienceId)" class="portfolio-evidence">{{ tr('근거 {n}건', { n: evidence(p).activities.length + (p.experienceId ? 1 : 0) }) }}<template v-if="evidence(p).activities.some((a) => a.broken) || evidence(p).experience?.broken">{{ ' ' + tr('· 지워진 근거 있음') }}</template></small><small v-if="onServer && attachmentCountText(portfolioAttachmentStore.countsFor(p.id), tr)" class="portfolio-evidence">{{ attachmentCountText(portfolioAttachmentStore.countsFor(p.id), tr) }}</small></span>
         <span class="tag">{{ kindText(p.kind) }}</span>
         <span class="figure">{{ p.updated }}</span>
-        <span v-if="onServer" style="display: flex; align-items: center; gap: 6px"><button class="review" style="margin: 0" :aria-label="tr('{name} 수정', { name: p.title })" @click="openPortfolio(p)">{{ tr('수정') }}</button><button class="review" style="margin: 0" :aria-label="tr('{name} 삭제', { name: p.title })" @click="removePortfolio(p)">{{ tr('삭제') }}</button></span>
+        <span v-if="onServer" style="display: flex; align-items: center; gap: 6px"><button class="review portfolio-open" style="margin: 0" :aria-label="tr('{name} 수정', { name: p.title })" @click="openPortfolio(p)">{{ tr('수정') }}</button><button class="review" style="margin: 0" :aria-label="tr('{name} 삭제', { name: p.title })" @click="removePortfolio(p)">{{ tr('삭제') }}</button></span>
         <span v-else>
           <button
             type="button"
@@ -622,50 +646,50 @@ function onVisibilityChange(v) {
       <TbButton variant="primary" @click="generating = null">{{ tr('닫기') }}</TbButton>
     </template>
   </TbModal>
-  <Modal v-if="projectEditor" :title="projectEditor.base ? tr('경력 프로젝트 수정') : tr('경력 프로젝트 추가')" @close="projectEditor = null">
-    <label>{{ tr('프로젝트') }}<input v-model="projectEditor.draft.title" maxlength="200" /></label>
+  <TbModal v-if="projectEditor" :title="projectEditor.base ? tr('경력 프로젝트 수정') : tr('경력 프로젝트 추가')" :locked="projectLocked" :dirty="!projectLocked && projectSnapshot() !== projectPristine" @close="closeProject">
+    <label class="input-field">{{ tr('프로젝트') }}<input v-model="projectEditor.draft.title" maxlength="200" /></label>
     <div class="career-detail-grid">
-      <label>{{ tr('회사') }}<input v-model="projectEditor.draft.company" maxlength="200" /></label>
-      <label>{{ tr('부서') }}<input v-model="projectEditor.draft.department" maxlength="200" /></label>
-      <label>{{ tr('역할') }}<input v-model="projectEditor.draft.role" maxlength="200" /></label>
-      <label>{{ tr('고용 형태') }}<select v-model="projectEditor.draft.employmentType"><option value="">{{ tr('선택 안 함') }}</option><option v-for="item in EMPLOYMENT_TYPES" :key="item.value" :value="item.value">{{ tr(item.label) }}</option></select></label>
+      <label class="input-field">{{ tr('회사') }}<input v-model="projectEditor.draft.company" maxlength="200" /></label>
+      <label class="input-field">{{ tr('부서') }}<input v-model="projectEditor.draft.department" maxlength="200" /></label>
+      <label class="input-field">{{ tr('역할') }}<input v-model="projectEditor.draft.role" maxlength="200" /></label>
+      <label class="input-field">{{ tr('고용 형태') }}<select v-model="projectEditor.draft.employmentType"><option value="">{{ tr('선택 안 함') }}</option><option v-for="item in EMPLOYMENT_TYPES" :key="item.value" :value="item.value">{{ tr(item.label) }}</option></select></label>
     </div>
     <div class="career-detail-grid career-period-grid">
-      <label>{{ tr('재직 상태') }}<select v-model="projectEditor.draft.employmentStatus"><option value="">{{ tr('선택 안 함') }}</option><option v-for="item in EMPLOYMENT_STATUSES" :key="item.value" :value="item.value">{{ tr(item.label) }}</option></select></label>
-      <label>{{ tr('시작일') }}<input v-model="projectEditor.draft.startDate" type="date" /></label>
-      <label>{{ tr('종료일') }}<input v-model="projectEditor.draft.endDate" type="date" :min="projectEditor.draft.startDate || undefined" :disabled="projectEditor.draft.employmentStatus === 'current'" :aria-describedby="projectEditor.draft.employmentStatus === 'current' ? 'career-end-help' : undefined" /></label>
+      <label class="input-field">{{ tr('재직 상태') }}<select v-model="projectEditor.draft.employmentStatus"><option value="">{{ tr('선택 안 함') }}</option><option v-for="item in EMPLOYMENT_STATUSES" :key="item.value" :value="item.value">{{ tr(item.label) }}</option></select></label>
+      <label class="input-field">{{ tr('시작일') }}<input v-model="projectEditor.draft.startDate" type="date" /></label>
+      <label class="input-field">{{ tr('종료일') }}<input v-model="projectEditor.draft.endDate" type="date" :min="projectEditor.draft.startDate || undefined" :disabled="projectEditor.draft.employmentStatus === 'current'" :aria-describedby="projectEditor.draft.employmentStatus === 'current' ? 'career-end-help' : undefined" /></label>
     </div>
     <p v-if="projectEditor.draft.employmentStatus === 'current'" id="career-end-help" class="input-field-help">{{ tr('재직 중이면 종료일 없이 저장해요.') }}</p>
     <p v-if="!projectEditor.draft.startDate && projectEditor.draft.period" class="input-field-help">{{ tr('예전에 적은 기간: {period}. 시작일을 넣으면 날짜 기준으로 바뀌어요.', { period: projectEditor.draft.period }) }}</p>
     <p v-if="projectDetailError" class="input-field-help" data-state="error" role="alert">{{ tr(projectDetailError) }}</p>
-    <label>{{ tr('담당 업무') }}<textarea v-model="projectEditor.draft.duties" rows="3" maxlength="20000"></textarea></label>
-    <label>{{ tr('기술') }}<input v-model="projectEditor.draft.stack" maxlength="200" /></label>
-    <label>{{ tr('성과 (한 줄에 하나)') }}<textarea v-model="projectEditor.draft.achievementsText" rows="5"></textarea></label>
+    <label class="input-field">{{ tr('담당 업무') }}<textarea v-model="projectEditor.draft.duties" rows="3" maxlength="20000"></textarea></label>
+    <label class="input-field">{{ tr('기술') }}<input v-model="projectEditor.draft.stack" maxlength="200" /></label>
+    <label class="input-field">{{ tr('성과 (한 줄에 하나)') }}<textarea v-model="projectEditor.draft.achievementsText" rows="5"></textarea></label>
     <p v-if="!projectEditor.draft.title.trim() || !projectEditor.draft.role.trim()" class="form-note">{{ tr('프로젝트와 역할을 입력해주세요.') }}</p>
     <p v-if="projectSaving.state.fieldMessage" class="input-field-help" data-state="error" role="alert">{{ tr(projectSaving.state.fieldMessage) }}</p>
     <ConflictCompare v-if="projectConflict" :rows="projectCompareRows" :busy="projectSaving.state.status === 'saving'" @keep-mine="keepMyProject" @use-latest="useLatestProject" />
     <SaveStatus :state="projectSaving.state" mode="server" @retry="saveProject" />
     <template #footer>
-      <button type="button" class="modal-secondary" @click="projectEditor = null">{{ tr('취소') }}</button>
-      <button class="primary" :disabled="!projectCanSave || !!projectConflict" :aria-busy="projectSaving.state.status === 'saving' ? 'true' : undefined" @click="saveProject">{{ projectSaving.state.status === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</button>
+      <TbButton variant="secondary" :disabled="projectLocked" @click="closeProject">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!projectCanSave || !!projectConflict" :loading="projectLocked" @click="saveProject">{{ projectLocked ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
     </template>
-  </Modal>
-  <Modal v-if="portfolioEditor" :title="portfolioEditor.base ? tr('포트폴리오 항목 수정') : tr('포트폴리오 항목 추가')" wide @close="portfolioEditor = null">
+  </TbModal>
+  <TbModal v-if="portfolioEditor" :title="portfolioEditor.base ? tr('포트폴리오 항목 수정') : tr('포트폴리오 항목 추가')" :locked="portfolioLocked" :dirty="!portfolioLocked && portfolioSnapshot() !== portfolioPristine" @close="closePortfolio">
     <div class="career-detail-grid">
-      <label>{{ tr('항목') }}<input v-model="portfolioEditor.draft.title" maxlength="200" /></label>
-      <label>{{ tr('종류') }}<select v-model="portfolioEditor.draft.kind"><option v-for="kind in PORTFOLIO_KINDS" :key="kind" :value="kind">{{ tr(kind) }}</option></select></label>
+      <label class="input-field">{{ tr('항목') }}<input v-model="portfolioEditor.draft.title" maxlength="200" /></label>
+      <label class="input-field">{{ tr('종류') }}<select v-model="portfolioEditor.draft.kind"><option v-for="kind in PORTFOLIO_KINDS" :key="kind" :value="kind">{{ tr(kind) }}</option></select></label>
     </div>
     <p class="input-field-help portfolio-public-note">{{ tr('공개 링크를 열면 아래 칸과 결과물 링크가 그대로 보여요. 회사 기밀·개인정보·비공개 저장소 내용은 적지 마세요. 근거 연결은 공개 화면에 나가지 않아요.') }}</p>
     <template v-for="sec in PORTFOLIO_SECTIONS" :key="sec.key">
-      <label v-if="sec.long">{{ tr(sec.label) }}<textarea v-model="portfolioEditor.draft[sec.key]" rows="3" maxlength="20000"></textarea></label>
-      <label v-else>{{ tr(sec.label) }}<input v-model="portfolioEditor.draft[sec.key]" maxlength="200" /></label>
+      <label class="input-field" v-if="sec.long">{{ tr(sec.label) }}<textarea v-model="portfolioEditor.draft[sec.key]" rows="3" maxlength="20000"></textarea></label>
+      <label class="input-field" v-else>{{ tr(sec.label) }}<input v-model="portfolioEditor.draft[sec.key]" maxlength="200" /></label>
     </template>
-    <label>{{ tr('결과물 링크(한 줄에 하나, 최대 {n}개)', { n: MAX_LINKS }) }}<textarea v-model="portfolioEditor.draft.linksText" rows="2" placeholder="https://" :aria-invalid="portfolioLinks.invalid.length ? 'true' : undefined" aria-describedby="portfolio-links-help"></textarea></label>
+    <label class="input-field">{{ tr('결과물 링크(한 줄에 하나, 최대 {n}개)', { n: MAX_LINKS }) }}<textarea v-model="portfolioEditor.draft.linksText" rows="2" placeholder="https://" :aria-invalid="portfolioLinks.invalid.length ? 'true' : undefined" aria-describedby="portfolio-links-help"></textarea></label>
     <p id="portfolio-links-help" class="input-field-help" :data-state="portfolioLinks.invalid.length || portfolioLinks.links.length > MAX_LINKS ? 'error' : undefined">{{ portfolioLinks.invalid.length ? tr('http 또는 https 주소만 넣을 수 있어요: {links}', { links: portfolioLinks.invalid.join(', ') }) : portfolioLinks.links.length > MAX_LINKS ? tr('결과물 링크는 {n}개까지예요.', { n: MAX_LINKS }) : tr('시연 주소나 결과물 문서 주소를 넣어요.') }}</p>
     <fieldset class="portfolio-evidence-pick">
       <legend>{{ tr('근거') }} <span class="figure">{{ portfolioEditor.draft.activityIds.length }}/{{ MAX_ACTIVITIES }}</span></legend>
       <p class="input-field-help">{{ tr('이 항목의 근거가 되는 경력과 커리어 활동을 골라요. 나만 보고, 지워진 근거는 저장할 때 빠져요.') }}</p>
-      <label>{{ tr('연결할 경력') }}<select v-model="portfolioEditor.draft.experienceId"><option value="">{{ tr('연결 안 함') }}</option><option v-for="c in careerStore.list.value" :key="c.id" :value="c.id">{{ c.title }}</option></select></label>
+      <label class="input-field">{{ tr('연결할 경력') }}<select v-model="portfolioEditor.draft.experienceId"><option value="">{{ tr('연결 안 함') }}</option><option v-for="c in careerStore.list.value" :key="c.id" :value="c.id">{{ c.title }}</option></select></label>
       <p v-if="!activities.length" class="input-field-help">{{ tr('커리어 활동이 아직 없어요. 활동 타임라인에서 먼저 남겨 주세요.') }}</p>
       <div v-else class="portfolio-activity-list">
         <label v-for="a in activities" :key="a.id" class="menu-check"><input type="checkbox" :checked="portfolioEditor.draft.activityIds.includes(a.id)" :disabled="!portfolioEditor.draft.activityIds.includes(a.id) && portfolioEditor.draft.activityIds.length >= MAX_ACTIVITIES" @change="toggleEvidence(a.id)" />{{ a.date }} {{ a.title }}</label>
@@ -677,10 +701,10 @@ function onVisibilityChange(v) {
     <ConflictCompare v-if="portfolioConflict" :rows="portfolioCompareRows" :busy="portfolioSaving.state.status === 'saving'" @keep-mine="keepMyPortfolio" @use-latest="useLatestPortfolio" />
     <SaveStatus :state="portfolioSaving.state" mode="server" @retry="savePortfolio" />
     <template #footer>
-      <button type="button" class="modal-secondary" @click="portfolioEditor = null">{{ tr('취소') }}</button>
-      <button class="primary" :disabled="!portfolioCanSave || !!portfolioConflict" :aria-busy="portfolioSaving.state.status === 'saving' ? 'true' : undefined" @click="savePortfolio">{{ portfolioSaving.state.status === 'saving' ? tr('저장하는 중') : portfolioEditor.base ? tr('저장하기') : tr('항목 추가') }}</button>
+      <TbButton variant="secondary" :disabled="portfolioLocked" @click="closePortfolio">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!portfolioCanSave || !!portfolioConflict" :loading="portfolioLocked" @click="savePortfolio">{{ portfolioLocked ? tr('저장하는 중') : portfolioEditor.base ? tr('저장하기') : tr('항목 추가') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style>
@@ -710,10 +734,7 @@ function onVisibilityChange(v) {
 .portfolio-activity-list .menu-check { display: flex; align-items: center; gap: var(--space-sm); margin: 0; min-height: var(--input-height); font-weight: 400; overflow-wrap: anywhere; }
 .portfolio-activity-list .menu-check input { width: auto; margin: 0; }
 /* 공용 편집 창의 닫기(40px)·글 입력(41px)·버튼(42px)을 이 창(.portfolio-evidence-pick)에서만 44px로 받친다. 켜기 스위치·체크박스·숨은 파일 칸은 그대로 둔다 */
-.app-dialog:has(.portfolio-evidence-pick) :is(button:not(.toggle), input:not([type='checkbox'], [type='file']), select) { min-height: var(--input-height); }
-.app-dialog:has(.portfolio-evidence-pick) .modal-head button { min-width: var(--input-height); }
 /* 경력 편집 창의 상세 입력. 좁은 화면에서는 한 열로 내린다. 전역 규칙의 첫 label 여백 0을 칸마다 같게 맞춘다 */
-.career-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); column-gap: var(--space-md); }
+.career-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-lg) var(--space-md); margin-top: var(--space-lg); }
 .career-period-grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
-.modal-card .career-detail-grid > label, .modal-card .career-detail-grid > label:first-child { margin-top: var(--space-lg); }
 </style>

@@ -1,7 +1,9 @@
 <script setup>
 // 취업·이직 지원 관리(docs/design 03 MN-133·04 FD-88 후보·11 §4.5). 공고·지원 단계·마감·면접을 단계별 보드와 목록으로 본다.
 import { computed, ref } from 'vue'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import PageActions from '../../components/PageActions.vue'
@@ -52,22 +54,34 @@ const editor = ref(null)
 const saving = createSaveState({ fields: { title: ['title', '포지션'], company: ['company', '회사'], postingUrl: ['postingUrl', '공고 주소'], deadline: ['deadline', '지원 마감'] } })
 const conflict = ref(null)
 const FIELDS = ['title', 'company', 'status', 'postingUrl', 'employmentType', 'workType', 'salaryRange', 'deadline', 'appliedDate', 'interviewDate', 'body']
+const locked = computed(() => saving.state.status === 'saving')
+const pristine = ref('')
+const snapshot = () => JSON.stringify(editor.value.draft)
+let editorFocus = () => {}
 function open(item = null) {
+  // 최신 내용 쓰기로 다시 부를 때는 처음 연 버튼의 자리를 지킨다
+  if (!editor.value) editorFocus = listFocus('.apply-add, .apply-edit, .apply-event', '.apply-add')
   saving.reset()
   conflict.value = null
   const draft = Object.fromEntries(FIELDS.map((key) => [key, item?.[key] ?? '']))
   if (!draft.status) draft.status = 'interested'
   editor.value = { base: item ? { ...item } : null, draft }
+  pristine.value = snapshot()
+}
+function closeEditor() {
+  if (locked.value) return
+  editor.value = null
+  editorFocus()
 }
 const urlOk = computed(() => !editor.value?.draft.postingUrl.trim() || isWebUrl(editor.value.draft.postingUrl))
 const canSave = computed(() => Boolean(editor.value?.draft.title.trim() && editor.value.draft.company.trim()) && urlOk.value)
 const values = () => ({ ...editor.value.draft, title: editor.value.draft.title.trim(), company: editor.value.draft.company.trim(), postingUrl: editor.value.draft.postingUrl.trim() })
 async function save() {
-  if (!canSave.value) return
+  if (!canSave.value || locked.value) return
   const { base } = editor.value
   conflict.value = null
   const result = await saving.run(() => (base ? applicationStore.update(base, values()) : applicationStore.create(values())))
-  if (result.ok) { editor.value = null; return }
+  if (result.ok) { editor.value = null; editorFocus(base && `.apply-edit[data-id="${base.id}"]`); return }
   if (result.error.kind === 'conflict') conflict.value = { latest: { ...(result.error.latest ?? base) } }
 }
 const compareRows = computed(() => {
@@ -96,7 +110,7 @@ async function remove(item) {
 </script>
 
 <template>
-  <PageActions><button v-if="signedIn" type="button" class="primary" @click="open()">{{ tr('지원 추가') }}</button></PageActions>
+  <PageActions><button v-if="signedIn" type="button" class="primary apply-add" @click="open()">{{ tr('지원 추가') }}</button></PageActions>
 
   <div v-if="!signedIn" class="empty-state apply-signed-out" role="status">
     <p>{{ tr('로그인하면 관심 공고와 지원 단계, 마감·면접 일정을 계정에 모아 관리할 수 있어요. 로그아웃 상태에서는 지원 기록을 저장하지 않아요.') }}</p>
@@ -116,7 +130,7 @@ async function remove(item) {
     <p v-if="listMessage" class="input-field-help" data-state="error" role="status">{{ listMessage }}</p>
     <p v-if="applicationStore.state.loading && !applicationStore.state.loaded" class="input-field-help" role="status">{{ tr('지원 기록을 불러오는 중이에요.') }}</p>
     <div v-else-if="applicationStore.state.error && !applicationStore.state.loaded" class="empty-state" role="status"><p>{{ tr('지원 기록을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="applicationStore.reload()">{{ tr('다시 시도') }}</button></div>
-    <div v-else-if="!items.length" class="empty-state" role="status"><p>{{ tr('아직 저장한 지원이 없어요. 관심 있는 공고부터 추가해 보세요.') }}</p><button type="button" class="button-secondary" @click="open()">{{ tr('지원 추가') }}</button></div>
+    <div v-else-if="!items.length" class="empty-state" role="status"><p>{{ tr('아직 저장한 지원이 없어요. 관심 있는 공고부터 추가해 보세요.') }}</p><button type="button" class="button-secondary apply-add" @click="open()">{{ tr('지원 추가') }}</button></div>
 
     <div v-else-if="view === 'board'" class="apply-board" role="list" :aria-label="tr('지원 단계별 보드')">
       <section v-for="column in columns" :key="column.id" class="apply-column" role="listitem" :aria-labelledby="'col-' + column.id">
@@ -129,7 +143,7 @@ async function remove(item) {
           <p v-if="applicationStore.isPending(item)" class="input-field-help"><span class="tag">{{ tr('전송 대기') }}</span></p>
           <div class="apply-actions">
             <a v-if="isWebUrl(item.postingUrl)" class="button-text" :href="item.postingUrl" target="_blank" rel="noopener noreferrer" :aria-label="tr('{name} 공고 열기(새 창)', { name: item.company })">{{ tr('공고') }}</a>
-            <button type="button" class="button-text" :aria-label="tr('{name} 수정', { name: item.company + ' ' + item.title })" @click="open(item)">{{ tr('수정') }}</button>
+            <button type="button" class="button-text apply-edit" :data-id="item.id" :aria-label="tr('{name} 수정', { name: item.company + ' ' + item.title })" @click="open(item)">{{ tr('수정') }}</button>
             <button type="button" class="button-text" :aria-label="tr('{name} 삭제', { name: item.company + ' ' + item.title })" @click="remove(item)">{{ tr('삭제') }}</button>
           </div>
         </article>
@@ -173,42 +187,42 @@ async function remove(item) {
         <span class="figure">{{ item.deadline ? item.deadline + ' · ' + due(daysUntil(item.deadline, today)) : '—' }}</span>
         <span class="figure">{{ item.interviewDate || '—' }}</span>
         <span class="apply-actions">
-          <button type="button" class="button-text" :aria-label="tr('{name} 수정', { name: item.company + ' ' + item.title })" @click="open(item)">{{ tr('수정') }}</button>
+          <button type="button" class="button-text apply-edit" :data-id="item.id" :aria-label="tr('{name} 수정', { name: item.company + ' ' + item.title })" @click="open(item)">{{ tr('수정') }}</button>
           <button type="button" class="button-text" :aria-label="tr('{name} 삭제', { name: item.company + ' ' + item.title })" @click="remove(item)">{{ tr('삭제') }}</button>
         </span>
       </div>
     </section>
   </template>
 
-  <Modal v-if="editor" :title="editor.base ? tr('지원 기록 수정') : tr('지원 추가')" @close="editor = null">
+  <TbModal v-if="editor" :title="editor.base ? tr('지원 기록 수정') : tr('지원 추가')" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeEditor">
     <div class="form-row">
-      <label>{{ tr('회사') }}<input v-model="editor.draft.company" maxlength="200" required /></label>
-      <label>{{ tr('포지션') }}<input v-model="editor.draft.title" maxlength="200" required :placeholder="tr('예: 프런트엔드 개발자')" /></label>
+      <label class="input-field">{{ tr('회사') }}<input v-model="editor.draft.company" maxlength="200" required /></label>
+      <label class="input-field">{{ tr('포지션') }}<input v-model="editor.draft.title" maxlength="200" required :placeholder="tr('예: 프런트엔드 개발자')" /></label>
     </div>
-    <label>{{ tr('지원 상태') }}<select v-model="editor.draft.status"><option v-for="status in APPLICATION_STATUSES" :key="status.id" :value="status.id">{{ tr(status.label) }}</option></select></label>
-    <label>{{ tr('공고 주소(선택)') }}<input v-model="editor.draft.postingUrl" type="url" maxlength="2000" placeholder="https://" :aria-invalid="urlOk ? undefined : 'true'" aria-describedby="apply-url-help" /></label>
+    <label class="input-field">{{ tr('지원 상태') }}<select v-model="editor.draft.status"><option v-for="status in APPLICATION_STATUSES" :key="status.id" :value="status.id">{{ tr(status.label) }}</option></select></label>
+    <label class="input-field">{{ tr('공고 주소(선택)') }}<input v-model="editor.draft.postingUrl" type="url" maxlength="2000" placeholder="https://" :aria-invalid="urlOk ? undefined : 'true'" aria-describedby="apply-url-help" /></label>
     <p id="apply-url-help" class="input-field-help" :data-state="urlOk ? undefined : 'error'">{{ urlOk ? tr('주소만 저장해요. 서버가 공고를 가져오지는 않아요.') : tr('http 또는 https로 시작하는 주소를 넣어 주세요.') }}</p>
     <div class="form-row">
-      <label>{{ tr('지원 마감') }}<input v-model="editor.draft.deadline" type="date" /></label>
-      <label>{{ tr('지원한 날') }}<input v-model="editor.draft.appliedDate" type="date" /></label>
-      <label>{{ tr('면접 날짜') }}<input v-model="editor.draft.interviewDate" type="date" /></label>
+      <label class="input-field">{{ tr('지원 마감') }}<input v-model="editor.draft.deadline" type="date" /></label>
+      <label class="input-field">{{ tr('지원한 날') }}<input v-model="editor.draft.appliedDate" type="date" /></label>
+      <label class="input-field">{{ tr('면접 날짜') }}<input v-model="editor.draft.interviewDate" type="date" /></label>
     </div>
     <div class="form-row">
-      <label>{{ tr('고용 형태(선택)') }}<input v-model="editor.draft.employmentType" maxlength="200" :placeholder="tr('예: 정규직')" /></label>
-      <label>{{ tr('근무 형태(선택)') }}<input v-model="editor.draft.workType" maxlength="200" :placeholder="tr('예: 원격 혼합')" /></label>
+      <label class="input-field">{{ tr('고용 형태(선택)') }}<input v-model="editor.draft.employmentType" maxlength="200" :placeholder="tr('예: 정규직')" /></label>
+      <label class="input-field">{{ tr('근무 형태(선택)') }}<input v-model="editor.draft.workType" maxlength="200" :placeholder="tr('예: 원격 혼합')" /></label>
     </div>
-    <label>{{ tr('급여 범위(선택)') }}<input v-model="editor.draft.salaryRange" maxlength="200" /></label>
-    <label>{{ tr('메모 · 면접 질문 · 회고(선택)') }}<textarea v-model="editor.draft.body" rows="4"></textarea></label>
+    <label class="input-field">{{ tr('급여 범위(선택)') }}<input v-model="editor.draft.salaryRange" maxlength="200" /></label>
+    <label class="input-field">{{ tr('메모 · 면접 질문 · 회고(선택)') }}<textarea v-model="editor.draft.body" rows="4"></textarea></label>
     <ApplicationDocumentsPanel v-if="editor.base?.id && typeof editor.base.id === 'string'" :application-id="editor.base.id" />
     <p v-else class="input-field-help">{{ tr('지원을 저장한 뒤 다시 열면 제출한 이력서·경력기술서·포트폴리오·자기소개서 버전을 고를 수 있어요.') }}</p>
     <p v-if="saving.state.fieldMessage" class="input-field-help" data-state="error" role="alert">{{ saving.state.fieldMessage }}</p>
     <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
     <SaveStatus :state="saving.state" mode="server" @retry="save" />
     <template #footer>
-      <button type="button" class="modal-secondary" @click="editor = null">{{ tr('취소') }}</button>
-      <button type="button" class="primary" :disabled="!canSave || !!conflict" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="save">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</button>
+      <TbButton variant="secondary" :disabled="locked" @click="closeEditor">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!canSave || !!conflict" :loading="locked" @click="save">{{ locked ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>

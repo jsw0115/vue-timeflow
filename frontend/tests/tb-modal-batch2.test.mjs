@@ -50,7 +50,7 @@ test('.modal-card에 기대던 입력 모양: TbModal이 맨 입력·체크박�
   // .task input의 둥근 사용자 정의 체크를 따르지 않는다
   assert.match(m, /\.tb-modal-body input\[type=checkbox\] \{[^}]*appearance: auto/)
   // .filter > button·button.review(0,1,1)의 36·40px 규칙보다 우선해야 한다
-  assert.match(m, /^\.tb-modal \.tb-modal-body button \{[^}]*min-width: var\(--hit-min\); min-height: var\(--hit-min\)/m)
+  assert.match(m, /^\.tb-modal \.tb-modal-body button:not\(\.toggle\) \{[^}]*min-width: var\(--hit-min\); min-height: var\(--hit-min\)/m)
   assert.match(m, /\.tb-modal-body :is\(\.task, \.picker-row, \.portlet-toggle\) \{ min-height: var\(--hit-min\); \}/)
   assert.match(read('components/SearchPanel.vue'), /class="unified-search-input input-field"/)
   assert.match(block('features/chat/views/ChatWorkspace.vue', '대화 참여자'), /<label class="input-field">\{\{ tr\('방장 넘기기'\) \}\}<select/)

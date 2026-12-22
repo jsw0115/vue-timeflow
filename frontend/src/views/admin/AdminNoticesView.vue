@@ -2,7 +2,9 @@
 // 공지·팝업 관리. 서버 공지를 불러 등록·수정·노출 전환·삭제한다. 감사 로그는 서버가 남긴다(PR-10 UF-117 7-2).
 import { tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
@@ -30,9 +32,25 @@ const liveCount = computed(() => notices.value.filter((n) => noticeState(n, toda
 
 const editing = ref(null)
 const saving = ref({ state: 'idle', message: '' })
+const locked = computed(() => saving.value.state === 'saving')
+const pristine = ref('')
+const snapshot = () => JSON.stringify(editing.value.draft)
+let editorFocus = () => {}
 function open(notice = null) {
+  editorFocus = listFocus('.notice-open', '.notice-add')
   saving.value = { state: 'idle', message: '' }
   editing.value = { base: notice, draft: { title: notice?.title ?? '', body: notice?.body ?? '', from: notice?.from ?? '', to: notice?.to ?? '', popup: notice?.popup === true, published: notice?.published === true } }
+  pristine.value = snapshot()
+}
+function closeEditor() {
+  if (locked.value) return
+  editing.value = null
+  editorFocus()
+}
+async function reloadFromEditor() {
+  editing.value = null
+  await load()
+  await editorFocus()
 }
 const error = computed(() => (editing.value ? noticeError(editing.value.draft) : ''))
 function failText(error) {
@@ -42,13 +60,14 @@ function replaceRow(row) {
   notices.value = notices.value.some((n) => n.id === row.id) ? notices.value.map((n) => (n.id === row.id ? row : n)) : [row, ...notices.value]
 }
 async function save() {
-  if (error.value || saving.value.state === 'saving') return
+  if (error.value || locked.value) return
   saving.value = { state: 'saving', message: '' }
   const { base, draft } = editing.value
   try {
     replaceRow(await (base ? client.update(base, draft) : client.create(draft)))
     editing.value = null
     saving.value = { state: 'idle', message: '' }
+    editorFocus()
   } catch (e) { saving.value = { state: 'failed', message: failText(e) } }
 }
 async function togglePublished(notice) {
@@ -71,7 +90,7 @@ const period = (n) => (n.from || n.to ? `${n.from || tr('시작 제한 없음')}
 <template>
   <div class="admin-page-head">
     <div><h2>{{ tr('공지 · 팝업') }}</h2><p>{{ tr('로그인한 사용자 화면 위쪽(띠 공지)이나 한 번 뜨는 창(팝업)으로 보일 안내를 관리해요') }}</p></div>
-    <button type="button" class="primary" @click="open()">{{ tr('+ 새 공지') }}</button>
+    <button type="button" class="primary notice-add notice-open" @click="open()">{{ tr('+ 새 공지') }}</button>
   </div>
 
   <p v-if="status === 'loading'" class="input-field-help" role="status">{{ tr('공지를 불러오는 중이에요.') }}</p>
@@ -95,7 +114,7 @@ const period = (n) => (n.from || n.to ? `${n.from || tr('시작 제한 없음')}
         <span class="badge" :class="noticeState(n, today).id === 'live' ? 'ok' : ''">{{ tr(noticeState(n, today).label) }}</span>
         <span class="notice-actions">
           <button type="button" class="review" style="margin: 0" :aria-label="n.published ? tr('{name} 내리기', { name: n.title }) : tr('{name} 노출하기', { name: n.title })" @click="togglePublished(n)">{{ n.published ? tr('내리기') : tr('노출') }}</button>
-          <button type="button" class="review" style="margin: 0" :aria-label="tr('{name} 수정', { name: n.title })" @click="open(n)">{{ tr('수정') }}</button>
+          <button type="button" class="review notice-open" style="margin: 0" :aria-label="tr('{name} 수정', { name: n.title })" @click="open(n)">{{ tr('수정') }}</button>
           <button type="button" class="review" style="margin: 0" :aria-label="tr('{name} 삭제', { name: n.title })" @click="remove(n)">{{ tr('삭제') }}</button>
         </span>
       </div>
@@ -103,23 +122,23 @@ const period = (n) => (n.from || n.to ? `${n.from || tr('시작 제한 없음')}
     </section>
   </template>
 
-  <Modal v-if="editing" :title="editing.base ? tr('공지 수정') : tr('새 공지')" wide @close="editing = null">
-    <label>{{ tr('제목') }}<input v-model="editing.draft.title" maxlength="200" required /></label>
-    <label>{{ tr('내용') }}<textarea v-model="editing.draft.body" rows="4" maxlength="20000" required></textarea></label>
-    <label>{{ tr('형태') }}<select v-model="editing.draft.popup"><option :value="false">{{ tr('띠 공지(화면 위쪽)') }}</option><option :value="true">{{ tr('팝업(한 번 뜨는 창)') }}</option></select></label>
+  <TbModal v-if="editing" :title="editing.base ? tr('공지 수정') : tr('새 공지')" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeEditor">
+    <label class="input-field">{{ tr('제목') }}<input v-model="editing.draft.title" maxlength="200" required /></label>
+    <label class="input-field">{{ tr('내용') }}<textarea v-model="editing.draft.body" rows="4" maxlength="20000" required></textarea></label>
+    <label class="input-field">{{ tr('형태') }}<select v-model="editing.draft.popup"><option :value="false">{{ tr('띠 공지(화면 위쪽)') }}</option><option :value="true">{{ tr('팝업(한 번 뜨는 창)') }}</option></select></label>
     <div class="form-row">
-      <label style="flex: 1">{{ tr('시작하는 날(선택)') }}<input v-model="editing.draft.from" type="date" /></label>
-      <label style="flex: 1">{{ tr('끝나는 날(선택)') }}<input v-model="editing.draft.to" type="date" :min="editing.draft.from || undefined" /></label>
+      <label class="input-field" style="flex: 1">{{ tr('시작하는 날(선택)') }}<input v-model="editing.draft.from" type="date" /></label>
+      <label class="input-field" style="flex: 1">{{ tr('끝나는 날(선택)') }}<input v-model="editing.draft.to" type="date" :min="editing.draft.from || undefined" /></label>
     </div>
     <label class="notice-publish"><input v-model="editing.draft.published" type="checkbox" />{{ tr('노출하기(끄면 저장만 하고 사용자에게 보이지 않아요)') }}</label>
     <p v-if="error" class="input-field-help" data-state="error" role="alert">{{ tr(error) }}</p>
     <p v-if="saving.state === 'failed'" class="input-field-help" data-state="error" role="alert">{{ tr(saving.message) }}</p>
     <template #footer>
-      <button v-if="saving.state === 'failed'" type="button" class="modal-secondary" @click="editing = null; load()">{{ tr('목록 새로 불러오기') }}</button>
-      <button type="button" class="modal-secondary" @click="editing = null">{{ tr('취소') }}</button>
-      <button type="button" class="primary" :disabled="Boolean(error) || saving.state === 'saving'" :aria-busy="saving.state === 'saving' ? 'true' : undefined" @click="save">{{ saving.state === 'saving' ? tr('저장하는 중') : editing.base ? tr('변경 저장') : tr('등록하기') }}</button>
+      <TbButton v-if="saving.state === 'failed'" variant="secondary" @click="reloadFromEditor">{{ tr('목록 새로 불러오기') }}</TbButton>
+      <TbButton variant="secondary" :disabled="locked" @click="closeEditor">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="Boolean(error)" :loading="locked" @click="save">{{ locked ? tr('저장하는 중') : editing.base ? tr('변경 저장') : tr('등록하기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>
@@ -127,5 +146,5 @@ const period = (n) => (n.from || n.to ? `${n.from || tr('시작 제한 없음')}
 .notice-title { overflow-wrap: anywhere; }
 .notice-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .notice-rule { display: block; margin: 0 0 var(--space-md); }
-.notice-publish { display: flex; align-items: center; gap: var(--space-xs); }
+.notice-publish { display: flex; align-items: center; gap: var(--space-xs); min-height: var(--hit-min); }
 </style>

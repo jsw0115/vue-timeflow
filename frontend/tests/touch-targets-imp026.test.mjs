@@ -72,10 +72,11 @@ const rule = (source, selector) => source.match(new RegExp(selector.replace(/[.*
 
 test('IMP-031 (2) 포트폴리오 항목 편집 창: 닫기 ×와 글 입력·선택 상자·버튼이 44px이다', () => {
   const view = sfc('views/work/CareerDocsView.vue')
-  const scope = ".app-dialog:has(.portfolio-evidence-pick)"
-  // 체크박스·파일 선택(숨김)·켜기 스위치는 제외하고, 닫기 ×는 가로도 44px로 받친다
-  assert.match(rule(view, scope + " :is(button:not(.toggle), input:not([type='checkbox'], [type='file']), select)"), /min-height: var\(--input-height\)/)
-  assert.match(rule(view, scope + ' .modal-head button'), /min-width: var\(--input-height\)/)
+  // 옛 창에 걸던 화면 전용 규칙은 TbModal이 대신한다. 닫기 ×는 TbIconButton(가로세로 --hit-min), 켜기 스위치는 제외한다
+  assert.match(read('design-system/components/TbModal.vue'), /\.tb-modal \.tb-modal-body button:not\(\.toggle\) \{ min-width: var\(--hit-min\); min-height: var\(--hit-min\); \}/)
+  assert.match(components, /\.input-field :is\(input, select, textarea\) \{[^}]*min-height: var\(--input-height\)/)
+  const editor = view.slice(view.indexOf('<TbModal v-if="portfolioEditor"'))
+  assert.match(editor.slice(0, editor.indexOf('</TbModal>')), /<label class="input-field">/)
   assert.match(view, /<fieldset class="portfolio-evidence-pick">/)
 })
 

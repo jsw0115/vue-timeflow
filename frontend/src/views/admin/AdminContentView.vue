@@ -3,7 +3,9 @@
 // 공개 콘텐츠가 사용자 앱 어디에 보이는지 화면에 알린다(Q-29): 명언은 홈의 오늘의 문장, 플래너 템플릿은 템플릿 관리의 공용 템플릿. 스티커팩은 아직 보이는 곳이 없다.
 import { tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
@@ -34,9 +36,25 @@ const kindCount = (kind) => rows.value.filter((row) => row.kind === kind).length
 
 const editing = ref(null)
 const saving = ref({ state: 'idle', message: '' })
+const locked = computed(() => saving.value.state === 'saving')
+const pristine = ref('')
+const snapshot = () => JSON.stringify(editing.value.draft)
+let editorFocus = () => {}
 function open(row = null) {
+  editorFocus = listFocus('.content-open', '.content-add')
   saving.value = { state: 'idle', message: '' }
   editing.value = { base: row, draft: { title: row?.title ?? '', body: row?.body ?? '', kind: row?.kind ?? tab.value, where: row?.where ?? '', live: row?.live === true } }
+  pristine.value = snapshot()
+}
+function closeEditor() {
+  if (locked.value) return
+  editing.value = null
+  editorFocus()
+}
+async function reloadFromEditor() {
+  editing.value = null
+  await load()
+  await editorFocus()
 }
 const error = computed(() => (editing.value ? contentError(editing.value.draft) : ''))
 const failText = (e) => (e?.status === 409 ? tr('다른 관리자가 먼저 이 콘텐츠를 고쳤어요. 목록을 새로 불러온 뒤 다시 시도해 주세요.') : tr(adminErrorText(e)))
@@ -44,10 +62,10 @@ function replaceRow(row) {
   rows.value = rows.value.some((r) => r.id === row.id) ? rows.value.map((r) => (r.id === row.id ? row : r)) : [row, ...rows.value]
 }
 async function save() {
-  if (error.value || saving.value.state === 'saving') return
+  if (error.value || locked.value) return
   saving.value = { state: 'saving', message: '' }
   const { base, draft } = editing.value
-  try { replaceRow(await (base ? client.update(base, draft) : client.create(draft))); editing.value = null; saving.value = { state: 'idle', message: '' } } catch (e) { saving.value = { state: 'failed', message: failText(e) } }
+  try { replaceRow(await (base ? client.update(base, draft) : client.create(draft))); editing.value = null; saving.value = { state: 'idle', message: '' }; editorFocus() } catch (e) { saving.value = { state: 'failed', message: failText(e) } }
 }
 async function toggleLive(row) {
   listMessage.value = ''
@@ -68,7 +86,7 @@ async function remove(row) {
 <template>
   <div class="admin-page-head">
     <div><h2>{{ tr('콘텐츠 관리') }}</h2><p>{{ tr('명언·플래너 템플릿·스티커팩을 서버에 저장하고 공개 여부를 정해요') }}</p></div>
-    <button type="button" class="primary" @click="open()">{{ tr('+ 콘텐츠 추가') }}</button>
+    <button type="button" class="primary content-add content-open" @click="open()">{{ tr('+ 콘텐츠 추가') }}</button>
   </div>
   <p class="callout content-note" role="note">{{ tr('"공개"로 바꾸면 로그인한 사용자에게 보여요. 명언은 홈의 "오늘의 문장"에 날짜마다 하나씩, 플래너 템플릿은 템플릿 관리의 "공용 템플릿"에 보여요. 플래너 템플릿 내용은 한 줄에 하나씩 "07:00 아침 스트레칭"처럼 적어 주세요. 스티커팩은 그림 자료가 준비되면 연결해서, 지금은 사용자에게 보이지 않아요.') }}</p>
 
@@ -93,7 +111,7 @@ async function remove(row) {
         <span class="badge">{{ row.live === true ? tr('공개') : tr('숨김') }}</span>
         <span class="content-actions">
           <button type="button" class="review" style="margin: 0" :aria-label="row.live ? tr('{name} 숨기기', { name: row.title }) : tr('{name} 공개로 바꾸기', { name: row.title })" @click="toggleLive(row)">{{ row.live ? tr('숨기기') : tr('공개') }}</button>
-          <button type="button" class="review" style="margin: 0" :aria-label="tr('{name} 수정', { name: row.title })" @click="open(row)">{{ tr('수정') }}</button>
+          <button type="button" class="review content-open" style="margin: 0" :aria-label="tr('{name} 수정', { name: row.title })" @click="open(row)">{{ tr('수정') }}</button>
           <button type="button" class="review" style="margin: 0" :aria-label="tr('{name} 삭제', { name: row.title })" @click="remove(row)">{{ tr('삭제') }}</button>
         </span>
       </div>
@@ -101,20 +119,20 @@ async function remove(row) {
     </section>
   </template>
 
-  <Modal v-if="editing" :title="editing.base ? tr('콘텐츠 수정') : tr('콘텐츠 추가')" @close="editing = null">
-    <label>{{ tr('종류') }}<select v-model="editing.draft.kind"><option v-for="kind in CONTENT_KINDS" :key="kind" :value="kind">{{ tr(kind) }}</option></select></label>
-    <label>{{ tr('이름') }}<input v-model="editing.draft.title" maxlength="200" required /></label>
-    <label>{{ tr('내용') }}<textarea v-model="editing.draft.body" rows="4" maxlength="20000" required></textarea></label>
-    <label>{{ tr('위치 메모(선택)') }}<input v-model="editing.draft.where" maxlength="200" :placeholder="tr('예: 홈 대시보드에 쓰려고 함')" /></label>
+  <TbModal v-if="editing" :title="editing.base ? tr('콘텐츠 수정') : tr('콘텐츠 추가')" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeEditor">
+    <label class="input-field">{{ tr('종류') }}<select v-model="editing.draft.kind"><option v-for="kind in CONTENT_KINDS" :key="kind" :value="kind">{{ tr(kind) }}</option></select></label>
+    <label class="input-field">{{ tr('이름') }}<input v-model="editing.draft.title" maxlength="200" required /></label>
+    <label class="input-field">{{ tr('내용') }}<textarea v-model="editing.draft.body" rows="4" maxlength="20000" required></textarea></label>
+    <label class="input-field">{{ tr('위치 메모(선택)') }}<input v-model="editing.draft.where" maxlength="200" :placeholder="tr('예: 홈 대시보드에 쓰려고 함')" /></label>
     <label class="content-live"><input v-model="editing.draft.live" type="checkbox" />{{ tr('공개로 설정(로그인한 사용자에게 보여요. 스티커팩은 아직 보이지 않아요)') }}</label>
     <p v-if="error" class="input-field-help" data-state="error" role="alert">{{ tr(error) }}</p>
     <p v-if="saving.state === 'failed'" class="input-field-help" data-state="error" role="alert">{{ tr(saving.message) }}</p>
     <template #footer>
-      <button v-if="saving.state === 'failed'" type="button" class="modal-secondary" @click="editing = null; load()">{{ tr('목록 새로 불러오기') }}</button>
-      <button type="button" class="modal-secondary" @click="editing = null">{{ tr('취소') }}</button>
-      <button type="button" class="primary" :disabled="Boolean(error) || saving.state === 'saving'" :aria-busy="saving.state === 'saving' ? 'true' : undefined" @click="save">{{ saving.state === 'saving' ? tr('저장하는 중') : editing.base ? tr('변경 저장') : tr('추가하기') }}</button>
+      <TbButton v-if="saving.state === 'failed'" variant="secondary" @click="reloadFromEditor">{{ tr('목록 새로 불러오기') }}</TbButton>
+      <TbButton variant="secondary" :disabled="locked" @click="closeEditor">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="Boolean(error)" :loading="locked" @click="save">{{ locked ? tr('저장하는 중') : editing.base ? tr('변경 저장') : tr('추가하기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>
@@ -124,5 +142,5 @@ async function remove(row) {
 .content-copy b, .content-copy small { overflow-wrap: anywhere; }
 .content-copy small { color: var(--color-body); font-size: var(--type-body-sm-size); }
 .content-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
-.content-live { display: flex; align-items: center; gap: var(--space-xs); }
+.content-live { display: flex; align-items: center; gap: var(--space-xs); min-height: var(--hit-min); }
 </style>

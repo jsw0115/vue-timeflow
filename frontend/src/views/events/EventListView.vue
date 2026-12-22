@@ -429,7 +429,7 @@ watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id,
         <TbButton variant="primary" :disabled="!!occurrenceError || !!conflict || locked" :loading="pressed === 'save'" @click="saveOccurrence">{{ pressed === 'save' ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
       </template>
       <template v-else>
-        <TbButton v-if="scope === 'all'" variant="destructive" class="event-remove" :disabled="locked" :loading="removing.state.status === 'saving'" @click="removeActive">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : isRepeating(active) ? tr('반복 전체 삭제하기') : tr('삭제하기') }}</TbButton>
+        <TbButton v-if="scope === 'all'" variant="destructive" class="event-remove" style="margin-right: auto" :disabled="locked" :loading="removing.state.status === 'saving'" @click="removeActive">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : isRepeating(active) ? tr('반복 전체 삭제하기') : tr('삭제하기') }}</TbButton>
         <TbButton variant="secondary" :disabled="locked" @click="closeDetail">{{ tr('취소') }}</TbButton>
         <TbButton variant="primary" :disabled="!!eventError(detailDraft) || !!conflict || locked" :loading="pressed === 'save'" @click="saveDetail">{{ pressed === 'save' ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
       </template>

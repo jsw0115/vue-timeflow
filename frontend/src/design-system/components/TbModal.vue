@@ -86,7 +86,8 @@ const clickScrim = (event) => {
 .tb-modal-body > * + .check-field { margin-top: var(--sp-16); }
 /* .input-field 밖의 맨 입력. :where로 우선순위를 낮춰 .input-field와 화면의 폭 규칙이 이긴다 */
 .tb-modal-body :where(input:not([type=checkbox]):not([type=radio]):not([type=file]), select) { min-width: 0; max-width: 100%; min-height: var(--hit-min); padding: 0 var(--sp-12); border: 1px solid var(--c-line-strong); border-radius: var(--r-6); font: inherit; }
-.tb-modal .tb-modal-body button { min-width: var(--hit-min); min-height: var(--hit-min); }
+/* 스위치(.toggle)는 보이는 40×24를 지키고 눌림 영역만 components.css가 넓힌다 */
+.tb-modal .tb-modal-body button:not(.toggle) { min-width: var(--hit-min); min-height: var(--hit-min); }
 .tb-modal-body :is(.task, .picker-row, .portlet-toggle) { min-height: var(--hit-min); }
 .tb-modal-body input[type=file] { max-width: 100%; min-height: var(--hit-min); }
 .tb-modal-body .input-field input[type=file] { padding: var(--sp-8); }

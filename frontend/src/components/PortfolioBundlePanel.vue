@@ -1,7 +1,8 @@
 <script setup>
 // 목적별 포트폴리오 묶음(PR-26). 내 항목을 골라 이름·목적 메모·순서를 저장한다. 이름과 메모는 이 패널에만 보인다.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import Modal from './Modal.vue'
+import TbModal from '../design-system/components/TbModal.vue'
+import TbButton from '../design-system/components/TbButton.vue'
 import SaveStatus from './SaveStatus.vue'
 import ConflictCompare from './ConflictCompare.vue'
 import { bundleEditor, bundleStore, portfolioStore } from '../store/career'
@@ -44,6 +45,7 @@ const compareRows = computed(() => {
     { label: '담은 항목', mine: titles(mine.itemIds), latest: titles(latest.itemIds) },
   ]
 })
+const snapshot = () => JSON.stringify(editor.value.draft)
 const orderList = ref(null)
 async function move(index, delta) {
   const draft = editor.value.draft
@@ -114,9 +116,9 @@ async function remove(bundle, event) {
     </ul>
     <p v-else-if="bundleStore.state.loaded" class="empty-state">{{ tr('아직 묶음이 없어요. 자주 함께 보여 주는 항목을 묶어 두면 링크를 만들거나 내보낼 때 한 번에 고를 수 있어요.') }}</p>
 
-    <Modal v-if="editor" :title="editor.base ? tr('묶음 수정') : tr('묶음 만들기')" wide @close="close">
-      <label>{{ tr('이름') }}<input v-model="editor.draft.title" maxlength="200" /></label>
-      <label>{{ tr('목적 메모(나만 보여요)') }}<input v-model="editor.draft.purpose" maxlength="200" /></label>
+    <TbModal v-if="editor" :title="editor.base ? tr('묶음 수정') : tr('묶음 만들기')" :locked="busy" :dirty="!busy && snapshot() !== editor.pristine" @close="close">
+      <label class="input-field">{{ tr('이름') }}<input v-model="editor.draft.title" maxlength="200" /></label>
+      <label class="input-field">{{ tr('목적 메모(나만 보여요)') }}<input v-model="editor.draft.purpose" maxlength="200" /></label>
       <fieldset class="bundle-pick">
         <legend>{{ tr('담을 항목') }} <span class="figure">{{ editor.draft.itemIds.length }}/{{ MAX_BUNDLE_ITEMS }}</span></legend>
         <label v-for="item in items" :key="item.id" class="bundle-check"><input type="checkbox" :checked="editor.draft.itemIds.includes(item.id)" :disabled="!editor.draft.itemIds.includes(item.id) && editor.draft.itemIds.length >= MAX_BUNDLE_ITEMS" @change="editor.draft.itemIds = toggleItem(editor.draft.itemIds, item.id)" />{{ item.title }}</label>
@@ -139,10 +141,10 @@ async function remove(bundle, event) {
       <ConflictCompare v-if="editor.conflict" :rows="compareRows" :busy="busy" @keep-mine="keepMine" @use-latest="open(editor.conflict.latest)" />
       <SaveStatus :state="editor.saving.state" mode="server" @retry="save" />
       <template #footer>
-        <button type="button" class="modal-secondary bundle-target" @click="close">{{ tr('취소') }}</button>
-        <button type="button" class="primary bundle-target" :disabled="!canSave || !!editor.conflict" :aria-busy="busy ? 'true' : undefined" @click="save">{{ busy ? tr('저장하는 중') : editor.base ? tr('저장하기') : tr('묶음 만들기') }}</button>
+        <TbButton variant="secondary" class="bundle-target" @click="close">{{ tr('취소') }}</TbButton>
+        <TbButton variant="primary" class="bundle-target" :disabled="!canSave || !!editor.conflict" :loading="busy" @click="save">{{ busy ? tr('저장하는 중') : editor.base ? tr('저장하기') : tr('묶음 만들기') }}</TbButton>
       </template>
-    </Modal>
+    </TbModal>
   </section>
 </template>
 
@@ -165,9 +167,4 @@ async function remove(bundle, event) {
 .bundle-check input { flex: none; width: auto; margin: 0; }
 .bundle-order-title { margin: var(--space-lg) 0 var(--space-xs); font-weight: 600; }
 .figure { font-variant-numeric: tabular-nums; }
-</style>
-<style>
-/* 공용 편집 창의 글 입력(41px)·닫기(40px)·다시 시도와 비교 버튼(42px)을 이 창(.bundle-pick)에서만 44px로 받친다 */
-.app-dialog:has(.bundle-pick) :is(button, input:not([type='checkbox'])) { min-height: var(--input-height); }
-.app-dialog:has(.bundle-pick) .modal-head button { min-width: var(--input-height); }
 </style>
