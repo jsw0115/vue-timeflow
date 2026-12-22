@@ -38,4 +38,5 @@
 - 남은 11곳: LocalMigrationPrompt, NoticeBanner, SidePanel, OutboxLogoutDialog, ProfileModal, PostComposer, MemberManage, Friends, GroupDetail, NewConversationDialog, CommunityCreateModal.
 - 점검 스크립트와 화면 캡처는 세션 scratchpad에 있고 저장소에 넣지 않았다.
 - 사용자 변경: 원본 폴더 `vue-timeflow`의 미커밋 변경은 건드리지 않았다. 이 worktree의 변경은 모두 이번 작업이다.
-- 임시 권한: 시험 계정 `tbmodal-check`에 SUPER_ADMIN을 두 번 주고 매번 `users.role=USER`, `user_role` 0행으로 되돌렸다(격리 개발 DB).
+- 임시 권한: 시험 계정 `tbmodal-check`에 SUPER_ADMIN을 네 번 주고 매번 `users.role=USER`, `user_role` 0행으로 되돌렸다(격리 개발 DB).
+- 겹친 요청 실패(`kind: 'busy'`)는 `update`뿐 아니라 `remove`·`command`에도 적용된다. 전에는 요청을 보내지 않고 조용히 끝났고, 이제 화면의 실패 문구가 뜬다.
