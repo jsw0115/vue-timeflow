@@ -56,7 +56,7 @@ async function save() {
     saved.value = { ...payload, tags: [...tags.value] }
     return
   }
-  if (result.error.kind === 'conflict') conflict.value = { latest: { ...(result.error.latest ?? base.value) } }
+  if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
 }
 const compareRows = computed(() => {
   if (!conflict.value) return []

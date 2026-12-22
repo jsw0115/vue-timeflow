@@ -1,7 +1,7 @@
 <!-- 저장 요청의 진행·성공·실패를 사실대로 알리고 실패하면 다시 시도할 수 있게 한다(PR-07, UF-82·UF-83). -->
 <script setup>
 import { tr } from '../store/locale'
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 const props = defineProps({
   state: { type: Object, required: true },
   mode: { type: String, default: 'server' },
@@ -14,12 +14,26 @@ const text = computed(() => {
   if (props.state.status === 'failed') return props.state.message
   return ''
 })
+const label = computed(() => (props.state.error?.kind === 'unread' ? '다시 불러오기' : '다시 시도'))
+const canRetry = computed(() => props.state.status === 'failed' && !['invalid', 'notFound'].includes(props.state.error?.kind))
+// 저장하는 동안 단추가 사라지고 창의 입력도 잠겨 키보드 포커스가 풀린다. 끝나면 누른 단추로, 단추가 없으면(삭제됨 등) 결과 문구로 돌려준다
+const button = ref(null), note = ref(null)
+let pressed = false
+watch(() => props.state.status, (status) => {
+  if (status === 'saving' || !pressed) return
+  pressed = false
+  if (document.activeElement === document.body) (button.value ?? note.value)?.focus()
+}, { flush: 'post' })
+function retry() {
+  pressed = true
+  emit('retry')
+}
 </script>
 <template>
   <div class="save-status" role="status">
     <template v-if="text">
-      <span class="input-field-help" :data-state="state.status === 'failed' ? 'error' : state.status === 'saved' ? 'success' : undefined">{{ tr(text) }}</span>
-      <button v-if="state.status === 'failed' && state.error?.kind !== 'invalid' && state.error?.kind !== 'notFound'" type="button" class="button-secondary" @click="emit('retry')">{{ tr('다시 시도') }}</button>
+      <span ref="note" tabindex="-1" class="input-field-help" :data-state="state.status === 'failed' ? 'error' : state.status === 'saved' ? 'success' : undefined">{{ tr(text) }}</span>
+      <button v-if="canRetry" ref="button" type="button" class="button-secondary" @click="retry">{{ tr(label) }}</button>
     </template>
   </div>
 </template>

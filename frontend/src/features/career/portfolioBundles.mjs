@@ -60,7 +60,7 @@ export async function rescueFocus(doc, heading, wait) {
 
 /** 만들기의 409는 버전 충돌이 아니라 개수 상한이다. 서버 안내를 그대로 보이고 비교 화면은 열지 않는다. */
 export function rejectCreate(error) {
-  if (error.kind === 'conflict') error.kind = 'invalid'
+  if (error.status === 409) error.kind = 'invalid'
   throw error
 }
 
@@ -123,7 +123,7 @@ export function createBundleEditor({ store, items, ready, owner }) {
       if (editor.value === current) editor.value = null
       return
     }
-    if (result.error.kind === 'conflict') current.conflict = { latest: { ...(result.error.latest ?? base) } }
+    if (result.error.kind === 'conflict') current.conflict = { latest: { ...result.error.latest } }
     if (editor.value !== current) failed.value = current
   }
   function keepMine() {

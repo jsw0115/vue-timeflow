@@ -6,6 +6,7 @@ import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import PageActions from '../../components/PageActions.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
+import SaveStatus from '../../components/SaveStatus.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
@@ -85,6 +86,8 @@ const draft = ref({ title: '', color: 'mint', blockText: '' })
 const pristine = ref('')
 const saving = ref(false)
 const editorFailure = ref('') // 페이지의 failure에는 다른 템플릿의 늦은 실패가 들어온다
+const editorError = ref(null)
+const editorState = computed(() => ({ status: saving.value ? 'saving' : editorFailure.value ? 'failed' : 'idle', message: editorFailure.value, error: editorError.value }))
 // 수정 창을 연 때의 템플릿. 저장은 이 version으로 보내 다른 곳의 변경을 모르고 덮어쓰지 않는다(UF-84)
 const editingBase = ref(null)
 const conflict = ref(null)
@@ -140,7 +143,7 @@ async function save() {
       rowFocus()
     } catch (error) {
       if (error.kind === 'conflict' && error.latest) conflict.value = { latest: error.latest }
-      else editorFailure.value = saveFailureMessage(error)
+      else { editorFailure.value = saveFailureMessage(error); editorError.value = error }
     } finally { saving.value = false }
     return
   }
@@ -151,7 +154,7 @@ async function save() {
   } else {
     const target = templates.value.find((t) => t.id === editing.value)
     // 로그인 상태에서 연 창이다. 예시 목록에 없으므로 저장한 것처럼 닫지 않는다
-    if (!target) { editorFailure.value = saveFailureMessage({ kind: 'stale' }); return }
+    if (!target) { editorError.value = { kind: 'stale' }; editorFailure.value = saveFailureMessage(editorError.value); return }
     Object.assign(target, { title: draft.value.title.trim(), color: draft.value.color, blocks })
   }
   editing.value = null
@@ -270,7 +273,7 @@ async function applyToday(t) {
     <label class="input-field">{{ tr('타임블록') }}<textarea ref="blocksInput" v-model="draft.blockText" rows="7" :placeholder="tr('한 줄에 하나씩 · 예) 09:00 팀 스탠드업')"></textarea></label>
     <p class="form-note">{{ tr('시간 뒤에 한 칸 띄우고 내용을 적어주세요.') }} {{ onServer ? tr('시간이 없는 줄은 저장할 수 없어요.') : tr('시간이 없으면 --:--로 저장돼요.') }}</p>
     <p v-if="onServer && hasInvalid" class="input-field-help" data-state="error" role="alert">{{ tr('시간을 읽지 못한 줄이 있어요. "09:00 팀 스탠드업"처럼 고쳐 주세요.') }}</p>
-    <p v-if="editorFailure" class="input-field-help" data-state="error" role="alert">{{ tr(editorFailure) }}</p>
+    <SaveStatus :state="editorState" @retry="save" />
     <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving" @keep-mine="keepMine" @use-latest="useLatest" />
 
     <div v-if="draftBlocks.length" class="doc-preview">

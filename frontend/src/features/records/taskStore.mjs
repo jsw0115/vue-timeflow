@@ -66,13 +66,19 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
     }
   }
 
+  /** 비교 화면에 쓸 최신 체크리스트를 충돌 오류에 붙인다. 못 읽으면 옛 항목을 최신이라고 보이지 않게 못 읽은 충돌로 바꾼다. */
+  async function attachChecklist(task, error) {
+    const entry = await loadChecklist(task)
+    if (entry.status === 'error') error.kind = 'unread'
+    else error.latestChecklist = entry.items
+  }
   /** 체크리스트 결과를 반영하고, 실패면 이어서 저장할 수 있는 진행 상태를 오류에 붙여 던진다. */
   async function finishChecklist(task, expected, result, partialMessage) {
     if (expected !== generation) throw staleError()
     setItems(task.id, result.baseline)
     if (!result.error) return
     Object.assign(result.error, { partialMessage, progress: { task, baseline: result.baseline, subtasks: result.draft } })
-    if (result.error.kind === 'conflict') result.error.latestChecklist = (await loadChecklist(task)).items
+    if (result.error.kind === 'conflict') await attachChecklist(task, result.error)
     throw result.error
   }
 
@@ -85,7 +91,13 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
     const expected = generation
     // 체크리스트가 그대로일 때만 연결 실패를 대기열에 넣는다. 체크리스트는 대기열 범위 밖이다(PR-12)
     const checklistChanged = !sameChecklist(baseline, draft.subtasks ?? [])
-    const current = taskFieldsChanged(task, draft) ? await synced.update(task, fields(draft), { offline: !checklistChanged }) : task
+    let current = task
+    if (taskFieldsChanged(task, draft)) {
+      try { current = await synced.update(task, fields(draft), { offline: !checklistChanged }) } catch (error) {
+        if (error.kind === 'conflict') await attachChecklist(task, error)
+        throw error
+      }
+    }
     if (current.offline) return { task: current, baseline, subtasks: draft.subtasks ?? [] }
     if (isOfflineId(current.id)) throw offlineOnlyError()
     const result = await syncChecklist({ request: scoped(expected), taskId: current.id, baseline, draft: draft.subtasks ?? [], me: owner() })
@@ -101,6 +113,8 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
     const task = previous?.task ?? await synced.create(fields(values), { offline: !(subtasks ?? []).length })
     if (task.offline) return { task }
     const result = await syncChecklist({ request: scoped(expected), taskId: task.id, baseline: previous?.baseline ?? [], draft: subtasks ?? [], me: owner() })
+    // 새 할 일 창에는 비교 화면이 없다. 충돌(개수 상한 등)이면 서버가 준 이유를 보인다
+    if (result.error?.kind === 'conflict') result.error.kind = 'invalid'
     await finishChecklist(task, expected, result, PARTIAL)
     return { task }
   }

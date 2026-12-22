@@ -3,6 +3,7 @@ import { bodyLocale, tr } from '../../store/locale'
 // 지표 단위는 한국어에만 붙인다(영어는 숫자만 보인다)
 import { computed, nextTick, ref, watch } from 'vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
+import SaveStatus from '../../components/SaveStatus.vue'
 import WorkRecords from '../../components/WorkRecords.vue'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import { wbsNodes, wbsStore } from '../../store/wbs'
@@ -77,7 +78,7 @@ const totalProgress = computed(() => {
 
 /** 저장은 로그인 상태면 서버 성공 응답 뒤에 목록에 들어간다. 충돌·삭제됨이면 최신 목록을 다시 부른다. */
 async function reloadIfStale(result) {
-  if (!result.ok && ['conflict', 'notFound'].includes(result.error?.kind) && wbsStore.onServer()) await wbsStore.reload()
+  if (!result.ok && ['conflict', 'unread', 'notFound'].includes(result.error?.kind) && wbsStore.onServer()) await wbsStore.reload()
   return result
 }
 async function persist(task, target = saving) {
@@ -296,7 +297,8 @@ function useLatest() {
     <div class="form-row"><label class="input-field">{{ tr('시작 날짜') }}<input type="date" v-model="draft.startDate" /></label><label class="input-field">{{ tr('종료 날짜') }}<input type="date" v-model="draft.endDate" /></label></div>
     <label class="input-field">{{ tr('상세 내용 · 태그 · 멘션') }}<TagMentionInput v-model="draft.body" /></label>
     <p class="form-note" role="status">{{ draftError || tr('상위 작업의 공수·진척은 하위 작업에서 자동 집계됩니다.') }}</p>
-    <p v-if="formSaving.state.message && !conflict" class="input-field-help" data-state="error" role="alert">{{ formSaving.state.message }} {{ formSaving.state.fieldMessage }}</p>
+    <p v-if="formSaving.state.fieldMessage" class="input-field-help" data-state="error" role="alert">{{ tr(formSaving.state.fieldMessage) }}</p>
+    <SaveStatus :state="formSaving.state" :mode="wbsStore.mode.value" @retry="addNode" />
     <ConflictCompare v-if="conflict" :rows="compareRows" :busy="locked" @keep-mine="keepMine" @use-latest="useLatest" />
 
     <template #footer>

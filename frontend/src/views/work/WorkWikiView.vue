@@ -5,6 +5,7 @@ import { bodyLocale, tr } from '../../store/locale'
 import PageActions from '../../components/PageActions.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
+import SaveStatus from '../../components/SaveStatus.vue'
 import StorageNote from '../../components/StorageNote.vue'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { openPostComposer } from '../../store/appState'
@@ -116,7 +117,7 @@ async function save() {
   if (result.ok) { editing.value = null; docFocus(); return }
   // 비교 화면은 목록을 다시 읽기 전에 붙인다. 읽는 동안 다른 창을 열면 늦은 충돌이 그 창에 붙는다
   if (result.error.kind === 'conflict' && result.error.latest) conflict.value = { latest: result.error.latest }
-  if (['conflict', 'notFound'].includes(result.error.kind) && wikiStore.onServer()) await wikiStore.reload()
+  if (['conflict', 'unread', 'notFound'].includes(result.error.kind) && wikiStore.onServer()) await wikiStore.reload()
 }
 const parentName = (id) => (id == null ? tr('없음 (최상위)') : findDoc(id)?.title ?? tr('목록에 없는 문서'))
 const compareRows = computed(() => {
@@ -315,7 +316,8 @@ function pickTag(tag) {
     <p v-if="parentMissing" class="input-field-help" data-state="error" role="alert">{{ tr('상위 문서가 목록에 없어요. 다시 골라 주세요.') }}</p>
     <div class="input-field">{{ tr('본문') }}<TagMentionInput v-model="draft.body" :rows="10" :placeholder="tr('문서 내용을 적어주세요. #태그 와 @이름 을 쓸 수 있어요')" /></div>
     <p v-if="!draft.title.trim()" class="form-note">{{ tr('제목을 입력하면 저장할 수 있어요.') }}</p>
-    <p v-if="formSaving.state.message && !conflict && !parentMissing" class="input-field-help" data-state="error" role="alert">{{ formSaving.state.message }} {{ formSaving.state.fieldMessage }}</p>
+    <p v-if="formSaving.state.fieldMessage && !parentMissing" class="input-field-help" data-state="error" role="alert">{{ tr(formSaving.state.fieldMessage) }}</p>
+    <SaveStatus v-if="!parentMissing" :state="formSaving.state" :mode="wikiStore.mode.value" @retry="save" />
     <ConflictCompare v-if="conflict" :rows="compareRows" :busy="locked" @keep-mine="keepMine" @use-latest="useLatest" />
 
     <template #footer>
