@@ -25,10 +25,10 @@ export function writeLocalJson(key, value, shown) {
   if (session.userId || JSON.stringify(value) === JSON.stringify(shown)) return
   try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* 저장할 수 없는 환경이면 이 창에서만 유지 */ }
 }
-/** 지금 값을 계정에 올린 뒤 지우는 함수를 준다. 그 사이 로그아웃해 새로 고른 값은 지우지 않는다. */
+/** 지금 값을 계정에 올린 뒤 지우는 함수를 준다. 그 사이 로그아웃해 하나라도 새로 골랐으면 함께 쓰는 값이라 모두 남긴다. */
 export function clearAfterUpload(...keys) {
   const before = keys.map(readLocal)
-  return () => removeLocal(...keys.filter((key, index) => readLocal(key) === before[index]))
+  return () => { if (keys.every((key, index) => readLocal(key) === before[index])) removeLocal(...keys) }
 }
 export function removeLocal(...keys) {
   try { for (const key of keys) localStorage.removeItem(key) } catch { /* 무시 */ }

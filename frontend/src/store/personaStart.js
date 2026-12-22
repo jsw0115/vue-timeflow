@@ -71,18 +71,26 @@ async function quietly(change) {
   try { change(); await nextTick() } finally { applying-- }
 }
 
-async function saveStartNow() {
+// 구역마다 한 번에 하나만 보낸다. 겹치면 스스로 409를 내거나 늦은 성공이 뒤의 실패를 가린다
+let turns = {}
+function inTurn(part, send) {
+  const asked = generation
+  const mine = Promise.resolve(turns[part]).then(() => (asked === generation ? send() : undefined))
+  turns[part] = mine.catch(() => {})
+  return mine
+}
+const saveStartNow = () => inTurn('start', async () => {
   const move = moving, asked = generation
   await account.saveStart({ persona: personaStart.persona, menu: navFavorites.paths, expandAll: personaStart.expandAll })
   move.start?.(); move.start = null
   if (asked === generation) settled('start')
-}
-async function saveLayoutNow() {
+})
+const saveLayoutNow = () => inTurn('layout', async () => {
   const move = moving, asked = generation
   await account.saveLayout(readLayout())
   move.layout?.(); move.layout = null
   if (asked === generation) settled('layout')
-}
+})
 function fail(text) { personaStart.syncError = personaStart.message = text }
 function settled(part) {
   unsaved.delete(part)
@@ -91,12 +99,12 @@ function settled(part) {
   personaStart.syncError = ''
 }
 /** 자동 저장과 올리기. 실패하면 그 값이 어디에 있는지 사실대로 알린다. */
-async function sync(part, task) {
+async function sync(part, task, uploading = false) {
   const asked = generation
   try { await task() } catch (error) {
     if (asked !== generation) return
     unsaved.add(part)
-    fail(moving[part] && error?.status !== 409 ? '계정에 저장하지 못했어요. 로그아웃 상태에서 고른 값은 이 브라우저에 남아 있고 새로 고치면 다시 올려요.' : startErrorText(error))
+    fail(uploading && error?.status !== 409 ? '계정에 저장하지 못했어요. 로그아웃 상태에서 고른 값은 이 브라우저에 남아 있고 새로 고치면 다시 올려요.' : startErrorText(error))
   }
 }
 function canSync() { return Boolean(session.userId) && loaded && !applying }
@@ -127,6 +135,7 @@ async function follow(id) {
   const asked = ++generation
   loaded = false
   moving = {}
+  turns = {}
   unsaved.clear()
   showLocal(Boolean(id))
   if (!id) return
@@ -153,8 +162,8 @@ async function follow(id) {
   // 화면은 위에서 로그아웃 상태의 값으로 되돌렸으므로 앞 계정의 값이 섞이지 않는다
   if (!saved.start && (personaStart.persona || personaStart.expandAll || navFavorites.paths.length)) moving.start = clearAfterUpload(LOCAL_KEYS.start, LOCAL_KEYS.menu, LOCAL_KEYS.undo)
   if (!saved.layout && !isTemplateDefault()) moving.layout = clearAfterUpload(LOCAL_KEYS.layout)
-  if (moving.start) await sync('start', saveStartNow)
-  if (asked === generation && moving.layout) await sync('layout', saveLayoutNow)
+  if (moving.start) await sync('start', saveStartNow, true)
+  if (asked === generation && moving.layout) await sync('layout', saveLayoutNow, true)
 }
 let following = Promise.resolve()
 watch(() => session.userId, (id) => { following = follow(id) }, { immediate: true, flush: 'sync' })
@@ -221,8 +230,8 @@ export async function applyPersona(id) {
       await restore(before)
       if (asked !== generation) return false
       personaStart.undo = previousUndo
-      // 유형·내 메뉴만 먼저 저장됐으면 계정도 적용 전 값으로 돌려 둔다(실패해도 화면은 이미 돌렸다)
-      if (startSaved) { try { await saveStartNow() } catch { /* 다음 자동 저장 때 다시 보낸다 */ } }
+      // 유형·내 메뉴만 먼저 저장됐으면 계정도 적용 전 값으로 돌려 둔다. 실패하면 syncError로 알린다
+      if (startSaved) await sync('start', saveStartNow)
       if (asked !== generation) return false
       Object.assign(personaStart, { status: 'failed', message: ['사용자 유형을 계정에 저장하지 못해 이전 구성으로 돌렸어요.', error?.status === 409 ? '다른 기기에서 설정이 바뀌었어요. 화면을 새로 고친 뒤 다시 해 주세요.' : '잠시 뒤 다시 해 주세요.'].join(' ') })
       return false

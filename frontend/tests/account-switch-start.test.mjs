@@ -22,8 +22,9 @@ async function serve(url, options = {}) {
   if (path === '/api/auth/logout') return reply(200, null)
   if (path === '/api/auth/refresh') return reply(200, { accessToken: JSON.parse(options.body).refreshToken, refreshToken: JSON.parse(options.body).refreshToken })
   if (![START, DASHBOARD, CAREER].includes(path)) return reply(200, [])
-  if (gate?.(who, method, path)) await gate(who, method, path)
-  if (broken?.(who, method, path)) return reply(broken(who, method, path))
+  const asked = [who, method, path, options.body ?? '']
+  if (gate?.(...asked)) await gate(...asked)
+  if (broken?.(...asked)) return reply(broken(...asked))
   const key = who + path, row = rows.get(key)
   if (method === 'GET') return reply(200, row ?? { value: null, version: 0 })
   const body = JSON.parse(options.body)
@@ -430,4 +431,57 @@ test('저장하지 못한 까닭을 사실대로 알리고, 내 메뉴·위젯 �
   }
   const { EN } = await import('../src/features/i18n/dictionary.mjs')
   for (const text of [app.personaStart.syncError, '계정에 저장하지 못했어요. 로그아웃 상태에서 고른 값은 이 브라우저에 남아 있고 새로 고치면 다시 올려요.']) assert.ok(EN[text], text)
+})
+test('저장이 겹쳐도 마지막 저장의 결과를 사실대로 알린다', async () => {
+  for (const fails of [true, false]) {
+    disk.clear(); rows.clear(); giveA()
+    const app = await openApp({ as: 'a' })
+    const open = hold((who, method, path, body) => method === 'POST' && path === START && !body.includes('/focus'))
+    broken = (who, method, path, body) => (fails && method === 'POST' && body.includes('/focus') ? 500 : 0)
+    app.toggleMenuFavorite('/tasks'); await sleep(850)
+    app.toggleMenuFavorite('/focus'); await sleep(850)
+    open(); await settle()
+    assert.equal(rows.get('a' + START).value.menu.includes('/focus'), !fails)
+    assert.equal(Boolean(app.personaStart.syncError), fails)
+    broken = null
+    await app.logout()
+  }
+})
+test('올리는 중에 로그아웃해 메뉴만 바꿔도 함께 고른 유형이 지워지지 않는다', async () => {
+  const app = await openApp()
+  await app.applyPersona('records'); await settle()
+  const open = hold((who, method) => who === 'a' && method === 'POST')
+  await app.login('a'); await app.logout()
+  app.toggleMenuFavorite('/focus'); await settle()
+  open(); await settle()
+  assert.equal(JSON.parse(disk.get(LOCAL[0]) ?? '{}').persona, 'records')
+})
+test('올리기가 실패한 뒤 로그인한 채 바꾼 값은 새로 고치면 사라진다고 알린다', async () => {
+  const app = await openApp()
+  app.toggleMenuFavorite('/money'); await settle()
+  broken = (who, method) => (method === 'POST' ? 500 : 0)
+  await app.login('b')
+  app.toggleMenuFavorite('/diary'); await sleep(850); await settle()
+  assert.equal(app.personaStart.syncError, '계정에 저장하지 못했어요. 바뀐 값은 지금 화면에만 있고 새로 고치면 사라져요.')
+})
+test('유형 적용을 계정에서 되돌리지 못하면 화면과 계정이 다르다고 알린다', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  broken = (who, method, path, body) => (method === 'POST' && (path === DASHBOARD || (path === START && !body.includes('records'))) ? 500 : 0)
+  assert.equal(await app.applyPersona('records'), false)
+  assert.equal(rows.get('a' + START).value.persona, 'records')
+  assert.ok(app.personaStart.syncError)
+})
+test('A의 불러오기를 기다리는 중에 고른 목표와 유형은 B로 바뀌면 버린다', async () => {
+  for (const pick of [(app) => app.chooseCareerGoal('employee'), (app) => app.applyPersona('employee')]) {
+    disk.clear(); rows.clear(); sent.length = 0
+    const app = await openApp()
+    const open = hold((who, method) => who === 'a' && method === 'GET')
+    app.enter('a')
+    const picked = pick(app); await settle()
+    await app.login('b')
+    open()
+    assert.equal(await picked, false); await settle()
+    assert.deepEqual([sentBy('b'), app.careerGoal.goal, app.personaStart.persona, app.personaStart.status], [[], null, null, 'idle'])
+  }
 })
