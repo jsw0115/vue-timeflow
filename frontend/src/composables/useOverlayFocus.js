@@ -67,8 +67,9 @@ export const hasOpenOverlay = () => stack.length > 0
  * 겹침을 여는 순간(포커스가 연 버튼에 있을 때) 부르고, 돌려준 함수는 저장과 다시 불러오기가 끝난 뒤 부른다.
  * 같은 대상이 자리만 옮겼으면 same 선택자로 알려 준다. 포커스가 살아 있거나 목록 밖에서 열었으면 아무것도 하지 않는다.
  */
-export function listFocus(selector, fallback, doc = document) {
-  const index = Array.from(doc.querySelectorAll(selector)).indexOf(doc.activeElement)
+export function listFocus(selector, fallback, doc = globalThis.document) {
+  // 문서가 없는 서버 렌더(시험)에서 창을 열면 아무것도 잡지 않는다
+  const index = doc ? Array.from(doc.querySelectorAll(selector)).indexOf(doc.activeElement) : -1
   return async (same) => {
     await nextTick()
     if (index < 0 || doc.activeElement !== doc.body) return

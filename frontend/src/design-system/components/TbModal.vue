@@ -1,7 +1,9 @@
 <script setup>
 // 폼·미리보기 창(COMPONENT_SPECIFICATION 6-3). 마운트된 동안 열려 있고, 닫기는 알리기만 한다. 머리·발은 고정, 본문만 스크롤한다.
-import { nextTick, onBeforeUnmount, ref, useId } from 'vue'
+import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import EditPresence from '../../components/EditPresence.vue'
 import TbIconButton from './TbIconButton.vue'
+import { lockFields } from './lockFields.js'
 import { tbConfirm } from './tbConfirm.js'
 import { closeGuard } from './closeGuard.js'
 import { tr } from '../../store/locale'
@@ -12,10 +14,17 @@ const props = defineProps({
   size: { type: String, default: 'md', validator: v => ['sm', 'md', 'lg'].includes(v) },
   // 저장하지 않은 입력이 있으면 ×·Esc·바깥 누르기 때 먼저 묻는다(Android 뒤로 가기는 closeTopOverlay가 연결되면 같은 길을 탄다). 발의 취소 버튼은 부모가 바로 닫는다
   dirty: { type: Boolean, default: false },
+  // 서버 기록을 고치는 창: 같은 기록을 다른 창에서 열었으면 알린다(Modal.vue와 같다)
+  editResource: { type: String, default: '' },
+  // 저장 중: 본문 입력을 잠근다. 닫기는 부모의 close 함수가 막는다
+  locked: { type: Boolean, default: false },
 })
 const emit = defineEmits(['close'])
 const titleId = useId()
 const box = ref(null)
+const body = ref(null)
+let unlock = () => {}
+watch(() => props.locked, (locked) => { unlock(); unlock = locked ? lockFields(body.value) : () => {} })
 const guard = closeGuard({
   isDirty: () => props.dirty,
   ask: async () => {
@@ -45,7 +54,8 @@ const clickScrim = (event) => {
           <h2 :id="titleId" class="tb-modal-title">{{ title }}</h2>
           <TbIconButton icon="close" :label="tr('닫기')" @click="guard.request" />
         </div>
-        <div class="tb-modal-body"><slot /></div>
+        <EditPresence v-if="editResource" :resource="editResource" />
+        <div ref="body" class="tb-modal-body"><slot /></div>
         <div v-if="$slots.footer" class="tb-modal-footer"><slot name="footer" /></div>
       </div>
     </div>
@@ -68,6 +78,12 @@ const clickScrim = (event) => {
 .tb-modal-body > .form-row:first-child { margin-top: 0; }
 .tb-modal-body > form > * + * { margin-top: var(--sp-16); }
 .tb-modal-body .form-row > .input-field { margin-top: 0; }
+.tb-modal > .edit-presence { flex-shrink: 0; }
+/* .modal-card label 전역 모양을 대신한다: 날짜·반복·하위 패널 같은 공용 컴포넌트의 맨 label */
+.tb-modal-body label:not([class]) { display: flex; flex-direction: column; gap: var(--sp-8); min-width: 0; font-size: var(--t-label-size); font-weight: 600; }
+.tb-modal-body label:not([class]) :is(input, select) { width: 100%; font-weight: 400; }
+.tb-modal-body .check-field { display: flex; align-items: center; gap: var(--sp-12); min-height: var(--hit-min); }
+.tb-modal-body > * + .check-field { margin-top: var(--sp-16); }
 /* .input-field 밖의 맨 입력. :where로 우선순위를 낮춰 .input-field와 화면의 폭 규칙이 이긴다 */
 .tb-modal-body :where(input:not([type=checkbox]):not([type=radio]):not([type=file]), select) { min-width: 0; max-width: 100%; min-height: var(--hit-min); padding: 0 var(--sp-12); border: 1px solid var(--c-line-strong); border-radius: var(--r-6); font: inherit; }
 .tb-modal .tb-modal-body button { min-width: var(--hit-min); min-height: var(--hit-min); }

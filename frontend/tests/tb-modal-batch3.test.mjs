@@ -36,7 +36,7 @@ const BATCH = [
   [USERS, 'editingRoles', 'sm', 0, true],
   [CS, 'replying', 'md', 0, true],
   [MEMO, 'showConvert', 'md', 1, true],
-  [ROUTINE, 'restTarget', 'sm', 1, true],
+  [ROUTINE, 'restTarget', 'sm', 0, true],
   [CHALLENGE, 'creating', 'md', 0, true],
   [CHALLENGE, 'consentFor', 'sm', 0, false], // 동의 상자 하나뿐이라 버릴 입력이 없다
   [CHALLENGE, 'checking', 'md', 0, true],
@@ -60,9 +60,9 @@ function extract(file, name, state) {
 }
 const deferred = () => { let ok, no; const promise = new Promise((a, b) => { ok = a; no = b }); return { promise, ok, no } }
 
-test('호출 수: TbModal 36곳, 남은 Modal 26곳', () => {
-  assert.equal(uses('TbModal').length, 36)
-  assert.equal(uses('Modal').length, 26)
+test('호출 수: TbModal 41곳, 남은 Modal 21곳', () => {
+  assert.equal(uses('TbModal').length, 41)
+  assert.equal(uses('Modal').length, 21)
 })
 
 test('묶음 3의 17곳: TbModal, 크기, 발 버튼은 TbButton, Modal import 정리', () => {
