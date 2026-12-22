@@ -776,6 +776,8 @@ language는 버전 언어 표시다(PR-32, 09 Q-38 (3)). 빼면 ko다. 번역문
 |---|---|---|---|---|
 | header | Authorization | String | 예 | 없음 |
 
+열린 채팅 창이 사용자당 5개를 넘으면 429다. Accept가 text/event-stream이어도 오류 본문은 JSON이다. 화면은 429에 토큰을 갱신하지 않고 간격을 두고 다시 연결한다. 토큰이 없거나 만료되면 401이다.
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## GET /api/chat/mentions
