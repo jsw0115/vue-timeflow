@@ -3174,6 +3174,8 @@ export const EN = {
   "옮기는 중이에요. {done}/{total}건": "Moving. {done}/{total}",
   "{n}건을 계정으로 옮겼어요.": "Moved {n} to your account.",
   "프로젝트 캔버스 카드": "Project canvas cards",
+  "프로젝트 캔버스 컬럼 구성": "Project canvas column setup",
+  "계정에 이미 보드가 있어서 프로젝트 캔버스 컬럼 구성은 옮기지 않고 이 브라우저에 그대로 둬요.": "Your account already has a board, so the project canvas column setup wasn't moved and stays in this browser.",
   "이 브라우저에 그대로 둔 기록이 있어요": "Some records stay in this browser",
   "같은 날짜의 회고가 계정에 이미 있어서 회고 {n}건은 옮기지 않고 이 브라우저에 그대로 둬요.": "Your account already has a review for the same date, so {n} review(s) weren't moved and stay in this browser.",
   "계정에 이미 보드가 있어서 프로젝트 캔버스 카드 {n}건은 옮기지 않고 이 브라우저에 그대로 둬요.": "Your account already has a board, so {n} project canvas card(s) weren't moved and stay in this browser.",

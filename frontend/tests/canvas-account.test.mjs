@@ -441,7 +441,7 @@ test('저장하지 못한 변경이 있을 때만 탭을 닫거나 새로 고칠
 test('사라졌다는 안내는 앱 안내 한 줄과 로그인 화면에 두 언어로 보인다', () => {
   const read = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
   const app = read('App.vue')
-  assert.equal(app.match(/session-ended/g).length, 1, '배너를 둘로 나누지 않는다')
+  assert.equal(app.match(/session-ended/g).length, 2, '로그아웃 상태와 로그인 상태에 하나씩이라 함께 보이지 않는다')
   assert.match(app, /v-if="\(sessionNotice\.ended \|\| sessionNotice\.lostBoard\) && !session\.userId" class="callout session-ended" role="alert"/)
   assert.match(app, /t\('boardLost'\)/)
   const text = '로그인이 끝나서, 저장을 확인하지 못한 프로젝트 캔버스 변경이 사라졌어요. 다시 로그인하면 마지막으로 저장된 보드를 볼 수 있어요.'
@@ -452,4 +452,98 @@ test('사라졌다는 안내는 앱 안내 한 줄과 로그인 화면에 두 �
 })
 test('데스크톱 앱도 이탈을 물어 창이 말없이 닫히지 않는 일을 막는다', () => {
   assert.match(readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8'), /'will-prevent-unload'/)
+})
+
+/* ---------------- 로그아웃 없이 바뀐 계정과 컬럼만 고친 보드(IMP-047 (2)·IMP-046 (3), DEC-107) ---------------- */
+const signInAs = async (auth, id) => {
+  const plain = globalThis.fetch
+  globalThis.fetch = async (url, options) => (String(url).endsWith('/api/auth/login') ? reply(200, { userId: id, accessToken: 't-' + id, refreshToken: 'r-' + id }) : plain(url, options))
+  user = id
+  try { await auth.login(id + '@example.test', 'password') } finally { globalThis.fetch = plain }
+  await settle()
+}
+test('로그아웃 없이 다른 계정으로 로그인해도 저장하지 못한 캔버스 변경이 사라졌다고 알린다', async () => {
+  const { app, auth } = await failedCard()
+  delete broken.PUT
+  await signInAs(auth, 'b')
+  assert.equal(auth.sessionNotice.lostBoard, true)
+  assert.ok(!titles(app).includes('못 보낸 카드'))
+  assert.ok(![...disk.values(), ...tab.values()].some((value) => value.includes('못 보낸 카드')))
+  // 같은 계정의 토큰 갱신은 아직 읽지 않은 안내를 지우지 않는다
+  const plain = globalThis.fetch
+  let first = true
+  globalThis.fetch = async (url, options) => {
+    if (String(url).endsWith('/api/auth/refresh')) return reply(200, { userId: 'b', accessToken: 'new', refreshToken: 'new' })
+    if (first) { first = false; return reply(401) }
+    return plain(url, options)
+  }
+  try { await auth.authorizedFetch(PATH) } finally { globalThis.fetch = plain }
+  assert.equal(auth.session.accessToken, 'new')
+  assert.equal(auth.sessionNotice.lostBoard, true)
+  await auth.logout().catch(() => {}); await settle()
+  assert.equal(auth.sessionNotice.lostBoard, false, '잃을 것 없이 로그아웃하면 앞 안내가 남지 않는다')
+})
+test('저장된 보드에서 바로 바꾸거나 로그아웃 단추로 이미 물었으면 다음 계정에서 알리지 않는다', async () => {
+  const app = await openApp()
+  const auth = await vite.ssrLoadModule('/src/features/auth/session.js')
+  await app.login(); add(app, '저장한 카드'); await settle()
+  await signInAs(auth, 'b')
+  assert.equal(auth.sessionNotice.lostBoard, false)
+  const asked = await failedCard()
+  await asked.auth.logout().catch(() => {}); await settle()
+  await signInAs(asked.auth, 'b')
+  assert.equal(asked.auth.sessionNotice.lostBoard, false)
+})
+test('바로 바뀐 계정의 안내는 로그인하라고 하지 않고, 앞 계정을 적지 않으며, 닫을 수 있다', async () => {
+  const { SHELL } = await import('../src/features/i18n/messages.mjs')
+  assert.equal(SHELL.boardLostSwitched.ko, '계정이 바뀌어서, 저장을 확인하지 못한 프로젝트 캔버스 변경이 사라졌어요.')
+  assert.ok(SHELL.boardLostSwitched.en)
+  const app = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
+  const line = app.split('\n').find((text) => text.includes('boardLostSwitched'))
+  assert.match(line, /v-if="sessionNotice\.lostBoard && session\.userId"/)
+  assert.match(line, /role="alert"/)
+  assert.match(line, /@click="sessionNotice\.lostBoard = false"/)
+  assert.doesNotMatch(line, /auth\/login/)
+})
+test('컬럼만 고친 로컬 보드도 옮기기 창에 나오고, 옮기면 다시 묻지 않는다', async () => {
+  const app = await openApp()
+  app.renameColumn('doing', '하는 중'); app.setWip('doing', 5)
+  await app.login()
+  const entry = app.canvasMigration, [item] = entry.local.value
+  assert.deepEqual([entry.label, entry.count(item), entry.overlaps(item)], ['프로젝트 캔버스 컬럼 구성', 1, false])
+  await entry.adopt(item)
+  assert.deepEqual(accounts.get('a').columns.map((c) => c.title), ['할 일', '하는 중', '검토', '완료'])
+  assert.deepEqual(accounts.get('a').cards, [], '시연 카드는 옮기지 않는다')
+  assert.deepEqual(app.board.columns.map((c) => c.title), ['할 일', '하는 중', '검토', '완료'])
+  assert.equal(entry.local.value.length, 0)
+  assert.deepEqual(JSON.parse(disk.get(KEY)).columns.map((c) => [c.title, c.wip]), [['할 일', 0], ['진행중', 3], ['검토', 2], ['완료', 0]])
+  await app.logout()
+  assert.equal(app.board.cards.length, 8)
+})
+test('카드와 컬럼을 함께 고친 보드는 카드 수로 세고, 옮긴 뒤 컬럼 구성만 다시 묻지 않는다', async () => {
+  const app = await openApp()
+  app.renameColumn('doing', '하는 중'); add(app, '내 카드')
+  await app.login()
+  const entry = app.canvasMigration
+  assert.deepEqual([entry.label, entry.count()], ['프로젝트 캔버스 카드', 1])
+  await entry.adopt()
+  assert.equal(entry.local.value.length, 0)
+})
+test('계정에 보드가 있으면 컬럼 구성은 옮기지 않고 그대로 뒀다고 알린다', async () => {
+  const app = await openApp()
+  app.renameColumn('doing', '하는 중')
+  const before = disk.get(KEY)
+  accounts.set('a', board('계정 카드'))
+  await app.login()
+  const entry = app.canvasMigration, [item] = entry.local.value
+  assert.equal(entry.overlaps(item), true)
+  assert.equal(entry.keptText, '계정에 이미 보드가 있어서 프로젝트 캔버스 컬럼 구성은 옮기지 않고 이 브라우저에 그대로 둬요.')
+  assert.ok(EN[entry.keptText] && EN[entry.label])
+  await assert.rejects(entry.adopt(item), { kind: 'kept' })
+  assert.equal(disk.get(KEY), before)
+})
+test('고치지 않은 기본 보드는 옮기기 창에 나오지 않는다', async () => {
+  const app = await openApp()
+  await app.login()
+  assert.equal(app.canvasMigration.local.value.length, 0)
 })

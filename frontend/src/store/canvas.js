@@ -148,19 +148,25 @@ function persist() {
 const demo = new Map(demoCards().map((card) => [card.id, card]))
 // 순서는 다른 카드를 옮겨도 바뀌므로 고친 것으로 보지 않는다
 const isDemoCard = (card) => Object.entries(demo.get(card.id) ?? { id: null }).every(([key, value]) => key === 'order' || JSON.stringify(value) === JSON.stringify(card[key]))
+const shapeOfColumns = (columns) => JSON.stringify(accountShape({ columns, cards: [] }).columns)
+const myColumns = computed(() => shapeOfColumns(localBoard.columns) !== shapeOfColumns(defaultColumns()))
 const myCards = computed(() => localBoard.cards.filter((card) => !isDemoCard(card)))
 const movingBoard = () => accountShape({ columns: localBoard.columns, cards: myCards.value })
 const sameBoard = (saved) => JSON.stringify(accountShape(saved)) === JSON.stringify(movingBoard())
 // 같은 보드가 이미 있으면 앞서 옮긴 응답만 잃은 것이다
 const boardTaken = () => doc.state.version > 0 && !sameBoard(doc.state.value)
-/** 보드는 계정에 하나라 카드 수만 세고 한 번에 옮긴다. */
+/** 보드는 계정에 하나라 한 번에 옮긴다. 건수는 카드 수이고, 카드 없이 컬럼만 고쳤으면 컬럼 구성 1건으로 센다(DEC-107). */
 export const canvasMigration = {
-  kind: 'canvas', label: '프로젝트 캔버스 카드', seeds: [], fields: [],
-  local: computed(() => (myCards.value.length ? [{ id: 'default' }] : [])),
-  count: () => myCards.value.length,
+  kind: 'canvas', seeds: [], fields: [],
+  get label() { return myCards.value.length ? '프로젝트 캔버스 카드' : '프로젝트 캔버스 컬럼 구성' },
+  local: computed(() => (myCards.value.length || myColumns.value ? [{ id: 'default' }] : [])),
+  count: () => myCards.value.length || Number(myColumns.value),
   pending: () => boardStatus.value === 'loading',
   overlaps: boardTaken,
-  keptText: '계정에 이미 보드가 있어서 프로젝트 캔버스 카드 {n}건은 옮기지 않고 이 브라우저에 그대로 둬요.',
+  get keptText() {
+    return myCards.value.length ? '계정에 이미 보드가 있어서 프로젝트 캔버스 카드 {n}건은 옮기지 않고 이 브라우저에 그대로 둬요.'
+      : '계정에 이미 보드가 있어서 프로젝트 캔버스 컬럼 구성은 옮기지 않고 이 브라우저에 그대로 둬요.'
+  },
   async adopt() {
     // 창이 떠 있는 동안 계정 보드에 만든 카드를 덮어쓰지 않는다
     if (boardTaken()) throw Object.assign(new Error('계정에 이미 보드가 있어요.'), { kind: 'kept' })
@@ -174,7 +180,8 @@ export const canvasMigration = {
       if (!sameBoard(error.latest)) throw Object.assign(error, { kind: 'kept' })
     }
     showAccount(doc.state.value)
-    localBoard.cards = localBoard.cards.filter(isDemoCard)
+    // 고치지 않은 시연 카드는 모두 기본 컬럼에 있다
+    Object.assign(localBoard, { columns: defaultColumns(), cards: localBoard.cards.filter(isDemoCard) })
     writeLocal()
   },
 }
@@ -183,9 +190,9 @@ export const canvasMigration = {
 const noFilters = () => ({ query: '', assignee: '전체', label: '전체', priority: '전체', overdue: false })
 export const filters = ref(noFilters())
 // 앞 계정의 보드·거르기 값을 바로 비우고 새 계정의 보드를 불러온다
-watch(() => session.userId, (id) => {
-  // 세션 만료·다른 창 로그아웃은 물을 수 없다. 내용은 남기지 않고 사라진 사실만 알린다(DEC-103)
-  if (!id && savingUnfinished() && !ownSignOut.active) sessionNotice.lostBoard = true
+watch(() => session.userId, () => {
+  // 세션 만료·다른 창 로그아웃·로그아웃 없는 계정 전환은 물을 수 없다. 내용은 남기지 않고 사라진 사실만 알린다(DEC-103)
+  sessionNotice.lostBoard = savingUnfinished() && !ownSignOut.active
   Object.assign(accountBoard, { columns: [], cards: [] })
   boardSaving.value = createSaveState()
   filters.value = noFilters()

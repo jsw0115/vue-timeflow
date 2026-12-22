@@ -7,7 +7,7 @@ function restore() {
 }
 export const session = reactive(restore())
 /** 서버가 세션을 끝냈을 때(정지·강제 로그아웃·refresh 만료) 화면에 알리기 위한 표시. 사용자가 로그아웃하면 켜지 않는다(BUG-015) */
-// lostBoard: 묻지 못하고 로그인이 끝나 저장하지 못한 캔버스 변경이 사라졌다(store/canvas가 켠다). 내용은 남기지 않는다(IMP-046, DEC-103)
+// lostBoard: 묻지 못하고 로그인이 끝나거나 계정이 바뀌어 저장하지 못한 캔버스 변경이 사라졌다(store/canvas가 계정이 바뀔 때마다 켜고 끈다). 내용은 남기지 않는다(IMP-046, DEC-103)
 export const sessionNotice = reactive({ ended: false, lostBoard: false })
 /** 이 창의 로그아웃 단추로 끝내는 중인가. 저장하지 못한 변경은 단추를 누를 때 이미 물었다. */
 export const ownSignOut = { active: false }
@@ -19,7 +19,7 @@ function save(value) {
   const { userId, ...rest } = value
   Object.assign(session, rest)
   if ('userId' in value) session.userId = userId
-  if (userId) sessionNotice.ended = sessionNotice.lostBoard = false
+  if (userId) sessionNotice.ended = false
   sessionStorage.setItem(key, JSON.stringify(value))
 }
 export function clearSession() { save({}) }

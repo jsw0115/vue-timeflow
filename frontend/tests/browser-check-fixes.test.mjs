@@ -187,7 +187,7 @@ test('BUG-015 서버가 세션을 끝내면(갱신 실패) 안내를 켜고, 다
   const session = read('features/auth/session.js')
   assert.match(session, /export const sessionNotice = reactive\(\{ ended: false, lostBoard: false \}\)/)
   assert.match(session, /\.catch\(\(\) => \{ if \(session\.refreshToken === original\) \{ clearSession\(\); sessionNotice\.ended = true \} return false \}\)/)
-  assert.match(session, /if \(userId\) sessionNotice\.ended = sessionNotice\.lostBoard = false/)
+  assert.match(session, /if \(userId\) sessionNotice\.ended = false/)
   assert.doesNotMatch(session.match(/export async function logout[\s\S]*?\n\}/)?.[0] ?? '', /sessionNotice/)
   const app = read('App.vue')
   assert.match(app, /v-if="\(sessionNotice\.ended \|\| sessionNotice\.lostBoard\) && !session\.userId" class="callout session-ended" role="alert"/)

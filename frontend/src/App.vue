@@ -194,6 +194,7 @@ onBeforeUnmount(() => {
       <AppHeader v-if="!isChat" :page-name="pageName" :page-group="pageGroupText" :page-desc="pageDesc" :heading-lang="headingLang" :has-page-actions="pageActionCount > 0" :recording="recording" :elapsed="recordingElapsed" @open-search="showSearch = true" @open-create="openComposer" @stop-recording="stopRecording" />
       <!-- 서버가 세션을 끝냈으면(정지·강제 로그아웃·만료) 조용히 로그아웃하지 않고 알린다(BUG-015). 다른 창의 로그아웃까지 포함해 저장하지 못한 캔버스 변경이 사라졌으면 함께 알린다(IMP-046) -->
       <p v-if="(sessionNotice.ended || sessionNotice.lostBoard) && !session.userId" class="callout session-ended" role="alert" :lang="locale">{{ [sessionNotice.lostBoard && t('boardLost'), sessionNotice.ended && t('sessionEnded')].filter(Boolean).join(' ') }} <router-link to="/auth/login" class="inline-link">{{ t('signIn') }}</router-link> <button type="button" class="button-text" @click="sessionNotice.ended = sessionNotice.lostBoard = false">{{ t('close') }}</button></p>
+      <p v-if="sessionNotice.lostBoard && session.userId" class="callout session-ended" role="alert" :lang="locale">{{ t('boardLostSwitched') }} <button type="button" class="button-text" @click="sessionNotice.lostBoard = false">{{ t('close') }}</button></p>
       <NoticeBanner v-if="!isChat" />
       <p v-if="themeMigrationNotice" class="callout" role="status" :lang="locale">{{ t('themeMigrated') }} <button type="button" class="button-text" @click="dismissThemeMigrationNotice">{{ t('close') }}</button></p>
       <!-- 시스템이 높은 대비를 원하면 고대비 모드를 한 번 제안한다. 자동으로 바꾸지 않고, 배너는 한 번에 하나만 보이도록 세피아 이관 안내가 있으면 뒤로 미룬다 -->
