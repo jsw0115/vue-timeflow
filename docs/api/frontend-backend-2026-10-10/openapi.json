@@ -7037,6 +7037,7 @@
           "ChatController"
         ],
         "summary": "GET /api/chat/events",
+        "description": "열린 채팅 창이 사용자당 5개를 넘으면 429다. Accept가 text/event-stream이어도 오류 본문은 JSON이다. 화면은 429에 토큰을 갱신하지 않고 간격을 두고 다시 연결한다. 토큰이 없거나 만료되면 401이다.",
         "security": [
           {
             "bearerAuth": []
@@ -7105,6 +7106,16 @@
           },
           "409": {
             "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "열린 채팅 창 한도 초과.",
             "content": {
               "application/json": {
                 "schema": {

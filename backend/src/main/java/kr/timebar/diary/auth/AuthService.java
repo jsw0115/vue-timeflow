@@ -10,6 +10,7 @@ import kr.timebar.diary.auth.dto.TokenPairResponse;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.TokenHashSupporter;
+import kr.timebar.diary.common.UlidGenerator;
 import kr.timebar.diary.security.JwtTokenProvider;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -57,8 +58,8 @@ public class AuthService {
     public LoginResponse login(LoginRequest request) {
         String email = normalizeEmail(request.email());
 
-        LoginThrottleEntity emailThrottle = loginThrottleRepository.findForUpdate(ThrottleKeyType.EMAIL, email)
-                .orElseGet(() -> new LoginThrottleEntity(ThrottleKeyType.EMAIL, email));
+        loginThrottleRepository.createIfAbsent(UlidGenerator.newUlid(), ThrottleKeyType.EMAIL.name(), email, LocalDateTime.now());
+        LoginThrottleEntity emailThrottle = loginThrottleRepository.findForUpdate(ThrottleKeyType.EMAIL, email).orElseThrow();
         if (emailThrottle.isLocked()) {
             throw new ApiException(ErrorCode.ACCOUNT_LOCKED);
         }

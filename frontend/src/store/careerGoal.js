@@ -3,12 +3,12 @@ import { reactive, watch } from 'vue'
 import { session } from '../features/auth/session.js'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { cleanGoal, createCareerGoalAccount, goalErrorText } from '../features/career/careerGoalAccount.mjs'
-import { LEGACY_NOTE, LOCAL_KEYS, confirmUpload, readLocal, startLocal, startUpload } from './startLocal.js'
+import { LOCAL_KEYS, MOVED_NOTE, confirmUpload, readLocal, startLocal, startUpload } from './startLocal.js'
 
 // 계정이 바뀔 때마다 올린다. 앞 계정이 보낸 요청의 늦은 결과는 버린다
 let generation = 0
 const account = createCareerGoalAccount({
-  owner: () => session.userId,
+  owner: () => generation,
   request(path, options) {
     if (options?.method === 'POST') uploaded?.sending()
     return apiRequest(path, options)
@@ -48,11 +48,16 @@ async function follow(id) {
     confirmUpload('goal', saved && saved === picked)
     if (!saved && picked) { uploaded = startUpload('goal'); saved = await saveGoal(picked) }
     show(saved, 'server', 'idle')
-  } catch (error) { show(picked, 'local', 'failed', goalErrorText(error)) }
+  } catch (error) {
+    // 다른 탭이 그 목표를 먼저 다른 계정에 올리기 시작했다. 화면에서 빼고 다시 불러온다
+    if (error?.kind === 'stale' && asked === generation) return follow(id)
+    show(picked, 'local', 'failed', goalErrorText(error))
+  }
 }
 // 앞 계정의 목표를 바로 비운다. 계정에 목표가 없고 로그아웃 상태에서 고른 목표가 있으면 한 번 올리고 브라우저에서 지운다(DEC-101)
 let following = Promise.resolve()
 watch(() => session.userId, (id) => { following = follow(id) }, { immediate: true, flush: 'sync' })
+watch(() => startLocal.emptied, () => { if (!session.userId) following = follow(null) }, { flush: 'sync' })
 
 /** 저장이 끝난 뒤에만 완료 상태를 보인다. 실패하면 이전 목표를 유지한다. */
 export async function chooseCareerGoal(goal) {
@@ -60,7 +65,7 @@ export async function chooseCareerGoal(goal) {
   if (!clean || careerGoal.status === 'saving') return false
   if (!session.userId) {
     writeGoal(clean)
-    Object.assign(careerGoal, { goal: clean, source: 'local', status: 'saved', message: startLocal.legacy ? `이 브라우저에 저장했어요. ${LEGACY_NOTE}` : '이 브라우저에 저장했어요.' })
+    Object.assign(careerGoal, { goal: clean, source: 'local', status: 'saved', message: '이 브라우저에 저장했어요.' })
     return true
   }
   const asked = generation
@@ -74,6 +79,13 @@ export async function chooseCareerGoal(goal) {
     Object.assign(careerGoal, { goal: saved, source: 'server', status: 'saved', message: '계정에 저장했어요.' })
     return true
   } catch (error) {
+    if (error?.kind === 'stale' && asked === generation) {
+      following = follow(session.userId)
+      const reloaded = generation
+      await following
+      if (reloaded === generation && careerGoal.status === 'idle') Object.assign(careerGoal, { status: 'failed', message: MOVED_NOTE })
+      return false
+    }
     if (asked === generation) Object.assign(careerGoal, { status: 'failed', message: goalErrorText(error) })
     return false
   }

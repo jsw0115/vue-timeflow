@@ -310,6 +310,7 @@ const successNotes = {
 // 요청 schema와 별도로 operation에 붙이는 설명 칸(OpenAPI operation.description과 specification.md 본문)
 const singleDocNote = 'version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.'
 const operationNotes = {
+  'GET /api/chat/events': '열린 채팅 창이 사용자당 5개를 넘으면 429다. Accept가 text/event-stream이어도 오류 본문은 JSON이다. 화면은 429에 토큰을 갱신하지 않고 간격을 두고 다시 연결한다. 토큰이 없거나 만료되면 401이다.',
   'PUT /api/work/resume': singleDocNote,
   'PUT /api/work/cover-letter': singleDocNote,
   'GET /api/planner/reviews': '내 플래너 회고를 최근에 만든 순서로 준다. id는 날짜다. 검색·내 글처럼 지난 회고를 모아 보일 때 쓴다.',
@@ -344,7 +345,7 @@ for (const operation of operations) {
   const unavailable = external && operation.method !== 'GET'
   const responses = {}
   if (!unavailable) responses[operation.status] = operation.status === 204 ? { description: '본문 없음.' } : { description: external ? '미연결 상태. 연동 성공이 아님.' : successNotes[key] ?? '성공. 세부 정책은 README와 기능 규약을 따른다.', content: { [binary ? 'application/octet-stream' : sse ? 'text/event-stream' : 'application/json']: { schema: binary || sse ? { type: 'string', ...(binary ? { format: 'binary' } : {}) } : envelope(data) } } }
-  for (const status of ['400', ...(publicRoute && !passwordRoute ? [] : ['401', '403']), '404', '409', ...(external || operation.controller === 'SettingsController' ? ['503'] : [])]) responses[status] = { description: ({ 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 503: '외부 제공자 및 어댑터 미설정.' })[status], content: { 'application/json': { schema: ref('Error') } } }
+  for (const status of ['400', ...(publicRoute && !passwordRoute ? [] : ['401', '403']), '404', '409', ...(external || operation.controller === 'SettingsController' ? ['503'] : []), ...(sse ? ['429'] : [])]) responses[status] = { description: ({ 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 429: '열린 채팅 창 한도 초과.', 503: '외부 제공자 및 어댑터 미설정.' })[status], content: { 'application/json': { schema: ref('Error') } } }
   const specification = { operationId: operation.controller + '_' + operation.method.toLowerCase() + '_' + operation.route.replace(/[^A-Za-z0-9]/g, '_'), tags: [operation.controller], summary: key, ...(operationNotes[key] ? { description: operationNotes[key] } : {}), security: publicRoute ? [] : [{ bearerAuth: [] }], parameters, ...(requestBody ? { requestBody } : {}), responses, 'x-implementation-status': operation.implementationStatus, 'x-source': operation.controller + '.java', 'x-admin-required': operation.route.startsWith('/api/admin/'), 'x-test-evidence': 'verification.md' }
   ;(paths[operation.route] ??= {})[operation.method.toLowerCase()] = specification
   contract.push({ ...operation, public: publicRoute, requestSchema: request, responseSchema: data, externalBoundary: external })

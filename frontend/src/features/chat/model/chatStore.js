@@ -154,9 +154,12 @@ export async function markRead(id, sequence) {
 }
 async function listen(epoch) {
   stream = new AbortController()
-  chat.connection = 'connecting'
+  // 창 한도 안내는 다시 시도하는 동안에도 둔다. 문구가 깜빡이거나 화면 읽기가 되풀이하지 않는다
+  if (chat.connection !== 'limited') chat.connection = 'connecting'
+  let next = 'reconnecting'
   try {
     const response = await authorizedFetch('/api/chat/events', { headers: { Accept: 'text/event-stream' }, signal: stream.signal })
+    if (response.status === 429) next = 'limited'
     if (!response.ok) throw new Error('연결을 다시 확인하고 있어요.')
     chat.connection = 'connected'
     const parse = createSseParser((event, data) => {
@@ -172,13 +175,14 @@ async function listen(epoch) {
       parse(decoder.decode(result.value, { stream: true }))
     }
     await reader.cancel().catch(() => {})
-  } catch (error) { if (error.name !== 'AbortError') chat.connection = 'reconnecting' }
+  } catch (error) { if (error.name !== 'AbortError') chat.connection = next }
   finally {
     // 유예 중(보는 화면 없음)에 서버가 끊으면 다시 붙지 않고 닫는다
     if (epoch === streamEpoch && !viewers) syncStream(true)
     else if (epoch === streamEpoch) {
-      chat.connection = 'reconnecting'
-      reconnect = setTimeout(() => { reconnect = null; listen(epoch) }, 2000 + Math.random() * 1500)
+      chat.connection = next
+      // 서버는 닫힌 창을 15초마다 알아챈다. 한도에 걸렸을 때는 그 간격에 맞춰 천천히, 다른 창을 닫으면 저절로 이어지게 다시 붙는다
+      reconnect = setTimeout(() => { reconnect = null; listen(epoch) }, next === 'limited' ? 10000 + Math.random() * 5000 : 2000 + Math.random() * 1500)
     }
   }
 }

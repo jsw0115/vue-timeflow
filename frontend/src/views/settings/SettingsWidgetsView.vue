@@ -4,7 +4,7 @@ import { ref, computed } from 'vue'
 import { dashboardState, WIDGET_CATALOG, toggleVisible, cycleSize, resetLayout } from '../../store/dashboard'
 // 홈 위젯 배치는 로그인하면 계정 dashboard 구역에 저장된다(store/personaStart, 설계 18 DEC-57)
 import { session } from '../../features/auth/session.js'
-import { LEGACY_NOTE, startLocal } from '../../store/startLocal.js'
+import LocalPickNote from '../../components/LocalPickNote.vue'
 import { personaStart } from '../../store/personaStart'
 
 const query = ref('')
@@ -18,7 +18,8 @@ const filtered = computed(() =>
 <template>
   <section class="card setting-content">
     <h2>{{ tr('위젯 설정') }} <span class="badge new">{{ tr('보충 반영 · SET-009') }}</span></h2>
-    <p>{{ tr('홈 화면에 표시할 위젯을 켜고, 드래그로 순서를 바꿔보세요. 크기는 홈 화면 편집 모드에서 바꿀 수 있어요.') }} {{ personaStart.syncError ? '' : session.userId ? tr('로그인한 계정에 저장돼요.') : tr('로그아웃 상태라 이 브라우저에 저장돼요.') }} {{ !session.userId && startLocal.legacy ? tr(LEGACY_NOTE) : '' }}</p>
+    <p>{{ tr('홈 화면에 표시할 위젯을 켜고, 드래그로 순서를 바꿔보세요. 크기는 홈 화면 편집 모드에서 바꿀 수 있어요.') }} {{ personaStart.syncError ? '' : session.userId ? tr('로그인한 계정에 저장돼요.') : tr('로그아웃 상태라 이 브라우저에 저장돼요.') }}</p>
+    <LocalPickNote part="layout" />
     <p class="input-field-help" role="status" data-state="error">{{ tr(personaStart.syncError) }}</p>
     <input v-model="query" :aria-label="tr('위젯 검색')" :placeholder="tr('위젯 검색')" style="display: block; width: 100%; margin: 12px 0; border: 1px solid var(--color-hairline); border-radius: var(--radius-sm); padding: 10px; background: var(--color-card)" />
     <div class="widget-row" v-for="w in filtered" :key="w.id">

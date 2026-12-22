@@ -75,7 +75,7 @@ function presenceLabel(userId) { const state = chat.presence[userId]; return tr(
 function isActive(userId) { return chat.presence[userId]?.validUntil > now.value && chat.presence[userId]?.active }
 const participants = computed(() => [...new Map(chat.rooms.flatMap(room => room.members).map(member => [member.userId, member])).values()])
 const activeParticipants = computed(() => participants.value.filter(member => isActive(member.userId)))
-const connection = computed(() => tr({ idle: '대화를 연결해주세요', preview: '샘플 대화 미리보기', connecting: '연결하는 중', connected: '대화가 연결되었어요', reconnecting: '연결을 다시 확인하는 중' }[chat.connection]))
+const connection = computed(() => tr({ idle: '대화를 연결해주세요', preview: '샘플 대화 미리보기', connecting: '연결하는 중', connected: '대화가 연결되었어요', reconnecting: '연결을 다시 확인하는 중', limited: '채팅 창이 너무 많이 열려 있어요. 다른 창을 닫으면 다시 연결돼요.' }[chat.connection]))
 const dateLabel = value => new Date(value).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })
 const timeLabel = value => new Date(value).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
 function dayStart(index) { return !index || dateLabel(displayed.value[index].createdAt) !== dateLabel(displayed.value[index - 1].createdAt) }

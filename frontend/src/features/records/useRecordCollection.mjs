@@ -52,7 +52,7 @@ export function useRecordCollection(client, { owner = () => session.userId, toLo
       touched = new Map()
       let rows = await guarded(() => client.list())
       if (expected !== loads) return
-      // 읽는 동안 저장·추가·삭제가 끝났으면 그 전에 읽은 목록일 수 있다. 페이지를 나눠 읽는 목록은 행이 빠질 수도 있어 한 번 더 읽는다
+      // 읽는 동안 저장·추가·삭제가 끝났으면 그 전에 읽은 목록일 수 있어 한 번 더 읽는다
       if (touched.size) {
         const before = touched
         touched = new Map()
@@ -60,7 +60,7 @@ export function useRecordCollection(client, { owner = () => session.userId, toLo
           rows = await guarded(() => client.list())
         } catch (error) {
           if (expected !== loads) return
-          // shortcut: 100건 넘는 목록은 첫 읽기 중의 삭제로 빠진 한 행이 다음 읽기까지 안 보일 수 있다. 문제가 되면 커서 페이지로 바꾼다
+          // 다시 읽지 못하면 첫 목록에 그동안 끝난 저장·추가·삭제를 겹쳐 넣는다
           touched = new Map([...before, ...touched])
         }
         if (expected !== loads) return
