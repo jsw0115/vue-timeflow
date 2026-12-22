@@ -2,7 +2,9 @@
 import { bodyLocale, tr } from '../../store/locale'
 import { formatWon } from '../../features/i18n/locale.mjs'
 import { computed, ref } from 'vue'
-import Modal from '../../components/Modal.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import { payments, billingMetrics, approveRefund, rejectRefund, retryPayment } from '../../store/adminOps'
 
 const STATES = ['전체', '결제완료', '환불 요청', '환불완료', '환불거절', '결제실패']
@@ -13,13 +15,16 @@ const won = (n) => (bodyLocale.value === 'ko' ? n.toLocaleString('ko-KR') + '원
 
 const rejecting = ref(null)
 const reason = ref('')
+let rowFocus = async () => {}
 function openReject(p) {
   rejecting.value = p
   reason.value = ''
+  rowFocus = listFocus('.billing-reject', '.filter button.selected')
 }
 function confirmReject() {
   rejectRefund(rejecting.value, reason.value.trim() || '사유 미기재')
   rejecting.value = null
+  rowFocus() // 처리한 줄의 버튼은 사라진다
 }
 function stateClass(s) {
   if (s === '결제완료' || s === '환불완료') return 'ok'
@@ -64,7 +69,7 @@ function stateClass(s) {
       <span style="display: flex; gap: 6px">
         <template v-if="p.state === '환불 요청'">
           <button class="primary" style="padding: 5px 10px" @click="approveRefund(p)">{{ tr('환불 승인') }}</button>
-          <button class="review" style="margin: 0" @click="openReject(p)">{{ tr('거절') }}</button>
+          <button class="review billing-reject" style="margin: 0" @click="openReject(p)">{{ tr('거절') }}</button>
         </template>
         <button v-else-if="p.state === '결제실패'" class="review" style="margin: 0" @click="retryPayment(p)">{{ tr('재결제') }}</button>
         <small v-else style="color: var(--color-muted)">{{ tr('처리 완료') }}</small>
@@ -74,13 +79,13 @@ function stateClass(s) {
   </section>
   <p class="form-note" style="margin-top: 12px">{{ tr('환불 승인·거절·재결제는 모두 감사 로그에 기록돼요.') }}</p>
 
-  <Modal v-if="rejecting" :title="tr('환불 거절')" @close="rejecting = null">
+  <TbModal v-if="rejecting" size="sm" :title="tr('환불 거절')" :dirty="!!reason.trim()" @close="rejecting = null">
     <p class="form-note" style="margin-top: 0">{{ tr('{name}님의 환불 요청을 거절해요. 사유는 사용자에게 전달됩니다.', { name: rejecting.name }) }}</p>
-    <label>{{ tr('거절 사유') }}<textarea v-model="reason" :placeholder="tr('예: 이용 기간이 이미 경과했어요')" autofocus></textarea></label>
+    <label class="input-field">{{ tr('거절 사유') }}<textarea v-model="reason" :placeholder="tr('예: 이용 기간이 이미 경과했어요')" autofocus></textarea></label>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="rejecting = null">{{ tr('취소') }}</button>
-      <button class="primary" @click="confirmReject">{{ tr('거절 처리') }}</button>
+      <TbButton variant="secondary" @click="rejecting = null">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" @click="confirmReject">{{ tr('거절 처리') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>

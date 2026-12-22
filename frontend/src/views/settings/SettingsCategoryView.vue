@@ -1,7 +1,8 @@
 <script setup>
 import { tr } from '../../store/locale'
 import { computed, ref } from 'vue'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 
 /** 카테고리 관리 — 추가/수정/삭제와 하위 카테고리가 실제로 동작한다. */
@@ -18,14 +19,17 @@ const cats = ref([
 
 const editing = ref(null)
 const draft = ref({ label: '', color: SWATCHES[0], subText: '' })
+const pristine = ref('')
 
 function openAdd() {
   editing.value = 'new'
   draft.value = { label: '', color: SWATCHES[0], subText: '' }
+  pristine.value = JSON.stringify(draft.value)
 }
 function openEdit(c) {
   editing.value = c.id
   draft.value = { label: c.label, color: c.color, subText: c.subs.join(', ') }
+  pristine.value = JSON.stringify(draft.value)
 }
 function save() {
   const label = draft.value.label.trim()
@@ -74,25 +78,29 @@ const subCount = computed(() => cats.value.reduce((a, c) => a + c.subs.length, 0
     </div>
   </section>
 
-  <Modal v-if="editing" :title="editing === 'new' ? tr('카테고리 추가') : tr('카테고리 수정')" @close="editing = null">
-    <label>{{ tr('이름') }}<input v-model="draft.label" :placeholder="tr('예: 사이드 프로젝트')" autofocus @keyup.enter="save" /></label>
-    <label>{{ tr('색상') }}</label>
-    <div class="swatch-row">
-      <button
-        v-for="s in SWATCHES"
-        :key="s"
-        type="button"
-        class="cat-swatch"
-        :class="{ picked: draft.color === s }"
-        :style="{ background: s }"
-        @click="draft.color = s"
-      ></button>
-    </div>
-    <label>{{ tr('하위 카테고리') }}<input v-model="draft.subText" :placeholder="tr('쉼표로 구분 · 예: 회의, 개발, 문서화')" /></label>
+  <TbModal v-if="editing" size="sm" :title="editing === 'new' ? tr('카테고리 추가') : tr('카테고리 수정')" :dirty="JSON.stringify(draft) !== pristine" @close="editing = null">
+    <form id="category-form" @submit.prevent="save">
+      <label class="input-field">{{ tr('이름') }}<input v-model="draft.label" :placeholder="tr('예: 사이드 프로젝트')" autofocus /></label>
+      <div class="input-field" role="group" :aria-label="tr('색상')">
+        {{ tr('색상') }}
+        <div class="swatch-row">
+          <button
+            v-for="s in SWATCHES"
+            :key="s"
+            type="button"
+            class="cat-swatch"
+            :class="{ picked: draft.color === s }"
+            :style="{ background: s }"
+            @click="draft.color = s"
+          ></button>
+        </div>
+      </div>
+      <label class="input-field">{{ tr('하위 카테고리') }}<input v-model="draft.subText" :placeholder="tr('쉼표로 구분 · 예: 회의, 개발, 문서화')" /></label>
+    </form>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="editing = null">{{ tr('취소') }}</button>
-      <button class="primary" @click="save">{{ editing === 'new' ? tr('추가하기') : tr('저장하기') }}</button>
+      <TbButton variant="secondary" @click="editing = null">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" type="submit" form="category-form">{{ editing === 'new' ? tr('추가하기') : tr('저장하기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>

@@ -2,11 +2,13 @@
 import { tr } from '../../store/locale'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import PageActions from '../../components/PageActions.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 
 /** 일정 템플릿 — 자주 쓰는 일정을 저장했다가 새 일정으로 바로 만든다. */
 const router = useRouter()
@@ -38,16 +40,21 @@ const visible = computed(() => {
 
 const editing = ref(null)
 const draft = ref(empty())
+const pristine = ref('')
+let rowFocus = async () => {}
 function empty() {
   return { title: '', color: 'mint', category: '업무', duration: 60, repeat: '반복 없음', alarm: 10 }
 }
 function openAdd() {
   editing.value = 'new'
   draft.value = empty()
+  pristine.value = JSON.stringify(draft.value)
 }
 function openEdit(t) {
   editing.value = t.id
   draft.value = { title: t.title, color: t.color, category: t.category, duration: t.duration, repeat: t.repeat, alarm: t.alarm }
+  pristine.value = JSON.stringify(draft.value)
+  rowFocus = listFocus('.tpl-edit', '.list-filter .filter button')
 }
 const canSave = computed(() => Boolean(draft.value.title.trim()) && draft.value.duration > 0)
 function save() {
@@ -59,6 +66,7 @@ function save() {
     if (target) Object.assign(target, { ...draft.value, title: draft.value.title.trim() })
   }
   editing.value = null
+  rowFocus() // 분류를 바꿔 거르기에서 빠지면 다음 항목으로 간다
 }
 async function remove(t) {
   if (!(await tbConfirm({
@@ -113,32 +121,34 @@ function alarmLabel(min) {
       <span class="figure">{{ tr('{n}회', { n: t.uses }) }}</span>
       <span style="display: flex; gap: 6px">
         <button class="review" style="margin: 0" @click="apply(t)">{{ tr('적용') }}</button>
-        <button class="review" style="margin: 0" @click="openEdit(t)">{{ tr('수정') }}</button>
+        <button class="review tpl-edit" style="margin: 0" @click="openEdit(t)">{{ tr('수정') }}</button>
         <button class="review" style="margin: 0" @click="remove(t)">{{ tr('삭제') }}</button>
       </span>
     </div>
     <p v-if="!visible.length" class="empty-state" role="status">{{ tr('조건에 맞는 템플릿이 없어요. 검색어를 바꾸거나 \'+ 템플릿 저장\'으로 만들어 보세요.') }}</p>
   </section>
 
-  <Modal v-if="editing" :title="editing === 'new' ? tr('템플릿 저장') : tr('템플릿 수정')" wide @close="editing = null">
-    <label>{{ tr('템플릿 이름') }}<input v-model="draft.title" :placeholder="tr('예: 주간 팀 회의')" autofocus /></label>
+  <TbModal v-if="editing" :title="editing === 'new' ? tr('템플릿 저장') : tr('템플릿 수정')" :dirty="JSON.stringify(draft) !== pristine" @close="editing = null">
+    <label class="input-field">{{ tr('템플릿 이름') }}<input v-model="draft.title" :placeholder="tr('예: 주간 팀 회의')" autofocus /></label>
     <div class="form-row">
-      <label style="flex: 1">{{ tr('분류') }}<select v-model="draft.category"><option value="업무">{{ tr('업무') }}</option><option value="공부">{{ tr('공부') }}</option><option value="건강">{{ tr('건강') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select></label>
-      <label style="flex: 1">{{ tr('소요 시간(분)') }}<input type="number" min="5" step="5" v-model.number="draft.duration" /></label>
+      <label class="input-field">{{ tr('분류') }}<select v-model="draft.category"><option value="업무">{{ tr('업무') }}</option><option value="공부">{{ tr('공부') }}</option><option value="건강">{{ tr('건강') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select></label>
+      <label class="input-field">{{ tr('소요 시간(분)') }}<input type="number" min="5" step="5" v-model.number="draft.duration" /></label>
     </div>
     <div class="form-row">
-      <label style="flex: 1">{{ tr('반복') }}<select v-model="draft.repeat"><option value="반복 없음">{{ tr('반복 없음') }}</option><option value="매주 월 09:00">{{ tr('매주 월 09:00') }}</option><option value="매일">{{ tr('매일') }}</option><option value="매월 1일">{{ tr('매월 1일') }}</option></select></label>
-      <label style="flex: 1">{{ tr('알림') }}<select v-model.number="draft.alarm"><option :value="0">{{ tr('알림 없음') }}</option><option :value="10">{{ tr('10분 전') }}</option><option :value="60">{{ tr('1시간 전') }}</option><option :value="1440">{{ tr('1일 전') }}</option></select></label>
+      <label class="input-field">{{ tr('반복') }}<select v-model="draft.repeat"><option value="반복 없음">{{ tr('반복 없음') }}</option><option value="매주 월 09:00">{{ tr('매주 월 09:00') }}</option><option value="매일">{{ tr('매일') }}</option><option value="매월 1일">{{ tr('매월 1일') }}</option></select></label>
+      <label class="input-field">{{ tr('알림') }}<select v-model.number="draft.alarm"><option :value="0">{{ tr('알림 없음') }}</option><option :value="10">{{ tr('10분 전') }}</option><option :value="60">{{ tr('1시간 전') }}</option><option :value="1440">{{ tr('1일 전') }}</option></select></label>
     </div>
-    <label>{{ tr('색상') }}</label>
-    <div class="swatch-row">
-      <button v-for="c in COLORS" :key="c" type="button" class="cat-swatch tpl-dot" :class="[c, { picked: draft.color === c }]" @click="draft.color = c"></button>
+    <div class="input-field" role="group" :aria-label="tr('색상')">
+      {{ tr('색상') }}
+      <div class="swatch-row">
+        <button v-for="c in COLORS" :key="c" type="button" class="cat-swatch tpl-dot" :class="[c, { picked: draft.color === c }]" @click="draft.color = c"></button>
+      </div>
     </div>
     <p v-if="!canSave" class="form-note">{{ tr('이름을 입력하고 소요 시간을 1분 이상으로 설정해주세요.') }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="editing = null">{{ tr('취소') }}</button>
-      <button class="primary" :disabled="!canSave" @click="save">{{ editing === 'new' ? tr('저장하기') : tr('변경 저장') }}</button>
+      <TbButton variant="secondary" @click="editing = null">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!canSave" @click="save">{{ editing === 'new' ? tr('저장하기') : tr('변경 저장') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>

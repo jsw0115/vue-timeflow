@@ -2,7 +2,8 @@
 import { tr } from '../../store/locale'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import PageActions from '../../components/PageActions.vue'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
@@ -79,10 +80,15 @@ async function importShared(t) {
 /* ---------- 템플릿 추가 / 수정 ---------- */
 const editing = ref(null) // 'new' | id
 const draft = ref({ title: '', color: 'mint', blockText: '' })
+const pristine = ref('')
+const saving = ref(false)
+const editorFailure = ref('') // 페이지의 failure에는 다른 템플릿의 늦은 실패가 들어온다
 
 function openAdd() {
   editing.value = 'new'
   draft.value = { title: '', color: 'mint', blockText: tr('07:00 아침 스트레칭\n09:00 집중 블록') }
+  pristine.value = JSON.stringify(draft.value)
+  editorFailure.value = ''
 }
 function openEdit(t) {
   editing.value = t.id
@@ -91,6 +97,11 @@ function openEdit(t) {
     color: t.color,
     blockText: t.blocks.map((b) => b.time + ' ' + b.title).join('\n'),
   }
+  pristine.value = JSON.stringify(draft.value)
+  editorFailure.value = ''
+}
+function closeEditor() {
+  if (!saving.value) editing.value = null
 }
 /** "07:00 아침 스트레칭" 형태의 각 줄을 타임블록으로 바꾼다. 서버는 시각이 있는 줄만 받는다 */
 const draftBlocks = computed(() => parseTemplateText(draft.value.blockText))
@@ -99,16 +110,17 @@ const canSave = computed(() => draft.value.title.trim() && draftBlocks.value.len
 const blocksOf = () => draftBlocks.value.map(({ time, title }) => ({ time, title }))
 
 async function save() {
-  if (!canSave.value) return
+  if (!canSave.value || saving.value) return
   const blocks = blocksOf()
   if (onServer.value) {
-    failure.value = ''
+    editorFailure.value = ''
+    saving.value = true
     try {
       const values = { title: draft.value.title.trim(), color: draft.value.color, blocks }
       if (editing.value === 'new') { const row = await plannerTemplateStore.create(values); activeId.value = row?.id ?? activeId.value }
       else await plannerTemplateStore.update(templates.value.find((t) => t.id === editing.value), values)
       editing.value = null
-    } catch (error) { failure.value = saveFailureMessage(error) }
+    } catch (error) { editorFailure.value = saveFailureMessage(error) } finally { saving.value = false }
     return
   }
   if (editing.value === 'new') {
@@ -198,15 +210,18 @@ async function applyToday(t) {
     </aside>
   </div>
 
-  <Modal v-if="editing" :title="editing === 'new' ? tr('템플릿 추가') : tr('템플릿 수정')" wide @close="editing = null">
-    <label>{{ tr('템플릿 이름') }}<input v-model="draft.title" :placeholder="tr('예: 재택 근무 하루')" autofocus /></label>
-    <label>{{ tr('색상') }}</label>
-    <div class="swatch-row">
-      <button v-for="c in COLORS" :key="c" type="button" class="cat-swatch tpl-dot" :class="[c, { picked: draft.color === c }]" @click="draft.color = c"></button>
+  <TbModal v-if="editing" :title="editing === 'new' ? tr('템플릿 추가') : tr('템플릿 수정')" :dirty="!saving && JSON.stringify(draft) !== pristine" @close="closeEditor">
+    <label class="input-field">{{ tr('템플릿 이름') }}<input v-model="draft.title" :placeholder="tr('예: 재택 근무 하루')" autofocus /></label>
+    <div class="input-field" role="group" :aria-label="tr('색상')">
+      {{ tr('색상') }}
+      <div class="swatch-row">
+        <button v-for="c in COLORS" :key="c" type="button" class="cat-swatch tpl-dot" :class="[c, { picked: draft.color === c }]" @click="draft.color = c"></button>
+      </div>
     </div>
-    <label>{{ tr('타임블록') }}<textarea v-model="draft.blockText" rows="7" :placeholder="tr('한 줄에 하나씩 · 예) 09:00 팀 스탠드업')"></textarea></label>
+    <label class="input-field">{{ tr('타임블록') }}<textarea v-model="draft.blockText" rows="7" :placeholder="tr('한 줄에 하나씩 · 예) 09:00 팀 스탠드업')"></textarea></label>
     <p class="form-note">{{ tr('시간 뒤에 한 칸 띄우고 내용을 적어주세요.') }} {{ onServer ? tr('시간이 없는 줄은 저장할 수 없어요.') : tr('시간이 없으면 --:--로 저장돼요.') }}</p>
     <p v-if="onServer && hasInvalid" class="input-field-help" data-state="error" role="alert">{{ tr('시간을 읽지 못한 줄이 있어요. "09:00 팀 스탠드업"처럼 고쳐 주세요.') }}</p>
+    <p v-if="editorFailure" class="input-field-help" data-state="error" role="alert">{{ tr(editorFailure) }}</p>
 
     <div v-if="draftBlocks.length" class="doc-preview">
       <span class="pill">{{ tr('미리보기 · {n}개', { n: draftBlocks.length }) }}</span>
@@ -216,10 +231,10 @@ async function applyToday(t) {
     </div>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="editing = null">{{ tr('취소') }}</button>
-      <button class="primary" :disabled="!canSave" @click="save">{{ editing === 'new' ? tr('템플릿 저장') : tr('변경 저장') }}</button>
+      <TbButton variant="secondary" :disabled="saving" @click="closeEditor">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!canSave" :loading="saving" @click="save">{{ editing === 'new' ? tr('템플릿 저장') : tr('변경 저장') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>

@@ -2,7 +2,8 @@
 import { bodyLocale, tr } from '../../store/locale'
 import { formatWon } from '../../features/i18n/locale.mjs'
 import { computed, ref } from 'vue'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import TermHint from '../../components/TermHint.vue'
 import PageActions from '../../components/PageActions.vue'
@@ -65,11 +66,17 @@ const byProject = computed(() => {
 })
 
 const showAdd = ref(false)
-const draft = ref({ title: '', role: '기획', people: 1, days: 5, ratio: 100, rate: 400000, actualMd: 0 })
+const emptyDraft = () => ({ title: '', role: '기획', people: 1, days: 5, ratio: 100, rate: 400000, actualMd: 0 })
+const draft = ref(emptyDraft())
+const pristine = ref('')
+function openAdd() {
+  draft.value = emptyDraft()
+  pristine.value = JSON.stringify(draft.value)
+  showAdd.value = true
+}
 function addRow() {
   if (!draft.value.title.trim()) return
   rows.value.push({ id: Math.max(0, ...rows.value.map((r) => r.id)) + 1, ...draft.value, title: draft.value.title.trim(), fixed: false })
-  draft.value = { title: '', role: '기획', people: 1, days: 5, ratio: 100, rate: 400000, actualMd: 0 }
   showAdd.value = false
 }
 async function removeRow(id) {
@@ -112,7 +119,7 @@ function fixAll() {
     />
     <span class="form-note" style="margin: 0"><TermHint term="MD" /> {{ tr('= 인원 × 기간(일) × 투입률 · 1') }} <TermHint term="MM" /> = {{ MD_PER_MM }} MD</span>
     <div class="form-row" style="margin: 0">
-      <button class="review" style="margin: 0" @click="showAdd = true">{{ tr('+ 공수 항목') }}</button>
+      <button class="review" style="margin: 0" @click="openAdd">{{ tr('+ 공수 항목') }}</button>
       <PageActions><button class="primary" @click="fixAll">{{ tr('이번 달 확정하기') }}</button></PageActions>
     </div>
   </div>
@@ -156,23 +163,23 @@ function fixAll() {
     {{ tr('투입률은 해당 기간 중 이 업무에 쓴 비율이에요. 하루 4시간만 투입했다면 50%로 입력하세요.') }}
   </p>
 
-  <Modal v-if="showAdd" :title="tr('공수 항목 추가')" wide @close="showAdd = false">
-    <label>{{ tr('프로젝트') }}<input v-model="draft.title" :placeholder="tr('예: 타임바 리뉴얼')" autofocus /></label>
-    <label>{{ tr('역할') }}<input v-model="draft.role" :placeholder="tr('예: 프론트엔드')" /></label>
+  <TbModal v-if="showAdd" :title="tr('공수 항목 추가')" :dirty="JSON.stringify(draft) !== pristine" @close="showAdd = false">
+    <label class="input-field">{{ tr('프로젝트') }}<input v-model="draft.title" :placeholder="tr('예: 타임바 리뉴얼')" autofocus /></label>
+    <label class="input-field">{{ tr('역할') }}<input v-model="draft.role" :placeholder="tr('예: 프론트엔드')" /></label>
     <div class="form-row">
-      <label style="flex: 1">{{ tr('인원') }}<input type="number" min="1" v-model.number="draft.people" /></label>
-      <label style="flex: 1">{{ tr('기간(일)') }}<input type="number" min="1" v-model.number="draft.days" /></label>
-      <label style="flex: 1">{{ tr('투입률(%)') }}<input type="number" min="10" max="100" step="10" v-model.number="draft.ratio" /></label>
+      <label class="input-field">{{ tr('인원') }}<input type="number" min="1" v-model.number="draft.people" /></label>
+      <label class="input-field">{{ tr('기간(일)') }}<input type="number" min="1" v-model.number="draft.days" /></label>
+      <label class="input-field">{{ tr('투입률(%)') }}<input type="number" min="10" max="100" step="10" v-model.number="draft.ratio" /></label>
     </div>
     <div class="form-row">
-      <label style="flex: 1">{{ tr('일단가(원)') }}<input type="number" min="0" step="10000" v-model.number="draft.rate" /></label>
-      <label style="flex: 1">{{ tr('실제 MD') }}<input type="number" min="0" step="0.5" v-model.number="draft.actualMd" /></label>
+      <label class="input-field">{{ tr('일단가(원)') }}<input type="number" min="0" step="10000" v-model.number="draft.rate" /></label>
+      <label class="input-field">{{ tr('실제 MD') }}<input type="number" min="0" step="0.5" v-model.number="draft.actualMd" /></label>
     </div>
     <p class="form-note">{{ tr('산정 공수 {md} MD · 예상 비용 {cost}', { md: Math.round(draft.people * draft.days * (draft.ratio / 100) * 10) / 10, cost: won(Math.round(draft.people * draft.days * (draft.ratio / 100) * draft.rate)) }) }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="showAdd = false">{{ tr('취소') }}</button>
-      <button class="primary" @click="addRow">{{ tr('추가하기') }}</button>
+      <TbButton variant="secondary" @click="showAdd = false">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" @click="addRow">{{ tr('추가하기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>

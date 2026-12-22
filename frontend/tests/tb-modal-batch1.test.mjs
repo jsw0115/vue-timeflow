@@ -18,7 +18,7 @@ const BATCH = [
   ['views/focus/CoFocusView.vue', 0, 'showCreate'],
   ['views/money/MoneyLogView.vue', 0, 'showIntegration'],
   ['views/settings/SettingsProfileView.vue', 0, 'showPassword'],
-  ['views/share/SharedFilesView.vue', 2, 'showBulk'],
+  ['views/share/SharedFilesView.vue', 0, 'showBulk'],
   ['views/work/CareerDocsView.vue', 2, 'generating'],
 ]
 const block = (file, open) => read(file).match(new RegExp(`<TbModal v-if="${open}"[\\s\\S]*?</TbModal>`))?.[0] ?? ''
@@ -51,7 +51,7 @@ test('TbModal: role=dialog, 겹침 포커스, 크기 셋, 좁은 화면 전체 �
   assert.match(m, /:root\[data-reduce-motion="on"\] \.tb-modal \{ animation-name: tb-modal-fade; \}/)
   assert.match(m, /\.tb-modal-body textarea \{ padding:/)
   // 파일 입력의 고유 폭이 320px에서 본문을 넘기지 않게
-  assert.match(m, /\.tb-modal-body input\[type=file\] \{ max-width: 100%; \}/)
+  assert.match(m, /\.tb-modal-body input\[type=file\] \{ max-width: 100%; min-height: var\(--hit-min\); \}/)
 })
 
 test('닫기 확인: 입력이 없으면 바로, 있으면 버리기를 눌렀을 때만 닫는다', async () => {

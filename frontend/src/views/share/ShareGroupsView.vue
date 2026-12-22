@@ -3,7 +3,8 @@
 import { tr } from '../../store/locale'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
@@ -37,6 +38,9 @@ function openCreate() {
   draftDesc.value = ''
   createError.value = ''
   showModal.value = true
+}
+function closeCreate() {
+  if (!busy.value) showModal.value = false
 }
 async function createGroup() {
   if (busy.value) return
@@ -77,7 +81,7 @@ function open(g) {
   <template v-else>
     <div class="page-tools">
       <span class="input-field-help" style="margin: 0">{{ tr('그룹마다 내 일정을 보일 범위를 따로 정해요. 처음에는 공유 안 함이에요') }}</span>
-      <PageActions><button type="button" class="primary" @click="openCreate">{{ tr('+ 그룹 만들기') }}</button></PageActions>
+      <PageActions><button type="button" class="primary" :disabled="!!busy" @click="openCreate">{{ tr('+ 그룹 만들기') }}</button></PageActions>
     </div>
     <p v-if="notice" class="input-field-help group-message" data-state="success" role="status">{{ tr(notice) }}</p>
     <p v-if="error && status === 'ready'" class="input-field-help group-message" data-state="error" role="alert">{{ tr(error) }}</p>
@@ -111,18 +115,18 @@ function open(g) {
       </section>
     </template>
 
-    <Modal v-if="showModal" :title="tr('그룹 만들기')" @close="showModal = false">
+    <TbModal v-if="showModal" size="sm" :title="tr('그룹 만들기')" :dirty="!busy && !!(draftTitle || draftDesc)" @close="closeCreate">
       <form id="group-create" @submit.prevent="createGroup">
-        <label>{{ tr('그룹 이름') }}<input v-model="draftTitle" :placeholder="tr('예: 갓생 크루')" maxlength="200" autofocus /></label>
-        <label>{{ tr('설명(선택)') }}<textarea v-model="draftDesc" :placeholder="tr('어떤 그룹인지 한 줄로 소개해 보세요')"></textarea></label>
+        <label class="input-field">{{ tr('그룹 이름') }}<input v-model="draftTitle" :placeholder="tr('예: 갓생 크루')" maxlength="200" autofocus /></label>
+        <label class="input-field">{{ tr('설명(선택)') }}<textarea v-model="draftDesc" :placeholder="tr('어떤 그룹인지 한 줄로 소개해 보세요')"></textarea></label>
         <p class="input-field-help">{{ tr('멤버는 그룹을 만든 뒤 그룹 화면에서 이메일로 초대해요.') }}</p>
         <p v-if="createError" class="input-field-help" data-state="error" role="alert">{{ tr(createError) }}</p>
       </form>
       <template #footer>
-        <button type="button" class="modal-secondary" @click="showModal = false">{{ tr('취소') }}</button>
-        <button type="submit" form="group-create" class="primary" :disabled="busy === 'create'" :aria-busy="busy === 'create' ? 'true' : undefined">{{ busy === 'create' ? tr('만드는 중') : tr('그룹 만들기') }}</button>
+        <TbButton variant="secondary" :disabled="!!busy" @click="closeCreate">{{ tr('취소') }}</TbButton>
+        <TbButton variant="primary" type="submit" form="group-create" :loading="busy === 'create'">{{ busy === 'create' ? tr('만드는 중') : tr('그룹 만들기') }}</TbButton>
       </template>
-    </Modal>
+    </TbModal>
   </template>
 </template>
 

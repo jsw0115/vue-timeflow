@@ -2,7 +2,7 @@
 import { bodyLocale, tr } from '../../store/locale'
 import PageActions from '../../components/PageActions.vue'
 import { computed, ref, watch } from 'vue'
-import Modal from '../../components/Modal.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
@@ -154,6 +154,7 @@ async function onPurge() {
 /* 올리기 */
 const defaultRetentionDays = ref(30)
 const uploading = ref(false)
+const sending = ref(false) // busy는 먼저 시작한 다른 동작이 끝나면 비워져, 올리기 잠금을 따로 둔다
 const picked = ref(null)
 const pickedError = ref('')
 const uploadGroup = ref('')
@@ -167,6 +168,9 @@ function openUpload() {
   uploadDays.value = defaultRetentionDays.value
   uploading.value = true
 }
+function closeUpload() {
+  if (!sending.value) uploading.value = false
+}
 /** 고르는 순간 크기를 확인한다. 한도를 넘으면 올리기 버튼을 막고 서버에 보내지 않는다. */
 function onPick(event) {
   const file = event.target.files?.[0] ?? null
@@ -174,30 +178,40 @@ function onPick(event) {
   pickedError.value = file ? fileError(file) : ''
   uploadError.value = ''
 }
-const canUpload = computed(() => picked.value && !pickedError.value && busy.value !== 'upload')
+const canUpload = computed(() => picked.value && !pickedError.value && !sending.value)
 async function upload() {
   if (!canUpload.value) return
-  busy.value = 'upload'
+  const file = picked.value // 목록을 읽는 사이 창을 다시 열면 picked가 비워진다
+  sending.value = true
   uploadError.value = ''
   try {
-    await attachmentClient.upload(picked.value, { retentionDays: uploadDays.value, groupId: uploadGroup.value })
+    await attachmentClient.upload(file, { retentionDays: uploadDays.value, groupId: uploadGroup.value })
     uploading.value = false
-    await load()
-    flash(tr('‘{name}’을(를) 올렸어요.', { name: picked.value.name }))
   } catch (e) {
     uploadError.value = e?.local ? e.message : attachmentErrorText(e)
-  } finally { busy.value = '' }
+    return
+  } finally { sending.value = false }
+  await load()
+  flash(tr('‘{name}’을(를) 올렸어요.', { name: file.name }))
 }
 
 /* 다운로드 기간 설정. 내가 올린 파일만 바꿀 수 있다 */
 const editing = ref(null)
 const draftDays = ref(30)
+const retentionPristine = ref(30)
+let rowFocus = async () => {}
+function closeRetention() {
+  if (busy.value !== 'retention') editing.value = null
+}
 function openRetention(file) {
+  // 미리보기에서 열면 누른 버튼이 목록 밖이라 옮기지 않고, 미리보기가 돌려준 썸네일 버튼이 그대로 돌아갈 곳이다
+  rowFocus = listFocus('.file-retention, .file-thumb', '.tabs button.selected')
   actionError.value = ''
   // 미리보기 위에 겹치지 않게 닫고 연다. 먼저 닫히며 돌려준 포커스를 기간 창이 기억해, 닫으면 처음 연 파일로 간다
   preview.value = null
   editing.value = file
   draftDays.value = daysLeft(file) === null ? 0 : Math.max(1, daysLeft(file))
+  retentionPristine.value = draftDays.value
 }
 const draftDaysError = computed(() => (Number.isInteger(draftDays.value) && draftDays.value >= 0 && draftDays.value <= 365 ? '' : tr('0~365일 사이로 입력해 주세요. 0은 무기한이에요.')))
 async function applyRetention() {
@@ -207,6 +221,7 @@ async function applyRetention() {
     editing.value = null
     await load()
     flash(tr('‘{name}’의 다운로드 기간을 바꿨어요.', { name: file.name }))
+    await rowFocus() // 거르기에서 빠진 줄은 버튼도 사라진다
   }
 }
 const showBulk = ref(false)
@@ -322,7 +337,7 @@ const sentences = (text) => String(text ?? '').split(/(?<=\.) /).map((part) => t
         <span style="display: flex; gap: 6px">
           <button class="review" style="margin: 0" :disabled="isExpired(f) || !!busy" :aria-busy="busy === 'download:' + f.id ? 'true' : undefined" @click="onDownload(f)">{{ busy === 'download:' + f.id ? tr('받는 중') : tr('받기') }}</button>
           <template v-if="f.mine">
-            <button class="review" style="margin: 0" :disabled="isExpired(f) || !!busy" @click="openRetention(f)">{{ tr('기간') }}</button>
+            <button class="review file-retention" style="margin: 0" :disabled="isExpired(f) || !!busy" @click="openRetention(f)">{{ tr('기간') }}</button>
             <button class="review" style="margin: 0" :disabled="!!busy" @click="onRemove(f)">{{ tr('삭제') }}</button>
           </template>
         </span>
@@ -332,13 +347,13 @@ const sentences = (text) => String(text ?? '').split(/(?<=\.) /).map((part) => t
   </template>
 
   <!-- 파일 올리기 -->
-  <Modal v-if="uploading" :title="tr('파일 올리기')" @close="uploading = false">
-    <label>{{ tr('파일') }}
+  <TbModal v-if="uploading" size="sm" :title="tr('파일 올리기')" :dirty="!sending && (!!picked || !!uploadGroup || uploadDays !== defaultRetentionDays)" @close="closeUpload">
+    <label class="input-field">{{ tr('파일') }}
       <input type="file" aria-describedby="file-limit-help" :aria-invalid="pickedError ? 'true' : undefined" @change="onPick" />
     </label>
     <p id="file-limit-help" class="input-field-help" :data-state="pickedError ? 'error' : undefined" :role="pickedError ? 'alert' : undefined">{{ sentences(pickedError || FILE_LIMIT_TEXT) }}</p>
     <p v-if="picked && !pickedError" class="form-note">{{ picked.name }} · <span class="figure">{{ formatBytes(picked.size) }}</span></p>
-    <label>{{ tr('누구와 나눌까요?') }}
+    <label class="input-field">{{ tr('누구와 나눌까요?') }}
       <select v-model="uploadGroup">
         <option value="">{{ tr('나만 보기') }}</option>
         <option v-for="g in groups" :key="g.id" :value="g.id">{{ tr('{name} 그룹', { name: g.title }) }}</option>
@@ -351,10 +366,10 @@ const sentences = (text) => String(text ?? '').split(/(?<=\.) /).map((part) => t
     <p v-if="uploadError" class="input-field-help" data-state="error" role="alert">{{ sentences(uploadError) }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="uploading = false">{{ tr('취소') }}</button>
-      <button class="primary" :disabled="!canUpload" :aria-busy="busy === 'upload' ? 'true' : undefined" @click="upload">{{ busy === 'upload' ? tr('올리는 중') : tr('올리기') }}</button>
+      <TbButton variant="secondary" :disabled="sending" @click="closeUpload">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!canUpload" :loading="sending" @click="upload">{{ sending ? tr('올리는 중') : tr('올리기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 
   <!-- 미리보기 -->
   <TbModal v-if="preview" :title="preview.name" size="lg" @close="preview = null">
@@ -378,20 +393,20 @@ const sentences = (text) => String(text ?? '').split(/(?<=\.) /).map((part) => t
   </TbModal>
 
   <!-- 개별 기간 설정 -->
-  <Modal v-if="editing" :title="tr('다운로드 기간 설정')" @close="editing = null">
+  <TbModal v-if="editing" size="sm" :title="tr('다운로드 기간 설정')" :dirty="busy !== 'retention' && draftDays !== retentionPristine" @close="closeRetention">
     <p class="form-note" style="margin-top: 0">{{ tr('‘{name}’을(를) 언제까지 내려받을 수 있게 할까요?', { name: editing.name }) }}</p>
     <div class="filter" style="width: fit-content; margin: 8px 0">
       <button v-for="p in RETENTION_PRESETS" :key="p.days" type="button" :class="{ selected: draftDays === p.days }" :aria-pressed="draftDays === p.days" @click="draftDays = p.days">{{ tr(p.label) }}</button>
     </div>
-    <label>{{ tr('직접 입력(일)') }}<input type="number" min="0" max="365" v-model.number="draftDays" aria-describedby="retention-help" :aria-invalid="draftDaysError ? 'true' : undefined" /></label>
+    <label class="input-field">{{ tr('직접 입력(일)') }}<input type="number" min="0" max="365" v-model.number="draftDays" aria-describedby="retention-help" :aria-invalid="draftDaysError ? 'true' : undefined" /></label>
     <p id="retention-help" class="input-field-help" :data-state="draftDaysError ? 'error' : undefined">{{ draftDaysError || (draftDays ? tr('오늘부터 {n}일 뒤까지 내려받을 수 있어요.', { n: draftDays }) : tr('기간 제한 없이 계속 내려받을 수 있어요.')) }}</p>
     <p v-if="actionError" class="input-field-help" data-state="error" role="alert">{{ tr(actionError) }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="editing = null">{{ tr('취소') }}</button>
-      <button class="primary" :disabled="!!draftDaysError || busy === 'retention'" :aria-busy="busy === 'retention' ? 'true' : undefined" @click="applyRetention">{{ busy === 'retention' ? tr('저장하는 중') : tr('적용하기') }}</button>
+      <TbButton variant="secondary" :disabled="busy === 'retention'" @click="closeRetention">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!!draftDaysError" :loading="busy === 'retention'" @click="applyRetention">{{ busy === 'retention' ? tr('저장하는 중') : tr('적용하기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 
   <!-- 일괄 기간 설정 -->
   <TbModal v-if="showBulk" :title="tr('일괄 다운로드 기간 설정')" size="sm" @close="closeBulk">

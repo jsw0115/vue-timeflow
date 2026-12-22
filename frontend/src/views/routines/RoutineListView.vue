@@ -17,8 +17,11 @@ import RepeatSettings from '../../components/RepeatSettings.vue'
 import { makeRecurrence, skipDates, addSkipDates, removeSkipDate, recurrenceError, datesBetween, MAX_EXCEPTIONS, RETRO_SKIPS_PER_YEAR, retroSkipCount } from '../../utils/recurrence.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import TagMentionInput from '../../components/TagMentionInput.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import { routineError } from '../../utils/postValidation.mjs'
 import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import { currentVersion } from '../../store/formProfile'
@@ -200,12 +203,22 @@ const restFrom = ref('')
 const restTo = ref('')
 const restMessage = ref('')
 const restSaving = ref(false)
+const restPristine = ref('')
+const restRange = () => `${restFrom.value}~${restTo.value}`
+let restFocus = async () => {}
+function closeRest() {
+  if (restSaving.value) return
+  restTargetId.value = null
+  restFocus() // 오늘을 쉬는 날로 정하면 '오늘' 거르기에서 줄이 빠져 연 버튼이 사라진다
+}
 const today = computed(() => dayBoundary.today()) // 서버로 보내는 쉬는 날·완료 비교 기준이라 계정 기준 오늘이다
 function openRest(r) {
+  restFocus = listFocus('.rest-open', '.list-filter .filter button.selected')
   restTargetId.value = r.id
   restMessage.value = ''
   restFrom.value = today.value
   restTo.value = today.value
+  restPristine.value = restRange()
 }
 const restDates = computed(() => {
   if (!restTarget.value || !restFrom.value || !restTo.value || restTo.value < restFrom.value) return []
@@ -237,19 +250,24 @@ const restError = computed(() => {
 const restUpcoming = computed(() => [...skipDates(restTarget.value?.recurrence)].filter((date) => date >= today.value).sort())
 const restPastCount = computed(() => [...skipDates(restTarget.value?.recurrence)].filter((date) => date < today.value).length)
 async function saveRest(recurrence) {
-  if (restSaving.value) return
+  if (restSaving.value) return false
   restSaving.value = true
   restMessage.value = ''
   try { await routineStore.update(restTarget.value, { recurrence }) } catch (error) {
     if (error.kind !== 'stale') restMessage.value = error.kind === 'conflict' ? tr('다른 곳에서 먼저 바뀌어 최신 내용으로 바꿨어요. 확인한 뒤 다시 시도해 주세요.') : tr(saveFailureMessage(error))
+    return false
   } finally { restSaving.value = false }
+  return true
 }
-function addRest() {
+async function addRest() {
   if (restError.value) return
-  saveRest(restNextRule.value)
+  const sent = restRange() // 저장 중에 바꾼 날짜는 저장한 것이 아니다
+  if (await saveRest(restNextRule.value)) restPristine.value = sent
 }
-function removeRest(date) {
-  saveRest(removeSkipDate(restTarget.value.recurrence, date))
+async function removeRest(date) {
+  const rescue = listFocus('.rest-release', '.rest-range input') // 해제한 줄은 버튼까지 사라진다
+  await saveRest(removeSkipDate(restTarget.value.recurrence, date))
+  await rescue()
 }
 // 요일 이름(0=일)은 본문 언어로 보인다. 2024-01-07은 일요일이다
 const dayName = (index) => (bodyLocale.value === 'ko' ? ROUTINE_DAYS[index] : formatDate(new Date(2024, 0, 7 + index), bodyLocale.value, { weekday: 'short' }))
@@ -339,7 +357,7 @@ async function removeRoutine(r) {
       </span>
       <span style="display: flex; flex-wrap: wrap; gap: 6px">
         <button class="review" style="margin: 0" @click="openEdit(r)">{{ tr('수정') }}</button>
-        <button class="review" style="margin: 0" :aria-label="tr('{name} 쉬는 날 정하기', { name: r.title })" @click="openRest(r)">{{ tr('쉬는 날') }}</button>
+        <button class="review rest-open" style="margin: 0" :aria-label="tr('{name} 쉬는 날 정하기', { name: r.title })" @click="openRest(r)">{{ tr('쉬는 날') }}</button>
         <button class="review" style="margin: 0" @click="togglePause(r)">{{ r.paused ? tr('재개') : tr('중지') }}</button>
         <button class="review" style="margin: 0" @click="removeRoutine(r)">{{ tr('삭제') }}</button>
       </span>
@@ -385,11 +403,11 @@ async function removeRoutine(r) {
     </template>
   </Modal>
 
-  <Modal v-if="restTarget" :title="tr('쉬는 날 · {name}', { name: restTarget.title })" @close="restTargetId = null">
+  <TbModal v-if="restTarget" size="sm" :title="tr('쉬는 날 · {name}', { name: restTarget.title })" :dirty="!restSaving && restRange() !== restPristine" @close="closeRest">
     <p class="form-note" style="margin: 0">{{ tr('쉬는 날은 달성률과 연속 기록 계산에서 빠져요. 하루 쉬어도 연속 기록이 이어지고, 그날은 오늘 목록에 나오지 않아요.') }}</p>
     <div class="form-row rest-range">
-      <label style="flex: 1">{{ tr('시작일') }}<input v-model="restFrom" type="date" :min="restTarget.startDate || undefined" aria-describedby="rest-retro-help" /></label>
-      <label style="flex: 1">{{ tr('종료일') }}<input v-model="restTo" type="date" :min="restFrom || restTarget.startDate || undefined" /></label>
+      <label class="input-field">{{ tr('시작일') }}<input v-model="restFrom" type="date" :min="restTarget.startDate || undefined" aria-describedby="rest-retro-help" /></label>
+      <label class="input-field">{{ tr('종료일') }}<input v-model="restTo" type="date" :min="restFrom || restTarget.startDate || undefined" /></label>
     </div>
     <p class="form-note" role="status">{{ restError || tr('예정된 회차 {n}일을 쉬는 날로 정해요.', { n: restDates.length }) }}</p>
     <p id="rest-retro-help" class="form-note">{{ tr('쉬는 날은 미리 정하는 게 기본이에요. 지난 날짜는 루틴마다 한 해에 {max}번까지 추가할 수 있어요. 올해 {used}/{max}번 썼어요.', { max: RETRO_SKIPS_PER_YEAR, used: retroThisYear }) }}</p>
@@ -398,7 +416,7 @@ async function removeRoutine(r) {
     <ul v-if="restUpcoming.length" class="rest-list">
       <li v-for="date in restUpcoming" :key="date">
         <span class="figure">{{ restLabel(date) }}</span>
-        <button type="button" class="review" style="margin: 0" :aria-label="tr('{date} 쉬는 날 해제', { date: restLabel(date) })" @click="removeRest(date)">{{ tr('해제') }}</button>
+        <button type="button" class="review rest-release" style="margin: 0" :aria-label="tr('{date} 쉬는 날 해제', { date: restLabel(date) })" @click="removeRest(date)">{{ tr('해제') }}</button>
       </li>
     </ul>
     <p v-else class="empty-state">{{ tr('예정된 쉬는 날이 없어요. 위에서 기간을 고르고 \'쉬는 날 추가\'를 눌러 보세요.') }}</p>
@@ -406,10 +424,10 @@ async function removeRoutine(r) {
     <p v-if="restMessage" class="input-field-help" data-state="error" role="status">{{ tr(restMessage) }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="restTargetId = null">{{ tr('닫기') }}</button>
-      <button type="button" class="primary" :disabled="!!restError || restSaving" :aria-busy="restSaving ? 'true' : undefined" @click="addRest">{{ restSaving ? tr('저장하는 중') : tr('쉬는 날 추가') }}</button>
+      <TbButton variant="secondary" :disabled="restSaving" @click="closeRest">{{ tr('닫기') }}</TbButton>
+      <TbButton variant="primary" :disabled="!!restError" :loading="restSaving" @click="addRest">{{ restSaving ? tr('저장하는 중') : tr('쉬는 날 추가') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>

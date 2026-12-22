@@ -5,7 +5,7 @@ import { bodyLocale, storedDefault, tr } from '../../store/locale'
 import PageActions from '../../components/PageActions.vue'
 import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import Modal from '../../components/Modal.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
@@ -71,6 +71,8 @@ function shift(card, delta) {
 const editing = ref(null) // 'new' | card
 const draft = ref(emptyDraft('todo'))
 const checklistInput = ref('')
+const pristine = ref('')
+let cardFocus = async () => {}
 
 function emptyDraft(columnId) {
   return { columnId, title: '', assignee: '', due: '', priority: 'normal', labels: [], checklist: [], plannerBlock: '' }
@@ -79,6 +81,7 @@ function openAdd(columnId) {
   editing.value = 'new'
   draft.value = emptyDraft(columnId)
   checklistInput.value = ''
+  pristine.value = JSON.stringify([draft.value, checklistInput.value])
 }
 function openCard(card) {
   editing.value = card
@@ -93,6 +96,8 @@ function openCard(card) {
     plannerBlock: card.plannerBlock,
   }
   checklistInput.value = ''
+  pristine.value = JSON.stringify([draft.value, checklistInput.value])
+  cardFocus = listFocus('.kanban-card', '.kanban-add')
 }
 function toggleDraftLabel(l) {
   const list = draft.value.labels
@@ -106,12 +111,20 @@ function addChecklistItem() {
   draft.value.checklist.push({ text, done: false })
   checklistInput.value = ''
 }
+function removeChecklistItem(i) {
+  // 줄이 index로 묶여 있어 마지막 줄을 지울 때만 누른 버튼이 사라진다
+  const rescue = listFocus('.checklist-delete', '.checklist-add input')
+  draft.value.checklist.splice(i, 1)
+  rescue()
+}
 const canSave = computed(() => Boolean(draft.value.title.trim()))
 function save() {
   if (!canSave.value) return
-  if (editing.value === 'new') addCard({ ...draft.value })
-  else updateCard(editing.value.id, { ...draft.value })
+  const card = editing.value
+  if (card === 'new') addCard({ ...draft.value })
+  else updateCard(card.id, { ...draft.value })
   editing.value = null
+  if (card !== 'new') cardFocus(`[data-card="${card.id}"]`) // 컬럼을 옮기면 카드가 다시 그려진다
 }
 async function onRemove() {
   if (editing.value === 'new') return
@@ -122,7 +135,9 @@ async function onRemove() {
     confirmLabel: tr('카드 삭제'),
   }))) return
   removeCard(editing.value.id)
+  await nextTick() // 확인 창이 먼저 닫히며 삭제 버튼에 포커스를 돌려준 뒤에 카드 창을 닫는다
   editing.value = null
+  await cardFocus()
 }
 
 /* ---------- 컬럼 관리 ---------- */
@@ -228,6 +243,9 @@ function priorityLabel(id) {
         v-for="c in cardsOf(col.id)"
         :key="c.id"
         :class="{ dragging: dragCardId === c.id, overdue: isOverdue(c) }"
+        :data-card="c.id"
+        tabindex="0"
+        @keydown.enter.self="openCard(c)"
         draggable="true"
         @dragstart="onDragStart(c)"
         @dragend="onDragEnd"
@@ -267,12 +285,12 @@ function priorityLabel(id) {
   </section>
 
   <!-- 카드 추가 · 상세 -->
-  <Modal v-if="editing" :title="editing === 'new' ? tr('카드 추가') : tr('카드 상세')" wide @close="editing = null">
-    <label>{{ tr('제목') }}<input v-model="draft.title" :placeholder="tr('예: 릴리즈 노트 작성')" autofocus /></label>
+  <TbModal v-if="editing" :title="editing === 'new' ? tr('카드 추가') : tr('카드 상세')" :dirty="JSON.stringify([draft, checklistInput]) !== pristine" @close="editing = null">
+    <label class="input-field">{{ tr('제목') }}<input v-model="draft.title" :placeholder="tr('예: 릴리즈 노트 작성')" autofocus /></label>
     <div class="form-row">
-      <label style="flex: 1">{{ tr('담당자') }}<input v-model="draft.assignee" :placeholder="tr('예: 지수')" /></label>
-      <label style="flex: 1">{{ tr('마감일') }}<input type="date" v-model="draft.due" /></label>
-      <label style="flex: 1">{{ tr('컬럼') }}
+      <label class="input-field">{{ tr('담당자') }}<input v-model="draft.assignee" :placeholder="tr('예: 지수')" /></label>
+      <label class="input-field">{{ tr('마감일') }}<input type="date" v-model="draft.due" /></label>
+      <label class="input-field">{{ tr('컬럼') }}
         <select v-model="draft.columnId"><option v-for="c in board.columns" :key="c.id" :value="c.id">{{ storedDefault(c.title) }}</option></select>
       </label>
     </div>
@@ -288,29 +306,27 @@ function priorityLabel(id) {
       <button v-for="l in LABELS" :key="l" type="button" :class="{ selected: draft.labels.includes(l) }" :aria-pressed="draft.labels.includes(l)" @click="toggleDraftLabel(l)">{{ tr(l) }}</button>
     </div>
 
-    <label>{{ tr('플래너 타임블록') }}<input v-model="draft.plannerBlock" :placeholder="tr('예: 09:00~11:00 (선택)')" /></label>
+    <label class="input-field">{{ tr('플래너 타임블록') }}<input v-model="draft.plannerBlock" :placeholder="tr('예: 09:00~11:00 (선택)')" /></label>
 
     <div class="section-label">{{ tr('체크리스트') }}</div>
     <label class="task" v-for="(item, i) in draft.checklist" :key="i" style="border-bottom: 1px solid var(--color-hairline)">
       <input type="checkbox" v-model="item.done" />
       <span style="flex: 1" :class="{ done: item.done }">{{ item.text }}</span>
-      <button class="person-info" type="button" :title="tr('삭제')" :aria-label="tr('삭제')" @click.prevent="draft.checklist.splice(i, 1)">×</button>
+      <button class="person-info checklist-delete" type="button" :title="tr('삭제')" :aria-label="tr('삭제')" @click.prevent="removeChecklistItem(i)">×</button>
     </label>
-    <div class="form-row">
-      <input v-model="checklistInput" :placeholder="tr('항목 추가 후 Enter')" style="flex: 1" @keyup.enter="addChecklistItem" />
+    <div class="form-row checklist-add">
+      <input v-model="checklistInput" :placeholder="tr('항목 추가 후 Enter')" style="flex: 1" @keydown.enter="$event.isComposing || addChecklistItem()" />
       <button class="review" style="margin: 0" @click="addChecklistItem">{{ tr('추가') }}</button>
     </div>
 
     <p v-if="!canSave" class="form-note">{{ tr('제목을 입력하면 저장할 수 있어요.') }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="editing = null">{{ tr('취소') }}</button>
-      <div class="form-row">
-      <button class="primary" style="flex: 1" :disabled="!canSave" @click="save">{{ editing === 'new' ? tr('카드 추가하기') : tr('변경 저장') }}</button>
-      <button v-if="editing !== 'new'" class="review" style="margin: 0" @click="onRemove">{{ tr('삭제') }}</button>
-          </div>
+      <TbButton variant="secondary" @click="editing = null">{{ tr('취소') }}</TbButton>
+      <TbButton v-if="editing !== 'new'" variant="ghost" @click="onRemove">{{ tr('삭제') }}</TbButton>
+      <TbButton variant="primary" :disabled="!canSave" @click="save">{{ editing === 'new' ? tr('카드 추가하기') : tr('변경 저장') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 
   <!-- 컬럼 관리 -->
   <TbModal v-if="showColumns" :title="tr('컬럼 관리')" @close="showColumns = false">

@@ -1,5 +1,5 @@
 // 드로어·대화상자 같은 오버레이의 포커스 가두기, 바깥 숨김(aria-hidden), 닫힐 때 포커스 복귀, 겹침 스택을 한곳에서 맡는다.
-import { onScopeDispose, watch } from 'vue'
+import { nextTick, onScopeDispose, watch } from 'vue'
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
 
@@ -61,6 +61,22 @@ export function closeTopOverlay() {
 
 /** 열린 겹침이 하나라도 있는지(전역 단축키가 겹침 위에서 동작하지 않게). */
 export const hasOpenOverlay = () => stack.length > 0
+
+/**
+ * 겹침을 연 버튼이 저장·삭제로 사라지면 목록의 다음 항목, 없으면 마지막 항목, 그것도 없으면 fallback으로 보낸다(DESIGN.md Overlays).
+ * 겹침을 여는 순간(포커스가 연 버튼에 있을 때) 부르고, 돌려준 함수는 저장과 다시 불러오기가 끝난 뒤 부른다.
+ * 같은 대상이 자리만 옮겼으면 same 선택자로 알려 준다. 포커스가 살아 있거나 목록 밖에서 열었으면 아무것도 하지 않는다.
+ */
+export function listFocus(selector, fallback, doc = document) {
+  const index = Array.from(doc.querySelectorAll(selector)).indexOf(doc.activeElement)
+  return async (same) => {
+    await nextTick()
+    if (index < 0 || doc.activeElement !== doc.body) return
+    const items = doc.querySelectorAll(selector)
+    const target = (same && doc.querySelector(same)) || items[Math.min(index, items.length - 1)] || doc.querySelector(fallback)
+    target?.focus()
+  }
+}
 
 /**
  * open과 container가 모두 참일 때 활성화한다(마운트 때 이미 열린 오버레이도 DOM이 생긴 뒤 켜진다).

@@ -2,8 +2,10 @@
 // 1:1 문의 관리. 서버의 모든 계정 문의를 불러 상태를 바꾸고 답변을 저장한다. 감사 로그는 서버가 남긴다(PR-10 UF-117).
 import { bodyLocale, tr, unit } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import { apiRequest } from '../../features/auth/apiRequest.js'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import { adminClient } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import {
@@ -41,9 +43,16 @@ const visible = computed(() => sortForTriage(filterTickets(tickets.value, { stat
 
 const replying = ref(null)
 const saving = ref({ state: 'idle', message: '' })
+const pristine = ref('')
+let rowFocus = async () => {}
 function openReply(ticket) {
   saving.value = { state: 'idle', message: '' }
   replying.value = { ticket, reply: ticket.reply ?? '', status: statusOf(ticket) === 'OPEN' ? 'ANSWERED' : statusOf(ticket) }
+  pristine.value = JSON.stringify([replying.value.reply, replying.value.status])
+  rowFocus = listFocus('.cs-reply', '.filter button.selected')
+}
+function closeReply() {
+  if (saving.value.state !== 'saving') replying.value = null
 }
 const needsReply = computed(() => replying.value?.status === 'ANSWERED' && !replying.value.reply.trim())
 async function save() {
@@ -55,11 +64,12 @@ async function save() {
     tickets.value = tickets.value.map((item) => (item.id === ticket.id && item.ownerId === ticket.ownerId ? { ...row, ownerId: ticket.ownerId } : item))
     replying.value = null
     saving.value = { state: 'idle', message: '' }
+    await rowFocus() // 거르기에서 빠진 줄은 버튼도 사라진다
   } catch (error) {
     saving.value = { state: 'failed', message: error?.status === 409 ? tr('다른 관리자가 먼저 이 문의를 고쳤어요. 목록을 새로 불러온 뒤 다시 답변해 주세요.') : tr(adminErrorText(error)) }
   }
 }
-async function reloadAfterConflict() { replying.value = null; await load() }
+async function reloadAfterConflict() { replying.value = null; await load(); await rowFocus() }
 </script>
 
 <template>
@@ -94,28 +104,28 @@ async function reloadAfterConflict() { replying.value = null; await load() }
         <span class="cs-title">{{ ticket.title }}<small v-if="ticket.reply">{{ tr('답변 있음') }}</small></span>
         <span class="figure">{{ String(ticket.createdAt ?? '').slice(0, 10) }}</span>
         <span class="figure">{{ daysOpen(ticket, now) ?? '—' }}{{ unit('일', daysOpen(ticket, now)) }}<small v-if="isOverdue(ticket, now)" class="cs-over">{{ tr('48시간 초과') }}</small></span>
-        <span class="cs-actions"><span class="tag tag-type">{{ tr(categoryLabel(ticket)) }}</span><span class="tag">{{ tr(statusLabel(ticket)) }}</span><button type="button" class="review" style="margin: 0" :aria-label="tr('{name} 문의 {title} 처리', { name: who(ticket), title: ticket.title })" @click="openReply(ticket)">{{ tr('처리') }}</button></span>
+        <span class="cs-actions"><span class="tag tag-type">{{ tr(categoryLabel(ticket)) }}</span><span class="tag">{{ tr(statusLabel(ticket)) }}</span><button type="button" class="review cs-reply" style="margin: 0" :aria-label="tr('{name} 문의 {title} 처리', { name: who(ticket), title: ticket.title })" @click="openReply(ticket)">{{ tr('처리') }}</button></span>
       </div>
       <p v-if="!visible.length" class="empty-state" role="status">{{ tickets.length ? tr('이 조건의 문의가 없어요. 다른 상태나 유형을 골라 보세요.') : tr('아직 들어온 문의가 없어요. 사용자가 환경설정 > 고객지원에서 문의를 남기면 여기에 보여요.') }}</p>
     </section>
   </template>
 
-  <Modal v-if="replying" :title="who(replying.ticket) + ' · ' + replying.ticket.title" wide @close="replying = null">
+  <TbModal v-if="replying" :title="who(replying.ticket) + ' · ' + replying.ticket.title" :dirty="saving.state !== 'saving' && JSON.stringify([replying.reply, replying.status]) !== pristine" @close="closeReply">
     <div class="cs-question"><b>{{ tr('문의 내용') }}</b><p>{{ replying.ticket.body }}</p></div>
-    <label>{{ tr('처리 상태') }}<select v-model="replying.status"><option v-for="s in TICKET_STATUSES" :key="s.id" :value="s.id">{{ tr(s.label) }}</option></select></label>
+    <label class="input-field">{{ tr('처리 상태') }}<select v-model="replying.status"><option v-for="s in TICKET_STATUSES" :key="s.id" :value="s.id">{{ tr(s.label) }}</option></select></label>
     <span class="cs-template-label">{{ tr('답변 템플릿') }}</span>
     <div class="filter" style="width: fit-content; margin: 6px 0 12px">
       <button v-for="tpl in REPLY_TEMPLATES" :key="tpl.id" type="button" @click="replying.reply = tpl.body">{{ tr(tpl.label) }}</button>
     </div>
-    <label>{{ tr('답변 내용') }}<textarea v-model="replying.reply" rows="6" maxlength="20000" :aria-invalid="needsReply ? 'true' : undefined" aria-describedby="cs-reply-help"></textarea></label>
+    <label class="input-field">{{ tr('답변 내용') }}<textarea v-model="replying.reply" rows="6" maxlength="20000" :aria-invalid="needsReply ? 'true' : undefined" aria-describedby="cs-reply-help"></textarea></label>
     <p id="cs-reply-help" class="input-field-help" :data-state="needsReply ? 'error' : undefined">{{ needsReply ? tr('답변 완료로 바꾸려면 답변을 입력해 주세요.') : tr('저장하면 사용자의 고객지원 화면에 이 답변과 상태가 보여요. 서버가 감사 로그를 남겨요.') }}</p>
     <p v-if="saving.state === 'failed'" class="input-field-help" data-state="error" role="alert">{{ tr(saving.message) }}</p>
     <template #footer>
-      <button v-if="saving.state === 'failed'" type="button" class="modal-secondary" @click="reloadAfterConflict">{{ tr('목록 새로 불러오기') }}</button>
-      <button type="button" class="modal-secondary" @click="replying = null">{{ tr('취소') }}</button>
-      <button type="button" class="primary" :disabled="needsReply || saving.state === 'saving'" :aria-busy="saving.state === 'saving' ? 'true' : undefined" @click="save">{{ saving.state === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</button>
+      <TbButton v-if="saving.state === 'failed'" variant="secondary" @click="reloadAfterConflict">{{ tr('목록 새로 불러오기') }}</TbButton>
+      <TbButton variant="secondary" :disabled="saving.state === 'saving'" @click="closeReply">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="needsReply" :loading="saving.state === 'saving'" @click="save">{{ saving.state === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>
@@ -131,5 +141,5 @@ async function reloadAfterConflict() { replying.value = null; await load() }
 .tag-type { background: transparent; border: 1px solid var(--color-control-border); }
 .cs-question { margin-bottom: var(--space-md); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-sm); background: var(--color-surface); }
 .cs-question p { margin: var(--space-xs) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.cs-template-label { display: block; font-weight: 600; }
+.cs-template-label { display: block; margin-top: var(--space-lg); font-weight: 600; }
 </style>
