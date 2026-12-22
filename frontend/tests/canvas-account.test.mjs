@@ -445,7 +445,7 @@ test('사라졌다는 안내는 앱 안내 한 줄과 로그인 화면에 두 �
   assert.match(app, /v-if="\(sessionNotice\.ended \|\| sessionNotice\.lostBoard\) && !session\.userId" class="callout session-ended" role="alert"/)
   assert.match(app, /t\('boardLost'\)/)
   const text = '로그인이 끝나서, 저장을 확인하지 못한 프로젝트 캔버스 변경이 사라졌어요. 다시 로그인하면 마지막으로 저장된 보드를 볼 수 있어요.'
-  assert.ok(read('views/auth/LoginView.vue').includes(`v-if="sessionNotice.lostBoard"`))
+  assert.ok(read('views/auth/LoginView.vue').includes(`v-if="sessionNotice.lostBoard && !session.userId"`))
   assert.ok(read('views/auth/LoginView.vue').includes(text))
   assert.ok(read('features/i18n/messages.mjs').includes(text))
   assert.ok(EN[text])
