@@ -103,6 +103,19 @@ test('포커스가 밖에 있을 때 Tab은 첫 항목, Shift+Tab은 마지막 �
   s.key('Tab'); assert.equal(s.doc.activeElement, s.items[0])
 })
 
+test('탭 순서에 없는 제목(tabindex=-1)에서 Tab은 문서 순서로 바로 다음, Shift+Tab은 바로 앞 항목으로 간다', async () => {
+  const s = setup(); s.open.value = true; await flush()
+  // 비교 화면 제목처럼 창 중간에 있고 Tab 순서에는 없는 요소. before는 그 앞에 있는 항목 수다
+  const headingAfter = (before) => ({ compareDocumentPosition: (n) => (s.items.indexOf(n) < before ? 2 : 4) })
+  const { contains } = s.container
+  for (const [before, forward, backward] of [[0, 0, 2], [1, 1, 0], [2, 2, 1], [3, 0, 2]]) {
+    const heading = headingAfter(before)
+    s.container.contains = (n) => n === heading || contains(n)
+    s.doc.activeElement = heading; s.key('Tab'); assert.equal(s.doc.activeElement, s.items[forward], `앞에 ${before}개, Tab`)
+    s.doc.activeElement = heading; s.key('Tab', true); assert.equal(s.doc.activeElement, s.items[backward], `앞에 ${before}개, Shift+Tab`)
+  }
+})
+
 test('focusin이 밖에 떨어지면 안으로 되돌린다', async () => {
   const s = setup(); s.open.value = true; await flush()
   s.doc.activeElement = s.main; s.doc.fire('focusin', { target: s.main })
@@ -187,7 +200,7 @@ test('Esc: 한글 조합 중(isComposing)이거나 안쪽 위젯이 이미 처�
 // T5b: 시트 제목(tabindex=-1)·파괴적 확인의 취소처럼 data-initial-focus를 단 요소가 autofocus·첫 항목보다 먼저다. FOCUSABLE 목록에 없는 제목도 찾는다
 test('data-initial-focus가 있으면 그 요소에 먼저 포커스하고, Tab은 그다음 첫 항목으로 간다. 없으면 autofocus·첫 항목 그대로', async () => {
   const s = setup()
-  const heading = { name: 'heading', focus() { s.doc.activeElement = this; s.doc.fire('focusin', { target: this }) } }
+  const heading = { name: 'heading', compareDocumentPosition: () => 4, focus() { s.doc.activeElement = this; s.doc.fire('focusin', { target: this }) } }
   s.items[1].hasAttribute = k => k === 'autofocus'
   s.container.querySelector = sel => (sel === '[data-initial-focus]' ? heading : null)
   const contains = s.container.contains; s.container.contains = n => n === heading || contains(n)

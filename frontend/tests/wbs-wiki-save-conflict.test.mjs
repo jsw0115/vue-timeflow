@@ -1,70 +1,11 @@
 // WBS·업무 위키 수정 창의 저장 충돌: 연 때의 version으로 보내고, 비교 화면에서 고르기 전에는 덮어쓰지 않는지 검사한다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { computed, nextTick, ref, watch } from 'vue'
 import { createFeatureStore } from '../src/features/records/featureStore.mjs'
 import { wbsKind, wikiKind } from '../src/features/records/featureKinds.mjs'
 import { createSaveState } from '../src/features/records/saveState.mjs'
-
-const src = fileURLToPath(new URL('../src/', import.meta.url))
-const read = (file) => readFileSync(src + file, 'utf8')
-const settle = async () => { for (let i = 0; i < 3; i++) await new Promise((resolve) => setImmediate(resolve)) }
-const fail = (status) => Object.assign(new Error('실패'), { status })
-
-/** version을 검사하는 가짜 서버. hold('PUT' | 'LIST')는 그 응답을 붙잡고, 돌려준 함수를 부르면 푼다. */
-function fakeServer(rows) {
-  const db = new Map(rows.map((row) => [row.id, { ...row }]))
-  const puts = []
-  const gates = {}
-  const flags = { itemFails: false }
-  let created = 0
-  return {
-    db, puts, flags,
-    hold(key) {
-      let release
-      gates[key] = new Promise((resolve) => { release = resolve })
-      return () => { delete gates[key]; release() }
-    },
-    /** 다른 화면·기기에서 고친 것처럼 서버 값만 바꾼다. */
-    change(id, patch) { const row = db.get(id); db.set(id, { ...row, ...patch, version: row.version + 1 }) },
-    async request(url, init = {}) {
-      const id = decodeURIComponent(url.split('?')[0].split('/').pop())
-      if (!init.method) {
-        if (id === 'nodes' || id === 'wiki') { await gates.LIST; return { items: [...db.values()].map((row) => ({ ...row })), total: db.size } }
-        if (flags.itemFails) throw fail(500)
-        if (!db.has(id)) throw fail(404)
-        return { ...db.get(id) }
-      }
-      const body = JSON.parse(init.body)
-      if (init.method === 'POST') {
-        const row = { ...body, id: 'new' + ++created, version: 1 }
-        db.set(row.id, row)
-        return { ...row }
-      }
-      puts.push({ id, ...body })
-      await gates.PUT
-      const row = db.get(id)
-      if (!row) throw fail(404)
-      if (row.version !== body.version) throw fail(409)
-      // 실제 서버처럼 없는 상위를 가리키면 404다
-      if (body.parentId && !db.has(body.parentId)) throw fail(404)
-      const next = { ...row, ...body, id, version: row.version + 1 }
-      db.set(id, next)
-      return { ...next }
-    },
-  }
-}
-
-/**
- * 화면의 <script setup>을 import만 빼고 그대로 실행한다. 돌려준 함수로 안의 이름을 읽는다.
- * new Function·eval에는 저장소 안의 화면 소스와 이 파일의 이름만 들어간다(시험 전용, 외부 입력 없음).
- */
-function runScript(file, deps) {
-  const script = read(file).match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import\b[\s\S]*?from\s+'[^']+';?[ \t]*$/gm, '')
-  return new Function(...Object.keys(deps), `${script}\nreturn (wanted) => eval(wanted)`)(...Object.values(deps))
-}
+import { fakeServer, read, runScript, settle } from './helpers/save-conflict.mjs'
 
 const WBS_ROWS = [
   { id: 'n1', parentId: null, title: '설계', body: '', md: 0, progress: 0, owner: '김', open: true, startDate: '', endDate: '', version: 1 },

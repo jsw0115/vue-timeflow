@@ -1,10 +1,12 @@
 <script setup>
 import { tr } from '../../store/locale'
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import PageActions from '../../components/PageActions.vue'
+import ConflictCompare from '../../components/ConflictCompare.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { saveFailureMessage } from '../../features/records/saveState.mjs'
@@ -83,25 +85,40 @@ const draft = ref({ title: '', color: 'mint', blockText: '' })
 const pristine = ref('')
 const saving = ref(false)
 const editorFailure = ref('') // 페이지의 failure에는 다른 템플릿의 늦은 실패가 들어온다
+// 수정 창을 연 때의 템플릿. 저장은 이 version으로 보내 다른 곳의 변경을 모르고 덮어쓰지 않는다(UF-84)
+const editingBase = ref(null)
+const conflict = ref(null)
+const titleInput = ref(null)
+const blocksInput = ref(null)
+const linesOf = (blocks) => blocks.map((b) => b.time + ' ' + b.title).join('\n')
+let rowFocus = () => {}
 
 function openAdd() {
+  rowFocus = () => {} // 앞서 연 수정 창의 복귀 자리를 쓰지 않는다
   editing.value = 'new'
   draft.value = { title: '', color: 'mint', blockText: tr('07:00 아침 스트레칭\n09:00 집중 블록') }
   pristine.value = JSON.stringify(draft.value)
   editorFailure.value = ''
 }
 function openEdit(t) {
+  // 최신 내용 쓰기로 다시 부를 때는 처음 연 버튼의 자리를 지킨다
+  if (!editing.value) rowFocus = listFocus('.tpl-edit', '.tpl-add')
   editing.value = t.id
+  editingBase.value = { ...t }
+  conflict.value = null
   draft.value = {
     title: t.title,
     color: t.color,
-    blockText: t.blocks.map((b) => b.time + ' ' + b.title).join('\n'),
+    blockText: linesOf(t.blocks),
   }
   pristine.value = JSON.stringify(draft.value)
   editorFailure.value = ''
 }
 function closeEditor() {
-  if (!saving.value) editing.value = null
+  if (saving.value) return
+  editing.value = null
+  conflict.value = null
+  rowFocus()
 }
 /** "07:00 아침 스트레칭" 형태의 각 줄을 타임블록으로 바꾼다. 서버는 시각이 있는 줄만 받는다 */
 const draftBlocks = computed(() => parseTemplateText(draft.value.blockText))
@@ -110,7 +127,7 @@ const canSave = computed(() => draft.value.title.trim() && draftBlocks.value.len
 const blocksOf = () => draftBlocks.value.map(({ time, title }) => ({ time, title }))
 
 async function save() {
-  if (!canSave.value || saving.value) return
+  if (!canSave.value || saving.value || conflict.value) return
   const blocks = blocksOf()
   if (onServer.value) {
     editorFailure.value = ''
@@ -118,9 +135,13 @@ async function save() {
     try {
       const values = { title: draft.value.title.trim(), color: draft.value.color, blocks }
       if (editing.value === 'new') { const row = await plannerTemplateStore.create(values); activeId.value = row?.id ?? activeId.value }
-      else await plannerTemplateStore.update(templates.value.find((t) => t.id === editing.value), values)
+      else await plannerTemplateStore.update(editingBase.value, values)
       editing.value = null
-    } catch (error) { editorFailure.value = saveFailureMessage(error) } finally { saving.value = false }
+      rowFocus()
+    } catch (error) {
+      if (error.kind === 'conflict' && error.latest) conflict.value = { latest: error.latest }
+      else editorFailure.value = saveFailureMessage(error)
+    } finally { saving.value = false }
     return
   }
   if (editing.value === 'new') {
@@ -129,9 +150,37 @@ async function save() {
     activeId.value = id
   } else {
     const target = templates.value.find((t) => t.id === editing.value)
-    if (target) Object.assign(target, { title: draft.value.title.trim(), color: draft.value.color, blocks })
+    // 로그인 상태에서 연 창이다. 예시 목록에 없으므로 저장한 것처럼 닫지 않는다
+    if (!target) { editorFailure.value = saveFailureMessage({ kind: 'stale' }); return }
+    Object.assign(target, { title: draft.value.title.trim(), color: draft.value.color, blocks })
   }
   editing.value = null
+}
+// 색 버튼과 비교 화면이 같은 이름을 쓴다. 목록에 없는 색은 저장된 값 그대로 보인다
+const colorName = (color) => (COLORS.includes(color) ? tr('{n}번 색', { n: COLORS.indexOf(color) + 1 }) : color ?? '')
+const compareRows = computed(() => {
+  if (!conflict.value) return []
+  const mine = draft.value, latest = conflict.value.latest
+  return [
+    { label: '템플릿 이름', mine: mine.title.trim(), latest: latest.title },
+    { label: '색상', mine: colorName(mine.color), latest: colorName(latest.color) },
+    { label: '타임블록', mine: linesOf(draftBlocks.value), latest: linesOf(latest.blocks) },
+  ]
+})
+// 고른 버튼이 비교 화면과 함께 사라지므로 이름 칸으로 포커스를 옮긴다
+const focusTitle = () => nextTick(() => titleInput.value?.focus())
+// 내 내용으로 다시 저장: 최신 version으로 내 입력을 보낸다. 서버 내용 쓰기: 입력과 작성 중 기준을 최신 값으로 바꾼다
+function keepMine() {
+  // 보낼 수 없으면 비교 화면을 남기고 고칠 칸으로 간다
+  if (!canSave.value) return (draft.value.title.trim() ? blocksInput : titleInput).value?.focus()
+  editingBase.value = { ...conflict.value.latest }
+  conflict.value = null
+  focusTitle()
+  return save()
+}
+function useLatest() {
+  openEdit(conflict.value.latest)
+  focusTitle()
 }
 async function remove(t) {
   if (!(await tbConfirm({
@@ -161,7 +210,7 @@ async function applyToday(t) {
   <div class="page-tools">
     <span class="form-note" style="margin: 0">{{ tr('템플릿 {n}개', { n: templates.length }) }}</span>
     <span></span>
-    <PageActions><button class="primary" @click="openAdd">{{ tr('+ 템플릿 추가') }}</button></PageActions>
+    <PageActions><button class="primary tpl-add" @click="openAdd">{{ tr('+ 템플릿 추가') }}</button></PageActions>
   </div>
 
   <p v-if="!onServer" class="input-field-help">{{ tr('지금 보이는 템플릿은 예시예요. 로그인하면 계정에 저장하고, 공용 템플릿을 가져와 오늘 플래너에 넣을 수 있어요.') }}</p>
@@ -192,7 +241,7 @@ async function applyToday(t) {
         <span class="figure">{{ onServer ? '' : tr('{n}회', { n: t.uses }) }}</span>
         <span style="display: flex; gap: 6px">
           <button class="review" style="margin: 0" @click.stop="applyToday(t)">{{ tr('적용') }}</button>
-          <button class="review" style="margin: 0" @click.stop="openEdit(t)">{{ tr('수정') }}</button>
+          <button class="review tpl-edit" style="margin: 0" @click.stop="openEdit(t)">{{ tr('수정') }}</button>
           <button class="review" style="margin: 0" @click.stop="remove(t)">{{ tr('삭제') }}</button>
         </span>
       </div>
@@ -210,18 +259,19 @@ async function applyToday(t) {
     </aside>
   </div>
 
-  <TbModal v-if="editing" :title="editing === 'new' ? tr('템플릿 추가') : tr('템플릿 수정')" :dirty="!saving && JSON.stringify(draft) !== pristine" @close="closeEditor">
-    <label class="input-field">{{ tr('템플릿 이름') }}<input v-model="draft.title" :placeholder="tr('예: 재택 근무 하루')" autofocus /></label>
+  <TbModal v-if="editing" :title="editing === 'new' ? tr('템플릿 추가') : tr('템플릿 수정')" :locked="saving" :dirty="!saving && JSON.stringify(draft) !== pristine" @close="closeEditor">
+    <label class="input-field">{{ tr('템플릿 이름') }}<input ref="titleInput" v-model="draft.title" :placeholder="tr('예: 재택 근무 하루')" autofocus /></label>
     <div class="input-field" role="group" :aria-label="tr('색상')">
       {{ tr('색상') }}
       <div class="swatch-row">
-        <button v-for="c in COLORS" :key="c" type="button" class="cat-swatch tpl-dot" :class="[c, { picked: draft.color === c }]" @click="draft.color = c"></button>
+        <button v-for="c in COLORS" :key="c" type="button" class="cat-swatch tpl-dot" :class="[c, { picked: draft.color === c }]" :aria-label="colorName(c)" :aria-pressed="draft.color === c" @click="draft.color = c"></button>
       </div>
     </div>
-    <label class="input-field">{{ tr('타임블록') }}<textarea v-model="draft.blockText" rows="7" :placeholder="tr('한 줄에 하나씩 · 예) 09:00 팀 스탠드업')"></textarea></label>
+    <label class="input-field">{{ tr('타임블록') }}<textarea ref="blocksInput" v-model="draft.blockText" rows="7" :placeholder="tr('한 줄에 하나씩 · 예) 09:00 팀 스탠드업')"></textarea></label>
     <p class="form-note">{{ tr('시간 뒤에 한 칸 띄우고 내용을 적어주세요.') }} {{ onServer ? tr('시간이 없는 줄은 저장할 수 없어요.') : tr('시간이 없으면 --:--로 저장돼요.') }}</p>
     <p v-if="onServer && hasInvalid" class="input-field-help" data-state="error" role="alert">{{ tr('시간을 읽지 못한 줄이 있어요. "09:00 팀 스탠드업"처럼 고쳐 주세요.') }}</p>
     <p v-if="editorFailure" class="input-field-help" data-state="error" role="alert">{{ tr(editorFailure) }}</p>
+    <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving" @keep-mine="keepMine" @use-latest="useLatest" />
 
     <div v-if="draftBlocks.length" class="doc-preview">
       <span class="pill">{{ tr('미리보기 · {n}개', { n: draftBlocks.length }) }}</span>
@@ -232,7 +282,7 @@ async function applyToday(t) {
 
     <template #footer>
       <TbButton variant="secondary" :disabled="saving" @click="closeEditor">{{ tr('취소') }}</TbButton>
-      <TbButton variant="primary" :disabled="!canSave" :loading="saving" @click="save">{{ editing === 'new' ? tr('템플릿 저장') : tr('변경 저장') }}</TbButton>
+      <TbButton variant="primary" :disabled="!canSave || !!conflict" :loading="saving" @click="save">{{ editing === 'new' ? tr('템플릿 저장') : tr('변경 저장') }}</TbButton>
     </template>
   </TbModal>
 </template>
