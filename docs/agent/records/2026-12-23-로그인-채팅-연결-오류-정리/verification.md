@@ -46,3 +46,9 @@
 - NOT_RUN: 실제 터치 기기, iOS·Android·Safari, 화면 낭독기, 200% 확대, 포장한 Electron 앱과 Windows·Linux, 부하 시험, 정식 SW 49·웹 28·OWASP·KWCAG 진단.
 - 오탐 제외: 없음.
 - 남은 위험: context-notes의 "남은 것".
+
+## 리뷰 뒤 다시 확인(2026-12-23, 코드 `210cf5e`와 앞의 두 브랜치)
+
+- 리뷰: Critical 0, Important 0, Minor 7. 병합 가능 판단. 명세의 429 응답과 Electron 언어 전달 시험을 더했다(채널 이름을 바꾸면 시험이 실패하는 것을 확인). 나머지는 IMP-051.
+- 백엔드를 처음부터 다시 돌려 PASS 515/515, 프런트 전체 PASS 1359/1359, 빌드·API 계약 종료 코드 0.
+- 네 작업을 합친 코드에서 채팅 창 PASS 13/13, MySQL 동시 로그인 PASS 23/23, 교착 로그 0건. 터치와 Electron은 다시 돌리지 않았다.
