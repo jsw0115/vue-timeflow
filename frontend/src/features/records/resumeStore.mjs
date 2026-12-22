@@ -25,8 +25,10 @@ export function createSingleDocStore({ path, fields: FIELDS, empty, required, re
   const pick = (row) => ({ ...empty(), ...Object.fromEntries(FIELDS.filter((key) => row?.[key] !== undefined).map((key) => [key, row[key]])) })
   const state = reactive({ value: empty(), version: 0, loaded: false, loading: false, error: null })
   const scope = effectScope(true)
-  let generation = 0
-  scope.run(() => watch(owner, () => { generation++; Object.assign(state, { value: empty(), version: 0, loaded: false, loading: false, error: null }) }, { flush: 'sync' }))
+  // unread: 409로 거절됐는데 최신 문서를 못 읽은 version. 다시 보내지 않고 최신 문서부터 읽는다(IMP-043)
+  let generation = 0, unread = null
+  const staleError = () => Object.assign(new Error('계정이 바뀌어 이전 요청의 결과를 반영하지 않았어요.'), { kind: 'stale' })
+  scope.run(() => watch(owner, () => { generation++; unread = null; Object.assign(state, { value: empty(), version: 0, loaded: false, loading: false, error: null }) }, { flush: 'sync' }))
 
   async function load() {
     if (!owner()) return state
@@ -50,18 +52,22 @@ export function createSingleDocStore({ path, fields: FIELDS, empty, required, re
     const expected = generation
     const body = { ...pick(fields), [required]: String(fields[required] ?? '').trim(), ...(state.version ? { version: state.version } : {}) }
     try {
+      if (unread === state.version) throw Object.assign(new Error('다른 곳에서 먼저 고쳤어요.'), { status: 409 })
       const row = await request(path, { method: 'PUT', body: JSON.stringify(body) })
-      if (expected !== generation) throw Object.assign(new Error('계정이 바뀌어 이전 요청의 결과를 반영하지 않았어요.'), { kind: 'stale' })
+      if (expected !== generation) throw staleError()
       Object.assign(state, { value: pick(row), version: row.version })
       return state.value
     } catch (error) {
       error.kind ??= errorKind(error)
-      if (error.kind === 'conflict') {
+      if (error.kind === 'conflict' && expected === generation) {
+        unread = null
         try {
           const latest = await request(path)
           error.latest = pick(latest)
           error.latestVersion = latest?.version ?? 0
-        } catch { error.latest = null }
+        } catch { Object.assign(error, { latest: null, kind: 'unread' }) }
+        if (expected !== generation) throw staleError()
+        if (error.kind === 'unread') unread = state.version
       }
       throw error
     }

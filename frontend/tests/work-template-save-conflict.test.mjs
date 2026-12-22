@@ -187,9 +187,16 @@ for (const [name, screen] of Object.entries(SCREENS)) {
     assert.ok(t.message())
     await t.store.reload()
     await t.save()
-    assert.equal(t.server.puts.at(-1).version, 1)
+    assert.equal(t.server.puts.length, 1, '거절된 version을 다시 보내지 않는다')
     assert.equal(t.title(), theirs)
     assert.equal(t.view('conflict').value, null)
+    assert.match(t.message(), /최신 내용을 불러오지 못했으니/)
+    assert.equal(t.draft().title, '내 제목')
+    t.server.flags.itemFails = false
+    await t.save()
+    assert.equal(t.view('conflict').value.latest.title, theirs)
+    assert.equal(t.server.puts.length, 1)
+    assert.equal(t.draft().title, '내 제목')
     t.store.stop()
   })
 
@@ -233,7 +240,7 @@ for (const [name, screen] of Object.entries(SCREENS)) {
     assert.match(dialog, /variant="primary"[^>]* :disabled="[^"]*\|\| !!conflict"/)
     assert.match(dialog, /<input ref="titleInput"/)
     assert.match(dialog, /:locked="(locked|saving)"/, '저장하는 동안 친 글이 사라지지 않게 입력을 잠근다')
-    assert.match(dialog, /v-if="(saving\.state\.message && !conflict|editorFailure)"/, '비교 화면과 실패 문구를 함께 보이지 않는다')
+    assert.match(dialog, /<SaveStatus :state="(saving\.state|editorState)"/, 'SaveStatus는 충돌 상태에서 아무것도 보이지 않아 비교 화면과 겹치지 않는다')
     // runScript는 import를 빼고 이름을 넣어 주므로 빠진 import와 없는 선택자를 따로 본다
     const source = read(screen.file)
     assert.match(source, /^import ConflictCompare from '[./]*components\/ConflictCompare\.vue'|^import ConflictCompare from '\.\/ConflictCompare\.vue'/m)

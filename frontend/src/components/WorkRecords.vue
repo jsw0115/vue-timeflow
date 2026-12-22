@@ -16,6 +16,7 @@ import { WORK_TYPES } from '../features/records/featureKinds.mjs'
 import { createSaveState } from '../features/records/saveState.mjs'
 import StorageNote from './StorageNote.vue'
 import ConflictCompare from './ConflictCompare.vue'
+import SaveStatus from './SaveStatus.vue'
 import { openPostComposer } from '../store/appState'
 import { localDate, workRecordError } from '../utils/postValidation.mjs'
 import { tbConfirm } from '../design-system/components/tbConfirm.js'
@@ -179,7 +180,8 @@ async function remove(record) {
       <p class="form-note">{{ tr('나만 보는 개인 기록이에요. 승인 상태는 메모용이며 실제 결재나 연차 차감은 하지 않아요. 민감한 인사정보는 입력하지 마세요.') }}</p>
       <StorageNote :mode="workRecordStore.mode.value" />
       <p v-if="error" class="form-note" role="status">{{ tr(error) }}</p>
-      <p v-if="saving.state.message && !conflict" class="input-field-help" data-state="error" role="alert">{{ tr(saving.state.message) }} {{ tr(saving.state.fieldMessage) }}</p>
+      <p v-if="saving.state.fieldMessage" class="input-field-help" data-state="error" role="alert">{{ tr(saving.state.fieldMessage) }}</p>
+      <SaveStatus :state="saving.state" :mode="workRecordStore.mode.value" @retry="save" />
       <ConflictCompare v-if="conflict" :rows="compareRows" :busy="locked" @keep-mine="keepMine" @use-latest="useLatest" />
     </form>
 

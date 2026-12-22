@@ -1,0 +1,250 @@
+// 목록을 읽는 동안 끝난 저장이 늦은 목록에 덮이지 않는지(IMP-043 (2)), 409 뒤 최신 값을 못 읽었을 때 사실대로 알리고 다시 읽는지(IMP-043 (3)) 검사한다.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import { createSSRApp, effectScope, ref } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { createRecordClient } from '../src/features/records/recordClient.mjs'
+import { useRecordCollection } from '../src/features/records/useRecordCollection.mjs'
+import { createSyncedCollection } from '../src/features/records/syncedCollection.mjs'
+import { createSaveState, saveFailureMessage } from '../src/features/records/saveState.mjs'
+import { createResumeStore } from '../src/features/records/resumeStore.mjs'
+import { createTaskStore } from '../src/features/records/taskStore.mjs'
+import { EN } from '../src/features/i18n/dictionary.mjs'
+
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve)) }
+const failure = (status) => Object.assign(new Error('실패'), status ? { status } : {})
+
+/** version을 검사하는 서버. holdList()는 그때의 목록을 붙잡아 두었다가 늦게 돌려준다. */
+function fakeServer(rows) {
+  const db = new Map(rows.map((row) => [row.id, { version: 1, ...row }])), sent = []
+  let gate = null, seq = 0
+  const api = {
+    db, sent, getFails: null, lists: 0,
+    holdList() { let release; gate = new Promise((resolve) => { release = resolve }); return () => { gate = null; release() } },
+    change(id, patch) { const row = db.get(id); db.set(id, { ...row, ...patch, version: row.version + 1 }) },
+    async request(url, { method = 'GET', body } = {}) {
+      const [path, query] = url.split('?'), id = path.split('/')[3], data = body && JSON.parse(body)
+      if (method !== 'GET' || id) sent.push(method)
+      if (!id && method === 'GET') { api.lists++; const seen = [...db.values()].map((row) => ({ ...row })); await gate; return seen }
+      if (method === 'POST') { const row = { ...data, id: 'n' + ++seq, version: 1 }; db.set(row.id, row); return { ...row } }
+      const row = db.get(id)
+      if (method === 'GET' && api.getFails !== null) throw failure(api.getFails)
+      if (!row) throw failure(404)
+      if (method === 'GET') return { ...row }
+      if (row.version !== Number(data?.version ?? new URLSearchParams(query).get('version'))) throw failure(409)
+      if (method === 'DELETE') { db.delete(id); return null }
+      const next = { ...row, ...data, version: row.version + 1 }
+      db.set(id, next)
+      return { ...next }
+    },
+  }
+  return api
+}
+async function collection(rows, owner = ref('u1')) {
+  const server = fakeServer(rows), scope = effectScope(true)
+  const store = scope.run(() => useRecordCollection(createRecordClient({ request: server.request, path: '/api/rows' }), { owner: () => owner.value }))
+  await settle()
+  return { server, store, owner, titles: () => store.state.items.map((item) => item.title), stop: () => scope.stop() }
+}
+const ROWS = [{ id: 'a', title: '하나' }, { id: 'b', title: '둘' }]
+
+/* ---------- (2) 늦은 목록 ---------- */
+const during = {
+  수정: [(t) => t.store.update(t.store.state.items[0], { title: '내 제목' }), ['내 제목', '둘']],
+  추가: [(t) => t.store.create({ title: '새 기록' }), ['하나', '둘', '새 기록']],
+  삭제: [(t) => t.store.remove(t.store.state.items[0]), ['둘']],
+}
+for (const [name, [act, expected]] of Object.entries(during)) {
+  test(`목록을 읽는 동안 끝난 저장이 늦은 목록에 덮이지 않는다: ${name}`, async () => {
+    const t = await collection(ROWS)
+    const release = t.server.holdList()
+    const loading = t.store.load()
+    await settle()
+    await act(t)
+    release()
+    await loading
+    assert.deepEqual(t.titles().sort(), [...expected].sort())
+    assert.equal(t.store.state.loading, false)
+    t.stop()
+  })
+}
+test('읽는 동안 바뀐 것이 없으면 목록을 한 번만 읽는다', async () => {
+  const t = await collection(ROWS)
+  const before = t.server.lists
+  await t.store.load()
+  assert.equal(t.server.lists, before + 1)
+  t.stop()
+})
+test('다시 읽는 사이 계정이 바뀌면 이전 응답을 버리고 더 읽지 않는다', async () => {
+  const t = await collection(ROWS)
+  const release = t.server.holdList()
+  const loading = t.store.load()
+  await settle()
+  await t.store.update(t.store.state.items[0], { title: '내 제목' })
+  t.owner.value = null
+  const before = t.server.lists
+  release()
+  await loading
+  await settle()
+  assert.deepEqual(t.titles(), [])
+  assert.equal(t.store.state.loaded, false)
+  assert.equal(t.server.lists, before)
+  t.stop()
+})
+
+/* ---------- (3) 최신 값을 못 읽은 충돌 ---------- */
+const UNREAD = '다른 곳에서 먼저 고쳐서 저장하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
+async function unread(status = 500) {
+  const t = await collection(ROWS)
+  t.base = { ...t.store.state.items[0] }
+  t.saving = createSaveState()
+  t.save = (base = t.base) => t.saving.run(() => t.store.update(base, { title: '내 제목' }))
+  t.server.change('a', { title: '남의 제목' })
+  t.server.getFails = status
+  t.first = await t.save()
+  return t
+}
+test('최신 값을 못 읽으면 비교하라고 하지 않고 그 사실을 알린다', async () => {
+  for (const status of [500, 0]) {
+    const t = await unread(status)
+    assert.equal(t.first.error.kind, 'unread')
+    assert.equal(t.saving.state.status, 'failed')
+    assert.equal(t.saving.state.message, UNREAD)
+    t.stop()
+  }
+  for (const text of [UNREAD, UNREAD.replace('저장하지', '삭제하지')]) assert.ok(EN[text], text)
+})
+test('다시 누르면 거절된 version을 또 보내지 않고 최신 값부터 읽어 비교하게 한다', async () => {
+  const t = await unread()
+  await t.save()
+  assert.equal(t.server.sent.filter((method) => method === 'PUT').length, 1)
+  assert.equal(t.saving.state.message, UNREAD, '또 못 읽으면 같은 안내다')
+  t.server.getFails = null
+  const result = await t.save()
+  assert.equal(t.server.sent.filter((method) => method === 'PUT').length, 1)
+  assert.equal(result.error.kind, 'conflict')
+  assert.equal(result.error.latest.title, '남의 제목')
+  assert.equal(t.server.db.get('a').title, '남의 제목', '고르기 전에는 덮어쓰지 않는다')
+  assert.equal(t.titles()[0], '남의 제목', '목록은 최신 값이다')
+  const kept = await t.save(result.error.latest)
+  assert.ok(kept.ok)
+  assert.equal(t.server.db.get('a').title, '내 제목')
+  t.stop()
+})
+test('못 읽은 기록이 있어도 다른 기록의 저장은 막지 않는다', async () => {
+  const t = await unread()
+  const result = await t.saving.run(() => t.store.update(t.store.state.items[1], { title: '둘째 수정' }))
+  assert.ok(result.ok)
+  assert.equal(t.server.db.get('b').title, '둘째 수정')
+  t.stop()
+})
+test('그사이 지워졌으면 삭제됐다고 알리고 목록에서 뺀다', async () => {
+  const t = await unread()
+  t.server.getFails = null
+  t.server.db.delete('a')
+  const result = await t.save()
+  assert.equal(result.error.kind, 'notFound')
+  assert.match(t.saving.state.message, /삭제되어/)
+  assert.deepEqual(t.titles(), ['둘'])
+  t.stop()
+})
+test('최신 값을 못 읽은 채 연결이 끊겨도 옛 version을 대기열에 넣지 않는다', async () => {
+  let offline = false
+  const queued = [], server = fakeServer(ROWS)
+  const queue = { outbox: { state: { items: [], sending: null }, enqueue: async (item) => { queued.push(item); return { ...item, ref: 'x', preview: {} } } }, onOutboxSent: () => {}, knownOffline: () => offline }
+  const store = createSyncedCollection({ local: ref([]), client: createRecordClient({ request: server.request, path: '/api/rows' }), owner: () => 'u1', offline: { kind: 'memo', queue } })
+  await settle()
+  const base = { ...store.list.value[0] }
+  server.change('a', { title: '남의 제목' })
+  server.getFails = 0
+  for (const down of [false, false, true]) {
+    offline = down
+    await assert.rejects(store.update(base, { title: '내 제목' }, { offline: true }), { kind: 'unread' })
+  }
+  assert.equal(queued.length, 0)
+  store.stop()
+})
+
+test('이력서·자기소개서도 최신 문서를 못 읽으면 알리고, 다시 누르면 최신 문서부터 읽는다', async () => {
+  const sent = [], owner = ref('u1')
+  let getFails = false, version = 1
+  const store = createResumeStore({ owner: () => owner.value, request: async (path, { method = 'GET', body } = {}) => {
+    sent.push(method)
+    if (method === 'GET') { if (getFails) throw failure(500); return { name: '남의 이름', version } }
+    if ((JSON.parse(body).version ?? 0) !== version) throw failure(409)
+    return { ...JSON.parse(body), version: ++version }
+  } })
+  await store.load()
+  version = 2
+  getFails = true
+  const saving = createSaveState(), save = () => saving.run(() => store.save({ name: '내 이름' }))
+  await save()
+  assert.equal(saving.state.message, UNREAD)
+  getFails = false
+  const result = await save()
+  assert.equal(sent.filter((method) => method === 'PUT').length, 1)
+  assert.equal(result.error.kind, 'conflict')
+  assert.equal(result.error.latest.name, '남의 이름')
+  assert.equal(store.state.version, 1, '고르기 전에는 기준 version을 올리지 않는다')
+  store.adopt(result.error.latest, result.error.latestVersion)
+  assert.ok((await save()).ok)
+  store.stop()
+})
+
+test('할 일은 최신 체크리스트를 못 읽어도 옛 항목을 최신이라고 보이지 않는다', async () => {
+  let version = 1, listFails = false
+  const task = { id: 'k', title: '할 일', status: 'TODO', version: 1 }
+  const store = createTaskStore({ local: ref([]), owner: () => 'u1', request: async (url, { method = 'GET', body } = {}) => {
+    if (url.includes('checklist')) { if (listFails) throw failure(500); return [] }
+    if (method === 'GET') return url === '/api/tasks' ? [task] : { ...task, title: '남의 제목', version }
+    if (JSON.parse(body).version !== version) throw failure(409)
+    return { ...task, ...JSON.parse(body), version: ++version }
+  } })
+  await settle()
+  const base = { ...store.list.value[0] }
+  version = 2
+  listFails = true
+  const saving = createSaveState(), save = () => saving.run(() => store.saveDetail(base, { ...base, title: '내 제목', subtasks: [] }, []))
+  await save()
+  assert.equal(saving.state.message, UNREAD)
+  listFails = false
+  const result = await save()
+  assert.equal(result.error.kind, 'conflict')
+  assert.equal(result.error.latest.title, '남의 제목')
+  assert.deepEqual(result.error.latestChecklist, [])
+})
+test('문구 함수도 못 읽은 충돌을 비교하라고 하지 않는다', () => {
+  assert.equal(saveFailureMessage({ kind: 'unread' }), UNREAD)
+})
+
+/* ---------- 화면 ---------- */
+const src = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
+const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true }).filter((file) => file.endsWith('.vue'))
+test('비교 화면이 있는 수정 창은 모두 다시 불러올 단추(SaveStatus)를 갖고, 옛 값을 최신 내용으로 쓰지 않는다', () => {
+  const windows = files.filter((file) => src(file).includes('<ConflictCompare') && !file.endsWith('OutboxPanel.vue'))
+  assert.ok(windows.length >= 14, String(windows.length))
+  assert.deepEqual(windows.filter((file) => !src(file).includes('<SaveStatus ')), [])
+  // 할 일 상세는 체크리스트만 충돌했을 때 목록의 할 일을 쓴다. 할 일의 최신 값을 못 읽은 때는 'unread'라 여기 오지 않는다
+  const others = [...windows, 'features/career/portfolioBundles.mjs'].filter((file) => !file.endsWith('TaskDetailView.vue'))
+  assert.deepEqual(others.filter((file) => /latest \?\?/.test(src(file))), [])
+})
+
+async function renderStatus(state) {
+  const server = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), configFile: false, plugins: [vue()], optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true }, appType: 'custom' })
+  try {
+    const { default: SaveStatus } = await server.ssrLoadModule('/src/components/SaveStatus.vue')
+    return await renderToString(createSSRApp(SaveStatus, { state }))
+  } finally { await server.close() }
+}
+test('못 읽은 충돌에는 "다시 불러오기", 그 밖의 실패에는 "다시 시도"를 보인다', async () => {
+  const unreadHtml = await renderStatus({ status: 'failed', message: UNREAD, error: { kind: 'unread' } })
+  assert.match(unreadHtml, /다시 불러오기/)
+  assert.ok(unreadHtml.includes(UNREAD))
+  const network = await renderStatus({ status: 'failed', message: '저장하지 못했어요.', error: { kind: 'network' } })
+  assert.match(network, /다시 시도/)
+  assert.doesNotMatch(network, /다시 불러오기/)
+})

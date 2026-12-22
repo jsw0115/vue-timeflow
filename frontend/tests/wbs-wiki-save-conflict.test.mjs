@@ -268,10 +268,15 @@ for (const [name, screen] of Object.entries(SCREENS)) {
     t.draft().title = '내 제목'
     await t.save()
     assert.equal(t.view('conflict').value, null)
-    assert.ok(t.view('formSaving').state.message)
+    assert.match(t.view('formSaving').state.message, /최신 내용을 불러오지 못했으니/)
+    assert.equal(t.store.list.value.find((row) => row.id === screen.id).title, theirs, '목록은 다시 읽는다')
     await t.save()
-    assert.equal(t.server.puts.at(-1).version, 1)
+    assert.equal(t.server.puts.length, 1, '거절된 version을 다시 보내지 않는다')
     assert.equal(t.server.db.get(screen.id).title, theirs)
+    t.server.flags.itemFails = false
+    await t.save()
+    assert.equal(t.view('conflict').value.latest.title, theirs)
+    assert.equal(t.server.puts.length, 1)
     t.store.stop()
   })
 
@@ -304,7 +309,7 @@ for (const [name, screen] of Object.entries(SCREENS)) {
     const dialog = read(screen.file).match(/<TbModal[\s\S]*?<\/TbModal>/)[0]
     assert.match(dialog, /<ConflictCompare v-if="conflict" :rows="compareRows" :busy="locked" @keep-mine="keepMine" @use-latest="useLatest" \/>/)
     assert.match(dialog, /variant="primary" :disabled="[^"]*\|\| !!conflict"/)
-    assert.match(dialog, /v-if="formSaving\.state\.message && !conflict[^"]*"/, '같은 문구를 두 번 보이지 않는다')
+    assert.match(dialog, /<SaveStatus [^>]*:state="formSaving\.state"/, 'SaveStatus는 충돌 상태에서 아무것도 보이지 않아 같은 문구가 두 번 나오지 않는다')
     assert.match(dialog, /<input ref="titleInput"/)
   })
 }
@@ -412,6 +417,6 @@ test('위키: 상위 문서가 없으면 알리고, 그때는 삭제 문구를 �
   const dialog = read(SCREENS.위키.file).match(/<TbModal[\s\S]*?<\/TbModal>/)[0]
   assert.match(dialog, /<select ref="parentSelect" v-model="draft\.parentId">/)
   assert.match(dialog, /<p v-if="parentMissing"[^>]*role="alert"/)
-  assert.match(dialog, /v-if="formSaving\.state\.message && !conflict && !parentMissing"/)
+  assert.match(dialog, /<SaveStatus v-if="!parentMissing" /)
   assert.match(dialog, /<p v-if="!draft\.title\.trim\(\)" class="form-note">/, '제목 안내는 제목이 빌 때만 보인다')
 })

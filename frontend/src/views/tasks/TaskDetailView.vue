@@ -100,10 +100,9 @@ async function save() {
     draft.value.subtasks = error.progress.subtasks.map(item => ({ ...item }))
   }
   if (error.kind === 'conflict') {
+    // 체크리스트만 충돌했으면 할 일은 목록에 있는 값이 최신이다
     const latest = error.latest ?? task.value ?? base.value
-    const items = error.latestChecklist ?? (await taskStore.loadChecklist(latest)).items
-    if (!stillOn(id, saving)) return
-    conflict.value = { latest: { ...latest }, checklist: items.map(item => ({ ...item })) }
+    conflict.value = { latest: { ...latest }, checklist: error.latestChecklist.map(item => ({ ...item })) }
   }
 }
 const summary = (items) => (items ?? []).map(item => (item.done ? '완료 · ' : '') + item.title.trim()).join('\n')

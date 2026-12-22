@@ -33,7 +33,7 @@ async function save() {
   conflict.value = null
   const result = await saving.run(() => updateDday(item.value.id, { title: draft.value.title.trim(), category: draft.value.category, date: draft.value.date, body: draft.value.body }, base.value))
   if (result.ok) { base.value = { ...result.value }; return }
-  if (result.error.kind === 'conflict') conflict.value = { latest: { ...(result.error.latest ?? base.value) } }
+  if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
 }
 const compareRows = computed(() => {
   if (!conflict.value) return []

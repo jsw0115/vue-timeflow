@@ -124,7 +124,7 @@ test('플래너 템플릿 저장: 두 번 눌러도 한 번만 보내고, 실패
   const wait = deferred()
   let sent = 0
   const state = {
-    canSave: ref(true), saving: ref(false), onServer: ref(true), editorFailure: ref(''), conflict: ref(null), rowFocus: () => {}, editing: ref('new'), activeId: ref(null),
+    canSave: ref(true), saving: ref(false), onServer: ref(true), editorFailure: ref(''), editorError: ref(null), conflict: ref(null), rowFocus: () => {}, editing: ref('new'), activeId: ref(null),
     draft: ref({ title: '하루', color: 'mint', blockText: '' }), blocksOf: () => [], templates: ref([]), demoTemplates: ref([]),
     plannerTemplateStore: { create: () => { sent++; return wait.promise }, update: () => wait.promise }, saveFailureMessage: () => '저장 실패',
   }
@@ -135,7 +135,7 @@ test('플래너 템플릿 저장: 두 번 눌러도 한 번만 보내고, 실패
   assert.equal(sent, 1)
   assert.equal(state.editing.value, null)
   assert.equal(state.saving.value, false)
-  assert.match(block(PLANNER, 'editing'), /v-if="editorFailure"[^>]*role="alert"/)
+  assert.match(block(PLANNER, 'editing'), /<SaveStatus :state="editorState" @retry="save" \/>/)
   for (const name of ['openAdd', 'openEdit']) assert.match(fn(PLANNER, name), /editorFailure\.value = ''/, name)
 })
 
@@ -143,7 +143,7 @@ test('플래너 템플릿: 다른 템플릿 적용의 늦은 실패는 편집 �
   assert.doesNotMatch(block(PLANNER, 'editing'), /(v-if="|tr\()failure\b/)
   assert.match(read(PLANNER), /<p v-if="failure" class="input-field-help"/)
   const state = {
-    canSave: ref(true), saving: ref(false), onServer: ref(true), editorFailure: ref(''), conflict: ref(null), rowFocus: () => {}, failure: ref('적용 실패'), editing: ref('new'), activeId: ref(null),
+    canSave: ref(true), saving: ref(false), onServer: ref(true), editorFailure: ref(''), editorError: ref(null), conflict: ref(null), rowFocus: () => {}, failure: ref('적용 실패'), editing: ref('new'), activeId: ref(null),
     draft: ref({ title: '하루', color: 'mint' }), blocksOf: () => [], templates: ref([]), demoTemplates: ref([]),
     plannerTemplateStore: { create: async () => { throw new Error('x') } }, saveFailureMessage: () => '저장 실패',
   }

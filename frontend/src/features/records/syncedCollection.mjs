@@ -96,6 +96,8 @@ export function createSyncedCollection({ local, client, toLocal = (row) => row, 
         const change = { op: 'update', ref: record.id, baseVersion: record.version, body, preview: withoutMeta({ ...record, ...fields }) }
         // 보내지 않은 변경이 있는 기록(대기열에서 만든 기록 포함)은 순서를 지키려고 대기열 뒤에 넣는다(UF-102)
         if (blockedOffline(record)) return enqueue(change)
+        // 이미 거절된 version은 연결이 없어도 대기열에 넣지 않는다. 최신 값을 읽어 비교하게 한다(IMP-043)
+        if (client.unread?.(record)) return track(record, JSON.stringify(body), () => server.update(record, body))
         return track(record, JSON.stringify(body), () => sendOrQueue(() => server.update(record, body), change))
       }
       if (onServer() && blockedOffline(record)) throw offlineOnlyError()

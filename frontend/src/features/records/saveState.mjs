@@ -7,6 +7,7 @@ export function saveFailureMessage(error) {
   const kind = error?.kind ?? errorKind(error)
   const base = {
     conflict: '다른 곳에서 먼저 고쳤어요. 내 입력과 최신 내용을 비교해 골라 주세요.',
+    unread: '다른 곳에서 먼저 고쳐서 저장하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.',
     invalid: `저장하지 못했어요. ${error?.message || '입력한 내용을 확인해 주세요.'}`,
     notFound: '다른 곳에서 삭제되어 저장하지 못했어요.',
     network: '저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.',

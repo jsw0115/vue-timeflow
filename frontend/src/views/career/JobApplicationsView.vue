@@ -82,7 +82,7 @@ async function save() {
   conflict.value = null
   const result = await saving.run(() => (base ? applicationStore.update(base, values()) : applicationStore.create(values())))
   if (result.ok) { editor.value = null; editorFocus(base && `.apply-edit[data-id="${base.id}"]`); return }
-  if (result.error.kind === 'conflict') conflict.value = { latest: { ...(result.error.latest ?? base) } }
+  if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
 }
 const compareRows = computed(() => {
   if (!conflict.value) return []

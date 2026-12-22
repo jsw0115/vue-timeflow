@@ -8,7 +8,7 @@ import { session } from '../auth/session.js'
  */
 export function useRecordCollection(client, { owner = () => session.userId, toLocal = (row) => row } = {}) {
   const state = reactive({ items: [], loaded: false, loading: false, error: null })
-  let generation = 0, loads = 0
+  let generation = 0, loads = 0, changes = 0
 
   const staleError = () => Object.assign(new Error('계정이 바뀌어 이전 요청의 결과를 반영하지 않았어요.'), { kind: 'stale' })
   async function guarded(run) {
@@ -24,11 +24,12 @@ export function useRecordCollection(client, { owner = () => session.userId, toLo
     return result
   }
   const place = (row) => {
+    changes++
     const index = state.items.findIndex((item) => item.id === row.id)
     if (index >= 0) state.items.splice(index, 1, row)
     return row
   }
-  const drop = (id) => { state.items = state.items.filter((item) => item.id !== id) }
+  const drop = (id) => { changes++; state.items = state.items.filter((item) => item.id !== id) }
   // 충돌이면 목록을 최신 서버 값으로, 다른 곳에서 지워졌으면 목록에서 뺀다. 입력 중인 내용은 화면이 따로 보관한다
   async function mutate(record, run) {
     try {
@@ -46,8 +47,13 @@ export function useRecordCollection(client, { owner = () => session.userId, toLo
     state.loading = true
     state.error = null
     try {
-      const rows = await guarded(() => client.list())
-      if (expected !== loads) return
+      let rows, seen
+      // 읽는 동안 저장·추가·삭제가 끝났으면 그 전에 읽은 목록일 수 있어 다시 읽는다. 페이지를 나눠 읽는 목록은 행이 빠질 수도 있어 합치지 않는다
+      do {
+        seen = changes
+        rows = await guarded(() => client.list())
+        if (expected !== loads) return
+      } while (seen !== changes)
       state.items = (rows ?? []).map(toLocal)
       state.loaded = true
     } catch (error) {
@@ -75,6 +81,7 @@ export function useRecordCollection(client, { owner = () => session.userId, toLo
       const row = toLocal(await guarded(() => client.create(body, options)))
       // 멱등 키로 다시 보낸 생성은 이미 목록에 있는 기록을 돌려줄 수 있다
       if (state.items.some((item) => item.id === row.id)) return place(row)
+      changes++
       state.items.unshift(row)
       return row
     },

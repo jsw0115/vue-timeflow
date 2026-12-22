@@ -155,7 +155,7 @@ async function saveProject() {
   projectConflict.value = null
   const result = await projectSaving.run(() => (base ? careerStore.update(base, values) : careerStore.create(values)))
   if (result.ok) { projectEditor.value = null; projectFocus(); return }
-  if (result.error.kind === 'conflict') projectConflict.value = { latest: { ...(result.error.latest ?? base) } }
+  if (result.error.kind === 'conflict') projectConflict.value = { latest: { ...result.error.latest } }
 }
 const projectCompareRows = computed(() => {
   if (!projectConflict.value) return []
@@ -297,7 +297,7 @@ async function savePortfolio() {
   portfolioConflict.value = null
   const result = await portfolioSaving.run(() => (base ? portfolioStore.update(base, values) : portfolioStore.create(values)))
   if (result.ok) { portfolioEditor.value = null; portfolioFocus(); return }
-  if (result.error.kind === 'conflict') portfolioConflict.value = { latest: { ...(result.error.latest ?? base) } }
+  if (result.error.kind === 'conflict') portfolioConflict.value = { latest: { ...result.error.latest } }
 }
 const portfolioCompareRows = computed(() => {
   if (!portfolioConflict.value) return []

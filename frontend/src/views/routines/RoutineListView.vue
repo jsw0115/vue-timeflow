@@ -171,7 +171,7 @@ async function saveRoutine() {
     ? routineStore.update(editingBase.value, payload)
     : routineStore.create({ ...payload, done: false, streak: 0, best: 0, history: [0, 0, 0, 0, 0, 0, 0], paused: false }))
   if (result.ok) { showModal.value = false; editFocus(); return }
-  if (result.error.kind === 'conflict') conflict.value = { latest: { ...(result.error.latest ?? editingBase.value) } }
+  if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
 }
 // 목표 단위는 사용자가 쓴 값이다. 처음 값 '회'만 본문 언어 단위로 보이고 저장값은 그대로 둔다(IMP-017)
 function goalText(goal) {

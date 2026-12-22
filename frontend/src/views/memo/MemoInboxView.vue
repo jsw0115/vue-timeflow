@@ -89,7 +89,7 @@ async function saveEdit() {
   conflict.value = null
   const result = await saving.run(() => memoStore.update(editing.value, { title: editDraft.value.title.trim(), body: editDraft.value.body }))
   if (result.ok) { editing.value = null; editFocus(); return }
-  if (result.error.kind === 'conflict') conflict.value = { latest: { ...(result.error.latest ?? editing.value) } }
+  if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
 }
 const compareRows = computed(() => {
   if (!conflict.value) return []

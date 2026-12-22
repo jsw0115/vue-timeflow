@@ -123,7 +123,7 @@ export function createBundleEditor({ store, items, ready, owner }) {
       if (editor.value === current) editor.value = null
       return
     }
-    if (result.error.kind === 'conflict') current.conflict = { latest: { ...(result.error.latest ?? base) } }
+    if (result.error.kind === 'conflict') current.conflict = { latest: { ...result.error.latest } }
     if (editor.value !== current) failed.value = current
   }
   function keepMine() {
