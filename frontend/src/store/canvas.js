@@ -156,7 +156,8 @@ export const canvasMigration = {
   keptText: '계정에 이미 보드가 있어서 프로젝트 캔버스 카드 {n}건은 옮기지 않고 이 브라우저에 그대로 둬요.',
   async adopt() {
     // 창이 떠 있는 동안 계정 보드에 만든 카드를 덮어쓰지 않는다
-    if (boardTaken() || boardUnsaved.value) throw Object.assign(new Error('계정에 이미 보드가 있어요.'), { kind: 'kept' })
+    if (boardTaken()) throw Object.assign(new Error('계정에 이미 보드가 있어요.'), { kind: 'kept' })
+    if (boardUnsaved.value) throw Object.assign(new Error('저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'), { kind: 'busy' })
     try {
       if (!doc.state.version) await doc.save(movingBoard())
     } catch (error) {

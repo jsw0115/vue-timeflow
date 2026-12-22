@@ -370,3 +370,14 @@ test('컬럼 관리 창에서 충돌하면 창 안에서 알리고, 비교 행�
   assert.match(view, /key: 'card:' \+/)
   assert.equal([...readFileSync(new URL('../src/components/ConflictCompare.vue', import.meta.url), 'utf8').matchAll(/:key="row\.key \?\? row\.label"/g)].length, 2)
 })
+
+test('계정 보드를 아직 저장하지 못했으면 남겨 뒀다고 하지 않고 옮기지 못했다고 알린다', async () => {
+  const app = await openApp()
+  add(app, '로컬 카드')
+  await app.login()
+  const [item] = app.canvasMigration.local.value
+  broken.PUT = 'network'; add(app, '계정 카드'); await settle()
+  await assert.rejects(app.canvasMigration.adopt(item), (error) => error.kind !== 'kept')
+  assert.ok(titles(app).includes('계정 카드'))
+  assert.equal(app.canvasMigration.count(), 1)
+})
