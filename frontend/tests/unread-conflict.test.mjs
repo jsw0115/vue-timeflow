@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { createSSRApp, effectScope, ref } from 'vue'
+import { createSSRApp, effectScope, nextTick, reactive, ref, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createRecordClient } from '../src/features/records/recordClient.mjs'
 import { useRecordCollection } from '../src/features/records/useRecordCollection.mjs'
@@ -247,4 +247,34 @@ test('못 읽은 충돌에는 "다시 불러오기", 그 밖의 실패에는 "�
   const network = await renderStatus({ status: 'failed', message: '저장하지 못했어요.', error: { kind: 'network' } })
   assert.match(network, /다시 시도/)
   assert.doesNotMatch(network, /다시 불러오기/)
+})
+
+test('다시 불러오기가 또 실패하면 잠겨 풀린 포커스를 그 단추로 돌려주고, 옮겨 간 포커스는 빼앗지 않는다', async () => {
+  const server = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), configFile: false, plugins: [vue()], optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true }, appType: 'custom' })
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'document'), scope = effectScope()
+  try {
+    const { default: SaveStatus } = await server.ssrLoadModule('/src/components/SaveStatus.vue')
+    const body = {}, other = {}, page = { body, activeElement: body }
+    Object.defineProperty(globalThis, 'document', { value: page, configurable: true, writable: true })
+    const failed = { status: 'failed', message: '실패', error: { kind: 'unread' } }
+    const props = reactive({ state: { ...failed }, mode: 'server', savedText: '' })
+    const app = createSSRApp(SaveStatus).provide(ssrContextKey, {})
+    const ui = scope.run(() => app.runWithContext(() => SaveStatus.setup(props, { emit() {}, expose() {} })))
+    let focused = 0
+    ui.button.value = { focus: () => { focused++ } }
+    const attempt = async (press, where) => {
+      if (press) ui.retry()
+      props.state = { status: 'saving' }; await nextTick()
+      page.activeElement = where
+      props.state = { ...failed }; await nextTick()
+      return focused
+    }
+    assert.equal(await attempt(true, body), 1, '누른 단추로 돌아온다')
+    assert.equal(await attempt(false, body), 1, '저장 단추로 다시 눌렀으면 옮기지 않는다')
+    assert.equal(await attempt(true, other), 1, '사용자가 다른 곳으로 옮겼으면 그대로 둔다')
+  } finally {
+    scope.stop()
+    if (original) Object.defineProperty(globalThis, 'document', original); else delete globalThis.document
+    await server.close()
+  }
 })
