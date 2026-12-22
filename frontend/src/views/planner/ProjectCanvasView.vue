@@ -3,9 +3,11 @@ import AppIcon from '../../components/icons/AppIcon.vue'
 import { bodyLocale, storedDefault, tr } from '../../store/locale'
 // 지표 단위 "개"는 한국어에만 붙인다(영어는 숫자만 보인다)
 import PageActions from '../../components/PageActions.vue'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Modal from '../../components/Modal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import PersonTag from '../../components/PersonTag.vue'
@@ -126,6 +128,8 @@ async function onRemove() {
 /* ---------- 컬럼 관리 ---------- */
 const showColumns = ref(false)
 const newColumn = ref('')
+const columnList = ref(null)
+const newColumnInput = ref(null)
 function createColumn() {
   if (!addColumn(newColumn.value)) return
   newColumn.value = ''
@@ -137,7 +141,13 @@ async function onRemoveColumn(col) {
     description: tr('컬럼과 그 안의 카드 {n}개가 모두 지워져요.', { n: countOf(col.id) }) + ' ' + deleteScopeText('local'),
     confirmLabel: tr('컬럼 삭제'),
   }))) return
+  const index = board.columns.findIndex((c) => c.id === col.id)
   removeColumn(col.id)
+  // 눌렀던 삭제 버튼이 함께 사라지므로 같은 자리의 다음 삭제 버튼으로 옮긴다(DESIGN.md Overlays)
+  await nextTick()
+  const buttons = columnList.value?.querySelectorAll('button') ?? []
+  const next = buttons[Math.min(index, buttons.length - 1)]
+  ;(next && !next.disabled ? next : newColumnInput.value)?.focus()
 }
 async function onReset() {
   if (!(await tbConfirm({
@@ -303,24 +313,24 @@ function priorityLabel(id) {
   </Modal>
 
   <!-- 컬럼 관리 -->
-  <Modal v-if="showColumns" :title="tr('컬럼 관리')" wide @close="showColumns = false">
+  <TbModal v-if="showColumns" :title="tr('컬럼 관리')" @close="showColumns = false">
     <p class="form-note" style="margin-top: 0">{{ tr('WIP 제한을 0으로 두면 제한 없이 쌓을 수 있어요.') }}</p>
-    <div class="column-row" v-for="col in board.columns" :key="col.id">
-      <input :value="storedDefault(col.title)" @change="renameColumn(col.id, $event.target.value)" />
-      <label class="wip-field">WIP<input type="number" min="0" max="20" :value="col.wip" @change="setWip(col.id, $event.target.value)" /></label>
-      <span class="badge" :class="isWipExceeded(col) ? 'danger' : ''">{{ tr('카드 {n}개', { n: countOf(col.id) }) }}</span>
-      <button class="review" style="margin: 0" :disabled="board.columns.length <= 1" @click="onRemoveColumn(col)">{{ tr('삭제') }}</button>
+    <div ref="columnList">
+      <div class="column-row" v-for="col in board.columns" :key="col.id">
+        <input :value="storedDefault(col.title)" @change="renameColumn(col.id, $event.target.value)" />
+        <label class="wip-field">WIP<input type="number" min="0" max="20" :value="col.wip" @change="setWip(col.id, $event.target.value)" /></label>
+        <span class="badge" :class="isWipExceeded(col) ? 'danger' : ''">{{ tr('카드 {n}개', { n: countOf(col.id) }) }}</span>
+        <button class="review" style="margin: 0" :disabled="board.columns.length <= 1" @click="onRemoveColumn(col)">{{ tr('삭제') }}</button>
+      </div>
     </div>
     <div class="form-row" style="margin-top: 12px">
-      <input v-model="newColumn" :placeholder="tr('새 컬럼 이름')" style="flex: 1" @keyup.enter="createColumn" />
+      <input ref="newColumnInput" v-model="newColumn" :placeholder="tr('새 컬럼 이름')" style="flex: 1" @keyup.enter="createColumn" />
       <button class="review" style="margin: 0" @click="createColumn">{{ tr('컬럼 추가') }}</button>
     </div>
 
     <template #footer>
-      <div class="form-row">
-      <button class="review" style="margin: 0" @click="onReset">{{ tr('보드 초기화') }}</button>
-      <button class="primary" style="flex: 1" @click="showColumns = false">{{ tr('완료') }}</button>
-          </div>
+      <TbButton variant="ghost" @click="onReset">{{ tr('보드 초기화') }}</TbButton>
+      <TbButton variant="primary" @click="showColumns = false">{{ tr('완료') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>

@@ -2,7 +2,6 @@
 import { bodyLocale, tr } from '../../../store/locale'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import Modal from '../../../components/Modal.vue'
 import TbModal from '../../../design-system/components/TbModal.vue'
 import TbButton from '../../../design-system/components/TbButton.vue'
 import AppIcon from '../../../components/icons/AppIcon.vue'
@@ -116,19 +115,29 @@ function send() {
   void bottom()
 }
 async function created(room) { showNew.value = false; await loadRooms(); await pick(room.id) }
+// 요청 중에 방이 바뀌어도 누른 방에만 적용한다
+const detailBusy = ref('')
 async function transfer() {
-  detailError.value = ''
-  try { await chatApi.transfer(chat.selectedId, nextOwner.value); await reconcile(); nextOwner.value = '' }
-  catch (error) { detailError.value = error.message }
+  if (detailBusy.value) return
+  const id = chat.selectedId
+  detailBusy.value = 'transfer'; detailError.value = ''
+  try { await chatApi.transfer(id, nextOwner.value); await reconcile(); if (chat.selectedId === id) nextOwner.value = '' }
+  catch (error) { if (chat.selectedId === id) detailError.value = error.message }
+  finally { detailBusy.value = '' }
 }
 async function leave() {
   if (!confirmLeave.value) { confirmLeave.value = true; return }
+  if (detailBusy.value) return
+  const id = chat.selectedId
+  detailBusy.value = 'leave'
   try {
-    await chatApi.leave(chat.selectedId)
-    chat.rooms = chat.rooms.filter(room => room.id !== chat.selectedId)
+    await chatApi.leave(id)
+    chat.rooms = chat.rooms.filter(room => room.id !== id)
+    if (chat.selectedId !== id) return
     chat.selectedId = null; showDetails.value = false
     if (!props.embedded) await router.replace('/chat')
-  } catch (error) { detailError.value = error.message }
+  } catch (error) { if (chat.selectedId === id) detailError.value = error.message }
+  finally { detailBusy.value = '' }
 }
 // 보내지 않은 기록이 있으면 먼저 어떻게 할지 묻는다(PR-12, UF-105)
 const confirmSignOut = ref(false)
@@ -143,6 +152,7 @@ watch(() => chat.selectedId, () => {
   tagFilter.value = ''; tagQuery.value = ''; tagRequest++
   tagBusy.value = false; tagError.value = ''
   messageQuery.value = ''; showSearch.value = false
+  showDetails.value = false; confirmLeave.value = false; nextOwner.value = ''; detailError.value = ''
 })
 watch(() => route.query.room, async id => {
   if (props.embedded) return
@@ -236,19 +246,23 @@ onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clo
         </section>
         <section v-else class="chat-no-selection"><span class="chat-empty-symbol" aria-hidden="true"><AppIcon name="message" :size="32" /></span><h2>{{ tr('오늘의 이야기를 나눠요') }}</h2><p>{{ tr('대화를 선택하거나 새로 시작해보세요.') }}<br />{{ tr('함께하는 계획은 조금 더 가벼워질 거예요.') }}</p><button @click="showNew = true">{{ tr('새 대화 시작하기 ↗') }}</button></section>
       </section>
-    <Modal v-if="showUnifiedSearch" :title="tr('통합 검색')" @close="showUnifiedSearch = false"><SearchPanel @room="showUnifiedSearch = false" @close="showUnifiedSearch = false" /><template #footer><button class="modal-secondary" @click="showUnifiedSearch = false">{{ tr('닫기') }}</button></template></Modal>
+    <TbModal v-if="showUnifiedSearch" :title="tr('통합 검색')" @close="showUnifiedSearch = false"><SearchPanel @room="showUnifiedSearch = false" @close="showUnifiedSearch = false" /><template #footer><TbButton variant="secondary" @click="showUnifiedSearch = false">{{ tr('닫기') }}</TbButton></template></TbModal>
     <TbModal v-if="showPresence" :title="tr('메신저 활성 상태')" size="sm" @close="showPresence = false"><p class="form-note">{{ tr('함께 대화하는 참여자의 메신저 상태를 표시해요.') }}</p><ul class="chat-members"><li v-for="member in participants" :key="member.userId"><span>{{ member.nickname }}{{ member.userId === chatUserId ? ' ' + tr('(나)') : '' }}</span><small :class="{ 'chat-presence-active': isActive(member.userId) }">{{ presenceLabel(member.userId) }}</small></li></ul><template #footer><TbButton variant="secondary" @click="showPresence = false">{{ tr('닫기') }}</TbButton></template></TbModal>
     <NewConversationDialog v-if="showNew" @close="showNew = false" @created="created" />
-    <Modal v-if="showDetails && activeRoom" :title="tr('대화 참여자')" @close="showDetails = false">
+    <TbModal v-if="showDetails && activeRoom" :title="tr('대화 참여자')" @close="showDetails = false">
       <ul class="chat-members"><li v-for="member in activeRoom.members" :key="member.userId"><span>{{ member.nickname }}{{ member.userId === chatUserId ? ' ' + tr('(나)') : '' }}</span><small :class="{ 'chat-presence-active': isActive(member.userId) }">{{ presenceLabel(member.userId) }}</small><small v-if="member.userId === activeRoom.ownerId && activeRoom.kind === 'GROUP' && !activeRoom.communityId">{{ tr('방장') }}</small></li></ul>
       <p v-if="activeRoom.communityId" class="chat-note">{{ tr('커뮤니티 채팅방이에요. 커뮤니티 회원이 함께하고, 커뮤니티를 나가면 이 채팅방에서도 나가져요.') }}</p>
       <template v-if="activeRoom.kind === 'GROUP' && !activeRoom.communityId">
-        <div v-if="activeRoom.ownerId === chatUserId && activeRoom.members.length > 1" class="chat-owner"><label>{{ tr('방장 넘기기') }}<select v-model="nextOwner"><option disabled value="">{{ tr('참여자 선택') }}</option><option v-for="member in activeRoom.members.filter(item => item.userId !== chatUserId)" :key="member.userId" :value="member.userId">{{ member.nickname }}</option></select></label></div>
+        <div v-if="activeRoom.ownerId === chatUserId && activeRoom.members.length > 1" class="chat-owner"><label class="input-field">{{ tr('방장 넘기기') }}<select v-model="nextOwner"><option disabled value="">{{ tr('참여자 선택') }}</option><option v-for="member in activeRoom.members.filter(item => item.userId !== chatUserId)" :key="member.userId" :value="member.userId">{{ member.nickname }}</option></select></label></div>
         <p v-if="confirmLeave" class="chat-note">{{ tr('나가면 이 대화의 메시지를 더 이상 볼 수 없어요. 계속할까요?') }}</p>
       </template>
       <p v-if="detailError" role="alert">{{ tr(detailError) }}</p>
-      <template #footer><button class="modal-secondary" @click="showDetails = false">{{ tr('닫기') }}</button><button v-if="activeRoom.kind === 'GROUP' && !activeRoom.communityId && activeRoom.ownerId === chatUserId && activeRoom.members.length > 1" class="modal-secondary" :disabled="!nextOwner" @click="transfer">{{ tr('방장 넘기기') }}</button><button v-if="activeRoom.kind === 'GROUP' && !activeRoom.communityId" class="chat-leave" @click="leave">{{ confirmLeave ? tr('확인하고 대화 나가기') : tr('대화 나가기') }}</button></template>
-    </Modal>
+      <template #footer>
+        <TbButton variant="secondary" @click="showDetails = false">{{ tr('닫기') }}</TbButton>
+        <TbButton v-if="activeRoom.kind === 'GROUP' && !activeRoom.communityId && activeRoom.ownerId === chatUserId && activeRoom.members.length > 1" variant="secondary" :disabled="!nextOwner || detailBusy === 'leave'" :loading="detailBusy === 'transfer'" @click="transfer">{{ tr('방장 넘기기') }}</TbButton>
+        <TbButton v-if="activeRoom.kind === 'GROUP' && !activeRoom.communityId" variant="secondary" :disabled="detailBusy === 'transfer'" :loading="detailBusy === 'leave'" @click="leave">{{ confirmLeave ? tr('확인하고 대화 나가기') : tr('대화 나가기') }}</TbButton>
+      </template>
+    </TbModal>
     <OutboxLogoutDialog v-if="confirmSignOut" @logout="finishSignOut" @close="confirmSignOut = false" />
   </div>
 </template>

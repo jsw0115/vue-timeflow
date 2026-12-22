@@ -1,7 +1,8 @@
 <script setup>
 import { tr } from '../store/locale'
 import { ref } from 'vue'
-import Modal from './Modal.vue'
+import TbButton from '../design-system/components/TbButton.vue'
+import TbModal from '../design-system/components/TbModal.vue'
 import { radioKeys } from '../utils/radioKeys.mjs'
 import { giveConsent, startShare, mediaState } from '../store/mediaShare'
 
@@ -22,12 +23,12 @@ async function proceed() {
 </script>
 
 <template>
-  <Modal :title="tr('화면 공유·녹화 동의')" wide @close="$emit('close')">
+  <TbModal :title="tr('화면 공유·녹화 동의')" @close="$emit('close')">
     <p class="form-note" style="margin: 0 0 12px">
       {{ tr('집중 세션을 함께 보려면 내 화면 또는 캠 영상을 공유해야 해요. 동의한 뒤 브라우저 권한 창에서 공유할 화면을 직접 선택합니다.') }}
     </p>
 
-    <label>{{ tr('공유할 소스') }}</label>
+    <div class="section-label">{{ tr('공유할 소스') }}</div>
     <div class="filter" role="radiogroup" :aria-label="tr('공유할 소스')" @keydown="radioKeys" style="width: fit-content; margin-top: 6px">
       <button type="button" role="radio" :class="{ selected: kind === 'screen' }" :aria-checked="kind === 'screen'" :tabindex="kind === 'screen' ? 0 : -1" @click="kind = 'screen'">{{ tr('화면 공유') }}</button>
       <button type="button" role="radio" :class="{ selected: kind === 'camera' }" :aria-checked="kind === 'camera'" :tabindex="kind === 'camera' ? 0 : -1" @click="kind = 'camera'">{{ tr('캠 공유') }}</button>
@@ -44,8 +45,8 @@ async function proceed() {
     <p v-if="mediaState.error" style="color: var(--color-status-danger); font-weight: 600; margin-top: 8px">{{ tr(mediaState.error) }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="$emit('close')">{{ tr('취소') }}</button>
-      <button class="primary" :disabled="!agreeShare" @click="proceed">{{ tr('동의하고 공유 시작') }}</button>
+      <TbButton variant="secondary" @click="$emit('close')">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!agreeShare" @click="proceed">{{ tr('동의하고 공유 시작') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>

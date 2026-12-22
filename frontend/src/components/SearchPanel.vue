@@ -63,7 +63,7 @@ async function openHit(hit) {
 </script>
 <template>
   <div class="unified-search-panel">
-    <label class="unified-search-input"><span>{{ roomId ? tr('이 대화 검색') : tr('통합 검색') }}</span><input v-model="query" type="search" maxlength="100" autofocus :placeholder="chatOnly ? tr('모든 대화의 메시지 검색') : tr('메뉴, 글, 메모, 일정, 채팅 메시지 검색')" /></label>
+    <label class="unified-search-input input-field"><span>{{ roomId ? tr('이 대화 검색') : tr('통합 검색') }}</span><input v-model="query" type="search" maxlength="100" autofocus :placeholder="chatOnly ? tr('모든 대화의 메시지 검색') : tr('메뉴, 글, 메모, 일정, 채팅 메시지 검색')" /></label>
     <label v-if="!chatOnly" class="unified-search-scope">{{ tr('검색 범위') }}<select v-model="scope"><option v-for="kind in scopes" :key="kind" :value="kind">{{ tr(kind) }}</option></select></label>
     <p v-if="!query.trim()" class="form-note">{{ chatOnly ? tr('이전 메시지도 함께 찾아요.') : tr('제목과 본문, 태그와 멘션을 함께 찾아요.') }}</p>
     <p v-if="localBusy || chatBusy" class="form-note" role="status">{{ tr('검색 중…') }}</p>
@@ -85,6 +85,6 @@ async function openHit(hit) {
   </div>
 </template>
 <style>
-.unified-search-panel { min-width: 0; }.unified-search-input { display: block; margin: 0 0 12px; }.unified-search-scope { display: flex; align-items: center; gap: 12px; font-size: .8125rem; }.unified-search-scope select { flex: 1; min-width: 0; margin: 0; }
+.unified-search-panel { min-width: 0; }.unified-search-input { margin: 0 0 12px; }.unified-search-scope { display: flex; align-items: center; gap: 12px; font-size: .8125rem; }.unified-search-scope select { flex: 1; min-width: 0; margin: 0; }
 .unified-search-hits { display: grid; gap: 8px; }.unified-search-hit { display: flex; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--color-hairline); text-align: left; min-width: 0; }.unified-search-hit > span:last-child { flex: 1; min-width: 0; }.unified-search-hit b, .unified-search-hit small, .unified-search-hit span span { display: block; overflow-wrap: anywhere; }.unified-search-hit b { font-size: .875rem; }.unified-search-hit small { color: var(--color-muted); font-size: .75rem; margin: 4px 0; }.unified-search-hit span span { white-space: pre-wrap; font-size: .8125rem; max-height: 7em; overflow: hidden; }.unified-search-pagination { display: flex; justify-content: space-between; gap: 12px; }
 </style>

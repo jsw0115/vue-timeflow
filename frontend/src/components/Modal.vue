@@ -45,7 +45,6 @@ const clickScrim = (event) => { if (pressedScrim && event.target === event.curre
 .modal-footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; flex-shrink: 0; padding: 16px 24px; border-top: 1px solid var(--color-hairline); background: var(--color-canvas); }
 .app-dialog .modal-footer .primary { width: auto; margin: 0; }
 .modal-footer>.form-row { width: 100%; margin: 0; }
-.modal-footer .chat-leave { margin-top: 0; }
 .modal-secondary { padding: 10px 18px; border: 1px solid var(--color-hairline); border-radius: var(--radius-full); background: var(--color-canvas); color: var(--color-foreground); font-size: 13px; }
 /* 색 선택은 전역 .modal-card input의 width:100%를 따르지 않고 견본 크기로 둔다. 높이는 입력 높이 토큰(44px)과 같다 */
 .modal-card input[type=color] { width: auto; min-width: var(--input-height); height: var(--input-height); padding: var(--space-xs); cursor: pointer; }

@@ -2,7 +2,8 @@
 import { bodyLocale, tr, unit } from '../../store/locale'
 // 지표 단위는 한국어에만 붙인다(영어는 숫자만 보인다)
 import { computed, ref } from 'vue'
-import Modal from '../../components/Modal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import { exportPdf, exportWord, sectionsToHtml } from '../../store/docExport'
 import { workPrivacy, logAccess } from '../../store/workPrivacy'
@@ -24,6 +25,8 @@ const totalHours = computed(() => types.value.reduce((a, t) => a + t.hours, 0))
 /* ---------- 인수인계 문서 생성 ---------- */
 const showCreate = ref(false)
 const notice = ref('')
+// 연 직후의 값. 달라졌으면 닫기 전에 묻는다
+const pristine = ref('')
 const draft = ref({
   title: '',
   to: '',
@@ -44,6 +47,7 @@ function openCreate() {
     pending: '',
     cautions: '',
   }
+  pristine.value = JSON.stringify(draft.value)
   showCreate.value = true
 }
 function toggleInclude(id) {
@@ -166,11 +170,11 @@ function download(kind) {
     </div>
   </section>
 
-  <Modal v-if="showCreate" :title="tr('인수인계 문서 생성')" wide @close="showCreate = false">
-    <label>{{ tr('문서 제목') }}<input v-model="draft.title" :placeholder="tr('예: 타임바 리뉴얼 인수인계')" autofocus /></label>
+  <TbModal v-if="showCreate" :title="tr('인수인계 문서 생성')" :dirty="JSON.stringify(draft) !== pristine" @close="showCreate = false">
+    <label class="input-field">{{ tr('문서 제목') }}<input v-model="draft.title" :placeholder="tr('예: 타임바 리뉴얼 인수인계')" autofocus /></label>
     <div class="form-row">
-      <label style="flex: 1">{{ tr('인수자') }}<input v-model="draft.to" :placeholder="tr('예: 서연')" /></label>
-      <label style="flex: 1">{{ tr('대상 기간') }}<input type="month" v-model="draft.period" /></label>
+      <label class="input-field" style="flex: 1">{{ tr('인수자') }}<input v-model="draft.to" :placeholder="tr('예: 서연')" /></label>
+      <label class="input-field" style="flex: 1">{{ tr('대상 기간') }}<input type="month" v-model="draft.period" /></label>
     </div>
 
     <div class="section-label">{{ tr('포함할 업무 ({n}/{all})', { n: draft.includeIds.length, all: types.length }) }}</div>
@@ -179,9 +183,9 @@ function download(kind) {
       <span style="flex: 1"><b>{{ t.title }}</b><small>{{ t.hours }}h · {{ t.note }}</small></span>
     </label>
 
-    <label>{{ tr('진행중 · 미완료 업무') }}<textarea v-model="draft.pending" rows="3" :placeholder="tr('한 줄에 하나씩 적어주세요')"></textarea></label>
-    <label>{{ tr('관련 담당자 · 연락처') }}<textarea v-model="draft.contacts" rows="2" :placeholder="tr('예: API 문의 - 민준 (minjun@timebar.kr)')"></textarea></label>
-    <label>{{ tr('주의사항') }}<textarea v-model="draft.cautions" rows="2" :placeholder="tr('예: 배포는 화요일 오전에만 진행')"></textarea></label>
+    <label class="input-field">{{ tr('진행중 · 미완료 업무') }}<textarea v-model="draft.pending" rows="3" :placeholder="tr('한 줄에 하나씩 적어주세요')"></textarea></label>
+    <label class="input-field">{{ tr('관련 담당자 · 연락처') }}<textarea v-model="draft.contacts" rows="2" :placeholder="tr('예: API 문의 - 민준 (minjun@timebar.kr)')"></textarea></label>
+    <label class="input-field">{{ tr('주의사항') }}<textarea v-model="draft.cautions" rows="2" :placeholder="tr('예: 배포는 화요일 오전에만 진행')"></textarea></label>
 
     <div v-if="previewSections.length" class="doc-preview">
       <span class="pill">{{ tr('미리보기') }}</span>
@@ -193,11 +197,9 @@ function download(kind) {
     <p class="form-note">{{ tr('PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 바로 내려받아요.') }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="showCreate = false">{{ tr('취소') }}</button>
-      <div class="form-row">
-      <button class="primary" style="flex: 1" :disabled="!canCreate" @click="download('pdf')">{{ tr('PDF로 내보내기') }}</button>
-      <button class="review" style="margin: 0; flex: 1" :disabled="!canCreate" @click="download('word')">{{ tr('Word로 내보내기') }}</button>
-          </div>
+      <TbButton variant="secondary" @click="showCreate = false">{{ tr('취소') }}</TbButton>
+      <TbButton variant="secondary" :disabled="!canCreate" @click="download('word')">{{ tr('Word로 내보내기') }}</TbButton>
+      <TbButton variant="primary" :disabled="!canCreate" @click="download('pdf')">{{ tr('PDF로 내보내기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>

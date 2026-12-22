@@ -1,7 +1,8 @@
 <script setup>
 // 문서 버전 비교(PR-25). 같은 문서의 두 고정본을 원본 항목 단위로 맞춰 추가·삭제·바뀐 칸을 글자로 보인다(색만으로 구분하지 않음).
 import { computed, onMounted, ref } from 'vue'
-import Modal from './Modal.vue'
+import TbButton from '../design-system/components/TbButton.vue'
+import TbModal from '../design-system/components/TbModal.vue'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { compareVersions, createDocumentVersionClient, versionErrorText, versionName as plainName } from '../features/career/documentVersions.mjs'
 import { tr } from '../store/locale'
@@ -22,7 +23,7 @@ const empty = computed(() => diff.value && !diff.value.added.length && !diff.val
 </script>
 
 <template>
-  <Modal :title="tr('버전 비교')" wide @close="emit('close')">
+  <TbModal :title="tr('버전 비교')" size="lg" @close="emit('close')">
     <p v-if="!diff && !message" class="input-field-help" role="status">{{ tr('두 버전을 불러오는 중이에요.') }}</p>
     <p v-if="message" class="input-field-help" data-state="error" role="alert">{{ tr(message) }}</p>
     <template v-if="diff">
@@ -48,8 +49,8 @@ const empty = computed(() => diff.value && !diff.value.added.length && !diff.val
         <ul><li v-for="(r, i) in diff.removed" :key="'r' + i">{{ r.heading }}</li></ul>
       </section>
     </template>
-    <template #footer><button type="button" class="primary" @click="emit('close')">{{ tr('닫기') }}</button></template>
-  </Modal>
+    <template #footer><TbButton variant="primary" @click="emit('close')">{{ tr('닫기') }}</TbButton></template>
+  </TbModal>
 </template>
 
 <style scoped>

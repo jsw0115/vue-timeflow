@@ -194,6 +194,8 @@ const editing = ref(null)
 const draftDays = ref(30)
 function openRetention(file) {
   actionError.value = ''
+  // 미리보기 위에 겹치지 않게 닫고 연다. 먼저 닫히며 돌려준 포커스를 기간 창이 기억해, 닫으면 처음 연 파일로 간다
+  preview.value = null
   editing.value = file
   draftDays.value = daysLeft(file) === null ? 0 : Math.max(1, daysLeft(file))
 }
@@ -355,7 +357,7 @@ const sentences = (text) => String(text ?? '').split(/(?<=\.) /).map((part) => t
   </Modal>
 
   <!-- 미리보기 -->
-  <Modal v-if="preview" :title="preview.name" wide @close="preview = null">
+  <TbModal v-if="preview" :title="preview.name" size="lg" @close="preview = null">
     <div class="file-preview">
       <em>{{ kindIcon(preview.kind) }}</em>
       <small>{{ preview.name }}</small>
@@ -369,13 +371,11 @@ const sentences = (text) => String(text ?? '').split(/(?<=\.) /).map((part) => t
     </div>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="preview = null">{{ tr('닫기') }}</button>
-      <div class="form-row">
-        <button class="primary" style="flex: 1" :disabled="isExpired(preview) || !!busy" @click="onDownload(preview)">{{ tr('내려받기') }}</button>
-        <button v-if="preview.mine" class="review" style="margin: 0" :disabled="isExpired(preview) || !!busy" @click="openRetention(preview)">{{ tr('기간 설정') }}</button>
-      </div>
+      <TbButton variant="secondary" @click="preview = null">{{ tr('닫기') }}</TbButton>
+      <TbButton v-if="preview.mine" variant="secondary" :disabled="isExpired(preview) || !!busy" @click="openRetention(preview)">{{ tr('기간 설정') }}</TbButton>
+      <TbButton variant="primary" :disabled="isExpired(preview) || !!busy" :loading="busy === 'download:' + preview.id" @click="onDownload(preview)">{{ tr('내려받기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 
   <!-- 개별 기간 설정 -->
   <Modal v-if="editing" :title="tr('다운로드 기간 설정')" @close="editing = null">
