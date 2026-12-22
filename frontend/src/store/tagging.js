@@ -3,6 +3,7 @@ import { localCollection } from './localCollection'
 import { localDate } from '../utils/postValidation.mjs'
 import { contacts, isBlocked } from './contacts'
 import { session } from '../features/auth/session.js'
+import { wbsStore } from './wbs'
 
 /**
  * 해시태그 · 멘션 공통 엔진.
@@ -55,16 +56,24 @@ export const ME = '김지수'
 
 // 원본이 이 브라우저에만 있는 글: 원본 없는 글과 플래너 회고. 나머지는 로그인하면 계정 기록의 사본이다
 const localOnly = (rows) => rows.filter((post) => !post.sourceKey || post.sourceKey.startsWith('planner:'))
+// 로컬 WBS는 WBS 화면이 떠 있을 때만 색인돼, 로그인하느라 빼면 로그아웃해도 돌아오지 않는다. 따로 두었다가 저장과 로그아웃 때 되돌린다
+const localWbs = (rows) => rows.filter((post) => wbsStore.local.value.some((node) => 'wbs:' + node.id === post.sourceKey))
+let aside = []
 // 로그인 중에는 계정 기록의 제목·본문을 브라우저 저장소에 쓰지 않고 메모리에만 둔다(IMP-044)
 export const posts = localCollection('post-index', [
   { id: 3, kind: '메모', title: '디자인 리뷰 아이디어', body: '색상 토큰을 카테고리별로 분리하면 좋을 듯 #디자인 #아이디어 @박민준 의견 주세요', author: ME, at: '2026-09-05', link: '/memos' },
   { id: 4, kind: '다이어리', title: '8월 24일 기록', body: '프로젝트 킥오프 준비로 바빴다 #회고 #업무', author: ME, at: '2026-08-24', link: '/diary' },
   { id: 6, kind: '메모', title: '회고 메모', body: '이번 주는 계획 대비 실행률이 낮았다 #회고', author: ME, at: '2026-08-18', link: '/memos' },
-], (rows) => (session.userId ? localOnly(rows) : rows))
+], (rows) => (session.userId ? [...localOnly(rows), ...localWbs(aside)] : rows))
 // 계정이 바뀌는 순간 앞 상태의 사본을 뺀다. 원본 목록의 감시는 하나씩 늦게 돌고 WBS는 화면이 떠 있을 때만 돌아, 그사이 앞 계정 기록이 저장된다
-const dropSynced = () => { posts.value = localOnly(posts.value) }
-if (session.userId) dropSynced()
+function dropSynced(userId, before) {
+  if (!before) aside = localWbs(posts.value)
+  posts.value = userId ? localOnly(posts.value) : [...localOnly(posts.value), ...localWbs(aside)]
+}
+if (session.userId) dropSynced(session.userId)
 watch(() => session.userId, dropSynced, { flush: 'sync' })
+// 로그인 중에 로컬 WBS를 계정으로 옮기면 저장소의 사본도 바로 뺀다
+watch(wbsStore.local, () => { if (session.userId && aside.length) posts.value = [...posts.value] }, { deep: true, flush: 'sync' })
 
 export function addPost({ kind, title, body, author = ME, link = '/', at = localDate() }) {
   const post = {
