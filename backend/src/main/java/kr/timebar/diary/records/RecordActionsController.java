@@ -27,6 +27,10 @@ public class RecordActionsController {
         this.records = records; this.store = store; this.tasks = tasks; this.planner = planner; this.work = work;
     }
 
+    @GetMapping("/planner/reviews")
+    public ApiResponse<?> reviews(@RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) {
+        return ApiResponse.ok(records.list(CurrentUser.id(), FeatureType.REVIEW, null, null, null, null, page, size));
+    }
     @GetMapping("/planner/reviews/{date}")
     public ApiResponse<?> review(@PathVariable String date) { FeatureInput.date(date); return ApiResponse.ok(store.get(CurrentUser.id(), FeatureType.REVIEW, date)); }
     @PutMapping("/planner/reviews/{date}")
@@ -97,7 +101,7 @@ public class RecordActionsController {
     public ApiResponse<?> saveCanvas(@RequestBody Map<String,Object> body) {
         var data = FeatureInput.validate(FeatureType.BOARD, body);
         if (store.optional(CurrentUser.id(), FeatureType.BOARD, "default").isEmpty()) return ApiResponse.ok(store.create(CurrentUser.id(), FeatureType.BOARD, "default", data));
-        return ApiResponse.ok(store.replace(CurrentUser.id(), FeatureType.BOARD, "default", FeatureInput.version(body), data));
+        return ApiResponse.ok(store.replace(CurrentUser.id(), FeatureType.BOARD, "default", FeatureInput.existingVersion(body), data));
     }
     @GetMapping("/work/wbs")
     public ApiResponse<?> wbs() { return ApiResponse.ok(work.wbs(CurrentUser.id())); }

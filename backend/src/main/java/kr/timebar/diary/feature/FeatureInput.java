@@ -297,6 +297,11 @@ public final class FeatureInput {
     }
 
     public static long version(Map<String, Object> body) { return (long) number(body, "version", 1, Long.MAX_VALUE, true); }
+    /** 하나뿐인 기록(날짜별 회고, 계정 보드)을 고칠 때의 version. 보내지 않았으면 처음 만들려던 것이라, 다른 기기가 먼저 만든 충돌(409)이다. */
+    public static long existingVersion(Map<String, Object> body) {
+        if (!body.containsKey("version")) throw new ApiException(ErrorCode.CONFLICT);
+        return version(body);
+    }
     public static double number(Map<String, Object> body, String key, double min, double max, boolean integer) {
         Object raw = body.get(key);
         if (!(raw instanceof Number)) { fail(key + "는 숫자여야 합니다."); }

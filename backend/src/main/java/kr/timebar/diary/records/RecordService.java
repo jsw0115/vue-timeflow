@@ -65,7 +65,7 @@ public class RecordService {
         Map<String, Object> data = new LinkedHashMap<>(body); data.put("date", date);
         Map<String, Object> validated = FeatureInput.validate(type, data);
         if (store.optional(user, type, date).isEmpty()) return store.create(user, type, date, validated);
-        return store.replace(user, type, date, FeatureInput.version(body), validated);
+        return store.replace(user, type, date, FeatureInput.existingVersion(body), validated);
     }
 
     public Map<String, Object> moneySummary(String user, String from, String to) {
