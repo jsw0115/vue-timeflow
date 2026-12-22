@@ -41,13 +41,21 @@ export function createRecordClient({ request, path, paged = false }) {
       throw error
     }
   }
-  async function listPages() {
-    const rows = []
+  // 서버는 최근에 만든 순서로 준다. 읽는 사이 앞쪽 행이 지워지면 total이 줄고, 새 행이 들어오면 total이 늘거나 같은 행이 다시 온다. 그러면 처음부터 다시 읽는다(IMP-045)
+  // shortcut: 두 번까지만 다시 읽고, 그래도 겹치면 마지막에 읽은 목록을 준다(겹친 수만큼 다음 읽기까지 안 보이거나 지운 행이 남을 수 있다). 문제가 되면 커서 페이지로 바꾼다
+  async function listPages(retries = 2) {
+    const rows = new Map()
+    let total
     for (let page = 0; ; page++) {
       const result = await request(`${path}?page=${page}&size=100`)
-      const items = result?.items ?? []
-      rows.push(...items)
-      if (!items.length || rows.length >= (result?.total ?? 0)) return rows
+      const items = result?.items ?? [], before = total
+      total = result?.total ?? 0
+      for (const row of items) rows.set(row.id, row)
+      // 끝은 받은 위치로 판단한다. 고유 행 수로 보면 같은 행만 오는 응답에서 끝나지 않는다
+      const end = !items.length || page * 100 + items.length >= total
+      const changed = (page > 0 && total !== before) || (end && rows.size < total)
+      if (changed && retries > 0) return listPages(retries - 1)
+      if (end) return [...rows.values()]
     }
   }
   return {
