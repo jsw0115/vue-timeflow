@@ -55,7 +55,7 @@ const compareRows = computed(() => {
   return [
     { label: '컬럼', mine: columnText(board), latest: columnText(latest) },
     { label: '전체 카드', mine: cardsText(board), latest: cardsText(latest) },
-    ...pairs.map(([mine, theirs]) => ({ label: tr('카드 ‘{title}’', { title: (mine ?? theirs).title }), mine: cardText(mine), latest: cardText(theirs) })).filter((row) => row.mine !== row.latest),
+    ...pairs.map(([mine, theirs]) => ({ key: 'card:' + (mine ?? theirs).id, label: tr('카드 ‘{title}’', { title: (mine ?? theirs).title }), mine: cardText(mine), latest: cardText(theirs) })).filter((row) => row.mine !== row.latest),
   ]
 })
 /** 고르면 비교 화면이 사라지므로 포커스를 보드로 보낸다. */
@@ -383,6 +383,7 @@ function priorityLabel(id) {
   <TbModal v-if="showColumns" :title="tr('컬럼 관리')" @close="showColumns = false">
     <p class="form-note" style="margin-top: 0">{{ tr('WIP 제한을 0으로 두면 제한 없이 쌓을 수 있어요.') }}</p>
     <SaveStatus :state="boardSaving.state" :mode="boardMode" @retry="saveBoard" />
+    <div role="status"><p v-if="boardConflict" class="input-field-help" data-state="error">{{ tr('다른 곳에서 먼저 고쳤어요. 이 창을 닫고 어느 내용을 쓸지 골라 주세요.') }}</p></div>
     <div ref="columnList">
       <div class="column-row" v-for="col in board.columns" :key="col.id">
         <input :value="storedDefault(col.title)" @change="renameColumn(col.id, $event.target.value)" maxlength="200" />

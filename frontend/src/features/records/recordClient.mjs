@@ -20,10 +20,10 @@ export function createRecordClient({ request, path, paged = false }) {
   const item = (id) => `${path}/${encodeURIComponent(id)}`
   const versioned = (url, record) => `${url}?version=${encodeURIComponent(record.version)}`
   // 서버가 409로 거절했는데 최신 값을 못 읽은 기록의 version. 같은 version은 다시 보내도 거절되므로 최신 값부터 읽는다
-  const rejected = new Map()
+  let rejected = new Map()
   const unread = (record) => rejected.has(record?.id) && rejected.get(record.id) === record.version
   async function call(run, record) {
-    const id = record?.id
+    const id = record?.id, mine = rejected
     try {
       if (unread(record)) throw Object.assign(new Error('다른 곳에서 먼저 고쳤어요.'), { status: 409 })
       return await run()
@@ -31,11 +31,11 @@ export function createRecordClient({ request, path, paged = false }) {
       error.kind = errorKind(error)
       // 충돌이면 비교 화면에 쓸 최신 서버 값을 함께 준다. 자동으로 덮어쓰지 않는다(UF-84)
       if (error.kind === 'conflict' && id != null) {
-        rejected.delete(id)
+        mine.delete(id)
         try { error.latest = await request(item(id)) } catch (cause) {
           error.latest = null
           error.kind = errorKind(cause) === 'notFound' ? 'notFound' : 'unread'
-          if (error.kind === 'unread') rejected.set(id, record.version)
+          if (error.kind === 'unread') mine.set(id, record.version)
         }
       }
       throw error
@@ -59,5 +59,7 @@ export function createRecordClient({ request, path, paged = false }) {
     command: (record, action, method = 'PATCH') => call(() => request(versioned(`${item(record.id)}/${action}`, record), { method }), record),
     /** 이 version이 거절됐는데 최신 값을 아직 못 읽었는가. */
     unread,
+    /** 계정이 바뀌면 부른다. 회고처럼 ID가 날짜인 기록은 다음 계정과 ID가 겹친다. 늦게 끝난 앞 계정 요청은 버려진 목록에 적힌다. */
+    forgetRejected() { rejected = new Map() },
   }
 }

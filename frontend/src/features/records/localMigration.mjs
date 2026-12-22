@@ -1,6 +1,7 @@
 // 로그인 전에 이 브라우저에 남긴 기록을 계정으로 옮긴다. 시연 기록은 빼고, 로컬 ID를 멱등 키로 보내 두 번 옮겨도 하나만 생긴다(PR-07 3단계, UF-86, Q-11·Q-13).
 import { computed, effectScope, reactive, ref, watch } from 'vue'
 import { session } from '../auth/session.js'
+import { errorKind } from './recordClient.mjs'
 
 const DISMISSED_KEY = 'timeflow.migration.dismissed.v1'
 const KEPT_KEY = 'timeflow.migration.kept.v1'
@@ -30,13 +31,13 @@ export function createLocalMigration({ entries, owner = () => session.userId, st
   const read = () => { try { return storage?.getItem(DISMISSED_KEY) ?? '' } catch { return '' } }
   const write = (value) => { try { value ? storage?.setItem(DISMISSED_KEY, value) : storage?.removeItem(DISMISSED_KEY) } catch { /* 저장하지 못해도 이번 화면에서는 기억한다 */ } }
   const dismissedFor = ref(owner() && read() === owner() ? owner() : '')
-  const state = reactive({ running: false, finished: false, total: 0, moved: 0, failed: 0 })
+  const state = reactive({ running: false, finished: false, total: 0, moved: 0, failed: 0, reason: '' })
   const scope = effectScope(true)
   scope.run(() => watch(owner, (next) => {
     // 로그아웃하면 "나중에"를 지운다. 다른 계정으로 바뀌어도 그 계정에는 다시 묻는다
     if (!next) write('')
     dismissedFor.value = next && read() === next ? next : ''
-    Object.assign(state, { finished: false, total: 0, moved: 0, failed: 0 })
+    Object.assign(state, { finished: false, total: 0, moved: 0, failed: 0, reason: '' })
   }))
 
   const countOf = (entry, items) => items.reduce((sum, item) => sum + (entry.count?.(item) ?? 1), 0)
@@ -48,14 +49,14 @@ export function createLocalMigration({ entries, owner = () => session.userId, st
     })
     .filter((group) => group.items.length))
   const total = computed(() => candidates.value.reduce((sum, group) => sum + group.count, 0))
-  // 계정에 이미 있어 남겨 두는 기록. 한 번 알린 것만 있으면 로그인할 때마다 다시 띄우지 않는다
+  // 계정에 이미 있어 남겨 두는 기록. 같은 계정에 같은 건수로 한 번 알린 것만 있으면 로그인할 때마다 다시 띄우지 않는다
   const overlapped = computed(() => entries.map((entry) => ({ entry, items: entry.overlaps ? mine(entry).filter((item) => entry.overlaps(item)) : [] })).filter((group) => group.items.length))
   const kept = computed(() => overlapped.value.map(({ entry, items }) => ({ kind: entry.kind, text: entry.keptText, count: countOf(entry, items) })))
-  const keptKeys = computed(() => overlapped.value.flatMap(({ entry, items }) => items.map((item) => `${entry.kind}:${item.id}`)))
+  const keptKeys = computed(() => overlapped.value.flatMap(({ entry, items }) => items.map((item) => `${owner()}:${entry.kind}:${item.id}:${countOf(entry, [item])}`)))
   const told = ref((() => { try { return JSON.parse(keptStorage?.getItem(KEPT_KEY) ?? '[]') } catch { return [] } })())
   function tell() {
     if (keptKeys.value.every((key) => told.value.includes(key))) return
-    told.value = keptKeys.value
+    told.value = [...new Set([...told.value, ...keptKeys.value])]
     try { keptStorage?.setItem(KEPT_KEY, JSON.stringify(told.value)) } catch { /* 저장하지 못해도 이번 화면에서는 기억한다 */ }
   }
   const visible = computed(() => Boolean(owner()) && dismissedFor.value !== owner()
@@ -65,7 +66,7 @@ export function createLocalMigration({ entries, owner = () => session.userId, st
     if (state.running || !owner()) return
     const expected = owner()
     const work = candidates.value.flatMap((group) => group.items.map((item) => [entries.find((entry) => entry.kind === group.kind), item]))
-    Object.assign(state, { running: true, finished: false, total: total.value, moved: 0, failed: 0 })
+    Object.assign(state, { running: true, finished: false, total: total.value, moved: 0, failed: 0, reason: '' })
     try {
       for (const [entry, item] of work) {
         if (owner() !== expected) break
@@ -75,7 +76,9 @@ export function createLocalMigration({ entries, owner = () => session.userId, st
           state.moved += count
         } catch (error) {
           if (error?.kind === 'stale' || owner() !== expected) break
-          if (error?.kind !== 'kept') state.failed += count
+          if (error?.kind === 'kept') continue
+          state.failed += count
+          if ((error?.kind ?? errorKind(error)) === 'invalid') state.reason = error.message
         }
       }
     } finally {
@@ -97,7 +100,7 @@ export function createLocalMigration({ entries, owner = () => session.userId, st
       dismissedFor.value = owner()
       Object.assign(state, { finished: false })
     },
-    close() { tell(); Object.assign(state, { finished: false, total: 0, moved: 0, failed: 0 }) },
+    close() { tell(); Object.assign(state, { finished: false, total: 0, moved: 0, failed: 0, reason: '' }) },
     stop: () => scope.stop(),
   }
 }

@@ -4,6 +4,8 @@ import { session } from '../features/auth/session.js'
 import { dayBoundary } from '../features/records/dayBoundary.mjs'
 import { createSingleDocStore } from '../features/records/resumeStore.mjs'
 import { createSaveState } from '../features/records/saveState.mjs'
+import { tbConfirm } from '../design-system/components/tbConfirm.js'
+import { tr } from './locale'
 
 /**
  * 컬럼(상태) × 카드(작업).
@@ -71,6 +73,15 @@ export const boardStatus = computed(() => {
 export const boardSaving = shallowRef(createSaveState())
 export const boardConflict = computed(() => (boardSaving.value.state.status === 'conflict' ? boardSaving.value.state.error : null))
 
+/** 계정에 아직 저장되지 않은 변경이 있는가. 로그아웃하면 보드를 비우므로 먼저 묻는다. */
+export const boardUnsaved = computed(() => onServer() && ['saving', 'failed', 'conflict'].includes(boardSaving.value.state.status))
+export const confirmBoardSignOut = async () => !boardUnsaved.value || tbConfirm({
+  tone: 'destructive',
+  title: tr('저장하지 못한 캔버스 변경이 있어요. 로그아웃할까요?'),
+  description: tr('로그아웃하면 아직 계정에 저장되지 않은 프로젝트 캔버스의 변경이 사라지고 되돌릴 수 없어요.'),
+  confirmLabel: tr('로그아웃'),
+})
+
 const wipValue = (value) => Math.min(500, Math.max(0, Math.round(Number(value) || 0)))
 /** 서버 형식(문자열 ID, 정수 WIP, 정해진 필드)으로 맞춘다. 서버에서 온 카드에 빠진 선택 값도 채운다. */
 const accountShape = ({ columns, cards }) => ({
@@ -85,7 +96,7 @@ const showAccount = ({ columns, cards }) => Object.assign(accountBoard, accountS
 
 /** 계정 보드를 불러온다. 저장하지 못한 변경이 있으면 덮어쓰지 않는다. */
 export async function loadBoard() {
-  if (!onServer() || doc.state.loading || ['saving', 'failed', 'conflict'].includes(boardSaving.value.state.status)) return
+  if (!onServer() || doc.state.loading || boardUnsaved.value) return
   const user = session.userId
   await doc.load()
   if (session.userId === user && boardStatus.value === 'ready') showAccount(doc.state.value)
@@ -131,24 +142,28 @@ const demo = new Map(demoCards().map((card) => [card.id, card]))
 // 순서는 다른 카드를 옮겨도 바뀌므로 고친 것으로 보지 않는다
 const isDemoCard = (card) => Object.entries(demo.get(card.id) ?? { id: null }).every(([key, value]) => key === 'order' || JSON.stringify(value) === JSON.stringify(card[key]))
 const myCards = computed(() => localBoard.cards.filter((card) => !isDemoCard(card)))
+const movingBoard = () => accountShape({ columns: localBoard.columns, cards: myCards.value })
+const sameBoard = (saved) => JSON.stringify(accountShape(saved)) === JSON.stringify(movingBoard())
+// 같은 보드가 이미 있으면 앞서 옮긴 응답만 잃은 것이다
+const boardTaken = () => doc.state.version > 0 && !sameBoard(doc.state.value)
 /** 보드는 계정에 하나라 카드 수만 세고 한 번에 옮긴다. */
 export const canvasMigration = {
   kind: 'canvas', label: '프로젝트 캔버스 카드', seeds: [], fields: [],
   local: computed(() => (myCards.value.length ? [{ id: 'default' }] : [])),
   count: () => myCards.value.length,
   pending: () => boardStatus.value === 'loading',
-  overlaps: () => doc.state.version > 0,
+  overlaps: boardTaken,
   keptText: '계정에 이미 보드가 있어서 프로젝트 캔버스 카드 {n}건은 옮기지 않고 이 브라우저에 그대로 둬요.',
   async adopt() {
-    const moving = accountShape({ columns: localBoard.columns, cards: myCards.value })
+    // 창이 떠 있는 동안 계정 보드에 만든 카드를 덮어쓰지 않는다
+    if (boardTaken() || boardUnsaved.value) throw Object.assign(new Error('계정에 이미 보드가 있어요.'), { kind: 'kept' })
     try {
-      await doc.save(moving)
+      if (!doc.state.version) await doc.save(movingBoard())
     } catch (error) {
       if (error.kind !== 'conflict') throw error
       doc.adopt(error.latest, error.latestVersion)
       showAccount(error.latest)
-      // 앞서 옮긴 응답만 잃은 경우는 같은 보드가 이미 있다
-      if (JSON.stringify(accountShape(error.latest)) !== JSON.stringify(moving)) throw Object.assign(error, { kind: 'kept' })
+      if (!sameBoard(error.latest)) throw Object.assign(error, { kind: 'kept' })
     }
     showAccount(doc.state.value)
     localBoard.cards = localBoard.cards.filter(isDemoCard)

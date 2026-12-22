@@ -13,6 +13,7 @@ import { activeRoom, chat, loadOlder, loadRooms, markRead, reconcile, selectRoom
 import ChatComposer from '../components/ChatComposer.vue'
 import NewConversationDialog from '../components/NewConversationDialog.vue'
 import '../styles/chat.css'
+import { confirmBoardSignOut } from '../../../store/canvas'
 import OutboxLogoutDialog from '../../../components/OutboxLogoutDialog.vue'
 import { outbox } from '../../offline/offlineQueue.js'
 
@@ -141,7 +142,7 @@ async function leave() {
 }
 // 보내지 않은 기록이 있으면 먼저 어떻게 할지 묻는다(PR-12, UF-105)
 const confirmSignOut = ref(false)
-function signOut() { if (outbox.state.items.length) confirmSignOut.value = true; else void finishSignOut() }
+async function signOut() { if (!(await confirmBoardSignOut())) return; if (outbox.state.items.length) confirmSignOut.value = true; else void finishSignOut() }
 async function finishSignOut() { confirmSignOut.value = false; try { await logout() } catch { /* 연결이 없어도 이 기기의 로그인 정보는 지웠다 */ } finally { await router.push('/auth/login?redirect=/chat') } }
 function backToList() {
   if (props.embedded) chat.selectedId = null

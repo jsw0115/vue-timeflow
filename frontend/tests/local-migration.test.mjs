@@ -241,3 +241,24 @@ test('한 번에 옮기는 묶음(보드)은 카드 수로 센다', async () => 
   await migration.run()
   assert.deepEqual([migration.state.total, migration.state.moved], [3, 3])
 })
+test('다른 계정이거나 남긴 건수가 늘면 다시 알리고, 이미 알린 계정에는 다시 알리지 않는다', () => {
+  const cards = ref(1), { owner, open } = (() => {
+    const owner = ref('A'), kept = memoryStorage(), local = ref([{ id: 'default' }])
+    const entry = { kind: 'canvas', label: '카드', local, seeds: [], fields: [], keptText: '{n}건', count: () => cards.value, overlaps: () => true, adopt: async () => {} }
+    return { owner, open: () => createLocalMigration({ entries: [entry], owner: () => owner.value, storage: memoryStorage(), keptStorage: kept }) }
+  })()
+  const visit = (user) => { owner.value = user; const m = open(), shown = m.visible.value; if (shown) m.close(); return shown }
+  assert.deepEqual(['A', 'B', 'A', 'B'].map(visit), [true, true, false, false])
+  cards.value = 3
+  assert.equal(visit('A'), true)
+})
+test('서버가 받지 않은 기록이면 연결 문제라고 하지 않고 이유를 준다', async () => {
+  const local = ref([{ id: 1 }])
+  const entry = { kind: 'canvas', label: '카드', local, seeds: [], fields: [], adopt: async () => { throw Object.assign(new Error('title은 200자까지예요.'), { status: 400 }) } }
+  const migration = createLocalMigration({ entries: [entry], owner: () => ME, storage: memoryStorage(), keptStorage: memoryStorage() })
+  await migration.run()
+  assert.deepEqual([migration.state.failed, migration.state.reason], [1, 'title은 200자까지예요.'])
+  entry.adopt = async () => { throw Object.assign(new Error('Failed to fetch'), { kind: 'network' }) }
+  await migration.run()
+  assert.equal(migration.state.reason, '')
+})

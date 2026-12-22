@@ -206,3 +206,22 @@ test('로컬 회고를 옮길 때 같은 날짜가 계정에 있으면 둘 다 �
   assert.match(localMigrationKinds, /canvasMigration,/)
   assert.ok(entry.keptText in EN)
 })
+
+test('앞 계정에서 못 읽은 충돌이 다음 계정의 같은 날짜 저장을 막지 않는다', async () => {
+  const { store, server, owner } = open('a')
+  server.seed('a', DAY, '남의 회고', 2)
+  server.broken.get = 500
+  await assert.rejects(store.save(DAY, '내 회고'), { kind: 'unread' })
+  server.broken.get = 0
+  owner.value = 'b'; await settle()
+  await store.save(DAY, 'B의 회고')
+  assert.equal(server.rows().get(DAY).body, 'B의 회고')
+})
+test('같은 회고를 저장하는 중에 다시 저장하면 응답 전에 저장했다고 하지 않는다', async () => {
+  const { store, server } = open('a')
+  await settle()
+  const release = server.block(), first = store.save(DAY, '회고')
+  await assert.rejects(store.save(DAY, '회고'), { kind: 'busy' })
+  release(); await first
+  assert.equal(store.find(DAY).body, '회고')
+})

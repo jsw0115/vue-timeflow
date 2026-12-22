@@ -303,3 +303,70 @@ test('화면은 불러오는 중·실패·저장 상태·충돌을 보이고 저
 test('계정이 바뀌면 열린 카드 창·컬럼 창·확인 창을 닫는다', () => {
   assert.match(view, /watch\(\(\) => session\.userId, \(\) => \{\s*confirmState\.resolve\?\.\(false\)\s*editing\.value = null\s*showColumns\.value = false\s*\}/)
 })
+
+/* ---------- 검토에서 찾은 문제(IMP-045) ---------- */
+test('저장하지 못한 보드 변경이 있으면 로그아웃하기 전에 묻는다', async () => {
+  const app = await openApp()
+  await app.login()
+  assert.equal(app.boardUnsaved.value, false)
+  broken.PUT = 'network'; add(app, '못 보낸 카드'); await settle()
+  assert.equal(app.boardUnsaved.value, true)
+  delete broken.PUT; await app.saveBoard()
+  assert.equal(app.boardUnsaved.value, false)
+  const done = block(); add(app, '보내는 중')
+  assert.equal(app.boardUnsaved.value, true, '보내는 중에도 아직 저장되지 않았다')
+  done(); await settle()
+  await app.logout()
+  assert.equal(app.boardUnsaved.value, false)
+  const { confirmBoardSignOut } = await vite.ssrLoadModule('/src/store/canvas.js')
+  assert.equal(await confirmBoardSignOut(), true, '저장된 보드면 묻지 않는다')
+  for (const file of ['components/SignOutSection.vue', 'features/chat/views/ChatWorkspace.vue']) {
+    assert.match(readFileSync(new URL('../src/' + file, import.meta.url), 'utf8'), /async function signOut\(\) \{ if \(!\(await confirmBoardSignOut\(\)\)\) return;?\s/, file)
+  }
+})
+
+test('묻는 창에서 취소하면 로그아웃하지 않고, 계속하면 로그아웃한다', async () => {
+  const app = await openApp()
+  const { confirmState } = await vite.ssrLoadModule('/src/design-system/components/tbConfirm.js')
+  await app.login(); broken.PUT = 'network'; add(app, '못 보낸 카드'); await settle()
+  for (const answer of [false, true]) {
+    const asked = app.confirmBoardSignOut(); await settle()
+    assert.ok(confirmState.resolve, '창이 열린다'); confirmState.resolve(answer)
+    assert.equal(await asked, answer)
+  }
+})
+
+test('옮긴 응답만 잃고 앱을 다시 열면 남겨 둔 것으로 알리지 않고 옮긴 것으로 끝낸다', async () => {
+  const first = await openApp()
+  add(first, '내 카드')
+  await first.login()
+  const moving = { columns: first.canvasMigration && JSON.parse(disk.get(KEY)).columns, cards: JSON.parse(disk.get(KEY)).cards.filter((card) => card.title === '내 카드').map((card) => ({ ...card, id: String(card.id) })), version: 1 }
+  accounts.set('a', moving)
+  await first.logout()
+  const app = await openApp()
+  await app.login()
+  const [item] = app.canvasMigration.local.value
+  assert.equal(app.canvasMigration.overlaps(item), false)
+  await app.canvasMigration.adopt(item)
+  assert.equal(app.canvasMigration.local.value.length, 0)
+  assert.deepEqual(accounts.get('a').cards.map((card) => card.title), ['내 카드'])
+})
+
+test('옮기기 전에 계정 보드가 새로 생겼으면 덮어쓰지 않는다', async () => {
+  const app = await openApp()
+  add(app, '로컬 카드')
+  await app.login()
+  const [item] = app.canvasMigration.local.value
+  add(app, '계정 카드'); await settle()
+  await assert.rejects(app.canvasMigration.adopt(item), { kind: 'kept' })
+  assert.deepEqual(accounts.get('a').cards.map((card) => card.title), ['계정 카드'])
+})
+
+test('컬럼 관리 창에서 충돌하면 창 안에서 알리고, 비교 행은 제목이 같은 카드도 따로 구분한다', () => {
+  const view = readFileSync(new URL('../src/views/planner/ProjectCanvasView.vue', import.meta.url), 'utf8')
+  const notice = '다른 곳에서 먼저 고쳤어요. 이 창을 닫고 어느 내용을 쓸지 골라 주세요.'
+  assert.ok(view.slice(view.indexOf('<TbModal v-if="showColumns"')).includes(notice))
+  assert.ok(notice in EN)
+  assert.match(view, /key: 'card:' \+/)
+  assert.equal([...readFileSync(new URL('../src/components/ConflictCompare.vue', import.meta.url), 'utf8').matchAll(/:key="row\.key \?\? row\.label"/g)].length, 2)
+})

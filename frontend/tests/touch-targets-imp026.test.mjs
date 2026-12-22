@@ -126,7 +126,7 @@ test('T3 테마 설정: "시스템 설정 따르기"는 행 전체가 role=switc
 const components = read('design-system/components.css')
 test('터치 기기에서는 옛 글자 버튼도 --hit-min 높이다(지역 규칙보다 앞서게 :root로 올린다)', () => {
   const touch = blocks('@media (hover: none), (pointer: coarse)', components)
-  assert.match(touch, /:root :is\(\.button-text, button\.review\) \{ min-height: var\(--hit-min\); \}/)
+  assert.match(touch, /:root :is\(\.button-text, button\.review, \.kanban-add\) \{ min-height: var\(--hit-min\); \}/)
 })
 test('개편 화면이 새로 쓰거나 고친 글자 버튼은 포인터와 상관없이 44px(TbButton ghost)이다', () => {
   const home = read('views/home/HomeView.vue'), daily = read('views/planner/PlannerDailyView.vue'), dday = read('views/home/DdayView.vue')

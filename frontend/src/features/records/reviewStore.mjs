@@ -29,6 +29,8 @@ export function createReviewStore({ local, request = apiRequest, owner = () => s
       local.value.unshift({ id: date, ...value })
       return local.value[0]
     }
+    // 같은 내용이면 track이 응답 전에 성공으로 답한다. 회고는 저장된 뒤에만 저장했다고 알린다
+    if (synced.isPending({ id: date })) throw Object.assign(new Error('저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'), { kind: 'busy' })
     try {
       return show(await synced.update({ id: date, version: base?.id === date ? base.version : undefined }, { body }))
     } catch (error) {
