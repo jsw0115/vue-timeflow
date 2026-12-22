@@ -21,6 +21,7 @@ const LISTS = {
   '/api/tasks': [row('task-1', { status: 'TODO', note: SECRET })],
   '/api/diaries': [row('diary-1', { date: '2026-12-01' })],
   '/api/work/wbs/nodes': [row('node-1', { md: 1, progress: 0 })],
+  '/api/planner/reviews': [row('2026-12-21', { date: '2026-12-21', title: undefined, createdAt: '2026-12-22T03:00:00Z' })],
 }
 before(async () => {
   for (const key of ['localStorage', 'sessionStorage', 'fetch']) originals[key] = Object.getOwnPropertyDescriptor(globalThis, key)
@@ -124,16 +125,22 @@ for (const [name, userId] of [['로그인이 남은 탭', 'u1'], ['로그아웃 
   })
 }
 
-test('이 브라우저에만 있는 플래너 회고는 로그인해도 검색되고 저장된 날짜를 지킨다', async () => {
+test('로그인하면 로컬 회고는 검색에서 빠지고 계정 회고가 회고 날짜로 검색되며 저장소에는 쓰이지 않는다', async () => {
   const app = await openApp()
-  app.plannerReviews.value.push({ id: '2026-12-20', title: '하루 회고', body: '#회고 로컬' })
+  app.plannerReviews.value.push({ id: '2026-12-20', title: '하루 회고', body: '#회고 로컬', at: '2026-12-20' })
   await settle()
-  find(app, 'planner:2026-12-20').at = '2026-01-02'
   await login(app)
-  assert.equal(find(app, 'planner:2026-12-20').at, '2026-01-02')
-  assert.ok(stored().some((post) => post.sourceKey === 'planner:2026-12-20'))
+  assert.equal(find(app, 'planner:2026-12-20'), undefined)
+  assert.equal(find(app, 'planner:2026-12-21').at, '2026-12-21')
+  assert.ok(app.tagCounts.value.some((item) => item.tag === '계정태그'))
+  assert.equal(leaked(), 0)
+  assert.ok(![...disk.values()].some((value) => value.includes(SECRET)), '어느 저장소 키에도 계정 회고가 없다')
+  await login(app, 'u2')
+  assert.equal(leaked(), 0)
   await logout(app)
-  assert.equal(find(app, 'planner:2026-12-20').at, '2026-01-02')
+  assert.equal(find(app, 'planner:2026-12-21'), undefined)
+  assert.equal(find(app, 'planner:2026-12-20').at, '2026-12-20')
+  assert.ok(![...disk.values()].some((value) => value.includes(SECRET)))
 })
 
 test('로그아웃 상태의 색인은 전처럼 저장되고 다시 열어도 처음 색인한 날짜를 지킨다', async () => {

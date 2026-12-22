@@ -5,7 +5,7 @@ import { ddayStore } from './ddays'
 import { moodCode } from '../utils/mood.mjs'
 import { workRecordStore } from './workRecords'
 import { addDday } from './ddays'
-import { savePlannerReview } from './plannerReviews'
+import { reviewStore } from './plannerReviews'
 import { addDoc, WIKI_SPACES, wikiStore } from './wiki'
 import { localDate, rangeError, routineError, workRecordError } from '../utils/postValidation.mjs'
 import { makeRecurrence, recurrenceError } from '../utils/recurrence.mjs'
@@ -76,7 +76,8 @@ export async function savePostDraft(kind, draft, progress = null) {
   if (kind === '메모') { await memoStore.create({ title, body, time: localDate(), color: '', actionable: false }, { offline: true }); return true }
   if (kind === 'D-Day') { await addDday({ title, body, category: draft.category, date: draft.date, notifyDays: [...draft.notifyDays] }); return true }
   if (kind === '머니로그') { await moneyStore.create({ title, body, date: draft.date, amount: draft.type === 'out' ? -draft.amount : draft.amount, type: draft.type, category: draft.type === 'in' ? '수입' : draft.category }); return true }
-  if (kind === '회고') savePlannerReview(draft.date, body)
+  // base는 창을 열 때 본 회고다. 다른 기기에서 먼저 고쳤거나 만들었으면 충돌(error.latest)로 알린다
+  if (kind === '회고') { await reviewStore.save(draft.date, body, draft.base); return true }
   if (kind === '업무 위키') { await addDoc({ title, body, space: draft.space, parentId: draft.parentId }); return true }
   if (kind === '업무 기록') {
     const data = { title, body, type: draft.type, owner: draft.owner, projectId: draft.projectId, status: draft.status, startDate: draft.startDate, endDate: draft.endDate, startTime: draft.startTime, endTime: draft.endTime, half: draft.half, leaveDays: draft.type === '반차' ? 0.5 : draft.type === '연차' ? draft.leaveDays : 0 }
@@ -90,5 +91,5 @@ export async function savePostDraft(kind, draft, progress = null) {
 
 /** 계정 저장을 지원하는 종류의 지금 저장 방식('server' 또는 'local'). 아직 이 브라우저에만 저장하는 종류는 null이다(PR-07). */
 export function postStorageMode(kind) {
-  return ({ '할 일': taskStore, '일정': eventStore, '루틴': routineStore, '다이어리': diaryStore, '메모': memoStore, 'D-Day': ddayStore, '머니로그': moneyStore, '업무 기록': workRecordStore, '업무 위키': wikiStore })[kind]?.mode.value ?? null
+  return ({ '할 일': taskStore, '일정': eventStore, '루틴': routineStore, '다이어리': diaryStore, '메모': memoStore, 'D-Day': ddayStore, '머니로그': moneyStore, '회고': reviewStore, '업무 기록': workRecordStore, '업무 위키': wikiStore })[kind]?.mode.value ?? null
 }
