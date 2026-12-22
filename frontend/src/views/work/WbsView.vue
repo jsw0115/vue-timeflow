@@ -1,7 +1,8 @@
 <script setup>
 import { bodyLocale, tr } from '../../store/locale'
 // 지표 단위는 한국어에만 붙인다(영어는 숫자만 보인다)
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import ConflictCompare from '../../components/ConflictCompare.vue'
 import WorkRecords from '../../components/WorkRecords.vue'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import { wbsNodes, wbsStore } from '../../store/wbs'
@@ -75,20 +76,23 @@ const totalProgress = computed(() => {
 })
 
 /** 저장은 로그인 상태면 서버 성공 응답 뒤에 목록에 들어간다. 충돌·삭제됨이면 최신 목록을 다시 부른다. */
-async function persist(task, target = saving) {
-  const result = await target.run(task)
+async function reloadIfStale(result) {
   if (!result.ok && ['conflict', 'notFound'].includes(result.error?.kind) && wbsStore.onServer()) await wbsStore.reload()
   return result
+}
+async function persist(task, target = saving) {
+  return reloadIfStale(await target.run(task))
 }
 async function setMd(n, event) {
   const value = Number(event.target.value)
   const md = Number.isFinite(value) ? Math.max(0, value) : 0
   const result = await persist(() => wbsStore.update(n, { md }))
+  follow(n, result)
   if (!result.ok) event.target.value = n.md
 }
 async function toggleOpen(n) {
   if (isLeaf(n)) return
-  await persist(() => wbsStore.update(n, { open: n.open === false }))
+  follow(n, await persist(() => wbsStore.update(n, { open: n.open === false })))
 }
 async function removeNode(n) {
   if (!(await tbConfirm({
@@ -126,16 +130,33 @@ const locked = computed(() => formSaving.state.status === 'saving')
 const pristine = ref('')
 const snapshot = () => JSON.stringify(draft.value)
 let taskFocus = () => {}
+// 수정 창을 연 때의 작업. 저장은 이 version으로 보내 다른 곳의 변경을 모르고 덮어쓰지 않는다(UF-84)
+const editingBase = ref(null)
+const conflict = ref(null)
+const titleInput = ref(null)
+const valuesOf = (n) => ({ title: n.title, md: n.md ?? 0, owner: n.owner ?? '', progress: n.progress ?? 0, body: n.body ?? '', startDate: n.startDate ?? '', endDate: n.endDate ?? '' })
 function openDialog(node, id, values) {
   formSaving.reset()
   if (saving.state.status !== 'saving') saving.reset()
-  taskFocus = listFocus('.wbs-open', '.wbs-add-root')
+  // 최신 내용 쓰기로 다시 부를 때는 처음 연 버튼의 자리를 지킨다
+  if (!adding.value) taskFocus = listFocus('.wbs-open', '.wbs-add-root')
   editingId.value = id
   adding.value = node
+  editingBase.value = id == null ? null : { ...node }
+  conflict.value = null
   draft.value = values
   pristine.value = snapshot()
 }
-function openEdit(n) { openDialog(n, n.id, { title: n.title, md: n.md ?? 0, owner: n.owner ?? '', progress: n.progress ?? 0, body: n.body ?? '', startDate: n.startDate ?? '', endDate: n.endDate ?? '' }) }
+// 창 밖의 내 저장(접기·공수)은 남의 변경이 아니다. 창을 연 version에서 이어진 것이면 기준과 손대지 않은 칸을 따라 올린다
+function follow(sent, result) {
+  const old = editingBase.value
+  if (!result.ok || !adding.value || old?.id !== sent.id || old.version !== sent.version) return
+  const before = valuesOf(old), after = valuesOf(result.value)
+  for (const key in after) if (draft.value[key] === before[key]) draft.value[key] = after[key]
+  editingBase.value = { ...result.value }
+  pristine.value = JSON.stringify(after)
+}
+function openEdit(n) { openDialog(n, n.id, valuesOf(n)) }
 function openAdd(parent) { openDialog(parent ?? { id: null, title: '최상위' }, null, { title: '', md: 1, owner: '', progress: 0, body: '', startDate: '', endDate: '' }) }
 function closeTask() {
   if (locked.value) return
@@ -143,11 +164,14 @@ function closeTask() {
   taskFocus()
 }
 async function addNode() {
-  if (draftError.value || locked.value) return
+  if (draftError.value || locked.value || conflict.value) return
   const fields = { title: draft.value.title.trim(), md: draft.value.md, progress: draft.value.progress, owner: draft.value.owner.trim() || '미지정', body: draft.value.body, startDate: draft.value.startDate, endDate: draft.value.endDate }
   if (editingId.value) {
-    const target = nodes.value.find((n) => same(n.id, editingId.value))
-    if ((await persist(() => wbsStore.update(target, fields), formSaving)).ok) { adding.value = null; taskFocus() }
+    const result = await formSaving.run(() => wbsStore.update(editingBase.value, fields))
+    if (result.ok) { adding.value = null; taskFocus(); return }
+    // 비교 화면은 목록을 다시 읽기 전에 붙인다. 읽는 동안 다른 창을 열면 늦은 충돌이 그 창에 붙는다
+    if (result.error.kind === 'conflict' && result.error.latest) conflict.value = { latest: result.error.latest }
+    await reloadIfStale(result)
     return
   }
   const parentId = adding.value.id ?? null
@@ -157,7 +181,35 @@ async function addNode() {
   adding.value = null
   taskFocus()
   const parent = parentId == null ? null : nodes.value.find((n) => same(n.id, parentId))
-  if (parent && parent.open === false) await persist(() => wbsStore.update(parent, { open: true }))
+  if (parent && parent.open === false) follow(parent, await persist(() => wbsStore.update(parent, { open: true })))
+}
+const compareRows = computed(() => {
+  if (!conflict.value) return []
+  const mine = draft.value, latest = valuesOf(conflict.value.latest)
+  const owner = (value) => tr(value.trim() || '미지정')
+  return [
+    { label: '작업 이름', mine: mine.title.trim(), latest: latest.title.trim() },
+    { label: '담당', mine: owner(mine.owner), latest: owner(latest.owner) },
+    { label: '공수(MD)', mine: String(mine.md), latest: String(latest.md) },
+    { label: '진척(%)', mine: String(mine.progress), latest: String(latest.progress) },
+    { label: '시작 날짜', mine: mine.startDate, latest: latest.startDate },
+    { label: '종료 날짜', mine: mine.endDate, latest: latest.endDate },
+    { label: '상세 내용 · 태그 · 멘션', mine: mine.body, latest: latest.body },
+  ]
+})
+// 고른 버튼이 비교 화면과 함께 사라지므로 첫 칸으로 포커스를 옮긴다
+const focusTitle = () => nextTick(() => titleInput.value?.focus())
+// 내 내용으로 다시 저장: 최신 version으로 내 입력을 보낸다. 서버 내용 쓰기: 입력과 작성 중 기준을 최신 값으로 바꾼다
+function keepMine() {
+  if (draftError.value) return
+  editingBase.value = { ...conflict.value.latest }
+  conflict.value = null
+  focusTitle()
+  return addNode()
+}
+function useLatest() {
+  openEdit(conflict.value.latest)
+  focusTitle()
 }
 </script>
 
@@ -235,7 +287,7 @@ async function addNode() {
   <WorkRecords :projects="nodes" />
 
   <TbModal v-if="adding" :title="editingId ? tr('작업 수정') : adding.id ? tr('{title} 하위 작업 추가', { title: adding.title }) : tr('최상위 작업 추가')" :edit-resource="editingId ? 'wbs:' + editingId : ''" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeTask">
-    <label class="input-field">{{ tr('작업 이름') }}<input v-model="draft.title" :placeholder="tr('예: API 연동')" autofocus /></label>
+    <label class="input-field">{{ tr('작업 이름') }}<input ref="titleInput" v-model="draft.title" :placeholder="tr('예: API 연동')" autofocus /></label>
     <div class="form-row">
       <label class="input-field" style="flex: 1">{{ tr('담당') }}<input v-model="draft.owner" :placeholder="tr('이름')" /></label>
       <label class="input-field" style="flex: 1">{{ tr('공수(MD)') }}<input type="number" min="0" step="0.5" v-model.number="draft.md" /></label>
@@ -244,11 +296,12 @@ async function addNode() {
     <div class="form-row"><label class="input-field">{{ tr('시작 날짜') }}<input type="date" v-model="draft.startDate" /></label><label class="input-field">{{ tr('종료 날짜') }}<input type="date" v-model="draft.endDate" /></label></div>
     <label class="input-field">{{ tr('상세 내용 · 태그 · 멘션') }}<TagMentionInput v-model="draft.body" /></label>
     <p class="form-note" role="status">{{ draftError || tr('상위 작업의 공수·진척은 하위 작업에서 자동 집계됩니다.') }}</p>
-    <p v-if="formSaving.state.message" class="input-field-help" data-state="error" role="alert">{{ formSaving.state.message }} {{ formSaving.state.fieldMessage }}</p>
+    <p v-if="formSaving.state.message && !conflict" class="input-field-help" data-state="error" role="alert">{{ formSaving.state.message }} {{ formSaving.state.fieldMessage }}</p>
+    <ConflictCompare v-if="conflict" :rows="compareRows" :busy="locked" @keep-mine="keepMine" @use-latest="useLatest" />
 
     <template #footer>
       <TbButton variant="secondary" :disabled="locked" @click="closeTask">{{ tr('취소') }}</TbButton>
-      <TbButton variant="primary" :disabled="!!draftError" :loading="locked" @click="addNode">{{ locked ? tr('저장하는 중') : editingId ? tr('변경 저장') : tr('추가하기') }}</TbButton>
+      <TbButton variant="primary" :disabled="!!draftError || !!conflict" :loading="locked" @click="addNode">{{ locked ? tr('저장하는 중') : editingId ? tr('변경 저장') : tr('추가하기') }}</TbButton>
     </template>
   </TbModal>
 </template>
