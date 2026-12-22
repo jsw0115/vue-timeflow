@@ -145,3 +145,69 @@ test('본문이 없는 성공 응답(204 삭제)은 null로 끝나고, 실패 �
     assert.deepEqual([error.status, error.message], [409, '다른 곳에서 변경되었습니다.'])
   } finally { globalThis.fetch = original }
 })
+
+/** feature_record 목록처럼 최근에 만든 순서로 잘라 주고 total은 그때의 전체 수를 준다. between(n)은 n번째 요청에 답하기 직전에 일어난 다른 기기의 변경이다. */
+function pagedServer(count, between = () => {}) {
+  const server = { rows: [], paths: [], add: (id) => server.rows.unshift({ id, version: 1 }), remove: (id) => { server.rows = server.rows.filter((row) => row.id !== id) } }
+  for (let n = 1; n <= count; n++) server.add('r' + n)
+  server.request = async (path) => {
+    between(server.paths.length + 1, server)
+    server.paths.push(path)
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'))
+    return { items: server.rows.slice(page * 100, page * 100 + 100), page, size: 100, total: server.rows.length }
+  }
+  server.list = async () => (await createRecordClient({ request: server.request, path: '/api/memos', paged: true }).list()).map((row) => row.id)
+  server.ids = () => server.rows.map((row) => row.id)
+  return server
+}
+
+for (const count of [101, 200, 201, 300]) {
+  test(`${count}건을 나눠 읽는 중 앞쪽 행이 지워져도 뒤의 행이 빠지지 않는다(IMP-045)`, async () => {
+    const server = pagedServer(count, (n, s) => { if (n === 2) s.remove('r' + count) })
+    assert.deepEqual(await server.list(), server.ids())
+  })
+  test(`${count}건을 나눠 읽는 중 새 행이 들어와도 새 행이 보이고 같은 행이 두 번 들어가지 않는다(IMP-045)`, async () => {
+    const server = pagedServer(count, (n, s) => { if (n === 2) s.add('new') })
+    assert.deepEqual(await server.list(), server.ids())
+  })
+}
+
+test('아직 읽지 않은 행의 삭제와 새 행 추가가 겹쳐 total이 같아도 겹친 행을 보고 다시 읽는다(IMP-045)', async () => {
+  const server = pagedServer(201, (n, s) => { if (n === 2) { s.remove('r50'); s.add('new') } })
+  assert.deepEqual(await server.list(), server.ids())
+})
+
+test('이미 읽은 행의 삭제와 새 행 추가가 같은 수로 겹치면 바뀌기 직전 목록을 준다. 그대로 있는 행은 빠지지 않는다(IMP-045)', async () => {
+  const server = pagedServer(201, (n, s) => { if (n === 2) { s.remove('r201'); s.add('new') } })
+  const before = server.ids()
+  assert.deepEqual(await server.list(), before)
+})
+
+test('겹친 변경이 없으면 요청 수가 늘지 않는다: 100건 이하는 한 번, 201건은 세 번', async () => {
+  for (const [count, requests] of [[0, 1], [1, 1], [100, 1], [101, 2], [200, 2], [201, 3]]) {
+    const server = pagedServer(count)
+    assert.equal((await server.list()).length, count)
+    assert.equal(server.paths.length, requests, `${count}건`)
+  }
+})
+
+test('읽을 때마다 변경이 겹쳐도 정한 횟수에서 멈추고, 마지막에 읽은 목록을 중복 없이 준다(IMP-045)', async () => {
+  for (const change of [(n, s) => s.remove(s.rows[0].id), (n, s) => s.add('new' + n)]) {
+    const server = pagedServer(250, change)
+    const ids = await server.list()
+    assert.ok(ids.length > 200, `${ids.length}건`)
+    assert.equal(new Set(ids).size, ids.length)
+    assert.ok(server.paths.length <= 9, `${server.paths.length}번 요청`)
+  }
+})
+
+test('겹친 변경으로 다시 읽는 중에 계정이 바뀌면 앞 계정의 목록을 버린다(IMP-045)', async () => {
+  const owner = ref('A'), a = pagedServer(201, (n, s) => { if (n === 2) s.remove('r201'); if (n === 3) owner.value = 'B' })
+  const client = createRecordClient({ request: (path) => (owner.value === 'A' ? a.request(path) : { items: [{ id: 'b1', version: 1 }], total: 1 }), path: '/api/memos', paged: true })
+  const scope = effectScope()
+  const memos = scope.run(() => useRecordCollection(client, { owner: () => owner.value }))
+  await settle(); await settle()
+  assert.equal(owner.value, 'B', '다시 읽기가 시작된 뒤에 계정이 바뀌었다')
+  assert.deepEqual(memos.state.items.map((row) => row.id), ['b1'])
+  scope.stop()
+})
