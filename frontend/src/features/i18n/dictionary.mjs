@@ -3128,6 +3128,7 @@ export const EN = {
   "로그인한 계정에 저장돼요.": "Saved to your signed-in account.",
   "로그아웃 상태라 이 브라우저에 저장돼요.": "You're signed out, so it's saved in this browser.",
   "예전 버전에서 쓰던 값이 섞여 있어서, 로그인하면 이 값은 이 브라우저에서 지워져요.": "Some values are left over from an older version, so they will be removed from this browser when you sign in.",
+  "로그인해서 올리던 값이 섞여 있어서 그때 로그인한 계정에만 올라가고, 모두 비우고 새로 고르면 다른 계정에도 올릴 수 있어요.": "Some of this was being uploaded when you signed in, so it only goes to that account. Clear it all and pick again to upload to another account.",
   "이 브라우저에 저장했어요. 예전 버전에서 쓰던 값이 섞여 있어서, 로그인하면 이 값은 이 브라우저에서 지워져요.": "Saved in this browser. Some values are left over from an older version, so they will be removed from this browser when you sign in.",
   "모든 메뉴 항상 펼치기": "Always expand all menus",
   "사용자 유형을 고르면 쓸 수 있어요. 지금은 모든 묶음이 보여요.": "Available after you pick a user type. All groups are shown now.",

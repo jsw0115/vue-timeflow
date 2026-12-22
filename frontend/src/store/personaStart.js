@@ -8,7 +8,7 @@ import { START_PATH, cleanStart, createStartAccount, startErrorText } from '../f
 import { cleanMenuPaths, keepableMenus, localMenus, navFavorites } from './navFavorites.js'
 import { WIDGET_CATALOG, dashboardState, isTemplateDefault, localLayout, readLayout, templateFor, writeLayout } from './dashboard.js'
 import { careerGoal, chooseCareerGoal } from './careerGoal.js'
-import { LEGACY_NOTE, LOCAL_KEYS, confirmUpload, readLocalJson, removeLocal, startLocal, startUpload, writeLocalJson } from './startLocal.js'
+import { LOCAL_KEYS, confirmUpload, localNote, readLocalJson, releaseUpload, removeLocal, startLocal, startUpload, writeLocalJson } from './startLocal.js'
 
 const HINT_KEY = 'timeflow.start.hintDismissed'
 /** 2단계 시작 구성(분류 → 목표)을 쓰던 때의 키. 유형 하나로 바뀌어 이어 쓰지 않는다 */
@@ -132,6 +132,15 @@ function showLocal(signedIn) {
   writeLayout(localLayout())
 }
 
+watch(() => startLocal.emptied, () => { if (!session.userId) showLocal(false) }, { flush: 'sync' })
+watch(() => navFavorites.ready && !personaStart.persona && !personaStart.expandAll && !navFavorites.paths.length, (empty) => {
+  if (!empty || session.userId || !startLocal.uploading.start) return
+  releaseUpload('start')
+  // 되돌리기에는 앞에 올리던 구성이 들어 있다
+  personaStart.undo = null; removeLocal(LOCAL_KEYS.undo)
+})
+watch(isTemplateDefault, (empty) => { if (empty) releaseUpload('layout') })
+
 /** 로그인하면 계정 값을 쓴다. 계정에 값이 없고 로그아웃 상태에서 고른 값이 있으면 한 번 올리고 브라우저에서 비운다(설계 18 5절, DEC-101). */
 async function follow(id) {
   const asked = ++generation
@@ -246,7 +255,7 @@ export async function applyPersona(id) {
   const undo = { ...before, at: new Date().toISOString() }
   personaStart.undo = undo; writeLocalJson(LOCAL_KEYS.undo, undo)
   personaStart.dropped = plan.dropped
-  const message = !session.userId ? ['사용자 유형을 적용했어요. 로그아웃 상태라 이 브라우저에 저장했어요.', startLocal.legacy && LEGACY_NOTE].filter(Boolean).join(' ')
+  const message = !session.userId ? ['사용자 유형을 적용했어요. 로그아웃 상태라 이 브라우저에 저장했어요.', localNote('start')].filter(Boolean).join(' ')
     : loaded ? '사용자 유형을 적용하고 계정에 저장했어요.'
       : '사용자 유형을 적용했어요. 계정 설정을 불러오지 못해 유형·내 메뉴·홈 위젯은 지금 화면에만 있고 새로 고치면 사라져요.'
   Object.assign(personaStart, { status: 'saved', message })

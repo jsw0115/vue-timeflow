@@ -586,6 +586,87 @@ test('올리는 중에 로그아웃해 일부만 바꾸면, 바꾼 조합도 다
   assert.ok(app.screen().menu.includes('/focus'))
 })
 
+test('올리는 중에 로그아웃한 뒤 저장이 끝나면 화면에서도 비워, 이어서 고친 값에 A의 값이 섞이지 않는다', async () => {
+  for (const change of ['expand', 'menu', 'layout']) {
+    disk.clear(); tab.clear(); rows.clear(); sent.length = 0
+    const app = await openApp()
+    await pickAll(app)
+    const open = hold((who, method) => who === 'a' && method === 'POST')
+    await app.login('a'); await app.logout()
+    open(); await settle(); await settle()
+    assert.equal(rows.get('a' + START).value.persona, 'job-changer')
+    assert.deepEqual([app.screen().persona, app.screen().menu, app.screen().goal], [null, [], null], change)
+    if (change === 'expand') app.setExpandAll(true)
+    if (change === 'menu') app.toggleMenuFavorite('/focus')
+    if (change === 'layout') app.dashboardState.layout.find((w) => w.id === 'streak').visible = true
+    await settle(); await app.login('b')
+    assert.equal(rows.get('b' + START)?.value.persona ?? null, null, change)
+    assert.ok((rows.get('b' + START)?.value.menu ?? []).length <= 1, change)
+    assert.ok(!rows.has('b' + CAREER), change)
+    await app.logout()
+  }
+})
+test('다른 탭이 값을 올리고 비우면 로그아웃한 이 탭의 화면도 비운다. 로그인 중인 탭은 바꾸지 않는다', async () => {
+  const listeners = []
+  globalThis.window = { addEventListener: (type, fn) => type === 'storage' && listeners.push(fn), removeEventListener() {} }
+  try {
+    const app = await openApp()
+    await pickAll(app)
+    for (const key of LOCAL) disk.delete(key)
+    for (const fn of listeners) fn({ key: LOCAL[0] })
+    await settle()
+    assert.deepEqual(app.screen(), EMPTY)
+    app.setExpandAll(true); await settle(); await app.login('b')
+    assert.equal(rows.get('b' + START).value.persona, null)
+    give('c', { persona: 'records', menu: ['/diary'] })
+    await app.login('c')
+    for (const fn of listeners) fn({ key: LOCAL[0] })
+    await settle()
+    assert.equal(app.screen().persona, 'records')
+  } finally { delete globalThis.window }
+})
+test('결과를 모르는 값이 남으면 그렇다고 알리고, 모두 비우고 새로 고르면 다른 계정에 올린다', async () => {
+  const app = await openApp()
+  await pickAll(app)
+  broken = (who, method) => (method === 'POST' ? 500 : 0)
+  await app.login('a'); broken = null
+  // A에 다른 값이 생기면 다시 올릴 일이 없어 표시가 남는다
+  give('a', { persona: 'employee', layout: layoutOf('streak'), goal: 'employee' })
+  await app.logout(); await app.login('a'); await app.logout()
+  const { localNote } = await vite.ssrLoadModule('/src/store/startLocal.js')
+  assert.match(localNote('start'), /그때 로그인한 계정에만/); assert.match(localNote('layout'), /그때 로그인한 계정에만/)
+  await app.chooseCareerGoal('employee')
+  app.resetLayout(); app.personaStart.persona = null; app.personaStart.expandAll = false; app.navFavorites.paths = []
+  await settle()
+  assert.equal(localNote('start') + localNote('layout'), '')
+  assert.equal(app.personaStart.undo, null, '되돌리기로 앞의 값이 돌아오지 않는다')
+  await app.applyPersona('records'); await settle(); await app.login('c')
+  assert.equal(rows.get('c' + START).value.persona, 'records')
+  assert.ok(rows.has('c' + DASHBOARD)); assert.equal(rows.get('c' + CAREER).value.goal, 'employee')
+  await app.logout()
+})
+test('다른 탭이 먼저 다른 계정에 올리기 시작했으면 보내지 않는다', async () => {
+  const app = await openApp()
+  await pickAll(app)
+  const open = hold((who, method) => who === 'b' && method === 'GET')
+  await app.login('b')
+  disk.set('timeflow.start.uploading', JSON.stringify({ start: 'a', layout: 'a', goal: 'a' }))
+  open(); await settle()
+  assert.deepEqual(sentBy('b'), [])
+  assert.deepEqual(JSON.parse(disk.get('timeflow.start.uploading')), { start: 'a', layout: 'a', goal: 'a' })
+})
+test('A로 다시 로그인하면 멈춰 있던 앞 요청이 목표를 다시 보내지 않는다', async () => {
+  const app = await openApp()
+  await app.chooseCareerGoal('employee')
+  let gets = 0, open
+  const wait = new Promise((resolve) => { open = resolve })
+  gate = (who, method, path) => (path === CAREER && method === 'GET' && ++gets === 2 ? wait : null)
+  await app.login('a'); await app.logout(); gate = null
+  await app.login('a')
+  open(); await settle()
+  assert.equal(sentBy('a').filter((entry) => entry.path === CAREER).length, 1)
+})
+
 /* ---------------- 예전 버전의 값(IMP-047 (3), DEC-105) ---------------- */
 test('예전 버전의 값이 있는 브라우저에서는 로그인하면 지워진다고 알리고, 그 밖에는 알리지 않는다', async () => {
   const NOTE = '예전 버전에서 쓰던 값이 섞여 있어서, 로그인하면 이 값은 이 브라우저에서 지워져요.'
