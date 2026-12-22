@@ -19,7 +19,9 @@ export function createSyncedCollection({ local, client, toLocal = (row) => row, 
   const scope = effectScope(true)
   const server = scope.run(() => useRecordCollection(client, { owner, toLocal }))
   const onServer = () => Boolean(owner())
+  // 회고처럼 ID가 날짜인 기록은 다음 계정과 ID가 겹치므로 계정별로 센다(IMP-046)
   const pending = reactive(new Map())
+  const pendingKey = (record) => `${owner()}:${record?.id}`
   const queuedFor = (id) => (offline ? offline.queue.outbox.state.items.filter((item) => item.kind === offline.kind && item.ref === String(id)) : [])
   // 보낸 변경이 있으면 서버 목록을 다시 불러와 대기 표시를 실제 기록으로 바꾼다
   if (offline) offline.queue.onOutboxSent((sent) => { if (sent.some(({ item }) => item.kind === offline.kind)) void server.load() })
@@ -54,12 +56,13 @@ export function createSyncedCollection({ local, client, toLocal = (row) => row, 
   // 같은 기록에 요청이 진행 중이면 다시 보내지 않는다. 같은 요청(완료 체크를 빠르게 두 번 누른 경우)은 조용히 넘기고,
   // 다른 요청은 저장한 것처럼 돌려주지 않고 실패로 알린다(창의 입력이 사라지지 않게)
   async function track(record, request, run) {
-    if (pending.has(record.id)) {
-      if (pending.get(record.id) === request) return record
+    const key = pendingKey(record)
+    if (pending.has(key)) {
+      if (pending.get(key) === request) return record
       throw Object.assign(new Error('저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'), { kind: 'busy' })
     }
-    pending.set(record.id, request)
-    try { return await run() } finally { pending.delete(record.id) }
+    pending.set(key, request)
+    try { return await run() } finally { pending.delete(key) }
   }
   /** 연결이 없다고 알려졌거나 요청이 연결 실패로 끝나면 변경을 대기열에 넣고, 목록에 보이는 대기 행을 돌려준다(UF-100). */
   async function sendOrQueue(send, change) {
@@ -81,7 +84,7 @@ export function createSyncedCollection({ local, client, toLocal = (row) => row, 
     state: server.state,
     mode: computed(() => (onServer() ? 'server' : 'local')),
     onServer,
-    isPending: (record) => pending.has(record?.id),
+    isPending: (record) => pending.has(pendingKey(record)),
     reload: () => server.load(),
     async create(fields, options = {}) {
       const { offline: allowQueue, ...rest } = options

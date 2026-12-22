@@ -225,3 +225,25 @@ test('같은 회고를 저장하는 중에 다시 저장하면 응답 전에 저
   release(); await first
   assert.equal(store.find(DAY).body, '회고')
 })
+
+test('앞 계정의 저장이 끝나기 전에 계정이 바뀌어도 같은 날짜를 저장할 수 있다', async () => {
+  const { store, server, owner } = open('a')
+  await settle()
+  const release = server.block(), first = store.save(DAY, 'A의 회고').catch((error) => error)
+  owner.value = 'b'
+  assert.equal(store.isPending({ id: DAY }), false)
+  const second = store.save(DAY, 'B의 회고')
+  // 앞 계정의 늦은 결과가 지금 계정의 겹친 저장 보호를 풀지 않는다
+  await assert.rejects(store.save(DAY, 'B의 다른 회고'), { kind: 'busy' })
+  release(); await first; await second
+  assert.equal(store.find(DAY).body, 'B의 회고')
+  assert.equal(store.isPending({ id: DAY }), false)
+})
+test('앞 계정으로 돌아오면 그 계정의 진행 중 저장과 겹치지 않게 막는다', async () => {
+  const { store, server, owner } = open('a')
+  await settle()
+  const release = server.block(), first = store.save(DAY, 'A의 회고').catch((error) => error)
+  owner.value = 'b'; owner.value = 'a'
+  await assert.rejects(store.save(DAY, 'A의 다른 회고'), { kind: 'busy' })
+  release(); await first
+})
