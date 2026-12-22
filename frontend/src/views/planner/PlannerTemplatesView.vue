@@ -89,10 +89,12 @@ const editorFailure = ref('') // 페이지의 failure에는 다른 템플릿의 
 const editingBase = ref(null)
 const conflict = ref(null)
 const titleInput = ref(null)
+const blocksInput = ref(null)
 const linesOf = (blocks) => blocks.map((b) => b.time + ' ' + b.title).join('\n')
 let rowFocus = () => {}
 
 function openAdd() {
+  rowFocus = () => {} // 앞서 연 수정 창의 복귀 자리를 쓰지 않는다
   editing.value = 'new'
   draft.value = { title: '', color: 'mint', blockText: tr('07:00 아침 스트레칭\n09:00 집중 블록') }
   pristine.value = JSON.stringify(draft.value)
@@ -169,7 +171,8 @@ const compareRows = computed(() => {
 const focusTitle = () => nextTick(() => titleInput.value?.focus())
 // 내 내용으로 다시 저장: 최신 version으로 내 입력을 보낸다. 서버 내용 쓰기: 입력과 작성 중 기준을 최신 값으로 바꾼다
 function keepMine() {
-  if (!canSave.value) return
+  // 보낼 수 없으면 비교 화면을 남기고 고칠 칸으로 간다
+  if (!canSave.value) return (draft.value.title.trim() ? blocksInput : titleInput).value?.focus()
   editingBase.value = { ...conflict.value.latest }
   conflict.value = null
   focusTitle()
@@ -256,7 +259,7 @@ async function applyToday(t) {
     </aside>
   </div>
 
-  <TbModal v-if="editing" :title="editing === 'new' ? tr('템플릿 추가') : tr('템플릿 수정')" :dirty="!saving && JSON.stringify(draft) !== pristine" @close="closeEditor">
+  <TbModal v-if="editing" :title="editing === 'new' ? tr('템플릿 추가') : tr('템플릿 수정')" :locked="saving" :dirty="!saving && JSON.stringify(draft) !== pristine" @close="closeEditor">
     <label class="input-field">{{ tr('템플릿 이름') }}<input ref="titleInput" v-model="draft.title" :placeholder="tr('예: 재택 근무 하루')" autofocus /></label>
     <div class="input-field" role="group" :aria-label="tr('색상')">
       {{ tr('색상') }}
@@ -264,7 +267,7 @@ async function applyToday(t) {
         <button v-for="c in COLORS" :key="c" type="button" class="cat-swatch tpl-dot" :class="[c, { picked: draft.color === c }]" :aria-label="colorName(c)" :aria-pressed="draft.color === c" @click="draft.color = c"></button>
       </div>
     </div>
-    <label class="input-field">{{ tr('타임블록') }}<textarea v-model="draft.blockText" rows="7" :placeholder="tr('한 줄에 하나씩 · 예) 09:00 팀 스탠드업')"></textarea></label>
+    <label class="input-field">{{ tr('타임블록') }}<textarea ref="blocksInput" v-model="draft.blockText" rows="7" :placeholder="tr('한 줄에 하나씩 · 예) 09:00 팀 스탠드업')"></textarea></label>
     <p class="form-note">{{ tr('시간 뒤에 한 칸 띄우고 내용을 적어주세요.') }} {{ onServer ? tr('시간이 없는 줄은 저장할 수 없어요.') : tr('시간이 없으면 --:--로 저장돼요.') }}</p>
     <p v-if="onServer && hasInvalid" class="input-field-help" data-state="error" role="alert">{{ tr('시간을 읽지 못한 줄이 있어요. "09:00 팀 스탠드업"처럼 고쳐 주세요.') }}</p>
     <p v-if="editorFailure" class="input-field-help" data-state="error" role="alert">{{ tr(editorFailure) }}</p>

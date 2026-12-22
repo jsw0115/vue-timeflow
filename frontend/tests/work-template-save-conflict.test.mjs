@@ -232,6 +232,14 @@ for (const [name, screen] of Object.entries(SCREENS)) {
     assert.match(dialog, /<ConflictCompare v-if="conflict" :rows="compareRows" :busy="(locked|saving)" @keep-mine="keepMine" @use-latest="useLatest" \/>/)
     assert.match(dialog, /variant="primary"[^>]* :disabled="[^"]*\|\| !!conflict"/)
     assert.match(dialog, /<input ref="titleInput"/)
+    assert.match(dialog, /:locked="(locked|saving)"/, '저장하는 동안 친 글이 사라지지 않게 입력을 잠근다')
+    assert.match(dialog, /v-if="(saving\.state\.message && !conflict|editorFailure)"/, '비교 화면과 실패 문구를 함께 보이지 않는다')
+    // runScript는 import를 빼고 이름을 넣어 주므로 빠진 import와 없는 선택자를 따로 본다
+    const source = read(screen.file)
+    assert.match(source, /^import ConflictCompare from '[./]*components\/ConflictCompare\.vue'|^import ConflictCompare from '\.\/ConflictCompare\.vue'/m)
+    assert.match(source, /^import \{ listFocus \} from '[./]*composables\/useOverlayFocus\.js'/m)
+    const template = source.slice(source.indexOf('<template>'))
+    for (const name of source.match(/listFocus\(([^)]*)\)/)[1].match(/(?<=\.)[a-z-]+/g)) assert.match(template, new RegExp(`[" ]${name}["' :]`), name)
     // ConflictCompare는 이름을 변수로 번역해 사전 시험이 찾지 못한다
     assert.deepEqual(screen.labels.filter((label) => !(label in EN)), [])
   })
@@ -240,7 +248,7 @@ for (const [name, screen] of Object.entries(SCREENS)) {
 // 유형마다 창에 보이는 칸이 다르다. 전용 칸은 내 유형이나 최신 유형에 있을 때만 견주고, 그 유형에 없는 쪽은 저장되지 않으므로 비운다
 const ONLY = {
   연차: { fields: { leaveDays: 3 }, rows: [['사용 연차 (휴무일 제외 직접 입력)', '3']] },
-  반차: { fields: { half: '오후' }, rows: [['반차 구분', '오후']] },
+  반차: { fields: { half: '오후' }, rows: [['반차 구분', '오후'], ['사용 연차 (휴무일 제외 직접 입력)', '0.5']] }, // 반차는 늘 0.5일로 저장하고 목록에도 그렇게 보인다
   외근: { fields: { location: '부산', partner: '이 대리' }, rows: [['방문 장소', '부산'], ['방문처 · 담당자', '이 대리']] },
   출장: { fields: { location: '대전', partner: '박 부장', transport: 'KTX', expense: 12000 }, rows: [['방문 장소', '대전'], ['방문처 · 담당자', '박 부장'], ['교통 · 숙박', 'KTX'], ['예상 경비 (원)', '12000']] },
   이직: { fields: { fromCompany: '가', toCompany: '나', role: '개발', handover: '문서' }, rows: [['이전 회사', '가'], ['이직 회사', '나'], ['직무 · 직급', '개발'], ['인수인계 · 준비 사항', '문서']] },
@@ -269,6 +277,8 @@ test('근무기록: 유형이 서로 달라지면 두 유형의 전용 칸을 �
     await t.view('keepMine')()
     await settle()
     const { leaveDays, ...saved } = t.server.db.get('r1')
+    // 사용 연차는 연차일 때만 보낸다. 반차의 0.5는 실제 서버(FeatureInput)가 채운다
+    assert.equal(leaveDays, mine === '연차' ? 3 : undefined, `${pair} 사용 연차`)
     assert.equal(saved.type, mine, pair)
     for (const type of WORK_TYPES) for (const key of Object.keys(ONLY[type].fields)) if (key !== 'leaveDays') assert.equal(saved[key], ONLY[mine].fields[key], `${pair} ${key}`)
     t.store.stop()
@@ -285,6 +295,47 @@ test('근무기록: 공통 칸은 모두 내 값과 최신 값을 따로 보인�
     ['외근', '외근'], ['취소', '승인'], ['내 제목', theirs], ['박', '최'], ['목록에 없는 작업', '개발'],
     ['2026-12-03', '2026-12-05'], ['08:00', '10:00'], ['2026-12-04', '2026-12-06'], ['17:00', '19:00'], ['대구', '부산'], ['정 대리', '이 대리'], ['내 본문', '남의 본문'],
   ])
+  t.store.stop()
+})
+
+test('근무기록: 이름이 같은 다른 작업에 연결돼 있으면 다르다고 알린다', async () => {
+  const same = [{ id: 'p1', title: '설계' }, { id: 'p2', title: '설계' }]
+  const link = async (mine, latest) => {
+    const t = await mount({ ...SCREENS.근무기록, deps: (store) => ({ ...SCREENS.근무기록.deps(store), defineProps: () => ({ projects: same }) }) })
+    t.open()
+    t.server.change('r1', { projectId: latest })
+    t.draft().projectId = mine
+    await t.save()
+    const { mine: a, latest: b } = t.rows().find((r) => r.label === '연결 작업')
+    t.store.stop()
+    return [a, b]
+  }
+  assert.deepEqual(await link('p1', 'p2'), ['설계', '설계 (다른 작업)'])
+  assert.deepEqual(await link('gone1', 'gone2'), ['목록에 없는 작업', '목록에 없는 작업 (다른 작업)'])
+  assert.deepEqual(await link('p1', 'p1'), ['설계', '설계'])
+  assert.deepEqual(await link('', null), ['연결 안 함', '연결 안 함'])
+})
+
+test('템플릿: 이름이나 타임블록이 비어 다시 저장할 수 없으면 고칠 칸으로 포커스를 옮긴다', async () => {
+  const t = await conflicted(SCREENS.템플릿)
+  let blocks = 0
+  t.view('blocksInput').value = { focus: () => { blocks++ } }
+  t.draft().title = ' '
+  await t.view('keepMine')()
+  assert.deepEqual([t.focus.title, blocks], [1, 0])
+  Object.assign(t.draft(), { title: '내 제목', blockText: '' })
+  await t.view('keepMine')()
+  assert.deepEqual([t.focus.title, blocks], [1, 1])
+  assert.match(read(SCREENS.템플릿.file), /<textarea ref="blocksInput" v-model="draft\.blockText"/)
+  t.store.stop()
+})
+
+test('템플릿: 추가 창은 앞서 연 수정 창의 복귀 자리를 쓰지 않는다', async () => {
+  const t = await mount(SCREENS.템플릿)
+  t.open(); t.view('closeEditor')()
+  assert.equal(t.focus.returned, 1)
+  t.view('openAdd')(); t.view('closeEditor')()
+  assert.equal(t.focus.returned, 1)
   t.store.stop()
 })
 

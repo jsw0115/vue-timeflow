@@ -89,7 +89,7 @@ const FIELDS = [
   ['시작 시간', (d) => d.startTime],
   ['종료 날짜', (d) => d.endDate],
   ['종료 시간', (d) => d.endTime],
-  ['사용 연차 (휴무일 제외 직접 입력)', (d) => d.leaveDays, '연차'],
+  ['사용 연차 (휴무일 제외 직접 입력)', (d) => (d.type === '반차' ? 0.5 : d.leaveDays), '연차', '반차'],
   ['방문 장소', (d) => d.location, '외근', '출장'],
   ['방문처 · 담당자', (d) => d.partner, '외근', '출장'],
   ['교통 · 숙박', (d) => d.transport, '출장'],
@@ -105,10 +105,14 @@ const compareRows = computed(() => {
   if (!conflict.value) return []
   const mine = draft.value, latest = valuesOf(conflict.value.latest)
   const has = (d, types) => !types.length || types.includes(d.type)
-  return FIELDS.filter(([, , ...types]) => has(mine, types) || has(latest, types)).map(([label, show, ...types]) => {
+  const rows = FIELDS.filter(([, , ...types]) => has(mine, types) || has(latest, types)).map(([label, show, ...types]) => {
     const text = (d) => (has(d, types) ? String(show(d) ?? '') : '')
     return { label, mine: text(mine), latest: text(latest) }
   })
+  // 이름이 같은 다른 작업이면 차이가 가려져 모르고 덮어쓴다
+  const project = rows.find((row) => row.label === '연결 작업')
+  if (project.mine === project.latest && String(mine.projectId || '') !== String(latest.projectId || '')) project.latest = tr('{name} (다른 작업)', { name: project.latest })
+  return rows
 })
 // 고른 버튼이 비교 화면과 함께 사라지므로 제목 칸으로 포커스를 옮긴다
 const focusTitle = () => nextTick(() => titleInput.value?.focus())
