@@ -736,5 +736,7 @@ function onVisibilityChange(v) {
 /* 공용 편집 창의 닫기(40px)·글 입력(41px)·버튼(42px)을 이 창(.portfolio-evidence-pick)에서만 44px로 받친다. 켜기 스위치·체크박스·숨은 파일 칸은 그대로 둔다 */
 /* 경력 편집 창의 상세 입력. 좁은 화면에서는 한 열로 내린다. 전역 규칙의 첫 label 여백 0을 칸마다 같게 맞춘다 */
 .career-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-lg) var(--space-md); margin-top: var(--space-lg); }
+/* 격자 간격이 칸 사이를 맡는다. TbModal의 이어지는 칸 여백이 겹치면 같은 줄이 어긋난다 */
+.tb-modal-body .career-detail-grid > label.input-field { margin-top: 0; }
 .career-period-grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 </style>

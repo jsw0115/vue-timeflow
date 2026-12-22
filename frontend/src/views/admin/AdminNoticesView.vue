@@ -146,5 +146,5 @@ const period = (n) => (n.from || n.to ? `${n.from || tr('시작 제한 없음')}
 .notice-title { overflow-wrap: anywhere; }
 .notice-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .notice-rule { display: block; margin: 0 0 var(--space-md); }
-.notice-publish { display: flex; align-items: center; gap: var(--space-xs); min-height: var(--hit-min); }
+.notice-publish { margin-top: var(--space-sm); display: flex; align-items: center; gap: var(--space-xs); min-height: var(--hit-min); }
 </style>

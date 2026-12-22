@@ -377,3 +377,15 @@ test('저장·삭제로 연 버튼이 사라질 수 있는 나머지 창도 list
   // 날짜·상태를 바꾸면 다른 묶음으로 옮겨 새로 그려진다. 같은 항목을 다시 잡는다
   for (const file of [ACTIVITY, APPLY]) assert.match(fn(file, 'save'), /editorFocus\(base && `\.(activity|apply)-edit\[data-id="\$\{base\.id\}"\]`\)/, file)
 })
+
+test('320px에서 칸이 찌그러지거나 같은 줄에서 어긋나지 않는다(브라우저 점검에서 찾음)', () => {
+  // 인라인 flex: 1은 basis가 0이라 줄바꿈이 안 돼 시간·분류 칸이 43px가 됐다
+  const routine = read(ROUTINE)
+  const form = routine.slice(routine.indexOf('<TbModal v-if="showModal"'))
+  assert.doesNotMatch(form.slice(0, form.indexOf('</TbModal>')), /<label[^>]*style="flex: 1"/)
+  // 격자 안의 칸에는 TbModal의 이어지는 칸 여백을 겹치지 않는다
+  assert.match(read(CAREER), /^\.tb-modal-body \.career-detail-grid > label\.input-field \{ margin-top: 0; \}/m)
+  // 체크 줄은 위 칸에 붙지 않는다
+  assert.match(read('views/admin/AdminContentView.vue'), /\.content-live \{[^}]*margin-top: var\(--space-sm\)/)
+  assert.match(read('views/admin/AdminNoticesView.vue'), /\.notice-publish \{[^}]*margin-top: var\(--space-sm\)/)
+})

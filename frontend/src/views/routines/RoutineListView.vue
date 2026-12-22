@@ -382,9 +382,9 @@ async function removeRoutine(r) {
   <TbModal v-if="showModal" :title="editingId ? tr('루틴 수정') : tr('새 루틴 만들기')" :edit-resource="editingId ? 'routine:' + editingId : ''" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeRoutine">
     <label class="input-field">{{ tr('루틴 이름') }}<input v-model="draft.title" :placeholder="tr('예: 저녁 러닝 30분')" autofocus /></label>
     <div class="form-row">
-      <label class="input-field" style="flex: 1">{{ tr('시작 시간') }}<input v-model="draft.time" type="time" /></label>
+      <label class="input-field">{{ tr('시작 시간') }}<input v-model="draft.time" type="time" /></label>
       <label class="input-field">{{ tr('진행 시간 (분)') }}<input type="number" min="1" max="1440" v-model.number="draft.duration" /></label>
-      <label v-if="on('category')" class="input-field" style="flex: 1">{{ tr('분류') }}
+      <label v-if="on('category')" class="input-field">{{ tr('분류') }}
         <select v-model="draft.category"><option value="건강">{{ tr('건강') }}</option><option value="공부">{{ tr('공부') }}</option><option value="업무">{{ tr('업무') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select>
       </label>
     </div>
@@ -393,13 +393,13 @@ async function removeRoutine(r) {
     <RepeatSettings :model-value="draft.recurrence" required :start-date="draft.startDate" @update:model-value="value => { draft.recurrence = value; draft.days = value.frequency === 'weekly' ? [...value.weekdays] : [0,1,2,3,4,5,6] }" />
 
     <div class="form-row" style="margin-top: 14px">
-      <label class="input-field" style="flex: 1">{{ tr('목표 수량') }}<input type="number" min="1" v-model.number="draft.goalCount" /></label>
-      <label class="input-field" style="flex: 1">{{ tr('단위') }}<input v-model="draft.goalUnit" :placeholder="tr('예: 잔, 개, 분')" /></label>
+      <label class="input-field">{{ tr('목표 수량') }}<input type="number" min="1" v-model.number="draft.goalCount" /></label>
+      <label class="input-field">{{ tr('단위') }}<input v-model="draft.goalUnit" :placeholder="tr('예: 잔, 개, 분')" /></label>
     </div>
 
     <label class="check-field">
       <input type="checkbox" v-model="draft.notify" />
-      <span style="flex: 1"><b>{{ tr('알림 받기') }}</b><small>{{ tr('알림 설정을 저장해요 (실제 발송은 서버 연동 필요)') }}</small></span>
+      <span><b>{{ tr('알림 받기') }}</b><small>{{ tr('알림 설정을 저장해요 (실제 발송은 서버 연동 필요)') }}</small></span>
     </label>
 
     <label v-if="draft.notify" class="input-field">{{ tr('시작 전 알림 (분)') }}<select v-model.number="draft.reminderMinutes"><option :value="0">{{ tr('시작 시간') }}</option><option :value="5">{{ tr('5분 전') }}</option><option :value="10">{{ tr('10분 전') }}</option><option :value="30">{{ tr('30분 전') }}</option></select></label>

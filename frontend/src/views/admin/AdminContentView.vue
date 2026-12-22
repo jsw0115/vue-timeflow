@@ -142,5 +142,5 @@ async function remove(row) {
 .content-copy b, .content-copy small { overflow-wrap: anywhere; }
 .content-copy small { color: var(--color-body); font-size: var(--type-body-sm-size); }
 .content-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
-.content-live { display: flex; align-items: center; gap: var(--space-xs); min-height: var(--hit-min); }
+.content-live { margin-top: var(--space-sm); display: flex; align-items: center; gap: var(--space-xs); min-height: var(--hit-min); }
 </style>
