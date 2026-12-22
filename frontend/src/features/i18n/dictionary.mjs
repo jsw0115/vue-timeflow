@@ -3559,6 +3559,7 @@ export const EN = {
   "연결하는 중": "Connecting",
   "대화가 연결되었어요": "Chat connected",
   "연결을 다시 확인하는 중": "Rechecking connection",
+  "채팅 창이 너무 많이 열려 있어요. 다른 창을 닫으면 다시 연결돼요.": "Too many chat windows are open. Close another one to reconnect.",
   "연결을 다시 확인하고 있어요.": "Rechecking the connection.",
   "로그인 후 대화를 이어갈 수 있어요.": "Sign in to continue chatting.",
   "채팅에 연결하지 못했습니다. 다시 시도해주세요.": "Couldn't connect to chat. Please try again.",

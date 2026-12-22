@@ -453,6 +453,44 @@ test('사라졌다는 안내는 앱 안내 한 줄과 로그인 화면에 두 �
 test('데스크톱 앱도 이탈을 물어 창이 말없이 닫히지 않는 일을 막는다', () => {
   assert.match(readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8'), /'will-prevent-unload'/)
 })
+// main.cjs를 가짜 electron으로 돌려 확인 창의 문구와 답에 따른 동작을 본다
+const desktop = (answer) => {
+  const contents = {}, ipc = {}, shown = []
+  const window = { webContents: { on: (name, fn) => { contents[name] = fn }, setWindowOpenHandler() {}, ipc: { on: (name, fn) => { ipc[name] = fn } } }, loadURL() {}, loadFile() {} }
+  let options
+  const electron = {
+    app: { isPackaged: false, whenReady: () => ({ then: (fn) => fn() }), on() {} },
+    BrowserWindow: Object.assign(function (value) { options = value; return window }, { getAllWindows: () => [window] }),
+    dialog: { showMessageBoxSync: (_, value) => { shown.push(value); return answer } }, shell: {},
+  }
+  const source = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8')
+  new Function('require', '__dirname', source)((name) => (name === 'electron' ? electron : { join: (...parts) => parts.join('/') }), '/app')
+  const leave = () => { let left = false; contents['will-prevent-unload']({ preventDefault: () => { left = true } }); return left }
+  return { shown, leave, options, send: (channel, value) => ipc[channel]({}, value), language: (value) => ipc['timeflow:language']({}, value) }
+}
+test('데스크톱 화면은 표시 언어를 처음과 바뀔 때마다 이탈 확인 창이 듣는 채널로 보낸다(IMP-047 (4))', () => {
+  const sent = [], root = { lang: 'en' }; let ready, changed
+  const electron = { contextBridge: { exposeInMainWorld() {} }, ipcRenderer: { send: (...args) => sent.push(args) } }
+  const source = readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8')
+  new Function('require', 'process', 'window', 'document', 'MutationObserver', source)(() => electron, { platform: 'test' }, { addEventListener: (_, fn) => { ready = fn } }, { documentElement: root }, class { constructor(fn) { changed = fn } observe() {} })
+  ready(); root.lang = 'ko'; changed()
+  const app = desktop(1)
+  for (const [channel, value] of sent) { app.send(channel, value); app.leave() }
+  assert.deepEqual(app.shown.map((box) => box.buttons[0]), ['Leave', '나가기'])
+})
+test('데스크톱 이탈 확인 창은 화면의 표시 언어를 따르고, 취소가 기본이며 보안 설정을 풀지 않는다(IMP-047 (4))', () => {
+  const app = desktop(1)
+  assert.equal(app.leave(), false, '취소하면 창에 남는다')
+  assert.deepEqual([app.shown[0].message, app.shown[0].buttons], ['저장하지 못한 변경이 있어요. 나갈까요?', ['나가기', '취소']])
+  app.language('en'); app.leave()
+  assert.deepEqual([app.shown[1].message, app.shown[1].buttons], ['Some changes were not saved. Leave anyway?', ['Leave', 'Cancel']])
+  assert.doesNotMatch(app.shown[1].detail, /[가-힣]/)
+  for (const other of ['ko', 'fr', 'constructor', null, { toString: () => 'en' }]) { app.language('en'); app.language(other); app.leave(); assert.match(app.shown.at(-1).message, /[가-힣]/) }
+  for (const box of app.shown) assert.deepEqual([box.defaultId, box.cancelId], [1, 1])
+  assert.equal(desktop(0).leave(), true, '나가기를 고르면 닫는다')
+  const { contextIsolation, nodeIntegration, sandbox } = app.options.webPreferences
+  assert.deepEqual([contextIsolation, nodeIntegration, sandbox], [true, false, true])
+})
 
 /* ---------------- 로그아웃 없이 바뀐 계정과 컬럼만 고친 보드(IMP-047 (2)·IMP-046 (3), DEC-107) ---------------- */
 const signInAs = async (auth, id) => {

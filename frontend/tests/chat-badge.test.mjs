@@ -149,6 +149,44 @@ test('SSE가 계속 실패해도 다시 붙기 간격은 2–3.5초로 일정하
   } finally { await h.cleanup() }
 })
 
+test('채팅 창 한도(429): 이유를 알리는 상태로 두고 10–15초마다 다시 붙으며, 토큰을 갱신하거나 로그아웃하지 않는다. 자리가 나면 저절로 연결된다(IMP-042)', async () => {
+  const seen = []
+  const h = await harness({ events: (init, n) => { seen.push(h.store.chat.connection); return n < 3 ? { ok: false, status: 429, json: async () => ({ success: false }) } : openStream(init) } })
+  try {
+    await h.store.startChat(); await flush()
+    for (let i = 1; i <= 3; i += 1) {
+      assert.equal(h.store.chat.connection, 'limited')
+      assert.equal(h.count('/api/chat/events'), i)
+      assert.equal(h.timers.length, 1)
+      assert.ok(h.timers[0].ms >= 10000 && h.timers[0].ms <= 15000, `${i}번째 대기 ${h.timers[0].ms}`)
+      await h.advance(15000)
+    }
+    assert.deepEqual(seen, ['connecting', 'limited', 'limited', 'limited'], '다시 시도하는 동안 안내가 깜빡이지 않는다')
+    assert.equal(h.store.chat.connection, 'connected')
+    assert.equal(h.count('/api/auth/refresh'), 0)
+    assert.equal(h.session.userId, 'u-badge')
+    h.store.stopChat(); await flush()
+  } finally { await h.cleanup() }
+})
+
+test('채팅 창 한도 뒤에 다른 이유로 실패하면 보통 재연결로 돌아간다', async () => {
+  const h = await harness({ events: (init, n) => ({ ok: false, status: n ? 500 : 429, json: async () => ({}) }) })
+  try {
+    await h.store.startChat(); await flush()
+    await h.advance(15000)
+    assert.equal(h.store.chat.connection, 'reconnecting')
+    assert.ok(h.timers[0].ms <= 3500)
+    h.store.stopChat(); await flush()
+    assert.equal(h.store.chat.connection, 'idle')
+  } finally { await h.cleanup() }
+})
+
+test('채팅 창 한도 문구가 연결 상태 자리와 영어 사전에 있다', async () => {
+  const text = '채팅 창이 너무 많이 열려 있어요. 다른 창을 닫으면 다시 연결돼요.'
+  assert.ok(read('features/chat/views/ChatWorkspace.vue').includes(`limited: '${text}'`))
+  assert.ok((await load('features/i18n/dictionary.mjs')).EN[text])
+})
+
 test('session.js는 401 토큰 갱신을 끄는 옵션(renewAuth)을 두지 않는다', () => {
   assert.doesNotMatch(read('features/auth/session.js'), /renewAuth/)
   assert.doesNotMatch(read('features/chat/model/chatStore.js'), /renewAuth|streamFailures/)

@@ -119,6 +119,10 @@
   --focus-ring-offset: 2px;
   --opacity-disabled: 0.5;
 }
+/* 터치 기기에서는 거르기 칩·탭(36px)도 --hit-min(web·iOS 44, Android 48) 높이로 키운다. 묶음 안 간격이 4px이라 눌림 영역만 덧대면 이웃과 겹친다(IMP-046) */
+@media (hover: none), (pointer: coarse) {
+  :root { --tab-height: var(--hit-min); }
+}
 
 /* 색에서 나온 값과 옛 색 이름. var()는 선언한 요소에서 풀리므로, 미리보기처럼 안쪽 요소에 data-theme을 달아도 그 모드 값으로 풀리게 [data-theme]에도 다시 선언한다. */
 :root, [data-theme] {

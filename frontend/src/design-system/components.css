@@ -60,6 +60,9 @@ button.review:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; 
    .memo-convert처럼 높이를 낮춘 지역 규칙보다 앞서도록 :root로 한 단계 올린다. 높이만 바꾸고 색·여백은 그대로다 */
 @media (hover: none), (pointer: coarse) {
   :root :is(.button-text, button.review, .kanban-add) { min-height: var(--hit-min); }
+  :root .help-btn { min-height: var(--hit-min); }
+  /* 칩·탭의 높이는 tokens.css의 --tab-height가 터치에서 함께 커진다 */
+  :is(.segmented-tab, .tabs, .filter, .compose-tabs) > button { min-width: var(--hit-min); }
 }
 
 /* ---------- Switch(옛 .toggle) ---------- */
