@@ -7,7 +7,9 @@ import { computed, ref, watch } from 'vue'
 import StorageNote from '../../components/StorageNote.vue'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { openPostComposer } from '../../store/appState'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import HelpPopover from '../../components/HelpPopover.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import RichText from '../../components/RichText.vue'
@@ -70,17 +72,31 @@ function empty(parentId = null) {
 function openAdd(parentId = null) {
   openPostComposer('업무 위키', '', empty(parentId))
 }
+// 창의 저장 상태는 화면의 고정·삭제와 따로 둔다. 함께 쓰면 그 동작이 창의 저장을 잠그고 실패 문구가 섞인다
+const formSaving = createSaveState({ fields: { title: ['title', '제목'], space: ['space', '공간'], parent: ['부모', '단계'] } })
+const locked = computed(() => formSaving.state.status === 'saving')
+const pristine = ref('')
+const snapshot = () => JSON.stringify(draft.value)
+let docFocus = () => {}
 function openEdit(doc) {
-  saving.reset()
+  formSaving.reset()
+  if (saving.state.status !== 'saving') saving.reset()
+  docFocus = listFocus('.wiki-edit', '.wiki-add')
   editing.value = doc.id
   draft.value = { space: doc.space, title: doc.title, body: doc.body, parentId: doc.parentId }
+  pristine.value = snapshot()
+}
+function closeDoc() {
+  if (locked.value) return
+  editing.value = null
+  docFocus()
 }
 const canSave = computed(() => Boolean(draft.value.title.trim()))
 async function save() {
-  if (!canSave.value) return
+  if (!canSave.value || locked.value) return
   const doc = findDoc(editing.value)
-  const result = await saving.run(() => updateDoc(doc, { ...draft.value, title: draft.value.title.trim() }))
-  if (result.ok) editing.value = null
+  const result = await formSaving.run(() => updateDoc(doc, { ...draft.value, title: draft.value.title.trim() }))
+  if (result.ok) { editing.value = null; docFocus() }
   else if (['conflict', 'notFound'].includes(result.error?.kind) && wikiStore.onServer()) await wikiStore.reload()
 }
 async function onRemove(doc) {
@@ -132,7 +148,7 @@ function pickTag(tag) {
     <span class="badge danger">{{ tr('비공개 · 나만 보기') }}</span>
     <span></span>
     <button v-if="wikiStore.mode.value === 'local'" class="review" style="margin: 0" @click="onReset">{{ tr('초기화') }}</button>
-    <PageActions><button class="primary" @click="openAdd(null)">{{ tr('+ 새 문서') }}</button></PageActions>
+    <PageActions><button class="primary wiki-add" @click="openAdd(null)">{{ tr('+ 새 문서') }}</button></PageActions>
   </div>
   <StorageNote :mode="wikiStore.mode.value" />
   <p v-if="saving.state.message && !editing" class="input-field-help wiki-message" data-state="error" role="alert">{{ saving.state.message }}</p>
@@ -215,7 +231,7 @@ function pickTag(tag) {
       </div>
 
       <div class="form-row" style="margin-top: 16px">
-        <button class="primary" style="flex: 1" @click="openEdit(active)">{{ tr('문서 수정') }}</button>
+        <button class="primary wiki-edit" style="flex: 1" @click="openEdit(active)">{{ tr('문서 수정') }}</button>
         <button class="review" style="margin: 0" @click="openAdd(active.id)">{{ tr('하위 문서 추가') }}</button>
         <button class="review" style="margin: 0" @click="onRemove(active)">{{ tr('삭제') }}</button>
       </div>
@@ -240,27 +256,26 @@ function pickTag(tag) {
     </aside>
   </div>
 
-  <Modal v-if="editing" :title="editing === 'new' ? tr('새 문서') : tr('문서 수정')" :edit-resource="editing !== 'new' ? 'wiki:' + editing : ''" wide @close="editing = null">
-    <label>{{ tr('제목') }}<input v-model="draft.title" :placeholder="tr('예: 배포 절차')" autofocus /></label>
+  <TbModal v-if="editing" :title="editing === 'new' ? tr('새 문서') : tr('문서 수정')" :edit-resource="editing !== 'new' ? 'wiki:' + editing : ''" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeDoc">
+    <label class="input-field">{{ tr('제목') }}<input v-model="draft.title" :placeholder="tr('예: 배포 절차')" autofocus /></label>
     <div class="form-row">
-      <label style="flex: 1">{{ tr('공간') }}<select v-model="draft.space"><option v-for="s in WIKI_SPACES" :key="s">{{ s }}</option></select></label>
-      <label style="flex: 1">{{ tr('상위 문서') }}
+      <label class="input-field" style="flex: 1">{{ tr('공간') }}<select v-model="draft.space"><option v-for="s in WIKI_SPACES" :key="s">{{ s }}</option></select></label>
+      <label class="input-field" style="flex: 1">{{ tr('상위 문서') }}
         <select v-model="draft.parentId">
           <option :value="null">{{ tr('없음 (최상위)') }}</option>
           <option v-for="d in wiki.docs.filter((x) => String(x.id) !== String(editing))" :key="d.id" :value="d.id">{{ d.title }}</option>
         </select>
       </label>
     </div>
-    <label>{{ tr('본문') }}</label>
-    <TagMentionInput v-model="draft.body" :rows="10" :placeholder="tr('문서 내용을 적어주세요. #태그 와 @이름 을 쓸 수 있어요')" />
+    <div class="input-field">{{ tr('본문') }}<TagMentionInput v-model="draft.body" :rows="10" :placeholder="tr('문서 내용을 적어주세요. #태그 와 @이름 을 쓸 수 있어요')" /></div>
     <p v-if="!canSave" class="form-note">{{ tr('제목을 입력하면 저장할 수 있어요.') }}</p>
-    <p v-if="saving.state.message" class="input-field-help" data-state="error" role="alert">{{ saving.state.message }} {{ saving.state.fieldMessage }}</p>
+    <p v-if="formSaving.state.message" class="input-field-help" data-state="error" role="alert">{{ formSaving.state.message }} {{ formSaving.state.fieldMessage }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="editing = null">{{ tr('취소') }}</button>
-      <button class="primary" :disabled="!canSave || saving.state.status === 'saving'" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="save">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('변경 저장') }}</button>
+      <TbButton variant="secondary" :disabled="locked" @click="closeDoc">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!canSave" :loading="locked" @click="save">{{ locked ? tr('저장하는 중') : tr('변경 저장') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>

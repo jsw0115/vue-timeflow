@@ -8,7 +8,9 @@ import { wbsNodes, wbsStore } from '../../store/wbs'
 import StorageNote from '../../components/StorageNote.vue'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { syncPostCollection } from '../../store/tagging'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import HelpPopover from '../../components/HelpPopover.vue'
 import TermHint from '../../components/TermHint.vue'
 import { isFeatureOn } from '../../store/aiSettings'
@@ -73,8 +75,8 @@ const totalProgress = computed(() => {
 })
 
 /** 저장은 로그인 상태면 서버 성공 응답 뒤에 목록에 들어간다. 충돌·삭제됨이면 최신 목록을 다시 부른다. */
-async function persist(task) {
-  const result = await saving.run(task)
+async function persist(task, target = saving) {
+  const result = await target.run(task)
   if (!result.ok && ['conflict', 'notFound'].includes(result.error?.kind) && wbsStore.onServer()) await wbsStore.reload()
   return result
 }
@@ -118,27 +120,44 @@ const adding = ref(null) // 부모 노드
 const editingId = ref(null)
 const draft = ref({ title: '', md: 1, owner: '', progress: 0, body: '', startDate: '', endDate: '' })
 const draftError = computed(() => !draft.value.title.trim() ? tr('작업 이름을 입력해주세요.') : !Number.isFinite(draft.value.md) || draft.value.md < 0 || !Number.isFinite(draft.value.progress) || draft.value.progress < 0 || draft.value.progress > 100 ? tr('공수는 0 이상, 진척은 0~100으로 입력해주세요.') : (draft.value.startDate || draft.value.endDate) && (!draft.value.startDate || !draft.value.endDate || draft.value.endDate < draft.value.startDate) ? tr('시작·종료 날짜를 확인해주세요.') : '')
-function openEdit(n) { saving.reset(); editingId.value = n.id; adding.value = n; draft.value = { title: n.title, md: n.md ?? 0, owner: n.owner ?? '', progress: n.progress ?? 0, body: n.body ?? '', startDate: n.startDate ?? '', endDate: n.endDate ?? '' } }
-function openAdd(parent) {
-  saving.reset()
-  editingId.value = null
-  adding.value = parent ?? { id: null, title: '최상위' }
-  draft.value = { title: '', md: 1, owner: '', progress: 0, body: '', startDate: '', endDate: '' }
+// 창의 저장 상태는 화면의 진척·접기·삭제와 따로 둔다. 함께 쓰면 그 동작이 창의 저장을 잠그고 실패 문구가 섞인다
+const formSaving = createSaveState({ fields: { md: ['md', '공수'], progress: ['progress', '진척'], parent: ['부모', '단계'] } })
+const locked = computed(() => formSaving.state.status === 'saving')
+const pristine = ref('')
+const snapshot = () => JSON.stringify(draft.value)
+let taskFocus = () => {}
+function openDialog(node, id, values) {
+  formSaving.reset()
+  if (saving.state.status !== 'saving') saving.reset()
+  taskFocus = listFocus('.wbs-open', '.wbs-add-root')
+  editingId.value = id
+  adding.value = node
+  draft.value = values
+  pristine.value = snapshot()
+}
+function openEdit(n) { openDialog(n, n.id, { title: n.title, md: n.md ?? 0, owner: n.owner ?? '', progress: n.progress ?? 0, body: n.body ?? '', startDate: n.startDate ?? '', endDate: n.endDate ?? '' }) }
+function openAdd(parent) { openDialog(parent ?? { id: null, title: '최상위' }, null, { title: '', md: 1, owner: '', progress: 0, body: '', startDate: '', endDate: '' }) }
+function closeTask() {
+  if (locked.value) return
+  adding.value = null
+  taskFocus()
 }
 async function addNode() {
-  if (draftError.value) return
+  if (draftError.value || locked.value) return
   const fields = { title: draft.value.title.trim(), md: draft.value.md, progress: draft.value.progress, owner: draft.value.owner.trim() || '미지정', body: draft.value.body, startDate: draft.value.startDate, endDate: draft.value.endDate }
   if (editingId.value) {
     const target = nodes.value.find((n) => same(n.id, editingId.value))
-    if ((await persist(() => wbsStore.update(target, fields))).ok) adding.value = null
+    if ((await persist(() => wbsStore.update(target, fields), formSaving)).ok) { adding.value = null; taskFocus() }
     return
   }
   const parentId = adding.value.id ?? null
-  const result = await persist(() => wbsStore.create({ ...fields, parentId }))
+  const result = await persist(() => wbsStore.create({ ...fields, parentId }), formSaving)
   if (!result.ok) return
+  // 창은 여기서 닫는다. 부모 펼치기를 기다리면 잠금이 풀린 창에서 한 번 더 추가할 수 있다
+  adding.value = null
+  taskFocus()
   const parent = parentId == null ? null : nodes.value.find((n) => same(n.id, parentId))
   if (parent && parent.open === false) await persist(() => wbsStore.update(parent, { open: true }))
-  adding.value = null
 }
 </script>
 
@@ -169,7 +188,7 @@ async function addNode() {
     />
     <span class="badge danger">{{ tr('비공개 · 나만 보기') }}</span>
     <span></span>
-    <PageActions><button class="primary" @click="openAdd(null)">{{ tr('+ 최상위 작업') }}</button></PageActions>
+    <PageActions><button class="primary wbs-add-root" @click="openAdd(null)">{{ tr('+ 최상위 작업') }}</button></PageActions>
   </div>
   <StorageNote :mode="wbsStore.mode.value" />
   <p v-if="saving.state.message && !adding" class="input-field-help wbs-message" data-state="error" role="alert">{{ saving.state.message }}</p>
@@ -199,8 +218,8 @@ async function addNode() {
         <b class="figure">{{ rollupProgress(n) }}%</b>
       </span>
       <span style="display: flex; gap: 6px">
-        <button class="review" style="margin: 0" @click="openEdit(n)">{{ tr('상세 · 수정') }}</button>
-        <button class="review" style="margin: 0" @click="openAdd(n)">{{ tr('하위 추가') }}</button>
+        <button class="review wbs-open" style="margin: 0" @click="openEdit(n)">{{ tr('상세 · 수정') }}</button>
+        <button class="review wbs-open" style="margin: 0" @click="openAdd(n)">{{ tr('하위 추가') }}</button>
         <button class="review" style="margin: 0" @click="removeNode(n)">{{ tr('삭제') }}</button>
       </span>
     </div>
@@ -215,23 +234,23 @@ async function addNode() {
 
   <WorkRecords :projects="nodes" />
 
-  <Modal v-if="adding" :title="editingId ? tr('작업 수정') : adding.id ? tr('{title} 하위 작업 추가', { title: adding.title }) : tr('최상위 작업 추가')" :edit-resource="editingId ? 'wbs:' + editingId : ''" @close="adding = null">
-    <label>{{ tr('작업 이름') }}<input v-model="draft.title" :placeholder="tr('예: API 연동')" autofocus /></label>
+  <TbModal v-if="adding" :title="editingId ? tr('작업 수정') : adding.id ? tr('{title} 하위 작업 추가', { title: adding.title }) : tr('최상위 작업 추가')" :edit-resource="editingId ? 'wbs:' + editingId : ''" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeTask">
+    <label class="input-field">{{ tr('작업 이름') }}<input v-model="draft.title" :placeholder="tr('예: API 연동')" autofocus /></label>
     <div class="form-row">
-      <label style="flex: 1">{{ tr('담당') }}<input v-model="draft.owner" :placeholder="tr('이름')" /></label>
-      <label style="flex: 1">{{ tr('공수(MD)') }}<input type="number" min="0" step="0.5" v-model.number="draft.md" /></label>
-      <label style="flex: 1">{{ tr('진척(%)') }}<input type="number" min="0" max="100" step="5" v-model.number="draft.progress" /></label>
+      <label class="input-field" style="flex: 1">{{ tr('담당') }}<input v-model="draft.owner" :placeholder="tr('이름')" /></label>
+      <label class="input-field" style="flex: 1">{{ tr('공수(MD)') }}<input type="number" min="0" step="0.5" v-model.number="draft.md" /></label>
+      <label class="input-field" style="flex: 1">{{ tr('진척(%)') }}<input type="number" min="0" max="100" step="5" v-model.number="draft.progress" /></label>
     </div>
-    <div class="form-row"><label>{{ tr('시작 날짜') }}<input type="date" v-model="draft.startDate" /></label><label>{{ tr('종료 날짜') }}<input type="date" v-model="draft.endDate" /></label></div>
-    <label>{{ tr('상세 내용 · 태그 · 멘션') }}<TagMentionInput v-model="draft.body" /></label>
+    <div class="form-row"><label class="input-field">{{ tr('시작 날짜') }}<input type="date" v-model="draft.startDate" /></label><label class="input-field">{{ tr('종료 날짜') }}<input type="date" v-model="draft.endDate" /></label></div>
+    <label class="input-field">{{ tr('상세 내용 · 태그 · 멘션') }}<TagMentionInput v-model="draft.body" /></label>
     <p class="form-note" role="status">{{ draftError || tr('상위 작업의 공수·진척은 하위 작업에서 자동 집계됩니다.') }}</p>
-    <p v-if="saving.state.message" class="input-field-help" data-state="error" role="alert">{{ saving.state.message }} {{ saving.state.fieldMessage }}</p>
+    <p v-if="formSaving.state.message" class="input-field-help" data-state="error" role="alert">{{ formSaving.state.message }} {{ formSaving.state.fieldMessage }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="adding = null">{{ tr('취소') }}</button>
-      <button class="primary" :disabled="!!draftError || saving.state.status === 'saving'" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="addNode">{{ saving.state.status === 'saving' ? tr('저장하는 중') : editingId ? tr('변경 저장') : tr('추가하기') }}</button>
+      <TbButton variant="secondary" :disabled="locked" @click="closeTask">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!!draftError" :loading="locked" @click="addNode">{{ locked ? tr('저장하는 중') : editingId ? tr('변경 저장') : tr('추가하기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>

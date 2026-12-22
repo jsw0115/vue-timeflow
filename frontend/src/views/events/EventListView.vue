@@ -16,7 +16,9 @@ import {
 } from '../../utils/recurrence.mjs'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import RichText from '../../components/RichText.vue'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import { contacts, isBlocked, contactById } from '../../store/contacts'
 import { openProfile } from '../../store/people'
@@ -106,6 +108,14 @@ const saving = createSaveState({ fields: { title: ['제목'], end: ['종료'], r
 const removing = createSaveState()
 const conflict = ref(null)
 const splitNotice = ref('')
+const locked = computed(() => saving.state.status === 'saving' || removing.state.status === 'saving')
+// 저장·건너뛰기·되돌리기는 저장 상태를 함께 쓰므로 누른 버튼을 기억해 그 버튼에만 진행 표시를 둔다
+const action = ref('')
+const pressed = computed(() => (saving.state.status === 'saving' ? action.value : ''))
+// 작성 중 닫기의 기준. 참석자는 켠 순서가 달라도 같은 값이고, 이름 검색어는 입력이 아니다
+const pristine = ref('')
+const snapshot = () => JSON.stringify([{ ...detailDraft.value, attendeeIds: [...(detailDraft.value.attendeeIds ?? [])].sort() }, occurrenceDraft.value])
+let detailFocus = () => {}
 
 function openModal() { openPostComposer('일정') }
 // 기존 query.new 링크는 상세 일정 작성 모달로 연결합니다.
@@ -156,6 +166,7 @@ function resetDrafts() {
   detailDraft.value = { ...e, body: e.body ?? '', attendeeIds: [...(e.attendeeIds ?? [])], recurrence: makeRecurrence(split ? split.tail.recurrence : e.recurrence), ...(split ? { startDate: split.tail.startDate, endDate: split.tail.endDate } : {}) }
   const changed = overrideFor(e.recurrence, occurrenceDate.value) ?? {}
   occurrenceDraft.value = { title: changed.title ?? e.title, startTime: changed.startTime ?? e.startTime, endTime: changed.endTime ?? e.endTime }
+  pristine.value = snapshot()
 }
 function selectScope(id) {
   scope.value = id
@@ -163,6 +174,7 @@ function selectScope(id) {
 }
 function openDetail(date = '') {
   if (!active.value) return
+  if (!showDetailModal.value) detailFocus = listFocus('.event-row, .event-open', '.list-filter .filter button')
   base.value = { ...active.value }
   conflict.value = null
   splitNotice.value = ''
@@ -175,8 +187,10 @@ function openDetail(date = '') {
   showDetailModal.value = true
 }
 function closeDetail() {
+  if (locked.value) return
   showDetailModal.value = false
   occurrenceDate.value = ''
+  detailFocus()
   // 캘린더에서 연 주소(id·occurrence)를 지워, 같은 회차를 다시 눌러도 열리게 한다
   if (route.query.id != null || route.query.occurrence != null) {
     const { id, occurrence, ...rest } = route.query
@@ -185,11 +199,13 @@ function closeDetail() {
 }
 // 저장은 서버 성공 응답 뒤에만 창을 닫는다. 실패하면 입력을 남기고, 충돌이면 비교 화면을 보인다(UF-82~UF-84)
 let retryAction = null
-async function run(action, retry) {
+async function run(task, retry, key) {
+  if (locked.value) return
+  action.value = key
   retryAction = retry
   conflict.value = null
   splitNotice.value = ''
-  const result = await saving.run(action)
+  const result = await saving.run(task)
   if (result.ok) {
     if (result.value?.created) activeId.value = result.value.created.id
     closeDetail()
@@ -205,19 +221,19 @@ function saveDetail() {
   const values = { ...d, title: d.title.trim(), date: d.startDate + ' ' + d.startTime, time: d.startTime, tag: d.category, attendeeIds: [...d.attendeeIds], recurrence: makeRecurrence(d.recurrence) }
   const split = followingSplit.value
   // 원래 반복은 회차 전날 끝내고, 이 회차부터는 새 일정으로 잇는다
-  run(async () => (split ? { created: await eventStore.split(base.value, split.head, values) } : eventStore.update(base.value, values)), saveDetail)
+  run(async () => (split ? { created: await eventStore.split(base.value, split.head, values) } : eventStore.update(base.value, values)), saveDetail, 'save')
 }
 function saveOccurrence() {
   if (!active.value || occurrenceError.value) return
-  run(() => eventStore.update(base.value, { recurrence: setOverride(base.value.recurrence, occurrenceDate.value, changedFields(base.value, occurrenceDraft.value)) }), saveOccurrence)
+  run(() => eventStore.update(base.value, { recurrence: setOverride(base.value.recurrence, occurrenceDate.value, changedFields(base.value, occurrenceDraft.value)) }), saveOccurrence, 'save')
 }
 function skipOccurrence() {
   if (!active.value) return
-  run(() => eventStore.update(base.value, { recurrence: addSkipDates(base.value.recurrence, [occurrenceDate.value]) }), skipOccurrence)
+  run(() => eventStore.update(base.value, { recurrence: addSkipDates(base.value.recurrence, [occurrenceDate.value]) }), skipOccurrence, 'skip')
 }
 function revertOccurrence() {
   if (!active.value) return
-  run(() => eventStore.update(base.value, { recurrence: removeException(base.value.recurrence, occurrenceDate.value) }), revertOccurrence)
+  run(() => eventStore.update(base.value, { recurrence: removeException(base.value.recurrence, occurrenceDate.value) }), revertOccurrence, 'revert')
 }
 const shownOccurrence = (event) => ({ ...event, ...(overrideFor(event.recurrence, occurrenceDate.value) ?? {}) })
 const compareRows = computed(() => {
@@ -259,6 +275,7 @@ const removeMessage = computed(() => {
   return '삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 })
 async function removeActive() {
+  if (locked.value) return
   if (!active.value) return
   if (!(await tbConfirm({
     tone: 'destructive',
@@ -299,7 +316,7 @@ watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id,
   <div class="manage">
     <section class="card list">
       <div class="list-head"><span>{{ tr('일정') }}</span><span>{{ tr('날짜') }}</span><span>{{ tr('카테고리') }}</span><span>{{ tr('상태') }}</span></div>
-      <div class="row" :class="{ picked: activeId === e.id }" v-for="e in visibleEvents" :key="e.id" role="button" tabindex="0" @click="activeId = e.id; openDetail()" @keydown.enter.prevent="activeId = e.id; openDetail()" @keydown.space.prevent="activeId = e.id; openDetail()">
+      <div class="row event-row" :class="{ picked: activeId === e.id }" v-for="e in visibleEvents" :key="e.id" role="button" tabindex="0" @click="activeId = e.id; openDetail()" @keydown.enter.prevent="activeId = e.id; openDetail()" @keydown.space.prevent="activeId = e.id; openDetail()">
         <label><i :style="{ background: e.color, width: '4px', height: '18px', borderRadius: '3px', display: 'inline-block', marginRight: '8px', verticalAlign: 'middle' }"></i>{{ e.title }}</label>
         <span>{{ e.startDate }} {{ e.startTime }}<small class="date-end">~ {{ e.endDate }} {{ e.endTime }}</small></span>
         <span class="tag">{{ tr(e.category) }}</span>
@@ -321,11 +338,11 @@ watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id,
       </p>
       <p v-else class="empty-state">{{ tr('아직 참석자가 없어요. \'상세 보기\'에서 주소록의 사람을 추가해 보세요.') }}</p>
       </template>
-      <button class="button-secondary" @click="openDetail()">{{ tr('상세 보기') }}</button>
+      <button class="button-secondary event-open" @click="openDetail()">{{ tr('상세 보기') }}</button>
     </aside>
   </div>
 
-<Modal v-if="showDetailModal" :title="occurrenceDate ? tr('일정 회차') : tr('일정 상세')" :edit-resource="'event:' + activeId" @close="closeDetail">
+<TbModal v-if="showDetailModal" :title="occurrenceDate ? tr('일정 회차') : tr('일정 상세')" :edit-resource="'event:' + activeId" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeDetail">
     <template v-if="occurrenceDate">
       <p>{{ tr('{date} ({day}) 회차예요.', { date: occurrenceDate, day: weekdayOf(occurrenceDate) }) }}</p>
       <div class="segmented-tab" role="group" :aria-label="tr('수정 범위')">
@@ -335,12 +352,12 @@ watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id,
     </template>
 
     <template v-if="scope === 'this'">
-      <label>{{ tr('제목') }}<input v-model="occurrenceDraft.title" maxlength="200" /></label>
+      <label class="input-field">{{ tr('제목') }}<input v-model="occurrenceDraft.title" maxlength="200" /></label>
       <fieldset class="form-fieldset">
         <legend>{{ tr('이 회차 시간') }}</legend>
         <div class="form-row">
-          <label>{{ tr('시작 시간') }}<input v-model="occurrenceDraft.startTime" type="time" required /></label>
-          <label>{{ tr('종료 시간') }}<input v-model="occurrenceDraft.endTime" type="time" required /></label>
+          <label class="input-field">{{ tr('시작 시간') }}<input v-model="occurrenceDraft.startTime" type="time" required /></label>
+          <label class="input-field">{{ tr('종료 시간') }}<input v-model="occurrenceDraft.endTime" type="time" required /></label>
         </div>
       </fieldset>
       <p v-if="occurrenceEnd && occurrenceEnd !== occurrenceDate">{{ tr('종료일은 {date}이에요.', { date: occurrenceEnd }) }}</p>
@@ -348,7 +365,7 @@ watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id,
     </template>
 
     <template v-else>
-    <label>{{ tr('제목') }}<input v-model="detailDraft.title" /></label>
+    <label class="input-field">{{ tr('제목') }}<input v-model="detailDraft.title" /></label>
     <EventDateFields :draft="detailDraft" />
     <RepeatSettings v-model="detailDraft.recurrence" :start-date="detailDraft.startDate" />
     <p v-if="!occurrenceDate && isRepeating(active)">{{ tr('반복 일정을 수정하면 전체 반복에 적용돼요. 한 회차만 바꾸려면 캘린더에서 그 날짜의 일정을 누르세요.') }}</p>
@@ -361,10 +378,10 @@ watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id,
       </p>
       <p>{{ tr('되돌린 회차는 저장하면 원래대로 돌아와요.') }}</p>
     </template>
-    <label>{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="detailDraft.body" /></label>
-    <label>{{ tr('카테고리') }}<select v-model="detailDraft.category"><option value="업무">{{ tr('업무') }}</option><option value="공부">{{ tr('공부') }}</option><option value="건강">{{ tr('건강') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select></label>
-    <label>{{ tr('색상') }}</label>
-    <div style="display: flex; gap: 8px; margin-top: 6px">
+    <label class="input-field">{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="detailDraft.body" /></label>
+    <label class="input-field">{{ tr('카테고리') }}<select v-model="detailDraft.category"><option value="업무">{{ tr('업무') }}</option><option value="공부">{{ tr('공부') }}</option><option value="건강">{{ tr('건강') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select></label>
+    <div class="section-label">{{ tr('색상') }}</div>
+    <div class="swatch-row" role="group" :aria-label="tr('색상')">
       <button
         v-for="c in COLOR_PRESETS"
         :key="c.base"
@@ -380,7 +397,7 @@ watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id,
     <p v-if="eventMode === 'server'" class="input-field-help">{{ tr('로그인 상태에서는 참석자를 고를 수 없어요. 주소록은 아직 이 브라우저에만 있어서 계정에 참석자로 저장할 수 없어요.') }}</p>
     <template v-else>
     <div class="section-label">{{ tr('참석자 ({n}명)', { n: detailDraft.attendeeIds.length }) }}</div>
-    <input v-model="attendeeKeyword" :placeholder="tr('주소록에서 이름 검색')" />
+    <div class="input-field"><input v-model="attendeeKeyword" :aria-label="tr('주소록에서 이름 검색')" :placeholder="tr('주소록에서 이름 검색')" /></div>
     <div class="picker-list invite-list" style="margin-top: 10px; max-height: 180px">
       <label class="picker-row" v-for="c in attendeeCandidates" :key="c.id">
         <input type="checkbox" :checked="detailDraft.attendeeIds.includes(c.id)" @change="toggleAttendee(detailDraft.attendeeIds, c.id)" />
@@ -406,16 +423,16 @@ watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id,
 
     <template #footer>
       <template v-if="scope === 'this'">
-        <button type="button" class="modal-secondary" @click="closeDetail">{{ tr('취소') }}</button>
-        <button type="button" class="button-secondary" :disabled="saving.state.status === 'saving'" @click="skipOccurrence">{{ tr('이 회차 건너뛰기') }}</button>
-        <button v-if="currentOverride" type="button" class="button-secondary" :disabled="saving.state.status === 'saving'" @click="revertOccurrence">{{ tr('변경 되돌리기') }}</button>
-        <button class="primary" :disabled="!!occurrenceError || !!conflict" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="saveOccurrence">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</button>
+        <TbButton variant="secondary" :disabled="locked" @click="closeDetail">{{ tr('취소') }}</TbButton>
+        <TbButton variant="secondary" :disabled="locked" :loading="pressed === 'skip'" @click="skipOccurrence">{{ tr('이 회차 건너뛰기') }}</TbButton>
+        <TbButton v-if="currentOverride" variant="secondary" :disabled="locked" :loading="pressed === 'revert'" @click="revertOccurrence">{{ tr('변경 되돌리기') }}</TbButton>
+        <TbButton variant="primary" :disabled="!!occurrenceError || !!conflict || locked" :loading="pressed === 'save'" @click="saveOccurrence">{{ pressed === 'save' ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
       </template>
       <template v-else>
-        <button type="button" class="modal-secondary" @click="closeDetail">{{ tr('취소') }}</button>
-        <button class="primary" :disabled="!!eventError(detailDraft) || !!conflict" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="saveDetail">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</button>
-        <button v-if="scope === 'all'" style="width: 100%; margin-top: 8px; color: var(--color-status-danger); font-weight: 600; padding: 10px" :aria-busy="removing.state.status === 'saving' ? 'true' : undefined" @click="removeActive">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : isRepeating(active) ? tr('반복 전체 삭제하기') : tr('삭제하기') }}</button>
+        <TbButton v-if="scope === 'all'" variant="destructive" class="event-remove" style="margin-right: auto" :disabled="locked" :loading="removing.state.status === 'saving'" @click="removeActive">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : isRepeating(active) ? tr('반복 전체 삭제하기') : tr('삭제하기') }}</TbButton>
+        <TbButton variant="secondary" :disabled="locked" @click="closeDetail">{{ tr('취소') }}</TbButton>
+        <TbButton variant="primary" :disabled="!!eventError(detailDraft) || !!conflict || locked" :loading="pressed === 'save'" @click="saveDetail">{{ pressed === 'save' ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
       </template>
     </template>
-  </Modal>
+  </TbModal>
 </template>

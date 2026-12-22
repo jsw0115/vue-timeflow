@@ -52,6 +52,8 @@ function preset(days) { emit('update:modelValue', { ...rule.value, frequency: 'w
 .repeat-presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .repeat-presets button { padding: 6px 12px; font-size: .8125rem; border: 1px solid var(--color-hairline); border-radius: var(--radius-sm); }
 .repeat-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
+/* 창 안은 버튼이 44px 이상이라 좁으면 겹친다. 7칸이 안 들어가면 줄을 바꾼다 */
+.tb-modal-body .repeat-weekdays { grid-template-columns: repeat(auto-fit, minmax(var(--hit-min), 1fr)); }
 .repeat-weekdays button { min-width: 0; min-height: 40px; padding: 8px 0; border: 1px solid var(--color-hairline); border-radius: var(--radius-sm); font-size: .8125rem; }
 .repeat-weekdays button[aria-pressed="true"] { background: var(--color-accent-soft); border-color: var(--color-accent); color: var(--color-accent); font-weight: 600; }
 @media (max-width: 400px) { .repeat-fields { grid-template-columns: 1fr; } .repeat-settings { padding: 12px; } .repeat-weekdays { gap: 3px; } }

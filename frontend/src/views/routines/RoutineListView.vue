@@ -19,7 +19,6 @@ import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { routineError } from '../../utils/postValidation.mjs'
-import Modal from '../../components/Modal.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
@@ -105,7 +104,14 @@ function on(key) {
   return formFields.value.includes(key)
 }
 function openModal() { openPostComposer('루틴') }
+const locked = computed(() => saving.state.status === 'saving')
+const pristine = ref('')
+// 요일은 켠 순서가 달라도 같은 값이다
+const snapshot = () => JSON.stringify({ ...draft.value, days: [...draft.value.days].sort() })
+let editFocus = () => {}
 function openEdit(r) {
+  // 최신 내용 쓰기로 다시 부를 때는 처음 연 버튼의 자리를 지킨다
+  if (!showModal.value) editFocus = listFocus('.routine-edit', '.list-filter .filter button.selected')
   editingId.value = r.id
   editingBase.value = { ...r }
   conflict.value = null
@@ -124,7 +130,13 @@ function openEdit(r) {
     notify: r.notify !== false,
   }
   formFields.value = [...(currentVersion().fields.routine ?? [])]
+  pristine.value = snapshot()
   showModal.value = true
+}
+function closeRoutine() {
+  if (locked.value) return
+  showModal.value = false
+  editFocus()
 }
 watch(() => route.query.new, (v) => { if (v) openModal() }, { immediate: true })
 
@@ -141,7 +153,7 @@ const validationError = computed(() => routineError(draft.value))
 const canSave = computed(() => !validationError.value)
 
 async function saveRoutine() {
-  if (!canSave.value) return
+  if (!canSave.value || locked.value) return
   const payload = {
     startDate: draft.value.startDate, recurrence: makeRecurrence(draft.value.recurrence),
     title: draft.value.title.trim(),
@@ -158,7 +170,7 @@ async function saveRoutine() {
   const result = await saving.run(() => editingId.value
     ? routineStore.update(editingBase.value, payload)
     : routineStore.create({ ...payload, done: false, streak: 0, best: 0, history: [0, 0, 0, 0, 0, 0, 0], paused: false }))
-  if (result.ok) { showModal.value = false; return }
+  if (result.ok) { showModal.value = false; editFocus(); return }
   if (result.error.kind === 'conflict') conflict.value = { latest: { ...(result.error.latest ?? editingBase.value) } }
 }
 // 목표 단위는 사용자가 쓴 값이다. 처음 값 '회'만 본문 언어 단위로 보이고 저장값은 그대로 둔다(IMP-017)
@@ -356,7 +368,7 @@ async function removeRoutine(r) {
         <b class="figure">{{ routineRate(r) }}%</b>
       </span>
       <span style="display: flex; flex-wrap: wrap; gap: 6px">
-        <button class="review" style="margin: 0" @click="openEdit(r)">{{ tr('수정') }}</button>
+        <button class="review routine-edit" style="margin: 0" @click="openEdit(r)">{{ tr('수정') }}</button>
         <button class="review rest-open" style="margin: 0" :aria-label="tr('{name} 쉬는 날 정하기', { name: r.title })" @click="openRest(r)">{{ tr('쉬는 날') }}</button>
         <button class="review" style="margin: 0" @click="togglePause(r)">{{ r.paused ? tr('재개') : tr('중지') }}</button>
         <button class="review" style="margin: 0" @click="removeRoutine(r)">{{ tr('삭제') }}</button>
@@ -367,41 +379,41 @@ async function removeRoutine(r) {
     <p v-else-if="!visible.length" class="empty-state" role="status">{{ tr('조건에 맞는 루틴이 없어요. 검색어나 필터를 바꾸거나 \'+ 새 루틴\'으로 만들어 보세요.') }}</p>
   </section>
 
-  <Modal v-if="showModal" :title="editingId ? tr('루틴 수정') : tr('새 루틴 만들기')" :edit-resource="editingId ? 'routine:' + editingId : ''" wide @close="showModal = false">
-    <label>{{ tr('루틴 이름') }}<input v-model="draft.title" :placeholder="tr('예: 저녁 러닝 30분')" autofocus /></label>
+  <TbModal v-if="showModal" :title="editingId ? tr('루틴 수정') : tr('새 루틴 만들기')" :edit-resource="editingId ? 'routine:' + editingId : ''" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeRoutine">
+    <label class="input-field">{{ tr('루틴 이름') }}<input v-model="draft.title" :placeholder="tr('예: 저녁 러닝 30분')" autofocus /></label>
     <div class="form-row">
-      <label style="flex: 1">{{ tr('시작 시간') }}<input v-model="draft.time" type="time" /></label>
-      <label>{{ tr('진행 시간 (분)') }}<input type="number" min="1" max="1440" v-model.number="draft.duration" /></label>
-      <label v-if="on('category')" style="flex: 1">{{ tr('분류') }}
+      <label class="input-field">{{ tr('시작 시간') }}<input v-model="draft.time" type="time" /></label>
+      <label class="input-field">{{ tr('진행 시간 (분)') }}<input type="number" min="1" max="1440" v-model.number="draft.duration" /></label>
+      <label v-if="on('category')" class="input-field">{{ tr('분류') }}
         <select v-model="draft.category"><option value="건강">{{ tr('건강') }}</option><option value="공부">{{ tr('공부') }}</option><option value="업무">{{ tr('업무') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select>
       </label>
     </div>
 
-    <label>{{ tr('반복 시작일') }}<input v-model="draft.startDate" type="date" /></label>
+    <label class="input-field">{{ tr('반복 시작일') }}<input v-model="draft.startDate" type="date" /></label>
     <RepeatSettings :model-value="draft.recurrence" required :start-date="draft.startDate" @update:model-value="value => { draft.recurrence = value; draft.days = value.frequency === 'weekly' ? [...value.weekdays] : [0,1,2,3,4,5,6] }" />
 
     <div class="form-row" style="margin-top: 14px">
-      <label style="flex: 1">{{ tr('목표 수량') }}<input type="number" min="1" v-model.number="draft.goalCount" /></label>
-      <label style="flex: 1">{{ tr('단위') }}<input v-model="draft.goalUnit" :placeholder="tr('예: 잔, 개, 분')" /></label>
+      <label class="input-field">{{ tr('목표 수량') }}<input type="number" min="1" v-model.number="draft.goalCount" /></label>
+      <label class="input-field">{{ tr('단위') }}<input v-model="draft.goalUnit" :placeholder="tr('예: 잔, 개, 분')" /></label>
     </div>
 
     <label class="check-field">
       <input type="checkbox" v-model="draft.notify" />
-      <span style="flex: 1"><b>{{ tr('알림 받기') }}</b><small>{{ tr('알림 설정을 저장해요 (실제 발송은 서버 연동 필요)') }}</small></span>
+      <span><b>{{ tr('알림 받기') }}</b><small>{{ tr('알림 설정을 저장해요 (실제 발송은 서버 연동 필요)') }}</small></span>
     </label>
 
-    <label v-if="draft.notify">{{ tr('시작 전 알림 (분)') }}<select v-model.number="draft.reminderMinutes"><option :value="0">{{ tr('시작 시간') }}</option><option :value="5">{{ tr('5분 전') }}</option><option :value="10">{{ tr('10분 전') }}</option><option :value="30">{{ tr('30분 전') }}</option></select></label>
-    <label>{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="draft.body" /></label>
+    <label v-if="draft.notify" class="input-field">{{ tr('시작 전 알림 (분)') }}<select v-model.number="draft.reminderMinutes"><option :value="0">{{ tr('시작 시간') }}</option><option :value="5">{{ tr('5분 전') }}</option><option :value="10">{{ tr('10분 전') }}</option><option :value="30">{{ tr('30분 전') }}</option></select></label>
+    <label class="input-field">{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="draft.body" /></label>
     <p v-if="!canSave" class="form-note">{{ validationError }}</p>
     <p v-if="saving.state.fieldMessage" class="input-field-help" data-state="error" role="alert">{{ tr(saving.state.fieldMessage) }}</p>
     <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
     <SaveStatus :state="saving.state" :mode="routineMode" @retry="saveRoutine" />
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="showModal = false">{{ tr('취소') }}</button>
-      <button class="primary" :disabled="!canSave || !!conflict" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="saveRoutine">{{ saving.state.status === 'saving' ? tr('저장하는 중') : editingId ? tr('변경 저장') : tr('루틴 만들기') }}</button>
+      <TbButton variant="secondary" :disabled="locked" @click="closeRoutine">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!canSave || !!conflict" :loading="locked" @click="saveRoutine">{{ locked ? tr('저장하는 중') : editingId ? tr('변경 저장') : tr('루틴 만들기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 
   <TbModal v-if="restTarget" size="sm" :title="tr('쉬는 날 · {name}', { name: restTarget.title })" :dirty="!restSaving && restRange() !== restPristine" @close="closeRest">
     <p class="form-note" style="margin: 0">{{ tr('쉬는 날은 달성률과 연속 기록 계산에서 빠져요. 하루 쉬어도 연속 기록이 이어지고, 그날은 오늘 목록에 나오지 않아요.') }}</p>

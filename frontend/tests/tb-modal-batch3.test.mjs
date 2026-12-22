@@ -35,8 +35,8 @@ const BATCH = [
   [BILLING, 'rejecting', 'sm', 0, true],
   [USERS, 'editingRoles', 'sm', 0, true],
   [CS, 'replying', 'md', 0, true],
-  [MEMO, 'showConvert', 'md', 1, true],
-  [ROUTINE, 'restTarget', 'sm', 1, true],
+  [MEMO, 'showConvert', 'md', 0, true],
+  [ROUTINE, 'restTarget', 'sm', 0, true],
   [CHALLENGE, 'creating', 'md', 0, true],
   [CHALLENGE, 'consentFor', 'sm', 0, false], // 동의 상자 하나뿐이라 버릴 입력이 없다
   [CHALLENGE, 'checking', 'md', 0, true],
@@ -60,9 +60,9 @@ function extract(file, name, state) {
 }
 const deferred = () => { let ok, no; const promise = new Promise((a, b) => { ok = a; no = b }); return { promise, ok, no } }
 
-test('호출 수: TbModal 36곳, 남은 Modal 26곳', () => {
-  assert.equal(uses('TbModal').length, 36)
-  assert.equal(uses('Modal').length, 26)
+test('호출 수: TbModal 51곳, 남은 Modal 11곳', () => {
+  assert.equal(uses('TbModal').length, 51)
+  assert.equal(uses('Modal').length, 11)
 })
 
 test('묶음 3의 17곳: TbModal, 크기, 발 버튼은 TbButton, Modal import 정리', () => {
@@ -336,7 +336,8 @@ function page(names, focused, extra = {}) {
   let items = names.map(item)
   const others = Object.fromEntries(Object.entries(extra).map(([selector, name]) => [selector, item(name)]))
   doc.activeElement = items.find((i) => i.name === focused) ?? doc.body
-  doc.querySelectorAll = () => items
+  // 실제 DOM처럼 따로 둔 선택자는 그 항목만 돌려준다
+  doc.querySelectorAll = (selector) => (selector in others ? [others[selector]] : items)
   doc.querySelector = (selector) => others[selector] ?? null
   const remove = (name) => { const gone = items.find((i) => i.name === name); items = items.filter((i) => i !== gone); if (doc.activeElement === gone) doc.activeElement = doc.body }
   return { doc, remove, at: () => doc.activeElement?.name ?? 'body' }

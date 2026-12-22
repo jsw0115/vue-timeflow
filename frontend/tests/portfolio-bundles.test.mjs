@@ -348,8 +348,8 @@ test('패널 연결', () => {
   assert.match(panel, /tr\('\{title\} 위로'/)
   assert.match(panel, /tr\('\{title\} 아래로'/)
   // 편집 창을 닫는 길(×·Esc·배경·취소)은 모두 close를 거친다
-  assert.match(panel, /<Modal v-if="editor"[^>]*@close="close">/)
-  assert.match(panel, /class="modal-secondary bundle-target" @click="close"/)
+  assert.match(panel, /<TbModal v-if="editor"[^>]*@close="close">/)
+  assert.match(panel, /<TbButton variant="secondary" class="bundle-target" @click="close"/)
   // 편집 창 상태는 패널 밖에 하나만 두어 탭·화면을 옮겨도 남는다. 패널이 사라지면 창은 닫는다
   assert.match(read('src/store/career.js'), /export const bundleEditor = createBundleEditor\(/)
   assert.doesNotMatch(panel, /createBundleEditor/)
@@ -382,11 +382,12 @@ test('묶음 줄의 개수와 지운 항목 앞에는 빈칸이 있다', async (
   assert.equal(html.replace(/<[^>]*>/g, ''), '이직용 · 3개 · 지운 항목 1건')
 })
 
-test('편집 창의 입력·버튼은 이 창에서만 44px(--input-height)로 받친다', () => {
-  // 닫기·다시 시도·비교 버튼은 공용 컴포넌트 안에 있어 scoped 규칙이 닿지 않는다. .bundle-pick이 있는 창으로만 좁힌다
+test('편집 창의 입력·버튼은 TbModal과 .input-field가 44px로 받친다', () => {
+  // 옛 창에 걸던 화면 전용 44px 규칙은 공용 창이 대신한다(닫기 ×는 TbIconButton, 발 버튼은 TbButton)
   const panel = read('src/components/PortfolioBundlePanel.vue')
-  assert.match(panel, /\n\.app-dialog:has\(\.bundle-pick\) :is\(button, input:not\(\[type='checkbox'\]\)\) \{ min-height: var\(--input-height\); \}/)
-  assert.match(panel, /\n\.app-dialog:has\(\.bundle-pick\) \.modal-head button \{ min-width: var\(--input-height\); \}/)
+  assert.match(read('src/design-system/components/TbModal.vue'), /\.tb-modal \.tb-modal-body button:not\(\.toggle\) \{ min-width: var\(--hit-min\); min-height: var\(--hit-min\); \}/)
+  assert.match(read('src/design-system/components.css'), /\.input-field :is\(input, select, textarea\) \{[^}]*min-height: var\(--input-height\)/)
+  assert.equal((panel.match(/<label class="input-field">/g) ?? []).length, 2)
   assert.match(panel, /<fieldset class="bundle-pick">/)
 })
 

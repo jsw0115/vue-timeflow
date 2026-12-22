@@ -2,7 +2,9 @@
 // 커리어 활동 타임라인(docs/design 03 MN-131·04 FD-85 후보). 업무·학습·프로젝트 활동을 날짜순으로 남기고 경력·근거 링크에 연결한다.
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import PageActions from '../../components/PageActions.vue'
@@ -40,7 +42,13 @@ const listMessage = ref('')
 const editor = ref(null)
 const saving = createSaveState({ fields: { title: ['title', '제목'], date: ['date', '날짜'], endDate: ['endDate', '끝난 날'], links: ['links', '근거 링크'], experienceId: ['experienceId', '연결 경력'] } })
 const conflict = ref(null)
+const locked = computed(() => saving.state.status === 'saving')
+const pristine = ref('')
+const snapshot = () => JSON.stringify(editor.value.draft)
+let editorFocus = () => {}
 function open(item = null) {
+  // 최신 내용 쓰기로 다시 부를 때는 처음 연 버튼의 자리를 지킨다
+  if (!editor.value) editorFocus = listFocus('.activity-add, .activity-edit', '.activity-add')
   saving.reset()
   conflict.value = null
   editor.value = {
@@ -51,6 +59,12 @@ function open(item = null) {
       achievementsText: (item?.achievements ?? []).join('\n'), linksText: (item?.links ?? []).join('\n'), body: item?.body ?? '',
     },
   }
+  pristine.value = snapshot()
+}
+function closeEditor() {
+  if (locked.value) return
+  editor.value = null
+  editorFocus()
 }
 const badLinks = computed(() => (editor.value ? achievementsFromText(editor.value.draft.linksText).filter((link) => !isWebUrl(link)) : []))
 const tooManyLinks = computed(() => (editor.value ? achievementsFromText(editor.value.draft.linksText).length > 10 : false))
@@ -65,11 +79,11 @@ function values() {
   }
 }
 async function save() {
-  if (!canSave.value) return
+  if (!canSave.value || locked.value) return
   const { base } = editor.value
   conflict.value = null
   const result = await saving.run(() => (base ? activityStore.update(base, values()) : activityStore.create(values())))
-  if (result.ok) { editor.value = null; return }
+  if (result.ok) { editor.value = null; editorFocus(base && `.activity-edit[data-id="${base.id}"]`); return }
   if (result.error.kind === 'conflict') conflict.value = { latest: { ...(result.error.latest ?? base) } }
 }
 const compareRows = computed(() => {
@@ -102,7 +116,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageActions><button v-if="signedIn" type="button" class="primary" @click="open()">{{ tr('활동 기록하기') }}</button></PageActions>
+  <PageActions><button v-if="signedIn" type="button" class="primary activity-add" @click="open()">{{ tr('활동 기록하기') }}</button></PageActions>
 
   <div v-if="!signedIn" class="empty-state activity-signed-out" role="status">
     <p>{{ tr('로그인하면 업무·학습·프로젝트 활동을 계정에 남기고 경력에 연결할 수 있어요. 로그아웃 상태에서는 활동을 저장하지 않아요.') }}</p>
@@ -118,7 +132,7 @@ onMounted(() => {
     <p v-if="listMessage" class="input-field-help" data-state="error" role="status">{{ listMessage }}</p>
     <p v-if="activityStore.state.loading && !activityStore.state.loaded" class="input-field-help" role="status">{{ tr('활동을 불러오는 중이에요.') }}</p>
     <div v-else-if="activityStore.state.error && !activityStore.state.loaded" class="empty-state" role="status"><p>{{ tr('활동을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="activityStore.reload()">{{ tr('다시 시도') }}</button></div>
-    <div v-else-if="!items.length" class="empty-state" role="status"><p>{{ tr('아직 남긴 활동이 없어요. 최근 업무 성과나 학습 기록을 한 줄이라도 남겨 보세요.') }}</p><button type="button" class="button-secondary" @click="open()">{{ tr('활동 기록하기') }}</button></div>
+    <div v-else-if="!items.length" class="empty-state" role="status"><p>{{ tr('아직 남긴 활동이 없어요. 최근 업무 성과나 학습 기록을 한 줄이라도 남겨 보세요.') }}</p><button type="button" class="button-secondary activity-add" @click="open()">{{ tr('활동 기록하기') }}</button></div>
     <p v-else-if="!shown.length" class="empty-state" role="status">{{ tr('이 유형으로 남긴 활동이 없어요. 다른 유형을 고르거나 전체를 눌러 모든 활동을 보세요.') }}</p>
 
     <section v-for="group in months" :key="group.month" class="activity-month" :aria-labelledby="'month-' + group.month">
@@ -132,7 +146,7 @@ onMounted(() => {
               <p v-if="item.role || item.experienceId" class="input-field-help">{{ [item.role, experienceLabel(item.experienceId)].filter(Boolean).join(' · ') }}</p>
             </div>
             <span class="activity-actions">
-              <button type="button" class="button-text" :aria-label="tr('{name} 수정', { name: item.title })" @click="open(item)">{{ tr('수정') }}</button>
+              <button type="button" class="button-text activity-edit" :data-id="item.id" :aria-label="tr('{name} 수정', { name: item.title })" @click="open(item)">{{ tr('수정') }}</button>
               <button type="button" class="button-text" :aria-label="tr('{name} 삭제', { name: item.title })" @click="remove(item)">{{ tr('삭제') }}</button>
             </span>
           </div>
@@ -149,29 +163,29 @@ onMounted(() => {
     </section>
   </template>
 
-  <Modal v-if="editor" :title="editor.base ? tr('활동 수정') : tr('활동 기록하기')" @close="editor = null">
-    <label>{{ tr('제목') }}<input v-model="editor.draft.title" maxlength="200" required /></label>
+  <TbModal v-if="editor" :title="editor.base ? tr('활동 수정') : tr('활동 기록하기')" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeEditor">
+    <label class="input-field">{{ tr('제목') }}<input v-model="editor.draft.title" maxlength="200" required /></label>
     <div class="form-row">
-      <label style="flex: 1">{{ tr('유형') }}<select v-model="editor.draft.activityType"><option v-for="type in ACTIVITY_TYPES" :key="type.id" :value="type.id">{{ tr(type.label) }}</option></select></label>
-      <label style="flex: 1">{{ tr('역할') }}<input v-model="editor.draft.role" maxlength="200" :placeholder="tr('예: 프런트엔드 개발')" /></label>
+      <label class="input-field" style="flex: 1">{{ tr('유형') }}<select v-model="editor.draft.activityType"><option v-for="type in ACTIVITY_TYPES" :key="type.id" :value="type.id">{{ tr(type.label) }}</option></select></label>
+      <label class="input-field" style="flex: 1">{{ tr('역할') }}<input v-model="editor.draft.role" maxlength="200" :placeholder="tr('예: 프런트엔드 개발')" /></label>
     </div>
     <div class="form-row">
-      <label style="flex: 1">{{ tr('날짜') }}<input v-model="editor.draft.date" type="date" required /></label>
-      <label style="flex: 1">{{ tr('끝난 날(선택)') }}<input v-model="editor.draft.endDate" type="date" :min="editor.draft.date" :aria-invalid="dateOrderOk ? undefined : 'true'" /></label>
+      <label class="input-field" style="flex: 1">{{ tr('날짜') }}<input v-model="editor.draft.date" type="date" required /></label>
+      <label class="input-field" style="flex: 1">{{ tr('끝난 날(선택)') }}<input v-model="editor.draft.endDate" type="date" :min="editor.draft.date" :aria-invalid="dateOrderOk ? undefined : 'true'" /></label>
     </div>
     <p v-if="!dateOrderOk" class="input-field-help" data-state="error" role="alert">{{ tr('끝난 날은 시작 날짜와 같거나 그 뒤여야 해요.') }}</p>
-    <label>{{ tr('연결할 경력(선택)') }}
+    <label class="input-field">{{ tr('연결할 경력(선택)') }}
       <select v-model="editor.draft.experienceId">
         <option value="">{{ tr('연결하지 않음') }}</option>
         <option v-for="exp in experiences" :key="exp.id" :value="exp.id">{{ exp.title }}{{ exp.role ? ' · ' + exp.role : '' }}</option>
       </select>
     </label>
     <p v-if="careerStore.state.loaded && !experiences.length" class="form-note">{{ tr('경력·포트폴리오 화면에서 경력 프로젝트를 추가하면 여기에서 연결할 수 있어요.') }}</p>
-    <label>{{ tr('성과 (한 줄에 하나)') }}<textarea v-model="editor.draft.achievementsText" rows="4" :placeholder="tr('예: 결제 화면 오류 문의를 줄였다')"></textarea></label>
-    <label>{{ tr('기술 (쉼표로 구분)') }}<input v-model="editor.draft.skillsText" maxlength="2000" :placeholder="tr('예: Vue 3, Spring Boot')" /></label>
-    <label>{{ tr('근거 링크 (한 줄에 하나, 최대 10개)') }}<textarea v-model="editor.draft.linksText" rows="3" placeholder="https://" :aria-invalid="badLinks.length || tooManyLinks ? 'true' : undefined" aria-describedby="activity-link-help"></textarea></label>
+    <label class="input-field">{{ tr('성과 (한 줄에 하나)') }}<textarea v-model="editor.draft.achievementsText" rows="4" :placeholder="tr('예: 결제 화면 오류 문의를 줄였다')"></textarea></label>
+    <label class="input-field">{{ tr('기술 (쉼표로 구분)') }}<input v-model="editor.draft.skillsText" maxlength="2000" :placeholder="tr('예: Vue 3, Spring Boot')" /></label>
+    <label class="input-field">{{ tr('근거 링크 (한 줄에 하나, 최대 10개)') }}<textarea v-model="editor.draft.linksText" rows="3" placeholder="https://" :aria-invalid="badLinks.length || tooManyLinks ? 'true' : undefined" aria-describedby="activity-link-help"></textarea></label>
     <p id="activity-link-help" class="input-field-help" :data-state="badLinks.length || tooManyLinks ? 'error' : undefined">{{ badLinks.length ? tr('http 또는 https로 시작하는 주소만 넣을 수 있어요: {links}', { links: badLinks.join(', ') }) : tooManyLinks ? tr('근거 링크는 10개까지 넣을 수 있어요.') : tr('PR·문서·결과물 주소를 남겨요. 서버가 이 주소를 열어 보지는 않아요.') }}</p>
-    <label>{{ tr('메모(선택)') }}<textarea v-model="editor.draft.body" rows="3"></textarea></label>
+    <label class="input-field">{{ tr('메모(선택)') }}<textarea v-model="editor.draft.body" rows="3"></textarea></label>
     <!-- 근거 원본(PR-24)은 저장한 활동에만 잇는다. 연결은 바로 저장되고 활동 저장과는 따로다 -->
     <ActivitySourcePanel v-if="editor.base?.id && typeof editor.base.id === 'string'" :activity-id="editor.base.id" :activity-date="editor.draft.date" />
     <p v-else class="form-note">{{ tr('활동을 저장한 뒤 다시 열면 일정·실제 기록·WBS 작업을 근거로 이을 수 있어요.') }}</p>
@@ -180,10 +194,10 @@ onMounted(() => {
     <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
     <SaveStatus :state="saving.state" mode="server" @retry="save" />
     <template #footer>
-      <button type="button" class="modal-secondary" @click="editor = null">{{ tr('취소') }}</button>
-      <button type="button" class="primary" :disabled="!canSave || !!conflict" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="save">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</button>
+      <TbButton variant="secondary" :disabled="locked" @click="closeEditor">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!canSave || !!conflict" :loading="locked" @click="save">{{ locked ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>

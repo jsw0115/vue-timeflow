@@ -19,7 +19,7 @@ export function createSyncedCollection({ local, client, toLocal = (row) => row, 
   const scope = effectScope(true)
   const server = scope.run(() => useRecordCollection(client, { owner, toLocal }))
   const onServer = () => Boolean(owner())
-  const pending = reactive(new Set())
+  const pending = reactive(new Map())
   const queuedFor = (id) => (offline ? offline.queue.outbox.state.items.filter((item) => item.kind === offline.kind && item.ref === String(id)) : [])
   // 보낸 변경이 있으면 서버 목록을 다시 불러와 대기 표시를 실제 기록으로 바꾼다
   if (offline) offline.queue.onOutboxSent((sent) => { if (sent.some(({ item }) => item.kind === offline.kind)) void server.load() })
@@ -46,10 +46,14 @@ export function createSyncedCollection({ local, client, toLocal = (row) => row, 
   })
   const nextId = () => local.value.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0) + 1
   const localRow = (record) => local.value.find((item) => item.id === record.id) ?? record
-  // 같은 기록에 요청이 진행 중이면 다시 보내지 않는다(완료 체크를 빠르게 두 번 누른 경우)
-  async function track(record, run) {
-    if (pending.has(record.id)) return record
-    pending.add(record.id)
+  // 같은 기록에 요청이 진행 중이면 다시 보내지 않는다. 같은 요청(완료 체크를 빠르게 두 번 누른 경우)은 조용히 넘기고,
+  // 다른 요청은 저장한 것처럼 돌려주지 않고 실패로 알린다(창의 입력이 사라지지 않게)
+  async function track(record, request, run) {
+    if (pending.has(record.id)) {
+      if (pending.get(record.id) === request) return record
+      throw Object.assign(new Error('저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'), { kind: 'busy' })
+    }
+    pending.set(record.id, request)
     try { return await run() } finally { pending.delete(record.id) }
   }
   /** 연결이 없다고 알려졌거나 요청이 연결 실패로 끝나면 변경을 대기열에 넣고, 목록에 보이는 대기 행을 돌려준다(UF-100). */
@@ -87,22 +91,25 @@ export function createSyncedCollection({ local, client, toLocal = (row) => row, 
         const change = { op: 'update', ref: record.id, baseVersion: record.version, body, preview: withoutMeta({ ...record, ...fields }) }
         // 보내지 않은 변경이 있는 기록(대기열에서 만든 기록 포함)은 순서를 지키려고 대기열 뒤에 넣는다(UF-102)
         if (blockedOffline(record)) return enqueue(change)
-        return track(record, () => sendOrQueue(() => server.update(record, body), change))
+        return track(record, JSON.stringify(body), () => sendOrQueue(() => server.update(record, body), change))
       }
       if (onServer() && blockedOffline(record)) throw offlineOnlyError()
-      if (onServer()) return track(record, () => server.update(record, toBody({ ...record, ...fields })))
+      if (onServer()) {
+        const body = toBody({ ...record, ...fields })
+        return track(record, JSON.stringify(body), () => server.update(record, body))
+      }
       return Object.assign(localRow(record), fields)
     },
     /** 서버 상태 명령(예: 완료 토글). change는 로그아웃 상태에서 로컬 기록에 줄 변경이다. */
     async command(record, action, change) {
       if (onServer() && blockedOffline(record)) throw offlineOnlyError()
-      if (onServer()) return track(record, () => server.command(record, action))
+      if (onServer()) return track(record, 'command:' + action, () => server.command(record, action))
       const row = localRow(record)
       return Object.assign(row, change(row))
     },
     async remove(record) {
       if (onServer() && blockedOffline(record)) throw offlineOnlyError()
-      if (onServer()) return track(record, () => server.remove(record))
+      if (onServer()) return track(record, 'remove', () => server.remove(record))
       local.value = local.value.filter((item) => item.id !== record.id)
     },
     /** 계정으로 옮긴 로컬 기록을 이 브라우저 목록에서 뺀다(PR-07 3단계). */

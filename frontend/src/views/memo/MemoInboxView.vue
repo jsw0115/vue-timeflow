@@ -3,7 +3,7 @@ import { tr } from '../../store/locale'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isAutomationOn } from '../../store/automations'
-import Modal from '../../components/Modal.vue'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import RichText from '../../components/RichText.vue'
@@ -60,12 +60,23 @@ const editDraft = ref({ title: '', body: '' })
 const saving = createSaveState({ fields: { title: ['title', '제목'] } })
 const removing = createSaveState()
 const conflict = ref(null)
+const locked = computed(() => saving.state.status === 'saving' || removing.state.status === 'saving')
+const pristine = ref('')
+const snapshot = () => JSON.stringify(editDraft.value)
+let editFocus = () => {}
 function openEdit(memo) {
+  editFocus = listFocus('.memo-open', '.memo-add')
   editing.value = { ...memo }
   editDraft.value = { title: memo.title, body: memo.body ?? '' }
+  pristine.value = snapshot()
   conflict.value = null
   saving.reset()
   removing.reset()
+}
+function closeEdit() {
+  if (locked.value) return
+  editing.value = null
+  editFocus()
 }
 // 카드 안의 링크·버튼(태그, 할 일로 변환)을 누른 것은 수정 창을 열지 않는다
 function onCardClick(event, memo) {
@@ -73,10 +84,11 @@ function onCardClick(event, memo) {
   openEdit(memo)
 }
 async function saveEdit() {
+  if (locked.value) return
   if (!editing.value || !editDraft.value.title.trim()) return
   conflict.value = null
   const result = await saving.run(() => memoStore.update(editing.value, { title: editDraft.value.title.trim(), body: editDraft.value.body }))
-  if (result.ok) { editing.value = null; return }
+  if (result.ok) { editing.value = null; editFocus(); return }
   if (result.error.kind === 'conflict') conflict.value = { latest: { ...(result.error.latest ?? editing.value) } }
 }
 const compareRows = computed(() => {
@@ -98,9 +110,11 @@ function useLatest() {
   conflict.value = null
   saving.reset()
   editDraft.value = { title: latest.title, body: latest.body ?? '' }
+  pristine.value = snapshot()
 }
 const removeMessage = computed(() => (removing.state.status === 'failed' || removing.state.status === 'conflict') ? (removing.state.error?.kind === 'conflict' ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : removing.state.message.replace('저장하지', '삭제하지')) : '')
 async function removeMemo() {
+  if (locked.value) return
   if (!editing.value || !(await tbConfirm({
     tone: 'destructive',
     title: tr('‘{title}’ 메모를 삭제할까요?', { title: editing.value.title }),
@@ -108,7 +122,7 @@ async function removeMemo() {
     confirmLabel: tr('메모 삭제'),
   }))) return
   const result = await removing.run(() => memoStore.remove(editing.value))
-  if (result.ok || result.error?.kind === 'notFound') editing.value = null
+  if (result.ok || result.error?.kind === 'notFound') { editing.value = null; editFocus() }
 }
 
 /* ---------- 할 일 변환 모달 ---------- */
@@ -164,7 +178,7 @@ async function convertToTasks() {
 
 <template>
   <RecordsNav />
-  <PageActions><button class="primary" @click="openEditor">{{ tr('+ 메모 작성') }}</button></PageActions>
+  <PageActions><button class="primary memo-add" @click="openEditor">{{ tr('+ 메모 작성') }}</button></PageActions>
 
   <ListFilterBar
     v-model:query="query"
@@ -193,20 +207,20 @@ async function convertToTasks() {
     <p v-if="visibleMemos.length === 0 && !listPending(memoStore)">{{ tr('조건에 맞는 메모가 없어요.') }}</p>
   </div>
 
-<Modal v-if="editing" :title="tr('메모 수정')" @close="editing = null">
-    <label>{{ tr('제목') }}<input v-model="editDraft.title" maxlength="200" /></label>
-    <label>{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="editDraft.body" :rows="6" /></label>
+<TbModal v-if="editing" :title="tr('메모 수정')" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeEdit">
+    <label class="input-field">{{ tr('제목') }}<input v-model="editDraft.title" maxlength="200" /></label>
+    <label class="input-field">{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="editDraft.body" :rows="6" /></label>
     <p v-if="saving.state.fieldMessage" class="input-field-help" data-state="error" role="alert">{{ tr(saving.state.fieldMessage) }}</p>
     <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
     <SaveStatus :state="saving.state" :mode="memoMode" @retry="saveEdit" />
     <p v-if="removeMessage" class="input-field-help" data-state="error" role="status">{{ tr(removeMessage) }}</p>
 
-    <template #footer>
-      <button type="button" class="modal-secondary memo-remove" :aria-busy="removing.state.status === 'saving' ? 'true' : undefined" @click="removeMemo">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : tr('삭제하기') }}</button>
-      <button type="button" class="modal-secondary" @click="editing = null">{{ tr('취소') }}</button>
-      <button class="primary" :disabled="!editDraft.title.trim() || !!conflict" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="saveEdit">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('메모 저장') }}</button>
-    </template>
-  </Modal>
+  <template #footer>
+    <TbButton variant="destructive" class="memo-remove" :disabled="locked" :loading="removing.state.status === 'saving'" @click="removeMemo">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : tr('삭제하기') }}</TbButton>
+    <TbButton variant="secondary" :disabled="locked" @click="closeEdit">{{ tr('취소') }}</TbButton>
+    <TbButton variant="primary" :disabled="!editDraft.title.trim() || !!conflict || locked" :loading="saving.state.status === 'saving'" @click="saveEdit">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('메모 저장') }}</TbButton>
+  </template>
+</TbModal>
 
 <TbModal v-if="showConvert" :title="tr('할 일로 변환')" :dirty="!converting && candidates.map((c) => c.checked).join() !== convertPristine" @close="closeConvert">
     <p class="form-note" style="margin: 0 0 10px">{{ tr('메모에서 실행 가능한 문장을 뽑았어요. 필요한 항목만 골라 할 일로 옮기세요.') }}</p>
@@ -231,5 +245,5 @@ async function convertToTasks() {
 <style scoped>
 /* 메모 제목은 글자 그대로 보이는 버튼이다. 누르면 수정 창이 열린다(IMP-019) */
 .memo-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.memo-remove { margin-right: auto; color: var(--color-status-danger); }
+.memo-remove { margin-right: auto; }
 </style>

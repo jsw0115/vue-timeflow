@@ -19,7 +19,7 @@ const BATCH = [
   ['views/money/MoneyLogView.vue', 0, 'showIntegration'],
   ['views/settings/SettingsProfileView.vue', 0, 'showPassword'],
   ['views/share/SharedFilesView.vue', 0, 'showBulk'],
-  ['views/work/CareerDocsView.vue', 2, 'generating'],
+  ['views/work/CareerDocsView.vue', 0, 'generating'],
 ]
 const block = (file, open) => read(file).match(new RegExp(`<TbModal v-if="${open}"[\\s\\S]*?</TbModal>`))?.[0] ?? ''
 

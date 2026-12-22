@@ -93,7 +93,9 @@ export function createBundleEditor({ store, items, ready, owner }) {
   }, { flush: 'sync' })
   function open(bundle = null) {
     if (!ready() || busy.value || (bundle && store.isPending(bundle))) return
-    editor.value = { base: bundle ? { ...bundle } : null, draft: bundleDraft(bundle, items()), saving: createSaveState(), conflict: null }
+    const draft = bundleDraft(bundle, items())
+    // pristine은 작성 중 닫기의 기준이다. 저장에 실패한 입력을 다시 열어도 작성 중으로 남는다
+    editor.value = { base: bundle ? { ...bundle } : null, draft, pristine: JSON.stringify(draft), saving: createSaveState(), conflict: null }
   }
   function close() { editor.value = null }
   function reopen() {

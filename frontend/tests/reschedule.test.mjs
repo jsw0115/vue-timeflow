@@ -46,7 +46,7 @@ test('화면: 일정은 옮기지 않는다고 밝히고, 고른 것만 옮기�
   const dialog = read('src/components/RescheduleDialog.vue')
   assert.match(dialog, /일정은 다른 사람과의 약속일 수 있어 옮기지 않아요/)
   assert.match(dialog, /tr\('고른 \{n\}개 옮기기', \{ n: chosen\.size \}\)/)
-  assert.match(dialog, /@click="undo">\{\{ tr\('되돌리기'\) \}\}<\/button>/)
+  assert.match(dialog, /@click="undo">\{\{ tr\('되돌리기'\) \}\}<\/TbButton>/)
   assert.match(dialog, /다른 곳에서 먼저 바뀌어 옮기지 않은 항목이 있어요/)
   const planner = read('src/views/planner/PlannerDailyView.vue')
   // 계획 블록 그리기는 오늘 화면과 함께 쓰는 DayTimeline으로 옮겼다(T6). 모양 클래스·보이는 글자 "블록"·읽히는 "계획 블록:"을 그 파일에서 본다
