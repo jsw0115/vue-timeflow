@@ -25,6 +25,11 @@ export function writeLocalJson(key, value, shown) {
   if (session.userId || JSON.stringify(value) === JSON.stringify(shown)) return
   try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* 저장할 수 없는 환경이면 이 창에서만 유지 */ }
 }
+/** 지금 값을 계정에 올린 뒤 지우는 함수를 준다. 그 사이 로그아웃해 새로 고른 값은 지우지 않는다. */
+export function clearAfterUpload(...keys) {
+  const before = keys.map(readLocal)
+  return () => removeLocal(...keys.filter((key, index) => readLocal(key) === before[index]))
+}
 export function removeLocal(...keys) {
   try { for (const key of keys) localStorage.removeItem(key) } catch { /* 무시 */ }
 }

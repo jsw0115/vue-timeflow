@@ -326,3 +326,108 @@ test('계정 값을 기다리는 동안에는 유형을 고르지 않았다고 �
   assert.match(read('home/HomeView.vue'), /v-if="!personaStart\.loading && !personaStart\.persona && !personaStart\.hintDismissed"/)
   assert.match(read('settings/SettingsEnvView.vue'), /personaStart\.loading \? tr\('계정 설정을 불러오는 중이에요\.'\)/)
 })
+
+/* ---------------- 리뷰에서 재현한 것 ---------------- */
+test('목표 올리기가 실패했어도 그 뒤 그 계정에 저장되면 다음 계정에 올리지 않는다', async () => {
+  for (const again of [(app) => app.chooseCareerGoal('employee'), (app) => app.applyPersona('job-seeker')]) {
+    disk.clear(); rows.clear(); sent.length = 0
+    const app = await openApp()
+    await app.applyPersona('job-seeker'); await settle()
+    broken = (who, method) => (method === 'POST' ? 500 : 0)
+    await app.login('a')
+    broken = null
+    assert.equal(await again(app), true)
+    assert.ok(rows.get('a' + CAREER), '화면의 목표가 같아도 계정에 없으면 저장한다')
+    assert.ok(!disk.has(LOCAL[4]))
+    await app.logout(); await app.login('b')
+    assert.equal(rows.get('b' + CAREER), undefined)
+    await app.logout()
+  }
+})
+test('열어 둔 목표 바꾸기는 계정이 바뀌면 닫히고 앞 계정의 목표를 비운다', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  const { vm, close } = await attach('/src/views/career/CareerDashboardView.vue')
+  vm.choosing = true; vm.draftGoal = 'job-seeker'
+  await app.logout()
+  assert.equal(vm.choosing, false)
+  assert.equal(vm.draftGoal, vm.goal.id)
+  close()
+})
+test('계정 값을 불러오는 중에 고른 목표와 유형은 늦게 온 응답에 덮이지 않는다', async () => {
+  for (const local of [true, false]) {
+    disk.clear(); rows.clear(); sent.length = 0
+    const app = await openApp()
+    if (local) await app.chooseCareerGoal('job-seeker')
+    const open = hold((who, method) => who === 'a' && method === 'GET')
+    app.enter('a')
+    const chosen = app.chooseCareerGoal('employee'); await settle()
+    assert.equal(app.careerGoal.status, 'saving')
+    open()
+    assert.equal(await chosen, true); await settle()
+    assert.deepEqual([rows.get('a' + CAREER).value.goal, app.careerGoal.goal, app.careerGoal.status, disk.has(LOCAL[4])], ['employee', 'employee', 'saved', false])
+  }
+  rows.clear(); giveA()
+  const app = await openApp()
+  const open = hold((who, method) => who === 'a' && method === 'GET')
+  app.enter('a')
+  const applied = app.applyPersona('employee'); await settle()
+  open()
+  assert.equal(await applied, true); await settle()
+  assert.equal(app.personaStart.message, '사용자 유형을 적용하고 계정에 저장했어요.')
+  assert.equal(rows.get('a' + START).value.persona, 'employee')
+  assert.equal(app.screen().persona, 'employee')
+  assert.ok(app.screen().menu.includes('/money'), '계정의 내 메뉴를 받은 뒤에 합친다')
+})
+test('늦게 온 A의 목표 응답은 B에게 저장되거나 보이지 않는다', async () => {
+  for (const method of ['GET', 'POST']) {
+    disk.clear(); rows.clear(); sent.length = 0
+    const app = await openApp()
+    await app.chooseCareerGoal('job-seeker')
+    const open = hold((who, at, path) => who === 'a' && at === method && path === CAREER)
+    app.enter('a'); await settle()
+    rows.set('b' + CAREER, { value: { goal: 'employee' }, version: 1 })
+    await app.login('b')
+    open(); await settle()
+    assert.deepEqual([sentBy('b'), app.careerGoal.goal, app.careerGoal.status], [[], 'employee', 'idle'], method)
+  }
+})
+test('올리는 중에 로그아웃해 새로 고른 값은 앞 계정의 늦은 저장 성공이 지우지 않는다', async () => {
+  const app = await openApp()
+  app.toggleMenuFavorite('/money'); await settle()
+  const open = hold((who, method) => who === 'a' && method === 'POST')
+  await app.login('a'); await app.logout()
+  app.toggleMenuFavorite('/diary'); await settle()
+  open(); await settle()
+  assert.deepEqual(JSON.parse(disk.get(LOCAL[2])), ['/money', '/diary'])
+})
+test('모든 메뉴 항상 펼치기만 골라도 빈 계정에 올린다', async () => {
+  const app = await openApp()
+  app.setExpandAll(true); await settle()
+  await app.login('b')
+  assert.equal(rows.get('b' + START).value.expandAll, true)
+})
+test('저장하지 못한 까닭을 사실대로 알리고, 내 메뉴·위젯 설정에도 보인다', async () => {
+  let app = await openApp()
+  app.toggleMenuFavorite('/money'); await settle()
+  broken = (who, method) => (method === 'POST' ? 500 : 0)
+  await app.login('b')
+  assert.equal(app.personaStart.syncError, '계정에 저장하지 못했어요. 로그아웃 상태에서 고른 값은 이 브라우저에 남아 있고 새로 고치면 다시 올려요.')
+  broken = null
+  app.toggleMenuFavorite('/diary'); await sleep(850); await settle()
+  assert.deepEqual([app.personaStart.syncError, app.personaStart.message], ['', ''], '저장되면 지운다')
+  await app.logout()
+  broken = () => 500
+  app = await openApp({ as: 'c' })
+  assert.equal(app.personaStart.syncError, '계정의 메뉴 설정을 불러오지 못했어요. 지금 바꾸는 값은 계정에 저장되지 않으니 화면을 새로 고쳐 주세요.')
+  const { createSSRApp, h } = await import('vue')
+  const { renderToString } = await import('vue/server-renderer')
+  for (const file of ['SettingsMenuView', 'SettingsWidgetsView']) {
+    const component = (await vite.ssrLoadModule(`/src/views/settings/${file}.vue`)).default
+    const html = await renderToString(createSSRApp({ render: () => h(component) }))
+    assert.ok(html.includes(app.personaStart.syncError), file)
+    assert.ok(!html.includes('로그인한 계정에 저장돼요'), file)
+  }
+  const { EN } = await import('../src/features/i18n/dictionary.mjs')
+  for (const text of [app.personaStart.syncError, '계정에 저장하지 못했어요. 로그아웃 상태에서 고른 값은 이 브라우저에 남아 있고 새로 고치면 다시 올려요.']) assert.ok(EN[text], text)
+})

@@ -24,6 +24,8 @@ const goalPicked = computed(() => Boolean(careerGoal.goal))
 const choosing = ref(false)
 const draftGoal = ref(goal.value.id)
 watch(goal, (value) => { if (!choosing.value) draftGoal.value = value.id })
+// 계정이 바뀌면 앞 계정의 목표가 든 고르기를 닫는다(IMP-042)
+watch(() => session.userId, () => { choosing.value = false; draftGoal.value = goal.value.id })
 async function saveGoal() {
   if (await chooseCareerGoal(draftGoal.value)) choosing.value = false
 }
