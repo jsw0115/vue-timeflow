@@ -113,7 +113,7 @@ test('계정 값은 믿지 않고 정리하며, 저장은 읽어서 합친 뒤 v
   await account.saveLayout([{ id: 'events', size: 'md', visible: true, title: 'x' }])
   assert.deepEqual(sent.at(-1), { path: DASHBOARD_PATH, body: { value: { layout: [{ id: 'events', size: 'md', visible: true }] } } })
   assert.match(startErrorText({ status: 409 }), /다른 기기/)
-  assert.match(startErrorText(new Error('x')), /이 브라우저에는 바뀐 값이 남아 있어요/)
+  assert.match(startErrorText(new Error('x')), /바뀐 값은 지금 화면에만 있고 새로 고치면 사라져요/)
 })
 
 test('온보딩·환경설정은 같은 유형 고르기를 쓰고, 사이드바 모든 메뉴 버튼은 펼침 상태를 알리며 숨긴 화면과 준비 중 배지는 넣지 않는다', () => {

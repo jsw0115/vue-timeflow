@@ -12,7 +12,7 @@ import {
   pipelineCounts, recentActivities, resumeProgress, shortDate, timebarDays, upcomingDates, weekdayLabel,
 } from '../../features/career/careerModel.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
-import { localeState } from '../../store/locale'
+import { localeState, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { activityTypeText, careerText, dueText, goalText, resumeFieldText, statusText, upcomingText } from '../../features/i18n/careerMessages.mjs'
 
@@ -98,7 +98,7 @@ const sections = computed(() => goal.value.sections)
       </label>
     </fieldset>
     <div class="goal-actions">
-      <p class="input-field-help" role="status" :data-state="careerGoal.status === 'failed' ? 'error' : undefined">{{ careerGoal.status === 'saving' ? t('saving') : careerGoal.message || (signedIn ? t('savesToAccount') : t('savesToBrowser')) }}</p>
+      <p class="input-field-help" role="status" :data-state="careerGoal.status === 'failed' ? 'error' : undefined">{{ careerGoal.status === 'saving' ? t('saving') : careerGoal.message ? tr(careerGoal.message) : (signedIn ? t('savesToAccount') : t('savesToBrowser')) }}</p>
       <button type="button" class="primary" :disabled="careerGoal.status === 'saving'" :aria-busy="careerGoal.status === 'saving' ? 'true' : undefined" @click="saveGoal">{{ careerGoal.status === 'saving' ? t('savingShort') : t('useGoal') }}</button>
     </div>
   </section>

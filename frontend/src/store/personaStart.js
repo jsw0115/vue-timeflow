@@ -1,45 +1,54 @@
-// 사용자 유형별 첫 화면(설계 18, DEC-53~57): 유형을 적용·되돌리고, 유형·내 메뉴·홈 위젯 배치를 계정과 맞춘다. 로그아웃이면 이 브라우저에 둔다.
+// 사용자 유형별 첫 화면(설계 18, DEC-53~57): 유형을 적용·되돌리고, 유형·내 메뉴·홈 위젯 배치를 계정과 맞춘다. 로그아웃 상태에서 고른 값만 이 브라우저에 둔다(store/startLocal, DEC-101·DEC-102).
 import { nextTick, reactive, watch } from 'vue'
 import { session } from '../features/auth/session.js'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { MAX_FAVORITES } from '../features/nav/favorites.mjs'
 import { cleanPersona, composeMenus, personaLayout, personaOf } from '../features/start/personas.mjs'
 import { cleanStart, createStartAccount, startErrorText } from '../features/start/startAccount.mjs'
-import { cleanMenuPaths, keepableMenus, navFavorites } from './navFavorites.js'
-import { WIDGET_CATALOG, dashboardState, readLayout, templateFor, writeLayout } from './dashboard.js'
+import { cleanMenuPaths, keepableMenus, localMenus, navFavorites } from './navFavorites.js'
+import { WIDGET_CATALOG, dashboardState, isTemplateDefault, localLayout, readLayout, templateFor, writeLayout } from './dashboard.js'
 import { careerGoal, chooseCareerGoal } from './careerGoal.js'
+import { LOCAL_KEYS, readLocalJson, removeLocal, writeLocalJson } from './startLocal.js'
 
-const KEY = 'timeflow.start.v2'
-const UNDO_KEY = 'timeflow.start.undo.v2'
 const HINT_KEY = 'timeflow.start.hintDismissed'
 /** 2단계 시작 구성(분류 → 목표)을 쓰던 때의 키. 유형 하나로 바뀌어 이어 쓰지 않는다 */
 const LEGACY_KEYS = ['timeflow.start.category', 'timeflow.start.undo']
 
-const readJson = (key) => { try { return JSON.parse(localStorage.getItem(key) ?? 'null') } catch { return null } }
-const writeJson = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* 저장할 수 없는 환경이면 이 창에서만 유지 */ } }
 try { for (const key of LEGACY_KEYS) localStorage.removeItem(key) } catch { /* 무시 */ }
+function hintClosed() { try { return localStorage.getItem(HINT_KEY) === 'true' } catch { return false } }
+/** 로그아웃 상태에서 고른 유형과 펼치기. */
+function localStart() {
+  const { persona, expandAll } = cleanStart(readLocalJson(LOCAL_KEYS.start))
+  return { persona, expandAll }
+}
 
-const local = cleanStart(readJson(KEY))
 /**
  * persona가 null이면 유형을 아직 고르지 않았다는 뜻이다. 사이드바는 예전처럼 모든 묶음을 보이고 홈에 고르기 안내를 둔다.
- * expandAll은 '모든 메뉴 항상 펼치기'다. undo는 마지막 적용 직전 구성(한 번 되돌리기)이다.
+ * expandAll은 '모든 메뉴 항상 펼치기'다. undo는 마지막 적용 직전 구성(한 번 되돌리기)이고, 로그인 중에는 이 창에만 둔다.
+ * loading은 계정 값을 기다리는 동안 참이다. 아직 모르는 유형을 '고르지 않았다'고 보이지 않게 한다.
  */
 export const personaStart = reactive({
-  persona: local.persona,
-  expandAll: local.expandAll,
+  persona: null,
+  expandAll: false,
   status: 'idle',
   message: '',
   dropped: [],
-  undo: readJson(UNDO_KEY),
-  hintDismissed: readJson(HINT_KEY) === true,
+  undo: null,
+  loading: false,
+  hintDismissed: hintClosed(),
 })
-watch(() => [personaStart.persona, personaStart.expandAll], ([persona, expandAll]) => writeJson(KEY, { persona, expandAll }))
+watch(() => ({ persona: personaStart.persona, expandAll: personaStart.expandAll }), (value) => writeLocalJson(LOCAL_KEYS.start, value, localStart()))
 
-const account = createStartAccount({ request: apiRequest })
+// 계정이 바뀔 때마다 올린다. 앞 계정이 시작한 불러오기·저장·적용은 이 값이 달라진 것을 보고 멈춘다
+let generation = 0
+const account = createStartAccount({ request: apiRequest, owner: () => generation })
 // 숨긴 화면을 고정해 둔 값도 남긴다(한도 초과로 빠졌다고 알리지 않는다). 유형 메뉴에는 숨긴 화면이 없다
 const validMenus = () => keepableMenus().map((item) => item.path)
-let applying = false
-let loadedFor = null
+// 화면 값을 코드가 바꾸는 중이면 0보다 크다(자동 저장하지 않는다)
+let applying = 0
+let loaded = false
+// 로그아웃 상태에서 고른 값을 이 계정에 올려야 하는가. 저장이 되면 브라우저에서 지워 다음 계정에 다시 올리지 않는다
+let moving = { start: false, layout: false }
 
 /** 메뉴 목록은 App.vue가 initNavFavorites로 넘긴다. 그 전에는 경로를 검사할 수 없어 기다린다. */
 function menusReady() {
@@ -52,21 +61,32 @@ function withCatalog(layout) {
   return [...known, ...templateFor().filter((d) => !known.some((w) => w.id === d.id))]
 }
 
+/** 화면 값을 바꾸고, 그 변경을 감시하는 쪽이 다 볼 때까지 자동 저장을 막는다. */
+async function quietly(change) {
+  applying++
+  try { change(); await nextTick() } finally { applying-- }
+}
+
 async function saveStartNow() {
+  const move = moving
   await account.saveStart({ persona: personaStart.persona, menu: navFavorites.paths, expandAll: personaStart.expandAll })
+  if (move.start) { move.start = false; removeLocal(LOCAL_KEYS.start, LOCAL_KEYS.menu, LOCAL_KEYS.undo) }
 }
 async function saveLayoutNow() {
+  const move = moving
   await account.saveLayout(readLayout())
+  if (move.layout) { move.layout = false; removeLocal(LOCAL_KEYS.layout) }
 }
-function canSync() { return Boolean(session.userId) && loadedFor === session.userId && !applying }
+function canSync() { return Boolean(session.userId) && loaded && !applying }
 function debounce(task) {
   let timer
   return () => {
     if (!canSync()) return
     clearTimeout(timer)
+    const asked = generation
     timer = setTimeout(async () => {
-      if (!canSync()) return
-      try { await task() } catch (error) { personaStart.message = startErrorText(error) }
+      if (asked !== generation || !canSync()) return
+      try { await task() } catch (error) { if (asked === generation) personaStart.message = startErrorText(error) }
     }, 800)
   }
 }
@@ -75,31 +95,51 @@ const queueLayout = debounce(saveLayoutNow)
 watch(() => [[...navFavorites.paths], personaStart.persona, personaStart.expandAll], () => queueStart())
 watch(() => dashboardState.layout, () => queueLayout(), { deep: true })
 
-/** 로그인하면 계정 값을 쓴다. 계정에 값이 없고 이 브라우저에 있으면 한 번 올려 보낸다(설계 18 5절). */
+/** 앞 계정의 값을 모두 비우고 로그아웃 상태에서 고른 값(없으면 기본값)을 보인다. */
+function showLocal(signedIn) {
+  Object.assign(personaStart, localStart(), { status: 'idle', message: '', dropped: [], undo: signedIn ? null : readLocalJson(LOCAL_KEYS.undo), loading: signedIn })
+  // 메뉴 목록을 받기 전이면 initNavFavorites가 읽는다
+  if (navFavorites.ready) navFavorites.paths = localMenus()
+  writeLayout(localLayout())
+}
+
+/** 로그인하면 계정 값을 쓴다. 계정에 값이 없고 로그아웃 상태에서 고른 값이 있으면 한 번 올리고 브라우저에서 비운다(설계 18 5절, DEC-101). */
 watch(() => session.userId, async (id) => {
-  loadedFor = null
+  const asked = ++generation
+  loaded = false
+  moving = { start: false, layout: false }
+  showLocal(Boolean(id))
   if (!id) return
-  try {
-    const saved = await account.load()
-    if (session.userId !== id) return
-    await menusReady()
-    applying = true
+  let saved
+  try { saved = await account.load() } catch {
+    if (asked === generation) Object.assign(personaStart, { loading: false, message: '계정의 메뉴 설정을 불러오지 못했어요. 화면을 새로 고치면 다시 불러와요.' })
+    return
+  }
+  await menusReady()
+  if (asked !== generation) return
+  await quietly(() => {
     if (saved.start) {
       personaStart.persona = saved.start.persona
       personaStart.expandAll = saved.start.expandAll
-      if (saved.start.menu) navFavorites.paths = cleanMenuPaths(saved.start.menu)
+      navFavorites.paths = cleanMenuPaths(saved.start.menu ?? [])
     }
     if (saved.layout) writeLayout(withCatalog(saved.layout))
-    await nextTick()
-    applying = false
-    loadedFor = id
-    if (!saved.start && (personaStart.persona || navFavorites.paths.length)) await saveStartNow()
-    if (!saved.layout && personaStart.persona) await saveLayoutNow()
-  } catch {
-    applying = false
-    if (session.userId === id) personaStart.message = '계정의 메뉴 설정을 불러오지 못했어요. 이 브라우저 값을 보여 드려요.'
+  })
+  if (asked !== generation) return
+  loaded = true
+  personaStart.loading = false
+  // 화면은 위에서 로그아웃 상태의 값으로 되돌렸으므로 앞 계정의 값이 섞이지 않는다
+  moving = {
+    start: !saved.start && Boolean(personaStart.persona || personaStart.expandAll || navFavorites.paths.length),
+    layout: !saved.layout && !isTemplateDefault(),
   }
-}, { immediate: true })
+  try {
+    if (moving.start) await saveStartNow()
+    if (asked === generation && moving.layout) await saveLayoutNow()
+  } catch (error) {
+    if (asked === generation) personaStart.message = startErrorText(error)
+  }
+}, { immediate: true, flush: 'sync' })
 
 /** 지금 구성(되돌리기 기록용). */
 function snapshot() {
@@ -107,13 +147,14 @@ function snapshot() {
 }
 /** 기록해 둔 구성으로 화면 값을 돌린다(자동 저장은 하지 않는다). 커리어 목표는 다를 때만 다시 저장하고 성공 여부를 돌려준다. */
 async function restore(snap) {
-  applying = true
-  personaStart.persona = cleanPersona(snap.persona)
-  personaStart.expandAll = snap.expandAll === true
-  navFavorites.paths = cleanMenuPaths(snap.favorites)
-  if (Array.isArray(snap.layout) && snap.layout.length) writeLayout(withCatalog(snap.layout))
-  await nextTick()
-  applying = false
+  const asked = generation
+  await quietly(() => {
+    personaStart.persona = cleanPersona(snap.persona)
+    personaStart.expandAll = snap.expandAll === true
+    navFavorites.paths = cleanMenuPaths(snap.favorites)
+    if (Array.isArray(snap.layout) && snap.layout.length) writeLayout(withCatalog(snap.layout))
+  })
+  if (asked !== generation) return false
   return !(snap.goal && snap.goal !== careerGoal.goal && !(await chooseCareerGoal(snap.goal)))
 }
 
@@ -128,44 +169,50 @@ export function planPersona(id) {
 /**
  * 유형을 적용한다. 커리어 목표가 있는 유형은 목표를 먼저 저장하고, 저장이 실패하면 아무것도 바꾸지 않는다.
  * 내 메뉴는 공통 → 유형 → 지금 내 메뉴 순서로 한도까지 두고, 홈은 유형 위젯만 켠다. 적용 직전 구성은 한 번 되돌릴 수 있다.
- * 로그인 상태에서 계정 저장이 실패하면 화면을 적용 전 구성으로 돌리고 알린다(설계 18 6절 4번).
+ * 로그인 상태에서 계정 저장이 실패하면 화면을 적용 전 구성으로 돌리고 알린다(설계 18 6절 4번). 그 사이 계정이 바뀌면 아무것도 되돌리거나 알리지 않는다.
  */
 export async function applyPersona(id) {
   const plan = planPersona(id)
   if (!plan || personaStart.status === 'saving') return false
+  const asked = generation
   const before = snapshot()
   const previousUndo = personaStart.undo
   personaStart.status = 'saving'; personaStart.message = ''
   if (plan.persona.goal && careerGoal.goal !== plan.persona.goal && !(await chooseCareerGoal(plan.persona.goal))) {
-    Object.assign(personaStart, { status: 'failed', message: careerGoal.message })
+    if (asked === generation) Object.assign(personaStart, { status: 'failed', message: careerGoal.message })
     return false
   }
-  applying = true
-  navFavorites.paths = plan.menus
-  writeLayout(personaLayout(readLayout(), plan.widgets))
-  personaStart.persona = id
-  await nextTick()
-  applying = false
-  if (session.userId && loadedFor === session.userId) {
+  if (asked !== generation) return false
+  await quietly(() => {
+    navFavorites.paths = plan.menus
+    writeLayout(personaLayout(readLayout(), plan.widgets))
+    personaStart.persona = id
+  })
+  if (asked !== generation) return false
+  if (session.userId && loaded) {
     let startSaved = false
     try {
       await saveStartNow(); startSaved = true
-      await saveLayoutNow()
+      if (asked === generation) await saveLayoutNow()
     } catch (error) {
+      if (asked !== generation) return false
       await restore(before)
+      if (asked !== generation) return false
       personaStart.undo = previousUndo
       // 유형·내 메뉴만 먼저 저장됐으면 계정도 적용 전 값으로 돌려 둔다(실패해도 화면은 이미 돌렸다)
       if (startSaved) { try { await saveStartNow() } catch { /* 다음 자동 저장 때 다시 보낸다 */ } }
+      if (asked !== generation) return false
       Object.assign(personaStart, { status: 'failed', message: ['사용자 유형을 계정에 저장하지 못해 이전 구성으로 돌렸어요.', error?.status === 409 ? '다른 기기에서 설정이 바뀌었어요. 화면을 새로 고친 뒤 다시 해 주세요.' : '잠시 뒤 다시 해 주세요.'].join(' ') })
       return false
     }
   }
+  if (asked !== generation) return false
   const undo = { ...before, at: new Date().toISOString() }
-  personaStart.undo = undo; writeJson(UNDO_KEY, undo)
+  personaStart.undo = undo; writeLocalJson(LOCAL_KEYS.undo, undo)
   personaStart.dropped = plan.dropped
   const message = !session.userId ? '사용자 유형을 적용했어요. 로그아웃 상태라 이 브라우저에 저장했어요.'
-    : loadedFor === session.userId ? '사용자 유형을 적용하고 계정에 저장했어요.'
-      : '사용자 유형을 적용했어요. 계정 설정을 아직 불러오지 못해 이 브라우저에만 저장했어요.'
+    : loaded ? '사용자 유형을 적용하고 계정에 저장했어요.'
+      : '사용자 유형을 적용했어요. 계정 설정을 불러오지 못한 상태라 지금 화면에만 있고 새로 고치면 사라져요.'
   Object.assign(personaStart, { status: 'saved', message })
   return true
 }
@@ -174,9 +221,11 @@ export async function applyPersona(id) {
 export async function undoPersona() {
   const undo = personaStart.undo
   if (!undo || personaStart.status === 'saving') return false
+  const asked = generation
   const note = (await restore(undo)) ? '' : ' 커리어 목표는 되돌리지 못했어요.'
+  if (asked !== generation) return false
   personaStart.undo = null
-  try { localStorage.removeItem(UNDO_KEY) } catch { /* 무시 */ }
+  if (!session.userId) removeLocal(LOCAL_KEYS.undo)
   personaStart.dropped = []
   queueStart(); queueLayout()
   Object.assign(personaStart, { status: 'saved', message: '이전 구성으로 되돌렸어요.' + note })
@@ -190,4 +239,4 @@ export function clearPersona() {
 }
 
 export function setExpandAll(value) { personaStart.expandAll = value === true }
-export function dismissPersonaHint() { personaStart.hintDismissed = true; writeJson(HINT_KEY, true) }
+export function dismissPersonaHint() { personaStart.hintDismissed = true; try { localStorage.setItem(HINT_KEY, 'true') } catch { /* 이 창에서만 닫는다 */ } }

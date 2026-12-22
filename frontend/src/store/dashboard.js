@@ -1,6 +1,6 @@
 import { reactive, watch } from 'vue'
+import { LOCAL_KEYS, readLocalJson, writeLocalJson } from './startLocal.js'
 
-const STORAGE_KEY = 'timeflow.dashboard.v3'
 /** 하루 모드(J·P·B)별로 저장하던 예전 키. 이어 쓰지 않고 기본 배치로 시작한다(설계 12 DEC-01) */
 const LEGACY_KEYS = ['timeflow.dashboard.v2.J', 'timeflow.dashboard.v2.P', 'timeflow.dashboard.v2.B']
 const SIZE_ORDER = ['sm', 'md', 'lg']
@@ -19,7 +19,7 @@ export const WIDGET_CATALOG = {
 }
 
 /**
- * 홈 위젯 기본 배치. 예전 '균형(B)' 모드의 값이다(DEC-01). 사용자가 바꾸면 이 브라우저에 저장한다.
+ * 홈 위젯 기본 배치. 예전 '균형(B)' 모드의 값이다(DEC-01). 로그아웃 상태에서 바꾸면 이 브라우저에, 로그인하면 계정에 저장한다(store/personaStart).
  */
 export const DEFAULT_LAYOUT = [
     { id: 'events', size: 'lg', visible: true },
@@ -38,8 +38,7 @@ export function templateFor() {
 function loadLayout() {
   try {
     for (const key of LEGACY_KEYS) localStorage.removeItem(key)
-    const raw = localStorage.getItem(STORAGE_KEY)
-    const parsed = raw ? JSON.parse(raw) : null
+    const parsed = readLocalJson(LOCAL_KEYS.layout)
     if (!Array.isArray(parsed)) return null
     // 카탈로그에 없는(구버전) 위젯 id는 걸러내고, 새로 추가된 위젯은 기본 배치 값으로 보충한다
     const known = parsed.filter((w) => WIDGET_CATALOG[w.id])
@@ -51,20 +50,15 @@ function loadLayout() {
   }
 }
 
+/** 로그아웃 상태에서 고른 배치. 없으면 기본 배치다. */
+export const localLayout = () => loadLayout() ?? templateFor()
+
 export const dashboardState = reactive({
-  layout: loadLayout() ?? templateFor(),
+  layout: localLayout(),
   editing: false,
 })
 
-function persist() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(dashboardState.layout))
-  } catch {
-    // localStorage를 쓸 수 없는 환경 — 세션 내 상태만 유지
-  }
-}
-
-watch(() => dashboardState.layout, persist, { deep: true })
+watch(() => dashboardState.layout, (layout) => writeLocalJson(LOCAL_KEYS.layout, layout, localLayout()), { deep: true })
 
 export function resetLayout() {
   dashboardState.layout = templateFor()

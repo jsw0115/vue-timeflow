@@ -1,5 +1,6 @@
 // 커리어 목표를 계정 환경설정의 career 구역에 읽고 저장한다. 로그아웃이면 이 브라우저에만 둔다(docs/design 03 §5).
 import { CAREER_GOALS } from './careerModel.mjs'
+import { readForSave } from '../start/startAccount.mjs'
 
 export const GOAL_PATH = '/api/settings/career'
 export const GOAL_STORAGE_KEY = 'timeflow.career.goal'
@@ -12,7 +13,7 @@ export const cleanGoal = (value) => (KNOWN.has(value) ? value : null)
  * request는 apiRequest처럼 성공 응답의 data를 돌려주고 실패하면 status를 담아 던진다.
  * 저장은 career 구역의 다른 값을 지우지 않도록 읽어서 합친 뒤 version과 함께 보낸다. 처음 저장이면 version을 보내지 않는다.
  */
-export function createCareerGoalAccount({ request }) {
+export function createCareerGoalAccount({ request, owner = () => null }) {
   return {
     async load() {
       const row = await request(GOAL_PATH)
@@ -21,7 +22,7 @@ export function createCareerGoalAccount({ request }) {
     async save(goal) {
       const clean = cleanGoal(goal)
       if (!clean) throw new Error('알 수 없는 커리어 목표예요.')
-      const row = await request(GOAL_PATH)
+      const row = await readForSave(request, GOAL_PATH, owner)
       const value = { ...(row?.value && typeof row.value === 'object' && !Array.isArray(row.value) ? row.value : {}), goal: clean }
       const body = row?.version ? { value, version: row.version } : { value }
       const saved = await request(GOAL_PATH, { method: 'POST', body: JSON.stringify(body) })

@@ -1,10 +1,10 @@
-// 사이드바 즐겨찾기 상태. 이 브라우저에만 저장한다(PR-19 UF-131). 계정 서버 저장은 아니다.
+// 사이드바 내 메뉴 상태(PR-19 UF-131). 로그아웃 상태에서 고른 값만 이 브라우저에 두고, 계정과 맞추는 일은 store/personaStart가 한다.
 // router를 직접 불러오지 않는다(설정 검색 → 설정 화면 → 이 파일 경로로 router가 끌려오면 순환·Node 렌더 실패가 생긴다).
 // 메뉴 목록은 App.vue가 initNavFavorites(navGroups)로 넘긴다. 더보기 화면도 router 대신 menuGroups()로 읽는다.
 import { reactive, watch } from 'vue'
 import { LEGACY_PATHS, MAX_FAVORITES, NOT_PINNABLE, cleanFavorites, moveFavorite, pinnableItems, toggleFavorite } from '../features/nav/favorites.mjs'
+import { LOCAL_KEYS, readLocalJson, writeLocalJson } from './startLocal.js'
 
-const KEY = 'timeflow.nav.favorites'
 // /events/dday는 메뉴에서 빠졌지만 화면은 남았다. 고정해 둔 사용자는 그 화면으로 가는 링크가 있는 /dday로 옮긴다
 const ALIASES = { ...LEGACY_PATHS, '/events/dday': '/dday' }
 let groupsGiven = []
@@ -23,22 +23,19 @@ export const navGroupLabels = () => pinnable.map((item) => item.group).filter((l
 
 export const navFavorites = reactive({ paths: [], ready: false })
 
+/** 로그아웃 상태에서 고른 내 메뉴. */
+export const localMenus = () => cleanMenuPaths(readLocalJson(LOCAL_KEYS.menu) ?? [])
+
 export function initNavFavorites(groups) {
   if (navFavorites.ready || !groups) return
   groupsGiven = groups
   pinnable = pinnableItems(groups)
   keepable = groups.flatMap((group) => group.items.filter((item) => !NOT_PINNABLE.includes(item.path)).map((item) => ({ ...item, group: group.label })))
-  let raw = []
-  try { raw = JSON.parse(localStorage.getItem(KEY) ?? '[]') } catch { raw = [] }
-  navFavorites.paths = cleanMenuPaths(raw)
+  navFavorites.paths = localMenus()
   // 처음 다듬은 값은 watch가 보지 못하므로 바뀌었으면 여기서 같은 키에 다시 쓴다
-  if (JSON.stringify(navFavorites.paths) !== JSON.stringify(raw)) {
-    try { localStorage.setItem(KEY, JSON.stringify(navFavorites.paths)) } catch { /* 저장할 수 없는 환경이면 이 창에서만 유지 */ }
-  }
+  writeLocalJson(LOCAL_KEYS.menu, navFavorites.paths, readLocalJson(LOCAL_KEYS.menu) ?? [])
   navFavorites.ready = true
-  watch(() => [...navFavorites.paths], (paths) => {
-    try { localStorage.setItem(KEY, JSON.stringify(paths)) } catch { /* 저장할 수 없는 환경이면 이 창에서만 유지 */ }
-  })
+  watch(() => [...navFavorites.paths], (paths) => writeLocalJson(LOCAL_KEYS.menu, paths, localMenus()))
 }
 
 /** 사이드바·더보기에 보일 내 메뉴(숨긴 화면 제외). */

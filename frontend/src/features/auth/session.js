@@ -65,7 +65,9 @@ async function refresh() {
 export async function authorizedFetch(url, options = {}) {
   const contentHeaders = typeof FormData !== 'undefined' && options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }
   const run = () => fetch(apiEndpoint(url), { ...options, headers: { ...contentHeaders, ...options.headers, ...(session.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}) } })
+  const owner = session.userId
   let response = await run()
-  if (response.status === 401 && await refresh()) response = await run()
+  // 답을 기다리는 사이 계정이 바뀌었으면 앞 계정의 요청을 새 계정의 토큰으로 다시 보내지 않는다(IMP-042)
+  if (response.status === 401 && session.userId === owner && await refresh() && session.userId === owner) response = await run()
   return response
 }

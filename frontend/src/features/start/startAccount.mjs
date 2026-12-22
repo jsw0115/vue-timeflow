@@ -17,7 +17,7 @@ export function cleanStart(value) {
     expandAll: v.expandAll === true,
   }
 }
-/** 위젯 배치. {id, size, visible} 형식이 아닌 항목은 버린다. 비면 null(이 브라우저 배치를 그대로 쓴다). */
+/** 위젯 배치. {id, size, visible} 형식이 아닌 항목은 버린다. 비면 null(기본 배치를 쓴다). */
 export function cleanLayout(value) {
   const layout = objectOf(value).layout
   if (!Array.isArray(layout)) return null
@@ -25,27 +25,34 @@ export function cleanLayout(value) {
   return clean.length ? clean : null
 }
 
-async function merge(request, path, patch) {
+/** 읽는 사이에 계정이 바뀌면 앞 계정의 값을 다음 계정에 쓰지 않는다. */
+export async function readForSave(request, path, owner) {
+  const asked = owner()
   const row = await request(path)
+  if (owner() !== asked) throw Object.assign(new Error('계정이 바뀌어 저장하지 않았어요.'), { kind: 'stale' })
+  return row
+}
+async function merge(request, path, patch, owner) {
+  const row = await readForSave(request, path, owner)
   const value = { ...objectOf(row?.value), ...patch }
   const body = row?.version ? { value, version: row.version } : { value }
   return request(path, { method: 'POST', body: JSON.stringify(body) })
 }
 
-/** request는 apiRequest처럼 성공 응답의 data를 돌려주고 실패하면 status를 담아 던진다. */
-export function createStartAccount({ request }) {
+/** request는 apiRequest처럼 성공 응답의 data를 돌려주고 실패하면 status를 담아 던진다. owner는 지금 계정을 나타내는 값이다. */
+export function createStartAccount({ request, owner = () => null }) {
   return {
     async load() {
       const [start, dashboard] = await Promise.all([request(START_PATH), request(DASHBOARD_PATH)])
       const hasStart = start?.version > 0
       return { start: hasStart ? cleanStart(start.value) : null, layout: dashboard?.version > 0 ? cleanLayout(dashboard.value) : null }
     },
-    saveStart: ({ persona, menu, expandAll }) => merge(request, START_PATH, { persona: cleanPersona(persona), menu: [...menu], expandAll: expandAll === true }),
-    saveLayout: (layout) => merge(request, DASHBOARD_PATH, { layout: layout.map(({ id, size, visible }) => ({ id, size, visible })) }),
+    saveStart: ({ persona, menu, expandAll }) => merge(request, START_PATH, { persona: cleanPersona(persona), menu: [...menu], expandAll: expandAll === true }, owner),
+    saveLayout: (layout) => merge(request, DASHBOARD_PATH, { layout: layout.map(({ id, size, visible }) => ({ id, size, visible })) }, owner),
   }
 }
 
 export function startErrorText(error) {
   if (error?.status === 409) return '다른 기기에서 설정이 바뀌었어요. 화면을 새로 고친 뒤 다시 해 주세요.'
-  return '계정에 저장하지 못했어요. 이 브라우저에는 바뀐 값이 남아 있어요.'
+  return '계정에 저장하지 못했어요. 바뀐 값은 지금 화면에만 있고 새로 고치면 사라져요.'
 }

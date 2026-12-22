@@ -1,0 +1,328 @@
+// 계정이 바뀔 때 앞 계정의 내 메뉴·유형·홈 배치·커리어 목표가 다음 계정의 서버·화면이나 브라우저 저장소에 남지 않는지 검사한다(IMP-042 (7)).
+import test, { before, after, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+import vue from '@vitejs/plugin-vue'
+
+const START = '/api/settings/start', DASHBOARD = '/api/settings/dashboard', CAREER = '/api/settings/career'
+const LOCAL = ['timeflow.start.v2', 'timeflow.start.undo.v2', 'timeflow.nav.favorites', 'timeflow.dashboard.v3', 'timeflow.career.goal']
+const MARK = 'timeflow.start.local'
+const GROUPS = [{ label: '전체', items: ['/', '/planner', '/tasks', '/events', '/money', '/diary', '/memo', '/routines', '/focus', '/career', '/career/applications', '/career/activities', '/work/career', '/work/wbs', '/work/wiki', '/community'].map((path) => ({ path, name: path })) }]
+const disk = new Map(), tab = new Map(), rows = new Map(), sent = []
+let vite, gate = null, broken = null
+const originals = {}
+const storage = (map) => ({ getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)), removeItem: (key) => map.delete(key) })
+const reply = (status, data) => new Response(JSON.stringify({ success: status < 400, data, message: '실패' }), { status, headers: { 'Content-Type': 'application/json' } })
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const settle = async () => { for (let i = 0; i < 10; i++) await sleep(1) }
+/** 요청이 실제로 누구의 토큰으로 갔는지로 계정을 정한다. */
+async function serve(url, options = {}) {
+  const path = String(url).replace(/^https?:\/\/[^/]+/, ''), who = options.headers?.Authorization?.slice(7), method = options.method ?? 'GET'
+  if (path === '/api/auth/logout') return reply(200, null)
+  if (path === '/api/auth/refresh') return reply(200, { accessToken: JSON.parse(options.body).refreshToken, refreshToken: JSON.parse(options.body).refreshToken })
+  if (![START, DASHBOARD, CAREER].includes(path)) return reply(200, [])
+  if (gate?.(who, method, path)) await gate(who, method, path)
+  if (broken?.(who, method, path)) return reply(broken(who, method, path))
+  const key = who + path, row = rows.get(key)
+  if (method === 'GET') return reply(200, row ?? { value: null, version: 0 })
+  const body = JSON.parse(options.body)
+  sent.push({ who, path, value: body.value })
+  if ((row?.version ?? 0) !== (body.version ?? 0)) return reply(409)
+  rows.set(key, { value: body.value, version: (row?.version ?? 0) + 1 })
+  return reply(200, rows.get(key))
+}
+before(async () => {
+  for (const key of ['localStorage', 'sessionStorage', 'fetch']) originals[key] = Object.getOwnPropertyDescriptor(globalThis, key)
+  const define = (key, value) => Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
+  define('localStorage', storage(disk)); define('sessionStorage', storage(tab)); define('fetch', serve)
+  vite = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), configFile: false, plugins: [vue()], optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true }, appType: 'custom' })
+})
+after(async () => {
+  await vite.close()
+  for (const [key, descriptor] of Object.entries(originals)) if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]
+})
+beforeEach(() => { disk.clear(); tab.clear(); rows.clear(); sent.length = 0; gate = null; broken = null })
+
+const layoutOf = (...on) => ['events', 'career', 'routine', 'tasksProgress', 'routineRate', 'eventsCount', 'streak'].map((id) => ({ id, size: 'sm', visible: on.includes(id) }))
+const give = (who, { persona = null, menu = [], expandAll = false, layout, goal }) => {
+  rows.set(who + START, { value: { persona, menu, expandAll }, version: 1 })
+  if (layout) rows.set(who + DASHBOARD, { value: { layout }, version: 1 })
+  if (goal) rows.set(who + CAREER, { value: { goal }, version: 1 })
+}
+const giveA = () => give('a', { persona: 'job-seeker', menu: ['/money', '/diary'], expandAll: true, layout: layoutOf('streak'), goal: 'job-seeker' })
+/** 막을 요청을 고르면 그 응답이 열 때까지 늦게 온다. */
+function hold(match) {
+  let open
+  const wait = new Promise((resolve) => { open = resolve })
+  gate = (...args) => (match(...args) ? wait : null)
+  return () => { gate = null; open() }
+}
+/** 새로 고친 앱. 토큰을 먼저, userId를 마지막에 넣는 실제 로그인 순서를 지킨다. */
+async function openApp({ as } = {}) {
+  if (as) tab.set('timeflow.session.v1', JSON.stringify({ userId: as, accessToken: as, refreshToken: as }))
+  vite.moduleGraph.invalidateAll()
+  const start = await vite.ssrLoadModule('/src/store/personaStart.js')
+  const nav = await vite.ssrLoadModule('/src/store/navFavorites.js')
+  const home = await vite.ssrLoadModule('/src/store/dashboard.js')
+  const { careerGoal, chooseCareerGoal } = await vite.ssrLoadModule('/src/store/careerGoal.js')
+  const { session, clearSession, authorizedFetch } = await vite.ssrLoadModule('/src/features/auth/session.js')
+  nav.initNavFavorites(GROUPS)
+  await settle()
+  const enter = (id) => { session.accessToken = id; session.refreshToken = id; session.userId = id }
+  return {
+    ...start, ...nav, ...home, careerGoal, chooseCareerGoal, session, authorizedFetch, enter,
+    login: async (id) => { enter(id); await settle() }, logout: async () => { clearSession(); await settle() },
+    screen: () => ({ persona: start.personaStart.persona, expandAll: start.personaStart.expandAll, menu: [...nav.navFavorites.paths], on: home.readLayout().filter((w) => w.visible).map((w) => w.id), goal: careerGoal.goal }),
+  }
+}
+const EMPTY = { persona: null, expandAll: false, menu: [], on: ['events', 'career', 'routine', 'tasksProgress', 'routineRate'], goal: null }
+const SCREEN_A = { persona: 'job-seeker', expandAll: true, menu: ['/money', '/diary'], on: ['streak'], goal: 'job-seeker' }
+const sentBy = (who) => sent.filter((entry) => entry.who === who)
+const onDisk = () => LOCAL.filter((key) => disk.has(key))
+
+test('A가 로그아웃하면 화면이 비고, 저장값 없는 B에게 A의 값을 보이거나 올리지 않는다', async () => {
+  giveA()
+  const app = await openApp()
+  await app.login('a')
+  assert.deepEqual(app.screen(), SCREEN_A)
+  assert.deepEqual(onDisk(), [], '계정 값은 브라우저 저장소에 쓰지 않는다')
+  await app.logout()
+  assert.deepEqual(app.screen(), EMPTY)
+  await app.login('b')
+  assert.deepEqual(app.screen(), EMPTY)
+  await sleep(850)
+  assert.deepEqual(sent, [])
+  assert.deepEqual(onDisk(), [])
+})
+
+test('로그아웃을 거치지 않고 A에서 B로 바뀌면 B의 응답을 기다리는 동안에도 A의 값이 남지 않는다', async () => {
+  giveA()
+  const app = await openApp()
+  await app.login('a')
+  app.toggleMenuFavorite('/tasks')
+  const open = hold((who) => who === 'b')
+  app.enter('b')
+  assert.deepEqual(app.screen(), EMPTY)
+  await sleep(850)
+  open(); await settle()
+  assert.deepEqual(app.screen(), EMPTY)
+  assert.deepEqual(sent, [], 'A에서 기다리던 0.8초 뒤 저장이 B에게 가지 않는다')
+})
+
+test('로그아웃 상태에서 고른 값은 처음 로그인한 빈 계정에 한 번만 올리고 브라우저에서 비운다', async () => {
+  let app = await openApp()
+  assert.equal(await app.applyPersona('job-changer'), true)
+  app.setExpandAll(true); await settle()
+  const picked = app.screen()
+  assert.equal(picked.persona, 'job-changer')
+  app = await openApp()
+  assert.deepEqual(app.screen(), picked, '새로 고쳐도 남는다')
+  await app.login('b')
+  assert.deepEqual(app.screen(), picked)
+  assert.deepEqual(sentBy('b').map((entry) => entry.path).sort(), [CAREER, DASHBOARD, START])
+  assert.equal(rows.get('b' + START).value.persona, 'job-changer')
+  assert.equal(rows.get('b' + CAREER).value.goal, 'job-changer')
+  assert.deepEqual(onDisk(), [])
+  assert.equal(app.personaStart.undo, null)
+  await app.logout()
+  assert.deepEqual(app.screen(), EMPTY)
+  await app.login('c')
+  assert.deepEqual(app.screen(), EMPTY)
+  assert.deepEqual(sentBy('c'), [])
+})
+
+test('홈 배치만 고른 경우에도 빈 계정에 올린다', async () => {
+  const app = await openApp()
+  app.toggleVisible('streak'); await settle()
+  await app.login('b')
+  assert.deepEqual(sent.map((entry) => entry.path), [DASHBOARD])
+  assert.ok(app.screen().on.includes('streak'))
+  assert.deepEqual(onDisk(), [])
+})
+
+test('계정에 저장값이 있으면 로그아웃 상태에서 고른 값을 올리지 않고, 로그아웃하면 그 값으로 돌아온다', async () => {
+  giveA()
+  const app = await openApp()
+  await app.applyPersona('records'); await settle()
+  const picked = app.screen(), kept = onDisk()
+  await app.login('a')
+  assert.deepEqual(app.screen(), SCREEN_A)
+  assert.equal(app.personaStart.undo, null, '로그아웃 상태의 되돌리기를 계정에 쓰지 않는다')
+  assert.deepEqual(sent, [])
+  app.toggleMenuFavorite('/tasks'); app.toggleVisible('events'); await sleep(850); await settle()
+  assert.deepEqual(rows.get('a' + START).value.menu, ['/money', '/diary', '/tasks'])
+  await app.logout()
+  assert.deepEqual(app.screen(), picked)
+  assert.ok(app.personaStart.undo)
+  assert.deepEqual(onDisk(), kept)
+})
+
+test('예전 버전이 브라우저에 남긴 값은 누구 것인지 몰라 로그인하면 올리지 않고 지운다', async () => {
+  disk.set(LOCAL[0], JSON.stringify({ persona: 'job-seeker', expandAll: true })); disk.set(LOCAL[1], JSON.stringify({ persona: null, favorites: ['/money'], layout: [], at: '2026-12-01T00:00:00Z' }))
+  disk.set(LOCAL[2], JSON.stringify(['/money'])); disk.set(LOCAL[3], JSON.stringify(layoutOf('streak'))); disk.set(LOCAL[4], 'job-seeker')
+  let app = await openApp()
+  assert.deepEqual(app.screen().menu, ['/money'], '로그아웃 상태로만 쓰던 화면은 그대로다')
+  app.toggleMenuFavorite('/diary'); await settle()
+  app = await openApp()
+  assert.deepEqual(app.screen().menu, ['/money', '/diary'])
+  await app.login('b')
+  assert.deepEqual(app.screen(), EMPTY)
+  assert.deepEqual(sent, [])
+  assert.deepEqual(onDisk(), [])
+  assert.ok(disk.get(MARK))
+})
+
+test('같은 계정으로 다시 로그인하거나 새로 고치면 계정 값이 그대로 보인다', async () => {
+  giveA()
+  let app = await openApp()
+  await app.login('a'); await app.logout(); await app.login('a')
+  assert.deepEqual(app.screen(), SCREEN_A)
+  app = await openApp({ as: 'a' })
+  assert.deepEqual(app.screen(), SCREEN_A)
+  assert.deepEqual(sent, [])
+  assert.deepEqual(onDisk(), [])
+})
+
+test('늦게 온 A의 응답은 B의 화면에 들어가지 않는다', async () => {
+  giveA()
+  const app = await openApp()
+  const open = hold((who) => who === 'a')
+  app.enter('a'); await settle()
+  await app.login('b')
+  open(); await settle()
+  assert.deepEqual(app.screen(), EMPTY)
+  assert.equal(app.personaStart.message, '')
+  assert.deepEqual(sent, [])
+})
+
+test('A의 저장이 읽기와 쓰기 사이에 있을 때 B로 바뀌면 A의 값을 B에게 쓰지 않고, 적용 전 구성도 B의 화면에 넣지 않는다', async () => {
+  giveA()
+  for (const path of [START, DASHBOARD, CAREER]) {
+    sent.length = 0
+    const app = await openApp({ as: 'a' })
+    const open = hold((who, method, at) => who === 'a' && method === 'GET' && at === path)
+    const applied = app.applyPersona('employee'); await settle()
+    app.enter('b'); await settle()
+    open()
+    assert.equal(await applied, false, path)
+    await settle()
+    assert.deepEqual(sentBy('b'), [], path)
+    assert.deepEqual(app.screen(), EMPTY, path)
+    assert.deepEqual([app.personaStart.status, app.personaStart.message, app.personaStart.undo, app.careerGoal.status], ['idle', '', null, 'idle'], path)
+    giveA()
+  }
+})
+
+test('A의 요청이 401을 받은 사이 B로 바뀌면 A의 본문을 B의 토큰으로 다시 보내지 않는다', async () => {
+  const app = await openApp({ as: 'a' })
+  const open = hold((who, method) => who === 'a' && method === 'POST')
+  broken = (who, method) => (who === 'a' && method === 'POST' ? 401 : 0)
+  const late = app.authorizedFetch(START, { method: 'POST', body: JSON.stringify({ value: { menu: ['/money'] } }) })
+  await settle()
+  app.enter('b'); await settle()
+  open()
+  assert.equal((await late).status, 401)
+  assert.deepEqual(sentBy('b'), [])
+})
+
+test('올리기나 불러오기가 실패하면 로그아웃 상태에서 고른 값을 브라우저에 그대로 둔다', async () => {
+  const app = await openApp()
+  await app.applyPersona('job-changer'); await settle()
+  const picked = app.screen(), kept = onDisk()
+  broken = (who, method) => (method === 'POST' ? 500 : 0)
+  await app.login('b')
+  assert.match(app.personaStart.message, /계정에 저장하지 못했어요/)
+  assert.deepEqual(onDisk(), kept)
+  await app.logout()
+  assert.deepEqual(app.screen(), picked)
+  sent.length = 0; broken = () => 500
+  await app.login('b')
+  assert.match(app.personaStart.message, /불러오지 못/)
+  assert.doesNotMatch(app.personaStart.message, /이 브라우저 값/)
+  assert.deepEqual([sent, onDisk()], [[], kept])
+  // 다시 되면 올리고 비운다
+  await app.logout(); broken = null
+  await app.login('b')
+  assert.equal(rows.get('b' + START).value.persona, 'job-changer')
+  assert.deepEqual(onDisk(), [])
+})
+
+test('올리기가 실패했어도 그 뒤 저장이 되면 다음 계정에 다시 올리지 않는다', async () => {
+  const app = await openApp()
+  app.toggleMenuFavorite('/money'); app.toggleVisible('streak'); await settle()
+  broken = (who, method) => (method === 'POST' ? 500 : 0)
+  await app.login('b')
+  broken = null
+  app.toggleMenuFavorite('/diary'); app.toggleVisible('eventsCount'); await sleep(850); await settle()
+  assert.deepEqual(rows.get('b' + START).value.menu, ['/money', '/diary'])
+  assert.deepEqual(onDisk(), [])
+  await app.logout(); await app.login('c')
+  assert.deepEqual(sentBy('c'), [])
+})
+
+test('로그인 중에는 유형 적용·되돌리기·목표 고르기도 브라우저 저장소에 쓰지 않는다', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  assert.equal(await app.applyPersona('employee'), true)
+  assert.ok(app.personaStart.undo)
+  assert.deepEqual(onDisk(), [])
+  assert.equal(await app.undoPersona(), true)
+  assert.equal(await app.chooseCareerGoal('project-member'), true)
+  await sleep(850); await settle()
+  assert.deepEqual(app.screen(), { ...SCREEN_A, goal: 'project-member' })
+  assert.deepEqual(onDisk(), [])
+})
+
+/** 아무것도 그리지 않는 렌더러로 화면을 붙여 감시를 실제로 돌리고 setupState를 준다. */
+async function attach(path) {
+  const { createRenderer, h, ssrContextKey } = await import('vue')
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  const node = () => ({})
+  const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {}, querySelector: () => null })
+  const component = (await vite.ssrLoadModule(path)).default
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+  let vm
+  const app = createApp({ render: () => h(component) }).use(router)
+  app.mixin({ created() { if (this.$.type === component) vm = this.$.setupState } })
+  app.config.warnHandler = () => {} // SSR로 불러온 SFC에는 클라이언트 render가 없다는 경고뿐이다
+  app.provide(ssrContextKey, {})
+  app.mount({})
+  return { vm, close: () => app.unmount() }
+}
+test('열어 둔 화면 구성 설정은 계정이 바뀌면 앞 계정의 배치 사본을 버린다', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  const { vm, close } = await attach('/src/views/settings/SettingsFormStyleView.vue')
+  const on = () => vm.homeLayout.filter((w) => w.visible).map((w) => w.id)
+  assert.deepEqual(on(), ['streak'])
+  await app.logout()
+  assert.deepEqual(on(), EMPTY.on)
+  vm.toggleHome('eventsCount'); await settle()
+  assert.deepEqual(JSON.parse(disk.get(LOCAL[3])).filter((w) => w.visible).map((w) => w.id), [...EMPTY.on, 'eventsCount'], '한 번 눌러도 A의 배치가 로그아웃 상태의 값이 되지 않는다')
+  close()
+})
+test('열어 둔 유형 고르기는 계정이 바뀌면 앞 계정이 고른 유형을 비운다', async () => {
+  giveA()
+  for (const [path, field] of [['/src/views/settings/SettingsEnvView.vue', 'personaChoice'], ['/src/views/auth/OnboardingView.vue', 'persona']]) {
+    const app = await openApp({ as: 'a' })
+    const { vm, close } = await attach(path)
+    assert.equal(vm[field], 'job-seeker', path)
+    vm[field] = 'employee'
+    await app.logout()
+    assert.equal(vm[field], '', path)
+    close()
+  }
+})
+test('계정 값을 기다리는 동안에는 유형을 고르지 않았다고 알리지 않는다', async () => {
+  giveA()
+  const open = hold((who) => who === 'a')
+  const app = await openApp({ as: 'a' })
+  assert.equal(app.personaStart.loading, true)
+  open(); await settle()
+  assert.equal(app.personaStart.loading, false)
+  const { readFileSync } = await import('node:fs')
+  const read = (file) => readFileSync(new URL('../src/views/' + file, import.meta.url), 'utf8')
+  assert.match(read('home/HomeView.vue'), /v-if="!personaStart\.loading && !personaStart\.persona && !personaStart\.hintDismissed"/)
+  assert.match(read('settings/SettingsEnvView.vue'), /personaStart\.loading \? tr\('계정 설정을 불러오는 중이에요\.'\)/)
+})
