@@ -381,3 +381,75 @@ test('계정 보드를 아직 저장하지 못했으면 남겨 뒀다고 하지 
   assert.ok(titles(app).includes('계정 카드'))
   assert.equal(app.canvasMigration.count(), 1)
 })
+
+/* ---------------- 묻지 않고 끝난 로그인과 탭 닫기(IMP-046 (2)) ---------------- */
+const failedCard = async () => {
+  const app = await openApp()
+  const auth = await vite.ssrLoadModule('/src/features/auth/session.js')
+  await app.login(); broken.PUT = 'network'; add(app, '못 보낸 카드'); await settle()
+  return { app, auth }
+}
+test('세션 만료·다른 창 로그아웃으로 저장하지 못한 변경이 사라지면 내용은 남기지 않고 사실만 알린다', async () => {
+  const { app, auth } = await failedCard()
+  auth.clearSession(); user = null; await settle()
+  assert.equal(auth.sessionNotice.lostBoard, true)
+  assert.ok(![...disk.values(), ...tab.values()].some((value) => value.includes('못 보낸 카드')), '계정 본문을 브라우저에 쓰지 않는다')
+  assert.ok(!titles(app).includes('못 보낸 카드'))
+})
+test('저장하지 못한 변경이 없거나 로그아웃 단추로 이미 물었으면 사라졌다고 알리지 않는다', async () => {
+  const saved = await openApp()
+  const auth = await vite.ssrLoadModule('/src/features/auth/session.js')
+  await saved.login(); add(saved, '저장한 카드'); await settle()
+  auth.clearSession(); await settle()
+  assert.equal(auth.sessionNotice.lostBoard, false)
+  const asked = await failedCard()
+  await asked.auth.logout().catch(() => {}); await settle()
+  assert.equal(asked.app.session.userId, undefined)
+  assert.equal(asked.auth.sessionNotice.lostBoard, false)
+})
+test('다시 로그인하면 사라졌다는 안내를 지운다', async () => {
+  const { auth } = await failedCard()
+  auth.clearSession(); assert.equal(auth.sessionNotice.lostBoard, true)
+  const plain = globalThis.fetch
+  globalThis.fetch = async (url, options) => (String(url).endsWith('/api/auth/login') ? reply(200, { userId: 'a', accessToken: 't', refreshToken: 'r' }) : plain(url, options))
+  try { await auth.login('a@example.test', 'password') } finally { globalThis.fetch = plain }
+  assert.equal(auth.sessionNotice.lostBoard, false)
+})
+test('저장하지 못한 변경이 있을 때만 탭을 닫거나 새로 고칠 때 브라우저가 묻는다', async () => {
+  globalThis.window = new EventTarget()
+  try {
+    const app = await openApp()
+    const leaves = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    assert.equal(leaves(), true, '로그아웃 상태')
+    add(app, '로컬 카드')
+    assert.equal(leaves(), true, '이 브라우저에 이미 저장했다')
+    await app.login()
+    const open = block(); add(app, '보내는 중')
+    assert.equal(leaves(), false, '보내는 중')
+    open(); await settle()
+    assert.equal(leaves(), true, '저장됨')
+    broken.PUT = 'network'; add(app, '못 보낸 카드'); await settle()
+    assert.equal(leaves(), false, '실패')
+    delete broken.PUT; await app.saveBoard()
+    assert.equal(leaves(), true, '다시 저장됨')
+    accounts.set('a', { ...accounts.get('a'), version: 99 }); add(app, '충돌 카드'); await settle()
+    assert.equal(leaves(), false, '충돌')
+    await app.logout()
+    assert.equal(leaves(), true, '로그아웃하면 잃을 것이 없다')
+  } finally { delete globalThis.window }
+})
+test('사라졌다는 안내는 앱 안내 한 줄과 로그인 화면에 두 언어로 보인다', () => {
+  const read = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
+  const app = read('App.vue')
+  assert.equal(app.match(/session-ended/g).length, 1, '배너를 둘로 나누지 않는다')
+  assert.match(app, /v-if="\(sessionNotice\.ended \|\| sessionNotice\.lostBoard\) && !session\.userId" class="callout session-ended" role="alert"/)
+  assert.match(app, /t\('boardLost'\)/)
+  const text = '로그인이 끝나서, 저장을 확인하지 못한 프로젝트 캔버스 변경이 사라졌어요. 다시 로그인하면 마지막으로 저장된 보드를 볼 수 있어요.'
+  assert.ok(read('views/auth/LoginView.vue').includes(`v-if="sessionNotice.lostBoard"`))
+  assert.ok(read('views/auth/LoginView.vue').includes(text))
+  assert.ok(read('features/i18n/messages.mjs').includes(text))
+  assert.ok(EN[text])
+})
+test('데스크톱 앱도 이탈을 물어 창이 말없이 닫히지 않는 일을 막는다', () => {
+  assert.match(readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8'), /'will-prevent-unload'/)
+})

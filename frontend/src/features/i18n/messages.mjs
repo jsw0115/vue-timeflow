@@ -6,6 +6,7 @@ export const SHELL = {
   homeLink: { ko: 'Timebar Diary 오늘 화면으로', en: 'Timebar Diary, go to today' },
   skipToContent: { ko: '본문 바로가기', en: 'Skip to main content' },
   sessionEnded: { ko: '로그인이 끝났어요. 지금 보이는 기록은 이 브라우저에 있는 것이에요. 계정 기록을 보려면 다시 로그인해 주세요.', en: "You've been signed out. The records shown now are the ones in this browser. Sign in again to see your account records." },
+  boardLost: { ko: '로그인이 끝나서, 저장을 확인하지 못한 프로젝트 캔버스 변경이 사라졌어요. 다시 로그인하면 마지막으로 저장된 보드를 볼 수 있어요.', en: "Your sign-in ended, so project canvas changes that weren't confirmed as saved are gone. Sign in again to see the last saved board." },
   close: { ko: '닫기', en: 'Close' },
   themeMigrated: { ko: '화면 테마가 라이트·다크·고대비·파스텔 네 가지로 바뀌었어요. 세피아는 라이트로 옮겼어요.', en: 'Themes are now light, dark, high contrast and pastel. Sepia has moved to light.' }, // 이전 판 모드 이름을 알리는 문구
   selected: { ko: '선택됨', en: 'Selected' },

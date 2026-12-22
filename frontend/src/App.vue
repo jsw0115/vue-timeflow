@@ -205,8 +205,8 @@ onBeforeUnmount(() => {
       <!-- 채팅 화면은 헤더가 없어 600 이상에서 기록 칩을 본문 맨 위에 둔다(600 미만은 탭 바 위 막대) -->
       <TbRecordingBar v-if="isChat" class="chat-recording" :recording="recording" :elapsed="recordingElapsed" placement="chip" @stop="stopRecording" />
       <AppHeader v-if="!isChat" :page-name="pageName" :page-group="pageGroupText" :page-desc="pageDesc" :heading-lang="headingLang" :has-page-actions="pageActionCount > 0" :recording="recording" :elapsed="recordingElapsed" @open-search="showSearch = true" @open-create="openComposer" @stop-recording="stopRecording" />
-      <!-- 서버가 세션을 끝냈으면(정지·강제 로그아웃·만료) 조용히 로그아웃하지 않고 알린다(BUG-015) -->
-      <p v-if="sessionNotice.ended && !session.userId" class="callout session-ended" role="alert" :lang="locale">{{ t('sessionEnded') }} <router-link to="/auth/login" class="inline-link">{{ t('signIn') }}</router-link> <button type="button" class="button-text" @click="sessionNotice.ended = false">{{ t('close') }}</button></p>
+      <!-- 서버가 세션을 끝냈으면(정지·강제 로그아웃·만료) 조용히 로그아웃하지 않고 알린다(BUG-015). 다른 창의 로그아웃까지 포함해 저장하지 못한 캔버스 변경이 사라졌으면 함께 알린다(IMP-046) -->
+      <p v-if="(sessionNotice.ended || sessionNotice.lostBoard) && !session.userId" class="callout session-ended" role="alert" :lang="locale"><template v-if="sessionNotice.lostBoard">{{ t('boardLost') }} </template><template v-if="sessionNotice.ended">{{ t('sessionEnded') }} </template><router-link to="/auth/login" class="inline-link">{{ t('signIn') }}</router-link> <button type="button" class="button-text" @click="sessionNotice.ended = sessionNotice.lostBoard = false">{{ t('close') }}</button></p>
       <NoticeBanner v-if="!isChat" />
       <p v-if="themeMigrationNotice" class="callout" role="status" :lang="locale">{{ t('themeMigrated') }} <button type="button" class="button-text" @click="dismissThemeMigrationNotice">{{ t('close') }}</button></p>
       <!-- 시스템이 높은 대비를 원하면 고대비 모드를 한 번 제안한다. 자동으로 바꾸지 않고, 배너는 한 번에 하나만 보이도록 세피아 이관 안내가 있으면 뒤로 미룬다 -->

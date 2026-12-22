@@ -3607,6 +3607,7 @@ export const EN = {
   "‘{title}’ 메모를 삭제할까요?": "Delete the memo \"{title}\"?",
   "메모 저장": "Save memo",
   "본문 바로가기": "Skip to main content",
+  "로그인이 끝나서, 저장을 확인하지 못한 프로젝트 캔버스 변경이 사라졌어요. 다시 로그인하면 마지막으로 저장된 보드를 볼 수 있어요.": "Your sign-in ended, so project canvas changes that weren't confirmed as saved are gone. Sign in again to see the last saved board.",
   "로그인이 끝났어요. 지금 보이는 기록은 이 브라우저에 있는 것이에요. 계정 기록을 보려면 다시 로그인해 주세요.": "You've been signed out. The records shown now are the ones in this browser. Sign in again to see your account records.",
   // 앱 셸 밖 화면의 탭 제목(BUG-016)
   "비밀번호 재설정": "Reset password",
