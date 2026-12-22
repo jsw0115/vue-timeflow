@@ -430,7 +430,8 @@ test('저장하지 못한 까닭을 사실대로 알리고, 내 메뉴·위젯 �
     assert.ok(!html.includes('로그인한 계정에 저장돼요'), file)
   }
   const { EN } = await import('../src/features/i18n/dictionary.mjs')
-  for (const text of [app.personaStart.syncError, '계정에 저장하지 못했어요. 로그아웃 상태에서 고른 값은 이 브라우저에 남아 있고 새로 고치면 다시 올려요.']) assert.ok(EN[text], text)
+  const { startErrorText } = await import('../src/features/start/startAccount.mjs')
+  for (const text of [startErrorText({}), startErrorText({ status: 409 }), app.personaStart.syncError, '계정에 저장하지 못했어요. 로그아웃 상태에서 고른 값은 이 브라우저에 남아 있고 새로 고치면 다시 올려요.']) assert.ok(EN[text], text)
 })
 test('저장이 겹쳐도 마지막 저장의 결과를 사실대로 알린다', async () => {
   for (const fails of [true, false]) {
