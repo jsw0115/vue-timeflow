@@ -1,8 +1,6 @@
+// 플래너 회고. 로그인하면 계정의 서버 기록, 로그아웃이면 이 브라우저의 목록이다(IMP-045).
 import { localCollection } from './localCollection'
-export const plannerReviews = localCollection('planner-reviews', [])
-export function savePlannerReview(date, body) {
-  const existing = plannerReviews.value.find(item => item.id === date)
-  const value = { title: `${date} 플래너 회고`, body: body.trim(), at: date }
-  if (existing) Object.assign(existing, value)
-  else plannerReviews.value.unshift({ id: date, ...value })
-}
+import { createReviewStore } from '../features/records/reviewStore.mjs'
+
+export const reviewStore = createReviewStore({ local: localCollection('planner-reviews', []) })
+export const plannerReviews = reviewStore.list

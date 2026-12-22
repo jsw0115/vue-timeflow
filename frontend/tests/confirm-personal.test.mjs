@@ -108,17 +108,17 @@ const SPEC = {
       {
         name: '카드 삭제', head: /^async function onRemove\(\) \{$/, before: /\n  if \(editing\.value === 'new'\) return\n  if \(!\(\s*$/, after: NEGATED.after,
         tone: /^'destructive',$/, label: /^tr\('카드 삭제'\),$/, title: /^tr\('‘\{title\}’ 카드를 삭제할까요\?', \{ title: editing\.value\.title \}\),$/,
-        desc: [/^deleteScopeText\('local'\),$/],
+        desc: [/^deleteScopeText\(boardMode\.value\),$/],
       },
       {
         name: '컬럼 삭제', head: /^async function onRemoveColumn\(col\) \{$/, ...NEGATED,
         tone: /^'destructive',$/, label: /^tr\('컬럼 삭제'\),$/, title: /^tr\('‘\{title\}’ 컬럼을 삭제할까요\?', \{ title: storedDefault\(col\.title\) \}\),$/,
-        desc: [/^tr\('컬럼과 그 안의 카드 \{n\}개가 모두 지워져요\.', \{ n: countOf\(col\.id\) \}\) \+ ' ' \+ deleteScopeText\('local'\),$/],
+        desc: [/^tr\('컬럼과 그 안의 카드 \{n\}개가 모두 지워져요\.', \{ n: countOf\(col\.id\) \}\) \+ ' ' \+ deleteScopeText\(boardMode\.value\),$/],
       },
       {
         name: '보드 처음 상태로', head: /^async function onReset\(\) \{$/, ...NEGATED,
         tone: /^'destructive',$/, label: /^tr\('처음 상태로'\),$/, title: /^tr\('보드를 처음 상태로 되돌릴까요\?'\),$/,
-        desc: [/^tr\('지금까지 만든 카드와 컬럼이 모두 사라지고 예시 보드로 바뀌어요\.'\) \+ ' ' \+ deleteScopeText\('local'\),$/],
+        desc: [/^\(boardMode\.value === 'server' \? tr\('지금까지 만든 카드와 컬럼이 모두 사라지고 기본 컬럼만 남아요\.'\) : tr\('지금까지 만든 카드와 컬럼이 모두 사라지고 예시 보드로 바뀌어요\.'\)\) \+ ' ' \+ deleteScopeText\(boardMode\.value\),$/],
       },
     ],
   },
@@ -134,7 +134,7 @@ const SPEC = {
 const COUNTS = { profile: 1, outbox: 1, diary: 1, dday: 1, event: 1, eventTemplate: 1, focus: 1, memo: 1, money: 1, plannerTemplate: 1, canvas: 3, routine: 1 }
 const SCOPE_USERS = ['dday', 'event', 'eventTemplate', 'memo', 'money', 'plannerTemplate', 'canvas', 'routine']
 // 이 브라우저·예시에만 있는 화면(서버에 저장하지 않는다). 서버 문구를 쓰면 거짓 안내가 된다
-const LOCAL_ONLY = ['eventTemplate', 'canvas']
+const LOCAL_ONLY = ['eventTemplate']
 
 // 호출을 감싼 함수의 머리 줄(그 호출 앞에서 가장 가까운 함수·화살표 선언)
 const headOf = (src, index) => {
@@ -156,7 +156,7 @@ test('12개 화면에 window.confirm이 없고 tbConfirm을 쓴다', () => {
   for (const [key, { file }] of Object.entries(SPEC)) {
     const src = read(file)
     assert.doesNotMatch(src, /window\.confirm\(|[^.\w]confirm\(/, `${key}: confirm() 남음`)
-    assert.match(src, /import \{ tbConfirm \} from '[^']*design-system\/components\/tbConfirm\.js'/, `${key}: tbConfirm import 없음`)
+    assert.match(src, /import \{ (?:confirmState, )?tbConfirm \} from '[^']*design-system\/components\/tbConfirm\.js'/, `${key}: tbConfirm import 없음`)
   }
 })
 
@@ -276,7 +276,7 @@ test('저장소 mode는 computed라 .value를 넘겨야 서버 문구가 나온�
   assert.match(read('src/features/records/syncedCollection.mjs'), /mode: computed\(\(\) => \(onServer\(\) \? 'server' : 'local'\)\)/, '저장소 mode는 computed')
 })
 
-test('이 브라우저·예시에만 있는 화면(6·11·12·13)은 서버 문구를 쓰지 않는다', () => {
+test('예시에만 있는 화면은 서버 문구를 쓰지 않고, 캔버스는 저장 방식에 맞는 문구를 쓴다', () => {
   for (const key of LOCAL_ONLY) {
     const src = read(SPEC[key].file)
     for (const m of callsOf(src)) assert.doesNotMatch(m[1], /deleteScopeText\(['"]?server|계정에서 지워져/, `${key}: 서버 문구`)
@@ -285,8 +285,7 @@ test('이 브라우저·예시에만 있는 화면(6·11·12·13)은 서버 문�
   const tpl = callsOf(read(SPEC.eventTemplate.file))[0][1]
   assert.match(tpl, /deleteScopeText\('demo'\)/, '일정 템플릿은 예시')
   assert.doesNotMatch(read(SPEC.eventTemplate.file), /localStorage|sessionStorage|apiRequest|Store\b/, '일정 템플릿 화면에 저장소가 생기면 local로 바꿔야 한다')
-  for (const m of callsOf(read(SPEC.canvas.file))) assert.match(m[1], /deleteScopeText\('local'\)/, '캔버스는 이 브라우저(local)')
-  assert.match(read('src/store/canvas.js'), /localStorage\.setItem/, '캔버스는 실제로 브라우저 저장소를 쓴다')
+  assert.match(read('src/store/canvas.js'), /export const boardMode = computed\(\(\) => \(onServer\(\) \? 'server' : 'local'\)\)/, '캔버스 mode는 computed')
 })
 
 test('새 확인 문구는 모두 영어 사전에 있다', () => {

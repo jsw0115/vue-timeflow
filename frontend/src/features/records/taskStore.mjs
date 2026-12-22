@@ -16,6 +16,7 @@ const PARTIAL = '할 일은 저장했지만 체크리스트 일부를 저장하�
 const staleError = () => Object.assign(new Error('계정이 바뀌어 이전 요청의 결과를 반영하지 않았어요.'), { kind: 'stale' })
 const TOGGLE_FAILURE = {
   conflict: '다른 곳에서 먼저 바뀌어 최신 상태로 바꿨어요. 확인한 뒤 다시 눌러 주세요.',
+  unread: '다른 곳에서 먼저 바뀌어 완료 표시를 저장하지 않았어요. 최신 내용을 불러오지 못했으니 다시 눌러 주세요.',
   notFound: '다른 곳에서 삭제된 할 일이에요.',
   network: '완료 표시를 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.',
   offline: '아직 보내지 않은 변경이 있어 연결된 뒤에 완료 표시를 바꿀 수 있어요.',

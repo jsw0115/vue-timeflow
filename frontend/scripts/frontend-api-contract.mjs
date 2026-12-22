@@ -269,7 +269,7 @@ const responseOverrides = {
   'GET /api/money/summary': object({ income: integer(0), expense: integer(0), balance: integer(), categories: { type: 'object', additionalProperties: integer(0) }, count: integer(0) }, ['income', 'expense', 'balance', 'categories', 'count']),
   'GET /api/stat/dashboard': ref('Stats'), 'GET /api/stat/plan-actual': ref('Stats'), 'GET /api/stat/focus': ref('Stats'), 'GET /api/stat/category': array(ref('CategoryStats')),
   'GET /api/home/summary': object({ date, planner: ref('PlannerViewResponse'), items: array(ref('PlannerItem')), stats: ref('Stats'), unreadNotifications: integer(0), schedules: array(ref('SCHEDULEResponse')), routineRecords: array(ref('ROUTINE_RECORDResponse')) }, ['date', 'planner', 'items', 'stats', 'unreadNotifications', 'schedules', 'routineRecords']),
-  'GET /api/planner/reviews/{date}': ref('REVIEWResponse'), 'PUT /api/planner/reviews/{date}': ref('REVIEWResponse'),
+  'GET /api/planner/reviews': pageOf(ref('REVIEWResponse')), 'GET /api/planner/reviews/{date}': ref('REVIEWResponse'), 'PUT /api/planner/reviews/{date}': ref('REVIEWResponse'),
   'GET /api/planner/canvas': flexible(schemas.BOARDResponse.properties), 'PUT /api/planner/canvas': ref('BOARDResponse'),
   'GET /api/work/wbs': object({ items: array(flexible({ ...schemas.WBSResponse.properties, rollupMd: { type: 'number' }, rollupProgress: integer(0,100) })), totalMd: { type: 'number' }, totalProgress: integer(0,100) }, ['items', 'totalMd', 'totalProgress']),
   'GET /api/work/wiki/{id}/history': array(ref('WIKIResponse')),
@@ -309,6 +309,7 @@ const successNotes = {
 }
 // 요청 본문이 없는 operation의 설명 칸(OpenAPI operation.description과 specification.md 본문)
 const operationNotes = {
+  'GET /api/planner/reviews': '내 플래너 회고를 최근에 만든 순서로 준다. id는 날짜다. 검색·내 글처럼 지난 회고를 모아 보일 때 쓴다.',
   'DELETE /api/notifications/{id}': '사용자가 지운 마감(due:)·루틴(routine:) 알림은 그 알림이 유효한 동안(루틴은 그날, 지원 마감은 최대 8일 안) 다시 만들지 않는다(DEC-79).',
 }
 const paths = {}, contract = []

@@ -4,7 +4,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { tasks, taskStore, openPostComposer } from '../../store/appState'
 import { PLANNER_REVIEW_PROMPT } from '../../store/formProfile'
 import { dayLabel, cursor, shift, goToday } from '../../store/plannerDate'
-import { plannerReviews } from '../../store/plannerReviews'
+import { reviewStore } from '../../store/plannerReviews'
+import ListLoadState from '../../components/ListLoadState.vue'
+import { listPending } from '../../features/records/listLoadState.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 import { useRecording } from '../../features/recording/useRecording.js'
 import { recordingSeconds } from '../../features/recording/recordingClient.mjs'
@@ -62,8 +64,7 @@ const timelineFilter = computed(() => (view.value === 'Plan' ? 'plan' : view.val
 const rescheduling = ref(false)
 function afterReschedule() { reloadBlocks(); taskStore.reload?.() }
 const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-const reviewText = ref('')
-watch(() => [reviewDate.value, plannerReviews.value.find(item => item.id === reviewDate.value)?.body], ([date]) => { reviewText.value = plannerReviews.value.find(item => item.id === date)?.body || '' }, { immediate: true })
+const review = computed(() => reviewStore.find(reviewDate.value))
 </script>
 
 <template>
@@ -130,8 +131,11 @@ watch(() => [reviewDate.value, plannerReviews.value.find(item => item.id === rev
       <p v-if="taskStore.notice.message" class="input-field-help" data-state="error" role="status">{{ tr(taskStore.notice.message) }}</p>
       <div class="day-review">
         <h3>{{ tr('하루 회고') }}</h3>
-        <p>{{ reviewText || tr(PLANNER_REVIEW_PROMPT) }}</p>
-        <button type="button" class="button-secondary" @click="openPostComposer('회고', '', { date: reviewDate, body: reviewText })">{{ reviewText ? tr('회고 수정') : tr('회고 작성') }}</button>
+        <ListLoadState :store="reviewStore" loading="회고를 불러오는 중이에요." failed="회고를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
+        <template v-if="!listPending(reviewStore)">
+          <p>{{ review?.body || tr(PLANNER_REVIEW_PROMPT) }}</p>
+          <button type="button" class="button-secondary" @click="openPostComposer('회고', '', { date: reviewDate, body: review?.body ?? '', base: review && { ...review } })">{{ review ? tr('회고 수정') : tr('회고 작성') }}</button>
+        </template>
       </div>
     </section>
     <RescheduleDialog v-if="rescheduling" :date="reviewDate" @close="rescheduling = false" @changed="afterReschedule" />

@@ -3,9 +3,10 @@
 import { tr } from '../store/locale'
 import { nextTick, onMounted, ref, useId } from 'vue'
 const props = defineProps({
-  // [{ label, mine, latest }] 형식. 값은 화면에 보일 글자다
+  // [{ label, mine, latest, key? }] 형식. 이름이 겹칠 수 있으면 key를 준다. 값은 화면에 보일 글자다
   rows: { type: Array, required: true },
   busy: { type: Boolean, default: false },
+  title: { type: String, default: '다른 곳에서 먼저 고쳤어요' },
 })
 const emit = defineEmits(['keep-mine', 'use-latest'])
 const id = useId(), heading = ref(null)
@@ -14,16 +15,16 @@ const shown = (value) => (value === '' || value == null ? tr('비어 있음') : 
 </script>
 <template>
   <section class="conflict-compare" role="group" :aria-labelledby="id">
-    <h3 :id="id" ref="heading" tabindex="-1">{{ tr('다른 곳에서 먼저 고쳤어요') }}</h3>
+    <h3 :id="id" ref="heading" tabindex="-1">{{ tr(title) }}</h3>
     <p>{{ tr('내 입력과 최신 내용을 비교해 골라 주세요. 고르기 전에는 아무것도 바뀌지 않아요.') }}</p>
     <div class="conflict-columns">
       <div>
         <h4>{{ tr('내 입력') }}</h4>
-        <dl><template v-for="row in rows" :key="row.label"><dt>{{ tr(row.label) }}</dt><dd :class="{ changed: row.mine !== row.latest }">{{ shown(row.mine) }}</dd></template></dl>
+        <dl><template v-for="row in rows" :key="row.key ?? row.label"><dt>{{ tr(row.label) }}</dt><dd :class="{ changed: row.mine !== row.latest }">{{ shown(row.mine) }}</dd></template></dl>
       </div>
       <div>
         <h4>{{ tr('최신 내용') }}</h4>
-        <dl><template v-for="row in rows" :key="row.label"><dt>{{ tr(row.label) }}</dt><dd :class="{ changed: row.mine !== row.latest }">{{ shown(row.latest) }}</dd></template></dl>
+        <dl><template v-for="row in rows" :key="row.key ?? row.label"><dt>{{ tr(row.label) }}</dt><dd :class="{ changed: row.mine !== row.latest }">{{ shown(row.latest) }}</dd></template></dl>
       </div>
     </div>
     <div class="conflict-actions">

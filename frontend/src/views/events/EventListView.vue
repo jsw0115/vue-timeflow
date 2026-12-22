@@ -271,6 +271,7 @@ const removeMessage = computed(() => {
   const kind = ['failed', 'conflict'].includes(removing.state.status) ? removing.state.error?.kind : ''
   if (!kind) return ''
   if (kind === 'conflict') return '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.'
+  if (kind === 'unread') return '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
   if (kind === 'network') return '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
   return '삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 })

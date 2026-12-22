@@ -8,12 +8,14 @@ import RepeatSettings from './RepeatSettings.vue'
 import ChecklistEditor from './ChecklistEditor.vue'
 import TagMentionInput from './TagMentionInput.vue'
 import SaveStatus from './SaveStatus.vue'
+import ConflictCompare from './ConflictCompare.vue'
 import StorageNote from './StorageNote.vue'
 import AccountDayNotice from './AccountDayNotice.vue'
 import { composer, composerKind, composerSeed, composerContext, ROUTINE_DAYS } from '../store/appState'
 import { postKinds as kinds, makePostDraft, syncPristine, postDraftError, savePostDraft, postStorageMode } from '../store/postComposer'
 import { dayBoundary } from '../features/records/dayBoundary.mjs'
 import { createSaveState } from '../features/records/saveState.mjs'
+import { session } from '../features/auth/session.js'
 import { MOODS } from '../utils/mood.mjs'
 import { NOTIFY_OPTIONS } from '../store/ddays'
 import { contacts, isBlocked } from '../store/contacts'
@@ -59,6 +61,25 @@ function setHalf() {
 const saving = createSaveState({ fields: { title: ['제목'], date: ['마감', '날짜'] } })
 const storageMode = computed(() => postStorageMode(kind.value))
 const progress = {}
+// 회고는 날짜마다 하나라, 다른 기기에서 먼저 고쳤거나 그 날짜에 이미 있으면 비교해 고른다(IMP-045)
+const reviewConflict = computed(() => (kind.value === '회고' && saving.state.status === 'conflict' ? saving.state.error.latest : null))
+function keepMyReview() {
+  draft.value.base = reviewConflict.value
+  void save()
+}
+function useLatestReview() {
+  const latest = reviewConflict.value
+  Object.assign(draft.value, { date: latest.id, body: latest.body, base: latest })
+  saving.reset()
+}
+// 계정이 바뀌거나 로그아웃하면 앞 계정의 회고를 창에 남기지 않는다
+watch(() => session.userId, (_, before) => {
+  if (!before) return
+  drafts['회고'] = makePostDraft('회고')
+  if (kind.value !== '회고') return
+  composerContext.value = {}
+  composer.value = false
+})
 async function save() {
   const result = await saving.run(() => savePostDraft(kind.value, draft.value, progress[kind.value]))
   if (!result.ok) {
@@ -124,6 +145,7 @@ async function save() {
       <label>{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="draft.body" :rows="kind === '다이어리' || kind === '회고' ? 8 : 4" /></label>
       <p v-if="error" class="form-note" role="status">{{ tr(error) }}</p>
       <StorageNote v-if="storageMode" :mode="storageMode" />
+      <ConflictCompare v-if="reviewConflict" :title="draft.base?.id === reviewConflict.id ? undefined : '이 날짜에 이미 저장한 회고가 있어요'" :rows="[{ label: '내용', mine: draft.body.trim(), latest: reviewConflict.body }]" @keep-mine="keepMyReview" @use-latest="useLatestReview" />
       <SaveStatus :state="saving.state" :mode="storageMode ?? 'local'" @retry="save" />
     </form>
     <template #footer><button type="button" class="modal-secondary" @click="composer = false">{{ tr('취소') }}</button><button type="submit" :form="formId" class="primary" :disabled="!!error" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('{kind} 저장', { kind: tr(kind) }) }}</button></template>

@@ -1,4 +1,4 @@
-// 계정에 하나뿐인 문서(이력서 /api/work/resume, 자기소개서 /api/work/cover-letter)를 불러오고 version으로 저장한다(PR-07 7단계, PR-25 Q-41).
+// 계정에 하나뿐인 문서(이력서 /api/work/resume, 자기소개서 /api/work/cover-letter, 프로젝트 캔버스 /api/planner/canvas)를 불러오고 version으로 저장한다(PR-07 7단계, PR-25 Q-41).
 // 로그아웃 상태에서는 서버를 부르지 않는다.
 import { effectScope, reactive, watch } from 'vue'
 import { session } from '../auth/session.js'
@@ -50,7 +50,7 @@ export function createSingleDocStore({ path, fields: FIELDS, empty, required, re
   /** 처음 저장(version 0)은 version 없이 보낸다. 충돌이면 최신 문서를 error.latest로 준다. 자동으로 덮어쓰지 않는다. */
   async function save(fields) {
     const expected = generation
-    const body = { ...pick(fields), [required]: String(fields[required] ?? '').trim(), ...(state.version ? { version: state.version } : {}) }
+    const body = { ...pick(fields), ...(required ? { [required]: String(fields[required] ?? '').trim() } : {}), ...(state.version ? { version: state.version } : {}) }
     try {
       if (unread === state.version) throw Object.assign(new Error('다른 곳에서 먼저 고쳤어요.'), { status: 409 })
       const row = await request(path, { method: 'PUT', body: JSON.stringify(body) })

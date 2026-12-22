@@ -191,3 +191,56 @@ test('지우기는 지금 계정의 항목만 모두 지운다(로그아웃 안�
   assert.equal((await storage.list('B')).length, 0)
   assert.equal((await storage.list('A')).length, 1)
 })
+
+/** 409 뒤 최신 값 조회까지 실패해 비교할 수 없는 항목 하나를 만든다. */
+async function unreadItem() {
+  const made = setup(), { server, outbox } = made
+  server.records.set('m1', { id: 'm1', title: '남의 제목', version: 5 })
+  const failing = { value: true }, request = server.request
+  made.outbox = createOutbox({ storage: memoryOutboxStorage(), owner: () => made.owner.value, uuid: () => 'req', request: async (url, options = {}) => {
+    if (!options.method && failing.value) throw Object.assign(new Error('서버 오류'), { status: 500 })
+    if (!options.method) await made.gate
+    return request(url, options)
+  } })
+  void outbox
+  await made.outbox.enqueue({ kind: 'memo', op: 'update', ref: 'm1', baseVersion: 3, body: { title: '내 제목' } })
+  await made.outbox.flush()
+  const item = made.outbox.state.items[0]
+  assert.deepEqual([item.status, item.error.kind, item.latest], ['review', 'conflict', null])
+  return Object.assign(made, { failing, item })
+}
+test('최신 값을 못 읽은 충돌은 다시 불러와 비교할 수 있고, 또 실패하면 그대로 남는다(IMP-045)', async () => {
+  const { outbox, server, failing, item } = await unreadItem()
+  await assert.rejects(outbox.reloadLatest(item))
+  assert.deepEqual([outbox.state.items[0].status, outbox.state.items[0].latest], ['review', null])
+  failing.value = false
+  await outbox.reloadLatest(item)
+  assert.equal(outbox.state.items[0].latest.title, '남의 제목')
+  assert.equal(outbox.state.items[0].body.title, '내 제목')
+  assert.equal(server.records.get('m1').title, '남의 제목', '고르기 전에는 보내지 않는다')
+  await outbox.keepMine(outbox.state.items[0]); await outbox.flush()
+  assert.equal(server.records.get('m1').title, '내 제목')
+})
+test('다시 불러왔더니 지워진 기록이면 지워졌다고 알린다', async () => {
+  const { outbox, server, failing, item } = await unreadItem()
+  failing.value = false; server.records.delete('m1')
+  await outbox.reloadLatest(item)
+  assert.equal(outbox.state.items[0].error.kind, 'notFound')
+})
+test('다시 불러오는 사이 계정이 바뀌거나 그 변경을 지우면 결과를 버린다', async () => {
+  const made = await unreadItem(), { outbox, owner, failing, item } = made
+  failing.value = false
+  let release
+  made.gate = new Promise((resolve) => { release = resolve })
+  const late = outbox.reloadLatest(item)
+  owner.value = 'u2'; await outbox.refresh()
+  release(); await late
+  assert.deepEqual(outbox.state.items, [])
+  owner.value = 'u1'; await outbox.refresh()
+  assert.equal(outbox.state.items[0].latest, null)
+  made.gate = new Promise((resolve) => { release = resolve })
+  const second = outbox.reloadLatest(item)
+  await outbox.discard(item)
+  release(); await second
+  assert.deepEqual(outbox.state.items, [], '지운 변경을 되살리지 않는다')
+})

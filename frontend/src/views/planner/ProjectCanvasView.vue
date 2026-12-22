@@ -3,11 +3,15 @@ import AppIcon from '../../components/icons/AppIcon.vue'
 import { bodyLocale, storedDefault, tr } from '../../store/locale'
 // 지표 단위 "개"는 한국어에만 붙인다(영어는 숫자만 보인다)
 import PageActions from '../../components/PageActions.vue'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
+import TbStateView from '../../design-system/components/TbStateView.vue'
+import ConflictCompare from '../../components/ConflictCompare.vue'
+import SaveStatus from '../../components/SaveStatus.vue'
+import StorageNote from '../../components/StorageNote.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import PersonTag from '../../components/PersonTag.vue'
@@ -16,12 +20,50 @@ import {
   board, PRIORITIES, LABELS, filters, cardsOf, countOf, isWipExceeded, isOverdue,
   assignees, progress, overdueCount, checklistOf,
   addCard, updateCard, removeCard, moveCard, addColumn, renameColumn, setWip, removeColumn,
-  resetBoard,
+  resetBoard, boardMode, boardStatus, boardSaving, boardConflict, loadBoard, saveBoard, keepMyBoard, useLatestBoard,
 } from '../../store/canvas'
-import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { session } from '../../features/auth/session.js'
+import { confirmState, tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 
 const router = useRouter()
+onMounted(loadBoard) // 다른 기기에서 바꾼 보드를 화면을 열 때마다 다시 읽는다
+// 앞 계정의 카드가 열린 창에 남거나, 열린 확인 창이 다른 계정의 보드를 지우지 않게 한다
+watch(() => session.userId, () => {
+  confirmState.resolve?.(false)
+  editing.value = null
+  showColumns.value = false
+})
+
+/* ---------- 다른 기기에서 먼저 고친 보드 비교 ---------- */
+const columnText = (side) => side.columns.map((c) => storedDefault(c.title) + (c.wip ? ` (WIP ${c.wip})` : '')).join(', ')
+const cardsText = (side) => side.columns.map((c) => storedDefault(c.title) + ': ' + (side.cards.filter((k) => k.columnId === c.id).sort((a, b) => a.order - b.order).map((k) => k.title).join(', ') || tr('없음'))).join('\n')
+const cardText = (card) => (card ? [
+  card.title,
+  card.assignee && `${tr('담당자')}: ${card.assignee}`,
+  card.due && `${tr('마감일')}: ${card.due}`,
+  `${tr('우선순위')}: ${tr(priorityLabel(card.priority))}`,
+  card.labels?.length && `${tr('라벨')}: ${card.labels.map((l) => tr(l)).join(', ')}`,
+  card.plannerBlock && `${tr('플래너 타임블록')}: ${card.plannerBlock}`,
+  ...(card.checklist ?? []).map((i) => (i.done ? '✓ ' : '· ') + i.text),
+].filter(Boolean).join('\n') : tr('이 보드에 없는 카드예요'))
+/** 컬럼·카드 배치는 늘 보이고, 카드 내용은 서로 다른 것만 보인다. */
+const compareRows = computed(() => {
+  const latest = boardConflict.value.latest
+  const ids = [...new Set([...board.cards, ...latest.cards].map((c) => c.id))]
+  const pairs = ids.map((id) => [board.cards.find((c) => c.id === id), latest.cards.find((c) => c.id === id)])
+  return [
+    { label: '컬럼', mine: columnText(board), latest: columnText(latest) },
+    { label: '전체 카드', mine: cardsText(board), latest: cardsText(latest) },
+    ...pairs.map(([mine, theirs]) => ({ key: 'card:' + (mine ?? theirs).id, label: tr('카드 ‘{title}’', { title: (mine ?? theirs).title }), mine: cardText(mine), latest: cardText(theirs) })).filter((row) => row.mine !== row.latest),
+  ]
+})
+/** 고르면 비교 화면이 사라지므로 포커스를 보드로 보낸다. */
+async function choose(pick) {
+  void pick()
+  await nextTick()
+  if (document.activeElement === document.body) document.querySelector('.kanban-card, .kanban-add')?.focus()
+}
 
 /* ---------- 검색 · 필터 ---------- */
 const query = computed({
@@ -131,7 +173,7 @@ async function onRemove() {
   if (!(await tbConfirm({
     tone: 'destructive',
     title: tr('‘{title}’ 카드를 삭제할까요?', { title: editing.value.title }),
-    description: deleteScopeText('local'),
+    description: deleteScopeText(boardMode.value),
     confirmLabel: tr('카드 삭제'),
   }))) return
   removeCard(editing.value.id)
@@ -153,7 +195,7 @@ async function onRemoveColumn(col) {
   if (!(await tbConfirm({
     tone: 'destructive',
     title: tr('‘{title}’ 컬럼을 삭제할까요?', { title: storedDefault(col.title) }),
-    description: tr('컬럼과 그 안의 카드 {n}개가 모두 지워져요.', { n: countOf(col.id) }) + ' ' + deleteScopeText('local'),
+    description: tr('컬럼과 그 안의 카드 {n}개가 모두 지워져요.', { n: countOf(col.id) }) + ' ' + deleteScopeText(boardMode.value),
     confirmLabel: tr('컬럼 삭제'),
   }))) return
   const index = board.columns.findIndex((c) => c.id === col.id)
@@ -168,7 +210,7 @@ async function onReset() {
   if (!(await tbConfirm({
     tone: 'destructive',
     title: tr('보드를 처음 상태로 되돌릴까요?'),
-    description: tr('지금까지 만든 카드와 컬럼이 모두 사라지고 예시 보드로 바뀌어요.') + ' ' + deleteScopeText('local'),
+    description: (boardMode.value === 'server' ? tr('지금까지 만든 카드와 컬럼이 모두 사라지고 기본 컬럼만 남아요.') : tr('지금까지 만든 카드와 컬럼이 모두 사라지고 예시 보드로 바뀌어요.')) + ' ' + deleteScopeText(boardMode.value),
     confirmLabel: tr('처음 상태로'),
   }))) return
   resetBoard()
@@ -194,13 +236,21 @@ function priorityLabel(id) {
         { term: tr('지연'), desc: tr('마감일이 지났는데 완료 컬럼에 없는 카드예요.') },
         { term: tr('플래너 연동'), desc: tr('카드에 시간을 적어두면 그날 플래너 타임블록과 연결해 볼 수 있어요.') },
       ]"
-      :tips="[tr('필터를 걸어도 카드 개수(컬럼 머리글)는 전체 기준으로 세요.'), tr('보드 상태는 이 브라우저에 저장돼요.')]"
+      :tips="[tr('필터를 걸어도 카드 개수(컬럼 머리글)는 전체 기준으로 세요.'), boardMode === 'server' ? tr('보드는 계정에 저장돼서 다른 기기에서도 볼 수 있어요.') : tr('보드 상태는 이 브라우저에 저장돼요.')]"
     />
     <span></span>
-    <button class="review" style="margin: 0" @click="showColumns = true">{{ tr('컬럼 관리') }}</button>
-    <PageActions><button class="primary" @click="openAdd(board.columns[0].id)">{{ tr('+ 카드 추가') }}</button></PageActions>
+    <template v-if="boardStatus === 'ready'">
+      <button class="review" style="margin: 0" @click="showColumns = true">{{ tr('컬럼 관리') }}</button>
+      <PageActions><button class="primary" @click="openAdd(board.columns[0].id)">{{ tr('+ 카드 추가') }}</button></PageActions>
+    </template>
   </div>
+  <StorageNote :mode="boardMode" />
+  <SaveStatus :state="boardSaving.state" :mode="boardMode" @retry="saveBoard" />
+  <ConflictCompare v-if="boardConflict && !editing && !showColumns" :rows="compareRows" @keep-mine="choose(keepMyBoard)" @use-latest="choose(useLatestBoard)" />
 
+  <TbStateView v-if="boardStatus === 'loading'" state="loading" :title="tr('보드를 불러오는 중이에요')" />
+  <TbStateView v-else-if="boardStatus === 'failed'" state="error" :title="tr('보드를 불러오지 못했어요')" :body="tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: () => loadBoard() }" />
+  <template v-else>
   <div class="metrics" style="--metric-cols: 4; margin-bottom: 16px">
     <article><span>{{ tr('전체 카드') }}</span><b class="figure">{{ progress.total }}<small v-if="bodyLocale === 'ko'">개</small></b></article>
     <article><span>{{ tr('완료') }}</span><b class="figure">{{ progress.done }}<small v-if="bodyLocale === 'ko'">개</small></b><small>{{ progress.pct }}%</small></article>
@@ -283,10 +333,11 @@ function priorityLabel(id) {
     </p>
     <button class="review" style="margin: 0" @click="router.push('/planner')">{{ tr('플래너에서 보기 →') }}</button>
   </section>
+  </template>
 
   <!-- 카드 추가 · 상세 -->
   <TbModal v-if="editing" :title="editing === 'new' ? tr('카드 추가') : tr('카드 상세')" :dirty="JSON.stringify([draft, checklistInput]) !== pristine" @close="editing = null">
-    <label class="input-field">{{ tr('제목') }}<input v-model="draft.title" :placeholder="tr('예: 릴리즈 노트 작성')" autofocus /></label>
+    <label class="input-field">{{ tr('제목') }}<input v-model="draft.title" maxlength="200" :placeholder="tr('예: 릴리즈 노트 작성')" autofocus /></label>
     <div class="form-row">
       <label class="input-field">{{ tr('담당자') }}<input v-model="draft.assignee" :placeholder="tr('예: 지수')" /></label>
       <label class="input-field">{{ tr('마감일') }}<input type="date" v-model="draft.due" /></label>
@@ -315,7 +366,7 @@ function priorityLabel(id) {
       <button class="person-info checklist-delete" type="button" :title="tr('삭제')" :aria-label="tr('삭제')" @click.prevent="removeChecklistItem(i)">×</button>
     </label>
     <div class="form-row checklist-add">
-      <input v-model="checklistInput" :placeholder="tr('항목 추가 후 Enter')" style="flex: 1" @keydown.enter="$event.isComposing || addChecklistItem()" />
+      <input v-model="checklistInput" maxlength="200" :placeholder="tr('항목 추가 후 Enter')" style="flex: 1" @keydown.enter="$event.isComposing || addChecklistItem()" />
       <button class="review" style="margin: 0" @click="addChecklistItem">{{ tr('추가') }}</button>
     </div>
 
@@ -331,16 +382,18 @@ function priorityLabel(id) {
   <!-- 컬럼 관리 -->
   <TbModal v-if="showColumns" :title="tr('컬럼 관리')" @close="showColumns = false">
     <p class="form-note" style="margin-top: 0">{{ tr('WIP 제한을 0으로 두면 제한 없이 쌓을 수 있어요.') }}</p>
+    <SaveStatus :state="boardSaving.state" :mode="boardMode" @retry="saveBoard" />
+    <div role="status"><p v-if="boardConflict" class="input-field-help" data-state="error">{{ tr('다른 곳에서 먼저 고쳤어요. 이 창을 닫고 어느 내용을 쓸지 골라 주세요.') }}</p></div>
     <div ref="columnList">
       <div class="column-row" v-for="col in board.columns" :key="col.id">
-        <input :value="storedDefault(col.title)" @change="renameColumn(col.id, $event.target.value)" />
+        <input :value="storedDefault(col.title)" @change="renameColumn(col.id, $event.target.value)" maxlength="200" />
         <label class="wip-field">WIP<input type="number" min="0" max="20" :value="col.wip" @change="setWip(col.id, $event.target.value)" /></label>
         <span class="badge" :class="isWipExceeded(col) ? 'danger' : ''">{{ tr('카드 {n}개', { n: countOf(col.id) }) }}</span>
         <button class="review" style="margin: 0" :disabled="board.columns.length <= 1" @click="onRemoveColumn(col)">{{ tr('삭제') }}</button>
       </div>
     </div>
     <div class="form-row" style="margin-top: 12px">
-      <input ref="newColumnInput" v-model="newColumn" :placeholder="tr('새 컬럼 이름')" style="flex: 1" @keyup.enter="createColumn" />
+      <input ref="newColumnInput" v-model="newColumn" maxlength="200" :placeholder="tr('새 컬럼 이름')" style="flex: 1" @keyup.enter="createColumn" />
       <button class="review" style="margin: 0" @click="createColumn">{{ tr('컬럼 추가') }}</button>
     </div>
 

@@ -59,7 +59,7 @@ button.review:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; 
 /* 옛 글자 버튼은 데스크톱에서 40px(--icon-button-size)이다. 터치 기기에서는 --hit-min(web·iOS 44, Android 48)으로 올린다(DESIGN.md 8장 터치 타깃).
    .memo-convert처럼 높이를 낮춘 지역 규칙보다 앞서도록 :root로 한 단계 올린다. 높이만 바꾸고 색·여백은 그대로다 */
 @media (hover: none), (pointer: coarse) {
-  :root :is(.button-text, button.review) { min-height: var(--hit-min); }
+  :root :is(.button-text, button.review, .kanban-add) { min-height: var(--hit-min); }
 }
 
 /* ---------- Switch(옛 .toggle) ---------- */

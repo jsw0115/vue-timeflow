@@ -5,12 +5,13 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { logout, session } from '../features/auth/session.js'
 import { outbox } from '../features/offline/offlineQueue.js'
+import { confirmBoardSignOut } from '../store/canvas'
 import OutboxLogoutDialog from './OutboxLogoutDialog.vue'
 
 const router = useRouter()
 const asking = ref(false)
 const busy = ref(false)
-function signOut() { if (outbox.state.items.length) asking.value = true; else void finish() }
+async function signOut() { if (!(await confirmBoardSignOut())) return; if (outbox.state.items.length) asking.value = true; else void finish() }
 async function finish() {
   asking.value = false
   busy.value = true

@@ -86,7 +86,7 @@ export function useRecordCollection(client, { owner = () => session.userId, toLo
     state.error = null
   }
 
-  watch(owner, () => { reset(); void load() }, { immediate: true, flush: 'sync' })
+  watch(owner, () => { client.forgetRejected?.(); reset(); void load() }, { immediate: true, flush: 'sync' })
   onScopeDispose(() => { generation++; loads++ })
 
   return {

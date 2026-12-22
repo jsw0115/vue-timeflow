@@ -1,6 +1,6 @@
 <!-- 아직 보내지 않은 메모·할 일 변경의 건수와 상태를 보이고, 확인이 필요한 변경은 비교하거나 지우게 한다(PR-12, UF-101·UF-103). -->
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { tr, bodyLocale } from '../store/locale'
 import { session } from '../features/auth/session.js'
 import { outbox, sendPending, knownOffline } from '../features/offline/offlineQueue.js'
@@ -44,6 +44,14 @@ const sendNow = () => run(async () => {
 })
 const keepMine = (item) => run(async () => { await outbox.keepMine(item); await sendPending() })
 const useLatest = (item) => run(async () => { await outbox.discard(item); await reload(item) })
+const reloadLatest = async (item) => {
+  await run(async () => {
+    try { await outbox.reloadLatest(item) } catch { throw new Error('최신 내용을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }
+  })
+  // 누른 단추는 잠기거나 사라져 포커스를 잃는다. 비교 화면이 열리면 그쪽이 포커스를 받는다
+  await nextTick()
+  if (document.activeElement === document.body) document.querySelector(`#outbox-list [data-seq="${item.seq}"] button`)?.focus()
+}
 // 확인은 run(busy) 밖에서 먼저 묻는다. run 안에서 열면 눌린 버튼이 비활성화돼 창을 닫을 때 포커스가 돌아오지 못한다
 const discard = async (item) => {
   if (busy.value) return
@@ -68,13 +76,16 @@ const discard = async (item) => {
     </div>
     <p v-if="notice" class="input-field-help" role="status">{{ tr(notice) }}</p>
     <ul v-if="open" id="outbox-list" class="outbox-list">
-      <li v-for="item in items" :key="item.seq">
+      <li v-for="item in items" :key="item.seq" :data-seq="item.seq">
         <p><span class="tag" :class="{ warn: item.status === 'review' }">{{ tr(statusLabel(item)) }}</span> {{ tr(KIND[item.kind]) }} {{ item.op === 'create' ? tr('새로 만듦') : tr('수정') }} · {{ title(item) }}</p>
         <template v-if="item.status === 'review'">
           <ConflictCompare v-if="item.error?.kind === 'conflict' && item.latest" :rows="rows(item)" :busy="busy" @keep-mine="keepMine(item)" @use-latest="useLatest(item)" />
           <template v-else>
             <p class="input-field-help" data-state="error">{{ tr(REASON[item.error?.kind] ?? '보내지 못했어요.') }} {{ item.error?.kind === 'invalid' ? item.error.message : '' }}</p>
-            <button type="button" class="button-secondary" :disabled="busy" @click="discard(item)">{{ tr('이 변경 지우기') }}</button>
+            <div class="outbox-actions">
+              <button v-if="item.error?.kind === 'conflict' && item.op === 'update'" type="button" class="button-secondary" :disabled="busy" @click="reloadLatest(item)">{{ tr('다시 불러오기') }}</button>
+              <button type="button" class="button-secondary" :disabled="busy" @click="discard(item)">{{ tr('이 변경 지우기') }}</button>
+            </div>
           </template>
         </template>
       </li>

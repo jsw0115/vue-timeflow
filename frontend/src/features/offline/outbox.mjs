@@ -160,6 +160,20 @@ export function createOutbox({ storage, request, owner, uuid = randomId }) {
     await storage.put(plain({ ...item, id: uuid(), status: 'pending', error: null, latest: null, baseVersion: Number(item.latest.version) }))
     await refresh()
   }
+  /** 409 뒤에 읽지 못한 최신 내용만 다시 읽는다. 읽지 못하면 던지고 항목은 그대로 둔다. */
+  async function reloadLatest(item) {
+    let next
+    try {
+      next = { latest: await request(OUTBOX_PATHS[item.kind] + '/' + encodeURIComponent(item.ref)) }
+    } catch (error) {
+      if ((error.kind ?? errorKind(error)) !== 'notFound') throw error
+      next = { error: { kind: 'notFound', message: error.message ?? '' } }
+    }
+    // 읽는 사이 계정이 바뀌었거나 이 변경을 지웠으면 되살리지 않는다
+    if (owner() !== item.owner || !(await storage.list(item.owner)).some((entry) => entry.seq === item.seq && entry.id === item.id)) return
+    await storage.put(plain({ ...item, ...next }))
+    await refresh()
+  }
   /** 이 변경과 같은 기록의 뒤 변경을 함께 지운다(생성을 지우면 그 기록의 수정도 보낼 곳이 없다). */
   async function discard(item) {
     for (const entry of await storage.list(item.owner)) if (entry.seq === item.seq || (entry.ref === item.ref && entry.seq > item.seq)) await storage.remove(entry.owner, entry.seq)
@@ -173,5 +187,5 @@ export function createOutbox({ storage, request, owner, uuid = randomId }) {
     await refresh()
   }
 
-  return { state, refresh, enqueue, flush, keepMine, discard, clear }
+  return { state, refresh, enqueue, flush, keepMine, reloadLatest, discard, clear }
 }
