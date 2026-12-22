@@ -49,6 +49,7 @@
 - 일반 성공은 `{ "success": true, "data": ..., "message": null }`, 오류는 `{ "success": false, "data": null, "message": "설명" }`이다. 오류 JSON에 ErrorCode 이름은 없다. 삭제 204는 본문이 없다. 파일 다운로드는 바이트, 채팅 SSE는 `text/event-stream`이다.
 - 일반 생성은 201, 조회/수정은 200, 삭제는 204다. 날짜별 저장·설정 등 개별 API의 실제 성공 상태는 상세 명세를 따른다.
 - 400은 입력 오류, 401은 인증 없음·만료·폐기, 403은 권한 부족, 404는 없음·타인 데이터·만료 링크, 409는 버전/상태/정원 충돌, 503은 제공자 미설정이다. 서버의 예상하지 못한 오류는 500이다. 업로드 크기 초과는 multipart 처리에서 413으로 거부될 수 있다.
+- 2026-12-23부터 컨트롤러에 닿기 전에 거절된 요청(예: 경로에 `;`)은 401이 아니라 원래 상태 코드로 응답한다. 이때 본문은 `{timestamp,status,error,path}`이고 `success`·`message`가 없다. 토큰 문제만 401이며, 토큰 확인 중의 DB 장애 같은 서버 실패는 500이다. 화면은 401에서만 토큰을 갱신하고, 갱신에 실패하면 로그아웃한다.
 - 새로운 목록 응답은 `{items,page,size,total}`이며 page는 0부터, size는 1~100, 기본 20이다. 명시된 API만 `from/to/q/category` 필터를 받는다. 기존 API의 배열·커서 페이지 응답은 그대로 유지한다.
 - 날짜는 유효한 `YYYY-MM-DD`, 시간은 `HH:mm`, 실제 순간은 offset이 있는 ISO timestamp다. 자동 기본 날짜·가입 마감·체크인 제한은 Asia/Seoul 기준이다. 개인 기록의 벽시계 시간은 UTC 순간으로 자동 변환하지 않는다.
 - 새로운 개인/업무 CRUD 응답은 payload와 `id/version/createdAt/updatedAt`을 포함한다. 생성 버전은 1이다. PUT은 부분 patch가 아니라 본문 교체이므로 필수 필드를 모두 보내야 한다. PUT 본문의 `version`, DELETE query의 `version`은 현재 값이 필요하다. 성공 수정 시 증가하며 오래된 버전은 409다.

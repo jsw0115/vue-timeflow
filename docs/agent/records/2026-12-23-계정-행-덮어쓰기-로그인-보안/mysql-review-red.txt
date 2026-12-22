@@ -1,0 +1,7 @@
+# mysql-review-red.txt: 첫 수정 커밋(56d2af1, 4ca33fc) 코드, mysql-after.txt: 리뷰 반영 코드
+
+## revoke
+토큰 갱신 × 로그아웃 100쌍: 200×100 401×100  교착 0
+토큰 갱신 × 세션 하나 삭제 100쌍: 200×72 204×99 401×11 409×18  교착 18
+재현 12/33  역할 모두 빼기 × 같은 역할 다시 주기  [응답 빼기 200/주기 200×33] 교착 0
+      0ms:역할 행 없는 ADMIN | 1ms:역할 행 없는 ADMIN | 2ms:역할 행 없는 ADMIN | 3ms:역할 행 없는 ADMIN | 0ms:역할 행 없는 ADMIN | 1ms:역할 행 없는 ADMIN | 2ms:역할 행 없는 ADMIN | 3ms:역할 행 없는 ADMIN | 0ms:역할 행 없는 ADMIN | 1ms:역할 행 없는 ADMIN | 2ms:역할 행 없는 ADMIN | 3ms:역할 행 없는 ADMIN
