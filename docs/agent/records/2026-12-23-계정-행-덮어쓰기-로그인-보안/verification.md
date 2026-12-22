@@ -5,7 +5,7 @@
 | 검증 | 상태 | 결과 |
 | --- | --- | --- |
 | `./gradlew cleanTest test --no-build-cache --console=plain` | PASS | 533/533, 실패·건너뜀 0 |
-| `node --test --test-concurrency=1 tests/*.test.mjs` | PASS | 1377/1377 |
+| `node --test --test-concurrency=1 tests/*.test.mjs` | REVIEW | 앞선 두 번 1377/1377, 올리기 직전 1376/1377. `account-look.test.mjs` 단독 30회 중 실패 3·시간 초과 1(IMP-054). `frontend`는 바꾸지 않음 |
 | `npm run build:web` | PASS | 종료 코드 0 |
 | `node scripts/api-inventory.mjs --check` | PASS | 350 routes |
 | `node scripts/frontend-api-contract.mjs --check` | PASS | 350 operations, 229 schemas |
