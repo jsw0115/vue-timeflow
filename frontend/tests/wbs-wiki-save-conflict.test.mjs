@@ -48,6 +48,8 @@ function fakeServer(rows) {
       const row = db.get(id)
       if (!row) throw fail(404)
       if (row.version !== body.version) throw fail(409)
+      // 실제 서버처럼 없는 상위를 가리키면 404다
+      if (body.parentId && !db.has(body.parentId)) throw fail(404)
       const next = { ...row, ...body, id, version: row.version + 1 }
       db.set(id, next)
       return { ...next }
@@ -71,6 +73,7 @@ const WBS_ROWS = [
 const WIKI_ROWS = [
   { id: 'd1', space: '개발', title: '배포 절차', body: '본문', parentId: null, pinned: false, version: 1, updatedAt: '2026-12-01T00:00:00Z' },
   { id: 'd2', space: '개발', title: '롤백', body: '', parentId: 'd1', pinned: false, version: 1, updatedAt: '2026-12-01T00:00:00Z' },
+  { id: 'd3', space: '온보딩', title: '온보딩 안내', body: '', parentId: null, pinned: false, version: 1, updatedAt: '2026-12-01T00:00:00Z' },
 ]
 
 function wikiActions(wikiStore) {
@@ -82,12 +85,22 @@ const SCREENS = {
   WBS: {
     file: 'views/work/WbsView.vue', kind: wbsKind, rows: WBS_ROWS, id: 'n1', other: 'n2', title: '작업 이름', flag: 'open', flagged: false,
     labels: ['작업 이름', '담당', '공수(MD)', '진척(%)', '시작 날짜', '종료 날짜', '상세 내용 · 태그 · 멘션'],
+    every: {
+      mine: { title: '내 제목', owner: '박', md: 3, progress: 30, startDate: '2026-12-01', endDate: '2026-12-02', body: '내 본문' },
+      theirs: { title: '남이 고친 제목', owner: '최', md: 4, progress: 40, startDate: '2026-12-03', endDate: '2026-12-04', body: '남의 본문' },
+      rows: [['내 제목', '남이 고친 제목'], ['박', '최'], ['3', '4'], ['30', '40'], ['2026-12-01', '2026-12-03'], ['2026-12-02', '2026-12-04'], ['내 본문', '남의 본문']],
+    },
     open: 'openEdit', save: 'addNode', close: 'closeTask', dialog: 'adding', toggle: 'toggleOpen',
     deps: (store) => ({ wbsNodes: store.list, wbsStore: store, syncPostCollection: () => {}, isFeatureOn: () => false, useCapabilityStatus: () => ({ state: { available: null } }) }),
   },
   위키: {
     file: 'views/work/WorkWikiView.vue', kind: wikiKind, rows: WIKI_ROWS, id: 'd1', other: 'd2', title: '제목', flag: 'pinned', flagged: true,
     labels: ['제목', '공간', '상위 문서', '본문'],
+    every: {
+      mine: { title: '내 제목', space: '온보딩', parentId: 'd3', body: '내 본문' },
+      theirs: { title: '남이 고친 제목', space: '개발', parentId: 'd2', body: '남의 본문' },
+      rows: [['내 제목', '남이 고친 제목'], ['온보딩', '개발'], ['온보딩 안내', '롤백'], ['내 본문', '남의 본문']],
+    },
     open: 'openEdit', save: 'save', close: 'closeDoc', dialog: 'editing', toggle: 'onPin',
     deps: (store) => ({
       wiki: { get docs() { return store.list.value } }, wikiStore: store, WIKI_SPACES: ['온보딩', '개발'],
@@ -100,8 +113,9 @@ const SCREENS = {
 
 async function mount(screen, { owner = 'me' } = {}) {
   const server = fakeServer(screen.rows)
+  const who = ref(owner)
   const local = ref(owner ? [] : screen.rows.map(({ version, ...row }) => ({ ...row })))
-  const store = createFeatureStore({ local, request: server.request, owner: () => owner, ...screen.kind })
+  const store = createFeatureStore({ local, request: server.request, owner: () => who.value, ...screen.kind })
   await settle()
   const focus = { captured: 0, returned: 0, title: 0 }
   const view = runScript(screen.file, {
@@ -111,7 +125,7 @@ async function mount(screen, { owner = 'me' } = {}) {
   })
   const row = (id = screen.id) => store.list.value.find((item) => item.id === id)
   return {
-    server, store, view, focus, row,
+    server, store, view, focus, row, who, local,
     draft: () => view('draft').value,
     open: (id) => view(screen.open)(row(id)),
     save: async () => { await view(screen.save)(); await settle() },
@@ -165,6 +179,70 @@ for (const [name, screen] of Object.entries(SCREENS)) {
     assert.equal(t.opened(), null)
     t.store.stop()
   })
+
+  test(`${name}: 비교 줄은 창의 모든 칸에서 내 값과 최신 값을 따로 보인다`, async () => {
+    const t = await mount(screen)
+    t.view('titleInput').value = { focus: () => { t.focus.title++ } }
+    t.open()
+    t.server.change(screen.id, screen.every.theirs)
+    Object.assign(t.draft(), screen.every.mine)
+    await t.save()
+    assert.deepEqual(t.view('compareRows').value, screen.labels.map((label, i) => ({ label, mine: screen.every.rows[i][0], latest: screen.every.rows[i][1] })))
+    await t.view('keepMine')()
+    await settle()
+    const saved = t.server.db.get(screen.id)
+    for (const [key, value] of Object.entries(screen.every.mine)) assert.equal(saved[key], value, key)
+    assert.equal(t.focus.title, 1, '고른 버튼이 사라지므로 첫 칸에 포커스를 둔다')
+    t.store.stop()
+  })
+
+  test(`${name}: 입력이 잘못되면 내 내용으로 다시 저장해도 비교 화면이 남는다`, async () => {
+    const t = await mount(screen)
+    t.open()
+    t.server.change(screen.id, { title: theirs })
+    t.draft().title = '내 제목'
+    await t.save()
+    t.draft().title = '  '
+    await t.view('keepMine')()
+    assert.ok(t.view('conflict').value)
+    assert.equal(t.server.puts.length, 1)
+    t.store.stop()
+  })
+
+  // 로그아웃되면 저장이 로컬 경로를 탄다. 서버 기록은 로컬 목록에 없으므로 저장한 것처럼 창을 닫으면 입력이 사라진다
+  const loggedOut = {
+    '저장 전에': async (t) => { t.who.value = null; await t.save() },
+    '저장 중에': async (t) => {
+      const release = t.server.hold('PUT')
+      const sent = t.view(screen.save)()
+      await settle()
+      t.who.value = null
+      release()
+      await sent
+    },
+    '비교 화면에서': async (t) => {
+      t.server.change(screen.other, { title: theirs })
+      await t.save()
+      t.who.value = null
+      await t.view('keepMine')()
+      await settle()
+    },
+  }
+  for (const [when, run] of Object.entries(loggedOut)) {
+    test(`${name}: ${when} 로그아웃되면 저장한 척하지 않고 입력을 남긴다`, async () => {
+      const t = await mount(screen)
+      t.open(screen.other)
+      t.draft().title = '내 제목'
+      await run(t)
+      await t.save()
+      assert.ok(t.opened(), '창은 열려 있다')
+      assert.equal(t.draft().title, '내 제목')
+      assert.match(t.view('formSaving').state.message, /계정이 바뀌어/)
+      assert.deepEqual(t.local.value, [], '로컬 목록은 그대로다')
+      assert.equal(t.focus.returned, 0)
+      t.store.stop()
+    })
+  }
 
   test(`${name}: 최신 내용 쓰기는 입력과 작성 중 기준을 최신 값으로 바꾸고 첫 칸에 포커스를 둔다`, async () => {
     const t = await mount(screen)
@@ -285,7 +363,7 @@ for (const [name, screen] of Object.entries(SCREENS)) {
     const dialog = read(screen.file).match(/<TbModal[\s\S]*?<\/TbModal>/)[0]
     assert.match(dialog, /<ConflictCompare v-if="conflict" :rows="compareRows" :busy="locked" @keep-mine="keepMine" @use-latest="useLatest" \/>/)
     assert.match(dialog, /variant="primary" :disabled="[^"]*\|\| !!conflict"/)
-    assert.match(dialog, /v-if="formSaving\.state\.message && !conflict"/, '같은 문구를 두 번 보이지 않는다')
+    assert.match(dialog, /v-if="formSaving\.state\.message && !conflict[^"]*"/, '같은 문구를 두 번 보이지 않는다')
     assert.match(dialog, /<input ref="titleInput"/)
   })
 }
@@ -302,6 +380,7 @@ test('WBS: 공수를 고치고 바로 연 창에서 이름만 저장해도 새 �
     release()
     await own
     await settle()
+    assert.equal(JSON.parse(t.view('pristine').value).md, 5, '작성 중 기준도 새 공수다')
     await t.save()
     assert.equal(t.server.db.get('n2').md, expected, '손댄 칸은 내 입력, 아니면 새 공수')
     assert.equal(t.server.db.get('n2').title, '이름만')
@@ -331,15 +410,67 @@ test('WBS: 하위 추가 뒤 부모를 펼치는 중에 연 부모 창은 충돌
   t.store.stop()
 })
 
-test('WBS: 입력이 잘못되면 내 내용으로 다시 저장해도 비교 화면이 남는다', async () => {
-  const t = await mount(SCREENS.WBS)
-  t.open()
-  t.server.change('n1', { title: '남이 고친 제목' })
-  t.draft().title = '내 제목'
+test('저장소: 로컬 목록에 없는 기록의 수정·명령은 저장한 것처럼 돌려주지 않는다', async () => {
+  const local = ref([{ id: 1, title: '남은 것' }])
+  const store = createFeatureStore({ local, owner: () => null, ...wbsKind })
+  const gone = { id: 'server-1', version: 3, title: '창의 사본' }
+  await assert.rejects(store.update(gone, { title: '내 입력' }), { kind: 'stale' })
+  await assert.rejects(store.command(gone, 'status', () => ({ done: true })), { kind: 'stale' })
+  assert.deepEqual(local.value, [{ id: 1, title: '남은 것' }])
+  assert.equal(gone.title, '창의 사본')
+  store.stop()
+})
+
+/** 하위 문서 d2의 창을 연 뒤 다른 기기에서 상위 d1을 지운다. 서버는 d2를 최상위로 옮기고 version을 올린다. */
+async function parentDeleted() {
+  const t = await mount(SCREENS.위키)
+  t.view('parentSelect').value = { focus: () => { t.focus.parent = (t.focus.parent ?? 0) + 1 } }
+  t.open('d2')
+  t.server.db.delete('d1')
+  t.server.change('d2', { parentId: null })
+  t.draft().title = '내 롤백'
+  return t
+}
+
+test('위키: 상위 문서가 다른 곳에서 삭제되면 비교에 보이고, 다시 고르기 전에는 보내지 않는다', async () => {
+  const t = await parentDeleted()
   await t.save()
-  t.draft().title = '  '
+  assert.deepEqual(t.view('compareRows').value[2], { label: '상위 문서', mine: '목록에 없는 문서', latest: '없음 (최상위)' })
   await t.view('keepMine')()
-  assert.ok(t.view('conflict').value)
-  assert.equal(t.server.puts.length, 1)
+  await settle()
+  assert.equal(t.server.puts.length, 1, '없는 상위 문서로는 보내지 않는다')
+  assert.ok(t.view('conflict').value, '고를 것이 남아 있다')
+  assert.equal(t.focus.parent, 1, '막히면 상위 문서 칸으로 간다')
+  t.draft().parentId = null
+  await t.view('keepMine')()
+  await settle()
+  assert.equal(t.server.db.get('d2').title, '내 롤백')
+  assert.equal(t.opened(), null)
   t.store.stop()
+})
+
+test('위키: 목록을 다시 읽기 전에 눌러 404가 나도 상위 문서를 다시 고르게 한다', async () => {
+  const t = await parentDeleted()
+  const release = t.server.hold('LIST')
+  const first = t.view('save')()
+  await settle()
+  const second = t.view('keepMine')()
+  await settle()
+  release()
+  await Promise.all([first, second])
+  await settle()
+  assert.equal(t.view('parentMissing').value, true)
+  assert.equal(t.view('canSave').value, false)
+  t.draft().parentId = null
+  await t.save()
+  assert.equal(t.server.db.get('d2').title, '내 롤백')
+  t.store.stop()
+})
+
+test('위키: 상위 문서가 없으면 알리고, 그때는 삭제 문구를 보이지 않는다', () => {
+  const dialog = read(SCREENS.위키.file).match(/<TbModal[\s\S]*?<\/TbModal>/)[0]
+  assert.match(dialog, /<select ref="parentSelect" v-model="draft\.parentId">/)
+  assert.match(dialog, /<p v-if="parentMissing"[^>]*role="alert"/)
+  assert.match(dialog, /v-if="formSaving\.state\.message && !conflict && !parentMissing"/)
+  assert.match(dialog, /<p v-if="!draft\.title\.trim\(\)" class="form-note">/, '제목 안내는 제목이 빌 때만 보인다')
 })

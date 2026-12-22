@@ -106,7 +106,10 @@ function closeDoc() {
   editing.value = null
   docFocus()
 }
-const canSave = computed(() => Boolean(draft.value.title.trim()))
+// 고른 상위 문서가 목록에서 사라졌다(다른 곳에서 삭제). 그 ID로 보내면 서버가 404를 줘 이 문서가 삭제된 것처럼 보인다
+const parentSelect = ref(null)
+const parentMissing = computed(() => wikiStore.onServer() && draft.value.parentId != null && !findDoc(draft.value.parentId))
+const canSave = computed(() => Boolean(draft.value.title.trim()) && !parentMissing.value)
 async function save() {
   if (!canSave.value || locked.value || conflict.value) return
   const result = await formSaving.run(() => updateDoc(editingBase.value, { ...draft.value, title: draft.value.title.trim() }))
@@ -115,7 +118,7 @@ async function save() {
   if (result.error.kind === 'conflict' && result.error.latest) conflict.value = { latest: result.error.latest }
   if (['conflict', 'notFound'].includes(result.error.kind) && wikiStore.onServer()) await wikiStore.reload()
 }
-const parentName = (id) => (id == null ? null : findDoc(id)?.title) ?? tr('없음 (최상위)')
+const parentName = (id) => (id == null ? tr('없음 (최상위)') : findDoc(id)?.title ?? tr('목록에 없는 문서'))
 const compareRows = computed(() => {
   if (!conflict.value) return []
   const mine = draft.value, latest = valuesOf(conflict.value.latest)
@@ -130,7 +133,8 @@ const compareRows = computed(() => {
 const focusTitle = () => nextTick(() => titleInput.value?.focus())
 // 내 내용으로 다시 저장: 최신 version으로 내 입력을 보낸다. 서버 내용 쓰기: 입력과 작성 중 기준을 최신 값으로 바꾼다
 function keepMine() {
-  if (!canSave.value) return
+  // 보낼 수 없으면 비교 화면을 남기고 고칠 칸으로 간다
+  if (!canSave.value) return (draft.value.title.trim() ? parentSelect : titleInput).value?.focus()
   editingBase.value = { ...conflict.value.latest }
   conflict.value = null
   focusTitle()
@@ -302,15 +306,16 @@ function pickTag(tag) {
     <div class="form-row">
       <label class="input-field" style="flex: 1">{{ tr('공간') }}<select v-model="draft.space"><option v-for="s in WIKI_SPACES" :key="s">{{ s }}</option></select></label>
       <label class="input-field" style="flex: 1">{{ tr('상위 문서') }}
-        <select v-model="draft.parentId">
+        <select ref="parentSelect" v-model="draft.parentId">
           <option :value="null">{{ tr('없음 (최상위)') }}</option>
           <option v-for="d in wiki.docs.filter((x) => String(x.id) !== String(editing))" :key="d.id" :value="d.id">{{ d.title }}</option>
         </select>
       </label>
     </div>
+    <p v-if="parentMissing" class="input-field-help" data-state="error" role="alert">{{ tr('상위 문서가 목록에 없어요. 다시 골라 주세요.') }}</p>
     <div class="input-field">{{ tr('본문') }}<TagMentionInput v-model="draft.body" :rows="10" :placeholder="tr('문서 내용을 적어주세요. #태그 와 @이름 을 쓸 수 있어요')" /></div>
-    <p v-if="!canSave" class="form-note">{{ tr('제목을 입력하면 저장할 수 있어요.') }}</p>
-    <p v-if="formSaving.state.message && !conflict" class="input-field-help" data-state="error" role="alert">{{ formSaving.state.message }} {{ formSaving.state.fieldMessage }}</p>
+    <p v-if="!draft.title.trim()" class="form-note">{{ tr('제목을 입력하면 저장할 수 있어요.') }}</p>
+    <p v-if="formSaving.state.message && !conflict && !parentMissing" class="input-field-help" data-state="error" role="alert">{{ formSaving.state.message }} {{ formSaving.state.fieldMessage }}</p>
     <ConflictCompare v-if="conflict" :rows="compareRows" :busy="locked" @keep-mine="keepMine" @use-latest="useLatest" />
 
     <template #footer>
