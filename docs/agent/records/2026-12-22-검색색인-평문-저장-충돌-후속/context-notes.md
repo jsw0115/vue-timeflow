@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | IndexedDB `timebar-outbox` | 오프라인 할 일·메모 변경의 본문 | 일부러 저장(재전송) |
 | `localStorage` `timebar.recording.pending.v1.<계정>` | 보내지 못한 기록 시작·종료 명령 | 일부러 저장(재전송) |
-| `localStorage` `timeflow.demo.v1.planner-reviews` | 플래너 회고 본문 | 서버 저장이 없음. 계정을 구분하지 않아 로그아웃 뒤에도 남음 |
+| `localStorage` `timeflow.demo.v1.planner-reviews` | 플래너 회고 본문 | 화면이 서버에 연결되지 않음(API는 있음). 계정을 구분하지 않아 로그아웃 뒤에도 남음 |
 | `localStorage` `timeflow.canvas.v1` | 프로젝트 캔버스 카드의 제목·담당자·체크리스트 | 위와 같음 |
 | `localStorage`의 할 일·일정·루틴·메모·다이어리·D-Day·머니로그·업무 기록·WBS·위키 | 로그아웃 상태에서 쓴 자료 | 계정 기록은 쓰지 않음 |
 | `sessionStorage` | 로그인 토큰, 이전 안내의 "나중에" | 본문 아님 |
