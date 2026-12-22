@@ -51,7 +51,7 @@ const clockIso = computed(() => localDate(new Date(now.value)) + 'T' + clock.val
 const nowMin = computed(() => nowMinutes(date.value, startHour.value, now.value))
 
 /* 타임라인: 플래너 일간과 같은 데이터·컴포넌트 */
-const { blocks: dayBlocks, blocksStatus: dayBlocksStatus, records: dayRecords, events: dayEvents } = useDayData(date)
+const { blocks: dayBlocks, blocksStatus: dayBlocksStatus, records: dayRecords, events: dayEvents, reloadBlocks } = useDayData(date)
 const filter = ref('all')
 const FILTERS = computed(() => [{ value: 'all', label: tr('모두') }, { value: 'plan', label: tr('계획') }, { value: 'actual', label: tr('실제') }])
 
@@ -60,14 +60,21 @@ const { active: recording, pending, error: recordError, busy: recordBusy, loaded
 // 로그인했는데 서버 기록을 아직 못 읽었으면 타임라인의 "없어요"는 사실이 아니다. 못 읽었으면 오류 상태와 다시 시도를 보인다
 const recordsUnknown = computed(() => !!session.userId && !recordLoaded.value)
 const recordsFailed = computed(() => recordsUnknown.value && !!recordError.value)
-// '계획 대비 실제' 위젯: 못 읽은 계획·기록을 없다고 적지 않는다. 계정의 하루 시작 시각을 받기 전에도 합계를 내지 않는다
+// '계획 대비 실제' 위젯: 못 읽은 계획·기록을 없다고 적지 않는다. 계정의 하루 시작 시각을 모르면 그날 몫을 자를 수 없어 합계를 내지 않는다
 const dayLoading = computed(() => !!session.userId && dayBoundary.state.status === 'loading')
+const dayFailed = computed(() => !!session.userId && dayBoundary.state.status === 'error')
+const eventsFailed = computed(() => !!eventStore.state.error && !eventStore.state.loaded)
 const planState = computed(() => {
   if (!session.userId) return 'ready'
-  if (dayBlocksStatus.value === 'error' || (eventStore.state.error && !eventStore.state.loaded)) return 'error'
+  if (dayFailed.value || dayBlocksStatus.value === 'error' || eventsFailed.value) return 'error'
   return dayLoading.value || dayBlocksStatus.value === 'loading' || !eventStore.state.loaded ? 'loading' : 'ready'
 })
-const actualState = computed(() => (!session.userId ? 'login' : recordsFailed.value ? 'error' : dayLoading.value || recordsUnknown.value ? 'loading' : 'ready'))
+const actualState = computed(() => (!session.userId ? 'login' : dayFailed.value || recordsFailed.value ? 'error' : dayLoading.value || recordsUnknown.value ? 'loading' : 'ready'))
+/** 못 읽은 것만 다시 읽는다 */
+const retryDay = () => Promise.all([dayFailed.value && dayBoundary.load(), dayBlocksStatus.value === 'error' && reloadBlocks(), eventsFailed.value && eventStore.reload(), recordsFailed.value && refreshRecords()])
+// 모르는 쪽이 있으면 시간표도 없다고 말하지 않는다. 실제만 볼 때는 계획을 못 읽은 것과 상관없다
+const unknown = (state) => state === 'loading' || state === 'error'
+const timelineUnknown = computed(() => unknown(actualState.value) || (filter.value !== 'actual' && unknown(planState.value)))
 const recordingShell = inject('recordingShell', null)
 const recordTitle = ref(tr('실제 기록'))
 const recordInput = ref(null)
@@ -178,7 +185,7 @@ function onDrop(id) {
         <!-- 기록을 못 읽은 이유와 다시 시도. 기록 버튼이 막힌 이유도 이것이다. 이 화면은 쓰던 내용을 보관하지 않으므로 TbStateView 기본 본문(쓴 내용 보존 약속)을 쓰지 않는다 -->
         <TbStateView v-if="recordsFailed" state="error" :title="tr('실제 기록을 불러오지 못했어요')" :body="tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: refreshRecords }" />
         <TbSegmented v-model="filter" :options="FILTERS" :label="tr('타임라인에 보일 기록')" />
-        <DayTimeline :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :filter="filter" :loading="recordsUnknown" full-day />
+        <DayTimeline :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :filter="filter" :loading="timelineUnknown" full-day />
       </section>
 
       <div class="today-side">
@@ -241,7 +248,7 @@ function onDrop(id) {
 
             <template v-else-if="w.id === 'planActual'">
               <div class="head"><div><h3>{{ tr('계획 대비 실제') }}</h3><p>{{ isToday ? tr('오늘 계획한 시간과 끝낸 기록') : dateLabel }}</p></div></div>
-              <PlanActualSummary :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :plan-state="planState" :actual-state="actualState" :recording="recording" />
+              <PlanActualSummary :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :plan-state="planState" :actual-state="actualState" :recording="recording" :retry="retryDay" :day-notice-shown="visibleWidgets.some((v) => v.id === 'routine')" />
             </template>
 
             <template v-else-if="w.id === 'routine'">

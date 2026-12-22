@@ -2,7 +2,8 @@
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { startSsr, stopSsr, load, render } from './helpers/ssr.mjs'
+import { effectScope, nextTick, ref } from 'vue'
+import { startSsr, stopSsr, load, mount, render } from './helpers/ssr.mjs'
 
 const read = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
 before(startSsr)
@@ -66,8 +67,8 @@ test('위젯: 계획이나 기록이 없으면 0%·차이 대신 없다고 말�
 test('위젯: 불러오는 중이거나 실패한 쪽은 없다고도, 차이가 있다고도 말하지 않는다', async () => {
   const plan = { events: [event('09:00', '10:00')] }
   assert.equal(words(await show({ ...plan, actualState: 'loading' })), '계획 1시간 실제 불러오는 중')
-  assert.equal(words(await show({ ...plan, actualState: 'error' })), '계획 1시간 실제 확인하지 못했어요 실제 기록을 불러오지 못했어요')
-  assert.equal(words(await show({ records: [record('09:00', '10:00')], planState: 'error' })), '계획 확인하지 못했어요 실제 1시간 계획을 불러오지 못했어요. 화면을 새로 고쳐 주세요')
+  assert.equal(words(await show({ ...plan, actualState: 'error' })), '계획 1시간 실제 확인하지 못했어요 실제 기록을 불러오지 못했어요 다시 시도')
+  assert.equal(words(await show({ records: [record('09:00', '10:00')], planState: 'error' })), '계획 확인하지 못했어요 실제 1시간 계획을 불러오지 못했어요 다시 시도')
 })
 test('위젯: 로그아웃이면 실제를 0으로 적지 않고, 예시 일정은 더하지 않았다고 알린다', async () => {
   const text = words(await show({ events: [event('11:00', '12:00', { origin: 'demo' })], actualState: 'login' }))
@@ -78,11 +79,112 @@ test('위젯: 기록 중인 시간은 시간표처럼 끝낸 뒤에 더한다고
   assert.match(words(await show({ recording })), /기록 중인 시간은 끝낸 뒤에 더해요$/)
   assert.doesNotMatch(words(await show({ date: '2026-12-17', recording })), /기록 중/)
 })
-test('오늘 화면: 위젯은 시간표와 같은 자료를 받고, 계획을 못 읽은 것과 없는 것을 가른다', () => {
-  const v = read('views/home/HomeView.vue')
-  assert.match(v, /<PlanActualSummary :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords"/)
-  assert.match(v, /dayBlocksStatus\.value === 'error'/); assert.match(v, /eventStore\.state\.error/)
+test('위젯: 못 읽은 이유는 한 번만 알린다. 실제 기록과 계정 정보는 화면의 다른 알림이 이미 알린다', async () => {
+  const live = (html) => words(html.match(/<p[^>]*role="status"[^>]*>.*?<\/p>/s)[0])
+  assert.equal(live(await show({ planState: 'error' })), '계획을 불러오지 못했어요')
+  assert.equal(live(await show({ actualState: 'error' })), '')
+  assert.equal(live(await show({})), '')
+  const { dayBoundary } = await load('features/records/dayBoundary.mjs')
+  dayBoundary.state.status = 'error'
+  try {
+    const failed = { planState: 'error', actualState: 'error' }, reason = '하루 시작 시각을 불러오지 못해 합계를 내지 않았어요'
+    assert.equal(words(await show(failed)), `계획 확인하지 못했어요 실제 확인하지 못했어요 ${reason} 다시 시도`)
+    assert.equal(live(await show(failed)), reason)
+    const shared = await show({ ...failed, dayNoticeShown: true })
+    assert.equal(live(shared), ''); assert.ok(words(shared).includes(reason))
+  } finally { dayBoundary.state.status = 'idle' }
+})
+test('오늘 화면: 위젯은 시간표와 같은 자료를 받고 신호색·상태색을 쓰지 않는다', () => {
+  assert.match(read('views/home/HomeView.vue'), /<PlanActualSummary :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords"/)
   assert.doesNotMatch(read(SUMMARY), /signal|danger|success|#[0-9a-fA-F]{3,8}\b/)
+})
+
+// ── 가짜 응답으로 보는 불러오기 상태 ──
+const BLOCKS = '/api/planner/items', EVENTS = '/api/schedules', RECORDS = '/api/planner/recordings', PROFILE = '/api/user/profile'
+const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 1)) }
+/** 로그인한 상태로 run을 부른다. answers[경로]는 그 경로의 data이거나 data를 주는 함수(던지면 500)다. */
+async function signedIn(answers, run) {
+  const original = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    const at = new URL(String(url), 'http://x'), answer = answers[at.pathname]
+    const reply = (status, data) => new Response(JSON.stringify({ success: status < 400, data, message: '실패' }), { status, headers: { 'Content-Type': 'application/json' } })
+    try { return reply(200, typeof answer === 'function' ? await answer(at) : answer ?? []) } catch { return reply(500, null) }
+  }
+  const { session } = await load('features/auth/session.js')
+  try { session.accessToken = 't'; session.userId = 'u' + Math.random(); await settle(); return await run(session) }
+  finally { session.userId = ''; session.accessToken = ''; await settle(); globalThis.fetch = original }
+}
+const fail = () => { throw new Error('500') }
+const row = (date, title) => ({ id: title, type: 'EVENT', title, date, startTime: '09:00:00', endTime: '10:00:00', status: 'TODO', version: 0 })
+
+test('계획 블록: 못 읽으면 error, 다시 읽으면 ready이고, 날짜를 바꾼 뒤 늦게 온 앞 날짜의 응답은 버린다', async () => {
+  const { useDayData } = await load('features/planner/dayData.js')
+  const answers = { [BLOCKS]: fail }
+  await signedIn(answers, async () => {
+    const scope = effectScope(), date = ref(DAY)
+    const day = scope.run(() => useDayData(date))
+    try {
+      assert.equal(day.blocksStatus.value, 'loading')
+      await settle(); assert.equal(day.blocksStatus.value, 'error')
+      const held = {}
+      answers[BLOCKS] = (at) => new Promise((resolve, reject) => { held[at.searchParams.get('date')] = { resolve, reject } })
+      const again = day.reloadBlocks(); await settle()
+      assert.equal(day.blocksStatus.value, 'loading')
+      date.value = NEXT; await nextTick(); await settle()
+      held[DAY].reject(new Error('늦은 실패')); await again; await settle()
+      assert.equal(day.blocksStatus.value, 'loading', '앞 날짜의 늦은 실패가 지금 날짜의 상태가 되지 않는다')
+      held[NEXT].resolve([row(NEXT, '다음 날')]); await settle()
+      assert.equal(day.blocksStatus.value, 'ready'); assert.deepEqual(day.blocks.value.map((b) => b.title), ['다음 날'])
+      const late = day.reloadBlocks(); await settle(); const first = held[NEXT]
+      const newest = day.reloadBlocks(); await settle()
+      held[NEXT].resolve([row(NEXT, '새 응답')]); await newest
+      first.resolve([row(NEXT, '늦은 응답')]); await late
+      assert.deepEqual(day.blocks.value.map((b) => b.title), ['새 응답'])
+    } finally { scope.stop() }
+  })
+})
+
+const PROFILE_OK = { nickname: 'n', timeZone: 'Asia/Seoul', extra: { dayStartHour: 0 } }
+const CURRENT = { active: null, serverTime: new Date().toISOString() }
+/** 오늘 화면을 그린 뒤 지금 상태를 돌려준다. SSR에는 마운트가 없어 실제 기록은 직접 읽는다. */
+async function home(answers, run) {
+  const all = { [PROFILE]: PROFILE_OK, [RECORDS + '/current']: CURRENT, ...answers }
+  return signedIn(all, async () => {
+    const { vm } = await mount('views/home/HomeView.vue', {}, '/?date=' + DAY)
+    await vm.refreshRecords(); await settle()
+    return run(vm, all)
+  })
+}
+const states = (vm) => [vm.planState, vm.actualState]
+test('오늘 화면: 계획·실제 기록·계정 정보 가운데 못 읽은 것만 error이고, 다시 시도는 그것을 다시 읽는다', async () => {
+  await home({}, (vm) => { assert.deepEqual(states(vm), ['ready', 'ready']); assert.equal(vm.timelineUnknown, false) })
+  for (const [path, value, expected] of [[BLOCKS, [], ['error', 'ready']], [EVENTS, [], ['error', 'ready']], [RECORDS, [], ['ready', 'error']], [PROFILE, PROFILE_OK, ['error', 'error']]]) {
+    await home({ [path]: fail }, async (vm, all) => {
+      assert.deepEqual(states(vm), expected, path)
+      // 못 읽은 것이 있으면 시간표도 없다고 말하지 않는다
+      assert.equal(vm.timelineUnknown, true, path)
+      if (path === BLOCKS) { vm.filter = 'actual'; assert.equal(vm.timelineUnknown, false, '실제만 보면 계획을 못 읽은 것과 상관없다') }
+      all[path] = value
+      await vm.retryDay(); await settle()
+      assert.deepEqual(states(vm), ['ready', 'ready'], path)
+    })
+  }
+})
+test('오늘 화면: 응답을 기다리는 동안은 loading이다', async () => {
+  for (const [path, value, expected] of [[BLOCKS, [], ['loading', 'ready']], [EVENTS, [], ['loading', 'ready']], [PROFILE, PROFILE_OK, ['loading', 'loading']]]) {
+    let open
+    await home({ [path]: () => new Promise((resolve) => { open = () => resolve(value) }) }, async (vm) => {
+      assert.deepEqual(states(vm), expected, path)
+      open(); await settle()
+      assert.deepEqual(states(vm), ['ready', 'ready'], path)
+    })
+  }
+  await signedIn({ [PROFILE]: PROFILE_OK }, async (session) => {
+    const { vm } = await mount('views/home/HomeView.vue', {}, '/?date=' + DAY); await settle()
+    assert.equal(vm.actualState, 'loading')
+    session.userId = ''; await settle()
+    assert.deepEqual(states(vm), ['ready', 'login'])
+  })
 })
 
 const KEY = 'timeflow.dashboard.v3'

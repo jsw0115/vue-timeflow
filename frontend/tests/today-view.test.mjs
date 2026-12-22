@@ -149,7 +149,7 @@ test('오늘 화면: 기록을 못 읽으면 명시한 제목·본문의 오류 
   // 이 화면은 쓰던 내용을 보관하지 않으므로 TbStateView 기본 본문("…그대로 있어요")을 쓰지 않는다
   assert.doesNotMatch(v, /그대로 있어요/)
   assert.match(v, /const recordsUnknown = computed\(\(\) => !!session\.userId && !recordLoaded\.value\)/)
-  assert.match(v, /<DayTimeline [^>]*:loading="recordsUnknown"/)
+  assert.match(v, /<DayTimeline [^>]*:loading="timelineUnknown"/)
   // 기록 버튼 옆 오류는 읽은 뒤의 시작·종료 실패만(못 읽은 오류는 위 상태 보기 하나가 말한다)
   assert.match(v, /<p v-if="recordError && session\.userId && recordLoaded" id="today-record-error"/)
   assert.match(v, /recordingShell\?\.started\(result\)/)
