@@ -119,8 +119,11 @@ export function useOverlayFocus(open, container, { onClose, returnTo } = {}) {
       e.preventDefault()
       const list = items()
       if (!list.length) { el.focus(); return }
-      const inside = el.contains(doc.activeElement)
-      list[nextFocusIndex(list.length, inside ? list.indexOf(doc.activeElement) : -1, e.shiftKey)].focus()
+      const at = doc.activeElement
+      let current = el.contains(at) ? list.indexOf(at) : -1
+      // 비교 화면 제목처럼 탭 순서에 없는 요소(tabindex=-1)에 있으면 문서 순서로 이어 간다. 2는 DOCUMENT_POSITION_PRECEDING
+      if (current < 0 && el.contains(at)) current = list.filter((n) => at.compareDocumentPosition(n) & 2).length - (e.shiftKey ? 0 : 1)
+      list[nextFocusIndex(list.length, current, e.shiftKey)].focus()
     }
     const onFocusin = (e) => { if (isTop() && !el.contains(e.target)) focusFirst() }
     doc.addEventListener('keydown', onKeydown)
