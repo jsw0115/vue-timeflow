@@ -99,6 +99,14 @@ test('WBS를 봤다가 나온 뒤 로그아웃하거나 계정을 바꿔도 앞 
   }
 })
 
+test('로그인 중에는 WBS 화면을 다시 열지 않아도 WBS가 검색되고, 로그아웃 상태는 화면을 열어야 색인된다', async () => {
+  const app = await openApp('u1')
+  assert.match(find(app, 'wbs:node-1').body, new RegExp(SECRET))
+  assert.equal(leaked(), 0)
+  await logout(app)
+  assert.ok(!app.posts.value.some((post) => post.sourceKey?.startsWith('wbs:')))
+})
+
 const legacy = [
   { id: 3, kind: '메모', title: '원본 없는 글', body: '#옛글', author: '김지수', at: '2026-09-05', link: '/memos' },
   { id: 20, kind: '다이어리', title: '계정 일기', body: SECRET, author: '김지수', at: '2026-12-01', link: '/diary', sourceKey: 'diary:diary-9' },

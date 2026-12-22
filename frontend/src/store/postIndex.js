@@ -7,7 +7,8 @@ import { ddays } from './ddays'
 import { plannerReviews } from './plannerReviews'
 import { workRecords } from './workRecords'
 import { moneyEntries } from './money'
-import { wbsStore } from './wbs'
+import { wbsNodes, wbsStore } from './wbs'
+import { session } from '../features/auth/session.js'
 for (const [source, list, kind, link] of [
   ['dday', ddays, 'D-day', item => '/dday/' + item.id],
   ['planner', plannerReviews, '플래너', item => '/planner/daily?date=' + item.id],
@@ -22,7 +23,10 @@ for (const [source, list, kind, link] of [
 
 // 예전에 색인된 커뮤니티·챌린지·게시글 항목은 로컬 시연 자료라 눌러도 열리지 않는다. 브라우저에 남은 것도 지운다(PR-10 3b-2).
 const retired = (post) => String(post.link ?? '').startsWith('/community/')
-// WBS 색인은 WBS 화면이 갱신하므로, 로그아웃 뒤 남은 계정 작업은 여기서 지운다(IMP-044)
+// 예전에 저장된 계정 WBS 사본은 로그아웃 상태에서 갱신할 곳이 없어 여기서 지운다(IMP-044)
 const strayWbs = (post) => post.sourceKey?.startsWith('wbs:') && !wbsStore.local.value.some((node) => 'wbs:' + node.id === post.sourceKey)
 const stale = (post) => retired(post) || strayWbs(post)
 if (posts.value.some(stale)) posts.value = posts.value.filter((post) => !stale(post))
+
+// WBS는 화면(WbsView.vue)을 열어야 색인된다. 로그인 중에는 색인을 저장하지 않아 새로 고치면 사라지므로 여기서도 색인한다. 위 정리가 지우지 않게 그 뒤에 둔다(IMP-044)
+watch(wbsNodes, rows => { if (session.userId) syncPostCollection('wbs', rows, 'WBS', '/work/wbs') }, { deep: true, immediate: true })
