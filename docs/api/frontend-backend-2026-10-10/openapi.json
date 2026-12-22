@@ -7113,6 +7113,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "열린 채팅 창 한도 초과.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "x-implementation-status": "서비스 연결 · 검증 범위 별도",

@@ -466,8 +466,18 @@ const desktop = (answer) => {
   const source = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8')
   new Function('require', '__dirname', source)((name) => (name === 'electron' ? electron : { join: (...parts) => parts.join('/') }), '/app')
   const leave = () => { let left = false; contents['will-prevent-unload']({ preventDefault: () => { left = true } }); return left }
-  return { shown, leave, options, language: (value) => ipc['timeflow:language']({}, value) }
+  return { shown, leave, options, send: (channel, value) => ipc[channel]({}, value), language: (value) => ipc['timeflow:language']({}, value) }
 }
+test('데스크톱 화면은 표시 언어를 처음과 바뀔 때마다 이탈 확인 창이 듣는 채널로 보낸다(IMP-047 (4))', () => {
+  const sent = [], root = { lang: 'en' }; let ready, changed
+  const electron = { contextBridge: { exposeInMainWorld() {} }, ipcRenderer: { send: (...args) => sent.push(args) } }
+  const source = readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8')
+  new Function('require', 'process', 'window', 'document', 'MutationObserver', source)(() => electron, { platform: 'test' }, { addEventListener: (_, fn) => { ready = fn } }, { documentElement: root }, class { constructor(fn) { changed = fn } observe() {} })
+  ready(); root.lang = 'ko'; changed()
+  const app = desktop(1)
+  for (const [channel, value] of sent) { app.send(channel, value); app.leave() }
+  assert.deepEqual(app.shown.map((box) => box.buttons[0]), ['Leave', '나가기'])
+})
 test('데스크톱 이탈 확인 창은 화면의 표시 언어를 따르고, 취소가 기본이며 보안 설정을 풀지 않는다(IMP-047 (4))', () => {
   const app = desktop(1)
   assert.equal(app.leave(), false, '취소하면 창에 남는다')
