@@ -8,7 +8,7 @@ import { START_PATH, cleanStart, createStartAccount, startErrorText } from '../f
 import { cleanMenuPaths, keepableMenus, localMenus, navFavorites } from './navFavorites.js'
 import { WIDGET_CATALOG, dashboardState, isTemplateDefault, localLayout, readLayout, templateFor, writeLayout } from './dashboard.js'
 import { careerGoal, chooseCareerGoal } from './careerGoal.js'
-import { LOCAL_KEYS, confirmUpload, heldByOther, localNote, readLocalJson, removeLocal, startLocal, startUpload, writeLocalJson } from './startLocal.js'
+import { LOCAL_KEYS, MOVED_NOTE, confirmUpload, heldByOther, readLocalJson, removeLocal, startLocal, startUpload, writeLocalJson } from './startLocal.js'
 
 const HINT_KEY = 'timeflow.start.hintDismissed'
 /** 2단계 시작 구성(분류 → 목표)을 쓰던 때의 키. 유형 하나로 바뀌어 이어 쓰지 않는다 */
@@ -106,7 +106,7 @@ async function sync(part, task, uploading = false) {
   try { await task() } catch (error) {
     if (asked !== generation) return
     // 다른 탭이 그 값을 먼저 다른 계정에 올리기 시작했다. 화면에서 빼고 다시 불러온다
-    if (error?.kind === 'stale') { following = follow(session.userId); return }
+    if (error?.kind === 'stale') { void reload(); return }
     unsaved.add(part)
     fail(uploading && error?.status !== 409 ? '계정에 저장하지 못했어요. 로그아웃 상태에서 고른 값은 이 브라우저에 남아 있고 새로 고치면 다시 올려요.' : startErrorText(error))
   }
@@ -177,6 +177,13 @@ async function follow(id) {
   if (asked === generation && send.layout) await sync('layout', saveLayoutNow, !own.layout)
 }
 let following = Promise.resolve()
+/** 계정 값을 다시 불러오고, 화면에서 뺀 변경이 있을 수 있다고 알린다. */
+async function reload() {
+  following = follow(session.userId)
+  const asked = generation
+  await following
+  if (asked === generation && loaded && !personaStart.syncError) fail(MOVED_NOTE)
+}
 watch(() => session.userId, (id) => { following = follow(id) }, { immediate: true, flush: 'sync' })
 
 /** 지금 구성(되돌리기 기록용). */
@@ -221,7 +228,10 @@ export async function applyPersona(id) {
   const previousUndo = personaStart.undo
   // 화면의 목표가 같아도 아직 계정에 없으면(불러오기·올리기 실패) 저장한다
   if (plan.persona.goal && (careerGoal.goal !== plan.persona.goal || (session.userId && careerGoal.source !== 'server')) && !(await chooseCareerGoal(plan.persona.goal))) {
-    if (asked === generation) Object.assign(personaStart, { status: 'failed', message: careerGoal.message })
+    if (asked !== generation) return false
+    // 목표를 다시 불러왔으면 유형·홈 배치도 같은 사정일 수 있어 함께 다시 불러온다
+    if (careerGoal.message === MOVED_NOTE) await reload()
+    Object.assign(personaStart, { status: 'failed', message: careerGoal.message })
     return false
   }
   if (asked !== generation) return false
@@ -238,6 +248,11 @@ export async function applyPersona(id) {
       if (asked === generation) await saveLayoutNow()
     } catch (error) {
       if (asked !== generation) return false
+      if (error?.kind === 'stale') {
+        await reload()
+        if (personaStart.message) personaStart.status = 'failed'
+        return false
+      }
       await restore(before)
       if (asked !== generation) return false
       personaStart.undo = previousUndo
@@ -252,7 +267,7 @@ export async function applyPersona(id) {
   const undo = { ...before, at: new Date().toISOString() }
   personaStart.undo = undo; writeLocalJson(LOCAL_KEYS.undo, undo)
   personaStart.dropped = plan.dropped
-  const message = !session.userId ? ['사용자 유형을 적용했어요. 로그아웃 상태라 이 브라우저에 저장했어요.', localNote('start')].filter(Boolean).join(' ')
+  const message = !session.userId ? '사용자 유형을 적용했어요. 로그아웃 상태라 이 브라우저에 저장했어요.'
     : loaded ? '사용자 유형을 적용하고 계정에 저장했어요.'
       : '사용자 유형을 적용했어요. 계정 설정을 불러오지 못해 유형·내 메뉴·홈 위젯은 지금 화면에만 있고 새로 고치면 사라져요.'
   Object.assign(personaStart, { status: 'saved', message })

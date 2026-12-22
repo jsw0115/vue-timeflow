@@ -3,7 +3,7 @@ import { reactive, watch } from 'vue'
 import { session } from '../features/auth/session.js'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { cleanGoal, createCareerGoalAccount, goalErrorText } from '../features/career/careerGoalAccount.mjs'
-import { LEGACY_NOTE, LOCAL_KEYS, confirmUpload, readLocal, startLocal, startUpload } from './startLocal.js'
+import { LOCAL_KEYS, MOVED_NOTE, confirmUpload, readLocal, startLocal, startUpload } from './startLocal.js'
 
 // 계정이 바뀔 때마다 올린다. 앞 계정이 보낸 요청의 늦은 결과는 버린다
 let generation = 0
@@ -65,7 +65,7 @@ export async function chooseCareerGoal(goal) {
   if (!clean || careerGoal.status === 'saving') return false
   if (!session.userId) {
     writeGoal(clean)
-    Object.assign(careerGoal, { goal: clean, source: 'local', status: 'saved', message: startLocal.legacy ? `이 브라우저에 저장했어요. ${LEGACY_NOTE}` : '이 브라우저에 저장했어요.' })
+    Object.assign(careerGoal, { goal: clean, source: 'local', status: 'saved', message: '이 브라우저에 저장했어요.' })
     return true
   }
   const asked = generation
@@ -79,6 +79,13 @@ export async function chooseCareerGoal(goal) {
     Object.assign(careerGoal, { goal: saved, source: 'server', status: 'saved', message: '계정에 저장했어요.' })
     return true
   } catch (error) {
+    if (error?.kind === 'stale' && asked === generation) {
+      following = follow(session.userId)
+      const reloaded = generation
+      await following
+      if (reloaded === generation && careerGoal.status === 'idle') Object.assign(careerGoal, { status: 'failed', message: MOVED_NOTE })
+      return false
+    }
     if (asked === generation) Object.assign(careerGoal, { status: 'failed', message: goalErrorText(error) })
     return false
   }

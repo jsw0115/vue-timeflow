@@ -27,7 +27,7 @@ async function clear() {
 
 <template>
   <div v-if="note || (cleared && !session.userId)" class="local-pick-note">
-    <p ref="status" class="input-field-help" role="status" tabindex="-1">{{ note ? tr(note) : tr('비웠어요. 이제 고르는 값은 다음에 로그인하는 계정에 올라가요.') }}</p>
+    <p ref="status" class="input-field-help" role="status" tabindex="-1">{{ note ? tr(note) : tr('비웠어요. 이제 고르는 값은 다음에 로그인하는 계정에 저장된 설정이 없으면 올라가요.') }}</p>
     <button v-if="note === HELD_NOTE" type="button" class="button-text" @click="clear">{{ tr('비우고 새로 고르기') }}</button>
   </div>
 </template>

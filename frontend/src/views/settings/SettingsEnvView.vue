@@ -4,6 +4,8 @@ import { useRouter } from 'vue-router'
 import { appearance, DENSITIES, FONT_SIZES } from '../../store/appearance'
 import DayBoundarySettings from '../../components/DayBoundarySettings.vue'
 import { careerGoal } from '../../store/careerGoal'
+import { startLocal } from '../../store/startLocal.js'
+import LocalPickNote from '../../components/LocalPickNote.vue'
 import PersonaPicker from '../../components/PersonaPicker.vue'
 import { personaOf } from '../../features/start/personas.mjs'
 import { applyPersona, clearPersona, personaStart, undoPersona } from '../../store/personaStart'
@@ -22,8 +24,8 @@ const saved = ref(false)
 // 사용자 유형(설계 18): 지금 유형을 먼저 골라 두고, 바꾸기를 눌러야 적용한다
 const personaChoice = ref(personaStart.persona || '')
 watch(() => personaStart.persona, (value) => { if (value && personaStart.status !== 'saving') personaChoice.value = value })
-// 계정이 바뀌면 앞 계정이 고르던 유형을 비운다
-watch(() => session.userId, () => { personaChoice.value = personaStart.persona || '' })
+// 계정이 바뀌거나 고른 값을 비우면 고르던 유형도 비운다
+watch(() => [session.userId, startLocal.emptied], () => { personaChoice.value = personaStart.persona || '' })
 // 표시 언어(PR-32 1단계). 날짜·금액 형식 미리 보기는 고정 예시 값이다
 const LOCALE_SAMPLE_DATE = new Date(2026, 10, 25)
 // 저장소 안내는 문장을 이어 붙인 것이 있어(예: 되돌린 뒤 목표 안내) 문장마다 옮긴다
@@ -55,6 +57,7 @@ function save() {
       <button v-if="personaStart.persona" type="button" class="button-text" :disabled="personaStart.status === 'saving'" @click="clearPersona">{{ tr('유형 없이 모든 메뉴 보기') }}</button>
     </div>
     <p class="input-field-help" role="status" :data-state="personaStart.status === 'failed' ? 'error' : personaStart.status === 'saved' ? 'success' : undefined">{{ personaStart.status === 'saving' ? tr('저장하는 중이에요.') : personaStart.loading ? tr('계정 설정을 불러오는 중이에요.') : personaStart.message ? sentences(personaStart.message) : personaStart.persona ? tr('지금 유형: {name}', { name: tr(personaOf(personaStart.persona).label) }) : tr('아직 유형을 고르지 않았어요. 고르면 사이드바와 홈이 짧아져요.') }}</p>
+    <LocalPickNote part="start" />
 
     <div class="form-style-cta">
       <div>

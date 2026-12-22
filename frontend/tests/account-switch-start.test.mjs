@@ -669,6 +669,29 @@ test('앞 계정에 올리던 값이 남은 브라우저에서도 B가 고른 �
   assert.equal(app.personaStart.syncError, '')
   assert.deepEqual(onDisk(), kept)
 })
+test('다른 탭이 값을 먼저 다른 계정에 올려 다시 불러오면 알리고, 유형과 목표는 다시 고르면 저장된다', async () => {
+  const app = await openApp()
+  const { MOVED_NOTE } = await vite.ssrLoadModule('/src/store/startLocal.js')
+  const moved = () => disk.set('timeflow.start.uploading', JSON.stringify({ start: 'a', layout: 'a', goal: 'a' }))
+  await pickAll(app)
+  broken = (who, method) => (method === 'POST' ? 400 : 0)
+  await app.login('b'); broken = null
+  moved(); app.toggleMenuFavorite('/focus'); await sleep(850)
+  assert.deepEqual([app.personaStart.syncError, app.personaStart.message], [MOVED_NOTE, MOVED_NOTE], '바꾼 값이 사라졌다고 알린다')
+  app.toggleMenuFavorite('/focus'); await sleep(850)
+  assert.deepEqual([rows.get('b' + START).value.menu, app.personaStart.syncError], [['/focus'], ''])
+  await app.logout()
+
+  disk.clear(); rows.clear(); await app.logout()
+  const { forgetLocal } = await vite.ssrLoadModule('/src/store/startLocal.js')
+  forgetLocal(); await settle(); await pickAll(app)
+  broken = (who, method) => (method === 'POST' ? 400 : 0)
+  await app.login('b'); broken = null; moved()
+  assert.equal(await app.applyPersona('job-changer'), false)
+  assert.deepEqual([app.personaStart.status, app.personaStart.message], ['failed', MOVED_NOTE])
+  assert.equal(await app.applyPersona('job-changer'), true, '다시 누르면 저장된다')
+  assert.deepEqual([rows.get('b' + START).value.persona, rows.get('b' + CAREER).value.goal], ['job-changer', 'job-changer'])
+})
 test('다른 탭이 먼저 다른 계정에 올리기 시작했으면 보내지 않는다', async () => {
   const app = await openApp()
   await pickAll(app)
@@ -705,18 +728,15 @@ test('예전 버전의 값이 있는 브라우저에서는 로그인하면 지�
     const component = (await vite.ssrLoadModule(file)).default
     return renderToString(createSSRApp({ render: () => h(component) }).use(router))
   }
-  const files = ['/src/views/settings/SettingsMenuView.vue', '/src/views/settings/SettingsWidgetsView.vue', '/src/views/auth/OnboardingView.vue']
+  const files = ['/src/views/settings/SettingsEnvView.vue', '/src/views/settings/SettingsMenuView.vue', '/src/views/settings/SettingsWidgetsView.vue', '/src/views/auth/OnboardingView.vue']
   disk.set(LOCAL[2], JSON.stringify(['/money']))
   let app = await openApp()
   assert.equal(await app.applyPersona('job-changer'), true)
-  assert.ok(app.personaStart.message.includes(NOTE), app.personaStart.message)
-  assert.ok(app.careerGoal.message.includes(NOTE), app.careerGoal.message)
-  for (const file of files) assert.ok((await draw(file)).includes(NOTE), file)
+  assert.ok(!(app.personaStart.message + app.careerGoal.message).includes(NOTE), '같은 화면의 안내와 겹쳐 알리지 않는다')
+  for (const file of files) assert.equal((await draw(file)).split(NOTE).length, 2, file + ': 한 번만 보인다')
   await app.login('b'); await app.logout()
   assert.deepEqual(onDisk(), [], '누구 것인지 몰라 지운다')
   for (const file of files) assert.ok(!(await draw(file)).includes(NOTE), file)
-  await app.applyPersona('job-changer')
-  assert.ok(!app.personaStart.message.includes(NOTE))
   const { EN } = await import('../src/features/i18n/dictionary.mjs')
   assert.ok(EN[NOTE])
 })

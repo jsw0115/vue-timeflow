@@ -20,7 +20,8 @@ const UPLOADING = 'timeflow.start.uploading'
  */
 export const startLocal = reactive({ legacy: false, uploading: readUploads(), emptied: 0 })
 export const LEGACY_NOTE = '예전 버전에서 쓰던 값이 섞여 있어서, 로그인하면 이 값은 이 브라우저에서 지워져요.'
-export const HELD_NOTE = '로그인해서 올리던 값이 섞여 있어서, 그때 로그인한 계정에만 올라가요.'
+export const HELD_NOTE = '로그인해서 올리던 값이 섞여 있어서, 그때와 다른 계정에는 올라가지 않아요.'
+export const MOVED_NOTE = '다른 탭에서 계정이 바뀌어 계정 값을 다시 불러왔으니, 방금 바꾼 것이 있으면 다시 골라 주세요.'
 /** 로그아웃 상태에서 고른 값이 로그인한 뒤 어떻게 되는지 알려야 할 때의 안내. 없으면 빈 글자다. */
 export const localNote = (part) => (session.userId ? '' : startLocal.legacy ? LEGACY_NOTE : startLocal.uploading[part] ? HELD_NOTE : '')
 
