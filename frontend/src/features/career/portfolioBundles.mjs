@@ -69,6 +69,7 @@ export function deleteFailureText(error) {
   if (error?.kind === 'notFound' || error?.kind === 'stale') return ''
   return {
     conflict: '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.',
+    unread: '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.',
     network: '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.',
   }[error?.kind] ?? '삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 }

@@ -398,3 +398,37 @@ test('다시 불러오기가 또 실패하면 잠겨 풀린 포커스를 그 단
     await server.close()
   }
 })
+
+/* ---------- 비교 화면이 없는 곳(IMP-045 (2)(3)) ---------- */
+const DELETE_UNREAD = '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
+test('완료 토글이 최신 값을 못 읽은 충돌이면 다른 곳에서 바뀌었다고 알린다', async () => {
+  let version = 1
+  const task = { id: 'k', title: '할 일', status: 'TODO', version: 1 }
+  const store = createTaskStore({ local: ref([]), owner: () => 'u1', request: async (url, { method = 'GET' } = {}) => {
+    if (url === '/api/tasks') return [task]
+    if (method === 'GET') throw failure(500)
+    throw failure(version === 1 ? 409 : 500)
+  } })
+  await settle()
+  await store.toggle(store.list.value[0])
+  const text = '다른 곳에서 먼저 바뀌어 완료 표시를 저장하지 않았어요. 최신 내용을 불러오지 못했으니 다시 눌러 주세요.'
+  assert.equal(store.notice.message, text)
+  assert.ok(text in EN)
+})
+test('할 일·일정·묶음 삭제가 최신 값을 못 읽은 충돌이면 다른 곳에서 바뀌었다고 알린다', async () => {
+  const { deleteFailureText } = await import('../src/features/career/portfolioBundles.mjs')
+  assert.equal(deleteFailureText({ kind: 'unread' }), DELETE_UNREAD)
+  assert.ok(DELETE_UNREAD in EN)
+  for (const file of ['views/tasks/TaskDetailView.vue', 'views/events/EventListView.vue']) {
+    const text = src(file), body = text.slice(text.indexOf('const removeMessage = computed(() => {'))
+    const message = new Function('computed', 'removing', body.slice(0, body.indexOf('\n})') + 3) + '\nreturn removeMessage')
+    for (const status of ['failed', 'conflict']) assert.equal(message((get) => get(), { state: { status, error: { kind: 'unread' } } }), DELETE_UNREAD, file)
+    assert.match(message((get) => get(), { state: { status: 'failed', error: { kind: 'network' } } }), /연결을 확인/)
+  }
+})
+test('보내지 않은 변경 목록은 최신 값을 못 읽은 수정에 "다시 불러오기"를 보이고, 포커스를 잃지 않게 한다', () => {
+  const panel = src('components/OutboxPanel.vue')
+  assert.match(panel, /v-if="item\.error\?\.kind === 'conflict' && item\.op === 'update'"[^>]*@click="reloadLatest\(item\)">\{\{ tr\('다시 불러오기'\) \}\}/)
+  assert.match(panel, /document\.activeElement === document\.body/)
+  assert.ok('최신 내용을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.' in EN)
+})
