@@ -2,8 +2,10 @@
 import { tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
-import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import { session } from '../../features/auth/session.js'
 import { adminAccess, adminClient } from '../../features/admin/admin.js'
 import { ACCOUNT_ROLES, adminErrorText, hasAdminRole, toUserRow } from '../../features/admin/adminClient.mjs'
@@ -78,10 +80,18 @@ const canManage = (u) => isSuper.value || !hasAdminRole(u.roles)
 const editingRoles = ref(null)
 const draftRoles = ref([])
 const roleError = ref('')
+const pristine = ref('')
+const rolesKey = () => [...draftRoles.value].sort().join()
+let rowFocus = async () => {}
 function openRoles(u) {
   editingRoles.value = u
   draftRoles.value = u.roles.filter((id) => ACCOUNT_ROLES.find((role) => role.id === id)?.grantable)
   roleError.value = ''
+  pristine.value = rolesKey()
+  rowFocus = listFocus('.user-roles-edit', '.list-filter .filter button.selected')
+}
+function closeRoles() {
+  if (!busy.value) editingRoles.value = null
 }
 function toggleRole(id) {
   draftRoles.value = draftRoles.value.includes(id) ? draftRoles.value.filter((value) => value !== id) : [...draftRoles.value, id]
@@ -98,6 +108,7 @@ async function saveRoles() {
     editingRoles.value = null
     await load()
   } catch (e) { roleError.value = adminErrorText(e) } finally { busy.value = '' }
+  await rowFocus() // 저장 중에는 연 버튼이 막혀 있어 창이 닫힐 때 돌아가지 못한다
 }
 
 async function toggleBlock(u) {
@@ -162,7 +173,7 @@ async function forceLogout(u) {
       <span class="figure">{{ u.joined }}</span>
       <span v-if="u.status === 'DELETED'" class="form-note" style="margin: 0">{{ tr('삭제된 계정') }}</span>
       <span v-else style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
-        <button v-if="isSuper" class="review" style="margin: 0" :disabled="!!busy" @click="openRoles(u)">{{ tr('역할 관리') }}</button>
+        <button v-if="isSuper" class="review user-roles-edit" style="margin: 0" :disabled="!!busy" @click="openRoles(u)">{{ tr('역할 관리') }}</button>
         <template v-if="u.id !== session.userId && canManage(u)">
           <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'status:' + u.id ? 'true' : undefined" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
           <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'logout:' + u.id ? 'true' : undefined" @click="forceLogout(u)">{{ busy === 'logout:' + u.id ? tr('처리하는 중') : tr('강제 로그아웃') }}</button>
@@ -175,7 +186,7 @@ async function forceLogout(u) {
   </section>
   <p class="form-note" style="margin-top: 12px">{{ tr('상태 변경, 강제 로그아웃, 역할 변경은 서버 감사 로그에 남아요.') }}{{ total > users.length ? ' ' + tr('지금은 {n}명까지만 보여요.', { n: users.length }) : '' }}</p>
 
-  <Modal v-if="editingRoles" :title="tr('{name}님의 역할', { name: editingRoles.name })" @close="editingRoles = null">
+  <TbModal v-if="editingRoles" size="sm" :title="tr('{name}님의 역할', { name: editingRoles.name })" :dirty="!busy && rolesKey() !== pristine" @close="closeRoles">
     <p class="form-note" style="margin: 0 0 8px">{{ tr('모든 계정은 기본으로 사용자예요. 관리자 역할을 고르면 그 메뉴만 쓸 수 있고, 최고 관리자는 모든 메뉴를 써요. 저장하면 그 계정은 다시 로그인해야 해요.') }}</p>
     <fieldset class="role-options">
       <legend class="sr-only">{{ tr('역할') }}</legend>
@@ -187,10 +198,10 @@ async function forceLogout(u) {
     <p v-if="editingRoles.id === session.userId" class="form-note">{{ tr('자신의 최고 관리자 역할은 뺄 수 없어요.') }}</p>
     <p v-if="roleError" class="input-field-help" data-state="error" role="alert">{{ tr(roleError) }}</p>
     <template #footer>
-      <button type="button" class="modal-secondary" @click="editingRoles = null">{{ tr('취소') }}</button>
-      <button type="button" class="primary" :disabled="!!busy" :aria-busy="busy === 'roles:' + editingRoles.id ? 'true' : undefined" @click="saveRoles">{{ busy === 'roles:' + editingRoles.id ? tr('저장하는 중') : tr('역할 저장') }}</button>
+      <TbButton variant="secondary" :disabled="!!busy" @click="closeRoles">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!!busy" :loading="busy === 'roles:' + editingRoles.id" @click="saveRoles">{{ busy === 'roles:' + editingRoles.id ? tr('저장하는 중') : tr('역할 저장') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>

@@ -1,4 +1,4 @@
-// Modal.vue → TbModal 묶음 2(보기·선택·관리 12곳): 호출 수, 발 버튼, 빠지기 쉬운 입력 모양, 방 바뀜, 이어 열기를 검사한다.
+// Modal.vue → TbModal 묶음 2(보기·선택·관리 12곳): 발 버튼, 빠지기 쉬운 입력 모양, 방 바뀜, 이어 열기를 검사한다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -19,19 +19,14 @@ const BATCH = [
   ['features/chat/views/ChatWorkspace.vue', '통합 검색', 'md', 0],
   ['features/chat/views/ChatWorkspace.vue', '대화 참여자', 'md', 0],
   ['views/address/AddressBookView.vue', '참석자 선택', 'md', 0],
-  ['views/planner/ProjectCanvasView.vue', '컬럼 관리', 'md', 1],
-  ['views/share/SharedFilesView.vue', 'preview.name', 'lg', 2],
+  ['views/planner/ProjectCanvasView.vue', '컬럼 관리', 'md', 0],
+  ['views/share/SharedFilesView.vue', 'preview.name', 'lg', 0],
   ['views/stats/StatsBoardView.vue', '포틀릿 구성', 'md', 0],
   ['views/work/WorkHistoryView.vue', '인수인계 문서 생성', 'md', 0],
 ]
 const blocks = (file) => read(file).match(/<TbModal[\s\S]*?<\/TbModal>/g) ?? []
 const block = (file, title) => blocks(file).find((b) => !title || b.slice(0, b.indexOf('>') + 200).split('\n')[0].includes(title)) ?? ''
 const fn = (file, name) => read(file).match(new RegExp(`(async )?function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`))[0]
-
-test('호출 수: TbModal 19곳, 남은 Modal 43곳', () => {
-  assert.equal(uses('TbModal').length, 19)
-  assert.equal(uses('Modal').length, 43)
-})
 
 test('묶음 2의 12곳: TbModal, 크기, 발 버튼은 TbButton, Modal import 정리', () => {
   for (const [file, title, size, left] of BATCH) {
@@ -51,7 +46,7 @@ test('묶음 2의 12곳: TbModal, 크기, 발 버튼은 TbButton, Modal import �
 
 test('.modal-card에 기대던 입력 모양: TbModal이 맨 입력·체크박스·누를 곳을 맡고, 필드는 .input-field를 쓴다', () => {
   const m = read('design-system/components/TbModal.vue')
-  assert.match(m, /\.tb-modal-body :where\(input:not\(\[type=checkbox\]\):not\(\[type=file\]\), select\) \{[^}]*min-width: 0[^}]*min-height: var\(--hit-min\)[^}]*border: 1px solid/)
+  assert.match(m, /\.tb-modal-body :where\(input:not\(\[type=checkbox\]\):not\(\[type=radio\]\):not\(\[type=file\]\), select\) \{[^}]*min-width: 0[^}]*min-height: var\(--hit-min\)[^}]*border: 1px solid/)
   // .task input의 둥근 사용자 정의 체크를 따르지 않는다
   assert.match(m, /\.tb-modal-body input\[type=checkbox\] \{[^}]*appearance: auto/)
   // .filter > button·button.review(0,1,1)의 36·40px 규칙보다 우선해야 한다

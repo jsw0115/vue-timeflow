@@ -4,6 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isAutomationOn } from '../../store/automations'
 import Modal from '../../components/Modal.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import RichText from '../../components/RichText.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import { memos, memoStore } from '../../store/writing'
@@ -114,6 +116,10 @@ const showConvert = ref(false)
 const convertSource = ref(null)
 const candidates = ref([])
 const convertedCount = ref(0)
+const convertPristine = ref('')
+function closeConvert() {
+  if (!converting.value) showConvert.value = false
+}
 function openConvert(memo) {
   convertSource.value = memo
   convertError.value = ''
@@ -124,6 +130,7 @@ function openConvert(memo) {
     .filter((s) => s.length > 3)
     .map((title, index) => ({ id: index, title, checked: true }))
   if (!candidates.value.length) candidates.value = [{ id: 0, title: memo.title, checked: true }]
+  convertPristine.value = candidates.value.map((c) => c.checked).join()
   showConvert.value = true
 }
 // 로그인 상태에서는 고른 문장마다 서버에 할 일을 만든다. 일부가 실패하면 저장한 것은 빼고 남은 문장으로 다시 시도할 수 있게 둔다(PR-07)
@@ -201,7 +208,7 @@ async function convertToTasks() {
     </template>
   </Modal>
 
-<Modal v-if="showConvert" :title="tr('할 일로 변환')" wide @close="showConvert = false">
+<TbModal v-if="showConvert" :title="tr('할 일로 변환')" :dirty="!converting && candidates.map((c) => c.checked).join() !== convertPristine" @close="closeConvert">
     <p class="form-note" style="margin: 0 0 10px">{{ tr('메모에서 실행 가능한 문장을 뽑았어요. 필요한 항목만 골라 할 일로 옮기세요.') }}</p>
     <section class="card" style="box-shadow: none; margin-bottom: 12px">
       <span class="pill">{{ tr('원본 메모') }}</span>
@@ -215,12 +222,10 @@ async function convertToTasks() {
     <p v-if="convertError" class="input-field-help" data-state="error" role="status">{{ convertError }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="showConvert = false">{{ tr('취소') }}</button>
-      <button class="primary" :disabled="!candidates.some((c) => c.checked)" :aria-busy="converting ? 'true' : undefined" @click="convertToTasks">
-      {{ converting ? tr('할 일로 옮기는 중') : tr('선택한 {n}건 할 일로 변환', { n: candidates.filter((c) => c.checked).length }) }}
-          </button>
+      <TbButton variant="secondary" :disabled="converting" @click="closeConvert">{{ tr('취소') }}</TbButton>
+      <TbButton variant="primary" :disabled="!candidates.some((c) => c.checked)" :loading="converting" @click="convertToTasks">{{ converting ? tr('할 일로 옮기는 중') : tr('선택한 {n}건 할 일로 변환', { n: candidates.filter((c) => c.checked).length }) }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>
