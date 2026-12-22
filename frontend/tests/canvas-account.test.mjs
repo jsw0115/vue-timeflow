@@ -1,0 +1,305 @@
+// 프로젝트 캔버스가 로그인하면 계정에, 로그아웃이면 이 브라우저에 저장되고 충돌·실패·계정 전환에서 보드를 잃거나 섞지 않는지 검사한다(IMP-045).
+import test, { before, after, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import { EN } from '../src/features/i18n/dictionary.mjs'
+
+const KEY = 'timeflow.canvas.v1', PATH = '/api/planner/canvas'
+const disk = new Map(), tab = new Map(), sent = [], accounts = new Map(), broken = {}
+let vite, hold = null, user = null
+const originals = {}
+const storage = (map) => ({ getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value), removeItem: (key) => map.delete(key) })
+const reply = (status, data) => new Response(JSON.stringify({ success: status < 400, data, message: '실패' }), { status, headers: { 'Content-Type': 'application/json' } })
+const board = (title, version = 1) => ({ columns: [{ id: 'todo', title: '할 일', wip: 0 }], cards: [{ id: '7', columnId: 'todo', title, priority: 'normal', order: 1 }], version })
+/** 서버의 validateBoard처럼 문자열 ID와 정수 WIP만 받는다. */
+const valid = ({ columns, cards }) => columns.length > 0 && columns.every((c) => typeof c.id === 'string' && Number.isInteger(c.wip) && c.wip >= 0 && c.wip <= 500)
+  && cards.every((c) => typeof c.id === 'string' && columns.some((col) => col.id === c.columnId) && c.title && Number.isInteger(c.order))
+before(async () => {
+  for (const key of ['localStorage', 'sessionStorage', 'fetch']) originals[key] = Object.getOwnPropertyDescriptor(globalThis, key)
+  const define = (key, value) => Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
+  define('localStorage', storage(disk)); define('sessionStorage', storage(tab))
+  define('fetch', async (url, options = {}) => {
+    if (!String(url).endsWith(PATH)) return reply(200, String(url).includes('/api/tasks') ? [] : { items: [], total: 0 })
+    const method = options.method ?? 'GET', body = options.body ? JSON.parse(options.body) : undefined, who = user
+    sent.push({ method, body })
+    if (hold) await hold
+    if (broken[method] === 'network') throw new TypeError('Failed to fetch')
+    if (broken[method]) return reply(broken[method])
+    const saved = accounts.get(who)
+    if (method === 'GET') return reply(200, saved ?? { columns: [], cards: [], version: 0 })
+    if (!valid(body)) return reply(400)
+    if (saved && saved.version !== body.version) return reply(409)
+    accounts.set(who, { columns: body.columns, cards: body.cards, version: (saved?.version ?? 0) + 1 })
+    return reply(200, accounts.get(who))
+  })
+  vite = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), configFile: false, plugins: [vue()], optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true }, appType: 'custom' })
+})
+after(async () => {
+  await vite.close()
+  for (const [key, descriptor] of Object.entries(originals)) if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]
+})
+beforeEach(() => { disk.clear(); tab.clear(); sent.length = 0; accounts.clear(); hold = null; user = null; for (const key of Object.keys(broken)) delete broken[key] })
+const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((resolve) => setTimeout(resolve, 2)) }
+const block = () => { let open; hold = new Promise((resolve) => { open = () => { hold = null; resolve() } }); return open }
+const puts = () => sent.filter((entry) => entry.method === 'PUT')
+async function openApp() {
+  vite.moduleGraph.invalidateAll()
+  // 저장소를 먼저 읽어야 저장소가 쓰는 세션과 같은 모듈을 받는다
+  const canvas = await vite.ssrLoadModule('/src/store/canvas.js')
+  const { session } = await vite.ssrLoadModule('/src/features/auth/session.js')
+  return { ...canvas, login: async (id = 'a') => { user = id; session.userId = id; await settle() }, logout: async () => { user = null; delete session.userId; await settle() }, session }
+}
+const titles = (app) => app.board.cards.map((card) => card.title)
+const add = (app, title) => app.addCard({ columnId: app.board.columns[0].id, title })
+
+test('로그아웃 상태의 보드는 전처럼 시연 카드로 시작하고 이 브라우저에만 저장된다', async () => {
+  const app = await openApp()
+  assert.equal(app.board.cards.length, 8)
+  const card = add(app, '로컬 카드')
+  assert.equal(card.id, 9, '로컬 카드 ID는 지금처럼 숫자다')
+  assert.equal(JSON.parse(disk.get(KEY)).cards.length, 9)
+  assert.equal(app.boardStatus.value, 'ready')
+  assert.deepEqual(sent, [])
+})
+
+test('로그인하면 로컬 보드·시연 카드를 보이거나 올리지 않고 빈 보드의 기본 컬럼만 보인다', async () => {
+  const app = await openApp()
+  add(app, '로컬 카드')
+  const before = disk.get(KEY), open = block()
+  user = 'a'; app.session.userId = 'a'
+  assert.equal(app.boardStatus.value, 'loading')
+  assert.deepEqual(titles(app), [])
+  open(); await settle()
+  assert.equal(app.boardStatus.value, 'ready')
+  assert.deepEqual(titles(app), [])
+  assert.deepEqual(app.board.columns.map((c) => c.title), ['할 일', '진행중', '검토', '완료'])
+  assert.deepEqual(puts(), [], '바꾸기 전에는 저장하지 않는다')
+  assert.equal(disk.get(KEY), before)
+})
+
+test('계정 보드는 문자열 ID로 저장되고 브라우저 저장소에 쓰이지 않으며 다시 열어도 그대로다', async () => {
+  let app = await openApp()
+  await app.login()
+  const card = add(app, '계정 카드')
+  await settle()
+  assert.equal(card.id, '1')
+  assert.equal(puts()[0].body.version, undefined)
+  app.setWip('doing', '2.6')
+  await settle()
+  assert.equal(puts()[1].body.version, 1)
+  assert.equal(accounts.get('a').columns[1].wip, 3)
+  assert.equal(app.boardSaving.value.state.status, 'saved')
+  assert.ok(![...disk.values()].some((value) => value.includes('계정 카드')))
+  app = await openApp()
+  await app.login()
+  assert.deepEqual(titles(app), ['계정 카드'])
+  assert.ok(app.moveCard('1', 'doing'))
+  assert.equal(add(app, '두 번째').id, '2')
+})
+
+test('선택 값이 빠진 서버 카드도 목록과 거르기에서 쓸 수 있다', async () => {
+  const app = await openApp()
+  accounts.set('a', board('최소 카드'))
+  await app.login()
+  app.filters.value = { ...app.filters.value, label: '기획' }
+  assert.deepEqual(app.cardsOf('todo'), [])
+  assert.deepEqual(app.checklistOf(app.board.cards[0]), { done: 0, total: 0 })
+})
+
+test('빠르게 여러 번 바꿔도 요청은 한 번에 하나이고 마지막 상태를 한 번 더 보낸다', async () => {
+  const app = await openApp()
+  await app.login()
+  const open = block()
+  for (const title of ['하나', '둘', '셋', '넷']) add(app, title)
+  await settle()
+  assert.equal(puts().length, 1)
+  open(); await settle()
+  assert.equal(puts().length, 2)
+  assert.deepEqual(accounts.get('a').cards.map((c) => c.title), ['하나', '둘', '셋', '넷'])
+  assert.equal(app.boardSaving.value.state.status, 'saved')
+})
+
+test('저장이 실패하면 보드의 변경을 남기고 다시 시도하면 저장한다. 화면을 다시 열어도 덮어쓰지 않는다', async () => {
+  const app = await openApp()
+  await app.login()
+  broken.PUT = 'network'
+  add(app, '남을 카드')
+  await settle()
+  assert.equal(app.boardSaving.value.state.status, 'failed')
+  assert.match(app.boardSaving.value.state.message, /연결을 확인/)
+  await app.loadBoard()
+  assert.deepEqual(titles(app), ['남을 카드'])
+  delete broken.PUT
+  await app.saveBoard()
+  assert.equal(accounts.get('a').cards[0].title, '남을 카드')
+})
+
+test('다른 기기에서 먼저 고쳤으면 덮어쓰지 않고 고르게 한다', async () => {
+  for (const pick of ['keepMyBoard', 'useLatestBoard']) {
+    accounts.clear(); sent.length = 0
+    const app = await openApp()
+    accounts.set('a', board('처음'))
+    await app.login()
+    accounts.set('a', board('다른 기기', 2))
+    add(app, '내 카드')
+    await settle()
+    assert.equal(app.boardConflict.value.latest.cards[0].title, '다른 기기')
+    add(app, '비교 중에 더한 카드')
+    await settle()
+    assert.equal(puts().length, 1, '고르기 전에는 보내지 않는다')
+    assert.equal(accounts.get('a').cards[0].title, '다른 기기')
+    await app[pick]()
+    await settle()
+    assert.equal(app.boardConflict.value, null)
+    if (pick === 'keepMyBoard') assert.deepEqual(accounts.get('a').cards.map((c) => c.title), ['처음', '내 카드', '비교 중에 더한 카드'])
+    else {
+      assert.deepEqual(titles(app), ['다른 기기'])
+      add(app, '이어서'); await settle()
+      assert.equal(accounts.get('a').version, 3, '최신 version을 기준으로 이어서 저장한다')
+    }
+  }
+})
+
+test('빈 보드에서 시작했는데 다른 기기가 먼저 만들었어도 충돌로 알린다', async () => {
+  const app = await openApp()
+  await app.login()
+  accounts.set('a', board('다른 기기'))
+  add(app, '내 카드')
+  await settle()
+  assert.equal(app.boardConflict.value.latest.cards[0].title, '다른 기기')
+})
+
+test('충돌했는데 최신 보드를 못 읽으면 그 사실을 알리고, 다시 시도하면 저장 대신 최신 보드부터 읽는다', async () => {
+  const app = await openApp()
+  accounts.set('a', board('처음'))
+  await app.login()
+  accounts.set('a', board('다른 기기', 2))
+  broken.GET = 503
+  add(app, '내 카드')
+  await settle()
+  assert.equal(app.boardSaving.value.state.error.kind, 'unread')
+  delete broken.GET
+  await app.saveBoard()
+  assert.equal(puts().length, 1)
+  assert.equal(app.boardConflict.value.latest.cards[0].title, '다른 기기')
+  assert.deepEqual(titles(app), ['처음', '내 카드'])
+})
+
+test('보드를 못 불러오면 빈 보드로 보이지 않고, 다시 불러오면 열린다', async () => {
+  const app = await openApp()
+  accounts.set('a', board('계정 카드'))
+  broken.GET = 503
+  await app.login()
+  assert.equal(app.boardStatus.value, 'failed')
+  delete broken.GET
+  await app.loadBoard()
+  assert.equal(app.boardStatus.value, 'ready')
+  assert.deepEqual(titles(app), ['계정 카드'])
+})
+
+test('계정이 바뀌거나 로그아웃하면 앞 계정의 보드·저장 상태·필터가 사라지고 늦은 응답을 버린다', async () => {
+  const app = await openApp()
+  add(app, '로컬 카드')
+  const localDisk = disk.get(KEY)
+  accounts.set('a', board('A의 카드'))
+  await app.login('a')
+  app.filters.value = { ...app.filters.value, query: 'A의' }
+  const open = block()
+  add(app, 'A가 저장 중인 카드')
+  user = 'b'; app.session.userId = 'b'
+  assert.deepEqual(titles(app), [])
+  assert.equal(app.filters.value.query, '')
+  open(); await settle()
+  assert.deepEqual(titles(app), [])
+  assert.equal(app.boardSaving.value.state.status, 'idle')
+  add(app, 'B의 카드')
+  await settle()
+  assert.deepEqual(accounts.get('b').cards.map((c) => c.title), ['B의 카드'])
+  await app.logout()
+  assert.equal(app.board.cards.length, 9)
+  assert.equal(titles(app).at(-1), '로컬 카드')
+  assert.equal(disk.get(KEY), localDisk)
+})
+
+test('처음 상태로: 로그인하면 시연 카드 없이 기본 컬럼만, 로그아웃이면 전처럼 예시 보드가 된다', async () => {
+  const app = await openApp()
+  await app.login()
+  add(app, '지울 카드')
+  await settle()
+  app.resetBoard()
+  await settle()
+  assert.deepEqual(accounts.get('a').cards, [])
+  assert.equal(accounts.get('a').columns.length, 4)
+  await app.logout()
+  app.resetBoard()
+  assert.equal(app.board.cards.length, 8)
+})
+
+test('지연은 고정된 날짜가 아니라 오늘을 기준으로 센다', async () => {
+  const app = await openApp()
+  const day = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return new Intl.DateTimeFormat('en-CA').format(d) }
+  assert.equal(app.isOverdue({ due: day(-1), columnId: 'todo' }), true)
+  assert.equal(app.isOverdue({ due: day(0), columnId: 'todo' }), false)
+  assert.equal(app.isOverdue({ due: day(1), columnId: 'todo' }), false)
+  assert.equal(app.isOverdue({ due: day(-1), columnId: 'done' }), false)
+})
+
+test('로컬 보드를 옮길 때 고치지 않은 시연 카드는 빼고, 옮긴 카드만 이 브라우저에서 지운다', async () => {
+  const app = await openApp()
+  add(app, '옮길 카드')
+  app.updateCard(2, { title: '고친 시연 카드' })
+  await app.login()
+  const entry = app.canvasMigration
+  assert.equal(entry.count(), 2)
+  assert.equal(entry.overlaps(), false)
+  await entry.adopt()
+  assert.deepEqual(accounts.get('a').cards.map((c) => c.title), ['고친 시연 카드', '옮길 카드'])
+  assert.deepEqual(titles(app), ['고친 시연 카드', '옮길 카드'])
+  assert.equal(entry.local.value.length, 0)
+  assert.equal(JSON.parse(disk.get(KEY)).cards.length, 7)
+})
+
+test('계정에 이미 보드가 있으면 계정 것도 로컬 것도 바꾸지 않는다', async () => {
+  const app = await openApp()
+  add(app, '로컬 카드')
+  const localDisk = disk.get(KEY)
+  await app.login()
+  accounts.set('a', board('다른 기기'))
+  await assert.rejects(app.canvasMigration.adopt(), (error) => error.kind === 'kept')
+  assert.equal(app.canvasMigration.overlaps(), true)
+  assert.equal(accounts.get('a').cards[0].title, '다른 기기')
+  assert.deepEqual(titles(app), ['다른 기기'])
+  assert.equal(disk.get(KEY), localDisk)
+})
+
+test('응답만 잃은 이전을 다시 해도 겹침으로 보지 않고 옮긴 것으로 끝낸다', async () => {
+  const app = await openApp()
+  add(app, '옮길 카드')
+  await app.login()
+  const real = globalThis.fetch
+  globalThis.fetch = async (...args) => { const response = await real(...args); if (args[1]?.method === 'PUT') { globalThis.fetch = real; throw new TypeError('Failed to fetch') } return response }
+  await assert.rejects(app.canvasMigration.adopt())
+  assert.equal(app.canvasMigration.count(), 1)
+  await app.canvasMigration.adopt()
+  assert.equal(app.canvasMigration.count(), 0)
+  assert.equal(accounts.get('a').version, 1)
+})
+
+const view = readFileSync(new URL('../src/views/planner/ProjectCanvasView.vue', import.meta.url), 'utf8')
+test('화면은 불러오는 중·실패·저장 상태·충돌을 보이고 저장 위치에 맞는 문구를 쓴다', () => {
+  assert.match(view, /<TbStateView v-if="boardStatus === 'loading'" state="loading"/)
+  assert.match(view, /<TbStateView v-else-if="boardStatus === 'failed'" state="error".*loadBoard\(\)/)
+  assert.match(view, /<ConflictCompare v-if="boardConflict && !editing && !showColumns"/, '창이 열려 있는 동안 포커스를 빼앗지 않는다')
+  assert.match(view, /<SaveStatus [^>]*@retry="saveBoard"/)
+  assert.doesNotMatch(view, /deleteScopeText\('local'\)/)
+  for (const text of ['보드를 불러오는 중이에요', '보드를 불러오지 못했어요', '보드는 계정에 저장돼서 다른 기기에서도 볼 수 있어요.', '지금까지 만든 카드와 컬럼이 모두 사라지고 기본 컬럼만 남아요.']) {
+    assert.ok(view.includes(text), text)
+    assert.ok(text in EN, text)
+  }
+})
+test('계정이 바뀌면 열린 카드 창·컬럼 창·확인 창을 닫는다', () => {
+  assert.match(view, /watch\(\(\) => session\.userId, \(\) => \{\s*confirmState\.resolve\?\.\(false\)\s*editing\.value = null\s*showColumns\.value = false\s*\}/)
+})

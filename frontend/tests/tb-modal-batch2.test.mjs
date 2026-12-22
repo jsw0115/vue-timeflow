@@ -62,7 +62,7 @@ async function removeColumnAt(ids, id, answer = true) {
   const focused = []
   const board = { columns: ids.map((c) => ({ id: c, title: c })) }
   const state = {
-    board, tbConfirm: async () => answer, nextTick: async () => {}, tr: (t) => t, storedDefault: (t) => t, countOf: () => 0, deleteScopeText: () => '',
+    board, tbConfirm: async () => answer, nextTick: async () => {}, tr: (t) => t, storedDefault: (t) => t, countOf: () => 0, deleteScopeText: () => '', boardMode: { value: 'server' },
     removeColumn: (target) => { board.columns = board.columns.filter((c) => c.id !== target) },
     columnList: { value: { querySelectorAll: () => board.columns.map((c) => ({ disabled: board.columns.length <= 1, focus: () => focused.push(c.id) })) } },
     newColumnInput: { value: { focus: () => focused.push('새 컬럼') } },

@@ -104,7 +104,7 @@ test('IMP-017 캔버스 열 이름과 루틴 단위 "회"는 처음 값일 때�
   assert.doesNotMatch(canvas, /\{\{ col\.title \}\}/)
   assert.match(canvas, /\{\{ storedDefault\(col\.title\) \}\}/)
   assert.match(canvas, /:value="c\.id">\{\{ storedDefault\(c\.title\) \}\}<\/option>/)
-  assert.match(canvas, /<input :value="storedDefault\(col\.title\)" @change="renameColumn\(col\.id, \$event\.target\.value\)" \/>/)
+  assert.match(canvas, /<input :value="storedDefault\(col\.title\)" @change="renameColumn\(col\.id, \$event\.target\.value\)" maxlength="200" \/>/)
   // 저장값은 바꾸지 않는다: 처음 값은 한국어 그대로다
   assert.match(read('store/canvas.js'), /\{ id: 'todo', title: '할 일', wip: 0 \}/)
   const routine = read('views/routines/RoutineListView.vue')
