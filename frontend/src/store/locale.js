@@ -16,14 +16,16 @@ const signedOutLocale = () => readLocal() ?? DEFAULT_LOCALE
 
 export const localeState = reactive({ locale: DEFAULT_LOCALE, status: 'idle', message: '' })
 // 계정이 바뀌면 앞 계정의 언어를 바로 버린다. 브라우저에는 로그아웃 상태에서 고른 언어만 둔다(IMP-047, DEC-104)
+// 저장이 끝날 때마다 올린다. 그 전에 시작한 불러오기의 늦은 응답은 버린다
+let saves = 0
 watch(() => session.userId, async (id) => {
-  const copy = cleanLocale(readTabCopy(TAB_KEY))
+  const asked = saves, copy = cleanLocale(readTabCopy(TAB_KEY))
   Object.assign(localeState, { locale: copy ?? signedOutLocale(), status: 'idle', message: '' })
   if (!copy) writeTabCopy(TAB_KEY, null)
   if (!id) return
   try {
     const saved = await account.load()
-    if (session.userId !== id) return
+    if (session.userId !== id || asked !== saves) return
     writeTabCopy(TAB_KEY, saved)
     localeState.locale = saved ?? signedOutLocale()
   } catch { /* 불러오지 못하면 지금 언어를 그대로 쓴다 */ }
@@ -43,6 +45,7 @@ export async function chooseLocale(locale) {
   try {
     const saved = await account.save(clean)
     if (session.userId !== id) return false
+    saves++
     writeTabCopy(TAB_KEY, saved)
     Object.assign(localeState, { locale: saved, status: 'saved', message: '계정에 저장했어요.' })
     return true

@@ -135,3 +135,18 @@ test('테마 설정은 저장된 뒤에만 바꾸고, 저장 위치를 사실대
   assert.ok(view.includes(text) && EN[text])
   assert.ok(!view.includes('이 브라우저에도 함께 저장해'))
 })
+test('늦게 온 불러오기 응답이 방금 저장한 테마·언어를 되돌리지 않는다', async () => {
+  give('a', 'pastel', 'ko')
+  const app = await openApp()
+  let open, held = 0
+  const wait = new Promise((resolve) => { open = resolve })
+  // 응답 값은 보낼 때 정해진다. 첫 불러오기 두 건만 늦춘다
+  const real = globalThis.fetch
+  globalThis.fetch = async (url, options) => { const answer = await real(url, options); if ((options?.method ?? 'GET') === 'GET' && held < 2 && /settings/.test(String(url))) { held++; await wait } return answer }
+  try {
+    app.enter('a'); await settle()
+    assert.equal(await app.saveTheme(DARK), true); assert.equal(await app.chooseLocale('en'), true)
+    open(); await settle()
+    assert.deepEqual(app.look(), [DARK, 'en'])
+  } finally { globalThis.fetch = real }
+})

@@ -23,6 +23,7 @@ import { tasks, routines, events, toggleRoutine, isRoutineToday, routineStore } 
 import { localDate } from '../../utils/postValidation.mjs'
 import { eventOccurrences } from '../../utils/recurrence.mjs'
 import { HOME_CONTENT } from '../../store/formProfile'
+import LocalPickNote from '../../components/LocalPickNote.vue'
 import { dashboardState, WIDGET_CATALOG, cycleSize, toggleVisible, moveWidget, resetLayout } from '../../store/dashboard'
 import { dismissPersonaHint, personaStart } from '../../store/personaStart'
 import { session } from '../../features/auth/session.js'
@@ -201,6 +202,7 @@ function onDrop(id) {
           <TbIconButton v-if="dashboardState.editing" icon="sliders" :label="tr('위젯 관리')" :title="tr('위젯 관리')" @click="router.push('/settings/widgets')" />
           <TbIconButton v-if="dashboardState.editing" icon="sync" :label="tr('레이아웃 초기화')" :title="tr('레이아웃 초기화')" @click="resetLayout" />
         </div>
+        <LocalPickNote v-if="dashboardState.editing" part="layout" />
 
         <div class="widget-grid" :class="{ editing: dashboardState.editing }">
           <article

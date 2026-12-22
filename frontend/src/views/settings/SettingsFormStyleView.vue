@@ -4,6 +4,7 @@ import { bodyLocale, tr } from '../../store/locale'
 import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FIELD_CATALOG, formProfile, currentVersion, saveNewVersion } from '../../store/formProfile'
+import LocalPickNote from '../../components/LocalPickNote.vue'
 import { WIDGET_CATALOG, dashboardState, readLayout, writeLayout, templateFor } from '../../store/dashboard'
 import { STATS_CATALOG, readStatsPortlets, writeStatsPortlets, statsTemplateFor } from '../../store/statsPortlets'
 
@@ -210,6 +211,7 @@ const statsOn = computed(() => statsLayout.value.filter((p) => p.visible).length
         <button class="review" style="margin: 0" @click="resetScreen">{{ tr('기본 구성으로 되돌리기') }}</button>
         <span class="badge">{{ tr('바꾸는 즉시 저장돼요') }}</span>
       </div>
+      <LocalPickNote part="layout" />
     </template>
   </section>
 </template>
