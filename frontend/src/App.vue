@@ -29,9 +29,7 @@ import { hasOpenOverlay } from './composables/useOverlayFocus.js'
 import { holdChatWhileSignedIn } from './features/chat/model/chatStore'
 import PlannerViewSettings from './components/PlannerViewSettings.vue'
 import { session, sessionNotice } from './features/auth/session.js'
-import { apiRequest } from './features/auth/apiRequest.js'
-import { themeState, themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
-import { createThemeAccount, sameTheme } from './features/settings/themeAccount.mjs'
+import { themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
 import { refreshAdminButton } from './features/admin/admin.js'
 import { useRecording } from './features/recording/useRecording.js'
 import { recordingSeconds } from './features/recording/recordingClient.mjs'
@@ -92,17 +90,6 @@ const pageGroup = computed(() => {
 const pageGroupText = computed(() => groupLabel(pageGroup.value, locale.value))
 // 머리글은 메뉴에 있는 화면·홈·환경설정만 옮긴다. 상세 화면 제목은 한국어 그대로라 그때는 lang을 붙이지 않는다
 const headingLang = computed(() => (locale.value !== 'ko' && (currentNav.value || route.path === '/' || route.path.startsWith('/settings')) ? locale.value : undefined))
-// 계정에 저장한 화면 테마가 있으면 로그인할 때 그 테마를 쓴다(다른 기기에서 적용한 테마). 저장한 적이 없거나 서버에 닿지 못하면 이 브라우저 테마를 그대로 둔다.
-const themeAccount = createThemeAccount({ request: apiRequest })
-watch(() => session.userId, async (id) => {
-  if (!id) return
-  try {
-    const saved = await themeAccount.load()
-    if (saved && session.userId === id && !sameTheme(saved, themeState)) Object.assign(themeState, saved)
-  } catch {
-    // 로컬 테마 유지: 서버에 닿지 못하면 이 브라우저 테마를 그대로 쓴다
-  }
-}, { immediate: true })
 // 관리자 콘솔 진입 버튼은 서버가 DB에서 읽어 준 내 역할(/api/auth/me)이 관리자인 계정에만 보인다(IMP-021). 메뉴 숨김은 보안 통제가 아니며 관리자 API는 서버가 매 요청 검사하고, 콘솔은 들어갈 때 권한을 다시 확인한다(docs/design 03 §8-5, 09 §2)
 watch([() => session.userId, () => route.path], ([id]) => refreshAdminButton(id), { immediate: true })
 function isNavActive(item) {
@@ -207,6 +194,7 @@ onBeforeUnmount(() => {
       <AppHeader v-if="!isChat" :page-name="pageName" :page-group="pageGroupText" :page-desc="pageDesc" :heading-lang="headingLang" :has-page-actions="pageActionCount > 0" :recording="recording" :elapsed="recordingElapsed" @open-search="showSearch = true" @open-create="openComposer" @stop-recording="stopRecording" />
       <!-- 서버가 세션을 끝냈으면(정지·강제 로그아웃·만료) 조용히 로그아웃하지 않고 알린다(BUG-015). 다른 창의 로그아웃까지 포함해 저장하지 못한 캔버스 변경이 사라졌으면 함께 알린다(IMP-046) -->
       <p v-if="(sessionNotice.ended || sessionNotice.lostBoard) && !session.userId" class="callout session-ended" role="alert" :lang="locale">{{ [sessionNotice.lostBoard && t('boardLost'), sessionNotice.ended && t('sessionEnded')].filter(Boolean).join(' ') }} <router-link to="/auth/login" class="inline-link">{{ t('signIn') }}</router-link> <button type="button" class="button-text" @click="sessionNotice.ended = sessionNotice.lostBoard = false">{{ t('close') }}</button></p>
+      <p v-if="sessionNotice.lostBoard && session.userId" class="callout session-ended" role="alert" :lang="locale">{{ t('boardLostSwitched') }} <button type="button" class="button-text" @click="sessionNotice.lostBoard = false">{{ t('close') }}</button></p>
       <NoticeBanner v-if="!isChat" />
       <p v-if="themeMigrationNotice" class="callout" role="status" :lang="locale">{{ t('themeMigrated') }} <button type="button" class="button-text" @click="dismissThemeMigrationNotice">{{ t('close') }}</button></p>
       <!-- 시스템이 높은 대비를 원하면 고대비 모드를 한 번 제안한다. 자동으로 바꾸지 않고, 배너는 한 번에 하나만 보이도록 세피아 이관 안내가 있으면 뒤로 미룬다 -->

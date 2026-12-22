@@ -4,6 +4,7 @@ import { localDate } from '../utils/postValidation.mjs'
 import { contacts, isBlocked } from './contacts'
 import { session } from '../features/auth/session.js'
 import { wbsStore } from './wbs'
+import { isOfflineId } from '../features/offline/outbox.mjs'
 
 /**
  * 해시태그 · 멘션 공통 엔진.
@@ -54,7 +55,8 @@ export function tokenize(text) {
 /** 앱 전체의 글을 한곳에 모은다. 태그 모아보기·멘션함·내 글 모아보기가 이걸 읽는다. */
 export const ME = '김지수'
 
-// 원본이 이 브라우저에만 있는 글: 원본 없는 글. 나머지는 로그인하면 계정 기록의 사본이다
+/** 로그인 중이면 원본이 있는 글은 계정 기록의 사본이다. 원본 없는 글과 아직 보내지 않은 새 글은 이 브라우저에 있다. */
+export const fromAccount = (post) => Boolean(session.userId && post.sourceKey && !isOfflineId(post.sourceKey.slice(post.sourceKey.indexOf(':') + 1)))
 const localOnly = (rows) => rows.filter((post) => !post.sourceKey)
 // 로컬 WBS는 WBS 화면이 떠 있을 때만 색인돼, 로그인하느라 빼면 로그아웃해도 돌아오지 않는다. 따로 두었다가 저장과 로그아웃 때 되돌린다
 const localWbs = (rows) => rows.filter((post) => wbsStore.local.value.some((node) => 'wbs:' + node.id === post.sourceKey))
@@ -109,7 +111,7 @@ export const myPosts = computed(() => posts.value.filter((p) => p.author === ME)
 const mentionStates = localCollection('mention-states', [])
 export const mentions = computed(() => posts.value
   .filter(post => post.author !== ME && parseMentions(post.title + ' ' + post.body).includes(ME))
-  .map(post => ({ id: post.sourceKey || String(post.id), postId: post.id, from: post.author, kind: post.kind, title: post.title, excerpt: post.body, at: post.at, link: post.link, read: !!mentionStates.value.find(state => state.id === (post.sourceKey || String(post.id)))?.read }))
+  .map(post => ({ id: post.sourceKey || String(post.id), postId: post.id, from: post.author, kind: post.kind, title: post.title, excerpt: post.body, at: post.at, link: post.link, sourceKey: post.sourceKey, read: !!mentionStates.value.find(state => state.id === (post.sourceKey || String(post.id)))?.read }))
   .filter(item => !mentionStates.value.find(state => state.id === item.id)?.hidden))
 export const unreadMentions = computed(() => mentions.value.filter((m) => !m.read).length)
 

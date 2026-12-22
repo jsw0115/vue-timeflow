@@ -1,10 +1,11 @@
 // 표시 언어를 계정 환경설정의 general 구역에 읽고 저장한다(PR-32). 다른 값은 지우지 않도록 읽어서 합친 뒤 version과 함께 보낸다.
 import { cleanLocale } from './locale.mjs'
+import { readForSave } from '../start/startAccount.mjs'
 
 export const LOCALE_PATH = '/api/settings/general'
 export const LOCALE_STORAGE_KEY = 'timeflow.locale'
 
-export function createLocaleAccount({ request }) {
+export function createLocaleAccount({ request, owner = () => null }) {
   return {
     async load() {
       const row = await request(LOCALE_PATH)
@@ -13,7 +14,7 @@ export function createLocaleAccount({ request }) {
     async save(locale) {
       const clean = cleanLocale(locale)
       if (!clean) throw new Error('알 수 없는 표시 언어예요.')
-      const row = await request(LOCALE_PATH)
+      const row = await readForSave(request, LOCALE_PATH, owner)
       const value = { ...(row?.value && typeof row.value === 'object' && !Array.isArray(row.value) ? row.value : {}), locale: clean }
       const body = row?.version ? { value, version: row.version } : { value }
       const saved = await request(LOCALE_PATH, { method: 'POST', body: JSON.stringify(body) })
