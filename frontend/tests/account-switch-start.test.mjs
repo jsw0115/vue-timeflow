@@ -23,7 +23,7 @@ async function serve(url, options = {}) {
   if (path === '/api/auth/refresh') return reply(200, { accessToken: JSON.parse(options.body).refreshToken, refreshToken: JSON.parse(options.body).refreshToken })
   if (![START, DASHBOARD, CAREER].includes(path)) return reply(200, [])
   const asked = [who, method, path, options.body ?? '']
-  if (gate?.(...asked)) await gate(...asked)
+  await gate?.(...asked)
   if (broken?.(...asked)) return reply(broken(...asked))
   const key = who + path, row = rows.get(key)
   if (method === 'GET') return reply(200, row ?? { value: null, version: 0 })
@@ -485,4 +485,130 @@ test('A의 불러오기를 기다리는 중에 고른 목표와 유형은 B로 �
     assert.equal(await picked, false); await settle()
     assert.deepEqual([sentBy('b'), app.careerGoal.goal, app.personaStart.persona, app.personaStart.status], [[], null, null, 'idle'])
   }
+})
+
+/* ---------------- 올리는 중 계정 전환(IMP-047 (6), DEC-106) ---------------- */
+const pickAll = async (app) => { await app.applyPersona('job-changer'); await settle(); return app.screen() }
+test('올리는 중에 로그아웃하고 저장값 없는 B로 로그인하면 B에 올리지도 보이지도 않고, A에는 저장된다', async () => {
+  const app = await openApp()
+  await pickAll(app)
+  const open = hold((who, method) => who === 'a' && method === 'POST')
+  await app.login('a'); await app.logout(); await app.login('b')
+  assert.deepEqual([app.screen().persona, app.screen().menu, app.screen().goal], [null, [], null])
+  app.toggleMenuFavorite('/focus'); await sleep(850); await settle()
+  assert.deepEqual(rows.get('b' + START).value, { persona: null, menu: ['/focus'], expandAll: false }, 'B가 고른 값만 저장한다')
+  open(); await settle()
+  assert.equal(rows.get('a' + START).value.persona, 'job-changer')
+  assert.equal(rows.get('a' + CAREER).value.goal, 'job-changer')
+  assert.equal(rows.has('b' + CAREER), false)
+  assert.ok(!onDisk().includes(LOCAL[0]) && !onDisk().includes(LOCAL[4]), '저장된 값은 브라우저에서 비운다')
+  assert.equal(app.screen().persona, null)
+})
+test('올린 결과를 모르면(5xx·연결 끊김) 다른 계정에는 올리지 않고 브라우저에 남기며, 그 계정에는 다시 올린다', async () => {
+  for (const how of ['500', 'network']) {
+    disk.clear(); tab.clear(); rows.clear(); sent.length = 0; gate = broken = null
+    const app = await openApp()
+    const picked = await pickAll(app), kept = onDisk()
+    if (how === '500') broken = (who, method) => (method === 'POST' ? 500 : 0)
+    else gate = (who, method) => (method === 'POST' ? Promise.reject(new TypeError('Failed to fetch')) : null)
+    await app.login('a')
+    gate = broken = null
+    await app.logout()
+    assert.deepEqual(app.screen(), picked, how + ': 로그아웃 상태에서는 그대로 보인다')
+    await app.login('b'); await sleep(850)
+    assert.deepEqual(sentBy('b'), [], how)
+    assert.deepEqual(app.screen(), EMPTY, how)
+    assert.deepEqual(onDisk(), kept, how)
+    await app.logout(); await app.login('a')
+    assert.deepEqual(app.screen(), picked, how)
+    assert.equal(rows.get('a' + START).value.persona, 'job-changer', how)
+    assert.deepEqual(onDisk(), [], how)
+    await app.logout()
+  }
+})
+test('올리는 중에 창을 새로 고쳐도 이미 보낸 값은 다른 계정에 올리지 않고, 보내지 않은 값만 올린다', async () => {
+  let app = await openApp()
+  await pickAll(app)
+  gate = (who, method) => (method === 'POST' ? new Promise(() => {}) : null)
+  await app.login('a')
+  gate = null; tab.clear()
+  app = await openApp()
+  assert.equal(app.screen().persona, 'job-changer')
+  await app.login('b')
+  // 홈 배치는 유형·내 메뉴가 저장된 뒤에 보낸다. A에 보내지 않은 것이 확실하다
+  assert.deepEqual(sentBy('b').map((entry) => entry.path), [DASHBOARD])
+  assert.deepEqual([app.screen().persona, app.screen().menu, app.screen().goal], [null, [], null])
+  await app.logout(); await app.login('a')
+  assert.deepEqual([rows.get('a' + START).value.persona, rows.get('a' + CAREER).value.goal], ['job-changer', 'job-changer'])
+  assert.deepEqual(onDisk(), [])
+})
+test('A에 저장됐지만 응답만 잃었으면, A로 다시 로그인해 같은 값을 확인한 뒤 브라우저에서 비운다', async () => {
+  const app = await openApp()
+  await pickAll(app)
+  const plain = globalThis.fetch
+  globalThis.fetch = async (url, options) => { const response = await plain(url, options); if (options?.method === 'POST') throw new TypeError('Failed to fetch'); return response }
+  try { await app.login('a') } finally { globalThis.fetch = plain }
+  assert.equal(rows.get('a' + START).value.persona, 'job-changer')
+  await app.logout(); await app.login('a')
+  assert.deepEqual(onDisk(), [])
+  await app.logout()
+  assert.deepEqual(app.screen(), EMPTY)
+})
+test('서버가 저장을 거절한 것이 확실하면(4xx) 고른 값을 다음 계정에 올린다', async () => {
+  const app = await openApp()
+  await pickAll(app)
+  broken = (who, method) => (who === 'a' && method === 'POST' ? 400 : 0)
+  await app.login('a'); await app.logout(); await app.login('b')
+  assert.equal(rows.get('b' + START).value.persona, 'job-changer')
+  assert.equal(rows.get('b' + CAREER).value.goal, 'job-changer')
+  assert.deepEqual(onDisk(), [])
+})
+test('A의 요청이 아직 저장을 보내지 않았으면 고른 값은 B에만 저장된다', async () => {
+  const app = await openApp()
+  await pickAll(app)
+  const open = hold((who) => who === 'a')
+  await app.login('a'); await app.logout(); await app.login('b')
+  open(); await settle()
+  assert.equal(rows.get('b' + START).value.persona, 'job-changer')
+  assert.deepEqual(sentBy('a'), [])
+})
+test('올리는 중에 로그아웃해 일부만 바꾸면, 바꾼 조합도 다른 계정에 올리지 않고 브라우저에 남긴다', async () => {
+  const app = await openApp()
+  await pickAll(app)
+  const open = hold((who, method) => who === 'a' && method === 'POST')
+  await app.login('a'); await app.logout()
+  app.toggleMenuFavorite('/focus'); await settle()
+  open(); await settle()
+  await app.login('b'); await sleep(850)
+  assert.deepEqual(sentBy('b').filter((entry) => entry.path === START), [])
+  await app.logout()
+  assert.equal(app.screen().persona, 'job-changer')
+  assert.ok(app.screen().menu.includes('/focus'))
+})
+
+/* ---------------- 예전 버전의 값(IMP-047 (3), DEC-105) ---------------- */
+test('예전 버전의 값이 있는 브라우저에서는 로그인하면 지워진다고 알리고, 그 밖에는 알리지 않는다', async () => {
+  const NOTE = '예전 버전에서 쓰던 값이 섞여 있어서, 로그인하면 이 값은 이 브라우저에서 지워져요.'
+  const { createSSRApp, h } = await import('vue')
+  const { renderToString } = await import('vue/server-renderer')
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  const draw = async (file) => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', component: {} }] })
+    const component = (await vite.ssrLoadModule(file)).default
+    return renderToString(createSSRApp({ render: () => h(component) }).use(router))
+  }
+  const files = ['/src/views/settings/SettingsMenuView.vue', '/src/views/settings/SettingsWidgetsView.vue', '/src/views/auth/OnboardingView.vue']
+  disk.set(LOCAL[2], JSON.stringify(['/money']))
+  let app = await openApp()
+  assert.equal(await app.applyPersona('job-changer'), true)
+  assert.ok(app.personaStart.message.includes(NOTE), app.personaStart.message)
+  assert.ok(app.careerGoal.message.includes(NOTE), app.careerGoal.message)
+  for (const file of files) assert.ok((await draw(file)).includes(NOTE), file)
+  await app.login('b'); await app.logout()
+  assert.deepEqual(onDisk(), [], '누구 것인지 몰라 지운다')
+  for (const file of files) assert.ok(!(await draw(file)).includes(NOTE), file)
+  await app.applyPersona('job-changer')
+  assert.ok(!app.personaStart.message.includes(NOTE))
+  const { EN } = await import('../src/features/i18n/dictionary.mjs')
+  assert.ok(EN[NOTE])
 })

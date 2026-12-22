@@ -3127,6 +3127,8 @@ export const EN = {
   "내 메뉴는 {n}개까지예요. 더 넣으려면 먼저 하나를 빼 주세요.": "My menu holds up to {n} items. Remove one before adding another.",
   "로그인한 계정에 저장돼요.": "Saved to your signed-in account.",
   "로그아웃 상태라 이 브라우저에 저장돼요.": "You're signed out, so it's saved in this browser.",
+  "예전 버전에서 쓰던 값이 섞여 있어서, 로그인하면 이 값은 이 브라우저에서 지워져요.": "Some values are left over from an older version, so they will be removed from this browser when you sign in.",
+  "이 브라우저에 저장했어요. 예전 버전에서 쓰던 값이 섞여 있어서, 로그인하면 이 값은 이 브라우저에서 지워져요.": "Saved in this browser. Some values are left over from an older version, so they will be removed from this browser when you sign in.",
   "모든 메뉴 항상 펼치기": "Always expand all menus",
   "사용자 유형을 고르면 쓸 수 있어요. 지금은 모든 묶음이 보여요.": "Available after you pick a user type. All groups are shown now.",
   "아직 내 메뉴가 없어요. 아래 전체 메뉴에서 고르면 사이드바 맨 위에 보여요.": "Your menu is empty. Pick from all menus below to show them at the top of the sidebar.",

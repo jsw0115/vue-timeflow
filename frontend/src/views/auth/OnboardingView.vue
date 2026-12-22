@@ -10,6 +10,7 @@ import { session } from '../../features/auth/session.js'
 import { careerGoal } from '../../store/careerGoal'
 import PersonaPicker from '../../components/PersonaPicker.vue'
 import { applyPersona, personaStart } from '../../store/personaStart'
+import { LEGACY_NOTE, startLocal } from '../../store/startLocal.js'
 import { personaOf } from '../../features/start/personas.mjs'
 
 const router = useRouter()
@@ -40,7 +41,7 @@ async function start() {
         <button type="button" class="button-text" @click="router.push('/')">{{ tr('나중에 고를게요') }}</button>
         <button type="button" class="primary" :disabled="!persona || personaStart.status === 'saving'" :aria-busy="personaStart.status === 'saving' ? 'true' : undefined" @click="start">{{ personaStart.status === 'saving' ? tr('저장하는 중') : tr('이대로 시작하기') }}</button>
       </div>
-      <p class="input-field-help" role="status" :data-state="personaStart.status === 'failed' ? 'error' : undefined">{{ personaStart.status === 'failed' ? sentences(personaStart.message) : (session.userId ? tr('유형·내 메뉴·홈 위젯과 커리어 목표는 계정에 저장돼요.') : tr('로그아웃 상태라 유형·내 메뉴·홈 위젯을 이 브라우저에 저장해요.')) }}</p>
+      <p class="input-field-help" role="status" :data-state="personaStart.status === 'failed' ? 'error' : undefined">{{ personaStart.status === 'failed' ? sentences(personaStart.message) : (session.userId ? tr('유형·내 메뉴·홈 위젯과 커리어 목표는 계정에 저장돼요.') : tr('로그아웃 상태라 유형·내 메뉴·홈 위젯을 이 브라우저에 저장해요.')) }} {{ !session.userId && startLocal.legacy ? tr(LEGACY_NOTE) : '' }}</p>
     </div>
   </div>
 </template>
