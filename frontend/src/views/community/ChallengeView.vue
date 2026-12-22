@@ -34,7 +34,17 @@ async function loadList() {
   if (status.value !== 'ready' || !isMember.value) { list.value = []; listStatus.value = 'idle'; return }
   if (listStatus.value !== 'ready') listStatus.value = 'loading'
   today.value = localDate()
-  try { list.value = (await challengeClient.list(id.value)) ?? []; listStatus.value = 'ready' } catch (e) { error.value = challengeErrorText(e); listStatus.value = 'error' }
+  const here = id.value // 늦게 온 앞 커뮤니티의 응답은 버린다
+  try {
+    const rows = await challengeClient.list(here)
+    if (id.value !== here) return
+    list.value = rows ?? []
+    listStatus.value = 'ready'
+  } catch (e) {
+    if (id.value !== here) return
+    error.value = challengeErrorText(e)
+    listStatus.value = 'error'
+  }
 }
 watch(() => [status.value, isMember.value, id.value], loadList, { immediate: true })
 
@@ -157,7 +167,7 @@ watch(checkDate, () => { picked.value = '' })
 async function submitCheckin(withRecord) {
   if (withRecord && !picked.value) return
   const c = checking.value
-  if (await run('checkin', () => challengeClient.checkin(id.value, c.id, checkDate.value, withRecord ? picked.value : ''), withRecord ? tr('실제 기록으로 인증했어요.') : tr('인증을 남겼어요.'))) {
+  if (await run(withRecord ? 'checkin:record' : 'checkin:direct', () => challengeClient.checkin(id.value, c.id, checkDate.value, withRecord ? picked.value : ''), withRecord ? tr('실제 기록으로 인증했어요.') : tr('인증을 남겼어요.'))) {
     checking.value = null
     await loadList()
   }
@@ -279,8 +289,8 @@ async function submitCheckin(withRecord) {
     <p v-if="error" class="input-field-help" data-state="error" role="alert">{{ tr(error) }}</p>
     <template #footer>
       <TbButton variant="secondary" :disabled="!!busy" @click="closeCheckin">{{ tr('취소') }}</TbButton>
-      <TbButton v-if="!recordOnly" :variant="picked ? 'secondary' : 'primary'" :disabled="!!busy" @click="submitCheckin(false)">{{ tr('직접 인증하기') }}</TbButton>
-      <TbButton :variant="picked || recordOnly ? 'primary' : 'secondary'" :disabled="!picked || !!busy" :loading="busy === 'checkin'" @click="submitCheckin(true)">{{ busy === 'checkin' ? tr('인증하는 중') : tr('기록으로 인증하기') }}</TbButton>
+      <TbButton v-if="!recordOnly" :variant="picked ? 'secondary' : 'primary'" :disabled="!!busy" :loading="busy === 'checkin:direct'" @click="submitCheckin(false)">{{ busy === 'checkin:direct' ? tr('인증하는 중') : tr('직접 인증하기') }}</TbButton>
+      <TbButton :variant="picked || recordOnly ? 'primary' : 'secondary'" :disabled="!picked || !!busy" :loading="busy === 'checkin:record'" @click="submitCheckin(true)">{{ busy === 'checkin:record' ? tr('인증하는 중') : tr('기록으로 인증하기') }}</TbButton>
     </template>
   </TbModal>
 </template>

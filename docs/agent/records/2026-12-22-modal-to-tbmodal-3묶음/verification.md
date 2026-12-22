@@ -7,8 +7,9 @@
 | `node --test tests/tb-modal-batch*.test.mjs`(구현 전, 36개) | 1 | 16 통과, 20 실패(모두 미구현 동작) | PASS(RED 확인) |
 | 구현 뒤 더한 시험(라벨 44px, 320px 모양, 일정 템플릿 대체 위치) 각각 수정 전 | - | 각 1개 실패 | PASS(RED 확인) |
 | 리뷰 지적 시험(수정 전) `tests/tb-modal-batch3.test.mjs` | 1 | 13 통과, 10 실패 | PASS(RED 확인) |
-| 최종 묶음 3 시험 23개를 옛 소스(404c07d)에서 실행 | 1 | 22 실패, 1 통과(저장 중 바꾼 날짜: 옛 소스에는 `restPristine`이 없어 자명하게 통과) | PASS(RED 확인) |
-| `node --test --test-concurrency=1 tests/*.test.mjs` | 0 | 1076 통과, 실패 0 | PASS |
+| 추가 점검 시험(늦은 목록 응답, 인증 버튼 진행 표시) 수정 전 | 1 | 23 통과, 2 실패 | PASS(RED 확인) |
+| 최종 묶음 3 시험 25개를 옛 소스(404c07d)에서 실행 | 1 | 24 실패, 1 통과(저장 중 바꾼 날짜: 옛 소스에는 `restPristine`이 없어 자명하게 통과) | PASS(RED 확인) |
+| `node --test --test-concurrency=1 tests/*.test.mjs` | 0 | 1078 통과, 실패 0 | PASS |
 | `npm run build:web` | 0 | 성공(청크 크기 경고만) | PASS |
 | `python3 scripts/docs/verify_documentation.py` | 0 | errors 0 | PASS |
 | `python3 -B scripts/verify_agent_kit.py` | 0 | 통과 | PASS |
@@ -47,7 +48,14 @@ Important 2건, Minor 5건. 모두 고쳤고 시험을 먼저 실패시켰다.
 | 다른 템플릿의 늦은 실패가 편집 창에 뜸 | 창 전용 `editorFailure` |
 | 쉬는 날 저장 중 바꾼 날짜가 확인 없이 버려짐 | 보낸 기간을 처음 값으로 저장 |
 
-수정 뒤 쉬는 날 포커스·올리기 잠금·radio는 브라우저에서 다시 확인했다(PASS). 두 번째 리뷰는 하지 않았다.
+수정 뒤 쉬는 날 포커스·올리기 잠금·radio는 브라우저에서 다시 확인했다(PASS). 만들기 창 여는 버튼 비활성과 `editorFailure` 분리는 단위 시험으로만 확인했다(챌린지 만들기 브라우저 시나리오는 그 전에 실행). 두 번째 리뷰는 하지 않았다.
+
+## 추가 점검(어드바이저)
+
+| 지적 | 조치 | 확인 |
+|---|---|---|
+| 챌린지·가입 요청 목록 읽기에 커뮤니티 id 확인이 없어, 저장 뒤 다시 읽는 사이 옮기면 앞 커뮤니티 목록이 들어옴 | `loadList`, `loadRequests`에서 늦은 응답·실패를 버림 | 단위 시험만 |
+| `직접 인증하기`를 눌러도 `기록으로 인증하기`에 진행 표시가 뜸(이전부터) | 버튼마다 `checkin:direct`·`checkin:record` | 단위 시험만 |
 
 ## 접근성·보안
 
@@ -60,4 +68,4 @@ Important 2건, Minor 5건. 모두 고쳤고 시험을 먼저 실패시켰다.
 
 - NOT_RUN: 실기기(iOS·Android, 특히 iOS 14), safe-area·소프트 키보드.
 - 보안: N/A. 오탐 제외: 없음.
-- 남은 위험: 챌린지·가입 요청·커뮤니티 목록 읽기(`loadList`, `loadRequests`, `useCommunity.load`)는 id를 확인하지 않아, 느린 이전 커뮤니티 응답이 새 화면에 들어올 수 있다(이번 변경 전부터 있음, 고치지 않음).
+- 남은 위험: 커뮤니티 정보 읽기(`useCommunity.load`)는 id를 확인하지 않아, 느린 이전 커뮤니티 응답이 새 화면에 들어올 수 있다(이번 변경 전부터 있는 공용 코드, 고치지 않음).

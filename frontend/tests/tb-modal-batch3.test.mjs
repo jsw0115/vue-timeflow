@@ -97,7 +97,7 @@ const ASYNC = [
   [ROUTINE, 'restTarget', 'closeRest', 'restTargetId', null, { restSaving: true }, { restSaving: false }],
   [CHALLENGE, 'creating', 'closeCreate', 'creating', false, { busy: 'create' }, { busy: '' }],
   [CHALLENGE, 'consentFor', 'closeConsent', 'consentFor', null, { busy: 'join:1' }, { busy: '' }],
-  [CHALLENGE, 'checking', 'closeCheckin', 'checking', null, { busy: 'checkin' }, { busy: '' }],
+  [CHALLENGE, 'checking', 'closeCheckin', 'checking', null, { busy: 'checkin:direct' }, { busy: '' }],
   [APPROVALS, 'rejecting', 'closeReject', 'rejecting', null, { busy: 'u1' }, { busy: '' }],
   [FILES, 'uploading', 'closeUpload', 'uploading', false, { sending: true }, { sending: false }],
   [FILES, 'editing', 'closeRetention', 'editing', null, { busy: 'retention' }, { busy: '' }],
@@ -236,6 +236,42 @@ test('가입 거절: 다른 커뮤니티로 옮기면 새 화면의 목록·문�
   assert.equal(state.busy.value, '')
   assert.equal(reloaded, 0)
   assert.match(read(APPROVALS), /watch\(id, \(\) => \{[^}]*rejecting\.value = null/)
+})
+
+test('목록 읽기: 다른 커뮤니티로 옮긴 뒤 늦게 온 응답·실패는 새 화면에 넣지 않는다', async () => {
+  for (const [file, name, listName, client, extra] of [
+    [CHALLENGE, 'loadList', 'list', 'challengeClient', (load) => ({ isMember: ref(true), today: ref(''), localDate: () => '', challengeClient: { list: load }, challengeErrorText: () => '오류' })],
+    [APPROVALS, 'loadRequests', 'requests', 'communityClient', (load) => ({ isOwner: ref(true), communityClient: { requests: load }, communityErrorText: () => '오류' })],
+  ]) {
+    for (const lateFails of [false, true]) {
+      const waits = []
+      const state = { id: ref('A'), status: ref('ready'), listStatus: ref('idle'), error: ref(''), [listName]: ref([]) }
+      Object.assign(state, extra(() => { const d = deferred(); waits.push(d); return d.promise }))
+      const load = extract(file, name, state)
+      const a = load()
+      state.id.value = 'B'
+      const b = load()
+      waits[1].ok(['B의 것']); await b
+      if (lateFails) waits[0].no(new Error('늦은 실패')); else waits[0].ok(['A의 것'])
+      await a
+      assert.deepEqual(state[listName].value, ['B의 것'], `${name} ${lateFails}`)
+      assert.equal(state.listStatus.value, 'ready', `${name} ${lateFails}`)
+      assert.equal(state.error.value, '', `${name} ${lateFails}`)
+    }
+  }
+})
+
+test('인증 창: 누른 버튼에만 진행 표시가 뜬다', async () => {
+  for (const [withRecord, key] of [[false, 'checkin:direct'], [true, 'checkin:record']]) {
+    const keys = []
+    const state = { picked: ref('s1'), checking: ref({ id: 'c' }), id: ref('A'), checkDate: ref(''), tr: (t) => t, loadList: async () => {}, run: async (k) => { keys.push(k); return false }, challengeClient: {} }
+    await extract(CHALLENGE, 'submitCheckin', state)(withRecord)
+    assert.deepEqual(keys, [key])
+  }
+  const footer = footerOf(block(CHALLENGE, 'checking'))
+  for (const [key, click] of [['checkin:direct', 'submitCheckin(false)'], ['checkin:record', 'submitCheckin(true)']]) {
+    assert.ok(footer.split('\n').some((line) => line.includes(`:loading="busy === '${key}'"`) && line.includes(`@click="${click}"`)), click)
+  }
 })
 
 test('인증 창: 먼저 연 창의 늦은 응답이 나중에 연 창을 덮지 않는다', async () => {

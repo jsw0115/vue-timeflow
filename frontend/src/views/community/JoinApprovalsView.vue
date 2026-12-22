@@ -26,7 +26,17 @@ const rejectReason = ref('')
 async function loadRequests() {
   if (status.value !== 'ready' || !isOwner.value) { requests.value = []; listStatus.value = 'idle'; return }
   if (listStatus.value !== 'ready') listStatus.value = 'loading'
-  try { requests.value = await communityClient.requests(id.value); listStatus.value = 'ready' } catch (e) { error.value = communityErrorText(e); listStatus.value = 'error' }
+  const here = id.value // 늦게 온 앞 커뮤니티의 응답은 버린다
+  try {
+    const rows = await communityClient.requests(here)
+    if (id.value !== here) return
+    requests.value = rows
+    listStatus.value = 'ready'
+  } catch (e) {
+    if (id.value !== here) return
+    error.value = communityErrorText(e)
+    listStatus.value = 'error'
+  }
 }
 watch(() => [status.value, isOwner.value, id.value], loadRequests, { immediate: true })
 
