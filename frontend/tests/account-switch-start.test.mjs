@@ -586,6 +586,137 @@ test('올리는 중에 로그아웃해 일부만 바꾸면, 바꾼 조합도 다
   assert.ok(app.screen().menu.includes('/focus'))
 })
 
+test('올리는 중에 로그아웃한 뒤 저장이 끝나면 화면에서도 비워, 이어서 고친 값에 A의 값이 섞이지 않는다', async () => {
+  for (const change of ['expand', 'menu', 'layout']) {
+    disk.clear(); tab.clear(); rows.clear(); sent.length = 0
+    const app = await openApp()
+    await pickAll(app)
+    const open = hold((who, method) => who === 'a' && method === 'POST')
+    await app.login('a'); await app.logout()
+    open(); await settle(); await settle()
+    assert.equal(rows.get('a' + START).value.persona, 'job-changer')
+    assert.deepEqual([app.screen().persona, app.screen().menu, app.screen().goal], [null, [], null], change)
+    if (change === 'expand') app.setExpandAll(true)
+    if (change === 'menu') app.toggleMenuFavorite('/focus')
+    if (change === 'layout') app.dashboardState.layout.find((w) => w.id === 'streak').visible = true
+    await settle(); await app.login('b')
+    assert.equal(rows.get('b' + START)?.value.persona ?? null, null, change)
+    assert.ok((rows.get('b' + START)?.value.menu ?? []).length <= 1, change)
+    assert.ok(!rows.has('b' + CAREER), change)
+    await app.logout()
+  }
+})
+test('다른 탭이 값을 올리고 비우면 로그아웃한 이 탭의 화면도 비운다. 로그인 중인 탭은 바꾸지 않는다', async () => {
+  const listeners = []
+  globalThis.window = { addEventListener: (type, fn) => type === 'storage' && listeners.push(fn), removeEventListener() {} }
+  try {
+    const app = await openApp()
+    await pickAll(app)
+    for (const key of LOCAL) disk.delete(key)
+    for (const fn of listeners) fn({ key: LOCAL[0] })
+    await settle()
+    assert.deepEqual(app.screen(), EMPTY)
+    app.setExpandAll(true); await settle(); await app.login('b')
+    assert.equal(rows.get('b' + START).value.persona, null)
+    give('c', { persona: 'records', menu: ['/diary'] })
+    await app.login('c')
+    for (const fn of listeners) fn({ key: LOCAL[0] })
+    await settle()
+    assert.equal(app.screen().persona, 'records')
+  } finally { delete globalThis.window }
+})
+/** A에 올렸지만 결과를 모른 채 로그아웃한다. saved면 서버에는 저장됐고 응답만 잃었다. */
+async function loseAnswer(app, { saved = true } = {}) {
+  const plain = globalThis.fetch
+  if (saved) globalThis.fetch = async (url, options) => { const response = await plain(url, options); if (options?.method === 'POST') throw new TypeError('Failed to fetch'); return response }
+  else broken = (who, method) => (method === 'POST' ? 500 : 0)
+  try { await app.login('a') } finally { globalThis.fetch = plain; broken = null }
+  await app.logout()
+}
+test('결과를 모르는 값이 남으면 그렇다고 알리고, 비우기를 누르면 고른 값과 되돌리기를 모두 지워 새로 고른 값만 올린다', async () => {
+  const app = await openApp()
+  await pickAll(app); await loseAnswer(app)
+  const { localNote, forgetLocal, HELD_NOTE } = await vite.ssrLoadModule('/src/store/startLocal.js')
+  for (const part of ['start', 'layout', 'goal']) assert.equal(localNote(part), HELD_NOTE, part)
+  forgetLocal(); await settle()
+  assert.deepEqual(app.screen(), EMPTY); assert.equal(app.personaStart.undo, null)
+  assert.deepEqual([onDisk(), disk.has('timeflow.start.uploading')], [[], false])
+  for (const part of ['start', 'layout', 'goal']) assert.equal(localNote(part), '', part)
+  await app.applyPersona('job-changer'); await settle(); await app.login('c')
+  assert.deepEqual([rows.get('c' + START).value.persona, rows.get('c' + CAREER).value.goal], ['job-changer', 'job-changer'], '비운 뒤에는 같은 유형도 새로 고른 값이다')
+  assert.ok(rows.has('c' + DASHBOARD))
+})
+test('비우기를 누르지 않으면 하나씩 바꾸거나 되돌려도 다른 계정에 올리지 않는다', async () => {
+  const app = await openApp()
+  await pickAll(app); await loseAnswer(app); sent.length = 0
+  await app.applyPersona('employee'); await settle()
+  app.resetLayout(); await settle(); await app.undoPersona(); await settle()
+  app.navFavorites.paths = []; await settle(); app.toggleMenuFavorite('/focus'); await settle()
+  await app.login('b'); await sleep(850)
+  assert.deepEqual(sentBy('b'), [])
+  assert.deepEqual(app.screen(), EMPTY)
+})
+test('앞 계정에 올리던 값이 남은 브라우저에서도 B가 고른 값은 불러오는 중이든 뒤든 B에 저장된다', async () => {
+  const app = await openApp()
+  await pickAll(app); await loseAnswer(app, { saved: false })
+  const kept = onDisk(), open = hold((who, method) => who === 'b' && method === 'GET')
+  app.enter('b'); app.toggleMenuFavorite('/focus'); app.dashboardState.layout.find((w) => w.id === 'streak').visible = true
+  open(); await settle()
+  assert.deepEqual(rows.get('b' + START).value, { persona: null, menu: ['/focus'], expandAll: false })
+  assert.ok(rows.get('b' + DASHBOARD).value.layout.find((w) => w.id === 'streak').visible)
+  app.toggleMenuFavorite('/money'); await sleep(850)
+  assert.deepEqual(rows.get('b' + START).value.menu, ['/focus', '/money'])
+  assert.equal(app.personaStart.syncError, '')
+  assert.deepEqual(onDisk(), kept)
+})
+test('다른 탭이 값을 먼저 다른 계정에 올려 다시 불러오면 알리고, 유형과 목표는 다시 고르면 저장된다', async () => {
+  const app = await openApp()
+  const { MOVED_NOTE } = await vite.ssrLoadModule('/src/store/startLocal.js')
+  const moved = () => disk.set('timeflow.start.uploading', JSON.stringify({ start: 'a', layout: 'a', goal: 'a' }))
+  await pickAll(app)
+  broken = (who, method) => (method === 'POST' ? 400 : 0)
+  await app.login('b'); broken = null
+  moved(); app.toggleMenuFavorite('/focus'); await sleep(850)
+  assert.deepEqual([app.personaStart.syncError, app.personaStart.message], [MOVED_NOTE, MOVED_NOTE], '바꾼 값이 사라졌다고 알린다')
+  app.toggleMenuFavorite('/focus'); await sleep(850)
+  assert.deepEqual([rows.get('b' + START).value.menu, app.personaStart.syncError], [['/focus'], ''])
+  await app.logout()
+
+  disk.clear(); rows.clear(); await app.logout()
+  const { forgetLocal } = await vite.ssrLoadModule('/src/store/startLocal.js')
+  forgetLocal(); await settle(); await pickAll(app)
+  broken = (who, method) => (method === 'POST' ? 400 : 0)
+  await app.login('b'); broken = null; moved()
+  assert.equal(await app.applyPersona('job-changer'), false)
+  assert.deepEqual([app.personaStart.status, app.personaStart.message], ['failed', MOVED_NOTE])
+  assert.equal(await app.applyPersona('job-changer'), true, '다시 누르면 저장된다')
+  assert.deepEqual([rows.get('b' + START).value.persona, rows.get('b' + CAREER).value.goal], ['job-changer', 'job-changer'])
+})
+test('다른 탭이 먼저 다른 계정에 올리기 시작했으면 보내지 않는다', async () => {
+  const app = await openApp()
+  await pickAll(app)
+  const open = hold((who, method) => who === 'b' && method === 'GET')
+  await app.login('b')
+  disk.set('timeflow.start.uploading', JSON.stringify({ start: 'a', layout: 'a', goal: 'a' }))
+  open(); await settle()
+  assert.deepEqual(sentBy('b'), [])
+  assert.deepEqual(JSON.parse(disk.get('timeflow.start.uploading')), { start: 'a', layout: 'a', goal: 'a' })
+  assert.deepEqual(app.screen(), EMPTY, '그 값은 이제 A의 것이라 B의 화면에서 뺀다')
+  app.toggleMenuFavorite('/focus'); await sleep(850)
+  assert.deepEqual(rows.get('b' + START).value.menu, ['/focus'], '그 뒤에 B가 고른 값은 저장된다')
+})
+test('A로 다시 로그인하면 멈춰 있던 앞 요청이 목표를 다시 보내지 않는다', async () => {
+  const app = await openApp()
+  await app.chooseCareerGoal('employee')
+  let gets = 0, open
+  const wait = new Promise((resolve) => { open = resolve })
+  gate = (who, method, path) => (path === CAREER && method === 'GET' && ++gets === 2 ? wait : null)
+  await app.login('a'); await app.logout(); gate = null
+  await app.login('a')
+  open(); await settle()
+  assert.equal(sentBy('a').filter((entry) => entry.path === CAREER).length, 1)
+})
+
 /* ---------------- 예전 버전의 값(IMP-047 (3), DEC-105) ---------------- */
 test('예전 버전의 값이 있는 브라우저에서는 로그인하면 지워진다고 알리고, 그 밖에는 알리지 않는다', async () => {
   const NOTE = '예전 버전에서 쓰던 값이 섞여 있어서, 로그인하면 이 값은 이 브라우저에서 지워져요.'
@@ -597,18 +728,15 @@ test('예전 버전의 값이 있는 브라우저에서는 로그인하면 지�
     const component = (await vite.ssrLoadModule(file)).default
     return renderToString(createSSRApp({ render: () => h(component) }).use(router))
   }
-  const files = ['/src/views/settings/SettingsMenuView.vue', '/src/views/settings/SettingsWidgetsView.vue', '/src/views/auth/OnboardingView.vue']
+  const files = ['/src/views/settings/SettingsEnvView.vue', '/src/views/settings/SettingsMenuView.vue', '/src/views/settings/SettingsWidgetsView.vue', '/src/views/auth/OnboardingView.vue']
   disk.set(LOCAL[2], JSON.stringify(['/money']))
   let app = await openApp()
   assert.equal(await app.applyPersona('job-changer'), true)
-  assert.ok(app.personaStart.message.includes(NOTE), app.personaStart.message)
-  assert.ok(app.careerGoal.message.includes(NOTE), app.careerGoal.message)
-  for (const file of files) assert.ok((await draw(file)).includes(NOTE), file)
+  assert.ok(!(app.personaStart.message + app.careerGoal.message).includes(NOTE), '같은 화면의 안내와 겹쳐 알리지 않는다')
+  for (const file of files) assert.equal((await draw(file)).split(NOTE).length, 2, file + ': 한 번만 보인다')
   await app.login('b'); await app.logout()
   assert.deepEqual(onDisk(), [], '누구 것인지 몰라 지운다')
   for (const file of files) assert.ok(!(await draw(file)).includes(NOTE), file)
-  await app.applyPersona('job-changer')
-  assert.ok(!app.personaStart.message.includes(NOTE))
   const { EN } = await import('../src/features/i18n/dictionary.mjs')
   assert.ok(EN[NOTE])
 })

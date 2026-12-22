@@ -3,6 +3,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import PageActions from '../../components/PageActions.vue'
+import { startLocal } from '../../store/startLocal.js'
+import LocalPickNote from '../../components/LocalPickNote.vue'
 import { session } from '../../features/auth/session.js'
 import { activityStore, applicationStore } from '../../store/careerLedger'
 import { careerStore, portfolioStore, resumeStore } from '../../store/career'
@@ -24,6 +26,8 @@ const goalPicked = computed(() => Boolean(careerGoal.goal))
 const choosing = ref(false)
 const draftGoal = ref(goal.value.id)
 watch(goal, (value) => { if (!choosing.value) draftGoal.value = value.id })
+// 고른 값을 비우면 고르던 목표도 처음으로 돌린다
+watch(() => startLocal.emptied, () => { draftGoal.value = goal.value.id })
 // 계정이 바뀌면 앞 계정의 목표가 든 고르기를 닫는다(IMP-042)
 watch(() => session.userId, () => { choosing.value = false; draftGoal.value = goal.value.id })
 async function saveGoal() {
@@ -102,6 +106,7 @@ const sections = computed(() => goal.value.sections)
         <span v-if="draftGoal === option.id" class="goal-check">{{ t('selected') }}</span>
       </label>
     </fieldset>
+    <LocalPickNote part="goal" />
     <div class="goal-actions">
       <p class="input-field-help" role="status" :data-state="careerGoal.status === 'failed' ? 'error' : undefined">{{ careerGoal.status === 'saving' ? t('saving') : careerGoal.message ? tr(careerGoal.message) : (signedIn ? t('savesToAccount') : t('savesToBrowser')) }}</p>
       <button type="button" class="primary" :disabled="careerGoal.status === 'saving'" :aria-busy="careerGoal.status === 'saving' ? 'true' : undefined" @click="saveGoal">{{ careerGoal.status === 'saving' ? t('savingShort') : t('useGoal') }}</button>
