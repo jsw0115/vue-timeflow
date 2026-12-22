@@ -54,8 +54,8 @@ export function tokenize(text) {
 /** 앱 전체의 글을 한곳에 모은다. 태그 모아보기·멘션함·내 글 모아보기가 이걸 읽는다. */
 export const ME = '김지수'
 
-/** 로그인 중이면 원본이 있는 글은 계정 기록의 사본이고, 원본 없는 글만 이 브라우저에 있다. */
-export const fromAccount = (post) => Boolean(session.userId && post.sourceKey)
+/** 로그인 중이면 원본이 있는 글은 계정 기록의 사본이다. 원본 없는 글과 아직 보내지 않은 글은 이 브라우저에 있다. */
+export const fromAccount = (post) => Boolean(session.userId && post.sourceKey && !post.offline)
 const localOnly = (rows) => rows.filter((post) => !post.sourceKey)
 // 로컬 WBS는 WBS 화면이 떠 있을 때만 색인돼, 로그인하느라 빼면 로그아웃해도 돌아오지 않는다. 따로 두었다가 저장과 로그아웃 때 되돌린다
 const localWbs = (rows) => rows.filter((post) => wbsStore.local.value.some((node) => 'wbs:' + node.id === post.sourceKey))
@@ -110,7 +110,7 @@ export const myPosts = computed(() => posts.value.filter((p) => p.author === ME)
 const mentionStates = localCollection('mention-states', [])
 export const mentions = computed(() => posts.value
   .filter(post => post.author !== ME && parseMentions(post.title + ' ' + post.body).includes(ME))
-  .map(post => ({ id: post.sourceKey || String(post.id), postId: post.id, from: post.author, kind: post.kind, title: post.title, excerpt: post.body, at: post.at, link: post.link, sourceKey: post.sourceKey, read: !!mentionStates.value.find(state => state.id === (post.sourceKey || String(post.id)))?.read }))
+  .map(post => ({ id: post.sourceKey || String(post.id), postId: post.id, from: post.author, kind: post.kind, title: post.title, excerpt: post.body, at: post.at, link: post.link, sourceKey: post.sourceKey, offline: post.offline, read: !!mentionStates.value.find(state => state.id === (post.sourceKey || String(post.id)))?.read }))
   .filter(item => !mentionStates.value.find(state => state.id === item.id)?.hidden))
 export const unreadMentions = computed(() => mentions.value.filter((m) => !m.read).length)
 
@@ -148,6 +148,7 @@ export function syncPostCollection(source, items, kind, link) {
     const sourceKey = prefix + item.id, found = existing.get(sourceKey)
     const payload = { kind, title: item.title ?? item.body?.split('\n')[0]?.slice(0, 60) ?? '', body: [item.body ?? item.desc ?? item.description ?? '', item.handover ?? '', ...(item.subtasks ?? []).map(entry => entry.title), ...(item.tags ?? []).map(tag => '#' + String(tag).replace(/^#/, ''))].filter(Boolean).join('\n'), author: item.author ?? item.name ?? ME, link: typeof link === 'function' ? link(item) : link }
     if (item.createdAt || item.at) payload.at = item.createdAt || item.at
+    if (item.offline || found?.offline) payload.offline = item.offline
     if (item.date) payload.date = item.date // 달력 칸에만 쓴다. 보이는 날짜와 정렬은 at이다
     if (found && Object.entries(payload).every(([key, value]) => found[key] === value)) return found
     return { id: found?.id ?? nextId++, at: found?.at ?? (item.date || localDate()), ...found, ...payload, sourceKey }
