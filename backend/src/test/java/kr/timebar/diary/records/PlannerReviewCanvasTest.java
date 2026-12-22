@@ -64,6 +64,16 @@ class PlannerReviewCanvasTest {
         mvc.perform(get("/api/planner/canvas")).andExpect(jsonPath("$.data.version").value(0)).andExpect(jsonPath("$.data.cards.length()").value(0));
     }
 
+    /** frontend/src/store/canvas.js의 accountShape가 보내는 모든 필드를 채운 보드다. */
+    @Test void canvasAcceptsEveryFieldTheScreenSends() throws Exception {
+        Map<String, Object> card = Map.of("id", "4", "columnId", "col-1", "title", "가".repeat(200), "assignee", "김지수", "due", "2026-12-31", "priority", "high",
+                "labels", List.of("디자인", "개발"), "checklist", List.of(Map.of("text", "나".repeat(200), "done", true), Map.of("text", "문서화", "done", false)), "plannerBlock", "09:00~11:00", "order", 1);
+        Map<String, Object> empty = Map.of("id", "5", "columnId", "todo", "title", "빈 값", "assignee", "", "due", "", "priority", "low", "labels", List.of(), "checklist", List.of(), "plannerBlock", "", "order", 2);
+        save("/api/planner/canvas", Map.of("columns", List.of(Map.of("id", "todo", "title", "할 일", "wip", 0), Map.of("id", "col-1", "title", "새 컬럼", "wip", 500)), "cards", List.of(card, empty))).andExpect(status().isOk());
+        mvc.perform(get("/api/planner/canvas")).andExpect(jsonPath("$.data.cards[0].checklist[0].done").value(true)).andExpect(jsonPath("$.data.cards[0].plannerBlock").value("09:00~11:00"))
+                .andExpect(jsonPath("$.data.cards[0].due").value("2026-12-31")).andExpect(jsonPath("$.data.cards[1].due").value("")).andExpect(jsonPath("$.data.columns[1].wip").value(500));
+    }
+
     private static Map<String, Object> board(String title) {
         return Map.of("columns", List.of(Map.of("id", "todo", "title", "할 일", "wip", 0)), "cards", List.of(Map.of("id", "1", "columnId", "todo", "title", title, "priority", "normal", "order", 1)));
     }
