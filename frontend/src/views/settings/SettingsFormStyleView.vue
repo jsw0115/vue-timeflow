@@ -1,10 +1,10 @@
 <script setup>
 // 글양식(작성 항목)과 홈·통계 포틀릿 구성을 고르는 설정 화면. 하루 모드(J·P·B)는 없앴고 설정은 한 가지다(설계 12 DEC-01).
 import { bodyLocale, tr } from '../../store/locale'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FIELD_CATALOG, formProfile, currentVersion, saveNewVersion } from '../../store/formProfile'
-import { WIDGET_CATALOG, readLayout, writeLayout, templateFor } from '../../store/dashboard'
+import { WIDGET_CATALOG, dashboardState, readLayout, writeLayout, templateFor } from '../../store/dashboard'
 import { STATS_CATALOG, readStatsPortlets, writeStatsPortlets, statsTemplateFor } from '../../store/statsPortlets'
 
 const router = useRouter()
@@ -53,6 +53,8 @@ const onCount = computed(() => {
 const SIZE_LABEL = { sm: '작게', md: '보통', lg: '크게' } // 화면에는 tr로 옮겨 보인다
 const SIZE_ORDER = ['sm', 'md', 'lg']
 const homeLayout = ref(readLayout())
+// 계정 값을 받거나 계정이 바뀌면 배치가 통째로 바뀐다. 앞 계정의 사본을 다시 쓰지 않게 따라간다(IMP-042)
+watch(() => dashboardState.layout, () => { homeLayout.value = readLayout() }, { flush: 'sync' })
 const statsLayout = ref(readStatsPortlets())
 
 function toggleHome(id) {

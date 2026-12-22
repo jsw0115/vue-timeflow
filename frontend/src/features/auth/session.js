@@ -7,7 +7,10 @@ function restore() {
 }
 export const session = reactive(restore())
 /** 서버가 세션을 끝냈을 때(정지·강제 로그아웃·refresh 만료) 화면에 알리기 위한 표시. 사용자가 로그아웃하면 켜지 않는다(BUG-015) */
-export const sessionNotice = reactive({ ended: false })
+// lostBoard: 묻지 못하고 로그인이 끝나 저장하지 못한 캔버스 변경이 사라졌다(store/canvas가 켠다). 내용은 남기지 않는다(IMP-046, DEC-103)
+export const sessionNotice = reactive({ ended: false, lostBoard: false })
+/** 이 창의 로그아웃 단추로 끝내는 중인가. 저장하지 못한 변경은 단추를 누를 때 이미 물었다. */
+export const ownSignOut = { active: false }
 let refreshing
 function save(value) {
   // 기록 저장소는 userId를 동기로 감시해 바로 목록을 부른다. 토큰을 먼저 넣고 userId를 마지막에 넣어야 첫 요청에 토큰이 실린다.
@@ -16,7 +19,7 @@ function save(value) {
   const { userId, ...rest } = value
   Object.assign(session, rest)
   if ('userId' in value) session.userId = userId
-  if (userId) sessionNotice.ended = false
+  if (userId) sessionNotice.ended = sessionNotice.lostBoard = false
   sessionStorage.setItem(key, JSON.stringify(value))
 }
 export function clearSession() { save({}) }
@@ -48,8 +51,9 @@ async function endSession() {
 }
 export async function logout() {
   const userId = session.userId
+  ownSignOut.active = true
   try { await endSession() }
-  finally { authChannel?.postMessage({ type: 'logout', userId }) }
+  finally { ownSignOut.active = false; authChannel?.postMessage({ type: 'logout', userId }) }
 }
 async function refresh() {
   if (!session.refreshToken) return false
@@ -65,7 +69,9 @@ async function refresh() {
 export async function authorizedFetch(url, options = {}) {
   const contentHeaders = typeof FormData !== 'undefined' && options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }
   const run = () => fetch(apiEndpoint(url), { ...options, headers: { ...contentHeaders, ...options.headers, ...(session.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}) } })
+  const owner = session.userId
   let response = await run()
-  if (response.status === 401 && await refresh()) response = await run()
+  // 답을 기다리는 사이 계정이 바뀌었으면 앞 계정의 요청을 새 계정의 토큰으로 다시 보내지 않는다(IMP-042)
+  if (response.status === 401 && session.userId === owner && await refresh() && session.userId === owner) response = await run()
   return response
 }

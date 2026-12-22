@@ -185,12 +185,12 @@ test('IMP-022 알림 설정에 없는 LMS 대체 발송을 사실처럼 적지 �
 
 test('BUG-015 서버가 세션을 끝내면(갱신 실패) 안내를 켜고, 다시 로그인하면 끈다. 사용자가 로그아웃하면 켜지 않는다', () => {
   const session = read('features/auth/session.js')
-  assert.match(session, /export const sessionNotice = reactive\(\{ ended: false \}\)/)
+  assert.match(session, /export const sessionNotice = reactive\(\{ ended: false, lostBoard: false \}\)/)
   assert.match(session, /\.catch\(\(\) => \{ if \(session\.refreshToken === original\) \{ clearSession\(\); sessionNotice\.ended = true \} return false \}\)/)
-  assert.match(session, /if \(userId\) sessionNotice\.ended = false/)
+  assert.match(session, /if \(userId\) sessionNotice\.ended = sessionNotice\.lostBoard = false/)
   assert.doesNotMatch(session.match(/export async function logout[\s\S]*?\n\}/)?.[0] ?? '', /sessionNotice/)
   const app = read('App.vue')
-  assert.match(app, /v-if="sessionNotice\.ended && !session\.userId" class="callout session-ended" role="alert"/)
+  assert.match(app, /v-if="\(sessionNotice\.ended \|\| sessionNotice\.lostBoard\) && !session\.userId" class="callout session-ended" role="alert"/)
   assert.match(read('views/auth/LoginView.vue'), /v-if="sessionNotice\.ended"/)
   assert.ok('로그인이 끝났어요. 지금 보이는 기록은 이 브라우저에 있는 것이에요. 계정 기록을 보려면 다시 로그인해 주세요.' in EN)
 })

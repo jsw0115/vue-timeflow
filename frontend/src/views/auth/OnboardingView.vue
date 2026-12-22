@@ -3,7 +3,7 @@
 // 로그인하면 유형·내 메뉴·홈 위젯·커리어 목표는 계정에, 로그아웃이면 이 브라우저에 저장된다(DEC-57).
 // 유형은 메뉴·위젯 구성만 바꾸고 권한·공개 범위는 바꾸지 않는다(docs/design 03 §5, DEC-02).
 import { tr } from '../../store/locale'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BrandMark from '../../components/brand/BrandMark.vue'
 import { session } from '../../features/auth/session.js'
@@ -13,7 +13,10 @@ import { applyPersona, personaStart } from '../../store/personaStart'
 import { personaOf } from '../../features/start/personas.mjs'
 
 const router = useRouter()
-const persona = ref(personaStart.persona || careerGoal.goal || '')
+const current = () => personaStart.persona || careerGoal.goal || ''
+const persona = ref(current())
+// 계정이 바뀌면 앞 계정이 고르던 유형을 비운다
+watch(() => session.userId, () => { persona.value = current() })
 // 저장 결과 문구는 여러 문장을 이어 붙이므로 문장마다 번역한다(SettingsEnvView와 같다)
 const sentences = (text) => String(text ?? '').split(/(?<=\.) /).map((part) => tr(part)).join(' ')
 
@@ -30,7 +33,7 @@ async function start() {
       <div class="auth-brand-row"><BrandMark class="auth-mark" label="" /><span>Timebar Diary</span></div>
       <p class="eyebrow">{{ tr('가입 완료 · 시작하기') }}</p>
       <h1>{{ session.nickname ? tr('{name}님에게 맞는 화면을 준비할게요', { name: session.nickname }) : tr('지금 맞는 화면을 준비할게요') }}</h1>
-      <p class="onboarding-lead">{{ tr('고르면 맞는 메뉴와 홈 화면을 준비해요. 환경설정에서 언제든 바꾸거나 이전 구성으로 되돌릴 수 있어요.') }}</p>
+      <p class="onboarding-lead">{{ tr('고르면 맞는 메뉴와 홈 화면을 준비해요. 환경설정에서 언제든 바꿀 수 있어요.') }}</p>
       <PersonaPicker v-model="persona" />
 
       <div class="onboarding-actions">

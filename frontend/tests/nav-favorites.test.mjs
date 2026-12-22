@@ -69,6 +69,6 @@ test('사이드바는 즐겨찾기가 있을 때만 맨 위에 보이고 원래 
   assert.match(nav, /v-for="item in group\.items\.filter/)
   assert.match(app, /initNavFavorites\(navGroups\)/)
   const store = read('store/navFavorites.js')
-  assert.match(store, /localStorage\.setItem\(KEY/)
+  assert.match(store, /writeLocalJson\(LOCAL_KEYS\.menu/)
   assert.doesNotMatch(store, /from '\.\.\/router'/)
 })

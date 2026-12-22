@@ -1,6 +1,6 @@
 // 프로젝트 캔버스 보드. 로그인하면 계정(/api/planner/canvas)에, 로그아웃이면 이 브라우저에 저장한다(IMP-045).
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
-import { session } from '../features/auth/session.js'
+import { ownSignOut, session, sessionNotice } from '../features/auth/session.js'
 import { dayBoundary } from '../features/records/dayBoundary.mjs'
 import { createSingleDocStore } from '../features/records/resumeStore.mjs'
 import { createSaveState } from '../features/records/saveState.mjs'
@@ -74,7 +74,14 @@ export const boardSaving = shallowRef(createSaveState())
 export const boardConflict = computed(() => (boardSaving.value.state.status === 'conflict' ? boardSaving.value.state.error : null))
 
 /** 계정에 아직 저장되지 않은 변경이 있는가. 로그아웃하면 보드를 비우므로 먼저 묻는다. */
-export const boardUnsaved = computed(() => onServer() && ['saving', 'failed', 'conflict'].includes(boardSaving.value.state.status))
+const savingUnfinished = () => ['saving', 'failed', 'conflict'].includes(boardSaving.value.state.status)
+export const boardUnsaved = computed(() => onServer() && savingUnfinished())
+// 탭을 닫거나 새로 고칠 때 저장하지 못한 변경이 있을 때만 브라우저가 묻게 한다(IMP-046)
+function askBeforeLeaving(event) {
+  event.preventDefault()
+  event.returnValue = true // Chrome 118까지는 이 값이 있어야 묻는다
+}
+if (typeof window !== 'undefined') watch(boardUnsaved, (unsaved) => window[unsaved ? 'addEventListener' : 'removeEventListener']('beforeunload', askBeforeLeaving), { flush: 'sync' })
 export const confirmBoardSignOut = async () => !boardUnsaved.value || tbConfirm({
   tone: 'destructive',
   title: tr('저장하지 못한 캔버스 변경이 있어요. 로그아웃할까요?'),
@@ -176,7 +183,9 @@ export const canvasMigration = {
 const noFilters = () => ({ query: '', assignee: '전체', label: '전체', priority: '전체', overdue: false })
 export const filters = ref(noFilters())
 // 앞 계정의 보드·거르기 값을 바로 비우고 새 계정의 보드를 불러온다
-watch(() => session.userId, () => {
+watch(() => session.userId, (id) => {
+  // 세션 만료·다른 창 로그아웃은 물을 수 없다. 내용은 남기지 않고 사라진 사실만 알린다(DEC-103)
+  if (!id && savingUnfinished() && !ownSignOut.active) sessionNotice.lostBoard = true
   Object.assign(accountBoard, { columns: [], cards: [] })
   boardSaving.value = createSaveState()
   filters.value = noFilters()

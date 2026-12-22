@@ -2,49 +2,70 @@
 import { reactive, watch } from 'vue'
 import { session } from '../features/auth/session.js'
 import { apiRequest } from '../features/auth/apiRequest.js'
-import { cleanGoal, createCareerGoalAccount, goalErrorText, GOAL_STORAGE_KEY } from '../features/career/careerGoalAccount.mjs'
+import { cleanGoal, createCareerGoalAccount, goalErrorText } from '../features/career/careerGoalAccount.mjs'
+import { LOCAL_KEYS, clearAfterUpload, readLocal } from './startLocal.js'
 
-const account = createCareerGoalAccount({ request: apiRequest })
-
-function readLocal() {
-  try { return cleanGoal(localStorage.getItem(GOAL_STORAGE_KEY)) } catch { return null }
-}
-function writeLocal(goal) {
-  try { localStorage.setItem(GOAL_STORAGE_KEY, goal) } catch { /* 저장소를 쓸 수 없으면 이번 화면에서만 유지한다 */ }
+// 계정이 바뀔 때마다 올린다. 앞 계정이 보낸 요청의 늦은 결과는 버린다
+let generation = 0
+const account = createCareerGoalAccount({ request: apiRequest, owner: () => session.userId })
+const readGoal = () => cleanGoal(readLocal(LOCAL_KEYS.goal))
+function writeGoal(goal) {
+  try { localStorage.setItem(LOCAL_KEYS.goal, goal) } catch { /* 저장소를 쓸 수 없으면 이번 화면에서만 유지한다 */ }
 }
 
 /** goal이 null이면 아직 고르지 않았다는 뜻이다. 화면은 기본 목표 순서를 쓰고 '목표 고르기'를 안내한다. */
-export const careerGoal = reactive({ goal: readLocal(), status: 'idle', message: '', source: 'local' })
+export const careerGoal = reactive({ goal: null, status: 'idle', message: '', source: 'local' })
 
-watch(() => session.userId, async (id) => {
-  if (!id) { Object.assign(careerGoal, { goal: readLocal(), source: 'local', status: 'idle', message: '' }); return }
-  careerGoal.status = 'loading'
+// 로그아웃 상태에서 고른 목표를 이 계정에 올려야 하면, 저장된 뒤 브라우저에서 지우는 함수다
+let uploaded = null
+async function saveGoal(goal) {
+  const done = uploaded
+  const saved = await account.save(goal)
+  done?.()
+  if (uploaded === done) uploaded = null
+  return saved
+}
+async function follow(id) {
+  const asked = ++generation
+  uploaded = null
+  const picked = readGoal()
+  // 불러오는 동안 고른 목표가 저장을 기다리고 있으면 그 진행 상태를 덮지 않는다
+  const show = (goal, source, status, message = '') => { if (asked === generation) Object.assign(careerGoal, { goal, source }, careerGoal.status === 'saving' ? {} : { status, message }) }
+  Object.assign(careerGoal, { goal: picked, source: 'local', status: id ? 'loading' : 'idle', message: '' })
+  if (!id) return
+  let saved
+  try { saved = await account.load() } catch { return show(picked, 'local', 'error', '계정의 커리어 목표를 불러오지 못했어요. 화면을 새로 고치면 다시 불러와요.') }
+  if (asked !== generation) return
   try {
-    const saved = await account.load()
-    if (session.userId !== id) return
-    Object.assign(careerGoal, { goal: saved ?? careerGoal.goal, source: 'server', status: 'idle', message: '' })
-  } catch {
-    if (session.userId === id) Object.assign(careerGoal, { status: 'error', message: '계정의 커리어 목표를 불러오지 못했어요. 이 브라우저 값을 보여 드려요.' })
-  }
-}, { immediate: true })
+    if (!saved && picked) { uploaded = clearAfterUpload(LOCAL_KEYS.goal); saved = await saveGoal(picked) }
+    show(saved, 'server', 'idle')
+  } catch (error) { show(picked, 'local', 'failed', goalErrorText(error)) }
+}
+// 앞 계정의 목표를 바로 비운다. 계정에 목표가 없고 로그아웃 상태에서 고른 목표가 있으면 한 번 올리고 브라우저에서 지운다(DEC-101)
+let following = Promise.resolve()
+watch(() => session.userId, (id) => { following = follow(id) }, { immediate: true, flush: 'sync' })
 
 /** 저장이 끝난 뒤에만 완료 상태를 보인다. 실패하면 이전 목표를 유지한다. */
 export async function chooseCareerGoal(goal) {
   const clean = cleanGoal(goal)
   if (!clean || careerGoal.status === 'saving') return false
   if (!session.userId) {
-    writeLocal(clean)
+    writeGoal(clean)
     Object.assign(careerGoal, { goal: clean, source: 'local', status: 'saved', message: '이 브라우저에 저장했어요.' })
     return true
   }
+  const asked = generation
   careerGoal.status = 'saving'
   try {
-    const saved = await account.save(clean)
-    writeLocal(saved)
+    // 불러오기가 끝난 뒤에 저장해야 늦은 응답이 지금 고른 목표를 덮지 않는다
+    await following
+    if (asked !== generation) return false
+    const saved = await saveGoal(clean)
+    if (asked !== generation) return false
     Object.assign(careerGoal, { goal: saved, source: 'server', status: 'saved', message: '계정에 저장했어요.' })
     return true
   } catch (error) {
-    Object.assign(careerGoal, { status: 'failed', message: goalErrorText(error) })
+    if (asked === generation) Object.assign(careerGoal, { status: 'failed', message: goalErrorText(error) })
     return false
   }
 }

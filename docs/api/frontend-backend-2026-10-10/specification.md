@@ -3940,6 +3940,8 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | growth | string 또는 null | 아니오 | 기능 규약 참조 |
 | version | integer | 아니오 | 최소 1 |
 
+version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## GET /api/work/portfolio
@@ -4376,6 +4378,8 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | version | integer | 아니오 | 최소 1 |
 
 이력서 템플릿(PR-25). template은 신입(entry)·경력(experienced)·기술 중심(skills), 없으면 화면이 경력으로 본다. careerIds·activityIds·portfolioIds는 이력서에 넣을 본인 경력·커리어 활동·포트폴리오 ID이며 없으면(예전 이력서) 경력 전체·활동 없음·포트폴리오 없음으로 본다. 저장 때 소유를 확인하지 않고, 버전·화면이 본인 기록에서만 찾는다. 자격증·어학·수상은 각 30건, 날짜는 빈 값·YYYY-MM·YYYY-MM-DD. 연락처(email·phone·links)는 이력서 화면·내보내기·버전에만 쓴다.
+
+version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
