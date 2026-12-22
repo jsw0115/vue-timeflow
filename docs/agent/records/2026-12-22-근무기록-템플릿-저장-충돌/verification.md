@@ -24,9 +24,10 @@
 | 다이어리 | PASS | PASS | PASS |
 | 경력 프로젝트 | N/A(로그인 전용, 추가·수정 버튼 없음 확인) | PASS | PASS |
 
+- REVIEW: 로그인 중에는 기록 목록과 별도로 검색·태그 색인(`localStorage`의 `timeflow.demo.v1.post-index`)에 제목과 본문 사본이 평문으로 생긴다. 첫 확인에서 "브라우저 저장소에 없음"이 루틴·일정·다이어리에서 이 색인 때문에 FAIL이었고, 색인을 빼고 기록 목록만 보도록 검사를 나눈 뒤 PASS다. 로그아웃하면 지워지지만, 로그아웃하지 않고 탭을 닫으면 앱을 다시 열 때까지 남는다. `tagging.js`·`postIndex.js`는 이 브랜치에서 바꾸지 않은 기존 동작이다(backlog IMP-044).
 - 리뷰: `0ede505` 검토에서 Critical 0·Important 2(템플릿 창이 저장 중 입력을 잠그지 않아 친 글이 사라짐, 비교 제목의 Tab 순서)·Minor 6. Important와 코드·시험 Minor 5를 `c31ddc6`·`a5b9808`에서 고쳤고 나머지 Minor 1(작업 기록 미작성)은 기록 작성으로 처리했다. `a5b9808`까지 후속 리뷰는 지적 0건(리뷰어는 가짜 서버로 확인). 리뷰어가 전체 시험을 되풀이하던 중 `tests/device-preview.test.mjs`가 한 번 멈췄고 원인은 조사하지 않았다(REVIEW)
 - NOT_RUN: 할 일·메모·활동·지원 등 다른 창의 브라우저 확인, 화면 낭독기, 200% 확대, iOS·Android·Safari, 휴대폰 시트의 Tab 순서(자동 시험만).
 - N/A: 백엔드 시험, API 계약(서버·API 변경 없음).
 - 보안: 정식 SW 49·웹 28·OWASP 진단은 NOT_RUN. 인증·권한·서버 입력 검증을 바꾸지 않았고 `v-html`을 더하지 않았다.
 - 오탐 제외: 없음.
-- 남은 위험: backlog IMP-043 (2)(3).
+- 남은 위험: backlog IMP-043 (2)(3), IMP-044.
