@@ -91,7 +91,11 @@ public class AuthService {
     @Transactional
     public void logout(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) return;
-        refreshTokenRepository.revokeByTokenHash(TokenHashSupporter.sha256Hex(refreshToken), LocalDateTime.now());
+        String tokenHash = TokenHashSupporter.sha256Hex(refreshToken);
+        refreshTokenRepository.findByTokenHash(tokenHash).ifPresent(stored -> {
+            userRepository.findByIdForUpdate(stored.getUserId()); // 갱신과 같은 순서(users → refresh_token)
+            refreshTokenRepository.revokeByTokenHash(tokenHash, LocalDateTime.now());
+        });
     }
 
     @Transactional

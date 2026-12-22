@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -25,6 +26,7 @@ import java.net.http.HttpResponse;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** MockMvc는 서블릿 ERROR 디스패치를 다시 돌리지 않아, 실제 포트를 열고 요청한다. DB와 Redis는 띄우지 않는다. */
 @SpringBootTest(classes = ErrorDispatchTest.App.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -43,9 +45,24 @@ class ErrorDispatchTest {
 
     @LocalServerPort int port;
     @Autowired Environment environment;
+    @Autowired UserRepository users;
+    @Autowired JwtTokenProvider tokens;
 
-    private HttpResponse<String> get(String path) throws Exception {
-        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).build(), HttpResponse.BodyHandlers.ofString());
+    private HttpResponse<String> get(String path) throws Exception { return get(path, null); }
+
+    private HttpResponse<String> get(String path, String token) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** 401로 답하면 화면이 토큰을 갱신하려다 로그아웃한다. 토큰 문제가 아닌 실패는 500이어야 한다. */
+    @Test void aDatabaseFailureWhileCheckingATokenIsNotAnAuthenticationError() throws Exception {
+        when(users.findById("broken-db")).thenThrow(new DataAccessResourceFailureException("db-secret-host unreachable"));
+        var response = get("/api/tasks", tokens.createAccessToken("broken-db", "a@example.test", "USER", 0));
+        assertEquals(500, response.statusCode());
+        assertFalse(response.body().contains("db-secret-host"), response.body());
+        assertEquals(401, get("/api/tasks", "not-a-token").statusCode(), "깨진 토큰은 그대로 401");
     }
 
     @Test void requestRejectedBeforeTheControllerKeepsItsStatusAndHidesDetails() throws Exception {

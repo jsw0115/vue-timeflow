@@ -85,15 +85,16 @@ public class AdminService {
         audit("USER_UPDATE", id, Map.of("status", status.name())); return userResponse(account);
     }
     public void deleteUser(String id) { updateUser(id, Map.of("status", "DELETED")); }
-    public void logout(String id) { var mine = require(OPS); var account = locked(id); guardAdminTarget(mine, account); account.invalidateSessions(); revoke(account); audit("FORCE_LOGOUT", id, Map.of()); }
+    public void logout(String id) { var account = locked(id); var mine = require(OPS); guardAdminTarget(mine, account); account.invalidateSessions(); revoke(account); audit("FORCE_LOGOUT", id, Map.of()); }
     /**
      * 역할 바꾸기(최고 관리자만, DEC-34). S1에서는 관리자 역할만 줄 수 있고 선배·채용 파트너는 줄 수 없다(DEC-52).
      * 자기 최고 관리자는 뺄 수 없고, 활성 최고 관리자가 한 명은 남아야 한다. 바꾸면 그 계정의 로그인을 모두 끊는다.
      */
     public Map<String,Object> updateRoles(String id, Map<String,Object> body) {
+        // require()의 일반 조회보다 먼저 잠근다. MySQL REPEATABLE READ는 첫 일반 조회의 시점으로 user_role을 읽는다
+        var account = locked(id);
         require(); FeatureInput.keys(body, Set.of("roles"));
         if (!(body.get("roles") instanceof Collection<?> values)) { FeatureInput.fail("역할 목록이 필요합니다."); return Map.of(); }
-        var account = locked(id);
         if (account.getStatus() == UserStatus.DELETED) throw new ApiException(ErrorCode.CONFLICT, "삭제된 계정에는 역할을 줄 수 없습니다.");
         var requested = EnumSet.noneOf(AccountRole.class);
         for (Object value : values) {

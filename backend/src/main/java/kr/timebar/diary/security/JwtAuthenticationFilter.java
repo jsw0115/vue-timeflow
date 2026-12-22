@@ -1,10 +1,12 @@
 package kr.timebar.diary.security;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import kr.timebar.diary.common.ApiException;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -47,9 +49,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             principal, null, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 }
-            } catch (RuntimeException invalidToken) {
+            } catch (ApiException | JwtException | IllegalArgumentException invalidToken) {
                 // 유효하지 않은/만료된 토큰은 인증되지 않은 요청으로 취급한다 —
                 // 보호된 엔드포인트라면 이후 AuthenticationEntryPoint가 401을 응답한다.
+                // DB 장애 같은 다른 실패는 그대로 던져 500이 되게 한다. 401이면 화면이 로그아웃한다.
                 SecurityContextHolder.clearContext();
             }
         }

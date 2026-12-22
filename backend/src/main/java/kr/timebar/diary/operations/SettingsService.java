@@ -141,6 +141,7 @@ public class SettingsService {
         }).toList();
     }
     public void revokeSession(String user, String id) {
+        locked(user); // 갱신과 같은 순서(users → refresh_token)
         var token = tokens.findById(id).filter(item -> user.equals(item.getUserId())).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); token.revoke();
     }
     public void revokeSessions(String user) { locked(user).invalidateSessions(); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC)); }
