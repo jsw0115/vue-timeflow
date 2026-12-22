@@ -24,3 +24,19 @@
 - 보안: 정식 SW 49·웹 28·OWASP 진단은 NOT_RUN. 새 입력·API·DB 조회가 없다.
 - 오탐 제외: 없음.
 - 남은 위험: context-notes의 "남은 것".
+
+## 리뷰 반영 뒤(`92cb918`)
+
+| 명령 | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `npm run build:web` | 0 | PASS |
+| `node --test --test-concurrency=1 tests/*.test.mjs` | 0 | PASS 1345/1345 |
+| `node scripts/api-inventory.mjs --check` | 0 | PASS |
+| `node scripts/frontend-api-contract.mjs --check` | 0 | PASS |
+| `python3 scripts/docs/verify_documentation.py` | 0 | PASS |
+| `python3 -B scripts/verify_agent_kit.py` | 0 | PASS |
+
+- RED: 새 시험을 넣고 고치기 전에 관련 2개 파일의 35개 중 4개가 실패했다. 늦은 응답과 loading 시험은 이미 맞게 동작하던 것을 지키는 시험이라 처음부터 통과했다.
+- 일부러 망가뜨리기: 늦은 응답을 버리는 조건 제거, 블록 실패를 ready로, planState의 loading 처리 제거, actualState를 항상 ready로, 계정 정보 실패 무시. 다섯 모두 시험이 실패했고 되돌린 뒤 차이가 없음을 확인했다.
+- 브라우저 PASS 31/31: 계획 블록·일정·실제 기록·계정 정보의 실패, 다시 실패, 늦은 성공(포커스, 낭독 영역의 글자 변화), 하루 시작 4시와 02:00–06:00 일정(실패 때 합계 없음, 다시 시도 뒤 120분), 날짜가 바뀌는 다시 시도, 320·768·1440 오류 상태(넘침 없음, 단추 44px, 보기·편집), Enter와 Space. 실패와 지연은 요청을 가로채 만들었고 성공은 실제 서버 응답이다.
+- 낭독은 role=status·alert 영역의 글자 변화로만 확인했다. 실제 화면 낭독기는 NOT_RUN이다.
