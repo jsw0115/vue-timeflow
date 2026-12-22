@@ -13,13 +13,14 @@ import TbSegmented from '../../design-system/components/TbSegmented.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
 import AppIcon from '../../components/icons/AppIcon.vue'
 import DayTimeline from '../../features/planner/DayTimeline.vue'
+import PlanActualSummary from '../../features/planner/PlanActualSummary.vue'
 import { nowMinutes, useDayData, useNow } from '../../features/planner/dayData.js'
 import { useRecording } from '../../features/recording/useRecording.js'
 import { clockText } from '../../features/recording/timer.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { bodyLocale, tr, unit } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
-import { tasks, routines, events, toggleRoutine, isRoutineToday, routineStore } from '../../store/appState'
+import { tasks, routines, events, toggleRoutine, isRoutineToday, routineStore, eventStore } from '../../store/appState'
 import { localDate } from '../../utils/postValidation.mjs'
 import { eventOccurrences } from '../../utils/recurrence.mjs'
 import { HOME_CONTENT } from '../../store/formProfile'
@@ -50,7 +51,7 @@ const clockIso = computed(() => localDate(new Date(now.value)) + 'T' + clock.val
 const nowMin = computed(() => nowMinutes(date.value, startHour.value, now.value))
 
 /* 타임라인: 플래너 일간과 같은 데이터·컴포넌트 */
-const { blocks: dayBlocks, records: dayRecords, events: dayEvents } = useDayData(date)
+const { blocks: dayBlocks, blocksStatus: dayBlocksStatus, records: dayRecords, events: dayEvents } = useDayData(date)
 const filter = ref('all')
 const FILTERS = computed(() => [{ value: 'all', label: tr('모두') }, { value: 'plan', label: tr('계획') }, { value: 'actual', label: tr('실제') }])
 
@@ -59,6 +60,14 @@ const { active: recording, pending, error: recordError, busy: recordBusy, loaded
 // 로그인했는데 서버 기록을 아직 못 읽었으면 타임라인의 "없어요"는 사실이 아니다. 못 읽었으면 오류 상태와 다시 시도를 보인다
 const recordsUnknown = computed(() => !!session.userId && !recordLoaded.value)
 const recordsFailed = computed(() => recordsUnknown.value && !!recordError.value)
+// '계획 대비 실제' 위젯: 못 읽은 계획·기록을 없다고 적지 않는다. 계정의 하루 시작 시각을 받기 전에도 합계를 내지 않는다
+const dayLoading = computed(() => !!session.userId && dayBoundary.state.status === 'loading')
+const planState = computed(() => {
+  if (!session.userId) return 'ready'
+  if (dayBlocksStatus.value === 'error' || (eventStore.state.error && !eventStore.state.loaded)) return 'error'
+  return dayLoading.value || dayBlocksStatus.value === 'loading' || !eventStore.state.loaded ? 'loading' : 'ready'
+})
+const actualState = computed(() => (!session.userId ? 'login' : recordsFailed.value ? 'error' : dayLoading.value || recordsUnknown.value ? 'loading' : 'ready'))
 const recordingShell = inject('recordingShell', null)
 const recordTitle = ref(tr('실제 기록'))
 const recordInput = ref(null)
@@ -228,6 +237,11 @@ function onDrop(id) {
               <div class="head"><div><h3>{{ tr('오늘의 흐름') }}</h3><p>{{ tr('계획과 실제 기록을 확인하세요') }}</p></div><button @click="router.push('/planner')">{{ tr('플래너 열기 →') }}</button></div>
               <div class="event" v-for="event in todayEvents" :key="event.title"><time>{{ event.time }}</time><i></i><span><b>{{ event.title }}<span v-if="event.origin === 'demo'" class="tag">{{ tr('예시') }}</span></b><small>{{ tr(event.tag) }} · {{ tr('{time}까지', { time: (event.endDate && event.endDate !== localDate() ? event.endDate.slice(5) + ' ' : '') + event.endTime }) }}</small></span></div>
               <p v-if="!todayEvents.length" class="empty-state">{{ tr('오늘 예정된 일정이 없어요. \'플래너 열기\'에서 하루를 계획해 보세요.') }}</p>
+            </template>
+
+            <template v-else-if="w.id === 'planActual'">
+              <div class="head"><div><h3>{{ tr('계획 대비 실제') }}</h3><p>{{ isToday ? tr('오늘 계획한 시간과 끝낸 기록') : dateLabel }}</p></div></div>
+              <PlanActualSummary :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :plan-state="planState" :actual-state="actualState" :recording="recording" />
             </template>
 
             <template v-else-if="w.id === 'routine'">

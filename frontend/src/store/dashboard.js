@@ -14,7 +14,9 @@ export const WIDGET_CATALOG = {
   routineRate: { title: '루틴 달성률', desc: '오늘 루틴 체크 비율' },
   eventsCount: { title: '오늘 일정 개수', desc: '오늘 예정된 일정 수' },
   streak: { title: '연속 기록', desc: '현재·최장 연속 기록' },
-  // 시연 상수나 시연 입력을 쓰던 위젯(집중 시간·D-Day 예시·카테고리 비중·요일별 패턴·계획 대비 실제·갓생 점수)은 오늘 화면에서 뺐다(T6, DESIGN.md 5장).
+  // 옛 시연 위젯 'planVsActual'과 다른 id다. 저장된 배치에 옛 id가 켜진 채 남아 있을 수 있어 다시 쓰지 않는다
+  planActual: { title: '계획 대비 실제', desc: '계획한 시간과 끝낸 기록의 합계와 차이' },
+  // 시연 상수나 시연 입력을 쓰던 위젯(집중 시간·D-Day 예시·카테고리 비중·요일별 패턴·옛 계획 대비 실제·갓생 점수)은 오늘 화면에서 뺐다(T6, DESIGN.md 5장).
   // 같은 지표는 돌아보기(/stats)에 있다. 저장된 배치의 옛 id는 loadLayout이 거른다
 }
 
@@ -23,6 +25,7 @@ export const WIDGET_CATALOG = {
  */
 export const DEFAULT_LAYOUT = [
     { id: 'events', size: 'lg', visible: true },
+    { id: 'planActual', size: 'md', visible: true },
     { id: 'career', size: 'md', visible: true },
     { id: 'routine', size: 'md', visible: true },
     { id: 'tasksProgress', size: 'sm', visible: true },
@@ -35,16 +38,19 @@ export function templateFor() {
   return DEFAULT_LAYOUT.map((w) => ({ ...w }))
 }
 
+/** 저장된 배치에서 모르는 id를 빼고, 저장한 뒤에 생긴 위젯은 끈 채 뒤에 더한다. 고른 화면이 저절로 바뀌지 않게 한다(2026-12-23 결정). */
+export function withCatalog(layout) {
+  const known = layout.filter((w) => WIDGET_CATALOG[w.id])
+  return [...known, ...templateFor().filter((d) => !known.some((w) => w.id === d.id)).map((w) => ({ ...w, visible: false }))]
+}
+
 function loadLayout() {
   try {
     for (const key of LEGACY_KEYS) localStorage.removeItem(key)
     const parsed = readLocalJson(LOCAL_KEYS.layout)
     if (!Array.isArray(parsed)) return null
-    // 카탈로그에 없는(구버전) 위젯 id는 걸러내고, 새로 추가된 위젯은 기본 배치 값으로 보충한다
-    const known = parsed.filter((w) => WIDGET_CATALOG[w.id])
-    if (!known.length) return null
-    const missing = templateFor().filter((d) => !known.some((w) => w.id === d.id))
-    return [...known, ...missing]
+    // 아는 위젯이 하나도 없으면 고른 배치로 보지 않는다
+    return parsed.some((w) => WIDGET_CATALOG[w.id]) ? withCatalog(parsed) : null
   } catch {
     return null
   }

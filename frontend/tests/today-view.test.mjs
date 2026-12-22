@@ -37,7 +37,7 @@ test('저장된 배치가 지운 위젯만 가졌으면 기본 배치로 시작�
   assert.deepEqual(m.dashboardState.layout, m.templateFor())
   for (const id of REMOVED) { assert.equal(m.WIDGET_CATALOG[id], undefined, id); assert.ok(!m.DEFAULT_LAYOUT.some((w) => w.id === id), id) }
   // 남긴 위젯은 실제 저장소를 읽는다(커리어·루틴·할 일·일정·연속 기록)
-  assert.deepEqual(Object.keys(m.WIDGET_CATALOG).sort(), ['career', 'events', 'eventsCount', 'routine', 'routineRate', 'streak', 'tasksProgress'])
+  assert.deepEqual(Object.keys(m.WIDGET_CATALOG).sort(), ['career', 'events', 'eventsCount', 'planActual', 'routine', 'routineRate', 'streak', 'tasksProgress'])
 })
 
 test('지금 위치(nowMinutes): 그 날짜의 하루 범위 안일 때만 그 날 0시부터 분, 다른 날은 null', async () => {

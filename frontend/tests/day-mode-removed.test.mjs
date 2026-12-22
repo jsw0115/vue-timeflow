@@ -36,7 +36,7 @@ test('예전 모드별 저장 값이 있어도 균형 기본값으로 시작하�
   assert.equal(form.isFieldOn('event', 'repeat'), false)
 
   assert.deepEqual(dashboard.dashboardState.layout, dashboard.templateFor())
-  assert.deepEqual(dashboard.DEFAULT_LAYOUT.filter((w) => w.visible).map((w) => w.id), ['events', 'career', 'routine', 'tasksProgress', 'routineRate'])
+  assert.deepEqual(dashboard.DEFAULT_LAYOUT.filter((w) => w.visible).map((w) => w.id), ['events', 'planActual', 'career', 'routine', 'tasksProgress', 'routineRate'])
   assert.deepEqual(stats.statsState.portlets.filter((p) => p.visible).map((p) => p.id), stats.DEFAULT_STATS)
   assert.deepEqual(stats.DEFAULT_STATS, ['summary', 'categoryDonut', 'planVsActual', 'weekdayBar', 'streak', 'godlifeScore'])
 })
