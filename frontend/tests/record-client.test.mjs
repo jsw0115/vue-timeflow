@@ -192,13 +192,26 @@ test('겹친 변경이 없으면 요청 수가 늘지 않는다: 100건 이하�
 })
 
 test('읽을 때마다 변경이 겹쳐도 정한 횟수에서 멈추고, 마지막에 읽은 목록을 중복 없이 준다(IMP-045)', async () => {
-  for (const change of [(n, s) => s.remove(s.rows[0].id), (n, s) => s.add('new' + n)]) {
+  for (const [change, requests] of [[(n, s) => s.remove(s.rows[0].id), 7], [(n, s) => s.add('new' + n), 7]]) {
     const server = pagedServer(250, change)
     const ids = await server.list()
     assert.ok(ids.length > 200, `${ids.length}건`)
     assert.equal(new Set(ids).size, ids.length)
-    assert.ok(server.paths.length <= 9, `${server.paths.length}번 요청`)
+    assert.equal(server.paths.length, requests)
   }
+})
+
+test('어떤 page에도 같은 행을 주는 잘못된 응답이면 정한 횟수에서 멈춘다', async () => {
+  let calls = 0
+  const items = Array.from({ length: 100 }, (_, n) => ({ id: 'r' + n, version: 1 }))
+  const request = async () => { if (++calls > 20) throw failure(500, '끝나지 않는다'); return { items, total: 150 } }
+  assert.equal((await createRecordClient({ request, path: '/api/memos', paged: true }).list()).length, 100)
+  assert.equal(calls, 6)
+})
+
+test('다시 읽는 중 요청이 실패하면 행이 빠졌을 수 있는 목록 대신 실패를 알린다(IMP-045)', async () => {
+  const server = pagedServer(201, (n, s) => { if (n === 2) s.remove('r201'); if (n === 3) throw failure(503) })
+  await assert.rejects(server.list(), (error) => error.status === 503)
 })
 
 test('겹친 변경으로 다시 읽는 중에 계정이 바뀌면 앞 계정의 목록을 버린다(IMP-045)', async () => {
