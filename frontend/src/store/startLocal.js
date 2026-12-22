@@ -72,10 +72,12 @@ export function startUpload(part) {
       if (holder && holder !== userId) throw Object.assign(new Error('다른 계정에 올리는 중인 값이에요.'), { kind: 'stale' })
       if (!holder) { marked = true; markUpload(part, userId) }
     },
-    done() { if (raw() === before && readUploads()[part] === userId) { removeLocal(...keys); markUpload(part); startLocal.emptied++ } },
+    done() { if (raw() === before && readUploads()[part] === userId) { removeLocal(...keys); markUpload(part); emptied() } },
     failed(error) { if (marked && error?.status >= 400 && error.status < 500 && readUploads()[part] === userId) markUpload(part); marked = false },
   }
 }
+/** 로그인 중이면 화면이 계정 값을 보이므로 세지 않는다. 세면 고르던 유형·목표가 앞의 값으로 돌아간다. */
+function emptied() { if (!session.userId) startLocal.emptied++ }
 /** 결과를 모르던 값이 같은 계정에 그대로 저장돼 있으면 올린 것으로 끝낸다. */
 export function confirmUpload(part, same) {
   if (same && readUploads()[part] === session.userId) startUpload(part).done()
@@ -90,7 +92,7 @@ export function forgetLocal() {
 // 다른 탭이 값을 올리고 비우면 로그아웃한 이 탭도 다시 읽는다
 if (typeof window !== 'undefined') window.addEventListener?.('storage', ({ key }) => {
   if (key === UPLOADING) startLocal.uploading = readUploads()
-  if (Object.values(LOCAL_KEYS).includes(key) && localStorage.getItem(key) === null) startLocal.emptied++
+  if (Object.values(LOCAL_KEYS).includes(key) && localStorage.getItem(key) === null) emptied()
 })
 export function removeLocal(...keys) {
   try { for (const key of keys) localStorage.removeItem(key) } catch { /* 무시 */ }
