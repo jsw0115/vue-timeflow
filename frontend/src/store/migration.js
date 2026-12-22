@@ -7,6 +7,8 @@ import { moneyStore, MONEY_SEEDS } from './money'
 import { workRecordStore } from './workRecords'
 import { wbsStore, WBS_SEEDS } from './wbs'
 import { wikiStore, WIKI_SEEDS } from './wiki'
+import { reviewStore } from './plannerReviews'
+import { canvasMigration } from './canvas'
 
 export const localMigration = createLocalMigration({
   entries: [
@@ -21,5 +23,8 @@ export const localMigration = createLocalMigration({
     workRecordStore.migrationEntry({ label: '업무 기록', seeds: [] }),
     wbsStore.migrationEntry({ label: 'WBS', seeds: WBS_SEEDS }),
     wikiStore.migrationEntry({ label: '업무 위키', seeds: WIKI_SEEDS }),
+    // 계정에 하나만 둘 수 있는 기록(IMP-045). 계정에 이미 있으면 이 브라우저에 남긴다
+    reviewStore.migrationEntry({ label: '회고' }),
+    canvasMigration,
   ],
 })

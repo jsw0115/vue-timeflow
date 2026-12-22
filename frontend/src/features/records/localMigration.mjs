@@ -3,6 +3,7 @@ import { computed, effectScope, reactive, ref, watch } from 'vue'
 import { session } from '../auth/session.js'
 
 const DISMISSED_KEY = 'timeflow.migration.dismissed.v1'
+const KEPT_KEY = 'timeflow.migration.kept.v1'
 
 /**
  * 시연 기록인지 판단한다(Q-11). origin: 'demo' 표시가 있거나, 시드와 ID가 같고 fields의 내용도 모두 같을 때만 시연 기록이다.
@@ -14,16 +15,18 @@ export function isDemoRecord(item, seeds, fields) {
   return Boolean(seed) && fields.every((field) => (seed[field] ?? '') === (item[field] ?? ''))
 }
 
-function sessionStore() {
-  try { return globalThis.sessionStorage ?? null } catch { return null }
+function browserStore(name) {
+  try { return globalThis[name] ?? null } catch { return null }
 }
 
 /**
  * entries는 기록 종류별 { kind, label, local, seeds, fields, adopt(item), notes?(items) }이다.
  * adopt는 기록 하나를 계정으로 옮기고 성공하면 로컬 목록에서 뺀다. 실패하면 던진다.
  * "나중에"는 이번 로그인 동안만 기억하고, 로그아웃하면 지워 다음 로그인 때 다시 묻는다(UT-130).
+ * 계정에 하나만 둘 수 있는 기록(날짜별 회고, 보드)은 overlaps(item)·keptText를 더 준다. 계정에 이미 있으면 옮기지 않고 남긴 건수를 알린다(DEC-99).
+ * adopt가 kind 'kept'로 던져도 겹친 것이다. pending()은 겹치는지 아직 모르는 동안, count(item)은 한 항목에 든 기록 수다.
  */
-export function createLocalMigration({ entries, owner = () => session.userId, storage = sessionStore() }) {
+export function createLocalMigration({ entries, owner = () => session.userId, storage = browserStore('sessionStorage'), keptStorage = browserStore('localStorage') }) {
   const read = () => { try { return storage?.getItem(DISMISSED_KEY) ?? '' } catch { return '' } }
   const write = (value) => { try { value ? storage?.setItem(DISMISSED_KEY, value) : storage?.removeItem(DISMISSED_KEY) } catch { /* 저장하지 못해도 이번 화면에서는 기억한다 */ } }
   const dismissedFor = ref(owner() && read() === owner() ? owner() : '')
@@ -36,29 +39,43 @@ export function createLocalMigration({ entries, owner = () => session.userId, st
     Object.assign(state, { finished: false, total: 0, moved: 0, failed: 0 })
   }))
 
+  const countOf = (entry, items) => items.reduce((sum, item) => sum + (entry.count?.(item) ?? 1), 0)
+  const mine = (entry) => (entry.pending?.() ? [] : entry.local.value.filter((item) => !isDemoRecord(item, entry.seeds, entry.fields)))
   const candidates = computed(() => entries
     .map((entry) => {
-      const items = entry.local.value.filter((item) => !isDemoRecord(item, entry.seeds, entry.fields))
-      return { kind: entry.kind, label: entry.label, items, ...(entry.notes?.(items) ?? {}) }
+      const items = mine(entry).filter((item) => !entry.overlaps?.(item))
+      return { kind: entry.kind, label: entry.label, items, count: countOf(entry, items), ...(entry.notes?.(items) ?? {}) }
     })
     .filter((group) => group.items.length))
-  const total = computed(() => candidates.value.reduce((sum, group) => sum + group.items.length, 0))
-  const visible = computed(() => Boolean(owner()) && dismissedFor.value !== owner() && (total.value > 0 || state.running || state.finished))
+  const total = computed(() => candidates.value.reduce((sum, group) => sum + group.count, 0))
+  // 계정에 이미 있어 남겨 두는 기록. 한 번 알린 것만 있으면 로그인할 때마다 다시 띄우지 않는다
+  const overlapped = computed(() => entries.map((entry) => ({ entry, items: entry.overlaps ? mine(entry).filter((item) => entry.overlaps(item)) : [] })).filter((group) => group.items.length))
+  const kept = computed(() => overlapped.value.map(({ entry, items }) => ({ kind: entry.kind, text: entry.keptText, count: countOf(entry, items) })))
+  const keptKeys = computed(() => overlapped.value.flatMap(({ entry, items }) => items.map((item) => `${entry.kind}:${item.id}`)))
+  const told = ref((() => { try { return JSON.parse(keptStorage?.getItem(KEPT_KEY) ?? '[]') } catch { return [] } })())
+  function tell() {
+    if (keptKeys.value.every((key) => told.value.includes(key))) return
+    told.value = keptKeys.value
+    try { keptStorage?.setItem(KEPT_KEY, JSON.stringify(told.value)) } catch { /* 저장하지 못해도 이번 화면에서는 기억한다 */ }
+  }
+  const visible = computed(() => Boolean(owner()) && dismissedFor.value !== owner()
+    && (total.value > 0 || state.running || state.finished || keptKeys.value.some((key) => !told.value.includes(key))))
 
   async function run() {
     if (state.running || !owner()) return
     const expected = owner()
     const work = candidates.value.flatMap((group) => group.items.map((item) => [entries.find((entry) => entry.kind === group.kind), item]))
-    Object.assign(state, { running: true, finished: false, total: work.length, moved: 0, failed: 0 })
+    Object.assign(state, { running: true, finished: false, total: total.value, moved: 0, failed: 0 })
     try {
       for (const [entry, item] of work) {
         if (owner() !== expected) break
+        const count = entry.count?.(item) ?? 1
         try {
           await entry.adopt(item)
-          state.moved++
+          state.moved += count
         } catch (error) {
           if (error?.kind === 'stale' || owner() !== expected) break
-          state.failed++
+          if (error?.kind !== 'kept') state.failed += count
         }
       }
     } finally {
@@ -70,15 +87,17 @@ export function createLocalMigration({ entries, owner = () => session.userId, st
     state,
     candidates,
     total,
+    kept,
     visible,
     run,
     dismiss() {
       if (!owner()) return
+      tell()
       write(owner())
       dismissedFor.value = owner()
       Object.assign(state, { finished: false })
     },
-    close() { Object.assign(state, { finished: false, total: 0, moved: 0, failed: 0 }) },
+    close() { tell(); Object.assign(state, { finished: false, total: 0, moved: 0, failed: 0 }) },
     stop: () => scope.stop(),
   }
 }

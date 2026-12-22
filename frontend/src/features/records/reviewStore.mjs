@@ -3,6 +3,7 @@ import { session } from '../auth/session.js'
 import { apiRequest } from '../auth/apiRequest.js'
 import { createRecordClient } from './recordClient.mjs'
 import { createSyncedCollection } from './syncedCollection.mjs'
+import { listLoading } from './listLoadState.mjs'
 
 const reviewTitle = (date) => `${date} 플래너 회고`
 
@@ -35,5 +36,22 @@ export function createReviewStore({ local, request = apiRequest, owner = () => s
       throw error
     }
   }
-  return { ...synced, find, save }
+  /** 로컬 회고 이전. 계정에 같은 날짜의 다른 회고가 있으면 둘 다 그대로 둔다. */
+  const migrationEntry = ({ label }) => ({
+    kind: 'review', label, local, seeds: [], fields: [],
+    keptText: '같은 날짜의 회고가 계정에 이미 있어서 회고 {n}건은 옮기지 않고 이 브라우저에 그대로 둬요.',
+    pending: () => listLoading(synced),
+    overlaps: (item) => state.items.some((row) => row.id === item.id && row.body !== item.body.trim()),
+    async adopt(item) {
+      try {
+        await save(item.id, item.body)
+      } catch (error) {
+        if (error.kind !== 'conflict') throw error
+        // 앞서 옮긴 응답만 잃은 경우는 같은 내용이 이미 있다
+        if (error.latest.body !== item.body.trim()) throw Object.assign(error, { kind: 'kept' })
+      }
+      synced.forgetLocal(item)
+    },
+  })
+  return { ...synced, find, save, migrationEntry }
 }

@@ -1,7 +1,7 @@
 // 로그인 전에 이 브라우저에 남긴 기록을 계정으로 옮기는 흐름을 검사한다(PR-07 3단계, UF-86, UT-128~UT-130, Q-11·Q-13).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { createTaskStore } from '../src/features/records/taskStore.mjs'
 import { createLocalMigration, isDemoRecord } from '../src/features/records/localMigration.mjs'
 
@@ -178,4 +178,66 @@ test('이전 중에 계정이 바뀌면 남은 기록을 옮기지 않고 로컬
   assert.deepEqual(local.value.map((row) => row.id), [4, 5], '이전 계정으로 옮기던 결과를 반영하지 않는다')
   assert.equal(server.sent.filter((entry) => entry.method === 'POST').length, 1, '남은 기록은 보내지 않는다')
   tasks.stop(); migration.stop()
+})
+
+/* ---------- 계정에 이미 있는 기록은 옮기지 않고 남긴다(IMP-045, DEC-98) ---------- */
+function overlapSetup({ rows = [{ id: '2026-12-20', body: '로컬 20' }, { id: '2026-12-21', body: '로컬 21' }], mine = ['2026-12-20'] } = {}) {
+  const owner = ref(ME), local = ref(rows), account = reactive({ ids: mine, loading: false }), kept = memoryStorage()
+  const entry = {
+    kind: 'review', label: '회고', local, seeds: [], fields: [], keptText: '겹친 회고 {n}건',
+    pending: () => account.loading, overlaps: (item) => account.ids.includes(item.id),
+    adopt: async (item) => {
+      if (item.id === 'late') { account.ids.push('late'); throw Object.assign(new Error('이미 있음'), { kind: 'kept' }) }
+      local.value = local.value.filter((row) => row !== item)
+    },
+  }
+  const open = () => createLocalMigration({ entries: [entry], owner: () => owner.value, storage: memoryStorage(), keptStorage: kept })
+  return { owner, local, account, open }
+}
+test('겹친 기록은 옮길 건수에서 빼고 몇 건을 남기는지 따로 알린다', async () => {
+  const { open, local } = overlapSetup()
+  const migration = open()
+  assert.equal(migration.total.value, 1)
+  assert.deepEqual(migration.kept.value, [{ kind: 'review', text: '겹친 회고 {n}건', count: 1 }])
+  await migration.run()
+  assert.deepEqual([migration.state.moved, migration.state.failed], [1, 0])
+  assert.deepEqual(local.value.map((row) => row.id), ['2026-12-20'])
+  assert.equal(migration.visible.value, true)
+  migration.close()
+  assert.equal(migration.visible.value, false)
+})
+test('겹친 기록만 있으면 한 번 알리고, 확인한 뒤에는 다음 로그인 때 다시 묻지 않는다', async () => {
+  const { open, local } = overlapSetup({ rows: [{ id: '2026-12-20', body: '로컬 20' }] })
+  const first = open()
+  assert.equal(first.total.value, 0)
+  assert.equal(first.visible.value, true)
+  first.dismiss()
+  assert.equal(first.visible.value, false)
+  const next = open()
+  assert.equal(next.visible.value, false)
+  local.value.push({ id: '2026-12-22', body: '새 로컬' })
+  assert.equal(next.visible.value, true, '새로 옮길 것이 생기면 다시 묻는다')
+})
+test('옮기는 중에 겹친 것을 알게 되면 실패로 세지 않고 남긴 것으로 알린다', async () => {
+  const { open } = overlapSetup({ rows: [{ id: 'late', body: '늦게 앎' }], mine: [] })
+  const migration = open()
+  assert.equal(migration.total.value, 1)
+  await migration.run()
+  assert.deepEqual([migration.state.moved, migration.state.failed, migration.kept.value[0].count], [0, 0, 1])
+})
+test('계정 기록을 불러오는 동안에는 겹치는지 몰라 창을 띄우지 않는다', () => {
+  const { open, account } = overlapSetup()
+  account.loading = true
+  const migration = open()
+  assert.equal(migration.visible.value, false)
+  account.loading = false
+  assert.equal(migration.visible.value, true)
+})
+test('한 번에 옮기는 묶음(보드)은 카드 수로 센다', async () => {
+  const local = ref([{ id: 'default' }])
+  const entry = { kind: 'canvas', label: '카드', local, seeds: [], fields: [], count: () => 3, adopt: async () => { local.value = [] } }
+  const migration = createLocalMigration({ entries: [entry], owner: () => ME, storage: memoryStorage(), keptStorage: memoryStorage() })
+  assert.deepEqual([migration.total.value, migration.candidates.value[0].count], [3, 3])
+  await migration.run()
+  assert.deepEqual([migration.state.total, migration.state.moved], [3, 3])
 })
