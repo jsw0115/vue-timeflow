@@ -692,6 +692,55 @@ test('다른 탭이 값을 먼저 다른 계정에 올려 다시 불러오면 �
   assert.equal(await app.applyPersona('job-changer'), true, '다시 누르면 저장된다')
   assert.deepEqual([rows.get('b' + START).value.persona, rows.get('b' + CAREER).value.goal], ['job-changer', 'job-changer'])
 })
+const PICKERS = [['/src/views/settings/SettingsEnvView.vue', 'personaChoice'], ['/src/views/auth/OnboardingView.vue', 'persona'], ['/src/views/career/CareerDashboardView.vue', 'draftGoal']]
+test('로그인 중에 고르던 유형·목표는 올리기가 끝나거나 다른 탭이 값을 비워도 그대로다', async () => {
+  const listeners = []
+  globalThis.window = { addEventListener: (type, fn) => type === 'storage' && listeners.push(fn), removeEventListener() {} }
+  try {
+    for (const [path, field] of PICKERS) {
+      disk.clear(); rows.clear()
+      const app = await openApp()
+      await pickAll(app)
+      const { vm, close } = await attach(path)
+      const open = hold((who, method) => who === 'b' && method === 'POST')
+      await app.login('b')
+      if ('choosing' in vm) vm.choosing = true
+      vm[field] = 'employee'
+      open(); await settle()
+      assert.ok(rows.get('b' + START) && rows.get('b' + CAREER) && !onDisk().length, '올리기가 끝났다')
+      assert.equal(vm[field], 'employee', path + ': 올리기가 끝난 뒤')
+      for (const fn of listeners) fn({ key: LOCAL[0] })
+      await settle()
+      assert.equal(vm[field], 'employee', path + ': 다른 탭이 비운 뒤')
+      close(); await app.logout()
+    }
+  } finally { delete globalThis.window }
+})
+test('유형 적용이 다시 불러오는 중에 계정이 바뀌면 다음 화면을 실패로 바꾸지 않는다', async () => {
+  // 목표에서 멈추는 길과 유형·메뉴 저장에서 멈추는 길
+  for (const parts of [{ start: 'a', layout: 'a', goal: 'a' }, { start: 'a' }]) for (const next of [null, 'c', '못 불러온 c']) {
+    disk.clear(); rows.clear(); give('c', { persona: 'records', menu: ['/diary'], goal: 'employee' })
+    const app = await openApp()
+    await pickAll(app)
+    broken = (who, method) => (method === 'POST' ? 400 : 0)
+    await app.login('b'); broken = null
+    disk.set('timeflow.start.uploading', JSON.stringify(parts))
+    let reading = false
+    const open = hold((who, method, path) => who === 'b' && method === 'GET' && path === START && (reading = true))
+    // 저장 직전의 읽기는 지나가게 하고 다시 불러오기만 붙잡는다
+    const wait = gate; gate = (...args) => (app.personaStart.loading ? wait(...args) : null)
+    const applying = app.applyPersona('job-changer')
+    await settle()
+    assert.ok(reading, '다시 불러오는 중이다')
+    if (next !== 'c') broken = (who, method) => (who === 'c' && method === 'GET' ? 500 : 0)
+    if (next) await app.login('c'); else await app.logout()
+    const before = [app.personaStart.status, app.personaStart.message]
+    open(); assert.equal(await applying, false); await settle()
+    assert.deepEqual([app.personaStart.status, app.personaStart.message], before, JSON.stringify([parts, next]))
+    assert.notEqual(app.personaStart.status, 'failed')
+    broken = null; await app.logout()
+  }
+})
 test('다른 탭이 먼저 다른 계정에 올리기 시작했으면 보내지 않는다', async () => {
   const app = await openApp()
   await pickAll(app)

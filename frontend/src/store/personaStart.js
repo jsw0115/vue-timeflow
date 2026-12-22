@@ -172,12 +172,13 @@ async function follow(id) {
   if (asked === generation && send.layout) await sync('layout', saveLayoutNow, !own.layout)
 }
 let following = Promise.resolve()
-/** 계정 값을 다시 불러오고, 화면에서 뺀 변경이 있을 수 있다고 알린다. */
+/** 계정 값을 다시 불러오고, 화면에서 뺀 변경이 있을 수 있다고 알린다. 그 사이 계정이 바뀌거나 유형을 다시 적용하고 있으면 false를 돌려준다. */
 async function reload() {
   following = follow(session.userId)
   const asked = generation
   await following
   if (asked === generation && loaded && !personaStart.syncError) fail(MOVED_NOTE)
+  return asked === generation && personaStart.status !== 'saving'
 }
 watch(() => session.userId, (id) => { following = follow(id) }, { immediate: true, flush: 'sync' })
 
@@ -225,7 +226,7 @@ export async function applyPersona(id) {
   if (plan.persona.goal && (careerGoal.goal !== plan.persona.goal || (session.userId && careerGoal.source !== 'server')) && !(await chooseCareerGoal(plan.persona.goal))) {
     if (asked !== generation) return false
     // 목표를 다시 불러왔으면 유형·홈 배치도 같은 사정일 수 있어 함께 다시 불러온다
-    if (careerGoal.message === MOVED_NOTE) await reload()
+    if (careerGoal.message === MOVED_NOTE && !(await reload())) return false
     Object.assign(personaStart, { status: 'failed', message: careerGoal.message })
     return false
   }
@@ -244,8 +245,7 @@ export async function applyPersona(id) {
     } catch (error) {
       if (asked !== generation) return false
       if (error?.kind === 'stale') {
-        await reload()
-        if (personaStart.message) personaStart.status = 'failed'
+        if (await reload() && personaStart.message) personaStart.status = 'failed'
         return false
       }
       await restore(before)
