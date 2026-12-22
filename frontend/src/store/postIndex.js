@@ -7,6 +7,7 @@ import { ddays } from './ddays'
 import { plannerReviews } from './plannerReviews'
 import { workRecords } from './workRecords'
 import { moneyEntries } from './money'
+import { wbsStore } from './wbs'
 for (const [source, list, kind, link] of [
   ['dday', ddays, 'D-day', item => '/dday/' + item.id],
   ['planner', plannerReviews, '플래너', item => '/planner/daily?date=' + item.id],
@@ -21,4 +22,7 @@ for (const [source, list, kind, link] of [
 
 // 예전에 색인된 커뮤니티·챌린지·게시글 항목은 로컬 시연 자료라 눌러도 열리지 않는다. 브라우저에 남은 것도 지운다(PR-10 3b-2).
 const retired = (post) => String(post.link ?? '').startsWith('/community/')
-if (posts.value.some(retired)) posts.value = posts.value.filter((post) => !retired(post))
+// WBS 색인은 WBS 화면이 갱신하므로, 로그아웃 뒤 남은 계정 작업은 여기서 지운다(IMP-044)
+const strayWbs = (post) => post.sourceKey?.startsWith('wbs:') && !wbsStore.local.value.some((node) => 'wbs:' + node.id === post.sourceKey)
+const stale = (post) => retired(post) || strayWbs(post)
+if (posts.value.some(stale)) posts.value = posts.value.filter((post) => !stale(post))

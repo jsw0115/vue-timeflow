@@ -1,7 +1,8 @@
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { localCollection } from './localCollection'
 import { localDate } from '../utils/postValidation.mjs'
 import { contacts, isBlocked } from './contacts'
+import { session } from '../features/auth/session.js'
 
 /**
  * 해시태그 · 멘션 공통 엔진.
@@ -52,11 +53,18 @@ export function tokenize(text) {
 /** 앱 전체의 글을 한곳에 모은다. 태그 모아보기·멘션함·내 글 모아보기가 이걸 읽는다. */
 export const ME = '김지수'
 
+// 원본이 이 브라우저에만 있는 글: 원본 없는 글과 플래너 회고. 나머지는 로그인하면 계정 기록의 사본이다
+const localOnly = (rows) => rows.filter((post) => !post.sourceKey || post.sourceKey.startsWith('planner:'))
+// 로그인 중에는 계정 기록의 제목·본문을 브라우저 저장소에 쓰지 않고 메모리에만 둔다(IMP-044)
 export const posts = localCollection('post-index', [
   { id: 3, kind: '메모', title: '디자인 리뷰 아이디어', body: '색상 토큰을 카테고리별로 분리하면 좋을 듯 #디자인 #아이디어 @박민준 의견 주세요', author: ME, at: '2026-09-05', link: '/memos' },
   { id: 4, kind: '다이어리', title: '8월 24일 기록', body: '프로젝트 킥오프 준비로 바빴다 #회고 #업무', author: ME, at: '2026-08-24', link: '/diary' },
   { id: 6, kind: '메모', title: '회고 메모', body: '이번 주는 계획 대비 실행률이 낮았다 #회고', author: ME, at: '2026-08-18', link: '/memos' },
-])
+], (rows) => (session.userId ? localOnly(rows) : rows))
+// 계정이 바뀌는 순간 앞 상태의 사본을 뺀다. 원본 목록의 감시는 하나씩 늦게 돌고 WBS는 화면이 떠 있을 때만 돌아, 그사이 앞 계정 기록이 저장된다
+const dropSynced = () => { posts.value = localOnly(posts.value) }
+if (session.userId) dropSynced()
+watch(() => session.userId, dropSynced, { flush: 'sync' })
 
 export function addPost({ kind, title, body, author = ME, link = '/', at = localDate() }) {
   const post = {
