@@ -38,7 +38,7 @@ class RefreshRotationTest {
         provider = new JwtTokenProvider(properties);
         auth = new AuthService(users, tokens, mock(LoginThrottleRepository.class), new BCryptPasswordEncoder(), new PasswordPolicy(), provider);
         user = new UserEntity("user@example.test", "사용자", "hash", UserRole.USER, UserStatus.ACTIVE);
-        when(users.findById(user.getId())).thenReturn(Optional.of(user));
+        when(users.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
     }
 
     private String storeFor(String ownerId, String token) {

@@ -26,6 +26,8 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
     private final JwtTokenProvider jwtTokenProvider;
+    /** 없는 이메일도 해시 비교 시간을 쓰게 하는 값. 가입 여부가 응답 시간으로 드러나지 않게 한다(IMP-051). */
+    private final String absentPasswordHash;
 
     public AuthService(UserRepository userRepository, RefreshTokenRepository refreshTokenRepository,
             LoginThrottleRepository loginThrottleRepository, PasswordEncoder passwordEncoder,
@@ -36,6 +38,7 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.passwordPolicy = passwordPolicy;
         this.jwtTokenProvider = jwtTokenProvider;
+        this.absentPasswordHash = passwordEncoder.encode(UlidGenerator.newUlid());
     }
 
     private static String normalizeEmail(String email) {
@@ -64,8 +67,9 @@ public class AuthService {
             throw new ApiException(ErrorCode.ACCOUNT_LOCKED);
         }
 
-        UserEntity user = userRepository.findByEmail(email).orElse(null);
-        boolean passwordMatches = user != null && passwordEncoder.matches(request.password(), user.getPasswordHash());
+        // 잠가서 읽는다. 비밀번호 변경·계정 정지가 진행 중이면 끝난 뒤의 값을 확인하고, recordLogin이 옛 값을 저장하지 않는다(IMP-050)
+        UserEntity user = userRepository.findIdByEmail(email).flatMap(userRepository::findByIdForUpdate).orElse(null);
+        boolean passwordMatches = passwordEncoder.matches(request.password(), user != null ? user.getPasswordHash() : absentPasswordHash) && user != null;
         if (!passwordMatches) {
             emailThrottle.recordFailure();
             loginThrottleRepository.save(emailThrottle);
@@ -106,7 +110,8 @@ public class AuthService {
         if (!stored.isActive()) {
             throw new ApiException(ErrorCode.TOKEN_EXPIRED);
         }
-        UserEntity user = userRepository.findById(userId).orElseThrow(() -> new ApiException(ErrorCode.TOKEN_INVALID));
+        // 토큰 행을 바꾸기 전에 계정을 잠근다. 비밀번호 변경·관리자 조치(users → refresh_token)와 순서가 같아야 교착이 없다
+        UserEntity user = userRepository.findByIdForUpdate(userId).orElseThrow(() -> new ApiException(ErrorCode.TOKEN_INVALID));
         if (!user.isActive()) {
             throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
         }

@@ -90,13 +90,14 @@ public class SettingsService {
         FeatureInput.keys(body, Set.of("nickname", "timeZone", "intro", "mode", "dayStartHour"));
         String nickname = FeatureInput.requiredText(body, "nickname");
         if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다.");
+        UserEntity account = locked(user);
         String zone = FeatureInput.text(body, "timeZone");
-        if (zone.isEmpty()) zone = account(user).getTimeZone();
+        if (zone.isEmpty()) zone = account.getTimeZone();
         try { ZoneId.of(zone); } catch (DateTimeException e) { FeatureInput.fail("유효한 IANA 시간대가 필요합니다."); }
         if (body.get("intro") != null) FeatureInput.requiredText(body, "intro");
         // 하루 경계는 0~6시 정시 하나다. 날짜 배정에만 쓰고 저장된 시각은 바꾸지 않는다(Q-12)
         if (body.get("dayStartHour") != null) FeatureInput.number(body, "dayStartHour", 0, kr.timebar.diary.records.DayPolicy.MAX_START_HOUR, true);
-        account(user).changeProfile(nickname); account(user).changeTimeZone(zone);
+        account.changeProfile(nickname); account.changeTimeZone(zone);
         Map<String,Object> extra = new LinkedHashMap<>();
         for (String key : List.of("intro", "dayStartHour")) if (body.containsKey(key)) extra.put(key, body.get(key));
         var previous = store.optional(user, FeatureType.SETTING, "profile");
@@ -107,12 +108,14 @@ public class SettingsService {
     /**
      * 현재 비밀번호를 확인하고 바꾼다. 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 변경만 막는다(로그인은 막지 않는다).
      * 계정 행을 잠가 같은 계정의 시도를 한 줄로 세운다. 실패 횟수가 남도록 오류 응답에도 커밋한다.
+     * 제한 행은 로그인처럼 잠그기 전에 만든다. 없는 행을 잠그면 MySQL은 빈 구간을 잠가, 여러 계정의 첫 시도끼리 교착한다(IMP-051).
      */
     @Transactional(noRollbackFor = ApiException.class)
     public void password(String user, Map<String,Object> body) {
         FeatureInput.keys(body, Set.of("currentPassword", "newPassword"));
-        UserEntity account = users.findByIdForUpdate(user).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        LoginThrottleEntity throttle = throttles.findForUpdate(ThrottleKeyType.PASSWORD, user).orElseGet(() -> new LoginThrottleEntity(ThrottleKeyType.PASSWORD, user));
+        UserEntity account = locked(user);
+        throttles.createIfAbsent(UlidGenerator.newUlid(), ThrottleKeyType.PASSWORD.name(), user, LocalDateTime.now());
+        LoginThrottleEntity throttle = throttles.findForUpdate(ThrottleKeyType.PASSWORD, user).orElseThrow();
         if (throttle.isLocked()) throw new ApiException(ErrorCode.ACCOUNT_LOCKED, "현재 비밀번호를 여러 번 틀려 비밀번호 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.");
         if (!encoder.matches(FeatureInput.requiredText(body, "currentPassword"), account.getPasswordHash())) {
             throttle.recordFailure(); throttles.save(throttle);
@@ -140,7 +143,9 @@ public class SettingsService {
     public void revokeSession(String user, String id) {
         var token = tokens.findById(id).filter(item -> user.equals(item.getUserId())).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); token.revoke();
     }
-    public void revokeSessions(String user) { account(user).invalidateSessions(); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC)); }
+    public void revokeSessions(String user) { locked(user).invalidateSessions(); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC)); }
     private UserEntity account(String user) { return users.findById(user).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
+    /** 계정 행을 바꿀 때 읽는다(UserRowLock). */
+    private UserEntity locked(String user) { return users.findByIdForUpdate(user).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
     private void section(String section) { if (!SECTIONS.contains(section)) throw new ApiException(ErrorCode.NOT_FOUND, "지원하지 않는 설정입니다."); }
 }

@@ -72,7 +72,7 @@ public class AdminService {
      */
     public Map<String,Object> updateUser(String id, Map<String,Object> body) {
         FeatureInput.keys(body, Set.of("nickname", "status"));
-        var account = account(id);
+        var account = locked(id);
         UserStatus status = account.getStatus();
         if (body.get("status") != null) { try { status = UserStatus.valueOf(body.get("status").toString()); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 상태입니다."); } }
         boolean superOnly = body.get("nickname") != null || status == UserStatus.DELETED;
@@ -85,7 +85,7 @@ public class AdminService {
         audit("USER_UPDATE", id, Map.of("status", status.name())); return userResponse(account);
     }
     public void deleteUser(String id) { updateUser(id, Map.of("status", "DELETED")); }
-    public void logout(String id) { var mine = require(OPS); var account = account(id); guardAdminTarget(mine, account); account.invalidateSessions(); revoke(account); audit("FORCE_LOGOUT", id, Map.of()); }
+    public void logout(String id) { var mine = require(OPS); var account = locked(id); guardAdminTarget(mine, account); account.invalidateSessions(); revoke(account); audit("FORCE_LOGOUT", id, Map.of()); }
     /**
      * 역할 바꾸기(최고 관리자만, DEC-34). S1에서는 관리자 역할만 줄 수 있고 선배·채용 파트너는 줄 수 없다(DEC-52).
      * 자기 최고 관리자는 뺄 수 없고, 활성 최고 관리자가 한 명은 남아야 한다. 바꾸면 그 계정의 로그인을 모두 끊는다.
@@ -93,7 +93,7 @@ public class AdminService {
     public Map<String,Object> updateRoles(String id, Map<String,Object> body) {
         require(); FeatureInput.keys(body, Set.of("roles"));
         if (!(body.get("roles") instanceof Collection<?> values)) { FeatureInput.fail("역할 목록이 필요합니다."); return Map.of(); }
-        var account = account(id);
+        var account = locked(id);
         if (account.getStatus() == UserStatus.DELETED) throw new ApiException(ErrorCode.CONFLICT, "삭제된 계정에는 역할을 줄 수 없습니다.");
         var requested = EnumSet.noneOf(AccountRole.class);
         for (Object value : values) {
@@ -189,6 +189,8 @@ public class AdminService {
     }
     private void revoke(UserEntity account) { tokens.revokeAllActiveByUserId(account.getId(), LocalDateTime.now(ZoneOffset.UTC)); }
     private UserEntity account(String id) { return users.findById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
+    /** 계정 행을 바꿀 때 읽는다(UserRowLock). 읽기만 할 때는 account를 쓴다. */
+    private UserEntity locked(String id) { return users.findByIdForUpdate(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
     /** 감사 로그는 시스템, 콘텐츠는 콘텐츠, 공지는 운영·CS와 콘텐츠가 다룬다. */
     private void requireFor(FeatureType type) {
         switch (type) {
