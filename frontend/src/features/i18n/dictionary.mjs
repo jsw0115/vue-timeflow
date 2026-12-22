@@ -2134,7 +2134,7 @@ export const EN = {
   "기본값으로 복원": "Restore defaults",
   "적용하는 중": "Applying",
   "적용하기": "Apply",
-  "적용하면 계정 환경설정에 저장돼요. 이 브라우저에도 함께 저장해 다음 실행 때 바로 보여요.": "Applying saves it to your account settings. It's also saved in this browser so it shows right away next time.",
+  "적용하면 계정 환경설정에 저장돼요. 로그아웃하면 로그인하기 전에 쓰던 테마로 돌아가요.": "Applying saves it to your account settings. When you sign out, the theme you used before signing in comes back.",
   "로그아웃 상태라 이 브라우저에만 저장돼요. 로그인하면 계정에 저장할 수 있어요.": "You're signed out, so it's saved in this browser only. Sign in to save it to your account.",
   "화면 밀도 · 글자 크기": "Density · text size",
   "지금 {density} · {size}로 설정돼 있어요. 자세한 조절은 환경 설정에서 할 수 있어요.": "Currently set to {density} · {size}. You can adjust the details in preferences.",

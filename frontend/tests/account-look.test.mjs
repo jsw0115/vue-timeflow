@@ -1,0 +1,137 @@
+// 계정이 바뀔 때 앞 계정의 언어·테마가 로그아웃 화면·다음 계정·브라우저 저장소에 남지 않는지 검사한다(IMP-047 (1), DEC-104).
+import test, { before, after, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import { EN } from '../src/features/i18n/dictionary.mjs'
+
+const GENERAL = '/api/settings/general', LOOK = '/api/settings/appearance'
+const THEME_KEY = 'timeflow.theme.v1', LOCALE_KEY = 'timeflow.locale'
+const disk = new Map(), tab = new Map(), rows = new Map(), posts = []
+let vite, gate = null, broken = null
+const originals = {}
+const storage = (map) => ({ getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)), removeItem: (key) => map.delete(key) })
+const reply = (status, data) => new Response(JSON.stringify({ success: status < 400, data, message: '실패' }), { status, headers: { 'Content-Type': 'application/json' } })
+const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 1)) }
+async function serve(url, options = {}) {
+  const path = String(url).replace(/^https?:\/\/[^/]+/, ''), who = options.headers?.Authorization?.slice(7), method = options.method ?? 'GET'
+  if (![GENERAL, LOOK].includes(path)) return reply(200, [])
+  if (gate) await gate(who, method, path)
+  if (broken?.(who, method, path)) return reply(500)
+  const row = rows.get(who + path) ?? { value: {}, version: 0 }
+  if (method === 'GET') return reply(200, row)
+  const body = JSON.parse(options.body)
+  posts.push({ who, path, value: body.value })
+  rows.set(who + path, { value: body.value, version: row.version + 1 })
+  return reply(200, rows.get(who + path))
+}
+before(async () => {
+  for (const key of ['localStorage', 'sessionStorage', 'fetch']) originals[key] = Object.getOwnPropertyDescriptor(globalThis, key)
+  const define = (key, value) => Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
+  define('localStorage', storage(disk)); define('sessionStorage', storage(tab)); define('fetch', serve)
+  vite = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), configFile: false, plugins: [vue()], optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true }, appType: 'custom' })
+})
+after(async () => {
+  await vite.close()
+  for (const [key, descriptor] of Object.entries(originals)) if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]
+})
+beforeEach(() => { disk.clear(); tab.clear(); rows.clear(); posts.length = 0; gate = null; broken = null })
+
+const DARK = { theme: 'dark', followSystem: false }, LIGHT = { theme: 'light', followSystem: false }, PASTEL = { theme: 'pastel', followSystem: false }
+const give = (who, theme, locale) => { rows.set(who + LOOK, { value: { theme }, version: 1 }); rows.set(who + GENERAL, { value: { locale }, version: 1 }) }
+const token = (id) => JSON.stringify({ userId: id, accessToken: id, refreshToken: id })
+/** 새로 고친 앱. wait가 거짓이면 계정 응답을 기다리지 않은 첫 화면이다. */
+async function openApp({ as, wait = true } = {}) {
+  if (as) tab.set('timeflow.session.v1', token(as))
+  vite.moduleGraph.invalidateAll()
+  const locale = await vite.ssrLoadModule('/src/store/locale.js')
+  const theme = await vite.ssrLoadModule('/src/store/theme.js')
+  const { session, clearSession } = await vite.ssrLoadModule('/src/features/auth/session.js')
+  if (wait) await settle()
+  const enter = (id) => { session.accessToken = id; session.refreshToken = id; session.userId = id }
+  return {
+    ...locale, ...theme, session, enter, leave: clearSession,
+    login: async (id) => { enter(id); await settle() }, logout: async () => { clearSession(); await settle() },
+    look: () => [{ theme: theme.themeState.theme, followSystem: theme.themeState.followSystem }, locale.localeState.locale],
+  }
+}
+const heldBy = () => [...disk.values(), ...tab.values()].join(' ')
+
+test('A의 언어·테마는 로그아웃하면 사라지고 저장값 없는 B의 화면에도 남지 않으며, A로 다시 로그인하면 보인다', async () => {
+  give('a', DARK, 'en')
+  const app = await openApp()
+  await app.login('a')
+  assert.deepEqual(app.look(), [DARK, 'en'])
+  assert.deepEqual([disk.get(THEME_KEY), disk.get(LOCALE_KEY)], [undefined, undefined], '계정 값을 브라우저에 쓰지 않는다')
+  await app.logout()
+  assert.deepEqual(app.look(), [LIGHT, 'ko'])
+  assert.doesNotMatch(heldBy(), /dark|"en"/)
+  await app.login('b')
+  assert.deepEqual(app.look(), [LIGHT, 'ko'])
+  await app.logout(); await app.login('a')
+  assert.deepEqual(app.look(), [DARK, 'en'])
+  assert.deepEqual(posts, [])
+})
+test('로그아웃 상태에서 고른 언어·테마는 로그인과 로그아웃을 거쳐도 그대로다', async () => {
+  give('a', DARK, 'en')
+  let app = await openApp()
+  Object.assign(app.themeState, PASTEL); await app.chooseLocale('en'); await app.chooseLocale('ko'); await settle()
+  await app.login('a'); await app.logout()
+  assert.deepEqual(app.look(), [PASTEL, 'ko'])
+  app = await openApp()
+  assert.deepEqual(app.look(), [PASTEL, 'ko'], '새로 고쳐도 남는다')
+  await app.login('b')
+  assert.deepEqual(app.look(), [PASTEL, 'ko'], '저장값 없는 계정에는 로그인 전 값이 보인다')
+  assert.deepEqual(posts, [], '묻지 않고 계정에 올리지 않는다')
+})
+test('로그아웃 없이 B로 바뀌면 B의 응답을 기다리는 동안에도 A의 언어·테마가 보이지 않는다', async () => {
+  give('a', DARK, 'en')
+  const app = await openApp()
+  await app.login('a')
+  let open; gate = () => new Promise((resolve) => { open = resolve })
+  app.enter('b')
+  assert.deepEqual(app.look(), [LIGHT, 'ko'])
+  gate = null; open?.(); await settle()
+  assert.deepEqual(app.look(), [LIGHT, 'ko'])
+})
+test('로그인한 채 새로 고치면 계정 응답 전부터 계정의 언어·테마로 시작한다', async () => {
+  give('a', DARK, 'en')
+  await (await openApp()).login('a')
+  tab.set('timeflow.session.v1', token('a'))
+  const app = await openApp({ wait: false })
+  assert.deepEqual(app.look(), [DARK, 'en'])
+  broken = () => true
+  assert.deepEqual((await openApp({ as: 'a' })).look(), [DARK, 'en'], '불러오지 못해도 이 탭의 값을 쓴다')
+  assert.deepEqual((await openApp({ as: 'b', wait: false })).look(), [LIGHT, 'ko'], '다른 계정의 사본은 쓰지 않는다')
+})
+test('A의 언어·테마 저장이 끝나기 전에 B로 바뀌면 B의 화면에 넣지도, B의 계정에 쓰지도 않는다', async () => {
+  for (const held of ['GET', 'POST']) {
+    const app = await openApp()
+    await app.login('a')
+    const waits = []
+    gate = (who, method) => (who === 'a' && method === held ? new Promise((resolve) => waits.push(resolve)) : null)
+    const saving = [app.chooseLocale('en'), app.saveTheme(DARK).catch(() => false)]
+    await settle()
+    app.enter('b'); gate = null; waits.forEach((go) => go())
+    await Promise.all(saving); await settle()
+    assert.deepEqual(app.look(), [LIGHT, 'ko'], held)
+    assert.deepEqual([app.localeState.status, app.localeState.message], ['idle', ''], held)
+    assert.ok(posts.every((entry) => entry.who === 'a'), held)
+    app.leave(); rows.clear(); posts.length = 0
+  }
+})
+test('테마 설정은 저장된 뒤에만 바꾸고, 저장 위치를 사실대로 적는다', async () => {
+  const app = await openApp()
+  await app.login('a')
+  assert.equal(await app.saveTheme(DARK), true)
+  assert.deepEqual([app.look()[0], rows.get('a' + LOOK).value.theme], [DARK, DARK])
+  broken = (who, method) => method === 'POST'
+  await assert.rejects(app.saveTheme(PASTEL))
+  assert.deepEqual(app.look()[0], DARK)
+  const view = readFileSync(new URL('../src/views/settings/SettingsThemeView.vue', import.meta.url), 'utf8')
+  const text = '적용하면 계정 환경설정에 저장돼요. 로그아웃하면 로그인하기 전에 쓰던 테마로 돌아가요.'
+  assert.ok(view.includes(text) && EN[text])
+  assert.ok(!view.includes('이 브라우저에도 함께 저장해'))
+})

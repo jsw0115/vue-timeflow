@@ -21,8 +21,8 @@ test('알 수 없는 모드는 라이트, 객체가 아니면 null', () => {
 
 test('계정 읽기가 실패하면 로컬 값을 유지한다', async () => {
   const account = createThemeAccount({ request: async () => { throw new Error('offline') } })
-  await assert.rejects(account.load())   // 호출하는 쪽(App.vue)은 실패 시 themeState를 바꾸지 않는다: 아래 정적 검사
-  assert.match(read('App.vue'), /catch\s*\{[^}]*\/\/ 로컬 테마 유지/)
+  await assert.rejects(account.load())   // 호출하는 쪽(store/theme.js)은 실패 시 themeState를 바꾸지 않는다: 동작은 account-look 시험이 검사한다
+  assert.match(read('store/theme.js'), /catch\s*\{[^}]*지금 테마를 그대로 쓴다/)
 })
 
 test('플래너 기본 보기: 저장값 daily는 한 번만 monthly로 옮기고, 이후 고른 daily는 유지한다', () => {

@@ -2,15 +2,13 @@
 <script setup>
 import { tr } from '../../store/locale'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { themeState } from '../../store/theme'
+import { saveTheme, themeState } from '../../store/theme'
 import { appearance, DENSITIES, FONT_SIZES } from '../../store/appearance'
 import { contrast, isHex } from '../../utils/colorTheme.mjs'
 import { session } from '../../features/auth/session.js'
-import { apiRequest } from '../../features/auth/apiRequest.js'
-import { createThemeAccount, sameTheme, themeErrorText, THEME_DEFAULT } from '../../features/settings/themeAccount.mjs'
+import { sameTheme, themeErrorText, THEME_DEFAULT } from '../../features/settings/themeAccount.mjs'
 import TbButton from '../../design-system/components/TbButton.vue'
 
-const account = createThemeAccount({ request: apiRequest })
 const MODES = [
   { id: 'light', label: '라이트', desc: '밝은 바탕의 기본 화면' },
   { id: 'dark', label: '다크', desc: '어두운 곳에서 눈부심을 줄여요' },
@@ -73,8 +71,7 @@ async function apply() {
   const next = { ...draft }
   status.value = 'saving'; message.value = '테마를 적용하는 중이에요.'
   try {
-    if (session.userId) await account.save(next)
-    Object.assign(themeState, next)
+    if (!(await saveTheme(next))) return cancel() // 저장하는 사이 계정이 바뀌었다
     status.value = 'saved'
     message.value = session.userId ? '화면 테마를 적용했어요. 계정에 저장돼 다른 기기에서도 같은 테마를 써요.' : '화면 테마를 이 브라우저에 적용했어요. 로그인하면 계정에 저장할 수 있어요.'
   } catch (error) {
@@ -155,7 +152,7 @@ async function apply() {
         <TbButton variant="primary" :disabled="!dirty" :loading="status === 'saving'" @click="apply">{{ tr('적용하기') }}</TbButton>
       </span>
     </div>
-    <p class="storage-note">{{ session.userId ? tr('적용하면 계정 환경설정에 저장돼요. 이 브라우저에도 함께 저장해 다음 실행 때 바로 보여요.') : tr('로그아웃 상태라 이 브라우저에만 저장돼요. 로그인하면 계정에 저장할 수 있어요.') }}</p>
+    <p class="storage-note">{{ session.userId ? tr('적용하면 계정 환경설정에 저장돼요. 로그아웃하면 로그인하기 전에 쓰던 테마로 돌아가요.') : tr('로그아웃 상태라 이 브라우저에만 저장돼요. 로그인하면 계정에 저장할 수 있어요.') }}</p>
 
     <div class="section-label theme-extra">{{ tr('화면 밀도 · 글자 크기') }}</div>
     <p class="form-note">

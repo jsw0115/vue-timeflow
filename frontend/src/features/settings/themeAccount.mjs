@@ -1,5 +1,7 @@
 // 화면 테마(라이트·다크·고대비·파스텔과 시스템 따르기)를 계정 환경설정의 appearance 구역에 읽고 저장한다(DESIGN.md 2장 Theme modes, DESIGN_SYSTEM 12-2).
 // 모드를 더할 때: 이 앱보다 앞선 판은 모르는 모드를 라이트로 읽고, 계정 값은 그 판이 "적용하기"를 눌러야만 바뀐다(백엔드는 appearance 내용을 검사하지 않는다).
+import { readForSave } from '../start/startAccount.mjs'
+
 export const THEME_MODES = Object.freeze(['light', 'dark', 'contrast', 'pastel'])
 export const THEME_DEFAULT = Object.freeze({ theme: 'light', followSystem: false })
 export const SECTION_PATH = '/api/settings/appearance'
@@ -23,7 +25,7 @@ export const sameTheme = (a, b) => ['theme', 'followSystem'].every(key => a?.[ke
  * 저장은 appearance 구역의 다른 값을 지우지 않도록 읽어서 합친 뒤 version과 함께 보낸다. 처음 저장이면 version을 보내지 않는다.
  * theme 객체는 { theme, followSystem }만 쓴다. 이전 판 앱은 accent가 없는 값을 null로 읽어 자기 로컬 테마를 유지한다.
  */
-export function createThemeAccount({ request }) {
+export function createThemeAccount({ request, owner = () => null }) {
   return {
     async load() {
       const row = await request(SECTION_PATH)
@@ -33,7 +35,7 @@ export function createThemeAccount({ request }) {
       // 읽기는 너그럽게, 쓰기는 엄격하게: 네 모드 밖의 값은 보내지 않는다
       if (!THEME_MODES.includes(theme?.theme)) throw new Error('알 수 없는 테마 값이에요.')
       const clean = cleanTheme(theme)
-      const row = await request(SECTION_PATH)
+      const row = await readForSave(request, SECTION_PATH, owner)
       const value = { ...(row?.value && typeof row.value === 'object' && !Array.isArray(row.value) ? row.value : {}), theme: clean }
       const body = row?.version ? { value, version: row.version } : { value }
       const saved = await request(SECTION_PATH, { method: 'POST', body: JSON.stringify(body) })

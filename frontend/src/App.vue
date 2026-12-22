@@ -29,9 +29,7 @@ import { hasOpenOverlay } from './composables/useOverlayFocus.js'
 import { holdChatWhileSignedIn } from './features/chat/model/chatStore'
 import PlannerViewSettings from './components/PlannerViewSettings.vue'
 import { session, sessionNotice } from './features/auth/session.js'
-import { apiRequest } from './features/auth/apiRequest.js'
-import { themeState, themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
-import { createThemeAccount, sameTheme } from './features/settings/themeAccount.mjs'
+import { themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
 import { refreshAdminButton } from './features/admin/admin.js'
 import { useRecording } from './features/recording/useRecording.js'
 import { recordingSeconds } from './features/recording/recordingClient.mjs'
@@ -92,17 +90,6 @@ const pageGroup = computed(() => {
 const pageGroupText = computed(() => groupLabel(pageGroup.value, locale.value))
 // 머리글은 메뉴에 있는 화면·홈·환경설정만 옮긴다. 상세 화면 제목은 한국어 그대로라 그때는 lang을 붙이지 않는다
 const headingLang = computed(() => (locale.value !== 'ko' && (currentNav.value || route.path === '/' || route.path.startsWith('/settings')) ? locale.value : undefined))
-// 계정에 저장한 화면 테마가 있으면 로그인할 때 그 테마를 쓴다(다른 기기에서 적용한 테마). 저장한 적이 없거나 서버에 닿지 못하면 이 브라우저 테마를 그대로 둔다.
-const themeAccount = createThemeAccount({ request: apiRequest })
-watch(() => session.userId, async (id) => {
-  if (!id) return
-  try {
-    const saved = await themeAccount.load()
-    if (saved && session.userId === id && !sameTheme(saved, themeState)) Object.assign(themeState, saved)
-  } catch {
-    // 로컬 테마 유지: 서버에 닿지 못하면 이 브라우저 테마를 그대로 쓴다
-  }
-}, { immediate: true })
 // 관리자 콘솔 진입 버튼은 서버가 DB에서 읽어 준 내 역할(/api/auth/me)이 관리자인 계정에만 보인다(IMP-021). 메뉴 숨김은 보안 통제가 아니며 관리자 API는 서버가 매 요청 검사하고, 콘솔은 들어갈 때 권한을 다시 확인한다(docs/design 03 §8-5, 09 §2)
 watch([() => session.userId, () => route.path], ([id]) => refreshAdminButton(id), { immediate: true })
 function isNavActive(item) {

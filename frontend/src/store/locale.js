@@ -3,30 +3,38 @@ import { reactive, ref, watch } from 'vue'
 import { session } from '../features/auth/session.js'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { DEFAULT_LOCALE, cleanLocale } from '../features/i18n/locale.mjs'
+import { readTabCopy, writeTabCopy } from './tabCopy.js'
 import { LOCALE_STORAGE_KEY, createLocaleAccount, localeErrorText } from '../features/i18n/localeAccount.mjs'
 import { translate } from '../features/i18n/translate.mjs'
 import { STORED_DEFAULTS_EN, UNITS_EN, UNITS_EN_ONE, UNIT_WORDS_EN } from '../features/i18n/dictionary.mjs'
 
-const account = createLocaleAccount({ request: apiRequest })
+const TAB_KEY = 'timeflow.locale.account'
+const account = createLocaleAccount({ request: apiRequest, owner: () => session.userId })
 function readLocal() { try { return cleanLocale(localStorage.getItem(LOCALE_STORAGE_KEY)) } catch { return null } }
 function writeLocal(locale) { try { localStorage.setItem(LOCALE_STORAGE_KEY, locale) } catch { /* 저장할 수 없으면 이번 화면에서만 유지 */ } }
+const signedOutLocale = () => readLocal() ?? DEFAULT_LOCALE
 
-export const localeState = reactive({ locale: readLocal() ?? DEFAULT_LOCALE, status: 'idle', message: '' })
-
+export const localeState = reactive({ locale: DEFAULT_LOCALE, status: 'idle', message: '' })
+// 계정이 바뀌면 앞 계정의 언어를 바로 버린다. 브라우저에는 로그아웃 상태에서 고른 언어만 둔다(IMP-047, DEC-104)
 watch(() => session.userId, async (id) => {
-  if (!id) { Object.assign(localeState, { locale: readLocal() ?? DEFAULT_LOCALE, status: 'idle', message: '' }); return }
+  const copy = cleanLocale(readTabCopy(TAB_KEY))
+  Object.assign(localeState, { locale: copy ?? signedOutLocale(), status: 'idle', message: '' })
+  if (!copy) writeTabCopy(TAB_KEY, null)
+  if (!id) return
   try {
     const saved = await account.load()
     if (session.userId !== id) return
-    if (saved) { localeState.locale = saved; writeLocal(saved) }
-  } catch { /* 불러오지 못하면 이 브라우저 값을 그대로 쓴다 */ }
-}, { immediate: true })
+    writeTabCopy(TAB_KEY, saved)
+    localeState.locale = saved ?? signedOutLocale()
+  } catch { /* 불러오지 못하면 지금 언어를 그대로 쓴다 */ }
+}, { immediate: true, flush: 'sync' })
 
-/** 저장이 끝난 뒤에만 바꾼다. 실패하면 이전 언어를 유지한다. */
+/** 저장이 끝난 뒤에만 바꾼다. 실패하면 이전 언어를 유지한다. 그 사이 계정이 바뀌면 아무것도 바꾸거나 알리지 않는다. */
 export async function chooseLocale(locale) {
   const clean = cleanLocale(locale)
   if (!clean || localeState.status === 'saving') return false
-  if (!session.userId) {
+  const id = session.userId
+  if (!id) {
     writeLocal(clean)
     Object.assign(localeState, { locale: clean, status: 'saved', message: '이 브라우저에 저장했어요.' })
     return true
@@ -34,11 +42,12 @@ export async function chooseLocale(locale) {
   localeState.status = 'saving'
   try {
     const saved = await account.save(clean)
-    writeLocal(saved)
+    if (session.userId !== id) return false
+    writeTabCopy(TAB_KEY, saved)
     Object.assign(localeState, { locale: saved, status: 'saved', message: '계정에 저장했어요.' })
     return true
   } catch (error) {
-    Object.assign(localeState, { status: 'failed', message: localeErrorText(error) })
+    if (session.userId === id) Object.assign(localeState, { status: 'failed', message: localeErrorText(error) })
     return false
   }
 }
