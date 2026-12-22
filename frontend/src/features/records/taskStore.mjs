@@ -113,6 +113,8 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
     const task = previous?.task ?? await synced.create(fields(values), { offline: !(subtasks ?? []).length })
     if (task.offline) return { task }
     const result = await syncChecklist({ request: scoped(expected), taskId: task.id, baseline: previous?.baseline ?? [], draft: subtasks ?? [], me: owner() })
+    // 새 할 일 창에는 비교 화면이 없다. 충돌(개수 상한 등)이면 서버가 준 이유를 보인다
+    if (result.error?.kind === 'conflict') result.error.kind = 'invalid'
     await finishChecklist(task, expected, result, PARTIAL)
     return { task }
   }

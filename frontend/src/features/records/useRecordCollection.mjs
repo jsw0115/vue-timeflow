@@ -59,7 +59,8 @@ export function useRecordCollection(client, { owner = () => session.userId, toLo
         try {
           rows = await guarded(() => client.list())
         } catch (error) {
-          if (error.kind === 'stale') throw error
+          if (expected !== loads) return
+          // shortcut: 100건 넘는 목록은 첫 읽기 중의 삭제로 빠진 한 행이 다음 읽기까지 안 보일 수 있다. 문제가 되면 커서 페이지로 바꾼다
           touched = new Map([...before, ...touched])
         }
         if (expected !== loads) return
@@ -93,8 +94,8 @@ export function useRecordCollection(client, { owner = () => session.userId, toLo
     load,
     async create(body, options) {
       const row = toLocal(await guarded(() => client.create(body, options)).catch((error) => {
-        // 새 기록에는 비교할 최신 값이 없다. 충돌로 두면 비교 화면도 문구도 나오지 않는다
-        if (error.kind === 'conflict') error.kind = 'server'
+        // 새 기록에는 비교할 최신 값이 없다. 충돌로 두면 비교 화면도 문구도 나오지 않으므로 서버가 준 이유를 보인다
+        if (error.kind === 'conflict') error.kind = 'invalid'
         throw error
       }))
       // 멱등 키로 다시 보낸 생성은 이미 목록에 있는 기록을 돌려줄 수 있다

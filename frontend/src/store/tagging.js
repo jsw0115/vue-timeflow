@@ -75,9 +75,12 @@ watch(() => session.userId, dropSynced, { flush: 'sync' })
 // 로그인 중에 로컬 WBS를 계정으로 옮기면 저장소의 사본도 바로 뺀다
 watch(wbsStore.local, () => { if (session.userId && aside.length) posts.value = [...posts.value] }, { deep: true, flush: 'sync' })
 
+// 따로 둔 로컬 WBS의 번호도 세어야 로그아웃해 되돌릴 때 겹치지 않는다
+const nextPostId = () => [...posts.value, ...aside].reduce((max, post) => Math.max(max, Number(post.id) || 0), 0) + 1
+
 export function addPost({ kind, title, body, author = ME, link = '/', at = localDate() }) {
   const post = {
-    id: posts.value.reduce((max, post) => Math.max(max, Number(post.id) || 0), 0) + 1,
+    id: nextPostId(),
     kind,
     title: String(title ?? '').trim(),
     body: String(body ?? '').trim(),
@@ -139,7 +142,7 @@ export function mentionCandidates(keyword) {
 export function syncPostCollection(source, items, kind, link) {
   const prefix = source + ':'
   const existing = new Map(posts.value.map(post => [post.sourceKey, post]))
-  let nextId = posts.value.reduce((max, post) => Math.max(max, Number(post.id) || 0), 0) + 1
+  let nextId = nextPostId()
   const synchronized = items.map(item => {
     const sourceKey = prefix + item.id, found = existing.get(sourceKey)
     const payload = { kind, title: item.title ?? item.body?.split('\n')[0]?.slice(0, 60) ?? '', body: [item.body ?? item.desc ?? item.description ?? '', item.handover ?? '', ...(item.subtasks ?? []).map(entry => entry.title), ...(item.tags ?? []).map(tag => '#' + String(tag).replace(/^#/, ''))].filter(Boolean).join('\n'), author: item.author ?? item.name ?? ME, link: typeof link === 'function' ? link(item) : link }

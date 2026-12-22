@@ -196,3 +196,16 @@ test('로그인 중에 계정으로 옮긴 로컬 WBS는 저장소의 색인에�
   await logout(app)
   assert.equal(find(app, 'wbs:mine'), undefined)
 })
+test('로그인 중에 쓴 회고의 색인 번호가 따로 둔 로컬 WBS와 겹치지 않는다', async () => {
+  const app = await openApp()
+  const close = visitWbs(app)
+  await settle()
+  close()
+  await login(app)
+  // 로그인하면 번호를 작은 값부터 다시 쓴다. 따로 둔 WBS의 번호 범위를 지나도록 넉넉히 넣는다
+  app.plannerReviews.value.push(...Array.from({ length: 60 }, (_, i) => ({ id: `회고-${i}`, title: `회고 ${i}`, body: '' })))
+  await settle()
+  await logout(app)
+  const ids = app.posts.value.map((post) => post.id)
+  assert.equal(new Set(ids).size, ids.length)
+})

@@ -136,14 +136,45 @@ test('목록이 내 저장보다 새 version을 담고 있으면 목록 값을 �
   assert.equal(t.store.state.items.find((item) => item.id === 'a').title, '그 뒤 남의 제목')
   t.stop()
 })
-test('새 기록 추가가 409로 거절되면 비교하라고 하지 않고 실패로 알린다', async () => {
+test('새 기록 추가가 409로 거절되면 비교하라고 하지 않고 서버가 준 이유를 알린다', async () => {
   const t = await collection(ROWS)
   t.server.postFails = 409
   const saving = createSaveState()
   await saving.run(() => t.store.create({ title: '새 기록' }))
   assert.equal(saving.state.status, 'failed')
-  assert.equal(saving.state.message, '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+  assert.equal(saving.state.message, '저장하지 못했어요. 실패')
   t.stop()
+})
+test('새 할 일은 만들었는데 체크리스트가 409면 만든 사실과 이유를 알리고 이어서 저장할 수 있다', async () => {
+  const store = createTaskStore({ local: ref([]), owner: () => 'u1', request: async (url, { method = 'GET', body } = {}) => {
+    if (method === 'GET') return []
+    if (url.includes('checklist')) throw Object.assign(new Error('체크리스트는 100개까지예요.'), { status: 409 })
+    return { ...JSON.parse(body), id: 'k', version: 1, status: 'TODO' }
+  } })
+  await settle()
+  const saving = createSaveState()
+  const { error } = await saving.run(() => store.createWithChecklist({ title: '새 할 일', body: '', date: '', category: '업무', priority: '보통' }, [{ id: 'd1', title: '항목', done: false }]))
+  assert.equal(saving.state.status, 'failed')
+  assert.ok(saving.state.message.includes('체크리스트는 100개까지예요.'))
+  assert.ok(saving.state.message.startsWith(error.partialMessage) && error.partialMessage)
+  assert.equal(error.progress.task.id, 'k')
+  store.stop?.()
+})
+test('밀려난 목록 읽기의 실패가 새 목록 읽기에 옛 값을 섞지 않는다', async () => {
+  // 읽기마다 손으로 끝낸다: A의 둘째 읽기가 실패할 때 B는 둘째 읽기 중이다
+  const calls = [], scope = effectScope(true)
+  const client = { list: () => new Promise((resolve, reject) => calls.push({ resolve, reject })), update: async (record, body) => ({ ...record, ...body, version: record.version + 1 }), remove: async () => null }
+  const store = scope.run(() => useRecordCollection(client, { owner: () => 'u1' }))
+  const a = { id: 'a', title: '하나', version: 1 }, b = { id: 'b', title: '둘', version: 1 }
+  calls[0].resolve([a, b]); await settle()
+  const first = store.load(); await settle()
+  await store.update(a, { title: '내 제목' }); calls[1].resolve([a, b]); await settle()
+  const second = store.load(); await settle()
+  await store.remove(store.state.items.find((item) => item.id === 'a')); calls[3].resolve([b]); await settle()
+  calls[2].reject(failure(500)); await settle()
+  calls[4].resolve([b]); await Promise.all([first, second])
+  assert.deepEqual(store.state.items.map((item) => item.title), ['둘'])
+  scope.stop()
 })
 
 /* ---------- (3) 최신 값을 못 읽은 충돌 ---------- */
