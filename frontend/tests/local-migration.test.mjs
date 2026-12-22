@@ -180,7 +180,7 @@ test('이전 중에 계정이 바뀌면 남은 기록을 옮기지 않고 로컬
   tasks.stop(); migration.stop()
 })
 
-/* ---------- 계정에 이미 있는 기록은 옮기지 않고 남긴다(IMP-045, DEC-98) ---------- */
+/* ---------- 계정에 이미 있는 기록은 옮기지 않고 남긴다(IMP-045, DEC-99) ---------- */
 function overlapSetup({ rows = [{ id: '2026-12-20', body: '로컬 20' }, { id: '2026-12-21', body: '로컬 21' }], mine = ['2026-12-20'] } = {}) {
   const owner = ref(ME), local = ref(rows), account = reactive({ ids: mine, loading: false }), kept = memoryStorage()
   const entry = {
