@@ -93,8 +93,9 @@ function onToggleFeature(f) {
     </template>
 
     <!-- 규칙은 켜짐 여부만 이 브라우저(localStorage)에 남고, 이 값으로 메일·알림을 보내거나 기록을 만드는 코드는 없다(PR-32 12단계 확인) -->
-    <p v-if="tab === 'rules'" class="sample-label">{{ tr('자동화 규칙은 켜고 끈 상태만 이 브라우저에 남아요. 아직 이 설정으로 실제 메일·알림을 보내거나 기록을 만들지는 않아요.') }}</p>
-    <template v-for="(items, domain) in groups" v-else :key="domain">
+    <template v-if="tab === 'rules'">
+    <p class="sample-label">{{ tr('자동화 규칙은 켜고 끈 상태만 이 브라우저에 남아요. 아직 이 설정으로 실제 메일·알림을 보내거나 기록을 만들지는 않아요.') }}</p>
+    <template v-for="(items, domain) in groups" :key="domain">
       <div class="section-label">{{ tr(domain) }}</div>
       <div class="trow" v-for="a in items" :key="a.id">
         <span style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0">
@@ -120,6 +121,7 @@ function onToggleFeature(f) {
       </div>
     </template>
 
-    <p v-if="tab === 'rules'" class="form-note" style="margin-top: 16px">{{ tr('더 세밀한 발송 채널·시간대는 알림 설정에서 조절할 수 있어요.') }}</p>
+    <p class="form-note" style="margin-top: 16px">{{ tr('더 세밀한 발송 채널·시간대는 알림 설정에서 조절할 수 있어요.') }}</p>
+    </template>
   </section>
 </template>
