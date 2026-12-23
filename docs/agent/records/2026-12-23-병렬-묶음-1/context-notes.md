@@ -7,7 +7,7 @@
   - `TbModal` 이전: 남은 11곳이 모두 옮겨져 `Modal.vue`를 지웠다. 글쓰기의 종류 선택은 도구줄이 없어 본문으로 옮겼다. 요청의 "넷째 묶음 1·2"는 DESIGN.md에 이미 2026-12-22 "넷째 묶음"이 있어 "마지막 묶음"으로 적었다.
 - 사용자 결정: DEC-121(개발 DB의 토큰 원문 11행 삭제), DEC-122(로그인 제한 잠금 결함은 backlog, 다음에). 설계 12와 통합표 7-4절에 적었다.
 - 개발 DB 변경(승인): `timeflow_chat_dev`의 `PORTFOLIO_LINK` 11행에서 `publicToken`만 `JSON_REMOVE`로 지웠다. 뒤에 18행 중 토큰 있는 행 0, JSON 유효 18. 운영 DB는 접속하지 않았다.
-- 남겨 둔 것: 시험용 DB `timeflow_imp053_20261223`(계정 `timeflow_chat`에 권한 부여), 개발 DB의 시험 계정(`ui-*`·`ovl-*`·`lpw-*`·`team-*` @example.test).
+- 남겨 둔 것: 시험용 DB `timeflow_imp053_20261223`(계정 `timeflow_chat`에 권한 부여), 개발 DB의 시험 계정(`ui-*`·`ovl-*`·`lpw-*`·`team-*`·`bak-*` @example.test)와 시험용 최고 관리자 계정.
 - 오탐/예외와 근거·승인 상태: 없음.
 - 다음 작업·미확인: IMP-057(먼저), IMP-058, IMP-056 (4)(5), IMP-051 (5)(6 일부), IMP-054. 화면낭독기·200% 확대·다크·고대비·Safari·실기기·영어 화면 브라우저 확인·운영 DB는 하지 않았다.
 - 마지막 실행 명령·종료 코드·증거 경로: `verification.md`
