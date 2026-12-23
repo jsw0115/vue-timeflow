@@ -23,6 +23,8 @@ public class ChatEventHub implements MessageListener {
     /** 한 계정이 함께 열 수 있는 창 수(DEC-109). */
     private static final int MAX_WINDOWS=5;
     private final Set<Connection> connections=ConcurrentHashMap.newKeySet();
+    /** 닫힌 창을 정리하는 중인 계정. */
+    private final Set<String> cleaning=ConcurrentHashMap.newKeySet();
     private final ChatRepository repo;
     private final ChatIdentity identity;
     private final ObjectMapper mapper;
@@ -51,12 +53,16 @@ public class ChatEventHub implements MessageListener {
      * 브라우저가 닫은 창은 서버가 보내 봐야 드러난다. 한도에 닿았을 때만 그 계정의 창에 하트비트를 보내 닫힌 것을 지운다.
      * 닫힌 소켓도 첫 전송은 받아 주고 상대의 거절이 돌아온 뒤에야 실패하므로 잠깐 뒤 한 번 더 보낸다.
      * 전송이 막혀도 다른 사람의 연결을 붙잡지 않도록 잠금 밖에서 부른다.
+     * 계정마다 하나만 정리하고 겹친 요청은 바로 429다. 모두 기다리면 한 사람이 요청 스레드를 다 묶을 수 있다.
      */
     private void dropClosedWindows(String user) {
-        for(int attempt=0;attempt<2&&windows(user)>=MAX_WINDOWS;attempt++) {
-            if(attempt>0) try { Thread.sleep(200); } catch(InterruptedException stopping) { Thread.currentThread().interrupt();return; }
-            for(var connection:connections) if(connection.userId.equals(user)) send(connection,"heartbeat",Instant.now().toString());
-        }
+        if(windows(user)<MAX_WINDOWS||!cleaning.add(user)) return;
+        try {
+            for(int attempt=0;attempt<2&&windows(user)>=MAX_WINDOWS;attempt++) {
+                if(attempt>0) try { Thread.sleep(200); } catch(InterruptedException stopping) { Thread.currentThread().interrupt();return; }
+                for(var connection:connections) if(connection.userId.equals(user)) send(connection,"heartbeat",Instant.now().toString());
+            }
+        } finally { cleaning.remove(user); }
     }
     @Override public void onMessage(Message message,byte[] pattern) {
         try {

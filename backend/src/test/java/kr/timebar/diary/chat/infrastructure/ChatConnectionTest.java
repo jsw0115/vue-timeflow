@@ -208,6 +208,10 @@ class ChatConnectionTest {
             long before = System.nanoTime();
             open(other, 1);
             assertTrue(Duration.ofNanos(System.nanoTime() - before).toSeconds() < 3, "막힌 전송(8초)을 함께 기다리면 안 된다");
+            // 같은 사람이 더 보낸 요청은 정리를 함께 기다리지 않는다. 기다리면 한 사람이 요청 스레드를 모두 묶을 수 있다
+            before = System.nanoTime();
+            for (int i = 0; i < 5; i++) assertEquals(429, new Stream(me).status);
+            assertTrue(Duration.ofNanos(System.nanoTime() - before).toSeconds() < 3);
             for (var stream : stalled) stream.close();
             sending.get(30, TimeUnit.SECONDS);
             assertEquals(200, sixth.get(30, TimeUnit.SECONDS));
