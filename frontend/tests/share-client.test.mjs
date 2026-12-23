@@ -41,6 +41,27 @@ test('그룹 삭제는 version을, 초대·차단은 계정 ID를 보낸다', as
   ])
 })
 
+test('팀 결과물 요청 7개의 메서드·경로·본문(PR-26 ③). 수정·삭제·승인은 누른 행의 version을 보낸다', async () => {
+  const { client, calls } = recorder()
+  const row = { id: 'r/1', version: 3 }
+  await client.teamResults('g 1')
+  await client.createTeamResult('g1', { title: '새 결과', kind: '문서' })
+  await client.updateTeamResult('g1', row, { title: '고침', kind: '문서' })
+  await client.deleteTeamResult('g1', row)
+  await client.approveTeamResult('g1', row)
+  await client.revokeTeamResult('g1', row)
+  await client.copyTeamResult('g1', row)
+  assert.deepEqual(calls, [
+    ['GET', '/api/share/groups/g%201/team-results', undefined],
+    ['POST', '/api/share/groups/g1/team-results', { title: '새 결과', kind: '문서' }],
+    ['PUT', '/api/share/groups/g1/team-results/r%2F1', { title: '고침', kind: '문서', version: 3 }],
+    ['DELETE', '/api/share/groups/g1/team-results/r%2F1?version=3', undefined],
+    ['PUT', '/api/share/groups/g1/team-results/r%2F1/approval', { version: 3 }],
+    ['DELETE', '/api/share/groups/g1/team-results/r%2F1/approval', undefined],
+    ['POST', '/api/share/groups/g1/team-results/r%2F1/copy', undefined],
+  ])
+})
+
 test('친구 행은 수락한 친구, 내가 받은 요청, 내가 보낸 요청으로 나뉜다', () => {
   const rows = [
     { id: 'f1', senderId: 'me', recipientId: 'a', status: 'ACCEPTED', friendName: 'A' },

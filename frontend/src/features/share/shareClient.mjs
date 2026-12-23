@@ -1,4 +1,4 @@
-// 친구·차단·공유 그룹·그룹 캘린더 API를 부르고, 화면이 쓰는 공유 범위 이름과 목록 나누기를 한곳에 둔다(PR-10 2단계, UF-110~UF-113).
+// 친구·차단·공유 그룹·그룹 캘린더·팀 결과물 API를 부르고,화면이 쓰는 공유 범위 이름과 목록 나누기를 한곳에 둔다(PR-10 2단계, UF-110~UF-113).
 
 /** 공유 범위. 서버 값(none·busy·title·detail)과 화면 이름을 잇는다. 범위 밖 내용은 서버가 보내지 않는다(UF-112). */
 export const SHARE_LEVELS = [
@@ -43,7 +43,16 @@ export function createShareClient({ request }) {
   const q = encodeURIComponent
   const send = (path, method, body) => request(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   const group = (id) => `/api/share/groups/${q(id)}`
+  const teamResult = (id, row) => `${group(id)}/team-results/${q(row.id)}`
   return {
+    // 팀 결과물(PR-26 ③)
+    teamResults: (id) => request(`${group(id)}/team-results`),
+    createTeamResult: (id, body) => send(`${group(id)}/team-results`, 'POST', body),
+    updateTeamResult: (id, row, body) => send(teamResult(id, row), 'PUT', { ...body, version: row.version }),
+    deleteTeamResult: (id, row) => send(`${teamResult(id, row)}?version=${q(row.version)}`, 'DELETE'),
+    approveTeamResult: (id, row) => send(`${teamResult(id, row)}/approval`, 'PUT', { version: row.version }),
+    revokeTeamResult: (id, row) => send(`${teamResult(id, row)}/approval`, 'DELETE'),
+    copyTeamResult: (id, row) => send(`${teamResult(id, row)}/copy`, 'POST'),
     findPerson: (email) => request(`/api/share/people?email=${q(email.trim())}`),
     friends: () => request('/api/share/friends'),
     inviteFriend: (userId) => send('/api/share/friends/invite', 'POST', { userId }),
