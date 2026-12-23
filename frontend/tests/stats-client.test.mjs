@@ -30,6 +30,16 @@ test('UT-200 실제 시간 수치의 원본 합계가 수치와 같고, 기간·
   for (const key of ['planned', 'focus']) assert.equal(sourceTotal(sourceRows(week, key), key), week[key + 'Minutes'])
 })
 
+test('하루 경계로 나뉜 기록은 여러 행이어도 한 건으로 세고, 반복 일정은 회차마다 센다', () => {
+  const row = (kind, recordId, date, id = `${recordId}@${date}`) => ({ kind, id, recordId, title: 'x', date, minutes: 30, category: '업무' })
+  const split = { ...week, sources: { ...week.sources,
+    actual: [row('recording', 'a', '2026-11-18'), row('recording', 'a', '2026-11-19'), row('planner', 'a', '2026-11-18'), row('planner', 'a', '2026-11-19')],
+    focus: [row('focus', 'f', '2026-11-18'), row('focus', 'f', '2026-11-19')],
+    planned: [row('schedule', 's', '2026-11-18', 's:2026-11-18'), row('schedule', 's', '2026-11-19', 's:2026-11-19'), row('planner', 'p', '2026-11-18', 'p')] } }
+  assert.deepEqual(['actual', 'focus', 'planned', 'tasks'].map((key) => figureSummary(split, key).count), [2, 1, 3, 1])
+  assert.equal(sourceRows(split, 'actual').length, 4, '원본 목록에는 날짜별 행을 모두 보인다')
+})
+
 test('할 일 수치는 완료한 할 일만 원본으로 센다', () => {
   assert.equal(sourceTotal(sourceRows(week, 'tasks'), 'tasks'), week.completedTasks)
   assert.equal(figureSummary(week, 'tasks').text, '1개')

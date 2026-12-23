@@ -61,7 +61,8 @@ export function figureSummary(stats, key, t = korean) {
     label: t(figure.label),
     value,
     text: rows.length ? (figure.unit === 'count' ? t('{n}개', { n: value }) : formatMinutes(value, t)) : t(EMPTY_TEXT),
-    count: rows.length,
+    // 하루 경계를 넘긴 기록은 날짜마다 한 행이라 기록으로 센다. 반복 일정은 회차(id)가 한 건이다
+    count: new Set(rows.map((row) => `${row.kind}:${row.kind === 'schedule' ? row.id : row.recordId}`)).size,
     empty: rows.length === 0,
     period: periodText(stats),
     zone: zoneText(stats, t),
