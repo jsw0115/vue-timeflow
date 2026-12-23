@@ -85,6 +85,12 @@ test('tokens.css의 색·간격·모서리 값이 DESIGN.md 앞머리·CSS 매�
   assert.deepEqual(tokenErrors(expected, codeTokens(tokensCss)), [])
 })
 
+test('공유 이미지는 토큰을 읽지 못할 때 지금 라이트 값을 쓴다(IMP-064 (5))', () => {
+  const fallback = Object.fromEntries([...read('frontend/src/views/share/SharePreviewView.vue').matchAll(/getPropertyValue\('(--[\w-]+)'\)\.trim\(\) \|\| '(#\w+)'/g)].map(([, name, value]) => [name, value]))
+  const light = codeTokens(tokensCss)
+  assert.deepEqual(tokenErrors({ '--color-accent': light['--c-ink'], '--color-on-accent': light['--c-on-ink'] }, fallback), [])
+})
+
 test('토큰은 tokens.css 한 곳에서만 정의한다', () => {
   for (const file of ['frontend/src/styles.css', 'frontend/src/interaction.css', 'frontend/src/typography.css', 'frontend/src/design-system/components.css']) {
     assert.doesNotMatch(read(file), /--(?:color|space|radius|shadow|type|font|c|sp|r|t|dur|z|hit|control|row|tabbar|rail|sidebar|topbar|content)-[\w-]+\s*:/, file)

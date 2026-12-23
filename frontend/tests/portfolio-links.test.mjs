@@ -279,7 +279,7 @@ test('묶음 상자와 적용 단추: 단추는 라벨 밖이고 고르기 전�
   const { vm } = await mountedPanel(t, teamItems, bundlesOf(['ok']))
   assert.equal(vm.bundleId, '')
   const panel = read('../src/components/PortfolioLinkPanel.vue')
-  assert.match(panel, /<label>\{\{ tr\('묶음에서 고르기'\) \}\}\s*<select v-model="bundleId">[\s\S]*?<\/select>\s*<\/label>\s*<button type="button" class="button-secondary" :disabled="!pickedBundle" @click="applyBundle">\{\{ tr\('적용'\) \}\}<\/button>/)
+  assert.match(panel, /<label class="input-field">\{\{ tr\('묶음에서 고르기'\) \}\}\s*<select v-model="bundleId">[\s\S]*?<\/select>\s*<\/label>\s*<button type="button" class="button-secondary" :disabled="!pickedBundle" @click="applyBundle">\{\{ tr\('적용'\) \}\}<\/button>/)
   assert.doesNotMatch(panel, /@blur/)
   // 낭독 영역은 늘 두고 글만 바꾼다
   assert.match(panel, /<p v-if="bundles\.length"[^>]*role="status"[^>]*>\{\{ bundleNotice \}\}<\/p>/)

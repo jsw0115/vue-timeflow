@@ -168,3 +168,20 @@ test('IMP-046 (6) 공용 거르기 칩과 "사용법" 단추: 터치 기기에�
   assert.match(touch, /:root \.help-btn \{ min-height: var\(--hit-min\); \}/)
   assert.doesNotMatch(css.match(/\.help-btn\{[^}]*\}/)[0], /min-height/)
 })
+
+// DESIGN.md 입력 규칙(1px --c-line-strong·--r-6·44px·16px 이상). .input-field가 앞의 셋을 주므로 화면 CSS가 덮지 않아야 한다
+test('IMP-064 (4) 채팅 검색과 공개 링크의 입력은 공용 .input-field 모양이고 글자는 16px이다', () => {
+  const chat = sfc('features/chat/views/ChatWorkspace.vue'), chatCss = read('features/chat/styles/chat.css'), link = sfc('components/PortfolioLinkPanel.vue')
+  for (const model of ['query', 'messageQuery']) assert.match(chat, new RegExp(`<label[^>]*class="[^"]*\\binput-field\\b[^"]*"[^>]*><span class="chat-sr">[^\\n]*?</span><input v-model="${model}"`), model)
+  for (const name of ['chat-search', 'chat-message-search']) {
+    for (const [, body] of chatCss.matchAll(new RegExp(`\\.${name} input\\s*\\{([^}]*)\\}`, 'g'))) assert.doesNotMatch(body, /border|background|padding|font-size/, name)
+  }
+  assert.match(rule(chatCss, '.chat-workspace :is(.chat-search, .chat-message-search) input'), /font-size: var\(--t-body-size\)/)
+  // 초점 링은 전역과 같은 2px·간격 2px이다
+  assert.match(chatCss, /:focus-visible \{ outline: 2px solid var\(--color-accent\); outline-offset: 2px; \}/)
+  assert.match(link, /<label class="input-field">\{\{ tr\('묶음에서 고르기'\) \}\}\s*<select v-model="bundleId">/)
+  assert.match(link, /class="input-field portfolio-days">\{\{ tr\('열어 둘 기간'\) \}\}<select/)
+  assert.match(link, /class="input-field portfolio-days">\{\{ tr\('비밀번호\(선택\)'\) \}\}<input/)
+  assert.match(link, /<span class="input-field"><input :value="created\.href"/)
+  assert.match(rule(link, '.portfolio-links .input-field :is(input, select)'), /font-size: var\(--t-body-size\)/)
+})

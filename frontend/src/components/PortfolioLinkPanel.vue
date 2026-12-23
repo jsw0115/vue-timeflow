@@ -87,7 +87,7 @@ async function copy(text) {
     <fieldset class="portfolio-pick">
       <legend>{{ tr('공개할 항목') }}</legend>
       <div v-if="bundles.length" class="portfolio-from-bundle">
-        <label>{{ tr('묶음에서 고르기') }}
+        <label class="input-field">{{ tr('묶음에서 고르기') }}
           <select v-model="bundleId">
             <option value="">{{ tr('선택 안 함') }}</option>
             <option v-for="b in bundles" :key="b.id" :value="b.id">{{ b.title }}</option>
@@ -103,15 +103,15 @@ async function copy(text) {
     <fieldset class="portfolio-scope">
       <legend>{{ tr('공개 범위') }}</legend>
       <label v-for="s in SCOPES" :key="s.id" class="portfolio-check"><input v-model="scope" type="radio" name="portfolio-scope" :value="s.id" /><span><b>{{ tr(s.label) }}</b><small>{{ tr(s.desc) }}</small></span></label>
-      <label v-if="scope === 'link'" class="portfolio-days">{{ tr('열어 둘 기간') }}<select v-model.number="days"><option v-for="d in LINK_DAYS" :key="d" :value="d">{{ d === 1 ? tr('1일') : tr('{n}일', { n: d }) }}</option></select></label>
-      <label v-if="scope === 'link'" class="portfolio-days">{{ tr('비밀번호(선택)') }}<input v-model="password" type="password" autocomplete="new-password" :maxlength="PASSWORD_MAX" :aria-invalid="passwordOk ? undefined : 'true'" aria-describedby="portfolio-password-help" /></label>
+      <label v-if="scope === 'link'" class="input-field portfolio-days">{{ tr('열어 둘 기간') }}<select v-model.number="days"><option v-for="d in LINK_DAYS" :key="d" :value="d">{{ d === 1 ? tr('1일') : tr('{n}일', { n: d }) }}</option></select></label>
+      <label v-if="scope === 'link'" class="input-field portfolio-days">{{ tr('비밀번호(선택)') }}<input v-model="password" type="password" autocomplete="new-password" :maxlength="PASSWORD_MAX" :aria-invalid="passwordOk ? undefined : 'true'" aria-describedby="portfolio-password-help" /></label>
       <p v-if="scope === 'link'" id="portfolio-password-help" class="input-field-help" :data-state="passwordOk ? undefined : 'error'">{{ tr('넣으면 받는 사람이 이 비밀번호를 알아야 볼 수 있어요. {min}~{max}자이고, 열 번 틀리면 링크가 잠겨요. 비밀번호는 링크와 다른 길로 알려 주세요.', { min: PASSWORD_MIN, max: PASSWORD_MAX }) }}</p>
     </fieldset>
     <button type="button" class="button-secondary" :disabled="!canCreate" :aria-busy="busy ? 'true' : undefined" @click="create">{{ busy ? tr('만드는 중') : tr('링크 만들기') }}</button>
 
     <div v-if="created" class="portfolio-created" role="status">
       <p><b>{{ tr('{scope} 링크를 만들었어요.', { scope: tr(scopeLabel(created.scope)) }) }}</b><template v-if="created.scope === 'link'"> {{ tr('이 주소는 지금만 보여요. 복사해 두세요.') }}</template></p>
-      <input :value="created.href" readonly :aria-label="tr('공개 링크 주소')" @focus="$event.target.select()" />
+      <span class="input-field"><input :value="created.href" readonly :aria-label="tr('공개 링크 주소')" @focus="$event.target.select()" /></span>
       <button type="button" class="button-text" @click="copy(created.href)">{{ tr('주소 복사') }}</button>
       <span v-if="copied" class="input-field-help">{{ copied }}</span>
     </div>
@@ -142,10 +142,11 @@ async function copy(text) {
 .portfolio-from-bundle { display: flex; align-items: flex-end; gap: var(--space-sm); }
 .portfolio-from-bundle label { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); min-width: 0; margin: 0; }
 .portfolio-from-bundle button { flex: none; }
-.portfolio-from-bundle select { width: 100%; min-width: 0; min-height: var(--input-height); padding: 0 var(--space-sm); text-overflow: ellipsis; }
+.portfolio-from-bundle select { text-overflow: ellipsis; }
+/* 입력 글자는 16px(DESIGN.md 입력 규칙). .input-field의 --type-body-size는 15px이다 */
+.portfolio-links .input-field :is(input, select) { font-size: var(--t-body-size); }
 .portfolio-days { display: inline-grid; gap: var(--space-xs); margin: 0; }
 .portfolio-created { display: grid; gap: var(--space-sm); padding: var(--space-md); border: 1px solid var(--color-hairline); border-radius: var(--radius-md); }
-.portfolio-created input { min-width: 0; }
 .portfolio-created .button-text { justify-self: start; }
 .portfolio-link-list { display: grid; gap: var(--space-sm); margin: 0; padding: 0; list-style: none; }
 .portfolio-link-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-sm) 0; border-bottom: 1px solid var(--color-hairline); }

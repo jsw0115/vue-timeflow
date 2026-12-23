@@ -33,7 +33,7 @@ function draw() {
   if (!ctx) return
 
   const styles = getComputedStyle(document.documentElement)
-  const accent = styles.getPropertyValue('--color-accent').trim() || '#2f5d46'
+  const accent = styles.getPropertyValue('--color-accent').trim() || '#18191A'
   const onAccent = styles.getPropertyValue('--color-on-accent').trim() || '#ffffff'
 
   ctx.fillStyle = accent

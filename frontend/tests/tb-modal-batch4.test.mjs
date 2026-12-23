@@ -329,7 +329,7 @@ test('묶음 창: 저장 중에도 닫을 수 있고, 닫은 뒤 실패한 입�
   reopen(failed.value[0])
   assert.notEqual(JSON.stringify(editor.value.draft), editor.value.pristine)
   const tag = tagOf(block(BUNDLE, 'editor'))
-  assert.ok(tag.includes(' :locked="busy"') && tag.includes(' :dirty="!busy && snapshot() !== editor.pristine"') && tag.includes(' @close="close"'), tag)
+  assert.ok(tag.includes(' :locked="busy"') && tag.includes(' :dirty="dirty()"') && tag.includes(' @close="leave"'), tag)
   assert.doesNotMatch(read(BUNDLE), /\.app-dialog/)
   assert.match(footerOf(block(BUNDLE, 'editor')), /:loading="busy"[^>]*@click="save"/)
 })

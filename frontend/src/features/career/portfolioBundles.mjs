@@ -112,6 +112,8 @@ export function createBundleEditor({ store, items, ready, owner }) {
     saved.value = ''
     editor.value = entry
   }
+  /** 창의 입력을 버리기로 골랐을 때. 버린 입력의 실패 안내도 함께 지운다. */
+  function discard() { if (editor.value) dismiss(editor.value); close() }
   function dismiss(entry) { kept.value = kept.value.filter((other) => other !== entry) }
   function dismissDelete(id) { delete deleteErrors.value[id] }
   const bodyOf = (draft) => ({ title: draft.title.trim(), purpose: draft.purpose, itemIds: [...draft.itemIds] })
@@ -158,5 +160,5 @@ export function createBundleEditor({ store, items, ready, owner }) {
       if (text) deleteErrors.value[bundle.id] = text
     }
   }
-  return { editor, failed, deleteErrors, saved, busy, canSave, open, close, reopen, dismiss, dismissDelete, save, keepMine, remove }
+  return { editor, failed, deleteErrors, saved, busy, canSave, open, close, discard, reopen, dismiss, dismissDelete, save, keepMine, remove }
 }

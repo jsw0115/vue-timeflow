@@ -27,7 +27,7 @@ function retry() {
 }
 const titles = (ids) => ids.map((id) => props.items.find((item) => item.id === id)?.title ?? tr('지운 항목')).join('\n')
 
-const { editor, failed, deleteErrors, saved, busy, canSave, open, close, reopen, dismiss, dismissDelete, save, keepMine, remove: removeBundle } = bundleEditor
+const { editor, failed, deleteErrors, saved, busy, canSave, open, close, discard, reopen, dismiss, dismissDelete, save, keepMine, remove: removeBundle } = bundleEditor
 // 상태는 패널 밖에 남고 창만 닫는다. 저장에 실패한 입력은 failed에 남는다
 onBeforeUnmount(close)
 const chosen = computed(() => (editor.value ? bundleItems(editor.value.draft, props.items) : []))
@@ -46,7 +46,9 @@ const compareRows = computed(() => {
     { label: '담은 항목', mine: titles(mine.itemIds), latest: titles(latest.itemIds) },
   ]
 })
-const snapshot = () => JSON.stringify(editor.value.draft)
+const dirty = () => !busy.value && JSON.stringify(editor.value.draft) !== editor.value.pristine
+// 작성 중이면 TbModal이 '버리기'를 고른 뒤에만 닫기를 알린다
+const leave = () => (dirty() ? discard() : close())
 const orderList = ref(null)
 async function move(index, delta) {
   const draft = editor.value.draft
@@ -129,7 +131,7 @@ async function remove(bundle, event) {
     </ul>
     <p v-else-if="bundleStore.state.loaded" class="empty-state">{{ tr('아직 묶음이 없어요. 자주 함께 보여 주는 항목을 묶어 두면 링크를 만들거나 내보낼 때 한 번에 고를 수 있어요.') }}</p>
 
-    <TbModal v-if="editor" :title="editor.base ? tr('묶음 수정') : tr('묶음 만들기')" :locked="busy" :dirty="!busy && snapshot() !== editor.pristine" @close="close">
+    <TbModal v-if="editor" :title="editor.base ? tr('묶음 수정') : tr('묶음 만들기')" :locked="busy" :dirty="dirty()" @close="leave">
       <label class="input-field">{{ tr('이름') }}<input v-model="editor.draft.title" maxlength="200" /></label>
       <label class="input-field">{{ tr('목적 메모(나만 보여요)') }}<input v-model="editor.draft.purpose" maxlength="200" /></label>
       <fieldset class="bundle-pick">
