@@ -29,6 +29,13 @@ test('계획 블록: 시간이 있고 취소하지 않은 블록(끝낸 것 포�
   assert.deepEqual(timedBlocks(items), [{ id: 1, title: '보고서', date: '2026-11-25', startTime: '11:00', endTime: '12:00' }, { id: 2, title: '끝낸 일', date: '2026-11-25', startTime: '13:00', endTime: '14:00' }])
   assert.equal(hhmm('bad'), '')
   assert.equal(defaultFrom(new Date(2026, 10, 25, 11, 37)), '11:35')
+  // 하루 시작이 4시면 01:37은 24일의 끝이다. 서버도 그렇게 읽으므로 25일 화면에서는 하루의 처음부터다
+  const dawn = new Date(2026, 10, 25, 1, 37), at = (date, startHour) => defaultFrom(dawn, { date, today: '2026-11-24', startHour })
+  assert.equal(at('2026-11-25', 4), '04:00')
+  assert.equal(at('2026-11-24', 4), '01:35')
+  assert.equal(defaultFrom(dawn, { date: '2026-11-25', today: '2026-11-25', startHour: 0 }), '01:35')
+  assert.equal(defaultFrom(new Date(2026, 10, 25, 11, 37), { date: '2026-11-26', today: '2026-11-25', startHour: 4 }), '11:35')
+  assert.match(read('src/components/RescheduleDialog.vue'), /defaultFrom\(new Date\(\), \{ date: props\.date, today: dayBoundary\.today\(\), startHour: dayBoundary\.state\.startHour \}\)/)
 })
 
 test('고른 항목만 제안 때 version으로 보내고, 되돌리기는 옮긴 뒤 version과 원래 시각을 보낸다. 일정은 보내지 않는다', () => {

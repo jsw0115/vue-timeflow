@@ -32,6 +32,13 @@ public class UserRoleStore {
         return stored.isEmpty() ? EnumSet.noneOf(AccountRole.class) : EnumSet.copyOf(stored);
     }
 
+    /** accounts 가운데 target이 아닌 활성 최고 관리자가 있는지. 탈퇴를 신청한 사람은 곧 닫히므로 세지 않는다(탈퇴 설계 4절). */
+    public boolean hasOtherSuperAdmin(UserEntity target, Collection<UserEntity> accounts) {
+        var stored = storedByUser();
+        return accounts.stream().anyMatch(user -> !user.getId().equals(target.getId()) && user.isActive() && user.getWithdrawalRequestedUtc() == null
+            && effective(user, stored.getOrDefault(user.getId(), Set.of())).contains(AccountRole.SUPER_ADMIN));
+    }
+
     /** 모든 계정의 저장된 역할(사용자 목록용). 역할 행이 없는 계정은 빠진다. */
     public Map<String, Set<AccountRole>> storedByUser() {
         var result = new HashMap<String, Set<AccountRole>>();

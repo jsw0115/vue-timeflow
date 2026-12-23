@@ -5,6 +5,7 @@ package kr.timebar.diary.planner;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureInput;
+import kr.timebar.diary.records.DayPolicy;
 import kr.timebar.diary.records.ScheduleService;
 import kr.timebar.diary.task.TaskEntity;
 import kr.timebar.diary.task.TaskRepository;
@@ -13,7 +14,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.function.ToIntFunction;
 
 @Service
 @Transactional
@@ -24,10 +27,21 @@ public class Rescheduler {
     private final PlannerItemRepository blocks;
     private final TaskRepository tasks;
     private final ScheduleService schedules;
-    public Rescheduler(PlannerItemRepository blocks, TaskRepository tasks, ScheduleService schedules) { this.blocks = blocks; this.tasks = tasks; this.schedules = schedules; }
+    private final DayPolicy days;
+    public Rescheduler(PlannerItemRepository blocks, TaskRepository tasks, ScheduleService schedules, DayPolicy days) { this.blocks = blocks; this.tasks = tasks; this.schedules = schedules; this.days = days; }
 
     private static int minutes(LocalTime time) { return time.getHour() * 60 + time.getMinute(); }
-    private static String clock(int minutes) { return String.format("%02d:%02d", minutes / 60, minutes % 60); }
+    /** 다음 날 새벽(1440분 이상)도 시계 시각으로 적는다. */
+    private static String clock(int minutes) { return String.format("%02d:%02d", minutes % DAY / 60, minutes % 60); }
+    /**
+     * date 0시부터의 분. 하루는 [date의 하루 시작 시각, 다음 날 같은 시각)이라 다음 날 그 시각 전의 것까지 센다(IMP-060 (1)).
+     * 그 밖의 날짜는 -1이다. date의 하루 시작 시각 전 것은 전날 몫이며 from보다 앞이라 옮기지 않는다.
+     */
+    private static int offset(LocalDate date, int dayStart, LocalDate on, LocalTime at) {
+        if (date.equals(on)) return minutes(at);
+        return date.plusDays(1).equals(on) && minutes(at) < dayStart ? DAY + minutes(at) : -1;
+    }
+    private static int at(LocalDate date, Object on, Object time) { return (int) ChronoUnit.DAYS.between(date, LocalDate.parse(on.toString())) * DAY + minutes(LocalTime.parse(time.toString())); }
     private static LocalTime time(Object value, String field) {
         String text = Objects.toString(value, "");
         if (!text.matches("\\d{2}:\\d{2}")) FeatureInput.fail(field + "는 HH:mm 시각이에요.");
@@ -36,14 +50,12 @@ public class Rescheduler {
     private static boolean open(PlannerItem.ItemStatus status) { return status != PlannerItem.ItemStatus.DONE && status != PlannerItem.ItemStatus.CANCELLED; }
     private static boolean open(TaskStatus status) { return status != TaskStatus.DONE && status != TaskStatus.CANCELED; }
 
-    /** 그날 고정 구간(분). 여러 날에 걸친 일정은 그날 안으로 자른다. */
-    private List<int[]> fixed(String user, LocalDate date, List<Map<String, Object>> titles) {
+    /** 그날 고정 구간(분). 여러 날에 걸친 일정은 그날의 하루 안으로 자른다. */
+    private List<int[]> fixed(String user, LocalDate date, int dayStart, List<Map<String, Object>> titles) {
         var result = new ArrayList<int[]>();
-        for (var row : schedules.occurrences(user, date.toString(), date.toString())) {
-            LocalDate startDate = LocalDate.parse(row.get("startDate").toString()), endDate = LocalDate.parse(row.get("endDate").toString());
-            if (date.isBefore(startDate) || date.isAfter(endDate)) continue;
-            int start = startDate.isBefore(date) ? 0 : minutes(LocalTime.parse(row.get("startTime").toString()));
-            int end = endDate.isAfter(date) ? DAY : minutes(LocalTime.parse(row.get("endTime").toString()));
+        for (var row : schedules.occurrences(user, date.toString(), (dayStart == 0 ? date : date.plusDays(1)).toString())) {
+            int start = Math.max(dayStart, at(date, row.get("startDate"), row.get("startTime")));
+            int end = Math.min(DAY + dayStart, at(date, row.get("endDate"), row.get("endTime")));
             if (end <= start) continue;
             result.add(new int[]{start, end});
             titles.add(Map.of("title", Objects.toString(row.get("title"), ""), "startTime", clock(start), "endTime", end == DAY ? "24:00" : clock(end)));
@@ -54,7 +66,7 @@ public class Rescheduler {
     /**
      * 제안을 만든다. from 이후 시작하는 열린 계획 블록은 시작 순서대로 (원래 시작+밀린 분)과 앞 블록 끝 중 늦은 때에 놓고,
      * 고정 구간(일정과 from 전에 시작한 블록)과 겹치면 그 구간이 끝난 뒤로 민다. 마감 시각 있는 열린 할 일은 마감을 밀린 분만큼 늦춘다.
-     * 자정을 넘으면 옮기지 않고 unplaced로 돌려준다. 아무것도 바꾸지 않는다.
+     * 날짜는 사용자 하루 시작 시각을 따른다. 옮긴 것은 자기 날짜에 남으므로, 자정이나 하루의 끝을 넘으면 옮기지 않고 unplaced로 돌려준다. 아무것도 바꾸지 않는다.
      */
     @Transactional(readOnly = true)
     public Map<String, Object> preview(String user, Map<String, Object> body) {
@@ -66,32 +78,37 @@ public class Rescheduler {
             FeatureInput.fail("밀린 시간은 " + MIN_DELAY + "~" + MAX_DELAY + "분이에요."); return null;
         }
         int delay = ((Number) body.get("delayMinutes")).intValue();
+        int dayStart = days.startHour(user) * 60;
+        if (from < dayStart) from += DAY; // 하루 시작 전의 시각은 그 하루의 끝(달력상 다음 날)이다
+        int since = from;
         var fixedTitles = new ArrayList<Map<String, Object>>();
-        var obstacles = fixed(user, date, fixedTitles);
+        var obstacles = fixed(user, date, dayStart, fixedTitles);
+        ToIntFunction<PlannerItemEntity> begin = b -> offset(date, dayStart, b.getDate(), b.getStartTime());
         var dayBlocks = blocks.findByUserIdOrderByStartTimeAsc(user).stream()
-                .filter(b -> date.equals(b.getDate()) && b.getStartTime() != null && b.getEndTime() != null && open(b.getStatus())).toList();
-        for (var b : dayBlocks) if (minutes(b.getStartTime()) < from) obstacles.add(new int[]{minutes(b.getStartTime()), minutes(b.getEndTime())});
+                .filter(b -> b.getStartTime() != null && b.getEndTime() != null && open(b.getStatus()) && begin.applyAsInt(b) >= 0).toList();
+        for (var b : dayBlocks) if (begin.applyAsInt(b) < since) obstacles.add(new int[]{begin.applyAsInt(b), begin.applyAsInt(b) + minutes(b.getEndTime()) - minutes(b.getStartTime())});
         var moves = new ArrayList<Map<String, Object>>(); var unplaced = new ArrayList<Map<String, Object>>();
         int cursor = 0;
-        for (var b : dayBlocks.stream().filter(b -> minutes(b.getStartTime()) >= from).sorted(Comparator.comparing(PlannerItemEntity::getStartTime)).toList()) {
-            int start = minutes(b.getStartTime()), length = minutes(b.getEndTime()) - start;
+        for (var b : dayBlocks.stream().filter(b -> begin.applyAsInt(b) >= since).sorted(Comparator.comparingInt(begin)).toList()) {
+            int start = begin.applyAsInt(b), length = minutes(b.getEndTime()) - minutes(b.getStartTime());
             int next = Math.max(start + delay, cursor);
             for (boolean moved = true; moved; ) {
                 moved = false;
                 for (int[] o : obstacles) if (next < o[1] && next + length > o[0]) { next = o[1]; moved = true; }
             }
-            if (next + length > DAY - 1) { unplaced.add(Map.of("kind", "block", "id", String.valueOf(b.getId()), "title", b.getTitle(), "reason", "day-end")); continue; }
+            if (next + length > (start < DAY ? DAY - 1 : DAY + dayStart)) { unplaced.add(Map.of("kind", "block", "id", String.valueOf(b.getId()), "title", b.getTitle(), "reason", "day-end")); continue; }
             cursor = next + length;
             moves.add(move("block", String.valueOf(b.getId()), b.getPublicVersion(), b.getTitle(), Map.of("startTime", clock(start), "endTime", clock(start + length)), Map.of("startTime", clock(next), "endTime", clock(next + length))));
         }
-        for (var t : tasks.findByUserIdAndDeletedAtIsNullOrderByDueAscCreatedAtAsc(user).stream().filter(t -> date.equals(t.getDue()) && t.getDueTime() != null && open(t.getStatus()) && minutes(t.getDueTime()) >= from)
-                .sorted(Comparator.comparing(TaskEntity::getDueTime)).toList()) {
-            int due = minutes(t.getDueTime()) + delay;
-            if (due > DAY - 1) { unplaced.add(Map.of("kind", "task", "id", t.getId(), "title", t.getTitle(), "reason", "day-end")); continue; }
+        ToIntFunction<TaskEntity> deadline = t -> offset(date, dayStart, t.getDue(), t.getDueTime());
+        for (var t : tasks.findByUserIdAndDeletedAtIsNullOrderByDueAscCreatedAtAsc(user).stream().filter(t -> t.getDueTime() != null && open(t.getStatus()) && deadline.applyAsInt(t) >= since)
+                .sorted(Comparator.comparingInt(deadline)).toList()) {
+            int due = deadline.applyAsInt(t) + delay;
+            if (due > (deadline.applyAsInt(t) < DAY ? DAY - 1 : DAY + dayStart - 1)) { unplaced.add(Map.of("kind", "task", "id", t.getId(), "title", t.getTitle(), "reason", "day-end")); continue; }
             moves.add(move("task", t.getId(), t.getPublicVersion(), t.getTitle(), Map.of("dueTime", clock(minutes(t.getDueTime()))), Map.of("dueTime", clock(due))));
         }
         var result = new LinkedHashMap<String, Object>();
-        result.put("date", date.toString()); result.put("from", clock(from)); result.put("delayMinutes", delay);
+        result.put("date", date.toString()); result.put("from", clock(since)); result.put("delayMinutes", delay);
         result.put("fixed", fixedTitles); result.put("moves", moves); result.put("unplaced", unplaced);
         return result;
     }

@@ -145,7 +145,7 @@ test('실제 기록을 아직 못 읽었으면(loading) 타임라인은 "없어�
 test('오늘 화면: 기록을 못 읽으면 명시한 제목·본문의 오류 상태와 다시 시도, 시작은 셸 공용 알림 영역에 알린다', () => {
   const v = read('views/home/HomeView.vue')
   const stateView = v.match(/<TbStateView [^>]*\/>/)?.[0] ?? ''
-  assert.match(stateView, /v-if="recordsFailed" state="error" :title="tr\('실제 기록을 불러오지 못했어요'\)" :body="tr\('연결을 확인한 뒤 다시 시도해 주세요'\)" :action="\{ label: tr\('다시 시도'\), onClick: refreshRecords \}"/)
+  assert.match(stateView, /v-if="noticeTitle" ref="planError" state="error" :title="noticeTitle" :body="retrying \? tr\('불러오는 중'\) : tr\('연결을 확인한 뒤 다시 시도해 주세요'\)" :action="\{ label: tr\('다시 시도'\), onClick: retryNotice \}"/)
   // 이 화면은 쓰던 내용을 보관하지 않으므로 TbStateView 기본 본문("…그대로 있어요")을 쓰지 않는다
   assert.doesNotMatch(v, /그대로 있어요/)
   assert.match(v, /const recordsUnknown = computed\(\(\) => !!session\.userId && !recordLoaded\.value\)/)
@@ -209,6 +209,6 @@ test('오늘 화면: 시연 일정이 보이면 띠·오늘 한눈에·오늘의
   assert.match(v, /const demoEvents = computed\(\(\) => \[\.\.\.dayEvents\.value, \.\.\.todayEvents\.value\]\.filter\(\(e\) => e\.origin === 'demo'\)\)/)
   assert.match(v, /<TbBanner v-if="!session\.userId" tone="local">\{\{ localNotice \}\}<\/TbBanner>/)
   assert.match(v, /const localNotice = computed\(\(\) => \[tr\('이 브라우저에만 저장돼요\. 로그인하면 계정에 저장해 다른 기기에서도 볼 수 있어요\.'\), demoEvents\.value\.length \? tr\('예시 표시가 붙은 일정은 직접 만든 일정이 아니에요\.'\) : ''\]\.filter\(Boolean\)\.join\(' '\)\)/)
-  assert.match(v, /<dt>\{\{ tr\('오늘 일정'\) \}\}<\/dt><dd class="num">\{\{ todayEvents\.length \}\}<small v-if="todayDemoCount"> · \{\{ tr\('예시 \{n\}', \{ n: todayDemoCount \}\) \}\}<\/small><\/dd>/)
+  assert.match(v, /<dt>\{\{ tr\('오늘 일정'\) \}\}<\/dt><dd class="num"><small v-if="eventsUnknown">\{\{ eventsUnknown \}\}<\/small><template v-else>\{\{ todayEvents\.length \}\}<small v-if="todayDemoCount"> · \{\{ tr\('예시 \{n\}', \{ n: todayDemoCount \}\) \}\}<\/small><\/template><\/dd>/)
   assert.match(v, /<b>\{\{ event\.title \}\}<span v-if="event\.origin === 'demo'" class="tag">\{\{ tr\('예시'\) \}\}<\/span><\/b>/)
 })

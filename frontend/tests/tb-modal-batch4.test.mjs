@@ -66,8 +66,8 @@ function extract(file, name, state) {
   return new Function(...names, `${fn(file, name)}\nreturn ${name}`)(...names.map((n) => state[n]))
 }
 
-test('호출 수: TbModal 63곳, 남은 Modal 0곳', () => {
-  assert.equal(uses('TbModal').length, 63)
+test('호출 수: TbModal 64곳, 남은 Modal 0곳', () => {
+  assert.equal(uses('TbModal').length, 64)
   assert.equal(uses('Modal').length, 0)
 })
 
@@ -313,7 +313,7 @@ test('관리자 창의 목록 새로 불러오기: 창을 닫고 다시 읽은 �
 test('묶음 창: 저장 중에도 닫을 수 있고, 닫은 뒤 실패한 입력은 다시 열어도 작성 중이다', async () => {
   const wait = (() => { let no; const promise = new Promise((_, reject) => { no = reject }); return { promise, no } })()
   const items = [{ id: 'i1', title: '항목' }]
-  const { editor, open, close, save, reopen } = createBundleEditor({
+  const { editor, failed, open, close, save, reopen } = createBundleEditor({
     store: { isPending: () => false, update: () => wait.promise, create: () => wait.promise }, items: () => items, ready: () => true, owner: () => 'u',
   })
   const bundle = { id: 'b', title: '묶음', purpose: '', itemIds: ['i1'] }
@@ -326,7 +326,7 @@ test('묶음 창: 저장 중에도 닫을 수 있고, 닫은 뒤 실패한 입�
   assert.equal(editor.value, null)
   wait.no(Object.assign(new Error('x'), { kind: 'network' }))
   await saving
-  reopen()
+  reopen(failed.value[0])
   assert.notEqual(JSON.stringify(editor.value.draft), editor.value.pristine)
   const tag = tagOf(block(BUNDLE, 'editor'))
   assert.ok(tag.includes(' :locked="busy"') && tag.includes(' :dirty="!busy && snapshot() !== editor.pristine"') && tag.includes(' @close="close"'), tag)

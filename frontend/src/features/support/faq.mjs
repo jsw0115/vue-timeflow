@@ -21,8 +21,8 @@ export const FAQ = [
   {
     id: 'delete-account',
     question: '계정을 삭제하면 어떻게 되나요?',
-    answer: '아직 직접 삭제할 수 없어요. 프로필 화면의 계정 삭제는 시연용이라 요청을 보내지 않아요. 탈퇴한 뒤 자료를 어떻게 처리하는지는 아직 안내할 수 있는 내용이 없어요. 궁금한 점은 1:1 문의로 남겨 주세요.',
-    source: 'frontend/src/views/settings/SettingsProfileView.vue(시연 화면, 삭제 요청 안 보냄), AuthController.java(/api/auth는 signup·login·logout·refresh·me뿐), docs/design/12-decisions-and-open-issues.md DEC-46·DEC-60(결정만, 구현 전)',
+    answer: '환경설정의 보안 · 계정에서 탈퇴를 신청할 수 있어요. 신청해도 바로 닫히지 않고, 닫히는 날까지 그대로 쓰면서 취소할 수 있어요. 계정이 닫히면 로그인할 수 없고 같은 이메일로 다시 가입할 수 없어요. 저장된 자료를 지우는 시점은 확인 중이에요. 궁금한 점은 1:1 문의로 남겨 주세요.',
+    source: 'frontend/src/components/account/WithdrawalSection.vue, WithdrawalService.java(/api/user/withdrawal, 유예 30일, 자료는 지우지 않음), docs/superpowers/specs/2026-12-23-account-withdrawal-design.md 4·7절(자료 파기는 DEC-46·DEC-60 구현 전)',
   },
   {
     id: 'reply',

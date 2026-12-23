@@ -111,7 +111,7 @@ test('ListFilterBar(14개 화면 공용): valueOf(g)와 같은 옵션만 aria-pr
 const C_GROUPS = [
   { name: 'SidePanel 알림 거르기', file: 'components/SidePanel.vue', start: /<div class="filter">/, end: '</div>', values: ['전체', '안 읽음'], setup: (v) => ({ NOTIF_FILTERS: ['전체', '안 읽음'], notifFilter: v }) },
   { name: 'DiarySummaryView 기간', file: 'views/diary/DiarySummaryView.vue', start: /<div class="filter"[ >]/, end: '</div>', groupName: '기간', values: ['week', 'month', 'custom'], setup: (v) => ({ PRESETS: ['week', 'month', 'custom'].map((id) => ({ id, label: id })), preset: v, applyPreset() {} }) },
-  { name: 'WorkReportView 기간', file: 'views/work/WorkReportView.vue', start: /<div class="toolbar">\s*<b>/, end: '</div>', values: ['일간', '주간', '월간'], setup: (v) => ({ active: { caption: 'c' }, PERIODS: ['일간', '주간', '월간'].map((key) => ({ key })), view: v }) },
+  { name: 'WorkReportView 기간', file: 'components/workreport/PeriodPicker.vue', start: /<div class="filter"[ >]/, end: '</div>', groupName: '기간', values: ['this-week', 'this-month', 'custom'], setup: (v) => ({ PERIODS: ['this-week', 'this-month', 'custom'].map((id) => ({ id, label: id })), period: { state: { id: v }, pick() {} } }) },
   { name: 'ProjectCanvasView 라벨(여러 개)', file: 'views/planner/ProjectCanvasView.vue', start: /<div class="filter"[^>]*>\s*<button v-for="l in LABELS"/, end: '</div>', multi: true, groupName: '라벨', values: ['버그', '디자인', '문서'], setup: (v) => ({ LABELS: ['버그', '디자인', '문서'], draft: { labels: v }, toggleDraftLabel() {} }) },
 ]
 for (const { name, file, start, end, values, setup, multi, groupName } of C_GROUPS) {

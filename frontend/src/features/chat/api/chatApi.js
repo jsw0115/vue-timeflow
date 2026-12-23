@@ -1,8 +1,10 @@
-import { authorizedFetch, session } from '../../auth/session'
+import { authorizedFetch, session, withTimeout } from '../../auth/session'
 import { demoChatApi } from './demoChatApi'
 
-async function request(path, method = 'GET', body) {
-  const response = await authorizedFetch(`/api/chat${path}`, { method, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
+// 실시간 연결(SSE)은 chatStore가 authorizedFetch로 직접 열어 시간 제한이 없다
+const request = (path, method = 'GET', body) => withTimeout((signal) => call(path, method, body, signal), method)
+async function call(path, method, body, signal) {
+  const response = await authorizedFetch(`/api/chat${path}`, { method, signal, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
   if (response.status === 204) return null
   const payload = await response.json().catch(() => ({}))
   if (!response.ok || !payload.success) {

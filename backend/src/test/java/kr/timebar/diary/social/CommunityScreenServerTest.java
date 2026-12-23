@@ -4,22 +4,45 @@ package kr.timebar.diary.social;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.common.ApiExceptionHandler;
+import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureTestConfig;
 import kr.timebar.diary.feature.FeatureType;
+import kr.timebar.diary.records.DayPolicy;
+import kr.timebar.diary.security.AuthUserPrincipal;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringJUnitConfig(FeatureTestConfig.class)
 class CommunityScreenServerTest {
     @Autowired SocialService social;
     @Autowired UserRepository users;
+    @Autowired ChallengeService challenges;
+    @Autowired FeatureStore store;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired DayPolicy days;
+    @Autowired ApplicationEventPublisher events;
     String owner, applicant, outsider;
 
     @BeforeEach void setup() { owner = account("방장"); applicant = account("신청자"); outsider = account("외부인"); }
@@ -52,6 +75,38 @@ class CommunityScreenServerTest {
         assertEquals(ErrorCode.FORBIDDEN, assertThrows(ApiException.class, () -> social.posts(outsider, c, FeatureType.POST)).errorCode());
         social.join(outsider, FeatureType.COMMUNITY, c, Map.of());
         assertEquals(1, social.posts(outsider, c, FeatureType.POST).size());
+    }
+
+    @AfterEach void clear() { SecurityContextHolder.clearContext(); }
+
+    /** 좋아요·댓글 수는 돌려줄 쪽의 글만 센다(IMP-058). 전체 수와 응답 모양은 그대로다. */
+    @Test void countsAreReadOnlyForThePostsOnThePage() throws Exception {
+        String c = community("public", "open");
+        social.join(applicant, FeatureType.COMMUNITY, c, Map.of());
+        for (int i = 0; i < 5; i++) {
+            String post = social.createPost(owner, c, FeatureType.POST, Map.of("body", "글 " + i)).get("id").toString();
+            social.comment(applicant, c, post, Map.of("body", "댓글"));
+            social.like(applicant, c, post, true);
+        }
+        var order = store.all(c, FeatureType.POST).stream().map(row -> row.get("id").toString()).toList();
+        var sql = mock(JdbcTemplate.class, delegatesTo(jdbc));
+        var records = mock(FeatureStore.class, delegatesTo(store));
+        var service = new SocialService(records, sql, users, events, days);
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(applicant, "a@example.test", "USER"), null, List.of()));
+        var mvc = MockMvcBuilders.standaloneSetup(new CommunityController(service, challenges)).setControllerAdvice(new ApiExceptionHandler()).build();
+
+        var page = mvc.perform(get("/api/communities/" + c + "/posts?page=1&size=2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(5)).andExpect(jsonPath("$.data.page").value(1)).andExpect(jsonPath("$.data.size").value(2))
+                .andExpect(jsonPath("$.data.items.length()").value(2));
+        for (int i = 0; i < 2; i++) page.andExpect(jsonPath("$.data.items[" + i + "].id").value(order.get(2 + i))).andExpect(jsonPath("$.data.items[" + i + "].likes").value(1))
+                .andExpect(jsonPath("$.data.items[" + i + "].liked").value(true)).andExpect(jsonPath("$.data.items[" + i + "].comments").value(1));
+
+        var asked = mockingDetails(sql).getInvocations().stream().map(call -> Arrays.deepToString(call.getArguments())).toList();
+        for (int i = 0; i < 5; i++) {
+            String post = order.get(i);
+            assertEquals(i == 2 || i == 3, asked.stream().anyMatch(arguments -> arguments.contains(post)), i + "번째 글");
+        }
+        verify(records, times(1)).all(c, FeatureType.COMMENT);
     }
 
     /** 비공개 커뮤니티는 비회원 목록에 없고, ID로 불러도 없는 ID와 같은 404다(UT-196). */

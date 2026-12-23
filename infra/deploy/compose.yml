@@ -47,6 +47,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
       APP_CORS_ALLOWED_ORIGINS: ${APP_ORIGIN:-http://localhost:8088}
       MAIL_HEALTH_ENABLED: "false"
+      HOLIDAYS_REFRESH: ${HOLIDAYS_REFRESH:-true}
     depends_on:
       db:
         condition: service_healthy

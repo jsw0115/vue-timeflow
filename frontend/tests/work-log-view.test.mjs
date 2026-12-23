@@ -1,0 +1,481 @@
+// 업무일지 화면(/work/log, 설계 5-1·11-1·11-2): 로그아웃 요청 없음, 계정·날짜가 바뀐 뒤의 늦은 응답, 409에서 입력 유지, 비밀번호 줄 확인, 이전 내용 되돌리기, 휴가 저장, 기능별 MD 칸을 검사한다.
+import test, { after, before } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { effectScope, ref } from 'vue'
+import { createLogEditor, dayMark, toDraft, toLog } from '../src/components/worklog/logEditor.mjs'
+import { render, startSsr, stopSsr } from './helpers/ssr.mjs'
+
+before(startSsr)
+after(stopSsr)
+
+const TODAY = '2026-12-17'
+const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((resolve) => setImmediate(resolve)) }
+const fail = (status, message = '실패') => Object.assign(new Error(message), { status })
+const item = (over = {}) => ({ id: 'i1', projectId: 'p1', projectName: 'A프로젝트', sub: '예약', title: '목록 화면 구현', details: ['검색 조건 반영'], status: 'done', excluded: false, ...over })
+const record = (over = {}) => ({ id: over.date ?? TODAY, date: TODAY, version: 1, createdAt: 't', updatedAt: 't', items: [item()], shares: [], ...over })
+
+/** 업무일지 서버처럼 날짜마다 한 건, version이 다르면 409다. hold(이름)는 그 응답을 붙잡는다. */
+function setup({ logs = [], leaves = [], holidays = [], history = [], user = 'me', answer = true, today = TODAY, first, dismiss = () => {}, lost } = {}) {
+  const db = new Map(logs.map((log) => [log.date, log])), calls = [], asked = [], leaveBodies = [], gates = {}, fails = {}
+  const step = async (name, ...args) => { calls.push([name, ...args]); await gates[name]; if (fails[name]) throw fails[name] }
+  const client = {
+    async days(from, to) {
+      const seen = [...db.values()].filter((log) => log.date >= from && log.date <= to).map((log) => structuredClone(log))
+      await step('days', from, to)
+      return { logs: seen, leaves: [...leaves], holidays, holidayYears: [2026, 2027] }
+    },
+    async saveLog(date, body) {
+      const { version, ...sent } = JSON.parse(JSON.stringify(body))
+      await step('saveLog', date, { ...sent, ...(version == null ? {} : { version }) })
+      const old = db.get(date)
+      if (old && old.version !== version) throw fail(409)
+      const row = { ...sent, id: date, version: (old?.version ?? 0) + 1, createdAt: 't', updatedAt: 't' }
+      db.set(date, row)
+      return structuredClone(row)
+    },
+    async removeLog(date, version) { await step('removeLog', date, version); if (db.get(date)?.version !== version) throw fail(409); db.delete(date) },
+    async history(date) { await step('history', date); return structuredClone(history) },
+    async clearHistory(date) { await step('clearHistory', date) },
+  }
+  const owner = ref(user), projects = ref([{ id: 'p1', title: 'A프로젝트' }, { id: 'p2', title: 'B프로젝트' }]), created = []
+  const replies = Array.isArray(answer) ? [...answer] : null
+  const scope = effectScope()
+  let ids = 0
+  const editor = scope.run(() => createLogEditor({
+    client, owner: () => owner.value, today: () => today, first: () => first, settled: async () => {}, projects: () => projects.value, newId: () => 'n' + ++ids, dismiss, lost,
+    confirm: async (opts) => { asked.push(opts); return replies ? replies.shift() : answer },
+    createLeave: async (fields) => { await step('createLeave'); leaveBodies.push(fields); leaves.push({ id: 'l' + leaveBodies.length, ...fields }) },
+    createProject: async (title) => { await step('createProject', title); const row = { id: 'p' + (3 + created.length), title }; created.push(row); projects.value = [...projects.value, row]; return row },
+  }))
+  return {
+    editor, db, calls, asked, leaveBodies, fails, owner, projects, created, scope,
+    sent: (name) => calls.filter(([key]) => key === name),
+    hold(name) { let open; gates[name] = new Promise((resolve) => { open = resolve }); return () => { delete gates[name]; open() } },
+  }
+}
+async function opened(options) { const t = setup(options); await settle(); return t }
+
+test('로그아웃이면 아무것도 요청하지 않고 로그인 안내를 보인다', async () => {
+  const t = await opened({ user: null })
+  assert.equal(t.editor.status, 'login')
+  assert.deepEqual(t.calls, [])
+  const html = await render('views/work/WorkLogView.vue')
+  assert.match(html, /data-state="login"/)
+  assert.match(html, /href="\/auth\/login"/)
+  assert.doesNotMatch(html, /<textarea|worklog-cell/)
+})
+
+test('주소에 날짜가 있으면 그 날을, 없거나 날짜가 아니면 오늘을 연다(업무 리포트 점검에서 온다)', async () => {
+  for (const [first, date, from] of [['2026-10-15', '2026-10-15', '2026-09-28'], ['2026-13-45', TODAY, '2026-11-30'], [['2026-10-15'], TODAY, '2026-11-30'], [undefined, TODAY, '2026-11-30']]) {
+    const t = await opened({ first })
+    assert.equal(t.editor.date, date)
+    assert.equal(t.sent('days')[0][1], from)
+  }
+  assert.match(readFileSync(new URL('../src/views/work/WorkLogView.vue', import.meta.url), 'utf8'), /first: \(\) => route\.query\.date/)
+})
+
+test('로그인하면 그 달의 달력 범위(월요일~일요일)를 읽고 오늘 기록을 연다', async () => {
+  const t = await opened({ logs: [record()] })
+  assert.deepEqual(t.calls, [['days', '2026-11-30', '2027-01-03']])
+  assert.equal(t.editor.date, TODAY)
+  assert.equal(t.editor.draft.items[0].title, '목록 화면 구현')
+  assert.equal(t.editor.dirty, false)
+  assert.deepEqual([t.editor.day.state, t.editor.day.shares], ['ok', [{ projectId: 'p1', md: 1 }]])
+})
+
+test('적던 글이 있는 채로 로그인이 끝나거나 계정이 바뀌면 사라졌다고 알린다. 적던 글이 없으면 알리지 않는다', async () => {
+  for (const next of [null, 'other']) {
+    let told = 0
+    const t = await opened({ logs: [record()], lost: () => { told++ } })
+    t.owner.value = next
+    assert.equal(told, 0, '저장한 그대로면 잃은 것이 없다')
+    t.owner.value = 'me'
+    await settle()
+    t.editor.draft.items[0].title = '적던 글'
+    t.owner.value = next
+    assert.equal(told, 1)
+    assert.deepEqual(t.editor.draft.items, [], '내용은 남기지 않는다')
+  }
+  assert.match(readFileSync(new URL('../src/views/work/WorkLogView.vue', import.meta.url), 'utf8'), /lost: \(\) => \{ sessionNotice\.lostDraft = true \}/)
+})
+
+test('계정이 바뀌면 앞 계정의 내용을 바로 비우고, 앞 계정·앞 달의 늦은 응답은 버린다', async () => {
+  const t = setup({ logs: [record()] })
+  const release = t.hold('days')
+  await settle()
+  t.owner.value = null
+  assert.equal(t.editor.status, 'login')
+  release()
+  await settle()
+  assert.deepEqual([t.editor.draft.items, t.editor.cells], [[], []])
+
+  t.owner.value = 'me'
+  await settle()
+  t.editor.draft.items[0].title = '앞 계정이 적던 글'
+  t.db.clear()
+  t.owner.value = 'other'
+  assert.deepEqual(t.editor.draft.items, [])
+  await settle()
+  assert.equal(t.editor.status, 'ready')
+  assert.equal(t.editor.dirty, false)
+
+  const late = t.hold('days')
+  void t.editor.moveMonth(1)
+  await settle()
+  void t.editor.moveMonth(1)
+  await settle()
+  late()
+  await settle()
+  assert.deepEqual([t.editor.month, t.editor.date], ['2027-02', '2027-02-01'])
+  t.scope.stop()
+})
+
+test('저장 중에 계정이 바뀌면 그 결과를 새 계정 화면에 알리거나 넣지 않는다', async () => {
+  const t = await opened({ logs: [record()] })
+  t.editor.draft.items[0].title = '고친 제목'
+  const release = t.hold('saveLog')
+  const saving = t.editor.save()
+  await settle()
+  t.db.clear()
+  t.owner.value = 'other'
+  release()
+  await saving
+  await settle()
+  assert.equal(t.editor.saving.state.status, 'idle')
+  assert.deepEqual(t.editor.draft.items, [])
+})
+
+test('저장은 읽은 version과 서버가 아는 필드만 보내고, 그 사이 더 적은 글을 지우지 않는다', async () => {
+  const t = await opened({ logs: [record()] })
+  const row = t.editor.draft.items[0]
+  Object.assign(row, { title: ' 고친 제목 ', detail: '첫 줄\n\n둘째 줄  \n', excluded: true, status: 'doing' })
+  t.editor.draft.startTime = '09:00'
+  const release = t.hold('saveLog')
+  const saving = t.editor.save()
+  await settle()
+  t.editor.draft.items[0].detail += '셋째 줄'
+  release()
+  assert.equal(await saving, 'saved')
+  const [, date, body] = t.sent('saveLog')[0]
+  assert.equal(date, TODAY)
+  assert.deepEqual(body, { date: TODAY, startTime: '09:00', endTime: '', version: 1, shares: [], items: [{ id: 'i1', projectId: 'p1', projectName: 'A프로젝트', sub: '예약', title: '고친 제목', details: ['첫 줄', '둘째 줄'], status: 'doing', excluded: true }] })
+  assert.match(t.editor.draft.items[0].detail, /셋째 줄$/)
+  assert.equal(t.editor.dirty, true)
+  assert.equal(await t.editor.save(), 'saved')
+  assert.equal(t.sent('saveLog')[1][2].version, 2)
+  assert.equal(t.editor.dirty, false)
+  assert.equal(t.editor.saving.state.status, 'saved')
+})
+
+test('프로젝트·제목이 비었거나 MD가 범위를 벗어나면 보내지 않고 칸마다 알린다', async () => {
+  const t = await opened()
+  t.editor.addItem()
+  assert.deepEqual(t.editor.errors, {}, '저장을 누르기 전에는 오류를 보이지 않는다')
+  assert.equal(await t.editor.save(), 'invalid')
+  assert.deepEqual(Object.keys(t.editor.errors), ['n1:project', 'n1:title'])
+  Object.assign(t.editor.draft.items[0], { projectId: 'p1', title: '작업', status: 'done', detail: Array(51).fill('줄').join('\n') })
+  t.editor.draft.split = true
+  t.editor.draft.shares.p1 = 1.2
+  assert.deepEqual(Object.keys(t.editor.errors), ['n1:detail', 'share:p1'])
+  assert.equal(await t.editor.save(), 'invalid')
+  assert.equal(t.sent('saveLog').length, 0)
+  Object.assign(t.editor.draft.items[0], { detail: '' })
+  for (const md of [0, 0.333, -1]) { t.editor.draft.shares.p1 = md; assert.ok(t.editor.errors['share:p1'], String(md)) }
+  t.editor.draft.shares.p1 = 0.29
+  assert.equal(await t.editor.save(), 'saved')
+  assert.deepEqual(t.sent('saveLog')[0][2].shares, [{ projectId: 'p1', md: 0.29 }])
+})
+
+test('409면 적던 값을 두고 최신 내용과 비교하며, 고른 쪽만 저장한다', async () => {
+  const conflicted = async () => {
+    const t = await opened({ logs: [record()] })
+    t.db.set(TODAY, record({ version: 2, items: [item({ title: '다른 창의 제목' })] }))
+    t.editor.draft.items[0].title = '내 제목'
+    assert.equal(await t.editor.save(), 'failed')
+    return t
+  }
+  const mine = await conflicted()
+  assert.equal(mine.editor.draft.items[0].title, '내 제목')
+  const rows = mine.editor.compareRows
+  assert.match(rows.find((row) => row.label === '작업').mine, /내 제목/)
+  assert.match(rows.find((row) => row.label === '작업').latest, /다른 창의 제목/)
+  assert.equal(await mine.editor.save(), 'busy', '고르기 전에는 보내지 않는다')
+  assert.equal(await mine.editor.keepMine(), 'saved')
+  assert.equal(mine.db.get(TODAY).items[0].title, '내 제목')
+  assert.equal(mine.sent('saveLog').at(-1)[2].version, 2)
+
+  const theirs = await conflicted()
+  theirs.editor.useLatest()
+  assert.equal(theirs.editor.draft.items[0].title, '다른 창의 제목')
+  assert.deepEqual([theirs.editor.dirty, theirs.editor.conflict, theirs.sent('saveLog').length], [false, null, 1])
+})
+
+test('409 뒤 최신 내용을 못 읽으면 덮어쓰지 않고 알리며, 지워진 기록이면 새로 만들 수 있다', async () => {
+  const t = await opened({ logs: [record()] })
+  t.db.set(TODAY, record({ version: 2 }))
+  t.editor.draft.items[0].title = '내 제목'
+  t.fails.days = fail(500)
+  assert.equal(await t.editor.save(), 'failed')
+  assert.equal(t.editor.conflict, null)
+  assert.match(t.editor.saving.state.message, /최신 내용을 불러오지 못했으니/)
+  delete t.fails.days
+  t.db.clear()
+  t.fails.saveLog = fail(409)
+  assert.equal(await t.editor.save(), 'failed')
+  assert.match(t.editor.saving.state.message, /삭제되어/)
+  delete t.fails.saveLog
+  assert.equal(await t.editor.save(), 'saved')
+  assert.equal('version' in t.sent('saveLog').at(-1)[2], false)
+  assert.equal(t.db.get(TODAY).items[0].title, '내 제목')
+})
+
+test('비밀번호로 보이는 줄은 저장 전에 그 줄과 이력에 남는 사실을 보이고, 취소하면 보내지 않는다', async () => {
+  const t = await opened({ answer: [false, true], logs: [record()] })
+  t.editor.draft.items[0].detail = '검색 조건 반영\n비밀번호: abc123!'
+  assert.equal(await t.editor.save(), 'cancelled')
+  assert.equal(t.sent('saveLog').length, 0)
+  assert.match(t.asked[0].description, /비밀번호: abc123!/)
+  assert.match(t.asked[0].description, /이전 내용/)
+  assert.match(t.editor.draft.items[0].detail, /abc123!/)
+  assert.equal(await t.editor.save(), 'saved')
+  assert.equal(t.sent('saveLog').length, 1)
+})
+
+test('비밀번호 줄 확인이 열린 채 계정이 바뀌면 그 창을 닫고 보내지 않는다. 다른 화면의 확인은 닫지 않는다', async () => {
+  let close, dismissed = 0
+  const t = await opened({ logs: [record()], answer: new Promise((resolve) => { close = resolve }), dismiss: () => { dismissed++; close(false) } })
+  t.editor.draft.items[0].detail = '비밀번호: abc123!'
+  const saving = t.editor.save()
+  await settle()
+  t.owner.value = 'other'
+  assert.equal(dismissed, 1)
+  assert.equal(await saving, 'cancelled')
+  assert.equal(t.sent('saveLog').length, 0)
+  t.owner.value = null
+  assert.equal(dismissed, 1)
+})
+
+test('고친 것이 있으면 날짜를 옮기거나 떠나기 전에 묻고, 없으면 묻지 않는다', async () => {
+  const t = await opened({ logs: [record()], answer: [false, true] })
+  assert.equal(await t.editor.mayLeave(), true)
+  assert.equal(t.asked.length, 0)
+  t.editor.draft.items[0].title = '고친 제목'
+  await t.editor.go('2026-12-16')
+  assert.deepEqual([t.editor.date, t.editor.draft.items[0].title], [TODAY, '고친 제목'])
+  await t.editor.go('2026-12-16')
+  assert.deepEqual([t.editor.date, t.editor.draft.items.length, t.sent('days').length], ['2026-12-16', 0, 1])
+  assert.match(t.asked[0].title, /버릴까요/)
+})
+
+test('저장 중에 날짜를 옮기면 저장이 끝난 뒤 옮기고 버릴지 묻지 않는다', async () => {
+  const t = await opened({ logs: [record()] })
+  t.editor.draft.items[0].title = '고친 제목'
+  const release = t.hold('saveLog')
+  void t.editor.save()
+  await settle()
+  const moving = t.editor.go('2026-12-16')
+  await settle()
+  assert.equal(t.editor.date, TODAY)
+  release()
+  await moving
+  assert.deepEqual([t.editor.date, t.asked.length, t.db.get(TODAY).items[0].title], ['2026-12-16', 0, '고친 제목'])
+})
+
+test('이전 내용: 보고 되돌리면 지금 version으로 새로 저장하고, 비밀번호 확인을 똑같이 거친다', async () => {
+  const history = [{ savedAt: '2026-12-17T09:00:00Z', log: { date: TODAY, version: 1, items: [item({ title: '예전 제목', details: ['비번 abc123!'] })], shares: [{ projectId: 'p1', md: 0.5 }] } }]
+  const t = await opened({ logs: [record({ version: 4 })], history, answer: [false, true] })
+  await t.editor.openHistory()
+  assert.equal(t.editor.history.rows.length, 1)
+  assert.equal(await t.editor.restore(t.editor.history.rows[0].log), 'cancelled')
+  assert.equal(t.sent('saveLog').length, 0)
+  assert.equal(t.editor.draft.items[0].title, '목록 화면 구현', '취소하면 보던 내용으로 돌아온다')
+  assert.equal(await t.editor.restore(t.editor.history.rows[0].log), 'saved')
+  const body = t.sent('saveLog')[0][2]
+  assert.deepEqual([body.version, body.items[0].title, body.shares], [4, '예전 제목', [{ projectId: 'p1', md: 0.5 }]])
+  assert.equal(t.editor.history, null)
+  assert.equal(t.editor.draft.items[0].title, '예전 제목')
+})
+
+test('이전 내용: 적던 글이 있으면 되돌리기 전에 묻고, 이력 지우기는 확인한 뒤 그 날 것만 지운다', async () => {
+  const history = [{ savedAt: 't', log: { date: TODAY, items: [], shares: [] } }]
+  const t = await opened({ logs: [record()], history, answer: [false, false, true] })
+  await t.editor.openHistory()
+  t.editor.draft.items[0].title = '적던 글'
+  assert.equal(await t.editor.restore(t.editor.history.rows[0].log), 'cancelled')
+  assert.equal(t.editor.draft.items[0].title, '적던 글')
+  await t.editor.clearHistory()
+  assert.equal(t.sent('clearHistory').length, 0)
+  await t.editor.clearHistory()
+  assert.deepEqual(t.sent('clearHistory'), [['clearHistory', TODAY]])
+  assert.deepEqual(t.editor.history.rows, [])
+  assert.equal(t.asked[2].tone, 'destructive')
+})
+
+test('이전 내용을 못 읽으면 빈 목록이 아니라 오류로 알리고, 날짜를 옮긴 뒤의 늦은 이력은 버린다', async () => {
+  const t = await opened({ logs: [record()], history: [{ savedAt: 't', log: {} }] })
+  t.fails.history = fail(500)
+  await t.editor.openHistory()
+  assert.equal(t.editor.history.status, 'error')
+  delete t.fails.history
+  const release = t.hold('history')
+  const reading = t.editor.openHistory()
+  await settle()
+  await t.editor.go('2026-12-16')
+  release()
+  await reading
+  assert.equal(t.editor.history, null)
+})
+
+test('업무일지 삭제는 이력도 지워진다고 알리고, 확인하면 version과 함께 지운다', async () => {
+  const t = await opened({ logs: [record({ version: 3 })], answer: [false, true] })
+  await t.editor.remove()
+  assert.equal(t.sent('removeLog').length, 0)
+  assert.match(t.asked[0].description, /이전 내용/)
+  await t.editor.remove()
+  assert.deepEqual(t.sent('removeLog'), [['removeLog', TODAY, 3]])
+  assert.deepEqual([t.editor.draft.items, t.editor.base, t.editor.dirty], [[], null, false])
+})
+
+test('연차·반차·휴무는 담당 나로 업무 기록에 저장하고 달력을 다시 읽으며 적던 글을 지우지 않는다', async () => {
+  const t = await opened({ logs: [record()] })
+  t.editor.draft.items[0].title = '적던 글'
+  for (const [type, half] of [['연차'], ['반차', '오후'], ['휴무']]) assert.equal(await t.editor.addLeave(type, half), true)
+  await settle()
+  const at = { startDate: TODAY, endDate: TODAY, owner: '나', status: '예정' }
+  assert.deepEqual(t.leaveBodies.map(({ half, ...row }) => row), [
+    { type: '연차', title: '연차', ...at, startTime: '09:00', endTime: '18:00', leaveDays: 1 },
+    { type: '반차', title: '반차', ...at, startTime: '14:00', endTime: '18:00', leaveDays: 0.5 },
+    { type: '휴무', title: '휴무', ...at, startTime: '09:00', endTime: '18:00', leaveDays: 0 },
+  ])
+  assert.equal(t.leaveBodies[1].half, '오후')
+  assert.equal(t.editor.day.kind, 'off')
+  assert.equal(t.editor.draft.items[0].title, '적던 글')
+  t.fails.createLeave = fail(500)
+  assert.equal(await t.editor.addLeave('연차'), false)
+  assert.ok(t.editor.leaveError)
+})
+
+test('새 프로젝트를 바로 만들어 항목에 넣고, 같은 이름이 있으면 새로 만들지 않는다', async () => {
+  const t = await opened()
+  t.editor.addItem()
+  const id = t.editor.draft.items[0].id
+  assert.ok(await t.editor.addProject(id, '  '))
+  assert.equal(await t.editor.addProject(id, ' C프로젝트 '), '')
+  assert.deepEqual(t.sent('createProject'), [['createProject', 'C프로젝트']])
+  assert.deepEqual([t.editor.draft.items[0].projectId, t.editor.draft.items[0].projectName], ['p3', 'C프로젝트'])
+  assert.equal(await t.editor.addProject(id, 'a프로젝트'), '')
+  assert.equal(t.created.length, 1)
+  assert.equal(t.editor.draft.items[0].projectId, 'p1')
+  t.fails.createProject = fail(undefined)
+  assert.match(await t.editor.addProject(id, 'D프로젝트'), /저장하지 못했어요/)
+  assert.equal(t.editor.draft.items[0].projectId, 'p1')
+})
+
+test('WBS에서 지운 프로젝트의 항목도 저장된 이름으로 그대로 다시 저장한다', async () => {
+  const t = await opened({ logs: [record({ items: [item({ projectId: 'gone', projectName: '지난 프로젝트' })] })] })
+  t.editor.draft.items[0].title = '고친 제목'
+  assert.equal(await t.editor.save(), 'saved')
+  const [saved] = t.sent('saveLog')[0][2].items
+  assert.deepEqual([saved.projectId, saved.projectName], ['gone', '지난 프로젝트'])
+})
+
+test('기능별 MD 칸은 그 프로젝트의 하위 구분이 두 가지 이상일 때만 나오고, 그때만 저장한다', async () => {
+  const rows = [item(), item({ id: 'i2', sub: ' 예약 ' }), item({ id: 'i3', projectId: 'p2', projectName: 'B프로젝트', sub: '결제' })]
+  const t = await opened({ logs: [record({ items: rows })] })
+  assert.deepEqual(t.editor.featureProjects, [])
+  t.editor.draft.items[1].sub = ''
+  assert.deepEqual(t.editor.featureProjects.map((project) => [project.projectId, project.subs.map((sub) => sub.sub)]), [['p1', ['예약', '']]])
+  t.editor.setFeature('p1', '예약', 0.6)
+  t.editor.setFeature('p1', '', 0.4)
+  await t.editor.save()
+  assert.deepEqual(t.sent('saveLog')[0][2].features, [{ projectId: 'p1', sub: '예약', md: 0.6 }, { projectId: 'p1', sub: '', md: 0.4 }])
+  t.editor.draft.items[1].status = 'planned'
+  assert.deepEqual(t.editor.featureProjects, [], '예정 항목은 공수로 세지 않는다')
+  await t.editor.save()
+  assert.equal('features' in t.sent('saveLog')[1][2], false)
+})
+
+test('초안과 저장 본문을 오가도 값이 그대로다', () => {
+  const log = { date: TODAY, startTime: '09:00', endTime: '18:00', items: [item(), item({ id: 'i2', projectId: 'p2', projectName: 'B프로젝트', sub: '', details: [] })], shares: [{ projectId: 'p1', md: 0.6 }, { projectId: 'p2', md: 0.4 }] }
+  assert.deepEqual(toLog(toDraft(log, TODAY)), log)
+})
+
+test('하루 상태는 색이 아니라 글자와 모양으로 구분한다', async () => {
+  const day = (over) => ({ kind: 'work', state: 'ok', mismatch: false, ...over })
+  const mark = (over, log = { items: [item()] }) => { const { shape, text } = dayMark(day(over), log); return [shape, text] }
+  assert.deepEqual(mark({}), ['done', '기록'])
+  assert.deepEqual(mark({ state: 'unknown' }, null), ['empty', '비어 있음'])
+  assert.deepEqual(mark({ state: 'needsSplit' }), ['check', '나누기 필요'])
+  assert.deepEqual(mark({ mismatch: true }), ['check', '공수 확인'])
+  assert.deepEqual(mark({ kind: 'weekend', state: 'none' }, null), ['', ''])
+  assert.deepEqual(mark({ state: 'remaining' }, null), ['', ''])
+  assert.equal(dayMark(day({ kind: 'leave', state: 'none' })).rest, '연차')
+  assert.equal(dayMark(day({ kind: 'half', state: 'unknown' })).rest, '반차')
+  assert.equal(dayMark(day({ kind: 'off', state: 'none' })).rest, '휴무')
+  assert.equal(dayMark(day({ kind: 'holiday', state: 'none' }), undefined, '성탄절').rest, '성탄절')
+
+  const t = await opened({ logs: [record({ date: '2026-12-16' })], holidays: [{ date: '2026-12-25', name: '성탄절' }] })
+  const html = await render('components/worklog/WorkLogCalendar.vue', { log: t.editor })
+  const cell = (date) => html.match(new RegExp(`<button[^>]*data-date="${date}"[\\s\\S]*?</button>`))[0]
+  assert.match(cell('2026-12-16'), /aria-label="[^"]*기록"/)
+  assert.match(cell('2026-12-16'), /data-shape="done"/)
+  assert.match(cell('2026-12-15'), />비어 있음</)
+  assert.match(cell('2026-12-25'), /성탄절/)
+  assert.match(cell(TODAY), /aria-pressed="true"/)
+  assert.match(cell(TODAY), /tabindex="0"/)
+  assert.equal((html.match(/tabindex="0"/g) ?? []).length, 1, '달력은 한 번만 Tab으로 들어가고 화살표로 옮긴다')
+})
+
+test('하루 편집은 칸마다 이름이 있고 공수·상태를 글자로 보인다', async () => {
+  const t = await opened({ logs: [record({ items: [item(), item({ id: 'i2', projectId: 'gone', projectName: '지난 프로젝트' })] })] })
+  const show = () => render('components/worklog/WorkLogDay.vue', { log: t.editor, projects: t.projects.value })
+  let html = await show()
+  for (const text of ['출근', '퇴근', '프로젝트', '하위 구분', '제목', '상태', '보고에서 빼기', '이전 내용', '지난 프로젝트', '직접 나누기', '업무일지 지우기']) assert.ok(html.includes(text), text)
+  assert.match(html, /직접 나눠/, '프로젝트가 둘이면 나누기가 필요하다고 글자로 알린다')
+  t.editor.draft.items.splice(1, 1)
+  html = await show()
+  assert.match(html, /공수: 자동 \(A프로젝트 1\)/)
+  assert.doesNotMatch(html, /기능별 공수/)
+  t.editor.addItem()
+  await t.editor.save()
+  html = await show()
+  assert.match(html, /aria-invalid="true"/)
+  assert.match(html, /제목을 적어 주세요/)
+})
+
+test('공휴일 자료가 없는 해는 달력에 알린다', async () => {
+  const t = await opened({ today: '2028-01-05' })
+  assert.deepEqual(t.editor.missingYears, [2027, 2028].filter((year) => year === 2028))
+  assert.match(await render('components/worklog/WorkLogCalendar.vue', { log: t.editor }), /2028년 공휴일 자료가 없어요/)
+})
+
+test('달력을 처음 못 읽으면 오류로 알리고 다시 시도하면 연다. 다시 읽기만 실패하면 적던 화면을 지우지 않는다', async () => {
+  const t = setup({ logs: [record()] })
+  t.fails.days = fail(500)
+  await settle()
+  assert.equal(t.editor.status, 'error')
+  assert.equal(await t.editor.save(), 'busy')
+  delete t.fails.days
+  await t.editor.load()
+  assert.deepEqual([t.editor.status, t.editor.draft.items.length], ['ready', 1])
+  t.fails.days = fail(500)
+  await t.editor.load()
+  assert.deepEqual([t.editor.status, t.editor.stale, t.editor.draft.items.length], ['ready', true, 1])
+})
+
+test('화면은 떠나기 확인과 실제 저장 경로를 잇고, 금지한 코드를 쓰지 않는다', async () => {
+  const src = new URL('../src/', import.meta.url), read = (file) => readFileSync(new URL(file, src), 'utf8')
+  const view = read('views/work/WorkLogView.vue')
+  assert.match(view, /onBeforeRouteLeave\(\(\) => log\.mayLeave\(\)\)/)
+  assert.match(view, /beforeunload/)
+  assert.match(view, /createLeave: \(fields\) => workRecordStore\.create\(fields\)/)
+  assert.match(view, /wbsStore\.create\(/)
+  assert.match(view, /dismiss: \(\) => confirmState\.resolve\?\.\(false\)/)
+  const files = ['views/work/WorkLogView.vue', ...readdirSync(new URL('components/worklog/', src)).map((file) => 'components/worklog/' + file)]
+  for (const file of files) {
+    const text = read(file)
+    assert.doesNotMatch(text, /\sstyle="|:style="|#[0-9a-fA-F]{3,8}\b(?=[;" ])|\.at\(|structuredClone|randomUUID|findLast|\.toSorted|\.toReversed|Object\.groupBy|showModal|\binset:|<TbModal/, file)
+    assert.match(text.split('\n').slice(0, 3).join('\n'), /[가-힣]/, `${file} 한국어 설명`)
+  }
+})

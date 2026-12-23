@@ -48,6 +48,7 @@ class ApplicationStartupTest {
                 "--spring.flyway.enabled=false",
                 "--spring.main.allow-bean-definition-overriding=false",
                 "--app.chat.enabled=false",
+                "--app.holidays.refresh=false",
                 "--app.security.jwt.secret=startup-regression-test-secret-32-bytes",
                 "--management.health.redis.enabled=false",
                 "--server.address=127.0.0.1",

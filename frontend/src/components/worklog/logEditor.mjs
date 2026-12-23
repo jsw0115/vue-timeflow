@@ -1,0 +1,400 @@
+// 업무일지 화면의 상태와 동작(설계 5-1·11-1·11-2). 요청·확인 창·계정을 밖에서 받아 DOM 없이 시험한다. 공수는 workSummary로만 센다.
+import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
+import { addDays, norm, summarize, weekStart, workedItems } from '../../features/work/workSummary.mjs'
+import { secretLines } from '../../features/work/secrets.mjs'
+import { createSaveState, saveFailureMessage } from '../../features/records/saveState.mjs'
+import { errorKind } from '../../features/records/recordClient.mjs'
+import { korean } from '../../features/i18n/translate.mjs'
+
+export const STATUS_TEXT = { done: '완료', doing: '진행 중', planned: '예정' }
+export const LEAVE_TYPES = ['연차', '반차', '휴무']
+/** 서버(FeatureInput) 상한과 같다. */
+export const LIMITS = { items: 50, details: 50, line: 500, text: 200 }
+const REST_TEXT = { leave: '연차', half: '반차', off: '휴무', holiday: '휴일' }
+const DAY_TIMES = ['09:00', '18:00'], HALF_TIMES = { 오전: ['09:00', '13:00'], 오후: ['14:00', '18:00'] }
+const MD_ERROR = '0보다 크고 1 이하인 수를 소수 둘째 자리까지 적어 주세요. 없으면 비워 두세요.'
+const SHOWN_LINES = 5, SHOWN_LENGTH = 100
+
+const filled = (md) => md !== '' && md != null
+const validMd = (md) => Number.isFinite(md) && md > 0 && md <= 1 && Math.abs(md * 100 - Math.round(md * 100)) < 1e-9
+const detailLines = (text) => text.split('\n').map((line) => line.trimEnd()).filter(Boolean)
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+export function toDraft(record, date) {
+  const features = {}
+  for (const row of record?.features ?? []) (features[row.projectId] ??= {})[norm(row.sub)] = row.md
+  return {
+    date, startTime: record?.startTime ?? '', endTime: record?.endTime ?? '',
+    items: (record?.items ?? []).map((item) => ({ id: item.id, projectId: item.projectId, projectName: item.projectName ?? '', sub: item.sub ?? '', title: item.title, detail: (item.details ?? []).join('\n'), status: item.status, excluded: item.excluded === true })),
+    split: (record?.shares ?? []).length > 0,
+    shares: Object.fromEntries((record?.shares ?? []).map((share) => [share.projectId, share.md])),
+    features,
+  }
+}
+
+/** 공수로 세는 항목을 프로젝트별로 묶고 하위 구분을 모은다(빈 것도 한 가지). */
+function workedProjects(items, nameOf) {
+  const found = new Map()
+  for (const item of workedItems({ items })) {
+    if (!item.projectId) continue
+    const project = found.get(item.projectId) ?? found.set(item.projectId, { projectId: item.projectId, name: nameOf(item), subs: new Map() }).get(item.projectId)
+    if (!project.subs.has(norm(item.sub))) project.subs.set(norm(item.sub), item.sub.trim())
+  }
+  return [...found.values()].map((project) => ({ ...project, subs: [...project.subs].map(([key, sub]) => ({ key, sub })) }))
+}
+
+/** 서버가 아는 필드만 담는다(모르는 필드는 400). 지금 세지 않는 프로젝트·하위 구분에 적힌 MD는 버린다. */
+export function toLog(draft, nameOf = (item) => item.projectName) {
+  const projects = workedProjects(draft.items, nameOf)
+  const log = {
+    date: draft.date, startTime: draft.startTime, endTime: draft.endTime,
+    items: draft.items.map((item) => ({ id: item.id, projectId: item.projectId, projectName: nameOf(item), sub: item.sub.trim(), title: item.title.trim(), details: detailLines(item.detail), status: item.status, excluded: item.excluded })),
+    shares: draft.split ? projects.filter(({ projectId }) => filled(draft.shares[projectId])).map(({ projectId }) => ({ projectId, md: draft.shares[projectId] })) : [],
+  }
+  const features = projects.filter(({ subs }) => subs.length > 1).flatMap(({ projectId, subs }) => subs
+    .filter(({ key }) => filled(draft.features[projectId]?.[key]))
+    .map(({ key, sub }) => ({ projectId, sub, md: draft.features[projectId][key] })))
+  return features.length ? { ...log, features } : log
+}
+
+/** 달력 한 칸: rest는 쉬는 까닭, shape·text는 기록 상태다. 셋 다 글자·모양으로 보인다. */
+export function dayMark(day, log, holidayName) {
+  const rest = day.kind === 'holiday' && holidayName ? holidayName : REST_TEXT[day.kind] ?? ''
+  const [shape, text] = day.state === 'needsSplit' ? ['check', '나누기 필요']
+    : day.mismatch ? ['check', '공수 확인']
+      : log?.items?.length ? ['done', '기록']
+        : day.state === 'unknown' ? ['empty', '비어 있음'] : ['', '']
+  return { rest, shape, text }
+}
+
+const shiftMonth = (month, delta) => { const d = new Date(`${month}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + delta); return d.toISOString().slice(0, 7) }
+
+const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(+new Date(value + 'T00:00:00Z'))
+
+/** first()는 처음 열 날짜다. 날짜가 아니면 오늘을 연다. lost()는 로그인이 끝나거나 계정이 바뀌어 적던 글이 사라질 때 부른다. */
+export function createLogEditor({ client, owner, today, first = () => '', settled, projects, confirm, dismiss, createLeave, createProject, newId, lost = () => {}, tr = korean }) {
+  const month = ref(''), date = ref(''), status = ref('login'), stale = ref(false)
+  const data = shallowRef(null), base = shallowRef(null), conflict = shallowRef(null)
+  const draft = ref(toDraft(null, '')), tried = ref(false)
+  const saving = shallowRef(createSaveState())
+  const history = ref(null), leaving = ref(false), leaveError = ref(''), removeError = ref('')
+  // view는 지금 보는 계정·날짜, loads는 마지막 달력 읽기, account는 계정이다. 늦은 응답은 번호가 다르면 버린다
+  let view = 0, loads = 0, account = 0, loading = false, pending = null, asking = 0
+
+  const nameOf = (item) => projects().find((project) => project.id === item.projectId)?.title ?? item.projectName
+  const log = computed(() => toLog(draft.value, nameOf))
+  const dirty = computed(() => !same(log.value, toLog(toDraft(base.value, date.value), nameOf)))
+  const range = computed(() => ({ from: weekStart(`${month.value}-01`), to: addDays(weekStart(addDays(`${shiftMonth(month.value, 1)}-01`, -1)), 6) }))
+
+  // 달력은 저장된 기록으로, 공수 줄은 적고 있는 내용으로 센다. 저장 전 내용을 '기록'으로 보이지 않기 위해서다
+  const summary = computed(() => (data.value && date.value ? summarize({ ...range.value, today: today(), ...data.value }) : null))
+  const day = computed(() => (data.value && date.value ? summarize({ from: date.value, to: date.value, today: today(), ...data.value, logs: [log.value] }).days[0] : null))
+  const holidayName = (at) => data.value?.holidays.find((holiday) => holiday.date === at)?.name
+  const logOn = (at) => data.value?.logs.find((row) => row.date === at) ?? null
+  const cells = computed(() => {
+    if (!month.value) return []
+    const out = []
+    for (let at = range.value.from; at <= range.value.to; at = addDays(at, 1)) {
+      const row = summary.value?.days[out.length]
+      out.push({ date: at, out: !at.startsWith(month.value), today: at === today(), ...(row ? dayMark(row, logOn(at), holidayName(at)) : { rest: '', shape: '', text: '' }) })
+    }
+    return out
+  })
+  const worked = computed(() => workedProjects(draft.value.items, nameOf))
+  const featureProjects = computed(() => worked.value.filter((project) => project.subs.length > 1))
+
+  const errors = computed(() => {
+    const out = {}
+    if (!tried.value) return out
+    for (const item of draft.value.items) {
+      if (!item.projectId) out[`${item.id}:project`] = '프로젝트를 골라 주세요.'
+      if (!item.title.trim()) out[`${item.id}:title`] = '제목을 적어 주세요.'
+      const lines = detailLines(item.detail)
+      if (lines.length > LIMITS.details || lines.some((line) => line.length > LIMITS.line)) out[`${item.id}:detail`] = '세부 내용은 50줄까지, 한 줄에 500자까지 적을 수 있어요.'
+    }
+    for (const share of log.value.shares) if (!validMd(share.md)) out[`share:${share.projectId}`] = MD_ERROR
+    for (const feature of log.value.features ?? []) if (!validMd(feature.md)) out[`feature:${feature.projectId}:${norm(feature.sub)}`] = MD_ERROR
+    return out
+  })
+
+  async function ask(opts) {
+    asking++
+    try { return await confirm(opts) } finally { asking-- }
+  }
+  function closePanels() { history.value = null; leaving.value = false; leaveError.value = ''; removeError.value = '' }
+  function fill(record) { base.value = record; draft.value = toDraft(record, date.value); tried.value = false }
+  function show(nextDate, nextMonth) {
+    view++
+    closePanels()
+    // 앞 날짜의 저장 결과가 새 날짜에 보이지 않게 새로 만든다
+    saving.value = createSaveState()
+    conflict.value = null
+    date.value = nextDate
+    if (nextMonth === month.value && data.value) { fill(logOn(nextDate)); return }
+    month.value = nextMonth
+    data.value = null
+    fill(null)
+    void load()
+  }
+
+  async function load() {
+    const at = ++loads
+    loading = true
+    stale.value = false
+    if (!data.value) status.value = 'loading'
+    try {
+      const result = await client.days(range.value.from, range.value.to)
+      if (at !== loads) return
+      data.value = result
+      status.value = 'ready'
+      // 적던 글이 있으면 두고, 저장할 때 version으로 다른 곳의 변경을 알아낸다
+      if (!dirty.value) fill(logOn(date.value))
+    } catch {
+      if (at !== loads) return
+      if (data.value) stale.value = true
+      else status.value = 'error'
+    } finally {
+      if (at === loads) loading = false
+    }
+  }
+
+  async function start() {
+    if (dirty.value) lost()
+    view++; loads++; account++
+    // 확인 창에 앞 계정의 줄이 남지 않게 이 화면이 연 확인을 닫는다
+    if (asking) dismiss()
+    loading = false
+    pending = null
+    data.value = null
+    conflict.value = null
+    saving.value = createSaveState()
+    month.value = date.value = ''
+    fill(null)
+    closePanels()
+    status.value = owner() ? 'loading' : 'login'
+    if (!owner()) return
+    const at = view
+    await settled()
+    if (at !== view) return
+    const day = isDate(first()) ? first() : today()
+    show(day, day.slice(0, 7))
+  }
+
+  /** 떠나도 되는지. 저장 중이면 끝난 뒤에 판단해, 저장되는 글을 버릴지 묻지 않는다. */
+  async function mayLeave() {
+    await pending
+    if (!dirty.value) return true
+    return ask({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
+  }
+  async function go(nextDate, nextMonth = month.value) {
+    if (nextDate === date.value && nextMonth === month.value) return false
+    const at = view
+    if (!(await mayLeave()) || at !== view) return false
+    show(nextDate, nextMonth)
+    return true
+  }
+  function moveMonth(delta) {
+    const next = shiftMonth(month.value, delta)
+    return go(today().startsWith(next) ? today() : `${next}-01`, next)
+  }
+
+  async function allowSecrets(record) {
+    const found = secretLines(record)
+    if (!found.length) return true
+    const lines = found.slice(0, SHOWN_LINES).map(({ text }) => `‘${text.length > SHOWN_LENGTH ? text.slice(0, SHOWN_LENGTH) + '…' : text}’`).join(', ')
+    const more = found.length > SHOWN_LINES ? ' ' + tr('외 {n}줄', { n: found.length - SHOWN_LINES }) : ''
+    return ask({
+      title: tr('비밀번호로 보이는 줄이 있어요. 그대로 저장할까요?'),
+      description: `${lines}${more} — ` + tr('저장하면 글자 그대로 남아요. 나중에 지워도 이 날의 이전 내용에 남고, 이전 내용에서 이력을 지워야 없어져요.'),
+      confirmLabel: tr('그대로 저장'), cancelLabel: tr('돌아가서 고치기'),
+    })
+  }
+  async function put(record) {
+    try {
+      return await client.saveLog(record.date, { ...record, version: base.value?.version })
+    } catch (error) {
+      if (errorKind(error) !== 'conflict') throw error
+      try {
+        error.latest = (await client.days(record.date, record.date)).logs.find((row) => row.date === record.date) ?? null
+        error.kind = error.latest ? 'conflict' : 'notFound'
+      } catch { error.kind = 'unread' }
+      throw error
+    }
+  }
+  function place(record) { data.value = { ...data.value, logs: [...data.value.logs.filter((row) => row.date !== date.value), ...(record ? [record] : [])] } }
+
+  /** 저장은 모두 이 길로 간다(되돌리기·내 내용으로 다시 저장 포함). 결과는 saved·failed·cancelled·invalid·busy다. */
+  async function save() {
+    if (status.value !== 'ready' || conflict.value || saving.value.state.status === 'saving') return 'busy'
+    tried.value = true
+    if (Object.keys(errors.value).length) return 'invalid'
+    const at = view, sent = log.value
+    if (!(await allowSecrets(sent)) || at !== view) return 'cancelled'
+    const job = saving.value.run(() => put(sent))
+    pending = job
+    const result = await job
+    if (at !== view) return 'cancelled'
+    if (!result.ok) {
+      if (result.error?.kind === 'conflict') conflict.value = result.error.latest
+      // 다른 곳에서 지운 기록이다. 다음 저장은 새로 만든다
+      if (result.error?.kind === 'notFound') base.value = null
+      return 'failed'
+    }
+    place(result.value)
+    history.value = null
+    // 저장하는 사이 더 적었으면 그 글을 두고 기준만 새 version으로 바꾼다
+    if (same(sent, log.value)) fill(result.value)
+    else { base.value = result.value; saving.value.reset() }
+    // 저장 전에 시작한 달력 읽기는 옛 내용일 수 있어 다시 읽는다
+    if (loading) void load()
+    return 'saved'
+  }
+  function keepMine() {
+    base.value = conflict.value
+    conflict.value = null
+    return save()
+  }
+  function useLatest() {
+    place(conflict.value)
+    fill(conflict.value)
+    conflict.value = null
+    saving.value.reset()
+  }
+
+  async function remove() {
+    const at = view
+    if (!(await ask({
+      tone: 'destructive', title: tr('이 날의 업무일지를 지울까요?'),
+      description: tr('계정에서 지워져 다른 기기에서도 사라지고 되돌릴 수 없어요.') + ' ' + tr('이 날의 이전 내용도 함께 지워요.'),
+      confirmLabel: tr('업무일지 지우기'),
+    })) || at !== view) return false
+    removeError.value = ''
+    try {
+      await client.removeLog(date.value, base.value.version)
+      if (at !== view) return false
+      place(null)
+      fill(null)
+      history.value = null
+      saving.value.reset()
+      if (loading) void load()
+      return true
+    } catch (error) {
+      if (at !== view) return false
+      const changed = ['conflict', 'notFound'].includes(errorKind(error))
+      removeError.value = changed ? '다른 곳에서 먼저 바꿔서 지우지 않았어요. 새로 불러온 내용을 확인해 주세요.' : '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+      if (changed) void load()
+      return false
+    }
+  }
+
+  async function openHistory() {
+    const at = view, panel = history.value = reactive({ status: 'loading', rows: [], error: '' })
+    try {
+      const rows = await client.history(date.value)
+      if (at === view) Object.assign(panel, { status: 'ready', rows })
+    } catch {
+      if (at === view) panel.status = 'error'
+    }
+  }
+  async function restore(record) {
+    const at = view
+    if (conflict.value || !(await mayLeave()) || at !== view) return 'cancelled'
+    const before = draft.value
+    draft.value = toDraft(record, date.value)
+    const result = await save()
+    // 보내지 않았으면 보던 내용으로 돌리고, 거절됐으면 되돌릴 내용을 남겨 다시 시도하게 한다
+    if (at === view && !['saved', 'failed'].includes(result)) draft.value = before
+    return result
+  }
+  async function clearHistory() {
+    const at = view, panel = history.value
+    if (!(await ask({
+      tone: 'destructive', title: tr('이 날의 이력을 지울까요?'),
+      description: tr('이전 내용이 모두 지워지고 되돌릴 수 없어요. 지금 업무일지는 그대로 있어요.'),
+      confirmLabel: tr('이력 지우기'),
+    })) || at !== view) return false
+    panel.error = ''
+    try {
+      await client.clearHistory(date.value)
+      panel.rows = []
+      return true
+    } catch {
+      panel.error = '이력을 지우지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+      return false
+    }
+  }
+
+  async function addLeave(type, half = '오전') {
+    if (leaving.value) return false
+    const at = view, who = account, [startTime, endTime] = type === '반차' ? HALF_TIMES[half] : DAY_TIMES
+    leaving.value = true
+    leaveError.value = ''
+    try {
+      await createLeave({ type, title: type, owner: '나', status: '예정', startDate: date.value, endDate: date.value, startTime, endTime, half, leaveDays: { 연차: 1, 반차: 0.5 }[type] ?? 0 })
+      if (who === account) void load()
+      return at === view
+    } catch (error) {
+      if (at === view) leaveError.value = saveFailureMessage(error)
+      return false
+    } finally {
+      if (at === view) leaving.value = false
+    }
+  }
+
+  function addItem() {
+    const id = newId()
+    draft.value.items.push({ id, projectId: '', projectName: '', sub: '', title: '', detail: '', status: 'done', excluded: false })
+    tried.value = false
+    return id
+  }
+  const removeItem = (id) => { draft.value.items = draft.value.items.filter((item) => item.id !== id) }
+  const setFeature = (projectId, key, md) => { (draft.value.features[projectId] ??= {})[key] = md }
+  /** 만들었으면 빈 글자, 아니면 이유다. */
+  async function addProject(itemId, name) {
+    const title = name.trim(), at = view
+    if (!title) return '프로젝트 이름을 적어 주세요.'
+    try {
+      const project = projects().find((row) => norm(row.title) === norm(title)) ?? await createProject(title)
+      const item = at === view && draft.value.items.find((row) => row.id === itemId)
+      if (item) Object.assign(item, { projectId: String(project.id), projectName: project.title })
+      return ''
+    } catch (error) { return saveFailureMessage(error) }
+  }
+  /** 그 프로젝트에 적었던 하위 구분. shortcut: 불러온 달 안에서만 찾는다. 더 옛 값이 필요하면 조회 기간을 넓힌다. */
+  function subsOf(projectId) {
+    const found = new Map()
+    for (const item of [...(data.value?.logs ?? []).flatMap((row) => row.items ?? []), ...draft.value.items]) {
+      const sub = (item.sub ?? '').trim()
+      if (item.projectId === projectId && sub && !secretLines({ items: [{ sub }] }).length) found.set(norm(sub), sub)
+    }
+    return [...found.values()]
+  }
+
+  const mdList = (record, rows) => rows.map((row) => [record.items?.find((item) => item.projectId === row.projectId)?.projectName ?? row.projectId, row.sub, row.md].filter(Boolean).join(' ')).join(', ')
+  /** 한 건을 칸 이름과 글자로 보인다. 충돌 비교와 이전 내용 보기가 함께 쓴다. */
+  const describe = (record) => [
+    ['출근', record.startTime ?? ''],
+    ['퇴근', record.endTime ?? ''],
+    ['작업', (record.items ?? []).map((item) => [[item.projectName, item.sub, item.title].filter(Boolean).join(' · ') + ` (${tr(STATUS_TEXT[item.status])}${item.excluded ? ', ' + tr('보고에서 빼기') : ''})`, ...(item.details ?? []).map((line) => '- ' + line)].join('\n')).join('\n')],
+    ['공수', record.shares?.length ? mdList(record, record.shares) : tr('자동')],
+    ['기능별 공수', mdList(record, record.features ?? [])],
+  ]
+  const compareRows = computed(() => {
+    if (!conflict.value) return []
+    const latest = describe(conflict.value)
+    return describe(log.value).map(([label, mine], i) => ({ label, mine, latest: latest[i][1] }))
+  })
+
+  // 저장한 뒤 다시 고치면 '저장했어요'를 거둔다
+  watch(dirty, (changed) => { if (changed && saving.value.state.status === 'saved') saving.value.reset() })
+  watch(owner, () => { void start() }, { immediate: true, flush: 'sync' })
+  onScopeDispose(() => { view++; loads++; account++ })
+
+  return reactive({
+    month, date, status, stale, base, draft, dirty, saving, conflict, history, leaving, leaveError, removeError,
+    day, cells, worked, featureProjects, errors, compareRows,
+    missingYears: computed(() => summary.value?.missingHolidayYears ?? []),
+    holidayName, load, go, moveMonth, mayLeave, save, keepMine, useLatest, remove, openHistory, restore, clearHistory,
+    addLeave, addItem, removeItem, setFeature, addProject, subsOf, describe,
+  })
+}

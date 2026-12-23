@@ -70,9 +70,10 @@ async function openApp({ as } = {}) {
   const { session, clearSession, authorizedFetch } = await vite.ssrLoadModule('/src/features/auth/session.js')
   nav.initNavFavorites(GROUPS)
   await settle()
+  const { settingsStorage, sendPending, outbox } = await vite.ssrLoadModule('/src/features/offline/offlineQueue.js')
   const enter = (id) => { session.accessToken = id; session.refreshToken = id; session.userId = id }
   return {
-    ...start, ...nav, ...home, careerGoal, chooseCareerGoal, session, authorizedFetch, enter,
+    ...start, ...nav, ...home, settingsStorage, sendPending, outbox, kept: (id) => settingsStorage.list(id), careerGoal, chooseCareerGoal, session, authorizedFetch, enter,
     login: async (id) => { enter(id); await settle() }, logout: async () => { clearSession(); await settle() },
     screen: () => ({ persona: start.personaStart.persona, expandAll: start.personaStart.expandAll, menu: [...nav.navFavorites.paths], on: home.readLayout().filter((w) => w.visible).map((w) => w.id), goal: careerGoal.goal }),
   }
@@ -457,13 +458,20 @@ test('올리는 중에 로그아웃해 메뉴만 바꿔도 함께 고른 유형�
   open(); await settle()
   assert.equal(JSON.parse(disk.get(LOCAL[0]) ?? '{}').persona, 'records')
 })
-test('올리기가 실패한 뒤 로그인한 채 바꾼 값은 새로 고치면 사라진다고 알린다', async () => {
-  const app = await openApp()
+test('올리기가 실패한 뒤 로그인한 채 바꾼 값은 남겨 두고, 새로 고치면 올리던 값이 아니라 마지막 값을 보낸다', async () => {
+  let app = await openApp()
   app.toggleMenuFavorite('/money'); await settle()
   broken = (who, method) => (method === 'POST' ? 500 : 0)
   await app.login('b')
-  app.toggleMenuFavorite('/diary'); await sleep(850); await settle()
-  assert.equal(app.personaStart.syncError, '계정에 저장하지 못했어요. 바뀐 값은 지금 화면에만 있고 새로 고치면 사라져요.')
+  await edit(app, '/diary')
+  assert.equal(app.personaStart.syncError, WAITING)
+  broken = null
+  app = await reopen(app, 'b')
+  assert.deepEqual(app.screen().menu, ['/money', '/diary'])
+  assert.deepEqual(sentBy('b').map((entry) => entry.value.menu), [['/money', '/diary']])
+  assert.deepEqual([onDisk(), await app.kept('b')], [[], []])
+  await app.logout(); await app.login('c')
+  assert.deepEqual(sentBy('c'), [])
 })
 test('유형 적용을 계정에서 되돌리지 못하면 화면과 계정이 다르다고 알린다', async () => {
   giveA()
@@ -800,4 +808,221 @@ test('새 위젯은 배치를 저장한 계정에 꺼진 채 보이고 저장 �
   assert.equal(await app.applyPersona('job-seeker'), true)
   assert.ok(app.screen().on.includes('planActual'))
   assert.equal(rows.get('a' + DASHBOARD).value.layout.find((w) => w.id === 'planActual').visible, true)
+})
+
+// DEC-62: 내 메뉴·위젯을 직접 고친 값의 자동 저장이 실패하면 이 기기에 남겨 두고 나중에 다시 보낸다
+const WAITING = '아직 계정에 저장됐는지 확인하지 못했어요. 바꾼 값은 이 기기에 남겨 두었고, 연결이 돌아오거나 이 창을 다시 열면 보내요.'
+const TAKEN = '이 기기에서 보내지 못한 변경이 있었지만, 그 사이 다른 곳에서 먼저 바꿔 저장하지 않았어요. 필요하면 다시 바꿔 주세요.'
+const failPosts = (status = 500) => { broken = (who, method) => (method === 'POST' ? status : 0) }
+const edit = async (app, path) => { app.toggleMenuFavorite(path); await sleep(850); await settle() }
+/** 새로 고친 창. 기기 저장소(IndexedDB)는 남으므로 앞 창이 남긴 것을 옮긴다. */
+async function reopen(app, id, owners = [id]) {
+  const rowsLeft = (await Promise.all(owners.map((owner) => app.kept(owner)))).flat()
+  tab.clear()
+  const next = await openApp()
+  for (const row of rowsLeft) await next.settingsStorage.put(row)
+  sent.length = 0
+  await next.login(id)
+  return next
+}
+test('자동 저장이 실패하면 마지막 값 하나만 남겨 두었다가 연결이 돌아오면 한 번 보낸다', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  // IndexedDB처럼 복제할 수 없는 값(반응형 프록시 등)이면 던진다
+  const { put } = app.settingsStorage
+  app.settingsStorage.put = (item) => put(structuredClone(item))
+  gate = () => Promise.reject(new TypeError('Failed to fetch'))
+  await edit(app, '/tasks'); await edit(app, '/focus')
+  app.toggleVisible('career'); await sleep(850); await settle()
+  assert.deepEqual([app.personaStart.syncError, app.personaStart.resend], [WAITING, 'waiting'])
+  assert.deepEqual((await app.kept('a')).map((row) => row.seq).sort(), ['layout', 'start'])
+  assert.deepEqual(app.outbox.state.items, [], '보내지 않은 기록 목록과 건수에는 넣지 않는다')
+  assert.deepEqual(sent, [])
+  gate = null
+  await Promise.all([app.sendPending(), app.sendPending(), app.resendStart()])
+  assert.deepEqual(sentBy('a').map((entry) => entry.path).sort(), [DASHBOARD, START], '겹쳐 불러도 한 번만 보낸다')
+  assert.deepEqual(rows.get('a' + START).value, { persona: 'job-seeker', menu: ['/money', '/diary', '/tasks', '/focus'], expandAll: true })
+  assert.deepEqual(rows.get('a' + DASHBOARD).value.layout.filter((w) => w.visible).map((w) => w.id), ['career', 'streak'])
+  assert.deepEqual([app.personaStart.syncError, app.personaStart.message, app.personaStart.resend, await app.kept('a')], ['', '', '', []])
+  await app.sendPending()
+  assert.equal(sent.length, 2)
+})
+test('남겨 둔 값이 있을 때 다시 고치면 새 값만 보내고, 다시 보내는 중이라고 알리며 그 사이 고친 값도 저장한다', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  failPosts(); await edit(app, '/memo')
+  broken = null; await edit(app, '/memo')
+  assert.deepEqual([sent, app.personaStart.syncError, app.personaStart.resend, await app.kept('a')], [[], '', '', []], '되돌려 계정 값과 같아졌으면 보내지 않는다')
+  failPosts(); await edit(app, '/memo')
+  broken = null; await edit(app, '/routines')
+  assert.deepEqual([sent.map((entry) => entry.value.menu), app.personaStart.resend, await app.kept('a')], [[['/money', '/diary', '/memo', '/routines']], '', []])
+  failPosts(); await edit(app, '/tasks')
+  broken = null; sent.length = 0
+  const open = hold((who, method) => method === 'POST')
+  const sending = app.resendStart(); await settle()
+  assert.equal(app.personaStart.resend, 'sending')
+  app.toggleMenuFavorite('/focus'); await sleep(850)
+  open(); await sending; await settle()
+  assert.deepEqual(sent.map((entry) => entry.value.menu.length), [5, 6])
+  assert.deepEqual(rows.get('a' + START).value.menu, ['/money', '/diary', '/memo', '/routines', '/tasks', '/focus'])
+  assert.deepEqual([app.personaStart.syncError, app.personaStart.resend, await app.kept('a')], ['', '', []])
+})
+test('새로 고치거나 다시 로그인하면 남겨 둔 값을 화면에 다시 보이고 보낸다', async () => {
+  giveA()
+  let app = await openApp({ as: 'a' })
+  failPosts(503); await edit(app, '/tasks')
+  app = await reopen(app, 'a')
+  assert.deepEqual(app.screen().menu, ['/money', '/diary', '/tasks'], '아직 보내지 못해도 고른 값이 보인다')
+  assert.deepEqual([app.personaStart.syncError, app.personaStart.resend], [WAITING, 'waiting'])
+  broken = null
+  app = await reopen(app, 'a')
+  assert.deepEqual(app.screen(), { ...SCREEN_A, menu: ['/money', '/diary', '/tasks'] })
+  assert.deepEqual(rows.get('a' + START), { value: { persona: 'job-seeker', menu: ['/money', '/diary', '/tasks'], expandAll: true }, version: 2 })
+  assert.deepEqual([app.personaStart.syncError, await app.kept('a')], ['', []])
+})
+test('응답만 잃어 이미 저장된 값은 다시 보내지 않고, 이어서 고친 값을 다른 기기의 변경으로 보지 않는다', async () => {
+  giveA()
+  let app = await openApp({ as: 'a' })
+  const plain = globalThis.fetch
+  let lose = 1
+  globalThis.fetch = async (url, options) => { const response = await plain(url, options); if (options?.method === 'POST' && lose-- > 0) throw new TypeError('Failed to fetch'); return response }
+  try {
+    await edit(app, '/tasks')
+    assert.equal(rows.get('a' + START).version, 2)
+    assert.equal(app.personaStart.syncError, WAITING)
+    await app.sendPending()
+    assert.deepEqual([rows.get('a' + START).version, app.personaStart.syncError, await app.kept('a')], [2, '', []])
+    lose = 1; await edit(app, '/focus')
+    gate = () => Promise.reject(new TypeError('Failed to fetch')); await edit(app, '/routines'); gate = null
+    app = await reopen(app, 'a')
+    assert.equal(app.personaStart.syncError, '')
+    assert.deepEqual(rows.get('a' + START), { value: { persona: 'job-seeker', menu: ['/money', '/diary', '/tasks', '/focus', '/routines'], expandAll: true }, version: 4 })
+  } finally { globalThis.fetch = plain }
+})
+test('그 사이 다른 기기가 바꿨으면 덮지 않는다. 화면을 연 채면 새로 고치라고, 다시 로그인하면 계정 값을 보이고 알린다', async () => {
+  for (const reload of [false, true]) {
+    disk.clear(); rows.clear(); sent.length = 0; giveA()
+    let app = await openApp({ as: 'a' })
+    failPosts(); await edit(app, '/tasks')
+    broken = null; sent.length = 0
+    const other = { value: { persona: 'records', menu: ['/career'], expandAll: false }, version: 2 }
+    rows.set('a' + START, other)
+    if (reload) app = await reopen(app, 'a'); else await app.sendPending()
+    assert.deepEqual([rows.get('a' + START), sent, await app.kept('a')], [other, [], []])
+    assert.equal(app.personaStart.syncError, reload ? TAKEN : '다른 기기에서 설정이 바뀌었어요. 화면을 새로 고친 뒤 다시 해 주세요.')
+    assert.equal(app.personaStart.resend, '')
+    if (reload) assert.deepEqual(app.screen().menu, ['/career'])
+    await app.logout()
+  }
+})
+test('서버가 거절한 값(400·403·422)은 남기지 않고, 기기에 남기지 못했으면 화면에만 있다고 알린다', async () => {
+  giveA()
+  let app = await openApp({ as: 'a' })
+  const only = '계정에 저장하지 못했어요. 바뀐 값은 지금 화면에만 있고 새로 고치면 사라져요.'
+  for (const status of [400, 403, 422]) {
+    failPosts(status); await edit(app, '/tasks')
+    assert.deepEqual([app.personaStart.syncError, app.personaStart.resend, await app.kept('a')], [only, '', []], String(status))
+  }
+  failPosts(500); await edit(app, '/focus')
+  assert.equal(app.personaStart.resend, 'waiting')
+  failPosts(400); await app.sendPending()
+  assert.deepEqual([app.personaStart.syncError, app.personaStart.resend, await app.kept('a')], [only, '', []], '다시 보내다 거절되면 더 보내지 않는다')
+  failPosts(500); app.settingsStorage.put = () => Promise.reject(new Error('저장소 없음'))
+  await edit(app, '/routines')
+  assert.deepEqual([app.personaStart.syncError, app.personaStart.resend], [only, ''])
+})
+test('로그아웃하거나 다른 계정으로 바꾸면 남겨 둔 값을 보이거나 보내지 않고, 그 계정으로 돌아오면 보낸다', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  failPosts(); await edit(app, '/tasks')
+  broken = null; sent.length = 0
+  await app.logout(); await app.sendPending()
+  assert.deepEqual([app.screen(), sent, app.personaStart.resend], [EMPTY, [], ''])
+  await app.login('b'); await app.sendPending(); await sleep(850)
+  assert.deepEqual([app.screen(), sent, app.personaStart.syncError], [EMPTY, [], ''])
+  assert.equal((await app.kept('a')).length, 1)
+  app.enter('a'); await settle()
+  assert.deepEqual(sent.map((entry) => [entry.who, entry.value.menu]), [['a', ['/money', '/diary', '/tasks']]])
+  assert.deepEqual(await app.kept('a'), [])
+})
+test('저장하는 중에 로그아웃하거나 로그인이 끝나(401) 실패한 변경도 고친 계정의 것으로 남긴다', async () => {
+  for (const how of ['로그아웃', '읽은 뒤 로그아웃', '세션 끝']) {
+    disk.clear(); rows.clear(); sent.length = 0; giveA()
+    const app = await openApp({ as: 'a' })
+    const plain = globalThis.fetch
+    let open = () => {}
+    if (how === '로그아웃') { let fail; const late = new Promise((_, reject) => { fail = () => reject(new TypeError('Failed to fetch')) }); late.catch(() => {}); gate = (who, method) => (who === 'a' && method === 'POST' ? late : null); open = () => { gate = null; fail() } }
+    if (how === '읽은 뒤 로그아웃') open = hold((who, method, path) => who === 'a' && method === 'GET' && path === START)
+    if (how === '세션 끝') { broken = (who) => (who === 'a' ? 401 : 0); globalThis.fetch = async (url, options) => (String(url).endsWith('/refresh') ? reply(401) : plain(url, options)) }
+    try {
+      await edit(app, '/tasks')
+      if (how === '세션 끝') assert.equal(app.session.userId, undefined); else app.enter('b')
+      await settle(); open(); await settle()
+    } finally { globalThis.fetch = plain; broken = null; gate = null }
+    assert.deepEqual((await app.kept('a')).map((row) => row.body.menu), [['/money', '/diary', '/tasks']], how)
+    assert.deepEqual([sentBy('b'), app.screen().menu], [[], []], how)
+    await app.login('a')
+    assert.deepEqual(rows.get('a' + START).value.menu, ['/money', '/diary', '/tasks'], how)
+    await app.logout()
+  }
+})
+test('늦게 실패한 옛 저장은 나중에 남긴 새 값을 덮지 않는다', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  let fail
+  const late = new Promise((_, reject) => { fail = () => reject(new TypeError('Failed to fetch')) }); late.catch(() => {})
+  gate = (who, method) => (method === 'POST' ? late : null)
+  await edit(app, '/tasks')
+  await app.logout(); await app.login('a')
+  gate = null; failPosts(); await edit(app, '/focus')
+  fail(); await settle()
+  assert.deepEqual((await app.kept('a')).map((row) => row.body.menu), [['/money', '/diary', '/focus']])
+})
+test('유형을 새로 적용해 저장하면 남겨 둔 값을 버리고, 보내지 않은 기록을 지우고 로그아웃하면 함께 지운다', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  failPosts(); await edit(app, '/tasks'); app.toggleVisible('career'); await sleep(850); await settle()
+  broken = null
+  assert.equal(await app.applyPersona('records'), true)
+  assert.deepEqual([await app.kept('a'), app.personaStart.resend, app.personaStart.syncError], [[], '', ''])
+  sent.length = 0; await app.sendPending()
+  assert.deepEqual(sent, [])
+  failPosts(); await edit(app, '/focus')
+  assert.equal((await app.kept('a')).length, 1)
+  await app.outbox.clear()
+  assert.deepEqual(await app.kept('a'), [])
+})
+test('남겨 둔 값이 있을 때 유형 적용의 응답만 잃으면, 돌려 놓은 화면의 남긴 값을 계정에 다시 보낸다', async () => {
+  giveA()
+  let app = await openApp({ as: 'a' })
+  failPosts(); await edit(app, '/tasks')
+  broken = null
+  const plain = globalThis.fetch
+  globalThis.fetch = async (url, options) => { const response = await plain(url, options); if (options?.method === 'POST' && String(url).endsWith(START)) throw new TypeError('Failed to fetch'); return response }
+  try { assert.equal(await app.applyPersona('records'), false) } finally { globalThis.fetch = plain }
+  assert.deepEqual([rows.get('a' + START).value.persona, app.screen().persona, app.personaStart.syncError, app.personaStart.resend], ['records', 'job-seeker', WAITING, 'waiting'])
+  app = await reopen(app, 'a')
+  assert.deepEqual(rows.get('a' + START).value, { persona: 'job-seeker', menu: ['/money', '/diary', '/tasks'], expandAll: true })
+  assert.deepEqual([app.personaStart.syncError, await app.kept('a')], ['', []])
+})
+test('내 메뉴·위젯 설정은 다시 보낼 예정·보내는 중을 알리고 지금 보낼 수 있게 한다', async () => {
+  const { createSSRApp, h } = await import('vue')
+  const { renderToString } = await import('vue/server-renderer')
+  tab.set('timeflow.session.v1', JSON.stringify({ userId: 'a', accessToken: 'a', refreshToken: 'a' }))
+  for (const file of ['SettingsMenuView', 'SettingsWidgetsView']) {
+    vite.moduleGraph.invalidateAll()
+    // 화면이 쓰는 상태를 그대로 바꾸려고 화면을 먼저 불러온다
+    const component = (await vite.ssrLoadModule(`/src/views/settings/${file}.vue`)).default
+    const { personaStart } = await vite.ssrLoadModule('/src/store/personaStart.js')
+    const render = async (state) => { Object.assign(personaStart, state); return renderToString(createSSRApp({ render: () => h(component) })) }
+    let html = await render({ syncError: WAITING, resend: 'waiting' })
+    assert.ok(html.includes(WAITING) && html.includes('지금 보내기</button>') && !html.includes('data-state="error"'), file)
+    assert.ok(!html.includes('로그인한 계정에 저장돼요'), file)
+    html = await render({ resend: 'sending' })
+    assert.ok(html.includes('남겨 둔 값을 계정에 보내는 중이에요.') && html.includes('aria-disabled="true">보내는 중</button>') && !html.includes(WAITING), file)
+    html = await render({ syncError: '', resend: '' })
+    assert.ok(html.includes('로그인한 계정에 저장돼요') && !html.includes('지금 보내기'), file)
+    html = await render({ syncError: TAKEN })
+    assert.ok(html.includes(TAKEN) && html.includes('data-state="error"') && !html.includes('지금 보내기'), file)
+  }
 })

@@ -1,8 +1,8 @@
 # 현재 데이터베이스 ERD와 테이블 정의서
 
-작성일 2026-11-22. 수정일 2026-12-23(`feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL` 설명, 스키마 변경 없음). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14). 상태는 현재 격리 개발 설치의 물리 스키마입니다.
+작성일 2026-11-22. 수정일 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14). 상태는 현재 격리 개발 설치의 물리 스키마입니다.
 
-MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 31개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 29개이며, 컬럼 232개와 물리 FK 16개를 확인했습니다. 2026-11-28에 V14로 `user_role`(컬럼 4개, FK 없음)을 더해 32개 테이블이 되었습니다. 2026-12-15에 V15로 `portfolio_attachment`(컬럼 10개, FK 없음)를 더해 33개 테이블이 되었습니다(위 컬럼·FK 개수는 V14 이전 확인 시점 기준).
+MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 31개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 29개이며, 컬럼 232개와 물리 FK 16개를 확인했습니다. 2026-11-28에 V14로 `user_role`(컬럼 4개, FK 없음)을 더해 32개 테이블이 되었습니다. 2026-12-15에 V15로 `portfolio_attachment`(컬럼 10개, FK 없음)를 더해 33개 테이블이 되었습니다(위 컬럼·FK 개수는 V14 이전 확인 시점 기준). 2026-12-23에 V16으로 `users`에 `wd_req_utc` 컬럼 1개를 더했습니다(테이블 수는 그대로).
 
 운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.
 
@@ -156,6 +156,8 @@ erDiagram
 - `kind`=`PORTFOLIO_BUNDLE`은 목적별 포트폴리오 묶음입니다(2026-12-14, 스키마 변경 없음). `payload`는 `title`·`purpose`·`itemIds`이며 `itemIds`의 배열 순서가 보이는 순서입니다. 저장할 때 내 `PORTFOLIO` 항목 ID만 남기고(1~50개), 계정당 20개까지입니다. 20개 상한은 세고 나서 넣는 방식이라 동시 생성이면 넘을 수 있습니다. 항목을 지워도 묶음은 고치지 않고 다음 저장 때 빠집니다. 내 자료 내보내기는 모든 종류를 돌아 함께 나가고, 수동 백업에는 들어가지 않습니다.
 - `kind`=`TEAM_RESULT`는 캘린더 그룹의 팀 결과물입니다(2026-12-23, PR-26 ③, 스키마 변경 없음). `owner_id`가 사용자가 아니라 그룹 ID이고 `record_id`는 ULID입니다. `payload`는 `title`·`kind`·`body`·`stack`·`problem`·`process`·`outcome`·`links`이며 그룹당 20개까지입니다. 그룹을 지우면 함께 지웁니다. 개인 포트폴리오로 가져온 `PORTFOLIO` 행의 `payload`에는 서버만 쓰는 `teamResultId`·`teamGroupId`가 더 있습니다.
 - `kind`=`TEAM_RESULT_APPROVAL`은 팀 결과물의 공개 승인입니다. `owner_id`는 `__system__`, `record_id`는 팀 결과물 ID이고 `payload`는 `groupId`·`approvedBy`·`approvedAt`입니다. 행이 있으면 승인이며, 결과물이나 그룹을 지워도 남기고 승인 취소 때만 지웁니다. 공개 링크는 `teamResultId`가 있는 항목을 이 행이 있을 때만 보여 줍니다. 계정 삭제(상태 변경)와 수동 백업은 두 종류를 다루지 않습니다.
+- 업무일지 계열은 모두 소유자 본인의 행입니다(2026-12-23, 종류 추가에는 스키마 변경 없음). `WORK_LOG`는 하루 한 행이고 `record_id`가 날짜, `payload`는 작업·상태·프로젝트별 공수·기능별 공수·출퇴근 시각입니다. `WORK_LOG_HISTORY`는 덮어쓰기 전 내용으로 `record_id`가 `날짜@버전(10자리)`이며 날짜마다 최근 20개만 남기고, 업무일지를 지우면 함께 지웁니다. `WORK_WEEK`는 월요일 날짜가 `record_id`인 주 계획, `WORK_TEMPLATE`은 주간보고 양식, `WORK_RATE`는 프로젝트별 단가와 금액 표시 여부(기본 꺼짐), `WORK_CLASSIFY`는 실적 분류(`categories`)와 결함 유형(`defects`)입니다. 비밀번호로 보이는 줄은 화면이 저장 전에 경고하지만 사용자가 그대로 저장할 수 있으므로 본문에 비밀번호가 있을 수 있습니다. 수동 백업에는 들어가지 않습니다.
+- `users.wd_req_utc`는 본인이 탈퇴를 신청한 UTC 시각입니다(V16). NULL이면 신청하지 않은 계정입니다. 신청 뒤 30일이 지나면 서버가 로그인과 토큰 갱신, 공개 링크를 막습니다. 행과 자료는 지우지 않으며 파기 작업은 아직 없습니다.
 - `feature_member`의 공간과 `feature_record` 부모, 파일의 그룹, WBS·위키 부모와 공유는 서비스에서 같은 소유자·공간·활성 상태를 확인합니다.
 - `users`와 `chat_user`는 인증 어댑터로 연결됩니다. Core 계정 ID의 UUID·ULID 호환과 채팅 V4의 폭 확장을 반영하며, 모든 ID가 무조건 26자리라고 가정하지 않습니다.
 - `task.event_id` 문자열과 `events.id` BIGINT의 차이는 남아 있습니다. 연결 FK를 새로 그리거나 데이터를 강제 변환하지 않습니다.
@@ -974,6 +976,7 @@ Core·workspace 마이그레이션 이력.
 | `d_at` | datetime(6) | YES | NULL | 없음 | 소프트 삭제 UTC 시각 |
 | `is_enabled` | int | YES | 1 | 없음 | 계정 사용 여부 |
 | `auth_version` | bigint | NO | 0 | 없음 | 계정 전체 인증 무효화 버전 |
+| `wd_req_utc` | datetime(6) | YES | NULL | 없음 | 본인 탈퇴 신청 UTC 시각. NULL이면 신청 없음(V16) |
 
 인덱스와 제약은 다음과 같습니다.
 
@@ -1000,6 +1003,7 @@ Core·workspace 마이그레이션 이력.
 | core | 13 | task due time | 1 |
 | core | 14 | user roles | 1 |
 | core | 15 | portfolio attachment | 1 |
+| core | 16 | account withdrawal | 1 |
 | chat | 0 | << Flyway Baseline >> | 1 |
 | chat | 1 | chat schema | 1 |
 | chat | 2 | mentions and tags | 1 |
@@ -1007,7 +1011,7 @@ Core·workspace 마이그레이션 이력.
 | chat | 4 | legacy account ids | 1 |
 | chat | 5 | community rooms | 1 |
 
-기준은 Core V3, workspace V4·V6~V15, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
+기준은 Core V3, workspace V4·V6~V16, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
 
 [스키마 메타데이터](current-schema.json)에 수집일·마이그레이션 소스의 UTF-8·LF 정규화 SHA-256을 함께 보관합니다. 운영체제 개행 차이는 해시 차이로 취급하지 않습니다. 생성기는 DB 사용자 행을 조회하거나 DDL을 실행하지 않습니다.
 

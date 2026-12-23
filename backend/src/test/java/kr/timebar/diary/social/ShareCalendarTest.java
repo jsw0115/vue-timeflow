@@ -95,6 +95,18 @@ class ShareCalendarTest {
         assertFalse(body.toString().contains("비밀 메모"));
     }
 
+    /** 탈퇴로 닫힌 계정의 일정은 그룹에 보이지 않고, 유예 중에는 그대로 보인다(탈퇴 설계 4절). */
+    @Test void aClosedAccountDisappearsFromTheGroupCalendar() {
+        String g = group(alice, bob);
+        schedule(alice, "병원 예약");
+        calendar.setLevel(alice, g, Map.of("level", "title"));
+        var account = users.findById(alice).orElseThrow();
+        account.requestWithdrawal();
+        assertEquals(1, view(bob, g).size());
+        org.springframework.test.util.ReflectionTestUtils.setField(account, "withdrawalRequestedUtc", java.time.Instant.now().minus(java.time.Duration.ofDays(31)));
+        assertTrue(view(bob, g).isEmpty());
+    }
+
     /** UT-193: 같은 일정을 C가 있는 다른 그룹에는 제목 포함으로 보이면 C의 응답에는 제목이 있고 내용은 없다. 상세 포함이면 내용도 있다. */
     @Test void titleAndDetailLevelsDifferPerGroup() {
         String withBob = group(alice, bob), withCarol = group(alice, carol);

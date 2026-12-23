@@ -9,8 +9,8 @@ const settle = () => new Promise((resolve) => setImmediate(resolve))
 const ME = '01HZY0000000000000000000ME'
 const base = { title: ' 기록 ', body: '', owner: '나', status: '예정', projectId: '', startDate: '2026-11-20', endDate: '2026-11-20', startTime: '09:00', endTime: '18:00', half: '오전', leaveDays: 1, location: '부산', partner: '고객사', transport: 'KTX', expense: 120000, fromCompany: '이전 회사', toCompany: '새 회사', role: '개발', handover: '인수인계' }
 
-test('업무 기록 종류는 서버가 받는 다섯 가지다', () => {
-  assert.deepEqual(WORK_TYPES, ['연차', '반차', '외근', '출장', '이직'])
+test('업무 기록 종류는 서버가 받는 여섯 가지다', () => {
+  assert.deepEqual(WORK_TYPES, ['연차', '반차', '외근', '출장', '이직', '휴무'])
 })
 
 test('업무 기록은 종류에 필요한 필드만 보낸다', () => {
@@ -18,8 +18,15 @@ test('업무 기록은 종류에 필요한 필드만 보낸다', () => {
   const common = { title: ' 기록 ', owner: '나', status: '예정', startDate: '2026-11-20', endDate: '2026-11-20', startTime: '09:00', endTime: '18:00' }
   assert.deepEqual(body('연차'), { ...common, type: '연차', leaveDays: 1 })
   assert.deepEqual(body('반차'), { ...common, type: '반차', half: '오전' })
-  assert.deepEqual(body('외근'), { ...common, type: '외근', location: '부산', partner: '고객사' })
+  assert.deepEqual(body('외근'), { ...common, type: '외근', location: '부산', partner: '고객사', transport: 'KTX', expense: 120000 })
+  assert.deepEqual(body('휴무', { booking: 'todo', approval: 'done', claim: 'todo' }), { ...common, type: '휴무' })
   assert.deepEqual(body('출장'), { ...common, type: '출장', location: '부산', partner: '고객사', transport: 'KTX', expense: 120000 })
+  // 예약·결재·청구(설계 11-5)는 고른 것만 보내고, 경비 칸이 없던 옛 외근은 0원이다
+  const trip = { booking: 'todo', approval: 'done', claim: '' }
+  for (const type of ['외근', '출장']) assert.deepEqual(body(type, trip), { ...common, type, location: '부산', partner: '고객사', transport: 'KTX', expense: 120000, booking: 'todo', approval: 'done' })
+  assert.equal(body('외근', { transport: undefined, expense: undefined }).expense, 0)
+  assert.deepEqual(body('연차', trip), { ...common, type: '연차', leaveDays: 1 })
+  for (const key of ['booking', 'approval', 'claim']) assert.ok(workRecordKind.fields.includes(key), key)
   assert.deepEqual(body('이직'), { ...common, type: '이직', fromCompany: '이전 회사', toCompany: '새 회사', role: '개발', handover: '인수인계' })
   assert.deepEqual(body('연차', { body: '여름 휴가', projectId: 7 }), { ...common, type: '연차', leaveDays: 1, body: '여름 휴가', projectId: '7' })
 })

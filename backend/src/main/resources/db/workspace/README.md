@@ -61,3 +61,8 @@ See [actual recovery verification](../../../../../../docs/development/database-r
 
 ID 형식·비교 규칙이 위치마다 달라 FK를 두지 않는다. 격리 MySQL에서는 새 표가 DB 기본 비교 규칙(`utf8mb4_0900_ai_ci`)을 받아 `users`(`utf8mb4_unicode_ci`)와 다르다. 앱 코드는 두 표를 조인하지 않는다. 2026-11-28 격리 MySQL 8.4에 적용해 ADMIN 5개가 SUPER_ADMIN 5행으로 옮겨진 것을 확인했고 운영에는 적용하지 않았다. 운영 적용 조건은 V7과 같다(백업, 새 서버와 함께 배포).
 
+## 탈퇴 신청 시각 추가 V16
+
+`V16__account_withdrawal.sql`은 `users.wd_req_utc DATETIME(6) NULL`을 추가한다(DEC-140). 기존 행은 NULL(신청하지 않음)로 남는다. 신청 뒤 30일이 지나면 서버가 `UserEntity.isActive()`에서 계정을 닫힌 것으로 보며, 계정 상태(`st`)와 자료는 바꾸지 않는다. 이 열을 모르는 구버전 서버는 닫힌 계정을 막지 않으므로 새 서버와 함께 배포한다.
+
+H2 테스트(`WithdrawalHttpTest`)와 격리 MySQL 8.4(2026-12-23 적용)에서 확인했다. 운영에는 적용하지 않았다. 운영 적용 조건은 V7과 같다.

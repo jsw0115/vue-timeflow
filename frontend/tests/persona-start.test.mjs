@@ -109,10 +109,12 @@ test('계정 값은 믿지 않고 정리하며, 저장은 읽어서 합친 뒤 v
     return rows[path]
   }
   const account = createStartAccount({ request })
-  assert.deepEqual(await account.load(), { start: { persona: 'records', menu: null, expandAll: false }, layout: null })
-  await account.saveStart({ persona: 'employee', menu: ['/'], expandAll: true })
+  const { rows: read, ...saved } = await account.load()
+  assert.deepEqual(saved, { start: { persona: 'records', menu: null, expandAll: false }, layout: null })
+  assert.equal(read.start.version, 3)
+  await account.save('start', { persona: 'employee', menu: ['/'], expandAll: true })
   assert.deepEqual(sent.at(-1), { path: START_PATH, body: { value: { persona: 'employee', other: 1, menu: ['/'], expandAll: true }, version: 3 } })
-  await account.saveLayout([{ id: 'events', size: 'md', visible: true, title: 'x' }])
+  await account.save('layout', { layout: [{ id: 'events', size: 'md', visible: true, title: 'x' }] })
   assert.deepEqual(sent.at(-1), { path: DASHBOARD_PATH, body: { value: { layout: [{ id: 'events', size: 'md', visible: true }] } } })
   assert.match(startErrorText({ status: 409 }), /다른 기기/)
   assert.match(startErrorText(new Error('x')), /바뀐 값은 지금 화면에만 있고 새로 고치면 사라져요/)

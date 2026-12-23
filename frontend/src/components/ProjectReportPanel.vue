@@ -93,10 +93,10 @@ async function copy() {
     <p v-if="!session.userId" class="empty-state" role="status">{{ tr('로그인하면 계정의 WBS와 실제 기록으로 초안을 만들 수 있어요. 지금은 아래 예시만 볼 수 있어요.') }}</p>
     <template v-else>
       <div class="report-pick">
-        <label>{{ tr('프로젝트') }}<select v-model="projectId"><option value="">{{ projects.length ? tr('골라 주세요') : tr('최상위 WBS 작업이 없어요') }}</option><option v-for="p in projects" :key="p.id" :value="p.id">{{ p.title }}</option></select></label>
-        <label>{{ tr('기간') }}<select v-model="period"><option v-for="p in PERIODS" :key="p.id" :value="p.id">{{ tr(p.label) }}</option></select></label>
-        <label>{{ tr('시작') }}<input v-model="range.from" type="date" :disabled="period !== 'custom'" /></label>
-        <label>{{ tr('끝') }}<input v-model="range.to" type="date" :min="range.from" :disabled="period !== 'custom'" /></label>
+        <label class="input-field">{{ tr('프로젝트') }}<select v-model="projectId"><option value="">{{ projects.length ? tr('골라 주세요') : tr('최상위 WBS 작업이 없어요') }}</option><option v-for="p in projects" :key="p.id" :value="p.id">{{ p.title }}</option></select></label>
+        <label class="input-field">{{ tr('기간') }}<select v-model="period"><option v-for="p in PERIODS" :key="p.id" :value="p.id">{{ tr(p.label) }}</option></select></label>
+        <label class="input-field">{{ tr('시작') }}<input v-model="range.from" type="date" :disabled="period !== 'custom'" /></label>
+        <label class="input-field">{{ tr('끝') }}<input v-model="range.to" type="date" :min="range.from" :disabled="period !== 'custom'" /></label>
       </div>
       <p v-if="!projects.length" class="input-field-help">{{ tr('WBS에서 최상위 작업을 만들면 프로젝트로 고를 수 있어요.') }}</p>
       <p v-if="!rangeOk" class="input-field-help" data-state="error" role="alert">{{ tr('끝 날짜는 시작 날짜와 같거나 뒤여야 해요.') }}</p>
@@ -131,7 +131,8 @@ async function copy() {
 </template>
 
 <style scoped>
-.project-report { display: grid; gap: var(--space-md); margin-bottom: var(--space-lg); }
+/* 화면 읽기용 글이 이 안에 머물러야 본문 밖으로 빈 스크롤이 생기지 않는다 */
+.project-report { position: relative; display: grid; gap: var(--space-md); margin-bottom: var(--space-lg); }
 .project-report h3, .project-report p { margin: 0; }
 .report-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-sm); }
 .report-pick label, .report-text { display: grid; gap: var(--space-xs); margin: 0; font-size: var(--type-body-sm-size); font-weight: 600; }

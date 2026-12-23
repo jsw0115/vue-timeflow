@@ -47,6 +47,8 @@ public class FeatureTestConfig {
     @Bean ScheduleService schedules(FeatureStore store, DayPolicy days) { return new ScheduleService(store, days); }
     @Bean DayPolicy days(UserRepository users, FeatureStore store) { return new DayPolicy(users, store); }
     @Bean kr.timebar.diary.records.ProjectActuals projectActuals(FeatureStore store, RecordLinks links, JdbcTemplate jdbc, DayPolicy days) { return new kr.timebar.diary.records.ProjectActuals(store, links, jdbc, days); }
+    @Bean HolidayCalendar holidayCalendar(ObjectMapper mapper) { return new HolidayCalendar(mapper, false); }
+    @Bean WorkLogService workLogs(FeatureStore store, RecordService records, HolidayCalendar holidays) { return new WorkLogService(store, records, holidays); }
     @Bean PortfolioAttachmentService portfolioAttachments(JdbcTemplate jdbc, FeatureStore store) { return new PortfolioAttachmentService(jdbc, store); }
     @Bean WorkService work(FeatureStore store, kr.timebar.diary.common.IdempotencyKeys idempotency, PortfolioAttachmentService attachments) { return new WorkService(store, idempotency, attachments); }
     @Bean kr.timebar.diary.career.CareerService career(FeatureStore store, kr.timebar.diary.common.IdempotencyKeys idempotency, RecordLinks links) { return new kr.timebar.diary.career.CareerService(store, idempotency, links); }
@@ -72,4 +74,5 @@ public class FeatureTestConfig {
     @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles) { return new AdminService(users, store, tokens, encoder, passwords, roles); }
     @Bean LoginThrottleRepository throttles() { return mock(LoginThrottleRepository.class); }
     @Bean SettingsService settings(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles) { return new SettingsService(store, users, encoder, passwords, tokens, throttles); }
+    @Bean WithdrawalService withdrawals(UserRepository users, UserRoleStore roles, SettingsService settings) { return new WithdrawalService(users, roles, settings); }
 }

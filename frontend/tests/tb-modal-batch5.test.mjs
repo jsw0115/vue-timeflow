@@ -220,10 +220,10 @@ test('새 글 작성: 서버 회고를 쓰면 회고만 기준을 다시 잡고,
   assert.equal(mine.saved.length, 1)
 })
 
-test('.modal-card에 기대던 모양: 색 칸·참석자 검색·알림 시점 버튼은 작성 창이 직접 맡는다', () => {
+test('.modal-card에 기대던 모양: 색 견본·참석자 검색·알림 시점 버튼은 작성 창이 직접 맡는다', () => {
   const code = read(COMPOSER)
-  assert.match(code, /\.composer-color input\[type=color\] \{ width: auto; min-width: var\(--input-height\); height: var\(--input-height\);/)
-  assert.match(code, /<label class="input-field composer-color">/)
+  assert.match(code, /\.composer-swatch \{[^}]*width: var\(--hit-min\); height: var\(--hit-min\);/)
+  assert.doesNotMatch(code, /type="color"/)
   assert.match(code, /\.composer-attendees input\[type=search\] \{ width: 100%; \}/)
   assert.match(code, /\.composer-fieldset \.day-picker \{ flex-wrap: wrap;/)
   assert.match(code, /\.composer-fieldset \.day-picker button \{ flex: 1; \}/)

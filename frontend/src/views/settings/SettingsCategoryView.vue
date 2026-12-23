@@ -6,24 +6,32 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 
 /** 카테고리 관리 — 추가/수정/삭제와 하위 카테고리가 실제로 동작한다. */
-const SWATCHES = ['var(--color-accent)', '#43596b', '#8a6a3c', '#b23b3b', '#4a4740', '#2f7a56']
+// 사용자가 고르는 색은 분류색 6종이다(DEC-129)
+const SWATCHES = [
+  { name: '파랑', base: 'var(--c-cat-slate)' },
+  { name: '초록', base: 'var(--c-cat-sage)' },
+  { name: '노랑', base: 'var(--c-cat-ochre)' },
+  { name: '핑크', base: 'var(--c-cat-rose)' },
+  { name: '보라', base: 'var(--c-cat-violet)' },
+  { name: '청록', base: 'var(--c-cat-teal)' },
+]
 
 const cats = ref([
-  { id: 1, label: '업무', color: 'var(--color-accent)', subs: ['회의', '개발', '문서화'] },
-  { id: 2, label: '공부', color: '#43596b', subs: [] },
-  { id: 3, label: '건강', color: '#2f7a56', subs: [] },
-  { id: 4, label: '휴식', color: '#8a6a3c', subs: [] },
-  { id: 5, label: '개인', color: '#b23b3b', subs: [] },
-  { id: 6, label: '기타', color: '#4a4740', subs: [] },
+  { id: 1, label: '업무', color: 'var(--c-cat-slate)', subs: ['회의', '개발', '문서화'] },
+  { id: 2, label: '공부', color: 'var(--c-cat-violet)', subs: [] },
+  { id: 3, label: '건강', color: 'var(--c-cat-sage)', subs: [] },
+  { id: 4, label: '휴식', color: 'var(--c-cat-ochre)', subs: [] },
+  { id: 5, label: '개인', color: 'var(--c-cat-rose)', subs: [] },
+  { id: 6, label: '기타', color: 'var(--c-cat-teal)', subs: [] },
 ])
 
 const editing = ref(null)
-const draft = ref({ label: '', color: SWATCHES[0], subText: '' })
+const draft = ref({ label: '', color: SWATCHES[0].base, subText: '' })
 const pristine = ref('')
 
 function openAdd() {
   editing.value = 'new'
-  draft.value = { label: '', color: SWATCHES[0], subText: '' }
+  draft.value = { label: '', color: SWATCHES[0].base, subText: '' }
   pristine.value = JSON.stringify(draft.value)
 }
 function openEdit(c) {
@@ -86,12 +94,15 @@ const subCount = computed(() => cats.value.reduce((a, c) => a + c.subs.length, 0
         <div class="swatch-row">
           <button
             v-for="s in SWATCHES"
-            :key="s"
+            :key="s.base"
             type="button"
             class="cat-swatch"
-            :class="{ picked: draft.color === s }"
-            :style="{ background: s }"
-            @click="draft.color = s"
+            :class="{ picked: draft.color === s.base }"
+            :style="{ background: s.base }"
+            :title="tr(s.name)"
+            :aria-label="tr(s.name)"
+            :aria-pressed="draft.color === s.base"
+            @click="draft.color = s.base"
           ></button>
         </div>
       </div>

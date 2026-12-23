@@ -3,6 +3,7 @@ package kr.timebar.diary.social;
 
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.common.UlidGenerator;
 import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
@@ -79,7 +80,8 @@ public class TeamResultService {
         data.values().removeIf(Objects::isNull);
         data.put("teamResultId", resultId);
         data.put("teamGroupId", groupId);
-        return TeamResultApprovals.withStatus(store, store.create(user, FeatureType.PORTFOLIO, data));
+        // 한도(128 KiB)에 가까운 결과물도 가져올 수 있게 위의 두 칸만큼 1 KiB를 더 준다(경력 이력과 같은 방식)
+        return TeamResultApprovals.withStatus(store, store.create(user, FeatureType.PORTFOLIO, UlidGenerator.newUlid(), data, 131072 + 1024));
     }
 
     /** 그룹 행 잠금이 트랜잭션의 첫 DB 읽기다(MySQL REPEATABLE READ). 권한·승인·중복 확인은 잠근 뒤에 한다. */

@@ -59,6 +59,29 @@ class WorkRulesTest {
         assertEquals(ErrorCode.VALIDATION_FAILED, error(() -> work.create(a, FeatureType.WORK_RECORD, record("기타", Map.of()))));
     }
 
+    /** 외근·출장의 교통 예약·비용 결재·청구는 빈 값·todo·done이고(DEC-149), 외근도 교통과 경비를 갖는다. */
+    @Test void tripsKeepTheirPaperworkStates() {
+        var trip = Map.<String,Object>of("location", "부산", "transport", "기차", "expense", 42000, "booking", "done", "approval", "todo", "claim", "");
+        for (String type : List.of("외근", "출장")) {
+            var saved = work.create(a, FeatureType.WORK_RECORD, record(type, trip));
+            assertEquals(42000, saved.get("expense")); assertEquals("기차", saved.get("transport"));
+            assertEquals("done", saved.get("booking")); assertEquals("todo", saved.get("approval")); assertEquals("", saved.get("claim"));
+            for (String key : List.of("booking", "approval", "claim")) {
+                var bad = record(type, trip); bad.put(key, "예약함");
+                assertEquals(ErrorCode.VALIDATION_FAILED, error(() -> work.create(a, FeatureType.WORK_RECORD, bad)), key);
+            }
+            for (int expense : new int[] {-1, 100000001}) {
+                var bad = record(type, trip); bad.put("expense", expense);
+                assertEquals(ErrorCode.VALIDATION_FAILED, error(() -> work.create(a, FeatureType.WORK_RECORD, bad)), type + expense);
+            }
+        }
+        assertNotNull(work.create(a, FeatureType.WORK_RECORD, record("연차", Map.of("leaveDays", 1, "booking", "", "approval", "", "claim", ""))).get("id"));
+        assertEquals(ErrorCode.VALIDATION_FAILED, error(() -> work.create(a, FeatureType.WORK_RECORD, record("연차", Map.of("leaveDays", 1, "booking", "todo")))));
+        // 새 칸이 없던 예전 외근도 그대로 다시 저장한다
+        String old = work.create(a, FeatureType.WORK_RECORD, record("외근", Map.of("location", "본사"))).get("id").toString();
+        assertFalse(work.update(a, FeatureType.WORK_RECORD, old, record("외근", Map.of("location", "본사", "version", 1))).containsKey("booking"));
+    }
+
     /** UT-85. 다른 사람의 노드는 부모로 지정할 수 없다(없는 노드와 같은 404). */
     @Test void anotherUsersNodeCannotBeAParent() {
         String others = wbs(b, "B의 노드", null, 1, 0);

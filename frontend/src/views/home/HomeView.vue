@@ -20,7 +20,8 @@ import { clockText } from '../../features/recording/timer.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { bodyLocale, tr, unit } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
-import { tasks, routines, events, toggleRoutine, isRoutineToday, routineStore } from '../../store/appState'
+import { tasks, routines, events, eventStore, toggleRoutine, isRoutineToday, routineStore } from '../../store/appState'
+import { listFailed, listLoading } from '../../features/records/listLoadState.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 import { eventOccurrences } from '../../utils/recurrence.mjs'
 import { HOME_CONTENT } from '../../store/formProfile'
@@ -122,6 +123,8 @@ watch(() => session.userId, async (id) => {
 }, { immediate: true })
 const quote = computed(() => quoteOfDay(publicContent.value, localDate()))
 const todayEvents = computed(() => eventOccurrences(events.value, localDate(), localDate()).sort((a, b) => a.startTime.localeCompare(b.startTime)))
+// 일정을 아직 못 읽었으면 일정이 없다거나 0개라고 말하지 않는다(IMP-059 (2)). 빈 글자면 읽었다는 뜻이다
+const eventsUnknown = computed(() => (listLoading(eventStore) ? tr('불러오는 중') : listFailed(eventStore) ? tr('확인하지 못했어요') : ''))
 // 로그아웃 시연 기본 일정(EVENT_SEEDS, origin 'demo')은 내가 만든 일정처럼 보이지 않게 띠·한눈에·오늘의 흐름에서 예시라고 알린다(P7)
 const demoEvents = computed(() => [...dayEvents.value, ...todayEvents.value].filter((e) => e.origin === 'demo'))
 const todayDemoCount = computed(() => todayEvents.value.filter((e) => e.origin === 'demo').length)
@@ -153,23 +156,31 @@ const content = HOME_CONTENT
 
 const visibleWidgets = computed(() => dashboardState.layout.filter((w) => w.visible))
 
-// '계획 대비 실제' 위젯을 끈 사람에게는 못 읽은 이유를 타임라인 위에서 알린다(IMP-052 (6)). 다시 시도와 포커스는 플래너 일간과 같다
-const retrying = ref(false)
+// 못 읽은 것은 상자 하나로 말한다(IMP-059 (3)). 실제 기록은 위젯과 상관없이(막힌 기록 버튼의 이유다), 계획은 '계획 대비 실제' 위젯을 끈 사람에게만 알린다(IMP-052 (6))
+// retrying은 다시 읽는 동안 붙잡는 제목이다. 다시 읽기 시작하면 실패 표시가 먼저 사라진다
+const retrying = ref('')
 const planError = ref(null)
 const timeline = ref(null)
-const planNotice = computed(() => !visibleWidgets.value.some((w) => w.id === 'planActual') && (planFailed.value || retrying.value))
-function retryPlanNotice() {
+const planNotice = computed(() => !visibleWidgets.value.some((w) => w.id === 'planActual') && planFailed.value)
+const failedTitle = computed(() => {
+  if (recordsFailed.value) return planNotice.value ? tr('계획과 실제 기록을 불러오지 못했어요') : tr('실제 기록을 불러오지 못했어요')
+  return planNotice.value ? tr('계획을 불러오지 못했어요') : ''
+})
+const noticeTitle = computed(() => retrying.value || failedTitle.value)
+function retryNotice() {
   if (retrying.value) return
-  retrying.value = true
-  void retryPlan()
+  retrying.value = failedTitle.value
+  void retryDay()
 }
-watch(() => retrying.value && !planPending.value, async (done) => {
+watch(() => !!retrying.value && !planPending.value && !recordBusy.value && !dayLoading.value, async (done) => {
   if (!done) return
   const focused = planError.value?.$el.contains(document.activeElement)
-  retrying.value = false
+  retrying.value = ''
   await nextTick()
-  if (focused && !planFailed.value) timeline.value?.$el.querySelector('.tl-scroll')?.focus()
+  if (focused && !failedTitle.value) timeline.value?.$el.querySelector('.tl-scroll')?.focus()
 }, { flush: 'post' })
+// 계정 정보를 못 읽은 이유는 '계획 대비 실제'·루틴 위젯이 알린다. 둘 다 끄면 타임라인 위에서 알린다(IMP-059 (1))
+const dayNotice = computed(() => !visibleWidgets.value.some((w) => w.id === 'planActual' || w.id === 'routine'))
 const draggingId = ref(null)
 function onDragStart(id) {
   draggingId.value = id
@@ -210,9 +221,10 @@ function onDrop(id) {
             <p v-if="recordError && session.userId && recordLoaded" id="today-record-error" class="today-record-error" role="alert">{{ tr(recordError) }}</p>
           </form>
         </div>
-        <!-- 기록을 못 읽은 이유와 다시 시도. 기록 버튼이 막힌 이유도 이것이다. 이 화면은 쓰던 내용을 보관하지 않으므로 TbStateView 기본 본문(쓴 내용 보존 약속)을 쓰지 않는다 -->
-        <TbStateView v-if="recordsFailed" state="error" :title="tr('실제 기록을 불러오지 못했어요')" :body="tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: refreshRecords }" />
-        <TbStateView v-if="planNotice" ref="planError" state="error" :title="tr('계획을 불러오지 못했어요')" :body="retrying ? tr('불러오는 중') : tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: retryPlanNotice }" />
+        <!-- 아래 상자가 있으면 그 다시 시도가 계정 정보도 다시 읽으므로 겹쳐 알리지 않는다 -->
+        <AccountDayNotice v-if="dayNotice && !noticeTitle" />
+        <!-- 못 읽은 이유와 다시 시도. 이 화면은 쓰던 내용을 보관하지 않으므로 TbStateView 기본 본문(쓴 내용 보존 약속)을 쓰지 않는다 -->
+        <TbStateView v-if="noticeTitle" ref="planError" state="error" :title="noticeTitle" :body="retrying ? tr('불러오는 중') : tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: retryNotice }" />
         <TbSegmented v-model="filter" :options="FILTERS" :label="tr('타임라인에 보일 기록')" />
         <DayTimeline ref="timeline" :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :filter="filter" :loading="timelineUnknown" full-day />
       </section>
@@ -224,7 +236,7 @@ function onDrop(id) {
           <span class="persona-hint-actions"><router-link to="/settings/env" class="inline-link">{{ tr('유형 고르기') }}</router-link><TbButton variant="ghost" size="dense" @click="dismissPersonaHint">{{ tr('닫기') }}</TbButton></span>
         </p>
         <dl class="today-glance" :aria-label="tr('오늘 한눈에')">
-          <div><dt>{{ tr('오늘 일정') }}</dt><dd class="num">{{ todayEvents.length }}<small v-if="todayDemoCount"> · {{ tr('예시 {n}', { n: todayDemoCount }) }}</small></dd></div>
+          <div><dt>{{ tr('오늘 일정') }}</dt><dd class="num"><small v-if="eventsUnknown">{{ eventsUnknown }}</small><template v-else>{{ todayEvents.length }}<small v-if="todayDemoCount"> · {{ tr('예시 {n}', { n: todayDemoCount }) }}</small></template></dd></div>
           <div><dt>{{ tr('남은 할 일') }}</dt><dd class="num">{{ pendingTasks }}</dd></div>
           <div><dt>{{ tr('오늘 루틴') }}</dt><dd class="num">{{ routineDone }}<small>/{{ todayRoutines.length }}</small></dd></div>
         </dl>
@@ -274,7 +286,8 @@ function onDrop(id) {
             <template v-if="w.id === 'events'">
               <div class="head"><div><h3>{{ tr('오늘의 흐름') }}</h3><p>{{ tr('계획과 실제 기록을 확인하세요') }}</p></div><button @click="router.push('/planner')">{{ tr('플래너 열기 →') }}</button></div>
               <div class="event" v-for="event in todayEvents" :key="event.title"><time>{{ event.time }}</time><i></i><span><b>{{ event.title }}<span v-if="event.origin === 'demo'" class="tag">{{ tr('예시') }}</span></b><small>{{ tr(event.tag) }} · {{ tr('{time}까지', { time: (event.endDate && event.endDate !== localDate() ? event.endDate.slice(5) + ' ' : '') + event.endTime }) }}</small></span></div>
-              <p v-if="!todayEvents.length" class="empty-state">{{ tr('오늘 예정된 일정이 없어요. \'플래너 열기\'에서 하루를 계획해 보세요.') }}</p>
+              <p v-if="eventsUnknown" class="empty-state">{{ eventsUnknown }}</p>
+              <p v-else-if="!todayEvents.length" class="empty-state">{{ tr('오늘 예정된 일정이 없어요. \'플래너 열기\'에서 하루를 계획해 보세요.') }}</p>
             </template>
 
             <template v-else-if="w.id === 'planActual'">
@@ -302,7 +315,9 @@ function onDrop(id) {
             </template>
 
             <template v-else-if="w.id === 'eventsCount'">
-              <span>{{ tr('오늘 일정') }}</span><b>{{ todayEvents.length }}<small v-if="bodyLocale === 'ko'">개</small></b><p>{{ todayEvents[0] ? todayEvents[0].time + ' · ' + todayEvents[0].title : tr('등록된 일정이 없어요') }}</p>
+              <span>{{ tr('오늘 일정') }}</span>
+              <p v-if="eventsUnknown">{{ eventsUnknown }}</p>
+              <template v-else><b>{{ todayEvents.length }}<small v-if="bodyLocale === 'ko'">개</small></b><p>{{ todayEvents[0] ? todayEvents[0].time + ' · ' + todayEvents[0].title : tr('등록된 일정이 없어요') }}</p></template>
             </template>
 
             <template v-else-if="w.id === 'streak'">

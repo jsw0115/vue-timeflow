@@ -137,6 +137,23 @@ test('목록 403·404는 연결 안내 대신 권한·없음 안내이고, 500·
   assert.deepEqual(buttons(out), ['팀 결과물 추가'])
 })
 
+test('권한·없음 안내일 때 추가 버튼은 꺼진 것으로 알리고 눌러도 창을 열지 않는다. 포커스는 받을 수 있다(IMP-058 9)', async (t) => {
+  const { vm } = await mounted(t, { role: 'editor' })
+  const add = async (status) => (await html(VIEW, { groupId: 'g1', role: 'editor' }, (state) => { state.status = status })).match(/<button[^>]*team-result-add[^>]*>/)[0]
+  const off = await add('denied')
+  assert.match(off, /aria-disabled="true"/)
+  assert.doesNotMatch(off, / disabled/) // 진짜 disabled는 포커스를 받지 못해 body로 떨어진다
+  const out = await html(VIEW, { groupId: 'g1', role: 'editor' }, (state) => { state.status = 'denied' })
+  assert.match(out, new RegExp(`<p id="${off.match(/aria-describedby="([^"]+)"/)[1]}"[^>]*>팀 결과물을 볼 수 없어요`))
+  assert.doesNotMatch(await add('ready'), /aria-disabled|aria-describedby/)
+  vm.status = 'denied'
+  vm.openEditor()
+  assert.equal(vm.editor, null)
+  vm.status = 'ready'
+  vm.openEditor()
+  assert.ok(vm.editor)
+})
+
 test('제목 없이 저장하면 창 맨 아래 안내를 화면 안으로 데려온다. 다시 눌러도 같다', async (t) => {
   const { vm } = await mounted(t)
   const scrolled = []

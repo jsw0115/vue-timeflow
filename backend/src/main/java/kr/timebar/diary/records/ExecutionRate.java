@@ -39,6 +39,7 @@ public class ExecutionRate {
         }
         for (PlannerItem item : planner.find(user, null, null, null, null)) {
             if (item.date() == null || item.startTime() == null || item.endTime() == null || item.status() == PlannerItem.ItemStatus.CANCELLED) continue;
+            if (item.type() == PlannerItem.ItemType.ACTUAL) continue; // 남긴 기록은 계획이 아니다(DEC-128)
             if (item.date().isBefore(a) || item.date().isAfter(b.plusDays(1))) continue;
             Instant start = item.date().atTime(item.startTime()).atZone(zone).toInstant(), end = item.date().atTime(item.endTime()).atZone(zone).toInstant();
             if (end.isAfter(start)) plans.add(new Span(start, end));

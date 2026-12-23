@@ -38,7 +38,11 @@ public class InsightService {
         List<Map<String,Object>> plannedSources = new ArrayList<>(), actualSources = new ArrayList<>(), focusSources = new ArrayList<>(), taskSources = new ArrayList<>();
         // 일정 시각은 사용자 시간대의 벽시계 시각이다. 기간은 첫날 경계부터 마지막 날 다음 경계까지이고, 경계가 0시가 아니면 다음 날 새벽 회차도 들어온다
         Instant rangeStart = clock.start(start), rangeEnd = clock.end(end);
-        for (var event : schedules.occurrences(user, start.toString(), end.plusDays(1).toString())) {
+        // 경계가 0시가 아니면 끝 날짜 다음 날 새벽 회차도 이 기간이다. occurrences는 367일까지라 그 하루는 따로 읽고, 두 번 나온 회차는 한 번만 센다
+        var events = new LinkedHashMap<Object, Map<String,Object>>();
+        for (var event : schedules.occurrences(user, start.toString(), end.toString())) events.put(event.get("occurrenceKey"), event);
+        if (clock.startHour() > 0) for (var event : schedules.occurrences(user, end.plusDays(1).toString(), end.plusDays(1).toString())) events.putIfAbsent(event.get("occurrenceKey"), event);
+        for (var event : events.values()) {
             Instant eventStart = FeatureInput.date(event.get("startDate").toString()).atTime(FeatureInput.time(event.get("startTime").toString())).atZone(clock.zone()).toInstant();
             Instant eventEnd = FeatureInput.date(event.get("endDate").toString()).atTime(FeatureInput.time(event.get("endTime").toString())).atZone(clock.zone()).toInstant();
             if (eventStart.isBefore(rangeStart)) eventStart = rangeStart;
@@ -48,14 +52,14 @@ public class InsightService {
             if (minutes > 0) plannedSources.add(source("schedule", event.get("occurrenceKey"), event.get("sourceId"), FeatureInput.text(event, "title"), clock.dateOf(eventStart), minutes, FeatureInput.text(event, "category")));
         }
         List<Map<String,Object>> blocks = new ArrayList<>();
-        for (PlannerItem item : planner.find(user, null, null, null, null)) {
-            if (item.date() == null || item.date().isBefore(start) || item.date().isAfter(end)) continue;
-            long minutes = minutes(item.startTime(), item.endTime());
+        for (var entry : plannerEntries(user, clock, start, end, null)) {
+            var item = entry.item();
+            long minutes = entry.minutes();
             boolean isActual = item.type() == PlannerItem.ItemType.ACTUAL;
             if (isActual) actual += minutes; else planned += minutes;
             categories.computeIfAbsent(Objects.toString(item.category(), "미분류"), key -> new long[2])[isActual ? 1 : 0] += minutes;
-            if (minutes > 0) (isActual ? actualSources : plannedSources).add(source("planner", item.id(), item.id(), item.title(), item.date(), minutes, Objects.toString(item.category(), "미분류")));
-            blocks.add(Map.of("id", item.id(), "title", item.title(), "date", item.date().toString(), "minutes", minutes, "type", item.type().name()));
+            if (minutes > 0) (isActual ? actualSources : plannedSources).add(source("planner", item.id(), item.id(), item.title(), entry.day(), minutes, Objects.toString(item.category(), "미분류")));
+            blocks.add(entry.block());
         }
         List<Map<String,Object>> focus = store.all(user, FeatureType.FOCUS).stream().filter(row -> {
             LocalDate date = FeatureInput.date(row.get("date").toString()); return !date.isBefore(start) && !date.isAfter(end);
@@ -94,8 +98,30 @@ public class InsightService {
     }
     public List<Map<String,Object>> timeBlocks(String user, String date, String category) {
         LocalDate day = FeatureInput.date(date);
-        var result = new ArrayList<>(planner.find(user, day, null, category, null).stream().map(item -> Map.<String,Object>of("id", item.id(), "title", item.title(), "date", day.toString(), "minutes", minutes(item.startTime(), item.endTime()), "type", item.type().name())).toList());
-        if (category == null || category.equals("미분류")) result.addAll(actualPieces(user, days.of(user), day, day).stream().map(Piece::block).toList());
+        var clock = days.of(user);
+        var result = new ArrayList<>(plannerEntries(user, clock, day, day, category).stream().map(Entry::block).toList());
+        if (category == null || category.equals("미분류")) result.addAll(actualPieces(user, clock, day, day).stream().map(Piece::block).toList());
+        return result;
+    }
+    /** 플래너 항목이 기간에 차지한 몫. */
+    private record Entry(PlannerItem item, LocalDate day, long minutes) {
+        Map<String,Object> block() { return Map.of("id", item.id(), "title", item.title(), "date", day.toString(), "minutes", minutes, "type", item.type().name()); }
+    }
+    /** 취소한 것은 뺀다. 시각이 있으면 사용자 하루 경계로 기간의 앞뒤를 자르고, 없으면 달력 날짜의 0분이다. */
+    private List<Entry> plannerEntries(String user, DayPolicy.Day clock, LocalDate from, LocalDate to, String category) {
+        var result = new ArrayList<Entry>();
+        Instant rangeStart = clock.start(from), rangeEnd = clock.end(to);
+        for (PlannerItem item : planner.find(user, null, null, category, null)) {
+            if (item.date() == null || item.status() == PlannerItem.ItemStatus.CANCELLED) continue;
+            if (item.startTime() == null || item.endTime() == null) {
+                if (!item.date().isBefore(from) && !item.date().isAfter(to)) result.add(new Entry(item, item.date(), 0));
+                continue;
+            }
+            Instant start = item.date().atTime(item.startTime()).atZone(clock.zone()).toInstant(), end = item.date().atTime(item.endTime()).atZone(clock.zone()).toInstant();
+            if (start.isBefore(rangeStart)) start = rangeStart;
+            if (end.isAfter(rangeEnd)) end = rangeEnd;
+            if (end.isAfter(start)) result.add(new Entry(item, clock.dateOf(start), Duration.between(start, end).toMinutes()));
+        }
         return result;
     }
     /** 실제 기록 하나가 하루에 차지한 조각. record는 원래 기록, minutes는 그날 일시정지를 뺀 분이다. */
@@ -125,5 +151,4 @@ public class InsightService {
         row.put("date", date.toString()); row.put("minutes", minutes); row.put("category", category == null || category.isEmpty() ? "미분류" : category);
         return row;
     }
-    private long minutes(LocalTime from, LocalTime to) { return from == null || to == null ? 0 : Math.max(0, Duration.between(from, to).toMinutes()); }
 }

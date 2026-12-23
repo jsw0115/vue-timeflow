@@ -81,6 +81,24 @@ class TeamResultTest {
         assertEquals("바뀐 제목", results.copy(b, g, id).get("title"), "지운 뒤에는 다시 가져올 수 있다");
     }
 
+    /** 저장 한도(128 KiB)를 꽉 채운 결과물도 가져오고, 가져온 항목을 다시 저장할 수 있다(IMP-056). */
+    @Test void aResultAtTheSizeLimitCanBeCopiedAndSavedAgain() {
+        var full = body("body", "가".repeat(20000), "outcome", "가".repeat(20000), "process", "");
+        int left = 131072 - store.encodedSize(full);
+        full.put("process", "가".repeat(left / 3) + "a".repeat(left % 3));
+        assertEquals(131072, store.encodedSize(full));
+        var copy = results.copy(b, g, results.create(a, g, full).get("id").toString());
+        assertEquals(full.get("process"), copy.get("process"));
+
+        var again = new LinkedHashMap<>(full); again.put("version", 1);
+        var saved = work.update(b, FeatureType.PORTFOLIO, copy.get("id").toString(), again);
+        assertEquals(copy.get("teamResultId"), saved.get("teamResultId"));
+        var tooBig = new LinkedHashMap<>(full); tooBig.put("contribution", "가".repeat(1000)); tooBig.put("version", 2);
+        assertEquals(ErrorCode.VALIDATION_FAILED, error(() -> work.update(b, FeatureType.PORTFOLIO, copy.get("id").toString(), tooBig)));
+        assertEquals(ErrorCode.VALIDATION_FAILED, error(() -> work.create(b, FeatureType.PORTFOLIO, with(full, "role", "개발"))), "직접 만든 항목의 한도는 그대로다");
+    }
+    private static Map<String,Object> with(Map<String,Object> base, String key, Object value) { var copy = new LinkedHashMap<>(base); copy.put(key, value); return copy; }
+
     @Test void outsidersCannotReadOrCopy() {
         String id = add(a);
         for (String outsider : List.of(c, d)) {

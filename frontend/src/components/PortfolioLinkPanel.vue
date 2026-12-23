@@ -1,11 +1,11 @@
 <script setup>
 // 계정 포트폴리오의 공개 링크 관리(Q-22). 고른 항목만 열고, 링크 공개 주소는 만든 직후 한 번만 보인다.
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { tr } from '../store/locale'
 import { DEFAULT_LINK_DAYS, LINK_DAYS, PASSWORD_MAX, PASSWORD_MIN, SCOPES, createPortfolioLinkClient, expiryText, linkErrorText, liveItemIds, publicPagePath, scopeLabel } from '../features/career/portfolioLinks.mjs'
-import { bundleItems } from '../features/career/portfolioBundles.mjs'
+import { bundleItems, createBundlePick } from '../features/career/portfolioBundles.mjs'
 import { publishable, teamStatusText } from '../features/career/portfolioItems.mjs'
 import { portfolioStore } from '../store/career'
 
@@ -32,6 +32,8 @@ function titleOf(id) {
 const absoluteUrl = (token) => new URL(router.resolve(publicPagePath(token)).href, window.location.href).href
 // 체크한 뒤 지웠거나 승인이 취소된 항목은 서버가 거절하므로 지금 있고 공개할 수 있는 항목만 체크·전송한다
 const liveSelected = computed(() => liveItemIds(selected.value, props.items))
+// 목록이 새로 오면 선택에서도 뺀다. 남기면 다시 승인될 때 말없이 체크된다
+watch(() => props.items, (items) => { selected.value = liveItemIds(selected.value, items) })
 const canCreate = computed(() => liveSelected.value.length > 0 && !busy.value && (scope.value !== 'link' || passwordOk.value))
 
 async function load() {
@@ -39,17 +41,19 @@ async function load() {
   try { links.value = (await client.list()) ?? []; status.value = 'ready' } catch (error) { message.value = linkErrorText(error); status.value = 'error' }
 }
 onMounted(load)
-function toggle(id) { selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id] }
+function toggle(id) { bundleNotice.value = ''; selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id] }
+const { id: bundleId, bundle: pickedBundle } = createBundlePick(() => props.bundles)
 const bundleNotice = ref('')
-// 묶음은 체크를 바꾸기만 한다(더하지 않음). 없는 ID가 섞이면 링크 만들기가 404라 남은 항목만 고른다
-function pickBundle(event) {
-  const bundle = props.bundles.find((b) => b.id === event.target.value)
-  if (!bundle) return
-  const ids = bundleItems(bundle, props.items).map((item) => item.id).filter((id) => liveItemIds([id], props.items).length)
-  bundleNotice.value = ids.length ? '' : '이 묶음에 남아 있는 항목이 없어요.'
-  // 승인 안 된 팀 결과물 항목은 선택에도 남기지 않는다. 남기면 나중에 승인될 때 말없이 체크된다
-  if (ids.length < bundleItems(bundle, props.items).length) bundleNotice.value = ids.length ? '공개 승인이 안 된 팀 결과물 항목은 빼고 골랐어요.' : '이 묶음에는 지금 공개할 수 있는 항목이 없어요.'
-  if (ids.length) selected.value = ids
+watch(bundleId, () => { bundleNotice.value = '' })
+// 닫힌 상자에서 방향키마다 값이 바뀌는 브라우저가 있어 "적용"을 눌러야 체크를 바꾼다(DEC-142). 더하지 않고, 공개할 수 있는 항목만 고른다
+function applyBundle() {
+  if (!pickedBundle.value) return
+  const picked = bundleItems(pickedBundle.value, props.items).map((item) => item.id)
+  const ids = liveItemIds(picked, props.items)
+  if (!ids.length) { bundleNotice.value = picked.length ? tr('이 묶음에는 지금 공개할 수 있는 항목이 없어요.') : tr('이 묶음에 남아 있는 항목이 없어요.'); return }
+  selected.value = ids
+  bundleNotice.value = tr('묶음의 항목 {n}개로 체크를 바꿨어요.', { n: ids.length })
+  if (ids.length < picked.length) bundleNotice.value += ' ' + tr('공개 승인이 안 된 팀 결과물 항목은 빼고 골랐어요.')
 }
 async function create() {
   if (!canCreate.value) return
@@ -57,15 +61,12 @@ async function create() {
   try {
     const row = await client.create({ itemIds: liveSelected.value, scope: scope.value, expiresInDays: days.value, password: scope.value === 'link' ? password.value : '' })
     created.value = { ...row, href: absoluteUrl(row.token) }
-    selected.value = []; password.value = ''
+    selected.value = []; password.value = ''; bundleNotice.value = ''
     await load()
   } catch (error) {
     message.value = linkErrorText(error, tr)
-    // 409는 목록이 낡았을 수 있다(승인 취소). 다시 불러오고, 선택에 남으면 다시 승인될 때 말없이 체크되므로 뺀다
-    if (error?.status === 409) {
-      await portfolioStore.reload()
-      selected.value = liveItemIds(selected.value, portfolioStore.list.value)
-    }
+    // 409는 목록이 낡았을 수 있다(승인 취소)
+    if (error?.status === 409) await portfolioStore.reload()
   } finally { busy.value = false }
 }
 async function revoke(link) {
@@ -85,14 +86,16 @@ async function copy(text) {
 
     <fieldset class="portfolio-pick">
       <legend>{{ tr('공개할 항목') }}</legend>
-      <label v-if="bundles.length" class="portfolio-from-bundle">{{ tr('묶음에서 고르기') }}
-        <!-- 상자는 떠날 때 비운다. 닫힌 상자에서 방향키마다 change가 나는 브라우저는 바로 비우면 첫 묶음만 고를 수 있다 -->
-        <select @change="pickBundle" @blur="$event.target.value = ''">
-          <option value="">{{ tr('선택 안 함') }}</option>
-          <option v-for="b in bundles" :key="b.id" :value="b.id">{{ b.title }}</option>
-        </select>
-      </label>
-      <p v-if="bundles.length" class="input-field-help" role="status">{{ bundleNotice && tr(bundleNotice) }}</p>
+      <div v-if="bundles.length" class="portfolio-from-bundle">
+        <label>{{ tr('묶음에서 고르기') }}
+          <select v-model="bundleId">
+            <option value="">{{ tr('선택 안 함') }}</option>
+            <option v-for="b in bundles" :key="b.id" :value="b.id">{{ b.title }}</option>
+          </select>
+        </label>
+        <button type="button" class="button-secondary" :disabled="!pickedBundle" @click="applyBundle">{{ tr('적용') }}</button>
+      </div>
+      <p v-if="bundles.length" class="input-field-help" role="status">{{ bundleNotice }}</p>
       <label v-for="item in items" :key="item.id" class="portfolio-check"><input type="checkbox" :checked="liveSelected.includes(item.id)" :disabled="!publishable(item)" @change="toggle(item.id)" /><span>{{ item.title }}<small v-if="!publishable(item)">{{ tr(teamStatusText(item)) }}</small></span></label>
       <p v-if="!items.length" class="input-field-help">{{ tr('먼저 포트폴리오 항목을 추가해 주세요.') }}</p>
     </fieldset>
@@ -136,7 +139,9 @@ async function copy(text) {
 .portfolio-check { display: flex; align-items: flex-start; gap: var(--space-sm); min-height: var(--input-height); margin: 0; font-weight: 400; }
 .portfolio-check span { display: grid; gap: var(--space-xs); }
 .portfolio-check small { color: var(--color-muted); }
-.portfolio-from-bundle { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); margin: 0; }
+.portfolio-from-bundle { display: flex; align-items: flex-end; gap: var(--space-sm); }
+.portfolio-from-bundle label { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); min-width: 0; margin: 0; }
+.portfolio-from-bundle button { flex: none; }
 .portfolio-from-bundle select { width: 100%; min-width: 0; min-height: var(--input-height); padding: 0 var(--space-sm); text-overflow: ellipsis; }
 .portfolio-days { display: inline-grid; gap: var(--space-xs); margin: 0; }
 .portfolio-created { display: grid; gap: var(--space-sm); padding: var(--space-md); border: 1px solid var(--color-hairline); border-radius: var(--radius-md); }

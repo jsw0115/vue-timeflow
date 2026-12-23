@@ -6,12 +6,13 @@ import TbModal from '../design-system/components/TbModal.vue'
 import TbButton from '../design-system/components/TbButton.vue'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { tr } from '../store/locale'
+import { dayBoundary } from '../features/records/dayBoundary.mjs'
 import { MAX_DELAY, MIN_DELAY, applyBody, createRescheduleClient, defaultFrom, kindLabel, moveText, rescheduleErrorText, undoBody } from '../features/planner/reschedule.mjs'
 
 const props = defineProps({ date: { type: String, required: true } })
 const emit = defineEmits(['close', 'changed'])
 const client = createRescheduleClient(apiRequest)
-const from = ref(defaultFrom())
+const from = ref(defaultFrom(new Date(), { date: props.date, today: dayBoundary.today(), startHour: dayBoundary.state.startHour }))
 const delay = ref(30)
 const plan = ref(null)
 const chosen = ref(new Set())

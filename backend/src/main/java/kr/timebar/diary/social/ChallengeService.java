@@ -177,9 +177,10 @@ public class ChallengeService {
         return new Evidence(Objects.toString(session.get("title"), ""), from, to, minutes);
     }
 
-    /** 챌린지에 참여 중이면서 지금 커뮤니티 활성 회원인 사람. 커뮤니티를 떠나면 랭킹·내역에서 빠진다. */
+    /** 챌린지에 참여 중이면서 지금 커뮤니티 활성 회원인 사람. 커뮤니티를 떠나면 랭킹·내역에서 빠지고, 정지되거나 탈퇴로 닫힌 계정도 뺀다(탈퇴 설계 4절). */
     private List<String> participants(String community, String id) {
-        return jdbc.queryForList("SELECT m.user_id FROM feature_member m JOIN feature_member c ON c.space_type='COMMUNITY' AND c.space_id=? AND c.user_id=m.user_id AND c.status='ACTIVE' WHERE m.space_type='CHALLENGE' AND m.space_id=? ORDER BY m.user_id", String.class, community, id);
+        return jdbc.queryForList("SELECT m.user_id FROM feature_member m JOIN feature_member c ON c.space_type='COMMUNITY' AND c.space_id=? AND c.user_id=m.user_id AND c.status='ACTIVE' WHERE m.space_type='CHALLENGE' AND m.space_id=? ORDER BY m.user_id", String.class, community, id)
+                .stream().filter(person -> users.findById(person).filter(UserEntity::isActive).isPresent()).toList();
     }
     private boolean joined(String id, String user) {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT COUNT(*)>0 FROM feature_member WHERE space_type='CHALLENGE' AND space_id=? AND user_id=?", Boolean.class, id, user));

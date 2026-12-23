@@ -54,6 +54,8 @@ p{color:var(--color-body);line-height:1.6;font-weight:400}
 .hero h2{font-size:1.625rem;font-weight:300;line-height:1.25;letter-spacing:-.02em;margin:9px 0}
 .hero input{display:block;border:1px solid var(--color-hairline);border-radius:var(--radius-sm);padding:9px;width:260px;font-size:0.8125rem;background:var(--color-card)}
 .hero button,.head button,.dday button{padding:0;color:var(--color-accent);font-size:0.8125rem;font-weight:600;margin-top:10px}
+/* 위 여백은 머리의 글자 단추용이다. 세그먼트·탭 묶음에 붙으면 단추가 아래로 쏠린다(IMP-059) */
+.head :is(.segmented-tab,.tabs,.filter,.compose-tabs)>button{margin-top:0}
 .hero>strong{width:96px;height:96px;align-self:center;margin-right:var(--space-block);display:grid;place-items:center;border-radius:50%;color:var(--color-foreground);background:var(--color-card);font-size:2.25rem;font-weight:500;box-shadow:inset 0 0 0 3px var(--color-data)}
 /* 열 수는 화면마다 --metric-cols로 정한다. 인라인 grid-template-columns는 아래 좁은 화면 규칙을 막으므로 쓰지 않는다. */
 .metrics{display:grid;grid-template-columns:repeat(var(--metric-cols,4),minmax(0,1fr));gap:var(--space-xl);margin:var(--space-xl) 0}
@@ -267,13 +269,6 @@ a.trow{color:inherit;text-decoration:none}
 .cofocus-placeholder{width:100%;aspect-ratio:16/9;border-radius:var(--radius-md);background:var(--color-surface);border:1px dashed var(--color-hairline);display:grid;place-items:center;color:var(--color-muted);font-size:0.8125rem;text-align:center;padding:10px}
 @media(max-width:1199.98px){.cofocus-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:839.98px){.cofocus-grid{grid-template-columns:1fr}}
-
-/* 전역 통합검색 모달 */
-.search-results{overflow-y:auto;display:grid;gap:2px;min-height:0}
-.search-result-row{display:flex;align-items:center;gap:10px;width:100%;padding:10px 8px;border-radius:var(--radius-sm);text-align:left;transition:background .15s}
-.search-result-row:hover{background:var(--color-surface)}
-.search-result-row b{display:block;font-size:0.875rem;font-weight:600}
-.search-result-row small{display:block;font-size:0.8125rem;color:var(--color-muted);margin-top:2px}
 
 /* 칸반 패턴 */
 .kanban{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
@@ -890,6 +885,7 @@ nav button:focus-visible{outline:2px solid var(--color-accent);outline-offset:-2
 .tag-chip.selected{background:var(--color-accent-soft);color:var(--color-accent);border-color:var(--color-accent);font-weight:600;box-shadow:inset 0 0 0 1px var(--color-accent)}
 .tag-chip em{font-style:normal;font-size:0.75rem;color:var(--color-muted);font-weight:400}
 .tag-chip.selected em{color:var(--color-accent)}
+@media (hover: none), (pointer: coarse){.tag-chip{min-height:var(--hit-min)}}
 
 .post-row{border-bottom:1px solid var(--color-hairline);padding:14px 0;cursor:pointer}
 .post-row:last-child{border-bottom:0}

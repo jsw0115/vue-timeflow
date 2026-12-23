@@ -40,7 +40,7 @@ public class CommunityController {
     @PutMapping("/{id}/join-requests/{userId}")
     public ApiResponse<?> decide(@PathVariable String id, @PathVariable String userId, @RequestBody Map<String,Object> body) { service.decide(CurrentUser.id(), id, userId, body); return ApiResponse.ok(null); }
     @GetMapping("/{id}/posts")
-    public ApiResponse<?> posts(@PathVariable String id, @RequestParam(required=false) String q, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) { return ApiResponse.ok(FeaturePage.of(service.posts(CurrentUser.id(), id, FeatureType.POST), null, null, q, null, page, size)); }
+    public ApiResponse<?> posts(@PathVariable String id, @RequestParam(required=false) String q, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) { return ApiResponse.ok(service.postPage(CurrentUser.id(), id, q, page, size)); }
     @PostMapping("/{id}/posts")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<?> post(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(service.createPost(CurrentUser.id(), id, FeatureType.POST, body)); }

@@ -106,25 +106,33 @@ public class SettingsService {
         return profile(user);
     }
     /**
-     * 현재 비밀번호를 확인하고 바꾼다. 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 변경만 막는다(로그인은 막지 않는다).
-     * 계정 행을 잠가 같은 계정의 시도를 한 줄로 세운다. 실패 횟수가 남도록 오류 응답에도 커밋한다.
-     * 제한 행은 로그인처럼 잠그기 전에 만든다. 없는 행을 잠그면 MySQL은 빈 구간을 잠가, 여러 계정의 첫 시도끼리 교착한다(IMP-051).
-     * PASSWORD 제한 행은 이 메서드만 쓰고 계정을 먼저 잠그므로, 행이 없는지 보고 만드는 동안 같은 계정의 다른 시도는 끼어들지 못한다(IMP-057).
+     * 현재 비밀번호를 확인하고 바꾼다. 계정 행을 잠가 같은 계정의 시도를 한 줄로 세운다. 실패 횟수가 남도록 오류 응답에도 커밋한다.
      */
     @Transactional(noRollbackFor = ApiException.class)
     public void password(String user, Map<String,Object> body) {
         FeatureInput.keys(body, Set.of("currentPassword", "newPassword"));
         UserEntity account = locked(user);
-        throttles.createIfAbsent(UlidGenerator.newUlid(), ThrottleKeyType.PASSWORD.name(), user, LocalDateTime.now());
-        LoginThrottleEntity throttle = throttles.findForUpdate(ThrottleKeyType.PASSWORD, user).orElseThrow();
-        if (throttle.isLocked()) throw new ApiException(ErrorCode.ACCOUNT_LOCKED, "현재 비밀번호를 여러 번 틀려 비밀번호 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.");
-        if (!encoder.matches(FeatureInput.requiredText(body, "currentPassword"), account.getPasswordHash())) {
-            throttle.recordFailure(); throttles.save(throttle);
-            throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
-        }
-        if (throttle.getFailCount() > 0) { throttle.recordSuccess(); throttles.save(throttle); }
+        if (!passwordMatches(account, FeatureInput.requiredText(body, "currentPassword"), "비밀번호 변경")) throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         String password = FeatureInput.requiredText(body, "newPassword"); passwords.validateOrThrow(password);
         account.changePassword(encoder.encode(password)); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC));
+    }
+    /**
+     * 로그인한 사람의 현재 비밀번호 확인. 비밀번호 변경과 탈퇴 신청이 실패를 함께 센다. 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 둘 다 막는다(로그인은 막지 않는다).
+     * 부르는 쪽은 계정 행을 먼저 잠그고, 오류 응답에도 커밋해야 한다(noRollbackFor). action은 막혔을 때 보일 하려던 일이다.
+     * 제한 행은 로그인처럼 잠그기 전에 만든다. 없는 행을 잠그면 MySQL은 빈 구간을 잠가, 여러 계정의 첫 시도끼리 교착한다(IMP-051).
+     * PASSWORD 제한 행은 이 메서드만 쓰고 계정이 먼저 잠겨 있으므로, 행이 없는지 보고 만드는 동안 같은 계정의 다른 시도는 끼어들지 못한다(IMP-057).
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public boolean passwordMatches(UserEntity account, String password, String action) {
+        throttles.createIfAbsent(UlidGenerator.newUlid(), ThrottleKeyType.PASSWORD.name(), account.getId(), LocalDateTime.now());
+        LoginThrottleEntity throttle = throttles.findForUpdate(ThrottleKeyType.PASSWORD, account.getId()).orElseThrow();
+        if (throttle.isLocked()) throw new ApiException(ErrorCode.ACCOUNT_LOCKED, "현재 비밀번호를 여러 번 틀려 " + action + "을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.");
+        if (!encoder.matches(password, account.getPasswordHash())) {
+            throttle.recordFailure(); throttles.save(throttle);
+            return false;
+        }
+        if (throttle.getFailCount() > 0) { throttle.recordSuccess(); throttles.save(throttle); }
+        return true;
     }
     public Map<String,Object> export(String user) {
         Map<String,Object> result = new LinkedHashMap<>();

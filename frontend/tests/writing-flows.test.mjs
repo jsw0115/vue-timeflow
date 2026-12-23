@@ -137,6 +137,9 @@ test('WBS 업무 기록: 연차·반차·외근·출장·이직 유형별 상세
   assert.notEqual(workRecordError({...valid,type:'반차',endDate:'2026-09-26'}),'')
   assert.notEqual(workRecordError({...valid,type:'외근'}),'')
   assert.equal(workRecordError({...valid,type:'외근',location:'고객사'}),'')
+  assert.equal(workRecordError({...valid,type:'외근',location:'고객사',expense:undefined}),'','경비 칸이 없던 옛 외근도 저장된다')
+  assert.notEqual(workRecordError({...valid,type:'외근',location:'고객사',expense:-1}),'')
+  assert.equal(workRecordError({...valid,type:'휴무'}),'')
   assert.notEqual(workRecordError({...valid,type:'출장',location:'부산',expense:-1}),'')
   assert.equal(workRecordError({...valid,type:'출장',location:'부산',expense:200000}),'')
   assert.notEqual(workRecordError({...valid,type:'이직'}),'')
@@ -173,6 +176,53 @@ test('통합 작성: 종류별 검증·저장과 다른 종류 초안의 독립�
     assert.equal(second.days.length, 7)
     assert.deepEqual(second.attendeeIds, [])
   } finally { collections.forEach((list, i) => list.value = backup[i]); wiki.docs = wikiBackup }
+})
+
+test('통합 작성 일정: 색은 분류색 6종에서 고르고, 초안에 남은 예전 색은 누르기 전까지 그대로 저장한다', async () => {
+  const state = await load('store/appState.js'), { makePostDraft, savePostDraft } = await load('store/postComposer.js'), backup = [...state.events.value]
+  assert.equal(makePostDraft('일정').color, 'var(--c-cat-slate)')
+  const swatches = (html) => [...html.matchAll(/<button[^>]*class="composer-swatch"[^>]*>/g)].map(([tag]) => ['aria-label', 'title', 'aria-pressed', 'data-cat'].map((name) => tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1]))
+  state.openPostComposer('일정')
+  let html = await render('components/PostComposer.vue')
+  assert.doesNotMatch(html, /type="color"/)
+  assert.deepEqual(swatches(html), [['파랑', 'slate'], ['초록', 'sage'], ['노랑', 'ochre'], ['핑크', 'rose'], ['보라', 'violet'], ['청록', 'teal']].map(([name, cat], i) => [name, name, String(i === 0), cat]))
+  assert.doesNotMatch(html, /지금 색을 그대로/)
+  state.openPostComposer('일정', '', { color: '#2f5d46' })
+  html = await render('components/PostComposer.vue')
+  assert.ok(swatches(html).every((swatch) => swatch[2] === 'false'))
+  assert.match(html, /지금 색을 그대로 저장해요/)
+  try {
+    await savePostDraft('일정', { ...makePostDraft('일정'), title: '예전 색', color: '#2f5d46' })
+    assert.equal(state.events.value.find((event) => event.title === '예전 색').color, '#2f5d46')
+  } finally { state.events.value = backup }
+})
+
+test('통합 작성 업무 기록: 외근·출장만 경비와 예약·결재·청구를 저장하고, 종류를 바꾸면 남은 값도 버린다', async () => {
+  const { makePostDraft, postDraftError, savePostDraft } = await load('store/postComposer.js'), { workRecords } = await load('store/workRecords.js')
+  const { WORK_TYPES } = await load('features/records/featureKinds.mjs'), backup = [...workRecords.value]
+  const trip = { transport: 'KTX', expense: 12000, booking: 'todo', approval: 'done', claim: 'todo' }
+  const saved = async (draft) => { assert.equal(postDraftError('업무 기록', draft), ''); assert.equal(await savePostDraft('업무 기록', draft), true); return workRecords.value[0] }
+  try {
+    for (const type of WORK_TYPES) {
+      const row = await saved({ ...makePostDraft('업무 기록'), title: '기록', type, location: '부산', toCompany: '새 회사', role: '개발', ...trip })
+      for (const [key, value] of Object.entries(trip)) assert.equal(row[key], ['외근', '출장'].includes(type) ? value : undefined, `${type} ${key}`)
+    }
+    const { transport, expense, booking, approval, claim, ...old } = makePostDraft('업무 기록')
+    const row = await saved({ ...old, title: '옛 초안', type: '외근', location: '부산' })
+    assert.deepEqual([row.transport, row.expense, row.booking, row.approval, row.claim], ['', 0, '', '', ''])
+  } finally { workRecords.value = backup }
+})
+
+test('통합 작성 업무 기록: 외근에도 경비와 예약·결재·청구 칸이 나오고 휴무를 고를 수 있다', async () => {
+  const state = await load('store/appState.js')
+  const show = async (type) => { state.openPostComposer('업무 기록', '', { type, title: '' }); return render('components/PostComposer.vue') }
+  for (const type of ['외근', '출장']) {
+    const html = await show(type)
+    for (const label of ['교통 · 숙박', '예상 경비 (원)', '교통 예약', '비용 결재', '청구']) assert.ok(html.includes(label), `${type} ${label}`)
+    for (const text of ['해당 없음', '처리 전', '휴무']) assert.ok(html.includes(text), text)
+  }
+  const html = await show('연차')
+  for (const label of ['예상 경비 (원)', '교통 예약', '비용 결재', '청구']) assert.ok(!html.includes(label), label)
 })
 
 test('플래너: 기본 보기 저장, 유효하지 않은 값 거부, 기본 경로 반환', async () => {

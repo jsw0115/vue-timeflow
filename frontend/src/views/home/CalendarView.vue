@@ -70,7 +70,8 @@ const itemsByDate = computed(() => {
   if (on.value.task) {
     tasks.value.forEach(t => add(t.date, { kind: 'task', title: t.title, meta: t.done ? tr('완료') : tr(t.category), link: '/tasks/' + t.id, done: t.done }))
   }
-  if (on.value.post) posts.value.filter((p) => p.author === ME).forEach((p) => add(postCellDate(p), { kind: 'post', title: p.title, meta: tr(p.kind), link: p.link }))
+  // 할 일은 검색 색인(내 기록)에도 사본이 있다. '할 일'로 따로 보이므로 넣지 않는다(IMP-059 (5))
+  if (on.value.post) posts.value.filter((p) => p.author === ME && !p.sourceKey?.startsWith('task:')).forEach((p) => add(postCellDate(p), { kind: 'post', title: p.title, meta: tr(p.kind), link: p.link }))
   return map
 })
 
@@ -189,7 +190,7 @@ function labelOf(kind) {
 .cal-kinds > button[aria-pressed='false'] { color: var(--color-muted); text-decoration: line-through; }
 /* 종류 표식: 색 + 모양. 일정 동그라미, D-Day 마름모, 할 일 네모, 내 기록 고리 */
 .kind-mark { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--kind-color); }
-.kind-mark.kind-dday { border-radius: 1px; transform: rotate(45deg) scale(.85); }
+.kind-mark.kind-dday { border-radius: 0; transform: rotate(45deg) scale(.85); }
 /* 8px 칸에는 radius 표의 가장 작은 값(--r-4)도 원이 되어 일정과 같아지므로 할 일은 둥글림 없이 각지게 둔다(색만으로 구분하지 않기) */
 .kind-mark.kind-task { border-radius: 0; }
 .kind-mark.kind-post { background: transparent; box-shadow: inset 0 0 0 2px var(--kind-color); }

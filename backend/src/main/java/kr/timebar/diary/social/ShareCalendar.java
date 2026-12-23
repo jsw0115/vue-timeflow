@@ -47,8 +47,10 @@ public class ShareCalendar {
         for (var member : jdbc.queryForList("SELECT user_id, share_level FROM feature_member WHERE space_type='GROUP' AND space_id=? AND status='ACTIVE' AND share_level<>'none' ORDER BY user_id", groupId)) {
             String owner = Objects.toString(member.get("user_id")), level = Objects.toString(member.get("share_level"));
             if (owner.equals(viewer) || social.blocked(viewer, owner)) continue;
-            String name = users.findById(owner).map(UserEntity::getNickname).orElse("");
-            for (var occurrence : schedules.occurrences(owner, from, to)) result.add(project(owner, name, level, occurrence));
+            // 정지되거나 탈퇴로 닫힌 계정의 일정은 보이지 않는다(탈퇴 설계 4절)
+            var account = users.findById(owner).filter(UserEntity::isActive);
+            if (account.isEmpty()) continue;
+            for (var occurrence : schedules.occurrences(owner, from, to)) result.add(project(owner, account.get().getNickname(), level, occurrence));
         }
         result.sort(Comparator.comparing((Map<String,Object> row) -> row.get("startDate").toString()).thenComparing(row -> row.get("startTime").toString()));
         return result;

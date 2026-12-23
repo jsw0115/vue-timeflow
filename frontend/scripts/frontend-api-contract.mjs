@@ -89,13 +89,24 @@ schemas.Goal = object({ count: integer(1, 9999), unit: string() }, ['count', 'un
 schemas.TemplateBlock = object({ time: { type: 'string', pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9]$' }, title: string(), duration: integer(1, 1440) }, ['time', 'title'])
 schemas.BoardColumn = object({ id: string(), title: string(), wip: integer(0, 500) }, ['id', 'title', 'wip'])
 schemas.BoardCard = object({ id: string(), columnId: string(), title: string(), assignee: string(), due: { type: 'string' }, priority: choice('low', 'normal', 'high'), labels: array(string()), checklist: array(object({ text: string(), done: boolean }, ['text', 'done'])), plannerBlock: string(), order: integer(0, 10000) }, ['id', 'columnId', 'title', 'priority', 'order'])
-const booleans = new Set('pinned actionable open favorite read live published popup paused notify completed openRecords'.split(' '))
+// 업무일지(설계 4절). 프로젝트는 ID 형식만 본다(지운 프로젝트의 옛 기록도 다시 저장한다)
+const workItem = { id: { ...string(100), minLength: 1 }, projectId: { ...string(100), minLength: 1 }, projectName: string(), sub: string(), title: { ...string(), minLength: 1 } }
+schemas.WorkLogItem = object({ ...workItem, details: { ...array(string(500)), maxItems: 50 }, status: choice('done', 'doing', 'planned'), excluded: boolean }, ['id', 'projectId', 'title', 'status'])
+schemas.WorkShare = object({ projectId: workItem.projectId, md: { type: 'number', exclusiveMinimum: 0, maximum: 1, multipleOf: 0.01 } }, ['projectId', 'md'])
+schemas.WorkFeature = object({ projectId: workItem.projectId, sub: string(), md: { type: 'number', exclusiveMinimum: 0, maximum: 1, multipleOf: 0.01 } }, ['projectId', 'md'])
+schemas.WorkWeekItem = object({ ...workItem, state: choice('todo', 'doing', 'done', 'hold'), carried: integer(0, 10000) }, ['id', 'projectId', 'title', 'state', 'carried'])
+schemas.WorkRate = object({ projectId: workItem.projectId, rate: integer(0, 1e12) }, ['projectId', 'rate'])
+const classWords = { ...array(string(200)), maxItems: 500 }
+schemas.WorkCategory = object({ id: workItem.id, name: { ...string(200), minLength: 1 }, projectIds: classWords, keywords: classWords, names: classWords }, ['id', 'name'])
+schemas.WorkMove = object({ key: { ...string(1200), minLength: 1 }, categoryId: workItem.id }, ['key', 'categoryId'])
+schemas.WorkDefectPick = object({ number: { type: 'string', pattern: '^[0-9]{4,10}$' }, type: choice('defect', 'improve', 'spec') }, ['number', 'type'])
+const booleans = new Set('pinned actionable open favorite read live published popup paused notify completed openRecords enabled'.split(' '))
 const numbers = { amount: integer(-1e12, 1e12), duration: integer(1, 1440), alarm: integer(0, 10080), leaveDays: { type: 'number', minimum: 0.5, maximum: 365, multipleOf: 0.5 }, expense: { type: 'number', minimum: 0, maximum: 1e8 }, md: { type: 'number', minimum: 0, maximum: 100000 }, progress: { type: 'number', minimum: 0, maximum: 100 }, years: integer(0, 100), days: integer(3, 100), capacity: integer(2, 500), reminderMinutes: integer(0, 1440), minMinutes: integer(1, 600) }
 const arrays = { tags: array(string()), achievements: array(string()), skillTags: array(string()), links: { ...array(string(2000)), maxItems: 10 }, activityIds: { ...array(string(100)), maxItems: 20 }, notifyDays: array(integer(0, 365)), attendeeIds: array(string(36)), itemIds: array(string(100)), blocks: array(ref('TemplateBlock')), columns: array(ref('BoardColumn')), cards: array(ref('BoardCard')) }
 const featureSource = java.find(source => source.includes('public enum FeatureType'))
 for (const match of featureSource.matchAll(/(\w+)\("([^"]*)",\s*"([^"]*)"\)/g)) {
-  const [_, name, fields, required] = match
-  if (['ACTUAL_SESSION', 'BACKUP_JOB', 'DOC_VERSION', 'CAREER_HISTORY', 'DISMISSED_REMINDER', 'TEAM_RESULT_APPROVAL'].includes(name)) continue // 서버 명령 전용 저장 종류는 일반 CRUD 입력을 노출하지 않는다.
+  const [_, name, fields] = match, required = match[3].split(' ').filter(Boolean)
+  if (['ACTUAL_SESSION', 'BACKUP_JOB', 'DOC_VERSION', 'CAREER_HISTORY', 'WORK_LOG_HISTORY', 'DISMISSED_REMINDER', 'TEAM_RESULT_APPROVAL'].includes(name)) continue // 서버 명령 전용 저장 종류는 일반 CRUD 입력을 노출하지 않는다.
   const properties = {}
   for (const field of fields.split(' ')) {
     properties[field] = booleans.has(field) ? boolean : numbers[field] ?? arrays[field] ?? (['date', 'startDate', 'endDate', 'from', 'to', 'deadline', 'appliedDate', 'interviewDate'].includes(field) ? date : ['startedAt', 'endedAt'].includes(field) ? { type: 'string', format: 'date-time' } : field === 'value' ? { oneOf: [{ type: 'object', additionalProperties: true }, { type: 'array', items: {} }] } : field === 'recurrence' ? ref('Recurrence') : field === 'goal' ? ref('Goal') : string(['body', 'handover', 'problem', 'process', 'outcome', 'contribution', 'duties', 'motivation', 'competency', 'problemSolving', 'collaboration', 'growth'].includes(field) ? 20000 : 200))
@@ -103,7 +114,11 @@ for (const match of featureSource.matchAll(/(\w+)\("([^"]*)",\s*"([^"]*)"\)/g)) 
   if (name === 'ROUTINE_RECORD') properties.days = { ...array(integer(0, 6)), minItems: 1 }
   if (name === 'FOCUS') properties.mode = choice('pomodoro', 'stopwatch', 'free')
   if (name === 'MONEY') properties.type = choice('in', 'out')
-  if (name === 'WORK_RECORD') { properties.type = choice('연차', '반차', '외근', '출장', '이직'); properties.half = choice('오전', '오후') }
+  if (name === 'WORK_RECORD') { properties.type = choice('연차', '반차', '외근', '출장', '이직', '휴무'); properties.half = choice('오전', '오후'); for (const key of ['booking', 'approval', 'claim']) properties[key] = choice('', 'todo', 'done') }
+  if (name === 'WORK_LOG') { properties.items = { ...array(ref('WorkLogItem')), maxItems: 50 }; properties.shares = { ...array(ref('WorkShare')), maxItems: 50 }; properties.features = { ...array(ref('WorkFeature')), maxItems: 50 }; properties.startTime = clock; properties.endTime = clock }
+  if (name === 'WORK_WEEK') properties.items = { ...array(ref('WorkWeekItem')), maxItems: 200 }
+  if (name === 'WORK_RATE') properties.rates = { ...array(ref('WorkRate')), maxItems: 100 }
+  if (name === 'WORK_CLASSIFY') { properties.categories = { ...array(ref('WorkCategory')), maxItems: 50 }; properties.moves = { ...array(ref('WorkMove')), maxItems: 500 }; properties.items = { ...array(ref('WorkDefectPick')), maxItems: 2000 } }
   if (name === 'COMMUNITY') { properties.joinPolicy = choice('open', 'approval'); properties.visibility = choice('public', 'private') }
   if (name === 'CHALLENGE') { properties.verify = choice('self', 'record'); properties.windowStart = clock; properties.windowEnd = clock }
   if (name === 'CAREER_ACTIVITY') { properties.activityType = choice('work', 'intern', 'part-time', 'freelance', 'project', 'study', 'community'); properties.visibility = choice('private') }
@@ -116,15 +131,20 @@ for (const match of featureSource.matchAll(/(\w+)\("([^"]*)",\s*"([^"]*)"\)/g)) 
   if (name === 'TICKET') properties.category = choice('GENERAL', 'BUG', 'IMPROVEMENT')
   if (name === 'PORTFOLIO_BUNDLE') properties.itemIds = { ...array(string(100)), minItems: 1, maxItems: 50 }
   if (name === 'JOB_APPLICATION') { properties.status = choice('interested', 'preparing', 'applied', 'screening-passed', 'interview', 'accepted', 'rejected', 'on-hold', 'withdrawn'); properties.postingUrl = string(2000) }
-  for (const field of required.split(' ')) if (properties[field]?.type === 'string') properties[field] = { ...properties[field], minLength: 1 }
-  for (const [field, definition] of Object.entries(properties)) if (!required.split(' ').includes(field)) properties[field] = { anyOf: [definition, { type: 'null' }] }
-  schemas[name + 'Create'] = object(properties, required.split(' '))
-  schemas[name + 'Update'] = object({ ...properties, version: integer(1) }, [...required.split(' '), 'version'])
-  schemas[name + 'Upsert'] = object({ ...properties, version: integer(1) }, required.split(' '))
+  for (const field of required) if (properties[field]?.type === 'string') properties[field] = { ...properties[field], minLength: 1 }
+  for (const [field, definition] of Object.entries(properties)) if (!required.includes(field)) properties[field] = { anyOf: [definition, { type: 'null' }] }
+  schemas[name + 'Create'] = object(properties, required)
+  schemas[name + 'Update'] = object({ ...properties, version: integer(1) }, [...required, 'version'])
+  schemas[name + 'Upsert'] = object({ ...properties, version: integer(1) }, required)
   schemas[name + 'Response'] = { type: 'object', properties: { ...properties, id: string(100), version: integer(1), createdAt: { type: 'string', format: 'date-time' }, updatedAt: { type: 'string', format: 'date-time' } }, additionalProperties: true }
 }
 schemas.MONEYCreate.description = 'KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.'
-schemas.WORK_RECORDCreate.description = '종료 일시는 시작 이후. 반차는 같은 날짜와 half 필수. 연차는 leaveDays 0.5일 단위. 외근·출장은 location, 출장은 expense, 이직은 toCompany/role 필수.'
+schemas.WORK_RECORDCreate.description = '종료 일시는 시작 이후. 반차는 같은 날짜와 half 필수. 연차는 leaveDays 0.5일 단위. 외근·출장은 location, 출장은 expense, 외근의 transport·expense는 선택. booking·approval·claim(교통 예약·비용 결재·청구)은 외근·출장만 todo·done이고 빈 값이면 해당 없음. 이직은 toCompany/role 필수.'
+schemas.WORK_LOGUpsert.description = '하루 1건의 업무일지. items는 작업(상태 done·doing·planned, excluded면 보고에서 뺀다), shares는 직접 나눈 공수다. 덮어쓰면 바로 전 내용이 이력에 남고 날짜마다 최근 20개를 둔다. 비밀번호로 보이는 줄은 화면이 저장 전에 묻고 서버는 막지 않는다.'
+schemas.WORK_WEEKUpsert.description = '그 주 월요일을 키로 하는 차주 계획. carried는 넘어온 주 수다.'
+schemas.WORK_TEMPLATEUpsert.description = '주간보고 양식. project·sub·item·detail은 빈 값도 되고 앞 공백에 뜻이 있어 다듬지 않는다.'
+schemas.WORK_CLASSIFYUpsert.description = '{kind}가 categories면 categories·moves를, defects면 items를 함께 보낸다. 다른 쪽 칸을 보내면 400이다. 결함 번호는 앞자리 0이 있을 수 있어 문자열이다.'
+schemas.WORK_RATEUpsert.description = '프로젝트 단가. enabled가 false면 화면이 금액을 셈하지 않는다(기본). 금액 계산은 화면이 한다.'
 schemas.CHALLENGECreate.description = 'verify는 self(직접 인증, 기본) 또는 record(실시간 실제 기록으로 확인). record이면 minMinutes(1~600) 필수. windowStart·windowEnd(HH:mm)는 record에서만 함께 정하며 끝이 시작보다 늦어야 한다(자정을 넘지 않음). openRecords=true(기록 공개 챌린지)는 record여야 한다. 만든 뒤에는 규칙을 바꾸지 않는다.'
 schemas.CAREER_ACTIVITYCreate.description = 'activityType은 회사 업무(work)·인턴(intern)·아르바이트(part-time)·프리랜서(freelance)·개인 프로젝트(project)·학습(study)·커뮤니티 활동(community). endDate는 date 이후. experienceId는 본인 경력(/api/work/career/projects)의 ID만 받고, 없거나 다른 계정 경력이면 400. links는 http/https 절대 주소 최대 10개이며 서버가 호출하지 않는다. visibility는 private만 받고 빼면 private로 저장한다.'
 schemas.JOB_APPLICATIONCreate.description = 'status는 관심(interested)·준비 중(preparing)·지원 완료(applied)·서류 통과(screening-passed)·면접 예정(interview)·최종 합격(accepted)·불합격(rejected)·보류(on-hold)·철회(withdrawn). 상태 전이 제한은 없다. postingUrl은 http/https 절대 주소(최대 2000자)이며 서버가 공고를 가져오지 않는다.'
@@ -165,7 +185,7 @@ const custom = {
   'POST /api/contacts/{id}/account': { ...object({ version: integer(1) }, ['version']), description: '연락처 이메일과 정확히 같은 활성 계정을 찾아 accountId·accountNickname을 넣는다(Q-21). 이메일이 없으면 400, 없는 계정·자기 자신·차단은 같은 404, 사람 찾기와 같은 1분 20번 제한(429). 일반 저장에서는 이 두 값을 받지 않고, 이메일이 바뀌면 연결을 끊는다.' },
   'POST /api/events/templates/{id}/apply': object({ date, startTime: string(5) }, ['date', 'startTime']),
   'POST /api/planner/templates/{id}/apply': object({ date }, ['date']),
-  'PUT /api/planner/reviews/{date}': ref('REVIEWDateUpsert'), 'PUT /api/planner/canvas': ref('BOARDUpsert'), 'PUT /api/work/resume': ref('RESUMEUpsert'), 'PUT /api/work/cover-letter': ref('COVER_LETTERUpsert'),
+  'PUT /api/planner/reviews/{date}': ref('REVIEWDateUpsert'), 'PUT /api/planner/canvas': ref('BOARDUpsert'), 'PUT /api/work/logs/{date}': ref('WORK_LOGUpsert'), 'PUT /api/work/weeks/{monday}': ref('WORK_WEEKUpsert'), 'PUT /api/work/report-template': ref('WORK_TEMPLATEUpsert'), 'PUT /api/work/rates': ref('WORK_RATEUpsert'), 'PUT /api/work/classify/{kind}': ref('WORK_CLASSIFYUpsert'), 'POST /api/user/withdrawal': object({ password: { ...string(), minLength: 1 } }, ['password']), 'PUT /api/work/resume': ref('RESUMEUpsert'), 'PUT /api/work/cover-letter': ref('COVER_LETTERUpsert'),
   'POST /api/work/portfolio-links': { ...object({ itemIds: array(string(100)), scope: { type: 'string', enum: ['public', 'link'] }, expiresInDays: { type: 'integer', enum: [1, 7, 30, 90] }, password: { type: 'string', minLength: 4, maxLength: 100 } }, ['itemIds']), description: '고른 포트폴리오 항목만 여는 링크(Q-22). scope 기본 link: 1·7·30·90일(기본 90, DEC-61) 뒤 만료, 검색 차단, 주소는 이 응답에서 한 번만 보인다. public: 만료 없음, 목록에서 주소를 다시 보인다. 열린 링크는 20개까지(넘으면 409). password(Q-39)는 link에만 선택으로 받고 해시만 저장한다. public에 보내면 400.' },
   'POST /api/public/portfolios/{token}/unlock': { ...object({ password: string(100) }, ['password']), description: '비밀번호가 걸린 링크 열기(Q-39). 맞으면 공개 항목, 틀리면 401, 틀린 횟수가 10번이 되면 403(잠김). 비밀번호가 없는 링크는 바로 내용을 준다. 만료·닫힘은 404.' },
   'PUT /api/work/portfolio-attachments/{id}': { ...object({ shared: boolean }, ['shared']), description: '내 첨부를 공개 링크에 포함할지 바꾼다(PR-26 ②). 기본값은 false(공개 링크에 포함 안 함). 켠 파일만 링크로 내려받을 수 있고, 링크를 만든 뒤에 바꿔도 읽는 때 바로 반영된다. 모르는 필드와 불리언이 아닌 값은 400, 내 첨부가 아니면 404.' },
@@ -205,6 +225,9 @@ const custom = {
 }
 const pageOf = items => object({ items: array(items), page: integer(0), size: integer(1, 100), total: integer(0) }, ['items', 'page', 'size', 'total'])
 const flexible = properties => ({ type: 'object', properties, additionalProperties: true })
+const instantOrNull = { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] }
+schemas.Withdrawal = object({ requestedAt: instantOrNull, closesAt: instantOrNull }, ['requestedAt', 'closesAt'])
+const orNull = name => ({ anyOf: [ref(name), { type: 'null' }] })
 const instant = { type: 'string', format: 'date-time' }
 const actualTimer = { mode: choice('pomodoro', 'countdown', 'stopwatch'), targetMinutes: integer(1, 1440), pauses: { type: 'array', maxItems: 100, items: object({ from: instant, to: instant }, ['from']), description: '서버 시각으로 찍은 일시정지 구간. 끝(to)이 없는 구간은 일시정지 중인 마지막 하나뿐이다. 기록 시간에서 뺀다.' } }
 const actualFields = { title: string(200), startedAt: instant, endedAt: instant, timeZone: string(200), state: choice('RUNNING', 'PAUSED', 'COMPLETED'), elapsedSeconds: integer(0), finishKey: string(80), sourceKind: choice('task', 'schedule'), sourceId: string(100), ...actualTimer }
@@ -282,6 +305,13 @@ const responseOverrides = {
   'GET /api/planner/reviews': pageOf(ref('REVIEWResponse')), 'GET /api/planner/reviews/{date}': ref('REVIEWResponse'), 'PUT /api/planner/reviews/{date}': ref('REVIEWResponse'),
   'GET /api/planner/canvas': flexible(schemas.BOARDResponse.properties), 'PUT /api/planner/canvas': ref('BOARDResponse'),
   'GET /api/work/wbs': object({ items: array(flexible({ ...schemas.WBSResponse.properties, rollupMd: { type: 'number' }, rollupProgress: integer(0,100) })), totalMd: { type: 'number' }, totalProgress: integer(0,100) }, ['items', 'totalMd', 'totalProgress']),
+  'GET /api/work/days': object({ logs: array(ref('WORK_LOGResponse')), leaves: array(ref('WORK_RECORDResponse')), holidays: array(object({ date, name: string() }, ['date', 'name'])), holidayYears: array(integer()) }, ['logs', 'leaves', 'holidays', 'holidayYears']),
+  'PUT /api/work/logs/{date}': ref('WORK_LOGResponse'), 'GET /api/work/logs/{date}/history': array(object({ savedAt: { type: 'string', format: 'date-time' }, log: ref('WORK_LOGUpsert') }, ['savedAt', 'log'])),
+  'GET /api/work/weeks/{monday}': object({ plan: orNull('WORK_WEEKResponse'), previous: orNull('WORK_WEEKResponse') }, ['plan', 'previous']), 'PUT /api/work/weeks/{monday}': ref('WORK_WEEKResponse'),
+  'GET /api/work/report-template': orNull('WORK_TEMPLATEResponse'), 'PUT /api/work/report-template': ref('WORK_TEMPLATEResponse'),
+  'GET /api/work/rates': orNull('WORK_RATEResponse'), 'PUT /api/work/rates': ref('WORK_RATEResponse'),
+  'GET /api/work/classify/{kind}': orNull('WORK_CLASSIFYResponse'), 'PUT /api/work/classify/{kind}': ref('WORK_CLASSIFYResponse'),
+  'GET /api/user/withdrawal': ref('Withdrawal'), 'POST /api/user/withdrawal': ref('Withdrawal'), 'DELETE /api/user/withdrawal': ref('Withdrawal'),
   'GET /api/work/wiki/{id}/history': array(ref('WIKIResponse')),
   'GET /api/work/resume': flexible({ ...schemas.RESUMEResponse.properties, version: integer(0) }), 'PUT /api/work/resume': ref('RESUMEResponse'),
   'GET /api/work/cover-letter': flexible({ ...schemas.COVER_LETTERResponse.properties, version: integer(0) }), 'PUT /api/work/cover-letter': ref('COVER_LETTERResponse'),
@@ -320,6 +350,20 @@ const successNotes = {
 // 요청 schema와 별도로 operation에 붙이는 설명 칸(OpenAPI operation.description과 specification.md 본문)
 const singleDocNote = 'version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.'
 const operationNotes = {
+  'GET /api/work/days': 'from~to는 최대 400일. leaves는 기간과 겹치는 연차·반차·휴무 업무 기록이며 취소·다른 담당자 것도 준다(화면이 거른다). holidayYears는 서버가 공휴일 목록을 가진 연도 전부다.',
+  'PUT /api/work/logs/{date}': singleDocNote + ' 내용이 같으면 이력을 남기지 않는다.',
+  'DELETE /api/work/logs/{date}': '그 날의 이력도 함께 지운다.',
+  'GET /api/work/logs/{date}/history': '최신이 먼저다. savedAt은 그 내용을 저장했던 시각이다. 되돌리기는 log를 지금 version으로 다시 PUT한다.',
+  'GET /api/work/weeks/{monday}': 'plan은 그 주에 저장한 계획, previous는 그 앞 주들 가운데 마지막으로 저장한 계획이다. 월요일이 아니면 400이다.',
+  'PUT /api/work/weeks/{monday}': singleDocNote,
+  'PUT /api/work/report-template': singleDocNote,
+  'DELETE /api/work/report-template': '기본 양식으로 돌린다. version을 빼면 지금 있는 것을 지우고, 없어도 204다.',
+  'PUT /api/work/rates': singleDocNote,
+  'GET /api/work/classify/{kind}': 'kind는 categories(실적 분류와 옮긴 작업) 또는 defects(결함·개선 유형)다. 다른 값은 404다.',
+  'PUT /api/work/classify/{kind}': singleDocNote,
+  'GET /api/user/withdrawal': '신청하지 않았으면 두 값이 null이다. closesAt은 신청 30일 뒤다.',
+  'POST /api/user/withdrawal': '비밀번호가 틀리면 400이고 실패 횟수를 센다. 이미 신청했으면 처음 시각을 그대로 돌려준다. 남는 최고 관리자가 없으면 409다. 30일이 지나면 로그인과 토큰을 막고 공개 링크를 닫지만 자료는 지우지 않는다.',
+  'DELETE /api/user/withdrawal': '유예 기간에만 취소할 수 있다. 신청하지 않은 계정에도 200이다.',
   'POST /api/share/groups/{id}/team-results/{resultId}/copy': '팀 결과물을 내 포트폴리오로 복사한다. 역할·개인 기여는 옮기지 않고, 원본을 고쳐도 복사본은 그대로다. 이미 가져갔으면 409다.',
   'DELETE /api/share/groups/{id}/team-results/{resultId}': '방장만. 승인 기록은 남아 가져간 항목의 공개가 유지된다.',
   'DELETE /api/share/groups/{id}/team-results/{resultId}/approval': '방장만. 가져간 항목이 공개 링크에서 바로 빠진다. 승인이 없어도 204다.',

@@ -1,0 +1,68 @@
+<script setup>
+// 업무일지(/work/log, 설계 5-1): 한 달 달력에서 날짜를 고르고 그 날의 작업·공수·휴가를 적는다. 로그인해야 쓰고 계정에 저장한다.
+import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
+import TbBanner from '../../design-system/components/TbBanner.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import TbStateView from '../../design-system/components/TbStateView.vue'
+import { confirmState, tbConfirm } from '../../design-system/components/tbConfirm.js'
+import ListLoadState from '../../components/ListLoadState.vue'
+import WorkLogCalendar from '../../components/worklog/WorkLogCalendar.vue'
+import WorkLogDay from '../../components/worklog/WorkLogDay.vue'
+import { createLogEditor } from '../../components/worklog/logEditor.mjs'
+import { createWorkDaysClient } from '../../features/work/workDaysClient.mjs'
+import { apiRequest } from '../../features/auth/apiRequest.js'
+import { session, sessionNotice } from '../../features/auth/session.js'
+import { dayBoundary } from '../../features/records/dayBoundary.mjs'
+import { workRecordStore } from '../../store/workRecords'
+import { wbsNodes, wbsStore } from '../../store/wbs'
+import { tr } from '../../store/locale'
+import { uuid } from '../../utils/uuid.mjs'
+
+// 프로젝트는 업무 계획(WBS)의 최상위 항목이다
+const projects = computed(() => wbsNodes.value.filter((node) => !node.parentId).map((node) => ({ id: String(node.id), title: node.title })))
+const route = useRoute()
+const log = createLogEditor({
+  client: createWorkDaysClient(apiRequest),
+  owner: () => session.userId,
+  today: () => dayBoundary.today(),
+  first: () => route.query.date,
+  settled: () => dayBoundary.settled(),
+  projects: () => projects.value,
+  confirm: tbConfirm,
+  dismiss: () => confirmState.resolve?.(false),
+  createLeave: (fields) => workRecordStore.create(fields),
+  createProject: (title) => wbsStore.create({ title, md: 1, progress: 0, owner: '미지정', body: '', startDate: '', endDate: '', parentId: null }),
+  newId: () => uuid(),
+  // 저장하다 로그인이 끝나면 묻지 못한다. 내용은 남기지 않고 사라진 사실만 알린다(DEC-103과 같다)
+  lost: () => { sessionNotice.lostDraft = true },
+  tr,
+})
+
+onBeforeRouteLeave(() => log.mayLeave())
+function guardUnload(event) {
+  if (!log.dirty) return
+  event.preventDefault()
+  event.returnValue = true
+}
+onMounted(() => window.addEventListener('beforeunload', guardUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', guardUnload))
+</script>
+
+<template>
+  <TbStateView v-if="log.status === 'login'" state="login" :title="tr('로그인하면 업무일지를 쓸 수 있어요')" :body="tr('업무일지는 계정에 저장돼 다른 기기에서도 이어 쓸 수 있어요.')" :action="{ label: tr('로그인'), to: '/auth/login' }" />
+  <div v-else class="worklog">
+    <TbBanner v-if="log.stale" tone="warning">{{ tr('달력을 새로 불러오지 못했어요. 적던 내용은 그대로 있어요.') }}<template #action><TbButton variant="secondary" @click="log.load()">{{ tr('다시 시도') }}</TbButton></template></TbBanner>
+    <WorkLogCalendar v-if="log.month" :log="log" :today="dayBoundary.today()" />
+    <TbStateView v-if="log.status === 'loading'" state="loading" :title="tr('업무일지를 불러오는 중이에요')" />
+    <TbStateView v-else-if="log.status === 'error'" state="error" :title="tr('업무일지를 불러오지 못했어요')" :body="tr('연결을 확인한 뒤 다시 시도해 주세요.')" :action="{ label: tr('다시 시도'), onClick: () => log.load() }" />
+    <template v-else>
+      <ListLoadState :store="wbsStore" loading="프로젝트를 불러오는 중이에요." failed="프로젝트를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
+      <WorkLogDay :log="log" :projects="projects" />
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.worklog { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-16); }
+</style>

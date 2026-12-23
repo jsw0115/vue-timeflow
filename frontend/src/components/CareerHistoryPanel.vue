@@ -89,11 +89,11 @@ async function purge(group, event) {
               <p v-else class="input-field-help">{{ tr('표시할 바뀐 내용이 없어요.') }}</p>
             </li>
           </ol>
+          <div class="history-purge">
+            <button type="button" class="button-text" :disabled="!!busy" :aria-busy="busy === group.careerId ? 'true' : undefined" :aria-label="tr('{name} 이력 지우기', { name: group.title })" @click="purge(group, $event)">{{ tr('이력 지우기') }}</button>
+            <p v-if="failedId === group.careerId" class="input-field-help" data-state="error" role="alert">{{ tr('이력을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.') }}</p>
+          </div>
         </details>
-        <div class="history-purge">
-          <button type="button" class="button-text" :disabled="!!busy" :aria-busy="busy === group.careerId ? 'true' : undefined" :aria-label="tr('{name} 이력 지우기', { name: group.title })" @click="purge(group, $event)">{{ tr('이력 지우기') }}</button>
-          <p v-if="failedId === group.careerId" class="input-field-help" data-state="error" role="alert">{{ tr('이력을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.') }}</p>
-        </div>
       </li>
     </ul>
     <p v-else class="input-field-help">{{ tr('아직 이력이 없어요. 경력을 고치거나 지우면 이전 내용이 여기에 남아요.') }}</p>
@@ -107,14 +107,12 @@ async function purge(group, event) {
 .history-failed { display: grid; justify-items: start; gap: var(--space-sm); }
 .history-failed button, .history-list button { min-height: 44px; }
 .history-list, .history-list ol { margin: 0; padding: 0; list-style: none; }
-.history-list > li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-xs) var(--space-md); padding: var(--space-xs) 0; border-top: 1px solid var(--color-hairline); }
-.history-list details { flex: 1 1 320px; min-width: 0; overflow-wrap: anywhere; }
+.history-list > li { padding: var(--space-xs) 0; border-top: 1px solid var(--color-hairline); }
+.history-list details { overflow-wrap: anywhere; }
 /* compact의 --space-lg(9px)에서는 42px이라 누르는 높이를 따로 받친다 */
 .history-list summary { min-height: 44px; padding-block: var(--space-lg); cursor: pointer; }
 /* 80px: 화면 아래에 떠 있는 채팅 버튼에 안내가 가리지 않게 남기는 자리 */
 .history-purge { display: grid; justify-items: start; scroll-margin-bottom: 80px; }
-/* 안내가 버튼 열을 넓히면 펼친 목록 아래로 밀리므로, 버튼 폭 안에서 줄을 바꾼다 */
-.history-purge p { contain: inline-size; justify-self: stretch; word-break: keep-all; overflow-wrap: anywhere; }
 .history-list ol { display: grid; gap: var(--space-md); padding: 0 0 var(--space-sm) var(--space-lg); }
 /* 이름표 칸은 줄마다 맞추되(subgrid) 영어 'Employment status'도 한 줄이 되게 내용 폭을 따른다 */
 .history-list dl { display: grid; grid-template-columns: fit-content(10rem) minmax(0, 1fr); gap: var(--space-xs) var(--space-sm); margin: var(--space-xs) 0 0; }

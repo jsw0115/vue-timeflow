@@ -24,8 +24,12 @@ export function timedBlocks(items) {
     .map((item) => ({ id: item.id, title: item.title, date: item.date, startTime: hhmm(item.startTime), endTime: hhmm(item.endTime) }))
 }
 
-/** 기본 "언제부터 밀렸나요" 값: 지금 시각을 5분 단위로 내림. */
-export function defaultFrom(now = new Date()) {
+/**
+ * 기본 "언제부터 밀렸나요" 값: 지금 시각을 5분 단위로 내림.
+ * 하루 시작 시각 전의 새벽은 전날(today)의 끝이다. 다른 날짜의 화면에서 그대로 보내면 서버가 그날의 끝으로 읽어 옮길 것이 없으므로 하루의 처음부터로 한다.
+ */
+export function defaultFrom(now = new Date(), { date, today, startHour = 0 } = {}) {
+  if (now.getHours() < startHour && date !== today) return `${String(startHour).padStart(2, '0')}:00`
   const minutes = Math.floor((now.getHours() * 60 + now.getMinutes()) / 5) * 5
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 }

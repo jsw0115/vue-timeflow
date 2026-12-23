@@ -38,7 +38,7 @@ public class DayPolicy {
     public LocalDate dateOf(String user, Instant instant) { return of(user).dateOf(instant); }
 
     /** 프로필 추가 정보의 dayStartHour. 저장하지 않았으면 0(자정)이다. */
-    private int startHour(String user) {
+    public int startHour(String user) {
         return store.optional(user, FeatureType.SETTING, "profile")
                 .map(row -> row.get("value") instanceof Map<?,?> value && value.get("dayStartHour") instanceof Number hour ? hour.intValue() : 0)
                 .orElse(0);

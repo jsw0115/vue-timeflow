@@ -35,7 +35,9 @@ export function workRecordError(d) {
   if (d.type === '반차' && d.startDate !== d.endDate) return '반차의 시작·종료 날짜는 같아야 해요.'
   if (d.type === '연차' && (!Number.isFinite(d.leaveDays) || d.leaveDays < 0.5 || d.leaveDays > 365 || d.leaveDays % 0.5)) return '사용 연차는 0.5일 단위로 입력해주세요 (최대 365일).'
   if (['외근', '출장'].includes(d.type) && !d.location.trim()) return '방문 장소를 입력해주세요.'
-  if (d.type === '출장' && (!Number.isFinite(d.expense) || d.expense < 0 || d.expense > 100000000)) return '예상 경비를 0~100,000,000원으로 입력해주세요.'
+  // 비운 칸과 경비 칸이 없던 옛 외근은 0원이다
+  const expense = d.expense === '' || d.expense == null ? 0 : d.expense
+  if (['외근', '출장'].includes(d.type) && (!Number.isFinite(expense) || expense < 0 || expense > 100000000)) return '예상 경비를 0~100,000,000원으로 입력해주세요.'
   if (d.type === '이직' && (!d.toCompany.trim() || !d.role.trim())) return '이직할 회사와 직무를 입력해주세요.'
   return ''
 }

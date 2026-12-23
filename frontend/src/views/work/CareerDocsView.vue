@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
@@ -119,6 +119,12 @@ const listMessage = ref('')
 // 항목 줄의 첨부 건수는 포트폴리오 탭을 서버 상태로 열 때 한 번 불러온다. 실패해도 건수만 안 보이고 수정 창 패널이 다시 시도를 안내한다
 // 팀 결과물의 복사·승인은 다른 화면·다른 사람이 바꾸므로 탭을 열 때 항목도 다시 불러온다
 watch([onServer, tab], ([server, current]) => { if (server && current === 'portfolio') { void portfolioStore.reload(); void portfolioAttachmentStore.ensure() } }, { immediate: true })
+// 탭을 연 채 팀 결과물의 승인이 취소될 수 있다. 서버가 화면에 알리는 길이 없어, 이 창으로 돌아올 때 다시 읽는다(IMP-056 5)
+function refreshPortfolio() {
+  if (onServer.value && tab.value === 'portfolio' && document.visibilityState === 'visible' && !portfolioStore.state.loading) void portfolioStore.reload()
+}
+onMounted(() => { document.addEventListener('visibilitychange', refreshPortfolio); window.addEventListener('focus', refreshPortfolio) })
+onBeforeUnmount(() => { document.removeEventListener('visibilitychange', refreshPortfolio); window.removeEventListener('focus', refreshPortfolio) })
 
 /* 경력 프로젝트 추가·수정(로그인 상태) */
 const projectEditor = ref(null)

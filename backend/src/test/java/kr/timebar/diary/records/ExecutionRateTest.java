@@ -77,6 +77,17 @@ class ExecutionRateTest {
         rates.range(me, "2026-11-25", "2027-11-25"); // 가장 긴 조회(366일)도 거절되지 않는다
     }
 
+    /** DEC-128: ACTUAL 유형 플래너 항목은 남긴 기록이라 계획 분에 넣지 않는다. */
+    @Test void actualTypePlannerItemsAreNotPlanned() {
+        String me = UUID.randomUUID().toString();
+        var planner = mock(PlannerService.class);
+        when(planner.find(eq(me), isNull(), isNull(), isNull(), isNull())).thenReturn(List.of(block(1L, 25, 9, 10, PlannerItem.ItemStatus.DONE),
+                new PlannerItem(2L, PlannerItem.ItemType.ACTUAL, "남긴 기록", "개인", LocalDate.of(2026, 11, 25), LocalTime.of(14, 0), LocalTime.of(15, 0), PlannerItem.ItemStatus.DONE, false, "", 1L)));
+        var first = day(new ExecutionRate(schedules, planner, store, days).range(me, "2026-11-25", "2026-11-25"), 0);
+        assertEquals(60L, first.get("plannedMinutes"));
+        assertEquals(0L, first.get("actualMinutes"));
+    }
+
     @Test void rejectsBadRanges() {
         var rates = new ExecutionRate(schedules, mock(PlannerService.class), store, days);
         assertEquals(ErrorCode.VALIDATION_FAILED, assertThrows(ApiException.class, () -> rates.range("u", "2026-11-26", "2026-11-25")).errorCode());

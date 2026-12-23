@@ -11402,6 +11402,72 @@
     "externalBoundary": true
   },
   {
+    "method": "DELETE",
+    "route": "/api/user/withdrawal",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "UserProfileController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "$ref": "#/components/schemas/Withdrawal"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/user/withdrawal",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "UserProfileController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "$ref": "#/components/schemas/Withdrawal"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/user/withdrawal",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "UserProfileController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "password": {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "password"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/Withdrawal"
+    },
+    "externalBoundary": false
+  },
+  {
     "method": "GET",
     "route": "/api/work/career/history",
     "parameters": [],
@@ -11636,6 +11702,66 @@
   },
   {
     "method": "GET",
+    "route": "/api/work/classify/{kind}",
+    "parameters": [
+      {
+        "name": "kind",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/WORK_CLASSIFYResponse"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/work/classify/{kind}",
+    "parameters": [
+      {
+        "name": "kind",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "$ref": "#/components/schemas/WORK_CLASSIFYUpsert"
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/WORK_CLASSIFYResponse"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
     "route": "/api/work/cover-letter",
     "parameters": [],
     "status": 200,
@@ -11750,6 +11876,203 @@
     },
     "responseSchema": {
       "$ref": "#/components/schemas/COVER_LETTERResponse"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/work/days",
+    "parameters": [
+      {
+        "name": "from",
+        "type": "String",
+        "location": "query",
+        "required": true
+      },
+      {
+        "name": "to",
+        "type": "String",
+        "location": "query",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "logs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/WORK_LOGResponse"
+          },
+          "maxItems": 500
+        },
+        "leaves": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/WORK_RECORDResponse"
+          },
+          "maxItems": 500
+        },
+        "holidays": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "format": "date"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "required": [
+              "date",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 500
+        },
+        "holidayYears": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "maxItems": 500
+        }
+      },
+      "required": [
+        "logs",
+        "leaves",
+        "holidays",
+        "holidayYears"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/work/logs/{date}",
+    "parameters": [
+      {
+        "name": "date",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "version",
+        "type": "long",
+        "location": "query",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/work/logs/{date}",
+    "parameters": [
+      {
+        "name": "date",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "$ref": "#/components/schemas/WORK_LOGUpsert"
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/WORK_LOGResponse"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/work/logs/{date}/history",
+    "parameters": [
+      {
+        "name": "date",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/work/logs/{date}/history",
+    "parameters": [
+      {
+        "name": "date",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "savedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "log": {
+            "$ref": "#/components/schemas/WORK_LOGUpsert"
+          }
+        },
+        "required": [
+          "savedAt",
+          "log"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 500
     },
     "externalBoundary": false
   },
@@ -12611,6 +12934,53 @@
   },
   {
     "method": "GET",
+    "route": "/api/work/rates",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/WORK_RATEResponse"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/work/rates",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "$ref": "#/components/schemas/WORK_RATEUpsert"
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/WORK_RATEResponse"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
     "route": "/api/work/records",
     "parameters": [
       {
@@ -12799,6 +13169,73 @@
     },
     "responseSchema": {
       "$ref": "#/components/schemas/WORK_RECORDResponse"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/work/report-template",
+    "parameters": [
+      {
+        "name": "version",
+        "type": "Long",
+        "location": "query",
+        "required": false
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/work/report-template",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/WORK_TEMPLATEResponse"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/work/report-template",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "$ref": "#/components/schemas/WORK_TEMPLATEUpsert"
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/WORK_TEMPLATEResponse"
     },
     "externalBoundary": false
   },
@@ -13469,6 +13906,86 @@
     },
     "responseSchema": {
       "$ref": "#/components/schemas/WBSResponse"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/work/weeks/{monday}",
+    "parameters": [
+      {
+        "name": "monday",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "plan": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/WORK_WEEKResponse"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/WORK_WEEKResponse"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "plan",
+        "previous"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/work/weeks/{monday}",
+    "parameters": [
+      {
+        "name": "monday",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "$ref": "#/components/schemas/WORK_WEEKUpsert"
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/WORK_WEEKResponse"
     },
     "externalBoundary": false
   },

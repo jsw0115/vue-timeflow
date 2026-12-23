@@ -3,11 +3,10 @@ import { tr } from '../../store/locale'
 import { computed, ref } from 'vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
-import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 
 /**
- * 프로필 — 시연 화면이다. 서버에 닉네임·사진·비밀번호 변경과 계정 삭제 경로가 없어(`/api/auth`는 가입·로그인·로그아웃·갱신·내 정보뿐)
- * 이 화면 안에서만 값이 바뀐다. 예전 문구("비밀번호를 변경했어요" 등)는 실제로 바뀐 것처럼 보여 사실대로 고쳤다(PR-32 12단계).
+ * 프로필 — 시연 화면이다. 닉네임·사진·비밀번호 변경을 서버에 보내지 않고 이 화면 안에서만 값이 바뀐다.
+ * 회원 탈퇴는 보안 · 계정 화면(WithdrawalSection)이 맡고 여기에는 링크만 둔다. 예전 문구("비밀번호를 변경했어요" 등)는 실제로 바뀐 것처럼 보여 사실대로 고쳤다(PR-32 12단계).
  */
 const saved = ref({ nickname: '지수', email: 'jisu@timebar.app' })
 const draft = ref({ ...saved.value })
@@ -44,12 +43,6 @@ function changePassword() {
   showPassword.value = false
   flash(tr('시연 화면이라 실제 비밀번호는 바뀌지 않았어요.'))
 }
-
-/* 계정 삭제 */
-async function deleteAccount() {
-  if (!(await tbConfirm({ tone: 'destructive', title: tr('계정을 삭제할까요? 기록과 공유 설정이 모두 사라지고 되돌릴 수 없어요.'), confirmLabel: tr('삭제하기') }))) return
-  flash(tr('시연 화면이라 계정 삭제 요청을 보내지 않았어요.'))
-}
 </script>
 
 <template>
@@ -61,7 +54,7 @@ async function deleteAccount() {
       </div>
       <span v-if="notice" class="badge ok" role="status">{{ notice }}</span>
     </div>
-    <p class="sample-label">{{ tr('이 화면은 시연용이에요. 닉네임·사진·비밀번호 변경과 계정 삭제는 아직 계정에 반영되지 않아요.') }}</p>
+    <p class="sample-label">{{ tr('이 화면은 시연용이에요. 닉네임·사진·비밀번호 변경은 아직 계정에 반영되지 않아요.') }}</p>
 
     <div style="display: flex; align-items: center; gap: 14px; margin: 16px 0">
       <span class="profile-avatar" style="width: 56px; height: 56px; font-size: 1.125rem">{{ saved.nickname[0] }}</span>
@@ -79,7 +72,7 @@ async function deleteAccount() {
     <p v-if="isDirty" class="form-note">{{ tr('저장하지 않은 변경사항이 있어요.') }}</p>
 
     <div class="section-label" style="margin-top: 22px">{{ tr('계정') }}</div>
-    <button class="review" style="margin-top: 6px" @click="deleteAccount">{{ tr('계정 삭제') }}</button>
+    <div><TbButton to="/settings/security">{{ tr('보안 · 계정에서 탈퇴 신청하기') }}</TbButton></div>
   </section>
 
   <TbModal v-if="showPassword" :title="tr('비밀번호 변경')" size="sm" :dirty="Object.values(pw).some(Boolean)" @close="showPassword = false">

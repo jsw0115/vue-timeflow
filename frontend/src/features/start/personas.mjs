@@ -25,7 +25,6 @@ export const cleanPersona = (id) => (personaOf(id) ? id : null)
  */
 export const MENU_STATUS = {
   '/focus/together': 'demo',
-  '/work': 'demo',
   '/events/templates': 'demo',
   '/stats/daily': 'demo',
   '/stats/category': 'demo',

@@ -20,9 +20,18 @@ public enum FeatureType {
     EVENT_TEMPLATE("title color category duration repeat alarm", "title duration"),
     PLANNER_TEMPLATE("title color blocks", "title blocks"),
     BOARD("columns cards", "columns cards"),
-    WORK_RECORD("title body type owner projectId status startDate endDate startTime endTime half leaveDays location partner transport expense fromCompany toCompany role handover", "title type owner startDate endDate startTime endTime"),
+    WORK_RECORD("title body type owner projectId status startDate endDate startTime endTime half leaveDays location partner transport expense booking approval claim fromCompany toCompany role handover", "title type owner startDate endDate startTime endTime"),
     WBS("title body parentId md progress owner open startDate endDate", "title md progress"),
     WIKI("title body space parentId pinned", "title space"),
+    // 업무일지(하루 1건, record_id=날짜), 차주 계획(record_id=그 주 월요일), 주간보고 양식(record_id=weekly), 단가(record_id=rates). 업무일지 설계 4절
+    WORK_LOG("date startTime endTime items shares features", "date items"),
+    // 업무일지 수정 이력: 덮어 저장하기 직전 내용. 서버만 만들고 record_id는 날짜@덮어쓴 버전(10자리)이다
+    WORK_LOG_HISTORY("date savedAt log", "date savedAt log"),
+    WORK_WEEK("date items", "date items"),
+    WORK_TEMPLATE("body project sub item detail", "body"),
+    WORK_RATE("enabled rates", "enabled rates"),
+    // 실적 분류와 옮긴 작업(record_id=categories), 결함·개선 유형(record_id=defects). ID마다 받는 칸은 WorkLogService가 확인한다(설계 11-4)
+    WORK_CLASSIFY("categories moves items", ""),
     CAREER("title period role company stack achievements employmentType department startDate endDate employmentStatus duties", "title role"),
     // 경력 수정·삭제 이력(PR-24): 바꾸기 직전 내용. 서버만 만들고 record_id는 경력ID@바꾸기 전 버전(10자리)이다
     CAREER_HISTORY("careerId action sourceVersion snapshot", "careerId action snapshot"),
@@ -74,6 +83,6 @@ public enum FeatureType {
     public Set<String> required() { return required; }
 
     private static Set<String> split(String value) {
-        return Arrays.stream(value.split(" ")).collect(Collectors.toUnmodifiableSet());
+        return Arrays.stream(value.split(" ")).filter(name -> !name.isEmpty()).collect(Collectors.toUnmodifiableSet());
     }
 }
