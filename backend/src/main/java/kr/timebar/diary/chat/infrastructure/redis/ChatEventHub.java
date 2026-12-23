@@ -78,7 +78,7 @@ public class ChatEventHub implements MessageListener {
     private long windows(String user) { return connections.stream().filter(c->c.userId.equals(user)).count(); }
     /**
      * 브라우저가 닫은 창은 서버가 보내 봐야 드러난다. 한도에 닿았을 때만 그 계정의 창에 하트비트를 보내 닫힌 것을 지운다.
-     * 닫힌 소켓도 첫 전송은 받아 주고 상대의 거절이 돌아온 뒤에야 실패하므로 잠깐 뒤 한 번 더 보낸다.
+     * 닫힌 소켓도 첫 전송은 받아 주고 상대의 거절이 돌아온 뒤에야 실패하며, 프록시 뒤에서는 한 번 더 늦어 잠깐씩 띄워 세 번 보낸다.
      * 전송이 막혀도 다른 사람의 연결을 붙잡지 않도록 잠금 밖에서 부른다. 계정마다 하나만 정리한다.
      * 남이 정리하는 중이면 그 끝을 알리는 것을 돌려주고, 아니면 null이다.
      */
@@ -89,9 +89,9 @@ public class ChatEventHub implements MessageListener {
         // 복사본이라 기다리던 쪽의 시간 초과가 정리하는 쪽의 것을 끝내지 않는다
         if(running!=null) return running.copy();
         try {
-            // 한 자리가 비었다고 그치면 함께 기다린 창들이 다시 막히므로, 남은 창이 있으면 두 번 모두 보낸다
-            for(int attempt=0;attempt<2&&windows(user)>0;attempt++) {
-                if(attempt>0) try { Thread.sleep(200); } catch(InterruptedException stopping) { Thread.currentThread().interrupt();break; }
+            // 한 자리가 비었다고 그치면 함께 기다린 창들이 다시 막히므로, 남은 창이 있으면 세 번 모두 보낸다
+            for(int attempt=0;attempt<3&&windows(user)>0;attempt++) {
+                if(attempt>0) try { Thread.sleep(150); } catch(InterruptedException stopping) { Thread.currentThread().interrupt();break; }
                 for(var connection:connections) if(connection.userId.equals(user)) send(connection,"heartbeat",Instant.now().toString());
             }
         } finally { cleaning.remove(user);mine.complete(null); }

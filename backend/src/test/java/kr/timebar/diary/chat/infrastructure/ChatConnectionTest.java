@@ -55,7 +55,11 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -73,6 +77,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -149,8 +154,9 @@ class ChatConnectionTest {
         final BufferedReader in;
         final int status;
         Stream(UserEntity user) throws IOException { this(token(user)); }
-        Stream(String token) throws IOException {
-            socket = new Socket("127.0.0.1", port);
+        Stream(String token) throws IOException { this(token, port); }
+        Stream(String token, int to) throws IOException {
+            socket = new Socket("127.0.0.1", to);
             socket.setSoTimeout(5000);
             socket.getOutputStream().write(request(token));
             in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
@@ -201,6 +207,54 @@ class ChatConnectionTest {
         mine.get(0).close();
         open(me, 1);
         assertEquals(429, new Stream(me).status);
+    }
+
+    /** 프록시 뒤에서는 서버가 세 번째 전송에서야 닫힌 창을 안다(IMP-067 (2)). */
+    @Test void windowsClosedBehindALateProxyDoNotCountTowardTheLimit() throws Exception {
+        var me = user();
+        var pumps = Executors.newCachedThreadPool();
+        try (var proxy = lateProxy(pumps)) {
+            for (int i = 0; i < 5; i++) {
+                var stream = new Stream(token(me), proxy.getLocalPort());
+                assertTrue(stream.receives("connected"));
+                stream.close();
+            }
+            Thread.sleep(200); // 프록시가 창의 끊김을 읽는 시간
+            assertEquals(200, new Stream(me).status);
+        } finally { pumps.shutdownNow(); }
+    }
+
+    /** 창이 닫혀도 서버 쪽은 바로 닫지 않고, 그 뒤의 전송 두 번을 끝까지 받고서야 닫는 중간 서버(Nginx·Caddy에서 본 모양). */
+    private ServerSocket lateProxy(ExecutorService pumps) throws IOException {
+        var listener = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+        pumps.submit(() -> {
+            while (true) {
+                var window = listener.accept();
+                var server = new Socket("127.0.0.1", port);
+                var gone = new AtomicBoolean();
+                pumps.submit(() -> {
+                    try { window.getInputStream().transferTo(server.getOutputStream()); } finally { gone.set(true); }
+                    return null;
+                });
+                pumps.submit(() -> {
+                    try (server; window) {
+                        var buffer = new byte[4096];
+                        for (int read; (read = server.getInputStream().read(buffer)) >= 0 && !gone.get(); ) window.getOutputStream().write(buffer, 0, read);
+                        drain(server);
+                        if (server.getInputStream().read(buffer) >= 0) drain(server);
+                    }
+                    return null;
+                });
+            }
+        });
+        return listener;
+    }
+
+    /** 전송 한 번의 나머지 조각을 버린다. 60ms 조용하면 끝난 것이다. */
+    private static void drain(Socket socket) throws IOException {
+        socket.setSoTimeout(60);
+        try { socket.getInputStream().transferTo(OutputStream.nullOutputStream()); }
+        catch (SocketTimeoutException quiet) { socket.setSoTimeout(0); }
     }
 
     /** 닫은 창 5개가 남은 채 탭 여러 개가 함께 붙어도 모두 열린다(IMP-067 (6)). */
