@@ -52,10 +52,26 @@ test('#1001 (스펙), #1001, #1002 (reopen), #1003(개선 선택) → 스펙 1, 
     { number: '1003', type: 'improve', reopened: false, first: '2026-12-02', last: '2026-12-02' },
   ])
   assert.deepEqual(out.counts, { defect: 0, improve: 1, spec: 1, unclassified: 1, reopened: 1 })
-  // 고른 값이 줄의 표시보다 앞선다. 예정 항목도 센다
-  const picked = defectStats({ logs: [log('2026-12-01', item('a', '#1001 (스펙)'), item('a', '#2002 (결함)', { status: 'planned' }))], picks: [{ number: 1001, type: 'improve' }] })
+  // 고른 값이 줄의 표시보다 앞선다
+  const picked = defectStats({ logs: [log('2026-12-01', item('a', '#1001 (스펙)'), item('a', '#2002 (결함)'))], picks: [{ number: 1001, type: 'improve' }] })
   assert.deepEqual(picked.rows.map((row) => [row.number, row.type]), [['1001', 'improve'], ['2002', 'defect']])
   assert.deepEqual(defectStats({ logs: [] }).rows, [])
+})
+
+test('예정 작업의 번호는 세지 않고, 완료·진행 중으로 적은 기록만으로 날짜·유형·재오픈을 정한다(DEC-152)', () => {
+  const logs = [
+    log('2026-12-01', item('a', '#1001 (결함) (reopen) 확인', { status: 'planned' }), item('a', '점검', { status: 'planned', details: ['#1002 (개선)'] })),
+    log('2026-12-02', item('a', '#1001 수정', { status: 'doing' }), item('a', '정리', { details: ['#1003 (개선) 확인 예정'] })),
+    log('2026-12-03', item('a', '#1001 배포'), item('a', '#1004', { status: undefined })),
+    log('2026-12-04', item('a', '#1001 (스펙) (reopen) 다시 보기', { status: 'planned' })),
+  ]
+  const out = defectStats({ logs, picks: [{ number: '1002', type: 'defect' }] })
+  assert.deepEqual(out.rows, [
+    { number: '1001', type: 'unclassified', reopened: false, first: '2026-12-02', last: '2026-12-03' },
+    { number: '1003', type: 'improve', reopened: false, first: '2026-12-02', last: '2026-12-02' },
+    { number: '1004', type: 'unclassified', reopened: false, first: '2026-12-03', last: '2026-12-03' },
+  ])
+  assert.deepEqual(out.counts, { defect: 0, improve: 1, spec: 0, unclassified: 2, reopened: 0 })
 })
 
 test('비밀번호로 보이는 줄의 숫자는 결함 번호로 세지 않는다', () => {

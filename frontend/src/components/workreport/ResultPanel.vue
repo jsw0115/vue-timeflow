@@ -74,7 +74,7 @@ const defectRows = (mine, latest) => [{ label: '고른 유형', mine: pickLines(
         <h3>{{ tr('결함·개선') }}</h3>
         <TbStateView v-if="defects.status === 'error'" state="error" :title="tr('고른 유형을 불러오지 못했어요')" :body="tr('연결을 확인하고 다시 시도해 주세요.')" :action="{ label: tr('다시 시도'), onClick: () => records.defects.load() }" />
         <TbStateView v-else-if="defects.status !== 'ready'" state="loading" :title="tr('고른 유형을 불러오는 중이에요')" />
-        <p v-else-if="!stats.rows.length" class="empty-state">{{ tr('이 기간의 업무일지에 번호가 없어요. 작업이나 세부 줄에 #1234처럼 적으면 여기에 모여요.') }}</p>
+        <p v-else-if="!stats.rows.length" class="empty-state">{{ tr('완료하거나 진행 중인 작업에 적은 번호가 없어요. 작업이나 세부 줄에 #1234처럼 적으면 여기에 모여요. 예정인 작업의 번호는 세지 않아요.') }}</p>
         <template v-else>
           <p class="report-counts">{{ tr('결함 {defect}건 · 개선 {improve}건 · 스펙 {spec}건 · 미분류 {unclassified}건 · 재오픈 {reopened}건', stats.counts) }}</p>
           <ReportTable :caption="tr('번호별 유형과 처리일')" :columns="[{ key: 'number', label: tr('번호') }, { key: 'type', label: tr('유형') }, { key: 'reopened', label: tr('재오픈') }, { key: 'first', label: tr('처음 처리일') }, { key: 'last', label: tr('마지막 처리일') }, { key: 'pick', label: tr('유형 고르기') }]" :rows="stats.rows.map((row) => ({ ...row, key: row.number }))">

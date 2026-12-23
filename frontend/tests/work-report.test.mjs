@@ -19,9 +19,18 @@ test('비밀번호로 보이는 줄', () => {
   for (const line of ['비밀번호 변경 API 연동', 'password 정책 검토', 'password-reset 화면', '/api/auth/password/reset 연동', 'PWA 설정: 완료', 'password(optional) 칸', '12:30@A회의실', '아이디어 정리 pw', '담당 mailto:hong@example.com', '10:00@A동 회의', '서버 10.0.0.1 점검', 'ID/PW 찾기 화면', 'ID·PW 로그인 API 개발', '비밀번호/계정 관리', 'password grant_type 검토', '비밀번호 3회 오류 잠금', '비밀번호 1000자 제한', '비밀번호 재설정 메일 a1@example.com', '비밀번호 - 정책 검토', '비밀번호 → SSO 전환', '아이디/비밀번호 찾기 화면', '아이디·비밀번호 로그인 개발', 'pass 처리: 완료', 'pass: 30건, fail: 2건', 'Pass: 12 / Fail: 3', '/p/w 경로 정리', '', undefined]) assert.equal(isSecretLine(line), false, String(line))
 })
 
+test('서버 작업 이름과 해시 방식 이름은 비밀번호가 아니다. 둘레의 진짜 비밀번호는 그대로 잡는다', () => {
+  for (const line of ['10.0.0.1 서버 점검 / nginx 재시작', '10.0.0.1:8080 서버 점검/php-fpm 재기동 완료', '비밀번호 SHA256 해시', '비밀번호 SHA-256 해시 적용', '비밀번호를 SHA256으로 암호화']) assert.equal(isSecretLine(line), false, line)
+  for (const line of [
+    '10.0.0.1 admin / Pass1234!', '10.0.0.1 root / nginx1234', '10.0.0.1 root / nginx', '10.0.0.1 관리자 / nginx', '10.0.0.1 관리자 / qwerty 입니다', '10.0.0.1 홍길동 / qwerty 점검', '10.0.0.1 서버 점검 / nginx1234 재시작',
+    '10.0.0.1 서버 점검 / qwerty', '10.0.0.1 배포 / qwerty 점검', '10.0.0.1 점검 / admin 재시작', '10.0.0.1 점검 / password 재시작', '비밀번호 → SHA256 해시', '암호 -> sha-512 해시 접속', '10.0.0.1 서버 점검 / qwerty 로 접속', '10.0.0.1 서버 점검 / nginx 재시작 / admin / abc123!', '10.0.0.1 서버 점검 / nginx 재시작 admin abc123!', '10.0.0.1 admin / qwerty 점검 / nginx 재시작',
+    '비밀번호 SHA256abc!', '비밀번호 SHA256', '비밀번호 해시 a1b2c3!', '비밀번호 SHA256 해시 abc123', '비밀번호 SHA256 해시 a1b2c3!', '비밀번호 SHA256 해시: qwerty', '비밀번호 SHA256 해시값 5e884898da28', '비밀번호: SHA256 해시', '비밀번호 SHA256! 해시', '비밀번호 SHA256 입니다', '비밀번호 SHA256 해시, 비번 abc123', 'abc123 비밀번호 SHA256 해시',
+  ]) assert.equal(isSecretLine(line), true, line)
+})
+
 test('긴 줄도 바로 끝난다(저장 전에 화면에서 줄마다 부른다)', () => {
   const started = Date.now()
-  for (const line of ['a'.repeat(2000), '1.'.repeat(1000), ' '.repeat(2000) + 'x', 'pw '.repeat(600), 'id x '.repeat(500), 'pass: '.repeat(400), '비밀 '.repeat(700)]) isSecretLine(line)
+  for (const line of ['10.0.0.1 ' + '점검 / '.repeat(300), '10.0.0.1 ' + '점검 / a '.repeat(300), '10.0.0.1 점검 / ' + 'a.'.repeat(900) + ' 점검', '10.0.0.1 점검' + ' '.repeat(1900) + '/ x', '10.0.0.1 ' + 'a'.repeat(1900), '비밀번호 SHA' + '2'.repeat(1900), '비밀번호 SHA256' + ' '.repeat(1900) + 'x', '비밀번호 SHA256 해시 '.repeat(130), 'a'.repeat(2000), '1.'.repeat(1000), ' '.repeat(2000) + 'x', 'pw '.repeat(600), 'id x '.repeat(500), 'pass: '.repeat(400), '비밀 '.repeat(700)]) isSecretLine(line)
   assert.ok(Date.now() - started < 500, `${Date.now() - started}ms`)
 })
 
@@ -135,6 +144,50 @@ test('하위 구분을 지우고 넘긴 작업은 뒤의 일지에서 done이면
   const previous = { date: '2026-12-07', items: [plan('a', '서버 점검', { state: 'doing' })] }
   const out = carryOver({ plan: null, previous, logs: [log('2026-12-08', item('a', '서버 점검', { sub: '비번 abc123!' }))], weekStart: '2026-12-14' })
   assert.deepEqual(out.items, [])
+})
+
+// ── 하위 구분을 비운 일(IMP-061 (10)) ──
+const SUB = (sub, over = {}) => ({ sub, id: `i-${sub}`, ...over })
+const shown = (rows) => rows.map((row) => [row.title, row.sub, row.state])
+const next = (over) => carryOver({ plan: null, previous: null, logs: [], weekStart: '2026-12-14', ...over })
+
+test('하위 구분을 비운 계획과 적은 일지는 같은 일이라 한 번만 나오고, 어느 쪽이 끝나도 끝난 것이다', () => {
+  for (const [mine, theirs] of [['', 'API'], ['API', '']]) {
+    const previous = (state) => ({ date: '2026-12-07', items: [plan('a', '점검', { sub: mine, state })] })
+    const logs = (status, date = '2026-12-08') => [log(date, item('a', ' 점검 ', SUB(theirs, { status })))]
+    const name = `계획 '${mine}' 일지 '${theirs}'`
+    assert.deepEqual(shown(next({ previous: previous('todo'), logs: logs('planned') }).items), [['점검', mine, 'todo']], name)
+    assert.deepEqual(next({ previous: previous('todo'), logs: logs('done') }).items, [], `${name}: 일지에서 끝냄`)
+    assert.deepEqual(next({ previous: previous('done'), logs: logs('planned') }).items, [], `${name}: 계획에서 끝냄`)
+    assert.deepEqual(shown(next({ previous: { ...previous('done'), date: '2026-11-30' }, logs: logs('doing') }).items), [[' 점검 ', theirs, 'doing']], `${name}: 끝낸 주 뒤에 다시 엶`)
+    // 저장한 계획이 있으면 후보로도 나오지 않는다. 세부 줄에서 찾은 것도 같다
+    const saved = { date: '2026-12-14', items: [plan('a', '점검', { sub: mine }), plan('a', '문서 정리', { sub: mine })] }
+    const out = next({ plan: saved, logs: [log('2026-12-08', item('a', '점검', SUB(theirs, { status: 'planned', details: ['문서 정리 예정'] })))] })
+    assert.deepEqual(out.items, saved.items, name)
+    assert.deepEqual(out.candidates, [], name)
+  }
+})
+
+test('일지끼리도 하위 구분을 비운 줄은 같은 일이다: 마지막 상태를 따르고 하위 구분은 남긴다', () => {
+  const two = (first, second) => next({ logs: [log('2026-12-08', item('a', '점검', first)), log('2026-12-09', item('a', '점검', second))] }).items
+  assert.deepEqual(two(SUB('', { status: 'planned' }), SUB('API')), [])
+  assert.deepEqual(shown(two(SUB('API', { status: 'planned' }), SUB('', { status: 'doing' }))), [['점검', 'API', 'doing']])
+  assert.deepEqual(shown(two(SUB('API', { status: 'planned' }), SUB('', { status: 'planned', excluded: true }))), [['점검', 'API', 'todo']], '보고에서 뺀 줄 때문에 사라지지 않는다')
+  const sameDay = next({ logs: [log('2026-12-08', item('a', '점검', SUB('', { status: 'planned' })), item('a', '점검', SUB('API')))] }).items
+  assert.equal(sameDay.length, 1, '같은 날 끝낸 줄과 예정 줄을 함께 적었으면 예정이 사라지지 않는다')
+})
+
+test('하위 구분이 둘 이상이면 비운 것이 어느 쪽인지 모르므로 합치지 않고 모두 남긴다', () => {
+  const both = (a, b) => [log('2026-12-08', item('a', '점검', SUB('API', { status: a })), item('a', '점검', SUB('알림', { status: b })))]
+  const blank = { date: '2026-12-07', items: [plan('a', '점검')] }
+  assert.deepEqual(next({ previous: blank, logs: both('planned', 'planned') }).items.map((row) => row.sub), ['', 'API', '알림'])
+  assert.deepEqual(next({ previous: blank, logs: both('planned', 'done') }).items.map((row) => row.sub), ['', 'API'])
+  assert.deepEqual(next({ plan: { ...blank, date: '2026-12-14' }, logs: both('planned', 'done') }).candidates.map((row) => row.sub), ['API'])
+  const pair = { date: '2026-12-07', items: [plan('a', '점검', { sub: 'API' }), plan('a', '점검', { sub: '알림' })] }
+  assert.deepEqual(next({ previous: pair, logs: [log('2026-12-08', item('a', '점검'))] }).items.map((row) => row.sub), ['API', '알림'])
+  // 양쪽 모두 적었고 다르면 다른 일이다. 프로젝트나 제목이 달라도 그렇다
+  assert.deepEqual(next({ previous: { date: '2026-12-07', items: [plan('a', '점검', { sub: 'API' })] }, logs: both('done', 'planned') }).items.map((row) => row.sub), ['알림'])
+  assert.equal(next({ previous: blank, logs: [log('2026-12-08', item('b', '점검', SUB('API', { status: 'planned' })), item('a', '점검 2', SUB('API', { status: 'planned' })))] }).items.length, 3)
 })
 
 const COST_LOGS = [log('2026-12-01', item('a', '목록 화면 구현')), log('2026-12-02', item('a', '로그 정리')), log('2026-12-03', item('b', '설정 화면 정리'))]

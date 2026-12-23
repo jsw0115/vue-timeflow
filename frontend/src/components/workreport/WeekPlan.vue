@@ -4,7 +4,7 @@ import { computed, nextTick, ref, useId } from 'vue'
 import RecordSave from './RecordSave.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbIconButton from '../../design-system/components/TbIconButton.vue'
-import { taskKey } from '../../features/work/workSummary.mjs'
+import { sameTaskKey } from '../../features/work/weekPlan.mjs'
 import { tr } from '../../store/locale'
 import { wbsNodes, wbsStore } from '../../store/wbs'
 import { uuid } from '../../utils/uuid.mjs'
@@ -19,8 +19,8 @@ const STATES = [{ id: 'todo', label: '예정' }, { id: 'doing', label: '진행 �
 const id = useId(), heading = ref(null)
 const items = computed(() => props.plan.state.draft.items)
 const candidates = computed(() => {
-  const added = new Set(items.value.map(taskKey))
-  return props.plan.state.candidates.filter((entry) => !added.has(taskKey(entry)))
+  const keyOf = sameTaskKey([...props.plan.state.known, ...items.value]), added = new Set(items.value.map(keyOf))
+  return props.plan.state.candidates.filter((entry) => !added.has(keyOf(entry)))
 })
 const problem = computed(() => (items.value.length > LIMIT ? tr('계획은 200개까지 저장할 수 있어요. {n}개를 빼 주세요.', { n: items.value.length - LIMIT }) : ''))
 const place = (entry) => [entry.projectName, entry.sub].filter(Boolean).join(' · ')

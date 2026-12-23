@@ -28,15 +28,15 @@ export function useWeekly(client) {
       toDraft: (record) => ({ items: record?.items ?? [] }),
       onSaved,
     })
-    plan.state.candidates = []
+    Object.assign(plan.state, { candidates: [], known: [] })
     // 더하기를 누르기 전의 직접 입력. 탭을 옮기면 칸이 사라지므로 여기에 둔다
     plan.own = reactive(blankOwn())
     return plan
   }
   function openWeek(plan, monday, answer) {
-    const { items, candidates } = carryOver({ ...answer, logs: state.days.logs, weekStart: monday })
+    const { items, candidates, known } = carryOver({ ...answer, logs: state.days.logs, weekStart: monday })
     plan.open(answer.plan, monday, { items })
-    plan.state.candidates = candidates
+    Object.assign(plan.state, { candidates, known })
   }
   const next = weekPlan()
   // 이번 주 계획을 저장하면 그것이 차주의 '지난 계획'이 된다. 차주를 아직 저장하거나 고치지 않았으면 다시 모은다
@@ -157,7 +157,27 @@ export function useWeekly(client) {
       description: tr('저장한 양식을 지워요. 업무일지와 계획은 그대로예요.'),
       confirmLabel: tr('되돌리기'),
     })) || at !== run) return
-    if (!template.state.record || await template.submit((version) => client.resetTemplate(version), templateDraft(null))) template.open(null)
+    const form = template.state
+    let refused = false, latest = null
+    // 409여도 비교 화면으로 보내지 않는다. 그 화면의 '내 내용으로 다시 저장'은 되돌리기가 아니라 고치던 양식을 저장한다
+    const reset = async (version) => {
+      try { return await client.resetTemplate(version) } catch (error) { if (error?.status !== 409) throw error }
+      refused = true
+      latest = null
+      latest = await client.template()
+      if (latest && !(await tbConfirm({
+        tone: 'destructive',
+        title: tr('그래도 기본 양식으로 되돌릴까요?'),
+        description: tr('다른 곳에서 양식을 먼저 바꿨어요. 되돌리면 그 양식을 지워요.'),
+        confirmLabel: tr('되돌리기'),
+      }))) throw new Error('declined')
+      refused = false
+      return latest ? reset(latest.version) : null // null이면 다른 곳에서 이미 되돌렸다
+    }
+    if (!form.record || await template.submit(reset, templateDraft(null))) return template.open(null)
+    if (!refused) return
+    if (latest && !form.dirty) template.open(latest)
+    else form.detail = tr('다른 곳에서 양식을 먼저 바꿔서 되돌리지 않았어요. 다시 시도해 주세요.')
   }
 
   onScopeDispose(() => { run++; phaseRun++; for (const record of [current, next, template]) record.dispose() })
