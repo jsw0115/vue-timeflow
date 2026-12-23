@@ -1,11 +1,9 @@
 <script setup>
 // 주간 플래너: 일주일 시간표와 카테고리별 시간, 계획 대비 실제 비율. 블록과 수치는 아직 시연용 예시 데이터다.
-import { weekDays } from '../../store/plannerDate'
-import { localDate } from '../../utils/postValidation.mjs'
+import { today, weekDays } from '../../store/plannerDate'
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 
-const todayKey = localDate()
 // 요일 이름. 예시 블록은 한국어 요일(d.label)로 찾으므로 그 값은 두고 보이는 글자만 본문 언어로 바꾼다
 const ko = () => bodyLocale.value === 'ko'
 const dayName = (d) => (ko() ? d.label : formatDate(new Date(d.key + 'T00:00:00'), bodyLocale.value, { weekday: 'short' }))
@@ -51,11 +49,11 @@ const syncRate = Math.round((ACTUAL_HOURS / PLAN_HOURS) * 100)
       <div class="head"><div><h3 id="week-table-title">{{ tr('주간 시간표') }}</h3><p>{{ tr('요일마다 08~23시 기록을 같은 시간축에 놓았어요') }}</p></div></div>
       <div class="week-table">
         <div class="week-corner" aria-hidden="true"></div>
-        <div v-for="d in weekDays" :key="d.key" class="week-day-head" :class="{ today: d.key === todayKey }">
-          <span>{{ dayName(d) }}<template v-if="d.key === todayKey"> · {{ tr('오늘') }}</template></span><b class="figure">{{ d.date }}</b>
+        <div v-for="d in weekDays" :key="d.key" class="week-day-head" :class="{ today: d.key === today }">
+          <span>{{ dayName(d) }}<template v-if="d.key === today"> · {{ tr('오늘') }}</template></span><b class="figure">{{ d.date }}</b>
         </div>
         <div class="week-hours" aria-hidden="true"><small v-for="h in HOURS" :key="h" class="figure" :style="{ top: hourTop(h) }">{{ String(h).padStart(2, '0') }}</small></div>
-        <div v-for="d in weekDays" :key="d.key + '-col'" class="week-col" :class="{ today: d.key === todayKey }" role="list" :aria-label="dayAria(d)">
+        <div v-for="d in weekDays" :key="d.key + '-col'" class="week-col" :class="{ today: d.key === today }" role="list" :aria-label="dayAria(d)">
           <div
             v-for="(b, i) in blocksByDay[d.label]"
             :key="i"

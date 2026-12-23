@@ -326,6 +326,34 @@ test('오늘 화면: 일정을 못 읽었거나 읽는 중이면 일정이 없�
   }, { [EVENTS]: () => new Promise(() => {}) })
 })
 
+test('오늘 화면: 할 일·루틴을 못 읽었거나 읽는 중이면 0이나 없다고 말하지 않고, 실패하면 다시 시도할 수 있다(IMP-064 (2))', async () => {
+  const TASKS = '/api/tasks', ROUTINES = '/api/routine-records', FAILED = '확인하지 못했어요', WAITING = '불러오는 중'
+  const count = (side, name) => words(side.match(new RegExp(`<dt>${name}</dt><dd class="num">([\\s\\S]*?)</dd>`))[1])
+  const widget = (side, id) => words(side.match(new RegExp(`<article[^>]*data-widget="${id}"[\\s\\S]*?</article>`))[0]).replace(/&#39;/g, "'")
+  const seen = (side) => [count(side, '남은 할 일'), count(side, '오늘 루틴'), ...['routine', 'tasksProgress', 'routineRate', 'streak'].map((id) => widget(side, id).replace(/^오늘의 루틴 작은 반복이 하루를 만들어요 전체 보기 → /, ''))]
+  // streak은 기본이 꺼짐이라 켠다
+  await today([TASKS, ROUTINES], ['streak'], async ({ side }, all, draw) => {
+    assert.deepEqual(seen(side), [FAILED, FAILED, FAILED, `할 일 진행 ${FAILED}`, `루틴 달성률 ${FAILED}`, `연속 기록 ${FAILED}`])
+    assert.match(words(side), /할 일을 불러오지 못했어요 다시 시도 루틴을 불러오지 못했어요\. 연결을 확인하고 다시 시도해 주세요\. 다시 시도/)
+    all[TASKS] = []; all[ROUTINES] = []
+    const { taskStore, routineStore } = await load('store/appState.js')
+    await Promise.all([taskStore.reload(), routineStore.reload()])
+    const again = await draw()
+    assert.deepEqual(seen(again.side), ['0', '0 /0', "오늘 예정된 루틴이 없어요. '전체 보기'에서 루틴을 만들거나 쉬는 날을 확인해 보세요.", '할 일 진행 0 % 0/0 완료', '루틴 달성률 0 % 0/0 완료', '연속 기록 0 일 가장 긴 루틴 · 최고 0일'])
+    assert.doesNotMatch(words(again.side), /불러오지 못했어요/)
+  })
+  const never = () => new Promise(() => {})
+  await today([], ['streak'], ({ side }) => assert.deepEqual(seen(side), [WAITING, WAITING, WAITING, `할 일 진행 ${WAITING}`, `루틴 달성률 ${WAITING}`, `연속 기록 ${WAITING}`]), { [TASKS]: never, [ROUTINES]: never })
+  // 목록은 읽었는데 이력을 못 읽은 루틴은 완료·연속을 0이라고 하지 않는다. 숫자 자리에 루틴 목록과 같은 '–'를 쓴다
+  const daily = { id: 'r1', title: '물 마시기', time: '08:00', days: [], version: 0 }
+  await today([ROUTINES + '/r1/history'], ['streak'], ({ side }) => {
+    assert.equal(count(side, '오늘 루틴'), '– /1')
+    assert.match(widget(side, 'routine'), /물 마시기 08:00 · –일 연속/)
+    assert.equal(widget(side, 'routineRate'), '루틴 달성률 – –/1 완료')
+    assert.equal(widget(side, 'streak'), '연속 기록 – 가장 긴 루틴 · 최고 –일')
+  }, { [ROUTINES]: { items: [daily], total: 1 } })
+})
+
 test('오늘 화면: 실제 기록과 계획을 모두 못 읽으면 오류 상자 하나로 말하고 둘 다 다시 읽는다(IMP-059 (3))', async () => {
   const cases = [
     [[EVENTS, RECORDS], ['planActual'], '계획과 실제 기록을 불러오지 못했어요'],

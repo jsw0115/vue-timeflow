@@ -1,0 +1,118 @@
+// 플래너의 '오늘'이 오늘 화면처럼 하루 시작 시각을 따르고, 사용자가 옮긴 날짜는 건드리지 않는지 검사한다(IMP-064 (1)).
+import test, { before, after, afterEach, mock } from 'node:test'
+import assert from 'node:assert/strict'
+import { startSsr, stopSsr, load, mount, render } from './helpers/ssr.mjs'
+
+const DAY = '2026-12-18', NEXT = '2026-12-19'
+let store, boundary, localDate
+before(async () => {
+  await startSsr()
+  store = await load('store/plannerDate.js')
+  boundary = (await load('features/records/dayBoundary.mjs')).dayBoundary
+  localDate = (await load('utils/postValidation.mjs')).localDate
+})
+after(stopSsr)
+afterEach(() => { mock.timers.reset(); Object.assign(boundary.state, { startHour: 0, timeZone: '' }); store.goToday() })
+
+const at = (date, time) => { mock.timers.reset(); mock.timers.enable({ apis: ['Date'], now: +new Date(`${date}T${time}:00`) }) }
+const shown = () => localDate(store.cursor.value)
+/** 지금 시각에 플래너를 연다. 기간 막대는 앱이 플래너 네 보기 위에 늘 그린다. */
+const open = (url = '/planner/daily') => mount('components/PlannerViewSettings.vue', {}, url)
+const plain = (html) => html.replace(/<!--.*?-->| data-v-[0-9a-f]+/g, '')
+
+test('하루를 4시에 시작하면 새벽 2시에 연 플래너와 오늘 버튼은 전날이고, 4시부터 그날이다', async () => {
+  boundary.state.startHour = 4
+  at(NEXT, '02:00'); store.goToday()
+  assert.equal(shown(), DAY)
+  at(NEXT, '03:59'); await open()
+  assert.equal(shown(), DAY)
+  at(NEXT, '04:00'); await open()
+  assert.equal(shown(), NEXT, '날짜를 옮기지 않았으면 하루 시작 시각을 넘을 때 따라간다')
+})
+
+test('하루 시작 시각이 늦게 오면 날짜를 옮기지 않은 동안에만 기준 날짜를 맞춘다', async () => {
+  at(NEXT, '02:00'); store.goToday()
+  assert.equal(shown(), NEXT, '아직 모르거나 로그아웃이면 달력 날짜다')
+  boundary.state.startHour = 4
+  assert.equal(shown(), DAY)
+  boundary.state.startHour = 0
+  store.shift('day', 3)
+  boundary.state.startHour = 4
+  assert.equal(shown(), '2026-12-22', '옮긴 날짜는 그대로다')
+  at('2026-12-20', '12:00'); await open()
+  assert.equal(shown(), '2026-12-22', '하루가 지나도 그대로다')
+  store.goToday()
+  assert.equal(shown(), '2026-12-20')
+})
+
+test('주소의 ?date=는 고른 날짜라 하루 시작 시각이 늦게 와도 그대로다', async () => {
+  at(NEXT, '02:00'); store.goToday()
+  await mount('views/planner/PlannerDailyView.vue', {}, '/planner/daily?date=' + NEXT)
+  boundary.state.startHour = 4
+  assert.equal(shown(), NEXT)
+})
+
+test('보기를 바꾸는 링크는 고른 날짜만 주소에 싣는다. 오늘을 실으면 늦게 온 하루 시작 시각을 따르지 못한다', async () => {
+  at(NEXT, '02:00'); store.goToday()
+  assert.doesNotMatch((await open()).html, /date=/)
+  store.shift('day', -1)
+  assert.equal((await open()).html.match(/date=2026-12-18/g).length, 4)
+  store.goToday()
+  assert.doesNotMatch((await open('/planner/daily?date=2026-12-10')).html, /date=/)
+})
+
+test('일간: 새벽 2시에도 지금 선이 전날 시간표에 있다. 계정 시간대가 브라우저와 달라도 오늘 화면과 같은 날이다', async () => {
+  boundary.state.startHour = 4
+  at(NEXT, '02:00')
+  for (const timeZone of ['', 'America/New_York', 'Asia/Tokyo']) {
+    boundary.state.timeZone = timeZone
+    store.goToday()
+    const { vm } = await mount('views/planner/PlannerDailyView.vue', {}, '/planner/daily')
+    assert.equal(vm.reviewDate, DAY, timeZone)
+    assert.equal(vm.nowMin, 26 * 60, timeZone)
+    assert.equal((await mount('views/home/HomeView.vue')).vm.date, DAY, timeZone)
+  }
+})
+
+test('주간·월간·연간: 오늘 칸과 진행 중인 달이 하루 시작 시각을 따른다', async () => {
+  boundary.state.startHour = 4
+  at('2027-01-01', '02:00'); store.goToday()
+  const cells = (html) => [...html.matchAll(/<div [^>]*class="[^"]*\btoday\b[^"]*"[^>]*>([\s\S]*?)<\/b>/g)].map(([, inner]) => inner.replace(/<[^>]+>/g, ' ').trim())
+  const week = plain(await render('views/planner/PlannerWeeklyView.vue'))
+  assert.match(cells(week)[0], /^목 · 오늘\s+31$/)
+  const month = plain(await render('views/planner/PlannerMonthlyView.vue'))
+  assert.deepEqual(cells(month), ['31'])
+  const year = plain(await render('views/planner/PlannerYearlyView.vue'))
+  assert.match(year, /<li [^>]*aria-current="date"[^>]*><span[^>]*>12월/)
+})
+
+test('템플릿을 오늘에 넣기: 하루 시작 시각을 안 뒤 그 하루의 날짜로 보낸다', async () => {
+  const { session } = await load('features/auth/session.js')
+  const original = globalThis.fetch, sent = []
+  let answer
+  const reply = (data) => new Response(JSON.stringify({ success: true, data }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  globalThis.fetch = async (url, options) => {
+    const { pathname } = new URL(String(url), 'http://x')
+    if (pathname === '/api/user/profile') { await new Promise((resolve) => { answer = resolve }); return reply({ nickname: 'n', timeZone: 'Asia/Seoul', extra: { dayStartHour: 4 } }) }
+    if (pathname.endsWith('/apply')) sent.push(JSON.parse(options.body))
+    return reply([])
+  }
+  try {
+    at(NEXT, '02:00')
+    session.accessToken = 't'; session.userId = 'u-template'
+    const { vm } = await mount('views/planner/PlannerTemplatesView.vue')
+    const done = vm.applyToday({ id: 't1', title: '세트', blocks: [] })
+    for (let i = 0; i < 20 && !answer; i++) await new Promise((resolve) => setImmediate(resolve))
+    answer()
+    await done
+    assert.deepEqual(sent, [{ date: DAY }])
+  } finally { session.userId = ''; session.accessToken = ''; await new Promise((resolve) => setImmediate(resolve)); globalThis.fetch = original }
+})
+
+test('새벽에 전날의 하루 마무리를 열면 메뉴의 현재 위치도 오늘이다', async () => {
+  boundary.state.startHour = 4
+  at(NEXT, '02:00')
+  const place = async (date) => (await mount('shell/AppNav.vue', {}, '/planner/daily?date=' + date)).vm.current
+  assert.equal(await place(DAY), 'today')
+  assert.equal(await place(NEXT), 'planner')
+})

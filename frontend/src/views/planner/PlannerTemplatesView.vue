@@ -11,7 +11,8 @@ import { listFocus } from '../../composables/useOverlayFocus.js'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { saveFailureMessage } from '../../features/records/saveState.mjs'
-import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary } from '../../features/records/dayBoundary.mjs'
+import { refreshToday } from '../../store/plannerDate'
 import { plannerTemplateStore } from '../../store/plannerTemplates'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
@@ -202,8 +203,9 @@ async function remove(t) {
 async function applyToday(t) {
   failure.value = ''; applied.value = ''
   if (!onServer.value) { failure.value = tr('예시 템플릿이라 실제 플래너에는 넣지 않았어요. 로그인하면 오늘 플래너에 넣을 수 있어요.'); return }
+  await dayBoundary.settled() // 하루 시작 시각을 모른 채 보내면 새벽에 다음 날로 들어간다
   try {
-    const items = await apiRequest(`/api/planner/templates/${encodeURIComponent(t.id)}/apply`, { method: 'POST', body: JSON.stringify({ date: localDate() }) })
+    const items = await apiRequest(`/api/planner/templates/${encodeURIComponent(t.id)}/apply`, { method: 'POST', body: JSON.stringify({ date: refreshToday() }) })
     applied.value = tr('‘{title}’의 타임블록 {n}개를 오늘 플래너에 넣었어요.', { title: t.title, n: items?.length ?? t.blocks.length })
   } catch (error) { failure.value = saveFailureMessage(error) }
 }
