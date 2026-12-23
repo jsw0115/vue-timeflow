@@ -67,6 +67,8 @@ export function rejectCreate(error) {
 /** 삭제에는 비교할 입력이 없어 저장용 충돌 문구를 쓰지 않는다. 이미 지워졌거나 계정이 바뀌었으면 알리지 않는다. */
 export function deleteFailureText(error) {
   if (error?.kind === 'notFound' || error?.kind === 'stale') return ''
+  // 시간 초과는 지워졌을 수 있어 못 했다고 하지 않는다
+  if (error?.timeout) return error.message
   return {
     conflict: '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.',
     unread: '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.',
@@ -158,6 +160,8 @@ export function createBundleEditor({ store, items, ready, owner }) {
     } catch (error) {
       const text = deleteFailureText(error)
       if (text) deleteErrors.value[bundle.id] = text
+      // 지워졌는지 목록에서 확인할 수 있게 다시 읽는다
+      if (error?.timeout) void store.reload()
     }
   }
   return { editor, failed, deleteErrors, saved, busy, canSave, open, close, discard, reopen, dismiss, dismissDelete, save, keepMine, remove }

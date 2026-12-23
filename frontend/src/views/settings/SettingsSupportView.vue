@@ -41,7 +41,9 @@ async function submit() {
     send.value = { state: 'saved', message: '문의를 보냈어요. 답변이 오면 아래 목록에서 볼 수 있어요.' }
     await reload()
   } catch (error) {
-    send.value = { state: 'failed', message: error?.status === 400 ? '보내지 못했어요. 제목은 200자, 내용은 20,000자까지 쓸 수 있어요.' : '문의를 보내지 못했어요. 쓴 내용은 그대로 두었으니 다시 시도해 주세요.' }
+    send.value = { state: 'failed', message: error?.timeout ? error.message : error?.status === 400 ? '보내지 못했어요. 제목은 200자, 내용은 20,000자까지 쓸 수 있어요.' : '문의를 보내지 못했어요. 쓴 내용은 그대로 두었으니 다시 시도해 주세요.' }
+    // 시간 초과는 접수됐을 수 있어 내 문의를 다시 읽어 확인하게 한다. 쓴 내용은 남긴다
+    if (error?.timeout) await reload()
   }
 }
 const sorted = computed(() => [...tickets.value].sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''))))

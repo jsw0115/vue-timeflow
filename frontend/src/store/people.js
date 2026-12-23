@@ -93,8 +93,17 @@ export async function loadNotifications() {
   } catch { notificationState.status = 'error'; notificationState.message = '알림을 불러오지 못했어요.' }
 }
 watch(() => session.userId, () => { void loadNotifications() }, { immediate: true })
+/** 실패한 뒤 목록을 다시 읽는다. 시간 초과 안내는 다시 읽기가 실패해도 남긴다(반영됐는지 모른다는 사실이 남아야 한다). */
+async function reloadAfter(error) {
+  const message = notificationState.message
+  await loadNotifications()
+  if (error.timeout && notificationState.status === 'error') notificationState.message = message
+}
 async function onServer(run) {
-  try { await run(); notificationState.message = '' } catch { notificationState.message = '알림을 바꾸지 못했어요. 다시 시도해 주세요.'; await loadNotifications() }
+  try { await run(); notificationState.message = '' } catch (error) {
+    notificationState.message = error.timeout ? error.message : '알림을 바꾸지 못했어요. 다시 시도해 주세요.'
+    await reloadAfter(error)
+  }
 }
 export function markRead(n) {
   if (n.read) return
@@ -122,7 +131,7 @@ export async function actOnNotification(n, action) {
     return result.result
   } catch (error) {
     notificationState.message = noteActionFailure(error, n)
-    await loadNotifications()
+    await reloadAfter(error)
     return null
   }
 }

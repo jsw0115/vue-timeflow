@@ -15,12 +15,23 @@ const message = ref('')
 onMounted(async () => {
   try { form.value = await client.load(); loaded.value = true; status.value = 'ready' } catch { status.value = 'error'; message.value = '마감 알림 설정을 불러오지 못했어요.' }
 })
+let saves = 0
 async function save(patch) {
+  const mine = ++saves
   const before = form.value
   form.value = { ...form.value, ...patch }
   status.value = 'saving'; message.value = ''
   try { form.value = await client.save(patch); status.value = 'saved'; message.value = '저장했어요.' } catch (error) {
+    // 앞선 저장의 늦은 시간 초과가 뒤에 고른 값을 되돌리지 않게 버린다
+    if (error?.timeout && mine !== saves) return
     form.value = before; status.value = 'error'
+    if (error?.timeout) {
+      message.value = error.message
+      // 저장됐을 수 있어 서버 값을 다시 읽어 보인다. 못 읽으면 이전 값을 두고, 그 사이 다시 골랐으면 버린다
+      const latest = await client.load().catch(() => null)
+      if (latest && mine === saves) form.value = latest
+      return
+    }
     message.value = error?.status === 409 ? '다른 기기에서 설정이 바뀌었어요. 화면을 새로 고친 뒤 다시 바꿔 주세요.' : '저장하지 못했어요. 이전 설정을 유지했어요.'
   }
 }

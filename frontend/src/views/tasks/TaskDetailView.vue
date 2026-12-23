@@ -135,12 +135,13 @@ function useLatest() {
   saving.reset()
 }
 
-// 완료 토글도 편집을 시작한 version으로 보내고, 내 변경이면 기준 version을 따라 올린다
+// 완료 토글은 화면에 보이는 행의 version으로 보낸다. 409 뒤에는 그 행이 최신이라 다시 누르면 된다.
+// 저장 기준은 그 version이 기준과 같았을 때만 따라 올린다. 못 본 변경이 있으면 옛 기준을 남겨 저장 때 비교하게 한다(UF-84)
 async function toggleDone() {
   if (!task.value) return
-  const id = currentId.value
-  const saved = await taskStore.toggle({ ...task.value, version: base.value?.version ?? task.value.version })
-  if (saved && base.value && stillOn(id)) base.value = { ...base.value, version: saved.version, status: saved.status, done: saved.done }
+  const id = currentId.value, sent = task.value.version
+  const saved = await taskStore.toggle(task.value)
+  if (saved && base.value && stillOn(id) && base.value.version === sent) base.value = { ...base.value, version: saved.version, status: saved.status, done: saved.done }
 }
 const removeMessage = computed(() => {
   const kind = removing.state.status === 'failed' || removing.state.status === 'conflict' ? removing.state.error?.kind : ''

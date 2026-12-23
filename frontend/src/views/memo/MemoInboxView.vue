@@ -122,6 +122,8 @@ async function removeMemo() {
     confirmLabel: tr('메모 삭제'),
   }))) return
   const result = await removing.run(() => memoStore.remove(editing.value))
+  // 시간 초과는 지워졌을 수 있어 다시 읽어 확인하게 한다
+  if (result.error?.timeout) void memoStore.reload()
   if (result.ok || result.error?.kind === 'notFound') { editing.value = null; editFocus() }
 }
 
@@ -155,20 +157,25 @@ async function convertToTasks() {
   if (!picked.length || converting.value) return
   converting.value = true
   convertError.value = ''
-  let saved = 0
+  let saved = 0, unknown = ''
   for (const c of picked) {
     try {
       await taskStore.createWithChecklist({ title: c.title, body: '', date: '', category: '업무', priority: '보통' }, [])
       candidates.value = candidates.value.filter((entry) => entry !== c)
       saved++
-    } catch {
-      // 저장하지 못한 문장은 후보에 남긴다
+    } catch (error) {
+      // 저장하지 못한 문장은 후보에 남긴다. 시간 초과는 저장됐을 수 있어 선택을 푼다(다시 눌러도 두 번 만들지 않게)
+      if (error?.timeout) { c.checked = false; unknown = error.message }
     }
   }
   converting.value = false
   convertedCount.value = saved
   if (saved < picked.length) {
-    convertError.value = saved ? tr('{saved}건은 할 일로 옮겼어요. {failed}건을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.', { saved, failed: picked.length - saved }) : tr('{failed}건을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.', { failed: picked.length - saved })
+    if (unknown) {
+      // 시간 초과는 저장됐을 수 있어 저장하지 못했다고 하지 않는다. 할 일 목록을 다시 읽어 확인할 수 있게 한다
+      convertError.value = (saved ? tr('{saved}건은 할 일로 옮겼어요.', { saved }) + ' ' : '') + tr(unknown)
+      void taskStore.reload()
+    } else convertError.value = saved ? tr('{saved}건은 할 일로 옮겼어요. {failed}건을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.', { saved, failed: picked.length - saved }) : tr('{failed}건을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.', { failed: picked.length - saved })
     return
   }
   showConvert.value = false
@@ -201,7 +208,7 @@ async function convertToTasks() {
       <p v-if="m.body"><RichText :text="m.body" /></p>
       <p v-else class="form-note" style="margin: 6px 0 0">{{ tr('내용 없음') }}</p>
       <small>{{ m.time }}</small>
-      <span v-if="m.offline" class="tag" :class="{ warn: m.offline === 'review' }" style="margin-left: var(--space-sm)">{{ OFFLINE_LABEL[m.offline] }}</span>
+      <span v-if="m.offline" class="tag" :class="{ warn: m.offline === 'review' }" style="margin-left: var(--space-sm)">{{ tr(OFFLINE_LABEL[m.offline]) }}</span>
     </section>
     <ListLoadState :store="memoStore" loading="메모를 불러오는 중이에요." failed="메모를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
     <p v-if="visibleMemos.length === 0 && !listPending(memoStore)">{{ tr('조건에 맞는 메모가 없어요.') }}</p>

@@ -281,8 +281,9 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     } catch (error) {
       if (at !== view) return false
       const changed = ['conflict', 'notFound'].includes(errorKind(error))
-      removeError.value = changed ? '다른 곳에서 먼저 바꿔서 지우지 않았어요. 새로 불러온 내용을 확인해 주세요.' : '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
-      if (changed) void load()
+      // 시간 초과는 지워졌을 수 있어 못 했다고 하지 않고, 다시 읽어 확인하게 한다
+      removeError.value = error.timeout ? error.message : changed ? '다른 곳에서 먼저 바꿔서 지우지 않았어요. 새로 불러온 내용을 확인해 주세요.' : '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+      if (changed || error.timeout) void load()
       return false
     }
   }
@@ -307,7 +308,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     return result
   }
   async function clearHistory() {
-    const at = view, panel = history.value
+    const at = view, panel = history.value, day = date.value
     if (!(await ask({
       tone: 'destructive', title: tr('이 날의 이력을 지울까요?'),
       description: tr('이전 내용이 모두 지워지고 되돌릴 수 없어요. 지금 업무일지는 그대로 있어요.'),
@@ -315,11 +316,13 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     })) || at !== view) return false
     panel.error = ''
     try {
-      await client.clearHistory(date.value)
+      await client.clearHistory(day)
       panel.rows = []
       return true
-    } catch {
-      panel.error = '이력을 지우지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+    } catch (error) {
+      panel.error = error.timeout ? error.message : '이력을 지우지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+      // openHistory()는 창을 새로 만들어 안내가 사라진다. 목록만 다시 읽고, 못 읽으면 보던 것을 둔다
+      if (error.timeout) client.history(day).then((rows) => { panel.rows = rows }, () => {})
       return false
     }
   }

@@ -4216,6 +4216,15 @@ export const EN = {
   "서버 응답을 확인하지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.": "Couldn't confirm the server's response. Check your connection and try again.",
   // 적던 업무 내용이 사라졌다는 안내
   "로그인이 끝나서, 저장하지 않은 업무 내용이 사라졌어요. 다시 로그인하면 마지막으로 저장한 내용을 볼 수 있어요.": "Your sign-in ended, so work content you hadn't saved is gone. Sign in again to see what was last saved.",
+  // 시간 초과 안내와 체크리스트를 함께 저장하지 못한 안내(IMP-065 (7)(8))
+  "{saved}건은 할 일로 옮겼어요.": "Moved {saved} to tasks.",
+  "할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요. 다른 곳에서 먼저 고쳐서 저장하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.": "The task details were saved, but part of the checklist wasn't. It was changed somewhere else first, so it wasn't saved. The latest version couldn't be loaded, so try again.",
+  "할 일은 저장했지만 체크리스트 일부를 저장하지 못했어요. 다른 곳에서 삭제되어 저장하지 못했어요.": "The task was saved, but part of the checklist wasn't. It was deleted somewhere else, so it wasn't saved.",
+  "할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요. 다른 곳에서 삭제되어 저장하지 못했어요.": "The task details were saved, but part of the checklist wasn't. It was deleted somewhere else, so it wasn't saved.",
+  "할 일은 저장했지만 체크리스트 일부를 저장하지 못했어요. 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "The task was saved, but part of the checklist wasn't. Couldn't save. Check your connection and try again.",
+  "할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요. 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "The task details were saved, but part of the checklist wasn't. Couldn't save. Check your connection and try again.",
+  "할 일은 저장했지만 체크리스트 일부를 저장하지 못했어요. 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "The task was saved, but part of the checklist wasn't. Couldn't save. Try again in a moment.",
+  "할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요. 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "The task details were saved, but part of the checklist wasn't. Couldn't save. Try again in a moment.",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */
