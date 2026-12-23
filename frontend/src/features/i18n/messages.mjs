@@ -65,6 +65,7 @@ export const NAV_EN = {
   '/planner/canvas': ['Project canvas', 'Manage projects on a board'],
   '/focus': ['Focus mode', 'Focus on this moment'],
   '/focus/together': ['Focus together', 'Focus better together'],
+  '/work/log': ['Work log', 'Note what you did and the effort each day'],
   '/work/wbs': ['WBS', 'Break down work and track progress'],
   '/work': ['Work report', 'Summarize your work hours'],
   '/work/wiki': ['Work wiki', 'Build up work knowledge as documents'],

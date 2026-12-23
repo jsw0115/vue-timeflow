@@ -1,5 +1,5 @@
 <script setup>
-import { WORK_TYPES } from '../features/records/featureKinds.mjs'
+import { TRIP_STATES, TRIP_STATE_TEXT, WORK_TYPES, isTrip } from '../features/records/featureKinds.mjs'
 import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TbButton from '../design-system/components/TbButton.vue'
@@ -50,6 +50,8 @@ const error = computed(() => postDraftError(kind.value, draft.value))
 const attendeeQuery = ref('')
 const attendees = computed(() => contacts.value.filter(contact => !isBlocked(contact.id) && contact.name.includes(attendeeQuery.value.trim())))
 const categories = computed(() => kind.value === '머니로그' ? ['식비', '여가', '건강', '교통', '주거', '수입', '기타'] : ['개인', '업무', '공부', '건강', '휴식', '가족'])
+// 고르는 색은 분류색 6종이다(DEC-129). 초안에 남은 예전 색은 견본을 누르기 전까지 그대로 저장한다
+const swatches = Object.entries({ slate: '파랑', sage: '초록', ochre: '노랑', rose: '핑크', violet: '보라', teal: '청록' }).map(([cat, name]) => ({ cat, name, base: `var(--c-cat-${cat})` }))
 // 서버가 받는 업무 기록 종류(PR-10 4단계)
 const workTypes = WORK_TYPES
 watch(composerKind, value => { if (kinds.includes(value)) kind.value = value })
@@ -125,7 +127,11 @@ async function save() {
       </div>
       <label class="input-field" v-if="['할 일', 'D-Day', '머니로그'].includes(kind) || kind === '일정' && on('event', 'category') || kind === '루틴' && on('routine', 'category')">{{ tr('분류') }}<select v-model="draft.category" :disabled="kind === '머니로그' && draft.type === 'in'"><option v-for="category in categories" :key="category" :value="category">{{ tr(category) }}</option></select></label>
       <template v-if="kind === '일정'">
-        <label class="input-field composer-color">{{ tr('일정 색상') }}<input v-model="draft.color" type="color" /></label>
+        <div class="input-field" role="group" :aria-label="tr('일정 색상')">
+          {{ tr('일정 색상') }}
+          <div class="composer-swatches"><button v-for="s in swatches" :key="s.cat" type="button" class="composer-swatch" :data-cat="s.cat" :title="tr(s.name)" :aria-label="tr(s.name)" :aria-pressed="draft.color === s.base ? 'true' : 'false'" @click="draft.color = s.base"></button></div>
+          <span v-if="!swatches.some(s => s.base === draft.color)" class="input-field-help">{{ tr('견본에 없는 색이라 지금 색을 그대로 저장해요. 견본을 누르면 바뀌어요.') }}</span>
+        </div>
         <p v-if="storageMode === 'server'" class="input-field-help">{{ tr('로그인 상태에서는 참석자를 고를 수 없어요. 주소록은 아직 이 브라우저에만 있어서 계정에 참석자로 저장할 수 없어요.') }}</p>
         <fieldset v-else class="composer-attendees"><legend>{{ tr('참석자 ({n}명)', { n: draft.attendeeIds.length }) }}</legend><input v-model="attendeeQuery" type="search" :placeholder="tr('주소록에서 이름 검색')" /><label v-for="person in attendees" :key="person.id" class="check-field"><input type="checkbox" :checked="draft.attendeeIds.includes(person.id)" @change="toggleValue(draft.attendeeIds, person.id)" />{{ person.name }}</label></fieldset>
       </template>
@@ -147,8 +153,9 @@ async function save() {
         <label class="input-field" v-if="draft.type === '반차'">{{ tr('반차 구분') }}<select v-model="draft.half" @change="setHalf"><option value="오전">{{ tr('오전') }}</option><option value="오후">{{ tr('오후') }}</option></select></label>
         <EventDateFields :draft="draft" />
         <label class="input-field" v-if="draft.type === '연차'">{{ tr('사용 연차') }}<input v-model.number="draft.leaveDays" type="number" min="0.5" max="365" step="0.5" /></label>
-        <div v-if="['외근', '출장'].includes(draft.type)" class="form-row"><label class="input-field">{{ tr('방문 장소') }}<input v-model="draft.location" /></label><label class="input-field">{{ tr('방문처 · 담당자') }}<input v-model="draft.partner" /></label></div>
-        <div v-if="draft.type === '출장'" class="form-row"><label class="input-field">{{ tr('교통 · 숙박') }}<input v-model="draft.transport" /></label><label class="input-field">{{ tr('예상 경비 (원)') }}<input v-model.number="draft.expense" type="number" min="0" max="100000000" /></label></div>
+        <div v-if="isTrip(draft.type)" class="form-row"><label class="input-field">{{ tr('방문 장소') }}<input v-model="draft.location" /></label><label class="input-field">{{ tr('방문처 · 담당자') }}<input v-model="draft.partner" /></label></div>
+        <div v-if="isTrip(draft.type)" class="form-row"><label class="input-field">{{ tr('교통 · 숙박') }}<input v-model="draft.transport" /></label><label class="input-field">{{ tr('예상 경비 (원)') }}<input v-model.number="draft.expense" type="number" min="0" max="100000000" /></label></div>
+        <div v-if="isTrip(draft.type)" class="form-row"><label v-for="[key, label] in TRIP_STATES" :key="key" class="input-field">{{ tr(label) }}<select v-model="draft[key]"><option v-for="(text, value) in TRIP_STATE_TEXT" :key="value" :value="value">{{ tr(text) }}</option></select></label></div>
         <template v-if="draft.type === '이직'"><div class="form-row"><label class="input-field">{{ tr('이전 회사') }}<input v-model="draft.fromCompany" /></label><label class="input-field">{{ tr('이직 회사') }}<input v-model="draft.toCompany" /></label></div><label class="input-field">{{ tr('직무 · 직급') }}<input v-model="draft.role" /></label><label class="input-field">{{ tr('인수인계 · 준비 사항') }}<TagMentionInput v-model="draft.handover" /></label></template>
       </template>
       <div v-if="kind === '업무 위키'" class="form-row"><label class="input-field">{{ tr('공간') }}<select v-model="draft.space"><option v-for="space in WIKI_SPACES" :key="space" :value="space">{{ tr(space) }}</option></select></label><label class="input-field">{{ tr('상위 문서') }}<select v-model="draft.parentId"><option :value="null">{{ tr('최상위 문서') }}</option><option v-for="doc in wiki.docs" :key="doc.id" :value="doc.id">{{ doc.title }}</option></select></label></div>
@@ -170,8 +177,19 @@ async function save() {
 .composer-fieldset, .composer-attendees { padding: 12px; margin: 16px 0; border: 1px solid var(--color-hairline); border-radius: var(--radius-md); font-size: 13px; }
 .composer-attendees { max-height: 200px; overflow-y: auto; }
 .composer-attendees .check-field { margin: 6px 0; }
-/* 색 칸·검색 칸·알림 시점 버튼은 창 본문의 기본 입력 모양을 따르지 않는다 */
-.composer-color input[type=color] { width: auto; min-width: var(--input-height); height: var(--input-height); padding: var(--sp-4); align-self: flex-start; cursor: pointer; }
+/* 색 견본: 누르는 자리는 44px이고 가운데 동그라미만 칠한다. 고른 견본은 고리로도 보인다 */
+.composer-swatches { display: flex; flex-wrap: wrap; }
+.composer-swatch { width: var(--hit-min); height: var(--hit-min); padding: var(--sp-8); border: 0; border-radius: var(--r-full); background: transparent; cursor: pointer; }
+.composer-swatch::before { content: ''; display: block; width: 100%; height: 100%; border-radius: var(--r-full); }
+.composer-swatch[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--c-ink); }
+.composer-swatch:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 2px; }
+.composer-swatch[data-cat='slate']::before { background: var(--c-cat-slate); }
+.composer-swatch[data-cat='sage']::before { background: var(--c-cat-sage); }
+.composer-swatch[data-cat='ochre']::before { background: var(--c-cat-ochre); }
+.composer-swatch[data-cat='rose']::before { background: var(--c-cat-rose); }
+.composer-swatch[data-cat='violet']::before { background: var(--c-cat-violet); }
+.composer-swatch[data-cat='teal']::before { background: var(--c-cat-teal); }
+/* 검색 칸·알림 시점 버튼은 창 본문의 기본 입력 모양을 따르지 않는다 */
 .composer-attendees input[type=search] { width: 100%; }
 /* 맨 select·input은 창 본문에서 둘러싼 글자를 물려받는다. 본문 글자 크기를 지킨다 */
 .composer-kind-select select, .composer-attendees input[type=search] { font-size: var(--type-body-size); font-weight: var(--type-body-weight); }

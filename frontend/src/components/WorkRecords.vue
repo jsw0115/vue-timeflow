@@ -12,7 +12,7 @@ import EventDateFields from './EventDateFields.vue'
 import TagMentionInput from './TagMentionInput.vue'
 import RichText from './RichText.vue'
 import { workRecords as records, workRecordStore } from '../store/workRecords'
-import { WORK_TYPES } from '../features/records/featureKinds.mjs'
+import { TRIP_STATES, TRIP_STATE_TEXT, WORK_TYPES, isTrip } from '../features/records/featureKinds.mjs'
 import { createSaveState } from '../features/records/saveState.mjs'
 import StorageNote from './StorageNote.vue'
 import ConflictCompare from './ConflictCompare.vue'
@@ -22,15 +22,18 @@ import { localDate, workRecordError } from '../utils/postValidation.mjs'
 import { tbConfirm } from '../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../features/records/deleteNotice.mjs'
 const props = defineProps({ projects: { type: Array, default: () => [] } })
-// 서버가 받는 다섯 가지 종류다(PR-10 4단계). 예전 로컬의 '기타' 기록은 목록에는 보인다
+// 서버가 받는 여섯 가지 종류다(PR-10 4단계). 예전 로컬의 '기타' 기록은 목록에는 보인다
 const types = WORK_TYPES
 const filter = ref('전체')
 // 경비는 원화다. 한국어는 예전처럼 "12,000원", 다른 언어는 통화 기호로 보인다
 const won = (n) => (bodyLocale.value === 'ko' ? Number(n || 0).toLocaleString() + '원' : formatWon(Number(n || 0), bodyLocale.value))
-const visible = computed(() => records.value.filter(r => filter.value === '전체' || r.type === filter.value))
+// 예약·결재·청구 중 처리 전이 남은 외근·출장만 본다(업무일지 설계 11-5)
+const todoOnly = ref(false)
+const visible = computed(() => records.value.filter(r => (filter.value === '전체' || r.type === filter.value) && (!todoOnly.value || (isTrip(r.type) && TRIP_STATES.some(([key]) => r[key] === 'todo')))))
+const tripText = (record) => TRIP_STATES.filter(([key]) => record[key]).map(([key, label]) => tr(label) + ': ' + tr(TRIP_STATE_TEXT[record[key]])).join(' · ')
 const show = ref(false)
 const editing = ref(null)
-const fresh = () => ({ type: '연차', title: '', owner: '나', projectId: '', startDate: localDate(), endDate: localDate(), startTime: '09:00', endTime: '18:00', half: '오전', leaveDays: 1, status: '예정', location: '', partner: '', transport: '', expense: 0, fromCompany: '', toCompany: '', role: '', handover: '', body: '' })
+const fresh = () => ({ type: '연차', title: '', owner: '나', projectId: '', startDate: localDate(), endDate: localDate(), startTime: '09:00', endTime: '18:00', half: '오전', leaveDays: 1, status: '예정', location: '', partner: '', transport: '', expense: 0, booking: '', approval: '', claim: '', fromCompany: '', toCompany: '', role: '', handover: '', body: '' })
 const draft = ref(fresh())
 const error = computed(() => workRecordError(draft.value))
 const saving = createSaveState({ fields: { title: ['title', '제목'], owner: ['owner', '담당'], dates: ['종료', '날짜'] } })
@@ -68,8 +71,7 @@ async function save() {
   if (error.value || locked.value || conflict.value) return
   const data = { ...draft.value, title: draft.value.title.trim(), leaveDays: draft.value.type === '반차' ? 0.5 : draft.value.leaveDays }
   // 유형 변경 시 이전 유형의 민감한 상세값이 남지 않도록 정리합니다.
-  if (!['외근','출장'].includes(data.type)) Object.assign(data, { location: '', partner: '' })
-  if (data.type !== '출장') Object.assign(data, { expense: 0, transport: '' })
+  if (!isTrip(data.type)) Object.assign(data, { location: '', partner: '', expense: 0, transport: '', booking: '', approval: '', claim: '' })
   if (data.type !== '이직') Object.assign(data, { fromCompany: '', toCompany: '', role: '', handover: '' })
   if (!['연차','반차'].includes(data.type)) data.leaveDays = 0
   // 로그인 상태는 서버 성공 응답 뒤에 목록에 들어가고, 실패하면 입력을 그대로 둔다(UF-82·UF-83)
@@ -93,8 +95,9 @@ const FIELDS = [
   ['사용 연차 (휴무일 제외 직접 입력)', (d) => (d.type === '반차' ? 0.5 : d.leaveDays), '연차', '반차'],
   ['방문 장소', (d) => d.location, '외근', '출장'],
   ['방문처 · 담당자', (d) => d.partner, '외근', '출장'],
-  ['교통 · 숙박', (d) => d.transport, '출장'],
-  ['예상 경비 (원)', (d) => d.expense, '출장'],
+  ['교통 · 숙박', (d) => d.transport, '외근', '출장'],
+  ['예상 경비 (원)', (d) => d.expense || 0, '외근', '출장'],
+  ...TRIP_STATES.map(([key, label]) => [label, (d) => tr(TRIP_STATE_TEXT[d[key] ?? '']), '외근', '출장']),
   ['이전 회사', (d) => d.fromCompany, '이직'],
   ['이직 회사', (d) => d.toCompany, '이직'],
   ['직무 · 직급', (d) => d.role, '이직'],
@@ -145,19 +148,22 @@ async function remove(record) {
   <section class="card work-records">
     <div class="head"><div><p class="eyebrow">WORK & CAREER</p><h3>{{ tr('근무 · 휴가 · 커리어 기록') }}</h3><p>{{ tr('작업 공수와 분리해서 관리하는 업무 일정') }}</p></div><button class="primary" @click="open()">{{ tr('기록 추가') }}</button></div>
     <div class="compose-tabs" :aria-label="tr('업무 기록 필터')"><button v-for="type in ['전체', ...types]" :key="type" :aria-pressed="filter === type" :class="{ selected: filter === type }" @click="filter = type">{{ tr(type) }}</button></div>
+    <label class="check-field"><input v-model="todoOnly" type="checkbox" />{{ tr('처리할 것만 (교통 예약·비용 결재·청구)') }}</label>
     <article v-for="record in visible" :key="record.id" class="work-record">
       <div><span class="tag">{{ tr(record.type) }}</span> <span class="tag">{{ tr(record.status) }}</span><h3>{{ record.title }}</h3>
         <p>{{ tr(record.owner) }} · {{ record.startDate }} {{ record.startTime }} ~ {{ record.endDate }} {{ record.endTime }}</p>
         <p v-if="record.type === '연차' || record.type === '반차'">{{ tr('사용 {n}일', { n: record.leaveDays }) }} <span v-if="record.type === '반차'">· {{ tr(record.half) }}</span></p>
         <p v-if="record.location">{{ record.location }} · {{ record.partner }}</p>
-        <p v-if="record.type === '출장'">{{ record.transport }} · {{ tr('예상 경비 {amount}', { amount: won(record.expense) }) }}</p>
+        <p v-if="record.type === '출장' || (record.type === '외근' && (record.transport || record.expense))"><template v-if="record.transport">{{ record.transport }} · </template>{{ tr('예상 경비 {amount}', { amount: won(record.expense) }) }}</p>
+        <p v-if="isTrip(record.type) && tripText(record)">{{ tripText(record) }}</p>
         <p v-if="record.type === '이직'">{{ record.fromCompany || tr('미입력') }} → {{ record.toCompany }} · {{ record.role }}</p>
         <p><RichText :text="record.body" /></p>
       </div>
       <div class="record-actions"><button class="review record-edit" @click="open(record)">{{ tr('상세 · 수정') }}</button><button class="review" @click="remove(record)">{{ tr('삭제') }}</button></div>
     </article>
     <p v-if="removeError" class="input-field-help" data-state="error" role="alert">{{ tr(removeError) }}</p>
-    <p v-if="!visible.length" class="empty-state">{{ tr('등록된 업무 기록이 없어요. 연차부터 이직 준비까지 \'기록 추가\'로 한곳에 정리해 보세요.') }}</p>
+    <p v-if="!visible.length && todoOnly" class="empty-state">{{ tr('처리할 외근·출장이 없어요.') }}</p>
+    <p v-else-if="!visible.length" class="empty-state">{{ tr('등록된 업무 기록이 없어요. 연차부터 이직 준비까지 \'기록 추가\'로 한곳에 정리해 보세요.') }}</p>
   </section>
   <TbModal v-if="show" :title="editing ? tr('업무 기록 수정') : tr('업무 기록 작성')" :edit-resource="editing ? 'work-record:' + editing : ''" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeRecord">
     <form @submit.prevent="save" :id="modalFormId1">
@@ -169,8 +175,9 @@ async function remove(record) {
       <label class="input-field" v-if="draft.type === '반차'">{{ tr('반차 구분') }}<select v-model="draft.half" @change="setHalf"><option value="오전">{{ tr('오전') }}</option><option value="오후">{{ tr('오후') }}</option></select></label>
       <EventDateFields :draft="draft" />
       <label class="input-field" v-if="draft.type === '연차'">{{ tr('사용 연차 (휴무일 제외 직접 입력)') }}<input type="number" min="0.5" max="365" step="0.5" v-model.number="draft.leaveDays" /></label>
-      <div v-if="['외근','출장'].includes(draft.type)" class="form-row"><label class="input-field">{{ tr('방문 장소') }}<input v-model="draft.location" /></label><label class="input-field">{{ tr('방문처 · 담당자') }}<input v-model="draft.partner" /></label></div>
-      <div v-if="draft.type === '출장'" class="form-row"><label class="input-field">{{ tr('교통 · 숙박') }}<input v-model="draft.transport" /></label><label class="input-field">{{ tr('예상 경비 (원)') }}<input type="number" min="0" max="100000000" v-model.number="draft.expense" /></label></div>
+      <div v-if="isTrip(draft.type)" class="form-row"><label class="input-field">{{ tr('방문 장소') }}<input v-model="draft.location" /></label><label class="input-field">{{ tr('방문처 · 담당자') }}<input v-model="draft.partner" /></label></div>
+      <div v-if="isTrip(draft.type)" class="form-row"><label class="input-field">{{ tr('교통 · 숙박') }}<input v-model="draft.transport" /></label><label class="input-field">{{ tr('예상 경비 (원)') }}<input type="number" min="0" max="100000000" v-model.number="draft.expense" /></label></div>
+      <div v-if="isTrip(draft.type)" class="form-row"><label v-for="[key, label] in TRIP_STATES" :key="key" class="input-field">{{ tr(label) }}<select v-model="draft[key]"><option v-for="(text, value) in TRIP_STATE_TEXT" :key="value" :value="value">{{ tr(text) }}</option></select></label></div>
       <template v-if="draft.type === '이직'">
         <div class="form-row"><label class="input-field">{{ tr('이전 회사') }}<input v-model="draft.fromCompany" /></label><label class="input-field">{{ tr('이직 회사') }}<input v-model="draft.toCompany" /></label></div>
         <label class="input-field">{{ tr('직무 · 직급') }}<input v-model="draft.role" /></label>

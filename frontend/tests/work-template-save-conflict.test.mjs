@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { computed, nextTick, ref, watch } from 'vue'
 import { createFeatureStore } from '../src/features/records/featureStore.mjs'
-import { WORK_TYPES, workRecordKind } from '../src/features/records/featureKinds.mjs'
+import { TRIP_STATES, TRIP_STATE_TEXT, WORK_TYPES, isTrip, workRecordKind } from '../src/features/records/featureKinds.mjs'
 import { createSaveState, saveFailureMessage } from '../src/features/records/saveState.mjs'
 import { parseTemplateText } from '../src/features/content/publicContent.mjs'
 import { EN } from '../src/features/i18n/dictionary.mjs'
@@ -25,8 +25,9 @@ const SCREENS = {
   근무기록: {
     file: 'components/WorkRecords.vue', kind: workRecordKind, rows: RECORD_ROWS, id: 'r1',
     open: 'open', close: 'closeRecord', opened: (view) => view('show').value, message: (view) => view('saving').state.message,
-    labels: ['유형', '상태', '제목', '담당자', '연결 작업', '시작 날짜', '시작 시간', '종료 날짜', '종료 시간', '방문 장소', '방문처 · 담당자', '사유 · 상세 내용 · 태그 · 멘션'],
+    labels: ['유형', '상태', '제목', '담당자', '연결 작업', '시작 날짜', '시작 시간', '종료 날짜', '종료 시간', '방문 장소', '방문처 · 담당자', '교통 · 숙박', '예상 경비 (원)', '교통 예약', '비용 결재', '청구', '사유 · 상세 내용 · 태그 · 멘션'],
     deps: (store) => ({
+      TRIP_STATES, TRIP_STATE_TEXT, isTrip,
       records: store.list, workRecordStore: store, WORK_TYPES, workRecordError, createSaveState,
       defineProps: () => ({ projects: PROJECTS }), modalUseId: () => 'form', formatWon: String, localDate: () => '2026-12-22', openPostComposer: () => {},
     }),
@@ -256,8 +257,9 @@ for (const [name, screen] of Object.entries(SCREENS)) {
 const ONLY = {
   연차: { fields: { leaveDays: 3 }, rows: [['사용 연차 (휴무일 제외 직접 입력)', '3']] },
   반차: { fields: { half: '오후' }, rows: [['반차 구분', '오후'], ['사용 연차 (휴무일 제외 직접 입력)', '0.5']] }, // 반차는 늘 0.5일로 저장하고 목록에도 그렇게 보인다
-  외근: { fields: { location: '부산', partner: '이 대리' }, rows: [['방문 장소', '부산'], ['방문처 · 담당자', '이 대리']] },
-  출장: { fields: { location: '대전', partner: '박 부장', transport: 'KTX', expense: 12000 }, rows: [['방문 장소', '대전'], ['방문처 · 담당자', '박 부장'], ['교통 · 숙박', 'KTX'], ['예상 경비 (원)', '12000']] },
+  외근: { fields: { location: '부산', partner: '이 대리', transport: '시외버스', expense: 8000, booking: 'done', approval: 'todo', claim: 'todo' }, rows: [['방문 장소', '부산'], ['방문처 · 담당자', '이 대리'], ['교통 · 숙박', '시외버스'], ['예상 경비 (원)', '8000'], ['교통 예약', '완료'], ['비용 결재', '처리 전'], ['청구', '처리 전']] },
+  출장: { fields: { location: '대전', partner: '박 부장', transport: 'KTX', expense: 12000, booking: 'todo', approval: 'done', claim: 'done' }, rows: [['방문 장소', '대전'], ['방문처 · 담당자', '박 부장'], ['교통 · 숙박', 'KTX'], ['예상 경비 (원)', '12000'], ['교통 예약', '처리 전'], ['비용 결재', '완료'], ['청구', '완료']] },
+  휴무: { fields: {}, rows: [] },
   이직: { fields: { fromCompany: '가', toCompany: '나', role: '개발', handover: '문서' }, rows: [['이전 회사', '가'], ['이직 회사', '나'], ['직무 · 직급', '개발'], ['인수인계 · 준비 사항', '문서']] },
 }
 const COMMON = ['유형', '상태', '제목', '담당자', '연결 작업', '시작 날짜', '시작 시간', '종료 날짜', '종료 시간', '사유 · 상세 내용 · 태그 · 멘션']
@@ -300,8 +302,22 @@ test('근무기록: 공통 칸은 모두 내 값과 최신 값을 따로 보인�
   await t.save()
   assert.deepEqual(t.rows().map((r) => [r.mine, r.latest]), [
     ['외근', '외근'], ['취소', '승인'], ['내 제목', theirs], ['박', '최'], ['목록에 없는 작업', '개발'],
-    ['2026-12-03', '2026-12-05'], ['08:00', '10:00'], ['2026-12-04', '2026-12-06'], ['17:00', '19:00'], ['대구', '부산'], ['정 대리', '이 대리'], ['내 본문', '남의 본문'],
+    ['2026-12-03', '2026-12-05'], ['08:00', '10:00'], ['2026-12-04', '2026-12-06'], ['17:00', '19:00'], ['대구', '부산'], ['정 대리', '이 대리'], ['', ''], ['0', '0'], ['해당 없음', '해당 없음'], ['해당 없음', '해당 없음'], ['해당 없음', '해당 없음'], ['내 본문', '남의 본문'],
   ])
+  t.store.stop()
+})
+
+test("근무기록: '처리할 것만'은 예약·결재·청구 중 처리 전이 남은 외근·출장만 보인다", async () => {
+  const trip = (id, type, states) => ({ id, type, title: id, owner: '나', status: '예정', ...when, location: '부산', ...states, version: 1 })
+  const t = await mount({ ...SCREENS.근무기록, rows: [trip('a', '외근', { claim: 'todo' }), trip('b', '출장', { booking: 'done', approval: 'done' }), trip('c', '외근', {}), trip('d', '출장', { booking: 'todo' }), RECORD_ROWS[1]] })
+  const shown = () => t.view('visible').value.map((record) => record.id).sort()
+  assert.deepEqual(shown(), ['a', 'b', 'c', 'd', 'r2'])
+  t.view('todoOnly').value = true
+  assert.deepEqual(shown(), ['a', 'd'])
+  t.view('filter').value = '외근'
+  assert.deepEqual(shown(), ['a'])
+  assert.equal(t.view('tripText')({ booking: 'todo', approval: 'done', claim: '' }), '교통 예약: 처리 전 · 비용 결재: 완료')
+  assert.equal(t.view('tripText')({}), '')
   t.store.stop()
 })
 

@@ -17,11 +17,11 @@ export function makePostDraft(kind) {
   const today = localDate()
   return { title: '', body: '', category: kind === '머니로그' ? '식비' : '개인', date: today, startDate: kind === '루틴' ? dayBoundary.today() : today, endDate: today,
     startTime: '09:00', endTime: kind === '업무 기록' ? '18:00' : '10:00', dueTime: '', priority: '보통', mood: 'calm',
-    color: '#2f5d46', attendeeIds: [], time: '19:00', duration: 30, days: [0, 1, 2, 3, 4, 5, 6],
+    color: 'var(--c-cat-slate)', attendeeIds: [], time: '19:00', duration: 30, days: [0, 1, 2, 3, 4, 5, 6],
     recurrence: makeRecurrence(kind === '루틴' ? { frequency: 'weekly', weekdays: [0,1,2,3,4,5,6] } : {}), subtasks: [],
     goalCount: 1, goalUnit: '회', notify: true, reminderMinutes: 10, notifyDays: [1],
     amount: 0, type: kind === '업무 기록' ? '연차' : 'out', owner: '나', projectId: '', status: '예정',
-    half: '오전', leaveDays: 1, location: '', partner: '', transport: '', expense: 0,
+    half: '오전', leaveDays: 1, location: '', partner: '', transport: '', expense: 0, booking: '', approval: '', claim: '',
     fromCompany: '', toCompany: '', role: '', handover: '', space: WIKI_SPACES[0], parentId: null }
 }
 /** 계정 정보가 오기 전에 열린 루틴 초안의 시작일이 열 때 값 그대로면 계정 오늘로 맞춘다. 사용자가 바꾼 값은 덮어쓰지 않는다. */
@@ -81,8 +81,7 @@ export async function savePostDraft(kind, draft, progress = null) {
   if (kind === '업무 위키') { await addDoc({ title, body, space: draft.space, parentId: draft.parentId }); return true }
   if (kind === '업무 기록') {
     const data = { title, body, type: draft.type, owner: draft.owner, projectId: draft.projectId, status: draft.status, startDate: draft.startDate, endDate: draft.endDate, startTime: draft.startTime, endTime: draft.endTime, half: draft.half, leaveDays: draft.type === '반차' ? 0.5 : draft.type === '연차' ? draft.leaveDays : 0 }
-    if (['외근', '출장'].includes(draft.type)) Object.assign(data, { location: draft.location, partner: draft.partner })
-    if (draft.type === '출장') Object.assign(data, { transport: draft.transport, expense: draft.expense })
+    if (['외근', '출장'].includes(draft.type)) Object.assign(data, { location: draft.location, partner: draft.partner, transport: draft.transport ?? '', expense: draft.expense || 0, booking: draft.booking ?? '', approval: draft.approval ?? '', claim: draft.claim ?? '' })
     if (draft.type === '이직') Object.assign(data, { fromCompany: draft.fromCompany, toCompany: draft.toCompany, role: draft.role, handover: draft.handover })
     await workRecordStore.create(data)
   }

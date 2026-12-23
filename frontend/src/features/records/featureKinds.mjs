@@ -54,8 +54,12 @@ export const portfolioBundleKind = {
   toLocal: (row) => ({ ...row, purpose: row.purpose ?? '', itemIds: row.itemIds ?? [] }),
 }
 
-/** 업무 기록 종류. 서버(FeatureInput.validateWork)가 받는 다섯 가지다(PR-10 4단계). */
-export const WORK_TYPES = ['연차', '반차', '외근', '출장', '이직']
+/** 업무 기록 종류. 서버(FeatureInput.validateWork)가 받는 여섯 가지다. 휴무는 회사 휴무다(업무일지 설계 4-2). */
+export const WORK_TYPES = ['연차', '반차', '외근', '출장', '이직', '휴무']
+/** 외근·출장에만 있는 처리 상태(설계 11-5). 값은 빈 값(해당 없음)·todo·done이다. */
+export const isTrip = (type) => type === '외근' || type === '출장'
+export const TRIP_STATES = [['booking', '교통 예약'], ['approval', '비용 결재'], ['claim', '청구']]
+export const TRIP_STATE_TEXT = { '': '해당 없음', todo: '처리 전', done: '완료' }
 
 /** 종류에 필요한 필드만 보낸다. 반차의 사용 일수(0.5)는 서버가 채운다. */
 function workRecordBody(item) {
@@ -64,15 +68,17 @@ function workRecordBody(item) {
   if (item.projectId !== undefined && item.projectId !== null && item.projectId !== '') out.projectId = String(item.projectId)
   if (item.type === '연차') out.leaveDays = item.leaveDays
   if (item.type === '반차') out.half = item.half
-  if (['외근', '출장'].includes(item.type)) Object.assign(out, { location: item.location, partner: item.partner })
-  if (item.type === '출장') Object.assign(out, { transport: item.transport, expense: item.expense })
+  if (isTrip(item.type)) {
+    Object.assign(out, { location: item.location, partner: item.partner, transport: item.transport, expense: Number(item.expense) || 0 })
+    for (const [key] of TRIP_STATES) if (item[key]) out[key] = item[key]
+  }
   if (item.type === '이직') Object.assign(out, { fromCompany: item.fromCompany, toCompany: item.toCompany, role: item.role, handover: item.handover })
   return out
 }
 
 export const workRecordKind = {
   kind: 'work-record', path: '/api/work/records',
-  fields: ['title', 'body', 'type', 'owner', 'projectId', 'status', 'startDate', 'endDate', 'startTime', 'endTime', 'half', 'leaveDays', 'location', 'partner', 'transport', 'expense', 'fromCompany', 'toCompany', 'role', 'handover'],
+  fields: ['title', 'body', 'type', 'owner', 'projectId', 'status', 'startDate', 'endDate', 'startTime', 'endTime', 'half', 'leaveDays', 'location', 'partner', 'transport', 'expense', 'booking', 'approval', 'claim', 'fromCompany', 'toCompany', 'role', 'handover'],
   demoFields: ['title', 'type', 'startDate'],
   toBody: (item) => workRecordBody(item),
 }
