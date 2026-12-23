@@ -813,7 +813,6 @@ export const EN = {
   "실제 기록을 불러오는 중이에요.": "Loading actual records.",
   "실제 기록을 불러오지 못했어요.": "Couldn't load actual records.",
   "실제 기록은 로그인하면 함께 보여요.": "Sign in to see actual records here too.",
-  "{saved}건은 할 일로 옮겼어요. {failed}건을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Moved {saved} to tasks. Couldn't save {failed}. Check your connection and try again.",
   "{failed}건을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Couldn't save {failed}. Check your connection and try again.",
   "+ 메모 작성": "+ New memo",
   "메모 제목·내용 검색": "Search memo titles and content",
@@ -4229,6 +4228,13 @@ export const EN = {
   "완료 여부를 확인하는 중이에요": "Checking whether these are done",
   "완료 여부를 확인하지 못했어요": "Couldn't check whether these are done",
   "확인하지 못함": "Couldn't check",
+  // 체크리스트를 함께 저장하지 못한 안내의 앞 문장과 서버 까닭(IMP-065 (8) 리뷰)
+  "할 일은 저장했지만 체크리스트 일부를 저장하지 못했어요.": "The task was saved, but part of the checklist wasn't.",
+  "할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요.": "The task details were saved, but part of the checklist wasn't.",
+  "할 일은 저장했지만 체크리스트는 확인이 필요해요.": "The task was saved, but check its checklist.",
+  "저장하지 못했어요. 체크리스트는 최대 100개까지 작성할 수 있습니다.": "Couldn't save. A checklist can have up to 100 items.",
+  "저장하지 못했어요. 항목 제목은 1~200자로 작성해주세요.": "Couldn't save. Item titles must be 1–200 characters.",
+  "저장하지 못했어요. 먼저 담당자 후보를 등록해주세요.": "Couldn't save. Add the assignee candidate first.",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

@@ -157,7 +157,7 @@ async function convertToTasks() {
   if (!picked.length || converting.value) return
   converting.value = true
   convertError.value = ''
-  let saved = 0, unknown = ''
+  let saved = 0, timedOut = 0, unknown = ''
   for (const c of picked) {
     try {
       await taskStore.createWithChecklist({ title: c.title, body: '', date: '', category: '업무', priority: '보통' }, [])
@@ -165,17 +165,17 @@ async function convertToTasks() {
       saved++
     } catch (error) {
       // 저장하지 못한 문장은 후보에 남긴다. 시간 초과는 저장됐을 수 있어 선택을 푼다(다시 눌러도 두 번 만들지 않게)
-      if (error?.timeout) { c.checked = false; unknown = error.message }
+      if (error?.timeout) { c.checked = false; timedOut++; unknown = error.message }
     }
   }
   converting.value = false
   convertedCount.value = saved
   if (saved < picked.length) {
-    if (unknown) {
-      // 시간 초과는 저장됐을 수 있어 저장하지 못했다고 하지 않는다. 할 일 목록을 다시 읽어 확인할 수 있게 한다
-      convertError.value = (saved ? tr('{saved}건은 할 일로 옮겼어요.', { saved }) + ' ' : '') + tr(unknown)
-      void taskStore.reload()
-    } else convertError.value = saved ? tr('{saved}건은 할 일로 옮겼어요. {failed}건을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.', { saved, failed: picked.length - saved }) : tr('{failed}건을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.', { failed: picked.length - saved })
+    // 시간 초과는 저장됐을 수 있어 실패 건수에서 빼고 따로 알린다
+    const failed = picked.length - saved - timedOut
+    convertError.value = [saved && tr('{saved}건은 할 일로 옮겼어요.', { saved }), failed && tr('{failed}건을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.', { failed }), unknown && tr(unknown)].filter(Boolean).join(' ')
+    // 할 일 목록을 다시 읽어 확인할 수 있게 한다
+    if (unknown) void taskStore.reload()
     return
   }
   showConvert.value = false

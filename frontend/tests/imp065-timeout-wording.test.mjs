@@ -5,7 +5,7 @@ import { effectScope, ref } from 'vue'
 import { drawn, load, mount, render, startSsr, stopSsr } from './helpers/ssr.mjs'
 import { createBundleEditor } from '../src/features/career/portfolioBundles.mjs'
 import { createLogEditor } from '../src/components/worklog/logEditor.mjs'
-import { saveFailureMessage } from '../src/features/records/saveState.mjs'
+import { createSaveState, saveFailureMessage } from '../src/features/records/saveState.mjs'
 import { createTaskStore } from '../src/features/records/taskStore.mjs'
 import { translate } from '../src/features/i18n/translate.mjs'
 
@@ -19,7 +19,7 @@ let routes = () => undefined, sent = [], hanging = () => {}
 globalThis.fetch = async (url, options = {}) => {
   const method = options.method ?? 'GET', path = String(url).replace(/^[a-z]+:\/\/[^/]+/, '')
   sent.push(`${method} ${path}`)
-  const answer = routes(method, path, options)
+  const answer = await routes(method, path, options)
   if (answer === HANG) return new Promise((_, reject) => { options.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))); hanging() })
   const [status, data] = answer ?? [200, path.includes('?page=') ? { items: [], total: 0 } : []]
   return new Response(JSON.stringify({ success: status < 400, data, message: '안내' }), { status })
@@ -91,6 +91,14 @@ test('포트폴리오 묶음 삭제가 시간 초과면 단정하지 않고 다�
   thrown = fail()
   await editor.remove({ id: 'b1' })
   assert.deepEqual([editor.deleteErrors.value.b1, reloads], ['삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.', 1])
+  let release, done = false
+  thrown = timeout()
+  store.reload = () => new Promise((resolve) => { release = resolve })
+  const job = editor.remove({ id: 'b1' }).then(() => { done = true })
+  await flush()
+  assert.equal(done, false, '다시 읽기를 기다린 뒤에 끝난다')
+  release()
+  await job
   scope.stop()
 })
 
@@ -104,8 +112,18 @@ test('알림 바로 처리·읽음 저장이 시간 초과면 단정하지 않�
       if (/\/actions\/|read-all/.test(path)) { listOk = reread; return HANG }
     })
     await people.loadNotifications()
+    sent = []
     await timeOut(() => people.actOnNotification(people.notifications.value[0], 'complete'))
     assert.equal(people.notificationState.message, WRITE, `처리 reread=${reread}`)
+    assert.ok(sent.includes('GET /api/tasks'), '할 일을 다시 읽는다')
+    listOk = true
+    sent = []
+    await timeOut(() => people.actOnNotification({ ...NOTICE, action: { kind: 'routine', id: 'r1' } }, 'complete'))
+    assert.ok(sent.some((line) => line.startsWith('GET /api/routine-records')), '루틴을 다시 읽는다')
+    listOk = true
+    sent = []
+    await timeOut(() => people.actOnNotification({ ...NOTICE, action: { kind: 'routine', id: 'r1' } }, 'snooze'))
+    assert.equal(sent.some((line) => line.startsWith('GET /api/routine-records')), false, '미루기는 루틴을 바꾸지 않는다')
     listOk = true
     await people.loadNotifications()
     people.notificationState.message = ''
@@ -122,37 +140,84 @@ test('알림 바로 처리·읽음 저장이 시간 초과면 단정하지 않�
   assert.equal(actionErrorText(fail(500), NOTICE), '처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
 })
 
-test('업무일지 지우기·이력 지우기가 시간 초과면 단정하지 않고 다시 읽는다', async () => {
+/** 서버 흉내. applied면 답이 없어도 반영됐고, readable이 false면 다시 읽기가 실패한다. */
+function workLog() {
   const day = '2026-12-17'
   const saved = { id: day, date: day, version: 1, items: [], shares: [] }
-  let logs = [saved], history = [{ savedAt: 't', items: [] }], thrown = timeout(), reads = 0
+  const server = { logs: [saved], history: [{ savedAt: 't', items: [] }], thrown: timeout(), applied: false, readable: true, reads: 0 }
   const client = {
-    async days() { reads++; return { logs: [...logs], leaves: [], holidays: [], holidayYears: [2026, 2027] } },
-    async removeLog() { if (thrown.timeout) logs = []; throw thrown },
-    async history() { return [...history] },
-    async clearHistory() { if (thrown.timeout) history = []; throw thrown },
+    async days() { server.reads++; if (!server.readable) throw fail(500); return { logs: [...server.logs], leaves: [], holidays: [], holidayYears: [2026, 2027] } },
+    async removeLog() { if (server.applied) server.logs = []; throw server.thrown },
+    async history() { if (!server.readable) throw fail(500); return [...server.history] },
+    async clearHistory() { if (server.applied) server.history = []; throw server.thrown },
   }
   const scope = effectScope()
   const editor = scope.run(() => createLogEditor({ client, owner: () => 'me', today: () => day, settled: async () => {}, projects: () => [], newId: () => 'n', dismiss: () => {}, confirm: async () => true, createLeave: async () => {}, createProject: async () => ({}) }))
-  await flush()
+  return { server, client, editor, scope }
+}
+const WORK_REMOVE = '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
 
+test('업무일지 지우기가 시간 초과면 다시 읽기를 기다린다. 없어졌으면 지운 것으로 마무리하고 이력 판을 닫는다', async () => {
+  const { server, editor, scope } = workLog()
+  await flush()
+  server.thrown = fail()
+  assert.equal(await editor.remove(), false)
+  assert.equal(editor.removeError, WORK_REMOVE)
+  server.thrown = timeout()
+  server.reads = 0
+  assert.equal(await editor.remove(), false, '남아 있으면 지운 것이 아니다')
+  assert.deepEqual([editor.removeError, server.reads, editor.base?.version], [WRITE, 1, 1])
+  server.applied = true
+  server.readable = false
+  assert.equal(await editor.remove(), false, '다시 읽지 못하면 지웠다고 하지 않는다')
+  assert.deepEqual([editor.removeError, editor.base?.version], [WRITE, 1])
+  server.readable = true
   await editor.openHistory()
-  thrown = fail(500)
+  assert.equal(await editor.remove(), true)
+  assert.deepEqual([editor.removeError, editor.base, editor.history], ['', null, null])
+  scope.stop()
+})
+
+test('업무일지 지우기가 시간 초과 뒤 없어진 것을 확인해도 저장하지 않은 입력은 남는다', async () => {
+  const { server, editor, scope } = workLog()
+  await flush()
+  editor.addItem()
+  server.applied = true
+  assert.equal(await editor.remove(), true)
+  assert.deepEqual([editor.base, editor.draft.items.length, editor.dirty], [null, 1, true])
+  scope.stop()
+})
+
+test('이력 지우기가 시간 초과면 다시 읽기를 기다린다. 비었으면 지운 것으로, 남았으면 확인하라고 알린다', async () => {
+  const { server, editor, scope } = workLog()
+  await flush()
+  await editor.openHistory()
+  server.thrown = fail(500)
   assert.equal(await editor.clearHistory(), false)
   assert.equal(editor.history.error, '이력을 지우지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
-  thrown = timeout()
+  server.thrown = timeout()
   assert.equal(await editor.clearHistory(), false)
-  await flush()
-  assert.deepEqual([editor.history.error, editor.history.rows.length], [WRITE, 0])
+  assert.deepEqual([editor.history.error, editor.history.rows.length], [WRITE, 1])
+  server.applied = true
+  assert.equal(await editor.clearHistory(), true)
+  assert.deepEqual([editor.history.error, editor.history.rows.length], ['', 0])
+  scope.stop()
+})
 
-  thrown = fail()
-  assert.equal(await editor.remove(), false)
-  assert.equal(editor.removeError, '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
-  thrown = timeout()
-  reads = 0
-  assert.equal(await editor.remove(), false)
+test('이력의 늦은 다시 읽기는 그 사이 지운 이력을 되살리지 않는다', async () => {
+  const { client, editor, scope } = workLog()
   await flush()
-  assert.deepEqual([editor.removeError, reads, editor.base], [WRITE, 1, null])
+  await editor.openHistory()
+  let release
+  client.history = () => new Promise((resolve) => { release = resolve })
+  const slow = editor.clearHistory()
+  await flush()
+  client.clearHistory = async () => {}
+  assert.equal(await editor.clearHistory(), true)
+  release([{ savedAt: 't', items: [] }])
+  await slow
+  await flush()
+  assert.equal(editor.history.rows.length, 0)
   scope.stop()
 })
 
@@ -171,14 +236,16 @@ test('업무 기록 삭제가 시간 초과면 단정하지 않고 다시 읽는
   assert.equal(sent.some((line) => line.startsWith('GET ')), false)
 })
 
-test('경력 이력 지우기가 시간 초과면 다시 읽는다. 지워졌으면 지웠다고, 남아 있으면 확인하라고 알린다', async () => {
+test('경력 이력 지우기가 시간 초과면 다시 읽는다. 지워졌으면 지웠다고, 남아 있으면 확인하라고 알린다', async (t) => {
   globalThis.document = { body: null, activeElement: null }
+  // 실패해도 지워야 뒤 시험의 확인 창이 가짜 document를 읽지 않는다
+  t.after(() => { delete globalThis.document })
   const row = { careerId: 'c1', current: { title: '프로젝트 2' }, entries: [{ version: 1, action: 'updated', changedAt: '2026-12-23T00:00:00Z', snapshot: { title: '프로젝트' } }] }
-  for (const [answer, applied, shown] of [[HANG, true, '변경 이력을 지웠어요'], [HANG, false, WRITE], [[500], false, '이력을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.']]) {
-    let rows = [row]
+  for (const [answer, applied, shown, readable = true] of [[HANG, true, '변경 이력을 지웠어요'], [HANG, false, WRITE], [HANG, false, WRITE, false], [[500], false, '이력을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.']]) {
+    let rows = [row], asked = false
     await signIn((method, path) => {
-      if (method === 'DELETE') { if (applied) rows = []; return answer }
-      if (path.includes('histor')) return [200, rows]
+      if (method === 'DELETE') { asked = true; if (applied) rows = []; return answer }
+      if (path.includes('histor')) return asked && !readable ? [500] : [200, rows]
     })
     const view = await drawn('components/CareerHistoryPanel.vue', { projects: [], maskCompany: false })
     await flush()
@@ -191,7 +258,6 @@ test('경력 이력 지우기가 시간 초과면 다시 읽는다. 지워졌으
     if (shown !== '이력을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.') assert.equal(view.text().includes('지우지 못했어요'), false)
     view.app.unmount()
   }
-  delete globalThis.document
 })
 
 test('문의 보내기가 시간 초과면 못 보냈다고 하지 않고 내 문의를 다시 읽는다. 쓴 내용은 남는다', async () => {
@@ -219,7 +285,7 @@ test('메모를 할 일로 옮기다 시간 초과면 저장하지 못했다고 
   open()
   await timeOut(() => vm.convertToTasks())
   // 다시 눌러도 결과를 모르는 문장이 두 번 만들어지지 않게 선택을 푼다. 확실히 실패한 문장은 그대로 고른 채다
-  assert.deepEqual([vm.convertError, checked(), vm.showConvert], [WRITE, [false, true], true])
+  assert.deepEqual([vm.convertError, checked(), vm.showConvert], [`1건을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요. ${WRITE}`, [false, true], true])
   assert.ok(sent.includes('GET /api/tasks'), '할 일 목록을 다시 읽는다')
   posts = 0
   second = [500]
@@ -280,6 +346,35 @@ test('마감 알림 저장이 시간 초과면 이전 설정을 유지했다고 
   assert.deepEqual([vm.form.enabled, vm.message], [false, '다른 기기에서 설정이 바뀌었어요. 화면을 새로 고친 뒤 다시 바꿔 주세요.'])
 })
 
+test('마감 알림은 앞 저장의 시간 초과와 뒤 저장의 실패가 어느 순서로 와도 서버 값을 다시 읽고 알 수 없다고 알린다', async () => {
+  for (const order of ['뒤 실패 먼저', '앞 시간 초과 먼저']) {
+    let posts = 0, failLater = () => {}
+    await signIn((method, path) => {
+      if (!path.startsWith('/api/settings/notifications')) return
+      if (method === 'GET') return [200, { value: {}, version: 1 }]
+      if (posts++ === 0) return HANG
+      return order === '뒤 실패 먼저' ? [500] : new Promise((resolve) => { failLater = () => resolve([500]) })
+    })
+    const { vm } = await mount('components/DueReminderSettings.vue')
+    mock.timers.enable({ apis: ['setTimeout'] })
+    try {
+      const first = vm.save({ enabled: false })
+      await flush()
+      mock.timers.tick(10000)
+      const second = vm.save({ routineEnabled: false })
+      await flush()
+      sent = []
+      mock.timers.tick(20000)
+      await flush()
+      failLater()
+      await first
+      await second
+    } finally { mock.timers.reset() }
+    assert.deepEqual([vm.form.enabled, vm.form.routineEnabled, vm.status, vm.message], [true, true, 'error', WRITE], order)
+    assert.ok(sent.some((line) => line.startsWith('GET ')), order)
+  }
+})
+
 /* ---------- (8) ---------- */
 test('영어 화면의 할 일 목록은 실패 안내와 대기 표시를 영어로 보인다', async () => {
   session.userId = null
@@ -330,6 +425,57 @@ test('할 일은 저장되고 체크리스트만 실패한 문구도 영어 화�
   assert.equal(seen.size, 7)
   for (const [name, message] of seen) assert.match(message, /저장했지만 체크리스트/, name)
   assert.deepEqual([...seen.values()].filter((message) => /[가-힣]/.test(translate(message, 'en'))), [])
+  const parts = [PARTIAL_NEW, '할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요.', '할 일은 저장했지만 체크리스트는 확인이 필요해요.',
+    ...['체크리스트는 최대 100개까지 작성할 수 있습니다.', '항목 제목은 1~200자로 작성해주세요.', '먼저 담당자 후보를 등록해주세요.'].map((reason) => `저장하지 못했어요. ${reason}`)]
+  assert.deepEqual(parts.filter((key) => /[가-힣]/.test(translate(key, 'en'))), [], '사전에 넣을 키')
+})
+
+const PARTIAL_NEW = '할 일은 저장했지만 체크리스트 일부를 저장하지 못했어요.'
+/** SaveStatus를 영어로 그려 보이는 글만 돌려준다. */
+async function englishStatus(state) {
+  const { setBodyLocale } = await load('store/locale.js')
+  setBodyLocale('en')
+  try { return (await render('components/SaveStatus.vue', { state })).match(/<span[^>]*>([^<]*)<\/span>/)[1].replaceAll('&#39;', "'") } finally { setBodyLocale('ko') }
+}
+test('저장 상태는 일부 저장 문구의 앞 문장과 뒤 문장을 따로 옮긴다', async () => {
+  const [head, tail] = ['저장했어요.', '저장하지 못했어요. 이전 설정을 유지했어요.']
+  const shown = await englishStatus({ status: 'failed', message: `${head} ${tail}`, error: { kind: 'invalid', partialMessage: head } })
+  assert.equal(shown, `${translate(head, 'en')} ${translate(tail, 'en')}`)
+  assert.doesNotMatch(shown, /[가-힣]/)
+})
+
+test('새 할 일의 체크리스트가 거절돼도 저장했다는 말이 남고 할 일 제목 칸을 짚지 않는다', async () => {
+  for (const [status, reason] of [[409, '체크리스트는 최대 100개까지 작성할 수 있습니다.'], [400, '항목 제목은 1~200자로 작성해주세요.']]) {
+    const request = async (path, options = {}) => {
+      if (path.includes('checklist-items')) {
+        if ((options.method ?? 'GET') === 'GET') return []
+        throw fail(status, reason)
+      }
+      return options.method === 'POST' ? { id: 't1', version: 1, title: '보고서', status: 'TODO' } : []
+    }
+    const store = createTaskStore({ local: ref([]), request, owner: () => 'u1' })
+    await flush()
+    const saving = createSaveState({ fields: { title: ['제목'] } })
+    await saving.run(() => store.createWithChecklist({ title: '보고서', body: '', date: '', category: '업무', priority: '보통' }, [{ id: 'local-1', title: '항목', done: false }]))
+    assert.deepEqual([saving.state.field, saving.state.message], ['', `${PARTIAL_NEW} 저장하지 못했어요. ${reason}`], String(status))
+    assert.equal(await englishStatus(saving.state), `${translate(PARTIAL_NEW, 'en')} ${translate(`저장하지 못했어요. ${reason}`, 'en')}`)
+    store.stop()
+  }
+})
+
+test('체크리스트만 고친 저장이 거절돼도 할 일 제목 칸을 짚지 않는다', async () => {
+  const request = async (path, options = {}) => {
+    if (!path.includes('checklist-items')) return []
+    if ((options.method ?? 'GET') === 'GET') return []
+    throw fail(400, '항목 제목은 1~200자로 작성해주세요.')
+  }
+  const store = createTaskStore({ local: ref([]), request, owner: () => 'u1' })
+  await flush()
+  const task = { id: 't1', version: 1, title: '보고서', body: '', date: '', category: '업무', priority: '보통' }
+  const saving = createSaveState({ fields: { title: ['제목'] } })
+  await saving.run(() => store.saveDetail(task, { ...task, subtasks: [{ id: 'local-1', title: '항목', done: false }] }, []))
+  assert.deepEqual([saving.state.status, saving.state.field, saving.state.message], ['failed', '', '저장하지 못했어요. 항목 제목은 1~200자로 작성해주세요.'])
+  store.stop()
 })
 
 /* ---------- (10) ---------- */

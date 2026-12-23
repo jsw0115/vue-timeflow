@@ -77,6 +77,8 @@ async function purge(group, event) {
     <p class="input-field-help">{{ tr('고치거나 지우기 전 내용을 경력마다 최근 20건까지 남겨요. 나만 볼 수 있어요.') }}</p>
     <p v-if="status === 'loading'" class="input-field-help" role="status">{{ tr('이력을 불러오는 중이에요.') }}</p>
     <div v-else-if="status === 'error'" class="history-failed" role="status">
+      <!-- 다시 읽기까지 실패하면 목록이 숨으므로, 지워졌는지 모른다는 안내를 여기에 보인다 -->
+      <p v-if="failedId && unknown" class="input-field-help" data-state="error" role="alert">{{ tr(unknown) }}</p>
       <p class="input-field-help" data-state="error">{{ tr('이력을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p>
       <button type="button" class="button-secondary" @click="retry">{{ tr('다시 시도') }}</button>
     </div>

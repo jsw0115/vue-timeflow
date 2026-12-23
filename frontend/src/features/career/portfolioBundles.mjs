@@ -160,8 +160,8 @@ export function createBundleEditor({ store, items, ready, owner }) {
     } catch (error) {
       const text = deleteFailureText(error)
       if (text) deleteErrors.value[bundle.id] = text
-      // 지워졌는지 목록에서 확인할 수 있게 다시 읽는다
-      if (error?.timeout) void store.reload()
+      // 지워졌는지 목록에서 확인할 수 있게 다시 읽는다. 기다려야 화면이 줄이 없어진 것을 보고 포커스를 옮긴다
+      if (error?.timeout) await store.reload()
     }
   }
   return { editor, failed, deleteErrors, saved, busy, canSave, open, close, discard, reopen, dismiss, dismissDelete, save, keepMine, remove }

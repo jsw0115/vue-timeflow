@@ -3,7 +3,7 @@ import { session } from '../features/auth/session.js'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { actionNotice, clearActionStale, createNotificationClient, fromServer, isVisible, noteActionFailure, pruneActionStale } from '../features/notifications/notificationClient.mjs'
 import { contacts, isBlocked, toggleBlock, groups } from './contacts'
-import { routineStore } from './appState'
+import { routineStore, taskStore } from './appState'
 
 /**
  * 사용자 프로필 · 채팅 · 알림 공용 스토어.
@@ -131,7 +131,9 @@ export async function actOnNotification(n, action) {
     return result.result
   } catch (error) {
     notificationState.message = noteActionFailure(error, n)
-    await reloadAfter(error)
+    // 시간 초과는 처리됐을 수 있어 바뀌었을 루틴·할 일도 함께 다시 읽는다
+    const changed = error.timeout && action !== 'snooze' ? n.action?.kind : ''
+    await Promise.all([reloadAfter(error), changed === 'routine' && routineStore.refreshRoutine(n.action.id), changed === 'task' && taskStore.reload()])
     return null
   }
 }
