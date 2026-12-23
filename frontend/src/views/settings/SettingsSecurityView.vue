@@ -2,10 +2,12 @@
 import { bodyLocale, tr } from '../../store/locale'
 import { computed, ref } from 'vue'
 import SignOutSection from '../../components/SignOutSection.vue'
+import WithdrawalSection from '../../components/account/WithdrawalSection.vue'
+import { session } from '../../features/auth/session.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 
 /**
- * 보안/계정 — "이 기기에서 로그아웃"(SignOutSection)만 서버와 동작한다. 소셜 연동·기기 목록·보안 옵션은 서버 경로가 없는 시연이라
+ * 보안/계정 — "이 기기에서 로그아웃"(SignOutSection)과 "회원 탈퇴"(WithdrawalSection)만 서버와 동작한다. 소셜 연동·기기 목록·보안 옵션은 서버 경로가 없는 시연이라
  * 화면 안에서만 바뀐다. 예전 문구("다른 기기를 모두 로그아웃했어요" 등)는 실제처럼 보여 사실대로 고쳤다(PR-32 12단계).
  */
 const socials = ref([
@@ -66,6 +68,7 @@ function save() {
     </div>
 
     <SignOutSection />
+    <WithdrawalSection :key="session.userId" />
     <p class="sample-label">{{ tr('아래 소셜 연동·로그인 기기·보안 옵션은 시연용 예시예요. 계정에 저장되지 않고, 실제 연동이나 기기에 반영되지 않아요.') }}</p>
     <div class="section-label">{{ tr('연동된 소셜 계정') }} · {{ linkedCount }}<template v-if="bodyLocale === 'ko'">개</template></div>
     <div class="trow" v-for="s in socials" :key="s.id">

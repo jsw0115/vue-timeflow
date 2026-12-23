@@ -19,7 +19,8 @@ after(stopSsr)
 test('설정 묶음 4개와 이름', async () => { const { visibleSettingsGroups } = await load('router/settingsSections.js'); assert.deepEqual(visibleSettingsGroups().map(g => g.label), ['계정', '화면과 테마', '알림과 연동', '데이터와 개인정보']) })
 test('설정 내비게이션은 select 없이 TbListRow', () => { const v = read('views/settings/SettingsView.vue'); assert.doesNotMatch(v, /<select/); assert.match(v, /<TbListRow/); assert.match(v, /visibleSettingsGroups\(\)/) })
 test('설정 안 confirm()은 tbConfirm(destructive)', () => {
-  for (const f of ['SettingsProfileView', 'SettingsSecurityView', 'SettingsCategoryView']) { const s = read(`views/settings/${f}.vue`); assert.doesNotMatch(s, /window\.confirm/, f); assert.match(s, /await tbConfirm\(/, f) }
+  assert.doesNotMatch(read('views/settings/SettingsProfileView.vue'), /confirm\(/)
+  for (const f of ['SettingsSecurityView', 'SettingsCategoryView']) { const s = read(`views/settings/${f}.vue`); assert.doesNotMatch(s, /window\.confirm/, f); assert.match(s, /await tbConfirm\(/, f) }
 })
 // 브리프는 T4a 숨김 안내 문구("준비 중인 화면이에요")였다. billing·integrations는 준비 중이 아니라 제공자 미연결(IA 6절 표)이라 연결 전 띠로 알린다
 test('숨긴 설정 구역을 URL로 열면 안내', () => assert.match(read('views/settings/SettingsView.vue'), /<TbBanner v-if="section\?\.hidden" tone="unconnected"/))
@@ -111,9 +112,14 @@ test('카테고리 삭제: 취소면 목록 그대로, 확인하면 그 카테�
   const vm = await confirmCase('SettingsCategoryView', v => v.remove(v.cats[0]), { tone: 'destructive', label: '지우기' })
   assert.ok(!vm.cats.some(c => c.label === '업무'))
 })
-test('계정 삭제: 취소면 안내 없음, 확인하면 시연 안내(destructive, 삭제하기)', async () => {
-  const vm = await confirmCase('SettingsProfileView', v => v.deleteAccount(), { tone: 'destructive', label: '삭제하기' })
-  assert.equal(vm.notice, '시연 화면이라 계정 삭제 요청을 보내지 않았어요.')
+test('프로필에는 시연용 계정 삭제가 없고, 실제 탈퇴를 신청하는 보안 · 계정으로 가는 링크만 있다', async () => {
+  const { vm, html } = await mount('views/settings/SettingsProfileView.vue')
+  assert.equal(vm.deleteAccount, undefined)
+  assert.doesNotMatch(html, /계정 삭제/)
+  assert.match(html, /<a href="\/settings\/security" class="tb-button"[^>]*>[\s\S]*?보안 · 계정에서 탈퇴 신청하기/)
+})
+test('보안 · 계정: 회원 탈퇴는 로그아웃 아래, 시연 안내 위에 있다', () => {
+  assert.match(read('views/settings/SettingsSecurityView.vue'), /<SignOutSection \/>\s*<WithdrawalSection [^>]*\/>\s*<p class="sample-label">/)
 })
 test('기기 로그아웃·다른 기기 모두 로그아웃은 destructive 로그아웃, 소셜 연동 해제는 기본 tone 연동 해제', async () => {
   await confirmCase('SettingsSecurityView', v => v.logout(v.devices[1]), { tone: 'destructive', label: '로그아웃' })

@@ -1,0 +1,82 @@
+<script setup>
+// 회원 탈퇴를 신청하고 유예 30일 안에 취소한다(탈퇴 설계 4절). 비밀번호는 이 칸에만 있다가 보낸 뒤 비우고, 계정이 바뀌면 부모가 :key로 새로 만든다.
+import { computed, nextTick, ref } from 'vue'
+import { session } from '../../features/auth/session.js'
+import { cancelWithdrawal, closesText, loadWithdrawal, requestWithdrawal, withdrawal } from '../../features/account/withdrawal.mjs'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import TbButton from '../../design-system/components/TbButton.vue'
+import TbStateView from '../../design-system/components/TbStateView.vue'
+import { tr } from '../../store/locale'
+
+const password = ref('')
+const failure = ref(null)
+const cancelled = ref(false)
+const noteEl = ref(null)
+const note = computed(() => {
+  if (withdrawal.closesAt) return tr('탈퇴를 신청했어요. {date}에 계정이 닫혀요. 그때까지 그대로 쓸 수 있고 언제든 취소할 수 있어요.', { date: closesText({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) })
+  return cancelled.value ? tr('탈퇴 신청을 취소했어요. 계정을 계속 쓸 수 있어요.') : ''
+})
+// 다른 기기에서 신청하거나 취소했을 수 있어 열 때마다 다시 읽는다
+void loadWithdrawal()
+
+async function request() {
+  const typed = password.value
+  const owner = session.userId
+  cancelled.value = false
+  failure.value = typed ? null : { status: 400, message: '현재 비밀번호를 입력해주세요.' }
+  if (!typed) return
+  const agreed = await tbConfirm({ tone: 'destructive', title: tr('탈퇴를 신청할까요?'), description: tr('30일 뒤에 계정이 닫혀요. 그 전에는 이 화면에서 취소할 수 있어요.'), confirmLabel: tr('탈퇴 신청') })
+  password.value = ''
+  // 확인 창이 떠 있는 사이 계정이 바뀌었으면 앞 계정의 비밀번호를 보내지 않는다
+  if (!agreed || session.userId !== owner) return
+  failure.value = await requestWithdrawal(typed)
+  await focusNote()
+}
+async function cancel() {
+  failure.value = await cancelWithdrawal()
+  cancelled.value = !failure.value && !withdrawal.closesAt
+  await focusNote()
+}
+// 누른 단추가 사라지므로 포커스를 결과로 옮긴다. 실패하면 단추가 남아 있어 옮기지 않는다
+async function focusNote() {
+  await nextTick()
+  if (!failure.value) noteEl.value?.focus()
+}
+</script>
+
+<template>
+  <section v-if="session.userId" class="withdrawal" aria-labelledby="withdrawal-title">
+    <div id="withdrawal-title" class="section-label">{{ tr('회원 탈퇴') }}</div>
+    <TbStateView v-if="withdrawal.status === 'error'" state="error" :title="tr('탈퇴 신청 상태를 불러오지 못했어요')" :action="{ label: tr('다시 시도'), onClick: loadWithdrawal }" />
+    <TbStateView v-else-if="withdrawal.status !== 'ready'" state="loading" :title="tr('탈퇴 신청 상태를 불러오는 중이에요')" />
+    <template v-else>
+      <p v-if="note" ref="noteEl" class="withdrawal-note" role="status" tabindex="-1">{{ note }}</p>
+      <template v-if="withdrawal.closesAt">
+        <p v-if="failure" class="input-field-help withdrawal-error" data-state="error" role="alert">{{ tr(failure.message) }}</p>
+        <TbButton :loading="withdrawal.busy" @click="cancel">{{ withdrawal.busy ? tr('취소하는 중') : tr('탈퇴 취소') }}</TbButton>
+      </template>
+      <form v-else novalidate @submit.prevent="request">
+        <ul class="withdrawal-facts">
+          <li>{{ tr('신청하고 30일 동안은 지금처럼 쓸 수 있고 언제든 취소할 수 있어요.') }}</li>
+          <li>{{ tr('30일이 지나면 계정이 닫혀 로그인할 수 없고, 공개 링크도 닫혀요.') }}</li>
+          <li>{{ tr('내가 만든 그룹·커뮤니티는 지워지지 않고 남아요.') }}</li>
+          <li>{{ tr('계정이 닫힌 뒤에는 같은 이메일로 다시 가입할 수 없어요.') }}</li>
+          <li>{{ tr('저장된 자료는 계정이 닫혀도 바로 지워지지 않아요. 지우는 시점은 확인 중이에요.') }}</li>
+        </ul>
+        <label class="input-field">{{ tr('현재 비밀번호') }}<input v-model="password" type="password" autocomplete="current-password" :aria-invalid="failure?.status === 400 ? 'true' : undefined" :aria-describedby="failure ? 'withdrawal-error' : undefined" /></label>
+        <p v-if="failure" id="withdrawal-error" class="input-field-help withdrawal-error" data-state="error" role="alert">{{ tr(failure.message) }}</p>
+        <TbButton class="withdrawal-submit" type="submit" :loading="withdrawal.busy">{{ withdrawal.busy ? tr('신청하는 중') : tr('탈퇴 신청') }}</TbButton>
+      </form>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.withdrawal { margin-bottom: var(--sp-24); }
+.withdrawal-note { margin: 0 0 var(--sp-12); }
+.withdrawal-facts { display: grid; gap: var(--sp-4); margin: 0; padding-left: var(--sp-20); list-style: disc; color: var(--c-ink-2); font-size: var(--t-label-size); line-height: var(--t-label-line); }
+/* 옛 설정 폼 규칙(.setting-content input)의 작은 글자·옅은 테두리를 이긴다. 본문 크기보다 작으면 iOS가 화면을 확대한다 */
+.withdrawal .input-field input[type='password'] { padding: 0 var(--sp-16); border-color: var(--c-line-strong); border-radius: var(--r-6); font-size: var(--t-body-size); }
+.withdrawal-error { margin: var(--sp-8) 0; }
+.withdrawal-submit { margin-top: var(--sp-16); }
+</style>
