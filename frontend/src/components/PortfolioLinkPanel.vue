@@ -7,6 +7,7 @@ import { tr } from '../store/locale'
 import { DEFAULT_LINK_DAYS, LINK_DAYS, PASSWORD_MAX, PASSWORD_MIN, SCOPES, createPortfolioLinkClient, expiryText, linkErrorText, liveItemIds, publicPagePath, scopeLabel } from '../features/career/portfolioLinks.mjs'
 import { bundleItems } from '../features/career/portfolioBundles.mjs'
 import { publishable, teamStatusText } from '../features/career/portfolioItems.mjs'
+import { portfolioStore } from '../store/career'
 
 const props = defineProps({ items: { type: Array, default: () => [] }, bundles: { type: Array, default: () => [] } })
 const router = useRouter()
@@ -58,7 +59,14 @@ async function create() {
     created.value = { ...row, href: absoluteUrl(row.token) }
     selected.value = []; password.value = ''
     await load()
-  } catch (error) { message.value = linkErrorText(error) } finally { busy.value = false }
+  } catch (error) {
+    message.value = linkErrorText(error, tr)
+    // 409는 목록이 낡았을 수 있다(승인 취소). 다시 불러오고, 선택에 남으면 다시 승인될 때 말없이 체크되므로 뺀다
+    if (error?.status === 409) {
+      await portfolioStore.reload()
+      selected.value = liveItemIds(selected.value, portfolioStore.list.value)
+    }
+  } finally { busy.value = false }
 }
 async function revoke(link) {
   busy.value = true; message.value = ''

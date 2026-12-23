@@ -48,7 +48,11 @@ export function unlockErrorText(error) {
   return '포트폴리오를 열지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 }
 
-export function linkErrorText(error) {
+// 서버의 이 409는 제목이 붙어 사전에서 찾을 수 없다. 고정 문구만 번역하고 제목은 그대로 붙인다
+const UNAPPROVED_PREFIX = '공개 승인이 안 된 팀 결과물 항목은 링크에 실을 수 없어요: '
+
+export function linkErrorText(error, t = korean) {
+  if (error?.status === 409 && error.message?.startsWith(UNAPPROVED_PREFIX)) return t('공개 승인이 안 된 팀 결과물 항목은 링크에 실을 수 없어요: {names}', { names: error.message.slice(UNAPPROVED_PREFIX.length) })
   if (error?.status === 409) return error.message || '열어 둔 공개 링크가 너무 많아요. 쓰지 않는 링크를 먼저 닫아 주세요.'
   if (error?.status === 404) return '항목이나 링크를 찾지 못했어요. 목록을 새로 불러와 주세요.'
   if (error?.status === 400) return error.message || '공개할 항목과 범위를 확인해 주세요.'

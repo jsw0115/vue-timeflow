@@ -2,6 +2,8 @@
 // 서버 모델(FeatureType.NOTICE): title·body 필수, from·to(YYYY-MM-DD, 선택), published·popup(boolean).
 // 사용자 공지 API(/api/notices)는 published이고 오늘(서울 날짜)이 기간 안인 공지만 돌려준다.
 
+import { readAllPages } from '../records/recordClient.mjs'
+
 /** 오늘 날짜 기준 공지 상태. 서버의 사용자 공지 조건과 같은 규칙이다. */
 export function noticeState(notice, today) {
   if (notice?.published !== true) return { id: 'draft', label: '내림' }
@@ -36,15 +38,7 @@ export function createNoticeClient({ request }) {
   const item = (notice) => `/api/admin/notices/${encodeURIComponent(notice.id)}`
   return {
     /** 관리자 목록. 서버는 한 쪽에 최대 100건이라 끝까지 이어 부른다(최대 maxPages쪽). */
-    async all({ maxPages = 20 } = {}) {
-      const items = []
-      for (let page = 0; page < maxPages; page += 1) {
-        const chunk = await request(`/api/admin/notices?page=${page}&size=100`)
-        items.push(...(chunk?.items ?? []))
-        if (!chunk?.items?.length || items.length >= (chunk?.total ?? 0)) break
-      }
-      return items
-    },
+    all: async ({ maxPages = 20 } = {}) => (await readAllPages(request, '/api/admin/notices', { maxPages })).items,
     create: (draft) => request('/api/admin/notices', { method: 'POST', body: JSON.stringify(noticeBody(draft)) }),
     update: (notice, draft) => request(item(notice), { method: 'PUT', body: JSON.stringify({ ...noticeBody(draft), version: notice.version }) }),
     remove: (notice) => request(`${item(notice)}?version=${encodeURIComponent(notice.version)}`, { method: 'DELETE' }),

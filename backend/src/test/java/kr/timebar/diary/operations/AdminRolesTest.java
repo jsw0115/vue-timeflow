@@ -136,6 +136,31 @@ class AdminRolesTest {
         mvc.perform(put("/api/admin/users/" + ops.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"ADMIN_OPS\"]}")).andExpect(status().isOk());
     }
 
+    /** 서로를 바꾸는 두 요청이 같은 순서로 잠가야 교착하지 않는다(IMP-053). 교착 자체는 H2가 아니라 MySQL에서 확인한다. */
+    @Test void actorAndTargetAreLockedInIdOrderWhicheverWayTheRequestGoes() {
+        var other = account("other", UserRole.ADMIN);
+        String low = superAdmin.getId().compareTo(other.getId()) < 0 ? superAdmin.getId() : other.getId();
+        String high = low.equals(other.getId()) ? superAdmin.getId() : other.getId();
+        for (var pair : List.of(List.of(superAdmin, other), List.of(other, superAdmin))) {
+            clearInvocations(users);
+            as(pair.get(0)); admin.updateUser(pair.get(1).getId(), Map.of("nickname", "바뀜"));
+            var order = inOrder(users);
+            order.verify(users).findByIdForUpdate(low);
+            order.verify(users).findByIdForUpdate(high);
+        }
+    }
+
+    /** 저장소가 돌려주는 순서에는 약속이 없다. 쪽을 나눠 읽어도 ID 순서라, 새 계정은 뒤에 붙고 앞 쪽이 밀리지 않는다(IMP-049). */
+    @Test void userPagesAreInIdOrder() {
+        var reversed = new ArrayList<>(List.of(superAdmin, ops, content, system, member));
+        reversed.sort(Comparator.comparing(UserEntity::getId).reversed());
+        when(users.findAll()).thenReturn(reversed);
+        as(superAdmin);
+        var paged = new ArrayList<Object>();
+        for (int page = 0; page < 3; page++) admin.users(null, null, null, page, 2).items().forEach(row -> paged.add(row.get("id")));
+        assertEquals(reversed.stream().map(UserEntity::getId).sorted().toList(), paged);
+    }
+
     @Test void meListsEffectiveRolesAndOldAdminCountsAsSuperAdmin() {
         var auth = mock(AuthService.class);
         var controller = new AuthController(auth, users, roles);

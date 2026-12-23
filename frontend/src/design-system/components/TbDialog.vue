@@ -24,7 +24,7 @@ const cancel = () => emit('cancel')
 // <dialog>·showModal 없이(iOS 14, D13) 포커스 가두기·바깥 숨김·포커스 복귀를 붙인다. Esc와 Android 뒤로 가기는 취소다
 useOverlayFocus(toRef(props, 'open'), box, { onClose: cancel })
 // 열 때 Teleport를 새로 붙여(v-if) body 끝에 둔다. 먼저 열린 모달·시트보다 뒤라 같은 z에서도 위에 그려진다
-// 스크림에서 누르기 시작해 스크림에서 뗀 경우만 취소한다(Modal.vue와 같다). 파괴적 확인은 실수로 바깥을 눌러 넘어가지 않게 스크림을 무시한다
+// 스크림에서 누르기 시작해 스크림에서 뗀 경우만 취소한다(TbModal과 같다). 파괴적 확인은 실수로 바깥을 눌러 넘어가지 않게 스크림을 무시한다
 let pressedScrim = false
 const pressScrim = (event) => { pressedScrim = event.target === event.currentTarget }
 const clickScrim = (event) => {

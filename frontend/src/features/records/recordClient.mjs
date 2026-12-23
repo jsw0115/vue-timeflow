@@ -10,6 +10,31 @@ export function errorKind(error) {
   return 'server'
 }
 
+// 서버는 최근에 만든 순서로 100건씩 준다. 읽는 사이 앞쪽 행이 지워지면 total이 줄고, 새 행이 들어오면 total이 늘거나 같은 행이 다시 온다. 그러면 처음부터 다시 읽는다(IMP-045, IMP-049)
+// 첫 쪽 안에서 지워지고 더해지면 total과 쪽 경계가 그대로라, 여러 쪽을 읽었으면 끝에 첫 쪽을 한 번 더 본다(새 행은 첫 쪽에 온다)
+// shortcut: 두 번까지만 다시 읽고, 그래도 겹치면 마지막에 읽은 목록을 준다(겹친 수만큼 다음 읽기까지 안 보이거나 지운 행이 남을 수 있다). 문제가 되면 커서 페이지로 바꾼다
+// shortcut: maxPages쪽까지만 읽는다. 기본 1000쪽(10만 건)은 total이 계속 늘어나는 응답에서도 끝나게 하는 상한이고, 목록이 그만큼 커지면 커서 페이지로 바꾼다
+export async function readAllPages(request, path, { maxPages = 1000, retries = 2 } = {}) {
+  const rows = new Map(), read = (page) => request(`${path}?page=${page}&size=100`)
+  const ids = (result) => (result?.items ?? []).map((row) => row.id).join()
+  let total = 0, first = '', pages = 0
+  for (let page = 0; page < maxPages; page++) {
+    const result = await read(page)
+    if (page === 0) first = ids(result)
+    pages++
+    const items = result?.items ?? [], before = total
+    total = result?.total ?? 0
+    for (const row of items) rows.set(row.id, row)
+    // 끝은 받은 위치로 판단한다. 고유 행 수로 보면 같은 행만 오는 응답에서 끝나지 않는다
+    const end = !items.length || page * 100 + items.length >= total
+    const changed = (page > 0 && total !== before) || (end && rows.size < total)
+    if (changed && retries > 0) return readAllPages(request, path, { maxPages, retries: retries - 1 })
+    if (end) break
+  }
+  if (pages > 1 && retries > 0 && ids(await read(0)) !== first) return readAllPages(request, path, { maxPages, retries: retries - 1 })
+  return { items: [...rows.values()], total }
+}
+
 /**
  * request는 features/auth/apiRequest.js처럼 성공 응답의 data를 돌려주고 실패면 status를 담아 던지는 함수다.
  * 기록 API 규칙은 PUT 본문 version, DELETE·상태 명령 ?version=이다. 생성 요청에는 version을 보내지 않는다.
@@ -41,25 +66,8 @@ export function createRecordClient({ request, path, paged = false }) {
       throw error
     }
   }
-  // 서버는 최근에 만든 순서로 준다. 읽는 사이 앞쪽 행이 지워지면 total이 줄고, 새 행이 들어오면 total이 늘거나 같은 행이 다시 온다. 그러면 처음부터 다시 읽는다(IMP-045)
-  // shortcut: 두 번까지만 다시 읽고, 그래도 겹치면 마지막에 읽은 목록을 준다(겹친 수만큼 다음 읽기까지 안 보이거나 지운 행이 남을 수 있다). 문제가 되면 커서 페이지로 바꾼다
-  async function listPages(retries = 2) {
-    const rows = new Map()
-    let total
-    for (let page = 0; ; page++) {
-      const result = await request(`${path}?page=${page}&size=100`)
-      const items = result?.items ?? [], before = total
-      total = result?.total ?? 0
-      for (const row of items) rows.set(row.id, row)
-      // 끝은 받은 위치로 판단한다. 고유 행 수로 보면 같은 행만 오는 응답에서 끝나지 않는다
-      const end = !items.length || page * 100 + items.length >= total
-      const changed = (page > 0 && total !== before) || (end && rows.size < total)
-      if (changed && retries > 0) return listPages(retries - 1)
-      if (end) return [...rows.values()]
-    }
-  }
   return {
-    list: () => call(() => (paged ? listPages() : request(path))),
+    list: () => call(async () => (paged ? (await readAllPages(request, path)).items : request(path))),
     get: (id) => call(() => request(item(id))),
     create: ({ version, ...body }, { idempotencyKey } = {}) => call(() => request(path, { method: 'POST', body: JSON.stringify(body), ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) })),
     update: (record, body) => call(() => request(item(record.id), { method: 'PUT', body: JSON.stringify({ ...body, version: record.version }) }), record),

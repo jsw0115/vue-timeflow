@@ -3904,6 +3904,8 @@ export const EN = {
   "팀 결과물을 추가했어요.": "Team result added.",
   "팀 결과물": "Team results",
   "팀 결과물 추가": "Add team result",
+  "팀 결과물을 볼 수 없어요. 그룹에서 빠졌거나 그룹이 삭제됐을 수 있어요.": "You can't see the team results. You may have left the group, or it may have been deleted.",
+  "공개 승인이 안 된 팀 결과물 항목은 링크에 실을 수 없어요: {names}": "Team result items that aren't approved for publishing can't be added to a link: {names}",
   "팀 결과물을 불러오는 중이에요.": "Loading team results.",
   "팀 결과물을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Could not load team results. Check your connection and try again.",
   "아직 팀 결과물이 없어요. '팀 결과물 추가'로 함께 만든 결과를 적어 보세요.": "No team results yet. Use ‘Add team result’ to write down what you made together.",

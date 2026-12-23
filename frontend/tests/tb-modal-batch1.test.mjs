@@ -45,6 +45,7 @@ test('TbModal: role=dialog, 겹침 포커스, 크기 셋, 좁은 화면 전체 �
   for (const size of ['sm', 'md', 'lg']) assert.match(m, new RegExp(`data-size="${size}"`))
   assert.match(m, /@media \(max-width: 599\.98px\)/)
   assert.match(m, /@pointerdown/)
+  assert.doesNotMatch(m.replace(/@supports[\s\S]*?\}\s*\}/g, ''), /100dvh/) // dvh는 @supports 안에서만(Safari 15.4 전)
   // TbDialog와 같은 진입 모션, 동작 줄이기면 투명도만
   assert.match(m, /animation: tb-modal-in var\(--dur-enter\)/)
   assert.match(m, /prefers-reduced-motion: reduce\) \{\s*\.tb-modal \{ animation-name: tb-modal-fade; \}/)

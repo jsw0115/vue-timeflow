@@ -5,6 +5,8 @@ import jakarta.persistence.EntityManagerFactory;
 import kr.timebar.diary.auth.dto.LoginRequest;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.feature.FeatureStore;
+import kr.timebar.diary.operations.SettingsService;
 import kr.timebar.diary.security.JwtProperties;
 import kr.timebar.diary.security.JwtTokenProvider;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,7 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
@@ -26,12 +29,15 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 /** H2에는 MySQL의 빈 구간 잠금이 없다. 서로 다른 계정의 동시 첫 로그인 교착은 개발 DB의 MySQL에서 따로 확인한다. */
 @SpringJUnitConfig(LoginThrottleConcurrencyTest.Config.class)
@@ -56,11 +62,16 @@ class LoginThrottleConcurrencyTest {
             var properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long");
             return new AuthService(users, tokens, throttles, new BCryptPasswordEncoder(4), new PasswordPolicy(), new JwtTokenProvider(properties));
         }
+        @Bean SettingsService settings(UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles) {
+            return new SettingsService(mock(FeatureStore.class), users, new BCryptPasswordEncoder(4), new PasswordPolicy(), tokens, throttles);
+        }
     }
 
     @Autowired AuthService auth;
     @Autowired UserRepository users;
     @Autowired JdbcTemplate jdbc;
+    @Autowired SettingsService settings;
+    @MockitoSpyBean LoginThrottleRepository throttles;
 
     private String account() {
         String email = UUID.randomUUID() + "@example.test";
@@ -100,5 +111,27 @@ class LoginThrottleConcurrencyTest {
 
     @Test void concurrentFirstLoginsOfOneAccountAllSucceed() throws Exception {
         assertEquals(Collections.nCopies(6, "OK"), together(6, account(), "right-pass-1"));
+    }
+
+    /**
+     * 없는 행을 FOR UPDATE로 잠그면 MySQL은 빈 구간을 잠가, 서로 다른 계정의 첫 요청끼리 INSERT에서 교착한다(IMP-051 (4)).
+     * H2에는 그 잠금이 없어 교착 대신 그 조건을 본다. 로그인과 현재 비밀번호 확인의 잠금 조회는 언제나 이미 있는 행을 찾아야 한다.
+     * MySQL의 다른 잠금(INSERT ... ON DUPLICATE KEY UPDATE가 남기는 잠금)과 새로 생기는 다른 잠금 조회는 이 시험이 잡지 못한다.
+     */
+    @Test void theLockingReadNeverRunsAgainstAMissingRow() {
+        var real = mockingDetails(throttles).getMockCreationSettings().getDefaultAnswer();
+        var found = new ArrayList<Boolean>();
+        doAnswer(call -> {
+            Object row = real.answer(call);
+            found.add(((Optional<?>) row).isPresent());
+            return row;
+        }).when(throttles).findForUpdate(any(), any());
+
+        String email = account();
+        assertEquals("OK", attempt(email, "right-pass-1"));
+        assertEquals("INVALID_CREDENTIALS", attempt(UUID.randomUUID() + "@example.test", "wrong-pass-1"));
+        settings.password(users.findIdByEmail(email).orElseThrow(), Map.of("currentPassword", "right-pass-1", "newPassword", "new-pass-456"));
+
+        assertEquals(List.of(true, true, true), found, "로그인 2번과 비밀번호 확인 1번의 잠금 조회");
     }
 }

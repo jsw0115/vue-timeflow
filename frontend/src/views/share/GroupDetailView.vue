@@ -3,7 +3,8 @@
 import { bodyLocale, tr } from '../../store/locale'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import Modal from '../../components/Modal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import PersonFinder from '../../components/share/PersonFinder.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
@@ -60,16 +61,18 @@ async function loadPreview() {
   preview.value = { status: 'loading', rows: preview.value.rows }
   try { preview.value = { status: 'ready', rows: await shareClient.preview(id.value, previewFor.value, range) } } catch { preview.value = { status: 'error', rows: [] } }
 }
-watch(() => [session.userId, id.value], () => { status.value = 'idle'; previewFor.value = ''; load() }, { immediate: true })
+watch(() => [session.userId, id.value], () => { status.value = 'idle'; previewFor.value = ''; showInvite.value = false; notice.value = ''; error.value = ''; load() }, { immediate: true })
 watch(previewFor, loadPreview)
 
 /** 서버 변경 하나를 보내고 다시 불러온다. 성공하면 true다. */
 async function act(key, run, done) {
   if (busy.value) return false
+  // 요청 중 다른 그룹으로 옮기면 늦은 결과를 새 그룹 화면에 적지 않는다
+  const at = id.value
   busy.value = key
   notice.value = ''
   error.value = ''
-  try { await run(); notice.value = done; await load(); return true } catch (e) { error.value = shareErrorText(e); return false } finally { busy.value = '' }
+  try { await run(); if (id.value === at) notice.value = done; await load(); return true } catch (e) { if (id.value === at) error.value = shareErrorText(e); return false } finally { busy.value = '' }
 }
 const setLevel = (level) => level !== group.value?.shareLevel && act('level', () => shareClient.setLevel(id.value, level), tr('내 공개 범위를 \'{level}\'(으)로 바꿨어요.', { level: tr(levelLabel(level)) }))
 const invite = (person) => act('invite', () => shareClient.inviteMember(id.value, person.id), tr('{name}님을 초대했어요. 상대가 수락하면 멤버가 돼요.', { name: person.nickname }))
@@ -128,6 +131,9 @@ function openInvite() {
   error.value = ''
   showInvite.value = true
 }
+function closeInvite() {
+  if (busy.value !== 'invite') showInvite.value = false
+}
 const timeText = (row) => `${row.startDate.slice(5)} ${row.startTime || ''}${row.endTime ? '–' + row.endTime : ''}`.trim()
 </script>
 
@@ -146,7 +152,7 @@ const timeText = (row) => `${row.startDate.slice(5)} ${row.startTime || ''}${row
       <div class="form-row" style="margin: 0">
         <template v-if="isOwner">
           <button type="button" class="button-secondary" :disabled="!!busy" @click="removeGroup">{{ tr('그룹 삭제') }}</button>
-          <PageActions><button type="button" class="primary" @click="openInvite">{{ tr('이메일로 초대') }}</button></PageActions>
+          <PageActions><button type="button" class="primary" :disabled="!!busy" @click="openInvite">{{ tr('이메일로 초대') }}</button></PageActions>
         </template>
         <button v-else type="button" class="button-secondary" :disabled="!!busy" @click="leave">{{ tr('그룹 나가기') }}</button>
       </div>
@@ -227,14 +233,17 @@ const timeText = (row) => `${row.startDate.slice(5)} ${row.startTime || ''}${row
       </section>
     </template>
 
-    <Modal v-if="showInvite" :title="tr('이메일로 초대')" @close="showInvite = false">
+    <TbModal v-if="showInvite" size="sm" :title="tr('이메일로 초대')" :locked="busy === 'invite'" @close="closeInvite">
       <PersonFinder v-slot="{ person }">
         <button type="button" class="button-secondary" :disabled="!!busy" :aria-busy="busy === 'invite' ? 'true' : undefined" @click="invite(person)">{{ busy === 'invite' ? tr('초대하는 중') : tr('초대') }}</button>
       </PersonFinder>
       <p v-if="notice" class="input-field-help" data-state="success" role="status">{{ tr(notice) }}</p>
       <p v-if="error" class="input-field-help" data-state="error" role="alert">{{ tr(error) }}</p>
       <p class="input-field-help">{{ tr('초대받은 사람이 캘린더 그룹 화면에서 수락하면 멤버가 돼요. 차단한 사이에서는 초대할 수 없어요.') }}</p>
-    </Modal>
+      <template #footer>
+        <TbButton variant="secondary" :disabled="busy === 'invite'" @click="closeInvite">{{ tr('닫기') }}</TbButton>
+      </template>
+    </TbModal>
   </template>
 </template>
 

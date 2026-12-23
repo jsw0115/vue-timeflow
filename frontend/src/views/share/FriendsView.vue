@@ -2,7 +2,8 @@
 <script setup>
 import { tr } from '../../store/locale'
 import { computed, ref, watch } from 'vue'
-import Modal from '../../components/Modal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import PersonFinder from '../../components/share/PersonFinder.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
@@ -19,6 +20,8 @@ const notice = ref('')
 const error = ref('')
 const busy = ref('')
 const showFinder = ref(false)
+// 찾기 창에서 보낸 친구 요청·차단이 끝나기 전에는 창을 닫지 않는다
+const finderBusy = computed(() => busy.value === 'invite' || busy.value === 'block')
 const split = computed(() => splitFriends(rows.value, session.userId))
 
 async function load() {
@@ -83,6 +86,9 @@ function openFinder() {
   error.value = ''
   showFinder.value = true
 }
+function closeFinder() {
+  if (!finderBusy.value) showFinder.value = false
+}
 </script>
 
 <template>
@@ -95,7 +101,7 @@ function openFinder() {
         <button type="button" :aria-pressed="tab === '차단'" @click="tab = '차단'">{{ tr('차단') }} {{ blocks.length }}</button>
       </div>
       <span></span>
-      <PageActions><button type="button" class="primary" @click="openFinder">{{ tr('+ 친구 찾기') }}</button></PageActions>
+      <PageActions><button type="button" class="primary" :disabled="!!busy" @click="openFinder">{{ tr('+ 친구 찾기') }}</button></PageActions>
     </div>
     <p v-if="notice && !showFinder" class="input-field-help share-message" data-state="success" role="status">{{ tr(notice) }}</p>
     <p v-if="error && status === 'ready' && !showFinder" class="input-field-help share-message" data-state="error" role="alert">{{ tr(error) }}</p>
@@ -135,14 +141,17 @@ function openFinder() {
       </template>
     </section>
 
-    <Modal v-if="showFinder" :title="tr('친구 찾기')" @close="showFinder = false">
+    <TbModal v-if="showFinder" size="sm" :title="tr('친구 찾기')" :locked="finderBusy" @close="closeFinder">
       <PersonFinder v-slot="{ person }">
         <button type="button" class="button-secondary" :disabled="!!busy" @click="block(person.id, person.nickname)">{{ tr('차단') }}</button>
         <button type="button" class="button-secondary" :disabled="!!busy" :aria-busy="busy === 'invite' ? 'true' : undefined" @click="request(person)">{{ busy === 'invite' ? tr('보내는 중') : tr('친구 요청') }}</button>
       </PersonFinder>
       <p v-if="notice" class="input-field-help" data-state="success" role="status">{{ tr(notice) }}</p>
       <p v-if="error" class="input-field-help" data-state="error" role="alert">{{ tr(error) }}</p>
-    </Modal>
+      <template #footer>
+        <TbButton variant="secondary" :disabled="finderBusy" @click="closeFinder">{{ tr('닫기') }}</TbButton>
+      </template>
+    </TbModal>
   </template>
 </template>
 

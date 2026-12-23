@@ -1,6 +1,7 @@
 // 서버 감사 로그(FeatureType.AUDIT: action·target·actor·detail)의 화면 이름·분류, 조회, CSV 내보내기를 정한다(PR-10 UF-117 7-4).
 // 동작 이름은 AdminService가 실제로 남기는 코드만 적는다. 모르는 코드는 원래 코드 그대로 보인다.
 import { korean } from '../i18n/translate.mjs'
+import { readAllPages } from '../records/recordClient.mjs'
 import { roleLabel } from './adminClient.mjs'
 
 export const AUDIT_ACTIONS = {
@@ -57,16 +58,6 @@ export function auditCsv(rows, nameOf = (id) => id) {
 /** request는 apiRequest처럼 성공 응답의 data를 돌려주고 실패하면 status를 담아 던진다. 서버는 최신 순으로 준다. */
 export function createAuditClient({ request }) {
   return {
-    async all({ maxPages = 50 } = {}) {
-      const items = []
-      let total = 0
-      for (let page = 0; page < maxPages; page += 1) {
-        const chunk = await request(`/api/admin/audit?page=${page}&size=100`)
-        total = chunk?.total ?? 0
-        items.push(...(chunk?.items ?? []))
-        if (!chunk?.items?.length || items.length >= total) break
-      }
-      return { items, total }
-    },
+    all: ({ maxPages = 50 } = {}) => readAllPages(request, '/api/admin/audit', { maxPages }),
   }
 }

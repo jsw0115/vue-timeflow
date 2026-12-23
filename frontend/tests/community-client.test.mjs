@@ -15,7 +15,7 @@ test('목록과 게시글은 100건씩 끝까지 모은다', async () => {
     '/api/communities?page=1&size=100': { items: [{ id: 'c2' }], total: 2 },
   })
   assert.deepEqual((await client.list()).map((row) => row.id), ['c1', 'c2'])
-  assert.deepEqual(calls.map((call) => call[1]), ['/api/communities?page=0&size=100', '/api/communities?page=1&size=100'])
+  assert.deepEqual(calls.map((call) => call[1]), ['/api/communities?page=0&size=100', '/api/communities?page=1&size=100', '/api/communities?page=0&size=100']) // 끝은 첫 쪽 확인
 })
 
 test('가입·신청 취소·승인·글·좋아요는 서버 API 경로와 본문을 그대로 쓴다', async () => {

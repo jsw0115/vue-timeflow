@@ -14,11 +14,11 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 
 /* ---------- Buttons ---------- */
 /* 버튼 한 벌(DESIGN.md 4장 Buttons). 옛 클래스는 TbButton 변형과 같은 색 선언 블록을 선택자 목록으로 함께 쓴다:
-   .primary = primary, .button-secondary·button.modal-secondary = secondary, .button-text·button.review = ghost.
+   .primary = primary, .button-secondary = secondary, .button-text·button.review = ghost.
    옛 클래스는 아직 TbButton 크기(44px·16px 글자)로 옮기지 않았다. 아래 옛 크기 규칙은 배치·글자 크기만 정하고 색은 정하지 않는다.
    TbButton.vue의 <style>은 화면을 처음 불러올 때 붙어 이 파일보다 먼저일 수도 나중일 수도 있다. 그래서 변형과 그 뒤에 와야 이기는
    비활성·로딩 규칙을 함께 여기 둬 순서를 고정한다(.tb-button 기본·상태 레이어·크기는 TbButton.vue). */
-.primary, .button-secondary, button.modal-secondary {
+.primary, .button-secondary {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-sm);
   min-height: var(--control-height); padding: 0 var(--space-xxl);
   border: 1px solid transparent; border-radius: var(--radius-md);
@@ -26,7 +26,7 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
   white-space: nowrap; word-break: keep-all;
 }
 .primary { box-shadow: none; transform: none; transition: background-color var(--motion-fast); }
-.button-secondary, button.modal-secondary { transition: background-color var(--motion-fast), border-color var(--motion-fast); }
+.button-secondary { transition: background-color var(--motion-fast), border-color var(--motion-fast); }
 /* 문맥 안의 낮은 우선순위 행동. 기존 화면의 작은 문맥 행동(button.review, 110여 곳)도 같은 높이를 쓴다 */
 .button-text, button.review {
   display: inline-flex; align-items: center; gap: var(--space-xs);
@@ -39,7 +39,7 @@ button.review { justify-content: center; padding: 0 var(--space-md); line-height
 
 .primary, .tb-button[data-variant="primary"] { background: var(--c-ink); color: var(--c-on-ink); }
 .tb-button[data-variant="record"] { background: var(--c-signal); color: var(--c-on-signal); }
-.button-secondary, button.modal-secondary, .tb-button[data-variant="secondary"] { background: var(--c-surface); color: var(--c-ink); border-color: var(--c-line-strong); }
+.button-secondary, .tb-button[data-variant="secondary"] { background: var(--c-surface); color: var(--c-ink); border-color: var(--c-line-strong); }
 .button-text, button.review, .tb-button[data-variant="ghost"] { background: transparent; color: var(--c-ink); }
 .tb-button[data-variant="destructive"] { background: var(--c-danger); color: var(--c-on-ink); }
 .tb-button[aria-disabled="true"] { background: var(--c-disabled-bg); color: var(--c-disabled-fg); border-color: transparent; cursor: not-allowed; }
@@ -51,8 +51,9 @@ button.review { justify-content: center; padding: 0 var(--space-md); line-height
 .primary[aria-busy='true'] { cursor: progress; }
 /* styles.css의 `.hero button`(글자색 accent, 안쪽 여백 0)이 .primary보다 우선해, hero 카드 안 주 버튼의 글자가 배경과 같은 색이 되던 문제를 막는다(같이 집중 화면) */
 .hero .primary { padding: 0 var(--space-xxl); color: var(--color-on-accent); font-size: var(--type-control-size); }
-:is(.button-secondary, button.modal-secondary):hover:not(:disabled):not([aria-busy='true']) { background: var(--color-surface); border-color: var(--color-foreground); }
-:is(.button-secondary, button.modal-secondary)[aria-busy='true'] { cursor: progress; }
+/* :is() 안의 button.button-secondary는 우선순위를 (0,1,1)로 지킨다. 빼면 아래 hover·로딩·비활성 규칙이 한 단계 약해진다 */
+:is(.button-secondary, button.button-secondary):hover:not(:disabled):not([aria-busy='true']) { background: var(--color-surface); border-color: var(--color-foreground); }
+:is(.button-secondary, button.button-secondary)[aria-busy='true'] { cursor: progress; }
 .button-text:hover:not(:disabled) { background: var(--color-surface); }
 button.review:hover:not(:disabled) { background: var(--color-surface); }
 button.review:disabled { opacity: var(--opacity-disabled); cursor: not-allowed; }
@@ -84,8 +85,8 @@ button.toggle::before { content: ""; position: absolute; left: 50%; top: 50%; wi
 :is(.icon-button, .icon):hover:not(:disabled) { background: var(--color-surface); border-color: var(--color-control-border); }
 
 /* 버튼 공통 disabled */
-:is(.button-secondary, button.modal-secondary, .button-text, .icon-button, .icon):is(:disabled, [aria-disabled='true']),
-:is(.button-secondary, button.modal-secondary, .button-text, .icon-button, .icon):is(:disabled, [aria-disabled='true']):hover {
+:is(.button-secondary, button.button-secondary, .button-text, .icon-button, .icon):is(:disabled, [aria-disabled='true']),
+:is(.button-secondary, button.button-secondary, .button-text, .icon-button, .icon):is(:disabled, [aria-disabled='true']):hover {
   opacity: var(--opacity-disabled); background: var(--color-card); border-color: var(--color-hairline); cursor: not-allowed;
 }
 
@@ -122,7 +123,7 @@ input:is([type='checkbox'], [type='radio']) { accent-color: var(--color-accent);
 /* ---------- Segmented control / tabs ---------- */
 /* 그룹 배경 surface, 선택 항목은 card + control-border 경계 + 굵기. aria-selected·aria-pressed·.selected로 표시한다. */
 :is(.segmented-tab, .tabs, .filter, .compose-tabs) {
-  display: flex; flex-wrap: wrap; gap: var(--space-xs); padding: var(--space-xs); width: fit-content; max-width: 100%;
+  display: flex; flex-wrap: wrap; gap: var(--sp-8); padding: var(--space-xs); width: fit-content; max-width: 100%;
   border-radius: var(--radius-md); background: var(--color-surface);
 }
 .compose-tabs { width: 100%; }

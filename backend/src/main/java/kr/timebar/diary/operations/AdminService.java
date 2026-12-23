@@ -49,6 +49,8 @@ public class AdminService {
         var stored = roles.storedByUser(); final AccountRole wanted = accountRole;
         var records = users.findAll().stream()
             .filter(user -> status == null || status.equals(user.getStatus().name()))
+            // 저장소 순서에는 약속이 없어 쪽이 흔들린다. ID(ULID) 순서면 새 계정은 뒤에 붙는다
+            .sorted(Comparator.comparing(UserEntity::getId))
             .map(user -> Map.entry(user, UserRoleStore.effective(user, stored.getOrDefault(user.getId(), Set.of()))))
             .filter(entry -> role == null || (wanted != null ? entry.getValue().contains(wanted) : role.equals(entry.getKey().getRole().name())))
             .map(entry -> userResponse(entry.getKey(), entry.getValue())).toList();
@@ -72,7 +74,7 @@ public class AdminService {
      */
     public Map<String,Object> updateUser(String id, Map<String,Object> body) {
         FeatureInput.keys(body, Set.of("nickname", "status"));
-        var account = locked(id);
+        var account = lockedWithActor(id);
         UserStatus status = account.getStatus();
         if (body.get("status") != null) { try { status = UserStatus.valueOf(body.get("status").toString()); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 상태입니다."); } }
         boolean superOnly = body.get("nickname") != null || status == UserStatus.DELETED;
@@ -92,7 +94,7 @@ public class AdminService {
      */
     public Map<String,Object> updateRoles(String id, Map<String,Object> body) {
         // require()의 일반 조회보다 먼저 잠근다. MySQL REPEATABLE READ는 첫 일반 조회의 시점으로 user_role을 읽는다
-        var account = locked(id);
+        var account = lockedWithActor(id);
         require(); FeatureInput.keys(body, Set.of("roles"));
         if (!(body.get("roles") instanceof Collection<?> values)) { FeatureInput.fail("역할 목록이 필요합니다."); return Map.of(); }
         if (account.getStatus() == UserStatus.DELETED) throw new ApiException(ErrorCode.CONFLICT, "삭제된 계정에는 역할을 줄 수 없습니다.");
@@ -192,6 +194,19 @@ public class AdminService {
     private UserEntity account(String id) { return users.findById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
     /** 계정 행을 바꿀 때 읽는다(UserRowLock). 읽기만 할 때는 account를 쓴다. */
     private UserEntity locked(String id) { return users.findByIdForUpdate(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
+    /**
+     * 관리자 자신과 대상을 ID 순서로 잠그고 대상을 돌려준다. 트랜잭션의 첫 조회여야 한다(IMP-053).
+     * 뒤의 권한 확인이 잠근 뒤의 자기 계정을 읽으므로, 최고 관리자 둘이 서로를 바꾸면 뒤 요청은 403이 되어 활성 최고 관리자가 남는다.
+     */
+    private UserEntity lockedWithActor(String id) {
+        String actor = CurrentUser.id();
+        if (actor.compareTo(id) < 0) locked(actor);
+        var target = locked(id);
+        if (actor.compareTo(id) > 0) locked(actor);
+        // 대소문자나 끝 공백이 다른 ID는 아래의 자기 계정 확인을 지나치므로 없는 계정으로 본다. 일반 조회라 두 행을 잠근 뒤에 한다
+        users.findStoredId(id).filter(id::equals).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        return target;
+    }
     /** 감사 로그는 시스템, 콘텐츠는 콘텐츠, 공지는 운영·CS와 콘텐츠가 다룬다. */
     private void requireFor(FeatureType type) {
         switch (type) {

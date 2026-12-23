@@ -38,7 +38,10 @@ const titleId = (row) => `${formId}-${row.id}`
 // 다시 불러오는 동안에는 있던 목록을 그대로 보인다
 async function load() {
   if (status.value !== 'ready') status.value = 'loading'
-  try { rows.value = await shareClient.teamResults(props.groupId); status.value = 'ready' } catch { status.value = 'error' }
+  try { rows.value = await shareClient.teamResults(props.groupId); status.value = 'ready' } catch (e) {
+    // 403은 그룹에서 빠짐, 404는 그룹 삭제다. 다시 시도해도 같아 연결 안내와 나눈다
+    status.value = e?.status === 403 || e?.status === 404 ? 'denied' : 'error'
+  }
 }
 load()
 
@@ -122,7 +125,7 @@ function closeEditor() {
 async function save() {
   if (busy.value || !editor.value || editor.value.stale || linkError.value) return
   const { base, draft } = editor.value
-  if (!draft.title.trim()) { formError.value = tr('제목을 입력해 주세요.'); return }
+  if (!draft.title.trim()) { formError.value = tr('제목을 입력해 주세요.'); return showFormError() }
   busy.value = 'save'
   formError.value = ''
   let answered = true
@@ -147,7 +150,10 @@ async function save() {
   }
   busy.value = ''
   if (!editor.value) return restoreEditorFocus()
-  // 긴 창의 맨 아래 안내는 좁은 화면에서 안 보인다. 꺼진 저장 버튼만 남지 않게 데려온다
+  return showFormError()
+}
+// 긴 창의 맨 아래 안내는 좁은 화면에서 안 보인다. 눌러도 반응이 없어 보이지 않게 데려온다
+async function showFormError() {
   await nextTick()
   globalThis.document?.getElementById(errorId)?.scrollIntoView({ block: 'nearest' })
 }
@@ -165,6 +171,7 @@ const openPortfolio = () => router.push({ path: '/work/career', query: { tab: 'p
   <section class="card">
     <p v-if="status === 'loading'" class="input-field-help" role="status">{{ tr('팀 결과물을 불러오는 중이에요.') }}</p>
     <div v-else-if="status === 'error'" class="empty-state" role="status"><p>{{ tr('팀 결과물을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="load">{{ tr('다시 시도') }}</button></div>
+    <div v-else-if="status === 'denied'" class="empty-state" role="status"><p>{{ tr('팀 결과물을 볼 수 없어요. 그룹에서 빠졌거나 그룹이 삭제됐을 수 있어요.') }}</p></div>
     <p v-else-if="!rows.length" class="empty-state">{{ tr('아직 팀 결과물이 없어요. \'팀 결과물 추가\'로 함께 만든 결과를 적어 보세요.') }}</p>
     <ul v-else class="team-list">
       <li v-for="row in rows" :key="row.id" class="event" :data-result="row.id">

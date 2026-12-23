@@ -14,7 +14,7 @@ const props = defineProps({
   size: { type: String, default: 'md', validator: v => ['sm', 'md', 'lg'].includes(v) },
   // 저장하지 않은 입력이 있으면 ×·Esc·바깥 누르기 때 먼저 묻는다(Android 뒤로 가기는 closeTopOverlay가 연결되면 같은 길을 탄다). 발의 취소 버튼은 부모가 바로 닫는다
   dirty: { type: Boolean, default: false },
-  // 서버 기록을 고치는 창: 같은 기록을 다른 창에서 열었으면 알린다(Modal.vue와 같다)
+  // 서버 기록을 고치는 창: 같은 기록을 다른 창에서 열었으면 알린다
   editResource: { type: String, default: '' },
   // 저장 중: 본문 입력을 잠근다. 닫기는 부모의 close 함수가 막는다
   locked: { type: Boolean, default: false },
@@ -79,7 +79,7 @@ const clickScrim = (event) => {
 .tb-modal-body > form > * + * { margin-top: var(--sp-16); }
 .tb-modal-body .form-row > .input-field { margin-top: 0; }
 .tb-modal > .edit-presence { flex-shrink: 0; }
-/* .modal-card label 전역 모양을 대신한다: 날짜·반복·하위 패널 같은 공용 컴포넌트의 맨 label */
+/* 날짜·반복·하위 패널 같은 공용 컴포넌트의 맨 label */
 .tb-modal-body label:not([class]) { display: flex; flex-direction: column; gap: var(--sp-8); min-width: 0; font-size: var(--t-label-size); font-weight: 600; }
 .tb-modal-body label:not([class]) :is(input, select) { width: 100%; font-weight: 400; }
 .tb-modal-body .check-field { display: flex; align-items: center; gap: var(--sp-12); min-height: var(--hit-min); }

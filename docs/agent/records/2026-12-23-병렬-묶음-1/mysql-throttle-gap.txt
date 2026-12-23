@@ -1,0 +1,6 @@
+[지금 방식] 계정 A: INSERT ... ON DUPLICATE KEY UPDATE 뒤 FOR UPDATE, 커밋 전
+  계정 B(행 있음)의 같은 INSERT: ERROR 1205
+  새 이메일(행 없음)의 INSERT: ERROR 1205
+[비교] 계정 A: 있는 행에 FOR UPDATE만, 커밋 전
+  계정 B(행 있음)의 같은 INSERT: 바로 성공
+  새 이메일(행 없음)의 INSERT: 바로 성공

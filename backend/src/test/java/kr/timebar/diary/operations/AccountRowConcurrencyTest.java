@@ -30,6 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -55,7 +56,7 @@ class AccountRowConcurrencyTest {
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = UserRepository.class)
     static class Config {
-        @Bean DataSource dataSource() { return new DriverManagerDataSource("jdbc:h2:mem:account_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000", "sa", ""); }
+        @Bean DataSource dataSource() { return new DriverManagerDataSource("jdbc:h2:mem:account_" + UUID.randomUUID() + ";MODE=MySQL;IGNORECASE=TRUE;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000", "sa", ""); }
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource source) {
             var factory = new LocalContainerEntityManagerFactoryBean(); factory.setDataSource(source);
             factory.setPackagesToScan("kr.timebar.diary.auth"); factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
@@ -186,6 +187,31 @@ class AccountRowConcurrencyTest {
         var boss = account(UserRole.ADMIN); var user = account(UserRole.USER);
         assertEquals("OK", overlapped(user, PASSWORD_CHANGE, as(boss, () -> admin.updateRoles(user.getId(), Map.of("roles", List.of("ADMIN_CONTENT"))))));
         assertRow(user, NEXT, 2, UserRole.ADMIN, UserStatus.ACTIVE);
+    }
+
+    /**
+     * 최고 관리자 둘이 서로를 정지하거나 역할을 빼면, 뒤 요청은 앞 요청이 끝난 뒤의 자기 계정으로 권한을 확인받아야 한다(IMP-053).
+     * 대상만 잠그면 둘 다 통과해 활성 최고 관리자가 남지 않는다.
+     */
+    @Test void adminBeingSuspendedCannotSuspendAnotherAdmin() throws Exception {
+        var boss = account(UserRole.ADMIN); var other = account(UserRole.ADMIN);
+        assertEquals("FORBIDDEN", overlapped(boss, row -> row.changeAdminState(UserRole.ADMIN, UserStatus.SUSPENDED), as(boss, () -> admin.updateUser(other.getId(), Map.of("status", "SUSPENDED")))));
+        assertRow(other, OLD, 0, UserRole.ADMIN, UserStatus.ACTIVE);
+    }
+
+    @Test void adminLosingTheirRoleCannotRemoveAnotherAdminsRole() throws Exception {
+        var boss = account(UserRole.ADMIN); var other = account(UserRole.ADMIN);
+        assertEquals("FORBIDDEN", overlapped(boss, row -> row.changeAdminState(UserRole.USER, UserStatus.ACTIVE), as(boss, () -> admin.updateRoles(other.getId(), Map.of("roles", List.of())))));
+        assertRow(other, OLD, 0, UserRole.ADMIN, UserStatus.ACTIVE);
+    }
+
+    /** MySQL은 대소문자가 다른 ID에도 같은 행을 주고, Hibernate는 요청한 ID를 그대로 담는다. 그 ID로 자기 계정 확인을 지나치면 안 된다(IMP-053). */
+    @Test void aSuperAdminCannotSuspendOrDemoteThemselvesByWritingTheirIdInAnotherCase() {
+        var boss = account(UserRole.ADMIN);
+        String lower = boss.getId().toLowerCase(Locale.ROOT);
+        assertEquals("NOT_FOUND", outcome(as(boss, () -> admin.updateUser(lower, Map.of("status", "SUSPENDED")))));
+        assertEquals("NOT_FOUND", outcome(as(boss, () -> admin.updateRoles(lower, Map.of("roles", List.of("ADMIN_SYSTEM"))))));
+        assertRow(boss, OLD, 0, UserRole.ADMIN, UserStatus.ACTIVE);
     }
 
     /** 권한 확인이 자기 계정을 먼저 읽어 두므로, 잠근 뒤에 다시 읽지 않으면 옛 값이 남는다. */

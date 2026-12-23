@@ -67,8 +67,9 @@ test('스위치 켜짐은 accent 채움이고 손잡이 위치가 색 외 신호
 })
 
 test('모달 체크박스·라디오 accent-color는 accent다', () => {
-  const { text } = bodies('.modal-card input:is([type="checkbox"], [type="radio"])').pop()
-  assert.equal(decl(text, 'accent-color'), 'var(--color-accent)')
+  // TbModal은 전역 규칙을 그대로 받고 스스로 덮지 않는다
+  assert.match(src('design-system/components.css'), /^input:is\(\[type='checkbox'\], \[type='radio'\]\) \{ accent-color: var\(--color-accent\); \}/m)
+  assert.doesNotMatch(src('design-system/components/TbModal.vue'), /accent-color/)
 })
 
 test('굵기 또는 aria로 색 외 신호를 둔 선택 칩은 font-weight 600이다', () => {

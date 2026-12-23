@@ -177,14 +177,13 @@ test('아직 읽지 않은 행의 삭제와 새 행 추가가 겹쳐 total이 �
   assert.deepEqual(await server.list(), server.ids())
 })
 
-test('이미 읽은 행의 삭제와 새 행 추가가 같은 수로 겹치면 바뀌기 직전 목록을 준다. 그대로 있는 행은 빠지지 않는다(IMP-045)', async () => {
+test('이미 받은 첫 쪽의 삭제와 새 행 추가가 겹쳐 total이 같아도 첫 쪽을 다시 보고 처음부터 읽는다(IMP-049)', async () => {
   const server = pagedServer(201, (n, s) => { if (n === 2) { s.remove('r201'); s.add('new') } })
-  const before = server.ids()
-  assert.deepEqual(await server.list(), before)
+  assert.deepEqual(await server.list(), server.ids())
 })
 
-test('겹친 변경이 없으면 요청 수가 늘지 않는다: 100건 이하는 한 번, 201건은 세 번', async () => {
-  for (const [count, requests] of [[0, 1], [1, 1], [100, 1], [101, 2], [200, 2], [201, 3]]) {
+test('겹친 변경이 없으면 다시 읽지 않는다: 100건 이하는 한 번, 여러 쪽이면 끝에 첫 쪽 확인 한 번을 더한다', async () => {
+  for (const [count, requests] of [[0, 1], [1, 1], [100, 1], [101, 3], [200, 3], [201, 4]]) {
     const server = pagedServer(count)
     assert.equal((await server.list()).length, count)
     assert.equal(server.paths.length, requests, `${count}건`)

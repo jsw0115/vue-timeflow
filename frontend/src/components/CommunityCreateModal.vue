@@ -6,7 +6,8 @@ const modalFormId1 = modalUseId()
 
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import Modal from './Modal.vue'
+import TbButton from '../design-system/components/TbButton.vue'
+import TbModal from '../design-system/components/TbModal.vue'
 import TagMentionInput from './TagMentionInput.vue'
 import { integerBetween, localDate } from '../utils/postValidation.mjs'
 import { radioKeys } from '../utils/radioKeys.mjs'
@@ -61,18 +62,22 @@ async function create() {
     router.push({ path: '/community/home', query: { id: created.id } })
   } catch (e) { saveError.value = communityErrorText(e) } finally { busy.value = false }
 }
+// 만드는 중에는 닫지 않는다. 성공했을 때 create는 emit('close')를 직접 부른다
+function close() {
+  if (!busy.value) emit('close')
+}
 </script>
 
 <template>
-  <Modal :title="tr('커뮤니티 만들기')" wide @close="emit('close')">
+  <TbModal :title="tr('커뮤니티 만들기')" :dirty="!busy && JSON.stringify(draft) !== pristine" :locked="busy" @close="close">
     <div v-if="!session.userId" class="empty-state" role="status"><p>{{ tr('커뮤니티는 로그인한 계정끼리 함께해요. 로그인하면 커뮤니티를 만들 수 있어요.') }}</p></div>
     <form v-else @submit.prevent="create" :id="modalFormId1">
-        <label>{{ tr('커뮤니티 이름') }}<input v-model="draft.title" :placeholder="tr('예: 주말 러닝 크루')" autofocus /></label>
-        <label>{{ tr('카테고리') }}<select v-model="draft.category"><option v-for="c in CATEGORIES" :key="c" :value="c">{{ tr(c) }}</option></select></label>
-        <label>{{ tr('소개 · 태그 · 멘션') }}<TagMentionInput v-model="draft.intro" :placeholder="tr('함께할 활동을 소개해주세요. #태그 @이름')" /></label>
+        <label class="input-field">{{ tr('커뮤니티 이름') }}<input v-model="draft.title" :placeholder="tr('예: 주말 러닝 크루')" autofocus /></label>
+        <label class="input-field">{{ tr('카테고리') }}<select v-model="draft.category"><option v-for="c in CATEGORIES" :key="c" :value="c">{{ tr(c) }}</option></select></label>
+        <label class="input-field">{{ tr('소개 · 태그 · 멘션') }}<TagMentionInput v-model="draft.intro" :placeholder="tr('함께할 활동을 소개해주세요. #태그 @이름')" /></label>
         <div class="form-row">
-          <label style="flex: 1">{{ tr('정원(명)') }}<input type="number" min="2" max="500" v-model.number="draft.capacity" /></label>
-          <label style="flex: 1">{{ tr('모집 마감') }}<input type="date" v-model="draft.deadline" /></label>
+          <label class="input-field">{{ tr('정원(명)') }}<input type="number" min="2" max="500" v-model.number="draft.capacity" /></label>
+          <label class="input-field">{{ tr('모집 마감') }}<input type="date" v-model="draft.deadline" /></label>
         </div>
 
         <div class="section-label">{{ tr('공개 설정') }}</div>
@@ -91,7 +96,7 @@ async function create() {
           </button>
         </div>
 
-        <div class="section-label" style="margin-top: 18px">{{ tr('가입 정책') }}</div>
+        <div class="section-label">{{ tr('가입 정책') }}</div>
         <div class="policy-row" role="radiogroup" :aria-label="tr('가입 정책')" @keydown="radioKeys">
           <button
             v-for="j in JOIN_POLICY"
@@ -113,8 +118,12 @@ async function create() {
     </form>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="emit('close')">{{ tr('취소') }}</button>
-      <button v-if="session.userId" :form="modalFormId1" type="submit" class="primary" :disabled="Boolean(error) || busy" :aria-busy="busy ? 'true' : undefined">{{ busy ? tr('만드는 중') : tr('커뮤니티 만들기') }}</button>
+      <TbButton variant="secondary" :disabled="busy" @click="close">{{ tr('취소') }}</TbButton>
+      <TbButton v-if="session.userId" variant="primary" type="submit" :form="modalFormId1" :disabled="Boolean(error)" :loading="busy">{{ busy ? tr('만드는 중') : tr('커뮤니티 만들기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
+<style scoped>
+/* 창 본문의 폼 간격(16px)보다 묶음 이름과 선택지를 가깝게 둔다 */
+.section-label + .policy-row { margin-top: var(--sp-8); }
+</style>

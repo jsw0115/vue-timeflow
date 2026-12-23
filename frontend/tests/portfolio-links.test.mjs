@@ -1,9 +1,11 @@
 // 포트폴리오 공개 링크의 요청 본문·문구와, 공개 화면이 글자로만 그리고 링크 공개는 검색 수집을 막는지 검사한다(Q-22).
-import test from 'node:test'
+import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createSSRApp } from 'vue'
+import { createSSRApp, createRenderer, h, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import { createRouter, createMemoryHistory } from 'vue-router'
+import { startSsr, stopSsr, load } from './helpers/ssr.mjs'
 import { DEFAULT_LINK_DAYS, LINK_DAYS, createPortfolioLinkClient, expiryText, linkErrorText, liveItemIds, publicPagePath, scopeLabel } from '../src/features/career/portfolioLinks.mjs'
 import { bundleItems } from '../src/features/career/portfolioBundles.mjs'
 import { publishable, teamStatusText } from '../src/features/career/portfolioItems.mjs'
@@ -177,4 +179,68 @@ test('열려 있는 링크 목록: 승인이 없어 빠진 항목은 빠졌다�
   assert.equal(titleOf('own'), '개인 작업')
   assert.equal(titleOf('wait'), '예약 개편 (승인이 없어 링크에서 빠짐)')
   assert.equal(titleOf('없음'), '지운 항목')
+})
+
+// ── IMP-056 (3): 승인 409는 고정 문구만 번역하고 제목은 그대로 붙인다 ──
+test('링크 만들기 409: 승인 안 된 항목 문구는 번역 함수에 제목을 따로 넘기고, 다른 409는 서버 문구 그대로다', () => {
+  const calls = []
+  const t = (ko, vars) => { calls.push([ko, vars]); return 'EN ' + vars?.names }
+  const message = '공개 승인이 안 된 팀 결과물 항목은 링크에 실을 수 없어요: 예약: 1차, {names}'
+  assert.equal(linkErrorText({ status: 409, message }, t), 'EN 예약: 1차, {names}')
+  assert.deepEqual(calls, [['공개 승인이 안 된 팀 결과물 항목은 링크에 실을 수 없어요: {names}', { names: '예약: 1차, {names}' }]])
+  assert.equal(linkErrorText({ status: 409, message }), message)
+  const limit = '열어 둔 공개 링크는 20개까지예요. 쓰지 않는 링크를 먼저 닫아 주세요.'
+  assert.equal(linkErrorText({ status: 409, message: limit }, t), limit)
+  assert.equal(calls.length, 1)
+  assert.match(read('../../backend/src/main/java/kr/timebar/diary/work/PortfolioLinkController.java'), /"공개 승인이 안 된 팀 결과물 항목은 링크에 실을 수 없어요: "/)
+  assert.match(read('../src/components/PortfolioLinkPanel.vue'), /linkErrorText\(error, tr\)/)
+})
+
+// ── IMP-056 (1): 409면 항목을 다시 불러온다 ──
+before(startSsr)
+after(stopSsr)
+
+/** 링크 패널을 붙인다. 항목은 저장소 목록을 그대로 내려 다시 불러온 결과가 화면에 닿게 한다. */
+async function mountedPanel(t, items) {
+  const component = (await load('components/PortfolioLinkPanel.vue')).default
+  const { portfolioStore } = await load('store/career.js')
+  const original = { reload: portfolioStore.reload, list: portfolioStore.list.value, fetch: globalThis.fetch }
+  t.after(() => { portfolioStore.reload = original.reload; portfolioStore.list.value = original.list; globalThis.fetch = original.fetch })
+  globalThis.fetch = async () => new Response(JSON.stringify({ success: true, data: [] }))
+  portfolioStore.list.value = items
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+  await router.push('/work/career'); await router.isReady()
+  const node = () => ({})
+  const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {}, querySelector: () => null })
+  let vm
+  const app = createApp({ render: () => h(component, { items: portfolioStore.list.value }) }).use(router)
+  app.mixin({ created() { if (this.$.type === component) vm = this.$.setupState } })
+  app.config.warnHandler = () => {} // SSR로 불러온 SFC에는 클라이언트 render가 없다는 경고뿐이다
+  app.provide(ssrContextKey, {})
+  app.mount({})
+  t.after(() => app.unmount())
+  await new Promise((resolve) => setImmediate(resolve))
+  return { vm, portfolioStore }
+}
+
+test('링크 만들기 409: 항목을 다시 불러와 승인이 취소된 항목의 체크를 끄고 선택에서도 뺀다', async (t) => {
+  const team = { id: 'p2', title: '팀 항목', teamResultId: 'r1', teamStatus: 'approved' }
+  const mine = { id: 'p1', title: '내 항목' }
+  const { vm, portfolioStore } = await mountedPanel(t, [mine, team])
+  let error = Object.assign(new Error('공개 승인이 안 된 팀 결과물 항목은 링크에 실을 수 없어요: 팀 항목'), { status: 409 })
+  vm.client.create = async () => { throw error }
+  const busyAtReload = []
+  portfolioStore.reload = async () => { busyAtReload.push(vm.busy); portfolioStore.list.value = [mine, { ...team, teamStatus: 'pending' }] }
+  vm.toggle('p1'); vm.toggle('p2')
+  await vm.create()
+  assert.deepEqual(busyAtReload, [true]) // 다시 불러오는 동안에는 버튼이 꺼져 있다
+  assert.deepEqual(vm.liveSelected, ['p1'])
+  assert.deepEqual(vm.selected, ['p1']) // 남기면 다시 승인될 때 말없이 체크된다
+  assert.equal(vm.message, error.message)
+  assert.equal(vm.busy, false)
+  // 409가 아닌 실패는 다시 부르지 않고 선택을 그대로 둔다
+  error = Object.assign(new Error('서버 오류'), { status: 500 })
+  await vm.create()
+  assert.equal(busyAtReload.length, 1)
+  assert.deepEqual(vm.selected, ['p1'])
 })

@@ -150,7 +150,7 @@ test('단독 스위치(button.toggle)는 보이는 40×24를 두고 눌림 영�
 
 test('IMP-046 (6) 공용 거르기 칩과 "사용법" 단추: 터치 기기에서만 --hit-min 높이로 키우고, 마우스에서는 36px·원래 높이 그대로다', () => {
   const tokens = read('design-system/tokens.css')
-  // 칩 높이는 --tab-height 하나로 정한다. 묶음 안 간격이 4px이라 보이지 않는 영역을 덧대면 이웃과 겹치므로 실제 높이를 키운다
+  // 칩 높이는 --tab-height 하나로 정한다. 보이지 않는 영역을 덧대면 이웃과 겹칠 수 있어 실제 높이를 키운다(묶음 안 간격은 IMP-051 (6)부터 8px)
   assert.match(blocks('@media (hover: none), (pointer: coarse)', tokens), /:root \{ --tab-height: var\(--hit-min\); \}/)
   assert.equal(tokens.match(/--tab-height: 36px;/g)?.length, 1)
   assert.match(components, /:is\(\.segmented-tab, \.tabs, \.filter, \.compose-tabs\) > button \{\s*min-height: var\(--tab-height\)/)

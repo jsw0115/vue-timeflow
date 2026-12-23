@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import Modal from './Modal.vue'
+import TbModal from '../design-system/components/TbModal.vue'
+import TbButton from '../design-system/components/TbButton.vue'
 import { tr, bodyLocale } from '../store/locale'
 import { useRouter, useRoute } from 'vue-router'
 import {
@@ -29,12 +30,11 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
 </script>
 
 <template>
-  <Modal v-if="sidePanel" :title="sidePanel === 'chat' ? tr('채팅') : tr('알림')" wide @close="closePanel">
+  <TbModal v-if="sidePanel" :title="sidePanel === 'chat' ? tr('채팅') : tr('알림')" @close="closePanel">
   <div class="message-modal">
     <!-- 채팅 -->
     <template v-if="sidePanel === 'chat'">
       <p class="form-note">{{ tr('대화와 멘션, 태그를 채팅 화면에서 함께 확인할 수 있어요.') }}</p>
-      <button class="primary" @click="closePanel(); router.push('/chat')">{{ tr('채팅 열기') }}</button>
       <button @click="closePanel(); router.push('/mentions')">{{ tr('멘션함') }}</button>
       <button @click="closePanel(); router.push('/tags')">{{ tr('태그함') }}</button>
     </template>
@@ -44,7 +44,6 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
       <div class="side-panel-head">
         <b>{{ tr('알림') }}<small v-if="unreadNotifications"> · {{ tr('안 읽음 {n}', { n: unreadNotifications }) }}</small></b>
         <button class="review" style="margin: 0" @click="markAllRead">{{ tr('모두 읽음') }}</button>
-        <button class="icon side-panel-close" :aria-label="tr('닫기')" @click="closePanel">×</button>
       </div>
       <div class="side-panel-subhead">
         <div class="filter">
@@ -78,10 +77,16 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
       </div>
     </template>
   </div>
-  </Modal>
+    <template #footer>
+      <TbButton variant="secondary" @click="closePanel">{{ tr('닫기') }}</TbButton>
+      <TbButton v-if="sidePanel === 'chat'" variant="primary" @click="closePanel(); router.push('/chat')">{{ tr('채팅 열기') }}</TbButton>
+    </template>
+  </TbModal>
 </template>
 
 <style scoped>
+/* 창 본문 한 곳만 스크롤한다. 옛 창 높이에 맞춘 목록 높이 제한(interaction.css)은 푼다 */
+.message-modal .side-panel-body { max-height: none; }
 .notif-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-xs); }
 /* 버튼 셋이 든 루틴 행은 제목이 16rem보다 좁아질 때만 버튼이 아래로 내려간다(좁은 패널에서 제목이 세로로 무너지지 않게, 넓은 패널은 한 줄). 할 일·처리 불가 행은 그대로 */
 .notif-row.notif-routine { flex-wrap: wrap; }

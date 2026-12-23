@@ -1,7 +1,8 @@
 <!-- 로그인했을 때 이 브라우저에 남긴 기록이 있으면 종류별 건수를 보이고 계정으로 옮길지 묻는다(PR-07 3단계, UF-86). -->
 <script setup>
 import { computed } from 'vue'
-import Modal from './Modal.vue'
+import TbModal from '../design-system/components/TbModal.vue'
+import TbButton from '../design-system/components/TbButton.vue'
 import { tr, bodyLocale, unit } from '../store/locale'
 import { localMigration as migration } from '../store/migration'
 
@@ -29,7 +30,7 @@ function close() {
 }
 </script>
 <template>
-  <Modal v-if="visible" :title="nothingToMove && !state.moved ? tr('이 브라우저에 그대로 둔 기록이 있어요') : tr('이 브라우저의 기록을 계정으로 옮길까요?')" @close="close">
+  <TbModal v-if="visible" :title="nothingToMove && !state.moved ? tr('이 브라우저에 그대로 둔 기록이 있어요') : tr('이 브라우저의 기록을 계정으로 옮길까요?')" @close="close">
     <template v-if="!done">
       <p class="migration-lead">{{ tr('로그인하기 전에 이 브라우저에 남긴 기록이 있어요. 계정으로 옮기면 다른 기기에서도 볼 수 있어요.') }}</p>
       <ul class="migration-counts">
@@ -43,13 +44,11 @@ function close() {
     <div role="status"><p v-for="group in kept" :key="group.kind" class="input-field-help migration-note">{{ tr(group.text, { n: group.count }) }}</p></div>
     <p class="migration-status" role="status" :data-state="state.finished && state.failed ? 'error' : undefined">{{ statusText }}</p>
     <template #footer>
-      <button v-if="done" type="button" class="primary" @click="migration.close()">{{ tr('닫기') }}</button>
-      <template v-else>
-        <button type="button" class="modal-secondary" :disabled="state.running" @click="migration.dismiss()">{{ tr('나중에') }}</button>
-        <button type="button" class="primary" :aria-busy="state.running ? 'true' : undefined" @click="migration.run()">{{ state.running ? tr('옮기는 중') : state.failed ? tr('다시 시도') : tr('계정으로 옮기기') }}</button>
-      </template>
+      <TbButton v-if="!done" variant="secondary" :disabled="state.running" @click="migration.dismiss()">{{ tr('나중에') }}</TbButton>
+      <!-- 같은 버튼이 옮기기와 닫기를 겸한다. 나눠 그리면 다 옮긴 순간 눌렀던 버튼이 사라져 포커스를 잃는다 -->
+      <TbButton variant="primary" :loading="state.running" @click="done ? migration.close() : migration.run()">{{ done ? tr('닫기') : state.running ? tr('옮기는 중') : state.failed ? tr('다시 시도') : tr('계정으로 옮기기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 <style>
 .migration-lead { margin: 0 0 var(--space-lg); }

@@ -122,6 +122,35 @@ test('불러오는 중·빈·오류 상태', async (t) => {
   assert.ok(buttons(failed).includes('다시 시도'))
 })
 
+test('목록 403·404는 연결 안내 대신 권한·없음 안내이고, 500·연결 실패는 기존 안내와 다시 시도다', async (t) => {
+  let error
+  const { vm } = await mounted(t, { overrides: { teamResults: () => { throw error } } })
+  for (const [thrown, expected] of [[failure(403, '권한 없음'), 'denied'], [failure(404, '없음'), 'denied'], [failure(500, '서버 오류'), 'error'], [new TypeError('Failed to fetch'), 'error']]) {
+    error = thrown
+    await vm.load()
+    assert.equal(vm.status, expected, thrown.message)
+  }
+  const out = await html(VIEW, { groupId: 'g1', role: 'editor' }, (state) => { state.rows = [row()]; state.status = 'denied' })
+  assert.match(out, /role="status"[^>]*><p[^>]*>팀 결과물을 볼 수 없어요\. 그룹에서 빠졌거나 그룹이 삭제됐을 수 있어요\./)
+  assert.doesNotMatch(out, /연결을 확인|예약 시스템|다시 시도/)
+  // 행이 사라진 뒤 포커스가 갈 자리라 추가 버튼은 남긴다
+  assert.deepEqual(buttons(out), ['팀 결과물 추가'])
+})
+
+test('제목 없이 저장하면 창 맨 아래 안내를 화면 안으로 데려온다. 다시 눌러도 같다', async (t) => {
+  const { vm } = await mounted(t)
+  const scrolled = []
+  const doc = { body: {}, activeElement: null, querySelectorAll: () => [], querySelector: () => null, getElementById: (id) => ({ scrollIntoView: (options) => scrolled.push([id, options, vm.formError]) }) }
+  globalThis.document = doc
+  t.after(() => { delete globalThis.document })
+  vm.openEditor()
+  await vm.save()
+  await vm.save()
+  assert.equal(scrolled.length, 2)
+  assert.deepEqual(scrolled[0].slice(1), [{ block: 'nearest' }, '제목을 입력해 주세요.'])
+  assert.equal(scrolled[0][0], vm.errorId)
+})
+
 test('편집 창: md 크기 TbModal에 서버가 받는 칸만 있고, 잘못된 링크면 저장을 막는다', async (t) => {
   await stub(t)
   const out = await html(VIEW, { groupId: 'g1', role: 'editor' }, (vm) => { vm.openEditor(); vm.editor.draft.linksText = 'ftp://x' })
