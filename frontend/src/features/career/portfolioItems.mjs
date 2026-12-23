@@ -11,6 +11,8 @@ export const PORTFOLIO_SECTIONS = [
   { key: 'outcome', label: '성과', long: true },
   { key: 'contribution', label: '개인 기여', long: true },
 ]
+/** 항목 종류. 저장값은 한국어다. 팀 결과물(PR-26 ③)도 같은 종류를 쓴다. */
+export const PORTFOLIO_KINDS = ['케이스 스터디', '문서', '회고', '기타']
 export const MAX_LINKS = 10
 export const MAX_ACTIVITIES = 20
 
@@ -55,3 +57,9 @@ export function evidenceOf(item, { activities = [], experiences = [], loaded = t
 export const filledSections = (item) => PORTFOLIO_SECTIONS.filter((s) => String(item?.[s.key] ?? '').trim()).map((s) => ({ ...s, value: String(item[s.key]) }))
 /** 공개 화면에서 링크로 만들 주소. 서버도 http·https만 받지만 화면에서 한 번 더 거른다. */
 export const safeLinks = (item) => (Array.isArray(item?.links) ? item.links.filter(isWebUrl) : [])
+
+/** 팀 결과물에서 가져온 항목의 상태 글자. teamStatus는 서버가 응답에 넣는다. */
+const TEAM_STATUS_TEXT = { approved: '팀 결과물 · 승인됨', gone: '팀 결과물 · 승인받을 수 없음(원본 삭제)' }
+export const teamStatusText = (item) => (item?.teamResultId ? (TEAM_STATUS_TEXT[item.teamStatus] ?? '팀 결과물 · 공개 승인 전') : '')
+/** 공개 링크에 실을 수 있는가. 팀 결과물 항목은 방장이 승인한 것만이다(서버도 같은 규칙). */
+export const publishable = (item) => !item?.teamResultId || item.teamStatus === 'approved'

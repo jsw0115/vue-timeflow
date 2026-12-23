@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { MAX_ACTIVITIES, MAX_LINKS, PORTFOLIO_SECTIONS, evidenceOf, filledSections, linksFromText, portfolioDraft, portfolioValues, safeLinks } from '../src/features/career/portfolioItems.mjs'
+import { MAX_ACTIVITIES, MAX_LINKS, PORTFOLIO_SECTIONS, evidenceOf, filledSections, linksFromText, portfolioDraft, portfolioValues, safeLinks, PORTFOLIO_KINDS, publishable, teamStatusText } from '../src/features/career/portfolioItems.mjs'
 import { portfolioKind } from '../src/features/records/featureKinds.mjs'
 import { portfolioDocument } from '../src/features/career/portfolioBundles.mjs'
 
@@ -82,4 +82,17 @@ test('Q-39 링크 비밀번호: 링크 공개에만 보내고, 공개 화면은 
   const pub = read('src/views/share/PublicPortfolioView.vue')
   assert.match(pub, /type="password" autocomplete="current-password"/)
   assert.match(read('src/components/PortfolioLinkPanel.vue'), /비밀번호는 링크와 다른 길로 알려 주세요/)
+})
+
+test('팀 결과물에서 가져온 항목은 승인 상태를 글자로 알리고, 승인된 것만 공개할 수 있다', () => {
+  const copy = (teamStatus) => ({ id: 'p', teamResultId: 't', teamStatus })
+  assert.equal(teamStatusText({ id: 'p' }), '')
+  assert.equal(teamStatusText(copy('approved')), '팀 결과물 · 승인됨')
+  assert.equal(teamStatusText(copy('pending')), '팀 결과물 · 공개 승인 전')
+  assert.equal(teamStatusText(copy('gone')), '팀 결과물 · 승인받을 수 없음(원본 삭제)')
+  assert.equal(teamStatusText(copy(undefined)), '팀 결과물 · 공개 승인 전')
+  assert.equal(publishable({ id: 'p' }), true)
+  assert.equal(publishable(copy('approved')), true)
+  for (const status of ['pending', 'gone', undefined]) assert.equal(publishable(copy(status)), false)
+  assert.deepEqual(PORTFOLIO_KINDS, ['케이스 스터디', '문서', '회고', '기타'])
 })
