@@ -1,6 +1,6 @@
 # API 목록
 
-기준 2026-10-10. 총 357개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
+기준 2026-10-10. 총 374개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
 
 | 메서드 | 경로 | 인증 | 처리 | 소스 |
 |---|---|---|---|---|
@@ -311,6 +311,9 @@
 | DELETE | `/api/user/sessions/{id}` | JWT | 실제 처리 소스 있음 | UserProfileController |
 | GET | `/api/user/social-accounts` | JWT | 외부 연동 경계 | IntegrationController |
 | POST | `/api/user/social-accounts/{provider}/connect` | JWT | 외부 연동 경계 | IntegrationController |
+| DELETE | `/api/user/withdrawal` | JWT | 실제 처리 소스 있음 | UserProfileController |
+| GET | `/api/user/withdrawal` | JWT | 실제 처리 소스 있음 | UserProfileController |
+| POST | `/api/user/withdrawal` | JWT | 실제 처리 소스 있음 | UserProfileController |
 | GET | `/api/work/career/history` | JWT | 실제 처리 소스 있음 | WorkController |
 | DELETE | `/api/work/career/history/{careerId}` | JWT | 실제 처리 소스 있음 | WorkController |
 | GET | `/api/work/career/projects` | JWT | 실제 처리 소스 있음 | WorkController |
@@ -318,8 +321,15 @@
 | DELETE | `/api/work/career/projects/{id}` | JWT | 실제 처리 소스 있음 | WorkController |
 | GET | `/api/work/career/projects/{id}` | JWT | 실제 처리 소스 있음 | WorkController |
 | PUT | `/api/work/career/projects/{id}` | JWT | 실제 처리 소스 있음 | WorkController |
+| GET | `/api/work/classify/{kind}` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| PUT | `/api/work/classify/{kind}` | JWT | 실제 처리 소스 있음 | WorkLogController |
 | GET | `/api/work/cover-letter` | JWT | 실제 처리 소스 있음 | RecordActionsController |
 | PUT | `/api/work/cover-letter` | JWT | 실제 처리 소스 있음 | RecordActionsController |
+| GET | `/api/work/days` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| DELETE | `/api/work/logs/{date}` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| PUT | `/api/work/logs/{date}` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| DELETE | `/api/work/logs/{date}/history` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| GET | `/api/work/logs/{date}/history` | JWT | 실제 처리 소스 있음 | WorkLogController |
 | GET | `/api/work/portfolio` | JWT | 실제 처리 소스 있음 | WorkController |
 | POST | `/api/work/portfolio` | JWT | 실제 처리 소스 있음 | WorkController |
 | GET | `/api/work/portfolio-attachments` | JWT | 실제 처리 소스 있음 | PortfolioAttachmentController |
@@ -342,11 +352,16 @@
 | POST | `/api/work/projects/{projectId}/actuals` | JWT | 실제 처리 소스 있음 | ProjectReportController |
 | DELETE | `/api/work/projects/{projectId}/actuals/{actualId}` | JWT | 실제 처리 소스 있음 | ProjectReportController |
 | GET | `/api/work/projects/{projectId}/report-draft` | JWT | 실제 처리 소스 있음 | ProjectReportController |
+| GET | `/api/work/rates` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| PUT | `/api/work/rates` | JWT | 실제 처리 소스 있음 | WorkLogController |
 | GET | `/api/work/records` | JWT | 실제 처리 소스 있음 | WorkController |
 | POST | `/api/work/records` | JWT | 실제 처리 소스 있음 | WorkController |
 | DELETE | `/api/work/records/{id}` | JWT | 실제 처리 소스 있음 | WorkController |
 | GET | `/api/work/records/{id}` | JWT | 실제 처리 소스 있음 | WorkController |
 | PUT | `/api/work/records/{id}` | JWT | 실제 처리 소스 있음 | WorkController |
+| DELETE | `/api/work/report-template` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| GET | `/api/work/report-template` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| PUT | `/api/work/report-template` | JWT | 실제 처리 소스 있음 | WorkLogController |
 | GET | `/api/work/resume` | JWT | 실제 처리 소스 있음 | RecordActionsController |
 | PUT | `/api/work/resume` | JWT | 실제 처리 소스 있음 | RecordActionsController |
 | GET | `/api/work/wbs` | JWT | 실제 처리 소스 있음 | RecordActionsController |
@@ -355,6 +370,8 @@
 | DELETE | `/api/work/wbs/nodes/{id}` | JWT | 실제 처리 소스 있음 | WorkController |
 | GET | `/api/work/wbs/nodes/{id}` | JWT | 실제 처리 소스 있음 | WorkController |
 | PUT | `/api/work/wbs/nodes/{id}` | JWT | 실제 처리 소스 있음 | WorkController |
+| GET | `/api/work/weeks/{monday}` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| PUT | `/api/work/weeks/{monday}` | JWT | 실제 처리 소스 있음 | WorkLogController |
 | GET | `/api/work/wiki` | JWT | 실제 처리 소스 있음 | WorkController |
 | POST | `/api/work/wiki` | JWT | 실제 처리 소스 있음 | WorkController |
 | DELETE | `/api/work/wiki/{id}` | JWT | 실제 처리 소스 있음 | WorkController |

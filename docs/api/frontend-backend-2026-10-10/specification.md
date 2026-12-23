@@ -3930,6 +3930,34 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## DELETE /api/user/withdrawal
+
+인증은 JWT이며 소스는 UserProfileController.java다. 성공 HTTP는 200다.
+
+유예 기간에만 취소할 수 있다. 신청하지 않은 계정에도 200이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/user/withdrawal
+
+인증은 JWT이며 소스는 UserProfileController.java다. 성공 HTTP는 200다.
+
+신청하지 않았으면 두 값이 null이다. closesAt은 신청 30일 뒤다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/user/withdrawal
+
+인증은 JWT이며 소스는 UserProfileController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| password | string | 예 | 길이 ≤ 200 |
+
+비밀번호가 틀리면 400이고 실패 횟수를 센다. 이미 신청했으면 처음 시각을 그대로 돌려준다. 남는 최고 관리자가 없으면 409다. 30일이 지나면 로그인과 토큰을 막고 공개 링크를 닫지만 자료는 지우지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/work/career/history
 
 인증은 JWT이며 소스는 WorkController.java다. 성공 HTTP는 200다.
@@ -4037,6 +4065,39 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/work/classify/{kind}
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | kind | String | 예 | 없음 |
+
+kind는 categories(실적 분류와 옮긴 작업) 또는 defects(결함·개선 유형)다. 다른 값은 404다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/work/classify/{kind}
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | kind | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| categories | array 또는 null | 아니오 | 기능 규약 참조 |
+| moves | array 또는 null | 아니오 | 기능 규약 참조 |
+| items | array 또는 null | 아니오 | 기능 규약 참조 |
+| version | integer | 아니오 | 최소 1 |
+
+{kind}가 categories면 categories·moves를, defects면 items를 함께 보낸다. 다른 쪽 칸을 보내면 400이다. 결함 번호는 앞자리 0이 있을 수 있어 문자열이다.
+
+version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/work/cover-letter
 
 인증은 JWT이며 소스는 RecordActionsController.java다. 성공 HTTP는 200다.
@@ -4058,6 +4119,78 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | version | integer | 아니오 | 최소 1 |
 
 version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/work/days
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | from | String | 예 | 없음 |
+| query | to | String | 예 | 없음 |
+
+from~to는 최대 400일. leaves는 기간과 겹치는 연차·반차·휴무 업무 기록이며 취소·다른 담당자 것도 준다(화면이 거른다). holidayYears는 서버가 공휴일 목록을 가진 연도 전부다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/work/logs/{date}
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | date | String | 예 | 없음 |
+| query | version | long | 예 | 없음 |
+
+그 날의 이력도 함께 지운다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/work/logs/{date}
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | date | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| date | string | 예 | date |
+| startTime | string 또는 null | 아니오 | 기능 규약 참조 |
+| endTime | string 또는 null | 아니오 | 기능 규약 참조 |
+| items | array | 예 | 기능 규약 참조 |
+| shares | array 또는 null | 아니오 | 기능 규약 참조 |
+| features | array 또는 null | 아니오 | 기능 규약 참조 |
+| version | integer | 아니오 | 최소 1 |
+
+하루 1건의 업무일지. items는 작업(상태 done·doing·planned, excluded면 보고에서 뺀다), shares는 직접 나눈 공수다. 덮어쓰면 바로 전 내용이 이력에 남고 날짜마다 최근 20개를 둔다. 비밀번호로 보이는 줄은 화면이 저장 전에 묻고 서버는 막지 않는다.
+
+version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다. 내용이 같으면 이력을 남기지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/work/logs/{date}/history
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | date | String | 예 | 없음 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/work/logs/{date}/history
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | date | String | 예 | 없음 |
+
+최신이 먼저다. savedAt은 그 내용을 저장했던 시각이다. 되돌리기는 log를 지금 version으로 다시 PUT한다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -4359,6 +4492,28 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/work/rates
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/work/rates
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| enabled | boolean | 예 | 기능 규약 참조 |
+| rates | array | 예 | 기능 규약 참조 |
+| version | integer | 아니오 | 최소 1 |
+
+프로젝트 단가. enabled가 false면 화면이 금액을 셈하지 않는다(기본). 금액 계산은 화면이 한다.
+
+version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/work/records
 
 인증은 JWT이며 소스는 WorkController.java다. 성공 HTTP는 200다.
@@ -4386,7 +4541,7 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 |---|---|---|---|
 | title | string | 예 | 길이 ≤ 200 |
 | body | string 또는 null | 아니오 | 기능 규약 참조 |
-| type | string | 예 | 연차/반차/외근/출장/이직 |
+| type | string | 예 | 연차/반차/외근/출장/이직/휴무 |
 | owner | string | 예 | 길이 ≤ 200 |
 | projectId | string 또는 null | 아니오 | 기능 규약 참조 |
 | status | string 또는 null | 아니오 | 기능 규약 참조 |
@@ -4400,12 +4555,15 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | partner | string 또는 null | 아니오 | 기능 규약 참조 |
 | transport | string 또는 null | 아니오 | 기능 규약 참조 |
 | expense | number 또는 null | 아니오 | 기능 규약 참조 |
+| booking | string 또는 null | 아니오 | 기능 규약 참조 |
+| approval | string 또는 null | 아니오 | 기능 규약 참조 |
+| claim | string 또는 null | 아니오 | 기능 규약 참조 |
 | fromCompany | string 또는 null | 아니오 | 기능 규약 참조 |
 | toCompany | string 또는 null | 아니오 | 기능 규약 참조 |
 | role | string 또는 null | 아니오 | 기능 규약 참조 |
 | handover | string 또는 null | 아니오 | 기능 규약 참조 |
 
-종료 일시는 시작 이후. 반차는 같은 날짜와 half 필수. 연차는 leaveDays 0.5일 단위. 외근·출장은 location, 출장은 expense, 이직은 toCompany/role 필수.
+종료 일시는 시작 이후. 반차는 같은 날짜와 half 필수. 연차는 leaveDays 0.5일 단위. 외근·출장은 location, 출장은 expense, 외근의 transport·expense는 선택. booking·approval·claim(교통 예약·비용 결재·청구)은 외근·출장만 todo·done이고 빈 값이면 해당 없음. 이직은 toCompany/role 필수.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -4442,7 +4600,7 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 |---|---|---|---|
 | title | string | 예 | 길이 ≤ 200 |
 | body | string 또는 null | 아니오 | 기능 규약 참조 |
-| type | string | 예 | 연차/반차/외근/출장/이직 |
+| type | string | 예 | 연차/반차/외근/출장/이직/휴무 |
 | owner | string | 예 | 길이 ≤ 200 |
 | projectId | string 또는 null | 아니오 | 기능 규약 참조 |
 | status | string 또는 null | 아니오 | 기능 규약 참조 |
@@ -4456,13 +4614,53 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | partner | string 또는 null | 아니오 | 기능 규약 참조 |
 | transport | string 또는 null | 아니오 | 기능 규약 참조 |
 | expense | number 또는 null | 아니오 | 기능 규약 참조 |
+| booking | string 또는 null | 아니오 | 기능 규약 참조 |
+| approval | string 또는 null | 아니오 | 기능 규약 참조 |
+| claim | string 또는 null | 아니오 | 기능 규약 참조 |
 | fromCompany | string 또는 null | 아니오 | 기능 규약 참조 |
 | toCompany | string 또는 null | 아니오 | 기능 규약 참조 |
 | role | string 또는 null | 아니오 | 기능 규약 참조 |
 | handover | string 또는 null | 아니오 | 기능 규약 참조 |
 | version | integer | 예 | 최소 1 |
 
-종료 일시는 시작 이후. 반차는 같은 날짜와 half 필수. 연차는 leaveDays 0.5일 단위. 외근·출장은 location, 출장은 expense, 이직은 toCompany/role 필수.
+종료 일시는 시작 이후. 반차는 같은 날짜와 half 필수. 연차는 leaveDays 0.5일 단위. 외근·출장은 location, 출장은 expense, 외근의 transport·expense는 선택. booking·approval·claim(교통 예약·비용 결재·청구)은 외근·출장만 todo·done이고 빈 값이면 해당 없음. 이직은 toCompany/role 필수.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/work/report-template
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | version | Long | 아니오 | 없음 |
+
+기본 양식으로 돌린다. version을 빼면 지금 있는 것을 지우고, 없어도 204다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/work/report-template
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/work/report-template
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| body | string | 예 | 길이 ≤ 20000 |
+| project | string 또는 null | 아니오 | 기능 규약 참조 |
+| sub | string 또는 null | 아니오 | 기능 규약 참조 |
+| item | string 또는 null | 아니오 | 기능 규약 참조 |
+| detail | string 또는 null | 아니오 | 기능 규약 참조 |
+| version | integer | 아니오 | 최소 1 |
+
+주간보고 양식. project·sub·item·detail은 빈 값도 되고 앞 공백에 뜻이 있어 다듬지 않는다.
+
+version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -4586,6 +4784,38 @@ version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있�
 | startDate | string 또는 null | 아니오 | 기능 규약 참조 |
 | endDate | string 또는 null | 아니오 | 기능 규약 참조 |
 | version | integer | 예 | 최소 1 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/work/weeks/{monday}
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | monday | String | 예 | 없음 |
+
+plan은 그 주에 저장한 계획, previous는 그 앞 주들 가운데 마지막으로 저장한 계획이다. 월요일이 아니면 400이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/work/weeks/{monday}
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | monday | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| date | string | 예 | date |
+| items | array | 예 | 기능 규약 참조 |
+| version | integer | 아니오 | 최소 1 |
+
+그 주 월요일을 키로 하는 차주 계획. carried는 넘어온 주 수다.
+
+version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

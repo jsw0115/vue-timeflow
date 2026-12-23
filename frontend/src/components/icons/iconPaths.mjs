@@ -87,7 +87,7 @@ export const NAV_ICONS = {
   '/events': 'clock', '/events/dday': 'flag', '/events/templates': 'layers', '/tasks': 'check', '/routines': 'repeat', '/routines/history': 'history',
   '/diary': 'book', '/diary/summary': 'doc', '/memos': 'note', '/tags': 'hash', '/my-posts': 'list', '/money': 'wallet',
   '/stats': 'bars', '/stats/daily': 'pulse', '/stats/category': 'pie', '/stats/compare': 'compare', '/stats/godlife': 'star', '/insight': 'sparkle',
-  '/work': 'briefcase', '/work/history': 'archive', '/work/labor': 'calculator', '/work/wbs': 'tree', '/work/wiki': 'bookOpen', '/work/career': 'lock',
+  '/work': 'briefcase', '/work/log': 'pen', '/work/history': 'archive', '/work/labor': 'calculator', '/work/wbs': 'tree', '/work/wiki': 'bookOpen', '/work/career': 'lock',
   '/share': 'share', '/share/groups': 'users', '/share/visibility': 'eye', '/share/files': 'clip', '/share/preview': 'image', '/share/blocked': 'ban',
   '/address': 'contacts', '/chat': 'message', '/community': 'globe', '/community/new': 'plusSquare', '/community/ranking': 'trophy', '/community/challenge': 'medal',
   '/sync': 'sync',
