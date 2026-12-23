@@ -103,8 +103,11 @@ async function refresh() {
       if (session.refreshToken !== original) return false
       save({ ...session, ...tokens }); return true
     }).catch((error) => {
-      // 서버가 거절한 것(4xx)만 로그인이 끝난 것이다. 시간 초과·연결 끊김·5xx는 갱신됐는지 모른다
-      if (!(error.status >= 400 && error.status < 500)) throw error
+      // 서버가 이 토큰을 거절한 것만 로그인이 끝난 것이다. 계정 행이 잠겨 난 409는 토큰이 그대로고, 시간 초과·연결 끊김·5xx는 갱신됐는지 모른다
+      if (![400, 401, 403].includes(error.status)) {
+        // 갱신의 409를 그대로 주면 부른 쪽이 자기 저장이 충돌한 것으로 읽는다
+        throw error.status < 500 ? Object.assign(new Error('서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.'), { status: 503 }) : error
+      }
       if (session.refreshToken === original) { clearSession(); sessionNotice.ended = true }
       return false
     }).finally(() => { if (refreshing === mine) refreshing = null })

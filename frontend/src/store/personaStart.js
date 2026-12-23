@@ -65,7 +65,7 @@ const unsaved = new Map()
 /** 구역마다 이 창이 아는 계정 상태. base는 마지막으로 본 version, tried는 보냈지만 결과를 모르는 값, left는 이 기기에 남겨 둔 값, unsent는 아직 저장되거나 남겨 두지 않은 변경을 고친 때다. */
 const unseen = () => ({ start: { base: 0, tried: [], left: null, unsent: 0 }, layout: { base: 0, tried: [], left: null, unsent: 0 } })
 let seen = unseen()
-// '지우고 로그아웃'을 고른 계정과 때. 그 전에 고친 값은 보내던 요청이 뒤늦게 실패해도 이 기기에 남기지 않는다
+// '지우고 로그아웃'을 고른 계정과 그때의 generation. 다시 로그인하기 전의 값은 보내던 요청이 뒤늦게 실패해도 이 기기에 남기지 않는다
 let wiped = {}
 
 /** 메뉴 목록은 App.vue가 initNavFavorites로 넘긴다. 그 전에는 경로를 검사할 수 없어 기다린다. */
@@ -92,6 +92,8 @@ const screen = {
   start: () => ({ persona: personaStart.persona, menu: [...navFavorites.paths], expandAll: personaStart.expandAll }),
   layout: () => ({ layout: readLayout() }),
 }
+/** 로그아웃 상태에서 고른 값을 아직 보내지 않았으면 그 값은 브라우저에 남아 다음 계정에 올라간다. 여기에도 남기면 두 계정에 저장된다(DEC-106). */
+const inBrowser = (part, move, owner) => move[part] && startLocal.uploading[part] !== owner
 /** keeping이면 결과를 모르는 실패(연결 끊김·시간 초과·서버 오류·로그인 만료)에서 값을 고친 계정의 것으로 이 기기에 남긴다(DEC-62). */
 const saveNow = (part, keeping = false) => inTurn(part, async () => {
   const move = moving, asked = generation, mine = seen[part], owner = session.userId, queuedAt = Date.now(), body = screen[part]()
@@ -105,8 +107,8 @@ const saveNow = (part, keeping = false) => inTurn(part, async () => {
     const stale = error?.kind === 'stale' && asked === generation
     // 4xx는 저장하지 않은 것이 확실한 거절이라 다시 보내지 않는다. 401은 로그인이 끝난 것이라 다시 로그인하면 보낸다
     const unknown = !stale && !(error?.status >= 400 && error.status < 500 && error.status !== 401)
-    const item = keeping ? { owner, seq: part, body, queuedAt } : mine.left
-    if (unknown && item) mine.left = await keep({ ...item, base: mine.base, tried: [...mine.tried] })
+    const item = keeping ? !inBrowser(part, move, owner) && { owner, seq: part, body, queuedAt } : mine.left
+    if (unknown && item) mine.left = await keep({ ...item, base: mine.base, tried: [...mine.tried] }, asked)
     else if (keeping && !stale) { await dropLeft(); mine.left = null }
     if (keeping && !stale) sent()
     throw error
@@ -118,8 +120,8 @@ const saveNow = (part, keeping = false) => inTurn(part, async () => {
   if (asked === generation) settled(part)
 })
 /** 늦게 실패한 옛 저장은 그 뒤에 남긴 새 값을 덮지 않는다. 기기에 남기지 못하면 null을 돌려준다. */
-async function keep(item) {
-  if (item.owner === wiped.owner && item.queuedAt <= wiped.at) return null
+async function keep(item, asked) {
+  if (item.owner === wiped.owner && asked <= wiped.generation) return null
   try {
     if (!(await settingsStorage.list(item.owner)).some((row) => row.seq === item.seq && row.queuedAt > item.queuedAt)) await settingsStorage.put(item)
     return item
@@ -163,7 +165,7 @@ export async function resendStart() {
 }
 onSendPending(resendStart)
 onOutboxClear((owner) => {
-  wiped = { owner, at: Date.now() }
+  wiped = { owner, generation }
   for (const mine of Object.values(seen)) Object.assign(mine, { left: null, unsent: 0 })
 })
 function canSync() { return Boolean(session.userId) && loaded && !applying }
@@ -182,10 +184,9 @@ onSignOut(() => Promise.all(Object.keys(seen).map((part) => Promise.resolve(turn
 /** 계정이 바뀌기 직전에 부른다(화면은 아직 앞 계정의 값이다). 저장됐는지 모르는 변경을 고친 계정의 것으로 이 기기에 남긴다. */
 function keepUnsent(owner) {
   for (const [part, mine] of Object.entries(seen)) {
-    // 로그아웃 상태에서 고른 값을 아직 보내지 않았으면 그 값은 브라우저에 남아 다음 계정에 올라간다. 여기에도 남기면 두 계정에 저장된다(DEC-106)
-    if (!owner || !mine.unsent || (moving[part] && startLocal.uploading[part] !== owner)) continue
+    if (!owner || !mine.unsent || inBrowser(part, moving, owner)) continue
     mine.left = { owner, seq: part, body: screen[part](), queuedAt: mine.unsent, base: mine.base, tried: [...mine.tried] }
-    void keep(mine.left)
+    void keep(mine.left, generation)
   }
 }
 const queueStart = debounce('start')

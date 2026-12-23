@@ -109,8 +109,8 @@ test('갱신의 답이 끝내 오지 않으면 60초에 끊고, 다음 요청이
   assert.equal(await apiRequest('/api/tasks'), 'ok')
 })
 
-test('갱신이 연결 끊김이나 5xx로 끝나면 로그인을 끝내지 않는다. 서버가 거절한 401만 로그인을 끝낸다', async () => {
-  for (const end of [(late) => late.fail(), (late) => late.reply(504), (late) => late.reply(500)]) {
+test('갱신이 연결 끊김·5xx나 잠금 충돌(409)·한도(429)로 끝나면 로그인을 끝내지 않는다. 서버가 토큰을 거절한 것(400·401·403)만 로그인을 끝낸다', async () => {
+  for (const end of [(late) => late.fail(), (late) => late.reply(504), (late) => late.reply(500), (late) => late.reply(408), (late) => late.reply(409), (late) => late.reply(429)]) {
     const late = lateRefresh()
     const seen = await follow(apiRequest('/api/tasks')); await wait(30000); timedOut(seen)
     const next = await follow(apiRequest('/api/tasks'))
@@ -119,10 +119,13 @@ test('갱신이 연결 끊김이나 5xx로 끝나면 로그인을 끝내지 않�
     assert.ok(!(next.error.status >= 400 && next.error.status < 500), '연결 문제를 로그인 만료나 거절로 알리지 않는다')
     assert.deepEqual([session.userId, session.refreshToken, sessionNotice.ended], ['u1', 'r1', false])
   }
-  const late = lateRefresh()
-  const seen = await follow(apiRequest('/api/tasks')); await wait(30000); timedOut(seen)
-  late.reply(401); await flush()
-  assert.deepEqual([session.userId, sessionNotice.ended], [undefined, true])
+  for (const status of [400, 401, 403]) {
+    sessionNotice.ended = false; Object.assign(session, { accessToken: 'a1', refreshToken: 'r1', userId: 'u1' })
+    const late = lateRefresh()
+    const seen = await follow(apiRequest('/api/tasks')); await wait(30000); timedOut(seen)
+    late.reply(status); await flush()
+    assert.deepEqual([session.userId, sessionNotice.ended], [undefined, true], String(status))
+  }
 })
 
 test('시간 초과한 뒤에 갱신이 끝나도 쓰기를 다시 보내지 않고, 새 토큰은 다음 요청이 쓴다', async () => {
@@ -332,6 +335,17 @@ test('할 일·루틴의 완료 표시가 시간 초과하면 단정하지 않�
   await wait(30000)
   assert.match(tasks.notice.message, /^30초 동안 .*반영됐는지 알 수 없어요/)
   assert.deepEqual([tasks.list.value[0].done, tasks.list.value[0].version], [true, 2])
+  // 체크리스트의 완료도 같다. 다시 읽지 않으면 옛 version으로 눌러 409가 난다
+  let itemDone = false
+  answer((url, { method = 'GET', signal }) => {
+    if (method !== 'GET') { itemDone = true; return hang(signal) }
+    return reply(200, [{ id: 'c1', title: '항목', done: itemDone, completed: itemDone, version: itemDone ? 2 : 1 }])
+  })
+  const [task] = tasks.list.value
+  await tasks.loadChecklist(task)
+  await follow(tasks.setItemDone(task, tasks.checklist(task).items[0], true)); await wait(30000)
+  assert.match(tasks.notice.message, /^30초 동안 .*반영됐는지 알 수 없어요/)
+  assert.deepEqual([tasks.checklist(task).items[0].done, tasks.checklist(task).items[0].version], [true, 2])
   // 할 일은 저장했고 체크리스트의 결과만 모른다. 저장하지 못했다고 섞어 말하지 않는다
   answer((url, { method = 'GET', signal }) => (method === 'GET' ? reply(200, []) : url.includes('/checklist-items') ? hang(signal) : reply(200, { id: 't2', title: '새 할 일', status: 'TODO', version: 1 })))
   const values = { title: '새 할 일' }, items = [{ id: 'd1', title: '항목', done: false }]

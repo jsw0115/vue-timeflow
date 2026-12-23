@@ -154,6 +154,8 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
       if (error.kind === 'stale') return null
       notice.message = error.timeout ? error.message : error.kind === 'conflict' ? '체크리스트가 다른 곳에서 바뀌어 최신 내용을 불러왔어요.' : '체크리스트 완료 표시를 저장하지 못했어요. 다시 눌러 주세요.'
       if (error.kind === 'conflict') await loadChecklist(task)
+      // 저장됐는지 모르므로 다시 읽어 확인할 수 있게 한다. 응답을 기다리며 칸을 더 잠그지 않는다
+      else if (error.timeout) void loadChecklist(task)
       return null
     } finally {
       busyItems.delete(item.id)
