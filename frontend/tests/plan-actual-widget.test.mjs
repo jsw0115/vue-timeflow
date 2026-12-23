@@ -267,7 +267,7 @@ test('오늘 화면: 위젯을 끈 사람에게만 못 읽은 계획의 이유�
       // 일정 목록은 처음 그릴 때부터 실패가 보인다. 계획 블록은 그린 뒤에 읽는다
       if (path === EVENTS) assert.match(main, box)
       all[path] = []
-      vm.retryPlanNotice(); await settle()
+      vm.retryNotice(); await settle()
       assert.equal(vm.planFailed, false, path); assert.equal(vm.planState, 'ready', path)
     })
     await see(EVENTS, false, (vm, main) => { assert.equal(vm.planNotice, false); assert.doesNotMatch(main, box) })
@@ -275,8 +275,81 @@ test('오늘 화면: 위젯을 끈 사람에게만 못 읽은 계획의 이유�
     await see(PROFILE, true, (vm) => assert.equal(vm.planNotice, false, '하루 시작 시각만 못 읽은 것은 계획 실패가 아니다'))
   } finally { resetLayout(); localStorage.clear() }
   const source = read('views/home/HomeView.vue')
-  assert.match(source, /<TbStateView v-if="planNotice" ref="planError" state="error" :title="tr\('계획을 불러오지 못했어요'\)"[\s\S]*<DayTimeline ref="timeline"/)
+  assert.match(source, /<TbStateView v-if="noticeTitle" ref="planError" state="error" :title="noticeTitle"[\s\S]*<DayTimeline ref="timeline"/)
   assert.match(source, /tl-scroll[\s\S]{0,80}focus\(\)/, '다시 읽어 안내가 사라지면 시간표로 포커스를 옮긴다')
+})
+
+/** 로그인한 오늘 화면을 flip 위젯의 보이기를 뒤집어 그린다. main·side는 주석과 scoped 표시를 뺀 타임라인 열과 보조 열이다. */
+async function today(failing, flip, run, answers = {}) {
+  const { resetLayout, toggleVisible } = await load('store/dashboard.js')
+  const all = { [PROFILE]: PROFILE_OK, [RECORDS + '/current']: CURRENT, ...Object.fromEntries(failing.map((path) => [path, fail])), ...answers }
+  localStorage.clear()
+  try {
+    return await signedIn(all, async () => {
+      resetLayout(); flip.forEach(toggleVisible)
+      const draw = async () => {
+        const { vm, html } = await mount('views/home/HomeView.vue', {}, '/?date=' + DAY)
+        const clean = html.replace(/<!--.*?-->| data-v-[0-9a-f]+/g, '')
+        return { vm, main: clean.slice(clean.indexOf('class="today-main"'), clean.indexOf('class="today-side"')), side: clean.slice(clean.indexOf('class="today-side"')) }
+      }
+      const first = await draw(); await settle()
+      return run(first, all, draw)
+    })
+  } finally { resetLayout(); localStorage.clear() }
+}
+const boxes = (html) => (html.match(/<div class="tb-state"[^>]*data-state="error"/g) ?? []).length
+
+test('오늘 화면: 계정 정보를 못 읽었는데 그것을 알리는 위젯을 모두 끄면 타임라인 위에서 알린다(IMP-059 (1))', async () => {
+  const reason = /계정 정보\(시간대·하루 시작 시각\)를 불러오지 못해/
+  await today([PROFILE], ['planActual', 'routine'], ({ main }) => assert.match(main, reason))
+  // 위젯이 하나라도 있으면 그 위젯이 알리므로 겹쳐 알리지 않는다
+  for (const hidden of [['planActual'], ['routine'], []]) await today([PROFILE], hidden, ({ main }) => assert.doesNotMatch(main, reason, hidden.join()))
+  await today([], ['planActual', 'routine'], ({ main }) => assert.doesNotMatch(main, reason))
+  // 계획 오류 상자가 있으면 그 다시 시도가 계정 정보도 다시 읽으므로 두 알림을 쌓지 않는다
+  await today([PROFILE, EVENTS], ['planActual', 'routine'], ({ main }) => { assert.equal(boxes(main), 1); assert.doesNotMatch(main, reason) })
+})
+
+test('오늘 화면: 일정을 못 읽었거나 읽는 중이면 일정이 없다거나 0개라고 말하지 않는다(IMP-059 (2))', async () => {
+  const none = /오늘 예정된 일정이 없어요|등록된 일정이 없어요/
+  const count = (side) => side.match(/<dt>오늘 일정<\/dt><dd class="num">([\s\S]*?)<\/dd>/)[1]
+  const widget = (side) => side.match(/<article[^>]*data-widget="eventsCount"[\s\S]*?<\/article>/)[0]
+  // eventsCount는 기본이 꺼짐이라 켠다
+  await today([EVENTS], ['eventsCount'], ({ side }) => {
+    assert.doesNotMatch(side, none)
+    assert.equal(count(side), '<small>확인하지 못했어요</small>')
+    assert.match(widget(side), /확인하지 못했어요/); assert.doesNotMatch(widget(side), /<b>0/)
+    assert.match(side.match(/<article[^>]*data-widget="events"[\s\S]*?<\/article>/)[0], /확인하지 못했어요/)
+  })
+  await today([], ['eventsCount'], ({ side }) => { assert.match(side, /오늘 예정된 일정이 없어요/); assert.equal(count(side), '0'); assert.match(widget(side), /<b>0[\s\S]*등록된 일정이 없어요/) })
+  await today([], ['eventsCount'], ({ side }) => {
+    assert.doesNotMatch(side, none); assert.equal(count(side), '<small>불러오는 중</small>'); assert.match(widget(side), /불러오는 중/)
+  }, { [EVENTS]: () => new Promise(() => {}) })
+})
+
+test('오늘 화면: 실제 기록과 계획을 모두 못 읽으면 오류 상자 하나로 말하고 둘 다 다시 읽는다(IMP-059 (3))', async () => {
+  const cases = [
+    [[EVENTS, RECORDS], ['planActual'], '계획과 실제 기록을 불러오지 못했어요'],
+    [[RECORDS], ['planActual'], '실제 기록을 불러오지 못했어요'],
+    [[EVENTS], ['planActual'], '계획을 불러오지 못했어요'],
+    // 위젯이 있으면 계획 실패는 위젯이 알린다
+    [[EVENTS, RECORDS], [], '실제 기록을 불러오지 못했어요'],
+  ]
+  for (const [failing, hidden, title] of cases) {
+    await today(failing, hidden, async (first, all, draw) => {
+      await first.vm.refreshRecords(); await settle()
+      const { vm, main } = await draw()
+      assert.equal(boxes(main), 1, title)
+      assert.equal(vm.noticeTitle, title)
+      assert.ok(main.includes(`<p class="tb-state-title">${title}</p>`), title)
+      for (const path of failing) all[path] = []
+      vm.retryNotice()
+      // 다시 읽기 시작하면 실패 표시가 먼저 사라지므로 제목은 누른 때의 것을 붙잡는다
+      assert.equal(vm.noticeTitle, title)
+      await settle()
+      if (hidden.length) assert.equal(vm.planFailed, false, title)
+      assert.equal(vm.recordsFailed, false, title)
+    })
+  }
 })
 
 const DAILY = 'views/planner/PlannerDailyView.vue'
