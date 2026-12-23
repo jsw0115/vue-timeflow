@@ -502,7 +502,11 @@ test('날짜를 키보드로 치는 동안은 기다렸다가 칸을 떠나거�
   assert.deepEqual(sent.slice(1), ['2026-12-22'], 'Enter 뒤에 떠나도 한 번이다')
   on.change(at('2026-12-01'))
   assert.equal(sent.at(-1), '2026-12-01')
-  for (const file of ['WeeklyPanel.vue', 'PeriodPicker.vue']) assert.doesNotMatch(read('components/workreport/' + file), /type="date"[^>]*@change/, file)
+  for (const file of ['WeeklyPanel.vue', 'PeriodPicker.vue']) {
+    assert.doesNotMatch(read('components/workreport/' + file), /type="date"[^>]*@change/, file)
+    // max가 없으면 Chrome이 연도를 6자리까지 받아 월이 연도에 붙는다
+    assert.doesNotMatch(read('components/workreport/' + file), /type="date"(?! max="9999-12-31")/, file)
+  }
 })
 
 test('차주 계획에 적다 만 할 일은 탭을 옮겨도 남고, 나가기 전에 묻는다', async () => {
