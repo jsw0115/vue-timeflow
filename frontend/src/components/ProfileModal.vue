@@ -1,7 +1,9 @@
 <script setup>
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import Modal from './Modal.vue'
+import TbModal from '../design-system/components/TbModal.vue'
+import TbButton from '../design-system/components/TbButton.vue'
+import { listFocus } from '../composables/useOverlayFocus.js'
 import { tr, unit } from '../store/locale'
 import { profileModal, profileOf, closeProfile, blockFromProfile } from '../store/people'
 import { tbConfirm } from '../design-system/components/tbConfirm.js'
@@ -12,6 +14,14 @@ const p = computed(() => profileOf(profileModal.name))
 // 보기 전용 창이라 화면이 바뀌면(뒤로 가기 포함) 닫는다(IMP-025)
 const route = useRoute()
 watch(() => route.path, () => { if (profileModal.open) closeProfile() })
+
+// 차단하면 일정 참석자 후보에서 그 사람 줄이 빠진다. 열 때 ⓘ의 자리를 잡아 두고 닫은 뒤 다음 ⓘ로 간다
+let restoreFocus = () => {}
+watch(() => profileModal.open, (open) => { if (open) restoreFocus = listFocus('.picker-row .person-info', '.tb-modal') })
+function close() {
+  closeProfile()
+  restoreFocus()
+}
 
 async function onBlock() {
   if (!(await tbConfirm({
@@ -30,7 +40,7 @@ function onChat() {
 </script>
 
 <template>
-  <Modal v-if="profileModal.open" :title="tr('프로필')" @close="closeProfile">
+  <TbModal v-if="profileModal.open" :title="tr('프로필')" size="sm" @close="close">
     <div class="profile-head">
       <i class="profile-avatar">{{ p.name[0] }}</i>
       <div style="min-width: 0">
@@ -60,11 +70,9 @@ function onChat() {
     <p class="form-note">{{ tr('업무·경력 기록은 프로필에 표시되지 않아요. 본인만 볼 수 있습니다.') }}</p>
 
     <template #footer>
-      <button type="button" class="modal-secondary" @click="closeProfile">{{ tr('취소') }}</button>
-      <div class="form-row">
-      <button class="primary" style="flex: 1" @click="onChat">{{ tr('메시지 보내기') }}</button>
-      <button class="review" style="margin: 0" @click="onBlock">{{ p.blocked ? tr('차단 해제') : tr('차단') }}</button>
-          </div>
+      <TbButton variant="secondary" @click="close">{{ tr('취소') }}</TbButton>
+      <TbButton variant="ghost" @click="onBlock">{{ p.blocked ? tr('차단 해제') : tr('차단') }}</TbButton>
+      <TbButton variant="primary" @click="onChat">{{ tr('메시지 보내기') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>

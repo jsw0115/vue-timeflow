@@ -10,14 +10,6 @@ import { shortcutFor } from '../src/shell/shortcuts.mjs'
 const src = fileURLToPath(new URL('../src/', import.meta.url))
 const read = file => readFileSync(path.join(src, file), 'utf8')
 
-test('Modal은 <dialog>·showModal 없이 role=dialog·aria-modal·useOverlayFocus를 쓴다(iOS 14)', () => {
-  const m = read('components/Modal.vue')
-  assert.doesNotMatch(m, /<dialog|showModal/); assert.match(m, /role="dialog"/); assert.match(m, /aria-modal="true"/); assert.match(m, /useOverlayFocus\(/)
-  assert.match(m, /class="app-dialog"/); assert.doesNotMatch(m.replace(/@supports[\s\S]*?\}\s*\}/g, ''), /100dvh/)
-  assert.doesNotMatch(m, /::backdrop/)
-  // 스크림을 누르기 시작했을 때만 닫는다(글을 고르다 밖에서 손을 떼도 작성 중인 내용이 닫히지 않게)
-  assert.match(m, /class="app-dialog-scrim"[^>]*@pointerdown/)
-})
 test('겹침 스택: 맨 위부터 닫고, 비면 false', () => {
   const calls = []; const offA = registerOverlay(() => calls.push('a')); const offB = registerOverlay(() => calls.push('b'))
   assert.equal(hasOpenOverlay(), true)

@@ -3,7 +3,8 @@
 // 닫은 공지는 이 브라우저에만 기억한다(공지를 고치면 다시 보인다). 서버 공지를 불러오지 못하면 아무것도 보이지 않는다.
 import { computed, ref, watch } from 'vue'
 import { tr } from '../store/locale'
-import Modal from './Modal.vue'
+import TbModal from '../design-system/components/TbModal.vue'
+import TbButton from '../design-system/components/TbButton.vue'
 import { session } from '../features/auth/session.js'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { createNoticeClient, dismissKey } from '../features/notices/notices.mjs'
@@ -40,12 +41,12 @@ const popup = computed(() => open.value.find((notice) => notice.popup === true) 
       <button type="button" class="button-text" :aria-label="tr('{name} 공지 닫기', { name: notice.title })" @click="dismiss(notice)">{{ tr('닫기') }}</button>
     </article>
   </section>
-  <Modal v-if="popup" :title="popup.title" @close="dismiss(popup)">
+  <TbModal v-if="popup" :title="popup.title" @close="dismiss(popup)">
     <p class="notice-popup-body">{{ popup.body }}</p>
     <template #footer>
-      <button type="button" class="primary" @click="dismiss(popup)">{{ tr('확인') }}</button>
+      <TbButton variant="primary" @click="dismiss(popup)">{{ tr('확인') }}</TbButton>
     </template>
-  </Modal>
+  </TbModal>
 </template>
 
 <style scoped>

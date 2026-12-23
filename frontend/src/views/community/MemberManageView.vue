@@ -4,7 +4,8 @@ import { tr } from '../../store/locale'
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import SubPageHeader from '../../components/SubPageHeader.vue'
-import Modal from '../../components/Modal.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import TbModal from '../../design-system/components/TbModal.vue'
 import PersonFinder from '../../components/share/PersonFinder.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
@@ -28,18 +29,24 @@ async function loadMembers() {
   try { members.value = await communityClient.members(id.value); listStatus.value = 'ready' } catch (e) { error.value = communityErrorText(e); listStatus.value = 'error' }
 }
 watch(() => [status.value, isMember.value, id.value], loadMembers, { immediate: true })
+// 다른 커뮤니티로 옮기면 초대 창이 남아 새 커뮤니티에 초대하지 않게 닫고, 앞 커뮤니티의 결과 문구도 지운다
+watch(id, () => { showInvite.value = false; notice.value = ''; error.value = '' })
 
 async function invite(person) {
   if (busy.value) return
+  const at = id.value
   busy.value = 'invite'
   notice.value = ''
   error.value = ''
-  try { await communityClient.invite(id.value, person.id); notice.value = tr('{name}님을 초대했어요. 커뮤니티 목록에서 초대를 수락하면 회원이 돼요.', { name: person.nickname }) } catch (e) { error.value = communityErrorText(e) } finally { busy.value = '' }
+  try { await communityClient.invite(at, person.id); if (id.value === at) notice.value = tr('{name}님을 초대했어요. 커뮤니티 목록에서 초대를 수락하면 회원이 돼요.', { name: person.nickname }) } catch (e) { if (id.value === at) error.value = communityErrorText(e) } finally { busy.value = '' }
 }
 function openInvite() {
   notice.value = ''
   error.value = ''
   showInvite.value = true
+}
+function closeInvite() {
+  if (busy.value !== 'invite') showInvite.value = false
 }
 async function kick(m) {
   if (busy.value || !(await tbConfirm({
@@ -66,7 +73,7 @@ async function kick(m) {
   </section>
   <template v-else-if="community">
     <SubPageHeader :title="tr('멤버')" :parent="community.title" :meta="tr('전체 {n}명', { n: community.members })" fallback="/community" :tabs="tabs">
-      <template v-if="isOwner" #actions><button type="button" class="primary" @click="openInvite">{{ tr('이메일로 초대') }}</button></template>
+      <template v-if="isOwner" #actions><button type="button" class="primary" :disabled="!!busy" @click="openInvite">{{ tr('이메일로 초대') }}</button></template>
     </SubPageHeader>
     <section v-if="!isMember" class="card">
       <div class="empty-state" role="status"><p>{{ tr('멤버 목록은 회원만 볼 수 있어요. 커뮤니티 홈에서 가입하면 함께하는 사람을 볼 수 있어요.') }}</p><button type="button" class="button-secondary" @click="router.push({ path: '/community/home', query: { id } })">{{ tr('커뮤니티 홈으로') }}</button></div>
@@ -85,14 +92,17 @@ async function kick(m) {
         </template>
       </section>
     </template>
-    <Modal v-if="showInvite" :title="tr('이메일로 초대')" @close="showInvite = false">
+    <TbModal v-if="showInvite" size="sm" :title="tr('이메일로 초대')" :locked="busy === 'invite'" @close="closeInvite">
       <PersonFinder v-slot="{ person }">
         <button type="button" class="button-secondary" :disabled="!!busy" :aria-busy="busy === 'invite' ? 'true' : undefined" @click="invite(person)">{{ busy === 'invite' ? tr('초대하는 중') : tr('초대') }}</button>
       </PersonFinder>
       <p v-if="notice" class="input-field-help" data-state="success" role="status">{{ tr(notice) }}</p>
       <p v-if="error" class="input-field-help" data-state="error" role="alert">{{ tr(error) }}</p>
       <p class="input-field-help">{{ tr('비공개 커뮤니티는 초대받은 사람만 찾고 들어올 수 있어요. 차단한 사이에서는 초대할 수 없어요.') }}</p>
-    </Modal>
+      <template #footer>
+        <TbButton variant="secondary" :disabled="busy === 'invite'" @click="closeInvite">{{ tr('닫기') }}</TbButton>
+      </template>
+    </TbModal>
   </template>
 </template>
 

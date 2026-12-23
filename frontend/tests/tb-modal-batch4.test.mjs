@@ -66,9 +66,9 @@ function extract(file, name, state) {
   return new Function(...names, `${fn(file, name)}\nreturn ${name}`)(...names.map((n) => state[n]))
 }
 
-test('호출 수: TbModal 52곳, 남은 Modal 11곳', () => {
-  assert.equal(uses('TbModal').length, 52)
-  assert.equal(uses('Modal').length, 11)
+test('호출 수: TbModal 63곳, 남은 Modal 0곳', () => {
+  assert.equal(uses('TbModal').length, 63)
+  assert.equal(uses('Modal').length, 0)
 })
 
 test('창 모양: TbModal md, 발 버튼은 TbButton, Modal import 정리, 맨 label 없음', () => {
