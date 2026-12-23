@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { DEFAULT_LINK_DAYS, LINK_DAYS, createPortfolioLinkClient, expiryText, linkErrorText, liveItemIds, publicPagePath, scopeLabel } from '../src/features/career/portfolioLinks.mjs'
+import { bundleItems } from '../src/features/career/portfolioBundles.mjs'
+import { publishable, teamStatusText } from '../src/features/career/portfolioItems.mjs'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -92,4 +94,77 @@ test('링크 만들기에는 지금 있는 항목만 보낸다. 지운 항목의
   const client = createPortfolioLinkClient(async (path, options) => { calls.push(JSON.parse(options.body).itemIds); return {} })
   await client.create({ itemIds: liveItemIds(['gone', 'a'], items), scope: 'public' })
   assert.deepEqual(calls, [['a']])
+})
+
+// 팀 결과물에서 가져온 항목(PR-26 ③). teamStatus는 서버가 넣고, 승인된 것만 공개 링크에 실린다
+const team = (id, teamStatus) => ({ id, title: id, teamResultId: 'r-' + id, teamStatus })
+const teamItems = [{ id: 'own', title: 'own' }, team('ok', 'approved'), team('wait', 'pending'), team('lost', 'gone'), team('unknown')]
+
+test('공개 링크에 실을 ID는 승인 전·원본 삭제·상태를 모르는 팀 결과물 항목을 뺀다', () => {
+  assert.deepEqual(liveItemIds(['own', 'ok', 'wait', 'lost', 'unknown', 'deleted'], teamItems), ['own', 'ok'])
+})
+
+test('묶음에서 고르기: 만들기와 같은 규칙으로 승인 안 된 항목을 빼고, 뺀 것이 있으면 알린다', () => {
+  const source = read('../src/components/PortfolioLinkPanel.vue').match(/function pickBundle\([^)]*\) \{[\s\S]*?\n\}/)[0]
+  const pick = (itemIds) => {
+    const selected = { value: ['own'] }, bundleNotice = { value: '' }
+    const props = { items: teamItems, bundles: [{ id: 'b1', itemIds }] }
+    new Function('props', 'bundleItems', 'liveItemIds', 'selected', 'bundleNotice', `${source}\nreturn pickBundle`)(props, bundleItems, liveItemIds, selected, bundleNotice)({ target: { value: 'b1' } })
+    // 체크 상태 그대로를 본다. 뺀 ID가 남으면 나중에 승인될 때 말없이 체크된다
+    return { selected: selected.value, notice: bundleNotice.value }
+  }
+  assert.deepEqual(pick(['ok', 'wait', 'lost']), { selected: ['ok'], notice: '공개 승인이 안 된 팀 결과물 항목은 빼고 골랐어요.' })
+  assert.deepEqual(pick(['ok', 'own']), { selected: ['ok', 'own'], notice: '' })
+  // 고를 것이 없으면 지금처럼 선택을 그대로 두고 이유를 알린다
+  assert.deepEqual(pick(['wait', 'lost']), { selected: ['own'], notice: '이 묶음에는 지금 공개할 수 있는 항목이 없어요.' })
+  assert.deepEqual(pick(['deleted']), { selected: ['own'], notice: '이 묶음에 남아 있는 항목이 없어요.' })
+})
+
+test('링크 항목 체크: 승인 안 된 팀 결과물 항목은 끄고 이유를 적으며, 고른 뒤 승인이 취소돼도 체크가 남지 않는다', async () => {
+  const template = read('../src/components/PortfolioLinkPanel.vue').match(/<label v-for="item in items" :key="item\.id" class="portfolio-check">.*?<\/label>/)[0]
+  const selected = ['own', 'wait']
+  const html = await renderToString(createSSRApp({ template: `<div>${template}</div>`, setup: () => ({ items: teamItems, selected, liveSelected: liveItemIds(selected, teamItems), publishable, teamStatusText, tr, toggle: () => {} }) }))
+  const rows = Object.fromEntries(html.match(/<label.*?<\/label>/g).map((row) => [plain(row).split('팀 결과물')[0], row]))
+  const input = (id) => rows[id].match(/<input[^>]*>/)[0]
+  for (const id of ['own', 'ok']) {
+    assert.doesNotMatch(input(id), / disabled/, id)
+    assert.equal(plain(rows[id]), id)
+  }
+  for (const id of ['wait', 'lost', 'unknown']) assert.match(input(id), / disabled/, id)
+  assert.equal(plain(rows.wait), 'wait팀 결과물 · 공개 승인 전')
+  assert.equal(plain(rows.lost), 'lost팀 결과물 · 승인받을 수 없음(원본 삭제)')
+  assert.match(input('own'), / checked/)
+  assert.doesNotMatch(input('wait'), / checked/)
+})
+
+test('포트폴리오 항목 줄: 팀 결과물 항목은 제목 아래에 상태 글자를 보인다', async () => {
+  const template = read('../src/views/work/CareerDocsView.vue').match(/<span class="portfolio-title">.*?<\/span>/)[0]
+  const render = (p) => renderToString(createSSRApp({ template, setup: () => ({ p, onServer: true, tr, teamStatusText, evidence: () => ({ activities: [], experience: null }), attachmentCountText: () => '', portfolioAttachmentStore: { countsFor: () => ({}) } }) }))
+  assert.equal(plain(await render(team('항목', 'pending'))), '항목팀 결과물 · 공개 승인 전')
+  assert.equal(plain(await render(team('항목', 'approved'))), '항목팀 결과물 · 승인됨')
+  assert.equal(plain(await render({ id: 'own', title: '항목' })), '항목')
+})
+
+test('?tab=portfolio로 바로 연다. 모르는 값이나 질의가 없으면 경력기술서다', () => {
+  const setup = read('../src/views/work/CareerDocsView.vue').match(/const TABS = \[[\s\S]*?\nconst tab = ref\(.*\)\n/)?.[0]
+  assert.ok(setup, 'TABS 뒤에 tab 초기값')
+  const open = (route) => new Function('ref', 'useRoute', `${setup}\nreturn tab`)((value) => value, () => route)
+  assert.equal(open({ query: { tab: 'portfolio' } }), 'portfolio')
+  assert.equal(open({ query: { tab: 'nope' } }), 'career')
+  assert.equal(open({ query: {} }), 'career')
+  assert.equal(open(undefined), 'career')
+})
+
+test('로그인 상태에서 포트폴리오 탭을 열면 항목을 다시 불러온다(복사·승인 뒤 옛 목록이 남지 않게)', () => {
+  const view = read('../src/views/work/CareerDocsView.vue')
+  const line = view.match(/^watch\(\[onServer, tab\].*$/m)[0]
+  let run, reloads = 0
+  new Function('watch', 'onServer', 'tab', 'portfolioStore', 'portfolioAttachmentStore', line)((_, callback) => { run = callback }, null, null, { reload: async () => { reloads++ } }, { ensure: async () => {} })
+  run([false, 'portfolio']); run([true, 'career'])
+  assert.equal(reloads, 0)
+  run([true, 'portfolio'])
+  assert.equal(reloads, 1)
+  // 종류 목록은 팀 결과물 화면과 같은 값을 쓴다
+  assert.match(view, /import \{[^}]*\bPORTFOLIO_KINDS\b[^}]*\} from '\.\.\/\.\.\/features\/career\/portfolioItems\.mjs'/)
+  assert.doesNotMatch(view, /const PORTFOLIO_KINDS/)
 })

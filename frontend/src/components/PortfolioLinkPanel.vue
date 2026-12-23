@@ -6,6 +6,7 @@ import { apiRequest } from '../features/auth/apiRequest.js'
 import { tr } from '../store/locale'
 import { DEFAULT_LINK_DAYS, LINK_DAYS, PASSWORD_MAX, PASSWORD_MIN, SCOPES, createPortfolioLinkClient, expiryText, linkErrorText, liveItemIds, publicPagePath, scopeLabel } from '../features/career/portfolioLinks.mjs'
 import { bundleItems } from '../features/career/portfolioBundles.mjs'
+import { publishable, teamStatusText } from '../features/career/portfolioItems.mjs'
 
 const props = defineProps({ items: { type: Array, default: () => [] }, bundles: { type: Array, default: () => [] } })
 const router = useRouter()
@@ -23,7 +24,7 @@ const created = ref(null)
 const busy = ref(false)
 const titleOf = (id) => props.items.find((item) => item.id === id)?.title ?? tr('지운 항목')
 const absoluteUrl = (token) => new URL(router.resolve(publicPagePath(token)).href, window.location.href).href
-// 체크한 뒤 지운 항목의 ID가 남아 있으면 서버가 404로 거절하므로 지금 있는 항목만 쓴다
+// 체크한 뒤 지웠거나 승인이 취소된 항목은 서버가 거절하므로 지금 있고 공개할 수 있는 항목만 체크·전송한다
 const liveSelected = computed(() => liveItemIds(selected.value, props.items))
 const canCreate = computed(() => liveSelected.value.length > 0 && !busy.value && (scope.value !== 'link' || passwordOk.value))
 
@@ -38,8 +39,10 @@ const bundleNotice = ref('')
 function pickBundle(event) {
   const bundle = props.bundles.find((b) => b.id === event.target.value)
   if (!bundle) return
-  const ids = bundleItems(bundle, props.items).map((item) => item.id)
+  const ids = bundleItems(bundle, props.items).map((item) => item.id).filter((id) => liveItemIds([id], props.items).length)
   bundleNotice.value = ids.length ? '' : '이 묶음에 남아 있는 항목이 없어요.'
+  // 승인 안 된 팀 결과물 항목은 선택에도 남기지 않는다. 남기면 나중에 승인될 때 말없이 체크된다
+  if (ids.length < bundleItems(bundle, props.items).length) bundleNotice.value = ids.length ? '공개 승인이 안 된 팀 결과물 항목은 빼고 골랐어요.' : '이 묶음에는 지금 공개할 수 있는 항목이 없어요.'
   if (ids.length) selected.value = ids
 }
 async function create() {
@@ -77,7 +80,7 @@ async function copy(text) {
         </select>
       </label>
       <p v-if="bundles.length" class="input-field-help" role="status">{{ bundleNotice && tr(bundleNotice) }}</p>
-      <label v-for="item in items" :key="item.id" class="portfolio-check"><input type="checkbox" :checked="selected.includes(item.id)" @change="toggle(item.id)" />{{ item.title }}</label>
+      <label v-for="item in items" :key="item.id" class="portfolio-check"><input type="checkbox" :checked="liveSelected.includes(item.id)" :disabled="!publishable(item)" @change="toggle(item.id)" /><span>{{ item.title }}<small v-if="!publishable(item)">{{ tr(teamStatusText(item)) }}</small></span></label>
       <p v-if="!items.length" class="input-field-help">{{ tr('먼저 포트폴리오 항목을 추가해 주세요.') }}</p>
     </fieldset>
 

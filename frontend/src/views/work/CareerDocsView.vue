@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
@@ -26,7 +27,7 @@ import PortfolioAttachmentPanel from '../../components/PortfolioAttachmentPanel.
 import DocumentVersionPanel from '../../components/DocumentVersionPanel.vue'
 import CareerHistoryPanel from '../../components/CareerHistoryPanel.vue'
 import { activityStore } from '../../store/careerLedger'
-import { MAX_ACTIVITIES, MAX_LINKS, PORTFOLIO_SECTIONS, evidenceOf, linksFromText, portfolioDraft, portfolioValues } from '../../features/career/portfolioItems.mjs'
+import { MAX_ACTIVITIES, MAX_LINKS, PORTFOLIO_KINDS, PORTFOLIO_SECTIONS, evidenceOf, linksFromText, portfolioDraft, portfolioValues, teamStatusText } from '../../features/career/portfolioItems.mjs'
 import { bundleItems, createBundlePick, portfolioDocument } from '../../features/career/portfolioBundles.mjs'
 import { attachmentCountText } from '../../features/career/portfolioAttachments.mjs'
 import { exportPdf, exportWord, sectionsToHtml } from '../../store/docExport'
@@ -38,7 +39,6 @@ import { blankEntries, composeResume, resumeSaveBody, selectRecords, templateOf,
  * 경력기술서 · 이력서 · 포트폴리오.
  * 세 탭 모두 기본이 나만 보기이며, 포트폴리오만 항목 단위로 링크 공개를 켤 수 있다.
  */
-const tab = ref('career')
 const TABS = [
   { id: 'career', label: '경력기술서' },
   { id: 'resume', label: '이력서' },
@@ -46,6 +46,9 @@ const TABS = [
   { id: 'portfolio', label: '포트폴리오' },
   { id: 'privacy', label: '보안 설정' },
 ]
+// 그룹 화면의 "내 포트폴리오에서 보기"가 ?tab=portfolio로 바로 연다(PR-26 ③)
+const route = useRoute()
+const tab = ref(TABS.some((t) => t.id === route?.query?.tab) ? route.query.tab : 'career')
 
 const demoProjects = ref([
   {
@@ -114,7 +117,8 @@ watch(careerMode, async (mode) => {
 }, { immediate: true })
 const listMessage = ref('')
 // 항목 줄의 첨부 건수는 포트폴리오 탭을 서버 상태로 열 때 한 번 불러온다. 실패해도 건수만 안 보이고 수정 창 패널이 다시 시도를 안내한다
-watch([onServer, tab], ([server, current]) => { if (server && current === 'portfolio') void portfolioAttachmentStore.ensure() }, { immediate: true })
+// 팀 결과물의 복사·승인은 다른 화면·다른 사람이 바꾸므로 탭을 열 때 항목도 다시 불러온다
+watch([onServer, tab], ([server, current]) => { if (server && current === 'portfolio') { void portfolioStore.reload(); void portfolioAttachmentStore.ensure() } }, { immediate: true })
 
 /* 경력 프로젝트 추가·수정(로그인 상태) */
 const projectEditor = ref(null)
@@ -254,7 +258,6 @@ function useLatestCover() {
 }
 
 /* 포트폴리오 항목 추가·수정·삭제(로그인 상태). 구성 칸·결과물 링크·근거 연결은 PR-26 */
-const PORTFOLIO_KINDS = ['케이스 스터디', '문서', '회고', '기타']
 // 종류는 한국어로 저장한다. 정해진 종류만 화면 언어로 보이고, 예전에 직접 적은 값은 그대로 둔다
 const kindText = (kind) => (PORTFOLIO_KINDS.includes(kind) ? tr(kind) : kind)
 const portfolioEditor = ref(null)
@@ -579,7 +582,7 @@ function onVisibilityChange(v) {
     <section class="card list">
       <div class="list-head" style="grid-template-columns: 2fr 1fr 1fr 1fr"><span>{{ tr('항목') }}</span><span>{{ tr('종류') }}</span><span>{{ tr('수정일') }}</span><span>{{ onServer ? tr('관리') : tr('링크 공개') }}</span></div>
       <div class="row" style="grid-template-columns: 2fr 1fr 1fr 1fr" v-for="p in portfolio" :key="p.id">
-        <span class="portfolio-title">{{ p.title }}<small v-if="onServer && (p.activityIds?.length || p.experienceId)" class="portfolio-evidence">{{ tr('근거 {n}건', { n: evidence(p).activities.length + (p.experienceId ? 1 : 0) }) }}<template v-if="evidence(p).activities.some((a) => a.broken) || evidence(p).experience?.broken">{{ ' ' + tr('· 지워진 근거 있음') }}</template></small><small v-if="onServer && attachmentCountText(portfolioAttachmentStore.countsFor(p.id), tr)" class="portfolio-evidence">{{ attachmentCountText(portfolioAttachmentStore.countsFor(p.id), tr) }}</small></span>
+        <span class="portfolio-title">{{ p.title }}<small v-if="onServer && (p.activityIds?.length || p.experienceId)" class="portfolio-evidence">{{ tr('근거 {n}건', { n: evidence(p).activities.length + (p.experienceId ? 1 : 0) }) }}<template v-if="evidence(p).activities.some((a) => a.broken) || evidence(p).experience?.broken">{{ ' ' + tr('· 지워진 근거 있음') }}</template></small><small v-if="onServer && attachmentCountText(portfolioAttachmentStore.countsFor(p.id), tr)" class="portfolio-evidence">{{ attachmentCountText(portfolioAttachmentStore.countsFor(p.id), tr) }}</small><small v-if="teamStatusText(p)" class="portfolio-evidence">{{ tr(teamStatusText(p)) }}</small></span>
         <span class="tag">{{ kindText(p.kind) }}</span>
         <span class="figure">{{ p.updated }}</span>
         <span v-if="onServer" style="display: flex; align-items: center; gap: 6px"><button class="review portfolio-open" style="margin: 0" :aria-label="tr('{name} 수정', { name: p.title })" @click="openPortfolio(p)">{{ tr('수정') }}</button><button class="review" style="margin: 0" :aria-label="tr('{name} 삭제', { name: p.title })" @click="removePortfolio(p)">{{ tr('삭제') }}</button></span>
