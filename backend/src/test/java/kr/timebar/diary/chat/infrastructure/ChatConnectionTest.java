@@ -78,12 +78,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** 브라우저가 끊은 연결은 실제 소켓이라야 드러나 실제 포트를 연다. DB와 Redis는 띄우지 않고, 15초 하트비트는 시험이 직접 부른다. */
 @SpringBootTest(classes = ChatConnectionTest.App.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        // 연결 제한 시간이 곧 전송이 막힌 창을 포기하는 시간이다(기본 20초)
+        // 연결 제한 시간이 곧 전송이 막힌 창을 포기하는 시간이다(기본 60초)
         properties = {"app.chat.enabled=true", "server.tomcat.connection-timeout=8s"})
 @Timeout(60)
 class ChatConnectionTest {
@@ -216,6 +219,17 @@ class ChatConnectionTest {
             sending.get(30, TimeUnit.SECONDS);
             assertEquals(200, sixth.get(30, TimeUnit.SECONDS));
         } finally { pool.shutdownNow(); }
+    }
+
+    /** 신호마다 창 수만큼 같은 계정을 조회하지 않는다. */
+    @Test void aSignalChecksEachPersonOnce() throws Exception {
+        var me = user();
+        var mine = open(me, 3);
+        clearInvocations(repo, users);
+        hub.onMessage(new DefaultMessage(new byte[0], mapper.writeValueAsBytes(new Signal("room", "MESSAGE", me.getId()))), null);
+        for (var stream : mine) assertTrue(stream.receives("changed"));
+        verify(repo, times(1)).isMember("room", me.getId());
+        verify(users, times(1)).findById(me.getId());
     }
 
     /** 창을 닫는 것은 늘 있는 일이라 ERROR가 아니다. DB 연결이 끊긴 것처럼 서버가 고쳐야 하는 끊김은 그대로 남긴다. */

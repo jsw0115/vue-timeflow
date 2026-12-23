@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -25,6 +26,8 @@ import java.util.concurrent.TimeUnit;
 import static kr.timebar.diary.operations.AccountRowConcurrencyTest.as;
 import static kr.timebar.diary.operations.AccountRowConcurrencyTest.outcome;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 탈퇴를 신청한 leavingA·leavingB도 30일 동안은 최고 관리자로 일한다. 둘이 동시에 stayingX·stayingY를 하나씩 내리면 곧 아무도 남지 않는다. */
 @SpringJUnitConfig({AccountRowConcurrencyTest.Config.class, RepeatableReadDataSource.class})
@@ -48,15 +51,17 @@ class SuperAdminConcurrencyTest {
     private long staying() {
         return users.findAll().stream().filter(row -> row.isActive() && row.getRole() == UserRole.ADMIN && row.getWithdrawalRequestedUtc() == null).count();
     }
-    /** first를 한 요청이 커밋하기 전에 second를 시작하고, second의 결과를 돌려준다. */
+    /** first를 한 요청이 커밋하기 전에 second를 시작하고, second의 결과를 돌려준다. second는 first가 커밋할 때까지 기다려야 한다. */
     private String overlapped(Callable<?> first, Callable<?> second) throws Exception {
         var pool = Executors.newSingleThreadExecutor();
         try {
             Future<String> running = new TransactionTemplate(transactionManager).execute(status -> {
                 assertEquals("OK", outcome(first));
                 users.flush();
-                Future<String> started = pool.submit(() -> outcome(second));
-                try { Thread.sleep(500); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+                var begun = new CountDownLatch(1);
+                Future<String> started = pool.submit(() -> { begun.countDown(); return outcome(second); });
+                try { assertTrue(begun.await(10, TimeUnit.SECONDS)); Thread.sleep(500); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+                assertFalse(started.isDone(), "앞 요청이 커밋하기 전에 끝나면 겹친 것이 아니다");
                 return started;
             });
             return running.get(20, TimeUnit.SECONDS);

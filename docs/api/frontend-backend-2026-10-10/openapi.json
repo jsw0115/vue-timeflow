@@ -62509,7 +62509,7 @@
           "category"
         ],
         "additionalProperties": false,
-        "description": "실제 기록(플래너 실제 기록·recording·focus)이 사용자 하루 경계를 넘으면 날짜마다 한 행이고 id는 원래ID@날짜, recordId는 같다. 나눈 분의 합은 나누기 전과 같다. 기록 수는 kind와 recordId로 센다."
+        "description": "실제 기록(플래너 실제 기록·recording·focus)의 id는 언제나 원래ID@날짜이고 recordId는 원래 ID다. 사용자 하루 경계를 넘으면 날짜마다 한 행이다. 나눈 분의 합은 나누기 전과 같다. 기록 수는 kind와 recordId로 센다."
       },
       "StatTaskSource": {
         "type": "object",
@@ -63273,14 +63273,16 @@
             "items": {
               "$ref": "#/components/schemas/TimeBlock"
             },
-            "maxItems": 500
+            "maxItems": 500,
+            "description": "기간과 겹치는 부분. 하루 경계를 넘은 기록은 같은 id가 날짜만 달리 여러 번 나온다."
           },
           "focusSessions": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FOCUSResponse"
             },
-            "maxItems": 500
+            "maxItems": 500,
+            "description": "끝난 세션은 시각이 기간과 겹치면 나온다. 하루 경계를 넘은 세션은 이어진 두 기간에 모두 나온다. 끝나지 않은 세션은 date로 고른다."
           },
           "sources": {
             "$ref": "#/components/schemas/StatSources"

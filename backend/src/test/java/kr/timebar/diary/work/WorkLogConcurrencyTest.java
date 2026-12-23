@@ -9,7 +9,9 @@ import kr.timebar.diary.feature.RepeatableReadDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -19,20 +21,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 
 @SpringJUnitConfig({FeatureTestConfig.class, RepeatableReadDataSource.class})
 @Timeout(60)
 class WorkLogConcurrencyTest {
     private static final String DATE = "2026-12-17";
     @Autowired WorkLogService logs;
-    @Autowired FeatureStore store;
+    @MockitoSpyBean FeatureStore store;
     @Autowired PlatformTransactionManager transactionManager;
     private String owner;
 
@@ -59,14 +67,16 @@ class WorkLogConcurrencyTest {
         catch (ApiException e) { return e.errorCode().name(); }
         catch (Exception e) { return e.getClass().getSimpleName(); }
     }
-    /** first를 한 요청이 커밋하기 전에 second를 시작하고, second의 결과를 돌려준다. */
+    /** first를 한 요청이 커밋하기 전에 second를 시작하고, second의 결과를 돌려준다. second는 first가 커밋할 때까지 기다려야 한다. */
     private String overlapped(Runnable first, Callable<?> second) throws Exception {
         var pool = Executors.newSingleThreadExecutor();
         try {
             Future<String> running = new TransactionTemplate(transactionManager).execute(status -> {
                 first.run();
-                Future<String> started = pool.submit(() -> outcome(second));
-                try { Thread.sleep(500); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+                var begun = new CountDownLatch(1);
+                Future<String> started = pool.submit(() -> { begun.countDown(); return outcome(second); });
+                try { assertTrue(begun.await(10, TimeUnit.SECONDS)); Thread.sleep(500); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+                assertFalse(started.isDone(), "앞 요청이 커밋하기 전에 끝나면 겹친 것이 아니다");
                 return started;
             });
             return running.get(20, TimeUnit.SECONDS);
@@ -118,6 +128,25 @@ class WorkLogConcurrencyTest {
                 assertEquals((int) from, titles().size());
             }
         } finally { pool.shutdownNow(); }
+    }
+
+    /** 지운 일지를 옛 version으로 저장하는 사이 다른 창이 새로 만든 일지를, 이력도 없이 덮지 않는다. */
+    @Test void aSaveThatFoundNoLogDoesNotOverwriteOneCreatedMeanwhile() throws Exception {
+        var pool = Executors.newSingleThreadExecutor();
+        var first = new AtomicBoolean(true);
+        try {
+            // 저장이 일지가 없는 것을 처음 확인한 직후에 다른 창이 만든다
+            Answer<?> created = call -> {
+                boolean now = first.getAndSet(false);
+                var found = call.callRealMethod();
+                if (now) pool.submit(() -> save("다른 창", null)).get(10, TimeUnit.SECONDS);
+                return found;
+            };
+            doAnswer(created).when(store).optional(eq(owner), eq(FeatureType.WORK_LOG), any());
+            doAnswer(created).when(store).lockIfPresent(eq(owner), eq(FeatureType.WORK_LOG), any());
+            assertEquals("CONFLICT", outcome(() -> save("옛 창", 1L)));
+        } finally { pool.shutdownNow(); }
+        assertEquals("다른 창", ((Map<?, ?>) ((List<?>) store.get(owner, FeatureType.WORK_LOG, DATE).get("items")).get(0)).get("title"));
     }
 
     @Test void aSaveWaitingForAnotherSaveConflictsAndLeavesNoHistory() throws Exception {

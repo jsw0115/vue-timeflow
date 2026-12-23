@@ -33,6 +33,8 @@ import java.util.stream.Collectors;
 public class ApiExceptionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ApiExceptionHandler.class);
+    /** 끊긴 연결을 DEBUG 한 줄로 남긴다. */
+    private static final DisconnectedClientHelper DISCONNECTED = new DisconnectedClientHelper(ApiExceptionHandler.class.getName());
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiResponse<Void>> handleApiException(ApiException e) {
@@ -71,7 +73,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception e) {
         // 받던 쪽이 연결을 끊었다(닫은 채팅 창). 답할 곳이 없고 서버 오류도 아니다. DB·Redis 연결이 끊긴 것은 IOException 그대로 오지 않아 아래에서 ERROR로 남는다
-        if (e instanceof IOException && DisconnectedClientHelper.isClientDisconnectedException(e)) return null;
+        if (e instanceof IOException && DISCONNECTED.checkAndLogClientDisconnectedException(e)) return null;
         if (e instanceof ErrorResponse errorResponse) {
             return ResponseEntity.status(errorResponse.getStatusCode()).contentType(MediaType.APPLICATION_JSON)
                     .body(new ApiResponse<>(false, null, "요청을 처리할 수 없습니다."));

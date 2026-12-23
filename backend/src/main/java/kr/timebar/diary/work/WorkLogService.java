@@ -63,11 +63,12 @@ public class WorkLogService {
     // MySQL 기본 격리 수준에서는 잠그기 전에 읽은 시점에 묶여, 기다리는 동안 다른 요청이 지운 이력이 계속 보인다. 이력을 바꾸는 세 요청이 모두 READ_COMMITTED다
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> saveLog(String user, String date, Map<String, Object> body) {
-        if (store.optional(user, FeatureType.WORK_LOG, date).isEmpty()) return records.saveDate(user, FeatureType.WORK_LOG, date, body);
         // 잠근 뒤 읽은 내용이 덮어쓸 내용이다. version이 다르면 saveDate가 409를 내고 이력은 남지 않는다
-        var old = store.lock(user, FeatureType.WORK_LOG, date);
+        var old = store.lockIfPresent(user, FeatureType.WORK_LOG, date);
         var saved = records.saveDate(user, FeatureType.WORK_LOG, date, body);
-        if (!FeatureStore.payload(old).equals(FeatureStore.payload(saved))) keepHistory(user, date, old);
+        // 없던 일지의 version이 1이 아니면 그 사이 다른 창이 만든 일지를 덮은 것이다. 되돌린다
+        if (old.isEmpty() && ((Number) saved.get("version")).longValue() != 1) throw new ApiException(ErrorCode.CONFLICT, "다른 요청에서 변경되었습니다. 다시 조회해주세요.");
+        if (old.isPresent() && !FeatureStore.payload(old.get()).equals(FeatureStore.payload(saved))) keepHistory(user, date, old.get());
         return saved;
     }
 

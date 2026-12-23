@@ -13,6 +13,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -67,13 +68,18 @@ public class ChatEventHub implements MessageListener {
     @Override public void onMessage(Message message,byte[] pattern) {
         try {
             var signal=mapper.readValue(message.getBody(),Signal.class);
+            // 한 사람이 창을 여럿 열어도 신호마다 한 번만 조회한다
+            var members=new HashMap<String,Boolean>();
             for(var connection:connections) {
                 try {
                     if(connection.expires.isBefore(Instant.now())) { close(connection); continue; }
                     // No message text is ever sent via Pub/Sub. Re-fetch is authorized independently.
-                    if(!repo.isMember(signal.roomId(),connection.userId)) continue;
                     // 정지·탈퇴로 닫힌 계정은 다음 하트비트까지 기다리지 않고 여기서 끊는다
-                    identity.requireActive(connection.userId);
+                    if(!members.computeIfAbsent(connection.userId,id->{
+                        if(!repo.isMember(signal.roomId(),id)) return false;
+                        identity.requireActive(id);
+                        return true;
+                    })) continue;
                     send(connection,"changed",signal);
                 } catch(RuntimeException error) { close(connection); }
             }
