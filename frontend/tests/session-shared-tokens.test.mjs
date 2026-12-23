@@ -298,6 +298,8 @@ test('로그아웃 전 저장을 기다리는 사이에 창을 닫아도 폐기 
   globalThis.window = { addEventListener: (type, fn) => type === 'pagehide' && listeners.add(fn), removeEventListener: (type, fn) => type === 'pagehide' && listeners.delete(fn) }
   try {
     const server = serve()
+    const elsewhere = await open()
+    await elsewhere.login('u1@example.test', 'password-1')
     const user = await open()
     await user.login('u1@example.test', 'password-1')
     let finish
@@ -307,9 +309,12 @@ test('로그아웃 전 저장을 기다리는 사이에 창을 닫아도 폐기 
     assert.equal(server.logouts().length, 0, '저장하는 동안은 아직 폐기하지 않는다')
     for (const close of listeners) close()
     assert.deepEqual(server.logouts().map((call) => call.keepalive), [true])
-    assert.deepEqual(server.alive(), [])
+    // 새로 고쳐도 로그인된 것처럼 남지 않고, 따로 로그인한 창에도 바로 알린다
+    assert.equal(user.session.userId ?? null, null, '저장된 세션도 지운다')
+    await sleep(50)
+    assert.deepEqual([elsewhere.session.userId ?? null, server.alive()], [null, []])
     finish(); await leaving
-    assert.equal(server.logouts().length, 1)
+    assert.equal(server.logouts().filter((call) => call.keepalive).length, server.logouts().length)
     assert.equal(listeners.size, 0)
   } finally { delete globalThis.window }
 })

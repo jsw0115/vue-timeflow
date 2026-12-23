@@ -110,18 +110,20 @@ async function finishSession() {
   let revoked
   // 지금 가진 refresh 토큰만 Authorization 없이 보낸다. 로그아웃하려고 토큰을 새로 받으면 그 새 토큰이 서버에 남는다(IMP-065 (1))
   const revoke = () => (revoked ??= (async () => fetch(apiEndpoint('/api/auth/logout'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: session.refreshToken }), keepalive: true }))())
-  // 마지막 저장을 기다리는 사이에 창을 닫아도 폐기 요청은 나간다
-  const leave = () => { revoke().catch(() => {}) }
+  const userId = session.userId
+  // 토큰을 지우기 전에 폐기 요청을 보내고, 끊지 않아(signal 없음) 늦게라도 처리될 수 있다
+  const leave = () => { revoke().catch(() => {}); clearSession() }
+  // 마지막 저장을 기다리는 사이에 창을 닫거나 새로 고치면 뒤의 코드는 돌지 않는다. 여기서 끝내고, 단추로 나가는 중이면 다른 창에도 알린다
+  const bye = () => { if (ownSignOut.active) authChannel?.postMessage({ type: 'logout', userId }); leave() }
   const page = typeof window === 'undefined' ? null : window
-  page?.addEventListener?.('pagehide', leave)
+  page?.addEventListener?.('pagehide', bye)
   try {
     // 마지막 저장은 토큰 갱신부터 할 수 있어 폐기보다 먼저 끝낸다
     await withTimeout(() => Promise.all([...lastSaves].map((fn) => fn())).finally(revoke), 'POST', SIGN_OUT_WAIT_MS)
   } finally {
-    // 서버가 답하지 않아도 이 기기의 로그인은 끝낸다. 토큰을 지우기 전에 폐기 요청을 보내고, 끊지 않아(signal 없음) 늦게라도 처리될 수 있다
-    page?.removeEventListener?.('pagehide', leave)
+    // 서버가 답하지 않아도 이 기기의 로그인은 끝낸다
+    page?.removeEventListener?.('pagehide', bye)
     leave()
-    clearSession()
   }
 }
 export async function logout() {
