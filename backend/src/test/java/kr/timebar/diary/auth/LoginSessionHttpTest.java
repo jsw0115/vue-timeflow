@@ -268,8 +268,9 @@ class LoginSessionHttpTest {
     @Test void aRefusedReuseDoesNotSpendTheSingleChance() throws Exception {
         var me = member();
         next(me.refresh());
-        jdbc.update("UPDATE users SET auth_version=auth_version+1 WHERE id=?", me.id());
-        dead(me.refresh());
+        // 버전을 올리면 후속을 다시 만들 수 없어 소비 전에 거절된다. 소비 뒤의 거절은 계정 상태 확인(탈퇴로 닫힘)에서 낸다
+        jdbc.update("UPDATE users SET wd_req_utc=? WHERE id=?", java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusDays(31)), me.id());
+        assertEquals(403, refresh(me.refresh()).status());
         assertNull(jdbc.queryForMap("SELECT last_used_utc FROM refresh_token WHERE tok_hash=?", TokenHashSupporter.sha256Hex(me.refresh())).get("last_used_utc"));
     }
 
