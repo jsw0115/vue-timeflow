@@ -2,6 +2,8 @@
 // 서버 모델(FeatureType.CONTENT): title·body·kind 필수, where(노출 위치 메모)·live(boolean) 선택.
 // 공개 콘텐츠(/api/content)는 홈의 오늘의 문장(명언)과 템플릿 관리의 공용 템플릿(플래너 템플릿)이 읽는다(Q-29). 스티커팩은 아직 읽는 곳이 없다.
 
+import { readAllPages } from '../records/recordClient.mjs'
+
 export const CONTENT_KINDS = ['명언', '플래너 템플릿', '스티커팩']
 
 export function contentError(draft) {
@@ -21,15 +23,7 @@ export function contentBody(draft) {
 export function createContentClient({ request }) {
   const item = (row) => `/api/admin/content/${encodeURIComponent(row.id)}`
   return {
-    async all({ maxPages = 20 } = {}) {
-      const items = []
-      for (let page = 0; page < maxPages; page += 1) {
-        const chunk = await request(`/api/admin/content?page=${page}&size=100`)
-        items.push(...(chunk?.items ?? []))
-        if (!chunk?.items?.length || items.length >= (chunk?.total ?? 0)) break
-      }
-      return items
-    },
+    all: async ({ maxPages = 20 } = {}) => (await readAllPages(request, '/api/admin/content', { maxPages })).items,
     create: (draft) => request('/api/admin/content', { method: 'POST', body: JSON.stringify(contentBody(draft)) }),
     update: (row, draft) => request(item(row), { method: 'PUT', body: JSON.stringify({ ...contentBody(draft), version: row.version }) }),
     remove: (row) => request(`${item(row)}?version=${encodeURIComponent(row.version)}`, { method: 'DELETE' }),

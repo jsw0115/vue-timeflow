@@ -1,5 +1,7 @@
 // 커뮤니티 목록·가입·게시글·댓글·좋아요 API를 부르고, 화면이 쓰는 가입 상태 버튼·필터·탭을 한곳에 둔다(PR-10 3단계, UF-114).
 
+import { readAllPages } from '../records/recordClient.mjs'
+
 export const COMMUNITY_CATEGORIES = ['운동', '공부', '일상', '갓생']
 
 /** 내 가입 상태(membership·role)와 가입 방식으로 화면 버튼을 정한다. action은 화면이 할 일이다. */
@@ -52,15 +54,7 @@ export function createCommunityClient({ request }) {
   const q = encodeURIComponent
   const send = (path, method, body) => request(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   const base = (id) => `/api/communities/${q(id)}`
-  async function pages(path) {
-    const rows = []
-    for (let page = 0; ; page++) {
-      const result = await request(`${path}${path.includes('?') ? '&' : '?'}page=${page}&size=100`)
-      const items = result?.items ?? []
-      rows.push(...items)
-      if (!items.length || rows.length >= (result?.total ?? 0)) return rows
-    }
-  }
+  const pages = async (path) => (await readAllPages(request, path)).items
   return {
     list: () => pages('/api/communities'),
     get: (id) => request(base(id)),
