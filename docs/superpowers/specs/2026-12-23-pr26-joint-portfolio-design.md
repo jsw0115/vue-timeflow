@@ -121,7 +121,7 @@ viewer와 editor는 구분하지 않는다. 그룹의 ACTIVE 멤버면 된다.
 | DELETE | `/{resultId}/approval` | 승인 취소 |
 | POST | `/{resultId}/copy` | 내 포트폴리오로 가져오기. 만든 항목을 돌려줌 |
 
-포트폴리오 목록·단건 응답에는 `teamResultId`가 있는 항목에 한해 `teamStatus`를 더한다. 이 값도 클라이언트가 보낼 수 없다.
+`PORTFOLIO` 항목을 돌려주는 모든 응답(목록, 단건, 생성, 수정, 가져오기)에는 `teamResultId`가 있는 항목에 한해 `teamStatus`를 더한다. 이 값도 클라이언트가 보낼 수 없다.
 
 | `teamStatus` | 뜻 |
 |---|---|
