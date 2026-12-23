@@ -6,6 +6,7 @@ import kr.timebar.diary.common.*;
 import kr.timebar.diary.feature.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
 import java.util.*;
@@ -150,9 +151,12 @@ public class SettingsService {
             row.put("createdAt", token.getCreatedAt()); row.put("expiresAt", token.getExpiresAt()); row.put("lastUsedAt", token.getLastUsedAt()); return row;
         }).toList();
     }
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void revokeSession(String user, String id) {
         locked(user); // 갱신과 같은 순서(users → refresh_token)
         var token = tokens.findById(id).filter(item -> user.equals(item.getUserId())).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); token.revoke();
+        // 세션 하나는 로그인 하나다. 그 로그인의 갱신·재사용으로 나온 토큰까지 함께 끊는다
+        if (token.getDeviceId() != null) tokens.revokeFamily(user, token.getDeviceId(), LocalDateTime.now(ZoneOffset.UTC));
     }
     public void revokeSessions(String user) { locked(user).invalidateSessions(); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC)); }
     private UserEntity account(String user) { return users.findById(user).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }

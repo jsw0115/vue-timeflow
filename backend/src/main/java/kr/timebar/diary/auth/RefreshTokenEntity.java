@@ -14,7 +14,8 @@ import java.util.UUID;
 
 /**
  * 기존 auth_db.refresh_token(단수) 테이블 매핑. 원문 대신 SHA-256 해시(tok_hash)만 저장한다.
- * device_id는 아직 기기별 세션 구분 UI가 없어 null로 둔다.
+ * device_id에는 로그인 한 번에서 나온 토큰 묶음의 ID를 적는다. 갱신으로 나온 토큰이 이어받는다(IMP-065). 이 칸이 빈 것은 옛 토큰이다.
+ * last_used_utc는 갱신으로 바뀐 옛 토큰을 한 번 더 받았다는 표시다.
  */
 @Getter
 @NoArgsConstructor
@@ -50,8 +51,9 @@ public class RefreshTokenEntity {
     @Column(name = "c_at", nullable = false)
     private LocalDateTime createdAt;
 
-    public RefreshTokenEntity(String userId, String tokenHash, LocalDateTime expiresAt) {
+    public RefreshTokenEntity(String userId, String tokenHash, LocalDateTime expiresAt, String deviceId) {
         this.id = UlidGenerator.newUlid();
+        this.deviceId = deviceId;
         this.userId = userId;
         this.tokenHash = tokenHash;
         this.jti = UUID.randomUUID().toString();

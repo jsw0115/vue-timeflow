@@ -171,6 +171,9 @@ class AdminRolesTest {
         verify(users, times(3)).findByIdForUpdate(any());
         // 이미 정지된 최고 관리자의 닉네임만 바꾸는 것은 줄이는 요청이 아니다
         admin.updateUser(second.getId(), Map.of("nickname", "또 바뀜"));
+        // 최고 관리자 수가 줄지 않으므로 그대로 받는다(IMP-067 (5))
+        assertEquals("또 바뀜", second.getNickname());
+        assertEquals(UserStatus.SUSPENDED, second.getStatus());
     }
 
     /** 탈퇴로 닫혀도 저장된 상태는 ACTIVE로 남으므로 화면이 구분할 칸을 따로 준다(IMP-063 (2)). */
@@ -181,7 +184,9 @@ class AdminRolesTest {
         mvc.perform(get("/api/admin/users/" + member.getId())).andExpect(jsonPath("$.data.closed").value(false));
         org.springframework.test.util.ReflectionTestUtils.setField(member, "withdrawalRequestedUtc", java.time.Instant.now().minus(java.time.Duration.ofDays(31)));
         mvc.perform(get("/api/admin/users/" + member.getId())).andExpect(jsonPath("$.data.closed").value(true)).andExpect(jsonPath("$.data.status").value("ACTIVE"));
-        mvc.perform(get("/api/admin/users").param("status", "ACTIVE").param("q", "member")).andExpect(jsonPath("$.data.items[0].closed").value(true));
+        mvc.perform(get("/api/admin/users").param("q", "member")).andExpect(jsonPath("$.data.items[0].closed").value(true));
+        // 상태로 거를 때 ACTIVE는 쓸 수 있는 계정만이다(IMP-067 (4))
+        mvc.perform(get("/api/admin/users").param("status", "ACTIVE").param("q", "member")).andExpect(jsonPath("$.data.total").value(0));
     }
 
     /** 저장소가 돌려주는 순서에는 약속이 없다. 쪽을 나눠 읽어도 ID 순서라, 새 계정은 뒤에 붙고 앞 쪽이 밀리지 않는다(IMP-049). */

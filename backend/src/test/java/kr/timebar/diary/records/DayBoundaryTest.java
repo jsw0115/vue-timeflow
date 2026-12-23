@@ -155,6 +155,34 @@ class DayBoundaryTest {
         assertEquals(41L, actualMinutes("2026-11-21", "2026-11-21"));
     }
 
+    /** IMP-067 (3): 같은 날 기록들의 남은 초는 더해서 센다. 플래너 하루 화면과 같은 값이고 원본 행의 합도 같다. */
+    @Test void leftoverSecondsOfOneDayAreCountedTogether() {
+        actual("2026-11-18T01:00:00Z", "2026-11-18T01:30:30Z");
+        actual("2026-11-18T02:00:00Z", "2026-11-18T02:30:30Z");
+        actual("2026-11-19T01:00:00Z", "2026-11-19T01:00:40Z");
+        assertEquals(61L, actualMinutes("2026-11-18", "2026-11-18"));
+        assertEquals(0L, actualMinutes("2026-11-19", "2026-11-19"), "다른 날의 초와는 합치지 않는다");
+        assertEquals(61L, actualMinutes("2026-11-18", "2026-11-19"));
+        assertEquals(61L, sources("actual", "2026-11-18", "2026-11-19").stream().mapToLong(row -> (Long) row.get("minutes")).sum());
+    }
+
+    /** 날짜를 넘긴 기록의 초는 날짜로 나눌 때 이미 셌다. 남은 초로 한 번 더 세지 않는다. */
+    @Test void secondsOfARecordAcrossDaysAreNotCountedTwice() {
+        actual("2026-11-18T14:30:20Z", "2026-11-18T15:30:20Z");
+        actual("2026-11-18T01:00:00Z", "2026-11-18T01:30:30Z");
+        assertEquals(90L, actualMinutes("2026-11-18", "2026-11-19"));
+    }
+
+    /** 집중 시간은 타이머 기록만의 값이다. 다른 기록의 남은 초가 넘어오지 않는다. */
+    @Test void focusDoesNotTakeTheSecondsOfOtherRecords() {
+        store.create(user, FeatureType.ACTUAL_SESSION, Map.of("title", "타이머", "state", "COMPLETED", "mode", "stopwatch", "timeZone", "Asia/Seoul",
+                "startedAt", "2026-11-18T01:00:00Z", "endedAt", "2026-11-18T01:30:30Z", "elapsedSeconds", 1830));
+        actual("2026-11-18T02:00:00Z", "2026-11-18T02:30:30Z");
+        assertEquals(61L, actualMinutes("2026-11-18", "2026-11-18"));
+        assertEquals(30L, minutes("focus", "2026-11-18", "2026-11-18"));
+        assertEquals(30L, sources("focus", "2026-11-18", "2026-11-18").stream().mapToLong(row -> (Long) row.get("minutes")).sum());
+    }
+
     /** 여러 날에 걸친 기록은 기간 안의 몫만 센다. 기간이 시작하기 전에 시작한 기록도 그렇다. */
     @Test void onlyThePartInsideTheRangeCounts() {
         actual("2026-11-16T14:00:00Z", "2026-11-20T01:00:00Z"); // 서울 11-16 23:00 ~ 11-20 10:00

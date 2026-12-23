@@ -1,5 +1,7 @@
 package kr.timebar.diary.auth;
 
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import kr.timebar.diary.auth.dto.LoginRequest;
 import kr.timebar.diary.auth.dto.LoginResponse;
@@ -10,17 +12,27 @@ import kr.timebar.diary.auth.dto.SignupResponse;
 import kr.timebar.diary.auth.dto.TokenPairResponse;
 import kr.timebar.diary.common.ApiResponse;
 import kr.timebar.diary.security.CurrentUser;
+import kr.timebar.diary.security.JwtTokenProvider;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.util.WebUtils;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
+    /** 기기 표시 쿠키. 로그인 요청에만 실린다(DEC-161). */
+    private static final String DEVICE_COOKIE = "tb_device";
+
     private final AuthService authService;
     private final UserRepository users;
     private final UserRoleStore roles;
@@ -37,9 +49,16 @@ public class AuthController {
         return ApiResponse.ok(authService.signup(request), "회원가입이 완료되었습니다.");
     }
 
+    // 요청과 쿠키를 매개변수로 받지 않는다. API 문서 스크립트는 모든 매개변수를 요청 값으로 읽는다.
+    // @CookieValue String은 Spring이 URL 디코딩하다 잘못된 값에서 실패한다. 망가진 표시도 표시가 없는 것과 같아야 해 원본을 읽는다
     @PostMapping("/login")
-    public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        return ApiResponse.ok(authService.login(request), "로그인되었습니다.");
+    public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
+        HttpServletRequest http = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
+        Cookie device = WebUtils.getCookie(http, DEVICE_COOKIE);
+        var result = authService.login(request, device == null ? null : device.getValue());
+        var cookie = ResponseCookie.from(DEVICE_COOKIE, result.getValue()).httpOnly(true).secure(http.isSecure()).sameSite("Strict")
+                .path(http.getContextPath() + "/api/auth/login").maxAge(JwtTokenProvider.DEVICE_TTL).build();
+        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.toString()).body(ApiResponse.ok(result.getKey(), "로그인되었습니다."));
     }
 
     @PostMapping("/logout")

@@ -58,6 +58,12 @@ public class FeatureStore {
         return jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=? ORDER BY created_at DESC,record_id", this::row, owner, type.name());
     }
 
+    /** record_id가 from 이상 to 이하인 기록을 record_id 오름차순으로 읽는다. record_id가 날짜인 종류에서 기간 밖의 payload를 읽지 않는다. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> between(String owner, FeatureType type, String from, String to) {
+        return jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=? AND record_id BETWEEN ? AND ? ORDER BY record_id", this::row, owner, type.name(), from, to);
+    }
+
     /** payload를 읽지 않고 record_id만 오름차순으로 돌려준다. */
     @Transactional(readOnly = true)
     public List<String> ids(String owner, FeatureType type) {
@@ -123,7 +129,7 @@ public class FeatureStore {
     private String encode(Map<String, Object> body, int maxBytes) {
         try {
             String json = mapper.writeValueAsString(body);
-            if (json.getBytes(StandardCharsets.UTF_8).length > maxBytes) FeatureInput.fail("기록 크기는 최대 128 KiB입니다.");
+            if (json.getBytes(StandardCharsets.UTF_8).length > maxBytes) FeatureInput.fail("기록 크기는 최대 " + (maxBytes >= 1 << 20 ? "1 MiB" : "128 KiB") + "입니다.");
             return json;
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalArgumentException("JSON 형식이 올바르지 않습니다."); }
     }

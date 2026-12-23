@@ -66,17 +66,25 @@ public class InsightService {
             if (row.get("endedAt") != null) return FeatureInput.instant(row.get("startedAt").toString()).isBefore(rangeEnd) && FeatureInput.instant(row.get("endedAt").toString()).isAfter(rangeStart);
             LocalDate date = FeatureInput.date(row.get("date").toString()); return !date.isBefore(start) && !date.isAfter(end);
         }).toList();
+        // 같은 날 기록들의 남은 초는 모아서 센다. 기록마다 버리면 플래너 하루 화면(초를 더한 뒤 한 번 버림)보다 적다(IMP-067 (3))
+        var spare = new HashMap<LocalDate,Long>();
         for (var piece : actualPieces(user, clock, start, end)) {
             var block = piece.block();
-            long minutes = piece.minutes();
+            long seconds = spare.getOrDefault(piece.day(), 0L) + piece.spare();
+            long minutes = piece.minutes() + seconds / 60;
+            spare.put(piece.day(), seconds % 60);
             actual += minutes;
             categories.computeIfAbsent("미분류", key -> new long[2])[1] += minutes;
             blocks.add(block);
             if (minutes <= 0) continue;
-            var row = source("recording", block.get("id") + "@" + block.get("date"), block.get("id"), block.get("title").toString(), piece.day(), minutes, "미분류");
-            actualSources.add(row);
+            String id = block.get("id") + "@" + block.get("date"), title = block.get("title").toString();
+            actualSources.add(source("recording", id, block.get("id"), title, piece.day(), minutes, "미분류"));
             // 집중 타이머로 남긴 기록은 집중 시간에도 더한다(PR-09, 2026-11-20 사용자 결정). 모드 없는 플래너 기록은 실제 시간에만 들어간다
-            if (!FeatureInput.text(piece.record(), "mode").isEmpty()) { focused += minutes; focusSources.add(row); }
+            // 집중 시간에는 다른 기록에서 모인 초를 넣지 않는다
+            if (piece.minutes() > 0 && !FeatureInput.text(piece.record(), "mode").isEmpty()) {
+                focused += piece.minutes();
+                focusSources.add(source("recording", id, block.get("id"), title, piece.day(), piece.minutes(), "미분류"));
+            }
         }
         for (var row : focus) if (row.get("endedAt") != null) for (var part : minutesByDay(row, clock, start, end).entrySet()) {
             focused += part.getValue();
@@ -130,8 +138,8 @@ public class InsightService {
         }
         return result;
     }
-    /** 실제 기록 하나가 하루에 차지한 조각. record는 원래 기록, minutes는 그날 일시정지를 뺀 분이다. */
-    private record Piece(Map<String,Object> record, LocalDate day, long minutes) {
+    /** 실제 기록 하나가 하루에 차지한 조각. record는 원래 기록, minutes는 그날 일시정지를 뺀 분, spare는 분에 들지 않은 초다. */
+    private record Piece(Map<String,Object> record, LocalDate day, long minutes, long spare) {
         Map<String,Object> block() { return Map.of("id", record.get("id"), "title", record.get("title"), "date", day.toString(), "minutes", minutes, "type", "ACTUAL"); }
     }
     /**
@@ -154,7 +162,10 @@ public class InsightService {
         var result = new ArrayList<Piece>();
         for (var row : store.all(user, FeatureType.ACTUAL_SESSION)) {
             if (!"COMPLETED".equals(row.get("state"))) continue;
-            minutesByDay(row, clock, from, to).forEach((day, minutes) -> result.add(new Piece(row, day, minutes)));
+            // 남은 초는 하루 안에 다 들어 있는 기록만 낸다. 날짜를 넘긴 기록의 초는 minutesByDay가 이미 다음 날로 넘겼다
+            long total = RecordingTime.seconds(row);
+            minutesByDay(row, clock, from, to).forEach((day, minutes) -> result.add(new Piece(row, day, minutes,
+                    RecordingTime.seconds(row, clock.start(day), clock.end(day)) == total ? total % 60 : 0)));
         }
         return result;
     }

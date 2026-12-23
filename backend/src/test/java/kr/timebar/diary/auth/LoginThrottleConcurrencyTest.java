@@ -37,6 +37,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -161,6 +162,24 @@ class LoginThrottleConcurrencyTest {
 
         assertEquals(List.of(), SQL.stream().filter(sql -> sql.startsWith("insert into login_throttle")).toList());
         assertEquals(2, jdbc.queryForObject("SELECT fail_cnt FROM login_throttle WHERE key_type='PASSWORD' AND key_val=?", Integer.class, user));
+    }
+
+    /** 기기 표시의 제한 행도 같은 규칙이다: 잠금 조회는 있는 행을 찾고, 있는 행에는 다시 넣지 않으며, 동시 로그인이 모두 끝난다. */
+    @Test void concurrentLoginsWithOneDeviceMarkerAllSucceed() throws Exception {
+        String email = account();
+        String marker = auth.login(new LoginRequest(email, "right-pass-1"), null).getValue();
+
+        var pool = Executors.newFixedThreadPool(6);
+        var start = new CyclicBarrier(6);
+        try {
+            var replies = new ArrayList<Future<String>>();
+            for (int i = 0; i < 6; i++) replies.add(pool.submit(() -> { start.await(); auth.login(new LoginRequest(email, "right-pass-1"), marker); return "OK"; }));
+            for (var reply : replies) assertEquals("OK", reply.get(30, TimeUnit.SECONDS));
+        } finally { pool.shutdownNow(); }
+        SQL.clear();
+        auth.login(new LoginRequest(email, "right-pass-1"), marker);
+        assertEquals(List.of(), SQL.stream().filter(sql -> sql.startsWith("insert into login_throttle")).toList());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_throttle WHERE key_type='DEVICE'", Integer.class));
     }
 
     /** 로그인의 제한 행은 본 트랜잭션 전에 커밋한다. 본 트랜잭션에서 넣으면 동시에 넣은 요청이 중복 키 구간 잠금을 커밋까지 쥔다. */

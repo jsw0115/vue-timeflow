@@ -65,7 +65,7 @@ class AccountSecurityTest {
         }
     }
     @Test void revokingOneSessionLocksTheAccountBeforeTheToken() {
-        var session = new RefreshTokenEntity(user.getId(), "hash", java.time.LocalDateTime.now().plusDays(1));
+        var session = new RefreshTokenEntity(user.getId(), "hash", java.time.LocalDateTime.now().plusDays(1), null);
         when(tokens.findById(session.getId())).thenReturn(Optional.of(session));
         clearInvocations(users, tokens);
         settings.revokeSession(user.getId(), session.getId());

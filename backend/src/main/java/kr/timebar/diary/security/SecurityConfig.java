@@ -21,7 +21,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private static final String[] PUBLIC_PATHS = {
-            "/api/auth/signup", "/api/auth/login", "/api/auth/refresh",
+            // 로그아웃은 access 토큰 없이 받는다. 본문의 refresh 토큰이 증명이다(IMP-065)
+            "/api/auth/signup", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
             "/v3/api-docs/**", "/demo-ui.html", "/swagger-ui/**",
             "/actuator/health",
             "/api/public/portfolios/*", "/api/public/portfolios/*/unlock", "/api/public/portfolios/*/attachments/*",
