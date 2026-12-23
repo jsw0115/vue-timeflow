@@ -174,8 +174,7 @@ async function forceLogout(u) {
       <span class="user-roles"><small v-for="label in u.roleLabels" :key="label" class="tag">{{ tr(label) }}</small><small v-if="!u.roleLabels.length" class="form-note" style="margin: 0">{{ tr('일반') }}</small></span>
       <span class="badge" :class="stateClass(u.state)">{{ tr(u.state) }}</span>
       <span class="figure">{{ u.joined }}</span>
-      <span v-if="u.status === 'DELETED'" class="form-note" style="margin: 0">{{ tr('삭제된 계정') }}</span>
-      <span v-else-if="u.state === CLOSED_STATE" class="form-note" style="margin: 0">{{ tr('본인이 탈퇴해 닫힌 계정') }}</span>
+      <span v-if="u.status === 'DELETED' || u.state === CLOSED_STATE" class="form-note" style="margin: 0">{{ u.status === 'DELETED' ? tr('삭제된 계정') : tr('본인이 탈퇴해 닫힌 계정') }}</span>
       <span v-else style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
         <button v-if="isSuper" class="review user-roles-edit" style="margin: 0" :disabled="!!busy" @click="openRoles(u)">{{ tr('역할 관리') }}</button>
         <template v-if="u.id !== session.userId && canManage(u)">
