@@ -21,7 +21,7 @@ ChatController의 19개 경로는 CHAT_ENABLED=true일 때 등록됩니다. [채
 |---|---|---|---|---|
 | POST | /api/auth/signup | 서비스 연결 · 검증 범위 별도 | 공개 | AuthController |
 | POST | /api/auth/login | 서비스 연결 · 검증 범위 별도 | 공개 | AuthController |
-| POST | /api/auth/logout | 서비스 연결 · 검증 범위 별도 | JWT | AuthController |
+| POST | /api/auth/logout | 서비스 연결 · 검증 범위 별도 | 공개 | AuthController |
 | POST | /api/auth/refresh | 서비스 연결 · 검증 범위 별도 | 공개 | AuthController |
 | GET | /api/auth/me | 서비스 연결 · 검증 범위 별도 | JWT | AuthController |
 | GET | /api/career/activities/{id}/sources | 서비스 연결 · 검증 범위 별도 | JWT | ActivitySourceController |

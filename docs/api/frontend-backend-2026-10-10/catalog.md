@@ -38,7 +38,7 @@
 | PUT | `/api/attachments/{id}/retention` | JWT | 실제 처리 소스 있음 | AttachmentController |
 | POST | `/api/attachments/purge-expired` | JWT | 실제 처리 소스 있음 | AttachmentController |
 | POST | `/api/auth/login` | 공개 | 실제 처리 소스 있음 | AuthController |
-| POST | `/api/auth/logout` | JWT | 실제 처리 소스 있음 | AuthController |
+| POST | `/api/auth/logout` | 공개 | 실제 처리 소스 있음 | AuthController |
 | GET | `/api/auth/me` | JWT | 실제 처리 소스 있음 | AuthController |
 | POST | `/api/auth/refresh` | 공개 | 실제 처리 소스 있음 | AuthController |
 | POST | `/api/auth/signup` | 공개 | 실제 처리 소스 있음 | AuthController |
