@@ -1,0 +1,4 @@
+소문자 ID로 자기 정지: 200  →  SUSPENDED ADMIN 역할행=없음
+소문자 ID로 자기 최고 관리자 빼기: 200  →  ACTIVE ADMIN 역할행=ADMIN_SYSTEM
+끝 공백 ID로 자기 정지: 200  →  SUSPENDED ADMIN 역할행=없음
+원래 ID로 자기 정지: 409  →  ACTIVE ADMIN 역할행=없음

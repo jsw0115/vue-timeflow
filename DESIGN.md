@@ -603,7 +603,7 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 | 역할 | 공통 클래스 | 기존 별칭/화면 클래스 | 새 컴포넌트 |
 |---|---|---|---|
 | Primary button | `.primary` | 기존 동일 클래스 | `TbButton primary` |
-| Secondary button | `.button-secondary` | `.modal-secondary` | `TbButton secondary` |
+| Secondary button | `.button-secondary` | 없음 | `TbButton secondary` |
 | Icon button | `.icon-button` | `.icon` | `TbIconButton` |
 | Input | `.input-field`, `.input-field-help` | 기존 입력 구조 | `TbField` |
 | Segmented tab | `.segmented-tab` | `.tabs`, `.filter`, `.compose-tabs` | `TbSegmented`, `TbTabs` |
@@ -1081,7 +1081,7 @@ iOS 최소 버전을 14로 유지하므로(D13) 다음 기능은 쓰지 않고 �
 
 | 항목 | 계약 | 현재 코드 | 남은 일 |
 |---|---|---|---|
-| 공통 컴포넌트 | `TbModal`·`TbSidePanel`·`TbPopover` 등 4장 Component list | `design-system/components/`에 `TbButton`·`TbDialog`·`TbModal`·`TbBottomSheet`·`TbListRow` 등 15개. `TbModal`(2026-12-22)은 크기 sm·md·lg, compact 전체 화면, 작성 중 닫기 확인(×·Esc·바깥 누르기만, 발의 취소는 바로 닫음), `editResource`(편집 중 표시), `locked`(저장 중 본문 입력 잠금)까지이고 `toolbar` slot·compact 머리의 취소/저장 배치·`TbBottomSheet` 전환은 없다. 52곳이 `TbModal`(4묶음에서 저장 상태·충돌 폼 15곳을 더 옮겼고, PR-26 ③ 팀 결과물 편집 창으로 1곳이 늘었다)이고 `components/Modal.vue`(720×740 한 크기) 호출 11곳이 남았다 | 남은 11곳(자동 열림·공용)을 마지막 묶음으로 옮긴다. `toolbar`는 필요한 묶음에서 더한다 |
+| 공통 컴포넌트 | `TbModal`·`TbSidePanel`·`TbPopover` 등 4장 Component list | `design-system/components/`에 `TbButton`·`TbDialog`·`TbModal`·`TbBottomSheet`·`TbListRow` 등 15개. `TbModal`(2026-12-22)은 크기 sm·md·lg, compact 전체 화면, 작성 중 닫기 확인(×·Esc·바깥 누르기만, 발의 취소는 바로 닫음), `editResource`(편집 중 표시), `locked`(저장 중 본문 입력 잠금)까지이고 `toolbar` slot·compact 머리의 취소/저장 배치·`TbBottomSheet` 전환은 없다. 63곳이 모두 `TbModal`이고 옛 `components/Modal.vue`(720×740 한 크기)는 지웠다(2026-12-23). 새 글 작성의 종류 선택은 `toolbar` 대신 본문 맨 위에 둔다 | `toolbar` slot과 compact 머리 배치는 필요해지면 더한다 |
 | 확인 창 | `window.confirm()`은 모두 `tbConfirm()` | 설정·셸·관리자 화면 4개(사용자·공지·콘텐츠·커뮤니티 관리), 공유·소셜 화면 4개(친구·그룹 상세·그룹 목록·공유 첨부), 커뮤니티 화면 6개(챌린지·게시판·커뮤니티 목록·홈·가입 신청·멤버 관리), 일정·개인 화면 12개(프로필 창·보내지 못한 변경 패널·다이어리 작성·D-Day 관리·일정·일정 템플릿·집중·메모·머니로그·플래너 템플릿·프로젝트 캔버스·루틴), 업무·경력 화면·패널 12개 파일(업무 위키·경력·포트폴리오 문서·WBS·공수 계산·취업·이직 지원·활동 타임라인·업무 기록·프로젝트 리포트·포트폴리오 묶음·포트폴리오 첨부·문서 버전·경력 이력)까지 모든 `confirm()`이 `tbConfirm()`으로 바뀌었다(2026-12-20, 남은 `confirm()` 호출 0곳 확인) | 새 화면에서도 `window.confirm()`을 쓰지 않는다 |
 | 강제 색 모드 | 상태를 색 하나로만 알리지 않음 | `components.css`의 `@media (forced-colors: active)`가 스위치·탭 바·탭·목록 행·세그먼트·눌린 아이콘 버튼·레일·사이드바 현재 위치·포커스 링·실제 기록·지금선을 시스템 색으로 다시 그린다. 화면별 배경만으로 칠한 선택(달력 날짜 칸, 칩, 카드 선택 등)은 확인하지 않았다 | 실제 Windows 고대비 확인과 화면별 보강 |
 | 경계 | 600·840·1200 | 셸과 옮긴 화면은 839.98·1199.98. 관리자 창 셸(D15)은 760에서 사이드바를 접고, 옮기지 않은 화면에 400·480·760·1000·1150 등이 남았다 | 관리자 창을 옮길 때 840으로 |
@@ -1138,6 +1138,7 @@ iOS 최소 버전을 14로 유지하므로(D13) 다음 기능은 쓰지 않고 �
 | 2026-12-22 | `Modal.vue` 둘째 묶음 12곳을 `TbModal`로 이전(버전 비교·열기, 통합 검색 2곳, 화면 사용법, 화면 공유 동의, 대화 참여자, 참석자 선택, 컬럼 관리, 파일 미리보기, 포틀릿 구성, 인수인계 문서). 비교·열기·미리보기는 `lg`. 인수인계 창은 작성 중 닫기 확인을 넣었고, 대화 참여자 창은 방이 바뀌면 닫히며 위임·나가기는 누른 방에만 적용됨. 미리보기의 기간 설정은 미리보기를 닫고 엶 |
 | 2026-12-22 | `Modal.vue` 셋째 묶음 17곳을 `TbModal`로 이전(카테고리, 캔버스 카드, 플래너·일정 템플릿, 공수 항목, 환불 거절, 관리자 역할, 문의 답변, 메모의 할 일 변환, 루틴 쉬는 날, 챌린지 만들기·공개 동의·인증, 가입 거절, 파일 올리기, 다운로드 기간, 그룹 만들기). 입력이 있는 창은 작성 중 닫기 확인(공개 동의 제외), 저장 중에는 닫기·중복 제출 차단, 저장·삭제로 연 버튼이 사라지면 다음 항목으로 포커스. 캔버스 카드는 키보드로 열 수 있게 함 |
 | 2026-12-22 | `Modal.vue` 넷째 묶음 15곳을 `TbModal`로 이전(업무 기록, 일정 상세·회차, 루틴 수정, WBS 작업, 위키 문서, 포트폴리오 묶음, 연락처, 밀린 계획 재배치, 활동, 지원, 경력 프로젝트, 포트폴리오 항목, 관리자 콘텐츠·공지, 메모 수정). `TbModal`에 `editResource`와 `locked`를 더함. 작성 중 닫기 확인, 저장 중 입력 잠금과 누른 버튼만 진행 표시, 저장·삭제 뒤 포커스 이동. 묶음 창은 저장 중에도 닫히고 패널이 결과를 알림. compact 머리의 취소/저장 배치는 4장이 머리·발 고정만 요구해 더하지 않음 |
+| 2026-12-23 | 마지막 묶음 11곳을 `TbModal`로 옮기고 `Modal.vue`를 지움(커뮤니티·친구·그룹 초대, 커뮤니티 만들기, 새 글 작성, 프로필, 로그아웃 전 보내기, 브라우저 기록 옮기기, 팝업 공지, 알림, 새 대화). 쓴 내용이 있는 커뮤니티 만들기·새 글 작성·새 대화는 닫기 전에 확인하고, 처리 중에는 닫기·중복 실행을 막음. 띠 공지는 창이 아니라 그대로. 공용 거르기 칩 묶음의 간격을 4px에서 8px로 맞추고, 터치 기기의 `.domain-tabs` 버튼을 `--hit-min`으로 키움 |
 | 2026-12-23 | 테마 저장 규칙 변경: 계정 테마를 브라우저 저장소에 쓰지 않고, 로그아웃하거나 계정이 바뀌면 로그인 전 테마로 돌아감(표시 언어도 같은 규칙, DEC-104) |
 | 2026-12-19 | 앱 표시 이름 통일(D7 이행): Capacitor `appName`, iOS `CFBundleDisplayName`, Android `app_name`·`title_activity_main`을 Timebar Diary로 바꿈. 앱 ID는 그대로, Electron `productName`은 설치 경로가 바뀌므로 `Timeflow`로 유지(7장 문구 그대로) |
 | 2026-12-19 | 파스텔 후속: 시스템 따르기가 켜진 동안 모드 카드는 그대로 두고 "끄면 적용돼요" 안내를 더함, `/sitemap`은 관리자 셸 전용으로 유지한다고 적음 |
