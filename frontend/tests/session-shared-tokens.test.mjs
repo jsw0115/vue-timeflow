@@ -28,7 +28,7 @@ function serve({ bundle = true } = {}) {
   globalThis.fetch = async (url, options = {}) => {
     const path = String(url), body = options.body ? JSON.parse(options.body) : {}
     const bearer = options.headers?.Authorization?.slice(7)
-    calls.push({ path, body, bearer })
+    calls.push({ path, body, bearer, keepalive: options.keepalive })
     if (path === '/api/auth/login') {
       const user = body.email.split('@')[0]
       return reply(200, { userId: user, email: body.email, nickname: user, role: 'ADMIN', ...issue(user, ++count) })
@@ -251,4 +251,65 @@ test('BroadcastChannel이 없는 환경에서도 로그인·갱신·로그아웃
   await user.login('u1@example.test', 'password-1')
   await user.logout()
   assert.deepEqual(server.alive(), [])
+})
+
+test('로그아웃을 기다리는 사이에 같은 창에서 다시 로그인하면 옛 로그인만 끝나고 새 로그인은 남는다', async () => {
+  for (const order of ['로그아웃 중에 로그인', '로그인 요청 뒤에 로그아웃']) {
+    const server = serve({ bundle: false })
+    const user = await open()
+    await user.login('u1@example.test', 'password-1')
+    const old = user.session.refreshToken
+    user.onSignOut(() => sleep(300))
+    const again = () => user.login('u1@example.test', 'password-1')
+    let leaving, entering
+    if (order === '로그아웃 중에 로그인') { leaving = user.logout(); await sleep(20); entering = again() } else { entering = again(); leaving = user.logout() }
+    await Promise.all([leaving, entering])
+    assert.equal(user.session.userId, 'u1', order)
+    assert.deepEqual(server.logouts().map((call) => call.body.refreshToken), [old], order)
+    assert.deepEqual(server.alive(), [user.session.refreshToken], order)
+  }
+})
+
+test('창 셋에서 새 토큰을 가진 창의 답이 늦어 둘이 같은 토큰을 받아도 모두 로그인이 유지된다', async () => {
+  const server = serve()
+  const newest = await open()
+  await newest.login('u1@example.test', 'password-1')
+  const stale = copyOf(newest)
+  server.expire(); await get(newest)
+  const behind = [await open(stale), await open(stale)]
+  server.pass(3600); server.expire()
+  const releaseNewest = server.hold()
+  const first = get(newest)
+  await sleep(20)
+  const others = Promise.all(behind.map(get))
+  // 두 창이 받은 토큰으로 다시 갱신하기 전에, 먼저 받아 가는 답 하나를 붙잡는다
+  await sleep(500)
+  const releaseReuse = server.hold()
+  await sleep(800)
+  releaseReuse()
+  assert.deepEqual(await others, [200, 200])
+  releaseNewest()
+  assert.equal(await first, 200)
+  assert.deepEqual([newest, ...behind].map((w) => w.session.userId), ['u1', 'u1', 'u1'])
+})
+
+test('로그아웃 전 저장을 기다리는 사이에 창을 닫아도 폐기 요청이 나간다', async () => {
+  const listeners = new Set()
+  globalThis.window = { addEventListener: (type, fn) => type === 'pagehide' && listeners.add(fn), removeEventListener: (type, fn) => type === 'pagehide' && listeners.delete(fn) }
+  try {
+    const server = serve()
+    const user = await open()
+    await user.login('u1@example.test', 'password-1')
+    let finish
+    user.onSignOut(() => new Promise((resolve) => { finish = resolve }))
+    const leaving = user.logout()
+    await sleep(20)
+    assert.equal(server.logouts().length, 0, '저장하는 동안은 아직 폐기하지 않는다')
+    for (const close of listeners) close()
+    assert.deepEqual(server.logouts().map((call) => call.keepalive), [true])
+    assert.deepEqual(server.alive(), [])
+    finish(); await leaving
+    assert.equal(server.logouts().length, 1)
+    assert.equal(listeners.size, 0)
+  } finally { delete globalThis.window }
 })
