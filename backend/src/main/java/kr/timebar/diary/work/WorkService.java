@@ -49,7 +49,8 @@ public class WorkService {
             store.create(user, FeatureType.WIKI, id + "@" + version, FeatureStore.payload(old));
         }
         if (type == FeatureType.CAREER && !FeatureStore.payload(old).equals(data)) keepCareerHistory(user, id, version, "updated", old);
-        return store.replace(user, type, id, version, data);
+        // 가져온 항목은 위의 두 칸만큼 가져올 때와 같은 여유를 준다(TeamResultService.copy)
+        return store.replace(user, type, id, version, data, data.containsKey("teamResultId") ? 131072 + 1024 : 131072);
     }
 
     public void delete(String user, FeatureType type, String id, long version) {

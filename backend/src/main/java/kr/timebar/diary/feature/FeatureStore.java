@@ -31,7 +31,7 @@ public class FeatureStore {
         return create(owner, type, id, body, 131072);
     }
 
-    /** 원본 기록을 감싸 저장하는 이력처럼 한도를 더 줘야 하는 기록에만 maxBytes를 넘긴다. */
+    /** 원본 기록을 감싸 저장하는 이력이나 서버가 칸을 붙이는 기록처럼 한도를 더 줘야 할 때만 maxBytes를 넘긴다. */
     public Map<String, Object> create(String owner, FeatureType type, String id, Map<String, Object> body, int maxBytes) {
         String json = encode(body, maxBytes);
         String now = Instant.now().toString();
@@ -72,7 +72,11 @@ public class FeatureStore {
     }
 
     public Map<String, Object> replace(String owner, FeatureType type, String id, long version, Map<String, Object> body) {
-        String json = encode(body, 131072);
+        return replace(owner, type, id, version, body, 131072);
+    }
+
+    public Map<String, Object> replace(String owner, FeatureType type, String id, long version, Map<String, Object> body, int maxBytes) {
+        String json = encode(body, maxBytes);
         int changed = jdbc.update("UPDATE feature_record SET payload=?,version=version+1,updated_at=? WHERE owner_id=? AND kind=? AND record_id=? AND version=?",
                 json, Instant.now().toString(), owner, type.name(), id, version);
         if (changed == 0) conflict(owner, type, id);

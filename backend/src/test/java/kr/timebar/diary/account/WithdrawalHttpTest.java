@@ -1,0 +1,263 @@
+// 탈퇴 신청·취소·30일 유예와 닫힌 계정의 차단, 최고 관리자 보호를 실제 보안 필터·JPA·SQL 트랜잭션으로 검증한다(탈퇴 설계 6절).
+package kr.timebar.diary.account;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import kr.timebar.diary.TimebarDiaryApplication;
+import kr.timebar.diary.auth.UserEntity;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import javax.sql.DataSource;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+
+/** 표는 JPA와 workspace 마이그레이션이 함께 만든다. V6의 ALTER는 JPA가 이미 만든 열이라 건너뛴다(continue-on-error). */
+@SpringBootTest(classes = TimebarDiaryApplication.class, properties = {
+        "spring.config.location=optional:classpath:/withdrawal-isolation-test.yml",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.url=jdbc:h2:mem:withdrawal;MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.open-in-view=false",
+        "spring.jpa.properties.hibernate.jdbc.time_zone=UTC",
+        "spring.jpa.defer-datasource-initialization=true",
+        "spring.sql.init.mode=always",
+        "spring.sql.init.continue-on-error=true",
+        "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
+                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V15__portfolio_attachment.sql",
+        "spring.flyway.enabled=false",
+        "app.chat.enabled=false",
+        "app.holidays.refresh=false",
+        "app.security.jwt.secret=withdrawal-test-secret-at-least-32-bytes",
+        "management.health.redis.enabled=false"})
+@AutoConfigureMockMvc
+@Timeout(120)
+class WithdrawalHttpTest {
+    private static final String WITHDRAWAL = "/api/user/withdrawal", PASSWORD = "right-pass-1";
+    private static final Duration GRACE = Duration.ofDays(30), TICK = Duration.ofNanos(1000);
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper mapper;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PlatformTransactionManager transactionManager;
+
+    record Reply(int status, JsonNode body) {
+        JsonNode data() { return body.path("data"); }
+        String message() { return body.path("message").asText(); }
+    }
+    record Account(String id, String email, String access, String refresh) { }
+
+    /** 탈퇴 열만은 JPA가 만든 것을 버리고 실제 V16으로 넣는다. */
+    @BeforeAll static void useTheRealMigration(@Autowired DataSource source) {
+        new JdbcTemplate(source).execute("ALTER TABLE users DROP COLUMN IF EXISTS wd_req_utc");
+        new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V16__account_withdrawal.sql")).execute(source);
+    }
+    @BeforeEach void clean() {
+        for (String table : List.of("user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+    }
+    @AfterEach void restoreClock() { clock(Clock.systemUTC()); }
+
+    private static void clock(Clock clock) { ReflectionTestUtils.setField(UserEntity.class, "clock", clock); }
+    private static void now(Instant instant) { clock(Clock.fixed(instant, ZoneOffset.UTC)); }
+
+    private Reply call(HttpMethod method, String path, String token, Object body) throws Exception {
+        var request = request(method, path);
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body));
+        var response = mvc.perform(request).andReturn().getResponse();
+        String text = response.getContentAsString(StandardCharsets.UTF_8);
+        return new Reply(response.getStatus(), text.isEmpty() ? mapper.createObjectNode() : mapper.readTree(text));
+    }
+    private Reply login(String email, String password) throws Exception { return call(HttpMethod.POST, "/api/auth/login", null, Map.of("email", email, "password", password)); }
+    private Reply withdraw(Account account, String password) throws Exception { return call(HttpMethod.POST, WITHDRAWAL, account.access(), Map.of("password", password)); }
+    private Reply refresh(Account account) throws Exception { return call(HttpMethod.POST, "/api/auth/refresh", null, Map.of("refreshToken", account.refresh())); }
+    private Account signedIn(String email) throws Exception {
+        var data = login(email, PASSWORD).data();
+        return new Account(data.path("userId").asText(), email, data.path("accessToken").asText(), data.path("refreshToken").asText());
+    }
+    private Account member() throws Exception {
+        String email = UUID.randomUUID() + "@example.test";
+        assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true)).status());
+        return signedIn(email);
+    }
+    /** 역할 행 없이 users.role만 ADMIN인 계정도 최고 관리자다. */
+    private Account superAdmin() throws Exception {
+        var account = member();
+        jdbc.update("UPDATE users SET role='ADMIN' WHERE id=?", account.id());
+        return signedIn(account.email());
+    }
+    private Object storedRequest(Account account) { return jdbc.queryForMap("SELECT wd_req_utc FROM users WHERE id=?", account.id()).get("wd_req_utc"); }
+    private static void assertNotRequested(Reply reply) {
+        assertEquals(200, reply.status());
+        assertTrue(reply.data().path("requestedAt").isNull() && reply.data().path("closesAt").isNull(), reply.body().toString());
+    }
+
+    @Test void graceKeepsEverythingWorkingUntilTheLastMomentAndCanBeCancelled() throws Exception {
+        var me = member();
+        assertNotRequested(call(HttpMethod.GET, WITHDRAWAL, me.access(), null));
+
+        var first = withdraw(me, PASSWORD);
+        assertEquals(200, first.status(), first.body().toString());
+        Instant requested = Instant.parse(first.data().path("requestedAt").asText());
+        assertEquals(requested.plus(GRACE), Instant.parse(first.data().path("closesAt").asText()));
+        assertEquals(first.data(), call(HttpMethod.GET, WITHDRAWAL, me.access(), null).data(), "저장한 뒤 읽어도 같은 시각이다");
+
+        now(requested.plus(Duration.ofDays(5)));
+        assertEquals(first.data(), withdraw(me, PASSWORD).data(), "다시 신청해도 처음 시각이 남는다");
+
+        now(requested.plus(GRACE).minus(TICK));
+        assertEquals(200, call(HttpMethod.GET, "/api/user/profile", me.access(), null).status());
+        assertEquals(200, login(me.email(), PASSWORD).status());
+        assertEquals(200, refresh(me).status());
+
+        assertNotRequested(call(HttpMethod.DELETE, WITHDRAWAL, me.access(), null));
+        assertNull(storedRequest(me));
+        now(requested.plus(Duration.ofDays(31)));
+        assertEquals(200, call(HttpMethod.GET, "/api/user/profile", me.access(), null).status());
+        assertEquals(200, login(me.email(), PASSWORD).status());
+    }
+
+    @Test void thirtyDaysAfterTheRequestTheAccountIsShutOut() throws Exception {
+        var me = member();
+        var item = call(HttpMethod.POST, "/api/work/portfolio", me.access(), Map.of("title", "공개 항목", "kind", "사례"));
+        var link = call(HttpMethod.POST, "/api/work/portfolio-links", me.access(), Map.of("itemIds", List.of(item.data().path("id").asText())));
+        String publicUrl = link.data().path("url").asText();
+        Instant requested = Instant.parse(withdraw(me, PASSWORD).data().path("requestedAt").asText());
+
+        now(requested.plus(GRACE).minus(TICK));
+        assertEquals(200, call(HttpMethod.GET, publicUrl, null, null).status());
+
+        now(requested.plus(GRACE));
+        assertEquals(404, call(HttpMethod.GET, publicUrl, null, null).status());
+        assertEquals(401, call(HttpMethod.GET, "/api/user/profile", me.access(), null).status());
+        assertEquals(401, call(HttpMethod.PUT, "/api/user/password", me.access(), Map.of("currentPassword", PASSWORD, "newPassword", "other-pass-2")).status());
+        assertEquals(401, call(HttpMethod.DELETE, WITHDRAWAL, me.access(), null).status());
+        assertEquals(403, refresh(me).status());
+
+        var closed = login(me.email(), PASSWORD);
+        assertEquals(403, closed.status());
+        assertEquals("탈퇴로 닫힌 계정이에요.", closed.message());
+        var wrong = login(me.email(), "wrong-pass-1");
+        assertEquals(401, wrong.status());
+        assertEquals("이메일 또는 비밀번호가 올바르지 않습니다.", wrong.message(), "비밀번호를 모르면 닫힌 계정인지 드러나지 않는다");
+        assertEquals(409, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", me.email(), "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true)).status());
+        assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE owner_id=?", Integer.class, me.id()) > 0, "자료는 지우지 않는다");
+    }
+
+    @Test void theRequestNeedsThePasswordAndSharesTheChangeLimit() throws Exception {
+        var me = member();
+        assertEquals(400, call(HttpMethod.POST, WITHDRAWAL, me.access(), Map.of()).status());
+        assertEquals(400, call(HttpMethod.POST, WITHDRAWAL, me.access(), Map.of("password", PASSWORD, "userId", "other")).status());
+        assertEquals(401, call(HttpMethod.POST, WITHDRAWAL, null, Map.of("password", PASSWORD)).status());
+        // 401이면 화면의 요청 모듈이 토큰을 갱신해 같은 요청을 다시 보내 실패가 두 번 세어진다
+        for (int i = 1; i <= 5; i++) assertEquals(400, withdraw(me, "wrong-pass-" + i).status(), i + "번째");
+        assertEquals(403, withdraw(me, PASSWORD).status(), "다섯 번 틀리면 맞는 비밀번호도 잠시 막는다");
+        assertNull(storedRequest(me));
+        assertEquals(403, call(HttpMethod.PUT, "/api/user/password", me.access(), Map.of("currentPassword", PASSWORD, "newPassword", "other-pass-2")).status());
+        assertEquals(200, login(me.email(), PASSWORD).status(), "로그인은 막지 않는다");
+        assertNotRequested(call(HttpMethod.GET, WITHDRAWAL, me.access(), null));
+    }
+
+    @Test void oneSuperAdminAlwaysStaysWhenTheyLeaveInTurn() throws Exception {
+        var first = superAdmin();
+        assertEquals(409, withdraw(first, PASSWORD).status(), "혼자면 신청할 수 없다");
+        assertNull(storedRequest(first));
+
+        var second = superAdmin();
+        assertEquals(200, withdraw(first, PASSWORD).status());
+        assertEquals(409, withdraw(second, PASSWORD).status(), "신청 중인 사람은 남는 사람으로 세지 않는다");
+        assertNull(storedRequest(second));
+        assertEquals(200, withdraw(first, PASSWORD).status(), "이미 신청한 사람의 재신청은 그대로다");
+
+        assertEquals(200, call(HttpMethod.DELETE, WITHDRAWAL, first.access(), null).status());
+        assertEquals(200, withdraw(second, PASSWORD).status());
+    }
+
+    @Test void adminScreensDoNotCountSomeoneWhoIsLeaving() throws Exception {
+        var leaving = superAdmin();
+        var staying = superAdmin();
+        assertEquals(200, withdraw(leaving, PASSWORD).status());
+        String path = "/api/admin/users/" + staying.id();
+        assertEquals(409, call(HttpMethod.PUT, path + "/roles", leaving.access(), Map.of("roles", List.of())).status());
+        assertEquals(409, call(HttpMethod.PUT, path, leaving.access(), Map.of("status", "SUSPENDED")).status());
+        assertEquals("ACTIVE", jdbc.queryForObject("SELECT st FROM users WHERE id=?", String.class, staying.id()));
+        assertEquals("ADMIN", jdbc.queryForObject("SELECT role FROM users WHERE id=?", String.class, staying.id()));
+    }
+
+    @Test void adminStatusChangesKeepTheRequest() throws Exception {
+        var boss = superAdmin();
+        var user = member();
+        assertEquals(200, withdraw(user, PASSWORD).status());
+        Object requested = storedRequest(user);
+        for (String status : List.of("SUSPENDED", "ACTIVE")) assertEquals(200, call(HttpMethod.PUT, "/api/admin/users/" + user.id(), boss.access(), Map.of("status", status)).status());
+        assertEquals(requested, storedRequest(user));
+    }
+
+    /** 앞 신청이 커밋하기 전에 뒤 신청이 시작한다. 자기 행만 잠그면 뒤 신청은 앞 사람이 남는다고 보고 통과한다. */
+    @Test void aRequestWaitsForAnotherSuperAdminsUncommittedRequest() throws Exception {
+        var first = superAdmin();
+        var second = superAdmin();
+        var pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Reply> late = new TransactionTemplate(transactionManager).execute(status -> {
+                jdbc.update("UPDATE users SET wd_req_utc=CURRENT_TIMESTAMP(6) WHERE id=?", first.id());
+                Future<Reply> started = pool.submit(() -> withdraw(second, PASSWORD));
+                try { Thread.sleep(1000); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+                assertFalse(started.isDone(), "앞 신청을 기다려야 한다");
+                return started;
+            });
+            assertEquals(409, late.get(20, TimeUnit.SECONDS).status());
+        } finally { pool.shutdownNow(); }
+        assertNull(storedRequest(second));
+    }
+
+    @Test void onlyOneOfTwoSimultaneousSuperAdminRequestsPasses() throws Exception {
+        var admins = List.of(superAdmin(), superAdmin());
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 5; round++) {
+                jdbc.update("UPDATE users SET wd_req_utc=NULL");
+                var barrier = new CyclicBarrier(2);
+                var replies = admins.stream().map(admin -> pool.submit(() -> { barrier.await(); return withdraw(admin, PASSWORD).status(); })).toList();
+                var statuses = new java.util.ArrayList<Integer>();
+                for (var reply : replies) statuses.add(reply.get(20, TimeUnit.SECONDS));
+                statuses.sort(null);
+                assertEquals(List.of(200, 409), statuses);
+                assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE wd_req_utc IS NULL", Integer.class));
+            }
+        } finally { pool.shutdownNow(); }
+    }
+}

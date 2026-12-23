@@ -1,6 +1,8 @@
-// 업무일지·차주 계획·주간보고 양식·단가를 로그인 계정 소유로 조회·저장하고 일지의 수정 이력을 남긴다. 계산과 보고 글은 화면이 만든다(업무일지 설계 8절·11-1).
+// 업무일지·차주 계획·주간보고 양식·단가·실적 분류를 로그인 계정 소유로 조회·저장하고 일지의 수정 이력을 남긴다. 계산과 보고 글은 화면이 만든다(업무일지 설계 8절·11-1).
 package kr.timebar.diary.work;
 
+import kr.timebar.diary.common.ApiException;
+import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
@@ -24,6 +26,8 @@ public class WorkLogService {
     /** 날짜 하나에 남기는 이력 수(DEC-146). */
     private static final int HISTORY_LIMIT = 20;
     private static final String TEMPLATE_ID = "weekly", RATES_ID = "rates";
+    /** 분류 기록 두 건의 ID와 칸. 저장할 때 모두 보내야 한다. */
+    private static final Map<String, Set<String>> CLASSIFY = Map.of("categories", Set.of("categories", "moves"), "defects", Set.of("items"));
     /** 근무일 계산에 쓰는 업무 기록 종류. 취소·담당자는 화면이 거른다(점검에 세어 보여야 해서 여기서 빼지 않는다). */
     private static final Set<String> LEAVE_TYPES = Set.of("연차", "반차", "휴무");
     private final FeatureStore store;
@@ -135,6 +139,25 @@ public class WorkLogService {
     public Map<String, Object> rates(String user) { return store.optional(user, FeatureType.WORK_RATE, RATES_ID).orElse(null); }
 
     public Map<String, Object> saveRates(String user, Map<String, Object> body) { return saveSingle(user, FeatureType.WORK_RATE, RATES_ID, body); }
+
+    /** kind는 categories(실적 분류와 옮긴 작업) 또는 defects(결함·개선 유형)다. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> classify(String user, String kind) {
+        classifyFields(kind);
+        return store.optional(user, FeatureType.WORK_CLASSIFY, kind).orElse(null);
+    }
+
+    public Map<String, Object> saveClassify(String user, String kind, Map<String, Object> body) {
+        var fields = classifyFields(kind);
+        for (String key : FeatureType.WORK_CLASSIFY.fields())
+            if (fields.contains(key) ? body.get(key) == null : body.containsKey(key)) FeatureInput.fail(String.join("·", fields) + " 칸이 필요합니다.");
+        return saveSingle(user, FeatureType.WORK_CLASSIFY, kind, body);
+    }
+
+    private static Set<String> classifyFields(String kind) {
+        if (!CLASSIFY.containsKey(kind)) throw new ApiException(ErrorCode.NOT_FOUND);
+        return CLASSIFY.get(kind);
+    }
 
     /** 계정에 하나뿐인 기록. 날짜 저장과 같이 처음이면 만들고, 있으면 version을 확인해 바꾼다. */
     private Map<String, Object> saveSingle(String user, FeatureType type, String id, Map<String, Object> body) {

@@ -12,7 +12,10 @@ import kr.timebar.diary.common.UlidGenerator;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 /** 기존 auth_db.users 테이블 그대로 매핑한다 — 이미 실사용자 6명이 들어있는 실 스키마. */
 @Getter
@@ -20,6 +23,10 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "users")
 public class UserEntity {
+    /** 탈퇴를 신청한 뒤 취소할 수 있는 기간(DEC-60). */
+    private static final Duration WITHDRAWAL_GRACE = Duration.ofDays(30);
+    /** 탈퇴 신청 시각과 닫힘을 판단하는 시계(UTC). isActive를 부르는 곳이 많아 여기 하나만 두고 시험만 바꾼다. */
+    private static Clock clock = Clock.systemUTC();
 
     @Id
     @Column(length = 36)
@@ -69,6 +76,10 @@ public class UserEntity {
     @Column(name = "auth_version", nullable = false)
     private long authVersion;
 
+    /** 탈퇴를 신청한 시각(UTC, V16). 신청하지 않았으면 null이다. */
+    @Column(name = "wd_req_utc")
+    private LocalDateTime withdrawalRequestedUtc;
+
     public UserEntity(String email, String nickname, String passwordHash, UserRole role, UserStatus status) {
         this.id = UlidGenerator.newUlid();
         this.email = email;
@@ -104,8 +115,22 @@ public class UserEntity {
         this.lastLoginUtc = LocalDateTime.now();
     }
 
+    /** DB 열(DATETIME(6))과 같은 정밀도로 남겨 저장 전후의 응답이 같게 한다. */
+    public void requestWithdrawal() { this.withdrawalRequestedUtc = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS); }
+
+    public void cancelWithdrawal() { this.withdrawalRequestedUtc = null; }
+
+    /** 계정이 닫히는 시각(UTC). 바로 그 순간부터 닫힌다. */
+    public LocalDateTime withdrawalClosesUtc() {
+        return withdrawalRequestedUtc == null ? null : withdrawalRequestedUtc.plus(WITHDRAWAL_GRACE);
+    }
+
+    public boolean isClosedByWithdrawal() {
+        return withdrawalRequestedUtc != null && !withdrawalClosesUtc().isAfter(LocalDateTime.now(clock));
+    }
+
     public boolean isActive() {
-        return status == UserStatus.ACTIVE && deletedAt == null;
+        return status == UserStatus.ACTIVE && deletedAt == null && !isClosedByWithdrawal();
     }
 
     @PrePersist

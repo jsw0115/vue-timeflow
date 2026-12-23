@@ -74,4 +74,5 @@ public class FeatureTestConfig {
     @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles) { return new AdminService(users, store, tokens, encoder, passwords, roles); }
     @Bean LoginThrottleRepository throttles() { return mock(LoginThrottleRepository.class); }
     @Bean SettingsService settings(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles) { return new SettingsService(store, users, encoder, passwords, tokens, throttles); }
+    @Bean WithdrawalService withdrawals(UserRepository users, UserRoleStore roles, SettingsService settings) { return new WithdrawalService(users, roles, settings); }
 }

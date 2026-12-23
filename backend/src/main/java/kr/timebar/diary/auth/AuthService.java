@@ -85,6 +85,9 @@ public class AuthService {
             loginThrottleRepository.save(emailThrottle);
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         }
+        if (user.isClosedByWithdrawal()) {
+            throw new ApiException(ErrorCode.ACCOUNT_DISABLED, "탈퇴로 닫힌 계정이에요.");
+        }
         if (!user.isActive()) {
             throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
         }

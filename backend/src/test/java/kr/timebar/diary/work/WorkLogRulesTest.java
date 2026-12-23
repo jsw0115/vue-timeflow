@@ -85,6 +85,17 @@ class WorkLogRulesTest {
         rejected(FeatureType.WORK_LOG, with(LOG, "shares", List.of(Map.of("projectId", "p1", "md", 1, "x", 1))));
     }
 
+    /** 기능별 공수(설계 11-2)는 나눈 공수와 같은 범위이고, 없던 예전 일지도 그대로 받는다. */
+    @Test void featureManDaysFollowTheShareRange() {
+        var feature = Map.<String, Object>of("projectId", "p1", "sub", "예약 모듈", "md", 0.25);
+        accepted(FeatureType.WORK_LOG, with(LOG, "features", List.of(feature, with(feature, "sub", ""), with(feature, "md", 1))));
+        accepted(FeatureType.WORK_LOG, with(LOG, "features", Collections.nCopies(50, feature)));
+        rejected(FeatureType.WORK_LOG, with(LOG, "features", Collections.nCopies(51, feature)));
+        for (Object md : List.of(0, 1.01, -0.5, 0.001, "0.5")) rejected(FeatureType.WORK_LOG, with(LOG, "features", List.of(with(feature, "md", md))));
+        for (Map<String, Object> bad : List.of(without(feature, "projectId"), without(feature, "md"), with(feature, "sub", "가".repeat(201)), with(feature, "title", "x")))
+            rejected(FeatureType.WORK_LOG, with(LOG, "features", List.of(bad)));
+    }
+
     @Test void weekPlanItemsKeepTheirStates() {
         var week = Map.<String, Object>of("date", "2026-12-21", "items", List.of(PLAN));
         accepted(FeatureType.WORK_WEEK, week);

@@ -13,7 +13,7 @@ import java.util.*;
 public final class FeatureInput {
     private static final Set<String> BOOLEANS = Set.of("pinned", "actionable", "open", "favorite", "read", "live", "published", "popup", "paused", "notify", "completed", "openRecords", "enabled");
     private static final Set<String> NUMBERS = Set.of("amount", "duration", "alarm", "leaveDays", "expense", "md", "progress", "years", "capacity", "reminderMinutes", "days", "minMinutes");
-    private static final Set<String> ARRAYS = Set.of("tags", "notifyDays", "blocks", "columns", "cards", "achievements", "attendeeIds", "itemIds", "skillTags", "links", "activityIds", "hiddenSections", "careerIds", "portfolioIds", "certificates", "languages", "awards", "items", "shares", "rates");
+    private static final Set<String> ARRAYS = Set.of("tags", "notifyDays", "blocks", "columns", "cards", "achievements", "attendeeIds", "itemIds", "skillTags", "links", "activityIds", "hiddenSections", "careerIds", "portfolioIds", "certificates", "languages", "awards", "items", "shares", "rates", "features", "categories", "moves");
     /** 20000자까지 받는 긴 글 필드. 포트폴리오의 문제·과정·성과·개인 기여(PR-26)를 더했다. */
     private static final Set<String> LONG_TEXTS = Set.of("body", "handover", "problem", "process", "outcome", "contribution", "duties", "motivation", "competency", "problemSolving", "collaboration", "growth");
     /** 포트폴리오 항목 하나에 이을 수 있는 커리어 활동 수. 원문에 없는 제안값이다. */
@@ -24,6 +24,8 @@ public final class FeatureInput {
     public static final int TEAM_RESULT_LIMIT = 20;
     /** 업무일지 하루의 항목(과 직접 나눈 공수), 항목의 세부 줄, 차주 계획 항목, 단가의 상한(업무일지 설계 4절). */
     private static final int WORK_LOG_ITEM_LIMIT = 50, WORK_DETAIL_LIMIT = 50, WORK_DETAIL_LENGTH = 500, WORK_WEEK_ITEM_LIMIT = 200, WORK_RATE_LIMIT = 100;
+    /** 실적 분류, 손으로 옮긴 작업, 결함 유형의 상한(업무일지 설계 11-4). 옮긴 작업의 key는 프로젝트·하위 구분·제목을 이스케이프한 JSON 글자라 길다. */
+    private static final int WORK_CATEGORY_LIMIT = 50, WORK_MOVE_LIMIT = 500, WORK_DEFECT_LIMIT = 2000, WORK_MOVE_KEY_LENGTH = 1200;
     private static final Set<String> DATES = Set.of("date", "startDate", "endDate", "from", "to", "deadline", "appliedDate", "interviewDate");
     /** 1:1 문의 유형: 일반 문의(기본)·버그 제보·개선 요청(DEC-29). 예전 문의의 자유 글자는 저장을 바꾸지 않고 화면이 일반 문의로 읽는다. */
     public static final List<String> TICKET_CATEGORIES = List.of("GENERAL", "BUG", "IMPROVEMENT");
@@ -58,7 +60,7 @@ public final class FeatureInput {
             if (key.equals("recurrence") || key.equals("goal") || (key.equals("days") || key.equals("pausedRanges")) && type == FeatureType.ROUTINE_RECORD) { bounded(value, 0); continue; }
             if (BOOLEANS.contains(key)) { if (!(value instanceof Boolean)) fail(key + "는 boolean이어야 합니다."); }
             else if (NUMBERS.contains(key)) { number(body, key, -1000000000000d, 1000000000000d, false); }
-            else if (ARRAYS.contains(key)) { if (!(value instanceof List<?> list) || list.size() > 500) fail(key + "는 최대 500개 배열입니다."); }
+            else if (ARRAYS.contains(key)) { int max = type == FeatureType.WORK_CLASSIFY ? WORK_DEFECT_LIMIT : 500; if (!(value instanceof List<?> list) || list.size() > max) fail(key + "는 최대 " + max + "개 배열입니다."); }
             else {
                 if (!(value instanceof String)) fail(key + "는 문자열이어야 합니다.");
                 String text = (String) value;
@@ -119,6 +121,7 @@ public final class FeatureInput {
             case WORK_RATE -> {
                 for (var row : elements(body, "rates", WORK_RATE_LIMIT, Set.of("projectId", "rate"))) { elementText(row, "projectId", 100, true); number(row, "rate", 0, 1000000000000d, true); }
             }
+            case WORK_CLASSIFY -> validateClassify(body);
             case WBS -> {
                 number(body, "md", 0, 100000, false); number(body, "progress", 0, 100, false);
                 if (!text(body, "startDate").isEmpty() || !text(body, "endDate").isEmpty()) range(text(body, "startDate"), text(body, "endDate"));
@@ -303,6 +306,23 @@ public final class FeatureInput {
                 fail("세부 줄은 " + WORK_DETAIL_LIMIT + "줄, 한 줄 " + WORK_DETAIL_LENGTH + "자까지입니다.");
         }
         for (var share : elements(body, "shares", WORK_LOG_ITEM_LIMIT, Set.of("projectId", "md"))) { elementText(share, "projectId", 100, true); manDay(share); }
+        for (var feature : elements(body, "features", WORK_LOG_ITEM_LIMIT, Set.of("projectId", "sub", "md"))) { elementText(feature, "projectId", 100, true); elementText(feature, "sub", 200, false); manDay(feature); }
+    }
+
+    /** 낱말과 이름은 빈 글자도 받는다(화면이 무시한다). 결함 번호는 앞자리 0이 있을 수 있어 글자다. */
+    private static void validateClassify(Map<String, Object> body) {
+        for (var category : elements(body, "categories", WORK_CATEGORY_LIMIT, Set.of("id", "name", "projectIds", "keywords", "names"))) {
+            elementText(category, "id", 100, true);
+            elementText(category, "name", 200, true);
+            for (String key : List.of("projectIds", "keywords", "names"))
+                if (category.get(key) != null && (!(category.get(key) instanceof List<?> words) || words.size() > 500 || words.stream().anyMatch(word -> !(word instanceof String text) || text.length() > 200)))
+                    fail(key + "는 200자까지의 문자열 배열이고 최대 500개입니다.");
+        }
+        for (var move : elements(body, "moves", WORK_MOVE_LIMIT, Set.of("key", "categoryId"))) { elementText(move, "key", WORK_MOVE_KEY_LENGTH, true); elementText(move, "categoryId", 100, true); }
+        for (var item : elements(body, "items", WORK_DEFECT_LIMIT, Set.of("number", "type"))) {
+            if (!text(item, "number").matches("[0-9]{4,10}")) fail("번호는 숫자 4~10자리 글자입니다.");
+            choice(item, "type", "defect", "improve", "spec");
+        }
     }
 
     private static void validateWorkWeek(Map<String, Object> body) {
@@ -348,10 +368,14 @@ public final class FeatureInput {
         LocalDate start = date(text(body, "startDate")), end = date(text(body, "endDate"));
         LocalDateTime from = start.atTime(time(text(body, "startTime"))), to = end.atTime(time(text(body, "endTime")));
         if (!to.isAfter(from)) fail("종료 일시는 시작 이후여야 합니다.");
+        // 교통 예약·비용 결재·청구(DEC-149). 외근·출장만 상태를 갖고 없거나 빈 값은 해당 없음이다
+        String[] states = Set.of("외근", "출장").contains(text(body, "type")) ? new String[] {"", "todo", "done"} : new String[] {""};
+        for (String key : List.of("booking", "approval", "claim")) choice(body, key, states);
         switch (text(body, "type")) {
             case "연차" -> { double days = number(body, "leaveDays", 0.5, 365, false); if (days * 2 != Math.floor(days * 2)) fail("연차는 0.5일 단위입니다."); }
             case "반차" -> { if (!start.equals(end)) fail("반차 날짜는 같아야 합니다."); choice(body, "half", "오전", "오후"); body.put("leaveDays", 0.5); }
-            case "외근" -> requiredText(body, "location");
+            // 경비 칸이 없던 예전 외근도 다시 저장할 수 있게 있을 때만 확인한다
+            case "외근" -> { requiredText(body, "location"); if (body.get("expense") != null) number(body, "expense", 0, 100000000, false); }
             case "출장" -> { requiredText(body, "location"); number(body, "expense", 0, 100000000, false); }
             case "이직" -> { requiredText(body, "toCompany"); requiredText(body, "role"); }
             default -> { }

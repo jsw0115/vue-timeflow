@@ -170,4 +170,52 @@ class WorkLogHttpTest {
         authenticate(other);
         mvc.perform(get("/api/work/rates")).andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()));
     }
+
+    private static final String CATEGORIES = "/api/work/classify/categories", DEFECTS = "/api/work/classify/defects";
+    private static Map<String, Object> category(String id) { return Map.of("id", id, "name", "운영 지원", "projectIds", List.of("p1"), "keywords", List.of("장애"), "names", List.of("A사")); }
+    private static Map<String, Object> rules(List<?> categories, List<?> moves) { return new LinkedHashMap<>(Map.of("categories", categories, "moves", moves)); }
+    private static Map<String, Object> picks(Object... items) { return new LinkedHashMap<>(Map.of("items", List.of(items))); }
+
+    @Test void classificationIsTwoRecordsPerAccount() throws Exception {
+        for (String path : List.of(CATEGORIES, DEFECTS)) mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()));
+        // 옮긴 작업의 key는 [projectId, sub, title]의 JSON 글자라 따옴표·역슬래시가 이스케이프된다
+        String key = mapper.writeValueAsString(List.of("p".repeat(100), "\"".repeat(200), "\\".repeat(200)));
+        var rules = rules(List.of(category("c1")), List.of(Map.of("key", key, "categoryId", "c1")));
+        save(CATEGORIES, rules).andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value("categories")).andExpect(jsonPath("$.data.version").value(1))
+                .andExpect(jsonPath("$.data.categories[0].names[0]").value("A사")).andExpect(jsonPath("$.data.moves[0].key").value(key));
+        save(CATEGORIES, rules).andExpect(status().isConflict());
+        save(CATEGORIES, versioned(rules(List.of(), List.of()), 1)).andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(2));
+        save(CATEGORIES, versioned(rules, 1)).andExpect(status().isConflict());
+
+        save(DEFECTS, picks(Map.of("number", "0012", "type", "defect"), Map.of("number", "1234567890", "type", "spec"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value("defects")).andExpect(jsonPath("$.data.items[0].number").value("0012"));
+        mvc.perform(get(DEFECTS)).andExpect(jsonPath("$.data.items.length()").value(2)).andExpect(jsonPath("$.data.version").value(1));
+        authenticate(other);
+        mvc.perform(get(DEFECTS)).andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()));
+        mvc.perform(get("/api/work/classify/others")).andExpect(status().isNotFound());
+        save("/api/work/classify/others", picks()).andExpect(status().isNotFound());
+    }
+
+    @Test void classificationKeepsItsLimits() throws Exception {
+        var move = Map.of("key", "k".repeat(1200), "categoryId", "c1");
+        save(CATEGORIES, rules(java.util.Collections.nCopies(50, category("c1")), java.util.Collections.nCopies(500, Map.of("key", "k", "categoryId", "c1")))).andExpect(status().isOk());
+        save(DEFECTS, picks(java.util.Collections.nCopies(2000, Map.of("number", "1234567890", "type", "improve")).toArray())).andExpect(status().isOk());
+        authenticate(other);
+        save(CATEGORIES, rules(List.of(), List.of(move))).andExpect(status().isOk());
+        authenticate(UUID.randomUUID().toString());
+        save(DEFECTS, picks(java.util.Collections.nCopies(2001, Map.of("number", "1234", "type", "improve")).toArray())).andExpect(status().isBadRequest());
+        // 기록 전체 크기(128 KiB)는 개수 상한과 따로 지킨다
+        save(CATEGORIES, rules(List.of(), java.util.Collections.nCopies(200, move))).andExpect(status().isBadRequest());
+        for (Map<String, Object> bad : List.of(
+                rules(java.util.Collections.nCopies(51, category("c1")), List.of()), rules(List.of(), java.util.Collections.nCopies(501, Map.of("key", "k", "categoryId", "c1"))),
+                rules(List.of(), List.of(Map.of("key", "k".repeat(1201), "categoryId", "c1"))), rules(List.of(), List.of(Map.of("key", "k"))),
+                rules(List.of(Map.of("id", "c1", "name", " ")), List.of()), rules(List.of(Map.of("id", "c1", "name", "이름", "keywords", List.of(1))), List.of()),
+                rules(List.of(Map.of("id", "c1", "name", "이름", "keywords", "글자")), List.of()), rules(List.of(Map.of("id", "c1", "name", "이름", "color", "x")), List.of()),
+                Map.<String, Object>of("categories", List.of()), picks(), Map.<String, Object>of()))
+            save(CATEGORIES, bad).andExpect(status().isBadRequest());
+        for (Map<String, Object> bad : List.of(picks(Map.of("number", 1234, "type", "defect")), picks(Map.of("number", "123", "type", "defect")), picks(Map.of("number", "12345678901", "type", "defect")),
+                picks(Map.of("number", "1234", "type", "unclassified")), picks(Map.of("number", "1234")), rules(List.of(), List.of())))
+            save(DEFECTS, bad).andExpect(status().isBadRequest());
+        for (String path : List.of(CATEGORIES, DEFECTS)) mvc.perform(get(path)).andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()));
+    }
 }

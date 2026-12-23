@@ -171,14 +171,27 @@ public class SocialService {
     }
 
     public List<Map<String,Object>> posts(String user, String id, FeatureType type) {
+        var rows = visible(user, id, type);
+        return type == FeatureType.POST ? counted(user, id, rows) : rows;
+    }
+    /** 글 목록 한 쪽. 좋아요·댓글 수는 돌려줄 글만 센다(IMP-058). */
+    public FeaturePage postPage(String user, String id, String q, int page, int size) {
+        var found = FeaturePage.of(visible(user, id, FeatureType.POST), null, null, q, null, page, size);
+        return new FeaturePage(counted(user, id, found.items()), found.page(), found.size(), found.total());
+    }
+    private List<Map<String,Object>> visible(String user, String id, FeatureType type) {
         require(user, FeatureType.COMMUNITY, id, false);
-        return store.all(id, type).stream().filter(row -> !blocked(user, Objects.toString(row.get("authorId"), ""))).map(row -> {
-            if (type != FeatureType.POST) return row;
+        return store.all(id, type).stream().filter(row -> !blocked(user, Objects.toString(row.get("authorId"), ""))).toList();
+    }
+    private List<Map<String,Object>> counted(String user, String id, List<Map<String,Object>> posts) {
+        if (posts.isEmpty()) return posts;
+        var comments = store.all(id, FeatureType.COMMENT);
+        return posts.stream().map(row -> {
             var result = new LinkedHashMap<>(row); String post = row.get("id").toString();
             result.put("likes", jdbc.queryForObject("SELECT COUNT(*) FROM feature_member WHERE space_type='LIKE' AND space_id=?", Long.class, post));
             result.put("liked", member("LIKE", post, user).isPresent());
-            result.put("comments", store.all(id, FeatureType.COMMENT).stream().filter(comment -> post.equals(comment.get("postId")) && !blocked(user, Objects.toString(comment.get("authorId"), ""))).count());
-            return result;
+            result.put("comments", comments.stream().filter(comment -> post.equals(comment.get("postId")) && !blocked(user, Objects.toString(comment.get("authorId"), ""))).count());
+            return (Map<String,Object>) result;
         }).toList();
     }
     public Map<String,Object> createPost(String user, String id, FeatureType type, Map<String,Object> body) {

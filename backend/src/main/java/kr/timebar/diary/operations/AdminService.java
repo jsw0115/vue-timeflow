@@ -122,11 +122,9 @@ public class AdminService {
     private void guardAdminTarget(Set<AccountRole> mine, UserEntity target) {
         if (!mine.contains(AccountRole.SUPER_ADMIN) && AccountRole.hasAdmin(roles.effective(target))) throw new ApiException(ErrorCode.FORBIDDEN);
     }
+    /** shortcut: 탈퇴를 신청한 최고 관리자 둘이 동시에 서로 다른 나머지 최고 관리자를 내리면 신청하지 않은 사람이 남지 않을 수 있다. 실제로 생기면 최고 관리자 행을 모두 잠근다(WithdrawalService처럼). */
     private void requireOtherSuperAdmin(UserEntity target) {
-        var stored = roles.storedByUser();
-        boolean other = users.findAll().stream().anyMatch(user -> !user.getId().equals(target.getId()) && user.isActive()
-            && UserRoleStore.effective(user, stored.getOrDefault(user.getId(), Set.of())).contains(AccountRole.SUPER_ADMIN));
-        if (!other) throw new ApiException(ErrorCode.CONFLICT, "활성 최고 관리자가 한 명은 남아야 합니다.");
+        if (!roles.hasOtherSuperAdmin(target, users.findAll())) throw new ApiException(ErrorCode.CONFLICT, "활성 최고 관리자가 한 명은 남아야 합니다.");
     }
 
     public FeaturePage list(FeatureType type, int page, int size, String q) {

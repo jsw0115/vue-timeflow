@@ -1,4 +1,4 @@
-// 업무일지(와 수정 이력)·차주 계획·주간보고 양식·단가 API를 제공한다. 없는 기록의 조회는 data가 null이다.
+// 업무일지(와 수정 이력)·차주 계획·주간보고 양식·단가·실적 분류 API를 제공한다. 없는 기록의 조회는 data가 null이다.
 package kr.timebar.diary.work;
 
 import kr.timebar.diary.common.ApiResponse;
@@ -49,4 +49,8 @@ public class WorkLogController {
     public ApiResponse<?> rates() { return ApiResponse.ok(logs.rates(CurrentUser.id())); }
     @PutMapping("/rates")
     public ApiResponse<?> saveRates(@RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.saveRates(CurrentUser.id(), body)); }
+    @GetMapping("/classify/{kind}")
+    public ApiResponse<?> classify(@PathVariable String kind) { return ApiResponse.ok(logs.classify(CurrentUser.id(), kind)); }
+    @PutMapping("/classify/{kind}")
+    public ApiResponse<?> saveClassify(@PathVariable String kind, @RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.saveClassify(CurrentUser.id(), kind, body)); }
 }
