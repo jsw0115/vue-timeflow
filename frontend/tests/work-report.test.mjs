@@ -120,6 +120,10 @@ test('이월: 하위 구분만 다른 같은 일을 합칠 때 보고에서 뺀 
   assert.deepEqual(at([done, log('2026-12-08', item('a', '회의', { status: 'doing', excluded: true }))]), [])
   assert.deepEqual(at([done, log('2026-12-08', item('a', '회의', { status: 'doing' }))]), [['X', '회의', 'doing']], '빼지 않았으면 다시 연 일이다')
   assert.deepEqual(at([log('2026-12-07', item('a', '회의', { sub: 'X', status: 'doing' })), log('2026-12-08', item('a', '회의', { excluded: true }))]), [], '뺀 항목도 완료 표시에는 쓴다')
+  const goingOn = { date: '2026-12-07', items: [plan('a', '회의', { sub: 'X', state: 'doing' })] }
+  assert.deepEqual(at([done, log('2026-12-08', item('a', '회의', { status: 'doing', excluded: true }))], goingOn), [['X', '회의', 'doing']], '지난 계획의 남은 일은 사라지지 않는다')
+  const uneven = { date: '2026-12-07', items: [plan('a', '회의', { state: 'doing', carried: 2 }), plan('a', '회의', { id: 'p-x', sub: 'X', state: 'hold' })] }
+  assert.deepEqual(carryOver({ plan: null, previous: uneven, logs: [], weekStart: '2026-12-14' }).items.map((i) => [i.id, i.state, i.carried]), [['p-x', 'doing', 3]], '두 줄 가운데 더 진행된 상태와 큰 이월 횟수를 남긴다')
   const twice = { date: '2026-12-07', items: [plan('a', '회의'), plan('a', '회의', { id: 'p-x', sub: 'X', state: 'doing' })] }
   assert.deepEqual(at([], twice), [['X', '회의', 'doing']])
   assert.deepEqual(at([], { ...twice, items: [...twice.items, plan('a', '회의', { id: 'p-y', sub: 'Y' })] }).length, 3, '하위 구분이 둘이면 어느 것인지 몰라 그대로 둔다')

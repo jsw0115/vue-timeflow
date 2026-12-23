@@ -1,8 +1,9 @@
 // 테스트에서 Vite SSR로 Vue 컴포넌트·모듈을 불러오고 문자열로 그리는 공통 도구(writing-flows.test.mjs 방식).
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { createSSRApp, h } from 'vue'
+import { compile, createRenderer, createSSRApp, h, markRaw, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createRouter, createMemoryHistory } from 'vue-router'
 
@@ -37,4 +38,29 @@ export async function mount(path, props = {}, url = '/', slots = {}) {
   app.mixin({ created() { if (this.$.type === component) vm = this.$.setupState } })
   const html = await renderToString(app)
   return { vm, html }
+}
+/** SFC의 실제 template을 브라우저용으로 엮어 흉내 낸 요소에 그린다. value는 Vue DOM처럼 다시 그릴 때마다 지금 값과 다르면 덮어쓴다. 누르기·포커스·감시를 시험할 때 쓴다. */
+export async function drawn(file, props, stubs = []) {
+  const sfc = (await load(file)).default, source = readFileSync(new URL('../../src/' + file, import.meta.url), 'utf8')
+  const all = (el) => [el, ...el.kids.flatMap(all)]
+  // 실제 DOM 요소처럼 ref에 넣어도 반응형으로 감싸지 않는다
+  const node = (tag, text = '') => markRaw({ tag, text, on: {}, kids: [], up: null, get parentElement() { return this.up }, contains(el) { return all(this).includes(el) }, focus() { document.activeElement = this } })
+  const { createApp } = createRenderer({
+    createElement: (tag) => node(tag), createText: (text) => node('#text', text), createComment: () => node('#comment'), setText(el, text) { el.text = text }, setElementText(el, text) { el.text = text }, setScopeId() {},
+    insert(el, up, before) { if (el.up) el.up.kids.splice(el.up.kids.indexOf(el), 1); el.up = up; up.kids.splice(before ? up.kids.indexOf(before) : up.kids.length, 0, el) },
+    remove(el) { if (el.up) { el.up.kids.splice(el.up.kids.indexOf(el), 1); el.up = null } },
+    parentNode: (el) => el.up, nextSibling: (el) => el.up.kids[el.up.kids.indexOf(el) + 1] ?? null,
+    patchProp(el, key, _, value) {
+      if (/^on[A-Z]/.test(key)) el.on[key.slice(2).toLowerCase()] = value
+      else if (key === 'value') { if (el.value !== String(value ?? '')) el.value = String(value ?? '') }
+      else el[key] = value
+    },
+  })
+  const template = source.slice(source.indexOf('<template>') + 10, source.lastIndexOf('</template>'))
+  const stub = { render: () => null }
+  const app = createApp({ ...sfc, ssrRender: undefined, setup: (own, context) => ({ ...sfc.setup(own, context) }), render: compile(template), components: Object.fromEntries(stubs.map((name) => [name, stub])) }, props)
+  const root = node('root')
+  app.provide(ssrContextKey, {})
+  app.mount(root)
+  return { app, root, find: (tag) => all(root).filter((el) => el.tag === tag), text: () => all(root).map((el) => el.text).join(''), inputs: () => all(root).filter((el) => el.tag === 'input') }
 }

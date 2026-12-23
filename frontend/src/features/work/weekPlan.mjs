@@ -60,8 +60,9 @@ export function carryOver({ plan, previous, logs, weekStart }) {
     if (!other) { latest.set(key, entry); continue }
     const [last, rest] = entry.date > other.date || (entry.date === other.date && other.status === 'done') ? [entry, other] : [other, entry]
     const [named, blank] = taskKey(entry.task) === key ? [entry, other] : [other, entry]
-    // 보고에서 뺀 항목만 있는 쪽은 완료만 알린다. 끝난 일을 되살리지 않는다
-    latest.set(key, { ...(last.item || last.status === 'done' ? last : rest), item: named.item ?? blank.item })
+    // 끝난 뒤에 보고에서 뺀 항목만 이어졌으면 일지에서 새로 넘길 것이 없다. 상태는 늦은 쪽을 두어 지난 계획에 남은 일은 지킨다
+    const over = !last.item && last.status !== 'done' && rest.status === 'done'
+    latest.set(key, { ...last, item: over ? undefined : named.item ?? blank.item })
   }
 
   const used = new Set([...(plan?.items ?? []), ...(previous?.items ?? [])].map((item) => item.id))
@@ -82,9 +83,13 @@ export function carryOver({ plan, previous, logs, weekStart }) {
 
   const open = (previous?.items ?? []).filter((item) => item.state !== 'done' && latest.get(keyOf(item))?.status !== 'done' && !isSecretLine(item.title))
   const carried = open
-    // 하위 구분을 비운 것과 적은 것을 두 줄로 저장해 둔 계획(IMP-061 (10))은 적은 쪽만 넘긴다
+    // 하위 구분을 비운 것과 적은 것을 두 줄로 저장해 둔 계획(IMP-061 (10))은 적은 쪽만 넘긴다. 상태는 더 진행된 것, 이월 횟수는 큰 것을 남긴다
     .filter((item) => item.sub || !open.some((other) => other.sub && keyOf(other) === keyOf(item)))
-    .map((item) => ({ ...item, sub: isSecretLine(item.sub) ? '' : item.sub, carried: (item.carried ?? 0) + 1 }))
+    .map((item) => {
+      const rows = open.filter((other) => other === item || (item.sub && !other.sub && keyOf(other) === keyOf(item)))
+      const state = ['doing', 'todo', 'hold'].find((name) => rows.some((row) => row.state === name)) ?? item.state
+      return { ...item, sub: isSecretLine(item.sub) ? '' : item.sub, state, carried: Math.max(...rows.map((row) => row.carried ?? 0)) + 1 }
+    })
   const seen = new Set((plan?.items ?? carried).map(keyOf))
   const unseen = (item) => item && !seen.has(keyOf(item)) && Boolean(seen.add(keyOf(item)))
 

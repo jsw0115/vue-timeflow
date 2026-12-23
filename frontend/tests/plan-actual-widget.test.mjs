@@ -2,8 +2,8 @@
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { effectScope, nextTick, ref } from 'vue'
-import { startSsr, stopSsr, load, mount, render } from './helpers/ssr.mjs'
+import { effectScope, nextTick, reactive, ref } from 'vue'
+import { startSsr, stopSsr, load, mount, render, drawn } from './helpers/ssr.mjs'
 
 const read = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
 before(startSsr)
@@ -354,20 +354,39 @@ test('오늘 화면: 할 일·루틴을 못 읽었거나 읽는 중이면 0이�
   }, { [ROUTINES]: { items: [daily], total: 1 } })
 })
 
-test('목록 다시 시도: 다시 읽는 동안 단추와 안내를 남겨 포커스를 잃지 않고, 홈은 처음 읽는 중에는 안내를 겹치지 않는다', async () => {
-  let finish
-  const state = { loaded: false, loading: false, error: new Error('x') }
-  const store = { mode: 'server', state, reload: () => { state.loading = true; return new Promise((done) => { finish = done }) } }
-  const props = { store, loading: '할 일을 불러오는 중이에요', failed: '할 일을 불러오지 못했어요', quiet: true }
-  const { vm, html } = await mount('components/ListLoadState.vue', props)
-  assert.match(html, /할 일을 불러오지 못했어요[\s\S]*다시 시도/)
-  const pending = vm.retry(); void vm.retry()
-  assert.equal(vm.retrying, true)
-  assert.doesNotMatch(await render('components/ListLoadState.vue', props), /할 일을/, '처음 읽는 중에는 말하지 않는다')
-  state.loading = false; finish(); await pending
-  assert.equal(vm.retrying, false)
-  const source = readFileSync(new URL('../src/components/ListLoadState.vue', import.meta.url), 'utf8')
-  assert.match(source, /v-else-if="retrying \|\| listFailed\(store\)"[^>]*role="status"/)
+test('목록 다시 시도: 다시 읽는 동안 같은 단추를 남기고, 성공하면 포커스를 목록 영역으로 옮긴다. 홈은 처음 읽는 중에는 말하지 않는다', async () => {
+  const original = globalThis.document
+  try {
+    for (const quiet of [false, true]) {
+      const state = reactive({ loaded: false, loading: true, error: null }), body = {}
+      let reloads = 0
+      globalThis.document = { activeElement: body }
+      const store = { mode: 'server', state, reload: () => { reloads++; Object.assign(state, { loading: true, error: null }); return new Promise(() => {}) } }
+      const list = await drawn('components/ListLoadState.vue', { store, loading: '불러오는 중이에요', failed: '불러오지 못했어요', quiet })
+      const button = () => list.find('button')[0], settle = async (over) => { Object.assign(state, { loading: false, ...over }); await nextTick(); await nextTick() }
+      assert.equal(list.text().includes('불러오는 중이에요'), !quiet, '처음 읽는 중')
+      await settle({ error: new Error('x') })
+      const first = button()
+      first.focus(); first.on.click(); first.on.click(); await nextTick()
+      assert.equal(reloads, 1, '두 번 눌러도 한 번 읽는다')
+      assert.equal(button(), first, '같은 단추라 포커스를 잃지 않는다')
+      assert.match(list.text(), /불러오는 중이에요/)
+      await settle({ error: new Error('x') })
+      assert.equal(button(), first)
+      assert.match(list.text(), /불러오지 못했어요/)
+      // 부른 요청의 끝이 아니라 목록 상태를 따른다(사이에 계정이 바뀌면 앞 요청은 늦게 끝난다)
+      first.on.click(); await nextTick()
+      await settle({ error: null, loaded: true })
+      assert.equal(button(), undefined)
+      assert.equal(document.activeElement, list.root, '단추가 사라지면 목록을 담은 영역으로 옮긴다')
+      // 사용자가 다른 곳으로 옮겼으면 빼앗지 않는다
+      await settle({ loaded: false, error: new Error('x') })
+      button().on.click(); document.activeElement = body
+      await nextTick(); await settle({ error: null })
+      assert.equal(document.activeElement, body)
+      list.app.unmount()
+    }
+  } finally { globalThis.document = original }
   const home = readFileSync(new URL('../src/views/home/HomeView.vue', import.meta.url), 'utf8')
   for (const name of ['taskStore', 'routineStore']) assert.match(home, new RegExp(`<ListLoadState quiet :store="${name}"`))
 })

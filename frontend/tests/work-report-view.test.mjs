@@ -3,8 +3,8 @@
 import test, { before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { compile, createRenderer, effectScope, nextTick, ssrContextKey } from 'vue'
-import { startSsr, stopSsr, load, render, mount } from './helpers/ssr.mjs'
+import { effectScope, nextTick } from 'vue'
+import { startSsr, stopSsr, load, render, mount, drawn } from './helpers/ssr.mjs'
 import { renderWeekly, DEFAULT_TEMPLATE } from '../src/features/work/weeklyReport.mjs'
 import { renderCost } from '../src/features/work/costReport.mjs'
 import { classify } from '../src/features/work/classify.mjs'
@@ -654,30 +654,6 @@ test('날짜를 키보드로 치는 동안은 기다렸다가 칸을 떠나거�
   }
 })
 
-/** SFC의 실제 template을 브라우저용으로 엮어 흉내 낸 요소에 그린다. value는 Vue DOM처럼 다시 그릴 때마다 지금 값과 다르면 덮어쓴다. */
-async function drawn(file, props, stubs) {
-  const sfc = (await load(file)).default, source = read(file)
-  const node = (tag) => ({ tag, on: {}, kids: [], up: null })
-  const { createApp } = createRenderer({
-    createElement: node, createText: () => node('#text'), createComment: () => node('#comment'), setText() {}, setElementText() {}, setScopeId() {},
-    insert(el, up, before) { if (el.up) el.up.kids.splice(el.up.kids.indexOf(el), 1); el.up = up; up.kids.splice(before ? up.kids.indexOf(before) : up.kids.length, 0, el) },
-    remove(el) { if (el.up) { el.up.kids.splice(el.up.kids.indexOf(el), 1); el.up = null } },
-    parentNode: (el) => el.up, nextSibling: (el) => el.up.kids[el.up.kids.indexOf(el) + 1] ?? null,
-    patchProp(el, key, _, value) {
-      if (/^on[A-Z]/.test(key)) el.on[key.slice(2).toLowerCase()] = value
-      else if (key === 'value') { if (el.value !== String(value ?? '')) el.value = String(value ?? '') }
-      else el[key] = value
-    },
-  })
-  const template = source.slice(source.indexOf('<template>') + 10, source.lastIndexOf('</template>'))
-  const stub = { render: () => null }
-  const app = createApp({ ...sfc, ssrRender: undefined, setup: (own, context) => ({ ...sfc.setup(own, context) }), render: compile(template), components: Object.fromEntries(stubs.map((name) => [name, stub])) }, props)
-  const root = node('root')
-  app.provide(ssrContextKey, {})
-  app.mount(root)
-  const all = (el) => [el, ...el.kids.flatMap(all)]
-  return { app, inputs: () => all(root).filter((el) => el.tag === 'input') }
-}
 /** 브라우저가 하는 순서: keydown → 값이 바뀜 → input → change. 사이사이 Vue가 다시 그린다. */
 async function strike(input, key, value) {
   input.on.keydown({ key, target: input }); await nextTick()

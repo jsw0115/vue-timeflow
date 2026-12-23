@@ -136,7 +136,9 @@ test('템플릿을 오늘에 넣기: 계정 정보를 못 읽었으면 다시 �
     assert.deepEqual(sent, [])
     assert.match(vm.failure, /계정 정보를 불러오지 못해/)
     broken = false
-    await vm.applyToday(template)
-    assert.deepEqual([sent, vm.failure], [[{ date: DAY }], ''])
+    const first = vm.applyToday(template)
+    assert.equal(vm.applying, 't1')
+    await Promise.all([first, vm.applyToday(template)])
+    assert.deepEqual([sent, vm.failure, vm.applying], [[{ date: DAY }], '', ''], '기다리는 동안 다시 눌러도 한 번만 넣는다')
   } finally { session.userId = ''; session.accessToken = ''; await new Promise((resolve) => setImmediate(resolve)); globalThis.fetch = original }
 })
