@@ -91,7 +91,7 @@ public class ChatEventHub implements MessageListener {
         try {
             // 한 자리가 비었다고 그치면 함께 기다린 창들이 다시 막히므로, 남은 창이 있으면 세 번 모두 보낸다
             for(int attempt=0;attempt<3&&windows(user)>0;attempt++) {
-                if(attempt>0) try { Thread.sleep(150); } catch(InterruptedException stopping) { Thread.currentThread().interrupt();break; }
+                if(attempt>0) try { Thread.sleep(100); } catch(InterruptedException stopping) { Thread.currentThread().interrupt();break; }
                 for(var connection:connections) if(connection.userId.equals(user)) send(connection,"heartbeat",Instant.now().toString());
             }
         } finally { cleaning.remove(user);mine.complete(null); }

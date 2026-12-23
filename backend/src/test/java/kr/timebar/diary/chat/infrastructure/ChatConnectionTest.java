@@ -55,10 +55,8 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.Socket;
-import java.net.SocketTimeoutException;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -239,22 +237,18 @@ class ChatConnectionTest {
                 pumps.submit(() -> {
                     try (server; window) {
                         var buffer = new byte[4096];
-                        for (int read; (read = server.getInputStream().read(buffer)) >= 0 && !gone.get(); ) window.getOutputStream().write(buffer, 0, read);
-                        drain(server);
-                        if (server.getInputStream().read(buffer) >= 0) drain(server);
+                        var after = new StringBuilder();
+                        for (int read; (read = server.getInputStream().read(buffer)) >= 0; ) {
+                            if (!gone.get()) window.getOutputStream().write(buffer, 0, read);
+                            // 시간이 아니라 빈 줄(이벤트의 끝) 두 개를 세어, 전송이 몇 조각으로 와도 같은 때 닫는다
+                            else if (after.append(new String(buffer, 0, read, StandardCharsets.ISO_8859_1)).toString().split("\n\n", -1).length > 2) break;
+                        }
                     }
                     return null;
                 });
             }
         });
         return listener;
-    }
-
-    /** 전송 한 번의 나머지 조각을 버린다. 60ms 조용하면 끝난 것이다. */
-    private static void drain(Socket socket) throws IOException {
-        socket.setSoTimeout(60);
-        try { socket.getInputStream().transferTo(OutputStream.nullOutputStream()); }
-        catch (SocketTimeoutException quiet) { socket.setSoTimeout(0); }
     }
 
     /** 닫은 창 5개가 남은 채 탭 여러 개가 함께 붙어도 모두 열린다(IMP-067 (6)). */
