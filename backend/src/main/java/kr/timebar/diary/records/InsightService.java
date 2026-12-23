@@ -107,7 +107,7 @@ public class InsightService {
     private record Entry(PlannerItem item, LocalDate day, long minutes) {
         Map<String,Object> block() { return Map.of("id", item.id(), "title", item.title(), "date", day.toString(), "minutes", minutes, "type", item.type().name()); }
     }
-    /** 취소한 것은 뺀다. 시각이 있으면 사용자 하루 경계로 자르고(ExecutionRate와 같다), 없으면 달력 날짜의 0분이다. */
+    /** 취소한 것은 뺀다. 시각이 있으면 사용자 하루 경계로 기간의 앞뒤를 자르고, 없으면 달력 날짜의 0분이다. */
     private List<Entry> plannerEntries(String user, DayPolicy.Day clock, LocalDate from, LocalDate to, String category) {
         var result = new ArrayList<Entry>();
         Instant rangeStart = clock.start(from), rangeEnd = clock.end(to);

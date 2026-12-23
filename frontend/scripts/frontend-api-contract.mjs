@@ -105,7 +105,7 @@ const numbers = { amount: integer(-1e12, 1e12), duration: integer(1, 1440), alar
 const arrays = { tags: array(string()), achievements: array(string()), skillTags: array(string()), links: { ...array(string(2000)), maxItems: 10 }, activityIds: { ...array(string(100)), maxItems: 20 }, notifyDays: array(integer(0, 365)), attendeeIds: array(string(36)), itemIds: array(string(100)), blocks: array(ref('TemplateBlock')), columns: array(ref('BoardColumn')), cards: array(ref('BoardCard')) }
 const featureSource = java.find(source => source.includes('public enum FeatureType'))
 for (const match of featureSource.matchAll(/(\w+)\("([^"]*)",\s*"([^"]*)"\)/g)) {
-  const [_, name, fields, required] = match
+  const [_, name, fields] = match, required = match[3].split(' ').filter(Boolean)
   if (['ACTUAL_SESSION', 'BACKUP_JOB', 'DOC_VERSION', 'CAREER_HISTORY', 'WORK_LOG_HISTORY', 'DISMISSED_REMINDER', 'TEAM_RESULT_APPROVAL'].includes(name)) continue // 서버 명령 전용 저장 종류는 일반 CRUD 입력을 노출하지 않는다.
   const properties = {}
   for (const field of fields.split(' ')) {
@@ -131,11 +131,11 @@ for (const match of featureSource.matchAll(/(\w+)\("([^"]*)",\s*"([^"]*)"\)/g)) 
   if (name === 'TICKET') properties.category = choice('GENERAL', 'BUG', 'IMPROVEMENT')
   if (name === 'PORTFOLIO_BUNDLE') properties.itemIds = { ...array(string(100)), minItems: 1, maxItems: 50 }
   if (name === 'JOB_APPLICATION') { properties.status = choice('interested', 'preparing', 'applied', 'screening-passed', 'interview', 'accepted', 'rejected', 'on-hold', 'withdrawn'); properties.postingUrl = string(2000) }
-  for (const field of required.split(' ')) if (properties[field]?.type === 'string') properties[field] = { ...properties[field], minLength: 1 }
-  for (const [field, definition] of Object.entries(properties)) if (!required.split(' ').includes(field)) properties[field] = { anyOf: [definition, { type: 'null' }] }
-  schemas[name + 'Create'] = object(properties, required.split(' '))
-  schemas[name + 'Update'] = object({ ...properties, version: integer(1) }, [...required.split(' '), 'version'])
-  schemas[name + 'Upsert'] = object({ ...properties, version: integer(1) }, required.split(' '))
+  for (const field of required) if (properties[field]?.type === 'string') properties[field] = { ...properties[field], minLength: 1 }
+  for (const [field, definition] of Object.entries(properties)) if (!required.includes(field)) properties[field] = { anyOf: [definition, { type: 'null' }] }
+  schemas[name + 'Create'] = object(properties, required)
+  schemas[name + 'Update'] = object({ ...properties, version: integer(1) }, [...required, 'version'])
+  schemas[name + 'Upsert'] = object({ ...properties, version: integer(1) }, required)
   schemas[name + 'Response'] = { type: 'object', properties: { ...properties, id: string(100), version: integer(1), createdAt: { type: 'string', format: 'date-time' }, updatedAt: { type: 'string', format: 'date-time' } }, additionalProperties: true }
 }
 schemas.MONEYCreate.description = 'KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.'

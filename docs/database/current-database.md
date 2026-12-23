@@ -1003,6 +1003,7 @@ Core·workspace 마이그레이션 이력.
 | core | 13 | task due time | 1 |
 | core | 14 | user roles | 1 |
 | core | 15 | portfolio attachment | 1 |
+| core | 16 | account withdrawal | 1 |
 | chat | 0 | << Flyway Baseline >> | 1 |
 | chat | 1 | chat schema | 1 |
 | chat | 2 | mentions and tags | 1 |

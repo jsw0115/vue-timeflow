@@ -11,9 +11,12 @@ import jakarta.persistence.Table;
 import kr.timebar.diary.common.UlidGenerator;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
@@ -76,9 +79,10 @@ public class UserEntity {
     @Column(name = "auth_version", nullable = false)
     private long authVersion;
 
-    /** 탈퇴를 신청한 시각(UTC, V16). 신청하지 않았으면 null이다. */
+    /** 탈퇴를 신청한 시각(V16). 신청하지 않았으면 null이다. Instant라야 서버 시간대와 관계없이 DB에 UTC로 남는다. */
+    @JdbcTypeCode(SqlTypes.TIMESTAMP)
     @Column(name = "wd_req_utc")
-    private LocalDateTime withdrawalRequestedUtc;
+    private Instant withdrawalRequestedUtc;
 
     public UserEntity(String email, String nickname, String passwordHash, UserRole role, UserStatus status) {
         this.id = UlidGenerator.newUlid();
@@ -116,17 +120,17 @@ public class UserEntity {
     }
 
     /** DB 열(DATETIME(6))과 같은 정밀도로 남겨 저장 전후의 응답이 같게 한다. */
-    public void requestWithdrawal() { this.withdrawalRequestedUtc = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS); }
+    public void requestWithdrawal() { this.withdrawalRequestedUtc = clock.instant().truncatedTo(ChronoUnit.MICROS); }
 
     public void cancelWithdrawal() { this.withdrawalRequestedUtc = null; }
 
-    /** 계정이 닫히는 시각(UTC). 바로 그 순간부터 닫힌다. */
-    public LocalDateTime withdrawalClosesUtc() {
+    /** 계정이 닫히는 시각. 바로 그 순간부터 닫힌다. */
+    public Instant withdrawalClosesUtc() {
         return withdrawalRequestedUtc == null ? null : withdrawalRequestedUtc.plus(WITHDRAWAL_GRACE);
     }
 
     public boolean isClosedByWithdrawal() {
-        return withdrawalRequestedUtc != null && !withdrawalClosesUtc().isAfter(LocalDateTime.now(clock));
+        return withdrawalRequestedUtc != null && !withdrawalClosesUtc().isAfter(clock.instant());
     }
 
     public boolean isActive() {

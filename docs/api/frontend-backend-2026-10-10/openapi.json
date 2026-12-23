@@ -54174,9 +54174,7 @@
             ]
           }
         },
-        "required": [
-          ""
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "WORK_CLASSIFYUpdate": {
@@ -54230,7 +54228,6 @@
           }
         },
         "required": [
-          "",
           "version"
         ],
         "additionalProperties": false
@@ -54285,9 +54282,7 @@
             "minimum": 1
           }
         },
-        "required": [
-          ""
-        ],
+        "required": [],
         "additionalProperties": false,
         "description": "{kind}가 categories면 categories·moves를, defects면 items를 함께 보낸다. 다른 쪽 칸을 보내면 400이다. 결함 번호는 앞자리 0이 있을 수 있어 문자열이다."
       },

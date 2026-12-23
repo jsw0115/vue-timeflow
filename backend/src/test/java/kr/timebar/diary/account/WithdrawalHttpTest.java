@@ -31,6 +31,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
@@ -148,6 +149,18 @@ class WithdrawalHttpTest {
         now(requested.plus(Duration.ofDays(31)));
         assertEquals(200, call(HttpMethod.GET, "/api/user/profile", me.access(), null).status());
         assertEquals(200, login(me.email(), PASSWORD).status());
+    }
+
+    /** 서버가 UTC가 아닌 시간대로 돌아도 DB에는 UTC로 남는다. 아니면 다른 시간대의 서버로 옮겼을 때 닫히는 시각이 달라진다. */
+    @Test void theStoredTimeIsUtcWhateverTheServerTimeZone() throws Exception {
+        var zone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Seoul"));
+        try {
+            var me = member();
+            String requested = withdraw(me, PASSWORD).data().path("requestedAt").asText();
+            String stored = jdbc.queryForObject("SELECT CAST(wd_req_utc AS VARCHAR(40)) FROM users WHERE id=?", String.class, me.id());
+            assertEquals(Instant.parse(requested), Instant.parse(stored.replace(' ', 'T') + "Z"));
+        } finally { TimeZone.setDefault(zone); }
     }
 
     @Test void thirtyDaysAfterTheRequestTheAccountIsShutOut() throws Exception {

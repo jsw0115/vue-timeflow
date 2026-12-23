@@ -131,6 +131,19 @@ class ChallengeCheckinTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM challenge_checkin WHERE challenge_id=?", Integer.class, c));
     }
 
+    /** 정지되거나 탈퇴로 닫힌 계정의 인증·기록과 순위는 다른 회원에게 보이지 않는다(탈퇴 설계 4절). */
+    @Test void aClosedAccountDisappearsFromCheckinsAndRanking() {
+        String c = challenge(Map.of("verify", "record", "minMinutes", 10, "openRecords", true));
+        challenges.join(owner, community, c, Map.of("consent", true));
+        challenges.join(runner, community, c, Map.of("consent", true));
+        challenges.checkin(runner, community, c, yesterday.toString(), Map.of("sessionId", session(runner, yesterday, "06:00", "06:45", true)));
+        assertEquals(1, challenges.checkins(owner, community, c, null).size());
+        users.findById(runner).orElseThrow().changeAdminState(UserRole.USER, UserStatus.SUSPENDED);
+        assertTrue(challenges.checkins(owner, community, c, null).isEmpty());
+        assertEquals(List.of(owner), challenges.ranking(owner, community, c).stream().map(row -> row.get("userId")).toList());
+        assertEquals(1, ((Number)challenges.list(owner, community).get(0).get("members")).intValue());
+    }
+
     /** 랭킹은 참여자 이름과 기록 확인 일수를 함께 주고, 커뮤니티를 떠난 사람은 뺀다. 비회원은 볼 수 없다. */
     @Test void rankingNamesVerifiedDaysAndDropsFormerMembers() {
         String c = challenge(Map.of());

@@ -92,7 +92,7 @@ public class HolidayCalendar {
                 held.put(year, parse(year, fetch.apply(year)));
                 LOGGER.info("공휴일 {}년 목록을 받았습니다. {}건", year, held.get(year).size());
             } catch (IOException | RuntimeException e) {
-                LOGGER.warn("공휴일 {}년 목록을 받지 못해 있던 값을 씁니다. {}", year, e.getClass().getSimpleName());
+                LOGGER.warn("공휴일 {}년 목록을 받지 못해 있던 값을 씁니다. {}", year, e.toString().replaceAll("\\s+", " "));
             }
         }
     }

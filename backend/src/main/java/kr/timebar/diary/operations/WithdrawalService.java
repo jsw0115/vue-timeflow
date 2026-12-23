@@ -12,8 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -75,9 +74,9 @@ public class WithdrawalService {
     }
     private static Map<String, Object> view(UserEntity account) {
         var result = new LinkedHashMap<String, Object>();
-        result.put("requestedAt", utc(account.getWithdrawalRequestedUtc()));
-        result.put("closesAt", utc(account.withdrawalClosesUtc()));
+        result.put("requestedAt", text(account.getWithdrawalRequestedUtc()));
+        result.put("closesAt", text(account.withdrawalClosesUtc()));
         return result;
     }
-    private static String utc(LocalDateTime time) { return time == null ? null : time.toInstant(ZoneOffset.UTC).toString(); }
+    private static String text(Instant time) { return time == null ? null : time.toString(); }
 }

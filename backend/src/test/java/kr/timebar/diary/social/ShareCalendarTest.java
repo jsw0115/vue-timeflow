@@ -103,7 +103,7 @@ class ShareCalendarTest {
         var account = users.findById(alice).orElseThrow();
         account.requestWithdrawal();
         assertEquals(1, view(bob, g).size());
-        org.springframework.test.util.ReflectionTestUtils.setField(account, "withdrawalRequestedUtc", java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(31));
+        org.springframework.test.util.ReflectionTestUtils.setField(account, "withdrawalRequestedUtc", java.time.Instant.now().minus(java.time.Duration.ofDays(31)));
         assertTrue(view(bob, g).isEmpty());
     }
 
