@@ -13,9 +13,13 @@ export const outbox = createOutbox({ storage, request: apiRequest, owner: () => 
  */
 export const settingsStorage = typeof indexedDB !== 'undefined' ? indexedDbOutboxStorage({ name: 'timebar-settings-outbox' }) : memoryOutboxStorage()
 const clearRecords = outbox.clear
+const clearListeners = new Set()
+/** '지우고 로그아웃'을 고르면 지우기 전에 fn(계정)을 부른다. 보내는 중인 값을 지운 뒤에 다시 남기지 않게 하는 데 쓴다. */
+export function onOutboxClear(fn) { clearListeners.add(fn) }
 // '지우고 로그아웃'은 남겨 둔 설정도 지운다
 outbox.clear = async () => {
   const user = session.userId
+  for (const fn of clearListeners) fn(user)
   await clearRecords()
   if (user) for (const row of await settingsStorage.list(user)) await settingsStorage.remove(user, row.seq)
 }

@@ -140,8 +140,10 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     } catch (error) {
       error.kind ??= errorKind(error)
       if (expected !== generation) return routine
-      notice.message = error.kind === 'invalid' ? error.message : TOGGLE_FAILURE[error.kind] ?? '오늘 완료를 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.'
+      notice.message = error.kind === 'invalid' || error.timeout ? error.message : TOGGLE_FAILURE[error.kind] ?? '오늘 완료를 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.'
       if (error.kind === 'conflict') await loadHistory(routine)
+      // 저장됐는지 모르므로 이력을 다시 읽어 확인할 수 있게 한다. 응답을 기다리며 단추를 더 잠그지 않는다
+      else if (error.timeout) void loadHistory(routine)
     } finally {
       busy.delete(routine.id)
     }

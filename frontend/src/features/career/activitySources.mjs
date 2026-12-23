@@ -32,6 +32,8 @@ export function candidates(kind, { events = [], recordings = [], wbs = [] }, act
 }
 
 export function sourceErrorText(error) {
+  // 시간 초과는 서버에 반영됐을 수 있어 못 했다고 하지 않는다(IMP-062 (4))
+  if (error?.timeout) return error.message
   if (error?.status === 409) return error.message || '근거를 더 연결할 수 없어요.'
   if (error?.status === 404) return '그 기록을 찾을 수 없어요. 목록을 새로 불러와 주세요.'
   if (error?.status == null || error.status === 0) return '서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'

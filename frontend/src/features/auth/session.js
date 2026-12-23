@@ -33,11 +33,15 @@ if (authChannel) authChannel.onmessage = ({ data }) => {
   if (data?.type === 'logout' && data.userId && data.userId === session.userId) endSession().catch(() => {})
 }
 const REQUEST_TIMEOUT_MS = 30000
+/** 로그아웃 단추를 누른 사람을 붙잡아 두는 시간. */
+const SIGN_OUT_WAIT_MS = 3000
+/** 갱신의 답을 기다리는 시간. 서버가 계정 잠금을 기다리는 시간(MySQL 기본 50초)보다 길고, 끊긴 연결에 이후 요청이 계속 막히지 않을 만큼 짧다. */
+const REFRESH_LIMIT_MS = 60000
 /**
- * run(signal)이 30초 안에 끝나지 않으면 요청을 끊고 시간 초과(status 504, timeout)로 던진다(IMP-058 (7)).
+ * run(signal)이 ms(기본 30초) 안에 끝나지 않으면 요청을 끊고 시간 초과(status 504, timeout)로 던진다(IMP-058 (7)).
  * status가 없으면 연결 끊김으로 보고 대기열이 새 요청으로 다시 보내고, 4xx면 저장되지 않은 것이 확실하다고 읽힌다. 504는 결과를 모른다는 뜻이다.
  */
-export async function withTimeout(run, method = 'GET') {
+export async function withTimeout(run, method = 'GET', ms = REQUEST_TIMEOUT_MS) {
   const abort = new AbortController()
   let timer
   try {
@@ -47,7 +51,7 @@ export async function withTimeout(run, method = 'GET') {
         const message = ['GET', 'HEAD'].includes(method) ? '30초 동안 응답이 없어 요청을 끝냈어요. 잠시 뒤 다시 시도해 주세요.' : '30초 동안 응답이 없어 서버에 반영됐는지 알 수 없어요. 이미 반영됐는지 확인한 뒤 다시 시도해 주세요.'
         reject(Object.assign(new Error(message), { status: 504, timeout: true }))
         abort.abort()
-      }, REQUEST_TIMEOUT_MS)
+      }, ms)
     })])
   } finally { clearTimeout(timer) }
 }
@@ -61,13 +65,23 @@ async function publicRequest(path, body, signal) {
   }
   const payload = await response.json().catch(() => ({}))
   // 서버가 답했지만 JSON 안내가 없으면(허용되지 않은 출처 403, 프록시 502 등) 연결 실패가 아니라 상태 코드로 알린다
-  if (!response.ok || !payload.success) throw new Error(payload.message || `서버가 요청을 처리하지 못했어요(HTTP ${response.status}). 잠시 후 다시 시도해주세요.`)
+  if (!response.ok || !payload.success) throw Object.assign(new Error(payload.message || `서버가 요청을 처리하지 못했어요(HTTP ${response.status}). 잠시 후 다시 시도해주세요.`), { status: response.status })
   return payload.data
 }
-export async function login(email, password) { save(await publicRequest('login', { email, password })) }
-export async function signup(body) { return publicRequest('signup', body) }
+// 로그인은 다시 하면 그만이라 읽기와 같은 시간 초과 문구를 쓴다
+export async function login(email, password) { save(await withTimeout((signal) => publicRequest('login', { email, password }, signal))) }
+export async function signup(body) {
+  try { return await withTimeout((signal) => publicRequest('signup', body, signal), 'POST') } catch (error) {
+    if (error.timeout) error.message = '30초 동안 응답이 없어 가입됐는지 알 수 없어요. 먼저 같은 이메일과 비밀번호로 로그인해 보고, 안 되면 다시 가입해 주세요.'
+    throw error
+  }
+}
+const lastSaves = new Set()
+/** 로그아웃하기 전에 fn()도 함께 기다린다. 설정 저장소가 이 파일을 불러오므로 여기서 거꾸로 import하면 순환이 된다(store/personaStart). */
+export function onSignOut(fn) { lastSaves.add(fn) }
 async function endSession() {
-  try { await authorizedFetch('/api/auth/logout', { method: 'POST', body: JSON.stringify({ refreshToken: session.refreshToken }) }) }
+  // 서버가 답하지 않아도 이 기기의 로그인은 끝낸다. 보낸 요청은 끊지 않아(signal을 주지 않음) 늦게라도 서버가 토큰을 폐기할 수 있다
+  try { await withTimeout(() => Promise.all([authorizedFetch('/api/auth/logout', { method: 'POST', body: JSON.stringify({ refreshToken: session.refreshToken }) }), ...[...lastSaves].map((fn) => fn())]), 'POST', SIGN_OUT_WAIT_MS) }
   finally { clearSession() }
 }
 export async function logout() {
@@ -76,21 +90,26 @@ export async function logout() {
   try { await endSession() }
   finally { ownSignOut.active = false; authChannel?.postMessage({ type: 'logout', userId }) }
 }
+/**
+ * 부른 쪽은 30초까지만 기다리지만 갱신은 끊지 않고, 늦게 온 토큰도 저장한다. 서버가 이미 새 토큰을 줬는데 버리면 옛 토큰은 폐기돼 다음 갱신이 401을 받는다(IMP-062 (2)).
+ * 답을 기다리는 동안에는 같은 토큰으로 겹쳐 보내지 않는다. 끝내 답이 없으면 끊고, 다음 요청이 다시 갱신한다.
+ */
 async function refresh() {
-  if (!session.refreshToken) return false
-  if (!refreshing) {
-    const original = session.refreshToken
-    refreshing = withTimeout((signal) => publicRequest('refresh', { refreshToken: original }, signal)).then(tokens => {
+  const original = session.refreshToken
+  if (!original) return false
+  if (refreshing?.token !== original) {
+    const mine = refreshing = { token: original }
+    mine.done = withTimeout((signal) => publicRequest('refresh', { refreshToken: original }, signal), 'GET', REFRESH_LIMIT_MS).then(tokens => {
       if (session.refreshToken !== original) return false
       save({ ...session, ...tokens }); return true
     }).catch((error) => {
-      // 응답이 없는 것은 로그인이 끝난 것이 아니다. 서버가 이미 토큰을 바꿨다면 다음 갱신이 401을 받아 다시 로그인하게 된다
-      if (error.timeout) throw error
+      // 서버가 거절한 것(4xx)만 로그인이 끝난 것이다. 시간 초과·연결 끊김·5xx는 갱신됐는지 모른다
+      if (!(error.status >= 400 && error.status < 500)) throw error
       if (session.refreshToken === original) { clearSession(); sessionNotice.ended = true }
       return false
-    }).finally(() => { refreshing = null })
+    }).finally(() => { if (refreshing === mine) refreshing = null })
   }
-  return refreshing
+  return withTimeout(() => refreshing.done)
 }
 export async function authorizedFetch(url, options = {}) {
   const contentHeaders = typeof FormData !== 'undefined' && options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }

@@ -1,10 +1,10 @@
 // 사용자 유형별 첫 화면(설계 18, DEC-53~57): 유형을 적용·되돌리고, 유형·내 메뉴·홈 위젯 배치를 계정과 맞춘다. 로그아웃 상태에서 고른 값만 이 브라우저에 둔다(store/startLocal, DEC-101·DEC-102).
 import { nextTick, reactive, watch } from 'vue'
-import { session } from '../features/auth/session.js'
+import { onSignOut, session } from '../features/auth/session.js'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { MAX_FAVORITES } from '../features/nav/favorites.mjs'
 import { cleanPersona, composeMenus, personaLayout, personaOf } from '../features/start/personas.mjs'
-import { onSendPending, settingsStorage } from '../features/offline/offlineQueue.js'
+import { onOutboxClear, onSendPending, settingsStorage } from '../features/offline/offlineQueue.js'
 import { START_PATH, TAKEN_NOTE, WAITING_NOTE, cleanPart, cleanStart, createStartAccount, leftFate, partKey, startErrorText } from '../features/start/startAccount.mjs'
 import { cleanMenuPaths, keepableMenus, localMenus, navFavorites } from './navFavorites.js'
 import { WIDGET_CATALOG, dashboardState, isTemplateDefault, localLayout, readLayout, withCatalog, writeLayout } from './dashboard.js'
@@ -62,9 +62,11 @@ let loaded = false
 let moving = {}
 // 계정에 저장하지 못한 구역(start·layout)과 그 안내
 const unsaved = new Map()
-/** 구역마다 이 창이 아는 계정 상태. base는 마지막으로 본 version, tried는 보냈지만 결과를 모르는 값, left는 이 기기에 남겨 둔 값이다. */
-const unseen = () => ({ start: { base: 0, tried: [], left: null }, layout: { base: 0, tried: [], left: null } })
+/** 구역마다 이 창이 아는 계정 상태. base는 마지막으로 본 version, tried는 보냈지만 결과를 모르는 값, left는 이 기기에 남겨 둔 값, unsent는 아직 저장되거나 남겨 두지 않은 변경을 고친 때다. */
+const unseen = () => ({ start: { base: 0, tried: [], left: null, unsent: 0 }, layout: { base: 0, tried: [], left: null, unsent: 0 } })
 let seen = unseen()
+// '지우고 로그아웃'을 고른 계정과 때. 그 전에 고친 값은 보내던 요청이 뒤늦게 실패해도 이 기기에 남기지 않는다
+let wiped = {}
 
 /** 메뉴 목록은 App.vue가 initNavFavorites로 넘긴다. 그 전에는 경로를 검사할 수 없어 기다린다. */
 function menusReady() {
@@ -93,6 +95,9 @@ const screen = {
 /** keeping이면 결과를 모르는 실패(연결 끊김·시간 초과·서버 오류·로그인 만료)에서 값을 고친 계정의 것으로 이 기기에 남긴다(DEC-62). */
 const saveNow = (part, keeping = false) => inTurn(part, async () => {
   const move = moving, asked = generation, mine = seen[part], owner = session.userId, queuedAt = Date.now(), body = screen[part]()
+  // 보내는 동안 다시 고친 값은 이 저장이 끝나도 아직 보내지 않은 것이고, 계정이 바뀌며 남겨 둔 것(keepUnsent)이면 지우지 않는다
+  const sent = () => { if (mine.unsent <= queuedAt) mine.unsent = 0 }
+  const dropLeft = async () => { if (!(mine.left?.queuedAt > queuedAt)) await drop(mine.left) }
   let row
   try { row = await account.save(part, body, mine) } catch (error) {
     move[part]?.failed(error)
@@ -102,16 +107,19 @@ const saveNow = (part, keeping = false) => inTurn(part, async () => {
     const unknown = !stale && !(error?.status >= 400 && error.status < 500 && error.status !== 401)
     const item = keeping ? { owner, seq: part, body, queuedAt } : mine.left
     if (unknown && item) mine.left = await keep({ ...item, base: mine.base, tried: [...mine.tried] })
-    else if (keeping && !stale) { await drop(mine.left); mine.left = null }
+    else if (keeping && !stale) { await dropLeft(); mine.left = null }
+    if (keeping && !stale) sent()
     throw error
   }
   move[part]?.done(); move[part] = null
-  await drop(mine.left)
+  sent()
+  await dropLeft()
   Object.assign(mine, { base: row?.version ?? 0, tried: [], left: null })
   if (asked === generation) settled(part)
 })
 /** 늦게 실패한 옛 저장은 그 뒤에 남긴 새 값을 덮지 않는다. 기기에 남기지 못하면 null을 돌려준다. */
 async function keep(item) {
+  if (item.owner === wiped.owner && item.queuedAt <= wiped.at) return null
   try {
     if (!(await settingsStorage.list(item.owner)).some((row) => row.seq === item.seq && row.queuedAt > item.queuedAt)) await settingsStorage.put(item)
     return item
@@ -154,14 +162,30 @@ export async function resendStart() {
   if (asked === generation) personaStart.resend = leftParts().length ? 'waiting' : ''
 }
 onSendPending(resendStart)
+onOutboxClear((owner) => {
+  wiped = { owner, at: Date.now() }
+  for (const mine of Object.values(seen)) Object.assign(mine, { left: null, unsent: 0 })
+})
 function canSync() { return Boolean(session.userId) && loaded && !applying }
 function debounce(part) {
   let timer
   return () => {
     if (!canSync()) return
+    seen[part].unsent = Date.now()
     clearTimeout(timer)
     const asked = generation
     timer = setTimeout(() => { if (asked === generation && canSync()) void sync(part) }, 800)
+  }
+}
+/** 로그아웃하기 전에 진행 중인 저장을 기다리고, 0.8초를 기다리던 값은 바로 보낸다. */
+onSignOut(() => Promise.all(Object.keys(seen).map((part) => Promise.resolve(turns[part]).then(() => (seen[part].unsent && canSync() ? sync(part) : undefined)))))
+/** 계정이 바뀌기 직전에 부른다(화면은 아직 앞 계정의 값이다). 저장됐는지 모르는 변경을 고친 계정의 것으로 이 기기에 남긴다. */
+function keepUnsent(owner) {
+  for (const [part, mine] of Object.entries(seen)) {
+    // 로그아웃 상태에서 고른 값을 아직 보내지 않았으면 그 값은 브라우저에 남아 다음 계정에 올라간다. 여기에도 남기면 두 계정에 저장된다(DEC-106)
+    if (!owner || !mine.unsent || (moving[part] && startLocal.uploading[part] !== owner)) continue
+    mine.left = { owner, seq: part, body: screen[part](), queuedAt: mine.unsent, base: mine.base, tried: [...mine.tried] }
+    void keep(mine.left)
   }
 }
 const queueStart = debounce('start')
@@ -249,7 +273,7 @@ async function reload() {
   if (asked === generation && loaded && !personaStart.syncError) fail(MOVED_NOTE)
   return asked === generation && personaStart.status !== 'saving'
 }
-watch(() => session.userId, (id) => { following = follow(id) }, { immediate: true, flush: 'sync' })
+watch(() => session.userId, (id, before) => { keepUnsent(before); following = follow(id) }, { immediate: true, flush: 'sync' })
 
 /** 지금 구성(되돌리기 기록용). */
 function snapshot() {

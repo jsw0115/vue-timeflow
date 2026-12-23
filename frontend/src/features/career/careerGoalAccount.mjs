@@ -32,6 +32,8 @@ export function createCareerGoalAccount({ request, owner = () => null }) {
 }
 
 export function goalErrorText(error) {
+  // 시간 초과는 서버에 반영됐을 수 있어 못 했다고 하지 않는다(IMP-062 (4))
+  if (error?.timeout) return error.message
   if (error?.status === 409) return '다른 기기에서 설정이 바뀌었어요. 화면을 새로 고친 뒤 다시 골라 주세요.'
   return '커리어 목표를 저장하지 못했어요. 이전 목표를 유지했어요.'
 }

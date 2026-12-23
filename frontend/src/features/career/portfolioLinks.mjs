@@ -52,6 +52,8 @@ export function unlockErrorText(error) {
 const UNAPPROVED_PREFIX = '공개 승인이 안 된 팀 결과물 항목은 링크에 실을 수 없어요: '
 
 export function linkErrorText(error, t = korean) {
+  // 시간 초과는 서버에 반영됐을 수 있어 못 했다고 하지 않는다(IMP-062 (4))
+  if (error?.timeout) return error.message
   if (error?.status === 409 && error.message?.startsWith(UNAPPROVED_PREFIX)) return t('공개 승인이 안 된 팀 결과물 항목은 링크에 실을 수 없어요: {names}', { names: error.message.slice(UNAPPROVED_PREFIX.length) })
   if (error?.status === 409) return error.message || '열어 둔 공개 링크가 너무 많아요. 쓰지 않는 링크를 먼저 닫아 주세요.'
   if (error?.status === 404) return '항목이나 링크를 찾지 못했어요. 목록을 새로 불러와 주세요.'

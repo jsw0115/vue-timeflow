@@ -45,6 +45,8 @@ export function createThemeAccount({ request, owner = () => null }) {
 }
 
 export function themeErrorText(error) {
+  // 시간 초과는 서버에 반영됐을 수 있어 못 했다고 하지 않는다(IMP-062 (4))
+  if (error?.timeout) return error.message
   if (error?.status === 409) return '다른 기기에서 설정이 바뀌었어요. 화면을 새로 고친 뒤 다시 적용해 주세요. 기존 설정을 유지했어요.'
   return '테마를 저장하지 못했어요. 기존 설정을 유지했어요.'
 }

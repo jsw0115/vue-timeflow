@@ -9,7 +9,13 @@ export function createRescheduleClient(request) {
   return {
     /** 그날의 플래너 계획 블록(템플릿 적용 등으로 만든 항목). */
     blocks: (date) => request(`/api/planner/items?date=${encodeURIComponent(date)}`),
-    preview: ({ date, from, delayMinutes }) => request('/api/planner/reschedule/preview', { method: 'POST', body: JSON.stringify({ date, from, delayMinutes }) }),
+    async preview({ date, from, delayMinutes }) {
+      try { return await request('/api/planner/reschedule/preview', { method: 'POST', body: JSON.stringify({ date, from, delayMinutes }) }) } catch (error) {
+        // POST지만 아무것도 바꾸지 않으므로 읽기와 같은 시간 초과 문구를 쓴다
+        if (error?.timeout) error.message = '30초 동안 응답이 없어 요청을 끝냈어요. 잠시 뒤 다시 시도해 주세요.'
+        throw error
+      }
+    },
     apply: (moves) => request('/api/planner/reschedule/apply', { method: 'POST', body: JSON.stringify({ moves }) }),
   }
 }
@@ -47,6 +53,8 @@ export function moveText(move, t = korean) {
 export const kindLabel = (kind) => (kind === 'task' ? '할 일' : '계획 블록')
 
 export function rescheduleErrorText(error) {
+  // 시간 초과는 서버에 반영됐을 수 있어 못 했다고 하지 않는다(IMP-062 (4))
+  if (error?.timeout) return error.message
   if (error?.status === 400) return error.message || '입력한 시각과 시간을 확인해 주세요.'
   if (error?.status === 409) return '다른 곳에서 동시에 바뀌었어요. 재배치안을 다시 만들어 주세요.'
   if (error?.status == null || error.status === 0) return '서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'

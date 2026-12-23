@@ -4180,6 +4180,8 @@ export const EN = {
   "남겨 둔 값을 계정에 보내는 중이에요.": "Sending the saved changes to your account.",
   "30초 동안 응답이 없어 요청을 끝냈어요. 잠시 뒤 다시 시도해 주세요.": "No response for 30 seconds, so the request was stopped. Try again shortly.",
   "30초 동안 응답이 없어 서버에 반영됐는지 알 수 없어요. 이미 반영됐는지 확인한 뒤 다시 시도해 주세요.": "No response for 30 seconds, so we can't tell whether it went through. Check first, then try again.",
+  "30초 동안 응답이 없어 가입됐는지 알 수 없어요. 먼저 같은 이메일과 비밀번호로 로그인해 보고, 안 되면 다시 가입해 주세요.": "No response for 30 seconds, so we can't tell whether your account was created. Try signing in with the same email and password first, and sign up again if that doesn't work.",
+  "할 일은 저장했지만 체크리스트는 확인이 필요해요. 30초 동안 응답이 없어 서버에 반영됐는지 알 수 없어요. 이미 반영됐는지 확인한 뒤 다시 시도해 주세요.": "The task was saved, but check its checklist. No response for 30 seconds, so we can't tell whether it went through. Check first, then try again.",
   "아직 계정에 저장됐는지 확인하지 못했어요. 바꾼 값은 이 기기에 남겨 두었고, 연결이 돌아오거나 이 창을 다시 열면 보내요.": "We couldn't confirm this was saved to your account yet. Your changes are kept on this device and will be sent when you're back online or reopen this window.",
   "아직 계정에 저장됐는지 확인하지 못했어요.": "We couldn't confirm this was saved to your account yet.",
   "바꾼 값은 이 기기에 남겨 두었고, 연결이 돌아오거나 이 창을 다시 열면 보내요.": "Your changes are kept on this device and will be sent when you're back online or reopen this window.",

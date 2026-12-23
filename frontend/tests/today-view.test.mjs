@@ -212,3 +212,20 @@ test('오늘 화면: 시연 일정이 보이면 띠·오늘 한눈에·오늘의
   assert.match(v, /<dt>\{\{ tr\('오늘 일정'\) \}\}<\/dt><dd class="num"><small v-if="eventsUnknown">\{\{ eventsUnknown \}\}<\/small><template v-else>\{\{ todayEvents\.length \}\}<small v-if="todayDemoCount"> · \{\{ tr\('예시 \{n\}', \{ n: todayDemoCount \}\) \}\}<\/small><\/template><\/dd>/)
   assert.match(v, /<b>\{\{ event\.title \}\}<span v-if="event\.origin === 'demo'" class="tag">\{\{ tr\('예시'\) \}\}<\/span><\/b>/)
 })
+
+test('홈: 위젯 저장이 실패하면 대시보드 제목 아래에 알리고 지금 보낼 수 있다', async () => {
+  const { session } = await load('features/auth/session.js'), { personaStart } = await load('store/personaStart.js')
+  const { WAITING_NOTE } = await load('features/start/startAccount.mjs'), plain = globalThis.fetch
+  globalThis.fetch = async () => new Response(JSON.stringify({ success: true, data: [] }), { status: 200 })
+  try {
+    Object.assign(session, { accessToken: 'a', refreshToken: 'a', userId: 'a' })
+    await new Promise((r) => setTimeout(r, 50))
+    Object.assign(personaStart, { syncError: WAITING_NOTE, resend: 'waiting' })
+    const h = await render('views/home/HomeView.vue'), bar = h.slice(h.indexOf('widget-toolbar-copy'), h.indexOf('widget-grid'))
+    assert.ok(bar.includes(WAITING_NOTE) && bar.includes('지금 보내기</button>'))
+  } finally {
+    Object.assign(personaStart, { syncError: '', resend: '' })
+    for (const key of ['userId', 'accessToken', 'refreshToken']) delete session[key]
+    globalThis.fetch = plain
+  }
+})
