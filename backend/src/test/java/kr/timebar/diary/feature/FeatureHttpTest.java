@@ -214,6 +214,9 @@ class FeatureHttpTest {
         String open = mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("itemIds", List.of(item.get("id")), "scope", "public")))).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.scope").value("public")).andExpect(jsonPath("$.data.expiresAt").doesNotExist()).andReturn().getResponse().getContentAsString();
         String publicToken = mapper.readTree(open).path("data").path("token").asText(), publicId = mapper.readTree(open).path("data").path("id").asText();
+        // 토큰 원문은 목록에서 주소를 다시 보이는 전체 공개만 저장한다. 링크 공개는 해시(행 ID)만 남는다(IMP-055)
+        assertFalse(store.get(FeatureStore.SYSTEM, FeatureType.PORTFOLIO_LINK, kr.timebar.diary.common.TokenHashSupporter.sha256Hex(linkToken)).containsKey("publicToken"), "링크 공개의 토큰 원문이 저장됐다");
+        assertEquals(publicToken, store.get(FeatureStore.SYSTEM, FeatureType.PORTFOLIO_LINK, publicId).get("publicToken"));
         var listed = mapper.readTree(mvc.perform(get("/api/work/portfolio-links")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
         int mine = 0;
         for (var row : listed) {

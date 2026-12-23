@@ -67,7 +67,7 @@ public class PortfolioLinkController {
         String expiry = null;
         if (scope.equals("link")) { expiry = Instant.now().plus(Duration.ofDays(days)).toString(); data.put("expiresAt", expiry); }
         if (password != null) { data.put("passwordHash", encoder.encode(password)); data.put("failedAttempts", 0); }
-        else data.put("publicToken", token);
+        if (scope.equals("public")) data.put("publicToken", token);
         var row = store.create(FeatureStore.SYSTEM, FeatureType.PORTFOLIO_LINK, hash, data);
         var result = new LinkedHashMap<String,Object>(view(row));
         result.put("token", token); result.put("url", "/api/public/portfolios/" + token);
