@@ -3373,6 +3373,121 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/share/groups/{id}/team-results
+
+인증은 JWT이며 소스는 TeamResultController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/share/groups/{id}/team-results
+
+인증은 JWT이며 소스는 TeamResultController.java다. 성공 HTTP는 201다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| title | string | 예 | 길이 ≤ 200 |
+| kind | string | 예 | 길이 ≤ 200 |
+| body | string 또는 null | 아니오 | 기능 규약 참조 |
+| stack | string 또는 null | 아니오 | 기능 규약 참조 |
+| problem | string 또는 null | 아니오 | 기능 규약 참조 |
+| process | string 또는 null | 아니오 | 기능 규약 참조 |
+| outcome | string 또는 null | 아니오 | 기능 규약 참조 |
+| links | array 또는 null | 아니오 | 기능 규약 참조 |
+
+캘린더 그룹의 팀 결과물(PR-26 ③). 그룹의 ACTIVE 멤버가 만든다. links는 http·https 최대 10개, 그룹당 20개까지(넘으면 409). 승인한 뒤에는 방장만 고친다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/share/groups/{id}/team-results/{resultId}
+
+인증은 JWT이며 소스는 TeamResultController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| path | resultId | String | 예 | 없음 |
+| query | version | long | 예 | 없음 |
+
+방장만. 승인 기록은 남아 가져간 항목의 공개가 유지된다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/share/groups/{id}/team-results/{resultId}
+
+인증은 JWT이며 소스는 TeamResultController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| path | resultId | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| title | string | 예 | 길이 ≤ 200 |
+| kind | string | 예 | 길이 ≤ 200 |
+| body | string 또는 null | 아니오 | 기능 규약 참조 |
+| stack | string 또는 null | 아니오 | 기능 규약 참조 |
+| problem | string 또는 null | 아니오 | 기능 규약 참조 |
+| process | string 또는 null | 아니오 | 기능 규약 참조 |
+| outcome | string 또는 null | 아니오 | 기능 규약 참조 |
+| links | array 또는 null | 아니오 | 기능 규약 참조 |
+| version | integer | 예 | 최소 1 |
+
+캘린더 그룹의 팀 결과물(PR-26 ③). 그룹의 ACTIVE 멤버가 만든다. links는 http·https 최대 10개, 그룹당 20개까지(넘으면 409). 승인한 뒤에는 방장만 고친다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/share/groups/{id}/team-results/{resultId}/approval
+
+인증은 JWT이며 소스는 TeamResultController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| path | resultId | String | 예 | 없음 |
+
+방장만. 가져간 항목이 공개 링크에서 바로 빠진다. 승인이 없어도 204다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/share/groups/{id}/team-results/{resultId}/approval
+
+인증은 JWT이며 소스는 TeamResultController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| path | resultId | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| version | integer | 예 | 최소 1 |
+
+방장이 본 version을 승인한다. 그 사이 바뀌었으면 409, 이미 승인된 것은 알림 없이 200이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/share/groups/{id}/team-results/{resultId}/copy
+
+인증은 JWT이며 소스는 TeamResultController.java다. 성공 HTTP는 201다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| path | resultId | String | 예 | 없음 |
+
+팀 결과물을 내 포트폴리오로 복사한다. 역할·개인 기여는 옮기지 않고, 원본을 고쳐도 복사본은 그대로다. 이미 가져갔으면 409다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/share/people
 
 인증은 JWT이며 소스는 ShareController.java다. 성공 HTTP는 200다.
@@ -4129,6 +4244,8 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | password | string | 아니오 | 길이 ≤ 100 |
 
 고른 포트폴리오 항목만 여는 링크(Q-22). scope 기본 link: 1·7·30·90일(기본 90, DEC-61) 뒤 만료, 검색 차단, 주소는 이 응답에서 한 번만 보인다. public: 만료 없음, 목록에서 주소를 다시 보인다. 열린 링크는 20개까지(넘으면 409). password(Q-39)는 link에만 선택으로 받고 해시만 저장한다. public에 보내면 400.
+
+방장이 승인하지 않은 팀 결과물에서 가져온 항목이 있으면 그 제목을 담아 409다(PR-26 ③).
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
