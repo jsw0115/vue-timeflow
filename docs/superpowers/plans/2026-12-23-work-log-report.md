@@ -8,7 +8,7 @@
 
 **Tech Stack:** Java 17, Spring Boot 3.5.16, JDK `HttpClient`, Vue 3, `node:test`. 새 의존성 없음. Flyway는 V16(탈퇴 신청 시각) 하나.
 
-**Spec:** `docs/superpowers/specs/2026-12-23-work-log-report-design.md`(1~10절 승인 DEC-136, 11절은 승인 대기), `docs/superpowers/specs/2026-12-23-account-withdrawal-design.md`(승인 대기). 11절과 탈퇴 작업(T12~T17)은 그 설계를 승인한다는 사용자 문장이 있을 때만 시작한다. 화면 결정은 DEC-142·DEC-143.
+**Spec:** `docs/superpowers/specs/2026-12-23-work-log-report-design.md`(1~10절 승인 DEC-136), `docs/superpowers/specs/2026-12-23-account-withdrawal-design.md`. 11절과 탈퇴 설계는 2026-12-23 사용자가 승인했다. 화면 결정은 DEC-142·DEC-143.
 
 ## Global Constraints
 
@@ -72,7 +72,7 @@ API (`ApiResponse`로 감싼다. 없는 기록의 조회는 `null`)
 추가 범위(설계 11절)와 탈퇴의 계약
 
 - `WORK_LOG`에 `features?:[{projectId, sub, md}]`
-- `WORK_LOG_HISTORY`(서버만 씀): `{date, savedAt, log}`, 기록 ID `{date}_{epochMillis}`, 날짜마다 20건
+- `WORK_LOG_HISTORY`(서버만 씀): `{date, savedAt, log}`, 기록 ID `{date}@{덮어쓴 version 10자리}`, 날짜마다 20건
 - `WORK_CLASSIFY`: ID `categories` = `{categories:[{id,name,projectIds,keywords,names}], moves:[{key,categoryId}]}`(50·500), ID `defects` = `{items:[{number, type:'defect'|'improve'|'spec'}]}`(2000)
 - `WORK_RECORD`: `booking`·`approval`·`claim` = `''|'todo'|'done'`(외근·출장만), 외근도 `transport`·`expense`
 - `GET·DELETE /api/work/logs/{date}/history` → `[{savedAt, log}]`(최신 먼저)
