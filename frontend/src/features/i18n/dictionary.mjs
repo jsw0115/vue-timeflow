@@ -4207,6 +4207,8 @@ export const EN = {
   "현재 비밀번호를 여러 번 틀려 탈퇴 신청을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.": "Too many incorrect password attempts, so account closure requests are paused. Try again in 15 minutes.",
   "다른 최고 관리자가 있어야 탈퇴를 신청할 수 있어요. 탈퇴를 신청한 사람은 세지 않아요.": "You can request closure only if there's another super admin. Anyone who has requested closure isn't counted.",
   "서버 응답을 확인하지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.": "Couldn't confirm the server's response. Check your connection and try again.",
+  // 적던 업무 내용이 사라졌다는 안내
+  "로그인이 끝나서, 저장하지 않은 업무 내용이 사라졌어요. 다시 로그인하면 마지막으로 저장한 내용을 볼 수 있어요.": "Your sign-in ended, so work content you hadn't saved is gone. Sign in again to see what was last saved.",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

@@ -487,3 +487,48 @@ test('기록이 없는 기간은 빈 상태, 오류면 다시 시도를 보인�
   await p.load()
   assert.match(text(await panel('CheckPanel', { period: p })), /불러오지 못했어요.*다시 시도/)
 })
+
+test('날짜를 키보드로 치는 동안은 기다렸다가 칸을 떠나거나 Enter를 누를 때 옮기고, 달력에서 고르면 바로 옮긴다', async () => {
+  const { dateInput } = await load('components/workreport/dateInput.mjs')
+  const sent = [], on = dateInput((event) => sent.push(event.target.value)), at = (value, key) => ({ key, target: { value } })
+  // Chrome은 연도 한 글자마다 change를 낸다
+  for (const [key, value] of [['2', '0002-12-21'], ['0', '0020-12-21'], ['2', '0202-12-21'], ['6', '2026-12-21']]) { on.keydown(at(value, key)); on.change(at(value)) }
+  assert.deepEqual(sent, [])
+  on.keydown(at('2026-12-21', 'Tab')); on.blur(at('2026-12-21'))
+  assert.deepEqual(sent, ['2026-12-21'])
+  on.blur(at('2026-12-21'))
+  assert.equal(sent.length, 1, '친 것이 없으면 떠나도 옮기지 않는다')
+  on.keydown(at('2026-12-22', 'ArrowUp')); on.change(at('2026-12-22')); on.keydown(at('2026-12-22', 'Enter')); on.blur(at('2026-12-22'))
+  assert.deepEqual(sent.slice(1), ['2026-12-22'], 'Enter 뒤에 떠나도 한 번이다')
+  on.change(at('2026-12-01'))
+  assert.equal(sent.at(-1), '2026-12-01')
+  for (const file of ['WeeklyPanel.vue', 'PeriodPicker.vue']) assert.doesNotMatch(read('components/workreport/' + file), /type="date"[^>]*@change/, file)
+})
+
+test('차주 계획에 적다 만 할 일은 탭을 옮겨도 남고, 나가기 전에 묻는다', async () => {
+  const weekly = await make('useWeekly')
+  await weekly.load(W); await flush()
+  assert.equal(weekly.unsaved, false)
+  weekly.next.own.title = '적다 만 일'
+  assert.equal(weekly.unsaved, true)
+  assert.match(await render('components/workreport/WeekPlan.vue', { plan: weekly.next, title: '차주 계획', saveLabel: '저장' }), /value="적다 만 일"/)
+  await weekly.load(NEXT); await flush()
+  assert.equal(weekly.next.own.title, '', '주를 옮기면 비운다')
+})
+
+test('고친 글이 있는 채로 로그인이 끝나면 사라졌다고 알리고, 다시 로그인하면 안내를 지운다', async () => {
+  const { session, sessionNotice, clearSession } = await load('features/auth/session.js')
+  const tabs = read('components/workreport/WorkReportTabs.vue')
+  assert.match(tabs, /onBeforeUnmount\(\(\) => \{ if \(session\.userId !== owner && unsaved\(\)\) sessionNotice\.lostDraft = true \}\)/)
+  const app = read('App.vue'), login = read('views/auth/LoginView.vue')
+  assert.match(app, /t\('draftLost'\)/); assert.match(app, /t\('draftLostSwitched'\)/)
+  assert.match(login, /v-if="sessionNotice\.lostDraft && !session\.userId"/)
+  sessionNotice.lostDraft = true
+  clearSession()
+  assert.equal(sessionNotice.lostDraft, true, '로그인이 끝난 뒤에도 안내가 남는다')
+  const { login: signIn } = await load('features/auth/session.js'), real = globalThis.fetch
+  globalThis.fetch = async () => reply(200, { userId: 'user-1', accessToken: 't', refreshToken: 'r' })
+  try { await signIn('a@example.test', 'x') } finally { globalThis.fetch = real }
+  assert.equal(session.userId, 'user-1')
+  assert.equal(sessionNotice.lostDraft, false)
+})

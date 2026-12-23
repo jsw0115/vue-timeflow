@@ -12,7 +12,7 @@ import WorkLogDay from '../../components/worklog/WorkLogDay.vue'
 import { createLogEditor } from '../../components/worklog/logEditor.mjs'
 import { createWorkDaysClient } from '../../features/work/workDaysClient.mjs'
 import { apiRequest } from '../../features/auth/apiRequest.js'
-import { session } from '../../features/auth/session.js'
+import { session, sessionNotice } from '../../features/auth/session.js'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { workRecordStore } from '../../store/workRecords'
 import { wbsNodes, wbsStore } from '../../store/wbs'
@@ -34,6 +34,8 @@ const log = createLogEditor({
   createLeave: (fields) => workRecordStore.create(fields),
   createProject: (title) => wbsStore.create({ title, md: 1, progress: 0, owner: '미지정', body: '', startDate: '', endDate: '', parentId: null }),
   newId: () => uuid(),
+  // 저장하다 로그인이 끝나면 묻지 못한다. 내용은 남기지 않고 사라진 사실만 알린다(DEC-103과 같다)
+  lost: () => { sessionNotice.lostDraft = true },
   tr,
 })
 

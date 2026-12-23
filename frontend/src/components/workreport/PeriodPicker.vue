@@ -3,10 +3,12 @@
 import { tr } from '../../store/locale'
 import TbStateView from '../../design-system/components/TbStateView.vue'
 import { PERIODS } from '../../features/work/projectReport.mjs'
+import { dateInput } from './dateInput.mjs'
 
 const props = defineProps({ period: { type: Object, required: true } })
 const PROBLEMS = { empty: '시작 날짜와 끝 날짜를 골라 주세요.', order: '끝 날짜는 시작 날짜와 같거나 뒤여야 해요.', long: '기간은 400일까지 고를 수 있어요.' }
 const change = (key, event) => props.period.setRange(...(key === 'from' ? [event.target.value, props.period.state.to] : [props.period.state.from, event.target.value]))
+const fromEvents = dateInput((event) => change('from', event)), toEvents = dateInput((event) => change('to', event))
 </script>
 
 <template>
@@ -15,8 +17,8 @@ const change = (key, event) => props.period.setRange(...(key === 'from' ? [event
       <button v-for="p in PERIODS" :key="p.id" type="button" :class="{ selected: period.state.id === p.id }" :aria-pressed="period.state.id === p.id" @click="period.pick(p.id)">{{ tr(p.label) }}</button>
     </div>
     <template v-if="period.state.id === 'custom'">
-      <label class="input-field">{{ tr('시작') }}<input type="date" :value="period.state.from" :aria-invalid="period.state.problem ? 'true' : undefined" @change="change('from', $event)" /></label>
-      <label class="input-field">{{ tr('끝') }}<input type="date" :value="period.state.to" :aria-invalid="period.state.problem ? 'true' : undefined" @change="change('to', $event)" /></label>
+      <label class="input-field">{{ tr('시작') }}<input type="date" :value="period.state.from" :aria-invalid="period.state.problem ? 'true' : undefined" v-on="fromEvents" /></label>
+      <label class="input-field">{{ tr('끝') }}<input type="date" :value="period.state.to" :aria-invalid="period.state.problem ? 'true' : undefined" v-on="toEvents" /></label>
     </template>
     <p v-else class="num period-range">{{ period.state.from }} ~ {{ period.state.to }}</p>
   </div>

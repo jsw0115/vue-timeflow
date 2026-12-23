@@ -15,6 +15,8 @@ const TEMPLATE_KEYS = Object.keys(DEFAULT_TEMPLATE)
 const templateDraft = (record) => Object.fromEntries(TEMPLATE_KEYS.map((key) => [key, record?.[key] ?? DEFAULT_TEMPLATE[key]]))
 const usesPhase = (shape) => /\{단계(공수)?\}/.test(shape?.project ?? '')
 
+const blankOwn = () => ({ projectId: '', sub: '', title: '' })
+
 export function useWeekly(client) {
   const state = reactive({ status: 'idle', monday: '', today: '', days: null, override: null, phaseDays: null, phaseFailed: false })
   let run = 0, phaseRun = 0
@@ -27,6 +29,8 @@ export function useWeekly(client) {
       onSaved,
     })
     plan.state.candidates = []
+    // 더하기를 누르기 전의 직접 입력. 탭을 옮기면 칸이 사라지므로 여기에 둔다
+    plan.own = reactive(blankOwn())
     return plan
   }
   function openWeek(plan, monday, answer) {
@@ -45,6 +49,7 @@ export function useWeekly(client) {
   async function load(monday = state.monday) {
     const at = ++run
     Object.assign(state, { status: 'loading', monday, days: null, override: null })
+    for (const plan of [current, next]) Object.assign(plan.own, blankOwn())
     // 시간대·하루 시작을 모르면 미확인과 남은 근무일이 어긋난다
     await dayBoundary.settled()
     if (at !== run) return
@@ -120,7 +125,7 @@ export function useWeekly(client) {
   const text = computed({ get: () => state.override ?? report.value.text, set: (value) => { state.override = value === report.value.text ? null : value } })
   const saving = computed(() => current.state.saving || next.state.saving)
 
-  const unsaved = computed(() => state.override != null || current.state.dirty || next.state.dirty)
+  const unsaved = computed(() => state.override != null || [current, next].some((plan) => plan.state.dirty || plan.own.title.trim()))
 
   async function moveTo(date) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || saving.value) return

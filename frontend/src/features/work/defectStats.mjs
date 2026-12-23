@@ -1,4 +1,5 @@
 // 업무일지의 #번호로 결함·개선·스펙 건수를 센다(설계 11-3).
+import { isSecretLine } from './secrets.mjs'
 import { byDate } from './workSummary.mjs'
 
 const TYPES = { 스펙: 'spec', 결함: 'defect', 개선: 'improve' }
@@ -11,6 +12,8 @@ export function defectStats({ logs, picks }) {
     for (const item of log.items ?? []) {
       if (item.excluded) continue
       for (const line of [item.title, ...(item.details ?? [])].map((value) => String(value ?? ''))) {
+        // 비밀번호 줄의 숫자는 번호로 보이거나 저장되지 않게 한다
+        if (isSecretLine(line)) continue
         const tag = /\((스펙|결함|개선)\)/.exec(line)?.[1]
         for (const [, number] of line.matchAll(/#(\d{4,10})(?!\d)/g)) {
           const row = found.get(number) ?? found.set(number, { number, type: 'unclassified', reopened: false, first: log.date, last: log.date }).get(number)

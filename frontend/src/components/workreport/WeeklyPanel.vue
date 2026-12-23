@@ -5,6 +5,7 @@ import ReportNotes from './ReportNotes.vue'
 import ReportText from './ReportText.vue'
 import TemplateDialog from './TemplateDialog.vue'
 import WeekPlan from './WeekPlan.vue'
+import { dateInput } from './dateInput.mjs'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbIconButton from '../../design-system/components/TbIconButton.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
@@ -18,6 +19,7 @@ async function pickDate(event) {
   await props.weekly.moveTo(event.target.value)
   event.target.value = props.weekly.state.monday // 옮기지 않기로 하면 보던 주로 되돌린다
 }
+const dateEvents = dateInput(pickDate)
 </script>
 
 <template>
@@ -25,7 +27,7 @@ async function pickDate(event) {
     <TbIconButton icon="chevronLeft" :label="tr('이전 주')" :disabled="weekly.saving || !weekly.state.monday" @click="weekly.moveTo(addDays(weekly.state.monday, -7))" />
     <p class="week-name" aria-live="polite"><template v-if="weekly.state.monday"><b>{{ weekLabel(weekly.state.monday) }}</b> <span class="num">{{ weekly.state.monday }} ~ {{ weekly.sunday }}</span></template></p>
     <TbIconButton icon="chevronRight" :label="tr('다음 주')" :disabled="weekly.saving || !weekly.state.monday" @click="weekly.moveTo(addDays(weekly.state.monday, 7))" />
-    <label class="input-field">{{ tr('주 고르기') }}<input type="date" :value="weekly.state.monday" :disabled="weekly.saving" @change="pickDate" /></label>
+    <label class="input-field">{{ tr('주 고르기') }}<input type="date" :value="weekly.state.monday" :disabled="weekly.saving" v-on="dateEvents" /></label>
   </div>
 
   <TbStateView v-if="weekly.state.status === 'error'" state="error" :title="tr('주간보고에 쓸 자료를 불러오지 못했어요')" :body="tr('연결을 확인하고 다시 시도해 주세요.')" :action="{ label: tr('다시 시도'), onClick: () => weekly.load() }" />

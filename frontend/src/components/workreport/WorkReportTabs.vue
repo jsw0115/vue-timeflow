@@ -12,7 +12,7 @@ import { useWeekly } from './useWeekly.mjs'
 import TbTabs from '../../design-system/components/TbTabs.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
-import { session } from '../../features/auth/session.js'
+import { session, sessionNotice } from '../../features/auth/session.js'
 import { createWorkDaysClient } from '../../features/work/workDaysClient.mjs'
 import { tr } from '../../store/locale'
 
@@ -40,6 +40,8 @@ function guardUnload(event) {
   event.preventDefault()
   event.returnValue = true
 }
+// 로그인이 끝나거나 계정이 바뀌면 이 화면은 묻지 못하고 사라진다. 내용은 남기지 않고 사라진 사실만 알린다(DEC-103과 같다)
+onBeforeUnmount(() => { if (session.userId !== owner && unsaved()) sessionNotice.lostDraft = true })
 onMounted(() => window.addEventListener('beforeunload', guardUnload))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', guardUnload))
 </script>

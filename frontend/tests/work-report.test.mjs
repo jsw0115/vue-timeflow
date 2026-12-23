@@ -14,13 +14,14 @@ const plan = (projectId, title, over = {}) => ({ id: `p-${title}`, projectId, pr
 const sum = (from, to, logs, leaves = [], over = {}) => summarize({ from, to, today: '2027-01-01', logs, leaves, holidays: [], holidayYears: [2026], ...over })
 
 test('비밀번호로 보이는 줄', () => {
-  for (const line of ['비번 abc123!', 'PW: x', '비밀번호=abc123!', '비번은abc123!', '패스워드 / x', 'password abc123!', 'ID admin PW x', 'ftp://admin:abc123!@files.example.com', '10.0.0.1 admin / abc123!', '계정 관리/비밀번호: x', 'PW(abc123!)', 'root:abc123!@db 접속', '비번 123456', '비밀번호는 0412', '비번 변경 abc123!', 'ID/PW admin/1234', '아이디 admin pw 1234']) assert.equal(isSecretLine(line), true, line)
-  for (const line of ['비밀번호 변경 API 연동', 'password 정책 검토', 'password-reset 화면', '/api/auth/password/reset 연동', 'PWA 설정: 완료', 'password(optional) 칸', '12:30@A회의실', '아이디어 정리 pw', '담당 mailto:hong@example.com', '10:00@A동 회의', '서버 10.0.0.1 점검', 'ID/PW 찾기 화면', 'ID·PW 로그인 API 개발', '비밀번호/계정 관리', 'password grant_type 검토', '비밀번호 3회 오류 잠금', '비밀번호 1000자 제한', '비밀번호 재설정 메일 a1@example.com', '', undefined]) assert.equal(isSecretLine(line), false, String(line))
+  for (const line of ['비번 abc123!', 'PW: x', '비밀번호=abc123!', '비번은abc123!', '패스워드 / x', 'password abc123!', 'ID admin PW x', 'ftp://admin:abc123!@files.example.com', '10.0.0.1 admin / abc123!', '계정 관리/비밀번호: x', 'PW(abc123!)', 'root:abc123!@db 접속', '비번 123456', '비밀번호는 0412', '비번 변경 abc123!', 'ID/PW admin/1234', '아이디 admin pw 1234',
+    'P/W : abc123', 'pass: abc123', '비밀 번호 : 1234', 'PW - abc123', 'PW → abc123', '비밀번호 -> admin123', '아이디 admin / 비번 admin']) assert.equal(isSecretLine(line), true, line)
+  for (const line of ['비밀번호 변경 API 연동', 'password 정책 검토', 'password-reset 화면', '/api/auth/password/reset 연동', 'PWA 설정: 완료', 'password(optional) 칸', '12:30@A회의실', '아이디어 정리 pw', '담당 mailto:hong@example.com', '10:00@A동 회의', '서버 10.0.0.1 점검', 'ID/PW 찾기 화면', 'ID·PW 로그인 API 개발', '비밀번호/계정 관리', 'password grant_type 검토', '비밀번호 3회 오류 잠금', '비밀번호 1000자 제한', '비밀번호 재설정 메일 a1@example.com', '비밀번호 - 정책 검토', '비밀번호 → SSO 전환', '아이디/비밀번호 찾기 화면', '아이디·비밀번호 로그인 개발', 'pass 처리: 완료', 'pass: 30건, fail: 2건', 'Pass: 12 / Fail: 3', '/p/w 경로 정리', '', undefined]) assert.equal(isSecretLine(line), false, String(line))
 })
 
 test('긴 줄도 바로 끝난다(저장 전에 화면에서 줄마다 부른다)', () => {
   const started = Date.now()
-  for (const line of ['a'.repeat(2000), '1.'.repeat(1000), ' '.repeat(2000) + 'x', 'pw '.repeat(600)]) isSecretLine(line)
+  for (const line of ['a'.repeat(2000), '1.'.repeat(1000), ' '.repeat(2000) + 'x', 'pw '.repeat(600), 'id x '.repeat(500), 'pass: '.repeat(400), '비밀 '.repeat(700)]) isSecretLine(line)
   assert.ok(Date.now() - started < 500, `${Date.now() - started}ms`)
 })
 

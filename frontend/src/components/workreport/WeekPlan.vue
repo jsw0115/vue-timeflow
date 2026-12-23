@@ -31,14 +31,14 @@ function remove(index) { props.plan.state.draft.items.splice(index, 1); void bac
 function addCandidate(entry) { props.plan.state.draft.items.push({ ...entry }); void backToHeading() }
 
 const projects = computed(() => wbsNodes.value.filter((node) => typeof node.id === 'string' && !node.parentId))
-const own = ref({ projectId: '', sub: '', title: '' })
+const own = computed(() => props.plan.own)
 const ownError = ref('')
 function addOwn() {
   const project = projects.value.find((node) => node.id === own.value.projectId), title = own.value.title.trim()
   ownError.value = !project ? tr('프로젝트를 골라 주세요.') : !title ? tr('할 일을 적어 주세요.') : ''
   if (ownError.value) return
   props.plan.state.draft.items.push({ id: uuid(), projectId: project.id, projectName: project.title, sub: own.value.sub.trim(), title, state: 'todo', carried: 0 })
-  own.value = { ...own.value, title: '' }
+  own.value.title = ''
 }
 const lines = (draft) => draft.items.map((entry) => `[${place(entry)}] ${entry.title} · ${tr(STATES.find((state) => state.id === entry.state)?.label)}`).join('\n')
 const conflictRows = (mine, latest) => [{ label: '계획', mine: lines(mine), latest: lines(latest) }]

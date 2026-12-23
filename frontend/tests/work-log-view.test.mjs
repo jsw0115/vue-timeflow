@@ -16,7 +16,7 @@ const item = (over = {}) => ({ id: 'i1', projectId: 'p1', projectName: 'A프로�
 const record = (over = {}) => ({ id: over.date ?? TODAY, date: TODAY, version: 1, createdAt: 't', updatedAt: 't', items: [item()], shares: [], ...over })
 
 /** 업무일지 서버처럼 날짜마다 한 건, version이 다르면 409다. hold(이름)는 그 응답을 붙잡는다. */
-function setup({ logs = [], leaves = [], holidays = [], history = [], user = 'me', answer = true, today = TODAY, first, dismiss = () => {} } = {}) {
+function setup({ logs = [], leaves = [], holidays = [], history = [], user = 'me', answer = true, today = TODAY, first, dismiss = () => {}, lost } = {}) {
   const db = new Map(logs.map((log) => [log.date, log])), calls = [], asked = [], leaveBodies = [], gates = {}, fails = {}
   const step = async (name, ...args) => { calls.push([name, ...args]); await gates[name]; if (fails[name]) throw fails[name] }
   const client = {
@@ -43,7 +43,7 @@ function setup({ logs = [], leaves = [], holidays = [], history = [], user = 'me
   const scope = effectScope()
   let ids = 0
   const editor = scope.run(() => createLogEditor({
-    client, owner: () => owner.value, today: () => today, first: () => first, settled: async () => {}, projects: () => projects.value, newId: () => 'n' + ++ids, dismiss,
+    client, owner: () => owner.value, today: () => today, first: () => first, settled: async () => {}, projects: () => projects.value, newId: () => 'n' + ++ids, dismiss, lost,
     confirm: async (opts) => { asked.push(opts); return replies ? replies.shift() : answer },
     createLeave: async (fields) => { await step('createLeave'); leaveBodies.push(fields); leaves.push({ id: 'l' + leaveBodies.length, ...fields }) },
     createProject: async (title) => { await step('createProject', title); const row = { id: 'p' + (3 + created.length), title }; created.push(row); projects.value = [...projects.value, row]; return row },
@@ -82,6 +82,22 @@ test('로그인하면 그 달의 달력 범위(월요일~일요일)를 읽고 �
   assert.equal(t.editor.draft.items[0].title, '목록 화면 구현')
   assert.equal(t.editor.dirty, false)
   assert.deepEqual([t.editor.day.state, t.editor.day.shares], ['ok', [{ projectId: 'p1', md: 1 }]])
+})
+
+test('적던 글이 있는 채로 로그인이 끝나거나 계정이 바뀌면 사라졌다고 알린다. 적던 글이 없으면 알리지 않는다', async () => {
+  for (const next of [null, 'other']) {
+    let told = 0
+    const t = await opened({ logs: [record()], lost: () => { told++ } })
+    t.owner.value = next
+    assert.equal(told, 0, '저장한 그대로면 잃은 것이 없다')
+    t.owner.value = 'me'
+    await settle()
+    t.editor.draft.items[0].title = '적던 글'
+    t.owner.value = next
+    assert.equal(told, 1)
+    assert.deepEqual(t.editor.draft.items, [], '내용은 남기지 않는다')
+  }
+  assert.match(readFileSync(new URL('../src/views/work/WorkLogView.vue', import.meta.url), 'utf8'), /lost: \(\) => \{ sessionNotice\.lostDraft = true \}/)
 })
 
 test('계정이 바뀌면 앞 계정의 내용을 바로 비우고, 앞 계정·앞 달의 늦은 응답은 버린다', async () => {

@@ -8,7 +8,8 @@ function restore() {
 export const session = reactive(restore())
 /** 서버가 세션을 끝냈을 때(정지·강제 로그아웃·refresh 만료) 화면에 알리기 위한 표시. 사용자가 로그아웃하면 켜지 않는다(BUG-015) */
 // lostBoard: 묻지 못하고 로그인이 끝나거나 계정이 바뀌어 저장하지 못한 캔버스 변경이 사라졌다(store/canvas가 계정이 바뀔 때마다 켜고 끈다). 내용은 남기지 않는다(IMP-046, DEC-103)
-export const sessionNotice = reactive({ ended: false, lostBoard: false })
+// lostDraft: 같은 일로 저장하지 않은 업무일지·업무 리포트 내용이 사라졌다. 로그아웃된 뒤 다시 로그인하면 끈다
+export const sessionNotice = reactive({ ended: false, lostBoard: false, lostDraft: false })
 /** 이 창의 로그아웃 단추로 끝내는 중인가. 저장하지 못한 변경은 단추를 누를 때 이미 물었다. */
 export const ownSignOut = { active: false }
 let refreshing
@@ -16,10 +17,11 @@ function save(value) {
   // 기록 저장소는 userId를 동기로 감시해 바로 목록을 부른다. 토큰을 먼저 넣고 userId를 마지막에 넣어야 첫 요청에 토큰이 실린다.
   // 같은 계정의 토큰 갱신은 userId를 지웠다 다시 넣지 않아 목록을 비우고 다시 부르지 않는다(BUG-003)
   for (const field of Object.keys(session)) if (!(field in value)) delete session[field]
-  const { userId, ...rest } = value
+  const { userId, ...rest } = value, before = session.userId
   Object.assign(session, rest)
   if ('userId' in value) session.userId = userId
   if (userId) sessionNotice.ended = false
+  if (userId && !before) sessionNotice.lostDraft = false
   sessionStorage.setItem(key, JSON.stringify(value))
 }
 export function clearSession() { save({}) }

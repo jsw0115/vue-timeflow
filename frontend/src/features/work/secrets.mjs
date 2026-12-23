@@ -7,6 +7,10 @@ const ID_PW_VALUE = /((^|[^a-z])(id|pwd?)(?![a-z])|아이디(?!어))[\s:=/,·()&
 // 낱말 첫머리에서만 찾기 시작한다. 아니면 긴 줄에서 시작 자리마다 다시 훑어 화면이 멈춘다
 const USER_PASS = /(^|[^a-z0-9._%+-])(?=[0-9._%+-]*[a-z])[a-z0-9._%+-]+:[^\s/@]+@[a-z0-9]/i
 const ADDRESS = /[a-z][a-z0-9+.-]*:\/\/\S+|(\d{1,3}\.){3}\d{1,3}(:\d+)?(\/[a-z0-9._-]*)*/gi
+// 아이디와 비밀번호 낱말 뒤에 각각 한글이 아닌 값이 있다. '아이디/비밀번호 찾기'는 값이 없으므로 아니다
+const ID_WORD_VALUE = /(아이디(?!어)|(^|[^a-z])id(?![a-z]))[\s:=]+[^\s:=/ㄱ-ㅎㅏ-ㅣ가-힣].*(비번|비밀번호|패스워드|암호)[\s:=]+[^\s:=/ㄱ-ㅎㅏ-ㅣ가-힣]/i
+/** 흔한 다른 표기를 맞춘다. pass는 시험 결과('pass: 30')와 섞이지 않게 영문과 숫자가 함께 있는 값 앞에서만 바꾼다. */
+const normal = (line) => line.replace(/비밀\s+번호/g, '비밀번호').replace(/(^|[^a-z/])p\/w(?![a-z/])/gi, '$1pw').replace(/(^|[^a-z])pass(?=\s*[:=]\s*(?=[^\s/]*[a-z])[^\s/]*\d)/gi, '$1pw')
 const ACCOUNT_VALUE = /[^\s/]+\s*\/\s*[^\s/ㄱ-ㅎㅏ-ㅣ가-힣]{3,}/
 
 const bare = (token) => token.replace(/^[(["'<]+|[)\]"'>,.]+$/g, '')
@@ -22,7 +26,8 @@ function namesPassword(line) {
   for (const match of line.matchAll(WORD)) {
     const word = match[0].toLowerCase(), before = line.slice(0, match.index), after = line.slice(match.index + word.length)
     if ((word === 'pw' || word === 'pwd') && (/[a-z]$/i.test(before) || /^[a-z]/i.test(after))) continue
-    const rest = after.replace(/^(은|는|이|가|를|을|도)/, '')
+    // 값 앞의 화살표와 띄어 쓴 줄표는 건너뛴다
+    const rest = after.replace(/^(은|는|이|가|를|을|도)/, '').replace(/^\s*(?:(?:->|→)\s*|-\s+)/, ' ')
     // 낱말 뒤 : = / 와 값. 앞뒤가 모두 /면 주소 경로로 본다
     // '비밀번호/계정 관리'처럼 / 뒤가 한글이면 나열로 본다
     const separator = /^\s*(?:([:：=])\s*\S|(\/)\s*[^\sㄱ-ㅎㅏ-ㅣ가-힣])/.exec(rest)
@@ -37,8 +42,8 @@ function namesPassword(line) {
 }
 
 export function isSecretLine(line) {
-  const text = String(line ?? '')
-  if (namesPassword(text) || (ID.test(text) && PW.test(text) && ID_PW_VALUE.test(text)) || USER_PASS.test(text.replace(/mailto:/gi, ''))) return true
+  const text = normal(String(line ?? ''))
+  if (namesPassword(text) || (ID.test(text) && PW.test(text) && ID_PW_VALUE.test(text)) || ID_WORD_VALUE.test(text) || USER_PASS.test(text.replace(/mailto:/gi, ''))) return true
   const rest = text.replace(ADDRESS, ' ')
   return rest !== text && ACCOUNT_VALUE.test(rest)
 }

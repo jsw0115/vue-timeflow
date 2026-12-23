@@ -71,8 +71,8 @@ const shiftMonth = (month, delta) => { const d = new Date(`${month}-01T00:00:00Z
 
 const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(+new Date(value + 'T00:00:00Z'))
 
-/** first()는 처음 열 날짜다. 날짜가 아니면 오늘을 연다. */
-export function createLogEditor({ client, owner, today, first = () => '', settled, projects, confirm, dismiss, createLeave, createProject, newId, tr = korean }) {
+/** first()는 처음 열 날짜다. 날짜가 아니면 오늘을 연다. lost()는 로그인이 끝나거나 계정이 바뀌어 적던 글이 사라질 때 부른다. */
+export function createLogEditor({ client, owner, today, first = () => '', settled, projects, confirm, dismiss, createLeave, createProject, newId, lost = () => {}, tr = korean }) {
   const month = ref(''), date = ref(''), status = ref('login'), stale = ref(false)
   const data = shallowRef(null), base = shallowRef(null), conflict = shallowRef(null)
   const draft = ref(toDraft(null, '')), tried = ref(false)
@@ -159,6 +159,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   }
 
   async function start() {
+    if (dirty.value) lost()
     view++; loads++; account++
     // 확인 창에 앞 계정의 줄이 남지 않게 이 화면이 연 확인을 닫는다
     if (asking) dismiss()

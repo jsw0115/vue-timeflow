@@ -58,6 +58,11 @@ test('#1001 (스펙), #1001, #1002 (reopen), #1003(개선 선택) → 스펙 1, 
   assert.deepEqual(defectStats({ logs: [] }).rows, [])
 })
 
+test('비밀번호로 보이는 줄의 숫자는 결함 번호로 세지 않는다', () => {
+  const logs = [log('2026-12-01', item('a', '서버 점검 #4321', { details: ['비번: qwer#1234', '비번: abc#12345!'] }), item('a', 'PW: #7777'))]
+  assert.deepEqual(defectStats({ logs }).rows.map((row) => row.number), ['4321'])
+})
+
 test('총 공수 20·연차 3·A 11 → 55.0%, 64.7%', () => {
   const logs = ['01', '02', '03', '04', '07', '08', '09', '10', '11', '14', '15'].map((d) => log(`2026-12-${d}`, item('a', '가')))
   const leaves = [{ type: '연차', status: '승인', startDate: '2026-12-16', endDate: '2026-12-18' }]

@@ -442,7 +442,7 @@ test('사라졌다는 안내는 앱 안내 한 줄과 로그인 화면에 두 �
   const read = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
   const app = read('App.vue')
   assert.equal(app.match(/session-ended/g).length, 2, '로그아웃 상태와 로그인 상태에 하나씩이라 함께 보이지 않는다')
-  assert.match(app, /v-if="\(sessionNotice\.ended \|\| sessionNotice\.lostBoard\) && !session\.userId" class="callout session-ended" role="alert"/)
+  assert.match(app, /v-if="\(sessionNotice\.ended \|\| sessionNotice\.lostBoard \|\| sessionNotice\.lostDraft\) && !session\.userId" class="callout session-ended" role="alert"/)
   assert.match(app, /t\('boardLost'\)/)
   const text = '로그인이 끝나서, 저장을 확인하지 못한 프로젝트 캔버스 변경이 사라졌어요. 다시 로그인하면 마지막으로 저장된 보드를 볼 수 있어요.'
   assert.ok(read('views/auth/LoginView.vue').includes(`v-if="sessionNotice.lostBoard && !session.userId"`))
@@ -538,9 +538,9 @@ test('바로 바뀐 계정의 안내는 로그인하라고 하지 않고, 앞 �
   assert.ok(SHELL.boardLostSwitched.en)
   const app = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
   const line = app.split('\n').find((text) => text.includes('boardLostSwitched'))
-  assert.match(line, /v-if="sessionNotice\.lostBoard && session\.userId"/)
+  assert.match(line, /v-if="\(sessionNotice\.lostBoard \|\| sessionNotice\.lostDraft\) && session\.userId"/)
   assert.match(line, /role="alert"/)
-  assert.match(line, /@click="sessionNotice\.lostBoard = false"/)
+  assert.match(line, /@click="sessionNotice\.lostBoard = sessionNotice\.lostDraft = false"/)
   assert.doesNotMatch(line, /auth\/login/)
 })
 test('컬럼만 고친 로컬 보드도 옮기기 창에 나오고, 옮기면 다시 묻지 않는다', async () => {
