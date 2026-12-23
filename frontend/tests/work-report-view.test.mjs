@@ -422,6 +422,20 @@ test('분류를 옮기고 자동 배정으로 되돌리며, 복사 글이 모듈
   assert.deepEqual(puts()[0].body, { categories: [CATEGORIES.categories[0]], moves: [], version: 1 })
 })
 
+test('키워드는 적는 동안 바로 나누고(칸을 벗어날 때 바꾸면 저장 단추가 밀려 첫 클릭이 사라진다), 저장할 때 빈 줄과 겹친 말을 뺀다', async () => {
+  store['/api/work/classify/categories'] = { id: 'categories', version: 1, ...CATEGORIES }
+  const p = await period(), r = await records()
+  await r.categories.load()
+  const { vm } = await mount('components/workreport/CategoryEditor.vue', { period: p, records: r })
+  const category = r.categories.state.draft.categories[0]
+  category.keywords = vm.lines({ target: { value: '정리\n' } })
+  assert.equal(category.keywords.join('\n'), '정리\n', '적던 줄바꿈이 사라지지 않는다')
+  category.keywords = vm.lines({ target: { value: ' 정리 \n\n예약\n정리' } })
+  await r.categories.save()
+  assert.deepEqual(puts()[0].body.categories[0].keywords, ['정리', '예약'])
+  assert.doesNotMatch(read('components/workreport/CategoryEditor.vue'), /<textarea[^>]*@change/)
+})
+
 test('분류 이름이 비면 저장을 막고, 분류를 읽지 못하면 다시 시도만 보인다', async () => {
   const p = await period(), r = await records()
   await r.categories.load(); await r.defects.load()

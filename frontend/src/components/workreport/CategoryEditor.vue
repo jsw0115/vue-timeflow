@@ -16,7 +16,8 @@ const projects = computed(() => {
   for (const node of wbsNodes.value) if (typeof node.id === 'string' && !node.parentId) names.set(node.id, node.title)
   return [...names].map(([projectId, name]) => ({ projectId, name }))
 })
-const words = (event) => [...new Set(event.target.value.split('\n').map((word) => word.trim()).filter(Boolean))]
+// 칸을 벗어날 때 반영하면 아래 목록이 다시 나뉘며 '분류 저장'이 밀려 첫 클릭이 사라진다. 빈 줄은 저장할 때 뺀다
+const lines = (event) => event.target.value.split('\n')
 </script>
 
 <template>
@@ -27,8 +28,8 @@ const words = (event) => [...new Set(event.target.value.split('\n').map((word) =
       <fieldset v-for="(category, index) in categories" :key="category.id">
         <legend>{{ category.name || tr('분류 {n}', { n: index + 1 }) }}</legend>
         <label class="input-field">{{ tr('분류 이름') }}<input v-model="category.name" type="text" maxlength="100" /></label>
-        <label class="input-field">{{ tr('키워드(한 줄에 하나)') }}<textarea :value="category.keywords.join('\n')" rows="3" @change="category.keywords = words($event)"></textarea></label>
-        <label class="input-field">{{ tr('묶을 이름(고객사 등, 한 줄에 하나)') }}<textarea :value="category.names.join('\n')" rows="3" @change="category.names = words($event)"></textarea></label>
+        <label class="input-field">{{ tr('키워드(한 줄에 하나)') }}<textarea :value="category.keywords.join('\n')" rows="3" @input="category.keywords = lines($event)"></textarea></label>
+        <label class="input-field">{{ tr('묶을 이름(고객사 등, 한 줄에 하나)') }}<textarea :value="category.names.join('\n')" rows="3" @input="category.names = lines($event)"></textarea></label>
         <div v-if="projects.length" class="category-projects" role="group" :aria-label="tr('{name}에 넣을 프로젝트', { name: category.name || tr('분류 {n}', { n: index + 1 }) })">
           <label v-for="project in projects" :key="project.projectId"><input v-model="category.projectIds" type="checkbox" :value="project.projectId" />{{ project.name }}</label>
         </div>
@@ -42,6 +43,7 @@ const words = (event) => [...new Set(event.target.value.split('\n').map((word) =
 <style scoped>
 .category-list { display: grid; justify-items: start; gap: var(--sp-16); margin-top: var(--sp-12); }
 .category-list > p { margin: 0; }
+.category-list fieldset > .tb-button { justify-self: start; }
 .category-list fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: start; gap: var(--sp-12); width: 100%; min-width: 0; margin: 0; padding: var(--sp-12); border: 1px solid var(--c-line); border-radius: var(--r-10); }
 .category-list legend { padding: 0 var(--sp-4); font-weight: 600; overflow-wrap: anywhere; }
 .category-projects { display: flex; flex-wrap: wrap; gap: 0 var(--sp-16); }

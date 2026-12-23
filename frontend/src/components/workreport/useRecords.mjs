@@ -5,6 +5,7 @@ import { uuid } from '../../utils/uuid.mjs'
 import { workRecord } from './workRecord.mjs'
 
 const LIMITS = { categories: 50, moves: 500, picks: 2000 }
+const cleaned = (words) => [...new Set((words ?? []).map((word) => word.trim()).filter(Boolean))]
 const ratesOf = (record) => Object.fromEntries((record?.rates ?? []).map((entry) => [entry.projectId, entry.rate]))
 
 export function useRecords(client) {
@@ -17,6 +18,7 @@ export function useRecords(client) {
   const categories = workRecord({
     read: () => client.classify('categories'), write: (_, body) => client.saveClassify('categories', body),
     toDraft: (record) => ({ categories: record?.categories ?? [], moves: record?.moves ?? [] }),
+    toBody: (draft) => ({ ...draft, categories: draft.categories.map((entry) => ({ ...entry, keywords: cleaned(entry.keywords), names: cleaned(entry.names) })) }),
   })
   const defects = workRecord({
     read: () => client.classify('defects'), write: (_, body) => client.saveClassify('defects', body),
