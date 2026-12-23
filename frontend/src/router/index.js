@@ -151,7 +151,7 @@ export const navGroups = [
     items: [
       { path: '/work/log', name: '업무일지', icon: '✎', component: WorkLogView, title: '한 일과 공수를 날마다 적어요' },
       { path: '/work/wbs', name: 'WBS', icon: '⊞', component: WbsView, title: '작업을 분해하고 진척을 굴려요' },
-      { path: '/work', name: '업무 리포트', icon: '▧', component: WorkReportView, title: '업무 시간을 정리해요' },
+      { path: '/work', name: '업무 리포트', icon: '▧', component: WorkReportView, title: '업무일지로 보고와 공수를 정리해요' },
       { path: '/work/wiki', name: '업무 위키', icon: '▤', component: WorkWikiView, title: '업무 지식을 문서로 쌓아요' },
       { path: '/work/labor', name: '공수 계산', icon: '◔', component: LaborReportView, title: '인원·기간·투입률로 공수를 계산해요' },
     ],

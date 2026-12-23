@@ -27,8 +27,10 @@ test('활성 목적지 표(IA 110–114)', () => {
   for (const [p, o, want] of [['/',{},'today'],['/focus',{},'today'],['/planner/daily',{today:t},'today'],['/planner/daily',{date:t,today:t},'today'],['/planner/daily',{date:'2026-01-01',today:t},'planner'],['/planner/weekly',{},'planner'],['/calendar',{},'planner'],['/events',{},'planner'],['/dday/3',{},'planner'],['/events/dday',{},'planner'],['/tasks/5',{},'records'],['/routines',{},'records'],['/memos',{},'records'],['/diary/entry',{},'records'],['/stats/godlife',{},'review'],['/career',{},'more'],['/settings/theme',{},'more'],['/more',{},'more'],['/focus/together',{},'more'],['/stats/daily',{},'more'],['/routines/history',{},'more']])
     assert.equal(activeDestination(p, o), want, p)
 })
-test('숨김 12개(D6·D10)는 메뉴·설정 메뉴·검색에서 빠지고 URL은 남는다', async () => {
-  assert.equal(Object.keys(MENU_STATUS).length, 12)
+test('숨김 11개(D6·D10)는 메뉴·설정 메뉴·검색에서 빠지고 URL은 남는다', async () => {
+  assert.equal(Object.keys(MENU_STATUS).length, 11)
+  // 업무 리포트는 계정의 업무일지로 만들어 더는 시연이 아니다
+  assert.equal(isHiddenPath('/work'), false)
   for (const p of ['/routines/history','/diary/summary','/work/labor']) assert.ok(isHiddenPath(p))
   assert.deepEqual(visibleMenuGroups(navGroups).flatMap(g => g.items).filter(i => isHiddenPath(i.path)), [])
   assert.deepEqual(visibleSettingsGroups().flatMap(g => g.items).map(s => s.id).filter(id => ['billing','integrations'].includes(id)), [])
@@ -83,8 +85,8 @@ test('/more와 catch-all(마지막)', () => {
   assert.ok(list.includes('/more')); assert.equal(list.at(-1), '/:pathMatch(.*)*')
 })
 test('숨긴 화면 딥링크: 안내와 돌아가기 링크, 아닌 화면은 비어 있다', async () => {
-  // 준비 중(demo) 화면은 준비 중 안내. 최종 리뷰 A M3로 예시 경로를 '/insight'(연결 전)에서 '/work'(준비 중)로 바꿨다
-  const html = await render('shell/HiddenScreenNotice.vue', { path: '/work' })
+  // 준비 중(demo) 화면은 준비 중 안내. 최종 리뷰 A M3로 예시 경로를 '/insight'(연결 전)에서 준비 중인 화면으로 바꿨다
+  const html = await render('shell/HiddenScreenNotice.vue', { path: '/work/history' })
   assert.match(html, /준비 중인 화면이에요\. 여기서 바꾼 내용은 저장되지 않아요\./); assert.match(html, /href="\/more"/)
   // 연결 전(offline) 화면은 DESIGN.md 문구 "외부 서비스와 아직 연결되지 않았어요."이고 준비 중이라 하지 않는다
   for (const path of ['/insight', '/sync']) {

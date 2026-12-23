@@ -62,5 +62,5 @@ test('화면: 자동 발송 없음·원본 그대로 안내, 다시 만들기 �
   assert.doesNotMatch(panel, /mail|send|fetch\(/i)
   const view = read('src/views/work/WorkReportView.vue')
   assert.match(view, /<ProjectReportPanel \/>/)
-  assert.match(view, /아래 업무 유형별 통계와 업무보고는 화면 예시예요/)
+  assert.doesNotMatch(view, /아래 업무 유형별 통계와 업무보고는 화면 예시예요/)
 })

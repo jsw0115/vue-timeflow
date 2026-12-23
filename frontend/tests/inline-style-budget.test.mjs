@@ -7,7 +7,7 @@ import path from 'node:path'
 
 const src = fileURLToPath(new URL('../src/', import.meta.url))
 const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)])
-const BUDGET = 635
+const BUDGET = 587
 
 test('src/**/*.vue의 인라인 style 속성은 예산 이하다', () => {
   const count = walk(src).filter(f => f.endsWith('.vue')).reduce((n, f) => n + (readFileSync(f, 'utf8').match(/\s:?style="/g) ?? []).length, 0)

@@ -336,7 +336,8 @@ test('문구 함수도 못 읽은 충돌을 비교하라고 하지 않는다', (
 const src = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
 const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true }).filter((file) => file.endsWith('.vue'))
 test('비교 화면이 있는 수정 창은 모두 다시 불러올 단추(SaveStatus)를 갖고, 옛 값을 최신 내용으로 쓰지 않는다', () => {
-  const windows = files.filter((file) => src(file).includes('<ConflictCompare') && !file.endsWith('OutboxPanel.vue'))
+  // 업무 리포트의 RecordSave는 저장 단추가 곧 다시 읽기다. 못 읽은 충돌은 work-report-view.test.mjs가 검사한다
+  const windows = files.filter((file) => src(file).includes('<ConflictCompare') && !/OutboxPanel\.vue$|workreport\/RecordSave\.vue$/.test(file))
   assert.ok(windows.length >= 14, String(windows.length))
   assert.deepEqual(windows.filter((file) => !src(file).includes('<SaveStatus ')), [])
   // 할 일 상세는 체크리스트만 충돌했을 때 목록의 할 일을 쓴다. 할 일의 최신 값을 못 읽은 때는 'unread'라 여기 오지 않는다

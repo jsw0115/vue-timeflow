@@ -16,7 +16,7 @@ const item = (over = {}) => ({ id: 'i1', projectId: 'p1', projectName: 'A프로�
 const record = (over = {}) => ({ id: over.date ?? TODAY, date: TODAY, version: 1, createdAt: 't', updatedAt: 't', items: [item()], shares: [], ...over })
 
 /** 업무일지 서버처럼 날짜마다 한 건, version이 다르면 409다. hold(이름)는 그 응답을 붙잡는다. */
-function setup({ logs = [], leaves = [], holidays = [], history = [], user = 'me', answer = true, today = TODAY, dismiss = () => {} } = {}) {
+function setup({ logs = [], leaves = [], holidays = [], history = [], user = 'me', answer = true, today = TODAY, first, dismiss = () => {} } = {}) {
   const db = new Map(logs.map((log) => [log.date, log])), calls = [], asked = [], leaveBodies = [], gates = {}, fails = {}
   const step = async (name, ...args) => { calls.push([name, ...args]); await gates[name]; if (fails[name]) throw fails[name] }
   const client = {
@@ -43,7 +43,7 @@ function setup({ logs = [], leaves = [], holidays = [], history = [], user = 'me
   const scope = effectScope()
   let ids = 0
   const editor = scope.run(() => createLogEditor({
-    client, owner: () => owner.value, today: () => today, settled: async () => {}, projects: () => projects.value, newId: () => 'n' + ++ids, dismiss,
+    client, owner: () => owner.value, today: () => today, first: () => first, settled: async () => {}, projects: () => projects.value, newId: () => 'n' + ++ids, dismiss,
     confirm: async (opts) => { asked.push(opts); return replies ? replies.shift() : answer },
     createLeave: async (fields) => { await step('createLeave'); leaveBodies.push(fields); leaves.push({ id: 'l' + leaveBodies.length, ...fields }) },
     createProject: async (title) => { await step('createProject', title); const row = { id: 'p' + (3 + created.length), title }; created.push(row); projects.value = [...projects.value, row]; return row },
@@ -64,6 +64,15 @@ test('로그아웃이면 아무것도 요청하지 않고 로그인 안내를 �
   assert.match(html, /data-state="login"/)
   assert.match(html, /href="\/auth\/login"/)
   assert.doesNotMatch(html, /<textarea|worklog-cell/)
+})
+
+test('주소에 날짜가 있으면 그 날을, 없거나 날짜가 아니면 오늘을 연다(업무 리포트 점검에서 온다)', async () => {
+  for (const [first, date, from] of [['2026-10-15', '2026-10-15', '2026-09-28'], ['2026-13-45', TODAY, '2026-11-30'], [['2026-10-15'], TODAY, '2026-11-30'], [undefined, TODAY, '2026-11-30']]) {
+    const t = await opened({ first })
+    assert.equal(t.editor.date, date)
+    assert.equal(t.sent('days')[0][1], from)
+  }
+  assert.match(readFileSync(new URL('../src/views/work/WorkLogView.vue', import.meta.url), 'utf8'), /first: \(\) => route\.query\.date/)
 })
 
 test('로그인하면 그 달의 달력 범위(월요일~일요일)를 읽고 오늘 기록을 연다', async () => {

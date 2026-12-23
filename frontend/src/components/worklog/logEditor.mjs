@@ -69,7 +69,10 @@ export function dayMark(day, log, holidayName) {
 
 const shiftMonth = (month, delta) => { const d = new Date(`${month}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + delta); return d.toISOString().slice(0, 7) }
 
-export function createLogEditor({ client, owner, today, settled, projects, confirm, dismiss, createLeave, createProject, newId, tr = korean }) {
+const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(+new Date(value + 'T00:00:00Z'))
+
+/** first()는 처음 열 날짜다. 날짜가 아니면 오늘을 연다. */
+export function createLogEditor({ client, owner, today, first = () => '', settled, projects, confirm, dismiss, createLeave, createProject, newId, tr = korean }) {
   const month = ref(''), date = ref(''), status = ref('login'), stale = ref(false)
   const data = shallowRef(null), base = shallowRef(null), conflict = shallowRef(null)
   const draft = ref(toDraft(null, '')), tried = ref(false)
@@ -171,7 +174,9 @@ export function createLogEditor({ client, owner, today, settled, projects, confi
     if (!owner()) return
     const at = view
     await settled()
-    if (at === view) show(today(), today().slice(0, 7))
+    if (at !== view) return
+    const day = isDate(first()) ? first() : today()
+    show(day, day.slice(0, 7))
   }
 
   /** 떠나도 되는지. 저장 중이면 끝난 뒤에 판단해, 저장되는 글을 버릴지 묻지 않는다. */

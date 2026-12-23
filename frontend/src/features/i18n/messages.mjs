@@ -67,7 +67,7 @@ export const NAV_EN = {
   '/focus/together': ['Focus together', 'Focus better together'],
   '/work/log': ['Work log', 'Note what you did and the effort each day'],
   '/work/wbs': ['WBS', 'Break down work and track progress'],
-  '/work': ['Work report', 'Summarize your work hours'],
+  '/work': ['Work report', 'Turn your work log into reports and effort totals'],
   '/work/wiki': ['Work wiki', 'Build up work knowledge as documents'],
   '/work/labor': ['Effort calculator', 'Calculate effort from people, period and allocation'],
   '/events': ['Events', 'Manage events at a glance'],

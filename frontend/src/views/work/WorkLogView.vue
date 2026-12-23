@@ -1,7 +1,7 @@
 <script setup>
 // 업무일지(/work/log, 설계 5-1): 한 달 달력에서 날짜를 고르고 그 날의 작업·공수·휴가를 적는다. 로그인해야 쓰고 계정에 저장한다.
 import { computed, onBeforeUnmount, onMounted } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import TbBanner from '../../design-system/components/TbBanner.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
@@ -21,10 +21,12 @@ import { uuid } from '../../utils/uuid.mjs'
 
 // 프로젝트는 업무 계획(WBS)의 최상위 항목이다
 const projects = computed(() => wbsNodes.value.filter((node) => !node.parentId).map((node) => ({ id: String(node.id), title: node.title })))
+const route = useRoute()
 const log = createLogEditor({
   client: createWorkDaysClient(apiRequest),
   owner: () => session.userId,
   today: () => dayBoundary.today(),
+  first: () => route.query.date,
   settled: () => dayBoundary.settled(),
   projects: () => projects.value,
   confirm: tbConfirm,
