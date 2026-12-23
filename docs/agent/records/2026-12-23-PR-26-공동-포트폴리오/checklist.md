@@ -7,6 +7,6 @@
 - [x] 키보드·포커스·44px·가로 넘침 확인(화면낭독기·200% 확대·다크/고대비는 NOT_RUN)
 - [x] 테스트/실제 증빙 기록
 - [x] 새 리뷰어 검토, Important 3건 수정
-- [x] 원본 폴더 `vue-timeflow`는 건드리지 않음
+- [x] 원본 폴더 `vue-timeflow`의 추적 파일과 미커밋 변경은 그대로. 다만 검증 스크립트를 잘못 불러 git이 무시하는 `backend/build`·`frontend/dist`가 다시 빌드됐다(verification.md)
 - [x] 켠 서버·컨테이너 종료
 - [ ] 푸시·PR (사용자 요청 대기)
