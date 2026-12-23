@@ -1,0 +1,17 @@
+# H2 자동 시험 (2026-12-23). 명령: backend에서 taskpolicy -b ./gradlew test --tests <클래스> --no-daemon --max-workers=2 --console=plain
+
+== 고치기 전 (LoginThrottleConcurrencyTest, ExecutionRateTest): 9 tests completed, 3 failed
+anExistingThrottleRowIsNotInsertedAgain
+  expected [] but was [insert into login_throttle ... on duplicate key update key_val = key_val x 3]  (있는 행에 3번 다시 씀)
+theLoginThrottleRowIsCommittedBeforeTheLoginTransaction
+  expected 1 but was 0  (본 트랜잭션이 롤백되며 제한 행도 사라짐)
+dawnOfTheNextDayBelongsToTheLastDayWhenTheDayStartsLater
+  expected 240 but was 120  (다음 날 새벽 일정·블록이 빠짐)
+
+== 고친 뒤
+auth.*, records.ExecutionRateTest, operations.{AccountRowConcurrencyTest, PasswordChangeThrottleTest, AdminPolicyTest}
+  LoginThrottleConcurrencyTest 6, LoginUnknownEmailTest 1, RefreshRotationTest 6, AccountRowConcurrencyTest 13, AdminPolicyTest 2,
+  PasswordChangeThrottleTest 3, ExecutionRateTest 3: 34건, 실패 0, BUILD SUCCESSFUL
+security.*, operations.*, records.{DayBoundaryTest, ScheduleTimeZoneTest, UserTodayTest}
+  19 suites 82건, 실패 0, BUILD SUCCESSFUL
+전체 시험은 조정자가 실행한다(이 파일에서는 NOT_RUN).

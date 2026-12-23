@@ -1,0 +1,476 @@
+# 병렬 묶음 2 브라우저 확인 (2026-12-23)
+
+실행: UI_PASSWORD=<8자 이상 시험용 비밀번호> node ui-flow.cjs <스크린샷 폴더> [이름 거르기]
+환경: chat-local 백엔드, 격리 개발 DB, Vite 5173, headless Chromium, 시간대 Asia/Seoul
+전체 실행은 useCommunity.js·HomeView.vue를 고친 뒤(14:28 이후)에 했다. 06·07·11은 검사를 더해 다시 돌린 결과로 바꿔 넣었다.
+(전체 실행의 유일한 FAIL은 07의 /api/chat/events 429였다. 시험이 한 계정으로 창 7개를 잇달아 열어 계정당 연결 5개 제한에 걸린 것이라 폭마다 새 계정으로 바꿨다.)
+
+| 번호 | 판정 | 요약 |
+|---|---|---|
+| 1 | PASS | 로그인 성공, 틀린 비밀번호 401 5번, 이후 403(맞는 비밀번호 포함)과 안내. 390·1440 |
+| 2 | PASS / 여백 REVIEW | 안내·다시 시도·포커스·타임라인 복귀 통과. 안내 높이 240px(위아래 48px, 390x780의 31%) |
+| 3 | PASS | 안내와 다시 불러오기, 영어 번역, 포커스. ko·en, 390·1440 |
+| 4 | PASS / 여백 REVIEW | 위젯을 끄면 타임라인 위 안내, 켜면 없음. 다시 시도 포커스. 390·1440 |
+| 5 | PASS | 앞으로·뒤로·숨기기 뒤 포커스, 전부 숨기면 "위젯 관리". 390·1440 |
+| 6 | PASS | D에 보이고 D+1(일간·오늘 화면)에 없음, DONE 뒤 유지, 말일 실행률 계획 +60분(API) |
+| 7 | PASS | 대화 제목으로 포커스, 영어 칩 44px·넘침 없음(320·390은 1줄, 760~1000은 2줄) |
+| 8 | PASS | Esc·x 뒤 입력란 포커스. 터치·키보드·마우스 |
+| 9 | PASS | 도움말 아래, 단추 정렬, 결과 없음, 320, 접근 가능한 이름. 390·1440 |
+| 10 | PASS | 원·마름모·사각·고리 구분(390·760 점, 1440 목록·범례) |
+| 11 | PASS / 구분 REVIEW | 고친 뒤(휴식=muted, 분모=항목 합): 네 테마 390·1440에서 틈 4개, 범례 색=조각 색, 네 색 서로 다름, 비율 42+22+18+18=100%, 휴식 대 카드 6.36~11.37. 고대비 공부(#000):휴식(#3A3A3A)은 1.85:1로 큰 조각은 구분되나 작은 범례 점은 약함. light·dark는 업무:휴식 명도가 같음(1.00:1, 색상으로만 구분). 고치기 전 FAIL: 고대비에서 공부=휴식(#000), 비율 합 113%(분모 528 고정), 휴식 대 카드 1.23~1.38 |
+| 12 | PASS | 영어 320·390 "Monthly" 안 잘림, 태그 칩 간격 8px |
+| 12b | PASS | 커뮤니티 A→B 전환 중 A 응답을 늦춰도 B의 제목·회원만 보임(고치기 전 코드로는 대조하지 않음) |
+| 13 | NOT_RUN(실제 화면) / REVIEW(응답 대체) | 공용 개발 DB의 관리자 역할은 바꾸지 않아 실제 관리자 화면은 안 봄. 응답 대체로 안내 유무·배치만 확인 |
+
+바꾼 범위 밖에서 본 것(REVIEW)
+- 일간 플래너 "모두/계획/실제 기록" 단추가 트랙 아래로 쏠림(위 14px, 아래 4px). styles.css:56의 `.head button{margin-top:10px}`
+- 캘린더 그날 목록에 같은 할 일이 "할 일"과 "내 기록 · 할 일"로 두 번 보임. store/postIndex.js가 할 일을 글 색인에 복사하고 CalendarView.vue:73이 그대로 겹침(이번 변경 전부터)
+- 320 채팅 머리글의 검색·새 대화 단추 위아래 위치가 어긋남(스크린샷 눈 확인, 이번 변경 밖)
+- /api/chat/events 429가 한 번 났다(간헐, 처음 7번 실행에서는 없었음). 창을 닫은 뒤에도 연결이 잠시 계정당 5개 제한(ChatEventHub.java:30)에 잡히는 것으로 추정. 새로 고침 반복은 시험하지 않음. 이번 변경 밖
+
+## 실행 출력
+PASS [01-login] 390: 맞는 비밀번호로 로그인하면 오늘 화면
+PASS [01-login] 390 로그인 뒤: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [01-login] 390: 틀린 비밀번호 5번 응답 401,401,401,401,401
+PASS [01-login] 390: 401 안내 "이메일 또는 비밀번호가 올바르지 않습니다."
+PASS [01-login] 390: 6번째는 403, 안내 "로그인 시도가 너무 많아 잠시 후 다시 시도해주세요."
+PASS [01-login] 390: 잠긴 동안 맞는 비밀번호도 403, 로그인 화면에 남음
+PASS [01-login] 390 잠금 안내: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [01-login] 1440: 맞는 비밀번호로 로그인하면 오늘 화면
+PASS [01-login] 1440 로그인 뒤: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [01-login] 1440: 틀린 비밀번호 5번 응답 401,401,401,401,401
+PASS [01-login] 1440: 401 안내 "이메일 또는 비밀번호가 올바르지 않습니다."
+PASS [01-login] 1440: 6번째는 403, 안내 "로그인 시도가 너무 많아 잠시 후 다시 시도해주세요."
+PASS [01-login] 1440: 잠긴 동안 맞는 비밀번호도 403, 로그인 화면에 남음
+PASS [01-login] 1440 잠금 안내: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [01-login] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+PASS [02-daily-items-500] 390: 안내 하나, 타임라인은 '계획이 없다'고 말하지 않음
+INFO [02-daily-items-500] 390: 안내 높이 240px(화면 780px), 위아래 padding 48px/48px, 앞 요소와 0px, 타임라인과 16px
+PASS [02-daily-items-500] 390 오류 상태: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [02-daily-items-500] 390: 다시 시도 중 '불러오는 중'이고 포커스는 단추
+PASS [02-daily-items-500] 390: 또 실패하면 안내가 남고 포커스는 단추 (지금 BUTTON.tb-button "다시 시도")
+PASS [02-daily-items-500] 390: 성공하면 안내가 사라지고 포커스는 타임라인 (지금 DIV.tl-scroll "타임라인", 링 true)
+PASS [02-daily-items-500] 390: 성공 뒤 타임라인에 계획 블록
+PASS [02-daily-items-500] 390 성공 상태: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [02-daily-items-500] 1440: 안내 하나, 타임라인은 '계획이 없다'고 말하지 않음
+INFO [02-daily-items-500] 1440: 안내 높이 240px(화면 900px), 위아래 padding 48px/48px, 앞 요소와 0px, 타임라인과 16px
+PASS [02-daily-items-500] 1440 오류 상태: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [02-daily-items-500] 1440: 다시 시도 중 '불러오는 중'이고 포커스는 단추
+PASS [02-daily-items-500] 1440: 또 실패하면 안내가 남고 포커스는 단추 (지금 BUTTON.tb-button "다시 시도")
+PASS [02-daily-items-500] 1440: 성공하면 안내가 사라지고 포커스는 타임라인 (지금 DIV.tl-scroll "타임라인", 링 true)
+PASS [02-daily-items-500] 1440: 성공 뒤 타임라인에 계획 블록
+PASS [02-daily-items-500] 1440 성공 상태: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [02-daily-items-500] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+PASS [03-daily-profile-500] ko 390: 안내 "하루 시작 시각을 불러오지 못해 타임바를 0시 기준으로 그려요. /  / 다시 불러오기"
+PASS [03-daily-profile-500] ko 390: 타임바는 그려지고 '없다'는 문구 없음
+PASS [03-daily-profile-500] ko 390 안내: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [03-daily-profile-500] ko 390: 또 실패해도 포커스는 단추
+PASS [03-daily-profile-500] ko 390: 성공하면 포커스는 안내 상자 (지금 DIV.account-day-notice "계정 정보를 불러왔어요.")
+INFO [03-daily-profile-500] ko 390: 성공 뒤 문구 "계정 정보를 불러왔어요."
+PASS [03-daily-profile-500] ko 390 성공: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [03-daily-profile-500] ko 1440: 안내 "하루 시작 시각을 불러오지 못해 타임바를 0시 기준으로 그려요. /  / 다시 불러오기"
+PASS [03-daily-profile-500] ko 1440: 타임바는 그려지고 '없다'는 문구 없음
+PASS [03-daily-profile-500] ko 1440 안내: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [03-daily-profile-500] ko 1440: 또 실패해도 포커스는 단추
+PASS [03-daily-profile-500] ko 1440: 성공하면 포커스는 안내 상자 (지금 DIV.account-day-notice "계정 정보를 불러왔어요.")
+INFO [03-daily-profile-500] ko 1440: 성공 뒤 문구 "계정 정보를 불러왔어요."
+PASS [03-daily-profile-500] ko 1440 성공: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [03-daily-profile-500] en 390: 안내 "Couldn't load your day start time, so the timeline is drawn from 00:00. /  / Reload"
+PASS [03-daily-profile-500] en 390: 타임바는 그려지고 '없다'는 문구 없음
+PASS [03-daily-profile-500] en 390 안내: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [03-daily-profile-500] en 390: 또 실패해도 포커스는 단추
+PASS [03-daily-profile-500] en 390: 성공하면 포커스는 안내 상자 (지금 DIV.account-day-notice "Account info loaded.")
+INFO [03-daily-profile-500] en 390: 성공 뒤 문구 "Account info loaded."
+PASS [03-daily-profile-500] en 390 성공: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [03-daily-profile-500] en 1440: 안내 "Couldn't load your day start time, so the timeline is drawn from 00:00. /  / Reload"
+PASS [03-daily-profile-500] en 1440: 타임바는 그려지고 '없다'는 문구 없음
+PASS [03-daily-profile-500] en 1440 안내: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [03-daily-profile-500] en 1440: 또 실패해도 포커스는 단추
+PASS [03-daily-profile-500] en 1440: 성공하면 포커스는 안내 상자 (지금 DIV.account-day-notice "Account info loaded.")
+INFO [03-daily-profile-500] en 1440: 성공 뒤 문구 "Account info loaded."
+PASS [03-daily-profile-500] en 1440 성공: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [03-daily-profile-500] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+INFO [04-home-widget-off] 390: 서버에 저장된 배치에서 planActual = {"id":"planActual","size":"md","visible":false}
+PASS [04-home-widget-off] 390: 위젯을 끄면 타임라인 위에 안내 하나
+PASS [04-home-widget-off] 390: 타임라인은 '계획이 없다'고 말하지 않음
+PASS [04-home-widget-off] 390 위젯 끔: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [04-home-widget-off] 390: 다시 시도 중 '불러오는 중'이고 포커스는 단추
+PASS [04-home-widget-off] 390: 또 실패하면 안내가 남고 포커스는 단추 (지금 BUTTON.tb-button "다시 시도")
+PASS [04-home-widget-off] 390: 성공하면 안내가 사라지고 포커스는 타임라인 (지금 DIV.tl-scroll "타임라인", 링 true)
+PASS [04-home-widget-off] 390: 성공 뒤 타임라인에 계획 블록
+PASS [04-home-widget-off] 390: 위젯을 켜면 타임라인 위 안내가 없어짐
+PASS [04-home-widget-off] 390: 다시 열어도 타임라인 위에는 없고 위젯이 알림 ("계획 대비 실제 /  / 오늘 계획한 시간과 끝낸 기록 /  / 계획 / 확인하지 못했어요 / 실제 / 없음 /  / 계획을 불러오지 못했어요 /  / 다시 시도")
+PASS [04-home-widget-off] 390 위젯 켬: 가로 넘침 없음 (문서 390 / 화면 390)
+INFO [04-home-widget-off] 1440: 서버에 저장된 배치에서 planActual = {"id":"planActual","size":"md","visible":false}
+PASS [04-home-widget-off] 1440: 위젯을 끄면 타임라인 위에 안내 하나
+PASS [04-home-widget-off] 1440: 타임라인은 '계획이 없다'고 말하지 않음
+PASS [04-home-widget-off] 1440 위젯 끔: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [04-home-widget-off] 1440: 다시 시도 중 '불러오는 중'이고 포커스는 단추
+PASS [04-home-widget-off] 1440: 또 실패하면 안내가 남고 포커스는 단추 (지금 BUTTON.tb-button "다시 시도")
+PASS [04-home-widget-off] 1440: 성공하면 안내가 사라지고 포커스는 타임라인 (지금 DIV.tl-scroll "타임라인", 링 true)
+PASS [04-home-widget-off] 1440: 성공 뒤 타임라인에 계획 블록
+PASS [04-home-widget-off] 1440: 위젯을 켜면 타임라인 위 안내가 없어짐
+PASS [04-home-widget-off] 1440: 다시 열어도 타임라인 위에는 없고 위젯이 알림 ("계획 대비 실제 /  / 오늘 계획한 시간과 끝낸 기록 /  / 계획 / 확인하지 못했어요 / 실제 / 없음 /  / 계획을 불러오지 못했어요 /  / 다시 시도")
+PASS [04-home-widget-off] 1440 위젯 켬: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [04-home-widget-off] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+INFO [05-home-edit-focus] 390: 처음 위젯 events,planActual,career,routine,tasksProgress,routineRate
+PASS [05-home-edit-focus] 390: 둘째 위젯 앞으로 → 첫째
+PASS [05-home-edit-focus] 390: 첫 자리로 옮김(단추는 aria-disabled) → planActual의 "앞으로" (지금 planActual BUTTON.tb-button "계획 대비 실제 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 390: 끝에서 둘째 뒤로 → 마지막
+PASS [05-home-edit-focus] 390: 마지막 자리로 옮김 → tasksProgress의 "뒤로" (지금 tasksProgress BUTTON.tb-button "할 일 진행률 뒤로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 390: 가운데에서 앞으로 → career의 "앞으로" (지금 career BUTTON.tb-button "커리어 요약 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 390: 가운데에서 뒤로 → career의 "뒤로" (지금 career BUTTON.tb-button "커리어 요약 뒤로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 390: 첫 위젯 숨기기 → events의 "앞으로" (지금 events BUTTON.tb-button "오늘의 흐름 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 390: 가운데 위젯 숨기기 → routine의 "앞으로" (지금 routine BUTTON.tb-button "오늘의 루틴 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 390: 마지막 위젯 숨기기 → routineRate의 "앞으로" (지금 routineRate BUTTON.tb-button "루틴 달성률 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 390: 남은 3개에서 숨기기 → routine의 "앞으로" (지금 routine BUTTON.tb-button "오늘의 루틴 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 390: 남은 2개에서 숨기기 → routineRate의 "앞으로" (지금 routineRate BUTTON.tb-button "루틴 달성률 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 390: 전부 숨기면 "위젯 관리" (지금 BUTTON.tb-icon-button "위젯 관리", 화면 안 true)
+PASS [05-home-edit-focus] 390 전부 숨김: 가로 넘침 없음 (문서 390 / 화면 390)
+INFO [05-home-edit-focus] 1440: 처음 위젯 events,planActual,career,routine,tasksProgress,routineRate
+PASS [05-home-edit-focus] 1440: 둘째 위젯 앞으로 → 첫째
+PASS [05-home-edit-focus] 1440: 첫 자리로 옮김(단추는 aria-disabled) → planActual의 "앞으로" (지금 planActual BUTTON.tb-button "계획 대비 실제 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 1440: 끝에서 둘째 뒤로 → 마지막
+PASS [05-home-edit-focus] 1440: 마지막 자리로 옮김 → tasksProgress의 "뒤로" (지금 tasksProgress BUTTON.tb-button "할 일 진행률 뒤로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 1440: 가운데에서 앞으로 → career의 "앞으로" (지금 career BUTTON.tb-button "커리어 요약 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 1440: 가운데에서 뒤로 → career의 "뒤로" (지금 career BUTTON.tb-button "커리어 요약 뒤로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 1440: 첫 위젯 숨기기 → events의 "앞으로" (지금 events BUTTON.tb-button "오늘의 흐름 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 1440: 가운데 위젯 숨기기 → routine의 "앞으로" (지금 routine BUTTON.tb-button "오늘의 루틴 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 1440: 마지막 위젯 숨기기 → routineRate의 "앞으로" (지금 routineRate BUTTON.tb-button "루틴 달성률 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 1440: 남은 3개에서 숨기기 → routine의 "앞으로" (지금 routine BUTTON.tb-button "오늘의 루틴 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 1440: 남은 2개에서 숨기기 → routineRate의 "앞으로" (지금 routineRate BUTTON.tb-button "루틴 달성률 앞으로 이동", 화면 안 true, 링 true)
+PASS [05-home-edit-focus] 1440: 전부 숨기면 "위젯 관리" (지금 BUTTON.tb-icon-button "위젯 관리", 화면 안 true)
+PASS [05-home-edit-focus] 1440 전부 숨김: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [05-home-edit-focus] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+--- 06-day-start-4: 검사를 더한 뒤 다시 실행한 결과 ---
+PASS [06-day-start-4] SCHEDULED 390: D(2026-12-23) 오늘 화면에 D+1 01:30 블록
+PASS [06-day-start-4] SCHEDULED 390: 위젯 계획 합계 1시간 ("계획 대비 실제 오늘 계획한 시간과 끝낸 기록 계획 1시간 실제 없음 이 날짜에 실제 기록이 없어요")
+PASS [06-day-start-4] SCHEDULED 390 오늘: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [06-day-start-4] SCHEDULED 390: 오늘 화면에서 D+1로 옮기면 블록 없음
+PASS [06-day-start-4] SCHEDULED 390: D 일간에 블록
+PASS [06-day-start-4] SCHEDULED 390 일간: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [06-day-start-4] SCHEDULED 390: D+1 일간에는 없음
+PASS [06-day-start-4] SCHEDULED 1440: D(2026-12-23) 오늘 화면에 D+1 01:30 블록
+PASS [06-day-start-4] SCHEDULED 1440: 위젯 계획 합계 1시간 ("계획 대비 실제 오늘 계획한 시간과 끝낸 기록 계획 1시간 실제 없음 이 날짜에 실제 기록이 없어요")
+PASS [06-day-start-4] SCHEDULED 1440 오늘: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [06-day-start-4] SCHEDULED 1440: 오늘 화면에서 D+1로 옮기면 블록 없음
+PASS [06-day-start-4] SCHEDULED 1440: D 일간에 블록
+PASS [06-day-start-4] SCHEDULED 1440 일간: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [06-day-start-4] SCHEDULED 1440: D+1 일간에는 없음
+PASS [06-day-start-4] DONE 390: D(2026-12-23) 오늘 화면에 D+1 01:30 블록
+PASS [06-day-start-4] DONE 390: 위젯 계획 합계 1시간 ("계획 대비 실제 오늘 계획한 시간과 끝낸 기록 계획 1시간 실제 없음 이 날짜에 실제 기록이 없어요")
+PASS [06-day-start-4] DONE 390 오늘: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [06-day-start-4] DONE 390: 오늘 화면에서 D+1로 옮기면 블록 없음
+PASS [06-day-start-4] DONE 390: D 일간에 블록
+PASS [06-day-start-4] DONE 390 일간: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [06-day-start-4] DONE 390: D+1 일간에는 없음
+PASS [06-day-start-4] DONE 1440: D(2026-12-23) 오늘 화면에 D+1 01:30 블록
+PASS [06-day-start-4] DONE 1440: 위젯 계획 합계 1시간 ("계획 대비 실제 오늘 계획한 시간과 끝낸 기록 계획 1시간 실제 없음 이 날짜에 실제 기록이 없어요")
+PASS [06-day-start-4] DONE 1440 오늘: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [06-day-start-4] DONE 1440: 오늘 화면에서 D+1로 옮기면 블록 없음
+PASS [06-day-start-4] DONE 1440: D 일간에 블록
+PASS [06-day-start-4] DONE 1440 일간: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [06-day-start-4] DONE 1440: D+1 일간에는 없음
+PASS [06-day-start-4] 2027-01-01 02:00 일정 → 말일(2026-12-31) 계획 0 → 60분
+PASS [06-day-start-4] 이번 달(2026-12-01~2026-12-31) 계획 60 → 120분
+PASS [06-day-start-4] 다음 달 1일 하루의 계획은 그대로 0 → 0분
+PASS [06-day-start-4] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+--- 07-chat: 검사를 더한 뒤 다시 실행한 결과 ---
+PASS [07-chat] 760 "새 대화 시작하기": 포커스 대화 제목 (지금 H2 "상대 하늘", 링 true)
+PASS [07-chat] 760 empty 대화: 가로 넘침 없음 (문서 760 / 화면 760)
+PASS [07-chat] 1440 "새 대화 시작하기": 포커스 대화 제목 (지금 H2 "상대 하늘", 링 true)
+PASS [07-chat] 1440 empty 대화: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [07-chat] 390 머리글 "새 대화": 포커스 대화 제목 (지금 H2 "상대 하늘", 링 true)
+PASS [07-chat] 390 head 대화: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [07-chat] 759 머리글 "새 대화": 포커스 대화 제목 (지금 H2 "상대 하늘", 링 true)
+PASS [07-chat] 759 head 대화: 가로 넘침 없음 (문서 759 / 화면 759)
+PASS [07-chat] 1440 머리글 "새 대화": 포커스 연 단추(남아 있음) (지금 BUTTON.chat-primary "＋ 새 대화", 링 true)
+PASS [07-chat] 1440 head 대화: 가로 넘침 없음 (문서 1440 / 화면 1440)
+INFO [07-chat] en 320 터치: 칩 All 44x44, Unread 59x44, Personal 67x44, Group 53x44 / 1줄, 상자 288px, 간격 8px
+PASS [07-chat] en 320 터치: 칩이 상자 안, 잘림 없음, 간격 8px
+PASS [07-chat] en 320 터치: 터치 크기 44px 이상 (최소 44px)
+PASS [07-chat] en 320 터치: 가로 넘침 없음 (문서 320 / 화면 320)
+INFO [07-chat] en 390 터치: 칩 All 44x44, Unread 59x44, Personal 67x44, Group 53x44 / 1줄, 상자 358px, 간격 8px
+PASS [07-chat] en 390 터치: 칩이 상자 안, 잘림 없음, 간격 8px
+PASS [07-chat] en 390 터치: 터치 크기 44px 이상 (최소 44px)
+PASS [07-chat] en 390 터치: 가로 넘침 없음 (문서 390 / 화면 390)
+INFO [07-chat] en 760 터치: 칩 All 44x44, Unread 59x44, Personal 67x44, Group 53x44 / 2줄, 상자 254px, 간격 8px
+PASS [07-chat] en 760 터치: 칩이 상자 안, 잘림 없음, 간격 8px
+PASS [07-chat] en 760 터치: 터치 크기 44px 이상 (최소 44px)
+PASS [07-chat] en 760 터치: 가로 넘침 없음 (문서 760 / 화면 760)
+INFO [07-chat] en 880 터치: 칩 All 44x44, Unread 59x44, Personal 67x44, Group 53x44 / 2줄, 상자 254px, 간격 8px
+PASS [07-chat] en 880 터치: 칩이 상자 안, 잘림 없음, 간격 8px
+PASS [07-chat] en 880 터치: 터치 크기 44px 이상 (최소 44px)
+PASS [07-chat] en 880 터치: 가로 넘침 없음 (문서 880 / 화면 880)
+INFO [07-chat] en 1000 터치: 칩 All 44x44, Unread 59x44, Personal 67x44, Group 53x44 / 2줄, 상자 254px, 간격 8px
+PASS [07-chat] en 1000 터치: 칩이 상자 안, 잘림 없음, 간격 8px
+PASS [07-chat] en 1000 터치: 터치 크기 44px 이상 (최소 44px)
+PASS [07-chat] en 1000 터치: 가로 넘침 없음 (문서 1000 / 화면 1000)
+INFO [07-chat] en 760 마우스: 칩 All 34x30, Unread 59x30, Personal 67x30, Group 53x30 / 2줄, 상자 254px, 간격 8px
+PASS [07-chat] en 760 마우스: 칩이 상자 안, 잘림 없음, 간격 8px
+PASS [07-chat] en 760 마우스: 가로 넘침 없음 (문서 760 / 화면 760)
+INFO [07-chat] en 1000 마우스: 칩 All 34x30, Unread 59x30, Personal 67x30, Group 53x30 / 2줄, 상자 254px, 간격 8px
+PASS [07-chat] en 1000 마우스: 칩이 상자 안, 잘림 없음, 간격 8px
+PASS [07-chat] en 1000 마우스: 가로 넘침 없음 (문서 1000 / 화면 1000)
+PASS [07-chat] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+INFO [08-quick-detail] 390 touch Esc: 버릴지 확인이 뜸 → 버림
+PASS [08-quick-detail] 390 touch Esc로 닫으면 포커스가 입력란 (지금 INPUT#quick-capture-input "", 링 true)
+INFO [08-quick-detail] 390 touch ×: 버릴지 확인이 뜸 → 버림
+PASS [08-quick-detail] 390 touch ×로 닫으면 포커스가 입력란 (지금 INPUT#quick-capture-input "", 링 true)
+PASS [08-quick-detail] 390 touch: 가로 넘침 없음 (문서 390 / 화면 390)
+INFO [08-quick-detail] 390 keyboard Esc: 버릴지 확인이 뜸 → 버림
+PASS [08-quick-detail] 390 keyboard Esc로 닫으면 포커스가 입력란 (지금 INPUT#quick-capture-input "", 링 true)
+INFO [08-quick-detail] 390 keyboard ×: 버릴지 확인이 뜸 → 버림
+PASS [08-quick-detail] 390 keyboard ×로 닫으면 포커스가 입력란 (지금 INPUT#quick-capture-input "", 링 true)
+PASS [08-quick-detail] 390 keyboard: 가로 넘침 없음 (문서 390 / 화면 390)
+INFO [08-quick-detail] 1440 keyboard Esc: 버릴지 확인이 뜸 → 버림
+PASS [08-quick-detail] 1440 keyboard Esc로 닫으면 포커스가 입력란 (지금 INPUT#quick-capture-input "", 링 true)
+INFO [08-quick-detail] 1440 keyboard ×: 버릴지 확인이 뜸 → 버림
+PASS [08-quick-detail] 1440 keyboard ×로 닫으면 포커스가 입력란 (지금 INPUT#quick-capture-input "", 링 true)
+PASS [08-quick-detail] 1440 keyboard: 가로 넘침 없음 (문서 1440 / 화면 1440)
+INFO [08-quick-detail] 1440 mouse Esc: 버릴지 확인이 뜸 → 버림
+PASS [08-quick-detail] 1440 mouse Esc로 닫으면 포커스가 입력란 (지금 INPUT#quick-capture-input "", 링 true)
+INFO [08-quick-detail] 1440 mouse ×: 버릴지 확인이 뜸 → 버림
+PASS [08-quick-detail] 1440 mouse ×로 닫으면 포커스가 입력란 (지금 INPUT#quick-capture-input "", 링 true)
+PASS [08-quick-detail] 1440 mouse: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [08-quick-detail] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+PASS [09-finder] 친구 찾기 320: 입력란의 접근 가능한 이름은 "이메일"뿐
+PASS [09-finder] 친구 찾기 320: aria-describedby → "가입할 때 쓴 이메일을 정확히 입력해야 찾을 수 있어요."
+PASS [09-finder] 친구 찾기 320 처음: 도움말이 입력란·단추 아래
+PASS [09-finder] 친구 찾기 320 처음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 친구 찾기 320 처음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 친구 찾기 320 처음: 가로 넘침 없음 (문서 320 / 화면 320)
+INFO [09-finder] 친구 찾기 320: 결과 없음 문구 "그 이메일로 찾은 사람이 없어요.", aria-invalid true
+PASS [09-finder] 친구 찾기 320: 결과 없음이면 aria-invalid
+PASS [09-finder] 친구 찾기 320 결과 없음: 도움말이 입력란·단추 아래
+PASS [09-finder] 친구 찾기 320 결과 없음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 친구 찾기 320 결과 없음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 친구 찾기 320 결과 없음: 가로 넘침 없음 (문서 320 / 화면 320)
+PASS [09-finder] 커뮤니티 초대 320: 입력란의 접근 가능한 이름은 "이메일"뿐
+PASS [09-finder] 커뮤니티 초대 320: aria-describedby → "가입할 때 쓴 이메일을 정확히 입력해야 찾을 수 있어요."
+PASS [09-finder] 커뮤니티 초대 320 처음: 도움말이 입력란·단추 아래
+PASS [09-finder] 커뮤니티 초대 320 처음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 커뮤니티 초대 320 처음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 커뮤니티 초대 320 처음: 가로 넘침 없음 (문서 320 / 화면 320)
+INFO [09-finder] 커뮤니티 초대 320: 결과 없음 문구 "그 이메일로 찾은 사람이 없어요.", aria-invalid true
+PASS [09-finder] 커뮤니티 초대 320: 결과 없음이면 aria-invalid
+PASS [09-finder] 커뮤니티 초대 320 결과 없음: 도움말이 입력란·단추 아래
+PASS [09-finder] 커뮤니티 초대 320 결과 없음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 커뮤니티 초대 320 결과 없음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 커뮤니티 초대 320 결과 없음: 가로 넘침 없음 (문서 320 / 화면 320)
+PASS [09-finder] 그룹 초대 320: 입력란의 접근 가능한 이름은 "이메일"뿐
+PASS [09-finder] 그룹 초대 320: aria-describedby → "가입할 때 쓴 이메일을 정확히 입력해야 찾을 수 있어요."
+PASS [09-finder] 그룹 초대 320 처음: 도움말이 입력란·단추 아래
+PASS [09-finder] 그룹 초대 320 처음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 그룹 초대 320 처음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 그룹 초대 320 처음: 가로 넘침 없음 (문서 320 / 화면 320)
+INFO [09-finder] 그룹 초대 320: 결과 없음 문구 "그 이메일로 찾은 사람이 없어요.", aria-invalid true
+PASS [09-finder] 그룹 초대 320: 결과 없음이면 aria-invalid
+PASS [09-finder] 그룹 초대 320 결과 없음: 도움말이 입력란·단추 아래
+PASS [09-finder] 그룹 초대 320 결과 없음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 그룹 초대 320 결과 없음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 그룹 초대 320 결과 없음: 가로 넘침 없음 (문서 320 / 화면 320)
+PASS [09-finder] 친구 찾기 390: 입력란의 접근 가능한 이름은 "이메일"뿐
+PASS [09-finder] 친구 찾기 390: aria-describedby → "가입할 때 쓴 이메일을 정확히 입력해야 찾을 수 있어요."
+PASS [09-finder] 친구 찾기 390 처음: 도움말이 입력란·단추 아래
+PASS [09-finder] 친구 찾기 390 처음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 친구 찾기 390 처음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 친구 찾기 390 처음: 가로 넘침 없음 (문서 390 / 화면 390)
+INFO [09-finder] 친구 찾기 390: 결과 없음 문구 "그 이메일로 찾은 사람이 없어요.", aria-invalid true
+PASS [09-finder] 친구 찾기 390: 결과 없음이면 aria-invalid
+PASS [09-finder] 친구 찾기 390 결과 없음: 도움말이 입력란·단추 아래
+PASS [09-finder] 친구 찾기 390 결과 없음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 친구 찾기 390 결과 없음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 친구 찾기 390 결과 없음: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [09-finder] 커뮤니티 초대 390: 입력란의 접근 가능한 이름은 "이메일"뿐
+PASS [09-finder] 커뮤니티 초대 390: aria-describedby → "가입할 때 쓴 이메일을 정확히 입력해야 찾을 수 있어요."
+PASS [09-finder] 커뮤니티 초대 390 처음: 도움말이 입력란·단추 아래
+PASS [09-finder] 커뮤니티 초대 390 처음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 커뮤니티 초대 390 처음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 커뮤니티 초대 390 처음: 가로 넘침 없음 (문서 390 / 화면 390)
+INFO [09-finder] 커뮤니티 초대 390: 결과 없음 문구 "그 이메일로 찾은 사람이 없어요.", aria-invalid true
+PASS [09-finder] 커뮤니티 초대 390: 결과 없음이면 aria-invalid
+PASS [09-finder] 커뮤니티 초대 390 결과 없음: 도움말이 입력란·단추 아래
+PASS [09-finder] 커뮤니티 초대 390 결과 없음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 커뮤니티 초대 390 결과 없음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 커뮤니티 초대 390 결과 없음: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [09-finder] 그룹 초대 390: 입력란의 접근 가능한 이름은 "이메일"뿐
+PASS [09-finder] 그룹 초대 390: aria-describedby → "가입할 때 쓴 이메일을 정확히 입력해야 찾을 수 있어요."
+PASS [09-finder] 그룹 초대 390 처음: 도움말이 입력란·단추 아래
+PASS [09-finder] 그룹 초대 390 처음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 그룹 초대 390 처음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 그룹 초대 390 처음: 가로 넘침 없음 (문서 390 / 화면 390)
+INFO [09-finder] 그룹 초대 390: 결과 없음 문구 "그 이메일로 찾은 사람이 없어요.", aria-invalid true
+PASS [09-finder] 그룹 초대 390: 결과 없음이면 aria-invalid
+PASS [09-finder] 그룹 초대 390 결과 없음: 도움말이 입력란·단추 아래
+PASS [09-finder] 그룹 초대 390 결과 없음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 그룹 초대 390 결과 없음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 그룹 초대 390 결과 없음: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [09-finder] 친구 찾기 1440: 입력란의 접근 가능한 이름은 "이메일"뿐
+PASS [09-finder] 친구 찾기 1440: aria-describedby → "가입할 때 쓴 이메일을 정확히 입력해야 찾을 수 있어요."
+PASS [09-finder] 친구 찾기 1440 처음: 도움말이 입력란·단추 아래
+PASS [09-finder] 친구 찾기 1440 처음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 친구 찾기 1440 처음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 친구 찾기 1440 처음: 가로 넘침 없음 (문서 1440 / 화면 1440)
+INFO [09-finder] 친구 찾기 1440: 결과 없음 문구 "그 이메일로 찾은 사람이 없어요.", aria-invalid true
+PASS [09-finder] 친구 찾기 1440: 결과 없음이면 aria-invalid
+PASS [09-finder] 친구 찾기 1440 결과 없음: 도움말이 입력란·단추 아래
+PASS [09-finder] 친구 찾기 1440 결과 없음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 친구 찾기 1440 결과 없음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 친구 찾기 1440 결과 없음: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [09-finder] 커뮤니티 초대 1440: 입력란의 접근 가능한 이름은 "이메일"뿐
+PASS [09-finder] 커뮤니티 초대 1440: aria-describedby → "가입할 때 쓴 이메일을 정확히 입력해야 찾을 수 있어요."
+PASS [09-finder] 커뮤니티 초대 1440 처음: 도움말이 입력란·단추 아래
+PASS [09-finder] 커뮤니티 초대 1440 처음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 커뮤니티 초대 1440 처음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 커뮤니티 초대 1440 처음: 가로 넘침 없음 (문서 1440 / 화면 1440)
+INFO [09-finder] 커뮤니티 초대 1440: 결과 없음 문구 "그 이메일로 찾은 사람이 없어요.", aria-invalid true
+PASS [09-finder] 커뮤니티 초대 1440: 결과 없음이면 aria-invalid
+PASS [09-finder] 커뮤니티 초대 1440 결과 없음: 도움말이 입력란·단추 아래
+PASS [09-finder] 커뮤니티 초대 1440 결과 없음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 커뮤니티 초대 1440 결과 없음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 커뮤니티 초대 1440 결과 없음: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [09-finder] 그룹 초대 1440: 입력란의 접근 가능한 이름은 "이메일"뿐
+PASS [09-finder] 그룹 초대 1440: aria-describedby → "가입할 때 쓴 이메일을 정확히 입력해야 찾을 수 있어요."
+PASS [09-finder] 그룹 초대 1440 처음: 도움말이 입력란·단추 아래
+PASS [09-finder] 그룹 초대 1440 처음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 그룹 초대 1440 처음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 그룹 초대 1440 처음: 가로 넘침 없음 (문서 1440 / 화면 1440)
+INFO [09-finder] 그룹 초대 1440: 결과 없음 문구 "그 이메일로 찾은 사람이 없어요.", aria-invalid true
+PASS [09-finder] 그룹 초대 1440: 결과 없음이면 aria-invalid
+PASS [09-finder] 그룹 초대 1440 결과 없음: 도움말이 입력란·단추 아래
+PASS [09-finder] 그룹 초대 1440 결과 없음: 단추 같은 줄, 아래선 차이 0px(입력 44 / 단추 44)
+PASS [09-finder] 그룹 초대 1440 결과 없음: 창 안에 들어오고 안쪽 가로 넘침 없음
+PASS [09-finder] 그룹 초대 1440 결과 없음: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [09-finder] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+INFO [10-calendar] 390: 오늘 칸 event(radius 9999px) dday(radius 1px, 회전) task(radius 0px) post(radius 9999px, 고리); 범례·목록 event:9999px dday:1px task:0px post:9999px
+PASS [10-calendar] 390: 오늘 칸 표식 4개가 보임
+PASS [10-calendar] 390: 범례·그날 목록의 할 일 표식은 각짐
+PASS [10-calendar] 390: 점 네 종류(원·마름모·사각·고리)가 구분됨
+PASS [10-calendar] 390: 가로 넘침 없음 (문서 390 / 화면 390)
+INFO [10-calendar] 760: 오늘 칸 event(radius 9999px) dday(radius 1px, 회전) task(radius 0px) post(radius 9999px, 고리); 범례·목록 event:9999px dday:1px task:0px post:9999px
+PASS [10-calendar] 760: 오늘 칸 표식 4개가 보임
+PASS [10-calendar] 760: 범례·그날 목록의 할 일 표식은 각짐
+PASS [10-calendar] 760: 점 네 종류(원·마름모·사각·고리)가 구분됨
+PASS [10-calendar] 760: 가로 넘침 없음 (문서 760 / 화면 760)
+INFO [10-calendar] 1440: 오늘 칸 event(radius 9999px) dday(radius 1px, 회전); 범례·목록 event:9999px dday:1px task:0px post:9999px
+PASS [10-calendar] 1440: 오늘 칸 표식 2개가 보임
+PASS [10-calendar] 1440: 범례·그날 목록의 할 일 표식은 각짐
+PASS [10-calendar] 1440: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [10-calendar] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+--- 11-donut: 고치기 전 (휴식=hairline, 분모 528) ---
+PASS [11-donut] light 390: 범례 4색 = 조각 색 (rgb(74, 98, 116) | rgb(24, 25, 26) | rgb(138, 106, 60) | rgb(228, 228, 225))
+PASS [11-donut] light 390: 조각 사이 틈 4개 = 카드 바탕 rgb(255, 255, 255)
+PASS [11-donut] light 390: 네 조각 색이 서로 다름 (rgb(74, 98, 116) | rgb(24, 25, 26) | rgb(138, 106, 60) | rgb(228, 228, 225))
+INFO [11-donut] light 390: 바탕 대비 업무 6.38 공부 17.61 건강 4.99 휴식 1.27; 업무:공부 2.76, 공부:건강 3.53
+PASS [11-donut] dark 390: 범례 4색 = 조각 색 (rgb(143, 167, 186) | rgb(242, 242, 239) | rgb(201, 166, 115) | rgb(42, 44, 42))
+PASS [11-donut] dark 390: 조각 사이 틈 4개 = 카드 바탕 rgb(26, 27, 26)
+PASS [11-donut] dark 390: 네 조각 색이 서로 다름 (rgb(143, 167, 186) | rgb(242, 242, 239) | rgb(201, 166, 115) | rgb(42, 44, 42))
+INFO [11-donut] dark 390: 바탕 대비 업무 6.91 공부 15.40 건강 7.56 휴식 1.23; 업무:공부 2.23, 공부:건강 2.04
+PASS [11-donut] contrast 390: 범례 4색 = 조각 색 (rgb(74, 98, 116) | rgb(0, 0, 0) | rgb(138, 106, 60) | rgb(0, 0, 0))
+PASS [11-donut] contrast 390: 조각 사이 틈 4개 = 카드 바탕 rgb(255, 255, 255)
+FAIL [11-donut] contrast 390: 네 조각 색이 서로 다름 (rgb(74, 98, 116) | rgb(0, 0, 0) | rgb(138, 106, 60) | rgb(0, 0, 0))
+INFO [11-donut] contrast 390: 바탕 대비 업무 6.38 공부 21.00 건강 4.99 휴식 21.00; 업무:공부 3.29, 공부:건강 4.21
+PASS [11-donut] pastel 390: 범례 4색 = 조각 색 (rgb(74, 98, 116) | rgb(27, 23, 41) | rgb(138, 106, 60) | rgb(221, 214, 239))
+PASS [11-donut] pastel 390: 조각 사이 틈 4개 = 카드 바탕 rgb(253, 252, 255)
+PASS [11-donut] pastel 390: 네 조각 색이 서로 다름 (rgb(74, 98, 116) | rgb(27, 23, 41) | rgb(138, 106, 60) | rgb(221, 214, 239))
+INFO [11-donut] pastel 390: 바탕 대비 업무 6.24 공부 17.10 건강 4.88 휴식 1.38; 업무:공부 2.74, 공부:건강 3.50
+FAIL [11-donut] 390: 범례 비율 합 113% (48% + 25% + 20% + 20%)
+PASS [11-donut] 390: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [11-donut] light 1440: 범례 4색 = 조각 색 (rgb(74, 98, 116) | rgb(24, 25, 26) | rgb(138, 106, 60) | rgb(228, 228, 225))
+PASS [11-donut] light 1440: 조각 사이 틈 4개 = 카드 바탕 rgb(255, 255, 255)
+PASS [11-donut] light 1440: 네 조각 색이 서로 다름 (rgb(74, 98, 116) | rgb(24, 25, 26) | rgb(138, 106, 60) | rgb(228, 228, 225))
+INFO [11-donut] light 1440: 바탕 대비 업무 6.38 공부 17.61 건강 4.99 휴식 1.27; 업무:공부 2.76, 공부:건강 3.53
+PASS [11-donut] dark 1440: 범례 4색 = 조각 색 (rgb(143, 167, 186) | rgb(242, 242, 239) | rgb(201, 166, 115) | rgb(42, 44, 42))
+PASS [11-donut] dark 1440: 조각 사이 틈 4개 = 카드 바탕 rgb(26, 27, 26)
+PASS [11-donut] dark 1440: 네 조각 색이 서로 다름 (rgb(143, 167, 186) | rgb(242, 242, 239) | rgb(201, 166, 115) | rgb(42, 44, 42))
+INFO [11-donut] dark 1440: 바탕 대비 업무 6.91 공부 15.40 건강 7.56 휴식 1.23; 업무:공부 2.23, 공부:건강 2.04
+PASS [11-donut] contrast 1440: 범례 4색 = 조각 색 (rgb(74, 98, 116) | rgb(0, 0, 0) | rgb(138, 106, 60) | rgb(0, 0, 0))
+PASS [11-donut] contrast 1440: 조각 사이 틈 4개 = 카드 바탕 rgb(255, 255, 255)
+FAIL [11-donut] contrast 1440: 네 조각 색이 서로 다름 (rgb(74, 98, 116) | rgb(0, 0, 0) | rgb(138, 106, 60) | rgb(0, 0, 0))
+INFO [11-donut] contrast 1440: 바탕 대비 업무 6.38 공부 21.00 건강 4.99 휴식 21.00; 업무:공부 3.29, 공부:건강 4.21
+PASS [11-donut] pastel 1440: 범례 4색 = 조각 색 (rgb(74, 98, 116) | rgb(27, 23, 41) | rgb(138, 106, 60) | rgb(221, 214, 239))
+PASS [11-donut] pastel 1440: 조각 사이 틈 4개 = 카드 바탕 rgb(253, 252, 255)
+PASS [11-donut] pastel 1440: 네 조각 색이 서로 다름 (rgb(74, 98, 116) | rgb(27, 23, 41) | rgb(138, 106, 60) | rgb(221, 214, 239))
+INFO [11-donut] pastel 1440: 바탕 대비 업무 6.24 공부 17.10 건강 4.88 휴식 1.38; 업무:공부 2.74, 공부:건강 3.50
+FAIL [11-donut] 1440: 범례 비율 합 113% (48% + 25% + 20% + 20%)
+PASS [11-donut] 1440: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [11-donut] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+INFO [12-monthly-tags] en 320: Daily 글자 31.3/칸 67, Weekly 글자 46.4/칸 67, Monthly 글자 53.1/칸 67, Yearly 글자 39.3/칸 67
+PASS [12-monthly-tags] en 320: 네 보기 이름이 잘리지 않고 화면 안
+PASS [12-monthly-tags] en 320 월간: 가로 넘침 없음 (문서 320 / 화면 320)
+INFO [12-monthly-tags] en 390: Daily 글자 31.3/칸 84.5, Weekly 글자 46.4/칸 84.5, Monthly 글자 53.1/칸 84.5, Yearly 글자 39.3/칸 84.5
+PASS [12-monthly-tags] en 390: 네 보기 이름이 잘리지 않고 화면 안
+PASS [12-monthly-tags] en 390 월간: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [12-monthly-tags] 320: 태그 칩 10개, 가로 간격 8 세로 간격 8
+PASS [12-monthly-tags] 320 내 글: 가로 넘침 없음 (문서 320 / 화면 320)
+PASS [12-monthly-tags] 390: 태그 칩 10개, 가로 간격 8 세로 간격 8
+PASS [12-monthly-tags] 390 내 글: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [12-monthly-tags] 1440: 태그 칩 10개, 가로 간격 8 세로 간격 (한 줄)
+PASS [12-monthly-tags] 1440 내 글: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [12-monthly-tags] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+PASS [12b-community-switch] 390 A 커뮤니티 지연: A 응답이 B 응답보다 뒤에 도착
+PASS [12b-community-switch] 390 A 커뮤니티 지연: B의 제목·회원만 보임
+PASS [12b-community-switch] 390 A 커뮤니티 지연: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [12b-community-switch] 390 A 회원 목록 지연: A 응답이 B 응답보다 뒤에 도착
+PASS [12b-community-switch] 390 A 회원 목록 지연: B의 제목·회원만 보임
+PASS [12b-community-switch] 390 A 회원 목록 지연: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [12b-community-switch] 1440 A 커뮤니티 지연: A 응답이 B 응답보다 뒤에 도착
+PASS [12b-community-switch] 1440 A 커뮤니티 지연: B의 제목·회원만 보임
+PASS [12b-community-switch] 1440 A 커뮤니티 지연: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [12b-community-switch] 1440 A 회원 목록 지연: A 응답이 B 응답보다 뒤에 도착
+PASS [12b-community-switch] 1440 A 회원 목록 지연: B의 제목·회원만 보임
+PASS [12b-community-switch] 1440 A 회원 목록 지연: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [12b-community-switch] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+PASS [13-admin-audit-stub] 쪽 수 한도 초과 390(응답 대체): 안내 기록이 많아 최근 50건만 불러왔어요.
+PASS [13-admin-audit-stub] 쪽 수 한도 초과 390: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [13-admin-audit-stub] 쪽 수 한도 초과 1440(응답 대체): 안내 기록이 많아 최근 50건만 불러왔어요.
+PASS [13-admin-audit-stub] 쪽 수 한도 초과 1440: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [13-admin-audit-stub] 읽는 중 겹쳐 1건 모자람 390(응답 대체): 안내 없음
+PASS [13-admin-audit-stub] 읽는 중 겹쳐 1건 모자람 390: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [13-admin-audit-stub] 읽는 중 겹쳐 1건 모자람 1440(응답 대체): 안내 없음
+PASS [13-admin-audit-stub] 읽는 중 겹쳐 1건 모자람 1440: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [13-admin-audit-stub] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+
+348 PASS, 4 FAIL (FAIL은 모두 11번, 고치기 전)
+
+--- 11-donut: 고친 뒤 (휴식=muted, 분모=항목 합) ---
+PASS [11-donut] light 390: 범례 4색 = 조각 색 (rgb(74, 98, 116) | rgb(24, 25, 26) | rgb(138, 106, 60) | rgb(94, 96, 92))
+PASS [11-donut] light 390: 조각 사이 틈 4개 = 카드 바탕 rgb(255, 255, 255)
+PASS [11-donut] light 390: 네 범례 색이 서로 다름 (rgb(74, 98, 116) | rgb(24, 25, 26) | rgb(138, 106, 60) | rgb(94, 96, 92))
+INFO [11-donut] light 390: 바탕 대비 업무 6.38 공부 17.61 건강 4.99 휴식 6.36; 업무:공부 2.76, 공부:건강 3.53, 공부:휴식 2.77, 업무:휴식 1.00, 건강:휴식 1.27
+PASS [11-donut] dark 390: 범례 4색 = 조각 색 (rgb(143, 167, 186) | rgb(242, 242, 239) | rgb(201, 166, 115) | rgb(163, 165, 159))
+PASS [11-donut] dark 390: 조각 사이 틈 4개 = 카드 바탕 rgb(26, 27, 26)
+PASS [11-donut] dark 390: 네 범례 색이 서로 다름 (rgb(143, 167, 186) | rgb(242, 242, 239) | rgb(201, 166, 115) | rgb(163, 165, 159))
+INFO [11-donut] dark 390: 바탕 대비 업무 6.91 공부 15.40 건강 7.56 휴식 6.94; 업무:공부 2.23, 공부:건강 2.04, 공부:휴식 2.22, 업무:휴식 1.00, 건강:휴식 1.09
+PASS [11-donut] contrast 390: 범례 4색 = 조각 색 (rgb(74, 98, 116) | rgb(0, 0, 0) | rgb(138, 106, 60) | rgb(58, 58, 58))
+PASS [11-donut] contrast 390: 조각 사이 틈 4개 = 카드 바탕 rgb(255, 255, 255)
+PASS [11-donut] contrast 390: 네 범례 색이 서로 다름 (rgb(74, 98, 116) | rgb(0, 0, 0) | rgb(138, 106, 60) | rgb(58, 58, 58))
+INFO [11-donut] contrast 390: 바탕 대비 업무 6.38 공부 21.00 건강 4.99 휴식 11.37; 업무:공부 3.29, 공부:건강 4.21, 공부:휴식 1.85, 업무:휴식 1.78, 건강:휴식 2.28
+PASS [11-donut] pastel 390: 범례 4색 = 조각 색 (rgb(74, 98, 116) | rgb(27, 23, 41) | rgb(138, 106, 60) | rgb(88, 82, 112))
+PASS [11-donut] pastel 390: 조각 사이 틈 4개 = 카드 바탕 rgb(253, 252, 255)
+PASS [11-donut] pastel 390: 네 범례 색이 서로 다름 (rgb(74, 98, 116) | rgb(27, 23, 41) | rgb(138, 106, 60) | rgb(88, 82, 112))
+INFO [11-donut] pastel 390: 바탕 대비 업무 6.24 공부 17.10 건강 4.88 휴식 7.19; 업무:공부 2.74, 공부:건강 3.50, 공부:휴식 2.38, 업무:휴식 1.15, 건강:휴식 1.47
+PASS [11-donut] 390: 범례 비율 합 100% (42% + 22% + 18% + 18%)
+PASS [11-donut] 390: 가로 넘침 없음 (문서 390 / 화면 390)
+PASS [11-donut] light 1440: 범례 4색 = 조각 색 (rgb(74, 98, 116) | rgb(24, 25, 26) | rgb(138, 106, 60) | rgb(94, 96, 92))
+PASS [11-donut] light 1440: 조각 사이 틈 4개 = 카드 바탕 rgb(255, 255, 255)
+PASS [11-donut] light 1440: 네 범례 색이 서로 다름 (rgb(74, 98, 116) | rgb(24, 25, 26) | rgb(138, 106, 60) | rgb(94, 96, 92))
+INFO [11-donut] light 1440: 바탕 대비 업무 6.38 공부 17.61 건강 4.99 휴식 6.36; 업무:공부 2.76, 공부:건강 3.53, 공부:휴식 2.77, 업무:휴식 1.00, 건강:휴식 1.27
+PASS [11-donut] dark 1440: 범례 4색 = 조각 색 (rgb(143, 167, 186) | rgb(242, 242, 239) | rgb(201, 166, 115) | rgb(163, 165, 159))
+PASS [11-donut] dark 1440: 조각 사이 틈 4개 = 카드 바탕 rgb(26, 27, 26)
+PASS [11-donut] dark 1440: 네 범례 색이 서로 다름 (rgb(143, 167, 186) | rgb(242, 242, 239) | rgb(201, 166, 115) | rgb(163, 165, 159))
+INFO [11-donut] dark 1440: 바탕 대비 업무 6.91 공부 15.40 건강 7.56 휴식 6.94; 업무:공부 2.23, 공부:건강 2.04, 공부:휴식 2.22, 업무:휴식 1.00, 건강:휴식 1.09
+PASS [11-donut] contrast 1440: 범례 4색 = 조각 색 (rgb(74, 98, 116) | rgb(0, 0, 0) | rgb(138, 106, 60) | rgb(58, 58, 58))
+PASS [11-donut] contrast 1440: 조각 사이 틈 4개 = 카드 바탕 rgb(255, 255, 255)
+PASS [11-donut] contrast 1440: 네 범례 색이 서로 다름 (rgb(74, 98, 116) | rgb(0, 0, 0) | rgb(138, 106, 60) | rgb(58, 58, 58))
+INFO [11-donut] contrast 1440: 바탕 대비 업무 6.38 공부 21.00 건강 4.99 휴식 11.37; 업무:공부 3.29, 공부:건강 4.21, 공부:휴식 1.85, 업무:휴식 1.78, 건강:휴식 2.28
+PASS [11-donut] pastel 1440: 범례 4색 = 조각 색 (rgb(74, 98, 116) | rgb(27, 23, 41) | rgb(138, 106, 60) | rgb(88, 82, 112))
+PASS [11-donut] pastel 1440: 조각 사이 틈 4개 = 카드 바탕 rgb(253, 252, 255)
+PASS [11-donut] pastel 1440: 네 범례 색이 서로 다름 (rgb(74, 98, 116) | rgb(27, 23, 41) | rgb(138, 106, 60) | rgb(88, 82, 112))
+INFO [11-donut] pastel 1440: 바탕 대비 업무 6.24 공부 17.10 건강 4.88 휴식 7.19; 업무:공부 2.74, 공부:건강 3.50, 공부:휴식 2.38, 업무:휴식 1.15, 건강:휴식 1.47
+PASS [11-donut] 1440: 범례 비율 합 100% (42% + 22% + 18% + 18%)
+PASS [11-donut] 1440: 가로 넘침 없음 (문서 1440 / 화면 1440)
+PASS [11-donut] 콘솔 오류·경고 없음(의도한 응답 실패 제외)
+
+29 PASS, 0 FAIL (11번만 다시 실행)
