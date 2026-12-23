@@ -51,6 +51,32 @@ class ExecutionRateTest {
         assertEquals(42, totals.get("rate"));
     }
 
+    private static PlannerItem block(long id, int day, int from, int to, PlannerItem.ItemStatus status) {
+        return new PlannerItem(id, PlannerItem.ItemType.EVENT, "블록", "개인", LocalDate.of(2026, 11, day), LocalTime.of(from, 0), LocalTime.of(to, 0), status, false, "", 1L);
+    }
+    private void schedule(String owner, String startDate, String startTime, String endDate, String endTime) {
+        store.create(owner, FeatureType.SCHEDULE, Map.of("title", "일정", "startDate", startDate, "endDate", endDate, "startTime", startTime, "endTime", endTime));
+    }
+
+    /**
+     * 하루는 [당일 하루 시작 시각, 다음 날 시작 시각)이다(IMP-052 (3)). 시작 4시면 다음 날 02~04시의 일정·계획 블록은 오늘 것이고, 조회 끝 날짜에 따라 달라지지 않는다.
+     * 11/25: 전날 밤부터 이어진 일정의 04~05시, 끝낸(DONE) 블록 09~10시, 다음 날 일정 02~03시와 블록 03~04시 = 240분. 25일 01시 일정은 24일 것이다.
+     */
+    @Test void dawnOfTheNextDayBelongsToTheLastDayWhenTheDayStartsLater() {
+        String me = UUID.randomUUID().toString();
+        store.create(me, FeatureType.SETTING, "profile", Map.of("value", Map.of("dayStartHour", 4)));
+        schedule(me, "2026-11-24", "22:00", "2026-11-25", "05:00");
+        schedule(me, "2026-11-25", "01:00", "2026-11-25", "02:00");
+        schedule(me, "2026-11-26", "02:00", "2026-11-26", "03:00");
+        var planner = mock(PlannerService.class);
+        when(planner.find(eq(me), isNull(), isNull(), isNull(), isNull())).thenReturn(List.of(
+                block(1L, 25, 9, 10, PlannerItem.ItemStatus.DONE), block(2L, 26, 3, 4, PlannerItem.ItemStatus.SCHEDULED)));
+        var rates = new ExecutionRate(schedules, planner, store, days);
+        assertEquals(240L, day(rates.range(me, "2026-11-25", "2026-11-25"), 0).get("plannedMinutes"));
+        assertEquals(240L, day(rates.range(me, "2026-11-25", "2026-11-26"), 0).get("plannedMinutes"));
+        rates.range(me, "2026-11-25", "2027-11-25"); // 가장 긴 조회(366일)도 거절되지 않는다
+    }
+
     @Test void rejectsBadRanges() {
         var rates = new ExecutionRate(schedules, mock(PlannerService.class), store, days);
         assertEquals(ErrorCode.VALIDATION_FAILED, assertThrows(ApiException.class, () -> rates.range("u", "2026-11-26", "2026-11-25")).errorCode());
