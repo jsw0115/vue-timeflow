@@ -35,6 +35,10 @@ public enum FeatureType {
     PORTFOLIO_LINK("itemIds", "itemIds"),
     // 포트폴리오 묶음(PR-26): 목적별로 고른 내 항목의 순서 있는 목록. purpose는 본인만 보는 메모다
     PORTFOLIO_BUNDLE("title purpose itemIds", "title itemIds"),
+    // 팀 결과물(PR-26 ③): owner_id가 그룹 ID이고 그룹의 ACTIVE 멤버가 함께 쓴다
+    TEAM_RESULT("title kind body stack problem process outcome links", "title kind"),
+    // 팀 결과물의 공개 승인: owner_id는 SYSTEM, record_id가 팀 결과물 ID. 있으면 승인이고 원본·그룹을 지워도 남긴다
+    TEAM_RESULT_APPROVAL("groupId approvedBy approvedAt", "groupId approvedBy approvedAt"),
     // 커리어 활동 원장(docs/design 04 FD-85 후보). 기존 경력(CAREER)을 experienceId로 참조하고 원천 기록을 복제하지 않는다
     CAREER_ACTIVITY("title body activityType date endDate experienceId role skillTags achievements links visibility tags", "title activityType date"),
     // 취업·이직 지원 관리(docs/design 04 FD-88 후보). 공고 자동 수집·자동 지원은 하지 않는다

@@ -57,7 +57,9 @@ public class PortfolioLinkController {
         }
         var data = FeatureInput.validate(FeatureType.PORTFOLIO_LINK, input);
         String user = CurrentUser.id();
-        for (Object id : (List<?>)data.get("itemIds")) store.get(user, FeatureType.PORTFOLIO, id.toString());
+        var picked = ((List<?>)data.get("itemIds")).stream().map(id -> store.get(user, FeatureType.PORTFOLIO, id.toString())).toList();
+        var unapproved = picked.stream().filter(item -> !publishable(item)).map(item -> Objects.toString(item.get("title"), "")).distinct().toList();
+        if (!unapproved.isEmpty()) throw new ApiException(ErrorCode.CONFLICT, "공개 승인이 안 된 팀 결과물 항목은 링크에 실을 수 없어요: " + String.join(", ", unapproved));
         if (active(user).size() >= MAX_ACTIVE_LINKS) throw new ApiException(ErrorCode.CONFLICT, "열어 둔 공개 링크는 " + MAX_ACTIVE_LINKS + "개까지예요. 쓰지 않는 링크를 먼저 닫아 주세요.");
         byte[] random = new byte[32]; new SecureRandom().nextBytes(random); String token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
         String hash = TokenHashSupporter.sha256Hex(token);
@@ -156,12 +158,15 @@ public class PortfolioLinkController {
         return row;
     }
 
-    /** 링크의 itemIds 중 소유자에게 아직 있는 항목(지운 항목의 낡은 ID는 건너뛴다). 링크에 적힌 순서다. */
+    /** 링크의 itemIds 중 소유자에게 아직 있고 공개할 수 있는 항목(지운 항목의 낡은 ID는 건너뛴다). 링크에 적힌 순서다. */
     private List<Map<String,Object>> liveItems(Map<String,Object> row) {
         List<Map<String,Object>> items = new ArrayList<>();
-        for (Object id : (List<?>)row.get("itemIds")) store.optional(row.get("userId").toString(), FeatureType.PORTFOLIO, id.toString()).ifPresent(items::add);
+        for (Object id : (List<?>)row.get("itemIds")) store.optional(row.get("userId").toString(), FeatureType.PORTFOLIO, id.toString()).filter(this::publishable).ifPresent(items::add);
         return items;
     }
+
+    /** 팀 결과물에서 가져온 항목은 방장의 승인 기록이 있을 때만 공개한다(PR-26 ③). 링크 만들기와 읽기가 같이 쓴다. */
+    private boolean publishable(Map<String,Object> item) { return !(item.get("teamResultId") instanceof String id) || TeamResultApprovals.approved(store, id); }
 
     private Map<String,Object> content(Map<String,Object> row) {
         var live = liveItems(row);
