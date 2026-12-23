@@ -1,7 +1,7 @@
 <!-- 그룹 상세의 팀 결과물(PR-26 ③): 목록, 추가·수정, 공개 승인·취소, 삭제, 내 포트폴리오로 가져오기. -->
 <script setup>
 import { tr } from '../../store/locale'
-import { computed, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import { useRouter } from 'vue-router'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
@@ -146,7 +146,10 @@ async function save() {
     else if (latest.approved && props.role !== 'owner') formError.value = '그 사이 공개 승인이 돼서 방장만 고칠 수 있어요.'
   }
   busy.value = ''
-  if (!editor.value) await restoreEditorFocus()
+  if (!editor.value) return restoreEditorFocus()
+  // 긴 창의 맨 아래 안내는 좁은 화면에서 안 보인다. 꺼진 저장 버튼만 남지 않게 데려온다
+  await nextTick()
+  globalThis.document?.getElementById(errorId)?.scrollIntoView({ block: 'nearest' })
 }
 
 const openPortfolio = () => router.push({ path: '/work/career', query: { tab: 'portfolio' } })
