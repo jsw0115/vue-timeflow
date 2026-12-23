@@ -56,6 +56,7 @@ public class FeatureTestConfig {
         var users = mock(UserRepository.class);
         // 계정을 바꾸는 코드는 잠가서 읽는다. 시험이 findById에 정한 계정을 그대로 돌려준다
         org.mockito.Mockito.when(users.findByIdForUpdate(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> users.findById(call.getArgument(0)));
+        org.mockito.Mockito.when(users.findStoredId(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> users.findById(call.<String>getArgument(0)).map(kr.timebar.diary.auth.UserEntity::getId));
         return users;
     }
     @Bean RefreshTokenRepository tokens() { return mock(RefreshTokenRepository.class); }

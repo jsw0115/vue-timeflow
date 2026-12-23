@@ -14,4 +14,8 @@ public interface UserRepository extends JpaRepository<UserEntity, String>, UserR
     /** 계정을 읽어 두지 않고 id만 얻는다. 이어서 findByIdForUpdate로 잠근다. 없는 이메일은 아무것도 잠그지 않는다. */
     @Query("select u.id from UserEntity u where u.email = :email")
     Optional<String> findIdByEmail(@Param("email") String email);
+
+    /** DB에 저장된 모양의 ID. MySQL은 대소문자·끝 공백이 달라도 같은 행을 주는데, ID로 읽은 엔티티는 요청한 ID를 그대로 갖는다. */
+    @Query("select u.id from UserEntity u where u.id = :id")
+    Optional<String> findStoredId(@Param("id") String id);
 }
