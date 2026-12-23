@@ -66,6 +66,15 @@ test('DEC-42 루틴 목록 완료 체크: 라벨이 줄 높이를 채워 옆 줄
   assert.match(narrow, /:root\[data-density='compact'\] \.routine-grid > label \{ padding-block: 9px 13px; margin-block: -9px -13px; \}/)
 })
 
+test('DEC-143 루틴 완료 label: 쌓이는 폭에서 --hit-min 이상이고, 600px 이하의 여러 줄 행에서는 아래 줄 단추가 label을 덮지 않는다', () => {
+  const interaction = read('interaction.css')
+  assert.match(blocks('@media(max-width:1000px)', interaction).match(/\.routine-grid > label \{([^}]*)\}/)[1], /min-height: var\(--hit-min\)/)
+  // 600px 이하는 components.css가 행을 flex-wrap으로 바꿔 줄 간격(--space-sm)이 아래 음수 여백보다 작다
+  assert.match(read('design-system/components.css'), /@media \(max-width: 600px\) \{[\s\S]*?\.list \.row \{ display: flex; flex-wrap: wrap;/)
+  assert.match(blocks('@media(max-width:600px)', interaction), /\.routine-grid > label, :root\[data-density='compact'\] \.routine-grid > label \{ margin-bottom: 0; \}/)
+  assert.ok(interaction.indexOf('@media(max-width:1000px)') < interaction.indexOf('@media(max-width:600px)'), '같은 우선순위라 뒤에 있어야 이긴다')
+})
+
 // IMP-031: 포트폴리오 편집 창·묶음·링크 패널의 누르는 대상. 소스 문자열로 검사하며 실제 높이는 브라우저에서 잰다.
 const sfc = (file) => read(file)
 const rule = (source, selector) => source.match(new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\{([^}]*)\\}'))?.[1] ?? ''

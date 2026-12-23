@@ -73,12 +73,14 @@ const visibleEvents = computed(() => {
   })
 })
 
+// 사용자가 고르는 색은 분류색 6종이다(DEC-129). 이미 저장된 hex는 바꾸지 않는다
 const COLOR_PRESETS = [
-  { name: '핑크', base: '#c25b82' },
-  { name: '빨강', base: '#c14848' },
-  { name: '노랑', base: '#b5843f' },
-  { name: '초록', base: '#2f5d46' },
-  { name: '파랑', base: '#3f6b8f' },
+  { name: '파랑', base: 'var(--c-cat-slate)' },
+  { name: '초록', base: 'var(--c-cat-sage)' },
+  { name: '노랑', base: 'var(--c-cat-ochre)' },
+  { name: '핑크', base: 'var(--c-cat-rose)' },
+  { name: '보라', base: 'var(--c-cat-violet)' },
+  { name: '청록', base: 'var(--c-cat-teal)' },
 ]
 
 
