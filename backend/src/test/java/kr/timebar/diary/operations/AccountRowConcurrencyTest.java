@@ -111,13 +111,13 @@ class AccountRowConcurrencyTest {
         } finally { pool.shutdownNow(); }
     }
 
-    private static String outcome(Callable<?> action) {
+    static String outcome(Callable<?> action) {
         try { action.call(); return "OK"; }
         catch (ApiException e) { return e.errorCode().name(); }
         catch (Exception e) { return e.getClass().getSimpleName(); }
     }
 
-    private static Callable<Object> as(UserEntity operator, Runnable action) {
+    static Callable<Object> as(UserEntity operator, Runnable action) {
         return () -> {
             SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(operator.getId(), operator.getEmail(), "ADMIN"), null, List.of()));
             try { action.run(); } finally { SecurityContextHolder.clearContext(); }

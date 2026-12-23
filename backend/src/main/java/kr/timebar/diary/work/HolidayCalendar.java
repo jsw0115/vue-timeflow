@@ -21,6 +21,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,7 +42,8 @@ public class HolidayCalendar {
     private static final Logger LOGGER = LoggerFactory.getLogger(HolidayCalendar.class);
     /** 받는 곳은 고정이고 보내는 것은 연도뿐이다. */
     private static final String SOURCE = "https://holidays.hyunbin.page/%d.json";
-    private static final int FIRST_BUNDLED = 2025, LAST_BUNDLED = 2027, MAX_BYTES = 100 * 1024, MIN_DAYS = 10, MAX_DAYS = 40, TIMEOUT_SECONDS = 5;
+    private static final int FIRST_BUNDLED = 2025, LAST_BUNDLED = 2027, MAX_BYTES = 100 * 1024, MIN_DAYS = 10, MAX_DAYS = 40;
+    private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
     private final ObjectMapper mapper;
     private final boolean refresh;
@@ -116,7 +118,10 @@ public class HolidayCalendar {
     }
 
     /** 200 응답만, 100 KiB까지, 본문을 포함해 5초 안에 받는다. 다른 주소로 넘기는 응답은 따라가지 않는다. */
-    static String download(URI uri) {
+    static String download(URI uri) { return download(uri, TIMEOUT); }
+
+    /** 시험이 5초를 기다리지 않도록 제한 시간만 따로 받는다. */
+    static String download(URI uri, Duration timeout) {
         var body = new ByteArrayOutputStream();
         var request = HttpRequest.newBuilder(uri).build();
         var exchange = HttpClient.newHttpClient().sendAsync(request, HttpResponse.BodyHandlers.ofByteArrayConsumer(chunk -> chunk.ifPresent(bytes -> {
@@ -124,7 +129,7 @@ public class HolidayCalendar {
             body.write(bytes, 0, bytes.length);
         })));
         try {
-            int status = exchange.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).statusCode();
+            int status = exchange.get(timeout.toMillis(), TimeUnit.MILLISECONDS).statusCode();
             if (status != 200) throw new IllegalStateException("응답 " + status);
             return body.toString(StandardCharsets.UTF_8);
         } catch (InterruptedException e) {

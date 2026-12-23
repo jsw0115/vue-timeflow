@@ -39,6 +39,13 @@ public class UserRoleStore {
             && effective(user, stored.getOrDefault(user.getId(), Set.of())).contains(AccountRole.SUPER_ADMIN));
     }
 
+    /** accounts 가운데 최고 관리자의 ID. 정지됐거나 탈퇴를 신청한 사람도 넣는다. 최고 관리자가 줄어드는 요청이 함께 잠글 행이다. */
+    public Set<String> superAdminIds(Collection<UserEntity> accounts) {
+        var stored = storedByUser();
+        return accounts.stream().filter(user -> effective(user, stored.getOrDefault(user.getId(), Set.of())).contains(AccountRole.SUPER_ADMIN))
+            .map(UserEntity::getId).collect(java.util.stream.Collectors.toSet());
+    }
+
     /** 모든 계정의 저장된 역할(사용자 목록용). 역할 행이 없는 계정은 빠진다. */
     public Map<String, Set<AccountRole>> storedByUser() {
         var result = new HashMap<String, Set<AccountRole>>();

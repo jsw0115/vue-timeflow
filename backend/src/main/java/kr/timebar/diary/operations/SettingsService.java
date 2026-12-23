@@ -112,7 +112,8 @@ public class SettingsService {
     public void password(String user, Map<String,Object> body) {
         FeatureInput.keys(body, Set.of("currentPassword", "newPassword"));
         UserEntity account = locked(user);
-        if (!passwordMatches(account, FeatureInput.requiredText(body, "currentPassword"), "비밀번호 변경")) throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
+        // 401이 아닌 이유는 탈퇴 신청과 같다(WithdrawalService.request)
+        if (!passwordMatches(account, FeatureInput.requiredText(body, "currentPassword"), "비밀번호 변경")) FeatureInput.fail("비밀번호가 맞지 않아요.");
         String password = FeatureInput.requiredText(body, "newPassword"); passwords.validateOrThrow(password);
         account.changePassword(encoder.encode(password)); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC));
     }

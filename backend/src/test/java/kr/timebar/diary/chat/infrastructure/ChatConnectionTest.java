@@ -1,0 +1,284 @@
+// 채팅 실시간 연결을 실제 서블릿 컨테이너와 소켓으로 확인한다: 닫힌 창의 자리 되찾기, 창 한도, 끊김 로그(IMP-060 (5)), 탈퇴로 닫힌 계정의 차단(IMP-063 (5)).
+package kr.timebar.diary.chat.infrastructure;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import kr.timebar.diary.auth.UserEntity;
+import kr.timebar.diary.auth.UserRepository;
+import kr.timebar.diary.auth.UserRole;
+import kr.timebar.diary.auth.UserStatus;
+import kr.timebar.diary.chat.api.ChatController;
+import kr.timebar.diary.chat.application.ChatCommunities;
+import kr.timebar.diary.chat.application.ChatService;
+import kr.timebar.diary.chat.domain.ChatModels.Signal;
+import kr.timebar.diary.chat.infrastructure.jdbc.ChatRepository;
+import kr.timebar.diary.chat.infrastructure.jdbc.ChatSearchBackfill;
+import kr.timebar.diary.chat.infrastructure.redis.ChatEphemeral;
+import kr.timebar.diary.chat.infrastructure.redis.ChatEventHub;
+import kr.timebar.diary.common.ApiException;
+import kr.timebar.diary.common.ApiExceptionHandler;
+import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.security.JwtProperties;
+import kr.timebar.diary.security.JwtTokenProvider;
+import kr.timebar.diary.security.SecurityConfig;
+import kr.timebar.diary.social.SocialService;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.LoggerConfig;
+import org.apache.logging.log4j.core.config.Property;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.function.Executable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration;
+import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
+import org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration;
+import org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.redis.connection.DefaultMessage;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/** 브라우저가 끊은 연결은 실제 소켓이라야 드러나 실제 포트를 연다. DB와 Redis는 띄우지 않고, 15초 하트비트는 시험이 직접 부른다. */
+@SpringBootTest(classes = ChatConnectionTest.App.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        // 연결 제한 시간이 곧 전송이 막힌 창을 포기하는 시간이다(기본 20초)
+        properties = {"app.chat.enabled=true", "server.tomcat.connection-timeout=8s"})
+@Timeout(60)
+class ChatConnectionTest {
+    @Configuration(proxyBeanMethods = false)
+    @EnableAutoConfiguration(exclude = {DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class, JpaRepositoriesAutoConfiguration.class,
+            FlywayAutoConfiguration.class, RedisAutoConfiguration.class, RedisRepositoriesAutoConfiguration.class})
+    @Import({SecurityConfig.class, ApiExceptionHandler.class, ChatController.class, ChatService.class, CoreChatIdentity.class, ChatEventHub.class})
+    static class App {
+        @Bean JwtTokenProvider jwtTokenProvider() {
+            var properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long");
+            return new JwtTokenProvider(properties);
+        }
+        @Bean UserRepository users() { return mock(UserRepository.class); }
+        @Bean SocialService social() { return mock(SocialService.class); }
+        @Bean ChatRepository chatRepository() { return mock(ChatRepository.class); }
+        @Bean ChatCommunities communities() { return mock(ChatCommunities.class); }
+        @Bean ChatEphemeral ephemeral() { return mock(ChatEphemeral.class); }
+        @Bean ChatSearchBackfill searchIndex() { return mock(ChatSearchBackfill.class); }
+    }
+
+    @LocalServerPort int port;
+    @Autowired UserRepository users;
+    @Autowired ChatRepository repo;
+    @Autowired ChatEventHub hub;
+    @Autowired ChatService service;
+    @Autowired JwtTokenProvider tokens;
+    @Autowired ObjectMapper mapper;
+    @Autowired @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping mappings;
+    private final List<Stream> opened = new ArrayList<>();
+    private final List<String> errors = new CopyOnWriteArrayList<>();
+    private AbstractAppender appender;
+
+    @BeforeEach void setUp() {
+        when(repo.isMember(anyString(), anyString())).thenReturn(true);
+        appender = new AbstractAppender("errors", null, null, false, Property.EMPTY_ARRAY) {
+            @Override public void append(LogEvent event) { errors.add(event.getMessage().getFormattedMessage()); }
+        };
+        appender.start();
+        // log4j2.xml의 로거는 위로 넘기지 않아(additivity=false) 로거마다 붙인다
+        for (var logger : loggers()) logger.addAppender(appender, Level.ERROR, null);
+    }
+    @AfterEach void tearDown() throws IOException {
+        for (var logger : loggers()) logger.removeAppender(appender.getName());
+        ReflectionTestUtils.setField(UserEntity.class, "clock", Clock.systemUTC());
+        for (var stream : opened) stream.close();
+    }
+
+    private static Collection<LoggerConfig> loggers() { return ((LoggerContext) LogManager.getContext(false)).getConfiguration().getLoggers().values(); }
+
+    /** 이벤트 스트림 하나. 창을 닫는 것은 받은 것을 다 읽은 소켓을 닫는 것과 같다. */
+    private final class Stream implements AutoCloseable {
+        final Socket socket;
+        final BufferedReader in;
+        final int status;
+        Stream(UserEntity user) throws IOException {
+            socket = new Socket("127.0.0.1", port);
+            socket.setSoTimeout(5000);
+            socket.getOutputStream().write(("GET /api/chat/events HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\nAuthorization: Bearer " + token(user) + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+            status = Integer.parseInt(in.readLine().split(" ")[1]);
+            opened.add(this);
+        }
+        /** name 이벤트가 오면 true, 그 전에 서버가 스트림을 끝내면 false. */
+        boolean receives(String name) throws IOException {
+            for (String line = in.readLine(); line != null && !line.equals("0"); line = in.readLine()) if (line.equals("event:" + name)) return true;
+            return false;
+        }
+        @Override public void close() throws IOException { socket.close(); }
+    }
+    private UserEntity user() {
+        var user = new UserEntity(System.nanoTime() + "@example.test", "사용자", "hash", UserRole.USER, UserStatus.ACTIVE);
+        when(users.findById(user.getId())).thenReturn(Optional.of(user));
+        return user;
+    }
+    private String token(UserEntity user) { return tokens.createAccessToken(user.getId(), user.getEmail(), "USER", 0); }
+    private List<Stream> open(UserEntity user, int count) throws IOException {
+        var streams = new ArrayList<Stream>();
+        for (int i = 0; i < count; i++) {
+            var stream = new Stream(user);
+            assertEquals(200, stream.status);
+            assertTrue(stream.receives("connected"));
+            streams.add(stream);
+        }
+        return streams;
+    }
+
+    @Test void windowsTheBrowserClosedDoNotCountTowardTheLimit() throws Exception {
+        var me = user(); var other = user();
+        var theirs = open(other, 1).get(0);
+        for (int round = 0; round < 3; round++) for (var stream : open(me, 5)) stream.close();
+
+        assertTrue(open(me, 1).get(0).socket.isConnected());
+
+        hub.heartbeat();
+        assertTrue(theirs.receives("heartbeat"), "다른 사람의 연결은 그대로다");
+    }
+
+    @Test void fiveOpenWindowsStillRefuseTheSixthAndStayConnected() throws Exception {
+        var me = user();
+        var mine = open(me, 5);
+        assertEquals(429, new Stream(me).status);
+        hub.heartbeat();
+        for (var stream : mine) assertTrue(stream.receives("heartbeat"));
+        mine.get(0).close();
+        open(me, 1);
+        assertEquals(429, new Stream(me).status);
+    }
+
+    /** 앞 사람의 창 하나가 받지 않아 전송이 막혀 있어도, 그 사람의 여섯 번째 창이 정리를 기다리는 동안 다른 사람은 바로 연결된다. */
+    @Test void aStalledWindowDoesNotHoldUpOtherPeople() throws Exception {
+        var me = user(); var other = user();
+        var stalled = open(me, 5);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            // 읽지 않는 창에 큰 신호를 보내면 소켓이 가득 차 보내는 쪽이 멈춘다
+            var signal = new DefaultMessage(new byte[0], mapper.writeValueAsBytes(new Signal("r".repeat(20_000_000), "MESSAGE", me.getId())));
+            var sending = pool.submit(() -> hub.onMessage(signal, null));
+            Thread.sleep(500);
+            var sixth = pool.submit(() -> new Stream(me).status);
+            Thread.sleep(500);
+            assertFalse(sending.isDone() || sixth.isDone(), "앞 사람의 전송이 막혀 있어야 하는 시험이다");
+            long before = System.nanoTime();
+            open(other, 1);
+            assertTrue(Duration.ofNanos(System.nanoTime() - before).toSeconds() < 3, "막힌 전송(8초)을 함께 기다리면 안 된다");
+            for (var stream : stalled) stream.close();
+            sending.get(30, TimeUnit.SECONDS);
+            assertEquals(200, sixth.get(30, TimeUnit.SECONDS));
+        } finally { pool.shutdownNow(); }
+    }
+
+    /** 창을 닫는 것은 늘 있는 일이라 ERROR가 아니다. DB 연결이 끊긴 것처럼 서버가 고쳐야 하는 끊김은 그대로 남긴다. */
+    @Test void aClosedWindowIsNotAnErrorButALostDatabaseIs() throws Exception {
+        for (var stream : open(user(), 5)) stream.close();
+        for (int i = 0; i < 3; i++) { hub.heartbeat(); Thread.sleep(200); }
+        assertEquals(List.of(), errors);
+
+        var lost = new CannotCreateTransactionException("db", new IOException("Broken pipe"));
+        assertEquals(500, new ApiExceptionHandler().handleUnexpected(lost).getStatusCode().value());
+        assertEquals(1, errors.size());
+    }
+
+    /** 탈퇴를 신청하고 30일이 지난 뒤로 시계를 옮긴다. */
+    private void closeAccount(UserEntity user) {
+        user.requestWithdrawal();
+        ReflectionTestUtils.setField(UserEntity.class, "clock", Clock.fixed(user.withdrawalClosesUtc(), ZoneOffset.UTC));
+    }
+    private int call(UserEntity user, String method, String path, String body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/chat" + path)).header("Authorization", "Bearer " + token(user))
+                .header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(body)).build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).statusCode();
+    }
+
+    /** 접근 토큰이 아직 살아 있어도 닫힌 계정은 채팅의 어느 주소도 쓰지 못한다. 주소가 늘면 이 시험이 함께 확인한다. */
+    @Test void aClosedAccountIsRefusedOnEveryChatEndpoint() throws Exception {
+        var me = user();
+        assertEquals(200, call(me, "GET", "/rooms", ""));
+        closeAccount(me);
+        int checked = 0;
+        for (var entry : mappings.getHandlerMethods().entrySet()) {
+            if (entry.getValue().getBeanType() != ChatController.class) continue;
+            for (var path : entry.getKey().getPatternValues()) for (var method : entry.getKey().getMethodsCondition().getMethods()) {
+                assertEquals(401, call(me, method.name(), path.substring("/api/chat".length()).replaceAll("\\{[^}]+}", "x"), "{}"), method + " " + path);
+                checked++;
+            }
+        }
+        assertTrue(checked >= 18, "확인한 주소 " + checked);
+    }
+
+    @Test void anOpenStreamEndsAtTheNextHeartbeatAfterTheAccountCloses() throws Exception {
+        var me = user(); var other = user();
+        var mine = open(me, 1).get(0); var theirs = open(other, 1).get(0);
+        me.requestWithdrawal();
+        hub.heartbeat();
+        assertTrue(mine.receives("heartbeat"), "취소할 수 있는 30일 동안은 그대로 쓴다");
+        closeAccount(me);
+        hub.heartbeat();
+        assertFalse(mine.receives("heartbeat"));
+        assertTrue(theirs.receives("heartbeat"));
+    }
+
+    /** 하트비트를 기다리는 최대 15초 동안에도 새 신호를 받지 않는다. */
+    @Test void aClosedAccountGetsNoSignalBeforeTheNextHeartbeat() throws Exception {
+        var me = user(); var other = user();
+        var mine = open(me, 1).get(0); var theirs = open(other, 1).get(0);
+        closeAccount(me);
+        hub.onMessage(new DefaultMessage(new byte[0], mapper.writeValueAsBytes(new Signal("room", "MESSAGE", other.getId()))), null);
+        assertTrue(theirs.receives("changed"));
+        assertFalse(mine.receives("changed"));
+    }
+
+    /** 인증 필터를 지나지 않고 불려도 채팅 자체가 막는다. */
+    @Test void aClosedAccountIsRefusedInsideChatToo() {
+        var me = user(); closeAccount(me);
+        for (Executable use : List.<Executable>of(
+                () -> hub.connect(me.getId(), Instant.now().plusSeconds(60)), () -> service.active(me.getId()), () -> service.rooms(me.getId(), null, 50)))
+            assertEquals(ErrorCode.FORBIDDEN, assertThrows(ApiException.class, use).errorCode());
+    }
+}

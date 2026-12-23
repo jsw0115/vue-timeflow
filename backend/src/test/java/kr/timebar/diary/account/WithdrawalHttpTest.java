@@ -204,6 +204,19 @@ class WithdrawalHttpTest {
         assertNotRequested(call(HttpMethod.GET, WITHDRAWAL, me.access(), null));
     }
 
+    /** 비밀번호 변경도 탈퇴와 같은 확인을 쓰므로 틀리면 같은 400이다(IMP-063 (4)). 401은 로그인이 풀렸을 때만 준다. */
+    @Test void aWrongCurrentPasswordOnPasswordChangeIsTheSame400() throws Exception {
+        var me = member();
+        for (int i = 1; i <= 5; i++) {
+            var wrong = call(HttpMethod.PUT, "/api/user/password", me.access(), Map.of("currentPassword", "wrong-pass-" + i, "newPassword", "other-pass-2"));
+            assertEquals(400, wrong.status(), i + "번째");
+            assertEquals("비밀번호가 맞지 않아요.", wrong.message());
+        }
+        assertEquals(403, call(HttpMethod.PUT, "/api/user/password", me.access(), Map.of("currentPassword", PASSWORD, "newPassword", "other-pass-2")).status(), "실패 횟수는 그대로 남는다");
+        assertEquals(401, call(HttpMethod.PUT, "/api/user/password", null, Map.of("currentPassword", PASSWORD, "newPassword", "other-pass-2")).status());
+        assertEquals(401, login(me.email(), "wrong-pass-1").status(), "로그인 실패는 그대로 401이다");
+    }
+
     @Test void oneSuperAdminAlwaysStaysWhenTheyLeaveInTurn() throws Exception {
         var first = superAdmin();
         assertEquals(409, withdraw(first, PASSWORD).status(), "혼자면 신청할 수 없다");

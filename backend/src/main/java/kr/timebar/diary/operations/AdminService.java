@@ -7,6 +7,7 @@ import kr.timebar.diary.common.*;
 import kr.timebar.diary.security.CurrentUser;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
 import java.util.*;
@@ -72,29 +73,35 @@ public class AdminService {
      * 정지·복구는 운영·CS도, 삭제와 닉네임 변경은 최고 관리자만 한다(DEC-51).
      * 관리자 역할이 있는 계정은 최고 관리자만 정지·삭제할 수 있다. 자기 계정은 활성 상태를 유지한다.
      */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> updateUser(String id, Map<String,Object> body) {
         FeatureInput.keys(body, Set.of("nickname", "status"));
-        var account = lockedWithActor(id);
+        boolean closes = body.get("status") != null && !UserStatus.ACTIVE.name().equals(body.get("status").toString());
+        var locked = lockedWithActor(id, closes);
+        var account = locked.get(id);
         UserStatus status = account.getStatus();
         if (body.get("status") != null) { try { status = UserStatus.valueOf(body.get("status").toString()); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 상태입니다."); } }
         boolean superOnly = body.get("nickname") != null || status == UserStatus.DELETED;
         var mine = superOnly ? require() : require(OPS);
         guardAdminTarget(mine, account);
         if (id.equals(CurrentUser.id()) && status != UserStatus.ACTIVE) throw new ApiException(ErrorCode.CONFLICT, "자신의 활성 상태는 유지해야 합니다.");
-        if (status != UserStatus.ACTIVE && roles.effective(account).contains(AccountRole.SUPER_ADMIN)) requireOtherSuperAdmin(account);
+        if (closes && roles.effective(account).contains(AccountRole.SUPER_ADMIN)) requireOtherSuperAdmin(account, locked.values());
         if (body.get("nickname") != null) { String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다."); account.changeProfile(nickname); }
         account.changeAdminState(account.getRole(), status); revoke(account);
         audit("USER_UPDATE", id, Map.of("status", status.name())); return userResponse(account);
     }
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteUser(String id) { updateUser(id, Map.of("status", "DELETED")); }
     public void logout(String id) { var account = locked(id); var mine = require(OPS); guardAdminTarget(mine, account); account.invalidateSessions(); revoke(account); audit("FORCE_LOGOUT", id, Map.of()); }
     /**
      * 역할 바꾸기(최고 관리자만, DEC-34). S1에서는 관리자 역할만 줄 수 있고 선배·채용 파트너는 줄 수 없다(DEC-52).
      * 자기 최고 관리자는 뺄 수 없고, 활성 최고 관리자가 한 명은 남아야 한다. 바꾸면 그 계정의 로그인을 모두 끊는다.
      */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> updateRoles(String id, Map<String,Object> body) {
-        // require()의 일반 조회보다 먼저 잠근다. MySQL REPEATABLE READ는 첫 일반 조회의 시점으로 user_role을 읽는다
-        var account = lockedWithActor(id);
+        boolean keepsSuperAdmin = body.get("roles") instanceof Collection<?> asked && asked.stream().anyMatch(role -> AccountRole.SUPER_ADMIN.name().equals(String.valueOf(role)));
+        var locked = lockedWithActor(id, !keepsSuperAdmin);
+        var account = locked.get(id);
         require(); FeatureInput.keys(body, Set.of("roles"));
         if (!(body.get("roles") instanceof Collection<?> values)) { FeatureInput.fail("역할 목록이 필요합니다."); return Map.of(); }
         if (account.getStatus() == UserStatus.DELETED) throw new ApiException(ErrorCode.CONFLICT, "삭제된 계정에는 역할을 줄 수 없습니다.");
@@ -107,7 +114,7 @@ public class AdminService {
         }
         var before = roles.effective(account);
         if (id.equals(CurrentUser.id()) && !requested.contains(AccountRole.SUPER_ADMIN)) throw new ApiException(ErrorCode.CONFLICT, "자신의 최고 관리자 역할은 뺄 수 없습니다.");
-        if (before.contains(AccountRole.SUPER_ADMIN) && !requested.contains(AccountRole.SUPER_ADMIN)) requireOtherSuperAdmin(account);
+        if (before.contains(AccountRole.SUPER_ADMIN) && !requested.contains(AccountRole.SUPER_ADMIN)) requireOtherSuperAdmin(account, locked.values());
         // 줄 수 없는 역할(선배 등)이 이미 있으면 그대로 둔다
         var next = EnumSet.copyOf(requested);
         roles.stored(id).stream().filter(role -> !role.isGrantable()).forEach(next::add);
@@ -122,9 +129,9 @@ public class AdminService {
     private void guardAdminTarget(Set<AccountRole> mine, UserEntity target) {
         if (!mine.contains(AccountRole.SUPER_ADMIN) && AccountRole.hasAdmin(roles.effective(target))) throw new ApiException(ErrorCode.FORBIDDEN);
     }
-    /** shortcut: 탈퇴를 신청한 최고 관리자 둘이 동시에 서로 다른 나머지 최고 관리자를 내리면 신청하지 않은 사람이 남지 않을 수 있다. 실제로 생기면 최고 관리자 행을 모두 잠근다(WithdrawalService처럼). */
-    private void requireOtherSuperAdmin(UserEntity target) {
-        if (!roles.hasOtherSuperAdmin(target, users.findAll())) throw new ApiException(ErrorCode.CONFLICT, "활성 최고 관리자가 한 명은 남아야 합니다.");
+    /** 잠근 행 안에서만 센다. 잠그지 않은 최고 관리자는 겹친 요청이 지금 내리고 있을 수 있다. */
+    private void requireOtherSuperAdmin(UserEntity target, Collection<UserEntity> locked) {
+        if (!roles.hasOtherSuperAdmin(target, locked)) throw new ApiException(ErrorCode.CONFLICT, "활성 최고 관리자가 한 명은 남아야 합니다.");
     }
 
     public FeaturePage list(FeatureType type, int page, int size, String q) {
@@ -193,17 +200,17 @@ public class AdminService {
     /** 계정 행을 바꿀 때 읽는다(UserRowLock). 읽기만 할 때는 account를 쓴다. */
     private UserEntity locked(String id) { return users.findByIdForUpdate(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
     /**
-     * 관리자 자신과 대상을 ID 순서로 잠그고 대상을 돌려준다. 트랜잭션의 첫 조회여야 한다(IMP-053).
-     * 뒤의 권한 확인이 잠근 뒤의 자기 계정을 읽으므로, 최고 관리자 둘이 서로를 바꾸면 뒤 요청은 403이 되어 활성 최고 관리자가 남는다.
+     * 관리자 자신과 대상을 ID 순서로 잠근다(IMP-053). 대상이 최고 관리자이고 요청이 그 자리를 줄이면 다른 최고 관리자도 함께 잠근다(WithdrawalService와 같은 순서).
+     * 뒤의 권한 확인과 남는 사람 세기는 잠근 뒤의 값으로 한다. 누구를 잠글지 먼저 읽으므로 부르는 쪽이 READ_COMMITTED여야 한다.
      */
-    private UserEntity lockedWithActor(String id) {
-        String actor = CurrentUser.id();
-        if (actor.compareTo(id) < 0) locked(actor);
-        var target = locked(id);
-        if (actor.compareTo(id) > 0) locked(actor);
-        // 대소문자나 끝 공백이 다른 ID는 아래의 자기 계정 확인을 지나치므로 없는 계정으로 본다. 일반 조회라 두 행을 잠근 뒤에 한다
+    private Map<String,UserEntity> lockedWithActor(String id, boolean dropsSuperAdmin) {
+        // 대소문자나 끝 공백이 다른 ID는 자기 계정 확인을 지나치므로 없는 계정으로 본다
         users.findStoredId(id).filter(id::equals).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        return target;
+        var ids = new TreeSet<>(Arrays.asList(CurrentUser.id(), id));
+        if (dropsSuperAdmin && roles.effective(account(id)).contains(AccountRole.SUPER_ADMIN)) ids.addAll(roles.superAdminIds(users.findAll()));
+        var rows = new LinkedHashMap<String,UserEntity>();
+        for (String each : ids) rows.put(each, locked(each));
+        return rows;
     }
     /** 감사 로그는 시스템, 콘텐츠는 콘텐츠, 공지는 운영·CS와 콘텐츠가 다룬다. */
     private void requireFor(FeatureType type) {
@@ -219,7 +226,7 @@ public class AdminService {
         var result = new LinkedHashMap<String,Object>();
         result.put("id", user.getId()); result.put("name", user.getNickname()); result.put("nickname", user.getNickname()); result.put("email", user.getEmail());
         result.put("role", user.getRole().name()); result.put("roles", accountRoles.stream().map(Enum::name).sorted().toList());
-        result.put("status", user.getStatus().name()); result.put("createdAt", Objects.toString(user.getCreatedAt(), ""));
+        result.put("status", user.getStatus().name()); result.put("closed", user.isClosedByWithdrawal()); result.put("createdAt", Objects.toString(user.getCreatedAt(), ""));
         return result;
     }
 }

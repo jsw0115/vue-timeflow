@@ -58,10 +58,12 @@ public class InsightService {
             boolean isActual = item.type() == PlannerItem.ItemType.ACTUAL;
             if (isActual) actual += minutes; else planned += minutes;
             categories.computeIfAbsent(Objects.toString(item.category(), "미분류"), key -> new long[2])[isActual ? 1 : 0] += minutes;
-            if (minutes > 0) (isActual ? actualSources : plannedSources).add(source("planner", item.id(), item.id(), item.title(), entry.day(), minutes, Objects.toString(item.category(), "미분류")));
+            if (minutes > 0) (isActual ? actualSources : plannedSources).add(source("planner", isActual ? item.id() + "@" + entry.day() : item.id(), item.id(), item.title(), entry.day(), minutes, Objects.toString(item.category(), "미분류")));
             blocks.add(entry.block());
         }
+        // 끝난 집중 기록은 저장된 날짜가 아니라 기간에 겹친 시각으로 고른다. 끝나지 않은 것은 셀 시간이 없어 날짜로 고른다
         List<Map<String,Object>> focus = store.all(user, FeatureType.FOCUS).stream().filter(row -> {
+            if (row.get("endedAt") != null) return FeatureInput.instant(row.get("startedAt").toString()).isBefore(rangeEnd) && FeatureInput.instant(row.get("endedAt").toString()).isAfter(rangeStart);
             LocalDate date = FeatureInput.date(row.get("date").toString()); return !date.isBefore(start) && !date.isAfter(end);
         }).toList();
         for (var piece : actualPieces(user, clock, start, end)) {
@@ -76,10 +78,9 @@ public class InsightService {
             // 집중 타이머로 남긴 기록은 집중 시간에도 더한다(PR-09, 2026-11-20 사용자 결정). 모드 없는 플래너 기록은 실제 시간에만 들어간다
             if (!FeatureInput.text(piece.record(), "mode").isEmpty()) { focused += minutes; focusSources.add(row); }
         }
-        for (var row : focus) if (row.get("endedAt") != null) {
-            long minutes = Math.max(0, Duration.between(FeatureInput.instant(row.get("startedAt").toString()), FeatureInput.instant(row.get("endedAt").toString())).toMinutes());
-            focused += minutes;
-            if (minutes > 0) focusSources.add(source("focus", row.get("id"), row.get("id"), FeatureInput.text(row, "title"), FeatureInput.date(row.get("date").toString()), minutes, FeatureInput.text(row, "category")));
+        for (var row : focus) if (row.get("endedAt") != null) for (var part : minutesByDay(row, clock, start, end).entrySet()) {
+            focused += part.getValue();
+            if (part.getValue() > 0) focusSources.add(source("focus", row.get("id") + "@" + part.getKey(), row.get("id"), FeatureInput.text(row, "title"), part.getKey(), part.getValue(), FeatureInput.text(row, "category")));
         }
         List<Map<String,Object>> categoryRows = categories.entrySet().stream().map(e -> Map.<String,Object>of("category", e.getKey(), "plannedMinutes", e.getValue()[0], "actualMinutes", e.getValue()[1])).toList();
         long done = view.tasks().stream().filter(task -> task.status() == TaskStatus.DONE).count();
@@ -107,7 +108,7 @@ public class InsightService {
     private record Entry(PlannerItem item, LocalDate day, long minutes) {
         Map<String,Object> block() { return Map.of("id", item.id(), "title", item.title(), "date", day.toString(), "minutes", minutes, "type", item.type().name()); }
     }
-    /** 취소한 것은 뺀다. 시각이 있으면 사용자 하루 경계로 기간의 앞뒤를 자르고, 없으면 달력 날짜의 0분이다. */
+    /** 취소한 것은 뺀다. 시각이 있으면 사용자 하루 경계로 기간의 앞뒤를 자르고, 없으면 달력 날짜의 0분이다. 실제 기록(ACTUAL)은 날짜별로 나눈다. */
     private List<Entry> plannerEntries(String user, DayPolicy.Day clock, LocalDate from, LocalDate to, String category) {
         var result = new ArrayList<Entry>();
         Instant rangeStart = clock.start(from), rangeEnd = clock.end(to);
@@ -118,6 +119,11 @@ public class InsightService {
                 continue;
             }
             Instant start = item.date().atTime(item.startTime()).atZone(clock.zone()).toInstant(), end = item.date().atTime(item.endTime()).atZone(clock.zone()).toInstant();
+            if (!end.isAfter(start)) continue;
+            if (item.type() == PlannerItem.ItemType.ACTUAL) {
+                minutesByDay(Map.of("startedAt", start.toString(), "endedAt", end.toString()), clock, from, to).forEach((day, minutes) -> result.add(new Entry(item, day, minutes)));
+                continue;
+            }
             if (start.isBefore(rangeStart)) start = rangeStart;
             if (end.isAfter(rangeEnd)) end = rangeEnd;
             if (end.isAfter(start)) result.add(new Entry(item, clock.dateOf(start), Duration.between(start, end).toMinutes()));
@@ -129,6 +135,18 @@ public class InsightService {
         Map<String,Object> block() { return Map.of("id", record.get("id"), "title", record.get("title"), "date", day.toString(), "minutes", minutes, "type", "ACTUAL"); }
     }
     /**
+     * 끝난 기록이 기간의 날짜마다 차지한 분. 저장된 시각은 바꾸지 않는다.
+     * 그날까지 쌓인 분에서 전날까지 쌓인 분을 뺀다. 조각마다 초를 버리면 날짜로 나눈 합계가 나누기 전보다 줄어든다.
+     */
+    private static Map<LocalDate,Long> minutesByDay(Map<String,Object> row, DayPolicy.Day clock, LocalDate from, LocalDate to) {
+        var result = new LinkedHashMap<LocalDate,Long>();
+        LocalDate first = clock.dateOf(Instant.parse(row.get("startedAt").toString()));
+        Instant end = Instant.parse(row.get("endedAt").toString());
+        for (LocalDate day = first.isBefore(from) ? from : first; !day.isAfter(to) && clock.start(day).isBefore(end); day = day.plusDays(1))
+            result.put(day, RecordingTime.seconds(row, Instant.MIN, clock.end(day)) / 60 - RecordingTime.seconds(row, Instant.MIN, clock.start(day)) / 60);
+        return result;
+    }
+    /**
      * 실제 기록을 날짜별로 나눈다. 기록에 저장한 시간대가 아니라 사용자 시간대와 하루 경계를 쓴다(Q-06). 저장된 시작·종료 시각은 바꾸지 않는다.
      * 그날 구간에 겹친 일시정지는 뺀다(PR-09 UF-122).
      */
@@ -136,11 +154,7 @@ public class InsightService {
         var result = new ArrayList<Piece>();
         for (var row : store.all(user, FeatureType.ACTUAL_SESSION)) {
             if (!"COMPLETED".equals(row.get("state"))) continue;
-            Instant start = Instant.parse(row.get("startedAt").toString()), end = Instant.parse(row.get("endedAt").toString());
-            for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
-                Instant dayStart = clock.start(day), dayEnd = clock.end(day);
-                if (start.isBefore(dayEnd) && end.isAfter(dayStart)) result.add(new Piece(row, day, RecordingTime.seconds(row, dayStart, dayEnd) / 60));
-            }
+            minutesByDay(row, clock, from, to).forEach((day, minutes) -> result.add(new Piece(row, day, minutes)));
         }
         return result;
     }

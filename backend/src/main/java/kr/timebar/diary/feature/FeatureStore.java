@@ -89,8 +89,12 @@ public class FeatureStore {
     }
 
     public Map<String, Object> lock(String owner, FeatureType type, String id) {
+        return lockIfPresent(owner, type, id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+    }
+
+    public Optional<Map<String, Object>> lockIfPresent(String owner, FeatureType type, String id) {
         return jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=? AND record_id=? FOR UPDATE", this::row, owner, type.name(), id)
-                .stream().findFirst().orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+                .stream().findFirst();
     }
 
     public void deleteAll(String owner, FeatureType type) { jdbc.update("DELETE FROM feature_record WHERE owner_id=? AND kind=?", owner, type.name()); }
