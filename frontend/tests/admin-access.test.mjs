@@ -42,6 +42,16 @@ test('사용자 행의 상태·역할을 화면 이름으로 바꾼다', () => {
   assert.deepEqual(toUserRow({ id: 'u3', name: '박', email: 'c@d.e', role: 'USER', roles: [], status: 'ACTIVE' }).roleLabels, [])
 })
 
+test('탈퇴로 닫힌 계정은 저장된 상태가 무엇이든 활성·정지로 보이지 않는다(IMP-063)', () => {
+  const row = (status, closed) => toUserRow({ id: 'u4', name: '최', email: 'd@e.f', role: 'USER', roles: [], status, closed }).state
+  assert.equal(row('ACTIVE', true), '탈퇴로 닫힘')
+  assert.equal(row('SUSPENDED', true), '탈퇴로 닫힘')
+  assert.equal(row('DELETED', true), '삭제됨')
+  assert.equal(row('ACTIVE', false), '활성')
+  // 닫힘 칸을 주지 않는 예전 서버
+  assert.equal(row('ACTIVE', undefined), '활성')
+})
+
 test('S1 역할: 최고 관리자는 모든 메뉴, 다른 관리자 역할은 자기 메뉴만, 일반 사용자는 관리자 메뉴가 없다', () => {
   assert.equal(canUse(['SUPER_ADMIN'], ['ADMIN_SYSTEM']), true)
   assert.equal(canUse(['ADMIN_CONTENT'], ['ADMIN_OPS', 'ADMIN_CONTENT']), true)
