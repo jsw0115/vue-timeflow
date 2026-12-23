@@ -75,62 +75,88 @@ export function deleteFailureText(error) {
 }
 
 /**
- * 편집 창의 상태. 탭·화면을 옮겨도 남도록 패널 밖에 하나만 만든다(store/career.js).
+ * 편집 창과 저장·삭제 결과의 상태. 탭·화면을 옮겨도 남도록 패널 밖에 하나만 만든다(store/career.js). 메모리에만 있어 새로 고치면 사라진다.
  * store는 bundleStore, items·ready·owner는 지금 값을 돌려주는 함수다. 창마다 { base, draft, saving, conflict }를 따로 갖는다.
- * 창은 저장 중에도 닫힌다(Chromium은 Esc를 두 번 누르면 cancel을 막아도 dialog를 닫는다). 닫은 창의 저장이 실패하면 failed에 남긴다.
+ * 창은 저장 중에도 닫힌다(Chromium은 Esc를 두 번 누르면 cancel을 막아도 dialog를 닫는다). 저장에 실패한 창은 모두 failed에 남는다(DEC-142).
  * 저장·삭제가 끝나지 않은 기록에 다시 보내면 요청 없이 성공으로 답하므로(syncedCollection), 그동안은 열거나 보내지 않는다.
  */
 export function createBundleEditor({ store, items, ready, owner }) {
   const editor = ref(null)
   const sending = ref(null)
-  const failed = ref(null)
+  // 저장에 한 번 실패한 창은 저장되거나 안내를 지울 때까지 여기 남는다. 열려 있거나 다시 보내는 동안에는 목록에서만 뺀다
+  const kept = ref([])
+  const failed = computed(() => kept.value.filter((entry) => entry !== editor.value && entry !== sending.value))
+  const deleteErrors = ref({}) // 묶음 ID → 삭제 실패 안내
+  const saved = ref('') // 방금 저장한 묶음 이름
+  let opened = 0
   const busy = computed(() => !!sending.value)
   const canSave = computed(() => ready() && !!editor.value?.draft.title.trim() && editor.value.draft.itemIds.length > 0 && editor.value.draft.itemIds.length <= MAX_BUNDLE_ITEMS)
   // 이전 계정의 입력은 어디에도 남기지 않는다
-  watch(owner, () => { editor.value = sending.value = failed.value = null }, { flush: 'sync' })
+  watch(owner, () => { editor.value = sending.value = null; kept.value = []; deleteErrors.value = {}; saved.value = '' }, { flush: 'sync' })
   // 창의 입력은 남아 있는 항목만 담는다(열려 있는 창·다시 연 실패 입력). 지운 ID가 남으면 순서 자리·개수·저장 가능이 어긋난다
   watch([editor, () => items().map((item) => item.id).join()], () => {
     if (editor.value && ready()) editor.value.draft.itemIds = bundleItems(editor.value.draft, items()).map((item) => item.id)
   }, { flush: 'sync' })
   function open(bundle = null) {
     if (!ready() || busy.value || (bundle && store.isPending(bundle))) return
+    // 열린 창에서 부르는 것은 비교 화면의 '최신 내용 쓰기'뿐이다. 고르지 않은 내 입력은 남기지 않는다
+    if (editor.value) dismiss(editor.value)
+    saved.value = ''
     const draft = bundleDraft(bundle, items())
     // pristine은 작성 중 닫기의 기준이다. 저장에 실패한 입력을 다시 열어도 작성 중으로 남는다
-    editor.value = { base: bundle ? { ...bundle } : null, draft, pristine: JSON.stringify(draft), saving: createSaveState(), conflict: null }
+    editor.value = { key: ++opened, name: '', base: bundle ? { ...bundle } : null, draft, pristine: JSON.stringify(draft), saving: createSaveState(), conflict: null }
   }
-  function close() { editor.value = null }
-  function reopen() {
-    if (!failed.value || busy.value || store.isPending(failed.value.base)) return
-    editor.value = failed.value
-    failed.value = null
+  function close() { editor.value = null; saved.value = '' }
+  function reopen(entry) {
+    if (busy.value || store.isPending(entry.base)) return
+    saved.value = ''
+    editor.value = entry
   }
-  /** 지운 묶음의 실패 안내는 걷는다. */
-  function forget(id) { if (failed.value?.base?.id === id) failed.value = null }
+  function dismiss(entry) { kept.value = kept.value.filter((other) => other !== entry) }
+  function dismissDelete(id) { delete deleteErrors.value[id] }
+  const bodyOf = (draft) => ({ title: draft.title.trim(), purpose: draft.purpose, itemIds: [...draft.itemIds] })
   async function save() {
     const current = editor.value
     if (!canSave.value || busy.value || store.isPending(current.base)) return
     const { base, draft } = current
-    const values = { title: draft.title.trim(), purpose: draft.purpose, itemIds: [...draft.itemIds] }
+    const values = bodyOf(draft)
+    // 안내에는 보낸 이름을 쓴다. 실패한 뒤 이름 칸을 비워도 어느 묶음인지 알 수 있다
+    current.name = values.title
     current.conflict = null
+    saved.value = ''
     sending.value = current
     const result = await current.saving.run(() => (base ? store.update(base, values) : store.create(values).catch(rejectCreate)))
     // 그사이 계정이 바뀌어 비웠으면 결과를 버린다
     if (sending.value !== current) return
     sending.value = null
     if (result.ok) {
-      if (base) forget(base.id)
-      // 만들기에는 ID가 없어 같은 이름으로 다시 만들었으면 같은 묶음으로 본다. 남겨 두면 "다시 열기"로 저장해 둘이 된다
-      else if (failed.value && !failed.value.base && failed.value.draft.title.trim() === values.title) failed.value = null
+      dismiss(current)
+      if (base) dismissDelete(base.id)
+      // 같은 내용을 새 창에서 다시 저장했으면 앞선 실패도 걷는다. 남겨 두면 "다시 열기"로 저장해 둘이 된다. 내용이 다르면 적던 것이므로 남긴다
+      kept.value = kept.value.filter((entry) => entry.base?.id !== base?.id || JSON.stringify(bodyOf(entry.draft)) !== JSON.stringify(values))
       if (editor.value === current) editor.value = null
+      saved.value = values.title
       return
     }
     if (result.error.kind === 'conflict') current.conflict = { latest: { ...result.error.latest } }
-    if (editor.value !== current) failed.value = current
+    if (!kept.value.includes(current)) kept.value.push(current)
   }
   function keepMine() {
     editor.value.base = { ...editor.value.conflict.latest }
     editor.value.conflict = null
     save()
   }
-  return { editor, failed, busy, canSave, open, close, reopen, forget, save, keepMine }
+  /** 실패해도 던지지 않고 deleteErrors에 남긴다. */
+  async function remove(bundle) {
+    saved.value = ''
+    dismissDelete(bundle.id)
+    try {
+      await store.remove(bundle)
+      kept.value = kept.value.filter((entry) => entry.base?.id !== bundle.id)
+    } catch (error) {
+      const text = deleteFailureText(error)
+      if (text) deleteErrors.value[bundle.id] = text
+    }
+  }
+  return { editor, failed, deleteErrors, saved, busy, canSave, open, close, reopen, dismiss, dismissDelete, save, keepMine, remove }
 }

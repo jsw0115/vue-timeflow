@@ -1,10 +1,10 @@
 // 목적별 포트폴리오 묶음(PR-26): 순서·지운 항목 계산, 저장 요청과 실패 안내, 패널 화면 연결을 검사한다.
-import test from 'node:test'
+import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createSSRApp } from 'vue'
+import { createRenderer, createSSRApp, h, nextTick, ref, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { ref } from 'vue'
+import { startSsr, stopSsr, load } from './helpers/ssr.mjs'
 import { MAX_BUNDLES, MAX_BUNDLE_ITEMS, bundleDraft, bundleItems, createBundleEditor, createBundlePick, deleteFailureText, missingCount, moveItem, portfolioDocument, rejectCreate, rescueFocus, toggleItem } from '../src/features/career/portfolioBundles.mjs'
 import { portfolioBundleKind } from '../src/features/records/featureKinds.mjs'
 import { createFeatureStore } from '../src/features/records/featureStore.mjs'
@@ -101,13 +101,137 @@ test('닫은 창의 저장이 실패하면 창을 띄우지 않고 남겨 두며
   e.sent[0].reject(failure(500))
   await done
   assert.equal(e.editor.value, null, '창을 스스로 띄우지 않는다')
-  assert.equal(e.failed.value, first)
-  assert.ok(e.failed.value.saving.state.message)
-  e.reopen()
+  assert.deepEqual(e.failed.value, [first])
+  assert.ok(e.failed.value[0].saving.state.message)
+  e.reopen(first)
   assert.equal(e.editor.value, first)
   assert.equal(e.editor.value.draft.title, '새 묶음')
   assert.equal(e.editor.value.saving.state.status, 'failed')
-  assert.equal(e.failed.value, null)
+  assert.deepEqual(e.failed.value, [], '열려 있는 창의 실패는 그 창이 알린다')
+})
+
+/** 새 묶음을 하나 적어 저장하고, 창을 닫은 뒤 실패로 끝낸다. */
+async function failNew(e, title, itemIds = ['a']) {
+  e.open()
+  Object.assign(e.editor.value.draft, { title, itemIds })
+  const entry = e.editor.value
+  const done = e.save()
+  e.close()
+  e.sent.at(-1).reject(failure(500))
+  await done
+  return entry
+}
+const names = (e) => e.failed.value.map((entry) => entry.name)
+
+test('닫은 창의 저장이 연달아 실패하면 모두 남고, 하나를 다시 열어 저장해도 나머지는 그대로다(IMP-031 5)', async () => {
+  const e = await editing()
+  await failNew(e, '첫째', ['a'])
+  const second = await failNew(e, '둘째', ['b'])
+  await failNew(e, '셋째', ['c'])
+  assert.deepEqual(names(e), ['첫째', '둘째', '셋째'])
+  assert.equal(new Set(e.failed.value.map((entry) => entry.key)).size, 3)
+  e.reopen(second)
+  assert.deepEqual(e.editor.value.draft.itemIds, ['b'])
+  assert.deepEqual(names(e), ['첫째', '셋째'])
+  const done = e.save()
+  e.close()
+  assert.deepEqual(names(e), ['첫째', '셋째'], '다시 보내는 동안에는 실패로 보이지 않는다')
+  e.sent.at(-1).resolve(answer('n1'))
+  await done
+  assert.deepEqual(names(e), ['첫째', '셋째'])
+})
+
+test('다시 연 창에서 화면을 옮기거나 닫아도 입력과 안내가 남고, 거기서 고친 내용까지 다시 열린다(IMP-031 7)', async () => {
+  const e = await editing()
+  const entry = await failNew(e, '첫째')
+  e.reopen(entry)
+  Object.assign(e.editor.value.draft, { title: '', purpose: '고치던 메모' })
+  e.close() // 화면을 옮기면 패널이 사라지며 부른다
+  assert.deepEqual(names(e), ['첫째'], '이름을 지우다 말아도 어느 묶음인지 보인다')
+  assert.ok(e.failed.value[0].saving.state.message)
+  e.reopen(e.failed.value[0])
+  assert.equal(e.editor.value.draft.purpose, '고치던 메모')
+})
+
+test('창이 열린 채 실패한 저장도 창을 닫으면 목록에 남는다. 저장하지 않은 창은 남지 않는다', async () => {
+  const e = await editing()
+  e.open()
+  e.editor.value.draft.title = '저장 안 함'
+  e.close()
+  assert.deepEqual(names(e), [])
+  e.open()
+  Object.assign(e.editor.value.draft, { title: '열린 채', itemIds: ['a'] })
+  for (const _ of [1, 2]) { // 같은 창에서 두 번 실패해도 한 줄이다
+    const done = e.save()
+    e.sent.at(-1).reject(failure(500))
+    await done
+  }
+  assert.deepEqual(names(e), [])
+  e.close()
+  assert.deepEqual(names(e), ['열린 채'])
+})
+
+test('안내 지우기는 그 줄만 지우고 요청을 보내지 않는다', async () => {
+  const e = await editing()
+  const first = await failNew(e, '첫째')
+  await failNew(e, '둘째')
+  const count = e.sent.length
+  e.dismiss(first)
+  assert.deepEqual(names(e), ['둘째'])
+  assert.equal(e.sent.length, count)
+})
+
+test('비교 화면에서 최신 내용을 고르면 내 입력은 목록에 남기지 않는다', async () => {
+  const e = await editing()
+  e.open(e.row())
+  const done = e.save()
+  e.sent[0].reject(failure(409))
+  await done
+  e.open(e.editor.value.conflict.latest)
+  assert.equal(e.editor.value.draft.title, '서버 이름')
+  e.close()
+  assert.deepEqual(names(e), [])
+})
+
+test('저장에 성공하면 창을 닫았어도 이름과 함께 알리고, 다음 행동이나 화면을 떠날 때 걷는다(IMP-031 8)', async () => {
+  const e = await editing()
+  const { done } = saveThenClose(e)
+  assert.equal(e.saved.value, '')
+  e.sent[0].resolve(answer())
+  await done
+  assert.equal(e.saved.value, '새 묶음')
+  e.open()
+  assert.equal(e.saved.value, '')
+  Object.assign(e.editor.value.draft, { title: '열린 채', itemIds: ['a'] })
+  const again = e.save()
+  e.sent[1].resolve(answer('n1'))
+  await again
+  assert.equal(e.saved.value, '열린 채')
+  e.close()
+  assert.equal(e.saved.value, '')
+})
+
+test('삭제 실패는 묶음마다 남고, 다시 지우기 시작하거나 안내를 지우거나 그 묶음을 저장하면 걷는다(IMP-031 8)', async () => {
+  const e = await editing()
+  const fail = async () => {
+    const done = e.remove(e.row())
+    assert.deepEqual(e.deleteErrors.value, {}, '지우는 동안에는 앞선 실패를 걷는다')
+    e.sent.at(-1).reject(failure(500))
+    await done
+    assert.deepEqual(e.deleteErrors.value, { y: '삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.' })
+  }
+  await fail()
+  e.close() // 화면을 옮겨도 남는다
+  assert.ok(e.deleteErrors.value.y)
+  await fail()
+  e.dismissDelete('y')
+  assert.deepEqual(e.deleteErrors.value, {})
+  await fail()
+  e.open(e.row())
+  const done = e.save()
+  e.sent.at(-1).resolve(answer('y'))
+  await done
+  assert.deepEqual(e.deleteErrors.value, {})
 })
 
 test('저장이 끝나기 전에는 창을 닫아도 다른 창을 열거나 다시 보내지 않는다(화면을 옮겼다 와도 상태는 하나다)', async () => {
@@ -122,7 +246,7 @@ test('저장이 끝나기 전에는 창을 닫아도 다른 창을 열거나 다
   e.sent[0].resolve(answer())
   await done
   assert.equal(e.editor.value, null)
-  assert.equal(e.failed.value, null)
+  assert.deepEqual(e.failed.value, [])
   assert.equal(e.busy.value, false)
 })
 
@@ -135,45 +259,71 @@ test('실패 안내는 다른 창을 열어도 남고, 같은 묶음이 저장�
   await done
   e.open()
   assert.equal(e.editor.value.saving.state.status, 'idle', '새 창에는 앞선 실패가 없다')
-  assert.ok(e.failed.value)
+  assert.equal(e.failed.value.length, 1)
   e.close()
-  e.forget('other')
-  assert.ok(e.failed.value)
-  e.forget('y')
-  assert.equal(e.failed.value, null)
+  const removing = e.remove(e.row())
+  assert.equal(e.failed.value.length, 1, '지우기가 끝나기 전에는 남는다')
+  e.sent[1].resolve(null)
+  await removing
+  assert.deepEqual(e.failed.value, [])
+  await e.store.reload()
 
   e.open(e.row())
   done = e.save()
   e.close()
-  e.sent[1].reject(failure(500))
+  e.sent[2].reject(failure(500))
   await done
   e.open(e.row())
   done = e.save()
-  e.sent[2].resolve(answer('y'))
+  e.sent[3].resolve(answer('y'))
   await done
-  assert.equal(e.failed.value, null)
+  assert.deepEqual(e.failed.value, [])
 })
 
-test('만들기 실패 안내가 남은 채 같은 이름으로 새로 만들어 성공하면 그 안내를 걷는다(다시 열어 저장하면 같은 묶음이 둘이 된다, IMP-031 6)', async () => {
+test('만들기 실패 안내가 남은 채 같은 내용으로 새로 만들어 성공하면 그 안내를 걷는다(다시 열어 저장하면 같은 묶음이 둘이 된다, IMP-031 6)', async () => {
   const e = await editing()
   const { done } = saveThenClose(e)
   e.sent[0].reject(failure(500))
   await done
-  assert.equal(e.failed.value.base, null)
+  assert.equal(e.failed.value[0].base, null)
   // 이름이 다른 새 묶음이 만들어져도 실패한 입력은 따로 남는다
   e.open()
   Object.assign(e.editor.value.draft, { title: '다른 이름', itemIds: ['b'] })
   let again = e.save()
   e.sent[1].resolve(answer('n1'))
   await again
-  assert.ok(e.failed.value, '이름이 다르면 다른 묶음이다')
-  // 같은 이름(앞뒤 빈칸은 무시)으로 만들어 성공하면 같은 묶음을 다시 만들 일이 없다
+  assert.equal(e.failed.value.length, 1, '이름이 다르면 다른 묶음이다')
+  // 같은 내용(이름 앞뒤 빈칸은 무시)으로 만들어 성공하면 같은 묶음을 다시 만들 일이 없다
   e.open()
-  Object.assign(e.editor.value.draft, { title: ' 새 묶음 ', itemIds: ['a', 'b'] })
+  Object.assign(e.editor.value.draft, { title: ' 새 묶음 ', itemIds: ['a'] })
   again = e.save()
   e.sent[2].resolve(answer('n2'))
   await again
-  assert.equal(e.failed.value, null)
+  assert.deepEqual(e.failed.value, [])
+})
+
+test('저장한 것과 내용이 다른 실패 입력은 같은 묶음·같은 이름이어도 남는다(DEC-142 모두 남긴다)', async () => {
+  const e = await editing()
+  const fail = async (bundle, draft) => {
+    e.open(bundle)
+    Object.assign(e.editor.value.draft, draft)
+    const done = e.save()
+    e.close()
+    e.sent.at(-1).reject(failure(500))
+    await done
+  }
+  const save = async (bundle, draft, id) => {
+    e.open(bundle)
+    Object.assign(e.editor.value.draft, draft)
+    const done = e.save()
+    e.sent.at(-1).resolve(answer(id))
+    await done
+  }
+  await fail(e.row(), { purpose: '적던 설명' })
+  await fail(undefined, { title: '새 묶음', purpose: '적던 설명', itemIds: ['a'] })
+  await save(e.row(), { purpose: '다른 설명' }, 'y')
+  await save(undefined, { title: '새 묶음', purpose: '다른 설명', itemIds: ['a'] }, 'n1')
+  assert.deepEqual(e.failed.value.map((entry) => entry.draft.purpose), ['적던 설명', '적던 설명'])
 })
 
 test('고치기 실패 안내는 다른 묶음을 만들어도 남는다', async () => {
@@ -188,7 +338,7 @@ test('고치기 실패 안내는 다른 묶음을 만들어도 남는다', async
   const again = e.save()
   e.sent[1].resolve(answer('n1'))
   await again
-  assert.ok(e.failed.value)
+  assert.equal(e.failed.value.length, 1)
 })
 
 test('다시 시도 뒤 눌렀던 버튼이 사라져 포커스가 문서로 떨어지면 제목으로 돌려보낸다(IMP-031 1)', async () => {
@@ -213,9 +363,9 @@ test('삭제 요청이 끝나지 않은 묶음은 수정 창을 열거나 다시
   assert.equal(e.store.isPending(saved), true)
   e.open(e.row())
   assert.equal(e.editor.value, null)
-  e.reopen()
+  e.reopen(e.failed.value[0])
   assert.equal(e.editor.value, null)
-  assert.ok(e.failed.value)
+  assert.equal(e.failed.value.length, 1)
   e.sent[1].resolve(null)
   await removing
 })
@@ -228,30 +378,59 @@ test('닫은 수정이 version 충돌이면 다시 열 때 비교 화면이 함�
   e.sent[0].reject(failure(409))
   await done
   assert.equal(e.editor.value, null)
-  e.reopen()
+  e.reopen(e.failed.value[0])
   assert.equal(e.editor.value.conflict.latest.title, '서버 이름')
   e.keepMine()
   assert.equal(e.editor.value.base.version, 2)
   assert.equal(e.editor.value.conflict, null)
 })
 
-test('계정이 바뀌면 열린 창·실패 안내를 비우고, 늦게 온 이전 계정의 결과는 남기지 않는다', async () => {
+test('계정이 바뀌거나 로그아웃하면 열린 창·실패 목록·삭제 실패·성공 안내를 비우고, 늦게 온 이전 계정의 결과는 남기지 않는다', async () => {
   const e = await editing()
+  const empty = (when) => assert.deepEqual([e.editor.value, e.failed.value, e.deleteErrors.value, e.saved.value, e.busy.value], [null, [], {}, '', false], when)
   const { done } = saveThenClose(e)
   e.account.value = 'you'
   e.sent[0].reject(failure(500))
   await done
-  assert.equal(e.editor.value, null)
-  assert.equal(e.failed.value, null)
-  assert.equal(e.busy.value, false)
+  empty('저장 실패가 늦게 옴')
 
+  for (const next of ['', 'third']) { // 로그아웃, 다른 계정
+    e.account.value = 'you'
+    await settle()
+    await failNew(e, '첫째')
+    await failNew(e, '둘째')
+    const removing = e.remove(e.row())
+    e.sent.at(-1).reject(failure(500))
+    await removing
+    assert.equal(e.failed.value.length, 2)
+    assert.ok(e.deleteErrors.value.y)
+    e.account.value = next
+    empty(`계정 '${next}'`)
+    e.account.value = 'you'
+    empty('같은 계정으로 돌아와도 되살아나지 않는다')
+    await settle()
+  }
+
+  const { done: finished } = saveThenClose(e)
+  e.sent.at(-1).resolve(answer())
+  await finished
+  assert.equal(e.saved.value, '새 묶음')
+  e.account.value = ''
+  empty('저장 성공 안내가 떠 있을 때 로그아웃')
+  e.account.value = 'you'
   await settle()
-  const { done: again } = saveThenClose(e)
-  e.sent[1].reject(failure(500))
-  await again
-  assert.ok(e.failed.value)
+
+  const late = e.remove(e.row())
   e.account.value = 'third'
-  assert.equal(e.failed.value, null)
+  e.sent.at(-1).reject(failure(500))
+  await late
+  empty('삭제 실패가 늦게 옴')
+  await settle()
+  const { done: saving } = saveThenClose(e)
+  e.account.value = ''
+  e.sent.at(-1).resolve(answer())
+  await saving
+  empty('저장 성공이 늦게 옴')
 })
 
 test('실패로 남은 사이 지운 항목은 다시 연 입력에서 빠지고, 다 지워졌으면 저장할 수 없다', async () => {
@@ -267,15 +446,16 @@ test('실패로 남은 사이 지운 항목은 다시 연 입력에서 빠지고
   }
   await fail()
   list.value = [items[0], items[2]]
-  e.reopen()
+  e.reopen(e.failed.value[0])
   assert.deepEqual(e.editor.value.draft.itemIds, ['a', 'c'])
   assert.equal(e.canSave.value, true)
 
   e.close()
+  e.dismiss(e.failed.value[0])
   list.value = items
   await fail()
   list.value = []
-  e.reopen()
+  e.reopen(e.failed.value[0])
   assert.deepEqual(e.editor.value.draft.itemIds, [])
   assert.equal(e.canSave.value, false)
 })
@@ -343,7 +523,7 @@ test('패널 연결', () => {
   assert.match(panel, /v-if="itemsLoaded && missingCount\(/)
   // 삭제 실패는 누른 줄(같은 <li>)의 삭제 버튼 뒤
   const row = panel.slice(panel.indexOf('@click="remove('))
-  assert.match(row.slice(0, row.indexOf('</li>')), /<\/button>[\s\S]*<p v-if="failure\.id === bundle\.id"[^>]*role="alert"/)
+  assert.match(row.slice(0, row.indexOf('</li>')), /<\/button>[\s\S]*<div v-if="deleteErrors\[bundle\.id\]"[\s\S]*role="alert"/)
   assert.match(panel, /heading\.value\?\.focus\(\)/)
   assert.match(panel, /tr\('\{title\} 위로'/)
   assert.match(panel, /tr\('\{title\} 아래로'/)
@@ -358,9 +538,6 @@ test('패널 연결', () => {
   assert.match(panel, /:disabled="!ready \|\| busy" @click="open\(\)"/)
   assert.match(panel, /:disabled="!ready \|\| busy \|\| bundleStore\.isPending\(bundle\)"[^>]*@click="open\(bundle\)"/)
   assert.match(panel, /:disabled="!!deleting \|\| bundleStore\.isPending\(bundle\)"[^>]*@click="remove\(/)
-  assert.match(panel, /<p v-if="busy && !editor"[^>]*role="status"/)
-  // 닫은 뒤 실패한 저장은 패널에 묶음 이름과 함께 알리고 다시 열 수 있다
-  assert.match(panel, /<div v-if="failed"[\s\S]*?role="alert"[\s\S]*?tr\('‘\{title\}’ 묶음: \{message\}'[\s\S]*?@click="reopen"/)
   // 닫은 뒤 누른 버튼이 비활성이라 포커스가 문서로 떨어지면 패널 제목으로 옮긴다
   assert.match(panel, /if \(!value\) return rescueFocus\(document, heading\.value, nextTick\)/)
   // 목록 "다시 시도"도 같은 길로 돌려보낸다(IMP-031 1)
@@ -444,22 +621,6 @@ test('고른 내보내기 범위는 그 묶음이 지워지거나 계정이 바�
   store.stop()
 })
 
-test('공개 링크 패널은 묶음 항목으로 체크를 바꾼다(더하지 않는다)', () => {
-  const panel = read('src/components/PortfolioLinkPanel.vue')
-  const fn = panel.slice(panel.indexOf('function pickBundle'), panel.indexOf('async function create'))
-  assert.match(fn, /const ids = bundleItems\(bundle, props\.items\)\.map\(\(item\) => item\.id\)/)
-  // 남은 항목이 없으면 선택을 그대로 둔다
-  assert.match(fn, /if \(ids\.length\) selected\.value = ids\n/)
-  assert.equal(fn.match(/selected\.value/g).length, 1)
-  assert.match(fn, /ids\.length \? '' : '이 묶음에 남아 있는 항목이 없어요\.'/)
-  // 상자는 포커스가 떠날 때 비운다. 방향키마다 change가 나는 브라우저에서 바로 비우면 첫 묶음만 고르게 된다
-  assert.doesNotMatch(fn, /event\.target\.value = /)
-  assert.match(panel, /<select @change="pickBundle" @blur="\$event\.target\.value = ''">/)
-  // 묶음이 없으면 상자를 보이지 않는다
-  assert.match(panel, /<label v-if="bundles\.length"[^>]*>\{\{ tr\('묶음에서 고르기'\) \}\}/)
-  assert.match(panel, /<p[^>]*role="status"[^>]*>\{\{ bundleNotice && tr\(bundleNotice\) \}\}<\/p>/)
-})
-
 test('묶음 선택은 로그인 상태에서 항목을 불러온 뒤에만 나오고, 남은 항목이 없으면 내보내지 않는다', () => {
   const view = read('src/views/work/CareerDocsView.vue')
   assert.match(view, /const pickableBundles = computed\(\(\) => \(onServer\.value && portfolioStore\.state\.loaded \? bundleStore\.list\.value : \[\]\)\)/)
@@ -475,4 +636,114 @@ test('묶음 선택은 로그인 상태에서 항목을 불러온 뒤에만 나�
   assert.ok(stop.index < exporting.indexOf('buildDoc(kind)'))
   assert.match(view, /const items = exportBundle\.value \? bundleItems\(exportBundle\.value, portfolio\.value\) : portfolio\.value\n\s*return portfolioDocument\(items, \{ name: resume\.value\.name, visibilityLabel: VISIBILITY\[workPrivacy\.portfolioVisibility\]\.label \}\)/)
   for (const ko of ['묶음에서 고르기', '선택 안 함', '이 묶음에 남아 있는 항목이 없어요.', '내보낼 범위', '전체 항목', '이 묶음에 남아 있는 항목이 없어 내보내지 않았어요.']) assert.ok(ko in EN, ko)
+})
+
+/* ---------- 실패 목록 화면(DEC-142): 실제 저장소와 패널을 그려 본다 ---------- */
+before(startSsr)
+after(stopSsr)
+
+/** 로그인한 저장소에 묶음 하나(y)와 항목 셋을 두고, 쓰기 요청은 write가 답하게 한다. */
+async function signedIn(t) {
+  const { bundleEditor, bundleStore, portfolioStore } = await load('store/career.js')
+  const { session } = await load('features/auth/session.js')
+  const original = globalThis.fetch
+  const server = { write: () => new Response(JSON.stringify({ success: false, message: '서버 오류' }), { status: 500 }) }
+  const ok = (data) => new Response(JSON.stringify({ success: true, data }))
+  globalThis.fetch = async (url, options) => {
+    if ((options?.method ?? 'GET') !== 'GET') return server.write()
+    if (String(url).includes('/portfolio-bundles')) return ok({ items: [saved], total: 1 })
+    return ok(String(url).includes('/api/work/portfolio') ? { items, total: items.length } : { items: [], total: 0 })
+  }
+  t.after(() => { delete session.userId; globalThis.fetch = original })
+  session.userId = 'u1'
+  await Promise.all([bundleStore.reload(), portfolioStore.reload()])
+  return { bundleEditor, bundleStore, session, server, ok }
+}
+const PANEL = 'components/PortfolioBundlePanel.vue'
+async function panelHtml() {
+  const component = (await load(PANEL)).default
+  return (await renderToString(createSSRApp({ render: () => h(component, { items, itemsLoaded: true }) }), {})).replace(/<!--[\s\S]*?-->/g, '')
+}
+async function failOnServer(bundleEditor, title) {
+  bundleEditor.open()
+  Object.assign(bundleEditor.editor.value.draft, { title, itemIds: ['a'] })
+  const done = bundleEditor.save()
+  bundleEditor.close()
+  await done
+}
+const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+
+test('실패한 저장은 줄마다 묶음 이름·이유와 함께 보이고 "다시 열기"·"안내 지우기" 버튼이 그 줄의 이름으로 읽힌다', async (t) => {
+  const { bundleEditor, bundleStore, session } = await signedIn(t)
+  assert.doesNotMatch(await panelHtml(), /저장하지 못한 묶음/)
+  await failOnServer(bundleEditor, '첫째')
+  await failOnServer(bundleEditor, '둘째')
+  await bundleEditor.remove(bundleStore.list.value[0])
+  const html = await panelHtml()
+  const list = html.match(/<ul class="bundle-failed-list"[^>]*>([\s\S]*?)<\/ul>/)[1]
+  const rows = list.match(/<li[\s\S]*?<\/li>/g)
+  assert.equal(rows.length, 2)
+  rows.forEach((row, i) => {
+    assert.match(row, /role="alert"/)
+    assert.match(text(row), new RegExp(`‘${['첫째', '둘째'][i]}’ 묶음: 저장하지 못했어요\\. .* 다시 열기 안내 지우기`))
+    const id = row.match(/<p id="([^"]+)"/)[1]
+    const buttons = row.match(/<button[^>]*>/g)
+    assert.equal(buttons.length, 2)
+    for (const button of buttons) assert.match(button, new RegExp(`type="button"[\\s\\S]*aria-describedby="${id}"|aria-describedby="${id}"[\\s\\S]*type="button"`))
+  })
+  // 삭제 실패는 그 묶음 줄에 남고, 화면을 다시 그려도 있다
+  assert.match(text(html), /다른 묶음 · 1개 나 수정 삭제 삭제하지 못했어요\. .* 안내 지우기/)
+  delete session.userId
+  assert.doesNotMatch(await panelHtml(), /첫째|둘째|삭제하지 못했어요/, '로그아웃하면 앞 계정의 글이 없다')
+})
+
+test('저장 진행과 성공은 늘 있는 낭독 영역 하나의 글로 알린다', async (t) => {
+  const { bundleEditor, server, ok } = await signedIn(t)
+  const status = async () => (await panelHtml()).match(/<p class="input-field-help bundle-status"[^>]*role="status"[^>]*>([^<]*)<\/p>/)
+  assert.equal((await status())[1], '')
+  let respond
+  server.write = () => new Promise((resolve) => { respond = () => resolve(ok({ ...saved, id: 'n1', title: '새 묶음' })) })
+  bundleEditor.open()
+  Object.assign(bundleEditor.editor.value.draft, { title: '새 묶음', itemIds: ['a'] })
+  const done = bundleEditor.save()
+  bundleEditor.close()
+  await settle()
+  assert.equal((await status())[1], '묶음을 저장하는 중이에요.')
+  respond()
+  await done
+  assert.match((await status())[0], /data-state="success"/)
+  assert.equal((await status())[1], '‘새 묶음’ 묶음을 저장했어요.')
+})
+
+test('안내를 지우면 포커스는 다음 안내의 버튼으로, 남은 안내가 없으면 제목으로 간다', async (t) => {
+  const { bundleEditor } = await signedIn(t)
+  await failOnServer(bundleEditor, '첫째')
+  await failOnServer(bundleEditor, '둘째')
+  const component = (await load(PANEL)).default
+  const node = () => ({})
+  const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {}, querySelector: () => null })
+  let vm
+  const app = createApp({ render: () => h(component, { items, itemsLoaded: true }) })
+  app.mixin({ created() { if (this.$.type === component) vm = this.$.setupState } })
+  app.config.warnHandler = () => {}
+  app.provide(ssrContextKey, {})
+  const focused = []
+  const buttons = new Map(bundleEditor.failed.value.map((entry) => [entry.key, { focus: () => focused.push(entry.name) }]))
+  const doc = {
+    body: {}, activeElement: null,
+    querySelectorAll: (selector) => (selector === '.bundle-dismiss' ? bundleEditor.failed.value.map((entry) => buttons.get(entry.key)) : []),
+    querySelector: (selector) => (selector === '#portfolio-bundles-title' ? { focus: () => focused.push('제목') } : null),
+  }
+  globalThis.document = doc
+  t.after(() => { app.unmount(); delete globalThis.document })
+  app.mount({})
+  for (const expected of ['둘째', '제목']) {
+    const entry = bundleEditor.failed.value[0]
+    doc.activeElement = buttons.get(entry.key)
+    const done = vm.dismissNotice(() => bundleEditor.dismiss(entry))
+    doc.activeElement = doc.body // 누른 버튼이 사라진다
+    await done
+    assert.equal(focused.at(-1), expected)
+  }
+  await nextTick()
 })

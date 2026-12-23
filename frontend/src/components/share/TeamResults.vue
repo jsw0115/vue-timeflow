@@ -18,6 +18,7 @@ const props = defineProps({ groupId: { type: String, required: true }, role: { t
 const router = useRouter()
 const formId = useId()
 const errorId = useId()
+const deniedId = useId()
 const rows = ref([])
 const status = ref('loading')
 const notice = ref('')
@@ -111,6 +112,7 @@ async function remove(row) {
 // 저장하면 창이 닫히는 순간 연 버튼이 아직 꺼져 있어, 저장이 다 끝난 뒤 연 버튼으로 보낸다
 let restoreEditorFocus = async () => {}
 function openEditor(row = null) {
+  if (status.value === 'denied') return
   const restore = listFocus(row ? '.team-result-edit' : '.team-result-add', '.team-result-add')
   restoreEditorFocus = () => restore(row && `[data-result="${row.id}"] .team-result-edit`)
   notice.value = ''
@@ -164,14 +166,15 @@ const openPortfolio = () => router.push({ path: '/work/career', query: { tab: 'p
 <template>
   <div class="team-head">
     <h3>{{ tr('팀 결과물') }}</h3>
-    <button type="button" class="button-secondary team-result-add" :disabled="!!busy" @click="openEditor()">{{ tr('팀 결과물 추가') }}</button>
+    <!-- 권한 안내일 때 disabled로 끄면 행이 사라진 뒤 포커스가 갈 곳이 없다 -->
+    <button type="button" class="button-secondary team-result-add" :disabled="!!busy" :aria-disabled="status === 'denied' ? 'true' : undefined" :aria-describedby="status === 'denied' ? deniedId : undefined" @click="openEditor()">{{ tr('팀 결과물 추가') }}</button>
   </div>
   <p v-if="notice" class="input-field-help team-message" data-state="success" role="status">{{ notice }}</p>
   <p v-if="error" class="input-field-help team-message" data-state="error" role="alert">{{ tr(error) }}</p>
   <section class="card">
     <p v-if="status === 'loading'" class="input-field-help" role="status">{{ tr('팀 결과물을 불러오는 중이에요.') }}</p>
     <div v-else-if="status === 'error'" class="empty-state" role="status"><p>{{ tr('팀 결과물을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="load">{{ tr('다시 시도') }}</button></div>
-    <div v-else-if="status === 'denied'" class="empty-state" role="status"><p>{{ tr('팀 결과물을 볼 수 없어요. 그룹에서 빠졌거나 그룹이 삭제됐을 수 있어요.') }}</p></div>
+    <div v-else-if="status === 'denied'" class="empty-state" role="status"><p :id="deniedId">{{ tr('팀 결과물을 볼 수 없어요. 그룹에서 빠졌거나 그룹이 삭제됐을 수 있어요.') }}</p></div>
     <p v-else-if="!rows.length" class="empty-state">{{ tr('아직 팀 결과물이 없어요. \'팀 결과물 추가\'로 함께 만든 결과를 적어 보세요.') }}</p>
     <ul v-else class="team-list">
       <li v-for="row in rows" :key="row.id" class="event" :data-result="row.id">

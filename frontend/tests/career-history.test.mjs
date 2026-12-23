@@ -111,13 +111,15 @@ test('panel wiring', () => {
   assert.match(panel, /<details/)
   const summary = panel.match(/<summary[\s\S]*?<\/summary>/)[0]
   assert.doesNotMatch(summary, /<(button|a|input|select)\b/)
-  assert.match(panel.slice(panel.indexOf('</details>')), /<button[^>]*:aria-label="[^"]*이력 지우기/)
+  // 지우기는 펼친 안에만 있어 접힌 줄은 한 줄이다(DEC-143)
+  const opened = panel.slice(panel.indexOf('</summary>'), panel.indexOf('</details>'))
+  assert.match(opened, /<\/ol>[\s\S]*<button[^>]*:aria-label="[^"]*이력 지우기/)
+  assert.doesNotMatch(panel.slice(panel.indexOf('</details>')), /<button/)
   assert.ok(panel.includes('‘{title}’의 변경 이력을 모두 지울까요?'))
   assert.ok(panel.includes('경력은 그대로 두고 이력만 지워져요.'))
   assert.ok(panel.includes('이미 지운 경력이라 이 이력이 그 내용의 마지막 기록이에요.'))
   // 실패 안내는 누른 버튼 바로 뒤(같은 <li>), 성공하면 제목으로 포커스(BUG-018·IMP-030(1))
-  const afterDetails = panel.slice(panel.indexOf('</details>'))
-  assert.match(afterDetails.slice(0, afterDetails.indexOf('</li>')), /<\/button>\s*<p v-if="failedId === group\.careerId"[^>]*role="alert"/)
+  assert.match(opened, /<\/button>\s*<p v-if="failedId === group\.careerId"[^>]*role="alert"/)
   assert.match(panel, /<h3 id="career-history-title" ref="heading" tabindex="-1">/)
   assert.match(panel, /heading\.value\?\.focus\(\)/)
 })
@@ -133,7 +135,7 @@ const panelSource = readFileSync(new URL('../src/components/CareerHistoryPanel.v
 const renderGroup = async (group, locale) => {
   const tr = (ko, vars) => translate(ko, locale, vars)
   const template = panelSource.match(/<details>[\s\S]*?<\/details>/)[0]
-  const setup = () => ({ group, tr, savedAt, changeText: (a, c) => history.changeText(a, c, tr), isPair: history.isPair, shown: (v) => history.shown(v, tr) })
+  const setup = () => ({ group, busy: '', failedId: '', purge: () => {}, tr, savedAt, changeText: (a, c) => history.changeText(a, c, tr), isPair: history.isPair, shown: (v) => history.shown(v, tr) })
   return renderToString(createSSRApp({ template, setup }))
 }
 const plain = (html) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, '|').replace(/\|+/g, '|')
@@ -165,10 +167,16 @@ test('여러 줄 값은 이전·이후 두 덩어리로 나뉘고, 한 줄 값�
   assert.match(en, /\|Before\|하나\n둘\|After\|하나\n셋\|/)
 })
 
-test('좁은 폭에서는 지우기 버튼이 값 영역 아래로 내려가고, 영어 이름표는 한 줄이다', () => {
+test('접힌 줄의 글자는 제목·건수뿐이고 지우기 버튼은 펼친 안의 맨 끝에 있다(DEC-143)', async () => {
+  const html = await renderGroup(wrote, 'ko')
+  assert.equal(plain(html.match(/<summary>[\s\S]*?<\/summary>/)[0]).replaceAll('|', '').trim(), '리뉴얼  · 2건')
+  assert.match(html, /<\/ol><div class="history-purge"><button[^>]*aria-label="리뉴얼 이력 지우기"[^>]*>이력 지우기<\/button>/)
+})
+
+test('펼친 영역이 줄 전체를 쓰고, 영어 이름표는 한 줄이다', () => {
   const css = panelSource.slice(panelSource.indexOf('<style'))
-  // 목록 줄: 펼친 영역의 기본 폭이 줄 전체에 가까워 좁으면 버튼이 다음 줄로 간다(390px 패널 358px = 펼친 영역 320 + 버튼 88 + 간격 > 358)
-  assert.match(css, /\.history-list details \{[^}]*flex: 1 1 320px/)
+  // 버튼이 옆자리를 차지하지 않으므로 줄을 나누지 않는다
+  assert.doesNotMatch(css, /\.history-list > li \{[^}]*display: flex/)
   // 이름표 칸은 내용 폭(영어 'Employment status'도 한 줄)이고, 600px 이하에서는 이름 아래에 값을 쌓는다
   assert.match(css, /\.history-list dl \{[^}]*grid-template-columns: fit-content\(10rem\) minmax\(0, 1fr\)/)
   assert.match(css, /\.history-list dl div \{[^}]*grid-template-columns: subgrid/)

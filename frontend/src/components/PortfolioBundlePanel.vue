@@ -5,8 +5,9 @@ import TbModal from '../design-system/components/TbModal.vue'
 import TbButton from '../design-system/components/TbButton.vue'
 import SaveStatus from './SaveStatus.vue'
 import ConflictCompare from './ConflictCompare.vue'
+import { listFocus } from '../composables/useOverlayFocus.js'
 import { bundleEditor, bundleStore, portfolioStore } from '../store/career'
-import { MAX_BUNDLE_ITEMS, bundleItems, deleteFailureText, missingCount, moveItem, rescueFocus, toggleItem } from '../features/career/portfolioBundles.mjs'
+import { MAX_BUNDLE_ITEMS, bundleItems, missingCount, moveItem, rescueFocus, toggleItem } from '../features/career/portfolioBundles.mjs'
 import { tr } from '../store/locale'
 import { tbConfirm } from '../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../features/records/deleteNotice.mjs'
@@ -26,8 +27,8 @@ function retry() {
 }
 const titles = (ids) => ids.map((id) => props.items.find((item) => item.id === id)?.title ?? tr('지운 항목')).join('\n')
 
-const { editor, failed, busy, canSave, open, close, reopen, forget, save, keepMine } = bundleEditor
-// 상태는 패널 밖에 남고 창만 닫는다. 저장 중이었다면 실패가 failed에 남는다
+const { editor, failed, deleteErrors, saved, busy, canSave, open, close, reopen, dismiss, dismissDelete, save, keepMine, remove: removeBundle } = bundleEditor
+// 상태는 패널 밖에 남고 창만 닫는다. 저장에 실패한 입력은 failed에 남는다
 onBeforeUnmount(close)
 const chosen = computed(() => (editor.value ? bundleItems(editor.value.draft, props.items) : []))
 const announce = ref('')
@@ -58,8 +59,14 @@ async function move(index, delta) {
   ;(same.disabled ? other : same).focus()
 }
 
+// 누른 버튼이 줄과 함께 사라지므로 다음 안내의 같은 버튼으로, 없으면 제목으로 보낸다
+function dismissNotice(run) {
+  const restore = listFocus('.bundle-dismiss', '#portfolio-bundles-title')
+  run()
+  return restore()
+}
+
 const deleting = ref('')
-const failure = ref({ id: '', text: '' })
 async function remove(bundle, event) {
   const button = event.currentTarget
   if (!(await tbConfirm({
@@ -69,13 +76,7 @@ async function remove(bundle, event) {
     confirmLabel: tr('묶음 삭제'),
   }))) return
   deleting.value = bundle.id
-  failure.value = { id: '', text: '' }
-  try {
-    await bundleStore.remove(bundle)
-    forget(bundle.id)
-  } catch (error) {
-    failure.value = { id: bundle.id, text: deleteFailureText(error) }
-  }
+  await removeBundle(bundle)
   deleting.value = ''
   await nextTick()
   // 지워져 줄이 없어졌으면 제목으로, 남았으면 누른 버튼으로 돌려보낸다
@@ -95,11 +96,20 @@ async function remove(bundle, event) {
       <button type="button" class="button-secondary" @click="retry">{{ tr('다시 시도') }}</button>
     </div>
     <p v-else-if="!ready" class="input-field-help" role="status">{{ tr('묶음을 불러오는 중이에요.') }}</p>
-    <p v-if="busy && !editor" class="input-field-help" role="status">{{ tr('묶음을 저장하는 중이에요.') }}</p>
-    <div v-if="failed" class="bundle-failed">
-      <p class="input-field-help" data-state="error" role="alert">{{ tr('‘{title}’ 묶음: {message}', { title: failed.draft.title.trim(), message: tr(failed.saving.state.message) }) }}</p>
-      <button type="button" class="button-secondary" :disabled="busy || bundleStore.isPending(failed.base)" @click="reopen">{{ tr('다시 열기') }}</button>
-    </div>
+    <!-- 낭독 영역은 늘 두고 글만 바꾼다. 영역이 글과 함께 생기면 화면 낭독기가 건너뛴다 -->
+    <p class="input-field-help bundle-status" role="status" :data-state="saved ? 'success' : undefined">{{ busy && !editor ? tr('묶음을 저장하는 중이에요.') : saved && tr('‘{title}’ 묶음을 저장했어요.', { title: saved }) }}</p>
+    <template v-if="failed.length">
+      <p class="input-field-help">{{ tr('저장하지 못한 묶음이에요. 다시 열면 적던 내용이 그대로 있고, 안내를 지우면 함께 사라져요.') }}</p>
+      <ul class="bundle-failed-list">
+        <li v-for="entry in failed" :key="entry.key" class="bundle-failed">
+          <p :id="'bundle-failed-' + entry.key" class="input-field-help" data-state="error" role="alert">{{ tr('‘{title}’ 묶음: {message}', { title: entry.name, message: tr(entry.saving.state.message) }) }}</p>
+          <div class="bundle-actions">
+            <button type="button" class="button-secondary" :disabled="busy || bundleStore.isPending(entry.base)" :aria-describedby="'bundle-failed-' + entry.key" @click="reopen(entry)">{{ tr('다시 열기') }}</button>
+            <button type="button" class="button-text bundle-dismiss" :aria-describedby="'bundle-failed-' + entry.key" @click="dismissNotice(() => dismiss(entry))">{{ tr('안내 지우기') }}</button>
+          </div>
+        </li>
+      </ul>
+    </template>
     <ul v-if="bundles.length" class="bundle-list">
       <li v-for="bundle in bundles" :key="bundle.id">
         <div class="bundle-info">
@@ -111,7 +121,10 @@ async function remove(bundle, event) {
           <button type="button" class="button-secondary" :disabled="!ready || busy || bundleStore.isPending(bundle)" :aria-label="tr('{name} 수정', { name: bundle.title })" @click="open(bundle)">{{ tr('수정') }}</button>
           <button type="button" class="button-secondary" :disabled="!!deleting || bundleStore.isPending(bundle)" :aria-busy="deleting === bundle.id ? 'true' : undefined" :aria-label="tr('{name} 삭제', { name: bundle.title })" @click="remove(bundle, $event)">{{ tr('삭제') }}</button>
         </div>
-        <p v-if="failure.id === bundle.id" class="input-field-help bundle-error" data-state="error" role="alert">{{ tr(failure.text) }}</p>
+        <div v-if="deleteErrors[bundle.id]" class="bundle-failed bundle-error">
+          <p :id="'bundle-delete-failed-' + bundle.id" class="input-field-help" data-state="error" role="alert">{{ tr(deleteErrors[bundle.id]) }}</p>
+          <button type="button" class="button-text bundle-dismiss" :aria-describedby="'bundle-delete-failed-' + bundle.id" @click="dismissNotice(() => dismissDelete(bundle.id))">{{ tr('안내 지우기') }}</button>
+        </div>
       </li>
     </ul>
     <p v-else-if="bundleStore.state.loaded" class="empty-state">{{ tr('아직 묶음이 없어요. 자주 함께 보여 주는 항목을 묶어 두면 링크를 만들거나 내보낼 때 한 번에 고를 수 있어요.') }}</p>
@@ -152,7 +165,10 @@ async function remove(bundle, event) {
 .portfolio-bundles { display: grid; gap: var(--space-md); margin-bottom: var(--space-xl); }
 .portfolio-bundles h3, .portfolio-bundles p { margin: 0; }
 .bundle-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); }
-.bundle-failed { display: grid; justify-items: start; gap: var(--space-sm); }
+.bundle-failed { display: grid; justify-items: start; gap: var(--space-sm); overflow-wrap: anywhere; }
+.bundle-failed-list { display: grid; gap: var(--space-md); margin: 0; padding: 0; list-style: none; }
+/* 비어 있는 낭독 영역이 묶음 이름과 목록 사이에 빈 줄을 만들지 않게 한다 */
+.bundle-status:empty { position: absolute; }
 /* compact의 --control-height(42px)로는 모자라 누르는 높이를 따로 받친다 */
 .bundle-head button, .bundle-failed button, .bundle-actions button, .bundle-target { min-height: var(--input-height); }
 .bundle-list, .bundle-order { margin: 0; padding: 0; list-style: none; }

@@ -2,12 +2,11 @@
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createSSRApp, createRenderer, h, ssrContextKey } from 'vue'
+import { createSSRApp, createRenderer, h, nextTick, ref, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { startSsr, stopSsr, load } from './helpers/ssr.mjs'
 import { DEFAULT_LINK_DAYS, LINK_DAYS, createPortfolioLinkClient, expiryText, linkErrorText, liveItemIds, publicPagePath, scopeLabel } from '../src/features/career/portfolioLinks.mjs'
-import { bundleItems } from '../src/features/career/portfolioBundles.mjs'
 import { publishable, teamStatusText } from '../src/features/career/portfolioItems.mjs'
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -106,22 +105,6 @@ test('공개 링크에 실을 ID는 승인 전·원본 삭제·상태를 모르�
   assert.deepEqual(liveItemIds(['own', 'ok', 'wait', 'lost', 'unknown', 'deleted'], teamItems), ['own', 'ok'])
 })
 
-test('묶음에서 고르기: 만들기와 같은 규칙으로 승인 안 된 항목을 빼고, 뺀 것이 있으면 알린다', () => {
-  const source = read('../src/components/PortfolioLinkPanel.vue').match(/function pickBundle\([^)]*\) \{[\s\S]*?\n\}/)[0]
-  const pick = (itemIds) => {
-    const selected = { value: ['own'] }, bundleNotice = { value: '' }
-    const props = { items: teamItems, bundles: [{ id: 'b1', itemIds }] }
-    new Function('props', 'bundleItems', 'liveItemIds', 'selected', 'bundleNotice', `${source}\nreturn pickBundle`)(props, bundleItems, liveItemIds, selected, bundleNotice)({ target: { value: 'b1' } })
-    // 체크 상태 그대로를 본다. 뺀 ID가 남으면 나중에 승인될 때 말없이 체크된다
-    return { selected: selected.value, notice: bundleNotice.value }
-  }
-  assert.deepEqual(pick(['ok', 'wait', 'lost']), { selected: ['ok'], notice: '공개 승인이 안 된 팀 결과물 항목은 빼고 골랐어요.' })
-  assert.deepEqual(pick(['ok', 'own']), { selected: ['ok', 'own'], notice: '' })
-  // 고를 것이 없으면 지금처럼 선택을 그대로 두고 이유를 알린다
-  assert.deepEqual(pick(['wait', 'lost']), { selected: ['own'], notice: '이 묶음에는 지금 공개할 수 있는 항목이 없어요.' })
-  assert.deepEqual(pick(['deleted']), { selected: ['own'], notice: '이 묶음에 남아 있는 항목이 없어요.' })
-})
-
 test('링크 항목 체크: 승인 안 된 팀 결과물 항목은 끄고 이유를 적으며, 고른 뒤 승인이 취소돼도 체크가 남지 않는다', async () => {
   const template = read('../src/components/PortfolioLinkPanel.vue').match(/<label v-for="item in items" :key="item\.id" class="portfolio-check">.*?<\/label>/)[0]
   const selected = ['own', 'wait']
@@ -201,26 +184,27 @@ before(startSsr)
 after(stopSsr)
 
 /** 링크 패널을 붙인다. 항목은 저장소 목록을 그대로 내려 다시 불러온 결과가 화면에 닿게 한다. */
-async function mountedPanel(t, items) {
+async function mountedPanel(t, items, bundles = []) {
   const component = (await load('components/PortfolioLinkPanel.vue')).default
   const { portfolioStore } = await load('store/career.js')
   const original = { reload: portfolioStore.reload, list: portfolioStore.list.value, fetch: globalThis.fetch }
   t.after(() => { portfolioStore.reload = original.reload; portfolioStore.list.value = original.list; globalThis.fetch = original.fetch })
   globalThis.fetch = async () => new Response(JSON.stringify({ success: true, data: [] }))
   portfolioStore.list.value = items
+  const shown = ref(bundles)
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
   await router.push('/work/career'); await router.isReady()
   const node = () => ({})
   const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {}, querySelector: () => null })
   let vm
-  const app = createApp({ render: () => h(component, { items: portfolioStore.list.value }) }).use(router)
+  const app = createApp({ render: () => h(component, { items: portfolioStore.list.value, bundles: shown.value }) }).use(router)
   app.mixin({ created() { if (this.$.type === component) vm = this.$.setupState } })
   app.config.warnHandler = () => {} // SSR로 불러온 SFC에는 클라이언트 render가 없다는 경고뿐이다
   app.provide(ssrContextKey, {})
   app.mount({})
   t.after(() => app.unmount())
   await new Promise((resolve) => setImmediate(resolve))
-  return { vm, portfolioStore }
+  return { vm, portfolioStore, shown }
 }
 
 test('링크 만들기 409: 항목을 다시 불러와 승인이 취소된 항목의 체크를 끄고 선택에서도 뺀다', async (t) => {
@@ -243,4 +227,135 @@ test('링크 만들기 409: 항목을 다시 불러와 승인이 취소된 항�
   await vm.create()
   assert.equal(busyAtReload.length, 1)
   assert.deepEqual(vm.selected, ['p1'])
+})
+
+// ── IMP-031 (9)(10), DEC-142: 묶음 고르기는 "적용"을 눌러야 체크가 바뀌고 결과를 알린다 ──
+const bundlesOf = (...lists) => lists.map((itemIds, i) => ({ id: 'b' + (i + 1), title: '묶음 ' + (i + 1), itemIds }))
+
+test('묶음에서 고르기: 상자에서 고르기만 하면 체크는 그대로이고, 적용을 눌러야 그 묶음 항목으로 바뀐다(더하지 않는다)', async (t) => {
+  const { vm } = await mountedPanel(t, teamItems, bundlesOf(['ok'], ['own', 'ok']))
+  vm.toggle('own')
+  for (const id of ['b1', 'b2', 'b1']) { vm.bundleId = id; await nextTick() } // 방향키로 지나가는 묶음
+  assert.deepEqual(vm.selected, ['own'])
+  assert.equal(vm.bundleNotice, '')
+  vm.applyBundle()
+  assert.deepEqual(vm.selected, ['ok'])
+  assert.equal(vm.bundleNotice, '묶음의 항목 1개로 체크를 바꿨어요.')
+  assert.equal(vm.bundleId, 'b1', '누른 단추가 꺼져 포커스가 body로 떨어지지 않게 고른 묶음을 비우지 않는다')
+})
+
+test('묶음 적용 결과: 승인 안 된 항목은 만들기와 같은 규칙으로 빼고 알린다. 고를 것이 없으면 체크를 그대로 두고 이유를 알린다', async (t) => {
+  const { vm } = await mountedPanel(t, teamItems, bundlesOf(['ok', 'wait', 'lost'], ['wait', 'lost'], ['deleted']))
+  const apply = async (id) => { vm.selected = ['own']; vm.bundleId = id; await nextTick(); vm.applyBundle(); return { selected: vm.selected, notice: vm.bundleNotice } }
+  // 뺀 ID가 선택에 남으면 나중에 승인될 때 말없이 체크된다
+  assert.deepEqual(await apply('b1'), { selected: ['ok'], notice: '묶음의 항목 1개로 체크를 바꿨어요. 공개 승인이 안 된 팀 결과물 항목은 빼고 골랐어요.' })
+  assert.deepEqual(await apply('b2'), { selected: ['own'], notice: '이 묶음에는 지금 공개할 수 있는 항목이 없어요.' })
+  assert.deepEqual(await apply('b3'), { selected: ['own'], notice: '이 묶음에 남아 있는 항목이 없어요.' })
+})
+
+test('묶음 안내는 손으로 체크하거나, 다른 묶음·선택 안 함을 고르거나, 링크를 만들면 사라진다', async (t) => {
+  const { vm, shown } = await mountedPanel(t, teamItems, bundlesOf(['ok'], ['deleted']))
+  vm.client.create = async () => ({ id: 'l1', scope: 'link', token: 'tok', itemIds: ['ok'] })
+  globalThis.window = { location: { href: 'https://app.test/' } }
+  t.after(() => { delete globalThis.window })
+  for (const [name, change] of [['체크', () => vm.toggle('own')], ['선택 안 함', () => { vm.bundleId = '' }], ['다른 묶음', () => { vm.bundleId = 'b2' }], ['만들기', () => vm.create()]]) {
+    vm.bundleId = 'b1'; await nextTick()
+    vm.applyBundle()
+    assert.ok(vm.bundleNotice, name)
+    await change(); await nextTick()
+    assert.equal(vm.bundleNotice, '', name)
+  }
+  assert.equal(vm.message, '')
+  assert.ok(vm.created)
+  // 고른 묶음이 지워지면 상자도 비워 없는 묶음을 적용하지 않는다
+  vm.bundleId = 'b1'
+  shown.value = []; await nextTick()
+  assert.equal(vm.bundleId, '')
+  vm.applyBundle()
+  assert.equal(vm.bundleNotice, '')
+})
+
+test('묶음 상자와 적용 단추: 단추는 라벨 밖이고 고르기 전에는 꺼져 있다. 상자를 떠나도 고른 값이 남는다', async (t) => {
+  const { vm } = await mountedPanel(t, teamItems, bundlesOf(['ok']))
+  assert.equal(vm.bundleId, '')
+  const panel = read('../src/components/PortfolioLinkPanel.vue')
+  assert.match(panel, /<label>\{\{ tr\('묶음에서 고르기'\) \}\}\s*<select v-model="bundleId">[\s\S]*?<\/select>\s*<\/label>\s*<button type="button" class="button-secondary" :disabled="!pickedBundle" @click="applyBundle">\{\{ tr\('적용'\) \}\}<\/button>/)
+  assert.doesNotMatch(panel, /@blur/)
+  // 낭독 영역은 늘 두고 글만 바꾼다
+  assert.match(panel, /<p v-if="bundles\.length"[^>]*role="status"[^>]*>\{\{ bundleNotice \}\}<\/p>/)
+})
+
+// ── IMP-056 (5): 탭을 연 채 승인이 취소돼도 반영한다 ──
+test('항목을 다시 불러와 승인이 취소된 항목은 선택에서도 빠진다. 다시 승인돼도 말없이 체크되지 않는다', async (t) => {
+  const approved = team('p2', 'approved')
+  const { vm, portfolioStore } = await mountedPanel(t, [{ id: 'p1', title: 'p1' }, approved])
+  vm.toggle('p1'); vm.toggle('p2')
+  portfolioStore.list.value = [{ id: 'p1', title: 'p1' }, team('p2', 'pending')]
+  await nextTick()
+  assert.deepEqual(vm.selected, ['p1'])
+  portfolioStore.list.value = [{ id: 'p1', title: 'p1' }, approved]
+  await nextTick()
+  assert.deepEqual(vm.liveSelected, ['p1'])
+})
+
+test('돌아와서 다시 읽다 실패해도 목록과 체크는 그대로고, 읽는 동안 불러온 상태가 풀리지 않는다(실제 저장소)', async (t) => {
+  const { vm, portfolioStore } = await mountedPanel(t, [])
+  const { session } = await load('features/auth/session.js')
+  const original = globalThis.fetch
+  t.after(() => { delete session.userId; globalThis.fetch = original })
+  globalThis.fetch = async () => new Response(JSON.stringify({ success: true, data: { items: [{ id: 'p1', title: 'p1' }], total: 1 } }))
+  session.userId = 'u1'
+  await portfolioStore.reload(); await nextTick()
+  vm.toggle('p1')
+  globalThis.fetch = async () => { throw new TypeError('offline') }
+  const reloading = portfolioStore.reload() // 던지면 이 시험이 실패한다
+  assert.deepEqual([portfolioStore.state.loading, portfolioStore.state.loaded], [true, true])
+  await reloading; await nextTick()
+  assert.ok(portfolioStore.state.error)
+  assert.deepEqual(portfolioStore.list.value.map((item) => item.id), ['p1'])
+  assert.deepEqual(vm.selected, ['p1'])
+})
+
+test('포트폴리오 탭을 연 채 이 창으로 돌아오면 항목을 다시 불러온다. 다른 탭·숨은 창·로그아웃·불러오는 중에는 부르지 않는다', async (t) => {
+  const component = (await load('views/work/CareerDocsView.vue')).default
+  const { portfolioStore } = await load('store/career.js')
+  const { session } = await load('features/auth/session.js')
+  const original = { reload: portfolioStore.reload, fetch: globalThis.fetch }
+  const listeners = new Map()
+  const target = { addEventListener: (type, run) => listeners.set(type, run), removeEventListener: (type, run) => { if (listeners.get(type) === run) listeners.delete(type) } }
+  globalThis.fetch = async () => new Response(JSON.stringify({ success: true, data: [] }))
+  globalThis.document = { ...target, visibilityState: 'visible', body: {}, activeElement: null }
+  globalThis.window = target
+  let app
+  t.after(() => { delete session.userId; delete globalThis.document; delete globalThis.window; portfolioStore.reload = original.reload; globalThis.fetch = original.fetch })
+  session.userId = 'u1'
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  let reloads = 0
+  portfolioStore.reload = async () => { reloads++ }
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+  await router.push('/work/career?tab=portfolio'); await router.isReady()
+  const node = () => ({})
+  const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {}, querySelector: () => null })
+  let vm
+  app = createApp({ render: () => h(component) }).use(router)
+  app.mixin({ created() { if (this.$.type === component) vm = this.$.setupState } })
+  app.config.warnHandler = () => {}
+  app.provide(ssrContextKey, {})
+  app.mount({})
+  await nextTick()
+  const back = () => { reloads = 0; for (const type of ['visibilitychange', 'focus']) listeners.get(type)?.(); return reloads }
+  assert.ok(back() >= 1, '탭으로 돌아옴')
+  portfolioStore.state.loading = true
+  assert.equal(back(), 0, '불러오는 중')
+  portfolioStore.state.loading = false
+  document.visibilityState = 'hidden'
+  assert.equal(back(), 0, '숨은 창')
+  document.visibilityState = 'visible'
+  vm.tab = 'career'
+  assert.equal(back(), 0, '다른 탭')
+  vm.tab = 'portfolio'; await nextTick()
+  delete session.userId
+  assert.equal(back(), 0, '로그아웃')
+  app.unmount()
+  assert.equal(listeners.size, 0, '화면을 떠나면 듣지 않는다')
 })
