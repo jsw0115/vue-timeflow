@@ -30,6 +30,9 @@ export function accountToday({ timeZone = '', startHour = 0 } = {}, now = new Da
   return fromDay(Date.UTC(y, m - 1, d) - (h < start ? DAY : 0))
 }
 
+// 앞 글자까지 잡는 규칙은 before 그룹으로 표시한다. lookbehind는 Safari 16.4 미만에서 문법 오류라 쓰지 않는다
+const matched = (match) => match[0].slice(match.groups?.before.length ?? 0)
+
 function findDate(text, today) {
   const rules = [
     [/(오늘|내일|모레|글피)/, (m) => addDays(today, { 오늘: 0, 내일: 1, 모레: 2, 글피: 3 }[m[1]])],
@@ -40,10 +43,10 @@ function findDate(text, today) {
     }],
     [/월말/, () => { const [y, mo] = today.split('-').map(Number); return addDays(validDate(mo === 12 ? y + 1 : y, mo === 12 ? 1 : mo + 1, 1), -1) }],
     [/(\d{1,2})\s*월\s*(\d{1,2})\s*일/, (m) => validDate(+today.slice(0, 4), +m[1], +m[2])],
-    [/(?<![\d:])(\d{1,2})\/(\d{1,2})(?![\d:])/, (m) => validDate(+today.slice(0, 4), +m[1], +m[2])],
-    [/(?<![\d월])(\d{1,2})\s*일(?!\s*(?:간|동안))/, (m) => {
+    [/(?<before>^|[^\d:])(\d{1,2})\/(\d{1,2})(?![\d:])/, (m) => validDate(+today.slice(0, 4), +m[2], +m[3])],
+    [/(?<before>^|[^\d월])(\d{1,2})\s*일(?!\s*(?:간|동안))/, (m) => {
       const [y, mo, d] = today.split('-').map(Number)
-      return +m[1] >= d ? validDate(y, mo, +m[1]) : validDate(mo === 12 ? y + 1 : y, mo === 12 ? 1 : mo + 1, +m[1])
+      return +m[2] >= d ? validDate(y, mo, +m[2]) : validDate(mo === 12 ? y + 1 : y, mo === 12 ? 1 : mo + 1, +m[2])
     }],
     [/([일월화수목금토])요일/, (m) => addDays(today, (WEEKDAYS.indexOf(m[1]) - weekday(today) + 7) % 7)],
   ]
@@ -52,7 +55,7 @@ function findDate(text, today) {
     if (!match) continue
     const date = resolve(match)
     // 적은 날짜가 달력에 없으면(2월 30일 등) 다른 규칙으로 바꿔 읽지 않고 날짜 없음으로 둔다
-    return date ? { date, match: match[0] } : null
+    return date ? { date, match: matched(match) } : null
   }
   return null
 }
@@ -62,8 +65,8 @@ function findTime(text) {
   if (match) return { candidates: [time(0)], nextDay: true, match: match[0], label: '자정' }
   match = /정오/.exec(text)
   if (match) return { candidates: [time(12)], match: match[0] }
-  match = /(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/.exec(text)
-  if (match) return { candidates: [time(+match[1], +match[2])], match: match[0] }
+  match = /(?<before>^|\D)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/.exec(text)
+  if (match) return { candidates: [time(+match[2], +match[3])], match: matched(match) }
   match = /(오전|아침|새벽|오후|저녁|밤|낮)?\s*(\d{1,2})\s*시(?:\s*(반|\d{1,2}\s*분))?/.exec(text)
   if (!match) return null
   const hour = +match[2], minute = match[3] === '반' ? 30 : match[3] ? parseInt(match[3], 10) : 0

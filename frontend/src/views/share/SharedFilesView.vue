@@ -12,6 +12,7 @@ import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
 import { shareClient } from '../../features/share/share.js'
 import { attachmentClient } from '../../features/attachments/attachments.js'
+import { splitSentences } from '../../features/i18n/sentences.mjs'
 import {
   FILE_LIMIT_TEXT, RETENTION_PRESETS, fileError, formatBytes, toFileRow, mergeFiles, isExpired, daysLeft, expiryLabel, expiryDate, attachmentErrorText,
 } from '../../features/attachments/attachmentClient.mjs'
@@ -247,7 +248,7 @@ function kindIcon(kind) {
 }
 const extension = (name) => (name.includes('.') ? name.split('.').pop().toUpperCase() : 'FILE')
 // 검사 문구는 한도 안내와 이어 붙인 것이 있어(예: 한도 + '더 작은 파일을…') 문장마다 옮긴다
-const sentences = (text) => String(text ?? '').split(/(?<=\.) /).map((part) => tr(part)).join(' ')
+const sentences = (text) => splitSentences(text).map((part) => tr(part)).join(' ')
 </script>
 
 <template>

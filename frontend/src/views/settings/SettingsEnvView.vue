@@ -12,6 +12,7 @@ import { applyPersona, clearPersona, personaStart, undoPersona } from '../../sto
 import { savedAt } from '../../features/career/documentVersions.mjs'
 import { bodyLocale, chooseLocale, localeState, tr } from '../../store/locale'
 import { LOCALES, formatDate, formatWon } from '../../features/i18n/locale.mjs'
+import { splitSentences } from '../../features/i18n/sentences.mjs'
 import { radioKeys } from '../../utils/radioKeys.mjs'
 import { session } from '../../features/auth/session.js'
 
@@ -29,7 +30,7 @@ watch(() => [session.userId, startLocal.emptied], () => { personaChoice.value = 
 // 표시 언어(PR-32 1단계). 날짜·금액 형식 미리 보기는 고정 예시 값이다
 const LOCALE_SAMPLE_DATE = new Date(2026, 10, 25)
 // 저장소 안내는 문장을 이어 붙인 것이 있어(예: 되돌린 뒤 목표 안내) 문장마다 옮긴다
-const sentences = (text) => String(text ?? '').split(/(?<=\.) /).map((part) => tr(part)).join(' ')
+const sentences = (text) => splitSentences(text).map((part) => tr(part)).join(' ')
 
 // 아래 '기본값'(시작 화면·날짜 형식·한 주의 시작)은 저장하는 곳이 없는 예시다. 누르면 저장하지 않았다고 알린다(PR-32 12단계에서 "저장했어요"를 고침)
 function save() {
