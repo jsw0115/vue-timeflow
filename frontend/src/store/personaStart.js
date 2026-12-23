@@ -4,7 +4,8 @@ import { session } from '../features/auth/session.js'
 import { apiRequest } from '../features/auth/apiRequest.js'
 import { MAX_FAVORITES } from '../features/nav/favorites.mjs'
 import { cleanPersona, composeMenus, personaLayout, personaOf } from '../features/start/personas.mjs'
-import { START_PATH, cleanStart, createStartAccount, startErrorText } from '../features/start/startAccount.mjs'
+import { onSendPending, settingsStorage } from '../features/offline/offlineQueue.js'
+import { START_PATH, TAKEN_NOTE, WAITING_NOTE, cleanPart, cleanStart, createStartAccount, leftFate, partKey, startErrorText } from '../features/start/startAccount.mjs'
 import { cleanMenuPaths, keepableMenus, localMenus, navFavorites } from './navFavorites.js'
 import { WIDGET_CATALOG, dashboardState, isTemplateDefault, localLayout, readLayout, withCatalog, writeLayout } from './dashboard.js'
 import { careerGoal, chooseCareerGoal } from './careerGoal.js'
@@ -26,6 +27,7 @@ function localStart() {
  * persona가 null이면 유형을 아직 고르지 않았다는 뜻이다. 사이드바는 예전처럼 모든 묶음을 보이고 홈에 고르기 안내를 둔다.
  * expandAll은 '모든 메뉴 항상 펼치기'다. undo는 마지막 적용 직전 구성(한 번 되돌리기)이고, 로그인 중에는 이 창에만 둔다.
  * syncError는 화면의 값이 계정에 없다는 안내다. 저장되면 비운다.
+ * resend는 저장하지 못해 이 기기에 남겨 둔 값이 있으면 waiting(다시 보낼 예정)·sending(보내는 중)이다(DEC-62).
  * loading은 계정 값을 기다리는 동안 참이다. 아직 모르는 유형을 '고르지 않았다'고 보이지 않게 한다.
  */
 export const personaStart = reactive({
@@ -37,6 +39,7 @@ export const personaStart = reactive({
   undo: null,
   loading: false,
   syncError: '',
+  resend: '',
   hintDismissed: hintClosed(),
 })
 watch(() => ({ persona: personaStart.persona, expandAll: personaStart.expandAll }), (value) => writeLocalJson(LOCAL_KEYS.start, value, localStart()))
@@ -57,8 +60,11 @@ let applying = 0
 let loaded = false
 // 로그아웃 상태에서 고른 값을 이 계정에 올려야 하면, 그 올리기다(startUpload). 다음 계정에 다시 올리지 않게 한다
 let moving = {}
-// 계정에 저장하지 못한 구역(start·layout)
-const unsaved = new Set()
+// 계정에 저장하지 못한 구역(start·layout)과 그 안내
+const unsaved = new Map()
+/** 구역마다 이 창이 아는 계정 상태. base는 마지막으로 본 version, tried는 보냈지만 결과를 모르는 값, left는 이 기기에 남겨 둔 값이다. */
+const unseen = () => ({ start: { base: 0, tried: [], left: null }, layout: { base: 0, tried: [], left: null } })
+let seen = unseen()
 
 /** 메뉴 목록은 App.vue가 initNavFavorites로 넘긴다. 그 전에는 경로를 검사할 수 없어 기다린다. */
 function menusReady() {
@@ -80,50 +86,92 @@ function inTurn(part, send) {
   turns[part] = mine.catch(() => {})
   return mine
 }
-const saveNow = (part, save) => () => inTurn(part, async () => {
-  const move = moving, asked = generation
-  try { await save() } catch (error) { move[part]?.failed(error); throw error }
+const screen = {
+  start: () => ({ persona: personaStart.persona, menu: [...navFavorites.paths], expandAll: personaStart.expandAll }),
+  layout: () => ({ layout: readLayout() }),
+}
+/** keeping이면 결과를 모르는 실패(연결 끊김·시간 초과·서버 오류·로그인 만료)에서 값을 고친 계정의 것으로 이 기기에 남긴다(DEC-62). */
+const saveNow = (part, keeping = false) => inTurn(part, async () => {
+  const move = moving, asked = generation, mine = seen[part], owner = session.userId, queuedAt = Date.now(), body = screen[part]()
+  let row
+  try { row = await account.save(part, body, mine) } catch (error) {
+    move[part]?.failed(error)
+    // 읽고 쓰는 사이에 계정이 바뀐 것(stale)도 고친 계정에는 아직 저장되지 않은 것이다
+    const stale = error?.kind === 'stale' && asked === generation
+    // 4xx는 저장하지 않은 것이 확실한 거절이라 다시 보내지 않는다. 401은 로그인이 끝난 것이라 다시 로그인하면 보낸다
+    const unknown = !stale && !(error?.status >= 400 && error.status < 500 && error.status !== 401)
+    const item = keeping ? { owner, seq: part, body, queuedAt } : mine.left
+    if (unknown && item) mine.left = await keep({ ...item, base: mine.base, tried: [...mine.tried] })
+    else if (keeping && !stale) { await drop(mine.left); mine.left = null }
+    throw error
+  }
   move[part]?.done(); move[part] = null
+  await drop(mine.left)
+  Object.assign(mine, { base: row?.version ?? 0, tried: [], left: null })
   if (asked === generation) settled(part)
 })
-const saveStartNow = saveNow('start', () => account.saveStart({ persona: personaStart.persona, menu: navFavorites.paths, expandAll: personaStart.expandAll }))
-const saveLayoutNow = saveNow('layout', () => account.saveLayout(readLayout()))
+/** 늦게 실패한 옛 저장은 그 뒤에 남긴 새 값을 덮지 않는다. 기기에 남기지 못하면 null을 돌려준다. */
+async function keep(item) {
+  try {
+    if (!(await settingsStorage.list(item.owner)).some((row) => row.seq === item.seq && row.queuedAt > item.queuedAt)) await settingsStorage.put(item)
+    return item
+  } catch { return null }
+}
+/** 남겨 둔 값을 지운다. 그 뒤에 다른 탭이 남긴 새 값은 두고, 지우지 못해도 다음에 읽을 때 이미 저장된 값으로 정리된다. */
+async function drop(item) {
+  if (!item) return
+  try { if ((await settingsStorage.list(item.owner)).some((row) => row.seq === item.seq && row.queuedAt <= item.queuedAt)) await settingsStorage.remove(item.owner, item.seq) } catch { /* 위 설명 */ }
+}
+const leftParts = () => Object.keys(seen).filter((part) => seen[part].left)
 function fail(text) { personaStart.syncError = personaStart.message = text }
+/** 이 구역의 값이 계정에 없다고 알린다. */
+function unsettled(part, text) { unsaved.delete(part); unsaved.set(part, text); fail(text) }
 function settled(part) {
   unsaved.delete(part)
-  if (unsaved.size || !personaStart.syncError) return
-  if (personaStart.message === personaStart.syncError) personaStart.message = ''
-  personaStart.syncError = ''
+  if (personaStart.resend === 'waiting' && !leftParts().length) personaStart.resend = ''
+  if (!personaStart.syncError) return
+  const rest = [...unsaved.values()].pop() ?? ''
+  if (personaStart.message === personaStart.syncError) personaStart.message = rest
+  personaStart.syncError = rest
 }
 /** 자동 저장과 올리기. 실패하면 그 값이 어디에 있는지 사실대로 알린다. */
-async function sync(part, task, uploading = false) {
+async function sync(part, { uploading = false, keeping = !uploading } = {}) {
   const asked = generation
-  try { await task() } catch (error) {
+  try { await saveNow(part, keeping) } catch (error) {
     if (asked !== generation) return
     // 다른 탭이 그 값을 먼저 다른 계정에 올리기 시작했다. 화면에서 빼고 다시 불러온다
     if (error?.kind === 'stale') { void reload(); return }
-    unsaved.add(part)
-    fail(uploading && error?.status !== 409 ? '계정에 저장하지 못했어요. 로그아웃 상태에서 고른 값은 이 브라우저에 남아 있고 새로 고치면 다시 올려요.' : startErrorText(error))
+    unsettled(part, seen[part].left ? WAITING_NOTE : uploading && error?.status !== 409 ? '계정에 저장하지 못했어요. 로그아웃 상태에서 고른 값은 이 브라우저에 남아 있고 새로 고치면 다시 올려요.' : startErrorText(error))
+    if (personaStart.resend !== 'sending') personaStart.resend = leftParts().length ? 'waiting' : ''
   }
 }
+/** 남겨 둔 값이 있는 구역만 지금 화면 값으로 다시 보낸다. 연결 복구·화면 복귀·로그인 때와 '지금 보내기'에서 부른다. */
+export async function resendStart() {
+  if (!canSync() || personaStart.status === 'saving' || personaStart.resend === 'sending' || !leftParts().length) return
+  const asked = generation
+  personaStart.resend = 'sending'
+  for (const part of leftParts()) if (asked === generation && seen[part].left) await sync(part)
+  if (asked === generation) personaStart.resend = leftParts().length ? 'waiting' : ''
+}
+onSendPending(resendStart)
 function canSync() { return Boolean(session.userId) && loaded && !applying }
-function debounce(part, task) {
+function debounce(part) {
   let timer
   return () => {
     if (!canSync()) return
     clearTimeout(timer)
     const asked = generation
-    timer = setTimeout(() => { if (asked === generation && canSync()) void sync(part, task) }, 800)
+    timer = setTimeout(() => { if (asked === generation && canSync()) void sync(part) }, 800)
   }
 }
-const queueStart = debounce('start', saveStartNow)
-const queueLayout = debounce('layout', saveLayoutNow)
+const queueStart = debounce('start')
+const queueLayout = debounce('layout')
 watch(() => [[...navFavorites.paths], personaStart.persona, personaStart.expandAll], () => queueStart())
 watch(() => dashboardState.layout, () => queueLayout(), { deep: true })
 
 /** 앞 계정의 값을 모두 비우고 로그아웃 상태에서 고른 값(없으면 기본값)을 보인다. */
 function showLocal(signedIn) {
-  Object.assign(personaStart, localStart(), { status: 'idle', message: '', syncError: '', dropped: [], undo: signedIn ? null : readLocalJson(LOCAL_KEYS.undo), loading: signedIn })
+  Object.assign(personaStart, localStart(), { status: 'idle', message: '', syncError: '', resend: '', dropped: [], undo: signedIn ? null : readLocalJson(LOCAL_KEYS.undo), loading: signedIn })
   // 메뉴 목록을 받기 전이면 initNavFavorites가 읽는다
   if (navFavorites.ready) navFavorites.paths = localMenus()
   writeLayout(localLayout())
@@ -138,12 +186,14 @@ async function follow(id) {
   moving = {}
   turns = {}
   unsaved.clear()
+  const mine = seen = unseen()
   // 앞 계정에 올리던 값은 화면에 보이지 않으므로, 그동안 바뀐 값은 이 계정에서 직접 고른 것이다
   const own = { start: heldByOther('start'), layout: heldByOther('layout') }
   showLocal(Boolean(id))
   if (!id) return
-  let saved
-  try { saved = await account.load() } catch {
+  let saved, kept
+  // 남겨 둔 값을 읽지 못하면 계정 값만 보인다
+  try { [saved, kept] = await Promise.all([account.load(), settingsStorage.list(id).catch(() => [])]) } catch {
     if (asked !== generation) return
     personaStart.loading = false
     fail('계정의 메뉴 설정을 불러오지 못했어요. 지금 바꾸는 값은 계정에 저장되지 않으니 화면을 새로 고쳐 주세요.')
@@ -154,6 +204,23 @@ async function follow(id) {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
   confirmUpload('start', saved.start && same([personaStart.persona, personaStart.expandAll, navFavorites.paths], [saved.start.persona, saved.start.expandAll, cleanMenuPaths(saved.start.menu ?? [])]))
   confirmUpload('layout', saved.layout && same(readLayout(), withCatalog(saved.layout)))
+  for (const part of ['start', 'layout']) {
+    mine[part].base = saved.rows[part]?.version ?? 0
+    const item = kept.find((row) => row.seq === part)
+    if (!item) continue
+    const fate = leftFate(part, saved.rows[part], item)
+    // 화면은 아직 로그아웃 상태에서 고른 값이다. 그 값까지 이 계정에 보냈던 것이면 브라우저에서 비운다
+    const uploaded = item.tried.includes(partKey(part, screen[part]()))
+    if (fate === 'send') {
+      Object.assign(mine[part], { tried: item.tried, left: item })
+      saved[part] = cleanPart(part, item.body)
+      if (uploaded && startLocal.uploading[part] === id) moving[part] = startUpload(part)
+      continue
+    }
+    confirmUpload(part, fate === 'saved' && uploaded)
+    if (fate === 'conflict') unsettled(part, TAKEN_NOTE)
+    void drop(item)
+  }
   await quietly(() => {
     if (saved.start) {
       personaStart.persona = saved.start.persona
@@ -164,12 +231,14 @@ async function follow(id) {
   })
   if (asked !== generation) return
   loaded = true
+  for (const part of leftParts()) { unsettled(part, WAITING_NOTE); personaStart.resend = 'waiting' }
   personaStart.loading = false
   // 화면은 위에서 로그아웃 상태의 값으로 되돌렸으므로 앞 계정의 값이 섞이지 않는다
   const send = { start: !saved.start && (personaStart.persona || personaStart.expandAll || navFavorites.paths.length), layout: !saved.layout && !isTemplateDefault() }
   for (const part of ['start', 'layout']) if (send[part] && !own[part]) moving[part] = startUpload(part)
-  if (send.start) await sync('start', saveStartNow, !own.start)
-  if (asked === generation && send.layout) await sync('layout', saveLayoutNow, !own.layout)
+  void resendStart()
+  if (send.start) await sync('start', { uploading: !own.start })
+  if (asked === generation && send.layout) await sync('layout', { uploading: !own.layout })
 }
 let following = Promise.resolve()
 /** 계정 값을 다시 불러오고, 화면에서 뺀 변경이 있을 수 있다고 알린다. 그 사이 계정이 바뀌거나 유형을 다시 적용하고 있으면 false를 돌려준다. */
@@ -240,8 +309,8 @@ export async function applyPersona(id) {
   if (session.userId && loaded) {
     let startSaved = false
     try {
-      await saveStartNow(); startSaved = true
-      if (asked === generation) await saveLayoutNow()
+      await saveNow('start'); startSaved = true
+      if (asked === generation) await saveNow('layout')
     } catch (error) {
       if (asked !== generation) return false
       if (error?.kind === 'stale') {
@@ -252,7 +321,7 @@ export async function applyPersona(id) {
       if (asked !== generation) return false
       personaStart.undo = previousUndo
       // 유형·내 메뉴만 먼저 저장됐으면 계정도 적용 전 값으로 돌려 둔다. 실패하면 syncError로 알린다
-      if (startSaved) await sync('start', saveStartNow)
+      if (startSaved) await sync('start', { keeping: false })
       if (asked !== generation) return false
       Object.assign(personaStart, { status: 'failed', message: ['사용자 유형을 계정에 저장하지 못해 이전 구성으로 돌렸어요.', error?.status === 409 ? '다른 기기에서 설정이 바뀌었어요. 화면을 새로 고친 뒤 다시 해 주세요.' : '잠시 뒤 다시 해 주세요.'].join(' ') })
       return false

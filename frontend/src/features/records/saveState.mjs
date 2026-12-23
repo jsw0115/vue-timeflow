@@ -5,7 +5,8 @@ import { errorKind } from './recordClient.mjs'
 /** 실패 종류마다 사용자가 다음에 할 일을 알 수 있는 문구를 준다. 400은 서버 메시지를 그대로 쓴다. */
 export function saveFailureMessage(error) {
   const kind = error?.kind ?? errorKind(error)
-  const base = {
+  // 시간 초과는 저장됐을 수 있어 저장하지 못했다고 하지 않는다. 이미 반영됐는지 확인하라는 문구를 그대로 쓴다(IMP-058 (7))
+  const base = error?.timeout ? error.message : {
     conflict: '다른 곳에서 먼저 고쳤어요. 내 입력과 최신 내용을 비교해 골라 주세요.',
     unread: '다른 곳에서 먼저 고쳐서 저장하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.',
     invalid: `저장하지 못했어요. ${error?.message || '입력한 내용을 확인해 주세요.'}`,

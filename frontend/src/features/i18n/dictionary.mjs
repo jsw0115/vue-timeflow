@@ -4176,6 +4176,16 @@ export const EN = {
   "비밀번호로 보이는 제목": "Title that looks like a password",
   "기능별 공수가 그날 공수를 넘음": "Feature effort exceeds the day's effort",
   "작업 제목": "Task title",
+  // 요청 시간 제한과 남겨 둔 설정 보내기
+  "남겨 둔 값을 계정에 보내는 중이에요.": "Sending the saved changes to your account.",
+  "30초 동안 응답이 없어 요청을 끝냈어요. 잠시 뒤 다시 시도해 주세요.": "No response for 30 seconds, so the request was stopped. Try again shortly.",
+  "30초 동안 응답이 없어 서버에 반영됐는지 알 수 없어요. 이미 반영됐는지 확인한 뒤 다시 시도해 주세요.": "No response for 30 seconds, so we can't tell whether it went through. Check first, then try again.",
+  "아직 계정에 저장됐는지 확인하지 못했어요. 바꾼 값은 이 기기에 남겨 두었고, 연결이 돌아오거나 이 창을 다시 열면 보내요.": "We couldn't confirm this was saved to your account yet. Your changes are kept on this device and will be sent when you're back online or reopen this window.",
+  "아직 계정에 저장됐는지 확인하지 못했어요.": "We couldn't confirm this was saved to your account yet.",
+  "바꾼 값은 이 기기에 남겨 두었고, 연결이 돌아오거나 이 창을 다시 열면 보내요.": "Your changes are kept on this device and will be sent when you're back online or reopen this window.",
+  "이 기기에서 보내지 못한 변경이 있었지만, 그 사이 다른 곳에서 먼저 바꿔 저장하지 않았어요. 필요하면 다시 바꿔 주세요.": "Unsent changes on this device weren't saved because the settings were changed elsewhere first. Change them again if needed.",
+  "이 기기에서 보내지 못한 변경이 있었지만, 그 사이 다른 곳에서 먼저 바꿔 저장하지 않았어요.": "Unsent changes on this device weren't saved because the settings were changed elsewhere first.",
+  "필요하면 다시 바꿔 주세요.": "Change them again if needed.",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

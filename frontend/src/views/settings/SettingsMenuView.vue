@@ -7,6 +7,7 @@ import { computed, nextTick, ref } from 'vue'
 import { MAX_FAVORITES } from '../../features/nav/favorites.mjs'
 import { initNavFavorites, isFavorite, moveMenuFavorite, navFavorites, pinnableMenus, pinnedMenus, toggleMenuFavorite } from '../../store/navFavorites'
 import LocalPickNote from '../../components/LocalPickNote.vue'
+import StartSyncNote from '../../features/offline/StartSyncNote.vue'
 import { personaStart, setExpandAll } from '../../store/personaStart'
 import { MENU_STATUS, MENU_STATUS_LABEL, personaOf } from '../../features/start/personas.mjs'
 import { session } from '../../features/auth/session.js'
@@ -64,7 +65,7 @@ async function remove(item) {
     <h2>{{ tr('내 메뉴') }}</h2>
     <p>{{ tr('자주 쓰는 메뉴를 사이드바 맨 위에 모아 둬요. 나머지 메뉴는 \'모든 메뉴\'에 그대로 있고, 접근 권한도 바뀌지 않아요.') }} {{ personaStart.syncError ? '' : session.userId ? tr('로그인한 계정에 저장돼요.') : tr('로그아웃 상태라 이 브라우저에 저장돼요.') }}</p>
     <LocalPickNote part="start" />
-    <p class="input-field-help" role="status" data-state="error">{{ tr(personaStart.syncError) }}</p>
+    <StartSyncNote />
 
     <div class="trow expand-row">
       <span><b>{{ tr('모든 메뉴 항상 펼치기') }}</b><small>{{ personaStart.persona ? tr('지금 유형: {name}. 끄면 사이드바에 내 메뉴만 보이고 \'모든 메뉴\'를 눌러 펼쳐요.', { name: tr(personaOf(personaStart.persona).label) }) : tr('사용자 유형을 고르면 쓸 수 있어요. 지금은 모든 묶음이 보여요.') }}</small></span>

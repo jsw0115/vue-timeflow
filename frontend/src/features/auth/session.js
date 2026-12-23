@@ -30,10 +30,29 @@ authChannel?.unref?.()
 if (authChannel) authChannel.onmessage = ({ data }) => {
   if (data?.type === 'logout' && data.userId && data.userId === session.userId) endSession().catch(() => {})
 }
-async function publicRequest(path, body) {
+const REQUEST_TIMEOUT_MS = 30000
+/**
+ * run(signal)이 30초 안에 끝나지 않으면 요청을 끊고 시간 초과(status 504, timeout)로 던진다(IMP-058 (7)).
+ * status가 없으면 연결 끊김으로 보고 대기열이 새 요청으로 다시 보내고, 4xx면 저장되지 않은 것이 확실하다고 읽힌다. 504는 결과를 모른다는 뜻이다.
+ */
+export async function withTimeout(run, method = 'GET') {
+  const abort = new AbortController()
+  let timer
+  try {
+    // signal만으로는 부족하다. 401 뒤 토큰 갱신을 기다리는 동안은 끊을 요청이 없다
+    return await Promise.race([run(abort.signal), new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        const message = ['GET', 'HEAD'].includes(method) ? '30초 동안 응답이 없어 요청을 끝냈어요. 잠시 뒤 다시 시도해 주세요.' : '30초 동안 응답이 없어 서버에 반영됐는지 알 수 없어요. 이미 반영됐는지 확인한 뒤 다시 시도해 주세요.'
+        reject(Object.assign(new Error(message), { status: 504, timeout: true }))
+        abort.abort()
+      }, REQUEST_TIMEOUT_MS)
+    })])
+  } finally { clearTimeout(timer) }
+}
+async function publicRequest(path, body, signal) {
   let response
   try {
-    response = await fetch(apiEndpoint(`/api/auth/${path}`), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    response = await fetch(apiEndpoint(`/api/auth/${path}`), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
   } catch {
     // 네트워크가 끊겼거나 서버가 꺼져 있다. 브라우저 영문 오류('Failed to fetch')를 그대로 보이지 않는다
     throw new Error('서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.')
@@ -59,10 +78,15 @@ async function refresh() {
   if (!session.refreshToken) return false
   if (!refreshing) {
     const original = session.refreshToken
-    refreshing = publicRequest('refresh', { refreshToken: original }).then(tokens => {
+    refreshing = withTimeout((signal) => publicRequest('refresh', { refreshToken: original }, signal)).then(tokens => {
       if (session.refreshToken !== original) return false
       save({ ...session, ...tokens }); return true
-    }).catch(() => { if (session.refreshToken === original) { clearSession(); sessionNotice.ended = true } return false }).finally(() => { refreshing = null })
+    }).catch((error) => {
+      // 응답이 없는 것은 로그인이 끝난 것이 아니다. 서버가 이미 토큰을 바꿨다면 다음 갱신이 401을 받아 다시 로그인하게 된다
+      if (error.timeout) throw error
+      if (session.refreshToken === original) { clearSession(); sessionNotice.ended = true }
+      return false
+    }).finally(() => { refreshing = null })
   }
   return refreshing
 }
