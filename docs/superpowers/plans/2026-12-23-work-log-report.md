@@ -47,7 +47,7 @@
 | 2 (A 뒤) | I 탈퇴 화면 | T17 | `views/settings/SettingsSecurityView.vue`, `views/legal/LegalViewerView.vue`, `components/account/**` |
 | 3 | 총괄 | T11 | 공용 파일, 검증, 리뷰, 기록, 커밋 |
 
-E의 파일을 고쳐야 하는 T16 부분(홈의 위젯 저장)은 H가 보고하고 E가 고친다.
+E의 파일을 고쳐야 하는 T16 부분(홈의 위젯 저장)은 H가 보고하고 E가 고친다. E가 이미 끝났으면 총괄이 E를 이어서 부르거나 직접 고친다.
 
 ## 고정 계약 (A·B·C·D가 그대로 쓴다)
 
@@ -152,6 +152,8 @@ API (`ApiResponse`로 감싼다. 없는 기록의 조회는 `null`)
 - [ ] `post-index-privacy`·`canvas-account`·`account-switch-start` 시험: 30회 반복해 실패율을 재고, 실패하면 IMP-054와 같은 방식으로 고친다. 실패가 없으면 고치지 않고 보고한다.
 - [ ] 실패 시험 후 `SettingsCategoryView.vue`·`EventListView.vue`의 고르는 색을 `--c-cat-{slate,sage,ochre,rose,violet,teal}` 6종으로(DEC-129). 먼저 색이 어떤 값(`var(...)`인지 hex인지)으로 저장되고 서버·DB가 형식이나 길이를 제한하는지 확인해 보고한다. 이미 저장된 hex는 그대로 보이고 다시 저장해도 바뀌지 않는다.
 
+- [ ] IMP-026 (DEC-143): 실패 시험 후 루틴 완료 label의 누르는 높이를 44px 이상으로. 대상은 버튼이 제목 아래 줄에 붙는 540~600px(지금 40.5px, compact 36.5px)와 글자 크기 "작게"의 800·390px(43px). `styles.css:722`, `interaction.css:72` 둘레. 줄이 높아지는 것은 허용한다. 브라우저에서 잰 값을 보고한다.
+
 ### T9: 업무일지 화면 (C)
 
 - [ ] 설계 11-1·11-2·11-5도 실패 시험부터: 이전 내용 보기·되돌리기·이력 지우기, 하위 구분이 두 가지 이상일 때만 기능별 MD 칸, 외근·출장의 상태 셋과 "처리할 것만", 외근 경비 저장.
@@ -167,14 +169,17 @@ API (`ApiResponse`로 감싼다. 없는 기록의 조회는 `null`)
 ### T12: 업무일지 이력 (A, 설계 11-1)
 
 - [ ] 실패 시험 `work/WorkLogHistoryTest.java`: 22번 저장 → 이력 20개·가장 오래된 것 없음·최신 먼저, 다른 계정은 빈 목록, `DELETE history` 뒤 빈 목록, 업무일지 삭제 → 그 날 이력 없음, 409가 난 저장은 이력을 남기지 않는다.
-- [ ] `FeatureType.WORK_LOG_HISTORY`, `WorkLogService`의 저장·삭제와 같은 트랜잭션.
+- [ ] 실패 시험: 128 KiB에 100바이트 안으로 가까운 일지를 덮어써도 저장되고 이력이 남는다.
+- [ ] `FeatureType.WORK_LOG_HISTORY`, `WorkLogService`의 저장·삭제와 같은 트랜잭션. `work/WorkService.keepCareerHistory`와 같은 방식을 쓴다(기록 ID `{date}@{덮어쓴 version 10자리}`, 한도 `131072 + 1024`, 오래된 것 지우기). 일지 본문은 `{date, savedAt, log}`로 감싼다.
 
-### T13: 분류·업무 기록 칸·게시글 쪽 조회·탈퇴 (A, 설계 11-4·11-5, 탈퇴 설계)
+### T13: 분류·업무 기록 칸·게시글 쪽 조회·가져오기 한도·탈퇴 (A, 설계 11-4·11-5, 탈퇴 설계)
 
 - [ ] 실패 시험: `WORK_CLASSIFY` 두 ID의 저장과 상한, `booking` 값 밖 400, 외근에 `transport`·`expense` 저장, `WORK_LOG.features`의 `md` 범위 400.
+- [ ] 구현: `FeatureType`·`FeatureInput`에 `WORK_CLASSIFY`(배열 상한은 이 종류만 2000), `WORK_LOG.features`, `WORK_RECORD`의 `booking`·`approval`·`claim`과 외근 경비. `WorkLogController`에 classify API.
+- [ ] IMP-056 (4): 128 KiB에 약 100바이트 안으로 가까운 팀 결과물을 개인 포트폴리오로 가져오면 400이다. 실패 시험 후 감싸는 칸만큼 한도를 더 주어 고친다(`keepCareerHistory`와 같은 방식).
 - [ ] IMP-058 (2): `SocialService.posts`가 돌려줄 쪽의 글만 좋아요·댓글을 조회한다. 응답은 그대로(기존 시험 통과).
-- [ ] 실패 시험 `account/WithdrawalHttpTest.java`: 탈퇴 설계 6절의 네 가지와 닫힌 계정의 공개 링크 404.
-- [ ] `V16__account_withdrawal.sql`, `UserEntity.isActive()`, `contract/UserProfileController`, 관리자 `ACTIVE` 변경 시 신청 지우기.
+- [ ] 실패 시험 `account/WithdrawalHttpTest.java`: 탈퇴 설계 6절의 예 전부(최고 관리자 둘의 차례 신청 포함)와 닫힌 계정의 공개 링크 404.
+- [ ] `V16__account_withdrawal.sql`, `UserEntity.isActive()`, `contract/UserProfileController`, `operations/AdminService.requireOtherSuperAdmin`(탈퇴 신청 중인 계정은 세지 않는다). `changeAdminState`는 신청 시각을 건드리지 않는다.
 
 ### T14: 추가 계산 모듈 (B, 설계 6-2·11-2·11-3·11-4·11-6)
 
@@ -183,12 +188,12 @@ API (`ApiResponse`로 감싼다. 없는 기록의 조회는 `null`)
 
 ### T15: 포트폴리오·경력 화면 (G)
 
-- [ ] 실패 시험 후: IMP-031 (5)(7)(8) 실패한 저장을 모두 남겨 보이고 화면을 옮겼다 와도 다시 열 수 있다(DEC-142), (9)(10) 묶음 고르기는 "적용"을 눌러야 반영하고 결과를 알린다. 경력 이력의 지우기 단추를 펼친 안으로(DEC-143). IMP-056 (4)(5). IMP-058 (9) 권한 안내 상태에서 "팀 결과물 추가" 단추 끄기. 서버를 고쳐야 하면 보고한다.
+- [ ] 실패 시험 후: IMP-031 (5)(7)(8) 실패한 저장을 모두 남겨 보이고 화면을 옮겼다 와도 다시 열 수 있다(DEC-142), (9)(10) 묶음 고르기는 "적용"을 눌러야 반영하고 결과를 알린다. 경력 이력의 지우기 단추를 펼친 안으로(DEC-143). IMP-056 (5)((4)는 서버라 T13). IMP-058 (9) 권한 안내 상태에서 "팀 결과물 추가" 단추 끄기. 서버를 고쳐야 하면 보고한다.
 - [ ] 390·1440px에서 확인할 항목을 보고한다.
 
 ### T16: 요청 제한 시간과 저장 재전송 (H)
 
-- [ ] 실패 시험 후: IMP-058 (7) 30초 동안 응답이 없으면 요청을 끝내고 다시 시도할 수 있게 한다(파일 올리기와 채팅 SSE는 제외, 내 판단). DEC-62 내 메뉴·위젯 직접 편집의 저장 실패를 PR-12 재전송 구조(`features/offline/outbox.mjs`)로 나중에 다시 보낸다. 다른 계정으로 보내지 않는다.
+- [ ] 실패 시험 후: IMP-058 (7) 30초 동안 응답이 없으면 요청을 끝내고 다시 시도할 수 있게 한다(파일 올리기·채팅 SSE·백업·복원·자료 내보내기는 제외, 내 판단). 쓰기 요청의 시간 초과는 서버에 저장됐을 수 있으므로 "저장 실패"로 단정하지 않고 확인해 달라고 알린다. DEC-62 내 메뉴·위젯 직접 편집의 저장 실패를 PR-12 재전송 구조(`features/offline/outbox.mjs`)로 나중에 다시 보낸다. 다른 계정으로 보내지 않는다.
 
 ### T17: 탈퇴 화면과 약관 (I, 탈퇴 설계 4·5절)
 
