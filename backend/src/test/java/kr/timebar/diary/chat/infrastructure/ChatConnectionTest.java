@@ -240,8 +240,13 @@ class ChatConnectionTest {
                         var after = new StringBuilder();
                         for (int read; (read = server.getInputStream().read(buffer)) >= 0; ) {
                             if (!gone.get()) window.getOutputStream().write(buffer, 0, read);
-                            // 시간이 아니라 빈 줄(이벤트의 끝) 두 개를 세어, 전송이 몇 조각으로 와도 같은 때 닫는다
-                            else if (after.append(new String(buffer, 0, read, StandardCharsets.ISO_8859_1)).toString().split("\n\n", -1).length > 2) break;
+                            // 시간이 아니라 heartbeat 두 개의 끝(빈 줄)까지 받고 닫아, 전송이 몇 조각으로 와도 같은 때 닫는다
+                            else {
+                                var seen = after.append(new String(buffer, 0, read, StandardCharsets.ISO_8859_1)).toString();
+                                // connected 이벤트의 끝 빈 줄이 늦게 올 수 있어 첫 heartbeat부터 센다
+                                int beat = seen.indexOf("event:heartbeat");
+                                if (beat >= 0 && seen.substring(beat).split("\n\n", -1).length > 2) break;
+                            }
                         }
                     }
                     return null;
