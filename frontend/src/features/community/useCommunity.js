@@ -16,11 +16,19 @@ export function useCommunity() {
   const isMember = computed(() => community.value?.membership === 'ACTIVE')
   const tabs = computed(() => (id.value ? communityTabs(id.value, isOwner.value) : []))
 
+  // 주소·계정이 바뀐 뒤 늦게 온 앞 조회는 버린다
+  let asks = 0
   async function load() {
+    const asked = ++asks
     if (!session.userId) { community.value = null; status.value = 'idle'; return }
     if (!id.value) { community.value = null; status.value = 'missing'; return }
     if (status.value !== 'ready') status.value = 'loading'
-    try { community.value = await communityClient.get(id.value); status.value = 'ready' } catch (e) {
+    try {
+      const found = await communityClient.get(id.value)
+      if (asked !== asks) return
+      community.value = found; status.value = 'ready'
+    } catch (e) {
+      if (asked !== asks) return
       error.value = communityErrorText(e)
       status.value = e?.status === 404 ? 'missing' : 'error'
     }

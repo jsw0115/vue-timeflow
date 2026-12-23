@@ -58,6 +58,10 @@ export function auditCsv(rows, nameOf = (id) => id) {
 /** request는 apiRequest처럼 성공 응답의 data를 돌려주고 실패하면 status를 담아 던진다. 서버는 최신 순으로 준다. */
 export function createAuditClient({ request }) {
   return {
-    all: ({ maxPages = 50 } = {}) => readAllPages(request, '/api/admin/audit', { maxPages }),
+    // capped는 쪽 수 한도(쪽당 100건)에 걸렸는지다. 읽는 중 겹쳐 몇 건 모자란 것과 구분한다
+    all: async ({ maxPages = 50 } = {}) => {
+      const result = await readAllPages(request, '/api/admin/audit', { maxPages })
+      return { ...result, capped: result.total > maxPages * 100 }
+    },
   }
 }

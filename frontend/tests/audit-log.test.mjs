@@ -37,3 +37,23 @@ test('목록은 끝 쪽까지 이어 부르고 감사 화면은 서버를 쓴다
   assert.match(view, /createAuditClient/)
   assert.doesNotMatch(view, /store\/adminOps/)
 })
+
+test('잘렸다는 안내는 쪽 수 한도에 걸렸을 때만이다. 읽는 중 겹쳐 몇 건 모자란 것은 한도가 아니다(IMP-058 (1))', async () => {
+  // 서버는 최신 순으로 100건씩 준다. grow면 요청마다 새 기록이 앞에 붙어 다시 읽어도 겹친다
+  const serve = (count, grow = false) => {
+    let rows = Array.from({ length: count }, (_, i) => ({ id: 'a' + i })), added = 0
+    return async (path) => {
+      const page = Number(new URL(path, 'http://x').searchParams.get('page'))
+      if (grow) rows = [{ id: 'n' + added++ }, ...rows]
+      return { items: rows.slice(page * 100, page * 100 + 100), total: rows.length }
+    }
+  }
+  const overlapped = await createAuditClient({ request: serve(250, true) }).all()
+  assert.ok(overlapped.items.length < overlapped.total, `겹쳐 읽혀 모자란 상태여야 한다: ${overlapped.items.length}/${overlapped.total}`)
+  assert.equal(overlapped.capped, false, '겹침')
+  assert.equal((await createAuditClient({ request: serve(250) }).all({ maxPages: 2 })).capped, true, '한도 초과')
+  assert.equal((await createAuditClient({ request: serve(200) }).all({ maxPages: 2 })).capped, false, '한도에 딱 맞음')
+  const view = readFileSync(new URL('../src/views/admin/AdminAuditView.vue', import.meta.url), 'utf8')
+  assert.match(view, /capped\.value = page\.capped/)
+  assert.match(view, /<p v-if="capped"[^>]*>\{\{ tr\('기록이 많아 최근 \{n\}건만 불러왔어요\.'/)
+})

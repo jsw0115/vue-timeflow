@@ -115,7 +115,16 @@ function send() {
   void sendMessage(id, body, null, recipients).then(() => { if (id === chat.selectedId) { void bottom(); if (tagFilter.value) void filterTag(tagFilter.value) } })
   void bottom()
 }
-async function created(room) { showNew.value = false; await loadRooms(); await pick(room.id) }
+const roomTitle = ref(null)
+async function created(room) {
+  showNew.value = false
+  await loadRooms()
+  await pick(room.id)
+  await nextTick()
+  // 새 대화를 연 단추(빈 화면, 메신저 머리)는 대화가 열리면 사라지거나 좁은 화면에서 숨는다. 그때는 대화 제목으로 보낸다
+  const at = document.activeElement
+  if (at === document.body || !at?.getClientRects().length) roomTitle.value?.focus()
+}
 // 요청 중에 방이 바뀌어도 누른 방에만 적용한다
 const detailBusy = ref('')
 async function transfer() {
@@ -210,7 +219,7 @@ onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clo
         <section v-if="activeRoom" class="chat-conversation" :aria-label="tr('{name} 대화', { name: activeRoom.name })">
           <header class="chat-conversation-head">
             <button class="chat-back" :aria-label="tr('대화 목록으로')" @click="backToList">←</button><span class="chat-avatar" aria-hidden="true">{{ activeRoom.name.slice(0, 1) }}</span>
-            <div><h2>{{ activeRoom.name }}</h2><p role="status"><span class="chat-status-dot" :class="{ connected: chat.connection === 'connected' }"></span>{{ connection }} · {{ tr('{n}명', { n: activeRoom.members.length }) }}</p></div>
+            <div><h2 ref="roomTitle" tabindex="-1">{{ activeRoom.name }}</h2><p role="status"><span class="chat-status-dot" :class="{ connected: chat.connection === 'connected' }"></span>{{ connection }} · {{ tr('{n}명', { n: activeRoom.members.length }) }}</p></div>
             <button class="chat-detail-button" :aria-label="tr('통합 검색')" @click="showUnifiedSearch = true">⌕</button>
             <button class="chat-detail-button chat-search-toggle" :aria-label="tr('메시지 검색')" :aria-expanded="showSearch" @click="showSearch = !showSearch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
             <button class="chat-detail-button" @click="showDetails = true; confirmLeave = false; detailError = ''">{{ tr('참여자') }}</button>
