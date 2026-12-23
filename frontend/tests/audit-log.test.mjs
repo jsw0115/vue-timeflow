@@ -30,9 +30,9 @@ test('CSV는 수식으로 읽힐 수 있는 첫 글자를 막고 따옴표를 �
 test('목록은 끝 쪽까지 이어 부르고 감사 화면은 서버를 쓴다', async () => {
   const paths = []
   const pages = [{ items: Array.from({ length: 100 }, (_, i) => ({ id: i })), total: 150 }, { items: Array.from({ length: 50 }, (_, i) => ({ id: 100 + i })), total: 150 }]
-  const result = await createAuditClient({ request: async (path) => { paths.push(path); return pages.shift() } }).all()
+  const result = await createAuditClient({ request: async (path) => { paths.push(path); return pages[Number(new URL(path, 'http://x').searchParams.get('page'))] } }).all()
   assert.equal(result.items.length, 150)
-  assert.deepEqual(paths, ['/api/admin/audit?page=0&size=100', '/api/admin/audit?page=1&size=100'])
+  assert.deepEqual(paths, ['/api/admin/audit?page=0&size=100', '/api/admin/audit?page=1&size=100', '/api/admin/audit?page=0&size=100']) // 끝은 첫 쪽 확인
   const view = readFileSync(new URL('../src/views/admin/AdminAuditView.vue', import.meta.url), 'utf8')
   assert.match(view, /createAuditClient/)
   assert.doesNotMatch(view, /store\/adminOps/)

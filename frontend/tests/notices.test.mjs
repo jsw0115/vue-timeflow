@@ -26,12 +26,12 @@ test('제목·내용이 있어야 하고 끝나는 날이 시작보다 이르면
 test('관리자 목록은 끝 쪽까지 이어 부르고, 수정·삭제는 받은 version을 보낸다', async () => {
   const sent = []
   const pages = [{ items: Array.from({ length: 100 }, (_, i) => ({ id: 'a' + i })), total: 101 }, { items: [{ id: 'b' }], total: 101 }]
-  const client = createNoticeClient({ request: async (path, options = {}) => { sent.push([options.method ?? 'GET', path, options.body && JSON.parse(options.body)]); return path.includes('page=') ? pages.shift() : {} } })
+  const client = createNoticeClient({ request: async (path, options = {}) => { sent.push([options.method ?? 'GET', path, options.body && JSON.parse(options.body)]); return path.includes('page=') ? pages[Number(new URL(path, 'http://x').searchParams.get('page'))] : {} } })
   assert.equal((await client.all()).length, 101)
   await client.update({ id: 'n/1', version: 2 }, { title: 't', body: 'b', published: false })
   await client.remove({ id: 'n/1', version: 3 })
   await client.active()
-  assert.deepEqual(sent.slice(2), [
+  assert.deepEqual(sent.slice(3), [ // 앞의 셋은 두 쪽과 첫 쪽 확인
     ['PUT', '/api/admin/notices/n%2F1', { title: 't', body: 'b', published: false, popup: false, version: 2 }],
     ['DELETE', '/api/admin/notices/n%2F1?version=3', undefined],
     ['GET', '/api/notices', undefined],

@@ -52,13 +52,16 @@ for (const list of LISTS) {
 
   test(`${list.name}: 삭제와 추가가 겹쳐 total이 같아도 다시 읽는다`, async () => {
     await matches(pagedServer(201, (n, s) => { if (n === 2) { s.remove('r50'); s.add('new') } }))
+    // 이미 받은 첫 쪽 안의 삭제는 쪽 경계와 total이 그대로라, 첫 쪽을 다시 봐야 드러난다
+    await matches(pagedServer(201, (n, s) => { if (n === 2) { s.remove('r200'); s.add('new') } }))
   })
 
-  test(`${list.name}: 겹친 변경이 없으면 요청 수가 늘지 않는다`, async () => {
-    for (const [count, requests] of [[0, 1], [1, 1], [100, 1], [101, 2], [200, 2], [201, 3]]) {
+  test(`${list.name}: 겹친 변경이 없으면 다시 읽지 않고, 여러 쪽이면 끝에 첫 쪽만 한 번 더 본다`, async () => {
+    for (const [count, pages] of [[0, 1], [1, 1], [100, 1], [101, 2], [200, 2], [201, 3]]) {
       const server = pagedServer(count)
       assert.equal((await read(list, server.request)).ids.length, count)
-      assert.deepEqual(server.paths, Array.from({ length: requests }, (_, page) => `${list.path}?page=${page}&size=100`), `${count}건`)
+      const asked = [...Array.from({ length: pages }, (_, page) => page), ...(pages > 1 ? [0] : [])]
+      assert.deepEqual(server.paths, asked.map((page) => `${list.path}?page=${page}&size=100`), `${count}건`)
     }
   })
 
@@ -101,7 +104,7 @@ for (const list of LISTS) {
     const server = pagedServer(250)
     const result = await read(list, server.request, { maxPages: 2 })
     assert.equal(result.ids.length, 200)
-    assert.equal(server.paths.length, 2)
+    assert.equal(server.paths.length, 3) // 두 쪽과 첫 쪽 확인
     if (list.withTotal) assert.equal(result.total, 250)
   })
 }

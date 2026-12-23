@@ -66,7 +66,7 @@ test('페이지로 나뉜 목록은 끝까지 모아 한 목록으로 돌려준�
   server.sent.length = 0
   const rows = await createRecordClient({ request: server.request, path: '/api/schedules', paged: true }).list()
   assert.equal(rows.length, 150)
-  assert.deepEqual(server.sent.map((entry) => entry.path), ['/api/schedules?page=0&size=100', '/api/schedules?page=1&size=100'])
+  assert.deepEqual(server.sent.map((entry) => entry.path), ['/api/schedules?page=0&size=100', '/api/schedules?page=1&size=100', '/api/schedules?page=0&size=100']) // 끝은 첫 쪽 확인
 })
 
 test('"이 회차부터" 분할은 새 일정을 먼저 만들고 원래 일정을 고친다', async () => {

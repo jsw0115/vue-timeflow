@@ -11,13 +11,17 @@ export function errorKind(error) {
 }
 
 // 서버는 최근에 만든 순서로 100건씩 준다. 읽는 사이 앞쪽 행이 지워지면 total이 줄고, 새 행이 들어오면 total이 늘거나 같은 행이 다시 온다. 그러면 처음부터 다시 읽는다(IMP-045, IMP-049)
+// 첫 쪽 안에서 지워지고 더해지면 total과 쪽 경계가 그대로라, 여러 쪽을 읽었으면 끝에 첫 쪽을 한 번 더 본다(새 행은 첫 쪽에 온다)
 // shortcut: 두 번까지만 다시 읽고, 그래도 겹치면 마지막에 읽은 목록을 준다(겹친 수만큼 다음 읽기까지 안 보이거나 지운 행이 남을 수 있다). 문제가 되면 커서 페이지로 바꾼다
 // shortcut: maxPages쪽까지만 읽는다. 기본 1000쪽(10만 건)은 total이 계속 늘어나는 응답에서도 끝나게 하는 상한이고, 목록이 그만큼 커지면 커서 페이지로 바꾼다
 export async function readAllPages(request, path, { maxPages = 1000, retries = 2 } = {}) {
-  const rows = new Map()
-  let total = 0
+  const rows = new Map(), read = (page) => request(`${path}?page=${page}&size=100`)
+  const ids = (result) => (result?.items ?? []).map((row) => row.id).join()
+  let total = 0, first = '', pages = 0
   for (let page = 0; page < maxPages; page++) {
-    const result = await request(`${path}?page=${page}&size=100`)
+    const result = await read(page)
+    if (page === 0) first = ids(result)
+    pages++
     const items = result?.items ?? [], before = total
     total = result?.total ?? 0
     for (const row of items) rows.set(row.id, row)
@@ -27,6 +31,7 @@ export async function readAllPages(request, path, { maxPages = 1000, retries = 2
     if (changed && retries > 0) return readAllPages(request, path, { maxPages, retries: retries - 1 })
     if (end) break
   }
+  if (pages > 1 && retries > 0 && ids(await read(0)) !== first) return readAllPages(request, path, { maxPages, retries: retries - 1 })
   return { items: [...rows.values()], total }
 }
 
