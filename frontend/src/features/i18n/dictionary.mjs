@@ -4241,6 +4241,8 @@ export const EN = {
   "화면을 새로 고쳐 확인해 주세요.": "Refresh the page to check.",
   // 분류 기록 크기 한도(IMP-061 (5))
   "기록 크기는 최대 1 MiB입니다.": "Records can be up to 1 MiB.",
+  // 시간 초과 뒤 지워진 것을 확인한 업무일지(IMP-065 (7))
+  "업무일지는 지워졌어요. 저장하지 않은 입력은 남겨 두었고, 저장하면 다시 만들어요.": "The work log was deleted. Your unsaved entries were kept, and saving will create it again.",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

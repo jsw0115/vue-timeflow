@@ -16,18 +16,24 @@ onMounted(async () => {
   try { form.value = await client.load(); loaded.value = true; status.value = 'ready' } catch { status.value = 'error'; message.value = '마감 알림 설정을 불러오지 못했어요.' }
 })
 // unsure는 시간 초과해 반영됐는지 아직 모르는 저장의 안내다. 서버 값을 다시 읽거나 뒤 저장이 성공하면 비운다
-let saves = 0, unsure = ''
+// confirmed는 성공한 저장, finished는 끝난 저장의 가장 큰 번호다
+let saves = 0, confirmed = 0, finished = 0, unsure = ''
 async function save(patch) {
   const mine = ++saves
   const before = form.value
   form.value = { ...form.value, ...patch }
   status.value = 'saving'; message.value = ''
-  try { form.value = await client.save(patch); unsure = ''; status.value = 'saved'; message.value = '저장했어요.' } catch (error) {
+  try {
+    form.value = await client.save(patch)
+    confirmed = Math.max(confirmed, mine); finished = Math.max(finished, mine)
+    unsure = ''; status.value = 'saved'; message.value = '저장했어요.'
+  } catch (error) {
+    finished = Math.max(finished, mine)
     if (error?.timeout) {
       // 뒤 저장이 성공했으면 그 응답이 서버 값이다. 아직 기다리는 중이면 그 결과가 정한다
-      if (mine !== saves && status.value === 'saved') return
+      if (mine < confirmed) return
       unsure = error.message
-      if (mine !== saves && status.value === 'saving') return
+      if (finished < saves) return
     }
     form.value = before; status.value = 'error'
     if (unsure) {

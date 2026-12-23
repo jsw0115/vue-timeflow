@@ -290,7 +290,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
       // load()는 고치지 않은 화면만 비운다. 적던 글은 두고 기준만 버린다
       base.value = null
       history.value = null
-      removeError.value = ''
+      removeError.value = dirty.value ? '업무일지는 지워졌어요. 저장하지 않은 입력은 남겨 두었고, 저장하면 다시 만들어요.' : ''
       saving.value.reset()
       return true
     }

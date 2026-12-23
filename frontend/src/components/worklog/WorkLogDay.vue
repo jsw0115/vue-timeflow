@@ -7,6 +7,7 @@ import ConflictCompare from '../ConflictCompare.vue'
 import WorkLogItem from './WorkLogItem.vue'
 import WorkLogHistory from './WorkLogHistory.vue'
 import { LEAVE_TYPES, LIMITS } from './logEditor.mjs'
+import { rescueFocus } from '../../features/career/portfolioBundles.mjs'
 import { mdText } from '../../features/work/workSummary.mjs'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { bodyLocale, tr } from '../../store/locale'
@@ -41,7 +42,8 @@ async function save() { if ((await props.log.save()) === 'invalid') void focusIn
 async function keepMine() { const saving = props.log.keepMine(); void focusHeading(); if ((await saving) === 'invalid') void focusIn('[aria-invalid="true"]') }
 function useLatest() { props.log.useLatest(); void focusHeading() }
 async function restore(record) { if ((await props.log.restore(record)) === 'saved') void focusHeading() }
-async function remove() { if (await props.log.remove()) void focusHeading() }
+// 시간 초과를 확인하는 동안 다른 칸에 적고 있을 수 있어, 단추가 사라져 포커스가 본문으로 빠졌을 때만 제목으로 옮긴다
+async function remove() { if (await props.log.remove()) void rescueFocus(document, heading.value, nextTick) }
 function closeHistory() { props.log.history = null; void focusIn('.worklog-history-open') }
 async function putLeave() {
   if (!(await props.log.addLeave(leaveType.value, half.value))) return

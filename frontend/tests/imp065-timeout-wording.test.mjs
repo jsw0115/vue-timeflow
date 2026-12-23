@@ -375,6 +375,57 @@ test('마감 알림은 앞 저장의 시간 초과와 뒤 저장의 실패가 �
   }
 })
 
+test('마감 알림은 앞 저장이 먼저 성공해도, 대기 중인 저장이 있으면 늦은 시간 초과를 버리지 않는다', async () => {
+  let posts = 0, okFirst = () => {}, failThird = () => {}
+  await signIn((method, path) => {
+    if (!path.startsWith('/api/settings/notifications')) return
+    if (method === 'GET') return [200, { value: {}, version: 1 }]
+    const n = posts++
+    if (n === 1) return HANG
+    return new Promise((resolve) => { if (n === 0) okFirst = () => resolve([200, { value: {}, version: 2 }]); else failThird = () => resolve([500]) })
+  })
+  const { vm } = await mount('components/DueReminderSettings.vue')
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const first = vm.save({ routineEnabled: false })
+    await flush()
+    const second = vm.save({ enabled: false })
+    await flush()
+    mock.timers.tick(10000)
+    const third = vm.save({ routineEnabled: true })
+    await flush()
+    okFirst()
+    await flush()
+    sent = []
+    mock.timers.tick(20000)
+    await flush()
+    failThird()
+    await Promise.all([first, second, third])
+  } finally { mock.timers.reset() }
+  assert.deepEqual([vm.form.enabled, vm.status, vm.message], [true, 'error', WRITE])
+  assert.ok(sent.some((line) => line.startsWith('GET ')))
+})
+
+test('업무일지 지우기의 시간 초과를 확인하는 동안 다른 칸에 있으면 포커스를 옮기지 않고, 남긴 입력을 알린다', async () => {
+  for (const [where, expected] of [['입력 칸', 0], ['본문', 1]]) {
+    const { server, editor, scope } = workLog()
+    await flush()
+    editor.addItem()
+    server.applied = true
+    const { vm } = await mount('components/worklog/WorkLogDay.vue', { log: editor, projects: [] })
+    const body = {}
+    let focused = 0
+    globalThis.document = { activeElement: where === '본문' ? body : {}, body }
+    vm.heading = { focus: () => focused++ }
+    await vm.remove()
+    await flush()
+    assert.equal(focused, expected, where)
+    assert.equal(editor.removeError, '업무일지는 지워졌어요. 저장하지 않은 입력은 남겨 두었고, 저장하면 다시 만들어요.', where)
+    delete globalThis.document
+    scope.stop()
+  }
+})
+
 /* ---------- (8) ---------- */
 test('영어 화면의 할 일 목록은 실패 안내와 대기 표시를 영어로 보인다', async () => {
   session.userId = null
