@@ -29,7 +29,7 @@ function close() {
             <p class="eyebrow" style="margin: 0">{{ tr('약관/정책 뷰어') }}</p>
             <h1 style="font-size: 1.0625rem; margin-top: 4px">{{ tr(tab) }}</h1>
           </div>
-          <small v-if="tab === PRIVACY" style="margin-left: auto; color: var(--color-muted)">{{ tr('v2.3 · 2026.06.01 시행') }}</small>
+          <small v-if="tab === PRIVACY" style="margin-left: auto; color: var(--color-muted)">{{ tr('v2.4 · 2027.01.01 시행') }}</small>
         </div>
         <div class="filter" style="margin-top: 14px; width: fit-content">
           <button v-for="doc in DOCS" :key="doc" type="button" :class="{ selected: tab === doc }" :aria-pressed="tab === doc ? 'true' : 'false'" @click="tab = doc">{{ tr(doc) }}</button>
@@ -48,7 +48,7 @@ function close() {
         <h3>3. 개인정보의 보유 및 이용 기간</h3>
         <p>탈퇴를 신청하면 30일 동안 취소할 수 있습니다. 30일이 지나면 계정을 닫아 로그인할 수 없습니다. 저장된 자료를 파기하는 시점과 법령에 따라 보관하는 항목은 확인 중입니다.</p>
         <h3>4. 개정 이력</h3>
-        <p>2026.06.01 v2.3 — 커뮤니티 기능 관련 조항 추가 · 2026.01.15 v2.2 — 최초 시행</p>
+        <p>2027.01.01 v2.4 — 회원 탈퇴 절차(신청 뒤 30일 동안 취소 가능) 반영 · 2026.06.01 v2.3 — 커뮤니티 기능 관련 조항 추가 · 2026.01.15 v2.2 — 최초 시행</p>
       </div>
       <div style="padding: 20px 32px; border-top: 1px solid var(--color-hairline); background: var(--color-surface)">
         <button class="primary" style="width: 100%" @click="close">{{ tr('확인했어요') }}</button>
