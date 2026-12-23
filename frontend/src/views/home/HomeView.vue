@@ -20,7 +20,7 @@ import { clockText } from '../../features/recording/timer.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { bodyLocale, tr, unit } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
-import { tasks, routines, events, toggleRoutine, isRoutineToday, routineStore, eventStore } from '../../store/appState'
+import { tasks, routines, events, toggleRoutine, isRoutineToday, routineStore } from '../../store/appState'
 import { localDate } from '../../utils/postValidation.mjs'
 import { eventOccurrences } from '../../utils/recurrence.mjs'
 import { HOME_CONTENT } from '../../store/formProfile'
@@ -52,7 +52,7 @@ const clockIso = computed(() => localDate(new Date(now.value)) + 'T' + clock.val
 const nowMin = computed(() => nowMinutes(date.value, startHour.value, now.value))
 
 /* 타임라인: 플래너 일간과 같은 데이터·컴포넌트 */
-const { blocks: dayBlocks, blocksStatus: dayBlocksStatus, records: dayRecords, events: dayEvents, reloadBlocks } = useDayData(date)
+const { blocks: dayBlocks, records: dayRecords, events: dayEvents, planState, planFailed, planPending, retryPlan } = useDayData(date)
 const filter = ref('all')
 const FILTERS = computed(() => [{ value: 'all', label: tr('모두') }, { value: 'plan', label: tr('계획') }, { value: 'actual', label: tr('실제') }])
 
@@ -64,15 +64,9 @@ const recordsFailed = computed(() => recordsUnknown.value && !!recordError.value
 // '계획 대비 실제' 위젯: 못 읽은 계획·기록을 없다고 적지 않는다. 계정의 하루 시작 시각을 모르면 그날 몫을 자를 수 없어 합계를 내지 않는다
 const dayLoading = computed(() => !!session.userId && dayBoundary.state.status === 'loading')
 const dayFailed = computed(() => !!session.userId && dayBoundary.state.status === 'error')
-const eventsFailed = computed(() => !!eventStore.state.error && !eventStore.state.loaded)
-const planState = computed(() => {
-  if (!session.userId) return 'ready'
-  if (dayFailed.value || dayBlocksStatus.value === 'error' || eventsFailed.value) return 'error'
-  return dayLoading.value || dayBlocksStatus.value === 'loading' || !eventStore.state.loaded ? 'loading' : 'ready'
-})
 const actualState = computed(() => (!session.userId ? 'login' : dayFailed.value || recordsFailed.value ? 'error' : dayLoading.value || recordsUnknown.value ? 'loading' : 'ready'))
 /** 못 읽은 것만 다시 읽는다 */
-const retryDay = () => Promise.all([dayFailed.value && dayBoundary.load(), dayBlocksStatus.value === 'error' && reloadBlocks(), eventsFailed.value && eventStore.reload(), recordsFailed.value && refreshRecords()])
+const retryDay = () => Promise.all([dayFailed.value && dayBoundary.load(), retryPlan(), recordsFailed.value && refreshRecords()])
 // 모르는 쪽이 있으면 시간표도 없다고 말하지 않는다. 실제만 볼 때는 계획을 못 읽은 것과 상관없다
 const unknown = (state) => state === 'loading' || state === 'error'
 const timelineUnknown = computed(() => unknown(actualState.value) || (filter.value !== 'actual' && unknown(planState.value)))
@@ -134,15 +128,48 @@ const todayDemoCount = computed(() => todayEvents.value.filter((e) => e.origin =
 // 저장 위치 띠(local)의 기본 문구에, 시연 일정이 보이면 예시라는 문장을 한 칸 띄워 잇는다
 const localNotice = computed(() => [tr('이 브라우저에만 저장돼요. 로그인하면 계정에 저장해 다른 기기에서도 볼 수 있어요.'), demoEvents.value.length ? tr('예시 표시가 붙은 일정은 직접 만든 일정이 아니에요.') : ''].filter(Boolean).join(' '))
 const pendingTasks = computed(() => tasks.value.filter(t => !t.done).length)
-function shiftWidget(id, direction) {
+// 위젯을 옮기거나 숨기면 누른 단추가 다시 그려지거나 사라져 포커스가 본문으로 빠진다. 그려진 뒤에 다시 잡는다(IMP-052 (4))
+// 이동 단추는 편집 막대의 첫째(앞으로)·둘째(뒤로)다
+const focusMove = (id, direction) => document.querySelectorAll(`[data-widget="${id}"] .widget-editbar button`)[direction < 0 ? 0 : 1]?.focus()
+async function shiftWidget(id, direction) {
   const index = visibleWidgets.value.findIndex(w => w.id === id)
   const neighbor = visibleWidgets.value[index + direction]
-  if (neighbor) moveWidget(id, neighbor.id)
+  if (!neighbor) return
+  moveWidget(id, neighbor.id)
+  await nextTick()
+  focusMove(id, direction)
+}
+// 숨긴 뒤에는 다음 위젯(없으면 앞 위젯)의 이동 단추로 간다. 이름에 위젯이 들어 있고, 한 번 더 눌러도 또 숨기지 않는다
+async function hideWidget(id) {
+  const index = visibleWidgets.value.findIndex(w => w.id === id)
+  toggleVisible(id)
+  await nextTick()
+  const next = visibleWidgets.value[index] ?? visibleWidgets.value[index - 1]
+  if (next) focusMove(next.id, -1)
+  else document.querySelector('[data-edit="manage"]')?.focus()
 }
 
 const content = HOME_CONTENT
 
 const visibleWidgets = computed(() => dashboardState.layout.filter((w) => w.visible))
+
+// '계획 대비 실제' 위젯을 끈 사람에게는 못 읽은 이유를 타임라인 위에서 알린다(IMP-052 (6)). 다시 시도와 포커스는 플래너 일간과 같다
+const retrying = ref(false)
+const planError = ref(null)
+const timeline = ref(null)
+const planNotice = computed(() => !visibleWidgets.value.some((w) => w.id === 'planActual') && (planFailed.value || retrying.value))
+function retryPlanNotice() {
+  if (retrying.value) return
+  retrying.value = true
+  void retryPlan()
+}
+watch(() => retrying.value && !planPending.value, async (done) => {
+  if (!done) return
+  const focused = planError.value?.$el.contains(document.activeElement)
+  retrying.value = false
+  await nextTick()
+  if (focused && !planFailed.value) timeline.value?.$el.querySelector('.tl-scroll')?.focus()
+}, { flush: 'post' })
 const draggingId = ref(null)
 function onDragStart(id) {
   draggingId.value = id
@@ -185,8 +212,9 @@ function onDrop(id) {
         </div>
         <!-- 기록을 못 읽은 이유와 다시 시도. 기록 버튼이 막힌 이유도 이것이다. 이 화면은 쓰던 내용을 보관하지 않으므로 TbStateView 기본 본문(쓴 내용 보존 약속)을 쓰지 않는다 -->
         <TbStateView v-if="recordsFailed" state="error" :title="tr('실제 기록을 불러오지 못했어요')" :body="tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: refreshRecords }" />
+        <TbStateView v-if="planNotice" ref="planError" state="error" :title="tr('계획을 불러오지 못했어요')" :body="retrying ? tr('불러오는 중') : tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: retryPlanNotice }" />
         <TbSegmented v-model="filter" :options="FILTERS" :label="tr('타임라인에 보일 기록')" />
-        <DayTimeline :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :filter="filter" :loading="timelineUnknown" full-day />
+        <DayTimeline ref="timeline" :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :filter="filter" :loading="timelineUnknown" full-day />
       </section>
 
       <div class="today-side">
@@ -215,7 +243,7 @@ function onDrop(id) {
             <button :class="{ selected: !dashboardState.editing }" :aria-pressed="!dashboardState.editing" @click="dashboardState.editing = false">{{ tr('보기') }}</button>
             <button :class="{ selected: dashboardState.editing }" :aria-pressed="dashboardState.editing" @click="dashboardState.editing = true">{{ tr('화면 편집') }}</button>
           </div>
-          <TbIconButton v-if="dashboardState.editing" icon="sliders" :label="tr('위젯 관리')" :title="tr('위젯 관리')" @click="router.push('/settings/widgets')" />
+          <TbIconButton v-if="dashboardState.editing" data-edit="manage" icon="sliders" :label="tr('위젯 관리')" :title="tr('위젯 관리')" @click="router.push('/settings/widgets')" />
           <TbIconButton v-if="dashboardState.editing" icon="sync" :label="tr('레이아웃 초기화')" :title="tr('레이아웃 초기화')" @click="resetLayout" />
         </div>
         <LocalPickNote v-if="dashboardState.editing" part="layout" />
@@ -224,6 +252,7 @@ function onDrop(id) {
           <article
             v-for="w in visibleWidgets"
             :key="w.id"
+            :data-widget="w.id"
             class="widget"
             :class="[
               'w-' + w.size,
@@ -239,7 +268,7 @@ function onDrop(id) {
               <TbButton variant="ghost" size="dense" :disabled="visibleWidgets[0]?.id === w.id" :aria-label="tr('{name} 앞으로 이동', { name: tr(WIDGET_CATALOG[w.id]?.title) })" @click="shiftWidget(w.id, -1)">{{ tr('앞으로') }}</TbButton>
               <TbButton variant="ghost" size="dense" :disabled="visibleWidgets[visibleWidgets.length - 1]?.id === w.id" :aria-label="tr('{name} 뒤로 이동', { name: tr(WIDGET_CATALOG[w.id]?.title) })" @click="shiftWidget(w.id, 1)">{{ tr('뒤로') }}</TbButton>
               <TbIconButton icon="grid" :label="tr('크기 변경')" :title="tr('크기 변경')" @click="cycleSize(w.id)" />
-              <TbIconButton icon="close" :label="tr('숨기기')" :title="tr('숨기기')" @click="toggleVisible(w.id)" />
+              <TbIconButton icon="close" :label="tr('숨기기')" :title="tr('숨기기')" @click="hideWidget(w.id)" />
             </div>
 
             <template v-if="w.id === 'events'">

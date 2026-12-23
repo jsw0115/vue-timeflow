@@ -4,7 +4,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { dayBoundary, dayRange } from '../records/dayBoundary.mjs'
 import { recordingSeconds } from '../recording/recordingClient.mjs'
 import { formatMinutes } from '../stats/statsClient.mjs'
-import { eventSpan } from './dayData.js'
+import { blockSpan, eventSpan } from './dayData.js'
 import { tr } from '../../store/locale'
 
 const props = defineProps({
@@ -46,7 +46,7 @@ const view = computed(() => {
     // 로그아웃 시연 기본 일정(origin 'demo')은 "예시"로 표시한다(P7)
     for (const e of props.events) { const t = eventSpan(e), demo = e.origin === 'demo'; add('e:' + e.occurrenceKey, 'plan', t.start, t.end, e.title, tr(demo ? '계획(예시): {from}–{to} {title}' : '계획: {from}–{to} {title}', { from: hhmm(t.start), to: hhmm(t.end), title: e.title }), '', demo) }
     for (const b of props.blocks) {
-      const from = +new Date(props.date + 'T' + b.startTime + ':00'), to = +new Date(props.date + 'T' + b.endTime + ':00')
+      const { start: from, end: to } = blockSpan(b)
       add('b:' + b.id, 'block', from, to, b.title, tr('계획 블록: {from}–{to} {title}', { from: b.startTime, to: b.endTime, title: b.title }))
     }
   }

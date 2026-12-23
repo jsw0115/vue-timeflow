@@ -1,6 +1,6 @@
 // 하루(날짜 하나)의 계획 블록·일정·실제 기록을 모은다. 오늘 화면과 플래너 일간이 같은 값을 쓴다(T6).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { events as allEvents } from '../../store/appState'
+import { events as allEvents, eventStore } from '../../store/appState'
 import { eventOccurrences } from '../../utils/recurrence.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 import { useRecording } from '../recording/useRecording.js'
@@ -13,6 +13,9 @@ const rescheduleClient = createRescheduleClient(apiRequest)
 
 /** 일정 회차의 시작·끝(이 브라우저 시간대 밀리초) */
 export const eventSpan = (event) => ({ start: +new Date(event.startDate + 'T' + event.startTime + ':00'), end: +new Date(event.endDate + 'T' + event.endTime + ':00') })
+
+/** 계획 블록의 시작·끝. 블록은 자정을 넘지 않아 날짜가 하나다 */
+export const blockSpan = (block) => ({ start: +new Date(block.date + 'T' + block.startTime + ':00'), end: +new Date(block.date + 'T' + block.endTime + ':00') })
 
 /** 끝낸 기록에서 일시정지를 뺀 구간들. 서버 ExecutionRate와 같은 규칙이다 */
 function activeSpans(record) {
@@ -36,9 +39,8 @@ function minutesIn(day, spans) {
 /** 타임라인과 같은 자료로 그 하루의 계획·실제 합계(분)를 낸다. 시연 일정(origin 'demo')은 내 계획이 아니라 세지 않는다(P7) */
 export function dayTotals({ date, events, blocks, records }) {
   const day = dayRange(date, dayBoundary.state.startHour)
-  const at = (time) => +new Date(date + 'T' + time + ':00')
   return {
-    plan: minutesIn(day, [...events.filter((event) => event.origin !== 'demo').map(eventSpan), ...blocks.map((block) => ({ start: at(block.startTime), end: at(block.endTime) }))]),
+    plan: minutesIn(day, [...events.filter((event) => event.origin !== 'demo').map(eventSpan), ...blocks.map(blockSpan)]),
     actual: minutesIn(day, records.flatMap(activeSpans)),
   }
 }
@@ -70,25 +72,42 @@ export function useDayData(date) {
   const { records: allRecords } = useRecording()
   const day = computed(() => dayRange(date.value, dayBoundary.state.startHour))
   const nextDate = computed(() => { const d = new Date(date.value + 'T12:00:00'); d.setDate(d.getDate() + 1); return localDate(d) })
+  const inDay = (span) => span.start < day.value.end && span.end > day.value.start
   // 하루 시작이 0시가 아니면 다음 날 새벽 회차도 이 날에 들어온다
-  const events = computed(() => eventOccurrences(allEvents.value, date.value, nextDate.value).filter((event) => { const t = eventSpan(event); return t.start < day.value.end && t.end > day.value.start }))
+  const events = computed(() => eventOccurrences(allEvents.value, date.value, nextDate.value).filter((event) => inDay(eventSpan(event))))
   // 자정을 넘는 기록은 두 날짜에 모두 보이고 원본 ID는 하나다(UF-94)
   const records = computed(() => allRecords.value.filter((row) => row.state === 'COMPLETED' && Date.parse(row.startedAt) < day.value.end && Date.parse(row.endedAt) > day.value.start))
   // 플래너 계획 블록(템플릿 적용 등으로 서버에 만든 항목, PR-19 UF-137)
   const blockRows = ref([])
   // 못 읽은 것을 계획이 없는 것으로 보이지 않게 상태를 따로 알린다: loading·ready·error
   const blocksStatus = ref('ready')
-  let asks = 0
+  let asks = 0, owner = session.userId
+  // 다음 날 새벽의 블록도 이 날 것이면 두 날짜를 읽는다(IMP-052 (2))
+  const crossesMidnight = computed(() => dayBoundary.state.startHour > 0)
   async function reloadBlocks() {
     const asked = ++asks
+    // 계정이 바뀌면 새 응답을 기다리기 전에 앞 계정의 블록부터 지운다
+    if (owner !== session.userId) { owner = session.userId; blockRows.value = [] }
     if (!session.userId) { blockRows.value = []; blocksStatus.value = 'ready'; return }
     blocksStatus.value = 'loading'
     let rows = [], status = 'ready'
-    try { rows = (await rescheduleClient.blocks(date.value)) ?? [] } catch { status = 'error' }
+    const dates = crossesMidnight.value ? [date.value, nextDate.value] : [date.value]
+    try { rows = (await Promise.all(dates.map((d) => rescheduleClient.blocks(d)))).flatMap((list) => list ?? []) } catch { status = 'error' }
     // 날짜나 계정이 바뀐 뒤 늦게 온 응답은 버린다
     if (asked === asks) { blockRows.value = rows; blocksStatus.value = status }
   }
-  watch(() => [date.value, session.userId], reloadBlocks, { immediate: true })
-  const blocks = computed(() => timedBlocks(blockRows.value, date.value))
-  return { blocks, blocksStatus, records, events, reloadBlocks }
+  watch([date, () => session.userId, crossesMidnight], reloadBlocks, { immediate: true })
+  const blocks = computed(() => timedBlocks(blockRows.value).filter((block) => inDay(blockSpan(block))))
+  // 계획(블록·일정)을 못 읽었으면 없다고 말하지 않는다. 오늘 화면과 플래너 일간이 같은 판단을 쓴다. 로그아웃이면 이 브라우저 값이라 언제나 ready다
+  const eventsFailed = computed(() => !!eventStore.state.error && !eventStore.state.loaded)
+  const planFailed = computed(() => !!session.userId && (blocksStatus.value === 'error' || eventsFailed.value))
+  const planPending = computed(() => !!session.userId && (blocksStatus.value === 'loading' || (!eventStore.state.loaded && !eventStore.state.error)))
+  const planState = computed(() => {
+    if (!session.userId) return 'ready'
+    if (planFailed.value || dayBoundary.state.status === 'error') return 'error'
+    return dayBoundary.state.status === 'loading' || planPending.value ? 'loading' : 'ready'
+  })
+  /** 못 읽은 계획만 다시 읽는다. 계정 정보(하루 시작 시각)는 화면이 따로 다시 읽는다 */
+  const retryPlan = () => Promise.all([blocksStatus.value === 'error' && reloadBlocks(), eventsFailed.value && eventStore.reload()])
+  return { blocks, blocksStatus, records, events, reloadBlocks, planState, planFailed, planPending, retryPlan }
 }

@@ -3793,6 +3793,7 @@ export const EN = {
   "로그인 필요": "Sign in required",
   "계획을 불러오지 못했어요": "Couldn't load your plans",
   "하루 시작 시각을 불러오지 못해 합계를 내지 않았어요": "Couldn't load your day start time, so totals aren't shown",
+  "하루 시작 시각을 불러오지 못해 타임바를 0시 기준으로 그려요.": "Couldn't load your day start time, so the timeline is drawn from 00:00.",
   "실제 기록은 로그인하면 남길 수 있어요": "Sign in to keep actual records",
   "계획한 시간이 없어서 비교하지 않았어요": "No planned time to compare with",
   "계획한 시간과 같아요": "Same as planned",

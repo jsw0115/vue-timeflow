@@ -18,14 +18,15 @@ test('한도는 서버와 같고 요청 경로가 맞다', async () => {
   assert.deepEqual(JSON.parse(calls[1][2]), { date: '2026-11-25', from: '11:00', delayMinutes: 30 })
 })
 
-test('계획 블록: 그날 시간이 있는 열린 블록만, 서버 시각을 HH:mm으로', () => {
+test('계획 블록: 시간이 있고 취소하지 않은 블록(끝낸 것 포함, IMP-052 (1)), 서버 시각을 HH:mm으로. 날짜는 지니고 하루로 자르는 일은 dayData가 한다', () => {
   const items = [
     { id: 1, title: '보고서', date: '2026-11-25', startTime: '11:00:00', endTime: '12:00:00', status: 'SCHEDULED' },
     { id: 2, title: '끝낸 일', date: '2026-11-25', startTime: '13:00', endTime: '14:00', status: 'DONE' },
     { id: 3, title: '시간 없음', date: '2026-11-25', startTime: null, endTime: null, status: 'TODO' },
-    { id: 4, title: '다른 날', date: '2026-11-26', startTime: '09:00', endTime: '10:00', status: 'TODO' },
+    { id: 4, title: '취소', date: '2026-11-26', startTime: '09:00', endTime: '10:00', status: 'CANCELLED' },
+    { id: 5, title: '날짜 없음', date: null, startTime: '09:00', endTime: '10:00', status: 'TODO' },
   ]
-  assert.deepEqual(timedBlocks(items, '2026-11-25'), [{ id: 1, title: '보고서', startTime: '11:00', endTime: '12:00' }])
+  assert.deepEqual(timedBlocks(items), [{ id: 1, title: '보고서', date: '2026-11-25', startTime: '11:00', endTime: '12:00' }, { id: 2, title: '끝낸 일', date: '2026-11-25', startTime: '13:00', endTime: '14:00' }])
   assert.equal(hhmm('bad'), '')
   assert.equal(defaultFrom(new Date(2026, 10, 25, 11, 37)), '11:35')
 })
