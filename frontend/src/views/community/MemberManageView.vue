@@ -26,7 +26,14 @@ const showInvite = ref(false)
 async function loadMembers() {
   if (status.value !== 'ready' || !isMember.value) { members.value = []; listStatus.value = 'idle'; return }
   if (listStatus.value !== 'ready') listStatus.value = 'loading'
-  try { members.value = await communityClient.members(id.value); listStatus.value = 'ready' } catch (e) { error.value = communityErrorText(e); listStatus.value = 'error' }
+  // 늦게 온 앞 커뮤니티의 목록·오류는 버린다
+  const at = id.value
+  try {
+    const list = await communityClient.members(at)
+    if (id.value !== at) return
+    members.value = list
+    listStatus.value = 'ready'
+  } catch (e) { if (id.value === at) { error.value = communityErrorText(e); listStatus.value = 'error' } }
 }
 watch(() => [status.value, isMember.value, id.value], loadMembers, { immediate: true })
 // 다른 커뮤니티로 옮기면 초대 창이 남아 새 커뮤니티에 초대하지 않게 닫고, 앞 커뮤니티의 결과 문구도 지운다
@@ -49,16 +56,24 @@ function closeInvite() {
   if (busy.value !== 'invite') showInvite.value = false
 }
 async function kick(m) {
+  const at = id.value
   if (busy.value || !(await tbConfirm({
     tone: 'destructive',
     title: tr('{name}님을 내보낼까요?', { name: m.nickname || tr('이 회원') }),
     description: tr('회원 자격이 사라지고 상대에게 알림은 가지 않아요. 쓴 글은 남아요. 차단되지는 않아서 상대는 가입 절차를 거쳐 다시 들어올 수 있어요.'),
     confirmLabel: tr('내보내기'),
   }))) return
+  // 확인 창이 떠 있는 동안 뒤로 가기 등으로 커뮤니티가 바뀌었으면 새 커뮤니티에 보내지 않는다
+  if (id.value !== at) return
   busy.value = m.userId
   notice.value = ''
   error.value = ''
-  try { await communityClient.removeMember(id.value, m.userId); notice.value = tr('{name}님을 내보냈어요.', { name: m.nickname || tr('이 회원') }); await Promise.all([loadMembers(), load()]) } catch (e) { error.value = communityErrorText(e) } finally { busy.value = '' }
+  try {
+    await communityClient.removeMember(at, m.userId)
+    if (id.value !== at) return
+    notice.value = tr('{name}님을 내보냈어요.', { name: m.nickname || tr('이 회원') })
+    await Promise.all([loadMembers(), load()])
+  } catch (e) { if (id.value === at) error.value = communityErrorText(e) } finally { busy.value = '' }
 }
 </script>
 

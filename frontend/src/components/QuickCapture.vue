@@ -13,6 +13,7 @@ import { accountToday, dateLabel, draftFor, parseQuickInput, timeLabel } from '.
 defineProps({ placeholder: { type: String, default: '' } })
 const KINDS = ['일정', '할 일', '메모']
 const text = ref('')
+const inputEl = ref(null)
 const kind = ref('메모')
 const chosenTime = ref(null)
 const kindTouched = ref(false)
@@ -50,6 +51,8 @@ async function save() {
 function pickKind(next) { kind.value = next; kindTouched.value = true; saving.reset() }
 function openDetail() {
   const values = draft.value ?? { title: result.value.raw.trim() }
+  // 입력을 비우면 이 단추가 사라진다. 창이 닫힐 때 돌아올 자리를 남기려고 먼저 입력 칸으로 옮긴다
+  inputEl.value?.focus()
   openPostComposer(kind.value, values.title ?? '', values)
   text.value = ''
   kindTouched.value = false
@@ -62,7 +65,7 @@ const PATHS = { '일정': '/events', '할 일': '/tasks', '메모': '/memos' }
   <form class="quick-capture-form" @submit.prevent="save">
     <label for="quick-capture-input" class="quick-label">{{ tr('빠른 기록') }}</label>
     <div class="quick-row">
-      <input id="quick-capture-input" v-model="text" :placeholder="placeholder" autocomplete="off" aria-describedby="quick-capture-help" @input="savedKind = ''; saving.reset()" />
+      <input id="quick-capture-input" ref="inputEl" v-model="text" :placeholder="placeholder" autocomplete="off" aria-describedby="quick-capture-help" @input="savedKind = ''; saving.reset()" />
       <!-- 홈의 주 버튼은 헤더의 "새 글 작성"이라 여기서는 보조 버튼이다(DESIGN.md 4장 Buttons) -->
       <button type="submit" class="button-secondary" :disabled="!text.trim() || !!problem || saving.state.status === 'saving'" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('저장') }}</button>
     </div>

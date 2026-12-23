@@ -10,6 +10,7 @@ import { AUDIT_CATEGORIES, auditCsv, createAuditClient, describeAudit } from '..
 const client = createAuditClient({ request: apiRequest })
 const rows = ref([])
 const total = ref(0)
+const capped = ref(false)
 const names = ref(new Map())
 const status = ref('loading')
 const loadError = ref('')
@@ -20,6 +21,7 @@ async function load() {
     const page = await client.all()
     rows.value = page.items
     total.value = page.total
+    capped.value = page.capped
     status.value = 'ready'
   } catch (error) { loadError.value = adminErrorText(error); status.value = 'error'; return }
   try {
@@ -68,7 +70,7 @@ function exportCsv() {
       <input v-model="query" type="search" :aria-label="tr('관리자·동작·대상·내용 검색')" :placeholder="tr('관리자·동작·대상·내용 검색')" />
       <span class="badge">{{ tr('{n}건 / 전체 {total}건', { n: visible.length, total }) }}</span>
     </div>
-    <p v-if="rows.length < total" class="input-field-help" role="status">{{ tr('기록이 많아 최근 {n}건만 불러왔어요.', { n: rows.length }) }}</p>
+    <p v-if="capped" class="input-field-help" role="status">{{ tr('기록이 많아 최근 {n}건만 불러왔어요.', { n: rows.length }) }}</p>
 
     <div v-if="byCategory.length" class="metrics audit-metrics">
       <article v-for="item in byCategory" :key="item.category"><span>{{ tr(item.category) }}</span><b class="figure">{{ item.count }}<small v-if="bodyLocale === 'ko'">건</small></b></article>

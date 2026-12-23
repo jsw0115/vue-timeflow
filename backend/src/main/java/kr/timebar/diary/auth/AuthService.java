@@ -12,6 +12,8 @@ import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.TokenHashSupporter;
 import kr.timebar.diary.common.UlidGenerator;
 import kr.timebar.diary.security.JwtTokenProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,9 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     /** 없는 이메일도 해시 비교 시간을 쓰게 하는 값. 가입 여부가 응답 시간으로 드러나지 않게 한다(IMP-051). */
     private final String absentPasswordHash;
+    /** login이 authenticate의 트랜잭션을 거치게 하는 자기 프록시. new로 만든 시험에서는 자기 자신이다. */
+    @Autowired @Lazy
+    private AuthService self = this;
 
     public AuthService(UserRepository userRepository, RefreshTokenRepository refreshTokenRepository,
             LoginThrottleRepository loginThrottleRepository, PasswordEncoder passwordEncoder,
@@ -57,11 +62,16 @@ public class AuthService {
         return new SignupResponse(user.getEmail(), user.getNickname(), user.getRole().name());
     }
 
-    @Transactional(noRollbackFor = ApiException.class)
     public LoginResponse login(LoginRequest request) {
         String email = normalizeEmail(request.email());
-
+        // 본 트랜잭션 전에 만들어 커밋한다. 안에서 만들면 동시에 넣은 요청이 중복 키 구간 잠금을 커밋까지 쥐고, 앞선 일반 조회가 읽기 시점을 고정한다(IMP-057)
         loginThrottleRepository.createIfAbsent(UlidGenerator.newUlid(), ThrottleKeyType.EMAIL.name(), email, LocalDateTime.now());
+        return self.authenticate(email, request.password());
+    }
+
+    /** 첫 문장은 제한 행 잠금, 그다음 users다. */
+    @Transactional(noRollbackFor = ApiException.class)
+    protected LoginResponse authenticate(String email, String password) {
         LoginThrottleEntity emailThrottle = loginThrottleRepository.findForUpdate(ThrottleKeyType.EMAIL, email).orElseThrow();
         if (emailThrottle.isLocked()) {
             throw new ApiException(ErrorCode.ACCOUNT_LOCKED);
@@ -69,7 +79,7 @@ public class AuthService {
 
         // 잠가서 읽는다. 비밀번호 변경·계정 정지가 진행 중이면 끝난 뒤의 값을 확인하고, recordLogin이 옛 값을 저장하지 않는다(IMP-050)
         UserEntity user = userRepository.findIdByEmail(email).flatMap(userRepository::findByIdForUpdate).orElse(null);
-        boolean passwordMatches = passwordEncoder.matches(request.password(), user != null ? user.getPasswordHash() : absentPasswordHash) && user != null;
+        boolean passwordMatches = passwordEncoder.matches(password, user != null ? user.getPasswordHash() : absentPasswordHash) && user != null;
         if (!passwordMatches) {
             emailThrottle.recordFailure();
             loginThrottleRepository.save(emailThrottle);

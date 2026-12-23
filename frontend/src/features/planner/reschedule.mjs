@@ -17,11 +17,11 @@ export function createRescheduleClient(request) {
 /** 서버 LocalTime("11:00:00" 또는 "11:00")을 "11:00"으로. 형식이 다르면 빈 값이다. */
 export const hhmm = (value) => (/^\d{2}:\d{2}/.test(String(value ?? '')) ? String(value).slice(0, 5) : '')
 
-/** 시간이 있는 열린 계획 블록만 타임바에 그린다. 끝낸·취소한 블록은 그리지 않는다. */
-export function timedBlocks(items, date) {
+/** 타임바와 합계에 쓰는 계획 블록: 시간이 있고 취소하지 않은 것. 끝낸 블록도 그날 계획이다. 옮길 블록은 서버 Rescheduler가 따로 고른다. */
+export function timedBlocks(items) {
   return (items ?? [])
-    .filter((item) => item?.date === date && hhmm(item.startTime) && hhmm(item.endTime) && !['DONE', 'CANCELLED'].includes(item.status))
-    .map((item) => ({ id: item.id, title: item.title, startTime: hhmm(item.startTime), endTime: hhmm(item.endTime) }))
+    .filter((item) => item?.date && hhmm(item.startTime) && hhmm(item.endTime) && item.status !== 'CANCELLED')
+    .map((item) => ({ id: item.id, title: item.title, date: item.date, startTime: hhmm(item.startTime), endTime: hhmm(item.endTime) }))
 }
 
 /** 기본 "언제부터 밀렸나요" 값: 지금 시각을 5분 단위로 내림. */

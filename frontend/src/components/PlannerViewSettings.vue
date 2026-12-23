@@ -36,7 +36,7 @@ const period = computed(() => PERIODS[current.value] ?? PERIODS.daily)
 .planner-period { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); min-width: 0; }
 .planner-period-label { margin: 0 var(--space-xs); font-family: var(--font-sans); font-size: var(--type-title-md-size); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .planner-view-switch { display: flex; align-items: center; gap: var(--space-md); }
-.planner-mode-switch { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-xs); padding: var(--space-xs); border-radius: var(--radius-md); background: var(--color-surface); }
+.planner-mode-switch { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-8); padding: var(--space-xs); border-radius: var(--radius-md); background: var(--color-surface); }
 .planner-mode-switch a { display: grid; place-items: center; min-height: var(--tab-height); padding: 0 var(--space-xl); border: 1px solid transparent; border-radius: var(--radius-sm); font-size: var(--type-control-size); font-weight: 500; text-decoration: none; color: var(--color-body); text-align: center; white-space: nowrap; }
 .planner-mode-switch a:hover:not([aria-current]) { background: var(--color-card); color: var(--color-foreground); }
 /* 현재 보기는 세그먼트 선택 규칙과 같다: card 바탕 + 조작 경계 + 굵기(DESIGN.md 4장) */

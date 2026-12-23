@@ -109,7 +109,7 @@ test('렌더하지 않는 채팅 메신저(.chat-messenger) 규칙이 남지 않
 })
 
 test('지운 Modal.vue와 옛 오른쪽 패널에만 쓰던 선택자가 남지 않는다', () => {
-  const dead = /\.(modal-(card|head|body|footer|toolbar|secondary)|side-panel(-scrim|-close)?)(?![\w-])|\.message-modal \.(chat-input|bubble)/
+  const dead = /\.(modal-(card|head|body|footer|toolbar|secondary)|side-panel(-scrim|-close)?)(?![\w-])|\.message-modal \.(chat-input|bubble)|\.(search-modal(-input)?|modal-search-result)(?![\w-])/
   const found = []
   for (const full of walkSrc().filter(f => /\.(css|vue)$/.test(f))) {
     const source = readFileSync(full, 'utf8')
@@ -120,4 +120,14 @@ test('지운 Modal.vue와 옛 오른쪽 패널에만 쓰던 선택자가 남지 
     }
   }
   assert.deepEqual(found, [])
+})
+
+test('IMP-039 (1)(2): 할 일 표식은 둥글림 없는 사각형이고 통계 도넛의 ochre는 토큰이다', () => {
+  const calendar = read('views/home/CalendarView.vue')
+  // 8px 표식에는 radius 표의 가장 작은 값(--r-4)도 원이 되어 일정(원)과 구분되지 않는다
+  assert.match(calendar, /\.kind-mark \{[^}]*width: 8px; height: 8px; border-radius: var\(--radius-full\)/)
+  assert.match(calendar, /\.kind-mark\.kind-task \{ border-radius: 0; \}/)
+  const stats = read('views/stats/StatsBoardView.vue')
+  assert.doesNotMatch(stats, /#8a6a3c/i)
+  assert.match(stats, /color: 'var\(--color-content-ochre\)'/)
 })

@@ -17,6 +17,8 @@ import { nowMinutes, useDayData, useNow } from '../../features/planner/dayData.j
 import DayTimeline from '../../features/planner/DayTimeline.vue'
 import RescheduleDialog from '../../components/RescheduleDialog.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
+import TbStateView from '../../design-system/components/TbStateView.vue'
+import AccountDayNotice from '../../components/AccountDayNotice.vue'
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 
@@ -55,12 +57,31 @@ const FULL_DAY_KEY = 'timebar.planner.fullDay.v1'
 const fullDay = ref((() => { try { return localStorage.getItem(FULL_DAY_KEY) === '1' } catch { return false } })())
 watch(fullDay, (value) => { try { localStorage.setItem(FULL_DAY_KEY, value ? '1' : '0') } catch { /* 저장하지 못해도 이번 화면에는 적용된다 */ } })
 // 일정·계획 블록·실제 기록은 오늘 화면과 같은 dayData가 모은다(T6)
-const { blocks: dayBlocks, records: dayRecords, events: dayEvents, reloadBlocks } = useDayData(reviewDate)
+const { blocks: dayBlocks, records: dayRecords, events: dayEvents, reloadBlocks, planState, planFailed, planPending, retryPlan } = useDayData(reviewDate)
 const selectedRecord = computed(() => records.value.find(row => row.id === route.query.recording))
 const now = useNow()
 const nowMin = computed(() => nowMinutes(reviewDate.value, startHour.value, now.value))
 // 보기 값(Plan·Actual)은 그대로 두고 타임라인 필터 이름으로 바꾼다
 const timelineFilter = computed(() => (view.value === 'Plan' ? 'plan' : view.value === 'Actual' ? 'actual' : 'all'))
+// 못 읽은 것이 있으면 없다고 말하지 않는다. 하루 시작 시각을 모르면 그날 몫을 자를 기준이 없다(IMP-052 (5))
+const dayUnknown = computed(() => !!session.userId && ['loading', 'error'].includes(dayBoundary.state.status))
+const timelineUnknown = computed(() => (!!session.userId && !recordLoaded.value) || dayUnknown.value || (timelineFilter.value !== 'actual' && planState.value !== 'ready'))
+// 다시 시도: 결과가 올 때까지 안내와 단추를 남겨 포커스를 지키고, 안내가 사라질 때만 타임라인으로 옮긴다
+const retrying = ref(false)
+const planError = ref(null)
+const timeline = ref(null)
+function retry() {
+  if (retrying.value) return
+  retrying.value = true
+  void retryPlan()
+}
+watch(() => retrying.value && !planPending.value, async (done) => {
+  if (!done) return
+  const focused = planError.value?.$el.contains(document.activeElement)
+  retrying.value = false
+  await nextTick()
+  if (focused && !planFailed.value) timeline.value?.$el.querySelector('.tl-scroll')?.focus()
+}, { flush: 'post' })
 const rescheduling = ref(false)
 function afterReschedule() { reloadBlocks(); taskStore.reload?.() }
 const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -99,12 +120,14 @@ const review = computed(() => reviewStore.find(reviewDate.value))
       </div>
       <p v-if="startHour" class="form-note">{{ tr('하루를 {time}에 시작해요. 그 전 기록은 전날에 들어가요.', { time: String(startHour).padStart(2, '0') + ':00' }) }}</p>
       <p v-if="dayBoundary.state.timeZone && dayBoundary.state.timeZone !== browserZone" class="form-note">{{ tr('계정 시간대({account})와 이 브라우저 시간대({browser})가 달라요. 플래너는 이 브라우저 시간대로 그리고, 통계는 계정 시간대로 나눠요.', { account: dayBoundary.state.timeZone, browser: browserZone }) }}</p>
+      <AccountDayNotice message="하루 시작 시각을 불러오지 못해 타임바를 0시 기준으로 그려요." />
+      <TbStateView v-if="planFailed || retrying" ref="planError" state="error" :title="tr('계획을 불러오지 못했어요')" :body="retrying ? tr('불러오는 중') : tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: retry }" />
       <!-- 모두 보기에서는 같은 시간축 위에 계획(왼쪽)과 실제 기록(오른쪽) 두 줄을 나란히 그려 겹치지 않게 비교한다. 오늘 화면과 같은 타임라인이다 -->
-      <DayTimeline class="planner-day-timeline" :date="reviewDate" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :filter="timelineFilter" :full-day="fullDay" :loading="!!session.userId && !recordLoaded" />
+      <DayTimeline ref="timeline" class="planner-day-timeline" :date="reviewDate" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :filter="timelineFilter" :full-day="fullDay" :loading="timelineUnknown" />
 
       <div class="actual-list">
         <h4>{{ tr('실제 기록') }} <span class="figure">{{ dayRecords.length }}</span></h4>
-        <p v-if="!recording && !dayRecords.length && recordLoaded" class="empty-state">{{ tr('이 날짜에 저장된 실제 기록이 없어요. 위에서 \'지금부터 기록\'으로 시작해 보세요.') }}</p>
+        <p v-if="!recording && !dayRecords.length && recordLoaded && !dayUnknown" class="empty-state">{{ tr('이 날짜에 저장된 실제 기록이 없어요. 위에서 \'지금부터 기록\'으로 시작해 보세요.') }}</p>
         <ul v-if="dayRecords.length">
           <li v-for="row in dayRecords" :key="row.id"><RouterLink :to="{ path: '/planner/daily', query: { date: reviewDate, recording: row.id } }" :aria-current="selectedRecord?.id === row.id ? 'true' : undefined"><span>{{ row.title }}</span><span class="figure">{{ clock(recordingSeconds(row)) }}</span></RouterLink></li>
         </ul>

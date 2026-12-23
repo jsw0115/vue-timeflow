@@ -1,0 +1,30 @@
+IMP-054 account-look.test.mjs 반복 실행 요약 (2026-12-23, frontend/ 에서 실행, 파일 하나를 반복, 회당 바깥 제한 90초)
+
+[수용 기준] 고친 뒤 100회 연속
+  taskpolicy -b node --test --test-concurrency=1 tests/account-look.test.mjs
+  100회, 실패 0
+
+[고치기 전 기준선]
+  node --test --test-timeout=60000 tests/account-look.test.mjs
+  보통 우선순위: 60회 중 실패 16
+    계정 전환 시험("저장이 끝나기 전에 B로 바뀌면") 16
+    "늦게 온 불러오기" 시험 60초 초과 1 (위 16회 중 한 번에서 함께 실패)
+  taskpolicy -b: 100회, 실패 0 (느리게 돌면 같은 밀리초가 드물어 재현되지 않는다)
+
+[고친 뒤, 기준선과 같은 조건(보통 우선순위)]
+  node --test --test-concurrency=1 tests/account-look.test.mjs
+  60회, 실패 0
+
+[시계를 20ms 눈금으로 뭉친 상태 (NODE_OPTIONS=--import <Date.now 반올림 파일>)]
+  고치기 전: 1회 중 계정 전환 실패 + "늦게 온 불러오기"가 40초 바깥 제한까지 멈춤
+  고친 뒤: 20회, 실패 0
+  멈춤 원인 확인(예전 읽기 방식만 되돌리고 held == 2 확인은 둠, 2회): 1회에서 "늦게 온 불러오기"가 멈추지 않고
+  "held 1, 기대 2"로 바로 실패. 확인 뒤 되돌림(파일 해시 동일)
+
+[일부러 멈추게 한 확인 (마지막 시험에 끝나지 않는 await 를 넣고 --test-timeout 없이), 확인 뒤 되돌림]
+  파일 안 60초 장치 있음: 60.4초에 exit 1
+  장치 없음: 90초가 지나도 안 끝나 바깥에서 종료
+
+[조정자 추가 확인 2026-12-23: 고친 뒤, 보통 우선순위 100회 (리뷰 지적: -b 100회는 고치기 전에도 통과해 구별력이 없다)]
+  node --test --test-concurrency=1 tests/account-look.test.mjs
+  100회, 실패 0

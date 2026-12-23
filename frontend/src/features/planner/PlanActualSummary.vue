@@ -65,7 +65,7 @@ async function again() {
   await nextTick()
   asked.value = true
 }
-// 하루 시작 시각을 받으면 날짜가 바뀌어 계획을 한 번 더 읽는다. 그것까지 끝난 뒤에 마친다
+// 하루 시작 시각을 받으면 날짜나 읽을 날짜 수가 바뀌어 계획을 한 번 더 읽는다. 그것까지 끝난 뒤에 마친다
 watch(() => asked.value && !loading.value, async (done) => {
   if (!done) return
   const focused = root.value?.contains(document.activeElement)

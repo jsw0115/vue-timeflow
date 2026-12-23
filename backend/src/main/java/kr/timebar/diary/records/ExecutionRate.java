@@ -30,16 +30,16 @@ public class ExecutionRate {
         if (b.isBefore(a)) FeatureInput.fail("끝 날짜는 시작 날짜와 같거나 뒤여야 해요.");
         if (ChronoUnit.DAYS.between(a, b) + 1 > MAX_DAYS) FeatureInput.fail("기간은 " + MAX_DAYS + "일까지예요.");
         var clock = days.of(user); ZoneId zone = clock.zone();
-        // 하루 시작이 0시가 아니면 전날 날짜의 계획이 이 날에 걸칠 수 있어 하루 앞부터 읽는다
+        // 하루는 [당일 하루 시작 시각, 다음 날 시작 시각)이라 끝 날짜의 다음 날 새벽 계획도 읽는다. 앞날에서 이어지는 일정은 occurrences가 함께 준다
         var plans = new ArrayList<Span>();
-        for (var row : schedules.occurrences(user, a.minusDays(1).toString(), b.toString())) {
+        for (var row : schedules.occurrences(user, a.toString(), b.plusDays(1).toString())) {
             Instant start = LocalDateTime.of(LocalDate.parse(row.get("startDate").toString()), LocalTime.parse(row.get("startTime").toString())).atZone(zone).toInstant();
             Instant end = LocalDateTime.of(LocalDate.parse(row.get("endDate").toString()), LocalTime.parse(row.get("endTime").toString())).atZone(zone).toInstant();
             if (end.isAfter(start)) plans.add(new Span(start, end));
         }
         for (PlannerItem item : planner.find(user, null, null, null, null)) {
             if (item.date() == null || item.startTime() == null || item.endTime() == null || item.status() == PlannerItem.ItemStatus.CANCELLED) continue;
-            if (item.date().isBefore(a.minusDays(1)) || item.date().isAfter(b)) continue;
+            if (item.date().isBefore(a) || item.date().isAfter(b.plusDays(1))) continue;
             Instant start = item.date().atTime(item.startTime()).atZone(zone).toInstant(), end = item.date().atTime(item.endTime()).atZone(zone).toInstant();
             if (end.isAfter(start)) plans.add(new Span(start, end));
         }

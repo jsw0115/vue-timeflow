@@ -109,6 +109,7 @@ public class SettingsService {
      * 현재 비밀번호를 확인하고 바꾼다. 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 변경만 막는다(로그인은 막지 않는다).
      * 계정 행을 잠가 같은 계정의 시도를 한 줄로 세운다. 실패 횟수가 남도록 오류 응답에도 커밋한다.
      * 제한 행은 로그인처럼 잠그기 전에 만든다. 없는 행을 잠그면 MySQL은 빈 구간을 잠가, 여러 계정의 첫 시도끼리 교착한다(IMP-051).
+     * PASSWORD 제한 행은 이 메서드만 쓰고 계정을 먼저 잠그므로, 행이 없는지 보고 만드는 동안 같은 계정의 다른 시도는 끼어들지 못한다(IMP-057).
      */
     @Transactional(noRollbackFor = ApiException.class)
     public void password(String user, Map<String,Object> body) {

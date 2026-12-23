@@ -53,7 +53,7 @@ test('지금 위치(nowMinutes): 그 날짜의 하루 범위 안일 때만 그 �
 })
 
 test('타임라인: 계획·실제를 시작 시각 순 목록(<ol>)으로 읽히고, 항목마다 "계획:"·"실제:"와 시각, 계획 블록은 글자로 구분한다', async () => {
-  const blocks = [{ id: 'b1', title: '템플릿 블록', startTime: '13:00', endTime: '14:00' }]
+  const blocks = [{ id: 'b1', title: '템플릿 블록', date: '2026-12-18', startTime: '13:00', endTime: '14:00' }]
   const events = [{ occurrenceKey: 'e1', title: '기획 회의', startDate: '2026-12-18', endDate: '2026-12-18', startTime: '09:00', endTime: '10:30' }]
   const records = [{ id: 'r1', title: '보고서 작성', state: 'COMPLETED', startedAt: new Date('2026-12-18T09:10:00').toISOString(), endedAt: new Date('2026-12-18T10:20:00').toISOString(), pauses: [] }]
   const h = await render('features/planner/DayTimeline.vue', { date: '2026-12-18', blocks, events, records, nowMinutes: null, filter: 'all', fullDay: false })
@@ -139,7 +139,7 @@ test('실제 기록을 아직 못 읽었으면(loading) 타임라인은 "없어�
   const empty = '이 날짜에 계획한 일과 실제 기록이 없어요'
   assert.match(await render('features/planner/DayTimeline.vue', { date: '2026-12-18' }), new RegExp(empty))
   assert.doesNotMatch(await render('features/planner/DayTimeline.vue', { date: '2026-12-18', loading: true }), new RegExp(empty))
-  assert.match(read('views/planner/PlannerDailyView.vue'), /<DayTimeline [^>]*:loading="!!session\.userId && !recordLoaded"/)
+  assert.match(read('views/planner/PlannerDailyView.vue'), /<DayTimeline [^>]*:loading="timelineUnknown"/)
 })
 
 test('오늘 화면: 기록을 못 읽으면 명시한 제목·본문의 오류 상태와 다시 시도, 시작은 셸 공용 알림 영역에 알린다', () => {

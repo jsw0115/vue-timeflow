@@ -12,7 +12,7 @@ after(stopSsr)
 const DAY = '2026-12-18', NEXT = '2026-12-19'
 const iso = (date, time) => new Date(`${date}T${time}:00`).toISOString()
 const event = (from, to, more = {}) => ({ occurrenceKey: from + to, title: '회의', startDate: DAY, endDate: DAY, startTime: from, endTime: to, ...more })
-const block = (from, to) => ({ id: from, title: '블록', startTime: from, endTime: to })
+const block = (from, to) => ({ id: from, title: '블록', date: DAY, startTime: from, endTime: to })
 const record = (from, to, more = {}) => ({ id: from + to, title: '작업', state: 'COMPLETED', startedAt: iso(DAY, from), endedAt: iso(DAY, to), pauses: [], ...more })
 const totals = async (props) => (await load('features/planner/dayData.js')).dayTotals({ date: DAY, events: [], blocks: [], records: [], ...props })
 const startAt = async (hour) => { (await load('features/records/dayBoundary.mjs')).dayBoundary.state.startHour = hour }
@@ -184,6 +184,150 @@ test('오늘 화면: 응답을 기다리는 동안은 loading이다', async () =
     assert.equal(vm.actualState, 'loading')
     session.userId = ''; await settle()
     assert.deepEqual(states(vm), ['ready', 'login'])
+  })
+})
+
+test('계획 블록: 끝낸 블록도 계획이고, 하루 시작이 4시면 다음 날 새벽 블록이 이 날에 들어온다(IMP-052 (1)(2))', async () => {
+  const { useDayData, dayTotals } = await load('features/planner/dayData.js')
+  const asked = []
+  const at = (date, title, startTime, endTime, status = 'TODO') => ({ ...row(date, title), startTime, endTime, status })
+  const rows = {
+    [DAY]: [at(DAY, '전날 새벽', '01:00', '02:00'), at(DAY, '경계', '03:00', '05:00'), at(DAY, '끝낸 일', '09:00', '10:00', 'DONE'), at(DAY, '취소', '11:00', '12:00', 'CANCELLED')],
+    [NEXT]: [at(NEXT, '다음 날 새벽', '01:30', '02:30'), at(NEXT, '다음 날 아침', '09:00', '10:00')],
+  }
+  const answers = { [BLOCKS]: (url) => { const date = url.searchParams.get('date'); asked.push(date); return rows[date] ?? [] } }
+  const read = async (hour) => signedIn({ ...answers, [PROFILE]: { ...PROFILE_OK, extra: { dayStartHour: hour } } }, async () => {
+    const scope = effectScope()
+    const day = scope.run(() => useDayData(ref(DAY)))
+    try {
+      await settle()
+      const blocks = day.blocks.value
+      return { titles: blocks.map((b) => b.title), plan: dayTotals({ date: DAY, events: [], blocks, records: [] }).plan, html: await render('features/planner/DayTimeline.vue', { date: DAY, blocks, fullDay: true }) }
+    } finally { scope.stop() }
+  })
+  const midnight = await read(0)
+  assert.deepEqual(midnight.titles, ['전날 새벽', '경계', '끝낸 일'])
+  assert.deepEqual([...new Set(asked.splice(0))], [DAY], '0시 시작이면 그 날짜만 읽는다')
+  const four = await read(4)
+  assert.deepEqual(four.titles, ['경계', '끝낸 일', '다음 날 새벽'])
+  assert.deepEqual([...new Set(asked)].sort(), [DAY, NEXT])
+  assert.equal(four.plan, 180, '경계를 넘는 블록은 4시 뒤 몫만 센다')
+  assert.match(four.html, /계획 블록: 01:30–02:30 다음 날 새벽/)
+})
+
+test('홈 편집: 위젯을 옮기거나 숨겨도 포커스가 본문으로 빠지지 않는다(IMP-052 (4))', async () => {
+  localStorage.clear()
+  const { dashboardState, resetLayout } = await load('store/dashboard.js')
+  resetLayout()
+  dashboardState.editing = true
+  const focused = []
+  try {
+    const { vm, html } = await mount('views/home/HomeView.vue')
+    // 포커스를 옮길 자리가 실제로 그려진다. 편집 막대의 첫째·둘째 단추가 앞으로·뒤로다
+    assert.match(html, /<article[^>]*data-widget="events"[\s\S]*?class="widget-editbar"[^>]*>(?:(?!<button)[\s\S])*<button[^>]*aria-label="오늘의 흐름 앞으로 이동"(?:(?!<button)[\s\S])*<button[^>]*aria-label="오늘의 흐름 뒤로 이동"/)
+    assert.match(html, /data-edit="manage"/)
+    globalThis.document = {
+      querySelector: (selector) => ({ focus: () => focused.push(selector) }),
+      querySelectorAll: (selector) => ['prev', 'next'].map((name) => ({ focus: () => focused.push(`${selector} ${name}`) })),
+    }
+    const shown = () => dashboardState.layout.filter((w) => w.visible).map((w) => w.id)
+    const button = (id, name) => `[data-widget="${id}"] .widget-editbar button ${name}`
+    const [first, second] = shown()
+    await vm.shiftWidget(first, 1)
+    assert.deepEqual(shown().slice(0, 2), [second, first])
+    assert.deepEqual(focused.splice(0), [button(first, 'next')])
+    await vm.shiftWidget(first, -1)
+    assert.deepEqual(focused.splice(0), [button(first, 'prev')])
+    // 숨기면 다음 위젯, 마지막을 숨기면 앞 위젯, 다 숨기면 위젯 관리로 간다. 숨기기 단추는 이름에 위젯이 없고 다시 누르면 또 숨겨져 이동 단추로 간다
+    await vm.hideWidget(first)
+    assert.deepEqual(focused.splice(0), [button(second, 'prev')])
+    const last = shown().at(-1), before = shown().at(-2)
+    await vm.hideWidget(last)
+    assert.deepEqual(focused.splice(0), [button(before, 'prev')])
+    for (const id of shown()) await vm.hideWidget(id)
+    assert.equal(focused.at(-1), '[data-edit="manage"]')
+  } finally { delete globalThis.document; dashboardState.editing = false; resetLayout(); localStorage.clear() }
+})
+
+test('오늘 화면: 위젯을 끈 사람에게만 못 읽은 계획의 이유와 다시 시도를 타임라인 위에 보인다(IMP-052 (6))', async () => {
+  localStorage.clear()
+  const { resetLayout, toggleVisible } = await load('store/dashboard.js')
+  const box = /data-state="error"[\s\S]*계획을 불러오지 못했어요[\s\S]*다시 시도/
+  const see = (path, hidden, run) => {
+    const all = { [PROFILE]: PROFILE_OK, [RECORDS + '/current']: CURRENT, ...(path && { [path]: fail }) }
+    return signedIn(all, async () => {
+      resetLayout(); if (hidden) toggleVisible('planActual')
+      const { vm, html } = await mount('views/home/HomeView.vue', {}, '/?date=' + DAY); await settle()
+      await run(vm, html.slice(html.indexOf('class="today-main"'), html.indexOf('class="today-side"')), all)
+    })
+  }
+  try {
+    for (const path of [EVENTS, BLOCKS]) await see(path, true, async (vm, main, all) => {
+      assert.equal(vm.planNotice, true, path)
+      // 일정 목록은 처음 그릴 때부터 실패가 보인다. 계획 블록은 그린 뒤에 읽는다
+      if (path === EVENTS) assert.match(main, box)
+      all[path] = []
+      vm.retryPlanNotice(); await settle()
+      assert.equal(vm.planFailed, false, path); assert.equal(vm.planState, 'ready', path)
+    })
+    await see(EVENTS, false, (vm, main) => { assert.equal(vm.planNotice, false); assert.doesNotMatch(main, box) })
+    await see(null, true, (vm) => assert.equal(vm.planNotice, false))
+    await see(PROFILE, true, (vm) => assert.equal(vm.planNotice, false, '하루 시작 시각만 못 읽은 것은 계획 실패가 아니다'))
+  } finally { resetLayout(); localStorage.clear() }
+  const source = read('views/home/HomeView.vue')
+  assert.match(source, /<TbStateView v-if="planNotice" ref="planError" state="error" :title="tr\('계획을 불러오지 못했어요'\)"[\s\S]*<DayTimeline ref="timeline"/)
+  assert.match(source, /tl-scroll[\s\S]{0,80}focus\(\)/, '다시 읽어 안내가 사라지면 시간표로 포커스를 옮긴다')
+})
+
+const DAILY = 'views/planner/PlannerDailyView.vue'
+test('플래너 일간: 계획 블록·일정을 못 읽으면 없다고 말하지 않고 이유와 다시 시도를 보인다(IMP-052 (5))', async () => {
+  for (const path of [BLOCKS, EVENTS]) {
+    const all = { [PROFILE]: PROFILE_OK, [path]: fail }
+    await signedIn(all, async () => {
+      const { vm, html } = await mount(DAILY, {}, '/?date=' + DAY); await settle()
+      assert.equal(vm.planState, 'error', path); assert.equal(vm.planFailed, true, path); assert.equal(vm.timelineUnknown, true, path)
+      // 일정 목록은 화면 밖 저장소라 처음 그릴 때부터 실패가 보인다. 계획 블록은 그린 뒤에 읽는다
+      if (path === EVENTS) assert.match(html, /role="alert"[^>]*data-state="error"[\s\S]*계획을 불러오지 못했어요[\s\S]*다시 시도/)
+      all[path] = []
+      vm.retry(); await settle()
+      assert.equal(vm.planState, 'ready', path); assert.equal(vm.planFailed, false, path)
+    })
+  }
+  const source = read(DAILY)
+  assert.match(source, /<TbStateView v-if="planFailed \|\| retrying" ref="planError" state="error" :title="tr\('계획을 불러오지 못했어요'\)"/)
+  assert.match(source, /tl-scroll[\s\S]{0,80}focus\(\)/, '다시 읽어 안내가 사라지면 시간표로 포커스를 옮긴다')
+})
+test('플래너 일간: 하루 시작 시각을 못 읽으면 0시 기준으로 그린다고 알리고, 시간표와 기록 목록은 없다고 말하지 않는다(IMP-052 (5))', async () => {
+  await signedIn({ [PROFILE]: fail, [RECORDS + '/current']: CURRENT }, async () => {
+    const { vm, html } = await mount(DAILY, {}, '/?date=' + DAY); await vm.refreshRecords(); await settle()
+    assert.match(html, /하루 시작 시각을 불러오지 못해 타임바를 0시 기준으로 그려요\./)
+    assert.match(html, /다시 불러오기/)
+    assert.equal(vm.dayUnknown, true); assert.equal(vm.timelineUnknown, true)
+    assert.equal(vm.planFailed, false, '계획을 못 읽었다고 겹쳐 말하지 않는다')
+    vm.view = 'Actual'; assert.equal(vm.timelineUnknown, true, '실제만 봐도 그날 몫을 자를 기준을 모른다')
+  })
+  assert.match(read(DAILY), /v-if="!recording && !dayRecords\.length && recordLoaded && !dayUnknown"/)
+  await signedIn({ [PROFILE]: PROFILE_OK, [RECORDS + '/current']: CURRENT }, async () => {
+    const { vm } = await mount(DAILY, {}, '/?date=' + DAY); await settle()
+    assert.equal(vm.timelineUnknown, true, '실제 기록을 아직 못 읽었다')
+    await vm.refreshRecords(); await settle()
+    assert.equal(vm.dayUnknown, false); assert.equal(vm.timelineUnknown, false)
+  })
+})
+
+test('계획 블록: 계정이 바뀌면 새 계정의 응답을 기다리는 동안 이전 계정의 블록을 남기지 않는다', async () => {
+  const { useDayData } = await load('features/planner/dayData.js')
+  const answers = { [BLOCKS]: (at) => [row(at.searchParams.get('date'), '앞 계정 계획')] }
+  await signedIn(answers, async (session) => {
+    const scope = effectScope()
+    const day = scope.run(() => useDayData(ref(DAY)))
+    try {
+      await settle(); assert.ok(day.blocks.value.length > 0)
+      answers[BLOCKS] = () => new Promise(() => {})
+      session.userId = 'other'; await nextTick()
+      assert.deepEqual(day.blocks.value, [])
+      assert.equal(day.blocksStatus.value, 'loading')
+    } finally { scope.stop() }
   })
 })
 
