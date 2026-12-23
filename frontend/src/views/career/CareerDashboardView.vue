@@ -13,14 +13,14 @@ import {
   CAREER_GOALS, DEFAULT_GOAL, activityTypeLabel, dueLabel, goalOf, isClosedStatus,
   pipelineCounts, recentActivities, resumeProgress, shortDate, timebarDays, upcomingDates, weekdayLabel,
 } from '../../features/career/careerModel.mjs'
-import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { localeState, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { activityTypeText, careerText, dueText, goalText, resumeFieldText, statusText, upcomingText } from '../../features/i18n/careerMessages.mjs'
 
 const router = useRouter()
 const signedIn = computed(() => Boolean(session.userId))
-const today = localDate()
+const today = computed(() => dayBoundary.today())
 const goal = computed(() => goalOf(careerGoal.goal ?? DEFAULT_GOAL))
 const goalPicked = computed(() => Boolean(careerGoal.goal))
 const choosing = ref(false)
@@ -39,10 +39,10 @@ async function saveGoal() {
 
 const activities = computed(() => (signedIn.value ? activityStore.list.value : []))
 const applications = computed(() => (signedIn.value ? applicationStore.list.value : []))
-const upcoming = computed(() => upcomingDates(applications.value, today, 14))
+const upcoming = computed(() => upcomingDates(applications.value, today.value, 14))
 // upcoming은 남은 날 오름차순이라 첫 행이 가장 가까운 날이다
 const nearestDays = computed(() => upcoming.value[0]?.days ?? null)
-const timebar = computed(() => timebarDays(upcoming.value, today, 14))
+const timebar = computed(() => timebarDays(upcoming.value, today.value, 14))
 const pipeline = computed(() => pipelineCounts(applications.value).filter((row) => row.count > 0))
 const openCount = computed(() => applications.value.filter((app) => !isClosedStatus(app.status)).length)
 const recent = computed(() => recentActivities(activities.value, 5))

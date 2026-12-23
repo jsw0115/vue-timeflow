@@ -29,14 +29,9 @@ export function timerStatus(active, pending) {
   return active.state === 'PAUSED' ? '일시정지' : '집중 중'
 }
 
-/** 그 시간대의 날짜(YYYY-MM-DD). */
-export function dateIn(at, timeZone) {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at))
-}
-
-/** 오늘 시작해 끝낸 타이머 기록. 모드 없는 플래너 기록과 진행 중 기록은 뺀다. 최근 것이 먼저다. */
-export function todayTimerRecords(rows, today, timeZone) {
+/** 오늘 시작해 끝낸 타이머 기록. 모드 없는 플래너 기록과 진행 중 기록은 뺀다. 최근 것이 먼저다. dayOf는 시작 순간을 그 기록의 날짜로 바꾼다 */
+export function todayTimerRecords(rows, today, dayOf) {
   return rows
-    .filter((row) => row.mode && row.state === 'COMPLETED' && dateIn(Date.parse(row.startedAt), timeZone) === today)
+    .filter((row) => row.mode && row.state === 'COMPLETED' && dayOf(Date.parse(row.startedAt)) === today)
     .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
 }

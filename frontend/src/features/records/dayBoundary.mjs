@@ -80,6 +80,10 @@ export function createDayBoundary({ request = apiRequest, owner = () => session.
 }
 
 export const dayBoundary = createDayBoundary()
+/** 계정 오늘을 기본값으로 둔 칸: 계정 정보가 늦게 와 오늘이 바뀌면, 기본값 그대로인 동안만 따라간다 */
+export function followToday(current, move) {
+  watch(() => dayBoundary.today(), (day, before) => { if (current() === before) move(day) })
+}
 /** D-Day 남은 날 문구. 저장소의 dday는 브라우저 날짜로 만든 값이라 화면에서 계정 오늘로 다시 센다(DEC-163) */
 export const ddayText = (item) => (item?.isoDate ? dDayLabel(item.isoDate, dayBoundary.today()) : item?.dday)
 watch(() => session.userId, () => { void dayBoundary.load() }, { immediate: true })

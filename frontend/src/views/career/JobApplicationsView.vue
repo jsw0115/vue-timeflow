@@ -1,6 +1,6 @@
 <script setup>
 // 취업·이직 지원 관리(docs/design 03 MN-133·04 FD-88 후보·11 §4.5). 공고·지원 단계·마감·면접을 단계별 보드와 목록으로 본다.
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
@@ -12,7 +12,7 @@ import { session } from '../../features/auth/session.js'
 import { applicationStore } from '../../store/careerLedger'
 import { createSaveState, saveFailureMessage } from '../../features/records/saveState.mjs'
 import { APPLICATION_STATUSES, applicationStatusLabel, calendarMonth, daysUntil, dueLabel, isClosedStatus, isWebUrl, shiftMonth } from '../../features/career/careerModel.mjs'
-import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { bodyLocale, tr } from '../../store/locale'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
@@ -20,7 +20,7 @@ import { formatDate } from '../../features/i18n/locale.mjs'
 import { dueText, statusText } from '../../features/i18n/careerMessages.mjs'
 
 const signedIn = computed(() => Boolean(session.userId))
-const today = localDate()
+const today = computed(() => dayBoundary.today())
 const view = ref('board')
 const showClosed = ref(false)
 const items = computed(() => (signedIn.value ? applicationStore.list.value : []))
@@ -32,7 +32,9 @@ const columns = computed(() => APPLICATION_STATUSES
 const sorted = computed(() => [...visible.value].sort((a, b) => (a.deadline || '9999-12-31').localeCompare(b.deadline || '9999-12-31') || a.company.localeCompare(b.company)))
 const closedCount = computed(() => items.value.filter((item) => isClosedStatus(item.status)).length)
 // 달력 보기(docs/design 11 §4.5). 끝난 지원도 날짜 기록이라 함께 보이되 "끝남"으로 표시한다
-const month = ref(today.slice(0, 7))
+const month = ref(today.value.slice(0, 7))
+// 계정 정보가 늦게 와 달이 바뀌면, 달을 옮기지 않은 동안만 따라간다
+watch(today, (day, before) => { if (month.value === before.slice(0, 7)) month.value = day.slice(0, 7) })
 const weeks = computed(() => calendarMonth(items.value, month.value))
 const monthTitle = computed(() => (bodyLocale.value === 'ko' ? `${month.value.slice(0, 4)}년 ${Number(month.value.slice(5))}월` : formatDate(new Date(Number(month.value.slice(0, 4)), Number(month.value.slice(5)) - 1, 1), bodyLocale.value, { year: 'numeric', month: 'long' })))
 const agenda = computed(() => weeks.value.flat().filter((cell) => cell.inMonth && cell.items.length))
@@ -43,7 +45,7 @@ const status = (id) => statusText(id, bodyLocale.value, applicationStatusLabel(i
 function openApp(appId) { const app = items.value.find((item) => item.id === appId); if (app) open(app) }
 function nextDate(item) {
   const parts = []
-  const deadline = daysUntil(item.deadline, today), interview = daysUntil(item.interviewDate, today)
+  const deadline = daysUntil(item.deadline, today.value), interview = daysUntil(item.interviewDate, today.value)
   if (deadline !== null) parts.push(tr('마감 {date} ({due})', { date: item.deadline, due: due(deadline) }))
   if (interview !== null) parts.push(tr('면접 {date} ({due})', { date: item.interviewDate, due: due(interview) }))
   return parts.join(' · ')

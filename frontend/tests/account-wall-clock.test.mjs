@@ -1,5 +1,7 @@
 // 오늘·지금 선·실제 기록 자리·시각 표시가 계정 시간대와 하루 시작 시각을 따르는지 검사한다(IMP-066 (2), DEC-163).
 import test, { before, after, mock } from 'node:test'
+import { readFileSync } from 'node:fs'
+import { effectScope, nextTick } from 'vue'
 import assert from 'node:assert/strict'
 import { startSsr, stopSsr, load, mount, render } from './helpers/ssr.mjs'
 
@@ -227,4 +229,95 @@ test('D-Day 관리 표: 남은 날과 지남 판정은 계정 오늘 기준이�
       assert.deepEqual(vm.visible.map((d) => d.title), [])
     })
   } finally { ddays.value = backup }
+})
+
+const source = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
+const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 1)) }
+
+test('새 글·새 일기·할 일 배치의 기본 날짜는 홈의 오늘이다', async () => {
+  await onScreen(async () => {
+    const { makePostDraft, postKinds } = await load('store/postComposer.js')
+    for (const kind of postKinds) assert.deepEqual([makePostDraft(kind).date, makePostDraft(kind).endDate], ['2026-12-24', '2026-12-24'], kind)
+    assert.equal((await mount('views/diary/DiaryEntryView.vue')).vm.entryDate, '2026-12-24')
+    assert.equal((await mount('views/tasks/TaskDetailView.vue')).vm.slot.date, '2026-12-24')
+  })
+})
+
+test('작성 창: 계정 정보가 늦게 오면 손대지 않은 날짜만 옮기고, 열면서 받은 날짜는 그대로다', async () => {
+  const { makePostDraft, syncPristine } = await load('store/postComposer.js')
+  const { dayBoundary } = await load('features/records/dayBoundary.mjs')
+  await inZones('America/Los_Angeles', '', 0, () => {
+    mock.timers.enable({ apis: ['Date'], now: Date.parse(NOW) })
+    try {
+      const drafts = { 루틴: makePostDraft('루틴'), 일정: makePostDraft('일정'), '할 일': makePostDraft('할 일'), 회고: { ...makePostDraft('회고'), date: '2026-12-23' } }
+      drafts['할 일'].startDate = '2026-12-01'
+      const pristine = JSON.stringify(drafts)
+      Object.assign(dayBoundary.state, { timeZone: 'Asia/Seoul', startHour: 4 })
+      const next = syncPristine(drafts, pristine, '2026-12-23', { 회고: ['date'] })
+      assert.deepEqual([drafts.일정.date, drafts.일정.startDate, drafts.일정.endDate], ['2026-12-24', '2026-12-24', '2026-12-24'])
+      // 날짜를 하나라도 바꾼 초안은 기간이 어긋나지 않게 통째로 둔다
+      assert.deepEqual([drafts['할 일'].startDate, drafts['할 일'].endDate], ['2026-12-01', '2026-12-23'])
+      assert.equal(drafts.회고.date, '2026-12-23')
+      assert.equal(next, JSON.stringify(drafts), '손대지 않은 창은 고친 것으로 치지 않는다')
+    } finally { mock.timers.reset() }
+  })
+})
+
+test('followToday: 기본값 그대로인 동안만 늦게 온 계정 오늘을 따라간다. 일기와 할 일 화면이 쓴다', async () => {
+  const { followToday, dayBoundary } = await load('features/records/dayBoundary.mjs')
+  await inZones('America/Los_Angeles', '', 0, async () => {
+    mock.timers.enable({ apis: ['Date'], now: Date.parse(NOW) })
+    const scope = effectScope()
+    try {
+      let kept = dayBoundary.today(), changed = '2026-12-01'
+      scope.run(() => { followToday(() => kept, (day) => { kept = day }); followToday(() => changed, (day) => { changed = day }) })
+      Object.assign(dayBoundary.state, { timeZone: 'Asia/Seoul', startHour: 4 })
+      await nextTick()
+      assert.deepEqual([kept, changed], ['2026-12-24', '2026-12-01'])
+    } finally { scope.stop(); mock.timers.reset() }
+  })
+  for (const file of ['views/diary/DiaryEntryView.vue', 'views/tasks/TaskDetailView.vue']) assert.match(source(file), /followToday\(/, file)
+})
+
+test('커리어의 오늘은 홈과 같은 계정 오늘이고, 늦게 온 하루 시작도 따른다', async () => {
+  const { dayBoundary } = await load('features/records/dayBoundary.mjs')
+  await onScreen(async () => {
+    for (const file of ['views/career/CareerDashboardView.vue', 'views/career/JobApplicationsView.vue']) {
+      const { vm } = await mount(file)
+      assert.equal(vm.today, '2026-12-24', file)
+      dayBoundary.state.startHour = 6
+      assert.equal(vm.today, '2026-12-23', file)
+      dayBoundary.state.startHour = 4
+    }
+  })
+})
+
+test('오늘의 흐름: 같은 제목의 일정 두 건도 서로 다른 key다', async () => {
+  const { eventsOn } = await load('features/planner/dayData.js')
+  const keys = eventsOn([at('a', '회의', '2026-12-24', '09:00', '10:00'), at('b', '회의', '2026-12-24', '11:00', '12:00')], '2026-12-24').map((e) => e.occurrenceKey)
+  assert.deepEqual(keys, ['a:2026-12-24', 'b:2026-12-24'])
+  assert.match(source('views/home/HomeView.vue'), /v-for="event in todayEvents" :key="event\.occurrenceKey"/)
+})
+
+test('집중 타이머: 오늘 기록·화면 시각·플래너 링크의 날짜가 계정 기준이다', async () => {
+  const { session } = await load('features/auth/session.js')
+  const original = globalThis.fetch
+  globalThis.fetch = async () => { throw new TypeError('offline') }
+  const row = (id, startedAt) => ({ id, title: id, mode: 'pomodoro', state: 'COMPLETED', startedAt, endedAt: startedAt, pauses: [] })
+  try {
+    await onScreen(async () => {
+      session.accessToken = 't'; session.userId = 'focus-user'; await settle()
+      // 로그인하면 계정 정보를 다시 읽는다(여기서는 실패). 계정 시간대와 하루 시작을 다시 넣는다
+      const { dayBoundary } = await load('features/records/dayBoundary.mjs')
+      Object.assign(dayBoundary.state, { timeZone: 'Asia/Seoul', startHour: 4 })
+      const { vm } = await mount('views/focus/FocusView.vue')
+      await settle()
+      // 서울 04:30은 하루 시작(4시) 뒤라 12-24, 03:00은 12-23이다
+      vm.records = [row('새 하루', '2026-12-23T19:30:00Z'), row('전날 새벽', '2026-12-23T18:00:00Z')]
+      assert.deepEqual(vm.sessions.map((r) => r.id), ['새 하루'])
+      assert.equal(vm.timeOf('2026-12-23T19:30:00Z'), '04:30')
+      vm.saved = vm.records[0]
+      assert.match(await render('views/focus/FocusView.vue'), /href="\/planner\/daily\?date=2026-12-24&amp;recording=/)
+    })
+  } finally { session.userId = ''; session.accessToken = ''; globalThis.fetch = original; await settle() }
 })

@@ -956,6 +956,8 @@ export const EN = {
   "이 기간에는 예정된 회차가 없어요.": "No occurrences are scheduled in this period.",
   "이미 쉬는 날로 정한 기간이에요.": "This period is already set as days off.",
   "오늘 완료한 루틴은 쉬는 날로 정할 수 없어요. 체크를 해제한 뒤 정해주세요.": "A routine completed today can't be a day off. Uncheck it first.",
+  "오늘 완료 여부를 확인하지 못해 오늘은 쉬는 날로 정할 수 없어요. 확인한 뒤 정해주세요.": "Couldn't check whether this is done today, so today can't be a day off. Check it first.",
+  "바꾼 내용은 저장했어요. 연속 기록과 달성률은 다시 읽지 못했어요.": "Your change was saved, but the streak and completion rate couldn't be refreshed.",
   "이미 완료한 날은 쉬는 날로 정할 수 없어요.": "A day you already completed can't be a day off.",
   "쉬는 날·회차 변경은 반복마다 최대 366개입니다.": "You can have at most 366 rest days or occurrence changes per routine.",
   "저장하지 못했어요. 이미 완료한 날은 쉬는 날로 정할 수 없어요.": "Couldn't save. A day you already completed can't be a day off.",

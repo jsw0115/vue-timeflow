@@ -6,7 +6,7 @@ import { tasks, taskStore, eventStore } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { createLinkClient } from '../../features/records/recordLinks.mjs'
 import { startRecordingFrom } from '../../features/recording/useRecording.js'
-import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary, followToday } from '../../features/records/dayBoundary.mjs'
 import { uuid } from '../../utils/uuid.mjs'
 import { isOfflineId } from '../../features/offline/outbox.mjs'
 
@@ -155,8 +155,9 @@ const removeMessage = computed(() => {
 // 일정에 배치(UF-90)와 이 할 일에서 실제 기록 시작(UF-91). 로그인 상태에서만 쓴다
 const links = createLinkClient()
 const linkVersion = ref(0)
-const slot = ref({ date: localDate(), startTime: '09:00', endTime: '10:00' })
-watch(() => task.value?.id, () => { slot.value = { date: task.value?.date || localDate(), startTime: '09:00', endTime: '10:00' } }, { immediate: true })
+const slot = ref({ date: dayBoundary.today(), startTime: '09:00', endTime: '10:00' })
+watch(() => task.value?.id, () => { slot.value = { date: task.value?.date || dayBoundary.today(), startTime: '09:00', endTime: '10:00' } }, { immediate: true })
+followToday(() => (task.value?.date ? null : slot.value.date), (day) => { slot.value.date = day })
 const slotError = computed(() => {
   const { date, startTime, endTime } = slot.value
   if (!date || !startTime || !endTime) return '날짜와 시작·종료 시간을 입력해 주세요.'

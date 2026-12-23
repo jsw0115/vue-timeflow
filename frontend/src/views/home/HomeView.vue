@@ -134,7 +134,9 @@ const routinesUnknown = computed(() => unknownText(routineStore))
 // 이력을 못 읽은 루틴의 완료·연속은 기본값이라 루틴 목록처럼 '–'로 둔다. 로그아웃 루틴에는 이 칸이 없다
 const unread = (routine) => routine.historyLoaded === false
 const todayUnread = computed(() => todayRoutines.value.some(unread))
-const streakUnread = computed(() => routines.value.some(unread))
+// 다시 읽기에 실패한 연속·달성률은 낡았을 수 있어 숫자를 비운다
+const unsure = (item) => unread(item) || routineStore.historyFailed(item)
+const streakUnread = computed(() => routines.value.some(unsure))
 // 로그아웃 시연 기본 일정(EVENT_SEEDS, origin 'demo')은 내가 만든 일정처럼 보이지 않게 띠·한눈에·오늘의 흐름에서 예시라고 알린다(P7)
 const demoEvents = computed(() => [...dayEvents.value, ...todayEvents.value].filter((e) => e.origin === 'demo'))
 const todayDemoCount = computed(() => todayEvents.value.filter((e) => e.origin === 'demo').length)
@@ -253,6 +255,7 @@ function onDrop(id) {
         <!-- 위젯을 꺼도 다시 읽을 수 있게 한눈에 아래에 둔다. 읽는 중은 위 글자가 알린다 -->
         <ListLoadState quiet :store="taskStore" loading="할 일을 불러오는 중이에요" failed="할 일을 불러오지 못했어요" />
         <ListLoadState quiet :store="routineStore" loading="루틴을 불러오는 중이에요." failed="루틴을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
+        <ListLoadState v-if="!visibleWidgets.some((v) => v.id === 'routine')" quiet :store="routineStore.history" loading="완료 여부를 확인하는 중이에요" failed="완료 여부를 확인하지 못했어요" />
         <!-- 빠른 기록(PR-09 3단계): 해석 미리보기를 확인한 뒤 바로 저장한다. 오전·오후가 모호하면 고르기 전에는 일정으로 저장하지 않는다 -->
         <QuickCapture :placeholder="tr(content.heroPlaceholder)" />
         <RouterLink class="today-close" :to="{ path: '/planner/daily', query: { date: date } }">{{ tr('하루 마무리') }}<AppIcon name="chevronRight" :size="16" /></RouterLink>
@@ -298,7 +301,7 @@ function onDrop(id) {
 
             <template v-if="w.id === 'events'">
               <div class="head"><div><h3>{{ tr('오늘의 흐름') }}</h3><p>{{ tr('계획과 실제 기록을 확인하세요') }}</p></div><button @click="router.push('/planner')">{{ tr('플래너 열기 →') }}</button></div>
-              <div class="event" v-for="event in todayEvents" :key="event.title"><time>{{ event.time }}</time><i></i><span><b>{{ event.title }}<span v-if="event.origin === 'demo'" class="tag">{{ tr('예시') }}</span></b><small>{{ tr(event.tag) }} · {{ tr('{time}까지', { time: (event.endDate && event.endDate !== today ? event.endDate.slice(5) + ' ' : '') + event.endTime }) }}</small></span></div>
+              <div class="event" v-for="event in todayEvents" :key="event.occurrenceKey"><time>{{ event.time }}</time><i></i><span><b>{{ event.title }}<span v-if="event.origin === 'demo'" class="tag">{{ tr('예시') }}</span></b><small>{{ tr(event.tag) }} · {{ tr('{time}까지', { time: (event.endDate && event.endDate !== today ? event.endDate.slice(5) + ' ' : '') + event.endTime }) }}</small></span></div>
               <p v-if="eventsUnknown" class="empty-state">{{ eventsUnknown }}</p>
               <p v-else-if="!todayEvents.length" class="empty-state">{{ tr('오늘 예정된 일정이 없어요. \'플래너 열기\'에서 하루를 계획해 보세요.') }}</p>
             </template>
@@ -312,7 +315,7 @@ function onDrop(id) {
               <div class="head"><div><h3>{{ tr('오늘의 루틴') }}</h3><p>{{ tr('작은 반복이 하루를 만들어요') }}</p></div><button @click="router.push('/routines')">{{ tr('전체 보기 →') }}</button></div>
               <AccountDayNotice />
               <p v-if="routineStore.notice.message" class="input-field-help" data-state="error" role="alert">{{ tr(routineStore.notice.message) }}</p>
-              <label v-for="item in todayRoutines" :key="item.id"><RoutineUnread v-if="unread(item)" :failed="routineStore.historyFailed(item)" /><input v-else type="checkbox" :checked="item.done" :aria-busy="routineStore.isBusy(item) ? 'true' : undefined" @click.prevent="toggleRoutine(item)" /><span :class="{ done: item.done }">{{ item.title }}</span><small>{{ item.time }} · {{ tr('{n}일 연속', { n: unread(item) ? '–' : item.streak }) }}</small></label>
+              <label v-for="item in todayRoutines" :key="item.id"><RoutineUnread v-if="unread(item)" :failed="routineStore.historyFailed(item)" /><input v-else type="checkbox" :checked="item.done" :aria-busy="routineStore.isBusy(item) ? 'true' : undefined" @click.prevent="toggleRoutine(item)" /><span :class="{ done: item.done }">{{ item.title }}</span><small>{{ item.time }} · {{ tr('{n}일 연속', { n: unsure(item) ? '–' : item.streak }) }}</small></label>
               <ListLoadState quiet :store="routineStore.history" loading="완료 여부를 확인하는 중이에요" failed="완료 여부를 확인하지 못했어요" />
               <p v-if="routinesUnknown" class="empty-state">{{ routinesUnknown }}</p>
               <p v-else-if="!todayRoutines.length" class="empty-state">{{ tr('오늘 예정된 루틴이 없어요. \'전체 보기\'에서 루틴을 만들거나 쉬는 날을 확인해 보세요.') }}</p>

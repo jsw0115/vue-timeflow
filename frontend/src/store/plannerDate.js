@@ -48,6 +48,12 @@ export function goToday() {
   moved.value = false
   cursor.value = noon(refreshToday())
 }
+/** 플래너 네 보기가 주소의 ?date=를 연다. 보기를 바꾸거나 뒤로 가기로 돌아와도 따른다. 네 보기가 함께 쓰는 기간 막대가 부른다 */
+export function followDateQuery(route) {
+  watch([() => route.path, () => route.query.date], ([path, date]) => {
+    if (/^\/planner\/(daily|weekly|monthly|yearly)$/.test(path) && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(+noon(date))) openDate(date)
+  }, { immediate: true, flush: 'sync' })
+}
 
 // 고른 날짜가 화면을 떠난 뒤나 다른 계정에 남으면 다음 날 메뉴로 열어도 어제가 열린다(IMP-066 (3))
 watch(() => session.userId, (_, before) => { if (before) goToday() }, { flush: 'sync' })

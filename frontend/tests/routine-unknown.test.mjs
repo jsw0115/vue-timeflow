@@ -1,7 +1,7 @@
 // 이력을 못 읽은 루틴은 '안 함'이 아니라 '확인하지 못함'으로 보이고 다시 읽을 수 있다(IMP-066 (1), DEC-162).
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { startSsr, stopSsr, load, render } from './helpers/ssr.mjs'
+import { startSsr, stopSsr, load, mount, render } from './helpers/ssr.mjs'
 
 before(startSsr)
 after(stopSsr)
@@ -16,13 +16,14 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((res
 /** 루틴 한 건이 있는 계정으로 로그인해 run을 부른다. answer.history가 이력 응답이다(던지면 500) */
 async function signedIn(answer, run) {
   const original = globalThis.fetch
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, options) => {
     const { pathname } = new URL(String(url), 'http://x')
     const reply = (status, data) => new Response(JSON.stringify({ success: status < 400, data, message: '실패' }), { status, headers: { 'Content-Type': 'application/json' } })
     try {
       if (pathname === '/api/user/profile') return reply(200, { nickname: 'n', timeZone: 'Asia/Seoul', extra: {} })
       if (pathname === LIST) return reply(200, { items: [ROW], page: 0, size: 100, total: 1 })
       if (pathname.endsWith('/history')) return reply(200, await answer.history())
+      if (pathname.includes('/history/')) return reply(200, await answer.put(JSON.parse(options.body)))
       return reply(200, [])
     } catch { return reply(500, null) }
   }
@@ -89,4 +90,57 @@ test('로그아웃 루틴은 그대로 체크박스다', async () => {
   const box = widget(plain(await render('views/home/HomeView.vue')))
   assert.match(box, /type="checkbox"/)
   assert.doesNotMatch(box, /routine-unread|확인하지 못함/)
+})
+
+test('완료 저장은 됐는데 이력 다시 읽기가 실패하면 체크는 저장한 대로 두고, 수치는 "–"로 알린다', async () => {
+  const puts = []
+  const answer = { history: () => HISTORY, put: (body) => { puts.push(body); return { id: 'r1@d', completed: body.completed, version: puts.length } } }
+  await signedIn(answer, async (store) => {
+    const row = () => store.list.value[0]
+    answer.history = fail
+    await store.toggleToday(row())
+    assert.equal(row().done, true)
+    assert.equal(row().historyLoaded, true)
+    assert.match(store.notice.message, /저장했어요/)
+    const list = plain(await render('views/routines/RoutineListView.vue'))
+    assert.match(list, /type="checkbox"[^>]* checked/)
+    assert.match(list, /연속 –일/)
+    assert.doesNotMatch(list, /연속 3일/)
+    const home = widget(plain(await render('views/home/HomeView.vue')))
+    assert.match(home, /type="checkbox"[^>]* checked/)
+    assert.match(home, /–일 연속/)
+    // 다음 누름은 PUT 응답의 version을 보낸다
+    answer.history = () => HISTORY
+    await store.toggleToday(row())
+    assert.deepEqual(puts, [{ completed: true }, { completed: false, version: 1 }])
+  })
+})
+
+test('루틴 위젯을 숨긴 홈에서도 이력을 다시 읽을 수 있다', async () => {
+  const { dashboardState } = await load('store/dashboard.js')
+  await signedIn({ history: fail }, async () => {
+    const entry = dashboardState.layout.find((w) => w.id === 'routine')
+    const shown = plain(await render('views/home/HomeView.vue'))
+    assert.equal(shown.match(/완료 여부를 확인하지 못했어요/g).length, 1, '위젯이 있으면 한 번만 알린다')
+    entry.visible = false
+    try {
+      const html = plain(await render('views/home/HomeView.vue'))
+      assert.doesNotMatch(html, /data-widget="routine"/)
+      assert.match(html, /완료 여부를 확인하지 못했어요<\/p><button[^>]*>다시 시도</)
+    } finally { entry.visible = true }
+  })
+})
+
+test('루틴 목록: 확인 못 한 루틴은 "미완료"에 넣지 않고, 오늘을 쉬는 날로 정하지 않는다', async () => {
+  const { addDays } = await load('features/quickInput/parseQuickInput.mjs')
+  await signedIn({ history: fail }, async () => {
+    const { vm } = await mount('views/routines/RoutineListView.vue')
+    vm.filters.scope = '미완료'
+    assert.deepEqual(vm.visible.map((r) => r.id), [])
+    vm.restTargetId = 'r1'
+    vm.restFrom = vm.restTo = vm.today
+    assert.match(vm.restError, /확인하지 못해/)
+    vm.restFrom = vm.restTo = addDays(vm.today, 1)
+    assert.equal(vm.restError, '')
+  })
 })

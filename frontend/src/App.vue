@@ -20,6 +20,7 @@ import { initNavFavorites } from './store/navFavorites'
 // 계정의 하루 시작 시각을 로그인하면 바로 불러온다(불러오는 일은 모듈이 맡는다)
 import { dayBoundary } from './features/records/dayBoundary.mjs'
 import { useNow } from './features/planner/dayData.js'
+import { forgetDateOnLeave } from './store/plannerDate'
 import GlobalSearchModal from './components/GlobalSearchModal.vue'
 import ProfileModal from './components/ProfileModal.vue'
 import SidePanel from './components/SidePanel.vue'
@@ -44,6 +45,8 @@ import TbRecordingBar from './design-system/components/TbRecordingBar.vue'
 import { tbConfirm } from './design-system/components/tbConfirm.js'
 
 const route = useRoute()
+// 셸 밖 화면(로그인·약관)에서는 내비게이션이 사라져, 늘 떠 있는 여기서 경로를 지켜본다
+forgetDateOnLeave(route)
 const router = useRouter()
 const isBare = computed(() => route.meta?.bare === true)
 const isChat = computed(() => route.path === '/chat' || route.path.startsWith('/chat/') || ['/mentions', '/tags'].includes(route.path))

@@ -3,7 +3,7 @@ import { computed, inject, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { tasks, taskStore, openPostComposer } from '../../store/appState'
 import { PLANNER_REVIEW_PROMPT } from '../../store/formProfile'
-import { dayLabel, cursor, openDate, shift, goToday } from '../../store/plannerDate'
+import { dayLabel, cursor, shift, goToday } from '../../store/plannerDate'
 import { reviewStore } from '../../store/plannerReviews'
 import ListLoadState from '../../components/ListLoadState.vue'
 import { listPending } from '../../features/records/listLoadState.mjs'
@@ -25,7 +25,6 @@ import { formatDate } from '../../features/i18n/locale.mjs'
 
 const router = useRouter()
 const route = useRoute()
-watch(() => route.query.date, value => { if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(+new Date(value + 'T12:00:00'))) openDate(value) }, { immediate: true })
 const view = ref('모두')
 // 보기 값은 그대로 두고 화면 글자만 한국어 용어로 보인다(DESIGN.md 7장 용어: Plan=계획, Actual=실제 기록)
 const VIEWS = [{ id: '모두', label: '모두' }, { id: 'Plan', label: '계획' }, { id: 'Actual', label: '실제 기록' }]

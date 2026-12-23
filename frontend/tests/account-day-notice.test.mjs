@@ -58,7 +58,7 @@ test('세 화면에 안내가 붙는다: 루틴 목록, 홈 오늘의 루틴, �
 
 test('PostComposer는 계정 정보 상태가 ready가 되면 손대지 않은 시작일만 계정 오늘로 다시 맞춘다', () => {
   const composer = read('components/PostComposer.vue')
-  assert.match(composer, /watch\(\(\) => dayBoundary\.state\.status, status => \{ if \(status === 'ready'\) pristine = syncPristine\(drafts, pristine, routineStart\) \}\)/)
+  assert.match(composer, /watch\(\(\) => dayBoundary\.state\.status, status => \{ if \(status === 'ready'\) pristine = syncPristine\(drafts, pristine, routineStart, kept\) \}\)/)
 })
 
 test('새 문구는 영어 사전에 있다', () => {
@@ -76,7 +76,7 @@ test('실패 → 성공 뒤 손대지 않은 루틴 시작일은 계정이 브�
   const { makePostDraft, syncPristine, postKinds } = await server.ssrLoadModule('/src/store/postComposer.js')
   const { dayBoundary } = await server.ssrLoadModule('/src/features/records/dayBoundary.mjs')
   // 실패 상태에서 열린 창의 시작일 = 브라우저 날짜. 이 컴퓨터의 시간대에 기대지 않게 날짜를 직접 넣는다
-  const open = (browser) => { const drafts = Object.fromEntries(postKinds.map((kind) => [kind, makePostDraft(kind)])); drafts['루틴'].startDate = browser; return { drafts, pristine: JSON.stringify(drafts), initial: browser } }
+  const open = (browser) => { const drafts = Object.fromEntries(postKinds.map((kind) => [kind, makePostDraft(kind)])); Object.assign(drafts['루틴'], { date: browser, startDate: browser, endDate: browser }); return { drafts, pristine: JSON.stringify(drafts), initial: browser } }
   const cases = [
     { name: 'LA(뒤)', iso: '2026-12-16T02:00:00Z', timeZone: 'America/Los_Angeles', browser: '2026-12-16', account: '2026-12-15' },
     { name: '오클랜드(앞)', iso: '2026-12-16T12:00:00Z', timeZone: 'Pacific/Auckland', browser: '2026-12-16', account: '2026-12-17' },

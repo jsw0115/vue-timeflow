@@ -4,11 +4,12 @@
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { defaultPlannerView, plannerViews, setDefaultPlannerView } from '../store/plannerPreferences'
-import { cursor, moved, shift, goToday, refreshToday, dayLabel, weekLabel, monthLabel, yearLabel } from '../store/plannerDate'
+import { cursor, moved, shift, goToday, refreshToday, followDateQuery, dayLabel, weekLabel, monthLabel, yearLabel } from '../store/plannerDate'
 import { localDate } from '../utils/postValidation.mjs'
 import { useNow } from '../features/planner/dayData.js'
 import { tr } from '../store/locale'
 const route = useRoute()
+followDateQuery(route)
 // 플래너를 열어 둔 채 자정·하루 시작 시각을 넘으면 오늘도 따라 바뀐다
 watch(useNow(), (ms) => refreshToday(ms), { immediate: true })
 const current = computed(() => plannerViews.find(view => view.path === route.path)?.id)

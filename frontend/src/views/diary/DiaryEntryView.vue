@@ -10,7 +10,7 @@ import { createSaveState } from '../../features/records/saveState.mjs'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import StorageNote from '../../components/StorageNote.vue'
-import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary, followToday } from '../../features/records/dayBoundary.mjs'
 import { events } from '../../store/appState'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import EditPresence from '../../components/EditPresence.vue'
@@ -23,9 +23,9 @@ const written = [1, 4, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20, 21, 24]
 
 const route = useRoute()
 const entryId = ref(null)
-const entryDate = ref(localDate())
+const entryDate = ref(dayBoundary.today())
 const entryTitle = ref('')
-const saved = ref({ body: '', tags: [], mood: 'calm', date: localDate(), title: '' })
+const saved = ref({ body: '', tags: [], mood: 'calm', date: entryDate.value, title: '' })
 
 const body = ref(saved.value.body)
 const tags = ref([...saved.value.tags])
@@ -98,13 +98,15 @@ watch(() => [route.query.id, diaries.value.length], ([id]) => {
   conflict.value = null
   saving.reset()
   entryId.value = entry?.id ?? null
-  entryDate.value = entry?.date ?? localDate()
+  entryDate.value = entry?.date ?? dayBoundary.today()
   entryTitle.value = entry?.title ?? ''
   body.value = entry?.body ?? ''
   tags.value = [...(entry?.tags ?? [])]
   mood.value = moodCode(entry?.mood) ?? 'calm'
   saved.value = { title: entryTitle.value, date: entryDate.value, body: body.value, tags: [...tags.value], mood: mood.value }
 }, { immediate: true })
+// 계정 정보가 늦게 오면 새 일기의 손대지 않은 날짜만 옮긴다. 고친 것으로 치지 않게 저장 기준도 함께 옮긴다
+followToday(() => (base.value ? null : entryDate.value), (day) => { entryDate.value = day; saved.value = { ...saved.value, date: day } })
 // 요일 머리글(일요일부터). 2024-01-07은 일요일이다
 const WEEK_HEAD = computed(() => Array.from({ length: 7 }, (_, i) => formatDate(new Date(2024, 0, 7 + i), bodyLocale.value, { weekday: 'short' })))
 // 템플릿은 본문에 넣는 글이라 화면 언어의 글을 넣는다(사용자가 고쳐 저장하는 내용)

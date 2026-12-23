@@ -13,7 +13,6 @@ import { personaOf, visibleMenuGroups } from '../features/start/personas.mjs'
 import { session } from '../features/auth/session.js'
 import { DESTINATIONS, activeDestination, isDestinationRoot } from './destinations.mjs'
 import { dayBoundary } from '../features/records/dayBoundary.mjs'
-import { forgetDateOnLeave } from '../store/plannerDate'
 import { chatBadgeCount, chatBadgeText } from '../features/chat/model/chatStore'
 import BrandMark from '../components/brand/BrandMark.vue'
 import AppIcon from '../components/icons/AppIcon.vue'
@@ -21,7 +20,6 @@ import TbRecordingBar from '../design-system/components/TbRecordingBar.vue'
 import { NAV_ICONS } from '../components/icons/iconPaths.mjs'
 
 const route = useRoute()
-forgetDateOnLeave(route)
 // 기록 중 막대(compact): 탭 바 바로 위에 둔다. 오늘(/)은 타임라인이 같은 정보를 보이므로 숨긴다(IA 3-5)
 defineProps({ recording: { type: Object, default: null }, elapsed: { type: String, default: '' } })
 const emit = defineEmits(['stop-recording'])

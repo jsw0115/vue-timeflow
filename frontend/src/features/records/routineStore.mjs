@@ -44,6 +44,7 @@ const TOGGLE_FAILURE = {
   notFound: '다른 곳에서 삭제된 루틴이에요.',
   network: '오늘 완료를 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.',
 }
+const SAVED_BUT_STALE = '바꾼 내용은 저장했어요. 연속 기록과 달성률은 다시 읽지 못했어요.'
 /** 계정 정보(프로필)를 못 불러와 계정의 오늘을 모르는 상태(DEC-95). 브라우저 날짜로 보내면 하루 어긋나므로 보내지 않는다. */
 const ACCOUNT_UNKNOWN = '계정 정보를 불러오지 못해 오늘 완료를 저장하지 않았어요. 다시 불러온 뒤 눌러 주세요.'
 
@@ -139,8 +140,17 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
         return routine
       }
       const body = { completed, ...(seen.todayVersion ? { version: seen.todayVersion } : {}) }
-      await request(`/api/routine-records/${encodeURIComponent(routine.id)}/history/${day}`, { method: 'PUT', body: JSON.stringify(body) })
-      if (expected === generation) await loadHistory(routine)
+      const written = await request(`/api/routine-records/${encodeURIComponent(routine.id)}/history/${day}`, { method: 'PUT', body: JSON.stringify(body) })
+      if (expected !== generation) return routine
+      // 서버가 받았으므로 이력을 다시 읽지 못해도 체크는 저장한 대로 보인다(DEC-162). 다음 누름에는 새 version을 보낸다
+      const now = derived.get(routine.id)
+      if (now?.historyDay === day) {
+        const stored = { done: completed, todayVersion: written?.version ?? now.todayVersion }
+        Object.assign(now, stored)
+        const row = synced.state.items.find((item) => item.id === routine.id)
+        if (row) Object.assign(row, stored)
+      }
+      if (await loadHistory(routine) && expected === generation) notice.message = SAVED_BUT_STALE
     } catch (error) {
       error.kind ??= errorKind(error)
       if (expected !== generation) return routine

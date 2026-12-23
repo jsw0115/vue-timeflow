@@ -16,7 +16,8 @@ before(async () => {
 after(stopSsr)
 afterEach(() => { mock.timers.reset(); Object.assign(boundary.state, { startHour: 0, timeZone: '' }); store.goToday() })
 
-const at = (date, time) => { mock.timers.reset(); mock.timers.enable({ apis: ['Date'], now: +new Date(`${date}T${time}:00`) }) }
+// zone을 주면 바깥 TZ와 상관없는 순간이다
+const at = (date, time, zone = '') => { mock.timers.reset(); mock.timers.enable({ apis: ['Date'], now: +new Date(`${date}T${time}:00${zone}`) }) }
 const shown = () => localDate(store.cursor.value)
 /** 지금 시각에 플래너를 연다. 기간 막대는 앱이 플래너 네 보기 위에 늘 그린다. */
 const open = (url = '/planner/daily') => mount('components/PlannerViewSettings.vue', {}, url)
@@ -49,7 +50,7 @@ test('하루 시작 시각이 늦게 오면 날짜를 옮기지 않은 동안에
 
 test('주소의 ?date=는 고른 날짜라 하루 시작 시각이 늦게 와도 그대로다', async () => {
   at(NEXT, '02:00'); store.goToday()
-  await mount('views/planner/PlannerDailyView.vue', {}, '/planner/daily?date=' + NEXT)
+  await open('/planner/daily?date=' + NEXT)
   boundary.state.startHour = 4
   assert.equal(shown(), NEXT)
 })
@@ -59,8 +60,33 @@ test('보기를 바꾸는 링크는 고른 날짜만 주소에 싣는다. 오늘
   assert.doesNotMatch((await open()).html, /date=/)
   store.shift('day', -1)
   assert.equal((await open()).html.match(/date=2026-12-18/g).length, 4)
-  store.goToday()
-  assert.doesNotMatch((await open('/planner/daily?date=2026-12-10')).html, /date=/)
+  // 주소에 date가 남은 채 '오늘'을 누르면 링크에서 지운다
+  assert.match(readFileSync(new URL('../src/components/PlannerViewSettings.vue', import.meta.url), 'utf8'), /date: moved \? localDate\(cursor\) : undefined/)
+})
+
+test('주·월·연 화면도 ?date=를 연다. 뒤로 가기로 돌아와도 주소의 날짜다', async () => {
+  at(NEXT, '10:00')
+  for (const view of ['weekly', 'monthly', 'yearly']) {
+    store.goToday()
+    await open(`/planner/${view}?date=2026-12-10`)
+    assert.equal(shown(), '2026-12-10', view)
+  }
+})
+
+test('?date=는 보기와 날짜를 함께 보고, 플래너 밖 주소의 date는 무시한다', () => {
+  at(NEXT, '10:00'); store.goToday()
+  const route = reactive({ path: '/planner/monthly', query: { date: '2026-12-10' } }), scope = effectScope()
+  try {
+    scope.run(() => store.followDateQuery(route))
+    assert.equal(shown(), '2026-12-10')
+    store.shift('day', 3)
+    route.path = '/planner/daily'
+    assert.equal(shown(), '2026-12-10', '주소의 날짜가 같아도 보기가 바뀌면 다시 연다')
+    route.path = '/diary'; route.query = { date: '2026-12-01' }
+    assert.equal(shown(), '2026-12-10')
+    route.query = { date: 'x' }; route.path = '/planner/weekly'
+    assert.equal(shown(), '2026-12-10', '날짜가 아니면 무시한다')
+  } finally { scope.stop() }
 })
 
 test('일간: 새벽 2시에도 지금 선이 전날 시간표에 있다. 계정 시간대가 브라우저와 다르면 그 시간대의 날짜와 시각이다(DEC-163)', async () => {
@@ -108,7 +134,7 @@ test('템플릿을 오늘에 넣기: 하루 시작 시각을 안 뒤 그 하루�
     return reply([])
   }
   try {
-    at(NEXT, '02:00')
+    at(NEXT, '02:00', '+09:00') // 프로필의 계정 시간대(서울) 새벽 2시
     session.accessToken = 't'; session.userId = 'u-template'
     const { vm } = await mount('views/planner/PlannerTemplatesView.vue')
     const done = vm.applyToday({ id: 't1', title: '세트', blocks: [] })
@@ -139,7 +165,7 @@ test('템플릿을 오늘에 넣기: 계정 정보를 못 읽었으면 다시 �
     return reply([])
   }
   try {
-    at(NEXT, '02:00')
+    at(NEXT, '02:00', '+09:00') // 프로필의 계정 시간대(서울) 새벽 2시
     session.accessToken = 't'; session.userId = 'u-template-2'
     const { vm } = await mount('views/planner/PlannerTemplatesView.vue'), template = { id: 't1', title: '세트', blocks: [] }
     await vm.applyToday(template)
@@ -173,8 +199,9 @@ test('고른 날짜는 플래너를 떠나거나 계정이 바뀌면 남지 않�
     assert.equal(shown(), '2026-12-01')
     session.userId = ''
     assert.equal(shown(), NEXT, '계정이 바뀌면 앞 계정이 고른 날짜를 남기지 않는다')
-    // 항상 떠 있는 내비게이션이 경로를 지켜본다
-    assert.match(readFileSync(new URL('../src/shell/AppNav.vue', import.meta.url), 'utf8'), /forgetDateOnLeave\(route\)/)
+    // 셸 밖 화면(로그인·약관)에서는 내비게이션이 사라진다. 늘 떠 있는 App이 경로를 지켜본다
+    assert.match(readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8'), /forgetDateOnLeave\(route\)/)
+    assert.doesNotMatch(readFileSync(new URL('../src/shell/AppNav.vue', import.meta.url), 'utf8'), /forgetDateOnLeave/)
   } finally { scope.stop(); session.userId = ''; globalThis.fetch = original }
 })
 

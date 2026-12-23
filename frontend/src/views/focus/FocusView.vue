@@ -8,12 +8,13 @@ import { session } from '../../features/auth/session.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { useRecording } from '../../features/recording/useRecording.js'
 import { recordingSeconds, targetEndAt } from '../../features/recording/recordingClient.mjs'
-import { MODES, POMODORO_MINUTES, modeLabel, minutesError, clockText, timerStatus, dateIn, todayTimerRecords } from '../../features/recording/timer.mjs'
+import { MODES, POMODORO_MINUTES, modeLabel, minutesError, clockText, timerStatus, todayTimerRecords } from '../../features/recording/timer.mjs'
 import { formatMinutes } from '../../features/stats/statsClient.mjs'
+import { dayBoundary } from '../../features/records/dayBoundary.mjs'
+import { wallClock } from '../../features/quickInput/parseQuickInput.mjs'
 import { mediaState, currentStream, startRecording, stopRecording, stopShare, formatElapsed } from '../../store/mediaShare'
 
 const { active, records, pending, error, busy, loaded, saved, elapsed, serverNow, startTimer, pause, resume, finish, retry, cancel } = useRecording()
-const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const mode = ref('pomodoro')
 const countdownMinutes = ref(30)
 const title = ref('')
@@ -57,11 +58,13 @@ async function onCancel() {
   if (ok && active.value?.id === id && !pending.value) cancel()
 }
 
-const today = computed(() => dateIn(serverNow.value, zone))
-const sessions = computed(() => todayTimerRecords(records.value, today.value, zone))
+// 날짜와 시각은 홈·플래너와 같이 계정 시간대와 하루 시작 시각을 따른다(DEC-163)
+const dayOf = (at) => dayBoundary.today(new Date(at))
+const today = computed(() => dayOf(serverNow.value))
+const sessions = computed(() => todayTimerRecords(records.value, today.value, dayOf))
 const minutesOf = (row) => Math.floor(recordingSeconds(row) / 60)
 const totalMinutes = computed(() => sessions.value.reduce((sum, row) => sum + minutesOf(row), 0))
-const timeOf = (value) => new Date(value).toTimeString().slice(0, 5)
+const timeOf = (value) => new Date(wallClock(Date.parse(value), dayBoundary.state.timeZone)).toISOString().slice(11, 16)
 
 const showConsent = ref(false)
 const videoEl = ref(null)
@@ -118,7 +121,7 @@ onBeforeUnmount(() => stopShare())
       </label>
       <button v-if="active && !finishing" type="button" class="button-secondary timer-cancel" :disabled="busy" @click="onCancel">{{ tr('기록하지 않고 취소') }}</button>
       <p v-if="error" class="form-error" role="alert">{{ tr(error) }}</p>
-      <p v-if="saved" role="status">{{ tr('{title} {time}을(를) 실제 기록으로 저장했어요.', { title: saved.title, time: formatMinutes(minutesOf(saved), tr) }) }} <RouterLink class="inline-link" :to="{ path: '/planner/daily', query: { date: dateIn(Date.parse(saved.startedAt), zone), recording: saved.id } }">{{ tr('플래너에서 보기') }}</RouterLink></p>
+      <p v-if="saved" role="status">{{ tr('{title} {time}을(를) 실제 기록으로 저장했어요.', { title: saved.title, time: formatMinutes(minutesOf(saved), tr) }) }} <RouterLink class="inline-link" :to="{ path: '/planner/daily', query: { date: dayOf(saved.startedAt), recording: saved.id } }">{{ tr('플래너에서 보기') }}</RouterLink></p>
       <p>{{ tr('OS 방해 금지 제어는 지원하지 않습니다. 필요한 경우 기기 설정에서 직접 켜주세요.') }}</p>
     </div>
     <div>
