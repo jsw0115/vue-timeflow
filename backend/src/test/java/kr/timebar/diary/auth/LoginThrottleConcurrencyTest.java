@@ -9,6 +9,7 @@ import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.operations.SettingsService;
 import kr.timebar.diary.security.JwtProperties;
 import kr.timebar.diary.security.JwtTokenProvider;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,14 +29,17 @@ import javax.sql.DataSource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -43,6 +47,9 @@ import static org.mockito.Mockito.*;
 @SpringJUnitConfig(LoginThrottleConcurrencyTest.Config.class)
 @Timeout(60)
 class LoginThrottleConcurrencyTest {
+    /** 실행한 SQL. 있는 제한 행에 다시 쓰는지 본다. */
+    static final List<String> SQL = new CopyOnWriteArrayList<>();
+
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = LoginThrottleRepository.class)
     static class Config {
@@ -50,7 +57,8 @@ class LoginThrottleConcurrencyTest {
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource source) {
             var factory = new LocalContainerEntityManagerFactoryBean(); factory.setDataSource(source);
             factory.setPackagesToScan("kr.timebar.diary.auth"); factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
-            factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "create-drop")); return factory;
+            factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "create-drop",
+                    "hibernate.session_factory.statement_inspector", (StatementInspector) sql -> { SQL.add(sql.toLowerCase(Locale.ROOT)); return sql; })); return factory;
         }
         @Bean JpaTransactionManager transactionManager(EntityManagerFactory factory) { return new JpaTransactionManager(factory); }
         @Bean JdbcTemplate jdbc(DataSource source, EntityManagerFactory schemaFirst) {
@@ -68,7 +76,7 @@ class LoginThrottleConcurrencyTest {
     }
 
     @Autowired AuthService auth;
-    @Autowired UserRepository users;
+    @MockitoSpyBean UserRepository users;
     @Autowired JdbcTemplate jdbc;
     @Autowired SettingsService settings;
     @MockitoSpyBean LoginThrottleRepository throttles;
@@ -133,5 +141,33 @@ class LoginThrottleConcurrencyTest {
         settings.password(users.findIdByEmail(email).orElseThrow(), Map.of("currentPassword", "right-pass-1", "newPassword", "new-pass-456"));
 
         assertEquals(List.of(true, true, true), found, "로그인 2번과 비밀번호 확인 1번의 잠금 조회");
+    }
+
+    /**
+     * 있는 행에 INSERT ... ON DUPLICATE KEY UPDATE를 하면 MySQL은 커밋까지 인덱스 끝 구간을 잠가,
+     * 다른 계정의 INSERT가 기다리고 겹치면 교착한다(IMP-057). H2에는 그 잠금이 없어 있는 행에 다시 쓰지 않는 것을 본다.
+     */
+    @Test void anExistingThrottleRowIsNotInsertedAgain() {
+        String email = account();
+        String user = users.findIdByEmail(email).orElseThrow();
+        var wrongCurrent = Map.<String, Object>of("currentPassword", "wrong-pass-1", "newPassword", "new-pass-456");
+        assertEquals("OK", attempt(email, "right-pass-1"));
+        assertThrows(ApiException.class, () -> settings.password(user, wrongCurrent));
+        SQL.clear();
+
+        assertEquals("OK", attempt(email, "right-pass-1"));
+        assertEquals("INVALID_CREDENTIALS", attempt(email, "wrong-pass-1"));
+        assertThrows(ApiException.class, () -> settings.password(user, wrongCurrent));
+
+        assertEquals(List.of(), SQL.stream().filter(sql -> sql.startsWith("insert into login_throttle")).toList());
+        assertEquals(2, jdbc.queryForObject("SELECT fail_cnt FROM login_throttle WHERE key_type='PASSWORD' AND key_val=?", Integer.class, user));
+    }
+
+    /** 로그인의 제한 행은 본 트랜잭션 전에 커밋한다. 본 트랜잭션에서 넣으면 동시에 넣은 요청이 중복 키 구간 잠금을 커밋까지 쥔다. */
+    @Test void theLoginThrottleRowIsCommittedBeforeTheLoginTransaction() {
+        String email = account();
+        doThrow(new IllegalStateException("본 트랜잭션 실패")).when(users).findIdByEmail(email);
+        assertEquals("IllegalStateException", attempt(email, "right-pass-1"));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_throttle WHERE key_val=?", Integer.class, email));
     }
 }
