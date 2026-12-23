@@ -19,15 +19,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
 
 @Service
 public class AuthService {
-    /** 갱신으로 바뀐 옛 토큰을 한 번 더 받는 시간. 답을 못 받은 창과 동시에 갱신한 두 창을 위한 것이다(IMP-065). */
-    private static final int REUSE_SECONDS = 60;
+    /** 갱신으로 바뀐 옛 토큰을 한 번 더 받는 시간(IMP-065). 화면이 갱신 답을 60초까지 기다리므로 그보다 길어야 한다. */
+    private static final int REUSE_SECONDS = 120;
 
+    /** 갱신의 교체 시각. 시험이 바꾼다. */
+    private Clock clock = Clock.systemDefaultZone();
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final LoginThrottleRepository loginThrottleRepository;
@@ -130,7 +134,7 @@ public class AuthService {
         user.recordLogin();
 
         String accessToken = jwtTokenProvider.createAccessToken(user.getId(), user.getEmail(), user.getRole().name(), user.getAuthVersion());
-        String refreshToken = issueRefreshToken(user, UlidGenerator.newUlid());
+        String refreshToken = saveRefreshToken(user.getId(), jwtTokenProvider.createRefreshToken(user.getId(), user.getAuthVersion()), UlidGenerator.newUlid());
         // 표시 ID를 이어 써야 다시 받은 표시가 새 횟수를 주지 않는다. 잠근 계정의 버전으로 만든다
         String device = jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), type == ThrottleKeyType.DEVICE ? key : UUID.randomUUID().toString());
         return Map.entry(new LoginResponse(user.getId(), user.getEmail(), user.getNickname(), user.getRole().name(), accessToken, refreshToken), device);
@@ -166,17 +170,20 @@ public class AuthService {
         if (!stored.getUserId().equals(userId)) {
             throw new ApiException(ErrorCode.TOKEN_INVALID);
         }
-        LocalDateTime now = LocalDateTime.now();
+        // 저장 칸은 마이크로초까지다. 저장한 값을 그대로 다시 읽어야 후속 토큰을 똑같이 만든다
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
         if (!stored.getExpiresAt().isAfter(now)) {
             throw new ApiException(ErrorCode.TOKEN_EXPIRED);
         }
         String family = stored.getDeviceId() != null ? stored.getDeviceId() : UlidGenerator.newUlid();
-        // 조건부 UPDATE로 한 번만 소비한다. 폐기된 토큰은 방금 갱신으로 바뀌었고 그 로그인이 살아 있을 때만 딱 한 번 더 받는다.
-        // 아래 계정 확인에서 거절되면 트랜잭션이 되돌린다
-        boolean consumed = refreshTokenRepository.rotate(tokenHash, family, now) == 1
-                || refreshTokenRepository.existsByUserIdAndDeviceIdAndRevokedAtIsNullAndExpiresAtAfter(userId, family, now)
-                && refreshTokenRepository.reuseOnce(tokenHash, now, now.minusSeconds(REUSE_SECONDS)) == 1;
-        if (!consumed) {
+        // 조건부 UPDATE로 한 번만 교체한다. 후속 토큰은 옛 토큰과 교체 시각으로 정해져, 이미 교체된 토큰에는 새로 만들지 않고 그때 낸 것을 다시 준다
+        boolean rotated = refreshTokenRepository.rotate(tokenHash, family, now) == 1;
+        String successor = jwtTokenProvider.createRefreshToken(userId, user.getAuthVersion(), tokenHash,
+                (rotated ? now : stored.getRevokedAt()).atZone(clock.getZone()).toInstant());
+        // 다시 주는 것은 그 후속이 아직 살아 있을 때 딱 한 번이다. 아래 계정 확인에서 거절되면 트랜잭션이 되돌린다
+        if (!rotated && !(refreshTokenRepository.findByTokenHash(TokenHashSupporter.sha256Hex(successor))
+                .filter(next -> next.getUserId().equals(userId) && family.equals(next.getDeviceId()) && next.isActive()).isPresent()
+                && refreshTokenRepository.reuseOnce(tokenHash, now, now.minusSeconds(REUSE_SECONDS)) == 1)) {
             throw new ApiException(ErrorCode.TOKEN_EXPIRED);
         }
         if (!user.isActive()) {
@@ -189,8 +196,8 @@ public class AuthService {
         }
 
         String newAccessToken = jwtTokenProvider.createAccessToken(user.getId(), user.getEmail(), user.getRole().name(), user.getAuthVersion());
-        String newRefreshToken = issueRefreshToken(user, family);
-        return new TokenPairResponse(newAccessToken, newRefreshToken);
+        if (rotated) saveRefreshToken(userId, successor, family);
+        return new TokenPairResponse(newAccessToken, successor);
     }
 
     @Transactional(readOnly = true)
@@ -199,10 +206,9 @@ public class AuthService {
         return new MeResponse(user.getId(), user.getEmail(), user.getNickname(), user.getRole().name(), java.util.List.of());
     }
 
-    private String issueRefreshToken(UserEntity user, String family) {
-        String refreshToken = jwtTokenProvider.createRefreshToken(user.getId(), user.getAuthVersion());
+    private String saveRefreshToken(String userId, String refreshToken, String family) {
         RefreshTokenEntity entity = new RefreshTokenEntity(
-                user.getId(),
+                userId,
                 TokenHashSupporter.sha256Hex(refreshToken),
                 LocalDateTime.now().plusSeconds(jwtTokenProvider.refreshTtlSeconds()), family);
         refreshTokenRepository.save(entity);

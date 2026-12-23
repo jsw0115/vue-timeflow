@@ -53,12 +53,20 @@ public class AuthController {
     // @CookieValue String은 Spring이 URL 디코딩하다 잘못된 값에서 실패한다. 망가진 표시도 표시가 없는 것과 같아야 해 원본을 읽는다
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
-        HttpServletRequest http = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
-        Cookie device = WebUtils.getCookie(http, DEVICE_COOKIE);
+        Cookie device = WebUtils.getCookie(currentRequest(), DEVICE_COOKIE);
         var result = authService.login(request, device == null ? null : device.getValue());
-        var cookie = ResponseCookie.from(DEVICE_COOKIE, result.getValue()).httpOnly(true).secure(http.isSecure()).sameSite("Strict")
-                .path(http.getContextPath() + "/api/auth/login").maxAge(JwtTokenProvider.DEVICE_TTL).build();
-        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.toString()).body(ApiResponse.ok(result.getKey(), "로그인되었습니다."));
+        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, deviceCookie(result.getValue())).body(ApiResponse.ok(result.getKey(), "로그인되었습니다."));
+    }
+
+    /** 기기 표시의 Set-Cookie 값. 로그인과 비밀번호 변경이 같은 속성·경로로 내려야 브라우저에서 앞의 표시를 덮는다. */
+    public static String deviceCookie(String token) {
+        HttpServletRequest http = currentRequest();
+        return ResponseCookie.from(DEVICE_COOKIE, token).httpOnly(true).secure(http.isSecure()).sameSite("Strict")
+                .path(http.getContextPath() + "/api/auth/login").maxAge(JwtTokenProvider.DEVICE_TTL).build().toString();
+    }
+
+    private static HttpServletRequest currentRequest() {
+        return ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
     }
 
     @PostMapping("/logout")

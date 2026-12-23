@@ -1,4 +1,4 @@
-// 로그인 기기 표시의 별도 잠금과 refresh 토큰 묶음(로그아웃·60초 재사용)을 실제 보안 필터·SQL 트랜잭션으로 검증한다(IMP-065).
+// 로그인 기기 표시의 별도 잠금과 refresh 토큰 묶음(로그아웃·120초 재사용)을 실제 보안 필터·SQL 트랜잭션으로 검증한다(IMP-065).
 package kr.timebar.diary.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -17,12 +17,18 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -63,6 +69,7 @@ class LoginSessionHttpTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
+    @Autowired AuthService auth;
 
     record Reply(int status, JsonNode body, String setCookie, Cookie cookie) {
         JsonNode data() { return body.path("data"); }
@@ -72,6 +79,7 @@ class LoginSessionHttpTest {
     record Signed(String id, String email, String access, String refresh, Cookie device) { }
 
     @BeforeEach void clean() {
+        clock(Clock.systemDefaultZone());
         for (String table : List.of("user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
 
@@ -117,9 +125,8 @@ class LoginSessionHttpTest {
     private void dead(String... tokens) throws Exception {
         for (String token : tokens) assertEquals(401, refresh(token).status());
     }
-    private void age(String refreshToken, int seconds) {
-        assertEquals(1, jdbc.update("UPDATE refresh_token SET rev_utc=DATEADD('SECOND', ?, rev_utc) WHERE tok_hash=?", -seconds, TokenHashSupporter.sha256Hex(refreshToken)));
-    }
+    private void clock(Clock clock) { ReflectionTestUtils.setField(auth, "clock", clock); }
+    private int rows() { return jdbc.queryForObject("SELECT COUNT(*) FROM refresh_token", Integer.class); }
     private String family(String refreshToken) {
         return jdbc.queryForObject("SELECT device_id FROM refresh_token WHERE tok_hash=?", String.class, TokenHashSupporter.sha256Hex(refreshToken));
     }
@@ -130,24 +137,56 @@ class LoginSessionHttpTest {
 
     // --- refresh 토큰 묶음 ---
 
-    @Test void aRotatedTokenIsAcceptedOnceMoreWithinAMinute() throws Exception {
+    @Test void aRotatedTokenGetsTheSameSuccessorOnceMoreAndNoNewRow() throws Exception {
         var me = member();
-        String second = next(me.refresh());
-        age(me.refresh(), 55);
-        String third = next(me.refresh());
+        var first = refresh(me.refresh());
+        int rows = rows();
+        var again = refresh(me.refresh());
+
+        assertEquals(200, again.status(), again.body().toString());
+        assertEquals(first.data().path("refreshToken").asText(), again.data().path("refreshToken").asText());
+        assertEquals(rows, rows(), "재사용은 토큰 줄을 늘리지 않는다");
         dead(me.refresh());
+        String second = again.data().path("refreshToken").asText();
         assertEquals(family(me.refresh()), family(second));
-        assertEquals(family(me.refresh()), family(third));
         next(second);
-        next(third);
     }
 
-    @Test void aRotatedTokenIsRefusedAfterAMinute() throws Exception {
+    @Test void nothingIsReusedOnceTheSuccessorIsRotatedOrRevoked() throws Exception {
         var me = member();
         String second = next(me.refresh());
-        age(me.refresh(), 61);
+        String third = next(second);
         dead(me.refresh());
-        next(second);
+        next(third);
+
+        var other = member();
+        String successor = next(other.refresh());
+        assertEquals(1, jdbc.update("UPDATE refresh_token SET rev_utc=CURRENT_TIMESTAMP WHERE tok_hash=?", TokenHashSupporter.sha256Hex(successor)));
+        dead(other.refresh());
+    }
+
+    /** 화면의 갱신 대기(60초)보다 길어야 답이 멈춘 창이 다시 받을 수 있다. */
+    @Test void reuseEndsTwoMinutesAfterTheRotation() throws Exception {
+        var me = member();
+        var late = member();
+        var rotated = Instant.now();
+        clock(Clock.fixed(rotated, ZoneId.systemDefault()));
+        String second = next(me.refresh());
+        String other = next(late.refresh());
+
+        clock(Clock.fixed(rotated.plusSeconds(119), ZoneId.systemDefault()));
+        assertEquals(second, next(me.refresh()));
+        clock(Clock.fixed(rotated.plusSeconds(121), ZoneId.systemDefault()));
+        dead(late.refresh());
+        next(other);
+    }
+
+    /** 저장 칸은 마이크로초까지라, 자르지 않고 넣으면 반올림돼 다음 초가 되고 후속 토큰을 다시 만들 수 없다. */
+    @Test void reuseSurvivesARotationAtTheEndOfASecond() throws Exception {
+        var me = member();
+        clock(Clock.fixed(Instant.now().truncatedTo(ChronoUnit.SECONDS).plusNanos(999_999_700), ZoneId.systemDefault()));
+        String second = next(me.refresh());
+        assertEquals(second, next(me.refresh()));
     }
 
     @Test void logoutWithAnAlreadyRotatedTokenEndsThatLoginOnly() throws Exception {
@@ -226,6 +265,14 @@ class LoginSessionHttpTest {
         next(elsewhere.refresh());
     }
 
+    @Test void aRefusedReuseDoesNotSpendTheSingleChance() throws Exception {
+        var me = member();
+        next(me.refresh());
+        jdbc.update("UPDATE users SET auth_version=auth_version+1 WHERE id=?", me.id());
+        dead(me.refresh());
+        assertNull(jdbc.queryForMap("SELECT last_used_utc FROM refresh_token WHERE tok_hash=?", TokenHashSupporter.sha256Hex(me.refresh())).get("last_used_utc"));
+    }
+
     /** 거절한 갱신은 토큰을 소비하지 않는다(트랜잭션이 되돌린다). */
     @Test void aRefusedRefreshDoesNotConsumeTheToken() throws Exception {
         var me = member();
@@ -239,12 +286,19 @@ class LoginSessionHttpTest {
         var pool = Executors.newFixedThreadPool(3);
         var start = new CyclicBarrier(3);
         try {
-            var replies = new ArrayList<Future<Integer>>();
-            for (int i = 0; i < 3; i++) replies.add(pool.submit(() -> { start.await(); return refresh(me.refresh()).status(); }));
+            var replies = new ArrayList<Future<Reply>>();
+            for (int i = 0; i < 3; i++) replies.add(pool.submit(() -> { start.await(); return refresh(me.refresh()); }));
             var statuses = new ArrayList<Integer>();
-            for (var reply : replies) statuses.add(reply.get(30, TimeUnit.SECONDS));
+            var tokens = new HashSet<String>();
+            for (var future : replies) {
+                var reply = future.get(30, TimeUnit.SECONDS);
+                statuses.add(reply.status());
+                if (reply.status() == 200) tokens.add(reply.data().path("refreshToken").asText());
+            }
             Collections.sort(statuses);
             assertEquals(List.of(200, 200, 401), statuses);
+            assertEquals(1, tokens.size(), "두 창이 같은 후속 토큰을 받는다");
+            assertEquals(2, rows());
         } finally { pool.shutdownNow(); }
     }
 
@@ -320,6 +374,24 @@ class LoginSessionHttpTest {
         succeeds(call(HttpMethod.POST, "/api/admin/users/" + other.id() + "/force-logout", admin.access(), null));
         fail5(other.email(), null);
         assertEquals(LOCKED, login(other.email(), PASSWORD, other.device()).message());
+    }
+
+    /** 누가 이메일을 잠가 둔 동안에도 비밀번호를 바꾼 브라우저는 바로 다시 들어온다. */
+    @Test void thePasswordChangeGivesThisBrowserANewMarker() throws Exception {
+        var me = member();
+        fail5(me.email(), null);
+        var wrong = call(HttpMethod.PUT, "/api/user/password", me.access(), Map.of("currentPassword", WRONG, "newPassword", "new-pass-456"));
+        assertEquals(400, wrong.status());
+        assertNull(wrong.setCookie(), "실패에는 주지 않는다");
+
+        var changed = call(HttpMethod.PUT, "/api/user/password", me.access(), Map.of("currentPassword", PASSWORD, "newPassword", "new-pass-456"));
+        succeeds(changed);
+        String header = String.valueOf(changed.setCookie());
+        for (String part : List.of(COOKIE + "=", "HttpOnly", "SameSite=Strict", "Path=/api/auth/login;", "Max-Age="))
+            assertTrue(header.contains(part), header);
+        assertFalse(changed.body().toString().contains(changed.cookie().getValue()), "본문에는 싣지 않는다");
+
+        succeeds(login(me.email(), "new-pass-456", changed.cookie()));
     }
 
     @Test void theMarkerOpensNoApi() throws Exception {

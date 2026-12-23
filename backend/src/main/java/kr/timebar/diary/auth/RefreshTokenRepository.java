@@ -15,8 +15,6 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshTokenEntity
     @Query("select t.userId from RefreshTokenEntity t where t.tokenHash = :tokenHash")
     Optional<String> findUserIdByTokenHash(@Param("tokenHash") String tokenHash);
 
-    boolean existsByUserIdAndDeviceIdAndRevokedAtIsNullAndExpiresAtAfter(String userId, String deviceId, LocalDateTime now);
-
     /** 갱신의 1회 소비. 묶음이 비어 있던 옛 토큰에는 이때 묶음을 적는다. */
     @Modifying
     @Query("update RefreshTokenEntity t set t.revokedAt = :now, t.deviceId = :family where t.tokenHash = :tokenHash and t.revokedAt is null")

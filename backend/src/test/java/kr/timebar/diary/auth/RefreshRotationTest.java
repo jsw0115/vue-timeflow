@@ -20,6 +20,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -92,23 +93,25 @@ class RefreshRotationTest {
         order.verify(tokens).rotate(eq(hash), any(), any());
     }
 
-    /** 이미 소비된 토큰은 그 로그인이 살아 있고 아직 다시 쓰지 않았을 때만(조건부 UPDATE가 1건) 한 번 더 받는다. */
+    /** 이미 교체된 토큰은 그때 낸 후속이 살아 있고 아직 다시 주지 않았을 때만(조건부 UPDATE가 1건) 한 번 더 받는다. 새 행은 없다. */
     @Test
     void aConsumedTokenIsAcceptedOnlyByTheSingleReuseUpdate() {
         String token = provider.createRefreshToken(user.getId(), user.getAuthVersion());
-        String hash = storeFor(user.getId(), token);
-        when(tokens.rotate(eq(hash), any(), any())).thenReturn(0);
+        String hash = TokenHashSupporter.sha256Hex(token);
+        var consumed = new RefreshTokenEntity(user.getId(), hash, LocalDateTime.now().plusDays(1), "family");
+        consumed.revoke();
+        when(tokens.findByTokenHash(hash)).thenReturn(Optional.of(consumed));
 
         assertEquals(ErrorCode.TOKEN_EXPIRED, refreshError(token));
         verify(tokens, never()).reuseOnce(any(), any(), any());
 
-        when(tokens.existsByUserIdAndDeviceIdAndRevokedAtIsNullAndExpiresAtAfter(eq(user.getId()), any(), any())).thenReturn(true);
+        var successor = new RefreshTokenEntity(user.getId(), "successor", LocalDateTime.now().plusDays(1), "family");
+        when(tokens.findByTokenHash(argThat(found -> found != null && !found.equals(hash)))).thenReturn(Optional.of(successor));
         assertEquals(ErrorCode.TOKEN_EXPIRED, refreshError(token));
-        verify(tokens, never()).save(any());
 
         when(tokens.reuseOnce(eq(hash), any(), any())).thenReturn(1);
         auth.refresh(token);
-        verify(tokens).save(any(RefreshTokenEntity.class));
+        verify(tokens, never()).save(any());
     }
 
     @Test

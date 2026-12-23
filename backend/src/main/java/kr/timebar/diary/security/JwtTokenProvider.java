@@ -58,15 +58,19 @@ public class JwtTokenProvider {
     }
 
     public String createRefreshToken(String userId, long authVersion) {
-        Instant now = Instant.now();
+        return createRefreshToken(userId, authVersion, java.util.UUID.randomUUID().toString(), Instant.now());
+    }
+
+    /** 같은 값을 넣으면 같은 문자열이 나온다. 갱신의 후속 토큰을 다시 만들 때 쓴다. */
+    public String createRefreshToken(String userId, long authVersion, String tokenId, Instant issuedAt) {
         return Jwts.builder()
-                .setId(java.util.UUID.randomUUID().toString())
+                .setId(tokenId)
                 .setSubject(userId)
                 .setIssuer(properties.getIssuer())
                 .claim("av", authVersion)
                 .claim("typ", "refresh")
-                .setIssuedAt(Date.from(now))
-                .setExpiration(Date.from(now.plusSeconds(properties.getRefreshTtlSeconds())))
+                .setIssuedAt(Date.from(issuedAt))
+                .setExpiration(Date.from(issuedAt.plusSeconds(properties.getRefreshTtlSeconds())))
                 .signWith(key, SignatureAlgorithm.HS256)
                 .compact();
     }

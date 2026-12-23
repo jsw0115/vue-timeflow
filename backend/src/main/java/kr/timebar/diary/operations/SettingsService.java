@@ -108,15 +108,17 @@ public class SettingsService {
     }
     /**
      * 현재 비밀번호를 확인하고 바꾼다. 계정 행을 잠가 같은 계정의 시도를 한 줄로 세운다. 실패 횟수가 남도록 오류 응답에도 커밋한다.
+     * 새 계정 버전을 돌려주며, 부르는 쪽이 이 값으로 이 브라우저의 기기 표시를 다시 만든다.
      */
     @Transactional(noRollbackFor = ApiException.class)
-    public void password(String user, Map<String,Object> body) {
+    public long password(String user, Map<String,Object> body) {
         FeatureInput.keys(body, Set.of("currentPassword", "newPassword"));
         UserEntity account = locked(user);
         // 401이 아닌 이유는 탈퇴 신청과 같다(WithdrawalService.request)
         if (!passwordMatches(account, FeatureInput.requiredText(body, "currentPassword"), "비밀번호 변경")) FeatureInput.fail("비밀번호가 맞지 않아요.");
         String password = FeatureInput.requiredText(body, "newPassword"); passwords.validateOrThrow(password);
         account.changePassword(encoder.encode(password)); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC));
+        return account.getAuthVersion();
     }
     /**
      * 로그인한 사람의 현재 비밀번호 확인. 비밀번호 변경과 탈퇴 신청이 실패를 함께 센다. 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 둘 다 막는다(로그인은 막지 않는다).
