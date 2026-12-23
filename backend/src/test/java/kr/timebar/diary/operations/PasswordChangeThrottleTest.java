@@ -44,7 +44,7 @@ class PasswordChangeThrottleTest {
     @Test
     void fiveWrongCurrentPasswordsLockPasswordChangeEvenForTheRightOne() {
         String hash = account.getPasswordHash();
-        for (int i = 1; i <= LoginThrottleEntity.MAX_ATTEMPTS; i++) assertEquals(ErrorCode.INVALID_CREDENTIALS, change("wrong-" + i));
+        for (int i = 1; i <= LoginThrottleEntity.MAX_ATTEMPTS; i++) assertEquals(ErrorCode.VALIDATION_FAILED, change("wrong-" + i));
         assertTrue(stored.isLocked());
         assertEquals(ErrorCode.ACCOUNT_LOCKED, change("current-pass-1"), "잠긴 동안에는 맞는 비밀번호로도 바꾸지 못한다");
         assertEquals(hash, account.getPasswordHash());
@@ -55,7 +55,7 @@ class PasswordChangeThrottleTest {
 
     @Test
     void rightPasswordBeforeTheLimitResetsTheCountAndChanges() {
-        for (int i = 1; i < LoginThrottleEntity.MAX_ATTEMPTS; i++) assertEquals(ErrorCode.INVALID_CREDENTIALS, change("wrong-" + i));
+        for (int i = 1; i < LoginThrottleEntity.MAX_ATTEMPTS; i++) assertEquals(ErrorCode.VALIDATION_FAILED, change("wrong-" + i));
         assertNull(change("current-pass-1"));
         assertEquals(0, stored.getFailCount());
         assertTrue(encoder.matches("new-pass-123", account.getPasswordHash()));

@@ -10,18 +10,24 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeoutException;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HolidayCalendarTest {
@@ -90,5 +96,31 @@ class HolidayCalendarTest {
             assertEquals("정상", HolidayCalendar.download(URI.create(base + "/ok")));
             for (String path : List.of("/big", "/moved", "/missing")) assertThrows(RuntimeException.class, () -> HolidayCalendar.download(URI.create(base + path)), path);
         } finally { server.stop(0); }
+    }
+
+    /** 연결만 되고 답이 없거나, 200을 준 뒤 본문을 끝내지 않는 곳에 붙잡히지 않는다. */
+    @Test void downloadGivesUpWhenTheAnswerStallsBeforeOrInsideTheBody() throws IOException {
+        var release = new CountDownLatch(1);
+        var workers = Executors.newCachedThreadPool();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(workers);
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                if (exchange.getRequestURI().getPath().equals("/half")) {
+                    exchange.sendResponseHeaders(200, 100);
+                    exchange.getResponseBody().write('{');
+                    exchange.getResponseBody().flush();
+                }
+                release.await();
+            } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        });
+        server.start();
+        try {
+            for (String path : List.of("/half", "/silent")) {
+                var uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + path);
+                var failure = assertTimeoutPreemptively(Duration.ofSeconds(4), () -> assertThrows(IllegalStateException.class, () -> HolidayCalendar.download(uri, Duration.ofMillis(500))), path);
+                assertInstanceOf(TimeoutException.class, failure.getCause(), path);
+            }
+        } finally { release.countDown(); server.stop(0); workers.shutdownNow(); }
     }
 }

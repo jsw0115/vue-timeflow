@@ -71,12 +71,14 @@ export async function checkAdminRole(request, signedIn) {
 
 // 삭제 상태는 '삭제됨'이다. '삭제'는 버튼 이름(영어 "Delete")과 겹친다(PR-32 14단계)
 export const USER_STATUS = { ACTIVE: '활성', SUSPENDED: '정지', DELETED: '삭제됨' }
+/** 본인이 탈퇴를 신청하고 30일이 지나 닫힌 계정. 서버의 status는 그대로라 closed 칸으로 안다(IMP-063) */
+export const CLOSED_STATE = '탈퇴로 닫힘'
 export const USER_ROLE = { USER: '일반', ADMIN: '관리자' }
 
 /** 서버 사용자 행을 화면 행으로 바꾼다. roles는 계정이 가진 역할(사용자 기본 제외), roleLabels는 그 화면 이름이다. */
 export function toUserRow(row) {
   const roles = rolesOf(row)
-  return { ...row, roles, roleLabels: roles.map(roleLabel), state: USER_STATUS[row.status] ?? row.status, roleLabel: USER_ROLE[row.role] ?? row.role, joined: String(row.createdAt ?? '').slice(0, 10) }
+  return { ...row, roles, roleLabels: roles.map(roleLabel), state: row.closed && row.status !== 'DELETED' ? CLOSED_STATE : USER_STATUS[row.status] ?? row.status, roleLabel: USER_ROLE[row.role] ?? row.role, joined: String(row.createdAt ?? '').slice(0, 10) }
 }
 
 export function adminErrorText(error) {

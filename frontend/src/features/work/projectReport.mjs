@@ -69,6 +69,8 @@ export function draftText(summary) {
 }
 
 export function reportErrorText(error) {
+  // 시간 초과는 서버에 반영됐을 수 있어 못 했다고 하지 않는다(IMP-062 (4))
+  if (error?.timeout) return error.message
   if (error?.status === 400) return error.message || '기간이나 프로젝트를 확인해 주세요.'
   if (error?.status === 404) return '그 프로젝트나 기록을 찾을 수 없어요. 목록을 새로 불러와 주세요.'
   if (error?.status === 409) return '다른 곳에서 먼저 저장했어요. 저장한 초안을 다시 불러온 뒤 고쳐 주세요.'

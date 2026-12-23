@@ -1,13 +1,16 @@
 <script setup>
 // 플래너 네 보기(일·주·월·연)가 함께 쓰는 한 줄 도구 막대: 왼쪽은 기간 이동, 오른쪽은 보기 전환과 기본 보기 저장.
 // 예전에는 보기마다 기간 이동 막대가 따로 있고 보기 전환이 그 위에 한 줄을 더 차지했다(DESIGN.md 5장 Page composition: Context 한 줄).
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { defaultPlannerView, plannerViews, setDefaultPlannerView } from '../store/plannerPreferences'
-import { cursor, shift, goToday, dayLabel, weekLabel, monthLabel, yearLabel } from '../store/plannerDate'
+import { cursor, moved, shift, goToday, refreshToday, dayLabel, weekLabel, monthLabel, yearLabel } from '../store/plannerDate'
 import { localDate } from '../utils/postValidation.mjs'
+import { useNow } from '../features/planner/dayData.js'
 import { tr } from '../store/locale'
 const route = useRoute()
+// 플래너를 열어 둔 채 자정·하루 시작 시각을 넘으면 오늘도 따라 바뀐다
+watch(useNow(), (ms) => refreshToday(ms), { immediate: true })
 const current = computed(() => plannerViews.find(view => view.path === route.path)?.id)
 const PERIODS = {
   daily: { unit: 'day', label: dayLabel, prev: '이전 날', next: '다음 날', today: '오늘' },
@@ -26,7 +29,7 @@ const period = computed(() => PERIODS[current.value] ?? PERIODS.daily)
       <button type="button" class="button-text" @click="goToday">{{ tr(period.today) }}</button>
     </div>
     <div class="planner-view-switch">
-      <nav class="planner-mode-switch" :aria-label="tr('플래너 보기')"><router-link v-for="view in plannerViews" :key="view.id" :to="{ path: view.path, query: { ...route.query, date: localDate(cursor) } }" :aria-current="current === view.id ? 'page' : undefined">{{ tr(view.label) }}</router-link></nav>
+      <nav class="planner-mode-switch" :aria-label="tr('플래너 보기')"><router-link v-for="view in plannerViews" :key="view.id" :to="{ path: view.path, query: { ...route.query, date: moved ? localDate(cursor) : undefined } }" :aria-current="current === view.id ? 'page' : undefined">{{ tr(view.label) }}</router-link></nav>
       <button type="button" class="planner-save-default" :disabled="current === defaultPlannerView" @click="setDefaultPlannerView(current)">{{ current === defaultPlannerView ? tr('기본 보기') : tr('이 보기를 기본으로') }}</button>
     </div>
   </div>

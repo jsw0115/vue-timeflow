@@ -17,9 +17,9 @@ const editing = ref(false)
 const previewId = useId()
 async function pickDate(event) {
   await props.weekly.moveTo(event.target.value)
-  event.target.value = props.weekly.state.monday // 옮기지 않기로 하면 보던 주로 되돌린다
+  if (typed.value == null) event.target.value = props.weekly.state.monday // 옮기지 않기로 하면 보던 주로 되돌린다. 그새 다시 치고 있으면 둔다
 }
-const dateEvents = dateInput(pickDate)
+const typed = ref(null), dateEvents = dateInput(pickDate, typed)
 </script>
 
 <template>
@@ -27,7 +27,7 @@ const dateEvents = dateInput(pickDate)
     <TbIconButton icon="chevronLeft" :label="tr('이전 주')" :disabled="weekly.saving || !weekly.state.monday" @click="weekly.moveTo(addDays(weekly.state.monday, -7))" />
     <p class="week-name" aria-live="polite"><template v-if="weekly.state.monday"><b>{{ weekLabel(weekly.state.monday) }}</b> <span class="num">{{ weekly.state.monday }} ~ {{ weekly.sunday }}</span></template></p>
     <TbIconButton icon="chevronRight" :label="tr('다음 주')" :disabled="weekly.saving || !weekly.state.monday" @click="weekly.moveTo(addDays(weekly.state.monday, 7))" />
-    <label class="input-field">{{ tr('주 고르기') }}<input type="date" max="9999-12-31" :value="weekly.state.monday" :disabled="weekly.saving" v-on="dateEvents" /></label>
+    <label class="input-field">{{ tr('주 고르기') }}<input type="date" max="9999-12-31" :value="typed ?? weekly.state.monday" :disabled="weekly.saving" v-on="dateEvents" /></label>
   </div>
 
   <TbStateView v-if="weekly.state.status === 'error'" state="error" :title="tr('주간보고에 쓸 자료를 불러오지 못했어요')" :body="tr('연결을 확인하고 다시 시도해 주세요.')" :action="{ label: tr('다시 시도'), onClick: () => weekly.load() }" />

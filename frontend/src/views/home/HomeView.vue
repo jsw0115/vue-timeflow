@@ -3,6 +3,7 @@
 import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AccountDayNotice from '../../components/AccountDayNotice.vue'
+import ListLoadState from '../../components/ListLoadState.vue'
 import QuickCapture from '../../components/QuickCapture.vue'
 import TbBanner from '../../design-system/components/TbBanner.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
@@ -20,12 +21,13 @@ import { clockText } from '../../features/recording/timer.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { bodyLocale, tr, unit } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
-import { tasks, routines, events, eventStore, toggleRoutine, isRoutineToday, routineStore } from '../../store/appState'
+import { tasks, taskStore, routines, events, eventStore, toggleRoutine, isRoutineToday, routineStore } from '../../store/appState'
 import { listFailed, listLoading } from '../../features/records/listLoadState.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 import { eventOccurrences } from '../../utils/recurrence.mjs'
 import { HOME_CONTENT } from '../../store/formProfile'
 import LocalPickNote from '../../components/LocalPickNote.vue'
+import StartSyncNote from '../../features/offline/StartSyncNote.vue'
 import { dashboardState, WIDGET_CATALOG, cycleSize, toggleVisible, moveWidget, resetLayout } from '../../store/dashboard'
 import { dismissPersonaHint, personaStart } from '../../store/personaStart'
 import { session } from '../../features/auth/session.js'
@@ -123,8 +125,15 @@ watch(() => session.userId, async (id) => {
 }, { immediate: true })
 const quote = computed(() => quoteOfDay(publicContent.value, localDate()))
 const todayEvents = computed(() => eventOccurrences(events.value, localDate(), localDate()).sort((a, b) => a.startTime.localeCompare(b.startTime)))
-// 일정을 아직 못 읽었으면 일정이 없다거나 0개라고 말하지 않는다(IMP-059 (2)). 빈 글자면 읽었다는 뜻이다
-const eventsUnknown = computed(() => (listLoading(eventStore) ? tr('불러오는 중') : listFailed(eventStore) ? tr('확인하지 못했어요') : ''))
+// 목록을 아직 못 읽었으면 없다거나 0개라고 말하지 않는다(IMP-059 (2)·IMP-064 (2)). 빈 글자면 읽었다는 뜻이다
+const unknownText = (store) => (listLoading(store) ? tr('불러오는 중') : listFailed(store) ? tr('확인하지 못했어요') : '')
+const eventsUnknown = computed(() => unknownText(eventStore))
+const tasksUnknown = computed(() => unknownText(taskStore))
+const routinesUnknown = computed(() => unknownText(routineStore))
+// 이력을 못 읽은 루틴의 완료·연속은 기본값이라 루틴 목록처럼 '–'로 둔다. 로그아웃 루틴에는 이 칸이 없다
+const unread = (routine) => routine.historyLoaded === false
+const todayUnread = computed(() => todayRoutines.value.some(unread))
+const streakUnread = computed(() => routines.value.some(unread))
 // 로그아웃 시연 기본 일정(EVENT_SEEDS, origin 'demo')은 내가 만든 일정처럼 보이지 않게 띠·한눈에·오늘의 흐름에서 예시라고 알린다(P7)
 const demoEvents = computed(() => [...dayEvents.value, ...todayEvents.value].filter((e) => e.origin === 'demo'))
 const todayDemoCount = computed(() => todayEvents.value.filter((e) => e.origin === 'demo').length)
@@ -237,9 +246,12 @@ function onDrop(id) {
         </p>
         <dl class="today-glance" :aria-label="tr('오늘 한눈에')">
           <div><dt>{{ tr('오늘 일정') }}</dt><dd class="num"><small v-if="eventsUnknown">{{ eventsUnknown }}</small><template v-else>{{ todayEvents.length }}<small v-if="todayDemoCount"> · {{ tr('예시 {n}', { n: todayDemoCount }) }}</small></template></dd></div>
-          <div><dt>{{ tr('남은 할 일') }}</dt><dd class="num">{{ pendingTasks }}</dd></div>
-          <div><dt>{{ tr('오늘 루틴') }}</dt><dd class="num">{{ routineDone }}<small>/{{ todayRoutines.length }}</small></dd></div>
+          <div><dt>{{ tr('남은 할 일') }}</dt><dd class="num"><small v-if="tasksUnknown">{{ tasksUnknown }}</small><template v-else>{{ pendingTasks }}</template></dd></div>
+          <div><dt>{{ tr('오늘 루틴') }}</dt><dd class="num"><small v-if="routinesUnknown">{{ routinesUnknown }}</small><template v-else>{{ todayUnread ? '–' : routineDone }}<small>/{{ todayRoutines.length }}</small></template></dd></div>
         </dl>
+        <!-- 위젯을 꺼도 다시 읽을 수 있게 한눈에 아래에 둔다. 읽는 중은 위 글자가 알린다 -->
+        <ListLoadState quiet :store="taskStore" loading="할 일을 불러오는 중이에요" failed="할 일을 불러오지 못했어요" />
+        <ListLoadState quiet :store="routineStore" loading="루틴을 불러오는 중이에요." failed="루틴을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
         <!-- 빠른 기록(PR-09 3단계): 해석 미리보기를 확인한 뒤 바로 저장한다. 오전·오후가 모호하면 고르기 전에는 일정으로 저장하지 않는다 -->
         <QuickCapture :placeholder="tr(content.heroPlaceholder)" />
         <RouterLink class="today-close" :to="{ path: '/planner/daily', query: { date: date } }">{{ tr('하루 마무리') }}<AppIcon name="chevronRight" :size="16" /></RouterLink>
@@ -250,7 +262,7 @@ function onDrop(id) {
 
         <section class="dashboard" aria-labelledby="dashboard-title">
         <div class="widget-toolbar">
-          <div class="widget-toolbar-copy"><h2 id="dashboard-title">{{ tr('나의 대시보드') }}</h2><p>{{ dashboardState.editing ? tr('이동 버튼이나 드래그로 순서를 바꾸세요. 숨긴 카드는 위젯 관리에서 복원할 수 있어요.') : tr('오늘의 할 일을 한눈에 보고 바로 실행하세요.') }}</p></div>
+          <div class="widget-toolbar-copy"><h2 id="dashboard-title">{{ tr('나의 대시보드') }}</h2><p>{{ dashboardState.editing ? tr('이동 버튼이나 드래그로 순서를 바꾸세요. 숨긴 카드는 위젯 관리에서 복원할 수 있어요.') : tr('오늘의 할 일을 한눈에 보고 바로 실행하세요.') }}</p><StartSyncNote v-if="session.userId" /></div>
           <div class="filter">
             <button :class="{ selected: !dashboardState.editing }" :aria-pressed="!dashboardState.editing" @click="dashboardState.editing = false">{{ tr('보기') }}</button>
             <button :class="{ selected: dashboardState.editing }" :aria-pressed="dashboardState.editing" @click="dashboardState.editing = true">{{ tr('화면 편집') }}</button>
@@ -299,19 +311,29 @@ function onDrop(id) {
               <div class="head"><div><h3>{{ tr('오늘의 루틴') }}</h3><p>{{ tr('작은 반복이 하루를 만들어요') }}</p></div><button @click="router.push('/routines')">{{ tr('전체 보기 →') }}</button></div>
               <AccountDayNotice />
               <p v-if="routineStore.notice.message" class="input-field-help" data-state="error" role="alert">{{ tr(routineStore.notice.message) }}</p>
-              <label v-for="item in todayRoutines" :key="item.id"><input type="checkbox" :checked="item.done" :aria-busy="routineStore.isBusy(item) ? 'true' : undefined" @click.prevent="toggleRoutine(item)" /><span :class="{ done: item.done }">{{ item.title }}</span><small>{{ item.time }} · {{ tr('{n}일 연속', { n: item.streak }) }}</small></label>
-              <p v-if="!todayRoutines.length" class="empty-state">{{ tr('오늘 예정된 루틴이 없어요. \'전체 보기\'에서 루틴을 만들거나 쉬는 날을 확인해 보세요.') }}</p>
+              <label v-for="item in todayRoutines" :key="item.id"><input type="checkbox" :checked="item.done" :aria-busy="routineStore.isBusy(item) ? 'true' : undefined" @click.prevent="toggleRoutine(item)" /><span :class="{ done: item.done }">{{ item.title }}</span><small>{{ item.time }} · {{ tr('{n}일 연속', { n: unread(item) ? '–' : item.streak }) }}</small></label>
+              <p v-if="routinesUnknown" class="empty-state">{{ routinesUnknown }}</p>
+              <p v-else-if="!todayRoutines.length" class="empty-state">{{ tr('오늘 예정된 루틴이 없어요. \'전체 보기\'에서 루틴을 만들거나 쉬는 날을 확인해 보세요.') }}</p>
             </template>
 
             <template v-else-if="w.id === 'tasksProgress'">
-              <span>{{ tr('할 일 진행') }}</span><b>{{ doneRate }}<small>%</small></b>
-              <div class="progress"><em :style="{ width: doneRate + '%' }"></em></div>
-              <p>{{ tr('{done}/{all} 완료', { done: tasks.filter((x) => x.done).length, all: tasks.length }) }}</p>
+              <span>{{ tr('할 일 진행') }}</span>
+              <p v-if="tasksUnknown">{{ tasksUnknown }}</p>
+              <template v-else>
+                <b>{{ doneRate }}<small>%</small></b>
+                <div class="progress"><em :style="{ width: doneRate + '%' }"></em></div>
+                <p>{{ tr('{done}/{all} 완료', { done: tasks.filter((x) => x.done).length, all: tasks.length }) }}</p>
+              </template>
             </template>
 
             <template v-else-if="w.id === 'routineRate'">
-              <span>{{ tr('루틴 달성률') }}</span><b>{{ routinePercent }}<small>%</small></b>
-              <div class="progress green"><em :style="{ width: routinePercent + '%' }"></em></div><p>{{ tr('{done}/{all} 완료', { done: routineDone, all: todayRoutines.length }) }}</p>
+              <span>{{ tr('루틴 달성률') }}</span>
+              <p v-if="routinesUnknown">{{ routinesUnknown }}</p>
+              <template v-else>
+                <b>{{ todayUnread ? '–' : routinePercent }}<small v-if="!todayUnread">%</small></b>
+                <div v-if="!todayUnread" class="progress green"><em :style="{ width: routinePercent + '%' }"></em></div>
+                <p>{{ tr('{done}/{all} 완료', { done: todayUnread ? '–' : routineDone, all: todayRoutines.length }) }}</p>
+              </template>
             </template>
 
             <template v-else-if="w.id === 'eventsCount'">
@@ -321,8 +343,12 @@ function onDrop(id) {
             </template>
 
             <template v-else-if="w.id === 'streak'">
-              <span>{{ tr('연속 기록') }}</span><b class="figure">{{ bestStreak }}<small>{{ unit('일', bestStreak) }}</small></b>
-              <p>{{ tr('가장 긴 루틴 · 최고 {n}일', { n: bestEver }) }}</p>
+              <span>{{ tr('연속 기록') }}</span>
+              <p v-if="routinesUnknown">{{ routinesUnknown }}</p>
+              <template v-else>
+                <b class="figure">{{ streakUnread ? '–' : bestStreak }}<small v-if="!streakUnread">{{ unit('일', bestStreak) }}</small></b>
+                <p>{{ tr('가장 긴 루틴 · 최고 {n}일', { n: streakUnread ? '–' : bestEver }) }}</p>
+              </template>
             </template>
 
             <template v-else-if="w.id === 'career'">

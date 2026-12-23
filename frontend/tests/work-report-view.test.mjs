@@ -4,7 +4,7 @@ import test, { before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { effectScope, nextTick } from 'vue'
-import { startSsr, stopSsr, load, render, mount } from './helpers/ssr.mjs'
+import { startSsr, stopSsr, load, render, mount, drawn } from './helpers/ssr.mjs'
 import { renderWeekly, DEFAULT_TEMPLATE } from '../src/features/work/weeklyReport.mjs'
 import { renderCost } from '../src/features/work/costReport.mjs'
 import { classify } from '../src/features/work/classify.mjs'
@@ -255,6 +255,90 @@ test('양식을 저장하고 기본으로 되돌린다', async () => {
   assert.deepEqual(w.template.state.draft, DEFAULT_TEMPLATE)
 })
 
+test('양식 되돌리기가 409면 최신 양식을 지울지 다시 묻고, 고치던 양식을 저장하는 단추는 내지 않는다', async () => {
+  const PATH = '/api/work/report-template', mine = { ...DEFAULT_TEMPLATE, body: '내 양식' }, theirs = { ...DEFAULT_TEMPLATE, body: '다른 곳의 양식' }
+  const start = async () => {
+    store[PATH] = { ...mine, id: 'weekly', version: 1 }
+    const w = await weekly()
+    store[PATH] = { ...theirs, id: 'weekly', version: 2 }
+    calls.length = 0
+    return w
+  }
+  const seen = async (w) => text(await panel('TemplateDialog', { weekly: w }))
+  const { confirmState } = await load('design-system/components/tbConfirm.js')
+
+  // 다시 묻고 되돌리면 최신 version으로 지운다. 고치던 글은 어디로도 보내지 않는다
+  let w = await start()
+  w.template.state.draft.body = '고치던 양식'
+  let reset = w.resetTemplate()
+  await answer(true); await flush()
+  assert.equal(w.template.state.latest, null, "'내 내용으로 다시 저장'이 있는 비교 화면을 띄우지 않는다")
+  assert.doesNotMatch(await seen(w), /내 내용으로 다시 저장/)
+  assert.match(confirmState.opts.description, /다른 곳에서/)
+  await answer(true); await reset
+  assert.deepEqual(puts().map((call) => [call.method, call.query]), [['DELETE', { version: '1' }], ['DELETE', { version: '2' }]])
+  assert.equal(store[PATH], undefined)
+  assert.deepEqual(w.template.state.draft, DEFAULT_TEMPLATE)
+  assert.equal(w.template.state.failure, '')
+
+  // 다시 묻는 데서 그만두면 서버도 고치던 글도 그대로다. 그 뒤의 양식 저장은 저장의 409로 견준다
+  w = await start()
+  w.template.state.draft.body = '고치던 양식'
+  reset = w.resetTemplate()
+  await answer(true); await flush(); await answer(false); await reset
+  assert.equal(store[PATH].body, '다른 곳의 양식')
+  assert.equal(w.template.state.draft.body, '고치던 양식')
+  assert.match(await seen(w), /되돌리지 않았어요/)
+  assert.doesNotMatch(await seen(w), /내 내용으로 다시 저장/)
+  assert.equal(await w.template.save(), false)
+  assert.match(await seen(w), /내 내용으로 다시 저장/)
+
+  // 고친 것이 없었으면 최신 양식을 보인다
+  w = await start()
+  reset = w.resetTemplate()
+  await answer(true); await flush(); await answer(false); await reset
+  assert.equal(w.template.state.draft.body, '다른 곳의 양식')
+
+  // 다른 곳에서 이미 지웠으면 되돌리기가 끝난 것이다
+  w = await start()
+  delete store[PATH]
+  // 지우기는 409, 그 뒤의 읽기는 read가 정한다
+  const real = globalThis.fetch
+  const refuse = async (read) => {
+    broken.add(PATH); broken.status = 409
+    globalThis.fetch = (url, options) => { if (options?.method !== 'DELETE') read(); return real(url, options) }
+    try { reset = w.resetTemplate(); await answer(true); await reset } finally { globalThis.fetch = real; broken.clear() }
+  }
+  await refuse(() => broken.clear())
+  assert.equal(confirmState.open, false)
+  assert.deepEqual([w.template.state.record, w.template.state.draft.body], [null, DEFAULT_TEMPLATE.body])
+
+  // 최신 양식을 못 읽으면 묻지 않고 알린다. 다시 누르면 이어진다
+  w = await start()
+  await refuse(() => { broken.status = 500 })
+  assert.equal(confirmState.open, false)
+  assert.match(await seen(w), /되돌리지 않았어요/)
+  assert.equal(store[PATH].version, 2)
+  reset = w.resetTemplate(); await answer(true); await flush(); await answer(true); await reset
+  assert.equal(store[PATH], undefined)
+})
+
+test('차주 계획 화면은 하위 구분을 비운 할 일과 같은 후보를 다시 보이지 않는다. 어느 것인지 모르면 남긴다', async () => {
+  const day = (...subs) => log('2026-12-17', subs.map(([sub, status]) => item('a', '점검', { id: `i-${sub}`, sub, status })))
+  const listed = async (w) => (await mount('components/workreport/WeekPlan.vue', { plan: w.next, title: '차주 계획', saveLabel: '저장' })).vm.candidates.map((entry) => entry.sub)
+  const save = (items) => { store[`/api/work/weeks/${NEXT}`] = { id: NEXT, date: NEXT, version: 1, items } }
+  // 후보가 보이는 채로 같은 할 일을 하위 구분 없이 직접 더한다
+  logs = [day(['API', 'planned'])]; save([])
+  let w = await weekly()
+  assert.deepEqual(await listed(w), ['API'])
+  w.next.state.draft.items.push(plan('n1', ' 점검'))
+  assert.deepEqual(await listed(w), [])
+  // 끝난 '알림 점검'이 있으면 비운 계획이 그것일 수 있다. 남은 'API 점검'을 숨기지 않는다
+  logs = [day(['API', 'planned'], ['알림', 'done'])]; save([plan('n1', '점검')])
+  w = await weekly()
+  assert.deepEqual(await listed(w), ['API'])
+})
+
 test('단계는 양식에 자리가 있을 때만 읽고, 단계 시작일부터 그 주까지 센다', async () => {
   await wbs([{ id: 'a', parentId: null, title: 'A프로젝트' }, { id: 'a1', parentId: 'a', title: '설계', startDate: '2026-12-01', endDate: '2026-12-31' }])
   logs.unshift(log('2026-12-02', [item('a', '요구 정리')]))
@@ -401,6 +485,29 @@ test('기간을 바꾸는 사이 늦게 온 응답과 계정이 바뀐 뒤의 �
 
 // ── 실적 ──
 const CATEGORIES = { categories: [{ id: 'c1', name: '화면 개발', projectIds: [], keywords: ['화면'], names: [] }, { id: 'c2', name: '고객사', projectIds: ['b'], keywords: [], names: ['가상사'] }], moves: [] }
+test('양식 되돌리기의 409 뒤에 최신 양식을 읽는 동안 화면을 떠나면, 다른 화면에서 다시 묻거나 지우지 않는다', async () => {
+  const PATH = '/api/work/report-template'
+  const { confirmState } = await load('design-system/components/tbConfirm.js')
+  const { createWorkDaysClient } = await load('features/work/workDaysClient.mjs')
+  const { apiRequest } = await load('features/auth/apiRequest.js')
+  const { useWeekly } = await load('components/workreport/useWeekly.mjs')
+  store[PATH] = { ...DEFAULT_TEMPLATE, id: 'weekly', version: 1 }
+  const client = createWorkDaysClient(apiRequest), read = client.template
+  const scope = effectScope(), w = scope.run(() => useWeekly(client))
+  await w.load('2026-12-14'); await flush()
+  store[PATH] = { ...DEFAULT_TEMPLATE, body: '다른 곳의 양식', id: 'weekly', version: 2 }
+  let release
+  client.template = async () => { await new Promise((done) => { release = done }); return read() }
+  const reset = w.resetTemplate()
+  await answer(true); await flush()
+  scope.stop(); release(); await flush()
+  const asked = confirmState.open
+  if (asked) await answer(true)
+  await reset
+  assert.equal(asked, false)
+  assert.equal(store[PATH]?.body, '다른 곳의 양식')
+})
+
 test('분류를 옮기고 자동 배정으로 되돌리며, 복사 글이 모듈 출력과 같다', async () => {
   store['/api/work/classify/categories'] = { id: 'categories', version: 1, ...CATEGORIES }
   const p = await period(), r = await records()
@@ -436,6 +543,40 @@ test('키워드는 적는 동안 바로 나누고(칸을 벗어날 때 바꾸면
   assert.doesNotMatch(read('components/workreport/CategoryEditor.vue'), /<textarea[^>]*@change/)
 })
 
+test('분류 순서를 단추로 바꾸면 먼저 맞는 분류와 저장 순서가 바뀌고, 옮긴 결과를 알리며 포커스를 남긴다', async () => {
+  const both = { id: 'c3', name: '설정 담당', projectIds: [], keywords: ['설정'], names: [] }
+  store['/api/work/classify/categories'] = { id: 'categories', version: 1, categories: [...CATEGORIES.categories, both], moves: [] }
+  const p = await period(), r = await records()
+  await r.categories.load(); await r.defects.load()
+  const props = { period: p, records: r }
+  const groupOf = async () => (await mount('components/workreport/ResultPanel.vue', props)).vm.result.groups.find((group) => group.items.some((entry) => entry.title === '설정 화면 정리')).name
+  assert.equal(await groupOf(), '화면 개발')
+  const { vm, html } = await mount('components/workreport/CategoryEditor.vue', props)
+  const buttons = [...html.matchAll(/<button[^>]*data-move="(up|down)"[^>]*>/g)].map(([tag, way]) => [way, /aria-label="([^"]+)"/.exec(tag)[1], /\sdisabled/.test(tag)])
+  assert.deepEqual(buttons, [
+    ['up', '화면 개발 위로 옮기기', true], ['down', '화면 개발 아래로 옮기기', false],
+    ['up', '고객사 위로 옮기기', false], ['down', '고객사 아래로 옮기기', false],
+    ['up', '설정 담당 위로 옮기기', false], ['down', '설정 담당 아래로 옮기기', true],
+  ])
+  assert.match(text(html), /같은 기준에 맞는 분류가 여럿이면 위에 있는 분류/)
+  // 가짜 DOM이 없어 목록만 흉내 낸다: 줄마다 두 단추, 처음과 끝은 막힌다
+  let focused = ''
+  vm.list = { querySelectorAll: () => r.categories.state.draft.categories.map((entry, index, all) => ({ querySelector: (selector) => { const way = /up|down/.exec(selector)[0]; return { disabled: index === (way === 'up' ? 0 : all.length - 1), focus: () => { focused = `${entry.name} ${way}` } } } })) }
+  await vm.move(2, -1)
+  assert.deepEqual([vm.announce, focused], ['‘설정 담당’ 순서를 2번째로 바꿨어요.', '설정 담당 up'])
+  await vm.move(1, -1)
+  assert.deepEqual([vm.announce, focused], ['‘설정 담당’ 순서를 1번째로 바꿨어요.', '설정 담당 down'], '맨 위에 닿으면 막히지 않은 단추로 옮긴다')
+  assert.equal(await groupOf(), '설정 담당')
+  // 순서는 같은 기준 안에서만 이긴다. 아래에 있어도 키워드가 프로젝트보다 앞선다
+  Object.assign(r.categories.state.draft.categories[0], { keywords: [], projectIds: ['a'] })
+  assert.equal(await groupOf(), '화면 개발')
+  assert.equal(r.categories.state.dirty, true)
+  await r.categories.save()
+  assert.deepEqual(puts()[0].body.categories.map((entry) => entry.id), ['c3', 'c1', 'c2'])
+  await r.categories.load()
+  assert.deepEqual(r.categories.state.draft.categories.map((entry) => entry.id), ['c3', 'c1', 'c2'])
+})
+
 test('분류 이름이 비면 저장을 막고, 분류를 읽지 못하면 다시 시도만 보인다', async () => {
   const p = await period(), r = await records()
   await r.categories.load(); await r.defects.load()
@@ -461,6 +602,10 @@ test('결함·개선 유형을 고르고 자동으로 되돌린다', async () =>
   assert.deepEqual(puts()[0], { method: 'PUT', path: '/api/work/classify/defects', query: {}, body: { items: [{ number: '1003', type: 'improve' }] } })
   r.pickDefect('1003', '')
   assert.deepEqual(r.defects.state.draft.items, [])
+  // 예정에만 번호가 있으면 '번호가 없다'고 하지 않고 세지 않는 까닭을 알린다
+  logs = [log('2026-12-14', [item('a', '#1001 확인', { status: 'planned' })])]
+  await p.load()
+  assert.match(text(await panel('ResultPanel', { period: p, records: r })), /예정인 작업의 번호는 세지 않아요/)
 })
 
 // ── 점검 ──
@@ -507,6 +652,62 @@ test('날짜를 키보드로 치는 동안은 기다렸다가 칸을 떠나거�
     // max가 없으면 Chrome이 연도를 6자리까지 받아 월이 연도에 붙는다
     assert.doesNotMatch(read('components/workreport/' + file), /type="date"(?! max="9999-12-31")/, file)
   }
+})
+
+/** 브라우저가 하는 순서: keydown → 값이 바뀜 → input → change. 사이사이 Vue가 다시 그린다. */
+async function strike(input, key, value) {
+  input.on.keydown({ key, target: input }); await nextTick()
+  input.value = value
+  input.on.input?.({ target: input }); input.on.change({ target: input }); await nextTick()
+}
+
+test('자료를 읽는 동안 날짜를 치기 시작해도 다 읽었을 때 치던 글자가 지워지지 않는다', async () => {
+  let release
+  const wait = () => { hold = (path) => (path === '/api/work/days' ? new Promise((done) => { release = done }) : null) }
+  const p = await period('2026-12-01', '2026-12-18')
+  const picker = await drawn('components/workreport/PeriodPicker.vue', { period: p }, ['TbStateView'])
+  const [from, to] = picker.inputs()
+  assert.deepEqual([from.value, to.value], ['2026-12-01', '2026-12-18'])
+  // 시작 날짜를 치고 넘어가면 읽기 시작한다. 그 사이 끝 날짜를 친다
+  await strike(from, '2', '2026-12-02')
+  assert.equal(p.state.from, '2026-12-01', '치는 동안에는 옮기지 않는다')
+  wait()
+  from.on.blur({ target: from }); await flush()
+  assert.equal(p.state.status, 'loading')
+  await strike(to, '2', '0002-12-18')
+  await strike(to, 'Backspace', '') // 덜 친 날짜의 value는 빈 글자다
+  await strike(to, '2', '0002-12-18')
+  hold = null; release(); await flush()
+  assert.equal(p.state.status, 'ready')
+  assert.equal(to.value, '0002-12-18')
+  await strike(to, '0', '0020-12-18'); await strike(to, '2', '0202-12-18'); await strike(to, '6', '2026-12-18')
+  assert.equal(p.state.to, '2026-12-18')
+  await strike(to, '7', '2026-12-17')
+  to.on.blur({ target: to }); await flush()
+  assert.deepEqual([p.state.from, p.state.to, p.state.status], ['2026-12-02', '2026-12-17', 'ready'])
+  // 달력에서 고르면 바로 옮기고, 그 뒤로는 저장된 값을 따른다
+  to.value = '2026-12-16'; to.on.change({ target: to }); await flush()
+  assert.equal(p.state.to, '2026-12-16')
+  await p.setRange('2026-12-03', '2026-12-04'); await flush()
+  assert.deepEqual([from.value, to.value], ['2026-12-03', '2026-12-04'])
+  picker.app.unmount()
+
+  // 주 고르기도 같다. 앞서 고른 주를 읽는 사이 다시 친다
+  const w = await weekly()
+  const week = await drawn('components/workreport/WeeklyPanel.vue', { weekly: w }, ['ReportNotes', 'ReportText', 'TemplateDialog', 'WeekPlan', 'TbButton', 'TbIconButton', 'TbStateView'])
+  const [date] = week.inputs()
+  await strike(date, '9', '2026-12-09')
+  wait()
+  date.on.keydown({ key: 'Enter', target: date }); await flush()
+  assert.equal(w.state.monday, '2026-12-07')
+  await strike(date, '2', '0002-12-07')
+  hold = null; release(); await flush()
+  assert.equal(w.state.status, 'ready')
+  assert.equal(date.value, '0002-12-07')
+  await strike(date, '6', '2026-12-10')
+  date.on.blur({ target: date }); await flush()
+  assert.equal(date.value, '2026-12-07', '같은 주의 날짜를 치면 그 주 월요일로 보인다')
+  week.app.unmount()
 })
 
 test('차주 계획에 적다 만 할 일은 탭을 옮겨도 남고, 나가기 전에 묻는다', async () => {

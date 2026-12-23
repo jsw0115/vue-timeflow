@@ -10,7 +10,8 @@ export function defectStats({ logs, picks }) {
   const found = new Map()
   for (const log of byDate(logs)) {
     for (const item of log.items ?? []) {
-      if (item.excluded) continue
+      // 예정은 아직 하지 않은 일이라 세지 않는다(DEC-152)
+      if (item.excluded || item.status === 'planned') continue
       for (const line of [item.title, ...(item.details ?? [])].map((value) => String(value ?? ''))) {
         // 비밀번호 줄의 숫자는 번호로 보이거나 저장되지 않게 한다
         if (isSecretLine(line)) continue

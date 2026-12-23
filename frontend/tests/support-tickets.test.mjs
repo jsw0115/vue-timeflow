@@ -38,6 +38,11 @@ test('답변 템플릿은 확인되지 않은 처리 기한·환불을 약속하
   for (const template of REPLY_TEMPLATES) assert.doesNotMatch(template.body, /환불|영업일|\d+\s*일\s*(이내|간)|보장/)
 })
 
+test('시연 저장소에 사실과 다른 답변 양식("7일간 보류"·"3일 이내 환불")이 남아 있지 않다(IMP-063 (7))', async () => {
+  const bodies = Object.values(await import('../src/store/adminOps.js')).filter(Array.isArray).flat().map((row) => row?.body ?? '')
+  assert.deepEqual(bodies.filter((body) => /\d+\s*일\s*(이내|간)/.test(body)), [])
+})
+
 test('고객지원·CS 관리 화면은 서버 문의 API를 쓰고 관리 화면 시연 표시에서 빠진다', () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
   assert.match(read('../src/views/settings/SettingsSupportView.vue'), /createSupportClient/)

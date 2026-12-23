@@ -11,7 +11,13 @@ const ADDRESS = /[a-z][a-z0-9+.-]*:\/\/\S+|(\d{1,3}\.){3}\d{1,3}(:\d+)?(\/[a-z0-
 const ID_WORD_VALUE = /(아이디(?!어)|(^|[^a-z])id(?![a-z]))[\s:=]+[^\s:=/ㄱ-ㅎㅏ-ㅣ가-힣].*(비번|비밀번호|패스워드|암호)[\s:=]+[^\s:=/ㄱ-ㅎㅏ-ㅣ가-힣]/i
 /** 흔한 다른 표기를 맞춘다. pass는 시험 결과('pass: 30')와 섞이지 않게 영문과 숫자가 함께 있는 값 앞에서만 바꾼다. */
 const normal = (line) => line.replace(/비밀\s+번호/g, '비밀번호').replace(/(^|[^a-z/])p\/w(?![a-z/])/gi, '$1pw').replace(/(^|[^a-z])pass(?=\s*[:=]\s*(?=[^\s/]*[a-z])[^\s/]*\d)/gi, '$1pw')
-const ACCOUNT_VALUE = /[^\s/]+\s*\/\s*[^\s/ㄱ-ㅎㅏ-ㅣ가-힣]{3,}/
+const ACCOUNT_VALUE = /[^\s/]\s*\/\s*[^\s/ㄱ-ㅎㅏ-ㅣ가-힣]{3,}/
+// 아래 둘은 뒤에 다른 영문·숫자가 없을 때만 맞는다. 잘못 잡는 것보다 진짜 비밀번호를 놓치는 것이 나쁘다
+// '서버 점검 / nginx 재시작'은 계정과 값이 아니라 서버 작업 둘이다
+// shortcut: 여기 적은 서버 프로그램 이름만 안다. 'qwerty 점검'과 가를 수 없어 다른 이름은 계속 비밀번호로 본다. 잘못 잡는 이름이 나오면 더한다
+const TWO_JOBS = /^[가-힣\s.,()·-]*(?:점검|배포|설치|재시작|재기동|업데이트|패치|백업|복구|중지)\s*\/\s*(?:nginx|apache|httpd|tomcat|php-fpm|mysql|mariadb|postgresql|mongodb|redis|kafka|rabbitmq|elasticsearch|jenkins|docker|haproxy)\s+(?:점검|배포|설치|재시작|재기동|업데이트|패치|백업|복구|중지)[가-힣\s.,()·-]*$/i
+// 비밀번호 낱말 뒤의 'SHA256 해시'는 값이 아니라 방식 이름이다. 화살표 뒤는 값일 수 있어 보지 않는다
+const HASH_NAME = /^[은는이가를을도]?\s+(?:sha-?\d{3}|aes-?\d{3}|pbkdf2|argon2(?:id)?)(?:으?로)?\s+(?:해시|해싱|암호화)[가-힣\s.,()·-]*$/i
 
 const bare = (token) => token.replace(/^[(["'<]+|[)\]"'>,.]+$/g, '')
 /** 6자 이상의 한글 없는 낱말 중 영문에 숫자나 기호가 섞인 것. grant_type처럼 이름을 잇는 _ - . 만 섞인 것은 아니다. */
@@ -32,6 +38,7 @@ function namesPassword(line) {
     // '비밀번호/계정 관리'처럼 / 뒤가 한글이면 나열로 본다
     const separator = /^\s*(?:([:：=])\s*\S|(\/)\s*[^\sㄱ-ㅎㅏ-ㅣ가-힣])/.exec(rest)
     if (separator && !(separator[2] && before.endsWith('/'))) return true
+    if (HASH_NAME.test(after) && !before.split(/\s+/).some(mixed)) continue
     // '비번 123456'. '1000자'처럼 한글이 붙으면 값이 아니다
     if (/^\s*\d{4,}(?=$|[\s,.)])/.test(rest) || after.split(/\s+/).some(strong)) return true
     // 영문 낱말에 붙은 글은 괄호·따옴표로 시작할 때만 값이다(password-reset 같은 이름은 값이 아니다)
@@ -45,7 +52,7 @@ export function isSecretLine(line) {
   const text = normal(String(line ?? ''))
   if (namesPassword(text) || (ID.test(text) && PW.test(text) && ID_PW_VALUE.test(text)) || ID_WORD_VALUE.test(text) || USER_PASS.test(text.replace(/mailto:/gi, ''))) return true
   const rest = text.replace(ADDRESS, ' ')
-  return rest !== text && ACCOUNT_VALUE.test(rest)
+  return rest !== text && ACCOUNT_VALUE.test(rest) && !TWO_JOBS.test(rest)
 }
 
 /** 일지 하나에서 감지한 곳. 보고에서 뺀 항목도 저장은 되므로 함께 본다. */

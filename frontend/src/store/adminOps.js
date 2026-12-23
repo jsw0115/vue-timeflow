@@ -36,11 +36,6 @@ export function audit(category, action, target, memo = '') {
 
 /* ---------------- CS 문의 ---------------- */
 export const CS_STATES = ['답변 대기', '처리중', '답변 완료', '보류']
-export const CS_TEMPLATES = [
-  { id: 'pay', label: '결제 관련', body: '안녕하세요. 결제 내역을 확인했습니다. 중복 결제 건은 영업일 3일 이내 환불 처리됩니다.' },
-  { id: 'delete', label: '계정 삭제', body: '안녕하세요. 계정 삭제는 신청 후 7일간 보류되며, 그 사이 언제든 취소할 수 있습니다.' },
-  { id: 'bug', label: '버그 제보', body: '안녕하세요. 제보해주신 내용을 개발팀에 전달했습니다. 확인 후 다시 안내드리겠습니다.' },
-]
 
 export const tickets = ref([
   { id: 1, name: '최지우', title: '결제가 중복으로 됐어요', date: '2026-09-04', state: '답변 대기', priority: '높음', replies: [] },

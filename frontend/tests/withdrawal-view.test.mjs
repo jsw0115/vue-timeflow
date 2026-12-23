@@ -272,6 +272,10 @@ test('신청보다 먼저 시작한 읽기의 늦은 답이 신청 결과를 덮
 test('약관·자주 묻는 질문·프로필이 실제 동작과 어긋나는 말을 하지 않는다', async () => {
   const legal = read('views/legal/LegalViewerView.vue')
   assert.doesNotMatch(legal, /즉시 파기/)
+  // 본문을 바꾸면 머리의 판·시행일과 개정 이력도 함께 바꾼다(DEC-153)
+  const page = text(await render('views/legal/LegalViewerView.vue'))
+  assert.match(page, /개인정보처리방침 v2\.4 · 2027\.01\.01 시행/)
+  assert.match(page, /4\. 개정 이력 2027\.01\.01 v2\.4 — 회원 탈퇴 절차\(신청 뒤 30일 동안 취소 가능\) 반영 · 2026\.06\.01 v2\.3/)
   assert.ok(legal.includes('<p>탈퇴를 신청하면 30일 동안 취소할 수 있습니다. 30일이 지나면 계정을 닫아 로그인할 수 없습니다. 저장된 자료를 파기하는 시점과 법령에 따라 보관하는 항목은 확인 중입니다.</p>'))
   const { FAQ } = await import('../src/features/support/faq.mjs')
   const { answer } = FAQ.find((item) => item.id === 'delete-account')

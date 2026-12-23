@@ -2,8 +2,8 @@
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { effectScope, nextTick, ref } from 'vue'
-import { startSsr, stopSsr, load, mount, render } from './helpers/ssr.mjs'
+import { effectScope, nextTick, reactive, ref } from 'vue'
+import { startSsr, stopSsr, load, mount, render, drawn } from './helpers/ssr.mjs'
 
 const read = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
 before(startSsr)
@@ -324,6 +324,71 @@ test('오늘 화면: 일정을 못 읽었거나 읽는 중이면 일정이 없�
   await today([], ['eventsCount'], ({ side }) => {
     assert.doesNotMatch(side, none); assert.equal(count(side), '<small>불러오는 중</small>'); assert.match(widget(side), /불러오는 중/)
   }, { [EVENTS]: () => new Promise(() => {}) })
+})
+
+test('오늘 화면: 할 일·루틴을 못 읽었거나 읽는 중이면 0이나 없다고 말하지 않고, 실패하면 다시 시도할 수 있다(IMP-064 (2))', async () => {
+  const TASKS = '/api/tasks', ROUTINES = '/api/routine-records', FAILED = '확인하지 못했어요', WAITING = '불러오는 중'
+  const count = (side, name) => words(side.match(new RegExp(`<dt>${name}</dt><dd class="num">([\\s\\S]*?)</dd>`))[1])
+  const widget = (side, id) => words(side.match(new RegExp(`<article[^>]*data-widget="${id}"[\\s\\S]*?</article>`))[0]).replace(/&#39;/g, "'")
+  const seen = (side) => [count(side, '남은 할 일'), count(side, '오늘 루틴'), ...['routine', 'tasksProgress', 'routineRate', 'streak'].map((id) => widget(side, id).replace(/^오늘의 루틴 작은 반복이 하루를 만들어요 전체 보기 → /, ''))]
+  // streak은 기본이 꺼짐이라 켠다
+  await today([TASKS, ROUTINES], ['streak'], async ({ side }, all, draw) => {
+    assert.deepEqual(seen(side), [FAILED, FAILED, FAILED, `할 일 진행 ${FAILED}`, `루틴 달성률 ${FAILED}`, `연속 기록 ${FAILED}`])
+    assert.match(words(side), /할 일을 불러오지 못했어요 다시 시도 루틴을 불러오지 못했어요\. 연결을 확인하고 다시 시도해 주세요\. 다시 시도/)
+    all[TASKS] = []; all[ROUTINES] = []
+    const { taskStore, routineStore } = await load('store/appState.js')
+    await Promise.all([taskStore.reload(), routineStore.reload()])
+    const again = await draw()
+    assert.deepEqual(seen(again.side), ['0', '0 /0', "오늘 예정된 루틴이 없어요. '전체 보기'에서 루틴을 만들거나 쉬는 날을 확인해 보세요.", '할 일 진행 0 % 0/0 완료', '루틴 달성률 0 % 0/0 완료', '연속 기록 0 일 가장 긴 루틴 · 최고 0일'])
+    assert.doesNotMatch(words(again.side), /불러오지 못했어요/)
+  })
+  const never = () => new Promise(() => {})
+  await today([], ['streak'], ({ side }) => assert.deepEqual(seen(side), [WAITING, WAITING, WAITING, `할 일 진행 ${WAITING}`, `루틴 달성률 ${WAITING}`, `연속 기록 ${WAITING}`]), { [TASKS]: never, [ROUTINES]: never })
+  // 목록은 읽었는데 이력을 못 읽은 루틴은 완료·연속을 0이라고 하지 않는다. 숫자 자리에 루틴 목록과 같은 '–'를 쓴다
+  const daily = { id: 'r1', title: '물 마시기', time: '08:00', days: [], version: 0 }
+  await today([ROUTINES + '/r1/history'], ['streak'], ({ side }) => {
+    assert.equal(count(side, '오늘 루틴'), '– /1')
+    assert.match(widget(side, 'routine'), /물 마시기 08:00 · –일 연속/)
+    assert.equal(widget(side, 'routineRate'), '루틴 달성률 – –/1 완료')
+    assert.equal(widget(side, 'streak'), '연속 기록 – 가장 긴 루틴 · 최고 –일')
+  }, { [ROUTINES]: { items: [daily], total: 1 } })
+})
+
+test('목록 다시 시도: 다시 읽는 동안 같은 단추를 남기고, 성공하면 포커스를 목록 영역으로 옮긴다. 홈은 처음 읽는 중에는 말하지 않는다', async () => {
+  const original = globalThis.document
+  try {
+    for (const quiet of [false, true]) {
+      const state = reactive({ loaded: false, loading: true, error: null }), body = {}
+      let reloads = 0
+      globalThis.document = { activeElement: body }
+      const store = { mode: 'server', state, reload: () => { reloads++; Object.assign(state, { loading: true, error: null }); return new Promise(() => {}) } }
+      const list = await drawn('components/ListLoadState.vue', { store, loading: '불러오는 중이에요', failed: '불러오지 못했어요', quiet })
+      const button = () => list.find('button')[0], settle = async (over) => { Object.assign(state, { loading: false, ...over }); await nextTick(); await nextTick() }
+      assert.equal(list.text().includes('불러오는 중이에요'), !quiet, '처음 읽는 중')
+      await settle({ error: new Error('x') })
+      const first = button()
+      first.focus(); first.on.click(); first.on.click(); await nextTick()
+      assert.equal(reloads, 1, '두 번 눌러도 한 번 읽는다')
+      assert.equal(button(), first, '같은 단추라 포커스를 잃지 않는다')
+      assert.match(list.text(), /불러오는 중이에요/)
+      await settle({ error: new Error('x') })
+      assert.equal(button(), first)
+      assert.match(list.text(), /불러오지 못했어요/)
+      // 부른 요청의 끝이 아니라 목록 상태를 따른다(사이에 계정이 바뀌면 앞 요청은 늦게 끝난다)
+      first.on.click(); await nextTick()
+      await settle({ error: null, loaded: true })
+      assert.equal(button(), undefined)
+      assert.equal(document.activeElement, list.root, '단추가 사라지면 목록을 담은 영역으로 옮긴다')
+      // 사용자가 다른 곳으로 옮겼으면 빼앗지 않는다
+      await settle({ loaded: false, error: new Error('x') })
+      button().on.click(); document.activeElement = body
+      await nextTick(); await settle({ error: null })
+      assert.equal(document.activeElement, body)
+      list.app.unmount()
+    }
+  } finally { globalThis.document = original }
+  const home = readFileSync(new URL('../src/views/home/HomeView.vue', import.meta.url), 'utf8')
+  for (const name of ['taskStore', 'routineStore']) assert.match(home, new RegExp(`<ListLoadState quiet :store="${name}"`))
 })
 
 test('오늘 화면: 실제 기록과 계획을 모두 못 읽으면 오류 상자 하나로 말하고 둘 다 다시 읽는다(IMP-059 (3))', async () => {

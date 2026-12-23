@@ -13,6 +13,7 @@ import { applyPersona, personaStart } from '../../store/personaStart'
 import { startLocal } from '../../store/startLocal.js'
 import LocalPickNote from '../../components/LocalPickNote.vue'
 import { personaOf } from '../../features/start/personas.mjs'
+import { splitSentences } from '../../features/i18n/sentences.mjs'
 
 const router = useRouter()
 const current = () => personaStart.persona || careerGoal.goal || ''
@@ -20,7 +21,7 @@ const persona = ref(current())
 // 계정이 바뀌거나 고른 값을 비우면 고르던 유형도 비운다
 watch(() => [session.userId, startLocal.emptied], () => { persona.value = current() })
 // 저장 결과 문구는 여러 문장을 이어 붙이므로 문장마다 번역한다(SettingsEnvView와 같다)
-const sentences = (text) => String(text ?? '').split(/(?<=\.) /).map((part) => tr(part)).join(' ')
+const sentences = (text) => splitSentences(text).map((part) => tr(part)).join(' ')
 
 async function start() {
   if (!persona.value) return

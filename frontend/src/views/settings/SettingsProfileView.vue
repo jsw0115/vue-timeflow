@@ -63,7 +63,7 @@ function changePassword() {
 
     <label>{{ tr('닉네임') }}<input v-model="draft.nickname" :placeholder="tr('표시할 이름')" /></label>
     <label>{{ tr('이메일') }}<input :value="saved.email" disabled /></label>
-    <p class="form-note">{{ tr('이메일은 보안/계정 구역에서 변경할 수 있어요.') }}</p>
+    <p class="form-note">{{ tr('이메일은 아직 바꿀 수 없어요.') }}</p>
 
     <div class="section-label" style="margin-top: 20px">{{ tr('비밀번호') }}</div>
     <button class="review" style="margin-top: 6px" @click="openPassword">{{ tr('비밀번호 변경하기') }}</button>

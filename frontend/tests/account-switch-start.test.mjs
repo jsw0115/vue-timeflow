@@ -67,13 +67,13 @@ async function openApp({ as } = {}) {
   const nav = await vite.ssrLoadModule('/src/store/navFavorites.js')
   const home = await vite.ssrLoadModule('/src/store/dashboard.js')
   const { careerGoal, chooseCareerGoal } = await vite.ssrLoadModule('/src/store/careerGoal.js')
-  const { session, clearSession, authorizedFetch } = await vite.ssrLoadModule('/src/features/auth/session.js')
+  const { session, clearSession, authorizedFetch, logout } = await vite.ssrLoadModule('/src/features/auth/session.js')
   nav.initNavFavorites(GROUPS)
   await settle()
   const { settingsStorage, sendPending, outbox } = await vite.ssrLoadModule('/src/features/offline/offlineQueue.js')
   const enter = (id) => { session.accessToken = id; session.refreshToken = id; session.userId = id }
   return {
-    ...start, ...nav, ...home, settingsStorage, sendPending, outbox, kept: (id) => settingsStorage.list(id), careerGoal, chooseCareerGoal, session, authorizedFetch, enter,
+    ...start, ...nav, ...home, settingsStorage, sendPending, outbox, kept: (id) => settingsStorage.list(id), careerGoal, chooseCareerGoal, session, authorizedFetch, enter, signOut: logout,
     login: async (id) => { enter(id); await settle() }, logout: async () => { clearSession(); await settle() },
     screen: () => ({ persona: start.personaStart.persona, expandAll: start.personaStart.expandAll, menu: [...nav.navFavorites.paths], on: home.readLayout().filter((w) => w.visible).map((w) => w.id), goal: careerGoal.goal }),
   }
@@ -540,7 +540,10 @@ test('올리는 중에 창을 새로 고쳐도 이미 보낸 값은 다른 계�
   gate = (who, method) => (method === 'POST' ? new Promise(() => {}) : null)
   await app.login('a')
   gate = null; tab.clear()
+  const closed = app
   app = await openApp()
+  // 앞 창은 닫힌 것이다. 끝내지 않으면 30초 제한 뒤에 홈 배치를 이어서 보내 다른 시험에 섞인다
+  await closed.logout(); tab.clear()
   assert.equal(app.screen().persona, 'job-changer')
   await app.login('b')
   // 홈 배치는 유형·내 메뉴가 저장된 뒤에 보낸다. A에 보내지 않은 것이 확실하다
@@ -976,7 +979,8 @@ test('늦게 실패한 옛 저장은 나중에 남긴 새 값을 덮지 않는�
   await app.logout(); await app.login('a')
   gate = null; failPosts(); await edit(app, '/focus')
   fail(); await settle()
-  assert.deepEqual((await app.kept('a')).map((row) => row.body.menu), [['/money', '/diary', '/focus']])
+  // 답을 기다리던 /tasks도 로그아웃할 때 남겨 두어 다시 로그인하면 화면에 돌아온다. 그 위에 고친 값이 가장 새 값이다
+  assert.deepEqual((await app.kept('a')).map((row) => row.body.menu), [['/money', '/diary', '/tasks', '/focus']])
 })
 test('유형을 새로 적용해 저장하면 남겨 둔 값을 버리고, 보내지 않은 기록을 지우고 로그아웃하면 함께 지운다', async () => {
   giveA()
@@ -1004,6 +1008,152 @@ test('남겨 둔 값이 있을 때 유형 적용의 응답만 잃으면, 돌려 
   app = await reopen(app, 'a')
   assert.deepEqual(rows.get('a' + START).value, { persona: 'job-seeker', menu: ['/money', '/diary', '/tasks'], expandAll: true })
   assert.deepEqual([app.personaStart.syncError, await app.kept('a')], ['', []])
+})
+const PICKED_MENU = ['/money', '/diary', '/tasks'], menuOf = (row) => row?.value.menu
+test('고친 뒤 0.8초 안에 로그아웃하면 기다리던 값을 바로 저장한 뒤 끝낸다. 다른 창에서 로그아웃해도 같다', async () => {
+  for (const how of ['단추', '다른 창']) {
+    disk.clear(); rows.clear(); sent.length = 0; giveA()
+    const app = await openApp({ as: 'a' })
+    app.toggleMenuFavorite('/tasks'); app.toggleVisible('career'); await settle()
+    assert.deepEqual(sent, [], how)
+    if (how === '단추') await app.signOut()
+    else {
+      const peer = new BroadcastChannel('timeflow.auth.v1')
+      try { peer.postMessage({ type: 'logout', userId: 'a' }); await sleep(100) } finally { peer.close() }
+    }
+    assert.equal(app.session.userId, undefined, how)
+    assert.deepEqual(menuOf(rows.get('a' + START)), PICKED_MENU, how)
+    assert.deepEqual(rows.get('a' + DASHBOARD).value.layout.filter((w) => w.visible).map((w) => w.id), ['career', 'streak'], how)
+    assert.deepEqual([app.screen(), await app.kept('a'), onDisk()], [EMPTY, [], []], how)
+    await app.login('b'); await sleep(850)
+    assert.deepEqual([app.screen(), sentBy('b')], [EMPTY, []], how)
+    await app.logout()
+  }
+})
+test('서버가 답하지 않으면 로그아웃을 붙잡지 않고, 기다리던 값을 고친 계정의 것으로 남겼다가 그 계정으로 돌아오면 보낸다', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  gate = () => new Promise(() => {})
+  app.toggleMenuFavorite('/tasks'); app.toggleVisible('career'); await settle()
+  const started = Date.now()
+  await app.signOut().catch(() => {})
+  assert.ok(Date.now() - started < 4000, '30초를 기다리지 않는다')
+  assert.deepEqual([app.session.userId, app.screen()], [undefined, EMPTY])
+  // 답이 없는 요청이 끝나기를(30초) 기다리지 않고 바로 남긴다. 그 전에 창을 닫아도 남아 있다
+  await settle()
+  assert.deepEqual((await app.kept('a')).map((row) => [row.owner, row.seq]).sort(), [['a', 'layout'], ['a', 'start']])
+  gate = null
+  await app.login('b'); await sleep(850)
+  assert.deepEqual([app.screen(), sent], [EMPTY, []])
+  await app.logout(); await app.login('a')
+  assert.deepEqual([app.screen().menu, app.screen().on, menuOf(rows.get('a' + START)), await app.kept('a')], [PICKED_MENU, ['career', 'streak'], PICKED_MENU, []])
+})
+test('저장이 멈춘 채 보내지 않은 기록을 지우고 로그아웃하면, 보내던 설정도 기기에 다시 남기지 않는다', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  let fail; const late = new Promise((_, reject) => { fail = () => reject(new TypeError('Failed to fetch')) }); late.catch(() => {})
+  gate = (who, method) => (who === 'a' && method === 'POST' ? late : null)
+  await edit(app, '/tasks')
+  await app.outbox.clear(); await app.logout(); await settle()
+  assert.deepEqual(await app.kept('a'), [], '로그아웃할 때')
+  fail(); await settle()
+  assert.deepEqual(await app.kept('a'), [], '보내던 요청이 뒤늦게 실패했을 때')
+})
+test('저장 중에 다시 고친 값은 지우고 로그아웃한 뒤에 보내다 실패해도 기기에 남기지 않는다. 다시 로그인해 고친 값은 남긴다', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  let fail, posts = 0; const late = new Promise((_, reject) => { fail = () => reject(new TypeError('Failed to fetch')) }); late.catch(() => {})
+  gate = (who, method) => (method === 'POST' ? (++posts === 1 ? late : Promise.resolve().then(net)) : null)
+  await edit(app, '/tasks'); await edit(app, '/focus')
+  await app.outbox.clear()
+  const out = app.signOut().catch(() => {})
+  await sleep(50); fail(); await out; await settle()
+  assert.equal(posts, 2, '뒤 저장도 지운 뒤에 시작했다')
+  assert.deepEqual(await app.kept('a'), [])
+  await app.login('a'); await edit(app, '/focus')
+  assert.equal((await app.kept('a')).length, 1)
+})
+test('저장 중에 다시 고친 값은 앞 저장이 끝난 뒤 0.8초 안에 로그아웃해도 보낸다', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  const open = hold((who, method) => who === 'a' && method === 'POST')
+  await edit(app, '/tasks')
+  app.toggleMenuFavorite('/focus'); await settle()
+  open(); await settle()
+  await app.signOut(); await settle()
+  assert.deepEqual(menuOf(rows.get('a' + START)), [...PICKED_MENU, '/focus'])
+})
+test('로그아웃 상태에서 고른 값을 올리지 못한 채 로그아웃 단추를 누르면, 그 값은 브라우저에만 남아 한 계정에만 저장된다', async () => {
+  const app = await openApp()
+  app.toggleMenuFavorite('/memo'); await settle()
+  let fail, asked = 0; const late = new Promise((_, reject) => { fail = () => reject(new TypeError('Failed to fetch')) }); late.catch(() => {})
+  gate = (who, method, path) => (who === 'a' && path === START && app.personaStart.loading === false ? (++asked === 1 ? late : Promise.resolve().then(net)) : null)
+  await app.login('a')
+  app.toggleMenuFavorite('/tasks'); await settle()
+  const out = app.signOut().catch(() => {})
+  await sleep(50); fail(); await out; await settle()
+  gate = null
+  assert.deepEqual(await app.kept('a'), [])
+  await app.login('b'); await sleep(50); await app.logout(); await app.login('a'); await sleep(50)
+  assert.deepEqual([menuOf(rows.get('b' + START)), menuOf(rows.get('a' + START))], [['/memo'], undefined])
+})
+test('올리지 못한 채 다시 고친 값은 화면에만 있다고 알리고, 연결이 돌아오거나 로그아웃할 때 다시 보낸다', async () => {
+  for (const again of ['sendPending', 'signOut']) {
+    disk.clear(); rows.clear(); sent.length = 0
+    const app = await openApp()
+    app.toggleMenuFavorite('/memo'); await settle()
+    gate = (who, method, path) => (who === 'a' && path === START && app.personaStart.loading === false ? Promise.resolve().then(net) : null)
+    await app.login('a'); await edit(app, '/tasks')
+    assert.match(app.personaStart.syncError, /지금 화면에만 있고/, again)
+    assert.deepEqual(await app.kept('a'), [], again)
+    gate = null
+    await app[again](); await settle()
+    assert.deepEqual([menuOf(rows.get('a' + START)), await app.kept('a'), disk.has('timeflow.nav.favorites')], [['/memo', '/tasks'], [], false], again)
+    if (again === 'sendPending') { assert.equal(app.personaStart.syncError, ''); await app.logout() }
+  }
+})
+test('로그아웃한 뒤에 저장이 끝난 값은 기기에 남긴 것도 지우고, 그 뒤에 고친 값은 지우지 않는다', async () => {
+  for (const again of [false, true]) {
+    disk.clear(); rows.clear(); sent.length = 0; giveA()
+    const app = await openApp({ as: 'a' })
+    const open = hold((who, method) => who === 'a' && method === 'POST')
+    await edit(app, '/tasks')
+    if (again) { app.toggleMenuFavorite('/focus'); await settle() }
+    await app.logout()
+    assert.equal((await app.kept('a')).length, 1)
+    open(); await settle()
+    assert.deepEqual([menuOf(rows.get('a' + START)), (await app.kept('a')).map((row) => row.body.menu)], [PICKED_MENU, again ? [[...PICKED_MENU, '/focus']] : []])
+    await app.login('a')
+    assert.deepEqual([menuOf(rows.get('a' + START)), app.personaStart.syncError, await app.kept('a')], [again ? [...PICKED_MENU, '/focus'] : PICKED_MENU, '', []])
+    await app.logout()
+  }
+})
+test('묻지 않고 계정이 바뀌거나 로그인이 끝나도, 아직 보내지 않은 값을 고친 계정의 것으로 남긴다', async () => {
+  for (const how of ['계정 전환', '세션 끝', '앞 저장을 기다리는 중']) {
+    disk.clear(); rows.clear(); sent.length = 0; giveA()
+    const app = await openApp({ as: 'a' })
+    let open = () => {}
+    if (how === '앞 저장을 기다리는 중') { open = hold((who, method) => who === 'a' && method === 'POST'); await edit(app, '/focus'); await edit(app, '/focus') }
+    app.toggleMenuFavorite('/tasks'); await settle()
+    if (how === '앞 저장을 기다리는 중') await sleep(850)
+    if (how === '세션 끝') await app.logout(); else app.enter('b')
+    await settle(); open(); await settle(); await sleep(850)
+    assert.deepEqual([app.screen(), sentBy('b')], [EMPTY, []], how)
+    assert.deepEqual((await app.kept('a')).map((row) => [row.owner, row.seq, row.body.menu]), [['a', 'start', PICKED_MENU]], how)
+    await app.login('a')
+    assert.deepEqual([app.screen().menu, menuOf(rows.get('a' + START)), await app.kept('a')], [PICKED_MENU, PICKED_MENU, []], how)
+    await app.logout()
+  }
+})
+test('로그아웃 상태에서 고른 값을 아직 올리지 못했는데 계정이 바뀌면, 이어 고친 값을 남기지 않아 두 계정에 저장되지 않는다', async () => {
+  const app = await openApp()
+  app.toggleMenuFavorite('/memo'); await settle()
+  const open = hold((who, method, path) => who === 'a' && method === 'GET' && path === START && app.personaStart.loading === false)
+  await app.login('a')
+  app.toggleMenuFavorite('/tasks'); await settle()
+  await app.logout(); open(); await settle()
+  await app.login('b')
+  assert.deepEqual([menuOf(rows.get('b' + START)), await app.kept('a'), rows.get('a' + START)], [['/memo'], [], undefined])
 })
 test('내 메뉴·위젯 설정은 다시 보낼 예정·보내는 중을 알리고 지금 보낼 수 있게 한다', async () => {
   const { createSSRApp, h } = await import('vue')

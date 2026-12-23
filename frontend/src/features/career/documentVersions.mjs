@@ -109,6 +109,8 @@ function templateSections(content, { maskCompany, t }) {
 }
 
 export function versionErrorText(error) {
+  // 시간 초과는 서버에 반영됐을 수 있어 못 했다고 하지 않는다(IMP-062 (4))
+  if (error?.timeout) return error.message
   if (error?.status === 409) return error.message || '지금은 이 작업을 할 수 없어요.'
   if (error?.status === 404) return '그 버전이나 지원 기록을 찾을 수 없어요. 목록을 새로 불러와 주세요.'
   if (error?.status === 400) return error.message || '입력한 값을 확인해 주세요.'

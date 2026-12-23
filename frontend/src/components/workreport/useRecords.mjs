@@ -1,5 +1,6 @@
 // 기간과 상관없는 계정 기록 세 건(단가·실적 분류·결함 유형)의 상태(설계 4-6·11-3·11-4).
 import { onScopeDispose } from 'vue'
+import { moveItem } from '../../features/career/portfolioBundles.mjs'
 import { tr } from '../../store/locale'
 import { uuid } from '../../utils/uuid.mjs'
 import { workRecord } from './workRecord.mjs'
@@ -56,6 +57,11 @@ export function useRecords(client) {
     draft.moves = [...draft.moves.filter((entry) => entry.key !== key), ...(categoryId ? [{ key, categoryId }] : [])]
   }
   const addCategory = () => { categories.state.draft.categories.push({ id: uuid(), name: '', projectIds: [], keywords: [], names: [] }) }
+  /** 같은 기준에 여러 분류가 맞으면 앞의 분류에 들어가므로(classify) 순서도 저장하는 값이다. */
+  function moveCategory(index, delta) {
+    const draft = categories.state.draft
+    draft.categories = moveItem(draft.categories, index, delta)
+  }
   function removeCategory(id) {
     const draft = categories.state.draft
     draft.categories = draft.categories.filter((entry) => entry.id !== id)
@@ -75,5 +81,5 @@ export function useRecords(client) {
   const defectProblem = () => ((defects.state.draft?.items.length ?? 0) > LIMITS.picks ? tr('고른 유형은 2000개까지 저장할 수 있어요.') : '')
 
   onScopeDispose(() => { for (const record of [rates, categories, defects]) record.dispose() })
-  return { rates, categories, defects, toggleAmounts, rateProblem, move, addCategory, removeCategory, categoryProblem, pickDefect, defectProblem }
+  return { rates, categories, defects, toggleAmounts, rateProblem, move, addCategory, moveCategory, removeCategory, categoryProblem, pickDefect, defectProblem }
 }

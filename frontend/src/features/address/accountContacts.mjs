@@ -29,6 +29,8 @@ export function unlinkAccount(request, contact) {
 }
 
 export function linkErrorText(error) {
+  // 시간 초과는 서버에 반영됐을 수 있어 못 했다고 하지 않는다(IMP-062 (4))
+  if (error?.timeout) return error.message
   if (error?.status === 404) return '그 이메일로 가입한 사람을 찾지 못했어요. 이메일을 확인해 주세요.'
   if (error?.status === 429) return '사람 찾기를 너무 자주 했어요. 1분 뒤에 다시 해 주세요.'
   if (error?.status === 409) return '다른 곳에서 먼저 바뀌었어요. 목록을 새로 불러왔으니 다시 시도해 주세요.'

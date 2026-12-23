@@ -78,6 +78,8 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
     if (expected !== generation) throw staleError()
     setItems(task.id, result.baseline)
     if (!result.error) return
+    // 시간 초과면 체크리스트도 저장됐을 수 있다. 할 일을 저장했을 때(partialMessage)만 그 사실을 함께 알린다
+    if (result.error.timeout && partialMessage) partialMessage = '할 일은 저장했지만 체크리스트는 확인이 필요해요.'
     Object.assign(result.error, { partialMessage, progress: { task, baseline: result.baseline, subtasks: result.draft } })
     if (result.error.kind === 'conflict') await attachChecklist(task, result.error)
     throw result.error
@@ -127,7 +129,11 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
       return await synced.command(task, 'status', (row) => ({ done: !row.done }))
     } catch (error) {
       error.kind ??= errorKind(error)
-      if (error.kind !== 'stale') notice.message = TOGGLE_FAILURE[error.kind] ?? '완료 표시를 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.'
+      if (error.timeout) {
+        // 저장됐는지 모르므로 목록을 다시 읽어 확인할 수 있게 한다. 응답을 기다리며 단추를 더 잠그지 않는다
+        notice.message = error.message
+        void synced.reload()
+      } else if (error.kind !== 'stale') notice.message = TOGGLE_FAILURE[error.kind] ?? '완료 표시를 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.'
       return null
     }
   }
@@ -146,8 +152,10 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
     } catch (error) {
       error.kind ??= errorKind(error)
       if (error.kind === 'stale') return null
-      notice.message = error.kind === 'conflict' ? '체크리스트가 다른 곳에서 바뀌어 최신 내용을 불러왔어요.' : '체크리스트 완료 표시를 저장하지 못했어요. 다시 눌러 주세요.'
+      notice.message = error.timeout ? error.message : error.kind === 'conflict' ? '체크리스트가 다른 곳에서 바뀌어 최신 내용을 불러왔어요.' : '체크리스트 완료 표시를 저장하지 못했어요. 다시 눌러 주세요.'
       if (error.kind === 'conflict') await loadChecklist(task)
+      // 저장됐는지 모르므로 다시 읽어 확인할 수 있게 한다. 응답을 기다리며 칸을 더 잠그지 않는다
+      else if (error.timeout) void loadChecklist(task)
       return null
     } finally {
       busyItems.delete(item.id)

@@ -2,15 +2,13 @@
 // 월간 플래너: 이 달의 계획 대비 실행 히트맵과 요약.
 // 로그인 상태는 실행률·히트맵·최고 달성일을 서버가 계정 기록으로 계산한다(PR-19 UF-136, Q-40). 카테고리 비중과 로그아웃 상태는 시연용 예시다.
 import { computed, ref, watch } from 'vue'
-import { cursor, monthGrid } from '../../store/plannerDate'
-import { localDate } from '../../utils/postValidation.mjs'
+import { cursor, monthGrid, today } from '../../store/plannerDate'
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { LEVELS as REAL_LEVELS, bestDay, fetchExecution, hoursText, monthRange, rateLevel } from '../../features/planner/executionRate.mjs'
 
-const todayKey = localDate()
 // 히트맵 단계는 색 진하기와 점 개수로 함께 보인다(DESIGN.md 2장 색만으로 구분하지 않는다)
 const DEMO_LEVELS = ['기록 없음', '낮음', '보통', '높음']
 const execution = ref(null)
@@ -66,7 +64,7 @@ const donut = 'conic-gradient(' + CATEGORIES.map((c) => { const from = acc; acc 
           :key="d.key"
           role="listitem"
           class="cell"
-          :class="['heat-l' + d.level, { 'heat-out': d.out, today: d.key === todayKey }]"
+          :class="['heat-l' + d.level, { 'heat-out': d.out, today: d.key === today }]"
           :aria-label="d.out ? undefined : cellLabel(d)"
           :title="d.out ? undefined : cellLabel(d)"
         >

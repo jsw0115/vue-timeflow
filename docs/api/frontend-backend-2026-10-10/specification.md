@@ -242,6 +242,8 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | query | page | int | 아니오 | 0 |
 | query | size | int | 아니오 | 20 |
 
+회원마다 closed(본인이 탈퇴해 닫힌 계정인지)를 준다. status는 저장된 값 그대로라 닫힌 계정도 ACTIVE일 수 있다. status=ACTIVE로 거른 목록에도 나온다.
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## POST /api/admin/users
@@ -275,6 +277,8 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | 위치 | 이름 | 타입 | 필수 | 기본값 |
 |---|---|---|---|---|
 | path | id | String | 예 | 없음 |
+
+회원마다 closed(본인이 탈퇴해 닫힌 계정인지)를 준다. status는 저장된 값 그대로라 닫힌 계정도 ACTIVE일 수 있다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -776,7 +780,7 @@ language는 버전 언어 표시다(PR-32, 09 Q-38 (3)). 빼면 ko다. 번역문
 |---|---|---|---|---|
 | header | Authorization | String | 예 | 없음 |
 
-열린 채팅 창이 사용자당 5개를 넘으면 429다. Accept가 text/event-stream이어도 오류 본문은 JSON이다. 화면은 429에 토큰을 갱신하지 않고 간격을 두고 다시 연결한다. 토큰이 없거나 만료되면 401이다.
+열린 채팅 창이 사용자당 5개를 넘으면 429다. 한도에 닿으면 서버가 먼저 이미 닫힌 창을 정리하고 다시 센다. 정지되거나 탈퇴로 닫힌 계정의 연결은 다음 신호나 하트비트에서 끊는다. Accept가 text/event-stream이어도 오류 본문은 JSON이다. 화면은 429에 토큰을 갱신하지 않고 간격을 두고 다시 연결한다. 토큰이 없거나 만료되면 401이다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -3868,7 +3872,7 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | currentPassword | string | 예 | 길이 ≤ 72 |
 | newPassword | string | 예 | 길이 ≤ 72 |
 
-현재 비밀번호를 확인한 뒤 바꾸고 이 계정의 refresh 토큰을 모두 폐기한다. 현재 비밀번호가 틀리면 401이다. 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 403(잠김)이며, 이 잠금은 로그인을 막지 않는다.
+현재 비밀번호를 확인한 뒤 바꾸고 이 계정의 refresh 토큰을 모두 폐기한다. 현재 비밀번호가 틀리면 400이다(401이면 화면이 로그인을 다시 시도한다). 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 403(잠김)이며, 이 잠금은 로그인을 막지 않는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

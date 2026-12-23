@@ -204,7 +204,7 @@ onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clo
       <section class="chat-layout" :class="{ 'has-room': activeRoom }" :aria-label="tr('채팅')">
         <aside class="chat-sidebar" :aria-label="tr('대화 목록')">
           <div v-if="!embedded" class="chat-sidebar-title"><h2>{{ tr('대화') }}</h2><span v-if="unreadChats" class="chat-count">{{ unreadChats > 99 ? '99+' : unreadChats }}</span><small>{{ chat.rooms.length }}<template v-if="bodyLocale === 'ko'">개</template></small></div>
-          <label class="chat-search"><span class="chat-sr">{{ tr('대화 이름 검색') }}</span><input v-model="query" type="search" :placeholder="tr('대화 이름 검색')" /></label>
+          <label class="chat-search input-field"><span class="chat-sr">{{ tr('대화 이름 검색') }}</span><input v-model="query" type="search" :placeholder="tr('대화 이름 검색')" /></label>
           <div class="chat-filters" :aria-label="tr('대화 필터')"><button v-for="item in [{ id: 'ALL', label: '전체' }, { id: 'UNREAD', label: '안 읽음' }, { id: 'DM', label: '개인' }, { id: 'GROUP', label: '그룹' }]" :key="item.id" :aria-pressed="filter === item.id" @click="filter = item.id">{{ tr(item.label) }}</button></div>
           <div class="chat-room-list">
             <p v-if="chat.loading && !chat.rooms.length" class="chat-note" role="status">{{ tr('대화를 불러오고 있어요…') }}</p>
@@ -226,7 +226,7 @@ onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clo
             <button class="chat-detail-button chat-search-toggle" :aria-label="tr('메시지 검색')" :aria-expanded="showSearch" @click="showSearch = !showSearch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
             <button class="chat-detail-button" @click="showDetails = true; confirmLeave = false; detailError = ''">{{ tr('참여자') }}</button>
           </header>
-          <label v-if="showSearch" class="chat-message-search"><span class="chat-sr">{{ tr('메시지 검색') }}</span><input v-model="messageQuery" type="search" :placeholder="tr('이 대화에서 메시지 검색')" /></label>
+          <label v-if="showSearch" class="chat-message-search input-field"><span class="chat-sr">{{ tr('메시지 검색') }}</span><input v-model="messageQuery" type="search" :placeholder="tr('이 대화에서 메시지 검색')" /></label>
           <form v-if="tagFilter" class="chat-tag-filter" @submit.prevent="filterTag(tagQuery)"><label for="chat-filter-tag">{{ tr('태그') }}</label><input id="chat-filter-tag" v-model="tagQuery" maxlength="32" :placeholder="tr('태그 이름')" /><button :disabled="tagBusy">{{ tr('찾기') }}</button><button type="button" @click="filterTag('')">{{ tr('전체 메시지') }}</button></form>
           <p v-if="tagError" role="alert" class="chat-note">{{ tr(tagError) }}</p>
           <div v-if="chat.searchHit?.message.roomId === chat.selectedId" class="chat-search-match"><span>{{ tr('검색한 메시지') }}</span><button @click="chat.searchHit = null; bottom()">{{ tr('최근 대화로') }}</button></div>

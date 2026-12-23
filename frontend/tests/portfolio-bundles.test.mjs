@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRenderer, createSSRApp, h, nextTick, ref, ssrContextKey } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { startSsr, stopSsr, load } from './helpers/ssr.mjs'
+import { startSsr, stopSsr, load, mount } from './helpers/ssr.mjs'
 import { MAX_BUNDLES, MAX_BUNDLE_ITEMS, bundleDraft, bundleItems, createBundleEditor, createBundlePick, deleteFailureText, missingCount, moveItem, portfolioDocument, rejectCreate, rescueFocus, toggleItem } from '../src/features/career/portfolioBundles.mjs'
 import { portfolioBundleKind } from '../src/features/records/featureKinds.mjs'
 import { createFeatureStore } from '../src/features/records/featureStore.mjs'
@@ -179,6 +179,16 @@ test('안내 지우기는 그 줄만 지우고 요청을 보내지 않는다', a
   e.dismiss(first)
   assert.deepEqual(names(e), ['둘째'])
   assert.equal(e.sent.length, count)
+})
+
+test('다시 연 창의 내용을 버리면 그 입력의 실패 줄만 사라지고 다른 실패는 남는다(IMP-064 (6))', async () => {
+  const e = await editing()
+  await failNew(e, '첫째', ['a'])
+  const second = await failNew(e, '둘째', ['b'])
+  e.reopen(second)
+  e.discard()
+  assert.equal(e.editor.value, null)
+  assert.deepEqual(names(e), ['첫째'])
 })
 
 test('비교 화면에서 최신 내용을 고르면 내 입력은 목록에 남기지 않는다', async () => {
@@ -527,8 +537,8 @@ test('패널 연결', () => {
   assert.match(panel, /heading\.value\?\.focus\(\)/)
   assert.match(panel, /tr\('\{title\} 위로'/)
   assert.match(panel, /tr\('\{title\} 아래로'/)
-  // 편집 창을 닫는 길(×·Esc·배경·취소)은 모두 close를 거친다
-  assert.match(panel, /<TbModal v-if="editor"[^>]*@close="close">/)
+  // 편집 창을 닫는 길: ×·Esc·배경은 leave(작성 중이면 버리기), 취소는 close를 거친다
+  assert.match(panel, /<TbModal v-if="editor"[^>]*@close="leave">/)
   assert.match(panel, /<TbButton variant="secondary" class="bundle-target" @click="close"/)
   // 편집 창 상태는 패널 밖에 하나만 두어 탭·화면을 옮겨도 남는다. 패널이 사라지면 창은 닫는다
   assert.match(read('src/store/career.js'), /export const bundleEditor = createBundleEditor\(/)
@@ -746,4 +756,29 @@ test('안내를 지우면 포커스는 다음 안내의 버튼으로, 남은 안
     assert.equal(focused.at(-1), expected)
   }
   await nextTick()
+})
+
+test('창의 닫기: "버리기"를 고른 입력은 실패 줄도 사라지고, 묻지 않고 닫히는 저장 중 창은 실패하면 남는다(IMP-064 (6))', async (t) => {
+  const { bundleEditor, server } = await signedIn(t)
+  await failOnServer(bundleEditor, '첫째')
+  await failOnServer(bundleEditor, '둘째')
+  const left = () => bundleEditor.failed.value.map((entry) => entry.name)
+  bundleEditor.reopen(bundleEditor.failed.value[1])
+  // TbModal은 dirty이면 '버리기'를 고른 뒤에, 아니면 묻지 않고 close를 알린다
+  const { vm } = await mount(PANEL, { items, itemsLoaded: true })
+  assert.equal(vm.dirty(), true)
+  vm.leave()
+  assert.deepEqual(left(), ['첫째'])
+  assert.match(text(await panelHtml()), /‘첫째’ 묶음/)
+  let respond
+  server.write = () => new Promise((resolve) => { respond = () => resolve(new Response(JSON.stringify({ success: false, message: '서버 오류' }), { status: 500 })) })
+  bundleEditor.open()
+  Object.assign(bundleEditor.editor.value.draft, { title: '셋째', itemIds: ['a'] })
+  const done = bundleEditor.save()
+  await settle()
+  assert.equal(vm.dirty(), false)
+  vm.leave()
+  respond()
+  await done
+  assert.deepEqual(left(), ['첫째', '셋째'])
 })

@@ -197,6 +197,11 @@ test('통합 작성 일정: 색은 분류색 6종에서 고르고, 초안에 남
   } finally { state.events.value = backup }
 })
 
+test('시연 일정의 색은 분류색이다(IMP-064 (5))', async () => {
+  const { EVENT_SEEDS } = await load('store/appState.js')
+  assert.deepEqual(EVENT_SEEDS.map((event) => [event.category, event.color]), [['업무', 'var(--c-cat-slate)'], ['건강', 'var(--c-cat-sage)']])
+})
+
 test('통합 작성 업무 기록: 외근·출장만 경비와 예약·결재·청구를 저장하고, 종류를 바꾸면 남은 값도 버린다', async () => {
   const { makePostDraft, postDraftError, savePostDraft } = await load('store/postComposer.js'), { workRecords } = await load('store/workRecords.js')
   const { WORK_TYPES } = await load('features/records/featureKinds.mjs'), backup = [...workRecords.value]

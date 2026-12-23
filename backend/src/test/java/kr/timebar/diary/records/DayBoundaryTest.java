@@ -12,6 +12,7 @@ import kr.timebar.diary.feature.FeatureTestConfig;
 import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.operations.SettingsService;
 import kr.timebar.diary.planner.PlannerAggregationService;
+import kr.timebar.diary.planner.PlannerItem;
 import kr.timebar.diary.planner.PlannerService;
 import kr.timebar.diary.planner.PlannerViewResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +41,7 @@ class DayBoundaryTest {
     @Autowired JdbcTemplate jdbc;
     String user;
     InsightService insight;
+    final PlannerService planner = mock(PlannerService.class);
 
     @BeforeEach void setup() {
         user = UUID.randomUUID().toString();
@@ -47,7 +49,7 @@ class DayBoundaryTest {
         zone("Asia/Seoul");
         var aggregation = mock(PlannerAggregationService.class);
         when(aggregation.range(eq(user), any(), any())).thenReturn(new PlannerViewResponse(List.of(), List.of(), List.of()));
-        insight = new InsightService(store, aggregation, mock(PlannerService.class), schedules, days);
+        insight = new InsightService(store, aggregation, planner, schedules, days);
     }
 
     /** UT-146: 11-18 23:30~11-19 01:30 기록은 두 날짜에 30분·90분으로 나뉘고 기간 합계는 120분이다. 원본 ID는 하나다. */
@@ -114,6 +116,71 @@ class DayBoundaryTest {
         assertEquals(LocalDate.of(2026, 11, 19), new DayPolicy(users, store, clock).of(user).today());
     }
 
+    /** IMP-064 (3): 자정을 넘긴 집중 기록도 시작한 날에 몰지 않고 두 날짜에 나눠 센다. 원본 기록은 하나다. */
+    @Test void focusAcrossMidnightIsSplitLikeOtherRecords() {
+        String id = focus("2026-11-18", "2026-11-18T14:30:00Z", "2026-11-18T16:30:00Z");
+        assertEquals(Map.of("2026-11-18", 30L, "2026-11-19", 90L), daily("focus", "2026-11-18", "2026-11-19"));
+        assertEquals(30L, minutes("focus", "2026-11-18", "2026-11-18"));
+        assertEquals(90L, minutes("focus", "2026-11-19", "2026-11-19"));
+        assertEquals(120L, minutes("focus", "2026-11-18", "2026-11-19"));
+        assertEquals(1, ((List<?>) insight.stats(user, "2026-11-18", "2026-11-19").get("focusSessions")).size());
+        assertEquals(1, ((List<?>) insight.stats(user, "2026-11-19", "2026-11-19").get("focusSessions")).size());
+        assertOneRecordInManyRows("focus", id, 2, "2026-11-18", "2026-11-19");
+    }
+
+    /** 플래너에 적은 실제 기록은 달력 날짜를 넘지 않지만, 하루가 04:00에 시작하면 그 경계를 넘을 수 있다. */
+    @Test void plannerActualAcrossTheDayStartIsSplit() {
+        profile(Map.of("nickname", "점검", "dayStartHour", 4));
+        when(planner.find(eq(user), any(), any(), any(), any())).thenReturn(List.of(new PlannerItem(7L, PlannerItem.ItemType.ACTUAL, "새벽 작업", "업무",
+                LocalDate.of(2026, 11, 19), LocalTime.of(3, 0), LocalTime.of(5, 30), PlannerItem.ItemStatus.DONE, false, null, 1L)));
+        assertEquals(Map.of("2026-11-18", 60L, "2026-11-19", 90L), daily("actual", "2026-11-18", "2026-11-19"));
+        assertEquals(60L, actualMinutes("2026-11-18", "2026-11-18"));
+        assertEquals(90L, actualMinutes("2026-11-19", "2026-11-19"));
+        assertEquals(150L, actualMinutes("2026-11-18", "2026-11-19"));
+        assertOneRecordInManyRows("actual", "7", 2, "2026-11-18", "2026-11-19");
+    }
+
+    /** 초가 분에 맞지 않아도 날짜로 나눈 합은 나누기 전과 같다. 일시정지도 그날 것만 뺀다. */
+    @Test void splittingDoesNotLoseMinutes() {
+        actual("2026-11-18T14:30:20Z", "2026-11-18T15:30:20Z");
+        focus("2026-11-18", "2026-11-18T14:30:20Z", "2026-11-18T15:30:20Z");
+        assertEquals(60L, actualMinutes("2026-11-18", "2026-11-19"));
+        assertEquals(60L, actualMinutes("2026-11-18", "2026-11-18") + actualMinutes("2026-11-19", "2026-11-19"));
+        assertEquals(60L, minutes("focus", "2026-11-18", "2026-11-19"));
+
+        store.create(user, FeatureType.ACTUAL_SESSION, Map.of("title", "쉬며 한 일", "state", "COMPLETED", "timeZone", "Asia/Seoul", "startedAt", "2026-11-20T14:00:30Z", "endedAt", "2026-11-20T16:00:30Z", "elapsedSeconds", 5400,
+                "pauses", List.of(Map.of("from", "2026-11-20T14:50:10Z", "to", "2026-11-20T15:20:10Z"))));
+        assertEquals(90L, actualMinutes("2026-11-20", "2026-11-21"));
+        assertEquals(49L, actualMinutes("2026-11-20", "2026-11-20"));
+        assertEquals(41L, actualMinutes("2026-11-21", "2026-11-21"));
+    }
+
+    /** 여러 날에 걸친 기록은 기간 안의 몫만 센다. 기간이 시작하기 전에 시작한 기록도 그렇다. */
+    @Test void onlyThePartInsideTheRangeCounts() {
+        actual("2026-11-16T14:00:00Z", "2026-11-20T01:00:00Z"); // 서울 11-16 23:00 ~ 11-20 10:00
+        focus("2026-11-16", "2026-11-16T14:00:00Z", "2026-11-20T01:00:00Z");
+        for (String figure : List.of("actual", "focus")) {
+            assertEquals(Map.of("2026-11-17", 1440L, "2026-11-18", 1440L), daily(figure, "2026-11-17", "2026-11-18"), figure);
+            assertEquals(Map.of("2026-11-16", 60L, "2026-11-17", 1440L, "2026-11-18", 1440L, "2026-11-19", 1440L, "2026-11-20", 600L), daily(figure, "2026-11-10", "2026-11-30"), figure);
+            assertEquals(4980L, minutes(figure, "2026-11-10", "2026-11-30"), figure);
+            assertEquals(0L, minutes(figure, "2026-11-21", "2026-11-22"), figure);
+        }
+    }
+
+    /** 뉴욕에서 하루가 02:00에 시작하면 23시간인 하루는 2026-03-08, 25시간인 하루는 2026-10-31이다. 어느 종류든 같게 나눈다. */
+    @Test void daylightSavingWithALaterDayStartSplitsEveryKindTheSameWay() {
+        zone("America/New_York");
+        profile(Map.of("nickname", "점검", "timeZone", "America/New_York", "dayStartHour", 2));
+        actual("2026-03-07T12:00:00Z", "2026-03-10T12:00:00Z"); focus("2026-03-07", "2026-03-07T12:00:00Z", "2026-03-10T12:00:00Z");
+        actual("2026-10-30T12:00:00Z", "2026-11-02T12:00:00Z"); focus("2026-10-30", "2026-10-30T12:00:00Z", "2026-11-02T12:00:00Z");
+        for (String figure : List.of("actual", "focus")) {
+            assertEquals(Map.of("2026-03-07", 1140L, "2026-03-08", 1380L, "2026-03-09", 1440L, "2026-03-10", 360L), daily(figure, "2026-03-01", "2026-03-31"), figure);
+            assertEquals(4320L, minutes(figure, "2026-03-01", "2026-03-31"), figure);
+            assertEquals(Map.of("2026-10-30", 1080L, "2026-10-31", 1500L, "2026-11-01", 1440L, "2026-11-02", 300L), daily(figure, "2026-10-01", "2026-11-30"), figure);
+            assertEquals(4320L, minutes(figure, "2026-10-01", "2026-11-30"), figure);
+        }
+    }
+
     private void zone(String zone) {
         var account = new UserEntity(user + "@example.test", "점검", "hash", UserRole.USER, UserStatus.ACTIVE);
         account.changeTimeZone(zone);
@@ -125,5 +192,25 @@ class DayBoundaryTest {
         return store.create(user, FeatureType.ACTUAL_SESSION, Map.of("title", "기록", "state", "COMPLETED", "timeZone", "Asia/Seoul",
                 "startedAt", start, "endedAt", end, "elapsedSeconds", seconds)).get("id").toString();
     }
-    private long actualMinutes(String from, String to) { return (Long) insight.stats(user, from, to).get("actualMinutes"); }
+    private String focus(String date, String start, String end) {
+        return records.create(user, FeatureType.FOCUS, new LinkedHashMap<>(Map.of("title", "집중", "date", date, "mode", "free", "duration", 60, "startedAt", start, "endedAt", end))).get("id").toString();
+    }
+    private long actualMinutes(String from, String to) { return minutes("actual", from, to); }
+    private long minutes(String figure, String from, String to) { return (Long) insight.stats(user, from, to).get(figure + "Minutes"); }
+    private List<Map<?, ?>> sources(String figure, String from, String to) {
+        return ((List<?>) ((Map<?, ?>) insight.stats(user, from, to).get("sources")).get(figure)).stream().<Map<?, ?>>map(row -> (Map<?, ?>) row).toList();
+    }
+    /** 원본 행의 분을 날짜별로 더한 값. */
+    private Map<String, Long> daily(String figure, String from, String to) {
+        var result = new TreeMap<String, Long>();
+        for (var row : sources(figure, from, to)) result.merge(row.get("date").toString(), (Long) row.get("minutes"), Long::sum);
+        return result;
+    }
+    /** 날짜마다 행은 따로지만(id) 모두 같은 기록(recordId)이라, 화면이 기록 수를 한 건으로 셀 수 있다. */
+    private void assertOneRecordInManyRows(String figure, String recordId, int rows, String from, String to) {
+        var found = sources(figure, from, to);
+        assertEquals(rows, found.stream().map(row -> row.get("id")).distinct().count());
+        assertEquals(rows, found.size());
+        assertEquals(Set.of(recordId), new HashSet<>(found.stream().map(row -> row.get("recordId")).toList()));
+    }
 }

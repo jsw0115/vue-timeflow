@@ -11,7 +11,8 @@ import { listFocus } from '../../composables/useOverlayFocus.js'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { saveFailureMessage } from '../../features/records/saveState.mjs'
-import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary } from '../../features/records/dayBoundary.mjs'
+import { refreshToday } from '../../store/plannerDate'
 import { plannerTemplateStore } from '../../store/plannerTemplates'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
@@ -199,13 +200,20 @@ async function remove(t) {
   if (activeId.value === t.id) activeId.value = templates.value[0]?.id ?? null
 }
 /** 로그인 상태는 서버가 오늘 날짜에 플래너 블록을 만든 뒤에만 완료 문구를 보인다. 예시는 넣은 것처럼 보이지 않는다 */
+const applying = ref('') // 넣는 중인 템플릿 id. 기다리는 동안 다시 누르면 블록이 두 번 생긴다
 async function applyToday(t) {
+  if (applying.value) return
   failure.value = ''; applied.value = ''
   if (!onServer.value) { failure.value = tr('예시 템플릿이라 실제 플래너에는 넣지 않았어요. 로그인하면 오늘 플래너에 넣을 수 있어요.'); return }
+  applying.value = t.id
   try {
-    const items = await apiRequest(`/api/planner/templates/${encodeURIComponent(t.id)}/apply`, { method: 'POST', body: JSON.stringify({ date: localDate() }) })
+    // 하루 시작 시각을 모른 채 보내면 새벽에 다음 날로 들어간다. 앞서 못 읽었으면 한 번 다시 읽는다
+    await dayBoundary.settled()
+    if (dayBoundary.state.status !== 'ready') await dayBoundary.load()
+    if (dayBoundary.state.status !== 'ready') { failure.value = tr('계정 정보를 불러오지 못해 오늘 플래너에 넣지 않았어요. 연결을 확인하고 다시 눌러 주세요.'); return }
+    const items = await apiRequest(`/api/planner/templates/${encodeURIComponent(t.id)}/apply`, { method: 'POST', body: JSON.stringify({ date: refreshToday() }) })
     applied.value = tr('‘{title}’의 타임블록 {n}개를 오늘 플래너에 넣었어요.', { title: t.title, n: items?.length ?? t.blocks.length })
-  } catch (error) { failure.value = saveFailureMessage(error) }
+  } catch (error) { failure.value = saveFailureMessage(error) } finally { applying.value = '' }
 }
 </script>
 
@@ -243,7 +251,7 @@ async function applyToday(t) {
         <span>{{ tr('타임블록 {n}개', { n: t.blocks.length }) }}</span>
         <span class="figure">{{ onServer ? '' : tr('{n}회', { n: t.uses }) }}</span>
         <span style="display: flex; gap: 6px">
-          <button class="review" style="margin: 0" @click.stop="applyToday(t)">{{ tr('적용') }}</button>
+          <button class="review" style="margin: 0" :aria-busy="applying === t.id ? 'true' : undefined" :aria-disabled="applying ? 'true' : undefined" @click.stop="applyToday(t)">{{ applying === t.id ? tr('적용하는 중') : tr('적용') }}</button>
           <button class="review tpl-edit" style="margin: 0" @click.stop="openEdit(t)">{{ tr('수정') }}</button>
           <button class="review" style="margin: 0" @click.stop="remove(t)">{{ tr('삭제') }}</button>
         </span>
@@ -258,7 +266,7 @@ async function applyToday(t) {
         <i :class="['tpl-bar', active.color]"></i>
         <span><b class="figure">{{ b.time }}</b><small>{{ b.title }}</small></span>
       </div>
-      <button class="primary" @click="applyToday(active)">{{ tr('오늘에 적용하기') }}</button>
+      <button class="primary" :aria-busy="applying === active.id ? 'true' : undefined" :aria-disabled="applying ? 'true' : undefined" @click="applyToday(active)">{{ applying === active.id ? tr('적용하는 중') : tr('오늘에 적용하기') }}</button>
     </aside>
   </div>
 

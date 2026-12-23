@@ -1,5 +1,7 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { localDate } from '../utils/postValidation.mjs'
+import { accountToday } from '../features/quickInput/parseQuickInput.mjs'
+import { dayBoundary } from '../features/records/dayBoundary.mjs'
 import { formatDate } from '../features/i18n/locale.mjs'
 import { bodyLocale, tr } from './locale'
 
@@ -9,7 +11,21 @@ import { bodyLocale, tr } from './locale'
  */
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
-export const cursor = ref(new Date())
+const now = ref(Date.now())
+/** 오늘 화면과 같은 오늘(YYYY-MM-DD): 이 브라우저 시간대에서 계정의 하루 시작 시각 전이면 전날이다. 시간표와 지금 선도 이 시간대로 그린다. */
+export const today = computed(() => accountToday({ startHour: dayBoundary.state.startHour }, new Date(now.value)))
+/** 지금을 새로 읽고 오늘을 돌려준다. */
+export function refreshToday(ms = Date.now()) {
+  now.value = ms
+  return today.value
+}
+// 정오로 두면 자정이 없는 서머타임 날에도 하루가 밀리지 않는다
+const noon = (day) => new Date(day + 'T12:00:00')
+
+export const cursor = ref(noon(today.value))
+/** 사용자가 날짜를 골랐는지. 고르기 전에는 늦게 온 하루 시작 시각이나 날이 바뀌는 것을 따라간다. */
+export const moved = ref(false)
+watch(today, (day) => { if (!moved.value) cursor.value = noon(day) }, { flush: 'sync' })
 
 function clone(d) {
   return new Date(d.getTime())
@@ -21,9 +37,16 @@ export function shift(unit, delta) {
   else if (unit === 'month') d.setMonth(d.getMonth() + delta)
   else if (unit === 'year') d.setFullYear(d.getFullYear() + delta)
   cursor.value = d
+  moved.value = true
+}
+/** 고른 날짜(YYYY-MM-DD)를 연다. */
+export function openDate(day) {
+  cursor.value = noon(day)
+  moved.value = true
 }
 export function goToday() {
-  cursor.value = new Date()
+  moved.value = false
+  cursor.value = noon(refreshToday())
 }
 
 /** 그 주의 월요일 */

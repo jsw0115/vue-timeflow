@@ -118,6 +118,11 @@ test('프로필에는 시연용 계정 삭제가 없고, 실제 탈퇴를 신청
   assert.doesNotMatch(html, /계정 삭제/)
   assert.match(html, /<a href="\/settings\/security" class="tb-button"[^>]*>[\s\S]*?보안 · 계정에서 탈퇴 신청하기/)
 })
+test('프로필은 없는 이메일 변경 기능을 보안 · 계정에서 할 수 있다고 말하지 않는다(IMP-063 (6))', async () => {
+  const { html } = await mount('views/settings/SettingsProfileView.vue')
+  assert.doesNotMatch(html, /변경할 수 있어요/)
+  assert.match(html, /이메일은 아직 바꿀 수 없어요\./)
+})
 test('보안 · 계정: 회원 탈퇴는 로그아웃 아래, 시연 안내 위에 있다', () => {
   assert.match(read('views/settings/SettingsSecurityView.vue'), /<SignOutSection \/>\s*<WithdrawalSection [^>]*\/>\s*<p class="sample-label">/)
 })

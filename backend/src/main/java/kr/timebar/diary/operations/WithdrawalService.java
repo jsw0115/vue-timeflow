@@ -15,9 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 @Service
 @Transactional
@@ -59,11 +59,10 @@ public class WithdrawalService {
     }
 
     /** 잠그기 전에 최고 관리자가 아니었으면 자기 행뿐이다. 그 사이 최고 관리자가 됐으면 남는 사람이 없는 것으로 보아 409가 된다. */
-    private List<String> rowsToLock(String user) {
-        if (users.findById(user).filter(this::superAdmin).isEmpty()) return List.of(user);
-        var stored = roles.storedByUser();
-        return users.findAll().stream().filter(row -> row.getId().equals(user) || UserRoleStore.effective(row, stored.getOrDefault(row.getId(), Set.of())).contains(AccountRole.SUPER_ADMIN))
-                .map(UserEntity::getId).sorted().toList();
+    private Set<String> rowsToLock(String user) {
+        var ids = new TreeSet<>(Set.of(user));
+        if (users.findById(user).filter(this::superAdmin).isPresent()) ids.addAll(roles.superAdminIds(users.findAll()));
+        return ids;
     }
     private boolean superAdmin(UserEntity account) { return roles.effective(account).contains(AccountRole.SUPER_ADMIN); }
     /** 요청을 받은 뒤 잠금을 기다리는 사이 닫히거나 정지된 계정은 바꾸지 않는다. */

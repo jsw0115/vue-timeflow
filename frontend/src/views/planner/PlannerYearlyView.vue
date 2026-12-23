@@ -2,7 +2,7 @@
 // 연간 플래너: 올해 수치와 열두 달 실행 히트맵.
 // 로그인 상태는 연간 실행률과 날짜별 칸을 서버가 계정 기록으로 계산한다(PR-19 UF-136, Q-40). 나머지 수치와 로그아웃 상태는 시연용 예시다.
 import { computed, ref, watch } from 'vue'
-import { cursor } from '../../store/plannerDate'
+import { cursor, today } from '../../store/plannerDate'
 import { bodyLocale, tr, unit } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { session } from '../../features/auth/session.js'
@@ -20,12 +20,12 @@ watch(() => [session.userId, cursor.value.getFullYear()], async () => {
 }, { immediate: true })
 const real = computed(() => !!execution.value)
 const LEVELS = computed(() => (real.value ? REAL_LEVELS : DEMO_LEVELS))
-const now = new Date()
 // 보는 해가 올해면 이번 달을 '진행 중', 그 뒤 달은 '예정'으로 둔다. 지난해는 모두 지난 달이다
 const months = computed(() => {
-  const year = cursor.value.getFullYear()
+  const year = cursor.value.getFullYear(), thisMonth = today.value.slice(0, 7)
   return Array.from({ length: 12 }, (_, i) => {
-    const state = year < now.getFullYear() || (year === now.getFullYear() && i < now.getMonth()) ? 'past' : year === now.getFullYear() && i === now.getMonth() ? 'current' : 'future'
+    const month = year + '-' + String(i + 1).padStart(2, '0')
+    const state = month < thisMonth ? 'past' : month === thisMonth ? 'current' : 'future'
     // 로그인 상태는 그 달의 날짜마다 한 칸(실행률 단계), 아니면 예시 단계를 달·칸 번호로 정해 화면이 흔들리지 않게 한다
     const cells = real.value
       ? execution.value.days.filter((d) => Number(d.date.slice(5, 7)) === i + 1).map((d) => rateLevel(d.rate))

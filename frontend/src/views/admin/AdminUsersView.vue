@@ -8,7 +8,7 @@ import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { session } from '../../features/auth/session.js'
 import { adminAccess, adminClient } from '../../features/admin/admin.js'
-import { ACCOUNT_ROLES, adminErrorText, hasAdminRole, toUserRow } from '../../features/admin/adminClient.mjs'
+import { ACCOUNT_ROLES, CLOSED_STATE, adminErrorText, hasAdminRole, toUserRow } from '../../features/admin/adminClient.mjs'
 
 /**
  * 사용자 관리. 서버 계정 목록을 불러 정지·해제와 강제 로그아웃을 한다. 감사 로그는 서버가 남긴다(PR-10 5단계, UF-117).
@@ -40,6 +40,7 @@ const FILTER_GROUPS = [
       { value: '전체', label: '전체' },
       { value: '활성', label: '활성' },
       { value: '정지', label: '정지' },
+      { value: CLOSED_STATE, label: CLOSED_STATE },
       { value: '삭제됨', label: '삭제됨' },
     ],
   },
@@ -54,13 +55,14 @@ const visible = computed(() => {
 })
 const counts = computed(() => ({
   total: users.value.length,
-  active: users.value.filter((u) => u.status === 'ACTIVE').length,
-  blocked: users.value.filter((u) => u.status === 'SUSPENDED').length,
+  active: users.value.filter((u) => u.state === '활성').length,
+  blocked: users.value.filter((u) => u.state === '정지').length,
+  closed: users.value.filter((u) => u.state === CLOSED_STATE).length,
   deleted: users.value.filter((u) => u.status === 'DELETED').length,
 }))
 
 function stateClass(s) {
-  return s === 'ACTIVE' ? 'ok' : s === 'SUSPENDED' ? 'danger' : ''
+  return s === '활성' ? 'ok' : s === '정지' ? 'danger' : ''
 }
 const busy = ref('')
 const notice = ref('')
@@ -139,10 +141,11 @@ async function forceLogout(u) {
     <span class="badge" :class="counts.blocked ? 'warn' : 'ok'">{{ tr('정지 {n}명', { n: counts.blocked }) }}</span>
   </div>
 
-  <div class="metrics" style="--metric-cols: 4; margin-bottom: 16px">
+  <div class="metrics" style="--metric-cols: 5; margin-bottom: 16px">
     <article><span>{{ tr('전체 사용자') }}</span><b class="figure">{{ counts.total }}</b></article>
     <article><span>{{ tr('활성') }}</span><b class="figure">{{ counts.active }}</b></article>
     <article><span>{{ tr('정지') }}</span><b class="figure">{{ counts.blocked }}</b></article>
+    <article><span>{{ tr('탈퇴로 닫힘') }}</span><b class="figure">{{ counts.closed }}</b></article>
     <article><span>{{ tr('삭제됨') }}</span><b class="figure">{{ counts.deleted }}</b></article>
   </div>
 
@@ -169,9 +172,9 @@ async function forceLogout(u) {
       <label>{{ u.name }}</label>
       <span>{{ u.email }}</span>
       <span class="user-roles"><small v-for="label in u.roleLabels" :key="label" class="tag">{{ tr(label) }}</small><small v-if="!u.roleLabels.length" class="form-note" style="margin: 0">{{ tr('일반') }}</small></span>
-      <span class="badge" :class="stateClass(u.status)">{{ tr(u.state) }}</span>
+      <span class="badge" :class="stateClass(u.state)">{{ tr(u.state) }}</span>
       <span class="figure">{{ u.joined }}</span>
-      <span v-if="u.status === 'DELETED'" class="form-note" style="margin: 0">{{ tr('삭제된 계정') }}</span>
+      <span v-if="u.status === 'DELETED' || u.state === CLOSED_STATE" class="form-note" style="margin: 0">{{ u.status === 'DELETED' ? tr('삭제된 계정') : tr('본인이 탈퇴해 닫힌 계정') }}</span>
       <span v-else style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
         <button v-if="isSuper" class="review user-roles-edit" style="margin: 0" :disabled="!!busy" @click="openRoles(u)">{{ tr('역할 관리') }}</button>
         <template v-if="u.id !== session.userId && canManage(u)">
