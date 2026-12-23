@@ -4235,6 +4235,10 @@ export const EN = {
   "저장하지 못했어요. 체크리스트는 최대 100개까지 작성할 수 있습니다.": "Couldn't save. A checklist can have up to 100 items.",
   "저장하지 못했어요. 항목 제목은 1~200자로 작성해주세요.": "Couldn't save. Item titles must be 1–200 characters.",
   "저장하지 못했어요. 먼저 담당자 후보를 등록해주세요.": "Couldn't save. Add the assignee candidate first.",
+  // 사용자 유형 저장의 시간 초과(IMP-065 (7))
+  "30초 동안 응답이 없어 사용자 유형이 계정에 저장됐는지 알 수 없어요.": "No response for 30 seconds, so we can't tell whether your user type was saved to your account.",
+  "화면은 이전 구성으로 돌렸어요.": "The previous layout is shown again.",
+  "화면을 새로 고쳐 확인해 주세요.": "Refresh the page to check.",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

@@ -187,7 +187,7 @@ test('BUG-015 서버가 세션을 끝내면(갱신 실패) 안내를 켜고, 다
   const session = read('features/auth/session.js')
   assert.match(session, /export const sessionNotice = reactive\(\{ ended: false, lostBoard: false, lostDraft: false \}\)/)
   // 서버가 토큰을 거절한 것만 끝난 것이다. 409·시간 초과·연결 끊김·5xx는 예외다(request-timeout 시험이 동작을 확인한다)
-  assert.match(session, /if \(!\[400, 401, 403\]\.includes\(error\.status\)\) \{[\s\S]*?\n\s+\}\n\s+if \(session\.refreshToken === original\) \{ clearSession\(\); sessionNotice\.ended = true \}\n\s+return false/)
+  assert.match(session, /if \(!\[400, 401, 403\]\.includes\(error\.status\)\) \{[\s\S]*?\n\s+\}\n[\s\S]*?if \(!ending\) \{ clearSession\(\); sessionNotice\.ended = true \}\n\s+return false/)
   assert.match(session, /if \(userId\) sessionNotice\.ended = false/)
   assert.doesNotMatch(session.match(/export async function logout[\s\S]*?\n\}/)?.[0] ?? '', /sessionNotice/)
   const app = read('App.vue')

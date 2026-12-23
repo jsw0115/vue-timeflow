@@ -49,7 +49,12 @@ let generation = 0
 const account = createStartAccount({
   owner: () => generation,
   request(path, options) {
-    if (options?.method === 'POST') moving[path === START_PATH ? 'start' : 'layout']?.sending()
+    if (options?.method === 'POST') {
+      const part = path === START_PATH ? 'start' : 'layout', mine = seen[part]
+      moving[part]?.sending()
+      // 보내는 값(tried)도 남겨 둔 값에 적는다. 없으면 답 받기 전에 새로 고쳤을 때 이 값을 다른 곳의 변경으로 본다
+      if (mine.unsent && mine.item) mine.backup = keep({ ...mine.item, tried: [...mine.tried] }, generation)
+    }
     return apiRequest(path, options)
   },
 })
@@ -62,7 +67,7 @@ let loaded = false
 let moving = {}
 // 계정에 저장하지 못한 구역(start·layout)과 그 안내
 const unsaved = new Map()
-/** 구역마다 이 창이 아는 계정 상태. base는 마지막으로 본 version, tried는 보냈지만 결과를 모르는 값, left는 다시 보낼 값(inBrowser가 아니면 이 기기에도 남긴다), unsent는 아직 저장되거나 남겨 두지 않은 변경을 고친 때다. */
+/** 구역마다 이 창이 아는 계정 상태. base는 마지막으로 본 version, tried는 보냈지만 결과를 모르는 값, left는 다시 보낼 값(inBrowser가 아니면 이 기기에도 남긴다), unsent는 아직 저장되지 않은 변경을 고친 때고, item·backup은 그 변경을 이 기기에 남긴 값과 남기는 작업이다. */
 const unseen = () => ({ start: { base: 0, tried: [], left: null, unsent: 0 }, layout: { base: 0, tried: [], left: null, unsent: 0 } })
 let seen = unseen()
 // '지우고 로그아웃'을 고른 계정과 그때의 generation. 다시 로그인하기 전의 값은 보내던 요청이 뒤늦게 실패해도 이 기기에 남기지 않는다
@@ -99,7 +104,8 @@ const saveNow = (part, keeping = false) => inTurn(part, async () => {
   const move = moving, asked = generation, mine = seen[part], owner = session.userId, queuedAt = Date.now(), body = screen[part]()
   // 보내는 동안 다시 고친 값은 이 저장이 끝나도 아직 보내지 않은 것이고, 계정이 바뀌며 남겨 둔 것(keepUnsent)이면 지우지 않는다
   const sent = () => { if (mine.unsent <= queuedAt) mine.unsent = 0 }
-  const dropLeft = async () => { if (!(mine.left?.queuedAt > queuedAt)) await drop(mine.left) }
+  // 이 저장을 시작하기 전에 남긴 것만 지운다. 아직 남기는 중인 것은 기다려야 뒤늦게 남지 않는다
+  const dropLeft = async () => { await mine.backup; await drop({ owner, seq: part, queuedAt }) }
   let row
   try { row = await account.save(part, body, mine) } catch (error) {
     move[part]?.failed(error)
@@ -177,7 +183,11 @@ function debounce(part) {
   let timer
   return () => {
     if (!canSync()) return
-    seen[part].unsent = Date.now()
+    const mine = seen[part]
+    mine.unsent = Date.now()
+    // 0.8초 안에 새로 고치거나 창을 닫아도 남게 바로 이 기기에 남기고, 저장되면 지운다(IMP-065 (4))
+    mine.item = unsentItem(part, session.userId)
+    if (mine.item) mine.backup = keep(mine.item, generation)
     clearTimeout(timer)
     const asked = generation
     timer = setTimeout(() => { if (asked === generation && canSync()) void sync(part) }, 800)
@@ -185,12 +195,19 @@ function debounce(part) {
 }
 /** 로그아웃하기 전에 진행 중인 저장을 기다리고, 0.8초를 기다리던 값은 바로 보낸다. */
 onSignOut(() => Promise.all(Object.keys(seen).map((part) => Promise.resolve(turns[part]).then(() => (seen[part].unsent && canSync() ? sync(part) : undefined)))))
+/** 고친 계정의 것으로 이 기기에 남길 값. 저장됐거나 브라우저에 남아 올라갈 값이면 null이다. */
+function unsentItem(part, owner) {
+  const mine = seen[part]
+  if (!owner || !mine.unsent || inBrowser(part, moving, owner)) return null
+  return { owner, seq: part, body: screen[part](), queuedAt: mine.unsent, base: mine.base, tried: [...mine.tried] }
+}
 /** 계정이 바뀌기 직전에 부른다(화면은 아직 앞 계정의 값이다). 저장됐는지 모르는 변경을 고친 계정의 것으로 이 기기에 남긴다. */
 function keepUnsent(owner) {
   for (const [part, mine] of Object.entries(seen)) {
-    if (!owner || !mine.unsent || inBrowser(part, moving, owner)) continue
-    mine.left = { owner, seq: part, body: screen[part](), queuedAt: mine.unsent, base: mine.base, tried: [...mine.tried] }
-    void keep(mine.left, generation)
+    const item = unsentItem(part, owner)
+    if (!item) continue
+    mine.left = item
+    void keep(item, generation)
   }
 }
 const queueStart = debounce('start')
@@ -352,7 +369,11 @@ export async function applyPersona(id) {
       // 유형·내 메뉴만 먼저 저장됐으면 계정도 적용 전 값으로 돌려 둔다. 실패하면 syncError로 알린다
       if (startSaved) await sync('start', { keeping: false })
       if (asked !== generation) return false
-      Object.assign(personaStart, { status: 'failed', message: ['사용자 유형을 계정에 저장하지 못해 이전 구성으로 돌렸어요.', error?.status === 409 ? '다른 기기에서 설정이 바뀌었어요. 화면을 새로 고친 뒤 다시 해 주세요.' : '잠시 뒤 다시 해 주세요.'].join(' ') })
+      // 시간 초과는 서버에 저장됐을 수 있어 못 했다고 하지 않는다. notApplied면 저장되지 않은 것이 확실하다
+      const message = error?.timeout && !error.notApplied
+        ? '30초 동안 응답이 없어 사용자 유형이 계정에 저장됐는지 알 수 없어요. 화면은 이전 구성으로 돌렸어요. 화면을 새로 고쳐 확인해 주세요.'
+        : ['사용자 유형을 계정에 저장하지 못해 이전 구성으로 돌렸어요.', error?.status === 409 ? '다른 기기에서 설정이 바뀌었어요. 화면을 새로 고친 뒤 다시 해 주세요.' : '잠시 뒤 다시 해 주세요.'].join(' ')
+      Object.assign(personaStart, { status: 'failed', message })
       return false
     }
   }

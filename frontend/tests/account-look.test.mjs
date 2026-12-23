@@ -164,3 +164,32 @@ test('늦게 온 불러오기 응답이 방금 저장한 테마·언어를 되�
     assert.deepEqual(app.look(), [DARK, 'en'])
   } finally { globalThis.fetch = real }
 })
+test('테마 저장이 시간 초과하면 다시 읽어 계정에 반영된 값을 보이고, 늦은 읽기는 그 뒤에 저장한 값을 덮지 않는다(IMP-065 (9))', async () => {
+  give('a', 'pastel', 'ko')
+  const app = await openApp()
+  await app.login('a')
+  const real = globalThis.fetch
+  let lose = true, hold = false, open
+  const wait = new Promise((resolve) => { open = resolve })
+  globalThis.fetch = async (url, options) => {
+    const answer = await real(url, options)
+    if (options?.method === 'POST' && lose) {
+      hold = JSON.parse(options.body).value.theme.theme === 'light' // 이 저장 뒤의 다시 읽기를 늦춘다
+      throw Object.assign(new Error('응답 없음'), { status: 504, timeout: true })
+    }
+    if (hold && /appearance/.test(String(url))) { hold = false; await wait }
+    return answer
+  }
+  try {
+    await assert.rejects(app.saveTheme(DARK), /응답 없음/)
+    await settle()
+    assert.deepEqual(app.look()[0], DARK)
+    await assert.rejects(app.saveTheme(LIGHT), /응답 없음/)
+    await settle()
+    assert.equal(hold, false, '다시 읽기를 잡아 둔 상태다')
+    lose = false
+    assert.equal(await app.saveTheme(PASTEL), true)
+    open(); await settle()
+    assert.deepEqual(app.look()[0], PASTEL)
+  } finally { globalThis.fetch = real }
+})

@@ -82,24 +82,36 @@ watch(
 const account = createThemeAccount({ request: apiRequest, owner: () => session.userId })
 // 저장이 끝날 때마다 올린다. 그 전에 시작한 불러오기의 늦은 응답은 버린다
 let saves = 0
-watch(() => session.userId, async (id) => {
-  const asked = saves, copy = cleanTheme(readTabCopy(TAB_KEY))
-  Object.assign(themeState, copy ?? signedOutTheme())
-  if (!copy) writeTabCopy(TAB_KEY, null)
-  if (!id) return
+// 저장을 시작할 때마다 올린다. 시간 초과 뒤 다시 읽는 동안 새로 저장하기 시작하면 그 읽기를 버린다
+let tries = 0
+/** 계정 테마를 읽어 적용한다. 그사이 계정이 바뀌었거나 저장했으면 버린다. */
+async function load(id, stale = () => false) {
+  const asked = saves
   try {
     const saved = await account.load()
-    if (session.userId !== id || asked !== saves) return
+    if (session.userId !== id || asked !== saves || stale()) return
     writeTabCopy(TAB_KEY, saved)
     Object.assign(themeState, saved ?? signedOutTheme())
   } catch { /* 불러오지 못하면 지금 테마를 그대로 쓴다 */ }
+}
+watch(() => session.userId, (id) => {
+  const copy = cleanTheme(readTabCopy(TAB_KEY))
+  Object.assign(themeState, copy ?? signedOutTheme())
+  if (!copy) writeTabCopy(TAB_KEY, null)
+  if (id) void load(id)
 }, { immediate: true, flush: 'sync' })
 
 /** 로그인 상태면 계정 저장이 성공한 뒤에만 적용한다. 실패하면 던지고, 그 사이 계정이 바뀌었으면 적용하지 않고 false를 준다. */
 export async function saveTheme(next) {
   const id = session.userId
   if (id) {
-    try { await account.save(next) } catch (error) { if (session.userId !== id) return false; throw error }
+    const turn = ++tries
+    try { await account.save(next) } catch (error) {
+      if (session.userId !== id) return false
+      // 시간 초과는 서버에 반영됐을 수 있다. 다시 읽어 화면을 계정 값에 맞춘다(IMP-065 (9))
+      if (error.timeout) void load(id, () => turn !== tries)
+      throw error
+    }
     if (session.userId !== id) return false
     saves++
     writeTabCopy(TAB_KEY, next)
