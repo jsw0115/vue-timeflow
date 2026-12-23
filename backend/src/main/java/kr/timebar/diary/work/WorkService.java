@@ -43,6 +43,8 @@ public class WorkService {
         var data = FeatureInput.validate(type, body);
         parent(user, type, id, data);
         evidence(user, type, data);
+        // 팀 결과물에서 가져온 표시는 서버만 쓴다. 본문 전체를 바꿔도 옮겨 담아 공개 승인 확인을 벗어나지 못하게 한다
+        if (type == FeatureType.PORTFOLIO) for (String key : List.of("teamResultId", "teamGroupId")) if (old.get(key) != null) data.put(key, old.get(key));
         if (type == FeatureType.WIKI) {
             store.create(user, FeatureType.WIKI, id + "@" + version, FeatureStore.payload(old));
         }
@@ -114,6 +116,10 @@ public class WorkService {
     private List<String> careerHistoryIds(String user, String careerId) {
         return store.ids(user, FeatureType.CAREER_HISTORY).stream().filter(id -> id.startsWith(careerId + "@")).toList();
     }
+
+    /** 팀 결과물에서 가져온 포트폴리오 항목의 응답에 지금 공개 상태(teamStatus)를 더한다. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> withTeamStatus(Map<String, Object> item) { return TeamResultApprovals.withStatus(store, item); }
 
     public List<Map<String, Object>> current(String user, FeatureType type) {
         return store.all(user, type).stream().filter(row -> !row.get("id").toString().contains("@")).toList();

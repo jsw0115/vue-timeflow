@@ -1,6 +1,7 @@
 // 포트폴리오 공개 링크(Q-22): 만들기·목록·닫기 요청과 화면 문구. 링크 공개는 주소가 만들 때 한 번만 보이고, 전체 공개는 목록에 남는다.
 
 import { korean } from './careerPeriods.mjs'
+import { publishable } from './portfolioItems.mjs'
 
 export const LINK_PATH = '/api/work/portfolio-links'
 export const SCOPES = [
@@ -22,8 +23,8 @@ export function createPortfolioLinkClient(request) {
   }
 }
 
-/** 고른 ID 중 지금 있는 항목만. 지운 항목의 ID가 남으면 서버가 링크 만들기를 404로 거절한다. */
-export const liveItemIds = (ids, items) => ids.filter((id) => items.some((item) => item.id === id))
+/** 고른 ID 중 지금 있고 공개할 수 있는 항목만. 지운 항목은 서버가 404, 승인 전 팀 결과물 항목은 409로 링크 만들기를 거절한다. */
+export const liveItemIds = (ids, items) => ids.filter((id) => items.some((item) => item.id === id && publishable(item)))
 
 /** 앱 안의 공개 화면 경로. 실제 주소는 화면이 router.resolve로 만든다(해시·기본 경로 차이를 router가 처리). */
 export const publicPagePath = (token) => `/p/${token}`

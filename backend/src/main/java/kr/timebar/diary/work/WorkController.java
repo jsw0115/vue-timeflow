@@ -78,15 +78,17 @@ public class WorkController {
     public void careerHistoryPurge(@PathVariable String careerId) { work.purgeCareerHistory(CurrentUser.id(), careerId); }
     @GetMapping("/work/portfolio")
     public ApiResponse<?> portfolioList(@RequestParam(required=false) String from, @RequestParam(required=false) String to, @RequestParam(required=false) String q, @RequestParam(required=false) String category, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) {
-        return ApiResponse.ok(records.list(CurrentUser.id(), FeatureType.PORTFOLIO, from, to, q, category, page, size));
+        var found = records.list(CurrentUser.id(), FeatureType.PORTFOLIO, from, to, q, category, page, size);
+        // 쪽을 나눈 뒤 보이는 행만 팀 결과물 상태를 확인한다
+        return ApiResponse.ok(new FeaturePage(found.items().stream().map(work::withTeamStatus).toList(), found.page(), found.size(), found.total()));
     }
     @GetMapping("/work/portfolio/{id}")
-    public ApiResponse<?> portfolioGet(@PathVariable String id) { return ApiResponse.ok(records.get(CurrentUser.id(), FeatureType.PORTFOLIO, id)); }
+    public ApiResponse<?> portfolioGet(@PathVariable String id) { return ApiResponse.ok(work.withTeamStatus(records.get(CurrentUser.id(), FeatureType.PORTFOLIO, id))); }
     @PostMapping("/work/portfolio")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<?> portfolioCreate(@RequestBody Map<String,Object> body) { return ApiResponse.ok(work.create(CurrentUser.id(), FeatureType.PORTFOLIO, body)); }
+    public ApiResponse<?> portfolioCreate(@RequestBody Map<String,Object> body) { return ApiResponse.ok(work.withTeamStatus(work.create(CurrentUser.id(), FeatureType.PORTFOLIO, body))); }
     @PutMapping("/work/portfolio/{id}")
-    public ApiResponse<?> portfolioUpdate(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(work.update(CurrentUser.id(), FeatureType.PORTFOLIO, id, body)); }
+    public ApiResponse<?> portfolioUpdate(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(work.withTeamStatus(work.update(CurrentUser.id(), FeatureType.PORTFOLIO, id, body))); }
     @DeleteMapping("/work/portfolio/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void portfolioDelete(@PathVariable String id, @RequestParam long version) { work.delete(CurrentUser.id(), FeatureType.PORTFOLIO, id, version); }

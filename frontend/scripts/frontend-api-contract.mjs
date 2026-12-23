@@ -95,7 +95,7 @@ const arrays = { tags: array(string()), achievements: array(string()), skillTags
 const featureSource = java.find(source => source.includes('public enum FeatureType'))
 for (const match of featureSource.matchAll(/(\w+)\("([^"]*)",\s*"([^"]*)"\)/g)) {
   const [_, name, fields, required] = match
-  if (['ACTUAL_SESSION', 'BACKUP_JOB', 'DOC_VERSION', 'CAREER_HISTORY', 'DISMISSED_REMINDER'].includes(name)) continue // 서버 명령 전용 저장 종류는 일반 CRUD 입력을 노출하지 않는다.
+  if (['ACTUAL_SESSION', 'BACKUP_JOB', 'DOC_VERSION', 'CAREER_HISTORY', 'DISMISSED_REMINDER', 'TEAM_RESULT_APPROVAL'].includes(name)) continue // 서버 명령 전용 저장 종류는 일반 CRUD 입력을 노출하지 않는다.
   const properties = {}
   for (const field of fields.split(' ')) {
     properties[field] = booleans.has(field) ? boolean : numbers[field] ?? arrays[field] ?? (['date', 'startDate', 'endDate', 'from', 'to', 'deadline', 'appliedDate', 'interviewDate'].includes(field) ? date : ['startedAt', 'endedAt'].includes(field) ? { type: 'string', format: 'date-time' } : field === 'value' ? { oneOf: [{ type: 'object', additionalProperties: true }, { type: 'array', items: {} }] } : field === 'recurrence' ? ref('Recurrence') : field === 'goal' ? ref('Goal') : string(['body', 'handover', 'problem', 'process', 'outcome', 'contribution', 'duties', 'motivation', 'competency', 'problemSolving', 'collaboration', 'growth'].includes(field) ? 20000 : 200))
@@ -138,6 +138,10 @@ schemas.ROUTINE_RECORDCreate.description = '저장할 때 recurrence.exceptions�
 schemas.SETTINGCreate.description = 'JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. 자동화·AI 설정 저장은 실행을 의미하지 않는다.'
 
 // 응답은 예전 문의의 자유 글자 유형도 담을 수 있어 enum으로 좁히지 않는다.
+schemas.TEAM_RESULTCreate.description = '캘린더 그룹의 팀 결과물(PR-26 ③). 그룹의 ACTIVE 멤버가 만든다. links는 http·https 최대 10개, 그룹당 20개까지(넘으면 409). 승인한 뒤에는 방장만 고친다.'
+// 팀 결과물에서 가져온 포트폴리오 항목의 응답에만 있다. 서버만 쓰는 값이라 요청에 넣으면 400이다
+Object.assign(schemas.PORTFOLIOResponse.properties, { teamResultId: string(100), teamGroupId: string(100), teamStatus: choice('approved', 'pending', 'gone') })
+schemas.TeamResult = { ...schemas.TEAM_RESULTResponse, properties: { ...schemas.TEAM_RESULTResponse.properties, approved: boolean, copied: boolean } }
 schemas.TICKETResponse.properties.category = { anyOf: [string(), { type: 'null' }], description: '새 문의는 GENERAL·BUG·IMPROVEMENT. 예전 문의는 자유 글자나 null일 수 있어 화면이 GENERAL로 읽는다.' }
 for (const [name, schema] of Object.entries(schemas)) if (name.endsWith('Create') && schema.description) for (const suffix of ['Update', 'Upsert']) schemas[name.slice(0, -6) + suffix].description = schema.description
 for (const name of ['DIARY', 'REVIEW']) { schemas[name + 'DateUpsert'] = object(schemas[name + 'Upsert'].properties, schemas[name + 'Upsert'].required.filter(field => field !== 'date')) }
@@ -168,6 +172,9 @@ const custom = {
   'POST /api/public/portfolios/{token}/attachments/{id}': { ...object({ password: string(100) }), description: '공개 첨부 내려받기. 비밀번호 링크는 unlock과 같은 확인·같은 틀린 횟수 세기(틀리면 401, 10번이면 403 잠김)이고, 비밀번호 없는 링크는 본문 없이 받는다. 링크가 열려 있고 파일이 링크 소유자의 공개로 켠 파일이며 링크 항목에 붙은 것일 때만 주고, 하나라도 어긋나면 같은 404다.' },
   'POST /api/share/friends/invite': object({ userId: string(36) }, ['userId']),
   'POST /api/share/groups/{id}/members': object({ userId: string(36), role: choice('viewer', 'editor') }, ['userId']),
+  'POST /api/share/groups/{id}/team-results': ref('TEAM_RESULTCreate'),
+  'PUT /api/share/groups/{id}/team-results/{resultId}': ref('TEAM_RESULTUpdate'),
+  'PUT /api/share/groups/{id}/team-results/{resultId}/approval': { ...object({ version: integer(1) }, ['version']), description: '방장이 본 version을 승인한다. 그 사이 바뀌었으면 409, 이미 승인된 것은 알림 없이 200이다.' },
   'PUT /api/share/groups/{id}/share-level': { ...object({ level: choice('none', 'busy', 'title', 'detail') }, ['level']), description: '이 그룹에 내 일정을 보이는 범위. none 공유 안 함(철회), busy 바쁜 시간만, title 제목 포함, detail 상세 포함(내용·분류·색). 활성 멤버만 바꾼다. 처음 값은 none이다.' },
   'POST /api/communities/{id}/members': object({ userId: string(36), role: choice('viewer', 'editor') }, ['userId']),
   'POST /api/communities/{id}/join': object({ message: string(2000) }),
@@ -236,6 +243,9 @@ schemas.POSTResponse.properties = { ...schemas.POSTResponse.properties, authorId
 schemas.Profile = object({ id: string(), nickname: string(80), email: { type: 'string', format: 'email' }, timeZone: string(64), extra: flexible({ intro: string(), dayStartHour: integer(0, 6) }) }, ['id', 'nickname', 'email', 'timeZone', 'extra'])
 schemas.SharedOccurrence = { ...object({ ownerId: string(36), ownerName: string(80), level: choice('busy', 'title', 'detail'), startDate: date, endDate: date, startTime: string(5), endTime: string(5), title: string(200), body: string(20000), category: string(200), color: string(200) }, ['ownerId', 'ownerName', 'level', 'startDate', 'endDate', 'startTime', 'endTime']), description: '그룹 멤버가 고른 범위만큼만 담는다. busy는 시간만, title은 제목까지, detail은 내용·분류·색까지. 일정 ID는 어느 범위에도 없다.' }
 const responseOverrides = {
+  'GET /api/share/groups/{id}/team-results': array(ref('TeamResult')), 'POST /api/share/groups/{id}/team-results': ref('TeamResult'),
+  'PUT /api/share/groups/{id}/team-results/{resultId}': ref('TeamResult'), 'PUT /api/share/groups/{id}/team-results/{resultId}/approval': ref('TeamResult'),
+  'POST /api/share/groups/{id}/team-results/{resultId}/copy': ref('PORTFOLIOResponse'),
   'POST /api/notifications/{id}/actions/{action}': { ...object({ result: choice('completed', 'already', 'snoozed', 'skipped'), notification: ref('NOTIFICATIONResponse') }, ['result', 'notification']), description: '알림에서 바로 처리한다(UF-126·UF-127, PR-09). action은 complete(완료)·snooze(10분 뒤 다시 보이기)·skip(오늘 건너뛰기, 루틴 알림만)이며 그 밖은 400이다. 알림의 action.kind가 task면 할 일, routine이면 루틴(action.id·action.date)이 대상이다. result는 completed(완료함)·already(이미 끝나 있어 알림만 닫음, skip은 이미 쉬는 날)·snoozed·skipped이고, 처리한 알림은 handled(completed·skipped)·read=true가 된다. 루틴 skip은 오늘을 쉬는 날(recurrence.exceptions의 skip)로 한 번만 추가하며 지난 날짜 쉬는 날(retro) 한도를 쓰지 않고 완료 기록은 바꾸지 않는다. 이미 처리했거나 기간이 지났거나 알림 날짜가 사용자의 오늘이 아니거나 오늘 회차가 아니거나(중지·쉬는 날 포함) 이미 완료한 날을 건너뛰려 하면 409, 지운 할 일·루틴은 404이며 자료를 바꾸지 않는다. 할 일 알림에 skip은 409다.' },
   'GET /api/stat/execution': { ...object({ from: date, to: date, days: array(object({ date, plannedMinutes: integer(0), executedMinutes: integer(0), actualMinutes: integer(0), rate: { type: ['integer', 'null'], minimum: 0, maximum: 100 } }, ['date', 'plannedMinutes', 'executedMinutes', 'actualMinutes', 'rate'])), totals: object({ plannedMinutes: integer(0), executedMinutes: integer(0), actualMinutes: integer(0), rate: { type: ['integer', 'null'], minimum: 0, maximum: 100 } }, ['plannedMinutes', 'executedMinutes', 'actualMinutes', 'rate']) }, ['from', 'to', 'days', 'totals']), description: '계획 실행률(PR-19 UF-136, Q-40). plannedMinutes는 그날 일정·계획 블록(취소 제외)을 합친 시간, executedMinutes는 그중 실제 기록(일시정지 제외)이 겹친 시간, actualMinutes는 계획 밖을 포함한 실제 기록 총량, rate는 executed÷planned 반올림 %. 계획이 없는 날은 rate가 null이다. 날짜는 사용자 시간대·하루 시작 시각 기준, 기간은 366일까지.' },
   'POST /api/planner/reschedule/preview': object({ date, from: clock, delayMinutes: integer(5, 480), fixed: array(object({ title: string(200), startTime: string(5), endTime: string(5) }, ['title', 'startTime', 'endTime'])), moves: array(ref('RescheduleMove')), unplaced: array(object({ kind: choice('block', 'task'), id: string(100), title: string(200), reason: { const: 'day-end' } }, ['kind', 'id', 'title', 'reason'])) }, ['date', 'from', 'delayMinutes', 'fixed', 'moves', 'unplaced']),
@@ -310,6 +320,10 @@ const successNotes = {
 // 요청 schema와 별도로 operation에 붙이는 설명 칸(OpenAPI operation.description과 specification.md 본문)
 const singleDocNote = 'version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.'
 const operationNotes = {
+  'POST /api/share/groups/{id}/team-results/{resultId}/copy': '팀 결과물을 내 포트폴리오로 복사한다. 역할·개인 기여는 옮기지 않고, 원본을 고쳐도 복사본은 그대로다. 이미 가져갔으면 409다.',
+  'DELETE /api/share/groups/{id}/team-results/{resultId}': '방장만. 승인 기록은 남아 가져간 항목의 공개가 유지된다.',
+  'DELETE /api/share/groups/{id}/team-results/{resultId}/approval': '방장만. 가져간 항목이 공개 링크에서 바로 빠진다. 승인이 없어도 204다.',
+  'POST /api/work/portfolio-links': '방장이 승인하지 않은 팀 결과물에서 가져온 항목이 있으면 그 제목을 담아 409다(PR-26 ③).',
   'GET /api/chat/events': '열린 채팅 창이 사용자당 5개를 넘으면 429다. Accept가 text/event-stream이어도 오류 본문은 JSON이다. 화면은 429에 토큰을 갱신하지 않고 간격을 두고 다시 연결한다. 토큰이 없거나 만료되면 401이다.',
   'PUT /api/work/resume': singleDocNote,
   'PUT /api/work/cover-letter': singleDocNote,

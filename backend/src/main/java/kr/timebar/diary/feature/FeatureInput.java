@@ -20,6 +20,8 @@ public final class FeatureInput {
     public static final int PORTFOLIO_ACTIVITY_LIMIT = 20;
     /** 포트폴리오 묶음 하나의 항목 수와 계정당 묶음 수(PR-26). 원문에 없는 제안값이다. */
     public static final int PORTFOLIO_BUNDLE_ITEM_LIMIT = 50, PORTFOLIO_BUNDLE_LIMIT = 20;
+    /** 그룹 하나의 팀 결과물 수(PR-26 ③, 묶음 한도와 같은 값). */
+    public static final int TEAM_RESULT_LIMIT = 20;
     private static final Set<String> DATES = Set.of("date", "startDate", "endDate", "from", "to", "deadline", "appliedDate", "interviewDate");
     /** 1:1 문의 유형: 일반 문의(기본)·버그 제보·개선 요청(DEC-29). 예전 문의의 자유 글자는 저장을 바꾸지 않고 화면이 일반 문의로 읽는다. */
     public static final List<String> TICKET_CATEGORIES = List.of("GENERAL", "BUG", "IMPROVEMENT");
@@ -117,6 +119,7 @@ public final class FeatureInput {
             case CHALLENGE -> validateChallenge(body);
             case CAREER_ACTIVITY -> validateActivity(body);
             case PORTFOLIO -> validatePortfolio(body);
+            case TEAM_RESULT -> validateLinks(body);
             case CAREER -> validateCareer(body);
             case JOB_APPLICATION -> {
                 choice(body, "status", APPLICATION_STATUSES.toArray(String[]::new));

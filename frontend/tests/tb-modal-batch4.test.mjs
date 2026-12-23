@@ -66,8 +66,8 @@ function extract(file, name, state) {
   return new Function(...names, `${fn(file, name)}\nreturn ${name}`)(...names.map((n) => state[n]))
 }
 
-test('호출 수: TbModal 51곳, 남은 Modal 11곳', () => {
-  assert.equal(uses('TbModal').length, 51)
+test('호출 수: TbModal 52곳, 남은 Modal 11곳', () => {
+  assert.equal(uses('TbModal').length, 52)
   assert.equal(uses('Modal').length, 11)
 })
 

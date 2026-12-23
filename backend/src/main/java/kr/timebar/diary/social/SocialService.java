@@ -102,7 +102,8 @@ public class SocialService {
             jdbc.update("DELETE FROM feature_member WHERE space_type='CHALLENGE' AND space_id=?", challenge.get("id"));
             jdbc.update("DELETE FROM challenge_checkin WHERE challenge_id=?", challenge.get("id"));
         }
-        for (FeatureType child : List.of(FeatureType.POST, FeatureType.COMMENT, FeatureType.CHALLENGE)) store.deleteAll(id, child);
+        // 팀 결과물의 공개 승인 기록(TEAM_RESULT_APPROVAL)은 남긴다. 가져간 항목의 공개가 유지돼야 한다
+        for (FeatureType child : List.of(FeatureType.POST, FeatureType.COMMENT, FeatureType.CHALLENGE, FeatureType.TEAM_RESULT)) store.deleteAll(id, child);
         changed(type, id);
     }
     public List<Map<String,Object>> members(String user, FeatureType type, String id, boolean pending) {
@@ -256,5 +257,5 @@ public class SocialService {
         if (type == FeatureType.GROUP) result.put("shareLevel", membership.map(m -> m.get("share_level")).orElse("none"));
         return result;
     }
-    private void notify(String user, String kind, String title, String link) { store.create(user, FeatureType.NOTIFICATION, Map.of("title", title, "kind", kind, "link", link, "read", false)); }
+    void notify(String user, String kind, String title, String link) { store.create(user, FeatureType.NOTIFICATION, Map.of("title", title, "kind", kind, "link", link, "read", false)); }
 }
