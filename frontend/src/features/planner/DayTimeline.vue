@@ -1,10 +1,10 @@
 <script setup>
 // 하루 타임라인: 계획(점선)과 실제(채움)를 같은 눈금에 두 줄로 그리고, 보조기술에는 시작 시각 순 목록으로 준다(COMPONENT_SPECIFICATION 10-1, DESIGN.md 4장 Plan and Actual).
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { dayBoundary, dayRange } from '../records/dayBoundary.mjs'
+import { dayBoundary } from '../records/dayBoundary.mjs'
+import { wallClock } from '../quickInput/parseQuickInput.mjs'
 import { recordingSeconds } from '../recording/recordingClient.mjs'
 import { formatMinutes } from '../stats/statsClient.mjs'
-import { blockSpan, eventSpan } from './dayData.js'
 import { tr } from '../../store/locale'
 
 const props = defineProps({
@@ -21,12 +21,18 @@ const props = defineProps({
 })
 
 const startHour = computed(() => dayBoundary.state.startHour)
+// 자리는 계정 시간대의 벽시계로 잡는다(값은 UTC 필드로 읽는다). 서머타임이 없는 눈금이라 시각 글자와 어긋나지 않는다
+const wall = (date, time) => Date.parse(date + 'T' + time + ':00Z')
 // 24시간 보기(UF-94)는 그 하루 전체를, 기본 보기는 08~23시를 그린다
-const range = computed(() => (props.fullDay ? dayRange(props.date, startHour.value) : { start: +new Date(props.date + 'T08:00:00'), end: +new Date(props.date + 'T23:00:00') }))
+const range = computed(() => {
+  const midnight = wall(props.date, '00:00')
+  const [from, to] = props.fullDay ? [startHour.value, startHour.value + 24] : [8, 23]
+  return { start: midnight + from * 3600000, end: midnight + to * 3600000 }
+})
 const hourLabels = computed(() => (props.fullDay
   ? Array.from({ length: 24 }, (_, i) => String((startHour.value + i) % 24).padStart(2, '0'))
   : Array.from({ length: 15 }, (_, i) => String(8 + i).padStart(2, '0'))))
-const hhmm = (ms) => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') }
+const hhmm = (ms) => new Date(ms).toISOString().slice(11, 16)
 const showPlan = computed(() => props.filter !== 'actual')
 const showActual = computed(() => props.filter !== 'plan')
 
@@ -44,16 +50,17 @@ const view = computed(() => {
   }
   if (showPlan.value) {
     // 로그아웃 시연 기본 일정(origin 'demo')은 "예시"로 표시한다(P7)
-    for (const e of props.events) { const t = eventSpan(e), demo = e.origin === 'demo'; add('e:' + e.occurrenceKey, 'plan', t.start, t.end, e.title, tr(demo ? '계획(예시): {from}–{to} {title}' : '계획: {from}–{to} {title}', { from: hhmm(t.start), to: hhmm(t.end), title: e.title }), '', demo) }
+    for (const e of props.events) { const from = wall(e.startDate, e.startTime), to = wall(e.endDate, e.endTime), demo = e.origin === 'demo'; add('e:' + e.occurrenceKey, 'plan', from, to, e.title, tr(demo ? '계획(예시): {from}–{to} {title}' : '계획: {from}–{to} {title}', { from: e.startTime, to: e.endTime, title: e.title }), '', demo) }
     for (const b of props.blocks) {
-      const { start: from, end: to } = blockSpan(b)
-      add('b:' + b.id, 'block', from, to, b.title, tr('계획 블록: {from}–{to} {title}', { from: b.startTime, to: b.endTime, title: b.title }))
+      add('b:' + b.id, 'block', wall(b.date, b.startTime), wall(b.date, b.endTime), b.title, tr('계획 블록: {from}–{to} {title}', { from: b.startTime, to: b.endTime, title: b.title }))
     }
   }
   if (showActual.value) {
     for (const r of props.records) {
-      const from = Date.parse(r.startedAt), to = Date.parse(r.endedAt), length = formatMinutes(Math.floor(recordingSeconds(r) / 60), tr)
-      add('r:' + r.id, 'actual', from, to, r.title, tr('실제: {from}–{to} {title}, {length}', { from: hhmm(from), to: hhmm(to), title: r.title, length }), length)
+      const zone = dayBoundary.state.timeZone
+      const from = wallClock(Date.parse(r.startedAt), zone), to = wallClock(Date.parse(r.endedAt), zone), length = formatMinutes(Math.floor(recordingSeconds(r) / 60), tr)
+      // 시계를 되돌리는 시간의 기록은 벽시계 끝이 시작보다 이를 수 있어 자리는 시작에서 멈춘다
+      add('r:' + r.id, 'actual', from, Math.max(from, to), r.title, tr('실제: {from}–{to} {title}, {length}', { from: hhmm(from), to: hhmm(to), title: r.title, length }), length)
     }
   }
   return { items: rows.sort((a, b) => a.from - b.from), outside }

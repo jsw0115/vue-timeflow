@@ -192,7 +192,7 @@ async function save() {
 /* 검색 칸·알림 시점 버튼은 창 본문의 기본 입력 모양을 따르지 않는다 */
 .composer-attendees input[type=search] { width: 100%; }
 /* 맨 select·input은 창 본문에서 둘러싼 글자를 물려받는다. 본문 글자 크기를 지킨다 */
-.composer-kind-select select, .composer-attendees input[type=search] { font-size: var(--type-body-size); font-weight: var(--type-body-weight); }
+.composer-kind-select select, .composer-attendees input[type=search] { font-size: var(--t-body-size); font-weight: var(--type-body-weight); }
 .composer-fieldset .day-picker { flex-wrap: wrap; gap: var(--sp-8); }
 .composer-fieldset .day-picker button { flex: 1; }
 </style>

@@ -19,15 +19,37 @@ const weekday = (iso) => new Date(toDay(iso)).getUTCDay()
 const validDate = (y, m, d) => { const iso = `${y}-${pad(m)}-${pad(d)}`; return m >= 1 && m <= 12 && d >= 1 && fromDay(toDay(iso)) === iso ? iso : null }
 const time = (h, m = 0) => `${pad(h)}:${pad(m)}`
 
+const formatters = new Map()
+/**
+ * 순간(ms)을 그 시간대 벽시계 시각으로 옮긴 값이다. UTC 필드(getUTCHours 등)로 읽는다.
+ * 화면의 자리와 시각 글자에만 쓰고, 길이를 더하거나 하루에 드는지 볼 때는 순간을 쓴다. 시간대가 없거나 모르는 이름이면 브라우저 시간대다.
+ */
+export function wallClock(ms, timeZone = '') {
+  const at = new Date(ms)
+  if (timeZone) {
+    try {
+      let format = formatters.get(timeZone)
+      if (!format) formatters.set(timeZone, (format = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })))
+      const p = Object.fromEntries(format.formatToParts(at).map((x) => [x.type, +x.value]))
+      return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second, at.getUTCMilliseconds())
+    } catch { /* 모르는 시간대 이름은 아래의 브라우저 시간대로 읽는다 */ }
+  }
+  return Date.UTC(at.getFullYear(), at.getMonth(), at.getDate(), at.getHours(), at.getMinutes(), at.getSeconds(), at.getMilliseconds())
+}
+
+/** 그 시간대의 벽시계 날짜·시각(HH:MM)이 가리키는 순간(ms). 서버 atZone과 같이 없는 시각은 그만큼 뒤로 밀고, 두 번 오는 시각은 앞쪽이다. */
+export function instantAt(date, hhmm, timeZone = '') {
+  const local = `${date}T${hhmm}:00`
+  if (!timeZone) return +new Date(local)
+  const wall = Date.parse(local + 'Z')
+  const offset = (at) => wallClock(at, timeZone) - at
+  const before = wall - offset(wall - DAY), after = wall - offset(wall + DAY)
+  return wallClock(before, timeZone) !== wall && wallClock(after, timeZone) === wall ? after : before
+}
+
 /** 계정 시간대·하루 시작 시각(0~6시) 기준 오늘(YYYY-MM-DD). 새벽 2시에 하루 시작이 4시면 어제 날짜다. 서버 Day.dateOf와 같이 그 시간대 벽시계의 시가 시작 시각보다 이르면 전날로 정해 서머타임 전환일에도 어긋나지 않는다. */
 export function accountToday({ timeZone = '', startHour = 0 } = {}, now = new Date()) {
-  const start = Number(startHour) || 0
-  let y, m, d, h
-  try {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: timeZone || undefined, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit' }).formatToParts(now).map((x) => [x.type, +x.value]))
-    ;[y, m, d, h] = [p.year, p.month, p.day, p.hour]
-  } catch { [y, m, d, h] = [now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours()] }
-  return fromDay(Date.UTC(y, m - 1, d) - (h < start ? DAY : 0))
+  return fromDay(wallClock(+now, timeZone) - (Number(startHour) || 0) * 3600000)
 }
 
 // 앞 글자까지 잡는 규칙은 before 그룹으로 표시한다. lookbehind는 Safari 16.4 미만에서 문법 오류라 쓰지 않는다

@@ -1,6 +1,7 @@
 <script setup>
+import { donutBackground, legendMark } from '../../design-system/donut.mjs'
 import { tr } from '../../store/locale'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
@@ -12,24 +13,15 @@ const bars = [
   { label: '휴식', plan: 20, actual: 22 },
 ]
 
+// 조각 색과 '휴식' 줄무늬는 세 도넛이 함께 쓰는 값이다. 범례에 이름·시간을 함께 적는다(색만으로 구분하지 않는다)
 const categories = [
-  // 데이터 색 하나 + 중립 단계. 범례에 이름·시간을 함께 적는다(색만으로 구분하지 않는다)
-  { label: '업무', minutes: 252, color: 'var(--color-data)' },
-  { label: '공부', minutes: 132, color: 'var(--color-foreground)' },
-  { label: '건강', minutes: 108, color: 'var(--color-control-border)' },
-  { label: '휴식', minutes: 108, color: 'var(--color-hairline)' },
+  { label: '업무', minutes: 252 },
+  { label: '공부', minutes: 132 },
+  { label: '건강', minutes: 108 },
+  { label: '휴식', minutes: 108 },
 ]
 const totalMinutes = categories.reduce((sum, c) => sum + c.minutes, 0)
-const donutStops = computed(() => {
-  let acc = 0
-  return categories
-    .map((c) => {
-      const from = acc
-      acc += (c.minutes / totalMinutes) * 100
-      return `${c.color} ${from}% ${acc}%`
-    })
-    .join(', ')
-})
+const donut = donutBackground(categories.map((c) => ({ label: c.label, value: c.minutes })))
 const activeCategory = ref(null)
 function pickCategory(label) {
   activeCategory.value = activeCategory.value === label ? null : label
@@ -72,10 +64,10 @@ function toggleDistraction(tag) {
     </section>
     <section class="card cat bento-1x2" aria-labelledby="daily-cat-title">
       <h3 id="daily-cat-title" style="text-align: left">{{ tr('카테고리 비중') }}</h3>
-      <strong :style="{ background: `conic-gradient(${donutStops})` }" role="img" :aria-label="tr('합계 {time}', { time: formatDuration(totalMinutes) })">{{ formatDuration(totalMinutes) }}</strong>
+      <strong :style="{ background: donut }" role="img" :aria-label="tr('합계 {time}', { time: formatDuration(totalMinutes) })">{{ formatDuration(totalMinutes) }}</strong>
       <div class="legend-list">
         <button v-for="c in categories" :key="c.label" type="button" class="legend-row" :class="{ active: activeCategory === c.label }" :aria-pressed="activeCategory === c.label" @click="pickCategory(c.label)">
-          <i :style="{ background: c.color }" aria-hidden="true"></i><span>{{ tr(c.label) }}</span><b>{{ formatDuration(c.minutes) }}</b>
+          <i :style="{ background: legendMark(c.label) }" aria-hidden="true"></i><span>{{ tr(c.label) }}</span><b>{{ formatDuration(c.minutes) }}</b>
         </button>
       </div>
       <div v-if="activeCategory" class="callout" style="margin-top: 10px; text-align: left">

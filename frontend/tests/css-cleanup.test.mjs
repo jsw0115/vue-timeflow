@@ -127,7 +127,7 @@ test('IMP-039 (1)(2): 할 일 표식은 둥글림 없는 사각형이고 통계 
   // 8px 표식에는 radius 표의 가장 작은 값(--r-4)도 원이 되어 일정(원)과 구분되지 않는다
   assert.match(calendar, /\.kind-mark \{[^}]*width: 8px; height: 8px; border-radius: var\(--radius-full\)/)
   assert.match(calendar, /\.kind-mark\.kind-task \{ border-radius: 0; \}/)
-  const stats = read('views/stats/StatsBoardView.vue')
-  assert.doesNotMatch(stats, /#8a6a3c/i)
-  assert.match(stats, /color: 'var\(--color-content-ochre\)'/)
+  assert.doesNotMatch(read('views/stats/StatsBoardView.vue'), /#8a6a3c/i)
+  // 도넛 조각 색은 세 화면이 함께 쓰는 곳에 있다(IMP-059 (11))
+  assert.match(read('design-system/donut.mjs'), /건강: 'var\(--color-content-ochre\)'/)
 })

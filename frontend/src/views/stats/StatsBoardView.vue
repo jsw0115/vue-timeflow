@@ -1,4 +1,5 @@
 <script setup>
+import { donutBackground, legendMark } from '../../design-system/donut.mjs'
 import { bodyLocale, tr, unit as unitText } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { computed, ref, watch } from 'vue'
@@ -50,25 +51,15 @@ function openSource(key) {
 }
 
 const CATEGORIES = [
-  { label: '업무', minutes: 252, color: 'var(--color-content-slate)' },
-  { label: '공부', minutes: 132, color: 'var(--color-foreground)' },
-  { label: '건강', minutes: 108, color: 'var(--color-content-ochre)' },
-  { label: '휴식', minutes: 108, color: 'var(--color-muted)' },
+  { label: '업무', minutes: 252 },
+  { label: '공부', minutes: 132 },
+  { label: '건강', minutes: 108 },
+  { label: '휴식', minutes: 108 },
 ]
-// 조각 끝을 카드 바탕색으로 비워 이웃 조각과 떼어 놓는다(원의 %. 118px 도넛에서 약 2~4px)
-const DONUT_GAP = 1
 const CATEGORY_TOTAL = CATEGORIES.reduce((s, c) => s + c.minutes, 0)
 const share = (c) => (c.minutes / CATEGORY_TOTAL) * 100
 const totalMinutes = computed(() => Math.round(CATEGORY_TOTAL * scale.value))
-const donutStops = computed(() => {
-  let acc = 0
-  return CATEGORIES.map((c) => {
-    const from = acc
-    acc += share(c)
-    const end = (acc - DONUT_GAP).toFixed(1) + '%'
-    return c.color + ' ' + from.toFixed(1) + '% ' + end + ', var(--color-card) ' + end + ' ' + acc.toFixed(1) + '%'
-  }).join(', ')
-})
+const donut = donutBackground(CATEGORIES.map((c) => ({ label: c.label, value: c.minutes })))
 
 const WEEKDAYS = [
   { d: '월', v: 82 }, { d: '화', v: 64 }, { d: '수', v: 91 }, { d: '목', v: 55 },
@@ -141,12 +132,12 @@ const focusPath = FOCUS_TREND.map((v, i) => (i * 100) / (FOCUS_TREND.length - 1)
       <section v-else-if="p.id === 'categoryDonut'" class="card stats-portlet">
         <h3>{{ tr(STATS_CATALOG.categoryDonut.title) }}</h3>
         <div class="donut-wrap">
-          <div class="donut" :style="{ background: 'conic-gradient(' + donutStops + ')' }">
+          <div class="donut" :style="{ background: donut }">
             <span class="figure">{{ Math.round(totalMinutes / 60) }}h</span>
           </div>
           <ul class="donut-legend">
             <li v-for="c in CATEGORIES" :key="c.label">
-              <i :style="{ background: c.color }"></i>{{ tr(c.label) }}
+              <i :style="{ background: legendMark(c.label) }"></i>{{ tr(c.label) }}
               <b class="figure">{{ Math.round(share(c)) }}%</b>
             </li>
           </ul>

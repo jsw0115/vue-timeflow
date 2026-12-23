@@ -12,6 +12,7 @@ import { useRecording } from '../../features/recording/useRecording.js'
 import { recordingSeconds } from '../../features/recording/recordingClient.mjs'
 import LinkedRecords from '../../components/LinkedRecords.vue'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
+import { wallClock } from '../../features/quickInput/parseQuickInput.mjs'
 import { session } from '../../features/auth/session.js'
 import { nowMinutes, useDayData, useNow } from '../../features/planner/dayData.js'
 import DayTimeline from '../../features/planner/DayTimeline.vue'
@@ -32,7 +33,7 @@ const VIEWS = [{ id: '모두', label: '모두' }, { id: 'Plan', label: '계획' 
 // 기록 제목 기본값. 사용자가 바꿔 저장하는 값이라 화면을 연 때의 본문 언어로 한 번 정한다
 const recordTitle = ref(tr('실제 기록'))
 // 기록 시작·종료 시각. 예전에는 언어와 상관없이 ko-KR 형식이었다
-const when = (iso) => formatDate(iso, bodyLocale.value, { dateStyle: 'medium', timeStyle: 'medium' })
+const when = (iso) => formatDate(new Date(wallClock(Date.parse(iso), dayBoundary.state.timeZone)), bodyLocale.value, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' })
 const { active: recording, records, pending, error: recordError, busy: recordBusy, loaded: recordLoaded, saved, refresh: refreshRecords, toggle: toggleRecord } = useRecording()
 // 기록을 시작하면 이 화면의 기록 버튼은 숨고 셸 기록 표시(막대·칩)가 신호색 면 하나가 된다(DESIGN.md 2장 Signal color rules). 누른 버튼이 사라지므로 포커스를 그 정지 버튼으로 옮긴다
 // 시작은 셸 공용 알림 영역에 한 번 알린다(COMPONENT_SPECIFICATION 10-6). 예전 화면 안 "기록 중" 상태 글자가 하던 일이다
@@ -119,7 +120,7 @@ const review = computed(() => reviewStore.find(reviewDate.value))
         <TbButton v-if="session.userId" variant="ghost" size="dense" @click="rescheduling = true">{{ tr('계획이 밀렸나요?') }}</TbButton>
       </div>
       <p v-if="startHour" class="form-note">{{ tr('하루를 {time}에 시작해요. 그 전 기록은 전날에 들어가요.', { time: String(startHour).padStart(2, '0') + ':00' }) }}</p>
-      <p v-if="dayBoundary.state.timeZone && dayBoundary.state.timeZone !== browserZone" class="form-note">{{ tr('계정 시간대({account})와 이 브라우저 시간대({browser})가 달라요. 플래너는 이 브라우저 시간대로 그리고, 통계는 계정 시간대로 나눠요.', { account: dayBoundary.state.timeZone, browser: browserZone }) }}</p>
+      <p v-if="dayBoundary.state.timeZone && dayBoundary.state.timeZone !== browserZone" class="form-note">{{ tr('시각과 날짜는 계정 시간대({account}) 기준이에요. 이 브라우저 시간대는 {browser}예요.', { account: dayBoundary.state.timeZone, browser: browserZone }) }}</p>
       <AccountDayNotice message="하루 시작 시각을 불러오지 못해 타임바를 0시 기준으로 그려요." />
       <TbStateView v-if="planFailed || retrying" ref="planError" state="error" :title="tr('계획을 불러오지 못했어요')" :body="retrying ? tr('불러오는 중') : tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: retry }" />
       <!-- 모두 보기에서는 같은 시간축 위에 계획(왼쪽)과 실제 기록(오른쪽) 두 줄을 나란히 그려 겹치지 않게 비교한다. 오늘 화면과 같은 타임라인이다 -->
@@ -150,7 +151,8 @@ const review = computed(() => reviewStore.find(reviewDate.value))
         <button type="button" class="icon-button" :aria-label="tr('할 일 추가')" :title="tr('할 일 추가')" @click="router.push({ path: '/tasks', query: { new: String(Date.now()) } })">+</button>
       </div>
       <label class="task" v-for="task in tasks" :key="task.id"><input type="checkbox" :checked="task.done" :aria-busy="taskStore.isPending(task) ? 'true' : undefined" @click.prevent="taskStore.toggle(task)" /><span><b :class="{ done: task.done }">{{ task.title }}</b><small>{{ task.category }}</small></span></label>
-      <p v-if="!tasks.length" class="empty-state">{{ tr('할 일이 없어요. \'+\'로 추가해 보세요.') }}</p>
+      <ListLoadState :store="taskStore" loading="할 일을 불러오는 중이에요" failed="할 일을 불러오지 못했어요" />
+      <p v-if="!tasks.length && !listPending(taskStore)" class="empty-state">{{ tr('할 일이 없어요. \'+\'로 추가해 보세요.') }}</p>
       <p v-if="taskStore.notice.message" class="input-field-help" data-state="error" role="status">{{ tr(taskStore.notice.message) }}</p>
       <div class="day-review">
         <h3>{{ tr('하루 회고') }}</h3>

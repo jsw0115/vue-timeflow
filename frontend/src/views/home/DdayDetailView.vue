@@ -5,6 +5,7 @@ import { formatDate } from '../../features/i18n/locale.mjs'
 import { computed, ref, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { findDday, togglePin, updateDday, removeDday, ddayStore, ddayNotice } from '../../store/ddays'
+import { ddayText } from '../../features/records/dayBoundary.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
@@ -82,7 +83,7 @@ async function remove() {
       </div>
       <button class="icon" :class="{ pinned: item.pinned }" :title="item.pinned ? tr('고정 해제') : tr('고정하기')" :aria-label="item.pinned ? tr('고정 해제') : tr('고정하기')" :aria-pressed="item.pinned ? 'true' : 'false'" @click="pin"><AppIcon name="star" :size="18" :class="{ filled: item.pinned }" /></button>
     </div>
-    <b class="dday-num" style="display: block; margin: 12px 0">{{ item.dday }}</b>
+    <b class="dday-num" style="display: block; margin: 12px 0">{{ ddayText(item) }}</b>
     <p v-if="ddayNotice.message" class="input-field-help" data-state="error" role="status">{{ tr(ddayNotice.message) }}</p>
     <StorageNote :mode="ddayMode" />
 

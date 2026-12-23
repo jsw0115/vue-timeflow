@@ -1,6 +1,7 @@
 <script setup>
 // 월간 플래너: 이 달의 계획 대비 실행 히트맵과 요약.
 // 로그인 상태는 실행률·히트맵·최고 달성일을 서버가 계정 기록으로 계산한다(PR-19 UF-136, Q-40). 카테고리 비중과 로그아웃 상태는 시연용 예시다.
+import { donutBackground, legendMark } from '../../design-system/donut.mjs'
 import { computed, ref, watch } from 'vue'
 import { cursor, monthGrid, today } from '../../store/plannerDate'
 import { bodyLocale, tr } from '../../store/locale'
@@ -32,15 +33,14 @@ const cellLabel = (d) => (real.value && d.info
 // 요일 머리글(일요일부터). 2024-01-07은 일요일이다
 const WEEK_HEAD = computed(() => Array.from({ length: 7 }, (_, i) => formatDate(new Date(2024, 0, 7 + i), bodyLocale.value, { weekday: 'short' })))
 const hours = (minutes) => hoursText(minutes, tr)
-// 카테고리 비중(예시). 데이터 색 하나 + 중립 단계를 쓰고 범례에 이름과 비율을 함께 적는다
+// 카테고리 비중(예시). 범례에 이름과 비율을 함께 적는다
 const CATEGORIES = [
-  { label: '업무', share: 42, color: 'var(--color-data)' },
-  { label: '공부', share: 22, color: 'var(--color-foreground)' },
-  { label: '건강', share: 18, color: 'var(--color-control-border)' },
-  { label: '휴식', share: 18, color: 'var(--color-hairline)' },
+  { label: '업무', share: 42 },
+  { label: '공부', share: 22 },
+  { label: '건강', share: 18 },
+  { label: '휴식', share: 18 },
 ]
-let acc = 0
-const donut = 'conic-gradient(' + CATEGORIES.map((c) => { const from = acc; acc += c.share; return c.color + ' ' + from + '% ' + acc + '%' }).join(', ') + ')'
+const donut = donutBackground(CATEGORIES.map((c) => ({ label: c.label, value: c.share })))
 </script>
 
 <template>
@@ -100,7 +100,7 @@ const donut = 'conic-gradient(' + CATEGORIES.map((c) => { const from = acc; acc 
         <div class="donut-wrap">
           <div class="donut" :style="{ background: donut }" role="img" :aria-label="CATEGORIES.map(c => `${tr(c.label)} ${c.share}%`).join(', ')"><span class="figure">{{ tr('{n}개', { n: CATEGORIES.length }) }}</span></div>
           <ul class="donut-legend">
-            <li v-for="c in CATEGORIES" :key="c.label"><i :style="{ background: c.color }" aria-hidden="true"></i>{{ tr(c.label) }}<b class="figure">{{ c.share }}%</b></li>
+            <li v-for="c in CATEGORIES" :key="c.label"><i :style="{ background: legendMark(c.label) }" aria-hidden="true"></i>{{ tr(c.label) }}<b class="figure">{{ c.share }}%</b></li>
           </ul>
         </div>
       </section>

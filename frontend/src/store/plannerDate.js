@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { localDate } from '../utils/postValidation.mjs'
-import { accountToday } from '../features/quickInput/parseQuickInput.mjs'
 import { dayBoundary } from '../features/records/dayBoundary.mjs'
+import { session } from '../features/auth/session.js'
 import { formatDate } from '../features/i18n/locale.mjs'
 import { bodyLocale, tr } from './locale'
 
@@ -12,8 +12,8 @@ import { bodyLocale, tr } from './locale'
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
 const now = ref(Date.now())
-/** 오늘 화면과 같은 오늘(YYYY-MM-DD): 이 브라우저 시간대에서 계정의 하루 시작 시각 전이면 전날이다. 시간표와 지금 선도 이 시간대로 그린다. */
-export const today = computed(() => accountToday({ startHour: dayBoundary.state.startHour }, new Date(now.value)))
+/** 오늘 화면과 같은 오늘(YYYY-MM-DD): 계정 시간대에서 하루 시작 시각 전이면 전날이다(DEC-163). 시간표와 지금 선도 이 시간대로 그린다. */
+export const today = computed(() => dayBoundary.today(new Date(now.value)))
 /** 지금을 새로 읽고 오늘을 돌려준다. */
 export function refreshToday(ms = Date.now()) {
   now.value = ms
@@ -47,6 +47,13 @@ export function openDate(day) {
 export function goToday() {
   moved.value = false
   cursor.value = noon(refreshToday())
+}
+
+// 고른 날짜가 화면을 떠난 뒤나 다른 계정에 남으면 다음 날 메뉴로 열어도 어제가 열린다(IMP-066 (3))
+watch(() => session.userId, (_, before) => { if (before) goToday() }, { flush: 'sync' })
+/** 플래너 밖으로 나가면 오늘로 되돌린다. 일·주·월·연 화면 사이에서는 고른 날짜를 지킨다. 화면이 바뀐 뒤에 되돌려 떠나는 화면이 다시 읽지 않게 한다 */
+export function forgetDateOnLeave(route) {
+  watch(() => route.path, (path) => { if (path !== '/planner' && !path.startsWith('/planner/')) goToday() }, { flush: 'post' })
 }
 
 /** 그 주의 월요일 */

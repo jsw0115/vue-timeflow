@@ -18,7 +18,8 @@ import { communityComposer } from './store/communities'
 import CommunityCreateModal from './components/CommunityCreateModal.vue'
 import { initNavFavorites } from './store/navFavorites'
 // 계정의 하루 시작 시각을 로그인하면 바로 불러온다(불러오는 일은 모듈이 맡는다)
-import './features/records/dayBoundary.mjs'
+import { dayBoundary } from './features/records/dayBoundary.mjs'
+import { useNow } from './features/planner/dayData.js'
 import GlobalSearchModal from './components/GlobalSearchModal.vue'
 import ProfileModal from './components/ProfileModal.vue'
 import SidePanel from './components/SidePanel.vue'
@@ -66,7 +67,9 @@ watch(() => [locale.value, route.path], () => {
   setBodyLocale(lang)
   if (typeof document !== 'undefined') document.documentElement.lang = lang
 }, { immediate: true })
-const todayLabel = computed(() => formatDate(new Date(), locale.value))
+// 홈 본문과 같은 계정 오늘(하루 시작 시각 포함)이고, 날이 바뀌면 본문처럼 따라간다
+const now = useNow()
+const todayLabel = computed(() => formatDate(new Date(dayBoundary.today(new Date(now.value)) + 'T12:00:00'), locale.value))
 const currentNav = computed(() => navGroups.flatMap((group) => group.items).find((item) => item.path === route.path))
 const pageName = computed(() => {
   if (route.path.startsWith('/screens/')) return route.params.id ? tr('{id} 화면 미리보기', { id: route.params.id }) : tr('화면 상세')

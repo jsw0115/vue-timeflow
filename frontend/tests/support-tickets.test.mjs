@@ -51,3 +51,8 @@ test('고객지원·CS 관리 화면은 서버 문의 API를 쓰고 관리 화�
   assert.doesNotMatch(cs, /store\/adminOps/)
   assert.match(read('../src/AdminApp.vue'), /SERVER_PATHS = new Set\(\[[^\]]*'\/admin\/cs'/)
 })
+
+test('쓰는 곳이 없던 시연 문의 목록과 상태는 관리자 저장소에 없다(IMP-066 (6))', async () => {
+  const names = Object.keys(await import('../src/store/adminOps.js'))
+  assert.deepEqual(['tickets', 'CS_STATES', 'replyTicket', 'setTicketState', 'csMetrics'].filter((name) => names.includes(name)), [])
+})

@@ -492,7 +492,6 @@ export const EN = {
   "계획이 밀렸나요?": "Running behind?",
   "계획": "Plan",
   "하루를 {time}에 시작해요. 그 전 기록은 전날에 들어가요.": "Your day starts at {time}. Records before that go to the previous day.",
-  "계정 시간대({account})와 이 브라우저 시간대({browser})가 달라요. 플래너는 이 브라우저 시간대로 그리고, 통계는 계정 시간대로 나눠요.": "Your account time zone ({account}) differs from this browser's ({browser}). The planner draws in the browser time zone, and statistics are split by the account time zone.",
   "계획 ·": "Plan ·",
   "계획 블록 · {from}~{to} · ": "Plan block · {from}–{to} · ",
   "블록": "Block",
@@ -4225,6 +4224,11 @@ export const EN = {
   "할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요. 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "The task details were saved, but part of the checklist wasn't. Couldn't save. Check your connection and try again.",
   "할 일은 저장했지만 체크리스트 일부를 저장하지 못했어요. 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "The task was saved, but part of the checklist wasn't. Couldn't save. Try again in a moment.",
   "할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요. 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "The task details were saved, but part of the checklist wasn't. Couldn't save. Try again in a moment.",
+  // 계정 시간대 안내와 확인하지 못한 루틴(IMP-066 (1)(2))
+  "시각과 날짜는 계정 시간대({account}) 기준이에요. 이 브라우저 시간대는 {browser}예요.": "Times and dates use your account time zone ({account}). This browser is on {browser}.",
+  "완료 여부를 확인하는 중이에요": "Checking whether these are done",
+  "완료 여부를 확인하지 못했어요": "Couldn't check whether these are done",
+  "확인하지 못함": "Couldn't check",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

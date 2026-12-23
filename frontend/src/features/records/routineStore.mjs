@@ -58,9 +58,12 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
   const busy = reactive(new Set())
   const scope = effectScope(true)
   let generation = 0, settling = Promise.resolve()
+  // 이력 읽기에 실패한 루틴. 아직 읽는 중인 것과 가른다
+  const failedHistory = reactive(new Set())
 
   async function loadHistory(routine) {
     const expected = generation
+    failedHistory.delete(routine.id) // 기다리기 전에 지워야 다시 읽는 동안이 바로 '읽는 중'이 된다
     await ready()
     if (expected !== generation) return
     const day = today()
@@ -74,11 +77,12 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
       if (row) Object.assign(row, values)
     } catch (error) {
       // 이력을 불러오지 못하면 historyLoaded가 false로 남아 화면이 수치를 비워 둔다
+      if (expected === generation) failedHistory.add(routine.id)
       return error
     }
   }
   scope.run(() => {
-    watch(owner, () => { generation++; derived.clear(); notice.message = '' }, { flush: 'sync' })
+    watch(owner, () => { generation++; derived.clear(); failedHistory.clear(); notice.message = '' }, { flush: 'sync' })
     // 계정 정보 불러오기가 실패했다가 다시 불러오기로 성공하면 그때까지의 실패 안내(400·차단)를 지운다(IMP-041 (c-5)). 실패한 적 없는 재조회는 건드리지 않는다
     let accountFailed = false
     watch(accountStatus, (status) => {
@@ -197,9 +201,23 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     }
   }
 
+  // 완료 여부를 아직 모르는 루틴의 상태를 목록 상태와 같은 모양으로 준다. 화면은 ListLoadState로 알리고 다시 읽는다
+  const unread = () => synced.state.items.filter((item) => !item.historyLoaded)
+  const history = {
+    mode: synced.mode,
+    state: {
+      get loaded() { return !unread().length },
+      get loading() { return unread().some((item) => !failedHistory.has(item.id)) },
+      get error() { return unread().some((item) => failedHistory.has(item.id)) },
+    },
+    reload: () => Promise.all(unread().map(loadHistory)),
+  }
+
   return {
     ...synced,
     notice,
+    history,
+    historyFailed: (routine) => failedHistory.has(routine?.id),
     update,
     toggleToday,
     loadHistory,

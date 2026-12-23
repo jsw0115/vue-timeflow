@@ -10,6 +10,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { openPostComposer } from '../../store/appState'
 import { ddays, isPast, togglePin, notifyLabel, ddayNotice, ddayStore } from '../../store/ddays'
+import { ddayText } from '../../features/records/dayBoundary.mjs'
 import ListLoadState from '../../components/ListLoadState.vue'
 import { listPending } from '../../features/records/listLoadState.mjs'
 import StorageNote from '../../components/StorageNote.vue'
@@ -20,8 +21,8 @@ const route = useRoute()
 const filter = ref('전체')
 const filteredDdays = computed(() => {
   if (filter.value === '고정됨') return ddays.value.filter((d) => d.pinned)
-  if (filter.value === '지난 일정') return ddays.value.filter((d) => isPast(d.dday))
-  return ddays.value.filter((d) => !isPast(d.dday))
+  if (filter.value === '지난 일정') return ddays.value.filter((d) => isPast(ddayText(d)))
+  return ddays.value.filter((d) => !isPast(ddayText(d)))
 })
 
 watch(() => route.query.new, value => { if (value) openPostComposer('D-Day') }, { immediate: true })
@@ -30,7 +31,7 @@ watch(() => route.query.new, value => { if (value) openPostComposer('D-Day') }, 
 <template>
   <div class="page-tools">
     <div class="filter">
-      <button :class="{ selected: filter === '전체' }" :aria-pressed="filter === '전체'" @click="filter = '전체'">{{ tr('전체 {n}', { n: ddays.filter((d) => !isPast(d.dday)).length }) }}</button>
+      <button :class="{ selected: filter === '전체' }" :aria-pressed="filter === '전체'" @click="filter = '전체'">{{ tr('전체 {n}', { n: ddays.filter((d) => !isPast(ddayText(d))).length }) }}</button>
       <button :class="{ selected: filter === '고정됨' }" :aria-pressed="filter === '고정됨'" @click="filter = '고정됨'">{{ tr('고정됨 {n}', { n: ddays.filter((d) => d.pinned).length }) }}</button>
       <button :class="{ selected: filter === '지난 일정' }" :aria-pressed="filter === '지난 일정'" @click="filter = '지난 일정'">{{ tr('지난 일정') }}</button>
     </div>
@@ -48,7 +49,7 @@ watch(() => route.query.new, value => { if (value) openPostComposer('D-Day') }, 
       </div>
       <h3><RouterLink :to="`/dday/${d.id}`" class="card-link">{{ d.title }}</RouterLink></h3>
       <p>{{ shownDate(d) }}</p>
-      <b class="dday-num">{{ d.dday }}</b>
+      <b class="dday-num">{{ ddayText(d) }}</b>
       <small class="dday-notify">{{ tr('알림 · {when}', { when: notifyLabel(d, tr) }) }}</small>
     </article>
     <p v-if="filteredDdays.length === 0 && !listPending(ddayStore)" style="grid-column: 1 / -1">{{ tr('표시할 항목이 없어요.') }}</p>
