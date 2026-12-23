@@ -285,11 +285,11 @@ class ChatConnectionTest {
     /** 하트비트를 기다리는 최대 15초 동안에도 새 신호를 받지 않는다. */
     @Test void aClosedAccountGetsNoSignalBeforeTheNextHeartbeat() throws Exception {
         var me = user(); var other = user();
-        var mine = open(me, 1).get(0); var theirs = open(other, 1).get(0);
+        var mine = open(me, 2); var theirs = open(other, 1).get(0);
         closeAccount(me);
         hub.onMessage(new DefaultMessage(new byte[0], mapper.writeValueAsBytes(new Signal("room", "MESSAGE", other.getId()))), null);
         assertTrue(theirs.receives("changed"));
-        assertFalse(mine.receives("changed"));
+        for (var stream : mine) assertFalse(stream.receives("changed"));
     }
 
     /** 인증 필터를 지나지 않고 불려도 채팅 자체가 막는다. */

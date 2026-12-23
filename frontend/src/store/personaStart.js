@@ -62,7 +62,7 @@ let loaded = false
 let moving = {}
 // 계정에 저장하지 못한 구역(start·layout)과 그 안내
 const unsaved = new Map()
-/** 구역마다 이 창이 아는 계정 상태. base는 마지막으로 본 version, tried는 보냈지만 결과를 모르는 값, left는 이 기기에 남겨 둔 값, unsent는 아직 저장되거나 남겨 두지 않은 변경을 고친 때다. */
+/** 구역마다 이 창이 아는 계정 상태. base는 마지막으로 본 version, tried는 보냈지만 결과를 모르는 값, left는 다시 보낼 값(inBrowser가 아니면 이 기기에도 남긴다), unsent는 아직 저장되거나 남겨 두지 않은 변경을 고친 때다. */
 const unseen = () => ({ start: { base: 0, tried: [], left: null, unsent: 0 }, layout: { base: 0, tried: [], left: null, unsent: 0 } })
 let seen = unseen()
 // '지우고 로그아웃'을 고른 계정과 그때의 generation. 다시 로그인하기 전의 값은 보내던 요청이 뒤늦게 실패해도 이 기기에 남기지 않는다
@@ -107,9 +107,13 @@ const saveNow = (part, keeping = false) => inTurn(part, async () => {
     const stale = error?.kind === 'stale' && asked === generation
     // 4xx는 저장하지 않은 것이 확실한 거절이라 다시 보내지 않는다. 401은 로그인이 끝난 것이라 다시 로그인하면 보낸다
     const unknown = !stale && !(error?.status >= 400 && error.status < 500 && error.status !== 401)
-    const item = keeping ? !inBrowser(part, move, owner) && { owner, seq: part, body, queuedAt } : mine.left
-    if (unknown && item) mine.left = await keep({ ...item, base: mine.base, tried: [...mine.tried] }, asked)
-    else if (keeping && !stale) { await dropLeft(); mine.left = null }
+    const item = keeping ? { owner, seq: part, body, queuedAt } : mine.left
+    if (unknown && item) {
+      const left = { ...item, base: mine.base, tried: [...mine.tried] }
+      // 기기에 남기지 않는 값은 아직 보내지 않은 것으로 두어, 연결이 돌아오거나 로그아웃할 때 다시 보낸다
+      if (inBrowser(part, move, owner)) { mine.left = left; throw error }
+      mine.left = await keep(left, asked)
+    } else if (keeping && !stale) { await dropLeft(); mine.left = null }
     if (keeping && !stale) sent()
     throw error
   }
@@ -151,7 +155,7 @@ async function sync(part, { uploading = false, keeping = !uploading } = {}) {
     if (asked !== generation) return
     // 다른 탭이 그 값을 먼저 다른 계정에 올리기 시작했다. 화면에서 빼고 다시 불러온다
     if (error?.kind === 'stale') { void reload(); return }
-    unsettled(part, seen[part].left ? WAITING_NOTE : uploading && error?.status !== 409 ? '계정에 저장하지 못했어요. 로그아웃 상태에서 고른 값은 이 브라우저에 남아 있고 새로 고치면 다시 올려요.' : startErrorText(error))
+    unsettled(part, seen[part].left && !inBrowser(part, moving, session.userId) ? WAITING_NOTE : uploading && error?.status !== 409 ? '계정에 저장하지 못했어요. 로그아웃 상태에서 고른 값은 이 브라우저에 남아 있고 새로 고치면 다시 올려요.' : startErrorText(error))
     if (personaStart.resend !== 'sending') personaStart.resend = leftParts().length ? 'waiting' : ''
   }
 }

@@ -1097,6 +1097,21 @@ test('로그아웃 상태에서 고른 값을 올리지 못한 채 로그아웃 
   await app.login('b'); await sleep(50); await app.logout(); await app.login('a'); await sleep(50)
   assert.deepEqual([menuOf(rows.get('b' + START)), menuOf(rows.get('a' + START))], [['/memo'], undefined])
 })
+test('올리지 못한 채 다시 고친 값은 화면에만 있다고 알리고, 연결이 돌아오거나 로그아웃할 때 다시 보낸다', async () => {
+  for (const again of ['sendPending', 'signOut']) {
+    disk.clear(); rows.clear(); sent.length = 0
+    const app = await openApp()
+    app.toggleMenuFavorite('/memo'); await settle()
+    gate = (who, method, path) => (who === 'a' && path === START && app.personaStart.loading === false ? Promise.resolve().then(net) : null)
+    await app.login('a'); await edit(app, '/tasks')
+    assert.match(app.personaStart.syncError, /지금 화면에만 있고/, again)
+    assert.deepEqual(await app.kept('a'), [], again)
+    gate = null
+    await app[again](); await settle()
+    assert.deepEqual([menuOf(rows.get('a' + START)), await app.kept('a'), disk.has('timeflow.nav.favorites')], [['/memo', '/tasks'], [], false], again)
+    if (again === 'sendPending') { assert.equal(app.personaStart.syncError, ''); await app.logout() }
+  }
+})
 test('로그아웃한 뒤에 저장이 끝난 값은 기기에 남긴 것도 지우고, 그 뒤에 고친 값은 지우지 않는다', async () => {
   for (const again of [false, true]) {
     disk.clear(); rows.clear(); sent.length = 0; giveA()
