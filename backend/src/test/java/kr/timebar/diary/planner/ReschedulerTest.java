@@ -5,6 +5,7 @@ package kr.timebar.diary.planner;
 import jakarta.persistence.EntityManagerFactory;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.records.DayPolicy;
 import kr.timebar.diary.records.ScheduleService;
 import kr.timebar.diary.task.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +27,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @SpringJUnitConfig(ReschedulerTest.Config.class)
@@ -44,28 +46,32 @@ class ReschedulerTest {
         @Bean JpaTransactionManager transactionManager(EntityManagerFactory factory) { return new JpaTransactionManager(factory); }
         @Bean ScheduleService schedules() { return mock(ScheduleService.class); }
         @Bean PlannerService planner(PlannerItemRepository repository) { return new PlannerService(repository); }
-        @Bean Rescheduler rescheduler(PlannerItemRepository blocks, TaskRepository tasks, ScheduleService schedules) { return new Rescheduler(blocks, tasks, schedules); }
+        @Bean DayPolicy days() { return mock(DayPolicy.class); }
+        @Bean Rescheduler rescheduler(PlannerItemRepository blocks, TaskRepository tasks, ScheduleService schedules, DayPolicy days) { return new Rescheduler(blocks, tasks, schedules, days); }
     }
     @Autowired Rescheduler rescheduler;
     @Autowired PlannerService planner;
     @Autowired TaskRepository taskRepository;
     @Autowired ScheduleService schedules;
+    @Autowired DayPolicy days;
     static final LocalDate DAY = LocalDate.of(2026, 11, 25);
     String me;
 
     @BeforeEach void setup() {
         me = UUID.randomUUID().toString();
-        reset(schedules);
+        reset(schedules, days);
         // 고정 일정: 10:00~11:30 회의(30분 늦어짐), 13:00~14:00 점심 약속
         when(schedules.occurrences(eq(me), anyString(), anyString())).thenReturn(List.of(
                 Map.of("title", "주간 회의", "startDate", "2026-11-25", "endDate", "2026-11-25", "startTime", "10:00", "endTime", "11:30"),
                 Map.of("title", "점심 약속", "startDate", "2026-11-25", "endDate", "2026-11-25", "startTime", "13:00", "endTime", "14:00")));
     }
-    private PlannerItem block(String title, String start, String end) {
-        return planner.save(me, new PlannerItem(null, PlannerItem.ItemType.EVENT, title, "개인", DAY, LocalTime.parse(start), LocalTime.parse(end), PlannerItem.ItemStatus.SCHEDULED, false, "", null));
+    private PlannerItem block(String title, String start, String end) { return block(DAY, title, start, end); }
+    private PlannerItem block(LocalDate date, String title, String start, String end) {
+        return planner.save(me, new PlannerItem(null, PlannerItem.ItemType.EVENT, title, "개인", date, LocalTime.parse(start), LocalTime.parse(end), PlannerItem.ItemStatus.SCHEDULED, false, "", null));
     }
-    private TaskEntity task(String title, String due) {
-        var t = new TaskEntity(me, title, "", TaskPriority.values()[0], EnergyLevel.values()[0], 30, DAY, null, null, null, null);
+    private TaskEntity task(String title, String due) { return task(DAY, title, due); }
+    private TaskEntity task(LocalDate date, String title, String due) {
+        var t = new TaskEntity(me, title, "", TaskPriority.values()[0], EnergyLevel.values()[0], 30, date, null, null, null, null);
         t.changeDueTime(LocalTime.parse(due));
         return taskRepository.saveAndFlush(t);
     }
@@ -94,6 +100,48 @@ class ReschedulerTest {
         assertEquals(Map.of("startTime", "14:00", "endTime", "15:00"), after(moves.get(1)));
         assertEquals(Map.of("dueTime", "16:30"), after(moves.get(2)));
         assertEquals(2, list(result, "fixed").size());
+    }
+
+    /** IMP-060 (1): 하루 시작이 04:00이면 다음 날 01:00 블록은 이 날 것이고, 이 날 01:00 블록은 전날 것이다. */
+    @Test void dayStartDecidesWhichBlocksBelongToTheDay() {
+        when(days.startHour(me)).thenReturn(4);
+        when(schedules.occurrences(eq(me), anyString(), anyString())).thenReturn(List.of(
+                Map.of("title", "새벽 통화", "startDate", "2026-11-26", "endDate", "2026-11-26", "startTime", "02:00", "endTime", "02:30")));
+        block("전날 것인 새벽 작업", "01:00", "02:00");
+        var evening = block("저녁 작업", "22:00", "23:00");
+        var night = block(DAY.plusDays(1), "새벽 작업", "01:00", "02:00");
+        var due = task(DAY.plusDays(1), "새벽 마감", "01:00");
+
+        // 00:30은 그 하루의 끝(달력상 다음 날)이다. 01:00~02:00을 30분 밀면 02:00 통화와 겹쳐 그 뒤로 간다
+        var late = preview("00:30", 30);
+        var moves = list(late, "moves");
+        assertEquals(List.of(String.valueOf(night.id()), due.getId()), moves.stream().map(m -> m.get("id")).toList());
+        assertEquals(Map.of("startTime", "02:30", "endTime", "03:30"), after(moves.get(0)));
+        assertEquals(Map.of("dueTime", "01:30"), after(moves.get(1)));
+        assertEquals("00:30", late.get("from"));
+        assertEquals(List.of(Map.of("title", "새벽 통화", "startTime", "02:00", "endTime", "02:30")), late.get("fixed"));
+
+        var whole = list(preview("21:00", 30), "moves");
+        assertEquals(List.of(String.valueOf(evening.id()), String.valueOf(night.id()), due.getId()), whole.stream().map(m -> m.get("id")).toList());
+        assertEquals(Map.of("startTime", "22:30", "endTime", "23:30"), after(whole.get(0)));
+
+        // 다음 날의 재배치는 그 01:00 블록을 건드리지 않는다
+        assertEquals(List.of(), list(rescheduler.preview(me, new HashMap<>(Map.of("date", "2026-11-26", "from", "04:00", "delayMinutes", 30))), "moves"));
+
+        // 고른 것을 옮기면 블록은 자기 날짜에 남는다
+        assertEquals(2, list(apply(moves), "moved").size());
+        var moved = planner.find(me, DAY.plusDays(1), null, null, null);
+        assertEquals(LocalTime.of(2, 30), moved.get(0).startTime());
+    }
+
+    /** 옮긴 블록은 자기 날짜를 벗어나지 않고, 하루의 끝(다음 날 04:00)도 넘지 않는다. */
+    @Test void blocksStayInsideTheirDateAndTheDay() {
+        when(days.startHour(me)).thenReturn(4);
+        block("자정 직전 작업", "23:00", "23:50");
+        block(DAY.plusDays(1), "하루 끝 작업", "03:00", "03:45");
+        var result = preview("22:00", 30);
+        assertEquals(List.of(), list(result, "moves"));
+        assertEquals(List.of("day-end", "day-end"), list(result, "unplaced").stream().map(u -> u.get("reason")).toList());
     }
 
     /** UT-243: 제안 뒤 다른 기기에서 한 블록을 바꾸면 그 블록은 충돌로 남고 옮겨지지 않는다. 나머지는 옮겨지고, 고정 회의는 요청에 없다. */

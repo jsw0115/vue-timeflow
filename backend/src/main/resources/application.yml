@@ -79,6 +79,9 @@ logging:
 app:
   database:
     expected-schema: ${DB_SCHEMA:timeflow}
+  # 끄면 공휴일을 밖에서 받지 않고 넣어 둔 목록만 쓴다. 받을 때 보내는 것은 연도뿐이다
+  holidays:
+    refresh: ${HOLIDAYS_REFRESH:true}
   chat:
     enabled: ${CHAT_ENABLED:false}
   cors:

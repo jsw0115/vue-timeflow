@@ -23,6 +23,13 @@ public enum FeatureType {
     WORK_RECORD("title body type owner projectId status startDate endDate startTime endTime half leaveDays location partner transport expense fromCompany toCompany role handover", "title type owner startDate endDate startTime endTime"),
     WBS("title body parentId md progress owner open startDate endDate", "title md progress"),
     WIKI("title body space parentId pinned", "title space"),
+    // 업무일지(하루 1건, record_id=날짜), 차주 계획(record_id=그 주 월요일), 주간보고 양식(record_id=weekly), 단가(record_id=rates). 업무일지 설계 4절
+    WORK_LOG("date startTime endTime items shares", "date items"),
+    // 업무일지 수정 이력: 덮어 저장하기 직전 내용. 서버만 만들고 record_id는 날짜@덮어쓴 버전(10자리)이다
+    WORK_LOG_HISTORY("date savedAt log", "date savedAt log"),
+    WORK_WEEK("date items", "date items"),
+    WORK_TEMPLATE("body project sub item detail", "body"),
+    WORK_RATE("enabled rates", "enabled rates"),
     CAREER("title period role company stack achievements employmentType department startDate endDate employmentStatus duties", "title role"),
     // 경력 수정·삭제 이력(PR-24): 바꾸기 직전 내용. 서버만 만들고 record_id는 경력ID@바꾸기 전 버전(10자리)이다
     CAREER_HISTORY("careerId action sourceVersion snapshot", "careerId action snapshot"),

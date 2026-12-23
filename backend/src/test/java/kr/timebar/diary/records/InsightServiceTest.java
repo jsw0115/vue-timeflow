@@ -185,6 +185,42 @@ class InsightServiceTest {
         assertEquals(List.of("가족 돌봄"), actual.stream().map(row -> ((Map<?, ?>) row).get("title")).toList());
     }
 
+    /** IMP-060 (2): 계획 블록도 하루 시작 시각을 따르고, 취소한 블록은 세지 않는다. */
+    @Test
+    void planBlocksFollowTheDayStartAndSkipCancelled() {
+        when(aggregation.range(eq(user), any(), any())).thenReturn(new PlannerViewResponse(List.of(), List.of(), List.of()));
+        store.create(user, FeatureType.SETTING, "profile", Map.of("value", Map.of("dayStartHour", 4)));
+        when(planner.find(eq(user), isNull(), isNull(), isNull(), isNull())).thenReturn(List.of(
+                planBlock(1L, DAY, "01:00", "01:20", PlannerItem.ItemStatus.SCHEDULED),
+                planBlock(2L, DAY, "10:00", "11:00", PlannerItem.ItemStatus.SCHEDULED),
+                planBlock(3L, DAY, "12:00", "13:00", PlannerItem.ItemStatus.CANCELLED),
+                planBlock(4L, DAY.plusDays(1), "02:00", "02:45", PlannerItem.ItemStatus.SCHEDULED)));
+
+        var stats = insight.stats(user, "2026-11-18", "2026-11-18");
+
+        assertEquals(105L, stats.get("plannedMinutes"));
+        var rows = (List<?>) ((Map<?, ?>) stats.get("sources")).get("planned");
+        assertEquals(List.of("2026-11-18", "2026-11-18"), rows.stream().map(row -> ((Map<?, ?>) row).get("date")).toList());
+        assertEquals(List.of(2L, 4L), insight.timeBlocks(user, "2026-11-18", null).stream().map(row -> row.get("id")).toList());
+    }
+
+    /** IMP-060 (4): 받아 주는 가장 긴 367일 요청이 끝난다. 끝 날짜 다음 날 새벽까지 이어지는 일정은 한 번만 센다. */
+    @Test
+    void longestRangeFinishesAndCountsTheNextDawnOnce() {
+        when(aggregation.range(eq(user), any(), any())).thenReturn(new PlannerViewResponse(List.of(), List.of(), List.of()));
+        store.create(user, FeatureType.SETTING, "profile", Map.of("value", Map.of("dayStartHour", 4)));
+        records.create(user, FeatureType.SCHEDULE, Map.of("title", "밤샘", "startDate", "2027-01-02", "endDate", "2027-01-03", "startTime", "22:00", "endTime", "05:00"));
+        records.create(user, FeatureType.SCHEDULE, Map.of("title", "새벽", "startDate", "2027-01-03", "endDate", "2027-01-03", "startTime", "02:00", "endTime", "03:00"));
+
+        var stats = insight.stats(user, "2026-01-01", "2027-01-02");
+
+        assertEquals(420L, stats.get("plannedMinutes"));
+    }
+
+    private static PlannerItem planBlock(long id, LocalDate date, String from, String to, PlannerItem.ItemStatus status) {
+        return new PlannerItem(id, PlannerItem.ItemType.EVENT, "블록", "업무", date, LocalTime.parse(from), LocalTime.parse(to), status, false, null, 1L);
+    }
+
     private static long sum(Object rows) {
         return ((List<?>) rows).stream().mapToLong(row -> ((Number) ((Map<?, ?>) row).get("minutes")).longValue()).sum();
     }

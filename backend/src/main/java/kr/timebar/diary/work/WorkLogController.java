@@ -1,0 +1,52 @@
+// 업무일지(와 수정 이력)·차주 계획·주간보고 양식·단가 API를 제공한다. 없는 기록의 조회는 data가 null이다.
+package kr.timebar.diary.work;
+
+import kr.timebar.diary.common.ApiResponse;
+import kr.timebar.diary.security.CurrentUser;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/work")
+public class WorkLogController {
+    private final WorkLogService logs;
+    public WorkLogController(WorkLogService logs) { this.logs = logs; }
+
+    @GetMapping("/days")
+    public ApiResponse<?> days(@RequestParam String from, @RequestParam String to) { return ApiResponse.ok(logs.days(CurrentUser.id(), from, to)); }
+    @PutMapping("/logs/{date}")
+    public ApiResponse<?> saveLog(@PathVariable String date, @RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.saveLog(CurrentUser.id(), date, body)); }
+    @DeleteMapping("/logs/{date}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteLog(@PathVariable String date, @RequestParam long version) { logs.deleteLog(CurrentUser.id(), date, version); }
+    @GetMapping("/logs/{date}/history")
+    public ApiResponse<?> history(@PathVariable String date) { return ApiResponse.ok(logs.history(CurrentUser.id(), date)); }
+    @DeleteMapping("/logs/{date}/history")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void clearHistory(@PathVariable String date) { logs.clearHistory(CurrentUser.id(), date); }
+    @GetMapping("/weeks/{monday}")
+    public ApiResponse<?> week(@PathVariable String monday) { return ApiResponse.ok(logs.week(CurrentUser.id(), monday)); }
+    @PutMapping("/weeks/{monday}")
+    public ApiResponse<?> saveWeek(@PathVariable String monday, @RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.saveWeek(CurrentUser.id(), monday, body)); }
+    @GetMapping("/report-template")
+    public ApiResponse<?> template() { return ApiResponse.ok(logs.template(CurrentUser.id())); }
+    @PutMapping("/report-template")
+    public ApiResponse<?> saveTemplate(@RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.saveTemplate(CurrentUser.id(), body)); }
+    @DeleteMapping("/report-template")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetTemplate(@RequestParam(required = false) Long version) { logs.resetTemplate(CurrentUser.id(), version); }
+    @GetMapping("/rates")
+    public ApiResponse<?> rates() { return ApiResponse.ok(logs.rates(CurrentUser.id())); }
+    @PutMapping("/rates")
+    public ApiResponse<?> saveRates(@RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.saveRates(CurrentUser.id(), body)); }
+}

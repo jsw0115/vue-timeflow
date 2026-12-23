@@ -11,9 +11,9 @@ import java.time.LocalTime;
 import java.util.*;
 
 public final class FeatureInput {
-    private static final Set<String> BOOLEANS = Set.of("pinned", "actionable", "open", "favorite", "read", "live", "published", "popup", "paused", "notify", "completed", "openRecords");
+    private static final Set<String> BOOLEANS = Set.of("pinned", "actionable", "open", "favorite", "read", "live", "published", "popup", "paused", "notify", "completed", "openRecords", "enabled");
     private static final Set<String> NUMBERS = Set.of("amount", "duration", "alarm", "leaveDays", "expense", "md", "progress", "years", "capacity", "reminderMinutes", "days", "minMinutes");
-    private static final Set<String> ARRAYS = Set.of("tags", "notifyDays", "blocks", "columns", "cards", "achievements", "attendeeIds", "itemIds", "skillTags", "links", "activityIds", "hiddenSections", "careerIds", "portfolioIds", "certificates", "languages", "awards");
+    private static final Set<String> ARRAYS = Set.of("tags", "notifyDays", "blocks", "columns", "cards", "achievements", "attendeeIds", "itemIds", "skillTags", "links", "activityIds", "hiddenSections", "careerIds", "portfolioIds", "certificates", "languages", "awards", "items", "shares", "rates");
     /** 20000자까지 받는 긴 글 필드. 포트폴리오의 문제·과정·성과·개인 기여(PR-26)를 더했다. */
     private static final Set<String> LONG_TEXTS = Set.of("body", "handover", "problem", "process", "outcome", "contribution", "duties", "motivation", "competency", "problemSolving", "collaboration", "growth");
     /** 포트폴리오 항목 하나에 이을 수 있는 커리어 활동 수. 원문에 없는 제안값이다. */
@@ -22,6 +22,8 @@ public final class FeatureInput {
     public static final int PORTFOLIO_BUNDLE_ITEM_LIMIT = 50, PORTFOLIO_BUNDLE_LIMIT = 20;
     /** 그룹 하나의 팀 결과물 수(PR-26 ③, 묶음 한도와 같은 값). */
     public static final int TEAM_RESULT_LIMIT = 20;
+    /** 업무일지 하루의 항목(과 직접 나눈 공수), 항목의 세부 줄, 차주 계획 항목, 단가의 상한(업무일지 설계 4절). */
+    private static final int WORK_LOG_ITEM_LIMIT = 50, WORK_DETAIL_LIMIT = 50, WORK_DETAIL_LENGTH = 500, WORK_WEEK_ITEM_LIMIT = 200, WORK_RATE_LIMIT = 100;
     private static final Set<String> DATES = Set.of("date", "startDate", "endDate", "from", "to", "deadline", "appliedDate", "interviewDate");
     /** 1:1 문의 유형: 일반 문의(기본)·버그 제보·개선 요청(DEC-29). 예전 문의의 자유 글자는 저장을 바꾸지 않고 화면이 일반 문의로 읽는다. */
     public static final List<String> TICKET_CATEGORIES = List.of("GENERAL", "BUG", "IMPROVEMENT");
@@ -110,6 +112,13 @@ public final class FeatureInput {
             case PLANNER_TEMPLATE -> validateBlocks(body);
             case BOARD -> validateBoard(body);
             case WORK_RECORD -> validateWork(body);
+            case WORK_LOG -> validateWorkLog(body);
+            case WORK_WEEK -> validateWorkWeek(body);
+            // 양식의 줄 모양은 빈 값도 되고 앞 공백에 뜻이 있어 다듬지 않는다
+            case WORK_TEMPLATE -> { for (String key : List.of("project", "sub", "item", "detail")) if (!(body.get(key) instanceof String)) fail(key + " 필드가 필요합니다."); }
+            case WORK_RATE -> {
+                for (var row : elements(body, "rates", WORK_RATE_LIMIT, Set.of("projectId", "rate"))) { elementText(row, "projectId", 100, true); number(row, "rate", 0, 1000000000000d, true); }
+            }
             case WBS -> {
                 number(body, "md", 0, 100000, false); number(body, "progress", 0, 100, false);
                 if (!text(body, "startDate").isEmpty() || !text(body, "endDate").isEmpty()) range(text(body, "startDate"), text(body, "endDate"));
@@ -284,8 +293,58 @@ public final class FeatureInput {
         bounded(body, 0);
     }
 
+    private static void validateWorkLog(Map<String, Object> body) {
+        for (var item : elements(body, "items", WORK_LOG_ITEM_LIMIT, Set.of("id", "projectId", "projectName", "sub", "title", "details", "status", "excluded"))) {
+            workItem(item);
+            choice(item, "status", "done", "doing", "planned");
+            if (item.get("excluded") != null && !(item.get("excluded") instanceof Boolean)) fail("excluded는 boolean이어야 합니다.");
+            if (item.get("details") != null && (!(item.get("details") instanceof List<?> lines) || lines.size() > WORK_DETAIL_LIMIT
+                    || lines.stream().anyMatch(line -> !(line instanceof String text) || text.length() > WORK_DETAIL_LENGTH)))
+                fail("세부 줄은 " + WORK_DETAIL_LIMIT + "줄, 한 줄 " + WORK_DETAIL_LENGTH + "자까지입니다.");
+        }
+        for (var share : elements(body, "shares", WORK_LOG_ITEM_LIMIT, Set.of("projectId", "md"))) { elementText(share, "projectId", 100, true); manDay(share); }
+    }
+
+    private static void validateWorkWeek(Map<String, Object> body) {
+        for (var item : elements(body, "items", WORK_WEEK_ITEM_LIMIT, Set.of("id", "projectId", "projectName", "sub", "title", "state", "carried"))) {
+            workItem(item);
+            choice(item, "state", "todo", "doing", "done", "hold");
+            number(item, "carried", 0, 10000, true);
+        }
+    }
+
+    /** 일지와 계획의 작업이 함께 갖는 칸. 프로젝트는 ID 형식만 본다(지운 프로젝트의 옛 기록도 다시 저장한다). */
+    private static void workItem(Map<String, Object> item) {
+        elementText(item, "id", 100, true);
+        elementText(item, "projectId", 100, true);
+        elementText(item, "projectName", 200, false);
+        elementText(item, "sub", 200, false);
+        elementText(item, "title", 200, true);
+    }
+
+    /** 배열의 원소가 모두 허용한 칸만 가진 객체인지 확인한다. 배열이 없으면 빈 목록이다. */
+    private static List<Map<String, Object>> elements(Map<String, Object> body, String key, int max, Set<String> fields) {
+        if (!(body.get(key) instanceof List<?> list)) return List.of();
+        if (list.size() > max) fail(key + "는 최대 " + max + "개입니다.");
+        var result = new ArrayList<Map<String, Object>>();
+        for (Object item : list) { var row = object(item); keys(row, fields); result.add(row); }
+        return result;
+    }
+
+    private static void elementText(Map<String, Object> row, String key, int max, boolean required) {
+        Object value = row.get(key);
+        if (value == null && !required) return;
+        if (!(value instanceof String text) || text.length() > max || required && text.isBlank()) fail(key + " 값을 확인해주세요.");
+    }
+
+    /** 공수 하나는 0보다 크고 1 이하, 소수 둘째 자리까지다. */
+    private static void manDay(Map<String, Object> row) {
+        if (number(row, "md", 0, 1, false) == 0 || new BigDecimal(row.get("md").toString()).stripTrailingZeros().scale() > 2)
+            fail("공수는 0보다 크고 1 이하, 소수 둘째 자리까지입니다.");
+    }
+
     private static void validateWork(Map<String, Object> body) {
-        choice(body, "type", "연차", "반차", "외근", "출장", "이직");
+        choice(body, "type", "연차", "반차", "외근", "출장", "이직", "휴무");
         LocalDate start = date(text(body, "startDate")), end = date(text(body, "endDate"));
         LocalDateTime from = start.atTime(time(text(body, "startTime"))), to = end.atTime(time(text(body, "endTime")));
         if (!to.isAfter(from)) fail("종료 일시는 시작 이후여야 합니다.");

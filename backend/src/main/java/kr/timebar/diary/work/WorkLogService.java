@@ -1,0 +1,145 @@
+// 업무일지·차주 계획·주간보고 양식·단가를 로그인 계정 소유로 조회·저장하고 일지의 수정 이력을 남긴다. 계산과 보고 글은 화면이 만든다(업무일지 설계 8절·11-1).
+package kr.timebar.diary.work;
+
+import kr.timebar.diary.feature.FeatureInput;
+import kr.timebar.diary.feature.FeatureStore;
+import kr.timebar.diary.feature.FeatureType;
+import kr.timebar.diary.records.RecordService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@Service
+@Transactional
+public class WorkLogService {
+    private static final int MAX_DAYS = 400;
+    /** 날짜 하나에 남기는 이력 수(DEC-146). */
+    private static final int HISTORY_LIMIT = 20;
+    private static final String TEMPLATE_ID = "weekly", RATES_ID = "rates";
+    /** 근무일 계산에 쓰는 업무 기록 종류. 취소·담당자는 화면이 거른다(점검에 세어 보여야 해서 여기서 빼지 않는다). */
+    private static final Set<String> LEAVE_TYPES = Set.of("연차", "반차", "휴무");
+    private final FeatureStore store;
+    private final RecordService records;
+    private final HolidayCalendar holidays;
+
+    public WorkLogService(FeatureStore store, RecordService records, HolidayCalendar holidays) {
+        this.store = store;
+        this.records = records;
+        this.holidays = holidays;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> days(String user, String from, String to) {
+        LocalDate start = FeatureInput.date(from), end = FeatureInput.date(to);
+        if (end.isBefore(start) || ChronoUnit.DAYS.between(start, end) >= MAX_DAYS) FeatureInput.fail("조회 기간은 최대 " + MAX_DAYS + "일입니다.");
+        // shortcut: 계정의 일지와 업무 기록을 모두 읽고 거른다. 여러 해가 쌓여 느려지면 record_id 범위 조회를 둔다
+        var logs = store.all(user, FeatureType.WORK_LOG).stream()
+                .filter(row -> row.get("id").toString().compareTo(from) >= 0 && row.get("id").toString().compareTo(to) <= 0)
+                .sorted(Comparator.comparing(row -> row.get("id").toString())).toList();
+        var leaves = store.all(user, FeatureType.WORK_RECORD).stream()
+                .filter(row -> LEAVE_TYPES.contains(FeatureInput.text(row, "type")) && FeatureInput.text(row, "startDate").compareTo(to) <= 0 && FeatureInput.text(row, "endDate").compareTo(from) >= 0)
+                .sorted(Comparator.comparing(row -> FeatureInput.text(row, "startDate"))).toList();
+        var result = new LinkedHashMap<String, Object>();
+        result.put("logs", logs);
+        result.put("leaves", leaves);
+        result.put("holidays", holidays.between(start, end));
+        result.put("holidayYears", holidays.years());
+        return result;
+    }
+
+    public Map<String, Object> saveLog(String user, String date, Map<String, Object> body) {
+        if (store.optional(user, FeatureType.WORK_LOG, date).isEmpty()) return records.saveDate(user, FeatureType.WORK_LOG, date, body);
+        // 잠근 뒤 읽은 내용이 덮어쓸 내용이다. version이 다르면 saveDate가 409를 내고 이력은 남지 않는다
+        var old = store.lock(user, FeatureType.WORK_LOG, date);
+        var saved = records.saveDate(user, FeatureType.WORK_LOG, date, body);
+        if (!FeatureStore.payload(old).equals(FeatureStore.payload(saved))) keepHistory(user, date, old);
+        return saved;
+    }
+
+    /** 일지를 지우면 그 날의 이력도 지운다. */
+    public void deleteLog(String user, String date, long version) {
+        store.delete(user, FeatureType.WORK_LOG, date, version);
+        clearHistory(user, date);
+    }
+
+    /** 최신 먼저. savedAt은 그 내용을 저장했던 시각이다. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> history(String user, String date) {
+        FeatureInput.date(date);
+        return historyIds(user, date).stream().sorted(Comparator.reverseOrder()).map(id -> {
+            var row = store.get(user, FeatureType.WORK_LOG_HISTORY, id);
+            return Map.of("savedAt", row.get("savedAt"), "log", row.get("log"));
+        }).toList();
+    }
+
+    public void clearHistory(String user, String date) {
+        FeatureInput.date(date);
+        for (String id : historyIds(user, date)) store.delete(user, FeatureType.WORK_LOG_HISTORY, id, 1);
+    }
+
+    private void keepHistory(String user, String date, Map<String, Object> old) {
+        // 일지 한도(128 KiB)에 가까워도 덮어쓸 수 있게 감싸는 칸만큼 1 KiB를 더 준다(경력 이력과 같은 방식)
+        store.create(user, FeatureType.WORK_LOG_HISTORY, date + "@" + String.format("%010d", ((Number) old.get("version")).longValue()),
+                Map.of("date", date, "savedAt", old.get("updatedAt"), "log", FeatureStore.payload(old)), 131072 + 1024);
+        var ids = historyIds(user, date);
+        for (String id : ids.subList(0, Math.max(0, ids.size() - HISTORY_LIMIT))) store.delete(user, FeatureType.WORK_LOG_HISTORY, id, 1);
+    }
+
+    /** 버전을 0으로 채워 두었으므로 오름차순이 오래된 것부터다. */
+    private List<String> historyIds(String user, String date) {
+        return store.ids(user, FeatureType.WORK_LOG_HISTORY).stream().filter(id -> id.startsWith(date + "@")).toList();
+    }
+
+    /** plan은 그 주에 저장한 계획, previous는 그 앞 주들 가운데 마지막으로 저장한 계획이다. 없으면 null이다. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> week(String user, String monday) {
+        monday(monday);
+        var result = new LinkedHashMap<String, Object>();
+        result.put("plan", store.optional(user, FeatureType.WORK_WEEK, monday).orElse(null));
+        // ids는 오름차순이라 앞선 것 가운데 마지막이 직전 계획이다
+        result.put("previous", store.ids(user, FeatureType.WORK_WEEK).stream().filter(id -> id.compareTo(monday) < 0)
+                .reduce((first, second) -> second).map(id -> store.get(user, FeatureType.WORK_WEEK, id)).orElse(null));
+        return result;
+    }
+
+    public Map<String, Object> saveWeek(String user, String monday, Map<String, Object> body) {
+        monday(monday);
+        return records.saveDate(user, FeatureType.WORK_WEEK, monday, body);
+    }
+
+    private static void monday(String date) {
+        if (FeatureInput.date(date).getDayOfWeek() != DayOfWeek.MONDAY) FeatureInput.fail("주는 월요일 날짜로 고릅니다.");
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> template(String user) { return store.optional(user, FeatureType.WORK_TEMPLATE, TEMPLATE_ID).orElse(null); }
+
+    public Map<String, Object> saveTemplate(String user, Map<String, Object> body) { return saveSingle(user, FeatureType.WORK_TEMPLATE, TEMPLATE_ID, body); }
+
+    /** 저장한 양식을 지워 기본 양식으로 돌린다. version을 보내지 않았으면 지금 있는 것을 지우고, 없어도 된다. */
+    public void resetTemplate(String user, Long version) {
+        if (version != null) store.delete(user, FeatureType.WORK_TEMPLATE, TEMPLATE_ID, version);
+        else store.optional(user, FeatureType.WORK_TEMPLATE, TEMPLATE_ID)
+                .ifPresent(row -> store.delete(user, FeatureType.WORK_TEMPLATE, TEMPLATE_ID, ((Number) row.get("version")).longValue()));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> rates(String user) { return store.optional(user, FeatureType.WORK_RATE, RATES_ID).orElse(null); }
+
+    public Map<String, Object> saveRates(String user, Map<String, Object> body) { return saveSingle(user, FeatureType.WORK_RATE, RATES_ID, body); }
+
+    /** 계정에 하나뿐인 기록. 날짜 저장과 같이 처음이면 만들고, 있으면 version을 확인해 바꾼다. */
+    private Map<String, Object> saveSingle(String user, FeatureType type, String id, Map<String, Object> body) {
+        Map<String, Object> data = FeatureInput.validate(type, body);
+        if (store.optional(user, type, id).isEmpty()) return store.create(user, type, id, data);
+        return store.replace(user, type, id, FeatureInput.existingVersion(body), data);
+    }
+}
