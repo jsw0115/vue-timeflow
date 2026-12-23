@@ -354,6 +354,24 @@ test('오늘 화면: 할 일·루틴을 못 읽었거나 읽는 중이면 0이�
   }, { [ROUTINES]: { items: [daily], total: 1 } })
 })
 
+test('목록 다시 시도: 다시 읽는 동안 단추와 안내를 남겨 포커스를 잃지 않고, 홈은 처음 읽는 중에는 안내를 겹치지 않는다', async () => {
+  let finish
+  const state = { loaded: false, loading: false, error: new Error('x') }
+  const store = { mode: 'server', state, reload: () => { state.loading = true; return new Promise((done) => { finish = done }) } }
+  const props = { store, loading: '할 일을 불러오는 중이에요', failed: '할 일을 불러오지 못했어요', quiet: true }
+  const { vm, html } = await mount('components/ListLoadState.vue', props)
+  assert.match(html, /할 일을 불러오지 못했어요[\s\S]*다시 시도/)
+  const pending = vm.retry(); void vm.retry()
+  assert.equal(vm.retrying, true)
+  assert.doesNotMatch(await render('components/ListLoadState.vue', props), /할 일을/, '처음 읽는 중에는 말하지 않는다')
+  state.loading = false; finish(); await pending
+  assert.equal(vm.retrying, false)
+  const source = readFileSync(new URL('../src/components/ListLoadState.vue', import.meta.url), 'utf8')
+  assert.match(source, /v-else-if="retrying \|\| listFailed\(store\)"[^>]*role="status"/)
+  const home = readFileSync(new URL('../src/views/home/HomeView.vue', import.meta.url), 'utf8')
+  for (const name of ['taskStore', 'routineStore']) assert.match(home, new RegExp(`<ListLoadState quiet :store="${name}"`))
+})
+
 test('오늘 화면: 실제 기록과 계획을 모두 못 읽으면 오류 상자 하나로 말하고 둘 다 다시 읽는다(IMP-059 (3))', async () => {
   const cases = [
     [[EVENTS, RECORDS], ['planActual'], '계획과 실제 기록을 불러오지 못했어요'],

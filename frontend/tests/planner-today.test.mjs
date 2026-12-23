@@ -116,3 +116,27 @@ test('새벽에 전날의 하루 마무리를 열면 메뉴의 현재 위치도 
   assert.equal(await place(DAY), 'today')
   assert.equal(await place(NEXT), 'planner')
 })
+
+test('템플릿을 오늘에 넣기: 계정 정보를 못 읽었으면 다시 읽고, 그래도 모르면 날짜를 어림해 보내지 않는다', async () => {
+  const { session } = await load('features/auth/session.js')
+  const original = globalThis.fetch, sent = []
+  let broken = true
+  const reply = (data) => new Response(JSON.stringify({ success: true, data }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  globalThis.fetch = async (url, options) => {
+    const { pathname } = new URL(String(url), 'http://x')
+    if (pathname === '/api/user/profile') { if (broken) throw new TypeError('Failed to fetch'); return reply({ nickname: 'n', timeZone: 'Asia/Seoul', extra: { dayStartHour: 4 } }) }
+    if (pathname.endsWith('/apply')) sent.push(JSON.parse(options.body))
+    return reply([])
+  }
+  try {
+    at(NEXT, '02:00')
+    session.accessToken = 't'; session.userId = 'u-template-2'
+    const { vm } = await mount('views/planner/PlannerTemplatesView.vue'), template = { id: 't1', title: '세트', blocks: [] }
+    await vm.applyToday(template)
+    assert.deepEqual(sent, [])
+    assert.match(vm.failure, /계정 정보를 불러오지 못해/)
+    broken = false
+    await vm.applyToday(template)
+    assert.deepEqual([sent, vm.failure], [[{ date: DAY }], ''])
+  } finally { session.userId = ''; session.accessToken = ''; await new Promise((resolve) => setImmediate(resolve)); globalThis.fetch = original }
+})

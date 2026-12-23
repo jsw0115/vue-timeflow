@@ -149,6 +149,7 @@ export function useWeekly(client) {
       confirmLabel: tr('다시 만들기'),
     }) && at === run) state.override = null
   }
+  let left = false
   async function resetTemplate() {
     const at = run
     if (!(await tbConfirm({
@@ -165,6 +166,7 @@ export function useWeekly(client) {
       refused = true
       latest = null
       latest = await client.template()
+      if (left) throw new Error('left') // 화면을 떠났으면 다른 화면에서 묻지 않는다
       if (latest && !(await tbConfirm({
         tone: 'destructive',
         title: tr('그래도 기본 양식으로 되돌릴까요?'),
@@ -175,11 +177,11 @@ export function useWeekly(client) {
       return latest ? reset(latest.version) : null // null이면 다른 곳에서 이미 되돌렸다
     }
     if (!form.record || await template.submit(reset, templateDraft(null))) return template.open(null)
-    if (!refused) return
+    if (!refused || left) return
     if (latest && !form.dirty) template.open(latest)
     else form.detail = tr('다른 곳에서 양식을 먼저 바꿔서 되돌리지 않았어요. 다시 시도해 주세요.')
   }
 
-  onScopeDispose(() => { run++; phaseRun++; for (const record of [current, next, template]) record.dispose() })
+  onScopeDispose(() => { left = true; run++; phaseRun++; for (const record of [current, next, template]) record.dispose() })
   return reactive({ state, current, next, template, summary, report, preview, text, unsaved, saving, sunday, phaseNote, load, ensure, moveTo, regenerate, resetTemplate, retryPhases })
 }

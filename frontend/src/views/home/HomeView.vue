@@ -250,8 +250,8 @@ function onDrop(id) {
           <div><dt>{{ tr('오늘 루틴') }}</dt><dd class="num"><small v-if="routinesUnknown">{{ routinesUnknown }}</small><template v-else>{{ todayUnread ? '–' : routineDone }}<small>/{{ todayRoutines.length }}</small></template></dd></div>
         </dl>
         <!-- 위젯을 꺼도 다시 읽을 수 있게 한눈에 아래에 둔다. 읽는 중은 위 글자가 알린다 -->
-        <ListLoadState v-if="listFailed(taskStore)" :store="taskStore" loading="할 일을 불러오는 중이에요" failed="할 일을 불러오지 못했어요" />
-        <ListLoadState v-if="listFailed(routineStore)" :store="routineStore" loading="루틴을 불러오는 중이에요." failed="루틴을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
+        <ListLoadState quiet :store="taskStore" loading="할 일을 불러오는 중이에요" failed="할 일을 불러오지 못했어요" />
+        <ListLoadState quiet :store="routineStore" loading="루틴을 불러오는 중이에요." failed="루틴을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
         <!-- 빠른 기록(PR-09 3단계): 해석 미리보기를 확인한 뒤 바로 저장한다. 오전·오후가 모호하면 고르기 전에는 일정으로 저장하지 않는다 -->
         <QuickCapture :placeholder="tr(content.heroPlaceholder)" />
         <RouterLink class="today-close" :to="{ path: '/planner/daily', query: { date: date } }">{{ tr('하루 마무리') }}<AppIcon name="chevronRight" :size="16" /></RouterLink>

@@ -8,6 +8,7 @@ export const EN = {
   "(선택)": "(optional)",
   "계정 정보(시간대·하루 시작 시각)를 불러오지 못해 계정 기준 오늘을 확인할 수 없어요.": "Couldn't load your account info (time zone and day start), so your account's today can't be confirmed.",
   "계정 정보를 불러왔어요.": "Account info loaded.",
+  "계정 정보를 불러오지 못해 오늘 플래너에 넣지 않았어요. 연결을 확인하고 다시 눌러 주세요.": "Couldn't load your account info, so nothing was added to today's planner. Check your connection and press again.",
   "계정 기준 오늘을 확인하지 못해 이 기기의 날짜를 넣었어요. 시작일이 맞는지 확인해 주세요.": "Couldn't confirm today for your account, so this device's date was filled in. Check that the start date is right.",
   "계정 정보를 불러오지 못해 오늘 완료를 저장하지 않았어요. 다시 불러온 뒤 눌러 주세요.": "Couldn't load your account info, so today's completion wasn't saved. Reload it, then press again.",
   "취소": "Cancel",

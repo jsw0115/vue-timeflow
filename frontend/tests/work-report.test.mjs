@@ -114,6 +114,17 @@ test('이월: 계획이 없으면 4주 전부터, 있으면 8주까지만 본다
   assert.deepEqual(reopened.items.map((i) => i.title), ['다시 연 일'])
 })
 
+test('이월: 하위 구분만 다른 같은 일을 합칠 때 보고에서 뺀 항목이 끝난 일을 되살리지 않고, 이미 두 줄로 저장한 계획은 한 줄로 넘긴다', () => {
+  const at = (logs, previous = null) => carryOver({ plan: null, previous, logs, weekStart: '2026-12-14' }).items.map((i) => [i.sub, i.title, i.state])
+  const done = log('2026-12-07', item('a', '회의', { sub: 'X' }))
+  assert.deepEqual(at([done, log('2026-12-08', item('a', '회의', { status: 'doing', excluded: true }))]), [])
+  assert.deepEqual(at([done, log('2026-12-08', item('a', '회의', { status: 'doing' }))]), [['X', '회의', 'doing']], '빼지 않았으면 다시 연 일이다')
+  assert.deepEqual(at([log('2026-12-07', item('a', '회의', { sub: 'X', status: 'doing' })), log('2026-12-08', item('a', '회의', { excluded: true }))]), [], '뺀 항목도 완료 표시에는 쓴다')
+  const twice = { date: '2026-12-07', items: [plan('a', '회의'), plan('a', '회의', { id: 'p-x', sub: 'X', state: 'doing' })] }
+  assert.deepEqual(at([], twice), [['X', '회의', 'doing']])
+  assert.deepEqual(at([], { ...twice, items: [...twice.items, plan('a', '회의', { id: 'p-y', sub: 'Y' })] }).length, 3, '하위 구분이 둘이면 어느 것인지 몰라 그대로 둔다')
+})
+
 test('저장한 계획은 그대로 두고, 없는 작업만 후보로 보인다', () => {
   const saved = { date: '2026-12-14', items: [plan('a', '저장한 일'), plan('a', '비번 abc123!')] }
   const logs = [log('2026-12-08', item('a', ' 저장한 일 ', { status: 'planned' }), item('a', '뒤에 적은 일', { status: 'planned', details: ['(추가) 문서 정리(예정)', 'x'.repeat(300) + ' 예정'] }))]

@@ -203,7 +203,10 @@ async function remove(t) {
 async function applyToday(t) {
   failure.value = ''; applied.value = ''
   if (!onServer.value) { failure.value = tr('예시 템플릿이라 실제 플래너에는 넣지 않았어요. 로그인하면 오늘 플래너에 넣을 수 있어요.'); return }
-  await dayBoundary.settled() // 하루 시작 시각을 모른 채 보내면 새벽에 다음 날로 들어간다
+  // 하루 시작 시각을 모른 채 보내면 새벽에 다음 날로 들어간다. 앞서 못 읽었으면 한 번 다시 읽는다
+  await dayBoundary.settled()
+  if (dayBoundary.state.status !== 'ready') await dayBoundary.load()
+  if (dayBoundary.state.status !== 'ready') { failure.value = tr('계정 정보를 불러오지 못해 오늘 플래너에 넣지 않았어요. 연결을 확인하고 다시 눌러 주세요.'); return }
   try {
     const items = await apiRequest(`/api/planner/templates/${encodeURIComponent(t.id)}/apply`, { method: 'POST', body: JSON.stringify({ date: refreshToday() }) })
     applied.value = tr('‘{title}’의 타임블록 {n}개를 오늘 플래너에 넣었어요.', { title: t.title, n: items?.length ?? t.blocks.length })

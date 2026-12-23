@@ -485,6 +485,29 @@ test('기간을 바꾸는 사이 늦게 온 응답과 계정이 바뀐 뒤의 �
 
 // ── 실적 ──
 const CATEGORIES = { categories: [{ id: 'c1', name: '화면 개발', projectIds: [], keywords: ['화면'], names: [] }, { id: 'c2', name: '고객사', projectIds: ['b'], keywords: [], names: ['가상사'] }], moves: [] }
+test('양식 되돌리기의 409 뒤에 최신 양식을 읽는 동안 화면을 떠나면, 다른 화면에서 다시 묻거나 지우지 않는다', async () => {
+  const PATH = '/api/work/report-template'
+  const { confirmState } = await load('design-system/components/tbConfirm.js')
+  const { createWorkDaysClient } = await load('features/work/workDaysClient.mjs')
+  const { apiRequest } = await load('features/auth/apiRequest.js')
+  const { useWeekly } = await load('components/workreport/useWeekly.mjs')
+  store[PATH] = { ...DEFAULT_TEMPLATE, id: 'weekly', version: 1 }
+  const client = createWorkDaysClient(apiRequest), read = client.template
+  const scope = effectScope(), w = scope.run(() => useWeekly(client))
+  await w.load('2026-12-14'); await flush()
+  store[PATH] = { ...DEFAULT_TEMPLATE, body: '다른 곳의 양식', id: 'weekly', version: 2 }
+  let release
+  client.template = async () => { await new Promise((done) => { release = done }); return read() }
+  const reset = w.resetTemplate()
+  await answer(true); await flush()
+  scope.stop(); release(); await flush()
+  const asked = confirmState.open
+  if (asked) await answer(true)
+  await reset
+  assert.equal(asked, false)
+  assert.equal(store[PATH]?.body, '다른 곳의 양식')
+})
+
 test('분류를 옮기고 자동 배정으로 되돌리며, 복사 글이 모듈 출력과 같다', async () => {
   store['/api/work/classify/categories'] = { id: 'categories', version: 1, ...CATEGORIES }
   const p = await period(), r = await records()
