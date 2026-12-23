@@ -1,4 +1,4 @@
-<!-- 공유 그룹 하나의 멤버·초대·내 공개 범위·이번 주 그룹 일정·팀 결과물·상대방 시점 미리보기를서버 응답으로 보인다(PR-10 2단계, UF-110~UF-113). -->
+<!-- 공유 그룹 하나의 멤버·초대·내 공개 범위·이번 주 그룹 일정·팀 결과물·상대방 시점 미리보기를 서버 응답으로 보인다(PR-10 2단계, UF-110~UF-113). -->
 <script setup>
 import { bodyLocale, tr } from '../../store/locale'
 import { computed, ref, watch } from 'vue'
@@ -116,7 +116,7 @@ async function removeGroup() {
   if (!(await tbConfirm({
     tone: 'destructive',
     title: tr('‘{name}’ 그룹을 삭제할까요?', { name: group.value.title }),
-    description: tr('그룹과 멤버, 공유 설정이 모두 사라지고 되돌릴 수 없어요. 그룹에 올린 파일은 올린 사람에게만 남아요.') + ' ' + tr('팀 결과물도 함께 지워져요. 승인된 결과물에서 가져간 항목은 계속 공개되고, 승인 전 항목은 앞으로 공개할 수 없어요.'),
+    description: tr('그룹과 멤버, 공유 설정이 모두 사라지고 되돌릴 수 없어요. 그룹에 올린 파일은 올린 사람에게만 남아요.') + ' ' + tr('팀 결과물도 함께 지워져요. 승인된 결과물에서 가져간 항목은 계속 공개되고, 승인 전 항목은 앞으로 공개할 수 없어요. 내리려면 삭제하기 전에 승인을 취소해 주세요.'),
     confirmLabel: tr('그룹 삭제'),
   }))) return
   busy.value = 'delete'

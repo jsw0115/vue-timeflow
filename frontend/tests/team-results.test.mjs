@@ -220,11 +220,37 @@ test('수정 409: 창과 입력을 남기고 서버 문구를 보인 뒤 목록�
   assert.equal(vm.editor.base.version, 2)
   assert.equal(vm.formError, '다른 요청에서 변경되었습니다. 다시 조회해주세요.')
   assert.equal(vm.editor.stale, true)
+  assert.equal(vm.editor.reopen, true)
   calls.length = 0
   await vm.save()
   assert.deepEqual(calls, [])
   vm.closeEditor()
   assert.equal(vm.editor, null)
+})
+
+test('수정 중 상태가 바뀜: 승인되면 방장만 고친다고, 지워지면 지워졌다고 알리고 저장을 막는다', async (t) => {
+  let latest = [row()]
+  let status = 403
+  const { vm, names, calls } = await mounted(t, { role: 'editor', overrides: { teamResults: () => latest, updateTeamResult: () => { throw failure(status, '서버 문구') } } })
+  const submit = async () => {
+    vm.openEditor(row())
+    vm.editor.draft.title = '내가 고침'
+    calls.length = 0
+    await vm.save()
+    assert.deepEqual(names(), ['updateTeamResult', 'list'])
+    assert.equal(vm.editor.stale, true)
+    // 다시 열어도 고칠 수 없으므로 '다시 열면'이 아니라 복사해 두라고만 한다
+    assert.equal(vm.editor.reopen, false)
+    assert.equal(vm.editor.draft.title, '내가 고침')
+  }
+  latest = [row({ approved: true })]
+  await submit()
+  assert.equal(vm.formError, '그 사이 공개 승인이 돼서 방장만 고칠 수 있어요.')
+  vm.closeEditor()
+  latest = []
+  status = 404
+  await submit()
+  assert.equal(vm.formError, '그 사이 지워진 팀 결과물이에요.')
 })
 
 test('추가·수정 저장 뒤 포커스: 버튼이 다시 켜진 다음에 연 버튼으로 돌아간다', async (t) => {
@@ -269,7 +295,7 @@ test('그룹 상세: 이번 주 그룹 일정 뒤에 팀 결과물이 있고, �
   let vm
   await html('views/share/GroupDetailView.vue', {}, (state) => { ready(state); vm = state })
   const running = vm.removeGroup(); await nextTick()
-  assert.match(confirmState.opts.description, /올린 사람에게만 남아요\. 팀 결과물도 함께 지워져요\. 승인된 결과물에서 가져간 항목은 계속 공개되고, 승인 전 항목은 앞으로 공개할 수 없어요\.$/)
+  assert.match(confirmState.opts.description, /올린 사람에게만 남아요\. 팀 결과물도 함께 지워져요\. 승인된 결과물에서 가져간 항목은 계속 공개되고, 승인 전 항목은 앞으로 공개할 수 없어요\. 내리려면 삭제하기 전에 승인을 취소해 주세요\.$/)
   confirmState.resolve(false); await running
 })
 

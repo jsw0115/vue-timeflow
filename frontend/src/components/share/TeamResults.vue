@@ -114,7 +114,7 @@ function openEditor(row = null) {
   error.value = ''
   formError.value = ''
   const draft = teamResultDraft(row)
-  editor.value = { base: row, draft, pristine: JSON.stringify(draft), stale: false }
+  editor.value = { base: row, draft, pristine: JSON.stringify(draft), stale: false, reopen: false }
 }
 function closeEditor() {
   if (!saving.value) editor.value = null
@@ -134,10 +134,17 @@ async function save() {
   } catch (e) {
     formError.value = shareErrorText(e)
     answered = !!e?.status
-    // 옛 version을 그대로 둬 남이 고친 내용을 덮어쓰지 않는다. 입력은 창에 남는다
-    if (base && e?.status === 409) editor.value.stale = true
+    // 옛 version을 그대로 둬 남이 고친 내용을 덮어쓰지 않는다. 입력은 창에 남는다.
+    // 그 사이 승인(403)·삭제(404)된 행도 다시 보내면 계속 실패한다. 다시 열어 고칠 수 있는 것은 409뿐이다
+    if (base && [403, 404, 409].includes(e?.status)) Object.assign(editor.value, { stale: true, reopen: e.status === 409 })
   }
   if (answered) await load()
+  // 왜 못 고치는지는 다시 불러온 행으로 알린다
+  if (editor.value?.stale && !editor.value.reopen && status.value === 'ready') {
+    const latest = rows.value.find((r) => r.id === base.id)
+    if (!latest) formError.value = '그 사이 지워진 팀 결과물이에요.'
+    else if (latest.approved && props.role !== 'owner') formError.value = '그 사이 공개 승인이 돼서 방장만 고칠 수 있어요.'
+  }
   busy.value = ''
   if (!editor.value) await restoreEditorFocus()
 }
@@ -191,7 +198,7 @@ const openPortfolio = () => router.push({ path: '/work/career', query: { tab: 'p
       <label class="input-field">{{ tr('결과물 링크(한 줄에 하나, 최대 {n}개)', { n: MAX_LINKS }) }}<textarea v-model="editor.draft.linksText" rows="2" placeholder="https://" :aria-invalid="linkError ? 'true' : undefined" :aria-describedby="`${formId}-links`"></textarea></label>
       <p :id="`${formId}-links`" class="input-field-help" :data-state="linkError ? 'error' : undefined">{{ linkError || tr('시연 주소나 결과물 문서 주소를 넣어요.') }}</p>
       <p v-if="formError" :id="errorId" class="input-field-help" data-state="error" role="alert">{{ tr(formError) }}</p>
-      <p v-if="editor.stale" class="input-field-help">{{ tr('창을 닫고 다시 열면 최신 내용에서 수정할 수 있어요. 필요한 내용은 닫기 전에 복사해 두세요.') }}</p>
+      <p v-if="editor.stale" class="input-field-help">{{ editor.reopen ? tr('창을 닫고 다시 열면 최신 내용에서 수정할 수 있어요. 필요한 내용은 닫기 전에 복사해 두세요.') : tr('필요한 내용은 닫기 전에 복사해 두세요.') }}</p>
     </form>
     <template #footer>
       <TbButton variant="secondary" :disabled="saving" @click="closeEditor">{{ tr('취소') }}</TbButton>
@@ -209,9 +216,9 @@ const openPortfolio = () => router.push({ path: '/work/career', query: { tab: 'p
 .team-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .team-actions { display: flex; flex-basis: 100%; flex-wrap: wrap; gap: var(--sp-8); }
 .team-body { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
-.team-body summary { padding: var(--space-md) 0; cursor: pointer; }
+.team-body summary { min-height: var(--hit-min); padding: var(--space-md) 0; cursor: pointer; }
 .team-body dl { margin: 0; }
 .team-body dt { font-weight: 600; }
 .team-body dd { margin: 0 0 var(--space-md); white-space: pre-wrap; }
-.team-body a { display: block; padding: var(--space-md) 0; }
+.team-body a { display: block; min-height: var(--hit-min); padding: var(--space-md) 0; }
 </style>

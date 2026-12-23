@@ -168,3 +168,13 @@ test('로그인 상태에서 포트폴리오 탭을 열면 항목을 다시 불�
   assert.match(view, /import \{[^}]*\bPORTFOLIO_KINDS\b[^}]*\} from '\.\.\/\.\.\/features\/career\/portfolioItems\.mjs'/)
   assert.doesNotMatch(view, /const PORTFOLIO_KINDS/)
 })
+
+test('열려 있는 링크 목록: 승인이 없어 빠진 항목은 빠졌다고 적는다', () => {
+  const source = read('../src/components/PortfolioLinkPanel.vue').match(/function titleOf\([^)]*\) \{[\s\S]*?\n\}/)?.[0]
+  assert.ok(source, 'titleOf')
+  const tr = (text, params = {}) => text.replace(/\{(\w+)\}/g, (_, key) => params[key])
+  const titleOf = new Function('props', 'publishable', 'tr', `${source}\nreturn titleOf`)({ items: [{ id: 'own', title: '개인 작업' }, { id: 'wait', title: '예약 개편', teamResultId: 'r1', teamStatus: 'pending' }] }, publishable, tr)
+  assert.equal(titleOf('own'), '개인 작업')
+  assert.equal(titleOf('wait'), '예약 개편 (승인이 없어 링크에서 빠짐)')
+  assert.equal(titleOf('없음'), '지운 항목')
+})

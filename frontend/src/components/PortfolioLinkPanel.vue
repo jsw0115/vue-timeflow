@@ -22,7 +22,12 @@ const status = ref('loading')
 const message = ref('')
 const created = ref(null)
 const busy = ref(false)
-const titleOf = (id) => props.items.find((item) => item.id === id)?.title ?? tr('지운 항목')
+function titleOf(id) {
+  const item = props.items.find((x) => x.id === id)
+  if (!item) return tr('지운 항목')
+  // 승인이 취소된 팀 결과물 항목은 링크에 남아 있어도 받는 사람에게 보이지 않는다
+  return publishable(item) ? item.title : tr('{name} (승인이 없어 링크에서 빠짐)', { name: item.title })
+}
 const absoluteUrl = (token) => new URL(router.resolve(publicPagePath(token)).href, window.location.href).href
 // 체크한 뒤 지웠거나 승인이 취소된 항목은 서버가 거절하므로 지금 있고 공개할 수 있는 항목만 체크·전송한다
 const liveSelected = computed(() => liveItemIds(selected.value, props.items))
