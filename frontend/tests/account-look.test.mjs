@@ -3,7 +3,7 @@ import test, { before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
+import { createServer, createServerModuleRunner } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { EN } from '../src/features/i18n/dictionary.mjs'
 
@@ -27,6 +27,8 @@ async function serve(url, options = {}) {
   rows.set(who + path, { value: body.value, version: row.version + 1 })
   return reply(200, rows.get(who + path))
 }
+// 멈추면 실패로 끝낸다. Vite 서버가 이벤트 루프를 붙들어 시험별 timeout만으로는 프로세스가 남는다(IMP-054)
+setTimeout(() => { console.error('account-look.test.mjs가 60초 안에 끝나지 않았어요'); process.exit(1) }, 60_000).unref()
 before(async () => {
   for (const key of ['localStorage', 'sessionStorage', 'fetch']) originals[key] = Object.getOwnPropertyDescriptor(globalThis, key)
   const define = (key, value) => Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
@@ -45,10 +47,12 @@ const token = (id) => JSON.stringify({ userId: id, accessToken: id, refreshToken
 /** 새로 고친 앱. wait가 거짓이면 계정 응답을 기다리지 않은 첫 화면이다. */
 async function openApp({ as, wait = true } = {}) {
   if (as) tab.set('timeflow.session.v1', token(as))
-  vite.moduleGraph.invalidateAll()
-  const locale = await vite.ssrLoadModule('/src/store/locale.js')
-  const theme = await vite.ssrLoadModule('/src/store/theme.js')
-  const { session, clearSession } = await vite.ssrLoadModule('/src/features/auth/session.js')
+  // 새로 고침마다 새 실행기를 쓴다. invalidateAll은 같은 밀리초에 만든 변환 결과를 버려 session 모듈이 둘로 갈렸다(IMP-054)
+  const page = createServerModuleRunner(vite.environments.ssr, { hmr: false, sourcemapInterceptor: false })
+  const locale = await page.import('/src/store/locale.js')
+  const theme = await page.import('/src/store/theme.js')
+  const { session, clearSession } = await page.import('/src/features/auth/session.js')
+  await page.close() // 다 읽은 뒤 닫아 실행기의 리스너가 쌓이지 않게 한다
   if (wait) await settle()
   const enter = (id) => { session.accessToken = id; session.refreshToken = id; session.userId = id }
   return {
@@ -135,6 +139,15 @@ test('테마 설정은 저장된 뒤에만 바꾸고, 저장 위치를 사실대
   assert.ok(view.includes(text) && EN[text])
   assert.ok(!view.includes('이 브라우저에도 함께 저장해'))
 })
+test('새로 고친 앱은 시계가 같은 밀리초에 머물러도 session 모듈 하나만 본다(IMP-054)', async (t) => {
+  await openApp() // 모듈 그래프를 먼저 채운다
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  give('a', DARK, 'en')
+  const app = await openApp()
+  await app.login('a')
+  assert.deepEqual(app.look(), [DARK, 'en'])
+})
 test('늦게 온 불러오기 응답이 방금 저장한 테마·언어를 되돌리지 않는다', async () => {
   give('a', 'pastel', 'ko')
   const app = await openApp()
@@ -145,6 +158,7 @@ test('늦게 온 불러오기 응답이 방금 저장한 테마·언어를 되�
   globalThis.fetch = async (url, options) => { const answer = await real(url, options); if ((options?.method ?? 'GET') === 'GET' && held < 2 && /settings/.test(String(url))) { held++; await wait } return answer }
   try {
     app.enter('a'); await settle()
+    assert.equal(held, 2, '첫 불러오기 두 건이 잡혀 있어야 한다') // 아니면 아래 저장의 읽기가 잡혀 끝나지 않는다
     assert.equal(await app.saveTheme(DARK), true); assert.equal(await app.chooseLocale('en'), true)
     open(); await settle()
     assert.deepEqual(app.look(), [DARK, 'en'])
