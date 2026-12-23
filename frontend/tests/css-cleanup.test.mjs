@@ -67,11 +67,11 @@ test('--font-mono 없음, 숫자는 tabular-nums', () => {
 test('버튼 변형은 한 곳', () => {
   const c = read('design-system/components.css')
   assert.match(c, /\.primary,\s*\.tb-button\[data-variant="primary"\]\s*\{[^}]*background:\s*var\(--c-ink\);[^}]*color:\s*var\(--c-on-ink\)/)
-  assert.match(c, /\.button-secondary,\s*button\.modal-secondary,\s*\.tb-button\[data-variant="secondary"\]\s*\{[^}]*border-color:\s*var\(--c-line-strong\)/)
+  assert.match(c, /\.button-secondary,\s*\.tb-button\[data-variant="secondary"\]\s*\{[^}]*border-color:\s*var\(--c-line-strong\)/)
   assert.match(c, /\.button-text,\s*button\.review,\s*\.tb-button\[data-variant="ghost"\]\s*\{/)
   assert.equal(grepSrc(/^\.primary\s*\{/m, ['styles.css', 'interaction.css', 'typography.css']).length, 0)
   // 옛 클래스 하나만 고른 규칙(선택자 목록이 그 클래스 하나뿐)이 색을 따로 정하지 않는다
-  const legacy = new Set(['.primary', '.button-secondary', 'button.modal-secondary', '.button-text', 'button.review'])
+  const legacy = new Set(['.primary', '.button-secondary', '.button-text', 'button.review'])
   const own = []
   for (const file of GLOBAL) {
     postcss.parse(read(file)).walkRules(r => {
@@ -106,4 +106,18 @@ test('레이아웃 셸의 굵기는 글자 토큰을 쓴다', () => {
 test('렌더하지 않는 채팅 메신저(.chat-messenger) 규칙이 남지 않는다', () => {
   assert.doesNotMatch(read('features/chat/styles/chat.css'), /\.chat-messenger/)
   assert.doesNotMatch(read('features/chat/styles/chat.css'), /\.floating-chat/)
+})
+
+test('지운 Modal.vue와 옛 오른쪽 패널에만 쓰던 선택자가 남지 않는다', () => {
+  const dead = /\.(modal-(card|head|body|footer|toolbar|secondary)|side-panel(-scrim|-close)?)(?![\w-])|\.message-modal \.(chat-input|bubble)/
+  const found = []
+  for (const full of walkSrc().filter(f => /\.(css|vue)$/.test(f))) {
+    const source = readFileSync(full, 'utf8')
+    for (const css of full.endsWith('.vue') ? [...source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]) : [source]) {
+      const root = postcss.parse(css)
+      root.walkRules(r => { for (const s of r.selectors) if (dead.test(s)) found.push(`${path.relative(src, full)} ${s}`) })
+      root.walkAtRules('keyframes', a => { if (a.params === 'panel-in') found.push(`${path.relative(src, full)} @keyframes panel-in`) })
+    }
+  }
+  assert.deepEqual(found, [])
 })

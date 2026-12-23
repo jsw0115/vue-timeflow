@@ -23,15 +23,12 @@ main > header h1 {
 .hero h2 { font-size: 1.75rem; line-height: 1.35; word-break: keep-all; }
 .hero p, .diary-list p, .post-row p, .wiki-body, .mention-body, .bubble { font-size: .9375rem; line-height: 1.7; }
 .head p, .widget-toolbar-copy p, .setting-head p, .form-note { line-height: 1.6; }
-.head h3, .modal-head h3 { overflow-wrap: anywhere; }
+.head h3 { overflow-wrap: anywhere; }
 .secondary, .review { font-size: .875rem; line-height: 1.5; }
-.toolbar, .page-tools, .subpage-title, .modal-head { gap: 12px; }
+.toolbar, .page-tools, .subpage-title { gap: 12px; }
 .toolbar, .page-tools { flex-wrap: wrap; }
-.modal-head h3 { flex: 1; min-width: 0; font-size: 1.125rem; line-height: 1.4; }
-.modal-head .icon { flex: none; }
 .filter button, .tabs button, .domain-tabs button { line-height: 1.5; min-height: 32px; }
-.form-row label, .modal-card label, .setting-content label { line-height: 1.5; }
-.modal-card input, .modal-card select, .modal-card textarea { font-size: .875rem; }
+.form-row label, .setting-content label { line-height: 1.5; }
 .event span, .account span, .workspace span { min-width: 0; }
 .event b { line-height: 1.5; overflow-wrap: anywhere; }
 .event time { white-space: nowrap; flex-shrink: 0; }

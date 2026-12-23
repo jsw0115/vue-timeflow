@@ -119,7 +119,7 @@
   --focus-ring-offset: 2px;
   --opacity-disabled: 0.5;
 }
-/* 터치 기기에서는 거르기 칩·탭(36px)도 --hit-min(web·iOS 44, Android 48) 높이로 키운다. 묶음 안 간격이 4px이라 눌림 영역만 덧대면 이웃과 겹친다(IMP-046) */
+/* 터치 기기에서는 거르기 칩·탭(36px)도 --hit-min(web·iOS 44, Android 48) 높이로 키운다. 눌림 영역만 덧대면 줄바꿈한 이웃과 겹치므로 실제 높이를 키운다(IMP-046) */
 @media (hover: none), (pointer: coarse) {
   :root { --tab-height: var(--hit-min); }
 }
