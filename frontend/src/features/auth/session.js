@@ -50,13 +50,13 @@ function renew(from, { accessToken, refreshToken }) {
 // 토큰이 든 sessionStorage 사본을 따로 갖는다. 로그아웃 알림을 받은 창은 자기 토큰을 서버에서 폐기한 뒤 지운다
 const authChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('timeflow.auth.v1')
 authChannel?.unref?.()
-const announce = (userId, from, { accessToken, refreshToken }) => authChannel?.postMessage({ type: 'tokens', userId, from, accessToken, refreshToken })
+const announce = (userId, from, { accessToken, refreshToken }, all = false) => authChannel?.postMessage({ type: 'tokens', userId, from, accessToken, refreshToken, all })
 if (authChannel) authChannel.onmessage = ({ data }) => {
   // 같은 계정의 창끼리만 주고받는다(IMP-042)
   if (!data?.userId || data.userId !== session.userId) return
   if (data.type === 'logout') endSession().catch(() => {})
-  // 내가 들고 있던 바로 그 토큰의 다음 것만 받는다
-  else if (data.type === 'tokens' && data.from === session.refreshToken) renew(data.from, data)
+  // 내가 들고 있던 바로 그 토큰의 다음 것만 받는다. 비밀번호 변경(all)은 이 계정의 앞 토큰을 모두 끊으므로 따로 로그인한 창도 받는다(DEC-174)
+  else if (data.type === 'tokens' && (data.all || data.from === session.refreshToken)) renew(session.refreshToken, data)
   else if (data.type === 'ask' && session.prior?.includes(mark(data.from))) announce(data.userId, data.from, session)
 }
 const REQUEST_TIMEOUT_MS = 30000
@@ -236,7 +236,7 @@ export function replaceTokens(url, options) {
       const from = session.refreshToken
       // 지금 로그인이 이 요청의 토큰에서 이어진 것일 때만 받는다. 그사이 로그아웃했거나 다시 로그인했으면 버린다
       if (from === original || session.prior?.includes(mark(original))) {
-        announce(userId, from, payload.data)
+        announce(userId, from, payload.data, true)
         const saved = renew(from, payload.data)
         // 다 쓰기 전에 앱이 꺼지면 끊긴 토큰으로 켜진다. 저장소가 막히면 더 붙잡지 않는다
         if (inApp) await withTimeout(() => saved, 'PUT', APP_STORE_WAIT_MS).catch(() => {})

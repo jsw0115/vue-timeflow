@@ -21,7 +21,8 @@ const handle = {
   [REFRESH]: (given) => (live.delete(given.refreshToken) ? reply(200, issue(given.refreshToken.split('-')[0])) : reply(401)),
   [CHANGE]: (given, user) => {
     if (given.currentPassword !== password) return reply(400, null, '비밀번호가 맞지 않아요.')
-    password = given.newPassword; live.clear()
+    password = given.newPassword
+    for (const token of live) if (token.startsWith(`${user}-`)) live.delete(token)
     return reply(200, issue(user))
   },
 }
@@ -62,6 +63,7 @@ async function open(from) {
   opened.push(w)
   return w
 }
+/** 새 탭에서 따로 로그인한 창. 토큰은 서버가 새로 준 것이라 다른 창과 이어지지 않는다. */
 async function signedIn(user = 'u1') { const w = await open(); await w.login(user, password); sent = []; return w }
 const change = (w, over = {}) => w.changePassword({ currentPassword: NOW, newPassword: NEXT, ...over })
 const read = async (w) => (await w.authorizedFetch('/api/tasks')).status
@@ -103,6 +105,65 @@ test('다른 창이 변경보다 먼저 갱신한 토큰도 끊기므로, 두 �
   assert.deepEqual(await changing, { status: 'changed' })
   await until(() => w.session.refreshToken === other.session.refreshToken)
   assert.deepEqual([alive(w), alive(other)], [SIGNED_IN, SIGNED_IN])
+})
+
+test('같은 계정으로 따로 로그인한 탭도 새 토큰으로 이어지고, 로그인이 끝났다고 알리지 않는다', async () => {
+  const other = await signedIn(), seen = [], w = await signedIn()
+  assert.notEqual(other.session.refreshToken, w.session.refreshToken)
+  const stop = watch(() => other.session.userId, (id) => seen.push(id), { flush: 'sync' })
+  await change(w); await flush()
+  assert.equal(await read(other), 200)
+  stop()
+  assert.deepEqual([alive(other), seen, alive(w), calls(REFRESH)], [SIGNED_IN, [], SIGNED_IN, []])
+  // 그 뒤에는 한 로그인이다. 한쪽이 갱신하면 다른 쪽도 옮긴다
+  live.delete(other.session.accessToken)
+  assert.equal(await read(other), 200)
+  await until(() => w.session.refreshToken === other.session.refreshToken)
+  assert.deepEqual([await read(w), alive(w)], [200, SIGNED_IN])
+})
+
+for (const own of [true, false]) test(`바꾼 창의 답이 900ms 늦는 동안 다른 창의 갱신이 거절돼도 두 창 모두 유지된다: ${own ? '따로 로그인한 탭' : '이 창에서 연 창'}`, async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const first = own && await signedIn(), w = await signedIn(), other = first || await open(w)
+  const gate = hold(CHANGE), changing = change(w)
+  await until(() => calls(CHANGE).length); await flush()
+  const reading = follow(read(other))
+  await until(() => calls(REFRESH).length); await flush()
+  t.mock.timers.tick(900); await flush()
+  assert.deepEqual([reading.state, other.session.userId], ['pending', 'u1'])
+  gate.release()
+  assert.deepEqual(await changing, { status: 'changed' })
+  await until(() => live.has(other.session.refreshToken))
+  t.mock.timers.tick(100)
+  await until(() => reading.state !== 'pending' && w.session.refreshToken === other.session.refreshToken)
+  assert.deepEqual([reading.value, alive(other), alive(w)], [200, SIGNED_IN, SIGNED_IN])
+})
+
+/** 바꾼 창이 보낸 알림을 받아 두었다가 늦게 다시 보낸다. */
+async function lateNotice(w, before) {
+  const channel = new BroadcastChannel('timeflow.auth.v1')
+  try {
+    const got = new Promise((done) => { channel.onmessage = ({ data }) => { if (data.type === 'tokens') done(data) } })
+    await change(w)
+    const notice = await got
+    channel.onmessage = null
+    await before()
+    channel.postMessage(notice); await flush(); await new Promise((done) => setTimeout(done, 20))
+  } finally { channel.close() }
+}
+test('다른 계정으로 로그인한 탭은 비밀번호 변경의 새 토큰을 받지 않는다. 막 계정을 바꾼 뒤 알림이 늦게 와도 같다', async () => {
+  const always = await signedIn('u2'), switched = await signedIn(), w = await signedIn()
+  let kept
+  await lateNotice(w, async () => { await switched.login('u3', 'fake-other-3'); kept = [always, switched].map((each) => ({ ...each.session })) })
+  assert.deepEqual([always, switched].map((each) => ({ ...each.session })), kept)
+  assert.deepEqual([always, switched].map((each) => [each.session.userId, each.sessionNotice.ended]), [['u2', false], ['u3', false]])
+  assert.deepEqual([await read(always), await read(switched)], [200, 200])
+})
+
+test('로그아웃한 탭은 비밀번호 변경의 새 토큰을 받지 않는다. 막 로그아웃한 뒤 알림이 늦게 와도 같다', async () => {
+  const never = await open(), left = await signedIn(), w = await signedIn()
+  await lateNotice(w, () => left.logout())
+  assert.deepEqual([{ ...never.session }, { ...left.session }], [{}, {}])
 })
 
 test('변경의 답을 기다리는 동안 다른 요청이 401을 받고 갱신도 거절돼도 로그인이 끝나지 않고, 새 토큰으로 다시 보낸다', async (t) => {
