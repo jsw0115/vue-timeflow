@@ -192,6 +192,19 @@ test('지우기는 지금 계정의 항목만 모두 지운다(로그아웃 안�
   assert.equal((await storage.list('A')).length, 1)
 })
 
+test('지울 계정을 주면 지금 로그인한 계정이 아니라 그 계정의 항목만 지운다', async () => {
+  const storage = memoryOutboxStorage(), server = fakeServer(), owner = { value: 'A' }
+  const outbox = createOutbox({ storage, request: server.request, owner: () => owner.value })
+  await outbox.enqueue({ kind: 'memo', op: 'create', body: { title: 'A' } })
+  owner.value = 'B'
+  await outbox.enqueue({ kind: 'memo', op: 'create', body: { title: 'B' } })
+  await outbox.clear('A')
+  assert.deepEqual([(await storage.list('A')).length, (await storage.list('B')).length, outbox.state.items.length], [0, 1, 1])
+  owner.value = null
+  await outbox.clear('B')
+  assert.deepEqual([(await storage.list('B')).length, outbox.state.items.length], [0, 0], '로그인이 끝난 뒤에도')
+})
+
 /** 409 뒤 최신 값 조회까지 실패해 비교할 수 없는 항목 하나를 만든다. */
 async function unreadItem() {
   const made = setup(), { server, outbox } = made

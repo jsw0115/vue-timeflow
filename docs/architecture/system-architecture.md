@@ -39,7 +39,7 @@ flowchart TB
 | 영속성 | JPA, Querydsl, JDBC | 엔티티·검색·신규 기능 저장. 모든 도메인이 같은 ORM 방식은 아님 |
 | DB | MySQL 8.4, Flyway | 영속 저장·증분 migration. JPA는 validate |
 | 실시간 | Redis 7.4, REST·SSE | 채팅 이벤트·입력 중·활성 상태. 장기 메시지는 MySQL |
-| 인증 | Spring Security, JWT, 토큰 해시·auth_version | 사용자·역할·정지·무효화. sessionStorage는 XSS 비밀 저장소가 아님 |
+| 인증 | Spring Security, JWT, 토큰 해시·auth_version | 사용자·역할·정지·무효화. 웹은 sessionStorage, iOS·Android 앱은 키체인·키스토어(DEC-165). 둘 다 XSS를 막는 비밀 저장소는 아님 |
 | 관찰 | Log4j2, Actuator health | 기본 상태·오류 확인. 운영 지표·알림·SLO는 추가 실측 필요 |
 | 배포 | Docker Compose, Nginx, Caddy, GitLab CI | 웹·API·DB·Redis와 선택 HTTPS. Pages는 정적 웹만 제공 |
 | 문서 | Markdown, Mermaid, OpenAPI, Python | 수정 가능한 원문·계약 대조·DB 문서 생성 |

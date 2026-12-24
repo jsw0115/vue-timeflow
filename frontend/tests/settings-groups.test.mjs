@@ -126,10 +126,15 @@ test('프로필은 없는 이메일 변경 기능을 보안 · 계정에서 할 
 test('보안 · 계정: 회원 탈퇴는 로그아웃 아래, 시연 안내 위에 있다', () => {
   assert.match(read('views/settings/SettingsSecurityView.vue'), /<SignOutSection \/>\s*<WithdrawalSection [^>]*\/>\s*<p class="sample-label">/)
 })
-test('기기 로그아웃·다른 기기 모두 로그아웃은 destructive 로그아웃, 소셜 연동 해제는 기본 tone 연동 해제', async () => {
+test('시연 기기 목록에는 모두 로그아웃 단추가 없다. 실제로 끊는 단추(SignOutSection)와 헷갈리지 않게 한다', async () => {
+  const { vm, html } = await mount('views/settings/SettingsSecurityView.vue')
+  assert.equal(vm.logoutAll, undefined)
+  assert.doesNotMatch(html, /다른 기기 모두 로그아웃/)
+  assert.match(html, /아래 소셜 연동·로그인 기기·보안 옵션은 시연용 예시예요/)
+  assert.equal(vm.devices.length, 3)
+})
+test('기기 로그아웃은 destructive 로그아웃, 소셜 연동 해제는 기본 tone 연동 해제', async () => {
   await confirmCase('SettingsSecurityView', v => v.logout(v.devices[1]), { tone: 'destructive', label: '로그아웃' })
-  const all = await confirmCase('SettingsSecurityView', v => v.logoutAll(), { tone: 'destructive', label: '로그아웃' })
-  assert.deepEqual(all.devices.map(d => d.current), [true])
   // 연동이 하나뿐이면 확인 없이 막으므로(최소 1개 유지) 하나를 더 연동해 둔다
   const social = await confirmCase('SettingsSecurityView', v => v.toggleSocial(v.socials[0]), { tone: undefined, label: '연동 해제' }, v => { v.socials[1].linked = true })
   assert.equal(social.socials[0].linked, false)

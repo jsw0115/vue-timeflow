@@ -195,7 +195,7 @@
 
 ## 8. API와 인증
 
-- 세션은 `features/auth/session.js`의 `reactive` 객체이며 `sessionStorage('timeflow.session.v1')`에 저장한다. 다른 창 로그아웃은 `BroadcastChannel('timeflow.auth.v1')`로 전파한다. 401이면 단일 비행 refresh 후 재시도하고, 실패하면 세션 종료 배너를 띄운다.
+- 세션은 `features/auth/session.js`의 `reactive` 객체이며 웹에서는 `sessionStorage('timeflow.session.v1')`, iOS·Android 앱에서는 보안 저장소에 저장한다(DEC-165). 다른 창 로그아웃은 `BroadcastChannel('timeflow.auth.v1')`로 전파한다. 401이면 단일 비행 refresh 후 재시도하고, 실패하면 세션 종료 배너를 띄운다.
 - `features/auth/apiRequest.js`는 `{success, data, message}` 봉투를 검증하는 얇은 래퍼다. 클라이언트는 `features/*/…Client.mjs`로 분산돼 있고 약 75개 파일이 import한다.
 - **라우터 가드가 없다(사실).** `beforeEach`·`beforeEnter`가 0건이다. 로그아웃 상태에서도 모든 사용자 화면이 열리고(로컬 시연), 로그인 요구는 화면·스토어가 개별 판단한다.
 - 관리자 접근은 `AdminApp.vue`가 `/api/auth/me`와 관리자 API 응답(403)으로 메뉴를 숨기고, 서버가 매 요청 `ROLE_ADMIN`과 세부 역할을 다시 검사한다. 메뉴 숨김은 보안 통제가 아니다.
