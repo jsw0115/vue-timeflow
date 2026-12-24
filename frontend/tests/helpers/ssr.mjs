@@ -39,16 +39,17 @@ export async function mount(path, props = {}, url = '/', slots = {}) {
   const html = await renderToString(app)
   return { vm, html }
 }
-/** SFC의 실제 template을 브라우저용으로 엮어 흉내 낸 요소에 그린다. value는 Vue DOM처럼 다시 그릴 때마다 지금 값과 다르면 덮어쓴다. 누르기·포커스·감시를 시험할 때 쓴다. stubs는 비울 이름 목록이거나, slot을 그려야 하면 {이름: 컴포넌트}다. */
-export async function drawn(file, props, stubs = []) {
+/** SFC의 실제 template을 브라우저용으로 엮어 흉내 낸 요소에 그린다. value는 Vue DOM처럼 다시 그릴 때마다 지금 값과 다르면 덮어쓴다. 누르기·포커스·감시를 시험할 때 쓴다. stubs는 비울 이름 목록이거나, slot을 그려야 하면 {이름: 컴포넌트}다. plugins는 router처럼 앱에 붙일 것이다. */
+export async function drawn(file, props, stubs = [], plugins = []) {
   const sfc = (await load(file)).default, source = readFileSync(new URL('../../src/' + file, import.meta.url), 'utf8')
   const all = (el) => [el, ...el.kids.flatMap(all)]
   // 실제 DOM 요소처럼 ref에 넣어도 반응형으로 감싸지 않는다
-  const node = (tag, text = '') => markRaw({ tag, text, on: {}, kids: [], up: null, get parentElement() { return this.up }, contains(el) { return all(this).includes(el) }, focus() { document.activeElement = this } })
+  const node = (tag, text = '') => markRaw({ tag, text, on: {}, kids: [], up: null, get parentElement() { return this.up }, get options() { return all(this).filter((el) => el.tag === 'option') }, contains(el) { return all(this).includes(el) }, focus() { document.activeElement = this }, addEventListener(name, run) { this.on[name] = run }, scrollIntoView() {}, getRootNode() { return this } })
   const { createApp } = createRenderer({
     createElement: (tag) => node(tag), createText: (text) => node('#text', text), createComment: () => node('#comment'), setText(el, text) { el.text = text }, setElementText(el, text) { el.text = text }, setScopeId() {},
     insert(el, up, before) { if (el.up) el.up.kids.splice(el.up.kids.indexOf(el), 1); el.up = up; up.kids.splice(before ? up.kids.indexOf(before) : up.kids.length, 0, el) },
-    remove(el) { if (el.up) { el.up.kids.splice(el.up.kids.indexOf(el), 1); el.up = null } },
+    // 브라우저처럼 포커스를 쥔 요소가 사라지면 포커스는 body로 풀린다
+    remove(el) { if (globalThis.document?.body && all(el).includes(document.activeElement)) document.activeElement = document.body; if (el.up) { el.up.kids.splice(el.up.kids.indexOf(el), 1); el.up = null } },
     parentNode: (el) => el.up, nextSibling: (el) => el.up.kids[el.up.kids.indexOf(el) + 1] ?? null,
     patchProp(el, key, _, value) {
       if (/^on[A-Z]/.test(key)) el.on[key.slice(2).toLowerCase()] = value
@@ -61,6 +62,7 @@ export async function drawn(file, props, stubs = []) {
   const app = createApp({ ...sfc, ssrRender: undefined, setup: (own, context) => ({ ...sfc.setup(own, context) }), render: compile(template), components: Array.isArray(stubs) ? Object.fromEntries(stubs.map((name) => [name, stub])) : stubs }, props)
   const root = node('root')
   app.provide(ssrContextKey, {})
+  for (const plugin of plugins) app.use(plugin)
   app.mount(root)
   return { app, root, find: (tag) => all(root).filter((el) => el.tag === tag), text: () => all(root).map((el) => el.text).join(''), inputs: () => all(root).filter((el) => el.tag === 'input') }
 }

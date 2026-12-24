@@ -687,10 +687,10 @@ test('409로 거절된 뒤 새 일정을 지우지 못하면 다시 불러와 �
   }
 })
 
-test('일정 창은 남은 새 일정이 있으면 모든 저장 단추를 막고, 안내 아래에 다시 불러오기 단추를 둔다', () => {
+test('일정 창은 저장이 막히면(남은 새 일정 등) 모든 저장 단추를 막고, 안내 아래에 다시 불러오기 단추를 둔다', () => {
   const view = readFileSync(new URL('../src/views/events/EventListView.vue', import.meta.url), 'utf8')
   assert.match(view, /role="alert">\{\{ splitMessage \}\}<\/p>\s*<TbButton v-if="splitLeft" :loading="rechecking" @click="recheckSplit">\{\{ rechecking \? tr\('불러오는 중'\) : tr\('다시 불러오기'\) \}\}<\/TbButton>/)
   for (const handler of ['saveDetail', 'saveOccurrence', 'skipOccurrence', 'revertOccurrence']) {
-    assert.match(view, new RegExp(`:disabled="[^"]*!!splitLeft[^"]*"[^>]*@click="${handler}"`), handler)
+    assert.match(view, new RegExp(`:disabled="[^"]*!!blocked[^"]*"[^>]*@click="${handler}"`), handler)
   }
 })
