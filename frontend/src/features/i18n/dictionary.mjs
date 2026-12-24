@@ -3045,6 +3045,7 @@ export const EN = {
   "가입을 마쳤어요. 가입한 이메일과 비밀번호로 로그인해 주세요.": "You're signed up. Sign in with the email and password you used.",
   "비밀번호를 잊으셨나요?": "Forgot your password?",
   "이 탭을 사용하는 동안 로그인 상태를 유지해요.": "You stay signed in while this tab is open.",
+  "앱을 닫아도 로그인 상태를 유지해요. 함께 쓰는 기기라면 쓴 뒤 로그아웃해 주세요.": "You stay signed in even after you close the app. On a shared device, sign out when you're done.",
   "로그인하는 중…": "Signing in…",
   "또는": "or",
   "아직 계정이 없으신가요?": "Don't have an account?",

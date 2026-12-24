@@ -3,7 +3,7 @@ import { tr } from '../../store/locale'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BrandMark from '../../components/brand/BrandMark.vue'
-import { login, session, sessionNotice } from '../../features/auth/session'
+import { inApp, login, session, sessionNotice } from '../../features/auth/session'
 
 const router = useRouter()
 const route = useRoute()
@@ -66,7 +66,7 @@ function social(provider) {
             <router-link to="/auth/reset-password" class="inline-link login-reset">{{ tr('비밀번호를 잊으셨나요?') }}</router-link>
           </div>
           <input id="login-password" v-model="password" type="password" autocomplete="current-password" aria-describedby="login-help" :aria-invalid="attempted && !!error && error.startsWith('비밀번호')" />
-          <p id="login-help" class="input-field-help" :data-state="attempted && error ? 'error' : undefined">{{ attempted && error ? tr(error) : tr('이 탭을 사용하는 동안 로그인 상태를 유지해요.') }}</p>
+          <p id="login-help" class="input-field-help" :data-state="attempted && error ? 'error' : undefined">{{ attempted && error ? tr(error) : inApp ? tr('앱을 닫아도 로그인 상태를 유지해요. 함께 쓰는 기기라면 쓴 뒤 로그아웃해 주세요.') : tr('이 탭을 사용하는 동안 로그인 상태를 유지해요.') }}</p>
           <p v-if="notice" class="input-field-help" data-state="error" role="alert">{{ tr(notice) }}</p>
           <button type="submit" class="primary" :disabled="busy" :aria-busy="busy ? 'true' : undefined">{{ busy ? tr('로그인하는 중…') : tr('로그인') }}</button>
         </form>

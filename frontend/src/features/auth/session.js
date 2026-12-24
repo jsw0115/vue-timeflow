@@ -4,7 +4,7 @@ import { readLogin, writeLogin } from './appSession.js'
 
 const key = 'timeflow.session.v1'
 // 앱은 끄면 sessionStorage가 지워지고, Android 웹뷰는 그것도 파일로 남긴다. 그래서 보안 저장소만 쓴다
-const inApp = Boolean(globalThis.Capacitor?.isNativePlatform?.())
+export const inApp = Boolean(globalThis.Capacitor?.isNativePlatform?.())
 function restore() {
   if (inApp) return {} // drawSignedIn이 읽는다
   try { return JSON.parse(sessionStorage.getItem(key) || 'null') || {} } catch { return {} }
