@@ -1604,7 +1604,7 @@ test('확인하려고 다시 읽는 사이 다른 기록에 적거나 저장하�
       go()
       await pressed
       await flush()
-      assert.deepEqual([heldOf(name, vm)[0], mineOf(name, vm), router.currentRoute.value.fullPath, shown(), failedSaves[0].notes], ['d2', '둘째에 적은 것', url, [[key, '회의', 'unknown']], [READ]], at)
+      assert.deepEqual([heldOf(name, vm)[0], mineOf(name, vm), router.currentRoute.value.fullPath, shown(), failedSaves[0]?.notes], ['d2', '둘째에 적은 것', url, [[key, '회의', 'unknown']], [READ]], at)
       if (act !== '적는 중') { answerPut(); await flush() }
       assert.deepEqual([server.db.get('d1').title, server.db.get('d2').title, vm.conflict?.latest.id, shown()], ['남의 제목', { '적는 중': '다른 기록', '저장하는 중': '둘째에 적은 것', '저장하는 중 409': '남이 고친 둘째' }[act], act === '저장하는 중 409' ? 'd2' : undefined, [[key, '회의', 'unknown']]], at)
       app.unmount()
@@ -1664,9 +1664,10 @@ test('할 일의 실패가 남은 채 연결 없이 새 제목을 저장했으�
   await vm.save()
   await flush()
   const waiting = () => queue.outbox.state.items.map((item) => item.body.title)
-  assert.deepEqual([waiting(), shown()], [['나중 제목'], [[key, '회의', 'changed']]])
+  const before = [waiting(), shown()]
   await retryFailedSave(key)
   globalThis.fetch = online
+  assert.deepEqual([waiting(), before], [['나중 제목'], [['나중 제목'], [[key, '회의', 'changed']]]])
   // 아직 보내기 전에 열어도 바뀌지 않은 것으로 보지 않는다
   await openFailedSave(key)
   await flush()
@@ -1678,21 +1679,23 @@ test('할 일의 실패가 남은 채 연결 없이 새 제목을 저장했으�
   app.unmount()
 })
 
+/** 체크리스트 항목 추가를 받는 서버. lose면 저장하고도 답을 잃는다. */
+const takesItems = (server) => {
+  const { answer } = server
+  server.answer = async (method, path, body) => {
+    if (method !== 'POST' || !path.endsWith('/checklist-items')) return answer(method, path, body)
+    const forced = await server.fail('PUT', path)
+    if (forced) return [forced]
+    const row = { id: 'c' + (server.checklist.length + 1), version: 1, title: body.title, completed: false, assigneeId: null }
+    server.checklist = [...server.checklist, row]
+    if (server.lose) throw timedOut()
+    return [201, row]
+  }
+}
 test('할 일의 실패가 남은 채 같은 체크리스트 항목을 다시 적어 저장했으면, "다시 저장"이 항목을 하나 더 만들지 않는다. 저장된 답을 잃었어도 같다', async () => {
   for (const lost of [false, true]) {
     const { app, vm, server, key, shown, answer, open, retryFailedSave } = await leftSaving('할 일', '갔다 돌아옴', {
-      before: (server) => {
-        const { answer } = server
-        server.answer = async (method, path, body) => {
-          if (method !== 'POST' || !path.endsWith('/checklist-items')) return answer(method, path, body)
-          const forced = await server.fail('PUT', path)
-          if (forced) return [forced]
-          const row = { id: 'c' + (server.checklist.length + 1), version: 1, title: body.title, completed: false, assigneeId: null }
-          server.checklist = [...server.checklist, row]
-          if (server.lose) throw timedOut()
-          return [201, row]
-        }
-      },
+      before: takesItems,
       edit: (vm) => { vm.draft.subtasks.push({ id: 'local-1', title: '우유 사기', done: false, assigneeId: null }) },
     })
     await answer()
@@ -1702,9 +1705,11 @@ test('할 일의 실패가 남은 채 같은 체크리스트 항목을 다시 �
     await vm.save()
     await flush()
     server.lose = false
+    const before = shown()
     await retryFailedSave(key)
     await flush()
-    assert.deepEqual([server.checklist.map((item) => item.title), shown()], [['우유 사기'], [[key, '회의', 'changed']]], String(lost))
+    // 할 일의 version은 그대로다. 저장된 것을 알면 바로 바뀌고, 답을 잃었으면 다시 보내기 전에 읽어 안다
+    assert.deepEqual([server.checklist.map((item) => item.title), before, shown()], [['우유 사기'], [[key, '회의', lost ? 'failed' : 'changed']], [[key, '회의', 'changed']]], String(lost))
     await open()
     // 답을 잃은 저장은 창에 적은 채 남아 있어 버릴지 묻는다
     confirmState.resolve?.(true)
@@ -1712,6 +1717,18 @@ test('할 일의 실패가 남은 채 같은 체크리스트 항목을 다시 �
     assert.deepEqual([vm.conflict, vm.draft.subtasks.map((item) => item.id), shown()], [null, ['c1'], []], '같은 항목이 이미 있으면 다시 묻지 않는다')
     app.unmount()
   }
+})
+
+test('제목만 고친 할 일의 실패는 그 뒤에 체크리스트만 바뀌었으면 서로 겹치지 않아 그대로 "다시 저장"한다', async () => {
+  const { app, vm, server, key, shown, answer, retryFailedSave } = await leftSaving('할 일', '갔다 돌아옴', { before: takesItems })
+  await answer()
+  vm.draft.subtasks.push({ id: 'local-9', title: '우유 사기', done: false, assigneeId: null })
+  await vm.save()
+  await flush()
+  assert.deepEqual(shown(), [[key, '회의', 'failed']])
+  await retryFailedSave(key)
+  assert.deepEqual([server.db.get('d1').title, server.checklist.map((item) => item.title), shown()], ['내 제목', ['우유 사기'], []])
+  app.unmount()
 })
 
 test('할 일의 "다시 저장"은 체크리스트를 고쳤을 때만 최신 체크리스트를 먼저 읽고, 읽지 못하면 보내지 않고 알림을 남긴다. 제목만 고쳤으면 연결이 없을 때 전처럼 대기열에 넣는다', async () => {
@@ -1741,19 +1758,20 @@ test('할 일의 "다시 저장"은 체크리스트를 고쳤을 때만 최신 �
 const holdChecklists = (server) => { const gates = []; server.fail = (method, path) => (method === 'GET' && path.endsWith('/checklist-items') ? new Promise((resolve) => { gates.push(() => resolve(0)) }) : 0); return gates }
 test('할 일의 체크리스트를 읽는 중에 알림에서 열어도 남겨 둔 체크리스트 입력이 서버 값으로 덮이지 않는다. 답의 순서는 상관없다', async () => {
   const item = { id: 'c1', version: 1, title: '항목', completed: false, assigneeId: null }
-  for (const order of [[0, 1], [1, 0]]) {
+  // 둘째 자리는 처음 연 화면과, 다른 할 일을 보다가 옮긴 화면이다
+  for (const [order, from] of [[[0, 1], 'd1'], [[1, 0], 'd1'], [[0, 1], 'd2']]) {
     const left = await leftSaving('할 일', '다른 화면', { before: (server) => { server.checklist = [item] }, edit: (vm) => { vm.draft.title = '내 제목'; vm.draft.subtasks[0].title = '내 항목' }, answer: () => 0, change: { title: '남의 제목' } })
     await left.answer()
-    // 앞에서 보던 할 일의 체크리스트를 새로 적은 것으로 보고 버릴지 묻지 않는다
-    const { app, vm, go } = await live(SCREENS['할 일'].file, '/tasks/d2')
+    let gates = holdChecklists(left.server)
+    const { app, vm, go } = await live(SCREENS['할 일'].file, '/tasks/' + from)
     await flush()
-    const gates = holdChecklists(left.server)
-    await go('/tasks/d1')
+    if (from === 'd2') { gates[0](); await flush(); gates = holdChecklists(left.server); await go('/tasks/d1') }
     await left.openFailedSave(left.key)
     await flush()
-    assert.deepEqual([gates.length, confirmState.open], [2, false])
+    // 앞에서 보던 할 일의 체크리스트를 새로 적은 것으로 보고 버릴지 묻지 않는다
+    assert.deepEqual([gates.length, confirmState.open], [2, false], from)
     for (const at of order) { gates[at](); await flush() }
-    assert.deepEqual([vm.draft.title, vm.draft.subtasks.map((row) => row.title), vm.baseline.map((row) => row.title), vm.conflict?.latest.title, left.shown()], ['내 제목', ['내 항목'], ['항목'], '남의 제목', []], String(order))
+    assert.deepEqual([vm.draft.title, vm.draft.subtasks.map((row) => row.title), vm.baseline.map((row) => row.title), vm.conflict?.latest.title, left.shown()], ['내 제목', ['내 항목'], ['항목'], '남의 제목', []], `${order} ${from}`)
     app.unmount()
     left.app.unmount()
   }

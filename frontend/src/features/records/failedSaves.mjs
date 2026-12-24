@@ -16,9 +16,9 @@ export const failedSaves = reactive([])
 export const opening = ref('')
 const saves = new Map()
 /** 남겨 둔 입력의 기준과 지금 목록이 다른가. 대기열에 든 수정은 version이 아직 그대로다. */
-const changed = ({ store, input: { base } }) => {
+const changed = ({ store, input: { base }, moved }) => {
   const row = store.list.value.find((item) => item.id === base.id)
-  return Boolean(row && (row.offline || row.version !== base.version))
+  return Boolean(row && (row.offline || row.version !== base.version || moved?.()))
 }
 const drop = (key) => {
   saves.delete(key)
@@ -38,7 +38,7 @@ effectScope(true).run(() => {
 /**
  * 옮긴 뒤 끝난 저장의 실패를 알린다. key가 같으면 앞 알림을 바꾼다.
  * owner는 저장을 누를 때의 계정, input은 { base: 저장 기준 기록, draft: 입력 }에 화면이 더 필요한 값을 붙인 것, store는 그 기록의 목록이다.
- * retry()는 남겨 둔 입력으로 다시 저장하고, open()은 그 기록의 화면으로 간다. creates는 저장이 새 기록도 만들 때 준다.
+ * retry()는 남겨 둔 입력으로 다시 저장하고, open()은 그 기록의 화면으로 간다. creates는 저장이 새 기록도 만들 때, moved()는 version만으로 알 수 없는 변경이 있을 때 준다.
  */
 export function reportFailedSave(save) {
   const { key, name, owner, error, input: { draft } } = save, kind = error.kind ?? errorKind(error)

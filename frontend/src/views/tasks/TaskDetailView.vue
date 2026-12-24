@@ -135,13 +135,15 @@ async function save() {
     }
     throw error
   })
-  // 체크리스트 추가에는 version이 없어 두 번 보내도 서버가 막지 않는다. 다시 보내기 전에 읽어 보고, 기준과 다르면 비교하게 한다
+  // 체크리스트 추가에는 version이 없어 두 번 보내도 서버가 막지 않는다. 고친 체크리스트의 기준이 달라졌으면 다시 보내지 않고 비교하게 한다
+  const untouched = () => sameChecklist(kept.baseline, kept.draft.subtasks)
+  const moved = () => !untouched() && stamps(taskStore.checklist(kept.base).items) !== stamps(kept.baseline)
   const retry = async () => {
-    if (sameChecklist(kept.baseline, kept.draft.subtasks)) return send()
+    if (untouched()) return send()
     const entry = await taskStore.loadChecklist(kept.base)
     // 보내기 전에 멈췄으므로 저장됐는지 모르는 실패(504)로 알리지 않게 종류만 넘긴다
     if (entry.status !== 'ready') throw { kind: entry.error?.kind ?? 'server' }
-    if (stamps(entry.items) !== stamps(kept.baseline)) throw { kind: 'changed' }
+    if (moved()) throw { kind: 'changed' }
     return send()
   }
   const result = await saving.run(send)
@@ -150,7 +152,7 @@ async function save() {
   if (result.busy) return
   if (!stillOn(id, saving) || visit !== opened) {
     saving.reset()
-    if (!result.ok) reportFailedSave({ key: 'task:' + id, name: kept.base.title, owner, error: result.error, input: kept, store: taskStore, retry, open: () => router.push('/tasks/' + id) })
+    if (!result.ok) reportFailedSave({ key: 'task:' + id, name: kept.base.title, owner, error: result.error, input: kept, store: taskStore, retry, moved, open: () => router.push('/tasks/' + id) })
     return
   }
   if (result.ok) {
