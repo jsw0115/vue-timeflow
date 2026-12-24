@@ -9,7 +9,7 @@
 | 웹 빌드 | `npm run build:web` | PASS, 종료 0 |
 | 백엔드 전체 | `./gradlew test --rerun --console=plain` | PASS, 664/664(종료 0). IMP-070의 불안정 시험은 이번 실행에서 나타나지 않음 |
 | 문서·지침 | `verify_documentation.py`, `verify_agent_kit.py` | PASS, 종료 0 |
-| (a) 앱 | `VITE_API_BASE_URL=http://localhost:8080 npm run mobile:ios -- <UDID>` 뒤 Maestro 2.14.0 | PASS. 할 일 마감일·마감 시각이 다른 칸과 같은 폭, 업무일지 출근·퇴근이 겹치지 않음, 모집 마감이 화면 안. 신고에는 없던 새 일정 창에서도 같은 겹침을 재현해 함께 고침. 알림 방해 금지·다이어리 작성·기록 월도 정상. 모집 마감은 빈 칸만 봄 |
+| (a) 앱 | `VITE_API_BASE_URL=http://localhost:8080 npm run mobile:ios -- <UDID>` 뒤 Maestro 2.14.0 | PASS. 할 일 마감일·마감 시각이 다른 칸과 같은 폭, 업무일지 출근·퇴근이 겹치지 않음, 모집 마감이 화면 안. 신고에는 없던 새 일정 창에서도 같은 겹침을 재현해 함께 고침. `.input-field` 밖의 칸도 봄: 알림 방해 금지·다이어리 작성·기록 월(값 있음), 반복 마지막 날짜(빈 칸, 높이 그대로). 모집 마감은 빈 칸만 봄 |
 | (b) 앱 | 더보기를 내린 뒤 내 글 → 태그 모아보기 → 오늘 | PASS. 세 화면 모두 맨 위에서 열림(고치기 전에는 내려간 채 열림) |
 | (c) 앱 | 시험 계정으로 로그인 | PASS. 작성자가 계정 닉네임, 예시 글·예시 태그 없음 |
 | 브라우저 390·1280 | 저장소 밖 임시 스크립트, 폭마다 새 계정 3개 | PASS, 42/42. 고치기 전에는 b·c·d·e 항목이 실패 |
