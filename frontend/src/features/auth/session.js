@@ -40,6 +40,7 @@ function save(value) {
   sessionStorage.setItem(key, JSON.stringify(value))
 }
 export function clearSession() { return save({}) }
+export function renameSession(nickname) { return save({ ...session, nickname }) }
 // 지난 refresh 토큰은 원문 대신 끝부분(서명)만 둔다
 const mark = (token) => String(token).slice(-43)
 /** from의 다음 토큰을 저장한다. save의 promise를 준다. 지난 토큰 목록은 뒤처진 창이 물을 때 쓰므로 세션과 함께 둬 새로 고쳐도 남긴다. */
@@ -222,7 +223,7 @@ export async function authorizedFetch(url, options = {}, send = fetch) {
   return response
 }
 /**
- * 비밀번호 변경처럼 서버가 이 계정의 앞 토큰을 모두 끊고 새 토큰을 주는 요청을 보내고, 받은 토큰으로 이 로그인을 잇는다(DEC-174). 답의 { status, message }를 주고, 답을 모르면 status가 0이다.
+ * 비밀번호 변경처럼 서버가 이 계정의 앞 토큰을 모두 끊고 새 토큰을 주는 요청을 보내고, 받은 토큰으로 이 로그인을 잇는다(DEC-174). 답의 { status, message }를 주고, 답을 모르면 status가 0이다. late는 그 요청이 정말 끝날 때(60초까지) 끝나는 promise다.
  * refresh처럼 부른 쪽은 30초까지만 기다리지만 요청은 끊지 않고, 늦게 온 토큰도 저장한다. 겹친 갱신이 그사이 받은 토큰은 서버가 이미 끊었으므로 덮는다.
  */
 export function replaceTokens(url, options) {
@@ -243,6 +244,6 @@ export function replaceTokens(url, options) {
       }
       return { status: response.status }
     }, 'PUT', REFRESH_LIMIT_MS)
-    return (changing = withTimeout(() => answer).catch(() => ({ status: 0 })))
+    return (changing = withTimeout(() => answer).catch(() => ({ status: 0, late: answer })))
   })
 }

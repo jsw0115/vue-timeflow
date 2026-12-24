@@ -17,7 +17,14 @@ test('서버 정책과 같은 기준으로 통과·실패를 가른다', () => {
 test('UTF-8로 72바이트까지다. 한글·이모지는 72자 안에서도 넘는다', () => {
   assert.equal(passwordProblem('가'.repeat(23) + 'ab1'), '')
   for (const over of ['가'.repeat(23) + 'ab12', '😀'.repeat(18) + 'a']) assert.match(passwordProblem(over), /72바이트/)
-  assert.ok(EN[passwordProblem('가'.repeat(24) + '1')])
+})
+
+test('어느 규칙에 걸려도 같은 말투(해요체)로 알리고, 영어도 있다', () => {
+  for (const wrong of ['abc123', '가'.repeat(24) + '1', 'abcd 1234', 'abcdefgh']) {
+    const reason = passwordProblem(wrong)
+    assert.doesNotMatch(reason, /니다/, reason)
+    assert.ok(EN[reason], reason)
+  }
 })
 
 test('공백은 자르지 않고 어디에 있든 거절한다. 전각 공백과 줄바꿈 없는 공백도 같다', () => {

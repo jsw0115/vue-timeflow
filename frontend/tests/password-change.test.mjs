@@ -315,6 +315,57 @@ for (const [name, act] of Object.entries(leave)) for (const late of [false, true
   assert.deepEqual([changing.value, { ...w.session }, tab.get(KEY)], [{ status: late ? 'unknown' : 'changed' }, kept, saved])
 })
 
+// ── 화면이 보이는 상태(passwordChange). 화면을 떠났다 돌아와도 남게 모듈에 있다 ──
+const seen = (w) => [w.passwordChange.busy, w.passwordChange.result]
+const WRONG = { status: 'refused', code: 400, message: '비밀번호가 맞지 않아요.' }
+
+test('기다리는 동안 busy이고, 답이 오면 결과가 남으며, 다시 보내면 앞의 결과를 지운다', async () => {
+  const w = await signedIn()
+  assert.deepEqual(seen(w), [false, null])
+  await change(w, { currentPassword: 'fake-wrong-9' }).catch(() => {}); await flush()
+  assert.deepEqual(seen(w), [false, WRONG])
+  const gate = hold(CHANGE), changing = change(w)
+  assert.deepEqual(seen(w), [true, null])
+  gate.release(); await changing; await flush()
+  assert.deepEqual(seen(w), [false, { status: 'changed' }])
+})
+
+test('30초에 unknown을 준 뒤에도 요청이 살아 있는 동안은 busy다. 늦은 답이 오거나 60초에 끊기면 풀린다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const answered of [true, false]) {
+    const w = await signedIn(), gate = hold(CHANGE)
+    void change(w, { currentPassword: password })
+    await until(() => calls(CHANGE).length); await flush()
+    t.mock.timers.tick(30000); await flush()
+    assert.deepEqual(seen(w), [true, { status: 'unknown' }])
+    if (answered) gate.release()
+    else { t.mock.timers.tick(29999); await flush(); assert.equal(w.passwordChange.busy, true); t.mock.timers.tick(1) }
+    await flush()
+    assert.deepEqual(seen(w), [false, { status: 'unknown' }])
+  }
+})
+
+for (const [name, act] of Object.entries(leave).slice(0, 3)) test(`답이 오기 전에 ${name} 상태를 바로 비우고, 늦게 온 답도 넣지 않는다`, async () => {
+  const w = await signedIn(), gate = hold(CHANGE), changing = change(w)
+  await until(() => calls(CHANGE).length); await flush()
+  await act(w)
+  assert.deepEqual(seen(w), [false, null])
+  gate.release(); await changing; await flush()
+  assert.deepEqual(seen(w), [false, null])
+})
+
+test('앞 계정의 늦은 답이 다음 계정이 보낸 변경의 busy를 풀지 않는다', async () => {
+  const w = await signedIn(), first = hold(CHANGE), changing = change(w)
+  await until(() => calls(CHANGE).length); await flush()
+  await w.login('u2', password)
+  const second = hold(CHANGE), next = change(w, { currentPassword: password })
+  await until(() => calls(CHANGE).length === 2); await flush()
+  first.release(); await changing; await flush()
+  assert.deepEqual(seen(w), [true, null])
+  second.release(); await next; await flush()
+  assert.deepEqual(seen(w), [false, { status: 'changed' }])
+})
+
 test('토큰과 비밀번호를 콘솔·오류·저장소에 남기지 않는다', async (t) => {
   const printed = []
   for (const name of ['log', 'info', 'warn', 'error', 'debug']) t.mock.method(console, name, (...given) => { printed.push(...given.map(String)) })
@@ -326,5 +377,5 @@ test('토큰과 비밀번호를 콘솔·오류·저장소에 남기지 않는다
   await change(w, { currentPassword: NEXT, newPassword: NOW })
   const secrets = [NOW, NEXT, 'fake-wrong-9'], all = [...secrets, ...sent.map((each) => each.access), ...used]
   assert.ok(all.every((secret) => !printed.join('\n').includes(secret)))
-  assert.ok(secrets.every((secret) => ![...tab.values()].join('\n').includes(secret)))
+  assert.ok(secrets.every((secret) => ![...tab.values(), JSON.stringify(w.passwordChange)].join('\n').includes(secret)))
 })

@@ -1,11 +1,13 @@
 <script setup>
 import { tr } from '../../store/locale'
 import { computed, ref } from 'vue'
+import AccountProfile from '../../components/account/AccountProfile.vue'
+import { session } from '../../features/auth/session.js'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 
 /**
- * 프로필 — 시연 화면이다. 닉네임·사진·비밀번호 변경을 서버에 보내지 않고 이 화면 안에서만 값이 바뀐다.
+ * 프로필 — 로그인하면 실제 계정(AccountProfile)이고, 아래는 로그인 전의 시연 화면이다. 닉네임·사진·비밀번호 변경을 서버에 보내지 않고 이 화면 안에서만 값이 바뀐다.
  * 회원 탈퇴는 보안 · 계정 화면(WithdrawalSection)이 맡고 여기에는 링크만 둔다. 예전 문구("비밀번호를 변경했어요" 등)는 실제로 바뀐 것처럼 보여 사실대로 고쳤다(PR-32 12단계).
  */
 const saved = ref({ nickname: '지수', email: 'jisu@timebar.app' })
@@ -46,7 +48,8 @@ function changePassword() {
 </script>
 
 <template>
-  <section class="card setting-content">
+  <AccountProfile v-if="session.userId" :key="session.userId" />
+  <section v-else class="card setting-content">
     <div class="setting-head">
       <div>
         <h2>{{ tr('프로필') }}</h2>

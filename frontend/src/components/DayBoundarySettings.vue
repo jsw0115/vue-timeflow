@@ -18,8 +18,10 @@ const dirty = computed(() => state.status === 'ready' && (draft.value.dayStartHo
 watch(draft, () => { if (saving.state.status === 'saved') saving.reset() }, { deep: true })
 const hourLabel = (hour) => (hour === 0 ? tr('자정(00:00)') : String(hour).padStart(2, '0') + ':00')
 function save() {
-  if (!dirty.value || !draft.value.timeZone.trim()) return
-  saving.run(() => dayBoundary.save({ dayStartHour: draft.value.dayStartHour, timeZone: draft.value.timeZone.trim() }))
+  const { dayStartHour } = draft.value, timeZone = draft.value.timeZone.trim()
+  if (!dirty.value || !timeZone) return
+  // 바꾼 값만 보낸다. 나머지는 save가 다시 읽은 최신 값으로 채운다
+  saving.run(() => dayBoundary.save({ ...(dayStartHour !== state.startHour && { dayStartHour }), ...(timeZone !== state.timeZone && { timeZone }) }))
 }
 </script>
 
