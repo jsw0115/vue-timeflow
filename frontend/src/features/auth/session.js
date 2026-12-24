@@ -1,8 +1,12 @@
 import { reactive } from 'vue'
 import { apiEndpoint } from './apiEndpoint.mjs'
+import { readLogin, writeLogin } from './appSession.js'
 
 const key = 'timeflow.session.v1'
+// 앱은 끄면 sessionStorage가 지워지고, Android 웹뷰는 그것도 파일로 남긴다. 그래서 보안 저장소만 쓴다
+const inApp = Boolean(globalThis.Capacitor?.isNativePlatform?.())
 function restore() {
+  if (inApp) return {} // drawSignedIn이 읽는다
   try { return JSON.parse(sessionStorage.getItem(key) || 'null') || {} } catch { return {} }
 }
 export const session = reactive(restore())
@@ -15,7 +19,7 @@ export const ownSignOut = { active: false }
 let refreshing
 // 진행 중인 로그아웃. 그동안의 갱신 거절은 로그인 만료로 알리지 않는다. 토큰은 endSession이 폐기하고 지운다
 let ending = null
-function save(value) {
+function show(value) {
   // 기록 저장소는 userId를 동기로 감시해 바로 목록을 부른다. 토큰을 먼저 넣고 userId를 마지막에 넣어야 첫 요청에 토큰이 실린다.
   // 같은 계정의 토큰 갱신은 userId를 지웠다 다시 넣지 않아 목록을 비우고 다시 부르지 않는다(BUG-003)
   for (const field of Object.keys(session)) if (!(field in value)) delete session[field]
@@ -24,9 +28,14 @@ function save(value) {
   if ('userId' in value) session.userId = userId
   if (userId) sessionNotice.ended = false
   if (userId && !before) sessionNotice.lostDraft = false
+}
+/** 앱에서는 보안 저장소에 다 쓰면 끝나는 promise를 준다. */
+function save(value) {
+  show(value)
+  if (inApp) return writeLogin(value)
   sessionStorage.setItem(key, JSON.stringify(value))
 }
-export function clearSession() { save({}) }
+export function clearSession() { return save({}) }
 // 지난 refresh 토큰은 원문 대신 끝부분(서명)만 둔다
 const mark = (token) => String(token).slice(-43)
 /** from의 다음 토큰을 저장한다. 지난 토큰 목록은 뒤처진 창이 물을 때 쓰므로 세션과 함께 둬 새로 고쳐도 남긴다. */
@@ -49,6 +58,8 @@ if (authChannel) authChannel.onmessage = ({ data }) => {
 const REQUEST_TIMEOUT_MS = 30000
 /** 로그아웃 단추를 누른 사람을 붙잡아 두는 시간. */
 const SIGN_OUT_WAIT_MS = 3000
+/** 앱의 보안 저장소를 기다리는 시간. 저장소가 고장 나도 앱이 열리고 로그아웃이 끝난다. */
+const APP_STORE_WAIT_MS = 3000
 /** 갱신의 답을 기다리는 시간. 서버가 계정 잠금을 기다리는 시간(MySQL 기본 50초)보다 길고, 끊긴 연결에 이후 요청이 계속 막히지 않을 만큼 짧다. */
 const REFRESH_LIMIT_MS = 60000
 /** 서버가 갱신을 거절했을 때 다른 창의 답을 기다리는 시간. */
@@ -74,6 +85,20 @@ export async function withTimeout(run, method = 'GET', ms = REQUEST_TIMEOUT_MS) 
       }, ms)
     })])
   } finally { clearTimeout(timer) }
+}
+/** 화면을 그린다. 앱이면 저장된 로그인을 되살린 뒤에 그린다. 읽지 못하면 저장된 것은 두고 로그인 전으로 연다. */
+export function drawSignedIn(draw) {
+  if (inApp) void restoreInApp().finally(draw)
+  else draw()
+}
+async function restoreInApp() {
+  // 늦게 온 값은 버린다. 그사이 다시 로그인했을 수 있다
+  const saved = await withTimeout(readLogin, 'GET', APP_STORE_WAIT_MS).catch(() => null)
+  if (saved == null) return
+  let value
+  try { value = JSON.parse(saved) } catch { /* 깨진 값이다 */ }
+  if (value?.userId && value.accessToken && value.refreshToken) show(value)
+  else void clearSession()
 }
 async function publicRequest(path, body, signal) {
   let response
@@ -112,7 +137,7 @@ async function finishSession() {
   const revoke = () => (revoked ??= (async () => fetch(apiEndpoint('/api/auth/logout'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: session.refreshToken }), keepalive: true }))())
   const userId = session.userId
   // 토큰을 지우기 전에 폐기 요청을 보내고, 끊지 않아(signal 없음) 늦게라도 처리될 수 있다
-  const leave = () => { revoke().catch(() => {}); clearSession() }
+  const leave = () => { revoke().catch(() => {}); return clearSession() }
   // 마지막 저장을 기다리는 사이에 창을 닫거나 새로 고치면 뒤의 코드는 돌지 않는다. 여기서 끝내고, 단추로 나가는 중이면 다른 창에도 알린다
   const bye = () => { if (ownSignOut.active) authChannel?.postMessage({ type: 'logout', userId }); leave() }
   const page = typeof window === 'undefined' ? null : window
@@ -123,7 +148,9 @@ async function finishSession() {
   } finally {
     // 서버가 답하지 않아도 이 기기의 로그인은 끝낸다
     page?.removeEventListener?.('pagehide', bye)
-    leave()
+    const erased = leave()
+    // 앱은 저장된 토큰까지 지운 뒤에 끝낸다. 지우기가 막히면 더 붙잡지 않는다
+    if (inApp) await withTimeout(() => erased, 'POST', APP_STORE_WAIT_MS).catch(() => {})
   }
 }
 export async function logout() {
