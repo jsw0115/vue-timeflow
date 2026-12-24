@@ -16,21 +16,21 @@ async function put(value) {
   else await SecureStorage.remove(key, false)
 }
 let last = Promise.resolve()
-// 끝나지 않은 지우기의 수. 남아 있으면 앞서 하던 쓰기가 끝나도 표시를 되살리지 않는다
-let erasing = 0
-/** 부른 순서대로 쓰고, 끝나면 이행한다. 실패해도 거절하지 않는다. refresh 토큰이 없는 값은 쓰지 않고 지운다. */
-export function writeLogin(value) {
-  const erase = !value.refreshToken
-  // 지우다 앱이 꺼지거나 답이 없어도 다음에 켤 때 첫 실행처럼 다시 지우게, 기다리기 전에 표시부터 없앤다
-  if (erase) { erasing++; mark(false) }
+// 표시를 없애고 시작해 아직 끝나지 않은 쓰기의 수. 남아 있으면 앞서 하던 쓰기가 끝나도 표시를 되살리지 않는다
+let unsettled = 0
+/** 부른 순서대로 쓰고, 끝나면 이행한다. 실패해도 거절하지 않는다. refresh 토큰이 없는 값은 쓰지 않고 지운다. switched는 계정이 바뀌는 쓰기다. */
+export function writeLogin(value, switched = false) {
+  const erase = !value.refreshToken, unmark = erase || switched
+  // 끝나기 전에 앱이 꺼지거나 답이 없으면 앞의 토큰이 남는다. 다음에 켤 때 첫 실행처럼 지우게, 기다리기 전에 표시부터 없앤다
+  if (unmark) { unsettled++; mark(false) }
   last = last.then(async () => {
     try { await put(value) } catch (error) {
       if (erase) throw error
       // 앞 계정의 토큰이 남지 않게 한다
       mark(false)
       await put({})
-    } finally { if (erase) erasing-- }
-    if (!erasing) mark(true)
+    } finally { if (unmark) unsettled-- }
+    if (!unsettled) mark(true)
   }).catch(() => {})
   return last
 }

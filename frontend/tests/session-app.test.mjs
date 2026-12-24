@@ -1,8 +1,9 @@
 // 앱(Capacitor)은 로그인 토큰을 기기 보안 저장소에 둬 껐다 켜도 로그인이 유지되고, 웹은 지금처럼 sessionStorage만 쓰는지 검사한다(IMP-069 (1)).
-import test, { beforeEach } from 'node:test'
+import test, { after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { registerHooks } from 'node:module'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { watch } from 'vue'
 
 const KEY = 'timeflow.session.v1', MARK = 'timeflow.app.installed.v1', SLOT = 'capacitor-storage_' + KEY
@@ -23,17 +24,15 @@ const native = {
   internalGetItem: ({ prefixedKey }) => ({ data: vault.get(prefixedKey) ?? null }),
   internalRemoveItem: ({ prefixedKey }) => ({ success: vault.delete(prefixedKey) }),
 }
-function becomeApp() {
-  globalThis.webkit = { messageHandlers: { bridge: {} } }
-  globalThis.Capacitor = {
-    isNativePlatform: () => true,
-    PluginHeaders: [{ name: 'SecureStorage', methods: Object.keys(native).map((name) => ({ name, rtype: 'promise' })) }],
-    nativePromise: async (_plugin, method, options) => {
-      calls.push({ method, ...options })
-      await before[method]?.()
-      return native[method](options)
-    },
-  }
+// @capacitor/core는 처음 불러올 때 이 객체를 붙들므로 하나만 만들어 계속 쓴다
+const bridge = {
+  isNativePlatform: () => true,
+  PluginHeaders: [{ name: 'SecureStorage', methods: Object.keys(native).map((name) => ({ name, rtype: 'promise' })) }],
+  nativePromise: async (_plugin, method, options) => {
+    calls.push({ method, ...options })
+    await before[method]?.()
+    return native[method](options)
+  },
 }
 const did = (method) => calls.filter((call) => call.method === method)
 const fail = () => Promise.reject(new Error('osError'))
@@ -54,27 +53,34 @@ globalThis.fetch = async (url, options = {}) => {
   const issue = (user) => ({ accessToken: `${user}-access-${++server.count}`, refreshToken: `${user}-refresh-${server.count}` })
   if (url.endsWith('/auth/login')) return reply(200, { userId: body.email, email: body.email, nickname: body.email, role: 'USER', ...issue(body.email) })
   if (url.endsWith('/auth/refresh')) return server.revoked ? reply(401) : reply(200, issue(body.refreshToken.split('-')[0]))
-  if (url.endsWith('/auth/logout')) return reply(200, null)
+  if (url.endsWith('/auth/logout')) { server.revokes.push(body.refreshToken); await server.revoking; return reply(200, null) }
   return reply(options.headers?.Authorization === `Bearer ${server.expired}` || server.revoked ? 401 : 200, [])
 }
 
 beforeEach(() => {
   tab = new Map(); disk = new Map([[MARK, '1']]); vault = new Map(); calls = []; before = {}
-  server = { count: 0, offline: false, revoked: false, expired: null }
+  server = { count: 0, offline: false, revoked: false, expired: null, revokes: [], revoking: null }
 })
 const turn = () => new Promise(setImmediate)
 /** 조건이 맞을 때까지 기다린다. 가짜 시계를 쓰는 시험에서도 돈다. */
 async function until(ready) {
-  for (let i = 0; i < 2000 && !ready(); i++) await turn()
+  const end = Date.now() + 5000
+  while (!ready() && Date.now() < end) await turn()
   assert.ok(ready(), '기다리던 일이 일어나지 않았다')
 }
-// 앱을 다시 켜면 appSession.js의 줄(앞서 기다리던 쓰기와 지우기)도 사라진다. session.js의 ?launch를 물려줘 함께 새로 불러온다
-registerHooks({ resolve: (specifier, context, next) => next(specifier === './appSession.js' ? specifier + new URL(context.parentURL).search : specifier, context) })
+// 앱을 다시 켜면 appSession.js에서 기다리던 쓰기도 사라진다. 켤 때마다 모듈을 새 폴더에 복사해 함께 새로 불러온다. node_modules 안이라 vue와 플러그인은 같은 것을 쓴다
+const box = mkdtempSync(fileURLToPath(new URL('../node_modules/.session-app-', import.meta.url)))
+writeFileSync(path.join(box, 'package.json'), '{"type":"module"}')
+after(() => rmSync(box, { recursive: true, force: true }))
 let launches = 0
-/** 앱을 켠다. 메모리와 sessionStorage는 비고 기기의 저장소만 남는다. drawn은 화면을 그리는 순간의 로그인이다. */
-async function open() {
+/** 앱(web이면 브라우저)을 켠다. 메모리와 sessionStorage는 비고 기기의 저장소만 남는다. drawn은 화면을 그리는 순간의 로그인이다. */
+async function open({ web = false } = {}) {
   tab = new Map()
-  const app = { ...await import(`../src/features/auth/session.js?launch=${++launches}`), drawn: null }
+  globalThis.Capacitor = web ? undefined : bridge
+  globalThis.webkit = web ? undefined : { messageHandlers: { bridge: {} } }
+  const copy = path.join(box, String(++launches))
+  cpSync(fileURLToPath(new URL('../src/features/auth', import.meta.url)), copy, { recursive: true })
+  const app = { ...await import(pathToFileURL(path.join(copy, 'session.js'))), drawn: null }
   app.drawSignedIn(() => { app.drawn = { ...app.session } })
   return app
 }
@@ -86,24 +92,25 @@ async function launch() {
 const stored = () => JSON.parse(vault.get(SLOT) ?? 'null')
 const login = async (app, user) => { await app.login(user, 'password-1'); await until(() => stored()?.userId === user) }
 
-let webJson
 test('웹: sessionStorage만 쓰고 바로 그리며, 플러그인과 Capacitor를 불러오지 않는다', async () => {
   disk = new Map()
-  const web = await open()
+  const web = await open({ web: true })
   assert.ok(web.drawn, '기다리지 않고 그 자리에서 그린다')
   await web.login('u1', 'password-1')
-  webJson = tab.get(KEY)
-  assert.equal(JSON.parse(webJson).refreshToken, 'u1-refresh-1')
+  assert.equal(JSON.parse(tab.get(KEY)).refreshToken, 'u1-refresh-1')
   await web.logout()
   assert.equal(tab.get(KEY), '{}')
   await turn()
-  assert.equal(disk.size, 0)
+  assert.deepEqual([disk.size, calls.length], [0, 0])
   // @capacitor/core는 불러오기만 해도 전역 Capacitor를 만든다
   assert.equal(globalThis.Capacitor, undefined)
 })
 
 test('앱: 로그인하면 웹과 같은 JSON을 이 기기에서만 읽히게 저장하고, 껐다 켜면 되살린 뒤 그린다', async () => {
-  becomeApp()
+  const web = await open({ web: true })
+  await web.login('u1', 'password-1')
+  const webJson = tab.get(KEY)
+  server.count = 0
   const app = await launch()
   assert.equal(app.drawn.userId, undefined)
   await login(app, 'u1')
@@ -142,7 +149,7 @@ test('앱: 로그아웃은 저장된 토큰을 지운 뒤에 끝나고, 다시 �
   const release = hold('internalRemoveItem')
   let left = false
   const leaving = app.logout().then(() => { left = true })
-  await until(() => did('internalRemoveItem').length)
+  await until(() => app.session.userId === undefined && did('internalRemoveItem').length)
   await turn()
   assert.equal(left, false)
   release()
@@ -158,7 +165,7 @@ test('앱: 지우기가 막혀도 로그아웃을 3초 넘게 붙잡지 않는�
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let left = false
   void app.logout().then(() => { left = true })
-  await until(() => did('internalRemoveItem').length)
+  await until(() => app.session.userId === undefined && did('internalRemoveItem').length)
   t.mock.timers.tick(2999); await turn()
   assert.equal(left, false)
   t.mock.timers.tick(1)
@@ -245,6 +252,55 @@ test('앱: 토큰을 쓰는 중에 로그아웃하고 쓰기만 끝난 채 꺼�
   assert.equal(vault.size, 0)
 })
 
+test('앱: 로그아웃을 누르고 서버의 폐기 답을 기다리다 꺼져도, 다시 켜면 로그인 전이다', async (t) => {
+  const app = await launch()
+  await login(app, 'u1')
+  server.revoking = new Promise(() => {})
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  void app.logout().catch(() => {})
+  await until(() => server.revokes.length)
+  t.mock.timers.tick(2900); await turn()
+  assert.equal(app.session.userId, 'u1', '아직 기다리는 중이다')
+  assert.deepEqual(server.revokes, ['u1-refresh-1'], '메모리의 토큰으로 폐기를 요청한다')
+  assert.equal((await launch()).drawn.userId, undefined)
+  assert.equal(vault.size, 0)
+})
+
+test('앱: 로그아웃을 기다리는 사이 마지막 저장이 토큰을 갱신한 뒤 꺼져도, 새 토큰을 저장하지 않아 로그인 전이다', async (t) => {
+  const app = await launch()
+  await login(app, 'u1')
+  server.expired = 'u1-access-1'
+  server.revoking = new Promise(() => {})
+  let saved
+  app.onSignOut(async () => { saved = (await app.authorizedFetch('/api/settings/start')).status })
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  void app.logout().catch(() => {})
+  await until(() => server.revokes.length)
+  t.mock.timers.tick(2900); await turn()
+  assert.equal(saved, 200, '마지막 저장은 갱신한 토큰으로 끝난다')
+  assert.deepEqual(server.revokes, ['u1-refresh-2'], '갱신한 토큰을 폐기한다')
+  assert.equal((await launch()).drawn.userId, undefined)
+  assert.equal(vault.size, 0)
+})
+
+test('앱: 로그아웃하지 않고 다른 계정으로 로그인하다 다 쓰기 전에 꺼지면, 앞 계정으로 열지 않고 지운다', async () => {
+  const app = await launch()
+  await login(app, 'u1')
+  // 앞 계정의 토큰 갱신을 쓰는 동안 로그인해, 그 쓰기만 끝난 뒤 새 계정의 쓰기가 멈춘다
+  const release = hold('internalSetItem')
+  server.expired = 'u1-access-1'
+  await app.authorizedFetch('/api/tasks')
+  await until(() => did('internalSetItem').length === 2)
+  await app.login('u2', 'password-1')
+  hold('internalSetItem')
+  release()
+  await until(() => did('internalSetItem').length === 3)
+  assert.equal(stored().refreshToken, 'u1-refresh-2')
+  before = {}
+  assert.equal((await launch()).drawn.userId, undefined)
+  assert.equal(vault.size, 0)
+})
+
 test('앱: 로그아웃한 뒤 다시 로그인하면, 앞의 지우기가 실패했어도 껐다 켤 때 로그인이 유지된다', async () => {
   for (const broken of [{}, { internalRemoveItem: fail }]) {
     const app = await launch()
@@ -259,6 +315,15 @@ test('앱: 로그아웃한 뒤 다시 로그인하면, 앞의 지우기가 실�
 })
 
 test('앱: 토큰을 갱신하다 꺼져도 로그인이 풀리지 않는다', async () => {
+  const first = await launch()
+  await login(first, 'u1')
+  hold('internalSetItem')
+  server.expired = 'u1-access-1'
+  await first.authorizedFetch('/api/tasks')
+  await until(() => did('internalSetItem').length === 2)
+  before = {}; calls = []
+  assert.equal((await launch()).drawn.refreshToken, 'u1-refresh-1')
+
   const app = await launch()
   await login(app, 'u1')
   await app.logout()
@@ -404,7 +469,7 @@ test('앱: 첫 실행에서 지우지 못하면 로그인 전으로 열고 표�
 })
 
 test('앱: 첫 실행의 지우기가 막혀도 3초 뒤에 열리고, 그 뒤 로그인한 값은 늦은 지우기에 지워지지 않는다', async (t) => {
-  disk = new Map(); vault.set(SLOT, webJson)
+  disk = new Map(); vault.set(SLOT, '{"userId":"u1","accessToken":"a","refreshToken":"r"}')
   const release = hold('internalRemoveItem')
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const app = await open()

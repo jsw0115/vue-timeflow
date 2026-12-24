@@ -31,8 +31,10 @@ function show(value) {
 }
 /** 앱에서는 보안 저장소에 다 쓰면 끝나는 promise를 준다. */
 function save(value) {
+  const switched = value.userId !== session.userId
   show(value)
-  if (inApp) return writeLogin(value)
+  // 로그아웃을 기다리는 사이 갱신한 토큰은 마지막 저장과 서버 폐기에만 쓰고 기기에 남기지 않는다
+  if (inApp) return writeLogin(ending ? {} : value, switched)
   sessionStorage.setItem(key, JSON.stringify(value))
 }
 export function clearSession() { return save({}) }
@@ -132,6 +134,8 @@ export function onSignOut(fn) { lastSaves.add(fn) }
 /** 겹친 로그아웃(단추·다른 창의 알림)은 하나를 함께 기다린다. */
 function endSession() { return (ending ??= finishSession().finally(() => { ending = null })) }
 async function finishSession() {
+  // 앱이 강제로 꺼질 때는 pagehide를 기대할 수 없다. 저장된 토큰은 기다리기 전에 지우고, 메모리의 토큰으로 아래를 마친다
+  if (inApp) void writeLogin({})
   let revoked
   // 지금 가진 refresh 토큰만 Authorization 없이 보낸다. 로그아웃하려고 토큰을 새로 받으면 그 새 토큰이 서버에 남는다(IMP-065 (1))
   const revoke = () => (revoked ??= (async () => fetch(apiEndpoint('/api/auth/logout'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: session.refreshToken }), keepalive: true }))())
