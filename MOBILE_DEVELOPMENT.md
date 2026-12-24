@@ -93,7 +93,7 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 
 | 플랫폼 | 확인 | 결과 |
 | --- | --- | --- |
-| 웹 | 빌드, 프런트 자동 시험 | PASS. `npm run build:web` 종료 0, 프런트 1847/1847 |
+| 웹 | 빌드, 프런트 자동 시험 | PASS. `npm run build:web` 종료 0, 프런트 1937/1937(main과 합친 뒤) |
 | 웹 | 전체 메뉴 | NOT_RUN(이번 작업에서 다시 하지 않음). 휴대폰 화면 결함 확인은 07 RUN-335 |
 | iOS 시뮬레이터 | 전체 메뉴 | NOT_RUN(이번 작업에서 다시 하지 않음). 앞선 결과는 07 RUN-334와 `timebar-ios-final-20261224.md`(저장소 밖) |
 | Android 에뮬레이터 | 설치·실행, 가입·로그인·저장 | PASS. Android 15, 1080×2340, debug 앱 |

@@ -10,6 +10,7 @@
 | 프런트 전체 | `node --test`(`--test-shard`로 여섯으로 나눔) | PASS, 1847/1847(실패 0, 건너뜀 0) |
 | 웹 빌드 | `npm run build:web` | PASS, 종료 0 |
 | 백엔드 전체 | `./gradlew test --rerun --console=plain`(세 프로세스로 나눔) | REVIEW, `bb8e5e21`에서 664/665. 실패 1은 `ChatConnectionTest.windowsClosedBehindALateProxyDoNotCountTowardTheLimit`(기대 200, 실제 429)로 main에서도 때때로 실패하는 시험이다(IMP-070). 이 브랜치는 채팅 코드를 바꾸지 않았고, 백엔드 파일이 같은 `c4aa7b13`에서는 665/665였다. 고침은 PR #60에 있다 |
+| main과 합친 뒤 전체 | 위의 빌드·프런트·백엔드·문서 검사를 main(#60 포함)과 합친 `e8e184ee`에서 다시 실행(2026-12-25) | PASS. 빌드 0, 프런트 1937/1937, 백엔드 666개 실패 0, 문서·지침 0. Android 앱은 다시 실행하지 않음(NOT_RUN) |
 | 문서·지침 | `verify_documentation.py`, `verify_agent_kit.py` | PASS, 둘 다 종료 0 |
 | debug 빌드·설치·실행 | `VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android` | PASS, 종료 0. 고친 스크립트로 2026-12-25에 다시 설치·실행했다 |
 | release 빌드(서명 없음) | `./gradlew assembleRelease`(`feat/app-keep-login`과 합친 임시 사본) | PASS, 종료 0. 설치·실행은 하지 않음 |
