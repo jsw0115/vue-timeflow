@@ -1,7 +1,7 @@
 <script setup>
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
-import { ref, computed, watch } from 'vue'
+import { ref, computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { events, eventStore, openPostComposer } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
@@ -121,6 +121,12 @@ const rechecking = ref(false)
 // 다시 불러오기 단추가 사라지면 키보드 포커스가 풀리므로 결과 문구로 돌려준다
 const splitNote = ref(null)
 watch(splitNotice, (text) => { if (text && document.activeElement === document.body) splitNote.value?.focus() }, { flush: 'post' })
+// 저장·삭제의 결과 문구는 긴 창의 아래쪽에 생겨, 누른 자리에서는 아무 일도 없어 보인다. 누른 결과일 때만 보이게 옮기고(창을 열 때와 비교 화면이 뜰 때는 아니다) 포커스는 그대로 둔다
+const saveNote = ref(null), removeNote = ref(null)
+async function reveal(note) {
+  await nextTick()
+  ;(note.value?.$el ?? note.value)?.scrollIntoView({ block: 'nearest' })
+}
 const locked = computed(() => saving.state.status === 'saving' || removing.state.status === 'saving')
 // 저장·삭제하는 중에 주소가 바뀌면(뒤로 가기) 다른 일정이 열린다. 진행 중인 표시는 남겨 겹쳐 보내지 않게 하고, 끝나면 그 요청 쪽에서 지운다
 const settle = (state) => { if (state.state.status !== 'saving') state.reset() }
@@ -263,9 +269,11 @@ async function run(task, retry, key) {
     saving.reset()
     // 로그아웃되거나 계정이 바뀌었으면 남은 새 일정의 안내는 이전 계정 것이라 보이지 않는다
     if (!splitLeft.value) splitNotice.value = tr('계정이 바뀌어 저장 결과를 반영하지 않았어요.')
+    void reveal(splitNote)
     return
   }
   if (error.kind === 'conflict') conflict.value = { latest: { ...error.latest } }
+  else void reveal(saveNote)
 }
 async function recheckSplit() {
   const id = base.value?.id, left = splitLeft.value
@@ -291,6 +299,7 @@ function saveDetail() {
   if (!active.value || eventError(detailDraft.value)) return
   if (cannotSplit.value && !splitLeft.value) {
     splitNotice.value = tr('원래 반복이 바뀌어 이 회차부터 나눌 수 없어 저장하지 않았으니, 목록에서 원래 일정을 확인해 주세요.')
+    void reveal(splitNote)
     return
   }
   const d = detailDraft.value
@@ -380,6 +389,7 @@ async function removeActive() {
     if (result.error?.timeout) void eventStore.reload()
     return
   }
+  if (!result.ok && result.error?.kind !== 'conflict') void reveal(removeNote)
   if (result.error?.timeout) {
     await eventStore.reload()
     // 다시 읽어 없어졌으면 지워진 것이다. 읽는 동안 저장을 시작했거나 창이 바뀌었으면 건드리지 않는다
@@ -517,16 +527,16 @@ watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id,
     </template>
     <p v-if="saving.state.field" id="event-field-error" class="input-field-help" data-state="error" role="alert">{{ tr({ title: '제목', end: '종료 시간', recurrence: '반복' }[saving.state.field]) }}: {{ tr(saving.state.fieldMessage) }}</p>
     <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
-    <p v-if="splitMessage" ref="splitNote" tabindex="-1" class="input-field-help" data-state="error" role="alert">{{ splitMessage }}</p>
+    <p v-if="splitMessage" ref="splitNote" tabindex="-1" style="scroll-margin-bottom: calc(var(--hit-min) + var(--space-lg))" class="input-field-help" data-state="error" role="alert">{{ splitMessage }}</p>
     <TbButton v-if="splitLeft" :loading="rechecking" @click="recheckSplit">{{ rechecking ? tr('불러오는 중') : tr('다시 불러오기') }}</TbButton>
-    <SaveStatus :state="saving.state" :mode="eventMode" @retry="retryAction?.()" />
+    <SaveStatus ref="saveNote" :state="saving.state" :mode="eventMode" @retry="retryAction?.()" />
     <template v-if="eventMode === 'server' && active">
-      <button type="button" class="button-secondary" style="margin-top: var(--space-lg)" :aria-busy="recordStart.state.status === 'saving' ? 'true' : undefined" @click="startRecord">{{ recordStart.state.status === 'saving' ? tr('기록을 시작하는 중') : tr('이 일정 기록 시작') }}</button>
+      <button type="button" class="button-secondary" style="display: flex; margin-top: var(--space-lg)" :aria-busy="recordStart.state.status === 'saving' ? 'true' : undefined" @click="startRecord">{{ recordStart.state.status === 'saving' ? tr('기록을 시작하는 중') : tr('이 일정 기록 시작') }}</button>
       <p v-if="recordRunning" role="status">{{ tr('진행 중인 기록이 있어 새로 시작하지 않았어요.') }} <RouterLink class="inline-link" to="/planner/daily">{{ tr('플래너에서 먼저 끝내기') }}</RouterLink></p>
       <p v-if="recordStart.state.status === 'failed'" class="input-field-help" data-state="error" role="status">{{ tr(recordStart.state.error?.message ?? '') }}</p>
       <LinkedRecords kind="schedule" :id="String(active.id)" />
     </template>
-    <p v-if="removeMessage" class="input-field-help" data-state="error" role="status">{{ tr(removeMessage) }}</p>
+    <p v-if="removeMessage" ref="removeNote" class="input-field-help" data-state="error" role="status">{{ tr(removeMessage) }}</p>
 
     <template #footer>
       <template v-if="scope === 'this'">

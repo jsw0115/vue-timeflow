@@ -1,6 +1,7 @@
 // 409 뒤의 "내 내용으로 다시 저장"과 삭제가 실제로 보낸 요청(방법·주소·version·본문)을 version을 검사하는 가짜 서버로 확인한다(UF-84).
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRenderer, h, ssrContextKey } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { load, mount, startSsr, stopSsr } from './helpers/ssr.mjs'
@@ -988,4 +989,86 @@ test('내가 시작일을 옮겼으면 "내 내용으로 다시 저장"이 남�
 test('다른 기기가 시작일을 옮겼어도 "이 회차부터"는 최신 반복을 나눈 뒷부분을 쓴다', async () => {
   const { row, made } = await keepMineAfter({ scope: 'following', theirs: { startDate: '2026-12-22', endDate: '2026-12-22', recurrence: daily({ exceptions: [skipOf('2026-12-26')] }) } })
   assert.deepEqual([row().startDate, row().recurrence.until, made().title, made().startDate, skipsOf(made()), made().recurrence.count], ['2026-12-22', '2026-12-23', '내 제목', DAY, ['2026-12-26'], 8])
+})
+
+/* ---------- 누른 결과 문구를 보이는 곳까지 옮기기 ---------- */
+/** 일정을 열어 고치고, 창 아래쪽 문구 자리를 대신 넣는다. moved()는 그사이 보이게 옮긴 자리다. 누른 단추에서 포커스를 가져가면 그것도 남는다. */
+async function openNoted({ scope = 'all', series } = {}) {
+  const id = 'e' + ++seriesNo, moves = []
+  const server = await signIn('/api/schedules', [{ ...SERIES, ...series, id }, { ...SERIES, id: id + 'b', title: '다른 일정' }])
+  const { vm } = await mount('views/events/EventListView.vue', {}, '/events')
+  const open = (which = id) => { vm.activeId = which; vm.openDetail(scope === 'all' ? '' : DAY); if (scope !== vm.scope) vm.selectScope(scope); vm.detailDraft.title = '내 제목' }
+  open()
+  const spot = (name) => ({ scrollIntoView: (how) => moves.push(how?.block === 'nearest' ? name : `${name} ${JSON.stringify(how)}`), focus: () => moves.push(name + ' 포커스') })
+  Object.assign(vm, { splitNote: spot('막힘'), saveNote: { $el: spot('저장') }, removeNote: spot('삭제') })
+  return { vm, server, id, open, moved: () => moves.splice(0), save: async () => { vm.saveDetail(); await flush() }, remove: () => startRemove(vm) }
+}
+
+test('일정 저장·삭제를 눌러 막히거나 실패하면 그 문구가 보이게 창을 옮기고, 포커스는 옮기지 않는다', async () => {
+  // 나눌 수 없어 막힘. 같은 문구가 떠 있어도 다시 누르면 다시 보인다
+  const gone = await openNoted({ scope: 'following' })
+  gone.server.change(gone.id, cut)
+  await gone.save()
+  gone.vm.useLatest()
+  gone.moved()
+  for (const press of ['처음', '다시']) {
+    await gone.save()
+    assert.deepEqual([gone.vm.splitMessage, gone.moved()], [GONE, ['막힘']], press)
+  }
+  // 새 일정이 남아 막힘
+  const left = await openNoted({ scope: 'following' })
+  left.server.fail = (method, path) => (method === 'PUT' || (method === 'DELETE' && path.includes('/n')) ? 500 : 0)
+  await left.save()
+  assert.deepEqual([left.vm.splitMessage, left.moved()], [LEFT, ['막힘']])
+  // 저장 실패와 삭제 실패. 앞의 실패 문구가 남아 있어도 방금 누른 것의 문구로 옮긴다
+  const { vm, server, moved, save, remove } = await openNoted()
+  server.fail = (method) => (method === 'GET' ? 0 : 500)
+  await save()
+  assert.deepEqual([vm.saving.state.status, moved()], ['failed', ['저장']])
+  await remove()
+  assert.deepEqual([Boolean(vm.removeMessage), moved()], [true, ['삭제']])
+  vm.retryAction()
+  await flush()
+  assert.deepEqual([Boolean(vm.removeMessage), moved()], [true, ['저장']])
+  server.fail = (method) => { if (method === 'DELETE') throw timedOut(); return 0 }
+  await remove()
+  assert.deepEqual([vm.removeMessage, moved()], ['시간 초과 문구', ['삭제']])
+})
+
+test('비교 화면이 뜰 때, 저장·삭제가 됐을 때, 창을 열거나 다른 일정으로 옮길 때는 창을 옮기지 않는다', async () => {
+  for (const press of ['save', 'remove']) {
+    const screen = await openNoted()
+    screen.server.change(screen.id, { title: '남의 제목' })
+    await screen[press]()
+    assert.deepEqual([Boolean(screen.vm.conflict), screen.moved()], [true, []], `${press} 409`)
+    const done = await openNoted()
+    await done[press]()
+    assert.deepEqual([done.vm.showDetailModal, done.moved()], [false, []], `${press} 성공`)
+    // 답이 오기 전에 다른 일정으로 옮겼으면 그 창을 건드리지 않는다
+    const late = await openNoted(), release = holdOne(late.server, press === 'save' ? 'PUT' : 'DELETE')
+    late.server.db.delete(late.id)
+    await late[press]()
+    late.open(late.id + 'b')
+    release()
+    await flush()
+    assert.deepEqual([late.vm.base.id, late.moved()], [late.id + 'b', []], `${press} 늦은 실패`)
+  }
+  // 새 일정이 남은 일정은 창을 열자마자 막은 이유가 있다
+  const { vm, server, id, open, moved, save } = await openNoted({ scope: 'following' })
+  server.fail = (method, path) => (method === 'PUT' || (method === 'DELETE' && path.includes('/n')) ? 500 : 0)
+  await save()
+  moved()
+  for (const next of [id + 'b', id]) { open(next); await flush() }
+  vm.closeDetail()
+  open()
+  await flush()
+  assert.deepEqual([vm.splitMessage, moved()], [LEFT, []])
+})
+
+test('일정 창의 문구 자리가 실제 화면과 이어져 있고, "이 일정 기록 시작"은 "다시 불러오기"와 다른 줄에 간격을 두고 놓인다', () => {
+  const source = readFileSync(new URL('../src/views/events/EventListView.vue', import.meta.url), 'utf8')
+  assert.match(source, /<p v-if="splitMessage" ref="splitNote" [^>]*style="scroll-margin-bottom: calc\(var\(--hit-min\) \+ var\(--space-lg\)\)"/)
+  assert.match(source, /<SaveStatus ref="saveNote" /)
+  assert.match(source, /<p v-if="removeMessage" ref="removeNote" /)
+  assert.match(source, /class="button-secondary" style="display: flex; margin-top: var\(--space-lg\)"[^\n]*tr\('이 일정 기록 시작'\)/)
 })
