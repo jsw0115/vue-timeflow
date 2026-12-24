@@ -57,7 +57,7 @@ function save() {
       <button v-if="personaStart.undo" type="button" class="button-text" :disabled="personaStart.status === 'saving'" @click="undoPersona">{{ tr('이전 구성으로 되돌리기') }}<span class="figure"> {{ tr('({time} 적용 전)', { time: savedAt(personaStart.undo.at) }) }}</span></button>
       <button v-if="personaStart.persona" type="button" class="button-text" :disabled="personaStart.status === 'saving'" @click="clearPersona">{{ tr('유형 없이 모든 메뉴 보기') }}</button>
     </div>
-    <p class="input-field-help" role="status" :data-state="personaStart.status === 'failed' ? 'error' : personaStart.status === 'saved' ? 'success' : undefined">{{ personaStart.status === 'saving' ? tr('저장하는 중이에요.') : personaStart.loading ? tr('계정 설정을 불러오는 중이에요.') : personaStart.message ? sentences(personaStart.message) : personaStart.persona ? tr('지금 유형: {name}', { name: tr(personaOf(personaStart.persona).label) }) : tr('아직 유형을 고르지 않았어요. 고르면 사이드바와 홈이 짧아져요.') }}</p>
+    <p class="input-field-help" role="status" :data-state="personaStart.status === 'failed' ? 'error' : personaStart.status === 'saved' ? 'success' : undefined">{{ personaStart.status === 'saving' ? tr('저장하는 중이에요.') : personaStart.loading ? tr('계정 설정을 불러오는 중이에요.') : personaStart.message ? sentences(personaStart.message) : personaStart.persona ? tr('지금 유형: {name}', { name: tr(personaOf(personaStart.persona).label) }) : tr('아직 유형을 고르지 않았어요. 고르면 자주 쓰는 메뉴와 홈을 내게 맞춰 줘요.') }}</p>
     <LocalPickNote part="start" />
 
     <div class="form-style-cta">
