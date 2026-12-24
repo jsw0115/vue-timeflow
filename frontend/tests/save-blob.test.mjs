@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { watch } from 'vue'
+import { createSSRApp, watch } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import { startSsr, stopSsr, load, mount } from './helpers/ssr.mjs'
 
 const FAILED = '파일을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
@@ -310,7 +311,50 @@ test('업무 히스토리: 공유 창을 닫으면 기록을 남기지 않고 �
     vm = await open()
     await vm.download('word')
     assert.deepEqual([vm.docs.length, vm.showCreate, vm.notice, vm.draft.title], [before + 1, true, UNKNOWN, '인수인계'])
+    // 결과를 몰라 다시 내보내도 같은 문서다. 창을 새로 열면 다른 문서로 센다
+    const { workPrivacy } = await load('store/workPrivacy.js'), logged = workPrivacy.accessLog.length
+    await vm.download('word')
+    assert.deepEqual([vm.docs.length, workPrivacy.accessLog.length], [before + 1, logged])
+    vm.openCreate(); Object.assign(vm.draft, { title: '두 번째', to: '서연' })
+    await vm.download('word')
+    assert.deepEqual([vm.docs.length, vm.docs[0].title], [before + 2, '두 번째'])
   } finally { delete globalThis.androidBridge }
+})
+
+test('업무 히스토리의 안내: 앱은 공유 창이나 인쇄 화면에서 고른다고 하고, 웹은 전과 같다', async () => {
+  const note = 'PDF와 Word는 기기의 공유 창이나 인쇄 화면에서 저장할 곳을 골라요.'
+  const template = readFileSync(join(root, 'views/work/WorkHistoryView.vue'), 'utf8').match(/^.*<p class="form-note">.*PDF로 저장.*$/m)[0]
+  const shown = (inApp) => renderToString(createSSRApp({ template, setup: () => ({ inApp, tr: (text) => text }) }))
+  assert.equal(await shown(true), `<p class="form-note">${note}</p>`)
+  assert.equal(await shown(false), '<p class="form-note">PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 바로 내려받아요.</p>')
+  const { EN } = await load('features/i18n/dictionary.mjs')
+  assert.ok(EN[note])
+})
+
+test('내보내는 동안 다시 눌러도 하나만 내보내고, 첫 저장이 되는데 실패했다고 하지 않는다', async () => {
+  const views = [
+    { file: 'views/share/SharePreviewView.vue', lock: 'saving', press: (vm) => vm.download(), said: (vm) => vm.notice, ready: (vm) => { vm.canvasEl = { toDataURL: () => 'data:image/png;base64,AA==' } } },
+    { file: 'views/admin/AdminAuditView.vue', lock: 'saving', press: (vm) => vm.exportCsv(), said: (vm) => vm.notice },
+    { file: 'views/work/CareerDocsView.vue', lock: 'exporting', press: (vm) => vm.exportDoc('word'), other: (vm) => vm.exportDoc('pdf'), said: (vm) => vm.exportNotice },
+    { file: 'views/work/WorkHistoryView.vue', lock: 'exporting', press: (vm) => vm.download('word'), other: (vm) => vm.download('pdf'), said: (vm) => vm.notice || vm.sent, ready: (vm) => { vm.openCreate(); Object.assign(vm.draft, { title: '인수인계', to: '서연' }) } },
+  ]
+  for (const { file, lock, press, other = press, said, ready = () => {} } of views) {
+    let close
+    bridge.calls.length = 0
+    bridge.share = () => new Promise((resolve) => { close = resolve })
+    const { vm } = await mount(file)
+    ready(vm)
+    const first = press(vm)
+    try {
+      await press(vm)
+      await until(() => close, file + ': 공유 창이 열리지 않았다')
+      await other(vm)
+      assert.equal(said(vm), '', file)
+      assert.ok(vm[lock], file)
+    } finally { close?.({}); await first }
+    assert.deepEqual([sent('Share.share').length, said(vm), Boolean(vm[lock])], [1, '파일을 보냈어요.', false], file)
+    assert.match(readFileSync(join(root, file), 'utf8'), new RegExp(`:(?:aria-busy|loading)="${lock}`), file + ': 진행 중임을 단추가 알린다')
+  }
 })
 
 test('경력 문서: 공유 창을 닫으면 열람 기록을 남기지 않고, 결과를 모르면 남기되 내보냈다고 하지 않는다', async () => {
@@ -319,8 +363,16 @@ test('경력 문서: 공유 창을 닫으면 열람 기록을 남기지 않고, 
   const before = workPrivacy.accessLog.length
   bridge.share = async () => { throw new Error('Share canceled') }
   await vm.exportDoc('word')
-  assert.deepEqual([workPrivacy.accessLog.length, vm.exportNotice], [before, CANCELLED])
+  assert.deepEqual([workPrivacy.accessLog.length, vm.exportNotice, vm.exportTone], [before, CANCELLED, 'warn'])
   globalThis.androidBridge = {}
   try { await vm.exportDoc('word') } finally { delete globalThis.androidBridge }
-  assert.deepEqual([workPrivacy.accessLog.length, vm.exportNotice], [before + 1, UNKNOWN])
+  assert.deepEqual([workPrivacy.accessLog.length, vm.exportNotice, vm.exportTone], [before + 1, UNKNOWN, ''])
+  bridge.write = async () => { throw new Error('no space') }
+  await vm.exportDoc('word')
+  assert.deepEqual([vm.exportNotice, vm.exportTone], [FAILED, 'warn'])
+  bridge.write = async () => ({ uri: 'file:///a' })
+  bridge.share = async () => ({})
+  await vm.exportDoc('word')
+  assert.deepEqual([vm.exportNotice, vm.exportTone], ['파일을 보냈어요.', 'ok'], '성공 색은 저장한 것이 확인됐을 때만이다')
+  assert.match(readFileSync(join(root, 'views/work/CareerDocsView.vue'), 'utf8'), /tellExport\('이 묶음에 남아 있는 항목이 없어 내보내지 않았어요\.', 'warn'\)/)
 })

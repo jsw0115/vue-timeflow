@@ -1,4 +1,4 @@
-// 일정·개인 화면 12개의 window.confirm() 14곳을 tbConfirm()으로 바꾼 결과(질문형 제목, 저장 방식에 맞는 설명, 취소하면 아무 일도 안 함, async, 영어 사전)를 검사한다.
+// 일정·개인 화면 12개의 window.confirm() 14곳을 tbConfirm()으로 바꾼 결과와 뒤에 더한 다이어리 떠나기 물음(질문형 제목, 저장 방식에 맞는 설명, 취소하면 아무 일도 안 함, async, 영어 사전)를 검사한다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -41,6 +41,10 @@ const SPEC = {
   diary: {
     file: 'src/views/diary/DiaryEntryView.vue',
     calls: [{
+      name: '쓰던 글을 두고 떠나기(앱)', head: /^const mayLeave = async \(\) => !inApp \|\| !isDirty\.value \|\| /, before: /\|\| $/, after: /^\nonBeforeRouteLeave\(mayLeave\)\n/,
+      tone: /^'destructive',$/, label: /^tr\('버리기'\),$/, title: /^tr\('작성 중인 내용을 버릴까요\?'\),$/,
+      desc: [/^tr\('지금까지 입력한 내용은 저장되지 않아요\.'\),$/],
+    }, {
       name: '템플릿 이어서 추가', head: /^async function insertTemplate\(text\) \{$/, before: /if \(body\.value\.trim\(\) && body\.value !== saved\.value\.body\) \{\n    if \(!\(\s*$/, after: NEGATED.after,
       tone: null, label: /^tr\('이어서 추가'\),$/, title: /^tr\('템플릿을 이어서 추가할까요\?'\),$/,
       desc: [/^tr\('지금 쓰는 글 뒤에 템플릿이 붙어요\. 쓴 내용은 지워지지 않아요\.'\),$/],
@@ -131,7 +135,7 @@ const SPEC = {
     }],
   },
 }
-const COUNTS = { profile: 1, outbox: 1, diary: 1, dday: 1, event: 1, eventTemplate: 1, focus: 1, memo: 1, money: 1, plannerTemplate: 1, canvas: 3, routine: 1 }
+const COUNTS = { profile: 1, outbox: 1, diary: 2, dday: 1, event: 1, eventTemplate: 1, focus: 1, memo: 1, money: 1, plannerTemplate: 1, canvas: 3, routine: 1 }
 const SCOPE_USERS = ['dday', 'event', 'eventTemplate', 'memo', 'money', 'plannerTemplate', 'canvas', 'routine']
 // 이 브라우저·예시에만 있는 화면(서버에 저장하지 않는다). 서버 문구를 쓰면 거짓 안내가 된다
 const LOCAL_ONLY = ['eventTemplate']
@@ -160,14 +164,14 @@ test('12개 화면에 window.confirm이 없고 tbConfirm을 쓴다', () => {
   }
 })
 
-test('호출 수가 파일별로 1·1·1·1·1·1·1·1·1·1·3·1, 모두 14곳이다', () => {
+test('호출 수가 파일별로 1·1·2·1·1·1·1·1·1·1·3·1, 모두 15곳이다', () => {
   let total = 0
   for (const [key, { file, calls }] of Object.entries(SPEC)) {
     assert.equal(callsOf(read(file)).length, COUNTS[key], `${key}: tbConfirm 호출 수`)
     assert.equal(calls.length, COUNTS[key], `${key}: 시험 명세 수`)
     total += COUNTS[key]
   }
-  assert.equal(total, 14)
+  assert.equal(total, 15)
 })
 
 test('확인 호출은 질문형 제목·설명·행동 이름을 갖고, 부르는 함수는 async다', () => {

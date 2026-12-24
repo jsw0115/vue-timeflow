@@ -146,6 +146,8 @@ test('업무 히스토리: 공유 창을 닫거나 인쇄 결과를 모르면 �
   bridge.pdf = async () => ({ status: 'printed' })
   await asAndroid(() => vm.download('pdf'))
   assert.deepEqual([vm.docs.length, vm.showCreate, vm.notice, vm.draft.title], [before + 1, true, PRINTED, '인수인계'])
+  await asAndroid(() => vm.download('pdf'))
+  assert.equal(vm.docs.length, before + 1, '연 창 하나에 기록 하나다')
   assert.deepEqual(opened, [])
 })
 
@@ -160,4 +162,20 @@ test('경력 문서: 공유 창을 닫으면 열람 기록을 남기지 않고, 
   await asAndroid(() => vm.exportDoc('pdf'))
   assert.equal(workPrivacy.accessLog.length, before + 1)
   assert.equal(vm.exportNotice, PRINTED)
+})
+
+test('Android의 PDF는 공유 창 잠금을 거치지 않는다. 화면이 막아 인쇄 화면을 두 번 열지 않는다', async () => {
+  for (const [file, press, ready] of [
+    ['views/work/CareerDocsView.vue', (vm) => vm.exportDoc('pdf'), () => {}],
+    ['views/work/WorkHistoryView.vue', (vm) => vm.download('pdf'), (vm) => { vm.openCreate(); Object.assign(vm.draft, { title: '인수인계', to: '서연' }) }],
+  ]) {
+    bridge.calls.length = 0
+    bridge.pdf = async () => { await tick(); return { status: 'printed' } }
+    const { vm } = await mount(file)
+    ready(vm)
+    await asAndroid(() => Promise.all([press(vm), press(vm)]))
+    assert.equal(sent('PdfExport.export').length, 1, file)
+    await asAndroid(() => press(vm))
+    assert.equal(sent('PdfExport.export').length, 2, file + ': 끝나면 다시 열 수 있다')
+  }
 })

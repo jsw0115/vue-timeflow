@@ -403,26 +403,29 @@ function buildDoc(kind) {
   const items = exportBundle.value ? bundleItems(exportBundle.value, portfolio.value) : portfolio.value
   return portfolioDocument(items, { name: resume.value.name, visibilityLabel: VISIBILITY[workPrivacy.portfolioVisibility].label })
 }
+const exportTone = ref('ok')
+function tellExport(text, tone, ms = 4000) {
+  exportNotice.value = text
+  exportTone.value = tone
+  setTimeout(() => (exportNotice.value = ''), ms)
+}
+// 내보내는 중인 형식. 두 단추가 함께 쓴다
+const exporting = ref('')
 async function exportDoc(format) {
+  if (exporting.value) return
   const kind = tab.value === 'privacy' ? 'career' : tab.value
   if (kind === 'portfolio' && exportBundle.value && !bundleItems(exportBundle.value, portfolio.value).length) {
-    exportNotice.value = '이 묶음에 남아 있는 항목이 없어 내보내지 않았어요.'
-    setTimeout(() => (exportNotice.value = ''), 4000)
+    tellExport('이 묶음에 남아 있는 항목이 없어 내보내지 않았어요.', 'warn')
     return
   }
   const doc = buildDoc(kind)
   const bodyHtml = sectionsToHtml(doc.sections)
-  const result = format === 'pdf'
-    ? await exportPdf({ title: doc.title, bodyHtml, watermark: watermark() })
-    : await exportWord({ title: doc.title, bodyHtml, watermark: watermark() })
-  if (!result.ok) {
-    exportNotice.value = result.reason
-    setTimeout(() => (exportNotice.value = ''), 4000)
-    return
-  }
+  exporting.value = format
+  const result = await (format === 'pdf' ? exportPdf : exportWord)({ title: doc.title, bodyHtml, watermark: watermark() }).finally(() => { exporting.value = '' })
+  if (!result.ok) return tellExport(result.reason, 'warn')
   if (result.status !== 'cancelled') logAccess(doc.title + ' ' + (format === 'pdf' ? 'PDF' : 'Word') + ' 내보내기')
-  exportNotice.value = savedText(result, tr('내보냈어요. 열람 기록에 남았습니다.'))
-  setTimeout(() => (exportNotice.value = ''), 3000)
+  // 저장하지 않았거나 저장했는지 모르면 성공 색을 쓰지 않는다
+  tellExport(savedText(result, tr('내보냈어요. 열람 기록에 남았습니다.')), { cancelled: 'warn', unknown: '', printed: '' }[result.status] ?? 'ok', 3000)
 }
 
 const sharedCount = computed(() => portfolio.value.filter((p) => isPortfolioShared(p.id)).length)
@@ -463,11 +466,11 @@ function onVisibilityChange(v) {
         <option v-for="b in pickableBundles" :key="b.id" :value="b.id">{{ b.title }}</option>
       </select>
     </label>
-    <button class="review" style="margin: 0" @click="exportDoc('pdf')">{{ tr('PDF 내보내기') }}</button>
-    <button class="review" style="margin: 0" @click="exportDoc('word')">{{ tr('Word 내보내기') }}</button>
+    <button class="review" style="margin: 0" :aria-busy="exporting === 'pdf' ? 'true' : undefined" :aria-disabled="exporting === 'word' ? 'true' : undefined" @click="exportDoc('pdf')">{{ exporting === 'pdf' ? tr('저장하는 중') : tr('PDF 내보내기') }}</button>
+    <button class="review" style="margin: 0" :aria-busy="exporting === 'word' ? 'true' : undefined" :aria-disabled="exporting === 'pdf' ? 'true' : undefined" @click="exportDoc('word')">{{ exporting === 'word' ? tr('저장하는 중') : tr('Word 내보내기') }}</button>
   </div>
   <!-- 낭독 영역은 늘 두고 글만 바꾼다. 영역이 글과 함께 생기면 화면 낭독기가 건너뛴다 -->
-  <div role="status"><p v-if="exportNotice" class="badge ok" style="display: inline-block; margin-bottom: 12px">{{ tr(exportNotice) }}</p></div>
+  <div role="status"><p v-if="exportNotice" :class="['badge', exportTone]" style="display: inline-block; margin-bottom: 12px">{{ tr(exportNotice) }}</p></div>
 
   <div class="tabs" role="group" :aria-label="tr('경력 문서 종류')" style="width: fit-content; margin-bottom: 16px">
     <button v-for="t in TABS" :key="t.id" :class="{ selected: tab === t.id }" :aria-pressed="tab === t.id" @click="tab = t.id">{{ tr(t.label) }}</button>

@@ -2519,6 +2519,7 @@ export const EN = {
   "공유 창을 열었어요. 저장할 곳을 골랐다면 거기에서 확인해 주세요.": "The share sheet opened. If you picked a place to save, check the file there.",
   "인쇄 화면을 열었어요. PDF로 저장했다면 고른 곳에서 확인해 주세요.": "The print screen was opened. If you saved a PDF, check the place you chose.",
   "파일을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "Couldn't save the file. Try again in a moment.",
+  "PDF와 Word는 기기의 공유 창이나 인쇄 화면에서 저장할 곳을 골라요.": "For PDF and Word, choose where to save in the share sheet or print screen.",
   "이미지를 만들지 못했어요. 잠시 후 다시 시도해주세요.": "Couldn't create the image. Try again shortly.",
   "클립보드에 복사했어요.": "Copied to clipboard.",
   "이 브라우저에서는 복사를 지원하지 않아요. 저장을 이용해주세요.": "This browser doesn't support copying. Use Save instead.",

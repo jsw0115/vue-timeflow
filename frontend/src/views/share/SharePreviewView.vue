@@ -62,16 +62,18 @@ function draw() {
 onMounted(() => nextTick(draw))
 watch([shape, title, value, caption], () => nextTick(draw))
 
+const saving = ref(false)
 async function download() {
   const cv = canvasEl.value
-  if (!cv) return
+  if (!cv || saving.value) return
+  saving.value = true
   try {
     // toBlob은 나중에 답한다. 웹에서 누른 자리에서 바로 내려받으려고 그 자리에서 바꾼다
     const bytes = Uint8Array.from(atob(cv.toDataURL('image/png').split(',')[1]), (c) => c.charCodeAt(0))
     flash(savedText(await saveBlob(new Blob([bytes], { type: 'image/png' }), 'timebar-' + shape.value + '.png'), tr('이미지를 저장했어요.')))
   } catch (error) {
     flash(error.local ? tr(error.message) : tr('이미지를 만들지 못했어요. 잠시 후 다시 시도해주세요.'))
-  }
+  } finally { saving.value = false }
 }
 async function copyImage() {
   try {
@@ -108,7 +110,7 @@ function flash(t) {
 
       <p v-if="notice" class="badge ok" style="display: inline-block; margin-top: 8px">{{ tr(notice) }}</p>
       <div class="form-row">
-        <button class="primary" style="flex: 1" @click="download">{{ tr('이미지 저장') }}</button>
+        <button class="primary" style="flex: 1" :aria-busy="saving ? 'true' : undefined" @click="download">{{ saving ? tr('저장하는 중') : tr('이미지 저장') }}</button>
         <button class="review" style="margin: 0" @click="copyImage">{{ tr('복사') }}</button>
       </div>
     </section>

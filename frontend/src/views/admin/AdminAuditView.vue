@@ -44,17 +44,20 @@ const visible = computed(() => {
 const byCategory = computed(() => AUDIT_CATEGORIES.map((category) => ({ category, count: views.value.filter((item) => item.category === category).length })).filter((item) => item.count))
 
 const notice = ref('')
+const saving = ref(false)
 async function exportCsv() {
+  if (saving.value) return
   notice.value = ''
   const blob = new Blob(['﻿' + auditCsv(visible.value.map((item) => item.row), nameOf)], { type: 'text/csv;charset=utf-8' })
-  try { notice.value = savedText(await saveBlob(blob, 'audit-log.csv'), '') } catch { notice.value = tr(SAVE_FAILED) }
+  saving.value = true
+  try { notice.value = savedText(await saveBlob(blob, 'audit-log.csv'), '') } catch { notice.value = tr(SAVE_FAILED) } finally { saving.value = false }
 }
 </script>
 
 <template>
   <div class="admin-page-head">
     <div><h2>{{ tr('감사 로그') }}</h2><p>{{ tr('서버가 관리자 조치(계정·문의·신고·공지·콘텐츠·설정)마다 남긴 기록이에요') }}</p></div>
-    <button type="button" class="review" style="margin: 0" :disabled="status !== 'ready' || !visible.length" @click="exportCsv">{{ tr('CSV 내보내기') }}</button>
+    <button type="button" class="review" style="margin: 0" :disabled="status !== 'ready' || !visible.length" :aria-busy="saving ? 'true' : undefined" @click="exportCsv">{{ saving ? tr('저장하는 중') : tr('CSV 내보내기') }}</button>
   </div>
   <p v-if="notice" class="input-field-help" role="status">{{ notice }}</p>
 

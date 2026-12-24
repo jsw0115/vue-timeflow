@@ -7,6 +7,7 @@ import TbModal from '../../design-system/components/TbModal.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import { exportPdf, exportWord, sectionsToHtml } from '../../store/docExport'
 import { savedText } from '../../features/attachments/saveBlob.mjs'
+import { inApp } from '../../features/auth/session.js'
 import { workPrivacy, logAccess } from '../../store/workPrivacy'
 import PageActions from '../../components/PageActions.vue'
 
@@ -40,7 +41,11 @@ const draft = ref({
   cautions: '',
 })
 
+// 결과를 모르면 창이 열린 채라 다시 내보낼 수 있다. 연 창 하나에 기록 하나만 남긴다
+let recorded = false
+
 function openCreate() {
+  recorded = false
   draft.value = {
     title: '',
     to: '',
@@ -94,6 +99,8 @@ function buildSections() {
 const previewSections = computed(() => (canCreate.value ? buildSections() : []))
 
 function saveRecord() {
+  if (recorded) return
+  recorded = true
   docs.value.unshift({
     id: Math.max(0, ...docs.value.map((d) => d.id)) + 1,
     title: draft.value.title.trim(),
@@ -114,16 +121,18 @@ async function tell(text) {
   await nextTick()
   noticeEl.value?.scrollIntoView({ block: 'nearest' })
 }
+// 내보내는 중인 형식. 두 단추가 함께 쓴다
+const exporting = ref('')
 async function download(kind) {
+  if (exporting.value) return
   if (!canCreate.value) {
     notice.value = tr('문서 제목, 인수자, 포함할 업무를 모두 채워주세요.')
     setTimeout(() => (notice.value = ''), 2500)
     return
   }
   const bodyHtml = sectionsToHtml(buildSections())
-  const result = kind === 'pdf'
-    ? await exportPdf({ title: draft.value.title.trim(), bodyHtml, watermark: watermark() })
-    : await exportWord({ title: draft.value.title.trim(), bodyHtml, watermark: watermark() })
+  exporting.value = kind
+  const result = await (kind === 'pdf' ? exportPdf : exportWord)({ title: draft.value.title.trim(), bodyHtml, watermark: watermark() }).finally(() => { exporting.value = '' })
   if (!result.ok) return tell(tr(result.reason))
   if (result.status !== 'cancelled') saveRecord()
   // 저장하지 않았거나 저장했는지 모르면 쓰던 내용을 지우지 않는다
@@ -206,12 +215,12 @@ async function download(kind) {
     </div>
 
     <p v-if="notice" ref="noticeEl" class="badge warn" role="status" style="display: inline-block">{{ notice }}</p>
-    <p class="form-note">{{ tr('PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 바로 내려받아요.') }}</p>
+    <p class="form-note">{{ inApp ? tr('PDF와 Word는 기기의 공유 창이나 인쇄 화면에서 저장할 곳을 골라요.') : tr('PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 바로 내려받아요.') }}</p>
 
     <template #footer>
       <TbButton variant="secondary" @click="showCreate = false">{{ tr('취소') }}</TbButton>
-      <TbButton variant="secondary" :disabled="!canCreate" @click="download('word')">{{ tr('Word로 내보내기') }}</TbButton>
-      <TbButton variant="primary" :disabled="!canCreate" @click="download('pdf')">{{ tr('PDF로 내보내기') }}</TbButton>
+      <TbButton variant="secondary" :loading="exporting === 'word'" :disabled="!canCreate || exporting === 'pdf'" @click="download('word')">{{ tr('Word로 내보내기') }}</TbButton>
+      <TbButton variant="primary" :loading="exporting === 'pdf'" :disabled="!canCreate || exporting === 'word'" @click="download('pdf')">{{ tr('PDF로 내보내기') }}</TbButton>
     </template>
   </TbModal>
 </template>
