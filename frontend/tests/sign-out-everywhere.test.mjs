@@ -12,6 +12,7 @@ const REVOKE = 'DELETE /api/user/sessions', LOGOUT = 'POST /api/auth/logout', RE
 const FAILED = '모든 기기에서 로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
 const UNKNOWN = '모든 기기에서 로그아웃됐는지 알 수 없어요. 잠시 뒤 다시 시도해 주세요.'
 const ENDED = '모든 기기에서 로그아웃됐는지 알 수 없어요. 다시 로그인한 뒤 한 번 더 눌러 주세요.'
+const KEPT = '로그아웃했지만 보내지 않은 기록을 이 기기에서 지우지 못했어요.'
 const EXPIRED = '로그인이 끝났어요.'
 const flush = async () => { for (let n = 0; n < 30; n++) await new Promise((done) => setImmediate(done)) }
 
@@ -94,7 +95,7 @@ test('확인 창은 파괴적 확인이고, 지금 쓰는 기기도 로그아웃
 })
 
 test('실패 안내는 영어도 있다', () => {
-  for (const key of [FAILED, UNKNOWN, ENDED]) assert.ok(EN[key], key)
+  for (const key of [FAILED, UNKNOWN, ENDED, KEPT]) assert.ok(EN[key], key)
 })
 
 test('확인 창·캔버스 확인·보내지 않은 기록 창 어디서 취소해도 요청은 0건이고 로그인이 남는다', async () => {
@@ -284,6 +285,21 @@ test('앞 계정의 진행 상태와 실패는 다음 계정에 보이지 않고
   assert.deepEqual([everywhere.failure, await shell('/tasks')], ['', []])
 })
 
+test('답이 오기 전에 로그인이 끝나 같은 계정으로 다시 로그인하면 바로 다시 누를 수 있고, 늦게 온 답이 새 로그인도 그 기록도 건드리지 않는다', async () => {
+  for (const late of [done204, () => reply(500)]) {
+    const open = hold(), { path, vm } = await press().then(async (at) => { outbox.state.items = [{ seq: 1 }]; confirmState.resolve(true); await at.done; return at })
+    let cleared = 0
+    void vm.finish(async () => { cleared++ }); await flush()
+    auth.clearSession(); auth.sessionNotice.ended = true
+    assert.deepEqual(await shell('/tasks'), [`${ENDED} 로그인 닫기`])
+    await auth.login('a@example.test', 'password-1')
+    const before = tokens(), state = [everywhere.busy, everywhere.failure]
+    assert.deepEqual(state, [false, UNKNOWN], '앞 요청이 됐는지 모르므로 말없이 버리지 않는다')
+    open(late()); await flush()
+    assert.deepEqual([tokens(), path(), [everywhere.busy, everywhere.failure], cleared], [before, HERE, state, 0])
+  }
+})
+
 test('실패 안내가 남은 채 나중에 로그인이 끝나면, 지난 실패가 아니라 로그인이 끝났다고 알린다', async () => {
   answer(REVOKE, () => reply(500))
   await agree()
@@ -314,6 +330,58 @@ test('"지우고 로그아웃"은 서버가 끊었다고 답한 뒤에만 지운
   assert.equal(auth.session.userId, undefined)
   await auth.login('a@example.test', 'password-1')
   assert.deepEqual(await kept(), [0, 0])
+})
+
+/** 계정에 보내지 않은 메모와 남겨 둔 설정을 하나씩 둔다. 설정은 personaStart가 로그인 때 읽어 정리하지 않게 없는 구역으로 둔다. */
+async function leaveUnsent(owner) {
+  await outbox.enqueue({ kind: 'memo', op: 'create', body: { title: '보내지 않은 메모' } })
+  await queue.settingsStorage.put({ owner, seq: 'other', body: {} })
+}
+/** 그 계정으로 다시 들어와 기기에 남은 것을 센다. 남은 메모는 서버가 받지 않아 그대로 있다. */
+async function unsentOf(owner) {
+  answer('POST /api/memos', () => reply(503))
+  if (auth.session.userId !== owner) await auth.login(owner, 'password-1')
+  await flush()
+  return [(await outbox.refresh()).length, (await queue.settingsStorage.list(owner)).length]
+}
+test('서버가 끊은 뒤 답이 오기 전에 로그인이 끝나거나 다른 계정으로 바뀌어도, 지우기로 한 계정의 것만 지운다', async () => {
+  for (const next of [null, 'b@example.test']) {
+    assert.deepEqual(await unsentOf('a@example.test'), [0, 0])
+    await leaveUnsent('a@example.test')
+    const open = hold(), { vm, path } = await agree()
+    void vm.finish(outbox.clear); await flush()
+    auth.clearSession(); auth.sessionNotice.ended = true // 그사이 다른 요청의 갱신이 거절됐다
+    if (next) { await auth.login(next, 'password-1'); await flush(); await leaveUnsent(next) }
+    const kept = tokens()
+    open({ ok: true, status: 204, json: async () => null }); await flush()
+    assert.deepEqual([tokens(), path(), everywhere.failure, auth.sessionNotice.ended], [kept, next ? HERE : '/auth/login', '', false])
+    if (next) assert.deepEqual(await unsentOf(next), [1, 1], '새 계정의 것은 그대로다')
+    assert.deepEqual(await unsentOf('a@example.test'), [0, 0])
+  }
+})
+
+test('지우지 못했으면 로그아웃은 끝내고, 로그인 화면과 안내 줄이 그 사실만 알린다', async () => {
+  await leaveUnsent('a@example.test')
+  const { vm, path } = await agree(), { remove } = queue.settingsStorage
+  queue.settingsStorage.remove = async () => { throw new Error('저장소 오류') }
+  try { await vm.finish(outbox.clear) } finally { queue.settingsStorage.remove = remove }
+  assert.deepEqual([auth.session.userId, path(), everywhere.failure, everywhere.busy], [undefined, '/auth/login', KEPT, false])
+  const login = await render('views/auth/LoginView.vue', {}, '/auth/login')
+  assert.deepEqual([login.includes(KEPT), login.includes(EXPIRED)], [true, false])
+  assert.deepEqual(await shell('/tasks'), [`${KEPT} 로그인 닫기`])
+  assert.deepEqual((await unsentOf('a@example.test')).at(1), 1)
+  assert.equal(everywhere.failure, '')
+  await queue.settingsStorage.remove('a@example.test', 'other')
+})
+
+test('앞 계정의 기록을 지우지 못한 것은 그사이 로그인한 다음 계정에 보이지 않는다', async () => {
+  outbox.state.items = [{ seq: 1 }]
+  const { vm, path } = await agree()
+  let fail
+  void vm.finish(() => new Promise((_, reject) => { fail = () => reject(new Error('저장소 오류')) })); await flush()
+  await auth.login('b@example.test', 'password-1')
+  fail(); await flush()
+  assert.deepEqual([auth.session.userId, everywhere.failure, everywhere.busy, auth.sessionNotice.ended, path()], ['b@example.test', '', false, false, HERE])
 })
 
 test('지우기가 오래 걸려도 이 기기의 로그아웃을 붙잡지 않는다', async () => {

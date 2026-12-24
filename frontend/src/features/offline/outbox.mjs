@@ -179,9 +179,8 @@ export function createOutbox({ storage, request, owner, uuid = randomId }) {
     for (const entry of await storage.list(item.owner)) if (entry.seq === item.seq || (entry.ref === item.ref && entry.seq > item.seq)) await storage.remove(entry.owner, entry.seq)
     await refresh()
   }
-  /** 지금 계정의 대기 항목을 모두 지운다(로그아웃 때 "지우기", UF-105). */
-  async function clear() {
-    const user = owner()
+  /** 그 계정(안 주면 지금 계정)의 대기 항목을 모두 지운다(로그아웃 때 "지우기", UF-105). */
+  async function clear(user = owner()) {
     if (!user) return
     for (const entry of await storage.list(user)) await storage.remove(user, entry.seq)
     await refresh()

@@ -176,7 +176,8 @@ export async function resendStart() {
 onSendPending(resendStart)
 onOutboxClear((owner) => {
   wiped = { owner, generation }
-  for (const mine of Object.values(seen)) Object.assign(mine, { left: null, unsent: 0 })
+  // seen은 지금 계정의 것이다. 앞 계정의 것을 지울 때는 두어 지금 계정의 변경이 보내지게 한다
+  if (owner === session.userId) for (const mine of Object.values(seen)) Object.assign(mine, { left: null, unsent: 0 })
 })
 function canSync() { return Boolean(session.userId) && loaded && !applying }
 function debounce(part) {

@@ -1749,6 +1749,7 @@ export const EN = {
   "모든 기기에서 로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Couldn't sign out on all devices. Check your connection and try again.",
   "모든 기기에서 로그아웃됐는지 알 수 없어요. 잠시 뒤 다시 시도해 주세요.": "We can't tell whether all devices were signed out. Try again in a moment.",
   "모든 기기에서 로그아웃됐는지 알 수 없어요. 다시 로그인한 뒤 한 번 더 눌러 주세요.": "We can't tell whether all devices were signed out. Sign in again, then try once more.",
+  "로그아웃했지만 보내지 않은 기록을 이 기기에서 지우지 못했어요.": "You're signed out, but we couldn't delete the unsent records on this device.",
   "마감 알림": "Deadline reminders",
   "할 일·지원 마감 알림 받기": "Get task and application deadline reminders",
   "알림은 앱이나 알림함을 열 때 만들어져요.": "Reminders are created when you open the app or the notifications page.",
