@@ -321,6 +321,72 @@ test('409가 아닌 삭제 실패와 최신 값을 못 읽은 충돌은 지금�
   assert.match(vm.removeMessage, /최신 내용을 불러오지 못했으니/, name)
 }))
 
+test('저장하는 중에 누른 삭제는 보지 못한 최신 내용을 지우지 않는다. 409가 온 뒤 확인을 눌러도 같고, 비교 화면을 본 뒤에 누르면 그 version으로 지운다', () => forEachScreen(async ({ name, vm, server, remove, save }) => {
+  server.change('d1', { title: '남의 제목' })
+  const release = holdOne(server, 'PUT'), saved = save()
+  await flush()
+  const pressed = vm[SCREENS[name].remove]()
+  await flush()
+  // D-Day는 확인 창이 없어 바로 막힌다. 나머지는 묻지도 않는다
+  assert.equal(confirmState.open, false, name)
+  release()
+  await saved
+  await flush()
+  confirmState.resolve?.(true)
+  await pressed
+  assert.deepEqual([server.take().map(brief), vm.conflict?.latest.title, vm.removeMessage === BLOCKED], [['PUT d1 1'], '남의 제목', false], name)
+  assert.deepEqual([await remove(), server.db.has('d1')], [['DELETE d1 2'], false], name)
+}))
+
+test('할 일의 완료 표시를 보내는 중에 누른 삭제는 받지 않는다. 내 변경을 다른 곳의 변경이라고 하지 않는다', async () => {
+  const server = await signIn('/api/tasks', [{ ...SCREENS['할 일'].row, id: 'd1' }])
+  const { vm } = await mount(SCREENS['할 일'].file, { id: 'd1' }, '/tasks/d1')
+  await flush()
+  let release
+  server.fail = (method) => (method === 'GET' ? 0 : new Promise((resolve) => { server.fail = () => 0; release = () => resolve(0) }))
+  const toggled = vm.toggleDone()
+  await flush()
+  const pressed = vm.remove()
+  await flush()
+  assert.equal(confirmState.open, false)
+  release()
+  await toggled
+  confirmState.resolve?.(true)
+  await pressed
+  server.take()
+  const job = vm.remove()
+  await flush()
+  confirmState.resolve(true)
+  await job
+  assert.deepEqual([server.take().map(brief), server.db.has('d1'), vm.removeMessage], [['DELETE d1 2'], false, ''])
+})
+
+test('할 일의 삭제 단추는 저장하는 동안 포커스를 받은 채 막히고 까닭을 알린다', async (t) => {
+  const body = {}
+  Object.assign(globalThis, { document: { body, activeElement: body }, Document: class {}, ShadowRoot: class {} })
+  t.after(() => { for (const name of ['document', 'Document', 'ShadowRoot']) delete globalThis[name] })
+  const server = await signIn('/api/tasks', [{ ...SCREENS['할 일'].row, id: 'd1' }])
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+  await router.push('/tasks/d1')
+  const none = () => null, names = ['ChecklistEditor', 'ConflictCompare', 'EditPresence', 'LinkedRecords', 'SaveStatus', 'StorageNote', 'TagMentionInput', 'TbPageHeader', 'TbStateView']
+  const TbButton = await whole('design-system/components/TbButton.vue', { RouterLink: slot, AppIcon: none })
+  const view = await drawn(SCREENS['할 일'].file, { id: 'd1', embedded: true }, { ...Object.fromEntries(names.map((name) => [name, none])), TbButton }, [router])
+  await flush()
+  const button = () => view.find('button').find((el) => el.class?.includes('task-detail-remove'))
+  const state = () => { const el = button(); return [el['aria-disabled'], el.disabled, view.find('span').filter((span) => span.id && span.id === el['aria-describedby']).map(textOf).join()] }
+  assert.deepEqual(state(), [undefined, undefined, ''])
+  const vm = view.app._instance.setupState
+  vm.draft.title = '내 제목'
+  const release = holdOne(server, 'PUT'), saved = vm.save()
+  await flush()
+  assert.deepEqual(state(), ['true', undefined, '저장이 끝나면 지울 수 있어요.'])
+  release()
+  await saved
+  await flush()
+  assert.deepEqual(state(), [undefined, undefined, ''])
+  view.app.unmount()
+})
+
 test('할 일 삭제 409는 최신 체크리스트도 비교하고, 못 읽으면 비교 화면 대신 못 읽었다고 알린다', async () => {
   const server = await signIn('/api/tasks', [{ id: 'd1', title: '회의', status: 'TODO' }])
   const { vm } = await mount('views/tasks/TaskDetailView.vue', { id: 'd1' }, '/tasks/d1')

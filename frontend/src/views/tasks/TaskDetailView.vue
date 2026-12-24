@@ -256,13 +256,15 @@ async function startRecord() {
   else recordRunning.value = true
 }
 
+// 저장·완료 표시를 보내는 동안에는 지우지 않는다. 확인 창 뒤에서 version이 바뀌고, 내 변경을 다른 곳의 변경으로 알리게 된다
+const sending = computed(() => saving.state.status === 'saving' || taskStore.isPending(task.value))
 async function remove() {
-  if (!task.value) return
-  const id = currentId.value
+  if (!task.value || sending.value || removing.state.status === 'saving') return
+  // 확인 창을 연 때 화면에 보인 version만 지운다. 비교 화면이 있으면 거기 보인 것이고, 저장 기준(base)은 고를 때까지 올리지 않는다(UF-84)
+  const id = currentId.value, seen = conflict.value?.latest.version ?? base.value?.version ?? task.value.version
   const ok = await tbConfirm({ tone: 'destructive', title: tr('‘{title}’ 할 일을 삭제할까요?', { title: task.value.title }), description: tr('하위 항목도 함께 사라져요.'), confirmLabel: tr('삭제') })
   if (!ok || !task.value || currentId.value !== id) return
-  // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
-  const result = await removing.run(() => taskStore.remove({ ...task.value, version: conflict.value?.latest.version ?? base.value?.version ?? task.value.version }))
+  const result = await removing.run(() => taskStore.remove({ ...task.value, version: seen }))
   // 그사이 다른 할 일로 옮겼으면 이동·실패 문구 없이 둔다. 아니면 지운 상세로 뒤로 가기가 돌아오지 않게 기록을 바꾼다
   if (result.busy || !stillOn(id, removing)) return
   if (result.ok || result.error?.kind === 'notFound') router.replace('/tasks')
@@ -339,7 +341,7 @@ async function remove() {
     <p v-else class="form-note">{{ tr('로그인하면 이 할 일을 일정에 배치하고 실제 기록과 연결할 수 있어요.') }}</p>
 
     <!-- 목록·상세의 삭제는 ghost + 휴지통이고, 실행은 파괴 확인 대화상자 안에서 한다(DESIGN.md Buttons) -->
-    <TbButton class="task-detail-remove" variant="ghost" icon="trash" block :loading="removing.state.status === 'saving'" @click="remove">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : tr('삭제하기') }}</TbButton>
+    <TbButton class="task-detail-remove" variant="ghost" icon="trash" block :loading="removing.state.status === 'saving'" :disabled="sending && removing.state.status !== 'saving'" :disabled-reason="tr('저장이 끝나면 지울 수 있어요.')" @click="remove">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : tr('삭제하기') }}</TbButton>
     <p v-if="removeMessage" ref="removeNote" class="input-field-help" data-state="error" role="alert">{{ tr(removeMessage) }}</p>
   </section>
   <!-- 목록 화면은 다 읽은 뒤에만 상세를 그린다. 아래 두 상태는 따로 열었을 때 쓴다. 기본 오류 본문(쓴 내용 보존)은 이 화면에서 사실이 아니라 넘기지 않는다 -->
