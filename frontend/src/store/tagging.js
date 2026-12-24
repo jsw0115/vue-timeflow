@@ -24,7 +24,7 @@ export function parseTags(text) {
 
 /** 실제 존재하는(차단되지 않은) 사용자만 멘션으로 인정한다 */
 export function parseMentions(text) {
-  const names = [ME, ...contacts.value.filter((c) => !isBlocked(c.id)).map((c) => c.name)]
+  const names = [myName.value, ...contacts.value.filter((c) => !isBlocked(c.id)).map((c) => c.name)]
   const found = [...String(text ?? '').matchAll(MENTION_RE)]
     .map((m) => m[1])
     .filter((n) => names.includes(n))
@@ -34,7 +34,7 @@ export function parseMentions(text) {
 /** 본문을 일반 텍스트 / 태그 / 멘션 조각으로 쪼갠다(하이라이트 렌더용) */
 export function tokenize(text) {
   const src = String(text ?? '')
-  const valid = [ME, ...contacts.value.filter((c) => !isBlocked(c.id)).map((c) => c.name)]
+  const valid = [myName.value, ...contacts.value.filter((c) => !isBlocked(c.id)).map((c) => c.name)]
   const out = []
   let last = 0
   const re = /#([\w가-힣]+)|@([\w가-힣]{2,10})/g
@@ -52,8 +52,10 @@ export function tokenize(text) {
 }
 
 /* ---------------- 글 인덱스 ---------------- */
-/** 앱 전체의 글을 한곳에 모은다. 태그 모아보기·멘션함·내 글 모아보기가 이걸 읽는다. */
+/** 앱 전체의 글을 한곳에 모은다. 태그 모아보기·멘션함·내 글 모아보기는 shownPosts로 읽는다. */
 export const ME = '김지수'
+/** 화면에 보이는 내 이름. 로그인 중에는 계정 이름이다 */
+export const myName = computed(() => (session.userId && (session.nickname || session.email)) || ME)
 
 /** 로그인 중이면 원본이 있는 글은 계정 기록의 사본이다. 원본 없는 글과 아직 보내지 않은 새 글은 이 브라우저에 있다. */
 export const fromAccount = (post) => Boolean(session.userId && post.sourceKey && !isOfflineId(post.sourceKey.slice(post.sourceKey.indexOf(':') + 1)))
@@ -95,22 +97,27 @@ export function addPost({ kind, title, body, author = ME, link = '/', at = local
   return post
 }
 
+// 로그인 중에는 예시 글을 빼고 ME로 남긴 내 글을 계정 이름으로 보인다. 저장 내용은 두어야 로그아웃 시연에 예시가 남고 닉네임 변경도 따라온다
+export const shownPosts = computed(() => (!session.userId ? posts.value : posts.value
+  .filter((post) => post.sourceKey || post.author !== ME)
+  .map((post) => (post.author === ME ? { ...post, author: myName.value } : post))))
+
 /** 태그별 사용 횟수 — 많이 쓴 순 */
 export const tagCounts = computed(() => {
   const map = new Map()
-  posts.value.forEach((p) => parseTags(p.title + ' ' + p.body).forEach((t) => map.set(t, (map.get(t) ?? 0) + 1)))
+  shownPosts.value.forEach((p) => parseTags(p.title + ' ' + p.body).forEach((t) => map.set(t, (map.get(t) ?? 0) + 1)))
   return [...map.entries()].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
 })
 
 export function postsByTag(tag) {
-  return posts.value.filter((p) => parseTags(p.title + ' ' + p.body).includes(tag))
+  return shownPosts.value.filter((p) => parseTags(p.title + ' ' + p.body).includes(tag))
 }
-export const myPosts = computed(() => posts.value.filter((p) => p.author === ME))
+export const myPosts = computed(() => shownPosts.value.filter((p) => p.author === myName.value))
 
 /* ---------------- 멘션함 ---------------- */
 const mentionStates = localCollection('mention-states', [])
-export const mentions = computed(() => posts.value
-  .filter(post => post.author !== ME && parseMentions(post.title + ' ' + post.body).includes(ME))
+export const mentions = computed(() => shownPosts.value
+  .filter(post => post.author !== myName.value && parseMentions(post.title + ' ' + post.body).includes(myName.value))
   .map(post => ({ id: post.sourceKey || String(post.id), postId: post.id, from: post.author, kind: post.kind, title: post.title, excerpt: post.body, at: post.at, link: post.link, sourceKey: post.sourceKey, read: !!mentionStates.value.find(state => state.id === (post.sourceKey || String(post.id)))?.read }))
   .filter(item => !mentionStates.value.find(state => state.id === item.id)?.hidden))
 export const unreadMentions = computed(() => mentions.value.filter((m) => !m.read).length)

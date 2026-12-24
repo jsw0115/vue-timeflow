@@ -9,7 +9,7 @@ import { events, tasks } from '../../store/appState'
 import { ddays, isPast } from '../../store/ddays'
 import { ddayCellDate } from '../../utils/dday.mjs'
 import { dayBoundary, ddayText } from '../../features/records/dayBoundary.mjs'
-import { posts, ME } from '../../store/tagging'
+import { myPosts } from '../../store/tagging'
 
 /**
  * 통합 캘린더 — 일정·D-Day·할 일 마감·내 기록을 한 달 위에 겹쳐 본다.
@@ -75,7 +75,7 @@ const itemsByDate = computed(() => {
     tasks.value.forEach(t => add(t.date, { kind: 'task', title: t.title, meta: t.done ? tr('완료') : tr(t.category), link: '/tasks/' + t.id, done: t.done }))
   }
   // 할 일은 검색 색인(내 기록)에도 사본이 있다. '할 일'로 따로 보이므로 넣지 않는다(IMP-059 (5))
-  if (on.value.post) posts.value.filter((p) => p.author === ME && !p.sourceKey?.startsWith('task:')).forEach((p) => add(postCellDate(p), { kind: 'post', title: p.title, meta: tr(p.kind), link: p.link }))
+  if (on.value.post) myPosts.value.filter((p) => !p.sourceKey?.startsWith('task:')).forEach((p) => add(postCellDate(p), { kind: 'post', title: p.title, meta: tr(p.kind), link: p.link }))
   return map
 })
 

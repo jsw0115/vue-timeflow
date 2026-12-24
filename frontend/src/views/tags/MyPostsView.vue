@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import RichText from '../../components/RichText.vue'
-import { posts, myPosts, parseTags, parseMentions, ME } from '../../store/tagging'
+import { shownPosts, myPosts, parseTags, parseMentions, myName } from '../../store/tagging'
 
 /** 내 글 모아보기 — 메모·다이어리·게시글을 종류 구분 없이 내가 쓴 것만 모은다. */
 const router = useRouter()
@@ -47,13 +47,13 @@ const myTags = computed(() => {
   return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10)
 })
 const mentionedCount = computed(() => myPosts.value.filter((p) => parseMentions(p.body).length).length)
-const share = computed(() => (posts.value.length ? Math.round((myPosts.value.length / posts.value.length) * 100) : 0))
+const share = computed(() => (shownPosts.value.length ? Math.round((myPosts.value.length / shownPosts.value.length) * 100) : 0))
 </script>
 
 <template>
   <div class="page-tools">
     <b style="font-size: 1rem">{{ tr('내 글 모아보기') }}</b>
-    <span class="form-note" style="margin: 0">{{ tr('{name}님이 쓴 글', { name: ME }) }}</span>
+    <span class="form-note" style="margin: 0">{{ tr('{name}님이 쓴 글', { name: myName }) }}</span>
     <span></span>
     <button class="review" style="margin: 0" @click="router.push('/tags')">{{ tr('태그로 보기') }}</button>
   </div>
