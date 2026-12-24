@@ -1,7 +1,7 @@
 // 일정 화면의 서버 연결(PR-07 4단계)을 검사한다. 값 변환, 페이지 목록, "이 회차부터" 분할의 두 요청, 400 입력란, 로컬 일정 이전(UT-124).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { createScheduleStore, scheduleFromServer, scheduleBody } from '../src/features/records/scheduleStore.mjs'
 import { createRecordClient } from '../src/features/records/recordClient.mjs'
 import { createLocalMigration } from '../src/features/records/localMigration.mjs'
@@ -232,33 +232,66 @@ test('분할에서 서버가 거절한 것이 확실한 오류(4xx)는 지금처
   }
 })
 
-test('남은 새 일정을 다시 확인하면 반영됐을 때는 성공, 아니면 지우고, 다른 곳에서 바뀌었거나 못 읽으면 손대지 않는다', async () => {
+test('남은 새 일정을 다시 확인하면 반영됐을 때는 성공, 중복이면 지우고, 다른 곳에서 바뀌었거나 못 읽으면 손대지 않는다', async () => {
+  const touch = (id) => (rows) => rows.set(id, { ...rows.get(id), version: 2 })
+  // [이름, 반영됐는지, 그 사이 서버에서 일어난 일(null이면 계속 못 읽음), 결과, 남는 일정, DELETE를 보내는지]
   const cases = [
     ['반영됨', true, () => {}, 'saved', ['s1', 's2'], false],
-    ['반영 안 됨', false, () => {}, 'undone', ['s1'], true],
-    ['새 일정이 이미 없음', false, (rows) => rows.delete('s2'), 'undone', ['s1'], false],
-    ['원래 일정을 다른 곳에서 고침', false, (rows) => rows.set('s1', { ...rows.get('s1'), version: 2 }), 'changed', ['s1', 's2'], false],
+    ['반영 안 됨', false, () => {}, 'removed', ['s1'], true],
+    ['새 일정이 이미 없음', false, (rows) => rows.delete('s2'), 'removed', ['s1'], false],
+    ['원래 일정을 다른 곳에서 고침', false, touch('s1'), 'changed', ['s1', 's2'], false],
+    ['새 일정을 다른 곳에서 고침', false, touch('s2'), 'changed', ['s1', 's2'], false],
     ['원래 일정이 없음', false, (rows) => rows.delete('s1'), 'changed', ['s2'], false],
     ['또 못 읽음', false, null, '', ['s1', 's2'], false],
   ]
   for (const [name, applied, after, outcome, left, deleted] of cases) {
     let down = true
-    const { server, result, afterPut } = await lateSplit({ applied, list: (read) => (down ? offline() : read()) })
+    const { server, store, original, afterPut } = await lateSplit({ applied, list: (read) => (down ? offline() : read()) })
     down = !after
     after?.(server.rows)
-    assert.equal(await result.recheck(), outcome, name)
+    assert.equal(await store.recheckSplit(original.id), outcome, name)
     assert.deepEqual([...server.rows.keys()], left, name)
     assert.equal(afterPut().includes('DELETE'), deleted, name)
+    assert.equal(Boolean(store.leftover(original.id)), !['saved', 'removed'].includes(outcome), name)
   }
 })
 
-test('지우지 못해 남은 새 일정도 다시 확인할 때 원래 일정이 그대로면 지운다', async () => {
-  let failures = 1
-  const server = fakeServer({ fail: ({ method }) => (method === 'DELETE' && failures-- > 0 ? new TypeError('Failed to fetch') : null) })
-  const { result } = await lateSplit({ server, error: () => failure(400) })
-  assert.equal(result.orphan?.id, 's2')
-  assert.equal(await result.recheck(), 'undone')
-  assert.deepEqual([...server.rows.keys()], ['s1'])
+test('거절이 확실했던 분할의 남은 새 일정은 원래 일정이 어떻게 바뀌었든 중복이라 지우고, 성공으로 보지 않는다', async () => {
+  const errors = { '409': () => failure(409), '400': () => failure(400), 'notApplied 시간 초과': () => timedOut(true) }
+  const changes = {
+    '그대로': () => {},
+    '다른 곳에서 고침': (rows) => { rows.get('s1').version = 2 },
+    '다른 기기가 같은 날짜에서 나눔': (rows) => { const row = rows.get('s1'); row.version = 2; Object.assign(row.recurrence, { endMode: 'until', until: '2026-11-22' }) },
+    '원래 일정이 없음': (rows) => rows.delete('s1'),
+  }
+  for (const [code, error] of Object.entries(errors)) {
+    for (const [name, change] of Object.entries(changes)) {
+      let failures = 1
+      const server = fakeServer({ fail: ({ method }) => (method === 'DELETE' && failures-- > 0 ? new TypeError('Failed to fetch') : null) })
+      const { result, store, original } = await lateSplit({ server, error })
+      assert.equal(result.orphan?.id, 's2', `${code} ${name}`)
+      change(server.rows)
+      assert.equal(await store.recheckSplit(original.id), 'removed', `${code} ${name}`)
+      assert.ok(!server.rows.has('s2'), `${code} ${name}`)
+    }
+  }
+})
+
+test('남은 새 일정은 계정별로 기억해 다른 계정에는 보이지 않고, 돌아오면 남아 있다. 화면의 computed가 그 변화를 따라온다', async () => {
+  const owner = ref(ME)
+  let down = true
+  const { store, original } = await lateSplit({ owner, applied: true, list: (read) => (down ? offline() : read()) })
+  const shown = computed(() => Boolean(store.leftover(original.id)))
+  assert.equal(shown.value, true)
+  owner.value = '01HZY000000000000000000YOU'
+  await settle()
+  assert.equal(shown.value, false)
+  owner.value = ME
+  await settle()
+  assert.equal(shown.value, true)
+  down = false
+  assert.equal(await store.recheckSplit(original.id), 'saved')
+  assert.equal(shown.value, false)
 })
 
 test('로그아웃 상태 분할은 지금처럼 이 브라우저 목록에서 한 번에 바꾼다', async () => {
