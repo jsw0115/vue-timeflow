@@ -97,7 +97,8 @@ watch(() => task.value?.id, begin, { immediate: true })
 watch(opening, async (key) => {
   if (!task.value || key !== 'task:' + task.value.id) return
   if (typed()) {
-    if (!(await mayDiscard())) return
+    // 체크리스트를 읽는 중이면 다 읽은 begin()이 묻는다. 여기서도 물으면 두 창이 겹쳐 '버리기'가 듣지 않는다
+    if (checklist.value.status === 'loading' || !(await mayDiscard())) return
     draft.value = toDraft(base.value, baseline.value)
   }
   begin(task.value?.id)

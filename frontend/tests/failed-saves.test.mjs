@@ -3,6 +3,7 @@ import test, { after, before, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { compile, computed, nextTick, reactive } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { drawn, load, startSsr, stopSsr } from './helpers/ssr.mjs'
 import { translate } from '../src/features/i18n/translate.mjs'
 
@@ -111,6 +112,33 @@ test('저장됐는지 모르면 첫 "확인하기"는 다시 읽기만 하고, �
   await late.retryFailedSave('task:a')
   await late.openFailedSave('task:a')
   assert.equal(read, 2)
+})
+
+test('알림에서 열려던 이동이 막히거나 밀려나거나 실패하면 열기로 한 표시를 지워, 나중에 스스로 연 화면에 옛 입력이 뜨지 않게 한다. 옮겼거나 이미 그 화면이면 남긴다', async () => {
+  const wait = held(), blank = { render: () => null }
+  const routes = [...['/', '/tasks/a', '/slow', '/other'].map((path) => ({ path, component: blank })), { path: '/broken', component: () => Promise.reject(new Error('화면을 못 받았다')) }]
+  const router = createRouter({ history: createMemoryHistory(), routes })
+  let stay = false
+  router.beforeEach(async (to) => { if (to.path === '/slow') await wait.promise; return !stay })
+  router.onError(() => {})
+  await router.push('/')
+  const press = (to) => { report('a', { open: () => router.push(to) }); return late.openFailedSave('task:a') }
+  stay = true
+  await press('/tasks/a')
+  assert.deepEqual([router.currentRoute.value.path, late.opening.value, shown().length], ['/', '', 1], '떠나지 않기로 했다')
+  stay = false
+  await assert.rejects(press('/broken'))
+  assert.deepEqual([late.opening.value, shown().length], ['', 1], '화면을 받지 못했다')
+  // 두 번 누르면 앞의 이동만 밀려난다. 나중 것이 열 화면의 표시까지 지우지 않는다
+  const first = press('/slow'), second = press('/tasks/a')
+  await Promise.all([first, second])
+  assert.deepEqual([router.currentRoute.value.path, late.opening.value], ['/tasks/a', 'task:a'])
+  await press('/tasks/a')
+  assert.equal(late.opening.value, 'task:a', '이미 그 화면이면 그 화면이 보고 꺼내 간다')
+  const pushed = press('/slow')
+  await router.push('/other')
+  await pushed
+  assert.deepEqual([router.currentRoute.value.path, late.opening.value, shown().length], ['/other', '', 1], '다른 곳으로 먼저 갔다')
 })
 
 test('여러 실패가 함께 남고, 같은 기록의 새 실패만 자리를 지키며 바뀐다. 닫은 것만 사라진다', () => {

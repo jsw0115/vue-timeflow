@@ -1,5 +1,6 @@
 // 저장하는 중에 다른 곳으로 옮긴 뒤 저장하지 못한 기록과 그 입력을 메모리에 들고 있다가, 다시 저장하거나 그 기록의 화면에 돌려준다(DEC-177).
 import { effectScope, nextTick, reactive, ref, watch } from 'vue'
+import { NavigationFailureType, isNavigationFailure } from 'vue-router'
 import { tr } from '../../store/locale'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { session } from '../auth/session.js'
@@ -14,6 +15,7 @@ import { saveFailureMessage } from './saveState.mjs'
 export const failedSaves = reactive([])
 /** 알림에서 열기로 한 기록의 key. 그 기록의 화면이 보고 takeFailedSave로 입력을 꺼내 간다. */
 export const opening = ref('')
+let pressed = 0 // 알림에서 열기를 누른 차례
 const saves = new Map()
 /** 남겨 둔 입력의 기준과 지금 목록이 다른가. 대기열에 든 수정은 version이 아직 그대로다. */
 const changed = ({ store, input: { base }, moved }) => {
@@ -87,7 +89,13 @@ export async function openFailedSave(key) {
   if (!state.items.some((row) => row.id === save.input.base.id)) return reportFailedSave({ ...save, error: { kind: 'notFound' } })
   if (!unread) {
     opening.value = key
-    return void await save.open()
+    const turn = ++pressed
+    let stayed = true
+    try { stayed = isNavigationFailure(await save.open(), NavigationFailureType.aborted | NavigationFailureType.cancelled) } finally {
+      // 옮기지 못했으면 지운다. 두면 나중에 그 기록을 스스로 열 때 옛 입력이 뜬다. 두 번 눌러 밀려난 앞의 이동은 뒤의 것이 이어 간다
+      if (stayed && turn === pressed) opening.value = ''
+    }
+    return
   }
   // 다시 읽었으니 더는 모르지 않는다. 새 기록이 생겼는지는 여기서 알 수 없어 그대로 둔다
   const known = save.creates ? save : { ...save, error: { kind: 'server' } }

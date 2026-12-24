@@ -1860,6 +1860,25 @@ test('알림에서 연 할 일이 체크리스트를 읽는 사이, 새로 적�
     app.unmount()
     session.userId = null
   }
+  // 화면을 열어 체크리스트를 읽는 사이 먼저 적고 알림을 눌렀을 때도 한 번만 묻고, 고른 대로 된다
+  for (const discard of [false, true]) {
+    const left = await leftSaving('할 일', '다른 화면', { answer: () => 0, change: { title: '남의 제목' } })
+    await left.answer()
+    const gates = holdChecklists(left.server), { app, vm } = await live(SCREENS['할 일'].file, '/tasks/d1')
+    await flush()
+    vm.draft.title = '읽는 사이 적은 것'
+    await left.openFailedSave(left.key)
+    await flush()
+    for (const go of gates) go()
+    await flush()
+    assert.deepEqual([confirmState.open, vm.draft.title], [true, '읽는 사이 적은 것'])
+    confirmState.resolve(discard)
+    await flush()
+    assert.deepEqual([confirmState.open, vm.draft.title, vm.checklist.status, left.shown().length], discard ? [false, '내 제목', 'ready', 0] : [false, '읽는 사이 적은 것', 'ready', 1], `버리기 ${discard}`)
+    app.unmount()
+    left.app.unmount()
+    session.userId = null
+  }
   // 목록 화면은 id를 넘겨 그린다. 떠난 뒤에도 그 id가 남아 있다
   const left = await leftSaving('할 일', '다른 화면', { answer: () => 0, change: { title: '남의 제목' } })
   await left.answer()
