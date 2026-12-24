@@ -336,8 +336,8 @@ function keepMine() {
   base.value = { ...conflict.value.latest }
   conflict.value = null
   // 내가 반복을 바꾸지 않았으면 최신 반복을 쓴다. 비교 화면에 없는 남의 변경(건너뛴 회차 등)을 모르고 되돌리지 않는다
-  // 남이 시작일을 옮겼으면 반복도 그 날짜에 맞춘 것이라 내 시작일과 섞지 않는다(회차가 사라진다). 나누기는 최신 반복을 회차 날짜로 잇는다
-  if (scope.value !== 'this' && !cannotSplit.value && (followingSplit.value || base.value.startDate === filledStart) && JSON.stringify(detailDraft.value.recurrence) === filledRule) fillRule(base.value)
+  // 나나 남이 시작일을 옮겼으면 내 시작일과 남의 반복을 섞지 않는다(회차가 사라질 수 있다). 나누기는 최신 반복을 회차 날짜로 잇는다
+  if (scope.value !== 'this' && !cannotSplit.value && (followingSplit.value || (base.value.startDate === filledStart && detailDraft.value.startDate === filledStart)) && JSON.stringify(detailDraft.value.recurrence) === filledRule) fillRule(base.value)
   settle(removing)
   retryAction?.()
 }

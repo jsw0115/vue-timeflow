@@ -937,9 +937,10 @@ test('나누기가 저장된 뒤 다시 연 창에서 "내 내용으로 다시 �
   assert.deepEqual([row().title, row().recurrence.until, server.db.get('n1').title, server.db.size], ['다시 연 창의 제목', '2026-12-23', '바꾼 회의', 2])
 })
 
-test('최신 반복과 내 날짜가 맞지 않거나 이 회차부터 나눌 수 없으면, 보내지 않고 이유를 보이며 입력을 남긴다', async () => {
-  const late = await keepMineAfter({ scope: 'all', theirs: cut, edit: (draft) => { draft.startDate = draft.endDate = '2026-12-28' } })
-  assert.deepEqual([late.server.take(), late.row().title, late.vm.showDetailModal, late.vm.detailDraft.title, late.vm.detailDraft.startDate, late.vm.eventError(late.vm.detailDraft)], [[], '회의', true, '내 제목', '2026-12-28', '종료일은 시작일 이후로 선택해주세요.'])
+test('최신 반복과 내 시각이 맞지 않거나 이 회차부터 나눌 수 없으면, 보내지 않고 이유를 보이며 입력을 남긴다', async () => {
+  const theirs = { recurrence: daily({ exceptions: [{ date: '2026-12-26', action: 'override', startTime: '09:40' }] }) }
+  const early = await keepMineAfter({ scope: 'all', theirs, edit: (draft) => { draft.endTime = '09:30' } })
+  assert.deepEqual([early.server.take(), early.row().title, early.vm.showDetailModal, early.vm.detailDraft.title, early.vm.detailDraft.endTime, early.vm.eventError(early.vm.detailDraft)], [[], '회의', true, '내 제목', '09:30', '2026-12-26 회차의 종료 시각은 시작 이후로 정해주세요.'])
   const gone = await keepMineAfter({ scope: 'following', theirs: cut })
   assert.deepEqual([gone.server.take(), gone.vm.splitMessage, gone.vm.detailDraft.title, gone.vm.detailDraft.recurrence.endMode], [[], GONE, '내 제목', 'count'])
 })
@@ -971,6 +972,16 @@ test('다른 기기가 시작일을 옮겼으면 "내 내용으로 다시 저장
       const { server, id, row, vm } = await keepMineAfter({ scope: 'all', series, theirs, by })
       assert.deepEqual([server.take().map(brief), row().title, eventOccurrences([row()], '2026-12-14', '2027-01-20').map((item) => item.startDate), vm.showDetailModal], [[`PUT ${id} 2`], '내 제목', dates, false], `${name} ${by}`)
     }
+  }
+})
+
+test('내가 시작일을 옮겼으면 "내 내용으로 다시 저장"이 남의 반복을 섞지 않고 내 반복을 보낸다', async () => {
+  const { eventOccurrences } = await load('utils/recurrence.mjs')
+  const mondays = daily({ frequency: 'weekly', weekdays: [1], endMode: 'never' })
+  for (const by of ['save', 'remove']) {
+    const { server, id, row, vm } = await keepMineAfter({ scope: 'all', by, series: { recurrence: mondays }, theirs: { recurrence: { ...mondays, endMode: 'until', until: '2026-12-25' } }, edit: (draft) => { draft.startDate = draft.endDate = '2026-12-23' } })
+    // 섞이면 수요일 시작 + 월요일 반복 + 12-25 종료라 회차가 하나도 없다
+    assert.deepEqual([server.take().map(brief), row().title, row().startDate, eventOccurrences([row()], '2026-12-14', '2027-01-05').map((item) => item.startDate), vm.showDetailModal], [[`PUT ${id} 2`], '내 제목', '2026-12-23', ['2026-12-28', '2027-01-04'], false], by)
   }
 })
 
