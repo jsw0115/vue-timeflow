@@ -17,7 +17,8 @@ public class PasswordPolicy {
     private static final Pattern LETTER = Pattern.compile("[A-Za-z]");
     private static final Pattern DIGIT = Pattern.compile("[0-9]");
     private static final Pattern SPECIAL = Pattern.compile("[^A-Za-z0-9\\s]");
-    private static final Pattern WHITESPACE = Pattern.compile("\\s");
+    /** 기본 \s는 전각 공백(U+3000)과 줄바꿈 없는 공백(U+00A0)을 놓친다. 화면의 passwordProblem은 둘 다 거절한다. */
+    private static final Pattern WHITESPACE = Pattern.compile("\\s", Pattern.UNICODE_CHARACTER_CLASS);
 
     public void validateOrThrow(String rawPassword) {
         if (rawPassword == null || rawPassword.length() < MIN_LENGTH || rawPassword.length() > MAX_LENGTH) {

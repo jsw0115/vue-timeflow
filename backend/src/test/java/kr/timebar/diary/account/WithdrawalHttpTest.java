@@ -217,6 +217,26 @@ class WithdrawalHttpTest {
         assertEquals(401, login(me.email(), "wrong-pass-1").status(), "로그인 실패는 그대로 401이다");
     }
 
+    /** 로그인처럼 받은 그대로 비교한다. 앞뒤 공백을 잘라 맞다고 하지 않는다. 빈 값은 실패로 세지 않는다. */
+    @Test void theCurrentPasswordIsComparedAsTyped() throws Exception {
+        var me = member();
+        var typed = List.of(" " + PASSWORD, PASSWORD + " ");
+        assertEquals(400, withdraw(me, "  ").status());
+        assertEquals("password를 입력해주세요.", withdraw(me, "  ").message());
+        assertEquals("currentPassword를 입력해주세요.", change(me, "  ").message());
+        for (String value : typed) for (var refused : List.of(withdraw(me, value), change(me, value))) {
+            assertEquals(400, refused.status());
+            assertEquals("비밀번호가 맞지 않아요.", refused.message());
+        }
+        assertEquals(4, jdbc.queryForObject("SELECT fail_cnt FROM login_throttle WHERE key_type='PASSWORD' AND key_val=?", Integer.class, me.id()));
+        assertNull(storedRequest(me));
+        assertEquals(401, login(me.email(), typed.get(0)).status());
+        assertEquals(200, change(me, PASSWORD).status(), "입력한 그대로 맞으면 바꾼다");
+    }
+    private Reply change(Account account, String current) throws Exception {
+        return call(HttpMethod.PUT, "/api/user/password", account.access(), Map.of("currentPassword", current, "newPassword", "other-pass-2"));
+    }
+
     @Test void oneSuperAdminAlwaysStaysWhenTheyLeaveInTurn() throws Exception {
         var first = superAdmin();
         assertEquals(409, withdraw(first, PASSWORD).status(), "혼자면 신청할 수 없다");

@@ -314,6 +314,8 @@ class LoginSessionHttpTest {
 
     private static final String NEXT = "new-pass-456", TOO_LONG = "비밀번호는 72바이트까지 쓸 수 있습니다. 한글은 한 글자가 3바이트, 이모지는 보통 4바이트입니다.",
             SPACES = "비밀번호에 공백을 포함할 수 없습니다.";
+    /** 한글 자판에서 나오는 전각 공백(U+3000)과 줄바꿈 없는 공백(U+00A0). 화면의 passwordProblem도 거절한다. */
+    private static final String IDEOGRAPHIC_SPACE = "new-pass" + (char) 0x3000 + "456", NO_BREAK_SPACE = "new-pass" + (char) 0xA0 + "456";
 
     private Reply change(String access, String current, String next) throws Exception {
         return call(HttpMethod.PUT, "/api/user/password", access, Map.of("currentPassword", current, "newPassword", next));
@@ -416,8 +418,8 @@ class LoginSessionHttpTest {
     }
 
     /** 앞뒤 공백을 잘라 저장하면 입력한 그대로는 로그인되지 않는다. 자르지 않고 거절한다. */
-    @ParameterizedTest @ValueSource(strings = {" " + NEXT, NEXT + " "})
-    void aNewPasswordWithAnEdgeSpaceIsRefused(String typed) throws Exception {
+    @ParameterizedTest(name = "{index}") @ValueSource(strings = {" " + NEXT, NEXT + " ", IDEOGRAPHIC_SPACE, NO_BREAK_SPACE})
+    void aNewPasswordWithASpaceIsRefused(String typed) throws Exception {
         var me = member();
         var refused = change(me.access(), PASSWORD, typed);
         assertEquals(400, refused.status());
@@ -432,8 +434,8 @@ class LoginSessionHttpTest {
     }
 
     /** 가입과 관리자의 계정 만들기도 같은 규칙이다. */
-    @ParameterizedTest @ValueSource(strings = {" " + NEXT, NEXT + " "})
-    void aNewAccountsPasswordWithAnEdgeSpaceIsRefused(String typed) throws Exception {
+    @ParameterizedTest(name = "{index}") @ValueSource(strings = {" " + NEXT, NEXT + " ", IDEOGRAPHIC_SPACE, NO_BREAK_SPACE})
+    void aNewAccountsPasswordWithASpaceIsRefused(String typed) throws Exception {
         var admin = superAdmin();
         String email = UUID.randomUUID() + "@example.test";
         var signup = call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", typed, "agreeTerms", true, "agreePrivacy", true));
