@@ -41,12 +41,13 @@ Android를 처음 준비할 때(macOS 예, Android SDK command-line tools가 `cm
 
 ```sh
 brew install openjdk@21
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;arm64-v8a"
 "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n timebar-galaxy -k "system-images;android-35;google_apis;arm64-v8a"
 ```
 
-`mobile:sync`가 iOS도 함께 동기화하므로 macOS에서는 Android만 볼 때도 CocoaPods가 필요합니다. 시험한 갤럭시 크기(1080×2340, 480dpi)는 `~/.android/avd/timebar-galaxy.avd/config.ini`의 `hw.lcd.width`, `hw.lcd.height`, `hw.lcd.density`로 맞춥니다.
+`mobile:sync`가 iOS도 함께 동기화하므로 macOS에서는 Android만 볼 때도 CocoaPods가 필요합니다. 시험한 갤럭시 크기(1080×2340, 480dpi)는 `~/.android/avd/timebar-galaxy.avd/config.ini`의 `hw.lcd.width`, `hw.lcd.height`, `hw.lcd.density`로 맞춥니다. 화면 키보드와 탐색 줄이 보이도록 `hw.keyboard=no`, `hw.mainKeys=no`도 확인합니다.
 
 Android 에뮬레이터에서도 백엔드는 같습니다. `chat-local` 프로파일은 앱 출처 `https://localhost`도 허용합니다. 아래 경로는 Homebrew와 Android Studio의 기본 위치이므로 설치한 곳에 맞게 바꿉니다.
 
@@ -54,9 +55,9 @@ Android 에뮬레이터에서도 백엔드는 같습니다. `chat-local` 프로�
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 "$ANDROID_HOME/emulator/emulator" -avd timebar-galaxy &            # 에뮬레이터 켜기
-"$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'  # 부팅 기다리기
+"$ANDROID_HOME/platform-tools/adb" -e wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'  # 부팅 기다리기
 VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
-"$ANDROID_HOME/platform-tools/adb" reverse tcp:8080 tcp:8080      # 연결만 다시 걸 때
+"$ANDROID_HOME/platform-tools/adb" -e reverse tcp:8080 tcp:8080   # 연결만 다시 걸 때
 ```
 
 ## API 연결
@@ -92,7 +93,7 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 
 | 플랫폼 | 확인 | 결과 |
 | --- | --- | --- |
-| 웹 | 빌드, 프런트 자동 시험 | PASS. `npm run build:web` 종료 0, 프런트 1842/1842 |
+| 웹 | 빌드, 프런트 자동 시험 | PASS. `npm run build:web` 종료 0, 프런트 1847/1847 |
 | 웹 | 전체 메뉴 | NOT_RUN(이번 작업에서 다시 하지 않음). 휴대폰 화면 결함 확인은 07 RUN-335 |
 | iOS 시뮬레이터 | 전체 메뉴 | NOT_RUN(이번 작업에서 다시 하지 않음). 앞선 결과는 07 RUN-334와 `timebar-ios-final-20261224.md`(저장소 밖) |
 | Android 에뮬레이터 | 설치·실행, 가입·로그인·저장 | PASS. Android 15, 1080×2340, debug 앱 |

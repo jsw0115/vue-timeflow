@@ -34,7 +34,7 @@ function run(file, args, options) {
 }
 const isEmulator = (serial) => serial.startsWith('emulator-')
 const requested = process.argv[2]
-// adb 서버가 막 떴으면 에뮬레이터가 잠깐 offline이거나 목록에 없어 몇 초 다시 본다. 에뮬레이터가 다 뜨기 전에는 고르지 않는다
+// adb 서버가 막 떴으면 에뮬레이터가 잠깐 offline이거나 목록에 없어 몇 초 다시 본다. 그 뒤에는 준비된 것만 보고 고른다
 function settled(devices) {
   if (requested) return devices.some(([serial, state]) => serial === requested && state === 'device')
   const emulators = devices.filter(([serial]) => isEmulator(serial))

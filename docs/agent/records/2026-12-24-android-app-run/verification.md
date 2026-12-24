@@ -7,9 +7,9 @@
 | 확인 | 명령 | 결과 |
 | --- | --- | --- |
 | 고치기 전 실패 | 새 시험(`WebConfigTest`, `android-app-run.test.mjs`)을 고치기 전 코드에서 실행 | 실패를 확인(구현 에이전트 보고) |
-| 프런트 전체 | `node --test`(`--test-shard`로 여섯으로 나눔) | PASS, 1842/1842(실패 0, 건너뜀 0) |
+| 프런트 전체 | `node --test`(`--test-shard`로 여섯으로 나눔) | PASS, 1847/1847(실패 0, 건너뜀 0) |
 | 웹 빌드 | `npm run build:web` | PASS, 종료 0 |
-| 백엔드 전체 | `./gradlew test --rerun --console=plain`(세 프로세스로 나눔) | PASS, 665개 실패 0 |
+| 백엔드 전체 | `./gradlew test --rerun --console=plain`(세 프로세스로 나눔) | REVIEW, `bb8e5e21`에서 664/665. 실패 1은 `ChatConnectionTest.windowsClosedBehindALateProxyDoNotCountTowardTheLimit`(기대 200, 실제 429)로 main에서도 때때로 실패하는 시험이다(IMP-070). 이 브랜치는 채팅 코드를 바꾸지 않았고, 백엔드 파일이 같은 `c4aa7b13`에서는 665/665였다. 고침은 PR #60에 있다 |
 | 문서·지침 | `verify_documentation.py`, `verify_agent_kit.py` | PASS, 둘 다 종료 0 |
 | debug 빌드·설치·실행 | `VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android` | PASS, 종료 0. 고친 스크립트로 2026-12-25에 다시 설치·실행했다 |
 | release 빌드(서명 없음) | `./gradlew assembleRelease`(`feat/app-keep-login`과 합친 임시 사본) | PASS, 종료 0. 설치·실행은 하지 않음 |
