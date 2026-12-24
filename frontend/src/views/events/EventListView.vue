@@ -100,12 +100,14 @@ function attendeeNames(ids) {
 }
 
 const activeId = ref(events.value[0]?.id ?? 1)
-const active = computed(() => events.value.find((e) => e.id === activeId.value))
-// 로그인해 서버 목록으로 바뀌면 고른 일정이 없을 수 있어 첫 일정을 고른다
-watch(() => events.value.length, () => { if (!active.value && events.value.length) activeId.value = events.value[0].id })
-const eventMode = eventStore.mode
+const showDetailModal = ref(false)
 // 상세를 연 때의 일정. 저장은 이 version으로 보내 다른 곳의 변경을 모르고 덮어쓰지 않는다(UF-84)
 const base = ref(null)
+// 창이 열린 동안 그 일정이 목록에서 사라져도 닫을 때까지 연 때의 일정을 가리킨다. 삭제 확인·기록 시작이 다른 일정에 붙지 않게 한다
+const active = computed(() => events.value.find((e) => e.id === activeId.value) ?? (showDetailModal.value ? base.value : undefined))
+// 로그인해 서버 목록으로 바뀌거나 지워진 일정의 창을 닫으면 고른 일정이 없을 수 있어 첫 일정을 고른다
+watch(() => !active.value && events.value.length > 0, (lost) => { if (lost) activeId.value = events.value[0].id })
+const eventMode = eventStore.mode
 const saving = createSaveState({ fields: { title: ['제목'], end: ['종료'], recurrence: ['반복', '회차', '예외'] } })
 const removing = createSaveState()
 const conflict = ref(null)
@@ -140,7 +142,6 @@ function openModal() { openPostComposer('일정') }
 // 기존 query.new 링크는 상세 일정 작성 모달로 연결합니다.
 watch(() => route.query.new, (v) => { if (v) openModal() }, { immediate: true })
 const eventError = d => !d.title.trim() ? '제목을 입력해주세요.' : rangeError(d.startDate, d.startTime, d.endDate, d.endTime) || recurrenceError(d.recurrence, d.startDate) || overridesError(d)
-const showDetailModal = ref(false)
 const detailDraft = ref({ title: '', category: '', color: '', attendeeIds: [] })
 
 /* 회차 편집(PR-22 2단계). 캘린더에서 반복 일정의 회차를 고르면 그 회차 날짜로 연다.
@@ -319,14 +320,14 @@ const compareRows = computed(() => {
 function keepMine() {
   base.value = { ...conflict.value.latest }
   conflict.value = null
-  removing.reset()
+  settle(removing)
   retryAction?.()
 }
 function useLatest() {
   base.value = { ...conflict.value.latest }
   conflict.value = null
   saving.reset()
-  removing.reset()
+  settle(removing)
   resetDrafts()
 }
 const removeMessage = computed(() => {
@@ -354,11 +355,17 @@ async function removeActive() {
   // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
   const target = conflict.value ? conflict.value.latest : opened ?? active.value
   const result = await removing.run(() => eventStore.remove(target))
-  if (result.error?.timeout) await eventStore.reload()
-  if (!stillOpen(opened, removing)) return
+  // 갔다 돌아와도 같은 일정이면 이 삭제의 결과다. 입력을 새로 채운 창을 가르는 저장(stillOpen)과 달리 id로 본다
+  const here = () => showDetailModal.value && base.value?.id === target.id
+  if (!here()) {
+    settle(removing)
+    if (result.error?.timeout) void eventStore.reload()
+    return
+  }
   if (result.error?.timeout) {
-    // 다시 읽어 없어졌으면 지워진 것이다
-    if (eventStore.state.error || events.value.some((e) => e.id === target.id)) return
+    await eventStore.reload()
+    // 다시 읽어 없어졌으면 지워진 것이다. 읽는 동안 저장을 시작했거나 창이 바뀌었으면 건드리지 않는다
+    if (locked.value || !here() || eventStore.state.error || events.value.some((e) => e.id === target.id)) return
   } else if (!result.ok && result.error?.kind !== 'notFound') {
     if (result.error?.kind !== 'conflict') return
     conflict.value = { latest: { ...result.error.latest } }

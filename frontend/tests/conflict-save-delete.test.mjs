@@ -686,4 +686,95 @@ test('나누는 중에 뒤로 가기로 다른 일정이 열린 뒤 새 일정�
   await flush()
   assert.deepEqual([vm.base.id, Boolean(vm.splitLeft), vm.splitMessage, server.take()], ['d1', true, LEFT, []])
   app.unmount()
+  // 남은 새 일정은 저장소가 d1로 기억하므로 뒤 시험을 막지 않게 정리한다
+  assert.equal(await (await load('store/appState.js')).eventStore.recheckSplit('d1'), 'removed')
+})
+
+/* ---------- 삭제가 끝나기 전에 창이나 목록이 바뀔 때 ---------- */
+/** 삭제를 누르고 확인까지 한다. 붙잡은 삭제면 진행 중인 채로 돌아온다. */
+async function startRemove(vm) {
+  vm.removeActive()
+  await flush()
+  confirmState.resolve(true)
+  await flush()
+}
+/** 서버에는 반영됐을 수 있지만 답을 못 받은 요청의 오류(session.js withTimeout과 같은 모양). */
+const timedOut = () => Object.assign(new Error('시간 초과 문구'), { status: 504, timeout: true })
+/** 창이 가리키는 일정. 창·기준·기록을 붙일 일정이 어긋나지 않는지 본다. */
+const shown = (vm) => [vm.showDetailModal, vm.base?.id, vm.active?.id]
+
+test('일정을 지우는 중에 다른 일정에 갔다 돌아와도, 삭제가 끝나면 지워진 일정의 창을 닫고 409면 비교 화면을 보인다', async () => {
+  for (const outcome of ['성공', '409']) {
+    const { app, vm, server, router, go, back } = await liveEvents()
+    if (outcome === '409') server.change('d1', { title: '남의 제목' })
+    const release = holdOne(server, 'DELETE')
+    await startRemove(vm)
+    await back()
+    await go('/events?id=d1')
+    release()
+    await flush()
+    assert.deepEqual(server.take().map(brief), ['DELETE d1 1'], outcome)
+    if (outcome === '성공') assert.deepEqual([vm.showDetailModal, vm.active?.id, router.currentRoute.value.fullPath], [false, 'd2', '/events'])
+    else assert.deepEqual([...shown(vm), vm.conflict?.latest.title, vm.removeMessage], [true, 'd1', 'd1', '남의 제목', BLOCKED])
+    app.unmount()
+  }
+})
+
+test('일정 삭제가 시간 초과한 뒤 다른 일정의 창에는 앞 문구가 보이지 않고, 앞 일정을 다시 읽는 동안 난 그 일정의 삭제 실패 문구가 남는다', async () => {
+  const { app, vm, server, back } = await liveEvents()
+  let expire, read
+  server.fail = (method) => (method === 'DELETE' ? new Promise((resolve, reject) => { expire = () => reject(timedOut()) }) : 0)
+  await startRemove(vm)
+  await back()
+  server.fail = (method) => (method === 'GET' ? new Promise((resolve) => { read = () => resolve(0) }) : method === 'DELETE' ? 500 : 0)
+  expire()
+  await flush()
+  assert.deepEqual([...shown(vm), vm.removeMessage, vm.locked, Boolean(read)], [true, 'd2', 'd2', '', false, true])
+  await startRemove(vm)
+  assert.equal(vm.removeMessage, '삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.')
+  read()
+  await flush()
+  assert.deepEqual([...shown(vm), vm.removeMessage, server.take().map(brief)], [true, 'd2', 'd2', '삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.', ['DELETE d1 1', 'DELETE d2 1']])
+  app.unmount()
+})
+
+test('시간 초과한 삭제가 반영됐는지 다시 읽는 동안 저장을 눌러도, 창이 가리키는 일정이 다른 일정으로 바뀌지 않는다', async () => {
+  const { app, vm, server } = await liveEvents()
+  let read, put
+  server.fail = (method) => {
+    if (method === 'DELETE') { server.db.delete('d1'); throw timedOut() }
+    if (method === 'GET') return new Promise((resolve) => { read = () => resolve(0) })
+    return method === 'PUT' ? new Promise((resolve) => { put = () => resolve(0) }) : 0
+  }
+  await startRemove(vm)
+  assert.deepEqual([...shown(vm), vm.removeMessage], [true, 'd1', 'd1', '시간 초과 문구'])
+  vm.saveDetail()
+  await flush()
+  read()
+  await flush()
+  assert.deepEqual([shown(vm), vm.events.map((row) => row.id)], [[true, 'd1', 'd1'], ['d2']], '저장하는 중')
+  put()
+  await flush()
+  assert.deepEqual([...shown(vm), vm.saving.state.message, vm.detailDraft.title], [true, 'd1', 'd1', '다른 곳에서 삭제되어 저장하지 못했어요.', '첫 일정의 내 입력'])
+  vm.closeDetail()
+  await flush()
+  assert.deepEqual([vm.showDetailModal, vm.active?.id], [false, 'd2'], '창을 닫으면 남은 일정을 고른다')
+  app.unmount()
+})
+
+test('일정을 지우는 중에 비교 화면의 단추가 불려도 잠금이 풀리거나 저장을 보내지 않는다', async () => {
+  for (const press of ['keepMine', 'useLatest']) {
+    const { app, vm, server } = await liveEvents()
+    server.change('d1', { title: '남의 제목' })
+    await startRemove(vm)
+    const release = holdOne(server, 'DELETE')
+    await startRemove(vm)
+    vm[press]()
+    await flush()
+    assert.deepEqual([vm.locked, server.take().map(brief)], [true, ['DELETE d1 1', 'DELETE d1 2']], press)
+    release()
+    await flush()
+    assert.deepEqual([vm.showDetailModal, vm.locked, server.db.has('d1')], [false, false, false], press)
+    app.unmount()
+  }
 })
