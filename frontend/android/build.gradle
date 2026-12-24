@@ -24,6 +24,20 @@ allprojects {
     }
 }
 
+// shortcut: Capacitor 7은 Java 21을 요구하지만 개발 PC에는 JDK 17만 있다. JDK 21로 빌드하면 아무 일도 하지 않으며, JDK 21을 갖추면 지운다.
+if (!JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_21)) {
+    subprojects {
+        afterEvaluate {
+            if (it.hasProperty('android')) {
+                android.compileOptions {
+                    sourceCompatibility JavaVersion.VERSION_17
+                    targetCompatibility JavaVersion.VERSION_17
+                }
+            }
+        }
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }
