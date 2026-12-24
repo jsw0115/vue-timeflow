@@ -732,6 +732,7 @@ function onVisibilityChange(v) {
 .career-period-notes { margin: 0 0 var(--space-md); padding: var(--space-md) var(--space-lg); border: 1px solid var(--color-hairline); border-radius: var(--radius-md); background: var(--color-card); }
 .career-period-notes ul { margin: var(--space-xs) 0; padding-left: var(--space-lg); }
 .career-duties { margin: var(--space-sm) 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.cover-letter input { max-width: 100%; }
 .cover-letter textarea { width: 100%; }
 .portfolio-title { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .portfolio-evidence { color: var(--color-muted); font-size: var(--type-caption-size); }

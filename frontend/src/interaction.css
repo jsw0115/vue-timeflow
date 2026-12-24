@@ -90,6 +90,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .policy-row, .memo-grid { grid-template-columns: minmax(0,1fr); }
   .widget-grid { grid-auto-rows: auto; }
   .widget { min-height: 160px; padding: 20px; }
+  /* inline이면 글자가 두 줄이 될 때 테두리가 줄마다 잘린다(IMP-074). 창 안의 같은 줄은 TbModal이 정한다 */
+  .work-records > .check-field { display: inline-flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-16); }
   .work-record { flex-direction: column; }
   .page-tools { flex-wrap: wrap; }
   .page-tools input { max-width: 100%; min-width: 0; }

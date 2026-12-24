@@ -379,7 +379,7 @@ function onDrop(id) {
 .today-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-32); align-items: start; }
 .today-main, .today-side { display: grid; gap: var(--sp-16); min-width: 0; }
 .today-main > .tb-segmented { justify-self: start; }
-.today-side { gap: var(--sp-24); }
+.today-side { grid-template-columns: minmax(0, 1fr); gap: var(--sp-24); }
 
 /* 날짜 이동: 눌림 영역 44, 링크라 주소(?date=)로 남는다 */
 .today-dates { display: flex; align-items: center; gap: var(--sp-8); }

@@ -707,8 +707,8 @@ a.trow{color:inherit;text-decoration:none}
 .kakao-box .section-label{margin-top:14px}
 .attendee-chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 0;font-size:0.8125rem}
 
-/* 목록 공통 검색·필터 바 */
-.list-filter{display:grid;gap:8px;margin-bottom:16px}
+/* 목록 공통 검색·필터 바. 열을 정하지 않으면 Android 웹뷰에서 검색 입력의 고유 폭(332px)만큼 벌어져 화면이 옆으로 밀린다(IMP-074) */
+.list-filter{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:16px}
 .list-filter-main{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .list-search{display:flex;align-items:center;gap:7px;border:1px solid var(--color-hairline);border-radius:var(--radius-sm);padding:8px 11px;background:var(--color-card);min-width:220px;margin:0}
 .list-search span{color:var(--color-muted);font-size:0.875rem}

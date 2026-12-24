@@ -92,7 +92,7 @@ async function remove(version) {
 .document-versions { display: grid; gap: var(--space-sm); margin-top: var(--space-lg); }
 .document-versions h3, .document-versions p { margin: 0; }
 .version-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; gap: var(--space-sm); }
-.version-form label { display: grid; gap: var(--space-xs); margin: 0; }
+.version-form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); margin: 0; }
 .version-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; gap: var(--space-sm); }
 .version-compare label { display: grid; gap: var(--space-xs); margin: 0; }
 .version-list { display: grid; gap: var(--space-xs); margin: 0; padding: 0; list-style: none; }
