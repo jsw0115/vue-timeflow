@@ -1,0 +1,194 @@
+// 409 뒤의 "내 내용으로 다시 저장"과 삭제가 실제로 보낸 요청(방법·주소·version·본문)을 version을 검사하는 가짜 서버로 확인한다(UF-84).
+import test, { after, before } from 'node:test'
+import assert from 'node:assert/strict'
+import { load, mount, startSsr, stopSsr } from './helpers/ssr.mjs'
+import { translate } from '../src/features/i18n/translate.mjs'
+
+const originalFetch = globalThis.fetch
+let api, session, confirmState
+/** 한 자원(base)의 목록·조회·생성·수정·삭제. 그 자원의 쓰기는 sent에 남는다. fail(method, path)이 status를 주면 그 요청은 실패한다. */
+function fakeServer(base, rows) {
+  const db = new Map(rows.map((row) => [row.id, { version: 1, ...row }]))
+  let made = 0
+  const server = {
+    db, sent: [], checklist: [], fail: () => 0,
+    /** 다른 기기가 고친다. */
+    change(id, patch) { const row = db.get(id); db.set(id, { ...row, ...patch, version: row.version + 1 }) },
+    take() { return server.sent.splice(0) },
+    async answer(method, path, body) {
+      const [route, query] = path.split('?'), id = route.startsWith(base + '/') ? route.slice(base.length + 1).split('/')[0] : ''
+      const version = body?.version ?? Number(new URLSearchParams(query).get('version') ?? NaN)
+      if (method !== 'GET' && route.startsWith(base)) server.sent.push({ method, id, version, body })
+      const forced = await server.fail(method, path)
+      if (forced) return [forced]
+      if (route.endsWith('/checklist-items')) return [200, server.checklist]
+      if (route === base && method === 'GET') { const items = [...db.values()]; return [200, query ? { items, total: items.length } : items] }
+      if (route === base) { const row = { ...body, id: 'n' + ++made, version: 1 }; db.set(row.id, row); return [201, row] }
+      if (!id) return [200, query?.includes('page=') ? { items: [], total: 0 } : []]
+      const row = db.get(id)
+      if (!row) return [404]
+      if (method === 'GET') return [200, row]
+      if (version !== row.version) return [409]
+      if (method === 'DELETE') { db.delete(id); return [200] }
+      db.set(id, { ...row, ...body, version: row.version + 1 })
+      return [200, db.get(id)]
+    },
+  }
+  return server
+}
+globalThis.fetch = async (url, options = {}) => {
+  const [status, data] = await api.answer(options.method ?? 'GET', String(url).replace(/^[a-z]+:\/\/[^/]+/, ''), options.body && JSON.parse(options.body))
+  return new Response(JSON.stringify({ success: status < 400, data, message: '안내' }), { status })
+}
+const flush = async () => { for (let i = 0; i < 30; i++) await new Promise(setImmediate) }
+/** 계정을 다시 넣어 저장소들이 이 서버의 목록을 새로 읽게 한다. */
+async function signIn(base, rows) {
+  session.userId = null
+  api = fakeServer(base, rows)
+  Object.assign(session, { accessToken: 'a', refreshToken: 'r', userId: 'u1' })
+  await flush()
+  return api
+}
+before(async () => {
+  await startSsr()
+  ;({ session } = await load('features/auth/session.js'))
+  ;({ confirmState } = await load('design-system/components/tbConfirm.js'))
+})
+after(async () => { globalThis.fetch = originalFetch; await stopSsr() })
+
+/* ---------- "이 회차부터" 저장의 충돌 뒤 "내 내용으로 다시 저장" ---------- */
+const DAY = '2026-12-24'
+const daily = (extra = {}) => ({ frequency: 'daily', interval: 1, weekdays: [], endMode: 'count', until: '', count: 10, ...extra })
+const SERIES = { title: '회의', body: '', category: '업무', startDate: '2026-12-21', endDate: '2026-12-21', startTime: '09:00', endTime: '10:00', recurrence: daily() }
+const cut = { recurrence: daily({ endMode: 'until', until: '2026-12-23' }) }
+const GONE = '원래 반복이 바뀌어 이 회차부터 나눌 수 없어 저장하지 않았으니, 목록에서 원래 일정을 확인해 주세요.'
+const brief = ({ method, id, version }) => (id ? `${method} ${id} ${version}` : method)
+let seriesNo = 0
+/** 일정 하나를 date 회차(없으면 전체)로 열고 scope로 제목을 고쳐 저장한다. 그 전에 다른 기기가 change대로 고쳐 두었다. */
+async function saveEvent({ change, scope = 'following', date = DAY, series = {}, fail } = {}) {
+  // 남은 새 일정은 저장소가 원래 일정 id로 기억하므로 시험마다 다른 id를 쓴다
+  const id = 'e' + ++seriesNo
+  const server = await signIn('/api/schedules', [{ ...SERIES, ...series, id }])
+  if (fail) server.fail = fail
+  const { vm } = await mount('views/events/EventListView.vue', {}, '/events')
+  vm.activeId = id
+  vm.openDetail(date)
+  if (scope !== vm.scope) vm.selectScope(scope)
+  vm.detailDraft.title = '바꾼 회의'
+  if (change) server.change(id, change)
+  vm.saveDetail()
+  await flush()
+  return { vm, server, id, row: () => server.db.get(id) }
+}
+
+test('다른 기기가 원래 반복을 바꿔 이 회차부터 나눌 수 없으면, "내 내용으로 다시 저장"이 원래 일정을 덮지 않고 이유를 알린다', async () => {
+  const changes = {
+    '이 회차 앞에서 끝남': cut,
+    '이 회차가 없는 간격': { recurrence: daily({ interval: 2 }) },
+    '이 회차를 건너뜀': { recurrence: daily({ exceptions: [{ date: DAY, action: 'skip' }] }) },
+    '시작을 이 회차 뒤로 옮김': { startDate: '2026-12-28', endDate: '2026-12-28' },
+    '시작을 이 회차로 옮김': { startDate: DAY, endDate: DAY },
+    '반복을 없앰': { recurrence: { frequency: 'none' } },
+  }
+  for (const [name, change] of Object.entries(changes)) {
+    const { vm, server, id, row } = await saveEvent({ change })
+    assert.deepEqual(server.take().map(brief), ['POST', `PUT ${id} 1`, 'DELETE n1 1'], name)
+    assert.ok(vm.conflict, name)
+    const before = row()
+    vm.keepMine()
+    await flush()
+    assert.deepEqual([server.take(), row()], [[], before], `${name}: 원래 일정을 덮지 않는다`)
+    assert.deepEqual([vm.splitMessage, vm.scopeNote, vm.showDetailModal, vm.detailDraft.title], [GONE, '', true, '바꾼 회의'], `${name}: 입력을 남기고 알린다`)
+    vm.saveDetail()
+    vm.retryAction()
+    await flush()
+    assert.deepEqual([server.take(), vm.splitMessage], [[], GONE], `${name}: 다시 눌러도 보내지 않는다`)
+  }
+  assert.doesNotMatch(translate(GONE, 'en'), /[가-힣]/)
+})
+
+test('나누기의 새 일정을 다시 불러와 지운 뒤 다시 저장해 충돌해도 앞 회차를 지우지 않는다', async () => {
+  let failing = true
+  const { vm, server, id, row } = await saveEvent({ change: cut, fail: (method) => (failing && method === 'DELETE' ? 500 : 0) })
+  failing = false
+  await vm.recheckSplit()
+  assert.equal(vm.splitLeft, undefined, '새 일정이 지워져 저장이 풀렸다')
+  server.take()
+  vm.saveDetail()
+  await flush()
+  assert.deepEqual(server.take().map(brief), ['POST', `PUT ${id} 1`, 'DELETE n2 1'])
+  vm.keepMine()
+  await flush()
+  assert.deepEqual([server.take(), row().startDate, row().recurrence.until, vm.splitMessage], [[], '2026-12-21', '2026-12-23', GONE])
+})
+
+test('이 회차가 없어진 최신 내용을 쓰거나 "이 회차부터"를 다시 골라도 첫 회차로 보고 전체를 고치지 않는다', async () => {
+  const { vm, server, row } = await saveEvent({ change: cut })
+  server.take()
+  vm.useLatest()
+  for (const again of [() => {}, () => { vm.selectScope('this'); vm.selectScope('following') }]) {
+    again()
+    vm.detailDraft.title = '또 바꾼 회의'
+    vm.saveDetail()
+    await flush()
+    assert.deepEqual([server.take(), row().title, vm.splitMessage], [[], '회의', GONE])
+    assert.notEqual(vm.scopeNote, '첫 회차라 반복 전체를 바꿔요.')
+  }
+  // 전체 반복을 골라 저장하는 것은 막지 않는다
+  vm.selectScope('all')
+  assert.equal(vm.splitMessage, '')
+  vm.detailDraft.title = '모두 바꾼 회의'
+  vm.saveDetail()
+  await flush()
+  assert.deepEqual([server.take().map(brief), row().title, vm.showDetailModal], [[`PUT ${row().id} 2`], '모두 바꾼 회의', false])
+})
+
+test('최신 원래 일정에 이 회차가 있으면 "내 내용으로 다시 저장"은 지금처럼 최신 일정을 나눈다', async () => {
+  const { vm, server, id, row } = await saveEvent({ change: { title: '남의 제목' } })
+  server.take()
+  vm.keepMine()
+  await flush()
+  const [post, put] = server.take()
+  assert.deepEqual([brief(post), post.body.startDate, post.body.title], ['POST', DAY, '바꾼 회의'])
+  assert.deepEqual([brief(put), put.body.startDate, put.body.title, put.body.recurrence.until], [`PUT ${id} 2`, '2026-12-21', '남의 제목', '2026-12-23'])
+  assert.deepEqual([vm.showDetailModal, row().version], [false, 3])
+})
+
+test('첫 회차의 "이 회차부터"·전체 반복·반복이 아닌 일정은 지금처럼 최신 version으로 전체를 저장한다', async () => {
+  // 월·수 반복의 첫 회차는 시작일(화)이 아니라 수요일이다
+  const weekly = { startDate: '2026-12-22', endDate: '2026-12-22', recurrence: daily({ frequency: 'weekly', weekdays: [1, 3] }) }
+  const cases = {
+    '첫 회차부터': { date: '2026-12-21' },
+    '시작일이 아닌 첫 회차부터': { date: '2026-12-23', series: weekly },
+    '전체 반복': { scope: 'all' },
+    '전체 반복(그 회차가 없어짐)': { scope: 'all', change: cut },
+    '반복이 아닌 일정': { scope: 'all', date: '', series: { recurrence: { frequency: 'none' } } },
+  }
+  for (const [name, options] of Object.entries(cases)) {
+    const { vm, server, id, row } = await saveEvent({ change: { body: '남의 내용' }, ...options })
+    assert.deepEqual(server.take().map(brief), [`PUT ${id} 1`], name)
+    vm.keepMine()
+    await flush()
+    assert.deepEqual([server.take().map(brief), row().title, vm.showDetailModal, vm.splitMessage], [[`PUT ${id} 2`], '바꾼 회의', false, ''], name)
+  }
+})
+
+test('로그인 전의 "이 회차부터"는 지금처럼 이 브라우저 목록에서 나누고, 첫 회차면 전체를 고친다', async () => {
+  session.userId = null
+  await flush()
+  const { events } = await load('store/appState.js')
+  const backup = events.value
+  try {
+    for (const [date, expected] of [[DAY, [['2026-12-24', '바꾼 회의'], ['2026-12-21', '회의']]], ['2026-12-21', [['2026-12-21', '바꾼 회의']]]]) {
+      events.value = [{ ...SERIES, id: 1, date: '2026-12-21 09:00' }]
+      const { vm } = await mount('views/events/EventListView.vue', {}, '/events')
+      vm.activeId = 1
+      vm.openDetail(date)
+      vm.selectScope('following')
+      vm.detailDraft.title = '바꾼 회의'
+      vm.saveDetail()
+      await flush()
+      assert.deepEqual([events.value.map((row) => [row.startDate, row.title]), vm.showDetailModal], [expected, false], date)
+    }
+  } finally { events.value = backup }
+})

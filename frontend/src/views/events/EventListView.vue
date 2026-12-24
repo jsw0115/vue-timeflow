@@ -144,6 +144,14 @@ const scope = ref('all')
 const occurrenceDraft = ref({ title: '', startTime: '', endTime: '' })
 const isRepeating = (e) => !!e?.recurrence && e.recurrence.frequency !== 'none'
 const followingSplit = computed(() => (scope.value === 'following' && active.value ? splitRecurrence(base.value ?? active.value, occurrenceDate.value) : null))
+// 지금 입력이 나눈 뒷부분인가. 뒷부분을 원래 일정에 저장하면 앞 회차가 사라진다
+const tailDraft = ref(false)
+// 기준 일정에 이 회차가 더는 없거나 뒷부분 입력인데 나눌 수 없으면 "이 회차부터"로 저장하지 않는다. 처음부터 첫 회차였으면 전체를 바꾼다
+const cannotSplit = computed(() => {
+  if (scope.value !== 'following' || !base.value) return false
+  const date = occurrenceDate.value
+  return (tailDraft.value && !followingSplit.value) || !eventOccurrences([base.value], date, date).some((o) => o.startDate === date)
+})
 const occurrenceEnd = computed(() => eventOccurrences(active.value ? [active.value] : [], occurrenceDate.value, occurrenceDate.value).find((o) => o.startDate === occurrenceDate.value)?.endDate ?? '')
 const currentOverride = computed(() => (active.value ? overrideFor(active.value.recurrence, occurrenceDate.value) : null))
 const occurrenceError = computed(() => {
@@ -155,6 +163,7 @@ const occurrenceError = computed(() => {
 })
 const scopeNote = computed(() => {
   if (scope.value === 'this') return tr('이 회차의 제목과 시간만 바꿔요. 다른 회차와 반복 설정은 그대로예요. 건너뛴 회차는 일정 상세의 회차 예외에서 되돌릴 수 있어요.')
+  if (cannotSplit.value) return ''
   if (scope.value === 'following') return followingSplit.value ? tr('{date} 회차부터 바꿔요. 이전 회차는 그대로 남고, 반복이 둘로 나뉘어요.', { date: occurrenceDate.value }) : tr('첫 회차라 반복 전체를 바꿔요.')
   return tr('모든 회차에 적용돼요. 따로 바꾼 회차는 바꾼 항목만 그대로 유지돼요.')
 })
@@ -172,6 +181,7 @@ function restoreException(date) { detailDraft.value.recurrence = removeException
 function resetDrafts() {
   const e = active.value
   const split = followingSplit.value
+  tailDraft.value = !!split
   detailDraft.value = { ...e, body: e.body ?? '', attendeeIds: [...(e.attendeeIds ?? [])], recurrence: makeRecurrence(split ? split.tail.recurrence : e.recurrence), ...(split ? { startDate: split.tail.startDate, endDate: split.tail.endDate } : {}) }
   const changed = overrideFor(e.recurrence, occurrenceDate.value) ?? {}
   occurrenceDraft.value = { title: changed.title ?? e.title, startTime: changed.startTime ?? e.startTime, endTime: changed.endTime ?? e.endTime }
@@ -179,6 +189,7 @@ function resetDrafts() {
 }
 function selectScope(id) {
   scope.value = id
+  splitNotice.value = ''
   resetDrafts()
 }
 function openDetail(date = '') {
@@ -245,6 +256,10 @@ async function recheckSplit() {
 }
 function saveDetail() {
   if (!active.value || eventError(detailDraft.value)) return
+  if (cannotSplit.value) {
+    splitNotice.value = tr('원래 반복이 바뀌어 이 회차부터 나눌 수 없어 저장하지 않았으니, 목록에서 원래 일정을 확인해 주세요.')
+    return
+  }
   const d = detailDraft.value
   const values = { ...d, title: d.title.trim(), date: d.startDate + ' ' + d.startTime, time: d.startTime, tag: d.category, attendeeIds: [...d.attendeeIds], recurrence: makeRecurrence(d.recurrence) }
   const split = followingSplit.value
