@@ -105,6 +105,12 @@ button.toggle::before { content: ""; position: absolute; left: 50%; top: 50%; wi
   transition: border-color var(--motion-fast);
 }
 .input-field textarea { padding: var(--input-padding); }
+/* iOS WebKit 날짜·시간 입력은 고유 폭 때문에 칸을 넘는다(데스크톱 브라우저는 이 조건에 맞지 않는다). */
+@supports (-webkit-touch-callout: none) {
+  /* appearance를 끄면 빈 입력의 고유 폭이 0이라, 내용 너비로 줄어드는 자리(업무일지 출퇴근)에서 찌그러지지 않게 min-width를 둔다. */
+  .input-field input:is([type='date'], [type='time'], [type='datetime-local'], [type='month'], [type='week']) { min-width: 8em; -webkit-appearance: none; appearance: none; }
+  .input-field input::-webkit-date-and-time-value { text-align: left; }
+}
 .input-field-help { font-size: var(--type-caption-size); font-weight: 500; line-height: 1.45; color: var(--color-muted); }
 /* error·success는 문구를 함께 바꾸고 aria-invalid·aria-describedby로 연결한다. 테두리 색만으로 알리지 않는다. */
 .input-field-help[data-state='error'] { color: var(--color-status-danger); font-weight: 600; }
