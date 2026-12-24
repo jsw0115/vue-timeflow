@@ -7,8 +7,8 @@
 - [x] 작업별 검토와 브랜치 전체 검토, 지적 반영, 다시 검토
 - [x] 웹 브라우저(Chromium 390·1280)와 실제 MySQL에서 확인
 - [x] API 문서와 계약 맞춤(`--check` 둘 다 종료 0)
-- [ ] iOS 앱 확인 — NOT_RUN(확인 예정, context-notes.md의 이어하기)
-- [ ] Android 앱 확인 — NOT_RUN
+- [x] iOS 앱 확인(iPhone 17 시뮬레이터) — 로그인 유지 PASS, 키보드가 프로필의 일부 칸을 가리는 것 FAIL(backlog IMP-074 (4))
+- [ ] Android 앱과 실제 기기 확인 — NOT_RUN
 - [ ] 보안 — 관련 항목만 확인(verification.md). 정식 SW 49·웹 28·OWASP 진단 NOT_RUN
 - [ ] KWCAG 2.2 — 포커스, 단추 높이, 알림 역할만 확인. 정식 진단 NOT_RUN
 - [x] 기존 사용자 변경 보존 확인, 자체 검증 변경만 의미 단위 커밋

@@ -35,12 +35,12 @@ DEC-174 비밀번호를 바꾸면 다른 기기만 로그아웃, DEC-175 프로�
 
 ## 이어하기
 
-남은 것은 앱 확인이다. iPhone 17 시뮬레이터에서 한다.
+iOS 시뮬레이터 확인은 끝났다(verification.md의 앱 표). 남은 앱 확인은 Android다.
 
-1. 백엔드를 이 브랜치로 만들어 18081에서 켠다(8080은 다른 작업이 쓴다): `cd backend && ./gradlew bootJar && java -jar build/libs/timeflow-api-0.1.0.jar --spring.profiles.active=chat-local --server.port=18081 --app.holidays.refresh=false`
-2. 앱을 `VITE_API_BASE_URL=http://localhost:18081`로 빌드해 설치한다. 실행 방법은 `MOBILE_DEVELOPMENT.md`.
-3. 비밀번호를 바꾼다 → 로그인이 유지된다 → 앱을 강제 종료하고 다시 켠다 → 로그인이 유지되고 계정의 자료가 보인다. 옛 비밀번호는 거절되고 다른 기기는 로그아웃된다.
-4. 답이 30초 넘게 늦게 성공한 뒤 새로 고쳐도 로그인이 이어지는지 함께 본다(웹에서 REVIEW로 남은 것).
-5. 결과를 verification.md의 앱 표, 07 RUN-340, checklist.md에 적는다. Android는 하지 않았으면 NOT_RUN 그대로 둔다.
+1. 백엔드를 이 브랜치로 만들어 켠다: `cd backend && ./gradlew bootJar && java -jar build/libs/timeflow-api-0.1.0.jar --spring.profiles.active=chat-local --server.port=18081 --app.holidays.refresh=false`
+2. 앱을 `VITE_API_BASE_URL=http://localhost:18081`로 빌드해 설치한다. 스크립트는 8080만 이어 주므로 `adb reverse tcp:18081 tcp:18081`을 더 건다. 실행 방법은 `MOBILE_DEVELOPMENT.md`.
+3. 비밀번호를 바꾸고 강제 종료한 뒤 다시 켠다. 앱은 access 토큰이 살아 있으면 갱신하지 않는다. 새 refresh 토큰까지 보려면 서버를 `JWT_ACCESS_TTL_SECONDS=60`으로 켜고 1분 넘게 지난 뒤 앱을 켠다.
 
-그 밖에 남긴 것은 backlog IMP-076이다. 먼저 볼 것은 자료를 잃을 수 있는 (1)~(6)이다. 다시 시작할 때 첫 시험: `cd frontend && node --test tests/failed-saves.test.mjs tests/password-change.test.mjs`
+정할 것: 서버는 비밀번호를 바꿨는데 답이 30초 넘게 늦으면 바꾼 창도 로그아웃된다(backlog IMP-076 (8)). 60초까지 기다리게 할 수 있지만, 답을 잃었을 때는 다시 로그인하기까지 더 오래 걸린다.
+
+그 밖에 남긴 것은 backlog IMP-076이다. 먼저 볼 것은 적은 내용이나 자료를 잃을 수 있는 (1)~(7)이다. 다시 시작할 때 첫 시험: `cd frontend && node --test tests/failed-saves.test.mjs tests/password-change.test.mjs`
