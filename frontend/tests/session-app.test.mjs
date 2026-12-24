@@ -53,6 +53,7 @@ globalThis.fetch = async (url, options = {}) => {
   const issue = (user) => ({ accessToken: `${user}-access-${++server.count}`, refreshToken: `${user}-refresh-${server.count}` })
   if (url.endsWith('/auth/login')) return reply(200, { userId: body.email, email: body.email, nickname: body.email, role: 'USER', ...issue(body.email) })
   if (url.endsWith('/auth/refresh')) return server.revoked ? reply(401) : reply(200, issue(body.refreshToken.split('-')[0]))
+  if (url.endsWith('/user/sessions')) { if (server.refusing) return reply(409); server.revoked = true; return reply(204) }
   if (url.endsWith('/auth/logout')) { server.revokes.push(body.refreshToken); await server.revoking; return reply(200, null) }
   return reply(options.headers?.Authorization === `Bearer ${server.expired}` || server.revoked ? 401 : 200, [])
 }
@@ -80,7 +81,8 @@ async function open({ web = false } = {}) {
   globalThis.webkit = web ? undefined : { messageHandlers: { bridge: {} } }
   const copy = path.join(box, String(++launches))
   cpSync(fileURLToPath(new URL('../src/features/auth', import.meta.url)), copy, { recursive: true })
-  const app = { ...await import(pathToFileURL(path.join(copy, 'session.js'))), drawn: null }
+  const from = (file) => import(pathToFileURL(path.join(copy, file)))
+  const app = { ...await from('session.js'), ...await from('logoutEverywhere.js'), drawn: null }
   app.drawSignedIn(() => { app.drawn = { ...app.session } })
   return app
 }
@@ -156,6 +158,29 @@ test('앱: 로그아웃은 저장된 토큰을 지운 뒤에 끝나고, 다시 �
   await leaving
   assert.equal(vault.size, 0)
   assert.equal((await launch()).drawn.userId, undefined)
+})
+
+test('앱: 모든 기기에서 로그아웃하면 서버가 끊은 뒤 저장된 토큰까지 지우고, 다시 켜면 로그인 전이다', async () => {
+  const app = await launch()
+  await login(app, 'u1')
+  // 이미 끊긴 토큰으로 마지막 저장을 해도 만료로 알리지 않는다. 앱에는 물어볼 다른 창이 없어 거절이 바로 판정된다
+  let last
+  app.onSignOut(async () => { last = (await app.authorizedFetch('/api/settings/start')).status })
+  assert.equal(await app.logoutEverywhere(), true)
+  assert.deepEqual([last, server.revokes.length, app.session.userId, app.sessionNotice.ended], [401, 1, undefined, false])
+  assert.equal(vault.has(SLOT), false)
+  const again = await launch()
+  assert.equal(again.drawn.userId, undefined)
+})
+
+test('앱: 모든 기기에서 로그아웃하지 못했으면 저장된 토큰을 남기고, 다시 켜도 로그인되어 있다', async () => {
+  const app = await launch()
+  await login(app, 'u1')
+  const kept = vault.get(SLOT)
+  server.refusing = true
+  await assert.rejects(app.logoutEverywhere(), { message: /하지 못했어요/ })
+  assert.deepEqual([app.session.userId, vault.get(SLOT) === kept, server.revokes], ['u1', true, []])
+  assert.equal((await launch()).drawn.userId, 'u1')
 })
 
 test('앱: 지우기가 막혀도 로그아웃을 3초 넘게 붙잡지 않는다', async (t) => {

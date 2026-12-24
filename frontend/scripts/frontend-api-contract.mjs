@@ -361,6 +361,7 @@ const operationNotes = {
   'PUT /api/work/rates': singleDocNote,
   'GET /api/work/classify/{kind}': 'kind는 categories(실적 분류와 옮긴 작업) 또는 defects(결함·개선 유형)다. 다른 값은 404다.',
   'PUT /api/work/classify/{kind}': singleDocNote,
+  'DELETE /api/user/sessions': '지금 기기를 포함해 이 계정의 모든 로그인을 끝낸다. 앞서 준 access·refresh 토큰이 모두 무효가 되어, 어느 기기든 다음 요청부터 401이고 다시 로그인해야 한다. 화면은 204를 받은 뒤에만 이 기기를 로그아웃한다.',
   'GET /api/user/withdrawal': '신청하지 않았으면 두 값이 null이다. closesAt은 신청 30일 뒤다.',
   'POST /api/user/withdrawal': '비밀번호가 틀리면 400이고 실패 횟수를 센다. 이미 신청했으면 처음 시각을 그대로 돌려준다. 남는 최고 관리자가 없으면 409다. 30일이 지나면 로그인과 토큰을 막고 공개 링크를 닫지만 자료는 지우지 않는다.',
   'DELETE /api/user/withdrawal': '유예 기간에만 취소할 수 있다. 신청하지 않은 계정에도 200이다.',
