@@ -108,12 +108,13 @@ test('분할에서 원래 일정 수정이 실패하면 만든 일정을 지워 
   store.stop(); other.stop()
 })
 
+const timedOut = (notApplied = false) => Object.assign(failure(504, '시간 초과'), { timeout: true, notApplied })
+const offline = () => { throw new TypeError('Failed to fetch') }
 /**
- * 원래 일정 수정(PUT)이 시간 초과로 끝나는 분할. applied면 서버에는 반영한 뒤에 끝난다.
+ * 원래 일정 수정(PUT)이 error()로 끝나는 분할. applied면 서버에는 반영한 뒤에 끝난다.
  * after(rows)는 그때 서버에서 일어난 일이고, list(read, store)는 그 뒤의 목록 읽기를 대신한다.
  */
-async function lateSplit({ applied = false, notApplied = false, after = () => {}, list } = {}) {
-  const server = fakeServer()
+async function lateSplit({ applied = false, error = timedOut, after = () => {}, list, owner = ref(ME), server = fakeServer() } = {}) {
   let late = false, store
   const request = async (path, options) => {
     if (options?.method === 'PUT') {
@@ -121,18 +122,18 @@ async function lateSplit({ applied = false, notApplied = false, after = () => {}
       else server.sent.push({ method: 'PUT', path })
       late = true
       after(server.rows)
-      throw Object.assign(failure(504, '시간 초과'), { timeout: true, notApplied })
+      throw error()
     }
-    if (late && list && !options?.method) return list(() => server.request(path, options), store)
+    if (late && list && !options?.method && path.includes('?')) return list(() => server.request(path, options), store)
     return server.request(path, options)
   }
-  store = createScheduleStore({ local: ref([]), request, owner: () => ME })
+  store = createScheduleStore({ local: ref([]), request, owner: () => owner.value })
   await settle()
   const original = await store.create(schedule())
   const split = splitRecurrence(original, '2026-11-23')
   const result = await store.split(original, split.head, { ...original, ...split.tail, title: '바뀐 회의' }).catch((e) => e)
-  const afterPut = server.sent.slice(server.sent.findIndex((entry) => entry.method === 'PUT') + 1).map((entry) => entry.method)
-  store.stop()
+  // 원래 일정 수정 뒤에 보낸 것. 충돌 때 최신 값 한 건을 읽는 것은 분할의 확인이 아니라 뺀다
+  const afterPut = () => server.sent.slice(server.sent.findIndex((entry) => entry.method === 'PUT') + 1).filter((entry) => entry.method !== 'GET' || entry.path.includes('?')).map((entry) => entry.method)
   return { server, store, original, split, result, afterPut }
 }
 
@@ -146,11 +147,11 @@ test('분할의 원래 일정 수정이 시간 초과여도 서버에 반영됐�
   assert.equal(result instanceof Error, false)
   assert.equal(result.id, 's2')
   assert.equal(server.rows.size, 2, '새 일정을 남긴다')
-  assert.ok(!afterPut.includes('DELETE'))
+  assert.deepEqual(afterPut(), ['GET'])
   assert.equal(store.list.value.find((row) => row.id === 's1').recurrence.until, '2026-11-22', '목록도 잘린 원래 일정을 보인다')
 })
 
-test('분할의 시간 초과 뒤 반영되지 않았으면(그대로·없음·다른 내용) 새 일정을 지우고 오류를 던진다', async () => {
+test('분할의 시간 초과 뒤 반영되지 않았으면(그대로·없음·다른 내용) 다시 읽은 다음에 새 일정을 지우고 오류를 던진다', async () => {
   const cases = {
     '그대로': () => {},
     '없음': (rows) => rows.delete('s1'),
@@ -162,14 +163,14 @@ test('분할의 시간 초과 뒤 반영되지 않았으면(그대로·없음·�
     assert.equal(result.timeout, true, name)
     assert.equal(result.orphan, undefined, name)
     assert.ok(!server.rows.has('s2'), name)
-    assert.ok(afterPut.includes('GET') && afterPut.includes('DELETE'), name)
+    assert.deepEqual(afterPut(), ['GET', 'DELETE'], name)
   }
 })
 
 test('분할의 시간 초과 뒤 원래 일정을 다시 읽어 확인하지 못하면 새 일정을 지우지 않고 알린다', async () => {
   let reads = 0
   const cases = {
-    '읽기 실패': () => { throw new TypeError('Failed to fetch') },
+    '읽기 실패': offline,
     // 확인하는 읽기가 나중에 시작한 읽기에 밀려 목록이 옛 값으로 남는다
     '다른 읽기에 밀림': (read, store) => {
       if (++reads > 1) return new Promise(() => {})
@@ -182,15 +183,82 @@ test('분할의 시간 초과 뒤 원래 일정을 다시 읽어 확인하지 �
     assert.equal(result.timeout, true, name)
     assert.equal(result.orphan?.id, 's2', name)
     assert.equal(server.rows.size, 2, name)
-    assert.ok(!afterPut.includes('DELETE'), name)
+    assert.ok(!afterPut().includes('DELETE'), name)
+  }
+})
+
+test('분할을 확인하는 동안 로그아웃하거나 계정이 바뀌면 확인하지 못한 것으로 보고 지우지 않는다', async () => {
+  for (const next of ['', '01HZY000000000000000000YOU']) {
+    const owner = ref(ME)
+    const list = async (read) => {
+      if (owner.value !== ME) return { items: [], total: 0 }
+      owner.value = next
+      await settle()
+      return read()
+    }
+    const { result, afterPut } = await lateSplit({ applied: true, owner, list })
+    assert.equal(result.orphan?.id, 's2', next || '로그아웃')
+    assert.ok(!afterPut().includes('DELETE'), next || '로그아웃')
   }
 })
 
 test('분할의 시간 초과가 반영 안 됨(notApplied)으로 확실하면 다시 읽지 않고 새 일정을 지운다', async () => {
-  const { server, result, afterPut } = await lateSplit({ notApplied: true })
+  const { server, result, afterPut } = await lateSplit({ error: () => timedOut(true) })
   assert.equal(result.notApplied, true)
   assert.deepEqual([...server.rows.keys()], ['s1'])
-  assert.deepEqual(afterPut, ['DELETE'])
+  assert.deepEqual(afterPut(), ['DELETE'])
+})
+
+test('분할은 시간 초과 말고 결과를 모르는 오류(끊김·5xx·읽지 못한 응답)도 확인한 뒤에만 새 일정을 지운다', async () => {
+  const errors = { '500': () => failure(500), '502': () => failure(502), '504(프록시)': () => failure(504), '연결 끊김': () => new TypeError('Failed to fetch'), 'status 0': () => failure(0), '읽지 못한 200 응답': () => failure(200) }
+  for (const [name, error] of Object.entries(errors)) {
+    const applied = await lateSplit({ applied: true, error })
+    assert.equal(applied.result.id, 's2', name)
+    assert.deepEqual(applied.afterPut(), ['GET'], name)
+    const not = await lateSplit({ error })
+    assert.ok(not.result instanceof Error, name)
+    assert.deepEqual(not.afterPut(), ['GET', 'DELETE'], name)
+    const blind = await lateSplit({ applied: true, error, list: offline })
+    assert.equal(blind.result.orphan?.id, 's2', name)
+    assert.ok(!blind.afterPut().includes('DELETE'), name)
+  }
+})
+
+test('분할에서 서버가 거절한 것이 확실한 오류(4xx)는 지금처럼 다시 읽지 않고 새 일정을 지운다', async () => {
+  for (const status of [400, 401, 403, 404, 409, 429]) {
+    const { result, afterPut } = await lateSplit({ error: () => failure(status) })
+    assert.equal(result.status, status)
+    assert.deepEqual(afterPut(), ['DELETE'], String(status))
+  }
+})
+
+test('남은 새 일정을 다시 확인하면 반영됐을 때는 성공, 아니면 지우고, 다른 곳에서 바뀌었거나 못 읽으면 손대지 않는다', async () => {
+  const cases = [
+    ['반영됨', true, () => {}, 'saved', ['s1', 's2'], false],
+    ['반영 안 됨', false, () => {}, 'undone', ['s1'], true],
+    ['새 일정이 이미 없음', false, (rows) => rows.delete('s2'), 'undone', ['s1'], false],
+    ['원래 일정을 다른 곳에서 고침', false, (rows) => rows.set('s1', { ...rows.get('s1'), version: 2 }), 'changed', ['s1', 's2'], false],
+    ['원래 일정이 없음', false, (rows) => rows.delete('s1'), 'changed', ['s2'], false],
+    ['또 못 읽음', false, null, '', ['s1', 's2'], false],
+  ]
+  for (const [name, applied, after, outcome, left, deleted] of cases) {
+    let down = true
+    const { server, result, afterPut } = await lateSplit({ applied, list: (read) => (down ? offline() : read()) })
+    down = !after
+    after?.(server.rows)
+    assert.equal(await result.recheck(), outcome, name)
+    assert.deepEqual([...server.rows.keys()], left, name)
+    assert.equal(afterPut().includes('DELETE'), deleted, name)
+  }
+})
+
+test('지우지 못해 남은 새 일정도 다시 확인할 때 원래 일정이 그대로면 지운다', async () => {
+  let failures = 1
+  const server = fakeServer({ fail: ({ method }) => (method === 'DELETE' && failures-- > 0 ? new TypeError('Failed to fetch') : null) })
+  const { result } = await lateSplit({ server, error: () => failure(400) })
+  assert.equal(result.orphan?.id, 's2')
+  assert.equal(await result.recheck(), 'undone')
+  assert.deepEqual([...server.rows.keys()], ['s1'])
 })
 
 test('로그아웃 상태 분할은 지금처럼 이 브라우저 목록에서 한 번에 바꾼다', async () => {

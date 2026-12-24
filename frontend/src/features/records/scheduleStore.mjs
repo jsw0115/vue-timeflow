@@ -31,9 +31,34 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
   const synced = createSyncedCollection({ local, client: createRecordClient({ request, path: '/api/schedules', paged: true }), owner, toLocal: scheduleFromServer, toBody: scheduleBody })
 
   /**
+   * 원래 일정을 확인하려고 목록을 다시 읽고, who 계정의 서버 값이 들어왔는지 알려준다.
+   * reload는 던지지 않는다. 실패는 error에 남고, 다른 읽기나 계정 전환에 밀리면 loading·loaded·owner로만 알 수 있다.
+   */
+  async function reread(who) {
+    await synced.reload()
+    const { error, loading, loaded } = synced.state
+    return !error && !loading && loaded && owner() === who
+  }
+  const rowOf = (record) => synced.state.items.find((row) => row.id === record.id)
+
+  /**
+   * 새 일정이 남은 채 끝난 분할을 화면이 다시 확인한다. 'saved'(원래 일정이 잘려 있음), 'undone'(원래 일정이 그대로라 새 일정을 남기지 않음),
+   * 'changed'(다른 곳에서 바뀌어 손대지 않음), ''(못 읽었거나 지우지 못함). 시간이 지난 뒤라 원래 일정이 보낸 version 그대로일 때만 지운다.
+   */
+  async function recheck(who, record, head, created) {
+    if (!(await reread(who))) return ''
+    const original = rowOf(record), left = synced.state.items.some((row) => row.id === created.id)
+    if (left && endedAs(original?.recurrence, head)) return 'saved'
+    if (original?.version !== record.version) return 'changed'
+    if (left) try { await synced.remove(created) } catch { return '' }
+    return 'undone'
+  }
+
+  /**
    * "이 회차부터" 분할. 새 일정을 먼저 만들고 원래 일정의 반복을 그 전날에서 끝낸다(IM-14 위험 표).
-   * 원래 일정 수정이 실패하면 만든 일정을 지워 회차가 겹치지 않게 하고, 지우지도 못하면 error.orphan으로 알린다.
-   * 수정이 시간 초과면 서버에 반영됐을 수 있어 목록을 다시 읽는다. 반영됐으면 성공이고, 확인하지 못하면 만든 일정을 지우지 않고 error.orphan으로 알린다.
+   * 원래 일정 수정이 실패하면 만든 일정을 지워 회차가 겹치지 않게 한다.
+   * 결과를 모르는 실패(시간 초과·끊김·5xx)면 서버에 반영됐을 수 있어 목록을 다시 읽는다. 반영됐으면 성공이고, 확인하지 못하면 만든 일정을 지우지 않는다.
+   * 만든 일정이 남으면 error.orphan에 담고, error.recheck()로 다시 확인한다.
    */
   async function split(record, head, tailFields) {
     const { id, version, ...tail } = tailFields
@@ -41,20 +66,20 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
       await synced.update(record, { recurrence: head })
       return synced.create(tail)
     }
+    const who = owner()
     const created = await synced.create(tail)
     try {
       await synced.update(record, { recurrence: head })
     } catch (error) {
       error.kind ??= errorKind(error)
-      if (error.timeout && !error.notApplied) {
+      const keep = () => Object.assign(error, { orphan: created, recheck: () => recheck(who, record, head, created) })
+      // notApplied와 4xx는 바뀐 것이 없다. 그 밖(시간 초과·끊김(status 없음·0)·5xx·읽지 못한 2xx)은 반영됐을 수 있다
+      if (!error.notApplied && !(error.status >= 400 && error.status < 500)) {
         // shortcut: 다시 읽은 직후에 늦은 수정이 반영되면 뒤 회차가 사라지는 짧은 틈이 남는다. 문제가 되면 서버가 나누기를 한 요청으로 처리한다
-        await synced.reload()
-        // reload는 던지지 않는다. 실패는 error에 남고, 다른 읽기나 계정 전환에 밀리면 loading·loaded로만 알 수 있다
-        const { state } = synced
-        if (state.error || state.loading || !state.loaded) { error.orphan = created; throw error }
-        if (endedAs(state.items.find((row) => row.id === record.id)?.recurrence, head)) return created
+        if (!(await reread(who))) throw keep()
+        if (endedAs(rowOf(record)?.recurrence, head)) return created
       }
-      try { await synced.remove(created) } catch { error.orphan = created }
+      try { await synced.remove(created) } catch { keep() }
       throw error
     }
     return created
