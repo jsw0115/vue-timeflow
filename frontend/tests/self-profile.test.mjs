@@ -44,20 +44,20 @@ test('로그아웃 상태의 시연 "나"는 그대로다', async () => {
   assert.deepEqual([found.relation, found.email, found.streak], ['나', 'jisoo@timebar.kr', 61])
 })
 
-test('자기 멘션 창은 "알 수 없음"이 아니고, 단추는 시연의 "나"와 같다', async () => {
+test('자기 멘션 창은 "알 수 없음"이 아니고, 시연의 "나"처럼 차단·메시지 보내기 없이 닫는 단추만 있다', async () => {
   const { profileModal } = await load('store/people.js')
   const open = async (name) => {
     Object.assign(profileModal, { open: true, name })
     return render('components/ProfileModal.vue')
   }
   const buttons = (html) => [...html.matchAll(/<button[^>]*class="tb-button".*?<\/button>/gs)].map(([b]) => b.replace(/<[^>]*>/g, ''))
-  const demo = buttons(await open('김지수'))
+  assert.deepEqual(buttons(await open('박민준')), ['취소', '차단', '메시지 보내기'], '남의 창은 그대로다')
+  assert.deepEqual(buttons(await open('김지수')), ['취소'], '시연의 "나"')
   await signIn('한나')
   const html = await open('한나')
   assert.match(html, /<span>관계<\/span><b>나<\/b>/)
   assert.match(html, /<b>me@example\.com<\/b>/)
   assert.doesNotMatch(html, /알 수 없음/)
-  assert.ok(demo.length === 3, demo.join())
-  assert.deepEqual(buttons(html), demo)
+  assert.deepEqual(buttons(html), ['취소'])
   profileModal.open = false
 })
