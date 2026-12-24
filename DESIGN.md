@@ -207,7 +207,7 @@ Timebar Diary(저장소 이름 `vue-timeflow`)는 계획(Plan)과 실제 기록(
 | D9 | 플래너 기본 보기는 월간. 저장된 `daily`는 `monthly`로 한 번만 옮긴다 |
 | D10 | 배지 없는 시연 화면 3개와 설정 구역 `billing`·`integrations`도 메뉴에서 숨김, URL 유지 |
 | D11 | Critical 결함 5건(C1–C5)은 개편 전에 현재 디자인에서 먼저 고친다 |
-| D12 | Capacitor 플러그인 `@capacitor/app`·`keyboard`·`status-bar`·`haptics` 승인(설치 전 라이선스 재확인) |
+| D12 | Capacitor 플러그인 `@capacitor/app`·`keyboard`·`status-bar`·`haptics` 승인(설치 전 라이선스 재확인). 로그인 토큰은 `@aparajita/capacitor-secure-storage`(MIT, 2026-12-24 DEC-165) |
 | D13 | iOS 최소 버전 15.0(2026-12-24에 14에서 올림: Xcode 27이 빌드하는 가장 낮은 값이 15.0, 사용자 결정). `dvh`·`inert`·컨테이너 쿼리·`showModal` 대체 구현은 웹 모바일 브라우저도 쓰므로 유지한다. flex `gap`은 iOS 14.0–14.4.x 웹 브라우저에서 간격이 0이 되는 한계를 알고 대체하지 않는다(2026-12-19, "iOS 14 fallbacks"의 유지 근거) |
 | D14 | 휴대폰은 세로 고정, 태블릿·폴더블은 회전 허용 |
 | D15 | 관리자 화면은 사용자 화면 개편 뒤. 그동안 새 토큰만 적용 |
@@ -639,7 +639,7 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 | 목록 항목 상세 | 새 화면 | 새 화면 | `TbSidePanel`(비모달 2분할) |
 | 알림 목록 | `/notifications` 화면 | 같은 화면 | 헤더 종 `TbPopover`(최근 20개 + "모두 보기") |
 
-- `TbDialog`·`TbModal`·`TbBottomSheet`는 `<dialog>`와 `showModal()`을 쓰지 않고 `div role="dialog"` + `aria-modal="true"` 컨테이너로 만든다. `showModal()`은 Safari 15.4부터라 iOS 14에 없다(D13). 파괴적 확인은 `role="alertdialog"`, `aria-labelledby`·`aria-describedby`를 붙인다.
+- `TbDialog`·`TbModal`·`TbBottomSheet`는 `<dialog>`와 `showModal()`을 쓰지 않고 `div role="dialog"` + `aria-modal="true"` 컨테이너로 만든다. `showModal()`은 Safari 15.4부터라 앱의 최소 버전인 iOS 15.0에도 없다(D13). 파괴적 확인은 `role="alertdialog"`, `aria-labelledby`·`aria-describedby`를 붙인다.
 - 열리면 제목 또는 첫 행동으로 포커스가 들어가 갇히고, Esc·스크림으로 닫히며(파괴적 확인 `TbDialog`는 실수로 닫히지 않게 스크림을 눌러도 닫히지 않고 Esc·취소로만 닫는다), 닫으면 연 버튼으로 포커스가 돌아온다. 연 버튼이 사라졌으면 목록의 다음 항목으로 간다. 새로 만들어서 연 버튼이 사라졌으면 새로 만든 것의 제목으로 간다(2026-12-23).
 - `TbDialog`: 제목(`--t-title-3`, 질문형) → 본문(무엇이 사라지고 되돌릴 수 있는지) → 행동(취소 `secondary` + 실행 `primary` 또는 `destructive`). 폭 400px(compact는 화면 폭 − 32), `--r-16`. 브라우저 기본 `window.confirm()`은 모두 `tbConfirm()`으로 바꾼다.
 - `TbModal`: 크기 `sm` 400, `md` 560, `lg` 800, compact에서는 전체 화면. 머리·발은 고정, 본문만 스크롤. 저장하지 않은 입력이 있으면 닫기 전에 "작성 중인 내용을 버릴까요?"를 묻는다.
@@ -1020,7 +1020,7 @@ compact·medium은 묶음 목록 → 구역 화면, expanded는 2분할, large�
 - 근거 1: 쓰는 곳이 flex 컨테이너 CSS 규칙 324개, 파일 80개다(2026-12-19 `frontend/src`의 `.css`·`.vue` 스타일을 규칙 단위로 센 값). 대체 규칙을 한꺼번에 넣으면 회귀 위험이 크다.
 - 근거 2: iOS 14.0–14.4 사용자 비율은 저장소 밖 정보라 확인 불가다. 이 값 없이 대체를 넣을 근거가 없다.
 - 확인하지 않은 것: 간격이 0일 때 글자·버튼이 겹치거나 눌림 영역이 붙는지(기기·시뮬레이터 확인 불가).
-- 다시 정하는 조건: 사용자 비율 자료가 생기거나 iOS 14.0–14.4 웹 브라우저에서 화면이 깨지는 것을 확인했을 때. 선택지는 `@supports not (gap: 1px)`에서 자식 margin으로 대신함이다.
+- 다시 정하는 조건: 사용자 비율 자료가 생기거나 iOS 14.0–14.4 웹 브라우저에서 화면이 깨지는 것을 확인했을 때. 선택지는 자식 margin으로 대신함이다. `@supports not (gap: 1px)`은 쓸 수 없다: iOS 14.0도 grid `gap`을 알아 이 조건이 참이 되지 않는다.
 
 ### Mobile and platform interaction
 
@@ -1086,7 +1086,7 @@ compact·medium은 묶음 목록 → 구역 화면, expanded는 2분할, large�
 | 확인 창 | `window.confirm()`은 모두 `tbConfirm()` | 설정·셸·관리자 화면 4개(사용자·공지·콘텐츠·커뮤니티 관리), 공유·소셜 화면 4개(친구·그룹 상세·그룹 목록·공유 첨부), 커뮤니티 화면 6개(챌린지·게시판·커뮤니티 목록·홈·가입 신청·멤버 관리), 일정·개인 화면 12개(프로필 창·보내지 못한 변경 패널·다이어리 작성·D-Day 관리·일정·일정 템플릿·집중·메모·머니로그·플래너 템플릿·프로젝트 캔버스·루틴), 업무·경력 화면·패널 12개 파일(업무 위키·경력·포트폴리오 문서·WBS·공수 계산·취업·이직 지원·활동 타임라인·업무 기록·프로젝트 리포트·포트폴리오 묶음·포트폴리오 첨부·문서 버전·경력 이력)까지 모든 `confirm()`이 `tbConfirm()`으로 바뀌었다(2026-12-20, 남은 `confirm()` 호출 0곳 확인) | 새 화면에서도 `window.confirm()`을 쓰지 않는다 |
 | 강제 색 모드 | 상태를 색 하나로만 알리지 않음 | `components.css`의 `@media (forced-colors: active)`가 스위치·탭 바·탭·목록 행·세그먼트·눌린 아이콘 버튼·레일·사이드바 현재 위치·포커스 링·실제 기록·지금선을 시스템 색으로 다시 그린다. 화면별 배경만으로 칠한 선택(달력 날짜 칸, 칩, 카드 선택 등)은 확인하지 않았다 | 실제 Windows 고대비 확인과 화면별 보강 |
 | 경계 | 600·840·1200 | 셸과 옮긴 화면은 839.98·1199.98. 관리자 창 셸(D15)은 760에서 사이드바를 접고, 옮기지 않은 화면에 400·480·760·1000·1150 등이 남았다 | 관리자 창을 옮길 때 840으로 |
-| iOS 14 | 앱은 15.0부터 지원(D13). 대체 구현은 웹 모바일 브라우저 몫까지 유지 | 런타임 API는 대체했다(`ios14-compat` 테스트가 막는다). flex `gap`은 Safari 14.1(iOS 14.5)부터라 iOS 14.0–14.4.x 웹 브라우저에서는 간격이 0이 된다(앱에서는 생기지 않는다). `:has()`(포트폴리오·경력 문서 일부)는 지원하지 않는 버전에서, `Intl` `dateStyle`(14.1)은 iOS 14.0 웹 브라우저에서 기능 없이 물러난다 | 없음(flex `gap`은 유지로 결정, 2026-12-19). 다시 정하는 조건은 "iOS 14 fallbacks" 절 |
+| iOS 14 | 앱은 15.0부터 지원(D13). 대체 구현은 웹 모바일 브라우저 몫까지 유지 | 런타임 API는 대체했다(`ios14-compat` 테스트가 막는다). flex `gap`은 Safari 14.1(iOS 14.5)부터라 iOS 14.0–14.4.x 웹 브라우저에서는 간격이 0이 된다(앱에서는 생기지 않는다). `:has()`(포트폴리오·경력 문서 일부)는 지원하지 않는 버전에서, `Intl` `dateStyle`(Safari 14.1)은 iOS 14.0–14.4.x 웹 브라우저에서 기능 없이 물러난다 | 없음(flex `gap`은 유지로 결정, 2026-12-19). 다시 정하는 조건은 "iOS 14 fallbacks" 절 |
 | 파비콘·앱 아이콘 | 잉크 심볼(신호색 없음) | 웹 파비콘 3종과 iOS·Android·Electron 네이티브 아이콘·스플래시를 잉크 심볼로 교체했다 | 네이티브 빌드·실기기 표시·서명·스토어 검수는 확인하지 않았다(Xcode·Android SDK 없음, 저장소만으로 확인 불가). 스플래시 다크 변형은 별도 작업 |
 | 앱 표시 이름 | Timebar Diary로 통일(D7) | iOS·Android(Capacitor)는 Timebar Diary로 바꿨다. Electron `productName`은 `Timeflow`로 유지한다 | 없음(Electron `productName`은 `Timeflow` 유지로 결정, 2026-12-20, DEC-97. Electron 배포 계획이 정해질 때 다시 정한다). 기존 설치본·스토어 표기에 미치는 영향은 확인하지 못했다 |
 
