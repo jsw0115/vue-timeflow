@@ -144,11 +144,20 @@ public class AuthService {
         loginThrottleRepository.save(throttle);
         user.recordLogin();
 
+        // 표시 ID를 이어 써야 다시 받은 표시가 새 횟수를 주지 않는다
+        var session = startSession(user, type == ThrottleKeyType.DEVICE ? key : UUID.randomUUID().toString());
+        TokenPairResponse tokens = session.getKey();
+        return Map.entry(new LoginResponse(user.getId(), user.getEmail(), user.getNickname(), user.getRole().name(), tokens.accessToken(), tokens.refreshToken()), session.getValue());
+    }
+
+    /**
+     * 새 로그인 하나(새 refresh 묶음)를 시작한다. 로그인과 비밀번호 변경이 함께 쓴다. 돌려주는 값은 본문의 토큰과, 쿠키로만 보내는 기기 표시다.
+     * 부르는 쪽은 자기 트랜잭션에서 계정 행을 잠그고 본인과 계정 상태를 확인한 뒤에 부른다. 토큰은 잠근 계정의 지금 버전으로 만든다.
+     */
+    public Map.Entry<TokenPairResponse, String> startSession(UserEntity user, String deviceId) {
         String accessToken = jwtTokenProvider.createAccessToken(user.getId(), user.getEmail(), user.getRole().name(), user.getAuthVersion());
         String refreshToken = saveRefreshToken(user.getId(), jwtTokenProvider.createRefreshToken(user.getId(), user.getAuthVersion()), UlidGenerator.newUlid());
-        // 표시 ID를 이어 써야 다시 받은 표시가 새 횟수를 주지 않는다. 잠근 계정의 버전으로 만든다
-        String device = jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), type == ThrottleKeyType.DEVICE ? key : UUID.randomUUID().toString());
-        return Map.entry(new LoginResponse(user.getId(), user.getEmail(), user.getNickname(), user.getRole().name(), accessToken, refreshToken), device);
+        return Map.entry(new TokenPairResponse(accessToken, refreshToken), jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), deviceId));
     }
 
     /** 이 로그인에서 나온 토큰을 모두 끝낸다. 갱신으로 이미 바뀐 옛 토큰을 받아도 같고, 모르는 토큰이면 아무것도 하지 않는다. */

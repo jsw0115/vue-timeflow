@@ -23,7 +23,7 @@ class PasswordChangeThrottleTest {
     private final RefreshTokenRepository tokens = mock(RefreshTokenRepository.class);
     private final LoginThrottleRepository throttles = mock(LoginThrottleRepository.class);
     private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
-    private final SettingsService service = new SettingsService(mock(FeatureStore.class), users, encoder, new PasswordPolicy(), tokens, throttles);
+    private final SettingsService service = new SettingsService(mock(FeatureStore.class), users, encoder, new PasswordPolicy(), tokens, throttles, mock(AuthService.class));
     private final UserEntity account = new UserEntity("me@example.test", "나", encoder.encode("current-pass-1"), UserRole.USER, UserStatus.ACTIVE);
     private LoginThrottleEntity stored;
 

@@ -75,8 +75,8 @@ class AccountRowConcurrencyTest {
             var properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long");
             return new AuthService(users, tokens, throttles, ENCODER, new PasswordPolicy(), new JwtTokenProvider(properties));
         }
-        @Bean SettingsService settings(FeatureStore store, UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles) {
-            return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles);
+        @Bean SettingsService settings(FeatureStore store, UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth) {
+            return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles, auth);
         }
         @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles) {
             return new AdminService(users, store, tokens, ENCODER, new PasswordPolicy(), roles);
@@ -156,6 +156,13 @@ class AccountRowConcurrencyTest {
         var user = account(UserRole.USER);
         var session = auth.login(new LoginRequest(user.getEmail(), OLD));
         assertEquals("TOKEN_EXPIRED", overlapped(user, PASSWORD_CHANGE, () -> auth.refresh(session.refreshToken())));
+    }
+
+    /** 비밀번호 변경은 새 토큰을 주므로 로그인·갱신처럼 잠근 뒤의 계정 상태를 본다(DEC-174). */
+    @Test void passwordChangeFailsWhenASuspensionFinishesFirst() throws Exception {
+        var user = account(UserRole.USER);
+        assertEquals("ACCOUNT_DISABLED", overlapped(user, row -> row.changeAdminState(UserRole.USER, UserStatus.SUSPENDED), () -> settings.password(user.getId(), Map.of("currentPassword", OLD, "newPassword", NEXT))));
+        assertRow(user, OLD, 1, UserRole.USER, UserStatus.SUSPENDED);
     }
 
     @Test void profileSaveKeepsAPasswordChange() throws Exception {

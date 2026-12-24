@@ -3661,6 +3661,7 @@ export const EN = {
   "로그인되었습니다.": "You're signed in.",
   "리프레시 토큰이 필요합니다.": "A refresh token is required.",
   "비밀번호는 8~72자여야 합니다.": "Passwords must be 8–72 characters.",
+  "비밀번호는 72바이트까지 쓸 수 있습니다. 한글은 한 글자가 3바이트, 이모지는 보통 4바이트입니다.": "Passwords can be up to 72 bytes. A Korean character takes 3 bytes and an emoji usually takes 4.",
   "비밀번호는 영문/숫자/특수문자 중 2종 이상을 포함해야 합니다.": "Passwords must include at least two of letters, numbers and special characters.",
   "비밀번호를 입력해주세요.": "Enter your password.",
   "비밀번호에 공백을 포함할 수 없습니다.": "Passwords can't contain spaces.",
