@@ -244,7 +244,7 @@ function onDrop(id) {
       <div class="today-side">
         <!-- 사용자 유형을 아직 고르지 않았으면 한 번 안내한다(설계 18 5절). 강제로 바꾸지 않고 닫을 수 있다 -->
         <p v-if="!personaStart.loading && !personaStart.persona && !personaStart.hintDismissed" class="persona-hint" role="note">
-          <span>{{ tr('사용자 유형을 고르면 사이드바와 홈에 필요한 것만 남겨 보여 줘요.') }}</span>
+          <span>{{ tr('사용자 유형을 고르면 자주 쓰는 메뉴와 홈을 내게 맞춰 줘요.') }}</span>
           <span class="persona-hint-actions"><router-link to="/settings/env" class="inline-link">{{ tr('유형 고르기') }}</router-link><TbButton variant="ghost" size="dense" @click="dismissPersonaHint">{{ tr('닫기') }}</TbButton></span>
         </p>
         <dl class="today-glance" :aria-label="tr('오늘 한눈에')">

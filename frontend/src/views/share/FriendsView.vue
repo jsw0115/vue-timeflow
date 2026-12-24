@@ -44,6 +44,8 @@ async function act(key, run, done) {
   notice.value = ''
   try { await run(); notice.value = done; await load(); return true } catch (e) { error.value = shareErrorText(e); return false } finally { busy.value = '' }
 }
+// 보냈는지는 서버 목록으로 정해 창을 다시 열어도 같다
+const sentTo = (person) => split.value.sent.some((row) => row.friendId === person.id)
 const request = (person) => act('invite', () => shareClient.inviteFriend(person.id), tr('{name}님에게 친구 요청을 보냈어요.', { name: person.nickname }))
 const accept = (row) => act(row.id, () => shareClient.acceptFriend(row.id), tr('{name}님과 친구가 됐어요.', { name: row.friendName }))
 async function reject(row) {
@@ -143,8 +145,8 @@ function closeFinder() {
 
     <TbModal v-if="showFinder" size="sm" :title="tr('친구 찾기')" :locked="finderBusy" @close="closeFinder">
       <PersonFinder v-slot="{ person }">
-        <button type="button" class="button-secondary" :disabled="!!busy" @click="block(person.id, person.nickname)">{{ tr('차단') }}</button>
-        <button type="button" class="button-secondary" :disabled="!!busy" :aria-busy="busy === 'invite' ? 'true' : undefined" @click="request(person)">{{ busy === 'invite' ? tr('보내는 중') : tr('친구 요청') }}</button>
+        <TbButton variant="secondary" :disabled="!!busy" @click="block(person.id, person.nickname)">{{ tr('차단') }}</TbButton>
+        <TbButton variant="secondary" :loading="busy === 'invite'" :disabled="sentTo(person) || (!!busy && busy !== 'invite')" @click="request(person)">{{ busy === 'invite' ? tr('보내는 중') : sentTo(person) ? tr('요청 보냄') : tr('친구 요청') }}</TbButton>
       </PersonFinder>
       <p v-if="notice" class="input-field-help" data-state="success" role="status">{{ tr(notice) }}</p>
       <p v-if="error" class="input-field-help" data-state="error" role="alert">{{ tr(error) }}</p>

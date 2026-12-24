@@ -2,12 +2,10 @@
 import { tr } from '../store/locale'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { uuid } from '../utils/uuid.mjs'
-import { session } from '../features/auth/session'
-import { ME } from '../store/tagging'
+import { myName as name } from '../store/tagging'
 import { liveEditors } from '../utils/editPresence.mjs'
 const props = defineProps({ resource: { type: String, required: true }, active: { type: Boolean, default: true } })
 const clientId = typeof crypto !== 'undefined' ? uuid() : 'ssr'
-const name = computed(() => session.user?.nickname || session.nickname || ME)
 const peers = ref([]), now = ref(Date.now())
 const others = computed(() => liveEditors(peers.value, props.resource, now.value, clientId))
 let channel, heartbeat, announced
