@@ -360,6 +360,27 @@ test('서버가 끊은 뒤 답이 오기 전에 로그인이 끝나거나 다른
   }
 })
 
+// null은 로그인이 끝난 것이다. 마지막에 어느 계정인지는 상관없다
+const again = [['a'], ['a', null], ['a', 'b'], ['b', 'a', null], ['b', 'a', 'b']]
+for (const steps of again) test(`늦게 온 성공 답은 그사이 다시 로그인해 쓴 메모와 지금 로그인을 건드리지 않는다: ${steps.map((step) => step ?? '로그아웃').join(' → ')}`, async (t) => {
+  const ids = steps.map((step) => step && `${step}@example.test`), owners = [...new Set(ids.filter(Boolean))]
+  t.after(async () => { for (const id of owners) await outbox.clear(id) })
+  outbox.state.items = [{ seq: 1 }]
+  const open = hold(), { vm, path } = await agree()
+  void vm.finish(outbox.clear); await flush()
+  auth.clearSession(); auth.sessionNotice.ended = true
+  for (const id of ids) {
+    if (!id) { auth.clearSession(); continue }
+    await auth.login(id, 'password-1'); await flush()
+    if (!(await outbox.refresh()).length) await leaveUnsent(id)
+  }
+  const kept = [tokens(), everywhere.failure, everywhere.busy]
+  open({ ok: true, status: 204, json: async () => null }); await flush()
+  assert.deepEqual([tokens(), everywhere.failure, everywhere.busy], kept)
+  assert.deepEqual([auth.session.userId, path()], [ids.at(-1) ?? undefined, HERE])
+  for (const id of owners) assert.deepEqual(await unsentOf(id), [1, 1], id)
+})
+
 test('지우지 못했으면 로그아웃은 끝내고, 로그인 화면과 안내 줄이 그 사실만 알린다', async () => {
   await leaveUnsent('a@example.test')
   const { vm, path } = await agree(), { remove } = queue.settingsStorage
