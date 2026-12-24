@@ -1,6 +1,7 @@
 <script setup>
 import { tr } from '../../../store/locale'
 import { computed, nextTick, ref, useId, watch } from 'vue'
+import { useBackClose } from '../../../shell/backButton.js'
 const props = defineProps({ modelValue: { type: String, default: '' }, disabled: Boolean, members: { type: Array, default: () => [] }, mentions: { type: Array, default: () => [] } })
 const emit = defineEmits(['update:modelValue', 'send', 'typing', 'mention', 'unmention'])
 const manual = ref(false), textarea = ref(null), caret = ref(0), focused = ref(false), dismissed = ref(false), active = ref(0), id = useId()
@@ -9,6 +10,8 @@ const showMentions = computed(() => !props.disabled && (manual.value || (focused
 const candidates = computed(() => props.members.filter(member => !token.value || manual.value || member.nickname.toLocaleLowerCase().includes(token.value[1].toLocaleLowerCase())))
 watch(candidates, () => { active.value = 0 })
 watch(active, async () => { await nextTick(); if (typeof document !== 'undefined') document.getElementById(id + '-option-' + active.value)?.scrollIntoView({ block: 'nearest' }) })
+const closeMentions = () => { manual.value = false; dismissed.value = true }
+useBackClose(showMentions, closeMentions)
 const composing = ref(false)
 let lastTyping = 0
 function input(event) {
@@ -20,7 +23,7 @@ function keydown(event) {
   if (event.isComposing || composing.value || event.keyCode === 229) return
   if (event.key === 'Enter' && event.shiftKey) return
   if (showMentions.value && ['ArrowDown', 'ArrowUp', 'Escape', 'Enter', 'Tab'].includes(event.key)) {
-    if (event.key === 'Escape') { event.preventDefault(); manual.value = false; dismissed.value = true; return }
+    if (event.key === 'Escape') { event.preventDefault(); closeMentions(); return }
     if (candidates.value.length) {
       event.preventDefault()
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') active.value = (active.value + (event.key === 'ArrowDown' ? 1 : -1) + candidates.value.length) % candidates.value.length

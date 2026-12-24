@@ -270,7 +270,7 @@ test('신청보다 먼저 시작한 읽기의 늦은 답이 신청 결과를 덮
 })
 
 test('약관·자주 묻는 질문·프로필이 실제 동작과 어긋나는 말을 하지 않는다', async () => {
-  const legal = read('views/legal/LegalViewerView.vue')
+  const legal = read('components/LegalDocument.vue')
   assert.doesNotMatch(legal, /즉시 파기/)
   // 본문을 바꾸면 머리의 판·시행일과 개정 이력도 함께 바꾼다(DEC-153)
   const page = text(await render('views/legal/LegalViewerView.vue'))

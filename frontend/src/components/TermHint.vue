@@ -5,6 +5,7 @@
 import { tr } from '../store/locale'
 import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { termOf } from '../features/help/terms.mjs'
+import { useBackClose } from '../shell/backButton.js'
 
 const props = defineProps({ term: { type: String, required: true } })
 const info = computed(() => termOf(props.term))
@@ -49,6 +50,7 @@ function place() {
 function outside(event) { if (root.value && !root.value.contains(event.target)) close() }
 function onFocusOut(event) { if (!root.value?.contains(event.relatedTarget)) close() }
 onBeforeUnmount(() => listen(false))
+useBackClose(open, close)
 </script>
 
 <template>

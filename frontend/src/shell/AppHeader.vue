@@ -9,6 +9,7 @@ import { session } from '../features/auth/session.js'
 import { adminButton } from '../features/admin/admin.js'
 import AppIcon from '../components/icons/AppIcon.vue'
 import TbRecordingBar from '../design-system/components/TbRecordingBar.vue'
+import { useBackClose } from './backButton.js'
 
 defineProps({
   pageName: { type: String, default: '' },
@@ -64,6 +65,7 @@ watch(menuOpen, (open) => {
   else document.removeEventListener('pointerdown', onOutside)
 })
 watch(() => route.path, () => closeMenu(false))
+useBackClose(menuOpen, () => closeMenu(true))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
 </script>
 

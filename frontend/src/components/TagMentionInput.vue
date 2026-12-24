@@ -2,6 +2,7 @@
 import { tr } from '../store/locale'
 import { computed, nextTick, ref, watch, useId } from 'vue'
 import { mentionCandidates, parseTags, parseMentions, tagCounts } from '../store/tagging'
+import { useBackClose } from '../shell/backButton.js'
 
 /**
  * #태그 · @멘션을 지원하는 본문 입력기.
@@ -51,6 +52,7 @@ const suggestions = computed(() => {
     .slice(0, 6)
     .map((x) => ({ label: x.tag, hint: tr('{n}회 사용', { n: x.count }) }))
 })
+useBackClose(showSuggestions, () => { dismissed.value = true })
 
 function onInput(e) {
   dismissed.value = false

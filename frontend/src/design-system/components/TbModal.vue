@@ -12,7 +12,7 @@ import { useOverlayFocus } from '../../composables/useOverlayFocus.js'
 const props = defineProps({
   title: { type: String, required: true },
   size: { type: String, default: 'md', validator: v => ['sm', 'md', 'lg'].includes(v) },
-  // 저장하지 않은 입력이 있으면 ×·Esc·바깥 누르기 때 먼저 묻는다(Android 뒤로 가기는 closeTopOverlay가 연결되면 같은 길을 탄다). 발의 취소 버튼은 부모가 바로 닫는다
+  // 저장하지 않은 입력이 있으면 ×·Esc·바깥 누르기와 앱의 뒤로 가기(shell/backButton.js)는 먼저 묻는다. 발의 취소 버튼은 부모가 바로 닫는다
   dirty: { type: Boolean, default: false },
   // 서버 기록을 고치는 창: 같은 기록을 다른 창에서 열었으면 알린다
   editResource: { type: String, default: '' },

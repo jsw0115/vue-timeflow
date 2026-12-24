@@ -3165,6 +3165,7 @@ export const EN = {
   "서비스 이용약관에 동의합니다": "I agree to the Terms of Service",
   "개인정보 처리방침에 동의합니다": "I agree to the Privacy Policy",
   "약관 전문 보기(새 창)": "Read the full terms (new window)",
+  "약관 전문 보기": "Read the full terms",
   "두 항목 모두 필수예요.": "Both are required.",
   "가입하는 중…": "Signing up…",
   "이미 계정이 있으신가요?": "Already have an account?",
