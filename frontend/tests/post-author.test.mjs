@@ -1,6 +1,8 @@
 // 로그인 중 내 글의 작성자는 계정 닉네임이고 예시 글은 섞이지 않으며, 로그아웃 시연과 저장 내용은 그대로인지 검사한다.
 import test, { before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer, createServerModuleRunner } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -116,4 +118,20 @@ test('내 글 화면은 로그인 중 닉네임을 보이고 예시 글을 세�
   assert.match(html, /새사람님이 쓴 글/)
   assert.match(html, /전체의 100%/)
   assert.doesNotMatch(html, /김지수|디자인 리뷰 아이디어/)
+})
+
+// 화면이 원본 posts나 ME를 다시 가져가면 로그인 중에도 예시 글과 김지수가 보인다. 쓰는 곳(postIndex.js)만 posts를 가져간다
+test('src에서 store/tagging의 ME를 가져가는 곳은 없고 posts는 색인을 쓰는 곳만 가져간다', () => {
+  const src = fileURLToPath(new URL('../src/', import.meta.url))
+  const found = { ME: [], posts: [] }
+  for (const file of readdirSync(src, { recursive: true }).filter((name) => /\.(vue|m?js|ts)$/.test(name))) {
+    const code = readFileSync(join(src, file), 'utf8')
+    for (const [, clause, from] of code.matchAll(/(?:import|export)\s*(?:[\w$]+\s*,\s*)?(\{[^}]*\}|\*(?:\s*as\s+[\w$]+)?)\s*from\s*['"]([^'"]+)['"]/g)) {
+      if (resolve(src, dirname(file), from).replace(/\.js$/, '') !== join(src, 'store/tagging')) continue
+      // `ME as name`은 ME로 세고, `* as`는 둘 다 가져간 것으로 센다
+      const names = clause.startsWith('*') ? Object.keys(found) : clause.slice(1, -1).split(',').map((part) => part.trim().split(/\s+/)[0])
+      for (const key of Object.keys(found)) if (names.includes(key)) found[key].push(file.replaceAll('\\', '/'))
+    }
+  }
+  assert.deepEqual(found, { ME: [], posts: ['store/postIndex.js'] })
 })
