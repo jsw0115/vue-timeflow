@@ -27,7 +27,7 @@ npm run ios:open
 npm run android:open
 ```
 
-`mobile:sync`는 웹 빌드 후 Capacitor 리소스를 동기화합니다. `mobile:ios`는 동기화 뒤 `scripts/run-ios.sh`가 `xcodebuild`로 Debug 빌드를 만들어 켜져 있는 iPhone 시뮬레이터(없으면 목록의 마지막 iPhone)에 설치·실행합니다. 특정 기기는 `npm run mobile:ios -- <UDID>`로 고릅니다. Xcode 27에는 `Simulator.app`이 없어 `cap run ios`를 쓰지 않습니다. `mobile:android`는 동기화 뒤 `scripts/run-android.mjs`가 켜져 있는 에뮬레이터(없으면 연결된 기기)를 골라 `adb reverse`를 걸고 debug 앱을 설치·실행합니다. 특정 기기는 `npm run mobile:android -- <serial>`로 고릅니다. 에뮬레이터를 켜 주지는 않습니다. Simulator/Emulator와 SDK가 준비되지 않으면 실행되지 않습니다. 네이티브 IDE에서 열려면 open 명령을 사용합니다.
+`mobile:sync`는 웹 빌드 후 Capacitor 리소스를 동기화합니다. `mobile:ios`는 동기화 뒤 `scripts/run-ios.sh`가 `xcodebuild`로 Debug 빌드를 만들어 켜져 있는 iPhone 시뮬레이터(없으면 목록의 마지막 iPhone)에 설치·실행합니다. 특정 기기는 `npm run mobile:ios -- <UDID>`로 고릅니다. Xcode 27에는 `Simulator.app`이 없어 `cap run ios`를 쓰지 않습니다. `mobile:android`는 동기화 뒤 `scripts/run-android.mjs`가 켜져 있는 에뮬레이터를 골라 `adb reverse`를 걸고 debug 앱을 설치·실행합니다. 에뮬레이터가 둘 이상이거나 실제 기기에 설치하려면 `npm run mobile:android -- <serial>`로 지정합니다. 에뮬레이터를 켜 주지는 않습니다. Simulator/Emulator와 SDK가 준비되지 않으면 실행되지 않습니다. 네이티브 IDE에서 열려면 open 명령을 사용합니다.
 
 iOS 시뮬레이터 앱에서 로그인까지 확인하려면 격리 DB와 `chat-local` 백엔드를 띄운 뒤 API 주소를 넣어 빌드합니다. `chat-local` 프로파일은 앱 출처 `capacitor://localhost`를 허용합니다.
 
@@ -37,12 +37,24 @@ docker compose -f infra/chat/compose.yml up -d --wait            # 루트
 VITE_API_BASE_URL=http://localhost:8080 npm run mobile:ios        # frontend
 ```
 
+Android를 처음 준비할 때(macOS 예, Android SDK command-line tools가 `cmdline-tools/latest`에 있어야 합니다):
+
+```sh
+brew install openjdk@21
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;arm64-v8a"
+"$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n timebar-galaxy -k "system-images;android-35;google_apis;arm64-v8a"
+```
+
+`mobile:sync`가 iOS도 함께 동기화하므로 macOS에서는 Android만 볼 때도 CocoaPods가 필요합니다. 시험한 갤럭시 크기(1080×2340, 480dpi)는 `~/.android/avd/timebar-galaxy.avd/config.ini`의 `hw.lcd.width`, `hw.lcd.height`, `hw.lcd.density`로 맞춥니다.
+
 Android 에뮬레이터에서도 백엔드는 같습니다. `chat-local` 프로파일은 앱 출처 `https://localhost`도 허용합니다. 아래 경로는 Homebrew와 Android Studio의 기본 위치이므로 설치한 곳에 맞게 바꿉니다.
 
 ```sh
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
-"$ANDROID_HOME/emulator/emulator" -avd <AVD 이름> &                # 에뮬레이터 켜기
+"$ANDROID_HOME/emulator/emulator" -avd timebar-galaxy &            # 에뮬레이터 켜기
+"$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'  # 부팅 기다리기
 VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 "$ANDROID_HOME/platform-tools/adb" reverse tcp:8080 tcp:8080      # 연결만 다시 걸 때
 ```
@@ -64,7 +76,7 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 - iOS: `xcodebuild -version`, `xcrun simctl list devices available`
 - Android: `java -version`, `adb devices -l`, `emulator -list-avds`
 
-2026-12-20 확인 시 Node 26.13.1, npm 11.20.0, Xcode 27.3, Java 17이 있었습니다. CoreSimulatorService 연결 오류로 기기 목록을 읽지 못했고, `adb`, `emulator`, `maestro`는 PATH에서 발견되지 않았습니다. 따라서 네이티브 빌드·설치·실행 및 자동화 테스트는 아직 검증되지 않았습니다.
+2026-12-20 확인 시 Node 26.13.1, npm 11.20.0, Xcode 27.3, Java 17이 있었습니다. CoreSimulatorService 연결 오류로 기기 목록을 읽지 못했고, `adb`, `emulator`, `maestro`는 PATH에서 발견되지 않았습니다. 따라서 그때는 네이티브 빌드·설치·실행을 확인하지 못했습니다. 그 뒤의 결과는 아래 플랫폼별 결과를 봅니다.
 
 ## 알려진 제한과 배포 전 작업
 
@@ -72,6 +84,7 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 - 프로젝트 iOS 최소 버전은 14.0(D13)인데 Xcode 27은 14.0 빌드를 만들지 못합니다. `run-ios.sh`는 시뮬레이터 빌드만 15.0으로 덮습니다. 출시 빌드 전에 최소 버전이나 Xcode를 정해야 합니다(IMP-069).
 - `SceneDelegate`는 URL·Universal Link를 Capacitor로 넘기지 않습니다. 딥링크를 쓰기 전에 연결해야 합니다.
 - iOS·Android 앱은 껐다 켜면 로그인이 풀립니다(`sessionStorage`).
+- iOS에서는 safe area 전체 화면과 회전을 확인하지 않았습니다.
 - Android에서 찾은 화면 결함은 backlog IMP-074에 있습니다. 먼저 볼 것은 PDF 내보내기(앱 화면이 문서로 바뀜), 파일 내려받기(저장되지 않는데 성공 안내), 시스템 뒤로 가기(어디서든 앱이 닫힘), 화면 키보드(입력칸과 저장 단추를 가림)입니다.
 - 앱 서명, 배포 인증서, 스토어 등록/심사, 운영 API 주소는 별도 결정이 필요합니다.
 
@@ -84,7 +97,7 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 | iOS 시뮬레이터 | 전체 메뉴 | NOT_RUN(이번 작업에서 다시 하지 않음). 앞선 결과는 07 RUN-334와 `timebar-ios-final-20261224.md`(저장소 밖) |
 | Android 에뮬레이터 | 설치·실행, 가입·로그인·저장 | PASS. Android 15, 1080×2340, debug 앱 |
 | Android 에뮬레이터 | 전체 메뉴 59개 | REVIEW. 통과 49, 확인 필요 10 |
-| Android 에뮬레이터 | 뒤로 가기, 키보드, 상태 표시줄, 가로 넘침, 회전, PDF | REVIEW. 8개 중 통과 1, 확인 필요 7(IMP-074) |
+| Android 에뮬레이터 | 뒤로 가기, 키보드, 상태 표시줄, 가로 넘침, 회전, PDF(8개) | FAIL 6, REVIEW 1(회전), PASS 1(첫 화면의 뒤로 가기). 결함은 IMP-074 |
 | Android release | 병합 매니페스트의 평문 허용 | PASS. 없음. 서명하지 않은 빌드만 만들었고 설치·실행은 NOT_RUN |
 | 실제 iPhone·Android 기기 | 전체 | NOT_RUN |
 

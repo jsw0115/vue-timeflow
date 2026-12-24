@@ -1,6 +1,6 @@
 # 검증 기록
 
-- 실행 일시/환경: 2026-12-24~25, macOS(Darwin 27.2), Android 15 에뮬레이터 `timebar-galaxy`(1080×2340, 480dpi, arm64, WebView 124, 제스처 탐색), OpenJDK 21(앱 빌드)·17(백엔드), 격리 개발 DB, `chat-local`. 기준 `ae356fbb`, 확인한 코드 `c4aa7b13`.
+- 실행 일시/환경: 2026-12-24~25, macOS(Darwin 27.2), Android 15 에뮬레이터 `timebar-galaxy`(1080×2340, 480dpi, arm64, WebView 124, 제스처 탐색), OpenJDK 21(앱 빌드)·17(백엔드), 격리 개발 DB, `chat-local`. 기준 `ae356fbb`, 확인한 코드 `bb8e5e21`(전체 메뉴 시험은 `c4aa7b13`. 그 뒤에는 실행 스크립트와 그 시험만 바뀌었다).
 
 ## 자동
 
@@ -11,7 +11,7 @@
 | 웹 빌드 | `npm run build:web` | PASS, 종료 0 |
 | 백엔드 전체 | `./gradlew test --rerun --console=plain`(세 프로세스로 나눔) | PASS, 665개 실패 0 |
 | 문서·지침 | `verify_documentation.py`, `verify_agent_kit.py` | PASS, 둘 다 종료 0 |
-| debug 빌드·설치·실행 | `VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android` | PASS, 종료 0 |
+| debug 빌드·설치·실행 | `VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android` | PASS, 종료 0. 고친 스크립트로 2026-12-25에 다시 설치·실행했다 |
 | release 빌드(서명 없음) | `./gradlew assembleRelease`(`feat/app-keep-login`과 합친 임시 사본) | PASS, 종료 0. 설치·실행은 하지 않음 |
 | 평문 허용 범위 | debug·release의 병합 매니페스트 비교 | PASS. `networkSecurityConfig`는 debug에만 있고 `localhost`만 허용. release에는 평문 허용이 없음 |
 
@@ -19,7 +19,8 @@
 
 | 확인 | 결과 |
 | --- | --- |
-| 가입·로그인·메모 저장 | PASS. 서버 응답과 화면을 함께 확인 |
+| 가입·로그인·메모 저장 | PASS. 서버 응답 201·200과 화면(영상 0:00, 3:01). 이때 서버는 `https://localhost`를 실행 인자로 허용했다 |
+| 병합될 설정 파일만으로 로그인 | PASS. 실행 인자 없이 띄운 서버에 앱에서 가입 201, 로그인 200(2026-12-25, 코드 `bb8e5e21`) |
 | 메뉴 59개(00~58, iOS 표와 같은 순서) | REVIEW. 통과 49, 확인 필요 10: 시연 화면 7(30·31·43·45·48·53·55), 적용하지 않고 살펴봄 1(47), 파일이 저장되지 않음 2(35·54) |
 | 뒤로 가기: 상세 / 열린 창 / 첫 화면 | FAIL / FAIL / PASS. 상세와 창에서도 앱이 닫힘 |
 | 화면 키보드 | FAIL. 채팅 입력칸, 창의 취소·저장 단추, 가입 비밀번호 칸을 가림 |
@@ -35,7 +36,7 @@ FAIL은 요청에 따라 고치지 않고 backlog IMP-074에 등록했다. 결�
 
 ## 웹·iOS
 
-- 웹: 빌드와 자동 시험만 다시 했다. 결함 일부(PDF, 내려받기, 약관, 가로 넘침, 탭 줄)는 휴대폰 크기의 Chrome과 비교했다. 전체 메뉴는 NOT_RUN.
+- 웹: 빌드와 자동 시험만 다시 했다. 결함 일부(PDF, 내려받기, 약관, 탭 줄)는 휴대폰 크기의 Chrome과 비교했다. 가로 넘침은 스크롤 막대의 조건이 달라 비교하지 않았다. 전체 메뉴는 NOT_RUN.
 - iOS: 이번에 다시 하지 않았다(NOT_RUN). 앞선 결과는 07 RUN-334·335.
 
 - 보안: 평문 HTTP와 새 허용 출처의 범위만 확인했다. 정식 SW 49·웹 28·OWASP 진단 NOT_RUN.
