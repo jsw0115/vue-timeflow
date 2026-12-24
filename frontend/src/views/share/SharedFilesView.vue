@@ -114,7 +114,10 @@ async function act(key, task) {
 }
 async function onDownload(file) {
   await act('download:' + file.id, async () => {
+    const owner = session.userId
     const blob = await attachmentClient.download(file)
+    // 받는 사이 로그아웃했거나 계정이 바뀌었으면 앞 계정의 파일이다
+    if (session.userId !== owner) return
     flash(savedText(await saveBlob(blob, file.name), tr('‘{name}’을(를) 내려받았어요.', { name: file.name })))
   })
 }

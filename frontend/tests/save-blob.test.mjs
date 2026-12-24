@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { watch } from 'vue'
 import { startSsr, stopSsr, load, mount } from './helpers/ssr.mjs'
 
 const FAILED = '파일을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
@@ -11,11 +12,15 @@ const CANCELLED = '공유 창을 닫아서 저장하지 않았어요.'
 const UNKNOWN = '공유 창을 열었어요. 저장할 곳을 골랐다면 거기에서 확인해 주세요.'
 const root = fileURLToPath(new URL('../src/', import.meta.url))
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+const until = async (ready, what) => { for (let i = 0; i < 100 && !ready(); i++) await settle(); assert.ok(ready(), what) }
+// 일어나지 않아야 하는 일을 볼 때, 일어날 시간을 준다
+const pause = async () => { for (let i = 0; i < 20; i++) await settle() }
 
 // 네이티브 다리만 가짜다. 화면 시험은 진짜 플러그인 코드를 거쳐 여기로 온다
-const bridge = { calls: [], share: async () => ({}), write: async ({ path }) => ({ uri: 'file:///cache/' + path }) }
+const bridge = { calls: [] }
+const noFolder = async () => { throw new Error('does not exist') }
 const native = {
-  Filesystem: { rmdir: async () => { throw new Error('does not exist') }, writeFile: (options) => bridge.write(options), appendFile: async () => {} },
+  Filesystem: { rmdir: () => bridge.rmdir(), writeFile: (options) => bridge.write(options), appendFile: async () => {} },
   Share: { share: (options) => bridge.share(options) },
 }
 const nativePromise = async (plugin, method, options) => { bridge.calls.push([plugin + '.' + method, options]); return native[plugin][method](options) }
@@ -41,8 +46,19 @@ beforeEach(() => {
   bridge.calls.length = 0
   bridge.share = async () => ({ activityType: 'x' })
   bridge.write = async ({ path }) => ({ uri: 'file:///cache/' + path })
+  bridge.rmdir = noFolder
 })
 after(stopSsr)
+
+// main.js는 node에서 불러올 수 없다. 계정을 지켜보는 그 줄을 그대로 떼어 진짜 session과 clearExports로 돌린다
+async function signedIn(run) {
+  const [line] = readFileSync(join(root, 'main.js'), 'utf8').match(/^watch\(\(\) => session\.userId, .*$/m) ?? assert.fail('main.js가 계정을 지켜보지 않는다')
+  const { session } = await load('features/auth/session.js')
+  session.userId = 'a'
+  const stop = new Function('watch', 'session', 'clearExports', 'return ' + line)(watch, session, app.clearExports)
+  // 줄에 남은 지우기까지 끝내고 나가야 다음 시험의 기록에 섞이지 않는다
+  try { await run(session) } finally { stop(); delete session.userId; await app.clearExports(plugins()) }
+}
 
 test('web clicks the link before any await: 첫 await 전에 링크를 누르고 플러그인을 부르지 않는다', async () => {
   const env = browser()
@@ -108,15 +124,114 @@ test('한 번에 하나만 내보낸다: 공유 창이 열린 동안의 두 번�
   let close
   bridge.share = () => new Promise((resolve) => { close = resolve })
   const first = app.saveBlob(new Blob(['1']), '1.pdf', browser(), plugins())
-  for (let i = 0; i < 100 && !close; i++) await settle()
-  assert.ok(close, '공유 창이 열리지 않았다')
+  await until(() => close, '공유 창이 열리지 않았다')
   const before = called()
-  await assert.rejects(app.saveBlob(new Blob(['2']), '2.pdf', browser(), plugins()), { message: FAILED })
-  assert.deepEqual(called(), before)
-  close({})
+  try {
+    await assert.rejects(app.saveBlob(new Blob(['2']), '2.pdf', browser(), plugins()), { message: FAILED })
+    await assert.rejects(async () => app.shareMade('2.pdf', async () => assert.fail('만들지 않는다'), plugins()), { message: FAILED })
+    assert.deepEqual(called(), before)
+  } finally { close({}) }
   assert.deepEqual(await first, { status: 'shared' })
   bridge.share = async () => ({})
   assert.deepEqual(await app.saveBlob(new Blob(['3']), '3.pdf', browser(), plugins()), { status: 'shared' })
+})
+
+test('shareMade: 네이티브가 만드는 파일도 같은 잠금·비우기·공유를 거치고, 만들 이름은 안전한 이름으로 받는다', async () => {
+  const make = async (given, file) => { bridge.calls.push(['make', Object.keys(given)]); return 'file:///cache/exports/' + file }
+  assert.deepEqual(await app.shareMade('이력서: 1.pdf', make, plugins()), { status: 'shared' })
+  assert.deepEqual(called(), ['Filesystem.rmdir', 'make', 'Share.share'])
+  assert.deepEqual(sent('make'), [['platform', 'Filesystem', 'Share']])
+  assert.deepEqual(sent('Share.share'), [{ title: '이력서_ 1.pdf', files: ['file:///cache/exports/이력서_ 1.pdf'] }])
+})
+
+test('로그아웃하거나 다른 계정으로 바뀌면 내보낸 파일을 지운다', async () => {
+  await signedIn(async (session) => {
+    for (const next of ['b', undefined]) {
+      bridge.calls.length = 0
+      session.userId = next
+      await until(() => called().length, next ? '계정을 바꿔도 지우지 않는다' : '로그아웃해도 지우지 않는다')
+      assert.deepEqual(bridge.calls, [['Filesystem.rmdir', { path: 'exports', directory: 'CACHE', recursive: true }]])
+    }
+  })
+})
+
+test('공유 창이 열린 동안 로그아웃하면 보내던 파일을 지키고, 창이 닫힌 뒤에 지운다', async () => {
+  let close
+  bridge.share = () => new Promise((resolve) => { close = resolve })
+  await signedIn(async (session) => {
+    const saved = app.saveBlob(new Blob(['x']), 'a.pdf', browser(), plugins('android'))
+    try {
+      await until(() => close, '공유 창이 열리지 않았다')
+      session.userId = undefined
+      await pause()
+      assert.deepEqual(called(), ['Filesystem.rmdir', 'Filesystem.writeFile', 'Share.share'])
+    } finally { close?.({}) }
+    assert.deepEqual(await saved, { status: 'unknown' })
+    await until(() => called().length > 3, '창이 닫힌 뒤에도 지우지 않는다')
+    assert.deepEqual(called().slice(3), ['Filesystem.rmdir'])
+  })
+})
+
+test('파일을 쓰는 동안 로그아웃하면 공유 창을 열지 않고 지운다', async () => {
+  let written
+  bridge.write = () => new Promise((resolve) => { written = resolve })
+  await signedIn(async (session) => {
+    const saved = app.saveBlob(new Blob(['x']), 'a.pdf', browser(), plugins())
+    await until(() => written, '쓰지 않았다')
+    session.userId = undefined
+    written({ uri: 'file:///a' })
+    await assert.rejects(saved, { message: FAILED })
+    assert.deepEqual([sent('Share.share'), called().slice(0, 3)], [[], ['Filesystem.rmdir', 'Filesystem.writeFile', 'Filesystem.rmdir']])
+  })
+})
+
+test('앱을 켤 때의 지우기가 끝난 뒤에 첫 저장을 쓴다', async () => {
+  let release
+  bridge.rmdir = () => new Promise((resolve) => { release = resolve })
+  const cleared = app.clearExports(plugins())
+  await until(() => release, '지우지 않았다')
+  bridge.rmdir = noFolder
+  const saved = app.saveBlob(new Blob(['x']), 'a.pdf', browser(), plugins())
+  try {
+    await pause()
+    assert.deepEqual(called(), ['Filesystem.rmdir'])
+  } finally { release() }
+  await cleared
+  assert.deepEqual(await saved, { status: 'shared' })
+  assert.deepEqual(called(), ['Filesystem.rmdir', 'Filesystem.rmdir', 'Filesystem.writeFile', 'Share.share'])
+})
+
+test('취소했거나 실패했으면 바로 지우고, 받는 앱이 읽을 수 있으면 남긴다', async () => {
+  const ok = bridge.write, done = bridge.share
+  const full = async () => { throw new Error('no space') }, closed = async () => { throw new Error('Share canceled') }, broken = async () => { throw new Error('Error sharing item') }
+  for (const [platform, write, share, removed] of [
+    ['ios', ok, closed, true], ['ios', full, done, true], ['android', full, done, true], ['ios', ok, broken, true], ['android', ok, broken, true],
+    ['ios', ok, done, false], ['android', ok, done, false], ['android', ok, closed, false],
+  ]) {
+    bridge.calls.length = 0
+    Object.assign(bridge, { write, share })
+    await app.saveBlob(new Blob(['x']), 'a.pdf', browser(), plugins(platform)).catch(() => {})
+    assert.equal(called().at(-1) === 'Filesystem.rmdir', removed, platform + ' ' + called())
+  }
+})
+
+test('공유 파일: 받는 사이 로그아웃하거나 계정이 바뀌면 앞 계정의 파일을 쓰지도 공유하지도 않는다', async () => {
+  const { session } = await load('features/auth/session.js'), kept = globalThis.fetch
+  let arrive
+  globalThis.fetch = (url) => (/\/download$/.test(url) ? new Promise((resolve) => { arrive = resolve }) : Promise.resolve(Response.json({ success: true, data: [] })))
+  try {
+    for (const next of [undefined, 'b', 'a']) {
+      session.userId = 'a'
+      const { vm } = await mount('views/share/SharedFilesView.vue')
+      bridge.calls.length = 0
+      const done = vm.onDownload({ id: 'f1', name: 'a.pdf' })
+      session.userId = next
+      arrive(new Response('x'))
+      await done
+      const same = next === 'a'
+      assert.deepEqual([called(), vm.notice, vm.actionError], [same ? ['Filesystem.rmdir', 'Filesystem.writeFile', 'Share.share'] : [], same ? '파일을 보냈어요.' : '', ''])
+    }
+  } finally { globalThis.fetch = kept; delete session.userId }
 })
 
 test('safe file names: 경로·제어 글자를 바꾸고, 기기가 쓸 수 있는 길이로 줄이되 확장자를 남긴다', async () => {

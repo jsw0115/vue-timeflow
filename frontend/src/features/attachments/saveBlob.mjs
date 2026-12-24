@@ -1,5 +1,5 @@
 // 파일 내보내기 한 곳. 웹은 임시 a[download] 링크로 내려받고, 앱(Capacitor)은 캐시 exports/에 쓴 뒤 기기의 공유 창을 연다(웹뷰는 a[download]를 무시한다).
-import { inApp } from '../auth/session.js'
+import { inApp, session } from '../auth/session.js'
 import { tr } from '../../store/locale.js'
 
 export const SAVE_FAILED = '파일을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
@@ -33,12 +33,20 @@ async function base64(piece) {
   return btoa(text)
 }
 
-/** 지난번에 내보낸 임시 파일을 지운다. 받은 앱이 아직 읽고 있을 수 있어 공유 직후가 아니라 다음 저장 전과 앱을 켤 때 부른다. */
+// 지우기와 저장을 한 줄로 세운다. Android는 부른 순서대로 끝낸다는 보장이 없어, 겹치면 지우기가 방금 쓴 파일이나 보내는 파일을 지운다
+let turn = Promise.resolve()
+function inTurn(run) {
+  const mine = turn.then(run)
+  turn = mine.catch(() => {})
+  return mine
+}
+// 폴더가 없어도 실패로 온다
+const empty = ({ Filesystem }) => Filesystem.rmdir({ ...FOLDER, recursive: true }).catch(() => {})
+
+// 남는 위험: 보낸 파일을 받는 앱이 아직 열지 않았는데 로그아웃하면 그 앱은 읽지 못한다. 앞 계정의 자료를 남기지 않는 쪽을 골랐다
+/** 내보낸 임시 파일을 지운다. 받은 앱이 아직 읽고 있을 수 있어 공유 직후가 아니라 다음 저장 전, 앱을 켤 때, 계정이 바뀔 때(로그아웃·만료·탈퇴) 지운다. */
 export async function clearExports(plugins) {
-  if (!inApp) return
-  const { Filesystem } = plugins ?? await load()
-  // 폴더가 없어도 실패로 온다
-  await Filesystem.rmdir({ ...FOLDER, recursive: true }).catch(() => {})
+  if (inApp) await inTurn(async () => empty(plugins ?? await load()))
 }
 
 /** 이미 있는 파일을 공유 창으로 보낸다(앱 전용). */
@@ -53,20 +61,37 @@ export async function shareFile(uri, name, plugins) {
   return known('shared')
 }
 
-// 공유 창이 열린 동안 다른 파일을 쓰면 clearExports가 보내던 파일을 지운다
+// 공유 창이 열린 동안의 두 번째 저장은 기다리지 않고 실패로 알린다. 기다리면 창을 닫자마자 다른 창이 열린다
 let saving = false
-async function saveInApp(blob, name, plugins) {
+/** 파일을 만들어 공유 창으로 보낸다(앱 전용). make(native, file)은 캐시 exports/<file>에 파일을 만들고 uri를 돌려준다. */
+export async function shareMade(name, make, plugins) {
   if (saving) throw failed()
   saving = true
+  const owner = session.userId, file = safeName(name)
   try {
-    const native = plugins ?? await load(), file = safeName(name)
-    const target = { path: FOLDER.path + '/' + file, directory: FOLDER.directory }
-    await clearExports(native)
-    const { uri } = await native.Filesystem.writeFile({ ...target, data: await base64(blob.slice(0, PIECE)), recursive: true })
-    for (let at = PIECE; at < blob.size; at += PIECE) await native.Filesystem.appendFile({ ...target, data: await base64(blob.slice(at, at + PIECE)) })
-    return await shareFile(uri, file, native)
+    return await inTurn(async () => {
+      const native = plugins ?? await load()
+      await empty(native)
+      let result
+      try {
+        const uri = await make(native, file)
+        // 만드는 사이 로그아웃했으면 앞 계정의 파일로 공유 창을 열지 않는다
+        if (session.userId !== owner) throw failed()
+        return result = await shareFile(uri, file, native)
+      } finally {
+        // 취소했거나 실패했으면 읽는 앱이 없다
+        if (!result || result.status === 'cancelled') await empty(native)
+      }
+    })
   } catch (error) { throw error.local ? error : failed(error) } finally { saving = false }
 }
+
+const saveInApp = (blob, name, plugins) => shareMade(name, async ({ Filesystem }, file) => {
+  const target = { path: FOLDER.path + '/' + file, directory: FOLDER.directory }
+  const { uri } = await Filesystem.writeFile({ ...target, data: await base64(blob.slice(0, PIECE)), recursive: true })
+  for (let at = PIECE; at < blob.size; at += PIECE) await Filesystem.appendFile({ ...target, data: await base64(blob.slice(at, at + PIECE)) })
+  return uri
+}, plugins)
 
 /** 파일을 내보내고 결과를 돌려준다. 웹은 누른 자리에서 바로(첫 await 전에) 링크를 누른다. env와 plugins는 시험에서 바꿔 끼우는 자리다. */
 export async function saveBlob(blob, name, env = globalThis, plugins) {
