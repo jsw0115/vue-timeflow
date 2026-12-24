@@ -227,7 +227,8 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
 
   /** 저장은 모두 이 길로 간다(되돌리기·내 내용으로 다시 저장 포함). 결과는 saved·failed·cancelled·invalid·busy다. */
   async function save() {
-    if (status.value !== 'ready' || conflict.value || saving.value.state.status === 'saving') return 'busy'
+    // 지우는 중에 보내면 내가 지운 기록을 다른 곳에서 지웠다고 알리게 된다
+    if (status.value !== 'ready' || conflict.value || removing.value || saving.value.state.status === 'saving') return 'busy'
     tried.value = true
     if (Object.keys(errors.value).length) return 'invalid'
     const at = view, sent = log.value
@@ -254,12 +255,15 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     return 'saved'
   }
   function keepMine() {
+    // save()가 막기 전에 기준이 올라가면, 삭제가 실패한 뒤 비교하지 않고 덮는다
+    if (removing.value) return 'busy'
     base.value = conflict.value
     conflict.value = null
     removeError.value = ''
     return save()
   }
   function useLatest() {
+    if (removing.value) return
     place(conflict.value)
     fill(conflict.value)
     conflict.value = null
@@ -353,7 +357,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   }
   async function restore(record) {
     const at = view
-    if (conflict.value || !(await mayLeave()) || at !== view) return 'cancelled'
+    if (conflict.value || removing.value || !(await mayLeave()) || at !== view) return 'cancelled'
     const before = draft.value
     draft.value = toDraft(record, date.value)
     const result = await save()

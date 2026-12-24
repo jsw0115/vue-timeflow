@@ -643,3 +643,45 @@ test('업무일지 지우기 단추는 저장 중에는 까닭과 함께 막고,
   await removing
   assert.match(readFileSync(new URL('../src/features/i18n/dictionary.mjs', import.meta.url), 'utf8'), /"저장이 끝나면 지울 수 있어요\.": "/)
 })
+
+test('지우는 중에는 저장도 "내 내용으로 다시 저장"도 되돌리기도 보내지 않는다. 삭제가 실패하면 적던 글과 비교 화면이 그대로 있고 다시 저장된다', async () => {
+  for (const compared of [false, true]) {
+    const t = compared ? await blockedDelete() : await opened({ logs: [record()] })
+    t.editor.draft.items[0].title = '내 제목'
+    const release = t.hold('removeLog'), before = [t.editor.base.version, t.editor.conflict?.version, t.editor.removeError]
+    t.fails.removeLog = fail(500)
+    const asked = t.asked.length, removing = t.editor.remove()
+    await settle()
+    assert.deepEqual([await t.editor.save(), await t.editor.restore(record({ items: [item({ title: '옛 제목' })] }))], ['busy', 'cancelled'], String(compared))
+    if (compared) { assert.equal(await t.editor.keepMine(), 'busy'); t.editor.useLatest() }
+    assert.deepEqual([t.sent('saveLog'), t.asked.length - asked, t.editor.base.version, t.editor.conflict?.version, t.editor.draft.items[0].title], [[], 1, before[0], before[1], '내 제목'], String(compared))
+    release()
+    assert.equal(await removing, false)
+    assert.deepEqual([t.editor.removing, t.editor.draft.items[0].title, t.editor.removeError], [false, '내 제목', '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'])
+    assert.equal(await (compared ? t.editor.keepMine() : t.editor.save()), 'saved', String(compared))
+  }
+})
+
+test('지우는 중에는 그 날의 입력과 저장 단추를 막고 까닭을 알린다. 지우기 단추는 막는 칸 밖에 있어 포커스를 잃지 않고, 실패하면 다시 풀린다', async () => {
+  const t = await blockedDelete()
+  t.editor.history = { status: 'ready', rows: [{ savedAt: '2026-10-05T09:00:00', log: record() }], error: '' }
+  const html = () => render('components/worklog/WorkLogDay.vue', { log: t.editor, projects: t.projects.value })
+  const field = /<fieldset[^>]*class="worklog-fields"[^>]*>/
+  const save = (text) => text.match(/<button[^>]*worklog-save[\s\S]*?<\/button>/)[0]
+  assert.doesNotMatch((await html()).match(field)[0], /disabled/)
+  t.fails.removeLog = fail(500)
+  const release = t.hold('removeLog'), removing = t.editor.remove()
+  await settle()
+  const blocked = await html(), actions = blocked.indexOf('class="worklog-actions"')
+  assert.match(blocked.match(field)[0], /\sdisabled/)
+  // 입력과 비교 화면은 막는 칸 안에, 지우기·저장 단추는 밖에 있다
+  const end = blocked.slice(0, actions).lastIndexOf('</fieldset>')
+  assert.ok(blocked.indexOf('conflict-compare') > 0 && blocked.indexOf('conflict-compare') < end && !/<(input|select|textarea)/.test(blocked.slice(end)))
+  assert.match(save(blocked), /aria-disabled="true"[\s\S]*지우기가 끝나면 저장할 수 있어요\./)
+  assert.doesNotMatch(blocked.slice(end), /\sdisabled(=|\s|>)/, 'disabled 속성은 포커스를 놓는다')
+  release()
+  await removing
+  assert.doesNotMatch((await html()).match(field)[0], /disabled/)
+  assert.match(readFileSync(new URL('../src/components/worklog/WorkLogHistory.vue', import.meta.url), 'utf8'), /:disabled="!!log\.conflict \|\| log\.removing"/)
+  assert.match(readFileSync(new URL('../src/features/i18n/dictionary.mjs', import.meta.url), 'utf8'), /"지우기가 끝나면 저장할 수 있어요\.": "/)
+})
