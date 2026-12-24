@@ -63,6 +63,13 @@ test('태그함·멘션함의 글은 계정 시간대의 날짜와 시각이고,
   assert.equal((await shown('/mentions'))['부른글'], '2026. 12. 25. 오전 1:40:00')
   dayBoundary.state.timeZone = 'America/New_York'
   assert.equal((await shown('/tags'))['날짜글'], '2026. 12. 20.', '날짜뿐인 값은 시간대를 옮기지 않는다')
+  assert.equal((await shown('/tags'))['이른글'], '2026. 12. 24. 오전 11:10:00')
+  // 서버(ZoneId)는 받지만 브라우저(Intl)는 모르는 이름이다. 화면이 깨지지 않고 브라우저 시간대(UTC)로 보인다
+  for (const zone of ['GMT+9', 'Z', 'UT']) {
+    dayBoundary.state.timeZone = zone
+    assert.equal((await shown('/tags'))['이른글'], '2026. 12. 24. 오후 4:10:00', zone)
+    assert.equal((await shown('/mentions'))['부른글'], '2026. 12. 24. 오후 4:40:00', zone)
+  }
   dayBoundary.state.timeZone = ''
   assert.equal((await shown('/tags'))['이른글'], '2026. 12. 24. 오후 4:10:00', '계정 시간대를 모르면 브라우저 시간대(UTC)다')
 })

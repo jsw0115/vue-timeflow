@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import { chatUserId, isChatPreview } from '../../chat/model/chatIdentity'
 import { session } from '../../auth/session.js'
 import { dayBoundary } from '../../records/dayBoundary.mjs'
+import { wallClock } from '../../quickInput/parseQuickInput.mjs'
 import { chatApi } from '../../chat/api/chatApi'
 import { refreshMentionBadge } from '../../chat/model/chatStore'
 import { localTaggedEntries, localMentionEntries, readLocalMention } from '../model/localEntries'
@@ -60,7 +61,9 @@ function date({ at, local }) {
   const parsed = new Date(dayOnly ? at + 'T12:00' : at)
   if (Number.isNaN(parsed.getTime())) return at
   const locale = bodyLocale.value === 'ko' ? 'ko-KR' : bodyLocale.value
-  return dayOnly ? parsed.toLocaleDateString(locale) : parsed.toLocaleString(locale, { timeZone: (local && dayBoundary.state.timeZone) || undefined })
+  if (dayOnly) return parsed.toLocaleDateString(locale)
+  // 계정 시간대는 자유 입력이라 Intl에 바로 넘기면 모르는 이름에서 던진다. wallClock은 그때 브라우저 시간대로 읽는다
+  return local ? new Date(wallClock(+parsed, dayBoundary.state.timeZone)).toLocaleString(locale, { timeZone: 'UTC' }) : parsed.toLocaleString(locale)
 }
 watch(() => [route.path, route.query.tag], () => { version++; tag.value = normalizeTag(route.query.tag); tagInput.value = tag.value; rows.value = []; cursor.value = null; refresh() })
 watch(() => chatUserId.value, () => { version++; tagsVersion++; rows.value = []; remoteTags.value = []; cursor.value = null; tagCursor.value = null; refresh() })
