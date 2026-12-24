@@ -47,3 +47,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
 }
+
+// iOS 27 SDK는 Scene 수명주기가 없는 앱을 실행 직후 중단시킨다. 창은 Main 스토리보드가 만든다.
+// shortcut: URL·Universal Link를 넘기지 않는다. 딥링크를 쓰기 시작하면 여기서 ApplicationDelegateProxy로 전달한다.
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+}

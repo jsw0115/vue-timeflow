@@ -27,7 +27,15 @@ npm run ios:open
 npm run android:open
 ```
 
-`mobile:sync`는 웹 빌드 후 Capacitor 리소스를 동기화합니다. `mobile:ios`와 `mobile:android`는 동기화 뒤 Capacitor CLI로 기본 가상 기기에 실행을 요청합니다. Simulator/Emulator와 SDK가 준비되지 않으면 실행되지 않습니다. 네이티브 IDE에서 열려면 open 명령을 사용합니다.
+`mobile:sync`는 웹 빌드 후 Capacitor 리소스를 동기화합니다. `mobile:ios`는 동기화 뒤 `scripts/run-ios.sh`가 `xcodebuild`로 Debug 빌드를 만들어 켜져 있는 iPhone 시뮬레이터(없으면 목록의 마지막 iPhone)에 설치·실행합니다. 특정 기기는 `npm run mobile:ios -- <UDID>`로 고릅니다. Xcode 27에는 `Simulator.app`이 없어 `cap run ios`를 쓰지 않습니다. `mobile:android`는 동기화 뒤 Capacitor CLI로 기본 가상 기기에 실행을 요청합니다. Simulator/Emulator와 SDK가 준비되지 않으면 실행되지 않습니다. 네이티브 IDE에서 열려면 open 명령을 사용합니다.
+
+iOS 시뮬레이터 앱에서 로그인까지 확인하려면 격리 DB와 `chat-local` 백엔드를 띄운 뒤 API 주소를 넣어 빌드합니다. `chat-local` 프로파일은 앱 출처 `capacitor://localhost`를 허용합니다.
+
+```sh
+docker compose -f infra/chat/compose.yml up -d --wait            # 루트
+./gradlew bootRun --args="--spring.profiles.active=chat-local"    # backend
+VITE_API_BASE_URL=http://localhost:8080 npm run mobile:ios        # frontend
+```
 
 ## API 연결
 
@@ -50,10 +58,12 @@ npm run android:open
 
 ## 알려진 제한과 배포 전 작업
 
-- Android SDK/Emulator와 Maestro 설치가 확인되지 않았습니다.
-- iOS Simulator 서비스가 현재 세션에서 응답하지 않았습니다.
+- Android SDK/Emulator 설치가 확인되지 않았습니다. Maestro는 저장소 의존성이 아닙니다.
+- 프로젝트 iOS 최소 버전은 14.0(D13)인데 Xcode 27은 14.0 빌드를 만들지 못합니다. `run-ios.sh`는 시뮬레이터 빌드만 15.0으로 덮습니다. 출시 빌드 전에 최소 버전이나 Xcode를 정해야 합니다(IMP-069).
+- `SceneDelegate`는 URL·Universal Link를 Capacitor로 넘기지 않습니다. 딥링크를 쓰기 전에 연결해야 합니다.
+- iOS·Android 앱은 껐다 켜면 로그인이 풀립니다(`sessionStorage`).
 - Emulator별 API 주소 및 CORS는 구성·검증이 필요합니다.
-- 실제 로그인/API 사용자 흐름, safe area, 키보드, 뒤로 가기, 스크린샷 검증은 수행되지 않았습니다.
+- safe area, 회전, 시스템 뒤로 가기는 전체 화면에서 확인하지 않았습니다.
 - 앱 서명, 배포 인증서, 스토어 등록/심사, 운영 API 주소는 별도 결정이 필요합니다.
 
 ## 이번 작업의 검증 기록 (2026-12-20)

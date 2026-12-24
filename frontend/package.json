@@ -16,7 +16,7 @@
     "build:pages": "node scripts/build-pages.mjs",
     "preview": "vite preview",
     "mobile:sync": "npm run build:web && cap sync",
-    "mobile:ios": "npm run mobile:sync && cap run ios",
+    "mobile:ios": "npm run mobile:sync && sh scripts/run-ios.sh",
     "mobile:android": "npm run mobile:sync && cap run android",
     "android:open": "cap open android",
     "ios:open": "cap open ios",
