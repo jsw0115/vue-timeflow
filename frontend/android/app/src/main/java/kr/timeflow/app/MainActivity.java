@@ -53,6 +53,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(WindowBackground.class);
+        registerPlugin(PdfExportPlugin.class);
         super.onCreate(savedInstanceState);
         lockPhoneToPortrait(getResources().getConfiguration());
         // Android 15부터 웹뷰의 여백에는 키보드가 빠져 있어 그만큼 더 올린다. 14까지는 adjustResize가 줄이므로 또 올리면 두 번 줄어든다

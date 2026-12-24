@@ -413,7 +413,7 @@ async function exportDoc(format) {
   const doc = buildDoc(kind)
   const bodyHtml = sectionsToHtml(doc.sections)
   const result = format === 'pdf'
-    ? exportPdf({ title: doc.title, bodyHtml, watermark: watermark() })
+    ? await exportPdf({ title: doc.title, bodyHtml, watermark: watermark() })
     : await exportWord({ title: doc.title, bodyHtml, watermark: watermark() })
   if (!result.ok) {
     exportNotice.value = result.reason

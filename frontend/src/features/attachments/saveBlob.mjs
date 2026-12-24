@@ -16,7 +16,7 @@ async function load() {
 }
 
 /** 파일 이름에 못 쓰는 글자를 바꾸고 기기 한도(UTF-8 255바이트)로 줄인다. 확장자는 남긴다. */
-function safeName(name) {
+export function safeName(name) {
   const clean = String(name).normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, '_')
   if (/^\.*$/.test(clean)) return 'file'
   const [, stem, ext = ''] = clean.match(/^(.*?)(\.[^.]{1,10})?$/s)

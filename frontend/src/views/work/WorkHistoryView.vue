@@ -122,7 +122,7 @@ async function download(kind) {
   }
   const bodyHtml = sectionsToHtml(buildSections())
   const result = kind === 'pdf'
-    ? exportPdf({ title: draft.value.title.trim(), bodyHtml, watermark: watermark() })
+    ? await exportPdf({ title: draft.value.title.trim(), bodyHtml, watermark: watermark() })
     : await exportWord({ title: draft.value.title.trim(), bodyHtml, watermark: watermark() })
   if (!result.ok) return tell(tr(result.reason))
   if (result.status !== 'cancelled') saveRecord()
