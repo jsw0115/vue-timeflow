@@ -778,3 +778,58 @@ test('일정을 지우는 중에 비교 화면의 단추가 불려도 잠금이 
     app.unmount()
   }
 })
+
+/* ---------- 나누기가 저장된 것을 나중에 알았을 때 ---------- */
+const LATER = '나누기는 저장됐지만 그 뒤에 고친 내용은 저장되지 않았어요. 목록에서 나뉜 새 일정을 열어 다시 고쳐 주세요.'
+/** "이 회차부터" 저장이 반영됐지만 답도 목록도 못 받아 막힌 창. 이제부터 서버는 정상이다. */
+async function lostSplit() {
+  let put = false
+  const screen = await saveEvent({ fail: (method, path) => {
+    if (method === 'PUT') { put = true; api.change(path.split('/')[3], cut); return 500 }
+    return put && method === 'GET' ? 500 : 0
+  } })
+  screen.server.fail = () => 0
+  screen.server.take()
+  assert.equal(screen.vm.splitMessage, LEFT)
+  return screen
+}
+
+test('나누기가 저장된 것을 다시 불러와 알았을 때, 보낸 뒤에 고친 입력이 있으면 창과 입력을 두고 알린다', async () => {
+  const edits = {
+    '같은 창에서 더 적음': (vm) => { vm.detailDraft.body = '막힌 뒤 적은 내용' },
+    '보낸 제목을 연 때의 제목으로 되돌림': (vm) => { vm.detailDraft.title = '회의' },
+    '창을 다시 열어 적음': (vm, id) => { vm.closeDetail(); vm.activeId = id; vm.openDetail(); vm.detailDraft.title = '다시 연 창의 제목' },
+    '회차 창을 다시 열어 적음': (vm, id) => { vm.closeDetail(); vm.activeId = id; vm.openDetail('2026-12-22'); vm.occurrenceDraft.title = '다시 연 회차의 제목' },
+  }
+  for (const [name, edit] of Object.entries(edits)) {
+    const { vm, server, id, row } = await lostSplit()
+    edit(vm, id)
+    const input = vm.snapshot()
+    await vm.recheckSplit()
+    assert.deepEqual([...shown(vm), vm.splitMessage, Boolean(vm.splitLeft), vm.snapshot() === input, server.take()], [true, id, id, LATER, false, true, []], name)
+    // 이어서 저장해도 연 때의 version이라, 나뉜 원래 일정과 새 일정을 덮지 않는다
+    const before = JSON.stringify([...server.db.values()])
+    const save = () => (vm.scope === 'this' ? vm.saveOccurrence() : vm.saveDetail())
+    save()
+    await flush()
+    assert.deepEqual([JSON.stringify([...server.db.values()]), row().recurrence.until, vm.conflict?.latest.id, server.take().filter((entry) => entry.method === 'PUT').map(brief)], [before, '2026-12-23', id, [`PUT ${id} 1`]], name)
+  }
+})
+
+test('나누기가 저장된 것을 다시 불러와 알았을 때, 보낸 뒤에 고친 것이 없으면 전처럼 창을 닫고 새 일정을 고른다', async () => {
+  const views = {
+    '같은 창': () => {},
+    '다시 열기만 함': (vm, id) => { vm.closeDetail(); vm.activeId = id; vm.openDetail() },
+    '범위만 바꿈': (vm) => vm.selectScope('all'),
+  }
+  for (const [name, view] of Object.entries(views)) {
+    const { vm, server, id } = await lostSplit()
+    view(vm, id)
+    await vm.recheckSplit()
+    assert.deepEqual([vm.showDetailModal, vm.activeId, server.take()], [false, 'n1', []], name)
+  }
+})
+
+test('나누기 뒤에 고친 내용이 저장되지 않았다는 안내는 영어로도 나온다', () => {
+  assert.match(translate(LATER, 'en'), /^The split was saved, but/)
+})

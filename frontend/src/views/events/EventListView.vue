@@ -135,6 +135,8 @@ const action = ref('')
 const pressed = computed(() => (saving.state.status === 'saving' ? action.value : ''))
 // 작성 중 닫기의 기준. 참석자는 켠 순서가 달라도 같은 값이고, 이름 검색어는 입력이 아니다
 const pristine = ref('')
+// 이 입력으로 마지막에 보낸 저장. 나누기가 저장된 것을 나중에 알았을 때, 보낸 뒤에 고친 것이 있는지 가른다
+let sent = ''
 const snapshot = () => JSON.stringify([{ ...detailDraft.value, attendeeIds: [...(detailDraft.value.attendeeIds ?? [])].sort() }, occurrenceDraft.value])
 let detailFocus = () => {}
 
@@ -191,6 +193,7 @@ function restoreException(date) { detailDraft.value.recurrence = removeException
 
 function resetDrafts() {
   const e = active.value
+  sent = ''
   const split = followingSplit.value
   tailDraft.value = !!split
   detailDraft.value = { ...e, body: e.body ?? '', attendeeIds: [...(e.attendeeIds ?? [])], recurrence: makeRecurrence(split ? split.tail.recurrence : e.recurrence), ...(split ? { startDate: split.tail.startDate, endDate: split.tail.endDate } : {}) }
@@ -238,6 +241,7 @@ async function run(task, retry, key) {
   conflict.value = null
   splitNotice.value = ''
   const opened = base.value
+  sent = snapshot()
   const result = await saving.run(task)
   if (!stillOpen(opened, saving)) return
   if (result.ok) {
@@ -263,7 +267,10 @@ async function recheckSplit() {
   rechecking.value = false
   // 그 사이 창을 닫았거나 다른 일정을 열었거나 삭제를 시작했으면 건드리지 않는다
   if (locked.value || !showDetailModal.value || base.value?.id !== id) return
-  if (outcome === 'saved') {
+  if (outcome === 'saved' && snapshot() !== (sent || pristine.value)) {
+    // 창을 닫으면 보낸 뒤에 고친 입력이 말없이 사라진다. 기준 version은 그대로라 이어서 저장해도 덮지 않고 비교하게 된다
+    splitNotice.value = tr('나누기는 저장됐지만 그 뒤에 고친 내용은 저장되지 않았어요. 목록에서 나뉜 새 일정을 열어 다시 고쳐 주세요.')
+  } else if (outcome === 'saved') {
     activeId.value = left.created.id
     closeDetail()
   } else if (outcome === 'removed') {

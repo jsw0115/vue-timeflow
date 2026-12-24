@@ -836,6 +836,7 @@ export const EN = {
   "이 회차만 변경 · {parts}": "This occurrence only · {parts}",
   "이 회차부터 저장하는 중 문제가 생겼어요. 새 일정이 남아 있을 수 있어 저장을 막았으니, 지우기 전에 목록을 다시 불러와 확인해 주세요.": "Something went wrong while saving from this occurrence. The new event may still be there, so saving is blocked. Reload the list and check before you delete anything.",
   "원래 반복이 바뀌어 이 회차부터 나눌 수 없어 저장하지 않았으니, 목록에서 원래 일정을 확인해 주세요.": "The original repeat has changed and can't be split from this occurrence, so nothing was saved. Check the original event in the list.",
+  "나누기는 저장됐지만 그 뒤에 고친 내용은 저장되지 않았어요. 목록에서 나뉜 새 일정을 열어 다시 고쳐 주세요.": "The split was saved, but the changes you made after it were not. Open the new event from the list and make them again.",
   "새 일정이 남아 있지 않아요. 원래 일정을 확인하고 다시 저장해 주세요.": "No new event is left. Check the original event and save again.",
   "일정이 다른 곳에서 바뀌어 새 일정을 지우지 않았고, 저장은 계속 막아 뒀어요. 목록에서 확인해 새 일정이 필요 없으면 지운 뒤 다시 불러와 주세요.": "Something changed elsewhere, so the new event was not deleted and saving stays blocked. Check the list, delete the new event if you do not need it, then reload.",
   "+ 새 일정": "+ New event",
