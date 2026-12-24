@@ -9,6 +9,7 @@ import { composer, openPostComposer } from './store/appState'
 import PostComposer from './components/PostComposer.vue'
 import LocalMigrationPrompt from './components/LocalMigrationPrompt.vue'
 import OutboxPanel from './components/OutboxPanel.vue'
+import FailedSaves from './components/FailedSaves.vue'
 import NoticeBanner from './components/NoticeBanner.vue'
 import WithdrawalBanner from './components/account/WithdrawalBanner.vue'
 import { withdrawal } from './features/account/withdrawal.mjs'
@@ -214,6 +215,7 @@ onBeforeUnmount(() => {
       <ContrastHint v-if="!isChat && !themeMigrationNotice && !withdrawal.closesAt" />
       <p v-if="storageWarning" class="callout" role="alert">{{ storageWarning }}</p>
       <p v-if="recordingStopError" class="callout" role="alert">{{ tr(recordingStopError) }} <button type="button" class="button-text" @click="clearRecordingError">{{ tr('닫기') }}</button></p>
+      <FailedSaves />
       <OutboxPanel />
       <PlannerViewSettings v-if="['/planner/daily', '/planner/weekly', '/planner/monthly', '/planner/yearly'].includes(route.path)" />
       <!-- 메뉴에서 숨긴 화면(D6·D10)을 주소로 열면 화면은 그대로 열고 위에 안내를 둔다 -->

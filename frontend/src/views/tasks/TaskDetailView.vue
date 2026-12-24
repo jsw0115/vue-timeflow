@@ -4,6 +4,9 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { tasks, taskStore, eventStore } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
+import { mayDiscard, opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
+import { session } from '../../features/auth/session.js'
+import { reveal } from '../../composables/reveal.js'
 import { createLinkClient } from '../../features/records/recordLinks.mjs'
 import { startRecordingFrom } from '../../features/recording/useRecording.js'
 import { dayBoundary, followToday } from '../../features/records/dayBoundary.mjs'
@@ -40,6 +43,7 @@ const base = ref(null)
 const baseline = ref([])
 const checklist = ref({ status: 'idle', error: null })
 const conflict = ref(null)
+const saveNote = ref(null), removeNote = ref(null)
 const saving = createSaveState({ fields: { title: ['제목'], date: ['마감'] } })
 const removing = createSaveState()
 const recordStart = createSaveState()
@@ -73,9 +77,29 @@ async function begin(id) {
   if (entry.status !== 'ready') return
   baseline.value = entry.items.map(item => ({ ...item }))
   draft.value.subtasks = entry.items.map(item => ({ ...item }))
+  if (opening.value === 'task:' + id) resume(takeFailedSave(opening.value), entry.items)
 }
 // 목록을 다시 불러와도 같은 할 일이면 입력 중인 내용을 지우지 않는다
 watch(() => task.value?.id, begin, { immediate: true })
+// 이미 이 할 일을 보고 있을 때 알림에서 열면 최신 체크리스트부터 다시 읽는다
+watch(opening, async (key) => {
+  if (!task.value || key !== 'task:' + task.value.id) return
+  const typed = JSON.stringify(draft.value) !== JSON.stringify(toDraft(base.value, baseline.value))
+  if (!typed || await mayDiscard()) begin(task.value?.id)
+})
+
+// 알림에서 열었으면 남겨 둔 입력으로 잇는다. 그사이 바뀌었으면 비교하고, 내 입력이 이미 들어 있으면 저장된 것이다
+function resume(kept, items) {
+  const latest = task.value, stamps = (list) => list.map(item => item.id + ' ' + item.version).sort().join()
+  base.value = kept.base
+  baseline.value = kept.baseline
+  draft.value = kept.draft
+  if (latest.version === kept.base.version && stamps(items) === stamps(kept.baseline)) return void saving.run(() => Promise.reject(kept.error)).then(() => reveal(saveNote))
+  conflict.value = { latest: { ...latest }, checklist: items.map(item => ({ ...item })) }
+  // 담당자는 비교 표에 없어 따로 본다
+  const assignees = (list) => list.map(item => item.assigneeId ?? '').join()
+  if (compareRows.value.every(row => row.mine === row.latest) && assignees(kept.draft.subtasks) === assignees(items)) useLatest()
+}
 
 const canSave = computed(() => checklist.value.status === 'ready' && !!draft.value.title.trim() && (draft.value.subtasks ?? []).every(item => item.title.trim()))
 // 저장한 뒤 다시 고치면 "저장했어요"를 내린다. 저장 결과로 체크리스트 ID를 바꾸는 것은 고친 것으로 보지 않는다
@@ -84,12 +108,26 @@ watch(draft, () => { if (quiet) { quiet = false; return } if (saving.state.statu
 
 async function save() {
   if (!task.value || !canSave.value) return
-  const id = currentId.value, opened = visit
-  const result = await saving.run(() => taskStore.saveDetail(base.value, draft.value, baseline.value))
+  const id = currentId.value, opened = visit, owner = session.userId
+  const kept = { base: base.value, draft: draft.value, baseline: baseline.value }
+  const send = () => taskStore.saveDetail(kept.base, kept.draft, kept.baseline).catch((error) => {
+    // 일부만 저장됐으면 저장된 결과를 기준으로 삼아, 다시 시도할 때 남은 변경만 보낸다
+    if (error.progress) {
+      kept.base = { ...error.progress.task }
+      kept.baseline = error.progress.baseline.map(item => ({ ...item }))
+      kept.draft.subtasks = error.progress.subtasks.map(item => ({ ...item }))
+    }
+    throw error
+  })
+  const result = await saving.run(send)
   // 그사이 다른 할 일로 옮겼으면 앞 할 일의 결과를 새 할 일의 기준(version)·입력에 넣지 않는다(다음 저장이 앞 할 일을 덮지 않게)
-  if (result.busy || !stillOn(id, saving)) return
-  // 돌아와 저장 전 내용으로 다시 채운 입력에 새 기준을 붙이면 다음 저장이 방금 저장한 내용을 모르고 덮는다
-  if (visit !== opened) return saving.reset()
+  // 돌아와 저장 전 내용으로 다시 채운 입력도 같다. 새 기준을 붙이면 다음 저장이 방금 저장한 내용을 모르고 덮는다. 실패는 위쪽 알림이 맡는다
+  if (result.busy) return
+  if (!stillOn(id, saving) || visit !== opened) {
+    saving.reset()
+    if (!result.ok) reportFailedSave({ key: 'task:' + id, name: kept.base.title, owner, error: result.error, input: kept, store: taskStore, retry: send, open: () => router.push('/tasks/' + id) })
+    return
+  }
   if (result.ok) {
     base.value = { ...result.value.task }
     baseline.value = result.value.baseline.map(item => ({ ...item }))
@@ -98,17 +136,15 @@ async function save() {
     return
   }
   const error = result.error
-  // 일부만 저장됐으면 저장된 결과를 기준으로 삼아, 다시 시도할 때 남은 변경만 보낸다
   if (error.progress) {
-    base.value = { ...error.progress.task }
-    baseline.value = error.progress.baseline.map(item => ({ ...item }))
-    draft.value.subtasks = error.progress.subtasks.map(item => ({ ...item }))
+    base.value = kept.base
+    baseline.value = kept.baseline
   }
   if (error.kind === 'conflict') {
     // 체크리스트만 충돌했으면 할 일은 목록에 있는 값이 최신이다
     const latest = error.latest ?? task.value ?? base.value
     conflict.value = { latest: { ...latest }, checklist: error.latestChecklist.map(item => ({ ...item })) }
-  }
+  } else void reveal(saveNote)
 }
 const summary = (items) => (items ?? []).map(item => (item.done ? '완료 · ' : '') + item.title.trim()).join('\n')
 const compareRows = computed(() => {
@@ -204,6 +240,7 @@ async function remove() {
   if (result.busy || !stillOn(id, removing)) return
   if (result.ok || result.error?.kind === 'notFound') router.replace('/tasks')
   else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest }, checklist: result.error.latestChecklist.map(item => ({ ...item })) }
+  else void reveal(removeNote)
 }
 </script>
 
@@ -246,7 +283,7 @@ async function remove() {
       <ChecklistEditor v-else v-model="draft.subtasks" :account-only="taskMode === 'server'" />
       <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
       <p v-if="!canSave && checklist.status === 'ready'" class="form-note" role="status">{{ tr('제목과 체크리스트 항목 이름을 입력해주세요.') }}</p>
-      <SaveStatus :state="saving.state" :mode="taskMode" :saved-text="base?.offline ? '연결이 없어 이 기기에 보관했어요. 연결되면 자동으로 보내요.' : ''" @retry="save" />
+      <SaveStatus ref="saveNote" :state="saving.state" :mode="taskMode" :saved-text="base?.offline ? '연결이 없어 이 기기에 보관했어요. 연결되면 자동으로 보내요.' : ''" @retry="save" />
       <button class="primary task-detail-save" :disabled="!canSave || !!conflict" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="save">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</button>
     </div>
 
@@ -276,7 +313,7 @@ async function remove() {
 
     <!-- 목록·상세의 삭제는 ghost + 휴지통이고, 실행은 파괴 확인 대화상자 안에서 한다(DESIGN.md Buttons) -->
     <TbButton class="task-detail-remove" variant="ghost" icon="trash" block :loading="removing.state.status === 'saving'" @click="remove">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : tr('삭제하기') }}</TbButton>
-    <p v-if="removeMessage" class="input-field-help" data-state="error" role="alert">{{ tr(removeMessage) }}</p>
+    <p v-if="removeMessage" ref="removeNote" class="input-field-help" data-state="error" role="alert">{{ tr(removeMessage) }}</p>
   </section>
   <!-- 목록 화면은 다 읽은 뒤에만 상세를 그린다. 아래 두 상태는 따로 열었을 때 쓴다. 기본 오류 본문(쓴 내용 보존)은 이 화면에서 사실이 아니라 넘기지 않는다 -->
   <TbStateView v-else-if="taskMode === 'server' && !taskStore.state.loaded && !taskStore.state.error" state="loading" />
