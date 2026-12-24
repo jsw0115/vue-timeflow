@@ -527,7 +527,7 @@ watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id,
     </template>
     <p v-if="saving.state.field" id="event-field-error" class="input-field-help" data-state="error" role="alert">{{ tr({ title: '제목', end: '종료 시간', recurrence: '반복' }[saving.state.field]) }}: {{ tr(saving.state.fieldMessage) }}</p>
     <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
-    <p v-if="splitMessage" ref="splitNote" tabindex="-1" style="scroll-margin-bottom: calc(var(--hit-min) + var(--space-lg))" class="input-field-help" data-state="error" role="alert">{{ splitMessage }}</p>
+    <p v-if="splitMessage" ref="splitNote" tabindex="-1" class="input-field-help split-note" data-state="error" role="alert">{{ splitMessage }}</p>
     <TbButton v-if="splitLeft" :loading="rechecking" @click="recheckSplit">{{ rechecking ? tr('불러오는 중') : tr('다시 불러오기') }}</TbButton>
     <SaveStatus ref="saveNote" :state="saving.state" :mode="eventMode" @retry="retryAction?.()" />
     <template v-if="eventMode === 'server' && active">
@@ -553,3 +553,8 @@ watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id,
     </template>
   </TbModal>
 </template>
+
+<style scoped>
+/* 안내를 보이게 옮길 때 바로 아래 "다시 불러오기" 단추까지 보이게 남기는 자리 */
+.split-note { scroll-margin-bottom: calc(var(--hit-min) + var(--space-lg)); }
+</style>

@@ -1067,7 +1067,8 @@ test('비교 화면이 뜰 때, 저장·삭제가 됐을 때, 창을 열거나 �
 
 test('일정 창의 문구 자리가 실제 화면과 이어져 있고, "이 일정 기록 시작"은 "다시 불러오기"와 다른 줄에 간격을 두고 놓인다', () => {
   const source = readFileSync(new URL('../src/views/events/EventListView.vue', import.meta.url), 'utf8')
-  assert.match(source, /<p v-if="splitMessage" ref="splitNote" [^>]*style="scroll-margin-bottom: calc\(var\(--hit-min\) \+ var\(--space-lg\)\)"/)
+  assert.match(source, /<p v-if="splitMessage" ref="splitNote" [^>]*class="input-field-help split-note"/)
+  assert.match(source, /\.split-note \{ scroll-margin-bottom: calc\(var\(--hit-min\) \+ var\(--space-lg\)\); \}/)
   assert.match(source, /<SaveStatus ref="saveNote" /)
   assert.match(source, /<p v-if="removeMessage" ref="removeNote" /)
   assert.match(source, /class="button-secondary" style="display: flex; margin-top: var\(--space-lg\)"[^\n]*tr\('이 일정 기록 시작'\)/)
