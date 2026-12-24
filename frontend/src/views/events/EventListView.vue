@@ -231,7 +231,8 @@ function selectScope(id) {
   scope.value = id
   // 입력을 새로 채우면 앞에서 막힌 동작은 비교 화면의 "다시 저장"에도 없다. 저장된 줄 알지 않게 먼저 알린다
   if (!splitSaved.value) splitNotice.value = conflict.value ? droppedText() : ''
-  if (conflict.value) retryAction = saveShown
+  // 앞의 회차 동작을 되풀이하면 없는 회차가 되살아난다. 이제부터는 지금 보이는 입력을 저장한다
+  retryAction = saveShown
   // 입력을 새로 채우므로 앞에서 실패한 저장의 "다시 시도"를 남기지 않는다. 하지 않은 일을 저장한 것처럼 창이 닫힌다
   settle(saving)
   resetDrafts()

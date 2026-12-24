@@ -1695,6 +1695,22 @@ test('할 일의 비교하기는 체크리스트만 달라졌어도 비교 화�
   }
 })
 
+test('알림에서 할 일을 열다 체크리스트를 읽지 못하면 알림이 남고, 같은 단추를 다시 누르면 열린다', async () => {
+  for (const way of ['다른 기록', '갔다 돌아옴']) {
+    const { app, vm, server, key, shown, answer, openFailedSave } = await leftSaving('할 일', way, { answer: () => 0, change: { title: '남의 제목' } })
+    await answer()
+    server.fail = (method, path) => (path.endsWith('/checklist-items') ? 500 : 0)
+    await openFailedSave(key)
+    await flush()
+    assert.deepEqual([shown(), vm.checklist.status, vm.conflict], [[[key, '회의', 'conflict']], 'error', null], way)
+    server.fail = () => 0
+    await openFailedSave(key)
+    await flush()
+    assert.deepEqual([shown(), vm.draft.title, vm.conflict?.latest.title], [[], '내 제목', '남의 제목'], way)
+    app.unmount()
+  }
+})
+
 /* 일정의 관문: 없는 회차, 건너뛰기, 남은 새 일정 */
 const onOccurrence = (then) => async (vm, { go }) => { vm.closeDetail(); await flush(); await go('/events?id=d1&occurrence=' + DAY); assert.equal(vm.scope, 'this'); await then(vm) }
 
@@ -1824,6 +1840,34 @@ test('"이 회차만"의 동작이 409로 막힌 뒤 범위를 바꾸면 그 동
     }
   }
   assert.doesNotMatch(translate(DROPPED, 'en'), /[가-힣]/)
+})
+
+test('실패한 건너뛰기 뒤나 건너뛰는 중에 범위를 바꾸면, 그 뒤의 삭제 409나 늦은 실패에서 다시 저장해도 건너뛰기를 되풀이하지 않는다', async (t) => {
+  const sentSkips = (server) => [...server.db.values()].some((item) => item.recurrence.exceptions?.length)
+  // 건너뛰기 500 → 범위 바꾸기 → 그 회차가 없어짐 → 삭제 409 → 내 내용으로 다시 저장
+  const deleted = await eventWindow(t)
+  deleted.server.fail = (method) => (method === 'PUT' ? 500 : 0)
+  await deleted.press('이 회차 건너뛰기')
+  deleted.server.fail = () => 0
+  await deleted.press('전체 반복')
+  deleted.server.change(deleted.id, { recurrence: daily({ frequency: 'weekly', weekdays: [1, 5] }) })
+  await deleted.remove()
+  assert.equal(Boolean(deleted.vm.conflict), true)
+  await deleted.press(KEEP)
+  assert.equal(sentSkips(deleted.server), false)
+  // 건너뛰는 중에 범위 바꾸기 → 늦은 500 → 다시 시도
+  const { vm, server } = await eventWindow(t)
+  let release
+  server.fail = (method) => (method === 'PUT' ? new Promise((resolve) => { release = () => resolve(500) }) : 0)
+  vm.skipOccurrence()
+  await flush()
+  vm.selectScope('all')
+  release()
+  await flush()
+  server.fail = () => 0
+  vm.retryAction()
+  await flush()
+  assert.equal(sentSkips(server), false)
 })
 
 /* ---------- 할 일·메모·D-Day의 저장·삭제 실패 문구가 보이는 곳에 있게 한다(IMP-072 (14)) ---------- */

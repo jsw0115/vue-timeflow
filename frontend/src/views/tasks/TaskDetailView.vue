@@ -74,7 +74,11 @@ async function begin(id) {
   const entry = taskMode.value === 'server' ? await taskStore.loadChecklist(task.value) : taskStore.checklist(task.value)
   if (task.value?.id !== id) return
   checklist.value = { status: entry.status, error: entry.error }
-  if (entry.status !== 'ready') return
+  if (entry.status !== 'ready') {
+    // 알림을 다시 누르면 다시 열리게 한다. 남겨 둔 입력은 알림에 그대로 있다
+    if (opening.value === 'task:' + id) opening.value = ''
+    return
+  }
   baseline.value = entry.items.map(item => ({ ...item }))
   draft.value.subtasks = entry.items.map(item => ({ ...item }))
   if (opening.value === 'task:' + id) resume(takeFailedSave(opening.value), entry.items)
