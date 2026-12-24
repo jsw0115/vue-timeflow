@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, createWebHashHistory, createMemoryHistory } from 'vue-router'
 import { plannerLanding } from '../store/plannerPreferences'
+import { scrollTopOnPathChange } from './scrollTop.mjs'
 
 // 메인
 import HomeView from '../views/home/HomeView.vue'
@@ -396,3 +397,4 @@ export const router = createRouter({
   history: typeof window === 'undefined' ? createMemoryHistory() : import.meta.env.VITE_ROUTER_MODE === 'hash' ? createWebHashHistory() : createWebHistory(),
   routes,
 })
+router.afterEach(scrollTopOnPathChange)
