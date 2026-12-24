@@ -24,6 +24,8 @@ export function scheduleBody(fields) {
   return body
 }
 const localAttendees = (event) => (event.attendeeIds ?? []).filter((id) => typeof id !== 'string').length
+/** 원래 반복이 분할에서 보낸 head대로 끝났는가. 필드 순서·빈 값과, 남은 앞부분의 예외가 그사이 바뀐 것은 따지지 않는다. */
+const endedAs = (rule, head) => rule?.endMode === head.endMode && rule.until === head.until && !(rule.exceptions ?? []).some((item) => item.date > head.until)
 
 export function createScheduleStore({ local, request = apiRequest, owner = () => session.userId }) {
   const synced = createSyncedCollection({ local, client: createRecordClient({ request, path: '/api/schedules', paged: true }), owner, toLocal: scheduleFromServer, toBody: scheduleBody })
@@ -31,6 +33,7 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
   /**
    * "이 회차부터" 분할. 새 일정을 먼저 만들고 원래 일정의 반복을 그 전날에서 끝낸다(IM-14 위험 표).
    * 원래 일정 수정이 실패하면 만든 일정을 지워 회차가 겹치지 않게 하고, 지우지도 못하면 error.orphan으로 알린다.
+   * 수정이 시간 초과면 서버에 반영됐을 수 있어 목록을 다시 읽는다. 반영됐으면 성공이고, 확인하지 못하면 만든 일정을 지우지 않고 error.orphan으로 알린다.
    */
   async function split(record, head, tailFields) {
     const { id, version, ...tail } = tailFields
@@ -43,6 +46,14 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
       await synced.update(record, { recurrence: head })
     } catch (error) {
       error.kind ??= errorKind(error)
+      if (error.timeout && !error.notApplied) {
+        // shortcut: 다시 읽은 직후에 늦은 수정이 반영되면 뒤 회차가 사라지는 짧은 틈이 남는다. 문제가 되면 서버가 나누기를 한 요청으로 처리한다
+        await synced.reload()
+        // reload는 던지지 않는다. 실패는 error에 남고, 다른 읽기나 계정 전환에 밀리면 loading·loaded로만 알 수 있다
+        const { state } = synced
+        if (state.error || state.loading || !state.loaded) { error.orphan = created; throw error }
+        if (endedAs(state.items.find((row) => row.id === record.id)?.recurrence, head)) return created
+      }
       try { await synced.remove(created) } catch { error.orphan = created }
       throw error
     }

@@ -108,6 +108,91 @@ test('분할에서 원래 일정 수정이 실패하면 만든 일정을 지워 
   store.stop(); other.stop()
 })
 
+/**
+ * 원래 일정 수정(PUT)이 시간 초과로 끝나는 분할. applied면 서버에는 반영한 뒤에 끝난다.
+ * after(rows)는 그때 서버에서 일어난 일이고, list(read, store)는 그 뒤의 목록 읽기를 대신한다.
+ */
+async function lateSplit({ applied = false, notApplied = false, after = () => {}, list } = {}) {
+  const server = fakeServer()
+  let late = false, store
+  const request = async (path, options) => {
+    if (options?.method === 'PUT') {
+      if (applied) await server.request(path, options)
+      else server.sent.push({ method: 'PUT', path })
+      late = true
+      after(server.rows)
+      throw Object.assign(failure(504, '시간 초과'), { timeout: true, notApplied })
+    }
+    if (late && list && !options?.method) return list(() => server.request(path, options), store)
+    return server.request(path, options)
+  }
+  store = createScheduleStore({ local: ref([]), request, owner: () => ME })
+  await settle()
+  const original = await store.create(schedule())
+  const split = splitRecurrence(original, '2026-11-23')
+  const result = await store.split(original, split.head, { ...original, ...split.tail, title: '바뀐 회의' }).catch((e) => e)
+  const afterPut = server.sent.slice(server.sent.findIndex((entry) => entry.method === 'PUT') + 1).map((entry) => entry.method)
+  store.stop()
+  return { server, store, original, split, result, afterPut }
+}
+
+test('분할의 원래 일정 수정이 시간 초과여도 서버에 반영됐으면 새 일정을 남기고 성공으로 돌려준다', async () => {
+  // 서버가 돌려주는 규칙은 필드 순서·빈 값이 다를 수 있고, 남은 앞부분에 다른 기기의 쉬는 날이 더해졌을 수 있다
+  const after = (rows) => {
+    const row = rows.get('s1')
+    row.recurrence = Object.fromEntries(Object.entries({ ...row.recurrence, exceptions: [{ date: '2026-11-21', action: 'skip' }] }).reverse().filter(([, value]) => value !== '' && value.length !== 0))
+  }
+  const { server, store, result, afterPut } = await lateSplit({ applied: true, after })
+  assert.equal(result instanceof Error, false)
+  assert.equal(result.id, 's2')
+  assert.equal(server.rows.size, 2, '새 일정을 남긴다')
+  assert.ok(!afterPut.includes('DELETE'))
+  assert.equal(store.list.value.find((row) => row.id === 's1').recurrence.until, '2026-11-22', '목록도 잘린 원래 일정을 보인다')
+})
+
+test('분할의 시간 초과 뒤 반영되지 않았으면(그대로·없음·다른 내용) 새 일정을 지우고 오류를 던진다', async () => {
+  const cases = {
+    '그대로': () => {},
+    '없음': (rows) => rows.delete('s1'),
+    '다른 날에 끝남': (rows) => Object.assign(rows.get('s1').recurrence, { endMode: 'until', until: '2026-11-25' }),
+    '자른 날 뒤의 예외가 남음': (rows) => Object.assign(rows.get('s1').recurrence, { endMode: 'until', until: '2026-11-22', exceptions: [{ date: '2026-11-25', action: 'skip' }] }),
+  }
+  for (const [name, after] of Object.entries(cases)) {
+    const { server, result, afterPut } = await lateSplit({ after })
+    assert.equal(result.timeout, true, name)
+    assert.equal(result.orphan, undefined, name)
+    assert.ok(!server.rows.has('s2'), name)
+    assert.ok(afterPut.includes('GET') && afterPut.includes('DELETE'), name)
+  }
+})
+
+test('분할의 시간 초과 뒤 원래 일정을 다시 읽어 확인하지 못하면 새 일정을 지우지 않고 알린다', async () => {
+  let reads = 0
+  const cases = {
+    '읽기 실패': () => { throw new TypeError('Failed to fetch') },
+    // 확인하는 읽기가 나중에 시작한 읽기에 밀려 목록이 옛 값으로 남는다
+    '다른 읽기에 밀림': (read, store) => {
+      if (++reads > 1) return new Promise(() => {})
+      void store.reload()
+      return read()
+    },
+  }
+  for (const [name, list] of Object.entries(cases)) {
+    const { server, result, afterPut } = await lateSplit({ applied: true, list })
+    assert.equal(result.timeout, true, name)
+    assert.equal(result.orphan?.id, 's2', name)
+    assert.equal(server.rows.size, 2, name)
+    assert.ok(!afterPut.includes('DELETE'), name)
+  }
+})
+
+test('분할의 시간 초과가 반영 안 됨(notApplied)으로 확실하면 다시 읽지 않고 새 일정을 지운다', async () => {
+  const { server, result, afterPut } = await lateSplit({ notApplied: true })
+  assert.equal(result.notApplied, true)
+  assert.deepEqual([...server.rows.keys()], ['s1'])
+  assert.deepEqual(afterPut, ['DELETE'])
+})
+
 test('로그아웃 상태 분할은 지금처럼 이 브라우저 목록에서 한 번에 바꾼다', async () => {
   const local = ref([{ id: 1, ...schedule(), time: '10:00', date: '2026-11-20 10:00', tag: '업무', state: '예정' }])
   const store = createScheduleStore({ local, request: async () => assert.fail('서버를 부르지 않는다'), owner: () => '' })

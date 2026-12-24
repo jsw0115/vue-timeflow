@@ -214,7 +214,7 @@ async function run(task, retry, key) {
     return
   }
   const error = result.error
-  if (error.orphan) splitNotice.value = tr('이 회차부터 나눈 새 일정을 지우지 못해 회차가 겹칠 수 있어요. 목록에서 확인해 주세요.')
+  if (error.orphan) splitNotice.value = tr('이 회차부터 나눈 새 일정이 남아 있어 회차가 겹칠 수 있어요. 목록에서 확인해 주세요.')
   if (error.kind === 'conflict') conflict.value = { latest: { ...error.latest } }
 }
 function saveDetail() {

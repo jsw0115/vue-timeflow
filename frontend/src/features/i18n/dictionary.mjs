@@ -834,7 +834,7 @@ export const EN = {
   "제목 \"{title}\"": "Title \"{title}\"",
   "시간 {from}~{to}": "Time {from}–{to}",
   "이 회차만 변경 · {parts}": "This occurrence only · {parts}",
-  "이 회차부터 나눈 새 일정을 지우지 못해 회차가 겹칠 수 있어요. 목록에서 확인해 주세요.": "Couldn't delete the new event split from this occurrence, so occurrences may overlap. Check the list.",
+  "이 회차부터 나눈 새 일정이 남아 있어 회차가 겹칠 수 있어요. 목록에서 확인해 주세요.": "The new event split from this occurrence is still there, so occurrences may overlap. Check the list.",
   "+ 새 일정": "+ New event",
   "일정 제목·날짜·분류 검색": "Search event titles, dates and categories",
   "일정을 불러오는 중이에요.": "Loading events.",
