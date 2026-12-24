@@ -85,7 +85,7 @@ export function toUserRow(row) {
 export async function afterBlockedDelete(error, readAll, id) {
   if (error?.status !== 409 && error?.status !== 404) return null
   let rows
-  try { rows = await readAll() } catch { return { message: '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.' } }
+  try { rows = await readAll() } catch { return { message: '삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.' } }
   const latest = rows.find((row) => row.id === id)
   return { rows, latest, message: latest ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : '다른 곳에서 이미 지웠어요.' }
 }

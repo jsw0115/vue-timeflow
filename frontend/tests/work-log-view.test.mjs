@@ -556,12 +556,13 @@ test('업무일지 삭제 때 이미 지워졌으면 알리고, 적던 글은 �
   }
 })
 
-test('업무일지 삭제 409 뒤 최신 내용을 못 읽으면 못 읽었다고만 알리고, 화면과 기준을 그대로 둔다', async () => {
-  const t = await opened({ logs: [record()] })
-  t.editor.draft.items[0].title = '내 제목'
-  t.db.set(TODAY, record({ version: 2 }))
-  t.fails.days = fail(500)
-  assert.equal(await t.editor.remove(), false)
-  assert.match(t.editor.removeError, /최신 내용을 불러오지 못했으니/)
-  assert.deepEqual([t.editor.draft.items[0].title, t.editor.base.version, t.editor.conflict], ['내 제목', 1, null])
+test('업무일지 삭제가 409·404로 막힌 뒤 최신 내용을 못 읽으면 못 읽었다고만 알리고, 화면과 기준을 그대로 둔다', async () => {
+  for (const status of [409, 404]) {
+    const t = await opened({ logs: [record()] })
+    t.editor.draft.items[0].title = '내 제목'
+    Object.assign(t.fails, { removeLog: fail(status), days: fail(status) })
+    assert.equal(await t.editor.remove(), false)
+    assert.equal(t.editor.removeError, '삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.', String(status))
+    assert.deepEqual([t.editor.draft.items[0].title, t.editor.base.version, t.editor.conflict], ['내 제목', 1, null])
+  }
 })

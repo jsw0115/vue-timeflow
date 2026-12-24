@@ -46,6 +46,7 @@ export const EN = {
   "입력한 내용을 확인해 주세요.": "Check what you entered.",
   "다른 곳에서 먼저 고쳐서 저장하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.": "It was changed somewhere else first, so it wasn't saved. The latest version couldn't be loaded, so try again.",
   "다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.": "It was changed somewhere else first, so it wasn't deleted. The latest version couldn't be loaded, so try again.",
+  "삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.": "It wasn't deleted. The latest version couldn't be loaded, so try again.",
   "다른 곳에서 먼저 바뀌어 완료 표시를 저장하지 않았어요. 최신 내용을 불러오지 못했으니 다시 눌러 주세요.": "It was changed somewhere else first, so the completion wasn't saved. The latest version couldn't be loaded, so press it again.",
   "최신 내용을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Couldn't load the latest version. Check your connection and try again.",
   "다른 곳에서 삭제되어 저장하지 못했어요.": "It was deleted somewhere else, so it wasn't saved.",

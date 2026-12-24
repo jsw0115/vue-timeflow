@@ -2142,7 +2142,7 @@ test('할 일·메모·D-Day도 저장·삭제가 실패하면 그 문구가 보
 /* ---------- 관리자 공지·콘텐츠의 409 뒤 삭제 ---------- */
 const AGAIN = '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.'
 const ALREADY = '다른 곳에서 이미 지웠어요.'
-const UNREAD_DELETE = '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
+const UNREAD_DELETE = '삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
 const ADMIN = {
   // narrow는 지금 거르기·탭을 그 행이 보이게 두고, moved는 다른 관리자가 그 행을 거르기 밖으로 옮기는 변경이다
   공지: { base: '/api/admin/notices', file: 'views/admin/AdminNoticesView.vue', row: { title: '점검', body: '내용', published: true, popup: false }, list: 'notices', narrow: (vm) => { vm.filter = 'live' }, moved: { published: false } },
@@ -2203,6 +2203,10 @@ test('관리자 삭제 409 뒤 목록을 못 읽으면 못 읽었다고만 알�
   server.fail = (method) => (method === 'GET' ? 500 : 0)
   assert.deepEqual(await remove(), ['DELETE d1 1'], name)
   assert.deepEqual([rows(), vm.listMessage, vm.status], [[['점검', 1]], UNREAD_DELETE, 'ready'], name)
+  // 내부 경로를 잃으면 운영 프록시가 삭제와 목록 모두 404를 준다. 다른 사람이 고쳤다고 하지 않는다
+  server.fail = () => 404
+  await remove()
+  assert.deepEqual([rows(), vm.listMessage], [[['점검', 1]], UNREAD_DELETE], name)
   server.fail = (method) => (method === 'DELETE' ? 500 : 0)
   await remove()
   assert.deepEqual([rows(), vm.listMessage], [[['점검', 1]], '안내'], name)

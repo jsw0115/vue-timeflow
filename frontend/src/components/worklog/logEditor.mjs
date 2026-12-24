@@ -281,7 +281,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     try {
       latest = (await client.days(day, day)).logs.find((row) => row.date === day) ?? null
     } catch {
-      if (at === view) removeError.value = '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
+      if (at === view) removeError.value = '삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
       return false
     }
     if (at !== view) return false
