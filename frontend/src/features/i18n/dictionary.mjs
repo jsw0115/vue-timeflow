@@ -907,6 +907,7 @@ export const EN = {
   "반복": "Repeat",
   "이 회차 제목": "This occurrence's title",
   "건너뛴 날짜": "Skipped dates",
+  "바꾼 회차": "Changed occurrences",
   "KPT 회고": "KPT review",
   "4Ls 회고": "4Ls review",
   "감사 일기": "Gratitude journal",

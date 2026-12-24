@@ -1260,19 +1260,22 @@ test('회차의 시각만 바뀌었거나 자정을 넘기는 일정이면 그 �
   }
 })
 
+/** scope로 연 창에서 제목과 edit를 고치는 사이 다른 기기가 change를 저장해, 저장이 409로 막힌 창. */
+async function conflicted(t, scope, change, edit, series) {
+  const view = await eventWindow(t, { date: scope === '전체' ? '' : DAY, series })
+  if (scope !== '전체') await view.press(scope)
+  await view.type('내 제목')
+  if (edit) { edit(view.vm.detailDraft); await flush() }
+  view.server.change(view.id, change)
+  await view.press('저장하기')
+  return view
+}
+
 test('비교 표에 반복과 건너뛴 날짜가 사람이 읽는 말로 나오고, 내가 반복을 고치지 않았으면 최신 것이 남는다고 알린다. 같으면 나오지 않는다', async (t) => {
   const mondays = daily({ frequency: 'weekly', weekdays: [5, 1], interval: 2, endMode: 'until', until: '2027-01-29', exceptions: [skipOf('2027-01-15'), skipOf('2026-12-25')] })
   const theirs = { recurrence: daily({ count: 8, exceptions: [skipOf('2026-12-26'), skipOf('2026-12-22')] }) }
   const texts = ({ 반복: rule, '건너뛴 날짜': skips }) => [rule, skips]
-  const compare = async (scope, change, edit) => {
-    const view = await eventWindow(t, { date: scope === '전체' ? '' : DAY })
-    if (scope !== '전체') await view.press(scope)
-    await view.type('내 제목')
-    if (edit) { edit(view.vm.detailDraft); await flush() }
-    view.server.change(view.id, change)
-    await view.press('저장하기')
-    return view
-  }
+  const compare = (...args) => conflicted(t, ...args)
   // 고치지 않은 반복: 최신 것이 남는다. "이 회차부터"는 나눈 뒷부분끼리 비교한다(횟수 7·5, 22일은 앞부분)
   const expected = {
     전체: [[`매일 · 10회\n${KEPT}`, '매일 · 8회'], [`비어 있음\n${KEPT}`, '2026-12-22, 2026-12-26']],
@@ -1306,17 +1309,60 @@ test('비교 표에 반복과 건너뛴 날짜가 사람이 읽는 말로 나오
   }
 })
 
+test('비교 표의 "바꾼 회차"에 양쪽이 다르게 바꾼 회차만 날짜와 함께 나오고, 표에 알린 쪽이 저장된다. 같으면 나오지 않는다', async (t) => {
+  const changed = (date, patch) => ({ date, action: 'override', ...patch })
+  const same = changed('2026-12-22', { title: '같은 22일' }), on26 = changed('2026-12-26', { title: '남의 26일' })
+  const theirs = (...more) => ({ recurrence: daily({ exceptions: [same, ...more] }) })
+  const open = (scope, change, edit, exceptions = [same]) => conflicted(t, scope, change, edit, { recurrence: daily({ exceptions }) })
+  const shorter = (draft) => { draft.recurrence = { ...draft.recurrence, count: 6 } }
+  const row = (view) => view.table()['바꾼 회차']
+  const saved = (item) => [...(item.recurrence.exceptions ?? [])].sort((a, b) => a.date.localeCompare(b.date))
+
+  // 내가 반복을 고쳤으면 남이 바꾼 회차를 덮는다
+  const edited = await open('전체', theirs(on26, changed('2026-12-25', { startTime: '09:30' })), shorter)
+  assert.deepEqual(row(edited), ['비어 있음', '2026-12-25 시간 09:30~10:00\n2026-12-26 제목 "남의 26일"'])
+  await edited.press(KEEP)
+  assert.deepEqual(saved(edited.row()), [same])
+  // 남이 시작일을 옮겼으면 반복을 고치지 않았어도 덮는다
+  const moved = await open('전체', { ...theirs(on26), startDate: '2026-12-20', endDate: '2026-12-20' })
+  assert.deepEqual(row(moved), ['비어 있음', '2026-12-26 제목 "남의 26일"'])
+  await moved.press(KEEP)
+  assert.deepEqual(saved(moved.row()), [same])
+  // 고치지 않았으면 최신 것이 남는다. 같은 날짜를 다르게 바꿨으면 양쪽에 나온다
+  const both = await open('전체', theirs(on26), undefined, [same, changed('2026-12-26', { title: '전의 26일', endTime: '11:00' })])
+  assert.deepEqual(row(both), [`2026-12-26 제목 "전의 26일", 시간 09:00~11:00\n${KEPT}`, '2026-12-26 제목 "남의 26일"'])
+  await both.press(KEEP)
+  assert.deepEqual(saved(both.row()), [same, on26])
+  // "이 회차만"이 고치는 회차는 그 회차의 줄에 이미 있고, 내 것이 저장된다
+  const single = await open('이 회차만', theirs(changed(DAY, { title: '남의 24일' }), on26))
+  assert.deepEqual([row(single), single.table()['이 회차 제목']], [[`비어 있음\n${KEPT}`, '2026-12-26 제목 "남의 26일"'], ['내 제목', '남의 24일']])
+  await single.press(KEEP)
+  assert.deepEqual(saved(single.row()), [same, changed(DAY, { title: '내 제목' }), on26])
+  // "이 회차부터"는 뒷부분만 덮는다. 앞 회차의 변경은 원래 일정에 남아 나오지 않는다
+  const tail = await open('이 회차부터', theirs(changed('2026-12-23', { title: '남의 23일' }), on26), shorter)
+  assert.deepEqual(row(tail), ['비어 있음', '2026-12-26 제목 "남의 26일"'])
+  await tail.press(KEEP)
+  const made = [...tail.server.db.values()].find((item) => item.id !== tail.id)
+  assert.deepEqual([saved(tail.row()).map((x) => x.date), saved(made)], [['2026-12-22', '2026-12-23'], []])
+  // 바꾼 회차가 같으면 내가 일정의 시각을 고쳤어도 줄이 없다
+  const partial = changed('2026-12-26', { startTime: '09:30' })
+  for (const scope of ['전체', '이 회차부터', '이 회차만']) {
+    const equal = await open(scope, { ...theirs(partial), body: '남의 내용' }, (draft) => { draft.endTime = '11:00' }, [partial, same])
+    assert.equal(row(equal), undefined, scope)
+  }
+})
+
 test('비교 표의 반복은 영어 화면에서 영어로 나온다', async (t) => {
   const { setBodyLocale } = await load('store/locale.js')
   const view = await eventWindow(t, { date: '' })
   view.vm.detailDraft.recurrence = daily({ frequency: 'weekly', weekdays: [1, 5], endMode: 'until', until: '2027-01-29' })
-  view.server.change(view.id, { recurrence: daily({ interval: 3, exceptions: [skipOf('2026-12-26')] }) })
+  view.server.change(view.id, { recurrence: daily({ interval: 3, exceptions: [skipOf('2026-12-26'), { date: '2026-12-27', action: 'override', title: 'Standup' }] }) })
   await view.press('저장하기')
   try {
     setBodyLocale('en')
     await flush()
     const table = view.table()
-    assert.deepEqual([table.Repeat, table['Skipped dates']], [['Weekly Mon·Fri · Until 2027-01-29', 'Every 3 days · 10×'], ['(empty)', '2026-12-26']])
+    assert.deepEqual([table.Repeat, table['Skipped dates'], table['Changed occurrences']], [['Weekly Mon·Fri · Until 2027-01-29', 'Every 3 days · 10×'], ['(empty)', '2026-12-26'], ['(empty)', '2026-12-27 Title "Standup"']])
   } finally { setBodyLocale('ko') }
   assert.doesNotMatch(translate(KEPT, 'en'), /[가-힣]/)
 })

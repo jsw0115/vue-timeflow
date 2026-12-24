@@ -12,7 +12,7 @@ import { localDate, rangeError } from '../../utils/postValidation.mjs'
 import EventDateFields from '../../components/EventDateFields.vue'
 import RepeatSettings from '../../components/RepeatSettings.vue'
 import {
-  makeRecurrence, recurrenceError, overridesError, overrideFor, setOverride, changedFields, addSkipDates, skipDates, removeException, splitRecurrence, eventOccurrences,
+  OVERRIDE_FIELDS, makeRecurrence, recurrenceError, overridesError, overrideFor, setOverride, changedFields, addSkipDates, skipDates, removeException, splitRecurrence, eventOccurrences,
 } from '../../utils/recurrence.mjs'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import RichText from '../../components/RichText.vue'
@@ -199,13 +199,13 @@ const scopeNote = computed(() => {
   return tr('모든 회차에 적용돼요. 따로 바꾼 회차는 바꾼 항목만 그대로 유지돼요.')
 })
 const draftExceptions = computed(() => [...(detailDraft.value.recurrence?.exceptions ?? [])].sort((a, b) => a.date.localeCompare(b.date)))
-function describeException(x) {
-  if (x.action === 'skip') return tr('건너뜀')
+function describeChange(x, event) {
   const parts = []
   if (x.title) parts.push(tr('제목 "{title}"', { title: x.title }))
-  if (x.startTime || x.endTime) parts.push(tr('시간 {from}~{to}', { from: x.startTime ?? detailDraft.value.startTime, to: x.endTime ?? detailDraft.value.endTime }))
-  return tr('이 회차만 변경 · {parts}', { parts: parts.join(', ') })
+  if (x.startTime || x.endTime) parts.push(tr('시간 {from}~{to}', { from: x.startTime ?? event.startTime, to: x.endTime ?? event.endTime }))
+  return parts.join(', ')
 }
+const describeException = (x) => (x.action === 'skip' ? tr('건너뜀') : tr('이 회차만 변경 · {parts}', { parts: describeChange(x, detailDraft.value) }))
 // 회차 예외 되돌리기는 다른 입력처럼 저장할 때 반영한다
 function restoreException(date) { detailDraft.value.recurrence = removeException(detailDraft.value.recurrence, date) }
 
@@ -352,13 +352,22 @@ const skipText = (rule) => [...skipDates(rule)].sort().join(', ')
 // "내 내용으로 다시 저장"이 최신 반복을 쓰는가. 내가 반복을 바꾸지 않았으면 비교 화면의 남의 변경(건너뛴 회차 등)을 되돌리지 않는다
 // 나나 남이 시작일을 옮겼으면 내 시작일과 남의 반복을 섞지 않는다(회차가 사라질 수 있다). 나누기는 최신 반복을 회차 날짜로 잇는다
 const keepsTheirRule = (latest) => scope.value === 'this' || ((!!splitOf(latest) || (latest.startDate === filledStart && detailDraft.value.startDate === filledStart)) && JSON.stringify(detailDraft.value.recurrence) === filledRule)
-/** 반복·건너뛴 날짜의 비교 줄. 읽는 말이 같으면 내지 않는다. 다시 저장해도 최신 것이 남으면 내 것이 저장된다고 읽히지 않게 적는다. */
+/** other와 다르게 바꾼 회차만 날짜순으로 적는다. "이 회차만"이 고치는 회차는 제 줄이 따로 있어 뺀다. */
+function changeText(event, other) {
+  const differs = (x) => { const theirs = overrideFor(other.recurrence, x.date); return OVERRIDE_FIELDS.some((key) => (x[key] ?? '') !== (theirs?.[key] ?? '')) }
+  return (event.recurrence?.exceptions ?? [])
+    .filter((x) => x.action === 'override' && !(scope.value === 'this' && x.date === occurrenceDate.value) && differs(x))
+    .sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.date + ' ' + describeChange(x, event)).join('\n')
+}
+/** 반복·건너뛴 날짜·바꾼 회차의 비교 줄. 읽는 말이 같으면 내지 않는다. 다시 저장해도 최신 것이 남으면 내 것이 저장된다고 읽히지 않게 적는다. */
 function ruleRows(latest) {
-  const mine = (scope.value === 'this' ? base.value : detailDraft.value).recurrence, theirs = (splitOf(latest)?.tail ?? latest).recurrence
+  const mine = scope.value === 'this' ? base.value : detailDraft.value, theirs = { ...latest, ...splitOf(latest)?.tail }
   const kept = keepsTheirRule(latest) ? '\n' + tr('다시 저장해도 최신 내용은 그대로 남아요.') : ''
-  return [{ label: '반복', text: ruleText }, { label: '건너뛴 날짜', text: skipText }]
-    .filter(({ text }) => text(mine) !== text(theirs))
-    .map(({ label, text }) => ({ label, mine: (text(mine) || tr('비어 있음')) + kept, latest: text(theirs) }))
+  return [
+    { label: '반복', mine: ruleText(mine.recurrence), latest: ruleText(theirs.recurrence) },
+    { label: '건너뛴 날짜', mine: skipText(mine.recurrence), latest: skipText(theirs.recurrence) },
+    { label: '바꾼 회차', mine: changeText(mine, theirs), latest: changeText(theirs, mine) },
+  ].filter((row) => row.mine !== row.latest).map((row) => ({ ...row, mine: (row.mine || tr('비어 있음')) + kept }))
 }
 const shownOccurrence = (event) => ({ ...event, ...(overrideFor(event.recurrence, occurrenceDate.value) ?? {}) })
 const compareRows = computed(() => {
