@@ -1,6 +1,6 @@
 require_relative '../../node_modules/@capacitor/ios/scripts/pods_helpers'
 
-platform :ios, '14.0'
+platform :ios, '15.0'
 use_frameworks!
 
 # workaround to avoid Xcode caching of Pods that requires
@@ -11,7 +11,7 @@ install! 'cocoapods', :disable_input_output_paths => true
 def capacitor_pods
   pod 'Capacitor', :path => '../../node_modules/@capacitor/ios'
   pod 'CapacitorCordova', :path => '../../node_modules/@capacitor/ios'
-
+  pod 'AparajitaCapacitorSecureStorage', :path => '../../node_modules/@aparajita/capacitor-secure-storage'
 end
 
 target 'App' do
@@ -21,4 +21,8 @@ end
 
 post_install do |installer|
   assertDeploymentTarget(installer)
+  # Capacitor pod의 podspec은 14.0이라 Xcode 27이 빌드를 거절한다. pod 대상의 값을 지워 위 platform 값을 물려받게 한다
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each { |config| config.build_settings.delete('IPHONEOS_DEPLOYMENT_TARGET') }
+  end
 end

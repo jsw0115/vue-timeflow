@@ -12,9 +12,10 @@ import './design-system/components.css'
 import { applyAppearance } from './store/appearance'
 import { applyTheme, watchSystemTheme } from './store/theme'
 import { installViewportHeight } from './shell/viewport.js'
+import { drawSignedIn } from './features/auth/session.js'
 applyAppearance()
 applyTheme()
 installViewportHeight()
 watchSystemTheme()
-createApp(RootApp).use(router).mount('#app')
+drawSignedIn(() => createApp(RootApp).use(router).mount('#app'))
 

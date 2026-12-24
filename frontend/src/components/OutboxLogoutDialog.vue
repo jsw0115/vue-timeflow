@@ -6,6 +6,8 @@ import TbModal from '../design-system/components/TbModal.vue'
 import TbButton from '../design-system/components/TbButton.vue'
 import { outbox, sendPending } from '../features/offline/offlineQueue.js'
 
+// 실패할 수 있는 로그아웃(모든 기기)은 clearLater로 연다. 여기서 지우지 않고 지우는 함수를 logout에 실어, 끝난 뒤에 지우게 한다
+const props = defineProps({ clearLater: Boolean })
 const emit = defineEmits(['logout', 'close'])
 const busy = ref('')
 const notice = ref('')
@@ -26,6 +28,7 @@ async function sendThenLogout() {
 }
 async function clearThenLogout() {
   if (busy.value) return
+  if (props.clearLater) { emit('logout', outbox.clear); return }
   busy.value = 'clear'
   try { await outbox.clear(); emit('logout') } finally { busy.value = '' }
 }

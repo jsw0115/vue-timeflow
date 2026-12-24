@@ -7,8 +7,8 @@ import { session } from '../../features/auth/session.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 
 /**
- * 보안/계정 — "이 기기에서 로그아웃"(SignOutSection)과 "회원 탈퇴"(WithdrawalSection)만 서버와 동작한다. 소셜 연동·기기 목록·보안 옵션은 서버 경로가 없는 시연이라
- * 화면 안에서만 바뀐다. 예전 문구("다른 기기를 모두 로그아웃했어요" 등)는 실제처럼 보여 사실대로 고쳤다(PR-32 12단계).
+ * 보안/계정 — "이 기기에서 로그아웃"·"모든 기기에서 로그아웃"(SignOutSection)과 "회원 탈퇴"(WithdrawalSection)만 서버와 동작한다. 소셜 연동·기기 목록·보안 옵션은
+ * 화면 안에서만 바뀌는 시연이다. 예전 문구("다른 기기를 모두 로그아웃했어요" 등)는 실제처럼 보여 사실대로 고쳤다(PR-32 12단계).
  */
 const socials = ref([
   { id: 'google', label: 'Google', account: 'jisu@gmail.com', linked: true },
@@ -44,11 +44,6 @@ async function logout(d) {
   if (d.current) return
   if (!(await tbConfirm({ tone: 'destructive', title: tr('‘{name}’ 기기를 로그아웃할까요?', { name: d.label }), confirmLabel: tr('로그아웃') }))) return
   devices.value = devices.value.filter((x) => x.id !== d.id)
-  flash(tr('시연 목록에서만 뺐어요. 실제 기기는 로그아웃되지 않았어요.'))
-}
-async function logoutAll() {
-  if (!(await tbConfirm({ tone: 'destructive', title: tr('이 기기를 제외한 모든 기기를 로그아웃할까요?'), confirmLabel: tr('로그아웃') }))) return
-  devices.value = devices.value.filter((d) => d.current)
   flash(tr('시연 목록에서만 뺐어요. 실제 기기는 로그아웃되지 않았어요.'))
 }
 function save() {
@@ -88,7 +83,6 @@ function save() {
       <span v-if="d.current" class="badge ok">{{ tr('현재 기기') }}</span>
       <button v-else class="review" style="margin: 0" @click="logout(d)">{{ tr('로그아웃') }}</button>
     </div>
-    <button class="review" style="margin-top: 10px" :disabled="devices.length <= 1" @click="logoutAll">{{ tr('다른 기기 모두 로그아웃') }}</button>
 
     <div class="section-label" style="margin-top: 22px">{{ tr('보안 옵션') }}</div>
     <label class="task" style="border: 0; display: inline-flex;">

@@ -9,6 +9,7 @@ Vue 3 + Vite 6 SPA를 Capacitor 7로 감쌌습니다. 프런트엔드는 `fronte
 - Node.js 22.12 이상, npm 10 이상 (`frontend/package.json`)
 - Java 21: Android 빌드용입니다. Capacitor 7이 Java 21로 컴파일하므로 17에서는 `invalid source release: 21`로 실패합니다. 백엔드는 Java 17을 쓰므로 Android 명령에만 `JAVA_HOME`을 지정합니다.
 - Xcode 및 iOS Simulator: 저장소에 고정한 버전 없음. 설치된 Xcode와 선택된 Simulator 런타임에서 검증해야 합니다.
+- Java 17 (Android Gradle 구성 기준)
 - Android Studio 및 Android SDK: 저장소에 고정한 버전 없음. `ANDROID_HOME` 또는 `ANDROID_SDK_ROOT`, `adb`, `emulator`가 필요합니다.
 - Maestro: 선택적 UI 자동화 도구. 아직 프로젝트 의존성이나 검증된 설치 버전은 없습니다.
 
@@ -68,6 +69,16 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 
 `frontend/index.html`에는 `viewport-fit=cover`와 `interactive-widget=resizes-content`가 이미 있습니다. `frontend/src/shell/viewport.js`가 뷰포트 높이를 관리합니다. 레이아웃, 키보드, safe area, 회전, 시스템 뒤로 가기는 실제 기기 크기에서 확인해야 합니다. 네이티브 플러그인과 Maestro 흐름은 아직 추가하지 않았습니다. 앱의 실제 주요 사용자 흐름을 확인한 뒤 `.maestro/flows`에 시나리오를 작성하고, 인증 비밀정보는 저장하지 마세요.
 
+## 앱의 로그인 유지
+
+앱에서만 로그인 토큰을 `@aparajita/capacitor-secure-storage`로 iOS 키체인·Android 키스토어에 둡니다(`frontend/src/features/auth/appSession.js`). 웹은 전처럼 `sessionStorage`를 씁니다.
+
+- 로그아웃하거나 서버가 갱신을 거절하면(비밀번호 변경, 모든 기기에서 로그아웃, 14일 만료) 지웁니다. 연결이 끊긴 것만으로는 지우지 않습니다.
+- iOS 키체인은 앱을 지워도 남으므로, 다시 깐 뒤 첫 실행에서 지웁니다. 표시는 `localStorage`의 `timeflow.app.installed.v1`입니다.
+- Android는 백업과 기기 사이 옮기기를 껐습니다(`allowBackup="false"`, `data_extraction_rules.xml`).
+- 토큰이 네이티브 로그에 남지 않게 `capacitor.config.ts`의 `loggingBehavior`를 `none`으로 두었습니다. 그래서 Xcode와 logcat에는 `console.log`가 나오지 않습니다. 웹 로그는 Safari 웹 검사기나 `chrome://inspect`로 봅니다.
+- `ios/App/Podfile`의 `post_install`은 플러그인 pod의 최소 버전을 맞추는 데 필요하므로 지우지 않습니다.
+
 ## 테스트 및 문제 확인
 
 - 웹 빌드: `cd frontend && npm run build:web`
@@ -101,6 +112,23 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 | Android 에뮬레이터 | 뒤로 가기, 키보드, 상태 표시줄, 가로 넘침, 회전, PDF(8개) | FAIL 6, REVIEW 1(회전), PASS 1(첫 화면의 뒤로 가기). 결함은 IMP-074 |
 | Android release | 병합 매니페스트의 평문 허용 | PASS. 없음. 서명하지 않은 빌드만 만들었고 설치·실행은 NOT_RUN |
 | 실제 iPhone·Android 기기 | 전체 | NOT_RUN |
+- Android SDK/Emulator 설치가 확인되지 않았습니다. Maestro는 저장소 의존성이 아닙니다.
+- `SceneDelegate`는 URL·Universal Link를 Capacitor로 넘기지 않습니다. 딥링크를 쓰기 전에 연결해야 합니다.
+- Emulator별 API 주소 및 CORS는 구성·검증이 필요합니다.
+- safe area, 회전, 시스템 뒤로 가기는 전체 화면에서 확인하지 않았습니다.
+- 앱 서명, 배포 인증서, 스토어 등록/심사, 운영 API 주소는 별도 결정이 필요합니다.
+
+## 앱 로그인 유지 검증 기록 (2026-12-25)
+
+| 확인 | 결과 | 근거 |
+| --- | --- | --- |
+| 웹: 새로 고침, 새 탭, 로그아웃 | PASS | 고치기 전과 같음. Chromium 1280·390 |
+| 웹: 모든 기기에서 로그아웃(새 단추) | PASS | 두 브라우저로 로그인해 확인. Chromium 1280·390 |
+| iOS 시뮬레이터: 껐다 켜기, 로그아웃, 모든 기기에서 로그아웃 | PASS | iPhone 17(iOS 27.3), debug 앱, `71d52d94` |
+| iOS 시뮬레이터: 로그아웃 직후 강제 종료, 계정 바꾸기, 재설치, 서버 끊김 | PASS | 같은 시뮬레이터, `076cbde6`. 최종 코드로 다시 하지 않음 |
+| Android 에뮬레이터: 껐다 켜기, 로그아웃, 모든 기기에서 로그아웃, 계정 바꾸기, 재설치 | PASS | Android 15, `fix/android-app-run`과 합친 debug 앱, `71d52d94` |
+| 출시용 빌드 | REVIEW | 서명 없이 빌드만 확인(iOS·Android 종료 0). 설치·실행하지 않음 |
+| 실제 iPhone·Android 기기 | NOT_RUN | 기기 없음 |
 
 ## 이번 작업의 검증 기록 (2026-12-20)
 
