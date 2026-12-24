@@ -81,14 +81,13 @@ async function remove(row) {
   listMessage.value = ''
   try { await client.remove(row); rows.value = rows.value.filter((r) => r.id !== row.id) } catch (e) {
     // load()는 읽는 동안 목록과 안내를 접고, 실패하면 화면 전체가 오류가 돼 쓰지 않는다
-    const blocked = await afterBlockedDelete(e, client.all, row.id)
-    if (!blocked) { listMessage.value = failText(e); return }
-    listMessage.value = blocked.message
-    if (!blocked.rows) return
-    // 다시 읽은 행이 자리를 옮기거나 없어지면 포커스가 풀려, 같은 행(없으면 다음 행)의 삭제 단추로 되돌린다
+    const { latest, message } = await afterBlockedDelete(e, client.all, row.id)
+    listMessage.value = message ?? failText(e)
+    if (latest === undefined) return
+    // 최신 행이 자리를 옮기거나 없어지면 포커스가 풀려, 같은 행(없으면 다음 행)의 삭제 단추로 되돌린다
     const refocus = listFocus('.content-delete', '.content-add')
-    rows.value = blocked.rows
-    if (blocked.latest && !visible.value.some((r) => r.id === row.id)) { tab.value = blocked.latest.kind; query.value = '' }
+    rows.value = rows.value.flatMap((r) => (r.id === row.id ? latest ?? [] : r))
+    if (latest && !visible.value.some((r) => r.id === row.id)) { tab.value = latest.kind; query.value = '' }
     await refocus(`.content-delete[data-id="${row.id}"]`)
   }
 }

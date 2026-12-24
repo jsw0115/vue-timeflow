@@ -84,14 +84,13 @@ async function remove(notice) {
   listMessage.value = ''
   try { await client.remove(notice); notices.value = notices.value.filter((n) => n.id !== notice.id) } catch (e) {
     // load()는 읽는 동안 목록과 안내를 접고, 실패하면 화면 전체가 오류가 돼 쓰지 않는다
-    const blocked = await afterBlockedDelete(e, client.all, notice.id)
-    if (!blocked) { listMessage.value = failText(e); return }
-    listMessage.value = blocked.message
-    if (!blocked.rows) return
-    // 다시 읽은 행이 자리를 옮기거나 없어지면 포커스가 풀려, 같은 행(없으면 다음 행)의 삭제 단추로 되돌린다
+    const { latest, message } = await afterBlockedDelete(e, client.all, notice.id)
+    listMessage.value = message ?? failText(e)
+    if (latest === undefined) return
+    // 최신 행이 자리를 옮기거나 없어지면 포커스가 풀려, 같은 행(없으면 다음 행)의 삭제 단추로 되돌린다
     const refocus = listFocus('.notice-delete', '.notice-add')
-    notices.value = blocked.rows
-    if (blocked.latest && !visible.value.some((n) => n.id === notice.id)) filter.value = 'all'
+    notices.value = notices.value.flatMap((n) => (n.id === notice.id ? latest ?? [] : n))
+    if (latest && !visible.value.some((n) => n.id === notice.id)) filter.value = 'all'
     await refocus(`.notice-delete[data-id="${notice.id}"]`)
   }
 }

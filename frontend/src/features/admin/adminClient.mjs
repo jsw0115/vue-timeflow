@@ -81,13 +81,12 @@ export function toUserRow(row) {
   return { ...row, roles, roleLabels: roles.map(roleLabel), state: row.closed && row.status !== 'DELETED' ? CLOSED_STATE : USER_STATUS[row.status] ?? row.status, roleLabel: USER_ROLE[row.role] ?? row.role, joined: String(row.createdAt ?? '').slice(0, 10) }
 }
 
-/** 삭제가 409(다른 곳에서 고침)·404(이미 없음)로 막히면 최신 목록과 안내를 돌려주고, 다른 실패면 null이다. 다시 지우지 않아, 화면에서 확인하고 다시 삭제해야 새 version이 간다. */
+/** 삭제가 409(다른 곳에서 고침)·404(이미 없음)로 막히면 안내와 그 행의 최신 내용(이미 없으면 null, 못 읽었으면 undefined)을 돌려주고, 다른 실패면 빈 객체다. 다시 지우지 않아, 화면에서 확인하고 다시 삭제해야 새 version이 간다. */
 export async function afterBlockedDelete(error, readAll, id) {
-  if (error?.status !== 409 && error?.status !== 404) return null
-  let rows
-  try { rows = await readAll() } catch { return { message: '삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.' } }
-  const latest = rows.find((row) => row.id === id)
-  return { rows, latest, message: latest ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : '다른 곳에서 이미 지웠어요.' }
+  if (error?.status !== 409 && error?.status !== 404) return {}
+  let latest
+  try { latest = (await readAll()).find((row) => row.id === id) ?? null } catch { return { message: '삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.' } }
+  return { latest, message: latest ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : '다른 곳에서 이미 지웠어요.' }
 }
 
 export function adminErrorText(error) {

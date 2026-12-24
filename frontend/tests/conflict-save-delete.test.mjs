@@ -2283,6 +2283,18 @@ test('delete after a conflict that is already gone: 이미 지웠다고 알리�
   })
 })
 
+test('관리자 삭제가 409·404로 막히면 그 행만 최신으로 바꾸거나 뺀다. 보지 못한 다른 행의 변경은 넣지 않는다', () => forEachAdmin(async ({ name, vm, server, remove, screen, rows }) => {
+  server.db.set('d2', { ...screen.row, id: 'd2', version: 1, title: '다른 행' })
+  await vm.load()
+  const target = () => vm[screen.list].find((row) => row.id === 'd1')
+  server.change('d1', { title: '남이 고친 제목' })
+  server.change('d2', { title: '남이 고친 다른 행' })
+  server.db.set('d3', { ...screen.row, id: 'd3', version: 1, title: '새 행' })
+  assert.deepEqual([await remove(target()), rows(), vm.listMessage], [['DELETE d1 1'], [['남이 고친 제목', 2], ['다른 행', 1]], AGAIN], name)
+  server.db.delete('d1')
+  assert.deepEqual([await remove(target()), rows(), vm.listMessage], [['DELETE d1 2'], [['다른 행', 1]], ALREADY], name)
+}))
+
 test('관리자 삭제 409 뒤 목록을 못 읽으면 못 읽었다고만 알리고 목록을 그대로 둔다. 409·404가 아닌 실패는 다시 읽지 않는다', () => forEachAdmin(async ({ name, vm, server, remove, rows }) => {
   server.change('d1', { title: '남의 점검' })
   server.fail = (method) => (method === 'GET' ? 500 : 0)
