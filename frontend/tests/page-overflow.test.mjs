@@ -5,14 +5,13 @@ import { readFileSync } from 'node:fs'
 import postcss from 'postcss'
 import { parse } from '@vue/compiler-sfc'
 
-/** 선택자에 걸린 선언. 뒤에 온 값이 이긴다. media가 있으면 그 조건 안의 값도 겹쳐 읽는다. */
-function style(file, selector, media) {
+/** 모든 폭에서 선택자에 걸린 선언(미디어 조건 밖). 뒤에 온 값이 이긴다. */
+function style(file, selector) {
   const source = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
   const css = file.endsWith('.vue') ? parse(source).descriptor.styles.map((s) => s.content).join('\n') : source
   const out = {}
   postcss.parse(css).walkRules((rule) => {
-    const condition = rule.parent.type === 'atrule' ? rule.parent.params.replace(/\s/g, '') : ''
-    if (rule.selectors.includes(selector) && (!condition || condition === media)) rule.walkDecls((d) => { out[d.prop] = d.value })
+    if (rule.parent.type === 'root' && rule.selectors.includes(selector)) rule.walkDecls((d) => { out[d.prop] = d.value })
   })
   return out
 }
@@ -23,10 +22,11 @@ test('스크롤하는 본문이 화면 읽기용 글자의 위치 기준이다',
   assert.equal(style('design-system/layout.css', '.app-shell > main').position, 'relative')
 })
 
-test('글자 입력이 든 자리는 입력의 고유 폭만큼 벌어지지 않는다', () => {
-  // Android 웹뷰는 글자 입력의 고유 폭이 332px이라, 열을 정하지 않은 grid(auto 트랙)가 화면보다 넓어진다
+test('글자 입력과 고르기가 든 자리는 그 고유 폭만큼 벌어지지 않는다', () => {
+  // Android 웹뷰는 글자 입력의 고유 폭이 332px이라, 열을 정하지 않은 grid(auto 트랙)가 화면보다 넓어진다. 고르기(select)는 가장 긴 옵션만큼 벌어진다
   for (const [file, selector] of [
     ['styles.css', '.list-filter'], ['views/planner/PlannerDailyView.vue', '.record-bar'], ['components/DocumentVersionPanel.vue', '.version-form label'],
+    ['components/DocumentVersionPanel.vue', '.version-compare label'],
     ['views/home/HomeView.vue', '.today-side'], ['components/AccountAddressBook.vue', '.address-search'],
   ]) {
     const rule = style(file, selector)
@@ -38,7 +38,9 @@ test('글자 입력이 든 자리는 입력의 고유 폭만큼 벌어지지 않
   assert.equal(style('components/worklog/WorkLogDay.vue', '.worklog-times')['min-width'], '0')
 })
 
-test('근무 기록의 체크 줄은 좁은 화면에서 글자가 두 줄이 돼도 상자 하나로 그린다', () => {
-  // display가 inline이면 테두리와 안쪽 여백이 줄마다 잘려 그려진다
-  assert.equal(style('interaction.css', '.work-records > .check-field', '(max-width:839.98px)').display, 'inline-flex')
+test('근무 기록의 체크 줄은 모든 폭에서 상자 하나로 그리고 다음 줄과 겹치지 않는다', () => {
+  // display가 inline이면 테두리가 줄마다 잘리고, 안쪽 여백이 자리를 차지하지 않아 아래 구분선이 상자를 지난다
+  const rule = style('interaction.css', '.work-records > .check-field')
+  assert.equal(rule.display, 'inline-flex')
+  assert.equal(rule['margin-bottom'], 'var(--sp-16)')
 })
