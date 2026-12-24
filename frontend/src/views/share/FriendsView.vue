@@ -58,6 +58,8 @@ function finderAction(person) {
   if (busy.value === 'invite') return { label: tr('보내는 중'), loading: true }
   return of(split.value.sent) ? { label: tr('요청 보냄'), done: true } : { label: tr('친구 요청'), run: () => request(person) }
 }
+// 보내는 동안 창이 본문 단추를 잠가 누른 단추의 포커스가 풀리므로, 잠기기 전에 그 사람의 줄로 옮긴다
+const focusRow = (event) => event.currentTarget?.closest('.event')?.focus()
 async function reject(row) {
   if (!(await tbConfirm({
     title: tr('{name}님의 친구 요청을 거절할까요?', { name: row.friendName }),
@@ -156,8 +158,8 @@ function closeFinder() {
     <TbModal v-if="showFinder" size="sm" :title="tr('친구 찾기')" :locked="finderBusy" @close="closeFinder">
       <PersonFinder v-slot="{ person }">
         <TbButton variant="secondary" :disabled="!!busy" @click="block(person.id, person.nickname)">{{ tr('차단') }}</TbButton>
-        <!-- 단추는 하나로 두고 글과 동작만 바꿔 누른 뒤에도 포커스가 남는다 -->
-        <TbButton v-for="action in [finderAction(person)]" key="relation" variant="secondary" :loading="action.loading" :disabled="action.done || (!!busy && !action.loading)" @click="action.run()">{{ action.label }}</TbButton>
+        <!-- 단추는 하나로 두고 글과 동작만 바꾼다 -->
+        <TbButton v-for="action in [finderAction(person)]" key="relation" variant="secondary" :loading="action.loading" :disabled="action.done || (!!busy && !action.loading)" @click="focusRow($event); action.run()">{{ action.label }}</TbButton>
       </PersonFinder>
       <p v-if="notice" class="input-field-help" data-state="success" role="status">{{ tr(notice) }}</p>
       <p v-if="error" class="input-field-help" data-state="error" role="alert">{{ tr(error) }}</p>

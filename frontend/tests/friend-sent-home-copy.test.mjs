@@ -137,6 +137,21 @@ test('요청을 보내면 같은 버튼이 disabled 없이(포커스 유지) "�
   assert.deepEqual(view.sent, ['p3'])
 })
 
+test('"친구 요청"·"요청 수락"을 누르면 창이 단추를 잠그기 전에 포커스를 그 사람의 줄로 옮긴다(잠긴 단추는 포커스를 잃는다)', async (t) => {
+  for (const [id, rows] of [['p3', []], ['p2', [received()]]]) {
+    const view = await finder(t, id, rows), moves = []
+    const row = { focus: () => moves.push(view.locked() ? '잠근 뒤' : '잠그기 전') }
+    view.button().on.click({ preventDefault() {}, currentTarget: { closest: (selector) => (selector === '.event' ? row : null) } })
+    await settle()
+    assert.deepEqual([moves, view.locked()], [['잠그기 전'], true], id)
+    view.answer()
+    await settle()
+    assert.deepEqual([moves.length, view.locked()], [1, false], id)
+  }
+  // 줄이 포커스를 받을 수 있어야 하고, 탭 순서에는 들어가지 않는다
+  assert.match(readFileSync(new URL('../src/components/share/PersonFinder.vue', import.meta.url), 'utf8'), /<div v-if="person" class="event" tabindex="-1">/)
+})
+
 test('홈 유형 안내는 사이드바 없는 휴대폰에도 맞는 한 문장이고, 옛 문장은 남지 않는다', () => {
   const home = readFileSync(new URL('../src/views/home/HomeView.vue', import.meta.url), 'utf8')
   const next = '사용자 유형을 고르면 자주 쓰는 메뉴와 홈을 내게 맞춰 줘요.'
