@@ -59,7 +59,9 @@ export async function drawn(file, props, stubs = [], plugins = []) {
   })
   const template = source.slice(source.indexOf('<template>') + 10, source.lastIndexOf('</template>'))
   const stub = { render: () => null }
-  const app = createApp({ ...sfc, ssrRender: undefined, setup: (own, context) => ({ ...sfc.setup(own, context) }), render: compile(template), components: Array.isArray(stubs) ? Object.fromEntries(stubs.map((name) => [name, stub])) : stubs }, props)
+  // let 변수는 getter로 나온다. 값으로 베끼면 template이 처음 값(retryAction의 null 등)만 본다
+  const setup = (own, context) => { const { __isScriptSetup, ...state } = Object.getOwnPropertyDescriptors(sfc.setup(own, context)); return Object.defineProperties({}, state) }
+  const app = createApp({ ...sfc, ssrRender: undefined, setup, render: compile(template), components: Array.isArray(stubs) ? Object.fromEntries(stubs.map((name) => [name, stub])) : stubs }, props)
   const root = node('root')
   app.provide(ssrContextKey, {})
   for (const plugin of plugins) app.use(plugin)

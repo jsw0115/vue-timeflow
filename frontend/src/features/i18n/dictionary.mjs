@@ -862,6 +862,7 @@ export const EN = {
   "{date} 회차 변경 되돌리기": "Undo occurrence change on {date}",
   "되돌린 회차는 저장하면 원래대로 돌아와요.": "Restored occurrences return to normal when you save.",
   "색상": "Color",
+  "직접 고른 색 ({color})": "Custom color ({color})",
   "{n}번 색": "Color {n}",
   "이 일정 기록 시작": "Start recording this event",
   "이 회차 건너뛰기": "Skip this occurrence",

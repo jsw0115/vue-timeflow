@@ -171,7 +171,7 @@ const hasOccurrence = (event, date) => eventOccurrences([event], date, date).som
 // "이 회차만"인데 아는 가장 최신 일정에 그 회차가 없으면 그 이유. 저장하면 다른 기기가 없앤 회차가 되살아난다(DEC-176)
 const lost = computed(() => {
   const latest = conflict.value ? conflict.value.latest : base.value, date = occurrenceDate.value
-  if (!showDetailModal.value || scope.value !== 'this' || splitSaved.value || hasOccurrence(latest, date)) return ''
+  if (!showDetailModal.value || scope.value !== 'this' || splitSaved.value || (isRepeating(latest) && hasOccurrence(latest, date))) return ''
   return skipDates(latest.recurrence).has(date) ? tr('다른 기기에서 {date} 회차를 건너뛰었어요. 입력한 내용은 저장하지 않았어요.', { date }) : tr('다른 기기에서 반복이 바뀌어 {date} 회차가 없어요. 입력한 내용은 저장하지 않았어요.', { date })
 })
 // 다시 불러오기나 비교 화면의 단추가 사라지면 키보드 포커스가 풀리므로 결과 문구로 돌려준다
@@ -230,6 +230,8 @@ function resetDrafts() {
 function selectScope(id) {
   scope.value = id
   if (!splitSaved.value) splitNotice.value = ''
+  // 입력을 새로 채우므로 앞에서 실패한 저장의 "다시 시도"를 남기지 않는다. 하지 않은 일을 저장한 것처럼 창이 닫힌다
+  settle(saving)
   resetDrafts()
 }
 function openDetail(date = '') {
@@ -369,6 +371,7 @@ function ruleRows(latest) {
     { label: '바꾼 회차', mine: changeText(mine, theirs), latest: changeText(theirs, mine) },
   ].filter((row) => row.mine !== row.latest).map((row) => ({ ...row, mine: (row.mine || tr('비어 있음')) + kept }))
 }
+const colorText = (color) => { const preset = COLOR_PRESETS.find((c) => c.base === color); return preset ? tr(preset.name) : color && tr('직접 고른 색 ({color})', { color }) }
 const shownOccurrence = (event) => ({ ...event, ...(overrideFor(event.recurrence, occurrenceDate.value) ?? {}) })
 const compareRows = computed(() => {
   if (!conflict.value) return []
@@ -388,6 +391,7 @@ const compareRows = computed(() => {
     { label: '종료', mine: mine.endDate + ' ' + mine.endTime, latest: latest.endDate + ' ' + latest.endTime },
     ...ruleRows(latest),
     { label: '카테고리', mine: mine.category, latest: latest.category },
+    ...(mine.color === latest.color ? [] : [{ label: '색상', mine: colorText(mine.color), latest: colorText(latest.color) }]),
     { label: '내용', mine: mine.body, latest: latest.body },
   ]
 })

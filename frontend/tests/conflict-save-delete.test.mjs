@@ -1097,8 +1097,8 @@ async function eventWindow(t, { series = {}, date = DAY } = {}) {
   await router.push('/events')
   const none = () => null, TbButton = await whole('design-system/components/TbButton.vue', { RouterLink: slot, AppIcon: none })
   const TbModal = (_, { slots }) => h('dialog', [slots.default?.(), slots.footer?.()])
-  const stubs = Object.fromEntries(['PageActions', 'StorageNote', 'ListFilterBar', 'RichText', 'PersonTag', 'EventDateFields', 'RepeatSettings', 'TagMentionInput', 'SaveStatus', 'LinkedRecords'].map((name) => [name, none]))
-  const view = await drawn('views/events/EventListView.vue', {}, { ...stubs, TbModal, TbButton, ConflictCompare: await whole('components/ConflictCompare.vue') }, [router])
+  const stubs = Object.fromEntries(['PageActions', 'StorageNote', 'ListFilterBar', 'RichText', 'PersonTag', 'EventDateFields', 'RepeatSettings', 'TagMentionInput', 'LinkedRecords'].map((name) => [name, none]))
+  const view = await drawn('views/events/EventListView.vue', {}, { ...stubs, TbModal, TbButton, ConflictCompare: await whole('components/ConflictCompare.vue'), SaveStatus: await whole('components/SaveStatus.vue') }, [router])
   t.after(() => { view.app.unmount(); for (const name of ['document', 'Document', 'ShadowRoot']) delete globalThis[name] })
   const vm = view.app._instance.setupState
   const open = async (at = date) => { vm.activeId = id; vm.openDetail(at); await flush() }
@@ -1180,6 +1180,8 @@ const LOST = {
   '이 회차가 없는 간격': [{ recurrence: daily({ interval: 2 }) }, MISSING],
   '반복 요일이 바뀜': [{ recurrence: daily({ frequency: 'weekly', weekdays: [1, 5] }) }, MISSING],
   '반복을 없앰': [{ recurrence: { frequency: 'none' } }, MISSING],
+  // 반복이 없어도 일정의 날짜는 첫 회차의 날짜와 같다
+  '첫 회차에서 반복을 없앰': [{ recurrence: { frequency: 'none' } }, MISSING, { startDate: DAY, endDate: DAY }],
   '시작을 이 회차 뒤로 옮김': [{ startDate: '2026-12-28', endDate: '2026-12-28' }, MISSING],
   '이 회차를 건너뜀': [{ recurrence: daily({ exceptions: [skipOf(DAY)] }) }, SKIPPED],
   '자정을 넘기는 이 회차를 건너뜀': [{ recurrence: daily({ exceptions: [skipOf(DAY)] }) }, SKIPPED, NIGHT],
@@ -1235,13 +1237,44 @@ test('"이 회차만"의 동작이 막힌 뒤 범위를 바꿔 다시 저장하�
       await press(label)
       assert.equal(alert(), message)
       server.take()
-      await press('이 회차부터')
-      await press(KEEP)
-      assert.deepEqual([server.take(), row(), alert()], [[], latest, GONE], `${label}: ${name}: 이 회차부터`)
+      // 첫 회차부터는 나눌 것이 없어 전체와 같다
+      const first = times?.startDate === DAY
+      if (!first) {
+        await press('이 회차부터')
+        await press(KEEP)
+        assert.deepEqual([server.take(), row(), alert()], [[], latest, GONE], `${label}: ${name}: 이 회차부터`)
+      }
       await press('전체 반복')
       await type('내 전체 제목')
-      await press('저장하기')
+      await press(first ? KEEP : '저장하기')
       assert.deepEqual([row().title, row().recurrence.exceptions ?? [], vm.showDetailModal], ['내 전체 제목', latest.recurrence.exceptions ?? [], false], `${label}: ${name}: 전체 반복`)
+    }
+  }
+})
+
+test('"이 회차만"의 동작이 실패한 뒤 수정 범위를 고르면 그 "다시 시도"가 사라져 하지 않은 일을 한 것처럼 창이 닫히지 않고, 돌아와 다시 누르면 저장된다', async (t) => {
+  const mine = { date: DAY, action: 'override', title: '전에 바꾼 제목' }, FAILED = '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
+  const done = { '저장하기': [{ ...mine, title: '내 회차 제목' }], '이 회차 건너뛰기': [skipOf(DAY)], '변경 되돌리기': [] }
+  for (const [label, exceptions] of Object.entries(done)) {
+    for (const scope of [null, '전체 반복', '이 회차부터', '이 회차만']) {
+      const { vm, server, id, press, button, type, inside, row } = await eventWindow(t, { series: { recurrence: daily({ exceptions: [mine] }) } })
+      const failure = () => inside('div').filter((el) => el.role === 'status').map(textOf).join()
+      await type('내 회차 제목')
+      const before = row()
+      server.fail = (method) => (method === 'PUT' ? 500 : 0)
+      await press(label)
+      server.fail = () => 0
+      server.take()
+      assert.deepEqual([failure(), row(), vm.showDetailModal], [`${FAILED}다시 시도`, before, true], `${label}: 실패를 먼저 알린다`)
+      if (!scope) await press('다시 시도')
+      else {
+        await press(scope)
+        assert.deepEqual([Boolean(button('다시 시도')), failure(), server.take(), row(), vm.showDetailModal], [false, '', [], before, true], `${label}: ${scope}`)
+        if (scope !== '이 회차만') await press('이 회차만')
+        if (label === '저장하기') await type('내 회차 제목')
+        await press(label)
+      }
+      assert.deepEqual([server.take().map(brief), row().recurrence.exceptions, vm.showDetailModal], [[`PUT ${id} 1`], exceptions, false], `${label}: ${scope} 다시`)
     }
   }
 })
@@ -1350,6 +1383,29 @@ test('비교 표의 "바꾼 회차"에 양쪽이 다르게 바꾼 회차만 날�
     const equal = await open(scope, { ...theirs(partial), body: '남의 내용' }, (draft) => { draft.endTime = '11:00' }, [partial, same])
     assert.equal(row(equal), undefined, scope)
   }
+})
+
+test('비교 표의 색상은 양쪽이 다를 때만 색 이름으로 나오고, 견본에 없는 색은 직접 고른 색이라고 적는다', async (t) => {
+  const BLUE = 'var(--c-cat-slate)', PINK = 'var(--c-cat-rose)'
+  const row = (view) => view.table()['색상']
+  for (const scope of ['전체', '이 회차부터']) {
+    const names = async (mine, theirs) => row(await conflicted(t, scope, { color: theirs }, undefined, { color: mine }))
+    assert.deepEqual(await names(BLUE, PINK), ['파랑', '핑크'], scope)
+    assert.deepEqual(await names('', BLUE), ['비어 있음', '파랑'], scope)
+    assert.deepEqual(await names('#112233', '#445566'), ['직접 고른 색 (#112233)', '직접 고른 색 (#445566)'], scope)
+    for (const color of [BLUE, '', '#112233']) assert.equal(row(await conflicted(t, scope, { body: '남의 내용' }, undefined, { color })), undefined, scope)
+    // 내가 고른 색도 이름으로 나오고, 표에 보인 내 것이 저장된다
+    const mine = await conflicted(t, scope, { color: PINK }, (draft) => { draft.color = 'var(--c-cat-teal)' }, { color: BLUE })
+    assert.deepEqual(row(mine), ['청록', '핑크'], scope)
+    await mine.press(KEEP)
+    assert.equal([...mine.server.db.values()].at(-1).color, 'var(--c-cat-teal)', scope)
+  }
+  // "이 회차만"은 색을 저장하지 않는다
+  const single = await conflicted(t, '이 회차만', { color: PINK }, undefined, { color: BLUE })
+  assert.equal(row(single), undefined)
+  await single.press(KEEP)
+  assert.equal(single.row().color, PINK)
+  assert.doesNotMatch(translate('직접 고른 색 ({color})', 'en', { color: '' }), /[가-힣]/)
 })
 
 test('비교 표의 반복은 영어 화면에서 영어로 나온다', async (t) => {
