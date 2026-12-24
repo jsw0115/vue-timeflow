@@ -14,6 +14,7 @@ const REST_TEXT = { leave: '연차', half: '반차', off: '휴무', holiday: '�
 const DAY_TIMES = ['09:00', '18:00'], HALF_TIMES = { 오전: ['09:00', '13:00'], 오후: ['14:00', '18:00'] }
 const MD_ERROR = '0보다 크고 1 이하인 수를 소수 둘째 자리까지 적어 주세요. 없으면 비워 두세요.'
 const SHOWN_LINES = 5, SHOWN_LENGTH = 100
+const GONE_KEPT = '업무일지는 지워졌어요. 저장하지 않은 입력은 남겨 두었고, 저장하면 다시 만들어요.'
 
 const filled = (md) => md !== '' && md != null
 const validMd = (md) => Number.isFinite(md) && md > 0 && md <= 1 && Math.abs(md * 100 - Math.round(md * 100)) < 1e-9
@@ -243,6 +244,8 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     }
     place(result.value)
     history.value = null
+    // 삭제가 막혔다는 안내는 저장한 뒤에는 맞지 않는다
+    removeError.value = ''
     // 저장하는 사이 더 적었으면 그 글을 두고 기준만 새 version으로 바꾼다
     if (same(sent, log.value)) fill(result.value)
     else { base.value = result.value; saving.value.reset() }
@@ -253,45 +256,83 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   function keepMine() {
     base.value = conflict.value
     conflict.value = null
+    removeError.value = ''
     return save()
   }
   function useLatest() {
     place(conflict.value)
     fill(conflict.value)
     conflict.value = null
+    removeError.value = ''
     saving.value.reset()
+  }
+
+  /** 적던 글은 두고, 없어진 기록의 기준만 버린다. */
+  function dropBase() {
+    base.value = null
+    conflict.value = null
+    history.value = null
+    saving.value.reset()
+  }
+  /** 409·404로 막힌 삭제. 그 날을 다시 읽어 보이고 다시 지우지 않는다. 적던 글이 있으면 비교 화면에 둔다. 이미 지워졌으면 true다. */
+  async function showLatest() {
+    const at = view, day = date.value
+    let latest
+    try {
+      latest = (await client.days(day, day)).logs.find((row) => row.date === day) ?? null
+    } catch {
+      if (at === view) removeError.value = '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
+      return false
+    }
+    if (at !== view) return false
+    // 기준을 바꾸기 전에 본다
+    const typed = dirty.value
+    place(latest)
+    if (!typed) fill(latest)
+    if (latest) {
+      conflict.value = typed ? latest : null
+      removeError.value = '다른 곳에서 먼저 바꿔서 지우지 않았어요. 새로 불러온 내용을 확인해 주세요.'
+    } else {
+      dropBase()
+      removeError.value = typed ? GONE_KEPT : '다른 곳에서 이미 지웠어요.'
+    }
+    if (loading) void load()
+    return !latest
   }
 
   async function remove() {
     const at = view
     if (!(await ask({
       tone: 'destructive', title: tr('이 날의 업무일지를 지울까요?'),
-      description: tr('계정에서 지워져 다른 기기에서도 사라지고 되돌릴 수 없어요.') + ' ' + tr('이 날의 이전 내용도 함께 지워요.'),
+      description: tr('계정에서 지워져 다른 기기에서도 사라지고 되돌릴 수 없어요.') + ' ' + tr('이 날의 이전 내용도 함께 지워요.') + (dirty.value ? ' ' + tr('저장하지 않은 입력도 함께 사라져요.') : ''),
       confirmLabel: tr('업무일지 지우기'),
     })) || at !== view) return false
     removeError.value = ''
     try {
-      await client.removeLog(date.value, base.value.version)
+      // 비교 화면을 본 뒤의 삭제는 거기 보인 version이다. 저장 기준(base)은 고를 때까지 올리지 않는다
+      await client.removeLog(date.value, (conflict.value ?? base.value).version)
       if (at !== view) return false
       place(null)
       fill(null)
+      conflict.value = null
       history.value = null
       saving.value.reset()
       if (loading) void load()
       return true
     } catch (error) {
       if (at !== view) return false
-      const changed = ['conflict', 'notFound'].includes(errorKind(error))
+      if (!error.timeout) {
+        if (['conflict', 'notFound'].includes(errorKind(error))) return showLatest()
+        removeError.value = '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+        return false
+      }
       // 시간 초과는 지워졌을 수 있어 못 했다고 하지 않고, 다시 읽어 확인하게 한다
-      removeError.value = error.timeout ? error.message : changed ? '다른 곳에서 먼저 바꿔서 지우지 않았어요. 새로 불러온 내용을 확인해 주세요.' : '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
-      if (changed) void load()
-      // 시간 초과는 다시 읽기를 기다려, 없어졌으면 지운 것으로 마무리한다. 이력 판을 두면 되돌리기가 지운 일지를 다시 만든다
-      if (!error.timeout || !(await load()) || at !== view || logOn(date.value)) return false
+      removeError.value = error.message
+      // 다시 읽기를 기다려, 없어졌으면 지운 것으로 마무리한다. 이력 판을 두면 되돌리기가 지운 일지를 다시 만든다
+      if (!(await load()) || at !== view || logOn(date.value)) return false
       // load()는 고치지 않은 화면만 비운다. 적던 글은 두고 기준만 버린다
-      base.value = null
-      history.value = null
-      removeError.value = dirty.value ? '업무일지는 지워졌어요. 저장하지 않은 입력은 남겨 두었고, 저장하면 다시 만들어요.' : ''
-      saving.value.reset()
+      dropBase()
+      removeError.value = dirty.value ? GONE_KEPT : ''
       return true
     }
   }

@@ -479,3 +479,89 @@ test('화면은 떠나기 확인과 실제 저장 경로를 잇고, 금지한 �
     assert.match(text.split('\n').slice(0, 3).join('\n'), /[가-힣]/, `${file} 한국어 설명`)
   }
 })
+
+test('worklog delete with unsaved input: 저장하지 않은 입력이 있으면 삭제 확인 창이 그것도 사라진다고 말한다', async () => {
+  const t = await opened({ logs: [record()], answer: false })
+  await t.editor.remove()
+  assert.doesNotMatch(t.asked[0].description, /저장하지 않은 입력/)
+  t.editor.draft.items[0].title = '내 제목'
+  await t.editor.remove()
+  assert.match(t.asked[1].description, /이전 내용.*저장하지 않은 입력도 함께 사라져요\./)
+  assert.equal(t.sent('removeLog').length, 0)
+})
+
+/** 적던 글이 있는 채로, 다른 곳에서 먼저 고친 일지를 지워 막힌 상태. */
+async function blockedDelete() {
+  const t = await opened({ logs: [record()] })
+  t.editor.draft.items[0].title = '내 제목'
+  t.db.set(TODAY, record({ version: 2, items: [item({ title: '남의 제목' })] }))
+  assert.equal(await t.editor.remove(), false)
+  return t
+}
+const removed = (t) => t.sent('removeLog').map(([, , version]) => version)
+const work = (editor) => editor.compareRows.find((row) => row.label === '작업')
+
+test('업무일지 삭제 409: 적던 글은 두고 최신 내용을 비교로 보이며, 다시 지우면 거기 보인 version을 보낸다', async () => {
+  const t = await blockedDelete()
+  assert.match(work(t.editor).latest, /남의 제목/)
+  assert.deepEqual([t.editor.draft.items[0].title, t.editor.base.version, t.db.has(TODAY)], ['내 제목', 1, true])
+  assert.match(t.editor.removeError, /지우지 않았어요/)
+  assert.equal(await t.editor.save(), 'busy', '고르기 전에는 저장하지 않는다')
+  t.db.set(TODAY, record({ version: 3, items: [item({ title: '또 남의 제목' })] }))
+  assert.equal(await t.editor.remove(), false)
+  assert.match(work(t.editor).latest, /또 남의 제목/)
+  assert.equal(await t.editor.remove(), true)
+  assert.deepEqual(removed(t), [1, 2, 3])
+  assert.deepEqual([t.editor.conflict, t.editor.base, t.editor.draft.items, t.editor.removeError, t.db.has(TODAY)], [null, null, [], '', false])
+})
+
+test('업무일지 삭제 409 뒤 "내 내용으로 다시 저장"은 내 글을 저장하고 지우지 않는다. "서버 내용 쓰기" 뒤의 삭제는 그 version이다', async () => {
+  const mine = await blockedDelete()
+  assert.equal(await mine.editor.keepMine(), 'saved')
+  assert.deepEqual([mine.db.get(TODAY).items[0].title, mine.sent('saveLog').map(([, , body]) => body.version), removed(mine), mine.editor.removeError], ['내 제목', [2], [1], ''])
+
+  const theirs = await blockedDelete()
+  theirs.editor.useLatest()
+  assert.deepEqual([theirs.editor.draft.items[0].title, theirs.editor.dirty, theirs.editor.removeError], ['남의 제목', false, ''])
+  assert.equal(await theirs.editor.remove(), true)
+  assert.deepEqual(removed(theirs), [1, 2])
+})
+
+test('업무일지 삭제 409: 적던 글이 없으면 최신 내용을 채우고 다시 확인받아 지운다', async () => {
+  const t = await opened({ logs: [record()] })
+  t.db.set(TODAY, record({ version: 2, items: [item({ title: '남의 제목' })] }))
+  assert.equal(await t.editor.remove(), false)
+  assert.deepEqual([t.editor.draft.items[0].title, t.editor.base.version, t.editor.conflict, removed(t)], ['남의 제목', 2, null, [1]])
+  assert.equal(await t.editor.remove(), true)
+  assert.deepEqual([t.asked.length, removed(t)], [2, [1, 2]])
+})
+
+test('업무일지 삭제 때 이미 지워졌으면 알리고, 적던 글은 남겨 새로 만들 수 있다', async () => {
+  for (const status of [404, 409]) {
+    const clean = await opened({ logs: [record()] })
+    clean.db.clear()
+    clean.fails.removeLog = fail(status)
+    assert.equal(await clean.editor.remove(), true)
+    assert.deepEqual([clean.editor.base, clean.editor.draft.items, clean.editor.dirty, clean.editor.removeError], [null, [], false, '다른 곳에서 이미 지웠어요.'], String(status))
+
+    const typed = await opened({ logs: [record()] })
+    typed.editor.draft.items[0].title = '내 제목'
+    typed.db.clear()
+    typed.fails.removeLog = fail(status)
+    assert.equal(await typed.editor.remove(), true)
+    assert.deepEqual([typed.editor.base, typed.editor.conflict, typed.editor.draft.items[0].title, typed.editor.dirty], [null, null, '내 제목', true], String(status))
+    assert.match(typed.editor.removeError, /저장하면 다시 만들어요/)
+    assert.equal(await typed.editor.save(), 'saved')
+    assert.deepEqual(['version' in typed.sent('saveLog')[0][2], typed.editor.removeError], [false, ''], String(status))
+  }
+})
+
+test('업무일지 삭제 409 뒤 최신 내용을 못 읽으면 못 읽었다고만 알리고, 화면과 기준을 그대로 둔다', async () => {
+  const t = await opened({ logs: [record()] })
+  t.editor.draft.items[0].title = '내 제목'
+  t.db.set(TODAY, record({ version: 2 }))
+  t.fails.days = fail(500)
+  assert.equal(await t.editor.remove(), false)
+  assert.match(t.editor.removeError, /최신 내용을 불러오지 못했으니/)
+  assert.deepEqual([t.editor.draft.items[0].title, t.editor.base.version, t.editor.conflict], ['내 제목', 1, null])
+})

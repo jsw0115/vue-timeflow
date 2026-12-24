@@ -7,7 +7,7 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
-import { adminErrorText } from '../../features/admin/adminClient.mjs'
+import { adminErrorText, afterBlockedDelete } from '../../features/admin/adminClient.mjs'
 import { NOTICE_FILTERS, createNoticeClient, noticeError, noticeState } from '../../features/notices/notices.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 
@@ -82,7 +82,15 @@ async function remove(notice) {
     confirmLabel: tr('공지 삭제'),
   }))) return
   listMessage.value = ''
-  try { await client.remove(notice); notices.value = notices.value.filter((n) => n.id !== notice.id) } catch (e) { listMessage.value = failText(e) }
+  try { await client.remove(notice); notices.value = notices.value.filter((n) => n.id !== notice.id) } catch (e) {
+    // load()는 읽는 동안 목록과 안내를 접고, 실패하면 화면 전체가 오류가 돼 쓰지 않는다
+    const blocked = await afterBlockedDelete(e, client.all, notice.id)
+    if (!blocked) { listMessage.value = failText(e); return }
+    listMessage.value = blocked.message
+    if (!blocked.rows) return
+    notices.value = blocked.rows
+    if (blocked.latest && !visible.value.some((n) => n.id === notice.id)) filter.value = 'all'
+  }
 }
 const period = (n) => (n.from || n.to ? `${n.from || tr('시작 제한 없음')} ~ ${n.to || tr('끝 제한 없음')}` : tr('기간 제한 없음'))
 </script>

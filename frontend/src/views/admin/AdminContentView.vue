@@ -8,7 +8,7 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
-import { adminErrorText } from '../../features/admin/adminClient.mjs'
+import { adminErrorText, afterBlockedDelete } from '../../features/admin/adminClient.mjs'
 import { CONTENT_KINDS, contentError, createContentClient } from '../../features/admin/contentClient.mjs'
 
 const client = createContentClient({ request: apiRequest })
@@ -79,7 +79,15 @@ async function remove(row) {
     confirmLabel: tr('콘텐츠 삭제'),
   }))) return
   listMessage.value = ''
-  try { await client.remove(row); rows.value = rows.value.filter((r) => r.id !== row.id) } catch (e) { listMessage.value = failText(e) }
+  try { await client.remove(row); rows.value = rows.value.filter((r) => r.id !== row.id) } catch (e) {
+    // load()는 읽는 동안 목록과 안내를 접고, 실패하면 화면 전체가 오류가 돼 쓰지 않는다
+    const blocked = await afterBlockedDelete(e, client.all, row.id)
+    if (!blocked) { listMessage.value = failText(e); return }
+    listMessage.value = blocked.message
+    if (!blocked.rows) return
+    rows.value = blocked.rows
+    if (blocked.latest && !visible.value.some((r) => r.id === row.id)) { tab.value = blocked.latest.kind; query.value = '' }
+  }
 }
 </script>
 

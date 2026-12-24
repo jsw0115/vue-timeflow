@@ -2138,3 +2138,76 @@ test('할 일·메모·D-Day도 저장·삭제가 실패하면 그 문구가 보
     assert.match(source, /<p v-if="removeMessage" ref="removeNote" /, name)
   }
 })
+
+/* ---------- 관리자 공지·콘텐츠의 409 뒤 삭제 ---------- */
+const AGAIN = '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.'
+const ALREADY = '다른 곳에서 이미 지웠어요.'
+const UNREAD_DELETE = '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
+const ADMIN = {
+  // narrow는 지금 거르기·탭을 그 행이 보이게 두고, moved는 다른 관리자가 그 행을 거르기 밖으로 옮기는 변경이다
+  공지: { base: '/api/admin/notices', file: 'views/admin/AdminNoticesView.vue', row: { title: '점검', body: '내용', published: true, popup: false }, list: 'notices', narrow: (vm) => { vm.filter = 'live' }, moved: { published: false } },
+  콘텐츠: { base: '/api/admin/content', file: 'views/admin/AdminContentView.vue', row: { title: '점검', body: '내용', kind: '명언', live: false }, list: 'rows', narrow: (vm) => { vm.tab = '명언'; vm.query = '점검' }, moved: { kind: '스티커팩' } },
+}
+const forEachAdmin = async (run) => {
+  for (const [name, screen] of Object.entries(ADMIN)) {
+    const server = await signIn(screen.base, [{ ...screen.row, id: 'd1' }])
+    const { vm } = await mount(screen.file)
+    await vm.load()
+    screen.narrow(vm)
+    /** 확인 창에 '예'를 누르며 목록의 그 행을 지우고, 그동안 보낸 쓰기 요청을 돌려준다. */
+    const remove = async (row = vm[screen.list][0]) => {
+      const job = vm.remove(row)
+      await flush()
+      confirmState.resolve?.(true)
+      await job
+      await flush()
+      assert.equal(confirmState.open, false, `${name}: 스스로 다시 묻거나 지우지 않는다`)
+      return server.take().map(brief)
+    }
+    await run({ name, vm, server, remove, screen, rows: () => vm[screen.list].map(({ title, version }) => [title, version]) })
+  }
+}
+
+test('delete after a conflict uses what the admin has seen: 최신 목록을 보이고 다시 확인받아야 그 version으로 지운다', () => forEachAdmin(async ({ name, vm, server, remove, rows }) => {
+  server.change('d1', { title: '남의 점검' })
+  assert.deepEqual(await remove(), ['DELETE d1 1'], name)
+  assert.deepEqual([rows(), vm.listMessage, server.db.has('d1'), vm.status], [[['남의 점검', 2]], AGAIN, true, 'ready'], name)
+  assert.deepEqual(await remove(), ['DELETE d1 2'], name)
+  assert.deepEqual([rows(), vm.listMessage, server.db.has('d1')], [[], '', false], name)
+}))
+
+test('delete after a conflict uses what the admin has seen: 최신 행이 지금 거르기 밖이면 보이게 푼다', () => forEachAdmin(async ({ name, vm, server, remove, screen }) => {
+  assert.equal(vm.visible.length, 1, name)
+  server.change('d1', screen.moved)
+  await remove()
+  assert.deepEqual(vm.visible.map((row) => [row.id, row.version]), [['d1', 2]], name)
+}))
+
+test('delete after a conflict that is already gone: 이미 지웠다고 알리고 목록에서 뺀다', async () => {
+  // 실제 서버는 없는 기록의 삭제에 404를 준다
+  await forEachAdmin(async ({ name, vm, server, remove, rows }) => {
+    server.db.delete('d1')
+    assert.deepEqual(await remove(), ['DELETE d1 1'], name)
+    assert.deepEqual([rows(), vm.listMessage], [[], ALREADY], name)
+  })
+  // 409를 받은 뒤 다시 읽는 사이에 지워져도 같다
+  await forEachAdmin(async ({ name, vm, server, remove, rows }) => {
+    server.fail = (method) => { if (method !== 'DELETE') return 0; server.db.delete('d1'); return 409 }
+    await remove()
+    assert.deepEqual([rows(), vm.listMessage], [[], ALREADY], name)
+  })
+})
+
+test('관리자 삭제 409 뒤 목록을 못 읽으면 못 읽었다고만 알리고 목록을 그대로 둔다. 409·404가 아닌 실패는 다시 읽지 않는다', () => forEachAdmin(async ({ name, vm, server, remove, rows }) => {
+  server.change('d1', { title: '남의 점검' })
+  server.fail = (method) => (method === 'GET' ? 500 : 0)
+  assert.deepEqual(await remove(), ['DELETE d1 1'], name)
+  assert.deepEqual([rows(), vm.listMessage, vm.status], [[['점검', 1]], UNREAD_DELETE, 'ready'], name)
+  server.fail = (method) => (method === 'DELETE' ? 500 : 0)
+  await remove()
+  assert.deepEqual([rows(), vm.listMessage], [[['점검', 1]], '안내'], name)
+}))
+
+test('이미 지웠다는 안내와 업무일지 삭제 확인의 입력 안내는 영어로도 나온다', () => {
+  for (const key of [ALREADY, AGAIN, UNREAD_DELETE, '저장하지 않은 입력도 함께 사라져요.']) assert.doesNotMatch(translate(key, 'en'), /[가-힣]/, key)
+})

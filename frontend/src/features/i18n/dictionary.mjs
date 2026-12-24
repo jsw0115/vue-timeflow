@@ -93,6 +93,7 @@ export const EN = {
   "연결한 경력을 찾을 수 없어요(삭제됨)": "Linked experience not found (deleted)",
   "‘{title}’ 활동을 삭제할까요?": "Delete the activity \"{title}\"?",
   "다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.": "It was changed somewhere else first, so it wasn't deleted. Check the latest version and delete again.",
+  "다른 곳에서 이미 지웠어요.": "It was already deleted somewhere else.",
   "활동 기록하기": "Record an activity",
   "로그인하면 업무·학습·프로젝트 활동을 계정에 남기고 경력에 연결할 수 있어요. 로그아웃 상태에서는 활동을 저장하지 않아요.": "Sign in to keep work, study and project activities in your account and link them to your experience. Activities are not saved while you are signed out.",
   "활동은 나만 보기로 저장돼요. 계획·실제 기록은 그대로 두고, 여기에는 역할·성과·근거를 덧붙여요.": "Activities are saved as private. Your plans and actual records stay as they are; here you add your role, results and evidence.",
@@ -4052,6 +4053,7 @@ export const EN = {
   "돌아가서 고치기": "Go back and edit",
   "이 날의 업무일지를 지울까요?": "Delete this day's work log?",
   "이 날의 이전 내용도 함께 지워요.": "This day's earlier versions are deleted too.",
+  "저장하지 않은 입력도 함께 사라져요.": "Unsaved entries will be lost too.",
   "다른 곳에서 먼저 바꿔서 지우지 않았어요. 새로 불러온 내용을 확인해 주세요.": "It was changed somewhere else, so it wasn't deleted. Check the reloaded content.",
   // 업무 리포트(설계 5-2·6절·11절)
   "업무 리포트": "Work report",
