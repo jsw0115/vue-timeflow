@@ -35,7 +35,7 @@
 
 ## 1. 판정 요약
 
-- **웹과 모바일 앱은 별도 프로젝트가 아니다(사실).** 웹, iOS, Android, Windows·macOS·Linux 데스크톱은 모두 `frontend/src`의 Vue 3 SPA 하나를 `npm run build:web`으로 만든 `dist`를 감싼다. `mobile:sync`는 `build:web && cap sync`, `desktop:build`는 `build:web && electron-builder`다(`frontend/package.json`).
+- **웹과 모바일 앱은 별도 프로젝트가 아니다(사실).** 웹, iOS, Android, Windows·macOS·Linux 데스크톱은 모두 `frontend/src`의 Vue 3 SPA 하나를 `npm run build:web`으로 만든 `dist`를 감싼다. `mobile:sync`는 `build:web && cap sync`, `desktop:build`는 `vite build --base=./ && electron-builder`다(`frontend/package.json`, 2026-12-25부터).
 - **React Native·Flutter는 쓰지 않는다(사실).** 저장소에 `pubspec.yaml`, `.dart`, `react-native` 의존성이 없다. 모바일은 Capacitor 7 WebView 래퍼, 데스크톱은 Electron 41 래퍼다.
 - **네이티브 UI 코드와 플랫폼 분기가 없다(사실).** `src`에 `@capacitor/*` import, `Capacitor.isNativePlatform`, `window.timeflowDesktop` 사용이 0건이다. Capacitor 플러그인도 0개다. 그래서 "모바일 앱 화면"은 반응형 웹 화면 그 자체다.
 - **사용자 UI와 관리자 UI는 같은 번들의 두 셸이다(사실).** `RootApp.vue`가 `route.meta.admin`이면 `AdminApp.vue`, 아니면 `App.vue`를 렌더한다.
@@ -93,7 +93,7 @@
 | API 주소 | `VITE_API_BASE_URL` 또는 상대 `/api` | 주입 없음, 상대 `/api` | 주입 없음, 상대 `/api` | 주입 없음, 상대 `/api` |
 
 - **추정 위험(NOT_RUN).** 네이티브·Electron 번들은 API 주소가 주입되지 않아 상대 `/api`가 앱 자체 출처(`https://localhost`, `capacitor://localhost`, `file://`)로 향한다(`features/auth/apiEndpoint.mjs`). 로그인·서버 저장이 동작하지 않을 가능성이 높다.
-- **추정 위험(NOT_RUN).** Electron은 `loadFile`(file://)인데 라우터는 history 모드이고 catch-all 라우트가 없다(`router/index.js:380`). 패키지 앱 첫 화면이 비어 있을 수 있다. `vite.config.js`의 `base: './'`와 history 모드 조합은 하위 경로 새로고침에서 자원 경로가 깨질 수 있다.
+- **추정 위험(NOT_RUN).** Electron은 `loadFile`(file://)인데 라우터는 history 모드이고 catch-all 라우트가 없다(`router/index.js:380`). 패키지 앱 첫 화면이 비어 있을 수 있다. `vite.config.js`의 `base: './'`와 history 모드 조합은 하위 경로 새로고침에서 자원 경로가 깨졌다. 2026-12-25에 `base`를 `/`로 바꿔 웹 빌드와 휴대폰 앱에서 고쳤다(07 RUN-339). Electron은 `--base=./`로 따로 빌드하며 실행해 보지는 않았다.
 - 사실: CI(`.gitlab-ci.yml`)에는 Pages와 선택적 Linux 컨테이너 잡만 있고 Android·iOS·Electron 빌드 잡이 없다.
 
 ## 5. 컴포넌트 구조

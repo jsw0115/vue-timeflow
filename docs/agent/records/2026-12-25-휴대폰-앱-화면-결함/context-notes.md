@@ -1,11 +1,11 @@
 # 결정·근거·인수인계 메모
 
-## 고치기 전 두 기기의 상태 (2026-12-25, 과제 1)
+## 고치기 전 두 기기의 상태 (2026-12-25)
 
 `f115f882`(앱 코드는 main `3ffeadce`와 같음)로 만든 debug 앱이다. Android는 에뮬레이터(Android 15, 360×780 CSS px), iOS는 시뮬레이터(iPhone 17, iOS 27.3, 402×874 CSS px)에서 봤다. 실제 기기는 NOT_RUN이다.
 
 - `있음 / 없음 / 확인 못 함`은 결함이 있는지를 뜻한다. `해당 없음`은 그 기능이 없는 경우다.
-- 사진은 저장소 밖 `/private/tmp/claude-501/s/258585491141/scratchpad/w1/shell/before/`에 있다(임시 폴더라 재시작하면 지워질 수 있다. 과제 7에서 `~/Movies/`로 옮긴다). `기존:`이 붙은 것은 `~/Movies/timebar-diary/timebar-android-defects-20261224/`의 사진이고 이번에 다시 찍지 않았다.
+- 사진은 저장소 밖 `~/Movies/timebar-diary/timebar-app-shell-20261225/before/`에 있다. `기존:`이 붙은 것은 `~/Movies/timebar-diary/timebar-android-defects-20261224/`의 사진이고 이번에 다시 찍지 않았다(목표 번호를 붙인 사본이 `before/`에도 있다). 고친 뒤의 사진은 `after/`에 있다.
 
 | 목표 | 항목 | Android | iOS | 사진 |
 | --- | --- | --- | --- | --- |
@@ -44,30 +44,39 @@
 | 8 | 가로로 밀림 | 있음. 일간 31px, 루틴·업무 위키·내 글·머니로그·캔버스·공유 첨부 12px, 일정·할 일·알림·메모 4px, 경력 1px | 없음. 같은 12곳 모두 0px | 기존: `overflow-daily.png`, 값은 `{android,ios}-overflow.txt` |
 | 8 | 근무 기록 `처리할 것만` 테두리 | 있음 | 없음(402 폭에서는 한 줄이라 깨지지 않음) | `{android,ios}-g8-checkbox.png` |
 
-뒤의 과제가 알아둘 것:
+알아둘 것:
 
 - 경력과 업무일지의 높이는 기록이 많을수록 커진다. 기록이 없는 계정에서는 0이라 결함이 없는 것처럼 보인다.
 - iOS의 `없음` 중 가로 밀림과 체크 테두리는 폭 402에서만 봤다. 더 좁은 iPhone(375)은 확인하지 않았다.
 - 가로 밀림의 값은 기록에 따라 조금 다르다. 일정은 IMP-074에 12px로 적혀 있지만 이번에는 4px였다.
-- 약관 화면은 앱 틀(탭 줄) 없이 열린다. 내용이 길어 내려가는 것 자체는 정상일 수 있어 과제 6에서 원인을 가른다.
+- 약관 화면은 앱 틀(탭 줄) 없이 열린다. 아래 탭이 없는 화면의 글 길이라 결함으로 보지 않기로 했다.
 - iOS는 키보드가 뜨면 웹뷰가 이미 줄어든다(`innerHeight` 874→478). 남은 문제는 탭 줄과, 창 안에서 고른 칸이 보이는 자리로 옮겨지지 않는 것이다. Android는 줄지 않는다(780 그대로).
 - iOS에서 파일이 없는 것은 앱 자료 폴더와 공유 폴더에서 누른 뒤 앱이 만든 png·json·doc·pdf가 0개인 것으로 확인했다.
 
 ## 확인한 방법
 
-- iOS 시뮬레이터는 하드웨어 키보드가 연결된 것으로 여겨 화면 키보드를 숨긴다. 이 시뮬레이터에서만 `com.apple.keyboard.preferences`의 `AutomaticMinimizationEnabled`를 껐고 그대로 두었다. 이것을 켠 채로 보면 키보드가 아무것도 가리지 않는 것처럼 보인다.
+- iOS 시뮬레이터는 하드웨어 키보드가 연결된 것으로 여겨 화면 키보드를 숨긴다. 이 시뮬레이터에서만 `com.apple.keyboard.preferences`의 `AutomaticMinimizationEnabled`를 끄고 봤으며, 끝난 뒤 되돌렸다. 이것을 켠 채로 보면 키보드가 아무것도 가리지 않는 것처럼 보인다.
 - iOS의 값은 시뮬레이터에 설치된 앱 사본의 `index.html`에만 측정용 스크립트를 넣어 읽었다. 저장소와 빌드 결과에는 넣지 않았고, 끝난 뒤 원래 앱을 다시 설치했다. 누르기는 Maestro의 실제 터치다.
-- 도구(사진 폴더의 위 폴더): `ios-bridge.mjs`(먼저 켬) → `ios-inject.sh` → `ios.mjs '<단계>'`, Android는 `android.mjs '<단계>'`. 저장할 폴더는 `OUT`으로 바꾼다. 고치기 전 앱은 `before/app-before.apk`, `before/App-before.app`이다.
-- 시험 계정은 격리 개발 DB의 `shell-a-1225@example.com`(대화, 할 일, 경력 6개, 첨부가 있음)과 `shell-b-1225@example.com`이다. 비밀번호는 도구 폴더의 `seed.mjs`에 있다. 두 앱은 앞의 계정으로 로그인해 두었다.
+- 시험 계정은 격리 개발 DB에만 있는 `example.com` 계정 둘이다. 하나에는 대화, 할 일, 경력 6개, 첨부가 있다. 시연 그룹 `아침 6시 기상 모임`에 참여했다가 나왔다.
 
-## 빈 화면(과제 1)
+## 빈 화면
 
 - 원인: 빌드의 `base`가 `./`라 `/auth/login`을 새로 고치면 자산을 `/auth/assets/`에서 찾는다.
 - 사용자가 그 상태에 이르는 길(IMP-074 (10)에서 확인하지 못한 것)을 iOS에서 찾았다. iOS가 메모리를 되찾으려고 웹 화면 프로세스를 끝내면 Capacitor가 지금 주소를 다시 읽는다(`WebViewDelegationHandler.swift`의 `webViewWebContentProcessDidTerminate`). 그때 하위 주소에 있었으면 빈 화면만 남는다.
 - 고침: `vite.config.js`의 `base`를 `/`로, `desktop:build`는 `vite build --base=./`로. 데스크톱용 결과는 파일 전체가 전과 같다(`diff -r` 차이 0).
 - 배포 이미지는 원래 비지 않았다. `.gitlab/ci/linux.yml`이 `VITE_ROUTER_MODE: history`와 `npm run build:web -- --base=/`로 만들고, `infra/deploy/nginx.conf`가 없는 주소에 `index.html`로 답한다. GitLab Pages는 `scripts/build-pages.mjs`가 자기 `--base`(기본 `./`)와 해시 주소를 써서 영향이 없다. 비던 것은 옵션 없는 `npm run build:web` 결과와 앱뿐이다.
+- 고친 앱에서 iOS 웹 화면 프로세스를 처음 끝냈을 때 한 번, 4초 뒤에 비어 있었다. 그 뒤 18번(`ac4fe57e` 10번, `0cdaac89` 8번)은 0.5~2초에 스스로 돌아왔다. 처음 한 번의 까닭은 모른다(REVIEW).
 - `/records/daily`는 라우터에 없는 주소다. 고친 뒤에는 `찾는 화면이 없어요.` 안내가 나온다.
+
+## 고치면서 정한 것
+
+- 사용자가 정한 것은 설계 12의 DEC-171~DEC-173이고, 구현하면서 정한 것도 같은 곳에 있다.
+- Android는 공유와 인쇄의 결과를 알려 주지 않는다. 받는 앱이 파일을 끝까지 똑같이 읽는 것까지만 확인할 수 있었다.
+- Android 14까지와 15부터는 키보드와 상태 표시줄의 처리가 다른 코드다. 그래서 두 버전을 따로 봤다.
+- iOS의 공유 결과 판정과 PDF 여백은 27.3에서만 쟀다. 옛 iOS에서 한 번 봐야 한다.
+- 앱을 다시 만들 때는 `VITE_API_BASE_URL`을 넣어야 로그인이 된다. release 확인용 빌드는 주소 없이 만들었다.
 
 ## 다음 작업
 
-- 과제 2부터 위 표의 같은 이름으로 전후 사진을 견준다.
+- 남은 것은 backlog IMP-075에 있다. (1)~(4)를 먼저 본다.
+- 실제 기기와 서명한 release 앱은 확인하지 않았다.
