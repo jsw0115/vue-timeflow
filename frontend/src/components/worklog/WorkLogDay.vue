@@ -118,7 +118,7 @@ async function putLeave() {
 .worklog-day { padding: var(--sp-16); }
 .worklog-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
 .worklog-fields > .tb-button { justify-self: start; }
-.worklog-fields:disabled :deep(:is(input, select, textarea, .tb-button)) { background: var(--c-disabled-bg); color: var(--c-disabled-fg); cursor: not-allowed; }
+.worklog-fields:disabled :deep(:is(.tb-button, .tb-icon-button)) { background: var(--c-disabled-bg); color: var(--c-disabled-fg); border-color: transparent; cursor: not-allowed; }
 .worklog-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-12) var(--sp-16); }
 .worklog-head h2 { flex: 1 1 220px; margin: 0; font-size: var(--t-title-3-size); line-height: var(--t-title-3-line); font-weight: var(--t-title-3-weight); overflow-wrap: anywhere; }
 .worklog-times { display: flex; gap: var(--sp-8); }
