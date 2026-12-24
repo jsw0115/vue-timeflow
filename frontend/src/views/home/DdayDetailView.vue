@@ -23,20 +23,26 @@ const base = ref(null)
 const saving = createSaveState({ fields: { title: ['title', '제목'], date: ['date', '날짜'] } })
 const removing = createSaveState()
 const conflict = ref(null)
+// 앞 D-Day 요청이 아직 진행 중이면 그 '저장하는 중'은 남겨 겹쳐 보내지 않게 하고, 끝나면 그 요청 쪽에서 지운다
+const settle = (state) => { if (state.state.status !== 'saving') state.reset() }
 watchEffect(() => {
   if (!item.value || base.value?.id === item.value.id) return
   base.value = { ...item.value }
   draft.value = { title: item.value.title, category: item.value.category, date: '', body: item.value.body || '' }
   // 같은 화면에서 다른 D-Day로 옮기면 앞 D-Day의 비교 화면과 저장·삭제 문구를 남기지 않는다(다시 저장이 앞 D-Day를 덮지 않게)
   conflict.value = null
-  saving.reset()
-  removing.reset()
+  settle(saving)
+  settle(removing)
 })
 
 async function save() {
   if (!item.value || !draft.value.title.trim()) return
   conflict.value = null
-  const result = await saving.run(() => updateDday(item.value.id, { title: draft.value.title.trim(), category: draft.value.category, date: draft.value.date, body: draft.value.body }, base.value))
+  const opened = base.value
+  const result = await saving.run(() => updateDday(opened.id, { title: draft.value.title.trim(), category: draft.value.category, date: draft.value.date, body: draft.value.body }, opened))
+  if (result.busy) return
+  // 그사이 다른 D-Day로 옮겼으면(돌아와 입력을 새로 채운 때도) 결과를 지금의 기준·입력에 넣지 않는다(다음 저장이 덮지 않게)
+  if (base.value !== opened) return saving.reset()
   if (result.ok) { base.value = { ...result.value }; return }
   if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
 }
@@ -53,7 +59,7 @@ const compareRows = computed(() => {
 function keepMine() {
   base.value = { ...conflict.value.latest }
   conflict.value = null
-  removing.reset()
+  settle(removing)
   save()
 }
 function useLatest() {
@@ -61,14 +67,14 @@ function useLatest() {
   base.value = { ...latest }
   conflict.value = null
   saving.reset()
-  removing.reset()
+  settle(removing)
   draft.value = { title: latest.title, category: latest.category, date: '', body: latest.body || '' }
 }
 // 고정도 연 때의 version으로 보내고, 내 변경이면 기준 version을 따라 올린다(이어서 저장할 때 내 변경과 충돌하지 않게)
 async function pin() {
   if (!item.value) return
   const saved = await togglePin({ ...item.value, version: base.value?.version ?? item.value.version })
-  if (saved && base.value) base.value = { ...base.value, version: saved.version, pinned: saved.pinned }
+  if (saved && saved.id === base.value?.id) base.value = { ...base.value, version: saved.version, pinned: saved.pinned }
 }
 const removeMessage = computed(() => (removing.state.status === 'failed' || removing.state.status === 'conflict') ? (removing.state.error?.kind === 'conflict' ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : removing.state.message.replace('저장하지', '삭제하지')) : '')
 async function remove() {

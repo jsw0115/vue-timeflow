@@ -54,7 +54,10 @@ const stillOn = (id, state) => {
   return false
 }
 
+// 할 일을 열 때마다 는다. 저장하는 중에 갔다 돌아오면 같은 할 일이어도 입력을 새로 채웠다
+let visit = 0
 async function begin(id) {
+  visit++
   conflict.value = null
   // 같은 화면에서 다른 할 일로 바뀌면 앞 할 일의 저장·삭제·기록 결과 문구를 남기지 않는다
   settle(saving)
@@ -81,10 +84,12 @@ watch(draft, () => { if (quiet) { quiet = false; return } if (saving.state.statu
 
 async function save() {
   if (!task.value || !canSave.value) return
-  const id = currentId.value
+  const id = currentId.value, opened = visit
   const result = await saving.run(() => taskStore.saveDetail(base.value, draft.value, baseline.value))
   // 그사이 다른 할 일로 옮겼으면 앞 할 일의 결과를 새 할 일의 기준(version)·입력에 넣지 않는다(다음 저장이 앞 할 일을 덮지 않게)
   if (result.busy || !stillOn(id, saving)) return
+  // 돌아와 저장 전 내용으로 다시 채운 입력에 새 기준을 붙이면 다음 저장이 방금 저장한 내용을 모르고 덮는다
+  if (visit !== opened) return saving.reset()
   if (result.ok) {
     base.value = { ...result.value.task }
     baseline.value = result.value.baseline.map(item => ({ ...item }))

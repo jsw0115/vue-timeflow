@@ -402,18 +402,25 @@ test('일정을 지우는 중에 다른 일정을 열면, 늦게 온 409의 비�
   assert.deepEqual([server.db.get('d1').title, shown, vm.base.id, vm.detailDraft.title], ['남의 제목', undefined, 'd2', '다른 일정의 내 입력'])
 })
 
-/** D-Day 상세를 아무것도 그리지 않는 렌더러로 붙인다. 주소의 id가 바뀔 때 감시를 실제로 돌린다(앱은 같은 화면을 다시 쓴다). */
-async function liveDday() {
-  const component = (await load('views/home/DdayDetailView.vue')).default, node = () => ({})
-  const router = createRouter({ history: createMemoryHistory(), routes: ['/dday/:id', '/dday'].map((path) => ({ path, component: { render: () => null } })) })
-  await router.push('/dday/d1')
+/** 화면을 아무것도 그리지 않는 렌더러로 붙인다. 주소가 바뀔 때 감시를 실제로 돌린다(앱은 같은 화면을 다시 쓴다). */
+async function live(file, url) {
+  const component = (await load(file)).default, node = () => ({})
+  const router = createRouter({ history: createMemoryHistory(), routes: ['/dday/:id', '/tasks/:id', '/:p(.*)*'].map((path) => ({ path, component: { render: () => null } })) })
+  await router.push(url)
   const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {} })
   let vm
   const app = createApp({ render: () => h(component) }).use(router).provide(ssrContextKey, {})
   app.mixin({ created() { if (this.$.type === component) vm = this.$.setupState } })
   app.config.warnHandler = () => {} // SSR로 불러온 SFC에는 클라이언트 render가 없다는 경고뿐이다
   app.mount({})
-  return { app, vm, go: async (id) => { await router.push('/dday/' + id); await flush() } }
+  return { app, vm, router, go: async (to) => { await router.push(to); await flush() } }
+}
+const liveDday = () => live('views/home/DdayDetailView.vue', '/dday/d1')
+/** method 요청 하나를 붙잡는다. 돌려준 함수가 놓아주고, 그 뒤 요청은 바로 답한다. */
+function holdOne(server, method) {
+  let release
+  server.fail = (sent) => (sent === method ? new Promise((resolve) => { server.fail = () => 0; release = () => resolve(0) }) : 0)
+  return () => release()
 }
 
 test('D-Day 삭제가 409로 막힌 뒤나 막히기 전에 다른 D-Day로 옮기면, 비교 화면이 따라가 앞 D-Day를 덮지 않는다', async () => {
@@ -426,7 +433,7 @@ test('D-Day 삭제가 409로 막힌 뒤나 막히기 전에 다른 D-Day로 옮�
     if (when === '막히기 전') server.fail = (method) => (method === 'DELETE' ? new Promise((resolve) => { release = () => resolve(0) }) : 0)
     const job = vm.remove()
     await flush()
-    await go('d2')
+    await go('/dday/d2')
     vm.draft.title = '다른 날의 내 입력'
     release()
     await job
@@ -444,8 +451,132 @@ test('D-Day 저장이 409로 막힌 뒤 다른 D-Day로 옮겨도 비교 화면�
   server.change('d1', { title: '남의 제목' })
   await vm.save()
   assert.equal(vm.conflict?.latest.id, 'd1')
-  await go('d2')
+  await go('/dday/d2')
   if (vm.conflict) { vm.keepMine(); await flush() }
   assert.deepEqual([server.take().map(brief), server.db.get('d1').title, vm.conflict, vm.base.id], [['PUT d1 1'], '남의 제목', null, 'd2'])
+  app.unmount()
+})
+
+const twoDdays = () => signIn('/api/ddays', [{ ...SCREENS['D-Day'].row, id: 'd1' }, { ...SCREENS['D-Day'].row, id: 'd2', title: '다른 날' }])
+
+test('D-Day를 저장하는 중에 다른 D-Day로 옮긴 뒤 409가 와도 비교 화면이 뜨지 않고, 이어서 저장·삭제한 요청은 옮긴 D-Day로 간다', async () => {
+  const server = await twoDdays()
+  const { app, vm, go } = await liveDday()
+  server.change('d1', { title: '남의 제목' })
+  const release = holdOne(server, 'PUT'), job = vm.save()
+  await flush()
+  await go('/dday/d2')
+  vm.draft.title = '다른 날의 내 입력'
+  // 앞 저장이 끝나기 전에 누른 저장은 겹쳐 보내지 않고, 오류 없이 입력과 진행 상태를 그대로 둔다
+  await vm.save()
+  assert.deepEqual([server.take().map(brief), vm.saving.state.status, vm.draft.title], [['PUT d1 1'], 'saving', '다른 날의 내 입력'])
+  release()
+  await job
+  assert.deepEqual([vm.conflict, vm.base.id, vm.draft.title, vm.saving.state.status], [null, 'd2', '다른 날의 내 입력', 'idle'])
+  await vm.save()
+  await vm.remove()
+  assert.deepEqual([server.take().map(brief), server.db.get('d1')?.title, server.db.has('d2')], [['PUT d2 1', 'DELETE d2 2'], '남의 제목', false])
+  app.unmount()
+})
+
+test('D-Day 저장 409가 다른 D-Day로 옮긴 뒤 와도, 거기서 누른 "내 내용으로 다시 저장"이나 삭제가 앞 D-Day로 가지 않는다', async () => {
+  for (const press of ['keepMine', 'remove']) {
+    const server = await twoDdays()
+    const { app, vm, go } = await liveDday()
+    server.change('d1', { title: '남의 제목' })
+    const release = holdOne(server, 'PUT'), job = vm.save()
+    await flush()
+    await go('/dday/d2')
+    vm.draft.title = '다른 날의 내 입력'
+    release()
+    await job
+    server.take()
+    if (press === 'remove' || vm.conflict) await vm[press]()
+    await flush()
+    assert.deepEqual([server.take().map(brief), server.db.get('d1')?.title], [press === 'remove' ? ['DELETE d2 1'] : [], '남의 제목'], press)
+    app.unmount()
+  }
+})
+
+test('D-Day를 저장하는 중에 다른 D-Day로 옮긴 뒤 저장이 끝나도 옮긴 D-Day의 입력과 기준이 남는다', async () => {
+  const server = await twoDdays()
+  const { app, vm, go } = await liveDday()
+  vm.draft.title = '첫 날의 내 입력'
+  const release = holdOne(server, 'PUT'), job = vm.save()
+  await flush()
+  await go('/dday/d2')
+  vm.draft.title = '다른 날의 내 입력'
+  release()
+  await job
+  await flush()
+  assert.deepEqual([server.db.get('d1').title, vm.base.id, vm.draft.title, vm.saving.state.status], ['첫 날의 내 입력', 'd2', '다른 날의 내 입력', 'idle'])
+  app.unmount()
+})
+
+test('D-Day를 저장하는 중에 다른 곳에 갔다 돌아오면, 저장 전 내용으로 채운 입력이 방금 저장한 내용을 모르고 덮지 않는다', async () => {
+  const server = await twoDdays()
+  const { app, vm, go } = await liveDday()
+  vm.draft.title = '첫 날의 내 입력'
+  const release = holdOne(server, 'PUT'), job = vm.save()
+  await flush()
+  await go('/dday/d2')
+  await go('/dday/d1')
+  release()
+  await job
+  await vm.save()
+  assert.deepEqual([vm.draft.title, server.db.get('d1').title, vm.conflict?.latest.title], ['회의', '첫 날의 내 입력', '첫 날의 내 입력'])
+  app.unmount()
+})
+
+test('D-Day 고정이 다른 D-Day로 옮긴 뒤 끝나도, 옮긴 D-Day의 저장은 자기 version을 보낸다', async () => {
+  const server = await twoDdays()
+  const { app, vm, go } = await liveDday()
+  const release = holdOne(server, 'PUT'), job = vm.pin()
+  await flush()
+  await go('/dday/d2')
+  release()
+  await job
+  await vm.save()
+  assert.deepEqual([server.take().map(brief), server.db.get('d1').pinned, vm.base.id, vm.conflict], [['PUT d1 1', 'PUT d2 1'], true, 'd2', null])
+  app.unmount()
+})
+
+test('할 일을 저장·삭제하는 중에 다른 할 일로 옮긴 뒤 409가 와도 비교 화면이 뜨지 않고, 이어서 저장한 요청은 옮긴 할 일로 간다', async () => {
+  for (const [method, action] of [['PUT', 'save'], ['DELETE', 'remove']]) {
+    const server = await signIn('/api/tasks', [{ ...SCREENS['할 일'].row, id: 'd1' }, { ...SCREENS['할 일'].row, id: 'd2', title: '다른 일' }])
+    const { app, vm, go } = await live('views/tasks/TaskDetailView.vue', '/tasks/d1')
+    await flush()
+    vm.draft.title = '첫 일의 내 입력'
+    server.change('d1', { title: '남의 제목' })
+    const release = holdOne(server, method), job = vm[action]()
+    await flush()
+    confirmState.resolve?.(true)
+    await flush()
+    await go('/tasks/d2')
+    vm.draft.title = '다른 일의 내 입력'
+    release()
+    await job
+    assert.deepEqual([server.take().map(brief), vm.conflict, vm.base.id, vm.draft.title], [[`${method} d1 1`], null, 'd2', '다른 일의 내 입력'], action)
+    await vm.save()
+    assert.deepEqual([server.take().map(brief), server.db.get('d1').title, server.db.get('d2').title], [['PUT d2 1'], '남의 제목', '다른 일의 내 입력'], action)
+    app.unmount()
+  }
+})
+
+test('할 일을 저장하는 중에 다른 곳에 갔다 돌아오면, 저장 전 내용으로 채운 입력이 방금 저장한 내용을 모르고 덮지 않는다', async () => {
+  const server = await signIn('/api/tasks', [{ ...SCREENS['할 일'].row, id: 'd1' }, { ...SCREENS['할 일'].row, id: 'd2', title: '다른 일' }])
+  const { app, vm, go } = await live('views/tasks/TaskDetailView.vue', '/tasks/d1')
+  await flush()
+  vm.draft.title = '첫 일의 내 입력'
+  const release = holdOne(server, 'PUT'), job = vm.save()
+  await flush()
+  await go('/tasks/d2')
+  await go('/tasks/d1')
+  release()
+  await job
+  assert.deepEqual([vm.draft.title, vm.saving.state.status], ['회의', 'idle'])
+  vm.draft.body = '돌아와 적은 내용'
+  await vm.save()
+  assert.deepEqual([server.db.get('d1').title, vm.conflict?.latest.title, vm.draft.body], ['첫 일의 내 입력', '첫 일의 내 입력', '돌아와 적은 내용'])
   app.unmount()
 })
