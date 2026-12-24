@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       proxy: { '/api': { target: apiTarget, changeOrigin: true } },
     },
-    base: './',
+    // 상대 경로면 /auth/login 같은 하위 주소를 새로 고칠 때 자산을 /auth/assets/에서 찾아 빈 화면이 된다. file://로 여는 데스크톱만 --base=./로 덮는다
+    base: '/',
   }
 })

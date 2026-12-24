@@ -21,7 +21,7 @@
     "android:open": "cap open android",
     "ios:open": "cap open ios",
     "desktop:dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && electron .\"",
-    "desktop:build": "npm run build:web && electron-builder",
+    "desktop:build": "vite build --base=./ && electron-builder",
     "dev:web": "vite --open /",
     "dev:mobile": "vite --open /__preview?view=mobile",
     "dev:devices": "vite --open /__preview",
