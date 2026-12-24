@@ -549,9 +549,9 @@ test('바로 바뀐 계정의 안내는 로그인하라고 하지 않고, 앞 �
   assert.ok(SHELL.boardLostSwitched.en)
   const app = readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8')
   const line = app.split('\n').find((text) => text.includes('boardLostSwitched'))
-  assert.match(line, /v-if="\(sessionNotice\.lostBoard \|\| sessionNotice\.lostDraft\) && session\.userId"/)
+  assert.match(line, /v-if="\(sessionNotice\.lostBoard \|\| sessionNotice\.lostDraft \|\| everywhereFailure\) && session\.userId"/)
   assert.match(line, /role="alert"/)
-  assert.match(line, /@click="sessionNotice\.lostBoard = sessionNotice\.lostDraft = false"/)
+  assert.match(line, /@click="sessionNotice\.lostBoard = sessionNotice\.lostDraft = false; everywhere\.failure = ''"/)
   assert.doesNotMatch(line, /auth\/login/)
 })
 test('컬럼만 고친 로컬 보드도 옮기기 창에 나오고, 옮기면 다시 묻지 않는다', async () => {

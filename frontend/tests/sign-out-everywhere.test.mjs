@@ -1,16 +1,18 @@
 // "모든 기기에서 로그아웃"(보안 · 계정)이 실제로 보내는 요청, 서버가 답한 뒤에만 이 기기를 끝내는 것, 실패·취소·겹침·다른 창을 검사한다.
-// 앱의 보안 저장소까지 지워지는지는 session-app.test.mjs가, 포커스와 가로 배치는 브라우저 확인이 맡는다.
+// 화면을 떠나 있어도 진행 상태와 실패를 아는지, 지우기로 한 기록이 언제 지워지는지도 여기서 본다. 앱의 보안 저장소까지 지워지는지는 session-app.test.mjs가, 포커스와 가로 배치는 브라우저 확인이 맡는다.
 import test, { after, before, beforeEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { compile } from 'vue'
-import { drawn, load, mount, startSsr, stopSsr } from './helpers/ssr.mjs'
+import { compile, h, watch } from 'vue'
+import { drawn, load, mount, render, startSsr, stopSsr } from './helpers/ssr.mjs'
 import { EN } from '../src/features/i18n/dictionary.mjs'
 
 const SECTION = 'components/SignOutSection.vue', HERE = '/settings/security'
 const REVOKE = 'DELETE /api/user/sessions', LOGOUT = 'POST /api/auth/logout', REFRESH = 'POST /api/auth/refresh'
 const FAILED = '모든 기기에서 로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
 const UNKNOWN = '모든 기기에서 로그아웃됐는지 알 수 없어요. 잠시 뒤 다시 시도해 주세요.'
+const ENDED = '모든 기기에서 로그아웃됐는지 알 수 없어요. 다시 로그인한 뒤 한 번 더 눌러 주세요.'
+const EXPIRED = '로그인이 끝났어요.'
 const flush = async () => { for (let n = 0; n < 30; n++) await new Promise((done) => setImmediate(done)) }
 
 // ── 가짜 서버: 살아 있는 토큰만 받고, 모두 끊으면 access와 refresh가 함께 죽는다(SettingsService.revokeSessions). before로 답을 바꾸거나 붙잡는다 ──
@@ -33,13 +35,14 @@ globalThis.fetch = async (url, { method = 'GET', body, headers, signal } = {}) =
 /** match인 요청의 답을 정한다. 갈래마다 한 번이 아니라 계속 그렇게 답한다. */
 const answer = (match, make) => { intercept = (call, signal) => (call === match ? make(signal) : undefined) }
 
-let auth, confirmState, canvas, outbox
+let auth, confirmState, canvas, outbox, queue, everywhere
 before(async () => {
   await startSsr()
   auth = await load('features/auth/session.js')
   ;({ confirmState } = await load('design-system/components/tbConfirm.js'))
   canvas = await load('store/canvas.js')
-  ;({ outbox } = await load('features/offline/offlineQueue.js'))
+  queue = await load('features/offline/offlineQueue.js'); ({ outbox } = queue)
+  ;({ everywhere } = await load('features/auth/logoutEverywhere.js'))
 })
 after(stopSsr)
 beforeEach(async () => {
@@ -49,6 +52,11 @@ beforeEach(async () => {
   await auth.login('a@example.test', 'password-1'); await flush()
   sent = []
 })
+/** 답을 기다리는 요청을 하나 붙잡아 두고, 답을 보내는 함수를 준다. */
+function hold(match = REVOKE) { let open; answer(match, () => new Promise((done) => { open = done })); return (response) => open(response) }
+const done204 = () => { live.clear(); return { ok: true, status: 204, json: async () => null } }
+/** 셸(App.vue)이 그 화면에서 보이는 알림 글. */
+const shell = async (path) => ((await render('App.vue', {}, path)).match(/<p class="callout session-ended"[^>]*>[\s\S]*?<\/p>/g) ?? []).map((html) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())
 const tokens = () => ({ access: auth.session.accessToken, refresh: auth.session.refreshToken })
 /** 화면을 열고 단추를 눌러 확인 창이 뜬 상태로 돌려준다. */
 async function press() {
@@ -66,15 +74,15 @@ async function agree() {
 test('확인하면 DELETE를 한 번 보내고, 204를 받은 뒤 이 기기를 로그아웃하고 로그인 화면으로 간다', async () => {
   let open
   answer(REVOKE, () => new Promise((done) => { open = done }))
-  const before = tokens(), { path, vm } = await agree()
+  const before = tokens(), { path } = await agree()
   assert.deepEqual(sent, [REVOKE])
-  assert.deepEqual([tokens(), path(), vm.busy], [before, HERE, true], '서버가 답하기 전에는 이 기기를 그대로 둔다')
+  assert.deepEqual([tokens(), path(), everywhere.busy], [before, HERE, true], '서버가 답하기 전에는 이 기기를 그대로 둔다')
   live.clear(); open({ ok: true, status: 204, json: async () => null }); await flush()
   assert.deepEqual(sent, [REVOKE, LOGOUT])
   assert.deepEqual([auth.session.userId, auth.session.accessToken, path()], [undefined, undefined, '/auth/login'])
   assert.equal(sessionStorage.getItem('timeflow.session.v1'), '{}')
   assert.equal(auth.sessionNotice.ended, false)
-  assert.deepEqual([vm.busy, vm.failure], [false, ''])
+  assert.deepEqual([everywhere.busy, everywhere.failure], [false, ''])
 })
 
 test('확인 창은 파괴적 확인이고, 지금 쓰는 기기도 로그아웃된다고 알린다', async () => {
@@ -86,7 +94,7 @@ test('확인 창은 파괴적 확인이고, 지금 쓰는 기기도 로그아웃
 })
 
 test('실패 안내는 영어도 있다', () => {
-  for (const key of [FAILED, UNKNOWN]) assert.ok(EN[key], key)
+  for (const key of [FAILED, UNKNOWN, ENDED]) assert.ok(EN[key], key)
 })
 
 test('확인 창·캔버스 확인·보내지 않은 기록 창 어디서 취소해도 요청은 0건이고 로그인이 남는다', async () => {
@@ -136,9 +144,9 @@ const failures = {
 for (const [name, [call, make, message]] of Object.entries(failures)) {
   test(`${name}이면 이 기기도 로그아웃하지 않고 알린다`, async () => {
     answer(call, make)
-    const before = tokens(), { vm, path } = await agree()
+    const before = tokens(), { path } = await agree()
     assert.deepEqual(sent, [REVOKE])
-    assert.deepEqual([vm.failure, vm.busy, tokens(), path()], [message, false, before, HERE])
+    assert.deepEqual([everywhere.failure, everywhere.busy, tokens(), path()], [message, false, before, HERE])
     assert.equal(JSON.parse(sessionStorage.getItem('timeflow.session.v1')).userId, 'a@example.test')
   })
 }
@@ -148,10 +156,10 @@ test('30초 동안 답이 없으면 됐는지 알 수 없다고 알리고 로그
   const before = tokens()
   mock.timers.enable({ apis: ['setTimeout'] })
   try {
-    const { vm, path } = await agree()
-    assert.equal(vm.busy, true)
+    const { path } = await agree()
+    assert.equal(everywhere.busy, true)
     mock.timers.tick(30000); await flush()
-    assert.deepEqual([vm.failure, vm.busy, tokens(), path(), sent], [UNKNOWN, false, before, HERE, [REVOKE]])
+    assert.deepEqual([everywhere.failure, everywhere.busy, tokens(), path(), sent], [UNKNOWN, false, before, HERE, [REVOKE]])
   } finally { mock.timers.reset() }
 })
 
@@ -167,22 +175,166 @@ test('만료된 토큰을 갱신하다 30초가 지나면 DELETE는 반영되지
   answer(REFRESH, () => new Promise(() => {}))
   mock.timers.enable({ apis: ['setTimeout'] })
   try {
-    const { vm } = await agree()
+    await agree()
     mock.timers.tick(30000); await flush()
-    assert.deepEqual([vm.failure, sent], [FAILED, [REVOKE, REFRESH]])
+    assert.deepEqual([everywhere.failure, sent], [FAILED, [REVOKE, REFRESH]])
     assert.equal(auth.session.userId, 'a@example.test')
     mock.timers.tick(30000); await flush() // 갱신 자체의 제한(60초)까지 흘려 다음 시험에 남기지 않는다
   } finally { mock.timers.reset() }
 })
 
-test('이미 다른 곳에서 끊긴 로그인이면 성공했다고 옮겨 가지 않고, 로그인이 끝났다는 안내에 맡긴다', async () => {
+/** 이 기기의 로그인만 서버에서 끝났다. 갱신이 거절된 뒤 다른 창의 답을 1초 기다린다. */
+const until = async (check) => { for (let n = 0; n < 60 && !check(); n++) await new Promise((next) => setTimeout(next, 50)); await flush() }
+test('이 기기의 로그인만 이미 끝났으면 다른 기기까지 끊었는지 알 수 없다고 알리고, "로그인이 끝났어요"와 겹쳐 알리지 않는다', async () => {
   live.clear()
-  const { vm, done, path } = await press()
-  confirmState.resolve(true); await done
-  for (let n = 0; n < 60 && auth.session.userId; n++) await new Promise((next) => setTimeout(next, 50)) // 다른 창의 답을 1초 기다린다
+  const { path } = await agree()
+  await until(() => !auth.session.userId)
+  assert.deepEqual([everywhere.failure, everywhere.busy, path()], [ENDED, false, HERE])
+  assert.deepEqual(sent, [REVOKE, REFRESH])
+  for (const at of [HERE, '/tasks']) assert.deepEqual(await shell(at), [`${ENDED} 로그인 닫기`], at)
+  const login = await render('views/auth/LoginView.vue', {}, '/auth/login')
+  assert.deepEqual([login.includes(ENDED), login.includes(EXPIRED)], [true, false])
+  // 다시 로그인하면 할 일을 알았으니 지운다. 그 뒤의 만료는 평소 안내로 알린다
+  await auth.login('a@example.test', 'password-1')
+  assert.deepEqual([everywhere.failure, await shell('/tasks')], ['', []])
+  auth.clearSession(); auth.sessionNotice.ended = true
+  assert.match((await shell('/tasks'))[0], /^로그인이 끝났어요/)
+})
+
+test('로그인이 끝난 순간부터 "로그인이 끝났어요"가 먼저 나왔다 바뀌지 않는다', async () => {
+  live.clear()
+  const seen = [], stop = watch(() => auth.sessionNotice.ended && (everywhere.failure || EXPIRED), (text) => { if (text) seen.push(text) }, { flush: 'sync' })
+  await agree(); await until(() => !auth.session.userId); stop()
+  assert.deepEqual([...new Set(seen)], [ENDED])
+})
+
+test('확인 창이 떠 있는 사이 로그인이 끝났으면 요청을 보내지 않고 알린다', async () => {
+  const { done, path } = await press()
+  auth.clearSession(); sent = []
+  confirmState.resolve(true); await done; await flush()
+  assert.deepEqual([sent, everywhere.failure, everywhere.busy, path()], [[], ENDED, false, HERE])
+  assert.deepEqual(await shell(HERE), [`${ENDED} 로그인 닫기`])
+})
+
+test('보내지 않은 기록 창이 떠 있는 사이 로그인이 끝나 창이 사라져도 알린다. 이 기기만 로그아웃하려던 것이면 알리지 않는다', async (t) => {
+  const view = await drawn(SECTION, {}, { TbButton: await tbButton(), OutboxLogoutDialog: { props: ['clearLater'], render() { return h('dialog', { later: this.clearLater }) } } })
+  t.after(() => view.app.unmount())
+  const click = (at) => view.find('button')[at].on.click({ preventDefault() {} })
+  for (const [at, message] of [[0, ''], [1, ENDED]]) {
+    await auth.login('a@example.test', 'password-1'); await flush()
+    outbox.state.items = [{ seq: 1 }]
+    click(at); await flush(); confirmState.resolve?.(true); await flush()
+    assert.deepEqual(view.find('dialog').map((el) => el.later), [at === 1], '모든 기기에서 로그아웃할 때만 지우기를 뒤로 미룬다')
+    sent = []; auth.clearSession(); await flush()
+    assert.deepEqual([view.find('dialog').length, sent, everywhere.failure], [0, [], message])
+  }
+})
+
+test('서버가 끊었다고 답했으면, 그 전에 이 창의 로그인이 끝났어도 된 것으로 보고 로그인 화면으로 간다', async () => {
+  const open = hold(), { path } = await agree()
+  auth.clearSession(); auth.sessionNotice.ended = true
+  open(done204()); await flush()
+  assert.deepEqual([path(), everywhere.failure, everywhere.busy, auth.sessionNotice.ended, sent], ['/auth/login', '', false, false, [REVOKE]])
+})
+
+test('보내는 중에 화면을 떠났다 돌아오면 두 단추가 잠겨 있고, 떠난 사이 실패했으면 셸이 알리고 돌아온 화면에 안내가 있다', async () => {
+  const stubs = { TbButton: await tbButton(), OutboxLogoutDialog: () => null }, open = hold()
+  const buttons = (view) => view.find('button').map((el) => [el['aria-busy'] === 'true', el['aria-disabled'] === 'true'])
+  const alerts = (view) => view.find('p').filter((el) => el.role === 'alert').length
+  const first = await drawn(SECTION, {}, stubs)
+  first.find('button')[1].on.click({ preventDefault() {} }); await flush(); confirmState.resolve(true); await flush()
+  first.app.unmount()
+  assert.deepEqual(await shell('/tasks'), [])
+
+  const second = await drawn(SECTION, {}, stubs)
+  assert.deepEqual([buttons(second), alerts(second)], [[[false, true], [true, false]], 0])
+  for (const el of second.find('button')) el.on.click({ preventDefault() {} })
   await flush()
-  assert.deepEqual([auth.sessionNotice.ended, path(), vm.failure, vm.busy], [true, HERE, '', false])
-  assert.ok(!sent.includes(LOGOUT))
+  assert.deepEqual([sent, confirmState.open], [[REVOKE], false])
+  second.app.unmount()
+  open(reply(500)); await flush()
+
+  assert.deepEqual(await shell('/tasks'), [`${UNKNOWN} 닫기`])
+  assert.deepEqual(await shell(HERE), [], '보안 · 계정에서는 그 자리의 안내 하나만 보인다')
+  const third = await drawn(SECTION, {}, stubs)
+  assert.deepEqual([buttons(third), alerts(third)], [[[false, false], [false, false]], 1])
+  third.app.unmount()
+})
+
+test('보내는 중에 화면을 떠난 뒤 성공하면 로그인 화면으로 간다', async () => {
+  const open = hold(), { vm, path } = await agree()
+  await vm.router.push('/tasks')
+  open(done204()); await flush()
+  assert.deepEqual([path(), auth.session.userId, await shell('/tasks')], ['/auth/login', undefined, []])
+})
+
+test('앞 계정의 진행 상태와 실패는 다음 계정에 보이지 않고, 늦게 온 실패도 남지 않는다', async () => {
+  const open = hold()
+  await agree()
+  assert.equal(everywhere.busy, true)
+  await auth.logout(); await auth.login('b@example.test', 'password-1')
+  assert.deepEqual([everywhere.busy, everywhere.failure], [false, ''])
+  open(reply(500)); await flush()
+  assert.deepEqual([everywhere.busy, everywhere.failure, await shell('/tasks')], [false, '', []])
+
+  answer(REVOKE, () => reply(500))
+  await agree()
+  assert.equal(everywhere.failure, UNKNOWN)
+  await auth.login('c@example.test', 'password-1')
+  assert.deepEqual([everywhere.failure, await shell('/tasks')], ['', []])
+})
+
+test('실패 안내가 남은 채 나중에 로그인이 끝나면, 지난 실패가 아니라 로그인이 끝났다고 알린다', async () => {
+  answer(REVOKE, () => reply(500))
+  await agree()
+  assert.deepEqual(await shell('/tasks'), [`${UNKNOWN} 닫기`])
+  auth.clearSession(); auth.sessionNotice.ended = true
+  assert.match((await shell('/tasks'))[0], /^로그인이 끝났어요/)
+})
+
+test('"지우고 로그아웃"은 서버가 끊었다고 답한 뒤에만 지운다. 실패하면 기록도 남겨 둔 설정도 그대로고, 지운 것으로 표시하지 않는다', async () => {
+  const wiped = [], kept = async () => [(await outbox.refresh()).length, (await queue.settingsStorage.list('a@example.test')).length]
+  queue.onOutboxClear((owner) => { wiped.push([owner, [...sent]]) })
+  answer('POST /api/memos', () => reply(503))
+  await outbox.enqueue({ kind: 'memo', op: 'create', body: { title: '보내지 않은 메모' } })
+  await queue.settingsStorage.put({ owner: 'a@example.test', seq: 'start', body: {} })
+  const { vm } = await agree()
+  assert.deepEqual([vm.asking, vm.all], [true, true])
+  const emitted = [], dialog = await mount('components/OutboxLogoutDialog.vue', { clearLater: true, onLogout: (...given) => emitted.push(given) })
+  await dialog.vm.clearThenLogout()
+  assert.deepEqual([emitted.length, await kept(), wiped], [1, [1, 1], []])
+
+  answer(REVOKE, () => reply(500)); sent = []
+  await vm.finish(...emitted[0])
+  assert.deepEqual([everywhere.failure, await kept(), wiped, sent], [UNKNOWN, [1, 1], [], [REVOKE]])
+
+  intercept = null; sent = []
+  await vm.finish(...emitted[0])
+  assert.deepEqual(wiped, [['a@example.test', [REVOKE]]], '끊은 뒤, 이 기기를 로그아웃하기 전에 어느 계정인지 정한다')
+  assert.equal(auth.session.userId, undefined)
+  await auth.login('a@example.test', 'password-1')
+  assert.deepEqual(await kept(), [0, 0])
+})
+
+test('지우기가 오래 걸려도 이 기기의 로그아웃을 붙잡지 않는다', async () => {
+  const { logoutEverywhere } = await load('features/auth/logoutEverywhere.js')
+  let cleared, left = false
+  void logoutEverywhere(() => new Promise((done) => { cleared = done })).then((value) => { left = value })
+  await flush()
+  assert.deepEqual([auth.session.userId, left, sent], [undefined, false, [REVOKE, LOGOUT]])
+  cleared(); await flush()
+  assert.equal(left, true)
+})
+
+test('이 기기에서 로그아웃과 채팅의 "지우고 로그아웃"은 지금처럼 다 지운 뒤에 로그아웃한다', async () => {
+  const order = [], real = outbox.clear
+  outbox.clear = async () => { await flush(); order.push('지움') }
+  try {
+    const { vm } = await mount('components/OutboxLogoutDialog.vue', { onLogout: (...given) => order.push(['로그아웃', ...given]) })
+    await vm.clearThenLogout()
+  } finally { outbox.clear = real }
+  assert.deepEqual(order, ['지움', ['로그아웃']])
+  assert.match(readFileSync(new URL('../src/features/chat/views/ChatWorkspace.vue', import.meta.url), 'utf8'), /<OutboxLogoutDialog v-if="confirmSignOut" @logout="finishSignOut" @close/)
 })
 
 test('모두 끊은 뒤의 마지막 저장이 401과 갱신 거절을 받아도 "로그인이 끝났어요"를 띄우지 않는다', async () => {

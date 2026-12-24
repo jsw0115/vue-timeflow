@@ -33,6 +33,8 @@ import { hasOpenOverlay } from './composables/useOverlayFocus.js'
 import { holdChatWhileSignedIn } from './features/chat/model/chatStore'
 import PlannerViewSettings from './components/PlannerViewSettings.vue'
 import { session, sessionNotice } from './features/auth/session.js'
+import { everywhere } from './features/auth/logoutEverywhere.js'
+import { translate } from './features/i18n/translate.mjs'
 import { themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
 import { refreshAdminButton } from './features/admin/admin.js'
 import { useRecording } from './features/recording/useRecording.js'
@@ -62,6 +64,8 @@ provide('pageActionSlot', {
 // 표시 언어(PR-32 1단계): 사이드바·머리글 문구만 바꾸고 화면 본문은 한국어 그대로다. 바뀐 부분에만 lang을 붙인다
 const locale = computed(() => localeState.locale)
 const t = (key, vars) => shellText(key, locale.value, vars)
+// 모든 기기에서 로그아웃하지 못했다는 안내. 로그인한 채 보안 · 계정에 있으면 그 자리(SignOutSection)가 알린다
+const everywhereFailure = computed(() => (session.userId && route.path === '/settings/security' ? '' : translate(everywhere.failure, locale.value)))
 // 본문 바로가기: 주소(해시 라우터 포함)를 건드리지 않고 본문 영역으로 초점만 옮긴다
 const skipToMain = () => document.getElementById('main-content')?.focus()
 // 본문까지 옮긴 화면에서만 문서 언어와 본문 문구(tr)를 바꾼다(대화 상자 포함). 나머지 화면은 본문이 한국어라 ko다
@@ -201,8 +205,8 @@ onBeforeUnmount(() => {
       <TbRecordingBar v-if="isChat" class="chat-recording" :recording="recording" :elapsed="recordingElapsed" placement="chip" @stop="stopRecording" />
       <AppHeader v-if="!isChat" :page-name="pageName" :page-group="pageGroupText" :page-desc="pageDesc" :heading-lang="headingLang" :has-page-actions="pageActionCount > 0" :recording="recording" :elapsed="recordingElapsed" @open-search="showSearch = true" @open-create="openComposer" @stop-recording="stopRecording" />
       <!-- 서버가 세션을 끝냈으면(정지·강제 로그아웃·만료) 조용히 로그아웃하지 않고 알린다(BUG-015). 다른 창의 로그아웃까지 포함해 저장하지 못한 캔버스 변경이 사라졌으면 함께 알린다(IMP-046) -->
-      <p v-if="(sessionNotice.ended || sessionNotice.lostBoard || sessionNotice.lostDraft) && !session.userId" class="callout session-ended" role="alert" :lang="locale">{{ [sessionNotice.lostBoard && t('boardLost'), sessionNotice.lostDraft && t('draftLost'), sessionNotice.ended && t('sessionEnded')].filter(Boolean).join(' ') }} <router-link to="/auth/login" class="inline-link">{{ t('signIn') }}</router-link> <button type="button" class="button-text" @click="sessionNotice.ended = sessionNotice.lostBoard = sessionNotice.lostDraft = false">{{ t('close') }}</button></p>
-      <p v-if="(sessionNotice.lostBoard || sessionNotice.lostDraft) && session.userId" class="callout session-ended" role="alert" :lang="locale">{{ [sessionNotice.lostBoard && t('boardLostSwitched'), sessionNotice.lostDraft && t('draftLostSwitched')].filter(Boolean).join(' ') }} <button type="button" class="button-text" @click="sessionNotice.lostBoard = sessionNotice.lostDraft = false">{{ t('close') }}</button></p>
+      <p v-if="(sessionNotice.ended || sessionNotice.lostBoard || sessionNotice.lostDraft) && !session.userId" class="callout session-ended" role="alert" :lang="locale">{{ [sessionNotice.lostBoard && t('boardLost'), sessionNotice.lostDraft && t('draftLost'), sessionNotice.ended && (everywhereFailure || t('sessionEnded'))].filter(Boolean).join(' ') }} <router-link to="/auth/login" class="inline-link">{{ t('signIn') }}</router-link> <button type="button" class="button-text" @click="sessionNotice.ended = sessionNotice.lostBoard = sessionNotice.lostDraft = false">{{ t('close') }}</button></p>
+      <p v-if="(sessionNotice.lostBoard || sessionNotice.lostDraft || everywhereFailure) && session.userId" class="callout session-ended" role="alert" :lang="locale">{{ [sessionNotice.lostBoard && t('boardLostSwitched'), sessionNotice.lostDraft && t('draftLostSwitched'), everywhereFailure].filter(Boolean).join(' ') }} <button type="button" class="button-text" @click="sessionNotice.lostBoard = sessionNotice.lostDraft = false; everywhere.failure = ''">{{ t('close') }}</button></p>
       <WithdrawalBanner v-if="!isChat" />
       <NoticeBanner v-if="!isChat" />
       <p v-if="themeMigrationNotice" class="callout" role="status" :lang="locale">{{ t('themeMigrated') }} <button type="button" class="button-text" @click="dismissThemeMigrationNotice">{{ t('close') }}</button></p>

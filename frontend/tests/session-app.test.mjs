@@ -178,7 +178,8 @@ test('앱: 모든 기기에서 로그아웃하지 못했으면 저장된 토큰�
   await login(app, 'u1')
   const kept = vault.get(SLOT)
   server.refusing = true
-  await assert.rejects(app.logoutEverywhere(), { message: /하지 못했어요/ })
+  assert.equal(await app.logoutEverywhere(), false)
+  assert.match(app.everywhere.failure, /하지 못했어요/)
   assert.deepEqual([app.session.userId, vault.get(SLOT) === kept, server.revokes], ['u1', true, []])
   assert.equal((await launch()).drawn.userId, 'u1')
 })

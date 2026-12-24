@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BrandMark from '../../components/brand/BrandMark.vue'
 import { inApp, login, session, sessionNotice } from '../../features/auth/session'
+import { everywhere } from '../../features/auth/logoutEverywhere.js'
 
 const router = useRouter()
 const route = useRoute()
@@ -56,7 +57,7 @@ function social(provider) {
         <h2>{{ tr('로그인') }}</h2>
         <p v-if="sessionNotice.lostBoard && !session.userId" class="input-field-help" role="status">{{ tr('로그인이 끝나서, 저장을 확인하지 못한 프로젝트 캔버스 변경이 사라졌어요. 다시 로그인하면 마지막으로 저장된 보드를 볼 수 있어요.') }}</p>
         <p v-if="sessionNotice.lostDraft && !session.userId" class="input-field-help" role="status">{{ tr('로그인이 끝나서, 저장하지 않은 업무 내용이 사라졌어요. 다시 로그인하면 마지막으로 저장한 내용을 볼 수 있어요.') }}</p>
-        <p v-if="sessionNotice.ended" class="input-field-help" role="status">{{ tr('로그인이 끝났어요. 지금 보이는 기록은 이 브라우저에 있는 것이에요. 계정 기록을 보려면 다시 로그인해 주세요.') }}</p>
+        <p v-if="sessionNotice.ended" class="input-field-help" role="status">{{ everywhere.failure ? tr(everywhere.failure) : tr('로그인이 끝났어요. 지금 보이는 기록은 이 브라우저에 있는 것이에요. 계정 기록을 보려면 다시 로그인해 주세요.') }}</p>
         <p v-if="joined" class="input-field-help login-joined" data-state="success" role="status">{{ tr('가입을 마쳤어요. 가입한 이메일과 비밀번호로 로그인해 주세요.') }}</p>
         <form novalidate @submit.prevent="signIn">
           <label for="login-email">{{ tr('이메일') }}</label>

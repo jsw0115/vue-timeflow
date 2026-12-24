@@ -1,10 +1,10 @@
 <!-- 이 기기에서 계정 로그아웃한다. 보내지 않은 기록이 있으면 먼저 어떻게 할지 묻는다(PR-12, UF-105). -->
 <script setup>
 import { tr } from '../store/locale'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { logout, session } from '../features/auth/session.js'
-import { logoutEverywhere } from '../features/auth/logoutEverywhere.js'
+import { everywhere, logoutEverywhere } from '../features/auth/logoutEverywhere.js'
 import { outbox } from '../features/offline/offlineQueue.js'
 import { confirmBoardSignOut } from '../store/canvas'
 import { tbConfirm } from '../design-system/components/tbConfirm.js'
@@ -13,28 +13,33 @@ import OutboxLogoutDialog from './OutboxLogoutDialog.vue'
 
 const router = useRouter()
 const asking = ref(false)
-const busy = ref(false)
-const everywhere = ref(false)
-const failure = ref('')
+const leaving = ref(false)
+// 지금 고른 것이 모든 기기에서 로그아웃인가. 보내는 중인지와 실패는 화면을 떠나도 남게 everywhere에 있다
+const all = ref(false)
 async function signOut() { if (!(await confirmBoardSignOut())) return; if (outbox.state.items.length) asking.value = true; else void finish() }
-function signOutHere() { everywhere.value = false; return signOut() }
+function signOutHere() { all.value = false; return signOut() }
 async function signOutEverywhere() {
   if (!(await tbConfirm({ tone: 'destructive', title: tr('모든 기기에서 로그아웃할까요?'), description: tr('지금 쓰는 이 기기도 함께 로그아웃돼요. 다시 쓰려면 기기마다 로그인해야 해요.'), confirmLabel: tr('로그아웃') }))) return
-  everywhere.value = true
+  all.value = true
   await signOut()
 }
-async function finish() {
+async function finish(clear) {
   asking.value = false
-  failure.value = ''
-  busy.value = true
-  let left = true
-  try {
-    if (everywhere.value) left = await logoutEverywhere()
+  if (all.value) { if (!(await logoutEverywhere(clear))) return }
+  else {
+    leaving.value = true
     // 연결이 없어 서버에 알리지 못해도 이 기기의 로그인 정보는 지운다(logout의 finally)
-    else await logout().catch(() => { /* 서버 토큰은 만료되면 끝난다 */ })
-  } catch (error) { left = false; failure.value = error.message } finally { busy.value = false }
-  if (left) await router.push('/auth/login')
+    await logout().catch(() => { /* 서버 토큰은 만료되면 끝난다 */ })
+    leaving.value = false
+  }
+  await router.push('/auth/login')
 }
+// 기록 창은 로그인이 끝나면 고르기 전에 사라진다. 모든 기기에서 로그아웃하려던 사람에게는 끊지 못했다고 알린다
+watch(() => session.userId, (userId) => {
+  if (!asking.value) return
+  asking.value = false
+  if (!userId && all.value) void finish()
+})
 </script>
 
 <template>
@@ -42,11 +47,11 @@ async function finish() {
     <div id="sign-out-title" class="section-label">{{ tr('이 기기의 로그인') }}</div>
     <p class="form-note">{{ tr('{email} 계정으로 로그인했어요.', { email: session.email }) }}</p>
     <div class="sign-out-actions">
-      <TbButton :loading="busy && !everywhere" :disabled="busy && everywhere" @click="signOutHere">{{ busy && !everywhere ? tr('로그아웃하는 중') : tr('이 기기에서 로그아웃') }}</TbButton>
-      <TbButton :loading="busy && everywhere" :disabled="busy && !everywhere" @click="signOutEverywhere">{{ busy && everywhere ? tr('로그아웃하는 중') : tr('모든 기기에서 로그아웃') }}</TbButton>
+      <TbButton :loading="leaving" :disabled="everywhere.busy" @click="signOutHere">{{ leaving ? tr('로그아웃하는 중') : tr('이 기기에서 로그아웃') }}</TbButton>
+      <TbButton :loading="everywhere.busy" :disabled="leaving" @click="signOutEverywhere">{{ everywhere.busy ? tr('로그아웃하는 중') : tr('모든 기기에서 로그아웃') }}</TbButton>
     </div>
-    <p v-if="failure" class="input-field-help sign-out-error" data-state="error" role="alert">{{ tr(failure) }}</p>
-    <OutboxLogoutDialog v-if="asking" @logout="finish" @close="asking = false" />
+    <p v-if="everywhere.failure" class="input-field-help sign-out-error" data-state="error" role="alert">{{ tr(everywhere.failure) }}</p>
+    <OutboxLogoutDialog v-if="asking" :clear-later="all" @logout="finish" @close="asking = false" />
   </section>
 </template>
 
