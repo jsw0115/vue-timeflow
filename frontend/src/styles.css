@@ -36,6 +36,8 @@ h1.heading-title-lg{font-size:var(--type-title-lg-size);font-weight:var(--type-h
 h1.heading-title-md{font-size:var(--type-title-md-size);font-weight:var(--type-heading-weight);line-height:1.4;letter-spacing:var(--type-heading-tracking)}
 /* 앱 셸 밖 화면의 본문 영역. 전역 main의 여백·높이·안쪽 스크롤을 쓰지 않아 화면 모양은 그대로다(IMP-023) */
 main.bare-main{width:auto;height:auto;padding:0;margin:0;overflow:visible;flex:none}
+/* 아이폰 앱의 상태 표시줄 자리. 화면을 내려도 로고와 본문이 시계 뒤로 들어가지 않는다. 브라우저와 Android에서는 높이가 0이다 */
+main.bare-main::before{content:'';display:block;position:sticky;top:0;z-index:var(--z-sticky);height:env(safe-area-inset-top);background:var(--c-canvas)}
 p{color:var(--color-body);line-height:1.6;font-weight:400}
 .actions{display:flex;gap:var(--space-md);align-items:center;flex:none}
 /* 화면 대표 행동(PageActions.vue)이 헤더 오른쪽 끝에 들어온다. 좁은 화면에서는 같은 일을 하는 전역 '새 글 작성'을 접는다. */
@@ -320,7 +322,7 @@ a.trow{color:inherit;text-decoration:none}
 /* ---- 87 화면 확장분 공통 패턴 (보충 반영 포함) ---- */
 
 /* 인증/온보딩 (bare 레이아웃) */
-.auth-split{display:flex;min-height:100vh}
+.auth-split{display:flex;min-height:calc(100vh - env(safe-area-inset-top))}
 .auth-side{flex:1;min-width:0;background:var(--color-foreground);display:flex;flex-direction:column;justify-content:space-between;padding:48px;color:var(--color-on-primary)}
 .auth-side h1{color:var(--color-on-primary);font-family:var(--font-sans);font-size:2.25rem;font-weight:600;line-height:1.25;letter-spacing:-.02em;margin:0 0 16px;word-break:keep-all}.auth-brand{display:flex;align-items:center;gap:var(--space-sm);font-weight:600}.auth-mark{width:28px;height:28px;flex:none}.auth-eyebrow{font-size:var(--type-caption-size);font-weight:600;margin:0 0 var(--space-lg)}
 .auth-side p{color:var(--color-on-primary);opacity:.7}

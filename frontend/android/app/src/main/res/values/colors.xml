@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 창 배경. 디자인 토큰 c-canvas(라이트)와 같은 값이다. 다크는 values-night에 있고, 앱이 뜬 뒤에는 화면 테마의 색으로 바뀐다 -->
+<resources>
+    <color name="canvas">#F7F7F6</color>
+</resources>

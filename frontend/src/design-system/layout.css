@@ -34,6 +34,8 @@
   background: var(--c-surface);
   border-top: 1px solid var(--c-line);
 }
+/* 앱에서 키보드가 열린 동안 입력칸에 자리를 내준다. 표시는 shell/nativeShell.js가 단다 */
+:root[data-keyboard="open"] .app-tabbar { display: none; }
 .tab-item {
   position: relative;
   display: flex;

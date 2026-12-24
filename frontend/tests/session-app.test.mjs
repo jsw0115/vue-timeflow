@@ -526,10 +526,11 @@ test('Android는 백업과 기기 간 옮기기에서 모든 영역을 뺀다', 
   }
 })
 
-test('네이티브에는 보안 저장소 플러그인만 넣는다. 쓰지 않는 @capacitor/app은 직접 적지 않는다', () => {
+test('네이티브에는 승인한 플러그인만 넣는다: 보안 저장소와 앱 화면용 다섯 개(D12, IMP-074)', () => {
   const { dependencies } = JSON.parse(text('package.json'))
   assert.equal(dependencies['@aparajita/capacitor-secure-storage'], '^7.1.6')
-  assert.equal(dependencies['@capacitor/app'], undefined)
+  // 앞의 넷은 Capacitor 자체다
+  assert.deepEqual(Object.keys(dependencies).filter((name) => name.startsWith('@capacitor/')).sort(), ['android', 'cli', 'core', 'ios', 'app', 'filesystem', 'keyboard', 'share', 'status-bar'].map((name) => '@capacitor/' + name).sort())
   assert.match(text('ios/App/Podfile'), /pod 'AparajitaCapacitorSecureStorage'/)
   assert.match(text('android/capacitor.settings.gradle'), /aparajita-capacitor-secure-storage/)
 })
