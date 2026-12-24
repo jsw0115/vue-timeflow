@@ -54,11 +54,8 @@ watch(() => route.params.section, async (id, prev) => {
   // 다른 화면으로 떠나 목록이 사라졌으면 건드리지 않는다
   if (!listEl.value) return
   if (id) {
-    if (listEl.value.getClientRects().length) {
-      // 2열: 긴 구역을 내려 읽다가 다른 행을 누르면 새 구역 머리가 화면 위에 남는다. 목록은 붙어 있어 행은 그대로 보인다
-      if (paneEl.value && paneEl.value.getBoundingClientRect().top < 0) paneEl.value.scrollIntoView({ block: 'start' })
-      return
-    }
+    // 2열에서는 포커스를 고른 행에 둔다. 새 구역 머리는 경로가 바뀔 때 맨 위로 올리는 router/scrollTop.mjs가 보인다
+    if (listEl.value.getClientRects().length) return
     const heading = paneEl.value?.querySelector('h2')
     if (heading) { heading.tabIndex = -1; heading.focus() }
     return
@@ -107,7 +104,6 @@ watch(() => route.params.section, async (id, prev) => {
 /* 기본(좁은 화면)은 한 열이다. 구역을 열면 목록을, 목록이면 구역을 뺀다. 화면 이동 상태라 C4(좁은 화면이 내용을 숨김)와 다르고, display:none이라 포커스·낭독에서도 빠진다 */
 .settings-layout { display: grid; gap: var(--sp-24); align-items: start; }
 .settings-list, .settings-pane { min-width: 0; }
-.settings-pane { scroll-margin-top: var(--sp-16); }
 /* 옛 전역 nav 규칙(사이드바용 grid·음수 여백·세로 스크롤, nav span 폭 18px·가운데 정렬)이 이 목록에 걸려 되돌린다. span 폭 규칙은 행 제목을 한 글자 폭으로 줄였다 */
 .settings-list { display: block; margin: 0; padding: 0; overflow: visible; }
 .settings-list span { width: auto; text-align: start; }
