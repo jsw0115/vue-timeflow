@@ -72,6 +72,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -211,27 +212,34 @@ class ChatConnectionTest {
     @Test void windowsClosedBehindALateProxyDoNotCountTowardTheLimit() throws Exception {
         var me = user();
         var pumps = Executors.newCachedThreadPool();
-        try (var proxy = lateProxy(pumps)) {
+        var closed = new CountDownLatch(5);
+        try (var proxy = lateProxy(pumps, closed)) {
             for (int i = 0; i < 5; i++) {
                 var stream = new Stream(token(me), proxy.getLocalPort());
                 assertTrue(stream.receives("connected"));
+                // 이벤트의 끝까지 읽고 닫는다. 남은 조각이 닫힌 창에 닿으면 프록시가 heartbeat 전에 끊는다
+                while (!stream.in.readLine().isEmpty()) { }
                 stream.close();
             }
-            Thread.sleep(200); // 프록시가 창의 끊김을 읽는 시간
+            assertTrue(closed.await(5, TimeUnit.SECONDS), "프록시가 창의 끊김을 읽어야 한다");
             assertEquals(200, new Stream(me).status);
         } finally { pumps.shutdownNow(); }
     }
 
-    /** 창이 닫혀도 서버 쪽은 바로 닫지 않고, 그 뒤의 전송 두 번을 끝까지 받고서야 닫는 중간 서버(Nginx·Caddy에서 본 모양). */
-    private ServerSocket lateProxy(ExecutorService pumps) throws IOException {
+    /**
+     * 창이 닫혀도 서버 쪽은 바로 닫지 않고, 그 뒤의 전송 두 번을 끝까지 받고서야 끊는 중간 서버. 서버의 세 번째 전송이 실패한다(Nginx·Caddy에서 본 모양).
+     * 정상으로 닫으면(FIN) 세 번째 전송도 받아 주고 네 번째에야 실패하므로 RST로 끊는다(IMP-070).
+     */
+    private ServerSocket lateProxy(ExecutorService pumps, CountDownLatch closed) throws IOException {
         var listener = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
         pumps.submit(() -> {
             while (true) {
                 var window = listener.accept();
                 var server = new Socket("127.0.0.1", port);
+                server.setSoLinger(true, 0); // close가 RST를 보낸다
                 var gone = new AtomicBoolean();
                 pumps.submit(() -> {
-                    try { window.getInputStream().transferTo(server.getOutputStream()); } finally { gone.set(true); }
+                    try { window.getInputStream().transferTo(server.getOutputStream()); } finally { gone.set(true); closed.countDown(); }
                     return null;
                 });
                 pumps.submit(() -> {
