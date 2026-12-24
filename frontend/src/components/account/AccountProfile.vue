@@ -57,10 +57,10 @@ const refused = computed(() => {
 })
 const errorOf = (key) => (tried.value && problems.value[key]) || refused.value[key]
 const outcome = computed(() => {
-  const { status, message } = passwordChange.result ?? {}
+  const { status, code, message } = passwordChange.result ?? {}
   if (status === 'changed') return { tone: 'success', icon: 'success', text: tr('비밀번호를 바꿨어요. 이 기기는 로그인된 채로 있어요.') }
   if (status === 'unknown') return { tone: 'warning', icon: 'warning', text: tr('비밀번호가 바뀌었는지 알 수 없어요. 로그아웃되면 새 비밀번호로 먼저 로그인해 보세요.') }
-  if (status === 'refused' && !Object.keys(refused.value).length) return { tone: 'danger', icon: 'alert', text: `${tr('비밀번호를 바꾸지 못했어요.')} ${tr(message)}` }
+  if (status === 'refused' && !Object.keys(refused.value).length) return { tone: 'danger', icon: 'alert', text: code === 400 ? `${tr('비밀번호를 바꾸지 못했어요.')} ${tr(message)}` : tr(message) }
   return null
 })
 const form = ref(null)

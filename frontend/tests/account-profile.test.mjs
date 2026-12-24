@@ -239,7 +239,7 @@ test('서버가 새 비밀번호를 거절하면 새 비밀번호 칸 아래에,
   answers[CHANGE] = () => reply(403, null, LOCKED)
   await view.submit('새 비밀번호')
   assert.deepEqual([wrong(view), typed(view)], [[false, false, false], [NOW, NEXT, NEXT]])
-  assert.ok(view.status().includes(LOCKED))
+  assert.equal(view.status(), LOCKED)
 })
 
 test('unknown never says changed or not changed', async () => {
