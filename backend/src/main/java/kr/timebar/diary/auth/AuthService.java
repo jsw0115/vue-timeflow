@@ -14,6 +14,7 @@ import kr.timebar.diary.common.UlidGenerator;
 import kr.timebar.diary.security.JwtTokenProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -40,7 +41,7 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     /** 없는 이메일도 해시 비교 시간을 쓰게 하는 값. 가입 여부가 응답 시간으로 드러나지 않게 한다(IMP-051). */
     private final String absentPasswordHash;
-    /** login이 authenticate의 트랜잭션을 거치게 하는 자기 프록시. new로 만든 시험에서는 자기 자신이다. */
+    /** login·signup이 안쪽 메서드의 트랜잭션을 거치게 하는 자기 프록시. new로 만든 시험에서는 자기 자신이다. */
     @Autowired @Lazy
     private AuthService self = this;
 
@@ -60,9 +61,19 @@ public class AuthService {
         return email == null ? null : email.trim().toLowerCase();
     }
 
-    @Transactional
     public SignupResponse signup(SignupRequest request) {
         String email = normalizeEmail(request.email());
+        try {
+            return self.createAccount(email, request);
+        } catch (DataIntegrityViolationException e) {
+            // 겹친 가입은 늦은 쪽이 커밋에서 걸린다. 제약 이름은 DB마다 달라, 실패한 트랜잭션 밖에서 그 이메일이 생겼는지로 가린다
+            if (userRepository.existsByEmail(email)) throw new ApiException(ErrorCode.DUPLICATE_EMAIL);
+            throw e;
+        }
+    }
+
+    @Transactional
+    protected SignupResponse createAccount(String email, SignupRequest request) {
         if (userRepository.existsByEmail(email)) {
             throw new ApiException(ErrorCode.DUPLICATE_EMAIL);
         }
