@@ -25,7 +25,19 @@ public class MainActivity extends BridgeActivity {
 
         @PluginMethod
         public void setColor(PluginCall call) {
-            int color = WebColor.parseColor(call.getString("color"));
+            // 플러그인 메서드가 던진 예외는 앱을 끝낸다. 읽을 수 없는 색은 거절한다
+            String hex = call.getString("color");
+            if (hex == null || hex.isEmpty()) {
+                call.reject("Color must be provided");
+                return;
+            }
+            final int color;
+            try {
+                color = WebColor.parseColor(hex);
+            } catch (IllegalArgumentException ex) {
+                call.reject("Invalid color provided. Must be a hex string (ex: #ff0000)");
+                return;
+            }
             getActivity().runOnUiThread(() -> {
                 Window window = getActivity().getWindow();
                 window.setBackgroundDrawable(new ColorDrawable(color));
@@ -43,13 +55,16 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WindowBackground.class);
         super.onCreate(savedInstanceState);
         lockPhoneToPortrait(getResources().getConfiguration());
-        // 웹뷰의 여백에는 키보드가 빠져 있어 그만큼 더 올린다. 플러그인의 resizeOnFullScreen은 숫자 칸과 글자 칸을 오가며 높이가 바뀔 때 맞추지 않는다
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (view, insets) -> {
-            int bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom;
-            int keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-            view.setPadding(0, 0, 0, Math.max(0, keyboard - bars));
-            return insets;
-        });
+        // Android 15부터 웹뷰의 여백에는 키보드가 빠져 있어 그만큼 더 올린다. 14까지는 adjustResize가 줄이므로 또 올리면 두 번 줄어든다
+        // 플러그인의 resizeOnFullScreen은 숫자 칸과 글자 칸을 오가며 높이가 바뀔 때 맞추지 않는다
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (view, insets) -> {
+                int bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom;
+                int keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+                view.setPadding(0, 0, 0, Math.max(0, keyboard - bars));
+                return insets;
+            });
+        }
     }
 
     // 폴더블을 접고 펴면 Activity를 다시 만들지 않고 이것만 부른다

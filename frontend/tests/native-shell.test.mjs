@@ -25,7 +25,7 @@ async function open({ platform = 'android', web = false, install = {} } = {}) {
     activeElement: null,
     defaultView: {
       addEventListener: (type, fn) => { view[type] = fn },
-      getComputedStyle: () => ({ getPropertyValue: (name) => (name === '--c-canvas' ? ' ' + CANVAS[root.dataset.theme] : '') }),
+      getComputedStyle: () => ({ getPropertyValue: (name) => (name === '--c-canvas' ? ' ' + (CANVAS[root.dataset.theme] ?? '') : '') }),
     },
   }
   const record = (name) => async (options) => { calls.push([name, options]) }
@@ -116,6 +116,20 @@ test('status bar follows the app theme: 고른 모드와 시스템 따르기 모
   assert.deepEqual([app.last('setStyle'), app.last('setColor')], [{ style: Style.Light }, { color: CANVAS.light }])
 })
 
+test('읽을 수 없는 색으로 앱이 꺼지지 않는다: 화면은 빈 색을 보내지 않고 네이티브는 거절한다', async () => {
+  const theme = ref('light')
+  const app = await open({ install: { theme } })
+  const sent = () => app.calls.filter(([name]) => name === 'setColor' || name === 'setBackgroundColor').length
+  assert.equal(sent(), 2)
+  app.root.dataset.theme = theme.value = 'no-canvas'
+  await settle()
+  assert.deepEqual([sent(), app.last('setStyle')], [2, { style: 'LIGHT' }])
+  // 플러그인 메서드에서 던진 예외는 Capacitor가 다시 던져 프로세스를 끝낸다
+  const setColor = text('android/app/src/main/java/kr/timeflow/app/MainActivity.java').match(/public void setColor\([\s\S]*?runOnUiThread/)[0]
+  assert.match(setColor, /if \(hex == null \|\| hex\.isEmpty\(\)\) \{\s*call\.reject\([^;]*;\s*return;/)
+  assert.match(setColor, /try \{\s*color = WebColor\.parseColor\(hex\);\s*\} catch \(IllegalArgumentException \w+\) \{\s*call\.reject\([^;]*;\s*return;/)
+})
+
 test('플랫폼마다 필요한 것만 부른다: Android는 표시줄 자리의 배경, iOS는 키보드 위 도구 줄', async () => {
   const names = (app) => [...new Set(app.calls.map(([name]) => name))].sort()
   const android = await open({ platform: 'android' })
@@ -141,7 +155,8 @@ test('Android: 여백은 웹뷰가 시스템 줄을 피하고, 키보드가 뜨�
   assert.match(config, /adjustMarginsForEdgeToEdge: 'auto'/)
   // 이 설정은 키보드 높이가 바뀔 때 맞추지 않아 MainActivity가 창 inset으로 직접 맞춘다. 둘을 함께 쓰면 두 번 줄어든다
   assert.doesNotMatch(config, /resizeOnFullScreen/)
-  assert.match(text('android/app/src/main/java/kr/timeflow/app/MainActivity.java'), /getInsets\(WindowInsetsCompat\.Type\.ime\(\)\)\.bottom/)
+  // Android 14까지는 adjustResize가 혼자 줄인다. 버전 조건이 없으면 거기서도 두 번 줄어든다
+  assert.match(text('android/app/src/main/java/kr/timeflow/app/MainActivity.java'), /if \(Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.VANILLA_ICE_CREAM\) \{\s*ViewCompat\.setOnApplyWindowInsetsListener\([^}]*getInsets\(WindowInsetsCompat\.Type\.ime\(\)\)\.bottom/)
   assert.match(config, /loggingBehavior: 'none'/)
   assert.match(text('android/app/src/main/AndroidManifest.xml'), /android:windowSoftInputMode="adjustResize"/)
 })

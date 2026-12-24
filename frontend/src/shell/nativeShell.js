@@ -28,8 +28,8 @@ export async function installNativeShell({ plugins, doc = document, theme = show
   watch(theme, () => {
     // 'LIGHT'는 밝은 바탕에 쓰는 어두운 글자다
     StatusBar.setStyle({ style: theme.value === 'dark' ? 'DARK' : 'LIGHT' })
-    if (!android) return
     const color = view.getComputedStyle(root).getPropertyValue('--c-canvas').trim()
+    if (!android || !color) return
     StatusBar.setBackgroundColor({ color })
     // Android 15부터 위 호출이 듣지 않고, 표시줄 자리에 창 배경이 보인다
     WindowBackground.setColor({ color })
