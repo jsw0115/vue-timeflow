@@ -63,17 +63,17 @@ async function remove(item) {
 <template>
   <section class="card setting-content">
     <h2>{{ tr('내 메뉴') }}</h2>
-    <p>{{ tr('자주 쓰는 메뉴를 사이드바 맨 위에 모아 둬요. 나머지 메뉴는 \'모든 메뉴\'에 그대로 있고, 접근 권한도 바뀌지 않아요.') }} {{ personaStart.syncError ? '' : session.userId ? tr('로그인한 계정에 저장돼요.') : tr('로그아웃 상태라 이 브라우저에 저장돼요.') }}</p>
+    <p>{{ tr('자주 쓰는 메뉴를 따로 모아 둬요. 나머지 메뉴는 \'더보기\'에 그대로 있고, 접근 권한도 바뀌지 않아요.') }} {{ personaStart.syncError ? '' : session.userId ? tr('로그인한 계정에 저장돼요.') : tr('로그아웃 상태라 이 브라우저에 저장돼요.') }}</p>
     <LocalPickNote part="start" />
     <StartSyncNote />
 
     <div class="trow expand-row">
-      <span><b>{{ tr('모든 메뉴 항상 펼치기') }}</b><small>{{ personaStart.persona ? tr('지금 유형: {name}. 끄면 사이드바에 내 메뉴만 보이고 \'모든 메뉴\'를 눌러 펼쳐요.', { name: tr(personaOf(personaStart.persona).label) }) : tr('사용자 유형을 고르면 쓸 수 있어요. 지금은 모든 묶음이 보여요.') }}</small></span>
+      <span><b>{{ tr('모든 메뉴 항상 펼치기') }}</b><small>{{ personaStart.persona ? tr('지금 유형: {name}. 넓은 화면에만 적용돼요. 끄면 내 메뉴만 보이고 \'모든 메뉴\'를 눌러 펼쳐요.', { name: tr(personaOf(personaStart.persona).label) }) : tr('사용자 유형을 고르면 쓸 수 있어요. 지금은 모든 묶음이 보여요.') }}</small></span>
       <button type="button" role="switch" class="toggle" :aria-label="tr('모든 메뉴 항상 펼치기')" :aria-checked="personaStart.expandAll" :class="{ on: personaStart.expandAll }" :disabled="!personaStart.persona" @click="setExpandAll(!personaStart.expandAll)"><em></em></button>
     </div>
 
     <div class="section-label">{{ tr('내 메뉴') }} <span class="figure">{{ navFavorites.paths.length }}/{{ MAX_FAVORITES }}</span></div>
-    <p v-if="!favorites.length" class="empty-state">{{ tr('아직 내 메뉴가 없어요. 아래 전체 메뉴에서 고르면 사이드바 맨 위에 보여요.') }}</p>
+    <p v-if="!favorites.length" class="empty-state">{{ tr('아직 내 메뉴가 없어요. 아래 전체 메뉴에서 고르면 메뉴 위쪽에 보여요.') }}</p>
     <ol v-else ref="list" class="favorite-list">
       <li v-for="(item, index) in favorites" :key="item.path" :data-path="item.path">
         <span class="favorite-name"><b>{{ name(item) }} <small v-if="statusLabel(item.path)" class="favorite-status">{{ tr(statusLabel(item.path)) }}</small></b><small>{{ statusLabel(item.path) ? tr('메뉴에서 숨긴 화면이에요. 빼도 주소로는 열 수 있어요.') : groupLabel(item.group, bodyLocale) }}</small></span>

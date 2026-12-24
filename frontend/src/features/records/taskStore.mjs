@@ -108,6 +108,14 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
     return { task: current, baseline: result.baseline, subtasks: result.draft }
   }
 
+  /** 삭제. 409면 비교 화면에 쓸 최신 체크리스트를 저장 충돌처럼 함께 준다. */
+  async function remove(task) {
+    try { return await synced.remove(task) } catch (error) {
+      if (error.kind === 'conflict') await attachChecklist(task, error)
+      throw error
+    }
+  }
+
   /** 새 할 일. previous는 할 일을 만든 뒤 체크리스트가 실패했을 때의 진행 상태이며, 이때는 할 일을 다시 만들지 않는다. */
   async function createWithChecklist(values, subtasks, previous = null) {
     if (!synced.onServer()) return { task: await synced.create({ ...fields(values), done: false, subtasks: trimmed(subtasks) }) }
@@ -204,6 +212,7 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
     checklist,
     loadChecklist,
     saveDetail,
+    remove,
     createWithChecklist,
     toggle,
     setItemDone,

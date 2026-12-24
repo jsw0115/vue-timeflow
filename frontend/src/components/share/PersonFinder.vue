@@ -27,7 +27,7 @@ async function find() {
     <button type="submit" class="button-secondary" :disabled="busy" :aria-busy="busy ? 'true' : undefined">{{ busy ? tr('찾는 중') : tr('찾기') }}</button>
     <span :id="helpId" class="input-field-help" :data-state="error ? 'error' : undefined" role="status">{{ error || tr('가입할 때 쓴 이메일을 정확히 입력해야 찾을 수 있어요.') }}</span>
   </form>
-  <div v-if="person" class="event">
+  <div v-if="person" class="event" tabindex="-1">
     <span class="person-name"><b>{{ person.nickname || tr('이름 없음') }}</b><small>{{ tr('이메일이 일치하는 계정') }}</small></span>
     <slot :person="person" />
   </div>

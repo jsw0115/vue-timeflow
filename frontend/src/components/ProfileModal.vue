@@ -71,8 +71,11 @@ function onChat() {
 
     <template #footer>
       <TbButton variant="secondary" @click="close">{{ tr('취소') }}</TbButton>
-      <TbButton variant="ghost" @click="onBlock">{{ p.blocked ? tr('차단 해제') : tr('차단') }}</TbButton>
-      <TbButton variant="primary" @click="onChat">{{ tr('메시지 보내기') }}</TbButton>
+      <!-- 자기 자신은 차단할 수 없고 자기에게 메시지를 보내지 않는다 -->
+      <template v-if="p.relation !== '나'">
+        <TbButton variant="ghost" @click="onBlock">{{ p.blocked ? tr('차단 해제') : tr('차단') }}</TbButton>
+        <TbButton variant="primary" @click="onChat">{{ tr('메시지 보내기') }}</TbButton>
+      </template>
     </template>
   </TbModal>
 </template>

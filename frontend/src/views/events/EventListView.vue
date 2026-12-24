@@ -1,7 +1,7 @@
 <script setup>
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
-import { ref, computed, watch } from 'vue'
+import { ref, computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { events, eventStore, openPostComposer } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
@@ -100,22 +100,49 @@ function attendeeNames(ids) {
 }
 
 const activeId = ref(events.value[0]?.id ?? 1)
-const active = computed(() => events.value.find((e) => e.id === activeId.value))
-// 로그인해 서버 목록으로 바뀌면 고른 일정이 없을 수 있어 첫 일정을 고른다
-watch(() => events.value.length, () => { if (!active.value && events.value.length) activeId.value = events.value[0].id })
-const eventMode = eventStore.mode
+const showDetailModal = ref(false)
 // 상세를 연 때의 일정. 저장은 이 version으로 보내 다른 곳의 변경을 모르고 덮어쓰지 않는다(UF-84)
 const base = ref(null)
+// 창이 열린 동안 그 일정이 목록에서 사라져도 닫을 때까지 연 때의 일정을 가리킨다. 삭제 확인·기록 시작이 다른 일정에 붙지 않게 한다
+const active = computed(() => events.value.find((e) => e.id === activeId.value) ?? (showDetailModal.value ? base.value : undefined))
+// 로그인해 서버 목록으로 바뀌거나 지워진 일정의 창을 닫으면 고른 일정이 없을 수 있어 첫 일정을 고른다
+watch(() => !active.value && events.value.length > 0, (lost) => { if (lost) activeId.value = events.value[0].id })
+const eventMode = eventStore.mode
 const saving = createSaveState({ fields: { title: ['제목'], end: ['종료'], recurrence: ['반복', '회차', '예외'] } })
 const removing = createSaveState()
 const conflict = ref(null)
 const splitNotice = ref('')
+// 나누기에서 새 일정이 남은 일정은 저장을 막는다. 다시 저장하면 새 일정이 하나 더 생긴다
+const splitLeft = computed(() => (base.value ? eventStore.leftover(base.value.id) : null))
+const splitChanged = () => tr('일정이 다른 곳에서 바뀌어 새 일정을 지우지 않았고, 저장은 계속 막아 뒀어요. 목록에서 확인해 새 일정이 필요 없으면 지운 뒤 다시 불러와 주세요.')
+// 막힌 동안에는 막은 이유를 먼저 보인다. 다시 확인한 결과(splitChanged)는 막힘도 함께 알리므로 그대로 둔다
+const splitMessage = computed(() => (splitLeft.value && splitNotice.value !== splitChanged() ? tr('이 회차부터 저장하는 중 문제가 생겼어요. 새 일정이 남아 있을 수 있어 저장을 막았으니, 지우기 전에 목록을 다시 불러와 확인해 주세요.') : splitNotice.value))
+const rechecking = ref(false)
+// 다시 불러오기 단추가 사라지면 키보드 포커스가 풀리므로 결과 문구로 돌려준다
+const splitNote = ref(null)
+watch(splitNotice, (text) => { if (text && document.activeElement === document.body) splitNote.value?.focus() }, { flush: 'post' })
+// 저장·삭제의 결과 문구는 긴 창의 아래쪽에 생겨, 누른 자리에서는 아무 일도 없어 보인다. 누른 결과일 때만 보이게 옮기고(창을 열 때와 비교 화면이 뜰 때는 아니다) 포커스는 그대로 둔다
+const saveNote = ref(null), removeNote = ref(null)
+async function reveal(note) {
+  await nextTick()
+  ;(note.value?.$el ?? note.value)?.scrollIntoView({ block: 'nearest' })
+}
 const locked = computed(() => saving.state.status === 'saving' || removing.state.status === 'saving')
+// 저장·삭제하는 중에 주소가 바뀌면(뒤로 가기) 다른 일정이 열린다. 진행 중인 표시는 남겨 겹쳐 보내지 않게 하고, 끝나면 그 요청 쪽에서 지운다
+const settle = (state) => { if (state.state.status !== 'saving') state.reset() }
+// 요청을 보낸 창이 그대로 열려 있는지. 아니면 결과를 버리고 상태 문구도 지운다
+const stillOpen = (opened, state) => {
+  if (showDetailModal.value && base.value === opened) return true
+  settle(state)
+  return false
+}
 // 저장·건너뛰기·되돌리기는 저장 상태를 함께 쓰므로 누른 버튼을 기억해 그 버튼에만 진행 표시를 둔다
 const action = ref('')
 const pressed = computed(() => (saving.state.status === 'saving' ? action.value : ''))
 // 작성 중 닫기의 기준. 참석자는 켠 순서가 달라도 같은 값이고, 이름 검색어는 입력이 아니다
 const pristine = ref('')
+// 이 입력으로 마지막에 보낸 저장. 나누기가 저장된 것을 나중에 알았을 때, 보낸 뒤에 고친 것이 있는지 가른다
+let sent = ''
 const snapshot = () => JSON.stringify([{ ...detailDraft.value, attendeeIds: [...(detailDraft.value.attendeeIds ?? [])].sort() }, occurrenceDraft.value])
 let detailFocus = () => {}
 
@@ -123,7 +150,6 @@ function openModal() { openPostComposer('일정') }
 // 기존 query.new 링크는 상세 일정 작성 모달로 연결합니다.
 watch(() => route.query.new, (v) => { if (v) openModal() }, { immediate: true })
 const eventError = d => !d.title.trim() ? '제목을 입력해주세요.' : rangeError(d.startDate, d.startTime, d.endDate, d.endTime) || recurrenceError(d.recurrence, d.startDate) || overridesError(d)
-const showDetailModal = ref(false)
 const detailDraft = ref({ title: '', category: '', color: '', attendeeIds: [] })
 
 /* 회차 편집(PR-22 2단계). 캘린더에서 반복 일정의 회차를 고르면 그 회차 날짜로 연다.
@@ -137,6 +163,14 @@ const scope = ref('all')
 const occurrenceDraft = ref({ title: '', startTime: '', endTime: '' })
 const isRepeating = (e) => !!e?.recurrence && e.recurrence.frequency !== 'none'
 const followingSplit = computed(() => (scope.value === 'following' && active.value ? splitRecurrence(base.value ?? active.value, occurrenceDate.value) : null))
+// 지금 입력이 나눈 뒷부분인가. 뒷부분을 원래 일정에 저장하면 앞 회차가 사라진다
+const tailDraft = ref(false)
+// 기준 일정에 이 회차가 더는 없거나 뒷부분 입력인데 나눌 수 없으면 "이 회차부터"로 저장하지 않는다. 처음부터 첫 회차였으면 전체를 바꾼다
+const cannotSplit = computed(() => {
+  if (scope.value !== 'following' || !base.value) return false
+  const date = occurrenceDate.value
+  return (tailDraft.value && !followingSplit.value) || !eventOccurrences([base.value], date, date).some((o) => o.startDate === date)
+})
 const occurrenceEnd = computed(() => eventOccurrences(active.value ? [active.value] : [], occurrenceDate.value, occurrenceDate.value).find((o) => o.startDate === occurrenceDate.value)?.endDate ?? '')
 const currentOverride = computed(() => (active.value ? overrideFor(active.value.recurrence, occurrenceDate.value) : null))
 const occurrenceError = computed(() => {
@@ -148,6 +182,7 @@ const occurrenceError = computed(() => {
 })
 const scopeNote = computed(() => {
   if (scope.value === 'this') return tr('이 회차의 제목과 시간만 바꿔요. 다른 회차와 반복 설정은 그대로예요. 건너뛴 회차는 일정 상세의 회차 예외에서 되돌릴 수 있어요.')
+  if (cannotSplit.value) return ''
   if (scope.value === 'following') return followingSplit.value ? tr('{date} 회차부터 바꿔요. 이전 회차는 그대로 남고, 반복이 둘로 나뉘어요.', { date: occurrenceDate.value }) : tr('첫 회차라 반복 전체를 바꿔요.')
   return tr('모든 회차에 적용돼요. 따로 바꾼 회차는 바꾼 항목만 그대로 유지돼요.')
 })
@@ -162,16 +197,27 @@ function describeException(x) {
 // 회차 예외 되돌리기는 다른 입력처럼 저장할 때 반영한다
 function restoreException(date) { detailDraft.value.recurrence = removeException(detailDraft.value.recurrence, date) }
 
+// 입력의 반복을 이 일정의 것으로 채운다. 나누는 입력이면 뒷부분의 반복이다. 채운 값은 내가 반복을 바꿨는지 가르는 데 쓴다
+let filledRule = '', filledStart = ''
+function fillRule(event) {
+  detailDraft.value.recurrence = makeRecurrence((followingSplit.value?.tail ?? event).recurrence)
+  filledRule = JSON.stringify(detailDraft.value.recurrence)
+  filledStart = event.startDate
+}
 function resetDrafts() {
   const e = active.value
+  sent = ''
   const split = followingSplit.value
-  detailDraft.value = { ...e, body: e.body ?? '', attendeeIds: [...(e.attendeeIds ?? [])], recurrence: makeRecurrence(split ? split.tail.recurrence : e.recurrence), ...(split ? { startDate: split.tail.startDate, endDate: split.tail.endDate } : {}) }
+  tailDraft.value = !!split
+  detailDraft.value = { ...e, body: e.body ?? '', attendeeIds: [...(e.attendeeIds ?? [])], ...(split ? { startDate: split.tail.startDate, endDate: split.tail.endDate } : {}) }
+  fillRule(e)
   const changed = overrideFor(e.recurrence, occurrenceDate.value) ?? {}
   occurrenceDraft.value = { title: changed.title ?? e.title, startTime: changed.startTime ?? e.startTime, endTime: changed.endTime ?? e.endTime }
   pristine.value = snapshot()
 }
 function selectScope(id) {
   scope.value = id
+  splitNotice.value = ''
   resetDrafts()
 }
 function openDetail(date = '') {
@@ -180,8 +226,8 @@ function openDetail(date = '') {
   base.value = { ...active.value }
   conflict.value = null
   splitNotice.value = ''
-  saving.reset()
-  removing.reset()
+  settle(saving)
+  settle(removing)
   occurrenceDate.value = isRepeating(active.value) && date ? date : ''
   scope.value = occurrenceDate.value ? 'this' : 'all'
   resetDrafts()
@@ -202,23 +248,60 @@ function closeDetail() {
 // 저장은 서버 성공 응답 뒤에만 창을 닫는다. 실패하면 입력을 남기고, 충돌이면 비교 화면을 보인다(UF-82~UF-84)
 let retryAction = null
 async function run(task, retry, key) {
-  if (locked.value) return
+  // 남은 새 일정이 있으면 어떤 저장도 보내지 않는다. 원래 일정의 version이 올라가면 다시 확인이 어긋난다
+  if (locked.value || splitLeft.value) return
   action.value = key
   retryAction = retry
   conflict.value = null
   splitNotice.value = ''
+  const opened = base.value
+  sent = snapshot()
   const result = await saving.run(task)
+  if (!stillOpen(opened, saving)) return
   if (result.ok) {
     if (result.value?.created) activeId.value = result.value.created.id
     closeDetail()
     return
   }
   const error = result.error
-  if (error.orphan) splitNotice.value = tr('이 회차부터 나눈 새 일정을 지우지 못해 회차가 겹칠 수 있어요. 목록에서 확인해 주세요.')
+  // 새 일정이 남았으면 splitMessage가 알린다. 저장 상태의 문구·"다시 시도"와 비교 화면의 다시 저장은 다시 저장하라는 뜻이라 내지 않는다
+  if (error.orphan) {
+    saving.reset()
+    // 로그아웃되거나 계정이 바뀌었으면 남은 새 일정의 안내는 이전 계정 것이라 보이지 않는다
+    if (!splitLeft.value) splitNotice.value = tr('계정이 바뀌어 저장 결과를 반영하지 않았어요.')
+    void reveal(splitNote)
+    return
+  }
   if (error.kind === 'conflict') conflict.value = { latest: { ...error.latest } }
+  else void reveal(saveNote)
+}
+async function recheckSplit() {
+  const id = base.value?.id, left = splitLeft.value
+  if (!left || rechecking.value) return
+  rechecking.value = true
+  const outcome = await eventStore.recheckSplit(id)
+  rechecking.value = false
+  // 그 사이 창을 닫았거나 다른 일정을 열었거나 삭제를 시작했으면 건드리지 않는다
+  if (locked.value || !showDetailModal.value || base.value?.id !== id) return
+  if (outcome === 'saved' && snapshot() !== (sent || pristine.value)) {
+    // 창을 닫으면 보낸 뒤에 고친 입력이 말없이 사라진다. 기준 version은 그대로라 이어서 저장해도 덮지 않고 비교하게 된다
+    splitNotice.value = tr('나누기는 저장됐지만 그 뒤에 고친 내용은 저장되지 않았어요. 목록에서 나뉜 새 일정을 열어 다시 고쳐 주세요.')
+  } else if (outcome === 'saved') {
+    activeId.value = left.created.id
+    closeDetail()
+  } else if (outcome === 'removed') {
+    splitNotice.value = tr('새 일정이 남아 있지 않아요. 원래 일정을 확인하고 다시 저장해 주세요.')
+  } else if (outcome === 'changed') {
+    splitNotice.value = splitChanged()
+  }
 }
 function saveDetail() {
   if (!active.value || eventError(detailDraft.value)) return
+  if (cannotSplit.value && !splitLeft.value) {
+    splitNotice.value = tr('원래 반복이 바뀌어 이 회차부터 나눌 수 없어 저장하지 않았으니, 목록에서 원래 일정을 확인해 주세요.')
+    void reveal(splitNote)
+    return
+  }
   const d = detailDraft.value
   const values = { ...d, title: d.title.trim(), date: d.startDate + ' ' + d.startTime, time: d.startTime, tag: d.category, attendeeIds: [...d.attendeeIds], recurrence: makeRecurrence(d.recurrence) }
   const split = followingSplit.value
@@ -261,12 +344,17 @@ const compareRows = computed(() => {
 function keepMine() {
   base.value = { ...conflict.value.latest }
   conflict.value = null
+  // 내가 반복을 바꾸지 않았으면 최신 반복을 쓴다. 비교 화면에 없는 남의 변경(건너뛴 회차 등)을 모르고 되돌리지 않는다
+  // 나나 남이 시작일을 옮겼으면 내 시작일과 남의 반복을 섞지 않는다(회차가 사라질 수 있다). 나누기는 최신 반복을 회차 날짜로 잇는다
+  if (scope.value !== 'this' && !cannotSplit.value && (followingSplit.value || (base.value.startDate === filledStart && detailDraft.value.startDate === filledStart)) && JSON.stringify(detailDraft.value.recurrence) === filledRule) fillRule(base.value)
+  settle(removing)
   retryAction?.()
 }
 function useLatest() {
   base.value = { ...conflict.value.latest }
   conflict.value = null
   saving.reset()
+  settle(removing)
   resetDrafts()
 }
 const removeMessage = computed(() => {
@@ -281,6 +369,7 @@ const removeMessage = computed(() => {
 })
 async function removeActive() {
   if (locked.value) return
+  const opened = base.value
   if (!active.value) return
   if (!(await tbConfirm({
     tone: 'destructive',
@@ -288,13 +377,30 @@ async function removeActive() {
     description: (isRepeating(active.value) ? tr('반복 일정이라 모든 회차가 함께 지워져요.') + ' ' : '') + deleteScopeText(eventMode.value),
     confirmLabel: tr('일정 삭제'),
   }))) return
-  const target = base.value ?? active.value
+  // 확인 창은 쿼리만 바뀌면 그대로 있다. 묻는 사이 다른 일정이 열렸으면 그 일정을 지우지 않는다
+  if (base.value !== opened) return
+  // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
+  const target = conflict.value ? conflict.value.latest : opened ?? active.value
   const result = await removing.run(() => eventStore.remove(target))
+  // 갔다 돌아와도 같은 일정이면 이 삭제의 결과다. 입력을 새로 채운 창을 가르는 저장(stillOpen)과 달리 id로 본다
+  const here = () => showDetailModal.value && base.value?.id === target.id
+  if (!here()) {
+    settle(removing)
+    if (result.error?.timeout) void eventStore.reload()
+    return
+  }
+  if (!result.ok && result.error?.kind !== 'conflict') void reveal(removeNote)
   if (result.error?.timeout) {
     await eventStore.reload()
-    // 다시 읽어 없어졌으면 지워진 것이다. 그 사이 창을 닫았거나 다른 일정을 열었으면 건드리지 않는다
-    if (eventStore.state.error || events.value.some((e) => e.id === target.id) || !showDetailModal.value || base.value !== target) return
-  } else if (!result.ok && result.error?.kind !== 'notFound') return
+    // 다시 읽어 없어졌으면 지워진 것이다. 읽는 동안 저장을 시작했거나 창이 바뀌었으면 건드리지 않는다
+    if (locked.value || !here() || eventStore.state.error || events.value.some((e) => e.id === target.id)) return
+  } else if (!result.ok && result.error?.kind !== 'notFound') {
+    if (result.error?.kind !== 'conflict') return
+    conflict.value = { latest: { ...result.error.latest } }
+    // "내 내용으로 다시 저장"이 앞서 실패한 건너뛰기 등을 다시 하지 않고, 그때 고른 범위의 입력을 저장하게 한다
+    retryAction = () => (scope.value === 'this' ? saveOccurrence() : saveDetail())
+    return
+  }
   closeDetail()
   activeId.value = events.value[0]?.id
 }
@@ -421,28 +527,34 @@ watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id,
     </template>
     <p v-if="saving.state.field" id="event-field-error" class="input-field-help" data-state="error" role="alert">{{ tr({ title: '제목', end: '종료 시간', recurrence: '반복' }[saving.state.field]) }}: {{ tr(saving.state.fieldMessage) }}</p>
     <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
-    <p v-if="splitNotice" class="input-field-help" data-state="error" role="alert">{{ splitNotice }}</p>
-    <SaveStatus :state="saving.state" :mode="eventMode" @retry="retryAction?.()" />
+    <p v-if="splitMessage" ref="splitNote" tabindex="-1" class="input-field-help split-note" data-state="error" role="alert">{{ splitMessage }}</p>
+    <TbButton v-if="splitLeft" :loading="rechecking" @click="recheckSplit">{{ rechecking ? tr('불러오는 중') : tr('다시 불러오기') }}</TbButton>
+    <SaveStatus ref="saveNote" :state="saving.state" :mode="eventMode" @retry="retryAction?.()" />
     <template v-if="eventMode === 'server' && active">
-      <button type="button" class="button-secondary" style="margin-top: var(--space-lg)" :aria-busy="recordStart.state.status === 'saving' ? 'true' : undefined" @click="startRecord">{{ recordStart.state.status === 'saving' ? tr('기록을 시작하는 중') : tr('이 일정 기록 시작') }}</button>
+      <button type="button" class="button-secondary" style="display: flex; margin-top: var(--space-lg)" :aria-busy="recordStart.state.status === 'saving' ? 'true' : undefined" @click="startRecord">{{ recordStart.state.status === 'saving' ? tr('기록을 시작하는 중') : tr('이 일정 기록 시작') }}</button>
       <p v-if="recordRunning" role="status">{{ tr('진행 중인 기록이 있어 새로 시작하지 않았어요.') }} <RouterLink class="inline-link" to="/planner/daily">{{ tr('플래너에서 먼저 끝내기') }}</RouterLink></p>
       <p v-if="recordStart.state.status === 'failed'" class="input-field-help" data-state="error" role="status">{{ tr(recordStart.state.error?.message ?? '') }}</p>
       <LinkedRecords kind="schedule" :id="String(active.id)" />
     </template>
-    <p v-if="removeMessage" class="input-field-help" data-state="error" role="status">{{ tr(removeMessage) }}</p>
+    <p v-if="removeMessage" ref="removeNote" class="input-field-help" data-state="error" role="status">{{ tr(removeMessage) }}</p>
 
     <template #footer>
       <template v-if="scope === 'this'">
         <TbButton variant="secondary" :disabled="locked" @click="closeDetail">{{ tr('취소') }}</TbButton>
-        <TbButton variant="secondary" :disabled="locked" :loading="pressed === 'skip'" @click="skipOccurrence">{{ tr('이 회차 건너뛰기') }}</TbButton>
-        <TbButton v-if="currentOverride" variant="secondary" :disabled="locked" :loading="pressed === 'revert'" @click="revertOccurrence">{{ tr('변경 되돌리기') }}</TbButton>
-        <TbButton variant="primary" :disabled="!!occurrenceError || !!conflict || locked" :loading="pressed === 'save'" @click="saveOccurrence">{{ pressed === 'save' ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
+        <TbButton variant="secondary" :disabled="!!splitLeft || locked" :loading="pressed === 'skip'" @click="skipOccurrence">{{ tr('이 회차 건너뛰기') }}</TbButton>
+        <TbButton v-if="currentOverride" variant="secondary" :disabled="!!splitLeft || locked" :loading="pressed === 'revert'" @click="revertOccurrence">{{ tr('변경 되돌리기') }}</TbButton>
+        <TbButton variant="primary" :disabled="!!occurrenceError || !!conflict || !!splitLeft || locked" :loading="pressed === 'save'" @click="saveOccurrence">{{ pressed === 'save' ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
       </template>
       <template v-else>
         <TbButton v-if="scope === 'all'" variant="destructive" class="event-remove" style="margin-right: auto" :disabled="locked" :loading="removing.state.status === 'saving'" @click="removeActive">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : isRepeating(active) ? tr('반복 전체 삭제하기') : tr('삭제하기') }}</TbButton>
         <TbButton variant="secondary" :disabled="locked" @click="closeDetail">{{ tr('취소') }}</TbButton>
-        <TbButton variant="primary" :disabled="!!eventError(detailDraft) || !!conflict || locked" :loading="pressed === 'save'" @click="saveDetail">{{ pressed === 'save' ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
+        <TbButton variant="primary" :disabled="!!eventError(detailDraft) || !!conflict || !!splitLeft || locked" :loading="pressed === 'save'" @click="saveDetail">{{ pressed === 'save' ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
       </template>
     </template>
   </TbModal>
 </template>
+
+<style scoped>
+/* 안내를 보이게 옮길 때 바로 아래 "다시 불러오기" 단추까지 보이게 남기는 자리 */
+.split-note { scroll-margin-bottom: calc(var(--hit-min) + var(--space-lg)); }
+</style>

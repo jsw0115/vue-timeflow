@@ -54,7 +54,10 @@ const stillOn = (id, state) => {
   return false
 }
 
+// 할 일을 열 때마다 는다. 저장하는 중에 갔다 돌아오면 같은 할 일이어도 입력을 새로 채웠다
+let visit = 0
 async function begin(id) {
+  visit++
   conflict.value = null
   // 같은 화면에서 다른 할 일로 바뀌면 앞 할 일의 저장·삭제·기록 결과 문구를 남기지 않는다
   settle(saving)
@@ -81,10 +84,12 @@ watch(draft, () => { if (quiet) { quiet = false; return } if (saving.state.statu
 
 async function save() {
   if (!task.value || !canSave.value) return
-  const id = currentId.value
+  const id = currentId.value, opened = visit
   const result = await saving.run(() => taskStore.saveDetail(base.value, draft.value, baseline.value))
   // 그사이 다른 할 일로 옮겼으면 앞 할 일의 결과를 새 할 일의 기준(version)·입력에 넣지 않는다(다음 저장이 앞 할 일을 덮지 않게)
   if (result.busy || !stillOn(id, saving)) return
+  // 돌아와 저장 전 내용으로 다시 채운 입력에 새 기준을 붙이면 다음 저장이 방금 저장한 내용을 모르고 덮는다
+  if (visit !== opened) return saving.reset()
   if (result.ok) {
     base.value = { ...result.value.task }
     baseline.value = result.value.baseline.map(item => ({ ...item }))
@@ -124,6 +129,7 @@ function keepMine() {
   base.value = { ...conflict.value.latest }
   baseline.value = conflict.value.checklist
   conflict.value = null
+  settle(removing)
   save()
 }
 function useLatest() {
@@ -133,6 +139,7 @@ function useLatest() {
   draft.value = toDraft(latest, items)
   conflict.value = null
   saving.reset()
+  settle(removing)
 }
 
 // 완료 토글은 화면에 보이는 행의 version으로 보낸다. 409 뒤에는 그 행이 최신이라 다시 누르면 된다.
@@ -191,10 +198,12 @@ async function remove() {
   const id = currentId.value
   const ok = await tbConfirm({ tone: 'destructive', title: tr('‘{title}’ 할 일을 삭제할까요?', { title: task.value.title }), description: tr('하위 항목도 함께 사라져요.'), confirmLabel: tr('삭제') })
   if (!ok || !task.value || currentId.value !== id) return
-  const result = await removing.run(() => taskStore.remove({ ...task.value, version: base.value?.version ?? task.value.version }))
+  // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
+  const result = await removing.run(() => taskStore.remove({ ...task.value, version: conflict.value?.latest.version ?? base.value?.version ?? task.value.version }))
   // 그사이 다른 할 일로 옮겼으면 이동·실패 문구 없이 둔다. 아니면 지운 상세로 뒤로 가기가 돌아오지 않게 기록을 바꾼다
   if (result.busy || !stillOn(id, removing)) return
   if (result.ok || result.error?.kind === 'notFound') router.replace('/tasks')
+  else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest }, checklist: result.error.latestChecklist.map(item => ({ ...item })) }
 }
 </script>
 
