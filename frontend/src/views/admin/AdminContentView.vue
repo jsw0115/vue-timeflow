@@ -85,8 +85,11 @@ async function remove(row) {
     if (!blocked) { listMessage.value = failText(e); return }
     listMessage.value = blocked.message
     if (!blocked.rows) return
+    // 다시 읽은 행이 자리를 옮기거나 없어지면 포커스가 풀려, 같은 행(없으면 다음 행)의 삭제 단추로 되돌린다
+    const refocus = listFocus('.content-delete', '.content-add')
     rows.value = blocked.rows
     if (blocked.latest && !visible.value.some((r) => r.id === row.id)) { tab.value = blocked.latest.kind; query.value = '' }
+    await refocus(`.content-delete[data-id="${row.id}"]`)
   }
 }
 </script>
@@ -120,7 +123,7 @@ async function remove(row) {
         <span class="content-actions">
           <button type="button" class="review" style="margin: 0" :aria-label="row.live ? tr('{name} 숨기기', { name: row.title }) : tr('{name} 공개로 바꾸기', { name: row.title })" @click="toggleLive(row)">{{ row.live ? tr('숨기기') : tr('공개') }}</button>
           <button type="button" class="review content-open" style="margin: 0" :aria-label="tr('{name} 수정', { name: row.title })" @click="open(row)">{{ tr('수정') }}</button>
-          <button type="button" class="review" style="margin: 0" :aria-label="tr('{name} 삭제', { name: row.title })" @click="remove(row)">{{ tr('삭제') }}</button>
+          <button type="button" class="review content-delete" style="margin: 0" :data-id="row.id" :aria-label="tr('{name} 삭제', { name: row.title })" @click="remove(row)">{{ tr('삭제') }}</button>
         </span>
       </div>
       <p v-if="!visible.length" class="empty-state" role="status">{{ kindCount(tab) ? tr('검색어와 맞는 콘텐츠가 없어요. 다른 말로 찾아보세요.') : tr('등록된 {kind} 콘텐츠가 없어요. + 콘텐츠 추가로 등록해 보세요.', { kind: tr(tab) }) }}</p>

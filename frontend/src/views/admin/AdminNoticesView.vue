@@ -88,8 +88,11 @@ async function remove(notice) {
     if (!blocked) { listMessage.value = failText(e); return }
     listMessage.value = blocked.message
     if (!blocked.rows) return
+    // 다시 읽은 행이 자리를 옮기거나 없어지면 포커스가 풀려, 같은 행(없으면 다음 행)의 삭제 단추로 되돌린다
+    const refocus = listFocus('.notice-delete', '.notice-add')
     notices.value = blocked.rows
     if (blocked.latest && !visible.value.some((n) => n.id === notice.id)) filter.value = 'all'
+    await refocus(`.notice-delete[data-id="${notice.id}"]`)
   }
 }
 const period = (n) => (n.from || n.to ? `${n.from || tr('시작 제한 없음')} ~ ${n.to || tr('끝 제한 없음')}` : tr('기간 제한 없음'))
@@ -123,7 +126,7 @@ const period = (n) => (n.from || n.to ? `${n.from || tr('시작 제한 없음')}
         <span class="notice-actions">
           <button type="button" class="review" style="margin: 0" :aria-label="n.published ? tr('{name} 내리기', { name: n.title }) : tr('{name} 노출하기', { name: n.title })" @click="togglePublished(n)">{{ n.published ? tr('내리기') : tr('노출') }}</button>
           <button type="button" class="review notice-open" style="margin: 0" :aria-label="tr('{name} 수정', { name: n.title })" @click="open(n)">{{ tr('수정') }}</button>
-          <button type="button" class="review" style="margin: 0" :aria-label="tr('{name} 삭제', { name: n.title })" @click="remove(n)">{{ tr('삭제') }}</button>
+          <button type="button" class="review notice-delete" style="margin: 0" :data-id="n.id" :aria-label="tr('{name} 삭제', { name: n.title })" @click="remove(n)">{{ tr('삭제') }}</button>
         </span>
       </div>
       <p v-if="!visible.length" class="empty-state" role="status">{{ notices.length ? tr('이 상태의 공지가 없어요. 다른 상태를 골라 보세요.') : tr('아직 등록한 공지가 없어요. + 새 공지로 첫 공지를 등록해 보세요.') }}</p>

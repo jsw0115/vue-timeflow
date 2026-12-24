@@ -2208,6 +2208,23 @@ test('관리자 삭제 409 뒤 목록을 못 읽으면 못 읽었다고만 알�
   assert.deepEqual([rows(), vm.listMessage], [[['점검', 1]], '안내'], name)
 }))
 
+test('관리자 삭제 409 뒤 다시 읽은 행이 자리를 옮겨 포커스를 놓치면 같은 행의 삭제 단추로 되돌린다', (t) => {
+  t.after(() => { delete globalThis.document })
+  return forEachAdmin(async ({ name, vm, server, remove, screen }) => {
+    server.change('d1', { title: '남의 점검' })
+    const asked = [], doc = { body: {}, querySelector: () => null }, button = { focus() { doc.activeElement = this } }
+    // 브라우저는 옮긴 요소의 포커스를 놓는다. 화면이 삭제 단추를 센 바로 뒤에 놓인 것처럼 만든다
+    doc.querySelectorAll = (selector) => { if (!asked.length) queueMicrotask(() => { doc.activeElement = doc.body }); asked.push(selector); return [button] }
+    doc.activeElement = button
+    globalThis.document = doc
+    await remove()
+    delete globalThis.document
+    const cls = screen.list === 'notices' ? '.notice-delete' : '.content-delete'
+    assert.deepEqual([asked[0], asked.at(-1), doc.activeElement === button], [cls, `${cls}[data-id="d1"]`, true], name)
+    assert.match(readFileSync(new URL('../src/' + screen.file, import.meta.url), 'utf8'), new RegExp(`class="review ${cls.slice(1)}"[^>]*:data-id="(n|row)\\.id"`), name)
+  })
+})
+
 test('이미 지웠다는 안내와 업무일지 삭제 확인의 입력 안내는 영어로도 나온다', () => {
   for (const key of [ALREADY, AGAIN, UNREAD_DELETE, '저장하지 않은 입력도 함께 사라져요.']) assert.doesNotMatch(translate(key, 'en'), /[가-힣]/, key)
 })
