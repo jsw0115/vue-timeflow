@@ -19,6 +19,8 @@ export const ownSignOut = { active: false }
 let refreshing
 // 진행 중인 로그아웃. 그동안의 갱신 거절은 로그인 만료로 알리지 않는다. 토큰은 endSession이 폐기하고 지운다
 let ending = null
+// 마지막으로 보낸 비밀번호 변경의 답(replaceTokens). 실패해도 거절하지 않는다. 401을 받으면 갱신하기 전에 이미 끝나, 그 갱신과 서로 기다리다 멈추지 않는다
+let changing = null
 function show(value) {
   // 기록 저장소는 userId를 동기로 감시해 바로 목록을 부른다. 토큰을 먼저 넣고 userId를 마지막에 넣어야 첫 요청에 토큰이 실린다.
   // 같은 계정의 토큰 갱신은 userId를 지웠다 다시 넣지 않아 목록을 비우고 다시 부르지 않는다(BUG-003)
@@ -40,9 +42,9 @@ function save(value) {
 export function clearSession() { return save({}) }
 // 지난 refresh 토큰은 원문 대신 끝부분(서명)만 둔다
 const mark = (token) => String(token).slice(-43)
-/** from의 다음 토큰을 저장한다. 지난 토큰 목록은 뒤처진 창이 물을 때 쓰므로 세션과 함께 둬 새로 고쳐도 남긴다. */
+/** from의 다음 토큰을 저장한다. save의 promise를 준다. 지난 토큰 목록은 뒤처진 창이 물을 때 쓰므로 세션과 함께 둬 새로 고쳐도 남긴다. */
 function renew(from, { accessToken, refreshToken }) {
-  save({ ...session, accessToken, refreshToken, prior: [...(session.prior ?? []), mark(from)].slice(-50) })
+  return save({ ...session, accessToken, refreshToken, prior: [...(session.prior ?? []), mark(from)].slice(-50) })
 }
 // 같은 기기의 다른 창과 같은 출처의 BroadcastChannel로만 로그아웃과 새 토큰을 주고받는다. window.open으로 연 관리자 창은
 // 토큰이 든 sessionStorage 사본을 따로 갖는다. 로그아웃 알림을 받은 창은 자기 토큰을 서버에서 폐기한 뒤 지운다
@@ -185,6 +187,8 @@ async function refresh(askPeers = true) {
         // 갱신의 409를 그대로 주면 부른 쪽이 자기 저장이 충돌한 것으로 읽는다
         throw error.status < 500 ? Object.assign(new Error('서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.'), { status: 503 }) : error
       }
+      // 비밀번호를 바꾸는 중이면 서버가 옛 토큰을 먼저 끊는다. 그 답의 새 토큰을 본 뒤에 정한다
+      await changing
       // 마지막 거절에서도 묻고 기다린다. 한 번 더 받기를 다른 창이 먼저 썼으면 그 창의 새 토큰이 곧 온다
       if (authChannel && !ending && !moved()) {
         authChannel.postMessage({ type: 'ask', userId, from: original })
@@ -199,9 +203,10 @@ async function refresh(askPeers = true) {
   }
   return withTimeout(() => refreshing.done)
 }
-export async function authorizedFetch(url, options = {}) {
+/** send는 실제로 보내는 함수다. replaceTokens만 바꿔 넣는다. */
+export async function authorizedFetch(url, options = {}, send = fetch) {
   const contentHeaders = typeof FormData !== 'undefined' && options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }
-  const run = () => fetch(apiEndpoint(url), { ...options, headers: { ...contentHeaders, ...options.headers, ...(session.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}) } })
+  const run = () => send(apiEndpoint(url), { ...options, headers: { ...contentHeaders, ...options.headers, ...(session.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}) } })
   const owner = session.userId
   let response = await run()
   // 답을 기다리는 사이 계정이 바뀌었으면 앞 계정의 요청을 새 계정의 토큰으로 다시 보내지 않는다(IMP-042)
@@ -209,8 +214,35 @@ export async function authorizedFetch(url, options = {}) {
     const { signal } = options
     if (signal) refused.add(signal)
     const renewed = await refresh()
+    // 방금 갱신한 토큰도 비밀번호 변경이 끊는다. 그 답이 오면 새 토큰으로 보낸다
+    await changing
     refused.delete(signal)
     if (renewed && session.userId === owner) response = await run()
   }
   return response
+}
+/**
+ * 비밀번호 변경처럼 서버가 이 계정의 앞 토큰을 모두 끊고 새 토큰을 주는 요청을 보내고, 받은 토큰으로 이 로그인을 잇는다(DEC-174). 답의 { status, message }를 주고, 답을 모르면 status가 0이다.
+ * refresh처럼 부른 쪽은 30초까지만 기다리지만 요청은 끊지 않고, 늦게 온 토큰도 저장한다. 겹친 갱신이 그사이 받은 토큰은 서버가 이미 끊었으므로 덮는다.
+ */
+export function replaceTokens(url, options) {
+  return authorizedFetch(url, options, (address, request) => {
+    const original = session.refreshToken, userId = session.userId
+    const answer = withTimeout(async (signal) => {
+      const response = await fetch(address, { ...request, signal })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) return { status: response.status, message: payload?.message }
+      if (!payload?.data?.accessToken || !payload.data.refreshToken) return { status: 0 }
+      const from = session.refreshToken
+      // 지금 로그인이 이 요청의 토큰에서 이어진 것일 때만 받는다. 그사이 로그아웃했거나 다시 로그인했으면 버린다
+      if (from === original || session.prior?.includes(mark(original))) {
+        announce(userId, from, payload.data)
+        const saved = renew(from, payload.data)
+        // 다 쓰기 전에 앱이 꺼지면 끊긴 토큰으로 켜진다. 저장소가 막히면 더 붙잡지 않는다
+        if (inApp) await withTimeout(() => saved, 'PUT', APP_STORE_WAIT_MS).catch(() => {})
+      }
+      return { status: response.status }
+    }, 'PUT', REFRESH_LIMIT_MS)
+    return (changing = withTimeout(() => answer).catch(() => ({ status: 0 })))
+  })
 }
