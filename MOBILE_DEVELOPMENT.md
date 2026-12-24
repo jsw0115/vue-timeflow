@@ -80,8 +80,9 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:ios        # frontend
 | --- | --- | --- |
 | 웹: 새로 고침, 새 탭, 로그아웃 | PASS | 고치기 전과 같음. Chromium 1280·390 |
 | 웹: 모든 기기에서 로그아웃(새 단추) | PASS | 두 브라우저로 로그인해 확인. Chromium 1280·390 |
-| iOS 시뮬레이터: 껐다 켜기, 로그아웃, 계정 바꾸기, 재설치 | PASS | iPhone 17(iOS 27.3), debug 앱 |
-| Android 에뮬레이터: 껐다 켜기, 로그아웃, 계정 바꾸기, 재설치 | PASS | Android 15, `fix/android-app-run`과 합친 debug 앱 |
+| iOS 시뮬레이터: 껐다 켜기, 로그아웃, 모든 기기에서 로그아웃 | PASS | iPhone 17(iOS 27.3), debug 앱, `71d52d94` |
+| iOS 시뮬레이터: 로그아웃 직후 강제 종료, 계정 바꾸기, 재설치, 서버 끊김 | PASS | 같은 시뮬레이터, `076cbde6`. 최종 코드로 다시 하지 않음 |
+| Android 에뮬레이터: 껐다 켜기, 로그아웃, 모든 기기에서 로그아웃, 계정 바꾸기, 재설치 | PASS | Android 15, `fix/android-app-run`과 합친 debug 앱, `71d52d94` |
 | 출시용 빌드 | REVIEW | 서명 없이 빌드만 확인(iOS·Android 종료 0). 설치·실행하지 않음 |
 | 실제 iPhone·Android 기기 | NOT_RUN | 기기 없음 |
 
