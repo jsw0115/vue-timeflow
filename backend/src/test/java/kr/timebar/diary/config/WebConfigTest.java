@@ -29,8 +29,16 @@ class WebConfigTest {
     }
 
     @Test void chatLocalProfileAllowsTheIosApp() {
+        assertTrue(chatLocalOrigins().contains("capacitor://localhost"));
+    }
+
+    @Test void chatLocalProfileAllowsTheAndroidApp() {
+        assertTrue(chatLocalOrigins().contains("https://localhost"));
+    }
+
+    private static List<String> chatLocalOrigins() {
         YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
         yaml.setResources(new ClassPathResource("application-chat-local.yml"));
-        assertTrue(yaml.getObject().getProperty("app.cors.allowed-origins").contains("capacitor://localhost"));
+        return List.of(yaml.getObject().getProperty("app.cors.allowed-origins").split(","));
     }
 }
