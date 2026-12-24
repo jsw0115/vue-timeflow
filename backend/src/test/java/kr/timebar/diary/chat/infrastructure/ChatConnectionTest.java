@@ -55,6 +55,8 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadInfo;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.net.ServerSocket;
@@ -68,6 +70,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -279,6 +282,26 @@ class ChatConnectionTest {
                 assertEquals(List.of(200, 200, 200, 200, 200), statuses, "round " + round);
             }
         } finally { pool.shutdownNow(); }
+    }
+
+    /** 닫은 창 4개가 남아 한 자리뿐일 때 탭 두 개가 그 자리를 함께 보아도, 놓친 쪽은 바로 429를 받지 않고 정리한 뒤 열린다(IMP-070). */
+    @Test void tabsThatSawTheSameLastSlotBothConnect() throws Exception {
+        var me = user();
+        for (var stream : open(me, 4)) stream.close();
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var tabs = new ArrayList<Future<Integer>>();
+            // 등록하는 잠금(hub)을 쥐고 있다가 둘 다 그 앞에 온 뒤 놓아, 우연에 기대지 않고 겹치게 한다
+            synchronized (hub) {
+                for (int i = 0; i < 2; i++) tabs.add(pool.submit(() -> new Stream(me).status));
+                while (blockedOnHub() < 2) Thread.sleep(10);
+            }
+            for (var tab : tabs) assertEquals(200, tab.get(10, TimeUnit.SECONDS));
+        } finally { pool.shutdownNow(); }
+    }
+    private long blockedOnHub() {
+        return Arrays.stream(ManagementFactory.getThreadMXBean().dumpAllThreads(false, false)).map(ThreadInfo::getLockInfo)
+                .filter(lock -> lock != null && lock.getIdentityHashCode() == System.identityHashCode(hub)).count();
     }
 
     /** 정리를 기다리다 열린 요청이 응답을 받기 전에 끊겨도 자리를 붙잡지 않는다. */
