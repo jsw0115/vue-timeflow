@@ -2,6 +2,7 @@
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
 import { watch } from 'vue'
 
 const KEY = 'timeflow.session.v1', MARK = 'timeflow.app.installed.v1', SLOT = 'capacitor-storage_' + KEY
@@ -67,6 +68,8 @@ async function until(ready) {
   for (let i = 0; i < 2000 && !ready(); i++) await turn()
   assert.ok(ready(), '기다리던 일이 일어나지 않았다')
 }
+// 앱을 다시 켜면 appSession.js의 줄(앞서 기다리던 쓰기와 지우기)도 사라진다. session.js의 ?launch를 물려줘 함께 새로 불러온다
+registerHooks({ resolve: (specifier, context, next) => next(specifier === './appSession.js' ? specifier + new URL(context.parentURL).search : specifier, context) })
 let launches = 0
 /** 앱을 켠다. 메모리와 sessionStorage는 비고 기기의 저장소만 남는다. drawn은 화면을 그리는 순간의 로그인이다. */
 async function open() {
@@ -196,6 +199,82 @@ test('앱: 쓰기가 끝나기 전에 로그아웃하거나 다시 로그인해�
   assert.equal(stored().userId, 'u2')
 })
 
+test('앱: 토큰을 지우기 시작하면 그 자리에서 설치 표시를 없애고, 다 지운 뒤에 다시 쓴다', async () => {
+  const app = await launch()
+  await login(app, 'u1')
+  const release = hold('internalRemoveItem')
+  const erased = app.clearSession()
+  const marks = [disk.has(MARK)]
+  await until(() => did('internalRemoveItem').length)
+  marks.push(disk.has(MARK))
+  release()
+  await erased
+  assert.deepEqual([...marks, disk.has(MARK)], [false, false, true], '부른 즉시, 지우는 동안, 다 지운 뒤')
+})
+
+test('앱: 연결 없이 로그아웃하고 지우기가 끝나지 않은 채 꺼져도, 다시 켜면 지우고 로그인 전으로 연다', async (t) => {
+  const app = await launch()
+  await login(app, 'u1')
+  server.offline = true
+  hold('internalRemoveItem')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  void app.logout().catch(() => {})
+  await until(() => did('internalRemoveItem').length)
+  assert.equal(stored().userId, 'u1')
+  before = {}
+  assert.equal((await launch()).drawn.userId, undefined)
+  assert.equal(vault.size, 0)
+  assert.ok(disk.has(MARK))
+})
+
+test('앱: 토큰을 쓰는 중에 로그아웃하고 쓰기만 끝난 채 꺼져도, 다시 켜면 지우고 로그인 전으로 연다', async (t) => {
+  const app = await launch()
+  const release = hold('internalSetItem')
+  hold('internalRemoveItem')
+  await app.login('u1', 'password-1')
+  await until(() => did('internalSetItem').length)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  void app.logout().catch(() => {})
+  await until(() => app.session.userId === undefined)
+  release()
+  await until(() => did('internalRemoveItem').length)
+  assert.equal(stored().userId, 'u1')
+  assert.equal(disk.has(MARK), false, '뒤에 지우기가 기다리면 표시를 되살리지 않는다')
+  before = {}
+  assert.equal((await launch()).drawn.userId, undefined)
+  assert.equal(vault.size, 0)
+})
+
+test('앱: 로그아웃한 뒤 다시 로그인하면, 앞의 지우기가 실패했어도 껐다 켤 때 로그인이 유지된다', async () => {
+  for (const broken of [{}, { internalRemoveItem: fail }]) {
+    const app = await launch()
+    await login(app, 'u1')
+    before = broken
+    await app.logout()
+    await login(app, 'u2')
+    await turn()
+    before = {}
+    assert.equal((await launch()).drawn.userId, 'u2')
+  }
+})
+
+test('앱: 토큰을 갱신하다 꺼져도 로그인이 풀리지 않는다', async () => {
+  const app = await launch()
+  await login(app, 'u1')
+  await app.logout()
+  // 다시 로그인하자마자 갱신해, 로그인 값을 쓰는 동안 갱신한 값이 뒤에서 기다린다
+  const release = hold('internalSetItem')
+  await app.login('u1', 'password-1')
+  server.expired = app.session.accessToken
+  await app.authorizedFetch('/api/tasks')
+  release()
+  await until(() => stored())
+  before.internalSetItem = () => new Promise(() => {})
+  await until(() => did('internalSetItem').length === 3)
+  before = {}
+  assert.equal((await launch()).drawn.userId, 'u1')
+})
+
 test('앱: 다른 계정으로 로그인하면 앞 계정의 값을 덮는다', async () => {
   const app = await launch()
   await login(app, 'u1')
@@ -234,6 +313,19 @@ test('앱: 새 값을 쓰지 못하면 앞 계정의 토큰을 지우고, 지금
   await until(() => !vault.size)
   assert.equal(app.session.userId, 'u2')
   assert.equal((await launch()).drawn.userId, undefined)
+})
+
+test('앱: 새 값을 쓰지도 앞 계정의 토큰을 지우지도 못했으면, 다시 켤 때 앞 계정으로 열지 않고 지운다', async () => {
+  const app = await launch()
+  await login(app, 'u1')
+  before = { internalSetItem: fail, internalRemoveItem: fail }
+  await app.login('u2', 'password-1')
+  await until(() => did('internalRemoveItem').length)
+  await turn()
+  assert.equal(stored().userId, 'u1')
+  before = {}
+  assert.equal((await launch()).drawn.userId, undefined)
+  assert.equal(vault.size, 0)
 })
 
 test('앱: refresh 토큰이 없는 값은 쓰지 않고 지운다', async () => {
