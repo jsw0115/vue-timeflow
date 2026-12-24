@@ -7,22 +7,33 @@ import { errorKind } from './recordClient.mjs'
 import { saveFailureMessage } from './saveState.mjs'
 
 /**
- * 화면 위 알림. [{ key, name, reason: 'failed' | 'conflict' | 'unknown', action, notes, typed, busy }]
+ * 화면 위 알림. [{ key, name, reason: 'failed' | 'changed' | 'conflict' | 'unknown', action, notes, typed, busy, read }]
  * action은 다시 보내면 될 때 'retry', 그 기록을 열어 고르거나 고쳐야 할 때 'open', 지워져 할 수 있는 일이 없을 때 ''다.
- * notes는 덧붙일 까닭이고, typed는 열 기록이 없을 때 알림에 그대로 보일 입력이다.
+ * notes는 덧붙일 까닭이고, typed는 열 기록이 없을 때 알림에 그대로 보일 입력이다. read는 unknown에서 목록을 다시 읽었다는 표시다.
  */
 export const failedSaves = reactive([])
 /** 알림에서 열기로 한 기록의 key. 그 기록의 화면이 보고 takeFailedSave로 입력을 꺼내 간다. */
 export const opening = ref('')
 const saves = new Map()
+/** 남겨 둔 입력의 기준과 지금 목록이 다른가. 대기열에 든 수정은 version이 아직 그대로다. */
+const changed = ({ store, input: { base } }) => {
+  const row = store.list.value.find((item) => item.id === base.id)
+  return Boolean(row && (row.offline || row.version !== base.version))
+}
 const drop = (key) => {
   saves.delete(key)
   const at = failedSaves.findIndex((item) => item.key === key)
   if (at >= 0) failedSaves.splice(at, 1)
   if (opening.value === key) opening.value = ''
 }
-// 앞 계정의 입력이 다음 계정에 보이지 않게 한다
-effectScope(true).run(() => watch(() => session.userId, () => { for (const key of [...saves.keys()]) drop(key) }, { flush: 'sync' }))
+effectScope(true).run(() => {
+  // 앞 계정의 입력이 다음 계정에 보이지 않게 한다
+  watch(() => session.userId, () => { for (const key of [...saves.keys()]) drop(key) }, { flush: 'sync' })
+  // 실패한 뒤 그 기록이 바뀌었으면 옛 입력을 다시 보내지 않고 비교하게 한다. 보내는 중(busy)에는 자기 저장으로 바뀐 것이다
+  watch(() => failedSaves.filter((item) => item.reason === 'failed' && !item.busy && changed(saves.get(item.key))).map((item) => item.key), (keys) => {
+    for (const key of keys) reportFailedSave({ ...saves.get(key), error: { kind: 'changed' } })
+  })
+})
 
 /**
  * 옮긴 뒤 끝난 저장의 실패를 알린다. key가 같으면 앞 알림을 바꾼다.
@@ -32,12 +43,12 @@ effectScope(true).run(() => watch(() => session.userId, () => { for (const key o
 export function reportFailedSave(save) {
   const { key, name, owner, error, input: { draft } } = save, kind = error.kind ?? errorKind(error)
   if (kind === 'stale' || owner !== session.userId) return
-  const reason = error.orphan || (error.status === 504 && !error.notApplied) ? 'unknown' : kind === 'conflict' ? 'conflict' : 'failed'
+  const reason = error.orphan || (error.status === 504 && !error.notApplied) ? 'unknown' : ['conflict', 'changed'].includes(kind) ? kind : 'failed'
   const gone = kind === 'notFound'
   const entry = {
-    key, name, reason, busy: false,
+    key, name, reason, busy: false, read: false,
     action: gone ? '' : reason !== 'failed' || kind === 'invalid' ? 'open' : 'retry',
-    notes: [error.partialMessage, gone ? saveFailureMessage({ kind }) : kind === 'invalid' && error.message].filter(Boolean),
+    notes: [error.partialMessage, gone ? saveFailureMessage({ kind }) : kind === 'invalid' ? error.message : kind === 'changed' && '그 뒤에 이 기록이 바뀌었어요.'].filter(Boolean),
     typed: gone ? [draft.title, draft.body, ...(draft.subtasks ?? []).map((item) => item.title)].filter(Boolean).join('\n') : '',
   }
   const at = failedSaves.findIndex((item) => item.key === key)
@@ -48,7 +59,7 @@ export function reportFailedSave(save) {
 
 export async function retryFailedSave(key) {
   const entry = failedSaves.find((item) => item.key === key), save = saves.get(key)
-  if (!entry || entry.busy) return
+  if (entry?.action !== 'retry' || entry.busy) return
   entry.busy = true
   let error = null
   try { await save.retry() } catch (cause) { error = cause }
@@ -58,24 +69,32 @@ export async function retryFailedSave(key) {
   else drop(key)
 }
 
-/** 그 기록을 남겨 둔 입력으로 연다. 저장됐는지 모르면 먼저 다시 읽어, 저장된 것을 또 보내지 않게 한다. */
+/**
+ * 그 기록을 남겨 둔 입력으로 연다. 저장됐는지 모르면 먼저 다시 읽어, 저장된 것을 또 보내지 않게 한다.
+ * 읽는 사이 다른 기록에 적기 시작했을 수 있어, 읽은 뒤에는 열지 않고 알림만 바꾼다. 한 번 더 누르면 기다리지 않고 연다.
+ */
 export async function openFailedSave(key) {
-  const entry = failedSaves.find((item) => item.key === key)
-  let save = saves.get(key)
+  const entry = failedSaves.find((item) => item.key === key), save = saves.get(key)
   if (!entry || entry.busy) return
-  const { state, reload } = save.store
-  if (entry.reason === 'unknown') {
+  const { state, reload } = save.store, unread = entry.reason === 'unknown' && !entry.read
+  if (unread) {
     entry.busy = true
     await reload()
     if (saves.get(key) !== save) return
     entry.busy = false
     if (state.error || state.loading || !state.loaded) { entry.notes = ['최신 내용을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.']; return }
-    // 다시 읽었으니 더는 모르지 않는다. 새 기록이 생겼는지는 여기서 알 수 없어 그대로 둔다
-    if (!save.creates) saves.set(key, save = { ...save, error: { kind: 'server' } })
   }
   if (!state.items.some((row) => row.id === save.input.base.id)) return reportFailedSave({ ...save, error: { kind: 'notFound' } })
-  opening.value = key
-  await save.open()
+  if (!unread) {
+    opening.value = key
+    return void await save.open()
+  }
+  // 다시 읽었으니 더는 모르지 않는다. 새 기록이 생겼는지는 여기서 알 수 없어 그대로 둔다
+  const known = save.creates ? save : { ...save, error: { kind: 'server' } }
+  // 체크리스트(progress)는 목록에 없어 열어서 확인한다
+  if (!save.creates && !save.error.progress && !changed(save)) return reportFailedSave(known)
+  saves.set(key, known)
+  Object.assign(entry, { read: true, notes: [save.error.partialMessage, '최신 내용을 불러왔어요. 열어서 확인해 주세요.'].filter(Boolean) })
 }
 
 /** 열려는 기록에 새로 적던 내용이 있을 때 버릴지 묻는다. 버리지 않으면 알림을 그대로 둔다. */

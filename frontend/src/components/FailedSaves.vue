@@ -6,11 +6,10 @@ import { failedSaves, retryFailedSave, openFailedSave, dismissFailedSave } from 
 import TbButton from '../design-system/components/TbButton.vue'
 
 const text = ({ reason, name }) => ({
-  failed: tr('‘{name}’을(를) 저장하지 못했어요.', { name }),
   conflict: tr('‘{name}’을(를) 다른 기기에서 먼저 고쳤어요.', { name }),
   unknown: tr('‘{name}’이(가) 저장됐는지 알 수 없어요.', { name }),
-})[reason]
-const label = ({ reason, action, busy }) => (action === 'retry' ? (busy ? tr('저장하는 중') : tr('다시 저장')) : busy ? tr('불러오는 중') : reason === 'conflict' ? tr('비교하기') : tr('확인하기'))
+})[reason] ?? tr('‘{name}’을(를) 저장하지 못했어요.', { name })
+const label = ({ reason, action, busy }) => (action === 'retry' ? (busy ? tr('저장하는 중') : tr('다시 저장')) : busy ? tr('불러오는 중') : ['conflict', 'changed'].includes(reason) ? tr('비교하기') : tr('확인하기'))
 const root = ref(null)
 const firstButton = () => root.value?.querySelector('button')
 // 포커스가 있던 알림이 사라지면 본문으로 옮기고, 남은 알림이 있으면 거기로 보낸다. 지우기 전에 옮겨야 함께 열리는 창이 닫힐 때도 본문으로 돌아온다

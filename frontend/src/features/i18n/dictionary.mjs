@@ -55,6 +55,8 @@ export const EN = {
   "‘{name}’을(를) 저장하지 못했어요.": "Couldn't save '{name}'.",
   "‘{name}’을(를) 다른 기기에서 먼저 고쳤어요.": "'{name}' was changed on another device first.",
   "‘{name}’이(가) 저장됐는지 알 수 없어요.": "We don't know if '{name}' was saved.",
+  "그 뒤에 이 기록이 바뀌었어요.": "This item has changed since then.",
+  "최신 내용을 불러왔어요. 열어서 확인해 주세요.": "The latest version is loaded. Open it to check.",
   "다시 저장": "Save again",
   "다른 곳에서 먼저 고쳤어요": "Changed somewhere else first",
   "내 입력과 최신 내용을 비교해 골라 주세요. 고르기 전에는 아무것도 바뀌지 않아요.": "Compare your input with the latest version and choose. Nothing changes until you choose.",

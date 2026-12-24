@@ -2,7 +2,7 @@
 import test, { after, before, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { compile, nextTick } from 'vue'
+import { compile, computed, nextTick, reactive } from 'vue'
 import { drawn, load, startSsr, stopSsr } from './helpers/ssr.mjs'
 import { translate } from '../src/features/i18n/translate.mjs'
 
@@ -18,7 +18,10 @@ beforeEach(() => { session.userId = null; session.userId = 'u1' })
 
 const failure = (more = {}) => Object.assign(new Error('안내'), { status: 500, kind: 'server', ...more })
 const held = () => { let release; const promise = new Promise((resolve, reject) => { release = { ok: resolve, fail: reject } }); return { promise, ...release } }
-const storeOf = (...ids) => ({ state: { items: ids.map((id) => ({ id })), loaded: true, loading: false, error: null }, reload: async () => {} })
+const storeOf = (...ids) => {
+  const state = reactive({ items: ids.map((id) => ({ id, version: 1 })), loaded: true, loading: false, error: null })
+  return { state, list: computed(() => state.items), reload: async () => {} }
+}
 /** id 기록의 저장 실패를 알린다. */
 const report = (id, more = {}) => late.reportFailedSave({
   key: 'task:' + id, name: '할 일 ' + id, owner: 'u1', error: failure(), store: storeOf(id), retry: async () => {}, open: () => {},
@@ -46,6 +49,7 @@ test('실패한 까닭마다 문구와 할 일이 다르다', () => {
     [failure({ status: 409, kind: 'unread' }), 'failed', 'retry', []],
     [failure({ status: 409, kind: 'conflict' }), 'conflict', 'open', []],
     [failure({ status: 504, timeout: true }), 'unknown', 'open', []],
+    [{ kind: 'changed' }, 'changed', 'open', ['그 뒤에 이 기록이 바뀌었어요.']],
     [failure({ status: 504 }), 'unknown', 'open', []],
     // 바뀐 것이 없는 것이 확실한 시간 초과는 모른다고 하지 않는다
     [failure({ status: 504, timeout: true, notApplied: true }), 'failed', 'retry', []],
@@ -62,6 +66,51 @@ test('실패한 까닭마다 문구와 할 일이 다르다', () => {
   }
   report('a', { error: failure({ kind: 'notFound' }), input: { base: { id: 'a' }, draft: { title: '적은 제목', body: '', subtasks: [{ title: '적은 항목' }] } } })
   assert.equal(late.failedSaves[0].typed, '적은 제목\n적은 항목', '지워진 기록은 열 수 없어 적은 글을 알림에 둔다')
+})
+
+test('실패가 남은 기록이 목록에서 달라지면 알림이 "비교하기"로 바뀌고, 그 뒤에는 다시 보내지 않는다. 보내는 중에는 자기 저장으로 바뀐 것이라 그대로 둔다', async () => {
+  for (const change of [{ version: 2 }, { offline: 'pending' }]) {
+    const store = storeOf('a'), wait = held()
+    let sent = 0
+    report('a', { store, retry: () => { sent++; return wait.promise } })
+    const retried = late.retryFailedSave('task:a')
+    Object.assign(store.state.items[0], { version: 2 })
+    await nextTick()
+    assert.deepEqual([shown(), late.failedSaves[0].busy], [[['task:a', 'failed', 'retry']], true])
+    wait.ok()
+    await retried
+    assert.deepEqual([sent, shown()], [1, []])
+    const next = storeOf('a')
+    report('a', { store: next, retry: () => { sent++ } })
+    await nextTick()
+    assert.deepEqual(shown(), [['task:a', 'failed', 'retry']])
+    Object.assign(next.state.items[0], change)
+    await nextTick()
+    assert.deepEqual(shown(), [['task:a', 'changed', 'open']], JSON.stringify(change))
+    await late.retryFailedSave('task:a')
+    assert.equal(sent, 1)
+    late.dismissFailedSave('task:a')
+  }
+})
+
+test('저장됐는지 모르면 첫 "확인하기"는 다시 읽기만 하고, 새 기록을 만들었을지 모르는 저장은 version이 같아도 저장하지 못했다고 하지 않는다', async () => {
+  const lost = failure({ status: 504, timeout: true }), READ = '최신 내용을 불러왔어요. 열어서 확인해 주세요.', PARTLY = '할 일은 저장했지만 체크리스트는 확인이 필요해요.'
+  for (const [more, reason] of [[{}, 'failed'], [{ creates: true }, 'unknown'], [{ error: Object.assign(failure({ status: 504, timeout: true }), { progress: {}, partialMessage: PARTLY }) }, 'unknown']]) {
+    let opened = 0, read = 0
+    const store = Object.assign(storeOf('a'), { reload: async () => { read++ } })
+    report('a', { store, error: lost, open: () => { opened++ }, ...more })
+    await late.openFailedSave('task:a')
+    assert.deepEqual([shown(), late.failedSaves[0].notes, read, opened, late.opening.value], [[['task:a', reason, reason === 'failed' ? 'retry' : 'open']], reason === 'failed' ? [] : more.error ? [PARTLY, READ] : [READ], 1, 0, ''])
+    if (reason === 'unknown') { await late.openFailedSave('task:a'); assert.deepEqual([read, opened, late.opening.value], [1, 1, 'task:a']) }
+    late.dismissFailedSave('task:a')
+  }
+  // 다시 저장한 것이 또 시간 초과면 다시 읽기부터 한다
+  let read = 0
+  report('a', { store: Object.assign(storeOf('a'), { reload: async () => { read++ } }), error: lost, retry: async () => { throw lost } })
+  await late.openFailedSave('task:a')
+  await late.retryFailedSave('task:a')
+  await late.openFailedSave('task:a')
+  assert.equal(read, 2)
 })
 
 test('여러 실패가 함께 남고, 같은 기록의 새 실패만 자리를 지키며 바뀐다. 닫은 것만 사라진다', () => {
@@ -137,21 +186,23 @@ test('알림은 DEC-177의 문구와 단추로 어느 기록인지 알리고, �
   report('b', { error: failure({ status: 409, kind: 'conflict' }) })
   report('c', { error: failure({ status: 504, timeout: true }) })
   report('d', { error: failure({ status: 404, kind: 'notFound' }) })
+  report('e', { error: { kind: 'changed' } })
   await settle()
   assert.deepEqual(alerts(), [
     '‘할 일 a’을(를) 저장하지 못했어요.',
     '‘할 일 b’을(를) 다른 기기에서 먼저 고쳤어요.',
     '‘할 일 c’이(가) 저장됐는지 알 수 없어요.',
     '‘할 일 d’을(를) 저장하지 못했어요. 다른 곳에서 삭제되어 저장하지 못했어요.',
+    '‘할 일 e’을(를) 저장하지 못했어요. 그 뒤에 이 기록이 바뀌었어요.',
   ])
-  assert.deepEqual(labels(), ['다시 저장', '닫기', '비교하기', '닫기', '확인하기', '닫기', '닫기'])
+  assert.deepEqual(labels(), ['다시 저장', '닫기', '비교하기', '닫기', '확인하기', '닫기', '닫기', '비교하기', '닫기'])
   assert.equal(document.activeElement, document.body)
   const ids = find('p').map((el) => el.id)
-  assert.equal(new Set(ids).size, 4)
-  assert.deepEqual(find('button').map((el) => el['aria-describedby']), [ids[0], ids[0], ids[1], ids[1], ids[2], ids[2], ids[3]])
+  assert.equal(new Set(ids).size, 5)
+  assert.deepEqual(find('button').map((el) => el['aria-describedby']), [ids[0], ids[0], ids[1], ids[1], ids[2], ids[2], ids[3], ids[4], ids[4]])
   const [typed, ...more] = find('textarea')
   assert.deepEqual([typed.value, 'readonly' in typed, typed['aria-label'], more.length], ['적은 제목 d\n적은 내용', true, '내 입력', 0])
-  for (const text of ['‘{name}’을(를) 저장하지 못했어요.', '‘{name}’을(를) 다른 기기에서 먼저 고쳤어요.', '‘{name}’이(가) 저장됐는지 알 수 없어요.', '다시 저장']) assert.doesNotMatch(translate(text, 'en', { name: '' }), /[가-힣]/)
+  for (const text of ['‘{name}’을(를) 저장하지 못했어요.', '‘{name}’을(를) 다른 기기에서 먼저 고쳤어요.', '‘{name}’이(가) 저장됐는지 알 수 없어요.', '다시 저장', '그 뒤에 이 기록이 바뀌었어요.', '최신 내용을 불러왔어요. 열어서 확인해 주세요.']) assert.doesNotMatch(translate(text, 'en', { name: '' }), /[가-힣]/)
 })
 
 test('누른 단추가 알림과 함께 사라지면 포커스가 남은 알림으로, 없으면 본문으로 간다. 보내는 동안은 두 단추를 막고 포커스는 그대로다', async (t) => {

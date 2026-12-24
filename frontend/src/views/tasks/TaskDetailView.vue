@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { tasks, taskStore, eventStore } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
+import { sameChecklist } from '../../features/records/taskStore.mjs'
 import { mayDiscard, opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
 import { session } from '../../features/auth/session.js'
 import { reveal } from '../../composables/reveal.js'
@@ -60,8 +61,10 @@ const stillOn = (id, state) => {
 
 // 할 일을 열 때마다 는다. 저장하는 중에 갔다 돌아오면 같은 할 일이어도 입력을 새로 채웠다
 let visit = 0
+const typed = () => JSON.stringify(draft.value) !== JSON.stringify(toDraft(base.value, baseline.value))
+const stamps = (items) => items.map(item => item.id + ' ' + item.version).sort().join()
 async function begin(id) {
-  visit++
+  const mine = ++visit
   conflict.value = null
   // 같은 화면에서 다른 할 일로 바뀌면 앞 할 일의 저장·삭제·기록 결과 문구를 남기지 않는다
   settle(saving)
@@ -69,10 +72,12 @@ async function begin(id) {
   settle(recordStart)
   recordRunning.value = false
   if (id == null) return
-  if (base.value?.id !== id) { base.value = { ...task.value }; draft.value = toDraft(task.value, []) }
+  if (base.value?.id !== id) { base.value = { ...task.value }; baseline.value = []; draft.value = toDraft(task.value, []) }
   checklist.value = { status: 'loading', error: null }
   const entry = taskMode.value === 'server' ? await taskStore.loadChecklist(task.value) : taskStore.checklist(task.value)
-  if (task.value?.id !== id) return
+  // 읽는 사이 옮겼거나 다시 열었으면 늦은 답이 새로 채운 입력을 덮지 않게 한다
+  const here = () => alive && visit === mine && task.value?.id === id
+  if (!here()) return
   checklist.value = { status: entry.status, error: entry.error }
   if (entry.status !== 'ready') {
     // 알림을 다시 누르면 다시 열리게 한다. 남겨 둔 입력은 알림에 그대로 있다
@@ -81,24 +86,31 @@ async function begin(id) {
   }
   baseline.value = entry.items.map(item => ({ ...item }))
   draft.value.subtasks = entry.items.map(item => ({ ...item }))
-  if (opening.value === 'task:' + id) resume(takeFailedSave(opening.value), entry.items)
+  if (opening.value !== 'task:' + id) return
+  // 읽는 사이 새로 적은 것이 있으면 먼저 묻는다
+  if (typed() && !(await mayDiscard())) return
+  if (here()) resume(takeFailedSave('task:' + id), entry.items)
 }
 // 목록을 다시 불러와도 같은 할 일이면 입력 중인 내용을 지우지 않는다
 watch(() => task.value?.id, begin, { immediate: true })
 // 이미 이 할 일을 보고 있을 때 알림에서 열면 최신 체크리스트부터 다시 읽는다
 watch(opening, async (key) => {
   if (!task.value || key !== 'task:' + task.value.id) return
-  const typed = JSON.stringify(draft.value) !== JSON.stringify(toDraft(base.value, baseline.value))
-  if (!typed || await mayDiscard()) begin(task.value?.id)
+  if (typed()) {
+    if (!(await mayDiscard())) return
+    draft.value = toDraft(base.value, baseline.value)
+  }
+  begin(task.value?.id)
 })
 
 // 알림에서 열었으면 남겨 둔 입력으로 잇는다. 그사이 바뀌었으면 비교하고, 내 입력이 이미 들어 있으면 저장된 것이다
 function resume(kept, items) {
-  const latest = task.value, stamps = (list) => list.map(item => item.id + ' ' + item.version).sort().join()
+  const latest = task.value
   base.value = kept.base
   baseline.value = kept.baseline
   draft.value = kept.draft
-  if (latest.version === kept.base.version && stamps(items) === stamps(kept.baseline)) return void saving.run(() => Promise.reject(kept.error)).then(() => reveal(saveNote))
+  // 대기열에 든 수정은 version이 아직 그대로다
+  if (!latest.offline && latest.version === kept.base.version && stamps(items) === stamps(kept.baseline)) return void saving.run(() => Promise.reject(kept.error)).then(() => reveal(saveNote))
   conflict.value = { latest: { ...latest }, checklist: items.map(item => ({ ...item })) }
   // 담당자는 비교 표에 없어 따로 본다
   const assignees = (list) => list.map(item => item.assigneeId ?? '').join()
@@ -123,13 +135,22 @@ async function save() {
     }
     throw error
   })
+  // 체크리스트 추가에는 version이 없어 두 번 보내도 서버가 막지 않는다. 다시 보내기 전에 읽어 보고, 기준과 다르면 비교하게 한다
+  const retry = async () => {
+    if (sameChecklist(kept.baseline, kept.draft.subtasks)) return send()
+    const entry = await taskStore.loadChecklist(kept.base)
+    // 보내기 전에 멈췄으므로 저장됐는지 모르는 실패(504)로 알리지 않게 종류만 넘긴다
+    if (entry.status !== 'ready') throw { kind: entry.error?.kind ?? 'server' }
+    if (stamps(entry.items) !== stamps(kept.baseline)) throw { kind: 'changed' }
+    return send()
+  }
   const result = await saving.run(send)
   // 그사이 다른 할 일로 옮겼으면 앞 할 일의 결과를 새 할 일의 기준(version)·입력에 넣지 않는다(다음 저장이 앞 할 일을 덮지 않게)
   // 돌아와 저장 전 내용으로 다시 채운 입력도 같다. 새 기준을 붙이면 다음 저장이 방금 저장한 내용을 모르고 덮는다. 실패는 위쪽 알림이 맡는다
   if (result.busy) return
   if (!stillOn(id, saving) || visit !== opened) {
     saving.reset()
-    if (!result.ok) reportFailedSave({ key: 'task:' + id, name: kept.base.title, owner, error: result.error, input: kept, store: taskStore, retry: send, open: () => router.push('/tasks/' + id) })
+    if (!result.ok) reportFailedSave({ key: 'task:' + id, name: kept.base.title, owner, error: result.error, input: kept, store: taskStore, retry, open: () => router.push('/tasks/' + id) })
     return
   }
   if (result.ok) {

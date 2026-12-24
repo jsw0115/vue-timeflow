@@ -65,7 +65,7 @@ const removing = createSaveState()
 const conflict = ref(null)
 const locked = computed(() => saving.state.status === 'saving' || removing.state.status === 'saving')
 const saveNote = ref(null), removeNote = ref(null)
-// 저장하는 동안 창은 잠기지만 뒤로 가기로 화면을 떠날 수 있다
+// 저장하는 동안 창은 잠기지만 뒤로 가기로 화면을 떠날 수 있다. 창이 다른 메모로 바뀌었을 때도 결과를 지금 창에 넣지 않는다
 let alive = true
 onBeforeUnmount(() => { alive = false })
 const pristine = ref('')
@@ -97,7 +97,8 @@ async function saveEdit() {
   const opened = editing.value, input = editDraft.value, owner = session.userId
   const send = () => memoStore.update(opened, { title: input.title.trim(), body: input.body })
   const result = await saving.run(send)
-  if (!alive) {
+  if (!alive || editing.value !== opened) {
+    saving.reset()
     if (!result.ok) reportFailedSave({ key: 'memo:' + opened.id, name: opened.title, owner, error: result.error, input: { base: opened, draft: input }, store: memoStore, retry: send, open: () => router.push('/memos') })
     return
   }
