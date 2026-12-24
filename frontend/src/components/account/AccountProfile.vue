@@ -60,7 +60,7 @@ const outcome = computed(() => {
   const { status, code, message } = passwordChange.result ?? {}
   if (status === 'changed') return { tone: 'success', icon: 'success', text: tr('비밀번호를 바꿨어요. 이 기기는 로그인된 채로 있어요.') }
   if (status === 'unknown') return { tone: 'warning', icon: 'warning', text: tr('비밀번호가 바뀌었는지 알 수 없어요. 로그아웃되면 새 비밀번호로 먼저 로그인해 보세요.') }
-  if (status === 'refused' && !Object.keys(refused.value).length) return { tone: 'danger', icon: 'alert', text: code === 400 ? `${tr('비밀번호를 바꾸지 못했어요.')} ${tr(message)}` : tr(message) }
+  if (status === 'refused' && !Object.keys(refused.value).length) return { tone: 'danger', icon: 'alert', text: code === 409 ? tr('비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.') : code === 400 ? `${tr('비밀번호를 바꾸지 못했어요.')} ${tr(message)}` : tr(message) }
   return null
 })
 const form = ref(null)
@@ -69,13 +69,17 @@ async function submitPassword() {
   if (passwordChange.busy) return
   passwordChange.result = null
   tried.value = true
-  if (!Object.values(problems.value).some(Boolean)) {
-    sentHere.value = true
-    try {
-      const { status } = await changePassword({ currentPassword: typed.value.current, newPassword: typed.value.next })
-      if (status === 'changed') { typed.value = blank(); tried.value = false }
-    } catch { /* 이유는 passwordChange.result로 보인다 */ }
-  }
+  if (Object.values(problems.value).some(Boolean)) return focusProblem()
+  sentHere.value = true
+  await changePassword({ currentPassword: typed.value.current, newPassword: typed.value.next }).catch(() => { /* 이유는 passwordChange.result로 보인다 */ })
+}
+// 30초 뒤에 늦게 온 답도 바로 온 답처럼 다룬다
+watch(() => passwordChange.result, (result) => {
+  if (!result) return
+  if (result.status === 'changed') { typed.value = blank(); tried.value = false }
+  void focusProblem()
+})
+async function focusProblem() {
   await nextTick()
   // 기다리는 사이 다른 칸으로 옮겨 갔으면 포커스를 빼앗지 않는다
   if (document.activeElement === document.body || form.value?.contains(document.activeElement)) inputs[FIELDS.find(({ key }) => errorOf(key))?.key]?.focus()
@@ -118,6 +122,8 @@ onBeforeUnmount(editPassword)
 
     <div id="account-password-title" class="section-label">{{ tr('비밀번호') }}</div>
     <form ref="form" class="account-form" aria-labelledby="account-password-title" novalidate @submit.prevent="submitPassword" @input="editPassword">
+      <!-- 비밀번호 관리자가 어느 계정의 비밀번호인지 알게 한다. 크롬 안내대로 글자 칸을 숨겨 두고, type="hidden"은 쓰지 않는다 -->
+      <input v-if="account.profile" type="text" autocomplete="username" :value="account.profile.email" readonly hidden />
       <TbField v-for="field in FIELDS" :key="field.key" v-slot="{ id, describedby, invalid }" :label="tr(field.label)" :help="field.help && tr(field.help)" :error="tr(errorOf(field.key))">
         <input :id="id" :ref="(el) => { inputs[field.key] = el }" v-model="typed[field.key]" type="password" :autocomplete="field.autocomplete" :readonly="passwordChange.busy" :aria-describedby="describedby" :aria-invalid="invalid ? 'true' : undefined" />
       </TbField>

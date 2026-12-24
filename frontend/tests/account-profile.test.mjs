@@ -12,6 +12,7 @@ const READ = 'GET /api/user/profile', WRITE = 'PUT /api/user/profile', CHANGE = 
 const NOW = 'fake-now-1', NEXT = 'fake-next-2'
 const CHANGED = '비밀번호를 바꿨어요. 이 기기는 로그인된 채로 있어요.'
 const UNKNOWN = '비밀번호가 바뀌었는지 알 수 없어요. 로그아웃되면 새 비밀번호로 먼저 로그인해 보세요.'
+const NOT_CHANGED = '비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'
 const LOCKED = '현재 비밀번호를 여러 번 틀려 비밀번호 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.'
 const RULE = '8~72자, 공백 없이, 영문·숫자·특수문자 중 2가지 이상'
 const flush = async () => { for (let n = 0; n < 30; n++) await new Promise((done) => setImmediate(done)) }
@@ -23,7 +24,7 @@ const issue = (who) => ({ accessToken: `${who}/access/${++count}`, refreshToken:
 globalThis.fetch = async (url, { method = 'GET', body, headers } = {}) => {
   const { pathname } = new URL(String(url), 'http://test'), call = `${method} ${pathname}`, given = body ? JSON.parse(body) : undefined
   if (pathname === '/api/auth/login') return reply(200, { userId: given.email, email: `${given.email}@example.com`, nickname: rows[given.email].nickname, role: 'USER', ...issue(given.email) })
-  if (![READ, WRITE, CHANGE].includes(call)) return reply(200)
+  if (![READ, WRITE, CHANGE].includes(call)) return (await answers[call]?.()) ?? reply(200)
   const who = headers.Authorization.slice(7).split('/')[0]
   sent.push(given ? { call, who, ...given } : { call, who })
   const answered = await answers[call]?.()
@@ -107,7 +108,9 @@ test('signed in shows the account: 실제 이메일은 글로만, 닉네임은 �
   assert.match(text, /a@example\.com/)
   assert.match(text, /이메일은 아직 바꿀 수 없어요\./)
   assert.equal(view.input('닉네임').value, '지수')
-  assert.ok(view.inputs().every((el) => el.value !== 'a@example.com'), '이메일은 고칠 수 없다')
+  // 비밀번호 관리자가 어느 계정의 비밀번호인지 알게 하는 칸 하나뿐이다. 보이지도 고쳐지지도 않는다
+  assert.deepEqual(view.inputs().filter((el) => el.value === 'a@example.com').map((el) => [el.type, el.autocomplete, el.hidden, el.readonly].map(String)), [['text', 'username', '', '']], '이메일은 고칠 수 없다')
+  assert.match((await render(VIEW)).match(/<form[^>]*account-password-title[\s\S]*?<\/form>/)[0], /<input[^>]*autocomplete="username"[\s\S]*autocomplete="current-password"/)
   assert.doesNotMatch(text, /시연|jisu@/)
   const html = await render(VIEW)
   assert.match(html, /보안 · 계정에서 탈퇴 신청하기/)
@@ -242,6 +245,56 @@ test('서버가 새 비밀번호를 거절하면 새 비밀번호 칸 아래에,
   assert.equal(view.status(), LOCKED)
 })
 
+test('다른 요청과 겹쳐 막히면(409) 서버 문장 대신 바꾸지 못했다고 알리고 입력은 남는다', async () => {
+  const view = await open()
+  await fill(view, NOW, NEXT, NEXT)
+  answers[CHANGE] = () => reply(409, null, '요청이 현재 상태와 충돌합니다.')
+  await view.submit('새 비밀번호')
+  assert.deepEqual([view.status(), wrong(view), typed(view)], [NOT_CHANGED, [false, false, false], [NOW, NEXT, NEXT]])
+})
+
+test('30초 뒤에 온 늦은 답도 화면에 반영한다. 바뀌었으면 세 칸을 비우고, 거절이면 그 칸에 이유를 보이며, 5xx면 모른다고 둔다', async (t) => {
+  for (const [answer, status, values, invalid] of [
+    [undefined, CHANGED, ['', '', ''], [false, false, false]],
+    [reply(400, null, '비밀번호가 맞지 않아요.'), '', [NOW, NEXT, NEXT], [true, false, false]],
+    [reply(500), UNKNOWN, [NOW, NEXT, NEXT], [false, false, false]],
+  ]) {
+    passwords.a = NOW
+    const view = await open(), release = hold(CHANGE)
+    await fill(view, NOW, NEXT, NEXT)
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    await view.submit('새 비밀번호')
+    t.mock.timers.tick(30000); await flush()
+    assert.deepEqual([view.status(), busy(view), typed(view)], [UNKNOWN, true, [NOW, NEXT, NEXT]])
+    await release(answer)
+    assert.deepEqual([view.status(), busy(view), typed(view), wrong(view)], [status, false, values, invalid])
+    if (invalid[0]) assert.ok(document.activeElement === view.input('현재 비밀번호'), '바로 온 거절처럼 고칠 칸으로 옮긴다')
+    t.mock.timers.reset()
+    view.close()
+  }
+})
+
+test('보내기 전에 로그인을 잇지 못하면(연결 끊김·503·504) 바꾸지 않은 까닭을 보이고, 바뀌었는지 모른다고 하지 않는다', async (t) => {
+  const REFRESH = 'POST /api/auth/refresh'
+  for (const [name, answer, shown] of [
+    ['연결 끊김', () => { throw new TypeError('Failed to fetch') }, '서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.'],
+    ['503', () => reply(409, null, '요청이 현재 상태와 충돌합니다.'), '서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.'],
+    ['504', () => new Promise(() => {}), '30초 동안 응답이 없어 요청을 끝냈어요. 잠시 뒤 다시 시도해 주세요.'],
+  ]) {
+    sent = []
+    Object.assign(answers, { [CHANGE]: () => reply(401, null, '로그인이 필요합니다.'), [REFRESH]: answer })
+    const view = await open()
+    await fill(view, NOW, NEXT, NEXT)
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    await view.submit('새 비밀번호')
+    if (name === '504') { assert.equal(busy(view), true); t.mock.timers.tick(30000); await flush() }
+    t.mock.timers.reset()
+    assert.deepEqual([view.status(), busy(view), typed(view), calls(CHANGE).length], [shown, false, [NOW, NEXT, NEXT], 1], name)
+    assert.equal(passwords.a, NOW)
+    view.close()
+  }
+})
+
 test('unknown never says changed or not changed', async () => {
   const view = await open()
   await fill(view, NOW, NEXT, NEXT)
@@ -322,5 +375,5 @@ test('로그아웃되면 시연 화면으로 돌아가고, 다시 로그인해�
 })
 
 test('새 문구는 모두 영어 사전에 있다. 변수로 넘기는 문구는 tr 검사가 보지 못한다', () => {
-  for (const key of [CHANGED, UNKNOWN, LOCKED, RULE, ...FIELDS, '바꾸면 이 기기를 뺀 모든 기기에서 로그아웃돼요.', '비밀번호를 바꾸지 못했어요.', '비밀번호가 맞지 않아요.', '닉네임을 저장했어요.', '닉네임을 입력해주세요.', '닉네임은 80자까지 쓸 수 있어요.', '계정 설정을 불러오지 못했어요.', '비활성화된 계정입니다.']) assert.ok(EN[key], key)
+  for (const key of [CHANGED, UNKNOWN, NOT_CHANGED, LOCKED, RULE, ...FIELDS, '바꾸면 이 기기를 뺀 모든 기기에서 로그아웃돼요.', '비밀번호를 바꾸지 못했어요.', '비밀번호가 맞지 않아요.', '닉네임을 저장했어요.', '닉네임을 입력해주세요.', '닉네임은 80자까지 쓸 수 있어요.', '계정 설정을 불러오지 못했어요.', '비활성화된 계정입니다.']) assert.ok(EN[key], key)
 })

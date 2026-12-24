@@ -1835,6 +1835,7 @@ export const EN = {
   "비밀번호를 바꿨어요. 이 기기는 로그인된 채로 있어요.": "Password changed. You're still signed in on this device.",
   "비밀번호가 바뀌었는지 알 수 없어요. 로그아웃되면 새 비밀번호로 먼저 로그인해 보세요.": "We can't tell whether your password changed. If you get signed out, try signing in with the new password first.",
   "비밀번호를 바꾸지 못했어요.": "Your password wasn't changed.",
+  "비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.": "Your password wasn't changed. Try again in a moment.",
   "현재 비밀번호를 여러 번 틀려 비밀번호 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.": "Too many incorrect password attempts, so password changes are paused. Try again in 15 minutes.",
   "‘{name}’ 즐겨찾기를 해제했어요.": "Removed '{name}' from favorites.",
   "‘{name}’ 즐겨찾기에 추가했어요({n}번째).": "Added '{name}' to favorites (position {n}).",

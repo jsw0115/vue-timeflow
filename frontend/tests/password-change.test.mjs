@@ -330,18 +330,26 @@ test('기다리는 동안 busy이고, 답이 오면 결과가 남으며, 다시 
   assert.deepEqual(seen(w), [false, { status: 'changed' }])
 })
 
-test('30초에 unknown을 준 뒤에도 요청이 살아 있는 동안은 busy다. 늦은 답이 오거나 60초에 끊기면 풀린다', async (t) => {
+test('30초에 unknown을 준 뒤에도 요청이 살아 있는 동안은 busy다. 늦게 온 성공·거절은 결과를 고치고, 5xx나 60초에 끊긴 것은 unknown으로 남긴다', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  for (const answered of [true, false]) {
+  const late = [
+    [undefined, { status: 'changed' }],
+    [() => reply(400, null, '비밀번호가 맞지 않아요.'), WRONG],
+    [() => reply(403, null, '잠겼어요.'), { status: 'refused', code: 403, message: '잠겼어요.' }],
+    [() => reply(500), { status: 'unknown' }],
+    [dropped, { status: 'unknown' }],
+    ['끊김', { status: 'unknown' }],
+  ]
+  for (const [answer, result] of late) {
     const w = await signedIn(), gate = hold(CHANGE)
     void change(w, { currentPassword: password })
     await until(() => calls(CHANGE).length); await flush()
     t.mock.timers.tick(30000); await flush()
     assert.deepEqual(seen(w), [true, { status: 'unknown' }])
-    if (answered) gate.release()
+    if (answer !== '끊김') gate.release(answer)
     else { t.mock.timers.tick(29999); await flush(); assert.equal(w.passwordChange.busy, true); t.mock.timers.tick(1) }
     await flush()
-    assert.deepEqual(seen(w), [false, { status: 'unknown' }])
+    assert.deepEqual(seen(w), [false, result])
   }
 })
 

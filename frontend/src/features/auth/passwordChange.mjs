@@ -6,11 +6,16 @@ const blank = () => ({ busy: false, result: null })
 /**
  * 프로필 화면이 보이는 상태. 화면을 떠났다 돌아와도 이어지게 모듈에 둔다. 비밀번호는 넣지 않는다.
  * busy면 changePassword를 부르지 않는다. 답을 기다리는 동안 또 바꾸면 첫 변경이 둘째의 토큰을 끊어 로그아웃된다.
- * result는 마지막 답이다: { status: 'changed' | 'unknown' } 또는 { status: 'refused', code, message }.
+ * result는 마지막 답이고, 30초 뒤에 늦게 온 답도 넣는다: { status: 'changed' | 'unknown' } 또는 { status: 'refused', code, message }.
  */
 export const passwordChange = reactive(blank())
 let turn = null // 마지막으로 보낸 변경. 계정이 바뀌면 비워 앞 계정의 답을 버린다
 watch(() => session.userId, () => { turn = null; Object.assign(passwordChange, blank()) }, { flush: 'sync' })
+
+function read({ status, message }) {
+  if (status >= 400 && status < 500) return { status: 'refused', code: status, message: message || '서버 응답을 확인하지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.' }
+  return { status: status === 200 ? 'changed' : 'unknown' }
+}
 
 /** 바뀌었으면 changed, 답이 없거나 서버 오류라 바뀌었는지 모르면 unknown이다. 바뀌지 않은 것이 확실하면 화면에 보일 이유(message)를 담아 던진다. */
 export async function changePassword({ currentPassword, newPassword }) {
@@ -20,17 +25,17 @@ export async function changePassword({ currentPassword, newPassword }) {
   let late
   try {
     const answer = await replaceTokens('/api/user/password', { method: 'PUT', body: JSON.stringify({ currentPassword, newPassword }) })
-    const { status, message } = answer
     late = answer.late
-    if (status >= 400 && status < 500) throw Object.assign(new Error(message || '서버 응답을 확인하지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.'), { status })
-    const result = { status: status === 200 ? 'changed' : 'unknown' }
+    const result = read(answer)
+    if (result.status === 'refused') throw Object.assign(new Error(result.message), { status: result.code })
     show({ result })
     return result
   } catch (error) {
     show({ result: { status: 'refused', code: error.status, message: error.message } })
     throw error
   } finally {
-    // 30초에 unknown을 줘도 요청은 살아 있다. 끝날 때까지 다시 보내지 못하게 한다
-    Promise.resolve(late).catch(() => {}).then(() => show({ busy: false }))
+    // 30초에 unknown을 줘도 요청은 살아 있다. 끝날 때까지 다시 보내지 못하게 하고, 늦게 온 답으로 결과를 고친다
+    if (late) late.then(read, () => ({ status: 'unknown' })).then((result) => show({ busy: false, result }))
+    else show({ busy: false })
   }
 }
