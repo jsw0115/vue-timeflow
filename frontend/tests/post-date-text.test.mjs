@@ -1,4 +1,4 @@
-// 글의 저장 시각(UTC)이 내 글·통합 검색·태그함·멘션함에서 계정 시간대의 날짜로 보이는지 검사한다.
+// 글의 저장 시각(UTC)이 내 글·통합 검색에서는 계정 시간대의 날짜로, 태그함·멘션함에서는 날짜와 시각으로 보이는지 검사한다.
 // 프로세스 시간대(UTC)와 계정 시간대(Asia/Seoul)를 다르게 둬야 브라우저 시간대로 바꾸는 실수를 잡는다
 process.env.TZ = 'UTC'
 import test, { before, after } from 'node:test'
@@ -53,12 +53,16 @@ test('통합 검색 결과의 곁글도 날짜다', async (t) => {
   assert.equal(meta(903), '메모 · 김지수 · 2026-12-20')
 })
 
-test('태그함·멘션함의 글도 같은 날짜로 보이고 시각을 지어내지 않는다', async (t) => {
-  await fixture(t)
+test('태그함·멘션함의 글은 계정 시간대의 날짜와 시각이고, 날짜뿐인 글에는 시각을 지어내지 않는다', async (t) => {
+  const { dayBoundary } = await fixture(t)
   const shown = async (url) => Object.fromEntries([...(await render('features/inbox/views/UnifiedInbox.vue', {}, url)).matchAll(/<article.*?<\/article>/gs)]
     .map(([row]) => [row.match(/inbox-title">([^<]*)/)[1], row.match(/<small>([^<]*)<\/small>/)[1]]))
   const tagged = await shown('/tags')
-  assert.equal(tagged['이른글'], '2026-12-25')
-  assert.equal(tagged['날짜글'], '2026-12-20')
-  assert.equal((await shown('/mentions'))['부른글'], '2026-12-25')
+  assert.equal(tagged['이른글'], '2026. 12. 25. 오전 1:10:00')
+  assert.equal(tagged['날짜글'], '2026. 12. 20.')
+  assert.equal((await shown('/mentions'))['부른글'], '2026. 12. 25. 오전 1:40:00')
+  dayBoundary.state.timeZone = 'America/New_York'
+  assert.equal((await shown('/tags'))['날짜글'], '2026. 12. 20.', '날짜뿐인 값은 시간대를 옮기지 않는다')
+  dayBoundary.state.timeZone = ''
+  assert.equal((await shown('/tags'))['이른글'], '2026. 12. 24. 오후 4:10:00', '계정 시간대를 모르면 브라우저 시간대(UTC)다')
 })
