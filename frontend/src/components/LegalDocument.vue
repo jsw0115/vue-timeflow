@@ -1,22 +1,26 @@
 <script setup>
 // 약관·개인정보처리방침·라이선스 본문과 문서 고르기. 약관 화면(/legal)과 앱의 가입 화면 창이 함께 쓴다. 머리에 둘 것은 slot으로 받는다.
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { bodyLocale, tr } from '../store/locale'
 
 const props = defineProps({ doc: { type: String, default: '' } })
 const PRIVACY = '개인정보처리방침'
 const DOCS = [PRIVACY, '이용약관', '오픈소스 라이선스']
 const tab = ref(PRIVACY)
+// 판과 시행일은 본문이 있는 문서에만 있다. 본문을 바꾸면 함께 바꾼다
+const edition = computed(() => (tab.value === PRIVACY ? tr('v2.4 · 2027.01.01 시행') : ''))
 // 고른 문서로 시작하고, 열어 둔 채 바뀌어도 그 문서를 보인다
 watch(() => props.doc, (doc) => { if (DOCS.includes(doc)) tab.value = doc }, { immediate: true })
 </script>
 
 <template>
   <div class="legal-doc-head">
-    <slot :tab="tab" :privacy="tab === PRIVACY" />
+    <slot :tab="tab" :edition="edition" />
     <div class="filter">
       <button v-for="doc in DOCS" :key="doc" type="button" :class="{ selected: tab === doc }" :aria-pressed="tab === doc ? 'true' : 'false'" @click="tab = doc">{{ tr(doc) }}</button>
     </div>
+    <!-- 머리를 주지 않은 창. 문서를 바꿀 때 누르던 단추가 움직이지 않게 아래에 둔다 -->
+    <p v-if="edition && !$slots.default" class="form-note">{{ edition }}</p>
   </div>
   <!-- 이용약관·오픈소스 라이선스는 원문이 아직 없어 내용을 만들지 않고 준비 중으로 안내한다 -->
   <div v-if="tab !== PRIVACY" class="legal-doc-body">

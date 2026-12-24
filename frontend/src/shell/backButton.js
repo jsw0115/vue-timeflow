@@ -3,6 +3,7 @@ import { onScopeDispose, toValue, watch } from 'vue'
 import { isNavigationFailure, NavigationFailureType } from 'vue-router'
 import { closeTopOverlay, registerOverlay } from '../composables/useOverlayFocus.js'
 import { inApp, session } from '../features/auth/session.js'
+import { dayBoundary } from '../features/records/dayBoundary.mjs'
 import { plannerLanding } from '../store/plannerPreferences'
 import { activeDestination, DESTINATIONS, isDestinationRoot } from './destinations.mjs'
 
@@ -10,13 +11,13 @@ import { activeDestination, DESTINATIONS, isDestinationRoot } from './destinatio
 const OUTSIDE_TABS = /^\/(auth|system|legal|p|admin|sitemap|screens)(\/|$)/
 
 /** 뒤로 가기 한 번이 할 일을 골라 하나만 한다. */
-export function handleBack({ path, canGoBack, closeOverlay, back, go, minimize }) {
+export function handleBack({ path, date, canGoBack, closeOverlay, back, go, minimize }) {
   if (closeOverlay()) return 'overlay'
   if (path === '/') { minimize(); return 'minimized' }
-  // /planner는 고른 보기로 바로 넘어가서, 플래너 탭의 첫 화면은 그 보기다
-  const root = isDestinationRoot(path) || path === plannerLanding()
+  // /planner는 고른 보기로 바로 넘어가서, 플래너 탭의 첫 화면은 그 보기다. 날짜가 붙었으면 다른 화면에서 그날을 연 것이다
+  const root = isDestinationRoot(path) || (path === plannerLanding() && !date)
   if (!root && canGoBack) { back(); return 'back' }
-  const to = root || OUTSIDE_TABS.test(path) ? '/' : DESTINATIONS.find((d) => d.id === activeDestination(path)).path
+  const to = root || OUTSIDE_TABS.test(path) ? '/' : DESTINATIONS.find((d) => d.id === activeDestination(path, { date, today: dayBoundary.today() })).path
   go(to)
   return to === '/' ? 'today' : 'root'
 }
@@ -45,24 +46,25 @@ export function installBackButton(router, plugins) {
   // 플러그인은 앱에서만 내려받는다. 플러그인 자체를 Promise로 넘기면 then을 네이티브 함수로 부르므로 모음째 넘긴다
   const listening = (plugins ? Promise.resolve(plugins) : import('@capacitor/app')).then(({ App }) => App.addListener('backButton', ({ canGoBack }) => handleBack({
     path: router.currentRoute.value.path,
+    date: router.currentRoute.value.query.date,
     canGoBack: canGoBack && hasPrevious(),
     closeOverlay: closeTopOverlay,
     back: () => move('back', () => router.back()),
     go: (to) => move('go', () => router.push(to)),
     minimize: () => App.minimizeApp(),
-  })))
+  }))).catch(console.error)
   return () => {
     for (const stop of stops) stop()
-    listening.then((handle) => handle.remove())
+    listening.then((handle) => handle?.remove())
   }
 }
 
 /**
- * 창이 아닌 메뉴·펼침 목록·옆 패널도 앱의 뒤로 가기가 먼저 닫게 한다.
- * 웹에서는 등록하지 않는다. 겹침 목록에 오르면 전역 단축키가 꺼지고 아래 창의 Tab·Esc가 멈춘다.
+ * 창이 아닌 메뉴·펼침 목록·옆 패널도 Android의 뒤로 가기가 먼저 닫게 한다.
+ * 뒤로 가기가 없는 iOS와 웹에서는 등록하지 않는다. 겹침 목록에 오르면 전역 단축키가 꺼지고 아래 창의 Tab·Esc가 멈춘다.
  */
 export function useBackClose(open, close) {
-  if (!inApp) return
+  if (globalThis.Capacitor?.getPlatform?.() !== 'android') return
   let unregister = null
   const release = () => { unregister?.(); unregister = null }
   watch(() => Boolean(toValue(open)), (isOpen) => {

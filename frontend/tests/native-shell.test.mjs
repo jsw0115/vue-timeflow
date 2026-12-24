@@ -159,13 +159,23 @@ test('플랫폼마다 필요한 것만 부른다: Android는 표시줄 자리의
 })
 
 test('앱을 켤 때 부르고, 창 배경은 라이트·다크의 --c-canvas와 같다', () => {
-  assert.match(text('src/main.js'), /^installNativeShell\(\)$/m)
+  assert.match(text('src/main.js'), /^installNativeShell\(\)\.catch\(console\.error\)$/m)
   const canvas = (rel) => text(rel).match(/<color name="canvas">(#[0-9A-F]{6})<\/color>/)?.[1]
   assert.deepEqual([canvas('android/app/src/main/res/values/colors.xml'), canvas('android/app/src/main/res/values-night/colors.xml')], [CANVAS.light, CANVAS.dark])
   assert.match(text('android/app/src/main/res/values/styles.xml'), /<style name="AppTheme\.NoActionBar"[\s\S]*?<item name="android:windowBackground">@color\/canvas<\/item>[\s\S]*?<\/style>/)
   const tokens = {}
   postcss.parse(text('src/design-system/tokens.css')).walkDecls('--c-canvas', (d) => { tokens[d.parent.selector.match(/data-theme="?(\w+)/)[1]] = d.value })
   assert.deepEqual(tokens, CANVAS)
+})
+
+test('앱을 켤 때와 계정이 바뀔 때 부른 것이 실패하면 콘솔에 남기고, 처리되지 않은 거절을 남기지 않는다', async () => {
+  // main.js는 node에서 불러올 수 없어 그 줄들만 떼어 돌린다
+  const lines = text('src/main.js').match(/^(?:installNativeShell|clearExports|watch)\(.*$/gm)
+  assert.equal(lines.length, 3)
+  const errors = [], refuse = (name) => async () => { throw new Error(name) }
+  new Function('installNativeShell', 'clearExports', 'watch', 'session', 'console', lines.join('\n'))(refuse('shell'), refuse('exports'), (_source, changed) => changed(), {}, { error: (error) => errors.push(error.message) })
+  await settle()
+  assert.deepEqual(errors, ['shell', 'exports', 'exports'])
 })
 
 test('Android: 여백은 웹뷰가 시스템 줄을 피하고, 키보드가 뜨면 웹뷰가 줄어든다', () => {
@@ -183,6 +193,14 @@ test('로그인처럼 셸이 없는 화면은 상태 표시줄 자리를 비우�
   const strip = {}
   postcss.parse(text('src/styles.css')).walkRules('main.bare-main::before', (rule) => rule.walkDecls((d) => { strip[d.prop] = d.value }))
   assert.deepEqual([strip.position, strip.top, strip.height, strip.background], ['sticky', '0', 'env(safe-area-inset-top)', 'var(--c-canvas)'])
+  // 화면 높이만큼 채우는 면은 그 자리를 뺀다. 빼지 않으면 짧은 화면도 띠 높이만큼 스크롤된다
+  const full = {}
+  postcss.parse(text('src/styles.css')).walkDecls('min-height', (d) => { if (d.value.includes('100vh')) full[d.parent.selector] = d.value })
+  const inset = 'env(safe-area-inset-top)'
+  assert.deepEqual(full, {
+    '.auth-split': `calc(100vh - ${inset})`, '.auth-page': `calc(100vh - ${inset})`,
+    '.interstitial': `calc(100vh - 40px - ${inset})`, '.sheet-scrim': `calc(100vh - 40px - ${inset})`, '.confirm-scrim': `calc(100vh - 40px - ${inset})`,
+  })
 })
 
 test('phones stay portrait, tablets rotate: 휴대폰은 세로 하나, 태블릿과 펼친 폴더블은 회전한다(D14)', () => {

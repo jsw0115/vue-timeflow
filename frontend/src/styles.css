@@ -331,7 +331,7 @@ a.trow{color:inherit;text-decoration:none}
 .auth-form-inner label{display:block;font-size:0.8125rem;font-weight:600;margin-top:15px}
 .auth-form-inner input,.auth-form-inner select{display:block;width:100%;margin-top:6px;border:1px solid var(--color-hairline);border-radius:var(--radius-sm);padding:10px;background:var(--color-card)}
 .auth-form-inner .primary{width:100%;margin-top:20px}
-.auth-page{display:flex;justify-content:center;min-height:100vh;padding:56px 24px;background:var(--color-card)}
+.auth-page{display:flex;justify-content:center;min-height:calc(100vh - env(safe-area-inset-top));padding:56px 24px;background:var(--color-card)}
 @media(max-width:1199.98px){.auth-split{flex-direction:column}.auth-side{padding:32px}}
 
 /* 사이드바 섹션 헤더 */
@@ -447,17 +447,17 @@ a.trow{color:inherit;text-decoration:none}
 .legal-doc-body h3:first-child{margin-top:0}
 
 /* 점검/강제 업데이트 (SYS-001) */
-.interstitial{display:flex;align-items:center;justify-content:center;min-height:calc(100vh - 40px);padding:40px 24px;background:var(--color-surface)}
+.interstitial{display:flex;align-items:center;justify-content:center;min-height:calc(100vh - 40px - env(safe-area-inset-top));padding:40px 24px;background:var(--color-surface)}
 .interstitial-card{width:min(420px,100%);text-align:center}
 .interstitial-card .badge-icon{width:76px;height:76px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 22px;font-size:2rem;background:var(--color-card);border:1px solid var(--color-hairline)}
 
 /* 권한 요청 바텀시트 (AUTH-007) */
-.sheet-scrim{min-height:calc(100vh - 40px);background:rgba(0,0,0,.4);display:flex;align-items:flex-end;justify-content:center}
+.sheet-scrim{min-height:calc(100vh - 40px - env(safe-area-inset-top));background:rgba(0,0,0,.4);display:flex;align-items:flex-end;justify-content:center}
 .sheet{width:min(420px,100%);background:var(--color-card);border-radius:var(--radius-lg) var(--radius-lg) 0 0;padding:26px 24px 34px;box-shadow:0 -12px 40px rgba(0,0,0,.14);text-align:center}
 .sheet .grabber{width:36px;height:4px;background:var(--color-hairline);border-radius:var(--radius-xs);margin:0 auto 20px}
 
 /* 반복 일정 수정 확인 (EVT-005-F02) */
-.confirm-scrim{min-height:calc(100vh - 40px);background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}
+.confirm-scrim{min-height:calc(100vh - 40px - env(safe-area-inset-top));background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}
 .confirm-card{width:min(360px,100%);padding:24px;border-radius:var(--radius-lg);background:var(--color-card);box-shadow:0 22px 60px rgba(0,0,0,.14);border:1px solid var(--color-hairline)}
 .confirm-option{border:1px solid var(--color-hairline);border-radius:var(--radius-md);padding:13px;margin-bottom:9px;display:flex;align-items:center;gap:10px}
 .confirm-option.selected{border-color:var(--color-accent);background:var(--color-surface)}

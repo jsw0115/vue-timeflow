@@ -13,6 +13,8 @@ const settle = async () => { for (let i = 0; i < 4; i += 1) await new Promise((r
 const ui = 'design-system/components/'
 // vue-router는 window 없이 location과 history를 바로 읽는다
 for (const name of ['location', 'history']) Object.defineProperty(globalThis, name, { configurable: true, get: () => globalThis.window?.[name] })
+// v-model이 다시 그릴 때 뿌리 요소의 종류를 본다
+globalThis.Document ??= class {}; globalThis.ShadowRoot ??= class {}
 
 /** 웹뷰의 창과 기록. go는 브라우저처럼 바로 돌아오고 popstate는 나중에 온다. */
 function fakeWindow() {
@@ -91,11 +93,11 @@ async function client(file) {
 const link = { props: ['to'], setup: (props, { slots, attrs }) => () => h('a', { ...attrs, to: props.to }, slots.default?.({ href: '', navigate() {} })) }
 
 /** 앱(web이면 브라우저)을 새로 켠다. 창·확인 상자·겹침 목록·라우터는 진짜고, 플러그인과 요소만 가짜다. */
-async function open({ web = false, leave } = {}) {
+async function open({ web = false, platform = 'android', leave } = {}) {
   await stopSsr()
   await startSsr()
   localStorage.clear(); sessionStorage.clear()
-  globalThis.Capacitor = web ? undefined : { isNativePlatform: () => true }
+  globalThis.Capacitor = web ? undefined : { isNativePlatform: () => true, getPlatform: () => platform }
   const win = globalThis.window = fakeWindow(), doc = globalThis.document = fakeDocument()
   const heard = [], calls = []
   const App = { addListener: async (name, fn) => { const entry = { name, fn }; heard.push(entry); return { remove: async () => { heard.splice(heard.indexOf(entry), 1) } } }, minimizeApp: async () => { calls.push('minimize') }, exitApp: async () => { calls.push('exit') } }
@@ -161,6 +163,21 @@ test('뒤로 가기 순서', async (t) => {
     const { setDefaultPlannerView } = await load('store/plannerPreferences.js')
     setDefaultPlannerView('weekly')
     try { assert.deepEqual(await order({ path: '/planner/weekly', canGoBack: true }), ['today', '/']) } finally { setDefaultPlannerView('monthly') }
+  })
+  await t.test('날짜를 골라 연 플래너는 첫 화면이 아니다: 앞 화면으로 가고, 앞 화면이 없으면 플래너 탭이다', async () => {
+    const { setDefaultPlannerView } = await load('store/plannerPreferences.js')
+    const { dayBoundary } = await load('features/records/dayBoundary.mjs')
+    const path = '/planner/daily', date = '2026-01-02', today = dayBoundary.today()
+    setDefaultPlannerView('daily')
+    try {
+      assert.deepEqual(await order({ path, canGoBack: true }), ['today', '/'], '날짜가 없으면 탭의 첫 화면이다')
+      assert.deepEqual(await order({ path, date, canGoBack: true }), ['back', 'back'])
+      // 집중 기록의 링크는 오늘 날짜를 달고 온다
+      assert.deepEqual(await order({ path, date: today, canGoBack: true }), ['back', 'back'])
+      assert.deepEqual(await order({ path, date }), ['root', '/planner'])
+      assert.deepEqual(await order({ path, date: today }), ['today', '/'])
+    } finally { setDefaultPlannerView('monthly') }
+    assert.deepEqual(await order({ path, date }), ['root', '/planner'], '기본 보기가 일간이 아니어도 다른 날짜는 플래너 탭이다')
   })
   await t.test('today minimizes: 묻지 않고 내려둔다', async () => {
     for (const canGoBack of [true, false]) assert.deepEqual(await order({ path: '/', canGoBack }), ['minimized', 'minimize'])
@@ -246,6 +263,15 @@ test('앱의 기록: 앞 화면은 라우터가 남긴 것만 보고, 로그인�
   assert.equal(app.win.path(), '/tasks')
 })
 
+test('기본 보기가 일간이어도 날짜를 골라 연 일간에서는 앞 화면으로 돌아간다', async () => {
+  const app = await open()
+  const { setDefaultPlannerView } = await load('store/plannerPreferences.js')
+  setDefaultPlannerView('daily')
+  await app.router.push('/tasks'); await app.router.push('/tasks/3'); await app.router.push('/planner/daily?date=2026-01-02')
+  app.press(); await settle()
+  assert.equal(app.win.path(), '/tasks/3')
+})
+
 test('빠르게 두 번 누르면 한 화면만 돌아간다', async () => {
   const app = await open()
   for (const path of ['/tasks', '/tasks/1', '/tasks/2', '/tasks/3']) await app.router.push(path)
@@ -290,17 +316,90 @@ test('떠나기를 묻는 화면: 물음을 건너뛰지 않고, 물음이 떠 �
   assert.deepEqual(at(), ['/more', '/more', 0])
 })
 
-test('겹침 목록에 없던 메뉴: 앱에서는 뒤로 가기가 메뉴부터 닫고, 웹에서는 등록하지 않는다', async () => {
-  for (const web of [false, true]) {
-    const app = await open({ web })
+/** 다이어리 쓰기 화면을 앞 화면(/tasks) 다음에 연다. userId가 없으면 이 기기에만 저장한다. */
+async function diary({ userId, ...options } = {}) {
+  const app = await open(options)
+  const { session, sessionNotice } = await load('features/auth/session.js')
+  if (userId) session.userId = userId
+  const view = await client('views/diary/DiaryEntryView.vue')
+  let vm
+  app.router.addRoute({ path: '/diary/entry', component: { ...view, setup: (props, context) => (vm = view.setup(props, context)) } })
+  const blank = { render: () => null }
+  const mounted = await app.show(() => h(RouterView))
+  for (const name of ['SaveStatus', 'ConflictCompare', 'StorageNote', 'TagMentionInput', 'EditPresence', 'DayRecords', 'PageActions']) mounted._context.components[name] = blank
+  await app.router.push('/tasks'); await app.router.push('/diary/entry'); await settle()
+  const at = () => app.router.currentRoute.value.fullPath
+  return { ...app, session, sessionNotice, vm: () => vm, at }
+}
+
+test('쓰던 다이어리는 떠나기 전에 묻는다: 남으면 글이 그대로고, 버리면 앞 화면으로 간다', async () => {
+  const app = await diary()
+  app.vm().body.value = '오늘 한 일'
+  app.press(); await settle()
+  assert.deepEqual([app.dialogs(), app.at()], [['alertdialog'], '/diary/entry'])
+  assert.match(app.texts(), /작성 중인 내용을 버릴까요\?/)
+  assert.match(app.texts(), /지금까지 입력한 내용은 저장되지 않아요\./)
+  app.press(); await settle()
+  assert.deepEqual([app.dialogs(), app.at(), app.vm().body.value], [[], '/diary/entry', '오늘 한 일'], '물음만 닫힌다')
+  app.press(); await settle()
+  app.find('button', '버리기')[0].fire('click'); await settle()
+  assert.deepEqual([app.dialogs(), app.at()], [[], '/tasks'])
+})
+
+test('다른 다이어리로 옮겨 가도 쓰던 글이 덮이기 전에 묻는다', async () => {
+  const app = await diary(), vm = app.vm(), { diaryStore } = await load('store/writing.js')
+  const ids = []
+  for (const title of ['월요일', '화요일']) ids.push((await diaryStore.create({ title, date: '2026-01-02', body: title, tags: [], mood: 'calm' })).id)
+  for (const id of ids) { await app.router.push('/diary/entry?id=' + id); await settle() }
+  vm.body.value = '오늘 한 일'
+  app.press(); await settle()
+  assert.deepEqual([app.dialogs(), app.at(), vm.body.value], [['alertdialog'], '/diary/entry?id=' + ids[1], '오늘 한 일'])
+  app.find('button', '버리기')[0].fire('click'); await settle()
+  assert.deepEqual([app.at(), vm.body.value], ['/diary/entry?id=' + ids[0], '월요일'])
+})
+
+test('묻지 않을 때: 손대지 않았거나, 저장이 끝났거나, 로그아웃해서 떠나거나, 웹이면 바로 떠난다', async (t) => {
+  await t.test('손대지 않았다', async () => {
+    const app = await diary()
+    app.press(); await settle()
+    assert.deepEqual([app.dialogs(), app.at()], [[], '/tasks'])
+  })
+  await t.test('저장이 끝났다. 휴대폰 키보드가 제목 끝에 붙인 빈칸도 고친 것으로 치지 않는다', async () => {
+    const app = await diary(), vm = app.vm()
+    vm.entryTitle.value = '하루 '; vm.body.value = '오늘 한 일'
+    await vm.save(); await settle()
+    assert.equal(vm.saving.state.status, 'saved')
+    app.press(); await settle()
+    assert.deepEqual([app.dialogs(), app.at()], [[], '/tasks'])
+  })
+  await t.test('로그아웃했다. 로그인이 만료된 때는 글이 화면에 남아 있으므로 묻는다', async () => {
+    for (const ended of [false, true]) {
+      const app = await diary({ userId: 'user-1' })
+      app.vm().body.value = '오늘 한 일'
+      delete app.session.userId; app.sessionNotice.ended = ended
+      void app.router.push('/auth/login'); await settle()
+      assert.deepEqual([app.dialogs(), app.at()], ended ? [['alertdialog'], '/diary/entry'] : [[], '/auth/login'])
+    }
+  })
+  await t.test('웹이다', async () => {
+    const app = await diary({ web: true })
+    app.vm().body.value = '오늘 한 일'
+    await app.router.push('/tasks'); await settle()
+    assert.deepEqual([app.dialogs(), app.at()], [[], '/tasks'])
+  })
+})
+
+test('겹침 목록에 없던 메뉴: Android에서는 뒤로 가기가 메뉴부터 닫고, 뒤로 가기가 없는 iOS와 웹에서는 등록하지 않는다', async () => {
+  for (const options of [{}, { platform: 'ios' }, { web: true }]) {
+    const app = await open(options), android = !options.platform && !options.web
     const { useBackClose } = await load('shell/backButton.js')
     const menu = ref(false), there = ref(true)
     const user = { setup() { useBackClose(menu, () => { menu.value = false }); return () => null } }
     await app.show(() => (there.value ? h(user) : null))
     menu.value = true; await settle()
-    // 웹에서 등록하면 전역 단축키가 꺼지고, 창 안에서는 그 창의 Tab·Esc가 멈춘다
-    assert.equal(app.overlays.hasOpenOverlay(), !web)
-    if (web) continue
+    // 등록하면 전역 단축키가 꺼지고, 창 안에서는 그 창의 Tab·Esc가 멈춘다(iPad는 키보드를 쓴다)
+    assert.equal(app.overlays.hasOpenOverlay(), android, JSON.stringify(options))
+    if (!android) continue
     app.press(); await settle()
     assert.deepEqual([menu.value, app.overlays.hasOpenOverlay(), app.calls], [false, false, []])
     menu.value = true; await settle()
@@ -348,6 +447,18 @@ test('web registers nothing: 브라우저에서는 듣지 않고 플러그인도
   assert.deepEqual(app.heard, [])
 })
 
+test('듣기에 실패해도 처리되지 않은 거절을 남기지 않는다', async () => {
+  const app = await open(), { installBackButton } = await load('shell/backButton.js')
+  const errors = [], kept = console.error
+  console.error = (error) => { errors.push(error.message) }
+  try {
+    const uninstall = installBackButton(app.router, { App: { addListener: async () => { throw new Error('no plugin') } } })
+    await settle()
+    uninstall(); await settle()
+  } finally { console.error = kept }
+  assert.deepEqual(errors, ['no plugin'])
+})
+
 /** 가입 화면. 앱이면 약관 창과 본문도 진짜로 그린다. */
 async function signup(options) {
   const app = await open(options)
@@ -374,8 +485,10 @@ test('app opens terms over the form: 약관은 창으로 열리고, 닫으면 �
   // 웹 링크(?doc=이용약관)와 같은 문서부터 보이고, 다른 문서로도 옮긴다
   assert.equal(app.find('button', '이용약관')[0].attrs['aria-pressed'], 'true')
   assert.match(app.texts(), /이 문서의 본문은 아직 준비 중이에요\./)
+  assert.doesNotMatch(app.texts(), /시행/)
   app.find('button', '개인정보처리방침')[0].fire('click'); await settle()
   assert.match(app.texts(), /1\. 수집하는 개인정보 항목/)
+  assert.match(app.texts(), /v2\.4 · 2027\.01\.01 시행/, '약관 화면처럼 판과 시행일이 보인다')
   app.press(); await settle()
   assert.deepEqual([app.dialogs(), values(), app.win.path()], [[], typed, '/auth/signup'])
 })

@@ -20,10 +20,10 @@ applyAppearance()
 applyTheme()
 installViewportHeight()
 watchSystemTheme()
-installNativeShell()
-clearExports()
+installNativeShell().catch(console.error)
+clearExports().catch(console.error)
 // 함수를 그대로 넘기면 새 계정 ID가 plugins 인자로 들어간다
-watch(() => session.userId, () => { clearExports() })
+watch(() => session.userId, () => { clearExports().catch(console.error) })
 installBackButton(router)
 drawSignedIn(() => createApp(RootApp).use(router).mount('#app'))
 

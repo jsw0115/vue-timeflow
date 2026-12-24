@@ -118,7 +118,7 @@ test('clears old exports: 쓰기 전에 지난 파일을 비우고, 폴더가 �
   assert.deepEqual(called(), ['Filesystem.rmdir', 'Filesystem.writeFile', 'Share.share'])
   assert.deepEqual(sent('Filesystem.rmdir'), [{ path: 'exports', directory: 'CACHE', recursive: true }])
   await assert.doesNotReject(app.clearExports(plugins()))
-  assert.match(readFileSync(join(root, 'main.js'), 'utf8'), /^clearExports\(\)$/m, '앱을 켤 때도 비운다')
+  assert.match(readFileSync(join(root, 'main.js'), 'utf8'), /^clearExports\(\)\.catch\(console\.error\)$/m, '앱을 켤 때도 비운다')
 })
 
 test('한 번에 하나만 내보낸다: 공유 창이 열린 동안의 두 번째 저장이 첫 파일을 지우지 않는다', async () => {
