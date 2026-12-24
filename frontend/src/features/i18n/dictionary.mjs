@@ -4055,6 +4055,7 @@ export const EN = {
   "이 날의 업무일지를 지울까요?": "Delete this day's work log?",
   "이 날의 이전 내용도 함께 지워요.": "This day's earlier versions are deleted too.",
   "저장하지 않은 입력도 함께 사라져요.": "Unsaved entries will be lost too.",
+  "저장이 끝나면 지울 수 있어요.": "You can delete it once saving finishes.",
   "다른 곳에서 먼저 바꿔서 지우지 않았어요. 새로 불러온 내용을 확인해 주세요.": "It was changed somewhere else, so it wasn't deleted. Check the reloaded content.",
   // 업무 리포트(설계 5-2·6절·11절)
   "업무 리포트": "Work report",

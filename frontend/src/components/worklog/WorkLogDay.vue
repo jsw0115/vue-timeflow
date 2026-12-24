@@ -101,7 +101,7 @@ async function putLeave() {
     <ConflictCompare v-if="log.conflict" :rows="log.compareRows" @keep-mine="keepMine" @use-latest="useLatest" />
     <div class="worklog-actions">
       <TbButton v-if="log.base" class="worklog-history-open" variant="ghost" icon="history" :aria-expanded="log.history ? 'true' : 'false'" @click="log.history ? closeHistory() : log.openHistory()">{{ tr('이전 내용') }}</TbButton>
-      <TbButton v-if="log.base" variant="ghost" icon="trash" @click="remove">{{ tr('업무일지 지우기') }}</TbButton>
+      <TbButton v-if="log.base" variant="ghost" icon="trash" :loading="log.removing" :disabled="log.saving.state.status === 'saving'" :disabled-reason="tr('저장이 끝나면 지울 수 있어요.')" @click="remove">{{ log.removing ? tr('지우는 중') : tr('업무일지 지우기') }}</TbButton>
       <TbButton class="worklog-save" variant="primary" :loading="log.saving.state.status === 'saving'" :disabled="!log.dirty || !!log.conflict" :disabled-reason="log.conflict ? tr('위에서 남길 내용을 먼저 골라 주세요.') : tr('바뀐 내용이 없어요.')" @click="save">{{ tr('저장') }}</TbButton>
     </div>
     <SaveStatus :state="log.saving.state" @retry="save" />

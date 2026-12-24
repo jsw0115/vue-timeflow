@@ -566,3 +566,80 @@ test('업무일지 삭제가 409·404로 막힌 뒤 최신 내용을 못 읽으�
     assert.deepEqual([t.editor.draft.items[0].title, t.editor.base.version, t.editor.conflict], ['내 제목', 1, null])
   }
 })
+
+/** 확인 창을 열어 둔 채로 다른 일이 끝나게 한다. yes()가 '지우기'를 누른다. */
+const openConfirm = () => { let yes; const answer = new Promise((resolve) => { yes = () => resolve(true) }); return { answer, yes } }
+
+test('저장 중에는 업무일지를 지우지 않는다. 확인 창 뒤에서 바뀐 version으로 지우거나 내 저장을 다른 곳의 변경이라고 하지 않는다', async () => {
+  for (const theirs of [true, false]) {
+    const { answer, yes } = openConfirm()
+    const t = await opened({ logs: [record()], answer })
+    if (theirs) t.db.set(TODAY, record({ version: 2, items: [item({ title: '남의 제목' })] }))
+    t.editor.draft.items[0].title = '내 제목'
+    const release = t.hold('saveLog')
+    const saving = t.editor.save()
+    await settle()
+    const removing = t.editor.remove()
+    release()
+    await saving
+    yes()
+    assert.equal(await removing, false, String(theirs))
+    assert.deepEqual([removed(t), t.asked.length, t.db.has(TODAY), t.editor.removeError], [[], 0, true, ''], String(theirs))
+  }
+})
+
+test('업무일지 삭제가 오가는 중에 다시 눌러도 받지 않는다(보낸 삭제, 막힌 뒤 다시 읽기)', async () => {
+  for (const held of ['removeLog', 'days']) {
+    const { answer, yes } = openConfirm()
+    const t = await opened({ logs: [record()], answer: [true, answer] })
+    t.db.set(TODAY, record({ version: 2, items: [item({ title: '남의 제목' })] }))
+    const release = t.hold(held)
+    const first = t.editor.remove()
+    await settle()
+    const busy = t.editor.removing
+    const second = t.editor.remove()
+    release()
+    await first
+    yes()
+    await second
+    assert.deepEqual([removed(t), t.asked.length, t.db.has(TODAY)], [[1], 1, true], held)
+    assert.deepEqual([busy, t.editor.removing], [true, false], held)
+  }
+})
+
+test('확인 창이 떠 있는 동안 달력을 다시 읽어 version이 바뀌어도, 창을 연 때의 version만 지운다', async () => {
+  const { answer, yes } = openConfirm()
+  const t = await opened({ logs: [record()], answer })
+  t.db.set(TODAY, record({ version: 2, items: [item({ title: '남의 제목' })] }))
+  const removing = t.editor.remove()
+  await t.editor.load()
+  yes()
+  assert.equal(await removing, false)
+  assert.deepEqual([removed(t), t.db.has(TODAY), t.editor.draft.items[0].title], [[1], true, '남의 제목'])
+})
+
+test('업무일지 지우기 단추는 저장 중에는 까닭과 함께 막고, 지우는 중에는 진행으로 보이며 둘 다 포커스를 남긴다', async () => {
+  const button = async (t) => (await render('components/worklog/WorkLogDay.vue', { log: t.editor, projects: t.projects.value }))
+    .match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*?(?:업무일지 지우기|지우는 중)[\s\S]*?<\/button>/)[0]
+  const t = await opened({ logs: [record()] })
+  assert.doesNotMatch(await button(t), /aria-disabled|aria-busy/)
+  t.editor.draft.items[0].title = '내 제목'
+  let release = t.hold('saveLog')
+  const saving = t.editor.save()
+  await settle()
+  let html = await button(t)
+  assert.match(html, /aria-disabled="true"/)
+  assert.match(html, /aria-describedby="[^"]+"[\s\S]*저장이 끝나면 지울 수 있어요\./)
+  assert.doesNotMatch(html, /\sdisabled(=|\s|>)/, 'disabled 속성은 포커스를 놓는다')
+  release()
+  await saving
+  release = t.hold('removeLog')
+  const removing = t.editor.remove()
+  await settle()
+  html = await button(t)
+  assert.match(html, /aria-busy="true"[\s\S]*지우는 중/)
+  assert.doesNotMatch(html, /\sdisabled(=|\s|>)/)
+  release()
+  await removing
+  assert.match(readFileSync(new URL('../src/features/i18n/dictionary.mjs', import.meta.url), 'utf8'), /"저장이 끝나면 지울 수 있어요\.": "/)
+})

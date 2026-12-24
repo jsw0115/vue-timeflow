@@ -78,7 +78,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   const data = shallowRef(null), base = shallowRef(null), conflict = shallowRef(null)
   const draft = ref(toDraft(null, '')), tried = ref(false)
   const saving = shallowRef(createSaveState())
-  const history = ref(null), leaving = ref(false), leaveError = ref(''), removeError = ref('')
+  const history = ref(null), leaving = ref(false), leaveError = ref(''), removeError = ref(''), removing = ref(false)
   // view는 지금 보는 계정·날짜, loads는 마지막 달력 읽기, account는 계정이다. 늦은 응답은 번호가 다르면 버린다
   let view = 0, loads = 0, account = 0, loading = false, pending = null, asking = 0
 
@@ -122,7 +122,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     asking++
     try { return await confirm(opts) } finally { asking-- }
   }
-  function closePanels() { history.value = null; leaving.value = false; leaveError.value = ''; removeError.value = '' }
+  function closePanels() { history.value = null; leaving.value = false; removing.value = false; leaveError.value = ''; removeError.value = '' }
   function fill(record) { base.value = record; draft.value = toDraft(record, date.value); tried.value = false }
   function show(nextDate, nextMonth) {
     view++
@@ -301,16 +301,19 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   }
 
   async function remove() {
-    const at = view
+    // 저장이나 앞 삭제가 오가는 동안에는 받지 않는다. 확인 창 뒤에서 version이 바뀌고, 내 저장을 다른 곳의 변경으로 알리게 된다
+    if (removing.value || saving.value.state.status === 'saving') return false
+    // 확인 창을 연 때의 화면이 가진 version만 지운다. 비교 화면이 있으면 거기 보인 것이고, 저장 기준(base)은 고를 때까지 올리지 않는다
+    const at = view, seen = (conflict.value ?? base.value)?.version
     if (!(await ask({
       tone: 'destructive', title: tr('이 날의 업무일지를 지울까요?'),
       description: tr('계정에서 지워져 다른 기기에서도 사라지고 되돌릴 수 없어요.') + ' ' + tr('이 날의 이전 내용도 함께 지워요.') + (dirty.value ? ' ' + tr('저장하지 않은 입력도 함께 사라져요.') : ''),
       confirmLabel: tr('업무일지 지우기'),
     })) || at !== view) return false
     removeError.value = ''
+    removing.value = true
     try {
-      // 비교 화면을 본 뒤의 삭제는 거기 보인 version이다. 저장 기준(base)은 고를 때까지 올리지 않는다
-      await client.removeLog(date.value, (conflict.value ?? base.value).version)
+      await client.removeLog(date.value, seen)
       if (at !== view) return false
       place(null)
       fill(null)
@@ -322,7 +325,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     } catch (error) {
       if (at !== view) return false
       if (!error.timeout) {
-        if (['conflict', 'notFound'].includes(errorKind(error))) return showLatest()
+        if (['conflict', 'notFound'].includes(errorKind(error))) return await showLatest()
         removeError.value = '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
         return false
       }
@@ -334,6 +337,8 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
       dropBase()
       removeError.value = dirty.value ? GONE_KEPT : ''
       return true
+    } finally {
+      if (at === view) removing.value = false
     }
   }
 
@@ -449,7 +454,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   onScopeDispose(() => { view++; loads++; account++ })
 
   return reactive({
-    month, date, status, stale, base, draft, dirty, saving, conflict, history, leaving, leaveError, removeError,
+    month, date, status, stale, base, draft, dirty, saving, conflict, history, leaving, leaveError, removeError, removing,
     day, cells, worked, featureProjects, errors, compareRows,
     missingYears: computed(() => summary.value?.missingHolidayYears ?? []),
     holidayName, load, go, moveMonth, mayLeave, save, keepMine, useLatest, remove, openHistory, restore, clearHistory,
