@@ -302,12 +302,14 @@ const compareRows = computed(() => {
 function keepMine() {
   base.value = { ...conflict.value.latest }
   conflict.value = null
+  removing.reset()
   retryAction?.()
 }
 function useLatest() {
   base.value = { ...conflict.value.latest }
   conflict.value = null
   saving.reset()
+  removing.reset()
   resetDrafts()
 }
 const removeMessage = computed(() => {
@@ -329,13 +331,20 @@ async function removeActive() {
     description: (isRepeating(active.value) ? tr('반복 일정이라 모든 회차가 함께 지워져요.') + ' ' : '') + deleteScopeText(eventMode.value),
     confirmLabel: tr('일정 삭제'),
   }))) return
-  const target = base.value ?? active.value
+  // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
+  const opened = base.value, target = conflict.value ? conflict.value.latest : opened ?? active.value
   const result = await removing.run(() => eventStore.remove(target))
   if (result.error?.timeout) {
     await eventStore.reload()
     // 다시 읽어 없어졌으면 지워진 것이다. 그 사이 창을 닫았거나 다른 일정을 열었으면 건드리지 않는다
-    if (eventStore.state.error || events.value.some((e) => e.id === target.id) || !showDetailModal.value || base.value !== target) return
-  } else if (!result.ok && result.error?.kind !== 'notFound') return
+    if (eventStore.state.error || events.value.some((e) => e.id === target.id) || !showDetailModal.value || base.value !== opened) return
+  } else if (!result.ok && result.error?.kind !== 'notFound') {
+    if (result.error?.kind !== 'conflict') return
+    conflict.value = { latest: { ...result.error.latest } }
+    // "내 내용으로 다시 저장"이 앞서 실패한 건너뛰기 등을 다시 하지 않고, 그때 고른 범위의 입력을 저장하게 한다
+    retryAction = () => (scope.value === 'this' ? saveOccurrence() : saveDetail())
+    return
+  }
   closeDetail()
   activeId.value = events.value[0]?.id
 }

@@ -124,6 +124,7 @@ function keepMine() {
   base.value = { ...conflict.value.latest }
   baseline.value = conflict.value.checklist
   conflict.value = null
+  settle(removing)
   save()
 }
 function useLatest() {
@@ -133,6 +134,7 @@ function useLatest() {
   draft.value = toDraft(latest, items)
   conflict.value = null
   saving.reset()
+  settle(removing)
 }
 
 // 완료 토글은 화면에 보이는 행의 version으로 보낸다. 409 뒤에는 그 행이 최신이라 다시 누르면 된다.
@@ -191,10 +193,12 @@ async function remove() {
   const id = currentId.value
   const ok = await tbConfirm({ tone: 'destructive', title: tr('‘{title}’ 할 일을 삭제할까요?', { title: task.value.title }), description: tr('하위 항목도 함께 사라져요.'), confirmLabel: tr('삭제') })
   if (!ok || !task.value || currentId.value !== id) return
-  const result = await removing.run(() => taskStore.remove({ ...task.value, version: base.value?.version ?? task.value.version }))
+  // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
+  const result = await removing.run(() => taskStore.remove({ ...task.value, version: conflict.value?.latest.version ?? base.value?.version ?? task.value.version }))
   // 그사이 다른 할 일로 옮겼으면 이동·실패 문구 없이 둔다. 아니면 지운 상세로 뒤로 가기가 돌아오지 않게 기록을 바꾼다
   if (result.busy || !stillOn(id, removing)) return
   if (result.ok || result.error?.kind === 'notFound') router.replace('/tasks')
+  else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest }, checklist: result.error.latestChecklist.map(item => ({ ...item })) }
 }
 </script>
 

@@ -192,3 +192,139 @@ test('로그인 전의 "이 회차부터"는 지금처럼 이 브라우저 목�
     }
   } finally { events.value = backup }
 })
+
+/* ---------- 409로 막힌 삭제 ---------- */
+const BLOCKED = '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.'
+const SCREENS = {
+  일정: { base: '/api/schedules', row: SERIES, file: 'views/events/EventListView.vue', url: '/events', open: (vm) => { vm.activeId = 'd1'; vm.openDetail() }, draft: 'detailDraft', held: 'base', remove: 'removeActive', save: 'saveDetail' },
+  '할 일': { base: '/api/tasks', row: { title: '회의', status: 'TODO' }, file: 'views/tasks/TaskDetailView.vue', url: '/tasks/d1', props: { id: 'd1' }, open: () => {}, draft: 'draft', held: 'base', remove: 'remove', save: 'save' },
+  메모: { base: '/api/memos', row: { title: '회의', body: '' }, file: 'views/memo/MemoInboxView.vue', url: '/memos', open: (vm) => vm.openEdit(vm.visibleMemos[0]), draft: 'editDraft', held: 'editing', remove: 'removeMemo', save: 'saveEdit' },
+}
+const forEachScreen = async (run) => {
+  for (const [name, screen] of Object.entries(SCREENS)) {
+    const server = await signIn(screen.base, [{ ...screen.row, id: 'd1' }])
+    server.checklist = [{ id: 'c1', version: 1, title: '항목', completed: false }]
+    const { vm } = await mount(screen.file, screen.props, screen.url)
+    await flush()
+    screen.open(vm)
+    vm[screen.draft].title = '내 제목'
+    /** 확인 창에 '예'를 누르며 삭제를 끝까지 돌리고, 그동안 보낸 쓰기 요청을 돌려준다. */
+    const remove = async () => {
+      const job = vm[screen.remove]()
+      await flush()
+      confirmState.resolve(true)
+      await job
+      return server.take().map(brief)
+    }
+    await run({ name, vm, server, remove, held: () => vm[screen.held]?.version, draft: () => vm[screen.draft].title, save: () => vm[screen.save]() })
+  }
+}
+
+test('삭제가 409로 막히면 비교 화면에 최신 내용을 보이고, 다시 삭제하면 확인한 version으로 지운다. 그사이 또 바뀌면 다시 막힌다', () => forEachScreen(async ({ name, vm, server, remove, held }) => {
+  server.change('d1', { title: '남의 제목' })
+  assert.deepEqual(await remove(), ['DELETE d1 1'], name)
+  assert.deepEqual([vm.conflict?.latest.title, vm.compareRows[0], vm.removeMessage, held()], ['남의 제목', { label: '제목', mine: '내 제목', latest: '남의 제목' }, BLOCKED, 1], name)
+  server.change('d1', { title: '또 남의 제목' })
+  assert.deepEqual(await remove(), ['DELETE d1 2'], name)
+  assert.deepEqual([vm.conflict.latest.title, server.db.has('d1'), held()], ['또 남의 제목', true, 1], name)
+  // 409가 아닌 실패는 비교 화면과 확인한 version을 그대로 둔다
+  server.fail = (method) => (method === 'DELETE' ? 500 : 0)
+  assert.deepEqual(await remove(), ['DELETE d1 3'], name)
+  assert.deepEqual([vm.conflict.latest.title, vm.removeMessage], ['또 남의 제목', '삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.'], name)
+  server.fail = () => 0
+  assert.deepEqual([await remove(), server.db.has('d1')], [['DELETE d1 3'], false], name)
+}))
+
+test('삭제 409는 저장 기준을 올리지 않는다. 고르기 전의 저장은 옛 version이라 다시 막힌다', () => forEachScreen(async ({ name, vm, server, remove, save }) => {
+  server.change('d1', { title: '남의 제목' })
+  await remove()
+  save()
+  await flush()
+  assert.deepEqual([server.take().map(brief), server.db.get('d1').title, vm.conflict?.latest.title], [['PUT d1 1'], '남의 제목', '남의 제목'], name)
+}))
+
+test('삭제 409 뒤 "내 내용으로 다시 저장"을 고르면 최신 version으로 내 입력을 저장한다', () => forEachScreen(async ({ name, vm, server, remove }) => {
+  server.change('d1', { title: '남의 제목' })
+  await remove()
+  vm.keepMine()
+  await flush()
+  assert.deepEqual([server.take().map(brief), server.db.get('d1').title, vm.removeMessage], [['PUT d1 2'], '내 제목', ''], name)
+}))
+
+test('삭제 409 뒤 서버 내용을 쓰면 입력과 기준이 최신이 되고, 삭제도 그 version으로 보낸다', () => forEachScreen(async ({ name, vm, server, remove, held, draft }) => {
+  server.change('d1', { title: '남의 제목' })
+  await remove()
+  vm.useLatest()
+  assert.deepEqual([vm.conflict, draft(), held(), vm.removeMessage], [null, '남의 제목', 2, ''], name)
+  assert.deepEqual([await remove(), server.db.has('d1')], [['DELETE d1 2'], false], name)
+}))
+
+test('409가 아닌 삭제 실패와 최신 값을 못 읽은 충돌은 지금처럼 비교 화면 없이 알린다', () => forEachScreen(async ({ name, vm, server, remove }) => {
+  server.fail = (method) => (method === 'DELETE' ? 500 : 0)
+  assert.deepEqual([await remove(), await remove(), vm.conflict], [['DELETE d1 1'], ['DELETE d1 1'], null], name)
+  assert.equal(vm.removeMessage, '삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.', name)
+  server.change('d1', { title: '남의 제목' })
+  server.fail = (method) => (method === 'GET' ? 500 : 0)
+  assert.deepEqual([await remove(), vm.conflict], [['DELETE d1 1'], null], name)
+  assert.match(vm.removeMessage, /최신 내용을 불러오지 못했으니/, name)
+}))
+
+test('할 일 삭제 409는 최신 체크리스트도 비교하고, 못 읽으면 비교 화면 대신 못 읽었다고 알린다', async () => {
+  const server = await signIn('/api/tasks', [{ id: 'd1', title: '회의', status: 'TODO' }])
+  const { vm } = await mount('views/tasks/TaskDetailView.vue', { id: 'd1' }, '/tasks/d1')
+  await flush()
+  const remove = async () => { const job = vm.remove(); await flush(); confirmState.resolve(true); await job }
+  server.change('d1', { title: '남의 제목' })
+  server.checklist = [{ id: 'c1', version: 1, title: '남의 항목', completed: true }]
+  server.fail = (method, path) => (path.endsWith('/checklist-items') ? 500 : 0)
+  await remove()
+  assert.equal(vm.conflict, null)
+  assert.match(vm.removeMessage, /최신 내용을 불러오지 못했으니/)
+  server.fail = () => 0
+  await remove()
+  assert.deepEqual([vm.compareRows.find((row) => row.label === '체크리스트')], [{ label: '체크리스트', mine: '', latest: '완료 · 남의 항목' }])
+  // 고르기 전에는 화면의 체크리스트와 기준을 바꾸지 않는다
+  assert.deepEqual([vm.draft.subtasks.length, vm.baseline.length], [0, 0])
+})
+
+test('일정 삭제 409의 "내 내용으로 다시 저장"은 앞서 실패한 회차 동작이 아니라 지금 고른 범위를 저장한다', async () => {
+  for (const [scope, expected] of [['all', { title: '내 제목', exceptions: [] }], ['this', { title: '회의', exceptions: [{ date: DAY, action: 'override', title: '내 회차 제목' }] }]]) {
+    const server = await signIn('/api/schedules', [{ ...SERIES, id: 'd1' }])
+    const { vm } = await mount('views/events/EventListView.vue', {}, '/events')
+    vm.activeId = 'd1'
+    vm.openDetail(DAY)
+    server.fail = (method) => (method === 'PUT' ? 500 : 0)
+    vm.skipOccurrence()
+    await flush()
+    server.fail = () => 0
+    vm.selectScope('all')
+    server.change('d1', { body: '남의 내용' })
+    const job = vm.removeActive()
+    await flush()
+    confirmState.resolve(true)
+    await job
+    if (scope === 'this') vm.selectScope('this')
+    vm.detailDraft.title = '내 제목'
+    vm.occurrenceDraft.title = '내 회차 제목'
+    server.take()
+    vm.keepMine()
+    await flush()
+    const [put, ...rest] = server.take()
+    assert.deepEqual([brief(put), put.body.title, put.body.recurrence.exceptions ?? [], rest], ['PUT d1 2', expected.title, expected.exceptions, []], scope)
+  }
+})
+
+test('일정 삭제가 비교 화면 뒤에 시간 초과여도 다시 읽어 없어졌으면 창을 닫는다', async () => {
+  const server = await signIn('/api/schedules', [{ ...SERIES, id: 'd1' }])
+  const { eventStore } = await load('store/appState.js')
+  const { vm } = await mount('views/events/EventListView.vue', {}, '/events')
+  vm.activeId = 'd1'
+  vm.openDetail()
+  server.change('d1', { title: '남의 제목' })
+  const remove = async () => { const job = vm.removeActive(); await flush(); confirmState.resolve(true); await job }
+  await remove()
+  const send = eventStore.remove
+  eventStore.remove = async (record) => { assert.equal(record.version, 2); server.db.delete(record.id); throw Object.assign(new Error('시간 초과'), { status: 504, timeout: true }) }
+  try { await remove() } finally { eventStore.remove = send }
+  assert.equal(vm.showDetailModal, false)
+})
