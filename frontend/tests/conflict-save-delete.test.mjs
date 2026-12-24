@@ -204,6 +204,42 @@ test('나누는 중에 로그아웃되거나 계정이 바뀌면 다시 시도�
   }
 })
 
+const LEFT = '이 회차부터 저장하는 중 문제가 생겼어요. 새 일정이 남아 있을 수 있어 저장을 막았으니, 지우기 전에 목록을 다시 불러와 확인해 주세요.'
+test('나누는 중 로그아웃했다가 같은 계정으로 돌아오면 저장을 막은 이유를 보인다', async () => {
+  const { vm, server } = await saveEvent({ fail: (method) => { if (method === 'PUT') session.userId = null; return 0 } })
+  assert.equal(vm.splitMessage, '계정이 바뀌어 저장 결과를 반영하지 않았어요.')
+  server.fail = () => 0
+  session.userId = 'u1'
+  await flush()
+  server.take()
+  vm.saveDetail()
+  await flush()
+  assert.deepEqual([server.take(), Boolean(vm.splitLeft), vm.splitMessage], [[], true, LEFT])
+})
+
+test('새 일정이 남아 막힌 채 "이 회차부터"로 다시 저장해도 막은 이유와 다시 확인한 결과를 가리지 않는다', async () => {
+  const { vm, server, id } = await saveEvent({ change: cut, fail: (method, path) => (method === 'DELETE' && path.includes('/n') ? 500 : 0) })
+  const again = async () => {
+    vm.selectScope('all')
+    const job = vm.removeActive()
+    await flush()
+    confirmState.resolve(true)
+    await job
+    vm.selectScope('following')
+    return () => { vm.keepMine(); return flush() }
+  }
+  await (await again())()
+  assert.deepEqual([Boolean(vm.splitLeft), vm.splitMessage], [true, LEFT])
+  // 새 일정이 다른 곳에서 바뀌어 지우지 않은 결과는 막힘도 함께 알리므로 그대로 둔다
+  server.change(id, { body: '또 남의 내용' })
+  const keep = await again()
+  server.change('n1', { title: '남의 뒷부분' })
+  await vm.recheckSplit()
+  assert.match(vm.splitMessage, /저장은 계속 막아 뒀어요/)
+  await keep()
+  assert.match(vm.splitMessage, /저장은 계속 막아 뒀어요/)
+})
+
 /* ---------- 409로 막힌 삭제 ---------- */
 const BLOCKED = '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.'
 const SCREENS = {
@@ -338,4 +374,26 @@ test('일정 삭제가 비교 화면 뒤에 시간 초과여도 다시 읽어 �
   eventStore.remove = async (record) => { assert.equal(record.version, 2); server.db.delete(record.id); throw Object.assign(new Error('시간 초과'), { status: 504, timeout: true }) }
   try { await remove() } finally { eventStore.remove = send }
   assert.equal(vm.showDetailModal, false)
+})
+
+test('일정을 지우는 중에 다른 일정을 열면, 늦게 온 409의 비교 화면을 그 창에 띄우지 않는다', async () => {
+  const server = await signIn('/api/schedules', [{ ...SERIES, id: 'd1' }, { ...SERIES, id: 'd2', title: '다른 일정' }])
+  const { vm } = await mount('views/events/EventListView.vue', {}, '/events')
+  vm.activeId = 'd1'
+  vm.openDetail()
+  server.change('d1', { title: '남의 제목' })
+  let release
+  server.fail = (method) => (method === 'DELETE' ? new Promise((resolve) => { release = () => resolve(0) }) : 0)
+  const job = vm.removeActive()
+  await flush()
+  confirmState.resolve(true)
+  await flush()
+  vm.activeId = 'd2'
+  vm.openDetail()
+  vm.detailDraft.title = '다른 일정의 내 입력'
+  release()
+  await job
+  const shown = vm.conflict?.latest.id
+  if (shown) { vm.keepMine(); await flush() }
+  assert.deepEqual([server.db.get('d1').title, shown, vm.base.id, vm.detailDraft.title], ['남의 제목', undefined, 'd2', '다른 일정의 내 입력'])
 })

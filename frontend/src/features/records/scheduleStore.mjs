@@ -53,8 +53,10 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
    */
   async function recheckSplit(id) {
     const who = owner(), key = `${who}:${id}`, entry = leftovers.get(key)
-    // 다른 화면에서 시작한 삭제가 아직 끝나지 않았으면 그 결과를 모른다. 다시 보낸 삭제는 기다리지 않고 바로 돌아온다
-    if (!entry || synced.isPending(entry.created) || !(await reread(who))) return ''
+    // 다른 곳에서 시작한 삭제가 아직 끝나지 않았으면 그 결과를 모른다. 다시 보낸 삭제는 기다리지 않고 바로 돌아온다. 읽는 사이 시작할 수 있어 읽은 뒤에 본다
+    if (!entry || !(await reread(who)) || synced.isPending(entry.created)) return ''
+    // 읽는 사이 다른 호출이 정리하고 그 뒤 새 일정이 또 남았으면, 그 막힘은 이 호출이 풀 것이 아니다
+    if (leftovers.has(key) && leftovers.get(key) !== entry) return ''
     const { record, head, created, rejected } = entry
     const original = rowOf(record), tail = rowOf(created)
     // 거절이 확실했으면 새 일정은 중복이다. 결과를 몰랐으면 원래 일정이 잘렸는지 보고, 아니면 보낸 version 그대로일 때만 지운다

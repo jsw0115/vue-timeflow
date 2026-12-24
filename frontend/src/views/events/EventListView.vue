@@ -112,7 +112,9 @@ const conflict = ref(null)
 const splitNotice = ref('')
 // 나누기에서 새 일정이 남은 일정은 저장을 막는다. 다시 저장하면 새 일정이 하나 더 생긴다
 const splitLeft = computed(() => (base.value ? eventStore.leftover(base.value.id) : null))
-const splitMessage = computed(() => splitNotice.value || (splitLeft.value ? tr('이 회차부터 저장하는 중 문제가 생겼어요. 새 일정이 남아 있을 수 있어 저장을 막았으니, 지우기 전에 목록을 다시 불러와 확인해 주세요.') : ''))
+const splitChanged = () => tr('일정이 다른 곳에서 바뀌어 새 일정을 지우지 않았고, 저장은 계속 막아 뒀어요. 목록에서 확인해 새 일정이 필요 없으면 지운 뒤 다시 불러와 주세요.')
+// 막힌 동안에는 막은 이유를 먼저 보인다. 다시 확인한 결과(splitChanged)는 막힘도 함께 알리므로 그대로 둔다
+const splitMessage = computed(() => (splitLeft.value && splitNotice.value !== splitChanged() ? tr('이 회차부터 저장하는 중 문제가 생겼어요. 새 일정이 남아 있을 수 있어 저장을 막았으니, 지우기 전에 목록을 다시 불러와 확인해 주세요.') : splitNotice.value))
 const rechecking = ref(false)
 // 다시 불러오기 단추가 사라지면 키보드 포커스가 풀리므로 결과 문구로 돌려준다
 const splitNote = ref(null)
@@ -256,12 +258,12 @@ async function recheckSplit() {
   } else if (outcome === 'removed') {
     splitNotice.value = tr('새 일정이 남아 있지 않아요. 원래 일정을 확인하고 다시 저장해 주세요.')
   } else if (outcome === 'changed') {
-    splitNotice.value = tr('일정이 다른 곳에서 바뀌어 새 일정을 지우지 않았고, 저장은 계속 막아 뒀어요. 목록에서 확인해 새 일정이 필요 없으면 지운 뒤 다시 불러와 주세요.')
+    splitNotice.value = splitChanged()
   }
 }
 function saveDetail() {
   if (!active.value || eventError(detailDraft.value)) return
-  if (cannotSplit.value) {
+  if (cannotSplit.value && !splitLeft.value) {
     splitNotice.value = tr('원래 반복이 바뀌어 이 회차부터 나눌 수 없어 저장하지 않았으니, 목록에서 원래 일정을 확인해 주세요.')
     return
   }
@@ -344,7 +346,8 @@ async function removeActive() {
     // 다시 읽어 없어졌으면 지워진 것이다. 그 사이 창을 닫았거나 다른 일정을 열었으면 건드리지 않는다
     if (eventStore.state.error || events.value.some((e) => e.id === target.id) || !showDetailModal.value || base.value !== opened) return
   } else if (!result.ok && result.error?.kind !== 'notFound') {
-    if (result.error?.kind !== 'conflict') return
+    // 그 사이 창을 닫았거나 다른 일정을 열었으면 그 창에 이 일정의 비교 화면을 띄우지 않는다
+    if (result.error?.kind !== 'conflict' || !showDetailModal.value || base.value !== opened) return
     conflict.value = { latest: { ...result.error.latest } }
     // "내 내용으로 다시 저장"이 앞서 실패한 건너뛰기 등을 다시 하지 않고, 그때 고른 범위의 입력을 저장하게 한다
     retryAction = () => (scope.value === 'this' ? saveOccurrence() : saveDetail())

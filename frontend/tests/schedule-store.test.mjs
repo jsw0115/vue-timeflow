@@ -298,6 +298,54 @@ test('남은 새 일정을 지우는 중에 다시 확인하면 지워졌다고 
   }
 })
 
+test('목록을 다시 읽는 사이 새 일정을 직접 지우기 시작하면 막힘을 먼저 풀지 않는다', async () => {
+  let gate = null, finish, deletes = 0
+  const server = fakeServer(), send = server.request
+  server.request = async (path, options) => {
+    if (options?.method === 'DELETE') {
+      if (deletes++ > 0) await new Promise((resolve) => { finish = resolve })
+      throw new TypeError('Failed to fetch')
+    }
+    return send(path, options)
+  }
+  const { store, original } = await lateSplit({ server, error: () => failure(409), list: async (read) => { await gate; return read() } })
+  let release
+  gate = new Promise((resolve) => { release = resolve })
+  const recheck = store.recheckSplit(original.id)
+  await settle()
+  const direct = assert.rejects(store.remove(store.state.items.find((row) => row.id === 's2')))
+  while (!finish) await settle()
+  release()
+  assert.deepEqual([await recheck, Boolean(store.leftover(original.id)), deletes], ['', true, 2])
+  finish()
+  await direct
+  assert.deepEqual([Boolean(store.leftover(original.id)), server.rows.has('s2')], [true, true], '그 삭제가 실패하면 계속 막는다')
+})
+
+test('다시 읽는 사이 다른 호출이 먼저 정리했으면 같은 결과를 주고, 그 뒤 새로 남은 새 일정의 막힘은 풀지 않는다', async () => {
+  for (const again of [false, true]) {
+    const gates = []
+    let failing = true, held = false
+    const server = fakeServer({ fail: ({ method }) => (method === 'DELETE' && failing ? new TypeError('Failed to fetch') : null) })
+    const list = async (read) => { if (held) { held = false; await new Promise((resolve) => gates.push(resolve)) } return read() }
+    const { store, original, split } = await lateSplit({ server, error: () => failure(409), list })
+    failing = false
+    held = true
+    const slow = store.recheckSplit(original.id)
+    await settle()
+    assert.equal(await store.recheckSplit(original.id), 'removed')
+    if (again) {
+      failing = true
+      await assert.rejects(store.split(original, split.head, { ...original, ...split.tail }))
+      failing = false
+    }
+    const sent = server.sent.length
+    gates[0]()
+    assert.equal(await slow, again ? '' : 'removed')
+    assert.deepEqual([store.leftover(original.id)?.created.id, server.sent.slice(sent).filter((entry) => entry.method === 'DELETE')], [again ? 's3' : undefined, []])
+  }
+})
+
 test('남은 새 일정은 계정별로 기억해 다른 계정에는 보이지 않고, 돌아오면 남아 있다. 화면의 computed가 그 변화를 따라온다', async () => {
   const owner = ref(ME)
   let down = true
