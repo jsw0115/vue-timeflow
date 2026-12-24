@@ -68,11 +68,12 @@ test('초대 요청 중에는 닫지 않고, 화면의 다른 요청은 창 닫�
   }
 })
 
-test('친구 찾기 창: 창에서 보내는 친구 요청·차단 중에만 닫지 않는다', () => {
+test('친구 찾기 창: 창에서 보내는 친구 요청·수락·차단 중에만 닫지 않는다', () => {
   const expr = read(FRIENDS).match(/const finderBusy = computed\(\(\) => (.*)\)\n/)?.[1]
   assert.ok(expr, 'finderBusy')
   const busyWhile = (busy) => new Function('busy', `return ${expr}`)(ref(busy))
-  assert.deepEqual(['invite', 'block', '', 'f1'].map(busyWhile), [true, true, false, false])
+  // 'f1'은 창 밖 목록의 요청 줄에서 보내는 중이고, 창에서 수락하면 'accept:' 를 붙인다
+  assert.deepEqual(['invite', 'block', 'accept:f1', '', 'f1'].map(busyWhile), [true, true, true, false, false])
   for (const [finderBusy, stays] of [[true, true], [false, false]]) {
     const showFinder = ref(true)
     extract(FRIENDS, 'closeFinder', { finderBusy: ref(finderBusy), showFinder })()

@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import RichText from '../../components/RichText.vue'
+import { postDateText } from '../../features/records/dayBoundary.mjs'
 import { shownPosts, myPosts, parseTags, parseMentions, myName } from '../../store/tagging'
 
 /** 내 글 모아보기 — 메모·다이어리·게시글을 종류 구분 없이 내가 쓴 것만 모은다. */
@@ -87,7 +88,7 @@ const share = computed(() => (shownPosts.value.length ? Math.round((myPosts.valu
       <div class="post-row-head">
         <span class="tag">{{ tr(p.kind) }}</span>
         <b>{{ p.title }}</b>
-        <small class="figure" style="margin-left: auto">{{ p.at }}</small>
+        <small class="figure" style="margin-left: auto">{{ postDateText(p.at) }}</small>
       </div>
       <p><RichText :text="p.body" /></p>
     </article>

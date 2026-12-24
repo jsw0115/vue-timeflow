@@ -20,8 +20,8 @@ const notice = ref('')
 const error = ref('')
 const busy = ref('')
 const showFinder = ref(false)
-// 찾기 창에서 보낸 친구 요청·차단이 끝나기 전에는 창을 닫지 않는다
-const finderBusy = computed(() => busy.value === 'invite' || busy.value === 'block')
+// 찾기 창에서 보낸 친구 요청·수락·차단이 끝나기 전에는 창을 닫지 않는다
+const finderBusy = computed(() => busy.value === 'invite' || busy.value === 'block' || busy.value.startsWith('accept:'))
 const split = computed(() => splitFriends(rows.value, session.userId))
 
 async function load() {
@@ -44,10 +44,22 @@ async function act(key, run, done) {
   notice.value = ''
   try { await run(); notice.value = done; await load(); return true } catch (e) { error.value = shareErrorText(e); return false } finally { busy.value = '' }
 }
-// 보냈는지는 서버 목록으로 정해 창을 다시 열어도 같다
-const sentTo = (person) => split.value.sent.some((row) => row.friendId === person.id)
 const request = (person) => act('invite', () => shareClient.inviteFriend(person.id), tr('{name}님에게 친구 요청을 보냈어요.', { name: person.nickname }))
-const accept = (row) => act(row.id, () => shareClient.acceptFriend(row.id), tr('{name}님과 친구가 됐어요.', { name: row.friendName }))
+const accept = (row, key = row.id) => act(key, () => shareClient.acceptFriend(row.id), tr('{name}님과 친구가 됐어요.', { name: row.friendName }))
+/** 찾은 사람과의 사이를 서버 목록으로 정해 단추의 글과 동작을 돌려준다. done이면 누를 수 없다. */
+function finderAction(person) {
+  const of = (list) => list.find((row) => row.friendId === person.id)
+  if (of(split.value.friends)) return { label: tr('친구'), done: true }
+  const received = of(split.value.received)
+  if (received) {
+    const key = 'accept:' + received.id
+    return busy.value === key ? { label: tr('수락하는 중'), loading: true } : { label: tr('요청 수락'), run: () => accept(received, key) }
+  }
+  if (busy.value === 'invite') return { label: tr('보내는 중'), loading: true }
+  return of(split.value.sent) ? { label: tr('요청 보냄'), done: true } : { label: tr('친구 요청'), run: () => request(person) }
+}
+// 보내는 동안 창이 본문 단추를 잠가 누른 단추의 포커스가 풀리므로, 잠기기 전에 그 사람의 줄로 옮긴다
+const focusRow = (event) => event.currentTarget?.closest('.event')?.focus()
 async function reject(row) {
   if (!(await tbConfirm({
     title: tr('{name}님의 친구 요청을 거절할까요?', { name: row.friendName }),
@@ -146,7 +158,8 @@ function closeFinder() {
     <TbModal v-if="showFinder" size="sm" :title="tr('친구 찾기')" :locked="finderBusy" @close="closeFinder">
       <PersonFinder v-slot="{ person }">
         <TbButton variant="secondary" :disabled="!!busy" @click="block(person.id, person.nickname)">{{ tr('차단') }}</TbButton>
-        <TbButton variant="secondary" :loading="busy === 'invite'" :disabled="sentTo(person) || (!!busy && busy !== 'invite')" @click="request(person)">{{ busy === 'invite' ? tr('보내는 중') : sentTo(person) ? tr('요청 보냄') : tr('친구 요청') }}</TbButton>
+        <!-- 단추는 하나로 두고 글과 동작만 바꾼다 -->
+        <TbButton v-for="action in [finderAction(person)]" key="relation" variant="secondary" :loading="action.loading" :disabled="action.done || (!!busy && !action.loading)" @click="focusRow($event); action.run()">{{ action.label }}</TbButton>
       </PersonFinder>
       <p v-if="notice" class="input-field-help" data-state="success" role="status">{{ tr(notice) }}</p>
       <p v-if="error" class="input-field-help" data-state="error" role="alert">{{ tr(error) }}</p>

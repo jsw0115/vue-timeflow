@@ -32,10 +32,10 @@ const plan = computed(() => (persona.value ? planPersona(persona.value) : null))
     <section v-if="plan" class="persona-preview" :aria-labelledby="id + '-preview'">
       <h3 :id="id + '-preview'">{{ tr('고르면 이렇게 바뀌어요') }}</h3>
       <ul>
-        <li>{{ tr('사이드바 내 메뉴({n}개): {names}', { n: plan.menus.length, names: plan.menus.map(menuName).join(', ') }) }}</li>
+        <li>{{ tr('내 메뉴({n}개): {names}', { n: plan.menus.length, names: plan.menus.map(menuName).join(', ') }) }}</li>
         <li v-if="plan.dropped.length">{{ tr('내 메뉴 한도({max}개)를 넘어 빠지는 메뉴: {names}', { max: MAX_FAVORITES, names: plan.dropped.map(menuName).join(', ') }) }}</li>
         <li>{{ tr('홈에 켜는 위젯: {names}. 나머지 위젯은 꺼지고 홈의 화면 편집에서 다시 켤 수 있어요.', { names: plan.widgets.map(widgetName).join(', ') }) }}</li>
-        <li>{{ tr('나머지 메뉴는 사이드바 \'모든 메뉴\'를 누르면 모두 보여요. 지우는 기록은 없어요.') }}</li>
+        <li>{{ tr('나머지 메뉴는 \'더보기\'에서 모두 볼 수 있어요. 지우는 기록은 없어요.') }}</li>
       </ul>
     </section>
   </div>

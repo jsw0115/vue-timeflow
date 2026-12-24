@@ -102,6 +102,7 @@ const compareRows = computed(() => {
 function keepMine() {
   editing.value = { ...editing.value, ...conflict.value.latest }
   conflict.value = null
+  removing.reset()
   saveEdit()
 }
 function useLatest() {
@@ -109,6 +110,7 @@ function useLatest() {
   editing.value = { ...editing.value, ...latest }
   conflict.value = null
   saving.reset()
+  removing.reset()
   editDraft.value = { title: latest.title, body: latest.body ?? '' }
   pristine.value = snapshot()
 }
@@ -121,7 +123,9 @@ async function removeMemo() {
     description: deleteScopeText(memoMode.value),
     confirmLabel: tr('메모 삭제'),
   }))) return
-  const result = await removing.run(() => memoStore.remove(editing.value))
+  // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(editing)은 거기서 고를 때만 올린다(UF-84)
+  const result = await removing.run(() => memoStore.remove(conflict.value ? conflict.value.latest : editing.value))
+  if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
   // 시간 초과는 지워졌을 수 있어 다시 읽어 확인하게 한다
   if (result.error?.timeout) void memoStore.reload()
   if (result.ok || result.error?.kind === 'notFound') { editing.value = null; editFocus() }

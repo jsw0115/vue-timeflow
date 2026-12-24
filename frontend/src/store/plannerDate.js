@@ -34,8 +34,13 @@ export function shift(unit, delta) {
   const d = clone(cursor.value)
   if (unit === 'day') d.setDate(d.getDate() + delta)
   else if (unit === 'week') d.setDate(d.getDate() + delta * 7)
-  else if (unit === 'month') d.setMonth(d.getMonth() + delta)
-  else if (unit === 'year') d.setFullYear(d.getFullYear() + delta)
+  else if (unit === 'month' || unit === 'year') {
+    // 1일에서 옮겨야 다음 달로 넘치지 않는다. 옮긴 달에 없는 날은 그 달의 마지막 날이다
+    const day = d.getDate()
+    d.setDate(1)
+    d.setMonth(d.getMonth() + delta * (unit === 'year' ? 12 : 1))
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()))
+  }
   cursor.value = d
   moved.value = true
 }

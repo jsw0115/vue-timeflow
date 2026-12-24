@@ -86,4 +86,9 @@ export function followToday(current, move) {
 }
 /** D-Day 남은 날 문구. 저장소의 dday는 브라우저 날짜로 만든 값이라 화면에서 계정 오늘로 다시 센다(DEC-163) */
 export const ddayText = (item) => (item?.isoDate ? dDayLabel(item.isoDate, dayBoundary.today()) : item?.dday)
+/** 글 색인의 at을 화면에 보일 값이다. 시각이 든 값은 계정 시간대의 날짜로 바꾸고 날짜뿐인 값은 그대로 둔다. 정렬에는 at을 그대로 쓴다. */
+export function postDateText(at) {
+  const time = at?.includes('T') ? new Date(at) : null
+  return time && !Number.isNaN(+time) ? accountToday({ timeZone: dayBoundary.state.timeZone }, time) : at
+}
 watch(() => session.userId, () => { void dayBoundary.load() }, { immediate: true })

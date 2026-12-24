@@ -1,4 +1,5 @@
 // 일정 목록을 로그인 여부에 따라 서버(/api/schedules)·로컬로 나눠 저장하고, "이 회차부터" 분할의 두 요청을 한 동작처럼 다룬다(PR-07 4단계).
+import { shallowReactive } from 'vue'
 import { session } from '../auth/session.js'
 import { apiRequest } from '../auth/apiRequest.js'
 import { createRecordClient, errorKind } from './recordClient.mjs'
@@ -24,13 +25,55 @@ export function scheduleBody(fields) {
   return body
 }
 const localAttendees = (event) => (event.attendeeIds ?? []).filter((id) => typeof id !== 'string').length
+/** 원래 반복이 분할에서 보낸 head대로 끝났는가. 필드 순서·빈 값과, 남은 앞부분의 예외가 그사이 바뀐 것은 따지지 않는다. */
+const endedAs = (rule, head) => rule?.endMode === head.endMode && rule.until === head.until && !(rule.exceptions ?? []).some((item) => item.date > head.until)
 
 export function createScheduleStore({ local, request = apiRequest, owner = () => session.userId }) {
   const synced = createSyncedCollection({ local, client: createRecordClient({ request, path: '/api/schedules', paged: true }), owner, toLocal: scheduleFromServer, toBody: scheduleBody })
 
   /**
+   * 원래 일정을 확인하려고 목록을 다시 읽고, who 계정의 서버 값이 들어왔는지 알려준다.
+   * reload는 던지지 않는다. 실패는 error에 남고, 다른 읽기나 계정 전환에 밀리면 loading·loaded·owner로만 알 수 있다.
+   */
+  async function reread(who) {
+    await synced.reload()
+    const { error, loading, loaded } = synced.state
+    return !error && !loading && loaded && owner() === who
+  }
+  const rowOf = (record) => synced.state.items.find((row) => row.id === record.id)
+
+  // 지우지 못했거나 확인하지 못해 남은 새 일정. 다른 일정을 열거나 화면을 다시 만들어도 저장을 막아야 해서 여기에 둔다.
+  // 계정별 키라 다른 계정에는 보이지 않고, 같은 계정으로 돌아오면 다시 막는다
+  const leftovers = shallowReactive(new Map())
+  const leftover = (id) => leftovers.get(`${owner()}:${id}`)
+
+  /**
+   * 원래 일정(id)에 남은 새 일정을 다시 확인한다. 'saved'(원래 일정이 잘려 있음), 'removed'(새 일정이 남아 있지 않음),
+   * 'changed'(다른 곳에서 바뀌어 지우지 않음), ''(못 읽었거나 지우지 못했거나 지우는 중). 'saved'와 'removed'면 더 막지 않는다.
+   */
+  async function recheckSplit(id) {
+    const who = owner(), key = `${who}:${id}`, entry = leftovers.get(key)
+    // 다른 곳에서 시작한 삭제가 아직 끝나지 않았으면 그 결과를 모른다. 다시 보낸 삭제는 기다리지 않고 바로 돌아온다. 읽는 사이 시작할 수 있어 읽은 뒤에 본다
+    if (!entry || !(await reread(who)) || synced.isPending(entry.created)) return ''
+    // 읽는 사이 다른 호출이 정리하고 그 뒤 새 일정이 또 남았으면, 그 막힘은 이 호출이 풀 것이 아니다
+    if (leftovers.has(key) && leftovers.get(key) !== entry) return ''
+    const { record, head, created, rejected } = entry
+    const original = rowOf(record), tail = rowOf(created)
+    // 거절이 확실했으면 새 일정은 중복이다. 결과를 몰랐으면 원래 일정이 잘렸는지 보고, 아니면 보낸 version 그대로일 때만 지운다
+    const applied = !rejected && !!tail && endedAs(original?.recurrence, head)
+    if (!applied && tail) {
+      if (tail.version !== created.version || (!rejected && original?.version !== record.version)) return 'changed'
+      try { await synced.remove(created) } catch { return '' }
+    }
+    leftovers.delete(key)
+    return applied ? 'saved' : 'removed'
+  }
+
+  /**
    * "이 회차부터" 분할. 새 일정을 먼저 만들고 원래 일정의 반복을 그 전날에서 끝낸다(IM-14 위험 표).
-   * 원래 일정 수정이 실패하면 만든 일정을 지워 회차가 겹치지 않게 하고, 지우지도 못하면 error.orphan으로 알린다.
+   * 원래 일정 수정이 실패하면 만든 일정을 지워 회차가 겹치지 않게 한다.
+   * 결과를 모르는 실패(시간 초과·끊김·5xx)면 서버에 반영됐을 수 있어 목록을 다시 읽는다. 반영됐으면 성공이고, 확인하지 못하면 만든 일정을 지우지 않는다.
+   * 만든 일정이 남으면 error.orphan에 담고 leftover(원래 id)로 남긴다.
    */
   async function split(record, head, tailFields) {
     const { id, version, ...tail } = tailFields
@@ -38,12 +81,24 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
       await synced.update(record, { recurrence: head })
       return synced.create(tail)
     }
+    const who = owner()
     const created = await synced.create(tail)
     try {
       await synced.update(record, { recurrence: head })
     } catch (error) {
       error.kind ??= errorKind(error)
-      try { await synced.remove(created) } catch { error.orphan = created }
+      // notApplied와 4xx는 바뀐 것이 없다. 그 밖(시간 초과·끊김(status 없음·0)·5xx·읽지 못한 2xx)은 반영됐을 수 있다
+      const rejected = !!error.notApplied || (error.status >= 400 && error.status < 500)
+      const keep = () => {
+        leftovers.set(`${who}:${record.id}`, { record, head, created, rejected })
+        return Object.assign(error, { orphan: created })
+      }
+      if (!rejected) {
+        // shortcut: 다시 읽은 직후에 늦은 수정이 반영되면 뒤 회차가 사라지는 짧은 틈이 남는다. 문제가 되면 서버가 나누기를 한 요청으로 처리한다
+        if (!(await reread(who))) throw keep()
+        if (endedAs(rowOf(record)?.recurrence, head)) return created
+      }
+      try { await synced.remove(created) } catch { keep() }
       throw error
     }
     return created
@@ -61,5 +116,5 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
     }
   }
 
-  return { ...synced, split, migrationEntry }
+  return { ...synced, split, leftover, recheckSplit, migrationEntry }
 }

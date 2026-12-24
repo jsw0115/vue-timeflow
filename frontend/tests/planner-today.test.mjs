@@ -48,6 +48,16 @@ test('하루 시작 시각이 늦게 오면 날짜를 옮기지 않은 동안에
   assert.equal(shown(), '2026-12-20')
 })
 
+test('달·해 이동은 넘치지 않는다. 옮긴 달에 그 날이 없으면 마지막 날이고, 일·주 이동은 날 수 그대로다', () => {
+  const go = (from, unit, delta) => { store.openDate(from); store.shift(unit, delta); return shown() }
+  for (const [from, unit, delta, to] of [
+    ['2027-01-31', 'month', 1, '2027-02-28'], ['2027-03-31', 'month', -1, '2027-02-28'], ['2028-01-31', 'month', 1, '2028-02-29'],
+    ['2026-12-31', 'month', 2, '2027-02-28'], ['2026-12-15', 'month', 1, '2027-01-15'],
+    ['2028-02-29', 'year', 1, '2029-02-28'], ['2028-02-29', 'year', -1, '2027-02-28'], ['2028-02-29', 'year', 4, '2032-02-29'],
+    ['2027-01-31', 'day', 1, '2027-02-01'], ['2027-01-31', 'week', 1, '2027-02-07'],
+  ]) assert.equal(go(from, unit, delta), to, `${from} ${unit} ${delta}`)
+})
+
 test('주소의 ?date=는 고른 날짜라 하루 시작 시각이 늦게 와도 그대로다', async () => {
   at(NEXT, '02:00'); store.goToday()
   await open('/planner/daily?date=' + NEXT)
