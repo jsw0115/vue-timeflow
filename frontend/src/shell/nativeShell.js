@@ -25,9 +25,12 @@ export async function installNativeShell({ plugins, doc = document, theme = show
   if (android) StatusBar.setOverlaysWebView({ overlay: false })
   // iOS는 플러그인이 키보드 위의 다음 칸·완료 줄을 없앤다. 숫자 칸과 여러 줄 칸은 그 줄이 있어야 키보드를 닫는다
   else Keyboard.setAccessoryBarVisible({ isVisible: true })
+  // 'LIGHT'는 밝은 바탕에 쓰는 어두운 글자다
+  const setStyle = () => StatusBar.setStyle({ style: theme.value === 'dark' ? 'DARK' : 'LIGHT' })
+  // iOS 플러그인은 화면을 다 덮는 창(카메라 등)이 닫히면 글자색을 시스템 값으로 되돌리고 알리지 않는다. 되돌린 뒤(iOS 27.3 실측 0.5초)에 다시 맞춘다
+  if (!android) doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') setTimeout(setStyle, 1000) })
   watch(theme, () => {
-    // 'LIGHT'는 밝은 바탕에 쓰는 어두운 글자다
-    StatusBar.setStyle({ style: theme.value === 'dark' ? 'DARK' : 'LIGHT' })
+    setStyle()
     const color = view.getComputedStyle(root).getPropertyValue('--c-canvas').trim()
     if (!android || !color) return
     StatusBar.setBackgroundColor({ color })

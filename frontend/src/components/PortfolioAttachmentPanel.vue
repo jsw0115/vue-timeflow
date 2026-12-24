@@ -75,6 +75,7 @@ async function remove(row) {
             </div>
             <p v-if="state.busy[row.id]" class="input-field-help attach-note" role="status">{{ tr('이 파일을 처리하는 중이에요.') }}</p>
             <p v-if="state.rowError[row.id]" class="input-field-help attach-note" data-state="error" role="alert">{{ state.rowError[row.id] }}</p>
+            <p v-if="state.rowNote[row.id]" class="input-field-help attach-note" role="status">{{ state.rowNote[row.id] }}</p>
           </li>
         </ul>
         <p v-else class="empty-state">{{ tr('아직 첨부한 파일이 없어요.') }}</p>

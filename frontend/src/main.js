@@ -13,11 +13,13 @@ import { applyAppearance } from './store/appearance'
 import { applyTheme, watchSystemTheme } from './store/theme'
 import { installViewportHeight } from './shell/viewport.js'
 import { installNativeShell } from './shell/nativeShell.js'
+import { clearExports } from './features/attachments/saveBlob.mjs'
 import { drawSignedIn } from './features/auth/session.js'
 applyAppearance()
 applyTheme()
 installViewportHeight()
 watchSystemTheme()
 installNativeShell()
+clearExports()
 drawSignedIn(() => createApp(RootApp).use(router).mount('#app'))
 

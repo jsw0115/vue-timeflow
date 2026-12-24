@@ -16,13 +16,14 @@ async function open({ platform = 'android', web = false, install = {} } = {}) {
   await startSsr()
   localStorage.clear(); sessionStorage.clear()
   globalThis.Capacitor = web ? undefined : { isNativePlatform: () => true }
-  const calls = [], heard = {}, media = {}, view = {}
+  const calls = [], heard = {}, media = {}, view = {}, page = {}
   const system = { dark: false }
   globalThis.window = { matchMedia: (query) => ({ get matches() { return query.includes('dark') && system.dark }, addEventListener: (_type, fn) => { media[query] = fn } }) }
   const root = { dataset: {} }
   const doc = globalThis.document = {
     documentElement: root,
     activeElement: null,
+    addEventListener: (type, fn) => { page[type] = fn },
     defaultView: {
       addEventListener: (type, fn) => { view[type] = fn },
       getComputedStyle: () => ({ getPropertyValue: (name) => (name === '--c-canvas' ? ' ' + (CANVAS[root.dataset.theme] ?? '') : '') }),
@@ -41,13 +42,13 @@ async function open({ platform = 'android', web = false, install = {} } = {}) {
   await installNativeShell({ plugins, doc, ...install })
   await settle()
   const last = (name) => calls.findLast(([called]) => called === name)?.[1]
-  return { calls, last, heard, root, doc, view, store, system, media }
+  return { calls, last, heard, root, doc, view, page, store, system, media }
 }
 after(stopSsr)
 
 test('web does nothing: 브라우저에서는 플러그인을 부르거나 표시를 남기지 않는다', async () => {
   const web = await open({ web: true })
-  assert.deepEqual([web.calls, web.heard, web.view], [[], {}, {}])
+  assert.deepEqual([web.calls, web.heard, web.view, web.page], [[], {}, {}, {}])
   web.store.themeState.theme = 'dark'
   await settle()
   assert.deepEqual([web.calls, web.root.dataset], [[], { theme: 'dark' }])
@@ -114,6 +115,23 @@ test('status bar follows the app theme: 고른 모드와 시스템 따르기 모
   app.media['(prefers-color-scheme: dark)']()
   await settle()
   assert.deepEqual([app.last('setStyle'), app.last('setColor')], [{ style: Style.Light }, { color: CANVAS.light }])
+})
+
+test('status bar follows the app theme: iOS에서 화면을 덮은 창(카메라 등)이 닫혀 플러그인이 글자색을 되돌려도 앱 테마로 다시 맞춘다', async (t) => {
+  const theme = ref('dark')
+  const app = await open({ platform: 'ios', install: { theme } })
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  app.doc.visibilityState = 'hidden'
+  app.page.visibilitychange()
+  t.mock.timers.tick(5000)
+  assert.equal(app.calls.filter(([name]) => name === 'setStyle').length, 1, '덮여 있는 동안에는 부르지 않는다')
+  app.doc.visibilityState = 'visible'
+  app.page.visibilitychange()
+  // 되돌림은 화면이 다시 보인 뒤 창이 다 내려갔을 때 온다(iOS 27.3 실측 517ms)
+  t.mock.timers.tick(520)
+  app.calls.push(['setStyle', { style: 'DEFAULT' }])
+  t.mock.timers.tick(1000)
+  assert.deepEqual(app.last('setStyle'), { style: 'DARK' })
 })
 
 test('읽을 수 없는 색으로 앱이 꺼지지 않는다: 화면은 빈 색을 보내지 않고 네이티브는 거절한다', async () => {

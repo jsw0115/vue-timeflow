@@ -5,6 +5,7 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { createBackupClient } from '../../features/backup/backupClient.mjs'
+import { saveBlob, savedText } from '../../features/attachments/saveBlob.mjs'
 
 const client = createBackupClient(apiRequest)
 const status = ref(null), selectedFile = ref(null), preview = ref(null), busy = ref(false), error = ref(''), message = ref(''), fileInput = ref(null)
@@ -33,10 +34,9 @@ async function download() {
   await run(async current => {
     const backup = await client.download()
     if (!current()) return
-    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }))
-    const link = document.createElement('a'); link.href = url; link.download = `timebar-backup-${backup.exportedAt.slice(0, 10)}.json`
-    document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000)
-    message.value = '다운로드를 요청했습니다. 저장된 파일을 확인하고 안전한 위치에 보관해주세요.'
+    const result = await saveBlob(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), `timebar-backup-${backup.exportedAt.slice(0, 10)}.json`)
+    if (!current()) return
+    message.value = savedText(result, '다운로드를 요청했습니다. 저장된 파일을 확인하고 안전한 위치에 보관해주세요.')
     const value = await client.status(); if (current()) status.value = value
   })
 }

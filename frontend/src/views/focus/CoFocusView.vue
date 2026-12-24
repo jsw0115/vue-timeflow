@@ -4,7 +4,7 @@ import { ref, watch, onBeforeUnmount } from 'vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import ShareConsentModal from '../../components/ShareConsentModal.vue'
-import { mediaState, currentStream, startRecording, stopRecording, stopShare, formatElapsed } from '../../store/mediaShare'
+import { mediaState, currentStream, startRecording, stopRecording, saveRecording, stopShare, formatElapsed } from '../../store/mediaShare'
 import PageActions from '../../components/PageActions.vue'
 
 const rooms = ref([
@@ -76,7 +76,7 @@ onBeforeUnmount(() => stopShare())
       <button v-if="recordingAllowed && !mediaState.recording" class="review" style="margin: 0" @click="startRecording">{{ tr('녹화 시작') }}</button>
       <button v-else-if="mediaState.recording" class="review" style="margin: 0" @click="stopRecording">{{ tr('녹화 중지') }}</button>
       <button class="review" style="margin: 0" @click="stopShare">{{ tr('공유 종료') }}</button>
-      <a v-if="mediaState.lastRecordingUrl" class="review" style="margin: 0" :href="mediaState.lastRecordingUrl" :download="mediaState.lastRecordingName">{{ tr('녹화본 내려받기') }}</a>
+      <button v-if="mediaState.lastRecording" type="button" class="review" style="margin: 0" @click="saveRecording">{{ tr('녹화본 내려받기') }}</button>
     </div>
   </section>
 

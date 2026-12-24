@@ -1,3 +1,5 @@
+import { SAVE_FAILED, saveBlob } from '../features/attachments/saveBlob.mjs'
+
 /**
  * 문서 내보내기 — 경력기술서·이력서·포트폴리오·인수인계 문서를 PDF/Word로 저장한다.
  *
@@ -55,17 +57,13 @@ export function exportPdf({ title, bodyHtml, watermark }) {
   return { ok: true }
 }
 
-/** Word(.doc) 저장 — 워드가 그대로 여는 HTML 문서를 내려받는다 */
-export function exportWord({ title, bodyHtml, watermark, fileName }) {
+/** Word(.doc) 저장 — 워드가 그대로 여는 HTML 문서를 내보낸다. status는 saveBlob의 결과다 */
+export async function exportWord({ title, bodyHtml, watermark, fileName }) {
   const html = documentHtml({ title, bodyHtml, watermark })
   const blob = new Blob(['﻿', html], { type: 'application/msword' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = (fileName || title).replace(/[\\/:*?"<>|]/g, '_') + '.doc'
-  a.click()
-  URL.revokeObjectURL(url)
-  return { ok: true }
+  try {
+    return { ok: true, ...await saveBlob(blob, (fileName || title).replace(/[\\/:*?"<>|]/g, '_') + '.doc') }
+  } catch { return { ok: false, reason: SAVE_FAILED } }
 }
 
 /** 문단 배열을 문서 본문 HTML로 바꾼다 */

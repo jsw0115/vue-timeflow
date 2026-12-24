@@ -2,6 +2,7 @@
 import { tr } from '../../store/locale'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { radioKeys } from '../../utils/radioKeys.mjs'
+import { saveBlob, savedText } from '../../features/attachments/saveBlob.mjs'
 
 /**
  * SNS 공유 이미지 — canvas에 실제로 그려서 PNG로 내려받는다.
@@ -61,18 +62,15 @@ function draw() {
 onMounted(() => nextTick(draw))
 watch([shape, title, value, caption], () => nextTick(draw))
 
-function download() {
+async function download() {
   const cv = canvasEl.value
   if (!cv) return
   try {
-    const url = cv.toDataURL('image/png')
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'timebar-' + shape.value + '.png'
-    a.click()
-    flash(tr('이미지를 저장했어요.'))
-  } catch {
-    flash(tr('이미지를 만들지 못했어요. 잠시 후 다시 시도해주세요.'))
+    // toBlob은 나중에 답한다. 웹에서 누른 자리에서 바로 내려받으려고 그 자리에서 바꾼다
+    const bytes = Uint8Array.from(atob(cv.toDataURL('image/png').split(',')[1]), (c) => c.charCodeAt(0))
+    flash(savedText(await saveBlob(new Blob([bytes], { type: 'image/png' }), 'timebar-' + shape.value + '.png'), tr('이미지를 저장했어요.')))
+  } catch (error) {
+    flash(error.local ? tr(error.message) : tr('이미지를 만들지 못했어요. 잠시 후 다시 시도해주세요.'))
   }
 }
 async function copyImage() {

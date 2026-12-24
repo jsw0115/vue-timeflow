@@ -31,6 +31,7 @@ import { MAX_ACTIVITIES, MAX_LINKS, PORTFOLIO_KINDS, PORTFOLIO_SECTIONS, evidenc
 import { bundleItems, createBundlePick, portfolioDocument } from '../../features/career/portfolioBundles.mjs'
 import { attachmentCountText } from '../../features/career/portfolioAttachments.mjs'
 import { exportPdf, exportWord, sectionsToHtml } from '../../store/docExport'
+import { savedText } from '../../features/attachments/saveBlob.mjs'
 import ResumeTemplateEditor from '../../components/ResumeTemplateEditor.vue'
 import ResumePreview from '../../components/ResumePreview.vue'
 import { blankEntries, composeResume, resumeSaveBody, selectRecords, templateOf, toExportSections } from '../../features/career/resumeTemplate.mjs'
@@ -402,7 +403,7 @@ function buildDoc(kind) {
   const items = exportBundle.value ? bundleItems(exportBundle.value, portfolio.value) : portfolio.value
   return portfolioDocument(items, { name: resume.value.name, visibilityLabel: VISIBILITY[workPrivacy.portfolioVisibility].label })
 }
-function exportDoc(format) {
+async function exportDoc(format) {
   const kind = tab.value === 'privacy' ? 'career' : tab.value
   if (kind === 'portfolio' && exportBundle.value && !bundleItems(exportBundle.value, portfolio.value).length) {
     exportNotice.value = '이 묶음에 남아 있는 항목이 없어 내보내지 않았어요.'
@@ -413,14 +414,14 @@ function exportDoc(format) {
   const bodyHtml = sectionsToHtml(doc.sections)
   const result = format === 'pdf'
     ? exportPdf({ title: doc.title, bodyHtml, watermark: watermark() })
-    : exportWord({ title: doc.title, bodyHtml, watermark: watermark() })
+    : await exportWord({ title: doc.title, bodyHtml, watermark: watermark() })
   if (!result.ok) {
     exportNotice.value = result.reason
     setTimeout(() => (exportNotice.value = ''), 4000)
     return
   }
-  logAccess(doc.title + ' ' + (format === 'pdf' ? 'PDF' : 'Word') + ' 내보내기')
-  exportNotice.value = tr('내보냈어요. 열람 기록에 남았습니다.')
+  if (result.status !== 'cancelled') logAccess(doc.title + ' ' + (format === 'pdf' ? 'PDF' : 'Word') + ' 내보내기')
+  exportNotice.value = savedText(result, tr('내보냈어요. 열람 기록에 남았습니다.'))
   setTimeout(() => (exportNotice.value = ''), 3000)
 }
 

@@ -1,11 +1,12 @@
 <script setup>
 import { bodyLocale, tr, unit } from '../../store/locale'
 // 지표 단위는 한국어에만 붙인다(영어는 숫자만 보인다)
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import { exportPdf, exportWord, sectionsToHtml } from '../../store/docExport'
+import { savedText } from '../../features/attachments/saveBlob.mjs'
 import { workPrivacy, logAccess } from '../../store/workPrivacy'
 import PageActions from '../../components/PageActions.vue'
 
@@ -25,6 +26,8 @@ const totalHours = computed(() => types.value.reduce((a, t) => a + t.hours, 0))
 /* ---------- 인수인계 문서 생성 ---------- */
 const showCreate = ref(false)
 const notice = ref('')
+// 창이 닫힌 뒤 화면에 보이는 결과. 웹은 비어 있다
+const sent = ref('')
 // 연 직후의 값. 달라졌으면 닫기 전에 묻는다
 const pristine = ref('')
 const draft = ref({
@@ -48,6 +51,7 @@ function openCreate() {
     cautions: '',
   }
   pristine.value = JSON.stringify(draft.value)
+  sent.value = ''
   showCreate.value = true
 }
 function toggleInclude(id) {
@@ -102,7 +106,15 @@ function saveRecord() {
 function watermark() {
   return workPrivacy.watermarkExports ? '타임바 다이어리 · 지수 · ' + new Date().toISOString().slice(0, 10) : ''
 }
-function download(kind) {
+const noticeEl = ref(null)
+// 문구가 긴 창의 맨 아래에 있어, 내보내기를 누른 자리에서는 안 보일 수 있다
+async function tell(text) {
+  notice.value = text
+  setTimeout(() => (notice.value = ''), 4000)
+  await nextTick()
+  noticeEl.value?.scrollIntoView({ block: 'nearest' })
+}
+async function download(kind) {
   if (!canCreate.value) {
     notice.value = tr('문서 제목, 인수자, 포함할 업무를 모두 채워주세요.')
     setTimeout(() => (notice.value = ''), 2500)
@@ -111,13 +123,12 @@ function download(kind) {
   const bodyHtml = sectionsToHtml(buildSections())
   const result = kind === 'pdf'
     ? exportPdf({ title: draft.value.title.trim(), bodyHtml, watermark: watermark() })
-    : exportWord({ title: draft.value.title.trim(), bodyHtml, watermark: watermark() })
-  if (!result.ok) {
-    notice.value = result.reason
-    setTimeout(() => (notice.value = ''), 4000)
-    return
-  }
-  saveRecord()
+    : await exportWord({ title: draft.value.title.trim(), bodyHtml, watermark: watermark() })
+  if (!result.ok) return tell(tr(result.reason))
+  if (result.status !== 'cancelled') saveRecord()
+  // 저장하지 않았거나 저장했는지 모르면 쓰던 내용을 지우지 않는다
+  if (result.status === 'cancelled' || result.status === 'unknown') return tell(savedText(result, ''))
+  sent.value = savedText(result, '')
   showCreate.value = false
 }
 </script>
@@ -143,6 +154,7 @@ function download(kind) {
     <PageActions><button class="primary" @click="openCreate">{{ tr('인수인계 문서 생성') }}</button></PageActions>
   </div>
 
+  <p v-if="sent" class="input-field-help" role="status">{{ sent }}</p>
   <!-- 업무 유형별 시간과 인수인계 문서는 아직 실제 기록에서 집계하지 않는 고정 예시다(BUG-008) -->
   <p class="sample-label">{{ tr('업무 유형별 누적 시간과 인수인계 문서 목록은 시연용 예시예요. 실제 업무 기록에서 집계한 값이 아니에요. 문서 생성과 내려받기는 이 기기에서 동작해요.') }}</p>
   <div class="metrics" style="--metric-cols: 3; margin-bottom: 16px">
@@ -193,7 +205,7 @@ function download(kind) {
       <p>{{ tr('포함 업무 {n}건 · 섹션 {s}개', { n: draft.includeIds.length, s: previewSections.length }) }}</p>
     </div>
 
-    <p v-if="notice" class="badge warn" style="display: inline-block">{{ notice }}</p>
+    <p v-if="notice" ref="noticeEl" class="badge warn" role="status" style="display: inline-block">{{ notice }}</p>
     <p class="form-note">{{ tr('PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 바로 내려받아요.') }}</p>
 
     <template #footer>
