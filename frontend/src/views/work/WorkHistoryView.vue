@@ -127,7 +127,7 @@ async function download(kind) {
   if (!result.ok) return tell(tr(result.reason))
   if (result.status !== 'cancelled') saveRecord()
   // 저장하지 않았거나 저장했는지 모르면 쓰던 내용을 지우지 않는다
-  if (result.status === 'cancelled' || result.status === 'unknown') return tell(savedText(result, ''))
+  if (['cancelled', 'unknown', 'printed'].includes(result.status)) return tell(savedText(result, ''))
   sent.value = savedText(result, '')
   showCreate.value = false
 }

@@ -8,6 +8,7 @@ import android.os.ParcelFileDescriptor;
 import android.print.PageRange;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
+import android.print.PrintJob;
 import android.print.PrintManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -72,7 +73,7 @@ public class PdfExportPlugin extends Plugin {
         PrintDocumentAdapter document = page.createPrintDocumentAdapter(name);
         PrintAttributes a4 = new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build();
         PrintManager printer = (PrintManager) getActivity().getSystemService(Context.PRINT_SERVICE);
-        printer.print(name, new PrintDocumentAdapter() {
+        PrintJob job = printer.print(name, new PrintDocumentAdapter() {
             @Override
             public void onStart() {
                 document.onStart();
@@ -95,6 +96,8 @@ public class PdfExportPlugin extends Plugin {
                 if (printing == call) done();
             }
         }, a4);
+        // 인쇄 기능이 없거나 관리자가 막았거나 화면을 띄우지 못하면 예외 없이 null을 준다
+        if (job == null) throw new IllegalStateException("The print screen did not open");
         printing = call;
     }
 
@@ -107,8 +110,13 @@ public class PdfExportPlugin extends Plugin {
     // 저장했는지 취소했는지는 알 수 없다
     private void done() {
         if (printing == null) return;
-        printing.resolve(new JSObject().put("status", "unknown"));
+        printing.resolve(new JSObject().put("status", "printed"));
         printing = null;
+        close();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
         close();
     }
 

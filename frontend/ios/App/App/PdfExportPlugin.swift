@@ -27,29 +27,34 @@ class PdfExportPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate {
     let identifier = "PdfExportPlugin"
     let jsName = "PdfExport"
     let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "export", returnType: CAPPluginReturnPromise)]
-    private var job: (call: CAPPluginCall, webView: WKWebView)?
+    private var job: CAPPluginCall?
+    private var page: WKWebView?
 
     @objc func export(_ call: CAPPluginCall) {
         guard let html = call.getString("html"), call.getString("name") != nil else { return call.reject("html and name must be provided") }
         DispatchQueue.main.async {
+            (self.job, self.page) = (call, nil)
+            // 답이 없으면 웹의 내보내기 줄(shareMade)이 앱을 다시 켤 때까지 멈춘다
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if self.job === call { self.finish(self.page) { _ in throw CocoaError(.fileWriteUnknown) } } }
             // JavaScript를 꺼도 그림과 스타일은 네트워크에서 읽는다. 모든 주소를 막는다
             WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "PdfExport", encodedContentRuleList: #"[{"trigger":{"url-filter":".*"},"action":{"type":"block"}}]"#) { rules, error in
-                guard let rules = rules else { return call.reject("Could not block network loads", nil, error) }
+                guard self.job === call else { return }
+                guard let rules = rules else { return self.finish(nil) { _ in throw error ?? CocoaError(.fileWriteUnknown) } }
                 let configuration = WKWebViewConfiguration()
                 configuration.defaultWebpagePreferences.allowsContentJavaScript = false
                 configuration.websiteDataStore = .nonPersistent()
                 configuration.userContentController.add(rules)
                 let webView = WKWebView(frame: A4Renderer().printableRect, configuration: configuration)
                 webView.navigationDelegate = self
-                self.job = (call, webView)
-                // iOS 27은 @page 여백을 printableRect 안에 또 넣는다. 듣지 않는 옛 iOS와 같게 여기서 끈다
-                webView.loadHTMLString(html + "<style>@page{margin:0}</style>", baseURL: nil)
+                self.page = webView
+                // 문서의 @page 여백은 WebKit에 따라 printableRect에 더해지거나(iOS 27) 그것을 대신한다. auto면 어느 쪽이든 printableRect만 남는다
+                webView.loadHTMLString(html + "<style>@page{margin:auto}</style>", baseURL: nil)
             }
         }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        finish { call in
+        finish(webView) { call in
             let renderer = A4Renderer()
             renderer.watermark = call.getString("watermark") ?? ""
             renderer.addPrintFormatter(webView.viewPrintFormatter(), startingAtPageAt: 0)
@@ -71,13 +76,15 @@ class PdfExportPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate {
         }
     }
 
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish { _ in throw error } }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish { _ in throw error } }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { finish { _ in throw CocoaError(.fileWriteUnknown) } }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(webView) { _ in throw error } }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish(webView) { _ in throw error } }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { finish(webView) { _ in throw CocoaError(.fileWriteUnknown) } }
 
-    private func finish(_ make: (CAPPluginCall) throws -> Void) {
-        guard let call = job?.call else { return }
+    private func finish(_ source: WKWebView?, _ make: (CAPPluginCall) throws -> Void) {
+        // 시간이 지나 끝낸 뒤 늦게 온 답은 버린다
+        guard let call = job, source === page else { return }
         job = nil
+        page = nil
         do { try make(call) } catch { call.reject("Could not make the PDF", nil, error) }
     }
 }

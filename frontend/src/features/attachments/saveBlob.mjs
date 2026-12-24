@@ -113,5 +113,6 @@ export function savedText(result, webText) {
   if (result?.status === 'shared') return tr('파일을 보냈어요.')
   if (result?.status === 'cancelled') return tr('공유 창을 닫아서 저장하지 않았어요.')
   if (result?.status === 'unknown') return tr('공유 창을 열었어요. 저장할 곳을 골랐다면 거기에서 확인해 주세요.')
+  if (result?.status === 'printed') return tr('인쇄 화면을 열었어요. PDF로 저장했다면 고른 곳에서 확인해 주세요.')
   return webText
 }

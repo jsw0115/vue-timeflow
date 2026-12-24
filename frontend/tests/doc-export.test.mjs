@@ -7,6 +7,7 @@ import { startSsr, stopSsr, load, mount } from './helpers/ssr.mjs'
 const BLOCKED = '팝업이 차단됐어요. 팝업 허용 후 다시 시도해주세요.'
 const FAILED = '파일을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 const CANCELLED = '공유 창을 닫아서 저장하지 않았어요.'
+const PRINTED = '인쇄 화면을 열었어요. PDF로 저장했다면 고른 곳에서 확인해 주세요.'
 const DOC = { title: '이력서: 9/1', bodyHtml: '<p>가나다</p>', watermark: '<b>지수</b>' }
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -64,7 +65,7 @@ test('web keeps the popup message: 막히면 전과 같은 문구를 돌려준�
 
 test('app never opens a window: 앱에서는 창을 열지 않고 네이티브에 문서를 넘긴다', async () => {
   await app.exportPdf(DOC)
-  await asAndroid(() => { bridge.pdf = async () => ({ status: 'unknown' }); return app.exportPdf(DOC) })
+  await asAndroid(() => { bridge.pdf = async () => ({ status: 'printed' }); return app.exportPdf(DOC) })
   assert.deepEqual(opened, [])
   const [ios, android] = sent('PdfExport.export')
   assert.deepEqual([ios.name, android.name], ['이력서_ 9_1.pdf', '이력서_ 9_1.pdf'], '파일 이름에 못 쓰는 글자를 바꾼다')
@@ -87,13 +88,15 @@ test('ios shares the made file: 만든 파일을 공유 창으로 보내고 닫�
   assert.deepEqual(await app.exportPdf(DOC), { ok: true, status: 'cancelled' })
 })
 
-test('android print result is unknown: 인쇄 화면만 열고 공유 창을 열지 않으며 내보냈다고 하지 않는다', async () => {
+test('android print result is unknown: 인쇄 화면만 열고 공유 창을 열지 않으며, 저장했다고 하지 않고 인쇄 화면을 열었다고 한다', async () => {
   const { savedText } = await load('features/attachments/saveBlob.mjs')
-  bridge.pdf = async () => ({ status: 'unknown' })
+  bridge.pdf = async () => ({ status: 'printed' })
   const result = await asAndroid(() => app.exportPdf(DOC))
-  assert.deepEqual(result, { ok: true, status: 'unknown' })
+  assert.deepEqual(result, { ok: true, status: 'printed' })
   assert.deepEqual(sent('Share.share'), [])
-  assert.doesNotMatch(savedText(result, '내보냈어요. 열람 기록에 남았습니다.'), /내보냈어요|저장했어요|보냈어요/)
+  assert.equal(savedText(result, '내보냈어요. 열람 기록에 남았습니다.'), PRINTED, '공유 창이 아니라 인쇄 화면을 열었다')
+  const { EN } = await load('features/i18n/dictionary.mjs')
+  assert.equal(EN[PRINTED], 'The print screen was opened. If you saved a PDF, check the place you chose.')
 })
 
 test('만들지 못하면 실패를 알리고 창도 공유 창도 열지 않는다', async () => {
@@ -140,9 +143,9 @@ test('업무 히스토리: 공유 창을 닫거나 인쇄 결과를 모르면 �
   await vm.download('pdf')
   assert.deepEqual([vm.docs.length, vm.showCreate, vm.notice, vm.draft.title], [before, true, CANCELLED, '인수인계'])
   vm = await show()
-  bridge.pdf = async () => ({ status: 'unknown' })
+  bridge.pdf = async () => ({ status: 'printed' })
   await asAndroid(() => vm.download('pdf'))
-  assert.deepEqual([vm.docs.length, vm.showCreate, vm.draft.title], [before + 1, true, '인수인계'])
+  assert.deepEqual([vm.docs.length, vm.showCreate, vm.notice, vm.draft.title], [before + 1, true, PRINTED, '인수인계'])
   assert.deepEqual(opened, [])
 })
 
@@ -153,8 +156,8 @@ test('경력 문서: 공유 창을 닫으면 열람 기록을 남기지 않고, 
   bridge.share = async () => { throw new Error('Share canceled') }
   await vm.exportDoc('pdf')
   assert.deepEqual([workPrivacy.accessLog.length, vm.exportNotice], [before, CANCELLED])
-  bridge.pdf = async () => ({ status: 'unknown' })
+  bridge.pdf = async () => ({ status: 'printed' })
   await asAndroid(() => vm.exportDoc('pdf'))
   assert.equal(workPrivacy.accessLog.length, before + 1)
-  assert.ok(vm.exportNotice && !/내보냈어요/.test(vm.exportNotice), vm.exportNotice)
+  assert.equal(vm.exportNotice, PRINTED)
 })
