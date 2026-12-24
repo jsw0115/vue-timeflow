@@ -1,5 +1,6 @@
 // 시간 초과를 '못 했다'고 단정하지 않는지, 영어 화면에 할 일 안내가 한국어로 남지 않는지, 409 뒤 완료 칸이 풀리는지 검사한다(IMP-065 (7)(8)(10)).
 import test, { after, before, mock } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { effectScope, ref } from 'vue'
 import { drawn, load, mount, render, startSsr, stopSsr } from './helpers/ssr.mjs'
@@ -559,4 +560,137 @@ test('409 뒤에 완료 칸을 다시 누르면 화면의 최신 version으로 �
   await vm.save()
   assert.equal(vm.conflict?.latest.title, '다른 기기 제목')
   assert.equal(row.title, '다른 기기 제목')
+})
+
+/* ---------- 반복 일정을 "이 회차부터" 나누다 새 일정이 남은 경우 ---------- */
+const LEFT = '이 회차부터 저장하는 중 문제가 생겼어요. 새 일정이 남아 있을 수 있어 저장을 막았으니, 지우기 전에 목록을 다시 불러와 확인해 주세요.'
+const REMOVED = '새 일정이 남아 있지 않아요. 원래 일정을 확인하고 다시 저장해 주세요.'
+const CHANGED = '일정이 다른 곳에서 바뀌어 새 일정을 지우지 않았고, 저장은 계속 막아 뒀어요. 목록에서 확인해 새 일정이 필요 없으면 지운 뒤 다시 불러와 주세요.'
+const writes = () => sent.filter((line) => !line.startsWith('GET')).map((line) => line.split(' ')[0])
+const openScreen = async () => (await mount('views/events/EventListView.vue', {}, '/events')).vm
+/** 그 일정의 상세를 연다. 나눈 원래 일정(id가 e로 시작)은 나눈 회차로 연다. */
+function open(vm, id) {
+  vm.closeDetail()
+  vm.activeId = id
+  vm.openDetail(id.startsWith('e') ? '2026-12-24' : '')
+}
+let seriesNo = 0
+/**
+ * 매일 반복 일정의 2026-12-24 회차부터 고쳐 저장한다. 남은 새 일정은 저장소가 기억하므로 원래 일정 id는 부를 때마다 다르다.
+ * 첫 원래 일정 수정은 put()으로 끝나고(applied면 반영한 뒤), offline이면 그때부터 server.online을 켤 때까지 목록을 못 읽는다.
+ * remove()가 답을 돌려주면 삭제의 답을 대신한다.
+ */
+async function splitSave({ applied = false, offline = true, put = () => { throw new TypeError('Failed to fetch') }, remove } = {}) {
+  const id = 'e' + ++seriesNo
+  const series = { id, version: 1, title: '회의', startDate: '2026-12-21', endDate: '2026-12-21', startTime: '09:00', endTime: '10:00', category: '업무', recurrence: { frequency: 'daily', interval: 1, weekdays: [], endMode: 'never', until: '', count: 10 } }
+  const other = { ...series, id: 'o' + seriesNo, title: '다른 일정', recurrence: { frequency: 'none' } }
+  const server = { rows: [series, other], online: true }
+  let made = 0, puts = 0
+  await signIn((method, path, options) => {
+    const target = path.split('/')[3]?.split('?')[0], body = options.body && JSON.parse(options.body)
+    if (method === 'GET') {
+      if (path.startsWith('/api/schedules?')) return server.online ? paged(server.rows) : [500]
+      return target ? [200, server.rows.find((row) => row.id === target)] : undefined
+    }
+    if (method === 'POST') { const row = { ...body, id: 'n' + ++made, version: 1 }; server.rows = [...server.rows, row]; return [201, row] }
+    if (method === 'DELETE') {
+      const answer = remove?.()
+      if (answer) return answer
+      server.rows = server.rows.filter((row) => row.id !== target)
+      return [200]
+    }
+    const saved = { ...body, id: target, version: body.version + 1 }
+    const save = () => { server.rows = server.rows.map((row) => (row.id === target ? saved : row)) }
+    if (puts++) { save(); return [200, saved] }
+    if (applied) save()
+    if (offline) server.online = false
+    return put()
+  })
+  const vm = await openScreen()
+  open(vm, id)
+  vm.selectScope('following')
+  vm.detailDraft.title = '바꾼 회의'
+  vm.saveDetail()
+  await flush()
+  sent = []
+  return { vm, server, id, otherId: other.id }
+}
+/** 이 일정을 고치는 모든 저장을 눌러 본다. */
+async function pressEverySave(vm) {
+  vm.saveOccurrence()
+  vm.skipOccurrence()
+  vm.revertOccurrence()
+  vm.selectScope('following')
+  vm.saveDetail()
+  vm.retryAction?.()
+  await flush()
+}
+
+test('나누기를 확인하지 못하면 다른 일정을 열었다 돌아와도, 화면을 다시 만들어도 모든 저장이 막힌다. 다시 불러와 반영돼 있었으면 저장한 것으로 마무리한다', async () => {
+  const { vm, server, id, otherId } = await splitSave({ applied: true })
+  assert.equal(vm.saving.state.status, 'idle', '저장 상태의 문구와 "다시 시도"를 남기지 않는다')
+  open(vm, otherId)
+  assert.deepEqual([vm.splitMessage, Boolean(vm.splitLeft)], ['', false], '다른 일정은 막지 않는다')
+  open(vm, id)
+  await pressEverySave(vm)
+  assert.deepEqual([writes(), vm.splitMessage], [[], LEFT], '다른 일정을 열었다 돌아온 뒤')
+  const again = await openScreen()
+  open(again, id)
+  await pressEverySave(again)
+  assert.deepEqual([writes(), again.splitMessage], [[], LEFT], '화면을 다시 만든 뒤')
+  await again.recheckSplit()
+  assert.deepEqual([writes(), again.splitMessage, again.showDetailModal], [[], LEFT, true], '못 읽으면 안내가 남는다')
+  server.online = true
+  await again.recheckSplit()
+  assert.deepEqual([writes(), again.showDetailModal, again.activeId], [[], false, 'n1'])
+})
+
+test('다시 불러와 반영되지 않았으면 새 일정을 지우고, 입력을 둔 채 다시 저장할 수 있다', async () => {
+  const { vm, server } = await splitSave({ put: () => [502] })
+  server.online = true
+  await vm.recheckSplit()
+  assert.deepEqual([writes(), Boolean(vm.splitLeft), vm.splitMessage, vm.showDetailModal, vm.detailDraft.title], [['DELETE'], false, REMOVED, true, '바꾼 회의'])
+  sent = []
+  vm.saveDetail()
+  await flush()
+  assert.deepEqual([writes(), vm.showDetailModal], [['POST', 'PUT'], false])
+})
+
+test('결과를 모르는 채 다른 곳에서 바뀌었으면 지우지 않고 막은 채 알린다. 새 일정이 없어지면 다시 불러와 풀린다', async () => {
+  const { vm, server, id } = await splitSave()
+  server.rows = server.rows.map((row) => (row.id === id ? { ...row, version: 2 } : row))
+  server.online = true
+  await vm.recheckSplit()
+  vm.saveDetail()
+  await flush()
+  assert.deepEqual([writes(), vm.splitMessage], [[], CHANGED])
+  open(vm, id)
+  assert.deepEqual([vm.splitMessage, Boolean(vm.splitLeft)], [LEFT, true])
+  server.rows = server.rows.filter((row) => !row.id.startsWith('n'))
+  await vm.recheckSplit()
+  assert.deepEqual([writes(), vm.splitMessage, Boolean(vm.splitLeft)], [[], REMOVED, false])
+})
+
+test('409로 거절된 뒤 새 일정을 지우지 못하면 다시 불러와 지운다. 다른 기기가 같은 날짜에서 나눴어도 저장한 것으로 보지 않는다', async () => {
+  const changes = {
+    '다른 곳에서 고침': (row) => ({ ...row, version: 2 }),
+    '다른 기기가 같은 날짜에서 나눔': (row) => ({ ...row, version: 2, recurrence: { ...row.recurrence, endMode: 'until', until: '2026-12-23' } }),
+  }
+  for (const [name, change] of Object.entries(changes)) {
+    let failing = true
+    const { vm, server, id } = await splitSave({ offline: false, put: () => [409], remove: () => (failing ? [500] : undefined) })
+    assert.deepEqual([vm.splitMessage, vm.conflict, vm.saving.state.status], [LEFT, null, 'idle'], name)
+    server.rows = server.rows.map((row) => (row.id === id ? change(row) : row))
+    failing = false
+    await vm.recheckSplit()
+    assert.deepEqual([writes(), vm.splitMessage, vm.showDetailModal], [['DELETE'], REMOVED, true], name)
+  }
+})
+
+test('일정 창은 남은 새 일정이 있으면 모든 저장 단추를 막고, 안내 아래에 다시 불러오기 단추를 둔다', () => {
+  const view = readFileSync(new URL('../src/views/events/EventListView.vue', import.meta.url), 'utf8')
+  assert.match(view, /role="alert">\{\{ splitMessage \}\}<\/p>\s*<TbButton v-if="splitLeft" :loading="rechecking" @click="recheckSplit">\{\{ rechecking \? tr\('불러오는 중'\) : tr\('다시 불러오기'\) \}\}<\/TbButton>/)
+  for (const handler of ['saveDetail', 'saveOccurrence', 'skipOccurrence', 'revertOccurrence']) {
+    assert.match(view, new RegExp(`:disabled="[^"]*!!splitLeft[^"]*"[^>]*@click="${handler}"`), handler)
+  }
 })

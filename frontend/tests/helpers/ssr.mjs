@@ -21,7 +21,7 @@ export async function stopSsr() { await server?.close(); server = undefined }
 export const load = path => server.ssrLoadModule('/src/' + path)
 async function build(path, props, url, slots) {
   const component = (await load(path)).default
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: ['/dday/:id', '/:pathMatch(.*)*'].map((path) => ({ path, component: { render: () => null } })) })
   await router.push(url)
   await router.isReady()
   return { component, app: createSSRApp({ render: () => h(component, props, slots) }).use(router) }

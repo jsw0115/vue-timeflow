@@ -4,6 +4,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { chatUserId, isChatPreview } from '../../chat/model/chatIdentity'
 import { session } from '../../auth/session.js'
+import { dayBoundary } from '../../records/dayBoundary.mjs'
+import { wallClock } from '../../quickInput/parseQuickInput.mjs'
 import { chatApi } from '../../chat/api/chatApi'
 import { refreshMentionBadge } from '../../chat/model/chatStore'
 import { localTaggedEntries, localMentionEntries, readLocalMention } from '../model/localEntries'
@@ -53,7 +55,16 @@ async function read(item) {
 }
 function choose(value) { tag.value = normalizeTag(value); tagInput.value = tag.value; void load() }
 function refresh() { void load(); if (!isMentions.value) void loadTags() }
-function date(value) { const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString(bodyLocale.value === 'ko' ? 'ko-KR' : bodyLocale.value) }
+/** 채팅 줄은 브라우저 시간대다. 글(local)의 시각은 계정 시간대로 보이고, 날짜뿐인 글에는 시각을 지어내지 않는다. */
+function date({ at, local }) {
+  const dayOnly = local && !at?.includes('T')
+  const parsed = new Date(dayOnly ? at + 'T12:00' : at)
+  if (Number.isNaN(parsed.getTime())) return at
+  const locale = bodyLocale.value === 'ko' ? 'ko-KR' : bodyLocale.value
+  if (dayOnly) return parsed.toLocaleDateString(locale)
+  // 계정 시간대는 자유 입력이라 Intl에 바로 넘기면 모르는 이름에서 던진다. wallClock은 그때 브라우저 시간대로 읽는다
+  return local ? new Date(wallClock(+parsed, dayBoundary.state.timeZone)).toLocaleString(locale, { timeZone: 'UTC' }) : parsed.toLocaleString(locale)
+}
 watch(() => [route.path, route.query.tag], () => { version++; tag.value = normalizeTag(route.query.tag); tagInput.value = tag.value; rows.value = []; cursor.value = null; refresh() })
 watch(() => chatUserId.value, () => { version++; tagsVersion++; rows.value = []; remoteTags.value = []; cursor.value = null; tagCursor.value = null; refresh() })
 onMounted(refresh)
@@ -72,7 +83,7 @@ watch(kind, () => { if (!isMentions.value && tags.value.length && !tags.value.so
     <section v-if="!isMentions" class="chat-tag-catalog" :aria-label="tr('태그 목록')"><form class="chat-tag-filter" @submit.prevent="choose(tagInput)"><label for="inbox-tag">{{ tr('태그 검색') }}</label><input id="inbox-tag" v-model="tagInput" :placeholder="tr('태그 이름')" maxlength="32" /><button>{{ tr('찾기') }}</button></form><div class="chat-tag-cloud"><button v-for="item in tags" :key="item.name" :aria-pressed="tag === item.name" @click="choose(item.name)">#{{ item.name }} <small>{{ item.count }}</small></button><button v-if="tagCursor && matchesKind('채팅', kind)" @click="loadTags(true)">{{ tr('채팅 태그 더 보기') }}</button></div></section>
     <p class="chat-note">{{ tr('{n}개 표시 · 글의 원래 종류로 구분해요. 플래너 필터에는 일정·할 일·루틴도 포함돼요.', { n: visible.length }) }}</p>
     <section class="chat-inbox-list" :aria-label="isMentions ? tr('내 멘션') : tr('태그 검색 결과')" aria-live="polite">
-      <article v-for="item in visible" :key="item.key" class="chat-inbox-item" :data-kind="item.kind"><div class="chat-inbox-top"><span class="inbox-kind">{{ tr(item.kind) }}</span><strong>{{ item.author }}</strong><span>{{ item.account ? tr('내 계정의 기록') : item.local ? tr('이 브라우저의 글') : (isChatPreview ? tr('샘플 대화') : tr('참여 중인 대화')) }}</span><small>{{ date(item.at) }}</small><span v-if="isMentions && !item.read" class="chat-count">{{ tr('안 읽음') }}</span></div><h2 class="inbox-title">{{ item.title }}</h2><p>{{ item.body }}</p><div class="chat-inbox-actions"><router-link :to="item.link">{{ item.kind === '채팅' ? tr('대화 열기 ↗') : tr('원문 열기 ↗') }}</router-link><button v-if="isMentions && !item.read" @click="read(item)">{{ tr('읽음으로 표시') }}</button><router-link v-for="name in item.tags" :key="name" :to="{ path: '/tags', query: { tag: name } }">#{{ name }}</router-link></div></article>
+      <article v-for="item in visible" :key="item.key" class="chat-inbox-item" :data-kind="item.kind"><div class="chat-inbox-top"><span class="inbox-kind">{{ tr(item.kind) }}</span><strong>{{ item.author }}</strong><span>{{ item.account ? tr('내 계정의 기록') : item.local ? tr('이 브라우저의 글') : (isChatPreview ? tr('샘플 대화') : tr('참여 중인 대화')) }}</span><small>{{ date(item) }}</small><span v-if="isMentions && !item.read" class="chat-count">{{ tr('안 읽음') }}</span></div><h2 class="inbox-title">{{ item.title }}</h2><p>{{ item.body }}</p><div class="chat-inbox-actions"><router-link :to="item.link">{{ item.kind === '채팅' ? tr('대화 열기 ↗') : tr('원문 열기 ↗') }}</router-link><button v-if="isMentions && !item.read" @click="read(item)">{{ tr('읽음으로 표시') }}</button><router-link v-for="name in item.tags" :key="name" :to="{ path: '/tags', query: { tag: name } }">#{{ name }}</router-link></div></article>
       <p v-if="loading" class="chat-list-empty" role="status">{{ tr('불러오는 중…') }}</p><div v-else-if="!visible.length" class="chat-list-empty"><h2>{{ isMentions ? (unread ? tr('새 멘션을 모두 확인했어요') : tr('조건에 맞는 멘션이 없어요')) : tr('조건에 맞는 태그 글이 없어요') }}</h2><p>{{ tr('글 종류·검색어·태그를 바꿔보세요.') }}</p></div>
       <button v-if="cursor && matchesKind('채팅', kind)" class="chat-more" :disabled="loading" @click="load(true)">{{ tr('채팅 결과 더 보기') }}</button>
     </section>

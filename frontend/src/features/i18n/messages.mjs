@@ -115,7 +115,7 @@ export const SETTINGS_EN = {
   forms: ['Forms & layout', 'Fields and portlets per mode'],
   theme: ['Theme', 'Light, dark, high contrast, pastel'],
   widgets: ['Widgets', 'Home widget visibility and size'],
-  menu: ['My menu', 'Menus at the top of the sidebar and showing all menus'],
+  menu: ['My menu', 'Frequent menu items and showing all menus'],
   notifications: ['Notifications', 'Channels, categories, KakaoTalk alerts'],
   automation: ['Automation & AI', 'Rules and AI integration'],
   category: ['Categories', 'How records are grouped'],

@@ -40,10 +40,9 @@ function toggleKind(id) {
 function iso(d) {
   return localDate(d)
 }
+// cursor는 연·월만 읽힌다. 그 달 1일로 옮겨야 31일에서 눌러도 한 달을 건너뛰지 않는다
 function shiftMonth(delta) {
-  const d = new Date(cursor.value)
-  d.setMonth(d.getMonth() + delta)
-  cursor.value = d
+  cursor.value = new Date(cursor.value.getFullYear(), cursor.value.getMonth() + delta, 1, 12)
 }
 function goToday() {
   month.value = null
