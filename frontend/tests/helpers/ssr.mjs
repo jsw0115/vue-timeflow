@@ -39,7 +39,7 @@ export async function mount(path, props = {}, url = '/', slots = {}) {
   const html = await renderToString(app)
   return { vm, html }
 }
-/** SFC의 실제 template을 브라우저용으로 엮어 흉내 낸 요소에 그린다. value는 Vue DOM처럼 다시 그릴 때마다 지금 값과 다르면 덮어쓴다. 누르기·포커스·감시를 시험할 때 쓴다. */
+/** SFC의 실제 template을 브라우저용으로 엮어 흉내 낸 요소에 그린다. value는 Vue DOM처럼 다시 그릴 때마다 지금 값과 다르면 덮어쓴다. 누르기·포커스·감시를 시험할 때 쓴다. stubs는 비울 이름 목록이거나, slot을 그려야 하면 {이름: 컴포넌트}다. */
 export async function drawn(file, props, stubs = []) {
   const sfc = (await load(file)).default, source = readFileSync(new URL('../../src/' + file, import.meta.url), 'utf8')
   const all = (el) => [el, ...el.kids.flatMap(all)]
@@ -58,7 +58,7 @@ export async function drawn(file, props, stubs = []) {
   })
   const template = source.slice(source.indexOf('<template>') + 10, source.lastIndexOf('</template>'))
   const stub = { render: () => null }
-  const app = createApp({ ...sfc, ssrRender: undefined, setup: (own, context) => ({ ...sfc.setup(own, context) }), render: compile(template), components: Object.fromEntries(stubs.map((name) => [name, stub])) }, props)
+  const app = createApp({ ...sfc, ssrRender: undefined, setup: (own, context) => ({ ...sfc.setup(own, context) }), render: compile(template), components: Array.isArray(stubs) ? Object.fromEntries(stubs.map((name) => [name, stub])) : stubs }, props)
   const root = node('root')
   app.provide(ssrContextKey, {})
   app.mount(root)

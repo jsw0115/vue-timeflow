@@ -2579,6 +2579,7 @@ export const EN = {
   "아직 친구가 없어요. '+ 친구 찾기'에서 이메일로 친구를 찾아 보세요.": "No friends yet. Find friends by email with '+ Find friends'.",
   "친구 찾기": "Find friends",
   "친구 요청": "Add friend",
+  "요청 보냄": "Request sent",
   "‘{name}’을(를) 내려받았어요.": "Downloaded '{name}'.",
   "‘{name}’을(를) 삭제했어요.": "Deleted '{name}'.",
   "기간이 지난 내 파일을 모두 정리할까요?": "Delete all of your expired files?",
