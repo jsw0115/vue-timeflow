@@ -234,7 +234,12 @@ async function run(task, retry, key) {
   }
   const error = result.error
   // 새 일정이 남았으면 splitMessage가 알린다. 저장 상태의 문구·"다시 시도"와 비교 화면의 다시 저장은 다시 저장하라는 뜻이라 내지 않는다
-  if (error.orphan) { saving.reset(); return }
+  if (error.orphan) {
+    saving.reset()
+    // 로그아웃되거나 계정이 바뀌었으면 남은 새 일정의 안내는 이전 계정 것이라 보이지 않는다
+    if (!splitLeft.value) splitNotice.value = tr('계정이 바뀌어 저장 결과를 반영하지 않았어요.')
+    return
+  }
   if (error.kind === 'conflict') conflict.value = { latest: { ...error.latest } }
 }
 async function recheckSplit() {

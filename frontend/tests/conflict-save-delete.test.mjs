@@ -193,6 +193,17 @@ test('로그인 전의 "이 회차부터"는 지금처럼 이 브라우저 목�
   } finally { events.value = backup }
 })
 
+test('나누는 중에 로그아웃되거나 계정이 바뀌면 다시 시도나 비교 화면 없이 그 사실을 알린다', async () => {
+  // 원래 일정을 고치는 중에 바뀌거나, 409로 거절된 뒤 새 일정을 지우는 중에 바뀐다
+  for (const [during, change] of [['PUT', undefined], ['DELETE', cut]]) {
+    for (const next of [null, 'u2']) {
+      const { vm } = await saveEvent({ change, fail: (method) => { if (method === during) session.userId = next; return 0 } })
+      const name = `${during} 중 ${next ?? '로그아웃'}`
+      assert.deepEqual([vm.splitMessage, vm.saving.state.status, vm.conflict, vm.showDetailModal, vm.detailDraft.title], ['계정이 바뀌어 저장 결과를 반영하지 않았어요.', 'idle', null, true, '바꾼 회의'], name)
+    }
+  }
+})
+
 /* ---------- 409로 막힌 삭제 ---------- */
 const BLOCKED = '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.'
 const SCREENS = {

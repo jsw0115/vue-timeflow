@@ -49,11 +49,12 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
 
   /**
    * 원래 일정(id)에 남은 새 일정을 다시 확인한다. 'saved'(원래 일정이 잘려 있음), 'removed'(새 일정이 남아 있지 않음),
-   * 'changed'(다른 곳에서 바뀌어 지우지 않음), ''(못 읽었거나 지우지 못함). 'saved'와 'removed'면 더 막지 않는다.
+   * 'changed'(다른 곳에서 바뀌어 지우지 않음), ''(못 읽었거나 지우지 못했거나 지우는 중). 'saved'와 'removed'면 더 막지 않는다.
    */
   async function recheckSplit(id) {
     const who = owner(), key = `${who}:${id}`, entry = leftovers.get(key)
-    if (!entry || !(await reread(who))) return ''
+    // 다른 화면에서 시작한 삭제가 아직 끝나지 않았으면 그 결과를 모른다. 다시 보낸 삭제는 기다리지 않고 바로 돌아온다
+    if (!entry || synced.isPending(entry.created) || !(await reread(who))) return ''
     const { record, head, created, rejected } = entry
     const original = rowOf(record), tail = rowOf(created)
     // 거절이 확실했으면 새 일정은 중복이다. 결과를 몰랐으면 원래 일정이 잘렸는지 보고, 아니면 보낸 version 그대로일 때만 지운다

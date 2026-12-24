@@ -277,6 +277,27 @@ test('거절이 확실했던 분할의 남은 새 일정은 원래 일정이 어
   }
 })
 
+test('남은 새 일정을 지우는 중에 다시 확인하면 지워졌다고 하지 않는다. 그 삭제가 실패하면 계속 막는다', async () => {
+  for (const fails of [true, false]) {
+    let finish, deletes = 0
+    const server = fakeServer(), send = server.request
+    server.request = async (path, options) => {
+      if (options?.method === 'DELETE') {
+        if (deletes++ === 0) throw new TypeError('Failed to fetch')
+        await new Promise((resolve) => { finish = resolve })
+        if (fails) throw new TypeError('Failed to fetch')
+      }
+      return send(path, options)
+    }
+    const { store, original } = await lateSplit({ server, error: () => failure(409) })
+    const first = store.recheckSplit(original.id)
+    while (!finish) await settle()
+    assert.deepEqual([await store.recheckSplit(original.id), Boolean(store.leftover(original.id))], ['', true], '지우는 중')
+    finish()
+    assert.deepEqual([await first, Boolean(store.leftover(original.id)), server.rows.has('s2')], fails ? ['', true, true] : ['removed', false, false])
+  }
+})
+
 test('남은 새 일정은 계정별로 기억해 다른 계정에는 보이지 않고, 돌아오면 남아 있다. 화면의 computed가 그 변화를 따라온다', async () => {
   const owner = ref(ME)
   let down = true
