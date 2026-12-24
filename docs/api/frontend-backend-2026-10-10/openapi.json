@@ -3918,11 +3918,7 @@
           "AuthController"
         ],
         "summary": "POST /api/auth/logout",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "security": [],
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -3967,26 +3963,6 @@
           },
           "400": {
             "description": "입력 검증 오류.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "인증 필요 또는 폐기된 토큰.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "역할·회원 권한 부족.",
             "content": {
               "application/json": {
                 "schema": {

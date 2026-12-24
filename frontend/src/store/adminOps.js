@@ -1,7 +1,7 @@
 import { computed, reactive, ref } from 'vue'
 
 /**
- * 관리자 운영 데이터 — CS 문의, 결제/환불, 콘텐츠, 모니터링, 감사 로그를 한 저장소에서 다룬다.
+ * 관리자 운영 데이터 — 결제/환불, 콘텐츠, 모니터링, 감사 로그를 한 저장소에서 다룬다.
  * 핵심 규칙: 관리자가 상태를 바꾸는 모든 행위는 반드시 audit()를 거쳐 감사 로그에 남는다.
  */
 
@@ -33,39 +33,6 @@ export function audit(category, action, target, memo = '') {
     memo,
   })
 }
-
-/* ---------------- CS 문의 ---------------- */
-export const CS_STATES = ['답변 대기', '처리중', '답변 완료', '보류']
-
-export const tickets = ref([
-  { id: 1, name: '최지우', title: '결제가 중복으로 됐어요', date: '2026-09-04', state: '답변 대기', priority: '높음', replies: [] },
-  { id: 2, name: '한소율', title: '루틴 알림이 안 와요', date: '2026-09-03', state: '답변 대기', priority: '보통', replies: [] },
-  { id: 3, name: '정우진', title: '계정 삭제 요청', date: '2026-08-31', state: '답변 완료', priority: '보통', replies: [{ at: '2026-09-01 10:12', admin: '운영자B', body: '삭제 절차를 안내드렸습니다.' }] },
-])
-
-export function replyTicket(ticket, body) {
-  const text = body.trim()
-  if (!text) return false
-  ticket.replies.push({ at: stamp(), admin: CURRENT_ADMIN, body: text })
-  ticket.state = '답변 완료'
-  audit('CS', '문의 답변', ticket.name + ' · ' + ticket.title, text.slice(0, 40))
-  return true
-}
-export function setTicketState(ticket, state) {
-  const before = ticket.state
-  ticket.state = state
-  audit('CS', '문의 상태 변경', ticket.name + ' · ' + ticket.title, before + ' → ' + state)
-}
-
-/** SLA — 답변 대기가 오래된 문의를 놓치지 않도록 집계 */
-export const csMetrics = computed(() => {
-  const open = tickets.value.filter((t) => t.state !== '답변 완료')
-  const overdue = open.filter((t) => {
-    const days = (Date.now() - new Date(t.date).getTime()) / 86400000
-    return days > 2
-  })
-  return { total: tickets.value.length, open: open.length, overdue: overdue.length }
-})
 
 /* ---------------- 구독 · 결제 ---------------- */
 export const payments = ref([

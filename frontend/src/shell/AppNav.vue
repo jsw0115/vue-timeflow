@@ -12,7 +12,6 @@ import { personaStart } from '../store/personaStart'
 import { personaOf, visibleMenuGroups } from '../features/start/personas.mjs'
 import { session } from '../features/auth/session.js'
 import { DESTINATIONS, activeDestination, isDestinationRoot } from './destinations.mjs'
-import { accountToday } from '../features/quickInput/parseQuickInput.mjs'
 import { dayBoundary } from '../features/records/dayBoundary.mjs'
 import { chatBadgeCount, chatBadgeText } from '../features/chat/model/chatStore'
 import BrandMark from '../components/brand/BrandMark.vue'
@@ -26,7 +25,7 @@ defineProps({ recording: { type: Object, default: null }, elapsed: { type: Strin
 const emit = defineEmits(['stop-recording'])
 const locale = computed(() => localeState.locale)
 const t = (key, vars) => shellText(key, locale.value, vars)
-const current = computed(() => activeDestination(route.path, { date: route.query.date, today: accountToday({ startHour: dayBoundary.state.startHour }) }))
+const current = computed(() => activeDestination(route.path, { date: route.query.date, today: dayBoundary.today() }))
 const destLabel = (d) => t(`dest.${d.id}`)
 // 더보기에 안 읽은 대화 수를 단다(IA O-IA-6). 이름에 실제 개수를 넣고, 보이는 숫자는 99+로 줄인다
 const destBadge = (d) => (d.id === 'more' ? chatBadgeText.value : '')

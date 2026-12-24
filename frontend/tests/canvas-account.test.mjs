@@ -3,7 +3,7 @@ import test, { before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
+import { createServer, createServerModuleRunner } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { EN } from '../src/features/i18n/dictionary.mjs'
 
@@ -17,6 +17,16 @@ const board = (title, version = 1) => ({ columns: [{ id: 'todo', title: '할 일
 /** 서버의 validateBoard처럼 문자열 ID와 정수 WIP만 받는다. */
 const valid = ({ columns, cards }) => columns.length > 0 && columns.every((c) => typeof c.id === 'string' && Number.isInteger(c.wip) && c.wip >= 0 && c.wip <= 500)
   && cards.every((c) => typeof c.id === 'string' && columns.some((col) => col.id === c.columnId) && c.title && Number.isInteger(c.order))
+// 새로 고침마다 새 실행기를 쓴다. invalidateAll은 같은 밀리초에 만든 변환 결과를 버려 session 모듈이 둘로 갈렸다(IMP-054)
+let page
+async function freshPage() {
+  await page?.close()
+  page = createServerModuleRunner(vite.environments.ssr, { hmr: false, sourcemapInterceptor: false })
+}
+/** 지금 열린 앱과 같은 모듈을 읽는다. */
+const load = (path) => page.import(path)
+// 멈추면 실패로 끝낸다. Vite 서버가 이벤트 루프를 붙들어 시험별 timeout만으로는 프로세스가 남는다(IMP-054)
+setTimeout(() => { console.error('canvas-account.test.mjs가 120초 안에 끝나지 않았어요'); process.exit(1) }, 120_000).unref()
 before(async () => {
   for (const key of ['localStorage', 'sessionStorage', 'fetch']) originals[key] = Object.getOwnPropertyDescriptor(globalThis, key)
   const define = (key, value) => Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
@@ -38,6 +48,7 @@ before(async () => {
   vite = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), configFile: false, plugins: [vue()], optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true }, appType: 'custom' })
 })
 after(async () => {
+  await page?.close()
   await vite.close()
   for (const [key, descriptor] of Object.entries(originals)) if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]
 })
@@ -46,10 +57,10 @@ const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((reso
 const block = () => { let open; hold = new Promise((resolve) => { open = () => { hold = null; resolve() } }); return open }
 const puts = () => sent.filter((entry) => entry.method === 'PUT')
 async function openApp() {
-  vite.moduleGraph.invalidateAll()
+  await freshPage()
   // 저장소를 먼저 읽어야 저장소가 쓰는 세션과 같은 모듈을 받는다
-  const canvas = await vite.ssrLoadModule('/src/store/canvas.js')
-  const { session } = await vite.ssrLoadModule('/src/features/auth/session.js')
+  const canvas = await load('/src/store/canvas.js')
+  const { session } = await load('/src/features/auth/session.js')
   return { ...canvas, login: async (id = 'a') => { user = id; session.userId = id; await settle() }, logout: async () => { user = null; delete session.userId; await settle() }, session }
 }
 const titles = (app) => app.board.cards.map((card) => card.title)
@@ -318,7 +329,7 @@ test('저장하지 못한 보드 변경이 있으면 로그아웃하기 전에 �
   done(); await settle()
   await app.logout()
   assert.equal(app.boardUnsaved.value, false)
-  const { confirmBoardSignOut } = await vite.ssrLoadModule('/src/store/canvas.js')
+  const { confirmBoardSignOut } = await load('/src/store/canvas.js')
   assert.equal(await confirmBoardSignOut(), true, '저장된 보드면 묻지 않는다')
   for (const file of ['components/SignOutSection.vue', 'features/chat/views/ChatWorkspace.vue']) {
     assert.match(readFileSync(new URL('../src/' + file, import.meta.url), 'utf8'), /async function signOut\(\) \{ if \(!\(await confirmBoardSignOut\(\)\)\) return;?\s/, file)
@@ -327,7 +338,7 @@ test('저장하지 못한 보드 변경이 있으면 로그아웃하기 전에 �
 
 test('묻는 창에서 취소하면 로그아웃하지 않고, 계속하면 로그아웃한다', async () => {
   const app = await openApp()
-  const { confirmState } = await vite.ssrLoadModule('/src/design-system/components/tbConfirm.js')
+  const { confirmState } = await load('/src/design-system/components/tbConfirm.js')
   await app.login(); broken.PUT = 'network'; add(app, '못 보낸 카드'); await settle()
   for (const answer of [false, true]) {
     const asked = app.confirmBoardSignOut(); await settle()
@@ -385,7 +396,7 @@ test('계정 보드를 아직 저장하지 못했으면 남겨 뒀다고 하지 
 /* ---------------- 묻지 않고 끝난 로그인과 탭 닫기(IMP-046 (2)) ---------------- */
 const failedCard = async () => {
   const app = await openApp()
-  const auth = await vite.ssrLoadModule('/src/features/auth/session.js')
+  const auth = await load('/src/features/auth/session.js')
   await app.login(); broken.PUT = 'network'; add(app, '못 보낸 카드'); await settle()
   return { app, auth }
 }
@@ -398,7 +409,7 @@ test('세션 만료·다른 창 로그아웃으로 저장하지 못한 변경이
 })
 test('저장하지 못한 변경이 없거나 로그아웃 단추로 이미 물었으면 사라졌다고 알리지 않는다', async () => {
   const saved = await openApp()
-  const auth = await vite.ssrLoadModule('/src/features/auth/session.js')
+  const auth = await load('/src/features/auth/session.js')
   await saved.login(); add(saved, '저장한 카드'); await settle()
   auth.clearSession(); await settle()
   assert.equal(auth.sessionNotice.lostBoard, false)
@@ -523,7 +534,7 @@ test('로그아웃 없이 다른 계정으로 로그인해도 저장하지 못�
 })
 test('저장된 보드에서 바로 바꾸거나 로그아웃 단추로 이미 물었으면 다음 계정에서 알리지 않는다', async () => {
   const app = await openApp()
-  const auth = await vite.ssrLoadModule('/src/features/auth/session.js')
+  const auth = await load('/src/features/auth/session.js')
   await app.login(); add(app, '저장한 카드'); await settle()
   await signInAs(auth, 'b')
   assert.equal(auth.sessionNotice.lostBoard, false)

@@ -17,6 +17,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * 
@@ -211,10 +212,10 @@ public class ChatController {
      * @return
       */
     @GetMapping(value="/events",produces=MediaType.TEXT_EVENT_STREAM_VALUE)
-    public ResponseEntity<SseEmitter> stream(@RequestHeader("Authorization") String authorization) {
+    public CompletableFuture<ResponseEntity<SseEmitter>> stream(@RequestHeader("Authorization") String authorization) {
         var expiry=tokens.parse(authorization.substring(7)).getExpiration().toInstant();
-        return ResponseEntity.ok().header("Cache-Control","no-store").header("X-Accel-Buffering","no")
-                .body(hub.connect(CurrentUser.id(),expiry));
+        return hub.connect(CurrentUser.id(),expiry)
+                .thenApply(emitter->ResponseEntity.ok().header("Cache-Control","no-store").header("X-Accel-Buffering","no").body(emitter));
     }
 
     /**

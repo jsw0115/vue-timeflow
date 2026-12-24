@@ -2,7 +2,7 @@
 import test, { before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
+import { createServer, createServerModuleRunner } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 const START = '/api/settings/start', DASHBOARD = '/api/settings/dashboard', CAREER = '/api/settings/career'
@@ -33,6 +33,16 @@ async function serve(url, options = {}) {
   rows.set(key, { value: body.value, version: (row?.version ?? 0) + 1 })
   return reply(200, rows.get(key))
 }
+// 새로 고침마다 새 실행기를 쓴다. invalidateAll은 같은 밀리초에 만든 변환 결과를 버려 session 모듈이 둘로 갈렸다(IMP-054)
+let page
+async function freshPage() {
+  await page?.close()
+  page = createServerModuleRunner(vite.environments.ssr, { hmr: false, sourcemapInterceptor: false })
+}
+/** 지금 열린 앱과 같은 모듈을 읽는다. */
+const load = (path) => page.import(path)
+// 멈추면 실패로 끝낸다. Vite 서버가 이벤트 루프를 붙들어 시험별 timeout만으로는 프로세스가 남는다(IMP-054)
+setTimeout(() => { console.error('account-switch-start.test.mjs가 600초 안에 끝나지 않았어요'); process.exit(1) }, 600_000).unref()
 before(async () => {
   for (const key of ['localStorage', 'sessionStorage', 'fetch']) originals[key] = Object.getOwnPropertyDescriptor(globalThis, key)
   const define = (key, value) => Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
@@ -40,6 +50,7 @@ before(async () => {
   vite = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), configFile: false, plugins: [vue()], optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true }, appType: 'custom' })
 })
 after(async () => {
+  await page?.close()
   await vite.close()
   for (const [key, descriptor] of Object.entries(originals)) if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]
 })
@@ -62,15 +73,15 @@ function hold(match) {
 /** 새로 고친 앱. 토큰을 먼저, userId를 마지막에 넣는 실제 로그인 순서를 지킨다. */
 async function openApp({ as } = {}) {
   if (as) tab.set('timeflow.session.v1', JSON.stringify({ userId: as, accessToken: as, refreshToken: as }))
-  vite.moduleGraph.invalidateAll()
-  const start = await vite.ssrLoadModule('/src/store/personaStart.js')
-  const nav = await vite.ssrLoadModule('/src/store/navFavorites.js')
-  const home = await vite.ssrLoadModule('/src/store/dashboard.js')
-  const { careerGoal, chooseCareerGoal } = await vite.ssrLoadModule('/src/store/careerGoal.js')
-  const { session, clearSession, authorizedFetch, logout } = await vite.ssrLoadModule('/src/features/auth/session.js')
+  await freshPage()
+  const start = await load('/src/store/personaStart.js')
+  const nav = await load('/src/store/navFavorites.js')
+  const home = await load('/src/store/dashboard.js')
+  const { careerGoal, chooseCareerGoal } = await load('/src/store/careerGoal.js')
+  const { session, clearSession, authorizedFetch, logout } = await load('/src/features/auth/session.js')
   nav.initNavFavorites(GROUPS)
   await settle()
-  const { settingsStorage, sendPending, outbox } = await vite.ssrLoadModule('/src/features/offline/offlineQueue.js')
+  const { settingsStorage, sendPending, outbox } = await load('/src/features/offline/offlineQueue.js')
   const enter = (id) => { session.accessToken = id; session.refreshToken = id; session.userId = id }
   return {
     ...start, ...nav, ...home, settingsStorage, sendPending, outbox, kept: (id) => settingsStorage.list(id), careerGoal, chooseCareerGoal, session, authorizedFetch, enter, signOut: logout,
@@ -282,7 +293,7 @@ async function attach(path) {
   const { createRouter, createMemoryHistory } = await import('vue-router')
   const node = () => ({})
   const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {}, querySelector: () => null })
-  const component = (await vite.ssrLoadModule(path)).default
+  const component = (await load(path)).default
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
   let vm
   const app = createApp({ render: () => h(component) }).use(router)
@@ -425,7 +436,7 @@ test('저장하지 못한 까닭을 사실대로 알리고, 내 메뉴·위젯 �
   const { createSSRApp, h } = await import('vue')
   const { renderToString } = await import('vue/server-renderer')
   for (const file of ['SettingsMenuView', 'SettingsWidgetsView']) {
-    const component = (await vite.ssrLoadModule(`/src/views/settings/${file}.vue`)).default
+    const component = (await load(`/src/views/settings/${file}.vue`)).default
     const html = await renderToString(createSSRApp({ render: () => h(component) }))
     assert.ok(html.includes(app.personaStart.syncError), file)
     assert.ok(!html.includes('로그인한 계정에 저장돼요'), file)
@@ -647,7 +658,7 @@ async function loseAnswer(app, { saved = true } = {}) {
 test('결과를 모르는 값이 남으면 그렇다고 알리고, 비우기를 누르면 고른 값과 되돌리기를 모두 지워 새로 고른 값만 올린다', async () => {
   const app = await openApp()
   await pickAll(app); await loseAnswer(app)
-  const { localNote, forgetLocal, HELD_NOTE } = await vite.ssrLoadModule('/src/store/startLocal.js')
+  const { localNote, forgetLocal, HELD_NOTE } = await load('/src/store/startLocal.js')
   for (const part of ['start', 'layout', 'goal']) assert.equal(localNote(part), HELD_NOTE, part)
   forgetLocal(); await settle()
   assert.deepEqual(app.screen(), EMPTY); assert.equal(app.personaStart.undo, null)
@@ -682,7 +693,7 @@ test('앞 계정에 올리던 값이 남은 브라우저에서도 B가 고른 �
 })
 test('다른 탭이 값을 먼저 다른 계정에 올려 다시 불러오면 알리고, 유형과 목표는 다시 고르면 저장된다', async () => {
   const app = await openApp()
-  const { MOVED_NOTE } = await vite.ssrLoadModule('/src/store/startLocal.js')
+  const { MOVED_NOTE } = await load('/src/store/startLocal.js')
   const moved = () => disk.set('timeflow.start.uploading', JSON.stringify({ start: 'a', layout: 'a', goal: 'a' }))
   await pickAll(app)
   broken = (who, method) => (method === 'POST' ? 400 : 0)
@@ -694,7 +705,7 @@ test('다른 탭이 값을 먼저 다른 계정에 올려 다시 불러오면 �
   await app.logout()
 
   disk.clear(); rows.clear(); await app.logout()
-  const { forgetLocal } = await vite.ssrLoadModule('/src/store/startLocal.js')
+  const { forgetLocal } = await load('/src/store/startLocal.js')
   forgetLocal(); await settle(); await pickAll(app)
   broken = (who, method) => (method === 'POST' ? 400 : 0)
   await app.login('b'); broken = null; moved()
@@ -785,7 +796,7 @@ test('예전 버전의 값이 있는 브라우저에서는 로그인하면 지�
   const { createRouter, createMemoryHistory } = await import('vue-router')
   const draw = async (file) => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', component: {} }] })
-    const component = (await vite.ssrLoadModule(file)).default
+    const component = (await load(file)).default
     return renderToString(createSSRApp({ render: () => h(component) }).use(router))
   }
   const files = ['/src/views/settings/SettingsEnvView.vue', '/src/views/settings/SettingsMenuView.vue', '/src/views/settings/SettingsWidgetsView.vue', '/src/views/auth/OnboardingView.vue']
@@ -959,7 +970,8 @@ test('저장하는 중에 로그아웃하거나 로그인이 끝나(401) 실패�
     if (how === '세션 끝') { broken = (who) => (who === 'a' ? 401 : 0); globalThis.fetch = async (url, options) => (String(url).endsWith('/refresh') ? reply(401) : plain(url, options)) }
     try {
       await edit(app, '/tasks')
-      if (how === '세션 끝') assert.equal(app.session.userId, undefined); else app.enter('b')
+      // 로그인을 끝내기 전에 다른 창의 답을 1초 기다린다
+      if (how === '세션 끝') { await sleep(1000); assert.equal(app.session.userId, undefined) } else app.enter('b')
       await settle(); open(); await settle()
     } finally { globalThis.fetch = plain; broken = null; gate = null }
     assert.deepEqual((await app.kept('a')).map((row) => row.body.menu), [['/money', '/diary', '/tasks']], how)
@@ -1160,10 +1172,10 @@ test('내 메뉴·위젯 설정은 다시 보낼 예정·보내는 중을 알리
   const { renderToString } = await import('vue/server-renderer')
   tab.set('timeflow.session.v1', JSON.stringify({ userId: 'a', accessToken: 'a', refreshToken: 'a' }))
   for (const file of ['SettingsMenuView', 'SettingsWidgetsView']) {
-    vite.moduleGraph.invalidateAll()
+    await freshPage()
     // 화면이 쓰는 상태를 그대로 바꾸려고 화면을 먼저 불러온다
-    const component = (await vite.ssrLoadModule(`/src/views/settings/${file}.vue`)).default
-    const { personaStart } = await vite.ssrLoadModule('/src/store/personaStart.js')
+    const component = (await load(`/src/views/settings/${file}.vue`)).default
+    const { personaStart } = await load('/src/store/personaStart.js')
     const render = async (state) => { Object.assign(personaStart, state); return renderToString(createSSRApp({ render: () => h(component) })) }
     let html = await render({ syncError: WAITING, resend: 'waiting' })
     assert.ok(html.includes(WAITING) && html.includes('지금 보내기</button>') && !html.includes('data-state="error"'), file)
@@ -1175,4 +1187,77 @@ test('내 메뉴·위젯 설정은 다시 보낼 예정·보내는 중을 알리
     html = await render({ syncError: TAKEN })
     assert.ok(html.includes(TAKEN) && html.includes('data-state="error"') && !html.includes('지금 보내기'), file)
   }
+})
+
+/** 새로 고치거나 닫은 창의 타이머와 아직 보내지 않은 요청은 사라진다. 남아 도는 옛 모듈의 요청은 계정에 닿지 않게 한다. */
+const gone = (app) => { app.session.accessToken = 'gone' }
+test('고친 뒤 0.8초 안에 새로 고치거나 창을 닫아도 남고, 다시 열면 보낸다(IMP-065 (4))', async () => {
+  giveA()
+  let app = await openApp({ as: 'a' })
+  app.toggleMenuFavorite('/tasks'); app.toggleVisible('career'); await settle()
+  gone(app)
+  app = await reopen(app, 'a')
+  assert.deepEqual(app.screen().menu, ['/money', '/diary', '/tasks'])
+  assert.deepEqual(rows.get('a' + START).value.menu, ['/money', '/diary', '/tasks'])
+  assert.deepEqual(rows.get('a' + DASHBOARD).value.layout.filter((w) => w.visible).map((w) => w.id), ['career', 'streak'])
+  assert.deepEqual([app.personaStart.syncError, await app.kept('a')], ['', []])
+})
+test('저장을 보내는 동안 다시 고치고 새로 고쳐도 마지막 값이 남는다(IMP-065 (4))', async () => {
+  giveA()
+  let app = await openApp({ as: 'a' })
+  const openRead = hold((who, method) => method === 'GET')
+  app.toggleMenuFavorite('/tasks'); await sleep(850)
+  app.toggleMenuFavorite('/focus'); await settle()
+  openRead()
+  const openWrite = hold((who, method) => method === 'POST')
+  await settle()
+  gone(app)
+  const next = reopen(app, 'a')
+  openWrite() // 이미 떠난 첫 저장은 서버에 반영된다
+  app = await next
+  assert.deepEqual(rows.get('a' + START).value.menu, ['/money', '/diary', '/tasks', '/focus'])
+  assert.deepEqual([app.screen().menu.length, app.personaStart.syncError, await app.kept('a')], [4, '', []])
+})
+test('저장했거나 서버가 거절한 값은 기기에 남기지 않는다(IMP-065 (4))', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  app.toggleMenuFavorite('/tasks'); await sleep(850); await settle()
+  assert.deepEqual(await app.kept('a'), [])
+  broken = (who, method) => (method === 'POST' ? 409 : 0)
+  app.toggleMenuFavorite('/focus'); await sleep(850); await settle()
+  assert.deepEqual(await app.kept('a'), [])
+})
+/** 서버에는 match가 고른 저장이 반영되고 답만 잃는다. lost가 거짓이면 반영 전에 잃는다. */
+async function losing(match, run, lost = true, onLost = () => {}) {
+  const real = globalThis.fetch
+  globalThis.fetch = async (url, options) => {
+    if (options?.method !== 'POST' || !match(String(url))) return real(url, options)
+    if (lost) await real(url, options)
+    onLost()
+    throw Object.assign(new Error('응답 없음'), { status: 504, timeout: true })
+  }
+  try { return await run() } finally { globalThis.fetch = real }
+}
+test('유형 적용의 저장이 시간 초과하면 저장하지 못했다고 단정하지 않는다(IMP-065 (7))', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  assert.equal(await losing((url) => url.endsWith(START), () => app.applyPersona('records')), false)
+  assert.match(app.personaStart.message, /계정에 저장됐는지 알 수 없어요/)
+  assert.doesNotMatch(app.personaStart.message, /저장하지 못해/)
+  assert.equal(app.screen().persona, 'job-seeker', '화면은 이전 구성이다')
+})
+test('커리어 목표 저장이 시간 초과하면 안내는 두고 계정 값을 다시 읽는다. 그 뒤에 다시 고른 목표는 덮지 않는다(IMP-065 (9))', async () => {
+  giveA()
+  const app = await openApp({ as: 'a' })
+  assert.equal(await losing((url) => url.endsWith(CAREER), () => app.chooseCareerGoal('employee')), false)
+  await settle()
+  assert.deepEqual([app.careerGoal.goal, app.careerGoal.status, app.careerGoal.message], ['employee', 'failed', '응답 없음'])
+  let open
+  // 답을 잃은 뒤의 다시 읽기를 늦춘다
+  const late = () => { gate = (who, method, path) => (method === 'GET' && path === CAREER ? new Promise((resolve) => { open = resolve; gate = null }) : null) }
+  assert.equal(await losing((url) => url.endsWith(CAREER), () => app.chooseCareerGoal('project-member'), false, late), false)
+  await settle()
+  assert.equal(await app.chooseCareerGoal('job-changer'), true)
+  open(); await settle()
+  assert.deepEqual([app.careerGoal.goal, app.careerGoal.status], ['job-changer', 'saved'])
 })

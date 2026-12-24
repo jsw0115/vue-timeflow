@@ -86,7 +86,7 @@ watch(() => route.params.id, async (id, prev) => {
   </TbPageHeader>
   <RecordsNav />
   <StorageNote :mode="taskMode" />
-  <p v-if="taskStore.notice.message" class="input-field-help" data-state="error" role="alert">{{ taskStore.notice.message }}</p>
+  <p v-if="taskStore.notice.message" class="input-field-help" data-state="error" role="alert">{{ tr(taskStore.notice.message) }}</p>
 
   <TbStateView v-if="firstLoad && !taskStore.state.error" state="loading" />
   <!-- 기본 오류 본문의 "쓴 내용은 그대로 있어요"는 목록을 읽을 때 사실이 아니라 본문을 직접 넘긴다 -->
@@ -108,7 +108,7 @@ watch(() => route.params.id, async (id, prev) => {
             <label class="task-check"><span class="check-hit"><input type="checkbox" :checked="t.done" :aria-label="tr('{title} 완료', { title: t.title })" :aria-busy="taskStore.isPending(t) ? 'true' : undefined" @click.prevent="taskStore.toggle(t)" /></span></label>
           </template>
           <template #trailing>
-            <span v-if="t.offline" class="tag" :class="{ warn: t.offline === 'review' }">{{ OFFLINE_LABEL[t.offline] }}</span>
+            <span v-if="t.offline" class="tag" :class="{ warn: t.offline === 'review' }">{{ tr(OFFLINE_LABEL[t.offline]) }}</span>
             <span>{{ t.done ? tr('완료') : tr('진행중') }}</span>
           </template>
         </TbListRow>

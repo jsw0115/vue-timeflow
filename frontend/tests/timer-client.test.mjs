@@ -86,5 +86,5 @@ test('화면 문구: 모드, 분 입력 검사, 시계, 상태, 오늘 끝낸 �
     { id: 'c', mode: 'stopwatch', state: 'RUNNING', startedAt: '2026-11-18T03:00:00Z' },
     { id: 'd', mode: 'stopwatch', state: 'COMPLETED', startedAt: '2026-11-17T01:00:00Z', elapsedSeconds: 60 },
   ]
-  assert.deepEqual(todayTimerRecords(rows, '2026-11-18', 'Asia/Seoul').map(r => r.id), ['a'], '모드 없는 플래너 기록, 진행 중, 다른 날은 뺀다')
+  assert.deepEqual(todayTimerRecords(rows, '2026-11-18', (at) => new Date(at).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' })).map(r => r.id), ['a'], '모드 없는 플래너 기록, 진행 중, 다른 날은 뺀다')
 })

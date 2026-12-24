@@ -1,6 +1,6 @@
 # 현재 데이터베이스 ERD와 테이블 정의서
 
-작성일 2026-11-22. 수정일 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14). 상태는 현재 격리 개발 설치의 물리 스키마입니다.
+작성일 2026-11-22. 수정일 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14). 상태는 현재 격리 개발 설치의 물리 스키마입니다.
 
 MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 31개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 29개이며, 컬럼 232개와 물리 FK 16개를 확인했습니다. 2026-11-28에 V14로 `user_role`(컬럼 4개, FK 없음)을 더해 32개 테이블이 되었습니다. 2026-12-15에 V15로 `portfolio_attachment`(컬럼 10개, FK 없음)를 더해 33개 테이블이 되었습니다(위 컬럼·FK 개수는 V14 이전 확인 시점 기준). 2026-12-23에 V16으로 `users`에 `wd_req_utc` 컬럼 1개를 더했습니다(테이블 수는 그대로).
 
@@ -665,7 +665,7 @@ Core·workspace 마이그레이션 이력.
 | 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
 | --- | --- | --- | --- | --- | --- |
 | `id` | varchar(26) | NO | NULL | PRI | 행 식별자 |
-| `key_type` | varchar(10) | NO | NULL | MUL | 제한 키의 종류. 로그인은 `EMAIL`·`IP`, 비밀번호 변경의 현재 비밀번호 확인은 `PASSWORD`(키 값은 계정 ID)로 따로 센다 |
+| `key_type` | varchar(10) | NO | NULL | MUL | 제한 키의 종류. 로그인은 `EMAIL`·`IP`, 비밀번호 변경의 현재 비밀번호 확인은 `PASSWORD`(키 값은 계정 ID)로 따로 센다. 로그인에 성공했던 브라우저는 `EMAIL` 대신 `DEVICE`(키 값은 서명한 기기 표시의 ID)로 센다(2026-12-23, DEC-161) |
 | `key_val` | varchar(255) | NO | NULL | 없음 | 로그인 제한 키 값 |
 | `fail_cnt` | int | NO | 0 | 없음 | 실패 횟수 |
 | `lock_utc` | datetime(6) | YES | NULL | MUL | 잠금 종료 UTC 시각 |
@@ -785,7 +785,7 @@ Core·workspace 마이그레이션 이력.
 | --- | --- | --- | --- | --- | --- |
 | `id` | varchar(26) | NO | NULL | PRI | 행 식별자 |
 | `user_id` | varchar(36) | NO | NULL | MUL | 사용자 식별자 |
-| `device_id` | varchar(128) | YES | NULL | 없음 | 기기 식별자 |
+| `device_id` | varchar(128) | YES | NULL | 없음 | 로그인 한 번에서 이어 발급한 토큰의 묶음 ID. 로그아웃하면 같은 묶음을 모두 폐기한다. 2026-12-23 전의 행은 NULL이다. 로그인 기기 표시(`tb_device`)와는 다른 값이다 |
 | `tok_hash` | varchar(255) | NO | NULL | UNI | 갱신 토큰 해시 |
 | `jti` | varchar(36) | YES | NULL | 없음 | 토큰 고유 식별자 |
 | `exp_utc` | datetime(6) | NO | NULL | 없음 | 만료 UTC 시각 |

@@ -492,7 +492,6 @@ export const EN = {
   "계획이 밀렸나요?": "Running behind?",
   "계획": "Plan",
   "하루를 {time}에 시작해요. 그 전 기록은 전날에 들어가요.": "Your day starts at {time}. Records before that go to the previous day.",
-  "계정 시간대({account})와 이 브라우저 시간대({browser})가 달라요. 플래너는 이 브라우저 시간대로 그리고, 통계는 계정 시간대로 나눠요.": "Your account time zone ({account}) differs from this browser's ({browser}). The planner draws in the browser time zone, and statistics are split by the account time zone.",
   "계획 ·": "Plan ·",
   "계획 블록 · {from}~{to} · ": "Plan block · {from}–{to} · ",
   "블록": "Block",
@@ -814,7 +813,6 @@ export const EN = {
   "실제 기록을 불러오는 중이에요.": "Loading actual records.",
   "실제 기록을 불러오지 못했어요.": "Couldn't load actual records.",
   "실제 기록은 로그인하면 함께 보여요.": "Sign in to see actual records here too.",
-  "{saved}건은 할 일로 옮겼어요. {failed}건을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Moved {saved} to tasks. Couldn't save {failed}. Check your connection and try again.",
   "{failed}건을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Couldn't save {failed}. Check your connection and try again.",
   "+ 메모 작성": "+ New memo",
   "메모 제목·내용 검색": "Search memo titles and content",
@@ -958,6 +956,8 @@ export const EN = {
   "이 기간에는 예정된 회차가 없어요.": "No occurrences are scheduled in this period.",
   "이미 쉬는 날로 정한 기간이에요.": "This period is already set as days off.",
   "오늘 완료한 루틴은 쉬는 날로 정할 수 없어요. 체크를 해제한 뒤 정해주세요.": "A routine completed today can't be a day off. Uncheck it first.",
+  "오늘 완료 여부를 확인하지 못해 오늘은 쉬는 날로 정할 수 없어요. 확인한 뒤 정해주세요.": "Couldn't check whether this is done today, so today can't be a day off. Check it first.",
+  "바꾼 내용은 저장했어요. 연속 기록과 달성률은 다시 읽지 못했어요.": "Your change was saved, but the streak and completion rate couldn't be refreshed.",
   "이미 완료한 날은 쉬는 날로 정할 수 없어요.": "A day you already completed can't be a day off.",
   "쉬는 날·회차 변경은 반복마다 최대 366개입니다.": "You can have at most 366 rest days or occurrence changes per routine.",
   "저장하지 못했어요. 이미 완료한 날은 쉬는 날로 정할 수 없어요.": "Couldn't save. A day you already completed can't be a day off.",
@@ -4216,6 +4216,35 @@ export const EN = {
   "서버 응답을 확인하지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.": "Couldn't confirm the server's response. Check your connection and try again.",
   // 적던 업무 내용이 사라졌다는 안내
   "로그인이 끝나서, 저장하지 않은 업무 내용이 사라졌어요. 다시 로그인하면 마지막으로 저장한 내용을 볼 수 있어요.": "Your sign-in ended, so work content you hadn't saved is gone. Sign in again to see what was last saved.",
+  // 시간 초과 안내와 체크리스트를 함께 저장하지 못한 안내(IMP-065 (7)(8))
+  "{saved}건은 할 일로 옮겼어요.": "Moved {saved} to tasks.",
+  "할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요. 다른 곳에서 먼저 고쳐서 저장하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.": "The task details were saved, but part of the checklist wasn't. It was changed somewhere else first, so it wasn't saved. The latest version couldn't be loaded, so try again.",
+  "할 일은 저장했지만 체크리스트 일부를 저장하지 못했어요. 다른 곳에서 삭제되어 저장하지 못했어요.": "The task was saved, but part of the checklist wasn't. It was deleted somewhere else, so it wasn't saved.",
+  "할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요. 다른 곳에서 삭제되어 저장하지 못했어요.": "The task details were saved, but part of the checklist wasn't. It was deleted somewhere else, so it wasn't saved.",
+  "할 일은 저장했지만 체크리스트 일부를 저장하지 못했어요. 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "The task was saved, but part of the checklist wasn't. Couldn't save. Check your connection and try again.",
+  "할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요. 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "The task details were saved, but part of the checklist wasn't. Couldn't save. Check your connection and try again.",
+  "할 일은 저장했지만 체크리스트 일부를 저장하지 못했어요. 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "The task was saved, but part of the checklist wasn't. Couldn't save. Try again in a moment.",
+  "할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요. 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "The task details were saved, but part of the checklist wasn't. Couldn't save. Try again in a moment.",
+  // 계정 시간대 안내와 확인하지 못한 루틴(IMP-066 (1)(2))
+  "시각과 날짜는 계정 시간대({account}) 기준이에요. 이 브라우저 시간대는 {browser}예요.": "Times and dates use your account time zone ({account}). This browser is on {browser}.",
+  "완료 여부를 확인하는 중이에요": "Checking whether these are done",
+  "완료 여부를 확인하지 못했어요": "Couldn't check whether these are done",
+  "확인하지 못함": "Couldn't check",
+  // 체크리스트를 함께 저장하지 못한 안내의 앞 문장과 서버 까닭(IMP-065 (8) 리뷰)
+  "할 일은 저장했지만 체크리스트 일부를 저장하지 못했어요.": "The task was saved, but part of the checklist wasn't.",
+  "할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요.": "The task details were saved, but part of the checklist wasn't.",
+  "할 일은 저장했지만 체크리스트는 확인이 필요해요.": "The task was saved, but check its checklist.",
+  "저장하지 못했어요. 체크리스트는 최대 100개까지 작성할 수 있습니다.": "Couldn't save. A checklist can have up to 100 items.",
+  "저장하지 못했어요. 항목 제목은 1~200자로 작성해주세요.": "Couldn't save. Item titles must be 1–200 characters.",
+  "저장하지 못했어요. 먼저 담당자 후보를 등록해주세요.": "Couldn't save. Add the assignee candidate first.",
+  // 사용자 유형 저장의 시간 초과(IMP-065 (7))
+  "30초 동안 응답이 없어 사용자 유형이 계정에 저장됐는지 알 수 없어요.": "No response for 30 seconds, so we can't tell whether your user type was saved to your account.",
+  "화면은 이전 구성으로 돌렸어요.": "The previous layout is shown again.",
+  "화면을 새로 고쳐 확인해 주세요.": "Refresh the page to check.",
+  // 분류 기록 크기 한도(IMP-061 (5))
+  "기록 크기는 최대 1 MiB입니다.": "Records can be up to 1 MiB.",
+  // 시간 초과 뒤 지워진 것을 확인한 업무일지(IMP-065 (7))
+  "업무일지는 지워졌어요. 저장하지 않은 입력은 남겨 두었고, 저장하면 다시 만들어요.": "The work log was deleted. Your unsaved entries were kept, and saving will create it again.",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

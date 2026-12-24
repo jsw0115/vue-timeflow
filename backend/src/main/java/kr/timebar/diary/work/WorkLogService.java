@@ -27,6 +27,8 @@ public class WorkLogService {
     /** 날짜 하나에 남기는 이력 수(DEC-146). */
     private static final int HISTORY_LIMIT = 20;
     private static final String TEMPLATE_ID = "weekly", RATES_ID = "rates";
+    /** 분류 기록의 크기 한도. 화면이 만들 수 있는 옮김 500개(한글 약 650 KiB)가 들어가야 한다(IMP-061 (5)). */
+    private static final int CATEGORY_BYTES = 1 << 20;
     /** 분류 기록 두 건의 ID와 칸. 저장할 때 모두 보내야 한다. */
     private static final Map<String, Set<String>> CLASSIFY = Map.of("categories", Set.of("categories", "moves"), "defects", Set.of("items"));
     /** 근무일 계산에 쓰는 업무 기록 종류. 취소·담당자는 화면이 거른다(점검에 세어 보여야 해서 여기서 빼지 않는다). */
@@ -45,10 +47,8 @@ public class WorkLogService {
     public Map<String, Object> days(String user, String from, String to) {
         LocalDate start = FeatureInput.date(from), end = FeatureInput.date(to);
         if (end.isBefore(start) || ChronoUnit.DAYS.between(start, end) >= MAX_DAYS) FeatureInput.fail("조회 기간은 최대 " + MAX_DAYS + "일입니다.");
-        // shortcut: 계정의 일지와 업무 기록을 모두 읽고 거른다. 여러 해가 쌓여 느려지면 record_id 범위 조회를 둔다
-        var logs = store.all(user, FeatureType.WORK_LOG).stream()
-                .filter(row -> row.get("id").toString().compareTo(from) >= 0 && row.get("id").toString().compareTo(to) <= 0)
-                .sorted(Comparator.comparing(row -> row.get("id").toString())).toList();
+        var logs = store.between(user, FeatureType.WORK_LOG, from, to);
+        // shortcut: 휴가의 기간은 payload 안에 있어 업무 기록은 모두 읽고 거른다. 느려지면 기간 칸을 둔 표나 색인이 필요하다(스키마 변경)
         var leaves = store.all(user, FeatureType.WORK_RECORD).stream()
                 .filter(row -> LEAVE_TYPES.contains(FeatureInput.text(row, "type")) && FeatureInput.text(row, "startDate").compareTo(to) <= 0 && FeatureInput.text(row, "endDate").compareTo(from) >= 0)
                 .sorted(Comparator.comparing(row -> FeatureInput.text(row, "startDate"))).toList();
@@ -159,7 +159,7 @@ public class WorkLogService {
         var fields = classifyFields(kind);
         for (String key : FeatureType.WORK_CLASSIFY.fields())
             if (fields.contains(key) ? body.get(key) == null : body.containsKey(key)) FeatureInput.fail(String.join("·", fields) + " 칸이 필요합니다.");
-        return saveSingle(user, FeatureType.WORK_CLASSIFY, kind, body);
+        return saveSingle(user, FeatureType.WORK_CLASSIFY, kind, body, kind.equals("categories") ? CATEGORY_BYTES : 131072);
     }
 
     private static Set<String> classifyFields(String kind) {
@@ -169,8 +169,12 @@ public class WorkLogService {
 
     /** 계정에 하나뿐인 기록. 날짜 저장과 같이 처음이면 만들고, 있으면 version을 확인해 바꾼다. */
     private Map<String, Object> saveSingle(String user, FeatureType type, String id, Map<String, Object> body) {
+        return saveSingle(user, type, id, body, 131072);
+    }
+
+    private Map<String, Object> saveSingle(String user, FeatureType type, String id, Map<String, Object> body, int maxBytes) {
         Map<String, Object> data = FeatureInput.validate(type, body);
-        if (store.optional(user, type, id).isEmpty()) return store.create(user, type, id, data);
-        return store.replace(user, type, id, FeatureInput.existingVersion(body), data);
+        if (store.optional(user, type, id).isEmpty()) return store.create(user, type, id, data, maxBytes);
+        return store.replace(user, type, id, FeatureInput.existingVersion(body), data, maxBytes);
     }
 }

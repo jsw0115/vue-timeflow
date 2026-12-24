@@ -35,7 +35,7 @@ test('계획 블록: 시간이 있고 취소하지 않은 블록(끝낸 것 포�
   assert.equal(at('2026-11-24', 4), '01:35')
   assert.equal(defaultFrom(dawn, { date: '2026-11-25', today: '2026-11-25', startHour: 0 }), '01:35')
   assert.equal(defaultFrom(new Date(2026, 10, 25, 11, 37), { date: '2026-11-26', today: '2026-11-25', startHour: 4 }), '11:35')
-  assert.match(read('src/components/RescheduleDialog.vue'), /defaultFrom\(new Date\(\), \{ date: props\.date, today: dayBoundary\.today\(\), startHour: dayBoundary\.state\.startHour \}\)/)
+  assert.match(read('src/components/RescheduleDialog.vue'), /defaultFrom\(new Date\(\), \{ date: props\.date, today: dayBoundary\.today\(\), startHour: dayBoundary\.state\.startHour, timeZone: dayBoundary\.state\.timeZone \}\)/)
 })
 
 test('고른 항목만 제안 때 version으로 보내고, 되돌리기는 옮긴 뒤 version과 원래 시각을 보낸다. 일정은 보내지 않는다', () => {

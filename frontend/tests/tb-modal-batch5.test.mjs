@@ -228,5 +228,5 @@ test('.modal-card에 기대던 모양: 색 견본·참석자 검색·알림 시�
   assert.match(code, /\.composer-fieldset \.day-picker \{ flex-wrap: wrap;/)
   assert.match(code, /\.composer-fieldset \.day-picker button \{ flex: 1; \}/)
   // TbModal의 맨 입력 규칙(font: inherit)을 받으면 둘러싼 13px 글자를 따라간다
-  assert.match(code, /\.composer-kind-select select, \.composer-attendees input\[type=search\] \{ font-size: var\(--type-body-size\); font-weight: var\(--type-body-weight\); \}/)
+  assert.match(code, /\.composer-kind-select select, \.composer-attendees input\[type=search\] \{ font-size: var\(--t-body-size\); font-weight: var\(--type-body-weight\); \}/)
 })

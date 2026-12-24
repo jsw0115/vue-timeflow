@@ -32,12 +32,14 @@ const startNoticeId = formId + '-start-notice'
 const drafts = reactive(Object.fromEntries(kinds.map(k => [k, makePostDraft(k)])))
 // 프로필보다 먼저 열린 창(/routines?new=1)도 계정 정보가 정해지면 루틴 시작일을 계정 오늘로 맞춘다(손댄 값은 유지)
 const routineStart = drafts['루틴'].startDate
+// 열면서 받은 날짜(달력·회고)는 계정 오늘로 옮기지 않는다
+const kept = { [kind.value]: Object.keys(composerContext.value) }
 Object.assign(drafts[kind.value], composerContext.value, { title: composerSeed.value })
 // 화면이 바뀌면(뒤로 가기 포함) 쓴 내용이 없을 때만 창을 닫는다. 쓰던 내용이 있으면 잃지 않게 열어 둔다(IMP-025)
 let pristine = JSON.stringify(drafts)
-void dayBoundary.settled().then(() => { pristine = syncPristine(drafts, pristine, routineStart) })
+void dayBoundary.settled().then(() => { pristine = syncPristine(drafts, pristine, routineStart, kept) })
 // 계정 정보를 못 불러온 채 열렸다가 다시 불러오기가 성공하면 손대지 않은 시작일을 계정 오늘로 맞춘다(DEC-96)
-watch(() => dayBoundary.state.status, status => { if (status === 'ready') pristine = syncPristine(drafts, pristine, routineStart) })
+watch(() => dayBoundary.state.status, status => { if (status === 'ready') pristine = syncPristine(drafts, pristine, routineStart, kept) })
 const route = useRoute()
 watch(() => route.path, () => { if (JSON.stringify(drafts) === pristine) composer.value = false })
 // 닫기 전에 버릴 것이 있는지 본다. 껐다 켜 순서만 바뀐 참석자·알림 시점은 고친 것이 아니고, 빠른 기록에서 넘겨 온 글은 이 창에만 남아 있어 늘 묻는다
@@ -192,7 +194,7 @@ async function save() {
 /* 검색 칸·알림 시점 버튼은 창 본문의 기본 입력 모양을 따르지 않는다 */
 .composer-attendees input[type=search] { width: 100%; }
 /* 맨 select·input은 창 본문에서 둘러싼 글자를 물려받는다. 본문 글자 크기를 지킨다 */
-.composer-kind-select select, .composer-attendees input[type=search] { font-size: var(--type-body-size); font-weight: var(--type-body-weight); }
+.composer-kind-select select, .composer-attendees input[type=search] { font-size: var(--t-body-size); font-weight: var(--type-body-weight); }
 .composer-fieldset .day-picker { flex-wrap: wrap; gap: var(--sp-8); }
 .composer-fieldset .day-picker button { flex: 1; }
 </style>

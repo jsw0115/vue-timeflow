@@ -6,7 +6,7 @@ import { tasks, taskStore, eventStore } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { createLinkClient } from '../../features/records/recordLinks.mjs'
 import { startRecordingFrom } from '../../features/recording/useRecording.js'
-import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary, followToday } from '../../features/records/dayBoundary.mjs'
 import { uuid } from '../../utils/uuid.mjs'
 import { isOfflineId } from '../../features/offline/outbox.mjs'
 
@@ -135,12 +135,13 @@ function useLatest() {
   saving.reset()
 }
 
-// 완료 토글도 편집을 시작한 version으로 보내고, 내 변경이면 기준 version을 따라 올린다
+// 완료 토글은 화면에 보이는 행의 version으로 보낸다. 409 뒤에는 그 행이 최신이라 다시 누르면 된다.
+// 저장 기준은 그 version이 기준과 같았을 때만 따라 올린다. 못 본 변경이 있으면 옛 기준을 남겨 저장 때 비교하게 한다(UF-84)
 async function toggleDone() {
   if (!task.value) return
-  const id = currentId.value
-  const saved = await taskStore.toggle({ ...task.value, version: base.value?.version ?? task.value.version })
-  if (saved && base.value && stillOn(id)) base.value = { ...base.value, version: saved.version, status: saved.status, done: saved.done }
+  const id = currentId.value, sent = task.value.version
+  const saved = await taskStore.toggle(task.value)
+  if (saved && base.value && stillOn(id) && base.value.version === sent) base.value = { ...base.value, version: saved.version, status: saved.status, done: saved.done }
 }
 const removeMessage = computed(() => {
   const kind = removing.state.status === 'failed' || removing.state.status === 'conflict' ? removing.state.error?.kind : ''
@@ -154,8 +155,9 @@ const removeMessage = computed(() => {
 // 일정에 배치(UF-90)와 이 할 일에서 실제 기록 시작(UF-91). 로그인 상태에서만 쓴다
 const links = createLinkClient()
 const linkVersion = ref(0)
-const slot = ref({ date: localDate(), startTime: '09:00', endTime: '10:00' })
-watch(() => task.value?.id, () => { slot.value = { date: task.value?.date || localDate(), startTime: '09:00', endTime: '10:00' } }, { immediate: true })
+const slot = ref({ date: dayBoundary.today(), startTime: '09:00', endTime: '10:00' })
+watch(() => task.value?.id, () => { slot.value = { date: task.value?.date || dayBoundary.today(), startTime: '09:00', endTime: '10:00' } }, { immediate: true })
+followToday(() => (task.value?.date ? null : slot.value.date), (day) => { slot.value.date = day })
 const slotError = computed(() => {
   const { date, startTime, endTime } = slot.value
   if (!date || !startTime || !endTime) return '날짜와 시작·종료 시간을 입력해 주세요.'

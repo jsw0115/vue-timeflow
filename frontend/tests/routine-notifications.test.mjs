@@ -179,7 +179,7 @@ test('알림에서 루틴을 처리한 뒤 refreshRoutine이 목록과 그 루�
 
 test('actOnNotification: 루틴 알림을 완료·건너뜀·이미 처리로 끝내면 루틴 저장소를 다시 읽는다(snooze는 제외)', () => {
   const people = read('../src/store/people.js')
-  assert.ok(/import \{ routineStore \} from '\.\/appState'/.test(people))
+  assert.ok(/import \{[^}]*\broutineStore\b[^}]*\} from '\.\/appState'/.test(people))
   assert.ok(/routine && result\.result !== 'snoozed'[\s\S]*routineStore\.refreshRoutine\(n\.action\.id\)/.test(people))
 })
 

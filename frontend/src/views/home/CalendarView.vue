@@ -8,6 +8,7 @@ import { eventOccurrences, occurrenceLink } from '../../utils/recurrence.mjs'
 import { events, tasks } from '../../store/appState'
 import { ddays, isPast } from '../../store/ddays'
 import { ddayCellDate } from '../../utils/dday.mjs'
+import { dayBoundary, ddayText } from '../../features/records/dayBoundary.mjs'
 import { posts, ME } from '../../store/tagging'
 
 /**
@@ -16,10 +17,13 @@ import { posts, ME } from '../../store/tagging'
  */
 const router = useRouter()
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
-const TODAY = localDate()
-
-const cursor = ref(new Date(TODAY))
-const selected = ref(TODAY)
+// 오늘은 계정 시간대·하루 시작 시각의 날짜다(DEC-163). 달과 날짜를 고르기 전에는 늦게 온 계정 정보를 따라간다
+const today = computed(() => dayBoundary.today())
+// 'YYYY-MM-DD'만 주면 UTC 자정으로 읽혀 서쪽 시간대에서는 전날이 된다
+const noon = (day) => new Date(day + 'T12:00:00')
+const month = ref(null), picked = ref(null)
+const cursor = computed({ get: () => month.value ?? noon(today.value), set: (value) => { month.value = value } })
+const selected = computed({ get: () => picked.value ?? today.value, set: (value) => { picked.value = value } })
 
 const KINDS = [
   // 종류 색은 콘텐츠 색 토큰이다(서비스 accent와 따로). 모양도 함께 달라 색만으로 구분하지 않는다
@@ -42,8 +46,8 @@ function shiftMonth(delta) {
   cursor.value = d
 }
 function goToday() {
-  cursor.value = new Date(TODAY)
-  selected.value = TODAY
+  month.value = null
+  picked.value = null
 }
 const monthLabel = computed(() => (bodyLocale.value === 'ko' ? cursor.value.getFullYear() + '년 ' + (cursor.value.getMonth() + 1) + '월' : formatDate(cursor.value, bodyLocale.value, { year: 'numeric', month: 'long' })))
 
@@ -66,7 +70,7 @@ const itemsByDate = computed(() => {
       }
     }
   }
-  if (on.value.dday) ddays.value.forEach((d) => add(ddayCellDate(d, TODAY), { kind: 'dday', title: d.title, meta: d.dday, link: '/dday/' + d.id }))
+  if (on.value.dday) ddays.value.forEach((d) => add(ddayCellDate(d, today.value), { kind: 'dday', title: d.title, meta: ddayText(d), link: '/dday/' + d.id }))
   if (on.value.task) {
     tasks.value.forEach(t => add(t.date, { kind: 'task', title: t.title, meta: t.done ? tr('완료') : tr(t.category), link: '/tasks/' + t.id, done: t.done }))
   }
@@ -87,7 +91,7 @@ const grid = computed(() => {
       key,
       date: d.getDate(),
       out: d.getMonth() !== cursor.value.getMonth(),
-      today: key === TODAY,
+      today: key === today.value,
       items: itemsByDate.value.get(key) ?? [],
     }
   })
@@ -95,7 +99,7 @@ const grid = computed(() => {
 
 const selectedItems = computed(() => itemsByDate.value.get(selected.value) ?? [])
 const monthCount = computed(() => grid.value.filter((c) => !c.out).reduce((a, c) => a + c.items.length, 0))
-const upcomingDdays = computed(() => ddays.value.filter((d) => !isPast(d.dday)).slice(0, 5))
+const upcomingDdays = computed(() => ddays.value.filter((d) => !isPast(ddayText(d))).slice(0, 5))
 function colorOf(kind) {
   return KINDS.find((k) => k.id === kind)?.color ?? 'var(--color-hairline)'
 }
@@ -104,7 +108,7 @@ const dayFormat = computed(() => new Intl.DateTimeFormat(bodyLocale.value === 'k
 // 요일 머리글(일요일부터). 2024-01-07은 일요일이다
 const weekdayName = (i) => (bodyLocale.value === 'ko' ? WEEKDAYS[i] : formatDate(new Date(2024, 0, 7 + i), bodyLocale.value, { weekday: 'short' }))
 const dayName = (c) => dayFormat.value.format(new Date(c.key + 'T12:00:00')) + (c.today ? tr(', 오늘') : '')
-const selectedLabel = computed(() => dayFormat.value.format(new Date(selected.value + 'T12:00:00')) + (selected.value === TODAY ? ' · ' + tr('오늘') : ''))
+const selectedLabel = computed(() => dayFormat.value.format(new Date(selected.value + 'T12:00:00')) + (selected.value === today.value ? ' · ' + tr('오늘') : ''))
 function labelOf(kind) {
   return tr(KINDS.find((k) => k.id === kind)?.label ?? kind)
 }
@@ -172,7 +176,7 @@ function labelOf(kind) {
           <RouterLink :to="'/dday/' + d.id">
             <i class="kind-mark kind-dday" :style="{ '--kind-color': colorOf('dday') }" aria-hidden="true"></i>
             <span><b>{{ d.title }}</b><small class="figure">{{ bodyLocale === 'ko' || !d.isoDate ? tr(d.date) : formatDate(d.isoDate + 'T00:00:00', bodyLocale, { month: 'short', day: 'numeric' }) }}</small></span>
-            <b class="figure cal-dday">{{ d.dday }}</b>
+            <b class="figure cal-dday">{{ ddayText(d) }}</b>
           </RouterLink>
         </li>
       </ul>

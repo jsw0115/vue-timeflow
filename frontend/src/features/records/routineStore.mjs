@@ -44,6 +44,7 @@ const TOGGLE_FAILURE = {
   notFound: '다른 곳에서 삭제된 루틴이에요.',
   network: '오늘 완료를 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.',
 }
+const SAVED_BUT_STALE = '바꾼 내용은 저장했어요. 연속 기록과 달성률은 다시 읽지 못했어요.'
 /** 계정 정보(프로필)를 못 불러와 계정의 오늘을 모르는 상태(DEC-95). 브라우저 날짜로 보내면 하루 어긋나므로 보내지 않는다. */
 const ACCOUNT_UNKNOWN = '계정 정보를 불러오지 못해 오늘 완료를 저장하지 않았어요. 다시 불러온 뒤 눌러 주세요.'
 
@@ -58,9 +59,12 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
   const busy = reactive(new Set())
   const scope = effectScope(true)
   let generation = 0, settling = Promise.resolve()
+  // 이력 읽기에 실패한 루틴. 아직 읽는 중인 것과 가른다
+  const failedHistory = reactive(new Set())
 
   async function loadHistory(routine) {
     const expected = generation
+    failedHistory.delete(routine.id) // 기다리기 전에 지워야 다시 읽는 동안이 바로 '읽는 중'이 된다
     await ready()
     if (expected !== generation) return
     const day = today()
@@ -74,11 +78,12 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
       if (row) Object.assign(row, values)
     } catch (error) {
       // 이력을 불러오지 못하면 historyLoaded가 false로 남아 화면이 수치를 비워 둔다
+      if (expected === generation) failedHistory.add(routine.id)
       return error
     }
   }
   scope.run(() => {
-    watch(owner, () => { generation++; derived.clear(); notice.message = '' }, { flush: 'sync' })
+    watch(owner, () => { generation++; derived.clear(); failedHistory.clear(); notice.message = '' }, { flush: 'sync' })
     // 계정 정보 불러오기가 실패했다가 다시 불러오기로 성공하면 그때까지의 실패 안내(400·차단)를 지운다(IMP-041 (c-5)). 실패한 적 없는 재조회는 건드리지 않는다
     let accountFailed = false
     watch(accountStatus, (status) => {
@@ -135,8 +140,17 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
         return routine
       }
       const body = { completed, ...(seen.todayVersion ? { version: seen.todayVersion } : {}) }
-      await request(`/api/routine-records/${encodeURIComponent(routine.id)}/history/${day}`, { method: 'PUT', body: JSON.stringify(body) })
-      if (expected === generation) await loadHistory(routine)
+      const written = await request(`/api/routine-records/${encodeURIComponent(routine.id)}/history/${day}`, { method: 'PUT', body: JSON.stringify(body) })
+      if (expected !== generation) return routine
+      // 서버가 받았으므로 이력을 다시 읽지 못해도 체크는 저장한 대로 보인다(DEC-162). 다음 누름에는 새 version을 보낸다
+      const now = derived.get(routine.id)
+      if (now?.historyDay === day) {
+        const stored = { done: completed, todayVersion: written?.version ?? now.todayVersion }
+        Object.assign(now, stored)
+        const row = synced.state.items.find((item) => item.id === routine.id)
+        if (row) Object.assign(row, stored)
+      }
+      if (await loadHistory(routine) && expected === generation) notice.message = SAVED_BUT_STALE
     } catch (error) {
       error.kind ??= errorKind(error)
       if (expected !== generation) return routine
@@ -197,9 +211,23 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     }
   }
 
+  // 완료 여부를 아직 모르는 루틴의 상태를 목록 상태와 같은 모양으로 준다. 화면은 ListLoadState로 알리고 다시 읽는다
+  const unread = () => synced.state.items.filter((item) => !item.historyLoaded)
+  const history = {
+    mode: synced.mode,
+    state: {
+      get loaded() { return !unread().length },
+      get loading() { return unread().some((item) => !failedHistory.has(item.id)) },
+      get error() { return unread().some((item) => failedHistory.has(item.id)) },
+    },
+    reload: () => Promise.all(unread().map(loadHistory)),
+  }
+
   return {
     ...synced,
     notice,
+    history,
+    historyFailed: (routine) => failedHistory.has(routine?.id),
     update,
     toggleToday,
     loadHistory,

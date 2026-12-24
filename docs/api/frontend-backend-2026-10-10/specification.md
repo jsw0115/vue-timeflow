@@ -402,7 +402,7 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 
 ## POST /api/auth/logout
 
-인증은 JWT이며 소스는 AuthController.java다. 성공 HTTP는 200다.
+인증은 공개이며 소스는 AuthController.java다. 성공 HTTP는 200다.
 
 | 본문 필드 | 타입 | 필수 | 제약 |
 |---|---|---|---|

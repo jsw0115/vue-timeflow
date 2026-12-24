@@ -1,7 +1,7 @@
 // 로그인 계정의 기록이 검색·태그 색인을 거쳐 브라우저 저장소에 남지 않는지, 검색과 로그아웃 상태의 저장은 그대로인지 검사한다(IMP-044).
 import test, { before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { createServer } from 'vite'
+import { createServer, createServerModuleRunner } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath } from 'node:url'
 import { effectScope, nextTick, watch } from 'vue'
@@ -23,6 +23,16 @@ const LISTS = {
   '/api/work/wbs/nodes': [row('node-1', { md: 1, progress: 0 })],
   '/api/planner/reviews': [row('2026-12-21', { date: '2026-12-21', title: undefined, createdAt: '2026-12-22T03:00:00Z' })],
 }
+// 새로 고침마다 새 실행기를 쓴다. invalidateAll은 같은 밀리초에 만든 변환 결과를 버려 session 모듈이 둘로 갈렸다(IMP-054)
+let page
+async function freshPage() {
+  await page?.close()
+  page = createServerModuleRunner(server.environments.ssr, { hmr: false, sourcemapInterceptor: false })
+}
+/** 지금 열린 앱과 같은 모듈을 읽는다. */
+const load = (path) => page.import(path)
+// 멈추면 실패로 끝낸다. Vite 서버가 이벤트 루프를 붙들어 시험별 timeout만으로는 프로세스가 남는다(IMP-054)
+setTimeout(() => { console.error('post-index-privacy.test.mjs가 120초 안에 끝나지 않았어요'); process.exit(1) }, 120_000).unref()
 before(async () => {
   for (const key of ['localStorage', 'sessionStorage', 'fetch']) originals[key] = Object.getOwnPropertyDescriptor(globalThis, key)
   const define = (key, value) => Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
@@ -37,6 +47,7 @@ before(async () => {
   server = await createServer({ root: fileURLToPath(new URL('../', import.meta.url)), configFile: false, plugins: [vue()], optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true }, appType: 'custom' })
 })
 after(async () => {
+  await page?.close()
   await server.close()
   for (const [key, descriptor] of Object.entries(originals)) if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]
 })
@@ -48,10 +59,10 @@ const leaked = () => writes.filter((entry) => entry.key === KEY && entry.value.i
 /** 앱을 새로 연 것처럼 모듈을 처음부터 다시 읽는다. userId가 있으면 로그인이 남아 있는 탭이다. */
 async function openApp(userId) {
   if (userId) tab.set('timeflow.session.v1', JSON.stringify({ userId, accessToken: 't' })); else tab.delete('timeflow.session.v1')
-  server.moduleGraph.invalidateAll()
-  const load = (path) => server.ssrLoadModule('/src/' + path)
-  await load('store/postIndex.js')
-  const app = { ...(await load('store/tagging.js')), ...(await load('features/auth/session.js')), ...(await load('store/wbs.js')), ...(await load('store/plannerReviews.js')), ...(await load('store/writing.js')) }
+  await freshPage()
+  const src = (path) => load('/src/' + path)
+  await src('store/postIndex.js')
+  const app = { ...(await src('store/tagging.js')), ...(await src('features/auth/session.js')), ...(await src('store/wbs.js')), ...(await src('store/plannerReviews.js')), ...(await src('store/writing.js')) }
   await settle()
   return app
 }

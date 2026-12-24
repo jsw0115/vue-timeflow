@@ -78,7 +78,7 @@ const hasDemo = computed(() => props.events.some((event) => event.origin === 'de
 // 타임라인처럼 끝낸 기록만 센다. 진행 중인 기록이 이 날짜에 걸칠 때만 알린다
 const recordingHere = computed(() => {
   if (!props.recording) return false
-  const day = dayRange(props.date, dayBoundary.state.startHour)
+  const day = dayRange(props.date, dayBoundary.state.startHour, dayBoundary.state.timeZone)
   return Date.parse(props.recording.startedAt) < day.end && Date.now() >= day.start
 })
 </script>

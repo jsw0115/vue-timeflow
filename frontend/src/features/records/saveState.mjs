@@ -40,7 +40,8 @@ export function createSaveState({ fields } = {}) {
       return { ok: true, value }
     } catch (error) {
       error.kind ??= errorKind(error)
-      const field = error.kind === 'invalid' ? fieldFor(error.message, fields) : ''
+      // 체크리스트 거절(progress)의 서버 문장에 든 '제목'은 할 일 제목 칸이 아니다. 칸을 짚으면 무엇이 저장됐는지도 사라진다
+      const field = error.kind === 'invalid' && !error.progress ? fieldFor(error.message, fields) : ''
       Object.assign(state, {
         status: error.kind === 'conflict' ? 'conflict' : 'failed', error, field,
         fieldMessage: field ? error.message : '',

@@ -141,7 +141,11 @@ async function remove(record) {
     confirmLabel: tr('업무 기록 삭제'),
   }))) return
   removeError.value = ''
-  try { await workRecordStore.remove(record) } catch (cause) { removeError.value = tr('삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'); if (cause?.status === 409 || cause?.status === 404) await workRecordStore.reload() }
+  try { await workRecordStore.remove(record) } catch (cause) {
+    // 시간 초과는 지워졌을 수 있어 못 했다고 하지 않고, 다시 읽어 확인하게 한다
+    removeError.value = cause?.timeout ? cause.message : tr('삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
+    if (cause?.timeout || cause?.status === 409 || cause?.status === 404) await workRecordStore.reload()
+  }
 }
 </script>
 <template>

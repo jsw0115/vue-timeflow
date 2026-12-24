@@ -109,6 +109,26 @@ test('갱신의 답이 끝내 오지 않으면 60초에 끊고, 다음 요청이
   assert.equal(await apiRequest('/api/tasks'), 'ok')
 })
 
+test('401로 거절된 쓰기가 갱신을 기다리다 시간 초과하면 반영되지 않은 것이 확실하고, 다시 보낸 뒤의 시간 초과와 섞지 않는다', async () => {
+  const late = lateRefresh()
+  for (const method of ['POST', 'PUT', 'DELETE']) {
+    const seen = await follow(apiRequest('/api/tasks', { method })); await wait(30000)
+    timedOut(seen, method)
+    assert.match(seen.error.message, /요청을 끝냈어요.*다시 시도/, method)
+    assert.equal(seen.error.notApplied, true)
+    late.fail(); await flush()
+  }
+  answer((url, { signal, headers }) => {
+    if (url.endsWith('/refresh')) return reply(200, { accessToken: 'a2', refreshToken: 'r2' })
+    return headers.Authorization === 'Bearer a2' ? hang(signal) : reply(401)
+  })
+  const resent = await follow(apiRequest('/api/tasks', { method: 'POST', body: '{}' }))
+  await wait(30000)
+  timedOut(resent)
+  assert.match(resent.error.message, /서버에 반영됐는지 알 수 없어요/)
+  assert.equal(resent.error.notApplied, false)
+})
+
 test('갱신이 연결 끊김·5xx나 잠금 충돌(409)·한도(429)로 끝나면 로그인을 끝내지 않는다. 서버가 토큰을 거절한 것(400·401·403)만 로그인을 끝낸다', async () => {
   for (const end of [(late) => late.fail(), (late) => late.reply(504), (late) => late.reply(500), (late) => late.reply(408), (late) => late.reply(409), (late) => late.reply(429)]) {
     const late = lateRefresh()
@@ -124,6 +144,7 @@ test('갱신이 연결 끊김·5xx나 잠금 충돌(409)·한도(429)로 끝나�
     const late = lateRefresh()
     const seen = await follow(apiRequest('/api/tasks')); await wait(30000); timedOut(seen)
     late.reply(status); await flush()
+    await wait(1000) // 로그인을 끝내기 전에 다른 창의 답을 1초 기다린다
     assert.deepEqual([session.userId, sessionNotice.ended], [undefined, true], String(status))
   }
 })

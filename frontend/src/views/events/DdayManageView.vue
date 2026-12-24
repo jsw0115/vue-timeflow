@@ -10,6 +10,7 @@ import { useRouter } from 'vue-router'
 import { openPostComposer } from '../../store/appState'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import { ddays, isPast, togglePin, removeDday, notifyLabel, ddayNotice, ddayStore } from '../../store/ddays'
+import { ddayText } from '../../features/records/dayBoundary.mjs'
 import ListLoadState from '../../components/ListLoadState.vue'
 import { listPending } from '../../features/records/listLoadState.mjs'
 import { saveFailureMessage } from '../../features/records/saveState.mjs'
@@ -47,8 +48,8 @@ const FILTER_GROUPS = computed(() => [
 const visible = computed(() => {
   const k = query.value.trim()
   return ddays.value.filter((d) => {
-    if (filters.value.scope === '예정' && isPast(d.dday)) return false
-    if (filters.value.scope === '지남' && !isPast(d.dday)) return false
+    if (filters.value.scope === '예정' && isPast(ddayText(d))) return false
+    if (filters.value.scope === '지남' && !isPast(ddayText(d))) return false
     if (filters.value.scope === '고정' && !d.pinned) return false
     if (filters.value.category !== '전체' && d.category !== filters.value.category) return false
     if (k && !d.title.includes(k) && !d.category.includes(k)) return false
@@ -93,10 +94,10 @@ async function remove(d) {
     <div class="list-head" style="grid-template-columns: 2fr 1fr .8fr 1.4fr .8fr 1.2fr">
       <span>{{ tr('이름') }}</span><span>{{ tr('날짜') }}</span><span>D-Day</span><span>{{ tr('알림') }}</span><span>{{ tr('고정') }}</span><span>{{ tr('관리') }}</span>
     </div>
-    <div class="row" style="grid-template-columns: 2fr 1fr .8fr 1.4fr .8fr 1.2fr" v-for="d in visible" :key="d.id" :style="{ opacity: isPast(d.dday) ? 0.55 : 1 }">
+    <div class="row" style="grid-template-columns: 2fr 1fr .8fr 1.4fr .8fr 1.2fr" v-for="d in visible" :key="d.id" :style="{ opacity: isPast(ddayText(d)) ? 0.55 : 1 }">
       <label>{{ d.title }}<small style="display: block; color: var(--color-muted)">{{ tr(d.category) }}</small></label>
       <span>{{ shownDate(d) }}</span>
-      <b class="figure">{{ d.dday }}</b>
+      <b class="figure">{{ ddayText(d) }}</b>
       <span class="tag">{{ notifyLabel(d, tr) }}</span>
       <span>
         <button class="person-info" :title="d.pinned ? tr('고정 해제') : tr('고정하기')" :aria-label="d.pinned ? tr('{name} 고정 해제', { name: d.title }) : tr('{name} 고정하기', { name: d.title })" :aria-pressed="d.pinned ? 'true' : 'false'" @click="togglePin(d)"><AppIcon name="star" :size="18" :class="{ filled: d.pinned }" /></button>

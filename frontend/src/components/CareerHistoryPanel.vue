@@ -15,6 +15,8 @@ const history = ref([])
 const status = ref('loading')
 const busy = ref('')
 const failedId = ref('')
+// 지우기가 시간 초과했을 때의 안내. 지워졌을 수 있어 못 지웠다고 하지 않는다
+const unknown = ref('')
 const heading = ref(null)
 const announce = ref('')
 const groups = computed(() => historyGroups(history.value, { maskCompany: props.maskCompany, t: tr }))
@@ -45,16 +47,25 @@ async function purge(group, event) {
     description: (group.deleted ? tr('이미 지운 경력이라 이 이력이 그 내용의 마지막 기록이에요.') : tr('경력은 그대로 두고 이력만 지워져요.')) + ' ' + deleteScopeText('server'),
     confirmLabel: tr('이력 지우기'),
   }))) return
-  busy.value = group.careerId; failedId.value = ''; announce.value = ''
-  const failed = await purgeFailed(group.careerId, {
-    purge: async (id) => { await client.purge(id); announce.value = tr('‘{title}’의 변경 이력을 지웠어요.', vars) },
+  busy.value = group.careerId; failedId.value = ''; announce.value = ''; unknown.value = ''
+  const done = () => { announce.value = tr('‘{title}’의 변경 이력을 지웠어요.', vars) }
+  let failed = await purgeFailed(group.careerId, {
+    purge: async (id) => {
+      try { await client.purge(id) } catch (error) { if (error.timeout) unknown.value = error.message; throw error }
+      done()
+    },
     reload: load,
   })
+  if (unknown.value) {
+    // 다시 읽어 없어졌으면 지워진 것이다
+    const list = await load()
+    if (list && !list.some((row) => row.careerId === group.careerId)) { failed = false; done() }
+  }
   if (failed) failedId.value = group.careerId
   busy.value = ''
   await nextTick()
-  // 누른 버튼은 비활성화되며 포커스를 잃는다. 실패하면 되돌리고, 지워졌으면 버튼이 없으니 제목으로 보낸다
-  if (!failed) return heading.value?.focus()
+  // 누른 버튼은 비활성화되며 포커스를 잃는다. 실패하면 되돌리고, 지워졌거나 목록을 못 읽어 버튼이 없으면 제목으로 보낸다
+  if (!failed || status.value === 'error') return heading.value?.focus()
   button.focus()
   button.parentElement?.scrollIntoView({ block: 'nearest' })
 }
@@ -66,6 +77,8 @@ async function purge(group, event) {
     <p class="input-field-help">{{ tr('고치거나 지우기 전 내용을 경력마다 최근 20건까지 남겨요. 나만 볼 수 있어요.') }}</p>
     <p v-if="status === 'loading'" class="input-field-help" role="status">{{ tr('이력을 불러오는 중이에요.') }}</p>
     <div v-else-if="status === 'error'" class="history-failed" role="status">
+      <!-- 다시 읽기까지 실패하면 목록이 숨으므로, 지워졌는지 모른다는 안내를 여기에 보인다 -->
+      <p v-if="failedId && unknown" class="input-field-help" data-state="error" role="alert">{{ tr(unknown) }}</p>
       <p class="input-field-help" data-state="error">{{ tr('이력을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p>
       <button type="button" class="button-secondary" @click="retry">{{ tr('다시 시도') }}</button>
     </div>
@@ -91,7 +104,7 @@ async function purge(group, event) {
           </ol>
           <div class="history-purge">
             <button type="button" class="button-text" :disabled="!!busy" :aria-busy="busy === group.careerId ? 'true' : undefined" :aria-label="tr('{name} 이력 지우기', { name: group.title })" @click="purge(group, $event)">{{ tr('이력 지우기') }}</button>
-            <p v-if="failedId === group.careerId" class="input-field-help" data-state="error" role="alert">{{ tr('이력을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.') }}</p>
+            <p v-if="failedId === group.careerId" class="input-field-help" data-state="error" role="alert">{{ unknown ? tr(unknown) : tr('이력을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.') }}</p>
           </div>
         </details>
       </li>

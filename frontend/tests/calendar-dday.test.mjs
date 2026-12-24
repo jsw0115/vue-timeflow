@@ -53,5 +53,5 @@ test('시연 D-Day는 모두 달력 칸 날짜를 가진다', () => {
 
 test('달력은 D-Day 칸 날짜를 ddayCellDate로 고른다', () => {
   const view = readFileSync(new URL('../src/views/home/CalendarView.vue', import.meta.url), 'utf8')
-  assert.match(view, /add\(ddayCellDate\(d, TODAY\)/)
+  assert.match(view, /add\(ddayCellDate\(d, today\.value\)/)
 })

@@ -55,7 +55,9 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.net.InetAddress;
 import java.net.Socket;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -70,6 +72,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
@@ -115,7 +121,7 @@ class ChatConnectionTest {
     @Autowired JwtTokenProvider tokens;
     @Autowired ObjectMapper mapper;
     @Autowired @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping mappings;
-    private final List<Stream> opened = new ArrayList<>();
+    private final List<Stream> opened = new CopyOnWriteArrayList<>();
     private final List<String> errors = new CopyOnWriteArrayList<>();
     private AbstractAppender appender;
 
@@ -136,15 +142,21 @@ class ChatConnectionTest {
 
     private static Collection<LoggerConfig> loggers() { return ((LoggerContext) LogManager.getContext(false)).getConfiguration().getLoggers().values(); }
 
+    private static byte[] request(String token) {
+        return ("GET /api/chat/events HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\nAuthorization: Bearer " + token + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII);
+    }
+
     /** 이벤트 스트림 하나. 창을 닫는 것은 받은 것을 다 읽은 소켓을 닫는 것과 같다. */
     private final class Stream implements AutoCloseable {
         final Socket socket;
         final BufferedReader in;
         final int status;
-        Stream(UserEntity user) throws IOException {
-            socket = new Socket("127.0.0.1", port);
+        Stream(UserEntity user) throws IOException { this(token(user)); }
+        Stream(String token) throws IOException { this(token, port); }
+        Stream(String token, int to) throws IOException {
+            socket = new Socket("127.0.0.1", to);
             socket.setSoTimeout(5000);
-            socket.getOutputStream().write(("GET /api/chat/events HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept: text/event-stream\r\nAuthorization: Bearer " + token(user) + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().write(request(token));
             in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
             status = Integer.parseInt(in.readLine().split(" ")[1]);
             opened.add(this);
@@ -195,6 +207,97 @@ class ChatConnectionTest {
         assertEquals(429, new Stream(me).status);
     }
 
+    /** 프록시 뒤에서는 서버가 세 번째 전송에서야 닫힌 창을 안다(IMP-067 (2)). */
+    @Test void windowsClosedBehindALateProxyDoNotCountTowardTheLimit() throws Exception {
+        var me = user();
+        var pumps = Executors.newCachedThreadPool();
+        try (var proxy = lateProxy(pumps)) {
+            for (int i = 0; i < 5; i++) {
+                var stream = new Stream(token(me), proxy.getLocalPort());
+                assertTrue(stream.receives("connected"));
+                stream.close();
+            }
+            Thread.sleep(200); // 프록시가 창의 끊김을 읽는 시간
+            assertEquals(200, new Stream(me).status);
+        } finally { pumps.shutdownNow(); }
+    }
+
+    /** 창이 닫혀도 서버 쪽은 바로 닫지 않고, 그 뒤의 전송 두 번을 끝까지 받고서야 닫는 중간 서버(Nginx·Caddy에서 본 모양). */
+    private ServerSocket lateProxy(ExecutorService pumps) throws IOException {
+        var listener = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+        pumps.submit(() -> {
+            while (true) {
+                var window = listener.accept();
+                var server = new Socket("127.0.0.1", port);
+                var gone = new AtomicBoolean();
+                pumps.submit(() -> {
+                    try { window.getInputStream().transferTo(server.getOutputStream()); } finally { gone.set(true); }
+                    return null;
+                });
+                pumps.submit(() -> {
+                    try (server; window) {
+                        var buffer = new byte[4096];
+                        var after = new StringBuilder();
+                        for (int read; (read = server.getInputStream().read(buffer)) >= 0; ) {
+                            if (!gone.get()) window.getOutputStream().write(buffer, 0, read);
+                            // 시간이 아니라 heartbeat 두 개의 끝(빈 줄)까지 받고 닫아, 전송이 몇 조각으로 와도 같은 때 닫는다
+                            else {
+                                var seen = after.append(new String(buffer, 0, read, StandardCharsets.ISO_8859_1)).toString();
+                                // connected 이벤트의 끝 빈 줄이 늦게 올 수 있어 첫 heartbeat부터 센다
+                                int beat = seen.indexOf("event:heartbeat");
+                                if (beat >= 0 && seen.substring(beat).split("\n\n", -1).length > 2) break;
+                            }
+                        }
+                    }
+                    return null;
+                });
+            }
+        });
+        return listener;
+    }
+
+    /** 닫은 창 5개가 남은 채 탭 여러 개가 함께 붙어도 모두 열린다(IMP-067 (6)). */
+    @Test void tabsOpenedTogetherAfterFiveClosedWindowsAllConnect() throws Exception {
+        var pool = Executors.newFixedThreadPool(5);
+        try {
+            for (int round = 0; round < 3; round++) {
+                var me = user();
+                for (var stream : open(me, 5)) stream.close();
+                var start = new CyclicBarrier(5);
+                var tabs = new ArrayList<Future<Integer>>();
+                for (int i = 0; i < 5; i++) tabs.add(pool.submit(() -> { start.await(); return new Stream(me).status; }));
+                var statuses = new ArrayList<Integer>();
+                for (var tab : tabs) statuses.add(tab.get(10, TimeUnit.SECONDS));
+                assertEquals(List.of(200, 200, 200, 200, 200), statuses, "round " + round);
+            }
+        } finally { pool.shutdownNow(); }
+    }
+
+    /** 정리를 기다리다 열린 요청이 응답을 받기 전에 끊겨도 자리를 붙잡지 않는다. */
+    @Test void requestsAbandonedWhileWaitingDoNotKeepASlot() throws Exception {
+        var me = user();
+        var pool = Executors.newFixedThreadPool(5);
+        try {
+            for (int round = 0; round < 3; round++) {
+                for (var stream : open(me, 5)) stream.close();
+                var start = new CyclicBarrier(5);
+                var sent = new ArrayList<Future<?>>();
+                for (int i = 0; i < 5; i++) sent.add(pool.submit(() -> {
+                    try (var socket = new Socket("127.0.0.1", port)) { start.await(); socket.getOutputStream().write(request(token(me))); }
+                    return null;
+                }));
+                for (var request : sent) request.get(10, TimeUnit.SECONDS);
+                Thread.sleep(1000);
+            }
+            open(me, 5);
+        } finally { pool.shutdownNow(); }
+    }
+
+    private HttpResponse<String> events(UserEntity user) throws Exception {
+        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/chat/events"))
+                .header("Authorization", "Bearer " + token(user)).header("Accept", "text/event-stream").build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     /** 앞 사람의 창 하나가 받지 않아 전송이 막혀 있어도, 그 사람의 여섯 번째 창이 정리를 기다리는 동안 다른 사람은 바로 연결된다. */
     @Test void aStalledWindowDoesNotHoldUpOtherPeople() throws Exception {
         var me = user(); var other = user();
@@ -207,7 +310,7 @@ class ChatConnectionTest {
             Thread.sleep(500);
             var sixth = pool.submit(() -> new Stream(me).status);
             Thread.sleep(500);
-            assertFalse(sending.isDone() || sixth.isDone(), "앞 사람의 전송이 막혀 있어야 하는 시험이다");
+            assertFalse(sixth.isDone(), "앞 사람의 전송이 막혀 있어야 하는 시험이다");
             long before = System.nanoTime();
             open(other, 1);
             assertTrue(Duration.ofNanos(System.nanoTime() - before).toSeconds() < 3, "막힌 전송(8초)을 함께 기다리면 안 된다");
@@ -215,10 +318,78 @@ class ChatConnectionTest {
             before = System.nanoTime();
             for (int i = 0; i < 5; i++) assertEquals(429, new Stream(me).status);
             assertTrue(Duration.ofNanos(System.nanoTime() - before).toSeconds() < 3);
+            var refused = events(me);
+            assertEquals(429, refused.statusCode());
+            assertTrue(refused.body().contains("열린 채팅 창이 너무 많습니다."), refused.body());
             for (var stream : stalled) stream.close();
             sending.get(30, TimeUnit.SECONDS);
             assertEquals(200, sixth.get(30, TimeUnit.SECONDS));
         } finally { pool.shutdownNow(); }
+    }
+
+    private DefaultMessage signal(String room, UserEntity actor) throws IOException {
+        return new DefaultMessage(new byte[0], mapper.writeValueAsBytes(new Signal(room, "MESSAGE", actor.getId())));
+    }
+    /** 읽지 않는 창의 소켓을 가득 채우는 신호를 다른 스레드에서 보낸다. */
+    private void fill(ExecutorService pool, UserEntity actor) throws Exception {
+        var huge = signal("r".repeat(20_000_000), actor);
+        pool.submit(() -> hub.onMessage(huge, null));
+        Thread.sleep(500);
+    }
+
+    /** 받지 않는 창 하나가 있어도 신호와 하트비트를 보내는 쪽은 바로 돌아오고 다른 사람은 받는다. */
+    @Test void aStalledWindowDelaysNeitherSignalsNorHeartbeats() throws Exception {
+        var me = user(); var other = user();
+        var stalled = open(me, 1).get(0);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            fill(pool, me);
+            var theirs = open(other, 1).get(0);
+            var small = signal("room", other);
+            pool.submit(() -> { hub.heartbeat(); for (int i = 0; i < 20; i++) hub.onMessage(small, null); }).get(3, TimeUnit.SECONDS);
+            assertTrue(theirs.receives("heartbeat"));
+            assertTrue(theirs.receives("changed"));
+            stalled.close();
+        } finally { pool.shutdownNow(); }
+    }
+
+    /** 느린 창에 줄 서 있던 신호는 계정이 닫히면 나가지 않는다. */
+    @Test void aSlowWindowGetsNothingQueuedBeforeItsAccountClosed() throws Exception {
+        var me = user();
+        var slow = open(me, 1).get(0);
+        var pool = Executors.newSingleThreadExecutor();
+        try {
+            fill(pool, me);
+            hub.onMessage(signal("room", me), null);
+            closeAccount(me);
+            hub.heartbeat();
+            assertTrue(slow.receives("changed"), "보내던 것은 끝까지 간다");
+            assertFalse(slow.receives("changed"), "줄 서 있던 것은 버리고 끊는다");
+        } finally { pool.shutdownNow(); }
+    }
+
+    /** 밀린 것이 끝없이 쌓이지 않는다. 끊긴 창은 다시 붙어 새로 읽는다. */
+    @Test void aWindowThatFallsTooFarBehindIsDisconnected() throws Exception {
+        var me = user();
+        var slow = open(me, 1).get(0);
+        var pool = Executors.newSingleThreadExecutor();
+        try {
+            fill(pool, me);
+            var small = signal("room", me);
+            for (int i = 0; i < 101; i++) hub.onMessage(small, null);
+            assertTrue(slow.receives("changed"));
+            assertFalse(slow.receives("changed"));
+        } finally { pool.shutdownNow(); }
+    }
+
+    /** 토큰이 만료되면 오류 없이 스트림이 끝난다. */
+    @Test void aStreamEndsCleanlyWhenItsTokenExpires() throws Exception {
+        var me = user();
+        var properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long"); properties.setAccessTtlSeconds(2);
+        var stream = new Stream(new JwtTokenProvider(properties).createAccessToken(me.getId(), me.getEmail(), "USER", 0));
+        assertEquals(200, stream.status);
+        assertFalse(stream.receives("never"));
+        assertEquals(List.of(), errors);
     }
 
     /** 신호마다 창 수만큼 같은 계정을 조회하지 않는다. */

@@ -49,7 +49,8 @@ public class AdminService {
         if (status != null) { try { UserStatus.valueOf(status); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 상태입니다."); } }
         var stored = roles.storedByUser(); final AccountRole wanted = accountRole;
         var records = users.findAll().stream()
-            .filter(user -> status == null || status.equals(user.getStatus().name()))
+            // 탈퇴로 닫힌 계정은 저장된 상태가 ACTIVE여도 ACTIVE로 거를 때는 뺀다
+            .filter(user -> status == null || status.equals(user.getStatus().name()) && !(status.equals("ACTIVE") && user.isClosedByWithdrawal()))
             // 저장소 순서에는 약속이 없어 쪽이 흔들린다. ID(ULID) 순서면 새 계정은 뒤에 붙는다
             .sorted(Comparator.comparing(UserEntity::getId))
             .map(user -> Map.entry(user, UserRoleStore.effective(user, stored.getOrDefault(user.getId(), Set.of()))))

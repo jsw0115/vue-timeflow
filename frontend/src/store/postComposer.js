@@ -14,8 +14,8 @@ import { dayBoundary } from '../features/records/dayBoundary.mjs'
 // 커뮤니티 글은 서버 게시판(커뮤니티마다 다름)에서 쓴다. 전역 작성 창에서는 뺐다(PR-10 3단계)
 export const postKinds = ['일정', '할 일', '루틴', '다이어리', '메모', 'D-Day', '머니로그', '회고', '업무 기록', '업무 위키']
 export function makePostDraft(kind) {
-  const today = localDate()
-  return { title: '', body: '', category: kind === '머니로그' ? '식비' : '개인', date: today, startDate: kind === '루틴' ? dayBoundary.today() : today, endDate: today,
+  const today = dayBoundary.today()
+  return { title: '', body: '', category: kind === '머니로그' ? '식비' : '개인', date: today, startDate: today, endDate: today,
     startTime: '09:00', endTime: kind === '업무 기록' ? '18:00' : '10:00', dueTime: '', priority: '보통', mood: 'calm',
     color: 'var(--c-cat-slate)', attendeeIds: [], time: '19:00', duration: 30, days: [0, 1, 2, 3, 4, 5, 6],
     recurrence: makeRecurrence(kind === '루틴' ? { frequency: 'weekly', weekdays: [0,1,2,3,4,5,6] } : {}), subtasks: [],
@@ -24,17 +24,20 @@ export function makePostDraft(kind) {
     half: '오전', leaveDays: 1, location: '', partner: '', transport: '', expense: 0, booking: '', approval: '', claim: '',
     fromCompany: '', toCompany: '', role: '', handover: '', space: WIKI_SPACES[0], parentId: null }
 }
-/** 계정 정보가 오기 전에 열린 루틴 초안의 시작일이 열 때 값 그대로면 계정 오늘로 맞춘다. 사용자가 바꾼 값은 덮어쓰지 않는다. */
-export function syncRoutineStart(draft, initial) {
+const DATE_FIELDS = ['date', 'startDate', 'endDate']
+/** 계정 정보가 오기 전에 열린 초안의 날짜를 계정 오늘로 맞춘다. 날짜를 하나라도 바꾼 초안은 기간이 어긋나지 않게 통째로 두고, 열면서 받은 날짜(keep)는 덮어쓰지 않는다. */
+export function syncDraftDates(draft, initial, keep = []) {
   const today = dayBoundary.today()
-  if (draft.startDate !== initial || today === initial) return false
-  draft.startDate = today
-  return true
+  const own = DATE_FIELDS.filter((key) => !keep.includes(key))
+  if (today === initial || !own.every((key) => draft[key] === initial)) return false
+  for (const key of own) draft[key] = today
+  return own.length > 0
 }
 /** 시작일 동기화 뒤의 "손대지 않음" 기준 스냅샷을 돌려준다. 손대지 않은 창이 동기화로 값이 바뀌었을 때만 새로 잡고, 손댄 창은 그대로 둔다(IMP-025). */
-export function syncPristine(drafts, pristine, initial) {
+export function syncPristine(drafts, pristine, initial, keep = {}) {
   const untouched = JSON.stringify(drafts) === pristine
-  return syncRoutineStart(drafts['루틴'], initial) && untouched ? JSON.stringify(drafts) : pristine
+  const changed = Object.entries(drafts).map(([kind, draft]) => syncDraftDates(draft, initial, keep[kind]))
+  return changed.includes(true) && untouched ? JSON.stringify(drafts) : pristine
 }
 const validDate = date => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(+new Date(date + 'T12:00:00')) && localDate(new Date(date + 'T12:00:00')) === date
 export function postDraftError(kind, draft) {

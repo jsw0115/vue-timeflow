@@ -59,6 +59,8 @@ let following = Promise.resolve()
 watch(() => session.userId, (id) => { following = follow(id) }, { immediate: true, flush: 'sync' })
 watch(() => startLocal.emptied, () => { if (!session.userId) following = follow(null) }, { flush: 'sync' })
 
+// 계정에 저장하기 시작할 때마다 올린다. 시간 초과 뒤 다시 읽는 동안 다시 고르면 그 읽기를 버린다
+let tries = 0
 /** 저장이 끝난 뒤에만 완료 상태를 보인다. 실패하면 이전 목표를 유지한다. */
 export async function chooseCareerGoal(goal) {
   const clean = cleanGoal(goal)
@@ -68,7 +70,7 @@ export async function chooseCareerGoal(goal) {
     Object.assign(careerGoal, { goal: clean, source: 'local', status: 'saved', message: '이 브라우저에 저장했어요.' })
     return true
   }
-  const asked = generation
+  const asked = generation, turn = ++tries
   careerGoal.status = 'saving'
   try {
     // 불러오기가 끝난 뒤에 저장해야 늦은 응답이 지금 고른 목표를 덮지 않는다
@@ -87,6 +89,8 @@ export async function chooseCareerGoal(goal) {
       return false
     }
     if (asked === generation) Object.assign(careerGoal, { status: 'failed', message: goalErrorText(error) })
+    // 시간 초과는 서버에 반영됐을 수 있다. 안내는 두고 목표만 계정 값에 맞춘다(IMP-065 (9))
+    if (error?.timeout) account.load().then((saved) => { if (saved && asked === generation && turn === tries) Object.assign(careerGoal, { goal: saved, source: 'server' }) }, () => {})
     return false
   }
 }

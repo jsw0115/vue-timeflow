@@ -12,10 +12,12 @@ import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
 import TbRecordingBar from '../../design-system/components/TbRecordingBar.vue'
 import TbSegmented from '../../design-system/components/TbSegmented.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
+import RoutineUnread from '../routines/RoutineUnread.vue'
 import AppIcon from '../../components/icons/AppIcon.vue'
 import DayTimeline from '../../features/planner/DayTimeline.vue'
 import PlanActualSummary from '../../features/planner/PlanActualSummary.vue'
-import { nowMinutes, useDayData, useNow } from '../../features/planner/dayData.js'
+import { eventsOn, nowMinutes, useDayData, useNow } from '../../features/planner/dayData.js'
+import { wallClock } from '../../features/quickInput/parseQuickInput.mjs'
 import { useRecording } from '../../features/recording/useRecording.js'
 import { clockText } from '../../features/recording/timer.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
@@ -24,7 +26,6 @@ import { formatDate } from '../../features/i18n/locale.mjs'
 import { tasks, taskStore, routines, events, eventStore, toggleRoutine, isRoutineToday, routineStore } from '../../store/appState'
 import { listFailed, listLoading } from '../../features/records/listLoadState.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
-import { eventOccurrences } from '../../utils/recurrence.mjs'
 import { HOME_CONTENT } from '../../store/formProfile'
 import LocalPickNote from '../../components/LocalPickNote.vue'
 import StartSyncNote from '../../features/offline/StartSyncNote.vue'
@@ -38,20 +39,20 @@ import { activityTypeLabel, dueLabel, recentActivities, upcomingDates } from '..
 
 const route = useRoute()
 const router = useRouter()
-const pad = (n) => String(n).padStart(2, '0')
 
-/* 날짜와 지금: ?date=가 없으면 지금이 든 하루(하루 시작 시각 기준)다. 자정·하루 시작 시각을 넘으면 따라 바뀐다 */
+/* 날짜와 지금: ?date=가 없으면 지금이 든 하루(계정 시간대·하루 시작 시각 기준)다. 자정·하루 시작 시각을 넘으면 따라 바뀐다 */
 const now = useNow()
 const startHour = computed(() => dayBoundary.state.startHour)
-const today = computed(() => { const d = new Date(now.value); if (d.getHours() < startHour.value) d.setDate(d.getDate() - 1); return localDate(d) })
+const today = computed(() => dayBoundary.today(new Date(now.value)))
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(+new Date(v + 'T12:00:00'))
 const date = computed(() => (isDate(route.query.date) ? route.query.date : today.value))
 const isToday = computed(() => date.value === today.value)
 const shiftDate = (n) => { const d = new Date(date.value + 'T12:00:00'); d.setDate(d.getDate() + n); return localDate(d) }
 const dateLabel = computed(() => formatDate(new Date(date.value + 'T12:00:00'), bodyLocale.value, { dateStyle: 'full' }))
-const clock = computed(() => { const d = new Date(now.value); return pad(d.getHours()) + ':' + pad(d.getMinutes()) })
+const wall = computed(() => new Date(wallClock(now.value, dayBoundary.state.timeZone)).toISOString())
+const clock = computed(() => wall.value.slice(11, 16))
 // 하루 시작 시각 뒤 새벽이면 보이는 날짜(date)는 전날이라, <time>의 기계 값은 지금의 달력 날짜로 쓴다
-const clockIso = computed(() => localDate(new Date(now.value)) + 'T' + clock.value)
+const clockIso = computed(() => wall.value.slice(0, 16))
 const nowMin = computed(() => nowMinutes(date.value, startHour.value, now.value))
 
 /* 타임라인: 플래너 일간과 같은 데이터·컴포넌트 */
@@ -108,7 +109,7 @@ watch(() => route.query.record, focusRecord)
 
 /* 보조 열: 오늘 한눈에·오늘의 문장·위젯(실제 저장소만 읽는다) */
 // 커리어 요약 위젯: 로그인 계정의 서버 지원·활동 기록만 쓴다. 로그아웃이면 안내만 보인다
-const careerUpcoming = computed(() => (session.userId ? upcomingDates(applicationStore.list.value, localDate(), 14).slice(0, 3) : []))
+const careerUpcoming = computed(() => (session.userId ? upcomingDates(applicationStore.list.value, today.value, 14).slice(0, 3) : []))
 const careerRecent = computed(() => (session.userId ? recentActivities(activityStore.list.value, 1)[0] ?? null : null))
 const bestStreak = computed(() => Math.max(0, ...routines.value.map((r) => r.streak ?? 0)))
 const bestEver = computed(() => Math.max(0, ...routines.value.map((r) => r.best ?? 0)))
@@ -123,8 +124,8 @@ watch(() => session.userId, async (id) => {
   if (!id) return
   try { const rows = await loadPublicContent(apiRequest); if (session.userId === id) publicContent.value = rows ?? [] } catch { publicContent.value = [] }
 }, { immediate: true })
-const quote = computed(() => quoteOfDay(publicContent.value, localDate()))
-const todayEvents = computed(() => eventOccurrences(events.value, localDate(), localDate()).sort((a, b) => a.startTime.localeCompare(b.startTime)))
+const quote = computed(() => quoteOfDay(publicContent.value, today.value))
+const todayEvents = computed(() => eventsOn(events.value, today.value))
 // 목록을 아직 못 읽었으면 없다거나 0개라고 말하지 않는다(IMP-059 (2)·IMP-064 (2)). 빈 글자면 읽었다는 뜻이다
 const unknownText = (store) => (listLoading(store) ? tr('불러오는 중') : listFailed(store) ? tr('확인하지 못했어요') : '')
 const eventsUnknown = computed(() => unknownText(eventStore))
@@ -133,7 +134,9 @@ const routinesUnknown = computed(() => unknownText(routineStore))
 // 이력을 못 읽은 루틴의 완료·연속은 기본값이라 루틴 목록처럼 '–'로 둔다. 로그아웃 루틴에는 이 칸이 없다
 const unread = (routine) => routine.historyLoaded === false
 const todayUnread = computed(() => todayRoutines.value.some(unread))
-const streakUnread = computed(() => routines.value.some(unread))
+// 다시 읽기에 실패한 연속·달성률은 낡았을 수 있어 숫자를 비운다
+const unsure = (item) => unread(item) || routineStore.historyFailed(item)
+const streakUnread = computed(() => routines.value.some(unsure))
 // 로그아웃 시연 기본 일정(EVENT_SEEDS, origin 'demo')은 내가 만든 일정처럼 보이지 않게 띠·한눈에·오늘의 흐름에서 예시라고 알린다(P7)
 const demoEvents = computed(() => [...dayEvents.value, ...todayEvents.value].filter((e) => e.origin === 'demo'))
 const todayDemoCount = computed(() => todayEvents.value.filter((e) => e.origin === 'demo').length)
@@ -252,6 +255,7 @@ function onDrop(id) {
         <!-- 위젯을 꺼도 다시 읽을 수 있게 한눈에 아래에 둔다. 읽는 중은 위 글자가 알린다 -->
         <ListLoadState quiet :store="taskStore" loading="할 일을 불러오는 중이에요" failed="할 일을 불러오지 못했어요" />
         <ListLoadState quiet :store="routineStore" loading="루틴을 불러오는 중이에요." failed="루틴을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
+        <ListLoadState v-if="!visibleWidgets.some((v) => v.id === 'routine')" quiet :store="routineStore.history" loading="완료 여부를 확인하는 중이에요" failed="완료 여부를 확인하지 못했어요" />
         <!-- 빠른 기록(PR-09 3단계): 해석 미리보기를 확인한 뒤 바로 저장한다. 오전·오후가 모호하면 고르기 전에는 일정으로 저장하지 않는다 -->
         <QuickCapture :placeholder="tr(content.heroPlaceholder)" />
         <RouterLink class="today-close" :to="{ path: '/planner/daily', query: { date: date } }">{{ tr('하루 마무리') }}<AppIcon name="chevronRight" :size="16" /></RouterLink>
@@ -297,7 +301,7 @@ function onDrop(id) {
 
             <template v-if="w.id === 'events'">
               <div class="head"><div><h3>{{ tr('오늘의 흐름') }}</h3><p>{{ tr('계획과 실제 기록을 확인하세요') }}</p></div><button @click="router.push('/planner')">{{ tr('플래너 열기 →') }}</button></div>
-              <div class="event" v-for="event in todayEvents" :key="event.title"><time>{{ event.time }}</time><i></i><span><b>{{ event.title }}<span v-if="event.origin === 'demo'" class="tag">{{ tr('예시') }}</span></b><small>{{ tr(event.tag) }} · {{ tr('{time}까지', { time: (event.endDate && event.endDate !== localDate() ? event.endDate.slice(5) + ' ' : '') + event.endTime }) }}</small></span></div>
+              <div class="event" v-for="event in todayEvents" :key="event.occurrenceKey"><time>{{ event.time }}</time><i></i><span><b>{{ event.title }}<span v-if="event.origin === 'demo'" class="tag">{{ tr('예시') }}</span></b><small>{{ tr(event.tag) }} · {{ tr('{time}까지', { time: (event.endDate && event.endDate !== today ? event.endDate.slice(5) + ' ' : '') + event.endTime }) }}</small></span></div>
               <p v-if="eventsUnknown" class="empty-state">{{ eventsUnknown }}</p>
               <p v-else-if="!todayEvents.length" class="empty-state">{{ tr('오늘 예정된 일정이 없어요. \'플래너 열기\'에서 하루를 계획해 보세요.') }}</p>
             </template>
@@ -311,7 +315,8 @@ function onDrop(id) {
               <div class="head"><div><h3>{{ tr('오늘의 루틴') }}</h3><p>{{ tr('작은 반복이 하루를 만들어요') }}</p></div><button @click="router.push('/routines')">{{ tr('전체 보기 →') }}</button></div>
               <AccountDayNotice />
               <p v-if="routineStore.notice.message" class="input-field-help" data-state="error" role="alert">{{ tr(routineStore.notice.message) }}</p>
-              <label v-for="item in todayRoutines" :key="item.id"><input type="checkbox" :checked="item.done" :aria-busy="routineStore.isBusy(item) ? 'true' : undefined" @click.prevent="toggleRoutine(item)" /><span :class="{ done: item.done }">{{ item.title }}</span><small>{{ item.time }} · {{ tr('{n}일 연속', { n: unread(item) ? '–' : item.streak }) }}</small></label>
+              <label v-for="item in todayRoutines" :key="item.id"><RoutineUnread v-if="unread(item)" :failed="routineStore.historyFailed(item)" /><input v-else type="checkbox" :checked="item.done" :aria-busy="routineStore.isBusy(item) ? 'true' : undefined" @click.prevent="toggleRoutine(item)" /><span :class="{ done: item.done }">{{ item.title }}</span><small>{{ item.time }} · {{ tr('{n}일 연속', { n: unsure(item) ? '–' : item.streak }) }}</small></label>
+              <ListLoadState quiet :store="routineStore.history" loading="완료 여부를 확인하는 중이에요" failed="완료 여부를 확인하지 못했어요" />
               <p v-if="routinesUnknown" class="empty-state">{{ routinesUnknown }}</p>
               <p v-else-if="!todayRoutines.length" class="empty-state">{{ tr('오늘 예정된 루틴이 없어요. \'전체 보기\'에서 루틴을 만들거나 쉬는 날을 확인해 보세요.') }}</p>
             </template>

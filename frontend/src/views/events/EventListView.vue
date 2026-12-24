@@ -272,6 +272,8 @@ function useLatest() {
 const removeMessage = computed(() => {
   const kind = ['failed', 'conflict'].includes(removing.state.status) ? removing.state.error?.kind : ''
   if (!kind) return ''
+  // 시간 초과는 지워졌을 수 있어 못 했다고 하지 않는다
+  if (removing.state.error.timeout) return removing.state.error.message
   if (kind === 'conflict') return '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.'
   if (kind === 'unread') return '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
   if (kind === 'network') return '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
@@ -286,8 +288,13 @@ async function removeActive() {
     description: (isRepeating(active.value) ? tr('반복 일정이라 모든 회차가 함께 지워져요.') + ' ' : '') + deleteScopeText(eventMode.value),
     confirmLabel: tr('일정 삭제'),
   }))) return
-  const result = await removing.run(() => eventStore.remove(base.value ?? active.value))
-  if (!result.ok && result.error?.kind !== 'notFound') return
+  const target = base.value ?? active.value
+  const result = await removing.run(() => eventStore.remove(target))
+  if (result.error?.timeout) {
+    await eventStore.reload()
+    // 다시 읽어 없어졌으면 지워진 것이다. 그 사이 창을 닫았거나 다른 일정을 열었으면 건드리지 않는다
+    if (eventStore.state.error || events.value.some((e) => e.id === target.id) || !showDetailModal.value || base.value !== target) return
+  } else if (!result.ok && result.error?.kind !== 'notFound') return
   closeDetail()
   activeId.value = events.value[0]?.id
 }

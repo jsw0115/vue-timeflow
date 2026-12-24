@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 
@@ -24,6 +25,7 @@ import java.util.Date;
 @Component
 @EnableConfigurationProperties(JwtProperties.class)
 public class JwtTokenProvider {
+    public static final Duration DEVICE_TTL = Duration.ofDays(90);
     private final JwtProperties properties;
     private final SecretKey key;
 
@@ -56,15 +58,34 @@ public class JwtTokenProvider {
     }
 
     public String createRefreshToken(String userId, long authVersion) {
-        Instant now = Instant.now();
+        return createRefreshToken(userId, authVersion, java.util.UUID.randomUUID().toString(), Instant.now());
+    }
+
+    /** 같은 값을 넣으면 같은 문자열이 나온다. 갱신의 후속 토큰을 다시 만들 때 쓴다. */
+    public String createRefreshToken(String userId, long authVersion, String tokenId, Instant issuedAt) {
         return Jwts.builder()
-                .setId(java.util.UUID.randomUUID().toString())
+                .setId(tokenId)
                 .setSubject(userId)
                 .setIssuer(properties.getIssuer())
                 .claim("av", authVersion)
                 .claim("typ", "refresh")
+                .setIssuedAt(Date.from(issuedAt))
+                .setExpiration(Date.from(issuedAt.plusSeconds(properties.getRefreshTtlSeconds())))
+                .signWith(key, SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    /** 로그인에 성공한 브라우저의 표시. typ이 device라 JWT 필터와 갱신은 받지 않고, 로그인 실패를 따로 세는 데만 쓴다(DEC-161). */
+    public String createDeviceToken(String userId, long authVersion, String deviceId) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .setId(deviceId)
+                .setSubject(userId)
+                .setIssuer(properties.getIssuer())
+                .claim("av", authVersion)
+                .claim("typ", "device")
                 .setIssuedAt(Date.from(now))
-                .setExpiration(Date.from(now.plusSeconds(properties.getRefreshTtlSeconds())))
+                .setExpiration(Date.from(now.plus(DEVICE_TTL)))
                 .signWith(key, SignatureAlgorithm.HS256)
                 .compact();
     }

@@ -13,6 +13,8 @@ export const sessionNotice = reactive({ ended: false, lostBoard: false, lostDraf
 /** 이 창의 로그아웃 단추로 끝내는 중인가. 저장하지 못한 변경은 단추를 누를 때 이미 물었다. */
 export const ownSignOut = { active: false }
 let refreshing
+// 진행 중인 로그아웃. 그동안의 갱신 거절은 로그인 만료로 알리지 않는다. 토큰은 endSession이 폐기하고 지운다
+let ending = null
 function save(value) {
   // 기록 저장소는 userId를 동기로 감시해 바로 목록을 부른다. 토큰을 먼저 넣고 userId를 마지막에 넣어야 첫 요청에 토큰이 실린다.
   // 같은 계정의 토큰 갱신은 userId를 지웠다 다시 넣지 않아 목록을 비우고 다시 부르지 않는다(BUG-003)
@@ -25,21 +27,38 @@ function save(value) {
   sessionStorage.setItem(key, JSON.stringify(value))
 }
 export function clearSession() { save({}) }
-// 같은 기기의 다른 창에도 로그아웃을 알린다. window.open으로 연 관리자 창은 토큰이 든 sessionStorage 사본을 따로 갖고,
-// 먼저 갱신했다면 이 창이 모르는 refresh 토큰을 들고 있다. 알림을 받은 창은 자기 토큰을 서버에서 폐기한 뒤 지운다
+// 지난 refresh 토큰은 원문 대신 끝부분(서명)만 둔다
+const mark = (token) => String(token).slice(-43)
+/** from의 다음 토큰을 저장한다. 지난 토큰 목록은 뒤처진 창이 물을 때 쓰므로 세션과 함께 둬 새로 고쳐도 남긴다. */
+function renew(from, { accessToken, refreshToken }) {
+  save({ ...session, accessToken, refreshToken, prior: [...(session.prior ?? []), mark(from)].slice(-50) })
+}
+// 같은 기기의 다른 창과 같은 출처의 BroadcastChannel로만 로그아웃과 새 토큰을 주고받는다. window.open으로 연 관리자 창은
+// 토큰이 든 sessionStorage 사본을 따로 갖는다. 로그아웃 알림을 받은 창은 자기 토큰을 서버에서 폐기한 뒤 지운다
 const authChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('timeflow.auth.v1')
 authChannel?.unref?.()
+const announce = (userId, from, { accessToken, refreshToken }) => authChannel?.postMessage({ type: 'tokens', userId, from, accessToken, refreshToken })
 if (authChannel) authChannel.onmessage = ({ data }) => {
-  if (data?.type === 'logout' && data.userId && data.userId === session.userId) endSession().catch(() => {})
+  // 같은 계정의 창끼리만 주고받는다(IMP-042)
+  if (!data?.userId || data.userId !== session.userId) return
+  if (data.type === 'logout') endSession().catch(() => {})
+  // 내가 들고 있던 바로 그 토큰의 다음 것만 받는다
+  else if (data.type === 'tokens' && data.from === session.refreshToken) renew(data.from, data)
+  else if (data.type === 'ask' && session.prior?.includes(mark(data.from))) announce(data.userId, data.from, session)
 }
 const REQUEST_TIMEOUT_MS = 30000
 /** 로그아웃 단추를 누른 사람을 붙잡아 두는 시간. */
 const SIGN_OUT_WAIT_MS = 3000
 /** 갱신의 답을 기다리는 시간. 서버가 계정 잠금을 기다리는 시간(MySQL 기본 50초)보다 길고, 끊긴 연결에 이후 요청이 계속 막히지 않을 만큼 짧다. */
 const REFRESH_LIMIT_MS = 60000
+/** 서버가 갱신을 거절했을 때 다른 창의 답을 기다리는 시간. */
+const ASK_WAIT_MS = 1000
+// 401로 거절된 뒤 토큰 갱신을 기다리느라 아직 다시 보내지 않은 요청(signal로 알아본다)
+const refused = new WeakSet()
 /**
  * run(signal)이 ms(기본 30초) 안에 끝나지 않으면 요청을 끊고 시간 초과(status 504, timeout)로 던진다(IMP-058 (7)).
  * status가 없으면 연결 끊김으로 보고 대기열이 새 요청으로 다시 보내고, 4xx면 저장되지 않은 것이 확실하다고 읽힌다. 504는 결과를 모른다는 뜻이다.
+ * 다만 notApplied면 서버에서 바뀐 것이 없는 것이 확실하다(읽기, 401 뒤 아직 다시 보내지 않은 쓰기 — IMP-065 (6)).
  */
 export async function withTimeout(run, method = 'GET', ms = REQUEST_TIMEOUT_MS) {
   const abort = new AbortController()
@@ -48,8 +67,9 @@ export async function withTimeout(run, method = 'GET', ms = REQUEST_TIMEOUT_MS) 
     // signal만으로는 부족하다. 401 뒤 토큰 갱신을 기다리는 동안은 끊을 요청이 없다
     return await Promise.race([run(abort.signal), new Promise((_, reject) => {
       timer = setTimeout(() => {
-        const message = ['GET', 'HEAD'].includes(method) ? '30초 동안 응답이 없어 요청을 끝냈어요. 잠시 뒤 다시 시도해 주세요.' : '30초 동안 응답이 없어 서버에 반영됐는지 알 수 없어요. 이미 반영됐는지 확인한 뒤 다시 시도해 주세요.'
-        reject(Object.assign(new Error(message), { status: 504, timeout: true }))
+        const notApplied = ['GET', 'HEAD'].includes(method) || refused.has(abort.signal)
+        const message = notApplied ? '30초 동안 응답이 없어 요청을 끝냈어요. 잠시 뒤 다시 시도해 주세요.' : '30초 동안 응답이 없어 서버에 반영됐는지 알 수 없어요. 이미 반영됐는지 확인한 뒤 다시 시도해 주세요.'
+        reject(Object.assign(new Error(message), { status: 504, timeout: true, notApplied }))
         abort.abort()
       }, ms)
     })])
@@ -69,7 +89,12 @@ async function publicRequest(path, body, signal) {
   return payload.data
 }
 // 로그인은 다시 하면 그만이라 읽기와 같은 시간 초과 문구를 쓴다
-export async function login(email, password) { save(await withTimeout((signal) => publicRequest('login', { email, password }, signal))) }
+export async function login(email, password) {
+  const next = await withTimeout((signal) => publicRequest('login', { email, password }, signal))
+  // 진행 중인 로그아웃의 폐기·지우기가 새 로그인에 닿지 않게 끝난 뒤에 저장한다
+  await ending?.catch(() => {})
+  save(next)
+}
 export async function signup(body) {
   try { return await withTimeout((signal) => publicRequest('signup', body, signal), 'POST') } catch (error) {
     if (error.timeout) error.message = '30초 동안 응답이 없어 가입됐는지 알 수 없어요. 먼저 같은 이메일과 비밀번호로 로그인해 보고, 안 되면 다시 가입해 주세요.'
@@ -79,10 +104,27 @@ export async function signup(body) {
 const lastSaves = new Set()
 /** 로그아웃하기 전에 fn()도 함께 기다린다. 설정 저장소가 이 파일을 불러오므로 여기서 거꾸로 import하면 순환이 된다(store/personaStart). */
 export function onSignOut(fn) { lastSaves.add(fn) }
-async function endSession() {
-  // 서버가 답하지 않아도 이 기기의 로그인은 끝낸다. 보낸 요청은 끊지 않아(signal을 주지 않음) 늦게라도 서버가 토큰을 폐기할 수 있다
-  try { await withTimeout(() => Promise.all([authorizedFetch('/api/auth/logout', { method: 'POST', body: JSON.stringify({ refreshToken: session.refreshToken }) }), ...[...lastSaves].map((fn) => fn())]), 'POST', SIGN_OUT_WAIT_MS) }
-  finally { clearSession() }
+/** 겹친 로그아웃(단추·다른 창의 알림)은 하나를 함께 기다린다. */
+function endSession() { return (ending ??= finishSession().finally(() => { ending = null })) }
+async function finishSession() {
+  let revoked
+  // 지금 가진 refresh 토큰만 Authorization 없이 보낸다. 로그아웃하려고 토큰을 새로 받으면 그 새 토큰이 서버에 남는다(IMP-065 (1))
+  const revoke = () => (revoked ??= (async () => fetch(apiEndpoint('/api/auth/logout'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: session.refreshToken }), keepalive: true }))())
+  const userId = session.userId
+  // 토큰을 지우기 전에 폐기 요청을 보내고, 끊지 않아(signal 없음) 늦게라도 처리될 수 있다
+  const leave = () => { revoke().catch(() => {}); clearSession() }
+  // 마지막 저장을 기다리는 사이에 창을 닫거나 새로 고치면 뒤의 코드는 돌지 않는다. 여기서 끝내고, 단추로 나가는 중이면 다른 창에도 알린다
+  const bye = () => { if (ownSignOut.active) authChannel?.postMessage({ type: 'logout', userId }); leave() }
+  const page = typeof window === 'undefined' ? null : window
+  page?.addEventListener?.('pagehide', bye)
+  try {
+    // 마지막 저장은 토큰 갱신부터 할 수 있어 폐기보다 먼저 끝낸다
+    await withTimeout(() => Promise.all([...lastSaves].map((fn) => fn())).finally(revoke), 'POST', SIGN_OUT_WAIT_MS)
+  } finally {
+    // 서버가 답하지 않아도 이 기기의 로그인은 끝낸다
+    page?.removeEventListener?.('pagehide', bye)
+    leave()
+  }
 }
 export async function logout() {
   const userId = session.userId
@@ -93,22 +135,34 @@ export async function logout() {
 /**
  * 부른 쪽은 30초까지만 기다리지만 갱신은 끊지 않고, 늦게 온 토큰도 저장한다. 서버가 이미 새 토큰을 줬는데 버리면 옛 토큰은 폐기돼 다음 갱신이 401을 받는다(IMP-062 (2)).
  * 답을 기다리는 동안에는 같은 토큰으로 겹쳐 보내지 않는다. 끝내 답이 없으면 끊고, 다음 요청이 다시 갱신한다.
+ * 서버가 거절해도 바로 로그인을 끝내지 않고 더 새로운 토큰이 있는 창이 있는지 묻는다. askPeers는 받은 토큰으로 한 번 더 갱신할지다.
  */
-async function refresh() {
-  const original = session.refreshToken
+async function refresh(askPeers = true) {
+  const original = session.refreshToken, userId = session.userId
   if (!original) return false
   if (refreshing?.token !== original) {
     const mine = refreshing = { token: original }
+    // 그사이 다른 창의 토큰을 받았거나 다시 로그인했으면 바뀌어 있다. 계정이 바뀐 요청은 authorizedFetch가 다시 보내지 않는다
+    const moved = () => session.refreshToken !== original
     mine.done = withTimeout((signal) => publicRequest('refresh', { refreshToken: original }, signal), 'GET', REFRESH_LIMIT_MS).then(tokens => {
-      if (session.refreshToken !== original) return false
-      save({ ...session, ...tokens }); return true
-    }).catch((error) => {
+      announce(userId, original, tokens)
+      if (!moved()) renew(original, tokens)
+      return Boolean(session.refreshToken)
+    }).catch(async (error) => {
       // 서버가 이 토큰을 거절한 것만 로그인이 끝난 것이다. 계정 행이 잠겨 난 409는 토큰이 그대로고, 시간 초과·연결 끊김·5xx는 갱신됐는지 모른다
       if (![400, 401, 403].includes(error.status)) {
         // 갱신의 409를 그대로 주면 부른 쪽이 자기 저장이 충돌한 것으로 읽는다
         throw error.status < 500 ? Object.assign(new Error('서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.'), { status: 503 }) : error
       }
-      if (session.refreshToken === original) { clearSession(); sessionNotice.ended = true }
+      // 마지막 거절에서도 묻고 기다린다. 한 번 더 받기를 다른 창이 먼저 썼으면 그 창의 새 토큰이 곧 온다
+      if (authChannel && !ending && !moved()) {
+        authChannel.postMessage({ type: 'ask', userId, from: original })
+        await new Promise((resolve) => setTimeout(resolve, ASK_WAIT_MS))
+        // 답으로 받은 access 토큰도 만료됐을 수 있어 받은 refresh 토큰으로 한 번만 더 갱신한다
+        if (askPeers && moved() && session.userId === userId) return refresh(false)
+      }
+      if (moved()) return Boolean(session.refreshToken)
+      if (!ending) { clearSession(); sessionNotice.ended = true }
       return false
     }).finally(() => { if (refreshing === mine) refreshing = null })
   }
@@ -120,6 +174,12 @@ export async function authorizedFetch(url, options = {}) {
   const owner = session.userId
   let response = await run()
   // 답을 기다리는 사이 계정이 바뀌었으면 앞 계정의 요청을 새 계정의 토큰으로 다시 보내지 않는다(IMP-042)
-  if (response.status === 401 && session.userId === owner && await refresh() && session.userId === owner) response = await run()
+  if (response.status === 401 && session.userId === owner) {
+    const { signal } = options
+    if (signal) refused.add(signal)
+    const renewed = await refresh()
+    refused.delete(signal)
+    if (renewed && session.userId === owner) response = await run()
+  }
   return response
 }

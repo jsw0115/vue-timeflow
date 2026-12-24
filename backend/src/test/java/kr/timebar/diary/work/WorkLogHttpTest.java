@@ -35,6 +35,7 @@ class WorkLogHttpTest {
     @Autowired WorkLogService logs;
     @Autowired FeatureStore store;
     @Autowired ObjectMapper mapper;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     private MockMvc mvc;
     private String owner;
     private String other;
@@ -61,6 +62,15 @@ class WorkLogHttpTest {
     }
     private void work(String user, String title, String type, String person, String from, String to) {
         store.create(user, FeatureType.WORK_RECORD, Map.of("title", title, "type", type, "owner", person, "startDate", from, "endDate", to, "startTime", "09:00", "endTime", "18:00"));
+    }
+
+    /** IMP-061 (7): 기간의 일지만 읽는다. 읽지 못하는 옛 행이 기간 밖에 있어도 조회는 된다. */
+    @Test void daysReadOnlyTheLogsOfTheRange() throws Exception {
+        save("/api/work/logs/2026-12-17", log("안")).andExpect(status().isOk());
+        for (String date : List.of("2026-11-30", "2027-01-01"))
+            jdbc.update("INSERT INTO feature_record(owner_id,kind,record_id,payload,version,created_at,updated_at) VALUES (?,'WORK_LOG',?,'not json',1,'x','x')", owner, date);
+        mvc.perform(get("/api/work/days?from=2026-12-01&to=2026-12-31")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.logs.length()").value(1)).andExpect(jsonPath("$.data.logs[0].id").value("2026-12-17"));
     }
 
     @Test void daysReturnOwnLogsOverlappingLeavesAndHolidays() throws Exception {
@@ -196,6 +206,18 @@ class WorkLogHttpTest {
         save("/api/work/classify/others", picks()).andExpect(status().isNotFound());
     }
 
+    /** IMP-061 (5): 화면이 만들 수 있는 가장 긴 옮김(프로젝트 ID, 하위 구분·제목 200자 한글) 500개와 분류 50개가 저장된다. */
+    @Test void theLongestMovesTheScreenCanMakeFit() throws Exception {
+        String project = UUID.randomUUID().toString(), longText = "가".repeat(200);
+        var moves = java.util.stream.IntStream.range(0, 500).mapToObj(i -> {
+            try { return Map.of("key", new ObjectMapper().writeValueAsString(List.of(project, longText, longText.substring(0, 196) + (1000 + i))), "categoryId", project); }
+            catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+        }).toList();
+        var categories = java.util.stream.IntStream.range(0, 50).mapToObj(i -> Map.of("id", UUID.randomUUID().toString(), "name", longText, "projectIds", List.of(project), "keywords", List.of(longText), "names", List.of(longText))).toList();
+        save(CATEGORIES, rules(categories, moves)).andExpect(status().isOk()).andExpect(jsonPath("$.data.moves.length()").value(500));
+        save(CATEGORIES, new LinkedHashMap<>(Map.of("categories", categories, "moves", moves, "version", 1))).andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(2));
+    }
+
     @Test void classificationKeepsItsLimits() throws Exception {
         var move = Map.of("key", "k".repeat(1200), "categoryId", "c1");
         save(CATEGORIES, rules(java.util.Collections.nCopies(50, category("c1")), java.util.Collections.nCopies(500, Map.of("key", "k", "categoryId", "c1")))).andExpect(status().isOk());
@@ -204,8 +226,10 @@ class WorkLogHttpTest {
         save(CATEGORIES, rules(List.of(), List.of(move))).andExpect(status().isOk());
         authenticate(UUID.randomUUID().toString());
         save(DEFECTS, picks(java.util.Collections.nCopies(2001, Map.of("number", "1234", "type", "improve")).toArray())).andExpect(status().isBadRequest());
-        // 기록 전체 크기(128 KiB)는 개수 상한과 따로 지킨다
-        save(CATEGORIES, rules(List.of(), java.util.Collections.nCopies(200, move))).andExpect(status().isBadRequest());
+        // 기록 전체 크기(분류 1 MiB)는 개수 상한과 따로 지킨다. 서버가 받는 가장 긴 키의 한글 500개는 넘는다
+        var longest = Map.of("key", "가".repeat(1200), "categoryId", "c1");
+        save(CATEGORIES, rules(List.of(), java.util.Collections.nCopies(500, longest))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("기록 크기는 최대 1 MiB입니다."));
         for (Map<String, Object> bad : List.of(
                 rules(java.util.Collections.nCopies(51, category("c1")), List.of()), rules(List.of(), java.util.Collections.nCopies(501, Map.of("key", "k", "categoryId", "c1"))),
                 rules(List.of(), List.of(Map.of("key", "k".repeat(1201), "categoryId", "c1"))), rules(List.of(), List.of(Map.of("key", "k"))),

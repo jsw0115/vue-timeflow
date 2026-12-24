@@ -28,6 +28,8 @@ import PageActions from '../../components/PageActions.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import RecordsNav from '../records/RecordsNav.vue'
+import ListLoadState from '../../components/ListLoadState.vue'
+import RoutineUnread from './RoutineUnread.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -56,12 +58,16 @@ const FILTER_GROUPS = computed(() => [
   },
 ])
 
+// 이력을 못 읽은 루틴은 완료 여부를 모른다. 안 한 것으로 세지 않는다. 로그아웃 루틴에는 이 칸이 없다
+const unread = (routine) => routine.historyLoaded === false
+// 다시 읽기에 실패한 연속·달성률은 낡았을 수 있어 숫자를 비운다
+const unsure = (routine) => unread(routine) || routineStore.historyFailed(routine)
 const visible = computed(() => {
   const k = query.value.trim()
   return routines.value.filter((r) => {
     const scope = filters.value.scope
     if (scope === '오늘' && !isRoutineToday(r)) return false
-    if (scope === '미완료' && (r.done || r.paused)) return false
+    if (scope === '미완료' && (r.done || r.paused || unread(r))) return false
     if (scope === '쉬는 중' && !r.paused && !isRestToday(r)) return false
     if (filters.value.category !== '전체' && r.category !== filters.value.category) return false
     if (k && !r.title.includes(k) && !(r.category ?? '').includes(k)) return false
@@ -71,6 +77,7 @@ const visible = computed(() => {
 const todayList = computed(() => routines.value.filter((r) => isRoutineToday(r)))
 const doneCount = computed(() => todayList.value.filter((r) => r.done).length)
 const progress = computed(() => (todayList.value.length ? Math.round((doneCount.value / todayList.value.length) * 100) : 0))
+const todayUnread = computed(() => todayList.value.some(unread))
 
 /* ---------- 만들기 · 수정 ---------- */
 const showModal = ref(false)
@@ -255,6 +262,7 @@ const restError = computed(() => {
   if (!restDates.value.length) return tr('이 기간에는 예정된 회차가 없어요.')
   const already = skipDates(r.recurrence)
   if (restDates.value.every((date) => already.has(date))) return tr('이미 쉬는 날로 정한 기간이에요.')
+  if (unread(r) && restDates.value.includes(today.value)) return tr('오늘 완료 여부를 확인하지 못해 오늘은 쉬는 날로 정할 수 없어요. 확인한 뒤 정해주세요.')
   if (r.done && restDates.value.includes(today.value)) return tr('오늘 완료한 루틴은 쉬는 날로 정할 수 없어요. 체크를 해제한 뒤 정해주세요.')
   if (retroOver.value) return retroOver.value
   return recurrenceError(restNextRule.value, r.startDate ?? today.value)
@@ -334,10 +342,10 @@ async function removeRoutine(r) {
   <p v-if="routineStore.notice.message || actionMessage" class="input-field-help" data-state="error" role="status">{{ tr(routineStore.notice.message || actionMessage) }}</p>
   <section class="card" style="margin-bottom: 16px">
     <div style="display: flex; align-items: baseline; gap: 4px; margin-bottom: 10px">
-      <b class="figure" style="font-size: 1.5625rem; letter-spacing: -1px">{{ doneCount }}<small>/{{ todayList.length }}</small></b>
-      <span style="font-size: 0.875rem; color: var(--color-muted)">{{ tr('오늘 완료 · {n}%', { n: progress }) }}</span>
+      <b class="figure" style="font-size: 1.5625rem; letter-spacing: -1px">{{ todayUnread ? '–' : doneCount }}<small>/{{ todayList.length }}</small></b>
+      <span style="font-size: 0.875rem; color: var(--color-muted)">{{ tr('오늘 완료 · {n}%', { n: todayUnread ? '–' : progress }) }}</span>
     </div>
-    <div class="progress green"><em :style="{ width: progress + '%' }"></em></div>
+    <div v-if="!todayUnread" class="progress green"><em :style="{ width: progress + '%' }"></em></div>
   </section>
 
   <ListFilterBar
@@ -355,17 +363,21 @@ async function removeRoutine(r) {
     </div>
     <div class="row routine-grid" v-for="r in visible" :key="r.id" :class="{ 'routine-paused': r.paused }">
       <label>
-        <input type="checkbox" :checked="r.done" :disabled="r.paused || isRestToday(r)" :aria-busy="routineStore.isBusy(r) ? 'true' : undefined" @click.prevent="toggleRoutine(r)" />
+        <RoutineUnread v-if="unread(r)" :failed="routineStore.historyFailed(r)" />
+        <input v-else type="checkbox" :checked="r.done" :disabled="r.paused || isRestToday(r)" :aria-busy="routineStore.isBusy(r) ? 'true' : undefined" @click.prevent="toggleRoutine(r)" />
         <span :class="{ done: r.done }">{{ r.title }}</span>
         <small style="color: var(--color-muted); margin-left: 6px">{{ r.time }} · {{ tr('{n}분', { n: r.duration ?? 30 }) }}<template v-if="isRestToday(r)"> {{ tr('· 오늘 쉬는 날') }}</template></small>
       </label>
       <span class="tag">{{ dayLabel(r, tr, dayName) }}</span>
       <span class="figure">{{ goalText(r.goal) }}</span>
-      <span v-if="routineMode === 'server'" class="figure">{{ r.historyLoaded ? r.rate4w + '%' : '–' }}<small style="color: var(--color-muted)"> · {{ tr('연속 {n}일', { n: r.historyLoaded ? r.streak : '–' }) }}</small></span>
+      <span v-if="routineMode === 'server'" class="figure">{{ unsure(r) ? '–' : r.rate4w + '%' }}<small style="color: var(--color-muted)"> · {{ tr('연속 {n}일', { n: unsure(r) ? '–' : r.streak }) }}</small></span>
       <span v-else class="figure">{{ tr('{n}일', { n: r.streak }) }}<small style="color: var(--color-muted)"> · {{ tr('최고 {n}', { n: r.best }) }}</small></span>
       <span class="week-dots">
-        <i v-for="(h, i) in r.history" :key="i" :class="{ on: h }" :title="ROUTINE_DAYS[i]"></i>
-        <b class="figure">{{ routineRate(r) }}%</b>
+        <b v-if="unsure(r)" class="figure">–</b>
+        <template v-else>
+          <i v-for="(h, i) in r.history" :key="i" :class="{ on: h }" :title="ROUTINE_DAYS[i]"></i>
+          <b class="figure">{{ routineRate(r) }}%</b>
+        </template>
       </span>
       <span style="display: flex; flex-wrap: wrap; gap: 6px">
         <button class="review routine-edit" style="margin: 0" @click="openEdit(r)">{{ tr('수정') }}</button>
@@ -374,6 +386,7 @@ async function removeRoutine(r) {
         <button class="review" style="margin: 0" @click="removeRoutine(r)">{{ tr('삭제') }}</button>
       </span>
     </div>
+    <ListLoadState quiet :store="routineStore.history" loading="완료 여부를 확인하는 중이에요" failed="완료 여부를 확인하지 못했어요" />
     <p v-if="routineMode === 'server' && routineStore.state.loading && !routineStore.state.loaded" class="input-field-help" role="status">{{ tr('루틴을 불러오는 중이에요.') }}</p>
     <div v-else-if="routineMode === 'server' && routineStore.state.error && !routineStore.state.loaded" class="empty-state" role="status"><p>{{ tr('루틴을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="routineStore.reload()">{{ tr('다시 시도') }}</button></div>
     <p v-else-if="!visible.length" class="empty-state" role="status">{{ tr('조건에 맞는 루틴이 없어요. 검색어나 필터를 바꾸거나 \'+ 새 루틴\'으로 만들어 보세요.') }}</p>

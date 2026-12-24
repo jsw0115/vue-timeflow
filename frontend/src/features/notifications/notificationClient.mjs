@@ -100,6 +100,8 @@ export const needsRoutineLookup = (n, routines, today) => (
 export const shouldClearSkipNotice = (message, stillUndoable) => message === actionNotice('skipped') && !stillUndoable
 
 export function actionErrorText(error, n) {
+  // 시간 초과는 처리됐을 수 있어 못 했다고 하지 않는다
+  if (error?.timeout) return error.message
   if (error?.status === 409) return error.message || '이미 처리했거나 기간이 지난 알림이에요.'
   if (error?.status === 400 && error.message) return error.message
   if (error?.status === 404) return actionKind(n ?? {}) === 'routine' ? '루틴이 지워져 처리하지 않았어요.' : '할 일이 지워져 처리하지 않았어요.'

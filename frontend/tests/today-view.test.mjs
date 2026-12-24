@@ -22,7 +22,7 @@ test('오늘 화면은 시연 상수와 갓생 점수를 쓰지 않고, 기록�
   assert.match(v, /useRecording\(\)/); assert.match(v, /<DayTimeline/); assert.match(v, /<QuickCapture /); assert.match(v, /route\.query\.record/)
 })
 test('플래너 일간도 같은 타임라인을 쓰고 ?date=·?recording=을 유지한다', () => {
-  const p = read('views/planner/PlannerDailyView.vue'); assert.match(p, /<DayTimeline/); assert.match(p, /useDayData\(/); assert.match(p, /route\.query\.date/); assert.match(p, /route\.query\.recording/); assert.doesNotMatch(p, /function blockStyle/)
+  const p = read('views/planner/PlannerDailyView.vue'); assert.match(p, /<DayTimeline/); assert.match(p, /useDayData\(/); assert.match(p, /route\.query\.recording/); assert.match(read('components/PlannerViewSettings.vue'), /followDateQuery\(route\)/); assert.doesNotMatch(p, /function blockStyle/)
 })
 test('저장된 옛 위젯 id는 걸러진다', async () => {
   localStorage.setItem('timeflow.dashboard.v3', JSON.stringify([{ id: 'focusTime', visible: true }, { id: 'routine', visible: true }]))

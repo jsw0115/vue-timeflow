@@ -149,6 +149,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
       status.value = 'ready'
       // 적던 글이 있으면 두고, 저장할 때 version으로 다른 곳의 변경을 알아낸다
       if (!dirty.value) fill(logOn(date.value))
+      return true
     } catch {
       if (at !== loads) return
       if (data.value) stale.value = true
@@ -281,9 +282,17 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     } catch (error) {
       if (at !== view) return false
       const changed = ['conflict', 'notFound'].includes(errorKind(error))
-      removeError.value = changed ? '다른 곳에서 먼저 바꿔서 지우지 않았어요. 새로 불러온 내용을 확인해 주세요.' : '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+      // 시간 초과는 지워졌을 수 있어 못 했다고 하지 않고, 다시 읽어 확인하게 한다
+      removeError.value = error.timeout ? error.message : changed ? '다른 곳에서 먼저 바꿔서 지우지 않았어요. 새로 불러온 내용을 확인해 주세요.' : '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
       if (changed) void load()
-      return false
+      // 시간 초과는 다시 읽기를 기다려, 없어졌으면 지운 것으로 마무리한다. 이력 판을 두면 되돌리기가 지운 일지를 다시 만든다
+      if (!error.timeout || !(await load()) || at !== view || logOn(date.value)) return false
+      // load()는 고치지 않은 화면만 비운다. 적던 글은 두고 기준만 버린다
+      base.value = null
+      history.value = null
+      removeError.value = dirty.value ? '업무일지는 지워졌어요. 저장하지 않은 입력은 남겨 두었고, 저장하면 다시 만들어요.' : ''
+      saving.value.reset()
+      return true
     }
   }
 
@@ -307,7 +316,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     return result
   }
   async function clearHistory() {
-    const at = view, panel = history.value
+    const at = view, panel = history.value, day = date.value
     if (!(await ask({
       tone: 'destructive', title: tr('이 날의 이력을 지울까요?'),
       description: tr('이전 내용이 모두 지워지고 되돌릴 수 없어요. 지금 업무일지는 그대로 있어요.'),
@@ -315,12 +324,20 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     })) || at !== view) return false
     panel.error = ''
     try {
-      await client.clearHistory(date.value)
+      await client.clearHistory(day)
       panel.rows = []
       return true
-    } catch {
-      panel.error = '이력을 지우지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
-      return false
+    } catch (error) {
+      panel.error = error.timeout ? error.message : '이력을 지우지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+      if (!error.timeout) return false
+      // openHistory()는 창을 새로 만들어 안내가 사라진다. 목록만 다시 읽고, 못 읽으면 보던 것을 둔다.
+      // 그 사이 다시 지웠으면 늦은 목록은 버리고, 비었으면 지운 것으로 마무리한다(화면이 제목으로 포커스를 옮긴다)
+      const old = panel.rows
+      const rows = await client.history(day).catch(() => null)
+      if (rows && panel.rows === old) panel.rows = rows
+      if (panel.rows.length) return false
+      panel.error = ''
+      return true
     }
   }
 

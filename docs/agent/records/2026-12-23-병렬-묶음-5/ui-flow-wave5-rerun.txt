@@ -1,0 +1,36 @@
+PASS [windows] tb_device 쿠키 HttpOnly·Strict·로그인 경로(true,Strict,/api/auth/login)
+PASS [windows] 관리자 창이 열림
+PASS [windows] 동시 갱신 1회차 뒤 두 창 모두 로그인 유지
+PASS [windows] 동시 갱신 2회차 뒤 두 창 모두 로그인 유지
+PASS [windows] 동시 갱신 3회차 뒤 두 창 모두 로그인 유지
+PASS [windows] 갱신 응답 모두 200(200,200,200,200,200,200)
+PASS [windows] 사용자 창에서 로그아웃하면 관리자 창이 닫힘
+PASS [windows] 로그아웃한 로그인의 남은 refresh 토큰 0(0)
+PASS [windows] 뜻하지 않은 콘솔 오류·경고 0(0)
+PASS [routines] 320 /routines 못 읽은 루틴은 '–'이고 체크박스 없음(2, 0)
+PASS [routines] 320 /routines 가로 넘침 없음(0px)
+PASS [routines] 320 / 못 읽은 루틴은 '–'이고 체크박스 없음(2, 0)
+PASS [routines] 320 / 가로 넘침 없음(0px)
+PASS [routines] 320 키보드로 다시 시도하면 체크박스가 돌아오고 포커스가 남음(SECTION)
+PASS [routines] 320 저장 뒤 다시 읽기 실패: 체크 유지(true)와 안내
+PASS [routines] 390 /routines 못 읽은 루틴은 '–'이고 체크박스 없음(2, 0)
+PASS [routines] 390 /routines 가로 넘침 없음(0px)
+PASS [routines] 390 / 못 읽은 루틴은 '–'이고 체크박스 없음(2, 0)
+PASS [routines] 390 / 가로 넘침 없음(0px)
+PASS [routines] 390 키보드로 다시 시도하면 체크박스가 돌아오고 포커스가 남음(SECTION)
+PASS [routines] 390 저장 뒤 다시 읽기 실패: 체크 유지(true)와 안내
+PASS [routines] 768 /routines 못 읽은 루틴은 '–'이고 체크박스 없음(2, 0)
+PASS [routines] 768 /routines 가로 넘침 없음(0px)
+PASS [routines] 768 / 못 읽은 루틴은 '–'이고 체크박스 없음(2, 0)
+PASS [routines] 768 / 가로 넘침 없음(0px)
+PASS [routines] 768 키보드로 다시 시도하면 체크박스가 돌아오고 포커스가 남음(SECTION)
+PASS [routines] 768 저장 뒤 다시 읽기 실패: 체크 유지(true)와 안내
+PASS [routines] 1440 /routines 못 읽은 루틴은 '–'이고 체크박스 없음(2, 0)
+PASS [routines] 1440 /routines 가로 넘침 없음(0px)
+PASS [routines] 1440 / 못 읽은 루틴은 '–'이고 체크박스 없음(2, 0)
+PASS [routines] 1440 / 가로 넘침 없음(0px)
+PASS [routines] 1440 키보드로 다시 시도하면 체크박스가 돌아오고 포커스가 남음(SECTION)
+PASS [routines] 1440 저장 뒤 다시 읽기 실패: 체크 유지(true)와 안내
+PASS [routines] 뜻하지 않은 콘솔 오류·경고 0(0)
+
+PASS 34 / FAIL 0

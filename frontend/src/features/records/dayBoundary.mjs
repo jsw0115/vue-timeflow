@@ -2,20 +2,18 @@
 import { reactive, watch } from 'vue'
 import { session } from '../auth/session.js'
 import { apiRequest } from '../auth/apiRequest.js'
-import { accountToday } from '../quickInput/parseQuickInput.mjs'
+import { accountToday, addDays, instantAt } from '../quickInput/parseQuickInput.mjs'
+import { dDayLabel } from '../../utils/dday.mjs'
 
 export const START_HOURS = [0, 1, 2, 3, 4, 5, 6]
 
 /**
- * 날짜(YYYY-MM-DD)의 범위를 이 브라우저 시간대의 밀리초로 돌려준다. 그날 시작 시각부터 다음 날 시작 시각 직전까지다.
- * 서머타임으로 하루가 23·25시간이어도 벽시계 기준으로 다음 날 같은 시각에서 끝난다.
+ * 날짜(YYYY-MM-DD)의 범위를 순간(밀리초)으로 돌려준다. 그날 시작 시각부터 다음 날 시작 시각 직전까지다.
+ * 시간대를 주면 그 시간대(계정), 없으면 브라우저 시간대다. 서머타임으로 하루가 23·25시간이어도 벽시계 기준으로 다음 날 같은 시각에서 끝난다(서버 DayPolicy).
  */
-export function dayRange(date, startHour = 0) {
-  const start = new Date(date + 'T00:00:00')
-  start.setHours(startHour, 0, 0, 0)
-  const end = new Date(start)
-  end.setDate(end.getDate() + 1)
-  return { start: +start, end: +end }
+export function dayRange(date, startHour = 0, timeZone = '') {
+  const at = String(startHour).padStart(2, '0') + ':00'
+  return { start: instantAt(date, at, timeZone), end: instantAt(addDays(date, 1), at, timeZone) }
 }
 
 /** 프로필 PUT은 보낸 키로 추가 정보를 통째로 바꾼다. 이미 있는 소개를 함께 보내 지워지지 않게 한다. 하루 모드는 없앴다(설계 12 DEC-01). */
@@ -82,4 +80,10 @@ export function createDayBoundary({ request = apiRequest, owner = () => session.
 }
 
 export const dayBoundary = createDayBoundary()
+/** 계정 오늘을 기본값으로 둔 칸: 계정 정보가 늦게 와 오늘이 바뀌면, 기본값 그대로인 동안만 따라간다 */
+export function followToday(current, move) {
+  watch(() => dayBoundary.today(), (day, before) => { if (current() === before) move(day) })
+}
+/** D-Day 남은 날 문구. 저장소의 dday는 브라우저 날짜로 만든 값이라 화면에서 계정 오늘로 다시 센다(DEC-163) */
+export const ddayText = (item) => (item?.isoDate ? dDayLabel(item.isoDate, dayBoundary.today()) : item?.dday)
 watch(() => session.userId, () => { void dayBoundary.load() }, { immediate: true })

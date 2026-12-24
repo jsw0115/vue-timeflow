@@ -1,0 +1,60 @@
+PASS [windows] tb_device 쿠키 HttpOnly·Strict·로그인 경로(true,Strict,/api/auth/login)
+PASS [windows] 관리자 창이 열림
+PASS [windows] 동시 갱신 1회차 뒤 두 창 모두 로그인 유지
+PASS [windows] 동시 갱신 2회차 뒤 두 창 모두 로그인 유지
+PASS [windows] 동시 갱신 3회차 뒤 두 창 모두 로그인 유지
+PASS [windows] 갱신 응답 모두 200(200,200,200,200,200,200)
+FAIL [windows] 중단: locator.click: Timeout 15000ms exceeded.
+PASS [windows] 뜻하지 않은 콘솔 오류·경고 0(0)
+FAIL [routines] 중단: POST /api/routine-records 400 goal 필드가 필요합니다.
+PASS [routines] 뜻하지 않은 콘솔 오류·경고 0(0)
+INFO [zone] 브라우저(서울) 2026-12-24, 계정(LA) 2026-12-23
+PASS [zone] 390 오늘 화면이 계정 날짜(12월 23일)
+PASS [zone] 390 / 가로 넘침 없음(0px)
+PASS [zone] 390 일간 플래너가 계정 날짜와 시간대 안내
+PASS [zone] 390 /planner/weekly 가로 넘침 없음(0px)
+PASS [zone] 1440 오늘 화면이 계정 날짜(12월 23일)
+PASS [zone] 1440 / 가로 넘침 없음(0px)
+PASS [zone] 1440 일간 플래너가 계정 날짜와 시간대 안내
+PASS [zone] 1440 /planner/weekly 가로 넘침 없음(0px)
+PASS [zone] 뜻하지 않은 콘솔 오류·경고 0(0)
+PASS [donut] 320 /stats/daily '휴식' 줄무늬(2곳)
+PASS [donut] 320 /stats/daily 가로 넘침 없음(0px)
+PASS [donut] 320 /planner/monthly '휴식' 줄무늬(2곳)
+PASS [donut] 320 /planner/monthly 가로 넘침 없음(0px)
+PASS [donut] 320 /stats '휴식' 줄무늬(2곳)
+PASS [donut] 320 /stats 가로 넘침 없음(0px)
+PASS [donut] 390 /stats/daily '휴식' 줄무늬(2곳)
+PASS [donut] 390 /stats/daily 가로 넘침 없음(0px)
+PASS [donut] 390 /planner/monthly '휴식' 줄무늬(2곳)
+PASS [donut] 390 /planner/monthly 가로 넘침 없음(0px)
+PASS [donut] 390 /stats '휴식' 줄무늬(2곳)
+PASS [donut] 390 /stats 가로 넘침 없음(0px)
+PASS [donut] 768 /stats/daily '휴식' 줄무늬(2곳)
+PASS [donut] 768 /stats/daily 가로 넘침 없음(0px)
+PASS [donut] 768 /planner/monthly '휴식' 줄무늬(2곳)
+PASS [donut] 768 /planner/monthly 가로 넘침 없음(0px)
+PASS [donut] 768 /stats '휴식' 줄무늬(2곳)
+PASS [donut] 768 /stats 가로 넘침 없음(0px)
+PASS [donut] 1440 /stats/daily '휴식' 줄무늬(2곳)
+PASS [donut] 1440 /stats/daily 가로 넘침 없음(0px)
+PASS [donut] 1440 /planner/monthly '휴식' 줄무늬(2곳)
+PASS [donut] 1440 /planner/monthly 가로 넘침 없음(0px)
+PASS [donut] 1440 /stats '휴식' 줄무늬(2곳)
+PASS [donut] 1440 /stats 가로 넘침 없음(0px)
+PASS [donut] 뜻하지 않은 콘솔 오류·경고 0(0)
+INFO [inputs] 320 /planner/daily 16px 미만 입력 0개
+PASS [inputs] 320 /planner/daily 가로 넘침 없음(0px)
+INFO [inputs] 320 /routines?new=1 16px 미만 입력 0개
+PASS [inputs] 320 /routines?new=1 가로 넘침 없음(0px)
+INFO [inputs] 320 /settings/profile 16px 미만 입력 0개
+PASS [inputs] 320 /settings/profile 가로 넘침 없음(0px)
+INFO [inputs] 390 /planner/daily 16px 미만 입력 0개
+PASS [inputs] 390 /planner/daily 가로 넘침 없음(0px)
+INFO [inputs] 390 /routines?new=1 16px 미만 입력 0개
+PASS [inputs] 390 /routines?new=1 가로 넘침 없음(0px)
+INFO [inputs] 390 /settings/profile 16px 미만 입력 0개
+PASS [inputs] 390 /settings/profile 가로 넘침 없음(0px)
+PASS [inputs] 뜻하지 않은 콘솔 오류·경고 0(0)
+
+PASS 49 / FAIL 2
