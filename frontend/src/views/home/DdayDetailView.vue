@@ -27,6 +27,10 @@ watchEffect(() => {
   if (!item.value || base.value?.id === item.value.id) return
   base.value = { ...item.value }
   draft.value = { title: item.value.title, category: item.value.category, date: '', body: item.value.body || '' }
+  // 같은 화면에서 다른 D-Day로 옮기면 앞 D-Day의 비교 화면과 저장·삭제 문구를 남기지 않는다(다시 저장이 앞 D-Day를 덮지 않게)
+  conflict.value = null
+  saving.reset()
+  removing.reset()
 })
 
 async function save() {
@@ -49,6 +53,7 @@ const compareRows = computed(() => {
 function keepMine() {
   base.value = { ...conflict.value.latest }
   conflict.value = null
+  removing.reset()
   save()
 }
 function useLatest() {
@@ -56,6 +61,7 @@ function useLatest() {
   base.value = { ...latest }
   conflict.value = null
   saving.reset()
+  removing.reset()
   draft.value = { title: latest.title, category: latest.category, date: '', body: latest.body || '' }
 }
 // 고정도 연 때의 version으로 보내고, 내 변경이면 기준 version을 따라 올린다(이어서 저장할 때 내 변경과 충돌하지 않게)
@@ -67,8 +73,13 @@ async function pin() {
 const removeMessage = computed(() => (removing.state.status === 'failed' || removing.state.status === 'conflict') ? (removing.state.error?.kind === 'conflict' ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : removing.state.message.replace('저장하지', '삭제하지')) : '')
 async function remove() {
   if (!item.value) return
-  const result = await removing.run(() => removeDday(item.value.id, base.value))
+  // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
+  const { id } = item.value
+  const result = await removing.run(() => removeDday(id, conflict.value ? conflict.value.latest : base.value))
+  // 그사이 다른 D-Day로 옮겼으면 이동·비교 화면·실패 문구 없이 둔다
+  if (base.value?.id !== id) return removing.reset()
   if (result.ok || result.error?.kind === 'notFound') router.push('/dday')
+  else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
 }
 </script>
 

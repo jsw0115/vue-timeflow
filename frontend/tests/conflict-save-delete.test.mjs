@@ -1,6 +1,8 @@
 // 409 뒤의 "내 내용으로 다시 저장"과 삭제가 실제로 보낸 요청(방법·주소·version·본문)을 version을 검사하는 가짜 서버로 확인한다(UF-84).
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
+import { createRenderer, h, ssrContextKey } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { load, mount, startSsr, stopSsr } from './helpers/ssr.mjs'
 import { translate } from '../src/features/i18n/translate.mjs'
 
@@ -246,6 +248,7 @@ const SCREENS = {
   일정: { base: '/api/schedules', row: SERIES, file: 'views/events/EventListView.vue', url: '/events', open: (vm) => { vm.activeId = 'd1'; vm.openDetail() }, draft: 'detailDraft', held: 'base', remove: 'removeActive', save: 'saveDetail' },
   '할 일': { base: '/api/tasks', row: { title: '회의', status: 'TODO' }, file: 'views/tasks/TaskDetailView.vue', url: '/tasks/d1', props: { id: 'd1' }, open: () => {}, draft: 'draft', held: 'base', remove: 'remove', save: 'save' },
   메모: { base: '/api/memos', row: { title: '회의', body: '' }, file: 'views/memo/MemoInboxView.vue', url: '/memos', open: (vm) => vm.openEdit(vm.visibleMemos[0]), draft: 'editDraft', held: 'editing', remove: 'removeMemo', save: 'saveEdit' },
+  'D-Day': { base: '/api/ddays', row: { title: '회의', date: '2026-12-31', category: '개인', body: '' }, file: 'views/home/DdayDetailView.vue', url: '/dday/d1', open: () => {}, draft: 'draft', held: 'base', remove: 'remove', save: 'save' },
 }
 const forEachScreen = async (run) => {
   for (const [name, screen] of Object.entries(SCREENS)) {
@@ -259,7 +262,8 @@ const forEachScreen = async (run) => {
     const remove = async () => {
       const job = vm[screen.remove]()
       await flush()
-      confirmState.resolve(true)
+      // D-Day 상세는 확인 창이 없다
+      confirmState.resolve?.(true)
       await job
       return server.take().map(brief)
     }
@@ -396,4 +400,52 @@ test('일정을 지우는 중에 다른 일정을 열면, 늦게 온 409의 비�
   const shown = vm.conflict?.latest.id
   if (shown) { vm.keepMine(); await flush() }
   assert.deepEqual([server.db.get('d1').title, shown, vm.base.id, vm.detailDraft.title], ['남의 제목', undefined, 'd2', '다른 일정의 내 입력'])
+})
+
+/** D-Day 상세를 아무것도 그리지 않는 렌더러로 붙인다. 주소의 id가 바뀔 때 감시를 실제로 돌린다(앱은 같은 화면을 다시 쓴다). */
+async function liveDday() {
+  const component = (await load('views/home/DdayDetailView.vue')).default, node = () => ({})
+  const router = createRouter({ history: createMemoryHistory(), routes: ['/dday/:id', '/dday'].map((path) => ({ path, component: { render: () => null } })) })
+  await router.push('/dday/d1')
+  const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {} })
+  let vm
+  const app = createApp({ render: () => h(component) }).use(router).provide(ssrContextKey, {})
+  app.mixin({ created() { if (this.$.type === component) vm = this.$.setupState } })
+  app.config.warnHandler = () => {} // SSR로 불러온 SFC에는 클라이언트 render가 없다는 경고뿐이다
+  app.mount({})
+  return { app, vm, go: async (id) => { await router.push('/dday/' + id); await flush() } }
+}
+
+test('D-Day 삭제가 409로 막힌 뒤나 막히기 전에 다른 D-Day로 옮기면, 비교 화면이 따라가 앞 D-Day를 덮지 않는다', async () => {
+  for (const when of ['막힌 뒤', '막히기 전']) {
+    const row = SCREENS['D-Day'].row
+    const server = await signIn('/api/ddays', [{ ...row, id: 'd1' }, { ...row, id: 'd2', title: '다른 날' }])
+    const { app, vm, go } = await liveDday()
+    server.change('d1', { title: '남의 제목' })
+    let release = () => {}
+    if (when === '막히기 전') server.fail = (method) => (method === 'DELETE' ? new Promise((resolve) => { release = () => resolve(0) }) : 0)
+    const job = vm.remove()
+    await flush()
+    await go('d2')
+    vm.draft.title = '다른 날의 내 입력'
+    release()
+    await job
+    const shown = vm.conflict?.latest.id
+    if (shown) { vm.keepMine(); await flush() }
+    assert.deepEqual([server.take().map(brief), server.db.get('d1').title, shown, vm.base.id, vm.draft.title], [['DELETE d1 1'], '남의 제목', undefined, 'd2', '다른 날의 내 입력'], when)
+    app.unmount()
+  }
+})
+
+test('D-Day 저장이 409로 막힌 뒤 다른 D-Day로 옮겨도 비교 화면이 따라가지 않는다', async () => {
+  const row = SCREENS['D-Day'].row
+  const server = await signIn('/api/ddays', [{ ...row, id: 'd1' }, { ...row, id: 'd2', title: '다른 날' }])
+  const { app, vm, go } = await liveDday()
+  server.change('d1', { title: '남의 제목' })
+  await vm.save()
+  assert.equal(vm.conflict?.latest.id, 'd1')
+  await go('d2')
+  if (vm.conflict) { vm.keepMine(); await flush() }
+  assert.deepEqual([server.take().map(brief), server.db.get('d1').title, vm.conflict, vm.base.id], [['PUT d1 1'], '남의 제목', null, 'd2'])
+  app.unmount()
 })
