@@ -580,3 +580,110 @@ test('할 일을 저장하는 중에 다른 곳에 갔다 돌아오면, 저장 �
   assert.deepEqual([server.db.get('d1').title, vm.conflict?.latest.title, vm.draft.body], ['첫 일의 내 입력', '첫 일의 내 입력', '돌아와 적은 내용'])
   app.unmount()
 })
+
+/* ---------- 저장·삭제하는 중에 주소가 바뀌어 다른 일정이 열릴 때 ---------- */
+/** /events?id=d2에서 /events?id=d1로 와 d1을 열어 둔다. back()은 뒤로 가기로 d2를 다시 연다. */
+async function liveEvents() {
+  const server = await signIn('/api/schedules', [{ ...SERIES, id: 'd1' }, { ...SERIES, id: 'd2', title: '다른 일정' }])
+  const screen = await live('views/events/EventListView.vue', '/events?id=d2')
+  await screen.go('/events?id=d1')
+  assert.equal(screen.vm.base.id, 'd1')
+  screen.vm.detailDraft.title = '첫 일정의 내 입력'
+  return { ...screen, server, back: async () => { screen.router.back(); await flush(); assert.equal(screen.vm.base.id, 'd2') } }
+}
+/** d2의 창이 열린 채 상태 문구·비교 화면 없이 풀려 있고, 이어서 저장하면 d2로 간다. */
+async function savesSecond(vm, server, d1Title) {
+  assert.deepEqual([vm.showDetailModal, vm.base?.id, vm.activeId, vm.conflict, vm.locked, vm.saving.state.status, vm.removing.state.status, vm.splitMessage], [true, 'd2', 'd2', null, false, 'idle', 'idle', ''])
+  server.take()
+  vm.detailDraft.title = '다른 일정의 내 입력'
+  vm.saveDetail()
+  await flush()
+  assert.deepEqual([server.take().map(brief), server.db.get('d1')?.title, server.db.get('d2').title], [['PUT d2 1'], d1Title, '다른 일정의 내 입력'])
+}
+
+test('일정을 저장하는 중에 뒤로 가기로 다른 일정이 열리면, 늦은 저장 409가 그 창에 비교 화면을 띄우거나 앞 일정을 덮지 않는다', async () => {
+  const { app, vm, server, back } = await liveEvents()
+  server.change('d1', { title: '남의 제목' })
+  const release = holdOne(server, 'PUT')
+  vm.saveDetail()
+  await flush()
+  await back()
+  // 앞 저장이 끝나기 전에는 새 창의 저장을 겹쳐 보내지 않는다
+  vm.saveDetail()
+  await flush()
+  assert.deepEqual([server.take().map(brief), vm.locked], [['PUT d1 1'], true])
+  release()
+  await flush()
+  if (vm.conflict) { vm.detailDraft.title = '다른 일정의 내 입력'; vm.keepMine(); await flush() }
+  assert.deepEqual([server.take().map(brief), server.db.get('d1').title], [[], '남의 제목'])
+  await savesSecond(vm, server, '남의 제목')
+  app.unmount()
+})
+
+test('일정을 저장하는 중에 뒤로 가기로 다른 일정이 열리면, 저장이 끝나도 그 창을 닫지 않는다', async () => {
+  const { app, vm, server, router, back } = await liveEvents()
+  const release = holdOne(server, 'PUT')
+  vm.saveDetail()
+  await flush()
+  await back()
+  release()
+  await flush()
+  assert.equal(router.currentRoute.value.fullPath, '/events?id=d2')
+  await savesSecond(vm, server, '첫 일정의 내 입력')
+  app.unmount()
+})
+
+test('일정을 지우는 중에 뒤로 가기로 다른 일정이 열리면, 삭제가 끝나거나 막혀도 그 창을 닫거나 문구를 남기지 않는다', async () => {
+  for (const outcome of ['성공', '409', '500']) {
+    const { app, vm, server, back } = await liveEvents()
+    if (outcome === '409') server.change('d1', { title: '남의 제목' })
+    let release
+    server.fail = (method) => (method === 'DELETE' ? new Promise((resolve) => { release = () => resolve(outcome === '500' ? 500 : 0) }) : 0)
+    vm.removeActive()
+    await flush()
+    confirmState.resolve(true)
+    await flush()
+    await back()
+    release()
+    await flush()
+    await savesSecond(vm, server, { 성공: undefined, 409: '남의 제목', 500: '회의' }[outcome])
+    app.unmount()
+  }
+})
+
+test('일정 삭제를 확인하는 사이 뒤로 가기로 다른 일정이 열리면, 확인을 눌러도 그 일정을 지우지 않는다', async () => {
+  const { app, vm, server, back } = await liveEvents()
+  vm.removeActive()
+  await flush()
+  await back()
+  confirmState.resolve(true)
+  await flush()
+  assert.deepEqual([server.take().map(brief), [...server.db.keys()]], [[], ['d1', 'd2']])
+  app.unmount()
+})
+
+test('나누는 중에 뒤로 가기로 다른 일정이 열린 뒤 새 일정이 남으면, 그 창은 그대로 두고 앞 일정만 계속 막는다', async () => {
+  const { app, vm, server, go, back } = await liveEvents()
+  await go('/events?id=d1&occurrence=' + DAY)
+  vm.closeDetail()
+  await flush()
+  await go('/events?id=d2')
+  await go('/events?id=d1&occurrence=' + DAY)
+  vm.selectScope('following')
+  vm.detailDraft.title = '바꾼 회의'
+  let release
+  server.fail = (method, path) => (method === 'PUT' ? new Promise((resolve) => { release = () => resolve(500) }) : method === 'DELETE' && path.includes('/n') ? 500 : 0)
+  vm.saveDetail()
+  await flush()
+  await back()
+  release()
+  await flush()
+  server.fail = () => 0
+  await savesSecond(vm, server, '회의')
+  await go('/events?id=d1')
+  vm.detailDraft.title = '다시 저장'
+  vm.saveDetail()
+  await flush()
+  assert.deepEqual([vm.base.id, Boolean(vm.splitLeft), vm.splitMessage, server.take()], ['d1', true, LEFT, []])
+  app.unmount()
+})

@@ -120,6 +120,14 @@ const rechecking = ref(false)
 const splitNote = ref(null)
 watch(splitNotice, (text) => { if (text && document.activeElement === document.body) splitNote.value?.focus() }, { flush: 'post' })
 const locked = computed(() => saving.state.status === 'saving' || removing.state.status === 'saving')
+// 저장·삭제하는 중에 주소가 바뀌면(뒤로 가기) 다른 일정이 열린다. 진행 중인 표시는 남겨 겹쳐 보내지 않게 하고, 끝나면 그 요청 쪽에서 지운다
+const settle = (state) => { if (state.state.status !== 'saving') state.reset() }
+// 요청을 보낸 창이 그대로 열려 있는지. 아니면 결과를 버리고 상태 문구도 지운다
+const stillOpen = (opened, state) => {
+  if (showDetailModal.value && base.value === opened) return true
+  settle(state)
+  return false
+}
 // 저장·건너뛰기·되돌리기는 저장 상태를 함께 쓰므로 누른 버튼을 기억해 그 버튼에만 진행 표시를 둔다
 const action = ref('')
 const pressed = computed(() => (saving.state.status === 'saving' ? action.value : ''))
@@ -200,8 +208,8 @@ function openDetail(date = '') {
   base.value = { ...active.value }
   conflict.value = null
   splitNotice.value = ''
-  saving.reset()
-  removing.reset()
+  settle(saving)
+  settle(removing)
   occurrenceDate.value = isRepeating(active.value) && date ? date : ''
   scope.value = occurrenceDate.value ? 'this' : 'all'
   resetDrafts()
@@ -228,7 +236,9 @@ async function run(task, retry, key) {
   retryAction = retry
   conflict.value = null
   splitNotice.value = ''
+  const opened = base.value
   const result = await saving.run(task)
+  if (!stillOpen(opened, saving)) return
   if (result.ok) {
     if (result.value?.created) activeId.value = result.value.created.id
     closeDetail()
@@ -331,6 +341,7 @@ const removeMessage = computed(() => {
 })
 async function removeActive() {
   if (locked.value) return
+  const opened = base.value
   if (!active.value) return
   if (!(await tbConfirm({
     tone: 'destructive',
@@ -338,16 +349,18 @@ async function removeActive() {
     description: (isRepeating(active.value) ? tr('반복 일정이라 모든 회차가 함께 지워져요.') + ' ' : '') + deleteScopeText(eventMode.value),
     confirmLabel: tr('일정 삭제'),
   }))) return
+  // 확인 창은 쿼리만 바뀌면 그대로 있다. 묻는 사이 다른 일정이 열렸으면 그 일정을 지우지 않는다
+  if (base.value !== opened) return
   // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
-  const opened = base.value, target = conflict.value ? conflict.value.latest : opened ?? active.value
+  const target = conflict.value ? conflict.value.latest : opened ?? active.value
   const result = await removing.run(() => eventStore.remove(target))
+  if (result.error?.timeout) await eventStore.reload()
+  if (!stillOpen(opened, removing)) return
   if (result.error?.timeout) {
-    await eventStore.reload()
-    // 다시 읽어 없어졌으면 지워진 것이다. 그 사이 창을 닫았거나 다른 일정을 열었으면 건드리지 않는다
-    if (eventStore.state.error || events.value.some((e) => e.id === target.id) || !showDetailModal.value || base.value !== opened) return
+    // 다시 읽어 없어졌으면 지워진 것이다
+    if (eventStore.state.error || events.value.some((e) => e.id === target.id)) return
   } else if (!result.ok && result.error?.kind !== 'notFound') {
-    // 그 사이 창을 닫았거나 다른 일정을 열었으면 그 창에 이 일정의 비교 화면을 띄우지 않는다
-    if (result.error?.kind !== 'conflict' || !showDetailModal.value || base.value !== opened) return
+    if (result.error?.kind !== 'conflict') return
     conflict.value = { latest: { ...result.error.latest } }
     // "내 내용으로 다시 저장"이 앞서 실패한 건너뛰기 등을 다시 하지 않고, 그때 고른 범위의 입력을 저장하게 한다
     retryAction = () => (scope.value === 'this' ? saveOccurrence() : saveDetail())
