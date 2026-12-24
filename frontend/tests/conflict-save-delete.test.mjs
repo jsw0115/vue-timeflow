@@ -955,3 +955,26 @@ test('이 회차 건너뛰기를 "내 내용으로" 다시 보내다 실패해�
   await flush()
   assert.deepEqual([vm.saving.state.status, vm.snapshot() === vm.pristine], ['failed', true])
 })
+
+test('다른 기기가 시작일을 옮겼으면 "내 내용으로 다시 저장"이 내 시작일과 남의 반복을 섞지 않고 내 반복을 보낸다', async () => {
+  const { eventOccurrences } = await load('utils/recurrence.mjs')
+  const weekly = (weekdays, extra) => daily({ frequency: 'weekly', weekdays, endMode: 'never', ...extra })
+  const on = (date, recurrence) => ({ startDate: date, endDate: date, recurrence })
+  const cases = {
+    // 섞이면 수요일 시작 + 월요일 반복 + 12-25 종료라 회차가 하나도 없다
+    '앞 요일로 옮김': { series: on('2026-12-23', weekly([3], { endMode: 'until', until: '2026-12-25' })), theirs: on('2026-12-21', weekly([1], { endMode: 'until', until: '2026-12-25' })), dates: ['2026-12-23'] },
+    // 섞이면 12-23, 01-06…으로 두 사람의 것과 모두 다르다
+    '격주를 다음 주 다른 요일로 옮김': { series: on('2026-12-21', weekly([1], { interval: 2 })), theirs: on('2026-12-30', weekly([3], { interval: 2 })), dates: ['2026-12-21', '2027-01-04', '2027-01-18'] },
+  }
+  for (const [name, { series, theirs, dates }] of Object.entries(cases)) {
+    for (const by of ['save', 'remove']) {
+      const { server, id, row, vm } = await keepMineAfter({ scope: 'all', series, theirs, by })
+      assert.deepEqual([server.take().map(brief), row().title, eventOccurrences([row()], '2026-12-14', '2027-01-20').map((item) => item.startDate), vm.showDetailModal], [[`PUT ${id} 2`], '내 제목', dates, false], `${name} ${by}`)
+    }
+  }
+})
+
+test('다른 기기가 시작일을 옮겼어도 "이 회차부터"는 최신 반복을 나눈 뒷부분을 쓴다', async () => {
+  const { row, made } = await keepMineAfter({ scope: 'following', theirs: { startDate: '2026-12-22', endDate: '2026-12-22', recurrence: daily({ exceptions: [skipOf('2026-12-26')] }) } })
+  assert.deepEqual([row().startDate, row().recurrence.until, made().title, made().startDate, skipsOf(made()), made().recurrence.count], ['2026-12-22', '2026-12-23', '내 제목', DAY, ['2026-12-26'], 8])
+})
