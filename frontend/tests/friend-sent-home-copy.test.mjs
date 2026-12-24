@@ -1,6 +1,7 @@
 // 친구 찾기 창의 "요청 보냄" 상태(서버 목록 기준, 눌러도 무동작, 포커스 유지)와 휴대폰에도 맞는 홈 유형 안내 문구를 검사한다.
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { startSsr, stopSsr, load, drawn } from './helpers/ssr.mjs'
 import { EN } from '../src/features/i18n/dictionary.mjs'
 
@@ -67,4 +68,14 @@ test('요청을 보내면 같은 버튼이 disabled 없이(포커스 유지) "�
   button.on.click()
   await settle()
   assert.deepEqual(view.sent, ['p3'])
+})
+
+test('홈 유형 안내는 사이드바 없는 휴대폰에도 맞는 한 문장이고, 옛 문장은 남지 않는다', () => {
+  const home = readFileSync(new URL('../src/views/home/HomeView.vue', import.meta.url), 'utf8')
+  const next = '사용자 유형을 고르면 자주 쓰는 메뉴와 홈을 내게 맞춰 줘요.'
+  const old = '사용자 유형을 고르면 사이드바와 홈에 필요한 것만 남겨 보여 줘요.'
+  assert.ok(home.includes(`tr('${next}')`))
+  assert.ok(!home.includes(old))
+  assert.equal(EN[next], 'Pick a user type to tailor your frequent menu items and Home.')
+  assert.ok(!(old in EN))
 })

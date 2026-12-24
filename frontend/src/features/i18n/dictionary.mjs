@@ -3089,7 +3089,7 @@ export const EN = {
   "내 메뉴 한도({max}개)를 넘어 빠지는 메뉴: {names}": "Removed for going over the My menu limit ({max}): {names}",
   "홈에 켜는 위젯: {names}. 나머지 위젯은 꺼지고 홈의 화면 편집에서 다시 켤 수 있어요.": "Home widgets turned on: {names}. Other widgets are turned off, and you can turn them back on in Edit layout on Home.",
   "나머지 메뉴는 사이드바 '모든 메뉴'를 누르면 모두 보여요. 지우는 기록은 없어요.": "Select 'All menus' in the sidebar to see every other menu. No records are deleted.",
-  "사용자 유형을 고르면 사이드바와 홈에 필요한 것만 남겨 보여 줘요.": "Pick a user type to keep only what you need in the sidebar and on Home.",
+  "사용자 유형을 고르면 자주 쓰는 메뉴와 홈을 내게 맞춰 줘요.": "Pick a user type to tailor your frequent menu items and Home.",
   "유형 고르기": "Pick a type",
   "사용자 유형": "User type",
   "사용자 유형, 화면 밀도, 표시 언어, 하루의 기준을 정해요": "Set your user type, display density, display language and when your day starts",
