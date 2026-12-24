@@ -191,12 +191,19 @@ function describeException(x) {
 // 회차 예외 되돌리기는 다른 입력처럼 저장할 때 반영한다
 function restoreException(date) { detailDraft.value.recurrence = removeException(detailDraft.value.recurrence, date) }
 
+// 입력의 반복을 이 일정의 것으로 채운다. 나누는 입력이면 뒷부분의 반복이다. 채운 값은 내가 반복을 바꿨는지 가르는 데 쓴다
+let filledRule = ''
+function fillRule(event) {
+  detailDraft.value.recurrence = makeRecurrence((followingSplit.value?.tail ?? event).recurrence)
+  filledRule = JSON.stringify(detailDraft.value.recurrence)
+}
 function resetDrafts() {
   const e = active.value
   sent = ''
   const split = followingSplit.value
   tailDraft.value = !!split
-  detailDraft.value = { ...e, body: e.body ?? '', attendeeIds: [...(e.attendeeIds ?? [])], recurrence: makeRecurrence(split ? split.tail.recurrence : e.recurrence), ...(split ? { startDate: split.tail.startDate, endDate: split.tail.endDate } : {}) }
+  detailDraft.value = { ...e, body: e.body ?? '', attendeeIds: [...(e.attendeeIds ?? [])], ...(split ? { startDate: split.tail.startDate, endDate: split.tail.endDate } : {}) }
+  fillRule(e)
   const changed = overrideFor(e.recurrence, occurrenceDate.value) ?? {}
   occurrenceDraft.value = { title: changed.title ?? e.title, startTime: changed.startTime ?? e.startTime, endTime: changed.endTime ?? e.endTime }
   pristine.value = snapshot()
@@ -327,6 +334,8 @@ const compareRows = computed(() => {
 function keepMine() {
   base.value = { ...conflict.value.latest }
   conflict.value = null
+  // 내가 반복을 바꾸지 않았으면 최신 반복을 쓴다. 비교 화면에 없는 남의 변경(건너뛴 회차 등)을 모르고 되돌리지 않는다
+  if (scope.value !== 'this' && !cannotSplit.value && JSON.stringify(detailDraft.value.recurrence) === filledRule) fillRule(base.value)
   settle(removing)
   retryAction?.()
 }

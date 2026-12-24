@@ -833,3 +833,125 @@ test('나누기가 저장된 것을 다시 불러와 알았을 때, 보낸 뒤�
 test('나누기 뒤에 고친 내용이 저장되지 않았다는 안내는 영어로도 나온다', () => {
   assert.match(translate(LATER, 'en'), /^The split was saved, but/)
 })
+
+/* ---------- 다른 기기가 바꾼 반복과 "내 내용으로 다시 저장" ---------- */
+const skipOf = (date) => ({ date, action: 'skip' })
+const skipsOf = (row) => (row?.recurrence.exceptions ?? []).filter((item) => item.action === 'skip').map((item) => item.date)
+/** 일정을 열어 고친 뒤 막히게 하고 "내 내용으로 다시 저장"한다. 다른 기기는 26일을 건너뛰게 했다. */
+async function keepMineAfter({ scope, edit = () => {}, by = 'save', theirs = { recurrence: daily({ exceptions: [skipOf('2026-12-26')] }) }, series }) {
+  const id = 'e' + ++seriesNo
+  const server = await signIn('/api/schedules', [{ ...SERIES, ...series, id }])
+  const { vm } = await mount('views/events/EventListView.vue', {}, '/events')
+  vm.activeId = id
+  vm.openDetail(scope === 'all' ? '' : DAY)
+  if (scope === 'this') vm.occurrenceDraft.title = '내 제목'
+  else { vm.selectScope(scope); vm.detailDraft.title = '내 제목'; edit(vm.detailDraft) }
+  server.change(id, theirs)
+  if (by === 'remove') await startRemove(vm)
+  else if (scope === 'this') vm.saveOccurrence()
+  else vm.saveDetail()
+  await flush()
+  const rows = vm.compareRows.map((row) => ({ ...row }))
+  const made = () => [...server.db.values()].find((row) => row.id !== id)
+  server.take()
+  vm.keepMine()
+  await flush()
+  return { vm, server, id, rows, row: () => server.db.get(id), made }
+}
+
+test('내가 반복을 바꾸지 않았으면 "내 내용으로 다시 저장"이 다른 기기가 건너뛴 회차를 되살리지 않는다', async () => {
+  // 모든 회차: 저장 409와 삭제 409의 비교 화면과 결과가 같다
+  const [saved, removed] = [await keepMineAfter({ scope: 'all' }), await keepMineAfter({ scope: 'all', by: 'remove' })]
+  assert.deepEqual(removed.rows, saved.rows)
+  for (const { vm, server, id, row } of [saved, removed]) {
+    assert.deepEqual([server.take().map(brief), row().title, skipsOf(row()), row().recurrence.count, vm.showDetailModal], [[`PUT ${id} 2`], '내 제목', ['2026-12-26'], 10, false])
+  }
+  // 이 회차부터: 앞부분은 최신 반복으로 끝나고, 새 일정이 건너뛴 회차를 이어받는다
+  const following = await keepMineAfter({ scope: 'following' })
+  assert.deepEqual([following.row().title, following.row().recurrence.until, skipsOf(following.row())], ['회의', '2026-12-23', []])
+  assert.deepEqual([following.made().title, following.made().startDate, skipsOf(following.made()), following.made().recurrence.count], ['내 제목', DAY, ['2026-12-26'], 7])
+  // 이 회차만: 이 회차의 변경만 더한다
+  const one = await keepMineAfter({ scope: 'this' })
+  assert.deepEqual([one.row().title, one.row().recurrence.exceptions, one.made()], ['회의', [{ date: DAY, action: 'override', title: '내 제목' }, skipOf('2026-12-26')], undefined])
+})
+
+test('다른 기기가 간격·횟수를 바꿨어도 내가 반복을 바꾸지 않았으면 최신 반복을 쓴다', async () => {
+  const theirs = { recurrence: daily({ interval: 3, count: 6 }) } // 21·24·27일…
+  const all = await keepMineAfter({ scope: 'all', theirs })
+  assert.deepEqual([all.row().title, all.row().recurrence.interval, all.row().recurrence.count], ['내 제목', 3, 6])
+  const following = await keepMineAfter({ scope: 'following', theirs })
+  assert.deepEqual([following.row().recurrence.until, following.row().recurrence.interval, following.made().title, following.made().recurrence.interval, following.made().recurrence.count], ['2026-12-23', 3, '내 제목', 3, 5])
+})
+
+test('내가 반복을 바꿨으면 "내 내용으로 다시 저장"이 전처럼 내 반복을 보낸다', async () => {
+  const mine = {
+    간격: (draft) => { draft.recurrence = { ...draft.recurrence, interval: 2 } },
+    '회차 예외 되돌리기': (draft) => { draft.recurrence = { ...draft.recurrence, exceptions: draft.recurrence.exceptions.filter((item) => item.date !== '2026-12-28') } },
+  }
+  const series = { recurrence: daily({ exceptions: [skipOf('2026-12-28')] }) }
+  const theirs = { recurrence: daily({ exceptions: [skipOf('2026-12-26'), skipOf('2026-12-28')] }) }
+  for (const [name, edit] of Object.entries(mine)) {
+    const kept = name === '간격' ? ['2026-12-28'] : [], interval = name === '간격' ? 2 : 1
+    for (const by of ['save', 'remove']) {
+      const { row } = await keepMineAfter({ scope: 'all', edit, series, theirs, by })
+      assert.deepEqual([row().title, skipsOf(row()), row().recurrence.interval], ['내 제목', kept, interval], `${name} ${by}`)
+    }
+    const { row, made } = await keepMineAfter({ scope: 'following', edit, series, theirs })
+    assert.deepEqual([row().recurrence.until, made().title, skipsOf(made()), made().recurrence.interval], ['2026-12-23', '내 제목', kept, interval], name)
+  }
+})
+
+test('다시 저장하는 사이 다른 기기가 또 건너뛰면, 두 번째 "내 내용으로 다시 저장"도 그 회차를 되살리지 않는다', async () => {
+  for (const scope of ['all', 'following']) {
+    const id = 'e' + ++seriesNo
+    const server = await signIn('/api/schedules', [{ ...SERIES, id }])
+    const { vm } = await mount('views/events/EventListView.vue', {}, '/events')
+    vm.activeId = id
+    vm.openDetail(scope === 'all' ? '' : DAY)
+    vm.selectScope(scope)
+    vm.detailDraft.title = '내 제목'
+    server.change(id, { recurrence: daily({ exceptions: [skipOf('2026-12-26')] }) })
+    vm.saveDetail()
+    await flush()
+    server.change(id, { recurrence: daily({ exceptions: [skipOf('2026-12-26'), skipOf('2026-12-27')] }) })
+    vm.keepMine()
+    await flush()
+    vm.keepMine()
+    await flush()
+    const target = scope === 'all' ? server.db.get(id) : [...server.db.values()].find((row) => row.id !== id)
+    assert.deepEqual([target.title, skipsOf(target)], ['내 제목', ['2026-12-26', '2026-12-27']], scope)
+  }
+})
+
+test('나누기가 저장된 뒤 다시 연 창에서 "내 내용으로 다시 저장"해도, 나뉜 원래 일정의 반복을 되살려 새 일정과 겹치지 않는다', async () => {
+  const { vm, server, id, row } = await lostSplit()
+  vm.closeDetail()
+  vm.activeId = id
+  vm.openDetail()
+  vm.detailDraft.title = '다시 연 창의 제목'
+  await vm.recheckSplit()
+  vm.saveDetail()
+  await flush()
+  vm.keepMine()
+  await flush()
+  assert.deepEqual([row().title, row().recurrence.until, server.db.get('n1').title, server.db.size], ['다시 연 창의 제목', '2026-12-23', '바꾼 회의', 2])
+})
+
+test('최신 반복과 내 날짜가 맞지 않거나 이 회차부터 나눌 수 없으면, 보내지 않고 이유를 보이며 입력을 남긴다', async () => {
+  const late = await keepMineAfter({ scope: 'all', theirs: cut, edit: (draft) => { draft.startDate = draft.endDate = '2026-12-28' } })
+  assert.deepEqual([late.server.take(), late.row().title, late.vm.showDetailModal, late.vm.detailDraft.title, late.vm.detailDraft.startDate, late.vm.eventError(late.vm.detailDraft)], [[], '회의', true, '내 제목', '2026-12-28', '종료일은 시작일 이후로 선택해주세요.'])
+  const gone = await keepMineAfter({ scope: 'following', theirs: cut })
+  assert.deepEqual([gone.server.take(), gone.vm.splitMessage, gone.vm.detailDraft.title, gone.vm.detailDraft.recurrence.endMode], [[], GONE, '내 제목', 'count'])
+})
+
+test('이 회차 건너뛰기를 "내 내용으로" 다시 보내다 실패해도, 고친 것이 없는 창을 작성 중으로 보지 않는다', async () => {
+  const { vm, server, id } = await saveEvent({ scope: 'this', change: { recurrence: daily({ exceptions: [skipOf('2026-12-26')] }) } })
+  vm.useLatest()
+  server.change(id, { recurrence: daily({ exceptions: [skipOf('2026-12-27')] }) })
+  vm.skipOccurrence()
+  await flush()
+  server.fail = () => 500
+  vm.keepMine()
+  await flush()
+  assert.deepEqual([vm.saving.state.status, vm.snapshot() === vm.pristine], ['failed', true])
+})
