@@ -153,6 +153,7 @@ public class AuthService {
     /**
      * 새 로그인 하나(새 refresh 묶음)를 시작한다. 로그인과 비밀번호 변경이 함께 쓴다. 돌려주는 값은 본문의 토큰과, 쿠키로만 보내는 기기 표시다.
      * 부르는 쪽은 자기 트랜잭션에서 계정 행을 잠그고 본인과 계정 상태를 확인한 뒤에 부른다. 토큰은 잠근 계정의 지금 버전으로 만든다.
+     * 여기서 ApiException을 던지면 부르는 쪽의 noRollbackFor가 그대로 커밋해, 새 토큰 없이 비밀번호만 바뀐다.
      */
     public Map.Entry<TokenPairResponse, String> startSession(UserEntity user, String deviceId) {
         String accessToken = jwtTokenProvider.createAccessToken(user.getId(), user.getEmail(), user.getRole().name(), user.getAuthVersion());
