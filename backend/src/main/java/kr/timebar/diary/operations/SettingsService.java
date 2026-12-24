@@ -120,7 +120,8 @@ public class SettingsService {
         if (!account.isActive()) throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
         // 401이 아닌 이유는 탈퇴 신청과 같다(WithdrawalService.request)
         if (!passwordMatches(account, FeatureInput.requiredText(body, "currentPassword"), "비밀번호 변경")) FeatureInput.fail("비밀번호가 맞지 않아요.");
-        String password = FeatureInput.requiredText(body, "newPassword"); passwords.validateOrThrow(password);
+        // requiredText는 앞뒤 공백을 잘라, 입력한 그대로는 로그인되지 않는 비밀번호를 저장하게 된다
+        String password = FeatureInput.text(body, "newPassword"); passwords.validateOrThrow(password);
         account.changePassword(encoder.encode(password)); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC));
         return auth.startSession(account, UUID.randomUUID().toString()); // 폐기한 뒤에 만들어야 새 토큰이 남는다
     }

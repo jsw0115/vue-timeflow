@@ -12,6 +12,8 @@ import kr.timebar.diary.operations.SettingsService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -310,7 +312,8 @@ class LoginSessionHttpTest {
 
     // --- 비밀번호 변경이 주는 새 토큰(DEC-174) ---
 
-    private static final String NEXT = "new-pass-456", TOO_LONG = "비밀번호는 72바이트까지 쓸 수 있습니다. 한글은 한 글자가 3바이트, 이모지는 보통 4바이트입니다.";
+    private static final String NEXT = "new-pass-456", TOO_LONG = "비밀번호는 72바이트까지 쓸 수 있습니다. 한글은 한 글자가 3바이트, 이모지는 보통 4바이트입니다.",
+            SPACES = "비밀번호에 공백을 포함할 수 없습니다.";
 
     private Reply change(String access, String current, String next) throws Exception {
         return call(HttpMethod.PUT, "/api/user/password", access, Map.of("currentPassword", current, "newPassword", next));
@@ -410,6 +413,36 @@ class LoginSessionHttpTest {
 
         assertEquals(200, change(me.access(), PASSWORD, longest).status());
         assertEquals(200, login(me.email(), longest, null).status());
+    }
+
+    /** 앞뒤 공백을 잘라 저장하면 입력한 그대로는 로그인되지 않는다. 자르지 않고 거절한다. */
+    @ParameterizedTest @ValueSource(strings = {" " + NEXT, NEXT + " "})
+    void aNewPasswordWithAnEdgeSpaceIsRefused(String typed) throws Exception {
+        var me = member();
+        var refused = change(me.access(), PASSWORD, typed);
+        assertEquals(400, refused.status());
+        assertEquals(SPACES, refused.message());
+        assertTrue(refused.body().path("data").isNull());
+        assertNull(refused.setCookie());
+
+        assertEquals(List.of(TokenHashSupporter.sha256Hex(me.refresh())), live(me.id()));
+        assertEquals(200, profile(me.access()));
+        assertEquals(200, login(me.email(), PASSWORD, null).status());
+        assertEquals(401, login(me.email(), NEXT, null).status());
+    }
+
+    /** 가입과 관리자의 계정 만들기도 같은 규칙이다. */
+    @ParameterizedTest @ValueSource(strings = {" " + NEXT, NEXT + " "})
+    void aNewAccountsPasswordWithAnEdgeSpaceIsRefused(String typed) throws Exception {
+        var admin = superAdmin();
+        String email = UUID.randomUUID() + "@example.test";
+        var signup = call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", typed, "agreeTerms", true, "agreePrivacy", true));
+        assertEquals(400, signup.status(), "가입");
+        assertEquals(SPACES, signup.message());
+        var created = call(HttpMethod.POST, "/api/admin/users", admin.access(), Map.of("email", email, "nickname", "홍길동", "password", typed));
+        assertEquals(400, created.status(), "관리자의 계정 만들기");
+        assertEquals(SPACES, created.message());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email=?", Integer.class, email));
     }
 
     /** 로그인과 현재 비밀번호 확인은 길이를 이유로 다르게 답하지 않는다. */

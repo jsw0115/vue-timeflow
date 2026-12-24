@@ -166,7 +166,8 @@ schemas.TICKETResponse.properties.category = { anyOf: [string(), { type: 'null' 
 for (const [name, schema] of Object.entries(schemas)) if (name.endsWith('Create') && schema.description) for (const suffix of ['Update', 'Upsert']) schemas[name.slice(0, -6) + suffix].description = schema.description
 for (const name of ['DIARY', 'REVIEW']) { schemas[name + 'DateUpsert'] = object(schemas[name + 'Upsert'].properties, schemas[name + 'Upsert'].required.filter(field => field !== 'date')) }
 const resources = { '/api/schedules': 'SCHEDULE', '/api/routine-records': 'ROUTINE_RECORD', '/api/diaries': 'DIARY', '/api/memos': 'MEMO', '/api/ddays': 'DDAY', '/api/money/entries': 'MONEY', '/api/focus/sessions': 'FOCUS', '/api/events/templates': 'EVENT_TEMPLATE', '/api/planner/templates': 'PLANNER_TEMPLATE', '/api/work/records': 'WORK_RECORD', '/api/work/wiki': 'WIKI', '/api/work/wbs/nodes': 'WBS', '/api/work/career/projects': 'CAREER', '/api/work/portfolio': 'PORTFOLIO', '/api/work/portfolio-bundles': 'PORTFOLIO_BUNDLE', '/api/career/activities': 'CAREER_ACTIVITY', '/api/career/applications': 'JOB_APPLICATION', '/api/contacts': 'CONTACT', '/api/share/groups': 'GROUP', '/api/communities': 'COMMUNITY', '/api/admin/content': 'CONTENT', '/api/admin/notices': 'NOTICE' }
-const newPassword = { ...string(72), minLength: 8, description: '공백 없이 영문·숫자·특수문자 중 2종 이상. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트).' }
+const newPassword = { ...string(72), minLength: 8, description: '공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트).' }
+schemas.SignupRequest.properties.password = newPassword
 const custom = {
   'POST /api/planner/items': ref('PlannerItemCreate'),
   'PUT /api/planner/items/{id}': ref('PlannerItemUpdate'),

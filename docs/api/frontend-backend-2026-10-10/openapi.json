@@ -2463,7 +2463,7 @@
                     "type": "string",
                     "maxLength": 72,
                     "minLength": 8,
-                    "description": "공백 없이 영문·숫자·특수문자 중 2종 이상. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트)."
+                    "description": "공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트)."
                   }
                 },
                 "required": [
@@ -36511,7 +36511,7 @@
                     "type": "string",
                     "maxLength": 72,
                     "minLength": 8,
-                    "description": "공백 없이 영문·숫자·특수문자 중 2종 이상. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트)."
+                    "description": "공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트)."
                   }
                 },
                 "required": [
@@ -45884,7 +45884,10 @@
             "type": "string"
           },
           "password": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 72,
+            "minLength": 8,
+            "description": "공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트)."
           },
           "agreeTerms": {
             "type": "boolean"
