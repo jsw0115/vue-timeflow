@@ -38,7 +38,7 @@ async function finder(t, id, rows = []) {
   }
   shareClient.acceptFriend = (rowId) => {
     accepted.push(rowId)
-    return new Promise((resolve) => { answer = () => { rows.splice(0, rows.length, ...rows.map((r) => (r.id === rowId ? { ...r, status: 'ACCEPTED' } : r))); resolve() } })
+    return new Promise((resolve, reject) => { answer = (error) => { if (error) return reject(error); rows.splice(0, rows.length, ...rows.map((r) => (r.id === rowId ? { ...r, status: 'ACCEPTED' } : r))); resolve() } })
   }
   session.userId = 'me'
   const PersonFinder = (_, { slots }) => slots.default({ person: { id, nickname: '민' } })
@@ -52,7 +52,9 @@ async function finder(t, id, rows = []) {
   const button = () => view.find('button').find((b) => ['친구', '친구 요청', '요청 보냄', '보내는 중', '요청 수락', '수락하는 중'].includes(textOf(b).trim()))
   const locked = () => view.find('div').some((d) => d.class === 'modal locked')
   const state = () => ({ look: button().class, label: textOf(button()).trim(), off: button()['aria-disabled'] === 'true', sending: button()['aria-busy'] === 'true', disabled: Boolean(button().disabled) })
-  return { button, state, sent, accepted, locked, text: view.text, answer: () => answer() }
+  const modal = () => textOf(view.find('div').find((d) => String(d.class).startsWith('modal')))
+  const alerts = () => view.find('p').filter((p) => p.role === 'alert').map((p) => textOf(p).trim())
+  return { button, state, sent, accepted, locked, modal, alerts, text: view.text, answer: (error) => answer(error) }
 }
 
 test('이미 보낸 요청이 있는 사람은 "요청 보냄"이고 눌러도 초대를 보내지 않는다', async (t) => {
@@ -101,6 +103,22 @@ test('나에게 요청한 사람은 "요청 수락"이고, 같은 버튼으로 �
   await settle()
   assert.deepEqual([view.sent, view.accepted], [[], ['r2']], '사람 id가 아니라 받은 요청의 id로 한 번만 수락한다')
   assert.deepEqual([EN['요청 수락'], EN['수락하는 중']], ['Accept request', 'Accepting'])
+})
+
+test('수락이 실패하면 창에 오류 문구가 뜨고 같은 버튼이 다시 "요청 수락"이 된다', async (t) => {
+  const view = await finder(t, 'p2', [received()])
+  const button = view.button()
+  press(button)
+  await settle()
+  view.answer(Object.assign(new Error('이미 처리한 요청이에요.'), { status: 409 }))
+  await settle()
+  assert.equal(view.button(), button)
+  assert.deepEqual(view.state(), { look: 'tb-button', label: '요청 수락', off: false, sending: false, disabled: false })
+  assert.equal(view.locked(), false)
+  assert.ok(view.alerts().includes('이미 처리한 요청이에요.'))
+  assert.match(view.modal(), /이미 처리한 요청이에요\./)
+  assert.doesNotMatch(view.text(), /친구가 됐어요/)
+  assert.deepEqual(view.accepted, ['r2'])
 })
 
 test('요청을 보내면 같은 버튼이 disabled 없이(포커스 유지) "요청 보냄"이 되고, 두 번 보내지 않는다', async (t) => {
