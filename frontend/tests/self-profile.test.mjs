@@ -39,6 +39,18 @@ test('같은 이름의 주소록 연락처가 있으면 연락처를 보인다',
   assert.deepEqual([found.id, found.relation, found.email], [1, '동료', 'minjun@timebar.kr'])
 })
 
+test('다른 이름으로 로그인했으면 "김지수"에게 시연의 "나"를 붙이지 않고, 남처럼 단추 셋이 있다', async () => {
+  await signIn('한나')
+  assert.deepEqual(await pick('김지수'), { id: null, relation: '알 수 없음', email: '비공개', intro: '', streak: 0, joined: '-' })
+  const { profileModal } = await load('store/people.js')
+  Object.assign(profileModal, { open: true, name: '김지수' })
+  const html = await render('components/ProfileModal.vue')
+  profileModal.open = false
+  assert.match(html, /<span>관계<\/span><b>알 수 없음<\/b>/)
+  assert.match(html, />메시지 보내기</)
+  assert.match(html, />차단</)
+})
+
 test('로그아웃 상태의 시연 "나"는 그대로다', async () => {
   const found = await pick('김지수')
   assert.deepEqual([found.relation, found.email, found.streak], ['나', 'jisoo@timebar.kr', 61])

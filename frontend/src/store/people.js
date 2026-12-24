@@ -37,8 +37,10 @@ export function profileOf(name) {
   // 로그인한 사람을 부른 이름이다. 시연 표의 값은 섞지 않는다. 같은 이름의 연락처가 있으면 연락처가 먼저다:
   // @ 자동 완성은 연락처만 넣고, 연락처 줄의 ⓘ로는 그 사람을 보고 차단할 수 있어야 한다
   const self = !contact && !!session.userId && name === myName.value
-  const extra = self ? { relation: '나', email: session.email } : EXTRA_PROFILES[name] ?? {}
-  const detail = self ? {} : PROFILE_DETAIL[name] ?? {}
+  // 로그인했으면 시연의 '나' 값은 쓰지 않는다. 같은 이름의 다른 사람에게 관계 '나'가 붙는다
+  const noDemo = self || (!!session.userId && EXTRA_PROFILES[name]?.relation === '나')
+  const extra = self ? { relation: '나', email: session.email } : noDemo ? {} : EXTRA_PROFILES[name] ?? {}
+  const detail = noDemo ? {} : PROFILE_DETAIL[name] ?? {}
   return {
     name,
     id: contact?.id ?? null,
