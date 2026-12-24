@@ -350,3 +350,7 @@ test('네이티브에는 보안 저장소 플러그인만 넣는다. 쓰지 않�
   assert.match(text('ios/App/Podfile'), /pod 'AparajitaCapacitorSecureStorage'/)
   assert.match(text('android/capacitor.settings.gradle'), /aparajita-capacitor-secure-storage/)
 })
+
+test('Capacitor 브리지 로그를 끈다. 켜 두면 디버그 빌드가 플러그인과 주고받는 값(토큰)을 logcat과 Xcode 콘솔에 찍는다', () => {
+  assert.match(text('capacitor.config.ts'), /loggingBehavior: 'none'/)
+})

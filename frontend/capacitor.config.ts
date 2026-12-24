@@ -4,6 +4,8 @@ const config: CapacitorConfig = {
   appId: 'kr.timeflow.app',
   appName: 'Timebar Diary',
   webDir: 'dist',
+  // 기본값(debug)은 디버그 빌드에서 플러그인과 주고받는 값을 그대로 찍어 로그인 토큰이 로그에 남는다
+  loggingBehavior: 'none',
   server: { androidScheme: 'https' }
 }
 
