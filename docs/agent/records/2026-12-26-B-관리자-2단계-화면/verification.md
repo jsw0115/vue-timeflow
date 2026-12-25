@@ -7,6 +7,7 @@
 - GREEN: `node --test --test-concurrency=1`로 계획 Task 4의 파일과 `sign-out-everywhere`·`tb-overlays`·`shell-layout`·`css-cleanup` 실행. 종료 0, 331개 실패 0·건너뜀 0. PASS.
 - 그 뒤 사전에 서버 문구 두 개를 더했다. `admin-two-factor`와 `i18n-*` 58개 실패 0. PASS.
 - `npm run build:web` 종료 0. PASS.
+- 바뀐 파일을 읽거나 `src` 전체를 훑는 시험까지 넓혀 실행: 1,652개 중 2개 실패. `tb-modal-batch3`·`tb-modal-batch4`의 `TbModal` 호출 수(65곳)였다. 새 창 둘을 더한 67곳으로 고친 뒤 두 파일 PASS.
 - 조건 빼 보기: 화면의 보호 조건을 하나씩 빼고 돌린 뒤 되돌렸다. 26가지 모두 시험이 실패했다. PASS.
   - 처음에 잡지 못한 것은 초기화 단추의 `isSuper` 하나다. 바깥 조건과 겹쳐 뺐고, 바깥 조건을 빼면 시험이 실패한다.
 - 보안: IA PASS(코드가 맞기 전에는 로그인되지 않음). IN PASS(초기화는 다른 관리자에게만 보임, 서버도 거절). IL PASS(확인표·키·복구 코드가 sessionStorage와 앱 저장소에 쓰이지 않음).
