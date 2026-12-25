@@ -1,64 +1,10 @@
 // 데스크톱 앱이 자기 출처(timebar://app)에서 dist 안의 파일만 주고, 없는 자산은 404, 그 밖의 주소는 index.html을 주는지, 창 규칙·앱 하나만 켜기·개발 실행 분리와 포장 설정을 검사한다(데스크톱 설계 3-1·3-3·3-5).
-import test, { after } from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { child, launch, root, text } from './helpers/electron.mjs'
 
-const text = (rel) => readFileSync(new URL('../' + rel, import.meta.url), 'utf8')
-// 포장한 앱의 모양: dist와 electron이 나란히 있고, 그 바깥에는 내주면 안 되는 파일이 있다
-const root = mkdtempSync(path.join(tmpdir(), 'timebar desktop '))
-for (const dir of ['electron', 'dist/assets', 'dist-secret']) mkdirSync(path.join(root, dir), { recursive: true })
-for (const [file, body] of [['dist/index.html', 'index'], ['dist/assets/app.js', 'script'], ['dist/favicon.svg', 'icon'], ['package.json', 'SECRET'], ['dist-secret/key.txt', 'SECRET']]) writeFileSync(path.join(root, file), body)
-after(() => rmSync(root, { recursive: true, force: true }))
-
-/** 창 하나. main.cjs가 건 처리기를 on·ipc·open에 모은다 */
-function fakeWindow(options, calls) {
-  const window = {
-    options, on: {}, ipc: {}, did: [], minimized: false, destroyed: false,
-    webContents: {
-      on: (name, fn) => { window.on[name] = fn },
-      setWindowOpenHandler: (fn) => { window.open = (url) => fn({ url }) },
-      ipc: { on: (name, fn) => { window.ipc[name] = fn } },
-    },
-    loadURL: (url) => { calls.order.push('load'); calls.loaded.push(url) },
-    isDestroyed: () => window.destroyed,
-    isMinimized: () => window.minimized,
-    restore: () => window.did.push('restore'),
-    focus: () => window.did.push('focus'),
-  }
-  return window
-}
-
-/** main.cjs를 가짜 electron으로 돌린다. node 모듈은 따로 주지 않으면 진짜를 쓴다 */
-function launch({ isPackaged = true, lock = true, dir = path.join(root, 'electron'), modules = {}, fetch = async (url) => new Response(readFileSync(fileURLToPath(url))) } = {}) {
-  const calls = { loaded: [], handlers: {}, privileges: [], order: [], windows: [], events: {}, external: [], boxes: [], paths: {}, quit: 0 }
-  const electron = {
-    app: {
-      isPackaged,
-      getPath: (name) => path.join(root, name),
-      setName: (name) => { calls.order.push('name'); calls.name = name },
-      setPath: (name, value) => { calls.order.push('path'); calls.paths[name] = value },
-      requestSingleInstanceLock: () => { calls.order.push('lock'); return lock },
-      quit: () => { calls.quit += 1 },
-      whenReady: () => ({ then: (fn) => { calls.order.push('ready'); fn() } }),
-      on: (name, fn) => { calls.events[name] = fn },
-    },
-    BrowserWindow: Object.assign(function (options) { const window = fakeWindow(options, calls); calls.windows.push(window); return window }, { getAllWindows: () => calls.windows.filter((window) => !window.destroyed) }),
-    dialog: { showMessageBoxSync: (window, box) => { calls.boxes.push({ window, box }); return 1 } },
-    shell: { openExternal: (url) => calls.external.push(url) },
-    net: { fetch },
-    protocol: {
-      registerSchemesAsPrivileged: (list) => { calls.order.push('register'); calls.privileges.push(...list) },
-      handle: (scheme, handler) => { calls.order.push('handle'); calls.handlers[scheme] = handler },
-    },
-  }
-  const load = createRequire(import.meta.url)
-  new Function('require', '__dirname', text('electron/main.cjs'))((name) => (name === 'electron' ? electron : modules[name] ?? load(name)), dir)
-  return calls
-}
 const get = async (url, app = launch()) => {
   const response = await app.handlers.timebar({ url })
   return [response.status, await response.text()]
@@ -130,8 +76,6 @@ test('Windows 경로 규칙에서도 백슬래시·드라이브 문자·UNC로 d
 
 const BASES = [[true, 'timebar://app'], [false, 'http://localhost:5173']]
 const deny = { action: 'deny' }
-/** window가 url로 연 새 창을 Electron이 만들었을 때 */
-const child = (window, url) => { const created = fakeWindow(undefined, { order: [], loaded: [] }); window.on['did-create-window'](created, { url }); return created }
 /** window가 url로 옮겨 가려는 것을 막는가 */
 const stopped = (window, url) => { let prevented = false; window.on['will-navigate']({ url, preventDefault: () => { prevented = true } }); return prevented }
 
