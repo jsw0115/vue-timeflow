@@ -705,7 +705,7 @@ Core·workspace 마이그레이션 이력.
 | 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
 | --- | --- | --- | --- | --- | --- |
 | `id` | varchar(26) | NO | NULL | PRI | 행 식별자 |
-| `key_type` | varchar(10) | NO | NULL | MUL | 제한 키의 종류. 로그인은 `EMAIL`·`IP`, 비밀번호 변경의 현재 비밀번호 확인은 `PASSWORD`(키 값은 계정 ID)로 따로 센다. 로그인에 성공했던 브라우저는 `EMAIL` 대신 `DEVICE`(키 값은 서명한 기기 표시의 ID)로 센다(2026-12-23, DEC-161). 관리자의 2단계 코드·복구 코드 확인은 `ADMIN_2FA`(키 값은 계정 ID)로 센다(2026-12-25, 스키마 변경 없음) |
+| `key_type` | varchar(10) | NO | NULL | MUL | 제한 키의 종류. 로그인은 `EMAIL`·`IP`, 로그인한 뒤의 현재 비밀번호 확인(비밀번호 변경·탈퇴 신청·관리자의 인증 앱 바꾸기·복구 코드 재발급)은 `PASSWORD`(키 값은 계정 ID)로 함께 센다. 로그인에 성공했던 브라우저는 `EMAIL` 대신 `DEVICE`(키 값은 서명한 기기 표시의 ID)로 센다(2026-12-23, DEC-161). 관리자의 2단계 코드·복구 코드 확인은 `ADMIN_2FA`(키 값은 계정 ID)로 센다(2026-12-25, 스키마 변경 없음) |
 | `key_val` | varchar(255) | NO | NULL | 없음 | 로그인 제한 키 값 |
 | `fail_cnt` | int | NO | 0 | 없음 | 실패 횟수 |
 | `lock_utc` | datetime(6) | YES | NULL | MUL | 잠금 종료 UTC 시각 |

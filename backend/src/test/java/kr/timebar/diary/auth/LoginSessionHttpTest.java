@@ -380,7 +380,7 @@ class LoginSessionHttpTest {
     @Test void aRolledBackChangeIssuesNothing() throws Exception {
         var me = member();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            settings.password(me.id(), Map.of("currentPassword", PASSWORD, "newPassword", NEXT), null, 0);
+            settings.password(me.id(), Map.of("currentPassword", PASSWORD, "newPassword", NEXT), null, 0, null);
             status.setRollbackOnly();
         });
         assertEquals(List.of(TokenHashSupporter.sha256Hex(me.refresh())), live(me.id()));
@@ -604,7 +604,7 @@ class LoginSessionHttpTest {
                 assertEquals("이 서버에서는 2단계 인증을 쓰지 않아요.", reply.message());
             }
         }
-        assertEquals(503, call(HttpMethod.POST, "/api/admin/2fa/recovery-codes", boss.access(), null).status());
+        assertEquals(503, call(HttpMethod.POST, "/api/admin/2fa/recovery-codes", boss.access(), Map.of("password", PASSWORD)).status());
         assertEquals(503, call(HttpMethod.POST, "/api/admin/users/" + superAdmin().id() + "/2fa-reset", boss.access(), null).status());
         assertFalse(call(HttpMethod.GET, "/api/admin/policy", boss.access(), null).data().path("adminTwoFactor").asBoolean(true));
     }

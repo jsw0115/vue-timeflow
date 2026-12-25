@@ -163,14 +163,14 @@ class AccountRowConcurrencyTest {
     /** 비밀번호 변경은 새 토큰을 주므로 로그인·갱신처럼 잠근 뒤의 계정 상태를 본다(DEC-174). */
     @Test void passwordChangeFailsWhenASuspensionFinishesFirst() throws Exception {
         var user = account(UserRole.USER);
-        assertEquals("ACCOUNT_DISABLED", overlapped(user, row -> row.changeAdminState(UserRole.USER, UserStatus.SUSPENDED), () -> settings.password(user.getId(), Map.of("currentPassword", OLD, "newPassword", NEXT), null, 0)));
+        assertEquals("ACCOUNT_DISABLED", overlapped(user, row -> row.changeAdminState(UserRole.USER, UserStatus.SUSPENDED), () -> settings.password(user.getId(), Map.of("currentPassword", OLD, "newPassword", NEXT), null, 0, null)));
         assertRow(user, OLD, 1, UserRole.USER, UserStatus.SUSPENDED);
     }
 
     /** 강제 로그아웃과 2단계 인증 초기화는 계정 버전만 올린다. 그 전에 받은 토큰의 요청이 뒤늦게 새 로그인을 얻으면 안 된다. */
     @Test void passwordChangeFailsWhenAForcedLogoutFinishesFirst() throws Exception {
         var user = account(UserRole.USER);
-        assertEquals("TOKEN_EXPIRED", overlapped(user, UserEntity::invalidateSessions, () -> settings.password(user.getId(), Map.of("currentPassword", OLD, "newPassword", NEXT), null, 0)));
+        assertEquals("TOKEN_EXPIRED", overlapped(user, UserEntity::invalidateSessions, () -> settings.password(user.getId(), Map.of("currentPassword", OLD, "newPassword", NEXT), null, 0, null)));
         assertRow(user, OLD, 1, UserRole.USER, UserStatus.ACTIVE);
         assertEquals(List.of(), tokens.findByUserIdOrderByCreatedAtDesc(user.getId()));
     }

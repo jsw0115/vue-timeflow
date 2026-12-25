@@ -156,7 +156,7 @@ class AdminTwoFactorHttpTest {
 
     private Reply post(String path, String token, Object body) throws Exception { return call(HttpMethod.POST, path, token, body, null); }
     private static void refused(int status, String message, Reply reply) {
-        assertEquals(status, reply.status(), reply.body().toString());
+        assertEquals(status, reply.status(), reply.body().path("message").asText()); // 본문 전체는 남기지 않는다(토큰·복구 코드)
         assertEquals(message, reply.body().path("message").asText());
         assertTrue(reply.data().isNull(), "거절한 답에는 아무것도 없다");
         assertNull(reply.cookie());
@@ -204,16 +204,22 @@ class AdminTwoFactorHttpTest {
     }
     /** change를 한 다른 요청이 커밋하기 전에 request를 시작하고 그 답을 돌려준다. */
     private Reply overlapped(Runnable change, Callable<Reply> request) throws Exception {
-        var pool = Executors.newSingleThreadExecutor();
+        return overlapped(change, List.of(request)).get(0);
+    }
+    /** change의 잠금을 쥔 채 요청들을 보내 모두 기다리게 한 뒤 커밋한다. */
+    private List<Reply> overlapped(Runnable change, List<Callable<Reply>> requests) throws Exception {
+        var pool = Executors.newFixedThreadPool(requests.size());
         try {
-            Future<Reply> running = new TransactionTemplate(transactions).execute(status -> {
+            List<Future<Reply>> running = new TransactionTemplate(transactions).execute(status -> {
                 change.run();
-                var started = pool.submit(request);
+                var started = requests.stream().map(request -> pool.submit(request)).toList();
                 try { Thread.sleep(500); } catch (InterruptedException e) { throw new IllegalStateException(e); }
-                assertFalse(started.isDone(), "앞 요청이 커밋하기 전에 끝나면 겹친 것이 아니다");
+                assertTrue(started.stream().noneMatch(Future::isDone), "앞 요청이 커밋하기 전에 끝나면 겹친 것이 아니다");
                 return started;
             });
-            return running.get(20, TimeUnit.SECONDS);
+            var replies = new ArrayList<Reply>();
+            for (var reply : running) replies.add(reply.get(20, TimeUnit.SECONDS));
+            return replies;
         } finally { pool.shutdownNow(); }
     }
 
@@ -373,7 +379,7 @@ class AdminTwoFactorHttpTest {
         var admin = admin();
         var pair = session(admin, ago(MINUTE));
 
-        assertThrows(IllegalStateException.class, () -> settings.password(admin.getId(), Map.of("currentPassword", PASSWORD, "newPassword", NEXT), null, 0));
+        assertThrows(IllegalStateException.class, () -> settings.password(admin.getId(), Map.of("currentPassword", PASSWORD, "newPassword", NEXT), null, 0, null));
 
         assertEquals(admin.getPasswordHash(), users.findById(admin.getId()).orElseThrow().getPasswordHash());
         assertNull(stored(pair.refreshToken()).get("rev_utc"));
@@ -542,7 +548,7 @@ class AdminTwoFactorHttpTest {
         refused(409, RESTART, post("/api/auth/2fa/confirm", null, Map.of("challenge", challenge, "code", "000000")));
         refused(409, RESTART, post("/api/admin/2fa/confirm", access, Map.of("code", "000000")));
         for (var body : List.of(Map.of("challenge", challenge, "code", "000000"), Map.of("challenge", challenge, "recoveryCode", "A"))) assertEquals(409, post("/api/auth/2fa/verify", null, body).status());
-        assertEquals(409, post("/api/admin/2fa/recovery-codes", access, null).status(), "등록하지 않은 계정에 복구 코드를 만들지 않는다");
+        assertEquals(409, post("/api/admin/2fa/recovery-codes", access, Map.of("password", PASSWORD)).status(), "등록하지 않은 계정에 복구 코드를 만들지 않는다");
         assertEquals(0, twoFactor.recoveryLeft(admin.getId()));
         assertEquals(0, failures(admin.getId()));
         // 등록하는 도중에 키가 바뀌면 처음부터 다시 한다. 아직 복구 코드가 없어 503 안내는 맞지 않는다
@@ -682,7 +688,7 @@ class AdminTwoFactorHttpTest {
 
         assertEquals(401, post("/api/admin/2fa/verify", window.accessToken(), Map.of("recoveryCode", admin.codes().get(0))).status());
         assertEquals(401, post("/api/admin/2fa/confirm", window.accessToken(), Map.of("code", newAppCode(admin.id()))).status());
-        assertEquals(401, post("/api/admin/2fa/recovery-codes", window.accessToken(), null).status());
+        assertEquals(401, post("/api/admin/2fa/recovery-codes", window.accessToken(), Map.of("password", PASSWORD)).status());
         assertEquals(401, post("/api/admin/2fa/setup", window.accessToken(), Map.of("password", PASSWORD)).status());
         assertEquals(10, twoFactor.recoveryLeft(admin.id()));
         assertEquals(0, liveTokens(admin.id()));
@@ -698,13 +704,12 @@ class AdminTwoFactorHttpTest {
             byte[] pending = twoFactor.pending(admin.id()).orElseThrow();
             Map<String, String> body = switch (path) {
                 case "verify" -> Map.of("recoveryCode", admin.codes().get(0));
-                case "setup" -> Map.of("password", PASSWORD);
                 case "confirm" -> Map.of("code", newAppCode(admin.id()));
-                default -> Map.of();
+                default -> Map.of("password", PASSWORD);
             };
             // 계정 버전만 올린다. refresh 토큰의 폐기에 기대지 않는지 본다
             var reply = overlapped(() -> jdbc.update("UPDATE users SET auth_version=auth_version+1 WHERE id=?", admin.id()), () -> post("/api/admin/2fa/" + path, access, body));
-            assertEquals(401, reply.status(), path + reply.body());
+            assertEquals(401, reply.status(), path + reply.body().path("message").asText());
             assertEquals(1, liveTokens(admin.id()), path);
             assertArrayEquals(pending, twoFactor.pending(admin.id()).orElseThrow(), path);
             assertTrue(twoFactor.useRecoveryCode(admin.id(), admin.codes().get(0)), path);
@@ -778,7 +783,7 @@ class AdminTwoFactorHttpTest {
         var overlapping = TwoFactorSecrets.newRecoveryCodes();
 
         // 겹친 재발급이 만든 코드도 남지 않는다. 잠근 뒤의 값을 봐야 지울 코드가 보인다
-        var reply = ok(overlapped(() -> { users.findByIdForUpdate(admin.id()); twoFactor.replaceRecoveryCodes(admin.id(), overlapping); }, () -> post("/api/admin/2fa/recovery-codes", access, null)));
+        var reply = ok(overlapped(() -> { users.findByIdForUpdate(admin.id()); twoFactor.replaceRecoveryCodes(admin.id(), overlapping); }, () -> post("/api/admin/2fa/recovery-codes", access, Map.of("password", PASSWORD))));
 
         assertEquals(List.of("recoveryCodes"), reply.keys());
         assertEquals(10, reply.data().path("recoveryCodes").size());
@@ -859,6 +864,119 @@ class AdminTwoFactorHttpTest {
         assertFalse(policy.path("unsupported").toString().contains("adminTwoFactor"));
     }
 
+    // --- 로그아웃한 관리자 토큰 ---
+
+    private Reply changePassword(String access, String current) throws Exception {
+        return call(HttpMethod.PUT, "/api/user/password", access, Map.of("currentPassword", current, "newPassword", NEXT), null);
+    }
+    private void logout(String refreshToken) throws Exception { assertEquals(200, post("/api/auth/logout", null, Map.of("refreshToken", refreshToken)).status()); }
+    private String passwordHash(String user) { return users.findById(user).orElseThrow().getPasswordHash(); }
+    private List<Integer> passwordFailures(String user) {
+        return jdbc.queryForList("SELECT fail_cnt FROM login_throttle WHERE key_type='PASSWORD' AND key_val=?", Integer.class, user);
+    }
+    private static String resetPath(String user) { return "/api/admin/users/" + user + "/2fa-reset"; }
+    private void assertNotReset(Enrolled target) {
+        assertTrue(twoFactor.registered(target.id()));
+        assertEquals(10, twoFactor.recoveryLeft(target.id()));
+        assertEquals(List.of(), audits("TWO_FACTOR_RESET"));
+    }
+
+    /** 로그아웃해도 access 토큰은 15분까지 산다. 그 토큰과 비밀번호로 코드 없이 새 로그인을 얻지 못한다. */
+    @Test void aLoggedOutAdminCannotChangeThePassword() throws Exception {
+        var admin = admin();
+        var window = session(admin, ago(MINUTE));
+        logout(window.refreshToken());
+
+        // 틀린 비밀번호도 401이다. 비밀번호를 보기 전에 끝나 횟수를 세지 않는다
+        for (String current : List.of(PASSWORD, "wrong-pass-1")) assertEquals(401, changePassword(window.accessToken(), current).status());
+
+        assertEquals(admin.getPasswordHash(), passwordHash(admin.getId()));
+        assertEquals(List.of(), passwordFailures(admin.getId()));
+        assertEquals(0, liveTokens(admin.getId()));
+    }
+
+    @Test void aPasswordChangeWaitingBehindALogoutIsRefused() throws Exception {
+        var admin = admin();
+        String access = session(admin, ago(MINUTE)).accessToken();
+        // 로그아웃은 계정 버전을 올리지 않는다
+        var reply = overlapped(() -> { users.findByIdForUpdate(admin.getId()); jdbc.update("UPDATE refresh_token SET rev_utc=CURRENT_TIMESTAMP WHERE user_id=?", admin.getId()); },
+                () -> changePassword(access, PASSWORD));
+
+        assertEquals(401, reply.status());
+        assertEquals(admin.getPasswordHash(), passwordHash(admin.getId()));
+        assertEquals(0, liveTokens(admin.getId()));
+    }
+
+    /** 일반 계정의 토큰에는 sid가 없어 지금까지와 같다(설계 11절). */
+    @Test void aLoggedOutMemberStillChangesThePassword() throws Exception {
+        var window = login(member(), PASSWORD, null);
+        logout(window.text("refreshToken"));
+        assertEquals(200, changePassword(window.text("accessToken"), PASSWORD).status());
+    }
+
+    @Test void aLoggedOutSuperAdminCannotReset() throws Exception {
+        var target = enrolled();
+        var boss = session(admin(), ago(MINUTE));
+        logout(boss.refreshToken());
+
+        assertEquals(401, post(resetPath(target.id()), boss.accessToken(), null).status());
+
+        assertNotReset(target);
+    }
+
+    @Test void aResetWaitingBehindAForcedLogoutIsRefused() throws Exception {
+        var target = enrolled(); var boss = admin();
+        String access = session(boss, ago(MINUTE)).accessToken();
+
+        var reply = overlapped(() -> jdbc.update("UPDATE users SET auth_version=auth_version+1 WHERE id=?", boss.getId()), () -> post(resetPath(target.id()), access, null));
+
+        assertEquals(401, reply.status());
+        assertNotReset(target);
+    }
+
+    /** 서로를 동시에 초기화해도 하나만 통한다. 둘 다 통하면 두 계정이 비밀번호만으로 등록할 수 있게 된다. */
+    @Test void twoSuperAdminsCannotResetEachOther() throws Exception {
+        var first = enrolled(); var second = enrolled();
+        String asFirst = session(first.user(), ago(MINUTE)).accessToken(), asSecond = session(second.user(), ago(MINUTE)).accessToken();
+
+        // 두 요청이 모두 JWT 필터를 지나 잠금에서 기다리게 한다. 차례로 보내면 필터가 막아 고치지 않아도 401이 난다
+        var replies = overlapped(() -> List.of(first.id(), second.id()).stream().sorted().forEach(users::findByIdForUpdate),
+                List.of(() -> post(resetPath(second.id()), asFirst, null), () -> post(resetPath(first.id()), asSecond, null)));
+
+        assertEquals(List.of(200, 401), replies.stream().map(Reply::status).sorted().toList());
+        boolean firstWon = replies.get(0).status() == 200;
+        assertEquals(firstWon, twoFactor.registered(first.id()));
+        assertEquals(!firstWon, twoFactor.registered(second.id()));
+        assertEquals(1, audits("TWO_FACTOR_RESET").size());
+    }
+
+    // --- 복구 코드 다시 받기의 비밀번호 ---
+
+    /** 훔친 토큰만으로 복구 코드를 새로 받아 다시 확인하기를 되풀이하지 못한다(DEC-187). */
+    @Test void newRecoveryCodesNeedTheCurrentPassword() throws Exception {
+        var admin = enrolled();
+        String access = session(admin.user(), ago(MINUTE)).accessToken();
+
+        refused(400, "비밀번호가 맞지 않아요.", post("/api/admin/2fa/recovery-codes", access, Map.of("password", "wrong-pass-1")));
+        for (Object body : new Object[]{Map.of(), Map.of("password", " "), null}) assertEquals(400, post("/api/admin/2fa/recovery-codes", access, body).status());
+
+        assertEquals(List.of(1), passwordFailures(admin.id()), "빈 값은 세지 않는다");
+        assertEquals(List.of(), audits("TWO_FACTOR_RECOVERY_CODES"));
+        assertTrue(twoFactor.useRecoveryCode(admin.id(), admin.codes().get(0)), "예전 복구 코드가 그대로다");
+    }
+
+    @Test void wrongPasswordsForRecoveryCodesAlsoLockTheAppChange() throws Exception {
+        var admin = enrolled();
+        String access = session(admin.user(), ago(MINUTE)).accessToken();
+        for (int i = 0; i < 5; i++) assertEquals(400, post("/api/admin/2fa/recovery-codes", access, Map.of("password", "wrong-pass-1")).status());
+
+        refused(403, "현재 비밀번호를 여러 번 틀려 복구 코드 재발급을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.", post("/api/admin/2fa/recovery-codes", access, Map.of("password", PASSWORD)));
+        refused(403, "현재 비밀번호를 여러 번 틀려 인증 앱 등록을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.", post("/api/admin/2fa/setup", access, Map.of("password", PASSWORD)));
+
+        assertTrue(twoFactor.pending(admin.id()).isEmpty());
+        assertTrue(twoFactor.useRecoveryCode(admin.id(), admin.codes().get(0)));
+    }
+
     // --- 비밀 값 ---
 
     /** 화면 출력을 보지 않는다. log4j2는 처음 잡은 System.out에 써서 OutputCaptureExtension에 로그가 들어오지 않는다. */
@@ -888,7 +1006,7 @@ class AdminTwoFactorHttpTest {
         String second = newAppCode(id); secret.add(second);
         var changed = ok(post("/api/admin/2fa/confirm", again.text("accessToken"), Map.of("code", second)));
         changed.data().path("recoveryCodes").forEach(code -> secret.add(code.asText()));
-        ok(post("/api/admin/2fa/recovery-codes", changed.text("accessToken"), null)).data().path("recoveryCodes").forEach(code -> secret.add(code.asText()));
+        ok(post("/api/admin/2fa/recovery-codes", changed.text("accessToken"), Map.of("password", PASSWORD))).data().path("recoveryCodes").forEach(code -> secret.add(code.asText()));
         for (var reply : List.of(done, again, changed)) secret.addAll(List.of(reply.text("accessToken"), reply.text("refreshToken")));
         for (String code : List.copyOf(secret)) secret.add(TokenHashSupporter.sha256Hex(code));
 

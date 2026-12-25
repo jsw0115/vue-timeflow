@@ -35,7 +35,7 @@ public class AdminTwoFactorController {
     @PostMapping("/admin/2fa/confirm")
     public ResponseEntity<ApiResponse<TwoFactorResponse>> confirm(@RequestBody Map<String,Object> body) { return signedIn(service.confirm(body)); }
     @PostMapping("/admin/2fa/recovery-codes")
-    public ApiResponse<TwoFactorResponse> recoveryCodes() { return ApiResponse.ok(service.recoveryCodes()); }
+    public ApiResponse<TwoFactorResponse> recoveryCodes(@RequestBody Map<String,Object> body) { return ApiResponse.ok(service.recoveryCodes(body)); }
     @PostMapping("/admin/users/{id}/2fa-reset")
     public ApiResponse<?> reset(@PathVariable String id) { return ApiResponse.ok(service.reset(id)); }
 

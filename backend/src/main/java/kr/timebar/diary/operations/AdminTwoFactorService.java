@@ -106,9 +106,7 @@ public class AdminTwoFactorService {
     /** 앱 바꾸기의 시작. 새 앱의 코드를 확인할 때까지 예전 앱이 계속 통한다. */
     public TwoFactorSetup setup(Map<String, Object> body) {
         var account = me();
-        FeatureInput.keys(body, Set.of("password"));
-        FeatureInput.requiredText(body, "password"); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다
-        if (!settings.passwordMatches(account, FeatureInput.text(body, "password"), "인증 앱 등록")) FeatureInput.fail("비밀번호가 맞지 않아요.");
+        confirmPassword(account, body, "인증 앱 등록");
         return begin(account);
     }
 
@@ -123,8 +121,10 @@ public class AdminTwoFactorService {
         return Map.entry(new TwoFactorResponse(null, null, null, null, pair.accessToken(), pair.refreshToken(), codes, null, null), session.getValue());
     }
 
-    public TwoFactorResponse recoveryCodes() {
-        String id = me().getId();
+    public TwoFactorResponse recoveryCodes(Map<String, Object> body) {
+        var account = me();
+        confirmPassword(account, body, "복구 코드 재발급");
+        String id = account.getId();
         if (!store.registered(id)) throw notRegistered();
         var codes = newRecoveryCodes(id);
         audit("TWO_FACTOR_RECOVERY_CODES", id, id, Map.of());
@@ -138,6 +138,7 @@ public class AdminTwoFactorService {
     public Map<String, Object> reset(String id) {
         requireEnabled();
         var account = admin.lockForTwoFactorReset(id);
+        me(); // 로그아웃했거나 잠금을 기다리는 사이 끊긴 로그인은 거절한다. 먼저 부르면 자기 행부터 잠가 서로 초기화할 때 교착한다
         succeeded(throttle(id));
         store.deleteAll(id);
         endLogins(account);
@@ -183,6 +184,13 @@ public class AdminTwoFactorService {
         return users.findByIdForUpdate(me.userId())
                 .filter(account -> account.isActive() && account.getRole() == UserRole.ADMIN && account.getAuthVersion() == me.authVersion() && tokens.existsLiveFamily(me.userId(), me.sid()))
                 .orElseThrow(() -> new ApiException(ErrorCode.TOKEN_EXPIRED));
+    }
+
+    /** 훔친 토큰만으로는 앱을 바꾸거나 복구 코드를 새로 받지 못한다. 틀린 횟수는 비밀번호 변경과 함께 센다. */
+    private void confirmPassword(UserEntity account, Map<String, Object> body, String action) {
+        FeatureInput.keys(body, Set.of("password"));
+        FeatureInput.requiredText(body, "password"); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다
+        if (!settings.passwordMatches(account, FeatureInput.text(body, "password"), action)) FeatureInput.fail("비밀번호가 맞지 않아요.");
     }
 
     /** 로그인 단계에서는 이미 등록한 앱을 바꿀 수 없다. 비밀번호만 아는 사람이 앱을 바꿔치기한다. */
