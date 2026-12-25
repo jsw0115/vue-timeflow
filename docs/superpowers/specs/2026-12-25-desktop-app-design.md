@@ -86,7 +86,8 @@ jsdelivr는 `styles.css` 첫 줄의 글꼴이고, `'unsafe-inline'`은 화면의
 | 지우기에 실패 | 파일을 빈 내용으로 덮는다. 빈 파일은 로그인 전으로 연다 |
 | 파일을 풀지 못함 | 로그인 전으로 연다. 파일은 두고, 다음 로그인이 덮는다 |
 
-- **토큰 회전:** 지금 있는 `BroadcastChannel`을 그대로 쓴다. 관리자 창이 갱신하면 새 토큰을 알리고, 주 창이 받아 저장한다. 늦게 뜬 창이 옛 토큰을 들고 있어도 이미 있는 "묻기"로 받는다. 관리자 창은 자기를 연 주 창이 닫히면 함께 닫히므로([확인] Electron 내장 코드) 저장할 창은 늘 있다.
+- **토큰 회전:** 지금 있는 `BroadcastChannel`을 그대로 쓴다. 관리자 창이 갱신하면 새 토큰을 알리고, 주 창이 받아 저장한다. 늦게 뜬 창이 옛 토큰을 들고 있어도 이미 있는 "묻기"로 받는다.
+- **주 창을 닫으면 관리자 창도 닫는다.** 저장할 창이 늘 있어야 한다. 관리자 창만 남아 토큰을 새로 받으면 저장된 refresh 토큰이 낡아 다음 실행이 로그아웃된다. Electron 기본 동작이 이렇다([확인] 내장 코드). `outlivesOpener`를 켜지 않고, 시험으로 지킨다.
 - **두 창이 다 쓰게 하지 않은 까닭:** 관리자 창에서 따로 로그인하거나 만료되면 주 창의 로그인을 덮거나 지운다.
 - **앱은 하나만 켜진다**(`requestSingleInstanceLock`). 두 번 켜면 서로 알릴 길이 없어 한쪽의 갱신이 다른 쪽 로그인을 끊는다. 두 번째 실행은 이미 열린 창을 앞으로 가져온다.
 - **암호화를 쓸 수 없으면**(Linux의 `basic_text` 포함) 메모리에만 두고 남은 파일을 지운다. 앱을 끄면 로그인이 풀린다. 평문으로 대신하지 않는다.
@@ -109,6 +110,7 @@ jsdelivr는 `styles.css` 첫 줄의 글꼴이고, `'unsafe-inline'`은 화면의
 - 창 규칙은 함수 하나로 묶어 주 창과 관리자 창에 똑같이 건다. 이탈 확인(`will-prevent-unload`)도 여기 들어가, 관리자 창이 말없이 닫히지 않는 일을 막는다.
 - 로그인 IPC 처리기는 `ipcMain`이 아니라 그 창의 `webContents.ipc`에 둔다. PDF 창에는 처리기가 없다. 처리기는 `senderFrame`의 주소가 앱 주소인지도 본다. 값이 `null`이면 거절한다.
 - 개발 실행(`desktop:dev`)은 앱 주소만 `http://localhost:5173`으로 바뀌고 규칙은 같다. 이름과 자료 폴더를 `Timebar Diary Dev`로 나눈다. 나누지 않으면 설치한 앱과 함께 켤 수 없고, 다른 서버에 붙다가 설치한 앱의 로그인을 지운다.
+- 가입 화면의 약관은 새 창으로 여는데 위 표가 막는다. `SignupView.vue`에서 휴대폰 앱처럼 창 안에서 여는 분기에 `onDesktop`을 더한다. 웹은 전과 같다.
 - 권한 처리기는 두지 않는다. 앱 화면만 열리므로 Electron 기본값으로 충분하다.
 
 ### 3-4. 파일 저장
@@ -135,6 +137,7 @@ jsdelivr는 `styles.css` 첫 줄의 글꼴이고, `'unsafe-inline'`은 화면의
 
 - `productName`은 `package.json`에 `Timebar Diary`로 두고 `electron-builder.yml`에서는 지운다. 포장 도구도 `package.json`의 값을 읽으므로([확인]) 한 곳이면 된다. `appId: kr.timeflow.desktop`은 그대로 둔다.
 - `files`에서 `node_modules`를 뺀다. 화면은 Vite가 묶고 주 프로세스는 Electron과 Node 기본 기능만 쓴다. 지금은 쓰지 않는 패키지 126개, 약 42MB가 함께 들어간다([확인] 잠금 파일로 셈, 포장본에서는 보지 않음).
+- `electron-builder.yml`의 Windows(`nsis`)·Linux(`AppImage`) 대상은 지우지 않는다. 만들어 보지도 실행해 보지도 않으므로 결과는 NOT_RUN으로 적는다.
 - macOS는 `identity: '-'`, `hardenedRuntime: false`로 임시 서명한다. 이 Mac에 서명 인증서가 없고, 인증서가 없으면 포장 도구는 서명을 건너뛴다([확인]). 8절 1번의 답에 따라 바뀐다.
 
 **첫 배포 뒤에는 바꾸기 어려운 것:** 출처 `timebar://app`(바꾸면 화면 설정과 보내지 않은 기록을 잃는다), 앱 이름(자료 폴더와 키체인 항목), `appId`.
@@ -143,7 +146,16 @@ jsdelivr는 `styles.css` 첫 줄의 글꼴이고, `'unsafe-inline'`은 화면의
 
 관리자의 로그인 응답은 토큰 없이 `{twoFactor, challenge}`만 온다. 지킬 것은 하나다. **코드를 확인하기 전에는 `save()`를 부르지 않는다.** 불렀더라도 주 프로세스는 `refreshToken`이 없는 값을 저장하지 않는다. 다만 "지우기"로 읽어 앞 로그인이 지워진다.
 
-합친 뒤 확인: 코드 입력 단계에서 앱을 껐다 켜면 로그인 전이다. 코드를 확인한 뒤 껐다 켜면 관리자로 로그인돼 있다.
+**관리자 창에서 새 토큰을 받는 일이 둘 있다.** 관리자 창의 쓰기는 무시되므로, B는 아래 계약을 지킨다. 지키지 않으면 화면은 멀쩡한데 다음 실행이 로그아웃된다.
+
+| 일 | 관리자 창 | 주 창 |
+| --- | --- | --- |
+| 다시 확인 | 새 토큰을 메모리에 두고 `BroadcastChannel`로 알린다. `from`은 바꾸기 전 refresh 토큰이다 | 같은 토큰을 들고 있으면 받아 저장한다. 지금의 갱신과 같다 |
+| 인증 앱 바꾸기 | 위와 같되 비밀번호 변경처럼 `all`로 알린다. 서버가 이 계정의 앞 토큰을 모두 끊는다 | 들고 있던 토큰과 상관없이 받아 저장한다 |
+
+둘 다 `session.js`에 있는 `announce`와 `renew`로 된다. 새 채널이나 IPC는 만들지 않는다.
+
+합친 뒤 확인: 관리자 창에서 다시 확인하거나 인증 앱을 바꾼 뒤 앱을 껐다 켜도 로그인돼 있다. 코드 입력 단계에서 앱을 껐다 켜면 로그인 전이다. 코드를 확인한 뒤 껐다 켜면 관리자로 로그인돼 있다.
 
 ## 5. 작업 순서
 
@@ -152,7 +164,7 @@ jsdelivr는 `styles.css` 첫 줄의 글꼴이고, `'unsafe-inline'`은 화면의
 | # | 작업 | 파일 | 시험 |
 | --- | --- | --- | --- |
 | 1 | 이름과 포장, 앱 주소, 빌드, CORS | `package.json`, `electron-builder.yml`, `electron/main.cjs`, `vite.config.js`, `.env.example`, `application.yml`, `application-chat-local.yml` | `app-display-name`(`Timeflow` 기대를 바꿈), `web-build-base`(데스크톱의 `./` 기대를 바꿈), 경로 규칙과 `dist` 밖 접근, 주소 기본값과 `http` 거절, `WebConfigTest` |
-| 2 | 창 규칙, 앱 하나만 켜기, 개발 실행 분리 | `electron/main.cjs` | `canvas-account`의 가짜 Electron에 새 기능을 더함, 새 창 표의 네 줄, 이동 막기 |
+| 2 | 창 규칙, 앱 하나만 켜기, 개발 실행 분리, 약관 링크 | `electron/main.cjs`, `SignupView.vue`, `session.js`(`onDesktop` 한 줄) | `canvas-account`의 가짜 Electron에 새 기능을 더함, 새 창 표의 네 줄, 이동 막기, 주 창을 닫으면 관리자 창도 닫힘, 데스크톱의 약관은 창 안에서 열림 |
 | 3 | 로그인 유지 | `electron/login.cjs`(새 파일), `preload.cjs`, `main.cjs`, `appSession.js`, `session.js` | 가짜 `safeStorage`로 3-2 표의 줄마다 하나, 암호화 불가. `session-app`·`session-shared-tokens`는 고치지 않고 통과 |
 | 4 | 저장 결과 | `main.cjs`, `preload.cjs`, `saveBlob.mjs`, 번역 사전 한 줄 | `save-blob`에 완료·취소·실패, 웹은 전과 같음 |
 
@@ -171,14 +183,14 @@ jsdelivr는 `styles.css` 첫 줄의 글꼴이고, `'unsafe-inline'`은 화면의
 7. PDF 창이 열리고 인쇄 창이 한 번만 뜬다(코드는 `onload`와 0.4초 뒤에 각각 부른다). 그 창에 `timeflowDesktop`이 없다.
 8. 앱을 두 번 켜면 이미 열린 창이 앞으로 온다. `desktop:dev`와 함께 켤 수 있다.
 9. 포장본의 이름이 Timebar Diary이고 `node_modules`가 들어 있지 않다.
-10. 합친 뒤: 다이어리·설정에 쓰던 내용이 있으면 창을 닫을 때 묻는다(E의 `beforeunload`).
+10. 주 창을 닫으면 관리자 창도 닫힌다. 가입 화면의 약관이 창 안에서 열리고 입력이 남는다.
+11. 합친 뒤: 다이어리·설정에 쓰던 내용이 있으면 창을 닫을 때 묻는다(E의 `beforeunload`).
 
 ## 7. 맡지 않은 곳에 필요한 것
 
 | 곳 | 필요한 것 | 안 하면 |
 | --- | --- | --- |
 | `infra/deploy/compose.yml:48` | `APP_CORS_ALLOWED_ORIGINS`에 `timebar://app`을 더한다. 지금은 웹 주소 하나뿐이라 휴대폰 앱의 두 출처도 없다 | 배포 서버에 로그인할 수 없다 |
-| `SignupView.vue:92-93` | `inApp`이면 약관을 창 안에서 여는 분기에 `onDesktop`을 더한다 | 데스크톱에서 약관 링크를 눌러도 아무 일이 없다 |
 | `LoginView.vue:70` | `inApp` 대신 `keepsLogin`으로 가른다. 데스크톱인데 유지하지 못하면 "앱을 닫으면 다시 로그인해야 해요." | "이 탭을 사용하는 동안"이라고 틀리게 안내한다 |
 | `PortfolioLinkPanel.vue:32` | 공개 링크를 지금 주소로 만든다. 데스크톱은 `timebar://app/p/…`, 휴대폰은 `capacitor://localhost/p/…`가 된다([추론]) | 받은 사람이 열 수 없다(8절 3번) |
 | `BUILD_GUIDE.md`, `docs/development/environments.md`, `docs/handbook/source/01`~`03`, `PROJECT_CONTEXT.md` | 데스크톱 빌드 명령, 서버 주소 정하기, 서명 상태 | 문서가 `loadFile`과 "주소를 따로 준비"로 남는다 |
@@ -199,7 +211,7 @@ DEC-171~184에 없는 것이다.
 
 ## 9. 알고 두는 한계
 
-- 새 토큰을 받고 쓰기 전에 앱이 죽으면 다시 로그인해야 할 수 있다. 휴대폰 앱과 같다.
+- 새 토큰을 받고 쓰기 전에 앱이 죽거나, 관리자 창이 새 토큰을 기다리는 사이 주 창을 닫으면 다시 로그인해야 할 수 있다. 휴대폰 앱과 같다.
 - 앱을 지워도 자료 폴더와 키체인 항목은 남는다. 토큰이 살아 있으면(14일, 쓰는 동안 늘어남) 다시 설치했을 때 로그인된 채 열린다. 지우기 전에 로그아웃해야 한다.
 - 관리자 창 안에서 따로 로그인하면 그 로그인은 저장되지 않는다.
 - 관리자 창에서 로그아웃하면 주 창이 알림을 받을 때(길어도 몇 초) 저장된 로그인이 지워진다. 그사이 앱이 강제로 꺼지면 남는다.
