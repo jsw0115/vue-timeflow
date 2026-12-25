@@ -46,7 +46,7 @@
 
 - 웹, iOS, Android, 데스크톱은 모두 `frontend/src`의 Vue 3 SPA 하나를 빌드한 `dist`를 쓴다. iOS·Android는 Capacitor 7 WebView, 데스크톱은 Electron 41이다([현재 아키텍처 1절](CURRENT_ARCHITECTURE.md#1-판정-요약)).
 - Capacitor 플러그인은 6개다(2026-12-25, 07 RUN-339): `@capacitor/app`·`keyboard`·`status-bar`·`filesystem`·`share`와 `@aparajita/capacitor-secure-storage`. D12가 승인한 4종 가운데 `@capacitor/haptics`는 아직 넣지 않았다. 플러그인 import는 `src`의 다섯 파일에만 있고(`shell/nativeShell.js`, `shell/backButton.js`, `features/attachments/saveBlob.mjs`, `store/docExport.js`, `features/auth/appSession.js`), 화면은 `features/auth/session.js`의 `inApp`으로 앱인지 가른다.
-- 앱 ID는 `kr.timeflow.app`(iOS·Android), `kr.timeflow.desktop`(Electron)이다. 표시 이름은 iOS·Android가 `Timebar Diary`(`capacitor.config.ts`의 `appName`, `Info.plist`의 `CFBundleDisplayName`, Android `res/values/strings.xml`의 `app_name`·`title_activity_main`, 2026-12-19 변경), Electron이 `Timeflow`(`electron-builder.yml`의 `productName`, 설치 경로가 바뀌므로 유지)다.
+- 앱 ID는 `kr.timeflow.app`(iOS·Android), `kr.timeflow.desktop`(Electron)이다. 표시 이름은 iOS·Android가 `Timebar Diary`(`capacitor.config.ts`의 `appName`, `Info.plist`의 `CFBundleDisplayName`, Android `res/values/strings.xml`의 `app_name`·`title_activity_main`, 2026-12-19 변경), Electron도 `Timebar Diary`(`package.json`의 `productName`, 2026-12-25, DEC-178)다.
 - iOS 최소 버전 14.0(`project.pbxproj`의 `IPHONEOS_DEPLOYMENT_TARGET`, **D13으로 14 유지**), Android `minSdkVersion 23`, `targetSdkVersion 35`(`android/variables.gradle`).
 
 ### 이 가이드의 원칙
@@ -64,7 +64,7 @@
 | `data-platform="ios"` | `Capacitor.getPlatform() === 'ios'` | `<html>` |
 | `data-platform="android"` | `Capacitor.getPlatform() === 'android'` | `<html>` |
 | `data-platform="web"` | 그 밖 | `<html>` |
-| `data-shell="electron"` | preload가 노출하는 `window.timeflowDesktop` 존재(확인한 사실: 노출은 하지만 소비처 없음) | `<html>`, 추가 정의 |
+| `data-shell="electron"` | preload가 노출하는 `window.timeflowDesktop` 존재(확인한 사실: 로그인 유지·저장 결과·약관 창이 쓴다. `data-shell` 속성은 아직 없다) | `<html>`, 추가 정의 |
 
 - `@capacitor/core`는 이미 의존성이라 판별에 새 패키지가 필요 없다.
 - 판별은 앱 시작 때 한 번, `main.js`에서 `applyTheme()` 근처에 둔다. 사용자 에이전트 문자열로 판별하지 않는다.
@@ -317,12 +317,13 @@ WebView 안 SPA는 기본으로 iOS의 왼쪽 가장자리 밀기 뒤로 가기�
 | --- | --- | --- |
 | 창 크기 | 1440×960, 최소 1024×700 | 최소 1024×700 유지(expanded 등급). 사이드바는 1200 이상에서만. 창 크기·위치 기억은 범위 밖 |
 | 창 배경 | `#f8f8fc`(DESIGN 캔버스 색 아님) | 모드별 `--c-canvas`(#F7F7F6 / #111211 / #FFFFFF). `nativeTheme`으로 시스템 다크 따르기와 맞춤 |
-| 이름 | `productName: Timeflow`, `appId: kr.timeflow.desktop` | 표시 이름 Timebar Diary(D7)이지만 설치 경로가 바뀌므로 `productName`은 이번에 `Timeflow` 유지, appId 유지 |
+| 이름 | `productName: Timebar Diary`(`package.json`), `appId: kr.timeflow.desktop`. 개발 실행은 `Timebar Diary Dev` | 표시 이름 Timebar Diary(D7, DEC-178), appId 유지 |
 | 메뉴 | 기본 메뉴 | 앱 메뉴: 파일(새로 만들기 ⌘N/Ctrl+N), 보기(오늘~더보기 ⌘1~⌘5, 검색 ⌘K, 확대·축소), 기록(기록 시작·정지 ⌘R/Ctrl+R 대신 ⌘⇧R — ⌘R은 새로 고침과 충돌), 창, 도움말. 메뉴 항목은 웹 단축키와 같은 동작을 부른다 |
 | 제목 표시줄 | 운영체제 기본 | 기본 유지. 사용자 정의 제목 표시줄은 쓰지 않는다 |
 | 키보드 | | 3-2절 웹 단축키 + 메뉴 가속키. macOS ⌘, Windows·Linux Ctrl |
-| 첫 화면 | `loadFile` + history 라우터 + catch-all 없음 → 빈 화면 가능(감사 V1, 추정) | 선결 검증 항목. 해시 라우터 또는 catch-all 결정은 [개편 계획](REDESIGN_PLAN.md) |
-| 새 창 | `https://`만 외부 브라우저로 | 유지 |
+| 첫 화면 | `timebar://app/`(`protocol.handle`이 `dist`를 준다). 웹의 `/`와 같은 화면, history 라우터 그대로. 없는 `/assets/` 파일은 404, 그 밖의 없는 경로는 `index.html` | 유지 |
+| 새 창 | 빈 주소(`about:blank`)는 PDF 인쇄 창(`timeflowDesktop` 다리 없음, 이동·새 창 막음), `/admin`과 그 아래는 주 창과 같은 크기·보안 설정·규칙의 관리자 창, `http:`·`https:`는 기본 브라우저, 그 밖은 막음 | 유지 |
+| 이동·닫기 | 창 안 이동은 앱 주소만. 저장하지 못한 변경이 있으면 나가기 전에 묻는다. 주 창을 닫으면 관리자 창도 닫히고, 관리자 창이 열려 있으면 먼저 묻는다(앱 끝내기 포함, DEC-188). 앱은 하나만 켜진다 | 유지 |
 
 ## 7. 컴포넌트 × 플랫폼 차이표
 
@@ -365,7 +366,7 @@ WebView 안 SPA는 기본으로 iOS의 왼쪽 가장자리 밀기 뒤로 가기�
 | `frontend/android/app/src/main/res/values/styles.xml`, 새 `values-night/styles.xml` | 창 배경 `--c-canvas`, 시스템 바 아이콘 밝기 | 5-3절 |
 | `frontend/index.html` | viewport에 `viewport-fit=cover`, `interactive-widget=resizes-content` | 3-5, 4-3절 |
 | `frontend/electron/main.cjs` | 창 배경색, 앱 메뉴 | 6절 |
-| `frontend/electron-builder.yml` | `productName` → Timebar Diary, `appId` 유지 | D7 |
+| `frontend/package.json` | `productName` Timebar Diary(2026-12-25 반영), `appId`(`electron-builder.yml`) 유지 | D7, DEC-178 |
 | `frontend/ios/App/App/Info.plist`(방향) | `UISupportedInterfaceOrientations` iPhone 세로만, `UISupportedInterfaceOrientations~ipad` 전 방향 | D14, 4-3절 |
 | `frontend/android/app/src/main/java/.../MainActivity` | `smallestScreenWidthDp < 600`이면 세로 고정, 아니면 회전 허용 | D14, 5-2절 |
 | iOS 뷰 컨트롤러 Swift 파일(새로) + `Main.storyboard` | 가장자리 밀기 뒤로(방법 A를 고르면) | 4-2절 |
@@ -446,7 +447,7 @@ WebView 안 SPA는 기본으로 iOS의 왼쪽 가장자리 밀기 뒤로 가기�
 
 | # | 확인 | 상태 |
 | --- | --- | --- |
-| E1 | 패키지 앱 첫 화면이 비지 않음(라우터 모드 결정 후) | 확인 불가 |
+| E1 | 패키지 앱 첫 화면이 비지 않음(history 라우터 + `timebar://app`) | PASS(macOS 포장본, 2026-12-25 작업 1 뒤, IMP-077). Windows·Linux NOT_RUN |
 | E2 | 최소 창 1024×700에서 expanded 레이아웃 | 확인 불가 |
 | E3 | 앱 메뉴 가속키가 웹 단축키와 같은 동작, ⌘R 새로 고침과 충돌 없음 | 확인 불가 |
 | E4 | 창 배경색이 모드와 일치(시작 깜빡임 없음) | 확인 불가 |
@@ -462,6 +463,6 @@ WebView 안 SPA는 기본으로 iOS의 왼쪽 가장자리 밀기 뒤로 가기�
 | 휴대폰 세로 고정, 태블릿·폴더블 회전 허용 | 결정됨(D14) |
 | 그 밖에 iOS 15 이상에서 도입된 웹 기능(`<dialog>`, `:focus-visible` 등)의 iOS 14 동작 | 확인 불가. 4-6절 대체 사용, 기기에서 확인 |
 | Android WebView의 `env(safe-area-inset-*)` 값과 Capacitor 7 edge-to-edge 옵션 동작 | 확인 불가 |
-| 네이티브·Electron API 주소 주입과 라우터 모드(감사 V1) | 선결 검증, [개편 계획](REDESIGN_PLAN.md) |
+| 네이티브 API 주소 주입과 라우터 모드(감사 V1). Electron은 정해짐(빌드 때 주소 주입, history 라우터) | 선결 검증, [개편 계획](REDESIGN_PLAN.md) |
 | 기록 중 Android 상태 알림·iOS Live Activity | 범위 밖 |
 | 앱 아이콘·스플래시 그림(새 브랜드 표식) | Figma 00 페이지 결정 후 |

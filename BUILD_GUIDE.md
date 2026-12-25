@@ -22,4 +22,21 @@ cd backend
 
 격리 MySQL·Redis 개발 실행은 프로젝트 루트에서 `docker compose -f infra/chat/compose.yml up -d --wait`, 별도 backend 터미널에서 `.\gradlew.bat bootRun --args="--spring.profiles.active=chat-local"`을 사용한다. 기존 DB나 운영 환경에 이 예시를 그대로 적용하지 않는다.
 
+## 데스크톱 앱(Electron)
+
+```powershell
+cd frontend
+# 설치 파일은 frontend/release에 생긴다.
+npm run desktop:build
+# 개발 실행(Vite 5173과 /api 프록시를 쓴다. 다른 Vite는 먼저 끈다).
+npm run desktop:dev
+```
+
+- **서버 주소**: 만들 때 `VITE_API_BASE_URL`(환경변수 또는 `frontend/.env.local`)로 정하고 앱 안에서는 바꾸지 못한다. 비우면 `http://localhost:8080`이다. `https` 주소나 이 컴퓨터(`localhost`, `127.0.0.1`)의 `http` 주소만 받고, 그 밖이면 빌드가 멈춘다. 앱의 CSP는 API 요청(`connect-src`)을 앱 자신과 그 서버로만 허용한다(글꼴 스타일과 파일은 jsdelivr에서 받는다).
+- **CORS**: 포장한 앱의 출처는 `timebar://app`이다. `application.yml` 기본값, `chat-local`, `infra/deploy/compose.yml`에는 들어 있다. `APP_CORS_ALLOWED_ORIGINS`를 직접 적은 환경(`backend/.env` 등)에는 이 값을 더한다.
+- **관리자 창**: 배포 Nginx는 `/api/admin`을 막으므로 공개 주소로 만든 앱에서는 쓸 수 없다. 관리자용은 내부 `https` 주소로 만든다.
+- **서명**: macOS는 임시 서명(ad-hoc)만 하고 공증하지 않는다. 다른 Mac은 실행을 막을 수 있고, 새로 만들 때마다 키체인이 허락을 다시 물을 수 있다. Windows 서명은 없다.
+- **로그인 유지**: Electron `safeStorage`로 암호화해 앱 자료 폴더의 `login.bin`에 두고 로그아웃하면 지운다. 암호화를 쓸 수 없으면 평문으로 두지 않아 앱을 끄면 풀린다. 앱을 지워도 파일이 남으므로 지우기 전에 로그아웃한다.
+- **확인한 범위**: 로그인 저장·저장 결과·닫기 확인을 넣기 전의 macOS 포장본(`electron-builder --dir`)에서 첫 화면·로그인·하위 화면 새로 고침과 관리자 창의 다리(인쇄 창에는 없음)는 PASS였고 그 뒤 포장본은 다시 확인하지 않았다. 껐다 켠 뒤의 로그인 유지(실제 키체인), `npm run desktop:build` 전체(dmg), Windows·Linux의 포장과 실행은 NOT_RUN이다.
+
 에이전트 스크립트는 Python 표준 라이브러리만 사용하며 [TEST_GUIDE.md](TEST_GUIDE.md)의 명령으로 검증한다. 도구 설치·의존성 다운로드 실패와 코드 실패를 구분하고 실행하지 않은 결과를 성공으로 기록하지 않는다.

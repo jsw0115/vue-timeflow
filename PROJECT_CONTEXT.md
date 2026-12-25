@@ -13,7 +13,7 @@
 | 인증 | Stateless Bearer JWT, BCrypt, refresh 흐름. [서버 설정](backend/src/main/java/kr/timebar/diary/security/SecurityConfig.java), [클라이언트](frontend/src/features/auth/session.js). CSRF가 현재 비활성화된 사실은 모든 인증 방식에 안전하다는 판정이 아니다. |
 | 모듈 | frontend/src의 views·components·store·features와 backend/src/main/java/kr/timebar/diary의 도메인 패키지. [구조](docs/architecture/modules-and-interfaces.md). |
 | 환경 | 격리 실행 프로파일 chat-local, 환경변수·.env 설정, 테스트별 H2/mock. 실제 접속정보·키는 문서에 복사하지 않는다. [실행 안내](BUILD_GUIDE.md). |
-| 배포 | GitLab Pages, 선택적 Linux 컨테이너 파이프라인, Capacitor·Electron 구성. 실제 배포·서명·스토어 검수 성공 여부는 별도다. [릴리스](RELEASE_GUIDE.md). |
+| 배포 | GitLab Pages, 선택적 Linux 컨테이너 파이프라인, Capacitor·Electron 구성. 데스크톱 앱은 `timebar://app`에서 뜨고 서버 주소를 빌드 때 정하며 macOS는 임시 서명이다([빌드](BUILD_GUIDE.md)). 실제 배포·서명·스토어 검수 성공 여부는 별도다. [릴리스](RELEASE_GUIDE.md). |
 | 연계 | 파일·공유·채팅/SSE 경로가 있다. AI·음성·실결제 등 외부 제공자 미연결 경계는 [integration 소스](backend/src/main/java/kr/timebar/diary/integration/IntegrationController.java)와 [연계 명세](docs/api/frontend-backend-2026-10-10/integrations.md)를 확인한다. |
 | UI 계약 | [DESIGN.md](DESIGN.md), 유효하게 채택된 해시 결합 System Graph, .omd/preferences.md의 명시적 수정에 대한 기존 AGENTS 규칙을 유지한다. |
 | 검토 기준 | ZIP의 SW 49·웹 28·KWCAG 33 및 OWASP 참고표를 변경 범위에 적용한다. 공식 인증이나 계약 의무를 새로 선언하지 않는다. [적용 범위](security/README.md). |
