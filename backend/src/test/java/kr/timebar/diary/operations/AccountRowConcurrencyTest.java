@@ -6,6 +6,7 @@ import kr.timebar.diary.auth.*;
 import kr.timebar.diary.auth.dto.LoginRequest;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.feature.FeatureStore;
+import kr.timebar.diary.security.AdminTwoFactorProperties;
 import kr.timebar.diary.security.AuthUserPrincipal;
 import kr.timebar.diary.security.JwtProperties;
 import kr.timebar.diary.security.JwtTokenProvider;
@@ -73,7 +74,7 @@ class AccountRowConcurrencyTest {
         @Bean UserRoleStore roles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
         @Bean AuthService auth(UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles) {
             var properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long");
-            return new AuthService(users, tokens, throttles, ENCODER, new PasswordPolicy(), new JwtTokenProvider(properties));
+            return new AuthService(users, tokens, throttles, ENCODER, new PasswordPolicy(), new JwtTokenProvider(properties), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class));
         }
         @Bean SettingsService settings(FeatureStore store, UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth) {
             return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles, auth);
@@ -161,7 +162,7 @@ class AccountRowConcurrencyTest {
     /** 비밀번호 변경은 새 토큰을 주므로 로그인·갱신처럼 잠근 뒤의 계정 상태를 본다(DEC-174). */
     @Test void passwordChangeFailsWhenASuspensionFinishesFirst() throws Exception {
         var user = account(UserRole.USER);
-        assertEquals("ACCOUNT_DISABLED", overlapped(user, row -> row.changeAdminState(UserRole.USER, UserStatus.SUSPENDED), () -> settings.password(user.getId(), Map.of("currentPassword", OLD, "newPassword", NEXT))));
+        assertEquals("ACCOUNT_DISABLED", overlapped(user, row -> row.changeAdminState(UserRole.USER, UserStatus.SUSPENDED), () -> settings.password(user.getId(), Map.of("currentPassword", OLD, "newPassword", NEXT), null)));
         assertRow(user, OLD, 1, UserRole.USER, UserStatus.SUSPENDED);
     }
 

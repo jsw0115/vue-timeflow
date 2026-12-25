@@ -21,11 +21,13 @@ import java.util.Date;
  * jjwt 0.11.5 기반 Access/Refresh 토큰 발급·검증. 액세스 토큰은 subject=userId, 클레임에
  * email/role을 담고, 리프레시 토큰은 subject와 계정 버전(av)만 담아 회전(rotate)·폐기(revoke) 대상 식별과
  * 비밀번호 변경·강제 로그아웃 이전 세션 거부에 쓴다.
+ * 관리자의 두 토큰에는 2단계 코드가 맞은 시각(a2, 초)을 더 담는다. a2가 null이면 칸을 넣지 않아 일반 사용자의 토큰은 그대로다.
  */
 @Component
 @EnableConfigurationProperties(JwtProperties.class)
 public class JwtTokenProvider {
     public static final Duration DEVICE_TTL = Duration.ofDays(90);
+    private static final Duration CHALLENGE_TTL = Duration.ofMinutes(10);
     private final JwtProperties properties;
     private final SecretKey key;
 
@@ -43,6 +45,11 @@ public class JwtTokenProvider {
     }
 
     public String createAccessToken(String userId, String email, String role, long authVersion) {
+        return createAccessToken(userId, email, role, authVersion, null, null);
+    }
+
+    /** sid는 이 로그인의 refresh 묶음 ID다. 다시 확인할 때 그 묶음을 바꾸는 데 쓰므로 a2와 함께만 담는다. */
+    public String createAccessToken(String userId, String email, String role, long authVersion, Long a2, String sid) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .setSubject(userId)
@@ -51,6 +58,8 @@ public class JwtTokenProvider {
                 .claim("role", role)
                 .claim("av", authVersion)
                 .claim("typ", "access")
+                .claim("a2", a2) // jjwt는 null인 칸을 빼고 만든다
+                .claim("sid", a2 == null ? null : sid)
                 .setIssuedAt(Date.from(now))
                 .setExpiration(Date.from(now.plusSeconds(properties.getAccessTtlSeconds())))
                 .signWith(key, SignatureAlgorithm.HS256)
@@ -61,14 +70,19 @@ public class JwtTokenProvider {
         return createRefreshToken(userId, authVersion, java.util.UUID.randomUUID().toString(), Instant.now());
     }
 
-    /** 같은 값을 넣으면 같은 문자열이 나온다. 갱신의 후속 토큰을 다시 만들 때 쓴다. */
     public String createRefreshToken(String userId, long authVersion, String tokenId, Instant issuedAt) {
+        return createRefreshToken(userId, authVersion, tokenId, issuedAt, null);
+    }
+
+    /** 같은 값을 넣으면 같은 문자열이 나온다. 갱신의 후속 토큰을 다시 만들 때 쓴다. */
+    public String createRefreshToken(String userId, long authVersion, String tokenId, Instant issuedAt, Long a2) {
         return Jwts.builder()
                 .setId(tokenId)
                 .setSubject(userId)
                 .setIssuer(properties.getIssuer())
                 .claim("av", authVersion)
                 .claim("typ", "refresh")
+                .claim("a2", a2)
                 .setIssuedAt(Date.from(issuedAt))
                 .setExpiration(Date.from(issuedAt.plusSeconds(properties.getRefreshTtlSeconds())))
                 .signWith(key, SignatureAlgorithm.HS256)
@@ -77,15 +91,24 @@ public class JwtTokenProvider {
 
     /** 로그인에 성공한 브라우저의 표시. typ이 device라 JWT 필터와 갱신은 받지 않고, 로그인 실패를 따로 세는 데만 쓴다(DEC-161). */
     public String createDeviceToken(String userId, long authVersion, String deviceId) {
+        return createDeviceBound("device", DEVICE_TTL, userId, authVersion, deviceId);
+    }
+
+    /** 관리자의 비밀번호가 맞았다는 확인표. 코드가 맞은 뒤에 줄 기기 표시의 ID를 함께 담는다. 받는 곳은 typ이 2fa인지 반드시 본다. */
+    public String createChallengeToken(String userId, long authVersion, String deviceId) {
+        return createDeviceBound("2fa", CHALLENGE_TTL, userId, authVersion, deviceId);
+    }
+
+    private String createDeviceBound(String type, Duration ttl, String userId, long authVersion, String deviceId) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .setId(deviceId)
                 .setSubject(userId)
                 .setIssuer(properties.getIssuer())
                 .claim("av", authVersion)
-                .claim("typ", "device")
+                .claim("typ", type)
                 .setIssuedAt(Date.from(now))
-                .setExpiration(Date.from(now.plus(DEVICE_TTL)))
+                .setExpiration(Date.from(now.plus(ttl)))
                 .signWith(key, SignatureAlgorithm.HS256)
                 .compact();
     }
@@ -96,6 +119,12 @@ public class JwtTokenProvider {
 
     public long refreshTtlSeconds() {
         return properties.getRefreshTtlSeconds();
+    }
+
+    /** 관리자가 2단계 코드를 맞힌 시각(초). 칸이 없으면 null이다. */
+    public static Long checkedAt(Claims claims) {
+        Number a2 = claims.get("a2", Number.class);
+        return a2 == null ? null : a2.longValue();
     }
 
     /** 서명·만료를 검증하고 클레임을 반환한다. 실패 시 ApiException(TOKEN_INVALID/TOKEN_EXPIRED). */

@@ -55,6 +55,8 @@ public class AuthController {
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
         Cookie device = WebUtils.getCookie(currentRequest(), DEVICE_COOKIE);
         var result = authService.login(request, device == null ? null : device.getValue());
+        // 관리자는 확인표만 받는다. 아직 로그인이 아니라 기기 표시가 없다
+        if (result.getValue() == null) return ResponseEntity.ok(ApiResponse.ok(result.getKey()));
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, deviceCookie(result.getValue())).body(ApiResponse.ok(result.getKey(), "로그인되었습니다."));
     }
 

@@ -63,6 +63,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
         "app.security.jwt.secret=withdrawal-test-secret-at-least-32-bytes",
+        "app.security.admin-2fa.enabled=false",
         "management.health.redis.enabled=false"})
 @AutoConfigureMockMvc
 @Timeout(120)

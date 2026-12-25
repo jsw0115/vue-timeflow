@@ -21,5 +21,7 @@ app:
   security:
     jwt:
       secret: ${JWT_SECRET:local-chat-development-only-not-for-production-2026}
+    admin-2fa:
+      enabled: ${ADMIN_2FA_ENABLED:false}
 logging:
   config: classpath:log4j2-chat-local.xml

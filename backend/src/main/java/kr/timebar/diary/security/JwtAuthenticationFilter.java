@@ -6,6 +6,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import kr.timebar.diary.auth.UserRole;
 import kr.timebar.diary.common.ApiException;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -14,16 +15,26 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Authorization: Bearer 헤더의 액세스 토큰을 검증해 SecurityContext에 인증 정보를 채우는 stateless 필터. */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+    /** 2단계 코드를 8시간 안에 확인한 토큰의 권한(DEC-155). */
+    static final String CHECKED = "ADMIN_2FA";
+    /** 10분 안에 확인한 토큰의 권한. 계정·역할과 인증 앱을 바꿀 때 필요하다. */
+    static final String CHECKED_RECENTLY = "ADMIN_2FA_RECENT";
+    private static final Duration CHECK_TTL = Duration.ofHours(8), RECENT_TTL = Duration.ofMinutes(10);
     private final JwtTokenProvider jwtTokenProvider;
     private final kr.timebar.diary.auth.UserRepository users;
+    private final boolean twoFactor;
 
-    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, kr.timebar.diary.auth.UserRepository users) {
+    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, kr.timebar.diary.auth.UserRepository users, boolean twoFactor) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.users = users;
+        this.twoFactor = twoFactor;
     }
 
     @Override
@@ -44,9 +55,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     if (account == null || !account.isActive() || account.getAuthVersion() != version || !account.getRole().name().equals(role)) {
                         throw new IllegalArgumentException("폐기되었거나 비활성 계정의 토큰입니다.");
                     }
-                    AuthUserPrincipal principal = new AuthUserPrincipal(userId, email, role);
-                    var authentication = new UsernamePasswordAuthenticationToken(
-                            principal, null, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+                    Long a2 = JwtTokenProvider.checkedAt(claims);
+                    if (twoFactor && account.getRole() == UserRole.ADMIN && a2 == null) {
+                        throw new IllegalArgumentException("2단계 인증을 켜기 전에 받은 관리자 토큰입니다.");
+                    }
+                    var authorities = new ArrayList<>(List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+                    if (a2 != null) {
+                        Instant checked = Instant.ofEpochSecond(a2), now = Instant.now();
+                        if (checked.isAfter(now.minus(CHECK_TTL))) authorities.add(new SimpleGrantedAuthority(CHECKED));
+                        if (checked.isAfter(now.minus(RECENT_TTL))) authorities.add(new SimpleGrantedAuthority(CHECKED_RECENTLY));
+                    }
+                    AuthUserPrincipal principal = new AuthUserPrincipal(userId, email, role, a2, claims.get("sid", String.class));
+                    var authentication = new UsernamePasswordAuthenticationToken(principal, null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 }
             } catch (ApiException | JwtException | IllegalArgumentException invalidToken) {

@@ -63,6 +63,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
         "app.security.jwt.secret=" + LoginSessionHttpTest.SECRET,
+        "app.security.admin-2fa.enabled=false",
         "management.health.redis.enabled=false"})
 @AutoConfigureMockMvc
 @Timeout(120)
@@ -379,7 +380,7 @@ class LoginSessionHttpTest {
     @Test void aRolledBackChangeIssuesNothing() throws Exception {
         var me = member();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            settings.password(me.id(), Map.of("currentPassword", PASSWORD, "newPassword", NEXT));
+            settings.password(me.id(), Map.of("currentPassword", PASSWORD, "newPassword", NEXT), null);
             status.setRollbackOnly();
         });
         assertEquals(List.of(TokenHashSupporter.sha256Hex(me.refresh())), live(me.id()));

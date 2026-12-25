@@ -14,10 +14,19 @@ public final class CurrentUser {
         return id(SecurityContextHolder.getContext().getAuthentication());
     }
 
+    /** 토큰의 a2와 sid까지 필요할 때 쓴다. */
+    public static AuthUserPrincipal principal() {
+        return principal(SecurityContextHolder.getContext().getAuthentication());
+    }
+
     public static String id(Authentication authentication) {
+        return principal(authentication).userId();
+    }
+
+    private static AuthUserPrincipal principal(Authentication authentication) {
         if (authentication == null || !(authentication.getPrincipal() instanceof AuthUserPrincipal principal)) {
             throw new ApiException(ErrorCode.TOKEN_INVALID, "인증이 필요합니다.");
         }
-        return principal.userId();
+        return principal;
     }
 }

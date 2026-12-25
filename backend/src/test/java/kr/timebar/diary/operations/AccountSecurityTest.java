@@ -77,7 +77,7 @@ class AccountSecurityTest {
     private boolean authenticated(String token) throws Exception {
         var original = SecurityContextHolder.getContext().getAuthentication(); SecurityContextHolder.clearContext();
         MockHttpServletRequest request = new MockHttpServletRequest(); request.addHeader("Authorization", "Bearer " + token);
-        new JwtAuthenticationFilter(provider, users).doFilter(request, new MockHttpServletResponse(), (req, res) -> { });
+        new JwtAuthenticationFilter(provider, users, false).doFilter(request, new MockHttpServletResponse(), (req, res) -> { });
         boolean result = SecurityContextHolder.getContext().getAuthentication() != null;
         SecurityContextHolder.getContext().setAuthentication(original); return result;
     }
