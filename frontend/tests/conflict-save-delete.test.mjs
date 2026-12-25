@@ -3,7 +3,7 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { compile, createRenderer, h, ref, ssrContextKey } from 'vue'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView, useRoute } from 'vue-router'
 import { drawn, load, mount, startSsr, stopSsr } from './helpers/ssr.mjs'
 import { translate } from '../src/features/i18n/translate.mjs'
 
@@ -263,7 +263,6 @@ const forEachScreen = async (run) => {
     const remove = async () => {
       const job = vm[screen.remove]()
       await flush()
-      // D-Day 상세는 확인 창이 없다
       confirmState.resolve?.(true)
       await job
       return server.take().map(brief)
@@ -327,7 +326,7 @@ test('저장하는 중에 누른 삭제는 보지 못한 최신 내용을 지우
   await flush()
   const pressed = vm[SCREENS[name].remove]()
   await flush()
-  // D-Day는 확인 창이 없어 바로 막힌다. 나머지는 묻지도 않는다
+  // 묻지도 않고 막는다
   assert.equal(confirmState.open, false, name)
   release()
   await saved
@@ -491,6 +490,14 @@ function holdOne(server, method) {
   server.fail = (sent) => (sent === method ? new Promise((resolve) => { server.fail = () => 0; release = () => resolve(0) }) : 0)
   return () => release()
 }
+/** D-Day 상세의 삭제를 누르고 확인 창에 '예'를 누른다. job은 삭제까지 끝나면 풀린다. */
+async function pressDelete(vm) {
+  const job = vm.remove()
+  await flush()
+  confirmState.resolve?.(true)
+  await flush()
+  return { job }
+}
 
 test('D-Day 삭제가 409로 막힌 뒤나 막히기 전에 다른 D-Day로 옮기면, 비교 화면이 따라가 앞 D-Day를 덮지 않는다', async () => {
   for (const when of ['막힌 뒤', '막히기 전']) {
@@ -500,8 +507,7 @@ test('D-Day 삭제가 409로 막힌 뒤나 막히기 전에 다른 D-Day로 옮�
     server.change('d1', { title: '남의 제목' })
     let release = () => {}
     if (when === '막히기 전') server.fail = (method) => (method === 'DELETE' ? new Promise((resolve) => { release = () => resolve(0) }) : 0)
-    const job = vm.remove()
-    await flush()
+    const { job } = await pressDelete(vm)
     await go('/dday/d2')
     vm.draft.title = '다른 날의 내 입력'
     release()
@@ -543,7 +549,7 @@ test('D-Day를 저장하는 중에 다른 D-Day로 옮긴 뒤 409가 와도 비�
   await job
   assert.deepEqual([vm.conflict, vm.base.id, vm.draft.title, vm.saving.state.status], [null, 'd2', '다른 날의 내 입력', 'idle'])
   await vm.save()
-  await vm.remove()
+  await (await pressDelete(vm)).job
   assert.deepEqual([server.take().map(brief), server.db.get('d1')?.title, server.db.has('d2')], [['PUT d2 1', 'DELETE d2 2'], '남의 제목', false])
   app.unmount()
 })
@@ -560,7 +566,8 @@ test('D-Day 저장 409가 다른 D-Day로 옮긴 뒤 와도, 거기서 누른 "�
     release()
     await job
     server.take()
-    if (press === 'remove' || vm.conflict) await vm[press]()
+    if (press === 'remove') await (await pressDelete(vm)).job
+    else if (vm.conflict) await vm[press]()
     await flush()
     assert.deepEqual([server.take().map(brief), server.db.get('d1')?.title], [press === 'remove' ? ['DELETE d2 1'] : [], '남의 제목'], press)
     app.unmount()
@@ -1164,7 +1171,7 @@ async function eventWindow(t, { series = {}, date = DAY } = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
   await router.push('/events')
   const none = () => null, TbButton = await whole('design-system/components/TbButton.vue', { RouterLink: slot, AppIcon: none })
-  const TbModal = (_, { slots }) => h('dialog', [slots.default?.(), slots.footer?.()])
+  const TbModal = (props, { slots }) => h('dialog', { 'data-dirty': String(props.dirty) }, [slots.default?.(), slots.footer?.()])
   const stubs = Object.fromEntries(['PageActions', 'StorageNote', 'ListFilterBar', 'RichText', 'PersonTag', 'EventDateFields', 'RepeatSettings', 'TagMentionInput', 'LinkedRecords'].map((name) => [name, none]))
   const view = await drawn('views/events/EventListView.vue', {}, { ...stubs, TbModal, TbButton, ConflictCompare: await whole('components/ConflictCompare.vue'), SaveStatus: await whole('components/SaveStatus.vue') }, [router])
   t.after(() => { view.app.unmount(); for (const name of ['document', 'Document', 'ShadowRoot']) delete globalThis[name] })
@@ -1181,7 +1188,7 @@ async function eventWindow(t, { series = {}, date = DAY } = {}) {
   const remove = async () => { await press('반복 전체 삭제하기'); confirmState.resolve(true); await flush() }
   const table = () => { const [mine, latest] = inside('dl').map((dl) => dl.kids.filter((el) => el.tag === 'dt' || el.tag === 'dd').map(textOf)); return Object.fromEntries((mine ?? []).flatMap((label, i) => (i % 2 ? [] : [[label, [mine[i + 1], latest[i + 1]]]]))) }
   await open()
-  return { vm, server, id, open, press, button, alert, saves, type, remove, table, inside, row: () => server.db.get(id), focused: () => (document.activeElement === body ? 'body' : textOf(document.activeElement)), title: () => inside('input')[0].value }
+  return { vm, server, id, open, press, button, alert, saves, type, remove, table, inside, dirty: () => view.find('dialog')[0]['data-dirty'], row: () => server.db.get(id), focused: () => (document.activeElement === body ? 'body' : textOf(document.activeElement)), title: () => inside('input')[0].value }
 }
 /** "이 회차부터" 저장이 반영됐지만 답도 목록도 못 받아 막힌 창으로 만든다. 이제부터 서버는 정상이다. */
 async function loseSplit({ server, press, type, alert, id }, head = cut) {
@@ -2156,6 +2163,12 @@ test('"이 회차만"의 동작이 409로 막힌 뒤 범위를 바꾸면 그 동
       server.take()
       await press(scope)
       assert.equal(alert(), DROPPED, at)
+      // 글을 적은 범위를 다시 골랐으면 적던 것이 남아 있어, 다시 저장이 그것을 보낸다(IMP-076 (1))
+      if (label === '저장하기' && scope === '이 회차만') {
+        await press(KEEP)
+        assert.deepEqual([server.take().map(brief), row().body, row().recurrence.exceptions.map((x) => x.title), vm.showDetailModal], [[`PUT ${id} 2`], '남의 내용', ['내 회차 제목'], false], at)
+        continue
+      }
       await press(KEEP)
       assert.deepEqual([server.take(), row(), vm.showDetailModal, vm.conflict, alert(), focused(), vm.base.version], [[], latest, true, null, DROPPED, DROPPED, 2], at)
       // 그 자리에서 이어 고치면 최신 version으로 저장된다
@@ -2329,3 +2342,411 @@ test('관리자 삭제 409 뒤 다시 읽은 행이 자리를 옮겨 포커스�
 test('이미 지웠다는 안내와 업무일지 삭제 확인의 입력 안내는 영어로도 나온다', () => {
   for (const key of [ALREADY, AGAIN, UNREAD_DELETE, '저장하지 않은 입력도 함께 사라져요.']) assert.doesNotMatch(translate(key, 'en'), /[가-힣]/, key)
 })
+
+/* ---------- D-Day 상세의 삭제(IMP-076 (13)(14)) ---------- */
+test('D-Day를 지우는 중에 다른 화면으로 가면, 지워진 뒤 D-Day 목록으로 끌려가지 않는다', async () => {
+  for (const [to, expected] of [['/stats', '/stats'], [null, '/dday']]) {
+    const server = await twoDdays()
+    const { app, vm, router, leave } = await liveDday()
+    const release = holdOne(server, 'DELETE'), { job } = await pressDelete(vm)
+    if (to) await leave(to)
+    release()
+    await job
+    await flush()
+    assert.deepEqual([server.db.has('d1'), router.currentRoute.value.path], [false, expected])
+    app.unmount()
+  }
+})
+
+test('D-Day를 저장하는 중의 삭제 단추는 포커스를 받은 채 막혀 까닭을 알리고, 눌러도 지우지 못했다고 하지 않는다', async (t) => {
+  const body = {}
+  Object.assign(globalThis, { document: { body, activeElement: body }, Document: class {}, ShadowRoot: class {} })
+  t.after(() => { for (const name of ['document', 'Document', 'ShadowRoot']) delete globalThis[name] })
+  const server = await twoDdays()
+  const router = createRouter({ history: createMemoryHistory(), routes: ['/dday/:id', '/:p(.*)*'].map((path) => ({ path, component: { render: () => null } })) })
+  await router.push('/dday/d1')
+  const none = () => null, names = ['AppIcon', 'TagMentionInput', 'ConflictCompare', 'SaveStatus', 'StorageNote']
+  const TbButton = await whole('design-system/components/TbButton.vue', { RouterLink: slot, AppIcon: none })
+  const view = await drawn('views/home/DdayDetailView.vue', {}, { ...Object.fromEntries(names.map((name) => [name, none])), TbButton }, [router])
+  await flush()
+  const button = () => view.find('button').find((el) => el.class?.includes('dday-remove'))
+  const state = () => { const el = button(); return [el['aria-disabled'], el.disabled, view.find('span').filter((span) => span.id && span.id === el['aria-describedby']).map(textOf).join()] }
+  assert.deepEqual(state(), [undefined, undefined, ''])
+  const vm = view.app._instance.setupState
+  vm.draft.title = '내 제목'
+  server.take()
+  const release = holdOne(server, 'PUT'), saved = vm.save()
+  await flush()
+  assert.deepEqual(state(), ['true', undefined, '저장이 끝나면 지울 수 있어요.'])
+  await vm.remove()
+  assert.deepEqual([server.take().map(brief), vm.removeMessage], [['PUT d1 1'], ''])
+  release()
+  await saved
+  await flush()
+  assert.deepEqual(state(), [undefined, undefined, ''])
+  await (await pressDelete(vm)).job
+  assert.deepEqual([server.take().map(brief), server.db.has('d1')], [['DELETE d1 2'], false])
+  view.app.unmount()
+})
+
+/* ---------- 나누기를 다시 확인하는 사이 삭제를 시작했을 때(IMP-076 (6)) ---------- */
+test('나누기를 다시 확인하는 사이 삭제를 시작해도, 나누기가 저장됐으면 삭제가 실패한 창에서 잘린 원래 일정에 저장하지 않는다', async () => {
+  const REOPEN = '창을 닫고 일정을 다시 열면 이어서 고칠 수 있어요.'
+  for (const [name, edit, notice] of [['고친 것 없음', () => {}, '나누기는 저장됐어요. ' + REOPEN], ['더 고침', (vm) => { vm.detailDraft.title = '막힌 뒤 고친 제목' }, LATER + ' ' + REOPEN]]) {
+    const { vm, server, row } = await lostSplit()
+    vm.selectScope('all') // 삭제 단추는 전체 반복에만 있다
+    edit(vm)
+    const read = holdOne(server, 'GET'), checking = vm.recheckSplit()
+    await flush()
+    const removed = holdOne(server, 'DELETE'), removing = vm.removeActive()
+    await flush()
+    confirmState.resolve(true)
+    await flush()
+    read()
+    await checking
+    removed()
+    await removing
+    await flush()
+    const before = JSON.stringify(row())
+    assert.ok(vm.conflict, name) // 삭제는 옛 version이라 409로 막힌다
+    server.take()
+    vm.keepMine()
+    vm.saveDetail()
+    await flush()
+    assert.deepEqual([server.take(), JSON.stringify(row()), vm.showDetailModal, vm.splitMessage], [[], before, true, notice], name)
+  }
+  for (const text of ['나누기는 저장됐어요.', REOPEN]) assert.doesNotMatch(translate(text, 'en'), /[가-힣]/, text)
+})
+
+/* ---------- 저장하지 않고 떠날 때(IMP-076 (2)) ---------- */
+/** 실제 화면을 RouterView 안에서 돌린다. 나가기 확인은 RouterView가 그린 화면에만 붙는다. */
+async function routed(t, url) {
+  const [Task, Dday] = await Promise.all(['views/tasks/TaskDetailView.vue', 'views/home/DdayDetailView.vue'].map(async (file) => (await load(file)).default))
+  const unload = new Set()
+  globalThis.window = { addEventListener: (name, run) => { if (name === 'beforeunload') unload.add(run) }, removeEventListener: (name, run) => { if (name === 'beforeunload') unload.delete(run) } }
+  // 앱처럼 /tasks/:id는 목록 화면이 id를 넘겨 그려, 할 일끼리는 같은 화면을 다시 쓴다
+  const TaskHost = { setup() { const route = useRoute(); return () => h(Task, { id: route.params.id, embedded: true }) } }
+  const blank = { render: () => null }
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/tasks/:id', component: TaskHost }, { path: '/dday/:id', component: Dday }, { path: '/:p(.*)*', component: blank }] })
+  const node = () => ({})
+  const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {} })
+  const app = createApp({ render: () => h(RouterView) }).use(router).provide(ssrContextKey, {})
+  const screen = { router }
+  app.mixin({ created() { if (this.$.type === Task || this.$.type === Dday) screen.vm = this.$.setupState } })
+  app.config.warnHandler = () => {}
+  await router.push(url)
+  app.mount({})
+  t.after(() => { app.unmount(); confirmState.resolve?.(false); delete globalThis.window })
+  await flush()
+  const at = () => router.currentRoute.value.path
+  /** 옮겨 본다. 물으면 answer로 답한다. 물었는지와 그 뒤의 주소를 돌려준다. */
+  const move = async (to, answer = false) => {
+    const moving = router.push(to)
+    await flush()
+    const asked = confirmState.open
+    if (asked) confirmState.resolve(answer)
+    await moving
+    await flush()
+    assert.equal(confirmState.open, false, `${to}: 두 번 묻지 않는다`)
+    return [asked, at()]
+  }
+  /** 새로 고치거나 닫을 때 브라우저의 확인을 띄우는가. */
+  const warns = () => { let stopped = false; for (const run of unload) run({ preventDefault() { stopped = true } }); return stopped }
+  return Object.assign(screen, { at, move, warns })
+}
+const DETAILS = {
+  '할 일': { ...SCREENS['할 일'], list: '/tasks', one: (id) => '/tasks/' + id },
+  'D-Day': { ...SCREENS['D-Day'], list: '/dday', one: (id) => '/dday/' + id },
+}
+/** 할 일·D-Day 두 화면에서 d1을 열어 둔다. */
+const forEachDetail = async (t, run) => {
+  for (const [name, detail] of Object.entries(DETAILS)) {
+    await t.test(name, async (t) => {
+      const server = await signIn(detail.base, [{ ...detail.row, id: 'd1' }, { ...detail.row, id: 'd2', title: '다른 것' }])
+      const screen = await routed(t, detail.one('d1'))
+      await run({ name, detail, server, screen, title: () => screen.vm.draft.title, type: (value) => { screen.vm.draft.title = value } })
+    })
+  }
+}
+
+test('할 일·D-Day 상세는 적던 내용이 있으면 다른 기록·목록·화면으로 가기 전과 새로 고치기 전에 묻는다', (t) => forEachDetail(t, async ({ detail, screen, title, type }) => {
+  assert.equal(screen.warns(), false)
+  assert.deepEqual(await screen.move('/other'), [false, '/other'], '적은 것이 없으면 묻지 않는다')
+  await screen.move(detail.one('d1'))
+  type('적던 제목')
+  assert.equal(screen.warns(), true)
+  assert.deepEqual(await screen.move(detail.one('d1') + '?from=here'), [false, detail.one('d1')], '같은 기록 안에서는 묻지 않는다')
+  for (const to of [detail.one('d2'), detail.list, '/other']) assert.deepEqual([await screen.move(to), title()], [[true, detail.one('d1')], '적던 제목'], to)
+  assert.deepEqual(await screen.move(detail.one('d2'), true), [true, detail.one('d2')])
+  assert.deepEqual([title(), screen.warns(), await screen.move(detail.list)], ['다른 것', false, [false, detail.list]])
+}))
+
+test('저장한 뒤에는 묻지 않고, 누른 그대로 저장하는 중에도 묻지 않는다. 누른 뒤에 더 적었으면 묻는다', (t) => forEachDetail(t, async ({ detail, server, screen, type }) => {
+  // 저장하면서 다듬는 앞뒤 빈칸은 고친 것으로 치지 않는다
+  type('  내 제목  ')
+  await screen.vm.save()
+  await flush()
+  assert.deepEqual([screen.warns(), await screen.move(detail.list)], [false, [false, detail.list]])
+  await screen.move(detail.one('d1'))
+  type('보낸 제목')
+  let release = holdOne(server, 'PUT'), saved = screen.vm.save()
+  await flush()
+  // 새로 고치면 메모리에 남길 곳이 없어 저장하는 중에도 묻는다
+  assert.equal(screen.warns(), true)
+  assert.deepEqual(await screen.move(detail.list), [false, detail.list])
+  release()
+  await saved
+  await flush()
+  await screen.move(detail.one('d1'))
+  type('또 보낸 제목')
+  release = holdOne(server, 'PUT'), saved = screen.vm.save()
+  await flush()
+  type('누른 뒤에 더 적은 제목')
+  assert.deepEqual(await screen.move(detail.list), [true, detail.one('d1')])
+  release()
+  await saved
+}))
+
+test('할 일의 마감일을 지우고 저장하면 남은 마감 시각 때문에 묻지 않는다', async (t) => {
+  await signIn('/api/tasks', [{ id: 'd1', title: '회의', status: 'TODO', due: '2026-12-31', dueTime: '10:00' }])
+  const screen = await routed(t, '/tasks/d1')
+  screen.vm.draft.date = ''
+  await screen.vm.save()
+  await flush()
+  assert.deepEqual(await screen.move('/tasks'), [false, '/tasks'])
+})
+
+test('이 창의 로그아웃 단추로 끝냈거나 다른 계정으로 바뀌었으면 묻지 않고, 로그인이 만료됐으면 묻는다', async (t) => {
+  const { ownSignOut } = await load('features/auth/session.js')
+  const ways = {
+    '로그아웃 단추': [() => { ownSignOut.active = true; session.userId = null; ownSignOut.active = false }, false],
+    '다른 계정': [() => { session.userId = 'u2' }, false],
+    '로그인 만료': [() => { session.userId = null }, true],
+  }
+  for (const [way, [leave, asks]] of Object.entries(ways)) {
+    await t.test(way, (t) => forEachDetail(t, async ({ detail, screen, type }) => {
+      type('적던 제목')
+      leave()
+      await flush()
+      assert.deepEqual([screen.warns(), (await screen.move('/other'))[0]], [asks, asks])
+    }))
+  }
+})
+
+test('적던 내용이 있어도 삭제한 뒤 목록으로 갈 때는 묻지 않는다', (t) => forEachDetail(t, async ({ detail, screen, type }) => {
+  type('적던 제목')
+  const removing = screen.vm.remove()
+  await flush()
+  confirmState.resolve(true)
+  await removing
+  await flush()
+  assert.deepEqual([confirmState.open, screen.at()], [false, detail.list])
+}))
+
+test('로그인 전의 기록은 적은 것이 없으면 묻지 않고, 적던 중에 삭제해도 묻지 않는다', async (t) => {
+  session.userId = null
+  await flush()
+  const { tasks } = await load('store/appState.js')
+  const backup = tasks.value
+  t.after(() => { tasks.value = backup })
+  tasks.value = [{ id: 1, title: '회의', category: '업무' }]
+  // 예전 기록에는 우선순위(할 일)·ISO 날짜와 내용(D-Day)이 없다. 화면이 채운 기본값은 고친 것이 아니다
+  for (const [url, list] of [['/tasks/1', '/tasks'], ['/dday/5', '/dday']]) {
+    await t.test(url, async (t) => {
+      const screen = await routed(t, url)
+      assert.deepEqual([screen.warns(), (await screen.move('/other'))[0]], [false, false])
+      await screen.move(url)
+      screen.vm.draft.title = '적던 제목'
+      assert.equal(screen.warns(), true)
+      const removing = screen.vm.remove()
+      await flush()
+      confirmState.resolve(true)
+      await removing
+      await flush()
+      assert.deepEqual([confirmState.open, screen.at()], [false, list])
+    })
+  }
+})
+
+test('위쪽 알림에서 다른 기록을 열 때도 한 번만 묻고, 버리지 않으면 알림과 적던 내용이 남는다', (t) => forEachDetail(t, async ({ name, detail, server, screen, title, type }) => {
+  const late = await load('features/records/failedSaves.mjs')
+  // 다른 기록의 저장이 옮긴 뒤 실패해 알림이 남았다
+  await screen.move(detail.one('d2'))
+  type('보내지 못한 제목')
+  server.fail = (method) => (method === 'PUT' ? new Promise((resolve) => setImmediate(() => { server.fail = () => 0; resolve(500) })) : 0)
+  const saved = screen.vm.save()
+  await screen.move(detail.one('d1'))
+  await saved
+  await flush()
+  assert.equal(late.failedSaves.length, 1, name)
+  type('지금 적던 제목')
+  const press = async (answer) => {
+    const opening = late.openFailedSave(late.failedSaves[0].key)
+    await flush()
+    assert.equal(confirmState.open, true)
+    confirmState.resolve(answer)
+    await opening
+    await flush()
+    assert.equal(confirmState.open, false, '두 번 묻지 않는다')
+  }
+  await press(false)
+  assert.deepEqual([screen.at(), title(), late.failedSaves.length, late.opening.value], [detail.one('d1'), '지금 적던 제목', 1, ''])
+  await press(true)
+  assert.deepEqual([screen.at(), title(), late.failedSaves.length], [detail.one('d2'), '보내지 못한 제목', 0])
+}))
+
+/* ---------- 수정 범위를 바꿔도 적던 입력(IMP-076 (1)) ---------- */
+const SCOPE_LABELS = ['이 회차만', '이 회차부터', '전체 반복']
+/** 저장된 일정(나뉜 새 일정·회차 변경 포함)에 그 제목이 있는가. */
+const titled = (server, title) => [...server.db.values()].some((item) => item.title === title || item.recurrence.exceptions?.some((x) => x.title === title))
+
+test('저장이 409로 막힌 뒤 수정 범위를 바꿨다 돌아오면 적던 입력이 남고, "내 내용으로 다시 저장"이 그 입력을 보낸다', async (t) => {
+  for (const from of SCOPE_LABELS) {
+    for (const to of SCOPE_LABELS.filter((label) => label !== from)) {
+      const at = `${from} → ${to}`, { vm, server, id, press, type, title } = await eventWindow(t)
+      if (from !== '이 회차만') await press(from)
+      await type('내가 적은 제목')
+      server.change(id, { body: '남의 내용' })
+      await press('저장하기')
+      assert.equal(Boolean(vm.conflict), true, at)
+      await press(to)
+      assert.equal(title(), '회의', at)
+      await press(from)
+      assert.equal(title(), '내가 적은 제목', at)
+      await press(KEEP)
+      assert.deepEqual([titled(server, '내가 적은 제목'), vm.showDetailModal], [true, false], at)
+    }
+  }
+})
+
+test('돌아온 입력은 적던 때의 일정을 기준으로 저장해, 그 사이 다른 범위에서 서버 내용을 골랐어도 남의 변경을 모르고 덮지 않는다', async (t) => {
+  const { vm, server, id, press, type, title, row } = await eventWindow(t)
+  await press('전체 반복')
+  await type('내가 적은 제목')
+  server.change(id, { body: '남의 내용' })
+  await press('저장하기')
+  await press('이 회차만')
+  await press(LATEST)
+  await press('전체 반복')
+  assert.equal(title(), '내가 적은 제목')
+  const latest = row()
+  server.take()
+  await press('저장하기')
+  assert.deepEqual([server.take().map((r) => r.body?.version), row(), Boolean(vm.conflict), vm.showDetailModal], [[1], latest, true, true])
+})
+
+test('다른 범위에 적어 둔 입력이 있으면 창을 닫기 전에 묻고, 적은 것이 없으면 묻지 않는다', async (t) => {
+  for (const [typed, expected] of [[true, 'true'], [false, 'false']]) {
+    const { press, type, dirty, title } = await eventWindow(t)
+    if (typed) await type('내가 적은 제목')
+    await press('전체 반복')
+    assert.deepEqual([dirty(), title()], [expected, '회의'])
+  }
+})
+
+test('나누기가 저장된 것을 알았을 때, 다른 수정 범위에 적어 둔 입력이 있으면 창을 닫지 않고 알린다', async (t) => {
+  const screen = await eventWindow(t)
+  await loseSplit(screen)
+  const { vm, press, type, title, alert } = screen
+  await press('전체 반복')
+  await type('다른 범위에 적은 제목')
+  await press('이 회차부터')
+  assert.equal(title(), '바꾼 회의')
+  await press('다시 불러오기')
+  assert.equal(vm.showDetailModal, true)
+  assert.ok(alert().startsWith(LATER), alert())
+  await press('전체 반복')
+  assert.equal(title(), '다른 범위에 적은 제목')
+})
+
+/* ---------- D-Day 상세의 삭제 확인(DESIGN.md: 화면의 삭제는 확인 대화상자 안에서 실행) ---------- */
+test('D-Day 상세의 삭제는 확인 창에서 누른 뒤에만 지운다', async () => {
+  const server = await twoDdays()
+  const { app, vm, router } = await liveDday()
+  const job = vm.remove()
+  await flush()
+  assert.deepEqual([confirmState.open, confirmState.opts?.tone, confirmState.opts?.title, confirmState.opts?.confirmLabel, server.take()], [true, 'destructive', '‘회의’ D-Day를 삭제할까요?', 'D-Day 삭제', []])
+  assert.equal(confirmState.opts.description, '계정에서 지워져 다른 기기에서도 사라지고 되돌릴 수 없어요.')
+  confirmState.resolve(false)
+  await job
+  await flush()
+  assert.deepEqual([server.take(), server.db.has('d1'), router.currentRoute.value.path, vm.removing.state.status], [[], true, '/dday/d1', 'idle'])
+  app.unmount()
+})
+
+test('D-Day 삭제 확인 창이 떠 있는 동안 화면이나 계정이 바뀌면 지우지 않는다', async () => {
+  const ways = { '다른 D-Day': (screen) => screen.go('/dday/d2'), '다른 화면': (screen) => screen.leave('/stats'), '다른 계정': () => { session.userId = 'u2' }, '로그아웃': () => { session.userId = null } }
+  for (const [way, change] of Object.entries(ways)) {
+    const server = await twoDdays()
+    const screen = await liveDday()
+    const job = screen.vm.remove()
+    await flush()
+    await change(screen)
+    await flush()
+    confirmState.resolve?.(true)
+    await job
+    await flush()
+    assert.deepEqual([server.take(), server.db.size], [[], 2], way)
+    screen.app.unmount()
+  }
+})
+
+/* ---------- 삭제 요청 중에 떠날 때 ---------- */
+/** 적던 채로 삭제를 확인하고 DELETE의 답을 붙잡는다. 돌려준 함수가 status로 답하고 삭제가 끝나길 기다린다. */
+async function deleting({ server, screen, type }, status = 0) {
+  type('적던 제목')
+  let release
+  server.fail = (method) => (method === 'DELETE' ? new Promise((resolve) => { server.fail = () => 0; release = () => resolve(status) }) : 0)
+  const removing = screen.vm.remove()
+  await flush()
+  confirmState.resolve(true)
+  await flush()
+  return async () => { release(); await removing; await flush() }
+}
+
+test('삭제 요청 중에 다른 화면으로 가면 확인 창 없이 기다렸다가, 지워지면 목록이 아니라 가려던 곳으로 간다', (t) => forEachDetail(t, async (context) => {
+  const { detail, server, screen } = context
+  const finish = await deleting(context)
+  const moving = screen.router.push('/other')
+  await flush()
+  assert.deepEqual([confirmState.open, screen.at()], [false, detail.one('d1')])
+  await finish()
+  await moving
+  await flush()
+  assert.deepEqual([confirmState.open, screen.at(), server.db.has('d1')], [false, '/other', false])
+}))
+
+test('삭제 요청 중에 떠나려 했는데 삭제가 실패하면 그때 묻고, 적던 글과 그 뒤의 나가기 확인이 그대로다', (t) => forEachDetail(t, async (context) => {
+  const { detail, server, screen, title } = context
+  const finish = await deleting(context, 500)
+  const moving = screen.router.push('/other')
+  await flush()
+  assert.equal(confirmState.open, false)
+  await finish()
+  assert.deepEqual([confirmState.open, screen.at()], [true, detail.one('d1')])
+  confirmState.resolve(false)
+  await moving
+  await flush()
+  assert.deepEqual([screen.at(), title(), server.db.has('d1')], [detail.one('d1'), '적던 제목', true])
+  assert.deepEqual(await screen.move('/other'), [true, detail.one('d1')])
+  // 떠나려던 일이 남지 않아, 다시 지우면 전처럼 목록으로 간다
+  const removing = screen.vm.remove()
+  await flush()
+  confirmState.resolve(true)
+  await removing
+  await flush()
+  assert.deepEqual([confirmState.open, screen.at()], [false, detail.list])
+}))
+
+test('삭제 요청 중에 다른 기록으로 가면 지운 뒤 그 기록을 보이고, 거기서도 나가기 확인이 듣는다', (t) => forEachDetail(t, async (context) => {
+  const { detail, screen, title, type } = context
+  const finish = await deleting(context)
+  const moving = screen.router.push(detail.one('d2'))
+  await flush()
+  await finish()
+  await moving
+  await flush()
+  assert.deepEqual([confirmState.open, screen.at(), title()], [false, detail.one('d2'), '다른 것'])
+  type('새로 적은 제목')
+  assert.deepEqual([screen.warns(), await screen.move('/other')], [true, [true, detail.one('d2')]])
+}))

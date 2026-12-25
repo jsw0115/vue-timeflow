@@ -2,16 +2,19 @@
 import AppIcon from '../../components/icons/AppIcon.vue'
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
-import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { findDday, togglePin, updateDday, removeDday, ddayStore, ddayNotice } from '../../store/ddays'
 import { ddayText } from '../../features/records/dayBoundary.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import { mayDiscard, opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
-import { session } from '../../features/auth/session.js'
+import { ownSignOut, session } from '../../features/auth/session.js'
 import { reveal } from '../../composables/reveal.js'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import StorageNote from '../../components/StorageNote.vue'
 
@@ -31,9 +34,15 @@ let alive = true
 onBeforeUnmount(() => { alive = false })
 // 앞 D-Day 요청이 아직 진행 중이면 그 '저장하는 중'은 남겨 겹쳐 보내지 않게 하고, 끝나면 그 요청 쪽에서 지운다
 const settle = (state) => { if (state.state.status !== 'saving') state.reset() }
+let draftOwner = session.userId, signedOut = false, pressed = '', removed = false
+// 삭제 요청과, 그 결과를 기다리며 붙잡아 둔 이동이 있는지. 붙잡은 이동이 있으면 지운 뒤 목록으로 보내 밀어내지 않는다
+// shortcut: 붙잡은 이동을 같은 주소 누르기로 거두면 '찾을 수 없어요'가 남는다. 거기서 목록으로 갈 수 있어 따로 지켜보지 않는다
+let removal = null, held = false
 watchEffect(() => {
   if (!item.value || base.value?.id === item.value.id) return
   base.value = { ...item.value }
+  draftOwner = session.userId
+  removed = false
   draft.value = { title: item.value.title, category: item.value.category, date: '', body: item.value.body || '' }
   // 같은 화면에서 다른 D-Day로 옮기면 앞 D-Day의 비교 화면과 저장·삭제 문구를 남기지 않는다(다시 저장이 앞 D-Day를 덮지 않게)
   conflict.value = null
@@ -46,6 +55,7 @@ async function save() {
   conflict.value = null
   const opened = base.value, input = draft.value, owner = session.userId
   const send = () => updateDday(opened.id, { title: input.title.trim(), category: input.category, date: input.date, body: input.body }, opened)
+  if (saving.state.status !== 'saving') pressed = sentAs()
   const result = await saving.run(send)
   if (result.busy) return
   // 그사이 다른 D-Day로 옮겼으면(돌아와 입력을 새로 채운 때도) 결과를 지금의 기준·입력에 넣지 않는다(다음 저장이 덮지 않게). 실패는 위쪽 알림이 맡는다
@@ -71,8 +81,27 @@ const compareRows = computed(() => {
 // 지금 입력을 저장하면 그 기록과 같아지는가. 비교 표의 날짜에는 연도가 없어 따로 본다
 const typedIs = (record) => {
   const { title, category, body, date } = draft.value
-  return title.trim() === record.title && category === record.category && body === (record.body ?? '') && (date || base.value.isoDate) === record.isoDate
+  return title.trim() === record.title.trim() && category === record.category && body === (record.body ?? '') && (date || base.value.isoDate) === record.isoDate
 }
+/* 저장하지 않은 내용이 있으면 떠나기 전에 묻는다(IMP-076 (2)) */
+// 이 창의 로그아웃 단추로 바뀐 것인지는 계정이 바뀌는 순간에만 알 수 있다
+watch(() => session.userId, () => { signedOut = ownSignOut.active }, { flush: 'sync' })
+// 다른 계정이 됐으면 앞 계정의 입력이라 묻지 않는다. 로그인이 만료됐으면 입력이 아직 이 화면에 남아 있어 묻는다
+const unsaved = () => !!base.value && !removed && !signedOut && (session.userId ? session.userId === draftOwner && !!item.value : true) && !typedIs(base.value)
+const sentAs = () => JSON.stringify([base.value?.id, draft.value])
+// 누른 그대로 저장하는 중이면 묻지 않는다. 실패하면 위쪽 알림이 입력을 들고 있다(DEC-177)
+const mayLeave = async () => {
+  if (!unsaved()) return true
+  // 삭제하는 중이면 결과를 보고 정한다. 지워졌으면 묻지 않고 가려던 곳으로 보내고, 실패했으면 평소처럼 묻는다
+  if (removing.state.status === 'saving') { held = true; await removal; return mayLeave() }
+  return (saving.state.status === 'saving' && sentAs() === pressed) || mayDiscard()
+}
+onBeforeRouteLeave(mayLeave)
+// 같은 화면에서 다른 D-Day로 바뀐다
+onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || mayLeave())
+const guardUnload = (event) => { if (unsaved()) { event.preventDefault(); event.returnValue = '' } }
+onMounted(() => globalThis.window?.addEventListener('beforeunload', guardUnload))
+onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', guardUnload))
 // 알림에서 열었으면 남겨 둔 입력으로 잇는다. 그사이 바뀌었으면 비교하고, 내 입력이 이미 들어 있으면 저장된 것이다
 watch([opening, () => item.value?.id], async ([key, id]) => {
   if (!id || key !== 'dday:' + id || (!typedIs(base.value) && !(await mayDiscard()))) return
@@ -104,15 +133,23 @@ async function pin() {
   const saved = await togglePin({ ...item.value, version: base.value?.version ?? item.value.version })
   if (saved && saved.id === base.value?.id) base.value = { ...base.value, version: saved.version, pinned: saved.pinned }
 }
+// 저장·고정을 보내는 동안에는 지우지 않는다. 저장소가 겹친 요청을 거절해, 보내지도 않은 삭제를 실패했다고 하게 된다(IMP-076 (14))
+const sending = computed(() => saving.state.status === 'saving' || (!!item.value && ddayStore.isPending(item.value)))
 const removeMessage = computed(() => (removing.state.status === 'failed' || removing.state.status === 'conflict') ? (removing.state.error?.kind === 'conflict' ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : removing.state.message.replace('저장하지', '삭제하지')) : '')
 async function remove() {
-  if (!item.value) return
+  if (!item.value || sending.value || removing.state.status === 'saving') return
+  const opened = base.value, owner = session.userId
+  if (!(await tbConfirm({ tone: 'destructive', title: tr('‘{title}’ D-Day를 삭제할까요?', { title: item.value.title }), description: deleteScopeText(ddayMode.value), confirmLabel: tr('D-Day 삭제') }))) return
+  // 묻는 사이 화면이나 계정이 바뀌었으면 지우지 않는다
+  if (!alive || base.value !== opened || session.userId !== owner) return
   // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
-  const { id } = item.value
-  const result = await removing.run(() => removeDday(id, conflict.value ? conflict.value.latest : base.value))
+  const { id } = opened
+  held = false
+  removal = removing.run(() => removeDday(id, conflict.value ? conflict.value.latest : base.value))
+  const result = await removal
   // 그사이 다른 D-Day로 옮겼으면 이동·비교 화면·실패 문구 없이 둔다
-  if (base.value?.id !== id) return removing.reset()
-  if (result.ok || result.error?.kind === 'notFound') router.push('/dday')
+  if (!alive || base.value?.id !== id) return removing.reset()
+  if (result.ok || result.error?.kind === 'notFound') { removed = true; if (!held) router.push('/dday') }
   else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
   else void reveal(removeNote)
 }
@@ -142,7 +179,7 @@ async function remove() {
       <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
       <SaveStatus ref="saveNote" :state="saving.state" :mode="ddayMode" @retry="save" />
       <button class="primary" style="width: 100%; margin-top: 16px" :disabled="!!conflict" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="save">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</button>
-      <button style="width: 100%; margin-top: 8px; color: var(--color-status-danger); font-weight: 600; padding: 10px" :aria-busy="removing.state.status === 'saving' ? 'true' : undefined" @click="remove">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : tr('삭제하기') }}</button>
+      <TbButton class="dday-remove" variant="ghost" icon="trash" block style="margin-top: var(--sp-8)" :loading="removing.state.status === 'saving'" :disabled="sending && removing.state.status !== 'saving'" :disabled-reason="tr('저장이 끝나면 지울 수 있어요.')" @click="remove">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : tr('삭제하기') }}</TbButton>
       <p v-if="removeMessage" ref="removeNote" class="input-field-help" data-state="error" role="status">{{ tr(removeMessage) }}</p>
     </div>
   </section>

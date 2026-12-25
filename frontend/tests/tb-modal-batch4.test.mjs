@@ -33,7 +33,7 @@ const MEMO = 'views/memo/MemoInboxView.vue'
 // open은 창을 여는 v-if 조건(''이면 파일의 하나뿐인 TbModal), resource는 편집 중 표시 키 식, close는 닫기 함수
 const DIALOGS = [
   { file: RECORDS, open: 'show', resource: "editing ? 'work-record:' + editing : ''", close: 'closeRecord', target: 'show', closed: false, focus: 'recordFocus' },
-  { file: EVENTS, open: 'showDetailModal', resource: "'event:' + activeId", close: 'closeDetail', target: 'showDetailModal', closed: false, focus: 'detailFocus', extra: () => ({ occurrenceDate: ref(''), route: { query: {} }, router: {} }) },
+  { file: EVENTS, open: 'showDetailModal', resource: "'event:' + activeId", close: 'closeDetail', target: 'showDetailModal', closed: false, focus: 'detailFocus', dirty: '(snapshot() !== pristine || Object.keys(stash).length > 0)', extra: () => ({ occurrenceDate: ref(''), route: { query: {} }, router: {} }) },
   { file: ROUTINE, open: 'showModal', resource: "editingId ? 'routine:' + editingId : ''", close: 'closeRoutine', target: 'showModal', closed: false, focus: 'editFocus' },
   { file: WBS, open: 'adding', resource: "editingId ? 'wbs:' + editingId : ''", close: 'closeTask', target: 'adding', closed: null, focus: 'taskFocus' },
   { file: WIKI, open: 'editing', resource: "editing !== 'new' ? 'wiki:' + editing : ''", close: 'closeDoc', target: 'editing', closed: null, focus: 'docFocus' },
