@@ -10,7 +10,7 @@
 - C~F: PR #65 (fix/next-wave-6). 실행 확인만 NOT_RUN.
 - 데스크톱: 폴더 ../vue-timeflow-wt-desktop, 브랜치 feat/desktop-app (푸시 안 함). 설계의 작업 1·2 구현·검토 완료.
 - 2단계 인증: 폴더 ../vue-timeflow-wt-2fa, 브랜치 feat/admin-2fa (푸시 안 함). 계획 Task 1·2 검토 완료.
-  Task 3은 이 글을 쓸 때 구현 중이었다(커밋·report-b1-3.md 없이 작업 폴더에 미커밋 변경). 그 변경을 버리지 마.
+  Task 3은 구현·커밋했고(798dd831, 관련 시험 239개 실패 0) 검토 전이다.
 - 두 폴더를 새로 만들거나 지우지 마. 원본 폴더 vue-timeflow는 건드리지 마.
 - git fetch 뒤 main이 앞서 있으면 두 브랜치에 origin/main을 합쳐.
 
@@ -41,7 +41,7 @@
 - 검토에 남은 작은 지적: review-a1.md, review-a2.md
 
 [3. 2단계 인증]
-- 먼저 git log·git status와 report-b1-3.md를 확인해. 보고와 커밋이 있으면 Task 3 검토부터, 없으면 미커밋 변경을 이어 구현을 마친 뒤 검토해.
+- Task 3 검토부터(report-b1-3.md, 화면이 부를 요청·응답도 거기 있다). 계획보다 더 닫은 곳도 검토해(로그아웃한 로그인의 2단계 POST 401, 복호화 못 한 등록 중 비밀 값은 409).
   지적을 고치고 Task 4(화면), Task 5(계약·문서).
   · 검토에 넣을 자동 보안 검토 지적(2026-12-25, 아직 고치지 않음):
     ① SettingsService.password: 로그아웃한 뒤에도 만료 전 access 토큰으로 비밀번호를 바꾸면 옛 a2를 가진 새 로그인이 생긴다. 로그인 묶음이 살아 있는지 확인.
