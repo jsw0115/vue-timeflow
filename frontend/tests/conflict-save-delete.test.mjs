@@ -2376,3 +2376,32 @@ test('D-Day를 저장하는 중의 삭제 단추는 포커스를 받은 채 막�
   assert.deepEqual([server.take().map(brief), server.db.has('d1')], [['DELETE d1 2'], false])
   view.app.unmount()
 })
+
+/* ---------- 나누기를 다시 확인하는 사이 삭제를 시작했을 때(IMP-076 (6)) ---------- */
+test('나누기를 다시 확인하는 사이 삭제를 시작해도, 나누기가 저장됐으면 삭제가 실패한 창에서 잘린 원래 일정에 저장하지 않는다', async () => {
+  const REOPEN = '창을 닫고 일정을 다시 열면 이어서 고칠 수 있어요.'
+  for (const [name, edit, notice] of [['고친 것 없음', () => {}, '나누기는 저장됐어요. ' + REOPEN], ['더 고침', (vm) => { vm.detailDraft.title = '막힌 뒤 고친 제목' }, LATER + ' ' + REOPEN]]) {
+    const { vm, server, row } = await lostSplit()
+    vm.selectScope('all') // 삭제 단추는 전체 반복에만 있다
+    edit(vm)
+    const read = holdOne(server, 'GET'), checking = vm.recheckSplit()
+    await flush()
+    const removed = holdOne(server, 'DELETE'), removing = vm.removeActive()
+    await flush()
+    confirmState.resolve(true)
+    await flush()
+    read()
+    await checking
+    removed()
+    await removing
+    await flush()
+    const before = JSON.stringify(row())
+    assert.ok(vm.conflict, name) // 삭제는 옛 version이라 409로 막힌다
+    server.take()
+    vm.keepMine()
+    vm.saveDetail()
+    await flush()
+    assert.deepEqual([server.take(), JSON.stringify(row()), vm.showDetailModal, vm.splitMessage], [[], before, true, notice], name)
+  }
+  for (const text of ['나누기는 저장됐어요.', REOPEN]) assert.doesNotMatch(translate(text, 'en'), /[가-힣]/, text)
+})

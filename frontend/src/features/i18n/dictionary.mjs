@@ -846,6 +846,7 @@ export const EN = {
   "원래 반복이 바뀌어 이 회차부터 나눌 수 없어 저장하지 않았으니, 목록에서 원래 일정을 확인해 주세요.": "The original repeat has changed and can't be split from this occurrence, so nothing was saved. Check the original event in the list.",
   "나누기는 저장됐지만 그 뒤에 고친 내용은 저장되지 않았어요. 목록에서 나뉜 새 일정을 열어 다시 고쳐 주세요.": "The split was saved, but the changes you made after it were not. Open the new event from the list and make them again.",
   "창을 닫고 일정을 다시 열면 이어서 고칠 수 있어요.": "Close this window and open the event again to keep editing.",
+  "나누기는 저장됐어요.": "The split was saved.",
   "다른 기기에서 반복이 바뀌어 {date} 회차가 없어요. 입력한 내용은 저장하지 않았어요.": "The repeat was changed on another device, so there is no occurrence on {date}. Your input was not saved.",
   "다른 기기에서 {date} 회차를 건너뛰었어요. 입력한 내용은 저장하지 않았어요.": "The {date} occurrence was skipped on another device. Your input was not saved.",
   "최신 반복이 이 창의 날짜·시간과 맞지 않아 저장하지 않았어요. {reason}": "The latest repeat doesn't fit the date and time in this window, so nothing was saved. {reason}",

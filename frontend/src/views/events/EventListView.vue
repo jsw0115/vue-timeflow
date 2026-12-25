@@ -312,12 +312,17 @@ async function recheckSplit() {
   rechecking.value = true
   const outcome = await eventStore.recheckSplit(id)
   rechecking.value = false
-  // 그 사이 창을 닫았거나 다른 일정을 열었거나 삭제를 시작했으면 건드리지 않는다
-  if (locked.value || !showDetailModal.value || base.value?.id !== id) return
-  if (outcome === 'saved' && snapshot() !== (sent || pristine.value)) {
+  // 그 사이 창을 닫았거나 다른 일정을 열었으면 건드리지 않는다
+  if (!showDetailModal.value || base.value?.id !== id) return
+  const busy = locked.value, edited = snapshot() !== (sent || pristine.value)
+  if (outcome === 'saved' && (busy || edited)) {
     // 창을 닫으면 보낸 뒤에 고친 입력이 말없이 사라진다. 이어서 저장하면 이미 잘린 원래 일정에 쓰므로 막는다
+    // 삭제하는 중이어도 지금 막는다. 저장소는 막힘을 이미 풀어, 삭제가 실패한 창에서 원래 일정에 쓰게 된다(IMP-076 (6))
     splitSaved.value = true
-    splitNotice.value = tr('나누기는 저장됐지만 그 뒤에 고친 내용은 저장되지 않았어요. 목록에서 나뉜 새 일정을 열어 다시 고쳐 주세요.') + ' ' + tr('창을 닫고 일정을 다시 열면 이어서 고칠 수 있어요.')
+    splitNotice.value = (edited ? tr('나누기는 저장됐지만 그 뒤에 고친 내용은 저장되지 않았어요. 목록에서 나뉜 새 일정을 열어 다시 고쳐 주세요.') : tr('나누기는 저장됐어요.')) + ' ' + tr('창을 닫고 일정을 다시 열면 이어서 고칠 수 있어요.')
+  } else if (busy) {
+    // 삭제하는 중에는 창을 닫거나 다른 안내로 바꾸지 않는다
+    return
   } else if (outcome === 'saved') {
     activeId.value = left.created.id
     closeDetail()
