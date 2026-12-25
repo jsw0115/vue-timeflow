@@ -61,15 +61,20 @@ export async function exportPdf({ title, bodyHtml, watermark }) {
   win.document.write(documentHtml({ title, bodyHtml, watermark }))
   win.document.close()
   win.focus()
-  // 렌더가 끝난 뒤 인쇄 대화상자를 띄운다
-  win.onload = () => win.print()
-  setTimeout(() => {
+  // 렌더가 끝난 뒤 인쇄 대화상자를 띄운다. onload가 안 오는 경우가 있어 타이머도 걸고, 먼저 온 쪽만 인쇄한다
+  let printed = false
+  const print = () => {
+    if (printed) return
+    // print()가 창을 붙잡는 동안 다른 쪽이 와도 다시 부르지 않게 먼저 적는다
+    printed = true
     try {
       win.print()
     } catch {
-      // onload에서 이미 호출됐다면 무시
+      // 그 사이에 창이 닫혔으면 인쇄할 것이 없다
     }
-  }, 400)
+  }
+  win.onload = print
+  setTimeout(print, 400)
   return { ok: true, status: 'opened' }
 }
 

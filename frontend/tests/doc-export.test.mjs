@@ -58,6 +58,18 @@ test('web opens the print window synchronously: 누른 자리에서 바로 인�
   assert.doesNotMatch(readFileSync(new URL('../src/store/docExport.js', import.meta.url), 'utf8'), /^import .*@capacitor/m, '웹은 플러그인 코드를 받지 않는다')
 })
 
+test('web prints once: onload와 400ms 타이머 가운데 먼저 온 쪽만 인쇄한다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const [name, order] of Object.entries({ 'onload 먼저': ['load', 'timer'], '타이머 먼저': ['timer', 'load'], '타이머만': ['timer'] })) {
+    opened.length = 0
+    const win = popup()
+    open = () => win
+    await web.exportPdf(DOC)
+    for (const step of order) step === 'load' ? win.onload() : t.mock.timers.tick(400)
+    assert.equal(opened.filter(([method]) => method === 'print').length, 1, name)
+  }
+})
+
 test('web keeps the popup message: 막히면 전과 같은 문구를 돌려준다', async () => {
   open = () => null
   assert.deepEqual(await web.exportPdf(DOC), { ok: false, reason: BLOCKED })
