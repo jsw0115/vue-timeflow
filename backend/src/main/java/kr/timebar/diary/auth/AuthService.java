@@ -179,10 +179,23 @@ public class AuthService {
      */
     public Map.Entry<TokenPairResponse, String> startSession(UserEntity user, String deviceId, Long a2) {
         if (needsTwoFactor(user) && a2 == null) throw new IllegalStateException("2단계 확인이 없는 관리자 로그인은 시작하지 않습니다.");
-        String family = UlidGenerator.newUlid();
+        return Map.entry(newTokens(user, UlidGenerator.newUlid(), a2), jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), deviceId));
+    }
+
+    /**
+     * 관리자가 로그인한 채로 코드를 다시 맞혔을 때 그 로그인(refresh 묶음 sid)의 토큰을 끝내고 같은 묶음으로 새 한 쌍을 준다. 로그아웃하면 함께 끊긴다.
+     * 갱신의 후속 토큰처럼 만들지 않고 무작위로 만든다. 그래야 옛 토큰을 120초 안에 내밀어도 새 확인 시각의 토큰을 다시 만들 수 없다.
+     * 부르는 쪽의 조건은 startSession과 같다.
+     */
+    public TokenPairResponse renewSession(UserEntity user, String sid, long a2) {
+        if (refreshTokenRepository.revokeFamily(user.getId(), sid, LocalDateTime.now()) == 0) throw new ApiException(ErrorCode.TOKEN_EXPIRED);
+        return newTokens(user, sid, a2);
+    }
+
+    private TokenPairResponse newTokens(UserEntity user, String family, Long a2) {
         String accessToken = jwtTokenProvider.createAccessToken(user.getId(), user.getEmail(), user.getRole().name(), user.getAuthVersion(), a2, family);
         String refreshToken = saveRefreshToken(user.getId(), jwtTokenProvider.createRefreshToken(user.getId(), user.getAuthVersion(), UUID.randomUUID().toString(), Instant.now(), a2), family);
-        return Map.entry(new TokenPairResponse(accessToken, refreshToken), jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), deviceId));
+        return new TokenPairResponse(accessToken, refreshToken);
     }
 
     /** 이 로그인에서 나온 토큰을 모두 끝낸다. 갱신으로 이미 바뀐 옛 토큰을 받아도 같고, 모르는 토큰이면 아무것도 하지 않는다. */

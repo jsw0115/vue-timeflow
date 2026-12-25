@@ -9,7 +9,10 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
 
-/** 여러 문장을 쓰는 메서드가 있다. 부르는 쪽이 users 행을 잠근 트랜잭션 안에서 부른다. */
+/**
+ * 여러 문장을 쓰는 메서드가 있다. 부르는 쪽이 users 행을 잠근 READ_COMMITTED 트랜잭션 안에서 부른다.
+ * REPEATABLE READ면 잠그기 전의 일반 조회가 읽기 시점을 고정해, 앞 요청이 만든 복구 코드를 보지 못하고 남긴다. 두 관리자가 동시에 다시 받을 때의 구간 잠금 교착도 READ_COMMITTED라야 없다.
+ */
 @Component
 public class AdminTwoFactorStore {
     private final JdbcTemplate jdbc;

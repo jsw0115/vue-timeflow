@@ -58,7 +58,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V15__portfolio_attachment.sql",
+                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V15__portfolio_attachment.sql,classpath:db/workspace/V17__admin_two_factor.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",

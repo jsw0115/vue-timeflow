@@ -140,7 +140,7 @@ class LoginThrottleConcurrencyTest {
         String email = account();
         assertEquals("OK", attempt(email, "right-pass-1"));
         assertEquals("INVALID_CREDENTIALS", attempt(UUID.randomUUID() + "@example.test", "wrong-pass-1"));
-        settings.password(users.findIdByEmail(email).orElseThrow(), Map.of("currentPassword", "right-pass-1", "newPassword", "new-pass-456"), null);
+        settings.password(users.findIdByEmail(email).orElseThrow(), Map.of("currentPassword", "right-pass-1", "newPassword", "new-pass-456"), null, 0);
 
         assertEquals(List.of(true, true, true), found, "로그인 2번과 비밀번호 확인 1번의 잠금 조회");
     }
@@ -154,12 +154,12 @@ class LoginThrottleConcurrencyTest {
         String user = users.findIdByEmail(email).orElseThrow();
         var wrongCurrent = Map.<String, Object>of("currentPassword", "wrong-pass-1", "newPassword", "new-pass-456");
         assertEquals("OK", attempt(email, "right-pass-1"));
-        assertThrows(ApiException.class, () -> settings.password(user, wrongCurrent, null));
+        assertThrows(ApiException.class, () -> settings.password(user, wrongCurrent, null, 0));
         SQL.clear();
 
         assertEquals("OK", attempt(email, "right-pass-1"));
         assertEquals("INVALID_CREDENTIALS", attempt(email, "wrong-pass-1"));
-        assertThrows(ApiException.class, () -> settings.password(user, wrongCurrent, null));
+        assertThrows(ApiException.class, () -> settings.password(user, wrongCurrent, null, 0));
 
         assertEquals(List.of(), SQL.stream().filter(sql -> sql.startsWith("insert into login_throttle")).toList());
         assertEquals(2, jdbc.queryForObject("SELECT fail_cnt FROM login_throttle WHERE key_type='PASSWORD' AND key_val=?", Integer.class, user));

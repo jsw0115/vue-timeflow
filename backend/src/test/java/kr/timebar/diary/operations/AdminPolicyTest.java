@@ -10,6 +10,7 @@ import kr.timebar.diary.auth.UserStatus;
 import kr.timebar.diary.common.ApiExceptionHandler;
 import kr.timebar.diary.contract.AdminPolicyController;
 import kr.timebar.diary.feature.FeatureTestConfig;
+import kr.timebar.diary.security.AdminTwoFactorProperties;
 import kr.timebar.diary.security.AuthUserPrincipal;
 import kr.timebar.diary.security.JwtProperties;
 import org.junit.jupiter.api.AfterEach;
@@ -49,7 +50,7 @@ class AdminPolicyTest {
         when(users.findById(member)).thenReturn(Optional.of(user));
         when(users.findById(operator)).thenReturn(Optional.of(manager));
         var jwt = new JwtProperties(); jwt.setSecret("never-shown-secret-value"); jwt.setAccessTtlSeconds(600);
-        mvc = MockMvcBuilders.standaloneSetup(new AdminPolicyController(admin, jwt)).setControllerAdvice(new ApiExceptionHandler()).build();
+        mvc = MockMvcBuilders.standaloneSetup(new AdminPolicyController(admin, jwt, new AdminTwoFactorProperties())).setControllerAdvice(new ApiExceptionHandler()).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
 
@@ -65,7 +66,8 @@ class AdminPolicyTest {
                 // 계정 역할(S1): USER + 여러 개 가질 수 있는 역할 7개. 지금 줄 수 있는 것은 관리자 역할 5개다
                 .andExpect(jsonPath("$.data.roles.length()").value(8))
                 .andExpect(jsonPath("$.data.grantableRoles.length()").value(5))
-                .andExpect(jsonPath("$.data.unsupported[0]").value("adminTwoFactor"))
+                .andExpect(jsonPath("$.data.unsupported[0]").value("ipAllowlist"))
+                .andExpect(jsonPath("$.data.adminTwoFactor").value(true))
                 .andExpect(content().string(not(containsString("never-shown-secret-value"))))
                 .andExpect(content().string(not(containsString("secret"))));
     }

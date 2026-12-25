@@ -112,13 +112,15 @@ public class SettingsService {
      * 현재 비밀번호를 확인하고 바꾼다. 계정 행을 잠가 같은 계정의 시도를 한 줄로 세운다. 실패 횟수가 남도록 오류 응답에도 커밋한다.
      * 모든 기기의 토큰을 폐기한 뒤 이 기기의 새 토큰과 기기 표시를 돌려준다(DEC-174). 변경·폐기·발급은 한 트랜잭션이다.
      * a2는 요청한 토큰의 2단계 확인 시각이다. 비밀번호만으로 확인이 새로 시작되지 않게 그대로 옮긴다.
+     * authVersion은 요청한 토큰의 계정 버전이다. 잠금을 기다리는 사이 강제 로그아웃이나 2단계 인증 초기화가 끝났으면 그 토큰은 이미 무효라 새 토큰을 주지 않는다.
      */
     @Transactional(noRollbackFor = ApiException.class)
-    public Map.Entry<TokenPairResponse, String> password(String user, Map<String,Object> body, Long a2) {
+    public Map.Entry<TokenPairResponse, String> password(String user, Map<String,Object> body, Long a2, long authVersion) {
         FeatureInput.keys(body, Set.of("currentPassword", "newPassword"));
         UserEntity account = locked(user);
         // 잠금을 기다리는 사이 정지되거나 닫힌 계정에는 토큰을 주지 않는다
         if (!account.isActive()) throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
+        if (account.getAuthVersion() != authVersion) throw new ApiException(ErrorCode.TOKEN_EXPIRED);
         FeatureInput.requiredText(body, "currentPassword"); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다
         // 401이 아닌 이유는 탈퇴 신청과 같다(WithdrawalService.request)
         if (!passwordMatches(account, FeatureInput.text(body, "currentPassword"), "비밀번호 변경")) FeatureInput.fail("비밀번호가 맞지 않아요.");

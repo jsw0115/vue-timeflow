@@ -9,6 +9,7 @@ public interface UserRowLock {
      * 잠그지 않고 읽은 값은 그 사이의 비밀번호 변경·계정 정지·강제 로그아웃을 되돌린다.
      * 읽은 값으로 엔티티를 다시 채우므로 같은 계정을 바꾼 뒤에 다시 부르지 않는다.
      * 잠금 순서: users를 잠그기 전에 잡는 것은 로그인의 login_throttle(EMAIL·DEVICE 중 하나)뿐이고, refresh_token을 바꾸기 전에 users를 잠근다.
+     * 로그인한 뒤의 확인은 users → login_throttle(PASSWORD·ADMIN_2FA) → admin_totp → refresh_token이다.
      * users 행을 여러 개 잠글 때는 ID가 작은 것부터 잠근다(AdminService.lockedWithActor, WithdrawalService.request, IMP-053).
      */
     Optional<UserEntity> findByIdForUpdate(String id);

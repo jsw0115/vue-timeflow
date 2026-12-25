@@ -65,7 +65,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         if (checked.isAfter(now.minus(CHECK_TTL))) authorities.add(new SimpleGrantedAuthority(CHECKED));
                         if (checked.isAfter(now.minus(RECENT_TTL))) authorities.add(new SimpleGrantedAuthority(CHECKED_RECENTLY));
                     }
-                    AuthUserPrincipal principal = new AuthUserPrincipal(userId, email, role, a2, claims.get("sid", String.class));
+                    AuthUserPrincipal principal = new AuthUserPrincipal(userId, email, role, a2, claims.get("sid", String.class), version);
                     var authentication = new UsernamePasswordAuthenticationToken(principal, null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 }

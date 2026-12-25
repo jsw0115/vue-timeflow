@@ -43,6 +43,8 @@ class TwoFactorSecretsTest {
         assertThrows(IllegalStateException.class, () -> new TwoFactorSecrets("another-test-only-key-0123456789abcd").decrypt(stored));
         stored[stored.length - 1] ^= 1;
         assertThrows(IllegalStateException.class, () -> secrets.decrypt(stored));
+        // IV(16)와 태그(16)도 안 되는 길이는 라이브러리가 다른 예외를 낸다
+        for (int length : new int[]{0, 1, 15, 16, 31}) assertThrows(IllegalStateException.class, () -> secrets.decrypt(new byte[length]), length + "바이트");
     }
 
     @Test

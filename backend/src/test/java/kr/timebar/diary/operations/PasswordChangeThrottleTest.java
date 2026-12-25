@@ -37,7 +37,7 @@ class PasswordChangeThrottleTest {
     }
 
     private ErrorCode change(String current) {
-        try { service.password(account.getId(), Map.of("currentPassword", current, "newPassword", "new-pass-123"), null); return null; }
+        try { service.password(account.getId(), Map.of("currentPassword", current, "newPassword", "new-pass-123"), null, account.getAuthVersion()); return null; }
         catch (ApiException e) { return e.errorCode(); }
     }
 

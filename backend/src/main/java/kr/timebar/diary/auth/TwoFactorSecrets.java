@@ -30,6 +30,8 @@ public final class TwoFactorSecrets {
 
     /** 키가 바뀌었거나 저장한 값이 달라졌으면 IllegalStateException. */
     public byte[] decrypt(byte[] stored) {
+        // IV 16바이트와 태그 16바이트도 안 되면 라이브러리가 다른 종류의 예외를 낸다
+        if (stored.length < 32) throw new IllegalStateException("저장한 비밀 값이 잘렸습니다.");
         return encryptor.decrypt(stored);
     }
 
