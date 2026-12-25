@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { effectScope, h, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { createLogEditor, dayMark, toDraft, toLog } from '../src/components/worklog/logEditor.mjs'
-import { drawn, load, render, startSsr, stopSsr } from './helpers/ssr.mjs'
+import { drawn, load, mount, render, startSsr, stopSsr } from './helpers/ssr.mjs'
 import { EN } from '../src/features/i18n/dictionary.mjs'
 
 before(startSsr)
@@ -845,4 +845,22 @@ test('삭제가 시간 초과한 뒤 다시 읽는 동안에는 지우는 중만
   release()
   assert.equal(await removing, false)
   assert.deepEqual([t.editor.removing, t.editor.removeError], [false, SLOW])
+})
+
+// 앱인지는 모듈을 불러올 때 정해져 불러오는 서버를 새로 띄운다. 파일 끝에 둔다
+test('항목을 더하면 웹은 새 항목의 프로젝트 칸에, 앱은 고르는 창이 저절로 열리지 않게 새 항목 묶음에 초점을 둔다', async () => {
+  for (const app of [false, true]) {
+    await stopSsr()
+    if (app) globalThis.Capacitor = { isNativePlatform: () => true }
+    await startSsr()
+    const t = await opened({ logs: [record()] })
+    const { vm, html } = await mount('components/worklog/WorkLogDay.vue', { log: t.editor, projects: t.projects.value })
+    assert.match(html, /<fieldset[^>]*class="worklog-item"[^>]*tabindex="-1"/)
+    const asked = []
+    vm.root = { querySelector: (selector) => { asked.push(selector); return null } }
+    vm.add()
+    await settle()
+    assert.deepEqual(asked, [app ? '[data-item="n1"]' : '[data-item="n1"] select'])
+  }
+  delete globalThis.Capacitor
 })

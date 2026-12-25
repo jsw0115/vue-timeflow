@@ -10,6 +10,7 @@ import { LEAVE_TYPES, LIMITS } from './logEditor.mjs'
 import { rescueFocus } from '../../features/career/portfolioBundles.mjs'
 import { mdText } from '../../features/work/workSummary.mjs'
 import { formatDate } from '../../features/i18n/locale.mjs'
+import { inApp } from '../../features/auth/session.js'
 import { bodyLocale, tr } from '../../store/locale'
 
 const props = defineProps({ log: { type: Object, required: true }, projects: { type: Array, required: true } })
@@ -36,7 +37,8 @@ const toNumber = (event) => (event.target.value === '' ? '' : Number(event.targe
 
 const focusIn = (selector) => nextTick(() => root.value?.querySelector(selector)?.focus())
 const focusHeading = () => nextTick(() => heading.value?.focus())
-function add() { const itemId = props.log.addItem(); void focusIn(`[data-item="${itemId}"] select`) }
+// 앱은 선택 칸에 초점을 주면 고르는 창이 저절로 열려, 새 항목 묶음에 초점을 둔다
+function add() { const itemId = props.log.addItem(); void focusIn(`[data-item="${itemId}"]${inApp ? '' : ' select'}`) }
 function removeItem(itemId) { props.log.removeItem(itemId); void focusIn('.worklog-add') }
 async function save() { if ((await props.log.save()) === 'invalid') void focusIn('[aria-invalid="true"]') }
 async function keepMine() { const saving = props.log.keepMine(); void focusHeading(); if ((await saving) === 'invalid') void focusIn('[aria-invalid="true"]') }
