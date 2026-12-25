@@ -1164,7 +1164,7 @@ async function eventWindow(t, { series = {}, date = DAY } = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
   await router.push('/events')
   const none = () => null, TbButton = await whole('design-system/components/TbButton.vue', { RouterLink: slot, AppIcon: none })
-  const TbModal = (_, { slots }) => h('dialog', [slots.default?.(), slots.footer?.()])
+  const TbModal = (props, { slots }) => h('dialog', { 'data-dirty': String(props.dirty) }, [slots.default?.(), slots.footer?.()])
   const stubs = Object.fromEntries(['PageActions', 'StorageNote', 'ListFilterBar', 'RichText', 'PersonTag', 'EventDateFields', 'RepeatSettings', 'TagMentionInput', 'LinkedRecords'].map((name) => [name, none]))
   const view = await drawn('views/events/EventListView.vue', {}, { ...stubs, TbModal, TbButton, ConflictCompare: await whole('components/ConflictCompare.vue'), SaveStatus: await whole('components/SaveStatus.vue') }, [router])
   t.after(() => { view.app.unmount(); for (const name of ['document', 'Document', 'ShadowRoot']) delete globalThis[name] })
@@ -1181,7 +1181,7 @@ async function eventWindow(t, { series = {}, date = DAY } = {}) {
   const remove = async () => { await press('반복 전체 삭제하기'); confirmState.resolve(true); await flush() }
   const table = () => { const [mine, latest] = inside('dl').map((dl) => dl.kids.filter((el) => el.tag === 'dt' || el.tag === 'dd').map(textOf)); return Object.fromEntries((mine ?? []).flatMap((label, i) => (i % 2 ? [] : [[label, [mine[i + 1], latest[i + 1]]]]))) }
   await open()
-  return { vm, server, id, open, press, button, alert, saves, type, remove, table, inside, row: () => server.db.get(id), focused: () => (document.activeElement === body ? 'body' : textOf(document.activeElement)), title: () => inside('input')[0].value }
+  return { vm, server, id, open, press, button, alert, saves, type, remove, table, inside, dirty: () => view.find('dialog')[0]['data-dirty'], row: () => server.db.get(id), focused: () => (document.activeElement === body ? 'body' : textOf(document.activeElement)), title: () => inside('input')[0].value }
 }
 /** "이 회차부터" 저장이 반영됐지만 답도 목록도 못 받아 막힌 창으로 만든다. 이제부터 서버는 정상이다. */
 async function loseSplit({ server, press, type, alert, id }, head = cut) {
@@ -2156,6 +2156,12 @@ test('"이 회차만"의 동작이 409로 막힌 뒤 범위를 바꾸면 그 동
       server.take()
       await press(scope)
       assert.equal(alert(), DROPPED, at)
+      // 글을 적은 범위를 다시 골랐으면 적던 것이 남아 있어, 다시 저장이 그것을 보낸다(IMP-076 (1))
+      if (label === '저장하기' && scope === '이 회차만') {
+        await press(KEEP)
+        assert.deepEqual([server.take().map(brief), row().body, row().recurrence.exceptions.map((x) => x.title), vm.showDetailModal], [[`PUT ${id} 2`], '남의 내용', ['내 회차 제목'], false], at)
+        continue
+      }
       await press(KEEP)
       assert.deepEqual([server.take(), row(), vm.showDetailModal, vm.conflict, alert(), focused(), vm.base.version], [[], latest, true, null, DROPPED, DROPPED, 2], at)
       // 그 자리에서 이어 고치면 최신 version으로 저장된다
@@ -2577,3 +2583,67 @@ test('위쪽 알림에서 다른 기록을 열 때도 한 번만 묻고, 버리�
   await press(true)
   assert.deepEqual([screen.at(), title(), late.failedSaves.length], [detail.one('d2'), '보내지 못한 제목', 0])
 }))
+
+/* ---------- 수정 범위를 바꿔도 적던 입력(IMP-076 (1)) ---------- */
+const SCOPE_LABELS = ['이 회차만', '이 회차부터', '전체 반복']
+/** 저장된 일정(나뉜 새 일정·회차 변경 포함)에 그 제목이 있는가. */
+const titled = (server, title) => [...server.db.values()].some((item) => item.title === title || item.recurrence.exceptions?.some((x) => x.title === title))
+
+test('저장이 409로 막힌 뒤 수정 범위를 바꿨다 돌아오면 적던 입력이 남고, "내 내용으로 다시 저장"이 그 입력을 보낸다', async (t) => {
+  for (const from of SCOPE_LABELS) {
+    for (const to of SCOPE_LABELS.filter((label) => label !== from)) {
+      const at = `${from} → ${to}`, { vm, server, id, press, type, title } = await eventWindow(t)
+      if (from !== '이 회차만') await press(from)
+      await type('내가 적은 제목')
+      server.change(id, { body: '남의 내용' })
+      await press('저장하기')
+      assert.equal(Boolean(vm.conflict), true, at)
+      await press(to)
+      assert.equal(title(), '회의', at)
+      await press(from)
+      assert.equal(title(), '내가 적은 제목', at)
+      await press(KEEP)
+      assert.deepEqual([titled(server, '내가 적은 제목'), vm.showDetailModal], [true, false], at)
+    }
+  }
+})
+
+test('돌아온 입력은 적던 때의 일정을 기준으로 저장해, 그 사이 다른 범위에서 서버 내용을 골랐어도 남의 변경을 모르고 덮지 않는다', async (t) => {
+  const { vm, server, id, press, type, title, row } = await eventWindow(t)
+  await press('전체 반복')
+  await type('내가 적은 제목')
+  server.change(id, { body: '남의 내용' })
+  await press('저장하기')
+  await press('이 회차만')
+  await press(LATEST)
+  await press('전체 반복')
+  assert.equal(title(), '내가 적은 제목')
+  const latest = row()
+  server.take()
+  await press('저장하기')
+  assert.deepEqual([server.take().map((r) => r.body?.version), row(), Boolean(vm.conflict), vm.showDetailModal], [[1], latest, true, true])
+})
+
+test('다른 범위에 적어 둔 입력이 있으면 창을 닫기 전에 묻고, 적은 것이 없으면 묻지 않는다', async (t) => {
+  for (const [typed, expected] of [[true, 'true'], [false, 'false']]) {
+    const { press, type, dirty, title } = await eventWindow(t)
+    if (typed) await type('내가 적은 제목')
+    await press('전체 반복')
+    assert.deepEqual([dirty(), title()], [expected, '회의'])
+  }
+})
+
+test('나누기가 저장된 것을 알았을 때, 다른 수정 범위에 적어 둔 입력이 있으면 창을 닫지 않고 알린다', async (t) => {
+  const screen = await eventWindow(t)
+  await loseSplit(screen)
+  const { vm, press, type, title, alert } = screen
+  await press('전체 반복')
+  await type('다른 범위에 적은 제목')
+  await press('이 회차부터')
+  assert.equal(title(), '바꾼 회의')
+  await press('다시 불러오기')
+  assert.equal(vm.showDetailModal, true)
+  assert.ok(alert().startsWith(LATER), alert())
+  await press('전체 반복')
+  assert.equal(title(), '다른 범위에 적은 제목')
+})
