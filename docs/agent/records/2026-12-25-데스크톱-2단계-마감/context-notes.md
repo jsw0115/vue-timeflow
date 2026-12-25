@@ -87,3 +87,4 @@
 ## 2026-12-26 마감
 
 - PR #67·#68·#69 생성, 남은 것은 사용자 몫(병합, 인증 앱 2종, 키체인 거절 뒤 허락). 병합 순서: #68 다음 #69. #68 병합 뒤 #69에 main을 합치고 `desktop-login.test.mjs` 기대값, `LoginView.vue` import, 데스크톱 2단계 토큰 저장 시험을 손본다.
+- 2026-12-26 마지막: 합친 전체 시험 재실행 중(merged/results.md). 끝나면 #69 본문·verification.md에 커밋 해시와 수를 적고 CronDelete 592ef5f8, 최종 보고.

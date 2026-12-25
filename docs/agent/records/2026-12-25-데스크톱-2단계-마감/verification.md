@@ -2,9 +2,9 @@
 
 - 실행 일시/환경: 2026-12-25~26, macOS(Darwin 27.2). 확인 전용 MySQL 8.4·Redis, `chat-local`, 임시 키
 - 결과(자세한 내용은 07 RUN-341·342·344·345):
-  - PASS: 세 브랜치를 합친 사본의 프런트 2463/2463, 백엔드, `build:web`, `desktop:build`, 문서·지침·API 계약 검사(병합 때문에 시험 기대값 1줄을 사본에서 고침)
+  - PASS: 세 브랜치를 합친 사본(event `d5826ac4`, desktop `c45d4e4a`, 2FA `1712bb36`)의 프런트 2467/2467, 백엔드 765개 실패 0, `build:web`, `desktop:build`, 문서·지침·API 계약 검사(병합 때문에 시험 기대값 1줄을 사본에서 고침). 그 뒤의 커밋은 문서만
   - PASS: MySQL 8.4의 2단계 인증(V17, 동시 요청, 교착), macOS 데스크톱 앱, 데스크톱+2단계 인증
-  - PASS: 그 뒤 더한 로그인 재확인의 전체 백엔드 762개
+  - PASS: 웹에서 PDF 내보내기의 `print()` 1번(headless)
   - FAIL 뒤 수정: 데스크톱 2건(Option+닫기, PDF 인쇄 두 번), 2단계 인증 화면의 포커스
   - FAIL 남음: PR #65의 나가기 확인 결함 1건(IMP-080 ⑯)
   - NOT_RUN: 실제 인증 앱 2종(사용자), 키체인 거절 뒤 허락(사용자), Windows·Linux, iOS·Android의 2단계 인증, 운영 배포
