@@ -2329,3 +2329,50 @@ test('관리자 삭제 409 뒤 다시 읽은 행이 자리를 옮겨 포커스�
 test('이미 지웠다는 안내와 업무일지 삭제 확인의 입력 안내는 영어로도 나온다', () => {
   for (const key of [ALREADY, AGAIN, UNREAD_DELETE, '저장하지 않은 입력도 함께 사라져요.']) assert.doesNotMatch(translate(key, 'en'), /[가-힣]/, key)
 })
+
+/* ---------- D-Day 상세의 삭제(IMP-076 (13)(14)) ---------- */
+test('D-Day를 지우는 중에 다른 화면으로 가면, 지워진 뒤 D-Day 목록으로 끌려가지 않는다', async () => {
+  for (const [to, expected] of [['/stats', '/stats'], [null, '/dday']]) {
+    const server = await twoDdays()
+    const { app, vm, router, leave } = await liveDday()
+    const release = holdOne(server, 'DELETE'), job = vm.remove()
+    await flush()
+    if (to) await leave(to)
+    release()
+    await job
+    await flush()
+    assert.deepEqual([server.db.has('d1'), router.currentRoute.value.path], [false, expected])
+    app.unmount()
+  }
+})
+
+test('D-Day를 저장하는 중의 삭제 단추는 포커스를 받은 채 막혀 까닭을 알리고, 눌러도 지우지 못했다고 하지 않는다', async (t) => {
+  const body = {}
+  Object.assign(globalThis, { document: { body, activeElement: body }, Document: class {}, ShadowRoot: class {} })
+  t.after(() => { for (const name of ['document', 'Document', 'ShadowRoot']) delete globalThis[name] })
+  const server = await twoDdays()
+  const router = createRouter({ history: createMemoryHistory(), routes: ['/dday/:id', '/:p(.*)*'].map((path) => ({ path, component: { render: () => null } })) })
+  await router.push('/dday/d1')
+  const none = () => null, names = ['AppIcon', 'TagMentionInput', 'ConflictCompare', 'SaveStatus', 'StorageNote']
+  const TbButton = await whole('design-system/components/TbButton.vue', { RouterLink: slot, AppIcon: none })
+  const view = await drawn('views/home/DdayDetailView.vue', {}, { ...Object.fromEntries(names.map((name) => [name, none])), TbButton }, [router])
+  await flush()
+  const button = () => view.find('button').find((el) => el.class?.includes('dday-remove'))
+  const state = () => { const el = button(); return [el['aria-disabled'], el.disabled, view.find('span').filter((span) => span.id && span.id === el['aria-describedby']).map(textOf).join()] }
+  assert.deepEqual(state(), [undefined, undefined, ''])
+  const vm = view.app._instance.setupState
+  vm.draft.title = '내 제목'
+  server.take()
+  const release = holdOne(server, 'PUT'), saved = vm.save()
+  await flush()
+  assert.deepEqual(state(), ['true', undefined, '저장이 끝나면 지울 수 있어요.'])
+  await vm.remove()
+  assert.deepEqual([server.take().map(brief), vm.removeMessage], [['PUT d1 1'], ''])
+  release()
+  await saved
+  await flush()
+  assert.deepEqual(state(), [undefined, undefined, ''])
+  await vm.remove()
+  assert.deepEqual([server.take().map(brief), server.db.has('d1')], [['DELETE d1 2'], false])
+  view.app.unmount()
+})

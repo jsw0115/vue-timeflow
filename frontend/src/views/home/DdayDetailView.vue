@@ -12,6 +12,7 @@ import { session } from '../../features/auth/session.js'
 import { reveal } from '../../composables/reveal.js'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import StorageNote from '../../components/StorageNote.vue'
 
@@ -104,14 +105,16 @@ async function pin() {
   const saved = await togglePin({ ...item.value, version: base.value?.version ?? item.value.version })
   if (saved && saved.id === base.value?.id) base.value = { ...base.value, version: saved.version, pinned: saved.pinned }
 }
+// 저장·고정을 보내는 동안에는 지우지 않는다. 저장소가 겹친 요청을 거절해, 보내지도 않은 삭제를 실패했다고 하게 된다(IMP-076 (14))
+const sending = computed(() => saving.state.status === 'saving' || (!!item.value && ddayStore.isPending(item.value)))
 const removeMessage = computed(() => (removing.state.status === 'failed' || removing.state.status === 'conflict') ? (removing.state.error?.kind === 'conflict' ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : removing.state.message.replace('저장하지', '삭제하지')) : '')
 async function remove() {
-  if (!item.value) return
+  if (!item.value || sending.value || removing.state.status === 'saving') return
   // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
   const { id } = item.value
   const result = await removing.run(() => removeDday(id, conflict.value ? conflict.value.latest : base.value))
   // 그사이 다른 D-Day로 옮겼으면 이동·비교 화면·실패 문구 없이 둔다
-  if (base.value?.id !== id) return removing.reset()
+  if (!alive || base.value?.id !== id) return removing.reset()
   if (result.ok || result.error?.kind === 'notFound') router.push('/dday')
   else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
   else void reveal(removeNote)
@@ -142,7 +145,7 @@ async function remove() {
       <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
       <SaveStatus ref="saveNote" :state="saving.state" :mode="ddayMode" @retry="save" />
       <button class="primary" style="width: 100%; margin-top: 16px" :disabled="!!conflict" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="save">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</button>
-      <button style="width: 100%; margin-top: 8px; color: var(--color-status-danger); font-weight: 600; padding: 10px" :aria-busy="removing.state.status === 'saving' ? 'true' : undefined" @click="remove">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : tr('삭제하기') }}</button>
+      <TbButton class="dday-remove" variant="ghost" icon="trash" block style="margin-top: var(--sp-8)" :loading="removing.state.status === 'saving'" :disabled="sending && removing.state.status !== 'saving'" :disabled-reason="tr('저장이 끝나면 지울 수 있어요.')" @click="remove">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : tr('삭제하기') }}</TbButton>
       <p v-if="removeMessage" ref="removeNote" class="input-field-help" data-state="error" role="status">{{ tr(removeMessage) }}</p>
     </div>
   </section>
