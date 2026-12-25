@@ -32,18 +32,6 @@ test('결과가 오기 전에 창이 닫혔으면 보내지 않는다', () => {
   assert.deepEqual(closed.windows[0].sent, [])
 })
 
-// 이어받을 수 있는 중단에는 done이 오지 않는다(electron.d.ts의 DownloadItem). 그대로 두면 단추가 계속 기다린다
-test('이어받을 수 있는 중단은 실패로 알리고 내려받기를 끊는다', async () => {
-  const stuck = launch()
-  const [window] = stuck.windows
-  const result = bridge(window).downloadResult(URL_A)
-  const item = download(stuck, window, URL_A)
-  item.emit('updated', {}, 'progressing')
-  assert.deepEqual([window.sent, item.cancels], [[], 0])
-  item.emit('updated', {}, 'interrupted')
-  assert.deepEqual([await result, item.cancels], ['interrupted', 1])
-})
-
 test('preload는 그 주소의 결과만 받고, 받은 뒤에는 더 듣지 않는다', async () => {
   const fresh = launch()
   const [window] = fresh.windows
@@ -139,6 +127,9 @@ test('녹화본: 저장에 실패하면 두 집중 화면에 알리고, 다시 �
   delete globalThis.document
   try {
     for (const view of ['views/focus/FocusView.vue', 'views/focus/CoFocusView.vue']) assert.ok((await render(view)).includes(FAILED), view)
+    // 같이 집중은 저장 실패만 보인다. 공유·녹화 오류는 웹과 휴대폰에서 전과 같다
+    mediaState.error = '공유 권한이 거부됐어요.'
+    assert.ok(!(await render('views/focus/CoFocusView.vue')).includes(mediaState.error))
   } finally { globalThis.document = document }
   for (const result of ['cancelled', 'completed']) {
     mediaState.error = FAILED

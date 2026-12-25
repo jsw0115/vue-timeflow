@@ -40,9 +40,9 @@ export function fakeWindow(options, calls) {
   }
   return window
 }
-/** window에서 url의 내려받기가 시작됐을 때. 돌려받은 item이 'done'이나 'updated'를 내면 저장 창의 결과다 */
+/** window에서 url의 내려받기가 시작됐을 때. 돌려받은 item이 'done'을 내면 저장 창의 결과다 */
 export function download(app, window, url) {
-  const item = Object.assign(new EventEmitter(), { getURL: () => url, cancels: 0, cancel: () => { item.cancels += 1; item.emit('done', {}, 'cancelled') } })
+  const item = Object.assign(new EventEmitter(), { getURL: () => url })
   for (const run of app.downloads) run({}, item, window.webContents)
   return item
 }

@@ -7,6 +7,7 @@
   - GREEN: 관련 15개 파일(`back-button`, `canvas-account`, `confirm-admin`, `confirm-work`, `desktop-app`, `desktop-login`, `desktop-save`, `doc-export`, `i18n-dictionary`, `i18n-shell`, `login-keep-note`, `portfolio-attachment-panel`, `public-portfolio-attachments`, `save-blob`, `tb-modal-batch1`) → 246/246 PASS, 종료 코드 0.
   - `npm run build:web` → 종료 코드 0.
   - `npx vite build --mode desktop` → 종료 코드 0.
+  - 리뷰 수정 1회차: 저장 밖 오류 단언 RED 1개 → 수정 뒤 같은 15개 파일 245/245 PASS(중단 분기 시험 1개를 뺌), 두 빌드 종료 코드 0.
 - 실제 테스트 결과: PASS(위). 전체 시험 모음: NOT_RUN(메인이 실행). 앱 실행·저장 창·electron-builder 포장: NOT_RUN.
 - 보안: IPC 증가분만 코드로 확인(REVIEW). SW 49 / 웹 28 / OWASP 전체 점검 NOT_RUN.
 - 웹 접근성: 같이 집중 화면의 안내는 SSR 결과에 문구가 있는지만 확인. 대비·낭독·화면 확인 NOT_RUN.

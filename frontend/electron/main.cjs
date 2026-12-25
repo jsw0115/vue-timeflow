@@ -95,10 +95,7 @@ function sealWindow(window) {
 // 저장 창에서 고른 결과를 내려받은 창에 알린다. 화면의 saveBlob이 이 답을 기다린다(데스크톱 설계 3-4)
 function reportDownload(_event, item, contents) {
   const url = item.getURL()
-  const report = (state) => { if (!contents.isDestroyed()) contents.send('timeflow:download', url, state) }
-  // 이어받을 수 있는 중단에는 done이 오지 않는다. 이어받는 화면이 없으니 실패로 알리고 끊는다
-  item.on('updated', (_updated, state) => { if (state === 'interrupted') { report(state); item.cancel() } })
-  item.once('done', (_done, state) => report(state))
+  item.once('done', (_done, state) => { if (!contents.isDestroyed()) contents.send('timeflow:download', url, state) })
 }
 
 let mainWindow
