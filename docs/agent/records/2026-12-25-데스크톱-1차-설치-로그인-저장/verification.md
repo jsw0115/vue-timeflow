@@ -21,6 +21,7 @@
 | 산출물 | `asar list`·`extract`, `PlistBuddy`, `codesign -dv`·`--verify --deep --strict` | PASS: `node_modules` 0건, 이름 Timebar Diary, ID `kr.timeflow.desktop`, `Signature=adhoc`, CSP·`http://localhost:8080` 포함 |
 | SC-03 경로 조작 | dist 밖 상위 경로·절대 경로·백슬래시·드라이브·UNC(`path.win32` 포함) | PASS(시험). 심볼릭 링크는 빌드 산출물에 없어 N/A |
 | SC-22·SN 평문 전송 | `localhost` 밖의 `http` 주소 빌드 거절, CSP `connect-src` | PASS(시험) |
+| 지침·문서 구조 | `python3 -B scripts/verify_agent_kit.py`, `python3 -B scripts/docs/verify_documentation.py` | PASS(종료 코드 0, 오류 0) |
 | 앱 실행(설계 6절) | - | NOT_RUN |
 | Windows·Linux 포장과 실행 | - | NOT_RUN |
 | dmg 만들기(`npm run desktop:build` 전체) | - | NOT_RUN |
