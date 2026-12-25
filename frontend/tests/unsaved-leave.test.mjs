@@ -19,7 +19,7 @@ before(async () => {
 after(stopSsr)
 
 let app
-function close() { app?.unmount(); app = undefined; confirmState.resolve?.(false); delete session.userId; delete globalThis.window }
+function close() { app?.unmount(); app = undefined; confirmState.resolve?.(false); delete session.nickname; delete session.userId; delete globalThis.window; delete globalThis.document }
 afterEach(close)
 
 /** 화면 하나를 RouterView 아래에 붙인다. 설정 구역은 SettingsView처럼 주소의 구역이 그 화면일 때만 있다(구역이 없으면 프로필). */
@@ -159,4 +159,88 @@ test('다이어리(웹): 저장한 뒤에는 제목 끝 빈칸이 있었어도 �
   vm.entryTitle = '하루 '
   await vm.save()
   assert.deepEqual([vm.isDirty, screen.blocksUnload(), await screen.go('/tasks')], [false, false, false])
+})
+
+/** 계정 설정의 읽기·쓰기만 답하는 가짜 서버. offline이면 모두 실패한다. */
+function serve(t, { offline = false } = {}) {
+  let profile = { id: 'user-1', email: 'a@example.com', nickname: '지수', timeZone: 'Asia/Seoul', extra: {} }
+  t.mock.method(globalThis, 'fetch', async (url, { method = 'GET', body } = {}) => {
+    if (offline || !String(url).includes('/api/user/profile')) throw new Error('offline')
+    if (method === 'PUT') { const { nickname, timeZone, ...extra } = JSON.parse(body); profile = { ...profile, nickname, timeZone, extra } }
+    return { ok: true, status: 200, json: async () => ({ success: true, data: profile }) }
+  })
+}
+/** 로그인한 프로필 칸(SettingsProfileView가 로그인하면 그리는 AccountProfile). */
+function panel() {
+  session.userId = 'user-1'
+  return open('components/account/AccountProfile.vue', '/settings/profile')
+}
+
+test('로그인한 프로필: 저장하지 않은 닉네임이 있으면 떠나거나 새로 고치기 전에 묻는다', async (t) => {
+  serve(t)
+  const screen = await panel()
+  assert.deepEqual([screen.vm().nickname, screen.blocksUnload(), await screen.go('/more')], ['지수', false, false], '손대지 않았다')
+  await screen.go('/settings/profile')
+  screen.vm().nickname = '지수 '
+  assert.equal(screen.blocksUnload(), false, '저장하지 않는 빈칸만 붙었다')
+  screen.vm().nickname = '새 이름'
+  assert.equal(screen.blocksUnload(), true)
+  assert.equal(await screen.go('/settings'), false, '/settings는 같은 화면이다')
+  for (const to of ['/settings/theme', '/more']) assert.deepEqual([await screen.go(to), screen.at(), screen.vm().nickname], [true, '/settings', '새 이름'], to)
+  assert.deepEqual([await screen.go('/more', true), screen.at(), screen.unload.size], [true, '/more', 0])
+})
+
+test('로그인한 프로필: 저장한 닉네임과 불러오지 못한 계정 설정은 묻지 않는다', async (t) => {
+  serve(t)
+  let screen = await panel()
+  screen.vm().nickname = '새 이름'
+  screen.vm().saveNickname()
+  await settle()
+  assert.equal(screen.vm().saving.state.status, 'saved')
+  assert.deepEqual([screen.blocksUnload(), await screen.go('/more')], [false, false])
+  close()
+  t.mock.restoreAll()
+  serve(t, { offline: true })
+  screen = await panel()
+  assert.deepEqual([screen.blocksUnload(), await screen.go('/more')], [false, false])
+})
+
+test('로그인한 프로필: 새 비밀번호를 적다 만 채 떠나면 묻고, 현재 비밀번호만 있으면 묻지 않는다', async (t) => {
+  serve(t)
+  const screen = await panel(), { typed } = screen.vm()
+  const { passwordChange } = await load('features/auth/passwordChange.mjs')
+  // 결과가 바뀌면 화면이 포커스를 옮기려고 문서를 본다
+  globalThis.document = { body: {}, activeElement: {} }
+  // 비밀번호 관리자는 손대지 않아도 현재 비밀번호를 채운다
+  typed.current = 'old-pass-1'
+  assert.equal(screen.blocksUnload(), false)
+  for (const key of ['next', 'confirm']) {
+    Object.assign(typed, { current: '', next: '', confirm: '' })
+    typed[key] = 'new-pass-2'
+    assert.equal(screen.blocksUnload(), true, key)
+  }
+  // 보내는 중이거나 바뀌었는지 모르면 '저장되지 않아요'라고 말할 수 없다
+  passwordChange.busy = true
+  assert.equal(screen.blocksUnload(), false, '보내는 중')
+  Object.assign(passwordChange, { busy: false, result: { status: 'unknown' } })
+  assert.equal(screen.blocksUnload(), false, '바뀌었는지 모른다')
+  passwordChange.result = { status: 'refused', code: 400, message: '비밀번호가 맞지 않아요.' }
+  assert.equal(await screen.go('/more'), true, '거절되면 적던 값이 남아 있다')
+  passwordChange.result = null
+})
+
+// 부모가 v-if와 :key로 칸을 없애거나 새로 만들어, 남기기를 골라도 지킬 수 없다(account-profile.test.mjs)
+test('로그인한 프로필: 로그아웃·만료·계정 전환으로 계정이 바뀌면 묻지 않는다', async (t) => {
+  serve(t)
+  for (const next of [undefined, 'user-2']) {
+    const screen = await panel()
+    screen.vm().nickname = '새 이름'
+    screen.vm().typed.next = 'new-pass-2'
+    assert.equal(screen.blocksUnload(), true)
+    delete session.nickname
+    if (next) session.userId = next
+    else delete session.userId
+    assert.deepEqual([screen.blocksUnload(), await screen.go('/more')], [false, false], String(next))
+    close()
+  }
 })
