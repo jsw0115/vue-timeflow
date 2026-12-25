@@ -3,7 +3,8 @@ import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import AppIcon from '../../components/icons/AppIcon.vue'
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
-import { useRoute } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
+import { inApp, session, sessionNotice } from '../../features/auth/session.js'
 import { diaries, diaryStore } from '../../store/writing'
 import { MOODS, moodCode } from '../../utils/mood.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
@@ -39,6 +40,17 @@ const TEMPLATES = [
 ]
 
 const isDirty = computed(() => entryTitle.value !== saved.value.title || entryDate.value !== saved.value.date || body.value !== saved.value.body || mood.value !== saved.value.mood || JSON.stringify(tags.value) !== JSON.stringify(saved.value.tags))
+// 앱은 뒤로 가기 한 번에 쓰던 글이 사라져 떠나기 전에 묻는다. 로그아웃해서 떠날 때는 묻지 않고, 로그인이 만료된 때는 글이 화면에 남아 있어 묻는다
+const owner = session.userId
+const mayLeave = async () => !inApp || !isDirty.value || (session.userId !== owner && !sessionNotice.ended) || await tbConfirm({
+  tone: 'destructive',
+  title: tr('작성 중인 내용을 버릴까요?'),
+  description: tr('지금까지 입력한 내용은 저장되지 않아요.'),
+  confirmLabel: tr('버리기'),
+})
+onBeforeRouteLeave(mayLeave)
+// 다른 다이어리를 열면 같은 화면에서 글이 바뀐다
+onBeforeRouteUpdate(mayLeave)
 
 const diaryMode = diaryStore.mode
 // 연 때의 다이어리. 저장은 이 version으로 보내 다른 곳의 변경을 모르고 덮어쓰지 않는다(UF-84)
@@ -54,6 +66,8 @@ async function save() {
     base.value = { ...result.value }
     entryId.value = result.value.id
     saved.value = { ...payload, tags: [...tags.value] }
+    // 휴대폰 키보드가 제목 끝에 붙인 빈칸은 저장하지 않는다. 남겨 두면 저장한 뒤 떠날 때도 묻는다
+    if (inApp && entryTitle.value.trim() === payload.title) entryTitle.value = payload.title
     return
   }
   if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }

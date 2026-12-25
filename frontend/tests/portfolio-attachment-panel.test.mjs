@@ -231,7 +231,7 @@ async function harness({ rows = [row('a', 'i1'), row('b', 'i1')], total = 250, .
     ...overrides,
   }
   const store = { totalBytes: fake.totalBytes, upload: fake.upload, setShared: fake.setShared, remove: fake.remove }
-  const actions = createAttachmentActions({ store, client: { download: fake.download }, tr, itemId: () => 'i1', rows: () => rows, save: (blob, name) => saved.push([blob, name]) })
+  const actions = createAttachmentActions({ store, client: { download: fake.download }, tr, itemId: () => 'i1', rows: () => rows, save: fake.save ?? ((blob, name) => saved.push([blob, name])) })
   return { actions, rows, calls, saved, state: actions.state }
 }
 const pdf = (name = 'x.pdf', size = 10) => ({ name, size })
@@ -336,6 +336,27 @@ test('항목이 바뀌거나 창이 닫힌 뒤에 도착한 응답은 화면 상
   assert.deepEqual(closing.state.rowError, {})
 })
 
+test('앱의 저장 결과는 누른 줄에만 보이고, 웹처럼 내려받았으면 아무것도 더하지 않는다. 다시 누르면 지워진다', async () => {
+  const gate = deferred(), results = [{ status: 'cancelled' }, { status: 'unknown' }, { status: 'downloaded' }]
+  const h = await harness({ save: async () => results.shift() ?? gate.promise })
+  await h.actions.download(h.rows[0])
+  assert.deepEqual(h.state.rowNote, { a: '공유 창을 닫아서 저장하지 않았어요.' })
+  await h.actions.download(h.rows[1])
+  assert.match(h.state.rowNote.b, /^공유 창을 열었어요/)
+  await h.actions.download(h.rows[0])
+  assert.deepEqual(Object.keys(h.state.rowNote), ['b'])
+  assert.deepEqual(h.state.rowError, {})
+  // 공유 창이 열린 동안 창을 닫으면 결과를 화면에 남기지 않는다
+  const late = h.actions.download(h.rows[1])
+  h.actions.reset()
+  gate.resolve({ status: 'cancelled' })
+  await late
+  assert.deepEqual(h.state.rowNote, {})
+  const [rowA, rowB] = (await renderPanel({ rowNote: { b: '파일을 보냈어요.' } })).split('<li').slice(1)
+  assert.doesNotMatch(rowA, /보냈어요/)
+  assert.match(rowB, /role="status"[^>]*>파일을 보냈어요\./)
+})
+
 test('받은 파일 저장은 임시 링크로 내려받고 주소를 1초 뒤에 해제한다', async () => {
   const { saveBlob } = await import('../src/features/attachments/saveBlob.mjs')
   const log = [], timers = []
@@ -358,8 +379,8 @@ test('받은 파일 저장은 임시 링크로 내려받고 주소를 1초 뒤�
 /* 패널 템플릿을 실제로 그려 본다(상태는 가짜로 넣는다) */
 const panelTemplate = panel.match(/<template>([\s\S]*?)<\/template>\s*<style/)[1]
 const textOf = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
-function renderPanel({ uploading = false, busy = {}, rowError = {}, notice = '' } = {}) {
-  const state = reactive({ uploading, notice, busy, rowError })
+function renderPanel({ uploading = false, busy = {}, rowError = {}, rowNote = {}, notice = '' } = {}) {
+  const state = reactive({ uploading, notice, busy, rowError, rowNote })
   const rows = [row('a', 'i1'), row('b', 'i1', { shared: true })]
   const nothing = () => {}
   return renderToString(createSSRApp({ template: panelTemplate, setup: () => ({ itemId: 'i1', rows, state, store: { state: { loaded: true, loading: false } }, tr, MAX_PER_ITEM, ACCEPT: '.pdf', attachmentLabel: (m) => attachmentLabel(m, tr), formatBytes, heading: null, fileInput: null, choose: nothing, toggle: nothing, download: nothing, remove: nothing }) }))

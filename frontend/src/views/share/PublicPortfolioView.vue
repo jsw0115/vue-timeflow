@@ -53,7 +53,7 @@ async function unlock() {
   } catch (error) { unlockMessage.value = unlockErrorText(error) } finally { unlocking.value = false }
 }
 // 파일마다 한 번에 하나씩 받고, 실패는 그 줄 아래에 보인다
-const { busy, errors, download, dispose } = createPublicDownloads({
+const { busy, errors, notes, download, dispose } = createPublicDownloads({
   client: portfolioAttachmentClient, tr, save: saveBlob,
   token: () => String(route.params.token ?? ''),
   password: () => (isProtected.value ? unlockedPassword.value : ''),
@@ -100,6 +100,7 @@ onBeforeUnmount(() => { dispose(); unlockedPassword.value = ''; setNoIndex(false
               </div>
               <p v-if="busy[file.id]" class="input-field-help" role="status">{{ tr('받는 중…') }}</p>
               <p v-if="errors[file.id]" class="input-field-help" data-state="error" role="alert">{{ errors[file.id] }}</p>
+              <p v-if="notes[file.id]" class="input-field-help" role="status">{{ notes[file.id] }}</p>
             </li>
           </ul>
         </div>

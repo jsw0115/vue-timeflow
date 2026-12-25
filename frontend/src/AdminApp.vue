@@ -10,6 +10,7 @@ import { adminAccess, refreshAdminAccess } from './features/admin/admin.js'
 import { ADMIN_ACCESS_TEXT, canUse, roleLabel } from './features/admin/adminClient.mjs'
 import { localeState, setBodyLocale, tr } from './store/locale'
 import { documentLang } from './features/i18n/translatedRoutes.mjs'
+import { useBackClose } from './shell/backButton.js'
 
 /**
  * 관리자 전용 셸 — 사용자 화면과 완전히 분리된 레이아웃이다.
@@ -18,6 +19,7 @@ import { documentLang } from './features/i18n/translatedRoutes.mjs'
 const route = useRoute()
 const router = useRouter()
 const mobileNav = ref(false)
+useBackClose(mobileNav, () => { mobileNav.value = false })
 
 // 관리자 창은 사용자 셸(App.vue)을 거치지 않아, 표시 언어에 맞춘 본문 언어와 <html lang>을 여기서도 정한다(PR-32 14단계)
 watch(() => [localeState.locale, route.path], () => {

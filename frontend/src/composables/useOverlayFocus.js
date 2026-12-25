@@ -51,7 +51,7 @@ export function registerOverlay(onClose) {
 }
 
 /** 맨 위 겹침의 onClose를 부르고 true를 돌려준다. 열린 겹침이 없으면 false다.
- * 아직 앱 안 호출처가 없다. T10 Android 뒤로 가기(Capacitor backButton)가 부를 자리로 남겨 둔다(overlays 테스트가 동작을 지킨다). */
+ * 앱의 Android 뒤로 가기(shell/backButton.js)가 부른다. 묻거나 저장 중이라 닫히지 않아도 true라서, 뒤 화면으로 넘어가지 않는다. */
 export function closeTopOverlay() {
   const entry = top()
   if (!entry) return false

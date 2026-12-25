@@ -170,7 +170,7 @@ const review = computed(() => reviewStore.find(reviewDate.value))
 /* 넓은 열은 타임바, 좁은 열(280~340px)은 할 일·회고 */
 .planner-day { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); align-items: start; }
 .planner-timebar .head { gap: var(--space-lg); flex-wrap: wrap; }
-.record-bar { display: grid; gap: var(--space-sm); margin-top: var(--space-xxl); padding: var(--space-xl); border-radius: var(--radius-md); background: var(--color-surface); }
+.record-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); margin-top: var(--space-xxl); padding: var(--space-xl); border-radius: var(--radius-md); background: var(--color-surface); }
 .record-bar-label { font-size: var(--type-body-sm-size); font-weight: 600; }
 .record-bar-row { display: flex; gap: var(--space-md); }
 .record-bar-row input { flex: 1; min-width: 0; min-height: var(--input-height); padding: 0 var(--input-padding); border: 1px solid var(--color-control-border); font-size: var(--type-body-size); }

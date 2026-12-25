@@ -1,11 +1,13 @@
 <script setup>
 import { bodyLocale, tr, unit } from '../../store/locale'
 // 지표 단위는 한국어에만 붙인다(영어는 숫자만 보인다)
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import { exportPdf, exportWord, sectionsToHtml } from '../../store/docExport'
+import { savedText } from '../../features/attachments/saveBlob.mjs'
+import { inApp } from '../../features/auth/session.js'
 import { workPrivacy, logAccess } from '../../store/workPrivacy'
 import PageActions from '../../components/PageActions.vue'
 
@@ -25,6 +27,8 @@ const totalHours = computed(() => types.value.reduce((a, t) => a + t.hours, 0))
 /* ---------- 인수인계 문서 생성 ---------- */
 const showCreate = ref(false)
 const notice = ref('')
+// 창이 닫힌 뒤 화면에 보이는 결과. 웹은 비어 있다
+const sent = ref('')
 // 연 직후의 값. 달라졌으면 닫기 전에 묻는다
 const pristine = ref('')
 const draft = ref({
@@ -37,7 +41,11 @@ const draft = ref({
   cautions: '',
 })
 
+// 결과를 모르면 창이 열린 채라 다시 내보낼 수 있다. 연 창 하나에 기록 하나만 남긴다
+let recorded = false
+
 function openCreate() {
+  recorded = false
   draft.value = {
     title: '',
     to: '',
@@ -48,6 +56,7 @@ function openCreate() {
     cautions: '',
   }
   pristine.value = JSON.stringify(draft.value)
+  sent.value = ''
   showCreate.value = true
 }
 function toggleInclude(id) {
@@ -90,6 +99,8 @@ function buildSections() {
 const previewSections = computed(() => (canCreate.value ? buildSections() : []))
 
 function saveRecord() {
+  if (recorded) return
+  recorded = true
   docs.value.unshift({
     id: Math.max(0, ...docs.value.map((d) => d.id)) + 1,
     title: draft.value.title.trim(),
@@ -102,22 +113,31 @@ function saveRecord() {
 function watermark() {
   return workPrivacy.watermarkExports ? '타임바 다이어리 · 지수 · ' + new Date().toISOString().slice(0, 10) : ''
 }
-function download(kind) {
+const noticeEl = ref(null)
+// 문구가 긴 창의 맨 아래에 있어, 내보내기를 누른 자리에서는 안 보일 수 있다
+async function tell(text) {
+  notice.value = text
+  setTimeout(() => (notice.value = ''), 4000)
+  await nextTick()
+  noticeEl.value?.scrollIntoView({ block: 'nearest' })
+}
+// 내보내는 중인 형식. 두 단추가 함께 쓴다
+const exporting = ref('')
+async function download(kind) {
+  if (exporting.value) return
   if (!canCreate.value) {
     notice.value = tr('문서 제목, 인수자, 포함할 업무를 모두 채워주세요.')
     setTimeout(() => (notice.value = ''), 2500)
     return
   }
   const bodyHtml = sectionsToHtml(buildSections())
-  const result = kind === 'pdf'
-    ? exportPdf({ title: draft.value.title.trim(), bodyHtml, watermark: watermark() })
-    : exportWord({ title: draft.value.title.trim(), bodyHtml, watermark: watermark() })
-  if (!result.ok) {
-    notice.value = result.reason
-    setTimeout(() => (notice.value = ''), 4000)
-    return
-  }
-  saveRecord()
+  exporting.value = kind
+  const result = await (kind === 'pdf' ? exportPdf : exportWord)({ title: draft.value.title.trim(), bodyHtml, watermark: watermark() }).finally(() => { exporting.value = '' })
+  if (!result.ok) return tell(tr(result.reason))
+  if (result.status !== 'cancelled') saveRecord()
+  // 저장하지 않았거나 저장했는지 모르면 쓰던 내용을 지우지 않는다
+  if (['cancelled', 'unknown', 'printed'].includes(result.status)) return tell(savedText(result, ''))
+  sent.value = savedText(result, '')
   showCreate.value = false
 }
 </script>
@@ -143,6 +163,7 @@ function download(kind) {
     <PageActions><button class="primary" @click="openCreate">{{ tr('인수인계 문서 생성') }}</button></PageActions>
   </div>
 
+  <p v-if="sent" class="input-field-help" role="status">{{ sent }}</p>
   <!-- 업무 유형별 시간과 인수인계 문서는 아직 실제 기록에서 집계하지 않는 고정 예시다(BUG-008) -->
   <p class="sample-label">{{ tr('업무 유형별 누적 시간과 인수인계 문서 목록은 시연용 예시예요. 실제 업무 기록에서 집계한 값이 아니에요. 문서 생성과 내려받기는 이 기기에서 동작해요.') }}</p>
   <div class="metrics" style="--metric-cols: 3; margin-bottom: 16px">
@@ -193,13 +214,13 @@ function download(kind) {
       <p>{{ tr('포함 업무 {n}건 · 섹션 {s}개', { n: draft.includeIds.length, s: previewSections.length }) }}</p>
     </div>
 
-    <p v-if="notice" class="badge warn" style="display: inline-block">{{ notice }}</p>
-    <p class="form-note">{{ tr('PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 바로 내려받아요.') }}</p>
+    <p v-if="notice" ref="noticeEl" class="badge warn" role="status" style="display: inline-block">{{ notice }}</p>
+    <p class="form-note">{{ inApp ? tr('PDF와 Word는 기기의 공유 창이나 인쇄 화면에서 저장할 곳을 골라요.') : tr('PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 바로 내려받아요.') }}</p>
 
     <template #footer>
       <TbButton variant="secondary" @click="showCreate = false">{{ tr('취소') }}</TbButton>
-      <TbButton variant="secondary" :disabled="!canCreate" @click="download('word')">{{ tr('Word로 내보내기') }}</TbButton>
-      <TbButton variant="primary" :disabled="!canCreate" @click="download('pdf')">{{ tr('PDF로 내보내기') }}</TbButton>
+      <TbButton variant="secondary" :loading="exporting === 'word'" :disabled="!canCreate || exporting === 'pdf'" @click="download('word')">{{ tr('Word로 내보내기') }}</TbButton>
+      <TbButton variant="primary" :loading="exporting === 'pdf'" :disabled="!canCreate || exporting === 'word'" @click="download('pdf')">{{ tr('PDF로 내보내기') }}</TbButton>
     </template>
   </TbModal>
 </template>

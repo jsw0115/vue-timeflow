@@ -52,4 +52,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 // shortcut: URL·Universal Link를 넘기지 않는다. 딥링크를 쓰기 시작하면 여기서 ApplicationDelegateProxy로 전달한다.
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    private var pageColor: NSKeyValueObservation?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let bridge = window?.rootViewController as? CAPBridgeViewController else { return }
+        bridge.loadViewIfNeeded()
+        // 키보드가 열리면 웹뷰가 줄어 키보드의 둥근 모서리 뒤로 창이 보인다. 검게 두지 않고 화면 바탕색(앱 테마)을 따른다
+        pageColor = bridge.webView?.observe(\.underPageBackgroundColor, options: .initial) { [weak self] webView, _ in
+            self?.window?.backgroundColor = webView.underPageBackgroundColor
+        }
+        // iOS 26부터 상태 표시줄 자리에 시스템 모드 색의 그늘을 그린다. 앱 테마가 시스템과 다르면 회색 띠로 보인다
+        if #available(iOS 26.0, *) { bridge.webView?.scrollView.topEdgeEffect.isHidden = true }
+    }
 }

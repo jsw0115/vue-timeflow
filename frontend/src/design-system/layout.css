@@ -17,8 +17,9 @@
 @supports (height: 100dvh) {
   .app-shell { height: 100dvh; min-height: 100dvh; }
 }
-/* 본문은 남은 높이를 채우고 안에서 스크롤한다. 하단 탭은 흐름 안 형제라 본문 끝을 가리지 않는다 */
-.app-shell > main { flex: 1; height: auto; min-height: 0; }
+/* 본문은 남은 높이를 채우고 안에서 스크롤한다. 하단 탭은 흐름 안 형제라 본문 끝을 가리지 않는다.
+   위치 기준도 본문이다. 아니면 본문 속 .sr-only(absolute)가 스크롤에 잘리지 않고 문서를 그 자리까지 늘려 탭 바가 위로 밀린다(IMP-074) */
+.app-shell > main { position: relative; flex: 1; height: auto; min-height: 0; }
 
 /* ---------- 하단 탭(compact) ---------- */
 .app-tabbar {
@@ -34,6 +35,8 @@
   background: var(--c-surface);
   border-top: 1px solid var(--c-line);
 }
+/* 앱에서 키보드가 열린 동안 입력칸에 자리를 내준다. 표시는 shell/nativeShell.js가 단다 */
+:root[data-keyboard="open"] .app-tabbar { display: none; }
 .tab-item {
   position: relative;
   display: flex;

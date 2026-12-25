@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import { SAVE_FAILED, saveBlob } from '../features/attachments/saveBlob.mjs'
 
 /**
  * 화면 공유 / 캠 공유 / 녹화를 담당하는 공용 상태.
@@ -16,7 +17,7 @@ export const mediaState = reactive({
   recording: false,
   error: '',
   elapsedSec: 0,
-  lastRecordingUrl: '',
+  lastRecording: null,
   lastRecordingName: '',
 })
 
@@ -96,9 +97,7 @@ export function startRecording() {
     if (e.data.size > 0) chunks.push(e.data)
   }
   recorder.onstop = () => {
-    const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' })
-    if (mediaState.lastRecordingUrl) URL.revokeObjectURL(mediaState.lastRecordingUrl)
-    mediaState.lastRecordingUrl = URL.createObjectURL(blob)
+    mediaState.lastRecording = new Blob(chunks, { type: recorder.mimeType || 'video/webm' })
     mediaState.lastRecordingName = `timeflow-focus-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.webm`
     mediaState.recording = false
   }
@@ -109,6 +108,10 @@ export function startRecording() {
 
 export function stopRecording() {
   if (recorder && recorder.state !== 'inactive') recorder.stop()
+}
+
+export async function saveRecording() {
+  try { await saveBlob(mediaState.lastRecording, mediaState.lastRecordingName) } catch { mediaState.error = SAVE_FAILED }
 }
 
 export function stopShare() {

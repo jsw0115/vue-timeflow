@@ -483,11 +483,12 @@ test('창이 열려 있는 동안 지워진 항목도 입력에서 빠진다(순
 
 test('내보내기 안내의 낭독 영역은 비어 있을 때도 화면에 있고, 빈 배지는 그리지 않는다', async () => {
   const template = read('src/views/work/CareerDocsView.vue').match(/^.*tr\(exportNotice\).*$/m)[0]
-  const render = (exportNotice) => renderToString(createSSRApp({ template, setup: () => ({ exportNotice, tr: (text) => text }) }))
+  const render = (exportNotice, exportTone = 'ok') => renderToString(createSSRApp({ template, setup: () => ({ exportNotice, exportTone, tr: (text) => text }) }))
   const empty = await render('')
   assert.match(empty, /role="status"/)
   assert.doesNotMatch(empty, /badge/)
   assert.match(await render('안내'), /role="status"[^>]*><p class="badge ok"[^>]*>안내<\/p>/)
+  assert.match(await render('안내', 'warn'), /<p class="badge warn"/, '저장하지 못했다는 안내는 성공 색이 아니다')
 })
 
 test('만들기의 409는 편집 창에서도 비교 화면을 열지 않는다', async () => {

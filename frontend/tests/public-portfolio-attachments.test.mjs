@@ -129,9 +129,29 @@ test('공개 내려받기는 파일마다 한 번에 하나이고, 다른 파일
   assert.equal(saved.length, 2)
 })
 
-const renderPublic = ({ busy = {}, errors = {} } = {}) => renderToString(createSSRApp({
+test('앱의 저장 결과는 그 파일 줄에만 보이고, 화면을 벗어나면 남기지 않는다', async () => {
+  const { createPublicDownloads } = await import('../src/features/career/portfolioAttachmentActions.mjs')
+  const results = { a: { status: 'cancelled' }, b: { status: 'downloaded' } }
+  const downloads = createPublicDownloads({ client: { downloadPublic: async (_token, id) => id }, token: () => 'tok', password: () => '', tr, save: async (id) => results[id] })
+  await downloads.download(file('a'))
+  await downloads.download(file('b'))
+  assert.deepEqual(downloads.notes, { a: '공유 창을 닫아서 저장하지 않았어요.' })
+  results.a = { status: 'downloaded' }
+  await downloads.download(file('a'))
+  assert.deepEqual(downloads.notes, {})
+  results.a = { status: 'cancelled' }
+  const late = downloads.download(file('a'))
+  downloads.dispose()
+  await late
+  assert.deepEqual(downloads.notes, {})
+  const [rowA, rowB] = (await renderPublic({ notes: { b: '파일을 보냈어요.' } })).split('<li').slice(1)
+  assert.doesNotMatch(rowA, /보냈어요/)
+  assert.match(rowB, /role="status"[^>]*>파일을 보냈어요\./)
+})
+
+const renderPublic = ({ busy = {}, errors = {}, notes = {} } = {}) => renderToString(createSSRApp({
   template,
-  setup: () => ({ tr, status: 'ready', locked: false, items: [{ title: '프로젝트', attachments: [file('a'), file('b')] }], filledSections, safeLinks, attachmentLabel: (m) => attachmentLabel(m, tr), formatBytes, busy, errors, download: () => {} }),
+  setup: () => ({ tr, status: 'ready', locked: false, items: [{ title: '프로젝트', attachments: [file('a'), file('b')] }], filledSections, safeLinks, attachmentLabel: (m) => attachmentLabel(m, tr), formatBytes, busy, errors, notes, download: () => {} }),
 }))
 
 test('받는 중인 파일만 aria-disabled이고 disabled가 아니며, 받는 중 문구는 한 곳에만 나온다', async () => {

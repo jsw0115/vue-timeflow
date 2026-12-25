@@ -12,7 +12,7 @@ import { MODES, POMODORO_MINUTES, modeLabel, minutesError, clockText, timerStatu
 import { formatMinutes } from '../../features/stats/statsClient.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { wallClock } from '../../features/quickInput/parseQuickInput.mjs'
-import { mediaState, currentStream, startRecording, stopRecording, stopShare, formatElapsed } from '../../store/mediaShare'
+import { mediaState, currentStream, startRecording, stopRecording, saveRecording, stopShare, formatElapsed } from '../../store/mediaShare'
 
 const { active, records, pending, error, busy, loaded, saved, elapsed, serverNow, startTimer, pause, resume, finish, retry, cancel } = useRecording()
 const mode = ref('pomodoro')
@@ -156,7 +156,7 @@ onBeforeUnmount(() => stopShare())
             <button class="review" style="margin: 0; flex: 1" @click="stopShare">{{ tr('공유 종료') }}</button>
           </div>
           <p v-if="!recordingAllowed" class="form-note" style="margin-top: 8px">{{ tr('녹화는 동의하지 않아 꺼져 있어요. 다시 공유를 시작하면 선택할 수 있어요.') }}</p>
-          <a v-if="mediaState.lastRecordingUrl" class="review" style="display: inline-block; margin-top: 10px" :href="mediaState.lastRecordingUrl" :download="mediaState.lastRecordingName">{{ tr('녹화본 내려받기') }}</a>
+          <button v-if="mediaState.lastRecording" type="button" class="review" style="margin-top: 10px" @click="saveRecording">{{ tr('녹화본 내려받기') }}</button>
         </div>
         <p v-if="mediaState.error" class="form-error">{{ tr(mediaState.error) }}</p>
       </section>

@@ -58,9 +58,11 @@ export function effectiveTheme() {
   return prefersDark ? 'dark' : 'light'
 }
 
+/** 화면에 적용된 모드. 시스템만 바뀌어도 함께 바뀐다. */
+export const shownTheme = ref('')
 export function applyTheme() {
   if (typeof document === 'undefined') return
-  document.documentElement.dataset.theme = effectiveTheme()
+  document.documentElement.dataset.theme = shownTheme.value = effectiveTheme()
 }
 
 watch(

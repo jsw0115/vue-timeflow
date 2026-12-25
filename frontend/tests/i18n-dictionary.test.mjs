@@ -231,7 +231,7 @@ test('알림 시각은 사전 대신 Intl로 옮긴다("{n}분 전"은 사전에
 })
 
 test('약관 본문은 한국어 원문이라 lang="ko"로 표시하고, 탭 이름은 저장값을 그대로 비교한다', () => {
-  const view = readFileSync(new URL('../src/views/legal/LegalViewerView.vue', import.meta.url), 'utf8')
+  const view = readFileSync(new URL('../src/components/LegalDocument.vue', import.meta.url), 'utf8')
   assert.match(view, /class="legal-doc-body" lang="ko"/)
   assert.match(view, /v-for="doc in DOCS" :key="doc" type="button" :class="\{ selected: tab === doc \}" :aria-pressed="tab === doc \? 'true' : 'false'" @click="tab = doc">\{\{ tr\(doc\) \}\}/)
   // 이용약관·오픈소스 라이선스는 원문이 없어 내용을 만들지 않고 준비 중으로 안내한다(개인정보처리방침 본문을 다른 탭에 보이지 않는다)

@@ -12,6 +12,7 @@ import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
 import { shareClient } from '../../features/share/share.js'
 import { attachmentClient } from '../../features/attachments/attachments.js'
+import { saveBlob, savedText } from '../../features/attachments/saveBlob.mjs'
 import { splitSentences } from '../../features/i18n/sentences.mjs'
 import {
   FILE_LIMIT_TEXT, RETENTION_PRESETS, fileError, formatBytes, toFileRow, mergeFiles, isExpired, daysLeft, expiryLabel, expiryDate, attachmentErrorText,
@@ -113,16 +114,11 @@ async function act(key, task) {
 }
 async function onDownload(file) {
   await act('download:' + file.id, async () => {
+    const owner = session.userId
     const blob = await attachmentClient.download(file)
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = file.name
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
-    flash(tr('‘{name}’을(를) 내려받았어요.', { name: file.name }))
+    // 받는 사이 로그아웃했거나 계정이 바뀌었으면 앞 계정의 파일이다
+    if (session.userId !== owner) return
+    flash(savedText(await saveBlob(blob, file.name), tr('‘{name}’을(를) 내려받았어요.', { name: file.name })))
   })
 }
 async function onRemove(file) {

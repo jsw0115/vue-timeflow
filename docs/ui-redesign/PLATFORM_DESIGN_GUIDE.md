@@ -45,7 +45,7 @@
 ### 확인한 사실
 
 - 웹, iOS, Android, 데스크톱은 모두 `frontend/src`의 Vue 3 SPA 하나를 빌드한 `dist`를 쓴다. iOS·Android는 Capacitor 7 WebView, 데스크톱은 Electron 41이다([현재 아키텍처 1절](CURRENT_ARCHITECTURE.md#1-판정-요약)).
-- `src`에 `@capacitor/*` import와 플랫폼 분기가 0건이고, Capacitor 플러그인도 0개다(D12로 4종 도입이 승인됐고 설치는 구현 단계다).
+- Capacitor 플러그인은 6개다(2026-12-25, 07 RUN-339): `@capacitor/app`·`keyboard`·`status-bar`·`filesystem`·`share`와 `@aparajita/capacitor-secure-storage`. D12가 승인한 4종 가운데 `@capacitor/haptics`는 아직 넣지 않았다. 플러그인 import는 `src`의 다섯 파일에만 있고(`shell/nativeShell.js`, `shell/backButton.js`, `features/attachments/saveBlob.mjs`, `store/docExport.js`, `features/auth/appSession.js`), 화면은 `features/auth/session.js`의 `inApp`으로 앱인지 가른다.
 - 앱 ID는 `kr.timeflow.app`(iOS·Android), `kr.timeflow.desktop`(Electron)이다. 표시 이름은 iOS·Android가 `Timebar Diary`(`capacitor.config.ts`의 `appName`, `Info.plist`의 `CFBundleDisplayName`, Android `res/values/strings.xml`의 `app_name`·`title_activity_main`, 2026-12-19 변경), Electron이 `Timeflow`(`electron-builder.yml`의 `productName`, 설치 경로가 바뀌므로 유지)다.
 - iOS 최소 버전 14.0(`project.pbxproj`의 `IPHONEOS_DEPLOYMENT_TARGET`, **D13으로 14 유지**), Android `minSdkVersion 23`, `targetSdkVersion 35`(`android/variables.gradle`).
 
@@ -269,8 +269,8 @@ WebView 안 SPA는 기본으로 iOS의 왼쪽 가장자리 밀기 뒤로 가기�
 
 ### 5-4. 시스템 뒤로 가기와 예측형 뒤로 가기
 
-- 지금은 뒤로 가기 처리가 없어 모달·시트가 열린 채 이전 화면으로 가거나 앱이 닫힌다(감사 V3, 추정).
-- `@capacitor/app`의 `backButton` 이벤트로 처리한다(**승인됨, D12**, 설치는 구현 단계). 처리 순서:
+- 구현됨(2026-12-25, 07 RUN-339). 앱에서 뒤로 가기가 아래 순서를 따른다. Android 15와 14 에뮬레이터에서 확인했다. 그전에는 어디서든 앱이 닫혔다(감사 V3).
+- `@capacitor/app`의 `backButton` 이벤트로 처리한다(D12, 7.1.2 설치됨, `src/shell/backButton.js`). 처리 순서:
 
 | 순서 | 열린 상태 | 뒤로 가기 결과 |
 | --- | --- | --- |
@@ -376,10 +376,10 @@ WebView 안 SPA는 기본으로 iOS의 왼쪽 가장자리 밀기 뒤로 가기�
 
 | 패키지 | 용도 | 없을 때 대안 | 상태 |
 | --- | --- | --- | --- |
-| `@capacitor/app` | Android 시스템·예측형 뒤로, 앱 백그라운드 전환 | 없음(뒤로 가기 결함이 남음) | **승인됨(D12)**, 설치 전 라이선스 재확인. 우선순위 높음 |
+| `@capacitor/app` | Android 시스템·예측형 뒤로, 앱 백그라운드 전환 | 없음(뒤로 가기 결함이 남음) | **설치됨(D12, 2026-12-25)**, 7.1.2, MIT |
 | `@capacitor/haptics` | iOS 햅틱 3곳 | 햅틱 없이 출시 | **승인됨(D12)**, 설치 전 라이선스 재확인 |
-| `@capacitor/status-bar` | 앱 안 테마에 맞춘 상태 바 색 | 시스템 기본 + Android XML | **승인됨(D12)**, 설치 전 라이선스 재확인 |
-| `@capacitor/keyboard` | WebView 크기 조절 방식 제어 | `visualViewport` | **승인됨(D12)**, 설치 전 라이선스 재확인 |
+| `@capacitor/status-bar` | 앱 안 테마에 맞춘 상태 바 색 | 시스템 기본 + Android XML | **설치됨(D12, 2026-12-25)**, 7.0.6, MIT |
+| `@capacitor/keyboard` | WebView 크기 조절 방식 제어 | `visualViewport` | **설치됨(D12, 2026-12-25)**, 7.0.6, MIT |
 
 라이선스(모두 Capacitor 공식 플러그인, MIT로 알려짐)는 설치 전에 패키지 메타데이터로 다시 확인한다. Capacitor 7과 맞는 주 버전을 쓰고, iOS 14 최소 버전(D13)을 지원하는지도 함께 확인한다.
 

@@ -4,7 +4,9 @@
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import BrandMark from '../../../components/brand/BrandMark.vue'
-import { login, signup } from '../session'
+import LegalDocument from '../../../components/LegalDocument.vue'
+import TbModal from '../../../design-system/components/TbModal.vue'
+import { inApp, login, signup } from '../session'
 import { passwordProblem } from '../passwordPolicy.mjs'
 import { tr } from '../../../store/locale'
 
@@ -14,6 +16,8 @@ const touched = reactive({})
 const submitted = ref(false)
 const busy = ref(false)
 const serverError = ref('')
+// 앱에는 새 탭이 없어 약관 화면으로 옮기면 적던 값이 사라진다. 창으로 연다
+const showTerms = ref(false)
 
 // 서버 검증(SignupRequest·PasswordPolicy)과 같은 기준을 먼저 화면에서 알려 준다. 최종 판단은 서버가 한다.
 const errors = computed(() => ({
@@ -85,7 +89,8 @@ async function submit() {
           <legend>{{ tr('필수 동의') }}</legend>
           <label class="consent-row"><input v-model="form.agreeTerms" type="checkbox" /><span>{{ tr('서비스 이용약관에 동의합니다') }}</span></label>
           <label class="consent-row"><input v-model="form.agreePrivacy" type="checkbox" /><span>{{ tr('개인정보 처리방침에 동의합니다') }}</span></label>
-          <RouterLink :to="{ path: '/legal', query: { doc: '이용약관' } }" target="_blank" class="inline-link consent-link">{{ tr('약관 전문 보기(새 창)') }}</RouterLink>
+          <button v-if="inApp" type="button" class="inline-link consent-link" @click="showTerms = true">{{ tr('약관 전문 보기') }}</button>
+          <RouterLink v-else :to="{ path: '/legal', query: { doc: '이용약관' } }" target="_blank" class="inline-link consent-link">{{ tr('약관 전문 보기(새 창)') }}</RouterLink>
           <p id="signup-agree-help" class="input-field-help" :data-state="submitted && errors.agree ? 'error' : undefined">{{ submitted && errors.agree ? tr(errors.agree) : tr('두 항목 모두 필수예요.') }}</p>
         </fieldset>
 
@@ -95,6 +100,7 @@ async function submit() {
 
       <p class="auth-switch">{{ tr('이미 계정이 있으신가요?') }} <RouterLink to="/auth/login" class="inline-link">{{ tr('로그인') }}</RouterLink></p>
     </div>
+    <TbModal v-if="showTerms" :title="tr('약관/정책 뷰어')" @close="showTerms = false"><LegalDocument doc="이용약관" /></TbModal>
   </div>
 </template>
 
@@ -112,6 +118,7 @@ form .input-field label { margin: 0; font-size: var(--type-body-sm-size); font-w
 .consent-row { display: flex; align-items: center; gap: var(--space-md); min-height: var(--icon-button-size); margin: 0; font-size: var(--type-body-sm-size); font-weight: 500; }
 .consent-row input { width: 18px; height: 18px; margin: 0; flex: none; }
 .consent-link { justify-self: start; font-size: var(--type-caption-size); }
+button.consent-link { min-height: var(--hit-min); padding: 0; }
 .signup-consent .input-field-help { margin: 0; }
 .signup-server-error { margin: 0; }
 form .primary { width: 100%; margin: 0; }

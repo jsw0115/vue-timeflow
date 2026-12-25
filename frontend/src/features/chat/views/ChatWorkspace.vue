@@ -16,6 +16,7 @@ import '../styles/chat.css'
 import { confirmBoardSignOut } from '../../../store/canvas'
 import OutboxLogoutDialog from '../../../components/OutboxLogoutDialog.vue'
 import { outbox } from '../../offline/offlineQueue.js'
+import { useBackClose } from '../../../shell/backButton.js'
 
 const props = defineProps({ embedded: Boolean, active: { type: Boolean, default: true } })
 const route = useRoute(), router = useRouter()
@@ -157,6 +158,11 @@ function backToList() {
   if (props.embedded) chat.selectedId = null
   else void router.replace('/chat')
 }
+// 좁은 화면(chat.css 759px)에서는 대화가 목록을 덮는다. 앱의 뒤로 가기는 목록으로 돌아간다
+// shortcut: 대화를 연 채 태블릿을 돌리면 너비를 다시 재지 않는다. 한 번 더 누르게 되는 것이 불편해지면 resize를 듣는다
+const coversList = () => activeRoom.value && window.matchMedia('(max-width: 759px)').matches
+// 다른 화면에 다녀오면 주소에 room이 없이 대화만 열려 있다. 그때 backToList는 같은 주소라 아무 일도 하지 않아, 고른 대화도 함께 비운다
+useBackClose(coversList, () => { chat.selectedId = null; backToList() })
 watch(() => props.active, value => { setMessengerActive(value); if (value) void bottom() }, { immediate: true })
 watch(() => chat.selectedId, () => {
   tagFilter.value = ''; tagQuery.value = ''; tagRequest++

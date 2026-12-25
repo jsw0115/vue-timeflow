@@ -103,7 +103,7 @@ async function remove(contact) {
 </template>
 
 <style scoped>
-.address-search { display: grid; gap: var(--space-xs); margin: var(--space-lg) 0; }
+.address-search { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); margin: var(--space-lg) 0; }
 .account-contact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-lg); }
 .account-contact-name { flex: 1 1 200px; display: grid; gap: var(--space-xs); min-width: 0; }
 .account-contact-name small { color: var(--color-muted); overflow-wrap: anywhere; }
