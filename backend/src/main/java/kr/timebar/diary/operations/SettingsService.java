@@ -2,6 +2,7 @@
 package kr.timebar.diary.operations;
 
 import kr.timebar.diary.auth.*;
+import kr.timebar.diary.auth.dto.TokenPairResponse;
 import kr.timebar.diary.common.*;
 import kr.timebar.diary.feature.*;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -29,8 +30,9 @@ public class SettingsService {
     private final PasswordPolicy passwords;
     private final RefreshTokenRepository tokens;
     private final LoginThrottleRepository throttles;
-    public SettingsService(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles) {
-        this.store = store; this.users = users; this.encoder = encoder; this.passwords = passwords; this.tokens = tokens; this.throttles = throttles;
+    private final AuthService auth;
+    public SettingsService(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth) {
+        this.store = store; this.users = users; this.encoder = encoder; this.passwords = passwords; this.tokens = tokens; this.throttles = throttles; this.auth = auth;
     }
     public Map<String,Object> get(String user, String section) {
         section(section);
@@ -108,17 +110,21 @@ public class SettingsService {
     }
     /**
      * 현재 비밀번호를 확인하고 바꾼다. 계정 행을 잠가 같은 계정의 시도를 한 줄로 세운다. 실패 횟수가 남도록 오류 응답에도 커밋한다.
-     * 새 계정 버전을 돌려주며, 부르는 쪽이 이 값으로 이 브라우저의 기기 표시를 다시 만든다.
+     * 모든 기기의 토큰을 폐기한 뒤 이 기기의 새 토큰과 기기 표시를 돌려준다(DEC-174). 변경·폐기·발급은 한 트랜잭션이다.
      */
     @Transactional(noRollbackFor = ApiException.class)
-    public long password(String user, Map<String,Object> body) {
+    public Map.Entry<TokenPairResponse, String> password(String user, Map<String,Object> body) {
         FeatureInput.keys(body, Set.of("currentPassword", "newPassword"));
         UserEntity account = locked(user);
+        // 잠금을 기다리는 사이 정지되거나 닫힌 계정에는 토큰을 주지 않는다
+        if (!account.isActive()) throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
+        FeatureInput.requiredText(body, "currentPassword"); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다
         // 401이 아닌 이유는 탈퇴 신청과 같다(WithdrawalService.request)
-        if (!passwordMatches(account, FeatureInput.requiredText(body, "currentPassword"), "비밀번호 변경")) FeatureInput.fail("비밀번호가 맞지 않아요.");
-        String password = FeatureInput.requiredText(body, "newPassword"); passwords.validateOrThrow(password);
+        if (!passwordMatches(account, FeatureInput.text(body, "currentPassword"), "비밀번호 변경")) FeatureInput.fail("비밀번호가 맞지 않아요.");
+        // requiredText는 앞뒤 공백을 잘라, 입력한 그대로는 로그인되지 않는 비밀번호를 저장하게 된다
+        String password = FeatureInput.text(body, "newPassword"); passwords.validateOrThrow(password);
         account.changePassword(encoder.encode(password)); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC));
-        return account.getAuthVersion();
+        return auth.startSession(account, UUID.randomUUID().toString()); // 폐기한 뒤에 만들어야 새 토큰이 남는다
     }
     /**
      * 로그인한 사람의 현재 비밀번호 확인. 비밀번호 변경과 탈퇴 신청이 실패를 함께 센다. 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 둘 다 막는다(로그인은 막지 않는다).

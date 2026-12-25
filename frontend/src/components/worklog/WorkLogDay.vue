@@ -42,7 +42,7 @@ async function save() { if ((await props.log.save()) === 'invalid') void focusIn
 async function keepMine() { const saving = props.log.keepMine(); void focusHeading(); if ((await saving) === 'invalid') void focusIn('[aria-invalid="true"]') }
 function useLatest() { props.log.useLatest(); void focusHeading() }
 async function restore(record) { if ((await props.log.restore(record)) === 'saved') void focusHeading() }
-// 시간 초과를 확인하는 동안 다른 칸에 적고 있을 수 있어, 단추가 사라져 포커스가 본문으로 빠졌을 때만 제목으로 옮긴다
+// 지우는 동안 달력 같은 다른 곳을 보고 있을 수 있어, 단추가 사라져 포커스가 본문으로 빠졌을 때만 제목으로 옮긴다
 async function remove() { if (await props.log.remove()) void rescueFocus(document, heading.value, nextTick) }
 function closeHistory() { props.log.history = null; void focusIn('.worklog-history-open') }
 async function putLeave() {
@@ -54,55 +54,58 @@ async function putLeave() {
 
 <template>
   <section ref="root" class="card worklog-day" :aria-labelledby="`${id}-title`">
-    <div class="worklog-head">
-      <h2 :id="`${id}-title`" ref="heading" tabindex="-1" aria-live="polite">{{ title }} · {{ tr(kind) }}</h2>
-      <div class="worklog-times">
-        <label class="input-field">{{ tr('출근') }}<input v-model="log.draft.startTime" type="time" /></label>
-        <label class="input-field">{{ tr('퇴근') }}<input v-model="log.draft.endTime" type="time" /></label>
+    <!-- 지우는 동안 적은 글은 함께 사라지므로 막는다. 지우기 단추는 밖에 둬 포커스를 지킨다 -->
+    <fieldset class="worklog-fields" role="none" :disabled="log.removing">
+      <div class="worklog-head">
+        <h2 :id="`${id}-title`" ref="heading" tabindex="-1" aria-live="polite">{{ title }} · {{ tr(kind) }}</h2>
+        <div class="worklog-times">
+          <label class="input-field">{{ tr('출근') }}<input v-model="log.draft.startTime" type="time" /></label>
+          <label class="input-field">{{ tr('퇴근') }}<input v-model="log.draft.endTime" type="time" /></label>
+        </div>
+        <TbButton variant="secondary" :aria-expanded="leaveOpen ? 'true' : 'false'" :disabled="resting" :disabled-reason="tr('이미 쉬는 날로 넣었어요.')" @click="leaveOpen = !leaveOpen">{{ tr('연차·반차·휴무 넣기') }}</TbButton>
       </div>
-      <TbButton variant="secondary" :aria-expanded="leaveOpen ? 'true' : 'false'" :disabled="resting" :disabled-reason="tr('이미 쉬는 날로 넣었어요.')" @click="leaveOpen = !leaveOpen">{{ tr('연차·반차·휴무 넣기') }}</TbButton>
-    </div>
 
-    <div v-if="leaveOpen && !resting" class="worklog-leave" role="group" :aria-label="tr('연차·반차·휴무 넣기')">
-      <label class="input-field">{{ tr('유형') }}<select v-model="leaveType"><option v-for="type in LEAVE_TYPES" :key="type" :value="type">{{ tr(type) }}</option></select></label>
-      <label v-if="leaveType === '반차'" class="input-field">{{ tr('반차 구분') }}<select v-model="half"><option value="오전">{{ tr('오전') }}</option><option value="오후">{{ tr('오후') }}</option></select></label>
-      <TbButton variant="secondary" :loading="log.leaving" @click="putLeave">{{ tr('{date}에 넣기', { date: title }) }}</TbButton>
-      <p class="input-field-help">{{ tr('내 업무 기록에 바로 저장돼요. 휴무는 회사 휴무예요. 고치거나 지우려면') }} <RouterLink to="/work/wbs">{{ tr('근무 · 휴가 기록으로 가기') }}</RouterLink></p>
-      <p v-if="log.leaveError" class="input-field-help" data-state="error" role="alert">{{ tr(log.leaveError) }}</p>
-    </div>
-
-    <p v-if="!log.draft.items.length" class="empty-state">{{ tr('이 날에 적은 작업이 없어요. 항목을 더해 한 일을 남겨 보세요.') }}</p>
-    <WorkLogItem v-for="(item, index) in log.draft.items" :key="item.id" :log="log" :item="item" :number="index + 1" :projects="projects" @remove="removeItem(item.id)" />
-    <TbButton class="worklog-add" variant="secondary" icon="plus" :disabled="log.draft.items.length >= LIMITS.items" :disabled-reason="tr('하루에 {n}개까지 적을 수 있어요.', { n: LIMITS.items })" @click="add">{{ tr('항목') }}</TbButton>
-
-    <div class="worklog-effort">
-      <p>{{ effort }}</p>
-      <TbButton v-if="log.worked.length" variant="ghost" :aria-expanded="log.draft.split ? 'true' : 'false'" @click="log.draft.split = !log.draft.split">{{ log.draft.split ? tr('자동으로 세기') : tr('직접 나누기') }}</TbButton>
-      <div v-if="log.draft.split && log.worked.length" class="worklog-md" role="group" :aria-label="tr('프로젝트별 공수')">
-        <label v-for="(project, index) in log.worked" :key="project.projectId" class="input-field">{{ project.name }}
-          <input v-model.number="log.draft.shares[project.projectId]" type="number" inputmode="decimal" min="0.01" max="1" step="0.01" :aria-invalid="error(`share:${project.projectId}`) ? 'true' : undefined" :aria-describedby="error(`share:${project.projectId}`) ? `${id}-share-${index}` : undefined" />
-          <span v-if="error(`share:${project.projectId}`)" :id="`${id}-share-${index}`" class="input-field-help" data-state="error">{{ tr(error(`share:${project.projectId}`)) }}</span>
-        </label>
+      <div v-if="leaveOpen && !resting" class="worklog-leave" role="group" :aria-label="tr('연차·반차·휴무 넣기')">
+        <label class="input-field">{{ tr('유형') }}<select v-model="leaveType"><option v-for="type in LEAVE_TYPES" :key="type" :value="type">{{ tr(type) }}</option></select></label>
+        <label v-if="leaveType === '반차'" class="input-field">{{ tr('반차 구분') }}<select v-model="half"><option value="오전">{{ tr('오전') }}</option><option value="오후">{{ tr('오후') }}</option></select></label>
+        <TbButton variant="secondary" :loading="log.leaving" @click="putLeave">{{ tr('{date}에 넣기', { date: title }) }}</TbButton>
+        <p class="input-field-help">{{ tr('내 업무 기록에 바로 저장돼요. 휴무는 회사 휴무예요. 고치거나 지우려면') }} <RouterLink to="/work/wbs">{{ tr('근무 · 휴가 기록으로 가기') }}</RouterLink></p>
+        <p v-if="log.leaveError" class="input-field-help" data-state="error" role="alert">{{ tr(log.leaveError) }}</p>
       </div>
-      <p v-if="log.day.mismatch" class="input-field-help">{{ tr('나눈 합이 하루 몫({n})과 달라요. 그대로 저장할 수 있어요.', { n: mdText(log.day.capacity) }) }}</p>
-    </div>
 
-    <fieldset v-for="(project, at) in log.featureProjects" :key="project.projectId" class="worklog-features">
-      <legend>{{ tr('기능별 공수 · {name}', { name: project.name }) }}<template v-if="shareOf(project.projectId)"> ({{ mdText(shareOf(project.projectId).md) }})</template></legend>
-      <div class="worklog-md">
-        <label v-for="(sub, index) in project.subs" :key="sub.key" class="input-field">{{ sub.sub || tr('하위 구분 없음') }}
-          <input type="number" inputmode="decimal" min="0.01" max="1" step="0.01" :value="log.draft.features[project.projectId]?.[sub.key] ?? ''" :aria-invalid="error(`feature:${project.projectId}:${sub.key}`) ? 'true' : undefined" :aria-describedby="error(`feature:${project.projectId}:${sub.key}`) ? `${id}-feature-${at}-${index}` : undefined" @input="log.setFeature(project.projectId, sub.key, toNumber($event))" />
-          <span v-if="error(`feature:${project.projectId}:${sub.key}`)" :id="`${id}-feature-${at}-${index}`" class="input-field-help" data-state="error">{{ tr(error(`feature:${project.projectId}:${sub.key}`)) }}</span>
-        </label>
+      <p v-if="!log.draft.items.length" class="empty-state">{{ tr('이 날에 적은 작업이 없어요. 항목을 더해 한 일을 남겨 보세요.') }}</p>
+      <WorkLogItem v-for="(item, index) in log.draft.items" :key="item.id" :log="log" :item="item" :number="index + 1" :projects="projects" @remove="removeItem(item.id)" />
+      <TbButton class="worklog-add" variant="secondary" icon="plus" :disabled="log.draft.items.length >= LIMITS.items" :disabled-reason="tr('하루에 {n}개까지 적을 수 있어요.', { n: LIMITS.items })" @click="add">{{ tr('항목') }}</TbButton>
+
+      <div class="worklog-effort">
+        <p>{{ effort }}</p>
+        <TbButton v-if="log.worked.length" variant="ghost" :aria-expanded="log.draft.split ? 'true' : 'false'" @click="log.draft.split = !log.draft.split">{{ log.draft.split ? tr('자동으로 세기') : tr('직접 나누기') }}</TbButton>
+        <div v-if="log.draft.split && log.worked.length" class="worklog-md" role="group" :aria-label="tr('프로젝트별 공수')">
+          <label v-for="(project, index) in log.worked" :key="project.projectId" class="input-field">{{ project.name }}
+            <input v-model.number="log.draft.shares[project.projectId]" type="number" inputmode="decimal" min="0.01" max="1" step="0.01" :aria-invalid="error(`share:${project.projectId}`) ? 'true' : undefined" :aria-describedby="error(`share:${project.projectId}`) ? `${id}-share-${index}` : undefined" />
+            <span v-if="error(`share:${project.projectId}`)" :id="`${id}-share-${index}`" class="input-field-help" data-state="error">{{ tr(error(`share:${project.projectId}`)) }}</span>
+          </label>
+        </div>
+        <p v-if="log.day.mismatch" class="input-field-help">{{ tr('나눈 합이 하루 몫({n})과 달라요. 그대로 저장할 수 있어요.', { n: mdText(log.day.capacity) }) }}</p>
       </div>
-      <p class="input-field-help">{{ tr('비워 두면 나누지 않은 공수로 모아요.') }}</p>
+
+      <fieldset v-for="(project, at) in log.featureProjects" :key="project.projectId" class="worklog-features">
+        <legend>{{ tr('기능별 공수 · {name}', { name: project.name }) }}<template v-if="shareOf(project.projectId)"> ({{ mdText(shareOf(project.projectId).md) }})</template></legend>
+        <div class="worklog-md">
+          <label v-for="(sub, index) in project.subs" :key="sub.key" class="input-field">{{ sub.sub || tr('하위 구분 없음') }}
+            <input type="number" inputmode="decimal" min="0.01" max="1" step="0.01" :value="log.draft.features[project.projectId]?.[sub.key] ?? ''" :aria-invalid="error(`feature:${project.projectId}:${sub.key}`) ? 'true' : undefined" :aria-describedby="error(`feature:${project.projectId}:${sub.key}`) ? `${id}-feature-${at}-${index}` : undefined" @input="log.setFeature(project.projectId, sub.key, toNumber($event))" />
+            <span v-if="error(`feature:${project.projectId}:${sub.key}`)" :id="`${id}-feature-${at}-${index}`" class="input-field-help" data-state="error">{{ tr(error(`feature:${project.projectId}:${sub.key}`)) }}</span>
+          </label>
+        </div>
+        <p class="input-field-help">{{ tr('비워 두면 나누지 않은 공수로 모아요.') }}</p>
+      </fieldset>
+
+      <ConflictCompare v-if="log.conflict" :rows="log.compareRows" @keep-mine="keepMine" @use-latest="useLatest" />
     </fieldset>
-
-    <ConflictCompare v-if="log.conflict" :rows="log.compareRows" @keep-mine="keepMine" @use-latest="useLatest" />
     <div class="worklog-actions">
       <TbButton v-if="log.base" class="worklog-history-open" variant="ghost" icon="history" :aria-expanded="log.history ? 'true' : 'false'" @click="log.history ? closeHistory() : log.openHistory()">{{ tr('이전 내용') }}</TbButton>
-      <TbButton v-if="log.base" variant="ghost" icon="trash" @click="remove">{{ tr('업무일지 지우기') }}</TbButton>
-      <TbButton class="worklog-save" variant="primary" :loading="log.saving.state.status === 'saving'" :disabled="!log.dirty || !!log.conflict" :disabled-reason="log.conflict ? tr('위에서 남길 내용을 먼저 골라 주세요.') : tr('바뀐 내용이 없어요.')" @click="save">{{ tr('저장') }}</TbButton>
+      <TbButton v-if="log.base" variant="ghost" icon="trash" :loading="log.removing" :disabled="log.saving.state.status === 'saving'" :disabled-reason="tr('저장이 끝나면 지울 수 있어요.')" @click="remove">{{ log.removing ? tr('지우는 중') : tr('업무일지 지우기') }}</TbButton>
+      <TbButton class="worklog-save" variant="primary" :loading="log.saving.state.status === 'saving'" :disabled="log.removing || !log.dirty || !!log.conflict" :disabled-reason="log.removing ? tr('지우기가 끝나면 저장할 수 있어요.') : log.conflict ? tr('위에서 남길 내용을 먼저 골라 주세요.') : tr('바뀐 내용이 없어요.')" @click="save">{{ tr('저장') }}</TbButton>
     </div>
     <SaveStatus :state="log.saving.state" @retry="save" />
     <p v-if="log.removeError" class="input-field-help" data-state="error" role="alert">{{ tr(log.removeError) }}</p>
@@ -111,8 +114,11 @@ async function putLeave() {
 </template>
 
 <style scoped>
-.worklog-day { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-16); padding: var(--sp-16); }
-.worklog-day > .tb-button { justify-self: start; }
+.worklog-day, .worklog-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-16); }
+.worklog-day { padding: var(--sp-16); }
+.worklog-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.worklog-fields > .tb-button { justify-self: start; }
+.worklog-fields:disabled :deep(:is(.tb-button, .tb-icon-button)) { background: var(--c-disabled-bg); color: var(--c-disabled-fg); border-color: transparent; cursor: not-allowed; }
 .worklog-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-12) var(--sp-16); }
 .worklog-head h2 { flex: 1 1 220px; margin: 0; font-size: var(--t-title-3-size); line-height: var(--t-title-3-line); font-weight: var(--t-title-3-weight); overflow-wrap: anywhere; }
 .worklog-times { display: flex; gap: var(--sp-8); }

@@ -1,4 +1,4 @@
-// 로그인 기기 표시의 별도 잠금과 refresh 토큰 묶음(로그아웃·120초 재사용)을 실제 보안 필터·SQL 트랜잭션으로 검증한다(IMP-065).
+// 로그인 기기 표시의 별도 잠금, refresh 토큰 묶음(로그아웃·120초 재사용), 비밀번호 변경이 주는 새 토큰을 실제 보안 필터·SQL 트랜잭션으로 검증한다(IMP-065, DEC-174).
 package kr.timebar.diary.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -8,9 +8,12 @@ import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.Cookie;
 import kr.timebar.diary.TimebarDiaryApplication;
 import kr.timebar.diary.common.TokenHashSupporter;
+import kr.timebar.diary.operations.SettingsService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,6 +22,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -70,8 +75,10 @@ class LoginSessionHttpTest {
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
+    @Autowired SettingsService settings;
+    @Autowired PlatformTransactionManager transactions;
 
-    record Reply(int status, JsonNode body, String setCookie, Cookie cookie) {
+    record Reply(int status, JsonNode body, String setCookie, Cookie cookie, String cacheControl) {
         JsonNode data() { return body.path("data"); }
         String message() { return body.path("message").asText(); }
     }
@@ -90,7 +97,7 @@ class LoginSessionHttpTest {
         if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body));
         var response = mvc.perform(request).andReturn().getResponse();
         String text = response.getContentAsString(StandardCharsets.UTF_8);
-        return new Reply(response.getStatus(), text.isEmpty() ? mapper.createObjectNode() : mapper.readTree(text), response.getHeader("Set-Cookie"), response.getCookie(COOKIE));
+        return new Reply(response.getStatus(), text.isEmpty() ? mapper.createObjectNode() : mapper.readTree(text), response.getHeader("Set-Cookie"), response.getCookie(COOKIE), response.getHeader("Cache-Control"));
     }
     private Reply call(HttpMethod method, String path, String token, Object body) throws Exception { return call(method, path, token, body, null, false); }
     private Reply login(String email, String password, Cookie device) throws Exception {
@@ -300,6 +307,183 @@ class LoginSessionHttpTest {
             assertEquals(List.of(200, 200, 401), statuses);
             assertEquals(1, tokens.size(), "두 창이 같은 후속 토큰을 받는다");
             assertEquals(2, rows());
+        } finally { pool.shutdownNow(); }
+    }
+
+    // --- 비밀번호 변경이 주는 새 토큰(DEC-174) ---
+
+    private static final String NEXT = "new-pass-456", TOO_LONG = "비밀번호는 72바이트까지 쓸 수 있습니다. 한글은 한 글자가 3바이트, 이모지는 보통 4바이트입니다.",
+            SPACES = "비밀번호에 공백을 포함할 수 없습니다.";
+    /** 한글 자판에서 나오는 전각 공백(U+3000)과 줄바꿈 없는 공백(U+00A0). 화면의 passwordProblem도 거절한다. */
+    private static final String IDEOGRAPHIC_SPACE = "new-pass" + (char) 0x3000 + "456", NO_BREAK_SPACE = "new-pass" + (char) 0xA0 + "456";
+
+    private Reply change(String access, String current, String next) throws Exception {
+        return call(HttpMethod.PUT, "/api/user/password", access, Map.of("currentPassword", current, "newPassword", next));
+    }
+    private int profile(String access) throws Exception { return call(HttpMethod.GET, "/api/user/profile", access, null).status(); }
+    /** 폐기되지 않은 토큰의 해시. 원문은 저장하지 않는다. */
+    private List<String> live(String userId) {
+        return jdbc.queryForList("SELECT tok_hash FROM refresh_token WHERE user_id=? AND rev_utc IS NULL", String.class, userId);
+    }
+
+    @Test void theChangingDeviceKeepsWorking() throws Exception {
+        var me = member();
+        var changed = change(me.access(), PASSWORD, NEXT);
+
+        assertEquals(200, changed.status());
+        assertEquals(2, changed.data().size(), "accessToken과 refreshToken만 준다");
+        String access = changed.data().path("accessToken").asText(), refresh = changed.data().path("refreshToken").asText();
+        assertEquals(200, profile(access));
+        assertEquals(List.of(TokenHashSupporter.sha256Hex(refresh)), live(me.id()));
+        assertNotEquals(family(me.refresh()), family(refresh), "앞 로그인의 묶음을 잇지 않는다");
+        var renewed = refresh(refresh);
+        assertEquals(200, renewed.status());
+        assertEquals(200, profile(renewed.data().path("accessToken").asText()));
+    }
+
+    @Test void otherDevicesAndTheOldTokensAreSignedOut() throws Exception {
+        var me = member();
+        var elsewhere = signedIn(me.email());
+        String rotated = next(elsewhere.refresh());
+
+        assertEquals(200, change(me.access(), PASSWORD, NEXT).status());
+
+        assertEquals(401, profile(me.access()));
+        assertEquals(401, profile(elsewhere.access()));
+        dead(me.refresh(), elsewhere.refresh(), rotated);
+    }
+
+    @Test void onlyTheNewPasswordSignsInAfterTheChange() throws Exception {
+        var me = member();
+        assertEquals(200, change(me.access(), PASSWORD, NEXT).status());
+        assertEquals(401, login(me.email(), PASSWORD, null).status());
+        assertEquals(200, login(me.email(), NEXT, null).status());
+    }
+
+    @Test void aRefusedChangeGivesNoTokensAndKeepsTheLogin() throws Exception {
+        var me = member();
+        int rows = rows();
+        for (var refused : List.of(change(me.access(), WRONG, NEXT), change(me.access(), PASSWORD, "short"))) {
+            assertEquals(400, refused.status());
+            assertTrue(refused.body().path("data").isNull());
+            assertNull(refused.setCookie());
+        }
+        assertEquals(rows, rows());
+        assertEquals(200, profile(me.access()));
+        next(me.refresh());
+        assertEquals(200, login(me.email(), PASSWORD, null).status());
+        assertEquals(401, login(me.email(), NEXT, null).status());
+    }
+
+    /** 변경·폐기·발급은 한 트랜잭션이다. 커밋되지 않으면 셋 다 없던 일이 된다. */
+    @Test void aRolledBackChangeIssuesNothing() throws Exception {
+        var me = member();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            settings.password(me.id(), Map.of("currentPassword", PASSWORD, "newPassword", NEXT));
+            status.setRollbackOnly();
+        });
+        assertEquals(List.of(TokenHashSupporter.sha256Hex(me.refresh())), live(me.id()));
+        assertEquals(1, rows());
+        assertEquals(200, profile(me.access()));
+        assertEquals(200, login(me.email(), PASSWORD, null).status());
+    }
+
+    @Test void theNewTokensAreNotCachedLikeOtherTokenReplies() throws Exception {
+        var me = member();
+        String expected = login(me.email(), PASSWORD, null).cacheControl();
+        assertTrue(String.valueOf(expected).contains("no-store"), expected);
+        assertEquals(expected, refresh(me.refresh()).cacheControl());
+        assertEquals(expected, change(me.access(), PASSWORD, NEXT).cacheControl());
+    }
+
+    /** BCrypt는 72바이트까지만 받는다. 글자 수만 세면 한글이 섞인 긴 비밀번호가 라이브러리 오류가 된다. */
+    @Test void aPasswordLongerThan72BytesIsA400() throws Exception {
+        String longest = "가".repeat(23) + "ab1", over = "가".repeat(23) + "ab12"; // 72바이트, 73바이트
+        var me = member();
+        var refused = change(me.access(), PASSWORD, over);
+        assertEquals(400, refused.status());
+        assertEquals(TOO_LONG, refused.message());
+        next(me.refresh());
+
+        var signup = new java.util.HashMap<String, Object>(Map.of("email", UUID.randomUUID() + "@example.test", "nickname", "홍길동", "password", over, "agreeTerms", true, "agreePrivacy", true));
+        var refusedSignup = call(HttpMethod.POST, "/api/auth/signup", null, signup);
+        assertEquals(400, refusedSignup.status());
+        assertEquals(TOO_LONG, refusedSignup.message());
+        signup.put("password", longest);
+        assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, signup).status());
+        assertEquals(200, login(signup.get("email").toString(), longest, null).status());
+
+        assertEquals(200, change(me.access(), PASSWORD, longest).status());
+        assertEquals(200, login(me.email(), longest, null).status());
+    }
+
+    /** 앞뒤 공백을 잘라 저장하면 입력한 그대로는 로그인되지 않는다. 자르지 않고 거절한다. */
+    @ParameterizedTest(name = "{index}") @ValueSource(strings = {" " + NEXT, NEXT + " ", IDEOGRAPHIC_SPACE, NO_BREAK_SPACE})
+    void aNewPasswordWithASpaceIsRefused(String typed) throws Exception {
+        var me = member();
+        var refused = change(me.access(), PASSWORD, typed);
+        assertEquals(400, refused.status());
+        assertEquals(SPACES, refused.message());
+        assertTrue(refused.body().path("data").isNull());
+        assertNull(refused.setCookie());
+
+        assertEquals(List.of(TokenHashSupporter.sha256Hex(me.refresh())), live(me.id()));
+        assertEquals(200, profile(me.access()));
+        assertEquals(200, login(me.email(), PASSWORD, null).status());
+        assertEquals(401, login(me.email(), NEXT, null).status());
+    }
+
+    /** 가입과 관리자의 계정 만들기도 같은 규칙이다. */
+    @ParameterizedTest(name = "{index}") @ValueSource(strings = {" " + NEXT, NEXT + " ", IDEOGRAPHIC_SPACE, NO_BREAK_SPACE})
+    void aNewAccountsPasswordWithASpaceIsRefused(String typed) throws Exception {
+        var admin = superAdmin();
+        String email = UUID.randomUUID() + "@example.test";
+        var signup = call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", typed, "agreeTerms", true, "agreePrivacy", true));
+        assertEquals(400, signup.status(), "가입");
+        assertEquals(SPACES, signup.message());
+        var created = call(HttpMethod.POST, "/api/admin/users", admin.access(), Map.of("email", email, "nickname", "홍길동", "password", typed));
+        assertEquals(400, created.status(), "관리자의 계정 만들기");
+        assertEquals(SPACES, created.message());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email=?", Integer.class, email));
+    }
+
+    /** 로그인과 현재 비밀번호 확인은 길이를 이유로 다르게 답하지 않는다. */
+    @Test void anOverLongWrongPasswordIsJustAWrongPassword() throws Exception {
+        var me = member();
+        String over = "가".repeat(100) + "ab12";
+        var plain = login(me.email(), WRONG, null);
+        var tooLong = login(me.email(), over, null);
+        assertEquals(401, tooLong.status());
+        assertEquals(plain.body(), tooLong.body());
+        assertEquals(plain.body(), login(UUID.randomUUID() + "@example.test", over, null).body());
+        assertEquals(change(me.access(), WRONG, NEXT).body(), change(me.access(), over, NEXT).body());
+    }
+
+    /** 갱신이 먼저면 그 후속까지 폐기되고, 변경이 먼저면 갱신이 거절된다. 409는 교착이 났다는 뜻이라 허용하지 않는다. */
+    @Test void aRefreshRacingTheChangeLeavesOnlyTheChangesToken() throws Exception {
+        var pool = Executors.newFixedThreadPool(3);
+        try {
+            for (int round = 0; round < 10; round++) {
+                var me = member();
+                var elsewhere = signedIn(me.email());
+                var start = new CyclicBarrier(3);
+                var changing = pool.submit(() -> { start.await(); return change(me.access(), PASSWORD, NEXT); });
+                var refreshing = new ArrayList<Future<Reply>>();
+                for (String token : List.of(me.refresh(), elsewhere.refresh())) refreshing.add(pool.submit(() -> { start.await(); return refresh(token); }));
+
+                var changed = changing.get(30, TimeUnit.SECONDS);
+                assertEquals(200, changed.status());
+                for (var future : refreshing) {
+                    var renewed = future.get(30, TimeUnit.SECONDS);
+                    assertTrue(renewed.status() == 200 || renewed.status() == 401, "갱신 " + renewed.status());
+                    if (renewed.status() == 200) {
+                        dead(renewed.data().path("refreshToken").asText());
+                        assertEquals(401, profile(renewed.data().path("accessToken").asText()));
+                    }
+                }
+                assertEquals(List.of(TokenHashSupporter.sha256Hex(changed.data().path("refreshToken").asText())), live(me.id()));
+                next(changed.data().path("refreshToken").asText());
+            }
         } finally { pool.shutdownNow(); }
     }
 

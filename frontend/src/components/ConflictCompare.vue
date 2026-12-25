@@ -6,6 +6,8 @@ const props = defineProps({
   // [{ label, mine, latest, key? }] 형식. 이름이 겹칠 수 있으면 key를 준다. 값은 화면에 보일 글자다
   rows: { type: Array, required: true },
   busy: { type: Boolean, default: false },
+  // 저장할 수 없는 창이면 덮는 단추를 내지 않는다
+  canKeep: { type: Boolean, default: true },
   title: { type: String, default: '다른 곳에서 먼저 고쳤어요' },
 })
 const emit = defineEmits(['keep-mine', 'use-latest'])
@@ -28,7 +30,7 @@ const shown = (value) => (value === '' || value == null ? tr('비어 있음') : 
       </div>
     </div>
     <div class="conflict-actions">
-      <button type="button" class="button-secondary" :disabled="busy" :aria-busy="busy ? 'true' : undefined" @click="emit('keep-mine')">{{ busy ? tr('저장하는 중') : tr('내 내용으로 다시 저장') }}</button>
+      <button v-if="canKeep" type="button" class="button-secondary" :disabled="busy" :aria-busy="busy ? 'true' : undefined" @click="emit('keep-mine')">{{ busy ? tr('저장하는 중') : tr('내 내용으로 다시 저장') }}</button>
       <button type="button" class="button-secondary" :disabled="busy" @click="emit('use-latest')">{{ tr('서버 내용 쓰기') }}</button>
     </div>
   </section>

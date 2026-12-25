@@ -10,10 +10,13 @@ const KEPT = '로그아웃했지만 보내지 않은 기록을 이 기기에서 
 export const everywhere = reactive({ busy: false, failure: '' })
 // 답을 기다리는 요청과 그것을 누른 계정
 let pending = null
+// 서버의 답이 아직 오지 않은 요청 모두. 새로 로그인해 pending에서 빠진 것도 남는다
+const unanswered = new Set()
 
 /** 이 기기까지 로그아웃했으면 true다. 알릴 것이 있으면 everywhere.failure에 남긴다. 그사이 새로 로그인했으면 그 로그인도 안내도 건드리지 않고 false다. clear(계정)는 지우고 로그아웃할 때 지우는 함수다. */
 export async function logoutEverywhere(clear) {
-  const mine = pending = { owner: session.userId }
+  const mine = pending = { owner: session.userId, back: false }
+  unanswered.add(mine)
   Object.assign(everywhere, { busy: true, failure: '' })
   let failure = ENDED
   try {
@@ -22,10 +25,11 @@ export async function logoutEverywhere(clear) {
     // 시간 초과와 5xx는 서버가 끊었는지 모른다. 이미 끊겼어도 다시 눌러서 잃을 것은 없다
     if (session.userId) failure = error.status >= 500 && !error.notApplied ? UNKNOWN : '모든 기기에서 로그아웃하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
   }
+  unanswered.delete(mine)
   const replaced = mine !== pending, done = !failure
   if (!replaced) pending = null
-  // 같은 계정으로 다시 로그인했으면 새로 쓴 기록까지 지우게 되므로 지우지 않는다
-  else if (!done || session.userId === mine.owner) return false
+  // 같은 계정으로 다시 로그인한 적이 있으면 그 뒤에 쓴 기록까지 지우게 되므로, 지금은 그 계정이 아니어도 지우지 않는다
+  else if (!done || mine.back || session.userId === mine.owner) return false
   if (done) {
     // 지우기는 시작만 한다. 기다리는 사이 다른 요청이 401을 받으면 로그인이 만료됐다고 알리게 된다
     const cleared = clear?.(mine.owner).then(() => '', () => KEPT)
@@ -45,4 +49,5 @@ watch(() => session.userId, (userId) => {
   everywhere.failure = !mine ? '' : userId ? UNKNOWN : ENDED
   // 새로 로그인했으면 같은 계정이어도 앞 요청의 답을 더 기다리지 않는다. 늦은 성공이 새 로그인을 끝내지 않게 한다
   if (userId) { pending = null; everywhere.busy = false }
+  for (const each of unanswered) if (userId === each.owner) each.back = true
 }, { flush: 'sync' })

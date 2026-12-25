@@ -38,7 +38,7 @@ async function clear() {
           <button type="button" class="worklog-history-time" :aria-expanded="picked === index ? 'true' : 'false'" @click="picked = picked === index ? -1 : index">{{ tr('{time} 저장', { time: time(row.savedAt) }) }}</button>
           <div v-if="picked === index" class="worklog-history-body">
             <dl><template v-for="[label, text] in log.describe(row.log)" :key="label"><template v-if="text"><dt>{{ tr(label) }}</dt><dd>{{ text }}</dd></template></template></dl>
-            <TbButton variant="secondary" :loading="log.saving.state.status === 'saving'" :disabled="!!log.conflict" :disabled-reason="tr('위에서 남길 내용을 먼저 골라 주세요.')" @click="emit('restore', row.log)">{{ tr('이 내용으로 되돌리기') }}</TbButton>
+            <TbButton variant="secondary" :loading="log.saving.state.status === 'saving'" :disabled="!!log.conflict || log.removing" :disabled-reason="log.removing ? tr('지우기가 끝나면 저장할 수 있어요.') : tr('위에서 남길 내용을 먼저 골라 주세요.')" @click="emit('restore', row.log)">{{ tr('이 내용으로 되돌리기') }}</TbButton>
           </div>
         </li>
       </ul>

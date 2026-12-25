@@ -479,3 +479,209 @@ test('화면은 떠나기 확인과 실제 저장 경로를 잇고, 금지한 �
     assert.match(text.split('\n').slice(0, 3).join('\n'), /[가-힣]/, `${file} 한국어 설명`)
   }
 })
+
+test('worklog delete with unsaved input: 저장하지 않은 입력이 있으면 삭제 확인 창이 그것도 사라진다고 말한다', async () => {
+  const t = await opened({ logs: [record()], answer: false })
+  await t.editor.remove()
+  assert.doesNotMatch(t.asked[0].description, /저장하지 않은 입력/)
+  t.editor.draft.items[0].title = '내 제목'
+  await t.editor.remove()
+  assert.match(t.asked[1].description, /이전 내용.*저장하지 않은 입력도 함께 사라져요\./)
+  assert.equal(t.sent('removeLog').length, 0)
+})
+
+/** 적던 글이 있는 채로, 다른 곳에서 먼저 고친 일지를 지워 막힌 상태. */
+async function blockedDelete() {
+  const t = await opened({ logs: [record()] })
+  t.editor.draft.items[0].title = '내 제목'
+  t.db.set(TODAY, record({ version: 2, items: [item({ title: '남의 제목' })] }))
+  assert.equal(await t.editor.remove(), false)
+  return t
+}
+const removed = (t) => t.sent('removeLog').map(([, , version]) => version)
+const work = (editor) => editor.compareRows.find((row) => row.label === '작업')
+
+test('업무일지 삭제 409: 적던 글은 두고 최신 내용을 비교로 보이며, 다시 지우면 거기 보인 version을 보낸다', async () => {
+  const t = await blockedDelete()
+  assert.match(work(t.editor).latest, /남의 제목/)
+  assert.deepEqual([t.editor.draft.items[0].title, t.editor.base.version, t.db.has(TODAY)], ['내 제목', 1, true])
+  assert.match(t.editor.removeError, /지우지 않았어요/)
+  assert.equal(await t.editor.save(), 'busy', '고르기 전에는 저장하지 않는다')
+  t.db.set(TODAY, record({ version: 3, items: [item({ title: '또 남의 제목' })] }))
+  assert.equal(await t.editor.remove(), false)
+  assert.match(work(t.editor).latest, /또 남의 제목/)
+  assert.equal(await t.editor.remove(), true)
+  assert.deepEqual(removed(t), [1, 2, 3])
+  assert.deepEqual([t.editor.conflict, t.editor.base, t.editor.draft.items, t.editor.removeError, t.db.has(TODAY)], [null, null, [], '', false])
+})
+
+test('업무일지 삭제 409 뒤 "내 내용으로 다시 저장"은 내 글을 저장하고 지우지 않는다. "서버 내용 쓰기" 뒤의 삭제는 그 version이다', async () => {
+  const mine = await blockedDelete()
+  assert.equal(await mine.editor.keepMine(), 'saved')
+  assert.deepEqual([mine.db.get(TODAY).items[0].title, mine.sent('saveLog').map(([, , body]) => body.version), removed(mine), mine.editor.removeError], ['내 제목', [2], [1], ''])
+
+  const theirs = await blockedDelete()
+  theirs.editor.useLatest()
+  assert.deepEqual([theirs.editor.draft.items[0].title, theirs.editor.dirty, theirs.editor.removeError], ['남의 제목', false, ''])
+  assert.equal(await theirs.editor.remove(), true)
+  assert.deepEqual(removed(theirs), [1, 2])
+})
+
+test('업무일지 삭제 409: 적던 글이 없으면 최신 내용을 채우고 다시 확인받아 지운다', async () => {
+  const t = await opened({ logs: [record()] })
+  t.db.set(TODAY, record({ version: 2, items: [item({ title: '남의 제목' })] }))
+  assert.equal(await t.editor.remove(), false)
+  assert.deepEqual([t.editor.draft.items[0].title, t.editor.base.version, t.editor.conflict, removed(t)], ['남의 제목', 2, null, [1]])
+  assert.equal(await t.editor.remove(), true)
+  assert.deepEqual([t.asked.length, removed(t)], [2, [1, 2]])
+})
+
+test('업무일지 삭제 때 이미 지워졌으면 알리고, 적던 글은 남겨 새로 만들 수 있다', async () => {
+  for (const status of [404, 409]) {
+    const clean = await opened({ logs: [record()] })
+    clean.db.clear()
+    clean.fails.removeLog = fail(status)
+    assert.equal(await clean.editor.remove(), true)
+    assert.deepEqual([clean.editor.base, clean.editor.draft.items, clean.editor.dirty, clean.editor.removeError], [null, [], false, '다른 곳에서 이미 지웠어요.'], String(status))
+
+    const typed = await opened({ logs: [record()] })
+    typed.editor.draft.items[0].title = '내 제목'
+    typed.db.clear()
+    typed.fails.removeLog = fail(status)
+    assert.equal(await typed.editor.remove(), true)
+    assert.deepEqual([typed.editor.base, typed.editor.conflict, typed.editor.draft.items[0].title, typed.editor.dirty], [null, null, '내 제목', true], String(status))
+    assert.match(typed.editor.removeError, /저장하면 다시 만들어요/)
+    assert.equal(await typed.editor.save(), 'saved')
+    assert.deepEqual(['version' in typed.sent('saveLog')[0][2], typed.editor.removeError], [false, ''], String(status))
+  }
+})
+
+test('업무일지 삭제가 409·404로 막힌 뒤 최신 내용을 못 읽으면 못 읽었다고만 알리고, 화면과 기준을 그대로 둔다', async () => {
+  for (const status of [409, 404]) {
+    const t = await opened({ logs: [record()] })
+    t.editor.draft.items[0].title = '내 제목'
+    Object.assign(t.fails, { removeLog: fail(status), days: fail(status) })
+    assert.equal(await t.editor.remove(), false)
+    assert.equal(t.editor.removeError, '삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.', String(status))
+    assert.deepEqual([t.editor.draft.items[0].title, t.editor.base.version, t.editor.conflict], ['내 제목', 1, null])
+  }
+})
+
+/** 확인 창을 열어 둔 채로 다른 일이 끝나게 한다. yes()가 '지우기'를 누른다. */
+const openConfirm = () => { let yes; const answer = new Promise((resolve) => { yes = () => resolve(true) }); return { answer, yes } }
+
+test('저장 중에는 업무일지를 지우지 않는다. 확인 창 뒤에서 바뀐 version으로 지우거나 내 저장을 다른 곳의 변경이라고 하지 않는다', async () => {
+  for (const theirs of [true, false]) {
+    const { answer, yes } = openConfirm()
+    const t = await opened({ logs: [record()], answer })
+    if (theirs) t.db.set(TODAY, record({ version: 2, items: [item({ title: '남의 제목' })] }))
+    t.editor.draft.items[0].title = '내 제목'
+    const release = t.hold('saveLog')
+    const saving = t.editor.save()
+    await settle()
+    const removing = t.editor.remove()
+    release()
+    await saving
+    yes()
+    assert.equal(await removing, false, String(theirs))
+    assert.deepEqual([removed(t), t.asked.length, t.db.has(TODAY), t.editor.removeError], [[], 0, true, ''], String(theirs))
+  }
+})
+
+test('업무일지 삭제가 오가는 중에 다시 눌러도 받지 않는다(보낸 삭제, 막힌 뒤 다시 읽기)', async () => {
+  for (const held of ['removeLog', 'days']) {
+    const { answer, yes } = openConfirm()
+    const t = await opened({ logs: [record()], answer: [true, answer] })
+    t.db.set(TODAY, record({ version: 2, items: [item({ title: '남의 제목' })] }))
+    const release = t.hold(held)
+    const first = t.editor.remove()
+    await settle()
+    const busy = t.editor.removing
+    const second = t.editor.remove()
+    release()
+    await first
+    yes()
+    await second
+    assert.deepEqual([removed(t), t.asked.length, t.db.has(TODAY)], [[1], 1, true], held)
+    assert.deepEqual([busy, t.editor.removing], [true, false], held)
+  }
+})
+
+test('확인 창이 떠 있는 동안 달력을 다시 읽어 version이 바뀌어도, 창을 연 때의 version만 지운다', async () => {
+  const { answer, yes } = openConfirm()
+  const t = await opened({ logs: [record()], answer })
+  t.db.set(TODAY, record({ version: 2, items: [item({ title: '남의 제목' })] }))
+  const removing = t.editor.remove()
+  await t.editor.load()
+  yes()
+  assert.equal(await removing, false)
+  assert.deepEqual([removed(t), t.db.has(TODAY), t.editor.draft.items[0].title], [[1], true, '남의 제목'])
+})
+
+test('업무일지 지우기 단추는 저장 중에는 까닭과 함께 막고, 지우는 중에는 진행으로 보이며 둘 다 포커스를 남긴다', async () => {
+  const button = async (t) => (await render('components/worklog/WorkLogDay.vue', { log: t.editor, projects: t.projects.value }))
+    .match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*?(?:업무일지 지우기|지우는 중)[\s\S]*?<\/button>/)[0]
+  const t = await opened({ logs: [record()] })
+  assert.doesNotMatch(await button(t), /aria-disabled|aria-busy/)
+  t.editor.draft.items[0].title = '내 제목'
+  let release = t.hold('saveLog')
+  const saving = t.editor.save()
+  await settle()
+  let html = await button(t)
+  assert.match(html, /aria-disabled="true"/)
+  assert.match(html, /aria-describedby="[^"]+"[\s\S]*저장이 끝나면 지울 수 있어요\./)
+  assert.doesNotMatch(html, /\sdisabled(=|\s|>)/, 'disabled 속성은 포커스를 놓는다')
+  release()
+  await saving
+  release = t.hold('removeLog')
+  const removing = t.editor.remove()
+  await settle()
+  html = await button(t)
+  assert.match(html, /aria-busy="true"[\s\S]*지우는 중/)
+  assert.doesNotMatch(html, /\sdisabled(=|\s|>)/)
+  release()
+  await removing
+  assert.match(readFileSync(new URL('../src/features/i18n/dictionary.mjs', import.meta.url), 'utf8'), /"저장이 끝나면 지울 수 있어요\.": "/)
+})
+
+test('지우는 중에는 저장도 "내 내용으로 다시 저장"도 되돌리기도 보내지 않는다. 삭제가 실패하면 적던 글과 비교 화면이 그대로 있고 다시 저장된다', async () => {
+  for (const compared of [false, true]) {
+    const t = compared ? await blockedDelete() : await opened({ logs: [record()] })
+    t.editor.draft.items[0].title = '내 제목'
+    const release = t.hold('removeLog'), before = [t.editor.base.version, t.editor.conflict?.version, t.editor.removeError]
+    t.fails.removeLog = fail(500)
+    const asked = t.asked.length, removing = t.editor.remove()
+    await settle()
+    assert.deepEqual([await t.editor.save(), await t.editor.restore(record({ items: [item({ title: '옛 제목' })] }))], ['busy', 'cancelled'], String(compared))
+    if (compared) { assert.equal(await t.editor.keepMine(), 'busy'); t.editor.useLatest() }
+    assert.deepEqual([t.sent('saveLog'), t.asked.length - asked, t.editor.base.version, t.editor.conflict?.version, t.editor.draft.items[0].title], [[], 1, before[0], before[1], '내 제목'], String(compared))
+    release()
+    assert.equal(await removing, false)
+    assert.deepEqual([t.editor.removing, t.editor.draft.items[0].title, t.editor.removeError], [false, '내 제목', '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'])
+    assert.equal(await (compared ? t.editor.keepMine() : t.editor.save()), 'saved', String(compared))
+  }
+})
+
+test('지우는 중에는 그 날의 입력과 저장 단추를 막고 까닭을 알린다. 지우기 단추는 막는 칸 밖에 있어 포커스를 잃지 않고, 실패하면 다시 풀린다', async () => {
+  const t = await blockedDelete()
+  t.editor.history = { status: 'ready', rows: [{ savedAt: '2026-10-05T09:00:00', log: record() }], error: '' }
+  const html = () => render('components/worklog/WorkLogDay.vue', { log: t.editor, projects: t.projects.value })
+  const field = /<fieldset[^>]*class="worklog-fields"[^>]*>/
+  const save = (text) => text.match(/<button[^>]*worklog-save[\s\S]*?<\/button>/)[0]
+  assert.doesNotMatch((await html()).match(field)[0], /disabled/)
+  t.fails.removeLog = fail(500)
+  const release = t.hold('removeLog'), removing = t.editor.remove()
+  await settle()
+  const blocked = await html(), actions = blocked.indexOf('class="worklog-actions"')
+  assert.match(blocked.match(field)[0], /\sdisabled/)
+  // 입력과 비교 화면은 막는 칸 안에, 지우기·저장 단추는 밖에 있다
+  const end = blocked.slice(0, actions).lastIndexOf('</fieldset>')
+  assert.ok(blocked.indexOf('conflict-compare') > 0 && blocked.indexOf('conflict-compare') < end && !/<(input|select|textarea)/.test(blocked.slice(end)))
+  assert.match(save(blocked), /aria-disabled="true"[\s\S]*지우기가 끝나면 저장할 수 있어요\./)
+  assert.doesNotMatch(blocked.slice(end), /\sdisabled(=|\s|>)/, 'disabled 속성은 포커스를 놓는다')
+  release()
+  await removing
+  assert.doesNotMatch((await html()).match(field)[0], /disabled/)
+  assert.match(readFileSync(new URL('../src/components/worklog/WorkLogHistory.vue', import.meta.url), 'utf8'), /:disabled="!!log\.conflict \|\| log\.removing"/)
+  assert.match(readFileSync(new URL('../src/features/i18n/dictionary.mjs', import.meta.url), 'utf8'), /"지우기가 끝나면 저장할 수 있어요\.": "/)
+})

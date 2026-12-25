@@ -8,7 +8,7 @@ import { isOfflineId } from '../offline/outbox.mjs'
 import { taskFromServer, taskBody, taskFieldsChanged, loadChecklist as fetchChecklist, syncChecklist, setChecklistDone } from './taskRecords.mjs'
 
 /** 체크리스트 항목의 이름·완료·담당자가 서버에서 불러온 것과 같은가. */
-const sameChecklist = (baseline, draft) => baseline.length === draft.length && draft.every((item, index) => {
+export const sameChecklist = (baseline, draft) => baseline.length === draft.length && draft.every((item, index) => {
   const base = baseline[index]
   return base && base.id === item.id && base.title === item.title.trim() && Boolean(base.done) === Boolean(item.done) && (base.assigneeId ?? null) === (item.assigneeId ?? null)
 })

@@ -9,7 +9,7 @@ export const OVERRIDE_FIELDS = ['title', 'startTime', 'endTime']
 const validTime = value => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
 const byDate = (a, b) => a.date.localeCompare(b.date)
 export function makeRecurrence(value = {}, fallbackDays = []) {
-  return { frequency: 'none', interval: 1, weekdays: [...fallbackDays], endMode: 'never', until: '', count: 10, ...value, weekdays: [...(value.weekdays ?? fallbackDays)] }
+  return { frequency: 'none', interval: 1, weekdays: [...fallbackDays], endMode: 'never', until: '', count: 10, ...value, weekdays: [...(value?.weekdays ?? fallbackDays)] }
 }
 function overrideError(item) {
   const fields = Object.keys(item).filter(key => key !== 'date' && key !== 'action')
