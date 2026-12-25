@@ -25,7 +25,7 @@ globalThis.fetch = async (url, options = {}) => {
   if (url.endsWith('/auth/login')) return reply(200, { userId: body.email, email: body.email, nickname: body.email, role: 'ADMIN', ...issue(body.email) })
   if (url.endsWith('/auth/refresh')) return server.revoked ? reply(401) : reply(200, issue(body.refreshToken.split('-')[0]))
   if (url.endsWith('/user/password')) return reply(200, issue('u1'))
-  if (url.endsWith('/auth/logout')) return reply(200, null)
+  if (url.endsWith('/auth/logout')) { server.revokes++; await server.revoking; return reply(200, null) }
   return reply(server.revoked || options.headers.Authorization === `Bearer ${server.expired}` ? 401 : 200, [])
 }
 
@@ -79,7 +79,7 @@ async function until(ready) {
 }
 
 beforeEach(() => {
-  web = new Map(); server = { count: 0, expired: null, revoked: false }
+  web = new Map(); server = { count: 0, expired: null, revoked: false, revokes: 0, revoking: null }
   data = fs.mkdtempSync(path.join(root, 'data '))
   logged = []; plainError = console.error; console.error = (...args) => { logged.push(args.map(String).join(' ')) }
 })
@@ -151,6 +151,19 @@ test('로그아웃·로그인 만료: 메모리와 파일을 함께 지운다', 
     assert.equal(user(await reload(app)), undefined, name)
     assert.equal(user((await start()).page), undefined, name)
   }
+})
+
+test('로그아웃은 서버의 답을 기다리기 전에 지운다. 기다리다 앱이 꺼져도 다시 켜면 로그인 전이다', async () => {
+  const { page } = await start()
+  await signIn(page, 'u1')
+  let answer
+  server.revoking = new Promise((resolve) => { answer = resolve })
+  const leaving = page.logout()
+  await until(() => server.revokes)
+  assert.deepEqual([user(page), files()], ['u1', {}], '화면은 아직 마지막 저장과 폐기를 기다린다')
+  answer()
+  await leaving
+  assert.equal(user(page), undefined)
 })
 
 test('refresh 토큰이 없는 값(2단계 인증의 답, 깨진 값)은 저장하지 않고 지운다', async () => {

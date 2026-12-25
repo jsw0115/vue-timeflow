@@ -4,9 +4,9 @@
 
 | 확인 | 명령·방법 | 결과 |
 | --- | --- | --- |
-| 구현 전 실패 | `node --test tests/desktop-login.test.mjs tests/login-keep-note.test.mjs` | 23건 중 21건 실패(전부터 있던 2건은 통과) |
-| 관련 시험 | `node --test --test-concurrency=1` app-display-name·back-button·canvas-account·desktop-app·desktop-login·i18n-dictionary·i18n-shell·login-keep-note·session-app·session-logout-broadcast·session-order·session-shared-tokens·web-build-base | PASS 193/193, 종료 코드 0. `session-app`·`session-shared-tokens`는 고치지 않음 |
-| 일부러 깨 보기 | 지키는 규칙 18곳을 하나씩 바꾸고 `desktop-login` 시험 | 18곳 모두 시험이 실패함(원복) |
+| 구현 전 실패 | `node --test tests/desktop-login.test.mjs tests/login-keep-note.test.mjs` | 23건 중 21건 실패(전부터 있던 2건은 통과). 그 뒤 배포 출처 시험은 `desktop-app`으로 옮겼고, 로그아웃 순서 시험은 구현 뒤에 더해 지키는 줄을 빼면 실패하는 것을 봤다 |
+| 관련 시험 | `node --test --test-concurrency=1` app-display-name·back-button·canvas-account·desktop-app·desktop-login·i18n-dictionary·i18n-shell·login-keep-note·session-app·session-logout-broadcast·session-order·session-shared-tokens·web-build-base | PASS 194/194, 종료 코드 0. `session-app`·`session-shared-tokens`는 고치지 않음 |
+| 일부러 깨 보기 | 지키는 규칙 19곳을 하나씩 바꾸고 `desktop-login` 시험 | 19곳 모두 시험이 실패함(원복) |
 | 웹 빌드 | `npm run build:web` | PASS, 종료 코드 0 |
 | 데스크톱 빌드 | `npx vite build --mode desktop` | PASS, 종료 코드 0. `frontend/dist`에는 이 결과가 남아 있다 |
 | 배포 설정 | 가짜 값으로 `docker compose -f infra/deploy/compose.yml config`(해석만) | PASS. `http://localhost:8088,timebar://app` |
