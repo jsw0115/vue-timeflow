@@ -4,6 +4,7 @@ package kr.timebar.diary.config;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
@@ -12,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WebConfigTest {
@@ -36,9 +39,35 @@ class WebConfigTest {
         assertTrue(chatLocalOrigins().contains("https://localhost"));
     }
 
+    @Test void chatLocalProfileAllowsTheDesktopApp() {
+        assertAllowsOnlyNamedOrigins(chatLocalOrigins());
+    }
+
+    @Test void defaultOriginsAllowTheDesktopApp() {
+        assertAllowsOnlyNamedOrigins(origins("application.yml"));
+    }
+
+    /** 데스크톱 앱의 출처를 받고, file:// 화면의 null과 와일드카드는 받지 않는다. */
+    private static void assertAllowsOnlyNamedOrigins(List<String> origins) {
+        WebConfig config = new WebConfig();
+        ReflectionTestUtils.setField(config, "allowedOrigins", origins);
+        Registry registry = new Registry();
+        config.addCorsMappings(registry);
+        CorsConfiguration cors = registry.configs().get("/api/**");
+        assertEquals("timebar://app", cors.checkOrigin("timebar://app"));
+        assertNull(cors.checkOrigin("null"));
+        assertFalse(origins.stream().anyMatch(origin -> origin.equals("null") || origin.contains("*")));
+    }
+
     private static List<String> chatLocalOrigins() {
+        return origins("application-chat-local.yml");
+    }
+
+    private static List<String> origins(String resource) {
         YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
-        yaml.setResources(new ClassPathResource("application-chat-local.yml"));
-        return List.of(yaml.getObject().getProperty("app.cors.allowed-origins").split(","));
+        yaml.setResources(new ClassPathResource(resource));
+        // application.yml은 ${APP_CORS_ALLOWED_ORIGINS:기본값}이다. 이 컴퓨터의 환경 변수에 기대지 않고 기본값을 본다
+        String value = new MockEnvironment().resolvePlaceholders(yaml.getObject().getProperty("app.cors.allowed-origins"));
+        return List.of(value.split(","));
     }
 }
