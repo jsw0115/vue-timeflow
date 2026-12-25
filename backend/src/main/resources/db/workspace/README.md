@@ -66,3 +66,9 @@ ID 형식·비교 규칙이 위치마다 달라 FK를 두지 않는다. 격리 M
 `V16__account_withdrawal.sql`은 `users.wd_req_utc DATETIME(6) NULL`을 추가한다(DEC-140). 기존 행은 NULL(신청하지 않음)로 남는다. 신청 뒤 30일이 지나면 서버가 `UserEntity.isActive()`에서 계정을 닫힌 것으로 보며, 계정 상태(`st`)와 자료는 바꾸지 않는다. 이 열을 모르는 구버전 서버는 닫힌 계정을 막지 않으므로 새 서버와 함께 배포한다.
 
 H2 테스트(`WithdrawalHttpTest`)와 격리 MySQL 8.4(2026-12-23 적용)에서 확인했다. 운영에는 적용하지 않았다. 운영 적용 조건은 V7과 같다.
+
+## 관리자 2단계 인증 V17
+
+`V17__admin_two_factor.sql`은 새 표 `admin_totp(user_id, secret_enc, pending_enc, last_step, registered_at)`와 `admin_recovery_code(user_id, code_hash)`를 만든다(DEC-156). 기존 표는 바꾸지 않고, V14와 같은 이유로 FK를 두지 않는다. `secret_enc`가 있으면 등록한 계정이다. 비밀 값은 `ADMIN_2FA_KEY`로 암호화하고 복구 코드는 SHA-256 해시만 둔다. `AdminTwoFactorStore`가 `JdbcTemplate`으로 다룬다.
+
+H2 테스트(`AdminTwoFactorStoreTest`)로만 확인했고 격리 MySQL과 운영에는 적용하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.

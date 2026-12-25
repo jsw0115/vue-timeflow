@@ -1,8 +1,8 @@
 # 현재 데이터베이스 ERD와 테이블 정의서
 
-작성일 2026-11-22. 수정일 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14). 상태는 현재 격리 개발 설치의 물리 스키마입니다.
+작성일 2026-11-22. 수정일 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 아직 어느 MySQL에도 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14). 상태는 현재 격리 개발 설치의 물리 스키마입니다.
 
-MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 31개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 29개이며, 컬럼 232개와 물리 FK 16개를 확인했습니다. 2026-11-28에 V14로 `user_role`(컬럼 4개, FK 없음)을 더해 32개 테이블이 되었습니다. 2026-12-15에 V15로 `portfolio_attachment`(컬럼 10개, FK 없음)를 더해 33개 테이블이 되었습니다(위 컬럼·FK 개수는 V14 이전 확인 시점 기준). 2026-12-23에 V16으로 `users`에 `wd_req_utc` 컬럼 1개를 더했습니다(테이블 수는 그대로).
+MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 31개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 29개이며, 컬럼 232개와 물리 FK 16개를 확인했습니다. 2026-11-28에 V14로 `user_role`(컬럼 4개, FK 없음)을 더해 32개 테이블이 되었습니다. 2026-12-15에 V15로 `portfolio_attachment`(컬럼 10개, FK 없음)를 더해 33개 테이블이 되었습니다(위 컬럼·FK 개수는 V14 이전 확인 시점 기준). 2026-12-23에 V16으로 `users`에 `wd_req_utc` 컬럼 1개를 더했습니다(테이블 수는 그대로). 2026-12-25에 V17로 `admin_totp`(컬럼 5개)와 `admin_recovery_code`(컬럼 2개, 둘 다 FK 없음)를 소스에 더했습니다. 두 표의 설명은 마이그레이션 파일 기준이고, 적용하면 35개 테이블이 됩니다.
 
 운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.
 
@@ -20,6 +20,13 @@ MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. �
 
 ```mermaid
 erDiagram
+    admin_recovery_code {
+        varchar user_id PK
+        char code_hash PK
+    }
+    admin_totp {
+        varchar user_id PK
+    }
     challenge_checkin {
         varchar challenge_id PK
         varchar user_id PK
@@ -167,6 +174,8 @@ erDiagram
 
 | 테이블 | 역할 |
 | --- | --- |
+| [admin_recovery_code](#admin-recovery-code) | 관리자 2단계 인증의 복구 코드 해시(V17, 미적용) |
+| [admin_totp](#admin-totp) | 관리자 인증 앱의 암호화한 비밀 값(V17, 미적용) |
 | [challenge_checkin](#challenge-checkin) | 커뮤니티 챌린지의 날짜별 직접 인증과 실제 기록 인증 |
 | [chat_member](#chat-member) | 대화방 참여·탈퇴와 읽음 위치 |
 | [chat_mention](#chat-mention) | 메시지의 사용자 멘션과 읽음 상태 |
@@ -204,6 +213,37 @@ erDiagram
 ## 테이블 정의
 
 NULL 허용은 DB 정의이며 API의 필수 입력과 다를 수 있습니다. 기본값 NULL과 값 없음의 차이는 `SHOW CREATE TABLE` 및 실제 마이그레이션으로 최종 확인합니다. 시각의 문자열 저장과 구형 축약 필드는 현재 구조를 그대로 기록한 것이며 신규 표준을 뜻하지 않습니다.
+
+<a id="admin-recovery-code"></a>
+### `admin_recovery_code`
+
+관리자 2단계 인증의 복구 코드(DEC-156). 코드 원문은 저장하지 않고 SHA-256 해시만 두며, 한 번 쓴 행은 지웁니다. V17 파일 기준이고 아직 MySQL에 적용하지 않았습니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `user_id` | varchar(36) | NO | NULL | PRI | 계정 ID(`users.id`, FK 없음) |
+| `code_hash` | char(64) | NO | NULL | PRI | 복구 코드의 SHA-256 해시 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `PRIMARY`. 고유 인덱스 `(user_id, code_hash)`.
+
+<a id="admin-totp"></a>
+### `admin_totp`
+
+관리자 인증 앱의 비밀 값(DEC-156). 비밀 값은 `ADMIN_2FA_KEY`로 AES-256-GCM 암호화해 둡니다. V17 파일 기준이고 아직 MySQL에 적용하지 않았습니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `user_id` | varchar(36) | NO | NULL | PRI | 계정 ID(`users.id`, FK 없음) |
+| `secret_enc` | varbinary(255) | YES | NULL | 없음 | 등록한 비밀 값의 암호문. 있으면 등록한 계정 |
+| `pending_enc` | varbinary(255) | YES | NULL | 없음 | 새 앱의 코드를 확인하기 전 비밀 값의 암호문 |
+| `last_step` | bigint | NO | 0 | 없음 | 마지막으로 통한 30초 칸. 이보다 큰 칸의 코드만 받음 |
+| `registered_at` | datetime(6) | YES | NULL | 없음 | 등록을 마친 UTC 시각 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `PRIMARY`. 고유 인덱스 `(user_id)`.
 
 <a id="challenge-checkin"></a>
 ### `challenge_checkin`
@@ -1011,7 +1051,7 @@ Core·workspace 마이그레이션 이력.
 | chat | 4 | legacy account ids | 1 |
 | chat | 5 | community rooms | 1 |
 
-기준은 Core V3, workspace V4·V6~V16, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
+기준은 Core V3, workspace V4·V6~V17, Java Core V5, Chat V1~V5입니다. V17은 아직 적용하지 않아 위 이력 표에 없습니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
 
 [스키마 메타데이터](current-schema.json)에 수집일·마이그레이션 소스의 UTF-8·LF 정규화 SHA-256을 함께 보관합니다. 운영체제 개행 차이는 해시 차이로 취급하지 않습니다. 생성기는 DB 사용자 행을 조회하거나 DDL을 실행하지 않습니다.
 
