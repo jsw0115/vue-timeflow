@@ -7,7 +7,7 @@
 데스크톱 1차와 관리자 2단계 인증의 남은 구현을 마치고, 실행 확인까지 한 뒤 PR 3개(데스크톱, 2단계 인증, 일정 입력)를 만들어줘. 병합은 내가 해. 답은 한국어로.
 
 [지금 상태]
-- C~F: PR #65 (fix/next-wave-6). 실행 확인만 NOT_RUN.
+- C~F: PR #65 (fix/next-wave-6). 실행 확인만 NOT_RUN. 병합됐으면 main에서 확인해.
 - 데스크톱: 폴더 ../vue-timeflow-wt-desktop, 브랜치 feat/desktop-app (푸시 안 함). 설계의 작업 1·2 구현·검토 완료.
 - 2단계 인증: 폴더 ../vue-timeflow-wt-2fa, 브랜치 feat/admin-2fa (푸시 안 함). 계획 Task 1·2 검토 완료.
   Task 3은 구현·커밋했고(798dd831, 관련 시험 239개 실패 0) 검토 전이다.
@@ -22,7 +22,7 @@
 - 데스크톱 폴더의 docs/superpowers/specs/2026-12-25-desktop-app-design.md
 - 2단계 인증 폴더의 docs/superpowers/plans/2026-12-25-admin-2fa.md
 - 각 폴더의 .superpowers/sdd/2026-12-25-wave6/ (갈래 보고·검토, git에 없음)
-  폴더를 지우면 사라진다. ../vue-timeflow-wt-docs/.superpowers/sdd/ 의 합본 검토(review-next6-final.md)에는 backlog에 안 옮긴 작은 지적도 있다.
+  폴더를 지우면 사라진다(없으면 건너뛰어). ../vue-timeflow-wt-docs/.superpowers/sdd/ 의 합본 검토(review-next6-final.md)에는 backlog에 안 옮긴 작은 지적도 있다.
 
 [1. 먼저: 실행 확인 - PR #65 분]
 - 브라우저(Vite 5173): 320·390·1280, 키보드·포커스
