@@ -11,6 +11,7 @@ import kr.timebar.diary.auth.AuthService;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.auth.dto.TokenPairResponse;
+import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.TokenHashSupporter;
 import kr.timebar.diary.operations.SettingsService;
 import org.junit.jupiter.api.BeforeEach;
@@ -181,6 +182,19 @@ class AdminTwoFactorHttpTest {
         assertEquals(401, refresh(challenge).status());
         String next = login(admin, PASSWORD, new Cookie(COOKIE, challenge)).text("challenge");
         assertNotEquals(jwt.parse(challenge).getId(), jwt.parse(next).getId(), "확인표는 기기 표시로도 쓰지 못한다");
+    }
+
+    /** 로그인의 둘째 단계 세 곳만 토큰 없이 부를 수 있다. 확인표를 거절하는 401과 섞이지 않게 필터의 문구로 가른다. */
+    @Test void onlyTheThreeLoginStepsArePublic() throws Exception {
+        String closed = ErrorCode.TOKEN_INVALID.defaultMessage();
+        for (String step : List.of("setup", "confirm", "verify")) {
+            assertNotEquals(closed, call(HttpMethod.POST, "/api/auth/2fa/" + step, null, Map.of(), null).body().path("message").asText(), step);
+        }
+        for (String path : List.of("/api/auth/2fa", "/api/auth/2fa/other", "/api/auth/2fa/verify/more")) {
+            var reply = call(HttpMethod.POST, path, null, Map.of(), null);
+            assertEquals(401, reply.status(), path);
+            assertEquals(closed, reply.body().path("message").asText(), path);
+        }
     }
 
     @Test void ordinaryLoginIsUnchanged() throws Exception {
