@@ -109,7 +109,7 @@ nano infra/deploy/.env
 | ADMIN_2FA_ENABLED | 관리자 2단계 인증. 기본 true. 켜고 끄는 순서는 [운영 매뉴얼](../operations/runbook.md#관리자-2단계-인증) |
 | WEB_PORT | 로컬 점검 포트. 기본 8088 |
 | APP_DOMAIN | 실제 소유한 도메인 |
-| APP_ORIGIN | https://<실제 APP_DOMAIN> |
+| APP_ORIGIN | 새 서버는 관리자 2단계 인증 등록을 마칠 때까지 http://localhost:8088, 공개할 때 https://<실제 APP_DOMAIN> |
 | HOLIDAYS_REFRESH | 기본 true. 아래 바깥 요청을 막아야 하면 false |
 
 API 서버는 업무일지의 한국 공휴일을 갱신하려고 시작할 때와 하루 한 번 `https://holidays.hyunbin.page/{연도}.json`에 요청합니다(올해·내년, 2026-12-23 추가). 보내는 것은 연도뿐이고 계정이나 업무 내용은 보내지 않습니다. 방화벽으로 막혔거나 응답이 잘못되면 가진 목록을 그대로 쓰고 서비스는 계속됩니다. 목록이 없는 연도는 화면에 "공휴일 자료 없음"으로 나옵니다. 내장 목록은 2025~2027년입니다.
