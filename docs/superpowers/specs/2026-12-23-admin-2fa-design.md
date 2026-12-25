@@ -144,7 +144,7 @@
 | `admin_recovery_code` | `user_id VARCHAR(36)`, `code_hash CHAR(64)`, 기본 키 `(user_id, code_hash)` |
 
 - `secret_enc`가 있으면 등록된 계정이다. 외래 키는 V14와 같은 이유(위치마다 ID 형식이 다름)로 두지 않는다. `UserRoleStore`처럼 `JdbcTemplate`으로 다뤄 JPA 엔티티를 만들지 않는다.
-- H2(시험, MySQL 모드)에서 두 표 만들기와 `last_step` 조건부 갱신(처음 1행, 두 번째 0행)을 확인했다. MySQL 8.4는 NOT_RUN이고, 동시에 같은 코드를 보내는 확인은 MySQL에서 해야 한다(H2와 잠금이 다르다). 둘 다 2026-12-26에 로컬 MySQL 8.4에서 확인했다.
+- H2(시험, MySQL 모드)에서 두 표 만들기와 `last_step` 조건부 갱신(처음 1행, 두 번째 0행)을 확인했다. MySQL 8.4의 적용과 동시에 같은 코드를 보내는 확인(H2와 잠금이 다르다)은 2026-12-26에 로컬 MySQL 8.4에서 했다.
 - 서비스 시험은 표를 마이그레이션 파일로 만드므로 `FeatureTestConfig`에 V17을 더한다. `docs/database/current-database.md`와 workspace README도 함께 고친다.
 
 ## 9. API와 감사 로그

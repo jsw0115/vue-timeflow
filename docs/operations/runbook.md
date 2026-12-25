@@ -136,7 +136,7 @@ docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml exec db 
    ```
 
 2. 본인이 일반 계정으로 로그인해 설정에서 비밀번호를 바꿉니다.
-3. 본인이 바꿨는지 다른 연락 방법으로 확인합니다. 본인의 비밀번호가 맞지 않는다고 나오면 남이 먼저 바꾼 것입니다. 역할을 돌려주지 말고 계정을 정지합니다.
+3. 본인이 바꿨는지 다른 연락 방법으로 확인합니다. 본인의 비밀번호가 맞지 않는다고 나오면 남이 먼저 바꾼 것입니다. 잠겼다는 안내 때문에 바로 바꾸지 못할 때도 같이 봅니다(남이 일부러 틀려 잠글 수 있습니다). 역할을 돌려주지 말고 계정을 정지합니다.
 
    ```sql
    UPDATE users SET st = 'SUSPENDED', auth_version = auth_version + 1 WHERE id = '<계정 ID>';
