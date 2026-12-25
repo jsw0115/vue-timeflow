@@ -213,6 +213,7 @@ public class AdminTwoFactorService {
         } else {
             byte[] secret;
             try { secret = secrets.decrypt(stored); } catch (IllegalStateException unreadable) {
+                warnUnreadable(id);
                 throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE, "인증 앱 코드를 확인할 수 없는 상태예요. 복구 코드로 들어와 인증 앱을 다시 등록해 주세요.");
             }
             long step = Totp.match(secret, code, Instant.now());
@@ -224,6 +225,11 @@ public class AdminTwoFactorService {
         succeeded(throttle);
         audit("TWO_FACTOR_VERIFY", id, id, recovery ? Map.of("method", "RECOVERY", "recoveryLeft", store.recoveryLeft(id)) : Map.of("method", "APP"));
         return failedBefore;
+    }
+
+    /** 키가 잘못 바뀌어도 서버는 뜨므로 원인을 남긴다. 값과 예외(문구에 값이 실릴 수 있다)는 넣지 않는다. */
+    private static void warnUnreadable(String id) {
+        LOGGER.warn("2단계 인증의 저장한 비밀 값을 풀 수 없음, ADMIN_2FA_KEY 확인 필요: userId={}", id);
     }
 
     private TwoFactorSetup begin(UserEntity account) {
@@ -241,7 +247,7 @@ public class AdminTwoFactorService {
         if (throttle.isLocked()) throw locked();
         byte[] secret;
         // 등록하는 도중에 키가 바뀐 것도 처음부터 다시 하면 풀린다
-        try { secret = secrets.decrypt(store.pending(id).orElseThrow(AdminTwoFactorService::restart)); } catch (IllegalStateException unreadable) { throw restart(); }
+        try { secret = secrets.decrypt(store.pending(id).orElseThrow(AdminTwoFactorService::restart)); } catch (IllegalStateException unreadable) { warnUnreadable(id); throw restart(); }
         long step = Totp.match(secret, code, Instant.now());
         if (step < 0) throw wrong(throttle, id, WRONG_CODE);
         succeeded(throttle);

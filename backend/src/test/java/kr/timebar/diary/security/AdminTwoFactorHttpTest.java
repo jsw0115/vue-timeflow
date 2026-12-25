@@ -553,7 +553,8 @@ class AdminTwoFactorHttpTest {
         assertEquals(0, failures(admin.getId()));
         // 등록하는 도중에 키가 바뀌면 처음부터 다시 한다. 아직 복구 코드가 없어 503 안내는 맞지 않는다
         twoFactor.savePending(admin.getId(), new byte[]{1, 2, 3});
-        refused(409, RESTART, post("/api/auth/2fa/confirm", null, Map.of("challenge", challenge, "code", "000000")));
+        var warned = warnings(() -> refused(409, RESTART, post("/api/auth/2fa/confirm", null, Map.of("challenge", challenge, "code", "000000"))));
+        assertEquals(List.of(UNREADABLE_LOG + admin.getId()), warned);
     }
 
     // --- 틀린 코드와 한 번만 쓰기 ---
@@ -635,7 +636,8 @@ class AdminTwoFactorHttpTest {
         for (int length : new int[]{0, 1, 16, 31, 32}) broken.add(new byte[length]);
         for (byte[] value : broken) {
             jdbc.update("UPDATE admin_totp SET secret_enc=? WHERE user_id=?", value, admin.id());
-            refused(503, UNREADABLE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", "000000")));
+            var warned = warnings(() -> refused(503, UNREADABLE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", "000000"))));
+            assertEquals(List.of(UNREADABLE_LOG + admin.id()), warned);
             refused(409, ALREADY, post("/api/auth/2fa/setup", null, Map.of("challenge", challenge)));
         }
         assertEquals(0, failures(admin.id()));
@@ -978,6 +980,24 @@ class AdminTwoFactorHttpTest {
     }
 
     // --- 비밀 값 ---
+
+    private static final String UNREADABLE_LOG = "2단계 인증의 저장한 비밀 값을 풀 수 없음, ADMIN_2FA_KEY 확인 필요: userId=";
+
+    /** 서비스가 남긴 WARN 줄. 예외를 함께 남기면 그 문구에 값이 실릴 수 있어 없어야 한다. */
+    private List<String> warnings(org.junit.jupiter.api.function.Executable action) {
+        var lines = new ArrayList<String>();
+        var appender = new AbstractAppender("warnings", null, null, false, Property.EMPTY_ARRAY) {
+            @Override public void append(LogEvent event) {
+                if (!event.getLoggerName().equals(kr.timebar.diary.operations.AdminTwoFactorService.class.getName()) || event.getLevel() != org.apache.logging.log4j.Level.WARN) return;
+                lines.add(event.getMessage().getFormattedMessage() + (event.getThrown() == null ? "" : event.getThrown()));
+            }
+        };
+        appender.start();
+        var loggers = ((LoggerContext) LogManager.getContext(false)).getConfiguration().getLoggers().values();
+        for (var logger : loggers) logger.addAppender(appender, null, null);
+        try { assertDoesNotThrow(action); } finally { for (var logger : loggers) logger.removeAppender(appender.getName()); }
+        return lines;
+    }
 
     /** 화면 출력을 보지 않는다. log4j2는 처음 잡은 System.out에 써서 OutputCaptureExtension에 로그가 들어오지 않는다. */
     @Test void nothingSecretIsRecorded() throws Exception {
