@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -81,7 +82,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "app.security.admin-2fa.enabled=true",
         "app.security.admin-2fa.key=" + AdminTwoFactorHttpTest.KEY,
         "management.health.redis.enabled=false"})
-@AutoConfigureMockMvc
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE) // 실패할 때 요청 본문(코드·확인표)을 출력에 남기지 않는다
 @Timeout(120)
 class AdminTwoFactorHttpTest {
     static final String JWT_SECRET = "admin-two-factor-test-secret-at-least-32-bytes", KEY = "fake-test-only-two-factor-key-32-bytes";
