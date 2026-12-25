@@ -41,7 +41,7 @@ const SPEC = {
   diary: {
     file: 'src/views/diary/DiaryEntryView.vue',
     calls: [{
-      name: '쓰던 글을 두고 떠나기(앱)', head: /^const mayLeave = async \(\) => !inApp \|\| !isDirty\.value \|\| /, before: /\|\| $/, after: /^\nonBeforeRouteLeave\(mayLeave\)\n/,
+      name: '쓰던 글을 두고 떠나기', head: /^const mayLeave = async \(\) => !unsaved\(\) \|\| /, before: /\|\| $/, after: /^\nonBeforeRouteLeave\(mayLeave\)\n/,
       tone: /^'destructive',$/, label: /^tr\('버리기'\),$/, title: /^tr\('작성 중인 내용을 버릴까요\?'\),$/,
       desc: [/^tr\('지금까지 입력한 내용은 저장되지 않아요\.'\),$/],
     }, {

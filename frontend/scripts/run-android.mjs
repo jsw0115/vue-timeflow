@@ -34,11 +34,16 @@ function run(file, args, options) {
 }
 const isEmulator = (serial) => serial.startsWith('emulator-')
 const requested = process.argv[2]
-// adb 서버가 막 떴으면 에뮬레이터가 잠깐 offline이거나 목록에 없어 몇 초 다시 본다. 그 뒤에는 준비된 것만 보고 고른다
+// 이번에 adb 서버를 띄웠으면 에뮬레이터가 아직 목록에 없을 수 있다. 원래 떠 있던 서버의 빈 목록은 켜진 것이 없다는 뜻이라 기다리지 않는다
+// shortcut: 다른 프로그램이 방금 띄운 서버는 원래 떠 있던 것으로 보여 한 번만 본다. 그때는 다시 실행하면 된다
+const { stdout, stderr } = spawnSync(adb, ['start-server'], { encoding: 'utf8' })
+if (stderr) process.stderr.write(stderr)
+const startedServer = `${stdout}${stderr}`.includes('daemon started')
+// offline인 에뮬레이터는 몇 초 다시 본다. 그 뒤에는 준비된 것만 보고 고른다
 function settled(devices) {
   if (requested) return devices.some(([serial, state]) => serial === requested && state === 'device')
   const emulators = devices.filter(([serial]) => isEmulator(serial))
-  return emulators.length > 0 && emulators.every(([, state]) => state === 'device')
+  return (emulators.length > 0 || !startedServer) && emulators.every(([, state]) => state === 'device')
 }
 let devices = listDevices()
 for (let i = 0; i < 10 && !settled(devices); i++) {

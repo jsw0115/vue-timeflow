@@ -34,7 +34,8 @@ test('mobile:android는 동기화한 뒤 실행 스크립트를 부른다', () =
 })
 
 // 실행 스크립트를 임시 폴더에 복사해 가짜 adb와 가짜 Capacitor CLI로 끝까지 돌린다. later는 두 번째부터의 `adb devices` 결과다
-function runScript({ devices = [], later = devices, args = [], capExit = 0, reverseExit = 0, sdk } = {}) {
+// started는 `adb start-server`가 서버를 이번에 띄운 상황이다. 결과의 polls는 `adb devices`를 부른 횟수다
+function runScript({ devices = [], later = devices, started = false, args = [], capExit = 0, reverseExit = 0, sdk } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'run-android-'))
   const put = (rel, body, mode) => {
     mkdirSync(dirname(join(root, rel)), { recursive: true })
@@ -45,14 +46,18 @@ function runScript({ devices = [], later = devices, args = [], capExit = 0, reve
   put('node_modules/@capacitor/cli/bin/capacitor', `console.log('cap ' + JSON.stringify(process.argv.slice(2)))\nprocess.exit(${capExit})\n`)
   put('sdk/platform-tools/adb', `#!/bin/sh
 if [ "$1" = devices ]; then
-  if [ -f "$0.seen" ]; then printf '${list(later)}'; else : > "$0.seen"; printf '${list(devices)}'; fi
+  if [ -f "$0.calls" ]; then printf '${list(later)}'; else printf '${list(devices)}'; fi
+  echo >> "$0.calls"
   exit 0
 fi
+if [ "$1" = start-server ]; then ${started ? "echo '* daemon started successfully' >&2; " : ''}exit 0; fi
 echo "adb $*"; exit ${reverseExit}
 `, 0o755)
   const result = spawnSync(process.execPath, [join(root, 'scripts/run-android.mjs'), ...args], { env: { ...process.env, ANDROID_HOME: sdk ?? join(root, 'sdk') }, encoding: 'utf8', timeout: 20000 })
+  const calls = join(root, 'sdk/platform-tools/adb.calls')
+  const polls = existsSync(calls) ? readFileSync(calls, 'utf8').length : 0
   rmSync(root, { recursive: true, force: true })
-  return result
+  return { ...result, polls }
 }
 
 const noStack = (result) => assert.doesNotMatch(result.stderr, /^\s+at /m)
@@ -81,6 +86,16 @@ test('아무것도 없으면 에뮬레이터를 켜는 방법을 알린다', pos
   refused(runScript(), /에뮬레이터[\s\S]*-avd[\s\S]*-- <serial>/)
 })
 
+test('adb 서버가 이미 떠 있고 에뮬레이터가 없으면 다시 보지 않고 바로 끝낸다', posix, () => {
+  const result = runScript({ devices: ['R3CN device'] })
+  refused(result, /-avd/)
+  assert.equal(result.polls, 1)
+})
+
+test('이번에 뜬 adb 서버는 아직 목록에 없는 에뮬레이터를 기다린다', posix, () => {
+  installed(runScript({ started: true, later: ['emulator-5554 device'] }), 'emulator-5554')
+})
+
 test('에뮬레이터가 둘이면 고르지 않는다', posix, () => {
   refused(runScript({ devices: ['emulator-5554 device', 'emulator-5556 device'] }), /emulator-5554, emulator-5556[\s\S]*-- <serial>/)
 })
@@ -95,6 +110,12 @@ test('끝내 offline인 에뮬레이터는 건너뛴다', posix, () => {
 
 test('serial을 지정하면 그 기기에 설치한다', posix, () => {
   installed(runScript({ devices: ['emulator-5554 device', 'R3CN device'], args: ['R3CN'] }), 'R3CN')
+})
+
+test('지정한 serial이 준비될 때까지 다시 본 뒤 설치한다', posix, () => {
+  const result = runScript({ devices: ['R3CN offline', 'emulator-5554 device'], later: ['R3CN device', 'emulator-5554 device'], args: ['R3CN'] })
+  installed(result, 'R3CN')
+  assert.equal(result.polls, 2)
 })
 
 test('reverse가 실패하면 cap run 없이 그 종료 코드로 끝난다', posix, () => {

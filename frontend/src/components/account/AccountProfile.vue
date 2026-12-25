@@ -1,10 +1,13 @@
 <script setup>
 // 로그인한 사람의 프로필(DEC-175). 이메일을 보이고 닉네임과 비밀번호를 바꾼다. 비밀번호는 이 칸에만 있고, 계정이 바뀌면 부모가 :key로 새로 만들어 비운다.
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { changePassword, passwordChange } from '../../features/auth/passwordChange.mjs'
 import { passwordProblem } from '../../features/auth/passwordPolicy.mjs'
+import { session } from '../../features/auth/session.js'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import AppIcon from '../icons/AppIcon.vue'
 import SaveStatus from '../SaveStatus.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
@@ -87,6 +90,23 @@ async function focusProblem() {
 function editPassword() { if (!passwordChange.busy) passwordChange.result = null }
 // 이미 본 결과는 다시 열었을 때 보이지 않게 한다. 기다리는 중이면 돌아와서 볼 수 있게 둔다
 onBeforeUnmount(editPassword)
+
+// 저장하지 않은 닉네임이나 새 비밀번호가 있으면 떠나거나 새로 고치기 전에 묻는다. 계정이 바뀌면(로그아웃·만료) 부모가 이 칸을 없애 지킬 값이 없다
+// 현재 비밀번호는 비밀번호 관리자가 채우기도 해서 그것만으로는 묻지 않는다. 보내는 중이거나 바뀌었는지 모르면 '저장되지 않아요'가 거짓일 수 있다
+const owner = session.userId
+const passwordTyped = () => !passwordChange.busy && [undefined, 'refused'].includes(passwordChange.result?.status) && Boolean(typed.value.next || typed.value.confirm)
+const unsaved = () => session.userId === owner && (Boolean(account.profile && renamed.value) || passwordTyped())
+const mayLeave = async () => !unsaved() || await tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
+onBeforeRouteLeave(mayLeave)
+// 설정 구역을 옮기면 leave가 아니라 update다. /settings는 프로필을 그려 그 둘은 같은 화면이다(SettingsView)
+onBeforeRouteUpdate((to, from) => (to.params.section || 'profile') === (from.params.section || 'profile') || mayLeave())
+function guardUnload(event) {
+  if (!unsaved()) return
+  event.preventDefault()
+  event.returnValue = true
+}
+onMounted(() => globalThis.window?.addEventListener('beforeunload', guardUnload))
+onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', guardUnload))
 </script>
 
 <template>

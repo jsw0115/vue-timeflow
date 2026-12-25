@@ -1,6 +1,6 @@
 # 개발 도구·필수 서버·환경 설정과 서버 설치
 
-작성일 2026-10-31. 수정일 2026-11-28. 로컬 기동 명령의 기준은 [로컬 실행 가이드](../handbook/source/01-로컬-실행-가이드.md)입니다. 이 문서는 설치 전 준비와 환경별 설정을 담당합니다.
+작성일 2026-10-31. 수정일 2026-12-25. 로컬 기동 명령의 기준은 [로컬 실행 가이드](../handbook/source/01-로컬-실행-가이드.md)입니다. 이 문서는 설치 전 준비와 환경별 설정을 담당합니다.
 
 ## 목차
 
@@ -20,7 +20,7 @@
 | 실제 채팅 | API와 MySQL, Redis | Docker 격리 환경 권장 |
 | Linux 컨테이너 실행 | Git·OpenSSH·OpenSSL·curl·Docker Engine·Compose plugin | HTTPS는 도메인·80/443·Caddy overlay |
 | Linux에서 직접 빌드 | 위 도구와 JDK 17·Node·npm | CI 산출물 실행만 하면 호스트 빌드 도구 불필요 |
-| Android / iOS / 데스크톱 | Capacitor·Android Studio / macOS·Xcode / Electron | SDK·서명·스토어 계정과 실기기 검수 |
+| Android / iOS / 데스크톱 | Capacitor·Android Studio·JDK 21(Android 빌드만) / macOS·Xcode / Electron | SDK·서명·스토어 계정과 실기기 검수 |
 | 향후 AI | 서버 작업자·모델 제공자·허용 자료·작업/원장 | Python·객체 저장소. GPU·자체 모델은 조건부 |
 
 검증했던 개발 런타임은 Node 24.22.1·npm 10.8.2·JDK 17.0.12입니다. 이는 당시 실행 증거이며 최신 패치·보안 지원을 영구 보장하지 않습니다. PC 기본 Node 20.18.0은 프로젝트 요구에 미달했으며 기존 검증에서 전역 PATH를 교체하지 않았습니다.
@@ -29,7 +29,7 @@
 
 1. Git을 준비하고 [GitHub 저장소](https://github.com/jsw0115/vue-timeflow)를 작업 폴더로 clone합니다. 조직 정책에 맞는 HTTPS·SSH 인증을 사용하고 URL에 토큰을 넣지 않습니다.
 2. [Node 공식 다운로드](https://nodejs.org/en/download)에서 프로젝트 요구를 만족하는 지원 버전을 설치합니다. 다른 프로젝트가 쓰는 Node가 있으면 버전 관리 도구나 세션별 PATH를 사용하고 확인한 실행 파일 경로를 기록합니다.
-3. [Adoptium 설치 안내](https://adoptium.net/installation/) 등 검증된 배포판의 **JDK 17**을 설치합니다. JAVA_HOME과 PATH가 JRE나 다른 Java를 가리키지 않는지 확인합니다. 최신 JDK를 설치하는 것과 이 프로젝트 toolchain 충족은 다릅니다.
+3. [Adoptium 설치 안내](https://adoptium.net/installation/) 등 검증된 배포판의 **JDK 17**을 설치합니다. JAVA_HOME과 PATH가 JRE나 다른 Java를 가리키지 않는지 확인합니다. 최신 JDK를 설치하는 것과 이 프로젝트 toolchain 충족은 다릅니다. Android 앱을 빌드할 때만 **JDK 21**을 함께 설치하고 그 명령을 실행하는 세션에만 `JAVA_HOME`을 JDK 21로 지정합니다. 백엔드는 17 그대로입니다.
 4. [Docker Desktop Windows 안내](https://docs.docker.com/desktop/setup/install/windows-install/)의 OS·가상화·WSL 조건을 확인하고 설치합니다. Linux containers 엔진을 시작하고 초기 준비를 마칩니다. 설치·WSL 설정에서 요구하는 관리자 권한·재시작은 해당 화면을 따릅니다.
 5. 새 PowerShell에서 아래 도구를 확인한 뒤 로컬 실행 가이드의 격리 DB·API·웹 순서로 진행합니다.
 
@@ -59,10 +59,11 @@ Docker named pipe 접근 거부는 엔진 미준비·계정 권한을 먼저 확
 | 필수 | Python | 3.10 이상 | 문서·에이전트 보조 스크립트 | `brew install python@3.12` | `python3 --version` |
 | 선택 | Xcode + CocoaPods | 최신 | iOS 앱(`frontend/ios/App/Podfile`) | App Store에서 Xcode, `brew install cocoapods` | `pod --version` |
 | 선택 | Android Studio | 최신 | Android 앱 | [Android Studio](https://developer.android.com/studio) | Android Studio 실행 |
+| 선택 | OpenJDK | 21 | Android 앱 빌드만(Capacitor 7) | `brew install openjdk@21` | `"$(brew --prefix openjdk@21)/bin/java" -version` |
 | 선택 | VS Code + Vue - Official 확장 | 최신 | 코드 편집 | `brew install --cask visual-studio-code` | - |
 | 선택 | python-docx | - | 핸드북 Word 문서 생성·검사(`scripts/docs/build_handbook.py`·`verify_handbook.py`)만 | `python3 -m pip install python-docx` | - |
 
-JDK는 `~/.zshrc`에 `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`을 더합니다. Command Line Tools의 기본 `python3`는 3.9라 따로 설치합니다.
+JDK는 `~/.zshrc`에 `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`을 더합니다. Android 앱을 빌드할 때는 그 터미널에서만 `JAVA_HOME`을 JDK 21로 바꾸고 `~/.zshrc`의 17은 그대로 둡니다([모바일 개발](../../MOBILE_DEVELOPMENT.md)). Command Line Tools의 기본 `python3`는 3.9라 따로 설치합니다.
 
 ### 따로 설치하지 않는 것(프로젝트 명령이 받음)
 
@@ -83,7 +84,7 @@ JDK는 `~/.zshrc`에 `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`을 더�
 3. JDK 17을 설치합니다. 예: `brew install --cask temurin@17`, `~/.zshrc`에 `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`. Gradle은 저장소의 Wrapper를 쓰므로 따로 설치하지 않습니다.
 4. [Docker Desktop Mac 안내](https://docs.docker.com/desktop/setup/install/mac-install/)에서 칩(Apple 칩·Intel)에 맞는 설치 파일을 받아 설치하고 실행합니다. 격리 MySQL·Redis를 쓸 때만 필요합니다.
 5. Python 3.10 이상을 준비합니다. Command Line Tools의 기본 `python3`는 3.9라 문서·에이전트 보조 스크립트 요구 버전보다 낮습니다. 예: `brew install python@3.12`.
-6. iOS 앱을 확인할 때만 App Store에서 Xcode를 설치하고 CocoaPods를 준비합니다(`frontend/ios/App/Podfile` 사용). 예: `brew install cocoapods`. Android는 Android Studio를 설치합니다.
+6. iOS 앱을 확인할 때만 App Store에서 Xcode를 설치하고 CocoaPods를 준비합니다(`frontend/ios/App/Podfile` 사용). 예: `brew install cocoapods`. Android는 Android Studio와 JDK 21(`brew install openjdk@21`)을 설치합니다.
 7. 저장소를 clone한 뒤 새 터미널에서 아래 도구를 확인하고 [로컬 실행 가이드](../handbook/source/01-로컬-실행-가이드.md)의 격리 DB·API·웹 순서로 진행합니다. macOS에서 API는 `backend`에서 `./gradlew bootRun --args="--spring.profiles.active=chat-local"`로 실행합니다.
 
 ```bash

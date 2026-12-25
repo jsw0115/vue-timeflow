@@ -10,6 +10,7 @@ import { LEAVE_TYPES, LIMITS } from './logEditor.mjs'
 import { rescueFocus } from '../../features/career/portfolioBundles.mjs'
 import { mdText } from '../../features/work/workSummary.mjs'
 import { formatDate } from '../../features/i18n/locale.mjs'
+import { inApp } from '../../features/auth/session.js'
 import { bodyLocale, tr } from '../../store/locale'
 
 const props = defineProps({ log: { type: Object, required: true }, projects: { type: Array, required: true } })
@@ -36,7 +37,8 @@ const toNumber = (event) => (event.target.value === '' ? '' : Number(event.targe
 
 const focusIn = (selector) => nextTick(() => root.value?.querySelector(selector)?.focus())
 const focusHeading = () => nextTick(() => heading.value?.focus())
-function add() { const itemId = props.log.addItem(); void focusIn(`[data-item="${itemId}"] select`) }
+// 앱은 선택 칸에 초점을 주면 고르는 창이 저절로 열려, 새 항목 묶음에 초점을 둔다
+function add() { const itemId = props.log.addItem(); void focusIn(`[data-item="${itemId}"]${inApp ? '' : ' select'}`) }
 function removeItem(itemId) { props.log.removeItem(itemId); void focusIn('.worklog-add') }
 async function save() { if ((await props.log.save()) === 'invalid') void focusIn('[aria-invalid="true"]') }
 async function keepMine() { const saving = props.log.keepMine(); void focusHeading(); if ((await saving) === 'invalid') void focusIn('[aria-invalid="true"]') }
@@ -107,7 +109,8 @@ async function putLeave() {
       <TbButton v-if="log.base" variant="ghost" icon="trash" :loading="log.removing" :disabled="log.saving.state.status === 'saving'" :disabled-reason="tr('저장이 끝나면 지울 수 있어요.')" @click="remove">{{ log.removing ? tr('지우는 중') : tr('업무일지 지우기') }}</TbButton>
       <TbButton class="worklog-save" variant="primary" :loading="log.saving.state.status === 'saving'" :disabled="log.removing || !log.dirty || !!log.conflict" :disabled-reason="log.removing ? tr('지우기가 끝나면 저장할 수 있어요.') : log.conflict ? tr('위에서 남길 내용을 먼저 골라 주세요.') : tr('바뀐 내용이 없어요.')" @click="save">{{ tr('저장') }}</TbButton>
     </div>
-    <SaveStatus :state="log.saving.state" @retry="save" />
+    <!-- 지우는 동안에는 저장을 받지 않으므로 듣지 않는 '다시 시도'를 보이지 않는다 -->
+    <SaveStatus v-if="!log.removing" :state="log.saving.state" @retry="save" />
     <p v-if="log.removeError" class="input-field-help" data-state="error" role="alert">{{ tr(log.removeError) }}</p>
     <WorkLogHistory v-if="log.history" :log="log" @close="closeHistory" @restore="restore" />
   </section>

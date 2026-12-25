@@ -9,7 +9,6 @@ Vue 3 + Vite 6 SPA를 Capacitor 7로 감쌌습니다. 프런트엔드는 `fronte
 - Node.js 22.12 이상, npm 10 이상 (`frontend/package.json`)
 - Java 21: Android 빌드용입니다. Capacitor 7이 Java 21로 컴파일하므로 17에서는 `invalid source release: 21`로 실패합니다. 백엔드는 Java 17을 쓰므로 Android 명령에만 `JAVA_HOME`을 지정합니다.
 - Xcode 및 iOS Simulator: 저장소에 고정한 버전 없음. 설치된 Xcode와 선택된 Simulator 런타임에서 검증해야 합니다.
-- Java 17 (Android Gradle 구성 기준)
 - Android Studio 및 Android SDK: 저장소에 고정한 버전 없음. `ANDROID_HOME` 또는 `ANDROID_SDK_ROOT`, `adb`, `emulator`가 필요합니다.
 - Maestro: 선택적 UI 자동화 도구. 아직 프로젝트 의존성이나 검증된 설치 버전은 없습니다.
 
@@ -28,7 +27,7 @@ npm run ios:open
 npm run android:open
 ```
 
-`mobile:sync`는 웹 빌드 후 Capacitor 리소스를 동기화합니다. `mobile:ios`는 동기화 뒤 `scripts/run-ios.sh`가 `xcodebuild`로 Debug 빌드를 만들어 켜져 있는 iPhone 시뮬레이터(없으면 목록의 마지막 iPhone)에 설치·실행합니다. 특정 기기는 `npm run mobile:ios -- <UDID>`로 고릅니다. Xcode 27에는 `Simulator.app`이 없어 `cap run ios`를 쓰지 않습니다. `mobile:android`는 동기화 뒤 `scripts/run-android.mjs`가 켜져 있는 에뮬레이터를 골라 `adb reverse`를 걸고 debug 앱을 설치·실행합니다. 에뮬레이터가 둘 이상이거나 실제 기기에 설치하려면 `npm run mobile:android -- <serial>`로 지정합니다. 에뮬레이터를 켜 주지는 않습니다. Simulator/Emulator와 SDK가 준비되지 않으면 실행되지 않습니다. 네이티브 IDE에서 열려면 open 명령을 사용합니다.
+`mobile:sync`는 웹 빌드 후 Capacitor 리소스를 동기화합니다. `mobile:ios`는 동기화 뒤 `scripts/run-ios.sh`가 `xcodebuild`로 Debug 빌드를 만들어 켜져 있는 iPhone 시뮬레이터(없으면 목록의 마지막 iPhone)에 설치·실행합니다. 특정 기기는 `npm run mobile:ios -- <UDID>`로 고릅니다. Xcode 27에는 `Simulator.app`이 없어 `cap run ios`를 쓰지 않습니다. `mobile:android`는 동기화 뒤 `scripts/run-android.mjs`가 켜져 있는 에뮬레이터를 골라 `adb reverse`를 걸고 debug 앱을 설치·실행합니다. 에뮬레이터가 둘 이상이거나 실제 기기에 설치하려면 `npm run mobile:android -- <serial>`로 지정합니다. 에뮬레이터를 켜 주지는 않습니다. 켜져 있는 에뮬레이터가 없으면 바로 끝나며, 이번에 adb 서버를 띄웠거나 에뮬레이터가 `offline`이면 몇 초 다시 봅니다. Simulator/Emulator와 SDK가 준비되지 않으면 실행되지 않습니다. 네이티브 IDE에서 열려면 open 명령을 사용합니다.
 
 iOS 시뮬레이터 앱에서 로그인까지 확인하려면 격리 DB와 `chat-local` 백엔드를 띄운 뒤 API 주소를 넣어 빌드합니다. `chat-local` 프로파일은 앱 출처 `capacitor://localhost`를 허용합니다.
 
@@ -104,10 +103,10 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 고친 네이티브 파일. 다른 작업이 이 파일을 다시 만들거나 덮으면 위 동작이 사라집니다.
 
 - Android(`frontend/android/`): `app/src/main/AndroidManifest.xml`(`adjustResize`), `MainActivity.java`, `PdfExportPlugin.java`(새 파일), `res/values/styles.xml`, `res/values/colors.xml`·`res/values-night/colors.xml`(새 파일, 창 배경색), `app/capacitor.build.gradle`·`capacitor.settings.gradle`(`cap sync`가 만듭니다)
-- iOS(`frontend/ios/App/`): `App/Info.plist`(방향, 사진 저장 안내 문구), `App/AppDelegate.swift`, `App/PdfExportPlugin.swift`(새 파일, 플러그인을 등록하는 `MainViewController`도 여기 있습니다), `App/Base.lproj/Main.storyboard`, `App.xcodeproj/project.pbxproj`, `Podfile`, `Podfile.lock`
+- iOS(`frontend/ios/App/`): `App/Info.plist`(방향, 사진 저장 안내 문구), `App/AppDelegate.swift`, `App/PdfExportPlugin.swift`(새 파일, 플러그인을 등록하는 `MainViewController`도 여기 있습니다), `App/PrivacyInfo.xcprivacy`(새 파일), `App/Base.lproj/Main.storyboard`, `App.xcodeproj/project.pbxproj`, `Podfile`, `Podfile.lock`
 - 공통: `frontend/capacitor.config.ts`의 `adjustMarginsForEdgeToEdge: 'auto'`
 
-평문 허용과 서명 설정은 바꾸지 않았습니다. iOS 앱에는 아직 개인정보 매니페스트(`PrivacyInfo.xcprivacy`)가 없습니다. App Store에 올리기 전에 넣어야 합니다(backlog IMP-075).
+평문 허용과 서명 설정은 바꾸지 않았습니다. iOS 개인정보 매니페스트 `ios/App/App/PrivacyInfo.xcprivacy`는 App 대상의 리소스입니다. `@capacitor/filesystem`의 안내대로 파일 시각 API 사유(`NSPrivacyAccessedAPICategoryFileTimestamp`, `C617.1`)만 적었습니다. 빌드한 `.app`에 들어가는지와 App Store 제출은 확인하지 않았습니다. 수집하는 자료와 추적 여부(`NSPrivacyCollectedDataTypes`, `NSPrivacyTracking`)는 적지 않았으므로 제출 전에 정해야 합니다.
 
 앱의 웹뷰 주소가 `/auth/login` 같은 하위 주소일 때 새로 읽어도 빈 화면이 되지 않게 `vite.config.js`의 `base`는 `/`입니다. 데스크톱 앱은 `file://`로 열려 `desktop:build`가 `--base=./`로 따로 만듭니다.
 

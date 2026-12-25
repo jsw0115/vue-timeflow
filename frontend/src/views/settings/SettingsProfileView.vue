@@ -1,8 +1,10 @@
 <script setup>
 import { tr } from '../../store/locale'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import AccountProfile from '../../components/account/AccountProfile.vue'
-import { session } from '../../features/auth/session.js'
+import { ownSignOut, session } from '../../features/auth/session.js'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 
@@ -16,6 +18,22 @@ const notice = ref('')
 
 const isDirty = computed(() => draft.value.nickname.trim() !== saved.value.nickname)
 const canSave = computed(() => Boolean(draft.value.nickname.trim()) && isDirty.value)
+
+// 저장하지 않은 값이 있으면 떠나거나 새로 고치기 전에 묻는다. 이 창에서 로그아웃해 떠날 때만 묻지 않는다(ownSignOut은 계정이 바뀌는 순간에만 켜져 있다)
+let signedOut = false
+watch(() => session.userId, () => { signedOut = ownSignOut.active }, { flush: 'sync' })
+const unsaved = () => isDirty.value && !signedOut
+const mayLeave = async () => !unsaved() || await tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
+onBeforeRouteLeave(mayLeave)
+// 설정 구역을 옮기면 leave가 아니라 update다. /settings는 프로필을 그려 그 둘은 같은 화면이다(SettingsView)
+onBeforeRouteUpdate((to, from) => (to.params.section || 'profile') === (from.params.section || 'profile') || mayLeave())
+function guardUnload(event) {
+  if (!unsaved()) return
+  event.preventDefault()
+  event.returnValue = true
+}
+onMounted(() => globalThis.window?.addEventListener('beforeunload', guardUnload))
+onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', guardUnload))
 
 function save() {
   if (!canSave.value) return
