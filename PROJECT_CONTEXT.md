@@ -7,7 +7,7 @@
 | 목적 | 계획과 실제 기록을 같은 시간축에서 비교하며 일정·할 일·루틴·개인 기록·업무·경력·채팅을 연결한다. [README](README.md). |
 | 프런트엔드 | Vue 3, Vue Router 4, Vite 6, JavaScript 중심 SFC. 선언 범위·실제 해석 버전은 [package.json](frontend/package.json)과 [lockfile](frontend/package-lock.json)을 각각 확인한다. |
 | 백엔드 | Java 17, Spring Boot 3.5.16, Spring Security, JPA·Querydsl·JDBC, Gradle Wrapper. [build.gradle](backend/build.gradle). |
-| 런타임 요구 | Node >=22.12.0, npm >=10, JDK 17. Python 3.10 이상은 새 에이전트 보조 스크립트용이다. 현재 설치 버전은 실행 시 따로 확인한다. |
+| 런타임 요구 | Node >=22.12.0, npm >=10, JDK 17(백엔드). Android 앱 빌드에만 JDK 21을 쓴다([모바일 개발](MOBILE_DEVELOPMENT.md)). Python 3.10 이상은 새 에이전트 보조 스크립트용이다. 현재 설치 버전은 실행 시 따로 확인한다. |
 | DB·캐시 | 격리 Compose는 MySQL 8.4, Redis 7.4. H2는 백엔드 테스트용이다. [Compose](infra/chat/compose.yml). |
 | 스키마 | Flyway와 JPA validate. 기본 경로는 db/migration·db/core·db/workspace, chat-local은 db/chat-local-core·db/core·db/workspace. 채팅 migration은 별도 설정도 확인한다. [resources](backend/src/main/resources). |
 | 인증 | Stateless Bearer JWT, BCrypt, refresh 흐름. [서버 설정](backend/src/main/java/kr/timebar/diary/security/SecurityConfig.java), [클라이언트](frontend/src/features/auth/session.js). CSRF가 현재 비활성화된 사실은 모든 인증 방식에 안전하다는 판정이 아니다. |

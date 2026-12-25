@@ -2,9 +2,9 @@
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import AppIcon from '../../components/icons/AppIcon.vue'
-import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
-import { inApp, session, sessionNotice } from '../../features/auth/session.js'
+import { ownSignOut, session } from '../../features/auth/session.js'
 import { diaries, diaryStore } from '../../store/writing'
 import { MOODS, moodCode } from '../../utils/mood.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
@@ -40,9 +40,12 @@ const TEMPLATES = [
 ]
 
 const isDirty = computed(() => entryTitle.value !== saved.value.title || entryDate.value !== saved.value.date || body.value !== saved.value.body || mood.value !== saved.value.mood || JSON.stringify(tags.value) !== JSON.stringify(saved.value.tags))
-// 앱은 뒤로 가기 한 번에 쓰던 글이 사라져 떠나기 전에 묻는다. 로그아웃해서 떠날 때는 묻지 않고, 로그인이 만료된 때는 글이 화면에 남아 있어 묻는다
-const owner = session.userId
-const mayLeave = async () => !inApp || !isDirty.value || (session.userId !== owner && !sessionNotice.ended) || await tbConfirm({
+// 뒤로 가기나 새로 고침에 쓰던 글이 사라지지 않게 떠나기 전에 묻는다. 이 창에서 로그아웃해 떠날 때만 묻지 않고, 로그인 만료나 다른 창의 로그아웃은 글이 화면에 남아 있어 묻는다
+// ownSignOut은 계정이 바뀌는 순간에만 켜져 있어 그때 적어 둔다
+let signedOut = false
+watch(() => session.userId, () => { signedOut = ownSignOut.active }, { flush: 'sync' })
+const unsaved = () => isDirty.value && !signedOut
+const mayLeave = async () => !unsaved() || await tbConfirm({
   tone: 'destructive',
   title: tr('작성 중인 내용을 버릴까요?'),
   description: tr('지금까지 입력한 내용은 저장되지 않아요.'),
@@ -51,6 +54,13 @@ const mayLeave = async () => !inApp || !isDirty.value || (session.userId !== own
 onBeforeRouteLeave(mayLeave)
 // 다른 다이어리를 열면 같은 화면에서 글이 바뀐다
 onBeforeRouteUpdate(mayLeave)
+function guardUnload(event) {
+  if (!unsaved()) return
+  event.preventDefault()
+  event.returnValue = true
+}
+onMounted(() => globalThis.window?.addEventListener('beforeunload', guardUnload))
+onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', guardUnload))
 
 const diaryMode = diaryStore.mode
 // 연 때의 다이어리. 저장은 이 version으로 보내 다른 곳의 변경을 모르고 덮어쓰지 않는다(UF-84)
@@ -65,9 +75,9 @@ async function save() {
   if (result.ok) {
     base.value = { ...result.value }
     entryId.value = result.value.id
-    saved.value = { ...payload, tags: [...tags.value] }
-    // 휴대폰 키보드가 제목 끝에 붙인 빈칸은 저장하지 않는다. 남겨 두면 저장한 뒤 떠날 때도 묻는다
-    if (inApp && entryTitle.value.trim() === payload.title) entryTitle.value = payload.title
+    saved.value = payload
+    // 휴대폰 키보드 등이 제목 끝에 붙인 빈칸은 저장하지 않는다. 남겨 두면 저장한 뒤 떠날 때도 묻는다
+    if (entryTitle.value.trim() === payload.title) entryTitle.value = payload.title
     return
   }
   if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }

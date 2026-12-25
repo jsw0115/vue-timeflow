@@ -146,6 +146,8 @@ const pressed = computed(() => (saving.state.status === 'saving' ? action.value 
 const pristine = ref('')
 // 이 입력으로 마지막에 보낸 저장. 나누기가 저장된 것을 나중에 알았을 때, 보낸 뒤에 고친 것이 있는지 가른다
 let sent = ''
+// 수정 범위를 바꿀 때 적던 입력을 범위별로 둔다. 돌아오면 그때의 기준(base)째로 되돌려, 저장이 그 뒤의 변경을 모르고 덮지 않게 한다(IMP-076 (1))
+const stash = ref({})
 const snapshot = () => JSON.stringify([{ ...detailDraft.value, attendeeIds: [...(detailDraft.value.attendeeIds ?? [])].sort() }, occurrenceDraft.value])
 let detailFocus = () => {}
 
@@ -228,14 +230,26 @@ function resetDrafts(e = active.value) {
   pristine.value = snapshot()
 }
 function selectScope(id) {
+  const now = snapshot()
+  if (now !== pristine.value) stash.value[scope.value] = { base: base.value, detail: detailDraft.value, occurrence: occurrenceDraft.value, tailDraft: tailDraft.value, filledRule, filledStart, pristine: pristine.value, sent, unsent: now !== (sent || pristine.value) }
   scope.value = id
-  // 입력을 새로 채우면 앞에서 막힌 동작은 비교 화면의 "다시 저장"에도 없다. 저장된 줄 알지 않게 먼저 알린다
+  const mine = stash.value[id]
+  delete stash.value[id]
+  // 입력이 바뀌면 앞에서 막힌 동작은 비교 화면의 "다시 저장"에도 없다. 저장된 줄 알지 않게 먼저 알린다
   if (!splitSaved.value) splitNotice.value = conflict.value ? droppedText() : ''
   // 앞의 회차 동작을 되풀이하면 없는 회차가 되살아난다. 이제부터는 지금 보이는 입력을 저장한다
   retryAction = saveShown
-  // 입력을 새로 채우므로 앞에서 실패한 저장의 "다시 시도"를 남기지 않는다. 하지 않은 일을 저장한 것처럼 창이 닫힌다
+  // 입력이 바뀌므로 앞에서 실패한 저장의 "다시 시도"를 남기지 않는다. 하지 않은 일을 저장한 것처럼 창이 닫힌다
   settle(saving)
-  resetDrafts()
+  if (!mine) return resetDrafts()
+  base.value = mine.base
+  detailDraft.value = mine.detail
+  occurrenceDraft.value = mine.occurrence
+  tailDraft.value = mine.tailDraft
+  filledRule = mine.filledRule
+  filledStart = mine.filledStart
+  pristine.value = mine.pristine
+  sent = mine.sent
 }
 const droppedText = () => tr('수정 범위를 바꾸기 전의 변경은 저장하지 않았어요. 필요하면 원래 범위를 골라 다시 해 주세요.')
 /** kept는 알림에서 돌려받은 입력이다. 그때의 일정을 기준으로 삼아, 저장이 최신 일정을 모르고 덮지 않게 한다. */
@@ -247,6 +261,7 @@ function openDetail(date = '', kept) {
   conflict.value = null
   splitNotice.value = ''
   splitSaved.value = false
+  stash.value = {}
   settle(saving)
   settle(removing)
   occurrenceDate.value = isRepeating(event) && date ? date : ''
@@ -312,12 +327,17 @@ async function recheckSplit() {
   rechecking.value = true
   const outcome = await eventStore.recheckSplit(id)
   rechecking.value = false
-  // 그 사이 창을 닫았거나 다른 일정을 열었거나 삭제를 시작했으면 건드리지 않는다
-  if (locked.value || !showDetailModal.value || base.value?.id !== id) return
-  if (outcome === 'saved' && snapshot() !== (sent || pristine.value)) {
+  // 그 사이 창을 닫았거나 다른 일정을 열었으면 건드리지 않는다
+  if (!showDetailModal.value || base.value?.id !== id) return
+  const busy = locked.value, edited = snapshot() !== (sent || pristine.value) || Object.values(stash.value).some((kept) => kept.unsent)
+  if (outcome === 'saved' && (busy || edited)) {
     // 창을 닫으면 보낸 뒤에 고친 입력이 말없이 사라진다. 이어서 저장하면 이미 잘린 원래 일정에 쓰므로 막는다
+    // 삭제하는 중이어도 지금 막는다. 저장소는 막힘을 이미 풀어, 삭제가 실패한 창에서 원래 일정에 쓰게 된다(IMP-076 (6))
     splitSaved.value = true
-    splitNotice.value = tr('나누기는 저장됐지만 그 뒤에 고친 내용은 저장되지 않았어요. 목록에서 나뉜 새 일정을 열어 다시 고쳐 주세요.') + ' ' + tr('창을 닫고 일정을 다시 열면 이어서 고칠 수 있어요.')
+    splitNotice.value = (edited ? tr('나누기는 저장됐지만 그 뒤에 고친 내용은 저장되지 않았어요. 목록에서 나뉜 새 일정을 열어 다시 고쳐 주세요.') : tr('나누기는 저장됐어요.')) + ' ' + tr('창을 닫고 일정을 다시 열면 이어서 고칠 수 있어요.')
+  } else if (busy) {
+    // 삭제하는 중에는 창을 닫거나 다른 안내로 바꾸지 않는다
+    return
   } else if (outcome === 'saved') {
     activeId.value = left.created.id
     closeDetail()
@@ -561,7 +581,7 @@ watch([opening, events], ([key]) => {
     </aside>
   </div>
 
-<TbModal v-if="showDetailModal" :title="occurrenceDate ? tr('일정 회차') : tr('일정 상세')" :edit-resource="'event:' + activeId" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeDetail">
+<TbModal v-if="showDetailModal" :title="occurrenceDate ? tr('일정 회차') : tr('일정 상세')" :edit-resource="'event:' + activeId" :locked="locked" :dirty="!locked && (snapshot() !== pristine || Object.keys(stash).length > 0)" @close="closeDetail">
     <template v-if="occurrenceDate">
       <p>{{ tr('{date} ({day}) 회차예요.', { date: occurrenceDate, day: weekdayOf(occurrenceDate) }) }}</p>
       <div class="segmented-tab" role="group" :aria-label="tr('수정 범위')">

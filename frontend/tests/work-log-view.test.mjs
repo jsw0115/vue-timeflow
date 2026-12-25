@@ -2,9 +2,11 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { effectScope, ref } from 'vue'
+import { effectScope, h, ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { createLogEditor, dayMark, toDraft, toLog } from '../src/components/worklog/logEditor.mjs'
-import { render, startSsr, stopSsr } from './helpers/ssr.mjs'
+import { drawn, load, mount, render, startSsr, stopSsr } from './helpers/ssr.mjs'
+import { EN } from '../src/features/i18n/dictionary.mjs'
 
 before(startSsr)
 after(stopSsr)
@@ -684,4 +686,181 @@ test('지우는 중에는 그 날의 입력과 저장 단추를 막고 까닭을
   assert.doesNotMatch((await html()).match(field)[0], /disabled/)
   assert.match(readFileSync(new URL('../src/components/worklog/WorkLogHistory.vue', import.meta.url), 'utf8'), /:disabled="!!log\.conflict \|\| log\.removing"/)
   assert.match(readFileSync(new URL('../src/features/i18n/dictionary.mjs', import.meta.url), 'utf8'), /"지우기가 끝나면 저장할 수 있어요\.": "/)
+})
+
+const SLOW = '30초 동안 응답이 없어 서버에 반영됐는지 알 수 없어요. 이미 반영됐는지 확인한 뒤 다시 시도해 주세요.'
+const slow = () => Object.assign(fail(504, SLOW), { timeout: true })
+const CANNOT = '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+const CHANGED = '다른 곳에서 먼저 바꿔서 지우지 않았어요. 새로 불러온 내용을 확인해 주세요.'
+const OTHER = '2026-12-16'
+// 오늘 칸은 기록이 있으면 'done', 없으면 ''다
+const marked = (editor) => editor.cells.find((cell) => cell.date === TODAY).shape
+
+/** 삭제를 보낸 채로 다른 날로 옮긴 상태. release()가 삭제의 답을 돌려준다. */
+async function movedAway(options) {
+  const t = await opened({ logs: [record()], ...options })
+  const release = t.hold('removeLog'), removing = t.editor.remove()
+  await settle()
+  await t.editor.go(OTHER)
+  return { ...t, release, removing }
+}
+
+test('지우는 중에 다른 날에 갔다 돌아오면 아직 지우는 중이라 저장을 받지 않고, 지워지면 화면과 달력에서 없어진다', async () => {
+  const t = await movedAway()
+  assert.equal(t.editor.removing, false, '다른 날은 막지 않는다')
+  await t.editor.go(TODAY)
+  const again = t.editor.remove()
+  await settle()
+  assert.deepEqual([t.editor.removing, await t.editor.save(), t.sent('removeLog').length], [true, 'busy', 1])
+  t.release()
+  assert.deepEqual([await t.removing, await again], [true, false])
+  assert.deepEqual([t.editor.removing, t.editor.base, t.editor.draft.items, t.editor.dirty, marked(t.editor), t.sent('saveLog').length], [false, null, [], false, '', 0])
+})
+
+test('다른 날을 보는 동안 지워지면 달력에서 빼고, 보던 날의 적던 글은 그대로 둔다', async () => {
+  const t = await movedAway()
+  t.editor.addItem()
+  t.editor.draft.items[0].title = '다른 날의 글'
+  t.release()
+  assert.equal(await t.removing, false)
+  assert.deepEqual([t.editor.date, t.editor.draft.items[0].title, marked(t.editor), t.editor.removeError, t.editor.missed], [OTHER, '다른 날의 글', '', '', null])
+  await t.editor.go(TODAY)
+  assert.deepEqual([t.editor.base, t.editor.draft.items], [null, []])
+})
+
+test('다른 날을 보는 동안 지우지 못하면 날짜와 까닭을 알리고, 그 날에 가면 지우기 단추 아래로 옮긴다', async () => {
+  const cases = [
+    ['연결 실패', (t) => { t.fails.removeLog = fail(500) }, CANNOT, '목록 화면 구현'],
+    ['시간 초과, 남아 있음', (t) => { t.fails.removeLog = slow() }, SLOW, '목록 화면 구현'],
+    ['다른 곳에서 먼저 고침', (t) => { t.db.set(TODAY, record({ version: 2, items: [item({ title: '남의 제목' })] })) }, CHANGED, '남의 제목'],
+    ['409 뒤 다시 읽기 실패', (t) => { Object.assign(t.fails, { removeLog: fail(409), days: fail(500) }) }, '삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.', '목록 화면 구현'],
+    ['시간 초과 뒤 다시 읽기 실패', (t) => { Object.assign(t.fails, { removeLog: slow(), days: fail(500) }) }, SLOW, '목록 화면 구현'],
+  ]
+  for (const [name, break_, reason, title] of cases) {
+    const t = await movedAway()
+    break_(t)
+    t.release()
+    assert.equal(await t.removing, false, name)
+    assert.deepEqual([t.editor.missed, t.editor.removeError, marked(t.editor)], [{ date: TODAY, reason }, '', 'done'], name)
+    delete t.fails.days
+    await t.editor.go(TODAY)
+    assert.deepEqual([t.editor.missed, t.editor.removeError, t.editor.removing, t.editor.draft.items[0].title], [null, reason, false, title], name)
+  }
+})
+
+test('다른 날을 보는 동안 확인해 보니 이미 지워졌으면 알릴 것 없이 달력에서 뺀다', async () => {
+  for (const error of [slow(), fail(404), fail(409)]) {
+    const t = await movedAway()
+    t.db.clear()
+    t.fails.removeLog = error
+    t.release()
+    await t.removing
+    assert.deepEqual([t.editor.missed, t.editor.removeError, marked(t.editor)], [null, '', ''], String(error.status))
+  }
+})
+
+test('지우는 중에 계정이 바뀌면 그 결과를 알리지 않고, 새 계정의 같은 날은 막히지 않는다', async () => {
+  const t = await movedAway()
+  t.fails.removeLog = fail(500)
+  t.owner.value = 'other'
+  await settle()
+  assert.equal(t.editor.removing, false)
+  t.release()
+  assert.equal(await t.removing, false)
+  assert.deepEqual([t.editor.missed, t.editor.removeError, t.editor.removing], [null, '', false])
+})
+
+test('화면: 다른 날을 보는 동안 지우지 못하면 띠 하나로 날짜와 까닭을 알리고, 그 날 보기를 누르면 옮겨 간다. 문구는 영어도 있다', async () => {
+  const { session } = await load('features/auth/session.js'), { confirmState } = await load('design-system/components/tbConfirm.js')
+  const originalFetch = globalThis.fetch
+  let release, editor, focused = 0
+  const held = new Promise((resolve) => { release = resolve })
+  const reply = (status, data) => ({ ok: status < 400, status, json: async () => ({ success: status < 400, data }) })
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.method === 'DELETE') { await held; return reply(500) }
+    if (String(url).includes('/api/work/days')) return reply(200, { logs: [record()], leaves: [], holidays: [], holidayYears: [2026, 2027] })
+    return reply(200, { items: [], total: 0, value: {}, version: 1 })
+  }
+  globalThis.window = { addEventListener() {}, removeEventListener() {} }
+  globalThis.document = { activeElement: null, body: {}, getElementById: () => ({ focus: () => { focused++ } }) }
+  Object.assign(session, { accessToken: 'a', refreshToken: 'r', userId: 'u1' })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] })
+  await router.push(`/work/log?date=${TODAY}`)
+  const stubs = {
+    TbBanner: { props: ['tone', 'title'], setup: (props, { slots }) => () => h('div', { tone: props.tone }, [props.title, slots.default?.(), slots.action?.()]) },
+    TbButton: { setup: (_, { slots, attrs }) => () => h('button', attrs, slots.default?.()) },
+    WorkLogDay: { props: ['log', 'projects'], setup: (props) => { editor = props.log; return () => null } },
+    WorkLogCalendar: { render: () => null }, ListLoadState: { render: () => null }, TbStateView: { render: () => null }, RouterLink: { render: () => null },
+  }
+  const wait = async () => { for (let i = 0; i < 5; i++) await settle() }
+  try {
+    const view = await drawn('views/work/WorkLogView.vue', {}, stubs, [router])
+    await wait()
+    const removing = editor.remove()
+    await wait()
+    confirmState.resolve(true)
+    await wait()
+    await editor.go(OTHER)
+    release()
+    await removing
+    await wait()
+    const banners = () => view.find('div').filter((el) => el.tone)
+    assert.deepEqual(banners().map((el) => el.tone), ['danger'])
+    assert.match(view.text(), /12월 17일.*업무일지.*삭제하지 못했어요/)
+    view.find('button')[0].on.click()
+    await wait()
+    assert.deepEqual([editor.date, banners().length, editor.removeError, focused], [TODAY, 0, CANNOT, 1])
+    view.app.unmount()
+  } finally {
+    session.userId = null
+    globalThis.fetch = originalFetch
+    delete globalThis.document
+    delete globalThis.window
+  }
+  for (const key of ['{date} 업무일지', '그 날 보기']) assert.ok(EN[key], key)
+})
+
+test('지우는 중에는 실패한 저장의 다시 시도를 보이지 않고, 지우지 못하면 다시 보인다', async () => {
+  const t = await opened({ logs: [record()] })
+  const day = () => render('components/worklog/WorkLogDay.vue', { log: t.editor, projects: t.projects.value })
+  t.editor.draft.items[0].title = '내 제목'
+  t.fails.saveLog = fail(500)
+  assert.equal(await t.editor.save(), 'failed')
+  assert.match(await day(), /class="save-status"[\s\S]*다시 시도/)
+  t.fails.removeLog = fail(500)
+  const release = t.hold('removeLog'), removing = t.editor.remove()
+  await settle()
+  assert.doesNotMatch(await day(), /class="save-status"/)
+  release()
+  await removing
+  assert.match(await day(), /class="save-status"[\s\S]*다시 시도/)
+})
+
+test('삭제가 시간 초과한 뒤 다시 읽는 동안에는 지우는 중만 보이고, 까닭은 읽고 나서 보인다', async () => {
+  const t = await opened({ logs: [record()] })
+  t.fails.removeLog = slow()
+  const release = t.hold('days'), removing = t.editor.remove()
+  await settle()
+  assert.deepEqual([t.editor.removing, t.editor.removeError], [true, ''])
+  release()
+  assert.equal(await removing, false)
+  assert.deepEqual([t.editor.removing, t.editor.removeError], [false, SLOW])
+})
+
+// 앱인지는 모듈을 불러올 때 정해져 불러오는 서버를 새로 띄운다. 파일 끝에 둔다
+test('항목을 더하면 웹은 새 항목의 프로젝트 칸에, 앱은 고르는 창이 저절로 열리지 않게 새 항목 묶음에 초점을 둔다', async () => {
+  for (const app of [false, true]) {
+    await stopSsr()
+    if (app) globalThis.Capacitor = { isNativePlatform: () => true }
+    await startSsr()
+    const t = await opened({ logs: [record()] })
+    const { vm, html } = await mount('components/worklog/WorkLogDay.vue', { log: t.editor, projects: t.projects.value })
+    assert.match(html, /<fieldset[^>]*class="worklog-item"[^>]*tabindex="-1"/)
+    const asked = []
+    vm.root = { querySelector: (selector) => { asked.push(selector); return null } }
+    vm.add()
+    await settle()
+    assert.deepEqual(asked, [app ? '[data-item="n1"]' : '[data-item="n1"] select'])
+  }
+  delete globalThis.Capacitor
 })
