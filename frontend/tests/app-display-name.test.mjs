@@ -1,4 +1,4 @@
-// 앱 표시 이름이 Capacitor(iOS·Android)에서 Timebar Diary로 통일되고, 앱 ID와 Electron 이름은 그대로인지 검사한다(DESIGN.md D7, 7장).
+// 앱 표시 이름이 Capacitor(iOS·Android)와 Electron에서 Timebar Diary로 통일되고, 앱 ID는 그대로인지 검사한다(DESIGN.md D7, DEC-178).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -30,6 +30,8 @@ test('앱 ID는 바꾸지 않는다(설치본이 이어서 업데이트되게)',
   assert.match(text('electron-builder.yml'), /^appId: kr\.timeflow\.desktop$/m)
 })
 
-test('Electron productName은 설치 경로가 바뀌므로 이번에는 유지한다(DESIGN.md 7장)', () => {
-  assert.match(text('electron-builder.yml'), /^productName: Timeflow$/m)
+// Electron은 package.json에서 이름을 읽는다. yml에만 두면 앱이 스스로를 패키지 이름으로 알아 자료 폴더·키체인 항목이 달라진다
+test('Electron 앱 이름은 Timebar Diary이고 package.json 한 곳에만 둔다(DEC-178)', () => {
+  assert.equal(JSON.parse(text('package.json')).productName, NAME)
+  assert.doesNotMatch(text('electron-builder.yml'), /productName/)
 })
