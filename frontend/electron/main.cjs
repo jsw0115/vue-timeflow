@@ -17,6 +17,10 @@ const CLOSE_ADMIN = {
   ko: { buttons: ['닫기', '취소'], message: '관리자 창도 함께 닫혀요. 관리자 화면에 적던 내용은 사라져요.' },
   en: { buttons: ['Close', 'Cancel'], message: 'The admin window will close too. Anything you typed there will be lost.' }
 }
+// 2단계 인증의 인증 앱 주소
+const isAuthenticatorUrl = (url) => url.startsWith('otpauth:')
+// 주소에 비밀 키가 있을 수 있어 실패해도 남기지 않는다
+const openOutside = (url) => shell.openExternal(url).catch(() => console.error('바깥 앱으로 열지 못했다'))
 const admins = new Set()
 const adminOpen = () => [...admins].some((window) => !window.isDestroyed())
 // 관리자 창 때문에 앱 끝내기를 멈추고 주 창부터 닫는 중인가
@@ -85,18 +89,34 @@ function guardWindow(window) {
     if (!isAppUrl(event.senderFrame?.url ?? '')) throw new Error('Not an app page')
     return run(value)
   }
-  window.webContents.ipc.handle('timeflow:login:read', fromApp(readLogin))
+  // 관리자 창에서 새로 한 로그인은 저장하지 않아, 앱을 닫아도 남는다고 답하지 않는다
+  window.webContents.ipc.handle('timeflow:login:read', fromApp(() => {
+    const login = readLogin()
+    return { ...login, keeps: login.keeps && window === mainWindow }
+  }))
   // 주 창만 쓴다. 관리자 창에서 따로 로그인하거나 만료돼도 주 창의 로그인을 덮거나 지우지 않는다
   window.webContents.ipc.handle('timeflow:login:write', fromApp((value) => { if (window === mainWindow) writeLogin(value) }))
 
   // 링크나 떨어뜨린 파일이 창을 앱 밖으로 옮기지 못한다
-  window.webContents.on('will-navigate', (event) => { if (!isAppUrl(event.url)) event.preventDefault() })
+  window.webContents.on('will-navigate', (event) => {
+    if (!isAppUrl(event.url)) {
+      event.preventDefault()
+      if (isAuthenticatorUrl(event.url)) openOutside(event.url)
+      return
+    }
+    // 관리자 창 안의 이동은 라우터가 한다. 여기 온 관리자 주소는 다른 창에서 다시 연 것이다
+    if (window === mainWindow || !isAdminUrl(event.url)) return
+    // 이미 관리자 화면이면 새로 읽지 않는다(적던 글이 사라진다). 화면의 focus()는 데스크톱에서 창을 앞으로 가져오지 않는다
+    if (isAdminUrl(window.webContents.mainFrame.url)) event.preventDefault()
+    if (window.isMinimized()) window.restore()
+    window.focus()
+  })
   window.webContents.setWindowOpenHandler(({ url }) => {
     // PDF 인쇄 창(window.open(''))
     if (url === '' || url === 'about:blank') return { action: 'allow' }
     // outlivesOpener를 켜지 않아 주 창을 닫으면 관리자 창도 닫힌다. 개발 실행의 앱 주소는 http라 아래 줄보다 먼저 본다
     if (isAdminUrl(url)) return { action: 'allow', overrideBrowserWindowOptions: WINDOW }
-    if (/^https?:/.test(url)) shell.openExternal(url)
+    if (/^https?:/.test(url) || isAuthenticatorUrl(url)) openOutside(url)
     return { action: 'deny' }
   })
   window.webContents.on('did-create-window', (child, { url }) => {

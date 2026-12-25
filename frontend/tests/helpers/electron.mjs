@@ -38,6 +38,8 @@ export function fakeWindow(options, calls) {
     options, on, ipc: {}, did: [], minimized: false, destroyed: false, dirty: false, children: [], calls, incoming, sent,
     webContents: {
       send, isDestroyed: () => window.destroyed,
+      // 화면에 지금 뜬 문서의 주소. 새 창은 첫 읽기가 끝날 때까지 비어 있다
+      mainFrame: { url: '' },
       on,
       setWindowOpenHandler: (fn) => { window.open = (url) => fn({ url }) },
       ipc: { on: hear, handle: hear },
@@ -78,7 +80,13 @@ export function download(app, window, url) {
   return item
 }
 /** window가 url로 연 새 창을 Electron이 만들었을 때 */
-export const child = (window, url) => { const created = fakeWindow(undefined, window.calls); window.children.push(created); window.on['did-create-window'](created, { url }); return created }
+export const child = (window, url) => {
+  const created = fakeWindow(undefined, window.calls)
+  window.children.push(created)
+  window.on['did-create-window'](created, { url })
+  created.webContents.mainFrame.url = url
+  return created
+}
 
 /** 글자를 정말로 바꾸는 가짜 암호화. 진짜처럼 자기가 암호화하지 않은 것은 던지고, 빈 내용은 빈 글자로 푼다 */
 export const fakeStorage = (changes) => ({
@@ -119,7 +127,7 @@ export function launch({ isPackaged = true, platform = 'darwin', lock = true, di
     },
     BrowserWindow: Object.assign(function (options) { const window = fakeWindow(options, calls); calls.windows.push(window); return window }, { getAllWindows: () => calls.windows.filter((window) => !window.destroyed) }),
     dialog: { showMessageBoxSync: (window, box) => { calls.boxes.push({ window, box }); return calls.answers.shift() ?? 1 } },
-    shell: { openExternal: (url) => calls.external.push(url) },
+    shell: { openExternal: async (url) => { calls.external.push(url) } },
     net: { fetch },
     safeStorage: storage,
     session: { defaultSession: { on: (name, fn) => { if (name === 'will-download') calls.downloads.push(fn) } } },

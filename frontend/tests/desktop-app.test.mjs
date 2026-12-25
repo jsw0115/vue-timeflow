@@ -111,10 +111,64 @@ test('새 창: 앱의 다른 화면은 열지 않는다. 개발 실행에서는 
 test('이동: 주 창과 관리자 창은 앱 주소 안에서만 움직인다', () => {
   for (const [isPackaged, base] of BASES) {
     const [main] = launch({ isPackaged }).windows
-    for (const window of [main, child(main, base + '/admin')]) {
-      for (const route of ['/', '/auth/login', '/admin?tab=1']) assert.equal(stopped(window, base + route), false, route)
+    const admin = child(main, base + '/admin')
+    assert.equal(stopped(main, base + '/admin?tab=1'), false)
+    for (const window of [main, admin]) {
+      for (const route of ['/', '/auth/login']) assert.equal(stopped(window, base + route), false, route)
       for (const url of ['https://example.com/', 'file:///tmp/dropped.txt', 'timebar://other/', 'timebar://app.example.com/', 'http://localhost:51730/', `blob:${base}/1`, 'about:blank', 'mailto:a@example.com']) assert.equal(stopped(window, url), true, url)
     }
+  }
+})
+
+// 관리자 창 안의 이동은 라우터가 해서 will-navigate가 없다. 관리자 화면에 온 관리자 주소는 다른 창에서 다시 연 것이다
+test('관리자 창: 이미 관리자 화면이면 다시 열어도 새로 읽지 않고, 창만 앞으로 가져온다', () => {
+  for (const [isPackaged, base] of BASES) {
+    const [main] = launch({ isPackaged }).windows
+    const admin = child(main, base + '/admin')
+    const at = (url) => { admin.webContents.mainFrame.url = url; admin.did.length = 0 }
+    for (const current of ['/admin', '/admin/stats']) {
+      at(base + current)
+      assert.equal(stopped(admin, base + '/admin'), true, current)
+      assert.deepEqual(admin.did, ['focus'], current)
+    }
+    at(base + '/admin')
+    admin.minimized = true
+    assert.equal(stopped(admin, base + '/admin'), true)
+    assert.deepEqual(admin.did, ['restore', 'focus'])
+    admin.minimized = false
+    // 새 창의 첫 읽기와, 로그인 화면으로 옮겨 간 뒤 다시 여는 것은 막지 않는다
+    for (const current of ['', 'about:blank', base + '/auth/login']) {
+      at(current)
+      assert.equal(stopped(admin, base + '/admin'), false, current)
+    }
+    assert.deepEqual(admin.did, ['focus'])
+    // 주 창의 이동은 그대로다
+    main.webContents.mainFrame.url = base + '/admin'
+    assert.equal(stopped(main, base + '/admin'), false)
+    assert.deepEqual(main.did, [])
+  }
+})
+
+test('otpauth: 주소는 앱 창의 링크와 새 창에서 바깥 인증 앱으로 넘기고, 인쇄 창에서는 열지 않는다', () => {
+  const url = 'otpauth://totp/Timebar:a%40example.com?secret=FAKEKEY'
+  for (const [isPackaged, base] of BASES) {
+    const app = launch({ isPackaged })
+    const [main] = app.windows
+    for (const window of [main, child(main, base + '/admin')]) {
+      app.external.length = 0
+      assert.equal(stopped(window, url), true)
+      assert.deepEqual(window.open(url), deny)
+      assert.deepEqual(app.external, [url, url])
+    }
+    app.external.length = 0
+    for (const other of ['otpauth-migration://offline?data=x', 'mailto:a@example.com']) {
+      assert.equal(stopped(main, other), true, other)
+      assert.deepEqual(main.open(other), deny, other)
+    }
+    const pdf = child(main, 'about:blank')
+    assert.equal(stopped(pdf, url), true)
+    assert.deepEqual(pdf.open(url), deny)
+    assert.deepEqual(app.external, [])
   }
 })
 

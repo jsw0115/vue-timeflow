@@ -262,10 +262,10 @@ test('키체인을 거절한 실행에서 로그아웃했으면, 다음에 허�
   assert.equal(user((await start()).page), undefined)
 })
 
-test('keepsLogin: 주 프로세스가 암호화를 쓸 수 있다고 답할 때만 참이다. 로그인 전에도 안다', async () => {
+test('keepsLogin: 주 창에서, 주 프로세스가 암호화를 쓸 수 있다고 답할 때만 참이다. 로그인 전에도 안다. 관리자 창의 로그인은 저장하지 않아 거짓이다', async () => {
   for (const changes of [{}, { getSelectedStorageBackend: () => 'gnome_libsecret' }]) {
     const app = await start({ storage: fakeStorage(changes) })
-    assert.deepEqual([user(app.page), app.page.onDesktop, app.page.keepsLogin, (await admin(app)).keepsLogin], [undefined, true, true, true])
+    assert.deepEqual([user(app.page), app.page.onDesktop, app.page.keepsLogin, (await admin(app)).keepsLogin], [undefined, true, true, false])
   }
   const browser = await open()
   assert.deepEqual([browser.onDesktop, browser.keepsLogin], [false, false], '웹')
