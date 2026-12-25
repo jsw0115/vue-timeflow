@@ -45,7 +45,7 @@ async function create() {
 </script>
 
 <template>
-  <fieldset class="worklog-item" :data-item="item.id">
+  <fieldset class="worklog-item" :data-item="item.id" tabindex="-1">
     <legend class="sr-only">{{ tr('작업 {n}', { n: number }) }}</legend>
     <div class="worklog-item-row">
       <label class="input-field worklog-project">{{ tr('프로젝트') }}
