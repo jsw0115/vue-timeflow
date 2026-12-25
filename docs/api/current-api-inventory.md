@@ -2,7 +2,7 @@
 
 기준 2026-10-10. 생성 명령: frontend에서 npm run docs:api. 현재 컨트롤러의 단일 문자열 매핑 형식에 한정된 생성기입니다.
 
-총 374개. 기존 지정 계약 검증 10, 서비스 연결 351, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
+총 383개. 기존 지정 계약 검증 10, 서비스 연결 360, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
 
 | 상태 | 의미 |
 |---|---|
@@ -86,6 +86,15 @@ ChatController의 19개 경로는 CHAT_ENABLED=true일 때 등록됩니다. [채
 | PUT | /api/admin/notices/{id} | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminController |
 | DELETE | /api/admin/notices/{id} | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminController |
 | GET | /api/admin/policy | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminPolicyController |
+| POST | /api/auth/2fa/setup | 서비스 연결 · 검증 범위 별도 | 공개 | AdminTwoFactorController |
+| POST | /api/auth/2fa/confirm | 서비스 연결 · 검증 범위 별도 | 공개 | AdminTwoFactorController |
+| POST | /api/auth/2fa/verify | 서비스 연결 · 검증 범위 별도 | 공개 | AdminTwoFactorController |
+| GET | /api/admin/2fa | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminTwoFactorController |
+| POST | /api/admin/2fa/verify | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminTwoFactorController |
+| POST | /api/admin/2fa/setup | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminTwoFactorController |
+| POST | /api/admin/2fa/confirm | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminTwoFactorController |
+| POST | /api/admin/2fa/recovery-codes | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminTwoFactorController |
+| POST | /api/admin/users/{id}/2fa-reset | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminTwoFactorController |
 | POST | /api/contacts/{id}/account | 서비스 연결 · 검증 범위 별도 | JWT | ContactAccountController |
 | DELETE | /api/contacts/{id}/account | 서비스 연결 · 검증 범위 별도 | JWT | ContactAccountController |
 | GET | /api/diary/calendar | 서비스 연결 · 검증 범위 별도 | JWT | EventDiaryMemoController |

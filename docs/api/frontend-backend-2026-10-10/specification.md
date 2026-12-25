@@ -2,6 +2,65 @@
 
 공통 응답·동시성·시간·기능별 동작은 [기능 규약](README.md)을 따른다. 아래 요청 필드는 실제 컨트롤러·FeatureInput·Java DTO에서 생성하며 조건부 검증은 각 schema 설명과 규약을 함께 적용한다. 예전 /api/v1 목표 계약과 혼용하지 않는다.
 
+## GET /api/admin/2fa
+
+인증은 JWT + ADMIN이며 소스는 AdminTwoFactorController.java다. 성공 HTTP는 200다.
+
+확인한 지 오래돼도 부른다(428 없음). 끈 서버는 enabled=false, locked=false, recoveryLeft=0이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/admin/2fa/confirm
+
+인증은 JWT + ADMIN이며 소스는 AdminTwoFactorController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| code | string | 예 | 길이 ≤ 200 |
+
+인증 앱 바꾸기의 끝. 이 계정의 모든 로그인을 끊고 이 응답의 토큰 한 쌍과 tb_device 쿠키, 새 복구 코드 10개를 준다(예전 복구 코드는 무효). 코드가 틀리면 400, 시작한 등록이 없으면 409다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/admin/2fa/recovery-codes
+
+인증은 JWT + ADMIN이며 소스는 AdminTwoFactorController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| password | string | 예 | 길이 ≤ 200 |
+
+복구 코드 10개를 새로 만든다(예전 것은 모두 무효). 10분 안에 코드를 확인했고 현재 비밀번호가 맞아야 한다(DEC-187). 비밀번호가 틀리면 400, 5번이면 15분 403이며 횟수는 앱 바꾸기와 같다. 등록 전이면 409다. 토큰과 쿠키는 주지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/admin/2fa/setup
+
+인증은 JWT + ADMIN이며 소스는 AdminTwoFactorController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| password | string | 예 | 길이 ≤ 200 |
+
+인증 앱 바꾸기의 시작. 10분 안에 코드를 확인했고 현재 비밀번호가 맞아야 한다. 비밀번호가 틀리면 400, 5번이면 15분 403이며 비밀번호 변경·탈퇴 신청·복구 코드 재발급과 횟수를 함께 센다. 새 앱의 코드를 확인할 때까지 예전 앱이 통한다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/admin/2fa/verify
+
+인증은 JWT + ADMIN이며 소스는 AdminTwoFactorController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| code | string | 아니오 | 길이 ≤ 200 |
+| recoveryCode | string | 아니오 | 길이 ≤ 200 |
+
+code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸다. 둘 다 있거나 없으면 400이다.
+
+코드를 다시 확인한다. 같은 로그인의 앞 토큰을 끝내고 새 확인 시각의 한 쌍을 준다(교체된 토큰에 120초 유예는 없다). 틀리면 400, 5번 틀리면 15분 403이며 로그인의 코드 확인과 횟수를 함께 센다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/admin/audit
 
 인증은 JWT + ADMIN이며 소스는 AdminController.java다. 성공 HTTP는 200다.
@@ -242,7 +301,7 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | query | page | int | 아니오 | 0 |
 | query | size | int | 아니오 | 20 |
 
-회원마다 closed(본인이 탈퇴해 닫힌 계정인지)를 준다. status는 저장된 값 그대로라 닫힌 계정도 ACTIVE일 수 있다. status=ACTIVE로 거른 목록에도 나온다.
+회원마다 closed(본인이 탈퇴해 닫힌 계정인지)를 준다. status는 저장된 값 그대로라 닫힌 계정도 ACTIVE일 수 있다. status=ACTIVE로 거른 목록에도 나온다. 관리자 역할이 있는 행에만 twoFactor(인증 앱 등록 여부)가 있다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -278,7 +337,7 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 |---|---|---|---|---|
 | path | id | String | 예 | 없음 |
 
-회원마다 closed(본인이 탈퇴해 닫힌 계정인지)를 준다. status는 저장된 값 그대로라 닫힌 계정도 ACTIVE일 수 있다.
+회원마다 closed(본인이 탈퇴해 닫힌 계정인지)를 준다. status는 저장된 값 그대로라 닫힌 계정도 ACTIVE일 수 있다. 관리자 역할이 있으면 twoFactor(인증 앱 등록 여부)가 있다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -296,6 +355,18 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | status | string | 아니오 | ACTIVE/SUSPENDED/DELETED |
 
 정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1).
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/admin/users/{id}/2fa-reset
+
+인증은 JWT + ADMIN이며 소스는 AdminTwoFactorController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+최고 관리자가 다른 관리자의 인증 앱과 복구 코드를 지우고 모든 로그인을 끊는다. 코드 틀린 횟수의 잠금도 푼다. 자기 계정과 관리자 역할이 없는 계정은 409다. 확인은 10분 안의 것이어야 한다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -389,6 +460,47 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## POST /api/auth/2fa/confirm
+
+인증은 공개이며 소스는 AdminTwoFactorController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| challenge | string | 예 | 기능 규약 참조 |
+| code | string | 예 | 길이 ≤ 200 |
+
+첫 등록을 마치고 로그인한다. 복구 코드 10개는 이 응답에서만 보인다. tb_device 쿠키를 준다. 코드가 틀리면 400(횟수를 셈), 5번 틀리면 15분 403, 이미 등록했거나 시작한 등록이 없으면 409다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/auth/2fa/setup
+
+인증은 공개이며 소스는 AdminTwoFactorController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| challenge | string | 예 | 기능 규약 참조 |
+
+등록 전 관리자가 확인표로 인증 앱의 키(Base32)와 otpauth 주소를 받는다. 이미 등록했으면 409다. 확인표가 끝났거나 틀리면 401이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/auth/2fa/verify
+
+인증은 공개이며 소스는 AdminTwoFactorController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| challenge | string | 예 | 기능 규약 참조 |
+| code | string | 아니오 | 길이 ≤ 200 |
+| recoveryCode | string | 아니오 | 길이 ≤ 200 |
+
+code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸다. 둘 다 있거나 없으면 400이다.
+
+코드나 복구 코드로 로그인을 마친다. tb_device 쿠키를 준다. 틀리면 400(횟수를 셈. 401이 아니다), 이미 쓴 앱 코드도 400(세지 않음), 5번 틀리면 15분 403, 등록 전이면 409, 저장한 비밀 값을 풀 수 없으면 앱 코드만 503이다(복구 코드는 통한다). failedBefore는 지난 확인 뒤에 틀린 횟수다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## POST /api/auth/login
 
 인증은 공개이며 소스는 AuthController.java다. 성공 HTTP는 200다.
@@ -397,6 +509,8 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 |---|---|---|---|
 | email | string | 예 | email |
 | password | string | 예 | 기능 규약 참조 |
+
+성공 응답은 두 모양이고 null인 칸은 보내지 않는다. 토큰을 받는 답은 userId·email·nickname·role·accessToken·refreshToken과 tb_device 쿠키다. 2단계 인증을 켠 서버의 관리자 계정은 비밀번호가 맞아도 토큰과 쿠키가 없고 twoFactor(code는 등록한 계정, setup은 등록 전)와 challenge(10분 확인표)만 받는다. 이어서 /api/auth/2fa/* 를 부른다. 확인표는 access·refresh 토큰이 아니며 다른 API를 열지 못한다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -423,6 +537,8 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | 본문 필드 | 타입 | 필수 | 제약 |
 |---|---|---|---|
 | refreshToken | string | 예 | 기능 규약 참조 |
+
+토큰에 실린 2단계 확인 시각은 그대로 옮긴다(시간이 늘지 않는다). 2단계 인증을 켠 서버에서 관리자 계정의 refresh 토큰에 확인 시각이 없으면 401이고 토큰은 소비되지 않는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -3872,7 +3988,7 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | currentPassword | string | 예 | 길이 ≤ 72 |
 | newPassword | string | 예 | 길이 ≤ 72 · 공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트). |
 
-현재 비밀번호를 확인한 뒤 바꾸고 앞서 준 access·refresh 토큰을 모두 무효로 한다. 바꾼 기기에는 새 토큰 한 쌍을 돌려주고(DEC-174) tb_device 쿠키도 새로 준다. 다른 기기는 다음 요청부터 401이고 다시 로그인해야 한다. 오류 응답에는 토큰이 없고 앞의 로그인이 그대로 남는다. 현재 비밀번호는 로그인처럼 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이다(401이면 화면이 로그인을 다시 시도한다). 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 403(잠김)이며, 이 잠금은 로그인을 막지 않는다. 앞 요청을 기다리는 사이 정지되거나 닫힌 계정도 403(비활성화된 계정)이고 바뀌지 않는다.
+현재 비밀번호를 확인한 뒤 바꾸고 앞서 준 access·refresh 토큰을 모두 무효로 한다. 바꾼 기기에는 새 토큰 한 쌍을 돌려주고(DEC-174) tb_device 쿠키도 새로 준다. 다른 기기는 다음 요청부터 401이고 다시 로그인해야 한다. 오류 응답에는 토큰이 없고 앞의 로그인이 그대로 남는다. 현재 비밀번호는 로그인처럼 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이다(401이면 화면이 로그인을 다시 시도한다). 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 403(잠김)이며, 이 잠금은 로그인을 막지 않는다. 앞 요청을 기다리는 사이 정지되거나 닫힌 계정도 403(비활성화된 계정)이고 바뀌지 않는다. 관리자 토큰은 그 로그인이 로그아웃됐으면 401이며, 새 토큰은 앞의 2단계 확인 시각을 그대로 옮긴다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

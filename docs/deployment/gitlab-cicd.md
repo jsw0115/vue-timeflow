@@ -105,6 +105,8 @@ nano infra/deploy/.env
 | MYSQL_ROOT_PASSWORD | 별도 DB root 비밀번호 |
 | REDIS_PASSWORD | 별도 Redis 비밀번호 |
 | JWT_SECRET | UTF-8 32바이트 이상 무작위 값. 릴리스마다 변경하지 않음 |
+| ADMIN_2FA_KEY | 관리자 인증 앱 비밀 값의 암호화 키. UTF-8 32바이트 이상 무작위 값이며 JWT_SECRET과 다르게 만든다. 기능을 꺼도 필요하고, 없으면 Compose·backup.sh·release.sh가 멈춘다 |
+| ADMIN_2FA_ENABLED | 관리자 2단계 인증. 기본 true. 켜고 끄는 순서는 [운영 매뉴얼](../operations/runbook.md#관리자-2단계-인증) |
 | WEB_PORT | 로컬 점검 포트. 기본 8088 |
 | APP_DOMAIN | 실제 소유한 도메인 |
 | APP_ORIGIN | https://<실제 APP_DOMAIN> |
@@ -164,6 +166,8 @@ docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml exec -T 
 
 ## 8. 다음 릴리스·백업·롤백
 
+2단계 인증이 없던 서버를 올릴 때는 `git pull` 뒤 배포하기 전에 `.env`에 `ADMIN_2FA_KEY`를 직접 더하고 [운영 매뉴얼의 켜는 순서](../operations/runbook.md#관리자-2단계-인증)를 따른다.
+
 ```bash
 cd /opt/timeflow
 git pull --ff-only
@@ -183,7 +187,7 @@ sh scripts/deploy/release.sh '<새 성공 커밋 SHA>' --https
 | BuildKit 권한 오류 | 자체 Runner의 namespace/mount 정책 |
 | Registry pull 401/403 | read_registry 권한·사용자명·이미지 경로·만료 |
 | 이미지 작업 없음 | 병합 브랜치가 기본 브랜치인지 |
-| API unhealthy | docker compose logs --tail=100 api, DB/Redis health·JWT_SECRET |
+| API unhealthy | docker compose logs --tail=100 api, DB/Redis health·JWT_SECRET·ADMIN_2FA_KEY |
 | HTTPS 실패 | DNS A/AAAA·80/443·포트 충돌·Caddy 로그 |
 | 새로고침·채팅 문제 | 루트 base 빌드·SPA fallback·SSE 설정 |
 

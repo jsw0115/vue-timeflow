@@ -79,7 +79,7 @@ export function generateCurrent(root,output) {
       const stub=segment.match(/ContractResponses.stub\("([^"]+)"\)/)?.[1]
       const returnType=signature[1].startsWith('ResponseEntity<')?signature[1].slice('ResponseEntity<'.length,-1):signature[1]
       const responseType=returnType.match(/^ApiResponse<(.+)>$/)?.[1]??(returnType.includes('SseEmitter')?'SseEmitter':'void')
-      operations.push({method:m[1].toUpperCase(),route,parameters,status,stub,responseType,controller,kind:stub?'계약 stub':controller==='PlannerController'?'공용 메모리 시연':'서비스 연결',implementationStatus:implementationStatus(controller,src,m[1].toUpperCase(),route,Boolean(stub)),public:['/api/auth/logout','/api/auth/signup','/api/auth/login','/api/auth/refresh'].includes(route)})
+      operations.push({method:m[1].toUpperCase(),route,parameters,status,stub,responseType,controller,kind:stub?'계약 stub':controller==='PlannerController'?'공용 메모리 시연':'서비스 연결',implementationStatus:implementationStatus(controller,src,m[1].toUpperCase(),route,Boolean(stub)),public:['/api/auth/logout','/api/auth/signup','/api/auth/login','/api/auth/refresh','/api/auth/2fa/setup','/api/auth/2fa/confirm','/api/auth/2fa/verify'].includes(route)})
     }
   }
   const counts=statusSummary(operations),chatCount=operations.filter(o=>o.controller==='ChatController').length

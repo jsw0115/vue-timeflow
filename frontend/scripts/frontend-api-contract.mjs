@@ -168,7 +168,18 @@ for (const name of ['DIARY', 'REVIEW']) { schemas[name + 'DateUpsert'] = object(
 const resources = { '/api/schedules': 'SCHEDULE', '/api/routine-records': 'ROUTINE_RECORD', '/api/diaries': 'DIARY', '/api/memos': 'MEMO', '/api/ddays': 'DDAY', '/api/money/entries': 'MONEY', '/api/focus/sessions': 'FOCUS', '/api/events/templates': 'EVENT_TEMPLATE', '/api/planner/templates': 'PLANNER_TEMPLATE', '/api/work/records': 'WORK_RECORD', '/api/work/wiki': 'WIKI', '/api/work/wbs/nodes': 'WBS', '/api/work/career/projects': 'CAREER', '/api/work/portfolio': 'PORTFOLIO', '/api/work/portfolio-bundles': 'PORTFOLIO_BUNDLE', '/api/career/activities': 'CAREER_ACTIVITY', '/api/career/applications': 'JOB_APPLICATION', '/api/contacts': 'CONTACT', '/api/share/groups': 'GROUP', '/api/communities': 'COMMUNITY', '/api/admin/content': 'CONTENT', '/api/admin/notices': 'NOTICE' }
 const newPassword = { ...string(72), minLength: 8, description: '공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트).' }
 schemas.SignupRequest.properties.password = newPassword
+// 2단계 인증의 요청 본문. 확인표는 긴 서명 값이라 길이를 적지 않는다
+const challenge = { type: 'string', minLength: 1 }
+const password = { ...string(), minLength: 1 }
+const oneCode = 'code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸다. 둘 다 있거나 없으면 400이다.'
 const custom = {
+  'POST /api/auth/2fa/setup': object({ challenge }, ['challenge']),
+  'POST /api/auth/2fa/confirm': object({ challenge, code: string() }, ['challenge', 'code']),
+  'POST /api/auth/2fa/verify': { ...object({ challenge, code: string(), recoveryCode: string() }, ['challenge']), description: oneCode },
+  'POST /api/admin/2fa/verify': { ...object({ code: string(), recoveryCode: string() }), description: oneCode },
+  'POST /api/admin/2fa/setup': object({ password }, ['password']),
+  'POST /api/admin/2fa/confirm': object({ code: string() }, ['code']),
+  'POST /api/admin/2fa/recovery-codes': object({ password }, ['password']),
   'POST /api/planner/items': ref('PlannerItemCreate'),
   'PUT /api/planner/items/{id}': ref('PlannerItemUpdate'),
   'POST /api/planner/recordings/start': object({ requestId: { ...string(80), minLength: 16, pattern: '^[A-Za-z0-9_-]+$' }, title: { ...string(200), minLength: 1 }, timeZone: string(200), sourceKind: { ...choice('task', 'schedule'), description: '할 일·일정에서 시작할 때 원본 종류. sourceId와 함께 보낸다. 다른 계정의 원본이면 404.' }, sourceId: string(100), mode: { ...choice('pomodoro', 'countdown', 'stopwatch'), description: '집중 타이머 종류. 빼면 플래너의 실제 기록이다.' }, targetMinutes: { ...integer(1, 1440), description: '포모도로·카운트다운에만 필수. 스톱워치·모드 없는 기록에 보내면 400.' } }, ['requestId', 'title', 'timeZone']),
@@ -212,7 +223,7 @@ const custom = {
   'PUT /api/routine-records/{id}/history/{date}': object({ completed: boolean, version: integer(1) }, ['completed']),
   'POST /api/settings': ref('SETTINGUpsert'), 'POST /api/settings/{section}': ref('SETTINGUpsert'), 'PUT /api/admin/settings': ref('SETTINGUpsert'),
   'PUT /api/user/profile': object({ nickname: string(80), timeZone: string(64), intro: string(), mode: { type: 'string', deprecated: true, description: '없앤 하루 모드 값(설계 12 DEC-01). 예전 앱이 보내도 실패하지 않게 받지만 검사·저장하지 않는다.' }, dayStartHour: { ...integer(0, 6), description: '하루 경계 시각(정시). 기본 0. 통계·오늘의 날짜 배정에만 쓰고 저장된 시각은 바꾸지 않는다. intro·mode처럼 보내지 않으면 저장값에서 빠진다.' } }, ['nickname']),
-  'PUT /api/user/password': { ...object({ currentPassword: string(72), newPassword }, ['currentPassword', 'newPassword']), description: '현재 비밀번호를 확인한 뒤 바꾸고 앞서 준 access·refresh 토큰을 모두 무효로 한다. 바꾼 기기에는 새 토큰 한 쌍을 돌려주고(DEC-174) tb_device 쿠키도 새로 준다. 다른 기기는 다음 요청부터 401이고 다시 로그인해야 한다. 오류 응답에는 토큰이 없고 앞의 로그인이 그대로 남는다. 현재 비밀번호는 로그인처럼 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이다(401이면 화면이 로그인을 다시 시도한다). 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 403(잠김)이며, 이 잠금은 로그인을 막지 않는다. 앞 요청을 기다리는 사이 정지되거나 닫힌 계정도 403(비활성화된 계정)이고 바뀌지 않는다.' },
+  'PUT /api/user/password': { ...object({ currentPassword: string(72), newPassword }, ['currentPassword', 'newPassword']), description: '현재 비밀번호를 확인한 뒤 바꾸고 앞서 준 access·refresh 토큰을 모두 무효로 한다. 바꾼 기기에는 새 토큰 한 쌍을 돌려주고(DEC-174) tb_device 쿠키도 새로 준다. 다른 기기는 다음 요청부터 401이고 다시 로그인해야 한다. 오류 응답에는 토큰이 없고 앞의 로그인이 그대로 남는다. 현재 비밀번호는 로그인처럼 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이다(401이면 화면이 로그인을 다시 시도한다). 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 403(잠김)이며, 이 잠금은 로그인을 막지 않는다. 앞 요청을 기다리는 사이 정지되거나 닫힌 계정도 403(비활성화된 계정)이고 바뀌지 않는다. 관리자 토큰은 그 로그인이 로그아웃됐으면 401이며, 새 토큰은 앞의 2단계 확인 시각을 그대로 옮긴다.' },
   'POST /api/admin/users': { ...object({ email: { type: 'string', format: 'email', maxLength: 200 }, nickname: string(80), password: newPassword }, ['email', 'nickname', 'password']), description: '최고 관리자만 만든다. 역할은 만든 뒤 PUT /api/admin/users/{id}/roles로 준다(S1).' },
   'PUT /api/admin/users/{id}': { ...object({ nickname: string(80), status: choice('ACTIVE', 'SUSPENDED', 'DELETED') }), description: '정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1).' },
   'PUT /api/admin/users/{id}/roles': { ...object({ roles: { type: 'array', uniqueItems: true, items: choice('SUPER_ADMIN', 'ADMIN_OPS', 'ADMIN_MENTOR_REVIEW', 'ADMIN_CONTENT', 'ADMIN_SYSTEM') } }, ['roles']), description: '최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1).' },
@@ -267,7 +278,23 @@ schemas.RoutineHistory.description = 'total은 done과 missed 회차 수다. 쉬
 schemas.POSTResponse.properties = { ...schemas.POSTResponse.properties, authorId: string(), name: string(), likes: integer(0), comments: integer(0), liked: boolean }
 schemas.Profile = object({ id: string(), nickname: string(80), email: { type: 'string', format: 'email' }, timeZone: string(64), extra: flexible({ intro: string(), dayStartHour: integer(0, 6) }) }, ['id', 'nickname', 'email', 'timeZone', 'extra'])
 schemas.SharedOccurrence = { ...object({ ownerId: string(36), ownerName: string(80), level: choice('busy', 'title', 'detail'), startDate: date, endDate: date, startTime: string(5), endTime: string(5), title: string(200), body: string(20000), category: string(200), color: string(200) }, ['ownerId', 'ownerName', 'level', 'startDate', 'endDate', 'startTime', 'endTime']), description: '그룹 멤버가 고른 범위만큼만 담는다. busy는 시간만, title은 제목까지, detail은 내용·분류·색까지. 일정 ID는 어느 범위에도 없다.' }
+schemas.LoginResponse.properties.twoFactor = { anyOf: [choice('code', 'setup'), { type: 'null' }] }
+schemas.AdminUser = object({ id: string(36), name: string(80), nickname: string(80), email: { type: 'string', format: 'email' }, role: choice('USER', 'ADMIN'), roles: array(string()), twoFactor: { ...boolean, description: '인증 앱을 등록했는지. 관리자 역할이 있는 계정에만 있다.' }, status: choice(...enumValues.UserStatus), closed: boolean, createdAt: string() }, ['id', 'name', 'nickname', 'email', 'role', 'roles', 'status', 'closed', 'createdAt'])
+// 2단계 인증의 응답은 한 record를 함께 쓰고 null인 칸을 보내지 않아, 경로마다 실제로 오는 칸을 적는다
+const filled = properties => object(properties, Object.keys(properties))
+const tokens = { accessToken: { type: 'string' }, refreshToken: { type: 'string' } }
+const signedIn = { userId: string(36), email: { type: 'string', format: 'email' }, nickname: string(80), role: choice('ADMIN'), ...tokens }
+const recoveryCodes = { type: 'array', items: { type: 'string' }, minItems: 10, maxItems: 10 }
+const checked = { failedBefore: integer(0), recoveryLeft: integer(0, 10) }
 const responseOverrides = {
+  'POST /api/auth/2fa/confirm': filled({ ...signedIn, recoveryCodes }),
+  'POST /api/auth/2fa/verify': filled({ ...signedIn, ...checked }),
+  'GET /api/admin/2fa': filled({ enabled: boolean, locked: boolean, recoveryLeft: integer(0, 10) }),
+  'POST /api/admin/2fa/verify': filled({ ...tokens, ...checked }),
+  'POST /api/admin/2fa/confirm': filled({ ...tokens, recoveryCodes }),
+  'POST /api/admin/2fa/recovery-codes': filled({ recoveryCodes }),
+  'GET /api/admin/users': pageOf(ref('AdminUser')), 'POST /api/admin/users': ref('AdminUser'), 'GET /api/admin/users/{id}': ref('AdminUser'), 'PUT /api/admin/users/{id}': ref('AdminUser'), 'PUT /api/admin/users/{id}/roles': ref('AdminUser'), 'POST /api/admin/users/{id}/2fa-reset': ref('AdminUser'),
+  'GET /api/admin/policy': flexible({ adminTwoFactor: { ...boolean, description: '이 서버가 관리자 2단계 인증을 적용하는지.' }, unsupported: array(string()) }),
   'GET /api/share/groups/{id}/team-results': array(ref('TeamResult')), 'POST /api/share/groups/{id}/team-results': ref('TeamResult'),
   'PUT /api/share/groups/{id}/team-results/{resultId}': ref('TeamResult'), 'PUT /api/share/groups/{id}/team-results/{resultId}/approval': ref('TeamResult'),
   'POST /api/share/groups/{id}/team-results/{resultId}/copy': ref('PORTFOLIOResponse'),
@@ -371,7 +398,18 @@ const operationNotes = {
   'DELETE /api/share/groups/{id}/team-results/{resultId}': '방장만. 승인 기록은 남아 가져간 항목의 공개가 유지된다.',
   'DELETE /api/share/groups/{id}/team-results/{resultId}/approval': '방장만. 가져간 항목이 공개 링크에서 바로 빠진다. 승인이 없어도 204다.',
   'POST /api/work/portfolio-links': '방장이 승인하지 않은 팀 결과물에서 가져온 항목이 있으면 그 제목을 담아 409다(PR-26 ③).',
-  'GET /api/admin/users': '회원마다 closed(본인이 탈퇴해 닫힌 계정인지)를 준다. status는 저장된 값 그대로라 닫힌 계정도 ACTIVE일 수 있다. status=ACTIVE로 거른 목록에도 나온다.', 'GET /api/admin/users/{id}': '회원마다 closed(본인이 탈퇴해 닫힌 계정인지)를 준다. status는 저장된 값 그대로라 닫힌 계정도 ACTIVE일 수 있다.',
+  'GET /api/admin/users': '회원마다 closed(본인이 탈퇴해 닫힌 계정인지)를 준다. status는 저장된 값 그대로라 닫힌 계정도 ACTIVE일 수 있다. status=ACTIVE로 거른 목록에도 나온다. 관리자 역할이 있는 행에만 twoFactor(인증 앱 등록 여부)가 있다.', 'GET /api/admin/users/{id}': '회원마다 closed(본인이 탈퇴해 닫힌 계정인지)를 준다. status는 저장된 값 그대로라 닫힌 계정도 ACTIVE일 수 있다. 관리자 역할이 있으면 twoFactor(인증 앱 등록 여부)가 있다.',
+  'POST /api/auth/login': '성공 응답은 두 모양이고 null인 칸은 보내지 않는다. 토큰을 받는 답은 userId·email·nickname·role·accessToken·refreshToken과 tb_device 쿠키다. 2단계 인증을 켠 서버의 관리자 계정은 비밀번호가 맞아도 토큰과 쿠키가 없고 twoFactor(code는 등록한 계정, setup은 등록 전)와 challenge(10분 확인표)만 받는다. 이어서 /api/auth/2fa/* 를 부른다. 확인표는 access·refresh 토큰이 아니며 다른 API를 열지 못한다.',
+  'POST /api/auth/refresh': '토큰에 실린 2단계 확인 시각은 그대로 옮긴다(시간이 늘지 않는다). 2단계 인증을 켠 서버에서 관리자 계정의 refresh 토큰에 확인 시각이 없으면 401이고 토큰은 소비되지 않는다.',
+  'POST /api/auth/2fa/setup': '등록 전 관리자가 확인표로 인증 앱의 키(Base32)와 otpauth 주소를 받는다. 이미 등록했으면 409다. 확인표가 끝났거나 틀리면 401이다.',
+  'POST /api/auth/2fa/confirm': '첫 등록을 마치고 로그인한다. 복구 코드 10개는 이 응답에서만 보인다. tb_device 쿠키를 준다. 코드가 틀리면 400(횟수를 셈), 5번 틀리면 15분 403, 이미 등록했거나 시작한 등록이 없으면 409다.',
+  'POST /api/auth/2fa/verify': '코드나 복구 코드로 로그인을 마친다. tb_device 쿠키를 준다. 틀리면 400(횟수를 셈. 401이 아니다), 이미 쓴 앱 코드도 400(세지 않음), 5번 틀리면 15분 403, 등록 전이면 409, 저장한 비밀 값을 풀 수 없으면 앱 코드만 503이다(복구 코드는 통한다). failedBefore는 지난 확인 뒤에 틀린 횟수다.',
+  'GET /api/admin/2fa': '확인한 지 오래돼도 부른다(428 없음). 끈 서버는 enabled=false, locked=false, recoveryLeft=0이다.',
+  'POST /api/admin/2fa/verify': '코드를 다시 확인한다. 같은 로그인의 앞 토큰을 끝내고 새 확인 시각의 한 쌍을 준다(교체된 토큰에 120초 유예는 없다). 틀리면 400, 5번 틀리면 15분 403이며 로그인의 코드 확인과 횟수를 함께 센다.',
+  'POST /api/admin/2fa/setup': '인증 앱 바꾸기의 시작. 10분 안에 코드를 확인했고 현재 비밀번호가 맞아야 한다. 비밀번호가 틀리면 400, 5번이면 15분 403이며 비밀번호 변경·탈퇴 신청·복구 코드 재발급과 횟수를 함께 센다. 새 앱의 코드를 확인할 때까지 예전 앱이 통한다.',
+  'POST /api/admin/2fa/confirm': '인증 앱 바꾸기의 끝. 이 계정의 모든 로그인을 끊고 이 응답의 토큰 한 쌍과 tb_device 쿠키, 새 복구 코드 10개를 준다(예전 복구 코드는 무효). 코드가 틀리면 400, 시작한 등록이 없으면 409다.',
+  'POST /api/admin/2fa/recovery-codes': '복구 코드 10개를 새로 만든다(예전 것은 모두 무효). 10분 안에 코드를 확인했고 현재 비밀번호가 맞아야 한다(DEC-187). 비밀번호가 틀리면 400, 5번이면 15분 403이며 횟수는 앱 바꾸기와 같다. 등록 전이면 409다. 토큰과 쿠키는 주지 않는다.',
+  'POST /api/admin/users/{id}/2fa-reset': '최고 관리자가 다른 관리자의 인증 앱과 복구 코드를 지우고 모든 로그인을 끊는다. 코드 틀린 횟수의 잠금도 푼다. 자기 계정과 관리자 역할이 없는 계정은 409다. 확인은 10분 안의 것이어야 한다.',
   'GET /api/chat/events': '열린 채팅 창이 사용자당 5개를 넘으면 429다. 한도에 닿으면 서버가 먼저 이미 닫힌 창을 정리하고 다시 센다. 정지되거나 탈퇴로 닫힌 계정의 연결은 다음 신호나 하트비트에서 끊는다. Accept가 text/event-stream이어도 오류 본문은 JSON이다. 화면은 429에 토큰을 갱신하지 않고 간격을 두고 다시 연결한다. 토큰이 없거나 만료되면 401이다.',
   'PUT /api/work/resume': singleDocNote,
   'PUT /api/work/cover-letter': singleDocNote,
@@ -386,6 +424,11 @@ for (const operation of operations) {
   // 비밀번호를 받는 공개 POST(unlock·첨부 내려받기)는 틀리면 401, 틀린 횟수가 10번이면 403이다
   const passwordRoute = operation.method === 'POST' && operation.route.startsWith('/api/public/portfolios/')
   const external = operation.controller === 'IntegrationController'
+  // 2단계 인증: 로그인 단계 셋은 토큰이 없어도 확인표의 401·403이 있다. 끈 서버는 상태 조회 말고 503이다
+  const challengeRoute = operation.route.startsWith('/api/auth/2fa/')
+  const twoFactorRoute = challengeRoute || operation.route.startsWith('/api/admin/2fa/') || operation.route === '/api/admin/users/{id}/2fa-reset'
+  // 확인 시각이 오래되면 428이다. SecurityConfig가 역할만 보는 두 요청은 뺀다
+  const checkedRoute = operation.route.startsWith('/api/admin/') && !['GET /api/admin/2fa', 'POST /api/admin/2fa/verify'].includes(key)
   const parameters = operation.parameters.filter(parameter => !['body', 'multipart'].includes(parameter.location)).map(parameter => ({ name: parameter.name, in: parameter.location, required: parameter.required, schema: { ...javaType(parameter.type), ...(parameter.default == null ? {} : { default: parameter.type === 'int' ? Number(parameter.default) : parameter.default }) } }))
   if (operation.controller === 'PlannerController') for (const parameter of parameters) if (parameter.name === 'version') parameter.schema.minimum = 1
   let request = custom[key]
@@ -407,7 +450,10 @@ for (const operation of operations) {
   const unavailable = external && operation.method !== 'GET'
   const responses = {}
   if (!unavailable) responses[operation.status] = operation.status === 204 ? { description: '본문 없음.' } : { description: external ? '미연결 상태. 연동 성공이 아님.' : successNotes[key] ?? '성공. 세부 정책은 README와 기능 규약을 따른다.', content: { [binary ? 'application/octet-stream' : sse ? 'text/event-stream' : 'application/json']: { schema: binary || sse ? { type: 'string', ...(binary ? { format: 'binary' } : {}) } : envelope(data) } } }
-  for (const status of ['400', ...(publicRoute && !passwordRoute ? [] : ['401', '403']), '404', '409', ...(external || operation.controller === 'SettingsController' ? ['503'] : []), ...(sse ? ['429'] : [])]) responses[status] = { description: ({ 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 429: '열린 채팅 창 한도 초과.', 503: '외부 제공자 및 어댑터 미설정.' })[status], content: { 'application/json': { schema: ref('Error') } } }
+  const descriptions = { 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 428: '2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.', 429: '열린 채팅 창 한도 초과.', 503: '외부 제공자 및 어댑터 미설정.',
+    ...(challengeRoute ? { 401: '확인표가 끝났거나 무효(10분, 비밀번호·역할 변경 등). 비밀번호부터 다시 로그인한다.' } : {}),
+    ...(twoFactorRoute ? { 403: '역할 부족, 정지 계정, 또는 코드·비밀번호를 여러 번 틀려 잠김.', 503: '2단계 인증을 끈 서버. 코드 확인은 저장한 비밀 값을 풀 수 없을 때도 같다.' } : {}) }
+  for (const status of ['400', ...(publicRoute && !passwordRoute && !challengeRoute ? [] : ['401', '403']), '404', '409', ...(checkedRoute ? ['428'] : []), ...(external || operation.controller === 'SettingsController' || twoFactorRoute ? ['503'] : []), ...(sse ? ['429'] : [])]) responses[status] = { description: descriptions[status], content: { 'application/json': { schema: ref('Error') } } }
   const specification = { operationId: operation.controller + '_' + operation.method.toLowerCase() + '_' + operation.route.replace(/[^A-Za-z0-9]/g, '_'), tags: [operation.controller], summary: key, ...(operationNotes[key] ? { description: operationNotes[key] } : {}), security: publicRoute ? [] : [{ bearerAuth: [] }], parameters, ...(requestBody ? { requestBody } : {}), responses, 'x-implementation-status': operation.implementationStatus, 'x-source': operation.controller + '.java', 'x-admin-required': operation.route.startsWith('/api/admin/'), 'x-test-evidence': 'verification.md' }
   ;(paths[operation.route] ??= {})[operation.method.toLowerCase()] = specification
   contract.push({ ...operation, public: publicRoute, requestSchema: request, responseSchema: data, externalBoundary: external })
