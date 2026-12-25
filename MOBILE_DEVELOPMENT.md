@@ -138,7 +138,7 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 | --- | --- | --- | --- | --- |
 | 하위 주소 새로 고침 | PASS(`ac4fe57e`) | PASS | PASS | NOT_RUN |
 | 파일 저장 6곳 | PASS(`9e8beb33`, 전과 같음) | PASS | PASS(받은 앱이 끝까지 저장했는지는 REVIEW) | PASS(이미지, 경력 Word), 나머지 4곳 NOT_RUN |
-| PDF 2곳 | PASS(`0cdaac89`에서 창이 열림, 내용 비교는 `24660413`) | PASS | PASS | PASS(경력), 업무 히스토리 NOT_RUN |
+| PDF 2곳 | PASS(`24660413`, 전과 같음) | PASS | PASS | PASS(경력), 업무 히스토리 NOT_RUN |
 | 시스템 뒤로 가기 | N/A(브라우저 뒤로 가기는 전과 같음) | N/A | PASS | PASS(채팅과 업무일지는 NOT_RUN) |
 | 키보드 6곳 | N/A | PASS | PASS | PASS |
 | 상태 표시줄(앱 라이트·다크 × 시스템 라이트·다크) | N/A | PASS | PASS | PASS |
@@ -147,7 +147,7 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 | 서명하지 않은 release 빌드 | N/A | PASS(빌드만) | PASS(빌드만, 평문 허용 없음) | N/A |
 | 실제 기기, 서명한 release 앱 | N/A | NOT_RUN | NOT_RUN | NOT_RUN |
 
-괄호 안의 커밋은 그 코드에서 확인했고 마지막 코드로 다시 하지 않았다는 뜻입니다.
+괄호 안의 커밋은 그 변경을 넣을 때 확인했고 마지막 코드로 다시 하지 않았다는 뜻입니다. PDF 2곳은 인쇄 창이 열리는 것만 마지막 코드(`0cdaac89`)로 다시 봤습니다. PDF의 내용과 가입 중 약관은 같은 변경을 브랜치에 옮기기 전 코드에서 봤습니다.
 
 ## 플랫폼별 결과 (2026-12-24, 고치기 전)
 

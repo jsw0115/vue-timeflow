@@ -88,7 +88,7 @@
 | UI 코드 | `frontend/src` | 같은 `dist` | 같은 `dist` | 같은 `dist` |
 | 식별자 | 제품명 Timebar Diary | `kr.timeflow.app`, 표시명 `Timeflow` | `kr.timeflow.app`, minSdk 23·target 35 | `kr.timeflow.desktop`, `Timeflow` |
 | 기기 범위 | 320px 이상 목표 | iPhone+iPad(`TARGETED_DEVICE_FAMILY "1,2"`), iOS 14 이상, 전 방향 허용 | 모든 방향, `resizeableActivity` 기본값 | 창 1440×960, 최소 1024×700 |
-| 플러그인·권한 | 해당 없음 | Capacitor·CapacitorCordova만, 권한 설명 키 없음 | 권한 `INTERNET`만, 딥링크 없음 | preload가 `timeflowDesktop`만 노출, 소비처 없음 |
+| 플러그인·권한 | 해당 없음 | Capacitor·CapacitorCordova와 플러그인 pod 6개, 권한 설명 키는 `NSPhotoLibraryAddUsageDescription` 하나(2026-12-25, 07 RUN-339) | 권한 `INTERNET`만, 딥링크 없음 | preload가 `timeflowDesktop`만 노출, 소비처 없음 |
 | 라우터 모드 | 개발·Pages는 상황별(`VITE_ROUTER_MODE`) | 기본 history(해시 지정 없음) | 기본 history | 기본 history + `loadFile(dist/index.html)` |
 | API 주소 | `VITE_API_BASE_URL` 또는 상대 `/api` | 주입 없음, 상대 `/api` | 주입 없음, 상대 `/api` | 주입 없음, 상대 `/api` |
 
