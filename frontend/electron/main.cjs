@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, net, protocol, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
+const { openLogin, readLogin, writeLogin } = require('./login.cjs')
 
 const isDevelopment = !app.isPackaged
 // 앱 화면의 주소. 창은 이 아래에서만 움직이고, 새 창으로 여는 앱 화면은 관리자뿐이다
@@ -63,6 +64,15 @@ function guardWindow(window) {
     if (leave) event.preventDefault()
   })
 
+  // 로그인 값은 앱 화면만 읽고 쓴다. 이미 사라진 화면은 senderFrame이 null이다. 이 창에만 두어 인쇄 창에는 처리기가 없다
+  const fromApp = (run) => (event, value) => {
+    if (!isAppUrl(event.senderFrame?.url ?? '')) throw new Error('Not an app page')
+    return run(value)
+  }
+  window.webContents.ipc.handle('timeflow:login:read', fromApp(readLogin))
+  // 주 창만 쓴다. 관리자 창에서 따로 로그인하거나 만료돼도 주 창의 로그인을 덮거나 지우지 않는다
+  window.webContents.ipc.handle('timeflow:login:write', fromApp((value) => { if (window === mainWindow) writeLogin(value) }))
+
   // 링크나 떨어뜨린 파일이 창을 앱 밖으로 옮기지 못한다
   window.webContents.on('will-navigate', (event) => { if (!isAppUrl(event.url)) event.preventDefault() })
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -108,6 +118,7 @@ else {
   })
   app.whenReady().then(() => {
     protocol.handle('timebar', serveDist)
+    openLogin()
     createWindow()
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
   })

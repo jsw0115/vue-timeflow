@@ -467,7 +467,7 @@ test('데스크톱 앱도 이탈을 물어 창이 말없이 닫히지 않는 일
 // main.cjs를 가짜 electron으로 돌려 확인 창의 문구와 답에 따른 동작을 본다
 const desktop = (answer) => {
   const contents = {}, ipc = {}, shown = []
-  const window = { webContents: { on: (name, fn) => { contents[name] = fn }, setWindowOpenHandler() {}, ipc: { on: (name, fn) => { ipc[name] = fn } } }, loadURL() {}, loadFile() {} }
+  const window = { webContents: { on: (name, fn) => { contents[name] = fn }, setWindowOpenHandler() {}, ipc: { on: (name, fn) => { ipc[name] = fn }, handle() {} } }, loadURL() {}, loadFile() {} }
   let options
   const electron = {
     app: { isPackaged: false, whenReady: () => ({ then: (fn) => fn() }), on() {}, getPath: () => '/data', setName() {}, setPath() {}, requestSingleInstanceLock: () => true },
@@ -476,7 +476,7 @@ const desktop = (answer) => {
     protocol: { registerSchemesAsPrivileged() {}, handle() {} },
   }
   const source = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8')
-  new Function('require', '__dirname', source)((name) => (name === 'electron' ? electron : { join: (...parts) => parts.join('/'), mkdirSync() {} }), '/app')
+  new Function('require', '__dirname', source)((name) => (name === 'electron' ? electron : { join: (...parts) => parts.join('/'), mkdirSync() {}, openLogin() {} }), '/app')
   const leave = () => { let left = false; contents['will-prevent-unload']({ preventDefault: () => { left = true } }); return left }
   return { shown, leave, options, send: (channel, value) => ipc[channel]({}, value), language: (value) => ipc['timeflow:language']({}, value) }
 }

@@ -1,14 +1,15 @@
 import { reactive } from 'vue'
 import { apiEndpoint } from './apiEndpoint.mjs'
-import { readLogin, writeLogin } from './appSession.js'
+import { onDesktop, readLogin, writeLogin } from './appSession.js'
 
 const key = 'timeflow.session.v1'
 // 앱은 끄면 sessionStorage가 지워지고, Android 웹뷰는 그것도 파일로 남긴다. 그래서 보안 저장소만 쓴다
 export const inApp = Boolean(globalThis.Capacitor?.isNativePlatform?.())
-// 데스크톱 앱(Electron)의 창인가. preload.cjs가 놓는 다리로 안다. Capacitor 전용 동작을 가르는 inApp과는 따로다
-export const onDesktop = Boolean(globalThis.timeflowDesktop)
+export { onDesktop }
+/** 앱을 껐다 켜도 로그인이 남는가. 데스크톱은 주 프로세스만 알아 저장된 로그인을 읽을 때 정한다 */
+export let keepsLogin = inApp
 function restore() {
-  if (inApp) return {} // drawSignedIn이 읽는다
+  if (inApp || onDesktop) return {} // drawSignedIn이 읽는다
   try { return JSON.parse(sessionStorage.getItem(key) || 'null') || {} } catch { return {} }
 }
 export const session = reactive(restore())
@@ -38,7 +39,7 @@ function save(value) {
   const switched = value.userId !== session.userId
   show(value)
   // 로그아웃을 기다리는 사이 갱신한 토큰은 마지막 저장과 서버 폐기에만 쓰고 기기에 남기지 않는다
-  if (inApp) return writeLogin(ending ? {} : value, switched)
+  if (inApp || onDesktop) return writeLogin(ending ? {} : value, switched)
   sessionStorage.setItem(key, JSON.stringify(value))
 }
 export function clearSession() { return save({}) }
@@ -95,12 +96,13 @@ export async function withTimeout(run, method = 'GET', ms = REQUEST_TIMEOUT_MS) 
 }
 /** 화면을 그린다. 앱이면 저장된 로그인을 되살린 뒤에 그린다. 읽지 못하면 저장된 것은 두고 로그인 전으로 연다. */
 export function drawSignedIn(draw) {
-  if (inApp) void restoreInApp().finally(draw)
+  if (inApp || onDesktop) void restoreInApp().finally(draw)
   else draw()
 }
 async function restoreInApp() {
   // 늦게 온 값은 버린다. 그사이 다시 로그인했을 수 있다
-  const saved = await withTimeout(readLogin, 'GET', APP_STORE_WAIT_MS).catch(() => null)
+  let saved = await withTimeout(readLogin, 'GET', APP_STORE_WAIT_MS).catch(() => null)
+  if (onDesktop) { keepsLogin = Boolean(saved?.keeps); saved = saved?.value }
   if (saved == null) return
   let value
   try { value = JSON.parse(saved) } catch { /* 깨진 값이다 */ }
@@ -140,7 +142,7 @@ export function onSignOut(fn) { lastSaves.add(fn) }
 function endSession() { return (ending ??= finishSession().finally(() => { ending = null })) }
 async function finishSession() {
   // 앱이 강제로 꺼질 때는 pagehide를 기대할 수 없다. 저장된 토큰은 기다리기 전에 지우고, 메모리의 토큰으로 아래를 마친다
-  if (inApp) void writeLogin({})
+  if (inApp || onDesktop) void writeLogin({})
   let revoked
   // 지금 가진 refresh 토큰만 Authorization 없이 보낸다. 로그아웃하려고 토큰을 새로 받으면 그 새 토큰이 서버에 남는다(IMP-065 (1))
   const revoke = () => (revoked ??= (async () => fetch(apiEndpoint('/api/auth/logout'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: session.refreshToken }), keepalive: true }))())
@@ -159,7 +161,7 @@ async function finishSession() {
     page?.removeEventListener?.('pagehide', bye)
     const erased = leave()
     // 앱은 저장된 토큰까지 지운 뒤에 끝낸다. 지우기가 막히면 더 붙잡지 않는다
-    if (inApp) await withTimeout(() => erased, 'POST', APP_STORE_WAIT_MS).catch(() => {})
+    if (inApp || onDesktop) await withTimeout(() => erased, 'POST', APP_STORE_WAIT_MS).catch(() => {})
   }
 }
 export async function logout() {
@@ -242,7 +244,7 @@ export function replaceTokens(url, options) {
         announce(userId, from, payload.data, true)
         const saved = renew(from, payload.data)
         // 다 쓰기 전에 앱이 꺼지면 끊긴 토큰으로 켜진다. 저장소가 막히면 더 붙잡지 않는다
-        if (inApp) await withTimeout(() => saved, 'PUT', APP_STORE_WAIT_MS).catch(() => {})
+        if (inApp || onDesktop) await withTimeout(() => saved, 'PUT', APP_STORE_WAIT_MS).catch(() => {})
       }
       return { status: response.status }
     }, 'PUT', REFRESH_LIMIT_MS)

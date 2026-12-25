@@ -4,7 +4,10 @@ const { contextBridge, ipcRenderer } = require('electron')
 if (window.location.protocol !== 'about:') {
   contextBridge.exposeInMainWorld('timeflowDesktop', {
     platform: process.platform,
-    isDesktop: true
+    isDesktop: true,
+    // 로그인 값(login.cjs). 값은 JSON 글자다
+    readLogin: () => ipcRenderer.invoke('timeflow:login:read'),
+    writeLogin: (value) => ipcRenderer.invoke('timeflow:login:write', value)
   })
 
   // 이탈 확인 창(main.cjs)이 화면의 표시 언어를 따르게 <html lang> 값만 알린다. 그 창은 곧바로 답해야 해서 뜰 때 물어볼 수 없다
