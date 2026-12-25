@@ -286,10 +286,11 @@ function closeDetail() {
 let retryAction = null
 const saveShown = () => (scope.value === 'this' ? saveOccurrence() : saveDetail())
 // 다른 범위에 저장 안 한 입력은 저장 뒤 창이 닫히면 사라지므로 보내기 전에 묻는다(IMP-080 ①)
-const unsentScopes = () => SCOPES.filter((s) => stash.value[s.id]?.unsent)
+// stash의 unsent는 거절된 저장도 보낸 것으로 세어 쓰지 않는다. 서버가 받았을 수 있는 것은 나누기뿐이고 그때는 막혀 묻지 않는다
+const stashedScopes = () => SCOPES.filter((s) => stash.value[s.id])
 /** 버리고 보내도 되면 true. 묻는 사이 창·일정·계정이 바뀌었거나 저장·삭제가 시작됐으면 false다. */
 async function confirmDrop() {
-  const opened = base.value, owner = session.userId, names = unsentScopes().map((s) => `‘${tr(s.label)}’`).join(', ')
+  const opened = base.value, owner = session.userId, names = stashedScopes().map((s) => `‘${tr(s.label)}’`).join(', ')
   const ok = await tbConfirm({
     tone: 'destructive',
     title: tr('다른 범위에 적은 내용을 버릴까요?'),
@@ -304,7 +305,7 @@ async function run(task, retry, key) {
   // 막힌 창에서는 어떤 저장도 보내지 않는다. 남은 새 일정이 있을 때 원래 일정의 version이 올라가면 다시 확인이 어긋난다
   if (locked.value || blocked.value) return
   // 물을 것이 없으면 기다리지 않아, 누른 즉시 잠긴다
-  if (!asked && unsentScopes().length && !(await confirmDrop())) return
+  if (!asked && stashedScopes().length && !(await confirmDrop())) return
   action.value = key
   retryAction = retry
   conflict.value = null
@@ -462,7 +463,7 @@ async function keepMine() {
   // 범위를 바꾼 뒤 적은 것이 없으면 다시 저장할 내 내용이 없다. 보내고 닫으면 앞에서 막힌 동작이 저장된 것으로 보인다
   const untouched = splitNotice.value === droppedText() && snapshot() === pristine.value
   // 취소하면 비교 화면까지 그대로여야 한다
-  if (!untouched && unsentScopes().length && !(await confirmDrop())) return
+  if (!untouched && stashedScopes().length && !(await confirmDrop())) return
   const theirRule = keepsTheirRule(conflict.value.latest)
   base.value = { ...conflict.value.latest }
   conflict.value = null

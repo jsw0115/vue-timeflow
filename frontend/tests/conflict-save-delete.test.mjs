@@ -1326,6 +1326,7 @@ test('"이 회차만"의 동작이 막힌 뒤 범위를 바꿔 다시 저장하�
       await press('전체 반복')
       await type('내 전체 제목')
       await press(first ? KEEP : '저장하기')
+      await answer(true)
       assert.deepEqual([row().title, row().recurrence.exceptions ?? [], vm.showDetailModal], ['내 전체 제목', latest.recurrence.exceptions ?? [], false], `${label}: ${name}: 전체 반복`)
     }
   }
@@ -2178,6 +2179,7 @@ test('"이 회차만"의 동작이 409로 막힌 뒤 범위를 바꾸면 그 동
       // 그 자리에서 이어 고치면 최신 version으로 저장된다
       await type('새로 적은 제목')
       await press('저장하기')
+      await answer(true)
       assert.deepEqual([vm.showDetailModal, [...server.db.values()].some((item) => item.title === '새로 적은 제목' || item.recurrence.exceptions?.some((x) => x.title === '새로 적은 제목'))], [false, true], at)
     }
   }
@@ -2696,6 +2698,7 @@ test('다른 범위에 저장 안 한 입력이 있으면 저장 전에 묻는�
       assert.equal(title(), '앞 범위 제목', at)
       await press(to)
       await press('저장하기')
+      assert.deepEqual(asking(), discardOf(from), at)
       await answer(true)
       assert.deepEqual([titled(server, '지금 범위 제목'), titled(server, '앞 범위 제목'), vm.showDetailModal, asking()], [true, false, false, null], at)
     }
@@ -2848,6 +2851,51 @@ test('확인 창이 떠 있는 사이 창·일정·계정이 바뀌거나 저장
   await answer(true)
   assert.deepEqual([twice.server.take().map(brief), asking()], [[`PUT ${twice.id} 1`], null])
   for (const key of [DISCARD, '{scopes}에 적은 내용은 저장되지 않아요.', '버리고 계속']) assert.doesNotMatch(translate(key, 'en', { scopes: 'x' }), /[가-힣]/, key)
+})
+
+test('거절된 저장·건너뛰기의 입력은 저장된 것이 아니라, 범위를 바꿔 저장하기 전에 묻는다. 취소하면 보내지 않고 두 입력이 남는다', async (t) => {
+  for (const [name, from, send, status, resolve] of [
+    ['저장 500', '전체 반복', '저장하기', 500],
+    ['건너뛰기 500', '이 회차만', '이 회차 건너뛰기', 500],
+    ['저장 409 뒤 내 내용', '전체 반복', '저장하기', 409, KEEP],
+    ['저장 409 뒤 서버 내용', '전체 반복', '저장하기', 409, LATEST],
+  ]) {
+    const to = from === '전체 반복' ? '이 회차만' : '전체 반복', { vm, server, id, press, type, title } = await eventWindow(t)
+    await press(from)
+    await type('거절된 제목')
+    if (status === 409) server.change(id, { body: '남의 내용' })
+    else server.fail = (method) => (method === 'PUT' ? status : 0)
+    await press(send)
+    server.fail = () => 0
+    await press(to)
+    if (resolve === LATEST) await press(LATEST)
+    await type('지금 범위 제목')
+    server.take()
+    await press(resolve === KEEP ? KEEP : '저장하기')
+    assert.deepEqual([asking(), server.take()], [discardOf(from), []], name)
+    await answer(false)
+    assert.deepEqual([server.take(), vm.showDetailModal, title()], [[], true, '지금 범위 제목'], name)
+    await press(from)
+    assert.equal(title(), '거절된 제목', name)
+  }
+})
+
+test('나누기의 입력을 다른 범위에 둔 창이 막혀 있으면(저장됐을 수 있음·저장된 것을 앎) 버릴지 묻지 않고 보내지도 않는다', async (t) => {
+  const screen = await eventWindow(t)
+  await loseSplit(screen)
+  const { vm, server, press, type, alert } = screen
+  await press('전체 반복')
+  await type('다른 범위에 적은 제목')
+  server.take()
+  vm.saveDetail()
+  await flush()
+  assert.deepEqual([asking(), server.take()], [null, []])
+  await press('다시 불러오기')
+  assert.ok(alert().startsWith(LATER), alert())
+  server.take()
+  vm.saveDetail()
+  await flush()
+  assert.deepEqual([asking(), server.take()], [null, []])
 })
 
 /* ---------- D-Day 상세의 삭제 확인(DESIGN.md: 화면의 삭제는 확인 대화상자 안에서 실행) ---------- */
