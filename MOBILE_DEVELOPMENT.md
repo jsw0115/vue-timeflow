@@ -2,7 +2,7 @@
 
 ## 현재 구성
 
-Vue 3 + Vite 6 SPA를 Capacitor 7로 감쌌습니다. 프런트엔드는 `frontend/`에 있고, `frontend/dist`가 WebView 리소스입니다. 앱 ID는 `kr.timeflow.app`, 표시 이름은 Timebar Diary입니다. 기존 npm 및 `frontend/package-lock.json`을 사용합니다. 현재 설치 해석 버전은 `@capacitor/* 7.6.9`이며, package.json 범위는 `^7.4.3`입니다.
+Vue 3 + Vite 6 SPA를 Capacitor 7로 감쌌습니다. 프런트엔드는 `frontend/`에 있고, `frontend/dist`가 WebView 리소스입니다. 앱 ID는 `kr.timeflow.app`, 표시 이름은 Timebar Diary입니다. 기존 npm 및 `frontend/package-lock.json`을 사용합니다. 현재 설치 해석 버전은 `@capacitor/core`·`cli`·`android`·`ios`가 7.6.9이며, package.json 범위는 `^7.4.3`입니다. 플러그인은 버전이 저마다 다릅니다(아래 '앱의 시스템 동작'의 표).
 
 ## 요구 환경
 
@@ -90,7 +90,7 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 | 상태 표시줄 | 웹뷰가 시스템 줄 안쪽에 놓이고, 표시줄의 바탕과 글자색이 시스템 모드가 아니라 앱 테마를 따릅니다. Android 15부터는 표시줄 자리에 창 배경이 보여 `WindowBackground` 플러그인으로 칠합니다 | `src/shell/nativeShell.js`, `MainActivity.java`, `AppDelegate.swift`, `@capacitor/status-bar` |
 | 파일 저장 | 캐시 폴더 `exports/`에 파일을 만들고 운영체제 공유 창을 엽니다. 웹뷰가 `a[download]`를 무시하기 때문입니다. 새 저장 자리는 `saveBlob`을 부르고 결과를 `savedText`로 말합니다. Android는 저장했는지를 알려 주지 않아 "저장했어요"라고 하지 않습니다 | `src/features/attachments/saveBlob.mjs`, `@capacitor/filesystem`, `@capacitor/share` |
 | PDF | Android는 시스템 인쇄 화면을 엽니다(거기에서 `PDF로 저장`). iOS는 A4 PDF 파일을 만들어 공유 창을 엽니다. 앱 안의 작은 플러그인 `PdfExport`가 맡고, 문서를 그리는 웹뷰는 JavaScript와 네트워크를 끕니다 | `src/store/docExport.js`, `PdfExportPlugin.java`, `PdfExportPlugin.swift` |
-| 임시 파일 | `exports/`는 다음 저장 전, 앱을 켤 때, 계정이 바뀔 때(로그아웃, 만료, 탈퇴) 지웁니다. iOS에서 공유 창을 닫았거나 저장에 실패하면 바로 지웁니다. 받는 앱이 파일을 아직 열지 않았는데 로그아웃하면 그 앱은 읽지 못합니다 | `src/features/attachments/saveBlob.mjs`, `src/main.js` |
+| 임시 파일 | `exports/`는 다음 저장 전, 앱을 켤 때, 계정이 바뀔 때(로그아웃, 만료, 탈퇴) 지웁니다. 저장에 실패하면 두 플랫폼 모두 바로 지우고, iOS에서는 공유 창을 닫았을 때도 바로 지웁니다. 받는 앱이 파일을 아직 열지 않았는데 로그아웃하면 그 앱은 읽지 못합니다 | `src/features/attachments/saveBlob.mjs`, `src/main.js` |
 | 화면 방향 | 휴대폰(짧은 변 600dp 미만)은 세로로 고정하고 태블릿은 회전합니다(DESIGN.md D14) | `MainActivity.java`, `Info.plist` |
 
 플러그인과 라이선스(2026-12-25 `package-lock.json`과 각 패키지에서 확인):
@@ -137,12 +137,12 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 | 확인 | 웹(Chromium 390·1280) | iOS 시뮬레이터(iPhone 17, 27.3) | Android 에뮬레이터(15, 360×780) | Android 에뮬레이터(14) |
 | --- | --- | --- | --- | --- |
 | 하위 주소 새로 고침 | PASS(`ac4fe57e`) | PASS | PASS | NOT_RUN |
-| 파일 저장 6곳 | PASS(`9e8beb33`, 전과 같음) | PASS | PASS(받은 앱이 끝까지 저장했는지는 REVIEW) | PASS(이미지, 경력 Word) |
-| PDF 2곳 | PASS(`24660413`, 전과 같음) | PASS | PASS | PASS(경력) |
-| 시스템 뒤로 가기 | N/A(브라우저 뒤로 가기는 전과 같음) | N/A | PASS | PASS |
+| 파일 저장 6곳 | PASS(`9e8beb33`, 전과 같음) | PASS | PASS(받은 앱이 끝까지 저장했는지는 REVIEW) | PASS(이미지, 경력 Word), 나머지 4곳 NOT_RUN |
+| PDF 2곳 | PASS(`0cdaac89`에서 창이 열림, 내용 비교는 `24660413`) | PASS | PASS | PASS(경력), 업무 히스토리 NOT_RUN |
+| 시스템 뒤로 가기 | N/A(브라우저 뒤로 가기는 전과 같음) | N/A | PASS | PASS(채팅과 업무일지는 NOT_RUN) |
 | 키보드 6곳 | N/A | PASS | PASS | PASS |
 | 상태 표시줄(앱 라이트·다크 × 시스템 라이트·다크) | N/A | PASS | PASS | PASS |
-| 가입 중 약관 | PASS(전과 같음) | PASS | PASS | PASS |
+| 가입 중 약관 | PASS(`4377f1a9`, 전과 같음) | PASS | PASS | PASS |
 | 문서 높이, 가로 밀림 | PASS(`93e6255b`) | PASS | PASS | PASS |
 | 서명하지 않은 release 빌드 | N/A | PASS(빌드만) | PASS(빌드만, 평문 허용 없음) | N/A |
 | 실제 기기, 서명한 release 앱 | N/A | NOT_RUN | NOT_RUN | NOT_RUN |

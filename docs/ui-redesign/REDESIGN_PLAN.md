@@ -160,7 +160,7 @@ DESIGN.md에서 바꿔야 하는 곳(사실: 2026-12-18 기준 785줄의 줄 번
 
 | 검증 | 확인할 것 | 근거(사실) |
 | --- | --- | --- |
-| V1 빌드 프로필 | 네이티브·Electron 번들의 API 주소 주입, 라우터 모드(hash 또는 history + 대체), `base`, 없는 경로 처리 | `apiEndpoint.mjs`가 상대 `/api`, 라우터 기본 history(`router/index.js:380`), catch-all 없음, `base: './'`(2026-12-25에 `/`로 바꿈, 07 RUN-339) |
+| V1 빌드 프로필 | 네이티브·Electron 번들의 API 주소 주입, 라우터 모드(hash 또는 history + 대체), `base`, 없는 경로 처리 | `apiEndpoint.mjs`가 상대 `/api`, 라우터 기본 history(`router/index.js:380`), catch-all 없음(지금은 `router/index.js:392`에 있음), `base: './'`(2026-12-25에 `/`로 바꿈, 07 RUN-339) |
 | V2 safe-area | iPhone 노치·홈 인디케이터, Android 15 edge-to-edge에서 헤더·하단 겹침 | `index.html:5`에 `viewport-fit` 없음, `env(safe-area-inset-*)`는 `FloatingChat.vue:84` 한 곳 |
 | V3 뒤로가기 | Android 뒤로가기와 시트·모달·드로어·채팅 연동, iOS 가장자리 스와이프 | `@capacitor/app` 없음(D12로 도입 승인, 설치는 6단계) |
 | V4 iOS 14 대체 구현(D13) | iOS 14 시뮬레이터 또는 기기에서 높이(`100vh` + JS `--vh` 또는 `-webkit-fill-available`), `aria-hidden`+포커스 가두기, 창 크기 등급 미디어 쿼리(컨테이너 쿼리 없이)가 의도대로 동작하는지 | `project.pbxproj`의 `IPHONEOS_DEPLOYMENT_TARGET = 14.0`(유지, D13). WKWebView 지원 범위는 저장소 밖 정보 |

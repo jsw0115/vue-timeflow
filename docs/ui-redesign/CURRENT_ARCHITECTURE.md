@@ -37,7 +37,7 @@
 
 - **웹과 모바일 앱은 별도 프로젝트가 아니다(사실).** 웹, iOS, Android, Windows·macOS·Linux 데스크톱은 모두 `frontend/src`의 Vue 3 SPA 하나를 `npm run build:web`으로 만든 `dist`를 감싼다. `mobile:sync`는 `build:web && cap sync`, `desktop:build`는 `vite build --base=./ && electron-builder`다(`frontend/package.json`, 2026-12-25부터).
 - **React Native·Flutter는 쓰지 않는다(사실).** 저장소에 `pubspec.yaml`, `.dart`, `react-native` 의존성이 없다. 모바일은 Capacitor 7 WebView 래퍼, 데스크톱은 Electron 41 래퍼다.
-- **네이티브 UI 코드와 플랫폼 분기가 없다(사실).** `src`에 `@capacitor/*` import, `Capacitor.isNativePlatform`, `window.timeflowDesktop` 사용이 0건이다. Capacitor 플러그인도 0개다. 그래서 "모바일 앱 화면"은 반응형 웹 화면 그 자체다.
+- **"모바일 앱 화면"은 반응형 웹 화면 그 자체다(사실).** 네이티브로 그린 화면은 없다. 2026-12-25부터 앱에서만 도는 코드가 있다(07 RUN-339): 뒤로 가기, 키보드, 상태 표시줄, 파일 저장, PDF, 로그인 보관. Capacitor 플러그인은 6개이고 앱인지는 `features/auth/session.js`의 `inApp`으로 가른다. `window.timeflowDesktop` 사용은 0건이다.
 - **사용자 UI와 관리자 UI는 같은 번들의 두 셸이다(사실).** `RootApp.vue`가 `route.meta.admin`이면 `AdminApp.vue`, 아니면 `App.vue`를 렌더한다.
 
 ## 2. 저장소 구조
@@ -93,7 +93,7 @@
 | API 주소 | `VITE_API_BASE_URL` 또는 상대 `/api` | 주입 없음, 상대 `/api` | 주입 없음, 상대 `/api` | 주입 없음, 상대 `/api` |
 
 - **추정 위험(NOT_RUN).** 네이티브·Electron 번들은 API 주소가 주입되지 않아 상대 `/api`가 앱 자체 출처(`https://localhost`, `capacitor://localhost`, `file://`)로 향한다(`features/auth/apiEndpoint.mjs`). 로그인·서버 저장이 동작하지 않을 가능성이 높다.
-- **추정 위험(NOT_RUN).** Electron은 `loadFile`(file://)인데 라우터는 history 모드이고 catch-all 라우트가 없다(`router/index.js:380`). 패키지 앱 첫 화면이 비어 있을 수 있다. `vite.config.js`의 `base: './'`와 history 모드 조합은 하위 경로 새로고침에서 자원 경로가 깨졌다. 2026-12-25에 `base`를 `/`로 바꿔 웹 빌드와 휴대폰 앱에서 고쳤다(07 RUN-339). Electron은 `--base=./`로 따로 빌드하며 실행해 보지는 않았다.
+- **추정 위험(NOT_RUN).** Electron은 `loadFile`(file://)인데 라우터는 history 모드다(`router/index.js:397`). 없는 주소를 받는 catch-all 라우트는 지금은 있다(`router/index.js:392`). 패키지 앱 첫 화면이 비어 있을 수 있다. `vite.config.js`의 `base: './'`와 history 모드 조합은 하위 경로 새로고침에서 자원 경로가 깨졌다. 2026-12-25에 `base`를 `/`로 바꿔 웹 빌드와 휴대폰 앱에서 고쳤다(07 RUN-339). Electron은 `--base=./`로 따로 빌드하며 실행해 보지는 않았다.
 - 사실: CI(`.gitlab-ci.yml`)에는 Pages와 선택적 Linux 컨테이너 잡만 있고 Android·iOS·Electron 빌드 잡이 없다.
 
 ## 5. 컴포넌트 구조
@@ -208,7 +208,7 @@
 - `navGroups` 배열 하나가 메뉴 정의, 라우트 정의, 컴포넌트 매핑, 제목 문구를 겸한다. 관리자는 `adminGroups`다. 환경설정 15구역은 `router/settingsSections.js`에 있고 `/settings/:section?` 라우트 하나가 셸 안에서 구역을 바꾼다.
 - 중첩 라우트(children)가 0개, 동적 import가 0건이다. 모든 화면을 정적 import한다.
 - 라우트 `name`이 한국어 문자열이고 `App.vue`가 `route.name === '홈'`처럼 이름으로 분기한다. 이름을 바꾸면 동작이 깨진다.
-- catch-all(404) 라우트가 없다.
+- catch-all(404) 라우트는 `router/index.js:392`에 있다. 이 문서를 처음 쓸 때는 없었다.
 - 경로 문자열을 따로 들고 있는 곳이 많다. `App.vue`의 활성 판정, `features/i18n/translatedRoutes.mjs`, `features/start/personas.mjs`, `features/nav/favorites.mjs`, `data/screens.js`, `dev-preview/model.mjs`다. IA를 바꾸면 모두 동기화해야 한다.
 
 ## 10. 다국어 처리
@@ -234,7 +234,7 @@
 | 6 | 단일 번들·정적 import | `dist` 1.58MB | 모바일 첫 로딩 불리, 화면 단위 점진 교체 어려움 |
 | 7 | 브레이크포인트 9종, 토큰 없음 | `@media` 77건 | 화면마다 접히는 시점이 다름 |
 | 8 | 토큰 이중 정의, 간격 이름 어긋남 | `tokens.css`, `store/theme.js` | 토큰 개편 비용 증가 |
-| 9 | 네이티브 대응 부재 | `viewport-fit` 없음, 플러그인 0, 뒤로가기 연동 없음 | 앱 품질 검증 불가 상태 |
+| 9 | 네이티브 대응 부재 | `viewport-fit` 없음, 플러그인 0, 뒤로가기 연동 없음(2026-12-25에 고침, 07 RUN-339) | 앱 품질 검증 불가 상태 |
 | 10 | 정적 검사 중심 테스트 | 95개 node test | 시각·접근성 회귀를 막지 못함 |
 | 11 | 문서용 죽은 계층 | `patterns/`, `ScreenDetail`, `data/screens.js` | 정리 또는 개편 시안 연결 대상 |
 | 12 | 번역 키가 한국어 문장 | `features/i18n/dictionary.mjs` | 카피 개편 시 영어 회귀 |
