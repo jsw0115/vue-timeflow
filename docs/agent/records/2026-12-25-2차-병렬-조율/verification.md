@@ -5,7 +5,7 @@
 
 | 검사 | 결과 | 비고 |
 | --- | --- | --- |
-| 프런트 전체 시험 `node --test` | REVIEW | 2332개 중 2331 PASS, 1 FAIL(`device-preview`: `dist`가 필요한 시험을 빌드 전에 돌림) |
+| 프런트 전체 시험 `node --test` | 2331 PASS / 1 FAIL(빌드 전) | 2332개. 실패 1개는 `device-preview`로, `dist`가 필요한 시험을 빌드 전에 돌렸다 |
 | 빌드 뒤 `device-preview` 시험 파일 | PASS | 3/3 |
 | `npm run build:web` | PASS | |
 | `verify_documentation.py` | PASS | |
