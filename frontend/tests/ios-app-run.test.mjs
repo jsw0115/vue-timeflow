@@ -1,4 +1,4 @@
-// iOS 앱이 최신 SDK에서 뜨고(Scene 수명주기) `npm run mobile:ios`가 실행 스크립트를 쓰는지 검사한다.
+// iOS 앱이 최신 SDK에서 뜨고(Scene 수명주기) `npm run mobile:ios`가 실행 스크립트를 쓰며 개인정보 매니페스트를 담는지 검사한다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -25,4 +25,17 @@ test('Podfile, 프로젝트 4곳, 실행 스크립트가 같은 iOS 최소 버�
   assert.deepEqual([...new Set([...podfile, ...project, ...script])], ['15.0'])
   // Capacitor pod의 podspec은 14.0이다. post_install에서 지워야 pod 대상도 platform 값을 쓴다
   assert.match(text('ios/App/Podfile'), /^post_install do[\s\S]*build_settings\.delete\('IPHONEOS_DEPLOYMENT_TARGET'\)/m)
+})
+
+// @capacitor/filesystem의 README가 요구하는 항목이다. 프로젝트에 등록하지 않으면 파일이 있어도 .app에 들어가지 않는다
+test('개인정보 매니페스트가 파일 시각 사용 사유를 밝히고 앱 리소스로 등록돼 있다', () => {
+  const manifest = text('ios/App/App/PrivacyInfo.xcprivacy')
+  assert.deepEqual([...manifest.matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1]), ['NSPrivacyAccessedAPICategoryFileTimestamp', 'C617.1'])
+  const project = text('ios/App/App.xcodeproj/project.pbxproj')
+  const section = (name) => project.match(new RegExp(`/\\* Begin ${name} section \\*/[\\s\\S]*?/\\* End ${name} section \\*/`))[0]
+  const file = section('PBXFileReference').match(/(\w+) \/\* PrivacyInfo\.xcprivacy \*\/ = \{[^}]*path = PrivacyInfo\.xcprivacy;/)?.[1]
+  const build = section('PBXBuildFile').match(new RegExp(`(\\w+) [^\n]*isa = PBXBuildFile; fileRef = ${file} `))?.[1]
+  assert.ok(file && build, 'project.pbxproj에 파일 참조와 빌드 파일이 없다')
+  assert.match(section('PBXGroup'), new RegExp(`/\\* App \\*/ = \\{[^}]*\\s${file} `))
+  assert.match(section('PBXResourcesBuildPhase'), new RegExp(`\\s${build} `))
 })
