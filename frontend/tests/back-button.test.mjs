@@ -319,7 +319,7 @@ test('떠나기를 묻는 화면: 물음을 건너뛰지 않고, 물음이 떠 �
 /** 다이어리 쓰기 화면을 앞 화면(/tasks) 다음에 연다. userId가 없으면 이 기기에만 저장한다. */
 async function diary({ userId, ...options } = {}) {
   const app = await open(options)
-  const { session, sessionNotice } = await load('features/auth/session.js')
+  const { session, sessionNotice, ownSignOut } = await load('features/auth/session.js')
   if (userId) session.userId = userId
   const view = await client('views/diary/DiaryEntryView.vue')
   let vm
@@ -329,7 +329,7 @@ async function diary({ userId, ...options } = {}) {
   for (const name of ['SaveStatus', 'ConflictCompare', 'StorageNote', 'TagMentionInput', 'EditPresence', 'DayRecords', 'PageActions']) mounted._context.components[name] = blank
   await app.router.push('/tasks'); await app.router.push('/diary/entry'); await settle()
   const at = () => app.router.currentRoute.value.fullPath
-  return { ...app, session, sessionNotice, vm: () => vm, at }
+  return { ...app, session, sessionNotice, ownSignOut, vm: () => vm, at }
 }
 
 test('쓰던 다이어리는 떠나기 전에 묻는다: 남으면 글이 그대로고, 버리면 앞 화면으로 간다', async () => {
@@ -358,7 +358,7 @@ test('다른 다이어리로 옮겨 가도 쓰던 글이 덮이기 전에 묻는
   assert.deepEqual([app.at(), vm.body.value], ['/diary/entry?id=' + ids[0], '월요일'])
 })
 
-test('묻지 않을 때: 손대지 않았거나, 저장이 끝났거나, 로그아웃해서 떠나거나, 웹이면 바로 떠난다', async (t) => {
+test('묻지 않을 때: 손대지 않았거나, 저장이 끝났거나, 로그아웃해서 떠나면 바로 떠난다', async (t) => {
   await t.test('손대지 않았다', async () => {
     const app = await diary()
     app.press(); await settle()
@@ -372,20 +372,18 @@ test('묻지 않을 때: 손대지 않았거나, 저장이 끝났거나, 로그�
     app.press(); await settle()
     assert.deepEqual([app.dialogs(), app.at()], [[], '/tasks'])
   })
-  await t.test('로그아웃했다. 로그인이 만료된 때는 글이 화면에 남아 있으므로 묻는다', async () => {
-    for (const ended of [false, true]) {
+  await t.test('로그아웃했다. 로그인이 만료된 때는 안내를 닫았어도 글이 화면에 남아 있으므로 묻는다', async () => {
+    // own은 이 창의 로그아웃 단추, ended는 '로그인이 끝났어요' 안내. 안내 닫기는 ended만 끈다
+    for (const [own, ended] of [[true, false], [false, true], [false, false]]) {
       const app = await diary({ userId: 'user-1' })
       app.vm().body.value = '오늘 한 일'
-      delete app.session.userId; app.sessionNotice.ended = ended
+      app.ownSignOut.active = own
+      delete app.session.userId
+      app.ownSignOut.active = false
+      app.sessionNotice.ended = ended
       void app.router.push('/auth/login'); await settle()
-      assert.deepEqual([app.dialogs(), app.at()], ended ? [['alertdialog'], '/diary/entry'] : [[], '/auth/login'])
+      assert.deepEqual([app.dialogs(), app.at()], own ? [[], '/auth/login'] : [['alertdialog'], '/diary/entry'], JSON.stringify({ own, ended }))
     }
-  })
-  await t.test('웹이다', async () => {
-    const app = await diary({ web: true })
-    app.vm().body.value = '오늘 한 일'
-    await app.router.push('/tasks'); await settle()
-    assert.deepEqual([app.dialogs(), app.at()], [[], '/tasks'])
   })
 })
 

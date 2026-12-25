@@ -1,13 +1,15 @@
 <!-- 환경설정 > 화면 테마. 라이트·다크·고대비·파스텔과 시스템 따르기를 고르면 미리보기에만 먼저 반영하고, 적용하기에서 계정(로그인)·이 브라우저에 저장한다(DESIGN.md 2장 Theme modes). -->
 <script setup>
 import { tr } from '../../store/locale'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { saveTheme, themeState } from '../../store/theme'
 import { appearance, DENSITIES, FONT_SIZES } from '../../store/appearance'
 import { contrast, isHex } from '../../utils/colorTheme.mjs'
-import { session } from '../../features/auth/session.js'
+import { ownSignOut, session } from '../../features/auth/session.js'
 import { sameTheme, themeErrorText, THEME_DEFAULT } from '../../features/settings/themeAccount.mjs'
 import TbButton from '../../design-system/components/TbButton.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 
 const MODES = [
   { id: 'light', label: '라이트', desc: '밝은 바탕의 기본 화면' },
@@ -29,6 +31,22 @@ const message = ref('')
 const dirty = computed(() => !sameTheme(draft, themeState))
 // 다른 곳(로그인 직후 계정 테마 불러오기 등)에서 적용 테마가 바뀌면 고치지 않은 미리보기도 따라간다
 watch(() => snapshot(), (now, before) => { if (sameTheme(draft, before)) Object.assign(draft, now) })
+
+// 저장하지 않은 값이 있으면 떠나거나 새로 고치기 전에 묻는다. 이 창에서 로그아웃해 떠날 때만 묻지 않는다(ownSignOut은 계정이 바뀌는 순간에만 켜져 있다)
+let signedOut = false
+watch(() => session.userId, () => { signedOut = ownSignOut.active }, { flush: 'sync' })
+const unsaved = () => dirty.value && !signedOut
+const mayLeave = async () => !unsaved() || await tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
+onBeforeRouteLeave(mayLeave)
+// 설정 구역을 옮기면 leave가 아니라 update다. /settings는 프로필을 그려 그 둘은 같은 화면이다(SettingsView)
+onBeforeRouteUpdate((to, from) => (to.params.section || 'profile') === (from.params.section || 'profile') || mayLeave())
+function guardUnload(event) {
+  if (!unsaved()) return
+  event.preventDefault()
+  event.returnValue = true
+}
+onMounted(() => globalThis.window?.addEventListener('beforeunload', guardUnload))
+onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', guardUnload))
 
 const systemDark = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)')?.matches
 /** 미리보기에 실제로 보일 모드. 시스템 따르기를 켜면 기기 설정에 따라 다크 또는 라이트다. */
