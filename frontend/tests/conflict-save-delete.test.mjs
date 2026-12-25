@@ -2527,34 +2527,40 @@ test('이 창의 로그아웃 단추로 끝냈거나 다른 계정으로 바뀌�
   }
 })
 
-test('적던 내용이 있어도 삭제한 뒤 목록으로 갈 때는 묻지 않는다', (t) => forEachDetail(t, async ({ detail, screen, type }) => {
+test('적던 내용이 있어도 삭제한 뒤 목록으로 갈 때는 묻지 않는다', (t) => forEachDetail(t, async ({ name, detail, screen, type }) => {
   type('적던 제목')
   const removing = screen.vm.remove()
   await flush()
-  confirmState.resolve?.(true)
+  // 할 일에만 삭제 확인 창이 있다. D-Day에서 누르면 뒤에 뜬 '버릴까요?'에 대신 답하게 된다
+  if (name === '할 일') confirmState.resolve(true)
   await removing
   await flush()
   assert.deepEqual([confirmState.open, screen.at()], [false, detail.list])
 }))
 
-test('로그인 전의 기록을 적던 중에 삭제해도 묻지 않는다', async (t) => {
+test('로그인 전의 기록은 적은 것이 없으면 묻지 않고, 적던 중에 삭제해도 묻지 않는다', async (t) => {
   session.userId = null
   await flush()
   const { tasks } = await load('store/appState.js')
   const backup = tasks.value
   t.after(() => { tasks.value = backup })
   tasks.value = [{ id: 1, title: '회의', category: '업무' }]
-  const screen = await routed(t, '/tasks/1')
-  assert.deepEqual([screen.warns(), (await screen.move('/other'))[0]], [false, false], '예전 기록에 없는 우선순위는 고친 것이 아니다')
-  await screen.move('/tasks/1')
-  screen.vm.draft.title = '적던 제목'
-  assert.equal(screen.warns(), true)
-  const removing = screen.vm.remove()
-  await flush()
-  confirmState.resolve(true)
-  await removing
-  await flush()
-  assert.deepEqual([confirmState.open, screen.at()], [false, '/tasks'])
+  // 예전 기록에는 우선순위(할 일)·ISO 날짜와 내용(D-Day)이 없다. 화면이 채운 기본값은 고친 것이 아니다
+  for (const [url, list] of [['/tasks/1', '/tasks'], ['/dday/5', '/dday']]) {
+    await t.test(url, async (t) => {
+      const screen = await routed(t, url)
+      assert.deepEqual([screen.warns(), (await screen.move('/other'))[0]], [false, false])
+      await screen.move(url)
+      screen.vm.draft.title = '적던 제목'
+      assert.equal(screen.warns(), true)
+      const removing = screen.vm.remove()
+      await flush()
+      if (url.startsWith('/tasks')) confirmState.resolve(true)
+      await removing
+      await flush()
+      assert.deepEqual([confirmState.open, screen.at()], [false, list])
+    })
+  }
 })
 
 test('위쪽 알림에서 다른 기록을 열 때도 한 번만 묻고, 버리지 않으면 알림과 적던 내용이 남는다', (t) => forEachDetail(t, async ({ name, detail, server, screen, title, type }) => {
