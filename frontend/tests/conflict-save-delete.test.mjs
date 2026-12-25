@@ -3,7 +3,7 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { compile, createRenderer, h, ref, ssrContextKey } from 'vue'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView, useRoute } from 'vue-router'
 import { drawn, load, mount, startSsr, stopSsr } from './helpers/ssr.mjs'
 import { translate } from '../src/features/i18n/translate.mjs'
 
@@ -2405,3 +2405,175 @@ test('나누기를 다시 확인하는 사이 삭제를 시작해도, 나누기�
   }
   for (const text of ['나누기는 저장됐어요.', REOPEN]) assert.doesNotMatch(translate(text, 'en'), /[가-힣]/, text)
 })
+
+/* ---------- 저장하지 않고 떠날 때(IMP-076 (2)) ---------- */
+/** 실제 화면을 RouterView 안에서 돌린다. 나가기 확인은 RouterView가 그린 화면에만 붙는다. */
+async function routed(t, url) {
+  const [Task, Dday] = await Promise.all(['views/tasks/TaskDetailView.vue', 'views/home/DdayDetailView.vue'].map(async (file) => (await load(file)).default))
+  const unload = new Set()
+  globalThis.window = { addEventListener: (name, run) => { if (name === 'beforeunload') unload.add(run) }, removeEventListener: (name, run) => { if (name === 'beforeunload') unload.delete(run) } }
+  // 앱처럼 /tasks/:id는 목록 화면이 id를 넘겨 그려, 할 일끼리는 같은 화면을 다시 쓴다
+  const TaskHost = { setup() { const route = useRoute(); return () => h(Task, { id: route.params.id, embedded: true }) } }
+  const blank = { render: () => null }
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/tasks/:id', component: TaskHost }, { path: '/dday/:id', component: Dday }, { path: '/:p(.*)*', component: blank }] })
+  const node = () => ({})
+  const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {} })
+  const app = createApp({ render: () => h(RouterView) }).use(router).provide(ssrContextKey, {})
+  const screen = { router }
+  app.mixin({ created() { if (this.$.type === Task || this.$.type === Dday) screen.vm = this.$.setupState } })
+  app.config.warnHandler = () => {}
+  await router.push(url)
+  app.mount({})
+  t.after(() => { app.unmount(); confirmState.resolve?.(false); delete globalThis.window })
+  await flush()
+  const at = () => router.currentRoute.value.path
+  /** 옮겨 본다. 물으면 answer로 답한다. 물었는지와 그 뒤의 주소를 돌려준다. */
+  const move = async (to, answer = false) => {
+    const moving = router.push(to)
+    await flush()
+    const asked = confirmState.open
+    if (asked) confirmState.resolve(answer)
+    await moving
+    await flush()
+    assert.equal(confirmState.open, false, `${to}: 두 번 묻지 않는다`)
+    return [asked, at()]
+  }
+  /** 새로 고치거나 닫을 때 브라우저의 확인을 띄우는가. */
+  const warns = () => { let stopped = false; for (const run of unload) run({ preventDefault() { stopped = true } }); return stopped }
+  return Object.assign(screen, { at, move, warns })
+}
+const DETAILS = {
+  '할 일': { ...SCREENS['할 일'], list: '/tasks', one: (id) => '/tasks/' + id },
+  'D-Day': { ...SCREENS['D-Day'], list: '/dday', one: (id) => '/dday/' + id },
+}
+/** 할 일·D-Day 두 화면에서 d1을 열어 둔다. */
+const forEachDetail = async (t, run) => {
+  for (const [name, detail] of Object.entries(DETAILS)) {
+    await t.test(name, async (t) => {
+      const server = await signIn(detail.base, [{ ...detail.row, id: 'd1' }, { ...detail.row, id: 'd2', title: '다른 것' }])
+      const screen = await routed(t, detail.one('d1'))
+      await run({ name, detail, server, screen, title: () => screen.vm.draft.title, type: (value) => { screen.vm.draft.title = value } })
+    })
+  }
+}
+
+test('할 일·D-Day 상세는 적던 내용이 있으면 다른 기록·목록·화면으로 가기 전과 새로 고치기 전에 묻는다', (t) => forEachDetail(t, async ({ detail, screen, title, type }) => {
+  assert.equal(screen.warns(), false)
+  assert.deepEqual(await screen.move('/other'), [false, '/other'], '적은 것이 없으면 묻지 않는다')
+  await screen.move(detail.one('d1'))
+  type('적던 제목')
+  assert.equal(screen.warns(), true)
+  assert.deepEqual(await screen.move(detail.one('d1') + '?from=here'), [false, detail.one('d1')], '같은 기록 안에서는 묻지 않는다')
+  for (const to of [detail.one('d2'), detail.list, '/other']) assert.deepEqual([await screen.move(to), title()], [[true, detail.one('d1')], '적던 제목'], to)
+  assert.deepEqual(await screen.move(detail.one('d2'), true), [true, detail.one('d2')])
+  assert.deepEqual([title(), screen.warns(), await screen.move(detail.list)], ['다른 것', false, [false, detail.list]])
+}))
+
+test('저장한 뒤에는 묻지 않고, 누른 그대로 저장하는 중에도 묻지 않는다. 누른 뒤에 더 적었으면 묻는다', (t) => forEachDetail(t, async ({ detail, server, screen, type }) => {
+  // 저장하면서 다듬는 앞뒤 빈칸은 고친 것으로 치지 않는다
+  type('  내 제목  ')
+  await screen.vm.save()
+  await flush()
+  assert.deepEqual([screen.warns(), await screen.move(detail.list)], [false, [false, detail.list]])
+  await screen.move(detail.one('d1'))
+  type('보낸 제목')
+  let release = holdOne(server, 'PUT'), saved = screen.vm.save()
+  await flush()
+  // 새로 고치면 메모리에 남길 곳이 없어 저장하는 중에도 묻는다
+  assert.equal(screen.warns(), true)
+  assert.deepEqual(await screen.move(detail.list), [false, detail.list])
+  release()
+  await saved
+  await flush()
+  await screen.move(detail.one('d1'))
+  type('또 보낸 제목')
+  release = holdOne(server, 'PUT'), saved = screen.vm.save()
+  await flush()
+  type('누른 뒤에 더 적은 제목')
+  assert.deepEqual(await screen.move(detail.list), [true, detail.one('d1')])
+  release()
+  await saved
+}))
+
+test('할 일의 마감일을 지우고 저장하면 남은 마감 시각 때문에 묻지 않는다', async (t) => {
+  await signIn('/api/tasks', [{ id: 'd1', title: '회의', status: 'TODO', due: '2026-12-31', dueTime: '10:00' }])
+  const screen = await routed(t, '/tasks/d1')
+  screen.vm.draft.date = ''
+  await screen.vm.save()
+  await flush()
+  assert.deepEqual(await screen.move('/tasks'), [false, '/tasks'])
+})
+
+test('이 창의 로그아웃 단추로 끝냈거나 다른 계정으로 바뀌었으면 묻지 않고, 로그인이 만료됐으면 묻는다', async (t) => {
+  const { ownSignOut } = await load('features/auth/session.js')
+  const ways = {
+    '로그아웃 단추': [() => { ownSignOut.active = true; session.userId = null; ownSignOut.active = false }, false],
+    '다른 계정': [() => { session.userId = 'u2' }, false],
+    '로그인 만료': [() => { session.userId = null }, true],
+  }
+  for (const [way, [leave, asks]] of Object.entries(ways)) {
+    await t.test(way, (t) => forEachDetail(t, async ({ detail, screen, type }) => {
+      type('적던 제목')
+      leave()
+      await flush()
+      assert.deepEqual([screen.warns(), (await screen.move('/other'))[0]], [asks, asks])
+    }))
+  }
+})
+
+test('적던 내용이 있어도 삭제한 뒤 목록으로 갈 때는 묻지 않는다', (t) => forEachDetail(t, async ({ detail, screen, type }) => {
+  type('적던 제목')
+  const removing = screen.vm.remove()
+  await flush()
+  confirmState.resolve?.(true)
+  await removing
+  await flush()
+  assert.deepEqual([confirmState.open, screen.at()], [false, detail.list])
+}))
+
+test('로그인 전의 기록을 적던 중에 삭제해도 묻지 않는다', async (t) => {
+  session.userId = null
+  await flush()
+  const { tasks } = await load('store/appState.js')
+  const backup = tasks.value
+  t.after(() => { tasks.value = backup })
+  tasks.value = [{ id: 1, title: '회의', category: '업무' }]
+  const screen = await routed(t, '/tasks/1')
+  assert.deepEqual([screen.warns(), (await screen.move('/other'))[0]], [false, false], '예전 기록에 없는 우선순위는 고친 것이 아니다')
+  await screen.move('/tasks/1')
+  screen.vm.draft.title = '적던 제목'
+  assert.equal(screen.warns(), true)
+  const removing = screen.vm.remove()
+  await flush()
+  confirmState.resolve(true)
+  await removing
+  await flush()
+  assert.deepEqual([confirmState.open, screen.at()], [false, '/tasks'])
+})
+
+test('위쪽 알림에서 다른 기록을 열 때도 한 번만 묻고, 버리지 않으면 알림과 적던 내용이 남는다', (t) => forEachDetail(t, async ({ name, detail, server, screen, title, type }) => {
+  const late = await load('features/records/failedSaves.mjs')
+  // 다른 기록의 저장이 옮긴 뒤 실패해 알림이 남았다
+  await screen.move(detail.one('d2'))
+  type('보내지 못한 제목')
+  server.fail = (method) => (method === 'PUT' ? new Promise((resolve) => setImmediate(() => { server.fail = () => 0; resolve(500) })) : 0)
+  const saved = screen.vm.save()
+  await screen.move(detail.one('d1'))
+  await saved
+  await flush()
+  assert.equal(late.failedSaves.length, 1, name)
+  type('지금 적던 제목')
+  const press = async (answer) => {
+    const opening = late.openFailedSave(late.failedSaves[0].key)
+    await flush()
+    assert.equal(confirmState.open, true)
+    confirmState.resolve(answer)
+    await opening
+    await flush()
+    assert.equal(confirmState.open, false, '두 번 묻지 않는다')
+  }
+  await press(false)
+  assert.deepEqual([screen.at(), title(), late.failedSaves.length, late.opening.value], [detail.one('d1'), '지금 적던 제목', 1, ''])
+  await press(true)
+  assert.deepEqual([screen.at(), title(), late.failedSaves.length], [detail.one('d2'), '보내지 못한 제목', 0])
+}))

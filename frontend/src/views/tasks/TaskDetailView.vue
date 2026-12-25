@@ -1,12 +1,13 @@
 <script setup>
 import { tr } from '../../store/locale'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { tasks, taskStore, eventStore } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { sameChecklist } from '../../features/records/taskStore.mjs'
 import { mayDiscard, opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
-import { session } from '../../features/auth/session.js'
+import { ownSignOut, session } from '../../features/auth/session.js'
+import { taskFieldsChanged } from '../../features/records/taskRecords.mjs'
 import { reveal } from '../../composables/reveal.js'
 import { createLinkClient } from '../../features/records/recordLinks.mjs'
 import { startRecordingFrom } from '../../features/recording/useRecording.js'
@@ -61,7 +62,23 @@ const stillOn = (id, state) => {
 
 // 할 일을 열 때마다 는다. 저장하는 중에 갔다 돌아오면 같은 할 일이어도 입력을 새로 채웠다
 let visit = 0
-const typed = () => JSON.stringify(draft.value) !== JSON.stringify(toDraft(base.value, baseline.value))
+// 저장이 다듬는 값(제목 앞뒤 빈칸, 마감일 없는 시각)은 고친 것으로 치지 않는다
+const typed = () => taskFieldsChanged({ ...toDraft(base.value, []), title: base.value.title.trim() }, { ...draft.value, dueTime: draft.value.date ? draft.value.dueTime : '' }) || !sameChecklist(baseline.value, draft.value.subtasks)
+/* 저장하지 않은 내용이 있으면 떠나기 전에 묻는다(IMP-076 (2)) */
+let draftOwner = session.userId, signedOut = false, pressed = '', removed = false
+// 이 창의 로그아웃 단추로 바뀐 것인지는 계정이 바뀌는 순간에만 알 수 있다
+watch(() => session.userId, () => { signedOut = ownSignOut.active }, { flush: 'sync' })
+// 다른 계정이 됐으면 앞 계정의 입력이라 묻지 않는다. 로그인이 만료됐으면 입력이 아직 이 화면에 남아 있어 묻는다
+const unsaved = () => !!base.value && !removed && !signedOut && (session.userId ? session.userId === draftOwner && !!task.value : true) && typed()
+const sentAs = () => JSON.stringify([currentId.value, draft.value])
+// 누른 그대로 저장하는 중이면 묻지 않는다. 실패하면 위쪽 알림이 입력을 들고 있다(DEC-177)
+const mayLeave = async () => !unsaved() || (saving.state.status === 'saving' && sentAs() === pressed) || mayDiscard()
+onBeforeRouteLeave(mayLeave)
+// 같은 화면에서 다른 할 일로 바뀐다
+onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || mayLeave())
+const guardUnload = (event) => { if (unsaved()) { event.preventDefault(); event.returnValue = '' } }
+onMounted(() => globalThis.window?.addEventListener('beforeunload', guardUnload))
+onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', guardUnload))
 const stamps = (items) => items.map(item => item.id + ' ' + item.version).sort().join()
 async function begin(id) {
   const mine = ++visit
@@ -72,7 +89,7 @@ async function begin(id) {
   settle(recordStart)
   recordRunning.value = false
   if (id == null) return
-  if (base.value?.id !== id) { base.value = { ...task.value }; baseline.value = []; draft.value = toDraft(task.value, []) }
+  if (base.value?.id !== id) { base.value = { ...task.value }; baseline.value = []; draft.value = toDraft(task.value, []); draftOwner = session.userId }
   checklist.value = { status: 'loading', error: null }
   const entry = taskMode.value === 'server' ? await taskStore.loadChecklist(task.value) : taskStore.checklist(task.value)
   // 읽는 사이 옮겼거나 다시 열었으면 늦은 답이 새로 채운 입력을 덮지 않게 한다
@@ -147,6 +164,7 @@ async function save() {
     if (moved()) throw { kind: 'changed' }
     return send()
   }
+  if (saving.state.status !== 'saving') pressed = sentAs()
   const result = await saving.run(send)
   // 그사이 다른 할 일로 옮겼으면 앞 할 일의 결과를 새 할 일의 기준(version)·입력에 넣지 않는다(다음 저장이 앞 할 일을 덮지 않게)
   // 돌아와 저장 전 내용으로 다시 채운 입력도 같다. 새 기준을 붙이면 다음 저장이 방금 저장한 내용을 모르고 덮는다. 실패는 위쪽 알림이 맡는다
@@ -268,7 +286,7 @@ async function remove() {
   const result = await removing.run(() => taskStore.remove({ ...task.value, version: seen }))
   // 그사이 다른 할 일로 옮겼으면 이동·실패 문구 없이 둔다. 아니면 지운 상세로 뒤로 가기가 돌아오지 않게 기록을 바꾼다
   if (result.busy || !stillOn(id, removing)) return
-  if (result.ok || result.error?.kind === 'notFound') router.replace('/tasks')
+  if (result.ok || result.error?.kind === 'notFound') { removed = true; router.replace('/tasks') }
   else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest }, checklist: result.error.latestChecklist.map(item => ({ ...item })) }
   else void reveal(removeNote)
 }

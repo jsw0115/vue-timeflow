@@ -2,13 +2,13 @@
 import AppIcon from '../../components/icons/AppIcon.vue'
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
-import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { findDday, togglePin, updateDday, removeDday, ddayStore, ddayNotice } from '../../store/ddays'
 import { ddayText } from '../../features/records/dayBoundary.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { mayDiscard, opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
-import { session } from '../../features/auth/session.js'
+import { ownSignOut, session } from '../../features/auth/session.js'
 import { reveal } from '../../composables/reveal.js'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
@@ -32,9 +32,11 @@ let alive = true
 onBeforeUnmount(() => { alive = false })
 // 앞 D-Day 요청이 아직 진행 중이면 그 '저장하는 중'은 남겨 겹쳐 보내지 않게 하고, 끝나면 그 요청 쪽에서 지운다
 const settle = (state) => { if (state.state.status !== 'saving') state.reset() }
+let draftOwner = session.userId, signedOut = false, pressed = '', removed = false
 watchEffect(() => {
   if (!item.value || base.value?.id === item.value.id) return
   base.value = { ...item.value }
+  draftOwner = session.userId
   draft.value = { title: item.value.title, category: item.value.category, date: '', body: item.value.body || '' }
   // 같은 화면에서 다른 D-Day로 옮기면 앞 D-Day의 비교 화면과 저장·삭제 문구를 남기지 않는다(다시 저장이 앞 D-Day를 덮지 않게)
   conflict.value = null
@@ -47,6 +49,7 @@ async function save() {
   conflict.value = null
   const opened = base.value, input = draft.value, owner = session.userId
   const send = () => updateDday(opened.id, { title: input.title.trim(), category: input.category, date: input.date, body: input.body }, opened)
+  if (saving.state.status !== 'saving') pressed = sentAs()
   const result = await saving.run(send)
   if (result.busy) return
   // 그사이 다른 D-Day로 옮겼으면(돌아와 입력을 새로 채운 때도) 결과를 지금의 기준·입력에 넣지 않는다(다음 저장이 덮지 않게). 실패는 위쪽 알림이 맡는다
@@ -72,8 +75,22 @@ const compareRows = computed(() => {
 // 지금 입력을 저장하면 그 기록과 같아지는가. 비교 표의 날짜에는 연도가 없어 따로 본다
 const typedIs = (record) => {
   const { title, category, body, date } = draft.value
-  return title.trim() === record.title && category === record.category && body === (record.body ?? '') && (date || base.value.isoDate) === record.isoDate
+  return title.trim() === record.title.trim() && category === record.category && body === (record.body ?? '') && (date || base.value.isoDate) === record.isoDate
 }
+/* 저장하지 않은 내용이 있으면 떠나기 전에 묻는다(IMP-076 (2)) */
+// 이 창의 로그아웃 단추로 바뀐 것인지는 계정이 바뀌는 순간에만 알 수 있다
+watch(() => session.userId, () => { signedOut = ownSignOut.active }, { flush: 'sync' })
+// 다른 계정이 됐으면 앞 계정의 입력이라 묻지 않는다. 로그인이 만료됐으면 입력이 아직 이 화면에 남아 있어 묻는다
+const unsaved = () => !!base.value && !removed && !signedOut && (session.userId ? session.userId === draftOwner && !!item.value : true) && !typedIs(base.value)
+const sentAs = () => JSON.stringify([base.value?.id, draft.value])
+// 누른 그대로 저장하는 중이면 묻지 않는다. 실패하면 위쪽 알림이 입력을 들고 있다(DEC-177)
+const mayLeave = async () => !unsaved() || (saving.state.status === 'saving' && sentAs() === pressed) || mayDiscard()
+onBeforeRouteLeave(mayLeave)
+// 같은 화면에서 다른 D-Day로 바뀐다
+onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || mayLeave())
+const guardUnload = (event) => { if (unsaved()) { event.preventDefault(); event.returnValue = '' } }
+onMounted(() => globalThis.window?.addEventListener('beforeunload', guardUnload))
+onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', guardUnload))
 // 알림에서 열었으면 남겨 둔 입력으로 잇는다. 그사이 바뀌었으면 비교하고, 내 입력이 이미 들어 있으면 저장된 것이다
 watch([opening, () => item.value?.id], async ([key, id]) => {
   if (!id || key !== 'dday:' + id || (!typedIs(base.value) && !(await mayDiscard()))) return
@@ -115,7 +132,7 @@ async function remove() {
   const result = await removing.run(() => removeDday(id, conflict.value ? conflict.value.latest : base.value))
   // 그사이 다른 D-Day로 옮겼으면 이동·비교 화면·실패 문구 없이 둔다
   if (!alive || base.value?.id !== id) return removing.reset()
-  if (result.ok || result.error?.kind === 'notFound') router.push('/dday')
+  if (result.ok || result.error?.kind === 'notFound') { removed = true; router.push('/dday') }
   else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
   else void reveal(removeNote)
 }
