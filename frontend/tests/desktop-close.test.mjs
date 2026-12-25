@@ -11,8 +11,13 @@ const open = () => { const app = launch(); const [main] = app.windows; return { 
 const asked = (app) => app.boxes.map(({ box }) => (box.message === ASK ? 'admin' : 'leave'))
 const alive = (...windows) => windows.map((window) => !window.destroyed)
 
+// Option+닫기 단추(모두 닫기)는 한 차례에 모든 창에 닫기를 보낸다. 앞에 있는 창부터다
+const closeAll = (...windows) => windows.filter(Boolean).forEach((window) => window.close())
 /** 빨간 단추·Cmd+W는 main.close(), Cmd+Q는 app.pressQuit()이다 */
-const WAYS = { '주 창 닫기': ({ main }) => main.close(), '앱 끝내기': ({ app }) => app.pressQuit() }
+const WAYS = {
+  '주 창 닫기': ({ main }) => main.close(), '앱 끝내기': ({ app }) => app.pressQuit(),
+  'Option+닫기(주 창이 앞)': ({ main, admin }) => closeAll(main, admin), 'Option+닫기(관리자 창이 앞)': ({ main, admin }) => closeAll(admin, main),
+}
 const act = async (way, opened, ...answers) => {
   opened.app.answers.push(...answers)
   WAYS[way](opened)
@@ -39,6 +44,23 @@ test('관리자 창만 닫을 때는 묻지 않는다', async () => {
   admin.close()
   await settle()
   assert.deepEqual([asked(app), alive(main, admin)], [[], [true, false]])
+})
+
+test('관리자 창만 닫을 때 저장하지 못한 변경은 따로 묻는다. Option+닫기를 취소한 뒤에도 같다', async () => {
+  for (const before of ['주 창 닫기', 'Option+닫기(관리자 창이 앞)']) {
+    const opened = open()
+    const { app, main, admin } = opened
+    await act(before, opened, CANCEL)
+    admin.dirty = true
+    app.answers.push(CANCEL)
+    admin.close()
+    await settle()
+    assert.deepEqual([asked(app), alive(main, admin)], [['admin', 'leave'], [true, true]], before)
+    app.answers.push(OK)
+    admin.close()
+    await settle()
+    assert.deepEqual([asked(app), alive(main, admin)], [['admin', 'leave', 'leave'], [true, false]], before)
+  }
 })
 
 test('관리자 창이 있으면 주 창에 묻는다. 기본과 Esc는 취소이고, 취소하면 둘 다 남아 다음에 다시 묻는다', async () => {

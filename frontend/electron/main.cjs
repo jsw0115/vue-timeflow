@@ -25,6 +25,8 @@ const admins = new Set()
 const adminOpen = () => [...admins].some((window) => !window.isDestroyed())
 // 관리자 창 때문에 앱 끝내기를 멈추고 주 창부터 닫는 중인가
 let quitting = false
+// 주 창의 닫기를 묻는 중이거나 막 답했는가. 같은 차례에 온 관리자 창의 닫기(Option+닫기 단추)를 버린다
+let askingClose = false
 
 // 포장한 앱의 출처는 timebar://app이다. file://은 출처가 null이라 서버가 거절하고, history 라우터가 파일 경로를 화면 주소로 읽는다.
 // 화면 설정과 보내지 않은 기록이 출처에 묶이므로 배포한 뒤에는 바꾸지 않는다
@@ -79,10 +81,28 @@ function guardWindow(window) {
 
   // 관리자 창은 주 창이 사라지면 이탈 확인 없이 함께 사라진다. 그 전에 묻는다(DEC-188). close는 beforeunload보다 먼저 온다
   if (window === mainWindow) window.on('close', (event) => {
-    if (!adminOpen() || dialog.showMessageBoxSync(window, { type: 'warning', defaultId: 1, cancelId: 1, ...CLOSE_ADMIN[language] }) === 0) return
+    if (!adminOpen()) return
+    askingClose = true
+    const close = dialog.showMessageBoxSync(window, { type: 'warning', defaultId: 1, cancelId: 1, ...CLOSE_ADMIN[language] }) === 0
+    setImmediate(() => { askingClose = false })
+    if (close) return
     event.preventDefault()
     quitting = false
   })
+  // Option+닫기 단추는 한 차례에 모든 창에 닫기를 보낸다(앞 창부터). 관리자 창의 닫기는 한 박자 미뤄, 주 창의 닫기가 함께 오지 않았을 때만 닫는다.
+  // 주 창과 함께 닫는 것은 주 창이 사라지면서 한다
+  else {
+    let alone = false
+    window.on('close', (event) => {
+      if (alone || mainWindow.isDestroyed()) { alone = false; return }
+      event.preventDefault()
+      if (!askingClose) setImmediate(() => {
+        if (askingClose || window.isDestroyed()) return
+        alone = true
+        window.close()
+      })
+    })
+  }
 
   // 로그인 값은 앱 화면만 읽고 쓴다. 이미 사라진 화면은 senderFrame이 null이다. 이 창에만 두어 인쇄 창에는 처리기가 없다
   const fromApp = (run) => (event, value) => {
