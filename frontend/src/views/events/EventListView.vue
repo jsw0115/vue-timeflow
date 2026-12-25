@@ -286,7 +286,8 @@ function closeDetail() {
 let retryAction = null
 const saveShown = () => (scope.value === 'this' ? saveOccurrence() : saveDetail())
 // 다른 범위에 저장 안 한 입력은 저장 뒤 창이 닫히면 사라지므로 보내기 전에 묻는다(IMP-080 ①)
-// stash의 unsent는 거절된 저장도 보낸 것으로 세어 쓰지 않는다. 서버가 받았을 수 있는 것은 나누기뿐이고 그때는 막혀 묻지 않는다
+// stash의 unsent는 거절된 저장도 보낸 것으로 세어 쓰지 않는다. 시간 초과·5xx는 서버가 받았을 수 있지만 알 수 없어 묻고,
+// 나누기의 새 일정이 남았거나 저장된 것을 확인한 창은 막혀 있어 묻지 않는다
 const stashedScopes = () => SCOPES.filter((s) => stash.value[s.id])
 /** 버리고 보내도 되면 true. 묻는 사이 창·일정·계정이 바뀌었거나 저장·삭제가 시작됐으면 false다. */
 async function confirmDrop() {
