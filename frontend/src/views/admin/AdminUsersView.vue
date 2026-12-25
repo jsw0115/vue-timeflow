@@ -7,7 +7,7 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { session } from '../../features/auth/session.js'
-import { adminAccess, adminClient } from '../../features/admin/admin.js'
+import { adminAccess, adminClient, twoFactorStatus } from '../../features/admin/admin.js'
 import { ACCOUNT_ROLES, CLOSED_STATE, adminErrorText, hasAdminRole, toUserRow } from '../../features/admin/adminClient.mjs'
 
 /**
@@ -67,12 +67,13 @@ function stateClass(s) {
 const busy = ref('')
 const notice = ref('')
 const actionError = ref('')
-async function act(key, task, done) {
+/** offline은 연결이 끊겼을 때 대신 보일 안내다. */
+async function act(key, task, done, offline) {
   if (busy.value) return
   busy.value = key
   actionError.value = ''
   notice.value = ''
-  try { await task(); notice.value = done; await load() } catch (e) { actionError.value = adminErrorText(e) } finally { busy.value = '' }
+  try { await task(); notice.value = done; await load() } catch (e) { actionError.value = (e.status == null && offline) || adminErrorText(e) } finally { busy.value = '' }
 }
 const isSuper = computed(() => (adminAccess.roles ?? []).includes('SUPER_ADMIN'))
 /** 이 행의 정지·로그아웃을 내가 할 수 있는지. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다. */
@@ -133,6 +134,15 @@ async function forceLogout(u) {
   }))) return
   act('logout:' + u.id, () => adminClient.forceLogout(u), tr('{name}님을 모든 기기에서 로그아웃했어요.', { name: u.name }))
 }
+async function resetTwoFactor(u) {
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{name}’의 2단계 인증을 초기화할까요?', { name: u.name }),
+    description: tr('등록한 인증 앱과 복구 코드가 지워지고 모든 기기에서 로그아웃돼요. 본인이 요청했는지 먼저 확인해 주세요.'),
+    confirmLabel: tr('초기화'),
+  }))) return
+  act('2fa:' + u.id, () => adminClient.resetTwoFactor(u), tr('2단계 인증을 초기화했어요. 다음에 로그인할 때 다시 등록해요.'), '초기화하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
+}
 </script>
 
 <template>
@@ -171,7 +181,7 @@ async function forceLogout(u) {
     <div class="row" style="grid-template-columns: 1.1fr 1.6fr 1.3fr .8fr 1fr 1.8fr" v-for="u in visible" :key="u.id">
       <label>{{ u.name }}</label>
       <span>{{ u.email }}</span>
-      <span class="user-roles"><small v-for="label in u.roleLabels" :key="label" class="tag">{{ tr(label) }}</small><small v-if="!u.roleLabels.length" class="form-note" style="margin: 0">{{ tr('일반') }}</small></span>
+      <span class="user-roles"><small v-for="label in u.roleLabels" :key="label" class="tag">{{ tr(label) }}</small><small v-if="!u.roleLabels.length" class="form-note" style="margin: 0">{{ tr('일반') }}</small><small v-if="twoFactorStatus.enabled && u.twoFactor === false" class="tag">{{ tr('2단계 인증 등록 전') }}</small></span>
       <span class="badge" :class="stateClass(u.state)">{{ tr(u.state) }}</span>
       <span class="figure">{{ u.joined }}</span>
       <span v-if="u.status === 'DELETED' || u.state === CLOSED_STATE" class="form-note" style="margin: 0">{{ u.status === 'DELETED' ? tr('삭제된 계정') : tr('본인이 탈퇴해 닫힌 계정') }}</span>
@@ -180,6 +190,7 @@ async function forceLogout(u) {
         <template v-if="u.id !== session.userId && canManage(u)">
           <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'status:' + u.id ? 'true' : undefined" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
           <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'logout:' + u.id ? 'true' : undefined" @click="forceLogout(u)">{{ busy === 'logout:' + u.id ? tr('처리하는 중') : tr('강제 로그아웃') }}</button>
+          <button v-if="twoFactorStatus.enabled && hasAdminRole(u.roles)" class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === '2fa:' + u.id ? 'true' : undefined" @click="resetTwoFactor(u)">{{ busy === '2fa:' + u.id ? tr('처리하는 중') : tr('2단계 인증 초기화') }}</button>
         </template>
         <small v-else-if="u.id === session.userId" class="form-note" style="margin: 0">{{ tr('내 계정') }}</small>
         <small v-else class="form-note" style="margin: 0">{{ tr('관리자 계정은 최고 관리자만 바꿀 수 있어요') }}</small>

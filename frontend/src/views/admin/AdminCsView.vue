@@ -4,15 +4,14 @@ import { bodyLocale, tr, unit } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
-import { apiRequest } from '../../features/auth/apiRequest.js'
 import { listFocus } from '../../composables/useOverlayFocus.js'
-import { adminClient } from '../../features/admin/admin.js'
+import { adminClient, adminRequest } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import {
   REPLY_TEMPLATES, TICKET_CATEGORIES, TICKET_STATUSES, categoryLabel, createSupportClient, daysOpen, filterTickets, isOverdue, sortForTriage, statusLabel, statusOf, ticketMetrics,
 } from '../../features/support/tickets.mjs'
 
-const support = createSupportClient({ request: apiRequest })
+const support = createSupportClient({ request: adminRequest })
 const tickets = ref([])
 const names = ref(new Map())
 const status = ref('loading')

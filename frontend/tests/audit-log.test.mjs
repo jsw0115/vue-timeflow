@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { AUDIT_ACTIONS, auditCsv, createAuditClient, csvCell, describeAudit } from '../src/features/admin/auditLog.mjs'
 
 test('화면 동작 이름은 서버가 실제로 남기는 감사 코드와 같다', () => {
-  const service = readFileSync(new URL('../../backend/src/main/java/kr/timebar/diary/operations/AdminService.java', import.meta.url), 'utf8')
+  const service = ['AdminService', 'AdminTwoFactorService'].map((name) => readFileSync(new URL(`../../backend/src/main/java/kr/timebar/diary/operations/${name}.java`, import.meta.url), 'utf8')).join('\n')
   const fixed = [...service.matchAll(/audit\("([A-Z_]+)"/g)].map((m) => m[1])
   // create/update/delete는 공지·콘텐츠 종류에 _CREATE·_UPDATE·_DELETE를 붙여 남긴다(AdminController가 부르는 종류만)
   const typed = ['NOTICE', 'CONTENT'].flatMap((type) => ['CREATE', 'UPDATE', 'DELETE'].map((verb) => `${type}_${verb}`))
@@ -15,6 +15,8 @@ test('화면 동작 이름은 서버가 실제로 남기는 감사 코드와 같
 test('행을 화면 값으로 바꾸고 모르는 코드는 그대로 보인다', () => {
   assert.deepEqual(describeAudit({ action: 'USER_UPDATE', detail: { role: 'ADMIN', status: 'SUSPENDED' }, createdAt: '2026-11-21T01:02:03.456Z' }),
     { category: '계정', label: '계정 역할·상태 변경', detail: '역할: 관리자, 상태: 정지', at: '2026-11-21 01:02:03' })
+  assert.equal(describeAudit({ action: 'TWO_FACTOR_VERIFY', detail: { method: 'RECOVERY', recoveryLeft: 4 } }).detail, '확인 방법: 복구 코드, 남은 복구 코드: 4')
+  assert.equal(describeAudit({ action: 'TWO_FACTOR_VERIFY', detail: { method: 'APP' } }).detail, '확인 방법: 인증 앱')
   assert.equal(describeAudit({ action: 'NEW_THING' }).label, 'NEW_THING')
   assert.equal(describeAudit({ action: 'NEW_THING' }).category, '기타')
 })

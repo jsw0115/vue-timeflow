@@ -3,7 +3,7 @@
 // API 성공률·응답 시간·오류 수·장애 기록·알림 규칙은 서버가 모으지 않아 보이지 않는다고 알린다.
 import { bodyLocale, tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
-import { apiRequest } from '../../features/auth/apiRequest.js'
+import { adminRequest } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import { heapPercent, loadMonitoring, mib, uptimeLabel } from '../../features/admin/monitoring.mjs'
 
@@ -15,7 +15,7 @@ async function load() {
   status.value = 'loading'
   loadError.value = ''
   try {
-    data.value = await loadMonitoring(apiRequest)
+    data.value = await loadMonitoring(adminRequest)
     checkedAt.value = new Intl.DateTimeFormat(bodyLocale.value === 'ko' ? 'ko-KR' : 'en-US', { timeStyle: 'medium' }).format(new Date())
     status.value = 'ready'
   } catch (error) { loadError.value = adminErrorText(error); status.value = 'error' }

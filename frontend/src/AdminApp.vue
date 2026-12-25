@@ -1,16 +1,22 @@
 <script setup>
-import { computed, ref, watch, watchEffect } from 'vue'
+import { computed, nextTick, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { adminGroups } from './router'
 import AppIcon from './components/icons/AppIcon.vue'
 import BrandMark from './components/brand/BrandMark.vue'
 import { NAV_ICONS } from './components/icons/iconPaths.mjs'
-import { session } from './features/auth/session.js'
-import { adminAccess, refreshAdminAccess } from './features/admin/admin.js'
+import { renewTokens, session } from './features/auth/session.js'
+import { adminAccess, adminVerify, closeWithSession, loadTwoFactor, myTwoFactor, refreshAdminAccess, twoFactorStatus } from './features/admin/admin.js'
 import { ADMIN_ACCESS_TEXT, canUse, roleLabel } from './features/admin/adminClient.mjs'
 import { localeState, setBodyLocale, tr } from './store/locale'
 import { documentLang } from './features/i18n/translatedRoutes.mjs'
 import { useBackClose } from './shell/backButton.js'
+import MyTwoFactor from './features/admin/MyTwoFactor.vue'
+import TwoFactorCode from './features/admin/TwoFactorCode.vue'
+import { LOW_RECOVERY, twoFactorErrorText } from './features/admin/twoFactor.mjs'
+import TbBanner from './design-system/components/TbBanner.vue'
+import TbButton from './design-system/components/TbButton.vue'
+import TbModal from './design-system/components/TbModal.vue'
 
 /**
  * 관리자 전용 셸 — 사용자 화면과 완전히 분리된 레이아웃이다.
@@ -37,9 +43,40 @@ function toggleGroup(label) {
 
 // 권한은 서버가 정한다. 관리자 지표 API가 403이면 화면과 메뉴를 보이지 않고 안내만 둔다(PR-10 5단계, UF-117·UT-199)
 watch(() => session.userId, (id) => refreshAdminAccess(Boolean(id)), { immediate: true })
-// 사용자 창에서 로그아웃했거나 세션이 끝나 이 창의 세션이 비면, 사용자 창이 연 관리자 창은 닫는다
-watch(() => session.userId, (id, previous) => { if (!id && previous && window.opener) window.close() })
+// 사용자 창에서 로그아웃했거나 세션이 끝나 이 창의 세션이 비면, 사용자 창이 연 관리자 창은 닫는다. 아직 적지 못한 복구 코드가 있으면 미룬다
+watch(() => session.userId, closeWithSession)
 const allowed = computed(() => adminAccess.state === 'allowed')
+
+// 2단계 인증. 상태는 들어온 뒤 한 번 부른다. 상태를 모르면 단추를 보이고, 창에서 다시 부르게 한다
+watch(allowed, (yes) => { if (yes) loadTwoFactor() }, { immediate: true })
+const hasTwoFactor = computed(() => allowed.value && (twoFactorStatus.enabled || twoFactorStatus.state === 'error'))
+const lowRecovery = computed(() => twoFactorStatus.enabled && twoFactorStatus.recoveryLeft <= LOW_RECOVERY)
+const twoFactorStart = ref('menu')
+function openTwoFactor(start) { twoFactorStart.value = start; myTwoFactor.open = true }
+
+// 코드 확인. 들어올 때(code 상태)와 일하는 도중(428)이 같은 요청이고, 도중이면 화면을 그대로 둔다
+const checking = ref(false)
+const codeError = ref('')
+const verified = ref(false)
+const failedBefore = ref(0)
+const verifyBox = ref(null)
+watch(() => adminVerify.open, () => { verified.value = false; codeError.value = '' })
+async function checkCode(body) {
+  if (checking.value) return
+  const entering = adminAccess.state === 'code'
+  checking.value = true
+  codeError.value = ''
+  const answer = await renewTokens('/api/admin/2fa/verify', { method: 'POST', body: JSON.stringify(body) }).catch((error) => error)
+  checking.value = false
+  if (answer.status !== 200) { codeError.value = twoFactorErrorText(answer); return }
+  failedBefore.value = answer.data.failedBefore
+  if (entering) { await refreshAdminAccess(true); skipToMain(); return }
+  twoFactorStatus.recoveryLeft = answer.data.recoveryLeft
+  verified.value = true
+  await nextTick()
+  verifyBox.value?.querySelector?.('[data-initial-focus]')?.focus()
+}
+function closeVerify() { if (!checking.value) adminVerify.open = false }
 // 역할별 메뉴(S1): 내 관리자 역할로 쓸 수 있는 메뉴만 보인다. 숨김은 편의이고, 서버가 요청마다 역할을 다시 확인한다
 const visibleGroups = computed(() => adminGroups.map((group) => ({ ...group, items: group.items.filter((item) => canUse(adminAccess.roles, item.roles)) })).filter((group) => group.items.length))
 const firstMenu = computed(() => visibleGroups.value[0]?.items[0]?.path ?? null)
@@ -86,6 +123,7 @@ function backToApp() {
         </template>
       </nav>
       <div v-if="allowed" class="account"><i>{{ accountName.slice(0, 1) }}</i><span><b>{{ accountName }}</b><small>{{ roleNames || tr('관리자') }}</small></span></div>
+      <TbButton v-if="hasTwoFactor" class="admin-two-factor" @click="openTwoFactor('menu')">{{ tr('2단계 인증') }}</TbButton>
     </aside>
 
     <div v-if="mobileNav" class="scrim" @click="mobileNav = false"></div>
@@ -98,6 +136,10 @@ function backToApp() {
           <button class="review" style="margin: 0" @click="router.push('/admin/audit')">{{ tr('감사 로그') }}</button>
         </div>
       </header>
+      <div v-if="allowed && (failedBefore > 0 || lowRecovery)" class="admin-banners">
+        <TbBanner v-if="failedBefore > 0" tone="warning">{{ tr('지난 확인 뒤 틀린 코드가 {n}번 있었어요. 직접 한 일이 아니면 비밀번호를 바꿔 주세요.', { n: failedBefore }) }}<template #action><TbButton @click="failedBefore = 0">{{ tr('닫기') }}</TbButton></template></TbBanner>
+        <TbBanner v-if="lowRecovery" tone="warning">{{ tr('복구 코드가 {n}개 남았어요. 새로 받아 두세요.', { n: twoFactorStatus.recoveryLeft }) }}<template #action><TbButton @click="openTwoFactor('codes')">{{ tr('새로 받기') }}</TbButton></template></TbBanner>
+      </div>
       <template v-if="allowed && routeAllowed">
         <p v-if="demo" class="input-field-help admin-demo-note" role="note">{{ tr('이 화면은 아직 시연 데이터예요. 바꾼 내용은 서버에 저장되지 않아요.') }}</p>
         <router-view />
@@ -108,6 +150,7 @@ function backToApp() {
         </div>
       </section>
       <p v-else-if="adminAccess.state === 'checking'" class="input-field-help" role="status">{{ tr('관리자 권한을 확인하는 중이에요.') }}</p>
+      <section v-else-if="adminAccess.state === 'code'" class="card admin-code"><TwoFactorCode :busy="checking" :error="codeError" @submit="checkCode" /></section>
       <section v-else class="card">
         <div class="empty-state" role="alert"><p>{{ tr(ADMIN_ACCESS_TEXT[adminAccess.state] ?? ADMIN_ACCESS_TEXT.error) }}</p>
           <button v-if="adminAccess.state === 'signedOut'" type="button" class="button-secondary" @click="router.push('/auth/login')">{{ tr('로그인하기') }}</button>
@@ -116,9 +159,30 @@ function backToApp() {
         </div>
       </section>
     </main>
+
+    <!-- 권한 상태와 관계없이 그린다. 로그인이 끝나도 복구 코드를 적을 수 있어야 한다 -->
+    <MyTwoFactor v-if="myTwoFactor.open" :start="twoFactorStart" />
+    <TbModal v-if="adminVerify.open" size="sm" :title="tr('코드를 한 번 더 확인해 주세요')" @close="closeVerify">
+      <div ref="verifyBox" class="admin-verify">
+        <template v-if="verified">
+          <p id="admin-verify-done">{{ tr('확인했어요. 하던 일을 다시 눌러 주세요.') }}</p>
+          <TbButton variant="primary" data-initial-focus aria-describedby="admin-verify-done" @click="closeVerify">{{ tr('닫기') }}</TbButton>
+        </template>
+        <template v-else>
+          <p>{{ tr('계정과 역할을 바꾸려면 10분 안에 확인한 코드가 필요해요.') }}</p>
+          <TwoFactorCode :busy="checking" :error="codeError" @submit="checkCode" />
+        </template>
+      </div>
+    </TbModal>
   </div>
 </template>
 
 <style scoped>
 .admin-demo-note { margin: 0 0 var(--space-lg); }
+.admin-two-factor { flex: none; margin-top: var(--sp-12); }
+.admin-banners { display: grid; gap: var(--sp-8); margin-bottom: var(--sp-16); }
+.admin-code > * { max-width: calc(var(--sp-40) * 9); }
+.admin-verify { display: grid; gap: var(--sp-16); }
+.admin-verify p { margin: 0; }
+.admin-verify > .tb-button { justify-self: start; }
 </style>

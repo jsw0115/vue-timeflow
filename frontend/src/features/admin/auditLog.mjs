@@ -1,5 +1,5 @@
 // 서버 감사 로그(FeatureType.AUDIT: action·target·actor·detail)의 화면 이름·분류, 조회, CSV 내보내기를 정한다(PR-10 UF-117 7-4).
-// 동작 이름은 AdminService가 실제로 남기는 코드만 적는다. 모르는 코드는 원래 코드 그대로 보인다.
+// 동작 이름은 AdminService와 AdminTwoFactorService가 실제로 남기는 코드만 적는다. 모르는 코드는 원래 코드 그대로 보인다.
 import { korean } from '../i18n/translate.mjs'
 import { readAllPages } from '../records/recordClient.mjs'
 import { roleLabel } from './adminClient.mjs'
@@ -9,6 +9,11 @@ export const AUDIT_ACTIONS = {
   USER_UPDATE: { category: '계정', label: '계정 역할·상태 변경' },
   FORCE_LOGOUT: { category: '계정', label: '강제 로그아웃' },
   USER_ROLES: { category: '계정', label: '역할 변경' },
+  TWO_FACTOR_REGISTER: { category: '계정', label: '인증 앱 등록' },
+  TWO_FACTOR_VERIFY: { category: '계정', label: '2단계 인증 확인' },
+  TWO_FACTOR_LOCK: { category: '계정', label: '2단계 인증 잠김' },
+  TWO_FACTOR_RECOVERY_CODES: { category: '계정', label: '복구 코드 다시 받기' },
+  TWO_FACTOR_RESET: { category: '계정', label: '2단계 인증 초기화' },
   TICKET_REPLY: { category: 'CS', label: '문의 처리' },
   MODERATION: { category: '신고', label: '신고 처리' },
   NOTICE_CREATE: { category: '공지', label: '공지 등록' },
@@ -25,8 +30,9 @@ const DETAIL_VALUES = {
   role: { USER: '일반', ADMIN: '관리자' },
   status: { ACTIVE: '사용 중', SUSPENDED: '정지', DELETED: '삭제됨', OPEN: '접수', IN_PROGRESS: '처리 중', ANSWERED: '답변 완료', HOLD: '보류' },
   action: { REMOVE: '게시글 삭제', IGNORE: '문제없음' },
+  method: { APP: '인증 앱', RECOVERY: '복구 코드' },
 }
-const DETAIL_NAMES = { role: '역할', status: '상태', action: '처리', added: '준 역할', removed: '뺀 역할' }
+const DETAIL_NAMES = { role: '역할', status: '상태', action: '처리', added: '준 역할', removed: '뺀 역할', method: '확인 방법', recoveryLeft: '남은 복구 코드' }
 // 역할 변경(S1)의 added·removed는 역할 목록이다. 화면 이름으로 잇고, 비었으면 '없음'이다
 const listText = (values, t) => (values.length ? values.map((id) => t(roleLabel(id))).join(' · ') : t('없음'))
 

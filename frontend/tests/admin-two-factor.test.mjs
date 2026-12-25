@@ -1,14 +1,18 @@
 // 관리자 2단계 인증: 확인 전에는 로그인도 저장도 하지 않는지, 다시 확인·앱 바꾸기가 준 토큰을 창끼리 나누는지, 화면이 쓰던 내용과 복구 코드를 잃지 않는지 검사한다.
-import test, { after, afterEach, beforeEach } from 'node:test'
+import test, { after, afterEach, before, beforeEach, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { watch } from 'vue'
+import { compile, h, watch } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { drawn, load, startSsr, stopSsr } from './helpers/ssr.mjs'
+import { EN } from '../src/features/i18n/dictionary.mjs'
 
 const KEY = 'timeflow.session.v1', PASSWORD = 'fake-password-1', CODE = '123456', CHALLENGE = 'fake-challenge-1'
 const CODES = Array.from({ length: 10 }, (_, n) => `FAKERECOVERYCOD${n}`)
 const VERIFY = 'POST /api/admin/2fa/verify', CONFIRM = 'POST /api/admin/2fa/confirm', REFRESH = 'POST /api/auth/refresh', READ = 'GET /api/tasks'
+const ME = 'admin1', SETUP = 'POST /api/admin/2fa/setup', RENEW = 'POST /api/admin/2fa/recovery-codes', STATUS = 'GET /api/admin/2fa', STATS = 'GET /api/admin/stats', ROLES = 'PUT /api/admin/users/u2/roles'
 const FIELDS = ['accessToken', 'email', 'nickname', 'refreshToken', 'role', 'userId']
 
 // ── 저장소: 쓴 것을 모두 적어 둔다. 창마다 따로지만 시험에서는 하나라, 어느 창이 썼는지는 쓴 내용으로 가린다 ──
@@ -34,6 +38,8 @@ const issue = (user, family) => {
 const end = (same) => { for (const [token, row] of live) if (same(row)) live.delete(token) }
 const reply = (status, data = null, message = null) => new Response(JSON.stringify({ success: status < 400, data, message }), { status })
 const person = (user) => ({ userId: user, email: `${user}@example.test`, nickname: '홍길동', role: user.startsWith('admin') ? 'ADMIN' : 'USER' })
+const row = (id, over) => ({ id, name: `이름-${id}`, email: `${id}@example.test`, role: 'ADMIN', roles: ['ADMIN_OPS'], status: 'ACTIVE', createdAt: '2026-12-01T00:00:00', twoFactor: true, ...over })
+const PEOPLE = [row(ME, { roles: ['SUPER_ADMIN'] }), row('u2', { twoFactor: false }), row('u3', { role: 'USER', roles: [], twoFactor: undefined })]
 const handle = {
   'POST /api/auth/login': ({ email }) => (email.startsWith('admin') ? reply(200, { twoFactor: 'code', challenge: CHALLENGE }) : reply(200, { ...person(email), ...issue(email, ++count) })),
   'POST /api/auth/logout': ({ refreshToken }) => { const row = live.get(refreshToken); end((each) => each.family === row?.family); return reply(200) },
@@ -42,12 +48,21 @@ const handle = {
   'POST /api/auth/2fa/confirm': () => reply(200, { ...person('admin1'), ...issue('admin1', ++count), recoveryCodes: CODES }),
   'POST /api/auth/2fa/verify': () => reply(200, { ...person('admin1'), ...issue('admin1', ++count), failedBefore: 2, recoveryLeft: 3 }),
   [VERIFY]: (_, row) => { end((each) => each.family === row.family); return reply(200, { ...issue(row.user, row.family), failedBefore: 0, recoveryLeft: 9 }) },
+  [SETUP]: ({ password }) => (password === PASSWORD ? reply(200, { key: 'NEWAPPKEY234', otpauthUri: 'otpauth://totp/fake-new' }) : reply(400, null, '비밀번호가 맞지 않아요.')),
+  [RENEW]: ({ password }) => (password === PASSWORD ? reply(200, { recoveryCodes: CODES }) : reply(400, null, '비밀번호가 맞지 않아요.')),
+  [STATUS]: () => reply(200, { enabled: true, locked: false, recoveryLeft: 9 }),
+  [STATS]: () => reply(200, { users: 3 }),
+  'GET /api/auth/me': () => reply(200, { role: 'ADMIN', roles: ['SUPER_ADMIN'] }),
+  'GET /api/admin/users?page=0&size=100': () => reply(200, { items: PEOPLE, total: PEOPLE.length }),
+  [ROLES]: () => reply(200, {}),
+  'POST /api/admin/users/u2/2fa-reset': () => reply(200, {}),
   [CONFIRM]: (_, row) => { end((each) => each.user === row.user); return reply(200, { ...issue(row.user, ++count), recoveryCodes: CODES }) },
 }
 const server = async (url, { method = 'GET', body, headers, signal } = {}) => {
   const call = `${method} ${url}`, given = body ? JSON.parse(body) : {}, access = headers?.Authorization?.slice(7), gate = gates[call]?.shift(), row = live.get(access)
   sent.push({ call, given, access })
   if (!url.startsWith('/api/auth/') && !row) return reply(401, null, '로그인이 필요합니다.')
+  if (gate?.instead) return gate.instead()
   await gate?.lock
   const answer = (handle[call] ?? (() => reply(200, [])))(given, row)
   return gate ? Promise.race([gate.answer.then((change) => (change ? change() : answer)), new Promise((_, stop) => signal?.addEventListener('abort', () => stop(new DOMException('aborted', 'AbortError'))))]) : answer
@@ -60,6 +75,8 @@ function hold(call, { locked = false } = {}) {
   ;(gates[call] ??= []).push({ lock, answer })
   return { unlock, release }
 }
+/** 다음 그 요청을 서버가 처리하지 않고 거절한다. */
+const refuse = (call, status, message) => (gates[call] ??= []).push({ instead: () => reply(status, null, message) })
 const calls = (...only) => sent.map((each) => each.call).filter((call) => !only.length || only.includes(call))
 const flush = async () => { for (let n = 0; n < 30; n++) await new Promise(setImmediate) }
 async function until(ready) { const stop = Date.now() + 5000; while (!ready() && Date.now() < stop) await new Promise(setImmediate); assert.ok(ready(), '기다리던 일이 일어나지 않았다') }
@@ -121,7 +138,7 @@ for (const [step, over] of [['confirm', { recoveryCodes: CODES }], ['verify', { 
 
 test('확인에 실패하면 서버의 상태와 문구를 던지고 로그인하지 않는다', async () => {
   const w = await open()
-  hold('POST /api/auth/2fa/verify').release(() => reply(403, null, '잠시 막았어요.'))
+  refuse('POST /api/auth/2fa/verify', 403, '잠시 막았어요.')
   await assert.rejects(w.checkTwoFactor('verify', { challenge: CHALLENGE, code: CODE }), { status: 403, message: '잠시 막았어요.' })
   assert.deepEqual([{ ...w.session }, writes], [{}, []])
 })
@@ -229,4 +246,395 @@ test('답을 기다리다 로그인이 끝났거나 답이 늦어도 토큰만 �
   gate.release()
   assert.deepEqual(await changing.value.late, { status: 200, data: { recoveryCodes: CODES } })
   assert.deepEqual({ ...admin.session }, {})
+})
+
+// ── 화면: 진짜 template을 흉내 낸 DOM에 그리고, 입력하고 누른다 ──
+const none = { render: () => null }
+/** 안쪽 컴포넌트도 진짜 template으로 그린다(conflict-save-delete.test.mjs의 whole과 같다). */
+async function whole(file, components = {}) {
+  const sfc = (await load(file)).default, source = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
+  const setup = (own, context) => { const { __isScriptSetup, ...state } = Object.getOwnPropertyDescriptors(sfc.setup(own, context)); return Object.defineProperties({}, state) }
+  return { ...sfc, ssrRender: undefined, setup, render: compile(source.slice(source.indexOf('<template>') + 10, source.lastIndexOf('</template>'))), components }
+}
+const TbModal = { props: ['title', 'size', 'dirty'], emits: ['close'], setup: (props, { slots, emit }) => () => h('dialog', { title: props.title, onClose: () => emit('close') }, [h('h2', props.title), slots.default?.(), slots.footer?.()]) }
+const inside = (el) => [el, ...el.kids.flatMap(inside)]
+const textOf = (el) => inside(el).map((each) => each.text).join('')
+const button = (view, label) => view.find('button').find((el) => textOf(el).includes(label))
+async function press(view, label) {
+  const el = button(view, label)
+  assert.ok(el, `단추가 없다: ${label}`)
+  const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true } }
+  el.on.click?.(event)
+  if (el.type === 'submit' && !event.defaultPrevented) { let form = el; while (form.tag !== 'form') form = form.up; form.on.submit(event) }
+  await flush()
+}
+async function type(el, value) { el.value = value; el.on.input({ target: el }); await flush() }
+async function check(view) { const el = view.inputs().find((each) => each.type === 'checkbox'); el.checked = true; el.on.change({ target: el }); await flush() }
+const dialog = (view, title) => view.find('dialog').find((el) => el.title === title)
+const within = (el) => ({ find: (tag) => inside(el).filter((each) => each.tag === tag) })
+const grouped = (code) => code.match(/.{1,4}/g).join(' ')
+const VERIFY_TITLE = '코드를 한 번 더 확인해 주세요', DONE = '확인했어요. 하던 일을 다시 눌러 주세요.', UNKNOWN = '앱을 바꿨는지 확인하지 못했어요. 새 앱이 이미 등록됐을 수 있으니 새 앱의 코드로 다시 로그인한 뒤 복구 코드를 새로 받아 두세요. 로그인되지 않으면 예전 앱의 코드를 써 주세요.'
+
+describe('화면', () => {
+  let S, A, confirmState, parts, views, closed
+  before(async () => {
+    await startSsr()
+    S = await load('features/auth/session.js'); A = await load('features/admin/admin.js'); confirmState = (await load('design-system/components/tbConfirm.js')).confirmState
+    const base = { AppIcon: none, BrandMark: none, TbIconButton: none, RouterLink: none, ListFilterBar: none, TbModal }
+    for (const name of ['TbButton', 'TbField', 'TbBanner', 'TbStateView']) base[name] = await whole(`design-system/components/${name}.vue`, { ...base })
+    for (const name of ['TwoFactorCode', 'TwoFactorSetup', 'MyTwoFactor']) base[name] = await whole(`features/admin/${name}.vue`, { ...base })
+    parts = base
+    await load('views/auth/LoginView.vue'); await load('views/admin/AdminUsersView.vue'); await load('AdminApp.vue')
+  })
+  after(stopSsr)
+  beforeEach(() => {
+    views = []; closed = 0
+    const body = {}
+    Object.assign(globalThis, { document: { body, activeElement: body, documentElement: {}, title: '', getElementById: () => null, querySelectorAll: () => [], querySelector: () => null }, Document: class {}, ShadowRoot: class {}, window: { opener: {}, close: () => { closed++ } } })
+  })
+  afterEach(() => {
+    for (const view of views) view.app.unmount()
+    S.clearSession(); S.sessionNotice.ended = false
+    A.finishCodes(); A.adminVerify.open = false
+    delete globalThis.window; delete globalThis.document
+  })
+  async function draw(file, props = {}, over = {}) {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/admin', name: '사용자 관리', component: none, meta: { admin: true, title: '사용자 관리' } }, { path: '/:p(.*)*', component: none }] })
+    await router.push(file === 'AdminApp.vue' ? '/admin' : '/auth/login')
+    const view = Object.assign(await drawn(file, props, { ...parts, ...over }, [router]), { router })
+    views.push(view); await flush()
+    return view
+  }
+  const signIn = async () => { await (await S.checkTwoFactor('verify', { challenge: CHALLENGE, code: CODE })).finish(); sent = []; writes = [] }
+  /** 관리자 셸. mounts는 화면(router-view)이 새로 그려진 횟수다. */
+  async function shell() {
+    const seen = { mounts: 0 }
+    await signIn()
+    const view = await draw('AdminApp.vue', {}, { RouterView: { setup() { seen.mounts++; return () => h('article', '화면') } } })
+    return Object.assign(view, { seen })
+  }
+  /** 서버가 로그인을 끝낸다. 다른 창에 묻는 1초가 지나야 알린다. */
+  async function serverEnds() { live.clear(); await assert.rejects(A.adminRequest('/api/admin/stats'), { status: 401 }); await flush(); assert.equal(S.sessionNotice.ended, true) }
+  /** 앱 바꾸기의 마지막 단추를 누른 때까지. */
+  async function changing(view, gate) {
+    await press(view, '2단계 인증'); await press(view, '인증 앱 바꾸기')
+    await type(view.inputs()[0], PASSWORD); await press(view, '계속')
+    await type(view.inputs()[0], CODE); await press(view, '등록하기')
+    if (gate) assert.equal(calls(CONFIRM).length, 1)
+  }
+
+  test('코드 칸: 이름표·숫자 키보드·한 번 쓰는 코드·이어진 오류, 붙여 넣은 공백은 지우고 저절로 보내지 않는다', async () => {
+    const got = [], view = await draw('features/admin/TwoFactorCode.vue', { onSubmit: (body) => got.push(body), error: '코드가 맞지 않아요.' })
+    const field = () => view.inputs()[0], label = () => view.find('label')[0]
+    assert.deepEqual([label().for, textOf(label()), field().inputmode, field().autocomplete], [field().id, '인증 앱 코드를 입력해 주세요', 'numeric', 'one-time-code'])
+    const described = field()['aria-describedby'].split(' ').map((id) => textOf(view.find('p').find((el) => el.id === id)))
+    assert.deepEqual([described, field()['aria-invalid']], [['등록한 인증 앱에 보이는 6자리 숫자예요.', '코드가 맞지 않아요.'], 'true'])
+    assert.equal(document.activeElement, field(), '오류가 나면 포커스는 코드 칸에 있다')
+    await type(field(), '123 456')
+    assert.deepEqual(got, [])
+    await press(view, '확인')
+    assert.deepEqual(got, [{ code: '123456' }])
+    // 복구 코드로 바꾸면 글자 키보드이고, 앞의 오류와 쓴 값이 남지 않는다
+    await press(view, '복구 코드로 들어가기')
+    assert.deepEqual([textOf(label()), field().inputmode, field().autocomplete, field().value, field()['aria-invalid']], ['복구 코드', 'text', 'off', '', undefined])
+    await press(view, '확인')
+    assert.deepEqual([got.length, field()['aria-invalid']], [1, 'true'], '빈 칸은 보내지 않는다')
+    await type(field(), ' abcd efgh '); await press(view, '확인')
+    assert.deepEqual(got.at(-1), { recoveryCode: 'abcdefgh' })
+  })
+
+  test('등록 화면: 키는 4자씩 보이고 붙은 채로 복사하며, 복구 코드는 저장했다고 표시해야 마친다', async (t) => {
+    const copied = [], got = []
+    Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async (text) => { copied.push(text) } } }, configurable: true, writable: true })
+    t.after(() => { delete globalThis.navigator })
+    const on = { onConfirm: (code) => got.push(code), onDone: () => got.push('마침') }
+    const first = await draw('features/admin/TwoFactorSetup.vue', { setup: { key: 'ABCDEFGHIJ', otpauthUri: 'otpauth://totp/fake' }, recoveryCodes: [], doneLabel: '로그인 마치기', ...on })
+    assert.match(first.text(), /ABCD EFGH IJ/)
+    assert.equal(first.find('a')[0].href, 'otpauth://totp/fake')
+    await press(first, '키 복사')
+    assert.deepEqual([copied, first.text().includes('복사했어요')], [['ABCDEFGHIJ'], true])
+    await type(first.inputs()[0], '123 456'); await press(first, '등록하기')
+    assert.deepEqual([got, textOf(first.find('label')[0]), first.inputs()[0].inputmode, first.inputs()[0].autocomplete], [['123456'], '인증 앱에 보이는 6자리 코드', 'numeric', 'one-time-code'])
+    const last = await draw('features/admin/TwoFactorSetup.vue', { recoveryCodes: CODES, doneLabel: '로그인 마치기', ...on })
+    for (const code of CODES) assert.ok(last.text().includes(grouped(code)))
+    await press(last, '로그인 마치기')
+    assert.deepEqual(got, ['123456'])
+    await check(last); await press(last, '로그인 마치기')
+    assert.deepEqual(got, ['123456', '마침'])
+  })
+
+  const { 'POST /api/auth/login': LOGIN } = handle
+  async function passwordStep(twoFactor) {
+    handle['POST /api/auth/login'] = () => reply(200, { twoFactor, challenge: CHALLENGE })
+    const view = await draw('views/auth/LoginView.vue')
+    await type(view.inputs()[0], 'admin1@example.test'); await type(view.inputs()[1], PASSWORD); await press(view, '로그인')
+    handle['POST /api/auth/login'] = LOGIN
+    return view
+  }
+  const nothingKept = () => assert.deepEqual([{ ...S.session }, writes], [{}, []])
+
+  test('등록은 복구 코드를 저장했다고 표시하고 [로그인 마치기]를 눌러야 끝난다', async () => {
+    const view = await passwordStep('setup')
+    assert.match(view.text(), /관리자 계정은 인증 앱을 등록해야 로그인할 수 있어요/)
+    await press(view, '계속'); await type(view.inputs()[0], CODE); await press(view, '등록하기')
+    assert.ok(view.text().includes(grouped(CODES[9])))
+    nothingKept()
+    await check(view); await press(view, '로그인 마치기')
+    assert.deepEqual([S.session.userId, view.router.currentRoute.value.path], [ME, '/'])
+    assert.ok(writes.length && ![CHALLENGE, 'FAKESETUPKEY', ...CODES].some((secret) => writes.join('\n').includes(secret)))
+  })
+
+  test('lost registration answer moves to the code step', async () => {
+    const view = await passwordStep('setup'), CONFIRMED = 'POST /api/auth/2fa/confirm'
+    await press(view, '계속'); await type(view.inputs()[0], CODE)
+    hold(CONFIRMED).release(() => { throw new TypeError('Failed to fetch') })
+    await press(view, '등록하기')
+    assert.match(view.text(), /코드를 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요./)
+    refuse(CONFIRMED, 409, '이미 인증 앱을 등록했어요. 앱에 보이는 코드로 로그인해 주세요.')
+    await press(view, '등록하기')
+    assert.match(view.text(), /인증 앱은 등록됐어요. 앱의 새 코드로 로그인한 뒤, 관리자 화면에서 복구 코드를 새로 받아 두세요./)
+    assert.equal(view.inputs()[0].value, '', '이미 쓴 코드를 다시 보내지 않게 비운다')
+    nothingKept()
+    await type(view.inputs()[0], '654321'); await press(view, '확인')
+    assert.deepEqual([sent.findLast((each) => each.call === 'POST /api/auth/2fa/verify').given, S.session.userId], [{ challenge: CHALLENGE, code: '654321' }, ME], '같은 확인표로 이어 간다')
+  })
+
+  test('등록 확인의 409가 "처음부터 다시"면 등록 첫 단계로 돌아가 다시 시작할 수 있다', async () => {
+    const view = await passwordStep('setup')
+    await press(view, '계속'); await type(view.inputs()[0], CODE)
+    refuse('POST /api/auth/2fa/confirm', 409, '등록을 처음부터 다시 시작해 주세요.')
+    await press(view, '등록하기')
+    assert.match(view.text(), /등록을 처음부터 다시 시작해 주세요./)
+    await press(view, '계속')
+    assert.deepEqual([calls('POST /api/auth/2fa/setup').length, Boolean(button(view, '등록하기'))], [2, true])
+  })
+
+  test('등록 전이라는 409는 등록 단계로, 등록을 시작할 때의 409는 코드 단계로 옮긴다', async () => {
+    const reset = await passwordStep('code')
+    refuse('POST /api/auth/2fa/verify', 409, '아직 인증 앱을 등록하지 않았어요. 인증 앱을 먼저 등록해 주세요.')
+    await type(reset.inputs()[0], CODE); await press(reset, '확인')
+    assert.deepEqual([/아직 인증 앱을 등록하지 않았어요/.test(reset.text()), Boolean(button(reset, '계속'))], [true, true])
+    const done = await passwordStep('setup')
+    refuse('POST /api/auth/2fa/setup', 409, '이미 인증 앱을 등록했어요. 앱에 보이는 코드로 로그인해 주세요.')
+    await press(done, '계속')
+    assert.deepEqual([/이미 인증 앱을 등록했어요/.test(done.text()), done.inputs()[0].autocomplete], [true, 'one-time-code'])
+  })
+
+  test('an expired challenge returns to the password step', async () => {
+    const view = await passwordStep('code'), ENDED = '로그인을 시작한 지 10분이 지났어요. 비밀번호부터 다시 입력해 주세요.'
+    refuse('POST /api/auth/2fa/verify', 401, ENDED)
+    await type(view.inputs()[0], CODE); await press(view, '확인')
+    const [email, password] = view.inputs()
+    assert.deepEqual([email.value, password.type, password.value, view.text().includes(ENDED)], ['admin1@example.test', 'password', '', true])
+    assert.ok(!view.text().includes('비밀번호는 8자 이상이에요.'), '비운 칸을 틀렸다고 하지 않는다')
+    nothingKept()
+  })
+
+  test('틀린 기록이 있거나 복구 코드가 적으면 알린 뒤에 옮겨 간다. 로그인은 코드가 맞은 즉시다', async () => {
+    const view = await passwordStep('code')
+    await type(view.inputs()[0], CODE); await press(view, '확인')
+    assert.deepEqual([S.session.userId, view.router.currentRoute.value.path], [ME, '/auth/login'])
+    assert.match(view.text(), /지난 확인 뒤 틀린 코드가 2번 있었어요[^]*복구 코드가 3개 남았어요/)
+    await press(view, '계속')
+    assert.equal(view.router.currentRoute.value.path, '/')
+  })
+
+  test('일반 사용자의 로그인은 전과 같이 바로 들어간다', async () => {
+    const view = await draw('views/auth/LoginView.vue')
+    await type(view.inputs()[0], 'u1@example.test'); await type(view.inputs()[1], PASSWORD); await press(view, '로그인')
+    assert.deepEqual([S.session.userId, view.router.currentRoute.value.path, calls().filter((call) => call.startsWith('POST /api/auth/'))], ['u1@example.test', '/', ['POST /api/auth/login']])
+  })
+
+  test('entering with an old check asks for a code', async () => {
+    const { checkAdminAccess } = await load('features/admin/adminClient.mjs')
+    assert.deepEqual(await checkAdminAccess(async () => { throw Object.assign(new Error('x'), { status: 428 }) }, true), { state: 'code' })
+    refuse(STATS, 428, VERIFY_TITLE)
+    const view = await shell()
+    assert.deepEqual([A.adminAccess.state, view.find('nav').length, view.seen.mounts, A.adminVerify.open, view.inputs()[0].autocomplete], ['code', 0, 0, false, 'one-time-code'])
+    await type(view.inputs()[0], '000000')
+    refuse(VERIFY, 400, '코드가 맞지 않아요.'); await press(view, '확인')
+    assert.deepEqual([A.adminAccess.state, view.text().includes('코드가 맞지 않아요.')], ['code', true])
+    await type(view.inputs()[0], CODE); await press(view, '확인')
+    assert.deepEqual([A.adminAccess.state, view.find('nav').length, view.seen.mounts], ['allowed', 1, 1])
+  })
+
+  test('a 428 keeps the page and opens the verify window: 역할 창에 고른 값이 확인한 뒤에도 남고, 다시 누르면 저장된다', async () => {
+    const view = await shell(), users = await draw('views/admin/AdminUsersView.vue'), token = S.session.accessToken
+    const edit = users.find('button').filter((el) => textOf(el).includes('역할 관리'))[1]
+    edit.on.click(); await flush()
+    const box = () => users.inputs().filter((el) => el.type === 'checkbox')
+    box()[3].on.change(); await flush()
+    const chosen = box().map((el) => Boolean(el.checked))
+    refuse(ROLES, 428, VERIFY_TITLE)
+    await press(users, '역할 저장')
+    assert.deepEqual([A.adminVerify.open, A.adminAccess.state, calls(ROLES).length, view.seen.mounts], [true, 'allowed', 1, 1], '저절로 다시 보내지 않는다')
+    assert.deepEqual([box().map((el) => Boolean(el.checked)), Boolean(dialog(view, VERIFY_TITLE))], [chosen, true])
+    await type(view.inputs()[0], CODE); await press(view, '확인')
+    assert.ok(view.text().includes(DONE))
+    assert.deepEqual([A.adminAccess.state, view.seen.mounts, calls(ROLES).length, S.session.accessToken === token], ['allowed', 1, 1, false])
+    await press(within(dialog(view, VERIFY_TITLE)), '닫기')
+    assert.deepEqual([A.adminVerify.open, box().map((el) => Boolean(el.checked))], [false, chosen])
+    await press(users, '역할 저장')
+    assert.deepEqual(sent.filter((each) => each.call === ROLES).map((each) => each.given), [{ roles: ['ADMIN_OPS', 'ADMIN_CONTENT'] }, { roles: ['ADMIN_OPS', 'ADMIN_CONTENT'] }])
+    // 다음에 열면 처음부터 묻는다
+    A.adminVerify.open = true; await flush()
+    assert.ok(!view.text().includes(DONE))
+  })
+
+  test('every admin screen uses adminRequest', () => {
+    const dir = new URL('../src/views/admin/', import.meta.url), files = readdirSync(dir).filter((file) => file.endsWith('.vue'))
+    const sources = files.map((file) => [file, readFileSync(new URL(file, dir), 'utf8')])
+    assert.deepEqual(sources.filter(([, text]) => /\bapiRequest\b/.test(text)).map(([file]) => file), [])
+    assert.ok(sources.filter(([, text]) => /\badminRequest\b/.test(text)).length >= 7)
+  })
+
+  test('2단계 인증 단추는 기능이 켜졌거나 상태를 모를 때만 있고, 모르면 창에서 다시 부른다', async () => {
+    const { [STATUS]: status } = handle
+    handle[STATUS] = () => reply(200, { enabled: false, locked: false, recoveryLeft: 0 })
+    const off = await shell()
+    assert.deepEqual([Boolean(button(off, '2단계 인증')), off.text().includes('복구 코드가')], [false, false])
+    handle[STATUS] = () => reply(500)
+    const broken = await shell()
+    await press(broken, '2단계 인증')
+    assert.match(broken.text(), /관리자 확인 상태를 불러오지 못했어요/)
+    handle[STATUS] = status
+    await press(broken, '다시 시도')
+    assert.ok(button(broken, '인증 앱 바꾸기'))
+  })
+
+  test('복구 코드가 적으면 알리고, 새로 받기 전에 현재 비밀번호를 묻는다(DEC-187). 잠긴 403은 서버의 까닭을 보인다', async () => {
+    hold(STATUS).release(() => reply(200, { enabled: true, locked: false, recoveryLeft: 2 }))
+    const view = await shell()
+    assert.match(view.text(), /복구 코드가 2개 남았어요. 새로 받아 두세요./)
+    await press(view, '새로 받기')
+    const [password] = view.inputs()
+    assert.deepEqual([password.type, password.autocomplete, textOf(view.find('label').find((el) => el.for === password.id)), calls(RENEW)], ['password', 'current-password', '현재 비밀번호', []])
+    const inWindow = () => within(dialog(view, '2단계 인증'))
+    await press(inWindow(), '새로 받기')
+    assert.deepEqual([calls(RENEW), view.inputs()[0]['aria-invalid']], [[], 'true'], '빈 비밀번호는 보내지 않는다')
+    const LOCKED = '현재 비밀번호를 여러 번 틀려 복구 코드 재발급을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.'
+    await type(view.inputs()[0], PASSWORD)
+    for (const [status, message] of [[403, LOCKED], [400, '비밀번호가 맞지 않아요.'], [428, VERIFY_TITLE]]) {
+      hold(RENEW).release(() => reply(status, null, message)); await press(inWindow(), '새로 받기')
+      assert.deepEqual([view.text().includes(message), view.inputs()[0].value, A.adminVerify.open], [true, PASSWORD, status === 428])
+    }
+    A.adminVerify.open = false; await flush()
+    await press(inWindow(), '새로 받기')
+    assert.deepEqual([A.myTwoFactor.codes, sent.at(-1).given], [CODES, { password: PASSWORD }])
+    assert.ok(!view.text().includes('개 남았어요. 새로 받아 두세요.'), '새로 받았으면 안내를 거둔다')
+  })
+
+  test('unsaved recovery codes cannot be dismissed', async () => {
+    const view = await shell()
+    await changing(view)
+    assert.deepEqual([A.myTwoFactor.codes, S.session.userId], [CODES, ME])
+    dialog(view, '2단계 인증').on.close(); await flush()
+    await press(view, '관리자 화면으로')
+    assert.deepEqual([A.myTwoFactor.open, A.myTwoFactor.codes.length], [true, 10])
+    await check(view); await press(view, '관리자 화면으로')
+    assert.deepEqual([A.myTwoFactor.open, A.myTwoFactor.codes, closed, view.seen.mounts], [false, [], 0, 1])
+    assert.ok(writes.every((text) => !CODES.some((code) => text.includes(code)) && !text.includes('NEWAPPKEY234')))
+  })
+
+  test('앱 바꾸기의 확인이 거절되면 까닭을 보이고 다시 할 수 있다. 428은 다시 확인하는 창을 연다', async () => {
+    const view = await shell(), gate = hold(CONFIRM), kept = new Map(live)
+    await changing(view, gate)
+    dialog(view, '2단계 인증').on.close(); await flush()
+    assert.deepEqual([A.myTwoFactor.open, A.myTwoFactor.pending], [true, true], '답을 기다리는 동안 닫히지 않는다')
+    gate.release(() => { live = kept; return reply(400, null, '코드가 맞지 않아요.') }); await flush()
+    assert.deepEqual([A.myTwoFactor.pending, view.text().includes('코드가 맞지 않아요.')], [false, true])
+    refuse(CONFIRM, 428, VERIFY_TITLE); await press(view, '등록하기')
+    assert.deepEqual([A.adminVerify.open, A.myTwoFactor.open, A.myTwoFactor.pending], [true, true, false])
+    A.adminVerify.open = false
+    refuse(CONFIRM, 409, '등록을 처음부터 다시 시작해 주세요.'); await press(view, '등록하기')
+    assert.deepEqual([view.inputs()[0].type, view.text().includes('등록을 처음부터 다시 시작해 주세요.')], ['password', true])
+    dialog(view, '2단계 인증').on.close(); await flush()
+    assert.equal(A.myTwoFactor.open, false)
+  })
+
+  test('recovery codes stay when the server ends the session', async () => {
+    const view = await shell()
+    await changing(view); await serverEnds()
+    assert.deepEqual([A.adminAccess.state, closed, view.text().includes(grouped(CODES[0]))], ['signedOut', 0, true])
+    await check(view); await press(view, '관리자 화면으로')
+    assert.deepEqual([closed, A.myTwoFactor.codes, view.text().includes(grouped(CODES[0]))], [1, [], false])
+  })
+
+  test('an unanswered app change keeps the window and says what to do', async (t) => {
+    const view = await shell()
+    hold(CONFIRM).release(() => { throw new TypeError('Failed to fetch') })
+    await changing(view); await serverEnds()
+    assert.deepEqual([closed, A.myTwoFactor.pending, view.text().includes(UNKNOWN), Boolean(button(view, '다시 시도'))], [0, true, true, false])
+    dialog(view, '2단계 인증').on.close(); await flush()
+    assert.equal(A.myTwoFactor.open, true)
+    await press(view, '확인했어요')
+    assert.deepEqual([closed, A.myTwoFactor.open, A.myTwoFactor.pending], [1, false, false])
+  })
+
+  for (const [name, back, shown] of [['다시 로그인하지 않았으면 보인다', null, true], ['다른 계정으로 로그인했으면 보이지 않는다', 'u9', false]]) test(`로그인이 끝난 뒤 늦게 온 복구 코드: ${name}`, async (t) => {
+    const view = await shell(), gate = hold(CONFIRM)
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    await changing(view, gate)
+    // 답을 기다리는 30초 동안은 다른 요청의 갱신이 거절돼도 로그인을 끝내지 않는다. 그 뒤 다른 창에 묻는 1초가 지나면 끝난다
+    follow(A.adminRequest('/api/admin/stats')); await flush()
+    t.mock.timers.tick(30000); await flush(); t.mock.timers.tick(1000); await flush()
+    assert.deepEqual([S.session.userId, S.sessionNotice.ended, closed, view.text().includes(UNKNOWN)], [undefined, true, 0, true])
+    if (back) { await S.login(back, PASSWORD); await flush() }
+    gate.release(); await flush()
+    assert.deepEqual([A.myTwoFactor.codes, view.text().includes(grouped(CODES[0])), S.session.userId], [shown ? CODES : [], shown, back ?? undefined])
+  })
+
+  for (const opener of [true, false]) test(`signing out still closes the admin window: ${opener ? '사용자 창이 연 창' : '주소로 직접 연 창은 복구 코드만 지운다'}`, async () => {
+    const view = await shell()
+    if (!opener) window.opener = null
+    await changing(view)
+    assert.equal(A.myTwoFactor.codes.length, 10)
+    await S.logout(); await flush()
+    assert.deepEqual([closed, A.myTwoFactor.codes, A.myTwoFactor.open, view.text().includes(grouped(CODES[0]))], [opener ? 1 : 0, [], false, false])
+  })
+
+  test('사용자 관리: 최고 관리자는 다른 관리자만 초기화하고, 등록 전을 보인다. 기능이 꺼졌으면 둘 다 없다', async () => {
+    const RESET = '2단계 인증 초기화', BEFORE = '2단계 인증 등록 전', POST_RESET = 'POST /api/admin/users/u2/2fa-reset'
+    await shell()
+    const view = await draw('views/admin/AdminUsersView.vue'), resets = () => view.find('button').filter((el) => textOf(el).includes(RESET))
+    assert.deepEqual([resets().length, view.text().split(BEFORE).length - 1], [1, 1], '내 계정과 일반 계정에는 없다')
+    void press(view, RESET); await flush()
+    assert.deepEqual([confirmState.opts.title, confirmState.opts.confirmLabel, confirmState.opts.tone], ['‘이름-u2’의 2단계 인증을 초기화할까요?', '초기화', 'destructive'])
+    confirmState.resolve(false); await flush()
+    assert.deepEqual(calls(POST_RESET), [])
+    hold(POST_RESET).release(() => { throw new TypeError('Failed to fetch') })
+    void press(view, RESET); await flush(); confirmState.resolve(true); await flush()
+    assert.match(view.text(), /초기화하지 못했어요. 연결을 확인하고 다시 시도해 주세요./)
+    void press(view, RESET); await flush(); confirmState.resolve(true); await flush()
+    assert.match(view.text(), /2단계 인증을 초기화했어요. 다음에 로그인할 때 다시 등록해요./)
+    A.adminAccess.roles = ['ADMIN_OPS']; await flush()
+    assert.equal(resets().length, 0)
+    A.adminAccess.roles = ['SUPER_ADMIN']; A.twoFactorStatus.enabled = false; await flush()
+    assert.deepEqual([resets().length, view.text().includes(BEFORE)], [0, false])
+  })
+
+  test('코드·키·복구 코드의 도우미와 오류 문구', async () => {
+    const { LOW_RECOVERY, cleanCode, groupKey, twoFactorErrorText } = await load('features/admin/twoFactor.mjs')
+    assert.deepEqual([LOW_RECOVERY, cleanCode(' 12 3\t456\n'), groupKey('ABCDEFGHIJ')], [3, '123456', 'ABCD EFGH IJ'])
+    const LOST = '코드를 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+    assert.deepEqual([new Error('Failed to fetch'), { status: 0 }, { status: 504, message: '30초' }, { status: 400, message: '코드가 맞지 않아요.' }].map(twoFactorErrorText), [LOST, LOST, LOST, '코드가 맞지 않아요.'])
+  })
+
+  test('서버가 화면에 보이는 문구는 모두 사전에 있고, 화면이 가르는 409 문구는 서버와 같다', async () => {
+    const java = readFileSync(new URL('../../backend/src/main/java/kr/timebar/diary/operations/AdminTwoFactorService.java', import.meta.url), 'utf8')
+    const messages = [...java.matchAll(/"([^"]*[가-힣][^"]*[.요])"/g)].map((m) => m[1]).filter((text) => !text.includes('ADMIN_2FA_ENABLED'))
+    const actions = [...java.matchAll(/confirmPassword\(account, body, "([^"]+)"\)/g)].map((m) => `현재 비밀번호를 여러 번 틀려 ${m[1]}을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.`)
+    // 초기화의 거절 문구는 AdminService에 있다
+    const admin = readFileSync(new URL('../../backend/src/main/java/kr/timebar/diary/operations/AdminService.java', import.meta.url), 'utf8')
+    const refusals = [...admin.match(/UserEntity lockForTwoFactorReset[\s\S]*?return account;/)[0].matchAll(/"([^"]*[가-힣][^"]*)"/g)].map((m) => m[1])
+    assert.ok(messages.length >= 11 && actions.length === 2 && refusals.length === 2)
+    assert.deepEqual([...messages, ...actions, ...refusals, VERIFY_TITLE, UNKNOWN].filter((text) => !EN[text]), [])
+    // 새 화면의 한국어 글자는 변수에 담아 tr에 넘기는 것까지 사전에 있다
+    for (const file of ['features/admin/TwoFactorCode.vue', 'features/admin/TwoFactorSetup.vue', 'features/admin/MyTwoFactor.vue', 'features/admin/twoFactor.mjs', 'views/auth/LoginView.vue', 'views/admin/AdminUsersView.vue', 'AdminApp.vue']) {
+      const source = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8').replace(/^\s*(\/\/|\/?\*|<!--).*$/gm, '')
+      assert.deepEqual([...source.matchAll(/'([^'\n]*[가-힣][^'\n]*)'/g)].map((m) => m[1]).filter((text) => !EN[text]), [], file)
+    }
+    const { START_OVER } = await load('features/admin/twoFactor.mjs')
+    assert.ok(messages.includes(START_OVER))
+  })
 })
