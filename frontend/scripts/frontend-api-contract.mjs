@@ -287,6 +287,7 @@ const signedIn = { userId: string(36), email: { type: 'string', format: 'email' 
 const recoveryCodes = { type: 'array', items: { type: 'string' }, minItems: 10, maxItems: 10 }
 const checked = { failedBefore: integer(0), recoveryLeft: integer(0, 10) }
 const responseOverrides = {
+  'POST /api/auth/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }), 'POST /api/admin/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }),
   'POST /api/auth/2fa/confirm': filled({ ...signedIn, recoveryCodes }),
   'POST /api/auth/2fa/verify': filled({ ...signedIn, ...checked }),
   'GET /api/admin/2fa': filled({ enabled: boolean, locked: boolean, recoveryLeft: integer(0, 10) }),
@@ -426,6 +427,8 @@ for (const operation of operations) {
   const external = operation.controller === 'IntegrationController'
   // 2단계 인증: 로그인 단계 셋은 토큰이 없어도 확인표의 401·403이 있다. 끈 서버는 상태 조회 말고 503이다
   const challengeRoute = operation.route.startsWith('/api/auth/2fa/')
+  // refresh는 공개지만 끝난 토큰은 401, 정지 계정은 403이다
+  const refreshRoute = key === 'POST /api/auth/refresh'
   const twoFactorRoute = challengeRoute || operation.route.startsWith('/api/admin/2fa/') || operation.route === '/api/admin/users/{id}/2fa-reset'
   // 확인 시각이 오래되면 428이다. SecurityConfig가 역할만 보는 두 요청은 뺀다
   const checkedRoute = operation.route.startsWith('/api/admin/') && !['GET /api/admin/2fa', 'POST /api/admin/2fa/verify'].includes(key)
@@ -453,7 +456,7 @@ for (const operation of operations) {
   const descriptions = { 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 428: '2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.', 429: '열린 채팅 창 한도 초과.', 503: '외부 제공자 및 어댑터 미설정.',
     ...(challengeRoute ? { 401: '확인표가 끝났거나 무효(10분, 비밀번호·역할 변경 등). 비밀번호부터 다시 로그인한다.' } : {}),
     ...(twoFactorRoute ? { 403: '역할 부족, 정지 계정, 또는 코드·비밀번호를 여러 번 틀려 잠김.', 503: '2단계 인증을 끈 서버. 코드 확인은 저장한 비밀 값을 풀 수 없을 때도 같다.' } : {}) }
-  for (const status of ['400', ...(publicRoute && !passwordRoute && !challengeRoute ? [] : ['401', '403']), '404', '409', ...(checkedRoute ? ['428'] : []), ...(external || operation.controller === 'SettingsController' || twoFactorRoute ? ['503'] : []), ...(sse ? ['429'] : [])]) responses[status] = { description: descriptions[status], content: { 'application/json': { schema: ref('Error') } } }
+  for (const status of ['400', ...(publicRoute && !passwordRoute && !challengeRoute && !refreshRoute ? [] : ['401', '403']), '404', '409', ...(checkedRoute ? ['428'] : []), ...(external || operation.controller === 'SettingsController' || twoFactorRoute ? ['503'] : []), ...(sse ? ['429'] : [])]) responses[status] = { description: descriptions[status], content: { 'application/json': { schema: ref('Error') } } }
   const specification = { operationId: operation.controller + '_' + operation.method.toLowerCase() + '_' + operation.route.replace(/[^A-Za-z0-9]/g, '_'), tags: [operation.controller], summary: key, ...(operationNotes[key] ? { description: operationNotes[key] } : {}), security: publicRoute ? [] : [{ bearerAuth: [] }], parameters, ...(requestBody ? { requestBody } : {}), responses, 'x-implementation-status': operation.implementationStatus, 'x-source': operation.controller + '.java', 'x-admin-required': operation.route.startsWith('/api/admin/'), 'x-test-evidence': 'verification.md' }
   ;(paths[operation.route] ??= {})[operation.method.toLowerCase()] = specification
   contract.push({ ...operation, public: publicRoute, requestSchema: request, responseSchema: data, externalBoundary: external })

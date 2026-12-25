@@ -99,3 +99,8 @@ test('로그인 응답은 관리자 확인 단계를, 2단계 요청은 본문�
   assert.ok(!api.components.schemas.AdminUser.required.includes('twoFactor'))
   assert.equal(data('/api/admin/policy', 'get').properties.adminTwoFactor.type, 'boolean')
 })
+
+test('refresh는 401·403을 적고, 인증 앱 등록 시작의 응답 두 칸은 항상 온다', () => {
+  for (const status of ['401', '403']) assert.ok(statuses('/api/auth/refresh', 'post').includes(status), status)
+  for (const route of ['/api/auth/2fa/setup', '/api/admin/2fa/setup']) assert.deepEqual(data(route, 'post').required, ['key', 'otpauthUri'], route)
+})

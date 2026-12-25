@@ -172,7 +172,20 @@
       "additionalProperties": false
     },
     "responseSchema": {
-      "$ref": "#/components/schemas/TwoFactorSetup"
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "otpauthUri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "otpauthUri"
+      ],
+      "additionalProperties": false
     },
     "externalBoundary": false
   },
@@ -1470,7 +1483,20 @@
       "additionalProperties": false
     },
     "responseSchema": {
-      "$ref": "#/components/schemas/TwoFactorSetup"
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "otpauthUri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "otpauthUri"
+      ],
+      "additionalProperties": false
     },
     "externalBoundary": false
   },

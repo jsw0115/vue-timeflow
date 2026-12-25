@@ -22,4 +22,6 @@ cd backend
 
 격리 MySQL·Redis 개발 실행은 프로젝트 루트에서 `docker compose -f infra/chat/compose.yml up -d --wait`, 별도 backend 터미널에서 `.\gradlew.bat bootRun --args="--spring.profiles.active=chat-local"`을 사용한다. 기존 DB나 운영 환경에 이 예시를 그대로 적용하지 않는다.
 
+관리자 2단계 인증은 `ADMIN_2FA_ENABLED`(기본 true, chat-local만 false)와 `ADMIN_2FA_KEY`(32바이트 이상 무작위 값, `JWT_SECRET`과 다른 값)를 쓴다. 켜져 있는데 키가 없거나 짧으면 서버가 시작하지 않는다.
+
 에이전트 스크립트는 Python 표준 라이브러리만 사용하며 [TEST_GUIDE.md](TEST_GUIDE.md)의 명령으로 검증한다. 도구 설치·의존성 다운로드 실패와 코드 실패를 구분하고 실행하지 않은 결과를 성공으로 기록하지 않는다.

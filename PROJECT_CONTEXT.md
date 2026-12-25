@@ -10,7 +10,7 @@
 | 런타임 요구 | Node >=22.12.0, npm >=10, JDK 17(백엔드). Android 앱 빌드에만 JDK 21을 쓴다([모바일 개발](MOBILE_DEVELOPMENT.md)). Python 3.10 이상은 새 에이전트 보조 스크립트용이다. 현재 설치 버전은 실행 시 따로 확인한다. |
 | DB·캐시 | 격리 Compose는 MySQL 8.4, Redis 7.4. H2는 백엔드 테스트용이다. [Compose](infra/chat/compose.yml). |
 | 스키마 | Flyway와 JPA validate. 기본 경로는 db/migration·db/core·db/workspace, chat-local은 db/chat-local-core·db/core·db/workspace. 채팅 migration은 별도 설정도 확인한다. [resources](backend/src/main/resources). |
-| 인증 | Stateless Bearer JWT, BCrypt, refresh 흐름. [서버 설정](backend/src/main/java/kr/timebar/diary/security/SecurityConfig.java), [클라이언트](frontend/src/features/auth/session.js). CSRF가 현재 비활성화된 사실은 모든 인증 방식에 안전하다는 판정이 아니다. |
+| 인증 | Stateless Bearer JWT, BCrypt, refresh 흐름. [서버 설정](backend/src/main/java/kr/timebar/diary/security/SecurityConfig.java), [클라이언트](frontend/src/features/auth/session.js). CSRF가 현재 비활성화된 사실은 모든 인증 방식에 안전하다는 판정이 아니다. 관리자 2단계 인증은 `ADMIN_2FA_ENABLED`(기본 켬, chat-local만 끔)와 `ADMIN_2FA_KEY`를 쓰며, 켜져 있는데 키가 없거나 32바이트보다 짧으면 서버가 시작하지 않는다. |
 | 모듈 | frontend/src의 views·components·store·features와 backend/src/main/java/kr/timebar/diary의 도메인 패키지. [구조](docs/architecture/modules-and-interfaces.md). |
 | 환경 | 격리 실행 프로파일 chat-local, 환경변수·.env 설정, 테스트별 H2/mock. 실제 접속정보·키는 문서에 복사하지 않는다. [실행 안내](BUILD_GUIDE.md). |
 | 배포 | GitLab Pages, 선택적 Linux 컨테이너 파이프라인, Capacitor·Electron 구성. 실제 배포·서명·스토어 검수 성공 여부는 별도다. [릴리스](RELEASE_GUIDE.md). |

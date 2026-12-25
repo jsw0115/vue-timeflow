@@ -147,6 +147,8 @@ sh scripts/deploy/release.sh '<성공한 파이프라인의 전체 40자리 SHA>
 
 도메인 A 레코드를 서버 공인 IP로 지정한다. AAAA를 등록했다면 IPv6도 같은 서버로 연결되어야 한다. 서버·클라우드 방화벽에서 TCP 80/443을 열고 포트 충돌을 확인한다. HTTP/3 사용 시 UDP 443도 열 수 있다. DB 3306·Redis 6379·API 8080은 공개하지 않는다.
 
+관리자 2단계 인증의 첫 등록은 공개 전에 마친다([운영 매뉴얼의 켜는 순서](../operations/runbook.md#관리자-2단계-인증)).
+
 APP_DOMAIN·APP_ORIGIN을 채운 뒤 실행한다.
 
 ```bash

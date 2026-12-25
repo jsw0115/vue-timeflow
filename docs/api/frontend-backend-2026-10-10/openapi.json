@@ -500,7 +500,20 @@
                       "const": true
                     },
                     "data": {
-                      "$ref": "#/components/schemas/TwoFactorSetup"
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "otpauthUri": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "otpauthUri"
+                      ],
+                      "additionalProperties": false
                     },
                     "message": {
                       "type": [
@@ -5227,7 +5240,20 @@
                       "const": true
                     },
                     "data": {
-                      "$ref": "#/components/schemas/TwoFactorSetup"
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "otpauthUri": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "otpauthUri"
+                      ],
+                      "additionalProperties": false
                     },
                     "message": {
                       "type": [
@@ -5825,6 +5851,26 @@
           },
           "400": {
             "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
             "content": {
               "application/json": {
                 "schema": {
