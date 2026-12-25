@@ -704,17 +704,17 @@ describe('화면', () => {
     assert.deepEqual([S.session.userId, A.myTwoFactor.codes, back.text().includes(grouped(CODES[0])), closed], [undefined, shown ? CODES : [], shown, 0])
   })
 
-  test('초기화하는 동안에도 누른 단추는 포커스를 받을 수 있고, 다시 눌러도 또 묻지 않는다', async () => {
-    const POST_RESET = 'POST /api/admin/users/u2/2fa-reset'
+  for (const [label, sending, call] of [['정지', '바꾸는 중', 'PUT /api/admin/users/u2'], ['강제 로그아웃', '처리하는 중', 'POST /api/admin/users/u2/force-logout'], ['2단계 인증 초기화', '처리하는 중', 'POST /api/admin/users/u2/2fa-reset']]) test(`사용자 관리의 [${label}]: 보내는 동안에도 누른 단추는 포커스를 받을 수 있고, 다시 눌러도 또 묻지 않는다`, async () => {
     await shell()
-    const view = await draw('views/admin/AdminUsersView.vue'), gate = hold(POST_RESET), reset = view.find('button').find((el) => textOf(el).includes('2단계 인증 초기화'))
-    reset.on.click(); await flush(); confirmState.resolve(true); await flush()
+    const view = await draw('views/admin/AdminUsersView.vue'), gate = hold(call), pressed = view.find('button').find((el) => textOf(el).includes(label))
+    pressed.on.click(); await flush(); confirmState.resolve(true); await flush()
     // 막힌(disabled) 단추는 브라우저가 포커스를 빼앗아, 다시 확인하는 창을 닫아도 돌아올 곳이 없다
-    assert.deepEqual([textOf(reset), Boolean(reset.disabled), reset['aria-disabled'], Boolean(button(view, '역할 관리').disabled)], ['처리하는 중', false, 'true', true])
-    reset.on.click(); await flush()
+    const others = view.find('button').filter((el) => el !== pressed && el.class.includes('review'))
+    assert.deepEqual([textOf(pressed), Boolean(pressed.disabled), pressed['aria-disabled'], pressed['aria-busy'], others.length > 4, others.every((el) => el.disabled)], [sending, false, 'true', 'true', true, true])
+    pressed.on.click(); await flush()
     assert.equal(confirmState.open, false)
     gate.release(); await flush()
-    assert.deepEqual([calls(POST_RESET).length, textOf(reset), reset['aria-disabled']], [1, '2단계 인증 초기화', undefined])
+    assert.deepEqual([calls(call).length, textOf(pressed), Boolean(pressed['aria-disabled']), Boolean(pressed['aria-busy']), others.some((el) => el.disabled)], [1, label, false, false, false])
   })
 
   test('[2단계 인증] 창을 닫으면 연 단추로, 그 단추가 사라졌으면 본문으로 포커스가 간다', async () => {

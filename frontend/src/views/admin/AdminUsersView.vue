@@ -75,6 +75,8 @@ async function act(key, task, done, offline) {
   notice.value = ''
   try { await task(); notice.value = done; await load() } catch (e) { actionError.value = (e.status == null && offline) || adminErrorText(e) } finally { busy.value = '' }
 }
+/** act()를 부르는 단추의 막힘. 누른 단추는 보내는 동안에도 disabled로 막지 않는다. 막으면 포커스가 풀려, 다시 확인하는 창을 닫아도 돌아오지 못한다 */
+const sending = (key) => (busy.value === key ? { 'aria-disabled': 'true', 'aria-busy': 'true' } : { disabled: !!busy.value })
 const isSuper = computed(() => (adminAccess.roles ?? []).includes('SUPER_ADMIN'))
 /** 이 행의 정지·로그아웃을 내가 할 수 있는지. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다. */
 const canManage = (u) => isSuper.value || !hasAdminRole(u.roles)
@@ -116,6 +118,7 @@ async function saveRoles() {
 }
 
 async function toggleBlock(u) {
+  if (busy.value) return
   const next = u.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED'
   const label = tr(next === 'SUSPENDED' ? '정지' : '활성')
   if (!(await tbConfirm({
@@ -127,6 +130,7 @@ async function toggleBlock(u) {
   act('status:' + u.id, () => adminClient.setStatus(u, next), tr('{name}님을 {state} 상태로 바꿨어요.', { name: u.name, state: label }))
 }
 async function forceLogout(u) {
+  if (busy.value) return
   if (!(await tbConfirm({
     tone: 'destructive',
     title: tr('{name}님을 모든 기기에서 로그아웃할까요?', { name: u.name }),
@@ -190,10 +194,9 @@ async function resetTwoFactor(u) {
       <span v-else style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
         <button v-if="isSuper" class="review user-roles-edit" style="margin: 0" :disabled="!!busy" @click="openRoles(u)">{{ tr('역할 관리') }}</button>
         <template v-if="u.id !== session.userId && canManage(u)">
-          <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'status:' + u.id ? 'true' : undefined" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
-          <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'logout:' + u.id ? 'true' : undefined" @click="forceLogout(u)">{{ busy === 'logout:' + u.id ? tr('처리하는 중') : tr('강제 로그아웃') }}</button>
-          <!-- 보내는 동안에도 누른 단추는 disabled로 막지 않는다. 막으면 포커스가 풀려, 다시 확인하는 창을 닫아도 돌아오지 못한다 -->
-          <button v-if="twoFactorStatus.enabled && hasAdminRole(u.roles)" class="review" style="margin: 0" :disabled="!!busy && busy !== '2fa:' + u.id" :aria-disabled="busy === '2fa:' + u.id ? 'true' : undefined" :aria-busy="busy === '2fa:' + u.id ? 'true' : undefined" @click="resetTwoFactor(u)">{{ busy === '2fa:' + u.id ? tr('처리하는 중') : tr('2단계 인증 초기화') }}</button>
+          <button class="review" style="margin: 0" v-bind="sending('status:' + u.id)" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
+          <button class="review" style="margin: 0" v-bind="sending('logout:' + u.id)" @click="forceLogout(u)">{{ busy === 'logout:' + u.id ? tr('처리하는 중') : tr('강제 로그아웃') }}</button>
+          <button v-if="twoFactorStatus.enabled && hasAdminRole(u.roles)" class="review" style="margin: 0" v-bind="sending('2fa:' + u.id)" @click="resetTwoFactor(u)">{{ busy === '2fa:' + u.id ? tr('처리하는 중') : tr('2단계 인증 초기화') }}</button>
         </template>
         <small v-else-if="u.id === session.userId" class="form-note" style="margin: 0">{{ tr('내 계정') }}</small>
         <small v-else class="form-note" style="margin: 0">{{ tr('관리자 계정은 최고 관리자만 바꿀 수 있어요') }}</small>
