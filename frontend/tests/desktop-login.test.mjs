@@ -121,7 +121,8 @@ test('로그인·토큰 갱신·비밀번호 변경·이름 바꾸기: 암호화
     const did = [], { page } = await start({ modules: disk(did) })
     await step(page)
     assert.deepEqual(did.map(([what]) => what), ['writeFileSync', 'renameSync'], name)
-    const [[, temp], [, from, to]] = did
+    const [[, temp, , { flush }], [, from, to]] = did
+    assert.equal(flush, true, '전원이 꺼져도 빈 파일로 바뀌지 않게 디스크에 다 쓴 뒤 이름을 바꾼다')
     assert.deepEqual([from, path.dirname(temp), path.dirname(to), temp === to], [temp, data, data, false], name)
     const left = files()
     assert.deepEqual(Object.keys(left), [path.basename(to)], name)
@@ -227,11 +228,11 @@ test('파일을 풀지 못함: 로그인 전으로 열되 파일은 두고, 다�
 
 /* ---------------- 암호화를 쓸 수 없을 때와 keepsLogin ---------------- */
 
-test('암호화를 쓸 수 없으면(Linux의 basic_text 포함) 메모리에만 두고 남은 파일을 지운다. 평문으로 대신하지 않는다', async () => {
+test('암호화를 쓸 수 없으면(Linux의 basic_text 포함) 남은 파일은 두고 로그인 전으로 열며, 새 로그인은 메모리에만 두고 그 파일을 지운다. 평문으로 대신하지 않는다', async () => {
   for (const changes of [{ isEncryptionAvailable: () => false }, { getSelectedStorageBackend: () => 'basic_text' }]) {
     await signIn((await start()).page, 'u1')
-    const did = [], app = await start({ storage: fakeStorage({ ...changes, encryptString: fail, decryptString: fail }), modules: disk(did) })
-    assert.deepEqual([user(app.page), app.page.keepsLogin, files()], [undefined, false, {}])
+    const kept = files(), did = [], app = await start({ storage: fakeStorage({ ...changes, encryptString: fail, decryptString: fail }), modules: disk(did) })
+    assert.deepEqual([user(app.page), app.page.keepsLogin, files()], [undefined, false, kept])
     await signIn(app.page, 'u2')
     assert.deepEqual([user(await reload(app)), user(await admin(app)), files()], ['u2', 'u2', {}])
     assert.ok(!did.some(([what]) => what === 'writeFileSync'))
@@ -244,6 +245,21 @@ test('암호화를 쓸 수 없으면(Linux의 basic_text 포함) 메모리에만
     assert.equal(user(await open(bridge(app.main.windows[1]))), undefined)
     assert.equal(user((await start()).page), undefined)
   }
+})
+
+// macOS에서 키체인을 거절하거나 키체인이 잠겨 있으면 그 실행은 암호화를 쓸 수 없다고 답한다
+const refused = async () => { await signIn((await start()).page, 'u1'); return (await start({ storage: fakeStorage({ isEncryptionAvailable: () => false }) })).page }
+test('키체인을 거절했다가 다음 실행에서 허락하면 앞의 로그인이 돌아온다', async () => {
+  assert.equal(user(await refused()), undefined)
+  assert.equal(user((await start()).page), 'u1')
+})
+test('키체인을 거절한 실행에서 다른 계정으로 로그인했으면, 다음에 허락해도 앞 계정으로 열지 않는다', async () => {
+  await signIn(await refused(), 'u2')
+  assert.equal(user((await start()).page), undefined)
+})
+test('키체인을 거절한 실행에서 로그아웃했으면, 다음에 허락해도 로그인 전이다', async () => {
+  await (await refused()).logout()
+  assert.equal(user((await start()).page), undefined)
 })
 
 test('keepsLogin: 주 프로세스가 암호화를 쓸 수 있다고 답할 때만 참이다. 로그인 전에도 안다', async () => {
@@ -311,7 +327,7 @@ test('다리가 없는 데스크톱 창은 토큰을 메모리에만 두고 오�
 test('두 번째 실행은 저장된 로그인을 건드리지 않고, 개발 실행은 자기 자료 폴더에 둔다', async () => {
   await signIn((await start()).page, 'u1')
   const kept = files()
-  launch({ data, lock: false, storage: fakeStorage({ isEncryptionAvailable: () => false }) })
+  launch({ data, lock: false, storage: fakeStorage({ isEncryptionAvailable: fail }) })
   assert.deepEqual(files(), kept)
   const did = [], dev = launch({ data, isPackaged: false, modules: disk(did) })
   await bridge(dev.windows[0], { url: 'http://localhost:5173/' }).writeLogin('{"refreshToken":"r"}')
