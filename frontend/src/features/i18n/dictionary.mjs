@@ -3060,7 +3060,7 @@ export const EN = {
   "그 계정은 모든 기기에서 다시 로그인해야 해요.": "That account will have to sign in again on every device.",
   "2단계 인증 등록 전": "Two-step verification not set up",
   "‘{name}’의 2단계 인증을 초기화할까요?": "Reset two-step verification for “{name}”?",
-  "등록한 인증 앱과 복구 코드가 지워지고 모든 기기에서 로그아웃돼요. 본인이 요청했는지 먼저 확인해 주세요.": "This deletes their authenticator app and recovery codes and signs them out on every device. First check that they asked for this themselves.",
+  "등록한 인증 앱과 복구 코드가 지워지고 모든 기기에서 로그아웃돼요. 본인이 요청했는지 먼저 확인해 주세요. 비밀번호가 새었을 수 있으면 초기화하지 마세요. 먼저 등록한 사람이 계정을 갖게 돼요.": "This deletes their authenticator app and recovery codes and signs them out on every device. First check that they asked for this themselves. Don't reset if their password may have leaked: whoever registers first gets the account.",
   "2단계 인증을 초기화했어요. 다음에 로그인할 때 다시 등록해요.": "Two-step verification reset. They'll set it up again the next time they sign in.",
   "초기화하지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Couldn't reset it. Check your connection and try again.",
   "자신의 2단계 인증은 초기화할 수 없어요. 인증 앱 바꾸기를 써 주세요.": "You can't reset your own two-step verification. Use [Change authenticator app] instead.",

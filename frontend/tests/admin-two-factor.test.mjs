@@ -706,6 +706,7 @@ describe('화면', () => {
     assert.deepEqual([resets().length, view.text().split(BEFORE).length - 1], [1, 1], '내 계정과 일반 계정에는 없다')
     void press(view, RESET); await flush()
     assert.deepEqual([confirmState.opts.title, confirmState.opts.confirmLabel, confirmState.opts.tone], ['‘이름-u2’의 2단계 인증을 초기화할까요?', '초기화', 'destructive'])
+    assert.match(confirmState.opts.description, /비밀번호가 새었을 수 있으면 초기화하지 마세요. 먼저 등록한 사람이 계정을 갖게 돼요./, '비밀번호가 샌 계정은 초기화하지 않게 알린다')
     confirmState.resolve(false); await flush()
     assert.deepEqual(calls(POST_RESET), [])
     hold(POST_RESET).release(() => { throw new TypeError('Failed to fetch') })

@@ -139,7 +139,7 @@ async function resetTwoFactor(u) {
   if (!(await tbConfirm({
     tone: 'destructive',
     title: tr('‘{name}’의 2단계 인증을 초기화할까요?', { name: u.name }),
-    description: tr('등록한 인증 앱과 복구 코드가 지워지고 모든 기기에서 로그아웃돼요. 본인이 요청했는지 먼저 확인해 주세요.'),
+    description: tr('등록한 인증 앱과 복구 코드가 지워지고 모든 기기에서 로그아웃돼요. 본인이 요청했는지 먼저 확인해 주세요. 비밀번호가 새었을 수 있으면 초기화하지 마세요. 먼저 등록한 사람이 계정을 갖게 돼요.'),
     confirmLabel: tr('초기화'),
   }))) return
   act('2fa:' + u.id, () => adminClient.resetTwoFactor(u), tr('2단계 인증을 초기화했어요. 다음에 로그인할 때 다시 등록해요.'), '초기화하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
