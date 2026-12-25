@@ -7,12 +7,14 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { findDday, togglePin, updateDday, removeDday, ddayStore, ddayNotice } from '../../store/ddays'
 import { ddayText } from '../../features/records/dayBoundary.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
+import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import { mayDiscard, opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
 import { ownSignOut, session } from '../../features/auth/session.js'
 import { reveal } from '../../composables/reveal.js'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import StorageNote from '../../components/StorageNote.vue'
 
@@ -33,10 +35,14 @@ onBeforeUnmount(() => { alive = false })
 // 앞 D-Day 요청이 아직 진행 중이면 그 '저장하는 중'은 남겨 겹쳐 보내지 않게 하고, 끝나면 그 요청 쪽에서 지운다
 const settle = (state) => { if (state.state.status !== 'saving') state.reset() }
 let draftOwner = session.userId, signedOut = false, pressed = '', removed = false
+// 삭제 요청과, 그 결과를 기다리며 붙잡아 둔 이동이 있는지. 붙잡은 이동이 있으면 지운 뒤 목록으로 보내 밀어내지 않는다
+// shortcut: 붙잡은 이동을 같은 주소 누르기로 거두면 '찾을 수 없어요'가 남는다. 거기서 목록으로 갈 수 있어 따로 지켜보지 않는다
+let removal = null, held = false
 watchEffect(() => {
   if (!item.value || base.value?.id === item.value.id) return
   base.value = { ...item.value }
   draftOwner = session.userId
+  removed = false
   draft.value = { title: item.value.title, category: item.value.category, date: '', body: item.value.body || '' }
   // 같은 화면에서 다른 D-Day로 옮기면 앞 D-Day의 비교 화면과 저장·삭제 문구를 남기지 않는다(다시 저장이 앞 D-Day를 덮지 않게)
   conflict.value = null
@@ -84,7 +90,12 @@ watch(() => session.userId, () => { signedOut = ownSignOut.active }, { flush: 's
 const unsaved = () => !!base.value && !removed && !signedOut && (session.userId ? session.userId === draftOwner && !!item.value : true) && !typedIs(base.value)
 const sentAs = () => JSON.stringify([base.value?.id, draft.value])
 // 누른 그대로 저장하는 중이면 묻지 않는다. 실패하면 위쪽 알림이 입력을 들고 있다(DEC-177)
-const mayLeave = async () => !unsaved() || (saving.state.status === 'saving' && sentAs() === pressed) || mayDiscard()
+const mayLeave = async () => {
+  if (!unsaved()) return true
+  // 삭제하는 중이면 결과를 보고 정한다. 지워졌으면 묻지 않고 가려던 곳으로 보내고, 실패했으면 평소처럼 묻는다
+  if (removing.state.status === 'saving') { held = true; await removal; return mayLeave() }
+  return (saving.state.status === 'saving' && sentAs() === pressed) || mayDiscard()
+}
 onBeforeRouteLeave(mayLeave)
 // 같은 화면에서 다른 D-Day로 바뀐다
 onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || mayLeave())
@@ -127,12 +138,18 @@ const sending = computed(() => saving.state.status === 'saving' || (!!item.value
 const removeMessage = computed(() => (removing.state.status === 'failed' || removing.state.status === 'conflict') ? (removing.state.error?.kind === 'conflict' ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : removing.state.message.replace('저장하지', '삭제하지')) : '')
 async function remove() {
   if (!item.value || sending.value || removing.state.status === 'saving') return
+  const opened = base.value, owner = session.userId
+  if (!(await tbConfirm({ tone: 'destructive', title: tr('‘{title}’ D-Day를 삭제할까요?', { title: item.value.title }), description: deleteScopeText(ddayMode.value), confirmLabel: tr('D-Day 삭제') }))) return
+  // 묻는 사이 화면이나 계정이 바뀌었으면 지우지 않는다
+  if (!alive || base.value !== opened || session.userId !== owner) return
   // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
-  const { id } = item.value
-  const result = await removing.run(() => removeDday(id, conflict.value ? conflict.value.latest : base.value))
+  const { id } = opened
+  held = false
+  removal = removing.run(() => removeDday(id, conflict.value ? conflict.value.latest : base.value))
+  const result = await removal
   // 그사이 다른 D-Day로 옮겼으면 이동·비교 화면·실패 문구 없이 둔다
   if (!alive || base.value?.id !== id) return removing.reset()
-  if (result.ok || result.error?.kind === 'notFound') { removed = true; router.push('/dday') }
+  if (result.ok || result.error?.kind === 'notFound') { removed = true; if (!held) router.push('/dday') }
   else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
   else void reveal(removeNote)
 }

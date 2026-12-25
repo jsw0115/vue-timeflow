@@ -263,7 +263,6 @@ const forEachScreen = async (run) => {
     const remove = async () => {
       const job = vm[screen.remove]()
       await flush()
-      // D-Day 상세는 확인 창이 없다
       confirmState.resolve?.(true)
       await job
       return server.take().map(brief)
@@ -327,7 +326,7 @@ test('저장하는 중에 누른 삭제는 보지 못한 최신 내용을 지우
   await flush()
   const pressed = vm[SCREENS[name].remove]()
   await flush()
-  // D-Day는 확인 창이 없어 바로 막힌다. 나머지는 묻지도 않는다
+  // 묻지도 않고 막는다
   assert.equal(confirmState.open, false, name)
   release()
   await saved
@@ -491,6 +490,14 @@ function holdOne(server, method) {
   server.fail = (sent) => (sent === method ? new Promise((resolve) => { server.fail = () => 0; release = () => resolve(0) }) : 0)
   return () => release()
 }
+/** D-Day 상세의 삭제를 누르고 확인 창에 '예'를 누른다. job은 삭제까지 끝나면 풀린다. */
+async function pressDelete(vm) {
+  const job = vm.remove()
+  await flush()
+  confirmState.resolve?.(true)
+  await flush()
+  return { job }
+}
 
 test('D-Day 삭제가 409로 막힌 뒤나 막히기 전에 다른 D-Day로 옮기면, 비교 화면이 따라가 앞 D-Day를 덮지 않는다', async () => {
   for (const when of ['막힌 뒤', '막히기 전']) {
@@ -500,8 +507,7 @@ test('D-Day 삭제가 409로 막힌 뒤나 막히기 전에 다른 D-Day로 옮�
     server.change('d1', { title: '남의 제목' })
     let release = () => {}
     if (when === '막히기 전') server.fail = (method) => (method === 'DELETE' ? new Promise((resolve) => { release = () => resolve(0) }) : 0)
-    const job = vm.remove()
-    await flush()
+    const { job } = await pressDelete(vm)
     await go('/dday/d2')
     vm.draft.title = '다른 날의 내 입력'
     release()
@@ -543,7 +549,7 @@ test('D-Day를 저장하는 중에 다른 D-Day로 옮긴 뒤 409가 와도 비�
   await job
   assert.deepEqual([vm.conflict, vm.base.id, vm.draft.title, vm.saving.state.status], [null, 'd2', '다른 날의 내 입력', 'idle'])
   await vm.save()
-  await vm.remove()
+  await (await pressDelete(vm)).job
   assert.deepEqual([server.take().map(brief), server.db.get('d1')?.title, server.db.has('d2')], [['PUT d2 1', 'DELETE d2 2'], '남의 제목', false])
   app.unmount()
 })
@@ -560,7 +566,8 @@ test('D-Day 저장 409가 다른 D-Day로 옮긴 뒤 와도, 거기서 누른 "�
     release()
     await job
     server.take()
-    if (press === 'remove' || vm.conflict) await vm[press]()
+    if (press === 'remove') await (await pressDelete(vm)).job
+    else if (vm.conflict) await vm[press]()
     await flush()
     assert.deepEqual([server.take().map(brief), server.db.get('d1')?.title], [press === 'remove' ? ['DELETE d2 1'] : [], '남의 제목'], press)
     app.unmount()
@@ -2341,8 +2348,7 @@ test('D-Day를 지우는 중에 다른 화면으로 가면, 지워진 뒤 D-Day 
   for (const [to, expected] of [['/stats', '/stats'], [null, '/dday']]) {
     const server = await twoDdays()
     const { app, vm, router, leave } = await liveDday()
-    const release = holdOne(server, 'DELETE'), job = vm.remove()
-    await flush()
+    const release = holdOne(server, 'DELETE'), { job } = await pressDelete(vm)
     if (to) await leave(to)
     release()
     await job
@@ -2378,7 +2384,7 @@ test('D-Day를 저장하는 중의 삭제 단추는 포커스를 받은 채 막�
   await saved
   await flush()
   assert.deepEqual(state(), [undefined, undefined, ''])
-  await vm.remove()
+  await (await pressDelete(vm)).job
   assert.deepEqual([server.take().map(brief), server.db.has('d1')], [['DELETE d1 2'], false])
   view.app.unmount()
 })
@@ -2527,12 +2533,11 @@ test('이 창의 로그아웃 단추로 끝냈거나 다른 계정으로 바뀌�
   }
 })
 
-test('적던 내용이 있어도 삭제한 뒤 목록으로 갈 때는 묻지 않는다', (t) => forEachDetail(t, async ({ name, detail, screen, type }) => {
+test('적던 내용이 있어도 삭제한 뒤 목록으로 갈 때는 묻지 않는다', (t) => forEachDetail(t, async ({ detail, screen, type }) => {
   type('적던 제목')
   const removing = screen.vm.remove()
   await flush()
-  // 할 일에만 삭제 확인 창이 있다. D-Day에서 누르면 뒤에 뜬 '버릴까요?'에 대신 답하게 된다
-  if (name === '할 일') confirmState.resolve(true)
+  confirmState.resolve(true)
   await removing
   await flush()
   assert.deepEqual([confirmState.open, screen.at()], [false, detail.list])
@@ -2555,7 +2560,7 @@ test('로그인 전의 기록은 적은 것이 없으면 묻지 않고, 적던 �
       assert.equal(screen.warns(), true)
       const removing = screen.vm.remove()
       await flush()
-      if (url.startsWith('/tasks')) confirmState.resolve(true)
+      confirmState.resolve(true)
       await removing
       await flush()
       assert.deepEqual([confirmState.open, screen.at()], [false, list])
@@ -2653,3 +2658,95 @@ test('나누기가 저장된 것을 알았을 때, 다른 수정 범위에 적�
   await press('전체 반복')
   assert.equal(title(), '다른 범위에 적은 제목')
 })
+
+/* ---------- D-Day 상세의 삭제 확인(DESIGN.md: 화면의 삭제는 확인 대화상자 안에서 실행) ---------- */
+test('D-Day 상세의 삭제는 확인 창에서 누른 뒤에만 지운다', async () => {
+  const server = await twoDdays()
+  const { app, vm, router } = await liveDday()
+  const job = vm.remove()
+  await flush()
+  assert.deepEqual([confirmState.open, confirmState.opts?.tone, confirmState.opts?.title, confirmState.opts?.confirmLabel, server.take()], [true, 'destructive', '‘회의’ D-Day를 삭제할까요?', 'D-Day 삭제', []])
+  assert.equal(confirmState.opts.description, '계정에서 지워져 다른 기기에서도 사라지고 되돌릴 수 없어요.')
+  confirmState.resolve(false)
+  await job
+  await flush()
+  assert.deepEqual([server.take(), server.db.has('d1'), router.currentRoute.value.path, vm.removing.state.status], [[], true, '/dday/d1', 'idle'])
+  app.unmount()
+})
+
+test('D-Day 삭제 확인 창이 떠 있는 동안 화면이나 계정이 바뀌면 지우지 않는다', async () => {
+  const ways = { '다른 D-Day': (screen) => screen.go('/dday/d2'), '다른 화면': (screen) => screen.leave('/stats'), '다른 계정': () => { session.userId = 'u2' }, '로그아웃': () => { session.userId = null } }
+  for (const [way, change] of Object.entries(ways)) {
+    const server = await twoDdays()
+    const screen = await liveDday()
+    const job = screen.vm.remove()
+    await flush()
+    await change(screen)
+    await flush()
+    confirmState.resolve?.(true)
+    await job
+    await flush()
+    assert.deepEqual([server.take(), server.db.size], [[], 2], way)
+    screen.app.unmount()
+  }
+})
+
+/* ---------- 삭제 요청 중에 떠날 때 ---------- */
+/** 적던 채로 삭제를 확인하고 DELETE의 답을 붙잡는다. 돌려준 함수가 status로 답하고 삭제가 끝나길 기다린다. */
+async function deleting({ server, screen, type }, status = 0) {
+  type('적던 제목')
+  let release
+  server.fail = (method) => (method === 'DELETE' ? new Promise((resolve) => { server.fail = () => 0; release = () => resolve(status) }) : 0)
+  const removing = screen.vm.remove()
+  await flush()
+  confirmState.resolve(true)
+  await flush()
+  return async () => { release(); await removing; await flush() }
+}
+
+test('삭제 요청 중에 다른 화면으로 가면 확인 창 없이 기다렸다가, 지워지면 목록이 아니라 가려던 곳으로 간다', (t) => forEachDetail(t, async (context) => {
+  const { detail, server, screen } = context
+  const finish = await deleting(context)
+  const moving = screen.router.push('/other')
+  await flush()
+  assert.deepEqual([confirmState.open, screen.at()], [false, detail.one('d1')])
+  await finish()
+  await moving
+  await flush()
+  assert.deepEqual([confirmState.open, screen.at(), server.db.has('d1')], [false, '/other', false])
+}))
+
+test('삭제 요청 중에 떠나려 했는데 삭제가 실패하면 그때 묻고, 적던 글과 그 뒤의 나가기 확인이 그대로다', (t) => forEachDetail(t, async (context) => {
+  const { detail, server, screen, title } = context
+  const finish = await deleting(context, 500)
+  const moving = screen.router.push('/other')
+  await flush()
+  assert.equal(confirmState.open, false)
+  await finish()
+  assert.deepEqual([confirmState.open, screen.at()], [true, detail.one('d1')])
+  confirmState.resolve(false)
+  await moving
+  await flush()
+  assert.deepEqual([screen.at(), title(), server.db.has('d1')], [detail.one('d1'), '적던 제목', true])
+  assert.deepEqual(await screen.move('/other'), [true, detail.one('d1')])
+  // 떠나려던 일이 남지 않아, 다시 지우면 전처럼 목록으로 간다
+  const removing = screen.vm.remove()
+  await flush()
+  confirmState.resolve(true)
+  await removing
+  await flush()
+  assert.deepEqual([confirmState.open, screen.at()], [false, detail.list])
+}))
+
+test('삭제 요청 중에 다른 기록으로 가면 지운 뒤 그 기록을 보이고, 거기서도 나가기 확인이 듣는다', (t) => forEachDetail(t, async (context) => {
+  const { detail, screen, title, type } = context
+  const finish = await deleting(context)
+  const moving = screen.router.push(detail.one('d2'))
+  await flush()
+  await finish()
+  await moving
+  await flush()
+  assert.deepEqual([confirmState.open, screen.at(), title()], [false, detail.one('d2'), '다른 것'])
+  type('새로 적은 제목')
+  assert.deepEqual([screen.warns(), await screen.move('/other')], [true, [true, detail.one('d2')]])
+}))

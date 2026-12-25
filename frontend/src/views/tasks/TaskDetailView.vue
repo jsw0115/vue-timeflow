@@ -66,13 +66,21 @@ let visit = 0
 const typed = () => taskFieldsChanged({ ...toDraft(base.value, []), title: base.value.title.trim() }, { ...draft.value, dueTime: draft.value.date ? draft.value.dueTime : '' }) || !sameChecklist(baseline.value, draft.value.subtasks)
 /* 저장하지 않은 내용이 있으면 떠나기 전에 묻는다(IMP-076 (2)) */
 let draftOwner = session.userId, signedOut = false, pressed = '', removed = false
+// 삭제 요청과, 그 결과를 기다리며 붙잡아 둔 이동이 있는지. 붙잡은 이동이 있으면 지운 뒤 목록으로 보내 밀어내지 않는다
+// shortcut: 붙잡은 이동을 같은 주소 누르기로 거두면 '찾을 수 없어요'가 남는다. 거기서 목록으로 갈 수 있어 따로 지켜보지 않는다
+let removal = null, held = false
 // 이 창의 로그아웃 단추로 바뀐 것인지는 계정이 바뀌는 순간에만 알 수 있다
 watch(() => session.userId, () => { signedOut = ownSignOut.active }, { flush: 'sync' })
 // 다른 계정이 됐으면 앞 계정의 입력이라 묻지 않는다. 로그인이 만료됐으면 입력이 아직 이 화면에 남아 있어 묻는다
 const unsaved = () => !!base.value && !removed && !signedOut && (session.userId ? session.userId === draftOwner && !!task.value : true) && typed()
 const sentAs = () => JSON.stringify([currentId.value, draft.value])
 // 누른 그대로 저장하는 중이면 묻지 않는다. 실패하면 위쪽 알림이 입력을 들고 있다(DEC-177)
-const mayLeave = async () => !unsaved() || (saving.state.status === 'saving' && sentAs() === pressed) || mayDiscard()
+const mayLeave = async () => {
+  if (!unsaved()) return true
+  // 삭제하는 중이면 결과를 보고 정한다. 지워졌으면 묻지 않고 가려던 곳으로 보내고, 실패했으면 평소처럼 묻는다
+  if (removing.state.status === 'saving') { held = true; await removal; return mayLeave() }
+  return (saving.state.status === 'saving' && sentAs() === pressed) || mayDiscard()
+}
 onBeforeRouteLeave(mayLeave)
 // 같은 화면에서 다른 할 일로 바뀐다
 onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || mayLeave())
@@ -89,7 +97,7 @@ async function begin(id) {
   settle(recordStart)
   recordRunning.value = false
   if (id == null) return
-  if (base.value?.id !== id) { base.value = { ...task.value }; baseline.value = []; draft.value = toDraft(task.value, []); draftOwner = session.userId }
+  if (base.value?.id !== id) { base.value = { ...task.value }; baseline.value = []; draft.value = toDraft(task.value, []); draftOwner = session.userId; removed = false }
   checklist.value = { status: 'loading', error: null }
   const entry = taskMode.value === 'server' ? await taskStore.loadChecklist(task.value) : taskStore.checklist(task.value)
   // 읽는 사이 옮겼거나 다시 열었으면 늦은 답이 새로 채운 입력을 덮지 않게 한다
@@ -283,10 +291,12 @@ async function remove() {
   const id = currentId.value, seen = conflict.value?.latest.version ?? base.value?.version ?? task.value.version
   const ok = await tbConfirm({ tone: 'destructive', title: tr('‘{title}’ 할 일을 삭제할까요?', { title: task.value.title }), description: tr('하위 항목도 함께 사라져요.'), confirmLabel: tr('삭제') })
   if (!ok || !task.value || currentId.value !== id) return
-  const result = await removing.run(() => taskStore.remove({ ...task.value, version: seen }))
+  held = false
+  removal = removing.run(() => taskStore.remove({ ...task.value, version: seen }))
+  const result = await removal
   // 그사이 다른 할 일로 옮겼으면 이동·실패 문구 없이 둔다. 아니면 지운 상세로 뒤로 가기가 돌아오지 않게 기록을 바꾼다
   if (result.busy || !stillOn(id, removing)) return
-  if (result.ok || result.error?.kind === 'notFound') { removed = true; router.replace('/tasks') }
+  if (result.ok || result.error?.kind === 'notFound') { removed = true; if (!held) router.replace('/tasks') }
   else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest }, checklist: result.error.latestChecklist.map(item => ({ ...item })) }
   else void reveal(removeNote)
 }
