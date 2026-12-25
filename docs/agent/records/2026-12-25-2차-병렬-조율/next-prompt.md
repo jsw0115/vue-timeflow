@@ -43,6 +43,10 @@
 [3. 2단계 인증]
 - 먼저 git log·git status와 report-b1-3.md를 확인해. 보고와 커밋이 있으면 Task 3 검토부터, 없으면 미커밋 변경을 이어 구현을 마친 뒤 검토해.
   지적을 고치고 Task 4(화면), Task 5(계약·문서).
+  · 검토에 넣을 자동 보안 검토 지적(2026-12-25, 아직 고치지 않음):
+    ① SettingsService.password: 로그아웃한 뒤에도 만료 전 access 토큰으로 비밀번호를 바꾸면 옛 a2를 가진 새 로그인이 생긴다. 로그인 묶음이 살아 있는지 확인.
+    ② AdminTwoFactorService.reset: 초기화하는 관리자 자신의 세션(authVersion, 로그인 묶음)을 다시 확인하지 않는다.
+    ③ recoveryCodes: 비밀번호·코드를 다시 묻지 않는다. 지금은 10분 안의 2단계 확인(SecurityConfig의 /api/admin/2fa/**)만 막는다. 그것으로 충분한지 판단.
   · Task 5에 docs/handbook/source/01-로컬-실행-가이드.md 를 더한다(ADMIN_2FA_ENABLED·ADMIN_2FA_KEY).
   · frontend-api-contract.mjs --check 는 Task 5까지 실패하는 것이 정상.
   · Task 5 전에는 병합하면 안 된다(관리자가 로그인을 못 마친다).
