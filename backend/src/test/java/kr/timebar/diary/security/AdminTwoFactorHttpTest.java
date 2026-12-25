@@ -952,6 +952,66 @@ class AdminTwoFactorHttpTest {
         assertEquals(1, audits("TWO_FACTOR_RESET").size());
     }
 
+    // --- 계정을 바꾸는 관리자 API(2FA 초기화는 위에서 본다) ---
+
+    record Change(Route route, Object body, int done) { }
+    private static List<Change> accountChanges(String target) {
+        String user = "/api/admin/users/" + target;
+        return List.of(
+                new Change(new Route(HttpMethod.POST, "/api/admin/users"), Map.of("email", UUID.randomUUID() + "@example.test", "nickname", "새", "password", PASSWORD), 201),
+                new Change(new Route(HttpMethod.PUT, user), Map.of("status", "SUSPENDED"), 200),
+                new Change(new Route(HttpMethod.DELETE, user), null, 204),
+                new Change(new Route(HttpMethod.PUT, user + "/roles"), Map.of("roles", List.of("ADMIN_OPS")), 200),
+                new Change(new Route(HttpMethod.POST, user + "/force-logout"), null, 200));
+    }
+    private Reply send(Change change, String access) throws Exception { return call(change.route().method(), change.route().path(), access, change.body(), null); }
+    /** 계정 변경이 남기는 것: 대상 계정 행과 살아 있는 로그인, 계정 수, 역할 행, 감사 기록. */
+    private List<Object> accountState(String target) {
+        return List.of(jdbc.queryForMap("SELECT * FROM users WHERE id=?", target), liveTokens(target),
+                jdbc.queryForObject("SELECT COUNT(*) FROM users", Integer.class), jdbc.queryForList("SELECT user_id, role FROM user_role ORDER BY user_id, role"),
+                jdbc.queryForObject("SELECT COUNT(*) FROM feature_record", Integer.class));
+    }
+
+    @Test void aLoggedOutAdminCannotChangeAccounts() throws Exception {
+        var target = member();
+        session(target, null);
+        var window = session(admin(), ago(MINUTE));
+        logout(window.refreshToken());
+        var before = accountState(target.getId());
+
+        for (var change : accountChanges(target.getId())) {
+            assertEquals(401, send(change, window.accessToken()).status(), change.route().toString());
+            assertEquals(before, accountState(target.getId()), change.route().toString());
+        }
+    }
+
+    @Test void aLiveAdminLoginStillChangesAccounts() throws Exception {
+        String access = session(admin(), ago(MINUTE)).accessToken();
+        for (int i = 0; i < accountChanges("x").size(); i++) {
+            var change = accountChanges(member().getId()).get(i);
+            assertEquals(change.done(), send(change, access).status(), change.route().toString());
+        }
+    }
+
+    /** 강제 로그아웃은 계정 버전을 올리고, 로그아웃은 로그인 묶음만 끝낸다. 어느 쪽이든 잠금을 기다린 요청은 거절한다. */
+    @Test void anAccountChangeWaitingBehindTheActorsLogoutIsRefused() throws Exception {
+        for (String ended : List.of("UPDATE users SET auth_version=auth_version+1 WHERE id=?", "UPDATE refresh_token SET rev_utc=CURRENT_TIMESTAMP WHERE user_id=?")) {
+            for (int i = 0; i < accountChanges("x").size(); i++) {
+                var target = member();
+                session(target, null);
+                var boss = admin();
+                String access = session(boss, ago(MINUTE)).accessToken();
+                var change = accountChanges(target.getId()).get(i);
+                var before = accountState(target.getId());
+
+                var reply = overlapped(() -> { users.findByIdForUpdate(boss.getId()); jdbc.update(ended, boss.getId()); }, () -> send(change, access));
+
+                assertEquals(401, reply.status(), change.route().toString());
+                assertEquals(before, accountState(target.getId()), change.route().toString());
+            }
+        }
+    }
+
     // --- 복구 코드 다시 받기의 비밀번호 ---
 
     /** 훔친 토큰만으로 복구 코드를 새로 받아 다시 확인하기를 되풀이하지 못한다(DEC-187). */

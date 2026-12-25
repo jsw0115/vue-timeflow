@@ -61,7 +61,9 @@ public class AdminService {
     }
     public Map<String,Object> getUser(String id) { require(OPS, REVIEW, SYSTEM); return userResponse(account(id)); }
     /** 계정 만들기는 최고 관리자만 한다(DEC-51). 역할은 만든 뒤 역할 바꾸기로 준다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> createUser(Map<String,Object> body) {
+        requireLiveActor(locked(CurrentUser.id()));
         require(); FeatureInput.keys(body, Set.of("email", "nickname", "password"));
         String email = FeatureInput.requiredText(body, "email").toLowerCase(Locale.ROOT);
         if (!email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) FeatureInput.fail("이메일을 확인해주세요.");
@@ -96,7 +98,8 @@ public class AdminService {
     }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteUser(String id) { updateUser(id, Map.of("status", "DELETED")); }
-    public void logout(String id) { var account = locked(id); var mine = require(OPS); guardAdminTarget(mine, account); account.invalidateSessions(); revoke(account); audit("FORCE_LOGOUT", id, Map.of()); }
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void logout(String id) { var account = lockedWithActor(id, false).get(id); var mine = require(OPS); guardAdminTarget(mine, account); account.invalidateSessions(); revoke(account); audit("FORCE_LOGOUT", id, Map.of()); }
     /**
      * 역할 바꾸기(최고 관리자만, DEC-34). S1에서는 관리자 역할만 줄 수 있고 선배·채용 파트너는 줄 수 없다(DEC-52).
      * 자기 최고 관리자는 뺄 수 없고, 활성 최고 관리자가 한 명은 남아야 한다. 바꾸면 그 계정의 로그인을 모두 끊는다.
@@ -218,7 +221,7 @@ public class AdminService {
     private UserEntity locked(String id) { return users.findByIdForUpdate(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
     /**
      * 관리자 자신과 대상을 ID 순서로 잠근다(IMP-053). 대상이 최고 관리자이고 요청이 그 자리를 줄이면 다른 최고 관리자도 함께 잠근다(WithdrawalService와 같은 순서).
-     * 뒤의 권한 확인과 남는 사람 세기는 잠근 뒤의 값으로 한다. 누구를 잠글지 먼저 읽으므로 부르는 쪽이 READ_COMMITTED여야 한다.
+     * 잠근 뒤 관리자 자신의 로그인이 아직 살아 있는지 본다. 뒤의 권한 확인과 남는 사람 세기는 잠근 뒤의 값으로 한다. 누구를 잠글지 먼저 읽으므로 부르는 쪽이 READ_COMMITTED여야 한다.
      */
     private Map<String,UserEntity> lockedWithActor(String id, boolean dropsSuperAdmin) {
         // 대소문자나 끝 공백이 다른 ID는 자기 계정 확인을 지나치므로 없는 계정으로 본다
@@ -227,7 +230,13 @@ public class AdminService {
         if (dropsSuperAdmin && roles.effective(account(id)).contains(AccountRole.SUPER_ADMIN)) ids.addAll(roles.superAdminIds(users.findAll()));
         var rows = new LinkedHashMap<String,UserEntity>();
         for (String each : ids) rows.put(each, locked(each));
+        requireLiveActor(rows.get(CurrentUser.id()));
         return rows;
+    }
+    /** access 토큰은 로그아웃 뒤에도 만료까지 산다. 계정을 바꾸기 전에 관리자 자신의 행을 잠그고 부른다. */
+    private void requireLiveActor(UserEntity actor) {
+        var me = CurrentUser.principal();
+        SettingsService.requireLiveLogin(actor, me.authVersion(), me.sid(), tokens);
     }
     /** 감사 로그는 시스템, 콘텐츠는 콘텐츠, 공지는 운영·CS와 콘텐츠가 다룬다. */
     private void requireFor(FeatureType type) {

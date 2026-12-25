@@ -121,7 +121,7 @@ class AccountRowConcurrencyTest {
 
     static Callable<Object> as(UserEntity operator, Runnable action) {
         return () -> {
-            SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(operator.getId(), operator.getEmail(), "ADMIN"), null, List.of()));
+            SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(operator.getId(), operator.getEmail(), "ADMIN", null, null, operator.getAuthVersion()), null, List.of()));
             try { action.run(); } finally { SecurityContextHolder.clearContext(); }
             return null;
         };
@@ -212,13 +212,13 @@ class AccountRowConcurrencyTest {
      */
     @Test void adminBeingSuspendedCannotSuspendAnotherAdmin() throws Exception {
         var boss = account(UserRole.ADMIN); var other = account(UserRole.ADMIN);
-        assertEquals("FORBIDDEN", overlapped(boss, row -> row.changeAdminState(UserRole.ADMIN, UserStatus.SUSPENDED), as(boss, () -> admin.updateUser(other.getId(), Map.of("status", "SUSPENDED")))));
+        assertEquals("TOKEN_EXPIRED", overlapped(boss, row -> row.changeAdminState(UserRole.ADMIN, UserStatus.SUSPENDED), as(boss, () -> admin.updateUser(other.getId(), Map.of("status", "SUSPENDED")))));
         assertRow(other, OLD, 0, UserRole.ADMIN, UserStatus.ACTIVE);
     }
 
     @Test void adminLosingTheirRoleCannotRemoveAnotherAdminsRole() throws Exception {
         var boss = account(UserRole.ADMIN); var other = account(UserRole.ADMIN);
-        assertEquals("FORBIDDEN", overlapped(boss, row -> row.changeAdminState(UserRole.USER, UserStatus.ACTIVE), as(boss, () -> admin.updateRoles(other.getId(), Map.of("roles", List.of())))));
+        assertEquals("TOKEN_EXPIRED", overlapped(boss, row -> row.changeAdminState(UserRole.USER, UserStatus.ACTIVE), as(boss, () -> admin.updateRoles(other.getId(), Map.of("roles", List.of())))));
         assertRow(other, OLD, 0, UserRole.ADMIN, UserStatus.ACTIVE);
     }
 
@@ -231,13 +231,13 @@ class AccountRowConcurrencyTest {
         assertRow(boss, OLD, 0, UserRole.ADMIN, UserStatus.ACTIVE);
     }
 
-    /** 권한 확인이 자기 계정을 먼저 읽어 두므로, 잠근 뒤에 다시 읽지 않으면 옛 값이 남는다. */
+    /** 권한 확인이 자기 계정을 먼저 읽어 두므로, 잠근 뒤에 다시 읽지 않으면 옛 값이 남는다. 그 사이 비밀번호가 바뀐 토큰은 거절한다. */
     @Test void adminActingOnTheirOwnAccountKeepsAPasswordChange() throws Exception {
         var boss = account(UserRole.ADMIN);
-        assertEquals("OK", overlapped(boss, PASSWORD_CHANGE, as(boss, () -> admin.logout(boss.getId()))));
-        assertRow(boss, NEXT, 2, UserRole.ADMIN, UserStatus.ACTIVE);
+        assertEquals("TOKEN_EXPIRED", overlapped(boss, PASSWORD_CHANGE, as(boss, () -> admin.logout(boss.getId()))));
+        assertRow(boss, NEXT, 1, UserRole.ADMIN, UserStatus.ACTIVE);
         var other = account(UserRole.ADMIN);
-        assertEquals("OK", overlapped(other, PASSWORD_CHANGE, as(other, () -> admin.updateRoles(other.getId(), Map.of("roles", List.of("SUPER_ADMIN"))))));
-        assertRow(other, NEXT, 2, UserRole.ADMIN, UserStatus.ACTIVE);
+        assertEquals("TOKEN_EXPIRED", overlapped(other, PASSWORD_CHANGE, as(other, () -> admin.updateRoles(other.getId(), Map.of("roles", List.of("SUPER_ADMIN"))))));
+        assertRow(other, NEXT, 1, UserRole.ADMIN, UserStatus.ACTIVE);
     }
 }

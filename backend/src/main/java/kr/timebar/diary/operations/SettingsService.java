@@ -108,6 +108,11 @@ public class SettingsService {
         else store.replace(user, FeatureType.SETTING, "profile", ((Number) previous.get().get("version")).longValue(), Map.of("value", extra));
         return profile(user);
     }
+    /** 잠근 계정의 버전이 토큰과 같고, sid가 있는 토큰이면 그 로그인이 로그아웃되지 않았어야 한다. 잠근 뒤에 부른다(AdminService도 쓴다). */
+    static void requireLiveLogin(UserEntity account, long authVersion, String sid, RefreshTokenRepository tokens) {
+        if (account.getAuthVersion() != authVersion) throw new ApiException(ErrorCode.TOKEN_EXPIRED);
+        if (sid != null && !tokens.existsLiveFamily(account.getId(), sid)) throw new ApiException(ErrorCode.TOKEN_EXPIRED);
+    }
     /**
      * 현재 비밀번호를 확인하고 바꾼다. 계정 행을 잠가 같은 계정의 시도를 한 줄로 세운다. 실패 횟수가 남도록 오류 응답에도 커밋한다.
      * 모든 기기의 토큰을 폐기한 뒤 이 기기의 새 토큰과 기기 표시를 돌려준다(DEC-174). 변경·폐기·발급은 한 트랜잭션이다.
@@ -121,8 +126,7 @@ public class SettingsService {
         UserEntity account = locked(user);
         // 잠금을 기다리는 사이 정지되거나 닫힌 계정에는 토큰을 주지 않는다
         if (!account.isActive()) throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
-        if (account.getAuthVersion() != authVersion) throw new ApiException(ErrorCode.TOKEN_EXPIRED);
-        if (sid != null && !tokens.existsLiveFamily(user, sid)) throw new ApiException(ErrorCode.TOKEN_EXPIRED);
+        requireLiveLogin(account, authVersion, sid, tokens);
         FeatureInput.requiredText(body, "currentPassword"); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다
         // 401이 아닌 이유는 탈퇴 신청과 같다(WithdrawalService.request)
         if (!passwordMatches(account, FeatureInput.text(body, "currentPassword"), "비밀번호 변경")) FeatureInput.fail("비밀번호가 맞지 않아요.");
