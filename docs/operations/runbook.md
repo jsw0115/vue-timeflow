@@ -86,7 +86,7 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
 
    ```sql
    SELECT u.id, u.email FROM users u
-   LEFT JOIN admin_totp t ON t.user_id = u.id AND t.secret_enc IS NOT NULL
+   LEFT JOIN admin_totp t ON t.user_id COLLATE utf8mb4_unicode_ci = u.id AND t.secret_enc IS NOT NULL
    WHERE u.role = 'ADMIN' AND u.st = 'ACTIVE' AND t.user_id IS NULL;
    ```
 
@@ -111,7 +111,7 @@ docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml exec db 
 - 5번 틀려 잠기면 15분 기다립니다. 이미 로그인한 창은 끊기지 않습니다.
 - 인증 앱 바꾸기, 복구 코드 새로 받기, 다른 관리자 초기화는 `/api/admin` 길이 있어야 합니다. 지금 `infra/deploy/nginx.conf`는 `/api/admin`을 모두 404로 막으므로, **길이 열리기 전에는 아래의 행 삭제가 유일한 복구입니다.**
 
-**행 삭제(최고 관리자가 모두 휴대폰과 복구 코드를 잃었을 때)**
+**행 삭제(휴대폰과 복구 코드를 모두 잃었고, 관리자 길이 닫혀 있거나 최고 관리자가 모두 같은 때)**
 
 ```sql
 SELECT id FROM users WHERE email = '<관리자 이메일>';

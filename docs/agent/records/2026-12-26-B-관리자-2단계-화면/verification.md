@@ -15,3 +15,4 @@
 - NOT_RUN: 320/390/1280px 화면, 네 테마, 키보드 이동, 두 창에서의 동작, `otpauth:` 링크, 실제 인증 앱, 프런트엔드 전체 시험(main이 실행).
 - `node scripts/frontend-api-contract.mjs --check`: 실행하지 않았다. Task 5에서 맞춘다. NOT_RUN.
 - 검토 뒤 수정 1회차(2026-12-26): 새 시험 8개 가운데 7개가 고치기 전에 실패했다(FAIL, 예상). 나머지 하나는 서버가 끝낸 때 코드가 남는지 지키는 시험이다. 고친 뒤 관련 시험 107개 파일 1,769개 실패 0·건너뜀 0, `npm run build:web` 종료 0. PASS. 조건 빼 보기 11가지 모두 시험이 실패했다. PASS.
+- Task 5(API 계약·문서, 2026-12-26): 새 계약 시험 3개가 고치기 전에 실패(FAIL, 예상), 고친 뒤 8개 통과. `frontend-api-contract.mjs --check`·`api-inventory.mjs --check` 종료 0, 문서·계약을 읽는 시험 100개 실패 0, `verify_documentation.py`·`verify_agent_kit.py`·`git diff --check` 종료 0. PASS. `runbook.md`의 SQL과 Compose 명령은 NOT_RUN.
