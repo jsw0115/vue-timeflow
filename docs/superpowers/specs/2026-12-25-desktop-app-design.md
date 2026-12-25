@@ -56,7 +56,7 @@
 - **base:** PR #64는 `base`를 `/`로 바꿔 `/auth/login`을 새로 고쳐도 자산을 `/assets/`에서 찾게 했고, 데스크톱만 `file://` 때문에 `--base=./`로 남겼다. 이제 `file://`이 아니므로 이 예외를 없앤다. 남겨 두면 같은 빈 화면이 난다.
 - **빌드:** `desktop:build`는 `vite build --mode desktop && electron-builder`가 된다. `vite.config.js`가 `desktop`일 때만 다음 셋을 한다.
   1. `VITE_API_BASE_URL`이 비었으면 `http://localhost:8080`으로 둔다. `.env.desktop` 파일은 `.gitignore`의 `.env.*`에 걸려 쓰지 않는다.
-  2. `https://`나 이 컴퓨터(`localhost`, `127.0.0.1`)가 아닌 `http://` 주소면 빌드를 멈춘다. 토큰이 암호화 없이 나간다.
+  2. `https://`나 이 컴퓨터(`localhost`, `127.0.0.1`)가 아닌 `http://` 주소면 빌드를 멈춘다. 토큰이 암호화 없이 나간다. 관리자용으로 내부 주소를 쓸 때도 `https`여야 한다.
   3. `index.html`에 CSP를 넣는다. 요청은 만들 때 정한 서버로만 나간다.
 
 ```text
@@ -82,13 +82,15 @@ jsdelivr는 `styles.css` 첫 줄의 글꼴이고, `'unsafe-inline'`은 화면의
 | 로그인, 토큰 갱신, 비밀번호 변경 | 주 창이 보낸 값을 암호화해 임시 파일에 쓴 뒤 이름을 바꾼다. 쓰다 꺼져도 반쪽 파일이 남지 않는다 |
 | 로그아웃, 로그인 만료 | `refreshToken`이 없는 값은 "지우기"다. 메모리와 파일을 함께 지운다 |
 | 관리자 창의 쓰기 | 무시한다 |
+| 암호화나 쓰기에 실패 | 지금 로그인은 메모리로 이어 가고, 앞 파일을 지운다. 남기면 다음에 앞 계정으로 열린다 |
+| 지우기에 실패 | 파일을 빈 내용으로 덮는다. 빈 파일은 로그인 전으로 연다 |
 | 파일을 풀지 못함 | 로그인 전으로 연다. 파일은 두고, 다음 로그인이 덮는다 |
 
 - **토큰 회전:** 지금 있는 `BroadcastChannel`을 그대로 쓴다. 관리자 창이 갱신하면 새 토큰을 알리고, 주 창이 받아 저장한다. 늦게 뜬 창이 옛 토큰을 들고 있어도 이미 있는 "묻기"로 받는다. 관리자 창은 자기를 연 주 창이 닫히면 함께 닫히므로([확인] Electron 내장 코드) 저장할 창은 늘 있다.
 - **두 창이 다 쓰게 하지 않은 까닭:** 관리자 창에서 따로 로그인하거나 만료되면 주 창의 로그인을 덮거나 지운다.
 - **앱은 하나만 켜진다**(`requestSingleInstanceLock`). 두 번 켜면 서로 알릴 길이 없어 한쪽의 갱신이 다른 쪽 로그인을 끊는다. 두 번째 실행은 이미 열린 창을 앞으로 가져온다.
 - **암호화를 쓸 수 없으면**(Linux의 `basic_text` 포함) 메모리에만 두고 남은 파일을 지운다. 앱을 끄면 로그인이 풀린다. 평문으로 대신하지 않는다.
-- **`session.js`:** `inApp`은 켜지 않는다. `onDesktop`(`timeflowDesktop`이 있는가)을 따로 두고, 저장·복원·삭제를 가르는 여섯 곳만 `inApp || onDesktop`으로 바꾼다. 화면이 안내에 쓸 `keepsLogin`도 내보낸다.
+- **`session.js`:** `inApp`은 켜지 않는다. `onDesktop`(`timeflowDesktop`이 있는가)을 따로 두고, 저장·복원·삭제를 가르는 여섯 곳만 `inApp || onDesktop`으로 바꾼다. 화면이 안내에 쓸 `keepsLogin`도 내보낸다. 암호화를 쓸 수 있는지는 주 프로세스만 알므로 로그인 값을 읽는 답에 함께 싣는다. 화면은 이미 그 답을 기다린 뒤에 그려진다.
 - **`appSession.js`:** 데스크톱이면 앞에서 갈라져 다리로 보낸다. 휴대폰의 설치 표시(`localStorage`)는 쓰지 않는다. 표시가 잠깐 없는 사이에 뜬 창이 로그인을 지울 수 있다. 값은 JSON 글자로 보낸다. `renameSession`이 넘기는 반응형 배열은 IPC로 복사되지 않는다.
 
 토큰은 웹처럼 화면의 메모리에 있다. 화면에서 악성 코드가 실행되면 막지 못한다. 그래서 CSP를 함께 넣는다.
@@ -149,11 +151,12 @@ jsdelivr는 `styles.css` 첫 줄의 글꼴이고, `'unsafe-inline'`은 화면의
 
 | # | 작업 | 파일 | 시험 |
 | --- | --- | --- | --- |
-| 1 | 앱 주소, 빌드, CORS | `electron/main.cjs`, `vite.config.js`, `package.json`, `.env.example`, `application.yml`, `application-chat-local.yml` | `web-build-base`(데스크톱의 `./` 기대를 바꿈), 경로 규칙과 `dist` 밖 접근, 주소 기본값과 `http` 거절, `WebConfigTest` |
+| 1 | 이름과 포장, 앱 주소, 빌드, CORS | `package.json`, `electron-builder.yml`, `electron/main.cjs`, `vite.config.js`, `.env.example`, `application.yml`, `application-chat-local.yml` | `app-display-name`(`Timeflow` 기대를 바꿈), `web-build-base`(데스크톱의 `./` 기대를 바꿈), 경로 규칙과 `dist` 밖 접근, 주소 기본값과 `http` 거절, `WebConfigTest` |
 | 2 | 창 규칙, 앱 하나만 켜기, 개발 실행 분리 | `electron/main.cjs` | `canvas-account`의 가짜 Electron에 새 기능을 더함, 새 창 표의 네 줄, 이동 막기 |
-| 3 | 로그인 유지 | `electron/login.cjs`(새 파일), `preload.cjs`, `main.cjs`, `appSession.js`, `session.js` | 가짜 `safeStorage`로 3-2 표의 줄마다 하나, 암호화 불가, 관리자 창의 쓰기 무시. `session-app`·`session-shared-tokens`는 고치지 않고 통과 |
+| 3 | 로그인 유지 | `electron/login.cjs`(새 파일), `preload.cjs`, `main.cjs`, `appSession.js`, `session.js` | 가짜 `safeStorage`로 3-2 표의 줄마다 하나, 암호화 불가. `session-app`·`session-shared-tokens`는 고치지 않고 통과 |
 | 4 | 저장 결과 | `main.cjs`, `preload.cjs`, `saveBlob.mjs`, 번역 사전 한 줄 | `save-blob`에 완료·취소·실패, 웹은 전과 같음 |
-| 5 | 이름과 포장 | `package.json`, `electron-builder.yml` | `app-display-name`의 `Timeflow` 기대를 바꿈 |
+
+이름과 서명을 작업 1에 넣은 까닭: 서명하지 않은 포장본은 Apple 칩에서 켜지지 않을 수 있어 6절을 확인할 수 없다. 이름을 나중에 바꾸면 자료 폴더와 키체인 항목이 한 번 더 바뀐다.
 
 ## 6. 메인이 앱에서 확인할 것
 
@@ -197,6 +200,8 @@ DEC-171~184에 없는 것이다.
 ## 9. 알고 두는 한계
 
 - 새 토큰을 받고 쓰기 전에 앱이 죽으면 다시 로그인해야 할 수 있다. 휴대폰 앱과 같다.
+- 앱을 지워도 자료 폴더와 키체인 항목은 남는다. 토큰이 살아 있으면(14일, 쓰는 동안 늘어남) 다시 설치했을 때 로그인된 채 열린다. 지우기 전에 로그아웃해야 한다.
+- 관리자 창 안에서 따로 로그인하면 그 로그인은 저장되지 않는다.
 - 관리자 창에서 로그아웃하면 주 창이 알림을 받을 때(길어도 몇 초) 저장된 로그인이 지워진다. 그사이 앱이 강제로 꺼지면 남는다.
 - 주 창을 닫으면 관리자 창은 묻지 않고 닫힌다. 관리자 창 안에서 사용자 화면으로 옮겨 쓰던 내용이 있으면 잃는다.
 - 로그인 실패를 기기별로 세는 쿠키(DEC-161)는 출처가 달라 저장되지 않는다. 휴대폰 앱과 같다([추론]).
