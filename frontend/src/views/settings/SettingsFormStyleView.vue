@@ -1,8 +1,10 @@
 <script setup>
 // 글양식(작성 항목)과 홈·통계 포틀릿 구성을 고르는 설정 화면. 하루 모드(J·P·B)는 없앴고 설정은 한 가지다(설계 12 DEC-01).
 import { bodyLocale, tr } from '../../store/locale'
-import { ref, computed, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, watch, onBeforeUnmount, onMounted } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
+import { ownSignOut, session } from '../../features/auth/session.js'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { FIELD_CATALOG, formProfile, currentVersion, saveNewVersion } from '../../store/formProfile'
 import LocalPickNote from '../../components/LocalPickNote.vue'
 import { WIDGET_CATALOG, dashboardState, readLayout, writeLayout, templateFor } from '../../store/dashboard'
@@ -33,6 +35,23 @@ function isOn(domain, key) {
 const isDirty = computed(
   () => JSON.stringify(draftFields.value) !== JSON.stringify(currentVersion().fields),
 )
+
+// 저장하지 않은 값이 있으면 떠나거나 새로 고치기 전에 묻는다. 이 창에서 로그아웃해 떠날 때만 묻지 않는다(ownSignOut은 계정이 바뀌는 순간에만 켜져 있다)
+let signedOut = false
+watch(() => session.userId, () => { signedOut = ownSignOut.active }, { flush: 'sync' })
+const unsaved = () => isDirty.value && !signedOut
+const mayLeave = async () => !unsaved() || await tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
+onBeforeRouteLeave(mayLeave)
+// 설정 구역을 옮기면 leave가 아니라 update다. /settings는 프로필을 그려 그 둘은 같은 화면이다(SettingsView)
+onBeforeRouteUpdate((to, from) => (to.params.section || 'profile') === (from.params.section || 'profile') || mayLeave())
+function guardUnload(event) {
+  if (!unsaved()) return
+  event.preventDefault()
+  event.returnValue = true
+}
+onMounted(() => globalThis.window?.addEventListener('beforeunload', guardUnload))
+onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', guardUnload))
+
 function save() {
   justSavedVersion.value = saveNewVersion(JSON.parse(JSON.stringify(draftFields.value))).version
 }
