@@ -92,12 +92,13 @@ async function client(file) {
 }
 const link = { props: ['to'], setup: (props, { slots, attrs }) => () => h('a', { ...attrs, to: props.to }, slots.default?.({ href: '', navigate() {} })) }
 
-/** 앱(web이면 브라우저)을 새로 켠다. 창·확인 상자·겹침 목록·라우터는 진짜고, 플러그인과 요소만 가짜다. */
-async function open({ web = false, platform = 'android', leave } = {}) {
+/** 앱(web이면 브라우저, desktop이면 preload의 다리가 있는 데스크톱 창)을 새로 켠다. 창·확인 상자·겹침 목록·라우터는 진짜고, 플러그인과 요소만 가짜다. */
+async function open({ web = false, desktop = false, platform = 'android', leave } = {}) {
   await stopSsr()
   await startSsr()
   localStorage.clear(); sessionStorage.clear()
   globalThis.Capacitor = web ? undefined : { isNativePlatform: () => true, getPlatform: () => platform }
+  globalThis.timeflowDesktop = desktop ? { isDesktop: true } : undefined
   const win = globalThis.window = fakeWindow(), doc = globalThis.document = fakeDocument()
   const heard = [], calls = []
   const App = { addListener: async (name, fn) => { const entry = { name, fn }; heard.push(entry); return { remove: async () => { heard.splice(heard.indexOf(entry), 1) } } }, minimizeApp: async () => { calls.push('minimize') }, exitApp: async () => { calls.push('exit') } }
@@ -491,6 +492,22 @@ test('app opens terms over the form: 약관은 창으로 열리고, 닫으면 �
   assert.match(app.texts(), /v2\.4 · 2027\.01\.01 시행/, '약관 화면처럼 판과 시행일이 보인다')
   app.press(); await settle()
   assert.deepEqual([app.dialogs(), values(), app.win.path()], [[], typed, '/auth/signup'])
+})
+
+// 데스크톱은 새 창 표(electron/main.cjs)가 앱의 다른 화면을 새 창으로 열지 않는다
+test('desktop opens terms over the form: 데스크톱도 새 창 대신 창 안에서 열고, 닫으면 적던 값이 그대로다', async () => {
+  const app = await signup({ web: true, desktop: true })
+  assert.equal(app.find('a').filter((el) => /약관/.test(app.doc.all(el).map((n) => n.text).join(''))).length, 0, '데스크톱에는 새 창 링크가 없다')
+  const type = (id, value) => { const el = app.find('input').find((input) => input.attrs.id === id); el.value = value; el.fire('input') }
+  type('signup-email', 'desk@example.com'); type('signup-password', 'timebar-123')
+  await settle()
+  const values = () => app.find('input').map((el) => (el.attrs.type === 'checkbox' ? Boolean(el.checked) : el.value))
+  const typed = values()
+  app.find('button', '약관 전문 보기')[0].fire('click'); await settle()
+  assert.deepEqual(app.dialogs(), ['dialog'])
+  app.find('button').find((el) => el.attrs['aria-label'] === '닫기').fire('click'); await settle()
+  assert.deepEqual([app.dialogs(), values(), app.win.path()], [[], typed, '/auth/signup'])
+  assert.ok(typed.includes('desk@example.com'))
 })
 
 test('web keeps the new tab link: 웹의 링크와 문구는 그대로다', async () => {

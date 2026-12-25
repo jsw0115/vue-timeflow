@@ -4,6 +4,10 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
 const isDevelopment = !app.isPackaged
+// 앱 화면의 주소. 창은 이 아래에서만 움직이고, 새 창으로 여는 앱 화면은 관리자뿐이다
+const APP = isDevelopment ? 'http://localhost:5173' : 'timebar://app'
+const isAppUrl = (url) => url.startsWith(`${APP}/`)
+const isAdminUrl = (url) => isAppUrl(url) && /^\/admin(\/|$)/.test(new URL(url).pathname)
 const LEAVE = {
   ko: { buttons: ['나가기', '취소'], message: '저장하지 못한 변경이 있어요. 나갈까요?', detail: '나가면 아직 계정에 저장되지 않은 변경이 사라져요.' },
   en: { buttons: ['Leave', 'Cancel'], message: 'Some changes were not saved. Leave anyway?', detail: 'If you leave, changes not yet saved to your account will be lost.' }
@@ -34,21 +38,22 @@ function serveDist(request) {
   return net.fetch(pathToFileURL(file).toString())
 }
 
-function createWindow() {
-  const window = new BrowserWindow({
-    width: 1440,
-    height: 960,
-    minWidth: 1024,
-    minHeight: 700,
-    backgroundColor: '#f8f8fc',
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      preload: path.join(__dirname, 'preload.cjs')
-    }
-  })
+const WINDOW = {
+  width: 1440,
+  height: 960,
+  minWidth: 1024,
+  minHeight: 700,
+  backgroundColor: '#f8f8fc',
+  webPreferences: {
+    contextIsolation: true,
+    nodeIntegration: false,
+    sandbox: true,
+    preload: path.join(__dirname, 'preload.cjs')
+  }
+}
 
+// 주 창과 관리자 창에 똑같이 거는 규칙(데스크톱 설계 3-3)
+function guardWindow(window) {
   // Electron은 beforeunload를 막으면 묻지 않고 창을 닫지 않는다. 웹처럼 물어보고, 나가기를 고르면 닫는다(IMP-046)
   // 문구는 화면의 표시 언어를 따른다(preload.cjs가 바뀔 때마다 알린다)
   let language = 'ko'
@@ -58,18 +63,53 @@ function createWindow() {
     if (leave) event.preventDefault()
   })
 
-  window.loadURL(isDevelopment ? 'http://localhost:5173' : 'timebar://app/')
-
+  // 링크나 떨어뜨린 파일이 창을 앱 밖으로 옮기지 못한다
+  window.webContents.on('will-navigate', (event) => { if (!isAppUrl(event.url)) event.preventDefault() })
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) shell.openExternal(url)
+    // PDF 인쇄 창(window.open(''))
+    if (url === '' || url === 'about:blank') return { action: 'allow' }
+    // outlivesOpener를 켜지 않아 주 창을 닫으면 관리자 창도 닫힌다. 개발 실행의 앱 주소는 http라 아래 줄보다 먼저 본다
+    if (isAdminUrl(url)) return { action: 'allow', overrideBrowserWindowOptions: WINDOW }
+    if (/^https?:/.test(url)) shell.openExternal(url)
     return { action: 'deny' }
   })
+  window.webContents.on('did-create-window', (child, { url }) => (isAdminUrl(url) ? guardWindow(child) : sealWindow(child)))
 }
 
-app.whenReady().then(() => {
-  protocol.handle('timebar', serveDist)
-  createWindow()
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
-})
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
+// 인쇄 창은 어디로도 옮기지 못하고 아무것도 열지 못한다
+function sealWindow(window) {
+  window.webContents.on('will-navigate', (event) => event.preventDefault())
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+}
 
+let mainWindow
+function createWindow() {
+  mainWindow = new BrowserWindow(WINDOW)
+  guardWindow(mainWindow)
+  mainWindow.loadURL(isDevelopment ? APP : `${APP}/`)
+}
+
+// 개발 실행은 설치한 앱과 이름·자료 폴더를 나눈다. 앱 하나만 켜는 잠금이 자료 폴더에 있어 잠금보다 먼저 정한다
+if (isDevelopment) {
+  const data = path.join(app.getPath('appData'), 'Timebar Diary Dev')
+  fs.mkdirSync(data, { recursive: true })
+  app.setName('Timebar Diary Dev')
+  app.setPath('userData', data)
+}
+
+// 둘이 켜지면 서로 알릴 길이 없어 한쪽의 토큰 갱신이 다른 쪽 로그인을 끊는다
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', () => {
+    // macOS는 창을 모두 닫아도 앱이 남는다
+    if (mainWindow.isDestroyed()) return createWindow()
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.focus()
+  })
+  app.whenReady().then(() => {
+    protocol.handle('timebar', serveDist)
+    createWindow()
+    app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
+  })
+}
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })

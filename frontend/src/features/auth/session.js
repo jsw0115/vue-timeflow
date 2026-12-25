@@ -5,6 +5,8 @@ import { readLogin, writeLogin } from './appSession.js'
 const key = 'timeflow.session.v1'
 // 앱은 끄면 sessionStorage가 지워지고, Android 웹뷰는 그것도 파일로 남긴다. 그래서 보안 저장소만 쓴다
 export const inApp = Boolean(globalThis.Capacitor?.isNativePlatform?.())
+// 데스크톱 앱(Electron)의 창인가. preload.cjs가 놓는 다리로 안다. Capacitor 전용 동작을 가르는 inApp과는 따로다
+export const onDesktop = Boolean(globalThis.timeflowDesktop)
 function restore() {
   if (inApp) return {} // drawSignedIn이 읽는다
   try { return JSON.parse(sessionStorage.getItem(key) || 'null') || {} } catch { return {} }
