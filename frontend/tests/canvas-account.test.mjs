@@ -467,7 +467,7 @@ test('데스크톱 앱도 이탈을 물어 창이 말없이 닫히지 않는 일
 // main.cjs를 가짜 electron으로 돌려 확인 창의 문구와 답에 따른 동작을 본다
 const desktop = (answer) => {
   const contents = {}, ipc = {}, shown = []
-  const window = { webContents: { on: (name, fn) => { contents[name] = fn }, setWindowOpenHandler() {}, ipc: { on: (name, fn) => { ipc[name] = fn }, handle() {} } }, loadURL() {}, loadFile() {} }
+  const window = { webContents: { on: (name, fn) => { contents[name] = fn }, setWindowOpenHandler() {}, ipc: { on: (name, fn) => { ipc[name] = fn }, handle() {} } }, on() {}, loadURL() {}, loadFile() {} }
   let options
   const electron = {
     app: { isPackaged: false, whenReady: () => ({ then: (fn) => fn() }), on() {}, getPath: () => '/data', setName() {}, setPath() {}, requestSingleInstanceLock: () => true },
