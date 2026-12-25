@@ -38,6 +38,6 @@ npm run desktop:dev
 - **웹 배포 전**: `desktop:build`는 웹과 같은 `frontend/dist`를 덮고 `infra/deploy/Dockerfile.web`은 그 폴더를 그대로 담는다. 웹 이미지를 만들기 전에 `npm run build:web`을 다시 돌린다.
 - **서명**: macOS는 임시 서명(ad-hoc)만 하고 공증하지 않는다. 다른 Mac은 실행을 막을 수 있고, 새로 만들 때마다 키체인이 허락을 다시 물을 수 있다. Windows 서명은 없다.
 - **로그인 유지**: Electron `safeStorage`로 암호화해 앱 자료 폴더의 `login.bin`에 두고 로그아웃하면 지운다. 암호화를 쓸 수 없으면 평문으로 두지 않아 앱을 끄면 풀린다. 앱을 지워도 파일이 남으므로 지우기 전에 로그아웃한다.
-- **확인한 범위**: 로그인 저장·저장 결과·닫기 확인을 넣기 전의 macOS 포장본(`electron-builder --dir`)에서 첫 화면·로그인·하위 화면 새로 고침과 관리자 창의 다리(인쇄 창에는 없음)는 PASS였고 그 뒤 포장본은 다시 확인하지 않았다. 껐다 켠 뒤의 로그인 유지(실제 키체인), `npm run desktop:build` 전체(dmg), Windows·Linux의 포장과 실행은 NOT_RUN이다.
+- **확인한 범위**: 2026-12-26에 macOS 포장본(`npm run desktop:build`, dmg 포함, 임시 서명)에서 로그인 유지(실제 키체인)·로그아웃·저장·PDF·관리자 창·닫기 확인을 확인했다(07 RUN-341). Windows·Linux의 포장과 실행, 내려받은 dmg의 Gatekeeper는 NOT_RUN이다. 임시 서명이라 새로 빌드한 앱은 키체인 암호를 다시 물을 수 있다.
 
 에이전트 스크립트는 Python 표준 라이브러리만 사용하며 [TEST_GUIDE.md](TEST_GUIDE.md)의 명령으로 검증한다. 도구 설치·의존성 다운로드 실패와 코드 실패를 구분하고 실행하지 않은 결과를 성공으로 기록하지 않는다.
