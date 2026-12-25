@@ -107,7 +107,8 @@ async function putLeave() {
       <TbButton v-if="log.base" variant="ghost" icon="trash" :loading="log.removing" :disabled="log.saving.state.status === 'saving'" :disabled-reason="tr('저장이 끝나면 지울 수 있어요.')" @click="remove">{{ log.removing ? tr('지우는 중') : tr('업무일지 지우기') }}</TbButton>
       <TbButton class="worklog-save" variant="primary" :loading="log.saving.state.status === 'saving'" :disabled="log.removing || !log.dirty || !!log.conflict" :disabled-reason="log.removing ? tr('지우기가 끝나면 저장할 수 있어요.') : log.conflict ? tr('위에서 남길 내용을 먼저 골라 주세요.') : tr('바뀐 내용이 없어요.')" @click="save">{{ tr('저장') }}</TbButton>
     </div>
-    <SaveStatus :state="log.saving.state" @retry="save" />
+    <!-- 지우는 동안에는 저장을 받지 않으므로 듣지 않는 '다시 시도'를 보이지 않는다 -->
+    <SaveStatus v-if="!log.removing" :state="log.saving.state" @retry="save" />
     <p v-if="log.removeError" class="input-field-help" data-state="error" role="alert">{{ tr(log.removeError) }}</p>
     <WorkLogHistory v-if="log.history" :log="log" @close="closeHistory" @restore="restore" />
   </section>

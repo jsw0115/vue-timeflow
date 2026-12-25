@@ -16,7 +16,8 @@ import { session, sessionNotice } from '../../features/auth/session.js'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { workRecordStore } from '../../store/workRecords'
 import { wbsNodes, wbsStore } from '../../store/wbs'
-import { tr } from '../../store/locale'
+import { bodyLocale, tr } from '../../store/locale'
+import { formatDate } from '../../features/i18n/locale.mjs'
 import { uuid } from '../../utils/uuid.mjs'
 
 // 프로젝트는 업무 계획(WBS)의 최상위 항목이다
@@ -39,6 +40,13 @@ const log = createLogEditor({
   tr,
 })
 
+const dayText = (date) => formatDate(new Date(date + 'T12:00:00'), bodyLocale.value, { month: 'long', day: 'numeric', weekday: 'short' })
+// 누른 단추가 띠와 함께 사라지므로 본문으로 초점을 옮긴다(FailedSaves와 같다)
+async function openMissed() {
+  const { date } = log.missed
+  if (await log.go(date, date.slice(0, 7))) document.getElementById('main-content')?.focus({ preventScroll: true })
+}
+
 onBeforeRouteLeave(() => log.mayLeave())
 function guardUnload(event) {
   if (!log.dirty) return
@@ -52,7 +60,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', guardUnload))
 <template>
   <TbStateView v-if="log.status === 'login'" state="login" :title="tr('로그인하면 업무일지를 쓸 수 있어요')" :body="tr('업무일지는 계정에 저장돼 다른 기기에서도 이어 쓸 수 있어요.')" :action="{ label: tr('로그인'), to: '/auth/login' }" />
   <div v-else class="worklog">
-    <TbBanner v-if="log.stale" tone="warning">{{ tr('달력을 새로 불러오지 못했어요. 적던 내용은 그대로 있어요.') }}<template #action><TbButton variant="secondary" @click="log.load()">{{ tr('다시 시도') }}</TbButton></template></TbBanner>
+    <!-- 띠는 한 번에 하나만 둔다(DESIGN.md 4장) -->
+    <TbBanner v-if="log.missed" tone="danger" :title="tr('{date} 업무일지', { date: dayText(log.missed.date) })">{{ tr(log.missed.reason) }}<template #action><TbButton variant="secondary" @click="openMissed">{{ tr('그 날 보기') }}</TbButton></template></TbBanner>
+    <TbBanner v-else-if="log.stale" tone="warning">{{ tr('달력을 새로 불러오지 못했어요. 적던 내용은 그대로 있어요.') }}<template #action><TbButton variant="secondary" @click="log.load()">{{ tr('다시 시도') }}</TbButton></template></TbBanner>
     <WorkLogCalendar v-if="log.month" :log="log" :today="dayBoundary.today()" />
     <TbStateView v-if="log.status === 'loading'" state="loading" :title="tr('업무일지를 불러오는 중이에요')" />
     <TbStateView v-else-if="log.status === 'error'" state="error" :title="tr('업무일지를 불러오지 못했어요')" :body="tr('연결을 확인한 뒤 다시 시도해 주세요.')" :action="{ label: tr('다시 시도'), onClick: () => log.load() }" />

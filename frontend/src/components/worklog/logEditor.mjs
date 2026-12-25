@@ -78,13 +78,17 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   const data = shallowRef(null), base = shallowRef(null), conflict = shallowRef(null)
   const draft = ref(toDraft(null, '')), tried = ref(false)
   const saving = shallowRef(createSaveState())
-  const history = ref(null), leaving = ref(false), leaveError = ref(''), removeError = ref(''), removing = ref(false)
+  const history = ref(null), leaving = ref(false), leaveError = ref(''), removeError = ref('')
+  // 지우는 요청은 날짜를 옮겨도 이어지므로 날짜로 둔다. unseen은 다른 날을 보는 동안 지우지 못한 날과 그 까닭이다
+  const removals = reactive(new Set()), unseen = reactive(new Map())
   // view는 지금 보는 계정·날짜, loads는 마지막 달력 읽기, account는 계정이다. 늦은 응답은 번호가 다르면 버린다
   let view = 0, loads = 0, account = 0, loading = false, pending = null, asking = 0
 
   const nameOf = (item) => projects().find((project) => project.id === item.projectId)?.title ?? item.projectName
   const log = computed(() => toLog(draft.value, nameOf))
   const dirty = computed(() => !same(log.value, toLog(toDraft(base.value, date.value), nameOf)))
+  const removing = computed(() => removals.has(date.value))
+  const missed = computed(() => { const [first] = unseen; return first ? { date: first[0], reason: first[1] } : null })
   const range = computed(() => ({ from: weekStart(`${month.value}-01`), to: addDays(weekStart(addDays(`${shiftMonth(month.value, 1)}-01`, -1)), 6) }))
 
   // 달력은 저장된 기록으로, 공수 줄은 적고 있는 내용으로 센다. 저장 전 내용을 '기록'으로 보이지 않기 위해서다
@@ -122,11 +126,13 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     asking++
     try { return await confirm(opts) } finally { asking-- }
   }
-  function closePanels() { history.value = null; leaving.value = false; removing.value = false; leaveError.value = ''; removeError.value = '' }
+  function closePanels() { history.value = null; leaving.value = false; leaveError.value = ''; removeError.value = '' }
   function fill(record) { base.value = record; draft.value = toDraft(record, date.value); tried.value = false }
   function show(nextDate, nextMonth) {
     view++
     closePanels()
+    removeError.value = unseen.get(nextDate) ?? ''
+    unseen.delete(nextDate)
     // 앞 날짜의 저장 결과가 새 날짜에 보이지 않게 새로 만든다
     saving.value = createSaveState()
     conflict.value = null
@@ -171,6 +177,8 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     conflict.value = null
     saving.value = createSaveState()
     month.value = date.value = ''
+    removals.clear()
+    unseen.clear()
     fill(null)
     closePanels()
     status.value = owner() ? 'loading' : 'login'
@@ -211,19 +219,23 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
       confirmLabel: tr('그대로 저장'), cancelLabel: tr('돌아가서 고치기'),
     })
   }
+  const readLog = async (day) => (await client.days(day, day)).logs.find((row) => row.date === day) ?? null
   async function put(record) {
     try {
       return await client.saveLog(record.date, { ...record, version: base.value?.version })
     } catch (error) {
       if (errorKind(error) !== 'conflict') throw error
       try {
-        error.latest = (await client.days(record.date, record.date)).logs.find((row) => row.date === record.date) ?? null
+        error.latest = await readLog(record.date)
         error.kind = error.latest ? 'conflict' : 'notFound'
       } catch { error.kind = 'unread' }
       throw error
     }
   }
-  function place(record) { data.value = { ...data.value, logs: [...data.value.logs.filter((row) => row.date !== date.value), ...(record ? [record] : [])] } }
+  /** 달력의 그 날 기록을 바꾼다. 다른 달을 읽는 중이면 넣을 곳이 없고, 읽고 나면 맞는다. */
+  function place(record, day = date.value) {
+    if (data.value) data.value = { ...data.value, logs: [...data.value.logs.filter((row) => row.date !== day), ...(record ? [record] : [])] }
+  }
 
   /** 저장은 모두 이 길로 간다(되돌리기·내 내용으로 다시 저장 포함). 결과는 saved·failed·cancelled·invalid·busy다. */
   async function save() {
@@ -278,71 +290,101 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     history.value = null
     saving.value.reset()
   }
-  /** 409·404로 막힌 삭제. 그 날을 다시 읽어 보이고 다시 지우지 않는다. 적던 글이 있으면 비교 화면에 둔다. 이미 지워졌으면 true다. */
-  async function showLatest() {
-    const at = view, day = date.value
-    let latest
-    try {
-      latest = (await client.days(day, day)).logs.find((row) => row.date === day) ?? null
-    } catch {
-      if (at === view) removeError.value = '삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
-      return false
-    }
-    if (at !== view) return false
-    // 기준을 바꾸기 전에 본다
-    const typed = dirty.value
-    place(latest)
-    if (!typed) fill(latest)
-    if (latest) {
-      conflict.value = typed ? latest : null
-      removeError.value = '다른 곳에서 먼저 바꿔서 지우지 않았어요. 새로 불러온 내용을 확인해 주세요.'
-    } else {
-      dropBase()
-      removeError.value = typed ? GONE_KEPT : '다른 곳에서 이미 지웠어요.'
-    }
-    if (loading) void load()
-    return !latest
+  /** 지우지 못한 까닭은 그 날을 보고 있으면 지우기 단추 아래에, 다른 날이면 화면 위에 알린다. */
+  function tell(day, reason) {
+    if (day === date.value) removeError.value = reason
+    else unseen.set(day, reason)
   }
 
+  /** 409·404로 막힌 삭제. 그 날을 다시 읽어 보이고 다시 지우지 않는다. 적던 글이 있으면 비교 화면에 둔다. 보고 있는 날이 이미 지워졌으면 true다. */
+  async function showLatest(day) {
+    const who = account
+    let latest
+    try {
+      latest = await readLog(day)
+    } catch {
+      if (who === account) tell(day, '삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.')
+      return false
+    }
+    if (who !== account) return false
+    // 기준을 바꾸기 전에 본다
+    const here = day === date.value, typed = dirty.value
+    place(latest, day)
+    if (loading) void load()
+    if (here && !typed) fill(latest)
+    if (latest) {
+      if (here) conflict.value = typed ? latest : null
+      tell(day, '다른 곳에서 먼저 바꿔서 지우지 않았어요. 새로 불러온 내용을 확인해 주세요.')
+      return false
+    }
+    if (!here) return false
+    dropBase()
+    removeError.value = typed ? GONE_KEPT : '다른 곳에서 이미 지웠어요.'
+    return true
+  }
+
+  /** 시간 초과는 지워졌을 수 있어 못 했다고 하지 않고 그 날을 다시 읽는다. 까닭은 읽은 뒤에 보여 '지우는 중'과 함께 나오지 않는다. */
+  async function recheck(day, reason) {
+    const who = account
+    let latest
+    try {
+      latest = await readLog(day)
+    } catch {
+      if (who !== account) return false
+      stale.value = true
+      tell(day, reason)
+      return false
+    }
+    if (who !== account) return false
+    place(latest, day)
+    if (loading) void load()
+    const here = day === date.value
+    // 고치지 않은 화면은 방금 읽은 것으로 채운다(지워졌으면 비운다)
+    if (here && !dirty.value) fill(latest)
+    if (latest) {
+      tell(day, reason)
+      return false
+    }
+    if (!here) return false
+    // 적던 글은 두고 기준만 버린다. 이력 판을 두면 되돌리기가 지운 일지를 다시 만든다
+    dropBase()
+    removeError.value = dirty.value ? GONE_KEPT : ''
+    return true
+  }
+
+  /** 보고 있는 날이 지워진 것으로 끝나면 true다. 그사이 날짜를 옮겨도 결과는 그 날에 반영한다. */
   async function remove() {
     // 저장이나 앞 삭제가 오가는 동안에는 받지 않는다. 확인 창 뒤에서 version이 바뀌고, 내 저장을 다른 곳의 변경으로 알리게 된다
     if (removing.value || saving.value.state.status === 'saving') return false
     // 확인 창을 연 때의 화면이 가진 version만 지운다. 비교 화면이 있으면 거기 보인 것이고, 저장 기준(base)은 고를 때까지 올리지 않는다
-    const at = view, seen = (conflict.value ?? base.value)?.version
+    const at = view, who = account, day = date.value, seen = (conflict.value ?? base.value)?.version
     if (!(await ask({
       tone: 'destructive', title: tr('이 날의 업무일지를 지울까요?'),
       description: tr('계정에서 지워져 다른 기기에서도 사라지고 되돌릴 수 없어요.') + ' ' + tr('이 날의 이전 내용도 함께 지워요.') + (dirty.value ? ' ' + tr('저장하지 않은 입력도 함께 사라져요.') : ''),
       confirmLabel: tr('업무일지 지우기'),
     })) || at !== view) return false
     removeError.value = ''
-    removing.value = true
+    removals.add(day)
     try {
-      await client.removeLog(date.value, seen)
-      if (at !== view) return false
-      place(null)
+      await client.removeLog(day, seen)
+      if (who !== account) return false
+      place(null, day)
+      if (loading) void load()
+      if (day !== date.value) return false
       fill(null)
       conflict.value = null
       history.value = null
       saving.value.reset()
-      if (loading) void load()
       return true
     } catch (error) {
-      if (at !== view) return false
-      if (!error.timeout) {
-        if (['conflict', 'notFound'].includes(errorKind(error))) return await showLatest()
-        removeError.value = '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
-        return false
-      }
-      // 시간 초과는 지워졌을 수 있어 못 했다고 하지 않고, 다시 읽어 확인하게 한다
-      removeError.value = error.message
-      // 다시 읽기를 기다려, 없어졌으면 지운 것으로 마무리한다. 이력 판을 두면 되돌리기가 지운 일지를 다시 만든다
-      if (!(await load()) || at !== view || logOn(date.value)) return false
-      // load()는 고치지 않은 화면만 비운다. 적던 글은 두고 기준만 버린다
-      dropBase()
-      removeError.value = dirty.value ? GONE_KEPT : ''
-      return true
+      if (who !== account) return false
+      if (error.timeout) return await recheck(day, error.message)
+      if (['conflict', 'notFound'].includes(errorKind(error))) return await showLatest(day)
+      tell(day, '삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
+      return false
     } finally {
-      if (at === view) removing.value = false
+      // 계정이 바뀐 뒤의 늦은 답이 새 계정의 같은 날 삭제를 풀지 않게 한다
+      if (who === account) removals.delete(day)
     }
   }
 
@@ -458,7 +500,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   onScopeDispose(() => { view++; loads++; account++ })
 
   return reactive({
-    month, date, status, stale, base, draft, dirty, saving, conflict, history, leaving, leaveError, removeError, removing,
+    month, date, status, stale, base, draft, dirty, saving, conflict, history, leaving, leaveError, removeError, removing, missed,
     day, cells, worked, featureProjects, errors, compareRows,
     missingYears: computed(() => summary.value?.missingHolidayYears ?? []),
     holidayName, load, go, moveMonth, mayLeave, save, keepMine, useLatest, remove, openHistory, restore, clearHistory,

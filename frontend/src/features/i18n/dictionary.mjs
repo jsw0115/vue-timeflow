@@ -4066,6 +4066,8 @@ export const EN = {
   "저장이 끝나면 지울 수 있어요.": "You can delete it once saving finishes.",
   "지우기가 끝나면 저장할 수 있어요.": "You can save once deleting finishes.",
   "다른 곳에서 먼저 바꿔서 지우지 않았어요. 새로 불러온 내용을 확인해 주세요.": "It was changed somewhere else, so it wasn't deleted. Check the reloaded content.",
+  "{date} 업무일지": "Work log for {date}",
+  "그 날 보기": "Go to that day",
   // 업무 리포트(설계 5-2·6절·11절)
   "업무 리포트": "Work report",
   "주간보고": "Weekly report",
