@@ -43,7 +43,7 @@ function submit() {
     <!-- 포커스가 이미 칸에 있으면 aria-describedby의 오류를 다시 읽지 않는다. 바뀐 글자를 알린다 -->
     <div aria-live="polite">
       <TbField v-slot="{ id, describedby, invalid }" :label="recovery ? tr('복구 코드') : tr('인증 앱 코드를 입력해 주세요')" :help="recovery ? tr('복구 코드를 입력해 주세요. 한 번 쓴 코드는 다시 쓸 수 없어요.') : tr('등록한 인증 앱에 보이는 6자리 숫자예요.')" :error="tr(problem)">
-        <input :id="id" ref="field" v-model="typed" class="num" type="text" data-initial-focus :inputmode="recovery ? 'text' : 'numeric'" :autocomplete="recovery ? 'off' : 'one-time-code'" autocapitalize="off" spellcheck="false" :readonly="busy" :aria-describedby="describedby" :aria-invalid="invalid ? 'true' : undefined" />
+        <input :id="id" ref="field" v-model="typed" type="text" data-initial-focus :inputmode="recovery ? 'text' : 'numeric'" :autocomplete="recovery ? 'off' : 'one-time-code'" autocapitalize="off" spellcheck="false" :readonly="busy" :aria-describedby="describedby" :aria-invalid="invalid ? 'true' : undefined" />
       </TbField>
     </div>
     <div class="two-factor-actions">
@@ -55,6 +55,6 @@ function submit() {
 
 <style scoped>
 .two-factor-code { display: grid; gap: var(--sp-16); min-width: 0; }
-.two-factor-code input { width: 100%; min-height: var(--control-h); padding: 0 var(--sp-16); border: 1px solid; font-size: var(--t-body-size); }
+.two-factor-code input { width: 100%; min-height: var(--control-h); padding: 0 var(--sp-16); border: 1px solid; font-size: var(--t-body-size); font-variant-numeric: tabular-nums; }
 .two-factor-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
 </style>

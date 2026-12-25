@@ -69,9 +69,11 @@ async function run(task) {
   busy.value = true; problem.value = ''
   try { await task() } catch (err) { recover(err) } finally { busy.value = false }
 }
+/** 확인표와 키를 버리고 비밀번호부터 다시 한다. */
+function restart(message = '') { challenge = ''; setup.value = null; notice.value = message; go('password') }
 function recover(err) {
-  if (err.status === 401) { challenge = ''; notice.value = err.message; go('password') }
-  else if (err.status !== 409) problem.value = twoFactorErrorText(err)
+  if (err.status === 401) restart(err.message)
+  else if (err.status !== 409) problem.value = twoFactorErrorText(err, step.value === 'setup' ? '등록을 시작하지 못했어요. 연결을 확인하고 다시 시도해 주세요.' : undefined)
   // 코드 단계의 409는 그사이 초기화돼 등록 전이 된 것이다
   else if (step.value === 'code' || err.message === START_OVER) go('setup', err.message)
   // 등록은 됐는데 답을 받지 못하고 다시 누른 것이다. 복구 코드는 다시 볼 수 없다
@@ -130,6 +132,7 @@ function social(provider) {
           </div>
           <TbButton variant="primary" @click="arrive">{{ tr('계속') }}</TbButton>
         </template>
+        <TbButton v-if="step !== 'notes' && !recoveryCodes.length" variant="ghost" :disabled="busy" @click="restart()">{{ tr('비밀번호 다시 입력') }}</TbButton>
       </div>
       <div v-else class="auth-form-inner">
         <h2>{{ tr('로그인') }}</h2>

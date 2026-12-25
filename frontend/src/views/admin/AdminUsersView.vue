@@ -1,13 +1,13 @@
 <script setup>
 import { tr } from '../../store/locale'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { session } from '../../features/auth/session.js'
-import { adminAccess, adminClient, twoFactorStatus } from '../../features/admin/admin.js'
+import { adminAccess, adminClient, adminVerify, twoFactorStatus } from '../../features/admin/admin.js'
 import { ACCOUNT_ROLES, CLOSED_STATE, adminErrorText, hasAdminRole, toUserRow } from '../../features/admin/adminClient.mjs'
 
 /**
@@ -99,6 +99,7 @@ function closeRoles() {
 function toggleRole(id) {
   draftRoles.value = draftRoles.value.includes(id) ? draftRoles.value.filter((value) => value !== id) : [...draftRoles.value, id]
 }
+watch(() => adminVerify.done, (done) => { if (done) roleError.value = actionError.value = '' })
 async function saveRoles() {
   const u = editingRoles.value
   if (!u || busy.value) return

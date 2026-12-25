@@ -7,7 +7,7 @@ import TbField from '../../design-system/components/TbField.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
 import { tr } from '../../store/locale'
-import { adminRequest, changeApp, finishCodes, loadTwoFactor, myTwoFactor, renewRecoveryCodes, twoFactorStatus } from './admin.js'
+import { adminRequest, adminVerify, changeApp, finishCodes, loadTwoFactor, myTwoFactor, renewRecoveryCodes, twoFactorStatus } from './admin.js'
 import { adminErrorText } from './adminClient.mjs'
 import TwoFactorSetup from './TwoFactorSetup.vue'
 import { twoFactorErrorText } from './twoFactor.mjs'
@@ -25,8 +25,10 @@ const unknown = computed(() => myTwoFactor.pending && !busy.value)
 
 watch([view, unknown, () => twoFactorStatus.state], async () => {
   await nextTick()
-  box.value?.querySelector?.('[data-initial-focus]')?.focus()
+  // 누른 단추가 사라졌을 수 있다. 정해 둔 자리가 없는 상태(불러오는 중·실패)에서는 창의 본문이 받는다
+  ;(box.value?.querySelector?.('[data-initial-focus]') ?? box.value)?.focus()
 })
+watch(() => adminVerify.done, (done) => { if (done) error.value = '' })
 function show(next) {
   if (busy.value) return
   view.value = next
@@ -47,8 +49,10 @@ async function submitPassword() {
     } else await renewRecoveryCodes(password.value)
     password.value = ''
   } catch (e) {
+    // 답을 모르면 서버가 예전 복구 코드를 이미 지웠을 수 있다. 503은 서버가 하지 않은 것이다
+    if (view.value === 'codes' && (!e.status || (e.status >= 500 && e.status !== 503))) error.value = '복구 코드를 새로 받았는지 확인하지 못했어요. 예전 코드는 이미 쓸 수 없을 수 있으니 [새로 받기]를 다시 눌러 주세요.'
     // 여기의 403은 권한이 아니라 비밀번호를 여러 번 틀린 것이다
-    error.value = e.status === 403 ? e.message : adminErrorText(e)
+    else error.value = e.status === 403 ? e.message : adminErrorText(e)
   } finally { busy.value = false }
 }
 async function confirmApp(code) {
@@ -66,7 +70,7 @@ async function confirmApp(code) {
 
 <template>
   <TbModal size="md" :title="tr('2단계 인증')" @close="close">
-    <div ref="box" class="my-two-factor">
+    <div ref="box" class="my-two-factor" tabindex="-1">
       <TwoFactorSetup v-if="myTwoFactor.codes.length" :recovery-codes="myTwoFactor.codes" :done-label="tr('관리자 화면으로')" @done="finishCodes" />
       <template v-else-if="unknown">
         <TbBanner tone="warning" tabindex="-1" data-initial-focus>{{ tr('앱을 바꿨는지 확인하지 못했어요. 새 앱이 이미 등록됐을 수 있으니 새 앱의 코드로 다시 로그인한 뒤 복구 코드를 새로 받아 두세요. 로그인되지 않으면 예전 앱의 코드를 써 주세요.') }}</TbBanner>
@@ -79,7 +83,7 @@ async function confirmApp(code) {
       <template v-else-if="view === 'menu'">
         <p>{{ tr('남은 복구 코드') }} <b class="num">{{ tr('{n}개', { n: twoFactorStatus.recoveryLeft }) }}</b></p>
         <div class="my-two-factor-actions">
-          <TbButton @click="show('app')">{{ tr('인증 앱 바꾸기') }}</TbButton>
+          <TbButton data-initial-focus @click="show('app')">{{ tr('인증 앱 바꾸기') }}</TbButton>
           <TbButton @click="show('codes')">{{ tr('복구 코드 새로 받기') }}</TbButton>
         </div>
       </template>

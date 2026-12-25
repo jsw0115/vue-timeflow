@@ -4,8 +4,8 @@ import { apiRequest } from '../auth/apiRequest.js'
 import { replaceTokens, session, sessionNotice } from '../auth/session.js'
 import { checkAdminAccess, checkAdminRole, createAdminClient } from './adminClient.mjs'
 
-/** 코드를 한 번 더 확인하는 창(AdminApp.vue). */
-export const adminVerify = reactive({ open: false })
+/** 코드를 한 번 더 확인하는 창(AdminApp.vue). done은 이번에 연 창에서 확인을 마쳤다는 것이다. 428의 까닭을 보이던 화면은 이때 지운다. */
+export const adminVerify = reactive({ open: false, done: false })
 /**
  * 관리자 화면의 요청. 코드를 확인한 지 오래돼 서버가 428을 주면 그 창을 열고 오류는 그대로 던진다.
  * 다시 보내지는 않는다. 화면은 쓰던 내용을 그대로 두고, 확인한 사용자가 다시 누른다.
@@ -74,6 +74,8 @@ function showCodes(mine, codes) {
 }
 // 서버가 로그인을 끝낸 뒤 다른 계정으로 로그인했으면 앞 계정의 복구 코드를 보이지 않는다
 watch(() => session.userId, (id) => { if (id && id !== owner) forget() }, { flush: 'sync' })
+// 직접 로그아웃했으면 지운다. 관리자 셸이 그려지지 않은 때(뒤로 가기로 사용자 화면에 있을 때)도 지우려고 여기서 본다. session.js가 로그인을 비운 뒤에 ended를 켜므로 sync로 하지 않는다
+watch(() => session.userId, (id) => { if (!id && !sessionNotice.ended) forget() })
 
 /** 새 인증 앱의 코드를 보낸다. 거절되면 refused(status, message)를 부른다. 바뀌었는지 모르면 pending을 켠 채 두고, 늦게 온 답도 반영한다. */
 export async function changeApp(code, refused) {
@@ -100,7 +102,7 @@ export async function renewRecoveryCodes(password) {
 function closeAdminWindow() { if (globalThis.window?.opener) window.close() }
 /**
  * 로그인이 끝나면 사용자 창이 연 관리자 창을 닫는다. 다만 서버가 끝낸 것이고 복구 코드를 아직 적지 못했으면 그대로 둔다. 닫으면 다시 볼 수 없다.
- * 직접 로그아웃했으면 복구 코드부터 지운다. 주소로 연 창은 닫히지 않아 함께 쓰는 컴퓨터에 남는다.
+ * 직접 로그아웃했으면 복구 코드는 위의 감시가 지운다. 주소로 연 창은 닫히지 않아 함께 쓰는 컴퓨터에 남는다.
  */
 export function closeWithSession(userId, previous) {
   if (userId || !previous) return

@@ -420,6 +420,39 @@ describe('화면', () => {
     assert.deepEqual([/이미 인증 앱을 등록했어요/.test(done.text()), done.inputs()[0].autocomplete], [true, 'one-time-code'])
   })
 
+  test('코드·등록 단계에서 비밀번호부터 다시 할 수 있다. 보내는 동안, 복구 코드를 보이는 동안, 로그인한 뒤에는 할 수 없다', async () => {
+    const AGAIN = '비밀번호 다시 입력', VERIFIED = 'POST /api/auth/2fa/verify'
+    for (const [twoFactor, ...reach] of [['code'], ['setup'], ['setup', '계속']]) {
+      const view = await passwordStep(twoFactor)
+      for (const label of reach) await press(view, label)
+      await press(view, AGAIN)
+      const [email, password] = view.inputs()
+      assert.deepEqual([email.value, password.type, password.value, view.text().includes('2단계 인증'), view.find('p').some((el) => el.role === 'alert')], ['admin1@example.test', 'password', '', false, false])
+      nothingKept()
+      handle['POST /api/auth/login'] = () => reply(200, { twoFactor: 'code', challenge: 'fake-challenge-2' })
+      await type(password, PASSWORD); await press(view, '로그인')
+      handle['POST /api/auth/login'] = LOGIN
+      const gate = hold(VERIFIED)
+      await type(view.inputs()[0], CODE); await press(view, '확인'); await press(view, AGAIN)
+      assert.equal(view.inputs()[0].autocomplete, 'one-time-code', '보내는 동안에는 돌아가지 않는다')
+      gate.release(); await flush()
+      assert.deepEqual([sent.findLast((each) => each.call === VERIFIED).given.challenge, S.session.userId, Boolean(button(view, AGAIN))], ['fake-challenge-2', ME, false])
+      S.clearSession(); await flush(); writes = []
+    }
+    const view = await passwordStep('setup')
+    await press(view, '계속'); await type(view.inputs()[0], CODE); await press(view, '등록하기')
+    assert.deepEqual([view.text().includes(grouped(CODES[0])), Boolean(button(view, AGAIN))], [true, false])
+  })
+
+  test('등록을 시작하지 못했으면 코드 이야기를 하지 않는다', async () => {
+    const view = await passwordStep('setup')
+    hold('POST /api/auth/2fa/setup').release(() => { throw new TypeError('Failed to fetch') })
+    await press(view, '계속')
+    assert.deepEqual([view.text().includes('등록을 시작하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'), view.text().includes('코드를 확인하지 못했어요')], [true, false])
+    await press(view, '계속')
+    assert.ok(button(view, '등록하기'))
+  })
+
   test('an expired challenge returns to the password step', async () => {
     const view = await passwordStep('code'), ENDED = '로그인을 시작한 지 10분이 지났어요. 비밀번호부터 다시 입력해 주세요.'
     refuse('POST /api/auth/2fa/verify', 401, ENDED)
@@ -524,6 +557,69 @@ describe('화면', () => {
     assert.ok(!view.text().includes('개 남았어요. 새로 받아 두세요.'), '새로 받았으면 안내를 거둔다')
   })
 
+  test('복구 코드를 새로 받는 답을 잃으면 예전 코드를 쓸 수 없을 수 있다고 알리고, 다시 받을 수 있다', async () => {
+    const LOST = '복구 코드를 새로 받았는지 확인하지 못했어요. 예전 코드는 이미 쓸 수 없을 수 있으니 [새로 받기]를 다시 눌러 주세요.', OFF = '이 서버에서는 2단계 인증을 쓰지 않아요.'
+    const view = await shell()
+    await press(view, '2단계 인증'); await press(view, '복구 코드 새로 받기'); await type(view.inputs()[0], PASSWORD)
+    for (const [answer, message] of [[() => { throw new TypeError('Failed to fetch') }, LOST], [() => reply(502), LOST], [() => reply(503, null, OFF), OFF]]) {
+      hold(RENEW).release(answer); await press(view, '새로 받기')
+      assert.deepEqual([view.text().includes(message), view.text().includes(LOST)], [true, message === LOST])
+    }
+    await press(view, '새로 받기')
+    assert.deepEqual(A.myTwoFactor.codes, CODES)
+  })
+
+  test('다시 확인하면 428의 까닭이 칸의 오류로 남지 않는다', async () => {
+    const view = await shell(), users = await draw('views/admin/AdminUsersView.vue'), inWindow = () => within(dialog(view, '2단계 인증'))
+    const recheck = async () => {
+      const box = within(dialog(view, VERIFY_TITLE))
+      await type(box.find('input')[0], CODE); await press(box, '확인'); await press(box, '닫기')
+    }
+    refuse(ROLES, 428, VERIFY_TITLE)
+    users.find('button').filter((el) => textOf(el).includes('역할 관리'))[1].on.click(); await flush(); await press(users, '역할 저장')
+    assert.ok(users.text().includes(VERIFY_TITLE))
+    await recheck()
+    assert.ok(!users.text().includes(VERIFY_TITLE), '역할 창')
+    refuse('POST /api/admin/users/u2/2fa-reset', 428, VERIFY_TITLE)
+    void press(users, '2단계 인증 초기화'); await flush(); confirmState.resolve(true); await flush()
+    assert.ok(users.text().includes(VERIFY_TITLE))
+    await recheck()
+    assert.ok(!users.text().includes(VERIFY_TITLE), '목록 위의 안내')
+    await press(view, '2단계 인증'); await press(view, '인증 앱 바꾸기'); await type(view.inputs()[0], PASSWORD)
+    for (const [call, label, value] of [[SETUP, '계속', PASSWORD], [CONFIRM, '등록하기', CODE]]) {
+      refuse(call, 428, VERIFY_TITLE); await press(inWindow(), label)
+      const field = () => inWindow().find('input')[0]
+      assert.equal(field()['aria-invalid'], 'true')
+      await recheck()
+      assert.deepEqual([field()['aria-invalid'], field().value, inWindow().find('p').some((el) => textOf(el).includes(VERIFY_TITLE))], [undefined, value, false])
+      await press(inWindow(), label)
+      if (call === SETUP) await type(field(), CODE)
+    }
+    assert.deepEqual(A.myTwoFactor.codes, CODES)
+  })
+
+  test('[다시 시도]와 [취소]를 눌러 단추가 사라져도 포커스는 창 안에 남는다', async () => {
+    const { [STATUS]: status } = handle
+    handle[STATUS] = () => reply(500)
+    const view = await shell()
+    await press(view, '2단계 인증')
+    handle[STATUS] = status
+    const box = view.find('div').find((el) => el.class === 'my-two-factor'), at = () => document.activeElement
+    box.querySelector = (selector) => inside(box).find((el) => selector.slice(1, -1) in el) ?? null
+    const pressFocused = async (label) => { button(within(box), label).focus(); await press(within(box), label) }
+    const gate = hold(STATUS)
+    await pressFocused('다시 시도')
+    assert.ok(box.contains(at()), '불러오는 동안')
+    gate.release(); await flush()
+    assert.equal(textOf(at()), '인증 앱 바꾸기')
+    for (const label of ['인증 앱 바꾸기', '복구 코드 새로 받기']) {
+      await pressFocused(label)
+      assert.equal(at().type, 'password')
+      await pressFocused('취소')
+      assert.equal(textOf(at()), '인증 앱 바꾸기')
+    }
+  })
+
   test('unsaved recovery codes cannot be dismissed', async () => {
     const view = await shell()
     await changing(view)
@@ -593,6 +689,16 @@ describe('화면', () => {
     assert.deepEqual([closed, A.myTwoFactor.codes, A.myTwoFactor.open, view.text().includes(grouped(CODES[0]))], [opener ? 1 : 0, [], false, false])
   })
 
+  for (const [name, shown] of [['직접 로그아웃하면 지운다', false], ['서버가 끝냈으면 남는다', true]]) test(`관리자 셸이 없는 동안 로그인이 끝난 복구 코드: ${name}`, async () => {
+    const view = await shell()
+    await changing(view)
+    // 뒤로 가기로 사용자 화면에 가면 RootApp이 관리자 셸을 내린다
+    views.splice(views.indexOf(view), 1)[0].app.unmount()
+    if (shown) await serverEnds(); else { await S.logout(); await flush() }
+    const back = await draw('AdminApp.vue')
+    assert.deepEqual([S.session.userId, A.myTwoFactor.codes, back.text().includes(grouped(CODES[0])), closed], [undefined, shown ? CODES : [], shown, 0])
+  })
+
   test('사용자 관리: 최고 관리자는 다른 관리자만 초기화하고, 등록 전을 보인다. 기능이 꺼졌으면 둘 다 없다', async () => {
     const RESET = '2단계 인증 초기화', BEFORE = '2단계 인증 등록 전', POST_RESET = 'POST /api/admin/users/u2/2fa-reset'
     await shell()
@@ -617,7 +723,14 @@ describe('화면', () => {
     const { LOW_RECOVERY, cleanCode, groupKey, twoFactorErrorText } = await load('features/admin/twoFactor.mjs')
     assert.deepEqual([LOW_RECOVERY, cleanCode(' 12 3\t456\n'), groupKey('ABCDEFGHIJ')], [3, '123456', 'ABCD EFGH IJ'])
     const LOST = '코드를 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
-    assert.deepEqual([new Error('Failed to fetch'), { status: 0 }, { status: 504, message: '30초' }, { status: 400, message: '코드가 맞지 않아요.' }].map(twoFactorErrorText), [LOST, LOST, LOST, '코드가 맞지 않아요.'])
+    assert.deepEqual([new Error('Failed to fetch'), { status: 0 }, { status: 504, message: '30초' }, { status: 400, message: '코드가 맞지 않아요.' }].map((error) => twoFactorErrorText(error)), [LOST, LOST, LOST, '코드가 맞지 않아요.'])
+  })
+
+  test('코드 칸의 숫자는 폭이 같다. .num은 input의 font: inherit에 져서 칸의 규칙에 직접 둔다', () => {
+    for (const name of ['TwoFactorCode', 'TwoFactorSetup']) {
+      const source = readFileSync(new URL(`../src/features/admin/${name}.vue`, import.meta.url), 'utf8')
+      assert.match(source, /\n\.two-factor-(code input|setup input\[type='text'\]) \{[^}]*font-variant-numeric: tabular-nums;/, name)
+    }
   })
 
   test('서버가 화면에 보이는 문구는 모두 사전에 있고, 화면이 가르는 409 문구는 서버와 같다', async () => {

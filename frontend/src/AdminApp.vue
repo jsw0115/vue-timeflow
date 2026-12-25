@@ -57,10 +57,9 @@ function openTwoFactor(start) { twoFactorStart.value = start; myTwoFactor.open =
 // 코드 확인. 들어올 때(code 상태)와 일하는 도중(428)이 같은 요청이고, 도중이면 화면을 그대로 둔다
 const checking = ref(false)
 const codeError = ref('')
-const verified = ref(false)
 const failedBefore = ref(0)
 const verifyBox = ref(null)
-watch(() => adminVerify.open, () => { verified.value = false; codeError.value = '' })
+watch(() => adminVerify.open, () => { adminVerify.done = false; codeError.value = '' }, { immediate: true })
 async function checkCode(body) {
   if (checking.value) return
   const entering = adminAccess.state === 'code'
@@ -72,7 +71,7 @@ async function checkCode(body) {
   failedBefore.value = answer.data.failedBefore
   if (entering) { await refreshAdminAccess(true); skipToMain(); return }
   twoFactorStatus.recoveryLeft = answer.data.recoveryLeft
-  verified.value = true
+  adminVerify.done = true
   await nextTick()
   verifyBox.value?.querySelector?.('[data-initial-focus]')?.focus()
 }
@@ -164,7 +163,7 @@ function backToApp() {
     <MyTwoFactor v-if="myTwoFactor.open" :start="twoFactorStart" />
     <TbModal v-if="adminVerify.open" size="sm" :title="tr('코드를 한 번 더 확인해 주세요')" @close="closeVerify">
       <div ref="verifyBox" class="admin-verify">
-        <template v-if="verified">
+        <template v-if="adminVerify.done">
           <p id="admin-verify-done">{{ tr('확인했어요. 하던 일을 다시 눌러 주세요.') }}</p>
           <TbButton variant="primary" data-initial-focus aria-describedby="admin-verify-done" @click="closeVerify">{{ tr('닫기') }}</TbButton>
         </template>

@@ -58,7 +58,7 @@ function confirm() {
     <p class="two-factor-note">{{ tr('휴대폰에서 보고 있다면 [인증 앱 열기]를 누르세요.') }}</p>
     <div aria-live="polite">
       <TbField v-slot="{ id, describedby, invalid }" :label="tr('인증 앱에 보이는 6자리 코드')" :error="tr(problem)">
-        <input :id="id" ref="field" v-model="typed" class="num" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" :readonly="busy" :aria-describedby="describedby" :aria-invalid="invalid ? 'true' : undefined" />
+        <input :id="id" ref="field" v-model="typed" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" :readonly="busy" :aria-describedby="describedby" :aria-invalid="invalid ? 'true' : undefined" />
       </TbField>
     </div>
     <TbButton type="submit" variant="primary" :loading="busy">{{ busy ? tr('확인하는 중') : tr('인증 앱 등록하기') }}</TbButton>
@@ -80,7 +80,7 @@ function confirm() {
 .two-factor-key, .two-factor-codes { margin: 0; padding: var(--sp-12) var(--sp-16); border: 1px solid var(--c-line-strong); border-radius: var(--r-10); background: var(--c-surface); font-size: var(--t-body-size); line-height: var(--t-body-line); overflow-wrap: anywhere; user-select: text; }
 .two-factor-codes { display: grid; gap: var(--sp-8); list-style: none; }
 .two-factor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
-.two-factor-setup input[type='text'] { width: 100%; min-height: var(--control-h); padding: 0 var(--sp-16); border: 1px solid; font-size: var(--t-body-size); }
+.two-factor-setup input[type='text'] { width: 100%; min-height: var(--control-h); padding: 0 var(--sp-16); border: 1px solid; font-size: var(--t-body-size); font-variant-numeric: tabular-nums; }
 .two-factor-saved { display: flex; flex-direction: row; align-items: center; gap: var(--sp-12); min-height: var(--hit-min); font-size: var(--t-body-size); }
 .two-factor-saved input { flex: none; width: var(--sp-20); height: var(--sp-20); margin: 0; }
 </style>
