@@ -14,6 +14,7 @@ import kr.timebar.diary.common.UlidGenerator;
 import kr.timebar.diary.security.JwtTokenProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -40,7 +41,7 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     /** 없는 이메일도 해시 비교 시간을 쓰게 하는 값. 가입 여부가 응답 시간으로 드러나지 않게 한다(IMP-051). */
     private final String absentPasswordHash;
-    /** login이 authenticate의 트랜잭션을 거치게 하는 자기 프록시. new로 만든 시험에서는 자기 자신이다. */
+    /** login·signup이 안쪽 메서드의 트랜잭션을 거치게 하는 자기 프록시. new로 만든 시험에서는 자기 자신이다. */
     @Autowired @Lazy
     private AuthService self = this;
 
@@ -60,9 +61,19 @@ public class AuthService {
         return email == null ? null : email.trim().toLowerCase();
     }
 
-    @Transactional
     public SignupResponse signup(SignupRequest request) {
         String email = normalizeEmail(request.email());
+        try {
+            return self.createAccount(email, request);
+        } catch (DataIntegrityViolationException e) {
+            // 겹친 가입은 늦은 쪽이 커밋에서 걸린다. 제약 이름은 DB마다 달라, 실패한 트랜잭션 밖에서 그 이메일이 생겼는지로 가린다
+            if (userRepository.existsByEmail(email)) throw new ApiException(ErrorCode.DUPLICATE_EMAIL);
+            throw e;
+        }
+    }
+
+    @Transactional
+    protected SignupResponse createAccount(String email, SignupRequest request) {
         if (userRepository.existsByEmail(email)) {
             throw new ApiException(ErrorCode.DUPLICATE_EMAIL);
         }
@@ -133,11 +144,21 @@ public class AuthService {
         loginThrottleRepository.save(throttle);
         user.recordLogin();
 
+        // 표시 ID를 이어 써야 다시 받은 표시가 새 횟수를 주지 않는다
+        var session = startSession(user, type == ThrottleKeyType.DEVICE ? key : UUID.randomUUID().toString());
+        TokenPairResponse tokens = session.getKey();
+        return Map.entry(new LoginResponse(user.getId(), user.getEmail(), user.getNickname(), user.getRole().name(), tokens.accessToken(), tokens.refreshToken()), session.getValue());
+    }
+
+    /**
+     * 새 로그인 하나(새 refresh 묶음)를 시작한다. 로그인과 비밀번호 변경이 함께 쓴다. 돌려주는 값은 본문의 토큰과, 쿠키로만 보내는 기기 표시다.
+     * 부르는 쪽은 자기 트랜잭션에서 계정 행을 잠그고 본인과 계정 상태를 확인한 뒤에 부른다. 토큰은 잠근 계정의 지금 버전으로 만든다.
+     * 여기서 ApiException을 던지면 부르는 쪽의 noRollbackFor가 그대로 커밋해, 새 토큰 없이 비밀번호만 바뀐다.
+     */
+    public Map.Entry<TokenPairResponse, String> startSession(UserEntity user, String deviceId) {
         String accessToken = jwtTokenProvider.createAccessToken(user.getId(), user.getEmail(), user.getRole().name(), user.getAuthVersion());
         String refreshToken = saveRefreshToken(user.getId(), jwtTokenProvider.createRefreshToken(user.getId(), user.getAuthVersion()), UlidGenerator.newUlid());
-        // 표시 ID를 이어 써야 다시 받은 표시가 새 횟수를 주지 않는다. 잠근 계정의 버전으로 만든다
-        String device = jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), type == ThrottleKeyType.DEVICE ? key : UUID.randomUUID().toString());
-        return Map.entry(new LoginResponse(user.getId(), user.getEmail(), user.getNickname(), user.getRole().name(), accessToken, refreshToken), device);
+        return Map.entry(new TokenPairResponse(accessToken, refreshToken), jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), deviceId));
     }
 
     /** 이 로그인에서 나온 토큰을 모두 끝낸다. 갱신으로 이미 바뀐 옛 토큰을 받아도 같고, 모르는 토큰이면 아무것도 하지 않는다. */

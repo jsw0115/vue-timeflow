@@ -1,0 +1,101 @@
+// 같은 이메일의 가입이 겹쳐도 늦은 쪽이 500이 아니라 409를 받는지 실제 SQL 트랜잭션으로 검증한다(IMP-072 (7)).
+package kr.timebar.diary.auth;
+
+import jakarta.persistence.EntityManagerFactory;
+import kr.timebar.diary.auth.dto.SignupRequest;
+import kr.timebar.diary.common.ApiExceptionHandler;
+import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.security.JwtProperties;
+import kr.timebar.diary.security.JwtTokenProvider;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+
+import javax.sql.DataSource;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+@SpringJUnitConfig(SignupConcurrencyTest.Config.class)
+@Timeout(60)
+class SignupConcurrencyTest {
+    /** 켜면 두 가입이 모두 이메일 확인을 지난 뒤에 저장한다. AuthService 생성자도 encode를 부르므로 시험 안에서만 켠다. */
+    static volatile CyclicBarrier bothChecked;
+
+    @EnableTransactionManagement
+    @EnableJpaRepositories(basePackageClasses = UserRepository.class)
+    static class Config {
+        @Bean DataSource dataSource() { return new DriverManagerDataSource("jdbc:h2:mem:signup_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000", "sa", ""); }
+        @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource source) {
+            var factory = new LocalContainerEntityManagerFactoryBean(); factory.setDataSource(source);
+            factory.setPackagesToScan("kr.timebar.diary.auth"); factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+            factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "create-drop")); return factory;
+        }
+        @Bean JpaTransactionManager transactionManager(EntityManagerFactory factory) { return new JpaTransactionManager(factory); }
+        @Bean AuthService auth(UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles) {
+            PasswordEncoder encoder = mock(PasswordEncoder.class);
+            when(encoder.encode(any())).thenAnswer(call -> {
+                if (bothChecked != null) bothChecked.await(10, TimeUnit.SECONDS);
+                return "hash";
+            });
+            var properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long");
+            return new AuthService(users, tokens, throttles, encoder, new PasswordPolicy(), new JwtTokenProvider(properties));
+        }
+    }
+
+    @Autowired AuthService auth;
+    @Autowired UserRepository users;
+
+    @Test void concurrentSignupsWithOneEmail() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth, users, null)).setControllerAdvice(new ApiExceptionHandler()).build();
+        String body = "{\"email\":\"same@example.com\",\"nickname\":\"홍길동\",\"password\":\"right-pass-1\",\"agreeTerms\":true,\"agreePrivacy\":true}";
+        Callable<String> signup = () -> {
+            var response = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse();
+            return response.getStatus() + " " + response.getContentAsString(StandardCharsets.UTF_8);
+        };
+        bothChecked = new CyclicBarrier(2);
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var replies = new ArrayList<String>();
+            for (var reply : pool.invokeAll(List.of(signup, signup))) replies.add(reply.get());
+            replies.sort(null);
+            assertTrue(replies.get(0).startsWith("201 "), replies.toString());
+            assertTrue(replies.get(1).startsWith("409 ") && replies.get(1).contains(ErrorCode.DUPLICATE_EMAIL.defaultMessage()), replies.toString());
+            assertEquals(1, users.findAll().stream().filter(user -> user.getEmail().equals("same@example.com")).count());
+        } finally {
+            bothChecked = null;
+            pool.shutdownNow();
+        }
+    }
+
+    @Test void otherConstraintFailuresAreNotCalledDuplicateEmail() {
+        // 닉네임 열은 80자라 81자는 이메일 유일 키가 아닌 제약에 걸린다
+        var request = new SignupRequest("long@example.com", "가".repeat(81), "right-pass-1", true, true);
+        assertThrows(DataIntegrityViolationException.class, () -> auth.signup(request));
+        assertFalse(users.existsByEmail("long@example.com"));
+    }
+}

@@ -1,6 +1,6 @@
 // 계정의 하루 시작 시각(0~6시 정시)과 시간대를 불러오고 저장하며, 그 기준으로 하루의 범위를 계산한다(PR-08 4단계, UF-94·UF-95).
 import { reactive, watch } from 'vue'
-import { session } from '../auth/session.js'
+import { renameSession, session } from '../auth/session.js'
 import { apiRequest } from '../auth/apiRequest.js'
 import { accountToday, addDays, instantAt } from '../quickInput/parseQuickInput.mjs'
 import { dDayLabel } from '../../utils/dday.mjs'
@@ -16,45 +16,50 @@ export function dayRange(date, startHour = 0, timeZone = '') {
   return { start: instantAt(date, at, timeZone), end: instantAt(addDays(date, 1), at, timeZone) }
 }
 
-/** 프로필 PUT은 보낸 키로 추가 정보를 통째로 바꾼다. 이미 있는 소개를 함께 보내 지워지지 않게 한다. 하루 모드는 없앴다(설계 12 DEC-01). */
-export function profileBody(profile, { timeZone, dayStartHour }) {
-  const extra = profile.extra ?? {}
-  return {
-    nickname: profile.nickname, timeZone, dayStartHour,
-    ...(extra.intro != null ? { intro: extra.intro } : {}),
-  }
+/** 프로필 PUT은 보낸 키로 추가 정보를 통째로 바꾼다. 바꾸지 않은 닉네임·시간대·소개·하루 시작을 함께 보내 지워지지 않게 한다. 하루 모드는 없앴다(설계 12 DEC-01). */
+export function profileBody({ nickname, timeZone, extra }, values) {
+  const { intro, dayStartHour } = extra ?? {}
+  return { nickname, timeZone, ...(dayStartHour != null ? { dayStartHour } : {}), ...(intro != null ? { intro } : {}), ...values }
 }
 
 export const PROFILE_TIMEOUT_MS = 10000 // 설계 12 DEC-93
 
 export function createDayBoundary({ request = apiRequest, owner = () => session.userId, timeoutMs = PROFILE_TIMEOUT_MS } = {}) {
   const state = reactive({ status: 'idle', profile: null, startHour: 0, timeZone: '' })
-  let generation = 0, pending = Promise.resolve(), loadedFor = null
+  let generation = 0, pending = Promise.resolve(), loadedFor = null, lastSave = Promise.resolve()
   const apply = (profile) => Object.assign(state, { status: 'ready', profile, startHour: Number(profile.extra?.dayStartHour ?? 0), timeZone: profile.timeZone })
 
   function load() {
     const expected = ++generation
     // 다른 계정의 시간대·하루 시작이 남아 새 계정의 날짜 계산에 쓰이지 않게 비운다. 같은 계정의 다시 불러오기는 값을 유지한다
-    if (loadedFor !== owner()) Object.assign(state, { profile: null, startHour: 0, timeZone: '' })
+    if (loadedFor !== owner()) {
+      Object.assign(state, { profile: null, startHour: 0, timeZone: '' })
+      lastSave = Promise.resolve() // 앞 계정의 멈춘 저장을 기다리지 않는다
+    }
     loadedFor = owner()
     return (pending = run(expected))
   }
-  async function run(expected) {
-    if (!owner()) { Object.assign(state, { status: 'idle', profile: null, startHour: 0, timeZone: '' }); return }
-    state.status = 'loading'
+  async function read() {
     const abort = new AbortController()
     let timer
     try {
       // 401 뒤 토큰 갱신 요청에는 signal이 닿지 않아, 끊기(abort)만으로는 끝나지 않을 수 있다
-      const profile = await Promise.race([
+      return await Promise.race([
         request('/api/user/profile', { signal: abort.signal }),
         new Promise((_, reject) => { timer = setTimeout(() => { abort.abort(); reject(new Error('profile timeout')) }, timeoutMs) }),
       ])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  async function run(expected) {
+    if (!owner()) { Object.assign(state, { status: 'idle', profile: null, startHour: 0, timeZone: '' }); return }
+    state.status = 'loading'
+    try {
+      const profile = await read()
       if (expected === generation) apply(profile)
     } catch {
       if (expected === generation) state.status = 'error'
-    } finally {
-      clearTimeout(timer)
     }
   }
   /**
@@ -66,12 +71,27 @@ export function createDayBoundary({ request = apiRequest, owner = () => session.
     let waited
     do { waited = pending; await waited } while (waited !== pending)
   }
-  /** 불러온 프로필을 기준으로 저장한다. 계정이 바뀌는 사이에 온 응답은 반영하지 않는다. */
+  /** 바꾼 값({ nickname, timeZone, dayStartHour } 중 일부)만 받아 저장한다. 서버에 version이 없어, 겹친 저장이 서로를 되돌리지 않게 하나씩 한다. */
   async function save(values) {
     if (!state.profile) throw new Error('계정 설정을 불러온 뒤에 저장할 수 있어요.')
-    const expected = generation
-    const profile = await request('/api/user/profile', { method: 'PUT', body: JSON.stringify(profileBody(state.profile, values)) })
-    if (expected === generation) apply(profile)
+    const mine = owner(), done = lastSave.then(() => write(values, mine))
+    lastSave = done.catch(() => {})
+    return done
+  }
+  /** 저장 직전에 다시 읽어 바꾸지 않은 값을 최신 값으로 보낸다. 읽지 못하면 보내지 않는다. 계정이 바뀌는 사이에 온 응답은 반영하지 않는다. */
+  async function write(values, mine) {
+    // 화면에는 저장이 끝난 뒤에만 반영한다. 먼저 반영하면 실패했을 때 입력이 사라진다
+    const latest = await read().catch((error) => { throw Object.assign(error, { partialMessage: '계정 설정을 불러오지 못했어요.' }) })
+    // 요청에는 지금 계정의 토큰이 실린다. 앞 계정의 값을 새 계정에 쓰지 않는다
+    if (owner() !== mine) throw Object.assign(new Error('계정이 바뀌어 저장하지 않았어요.'), { kind: 'stale' })
+    const profile = await request('/api/user/profile', { method: 'PUT', body: JSON.stringify(profileBody(latest, values)) }).catch((error) => {
+      // 여기의 409는 계정 행이 잠긴 것이라 비교할 내용이 없다. 충돌로 두면 화면에 아무 안내도 나오지 않는다
+      throw error.status === 409 ? Object.assign(error, { kind: 'server' }) : error
+    })
+    if (owner() === mine) {
+      generation++ // 저장보다 먼저 시작한 불러오기의 옛 답은 버린다
+      apply(profile)
+    }
     return profile
   }
   /** 계정 기준 오늘(YYYY-MM-DD). 계정을 불러오기 전(timeZone 빔)에는 브라우저 시간대·시작 0시로 계산한다. */
@@ -92,3 +112,7 @@ export function postDateText(at) {
   return time && !Number.isNaN(+time) ? accountToday({ timeZone: dayBoundary.state.timeZone }, time) : at
 }
 watch(() => session.userId, () => { void dayBoundary.load() }, { immediate: true })
+// 머리말의 이름은 세션에 저장된 값이다. 계정에서 읽은 이름과 다르면 맞춰, 새로 고쳐도 남게 한다
+watch(() => dayBoundary.state.profile, (profile) => {
+  if (profile?.id === session.userId && profile?.nickname !== session.nickname) renameSession(profile.nickname)
+}, { flush: 'sync' })

@@ -203,7 +203,7 @@ test('일정: 누른 버튼에만 진행 표시가 뜨고, 저장과 삭제는 �
 
 test('일정: 회차 범위를 바꾸거나 최신 내용을 쓰면 기준을 다시 잡고, 참석자를 껐다 켠 순서는 고친 것이 아니다', () => {
   assert.match(fn(EVENTS, 'resetDrafts'), /pristine\.value = snapshot\(\)\n\}$/)
-  assert.doesNotMatch(fn(EVENTS, 'keepMine'), /pristine/)
+  assert.doesNotMatch(fn(EVENTS, 'keepMine'), /pristine\.value = /)
   const snap = read(EVENTS).match(/const snapshot = \(\) => (JSON\.stringify\([\s\S]*?\))\n/)?.[1]
   assert.ok(snap, '일정 snapshot')
   const take = (ids, keyword) => new Function('detailDraft', 'occurrenceDraft', 'attendeeKeyword', `return ${snap}`)(ref({ title: 't', attendeeIds: ids }), ref({ title: 'o' }), ref(keyword))

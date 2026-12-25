@@ -66,7 +66,8 @@ public class AdminService {
         if (!email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) FeatureInput.fail("이메일을 확인해주세요.");
         String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다.");
         if (users.existsByEmail(email)) throw new ApiException(ErrorCode.DUPLICATE_EMAIL);
-        String password = FeatureInput.requiredText(body, "password"); passwords.validateOrThrow(password);
+        // 앞뒤 공백을 자르지 않고 정책이 거절하게 한다(SettingsService.password와 같다)
+        String password = FeatureInput.text(body, "password"); passwords.validateOrThrow(password);
         var account = users.save(new UserEntity(email, nickname, encoder.encode(password), UserRole.USER, UserStatus.ACTIVE));
         audit("USER_CREATE", account.getId(), Map.of()); return userResponse(account);
     }

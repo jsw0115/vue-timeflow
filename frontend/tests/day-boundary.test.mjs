@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
 import { createDayBoundary, dayRange, profileBody } from '../src/features/records/dayBoundary.mjs'
+import { createSaveState } from '../src/features/records/saveState.mjs'
 
 const HOUR = 3600 * 1000
 
@@ -51,7 +52,7 @@ test('불러온 하루 시작·시간대를 쓰고, 저장 결과를 반영하�
   assert.equal(boundary.state.startHour, 2)
   await boundary.save({ timeZone: 'Asia/Seoul', dayStartHour: 4 })
   assert.equal(boundary.state.startHour, 4)
-  assert.deepEqual(calls[1], { url: '/api/user/profile', method: 'PUT', body: { nickname: '지수', timeZone: 'Asia/Seoul', dayStartHour: 4 } })
+  assert.deepEqual(calls.slice(1), [{ url: '/api/user/profile', method: 'GET', body: undefined }, { url: '/api/user/profile', method: 'PUT', body: { nickname: '지수', timeZone: 'Asia/Seoul', dayStartHour: 4 } }], '저장 직전에 다시 읽는다')
 
   owner.value = 'slow'
   const slow = boundary.load()
@@ -193,4 +194,127 @@ test('IMP-041: 같은 계정의 다시 불러오기가 실패하면 이전 값�
   assert.equal(boundary.state.timeZone, 'Pacific/Auckland')
   assert.equal(boundary.state.startHour, 6)
   assert.equal(boundary.state.profile.nickname, '지수')
+})
+
+// ── 저장(DEC-175): 프로필 PUT은 통째로 바꾸므로 저장 직전에 다시 읽어, 바꾸지 않은 값을 최신 값으로 보낸다 ──
+/** 계정마다 프로필 하나를 가진 서버. gate를 두면 그 요청(GET·PUT)이 풀릴 때까지 답하지 않는다. */
+function profileServer(owner) {
+  const server = { rows: { a: { id: 'a', nickname: '지수', timeZone: 'Asia/Seoul', extra: { intro: '안녕하세요', dayStartHour: 2 } }, b: { id: 'b', nickname: '민준', timeZone: 'UTC', extra: {} } }, log: [], gate: null, fail: null }
+  server.request = async (url, { method = 'GET', body } = {}) => {
+    const who = owner(), sent = body && JSON.parse(body)
+    server.log.push(sent ? { who, ...sent } : method)
+    if (server.fail?.[method]) throw server.fail[method]
+    await server.gate?.[method]
+    if (sent) { const { nickname, timeZone, ...extra } = sent; server.rows[who] = { id: who, nickname, timeZone, extra } }
+    return structuredClone(server.rows[who])
+  }
+  return server
+}
+async function opened(options = {}) {
+  const owner = ref('a'), server = profileServer(() => owner.value), boundary = createDayBoundary({ request: server.request, owner: () => owner.value, ...options })
+  await boundary.load()
+  server.log.length = 0
+  return { owner, server, boundary }
+}
+const elsewhere = (server) => { server.rows.a = { id: 'a', nickname: '지수', timeZone: 'Pacific/Auckland', extra: { intro: '새 소개', dayStartHour: 5 } } }
+
+test('nickname save keeps the latest intro and day start: 불러온 뒤 다른 곳에서 바꾼 소개·하루 시작·시간대를 되돌리지 않는다', async () => {
+  const { server, boundary } = await opened()
+  elsewhere(server)
+  await boundary.save({ nickname: '지수2' })
+  assert.deepEqual(server.log, ['GET', { who: 'a', nickname: '지수2', timeZone: 'Pacific/Auckland', dayStartHour: 5, intro: '새 소개' }])
+  assert.deepEqual([boundary.state.profile.nickname, boundary.state.startHour, boundary.state.timeZone], ['지수2', 5, 'Pacific/Auckland'])
+})
+
+test('하루의 기준을 저장해도 다른 곳에서 바꾼 닉네임·소개가 남고, 보내지 않은 시간대는 최신 값이다', async () => {
+  const { server, boundary } = await opened()
+  elsewhere(server); server.rows.a.nickname = '다른 이름'
+  await boundary.save({ dayStartHour: 1 })
+  assert.deepEqual(server.log.at(-1), { who: 'a', nickname: '다른 이름', timeZone: 'Pacific/Auckland', dayStartHour: 1, intro: '새 소개' })
+})
+
+test('소개와 하루 시작을 정한 적이 없으면 만들어 보내지 않는다', async () => {
+  const { server, boundary } = await opened()
+  server.rows.a = { id: 'a', nickname: '지수', timeZone: 'UTC', extra: {} }
+  await boundary.save({ nickname: '지수2' })
+  assert.deepEqual(server.log.at(-1), { who: 'a', nickname: '지수2', timeZone: 'UTC' })
+})
+
+for (const [name, fail, reason] of [
+  ['연결이 끊기면', new TypeError('Failed to fetch'), '연결을 확인하고 다시 시도해 주세요.'],
+  ['서버 오류면', Object.assign(new Error('서버 원문'), { status: 500 }), '잠시 뒤 다시 시도해 주세요.'],
+]) test(`저장 직전에 다시 읽다가 ${name} 보내지 않고 이유를 알리며, 화면의 값은 그대로다`, async () => {
+  const { server, boundary } = await opened(), saving = createSaveState()
+  server.fail = { GET: fail }
+  assert.equal((await saving.run(() => boundary.save({ nickname: '지수2' }))).ok, false)
+  assert.deepEqual(server.log, ['GET'])
+  assert.equal(saving.state.message, `계정 설정을 불러오지 못했어요. 저장하지 못했어요. ${reason}`)
+  assert.deepEqual([boundary.state.status, boundary.state.profile.nickname, boundary.state.startHour], ['ready', '지수', 2])
+  server.fail = null
+  assert.equal((await saving.run(() => boundary.save({ nickname: '지수2' }))).ok, true, '다시 시도할 수 있다')
+})
+
+test('다시 읽는 답이 없으면 시간 제한 뒤 끊고 보내지 않는다. 저장됐는지 모른다고 하지 않는다', async () => {
+  const { server, boundary } = await opened({ timeoutMs: 20 }), saving = createSaveState()
+  server.gate = { GET: new Promise(() => {}) }
+  assert.equal(await finishes(saving.run(() => boundary.save({ nickname: '지수2' }))), true)
+  assert.deepEqual(server.log, ['GET'])
+  assert.match(saving.state.message, /저장하지 못했어요/)
+})
+
+test('다시 읽는 사이 계정이 바뀌면 앞 계정의 값을 새 계정에 보내지 않는다', async () => {
+  const { owner, server, boundary } = await opened()
+  let open
+  server.gate = { GET: new Promise((resolve) => { open = resolve }) }
+  const saving = boundary.save({ nickname: '지수2' })
+  await sleep(0)
+  owner.value = 'b'; server.gate = null
+  const loading = boundary.load()
+  open()
+  await assert.rejects(saving, { kind: 'stale' })
+  await loading
+  assert.deepEqual([server.log.filter((each) => each.who), server.rows.b.nickname, boundary.state.profile.nickname], [[], '민준', '민준'])
+})
+
+test('겹친 저장은 하나씩 해서, 뒤의 저장이 앞의 저장을 되돌리지 않는다. 앞이 실패해도 뒤는 한다', async () => {
+  const { server, boundary } = await opened()
+  await Promise.all([boundary.save({ dayStartHour: 6 }), boundary.save({ nickname: '지수2' })])
+  assert.deepEqual([server.rows.a.nickname, server.rows.a.extra], ['지수2', { intro: '안녕하세요', dayStartHour: 6 }])
+  server.fail = { PUT: Object.assign(new Error('x'), { status: 500 }) }
+  const first = boundary.save({ dayStartHour: 3 }).catch(() => { server.fail = null })
+  await Promise.all([first, boundary.save({ nickname: '지수3' })])
+  assert.deepEqual([server.rows.a.nickname, server.rows.a.extra.dayStartHour], ['지수3', 6])
+})
+
+test('앞 계정의 저장이 멈춰 있어도 다음 계정의 저장은 기다리지 않는다', async () => {
+  const { owner, server, boundary } = await opened()
+  server.gate = { PUT: new Promise(() => {}) }
+  void boundary.save({ nickname: '지수2' })
+  await sleep(0)
+  owner.value = 'b'; server.gate = null
+  await boundary.load()
+  assert.equal(await finishes(boundary.save({ nickname: '민준2' })), true)
+  assert.equal(server.rows.b.nickname, '민준2')
+})
+
+test('저장하는 사이 시작한 불러오기의 옛 답이 저장 결과를 덮지 않는다', async () => {
+  const { server, boundary } = await opened(), old = structuredClone(server.rows.a)
+  let open
+  server.gate = { PUT: new Promise((resolve) => { open = resolve }) }
+  const saving = boundary.save({ nickname: '지수3' })
+  await sleep(0)
+  let late
+  server.gate.GET = new Promise((resolve) => { late = resolve })
+  const loading = boundary.load()
+  open(); await saving
+  server.rows.a = old
+  late(); await loading
+  assert.deepEqual([boundary.state.status, boundary.state.profile.nickname], ['ready', '지수3'])
+})
+
+test('계정 행이 잠겨 난 409는 비교할 것이 없으므로 충돌이 아니라 다시 시도할 실패로 알린다', async () => {
+  const { server, boundary } = await opened(), saving = createSaveState()
+  server.fail = { PUT: Object.assign(new Error('다른 요청에서 변경되었습니다. 다시 조회해주세요.'), { status: 409 }) }
+  await saving.run(() => boundary.save({ nickname: '지수2' }))
+  assert.deepEqual([saving.state.status, saving.state.message], ['failed', '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'])
 })

@@ -54,6 +54,7 @@ globalThis.fetch = async (url, options = {}) => {
   if (url.endsWith('/auth/login')) return reply(200, { userId: body.email, email: body.email, nickname: body.email, role: 'USER', ...issue(body.email) })
   if (url.endsWith('/auth/refresh')) return server.revoked ? reply(401) : reply(200, issue(body.refreshToken.split('-')[0]))
   if (url.endsWith('/user/sessions')) { if (server.refusing) return reply(409); server.revoked = true; return reply(204) }
+  if (url.endsWith('/user/password')) { server.expired = options.headers.Authorization.slice(7); return reply(200, issue('u1')) }
   if (url.endsWith('/auth/logout')) { server.revokes.push(body.refreshToken); await server.revoking; return reply(200, null) }
   return reply(options.headers?.Authorization === `Bearer ${server.expired}` || server.revoked ? 401 : 200, [])
 }
@@ -82,7 +83,7 @@ async function open({ web = false } = {}) {
   const copy = path.join(box, String(++launches))
   cpSync(fileURLToPath(new URL('../src/features/auth', import.meta.url)), copy, { recursive: true })
   const from = (file) => import(pathToFileURL(path.join(copy, file)))
-  const app = { ...await from('session.js'), ...await from('logoutEverywhere.js'), drawn: null }
+  const app = { ...await from('session.js'), ...await from('logoutEverywhere.js'), ...await from('passwordChange.mjs'), drawn: null }
   app.drawSignedIn(() => { app.drawn = { ...app.session } })
   return app
 }
@@ -143,6 +144,54 @@ test('앱: 토큰을 갱신하면 새 값으로 덮는다', async () => {
   assert.equal((await app.authorizedFetch('/api/tasks')).status, 200)
   await until(() => stored().refreshToken === 'u1-refresh-2')
   assert.equal((await launch()).drawn.accessToken, 'u1-access-2')
+})
+
+const change = (app) => app.changePassword({ currentPassword: 'fake-now-1', newPassword: 'fake-next-2' })
+test('앱: 비밀번호를 바꾸면 새 토큰을 보안 저장소에 다 쓴 뒤에 바뀌었다고 알리고, 껐다 켜도 로그인되어 있다', async () => {
+  const app = await launch()
+  await login(app, 'u1')
+  const release = hold('internalSetItem')
+  let result
+  const changing = change(app).then((value) => { result = value })
+  await until(() => did('internalSetItem').length === 2)
+  await turn()
+  assert.deepEqual([result, app.session.refreshToken], [undefined, 'u1-refresh-2'], '화면의 요청은 기다리지 않고 새 토큰을 쓴다')
+  release(); await changing
+  assert.deepEqual([result, stored().refreshToken], [{ status: 'changed' }, 'u1-refresh-2'])
+  assert.equal(tab.size, 0, 'sessionStorage에는 쓰지 않는다')
+  const again = await launch()
+  assert.deepEqual([again.drawn.userId, again.drawn.accessToken, (await again.authorizedFetch('/api/tasks')).status], ['u1', 'u1-access-2', 200])
+})
+
+test('앱: 보안 저장소가 막혀도 비밀번호를 바꿨다는 답을 3초 넘게 붙잡지 않는다', async (t) => {
+  const app = await launch()
+  await login(app, 'u1')
+  const release = hold('internalSetItem')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let result
+  void change(app).then((value) => { result = value })
+  await until(() => did('internalSetItem').length === 2)
+  t.mock.timers.tick(2999); await turn()
+  assert.equal(result, undefined)
+  t.mock.timers.tick(1)
+  await until(() => result)
+  assert.deepEqual(result, { status: 'changed' })
+  release()
+  await until(() => stored().refreshToken === 'u1-refresh-2')
+})
+
+test('앱: 로그아웃한 뒤에 온 비밀번호 변경의 토큰은 보안 저장소에 쓰지 않는다', async () => {
+  const app = await launch(), real = globalThis.fetch
+  await login(app, 'u1')
+  let answer
+  globalThis.fetch = async (url, options) => { if (url.endsWith('/user/password')) await new Promise((done) => { answer = done }); return real(url, options) }
+  try {
+    const changing = change(app)
+    await until(() => answer)
+    await app.logout()
+    answer(); await changing; await turn()
+  } finally { globalThis.fetch = real }
+  assert.deepEqual([vault.size, app.session.userId, (await launch()).drawn.userId], [0, undefined, undefined])
 })
 
 test('앱: 로그아웃은 저장된 토큰을 지운 뒤에 끝나고, 다시 켜면 로그인 전이다', async () => {

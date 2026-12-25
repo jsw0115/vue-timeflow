@@ -2,9 +2,9 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createRenderer, h, ssrContextKey } from 'vue'
+import { compile, createRenderer, h, ref, ssrContextKey } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { load, mount, startSsr, stopSsr } from './helpers/ssr.mjs'
+import { drawn, load, mount, startSsr, stopSsr } from './helpers/ssr.mjs'
 import { translate } from '../src/features/i18n/translate.mjs'
 
 const originalFetch = globalThis.fetch
@@ -321,6 +321,72 @@ test('409가 아닌 삭제 실패와 최신 값을 못 읽은 충돌은 지금�
   assert.match(vm.removeMessage, /최신 내용을 불러오지 못했으니/, name)
 }))
 
+test('저장하는 중에 누른 삭제는 보지 못한 최신 내용을 지우지 않는다. 409가 온 뒤 확인을 눌러도 같고, 비교 화면을 본 뒤에 누르면 그 version으로 지운다', () => forEachScreen(async ({ name, vm, server, remove, save }) => {
+  server.change('d1', { title: '남의 제목' })
+  const release = holdOne(server, 'PUT'), saved = save()
+  await flush()
+  const pressed = vm[SCREENS[name].remove]()
+  await flush()
+  // D-Day는 확인 창이 없어 바로 막힌다. 나머지는 묻지도 않는다
+  assert.equal(confirmState.open, false, name)
+  release()
+  await saved
+  await flush()
+  confirmState.resolve?.(true)
+  await pressed
+  assert.deepEqual([server.take().map(brief), vm.conflict?.latest.title, vm.removeMessage === BLOCKED], [['PUT d1 1'], '남의 제목', false], name)
+  assert.deepEqual([await remove(), server.db.has('d1')], [['DELETE d1 2'], false], name)
+}))
+
+test('할 일의 완료 표시를 보내는 중에 누른 삭제는 받지 않는다. 내 변경을 다른 곳의 변경이라고 하지 않는다', async () => {
+  const server = await signIn('/api/tasks', [{ ...SCREENS['할 일'].row, id: 'd1' }])
+  const { vm } = await mount(SCREENS['할 일'].file, { id: 'd1' }, '/tasks/d1')
+  await flush()
+  let release
+  server.fail = (method) => (method === 'GET' ? 0 : new Promise((resolve) => { server.fail = () => 0; release = () => resolve(0) }))
+  const toggled = vm.toggleDone()
+  await flush()
+  const pressed = vm.remove()
+  await flush()
+  assert.equal(confirmState.open, false)
+  release()
+  await toggled
+  confirmState.resolve?.(true)
+  await pressed
+  server.take()
+  const job = vm.remove()
+  await flush()
+  confirmState.resolve(true)
+  await job
+  assert.deepEqual([server.take().map(brief), server.db.has('d1'), vm.removeMessage], [['DELETE d1 2'], false, ''])
+})
+
+test('할 일의 삭제 단추는 저장하는 동안 포커스를 받은 채 막히고 까닭을 알린다', async (t) => {
+  const body = {}
+  Object.assign(globalThis, { document: { body, activeElement: body }, Document: class {}, ShadowRoot: class {} })
+  t.after(() => { for (const name of ['document', 'Document', 'ShadowRoot']) delete globalThis[name] })
+  const server = await signIn('/api/tasks', [{ ...SCREENS['할 일'].row, id: 'd1' }])
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+  await router.push('/tasks/d1')
+  const none = () => null, names = ['ChecklistEditor', 'ConflictCompare', 'EditPresence', 'LinkedRecords', 'SaveStatus', 'StorageNote', 'TagMentionInput', 'TbPageHeader', 'TbStateView']
+  const TbButton = await whole('design-system/components/TbButton.vue', { RouterLink: slot, AppIcon: none })
+  const view = await drawn(SCREENS['할 일'].file, { id: 'd1', embedded: true }, { ...Object.fromEntries(names.map((name) => [name, none])), TbButton }, [router])
+  await flush()
+  const button = () => view.find('button').find((el) => el.class?.includes('task-detail-remove'))
+  const state = () => { const el = button(); return [el['aria-disabled'], el.disabled, view.find('span').filter((span) => span.id && span.id === el['aria-describedby']).map(textOf).join()] }
+  assert.deepEqual(state(), [undefined, undefined, ''])
+  const vm = view.app._instance.setupState
+  vm.draft.title = '내 제목'
+  const release = holdOne(server, 'PUT'), saved = vm.save()
+  await flush()
+  assert.deepEqual(state(), ['true', undefined, '저장이 끝나면 지울 수 있어요.'])
+  release()
+  await saved
+  await flush()
+  assert.deepEqual(state(), [undefined, undefined, ''])
+  view.app.unmount()
+})
+
 test('할 일 삭제 409는 최신 체크리스트도 비교하고, 못 읽으면 비교 화면 대신 못 읽었다고 알린다', async () => {
   const server = await signIn('/api/tasks', [{ id: 'd1', title: '회의', status: 'TODO' }])
   const { vm } = await mount('views/tasks/TaskDetailView.vue', { id: 'd1' }, '/tasks/d1')
@@ -404,17 +470,19 @@ test('일정을 지우는 중에 다른 일정을 열면, 늦게 온 409의 비�
 })
 
 /** 화면을 아무것도 그리지 않는 렌더러로 붙인다. 주소가 바뀔 때 감시를 실제로 돌린다(앱은 같은 화면을 다시 쓴다). */
-async function live(file, url) {
+async function live(file, url, props) {
   const component = (await load(file)).default, node = () => ({})
   const router = createRouter({ history: createMemoryHistory(), routes: ['/dday/:id', '/tasks/:id', '/:p(.*)*'].map((path) => ({ path, component: { render: () => null } })) })
   await router.push(url)
   const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {} })
   let vm
-  const app = createApp({ render: () => h(component) }).use(router).provide(ssrContextKey, {})
+  const left = ref(false)
+  const app = createApp({ render: () => (left.value ? null : h(component, props)) }).use(router).provide(ssrContextKey, {})
   app.mixin({ created() { if (this.$.type === component) vm = this.$.setupState } })
   app.config.warnHandler = () => {} // SSR로 불러온 SFC에는 클라이언트 render가 없다는 경고뿐이다
   app.mount({})
-  return { app, vm, router, go: async (to) => { await router.push(to); await flush() } }
+  const go = async (to) => { await router.push(to); await flush() }
+  return { app, vm, router, go, /** 다른 화면으로 옮긴다. app.unmount()는 라우터의 지금 주소까지 지운다. */ leave: async (to) => { left.value = true; await go(to) } }
 }
 const liveDday = () => live('views/home/DdayDetailView.vue', '/dday/d1')
 /** method 요청 하나를 붙잡는다. 돌려준 함수가 놓아주고, 그 뒤 요청은 바로 답한다. */
@@ -782,6 +850,7 @@ test('일정을 지우는 중에 비교 화면의 단추가 불려도 잠금이 
 
 /* ---------- 나누기가 저장된 것을 나중에 알았을 때 ---------- */
 const LATER = '나누기는 저장됐지만 그 뒤에 고친 내용은 저장되지 않았어요. 목록에서 나뉜 새 일정을 열어 다시 고쳐 주세요.'
+const REOPEN = '창을 닫고 일정을 다시 열면 이어서 고칠 수 있어요.'
 /** "이 회차부터" 저장이 반영됐지만 답도 목록도 못 받아 막힌 창. 이제부터 서버는 정상이다. */
 async function lostSplit() {
   let put = false
@@ -795,7 +864,7 @@ async function lostSplit() {
   return screen
 }
 
-test('나누기가 저장된 것을 다시 불러와 알았을 때, 보낸 뒤에 고친 입력이 있으면 창과 입력을 두고 알린다', async () => {
+test('나누기가 저장된 것을 다시 불러와 알았을 때, 보낸 뒤에 고친 입력이 있으면 창과 입력을 두고 알리고, 이어서 저장하지 않는다', async () => {
   const edits = {
     '같은 창에서 더 적음': (vm) => { vm.detailDraft.body = '막힌 뒤 적은 내용' },
     '보낸 제목을 연 때의 제목으로 되돌림': (vm) => { vm.detailDraft.title = '회의' },
@@ -807,13 +876,13 @@ test('나누기가 저장된 것을 다시 불러와 알았을 때, 보낸 뒤�
     edit(vm, id)
     const input = vm.snapshot()
     await vm.recheckSplit()
-    assert.deepEqual([...shown(vm), vm.splitMessage, Boolean(vm.splitLeft), vm.snapshot() === input, server.take()], [true, id, id, LATER, false, true, []], name)
-    // 이어서 저장해도 연 때의 version이라, 나뉜 원래 일정과 새 일정을 덮지 않는다
+    assert.deepEqual([...shown(vm), vm.splitMessage, Boolean(vm.splitLeft), vm.snapshot() === input, server.take()], [true, id, id, `${LATER} ${REOPEN}`, false, true, []], name)
+    // 이 창의 입력은 나뉘기 전 일정의 것이라, 나뉜 원래 일정과 새 일정에 쓰지 않는다
     const before = JSON.stringify([...server.db.values()])
     const save = () => (vm.scope === 'this' ? vm.saveOccurrence() : vm.saveDetail())
     save()
     await flush()
-    assert.deepEqual([JSON.stringify([...server.db.values()]), row().recurrence.until, vm.conflict?.latest.id, server.take().filter((entry) => entry.method === 'PUT').map(brief)], [before, '2026-12-23', id, [`PUT ${id} 1`]], name)
+    assert.deepEqual([JSON.stringify([...server.db.values()]), row().recurrence.until, vm.conflict, server.take()], [before, '2026-12-23', null, []], name)
   }
 })
 
@@ -926,11 +995,12 @@ test('다시 저장하는 사이 다른 기기가 또 건너뛰면, 두 번째 "
 
 test('나누기가 저장된 뒤 다시 연 창에서 "내 내용으로 다시 저장"해도, 나뉜 원래 일정의 반복을 되살려 새 일정과 겹치지 않는다', async () => {
   const { vm, server, id, row } = await lostSplit()
+  await vm.recheckSplit()
   vm.closeDetail()
   vm.activeId = id
   vm.openDetail()
   vm.detailDraft.title = '다시 연 창의 제목'
-  await vm.recheckSplit()
+  server.change(id, { body: '남의 내용' })
   vm.saveDetail()
   await flush()
   vm.keepMine()
@@ -1072,4 +1142,1190 @@ test('일정 창의 문구 자리가 실제 화면과 이어져 있고, "이 일
   assert.match(source, /<SaveStatus ref="saveNote" /)
   assert.match(source, /<p v-if="removeMessage" ref="removeNote" /)
   assert.match(source, /class="button-secondary" style="display: flex; margin-top: var\(--space-lg\)"[^\n]*tr\('이 일정 기록 시작'\)/)
+})
+
+/* ---------- 실제 template으로 그린 일정 창: 나누기 안내 뒤의 저장, 없는 회차, 비교 화면의 반복(IMP-072 (1)(12)(13)) ---------- */
+const MISSING = `다른 기기에서 반복이 바뀌어 ${DAY} 회차가 없어요. 입력한 내용은 저장하지 않았어요.`
+const SKIPPED = `다른 기기에서 ${DAY} 회차를 건너뛰었어요. 입력한 내용은 저장하지 않았어요.`
+const KEPT = '다시 저장해도 최신 내용은 그대로 남아요.'
+const KEEP = '내 내용으로 다시 저장', LATEST = '서버 내용 쓰기'
+const textOf = (el) => (el.text + el.kids.map(textOf).join('')).trim()
+const slot = (_, { slots }) => slots.default?.()
+/** 자식까지 실제 template으로 엮은 컴포넌트. */
+async function whole(file, components = {}) {
+  const sfc = (await load(file)).default, source = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
+  return { ...sfc, ssrRender: undefined, setup: (own, context) => ({ ...sfc.setup(own, context) }), render: compile(source.slice(source.indexOf('<template>') + 10, source.lastIndexOf('</template>'))), components }
+}
+/** 일정 화면을 그려 id 일정의 창을 연다. press는 브라우저처럼 단추에 포커스를 준 뒤 누른다. date가 없으면 반복 전체로 연다. */
+async function eventWindow(t, { series = {}, date = DAY } = {}) {
+  const id = 'e' + ++seriesNo, server = await signIn('/api/schedules', [{ ...SERIES, ...series, id }])
+  const body = {}
+  Object.assign(globalThis, { document: { body, activeElement: body, querySelectorAll: () => [], querySelector: () => null }, Document: class {}, ShadowRoot: class {} })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+  await router.push('/events')
+  const none = () => null, TbButton = await whole('design-system/components/TbButton.vue', { RouterLink: slot, AppIcon: none })
+  const TbModal = (_, { slots }) => h('dialog', [slots.default?.(), slots.footer?.()])
+  const stubs = Object.fromEntries(['PageActions', 'StorageNote', 'ListFilterBar', 'RichText', 'PersonTag', 'EventDateFields', 'RepeatSettings', 'TagMentionInput', 'LinkedRecords'].map((name) => [name, none]))
+  const view = await drawn('views/events/EventListView.vue', {}, { ...stubs, TbModal, TbButton, ConflictCompare: await whole('components/ConflictCompare.vue'), SaveStatus: await whole('components/SaveStatus.vue') }, [router])
+  t.after(() => { view.app.unmount(); for (const name of ['document', 'Document', 'ShadowRoot']) delete globalThis[name] })
+  const vm = view.app._instance.setupState
+  const open = async (at = date) => { vm.activeId = id; vm.openDetail(at); await flush() }
+  const inside = (tag) => view.find('dialog').flatMap(function all(el) { return [el, ...el.kids.flatMap(all)] }).filter((el) => el.tag === tag)
+  const button = (label) => inside('button').find((el) => textOf(el).startsWith(label))
+  const press = async (label) => { const el = button(label); assert.ok(el, `"${label}" 단추가 있다`); el.focus(); el.on.click({ preventDefault() {} }); await flush() }
+  const alert = () => inside('p').filter((el) => el.role === 'alert').map(textOf).join(' / ')
+  /** 저장하는 단추마다 [이름, 막혔는지, 단추에 이어진 이유]. */
+  const saves = () => ['저장하기', '이 회차 건너뛰기', '변경 되돌리기'].map((label) => [label, button(label)]).filter(([, el]) => el)
+    .map(([label, el]) => [label, el['aria-disabled'] === 'true', inside('span').filter((span) => span.id && span.id === el['aria-describedby']).map(textOf).join()])
+  const type = async (value) => { inside('input')[0].on.input({ target: Object.assign(inside('input')[0], { value }) }); await flush() }
+  const remove = async () => { await press('반복 전체 삭제하기'); confirmState.resolve(true); await flush() }
+  const table = () => { const [mine, latest] = inside('dl').map((dl) => dl.kids.filter((el) => el.tag === 'dt' || el.tag === 'dd').map(textOf)); return Object.fromEntries((mine ?? []).flatMap((label, i) => (i % 2 ? [] : [[label, [mine[i + 1], latest[i + 1]]]]))) }
+  await open()
+  return { vm, server, id, open, press, button, alert, saves, type, remove, table, inside, row: () => server.db.get(id), focused: () => (document.activeElement === body ? 'body' : textOf(document.activeElement)), title: () => inside('input')[0].value }
+}
+/** "이 회차부터" 저장이 반영됐지만 답도 목록도 못 받아 막힌 창으로 만든다. 이제부터 서버는 정상이다. */
+async function loseSplit({ server, press, type, alert, id }, head = cut) {
+  let put = false
+  server.fail = (method) => { if (method === 'PUT') { put = true; server.change(id, head); return 500 } return put && method === 'GET' ? 500 : 0 }
+  await press('이 회차부터')
+  await type('바꾼 회의')
+  await press('저장하기')
+  server.fail = () => 0
+  server.take()
+  assert.equal(alert(), LEFT)
+}
+
+test('나누기가 저장됐다는 안내가 뜨면 저장·건너뛰기·되돌리기가 모두 막히고 이유가 보인다. 수정 범위를 바꿔도 막혀 있고, 창을 닫고 다시 열면 풀린다', async (t) => {
+  // 앞 회차(22일)에는 되돌릴 변경이 있다
+  const recurrence = daily({ exceptions: [{ date: '2026-12-22', action: 'override', title: '바꾼 22일' }] })
+  const view = await eventWindow(t, { series: { recurrence } })
+  const { vm, server, open, press, alert, saves, type, focused, id } = view
+  await loseSplit(view, { recurrence: { ...cut.recurrence, exceptions: recurrence.exceptions } })
+  vm.closeDetail()
+  await open('2026-12-22')
+  await type('막힌 뒤 적은 제목')
+  await press('다시 불러오기')
+  const reason = `${LATER} ${REOPEN}`
+  assert.deepEqual([alert(), focused()], [reason, reason], '누른 단추가 사라져 포커스가 안내로 간다')
+  assert.deepEqual(saves(), [['저장하기', true, reason], ['이 회차 건너뛰기', true, reason], ['변경 되돌리기', true, reason]])
+  for (const scope of ['전체 반복', '이 회차부터', '이 회차만']) {
+    await press(scope)
+    await type('또 고친 제목')
+    for (const [label] of saves()) await press(label)
+    vm.retryAction?.()
+    await flush()
+    assert.deepEqual([server.take(), alert(), saves().every(([, off]) => off)], [[], reason, true], scope)
+  }
+  await press('취소')
+  await open('2026-12-22')
+  assert.deepEqual([alert(), saves()], ['', [['저장하기', false, ''], ['이 회차 건너뛰기', false, ''], ['변경 되돌리기', false, '']]])
+  await type('다시 연 창의 제목')
+  await press('저장하기')
+  assert.deepEqual([server.take().map(brief), vm.showDetailModal, server.db.get(id).recurrence.until], [[`PUT ${id} 2`], false, '2026-12-23'])
+  assert.doesNotMatch(translate(REOPEN, 'en'), /[가-힣]/)
+})
+
+test('막힌 창에서 삭제가 409로 막혀도 "내 내용으로 다시 저장"을 내놓지 않는다. 나눈 뒤 고친 것이 없으면 저장되지 않았다는 안내 없이 창을 닫고, 고쳤으면 알린다', async (t) => {
+  for (const edited of [false, true]) {
+    const view = await eventWindow(t)
+    const { vm, server, press, button, alert, type, remove } = view
+    await loseSplit(view)
+    await press('전체 반복')
+    if (edited) await type('막힌 뒤 적은 제목')
+    await remove()
+    assert.deepEqual([Boolean(vm.conflict), Boolean(button(KEEP)), Boolean(button(LATEST))], [true, false, true])
+    vm.keepMine()
+    server.take()
+    await press('다시 불러오기')
+    assert.deepEqual([vm.showDetailModal, alert(), Boolean(button(KEEP)), server.take()], edited ? [true, `${LATER} ${REOPEN}`, false, []] : [false, '', false, []], `고침 ${edited}`)
+  }
+})
+
+/** 최신 일정에 DAY 회차가 없는 변경과 그때의 안내. 자정을 넘기는 일정은 전날 회차가 DAY까지 이어져도 DAY 회차가 아니다. */
+const NIGHT = { startDate: '2026-12-21', endDate: '2026-12-22', startTime: '22:00', endTime: '06:00' }
+const LOST = {
+  '이 회차 앞에서 끝남': [cut, MISSING],
+  '이 회차가 없는 간격': [{ recurrence: daily({ interval: 2 }) }, MISSING],
+  '반복 요일이 바뀜': [{ recurrence: daily({ frequency: 'weekly', weekdays: [1, 5] }) }, MISSING],
+  '반복을 없앰': [{ recurrence: { frequency: 'none' } }, MISSING],
+  // 반복이 없어도 일정의 날짜는 첫 회차의 날짜와 같다
+  '첫 회차에서 반복을 없앰': [{ recurrence: { frequency: 'none' } }, MISSING, { startDate: DAY, endDate: DAY }],
+  '시작을 이 회차 뒤로 옮김': [{ startDate: '2026-12-28', endDate: '2026-12-28' }, MISSING],
+  '이 회차를 건너뜀': [{ recurrence: daily({ exceptions: [skipOf(DAY)] }) }, SKIPPED],
+  '자정을 넘기는 이 회차를 건너뜀': [{ recurrence: daily({ exceptions: [skipOf(DAY)] }) }, SKIPPED, NIGHT],
+}
+
+test('가지고 있는 최신 일정에 이 회차가 없으면 "이 회차만"의 저장·건너뛰기를 보내지 않고 이유를 보이며, 입력은 남는다', async (t) => {
+  for (const [name, [change, message, series]] of Object.entries(LOST)) {
+    const { vm, server, press, alert, saves, type, remove, title, row } = await eventWindow(t, { series })
+    // 삭제 409에서 최신 내용을 고르면 이 창은 새 일정을 들고 있다
+    await press('전체 반복')
+    server.change(vm.activeId, change)
+    await remove()
+    await press(LATEST)
+    await press('이 회차만')
+    await type('내 회차 제목')
+    server.take()
+    const before = row()
+    for (const [label] of saves()) await press(label)
+    assert.deepEqual([server.take(), row(), alert(), title(), vm.showDetailModal], [[], before, message, '내 회차 제목', true], name)
+    // 다른 범위는 막지 않는다
+    await press('전체 반복')
+    assert.deepEqual([alert(), saves()], ['', [['저장하기', false, '']]], name)
+  }
+  for (const text of ['다른 기기에서 반복이 바뀌어 {date} 회차가 없어요. 입력한 내용은 저장하지 않았어요.', '다른 기기에서 {date} 회차를 건너뛰었어요. 입력한 내용은 저장하지 않았어요.']) assert.doesNotMatch(translate(text, 'en', { date: DAY }), /[가-힣]/)
+})
+
+test('409로 받은 최신 일정에 이 회차가 없으면 저장·건너뛰기·되돌리기 모두 "내 내용으로 다시 저장"을 내놓지 않고, 다시 눌러도 보내지 않는다', async (t) => {
+  const mine = { date: DAY, action: 'override', title: '전에 바꾼 제목' }
+  for (const label of ['저장하기', '이 회차 건너뛰기', '변경 되돌리기']) {
+    for (const [name, [change, message, times]] of Object.entries(LOST)) {
+      const { vm, server, id, press, button, alert, saves, type, title, row, focused } = await eventWindow(t, { series: { ...times, recurrence: daily({ exceptions: [mine] }) } })
+      await type('내 회차 제목')
+      server.change(id, change)
+      const before = row()
+      await press(label)
+      assert.deepEqual([server.take().map(brief), row(), alert(), Boolean(button(KEEP)), title(), vm.base.version], [[`PUT ${id} 1`], before, message, false, '내 회차 제목', 1], `${label}: ${name}`)
+      // 최신 일정에 되돌릴 변경이 없으면 누른 되돌리기 단추가 사라지므로 포커스가 이유로 간다
+      assert.ok(focused().startsWith(button(label) ? label : message), `${label}: ${name}: ${focused()}`)
+      for (const [again] of saves()) await press(again)
+      assert.deepEqual([server.take(), saves().every(([, off, why]) => off && why === message)], [[], true], `${label}: ${name} 다시`)
+    }
+  }
+})
+
+test('"이 회차만"의 동작이 막힌 뒤 범위를 바꿔 다시 저장하면, 앞 동작을 되풀이하지 않고 지금 보이는 입력을 저장한다', async (t) => {
+  const mine = { date: DAY, action: 'override', title: '전에 바꾼 제목' }
+  for (const label of ['저장하기', '이 회차 건너뛰기', '변경 되돌리기']) {
+    for (const [name, [change, message, times]] of Object.entries(LOST)) {
+      const { server, id, press, alert, type, row, vm } = await eventWindow(t, { series: { ...times, recurrence: daily({ exceptions: [mine] }) } })
+      await type('내 회차 제목')
+      server.change(id, change)
+      const latest = row()
+      await press(label)
+      assert.equal(alert(), message)
+      server.take()
+      // 첫 회차부터는 나눌 것이 없어 전체와 같다
+      const first = times?.startDate === DAY
+      if (!first) {
+        await press('이 회차부터')
+        await press(KEEP)
+        assert.deepEqual([server.take(), row(), alert()], [[], latest, GONE], `${label}: ${name}: 이 회차부터`)
+      }
+      await press('전체 반복')
+      await type('내 전체 제목')
+      await press(first ? KEEP : '저장하기')
+      assert.deepEqual([row().title, row().recurrence.exceptions ?? [], vm.showDetailModal], ['내 전체 제목', latest.recurrence.exceptions ?? [], false], `${label}: ${name}: 전체 반복`)
+    }
+  }
+})
+
+test('"이 회차만"의 동작이 실패한 뒤 수정 범위를 고르면 그 "다시 시도"가 사라져 하지 않은 일을 한 것처럼 창이 닫히지 않고, 돌아와 다시 누르면 저장된다', async (t) => {
+  const mine = { date: DAY, action: 'override', title: '전에 바꾼 제목' }, FAILED = '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
+  const done = { '저장하기': [{ ...mine, title: '내 회차 제목' }], '이 회차 건너뛰기': [skipOf(DAY)], '변경 되돌리기': [] }
+  for (const [label, exceptions] of Object.entries(done)) {
+    for (const scope of [null, '전체 반복', '이 회차부터', '이 회차만']) {
+      const { vm, server, id, press, button, type, inside, row } = await eventWindow(t, { series: { recurrence: daily({ exceptions: [mine] }) } })
+      const failure = () => inside('div').filter((el) => el.role === 'status').map(textOf).join()
+      await type('내 회차 제목')
+      const before = row()
+      server.fail = (method) => (method === 'PUT' ? 500 : 0)
+      await press(label)
+      server.fail = () => 0
+      server.take()
+      assert.deepEqual([failure(), row(), vm.showDetailModal], [`${FAILED}다시 시도`, before, true], `${label}: 실패를 먼저 알린다`)
+      if (!scope) await press('다시 시도')
+      else {
+        await press(scope)
+        assert.deepEqual([Boolean(button('다시 시도')), failure(), server.take(), row(), vm.showDetailModal], [false, '', [], before, true], `${label}: ${scope}`)
+        if (scope !== '이 회차만') await press('이 회차만')
+        if (label === '저장하기') await type('내 회차 제목')
+        await press(label)
+      }
+      assert.deepEqual([server.take().map(brief), row().recurrence.exceptions, vm.showDetailModal], [[`PUT ${id} 1`], exceptions, false], `${label}: ${scope} 다시`)
+    }
+  }
+})
+
+test('회차의 시각만 바뀌었거나 자정을 넘기는 일정이면 그 회차가 있으므로 전처럼 비교하고, 다시 저장하는 사이 회차가 없어지면 포커스가 이유로 간다', async (t) => {
+  for (const series of [{}, NIGHT]) {
+    const { vm, server, id, press, alert, type, table, focused, row } = await eventWindow(t, { series })
+    await type('내 회차 제목')
+    server.change(id, { recurrence: daily({ exceptions: [{ date: DAY, action: 'override', startTime: '05:00', endTime: '05:30' }] }) })
+    await press('저장하기')
+    assert.deepEqual([alert(), table()['이 회차 시간'][1]], ['', '05:00~05:30'])
+    server.change(id, { recurrence: daily({ exceptions: [skipOf(DAY)] }) })
+    server.take()
+    await press(KEEP)
+    assert.deepEqual([server.take().map(brief), alert(), focused(), Boolean(vm.conflict), skipsOf(row())], [[`PUT ${id} 2`], SKIPPED, SKIPPED, true, [DAY]])
+  }
+})
+
+/** scope로 연 창에서 제목과 edit를 고치는 사이 다른 기기가 change를 저장해, 저장이 409로 막힌 창. */
+async function conflicted(t, scope, change, edit, series) {
+  const view = await eventWindow(t, { date: scope === '전체' ? '' : DAY, series })
+  if (scope !== '전체') await view.press(scope)
+  await view.type('내 제목')
+  if (edit) { edit(view.vm.detailDraft); await flush() }
+  view.server.change(view.id, change)
+  await view.press('저장하기')
+  return view
+}
+
+test('비교 표에 반복과 건너뛴 날짜가 사람이 읽는 말로 나오고, 내가 반복을 고치지 않았으면 최신 것이 남는다고 알린다. 같으면 나오지 않는다', async (t) => {
+  const mondays = daily({ frequency: 'weekly', weekdays: [5, 1], interval: 2, endMode: 'until', until: '2027-01-29', exceptions: [skipOf('2027-01-15'), skipOf('2026-12-25')] })
+  const theirs = { recurrence: daily({ count: 8, exceptions: [skipOf('2026-12-26'), skipOf('2026-12-22')] }) }
+  const texts = ({ 반복: rule, '건너뛴 날짜': skips }) => [rule, skips]
+  const compare = (...args) => conflicted(t, ...args)
+  // 고치지 않은 반복: 최신 것이 남는다. "이 회차부터"는 나눈 뒷부분끼리 비교한다(횟수 7·5, 22일은 앞부분)
+  const expected = {
+    전체: [[`매일 · 10회\n${KEPT}`, '매일 · 8회'], [`비어 있음\n${KEPT}`, '2026-12-22, 2026-12-26']],
+    '이 회차부터': [[`매일 · 7회\n${KEPT}`, '매일 · 5회'], [`비어 있음\n${KEPT}`, '2026-12-26']],
+    '이 회차만': [[`매일 · 10회\n${KEPT}`, '매일 · 8회'], [`비어 있음\n${KEPT}`, '2026-12-22, 2026-12-26']],
+  }
+  for (const [scope, rows] of Object.entries(expected)) {
+    const { table, press, row, server, id } = await compare(scope, theirs)
+    assert.deepEqual(texts(table()), rows, scope)
+    await press(KEEP)
+    const tail = [...server.db.values()].find((item) => item.id !== id)
+    assert.deepEqual([(tail ?? row()).recurrence.count, skipsOf(tail ?? row()).sort()], scope === '이 회차부터' ? [5, ['2026-12-26']] : [8, ['2026-12-22', '2026-12-26']], `${scope}: 표에 알린 대로 최신 반복이 남는다`)
+  }
+  // 내가 고친 반복: 표에 보인 내 것이 저장된다
+  const mine = await compare('전체', theirs, (draft) => { draft.recurrence = mondays })
+  assert.deepEqual(texts(mine.table()), [['2주마다 월·금 · 2027-01-29까지', '매일 · 8회'], ['2026-12-25, 2027-01-15', '2026-12-22, 2026-12-26']])
+  await mine.press(KEEP)
+  assert.deepEqual([mine.row().recurrence.interval, mine.row().recurrence.until, skipsOf(mine.row())], [2, '2027-01-29', ['2027-01-15', '2026-12-25']])
+  // 한쪽이 시작일을 옮겼으면 반복을 고치지 않았어도 내 것이 저장된다
+  const moved = await compare('전체', { ...theirs, startDate: '2026-12-20', endDate: '2026-12-20' })
+  assert.deepEqual(texts(moved.table()), [['매일 · 10회', '매일 · 8회'], ['비어 있음', '2026-12-22, 2026-12-26']])
+  await moved.press(KEEP)
+  assert.deepEqual([moved.row().recurrence.count, skipsOf(moved.row())], [10, []])
+  // 다른 말로 보이는 것만 다르게 나온다: 반복 안 함, 끝이 없는 매주
+  const none = await compare('전체', { recurrence: { frequency: 'none' } }), forever = await compare('전체', { recurrence: daily({ frequency: 'weekly', weekdays: [3], endMode: 'never' }) })
+  assert.deepEqual([none.table()['반복'][1], forever.table()['반복'][1], none.table()['건너뛴 날짜']], ['반복 안 함', '매주 수', undefined])
+  // 반복이 같으면(쓰지 않는 값·순서만 다른 것 포함) 줄이 없다
+  for (const scope of Object.keys(expected)) {
+    const same = await compare(scope, { body: '남의 내용', title: '남의 제목', recurrence: daily({ until: '2030-01-01', weekdays: [2], exceptions: [] }) })
+    assert.deepEqual(texts(same.table()), [undefined, undefined], scope)
+  }
+})
+
+test('비교 표의 "바꾼 회차"에 양쪽이 다르게 바꾼 회차만 날짜와 함께 나오고, 표에 알린 쪽이 저장된다. 같으면 나오지 않는다', async (t) => {
+  const changed = (date, patch) => ({ date, action: 'override', ...patch })
+  const same = changed('2026-12-22', { title: '같은 22일' }), on26 = changed('2026-12-26', { title: '남의 26일' })
+  const theirs = (...more) => ({ recurrence: daily({ exceptions: [same, ...more] }) })
+  const open = (scope, change, edit, exceptions = [same]) => conflicted(t, scope, change, edit, { recurrence: daily({ exceptions }) })
+  const shorter = (draft) => { draft.recurrence = { ...draft.recurrence, count: 6 } }
+  const row = (view) => view.table()['바꾼 회차']
+  const saved = (item) => [...(item.recurrence.exceptions ?? [])].sort((a, b) => a.date.localeCompare(b.date))
+
+  // 내가 반복을 고쳤으면 남이 바꾼 회차를 덮는다
+  const edited = await open('전체', theirs(on26, changed('2026-12-25', { startTime: '09:30' })), shorter)
+  assert.deepEqual(row(edited), ['비어 있음', '2026-12-25 시간 09:30~10:00\n2026-12-26 제목 "남의 26일"'])
+  await edited.press(KEEP)
+  assert.deepEqual(saved(edited.row()), [same])
+  // 남이 시작일을 옮겼으면 반복을 고치지 않았어도 덮는다
+  const moved = await open('전체', { ...theirs(on26), startDate: '2026-12-20', endDate: '2026-12-20' })
+  assert.deepEqual(row(moved), ['비어 있음', '2026-12-26 제목 "남의 26일"'])
+  await moved.press(KEEP)
+  assert.deepEqual(saved(moved.row()), [same])
+  // 고치지 않았으면 최신 것이 남는다. 같은 날짜를 다르게 바꿨으면 양쪽에 나온다
+  const both = await open('전체', theirs(on26), undefined, [same, changed('2026-12-26', { title: '전의 26일', endTime: '11:00' })])
+  assert.deepEqual(row(both), [`2026-12-26 제목 "전의 26일", 시간 09:00~11:00\n${KEPT}`, '2026-12-26 제목 "남의 26일"'])
+  await both.press(KEEP)
+  assert.deepEqual(saved(both.row()), [same, on26])
+  // "이 회차만"이 고치는 회차는 그 회차의 줄에 이미 있고, 내 것이 저장된다
+  const single = await open('이 회차만', theirs(changed(DAY, { title: '남의 24일' }), on26))
+  assert.deepEqual([row(single), single.table()['이 회차 제목']], [[`비어 있음\n${KEPT}`, '2026-12-26 제목 "남의 26일"'], ['내 제목', '남의 24일']])
+  await single.press(KEEP)
+  assert.deepEqual(saved(single.row()), [same, changed(DAY, { title: '내 제목' }), on26])
+  // "이 회차부터"는 뒷부분만 덮는다. 앞 회차의 변경은 원래 일정에 남아 나오지 않는다
+  const tail = await open('이 회차부터', theirs(changed('2026-12-23', { title: '남의 23일' }), on26), shorter)
+  assert.deepEqual(row(tail), ['비어 있음', '2026-12-26 제목 "남의 26일"'])
+  await tail.press(KEEP)
+  const made = [...tail.server.db.values()].find((item) => item.id !== tail.id)
+  assert.deepEqual([saved(tail.row()).map((x) => x.date), saved(made)], [['2026-12-22', '2026-12-23'], []])
+  // 바꾼 회차가 같으면 내가 일정의 시각을 고쳤어도 줄이 없다
+  const partial = changed('2026-12-26', { startTime: '09:30' })
+  for (const scope of ['전체', '이 회차부터', '이 회차만']) {
+    const equal = await open(scope, { ...theirs(partial), body: '남의 내용' }, (draft) => { draft.endTime = '11:00' }, [partial, same])
+    assert.equal(row(equal), undefined, scope)
+  }
+})
+
+test('비교 표의 색상은 양쪽이 다를 때만 색 이름으로 나오고, 견본에 없는 색은 직접 고른 색이라고 적는다', async (t) => {
+  const BLUE = 'var(--c-cat-slate)', PINK = 'var(--c-cat-rose)'
+  const row = (view) => view.table()['색상']
+  for (const scope of ['전체', '이 회차부터']) {
+    const names = async (mine, theirs) => row(await conflicted(t, scope, { color: theirs }, undefined, { color: mine }))
+    assert.deepEqual(await names(BLUE, PINK), ['파랑', '핑크'], scope)
+    assert.deepEqual(await names('', BLUE), ['비어 있음', '파랑'], scope)
+    assert.deepEqual(await names('#112233', '#445566'), ['직접 고른 색 (#112233)', '직접 고른 색 (#445566)'], scope)
+    for (const color of [BLUE, '', '#112233']) assert.equal(row(await conflicted(t, scope, { body: '남의 내용' }, undefined, { color })), undefined, scope)
+    // 내가 고른 색도 이름으로 나오고, 표에 보인 내 것이 저장된다
+    const mine = await conflicted(t, scope, { color: PINK }, (draft) => { draft.color = 'var(--c-cat-teal)' }, { color: BLUE })
+    assert.deepEqual(row(mine), ['청록', '핑크'], scope)
+    await mine.press(KEEP)
+    assert.equal([...mine.server.db.values()].at(-1).color, 'var(--c-cat-teal)', scope)
+  }
+  // "이 회차만"은 색을 저장하지 않는다
+  const single = await conflicted(t, '이 회차만', { color: PINK }, undefined, { color: BLUE })
+  assert.equal(row(single), undefined)
+  await single.press(KEEP)
+  assert.equal(single.row().color, PINK)
+  assert.doesNotMatch(translate('직접 고른 색 ({color})', 'en', { color: '' }), /[가-힣]/)
+})
+
+test('비교 표의 반복은 영어 화면에서 영어로 나온다', async (t) => {
+  const { setBodyLocale } = await load('store/locale.js')
+  const view = await eventWindow(t, { date: '' })
+  view.vm.detailDraft.recurrence = daily({ frequency: 'weekly', weekdays: [1, 5], endMode: 'until', until: '2027-01-29' })
+  view.server.change(view.id, { recurrence: daily({ interval: 3, exceptions: [skipOf('2026-12-26'), { date: '2026-12-27', action: 'override', title: 'Standup' }] }) })
+  await view.press('저장하기')
+  try {
+    setBodyLocale('en')
+    await flush()
+    const table = view.table()
+    assert.deepEqual([table.Repeat, table['Skipped dates'], table['Changed occurrences']], [['Weekly Mon·Fri · Until 2027-01-29', 'Every 3 days · 10×'], ['(empty)', '2026-12-26'], ['(empty)', '2026-12-27 Title "Standup"']])
+  } finally { setBodyLocale('ko') }
+  assert.doesNotMatch(translate(KEPT, 'en'), /[가-힣]/)
+})
+
+test('비교 화면에서 고른 최신 반복으로 저장할 수 없으면 이유가 보이고 포커스가 그 안내로 간다. 입력이 모자라서면 그 까닭만 말한다', async (t) => {
+  const misfit = (reason) => `최신 반복이 이 창의 날짜·시간과 맞지 않아 저장하지 않았어요. ${reason}`
+  assert.doesNotMatch(translate('최신 반복이 이 창의 날짜·시간과 맞지 않아 저장하지 않았어요. {reason}', 'en', { reason: '' }), /[가-힣]/)
+  const cases = {
+    '서버 내용 쓰기, 화면이 다룰 수 없는 반복': { change: { recurrence: daily({ frequency: 'weekly' }) }, choice: LATEST, message: misfit('반복할 요일을 하나 이상 선택해주세요.'), title: '회의' },
+    '서버 내용 쓰기, 나눌 수 없는 회차부터': { date: DAY, change: cut, choice: LATEST, message: GONE, title: '회의' },
+    '내 내용, 남의 반복과 내 시각이 맞지 않음': { change: { recurrence: daily({ exceptions: [{ date: '2026-12-26', action: 'override', startTime: '09:40' }] }) }, edit: (draft) => { draft.endTime = '09:30' }, choice: KEEP, message: misfit('2026-12-26 회차의 종료 시각은 시작 이후로 정해주세요.'), title: '내 제목' },
+    '내 내용, 비교하는 사이 제목을 지움': { change: { body: '남의 내용' }, before: (draft) => { draft.title = '' }, choice: KEEP, message: '제목을 입력해주세요.', title: '' },
+  }
+  for (const [name, { date = '', change, edit, before, choice, message, title }] of Object.entries(cases)) {
+    const view = await eventWindow(t, { date })
+    if (date) await view.press('이 회차부터')
+    await view.type('내 제목')
+    edit?.(view.vm.detailDraft)
+    view.server.change(view.id, change)
+    await view.press('저장하기')
+    before?.(view.vm.detailDraft)
+    await flush()
+    view.server.take()
+    await view.press(choice)
+    assert.deepEqual([view.alert(), view.focused(), view.server.take(), view.title(), view.vm.showDetailModal], [message, message, [], title, true], name)
+  }
+  // 맞는 최신 내용을 고르면 앞의 안내가 남지 않는다. API로 만든 null 반복은 반복 안 함이다
+  const { vm, server, id, press, alert, type } = await eventWindow(t, { date: '' })
+  await type('내 제목')
+  server.change(id, { recurrence: null })
+  await press('저장하기')
+  await press(LATEST)
+  assert.deepEqual([alert(), vm.detailDraft.title, vm.detailDraft.recurrence.frequency, vm.snapshot() === vm.pristine], ['', '회의', 'none', true])
+})
+
+/* ---------- 저장하는 중에 옮긴 뒤 실패한 저장은 위쪽 알림이 맡는다(DEC-177, IMP-072 (2)) ---------- */
+const failures = () => load('features/records/failedSaves.mjs')
+const PLACE = { 일정: ['event', '/events?id='], '할 일': ['task', '/tasks/'], 'D-Day': ['dday', '/dday/'], 메모: ['memo', '/memos'] }
+const STORE = { 일정: ['store/appState.js', 'eventStore'], '할 일': ['store/appState.js', 'taskStore'], 'D-Day': ['store/ddays.js', 'ddayStore'], 메모: ['store/writing.js', 'memoStore'] }
+const storeFor = async (name) => (await load(STORE[name][0]))[STORE[name][1]]
+/** 옮기는 길. 메모 창은 저장하는 동안 잠겨 다른 메모로는 못 가지만, 뒤로 가기로 화면을 떠날 수 있다. */
+const WAYS = Object.keys(PLACE).flatMap((name) => (name === '메모' ? ['다른 화면'] : ['다른 기록', '갔다 돌아옴', '다른 화면']).map((way) => [name, way]))
+/** d1에 '내 제목'을 적어 저장을 누르고, 답(answer가 주는 status나 던지는 오류)이 오기 전에 옮긴 뒤 답을 받는다. */
+async function leftSaving(name, way, { answer = () => 500, row = {}, change, edit = (vm) => { vm[SCREENS[name].draft].title = '내 제목' }, save = (vm) => vm[SCREENS[name].save](), before = () => {} } = {}) {
+  const screen = SCREENS[name], [, at] = PLACE[name]
+  const server = await signIn(screen.base, [{ ...screen.row, ...row, id: 'd1' }, { ...screen.row, id: 'd2', title: '다른 기록' }])
+  before(server)
+  const view = await live(screen.file, name === '메모' ? at : at + 'd1')
+  await flush()
+  if (name === '메모') screen.open(view.vm)
+  await edit(view.vm, view)
+  if (change) server.change('d1', change)
+  let release
+  server.fail = (method) => (method === 'PUT' ? new Promise((resolve, reject) => { server.fail = () => 0; release = async () => { try { resolve(await answer(server)) } catch (error) { reject(error) } } }) : 0)
+  save(view.vm)
+  await flush()
+  // 옮겨 간 화면도 id를 주소에 쓸 수 있다
+  if (way === '다른 화면') await view.leave('/elsewhere?id=d1')
+  else await view.go(at + 'd2')
+  if (way === '갔다 돌아옴') await view.go(at + 'd1')
+  const late = await failures()
+  return { ...view, ...late, server, key: PLACE[name][0] + ':d1', shown: () => late.failedSaves.map((item) => [item.key, item.name, item.reason]), answer: async () => { server.take(); await release(); await flush() },
+    /** 알림의 단추로 그 기록을 연다. 떠난 화면이면 옮겨 간 주소에서 새로 그린다. */
+    async open() {
+      // 저장됐는지 모르면 첫 번째는 다시 읽기만 한다
+      const presses = late.failedSaves[0].reason === 'unknown' ? 2 : 1
+      for (let i = 0; i < presses; i++) { await late.openFailedSave(PLACE[name][0] + ':d1'); await flush() }
+      if (way !== '다른 화면') return view
+      const next = await live(screen.file, view.router.currentRoute.value.fullPath)
+      await flush()
+      return next
+    } }
+}
+const mineOf = (name, vm) => vm[SCREENS[name].draft].title
+const heldOf = (name, vm) => [vm[SCREENS[name].held].id, vm[SCREENS[name].held].version]
+
+test('저장하는 중에 옮긴 뒤 저장이 실패하면 위쪽 알림이 어느 기록인지 알리고 옮긴 창에는 아무것도 뜨지 않는다. "다시 저장"은 남겨 둔 입력을 한 번 보내고 되면 알림이 사라진다', async () => {
+  for (const [name, way] of WAYS) {
+    const at = `${name}: ${way}`, { app, vm, server, key, shown, answer, retryFailedSave } = await leftSaving(name, way)
+    assert.deepEqual(shown(), [], at)
+    await answer()
+    assert.deepEqual(shown(), [[key, '회의', 'failed']], at)
+    if (way !== '다른 화면') assert.deepEqual([vm.saving.state.status, vm.conflict, mineOf(name, vm), ...heldOf(name, vm)], ['idle', null, way === '다른 기록' ? '다른 기록' : '회의', way === '다른 기록' ? 'd2' : 'd1', 1], at)
+    await retryFailedSave(key)
+    assert.deepEqual([server.take().map(brief), server.db.get('d1').title, server.db.get('d2').title, shown()], [['PUT d1 1'], '내 제목', '다른 기록', []], at)
+    app.unmount()
+  }
+})
+
+test('저장하는 중에 옮긴 뒤 저장이 되면 알리지 않고, 떠난 화면이 지금 화면의 주소나 창을 바꾸지 않는다', async () => {
+  for (const [name, way] of WAYS) {
+    const { app, server, shown, answer, router } = await leftSaving(name, way, { answer: () => 0 }), url = router.currentRoute.value.fullPath
+    await answer()
+    assert.deepEqual([shown(), server.db.get('d1').title, router.currentRoute.value.fullPath], [[], '내 제목', url], `${name}: ${way}`)
+    app.unmount()
+  }
+})
+
+test('옮긴 뒤 409면 알림에서 그 기록의 비교 화면이 내 입력과 최신 내용으로 열리고, 고르기 전에는 덮지 않는다', async () => {
+  for (const [name, way] of WAYS) {
+    const at = `${name}: ${way}`, { app, server, key, shown, answer, open } = await leftSaving(name, way, { answer: () => 0, change: { title: '남의 제목' } })
+    await answer()
+    assert.deepEqual(shown(), [[key, '회의', 'conflict']], at)
+    const { app: opened, vm } = await open()
+    assert.deepEqual([vm.compareRows[0], heldOf(name, vm), server.take(), server.db.get('d1').title, shown()], [{ label: '제목', mine: '내 제목', latest: '남의 제목' }, ['d1', 1], [], '남의 제목', []], at)
+    vm.keepMine()
+    await flush()
+    assert.deepEqual([server.take().map(brief), server.db.get('d1').title], [['PUT d1 2'], '내 제목'], at)
+    opened.unmount()
+    if (opened !== app) app.unmount()
+  }
+})
+
+test('옮긴 뒤 "다시 저장"이 409로 막히면 알림이 비교하기로 바뀌고 덮지 않는다', async () => {
+  for (const [name, way] of WAYS) {
+    const { app, server, key, shown, answer, retryFailedSave } = await leftSaving(name, way)
+    await answer()
+    server.change('d1', { title: '남의 제목' })
+    await retryFailedSave(key)
+    assert.deepEqual([server.take().map(brief), server.db.get('d1').title, shown()], [['PUT d1 1'], '남의 제목', [[key, '회의', 'conflict']]], `${name}: ${way}`)
+    app.unmount()
+  }
+})
+
+const READ = '최신 내용을 불러왔어요. 열어서 확인해 주세요.', CHANGED = '그 뒤에 이 기록이 바뀌었어요.'
+test('옮긴 뒤 시간 초과면 모른다고 하고, 확인하면 다시 읽기만 한다. 저장되지 않았으면 "다시 저장"으로 바뀌고, 달라졌으면 한 번 더 눌러 저장된 내용이나 비교 화면을 연다. 어느 때도 스스로 보내지 않는다', async () => {
+  const outcomes = {
+    저장됨: { apply: (server) => server.change('d1', { title: '내 제목' }), version: 2 },
+    '저장 안 됨': { apply: () => {} },
+    '남이 고침': { apply: (server) => server.change('d1', { title: '남의 제목' }), version: 1, latest: '남의 제목' },
+  }
+  for (const [name, way] of WAYS) {
+    for (const [outcome, { apply, version, latest }] of Object.entries(outcomes)) {
+      const at = `${name}: ${way}: ${outcome}`
+      const { app, router, server, key, shown, answer, open, failedSaves, openFailedSave, retryFailedSave } = await leftSaving(name, way, { answer: (server) => { apply(server); throw timedOut() } })
+      await answer()
+      assert.deepEqual(shown(), [[key, '회의', 'unknown']], at)
+      const url = router.currentRoute.value.fullPath
+      await openFailedSave(key)
+      await flush()
+      assert.deepEqual([router.currentRoute.value.fullPath, server.take(), failedSaves.length], [url, [], 1], at)
+      if (outcome === '저장 안 됨') {
+        assert.deepEqual([shown(), failedSaves[0].action], [[[key, '회의', 'failed']], 'retry'], at)
+        await retryFailedSave(key)
+        assert.deepEqual([server.take().map(brief), server.db.get('d1').title, shown()], [['PUT d1 1'], '내 제목', []], at)
+        app.unmount()
+        continue
+      }
+      assert.deepEqual([shown(), failedSaves[0].notes, failedSaves[0].busy], [[[key, '회의', 'unknown']], [READ], false], at)
+      const gets = []
+      server.fail = (method, path) => { if (method === 'GET' && !path.endsWith('/checklist-items')) gets.push(path); return 0 }
+      const { app: opened, vm } = await open()
+      assert.deepEqual([mineOf(name, vm), heldOf(name, vm), vm.saving.state.status, vm.conflict?.latest.title, server.take(), shown()], ['내 제목', ['d1', version], 'idle', latest, [], []], at)
+      if (way !== '다른 화면') assert.deepEqual(gets, [], at)
+      opened.unmount()
+      if (opened !== app) app.unmount()
+    }
+  }
+})
+
+/** GET을 붙잡는다. 돌려준 함수가 놓아준다. */
+const holdList = (server, put = () => 0) => { let go; const wait = new Promise((resolve) => { go = resolve }); server.fail = (method) => (method === 'GET' ? wait.then(() => 0) : method === 'PUT' ? put() : 0); return go }
+test('확인하려고 다시 읽는 사이 다른 기록에 적거나 저장하고 있으면, 그 창과 입력과 결과를 건드리지 않고 알림만 바뀐다', async () => {
+  for (const name of Object.keys(PLACE)) {
+    for (const act of ['적는 중', '저장하는 중', '저장하는 중 409']) {
+      const at = `${name}: ${act}`, screen = SCREENS[name]
+      const left = await leftSaving(name, '다른 화면', { answer: (server) => { server.change('d1', { title: '남의 제목' }); throw timedOut() } })
+      await left.answer()
+      const { server, key, shown, openFailedSave, failedSaves } = left
+      const { app, vm, router } = await live(screen.file, PLACE[name][1] + (name === '메모' ? '' : 'd2'))
+      await flush()
+      let answerPut
+      const go = holdList(server, () => new Promise((resolve) => { answerPut = () => resolve(0) }))
+      const pressed = openFailedSave(key)
+      await flush()
+      if (name === '메모') vm.openEdit(vm.visibleMemos.find((memo) => memo.id === 'd2'))
+      vm[screen.draft].title = '둘째에 적은 것'
+      if (act === '저장하는 중 409') server.change('d2', { title: '남이 고친 둘째' })
+      if (act !== '적는 중') { vm[screen.save](); await flush() }
+      const url = router.currentRoute.value.fullPath
+      go()
+      await pressed
+      await flush()
+      assert.deepEqual([heldOf(name, vm)[0], mineOf(name, vm), router.currentRoute.value.fullPath, shown(), failedSaves[0]?.notes], ['d2', '둘째에 적은 것', url, [[key, '회의', 'unknown']], [READ]], at)
+      if (act !== '적는 중') { answerPut(); await flush() }
+      assert.deepEqual([server.db.get('d1').title, server.db.get('d2').title, vm.conflict?.latest.id, shown()], ['남의 제목', { '적는 중': '다른 기록', '저장하는 중': '둘째에 적은 것', '저장하는 중 409': '남이 고친 둘째' }[act], act === '저장하는 중 409' ? 'd2' : undefined, [[key, '회의', 'unknown']]], at)
+      app.unmount()
+      left.app.unmount()
+      session.userId = null
+    }
+  }
+})
+
+test('메모를 저장하는 사이 창이 다른 메모로 바뀌었으면 그 결과를 지금 창에 넣지 않는다', async () => {
+  for (const [status, latest] of [[0, null], [0, '남의 제목'], [500, null]]) {
+    const server = await signIn('/api/memos', [{ title: '회의', body: '', id: 'd1' }, { title: '다른 기록', body: '', id: 'd2' }])
+    const { app, vm } = await live(SCREENS.메모.file, '/memos')
+    await flush()
+    const { failedSaves } = await failures(), open = (id) => vm.openEdit(vm.visibleMemos.find((memo) => memo.id === id))
+    open('d1')
+    vm.editDraft.title = '내 제목'
+    if (latest) server.change('d1', { title: latest })
+    let release
+    server.fail = (method) => (method === 'PUT' ? new Promise((resolve) => { release = () => resolve(status) }) : 0)
+    vm.saveEdit()
+    await flush()
+    open('d2')
+    vm.editDraft.title = '둘째에 적은 것'
+    release()
+    await flush()
+    assert.deepEqual([vm.editing?.id, vm.editDraft.title, vm.conflict, vm.saving.state.status, failedSaves.map((item) => item.key)], ['d2', '둘째에 적은 것', null, 'idle', latest || status ? ['memo:d1'] : []], `${status} ${latest}`)
+    app.unmount()
+  }
+})
+
+test('실패가 남은 기록을 나중에 저장하거나 최신 목록에서 달라졌으면, 알림이 "비교하기"로 바뀌고 옛 입력을 다시 보내지 않는다. 옛 입력은 비교 화면에 남아 있다', async () => {
+  for (const [name, way] of WAYS.filter(([, way]) => way !== '다른 기록')) {
+    const at = `${name}: ${way}`, screen = SCREENS[name], view = await leftSaving(name, way), { server, key, shown, failedSaves, retryFailedSave } = view
+    await view.answer()
+    server.take()
+    if (way === '다른 화면') { server.change('d1', { title: '나중 제목' }); const next = await live(screen.file, '/elsewhere'); await (await storeFor(name)).reload(); await flush(); next.app.unmount() }
+    else { view.vm[screen.draft].title = '나중 제목'; view.vm[screen.save](); await flush(); assert.deepEqual(server.take().map(brief), ['PUT d1 1'], at) }
+    assert.deepEqual([shown(), failedSaves[0].action, failedSaves[0].notes], [[[key, '회의', 'changed']], 'open', [CHANGED]], at)
+    await retryFailedSave(key)
+    assert.deepEqual([server.take(), server.db.get('d1').title], [[], '나중 제목'], at)
+    if (name === '일정') view.vm.closeDetail?.()
+    const { app, vm } = await view.open()
+    assert.deepEqual([vm.compareRows[0], server.take(), shown()], [{ label: '제목', mine: '내 제목', latest: '나중 제목' }, [], []], at)
+    app.unmount()
+    if (app !== view.app) view.app.unmount()
+  }
+})
+
+test('할 일의 실패가 남은 채 연결 없이 새 제목을 저장했으면, 옛 입력이 대기열에 들어가 새 제목을 덮지 않는다', async () => {
+  const queue = await load('features/offline/offlineQueue.js')
+  const { app, vm, server, key, shown, answer, openFailedSave, retryFailedSave } = await leftSaving('할 일', '갔다 돌아옴')
+  await answer()
+  vm.draft.title = '나중 제목'
+  const online = globalThis.fetch
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch') }
+  await vm.save()
+  await flush()
+  const waiting = () => queue.outbox.state.items.map((item) => item.body.title)
+  const before = [waiting(), shown()]
+  await retryFailedSave(key)
+  globalThis.fetch = online
+  assert.deepEqual([waiting(), before], [['나중 제목'], [['나중 제목'], [[key, '회의', 'changed']]]])
+  // 아직 보내기 전에 열어도 바뀌지 않은 것으로 보지 않는다
+  await openFailedSave(key)
+  await flush()
+  assert.deepEqual([waiting(), vm.compareRows[0], shown()], [['나중 제목'], { label: '제목', mine: '내 제목', latest: '나중 제목' }, []])
+  server.take()
+  await queue.sendPending()
+  await flush()
+  assert.deepEqual([server.take().map(brief), server.db.get('d1').title], [['PUT d1 1'], '나중 제목'])
+  app.unmount()
+})
+
+/** 체크리스트 항목 추가를 받는 서버. lose면 저장하고도 답을 잃는다. */
+const takesItems = (server) => {
+  const { answer } = server
+  server.answer = async (method, path, body) => {
+    if (method !== 'POST' || !path.endsWith('/checklist-items')) return answer(method, path, body)
+    const forced = await server.fail('PUT', path)
+    if (forced) return [forced]
+    const row = { id: 'c' + (server.checklist.length + 1), version: 1, title: body.title, completed: false, assigneeId: null }
+    server.checklist = [...server.checklist, row]
+    if (server.lose) throw timedOut()
+    return [201, row]
+  }
+}
+test('할 일의 실패가 남은 채 같은 체크리스트 항목을 다시 적어 저장했으면, "다시 저장"이 항목을 하나 더 만들지 않는다. 저장된 답을 잃었어도 같다', async () => {
+  for (const lost of [false, true]) {
+    const { app, vm, server, key, shown, answer, open, retryFailedSave } = await leftSaving('할 일', '갔다 돌아옴', {
+      before: takesItems,
+      edit: (vm) => { vm.draft.subtasks.push({ id: 'local-1', title: '우유 사기', done: false, assigneeId: null }) },
+    })
+    await answer()
+    assert.deepEqual([shown(), server.checklist], [[[key, '회의', 'failed']], []])
+    server.lose = lost
+    vm.draft.subtasks.push({ id: 'local-9', title: '우유 사기', done: false, assigneeId: null })
+    await vm.save()
+    await flush()
+    server.lose = false
+    const before = shown()
+    await retryFailedSave(key)
+    await flush()
+    // 할 일의 version은 그대로다. 저장된 것을 알면 바로 바뀌고, 답을 잃었으면 다시 보내기 전에 읽어 안다
+    assert.deepEqual([server.checklist.map((item) => item.title), before, shown()], [['우유 사기'], [[key, '회의', lost ? 'failed' : 'changed']], [[key, '회의', 'changed']]], String(lost))
+    await open()
+    // 답을 잃은 저장은 창에 적은 채 남아 있어 버릴지 묻는다
+    confirmState.resolve?.(true)
+    await flush()
+    assert.deepEqual([vm.conflict, vm.draft.subtasks.map((item) => item.id), shown()], [null, ['c1'], []], '같은 항목이 이미 있으면 다시 묻지 않는다')
+    app.unmount()
+  }
+})
+
+test('제목만 고친 할 일의 실패는 그 뒤에 체크리스트만 바뀌었으면 서로 겹치지 않아 그대로 "다시 저장"한다', async () => {
+  const { app, vm, server, key, shown, answer, retryFailedSave } = await leftSaving('할 일', '갔다 돌아옴', { before: takesItems })
+  await answer()
+  vm.draft.subtasks.push({ id: 'local-9', title: '우유 사기', done: false, assigneeId: null })
+  await vm.save()
+  await flush()
+  assert.deepEqual(shown(), [[key, '회의', 'failed']])
+  await retryFailedSave(key)
+  assert.deepEqual([server.db.get('d1').title, server.checklist.map((item) => item.title), shown()], ['내 제목', ['우유 사기'], []])
+  app.unmount()
+})
+
+test('할 일의 "다시 저장"은 체크리스트를 고쳤을 때만 최신 체크리스트를 먼저 읽고, 읽지 못하면 보내지 않고 알림을 남긴다. 제목만 고쳤으면 연결이 없을 때 전처럼 대기열에 넣는다', async () => {
+  const { app, server, key, shown, answer, failedSaves, retryFailedSave } = await leftSaving('할 일', '다른 기록', { edit: (vm) => { vm.draft.subtasks.push({ id: 'local-1', title: '우유 사기', done: false, assigneeId: null }) }, save: (vm) => { vm.draft.title = '내 제목'; return vm.save() } })
+  await answer()
+  // 보내기 전에 멈췄으므로 504여도 저장됐는지 모른다고 하지 않는다
+  for (const status of [500, 504]) {
+    server.fail = (method, path) => (path.endsWith('/checklist-items') ? status : 0)
+    await retryFailedSave(key)
+    assert.deepEqual([server.take(), shown(), failedSaves[0].action, failedSaves[0].busy], [[], [[key, '회의', 'failed']], 'retry', false], String(status))
+  }
+  app.unmount()
+  session.userId = null
+  const queue = await load('features/offline/offlineQueue.js'), titleOnly = await leftSaving('할 일', '다른 기록')
+  await titleOnly.answer()
+  const online = globalThis.fetch
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch') }
+  await titleOnly.retryFailedSave(key)
+  globalThis.fetch = online
+  assert.deepEqual([queue.outbox.state.items.map((item) => [item.body.title, item.baseVersion]), titleOnly.shown()], [[['내 제목', 1]], []])
+  await queue.sendPending()
+  assert.equal(titleOnly.server.db.get('d1').title, '내 제목')
+  titleOnly.app.unmount()
+})
+
+/** 할 일의 체크리스트 읽기를 부른 차례대로 붙잡는다. */
+const holdChecklists = (server) => { const gates = []; server.fail = (method, path) => (method === 'GET' && path.endsWith('/checklist-items') ? new Promise((resolve) => { gates.push(() => resolve(0)) }) : 0); return gates }
+test('할 일의 체크리스트를 읽는 중에 알림에서 열어도 남겨 둔 체크리스트 입력이 서버 값으로 덮이지 않는다. 답의 순서는 상관없다', async () => {
+  const item = { id: 'c1', version: 1, title: '항목', completed: false, assigneeId: null }
+  // 둘째 자리는 처음 연 화면과, 다른 할 일을 보다가 옮긴 화면이다
+  for (const [order, from] of [[[0, 1], 'd1'], [[1, 0], 'd1'], [[0, 1], 'd2']]) {
+    const left = await leftSaving('할 일', '다른 화면', { before: (server) => { server.checklist = [item] }, edit: (vm) => { vm.draft.title = '내 제목'; vm.draft.subtasks[0].title = '내 항목' }, answer: () => 0, change: { title: '남의 제목' } })
+    await left.answer()
+    let gates = holdChecklists(left.server)
+    const { app, vm, go } = await live(SCREENS['할 일'].file, '/tasks/' + from)
+    await flush()
+    if (from === 'd2') { gates[0](); await flush(); gates = holdChecklists(left.server); await go('/tasks/d1') }
+    await left.openFailedSave(left.key)
+    await flush()
+    // 앞에서 보던 할 일의 체크리스트를 새로 적은 것으로 보고 버릴지 묻지 않는다
+    assert.deepEqual([gates.length, confirmState.open], [2, false], from)
+    for (const at of order) { gates[at](); await flush() }
+    assert.deepEqual([vm.draft.title, vm.draft.subtasks.map((row) => row.title), vm.baseline.map((row) => row.title), vm.conflict?.latest.title, left.shown()], ['내 제목', ['내 항목'], ['항목'], '남의 제목', []], `${order} ${from}`)
+    app.unmount()
+    left.app.unmount()
+  }
+})
+
+test('알림에서 연 할 일이 체크리스트를 읽는 사이, 새로 적은 것이 있으면 버릴지 묻고 화면을 떠났으면 입력을 알림에 남긴다', async () => {
+  for (const discard of [false, true]) {
+    const { app, vm, server, key, shown, answer, openFailedSave } = await leftSaving('할 일', '갔다 돌아옴', { answer: () => 0, change: { title: '남의 제목' } })
+    await answer()
+    const gates = holdChecklists(server)
+    await openFailedSave(key)
+    await flush()
+    vm.draft.title = '읽는 사이 적은 것'
+    gates[0]()
+    await flush()
+    assert.deepEqual([confirmState.open, vm.draft.title], [true, '읽는 사이 적은 것'])
+    confirmState.resolve(discard)
+    await flush()
+    assert.deepEqual([vm.draft.title, vm.checklist.status, shown().length], discard ? ['내 제목', 'ready', 0] : ['읽는 사이 적은 것', 'ready', 1])
+    app.unmount()
+    session.userId = null
+  }
+  // 화면을 열어 체크리스트를 읽는 사이 먼저 적고 알림을 눌렀을 때도 한 번만 묻고, 고른 대로 된다
+  for (const discard of [false, true]) {
+    const left = await leftSaving('할 일', '다른 화면', { answer: () => 0, change: { title: '남의 제목' } })
+    await left.answer()
+    const gates = holdChecklists(left.server), { app, vm } = await live(SCREENS['할 일'].file, '/tasks/d1')
+    await flush()
+    vm.draft.title = '읽는 사이 적은 것'
+    await left.openFailedSave(left.key)
+    await flush()
+    for (const go of gates) go()
+    await flush()
+    assert.deepEqual([confirmState.open, vm.draft.title], [true, '읽는 사이 적은 것'])
+    confirmState.resolve(discard)
+    await flush()
+    assert.deepEqual([confirmState.open, vm.draft.title, vm.checklist.status, left.shown().length], discard ? [false, '내 제목', 'ready', 0] : [false, '읽는 사이 적은 것', 'ready', 1], `버리기 ${discard}`)
+    app.unmount()
+    left.app.unmount()
+    session.userId = null
+  }
+  // 목록 화면은 id를 넘겨 그린다. 떠난 뒤에도 그 id가 남아 있다
+  const left = await leftSaving('할 일', '다른 화면', { answer: () => 0, change: { title: '남의 제목' } })
+  await left.answer()
+  const gates = holdChecklists(left.server), view = await live(SCREENS['할 일'].file, '/tasks/d1', { id: 'd1', embedded: true })
+  await left.openFailedSave(left.key)
+  await flush()
+  await view.leave('/memos')
+  for (const go of gates) go()
+  await flush()
+  assert.deepEqual(left.shown(), [[left.key, '회의', 'conflict']])
+  view.app.unmount()
+  left.app.unmount()
+})
+
+test('D-Day의 날짜만 바꾼 저장이 시간 초과했어도, 확인해 보니 저장돼 있으면 비교 화면을 띄우지 않는다. 연도만 달라도 저장된 것으로 보지 않는다', async () => {
+  for (const [saved, conflict] of [['2027-01-08', false], ['2028-01-08', true]]) {
+    const { app, vm, answer, open } = await leftSaving('D-Day', '다른 기록', { edit: (vm) => { vm.draft.date = '2027-01-08' }, answer: (server) => { server.change('d1', { date: saved }); throw timedOut() } })
+    await answer()
+    await open()
+    assert.deepEqual([vm.base.isoDate, vm.draft.date, Boolean(vm.conflict)], conflict ? ['2026-12-31', '2027-01-08', true] : ['2027-01-08', '', false], saved)
+    app.unmount()
+  }
+})
+
+test('알림에서 열 기록에 새로 적던 내용이 있으면 버릴지 먼저 묻는다. 버리지 않으면 입력도 알림도 그대로이고, 묻는 사이 계정이 바뀌면 아무것도 열지 않는다', async () => {
+  const { confirmState } = await load('design-system/components/tbConfirm.js')
+  // 일정·메모는 창이 열려 있는 동안 알림을 누를 수 없다
+  for (const name of ['할 일', 'D-Day']) {
+    const { app, vm, server, key, shown, answer, openFailedSave } = await leftSaving(name, '갔다 돌아옴', { answer: () => 0, change: { title: '남의 제목' } })
+    await answer()
+    vm.draft.title = '돌아와 새로 적은 제목'
+    for (const [discard, title, left] of [[false, '돌아와 새로 적은 제목', [[key, '회의', 'conflict']]], [true, '내 제목', []]]) {
+      await openFailedSave(key)
+      await flush()
+      assert.deepEqual([confirmState.open, vm.draft.title], [true, '돌아와 새로 적은 제목'], name)
+      confirmState.resolve(discard)
+      await flush()
+      assert.deepEqual([vm.draft.title, shown(), Boolean(vm.conflict), server.take()], [title, left, discard, []], `${name}: ${discard}`)
+    }
+    app.unmount()
+    const other = await leftSaving(name, '갔다 돌아옴', { answer: () => 0, change: { title: '남의 제목' } })
+    await other.answer()
+    other.vm.draft.title = '돌아와 새로 적은 제목'
+    await other.openFailedSave(key)
+    await flush()
+    session.userId = 'u2'
+    confirmState.resolve(true)
+    await flush()
+    assert.deepEqual([other.shown(), other.vm.draft.title === '내 제목', other.vm.conflict], [[], false, null], name)
+    other.app.unmount()
+  }
+})
+
+test('확인하려고 다시 읽는 데 실패하면 알림이 남고, 그사이 지워졌으면 입력을 보여 주며 알린다', async () => {
+  for (const [name, way] of WAYS) {
+    const at = `${name}: ${way}`, { app, server, key, shown, answer, failedSaves, openFailedSave } = await leftSaving(name, way, { answer: () => { throw timedOut() } })
+    await answer()
+    server.fail = (method) => (method === 'GET' ? 500 : 0)
+    await openFailedSave(key)
+    assert.deepEqual([shown(), failedSaves[0].notes, failedSaves[0].busy], [[[key, '회의', 'unknown']], ['최신 내용을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.'], false], at)
+    server.fail = () => 0
+    server.db.delete('d1')
+    await openFailedSave(key)
+    assert.deepEqual([shown(), failedSaves[0].notes, failedSaves[0].action, failedSaves[0].typed.split('\n')[0], server.take()], [[[key, '회의', 'failed']], ['다른 곳에서 삭제되어 저장하지 못했어요.'], '', '내 제목', []], at)
+    app.unmount()
+  }
+})
+
+test('서버가 받지 않은 입력은 그대로 다시 보내지 않고, 알림에서 그 기록을 열어 까닭과 함께 고치게 한다', async () => {
+  for (const [name, way] of WAYS) {
+    const at = `${name}: ${way}`, { server, shown, key, answer, open, failedSaves } = await leftSaving(name, way, { answer: () => 400 })
+    await answer()
+    assert.deepEqual([shown(), failedSaves[0].notes, failedSaves[0].action], [[[key, '회의', 'failed']], ['안내'], 'open'], at)
+    const { app, vm } = await open()
+    assert.deepEqual([mineOf(name, vm), vm.saving.state.message, server.take()], ['내 제목', '저장하지 못했어요. 안내', []], at)
+    app.unmount()
+  }
+})
+
+test('답이 오기 전에 로그아웃하거나 계정이 바뀌면 앞 계정의 실패와 입력을 남기지 않는다', async () => {
+  const { eventStore } = await load('store/appState.js')
+  const split = { edit: async (vm, { go }) => { vm.closeDetail(); await flush(); await go('/events?id=d1&occurrence=' + DAY); vm.selectScope('following'); vm.detailDraft.title = '내 제목' } }
+  for (const next of [null, 'u2']) {
+    for (const [name, way] of WAYS) {
+      const { app, shown, answer } = await leftSaving(name, way)
+      session.userId = next
+      await answer()
+      assert.deepEqual(shown(), [], `${name}: ${way}: ${next}`)
+    app.unmount()
+    }
+    // 할 일의 비교용 체크리스트를 읽거나 나누기를 되돌리는 사이에 바뀌어도 같다
+    for (const [name, options] of [['할 일', { change: { title: '남의 제목' }, answer: () => 0 }], ['일정', split]]) {
+      const { app, server, shown, answer } = await leftSaving(name, '다른 기록', options)
+      let hit = 0
+      const answered = answer()
+      server.fail = (method, path) => { if (path.endsWith('/checklist-items') || (method === 'GET' && path.startsWith('/api/schedules'))) { hit++; session.userId = next } return 0 }
+      await answered
+      await flush()
+      assert.deepEqual([hit > 0, shown()], [true, []], `${name}: ${next}`)
+      app.unmount()
+      server.fail = () => 0
+      session.userId = 'u1'
+      await flush()
+      if (name === '일정') assert.equal(await eventStore.recheckSplit('d1'), 'removed')
+    }
+  }
+})
+
+test('할 일을 저장하다 일부만 저장된 채 옮겼으면 무엇이 저장됐는지 함께 알리고, "다시 저장"은 남은 변경만 새 version으로 보낸다', async () => {
+  const item = { id: 'c1', version: 1, title: '항목', completed: false }
+  const { app, server, key, shown, answer, failedSaves, retryFailedSave } = await leftSaving('할 일', '다른 기록', {
+    before: (server) => { server.checklist = [item] }, edit: (vm) => { vm.draft.title = '내 제목'; vm.draft.subtasks[0].title = '내 항목' }, answer: () => 0,
+  })
+  const answered = answer()
+  server.fail = (method, path) => (method === 'PUT' && path.includes('/checklist-items/') ? 500 : 0)
+  await answered
+  await flush()
+  assert.deepEqual([shown(), failedSaves[0].notes, server.db.get('d1').title], [[[key, '내 제목', 'failed']], ['할 일 내용은 저장했지만 체크리스트 일부를 저장하지 못했어요.'], '내 제목'])
+  server.take()
+  const sent = []
+  server.fail = (method, path) => { if (method === 'PUT') sent.push(path); return 0 }
+  await retryFailedSave(key)
+  assert.deepEqual(sent, ['/api/tasks/d1/checklist-items/c1'])
+  app.unmount()
+})
+
+test('할 일의 비교하기는 체크리스트만 달라졌어도 비교 화면을 열고, 담당자만 다른 내 입력을 저장된 것으로 보지 않는다', async () => {
+  const item = { id: 'c1', version: 1, title: '항목', completed: false, assigneeId: null }
+  for (const [theirs, task] of [[{ title: '남의 항목' }, {}], [{ assigneeId: 'u1' }, { note: '내 내용', version: 2 }]]) {
+    const { app, vm, server, answer, open } = await leftSaving('할 일', '다른 기록', {
+      before: (server) => { server.checklist = [item] }, edit: (vm) => { vm.draft.body = '내 내용' }, answer: () => { throw timedOut() },
+    })
+    await answer()
+    server.db.set('d1', { ...server.db.get('d1'), ...task })
+    server.checklist = [{ ...item, ...theirs, version: 2 }]
+    await open()
+    assert.deepEqual([Boolean(vm.conflict), vm.draft.subtasks[0].title, vm.baseline[0].version, server.take()], [true, '항목', 1, []], JSON.stringify(theirs))
+    app.unmount()
+  }
+})
+
+test('알림에서 할 일을 열다 체크리스트를 읽지 못하면 알림이 남고, 같은 단추를 다시 누르면 열린다', async () => {
+  for (const way of ['다른 기록', '갔다 돌아옴']) {
+    const { app, vm, server, key, shown, answer, openFailedSave } = await leftSaving('할 일', way, { answer: () => 0, change: { title: '남의 제목' } })
+    await answer()
+    server.fail = (method, path) => (path.endsWith('/checklist-items') ? 500 : 0)
+    await openFailedSave(key)
+    await flush()
+    assert.deepEqual([shown(), vm.checklist.status, vm.conflict], [[[key, '회의', 'conflict']], 'error', null], way)
+    server.fail = () => 0
+    await openFailedSave(key)
+    await flush()
+    assert.deepEqual([shown(), vm.draft.title, vm.conflict?.latest.title], [[], '내 제목', '남의 제목'], way)
+    app.unmount()
+  }
+})
+
+/* 일정의 관문: 없는 회차, 건너뛰기, 남은 새 일정 */
+const onOccurrence = (then) => async (vm, { go }) => { vm.closeDetail(); await flush(); await go('/events?id=d1&occurrence=' + DAY); assert.equal(vm.scope, 'this'); await then(vm) }
+
+test('남겨 둔 "이 회차만" 입력의 회차가 그사이 없어졌으면, 알림에서 열어도 이유를 보이고 회차를 되살리지 않는다', async (t) => {
+  globalThis.document = { querySelectorAll: () => [], querySelector: () => null }
+  t.after(() => { delete globalThis.document })
+  for (const [name, [change, message, series]] of Object.entries(LOST)) {
+    for (const [act, save] of [['save', (vm) => vm.saveOccurrence()], ['skip', (vm) => vm.skipOccurrence()]]) {
+      // 상대도 건너뛰었으면 내가 하려던 건너뛰기는 이미 되어 있다
+      if (act === 'skip' && message === SKIPPED) continue
+      const { app, vm, server, key, shown, answer, open } = await leftSaving('일정', '다른 기록', { row: series, change, answer: () => 0, edit: onOccurrence((vm) => { vm.occurrenceDraft.title = '내 회차 제목' }), save })
+      await answer()
+      assert.deepEqual(shown(), [[key, '회의', 'conflict']], name)
+      const before = server.db.get('d1')
+      await open()
+      assert.deepEqual([vm.scope, vm.occurrenceDate, vm.blocked, vm.occurrenceDraft.title], ['this', DAY, message, '내 회차 제목'], `${name}: ${act}`)
+      vm.keepMine()
+      vm.saveOccurrence()
+      vm.skipOccurrence()
+      vm.retryAction()
+      await flush()
+      assert.deepEqual([server.take(), server.db.get('d1')], [[], before], `${name}: ${act}`)
+      app.unmount()
+    }
+  }
+})
+
+test('남겨 둔 회차 저장·건너뛰기·되돌리기는 알림의 "다시 저장"과 비교 화면에서 그 동작 그대로 저장되고, 이미 되어 있으면 다시 묻지 않는다', async () => {
+  const mine = { date: DAY, action: 'override', title: '전에 바꾼 제목' }, row = { recurrence: daily({ exceptions: [mine] }) }
+  const acts = {
+    saveOccurrence: [{ ...mine, title: '내 회차 제목' }],
+    skipOccurrence: [skipOf(DAY)],
+    revertOccurrence: [],
+  }
+  const exceptionsOf = (server) => server.db.get('d1').recurrence.exceptions ?? []
+  const edit = onOccurrence((vm) => { vm.occurrenceDraft.title = '내 회차 제목' })
+  for (const [act, exceptions] of Object.entries(acts)) {
+    const save = (vm) => vm[act]()
+    const again = await leftSaving('일정', '다른 기록', { row, edit, save })
+    await again.answer()
+    await again.retryFailedSave(again.key)
+    assert.deepEqual([again.server.take().map(brief), exceptionsOf(again.server), again.shown()], [['PUT d1 1'], exceptions, []], `${act}: 다시 저장`)
+    again.app.unmount()
+    const compared = await leftSaving('일정', '다른 화면', { row, edit, save, change: { body: '남의 내용' }, answer: () => 0 })
+    await compared.answer()
+    const { app, vm } = await compared.open()
+    assert.deepEqual([vm.conflict?.latest.body, vm.occurrenceDraft.title], ['남의 내용', '내 회차 제목'], act)
+    vm.keepMine()
+    await flush()
+    assert.deepEqual([compared.server.take().map(brief), exceptionsOf(compared.server), vm.showDetailModal], [['PUT d1 2'], exceptions, false], `${act}: 비교하기`)
+    app.unmount()
+    const done = await leftSaving('일정', '다른 기록', { row, edit, save, answer: (server) => { server.change('d1', { recurrence: daily({ exceptions }) }); throw timedOut() } })
+    await done.answer()
+    await done.open()
+    assert.deepEqual([done.vm.showDetailModal, done.vm.base.id, done.vm.base.version, done.vm.conflict, done.vm.blocked, done.server.take()], [true, 'd1', 2, null, '', []], `${act}: 이미 됨`)
+    done.app.unmount()
+  }
+})
+
+test('나누다 새 일정이 남았으면 알림이 다시 나누지 않고, 열면 막은 이유를 보인다', async () => {
+  const { eventStore } = await load('store/appState.js')
+  const edit = onOccurrence((vm) => { vm.selectScope('following'); vm.detailDraft.title = '내 제목' })
+  const { app, vm, server, key, shown, answer, open, failedSaves } = await leftSaving('일정', '다른 기록', { edit })
+  const answered = answer()
+  server.fail = (method) => (method === 'DELETE' ? 500 : 0)
+  await answered
+  await flush()
+  server.fail = () => 0
+  assert.deepEqual([shown(), failedSaves[0].action], [[[key, '회의', 'unknown']], 'open'])
+  server.take()
+  await open()
+  // 다시 저장하라는 문구나 비교 화면은 함께 내지 않는다
+  assert.deepEqual([vm.base.id, vm.scope, vm.detailDraft.title, vm.splitMessage, vm.saving.state.status, vm.conflict, server.take(), server.db.size], ['d1', 'following', '내 제목', LEFT, 'idle', null, [], 3])
+  app.unmount()
+  assert.equal(await eventStore.recheckSplit('d1'), 'removed')
+})
+
+test('새 일정이 남아 막힌 일정은 앞서 남은 알림의 "다시 저장"으로도 저장되지 않는다', async () => {
+  const { eventStore } = await load('store/appState.js')
+  const { app, vm, server, key, answer, go, retryFailedSave, shown } = await leftSaving('일정', '다른 기록')
+  await answer()
+  await go('/events?id=d1&occurrence=' + DAY)
+  vm.selectScope('following')
+  vm.detailDraft.title = '바꾼 회의'
+  server.fail = (method, path) => (method === 'PUT' || (method === 'DELETE' && path.includes('/n')) ? 500 : 0)
+  vm.saveDetail()
+  await flush()
+  assert.equal(vm.splitMessage, LEFT)
+  server.fail = () => 0
+  server.take()
+  await retryFailedSave(key)
+  assert.deepEqual([server.take(), shown()], [[], [[key, '회의', 'unknown']]])
+  app.unmount()
+  assert.equal(await eventStore.recheckSplit('d1'), 'removed')
+})
+
+test('나누기의 새 일정을 만들다 시간 초과했으면, 다시 읽은 뒤에도 저장하지 못했다고 잘라 말하지 않는다', async () => {
+  const edit = onOccurrence((vm) => { vm.selectScope('following'); vm.detailDraft.title = '내 제목' })
+  const { app, vm, server, answer, open } = await leftSaving('일정', '다른 기록', { edit, before: (server) => { const { answer } = server; server.answer = async (method, path, body) => { if (method === 'POST' && path === '/api/schedules') { await server.fail('PUT', path); throw timedOut() } return answer(method, path, body) } } })
+  await answer()
+  await open()
+  assert.deepEqual([vm.detailDraft.title, vm.saving.state.message, server.db.size], ['내 제목', '시간 초과 문구', 2])
+  app.unmount()
+})
+
+/* ---------- 막힌 동작 뒤에 수정 범위를 바꿨을 때 ---------- */
+const DROPPED = '수정 범위를 바꾸기 전의 변경은 저장하지 않았어요. 필요하면 원래 범위를 골라 다시 해 주세요.'
+test('"이 회차만"의 동작이 409로 막힌 뒤 범위를 바꾸면 그 동작은 저장하지 않았다고 알리고, 아무것도 고치지 않은 "내 내용으로 다시 저장"이 저장된 것처럼 창을 닫지 않는다', async (t) => {
+  const mine = { date: DAY, action: 'override', title: '전에 바꾼 제목' }
+  for (const label of ['이 회차 건너뛰기', '변경 되돌리기', '저장하기']) {
+    for (const scope of ['전체 반복', '이 회차부터', '이 회차만']) {
+      const at = `${label}: ${scope}`, { vm, server, id, press, alert, type, focused, row } = await eventWindow(t, { series: { recurrence: daily({ exceptions: [mine] }) } })
+      if (label === '저장하기') await type('내 회차 제목')
+      server.change(id, { body: '남의 내용' })
+      const latest = row()
+      await press(label)
+      assert.deepEqual([Boolean(vm.conflict), alert()], [true, ''], at)
+      server.take()
+      await press(scope)
+      assert.equal(alert(), DROPPED, at)
+      await press(KEEP)
+      assert.deepEqual([server.take(), row(), vm.showDetailModal, vm.conflict, alert(), focused(), vm.base.version], [[], latest, true, null, DROPPED, DROPPED, 2], at)
+      // 그 자리에서 이어 고치면 최신 version으로 저장된다
+      await type('새로 적은 제목')
+      await press('저장하기')
+      assert.deepEqual([vm.showDetailModal, [...server.db.values()].some((item) => item.title === '새로 적은 제목' || item.recurrence.exceptions?.some((x) => x.title === '새로 적은 제목'))], [false, true], at)
+    }
+  }
+  assert.doesNotMatch(translate(DROPPED, 'en'), /[가-힣]/)
+})
+
+test('실패한 건너뛰기 뒤나 건너뛰는 중에 범위를 바꾸면, 그 뒤의 삭제 409나 늦은 실패에서 다시 저장해도 건너뛰기를 되풀이하지 않는다', async (t) => {
+  const sentSkips = (server) => [...server.db.values()].some((item) => item.recurrence.exceptions?.length)
+  // 건너뛰기 500 → 범위 바꾸기 → 그 회차가 없어짐 → 삭제 409 → 내 내용으로 다시 저장
+  const deleted = await eventWindow(t)
+  deleted.server.fail = (method) => (method === 'PUT' ? 500 : 0)
+  await deleted.press('이 회차 건너뛰기')
+  deleted.server.fail = () => 0
+  await deleted.press('전체 반복')
+  deleted.server.change(deleted.id, { recurrence: daily({ frequency: 'weekly', weekdays: [1, 5] }) })
+  await deleted.remove()
+  assert.equal(Boolean(deleted.vm.conflict), true)
+  await deleted.press(KEEP)
+  assert.equal(sentSkips(deleted.server), false)
+  // 건너뛰는 중에 범위 바꾸기 → 늦은 500 → 다시 시도
+  const { vm, server } = await eventWindow(t)
+  let release
+  server.fail = (method) => (method === 'PUT' ? new Promise((resolve) => { release = () => resolve(500) }) : 0)
+  vm.skipOccurrence()
+  await flush()
+  vm.selectScope('all')
+  release()
+  await flush()
+  server.fail = () => 0
+  vm.retryAction()
+  await flush()
+  assert.equal(sentSkips(server), false)
+})
+
+/* ---------- 할 일·메모·D-Day의 저장·삭제 실패 문구가 보이는 곳에 있게 한다(IMP-072 (14)) ---------- */
+test('할 일·메모·D-Day도 저장·삭제가 실패하면 그 문구가 보이게 옮기고 포커스는 옮기지 않는다. 되거나 비교 화면이 뜨면 옮기지 않는다', async () => {
+  await forEachScreen(async ({ name, vm, server, remove, save }) => {
+    if (name === '일정') return
+    const moves = [], spot = (at) => ({ scrollIntoView: (how) => moves.push(`${at} ${how?.block}`), focus: () => moves.push(at + ' 포커스') })
+    Object.assign(vm, { saveNote: { $el: spot('저장') }, removeNote: spot('삭제') })
+    server.fail = (method) => (method === 'GET' ? 0 : 500)
+    save()
+    await flush()
+    assert.deepEqual(moves.splice(0), ['저장 nearest'], name)
+    await remove()
+    await flush()
+    assert.deepEqual([Boolean(vm.removeMessage), moves.splice(0)], [true, ['삭제 nearest']], name)
+    server.fail = () => 0
+    server.change('d1', { title: '남의 제목' })
+    save()
+    await flush()
+    assert.deepEqual([Boolean(vm.conflict), moves], [true, []], name)
+    vm.keepMine()
+    await flush()
+    assert.deepEqual([server.db.get('d1').title, moves], ['내 제목', []], name)
+  })
+  for (const name of ['할 일', '메모', 'D-Day']) {
+    const source = readFileSync(new URL('../src/' + SCREENS[name].file, import.meta.url), 'utf8')
+    assert.match(source, /<SaveStatus ref="saveNote" /, name)
+    assert.match(source, /<p v-if="removeMessage" ref="removeNote" /, name)
+  }
+})
+
+/* ---------- 관리자 공지·콘텐츠의 409 뒤 삭제 ---------- */
+const AGAIN = '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.'
+const ALREADY = '다른 곳에서 이미 지웠어요.'
+const UNREAD_DELETE = '삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
+const ADMIN = {
+  // narrow는 지금 거르기·탭을 그 행이 보이게 두고, moved는 다른 관리자가 그 행을 거르기 밖으로 옮기는 변경이다
+  공지: { base: '/api/admin/notices', file: 'views/admin/AdminNoticesView.vue', row: { title: '점검', body: '내용', published: true, popup: false }, list: 'notices', narrow: (vm) => { vm.filter = 'live' }, moved: { published: false } },
+  콘텐츠: { base: '/api/admin/content', file: 'views/admin/AdminContentView.vue', row: { title: '점검', body: '내용', kind: '명언', live: false }, list: 'rows', narrow: (vm) => { vm.tab = '명언'; vm.query = '점검' }, moved: { kind: '스티커팩' } },
+}
+const forEachAdmin = async (run) => {
+  for (const [name, screen] of Object.entries(ADMIN)) {
+    const server = await signIn(screen.base, [{ ...screen.row, id: 'd1' }])
+    const { vm } = await mount(screen.file)
+    await vm.load()
+    screen.narrow(vm)
+    /** 확인 창에 '예'를 누르며 목록의 그 행을 지우고, 그동안 보낸 쓰기 요청을 돌려준다. */
+    const remove = async (row = vm[screen.list][0]) => {
+      const job = vm.remove(row)
+      await flush()
+      confirmState.resolve?.(true)
+      await job
+      await flush()
+      assert.equal(confirmState.open, false, `${name}: 스스로 다시 묻거나 지우지 않는다`)
+      return server.take().map(brief)
+    }
+    await run({ name, vm, server, remove, screen, rows: () => vm[screen.list].map(({ title, version }) => [title, version]) })
+  }
+}
+
+test('delete after a conflict uses what the admin has seen: 최신 목록을 보이고 다시 확인받아야 그 version으로 지운다', () => forEachAdmin(async ({ name, vm, server, remove, rows }) => {
+  server.change('d1', { title: '남의 점검' })
+  assert.deepEqual(await remove(), ['DELETE d1 1'], name)
+  assert.deepEqual([rows(), vm.listMessage, server.db.has('d1'), vm.status], [[['남의 점검', 2]], AGAIN, true, 'ready'], name)
+  assert.deepEqual(await remove(), ['DELETE d1 2'], name)
+  assert.deepEqual([rows(), vm.listMessage, server.db.has('d1')], [[], '', false], name)
+}))
+
+test('delete after a conflict uses what the admin has seen: 최신 행이 지금 거르기 밖이면 보이게 푼다', () => forEachAdmin(async ({ name, vm, server, remove, screen }) => {
+  assert.equal(vm.visible.length, 1, name)
+  server.change('d1', screen.moved)
+  await remove()
+  assert.deepEqual(vm.visible.map((row) => [row.id, row.version]), [['d1', 2]], name)
+}))
+
+test('delete after a conflict that is already gone: 이미 지웠다고 알리고 목록에서 뺀다', async () => {
+  // 실제 서버는 없는 기록의 삭제에 404를 준다
+  await forEachAdmin(async ({ name, vm, server, remove, rows }) => {
+    server.db.delete('d1')
+    assert.deepEqual(await remove(), ['DELETE d1 1'], name)
+    assert.deepEqual([rows(), vm.listMessage], [[], ALREADY], name)
+  })
+  // 409를 받은 뒤 다시 읽는 사이에 지워져도 같다
+  await forEachAdmin(async ({ name, vm, server, remove, rows }) => {
+    server.fail = (method) => { if (method !== 'DELETE') return 0; server.db.delete('d1'); return 409 }
+    await remove()
+    assert.deepEqual([rows(), vm.listMessage], [[], ALREADY], name)
+  })
+})
+
+test('관리자 삭제가 409·404로 막히면 그 행만 최신으로 바꾸거나 뺀다. 보지 못한 다른 행의 변경은 넣지 않는다', () => forEachAdmin(async ({ name, vm, server, remove, screen, rows }) => {
+  server.db.set('d2', { ...screen.row, id: 'd2', version: 1, title: '다른 행' })
+  await vm.load()
+  const target = () => vm[screen.list].find((row) => row.id === 'd1')
+  server.change('d1', { title: '남이 고친 제목' })
+  server.change('d2', { title: '남이 고친 다른 행' })
+  server.db.set('d3', { ...screen.row, id: 'd3', version: 1, title: '새 행' })
+  assert.deepEqual([await remove(target()), rows(), vm.listMessage], [['DELETE d1 1'], [['남이 고친 제목', 2], ['다른 행', 1]], AGAIN], name)
+  server.db.delete('d1')
+  assert.deepEqual([await remove(target()), rows(), vm.listMessage], [['DELETE d1 2'], [['다른 행', 1]], ALREADY], name)
+}))
+
+test('관리자 삭제 409 뒤 목록을 못 읽으면 못 읽었다고만 알리고 목록을 그대로 둔다. 409·404가 아닌 실패는 다시 읽지 않는다', () => forEachAdmin(async ({ name, vm, server, remove, rows }) => {
+  server.change('d1', { title: '남의 점검' })
+  server.fail = (method) => (method === 'GET' ? 500 : 0)
+  assert.deepEqual(await remove(), ['DELETE d1 1'], name)
+  assert.deepEqual([rows(), vm.listMessage, vm.status], [[['점검', 1]], UNREAD_DELETE, 'ready'], name)
+  // 내부 경로를 잃으면 운영 프록시가 삭제와 목록 모두 404를 준다. 다른 사람이 고쳤다고 하지 않는다
+  server.fail = () => 404
+  await remove()
+  assert.deepEqual([rows(), vm.listMessage], [[['점검', 1]], UNREAD_DELETE], name)
+  server.fail = (method) => (method === 'DELETE' ? 500 : 0)
+  await remove()
+  assert.deepEqual([rows(), vm.listMessage], [[['점검', 1]], '안내'], name)
+}))
+
+test('관리자 삭제 409 뒤 다시 읽은 행이 자리를 옮겨 포커스를 놓치면 같은 행의 삭제 단추로 되돌린다', (t) => {
+  t.after(() => { delete globalThis.document })
+  return forEachAdmin(async ({ name, vm, server, remove, screen }) => {
+    server.change('d1', { title: '남의 점검' })
+    const asked = [], doc = { body: {}, querySelector: () => null }, button = { focus() { doc.activeElement = this } }
+    // 브라우저는 옮긴 요소의 포커스를 놓는다. 화면이 삭제 단추를 센 바로 뒤에 놓인 것처럼 만든다
+    doc.querySelectorAll = (selector) => { if (!asked.length) queueMicrotask(() => { doc.activeElement = doc.body }); asked.push(selector); return [button] }
+    doc.activeElement = button
+    globalThis.document = doc
+    await remove()
+    delete globalThis.document
+    const cls = screen.list === 'notices' ? '.notice-delete' : '.content-delete'
+    assert.deepEqual([asked[0], asked.at(-1), doc.activeElement === button], [cls, `${cls}[data-id="d1"]`, true], name)
+    assert.match(readFileSync(new URL('../src/' + screen.file, import.meta.url), 'utf8'), new RegExp(`class="review ${cls.slice(1)}"[^>]*:data-id="(n|row)\\.id"`), name)
+  })
+})
+
+test('이미 지웠다는 안내와 업무일지 삭제 확인의 입력 안내는 영어로도 나온다', () => {
+  for (const key of [ALREADY, AGAIN, UNREAD_DELETE, '저장하지 않은 입력도 함께 사라져요.']) assert.doesNotMatch(translate(key, 'en'), /[가-힣]/, key)
 })

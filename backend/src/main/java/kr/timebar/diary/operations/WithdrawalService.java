@@ -38,12 +38,12 @@ public class WithdrawalService {
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public Map<String, Object> request(String user, Map<String, Object> body) {
         FeatureInput.keys(body, Set.of("password"));
-        String password = FeatureInput.requiredText(body, "password");
+        FeatureInput.requiredText(body, "password"); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다
         var locked = new ArrayList<UserEntity>();
         for (String id : rowsToLock(user)) users.findByIdForUpdate(id).ifPresent(locked::add);
         var account = active(locked.stream().filter(row -> row.getId().equals(user)).findFirst().orElse(null));
         // 틀렸을 때 401을 주면 화면의 요청 모듈이 토큰을 갱신해 같은 요청을 다시 보내, 실패가 두 번 세어진다
-        if (!settings.passwordMatches(account, password, "탈퇴 신청")) FeatureInput.fail("비밀번호가 맞지 않아요.");
+        if (!settings.passwordMatches(account, FeatureInput.text(body, "password"), "탈퇴 신청")) FeatureInput.fail("비밀번호가 맞지 않아요.");
         if (account.getWithdrawalRequestedUtc() == null) {
             if (superAdmin(account) && !roles.hasOtherSuperAdmin(account, locked))
                 throw new ApiException(ErrorCode.CONFLICT, "다른 최고 관리자가 있어야 탈퇴를 신청할 수 있어요. 탈퇴를 신청한 사람은 세지 않아요.");

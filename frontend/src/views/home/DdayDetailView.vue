@@ -2,11 +2,14 @@
 import AppIcon from '../../components/icons/AppIcon.vue'
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
-import { computed, ref, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { findDday, togglePin, updateDday, removeDday, ddayStore, ddayNotice } from '../../store/ddays'
 import { ddayText } from '../../features/records/dayBoundary.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
+import { mayDiscard, opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
+import { session } from '../../features/auth/session.js'
+import { reveal } from '../../composables/reveal.js'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
@@ -23,6 +26,9 @@ const base = ref(null)
 const saving = createSaveState({ fields: { title: ['title', '제목'], date: ['date', '날짜'] } })
 const removing = createSaveState()
 const conflict = ref(null)
+const saveNote = ref(null), removeNote = ref(null)
+let alive = true
+onBeforeUnmount(() => { alive = false })
 // 앞 D-Day 요청이 아직 진행 중이면 그 '저장하는 중'은 남겨 겹쳐 보내지 않게 하고, 끝나면 그 요청 쪽에서 지운다
 const settle = (state) => { if (state.state.status !== 'saving') state.reset() }
 watchEffect(() => {
@@ -38,13 +44,19 @@ watchEffect(() => {
 async function save() {
   if (!item.value || !draft.value.title.trim()) return
   conflict.value = null
-  const opened = base.value
-  const result = await saving.run(() => updateDday(opened.id, { title: draft.value.title.trim(), category: draft.value.category, date: draft.value.date, body: draft.value.body }, opened))
+  const opened = base.value, input = draft.value, owner = session.userId
+  const send = () => updateDday(opened.id, { title: input.title.trim(), category: input.category, date: input.date, body: input.body }, opened)
+  const result = await saving.run(send)
   if (result.busy) return
-  // 그사이 다른 D-Day로 옮겼으면(돌아와 입력을 새로 채운 때도) 결과를 지금의 기준·입력에 넣지 않는다(다음 저장이 덮지 않게)
-  if (base.value !== opened) return saving.reset()
+  // 그사이 다른 D-Day로 옮겼으면(돌아와 입력을 새로 채운 때도) 결과를 지금의 기준·입력에 넣지 않는다(다음 저장이 덮지 않게). 실패는 위쪽 알림이 맡는다
+  if (!alive || base.value !== opened) {
+    saving.reset()
+    if (!result.ok) reportFailedSave({ key: 'dday:' + opened.id, name: opened.title, owner, error: result.error, input: { base: opened, draft: input }, store: ddayStore, retry: send, open: () => router.push('/dday/' + opened.id) })
+    return
+  }
   if (result.ok) { base.value = { ...result.value }; return }
   if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
+  else void reveal(saveNote)
 }
 const compareRows = computed(() => {
   if (!conflict.value) return []
@@ -56,6 +68,22 @@ const compareRows = computed(() => {
     { label: '내용', mine: mine.body, latest: latest.body ?? '' },
   ]
 })
+// 지금 입력을 저장하면 그 기록과 같아지는가. 비교 표의 날짜에는 연도가 없어 따로 본다
+const typedIs = (record) => {
+  const { title, category, body, date } = draft.value
+  return title.trim() === record.title && category === record.category && body === (record.body ?? '') && (date || base.value.isoDate) === record.isoDate
+}
+// 알림에서 열었으면 남겨 둔 입력으로 잇는다. 그사이 바뀌었으면 비교하고, 내 입력이 이미 들어 있으면 저장된 것이다
+watch([opening, () => item.value?.id], async ([key, id]) => {
+  if (!id || key !== 'dday:' + id || (!typedIs(base.value) && !(await mayDiscard()))) return
+  const kept = takeFailedSave(key), latest = item.value
+  base.value = kept.base
+  draft.value = kept.draft
+  conflict.value = null
+  if (latest.version === kept.base.version) return void saving.run(() => Promise.reject(kept.error)).then(() => reveal(saveNote))
+  conflict.value = { latest: { ...latest } }
+  if (typedIs(latest)) useLatest()
+}, { immediate: true })
 function keepMine() {
   base.value = { ...conflict.value.latest }
   conflict.value = null
@@ -86,6 +114,7 @@ async function remove() {
   if (base.value?.id !== id) return removing.reset()
   if (result.ok || result.error?.kind === 'notFound') router.push('/dday')
   else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
+  else void reveal(removeNote)
 }
 </script>
 
@@ -111,10 +140,10 @@ async function remove() {
       <label>{{ tr('카테고리') }}<select v-model="draft.category"><option value="개인">{{ tr('개인') }}</option><option value="업무">{{ tr('업무') }}</option><option value="가족">{{ tr('가족') }}</option><option value="건강">{{ tr('건강') }}</option><option value="공부">{{ tr('공부') }}</option></select></label>
       <p v-if="saving.state.fieldMessage" class="input-field-help" data-state="error" role="alert">{{ tr(saving.state.fieldMessage) }}</p>
       <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
-      <SaveStatus :state="saving.state" :mode="ddayMode" @retry="save" />
+      <SaveStatus ref="saveNote" :state="saving.state" :mode="ddayMode" @retry="save" />
       <button class="primary" style="width: 100%; margin-top: 16px" :disabled="!!conflict" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="save">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</button>
       <button style="width: 100%; margin-top: 8px; color: var(--color-status-danger); font-weight: 600; padding: 10px" :aria-busy="removing.state.status === 'saving' ? 'true' : undefined" @click="remove">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : tr('삭제하기') }}</button>
-      <p v-if="removeMessage" class="input-field-help" data-state="error" role="status">{{ tr(removeMessage) }}</p>
+      <p v-if="removeMessage" ref="removeNote" class="input-field-help" data-state="error" role="status">{{ tr(removeMessage) }}</p>
     </div>
   </section>
   <p v-else>{{ tr('D-Day 항목을 찾을 수 없어요.') }} <a @click="router.push('/dday')" style="color: var(--color-accent); font-weight: 600; cursor: pointer">{{ tr('목록으로 돌아가기') }}</a></p>

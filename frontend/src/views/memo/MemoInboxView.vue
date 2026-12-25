@@ -1,6 +1,6 @@
 <script setup>
 import { tr } from '../../store/locale'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isAutomationOn } from '../../store/automations'
 import { listFocus } from '../../composables/useOverlayFocus.js'
@@ -21,6 +21,9 @@ import TagMentionInput from '../../components/TagMentionInput.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import { createSaveState } from '../../features/records/saveState.mjs'
+import { opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
+import { session } from '../../features/auth/session.js'
+import { reveal } from '../../composables/reveal.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -61,6 +64,10 @@ const saving = createSaveState({ fields: { title: ['title', '제목'] } })
 const removing = createSaveState()
 const conflict = ref(null)
 const locked = computed(() => saving.state.status === 'saving' || removing.state.status === 'saving')
+const saveNote = ref(null), removeNote = ref(null)
+// 저장하는 동안 창은 잠기지만 뒤로 가기로 화면을 떠날 수 있다. 창이 다른 메모로 바뀌었을 때도 결과를 지금 창에 넣지 않는다
+let alive = true
+onBeforeUnmount(() => { alive = false })
 const pristine = ref('')
 const snapshot = () => JSON.stringify(editDraft.value)
 let editFocus = () => {}
@@ -87,9 +94,17 @@ async function saveEdit() {
   if (locked.value) return
   if (!editing.value || !editDraft.value.title.trim()) return
   conflict.value = null
-  const result = await saving.run(() => memoStore.update(editing.value, { title: editDraft.value.title.trim(), body: editDraft.value.body }))
+  const opened = editing.value, input = editDraft.value, owner = session.userId
+  const send = () => memoStore.update(opened, { title: input.title.trim(), body: input.body })
+  const result = await saving.run(send)
+  if (!alive || editing.value !== opened) {
+    saving.reset()
+    if (!result.ok) reportFailedSave({ key: 'memo:' + opened.id, name: opened.title, owner, error: result.error, input: { base: opened, draft: input }, store: memoStore, retry: send, open: () => router.push('/memos') })
+    return
+  }
   if (result.ok) { editing.value = null; editFocus(); return }
   if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
+  else void reveal(saveNote)
 }
 const compareRows = computed(() => {
   if (!conflict.value) return []
@@ -114,6 +129,17 @@ function useLatest() {
   editDraft.value = { title: latest.title, body: latest.body ?? '' }
   pristine.value = snapshot()
 }
+// 알림에서 열었으면 남겨 둔 입력으로 창을 연다. 그사이 바뀌었으면 비교하고, 내 입력이 이미 들어 있으면 저장된 것이다
+watch([opening, memos], ([key]) => {
+  const latest = memos.value.find((memo) => key === 'memo:' + memo.id)
+  if (!latest) return
+  const kept = takeFailedSave(key)
+  openEdit(kept.base)
+  editDraft.value = kept.draft
+  if (latest.version === kept.base.version) return void saving.run(() => Promise.reject(kept.error)).then(() => reveal(saveNote))
+  conflict.value = { latest: { ...latest } }
+  if (compareRows.value.every((row) => row.mine === row.latest)) useLatest()
+}, { immediate: true })
 const removeMessage = computed(() => (removing.state.status === 'failed' || removing.state.status === 'conflict') ? (removing.state.error?.kind === 'conflict' ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : removing.state.message.replace('저장하지', '삭제하지')) : '')
 async function removeMemo() {
   if (locked.value) return
@@ -129,6 +155,7 @@ async function removeMemo() {
   // 시간 초과는 지워졌을 수 있어 다시 읽어 확인하게 한다
   if (result.error?.timeout) void memoStore.reload()
   if (result.ok || result.error?.kind === 'notFound') { editing.value = null; editFocus() }
+  else if (result.error?.kind !== 'conflict') void reveal(removeNote)
 }
 
 /* ---------- 할 일 변환 모달 ---------- */
@@ -223,8 +250,8 @@ async function convertToTasks() {
     <label class="input-field">{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="editDraft.body" :rows="6" /></label>
     <p v-if="saving.state.fieldMessage" class="input-field-help" data-state="error" role="alert">{{ tr(saving.state.fieldMessage) }}</p>
     <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
-    <SaveStatus :state="saving.state" :mode="memoMode" @retry="saveEdit" />
-    <p v-if="removeMessage" class="input-field-help" data-state="error" role="status">{{ tr(removeMessage) }}</p>
+    <SaveStatus ref="saveNote" :state="saving.state" :mode="memoMode" @retry="saveEdit" />
+    <p v-if="removeMessage" ref="removeNote" class="input-field-help" data-state="error" role="status">{{ tr(removeMessage) }}</p>
 
   <template #footer>
     <TbButton variant="destructive" class="memo-remove" :disabled="locked" :loading="removing.state.status === 'saving'" @click="removeMemo">{{ removing.state.status === 'saving' ? tr('삭제하는 중') : tr('삭제하기') }}</TbButton>
