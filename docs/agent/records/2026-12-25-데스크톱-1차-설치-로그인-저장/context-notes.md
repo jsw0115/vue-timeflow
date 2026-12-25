@@ -15,6 +15,7 @@
 - 빌드한 `index.html`의 CSP는 작은따옴표가 `&#39;`로 적힌다. 속성 값이라 브라우저가 되돌린다.
 - `canvas-account`의 가짜 Electron에 `protocol`을 작업 1에서 먼저 더했다(main.cjs 최상위에서 부른다).
 - `identity: '-'`: electron-builder 26.15.3은 이름에 `-`가 든 서명 인증서가 키체인에 있으면 그것을 고를 수 있다. 이 Mac은 인증서 0개라 임시 서명이 됐다.
-- `frontend/release/`는 `.gitignore`에 없다. 커밋하지 않았다.
+- `frontend/release/`는 검토 1회차에서 `.gitignore`에 더했다.
+- 허용 출처를 바꾸면 `application*.yml`과 함께 `backend/.env.example`도 바꾼다. 복사한 `.env`가 기본값을 덮는다.
 - 다음 작업: 설계 5절의 작업 2(창 규칙, 앱 하나만 켜기, 개발 실행 분리, 약관 링크).
 

@@ -28,3 +28,9 @@
 | 전체 시험 | - | NOT_RUN(메인) |
 | 접근성 | 화면 변경 없음 | N/A |
 
+## 작업 1 검토 1회차 (2026-12-25)
+
+| 확인 | 명령·방법 | 결과 |
+| --- | --- | --- |
+| 예시 `.env`의 허용 출처 | `./gradlew test --rerun --tests kr.timebar.diary.config.WebConfigTest` | 고치기 전 새 시험 1건 실패, 고친 뒤 PASS 6/6 |
+| 설치 파일 폴더 무시 | `git check-ignore -v frontend/release/...` | PASS(`.gitignore:98`) |
