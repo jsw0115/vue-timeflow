@@ -129,6 +129,14 @@ test('dock에서 다시 연 주 창도 묻는다', async () => {
   assert.deepEqual([asked(app), app.boxes[1].window === main, alive(main, admin), app.exited], [['admin', 'admin'], true, [true, true], false])
 })
 
+test('Windows·Linux에서는 주 창 닫기를 확인하면 둘 다 닫히고 앱이 끝난다', async () => {
+  const app = launch({ platform: 'win32' })
+  const [main] = app.windows
+  const admin = child(main, 'timebar://app/admin')
+  await act('주 창 닫기', { app, main }, OK)
+  assert.deepEqual([asked(app), alive(main, admin), app.exited], [['admin'], [false, false], true])
+})
+
 test('화면의 표시 언어가 영어면 영어로 묻는다', async () => {
   const opened = open()
   opened.main.ipc['timeflow:language']({}, 'en')
