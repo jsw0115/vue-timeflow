@@ -1,4 +1,4 @@
-// 파일 내보내기 한 곳. 웹은 임시 a[download] 링크로 내려받고, 앱(Capacitor)은 캐시 exports/에 쓴 뒤 기기의 공유 창을 연다(웹뷰는 a[download]를 무시한다).
+// 파일 내보내기 한 곳. 웹은 임시 a[download] 링크로 내려받고(데스크톱은 저장 창의 결과까지 기다린다), 앱(Capacitor)은 캐시 exports/에 쓴 뒤 기기의 공유 창을 연다(웹뷰는 a[download]를 무시한다).
 import { inApp, session } from '../auth/session.js'
 import { tr } from '../../store/locale.js'
 
@@ -93,7 +93,7 @@ const saveInApp = (blob, name, plugins) => shareMade(name, async ({ Filesystem }
   return uri
 }, plugins)
 
-/** 파일을 내보내고 결과를 돌려준다. 웹은 누른 자리에서 바로(첫 await 전에) 링크를 누른다. env와 plugins는 시험에서 바꿔 끼우는 자리다. */
+/** 파일을 내보내고 결과를 돌려준다. 웹과 데스크톱은 누른 자리에서 바로(첫 await 전에) 링크를 누른다. env와 plugins는 시험에서 바꿔 끼우는 자리다. */
 export async function saveBlob(blob, name, env = globalThis, plugins) {
   if (inApp) return saveInApp(blob, name, plugins)
   const url = env.URL.createObjectURL(blob)
@@ -101,17 +101,27 @@ export async function saveBlob(blob, name, env = globalThis, plugins) {
   link.href = url
   link.download = name
   env.document.body.appendChild(link)
+  // 데스크톱은 저장 창에서 고른 결과를 알려 준다(electron/preload.cjs). 누르기 전에 듣기 시작한다
+  const result = env.timeflowDesktop?.downloadResult?.(url)
   link.click()
   link.remove()
-  // 곧바로 해제하면 일부 브라우저가 내려받기를 시작하기 전에 주소를 잃는다
-  env.setTimeout(() => env.URL.revokeObjectURL(url), 1000)
-  return { status: 'downloaded' }
+  if (!result) {
+    // 곧바로 해제하면 일부 브라우저가 내려받기를 시작하기 전에 주소를 잃는다
+    env.setTimeout(() => env.URL.revokeObjectURL(url), 1000)
+    return { status: 'downloaded' }
+  }
+  const state = await result
+  env.URL.revokeObjectURL(url)
+  if (state === 'completed') return { status: 'downloaded' }
+  // dialog는 공유 창이 아니라 저장 창에서 취소했다는 표시다(savedText)
+  if (state === 'cancelled') return { status: 'cancelled', dialog: true }
+  throw failed()
 }
 
 /** 저장 결과를 화면 문구로 바꾼다. 웹(내려받기)은 화면이 쓰던 webText를 그대로 돌려준다. */
 export function savedText(result, webText) {
   if (result?.status === 'shared') return tr('파일을 보냈어요.')
-  if (result?.status === 'cancelled') return tr('공유 창을 닫아서 저장하지 않았어요.')
+  if (result?.status === 'cancelled') return result.dialog ? tr('저장하지 않았어요.') : tr('공유 창을 닫아서 저장하지 않았어요.')
   if (result?.status === 'unknown') return tr('공유 창을 열었어요. 저장할 곳을 골랐다면 거기에서 확인해 주세요.')
   if (result?.status === 'printed') return tr('인쇄 화면을 열었어요. PDF로 저장했다면 고른 곳에서 확인해 주세요.')
   return webText

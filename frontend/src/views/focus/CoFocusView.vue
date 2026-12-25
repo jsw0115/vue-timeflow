@@ -78,6 +78,7 @@ onBeforeUnmount(() => stopShare())
       <button class="review" style="margin: 0" @click="stopShare">{{ tr('공유 종료') }}</button>
       <button v-if="mediaState.lastRecording" type="button" class="review" style="margin: 0" @click="saveRecording">{{ tr('녹화본 내려받기') }}</button>
     </div>
+    <p v-if="mediaState.error" class="form-error" role="alert">{{ tr(mediaState.error) }}</p>
   </section>
 
   <h3 style="margin: 20px 0 12px">{{ tr('참가자 화면') }}</h3>

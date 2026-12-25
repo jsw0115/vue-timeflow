@@ -474,6 +474,7 @@ const desktop = (answer) => {
     BrowserWindow: Object.assign(function (value) { options = value; return window }, { getAllWindows: () => [window] }),
     dialog: { showMessageBoxSync: (_, value) => { shown.push(value); return answer } }, shell: {},
     protocol: { registerSchemesAsPrivileged() {}, handle() {} },
+    session: { defaultSession: { on() {} } },
   }
   const source = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8')
   new Function('require', '__dirname', source)((name) => (name === 'electron' ? electron : { join: (...parts) => parts.join('/'), mkdirSync() {}, openLogin() {} }), '/app')

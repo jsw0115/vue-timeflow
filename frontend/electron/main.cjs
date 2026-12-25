@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, net, protocol, shell } = require('electron')
+const { app, BrowserWindow, dialog, net, protocol, session, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
@@ -92,6 +92,15 @@ function sealWindow(window) {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 }
 
+// 저장 창에서 고른 결과를 내려받은 창에 알린다. 화면의 saveBlob이 이 답을 기다린다(데스크톱 설계 3-4)
+function reportDownload(_event, item, contents) {
+  const url = item.getURL()
+  const report = (state) => { if (!contents.isDestroyed()) contents.send('timeflow:download', url, state) }
+  // 이어받을 수 있는 중단에는 done이 오지 않는다. 이어받는 화면이 없으니 실패로 알리고 끊는다
+  item.on('updated', (_updated, state) => { if (state === 'interrupted') { report(state); item.cancel() } })
+  item.once('done', (_done, state) => report(state))
+}
+
 let mainWindow
 function createWindow() {
   mainWindow = new BrowserWindow(WINDOW)
@@ -118,6 +127,8 @@ else {
   })
   app.whenReady().then(() => {
     protocol.handle('timebar', serveDist)
+    // 창마다 걸면 같은 결과가 겹쳐 간다. 모든 창이 이 세션을 쓴다
+    session.defaultSession.on('will-download', reportDownload)
     openLogin()
     createWindow()
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })

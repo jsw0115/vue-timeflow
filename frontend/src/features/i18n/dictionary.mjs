@@ -2544,6 +2544,7 @@ export const EN = {
   "이미지를 저장했어요.": "Image saved.",
   "파일을 보냈어요.": "File sent.",
   "공유 창을 닫아서 저장하지 않았어요.": "The share sheet was closed, so nothing was saved.",
+  "저장하지 않았어요.": "Nothing was saved.",
   "공유 창을 열었어요. 저장할 곳을 골랐다면 거기에서 확인해 주세요.": "The share sheet opened. If you picked a place to save, check the file there.",
   "인쇄 화면을 열었어요. PDF로 저장했다면 고른 곳에서 확인해 주세요.": "The print screen was opened. If you saved a PDF, check the place you chose.",
   "파일을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "Couldn't save the file. Try again in a moment.",
