@@ -19,3 +19,14 @@
 - 허용 출처를 바꾸면 `application*.yml`과 함께 `backend/.env.example`도 바꾼다. 복사한 `.env`가 기본값을 덮는다.
 - 다음 작업: 설계 5절의 작업 2(창 규칙, 앱 하나만 켜기, 개발 실행 분리, 약관 링크).
 
+
+## 작업 2 (2026-12-25)
+
+- Electron은 `about:blank` 창에 부모의 webPreferences를 베끼고 창 옵션으로 바꿀 수 없다(41.10.7 `docs/api/window-open.md`). 설계의 "preload를 빼고"는 `preload.cjs`가 `about:`에서 다리를 놓지 않는 것으로 했다. 그 창에서 preload가 실제로 도는지는 NOT_RUN.
+- 반대로 관리자 창은 preload를 물려받지 않아(내장 `makeWebPreferences`의 물려받는 목록에 없음) 창 옵션에 적는다.
+- 열린 창의 규칙은 `did-create-window`의 `details.url`로 고른다. 인쇄 창은 `document.write` 뒤 주소가 바뀔 수 있다.
+- 주 창을 닫으면 관리자 창이 닫히는 것은 Electron 기본 동작이다. 시험은 `outlivesOpener`를 켜지 않는 것까지만 본다.
+- 개발 실행의 앱 주소는 `http:`라 관리자 주소 검사가 기본 브라우저 줄보다 앞이어야 한다.
+- 잠금을 못 얻으면 `app.quit()` 뒤에 `whenReady`를 걸지 않는다. quit만으로는 창 만드는 코드가 막히지 않는다.
+- 알고 두는 것: 데스크톱의 "공개 화면 열기"(`timebar://app/p/…`)는 새 창 표가 막아 아무 일이 없다. 전에도 `https`가 아니라 막혔다(설계 8절 3번, backlog).
+- 다음 작업: 설계 5절의 작업 3(로그인 유지). 인계할 이름은 `.superpowers/sdd/2026-12-25-wave6/report-a2.md`.

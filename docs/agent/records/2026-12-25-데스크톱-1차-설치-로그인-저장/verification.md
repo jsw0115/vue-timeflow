@@ -34,3 +34,17 @@
 | --- | --- | --- |
 | 예시 `.env`의 허용 출처 | `./gradlew test --rerun --tests kr.timebar.diary.config.WebConfigTest` | 고치기 전 새 시험 1건 실패, 고친 뒤 PASS 6/6 |
 | 설치 파일 폴더 무시 | `git check-ignore -v frontend/release/...` | PASS(`.gitignore:98`) |
+
+## 작업 2 (2026-12-25, macOS arm64, Node 26.13.1, Electron 41.10.7)
+
+| 확인 | 명령·방법 | 결과 |
+| --- | --- | --- |
+| 구현 전 실패 | `node --test --test-concurrency=1` desktop-app·canvas-account·back-button | 85건 중 11건 실패(시험 추가 전 기준선 75/75) |
+| 창 규칙·약관 | 같은 명령 | PASS 85/85. 마지막에 주석 한 줄을 지운 뒤 desktop-app PASS 15/15 |
+| 관련 시험 | app-display-name·web-build-base·session-app·session-shared-tokens·session-order·session-logout-broadcast·i18n-dictionary·browser-check-fixes·native-shell·pages-deployment | PASS 122/122 |
+| 문법·웹 빌드 | `node --check` main.cjs·preload.cjs, `npx vite build --outDir <임시 폴더>` | PASS(`frontend/dist`는 건드리지 않음) |
+| SEC-1.7 밖으로 가는 이동 | 창 이동은 앱 주소만, 새 창은 관리자·인쇄만, 기본 브라우저는 `http(s)`만 | PASS(시험). 앱 실행 확인 NOT_RUN |
+| 앱 실행, 다시 포장 | - | NOT_RUN(`release/`의 앱은 작업 1의 것) |
+| Windows·Linux | - | NOT_RUN |
+| 접근성 | 데스크톱 가입 화면은 앱과 같은 단추·창을 쓴다 | 키보드·화면 낭독 NOT_RUN |
+| 전체 시험 | - | NOT_RUN(메인) |
