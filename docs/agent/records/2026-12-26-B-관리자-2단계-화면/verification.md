@@ -1,0 +1,15 @@
+# 검증 기록
+
+- 실행 일시/환경: 2026-12-26, macOS, Node 시험(SSR과 가짜 DOM). 서버·브라우저·앱·DB는 실행하지 않았다.
+- RED(세션): 관련 시험 52개 중 15개 실패. 확인표를 저장했고 `checkTwoFactor`가 없었다. FAIL(예상).
+- RED(화면): `TwoFactorCode.vue`가 없어 화면 시험 묶음 전체가 실패했다. 한 건씩의 까닭은 아래 조건 빼 보기로 확인했다. FAIL(예상).
+- RED(관리자 모듈): 24개 중 9개 실패. FAIL(예상).
+- GREEN: `node --test --test-concurrency=1`로 계획 Task 4의 파일과 `sign-out-everywhere`·`tb-overlays`·`shell-layout`·`css-cleanup` 실행. 종료 0, 331개 실패 0·건너뜀 0. PASS.
+- 그 뒤 사전에 서버 문구 두 개를 더했다. `admin-two-factor`와 `i18n-*` 58개 실패 0. PASS.
+- `npm run build:web` 종료 0. PASS.
+- 조건 빼 보기: 화면의 보호 조건을 하나씩 빼고 돌린 뒤 되돌렸다. 26가지 모두 시험이 실패했다. PASS.
+  - 처음에 잡지 못한 것은 초기화 단추의 `isSuper` 하나다. 바깥 조건과 겹쳐 뺐고, 바깥 조건을 빼면 시험이 실패한다.
+- 보안: IA PASS(코드가 맞기 전에는 로그인되지 않음). IN PASS(초기화는 다른 관리자에게만 보임, 서버도 거절). IL PASS(확인표·키·복구 코드가 sessionStorage와 앱 저장소에 쓰이지 않음).
+- 웹 접근성: 이름표·오류 연결은 시험으로 PASS. 포커스가 실제로 옮겨지는지, 대비, 확대는 REVIEW.
+- NOT_RUN: 320/390/1280px 화면, 네 테마, 키보드 이동, 두 창에서의 동작, `otpauth:` 링크, 실제 인증 앱, 프런트엔드 전체 시험(main이 실행).
+- `node scripts/frontend-api-contract.mjs --check`: 실행하지 않았다. Task 5에서 맞춘다. NOT_RUN.
