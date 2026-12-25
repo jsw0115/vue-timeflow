@@ -7,8 +7,9 @@ import { normalizeApiBase } from './src/features/auth/apiEndpoint.mjs'
 function desktopApp(address) {
   const apiBase = address?.trim() || 'http://localhost:8080'
   const { protocol, hostname, origin } = new URL(normalizeApiBase(apiBase))
-  if (protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(hostname)) {
-    throw new Error('Desktop builds need an HTTPS API address, or HTTP on this computer (localhost, 127.0.0.1).')
+  // * 는 CSP connect-src에서 와일드카드가 되어 요청이 한 서버로만 나가지 않는다
+  if (hostname.includes('*') || (protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(hostname))) {
+    throw new Error('Desktop builds need one HTTPS API host (no wildcard), or HTTP on this computer (localhost, 127.0.0.1).')
   }
   // jsdelivr는 styles.css의 글꼴, unsafe-inline은 style 속성과 인쇄 문서의 <style>에 필요하다
   const policy = [

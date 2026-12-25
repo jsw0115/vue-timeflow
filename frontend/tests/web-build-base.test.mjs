@@ -38,7 +38,7 @@ test('desktop build takes https or this computer, and stops on anything that wou
   for (const [address, expected] of [['', 'http://localhost:8080'], ['  ', 'http://localhost:8080'], ['http://127.0.0.1:18080', 'http://127.0.0.1:18080'], ['https://api.example.com/diary', 'https://api.example.com/diary']]) {
     assert.equal((await resolve('desktop', address)).define[API], JSON.stringify(expected), address)
   }
-  for (const address of ['http://api.example.com', 'http://192.168.0.10:8080', 'http://localhost.example.com', 'http://localhost@example.com', 'ftp://localhost', 'localhost:8080', '/api']) {
+  for (const address of ['http://api.example.com', 'http://192.168.0.10:8080', 'http://localhost.example.com', 'http://localhost@example.com', 'ftp://localhost', 'localhost:8080', '/api', 'https://*.example.com', 'https://*', 'https://%2A.example.com']) {
     await assert.rejects(resolve('desktop', address), Error, address)
   }
 })
