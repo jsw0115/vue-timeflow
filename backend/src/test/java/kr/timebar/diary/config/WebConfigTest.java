@@ -9,8 +9,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -45,6 +49,13 @@ class WebConfigTest {
 
     @Test void defaultOriginsAllowTheDesktopApp() {
         assertAllowsOnlyNamedOrigins(origins("application.yml"));
+    }
+
+    // backend/.env로 복사하면 application.yml의 기본값 대신 이 줄이 쓰인다. Gradle은 이 파일의 변경을 몰라 --rerun으로 돌린다
+    @Test void envExampleAllowsTheDesktopApp() throws IOException {
+        Properties example = new Properties();
+        try (var reader = Files.newBufferedReader(Path.of(".env.example"))) { example.load(reader); }
+        assertAllowsOnlyNamedOrigins(List.of(example.getProperty("APP_CORS_ALLOWED_ORIGINS").split(",")));
     }
 
     /** 데스크톱 앱의 출처를 받고, file:// 화면의 null과 와일드카드는 받지 않는다. */
