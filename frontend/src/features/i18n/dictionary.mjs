@@ -1377,7 +1377,7 @@ export const EN = {
   "예: 배포는 화요일 오전에만 진행": "e.g. Deploy only on Tuesday mornings",
   "미리보기": "Preview",
   "포함 업무 {n}건 · 섹션 {s}개": "Work included: {n} · Sections: {s}",
-  "PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 바로 내려받아요.": "For PDF, choose 'Save as PDF' in the print dialog. Word downloads directly as a .doc file.",
+  "PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 내려받아요.": "For PDF, choose 'Save as PDF' in the print dialog. Word downloads as a .doc file.",
   "PDF로 내보내기": "Export to PDF",
   "Word로 내보내기": "Export to Word",
   "작업 이름을 입력해주세요.": "Enter an item name.",

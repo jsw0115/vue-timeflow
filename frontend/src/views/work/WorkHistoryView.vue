@@ -215,7 +215,7 @@ async function download(kind) {
     </div>
 
     <p v-if="notice" ref="noticeEl" class="badge warn" role="status" style="display: inline-block">{{ notice }}</p>
-    <p class="form-note">{{ inApp ? tr('PDF와 Word는 기기의 공유 창이나 인쇄 화면에서 저장할 곳을 골라요.') : tr('PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 바로 내려받아요.') }}</p>
+    <p class="form-note">{{ inApp ? tr('PDF와 Word는 기기의 공유 창이나 인쇄 화면에서 저장할 곳을 골라요.') : tr('PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 내려받아요.') }}</p>
 
     <template #footer>
       <TbButton variant="secondary" @click="showCreate = false">{{ tr('취소') }}</TbButton>

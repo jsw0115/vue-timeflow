@@ -367,9 +367,10 @@ test('업무 히스토리의 안내: 앱은 공유 창이나 인쇄 화면에서
   const template = readFileSync(join(root, 'views/work/WorkHistoryView.vue'), 'utf8').match(/^.*<p class="form-note">.*PDF로 저장.*$/m)[0]
   const shown = (inApp) => renderToString(createSSRApp({ template, setup: () => ({ inApp, tr: (text) => text }) }))
   assert.equal(await shown(true), `<p class="form-note">${note}</p>`)
-  assert.equal(await shown(false), '<p class="form-note">PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 바로 내려받아요.</p>')
+  assert.equal(await shown(false), '<p class="form-note">PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 내려받아요.</p>')
   const { EN } = await load('features/i18n/dictionary.mjs')
   assert.ok(EN[note])
+  assert.ok(EN['PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 내려받아요.'])
 })
 
 test('내보내는 동안 다시 눌러도 하나만 내보내고, 첫 저장이 되는데 실패했다고 하지 않는다', async () => {
