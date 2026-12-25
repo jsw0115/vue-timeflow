@@ -22,6 +22,7 @@
 - 데스크톱 폴더의 docs/superpowers/specs/2026-12-25-desktop-app-design.md
 - 2단계 인증 폴더의 docs/superpowers/plans/2026-12-25-admin-2fa.md
 - 각 폴더의 .superpowers/sdd/2026-12-25-wave6/ (갈래 보고·검토, git에 없음)
+  폴더를 지우면 사라진다. ../vue-timeflow-wt-docs/.superpowers/sdd/ 의 합본 검토(review-next6-final.md)에는 backlog에 안 옮긴 작은 지적도 있다.
 
 [1. 먼저: 실행 확인 - PR #65 분]
 - 브라우저(Vite 5173): 320·390·1280, 키보드·포커스
@@ -64,6 +65,7 @@
 - verify.sh는 git에 없고 원본 폴더를 검사하니, scratchpad에 사본을 만들어 cd 줄을 바꿔 써.
 - PR: ② 데스크톱 ③ 2단계 인증. ②를 병합하면 ③에 main을 합치고, 데스크톱이 코드 확인 뒤에만 토큰을 저장하는지 다시 확인해.
   합칠 때: infra/deploy의 CORS에 timebar://app, LoginView 안내 문구, docs/handbook/source/02-배포-가이드.md.
+- 데스크톱 PR에서 고칠 문서: DESIGN.md 7·9장과 PLATFORM_DESIGN_GUIDE.md 6절의 앱 이름, BUILD_GUIDE·environments·PROJECT_CONTEXT의 데스크톱 빌드 설명.
 - 문서: 07 RUN-341·342, backlog IMP-077·078 갱신(RUN-343·IMP-079는 데스크톱 3차 몫).
 
 [이미 정한 것 - 다시 묻지 마]
