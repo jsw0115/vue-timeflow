@@ -49,10 +49,17 @@ const allowed = computed(() => adminAccess.state === 'allowed')
 
 // 2단계 인증. 상태는 들어온 뒤 한 번 부른다. 상태를 모르면 단추를 보이고, 창에서 다시 부르게 한다
 watch(allowed, (yes) => { if (yes) loadTwoFactor() }, { immediate: true })
-const hasTwoFactor = computed(() => allowed.value && (twoFactorStatus.enabled || twoFactorStatus.state === 'error'))
+// 창에서 다시 부르는 동안에도 단추를 둔다. 사라졌다 새로 생기면 창을 닫을 때 포커스가 돌아올 곳이 없다
+const hasTwoFactor = computed(() => allowed.value && (twoFactorStatus.enabled || twoFactorStatus.state === 'error' || myTwoFactor.open))
 const lowRecovery = computed(() => twoFactorStatus.enabled && twoFactorStatus.recoveryLeft <= LOW_RECOVERY)
 const twoFactorStart = ref('menu')
 function openTwoFactor(start) { twoFactorStart.value = start; myTwoFactor.open = true }
+// 복구 코드를 새로 받으면 창을 연 배너가 사라진다. 닫은 뒤 포커스가 풀려 있으면 본문이 받는다
+watch(() => myTwoFactor.open, async (open) => {
+  if (open) return
+  await nextTick()
+  if (document.activeElement === document.body) skipToMain()
+})
 
 // 코드 확인. 들어올 때(code 상태)와 일하는 도중(428)이 같은 요청이고, 도중이면 화면을 그대로 둔다
 const checking = ref(false)
@@ -136,7 +143,7 @@ function backToApp() {
         </div>
       </header>
       <div v-if="allowed && (failedBefore > 0 || lowRecovery)" class="admin-banners">
-        <TbBanner v-if="failedBefore > 0" tone="warning">{{ tr('지난 확인 뒤 틀린 코드가 {n}번 있었어요. 직접 한 일이 아니면 비밀번호를 바꿔 주세요.', { n: failedBefore }) }}<template #action><TbButton @click="failedBefore = 0">{{ tr('닫기') }}</TbButton></template></TbBanner>
+        <TbBanner v-if="failedBefore > 0" tone="warning">{{ tr('지난 확인 뒤 틀린 코드가 {n}번 있었어요. 직접 한 일이 아니면 비밀번호를 바꿔 주세요.', { n: failedBefore }) }}<template #action><TbButton @click="failedBefore = 0; skipToMain()">{{ tr('닫기') }}</TbButton></template></TbBanner>
         <TbBanner v-if="lowRecovery" tone="warning">{{ tr('복구 코드가 {n}개 남았어요. 새로 받아 두세요.', { n: twoFactorStatus.recoveryLeft }) }}<template #action><TbButton @click="openTwoFactor('codes')">{{ tr('새로 받기') }}</TbButton></template></TbBanner>
       </div>
       <template v-if="allowed && routeAllowed">

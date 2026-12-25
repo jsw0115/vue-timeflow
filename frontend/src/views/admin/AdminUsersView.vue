@@ -136,6 +136,7 @@ async function forceLogout(u) {
   act('logout:' + u.id, () => adminClient.forceLogout(u), tr('{name}님을 모든 기기에서 로그아웃했어요.', { name: u.name }))
 }
 async function resetTwoFactor(u) {
+  if (busy.value) return
   if (!(await tbConfirm({
     tone: 'destructive',
     title: tr('‘{name}’의 2단계 인증을 초기화할까요?', { name: u.name }),
@@ -191,7 +192,8 @@ async function resetTwoFactor(u) {
         <template v-if="u.id !== session.userId && canManage(u)">
           <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'status:' + u.id ? 'true' : undefined" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
           <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'logout:' + u.id ? 'true' : undefined" @click="forceLogout(u)">{{ busy === 'logout:' + u.id ? tr('처리하는 중') : tr('강제 로그아웃') }}</button>
-          <button v-if="twoFactorStatus.enabled && hasAdminRole(u.roles)" class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === '2fa:' + u.id ? 'true' : undefined" @click="resetTwoFactor(u)">{{ busy === '2fa:' + u.id ? tr('처리하는 중') : tr('2단계 인증 초기화') }}</button>
+          <!-- 보내는 동안에도 누른 단추는 disabled로 막지 않는다. 막으면 포커스가 풀려, 다시 확인하는 창을 닫아도 돌아오지 못한다 -->
+          <button v-if="twoFactorStatus.enabled && hasAdminRole(u.roles)" class="review" style="margin: 0" :disabled="!!busy && busy !== '2fa:' + u.id" :aria-disabled="busy === '2fa:' + u.id ? 'true' : undefined" :aria-busy="busy === '2fa:' + u.id ? 'true' : undefined" @click="resetTwoFactor(u)">{{ busy === '2fa:' + u.id ? tr('처리하는 중') : tr('2단계 인증 초기화') }}</button>
         </template>
         <small v-else-if="u.id === session.userId" class="form-note" style="margin: 0">{{ tr('내 계정') }}</small>
         <small v-else class="form-note" style="margin: 0">{{ tr('관리자 계정은 최고 관리자만 바꿀 수 있어요') }}</small>

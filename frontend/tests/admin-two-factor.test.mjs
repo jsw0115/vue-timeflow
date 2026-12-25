@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { compile, h, watch } from 'vue'
+import { compile, h, onScopeDispose, watch } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { drawn, load, startSsr, stopSsr } from './helpers/ssr.mjs'
 import { EN } from '../src/features/i18n/dictionary.mjs'
@@ -256,7 +256,12 @@ async function whole(file, components = {}) {
   const setup = (own, context) => { const { __isScriptSetup, ...state } = Object.getOwnPropertyDescriptors(sfc.setup(own, context)); return Object.defineProperties({}, state) }
   return { ...sfc, ssrRender: undefined, setup, render: compile(source.slice(source.indexOf('<template>') + 10, source.lastIndexOf('</template>'))), components }
 }
-const TbModal = { props: ['title', 'size', 'dirty'], emits: ['close'], setup: (props, { slots, emit }) => () => h('dialog', { title: props.title, onClose: () => emit('close') }, [h('h2', props.title), slots.default?.(), slots.footer?.()]) }
+/** 진짜 창(useOverlayFocus)처럼 닫힐 때 열 때의 포커스를 돌려준다. 그사이 화면에서 사라졌거나 막힌 요소는 포커스를 받지 못한다. */
+function returnFocus() {
+  const opener = document.activeElement
+  onScopeDispose(() => { let top = opener; while (top?.up) top = top.up; if (top?.tag === 'root' && !opener.disabled) opener.focus() })
+}
+const TbModal = { props: ['title', 'size', 'dirty'], emits: ['close'], setup: (props, { slots, emit }) => (returnFocus(), () => h('dialog', { title: props.title, onClose: () => emit('close') }, [h('h2', props.title), slots.default?.(), slots.footer?.()])) }
 const inside = (el) => [el, ...el.kids.flatMap(inside)]
 const textOf = (el) => inside(el).map((each) => each.text).join('')
 const button = (view, label) => view.find('button').find((el) => textOf(el).includes(label))
@@ -697,6 +702,48 @@ describe('화면', () => {
     if (shown) await serverEnds(); else { await S.logout(); await flush() }
     const back = await draw('AdminApp.vue')
     assert.deepEqual([S.session.userId, A.myTwoFactor.codes, back.text().includes(grouped(CODES[0])), closed], [undefined, shown ? CODES : [], shown, 0])
+  })
+
+  test('초기화하는 동안에도 누른 단추는 포커스를 받을 수 있고, 다시 눌러도 또 묻지 않는다', async () => {
+    const POST_RESET = 'POST /api/admin/users/u2/2fa-reset'
+    await shell()
+    const view = await draw('views/admin/AdminUsersView.vue'), gate = hold(POST_RESET), reset = view.find('button').find((el) => textOf(el).includes('2단계 인증 초기화'))
+    reset.on.click(); await flush(); confirmState.resolve(true); await flush()
+    // 막힌(disabled) 단추는 브라우저가 포커스를 빼앗아, 다시 확인하는 창을 닫아도 돌아올 곳이 없다
+    assert.deepEqual([textOf(reset), Boolean(reset.disabled), reset['aria-disabled'], Boolean(button(view, '역할 관리').disabled)], ['처리하는 중', false, 'true', true])
+    reset.on.click(); await flush()
+    assert.equal(confirmState.open, false)
+    gate.release(); await flush()
+    assert.deepEqual([calls(POST_RESET).length, textOf(reset), reset['aria-disabled']], [1, '2단계 인증 초기화', undefined])
+  })
+
+  test('[2단계 인증] 창을 닫으면 연 단추로, 그 단추가 사라졌으면 본문으로 포커스가 간다', async () => {
+    const { [STATUS]: status } = handle, at = () => document.activeElement
+    const open = async (view, label) => { document.getElementById = (id) => inside(view.root).find((el) => el.id === id) ?? null; button(view, label).focus(); await press(view, label) }
+    const close = async (view) => { dialog(view, '2단계 인증').on.close(); await flush() }
+    handle[STATUS] = () => reply(500)
+    const view = await shell(), gate = hold(STATUS)
+    await open(view, '2단계 인증')
+    handle[STATUS] = status
+    await press(view, '다시 시도'); gate.release(); await flush()
+    await close(view)
+    assert.deepEqual([at().tag, textOf(at())], ['button', '2단계 인증'], '다시 불러오는 동안에도 연 단추는 그대로 있다')
+    handle[STATUS] = () => reply(200, { enabled: true, locked: false, recoveryLeft: 2 })
+    const low = await shell()
+    await open(low, '새로 받기'); await close(low)
+    assert.equal(textOf(at()), '새로 받기')
+    await open(low, '새로 받기')
+    await type(low.inputs()[0], PASSWORD); await press(within(dialog(low, '2단계 인증')), '새로 받기')
+    await check(low); await press(low, '관리자 화면으로')
+    handle[STATUS] = status
+    assert.deepEqual([A.myTwoFactor.open, at().id], [false, 'main-content'], '배너와 함께 연 단추가 사라졌다')
+    // 다시 확인한 답에 틀린 기록이 있으면 나오는 배너도, 닫으면 단추까지 사라진다
+    hold(VERIFY).release(() => reply(200, { accessToken: 'a', refreshToken: 'r', failedBefore: 1, recoveryLeft: 9 }))
+    A.adminVerify.open = true; await flush()
+    await type(low.inputs()[0], CODE); await press(low, '확인'); A.adminVerify.open = false; await flush()
+    const banner = within(low.find('div').find((el) => el.class === 'admin-banners'))
+    button(banner, '닫기').focus(); await press(banner, '닫기')
+    assert.equal(at().id, 'main-content')
   })
 
   test('사용자 관리: 최고 관리자는 다른 관리자만 초기화하고, 등록 전을 보인다. 기능이 꺼졌으면 둘 다 없다', async () => {
