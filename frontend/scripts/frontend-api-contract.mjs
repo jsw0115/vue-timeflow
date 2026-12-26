@@ -221,6 +221,7 @@ const custom = {
   'PUT /api/communities/{id}/challenges/{challengeId}/checkins/{date}': { ...object({ sessionId: string(100) }), description: '본문 없이 보내면 직접 인증. sessionId는 내 실제 기록 중 실시간으로 시작·종료한 완료 기록(다른 계정·없는 기록은 404). 시간대가 없으면 기록 시작 날짜(사용자 하루 기준)가 인증 날짜와 같아야 하고, 시간대가 있으면 그 날짜의 시간대와 겹친 분이 minMinutes 이상이어야 한다. record 챌린지는 sessionId 필수. 같은 기록은 한 챌린지에서 한 번만 쓴다(409).' },
   'POST /api/communities/{id}/posts/{postId}/report': object({ reason: string() }, ['reason']),
   'PUT /api/admin/moderation/{id}': object({ userId: string(36), version: integer(1), action: choice('REMOVE', 'IGNORE') }, ['userId', 'version', 'action']),
+  'PUT /api/admin/mentor/applications/{id}': object({ action: choice('APPROVE', 'REJECT'), reason: { ...string(500), description: 'REJECT에서 필수. 앞뒤 공백은 잘라 낸다. 줄바꿈·제어·서식 문자가 있거나 보이는 글자가 없으면 400.' }, version: integer(0) }, ['action', 'version']),
   'PUT /api/routine-records/{id}/history/{date}': object({ completed: boolean, version: integer(1) }, ['completed']),
   'POST /api/settings': ref('SETTINGUpsert'), 'POST /api/settings/{section}': ref('SETTINGUpsert'), 'PUT /api/admin/settings': ref('SETTINGUpsert'),
   'PUT /api/user/profile': object({ nickname: string(80), timeZone: string(64), intro: string(), mode: { type: 'string', deprecated: true, description: '없앤 하루 모드 값(설계 12 DEC-01). 예전 앱이 보내도 실패하지 않게 받지만 검사·저장하지 않는다.' }, dayStartHour: { ...integer(0, 6), description: '하루 경계 시각(정시). 기본 0. 통계·오늘의 날짜 배정에만 쓰고 저장된 시각은 바꾸지 않는다. intro·mode처럼 보내지 않으면 저장값에서 빠진다.' } }, ['nickname']),
@@ -294,8 +295,16 @@ const mentorState = object({
   approval: object({ company: string(80), jobGroup: string(10), yearsBand: string(10), expiresAt: instant }, ['company', 'jobGroup', 'yearsBand', 'expiresAt']),
   pending: object({ createdAt: instant }, ['createdAt'])
 }, ['state'])
+const mentorPending = object({
+  id: string(26), userId: string(36), nickname: string(80), company: string(80), jobGroup: string(10), yearsBand: string(10), createdAt: instant,
+  files: { type: 'array', items: object({ id: string(26), name: string(200), sizeBytes: integer(1, 5242880) }, ['id', 'name', 'sizeBytes']), maxItems: 3 },
+  revokedBefore: integer(0), version: integer(0)
+}, ['id', 'userId', 'nickname', 'company', 'jobGroup', 'yearsBand', 'createdAt', 'files', 'revokedBefore', 'version'])
+const mentorRow = object({ userId: string(36), nickname: string(80), company: string(80), expiresAt: instant, reportCount: integer(0) }, ['userId', 'nickname', 'company', 'expiresAt', 'reportCount'])
 const responseOverrides = {
   'GET /api/mentor/me': mentorState, 'POST /api/mentor/applications': mentorState,
+  'GET /api/admin/mentor/applications': array(mentorPending), 'GET /api/admin/mentor/mentors': array(mentorRow),
+  'PUT /api/admin/mentor/applications/{id}': object({ id: string(26), status: choice('APPROVED', 'REJECTED') }, ['id', 'status']),
   'POST /api/auth/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }), 'POST /api/admin/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }),
   'POST /api/auth/2fa/confirm': filled({ ...signedIn, recoveryCodes }),
   'POST /api/auth/2fa/verify': filled({ ...signedIn, ...checked }),
@@ -360,6 +369,7 @@ const responseOverrides = {
   'POST /api/public/portfolios/{token}/unlock': object({ items: array(ref('PublicPortfolioItem')), scope: { type: 'string', enum: ['public', 'link'] }, expiresAt: { type: 'string', format: 'date-time' }, protected: boolean }, ['items', 'scope']),
   // 첨부 내려받기는 ResponseEntity<byte[]>라 파서가 형식을 알 수 없다. 본문은 바이너리라 binary 처리가 덮어쓴다
   'GET /api/work/portfolio-attachments/{id}/download': {}, 'GET /api/public/portfolios/{token}/attachments/{id}': {}, 'POST /api/public/portfolios/{token}/attachments/{id}': {},
+  'GET /api/admin/mentor/applications/{id}/evidence/{fileId}': {},
   'GET /api/work/portfolio-attachments': { ...array(ref('PortfolioAttachment')), description: '내 포트폴리오 첨부 메타. itemId가 없으면 내 것 전체, 있으면 그 항목만이다(남의 항목이면 빈 목록). 본문은 없고 올린 순서다.' },
   'POST /api/work/portfolio-attachments': ref('PortfolioAttachment'), 'PUT /api/work/portfolio-attachments/{id}': ref('PortfolioAttachment'),
   'GET /api/user/profile': ref('Profile'), 'PUT /api/user/profile': ref('Profile'),
@@ -380,6 +390,7 @@ schemas.ChallengeCheckin = object({ userId: string(36), nickname: string(), date
 schemas.Error = object({ success: { const: false }, data: { type: 'null' }, message: { type: 'string' } }, ['success', 'data', 'message'])
 const downloadNote = '파일 본문. Content-Type은 항상 application/octet-stream이고 Content-Disposition: attachment, X-Content-Type-Options: nosniff, Content-Security-Policy: default-src \'none\'; sandbox, Cache-Control: no-store를 붙인다. 서버는 PDF 안의 스크립트를 해석하지 않으며, 받은 파일을 여는 것은 사용자 기기의 뷰어다.'
 const successNotes = {
+  'GET /api/admin/mentor/applications/{id}/evidence/{fileId}': '선배 심사 증빙. ' + downloadNote,
   'POST /api/work/portfolio-attachments': '올림 성공. 본문 없는 메타 201.',
   'DELETE /api/work/portfolio-attachments/{id}': '지움 성공. 본문 없음.',
   'GET /api/work/portfolio-attachments/{id}/download': '내 첨부만. ' + downloadNote,
@@ -389,6 +400,11 @@ const successNotes = {
 // 요청 schema와 별도로 operation에 붙이는 설명 칸(OpenAPI operation.description과 specification.md 본문)
 const singleDocNote = 'version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.'
 const operationNotes = {
+  'GET /api/admin/mentor/applications': '대기 중인 선배 인증 신청(오래된 순). 선배 심사 관리자와 최고 관리자만. revokedBefore는 그 계정의 지난 자격 해제 횟수다. 증빙은 이름과 크기만 준다.',
+  'PUT /api/admin/mentor/applications/{id}': '승인·반려. 반려에는 reason이 필요하고 승인에서는 쓰지 않는다. 승인하면 선배 역할과 결정 1년 뒤의 만료일을 주고, 두 경우 모두 증빙을 지우고 신청자에게 알린다. 대상의 로그인은 끊지 않는다. 자기 신청, 이미 결정·취소된 신청, 다른 version, 정지·삭제·탈퇴 신청 계정의 승인은 409다.',
+  'GET /api/admin/mentor/applications/{id}/evidence/{fileId}': '선배 심사 증빙. 열 때마다 감사 로그(MENTOR_EVIDENCE_VIEW)에 남는다. 결정·취소로 지운 파일은 404다.',
+  'GET /api/admin/mentor/mentors': '승인이 있는 계정의 현재 승인(만료 포함). reportCount는 신고 기능이 생기기 전까지 0이다.',
+  'DELETE /api/admin/mentor/mentors/{userId}': '선배 자격 해제. 모든 승인을 해제하고 대기 신청을 취소해 증빙을 지우며 선배 역할을 뺀다. 대상의 로그인은 끊지 않는다. 승인이 없으면 404이고 아무것도 바꾸지 않는다.',
   'GET /api/mentor/me': '내 선배 인증 상태. 승인이 있으면 verified 또는 expired이고 대기 신청은 pending에 함께 담는다. 없으면 none·pending·rejected·revoked·timedOut(30일 동안 심사 없음). rejectReason은 마지막 신청이 반려일 때(승인이 있으면 그 승인 뒤의 반려일 때)만 준다.',
   'POST /api/mentor/applications': '선배 인증 신청. 모두 검사한 뒤 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. 대기 신청이 있으면 409, 정지·탈퇴 신청 계정은 403. 요청 11 MiB·파일 하나 10 MiB의 서버 상한을 넘으면 검사 전에 413이다. 기존 승인은 새 신청과 상관없이 그대로다.',
   'DELETE /api/mentor/applications/pending': '대기 신청을 취소하고 증빙 파일을 지운다. 기존 승인은 그대로다. 대기 신청이 없으면 404, 정지·탈퇴 신청 계정은 403.',
@@ -468,7 +484,7 @@ for (const operation of operations) {
   if (resource && operation.responseType === '?') data = operation.method === 'GET' && operation.route === Object.keys(resources).find(base => resources[base] === resource) ? object({ items: array(ref(resource + 'Response')), page: integer(0), size: integer(1, 100), total: integer(0) }, ['items', 'page', 'size', 'total']) : ref(resource + 'Response')
   data = responseOverrides[key] ?? data
   if (operation.controller === 'SettingsController' && operation.method !== 'DELETE') data = flexible({ ...schemas.SETTINGResponse.properties, version: integer(0) })
-  const binary = ['GET /api/attachments/{id}/download', 'GET /api/work/portfolio-attachments/{id}/download', 'GET /api/public/portfolios/{token}/attachments/{id}', 'POST /api/public/portfolios/{token}/attachments/{id}'].includes(key)
+  const binary = ['GET /api/attachments/{id}/download', 'GET /api/work/portfolio-attachments/{id}/download', 'GET /api/public/portfolios/{token}/attachments/{id}', 'POST /api/public/portfolios/{token}/attachments/{id}', 'GET /api/admin/mentor/applications/{id}/evidence/{fileId}'].includes(key)
   const sse = operation.responseType === 'SseEmitter'
   const unavailable = external && operation.method !== 'GET'
   const responses = {}

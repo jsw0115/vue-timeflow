@@ -59,6 +59,7 @@ public class FeatureTestConfig {
         // 계정을 바꾸는 코드는 잠가서 읽는다. 시험이 findById에 정한 계정을 그대로 돌려준다
         org.mockito.Mockito.when(users.findByIdForUpdate(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> users.findById(call.getArgument(0)));
         org.mockito.Mockito.when(users.findStoredId(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> users.findById(call.<String>getArgument(0)).map(kr.timebar.diary.auth.UserEntity::getId));
+        org.mockito.Mockito.when(users.findAllById(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> java.util.stream.StreamSupport.stream(call.<Iterable<String>>getArgument(0).spliterator(), false).flatMap(id -> users.findById(id).stream()).toList());
         return users;
     }
     @Bean RefreshTokenRepository tokens() { return mock(RefreshTokenRepository.class); }
@@ -73,6 +74,7 @@ public class FeatureTestConfig {
     @Bean UserRoleStore userRoles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
     @Bean kr.timebar.diary.mentor.MentorStore mentorStore(JdbcTemplate jdbc, UserRoleStore roles) { return new kr.timebar.diary.mentor.MentorStore(jdbc, roles); }
     @Bean kr.timebar.diary.mentor.MentorApplicationService mentorApplications(UserRepository users, kr.timebar.diary.mentor.MentorStore mentors, JdbcTemplate jdbc) { return new kr.timebar.diary.mentor.MentorApplicationService(users, mentors, jdbc); }
+    @Bean kr.timebar.diary.mentor.MentorReviewService mentorReviews(AdminService admin, UserRepository users, UserRoleStore roles, kr.timebar.diary.mentor.MentorStore mentors, FeatureStore store, JdbcTemplate jdbc) { return new kr.timebar.diary.mentor.MentorReviewService(admin, users, roles, mentors, store, jdbc); }
     @Bean AdminTwoFactorStore twoFactorStore(JdbcTemplate jdbc) { return new AdminTwoFactorStore(jdbc); }
     @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor, settings); }
     @Bean LoginThrottleRepository throttles() {
