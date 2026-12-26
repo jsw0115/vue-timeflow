@@ -2,7 +2,7 @@
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { ref, computed, onBeforeUnmount, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { events, eventStore, openPostComposer } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
@@ -29,7 +29,7 @@ import PersonTag from '../../components/PersonTag.vue'
 import LinkedRecords from '../../components/LinkedRecords.vue'
 import { startRecordingFrom } from '../../features/recording/useRecording.js'
 import PageActions from '../../components/PageActions.vue'
-import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { confirmState, tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 
 const route = useRoute()
@@ -38,12 +38,17 @@ const router = useRouter()
 const recordStart = createSaveState()
 const recordRunning = ref(false)
 async function startRecord() {
-  if (!active.value) return
+  if (!active.value || recordStart.state.status === 'saving') return
+  // 시작하면 플래너로 옮겨 적던 입력이 사라지므로 보내기 전에 묻는다
+  if (!(await mayLeave())) return
+  const agreed = inputKey()
   recordRunning.value = false
   const result = await recordStart.run(() => startRecordingFrom(active.value.title, { kind: 'schedule', id: String(active.value.id) }))
   if (!result.ok) return
-  if (result.value.started) router.push('/planner/daily')
-  else recordRunning.value = true
+  if (!result.value.started) { recordRunning.value = true; return }
+  approved = agreed
+  await router.push('/planner/daily')
+  approved = ''
 }
 const query = ref('')
 const filters = ref({ category: '전체', state: '전체' })
@@ -149,6 +154,9 @@ let sent = ''
 // 수정 범위를 바꿀 때 적던 입력을 범위별로 둔다. 돌아오면 그때의 기준(base)째로 되돌려, 저장이 그 뒤의 변경을 모르고 덮지 않게 한다(IMP-076 (1))
 const stash = ref({})
 const snapshot = () => JSON.stringify([{ ...detailDraft.value, attendeeIds: [...(detailDraft.value.attendeeIds ?? [])].sort() }, occurrenceDraft.value])
+// 저장하지 않은 입력. 다른 수정 범위에 남은 것도 센다
+const typed = () => snapshot() !== pristine.value || Object.keys(stash.value).length > 0
+const inputKey = () => snapshot() + JSON.stringify(stash.value)
 let detailFocus = () => {}
 
 function openModal() { openPostComposer('일정') }
@@ -300,6 +308,21 @@ async function confirmDrop() {
   })
   return ok && alive && showDetailModal.value && base.value === opened && session.userId === owner && !locked.value && !blocked.value
 }
+// 이 창이 열린 동안의 확인은 창·일정·계정이 바뀌거나 저장·삭제가 시작되면 실행하지 않은 것으로 닫는다. 남겨 두면 늦게 누른 "확인"이 삭제나 기록 시작을 보낸다
+watch([showDetailModal, base, () => session.userId, locked], (_, [wasOpen]) => { if (wasOpen) confirmState.resolve?.(false) }, { flush: 'sync' })
+// 기록 시작 때 버려도 된다고 답한 입력. 시작한 뒤의 이동에서 같은 것을 다시 묻지 않는다
+let approved = ''
+/** 적던 일정 창을 두고 다른 화면으로 가도 되면 true. 저장하는 중이면 실패해도 알림에 입력이 남아 묻지 않는다. */
+async function mayLeave() {
+  if (!showDetailModal.value || saving.state.status === 'saving' || !typed() || inputKey() === approved) return true
+  return await tbConfirm({
+    tone: 'destructive',
+    title: tr('작성 중인 내용을 버릴까요?'),
+    description: tr('지금까지 입력한 내용은 저장되지 않아요.'),
+    confirmLabel: tr('버리기'),
+  })
+}
+onBeforeRouteLeave(mayLeave)
 // keepMine은 비교 화면을 지우기 전에 묻는다. 이어지는 run이 같은 것을 다시 묻지 않게 한다
 let asked = false
 async function run(task, retry, key) {
@@ -506,8 +529,8 @@ async function removeActive() {
     description: (isRepeating(active.value) ? tr('반복 일정이라 모든 회차가 함께 지워져요.') + ' ' : '') + deleteScopeText(eventMode.value),
     confirmLabel: tr('일정 삭제'),
   }))) return
-  // 확인 창은 쿼리만 바뀌면 그대로 있다. 묻는 사이 다른 일정이 열렸으면 그 일정을 지우지 않는다
-  if (base.value !== opened) return
+  // 화면이 사라지면 위의 감시도 멈춘다
+  if (!alive) return
   // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
   const target = conflict.value ? conflict.value.latest : opened ?? active.value
   const result = await removing.run(() => eventStore.remove(target))
@@ -606,7 +629,7 @@ watch([opening, events], ([key]) => {
     </aside>
   </div>
 
-<TbModal v-if="showDetailModal" :title="occurrenceDate ? tr('일정 회차') : tr('일정 상세')" :edit-resource="'event:' + activeId" :locked="locked" :dirty="!locked && (snapshot() !== pristine || Object.keys(stash).length > 0)" @close="closeDetail">
+<TbModal v-if="showDetailModal" :title="occurrenceDate ? tr('일정 회차') : tr('일정 상세')" :edit-resource="'event:' + activeId" :locked="locked" :dirty="!locked && typed()" @close="closeDetail">
     <template v-if="occurrenceDate">
       <p>{{ tr('{date} ({day}) 회차예요.', { date: occurrenceDate, day: weekdayOf(occurrenceDate) }) }}</p>
       <div class="segmented-tab" role="group" :aria-label="tr('수정 범위')">

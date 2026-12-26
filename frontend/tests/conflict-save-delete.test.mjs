@@ -729,12 +729,13 @@ test('일정을 지우는 중에 뒤로 가기로 다른 일정이 열리면, �
   }
 })
 
-test('일정 삭제를 확인하는 사이 뒤로 가기로 다른 일정이 열리면, 확인을 눌러도 그 일정을 지우지 않는다', async () => {
+test('일정 삭제를 확인하는 사이 뒤로 가기로 다른 일정이 열리면, 확인 창이 닫히고 어느 일정도 지우지 않는다', async () => {
   const { app, vm, server, back } = await liveEvents()
   vm.removeActive()
   await flush()
   await back()
-  confirmState.resolve(true)
+  assert.equal(confirmState.open, false)
+  confirmState.resolve?.(true)
   await flush()
   assert.deepEqual([server.take().map(brief), [...server.db.keys()]], [[], ['d1', 'd2']])
   app.unmount()
@@ -2989,3 +2990,186 @@ test('삭제 요청 중에 다른 기록으로 가면 지운 뒤 그 기록을 �
   type('새로 적은 제목')
   assert.deepEqual([screen.warns(), await screen.move('/other')], [true, [true, detail.one('d2')]])
 }))
+
+/* ---------- 삭제 확인이 떠 있는 사이 바뀐 것(IMP-080 ⑬) ---------- */
+const deletes = (server) => server.take().filter((sent) => sent.method === 'DELETE').map(brief)
+
+test('삭제 확인이 떠 있는 사이 창을 닫거나, 다른 일정을 열거나, 계정이 바뀌거나, 저장이 시작되면 확인 창이 닫히고 삭제를 보내지 않는다', async (t) => {
+  // 붙잡은 저장은 끝에 놓아 준다. 두면 요청의 시간 제한 타이머가 시험 프로세스를 붙든다
+  let release = () => {}
+  const changes = {
+    '창을 닫음': ({ vm }) => vm.closeDetail(),
+    '창을 다시 엶': ({ vm }) => vm.openDetail(),
+    '계정이 바뀜': () => { session.userId = 'u2' },
+    '저장이 시작됨': ({ vm, server }) => { release = holdOne(server, 'PUT'); vm.saveDetail() },
+    '화면이 사라짐': ({ unmount }) => unmount(),
+  }
+  for (const [name, change] of Object.entries(changes)) {
+    const view = await eventWindow(t, { date: '' })
+    view.server.take()
+    await view.press('반복 전체 삭제하기')
+    assert.equal(confirmState.open, true, name)
+    change(view)
+    await flush()
+    // 앱에서는 화면이 사라질 때 확인 창의 호스트(TbConfirmHost)가 경로를 보고 닫는다. 여기는 호스트가 없어 '확인'을 눌러 본다
+    if (name !== '화면이 사라짐') assert.equal(confirmState.open, false, `${name}: 확인 창이 남지 않는다`)
+    confirmState.resolve?.(true)
+    await flush()
+    assert.deepEqual([deletes(view.server), view.server.db.has(view.id)], [[], true], name)
+    release()
+    release = () => {}
+    await flush()
+  }
+})
+
+test('나누기를 다시 불러오는 사이 삭제를 눌렀는데 저장된 것으로 확인돼 창이 닫히면 확인 창도 닫힌다', async (t) => {
+  const screen = await eventWindow(t)
+  await loseSplit(screen)
+  const { vm, server, press } = screen
+  await press('전체 반복')
+  const release = holdOne(server, 'GET'), checking = vm.recheckSplit()
+  await flush()
+  await press('반복 전체 삭제하기')
+  assert.equal(confirmState.open, true)
+  release()
+  await checking
+  await flush()
+  assert.deepEqual([vm.showDetailModal, confirmState.open], [false, false])
+  confirmState.resolve?.(true)
+  await flush()
+  assert.deepEqual(deletes(server), [])
+})
+
+/* ---------- 일정 창에서 다른 화면으로 나가기(IMP-080 ⑫) ---------- */
+const LEAVE = ['작성 중인 내용을 버릴까요?', '지금까지 입력한 내용은 저장되지 않아요.', '버리기']
+const START = 'POST /api/planner/recordings/start'
+
+/** 일정 화면을 RouterView 안에서 돌려 창을 연다. 나가기 확인은 RouterView가 그린 화면에만 붙는다. */
+async function routedEvent(t, date = DAY) {
+  const id = 'e' + ++seriesNo, server = await signIn('/api/schedules', [{ ...SERIES, id }])
+  localStorage.clear()
+  const requests = []
+  server.fail = (method, path) => { requests.push(`${method} ${path}`); return 0 }
+  const Events = (await load('views/events/EventListView.vue')).default
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/events', component: Events }, { path: '/:p(.*)*', component: { render: () => null } }] })
+  const node = () => ({})
+  const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {} })
+  const app = createApp({ render: () => h(RouterView) }).use(router).provide(ssrContextKey, {})
+  let vm
+  app.mixin({ created() { if (this.$.type === Events) vm = this.$.setupState } })
+  app.config.warnHandler = () => {}
+  await router.push('/events')
+  app.mount({})
+  t.after(() => { app.unmount(); confirmState.resolve?.(false) })
+  await flush()
+  vm.activeId = id
+  vm.openDetail(date)
+  const at = () => router.currentRoute.value.path
+  /** 링크처럼 옮겨 본다. 물으면 yes로 답한다. 물은 내용과 그 뒤의 주소를 돌려준다. */
+  const move = async (to, yes = false) => {
+    const moving = router.push(to)
+    await flush()
+    const asked = asking()
+    if (asked) await reply(yes)
+    await moving
+    await flush()
+    return [asked, at()]
+  }
+  return { vm, server, id, requests, at, move, started: () => requests.filter((r) => r === START).length }
+}
+const reply = answer
+
+test('일정 창에 적은 것이 있으면 연결 기록으로 옮기기 전에 묻는다. 취소하면 창과 입력이 남는다', async (t) => {
+  const { vm, move } = await routedEvent(t, '')
+  vm.detailDraft.title = '적던 제목'
+  assert.deepEqual(await move('/tasks/t1'), [LEAVE, '/events'])
+  assert.deepEqual([vm.showDetailModal, vm.detailDraft.title], [true, '적던 제목'])
+  assert.deepEqual(await move('/planner/daily', true), [LEAVE, '/planner/daily'])
+})
+
+test('다른 수정 범위에만 적은 것이 있어도 묻고, 취소하면 그 입력이 남는다', async (t) => {
+  const { vm, move } = await routedEvent(t)
+  vm.occurrenceDraft.title = '회차에 적은 제목'
+  vm.selectScope('all')
+  assert.deepEqual(await move('/tasks/t1'), [LEAVE, '/events'])
+  vm.selectScope('this')
+  assert.equal(vm.occurrenceDraft.title, '회차에 적은 제목')
+})
+
+test('적은 것이 없거나, 처음 값으로 돌렸거나, 적던 창을 닫았으면 옮길 때와 기록을 시작할 때 묻지 않는다', async (t) => {
+  for (const [name, edit] of Object.entries({
+    '적지 않음': () => {},
+    '처음 값으로 돌림': (vm) => { vm.detailDraft.title = '바꾼 제목'; vm.detailDraft.title = '회의' },
+    '적던 창을 닫음': (vm) => { vm.detailDraft.title = '바꾼 제목'; vm.closeDetail() },
+  })) {
+    const { vm, move } = await routedEvent(t, '')
+    edit(vm)
+    assert.deepEqual(await move('/tasks/t1'), [null, '/tasks/t1'], name)
+  }
+  const { vm, at, started } = await routedEvent(t, '')
+  await vm.startRecord()
+  assert.deepEqual([asking(), started(), at()], [null, 1, '/planner/daily'])
+})
+
+test('적은 것이 있으면 기록 시작 전에 한 번만 묻는다. 취소하면 보내지 않고 창과 입력이 남는다', async (t) => {
+  const { vm, at, started, requests } = await routedEvent(t, '')
+  vm.detailDraft.title = '적던 제목'
+  requests.length = 0
+  let job = vm.startRecord()
+  await flush()
+  assert.deepEqual([asking(), requests], [LEAVE, []])
+  await answer(false)
+  await job
+  assert.deepEqual([started(), at(), vm.showDetailModal, vm.detailDraft.title], [0, '/events', true, '적던 제목'])
+  job = vm.startRecord()
+  await flush()
+  await answer(true)
+  assert.deepEqual([asking(), started(), at()], [null, 1, '/planner/daily'])
+  await job
+})
+
+test('기록 시작을 묻는 사이 창을 닫거나 계정이 바뀌면 보내지 않는다', async (t) => {
+  for (const [name, change] of Object.entries({ '창을 닫음': (vm) => vm.closeDetail(), '계정이 바뀜': () => { session.userId = 'u2' } })) {
+    const { vm, started } = await routedEvent(t, '')
+    vm.detailDraft.title = '적던 제목'
+    const job = vm.startRecord()
+    await flush()
+    change(vm)
+    await flush()
+    assert.equal(confirmState.open, false, name)
+    await job
+    assert.equal(started(), 0, name)
+  }
+})
+
+test('기록을 시작하지 못했거나 진행 중인 기록이 있으면 입력이 남고, 다음에 옮길 때 다시 묻는다', async (t) => {
+  for (const [name, fail] of Object.entries({ '시작 실패': (path) => (path === '/api/planner/recordings/start' ? 500 : 0), '진행 중인 기록이 있음': null })) {
+    const { vm, server, move, at } = await routedEvent(t, '')
+    if (fail) server.fail = (method, path) => fail(path)
+    // 진행 중인 기록: 현재 기록 조회가 active를 돌려준다
+    const answerOf = server.answer
+    if (!fail) server.answer = async (method, path, body) => (path === '/api/planner/recordings/current' ? [200, { active: { id: 'r1' } }] : answerOf(method, path, body))
+    vm.detailDraft.title = '적던 제목'
+    const job = vm.startRecord()
+    await flush()
+    await answer(true)
+    await job
+    assert.deepEqual([at(), vm.showDetailModal, vm.detailDraft.title], ['/events', true, '적던 제목'], name)
+    assert.deepEqual(await move('/tasks/t1'), [LEAVE, '/events'], name)
+  }
+})
+
+test('기록을 시작하는 요청이 가는 중에 더 적으면, 플래너로 옮기기 전에 다시 묻는다', async (t) => {
+  const { vm, server, at } = await routedEvent(t, '')
+  vm.detailDraft.title = '적던 제목'
+  const release = holdOne(server, 'POST'), job = vm.startRecord()
+  await flush()
+  await answer(true)
+  vm.detailDraft.title = '요청 중에 더 적은 제목'
+  release()
+  await flush()
+  assert.deepEqual([asking(), at()], [LEAVE, '/events'])
+  await answer(false)
+  await job
+  assert.deepEqual([at(), vm.detailDraft.title], ['/events', '요청 중에 더 적은 제목'])
+})
