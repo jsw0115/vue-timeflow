@@ -41,17 +41,22 @@ let pages = 0
 // 켤 때 거절돼 로그인 화면으로 보낸 창(main.js가 넘기는 함수를 부른 횟수만큼 담긴다)
 let sent
 const kicked = (page) => sent.filter((each) => each === page).length
+// 창마다의 화면 사건. session.js가 여기에 듣는다
+const screens = new WeakMap()
 /** 창 하나(또는 새로 고친 창)의 화면. api는 preload의 다리, protocol은 화면 주소의 앞부분이다 */
 async function open(api, protocol) {
   if (api) globalThis.timeflowDesktop = api
   if (protocol) globalThis.location = { protocol }
+  const screen = new EventTarget()
+  globalThis.addEventListener = screen.addEventListener.bind(screen)
   try {
     const copy = path.join(box, String(++pages))
     fs.cpSync(fileURLToPath(new URL('../src/features/auth', import.meta.url)), copy, { recursive: true })
     const page = await import(pathToFileURL(path.join(copy, 'session.js')))
     await new Promise((drawn) => page.drawSignedIn(drawn, () => sent.push(page)))
+    screens.set(page, screen)
     return page
-  } finally { delete globalThis.timeflowDesktop; delete globalThis.location }
+  } finally { delete globalThis.timeflowDesktop; delete globalThis.location; delete globalThis.addEventListener }
 }
 
 /* ---------------- 앱 쪽 ---------------- */
@@ -335,6 +340,28 @@ test('연결 끊김·5xx는 만료가 아니다. 저장 로그인을 두고 그�
     assert.deepEqual([kicked(page), page.sessionNotice.ended, user(page), files()], [0, false, 'u1', kept], String(down))
   }
   server.down = null; server.revoked = true
+  assert.equal(await call(page), 401)
+  assert.equal(kicked(page), 1)
+})
+
+/** 사용자가 화면에 한 일. inForm은 누른 곳이 폼 안인가다 */
+const act = (page, type, inForm = false) => { const screen = screens.get(page); screen.closest = (selector) => (inForm && selector === 'form' ? screen : null); screen.dispatchEvent(new Event(type)) }
+
+test('적거나 넣은 것이 있으면 켤 때 거절돼도 옮기지 않고, 만료 안내는 남긴다', async () => {
+  for (const [type, inForm] of [['input'], ['change'], ['paste'], ['drop'], ['click', true]]) {
+    server.revoked = false
+    const { page } = await restart()
+    act(page, type, inForm)
+    server.revoked = true
+    assert.equal(await call(page), 401, type)
+    assert.deepEqual([kicked(page), page.sessionNotice.ended, user(page)], [0, true, undefined], type)
+  }
+})
+
+test('폼 밖을 누르기만 했으면 켤 때 거절된 로그인은 전처럼 옮긴다', async () => {
+  const { page } = await restart()
+  act(page, 'click')
+  server.revoked = true
   assert.equal(await call(page), 401)
   assert.equal(kicked(page), 1)
 })

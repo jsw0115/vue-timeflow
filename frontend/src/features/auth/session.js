@@ -25,6 +25,10 @@ let ending = null
 // 되살린 저장 로그인을 서버가 아직 받아들이지 않았다. 그때의 거절만 savedRejected를 부른다(DEC-192)
 // shortcut: 화면마다의 메모리라 새로 고치거나 다시 연 주 창은 처음부터 센다. 한 실행 전체로 세려면 주 프로세스가 기억해야 한다
 let unproven = false, savedRejected
+// 적거나 넣은 것이 있으면 옮기지 않는다. 로그인 화면은 앱 셸 밖이라 작성 중인 창이 묻지 않고 사라진다. click은 눌러서 채우는 칸(색 견본·요일 단추)이 있는 폼 안만 본다
+for (const type of ['input', 'change', 'paste', 'drop', 'click']) globalThis.addEventListener?.(type, (event) => {
+  if (type !== 'click' || event.target?.closest?.('form')) unproven = false
+}, true)
 // 마지막으로 보낸, 앞 토큰을 끊는 요청의 답(sendForTokens). 실패해도 거절하지 않는다. 401을 받으면 갱신하기 전에 이미 끝나, 그 갱신과 서로 기다리다 멈추지 않는다
 let changing = null
 function show(value) {
