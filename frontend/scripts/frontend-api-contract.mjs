@@ -288,6 +288,7 @@ const signedIn = { userId: string(36), email: { type: 'string', format: 'email' 
 const recoveryCodes = { type: 'array', items: { type: 'string' }, minItems: 10, maxItems: 10 }
 const checked = { failedBefore: integer(0), recoveryLeft: integer(0, 10) }
 const responseOverrides = {
+  'GET /api/admin/monitoring': flexible({ requests: filled({ count: integer(0), serverErrors: integer(0), unavailable: integer(0), averageMs: integer(0), maxMs: integer(0) }) }),
   'POST /api/auth/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }), 'POST /api/admin/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }),
   'POST /api/auth/2fa/confirm': filled({ ...signedIn, recoveryCodes }),
   'POST /api/auth/2fa/verify': filled({ ...signedIn, ...checked }),

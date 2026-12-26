@@ -66,6 +66,11 @@ management:
   health:
     mail.enabled: ${MAIL_HEALTH_ENABLED:false}
     redis.enabled: ${app.chat.enabled:false}
+  metrics:
+    # 상한을 넘은 경로는 세지 않는다. 기본값 100보다 API 경로가 많다
+    web.server.max-uri-tags: 1000
+    # 최댓값 버퍼가 3개라 요청의 최댓값이 40~60분 남는다
+    distribution.expiry.http.server.requests: 20m
 
 logging:
   config: classpath:log4j2.xml
