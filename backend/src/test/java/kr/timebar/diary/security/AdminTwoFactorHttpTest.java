@@ -813,6 +813,8 @@ class AdminTwoFactorHttpTest {
         assertTrue(twoFactor.registered(target.id()));
         assertTrue(twoFactor.registered(boss.id()));
         assertEquals(List.of(), audits("TWO_FACTOR_RESET"));
+        assertEquals(List.of(), passwordFailures(boss.id()));
+        assertEquals(List.of(), passwordFailures(ops.getId()));
 
         var row = ok(post("/api/admin/users/" + target.id() + "/2fa-reset", asBoss, CONFIRM));
 
@@ -1112,6 +1114,7 @@ class AdminTwoFactorHttpTest {
             assertTrue(audits("USER_UPDATE").stream().noneMatch(row -> target.id().equals(row.get("target"))));
 
             assertEquals("ACTIVE", ok(put(target.id(), access, revive(PASSWORD))).text("status"));
+            assertEquals("ACTIVE", jdbc.queryForObject("SELECT st FROM users WHERE id=?", String.class, target.id()));
             assertEquals(List.of(0), passwordFailures(boss.getId()));
             assertFalse(audits("USER_UPDATE").toString().contains(PASSWORD));
         }
