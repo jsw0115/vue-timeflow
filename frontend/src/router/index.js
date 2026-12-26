@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, createWebHashHistory, createMemoryHistory } from 'vue-router'
 import { plannerLanding } from '../store/plannerPreferences'
 import { scrollTopOnPathChange } from './scrollTop.mjs'
+import { holdWhileAsking } from './holdWhileAsking.mjs'
 
 // 메인
 import HomeView from '../views/home/HomeView.vue'
@@ -398,3 +399,4 @@ export const router = createRouter({
   routes,
 })
 router.afterEach(scrollTopOnPathChange)
+holdWhileAsking(router)
