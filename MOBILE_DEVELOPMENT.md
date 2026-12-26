@@ -64,6 +64,16 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 
 브라우저 개발 서버는 `/api`를 `DEV_API_TARGET`로 프록시하며 기본은 `http://127.0.0.1:8080`입니다. 이 프록시는 Vite 개발 서버 전용입니다. `VITE_API_BASE_URL`은 브라우저가 직접 부를 API 주소이며 빌드 결과에서 공개되므로 비밀값을 넣지 않습니다. 정적 Capacitor 번들에는 Vite 프록시가 없으므로 API 서버의 접근 가능한 주소와 CORS 설정이 필요합니다. Android 앱의 화면은 `https://localhost`에서 열리므로 `http://10.0.2.2:8080`은 평문을 허용해도 섞인 콘텐츠로 막힙니다. 대신 `adb reverse`로 에뮬레이터의 `localhost:8080`을 개발 PC에 잇고 `http://localhost:8080`을 부릅니다. 이 연결은 에뮬레이터나 adb 서버가 다시 뜨면 사라집니다. 평문은 debug 빌드의 `localhost`에만 허용되고(`android/app/src/debug/`) release에는 들어가지 않습니다. iOS Simulator도 Mac의 LAN/loopback 접근과 서버 바인딩을 실제로 확인해야 합니다. 운영 설정, ATS, Android cleartext 정책을 넓게 완화하지 않습니다.
 
+### 공개 포트폴리오 링크
+
+앱 화면의 주소(`capacitor://localhost`, `https://localhost`, `timebar://app`)는 앱 밖에서 열리지 않습니다. 앱에서 공개 링크를 만들고 복사하려면 공개 웹의 주소를 `VITE_PUBLIC_WEB_URL`로 넣어 빌드합니다(`mobile:sync`·`mobile:ios`·`mobile:android`·`desktop:build`). 이 값이 비었거나 쿼리(`?`) 없는 http(s) 주소가 아니면 앱은 링크 만들기를 막고 웹에서 만들라고 알립니다. 웹 빌드는 이 값을 쓰지 않습니다.
+
+```sh
+VITE_PUBLIC_WEB_URL=https://example.com npm run mobile:sync        # frontend
+```
+
+공개 웹이 `VITE_ROUTER_MODE=hash`(GitLab Pages용 `build:pages`는 늘 이 값입니다)면 `"https://example.com/app/#"`처럼 `#`까지 적습니다. `.env` 파일에서는 따옴표가 없으면 `#` 뒤가 주석으로 잘립니다. 주소가 실제 공개 웹과 맞는지는 빌드가 확인하지 않으므로, 배포 전에 만든 링크를 다른 기기에서 열어 봅니다.
+
 ## 모바일 UI와 기능
 
 `frontend/index.html`에는 `viewport-fit=cover`와 `interactive-widget=resizes-content`가 이미 있습니다. `frontend/src/shell/viewport.js`가 뷰포트 높이를 관리합니다. 레이아웃, 키보드, safe area, 회전, 시스템 뒤로 가기는 실제 기기 크기에서 확인해야 합니다. 앱에서 이것들을 맡는 코드와 네이티브 플러그인은 아래 '앱의 시스템 동작'에 있습니다. Maestro 흐름은 아직 저장소에 없습니다. 앱의 실제 주요 사용자 흐름을 확인한 뒤 `.maestro/flows`에 시나리오를 작성하고, 인증 비밀정보는 저장하지 마세요.

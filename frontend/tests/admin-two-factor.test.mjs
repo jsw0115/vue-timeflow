@@ -521,6 +521,75 @@ describe('화면', () => {
   })
 
   const rolePassword = (users) => users.inputs().find((el) => el.type === 'password')
+  const RESET_TITLE = '‘이름-u2’의 2단계 인증을 초기화할까요?', UNBLOCK_TITLE = '이름-u2님을 활성 상태로 바꿀까요?'
+  const passwordIn = (view, title) => within(dialog(view, title)).find('input')[0]
+  async function sendPassword(view, title, label) { await type(passwordIn(view, title), PASSWORD); await press(within(dialog(view, title)), label) }
+  /** u2(관리자)와 u3(일반)이 정지된 목록으로 바꾼다. */
+  function suspended(t) {
+    const LIST = 'GET /api/admin/users?page=0&size=100', { [LIST]: list } = handle
+    handle[LIST] = () => reply(200, { items: [PEOPLE[0], row('u2', { status: 'SUSPENDED' }), row('u3', { role: 'USER', roles: [], status: 'SUSPENDED' }), row('u4')], total: 4 })
+    t.after(() => { handle[LIST] = list })
+  }
+  const exact = (view, label) => view.find('button').filter((el) => textOf(el).trim() === label)
+
+  test('관리자 계정의 정지 해제만 현재 비밀번호를 묻는다. 정지와 일반 계정의 해제는 확인 창 그대로다', async (t) => {
+    suspended(t)
+    await shell()
+    const view = await draw('views/admin/AdminUsersView.vue')
+    exact(view, '정지 해제')[0].on.click(); await flush()
+    assert.deepEqual([confirmState.open, button(within(dialog(view, UNBLOCK_TITLE)), '상태 바꾸기')['data-variant']], [false, 'primary'])
+    assert.match(textOf(dialog(view, UNBLOCK_TITLE)), /그 계정은 모든 기기에서 다시 로그인해야 해요./)
+    await sendPassword(view, UNBLOCK_TITLE, '상태 바꾸기')
+    assert.deepEqual([dialog(view, UNBLOCK_TITLE), sent.find((each) => each.call === 'PUT /api/admin/users/u2').given], [undefined, { status: 'ACTIVE', currentPassword: PASSWORD }])
+    assert.ok(view.text().includes('이름-u2님을 활성 상태로 바꿨어요.'))
+    for (const [label, id, status] of [['정지 해제', 'u3', 'ACTIVE'], ['정지', 'u4', 'SUSPENDED']]) {
+      exact(view, label).at(-1).on.click(); await flush()
+      assert.deepEqual([confirmState.open, view.find('dialog').length], [true, 0], label)
+      confirmState.resolve(true); await flush()
+      assert.deepEqual(sent.find((each) => each.call === `PUT /api/admin/users/${id}`).given, { status }, label)
+    }
+  })
+
+  for (const [name, open, title, label, call, action, note] of [
+    ['정지 해제', '정지 해제', UNBLOCK_TITLE, '상태 바꾸기', 'PUT /api/admin/users/u2', '상태 변경', '그 계정은 모든 기기에서 다시 로그인해야 해요.'],
+    ['2단계 인증 초기화', '2단계 인증 초기화', RESET_TITLE, '초기화', 'POST /api/admin/users/u2/2fa-reset', '2단계 인증 초기화 작업', '비밀번호가 새었을 수 있으면 초기화하지 마세요.'],
+  ]) test(`비밀번호 창(${name}): 거절은 창 안에 보이고, 실패하거나 닫으면 입력을 비운다. 두 번 보내지 않는다`, async (t) => {
+    suspended(t)
+    await shell()
+    const view = await draw('views/admin/AdminUsersView.vue')
+    const box = () => dialog(view, title), field = () => passwordIn(view, title), inWindow = () => within(box())
+    const alerts = () => inWindow().find('p').filter((el) => el.role === 'alert').map(textOf).join(' ')
+    const start = async () => { exact(view, open)[0].on.click(); await flush() }
+    await start()
+    assert.deepEqual([field().type, field().autocomplete, field().value], ['password', 'current-password', ''])
+    // 안내는 처음 포커스를 받는 칸의 설명이다. 빈 항목 없이 모든 id가 창 안의 글을 가리킨다
+    const described = () => field()['aria-describedby'].split(' ').map((id) => inWindow().find('p').find((el) => el.id === id))
+    assert.ok('data-initial-focus' in field(), '처음 포커스는 비밀번호 칸')
+    assert.deepEqual([described().every(Boolean), textOf(described()[0]).includes(note), described()[0].class], [true, true, 'ask-note'], '안내가 칸에 이어지고 본문 글자다')
+    assert.match(readFileSync(new URL('../src/views/admin/AdminUsersView.vue', import.meta.url), 'utf8'), /\.ask-note \{[^}]*font-size: var\(--t-body-size\)/, '전역 p는 14px이라 본문 크기를 정해 둔다')
+    for (const empty of ['', '   ']) {
+      await type(field(), empty); await press(inWindow(), label)
+      assert.deepEqual([calls(call), field()['aria-invalid'], textOf(box()).includes('현재 비밀번호를 입력해주세요.')], [[], 'true', true], '빈칸·공백만 있으면 보내지 않는다')
+    }
+    for (const [status, message] of [[400, '비밀번호가 맞지 않아요.'], [403, `현재 비밀번호를 여러 번 틀려 ${action}을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.`]]) {
+      refuse(call, status, message); await type(field(), ` ${PASSWORD} `); await press(inWindow(), label)
+      assert.deepEqual([textOf(box()).includes(message), field().value, field()['aria-invalid'], alerts()], [true, '', 'true', ''], message)
+      assert.equal(sent.at(-1).given.currentPassword, ` ${PASSWORD} `, '앞뒤 공백을 자르지 않는다')
+      assert.deepEqual([described().length, described().every(Boolean)], [3, true], '안내·도움말·오류가 모두 이어진다')
+    }
+    refuse(call, 409, '관리자 계정이 아니에요.'); await sendPassword(view, title, label)
+    assert.deepEqual([alerts().includes('관리자 계정이 아니에요.'), field().value, field()['aria-invalid']], [true, '', undefined])
+    await type(field(), PASSWORD); await press(inWindow(), '취소')
+    assert.equal(box(), undefined)
+    await start()
+    assert.deepEqual([field().value, field()['aria-invalid'], alerts()], ['', undefined, ''], '닫으면 지운다')
+    const before = calls(call).length, gate = hold(call), form = inWindow().find('form')[0], submit = async () => { form.on.submit({ preventDefault() {} }); await flush() }
+    await type(field(), PASSWORD); await submit(); await submit(); await press(inWindow(), '는 중'); await press(inWindow(), '취소')
+    box().on.close(); await flush()
+    assert.deepEqual([calls(call).length - before, Boolean(box()), Boolean(field().readonly)], [1, true, true], '보내는 동안에는 한 번만 보내고 닫히지 않는다')
+    gate.release(); await flush()
+    assert.equal(box(), undefined)
+  })
 
   test('역할 창은 현재 비밀번호를 묻고 보낸다(DEC-191). 성공하거나 닫으면 지우고, 잠긴 403은 서버의 까닭을 보인다', async () => {
     await shell()
@@ -651,11 +720,13 @@ describe('화면', () => {
     assert.ok(users.text().includes(VERIFY_TITLE))
     await recheck()
     assert.ok(!users.text().includes(VERIFY_TITLE), '역할 창')
+    await press(within(dialog(users, '이름-u2님의 역할')), '취소')
     refuse('POST /api/admin/users/u2/2fa-reset', 428, VERIFY_TITLE)
-    void press(users, '2단계 인증 초기화'); await flush(); confirmState.resolve(true); await flush()
+    await press(users, '2단계 인증 초기화'); await sendPassword(users, RESET_TITLE, '초기화')
     assert.ok(users.text().includes(VERIFY_TITLE))
     await recheck()
-    assert.ok(!users.text().includes(VERIFY_TITLE), '목록 위의 안내')
+    assert.ok(!users.text().includes(VERIFY_TITLE), '비밀번호 창')
+    await press(within(dialog(users, RESET_TITLE)), '취소')
     await press(view, '2단계 인증'); await press(view, '인증 앱 바꾸기'); await type(view.inputs()[0], PASSWORD)
     for (const [call, label, value] of [[SETUP, '계속', PASSWORD], [CONFIRM, '등록하기', CODE]]) {
       refuse(call, 428, VERIFY_TITLE); await press(inWindow(), label)
@@ -773,7 +844,9 @@ describe('화면', () => {
   for (const [label, sending, call] of [['정지', '바꾸는 중', 'PUT /api/admin/users/u2'], ['강제 로그아웃', '처리하는 중', 'POST /api/admin/users/u2/force-logout'], ['2단계 인증 초기화', '처리하는 중', 'POST /api/admin/users/u2/2fa-reset']]) test(`사용자 관리의 [${label}]: 보내는 동안에도 누른 단추는 포커스를 받을 수 있고, 다시 눌러도 또 묻지 않는다`, async () => {
     await shell()
     const view = await draw('views/admin/AdminUsersView.vue'), gate = hold(call), pressed = view.find('button').find((el) => textOf(el).includes(label))
-    pressed.on.click(); await flush(); confirmState.resolve(true); await flush()
+    pressed.on.click(); await flush()
+    if (label === '2단계 인증 초기화') await sendPassword(view, RESET_TITLE, '초기화')
+    else { confirmState.resolve(true); await flush() }
     // 막힌(disabled) 단추는 브라우저가 포커스를 빼앗아, 다시 확인하는 창을 닫아도 돌아올 곳이 없다
     const others = view.find('button').filter((el) => el !== pressed && el.class.includes('review'))
     assert.deepEqual([textOf(pressed), Boolean(pressed.disabled), pressed['aria-disabled'], pressed['aria-busy'], others.length > 4, others.every((el) => el.disabled)], [sending, false, 'true', 'true', true, true])
@@ -817,15 +890,18 @@ describe('화면', () => {
     await shell()
     const view = await draw('views/admin/AdminUsersView.vue'), resets = () => view.find('button').filter((el) => textOf(el).includes(RESET))
     assert.deepEqual([resets().length, view.text().split(BEFORE).length - 1], [1, 1], '내 계정과 일반 계정에는 없다')
-    void press(view, RESET); await flush()
-    assert.deepEqual([confirmState.opts.title, confirmState.opts.confirmLabel, confirmState.opts.tone], ['‘이름-u2’의 2단계 인증을 초기화할까요?', '초기화', 'destructive'])
-    assert.match(confirmState.opts.description, /비밀번호가 새었을 수 있으면 초기화하지 마세요. 먼저 등록한 사람이 계정을 갖게 돼요./, '비밀번호가 샌 계정은 초기화하지 않게 알린다')
-    confirmState.resolve(false); await flush()
-    assert.deepEqual(calls(POST_RESET), [])
+    const box = () => dialog(view, RESET_TITLE)
+    await press(view, RESET)
+    assert.deepEqual([confirmState.open, button(within(box()), '초기화')['data-variant']], [false, 'destructive'])
+    assert.match(textOf(box()), /비밀번호가 새었을 수 있으면 초기화하지 마세요. 먼저 등록한 사람이 계정을 갖게 돼요./, '비밀번호가 샌 계정은 초기화하지 않게 알린다')
+    await press(within(box()), '취소')
+    assert.deepEqual([box(), calls(POST_RESET)], [undefined, []])
+    await press(view, RESET)
     hold(POST_RESET).release(() => { throw new TypeError('Failed to fetch') })
-    void press(view, RESET); await flush(); confirmState.resolve(true); await flush()
-    assert.match(view.text(), /초기화하지 못했어요. 연결을 확인하고 다시 시도해 주세요./)
-    void press(view, RESET); await flush(); confirmState.resolve(true); await flush()
+    await sendPassword(view, RESET_TITLE, '초기화')
+    assert.match(textOf(box()), /초기화하지 못했어요. 연결을 확인하고 다시 시도해 주세요./)
+    await sendPassword(view, RESET_TITLE, '초기화')
+    assert.deepEqual([box(), sent.filter((each) => each.call === POST_RESET).at(-1).given], [undefined, { currentPassword: PASSWORD }])
     assert.match(view.text(), /2단계 인증을 초기화했어요. 다음에 로그인할 때 다시 등록해요./)
     A.adminAccess.roles = ['ADMIN_OPS']; await flush()
     assert.equal(resets().length, 0)
@@ -850,11 +926,11 @@ describe('화면', () => {
   test('서버가 화면에 보이는 문구는 모두 사전에 있고, 화면이 가르는 409 문구는 서버와 같다', async () => {
     const java = readFileSync(new URL('../../backend/src/main/java/kr/timebar/diary/operations/AdminTwoFactorService.java', import.meta.url), 'utf8')
     const messages = [...java.matchAll(/"([^"]*[가-힣][^"]*[.요])"/g)].map((m) => m[1]).filter((text) => !text.includes('ADMIN_2FA_ENABLED'))
-    const actions = [...java.matchAll(/confirmPassword\(account, body, "([^"]+)"\)/g)].map((m) => `현재 비밀번호를 여러 번 틀려 ${m[1]}을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.`)
+    const actions = [...java.matchAll(/confirmPassword\((?:account|actor), body, "\w+", "([^"]+)"\)/g)].map((m) => `현재 비밀번호를 여러 번 틀려 ${m[1]}을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.`)
     // 초기화의 거절 문구는 AdminService에 있다
     const admin = readFileSync(new URL('../../backend/src/main/java/kr/timebar/diary/operations/AdminService.java', import.meta.url), 'utf8')
     const refusals = [...admin.match(/UserEntity lockForTwoFactorReset[\s\S]*?return account;/)[0].matchAll(/"([^"]*[가-힣][^"]*)"/g)].map((m) => m[1])
-    assert.ok(messages.length >= 11 && actions.length === 2 && refusals.length === 2)
+    assert.ok(messages.length >= 11 && actions.length === 3 && refusals.length === 2)
     assert.deepEqual([...messages, ...actions, ...refusals, VERIFY_TITLE, UNKNOWN].filter((text) => !EN[text]), [])
     // 새 화면의 한국어 글자는 변수에 담아 tr에 넘기는 것까지 사전에 있다
     for (const file of ['features/admin/TwoFactorCode.vue', 'features/admin/TwoFactorSetup.vue', 'features/admin/MyTwoFactor.vue', 'features/admin/twoFactor.mjs', 'views/auth/LoginView.vue', 'views/admin/AdminUsersView.vue', 'AdminApp.vue']) {
