@@ -15,10 +15,12 @@ import kr.timebar.diary.auth.TwoFactorSecrets;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.auth.dto.TokenPairResponse;
+import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.TokenHashSupporter;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
+import kr.timebar.diary.operations.LiveLogin;
 import kr.timebar.diary.operations.SettingsService;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
@@ -35,8 +37,12 @@ import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -58,6 +64,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 @SpringBootTest(classes = TimebarDiaryApplication.class, properties = {
@@ -88,6 +95,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class AdminTwoFactorHttpTest {
     static final String JWT_SECRET = "admin-two-factor-test-secret-at-least-32-bytes", KEY = "fake-test-only-two-factor-key-32-bytes";
     private static final String PASSWORD = "right-pass-1", NEXT = "new-pass-456", COOKIE = "tb_device";
+    private static final Map<String, Object> CONFIRM = Map.of("currentPassword", PASSWORD);
     private static final Duration MINUTE = Duration.ofMinutes(1), RECENT = Duration.ofMinutes(10), CHECKED = Duration.ofHours(8);
 
     @Autowired MockMvc mvc;
@@ -95,6 +103,7 @@ class AdminTwoFactorHttpTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
     @Autowired SettingsService settings;
+    @Autowired LiveLogin liveLogin;
     @Autowired UserRepository users;
     @Autowired AdminTwoFactorStore twoFactor;
     @Autowired JwtTokenProvider jwt;
@@ -118,6 +127,9 @@ class AdminTwoFactorHttpTest {
         if (token != null) request.header("Authorization", "Bearer " + token);
         if (cookie != null) request.cookie(cookie);
         if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body));
+        return perform(request);
+    }
+    private Reply perform(RequestBuilder request) throws Exception {
         var response = mvc.perform(request).andReturn().getResponse();
         String text = response.getContentAsString(StandardCharsets.UTF_8);
         return new Reply(response.getStatus(), text.isEmpty() ? mapper.createObjectNode() : mapper.readTree(text), response.getCookie(COOKIE));
@@ -805,15 +817,17 @@ class AdminTwoFactorHttpTest {
         String asBoss = session(boss.user(), ago(MINUTE)).accessToken(), asOps = session(ops, ago(MINUTE)).accessToken();
         var window = session(target.user(), ago(MINUTE));
         String challenge = challenge(target.user());
-        assertEquals(403, post("/api/admin/users/" + target.id() + "/2fa-reset", asOps, null).status());
-        assertEquals(404, post("/api/admin/users/none/2fa-reset", asBoss, null).status());
-        assertEquals(409, post("/api/admin/users/" + boss.id() + "/2fa-reset", asBoss, null).status());
-        assertEquals(409, post("/api/admin/users/" + member.getId() + "/2fa-reset", asBoss, null).status());
+        assertEquals(403, post("/api/admin/users/" + target.id() + "/2fa-reset", asOps, CONFIRM).status());
+        assertEquals(404, post("/api/admin/users/none/2fa-reset", asBoss, CONFIRM).status());
+        assertEquals(409, post("/api/admin/users/" + boss.id() + "/2fa-reset", asBoss, CONFIRM).status());
+        assertEquals(409, post("/api/admin/users/" + member.getId() + "/2fa-reset", asBoss, CONFIRM).status());
         assertTrue(twoFactor.registered(target.id()));
         assertTrue(twoFactor.registered(boss.id()));
         assertEquals(List.of(), audits("TWO_FACTOR_RESET"));
+        assertEquals(List.of(), passwordFailures(boss.id()));
+        assertEquals(List.of(), passwordFailures(ops.getId()));
 
-        var row = ok(post("/api/admin/users/" + target.id() + "/2fa-reset", asBoss, null));
+        var row = ok(post("/api/admin/users/" + target.id() + "/2fa-reset", asBoss, CONFIRM));
 
         assertEquals(target.id(), row.text("id"));
         assertFalse(row.data().path("twoFactor").asBoolean(true));
@@ -830,7 +844,7 @@ class AdminTwoFactorHttpTest {
         var target = enrolled();
         String challenge = challenge(target.user());
         for (int i = 0; i < 5; i++) refused(400, WRONG_CODE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", wrongCode(target.id()))));
-        ok(post("/api/admin/users/" + target.id() + "/2fa-reset", session(admin(), ago(MINUTE)).accessToken(), null));
+        ok(post("/api/admin/users/" + target.id() + "/2fa-reset", session(admin(), ago(MINUTE)).accessToken(), CONFIRM));
         String next = challenge(target.user());
         ok(post("/api/auth/2fa/setup", null, Map.of("challenge", next)));
         ok(post("/api/auth/2fa/confirm", null, Map.of("challenge", next, "code", newAppCode(target.id()))));
@@ -922,7 +936,7 @@ class AdminTwoFactorHttpTest {
         var boss = session(admin(), ago(MINUTE));
         logout(boss.refreshToken());
 
-        assertEquals(401, post(resetPath(target.id()), boss.accessToken(), null).status());
+        assertEquals(401, post(resetPath(target.id()), boss.accessToken(), CONFIRM).status());
 
         assertNotReset(target);
     }
@@ -931,7 +945,7 @@ class AdminTwoFactorHttpTest {
         var target = enrolled(); var boss = admin();
         String access = session(boss, ago(MINUTE)).accessToken();
 
-        var reply = overlapped(() -> jdbc.update("UPDATE users SET auth_version=auth_version+1 WHERE id=?", boss.getId()), () -> post(resetPath(target.id()), access, null));
+        var reply = overlapped(() -> jdbc.update("UPDATE users SET auth_version=auth_version+1 WHERE id=?", boss.getId()), () -> post(resetPath(target.id()), access, CONFIRM));
 
         assertEquals(401, reply.status());
         assertNotReset(target);
@@ -944,7 +958,7 @@ class AdminTwoFactorHttpTest {
 
         // 두 요청이 모두 JWT 필터를 지나 잠금에서 기다리게 한다. 차례로 보내면 필터가 막아 고치지 않아도 401이 난다
         var replies = overlapped(() -> List.of(first.id(), second.id()).stream().sorted().forEach(users::findByIdForUpdate),
-                List.of(() -> post(resetPath(second.id()), asFirst, null), () -> post(resetPath(first.id()), asSecond, null)));
+                List.of(() -> post(resetPath(second.id()), asFirst, CONFIRM), () -> post(resetPath(first.id()), asSecond, CONFIRM)));
 
         assertEquals(List.of(200, 401), replies.stream().map(Reply::status).sorted().toList());
         boolean firstWon = replies.get(0).status() == 200;
@@ -1065,6 +1079,123 @@ class AdminTwoFactorHttpTest {
         assertEquals(List.of(), passwordFailures(gone.getId()));
     }
 
+    // --- 관리자 계정 복구·2단계 인증 초기화의 현재 비밀번호 확인(DEC-194·195) ---
+
+    private static final String STATUS_LOCKED = "현재 비밀번호를 여러 번 틀려 상태 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.",
+            RESET_LOCKED = "현재 비밀번호를 여러 번 틀려 2단계 인증 초기화 작업을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.";
+
+    /** 인증 앱을 등록하고 로그인이 하나 살아 있는 관리자를 status 상태로 둔다. */
+    private Enrolled closedAdmin(String status) throws Exception {
+        var target = enrolled();
+        session(target.user(), ago(MINUTE));
+        jdbc.update("UPDATE users SET st=? WHERE id=?", status, target.id());
+        return target;
+    }
+    private Reply put(String target, String access, Map<String, Object> body) throws Exception { return call(HttpMethod.PUT, "/api/admin/users/" + target, access, body, null); }
+    /** 되살리기 요청 본문. current가 null이면 currentPassword 칸을 보내지 않는다. */
+    private static Map<String, Object> revive(String current) {
+        var body = new java.util.HashMap<String, Object>(Map.of("status", "ACTIVE"));
+        if (current != null) body.put("currentPassword", current);
+        return body;
+    }
+
+    @Test void revivingAnAdminNeedsTheCurrentPassword() throws Exception {
+        for (String closed : List.of("SUSPENDED", "DELETED")) {
+            var target = closedAdmin(closed); var boss = admin();
+            String access = session(boss, ago(MINUTE)).accessToken();
+            var before = accountState(target.id());
+
+            for (String blank : new String[] {null, "", "   "}) assertEquals(400, put(target.id(), access, revive(blank)).status(), closed);
+            assertEquals(List.of(), passwordFailures(boss.getId()));
+            // 앞뒤 공백을 자르지 않는다. 틀린 횟수는 오류 응답에도 남는다
+            refused(400, WRONG_PASSWORD, put(target.id(), access, revive(PASSWORD + " ")));
+            assertEquals(List.of(1), passwordFailures(boss.getId()));
+            var renamed = revive("wrong-pass-1");
+            renamed.put("nickname", "바뀜");
+            refused(400, WRONG_PASSWORD, put(target.id(), access, renamed));
+            assertEquals(List.of(2), passwordFailures(boss.getId()));
+            // 비밀번호가 맞아도 다른 칸이 틀리면 아무것도 바뀌지 않는다
+            var tooLong = revive(PASSWORD);
+            tooLong.put("nickname", "가".repeat(81));
+            assertEquals(400, put(target.id(), access, tooLong).status());
+
+            assertEquals(before, accountState(target.id()), closed);
+            assertTrue(twoFactor.registered(target.id()));
+            assertEquals(10, twoFactor.recoveryLeft(target.id()));
+            assertTrue(audits("USER_UPDATE").stream().noneMatch(row -> target.id().equals(row.get("target"))));
+
+            assertEquals("ACTIVE", ok(put(target.id(), access, revive(PASSWORD))).text("status"));
+            assertEquals("ACTIVE", jdbc.queryForObject("SELECT st FROM users WHERE id=?", String.class, target.id()));
+            assertEquals(List.of(0), passwordFailures(boss.getId()));
+            assertFalse(audits("USER_UPDATE").toString().contains(PASSWORD));
+        }
+    }
+
+    @Test void otherStatusChangesAskNoPassword() throws Exception {
+        var target = member(); var other = admin(); var boss = admin();
+        String access = session(boss, ago(MINUTE)).accessToken();
+
+        ok(put(target.getId(), access, Map.of("status", "SUSPENDED")));
+        ok(put(target.getId(), access, revive(null)));
+        ok(put(other.getId(), access, revive(null)));
+        ok(put(other.getId(), access, Map.of("nickname", "바뀜")));
+        ok(put(other.getId(), access, Map.of("status", "SUSPENDED")));
+        ok(put(other.getId(), access, Map.of("nickname", "또 바뀜")));
+        assertEquals(204, status(HttpMethod.DELETE, "/api/admin/users/" + other.getId(), access));
+
+        assertEquals(List.of(), passwordFailures(boss.getId()));
+    }
+
+    @Test void resetNeedsTheCurrentPassword() throws Exception {
+        var target = enrolled(); var boss = admin();
+        String access = session(boss, ago(MINUTE)).accessToken();
+        String challenge = challenge(target.user());
+        for (int i = 0; i < 5; i++) refused(400, WRONG_CODE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", wrongCode(target.id()))));
+        session(target.user(), ago(MINUTE));
+        var before = accountState(target.id());
+
+        for (var blank : List.of(Map.of(), Map.of("currentPassword", ""), Map.of("currentPassword", "   "), Map.of("currentPassword", PASSWORD, "extra", 1)))
+            assertEquals(400, post(resetPath(target.id()), access, blank).status());
+        assertEquals(400, post(resetPath(target.id()), access, null).status());
+        assertEquals(List.of(), passwordFailures(boss.getId()));
+        refused(400, WRONG_PASSWORD, post(resetPath(target.id()), access, Map.of("currentPassword", PASSWORD + " ")));
+        assertEquals(List.of(1), passwordFailures(boss.getId()));
+
+        assertEquals(before, accountState(target.id()));
+        assertNotReset(target);
+        assertEquals(5, failures(target.id()), "대상의 코드 잠금도 그대로다");
+
+        ok(post(resetPath(target.id()), access, CONFIRM));
+        assertEquals(List.of(0), passwordFailures(boss.getId()));
+        assertFalse(audits("TWO_FACTOR_RESET").toString().contains(PASSWORD));
+    }
+
+    /** 다른 비밀번호 확인과 함께 센다. 5번 틀리면 맞는 비밀번호로도 15분 동안 하지 못한다. */
+    @Test void fiveWrongPasswordsLockRevivalAndReset() throws Exception {
+        var closed = closedAdmin("SUSPENDED"); var target = enrolled(); var boss = admin();
+        String access = session(boss, ago(MINUTE)).accessToken();
+        var before = accountState(closed.id());
+
+        for (int i = 0; i < 3; i++) refused(400, WRONG_PASSWORD, put(closed.id(), access, revive("wrong-pass-1")));
+        for (int i = 0; i < 2; i++) refused(400, WRONG_PASSWORD, post(resetPath(target.id()), access, Map.of("currentPassword", "wrong-pass-1")));
+
+        refused(403, STATUS_LOCKED, put(closed.id(), access, revive(PASSWORD)));
+        refused(403, RESET_LOCKED, post(resetPath(target.id()), access, CONFIRM));
+        assertEquals(List.of(5), passwordFailures(boss.getId()));
+        assertEquals(before, accountState(closed.id()));
+        assertNotReset(target);
+    }
+
+    /** 권한을 먼저 본다. 거절될 요청으로는 횟수가 늘지 않는다. */
+    @Test void aRefusedActorIsNotAskedForThePasswordToRevive() throws Exception {
+        var target = closedAdmin("SUSPENDED"); var ops = admin();
+        jdbc.update("INSERT INTO user_role (user_id, role, granted_at) VALUES (?, 'ADMIN_OPS', CURRENT_TIMESTAMP)", ops.getId());
+
+        assertEquals(403, put(target.id(), session(ops, ago(MINUTE)).accessToken(), revive("wrong-pass-1")).status());
+
+        assertEquals(List.of(), passwordFailures(ops.getId()));
+    }
+
     @Test void aLiveAdminLoginStillChangesAccounts() throws Exception {
         String access = session(admin(), ago(MINUTE)).accessToken();
         for (int i = 0; i < accountChanges("x").size(); i++) {
@@ -1120,7 +1251,7 @@ class AdminTwoFactorHttpTest {
                 new Change(new Route(HttpMethod.POST, "/api/admin/2fa/setup"), Map.of("password", PASSWORD), 200),
                 new Change(new Route(HttpMethod.POST, "/api/admin/2fa/confirm"), Map.of("code", "000000"), 200),
                 new Change(new Route(HttpMethod.POST, "/api/admin/2fa/recovery-codes"), Map.of("password", PASSWORD), 200),
-                new Change(new Route(HttpMethod.POST, "/api/admin/users/" + target + "/2fa-reset"), null, 200));
+                new Change(new Route(HttpMethod.POST, "/api/admin/users/" + target + "/2fa-reset"), CONFIRM, 200));
     }
     /** 결제 제공자가 없어 늘 503이고 아무것도 쓰지 않는다. 로그인 확인을 더하지 않은 둘이다. */
     private static List<Change> billingChanges(String payment) {
@@ -1203,6 +1334,92 @@ class AdminTwoFactorHttpTest {
         var before = records();
         for (var change : billingChanges("x")) assertEquals(change.done(), send(change, access).status(), change.route().toString());
         assertEquals(before, records());
+    }
+
+    // --- 문의 접수와 백업 요청의 로그인 재확인(DEC-196) ---
+
+    /** 로그인 하나가 보내는 문의 접수·백업 내보내기·미리보기·복원. 요청 자체는 모두 성공할 수 있는 것이다. */
+    private record OwnWrite(String name, int done, Callable<Reply> send) { }
+    private Reply upload(String path, String token, byte[] file) throws Exception {
+        return perform(multipart(path).file(new MockMultipartFile("file", "backup.json", "application/json", file)).header("Authorization", "Bearer " + token));
+    }
+    private byte[] exported(String access) throws Exception { return mapper.writeValueAsBytes(ok(call(HttpMethod.GET, "/api/user/data/backup", access, null, null)).data()); }
+    /** 같은 계정의 살아 있는 다른 로그인(helper)으로 미리보기할 파일과 미리보기를 마친 복원 작업을 준비하고, access로 보낼 네 요청을 돌려준다. */
+    private List<OwnWrite> ownWrites(String helper, String access) throws Exception {
+        assertEquals(201, post("/api/memos", helper, Map.of("title", "준비", "body", "준비")).status()); // 백업에 담기는 종류라 파일이 비지 않는다
+        byte[] fresh = exported(helper), previewed = exported(helper);
+        assertEquals(1, mapper.readTree(previewed).path("records").size());
+        String job = ok(upload("/api/user/data/backup/preview", helper, previewed)).text("id");
+        return List.of(
+                new OwnWrite("ticket", 201, () -> post("/api/support/tickets", access, Map.of("title", "문의", "body", "내용"))),
+                new OwnWrite("export", 200, () -> call(HttpMethod.GET, "/api/user/data/backup", access, null, null)),
+                new OwnWrite("preview", 200, () -> upload("/api/user/data/backup/preview", access, fresh)),
+                new OwnWrite("restore", 200, () -> upload("/api/user/data/backup/" + job + "/restore", access, previewed)));
+    }
+    private static List<String> answers(List<OwnWrite> writes) throws Exception {
+        var answers = new ArrayList<String>();
+        for (var write : writes) answers.add(write.name() + " " + write.send().call().status());
+        return answers;
+    }
+    private static List<String> done(List<OwnWrite> writes) { return writes.stream().map(write -> write.name() + " " + write.done()).toList(); }
+
+    @Test void aLoggedOutAdminCannotFileTicketsOrUseBackups() throws Exception {
+        var admin = admin();
+        var window = session(admin, ago(MINUTE));
+        var writes = ownWrites(session(admin, ago(MINUTE)).accessToken(), window.accessToken());
+        logout(window.refreshToken());
+        var before = records();
+
+        assertEquals(writes.stream().map(write -> write.name() + " 401").toList(), answers(writes));
+        assertEquals(before, records());
+    }
+
+    @Test void aLiveLoginFilesTicketsAndUsesBackups() throws Exception {
+        for (var user : List.of(admin(), member())) {
+            Long a2 = user.getRole() == kr.timebar.diary.auth.UserRole.ADMIN ? ago(MINUTE) : null;
+            var writes = ownWrites(session(user, a2).accessToken(), session(user, a2).accessToken());
+
+            assertEquals(done(writes), answers(writes));
+        }
+    }
+
+    /** 일반 사용자의 access 토큰에는 로그인 묶음이 없어 계정 버전만 본다. */
+    @Test void aMemberRequestIsCheckedByAccountVersion() throws Exception {
+        var member = member();
+        var window = session(member, null);
+        var writes = ownWrites(session(member, null).accessToken(), window.accessToken());
+        logout(window.refreshToken());
+
+        assertEquals(done(writes), answers(writes));
+    }
+
+    @Test void anOldAccountVersionIsRefused() throws Exception {
+        var member = member();
+        jdbc.update("UPDATE users SET auth_version=auth_version+1 WHERE id=?", member.getId());
+        var old = new AuthUserPrincipal(member.getId(), member.getEmail(), "USER", null, null, member.getAuthVersion());
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(old, null, List.of()));
+        try {
+            var refused = assertThrows(ApiException.class, () -> new TransactionTemplate(transactions).executeWithoutResult(status -> liveLogin.require()));
+            assertEquals(ErrorCode.TOKEN_EXPIRED, refused.errorCode());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    /** 기다리는 사이 계정 행이 바뀌면 H2의 REPEATABLE_READ는 잠금 읽기를 409로 끊는다. MySQL 8.4는 바뀐 값을 읽어 401이다. */
+    @Test void aTicketOrBackupRequestWaitingBehindALogoutIsRefused() throws Exception {
+        for (var ended : List.of(Map.entry("UPDATE users SET auth_version=auth_version+1 WHERE id=?", 409), Map.entry("UPDATE refresh_token SET rev_utc=CURRENT_TIMESTAMP WHERE user_id=?", 401))) {
+            for (int i = 0; i < 4; i++) {
+                var admin = admin();
+                var write = ownWrites(session(admin, ago(MINUTE)).accessToken(), session(admin, ago(MINUTE)).accessToken()).get(i);
+                var before = records();
+
+                var reply = overlapped(() -> { users.findByIdForUpdate(admin.getId()); jdbc.update(ended.getKey(), admin.getId()); }, write.send());
+
+                assertEquals(ended.getValue(), reply.status(), write.name());
+                assertEquals(before, records(), write.name());
+            }
+        }
     }
 
     // --- 복구 코드 다시 받기의 비밀번호 ---

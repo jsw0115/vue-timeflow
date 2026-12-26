@@ -1846,6 +1846,8 @@ export const EN = {
   "현재 비밀번호를 여러 번 틀려 인증 앱 등록을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.": "Too many incorrect password attempts, so authenticator setup is paused. Try again in 15 minutes.",
   "현재 비밀번호를 여러 번 틀려 복구 코드 재발급을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.": "Too many incorrect password attempts, so new recovery codes are paused. Try again in 15 minutes.",
   "현재 비밀번호를 여러 번 틀려 역할 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.": "Too many incorrect password attempts, so role changes are paused. Try again in 15 minutes.",
+  "현재 비밀번호를 여러 번 틀려 상태 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.": "Too many incorrect password attempts, so status changes are paused. Try again in 15 minutes.",
+  "현재 비밀번호를 여러 번 틀려 2단계 인증 초기화 작업을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.": "Too many incorrect password attempts, so two-step verification resets are paused. Try again in 15 minutes.",
   "내 계정의 비밀번호를 입력해 주세요.": "Enter the password for your own account.",
   "‘{name}’ 즐겨찾기를 해제했어요.": "Removed '{name}' from favorites.",
   "‘{name}’ 즐겨찾기에 추가했어요({n}번째).": "Added '{name}' to favorites (position {n}).",

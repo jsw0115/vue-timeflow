@@ -121,7 +121,7 @@ class BackupTest {
         assertEquals("COMPLETED", service.restore(destination, preview.get("id").toString(), file).get("state"));
     }
     @Test void httpEnforcesLoginPreviewAndFileOwnership() throws Exception {
-        var mvc = MockMvcBuilders.standaloneSetup(new BackupController(service), new AttachmentController(jdbc, social)).setControllerAdvice(new ApiExceptionHandler()).build();
+        var mvc = MockMvcBuilders.standaloneSetup(new BackupController(service, org.mockito.Mockito.mock(LiveLogin.class)), new AttachmentController(jdbc, social)).setControllerAdvice(new ApiExceptionHandler()).build();
         mvc.perform(get("/api/user/data/backup")).andExpect(status().isUnauthorized());
         authenticate(destination);
         byte[] file = bytes(service.export(source));

@@ -1,6 +1,6 @@
 <script setup>
 import { tr } from '../../store/locale'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
@@ -15,6 +15,7 @@ import { ACCOUNT_ROLES, CLOSED_STATE, adminErrorText, hasAdminRole, toUserRow } 
 /**
  * 사용자 관리. 서버 계정 목록을 불러 정지·해제와 강제 로그아웃을 한다. 감사 로그는 서버가 남긴다(PR-10 5단계, UF-117).
  * 역할(S1): 계정마다 가진 역할을 보이고, 최고 관리자만 관리자 역할을 바꾼다. 바꿀 때 현재 비밀번호를 묻는다(DEC-191). 관리자 역할이 있는 계정의 상태는 최고 관리자만 바꾼다.
+ * 2단계 인증 초기화와 관리자 계정의 정지 해제도 현재 비밀번호를 묻는다(DEC-194·195).
  */
 const users = ref([])
 const total = ref(0)
@@ -69,13 +70,12 @@ function stateClass(s) {
 const busy = ref('')
 const notice = ref('')
 const actionError = ref('')
-/** offline은 연결이 끊겼을 때 대신 보일 안내다. */
-async function act(key, task, done, offline) {
+async function act(key, task, done) {
   if (busy.value) return
   busy.value = key
   actionError.value = ''
   notice.value = ''
-  try { await task(); notice.value = done; await load() } catch (e) { actionError.value = (e.status == null && offline) || adminErrorText(e) } finally { busy.value = '' }
+  try { await task(); notice.value = done; await load() } catch (e) { actionError.value = adminErrorText(e) } finally { busy.value = '' }
 }
 /** act()를 부르는 단추의 막힘. 누른 단추는 보내는 동안에도 disabled로 막지 않는다. 막으면 포커스가 풀려, 다시 확인하는 창을 닫아도 돌아오지 못한다 */
 const sending = (key) => (busy.value === key ? { 'aria-disabled': 'true', 'aria-busy': 'true' } : { disabled: !!busy.value })
@@ -85,7 +85,12 @@ const canManage = (u) => isSuper.value || !hasAdminRole(u.roles)
 
 // 역할 관리 창(최고 관리자만)
 /** 비밀번호 칸에 보일 서버의 거절(틀림·잠김). 서버가 오류 코드를 주지 않아 문구로 가린다 */
-const PASSWORD_REFUSALS = ['비밀번호가 맞지 않아요.', '현재 비밀번호를 여러 번 틀려 역할 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.']
+const PASSWORD_REFUSALS = [
+  '비밀번호가 맞지 않아요.',
+  '현재 비밀번호를 여러 번 틀려 역할 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.',
+  '현재 비밀번호를 여러 번 틀려 상태 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.',
+  '현재 비밀번호를 여러 번 틀려 2단계 인증 초기화 작업을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.',
+]
 const editingRoles = ref(null)
 const draftRoles = ref([])
 const password = ref('')
@@ -132,17 +137,59 @@ async function saveRoles() {
   await rowFocus() // 저장 중에는 연 버튼이 막혀 있어 창이 닫힐 때 돌아가지 못한다
 }
 
+// 비밀번호 확인 창: 2단계 인증 초기화와 관리자 계정의 정지 해제. 두 창은 함께 열리지 않아 비밀번호 칸의 상태를 역할 창과 나눠 쓴다
+const asking = ref(null)
+const noteId = useId() // 안내를 처음 포커스를 받는 비밀번호 칸의 설명으로 잇는다
+let askFocus = async () => {}
+function ask(action) {
+  asking.value = action
+  password.value = passwordError.value = roleError.value = ''
+  askFocus = listFocus('.user-status', '.list-filter .filter button.selected') // 정지 해제한 행은 거르기에서 빠질 수 있다
+}
+function closeAsk() {
+  if (busy.value) return
+  password.value = ''
+  asking.value = null
+}
+async function sendAsk() {
+  const action = asking.value
+  if (!action || busy.value) return
+  roleError.value = ''
+  passwordError.value = password.value.trim() ? '' : '현재 비밀번호를 입력해주세요.'
+  if (passwordError.value) return reveal(passwordBox)
+  busy.value = action.key
+  notice.value = actionError.value = ''
+  try {
+    await action.send(password.value)
+    asking.value = null
+    notice.value = action.done
+    await load()
+  } catch (e) {
+    if (PASSWORD_REFUSALS.includes(e.message)) { passwordError.value = e.message; void reveal(passwordBox) }
+    else roleError.value = (e.status == null && action.offline) || adminErrorText(e)
+  } finally { password.value = busy.value = '' }
+  if (!asking.value) await askFocus()
+}
+
 async function toggleBlock(u) {
   if (busy.value) return
   const next = u.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED'
   const label = tr(next === 'SUSPENDED' ? '정지' : '활성')
+  const key = 'status:' + u.id
+  const done = tr('{name}님을 {state} 상태로 바꿨어요.', { name: u.name, state: label })
+  if (next === 'ACTIVE' && hasAdminRole(u.roles)) return ask({
+    key, done, sending: '바꾸는 중', send: (given) => adminClient.setStatus(u, next, given),
+    title: tr('{name}님을 {state} 상태로 바꿀까요?', { name: u.name, state: label }),
+    description: tr('그 계정은 모든 기기에서 다시 로그인해야 해요. 상태는 언제든 다시 바꿀 수 있어요.'),
+    confirmLabel: tr('상태 바꾸기'),
+  })
   if (!(await tbConfirm({
     tone: next === 'SUSPENDED' ? 'destructive' : 'default',
     title: tr('{name}님을 {state} 상태로 바꿀까요?', { name: u.name, state: label }),
     description: tr('그 계정은 모든 기기에서 다시 로그인해야 해요. 상태는 언제든 다시 바꿀 수 있어요.'),
     confirmLabel: tr('상태 바꾸기'),
   }))) return
-  act('status:' + u.id, () => adminClient.setStatus(u, next), tr('{name}님을 {state} 상태로 바꿨어요.', { name: u.name, state: label }))
+  act(key, () => adminClient.setStatus(u, next), done)
 }
 async function forceLogout(u) {
   if (busy.value) return
@@ -154,15 +201,16 @@ async function forceLogout(u) {
   }))) return
   act('logout:' + u.id, () => adminClient.forceLogout(u), tr('{name}님을 모든 기기에서 로그아웃했어요.', { name: u.name }))
 }
-async function resetTwoFactor(u) {
+function resetTwoFactor(u) {
   if (busy.value) return
-  if (!(await tbConfirm({
-    tone: 'destructive',
+  ask({
+    key: '2fa:' + u.id, variant: 'destructive', sending: '처리하는 중', send: (given) => adminClient.resetTwoFactor(u, given),
     title: tr('‘{name}’의 2단계 인증을 초기화할까요?', { name: u.name }),
     description: tr('등록한 인증 앱과 복구 코드가 지워지고 모든 기기에서 로그아웃돼요. 본인이 요청했는지 먼저 확인해 주세요. 비밀번호가 새었을 수 있으면 초기화하지 마세요. 먼저 등록한 사람이 계정을 갖게 돼요.'),
     confirmLabel: tr('초기화'),
-  }))) return
-  act('2fa:' + u.id, () => adminClient.resetTwoFactor(u), tr('2단계 인증을 초기화했어요. 다음에 로그인할 때 다시 등록해요.'), '초기화하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
+    done: tr('2단계 인증을 초기화했어요. 다음에 로그인할 때 다시 등록해요.'),
+    offline: '초기화하지 못했어요. 연결을 확인하고 다시 시도해 주세요.',
+  })
 }
 </script>
 
@@ -209,7 +257,7 @@ async function resetTwoFactor(u) {
       <span v-else style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
         <button v-if="isSuper" class="review user-roles-edit" style="margin: 0" :disabled="!!busy" @click="openRoles(u)">{{ tr('역할 관리') }}</button>
         <template v-if="u.id !== session.userId && canManage(u)">
-          <button class="review" style="margin: 0" v-bind="sending('status:' + u.id)" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
+          <button class="review user-status" style="margin: 0" v-bind="sending('status:' + u.id)" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
           <button class="review" style="margin: 0" v-bind="sending('logout:' + u.id)" @click="forceLogout(u)">{{ busy === 'logout:' + u.id ? tr('처리하는 중') : tr('강제 로그아웃') }}</button>
           <button v-if="twoFactorStatus.enabled && hasAdminRole(u.roles)" class="review" style="margin: 0" v-bind="sending('2fa:' + u.id)" @click="resetTwoFactor(u)">{{ busy === '2fa:' + u.id ? tr('처리하는 중') : tr('2단계 인증 초기화') }}</button>
         </template>
@@ -244,12 +292,29 @@ async function resetTwoFactor(u) {
       <TbButton variant="primary" :disabled="!!busy" :loading="busy === 'roles:' + editingRoles.id" @click="saveRoles">{{ busy === 'roles:' + editingRoles.id ? tr('저장하는 중') : tr('역할 저장') }}</TbButton>
     </template>
   </TbModal>
+
+  <TbModal v-if="asking" size="sm" :title="asking.title" @close="closeAsk">
+    <p :id="noteId" class="ask-note">{{ asking.description }}</p>
+    <p v-if="roleError" class="input-field-help" data-state="error" role="alert">{{ tr(roleError) }}</p>
+    <form class="role-password" novalidate @submit.prevent="sendAsk">
+      <div ref="passwordBox" aria-live="polite">
+        <TbField v-slot="{ id, describedby, invalid }" :label="tr('현재 비밀번호')" :help="tr('내 계정의 비밀번호를 입력해 주세요.')" :error="tr(passwordError)">
+          <input :id="id" v-model="password" type="password" autocomplete="current-password" data-initial-focus :readonly="!!busy" :aria-describedby="`${noteId} ${describedby}`" :aria-invalid="invalid ? 'true' : undefined" />
+        </TbField>
+      </div>
+    </form>
+    <template #footer>
+      <TbButton variant="secondary" :disabled="!!busy" @click="closeAsk">{{ tr('취소') }}</TbButton>
+      <TbButton :variant="asking.variant ?? 'primary'" :disabled="!!busy" :loading="busy === asking.key" @click="sendAsk">{{ busy === asking.key ? tr(asking.sending) : asking.confirmLabel }}</TbButton>
+    </template>
+  </TbModal>
 </template>
 
 <style scoped>
 .user-roles { display: flex; flex-wrap: wrap; gap: var(--space-xxs); }
 .role-options { display: grid; margin: 0; padding: 0; border: 0; min-width: 0; }
 .role-password { margin-top: var(--sp-16); }
+.ask-note { margin: 0; font-size: var(--t-body-size); line-height: var(--t-body-line); }
 .role-password input { width: 100%; }
 .role-options .task span { display: grid; gap: var(--space-xxs); }
 .role-options .task small { color: var(--color-muted); font-size: var(--type-caption-size); }
