@@ -172,6 +172,9 @@ class MentorProfileTest {
                 Map.entry("jobSub", "첫\n둘"), Map.entry("industry", "금\u200B융"), Map.entry("intro", "소개\u200B"),
                 Map.entry("intro", "소개\u2028둘째"), Map.entry("intro", "소개\r둘째"), Map.entry("intro", "\u3164\n\u3164"), Map.entry("jobSub", "\u3164"),
                 Map.entry("intro", List.of("소개")),
+                Map.entry("intro", "\u3164\t\u3164"), Map.entry("intro", "\u3164\u200D\u3164"), Map.entry("intro", "\u200D"),
+                Map.entry("intro", "소개\u200C"), Map.entry("intro", "\u202E소개"), Map.entry("intro", "소개\u0000"),
+                Map.entry("jobSub", "백\t엔드"), Map.entry("industry", "금\u200D융"),
                 Map.entry("topics", "면접"), Map.entry("topics", List.of("연애")), Map.entry("topics", Collections.singletonList(null)),
                 Map.entry("topics", List.of("면접", "면접")), Map.entry("showCompany", "true"), Map.entry("showEmployment", 1));
         for (var entry : bad) {
@@ -190,6 +193,24 @@ class MentorProfileTest {
         limits.putAll(Map.of("jobSub", "가".repeat(40), "industry", "  ", "intro", "가".repeat(1000), "employment", "", "companySize", "1000+", "topics", MentorValues.TOPICS));
         save(limits).andExpect(status().isOk()).andExpect(jsonPath("$.data.industry").isEmpty())
                 .andExpect(jsonPath("$.data.employment").isEmpty()).andExpect(jsonPath("$.data.topics.length()").value(8));
+    }
+
+    @Test void introKeepsTabsAndJoinedEmoji() throws Exception {
+        approve(mentor);
+        as(mentor);
+        String intro = "\uD83D\uDC69\u200D\uD83D\uDCBB 백엔드\t5년\n\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67";
+        var body = body("DRAFT", 0);
+        body.put("intro", intro);
+        save(body).andExpect(status().isOk()).andExpect(jsonPath("$.data.intro").value(intro));
+    }
+
+    /** 정지 계정은 공개가 아닌 저장도 못 한다. */
+    @Test void suspendedAccountCannotSaveDraft() throws Exception {
+        approve(mentor);
+        mentor.changeAdminState(UserRole.USER, UserStatus.SUSPENDED);
+        as(mentor);
+        save(body("DRAFT", 0)).andExpect(status().isForbidden());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM mentor_profile", Integer.class));
     }
 
     private static Map<String, Object> body(String status, long version) { return new LinkedHashMap<>(Map.of("status", status, "version", version)); }

@@ -18,10 +18,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 public class MentorProfileService {
     private static final Set<String> FIELDS = Set.of("employment", "jobSub", "industry", "companySize", "intro", "topics", "showCompany", "showEmployment", "status", "version");
+    private static final Pattern MULTILINE_KEPT = Pattern.compile("[\\n\\t\\x{200D}]");
 
     private final UserRepository users;
     private final MentorStore mentors;
@@ -122,16 +124,18 @@ public class MentorProfileService {
         return chosen;
     }
 
-    /** 직접 쓰는 칸. 회사 이름과 같은 문자를 거절하되 여러 줄 칸은 줄바꿈을 남긴다. 비우면 null이다. */
+    /** 직접 쓰는 칸. 회사 이름과 같은 문자를 거절하되 여러 줄 칸은 줄바꿈·탭·U+200D(이모지 잇기)를 남긴다. 비우면 null이다. */
     private static String text(Map<String, Object> body, String key, String label, int limit, boolean multiline) {
         Object value = body.get(key);
         if (value == null) return null;
         if (!(value instanceof String raw)) { FeatureInput.fail(key + "는 문자열이어야 합니다."); return null; }
         String text = multiline ? raw.replace("\r\n", "\n") : raw;
-        if (MentorApplicationService.HIDDEN.matcher(multiline ? text.replace("\n", "") : text).find()) FeatureInput.fail(label + "에는 보이지 않는 문자를 쓸 수 없어요.");
+        // 남기는 문자는 보이는 글자로 치지 않으므로 빼고 검사한다
+        String checked = multiline ? MULTILINE_KEPT.matcher(text).replaceAll("") : text;
+        if (MentorApplicationService.HIDDEN.matcher(checked).find()) FeatureInput.fail(label + "에는 보이지 않는 문자를 쓸 수 없어요.");
         text = text.strip();
         if (text.isEmpty()) return null;
-        if (MentorApplicationService.BLANK.matcher(text.replace("\n", "")).matches() || text.length() > limit) FeatureInput.fail(label + "에는 보이는 글자를 " + limit + "자까지 써 주세요.");
+        if (MentorApplicationService.BLANK.matcher(checked).matches() || text.length() > limit) FeatureInput.fail(label + "에는 보이는 글자를 " + limit + "자까지 써 주세요.");
         return text;
     }
 
