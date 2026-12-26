@@ -1,4 +1,4 @@
-// 앱·알림함을 열 때 그 사용자의 다가오는 마감 알림을 만들고(Q-32, 같은 사용자는 5분에 한 번), 알림에서 바로 처리한다(UF-126).
+// 앱·알림함을 열 때 그 사용자의 다가오는 마감 알림(Q-32, 같은 사용자는 5분에 한 번)과 선배 인증 만료 알림(부를 때마다 확인, DEC-25)을 만들고, 알림에서 바로 처리한다(UF-126).
 package kr.timebar.diary.contract;
 
 import kr.timebar.diary.common.ApiResponse;

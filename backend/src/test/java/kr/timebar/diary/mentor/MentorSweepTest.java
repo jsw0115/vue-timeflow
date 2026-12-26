@@ -173,6 +173,14 @@ class MentorSweepTest {
         assertEquals("REVOKED", status(old));
     }
 
+    /** 알림이 하나도 없는 계정으로 본다. 이미 만든 알림이 있으면 중복 검사가 0을 내서 만료 조건이 빠져도 드러나지 않는다. */
+    @Test void expiredApprovalGivesNoNotice() {
+        String user = account();
+        approved(user, now.minus(Duration.ofDays(365)), now.minusSeconds(1));
+        assertEquals(0, reminders.refresh(user, now));
+        assertEquals(List.of(), notes(user));
+    }
+
     /** 지운 표지는 만료 시각까지 남아야 한다. 짧게 남으면 30일 구간 안에서 지운 알림이 다시 생긴다. */
     @Test void dismissedNoticeIsNotCreatedAgain() {
         String user = account();
