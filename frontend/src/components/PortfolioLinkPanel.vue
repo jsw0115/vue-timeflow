@@ -114,7 +114,7 @@ async function copy(text) {
       <p v-if="scope === 'link'" id="portfolio-password-help" class="input-field-help" :data-state="passwordOk ? undefined : 'error'">{{ tr('넣으면 받는 사람이 이 비밀번호를 알아야 볼 수 있어요. {min}~{max}자이고, 열 번 틀리면 링크가 잠겨요. 비밀번호는 링크와 다른 길로 알려 주세요.', { min: PASSWORD_MIN, max: PASSWORD_MAX }) }}</p>
     </fieldset>
     <p v-if="noAddress" id="portfolio-no-address" class="input-field-help">{{ tr('이 앱에서는 열 수 있는 공개 링크 주소를 만들 수 없어요. 웹에서 만들어 주세요.') }}</p>
-    <button type="button" class="button-secondary" :aria-describedby="noAddress ? 'portfolio-no-address' : undefined" :disabled="!canCreate" :aria-busy="busy ? 'true' : undefined" @click="create">{{ busy ? tr('만드는 중') : tr('링크 만들기') }}</button>
+    <button type="button" class="button-secondary" :aria-describedby="noAddress ? 'portfolio-no-address' : undefined" :aria-disabled="noAddress ? 'true' : undefined" :disabled="!noAddress && !canCreate" :aria-busy="busy ? 'true' : undefined" @click="create">{{ busy ? tr('만드는 중') : tr('링크 만들기') }}</button>
 
     <div v-if="created" class="portfolio-created" role="status">
       <p><b>{{ tr('{scope} 링크를 만들었어요.', { scope: tr(scopeLabel(created.scope)) }) }}</b><template v-if="created.scope === 'link'"> {{ tr('이 주소는 지금만 보여요. 복사해 두세요.') }}</template></p>

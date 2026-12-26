@@ -66,7 +66,7 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 
 ### 공개 포트폴리오 링크
 
-앱 화면의 주소(`capacitor://localhost`, `https://localhost`, `timebar://app`)는 앱 밖에서 열리지 않습니다. 앱에서 공개 링크를 만들고 복사하려면 공개 웹의 주소를 `VITE_PUBLIC_WEB_URL`로 넣어 빌드합니다(`mobile:sync`·`mobile:ios`·`mobile:android`·`desktop:build`). 이 값이 비었거나 http(s) 주소가 아니면 앱은 링크 만들기를 막고 웹에서 만들라고 알립니다. 웹 빌드는 이 값을 쓰지 않습니다.
+앱 화면의 주소(`capacitor://localhost`, `https://localhost`, `timebar://app`)는 앱 밖에서 열리지 않습니다. 앱에서 공개 링크를 만들고 복사하려면 공개 웹의 주소를 `VITE_PUBLIC_WEB_URL`로 넣어 빌드합니다(`mobile:sync`·`mobile:ios`·`mobile:android`·`desktop:build`). 이 값이 비었거나 쿼리(`?`) 없는 http(s) 주소가 아니면 앱은 링크 만들기를 막고 웹에서 만들라고 알립니다. 웹 빌드는 이 값을 쓰지 않습니다.
 
 ```sh
 VITE_PUBLIC_WEB_URL=https://example.com npm run mobile:sync        # frontend

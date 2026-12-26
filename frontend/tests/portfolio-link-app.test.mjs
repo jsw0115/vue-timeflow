@@ -59,7 +59,7 @@ test('appPublicUrl: http(s) 주소만 받고 끝 빗금을 뗀다. 해시 라우
   assert.equal(appPublicUrl('https://example.com/app/#', 't'), 'https://example.com/app/#/p/t')
   assert.equal(appPublicUrl('https://example.com/app/#/', 't'), 'https://example.com/app/#/p/t')
   assert.equal(appPublicUrl(' http://example.com//\n', 't'), 'http://example.com/p/t')
-  for (const base of ['', undefined, 'capacitor://localhost', 'timebar://app', 'example.com/app', '/app/', 'https://', 'https:///p']) assert.equal(appPublicUrl(base, 't'), null, String(base))
+  for (const base of ['', undefined, 'capacitor://localhost', 'timebar://app', 'example.com/app', '/app/', 'https://', 'https:///p', 'https://exa mple.com', 'https://:80', 'https://example.com/?a=1', 'https://example.com/#/?a=1']) assert.equal(appPublicUrl(base, 't'), null, String(base))
 })
 
 test('앱 + 공개 웹 주소: 복사하는 주소와 "공개 화면 열기"가 그 주소다', async (t) => {
@@ -67,6 +67,7 @@ test('앱 + 공개 웹 주소: 복사하는 주소와 "공개 화면 열기"가 
     await t.test(kind, async (sub) => {
       const view = await panel(sub, kind, 'https://example.com/app/#')
       assert.equal(view.openLink().href, 'https://example.com/app/#/p/old')
+      assert.equal(view.button('링크 만들기')['aria-disabled'], undefined)
       await view.create()
       assert.equal(view.address(), 'https://example.com/app/#/p/tok')
       assert.ok(!view.text().includes(NOTICE))
@@ -80,8 +81,11 @@ test('앱 + 설정 없음: 만들기 요청을 보내지 않고 알리며 주소
       const view = await panel(sub, kind)
       assert.ok(view.text().includes(NOTICE))
       assert.ok(!view.text().includes("'링크 만들기'를 눌러"))
+      // 주소를 만들 수 없어 막힌 단추는 포커스를 받고 까닭이 읽혀야 한다(고르기 전과 뒤)
+      const blocked = () => { const el = view.button('링크 만들기'); return [el['aria-disabled'], el.disabled, el['aria-describedby']] }
+      assert.deepEqual(blocked(), ['true', false, 'portfolio-no-address'])
       await view.create()
-      assert.equal(view.button('링크 만들기').disabled, true)
+      assert.deepEqual(blocked(), ['true', false, 'portfolio-no-address'])
       assert.deepEqual(view.calls, ['GET'])
       assert.equal(view.checkbox().checked, true) // 고른 항목은 그대로 둔다
       assert.equal(view.address(), undefined)
@@ -98,6 +102,7 @@ test('웹: 주소는 지금 화면의 출처로 만든 그대로다(설정이 �
     await t.test(webUrl || '설정 없음', async (sub) => {
       const view = await panel(sub, 'web', webUrl)
       assert.equal(view.openLink().href, 'https://web.example.com/p/old')
+      assert.equal(view.button('링크 만들기')['aria-disabled'], undefined)
       await view.create()
       assert.equal(view.address(), 'https://web.example.com/p/tok')
       assert.ok(!view.text().includes(NOTICE))
