@@ -252,7 +252,7 @@ test('포장에는 node_modules를 넣지 않고, macOS는 임시 서명하며, 
   assert.match(yml, /^linux:\n {2}target: AppImage$/m)
 })
 
-test('배포 서버도 데스크톱 앱의 출처를 받는다. null이나 와일드카드는 없다', () => {
+test('배포 서버도 데스크톱·휴대폰 앱의 출처를 받는다. null이나 와일드카드는 없다', () => {
   const [, origins] = text('../infra/deploy/compose.yml').match(/^ +APP_CORS_ALLOWED_ORIGINS: (.+)$/m)
-  assert.equal(origins, '${APP_ORIGIN:-http://localhost:8088},timebar://app')
+  assert.equal(origins, '${APP_ORIGIN:-http://localhost:8088},timebar://app,capacitor://localhost,https://localhost')
 })

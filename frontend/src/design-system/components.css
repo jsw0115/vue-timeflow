@@ -52,7 +52,7 @@ button.review { justify-content: center; padding: 0 var(--space-md); line-height
 /* styles.css의 `.hero button`(글자색 accent, 안쪽 여백 0)이 .primary보다 우선해, hero 카드 안 주 버튼의 글자가 배경과 같은 색이 되던 문제를 막는다(같이 집중 화면) */
 .hero .primary { padding: 0 var(--space-xxl); color: var(--color-on-accent); font-size: var(--type-control-size); }
 /* :is() 안의 button.button-secondary는 우선순위를 (0,1,1)로 지킨다. 빼면 아래 hover·로딩·비활성 규칙이 한 단계 약해진다 */
-:is(.button-secondary, button.button-secondary):hover:not(:disabled):not([aria-busy='true']) { background: var(--color-surface); border-color: var(--color-foreground); }
+:is(.button-secondary, button.button-secondary):hover:not(:disabled, [aria-disabled='true']):not([aria-busy='true']) { background: var(--color-surface); border-color: var(--color-foreground); }
 :is(.button-secondary, button.button-secondary)[aria-busy='true'] { cursor: progress; }
 .button-text:hover:not(:disabled) { background: var(--color-surface); }
 button.review:hover:not(:disabled) { background: var(--color-surface); }

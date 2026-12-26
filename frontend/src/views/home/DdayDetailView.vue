@@ -162,7 +162,7 @@ async function remove() {
 </script>
 
 <template>
-  <div class="crumbs"><a @click="router.push('/dday')">D-Day</a> {{ tr('/ 상세') }}</div>
+  <div class="crumbs"><RouterLink to="/dday">D-Day</RouterLink> {{ tr('/ 상세') }}</div>
   <section v-if="item" class="card" style="max-width: 480px; margin: 0 auto">
     <div class="head">
       <div>
@@ -189,5 +189,5 @@ async function remove() {
       <p v-if="removeMessage" ref="removeNote" class="input-field-help" data-state="error" role="status">{{ tr(removeMessage) }}</p>
     </div>
   </section>
-  <p v-else>{{ tr('D-Day 항목을 찾을 수 없어요.') }} <a @click="router.push('/dday')" style="color: var(--color-accent); font-weight: 600; cursor: pointer">{{ tr('목록으로 돌아가기') }}</a></p>
+  <p v-else>{{ tr('D-Day 항목을 찾을 수 없어요.') }} <RouterLink class="inline-link" to="/dday">{{ tr('목록으로 돌아가기') }}</RouterLink></p>
 </template>

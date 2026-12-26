@@ -149,11 +149,12 @@ docker compose version
 | JWT_ISSUER·JWT_*_TTL_SECONDS | 발급자·만료 정책 | 설정값 |
 | CHAT_ENABLED | 채팅 활성화와 chat migration | true면 DB·Redis 필요 |
 | REDIS_HOST·REDIS_PORT·REDIS_PASSWORD | Redis 접속 | 비밀번호 비밀 |
-| APP_CORS_ALLOWED_ORIGINS | 실제 웹·앱 허용 출처(데스크톱 앱은 `timebar://app`) | 운영 와일드카드 대신 실제 범위 |
+| APP_CORS_ALLOWED_ORIGINS | 실제 웹·앱 허용 출처(데스크톱 앱 `timebar://app`, iOS 앱 `capacitor://localhost`, Android 앱 `https://localhost`) | 운영 와일드카드 대신 실제 범위 |
 | CHAT_DEV_DB_PASSWORD | 격리 Compose·API 양쪽 같은 값 | 개발 전용 |
 | SERVER_PORT | API 포트 | Vite target도 함께 확인 |
 | DEV_API_TARGET | Vite 서버의 upstream API | 브라우저 공개 API 주소와 다름 |
 | VITE_API_BASE_URL | 브라우저·설치형 앱의 API origin. 데스크톱은 [빌드 때 넣음](../../BUILD_GUIDE.md)(비우면 `http://localhost:8080`, `https`나 이 컴퓨터의 `http`만) | 공개 값. 키·비밀번호 금지 |
+| VITE_PUBLIC_WEB_URL | 앱이 공개 포트폴리오 링크에 쓰는 공개 웹 주소. [빌드 때 넣음](../../BUILD_GUIDE.md)(쿼리 없는 `http`·`https`, 비우면 앱에서 링크를 만들 수 없음) | 공개 값. 키·비밀번호 금지 |
 | REGISTRY_IMAGE·IMAGE_TAG | 이미지 경로·성공한 전체 SHA | 인증값과 분리 |
 | MYSQL_PASSWORD·MYSQL_ROOT_PASSWORD | 운영 앱·관리 DB 계정 | 서로 다른 비밀값 |
 | APP_DOMAIN·APP_ORIGIN·WEB_PORT | HTTPS 도메인·웹 출처·loopback 포트 | 실제 환경값 |
