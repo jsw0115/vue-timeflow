@@ -270,7 +270,18 @@ class LoginSessionHttpTest {
         succeeds(call(HttpMethod.DELETE, "/api/user/sessions/" + session, me.access(), null));
 
         dead(me.refresh(), second, third);
+        assertEquals(401, call(HttpMethod.GET, "/api/user/data/export", me.access(), null).status());
         next(elsewhere.refresh());
+    }
+
+    @Test void aLoggedOutAdminCannotWriteWithTwoFactorOff() throws Exception {
+        var admin = superAdmin();
+        var target = member();
+        succeeds(logout(admin.refresh(), null));
+
+        assertEquals(401, call(HttpMethod.POST, "/api/admin/users/" + target.id() + "/force-logout", admin.access(), null).status());
+
+        next(target.refresh());
     }
 
     @Test void aRefusedReuseDoesNotSpendTheSingleChance() throws Exception {

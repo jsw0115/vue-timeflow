@@ -118,7 +118,7 @@ public class SettingsService {
      * 모든 기기의 토큰을 폐기한 뒤 이 기기의 새 토큰과 기기 표시를 돌려준다(DEC-174). 변경·폐기·발급은 한 트랜잭션이다.
      * a2는 요청한 토큰의 2단계 확인 시각이다. 비밀번호만으로 확인이 새로 시작되지 않게 그대로 옮긴다.
      * authVersion은 요청한 토큰의 계정 버전이다. 잠금을 기다리는 사이 강제 로그아웃이나 2단계 인증 초기화가 끝났으면 그 토큰은 이미 무효라 새 토큰을 주지 않는다.
-     * sid는 관리자 토큰에만 있는 로그인 묶음이다. 로그아웃은 계정 버전을 올리지 않으므로, 로그아웃한 토큰으로 코드 없이 새 로그인을 얻지 못하게 묶음이 살아 있는지도 본다.
+     * sid는 요청한 토큰의 로그인 묶음이다. 로그아웃은 계정 버전을 올리지 않으므로, 로그아웃한 토큰으로 새 로그인을 얻지 못하게 묶음이 살아 있는지도 본다.
      */
     @Transactional(noRollbackFor = ApiException.class)
     public Map.Entry<TokenPairResponse, String> password(String user, Map<String,Object> body, Long a2, long authVersion, String sid) {
