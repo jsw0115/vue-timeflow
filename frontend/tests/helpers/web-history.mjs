@@ -5,6 +5,8 @@ for (const name of ['location', 'history']) Object.defineProperty(globalThis, na
 export function fakeWindow() {
   const heard = {}, entries = [{ state: null, url: 'http://app/' }]
   let at = 0
+  // hash 방식은 '#/a'처럼 앞을 뺀 주소를 넘긴다
+  const full = (url) => new URL(url, entries[at].url).href
   const win = {
     addEventListener: (type, fn, options) => { (heard[type] ??= []).push({ fn, once: options?.once }) },
     removeEventListener: (type, fn) => { heard[type] = (heard[type] ?? []).filter((entry) => entry.fn !== fn) },
@@ -13,8 +15,8 @@ export function fakeWindow() {
     history: {
       get state() { return entries[at].state },
       get length() { return entries.length },
-      pushState(state, _title, url) { entries.splice(at + 1, Infinity, { state: structuredClone(state), url }); at += 1 },
-      replaceState(state, _title, url) { entries[at] = { state: structuredClone(state), url: url ?? entries[at].url } },
+      pushState(state, _title, url) { entries.splice(at + 1, Infinity, { state: structuredClone(state), url: full(url) }); at += 1 },
+      replaceState(state, _title, url) { entries[at] = { state: structuredClone(state), url: url ? full(url) : entries[at].url } },
       go(delta) {
         setTimeout(() => {
           if (!entries[at + delta]) return
