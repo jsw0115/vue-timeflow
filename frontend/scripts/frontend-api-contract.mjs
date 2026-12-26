@@ -173,6 +173,13 @@ schemas.SignupRequest.properties.password = newPassword
 const challenge = { type: 'string', minLength: 1 }
 const password = { ...string(), minLength: 1 }
 const oneCode = 'code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸다. 둘 다 있거나 없으면 400이다.'
+// 선배 본인 프로필의 칸. 요청과 응답이 함께 쓰고 비운 칸은 null이다
+const mentorProfileFields = {
+  employment: { type: ['string', 'null'], enum: ['재직 중', '퇴사', null] }, jobSub: { type: ['string', 'null'], maxLength: 40 }, industry: { type: ['string', 'null'], maxLength: 40 },
+  companySize: { type: ['string', 'null'], enum: ['1~9', '10~99', '100~999', '1000+', null] }, intro: { type: ['string', 'null'], maxLength: 1000 },
+  topics: { type: 'array', items: choice('면접', '포트폴리오', '이력서', '연봉 협상', '회사 생활', '직무 소개', '법률·세무', '기타'), maxItems: 8, uniqueItems: true },
+  showCompany: boolean, showEmployment: boolean, version: integer(0)
+}
 const custom = {
   'POST /api/auth/2fa/setup': object({ challenge }, ['challenge']),
   'POST /api/auth/2fa/confirm': object({ challenge, code: string() }, ['challenge', 'code']),
@@ -229,6 +236,7 @@ const custom = {
   'POST /api/admin/users': { ...object({ email: { type: 'string', format: 'email', maxLength: 200 }, nickname: string(80), password: newPassword, currentPassword: string(72) }, ['email', 'nickname', 'password', 'currentPassword']), description: '최고 관리자만 만든다. 역할은 만든 뒤 PUT /api/admin/users/{id}/roles로 준다(S1). password는 새 계정의 비밀번호다. currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.' },
   'PUT /api/admin/users/{id}': { ...object({ nickname: string(80), status: choice('ACTIVE', 'SUSPENDED', 'DELETED'), currentPassword: string(72) }), description: '정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다.' },
   'POST /api/admin/users/{id}/2fa-reset': object({ currentPassword: string(72) }, ['currentPassword']),
+  'PUT /api/mentor/profile': { ...object({ ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING') }, ['status', 'version']), description: '프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400(intro의 줄바꿈은 남긴다). version은 조회에서 받은 값이다(저장 전에는 0).' },
   'PUT /api/admin/users/{id}/roles': { ...object({ roles: { type: 'array', uniqueItems: true, items: choice('SUPER_ADMIN', 'ADMIN_OPS', 'ADMIN_MENTOR_REVIEW', 'ADMIN_CONTENT', 'ADMIN_SYSTEM') }, currentPassword: string(72) }, ['roles', 'currentPassword']), description: '최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1). 역할을 더하든 빼든 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·계정 만들기·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.' },
   'PUT /api/admin/tickets/{id}': object({ userId: string(36), version: integer(1), reply: string(20000), status: choice('OPEN', 'IN_PROGRESS', 'ANSWERED', 'HOLD') }, ['userId', 'version', 'status']),
   'POST /api/support/tickets': ref('TICKETCreate'), 'POST /api/reports/draft': object({ date, category: string() }, ['date']),
@@ -301,7 +309,12 @@ const mentorPending = object({
   revokedBefore: integer(0), version: integer(0)
 }, ['id', 'userId', 'nickname', 'company', 'jobGroup', 'yearsBand', 'createdAt', 'files', 'revokedBefore', 'version'])
 const mentorRow = object({ userId: string(36), nickname: string(80), company: string(80), expiresAt: instant, reportCount: integer(0) }, ['userId', 'nickname', 'company', 'expiresAt', 'reportCount'])
+const mentorProfile = object({
+  ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING', 'HIDDEN'),
+  badge: object({ company: string(80), jobGroup: string(10), yearsBand: string(10), expiresAt: instant }, ['company', 'jobGroup', 'yearsBand', 'expiresAt'])
+}, [...Object.keys(mentorProfileFields), 'status'])
 const responseOverrides = {
+  'GET /api/mentor/profile': mentorProfile, 'PUT /api/mentor/profile': mentorProfile,
   'GET /api/mentor/me': mentorState, 'POST /api/mentor/applications': mentorState,
   'GET /api/admin/mentor/applications': array(mentorPending), 'GET /api/admin/mentor/mentors': array(mentorRow),
   'PUT /api/admin/mentor/applications/{id}': object({ id: string(26), status: choice('APPROVED', 'REJECTED') }, ['id', 'status']),
@@ -407,6 +420,8 @@ const operationNotes = {
   'DELETE /api/admin/mentor/mentors/{userId}': '선배 자격 해제. 모든 승인을 해제하고 대기 신청을 취소해 증빙을 지우며 선배 역할을 뺀다. 대상의 로그인은 끊지 않는다. 승인이 없으면 404이고 아무것도 바꾸지 않는다.',
   'GET /api/mentor/me': '내 선배 인증 상태. 승인이 있으면 verified 또는 expired이고 대기 신청은 pending에 함께 담는다. 없으면 none·pending·rejected·revoked·timedOut(30일 동안 심사 없음). rejectReason은 마지막 신청이 반려일 때(승인이 있으면 그 승인 뒤의 반려일 때)만 준다.',
   'POST /api/mentor/applications': '선배 인증 신청. 모두 검사한 뒤 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. 대기 신청이 있으면 409, 정지·탈퇴 신청 계정은 403. 요청 11 MiB·파일 하나 10 MiB의 서버 상한을 넘으면 검사 전에 413이다. 기존 승인은 새 신청과 상관없이 그대로다.',
+  'GET /api/mentor/profile': '내 선배 프로필. 저장 전에는 DRAFT·version 0이다. 승인받은 적이 없으면 403. badge는 현재 승인의 값이고(만료 포함) 해제돼 승인이 없으면 빠진다.',
+  'PUT /api/mentor/profile': '내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400.',
   'DELETE /api/mentor/applications/pending': '대기 신청을 취소하고 증빙 파일을 지운다. 기존 승인은 그대로다. 대기 신청이 없으면 404, 정지·탈퇴 신청 계정은 403.',
   'GET /api/work/days': 'from~to는 최대 400일. leaves는 기간과 겹치는 연차·반차·휴무 업무 기록이며 취소·다른 담당자 것도 준다(화면이 거른다). holidayYears는 서버가 공휴일 목록을 가진 연도 전부다.',
   'PUT /api/work/logs/{date}': singleDocNote + ' 내용이 같으면 이력을 남기지 않는다.',

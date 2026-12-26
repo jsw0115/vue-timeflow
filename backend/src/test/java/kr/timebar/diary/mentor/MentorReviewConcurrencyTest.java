@@ -85,10 +85,12 @@ class MentorReviewConcurrencyTest {
         @Bean MentorReviewService reviews(AdminService admin, UserRepository users, UserRoleStore roles, MentorStore mentors, FeatureStore store, JdbcTemplate jdbc) {
             return new MentorReviewService(admin, users, roles, mentors, store, jdbc);
         }
+        @Bean MentorProfileService profiles(UserRepository users, MentorStore mentors, JdbcTemplate jdbc) { return new MentorProfileService(users, mentors, jdbc); }
     }
 
     @Autowired MentorApplicationService applications;
     @Autowired MentorReviewService reviews;
+    @Autowired MentorProfileService profiles;
     @Autowired AdminService admin;
     @Autowired WithdrawalService withdrawals;
     @Autowired MentorStore mentors;
@@ -107,6 +109,20 @@ class MentorReviewConcurrencyTest {
         assertEquals("APPROVED", status(id));
         assertTrue(roles.stored(applicant.getId()).contains(AccountRole.MENTOR));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE owner_id = ? AND kind = 'NOTIFICATION'", Integer.class, applicant.getId()));
+    }
+
+    @Test void publishingWaitingBehindARevocationIsRefused() throws Exception {
+        var reviewer = account(UserRole.ADMIN); var applicant = account(UserRole.USER);
+        assertEquals("OK", decide(reviewer, apply(applicant), "APPROVE"));
+
+        assertEquals("FORBIDDEN", behind(() -> {
+            SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                    new AuthUserPrincipal(reviewer.getId(), reviewer.getEmail(), "ADMIN", null, null, reviewer.getAuthVersion()), null, List.of()));
+            try { reviews.revokeMentor(applicant.getId()); }
+            finally { SecurityContextHolder.clearContext(); }
+        }, () -> outcome(() -> profiles.save(applicant.getId(), Map.of("status", "PUBLIC", "version", 0)))));
+
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM mentor_profile WHERE user_id = ?", Integer.class, applicant.getId()));
     }
 
     @Test void approvalWaitingBehindAWithdrawalIsRefused() throws Exception {

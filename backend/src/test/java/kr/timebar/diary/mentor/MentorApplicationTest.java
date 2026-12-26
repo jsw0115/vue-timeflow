@@ -48,7 +48,7 @@ class MentorApplicationTest {
         user = account.getId();
         when(users.findById(user)).thenReturn(Optional.of(account));
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(user, "test@example.test", "USER"), null, List.of()));
-        mvc = MockMvcBuilders.standaloneSetup(new MentorController(applications)).setControllerAdvice(new ApiExceptionHandler()).build();
+        mvc = MockMvcBuilders.standaloneSetup(new MentorController(applications, null)).setControllerAdvice(new ApiExceptionHandler()).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
 

@@ -2276,6 +2276,37 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/mentor/profile
+
+인증은 JWT이며 소스는 MentorController.java다. 성공 HTTP는 200다.
+
+내 선배 프로필. 저장 전에는 DRAFT·version 0이다. 승인받은 적이 없으면 403. badge는 현재 승인의 값이고(만료 포함) 해제돼 승인이 없으면 빠진다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/mentor/profile
+
+인증은 JWT이며 소스는 MentorController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| employment | string,null | 아니오 | 재직 중/퇴사/ |
+| jobSub | string,null | 아니오 | 길이 ≤ 40 |
+| industry | string,null | 아니오 | 길이 ≤ 40 |
+| companySize | string,null | 아니오 | 1~9/10~99/100~999/1000+/ |
+| intro | string,null | 아니오 | 길이 ≤ 1000 |
+| topics | array | 아니오 | 기능 규약 참조 |
+| showCompany | boolean | 아니오 | 기능 규약 참조 |
+| showEmployment | boolean | 아니오 | 기능 규약 참조 |
+| version | integer | 예 | 최소 0 |
+| status | string | 예 | DRAFT/PUBLIC/RESTING |
+
+프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400(intro의 줄바꿈은 남긴다). version은 조회에서 받은 값이다(저장 전에는 0).
+
+내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/money/entries
 
 인증은 JWT이며 소스는 RecordsController.java다. 성공 HTTP는 200다.

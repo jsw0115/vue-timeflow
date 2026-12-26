@@ -1,0 +1,160 @@
+// 선배 본인의 프로필을 읽고 저장한다. 공개는 지금 선배 자격이 있을 때만 된다.
+package kr.timebar.diary.mentor;
+
+import kr.timebar.diary.auth.UserRepository;
+import kr.timebar.diary.common.ApiException;
+import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.feature.FeatureInput;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@Service
+public class MentorProfileService {
+    private static final Set<String> FIELDS = Set.of("employment", "jobSub", "industry", "companySize", "intro", "topics", "showCompany", "showEmployment", "status", "version");
+
+    private final UserRepository users;
+    private final MentorStore mentors;
+    private final JdbcTemplate jdbc;
+
+    public MentorProfileService(UserRepository users, MentorStore mentors, JdbcTemplate jdbc) {
+        this.users = users;
+        this.mentors = mentors;
+        this.jdbc = jdbc;
+    }
+
+    /** 저장 전에는 DRAFT·version 0이다. 승인받은 적이 없으면 403. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> get(String userId) {
+        requireApprovalHistory(userId);
+        return view(userId);
+    }
+
+    /**
+     * 프로필 전체를 바꾼다. 400(입력)·403(승인 이력 없음·관리자 숨김·자격 없는 공개)·409(다른 version).
+     * 해제·정지와 겹쳐 공개되지 않게 계정 행을 먼저 잠근다.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> save(String userId, Map<String, Object> body) {
+        var account = users.findByIdForUpdate(userId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        if (!account.isActive()) throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
+        requireApprovalHistory(userId);
+        var stored = jdbc.queryForList("SELECT status FROM mentor_profile WHERE user_id = ?", String.class, userId);
+        if (stored.contains("HIDDEN")) throw new ApiException(ErrorCode.FORBIDDEN, "관리자가 숨긴 프로필은 바꿀 수 없어요.");
+
+        FeatureInput.keys(body, FIELDS);
+        FeatureInput.choice(body, "status", "DRAFT", "PUBLIC", "RESTING");
+        String status = FeatureInput.text(body, "status");
+        long version = (long) FeatureInput.number(body, "version", 0, Long.MAX_VALUE, true);
+        Object[] values = {
+            option(body, "employment", MentorValues.EMPLOYMENTS), text(body, "jobSub", "직무 소분류", 40, false),
+            text(body, "industry", "업종", 40, false), option(body, "companySize", MentorValues.COMPANY_SIZES),
+            text(body, "intro", "소개", 1000, true), topics(body.get("topics")),
+            flag(body, "showCompany"), flag(body, "showEmployment"), status, MentorStore.utc(Instant.now())
+        };
+        if (status.equals("PUBLIC") && !mentors.active(account, Instant.now()))
+            throw new ApiException(ErrorCode.FORBIDDEN, "선배 인증이 유효할 때만 프로필을 공개할 수 있어요.");
+
+        if (stored.isEmpty()) {
+            if (version != 0) throw new ApiException(ErrorCode.CONFLICT);
+            jdbc.update("INSERT INTO mentor_profile (employment, job_sub, industry, company_size, intro, topics, show_company, show_employment, status, updated_at, version, user_id)"
+                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)", append(values, userId));
+        } else if (jdbc.update("UPDATE mentor_profile SET employment = ?, job_sub = ?, industry = ?, company_size = ?, intro = ?, topics = ?, show_company = ?, show_employment = ?,"
+                + " status = ?, updated_at = ?, version = version + 1 WHERE user_id = ? AND version = ?", append(values, userId, version)) == 0) {
+            throw new ApiException(ErrorCode.CONFLICT);
+        }
+        return view(userId);
+    }
+
+    private void requireApprovalHistory(String userId) {
+        if (!mentors.everApproved(userId)) throw new ApiException(ErrorCode.FORBIDDEN, "선배 인증을 받은 뒤에 프로필을 쓸 수 있어요.");
+    }
+
+    private Map<String, Object> view(String userId) {
+        var view = jdbc.query("SELECT * FROM mentor_profile WHERE user_id = ?", (rs, row) -> profile(rs), userId)
+            .stream().findFirst().orElseGet(MentorProfileService::unsaved);
+        mentors.approval(userId).ifPresent(found -> view.put("badge", found.badge()));
+        return view;
+    }
+
+    private static Map<String, Object> profile(ResultSet rs) throws SQLException {
+        var view = unsaved();
+        view.put("employment", rs.getString("employment"));
+        view.put("jobSub", rs.getString("job_sub"));
+        view.put("industry", rs.getString("industry"));
+        view.put("companySize", rs.getString("company_size"));
+        view.put("intro", rs.getString("intro"));
+        String topics = rs.getString("topics");
+        if (topics != null) view.put("topics", List.of(topics.split(",")));
+        view.put("showCompany", rs.getBoolean("show_company"));
+        view.put("showEmployment", rs.getBoolean("show_employment"));
+        view.put("status", rs.getString("status"));
+        view.put("version", rs.getLong("version"));
+        return view;
+    }
+
+    private static Map<String, Object> unsaved() {
+        var view = new LinkedHashMap<String, Object>();
+        for (String key : List.of("employment", "jobSub", "industry", "companySize", "intro")) view.put(key, null);
+        view.put("topics", List.of());
+        view.put("showCompany", false);
+        view.put("showEmployment", false);
+        view.put("status", "DRAFT");
+        view.put("version", 0L);
+        return view;
+    }
+
+    /** 고르는 칸. 비우면 null이다. */
+    private static String option(Map<String, Object> body, String key, List<String> allowed) {
+        Object value = body.get(key);
+        if (value == null || "".equals(value)) return null;
+        if (!(value instanceof String chosen) || !allowed.contains(chosen)) { FeatureInput.fail(key + " 값을 확인해주세요."); return null; }
+        return chosen;
+    }
+
+    /** 직접 쓰는 칸. 회사 이름과 같은 문자를 거절하되 여러 줄 칸은 줄바꿈을 남긴다. 비우면 null이다. */
+    private static String text(Map<String, Object> body, String key, String label, int limit, boolean multiline) {
+        Object value = body.get(key);
+        if (value == null) return null;
+        if (!(value instanceof String raw)) { FeatureInput.fail(key + "는 문자열이어야 합니다."); return null; }
+        String text = multiline ? raw.replace("\r\n", "\n") : raw;
+        if (MentorApplicationService.HIDDEN.matcher(multiline ? text.replace("\n", "") : text).find()) FeatureInput.fail(label + "에는 보이지 않는 문자를 쓸 수 없어요.");
+        text = text.strip();
+        if (text.isEmpty()) return null;
+        if (MentorApplicationService.BLANK.matcher(text.replace("\n", "")).matches() || text.length() > limit) FeatureInput.fail(label + "에는 보이는 글자를 " + limit + "자까지 써 주세요.");
+        return text;
+    }
+
+    /** 쉼표로 이어 저장한다(선택지에는 쉼표가 없다). */
+    private static String topics(Object value) {
+        if (value == null) return null;
+        if (!(value instanceof List<?> list) || !list.stream().allMatch(item -> item instanceof String topic && MentorValues.TOPICS.contains(topic))
+                || new HashSet<>(list).size() != list.size()) {
+            FeatureInput.fail("답변 주제를 확인해주세요.");
+            return null;
+        }
+        return list.isEmpty() ? null : String.join(",", list.stream().map(String.class::cast).toList());
+    }
+
+    private static boolean flag(Map<String, Object> body, String key) {
+        Object value = body.get(key);
+        if (value != null && !(value instanceof Boolean)) FeatureInput.fail(key + "는 boolean이어야 합니다.");
+        return Boolean.TRUE.equals(value);
+    }
+
+    private static Object[] append(Object[] values, Object... more) {
+        var all = java.util.Arrays.copyOf(values, values.length + more.length);
+        System.arraycopy(more, 0, all, values.length, more.length);
+        return all;
+    }
+}

@@ -80,7 +80,7 @@ public class MentorApplicationService {
         if (approval.isPresent()) {
             var current = approval.get();
             view.put("state", mentors.activeApproval(userId, Instant.now()) ? "verified" : "expired");
-            view.put("approval", Map.of("company", current.company(), "jobGroup", current.jobGroup(), "yearsBand", current.yearsBand(), "expiresAt", current.expiresAt().toString()));
+            view.put("approval", current.badge());
             if (rejected != null && !rejected.decidedAt().isAfter(current.decidedAt())) rejected = null;
         } else {
             var revokedAt = mentors.lastRevokedAt(userId);

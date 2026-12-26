@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -24,7 +25,12 @@ public class MentorStore {
     public enum ApplicationStatus { PENDING, APPROVED, REJECTED, CANCELLED, EXPIRED, REVOKED }
 
     public record Application(String id, String userId, ApplicationStatus status, String company, String jobGroup, String yearsBand,
-                              String rejectReason, Instant createdAt, Instant decidedAt, Instant expiresAt, long version) { }
+                              String rejectReason, Instant createdAt, Instant decidedAt, Instant expiresAt, long version) {
+        /** 승인 신청이 보증하는 배지 값. 본인도 고치지 못한다. */
+        Map<String, Object> badge() {
+            return Map.of("company", company, "jobGroup", jobGroup, "yearsBand", yearsBand, "expiresAt", expiresAt.toString());
+        }
+    }
 
     private static final String SELECT = "SELECT id, user_id, status, company, job_group, years_band, reject_reason, created_at, decided_at, expires_at, version"
         + " FROM mentor_application WHERE user_id = ? AND ";
@@ -59,6 +65,11 @@ public class MentorStore {
     public Optional<Instant> lastRevokedAt(String userId) {
         return Optional.ofNullable(jdbc.queryForObject("SELECT MAX(revoked_at) FROM mentor_application WHERE user_id = ?", LocalDateTime.class, userId))
             .map(value -> value.toInstant(ZoneOffset.UTC));
+    }
+
+    /** 승인받은 적이 있는지. 해제는 승인 행을 REVOKED로 바꾸므로 함께 센다. */
+    public boolean everApproved(String userId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM mentor_application WHERE user_id = ? AND status IN ('APPROVED', 'REVOKED')", Integer.class, userId) > 0;
     }
 
     public boolean activeApproval(String userId, Instant now) {

@@ -75,6 +75,7 @@ public class FeatureTestConfig {
     @Bean kr.timebar.diary.mentor.MentorStore mentorStore(JdbcTemplate jdbc, UserRoleStore roles) { return new kr.timebar.diary.mentor.MentorStore(jdbc, roles); }
     @Bean kr.timebar.diary.mentor.MentorApplicationService mentorApplications(UserRepository users, kr.timebar.diary.mentor.MentorStore mentors, JdbcTemplate jdbc) { return new kr.timebar.diary.mentor.MentorApplicationService(users, mentors, jdbc); }
     @Bean kr.timebar.diary.mentor.MentorReviewService mentorReviews(AdminService admin, UserRepository users, UserRoleStore roles, kr.timebar.diary.mentor.MentorStore mentors, FeatureStore store, JdbcTemplate jdbc) { return new kr.timebar.diary.mentor.MentorReviewService(admin, users, roles, mentors, store, jdbc); }
+    @Bean kr.timebar.diary.mentor.MentorProfileService mentorProfiles(UserRepository users, kr.timebar.diary.mentor.MentorStore mentors, JdbcTemplate jdbc) { return new kr.timebar.diary.mentor.MentorProfileService(users, mentors, jdbc); }
     @Bean AdminTwoFactorStore twoFactorStore(JdbcTemplate jdbc) { return new AdminTwoFactorStore(jdbc); }
     @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, kr.timebar.diary.mentor.MentorStore mentors) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor, settings, mentors); }
     @Bean LoginThrottleRepository throttles() {

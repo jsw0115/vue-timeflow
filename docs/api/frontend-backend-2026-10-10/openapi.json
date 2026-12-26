@@ -21762,6 +21762,557 @@
         "x-test-evidence": "verification.md"
       }
     },
+    "/api/mentor/profile": {
+      "get": {
+        "operationId": "MentorController_get__api_mentor_profile",
+        "tags": [
+          "MentorController"
+        ],
+        "summary": "GET /api/mentor/profile",
+        "description": "내 선배 프로필. 저장 전에는 DRAFT·version 0이다. 승인받은 적이 없으면 403. badge는 현재 승인의 값이고(만료 포함) 해제돼 승인이 없으면 빠진다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "employment": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "재직 중",
+                            "퇴사",
+                            null
+                          ]
+                        },
+                        "jobSub": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 40
+                        },
+                        "industry": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 40
+                        },
+                        "companySize": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "1~9",
+                            "10~99",
+                            "100~999",
+                            "1000+",
+                            null
+                          ]
+                        },
+                        "intro": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 1000
+                        },
+                        "topics": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "면접",
+                              "포트폴리오",
+                              "이력서",
+                              "연봉 협상",
+                              "회사 생활",
+                              "직무 소개",
+                              "법률·세무",
+                              "기타"
+                            ]
+                          },
+                          "maxItems": 8,
+                          "uniqueItems": true
+                        },
+                        "showCompany": {
+                          "type": "boolean"
+                        },
+                        "showEmployment": {
+                          "type": "boolean"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "DRAFT",
+                            "PUBLIC",
+                            "RESTING",
+                            "HIDDEN"
+                          ]
+                        },
+                        "badge": {
+                          "type": "object",
+                          "properties": {
+                            "company": {
+                              "type": "string",
+                              "maxLength": 80
+                            },
+                            "jobGroup": {
+                              "type": "string",
+                              "maxLength": 10
+                            },
+                            "yearsBand": {
+                              "type": "string",
+                              "maxLength": 10
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "company",
+                            "jobGroup",
+                            "yearsBand",
+                            "expiresAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "employment",
+                        "jobSub",
+                        "industry",
+                        "companySize",
+                        "intro",
+                        "topics",
+                        "showCompany",
+                        "showEmployment",
+                        "version",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "MentorController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      },
+      "put": {
+        "operationId": "MentorController_put__api_mentor_profile",
+        "tags": [
+          "MentorController"
+        ],
+        "summary": "PUT /api/mentor/profile",
+        "description": "내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "employment": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "재직 중",
+                      "퇴사",
+                      null
+                    ]
+                  },
+                  "jobSub": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40
+                  },
+                  "industry": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40
+                  },
+                  "companySize": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "1~9",
+                      "10~99",
+                      "100~999",
+                      "1000+",
+                      null
+                    ]
+                  },
+                  "intro": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 1000
+                  },
+                  "topics": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "면접",
+                        "포트폴리오",
+                        "이력서",
+                        "연봉 협상",
+                        "회사 생활",
+                        "직무 소개",
+                        "법률·세무",
+                        "기타"
+                      ]
+                    },
+                    "maxItems": 8,
+                    "uniqueItems": true
+                  },
+                  "showCompany": {
+                    "type": "boolean"
+                  },
+                  "showEmployment": {
+                    "type": "boolean"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "DRAFT",
+                      "PUBLIC",
+                      "RESTING"
+                    ]
+                  }
+                },
+                "required": [
+                  "status",
+                  "version"
+                ],
+                "additionalProperties": false,
+                "description": "프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400(intro의 줄바꿈은 남긴다). version은 조회에서 받은 값이다(저장 전에는 0)."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "employment": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "재직 중",
+                            "퇴사",
+                            null
+                          ]
+                        },
+                        "jobSub": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 40
+                        },
+                        "industry": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 40
+                        },
+                        "companySize": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "1~9",
+                            "10~99",
+                            "100~999",
+                            "1000+",
+                            null
+                          ]
+                        },
+                        "intro": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 1000
+                        },
+                        "topics": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "면접",
+                              "포트폴리오",
+                              "이력서",
+                              "연봉 협상",
+                              "회사 생활",
+                              "직무 소개",
+                              "법률·세무",
+                              "기타"
+                            ]
+                          },
+                          "maxItems": 8,
+                          "uniqueItems": true
+                        },
+                        "showCompany": {
+                          "type": "boolean"
+                        },
+                        "showEmployment": {
+                          "type": "boolean"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "DRAFT",
+                            "PUBLIC",
+                            "RESTING",
+                            "HIDDEN"
+                          ]
+                        },
+                        "badge": {
+                          "type": "object",
+                          "properties": {
+                            "company": {
+                              "type": "string",
+                              "maxLength": 80
+                            },
+                            "jobGroup": {
+                              "type": "string",
+                              "maxLength": 10
+                            },
+                            "yearsBand": {
+                              "type": "string",
+                              "maxLength": 10
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "company",
+                            "jobGroup",
+                            "yearsBand",
+                            "expiresAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "employment",
+                        "jobSub",
+                        "industry",
+                        "companySize",
+                        "intro",
+                        "topics",
+                        "showCompany",
+                        "showEmployment",
+                        "version",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "MentorController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      }
+    },
     "/api/money/entries": {
       "get": {
         "operationId": "RecordsController_get__api_money_entries",
