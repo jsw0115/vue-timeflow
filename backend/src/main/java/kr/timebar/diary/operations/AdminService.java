@@ -80,10 +80,12 @@ public class AdminService {
     /**
      * 정지·복구는 운영·CS도, 삭제와 닉네임 변경은 최고 관리자만 한다(DEC-51).
      * 관리자 역할이 있는 계정은 최고 관리자만 정지·삭제할 수 있다. 자기 계정은 활성 상태를 유지한다.
+     * 관리자 역할이 있는 계정을 다시 ACTIVE로 바꿀 때는 현재 비밀번호를 확인한다(DEC-194).
      */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    // createUser와 같다. 첫 쓰기(account.changeProfile) 뒤에는 ApiException을 던지지 않는다
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public Map<String,Object> updateUser(String id, Map<String,Object> body) {
-        FeatureInput.keys(body, Set.of("nickname", "status"));
+        FeatureInput.keys(body, Set.of("nickname", "status", "currentPassword"));
         boolean closes = body.get("status") != null && !UserStatus.ACTIVE.name().equals(body.get("status").toString());
         var locked = lockedWithActor(id, closes);
         var account = locked.get(id);
@@ -94,6 +96,7 @@ public class AdminService {
         guardAdminTarget(mine, account);
         if (id.equals(CurrentUser.id()) && status != UserStatus.ACTIVE) throw new ApiException(ErrorCode.CONFLICT, "자신의 활성 상태는 유지해야 합니다.");
         if (closes && roles.effective(account).contains(AccountRole.SUPER_ADMIN)) requireOtherSuperAdmin(account, locked.values());
+        if (account.getStatus() != UserStatus.ACTIVE && status == UserStatus.ACTIVE && AccountRole.hasAdmin(roles.effective(account))) confirmPassword(locked.get(CurrentUser.id()), body, "상태 변경");
         if (body.get("nickname") != null) { String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다."); account.changeProfile(nickname); }
         if (status == UserStatus.DELETED) twoFactor.deleteAll(id);
         account.changeAdminState(account.getRole(), status); revoke(account);
@@ -141,9 +144,9 @@ public class AdminService {
     }
     /**
      * 2단계 인증을 초기화할 다른 관리자의 계정을 잠그고, 최고 관리자의 요청인지 잠근 뒤의 값으로 확인한다. 지우고 끊는 일은 AdminTwoFactorService가 한다.
-     * 부르는 쪽이 READ_COMMITTED여야 한다(lockedWithActor).
+     * 부르는 쪽이 READ_COMMITTED여야 한다(lockedWithActor). 거절해도 부르는 쪽이 틀린 횟수를 커밋할 수 있게 되돌림으로 표시하지 않는다.
      */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public UserEntity lockForTwoFactorReset(String id) {
         var account = lockedWithActor(id, false).get(id);
         require();
@@ -152,7 +155,7 @@ public class AdminService {
         return account;
     }
     /**
-     * 계정을 만들거나 역할을 바꾸기 전에 요청하는 관리자의 현재 비밀번호를 확인한다(DEC-191). 틀린 횟수는 비밀번호를 확인하는 다른 작업과 함께 센다.
+     * 계정을 만들거나 역할을 바꾸거나 관리자 계정을 다시 살리기 전에 요청하는 관리자의 현재 비밀번호를 확인한다(DEC-191·194). 틀린 횟수는 비밀번호를 확인하는 다른 작업과 함께 센다.
      * 권한을 확인한 뒤, 아무것도 쓰기 전에 부른다. 부르는 쪽은 오류 응답에도 커밋해야(noRollbackFor) 횟수가 남는다.
      */
     private void confirmPassword(UserEntity actor, Map<String,Object> body, String action) {

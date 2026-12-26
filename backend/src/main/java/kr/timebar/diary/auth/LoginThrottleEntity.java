@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
-/** 기존 auth_db.login_throttle 테이블 매핑. 이메일·기기 표시 ID·IP 기준 로그인 실패 횟수와, 계정 ID 기준 현재 비밀번호 확인 실패 횟수(비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·관리자의 계정 만들기와 역할 바꾸기)를 따로 세어 5회 실패 시 15분 잠근다. */
+/** 기존 auth_db.login_throttle 테이블 매핑. 이메일·기기 표시 ID·IP 기준 로그인 실패 횟수와, 계정 ID 기준 현재 비밀번호 확인 실패 횟수(비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·관리자의 계정 만들기와 역할 바꾸기·관리자 계정 복구·2단계 인증 초기화)를 따로 세어 5회 실패 시 15분 잠근다. */
 @Getter
 @NoArgsConstructor
 @Entity

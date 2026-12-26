@@ -37,7 +37,7 @@ public class AdminTwoFactorController {
     @PostMapping("/admin/2fa/recovery-codes")
     public ApiResponse<TwoFactorResponse> recoveryCodes(@RequestBody Map<String,Object> body) { return ApiResponse.ok(service.recoveryCodes(body)); }
     @PostMapping("/admin/users/{id}/2fa-reset")
-    public ApiResponse<?> reset(@PathVariable String id) { return ApiResponse.ok(service.reset(id)); }
+    public ApiResponse<?> reset(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(service.reset(id, body)); }
 
     /** 기기 표시는 로그인과 같은 쿠키로만 준다. */
     private static ResponseEntity<ApiResponse<TwoFactorResponse>> signedIn(Map.Entry<TwoFactorResponse, String> session) {

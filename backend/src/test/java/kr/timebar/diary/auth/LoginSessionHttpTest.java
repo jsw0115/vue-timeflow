@@ -605,7 +605,7 @@ class LoginSessionHttpTest {
             }
         }
         assertEquals(503, call(HttpMethod.POST, "/api/admin/2fa/recovery-codes", boss.access(), Map.of("password", PASSWORD)).status());
-        assertEquals(503, call(HttpMethod.POST, "/api/admin/users/" + superAdmin().id() + "/2fa-reset", boss.access(), null).status());
+        assertEquals(503, call(HttpMethod.POST, "/api/admin/users/" + superAdmin().id() + "/2fa-reset", boss.access(), Map.of("currentPassword", PASSWORD)).status());
         assertFalse(call(HttpMethod.GET, "/api/admin/policy", boss.access(), null).data().path("adminTwoFactor").asBoolean(true));
     }
 }

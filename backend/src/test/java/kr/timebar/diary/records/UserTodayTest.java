@@ -175,7 +175,7 @@ class UserTodayTest {
         store.deleteAll(FeatureStore.SYSTEM, FeatureType.NOTICE);
         store.create(FeatureStore.SYSTEM, FeatureType.NOTICE, new HashMap<>(Map.of("title", "오늘 시작", "body", "b", "published", true, "from", "2026-12-17")));
         store.create(FeatureStore.SYSTEM, FeatureType.NOTICE, new HashMap<>(Map.of("title", "어제 끝", "body", "b", "published", true, "to", "2026-12-16")));
-        var mvc = MockMvcBuilders.standaloneSetup(new SupportController(null, store, at(MID))).build();
+        var mvc = MockMvcBuilders.standaloneSetup(new SupportController(null, store, at(MID), null)).build();
         authenticate(account("America/Los_Angeles"));
         mvc.perform(get("/api/notices")).andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(1)).andExpect(jsonPath("$.data[0].title").value("어제 끝"));
         authenticate(account("Asia/Seoul"));
