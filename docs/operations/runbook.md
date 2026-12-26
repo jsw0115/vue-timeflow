@@ -57,7 +57,7 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
 | 현상 | 먼저 확인할 항목 |
 | --- | --- |
 | 웹 502 | API health·서비스 이름·DB 의존·프록시 DNS 재조회 |
-| 멈춤 알림("서비스가 3번 연속 응답하지 않아요") | `ps`에서 멈췄거나 unhealthy인 서비스를 보고 `logs --tail=100 api`·`logs --tail=100 web`을 확인합니다. DB·Redis 확인이 실패하면 API 로그에 `DataSource health check failed`·`Redis health check failed` 경고가 남습니다. 모두 정상이면 `watch`가 보는 주소(`WATCH_URL`)를 직접 열어 봅니다 |
+| 멈춤 알림("서비스가 3번 연속 응답하지 않아요") | `ps`에서 멈췄거나 unhealthy인 서비스를 보고 `logs --tail=100 api`·`logs --tail=100 web`을 확인합니다. DB·Redis 확인이 실패하면 API 로그에 `DataSource health check failed`·`Redis health check failed` 경고가 남습니다. 모두 정상이면 `watch`가 보는 주소를 직접 확인합니다(`WATCH_URL`, 빈칸이면 서버에서 `curl --fail http://127.0.0.1:8088/healthz/api`) |
 | 로그인 401 | 토큰 만료·refresh·계정 상태·키/issuer 변경·전체 세션 무효화 |
 | 데이터 404 | 존재 여부·소유권·차단·공유/파일 만료. 무조건 데이터 삭제로 해석 금지 |
 | 409 | 오래된 version·중복·동시 잠금. 사용자 변경 보존 후 재조회 |
