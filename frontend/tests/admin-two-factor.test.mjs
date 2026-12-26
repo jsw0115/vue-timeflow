@@ -550,9 +550,9 @@ describe('화면', () => {
     }
   })
 
-  for (const [name, open, title, label, call, action] of [
-    ['정지 해제', '정지 해제', UNBLOCK_TITLE, '상태 바꾸기', 'PUT /api/admin/users/u2', '상태 변경'],
-    ['2단계 인증 초기화', '2단계 인증 초기화', RESET_TITLE, '초기화', 'POST /api/admin/users/u2/2fa-reset', '2단계 인증 초기화 작업'],
+  for (const [name, open, title, label, call, action, note] of [
+    ['정지 해제', '정지 해제', UNBLOCK_TITLE, '상태 바꾸기', 'PUT /api/admin/users/u2', '상태 변경', '그 계정은 모든 기기에서 다시 로그인해야 해요.'],
+    ['2단계 인증 초기화', '2단계 인증 초기화', RESET_TITLE, '초기화', 'POST /api/admin/users/u2/2fa-reset', '2단계 인증 초기화 작업', '비밀번호가 새었을 수 있으면 초기화하지 마세요.'],
   ]) test(`비밀번호 창(${name}): 거절은 창 안에 보이고, 실패하거나 닫으면 입력을 비운다. 두 번 보내지 않는다`, async (t) => {
     suspended(t)
     await shell()
@@ -562,6 +562,11 @@ describe('화면', () => {
     const start = async () => { exact(view, open)[0].on.click(); await flush() }
     await start()
     assert.deepEqual([field().type, field().autocomplete, field().value], ['password', 'current-password', ''])
+    // 안내는 처음 포커스를 받는 칸의 설명이다. 빈 항목 없이 모든 id가 창 안의 글을 가리킨다
+    const described = () => field()['aria-describedby'].split(' ').map((id) => inWindow().find('p').find((el) => el.id === id))
+    assert.ok('data-initial-focus' in field(), '처음 포커스는 비밀번호 칸')
+    assert.deepEqual([described().every(Boolean), textOf(described()[0]).includes(note), described()[0].class], [true, true, 'ask-note'], '안내가 칸에 이어지고 본문 글자다')
+    assert.match(readFileSync(new URL('../src/views/admin/AdminUsersView.vue', import.meta.url), 'utf8'), /\.ask-note \{[^}]*font-size: var\(--t-body-size\)/, '전역 p는 14px이라 본문 크기를 정해 둔다')
     for (const empty of ['', '   ']) {
       await type(field(), empty); await press(inWindow(), label)
       assert.deepEqual([calls(call), field()['aria-invalid'], textOf(box()).includes('현재 비밀번호를 입력해주세요.')], [[], 'true', true], '빈칸·공백만 있으면 보내지 않는다')
@@ -570,6 +575,7 @@ describe('화면', () => {
       refuse(call, status, message); await type(field(), ` ${PASSWORD} `); await press(inWindow(), label)
       assert.deepEqual([textOf(box()).includes(message), field().value, field()['aria-invalid'], alerts()], [true, '', 'true', ''], message)
       assert.equal(sent.at(-1).given.currentPassword, ` ${PASSWORD} `, '앞뒤 공백을 자르지 않는다')
+      assert.deepEqual([described().length, described().every(Boolean)], [3, true], '안내·도움말·오류가 모두 이어진다')
     }
     refuse(call, 409, '관리자 계정이 아니에요.'); await sendPassword(view, title, label)
     assert.deepEqual([alerts().includes('관리자 계정이 아니에요.'), field().value, field()['aria-invalid']], [true, '', undefined])

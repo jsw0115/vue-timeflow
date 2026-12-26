@@ -1,6 +1,6 @@
 <script setup>
 import { tr } from '../../store/locale'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
@@ -139,6 +139,7 @@ async function saveRoles() {
 
 // 비밀번호 확인 창: 2단계 인증 초기화와 관리자 계정의 정지 해제. 두 창은 함께 열리지 않아 비밀번호 칸의 상태를 역할 창과 나눠 쓴다
 const asking = ref(null)
+const noteId = useId() // 안내를 처음 포커스를 받는 비밀번호 칸의 설명으로 잇는다
 let askFocus = async () => {}
 function ask(action) {
   asking.value = action
@@ -293,12 +294,12 @@ function resetTwoFactor(u) {
   </TbModal>
 
   <TbModal v-if="asking" size="sm" :title="asking.title" @close="closeAsk">
-    <p class="form-note ask-note">{{ asking.description }}</p>
+    <p :id="noteId" class="ask-note">{{ asking.description }}</p>
     <p v-if="roleError" class="input-field-help" data-state="error" role="alert">{{ tr(roleError) }}</p>
     <form class="role-password" novalidate @submit.prevent="sendAsk">
       <div ref="passwordBox" aria-live="polite">
         <TbField v-slot="{ id, describedby, invalid }" :label="tr('현재 비밀번호')" :help="tr('내 계정의 비밀번호를 입력해 주세요.')" :error="tr(passwordError)">
-          <input :id="id" v-model="password" type="password" autocomplete="current-password" :readonly="!!busy" :aria-describedby="describedby" :aria-invalid="invalid ? 'true' : undefined" />
+          <input :id="id" v-model="password" type="password" autocomplete="current-password" data-initial-focus :readonly="!!busy" :aria-describedby="`${noteId} ${describedby}`" :aria-invalid="invalid ? 'true' : undefined" />
         </TbField>
       </div>
     </form>
@@ -313,7 +314,7 @@ function resetTwoFactor(u) {
 .user-roles { display: flex; flex-wrap: wrap; gap: var(--space-xxs); }
 .role-options { display: grid; margin: 0; padding: 0; border: 0; min-width: 0; }
 .role-password { margin-top: var(--sp-16); }
-.ask-note { margin: 0; }
+.ask-note { margin: 0; font-size: var(--t-body-size); line-height: var(--t-body-line); }
 .role-password input { width: 100%; }
 .role-options .task span { display: grid; gap: var(--space-xxs); }
 .role-options .task small { color: var(--color-muted); font-size: var(--type-caption-size); }
