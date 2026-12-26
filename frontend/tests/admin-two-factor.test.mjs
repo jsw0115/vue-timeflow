@@ -503,6 +503,7 @@ describe('화면', () => {
     const box = () => users.inputs().filter((el) => el.type === 'checkbox')
     box()[3].on.change(); await flush()
     const chosen = box().map((el) => Boolean(el.checked))
+    await type(rolePassword(users), PASSWORD)
     refuse(ROLES, 428, VERIFY_TITLE)
     await press(users, '역할 저장')
     assert.deepEqual([A.adminVerify.open, A.adminAccess.state, calls(ROLES).length, view.seen.mounts], [true, 'allowed', 1, 1], '저절로 다시 보내지 않는다')
@@ -513,10 +514,75 @@ describe('화면', () => {
     await press(within(dialog(view, VERIFY_TITLE)), '닫기')
     assert.deepEqual([A.adminVerify.open, box().map((el) => Boolean(el.checked))], [false, chosen])
     await press(users, '역할 저장')
-    assert.deepEqual(sent.filter((each) => each.call === ROLES).map((each) => each.given), [{ roles: ['ADMIN_OPS', 'ADMIN_CONTENT'] }, { roles: ['ADMIN_OPS', 'ADMIN_CONTENT'] }])
+    assert.deepEqual(sent.filter((each) => each.call === ROLES).map((each) => each.given), [{ roles: ['ADMIN_OPS', 'ADMIN_CONTENT'], currentPassword: PASSWORD }, { roles: ['ADMIN_OPS', 'ADMIN_CONTENT'], currentPassword: PASSWORD }])
     // 다음에 열면 처음부터 묻는다
     A.adminVerify.open = true; await flush()
     assert.ok(!view.text().includes(DONE))
+  })
+
+  const rolePassword = (users) => users.inputs().find((el) => el.type === 'password')
+
+  test('역할 창은 현재 비밀번호를 묻고 보낸다(DEC-191). 성공하거나 닫으면 지우고, 잠긴 403은 서버의 까닭을 보인다', async () => {
+    await shell()
+    const users = await draw('views/admin/AdminUsersView.vue')
+    const open = async () => { users.find('button').filter((el) => textOf(el).includes('역할 관리'))[1].on.click(); await flush() }
+    const field = () => rolePassword(users)
+    await open()
+    assert.deepEqual([field().autocomplete, textOf(users.find('label').find((el) => el.for === field().id)), field().value], ['current-password', '현재 비밀번호', ''])
+    const help = users.find('p').find((el) => textOf(el) === '내 계정의 비밀번호를 입력해 주세요.')
+    assert.ok(help?.id && field()['aria-describedby'].split(' ').includes(help.id), '누구의 비밀번호인지 칸에 잇는다')
+    const alerts = () => users.find('p').filter((el) => el.role === 'alert').map(textOf).join(' ')
+    for (const empty of ['', '   ']) {
+      await type(field(), empty); await press(users, '역할 저장')
+      assert.deepEqual([calls(ROLES), field()['aria-invalid'], users.text().includes('현재 비밀번호를 입력해주세요.'), alerts()], [[], 'true', true, ''], '빈칸·공백만 있으면 보내지 않는다')
+    }
+    const LOCKED = '현재 비밀번호를 여러 번 틀려 역할 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.'
+    await type(field(), ` ${PASSWORD} `)
+    for (const [status, message] of [[400, '비밀번호가 맞지 않아요.'], [403, LOCKED]]) {
+      refuse(ROLES, status, message); await press(users, '역할 저장')
+      assert.deepEqual([users.text().includes(message), field().value, field()['aria-invalid'], alerts()], [true, ` ${PASSWORD} `, 'true', ''])
+    }
+    assert.equal(sent.at(-1).given.currentPassword, ` ${PASSWORD} `, '앞뒤 공백을 자르지 않는다')
+    // 비밀번호가 까닭이 아닌 실패는 칸의 오류로 두지 않는다
+    const offline = () => (gates[ROLES] ??= []).push({ instead: () => { throw new TypeError('Failed to fetch') } })
+    for (const [fail, message] of [
+      [() => refuse(ROLES, 409, '활성 최고 관리자가 한 명은 남아야 합니다.'), '활성 최고 관리자가 한 명은 남아야 합니다.'],
+      [() => refuse(ROLES, 403, '접근 권한이 없습니다.'), '이 계정에는 관리자 권한이 없어요.'],
+      [() => refuse(ROLES, 428, VERIFY_TITLE), VERIFY_TITLE],
+      [offline, '서버에 연결하지 못했어요.'],
+    ]) {
+      fail(); await press(users, '역할 저장')
+      assert.deepEqual([alerts().includes(message), field()['aria-invalid'], field().value], [true, undefined, ` ${PASSWORD} `], message)
+    }
+    A.adminVerify.open = false; await flush()
+
+    await press(users, '취소'); await open()
+    assert.deepEqual([field().value, field()['aria-invalid'], alerts()], ['', undefined, ''], '닫으면 지운다')
+    await type(field(), PASSWORD)
+    const form = users.find('form')[0], event = { preventDefault() {} }
+    form.on.submit(event); await flush()
+    assert.deepEqual([sent.filter((each) => each.call === ROLES).at(-1).given.currentPassword, rolePassword(users)], [PASSWORD, undefined], 'Enter로도 저장한다')
+    await open()
+    assert.equal(field().value, '', '보낸 뒤에 지운다')
+  })
+
+  test('비밀번호 때문인 오류가 나면 칸과 오류를 보이는 곳까지 옮긴다. 다른 실패는 옮기지 않는다', async () => {
+    await shell()
+    const users = await draw('views/admin/AdminUsersView.vue')
+    users.find('button').filter((el) => textOf(el).includes('역할 관리'))[1].on.click(); await flush()
+    const field = rolePassword(users), scrolled = []
+    for (let el = field.up; el; el = el.up) { const at = el; at.scrollIntoView = (options) => scrolled.push([at, options]) }
+    /** 마지막으로 옮긴 것이 칸과 그 오류를 함께 담는가 */
+    const shown = (message) => scrolled.splice(0).map(([at, options]) => [at.contains(field), textOf(at).includes(message), options?.block])
+    await press(users, '역할 저장')
+    assert.deepEqual(shown('현재 비밀번호를 입력해주세요.'), [[true, true, 'nearest']], '빈칸')
+    await type(field, PASSWORD)
+    for (const [status, message] of [[400, '비밀번호가 맞지 않아요.'], [403, '현재 비밀번호를 여러 번 틀려 역할 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.']]) {
+      refuse(ROLES, status, message); await press(users, '역할 저장')
+      assert.deepEqual(shown(message), [[true, true, 'nearest']], message)
+    }
+    refuse(ROLES, 409, '활성 최고 관리자가 한 명은 남아야 합니다.'); await press(users, '역할 저장')
+    assert.deepEqual(scrolled, [], '비밀번호가 까닭이 아니면 옮기지 않는다')
   })
 
   test('every admin screen uses adminRequest', () => {
@@ -581,7 +647,7 @@ describe('화면', () => {
       await type(box.find('input')[0], CODE); await press(box, '확인'); await press(box, '닫기')
     }
     refuse(ROLES, 428, VERIFY_TITLE)
-    users.find('button').filter((el) => textOf(el).includes('역할 관리'))[1].on.click(); await flush(); await press(users, '역할 저장')
+    users.find('button').filter((el) => textOf(el).includes('역할 관리'))[1].on.click(); await flush(); await type(rolePassword(users), PASSWORD); await press(users, '역할 저장')
     assert.ok(users.text().includes(VERIFY_TITLE))
     await recheck()
     assert.ok(!users.text().includes(VERIFY_TITLE), '역할 창')

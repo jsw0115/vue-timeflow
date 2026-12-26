@@ -67,11 +67,11 @@ test('S1 역할: 최고 관리자는 모든 메뉴, 다른 관리자 역할은 �
   assert.deepEqual(ACCOUNT_ROLES.filter((role) => role.grantable).map((role) => role.id), ['SUPER_ADMIN', 'ADMIN_OPS', 'ADMIN_MENTOR_REVIEW', 'ADMIN_CONTENT', 'ADMIN_SYSTEM'])
 })
 
-test('S1 역할 바꾸기는 바꾼 뒤의 역할 전체를 PUT으로 보낸다', async () => {
+test('S1 역할 바꾸기는 바꾼 뒤의 역할 전체와 현재 비밀번호를 PUT으로 보낸다', async () => {
   const calls = []
   const client = createAdminClient({ request: async (path, init) => { calls.push([path, init.method, JSON.parse(init.body)]); return {} } })
-  await client.setRoles({ id: 'u/1' }, ['ADMIN_OPS'])
-  assert.deepEqual(calls, [['/api/admin/users/u%2F1/roles', 'PUT', { roles: ['ADMIN_OPS'] }]])
+  await client.setRoles({ id: 'u/1' }, ['ADMIN_OPS'], ' my pass ')
+  assert.deepEqual(calls, [['/api/admin/users/u%2F1/roles', 'PUT', { roles: ['ADMIN_OPS'], currentPassword: ' my pass ' }]])
 })
 
 test('2단계 인증 초기화는 본문 없이 그 계정에 POST를 보낸다', async () => {

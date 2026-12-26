@@ -253,7 +253,7 @@ class LoginSessionHttpTest {
             String path = "/api/admin/users/" + me.id();
             succeeds(switch (action) {
                 case "status" -> call(HttpMethod.PUT, path, admin.access(), Map.of("status", "SUSPENDED"));
-                case "roles" -> call(HttpMethod.PUT, path + "/roles", admin.access(), Map.of("roles", List.of("ADMIN_CONTENT")));
+                case "roles" -> call(HttpMethod.PUT, path + "/roles", admin.access(), Map.of("roles", List.of("ADMIN_CONTENT"), "currentPassword", PASSWORD));
                 default -> call(HttpMethod.POST, path + "/force-logout", admin.access(), null);
             });
             for (String token : List.of(me.refresh(), second)) assertTrue(refresh(token).status() / 100 == 4, action);
@@ -442,7 +442,7 @@ class LoginSessionHttpTest {
         var signup = call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", typed, "agreeTerms", true, "agreePrivacy", true));
         assertEquals(400, signup.status(), "가입");
         assertEquals(SPACES, signup.message());
-        var created = call(HttpMethod.POST, "/api/admin/users", admin.access(), Map.of("email", email, "nickname", "홍길동", "password", typed));
+        var created = call(HttpMethod.POST, "/api/admin/users", admin.access(), Map.of("email", email, "nickname", "홍길동", "password", typed, "currentPassword", PASSWORD));
         assertEquals(400, created.status(), "관리자의 계정 만들기");
         assertEquals(SPACES, created.message());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email=?", Integer.class, email));

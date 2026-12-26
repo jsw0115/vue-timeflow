@@ -115,8 +115,8 @@ export function createAdminClient({ request }) {
     },
     setStatus: (user, status) => request(`/api/admin/users/${q(user.id)}`, { method: 'PUT', body: JSON.stringify({ status }) }),
     forceLogout: (user) => request(`/api/admin/users/${q(user.id)}/force-logout`, { method: 'POST' }),
-    /** 역할 바꾸기(최고 관리자만). roles는 바꾼 뒤의 관리자 역할 전체다. */
-    setRoles: (user, roles) => request(`/api/admin/users/${q(user.id)}/roles`, { method: 'PUT', body: JSON.stringify({ roles }) }),
+    /** 역할 바꾸기(최고 관리자만). roles는 바꾼 뒤의 관리자 역할 전체고, currentPassword는 요청하는 관리자의 비밀번호다(DEC-191). */
+    setRoles: (user, roles, currentPassword) => request(`/api/admin/users/${q(user.id)}/roles`, { method: 'PUT', body: JSON.stringify({ roles, currentPassword }) }),
     /** 다른 관리자의 인증 앱과 복구 코드를 지우고 모두 로그아웃시킨다(최고 관리자만). */
     resetTwoFactor: (user) => request(`/api/admin/users/${q(user.id)}/2fa-reset`, { method: 'POST' }),
   }
