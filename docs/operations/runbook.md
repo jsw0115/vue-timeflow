@@ -57,6 +57,7 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
 | 현상 | 먼저 확인할 항목 |
 | --- | --- |
 | 웹 502 | API health·서비스 이름·DB 의존·프록시 DNS 재조회 |
+| 멈춤 알림("서비스가 3번 연속 응답하지 않아요") | `ps`에서 멈췄거나 unhealthy인 서비스를 보고 `logs --tail=100 api`·`logs --tail=100 web`을 확인합니다. DB·Redis 확인이 실패하면 API 로그에 `DataSource health check failed`·`Redis health check failed` 경고가 남습니다. 모두 정상이면 `watch`가 보는 주소(`WATCH_URL`)를 직접 열어 봅니다 |
 | 로그인 401 | 토큰 만료·refresh·계정 상태·키/issuer 변경·전체 세션 무효화 |
 | 데이터 404 | 존재 여부·소유권·차단·공유/파일 만료. 무조건 데이터 삭제로 해석 금지 |
 | 409 | 오래된 version·중복·동시 잠금. 사용자 변경 보존 후 재조회 |
@@ -67,7 +68,7 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
 
 ## 모니터링과 알림
 
-알림은 두 가지입니다. 서비스가 멈추거나 돌아왔을 때는 `watch`가, DB 백업이 실패했을 때는 `backup.sh`가 `scripts/deploy/alert.sh`로 Discord 웹훅에 보냅니다. 웹훅 주소는 비밀값이라 env 파일에만 둡니다. 비어 있으면 보내지 않고 `알림이 꺼져 있어요`를 출력하며, 감시와 백업은 그대로 동작합니다. 확인한 범위는 07 RUN-372·RUN-373이고 실제 Discord와 도메인에서의 확인은 [backlog IMP-090](../releases/backlog.md)에 남아 있습니다.
+알림은 두 가지입니다. 서비스가 멈추거나 돌아왔을 때는 `watch`가, DB 백업이 실패했을 때는 `backup.sh`가 `scripts/deploy/alert.sh`로 Discord 웹훅에 보냅니다. 웹훅 주소는 비밀값이라 env 파일에만 둡니다. 비어 있으면 보내지 않고 `알림이 꺼져 있어요`를 출력하며, 감시와 백업은 그대로 동작합니다. 확인한 범위는 07 RUN-372~RUN-374이고 실제 Discord와 도메인에서의 확인은 [backlog IMP-090](../releases/backlog.md)에 남아 있습니다.
 
 | `infra/deploy/.env` | 뜻 |
 | --- | --- |
@@ -93,10 +94,10 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
 
 ### 바꾸기와 끄기
 
-- `.env`의 웹훅 주소나 `WATCH_URL`을 바꾸면 컨테이너를 다시 만듭니다. `restart`로는 새 값이 들어가지 않습니다.
+- `.env`의 웹훅 주소나 `WATCH_URL`을 바꾸면 컨테이너를 다시 만듭니다. `restart`로는 새 값이 들어가지 않습니다. `--no-deps`를 빼면 `web`·`api` 같은 의존 서비스도 `.env`의 값(`IMAGE_TAG` 등)으로 다시 만들어질 수 있습니다.
 
   ```bash
-  docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml up -d watch
+  docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml up -d --no-deps watch
   ```
 
 - `watch.sh`를 고쳐 받았으면 `watch`를 다시 시작합니다. 배포는 Compose 설정이 그대로면 이 컨테이너를 다시 만들지 않습니다. `release.sh`를 거치지 않고 `git pull`로 직접 받았고 umask가 좁으면(예: 077) 먼저 읽기 권한을 엽니다(`release.sh`는 배포할 때 이 명령을 실행합니다).
@@ -167,7 +168,7 @@ docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml logs web
 docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml logs api | grep '<요청 번호>'
 ```
 
-정상 요청은 API 로그에 줄이 없을 수 있고, 채팅 전송과 예약 작업의 로그에는 번호가 없습니다. 로그는 컨테이너마다 10MB 파일 5개까지이며 **배포로 컨테이너를 새로 만들면 이전 로그가 사라집니다.** 조사할 것이 있으면 배포 전에 저장합니다. 저장한 로그에는 연결한 IP가 있으므로 개인정보로 다룹니다.
+정상 요청은 API 로그에 줄이 없을 수 있고, 채팅 전송과 예약 작업의 로그에는 번호가 없습니다. 로그는 컨테이너마다 10MB 파일 5개까지이며 **배포로 컨테이너를 새로 만들면 이전 로그가 사라집니다.** 조사할 것이 있으면 배포 전에 저장합니다. 접근 로그의 IP는 사용자의 IP가 아니라 앞단 프록시(HTTPS 배포의 Caddy)나 Docker의 주소입니다. 저장한 로그는 개인정보가 있을 수 있는 자료로 다룹니다.
 
 ### Uptime Kuma(선택)
 

@@ -23,8 +23,13 @@ if [ "$valid" = 0 ]; then
     exit 1
 fi
 # 주소는 표준 입력으로 넘겨 프로세스 목록에 보이지 않게 한다
-printf 'url = "%s"\n' "$url" |
-    curl --silent --show-error --fail --max-time 10 --globoff --output /dev/null \
+# 2xx만 전달로 본다. curl의 오류 문장에는 주소의 호스트가 들어가므로 상태 코드만 알린다(연결 실패는 000)
+if status=$(printf 'url = "%s"\n' "$url" |
+    curl --silent --max-time 10 --globoff --output /dev/null --write-out '%{http_code}' \
         --header 'Content-Type: application/json' \
         --data "{\"content\":\"[Timebar Diary] $message\"}" \
-        --config -
+        --config -); then
+    case "$status" in 2??) exit 0 ;; esac
+fi
+printf '알림을 보내지 못했어요(HTTP 상태 %s).\n' "${status:-000}" >&2
+exit 1

@@ -100,6 +100,15 @@ class ApplicationStartupTest {
         }
     }
 
+    /** 점이 든 맵 키는 대괄호로 적어야 바인딩된다. 안 되면 요청 최댓값의 기간이 기본값으로 남는다. */
+    @Test
+    void theRequestMaxExpiryIsTwentyMinutes() throws Exception {
+        try (var context = startWithRealManagementSettings()) {
+            var expiry = context.getBean(MetricsProperties.class).getDistribution().getExpiry();
+            assertEquals(Duration.ofMinutes(20), expiry.get("http.server.requests"), expiry.toString());
+        }
+    }
+
     @Test
     void onlyHealthAndInfoAreExposed() throws Exception {
         try (var context = startWithRealManagementSettings()) {

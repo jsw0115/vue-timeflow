@@ -16,7 +16,7 @@
 - `compose.yml`의 새 변수에는 `${이름:?}`를 쓰지 않는다. 꺼 둔 프로필의 변수도 읽으므로 `backup.sh`와 `release.sh`가 멈춘다. `${이름:-}`를 쓴다.
 - `/actuator`에 여는 것은 `health,info` 그대로, health의 상세는 `never` 그대로다.
 - 로그·알림에 본문, 토큰, 쿼리 문자열, 예외 메시지, 웹훅 주소를 넣지 않는다.
-- `docs/`는 공개된다. 로그와 보안 규칙은 "이렇게 한다"로만 적고, 고치기 전 상태나 남은 약점을 적지 않는다. 그런 내용은 보고에만 쓴다.
+- `docs/`는 공개된다. 로그와 보안 규칙은 "이렇게 한다"로만 적는다.
 - 시험을 먼저 쓰고 실패를 확인한 뒤 구현한다. 새 소스 파일 첫 줄은 한국어 한 줄 주석(스크립트는 `#!/bin/sh` 다음 줄).
 - **선배 기능 브랜치(`feat/mentor`)와 함께 고치는 파일**: `operations/AdminService.java`, `feature/FeatureTestConfig.java`, `frontend/scripts/frontend-api-contract.mjs`, `docs/api/frontend-backend-2026-10-10/*`, `docs/design/17-admin-console.md`. 필요한 줄만 고치고 정렬이나 정리를 하지 않는다. 생성 문서가 충돌하면 손으로 합치지 말고 병합한 뒤 생성기를 다시 돌린다.
 - 기록 번호: DEC-220부터, RUN-370부터, IMP-090부터.
@@ -41,7 +41,7 @@ Java 경로는 `backend/src/main/java/kr/timebar/diary/`, 시험은 `backend/src
 **정확한 값**
 - 읽는 타이머 `http.server.requests`. 빼는 `uri` 태그: `/actuator`로 시작하는 것, `/api/chat/events`. 나머지는 `UNKNOWN`까지 모두 더한다.
 - `serverErrors`는 `status` 태그가 `5`로 시작, `unavailable`은 `503`. `averageMs`는 전체 시간 합 ÷ 전체 수, `maxMs`는 타이머별 최댓값 가운데 가장 큰 값. 둘 다 반올림.
-- `application.yml`의 `management.metrics`: `web.server.max-uri-tags: 1000`, `distribution.expiry.http.server.requests: 20m`. 버퍼가 3개라 최댓값은 40~60분 남는다.
+- `application.yml`의 `management.metrics`: `web.server.max-uri-tags: 1000`, `distribution.expiry."[http.server.requests]": 20m`(점이 든 키는 대괄호). 버퍼가 3개라 최댓값은 40~60분 남는다.
 
 **먼저 쓰는 시험**
 - `RequestMetricsTest`(`SimpleMeterRegistry`): `sumsEveryRouteAndStatus`, `countsFailuresBeforeRouting`(`uri=UNKNOWN`, 500), `leavesOutHealthChecksAndTheChatStream`, `reports503Separately`, `allZeroWithoutRequests`
@@ -80,7 +80,7 @@ Java 경로는 `backend/src/main/java/kr/timebar/diary/`, 시험은 `backend/src
 | 카드 1 | 요청 수 | Requests |
 | 카드 1 설명 | 상태 확인과 채팅 실시간 연결은 빼고 세요 | Health checks and live chat connections aren't counted |
 | 카드 2 | 서버 오류(5xx) | Server errors (5xx) |
-| 카드 2 설명 | 그중 503 {n}건. 아직 연결하지 않은 기능의 응답도 들어 있어요 | {n} of these are 503, including features that aren't connected yet |
+| 카드 2 설명 | 그중 503 응답 {n}건. 아직 연결하지 않은 기능의 응답도 들어 있어요 | {n} of these are 503, including features that aren't connected yet |
 | 카드 3 | 평균 응답 시간 | Average response time |
 | 카드 3 설명 | 최근 1시간쯤의 최댓값 {n} ms | Highest in about the last hour: {n} ms |
 | 아래 안내 | 장애 기록과 알림 규칙은 이 화면에 없어요. 여러 서버를 운영하면 각 서버의 값이 다를 수 있어요. | Incident records and alert rules aren't on this screen. With several servers, each may show different values. |
@@ -164,7 +164,7 @@ log_format timebar '$remote_addr [$time_iso8601] "$request_method $log_path" $st
 **`alert.sh "<문장>"`**
 - 주소는 환경변수에서, 없으면 `infra/deploy/.env`의 그 줄에서 읽는다. 파일도 없으면(감시 컨테이너 안) 빈 것으로 본다. `.env`를 실행(`.`, `source`)하지 않는다.
 - 비었으면 "알림이 꺼져 있어요"와 문장을 찍고 0. `https://`로 시작하지 않거나 따옴표·역슬래시·공백이 있으면 주소를 찍지 않고 1.
-- `curl --silent --show-error --fail --max-time 10 --config -`. 주소는 표준 입력으로 넘긴다(명령 인자에 나오지 않게). 본문은 `{"content":"[Timebar Diary] <문장>"}`.
+- `curl --silent --max-time 10 --write-out '%{http_code}' --config -`(2xx만 성공). 주소는 표준 입력으로 넘긴다(명령 인자에 나오지 않게). 본문은 `{"content":"[Timebar Diary] <문장>"}`.
 
 **`watch.sh`**
 - 60초마다 `WATCH_URL`을 최대 15초 기다려 받고, 본문에 `"status":"UP"`이 있어야 정상이다. 상태 코드만 보면 없는 주소의 첫 화면(200)을 정상으로 읽는다.

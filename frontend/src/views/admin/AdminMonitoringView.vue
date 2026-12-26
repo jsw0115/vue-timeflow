@@ -44,7 +44,7 @@ const requests = computed(() => requestFigures(data.value?.requests))
     <p class="input-field-help monitor-note">{{ tr('서버가 시작된 뒤의 값이에요. 서버를 다시 시작하면 0부터 다시 세요.') }}</p>
     <div class="metrics monitor-metrics">
       <article><span>{{ tr('요청 수') }}</span><b class="figure">{{ requests.count }}</b><small>{{ tr('상태 확인과 채팅 실시간 연결은 빼고 세요') }}</small></article>
-      <article><span>{{ tr('서버 오류(5xx)') }}</span><b class="figure">{{ requests.serverErrors }}</b><small>{{ tr('그중 503 {n}건. 아직 연결하지 않은 기능의 응답도 들어 있어요', { n: requests.unavailable }) }}</small></article>
+      <article><span>{{ tr('서버 오류(5xx)') }}</span><b class="figure">{{ requests.serverErrors }}</b><small>{{ tr('그중 503 응답 {n}건. 아직 연결하지 않은 기능의 응답도 들어 있어요', { n: requests.unavailable }) }}</small></article>
       <article><span>{{ tr('평균 응답 시간') }}</span><b class="figure">{{ requests.average }}<small v-if="requests.average !== '—'">ms</small></b><small>{{ tr('최근 1시간쯤의 최댓값 {n} ms', { n: requests.max }) }}</small></article>
     </div>
     <p class="input-field-help monitor-checked" role="status">{{ tr('{time}에 확인했어요. 값은 자동으로 바뀌지 않으니 새로 불러오기를 눌러 주세요.', { time: checkedAt }) }}</p>

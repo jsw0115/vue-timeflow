@@ -66,7 +66,8 @@ const FAKES = {
 *" --config - "*)
     printf '%s %s\\n' "$(cat "$FAKE/checked" 2>/dev/null | wc -l | tr -d ' ')" "$*" >> "$FAKE/sends"
     cat >> "$FAKE/stdin"
-    case " $FAIL_SENDS " in *" $(wc -l < "$FAKE/sends" | tr -d ' ') "*) exit 22 ;; esac ;;
+    case " $FAIL_SENDS " in *" $(wc -l < "$FAKE/sends" | tr -d ' ') "*) printf 000; exit 7 ;; esac
+    printf '%s' "\${HTTP_CODE:-200}" ;;
 *)
     echo "$*" >> "$FAKE/checked"
     sed -n "$(wc -l < "$FAKE/checked" | tr -d ' ')p" "$FAKE/checks" ;;
@@ -132,9 +133,22 @@ test('웹훅 주소는 명령 인자와 출력에 나오지 않는다', shell, (
     const [send, ...more] = box.sends()
     assert.deepEqual(more, [])
     assert.ok(!send.includes('example.invalid'), send)
-    for (const part of ['--fail', '--max-time 10', '--config -', `{"content":"[Timebar Diary] ${STOPPED}"}`]) assert.ok(send.includes(part), send)
+    for (const part of ['--write-out %{http_code}', '--max-time 10', '--config -', `{"content":"[Timebar Diary] ${STOPPED}"}`]) assert.ok(send.includes(part), send)
     assert.ok(box.log('stdin').includes(`url = "${WEBHOOK}"\n`), box.log('stdin'))
     assert.ok(!existsSync(join(box.root, 'executed')))
+  }
+})
+
+test('2xx 응답만 전달된 것으로 본다', shell, (t) => {
+  for (const [HTTP_CODE, expected] of [['200', 0], ['204', 0], ['301', 1], ['302', 1], ['404', 1], ['500', 1]]) {
+    const box = sandbox(t)
+    const result = box.run('alert.sh', [STOPPED], { ALERT_DISCORD_WEBHOOK_URL: WEBHOOK, HTTP_CODE })
+    assert.equal(result.status, expected, `${HTTP_CODE}: ${result.output}`)
+    assert.equal(result.stdout, '', HTTP_CODE)
+    assert.ok(!result.output.includes('fake-secret-value') && !result.output.includes('example.invalid'), result.output)
+    if (expected) assert.ok(result.stderr.includes(`HTTP 상태 ${HTTP_CODE}`), result.stderr)
+    // 리다이렉트는 따라가지 않고, curl의 오류 문장(주소의 호스트가 들어간다)도 내보내지 않는다
+    assert.doesNotMatch(box.sends()[0], /--location|--show-error| -L /)
   }
 })
 

@@ -3045,7 +3045,7 @@ export const EN = {
   "요청 수": "Requests",
   "상태 확인과 채팅 실시간 연결은 빼고 세요": "Health checks and live chat connections aren't counted",
   "서버 오류(5xx)": "Server errors (5xx)",
-  "그중 503 {n}건. 아직 연결하지 않은 기능의 응답도 들어 있어요": "{n} of these are 503, including features that aren't connected yet",
+  "그중 503 응답 {n}건. 아직 연결하지 않은 기능의 응답도 들어 있어요": "{n} of these are 503, including features that aren't connected yet",
   "평균 응답 시간": "Average response time",
   "최근 1시간쯤의 최댓값 {n} ms": "Highest in about the last hour: {n} ms",
   "장애 기록과 알림 규칙은 이 화면에 없어요. 여러 서버를 운영하면 각 서버의 값이 다를 수 있어요.": "Incident records and alert rules aren't on this screen. With several servers, each may show different values.",

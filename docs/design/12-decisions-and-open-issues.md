@@ -1311,7 +1311,7 @@
 선택지: 스크립트 감시 + actuator 수치 / Uptime Kuma가 알림까지 / Prometheus·Alertmanager·Grafana.
 선택 근거: 값만 채우면 알림이 가고 새 이미지와 의존성이 없다. Uptime Kuma는 감시 대상과 웹훅을 화면에서 넣는다. 그래프 도구는 DEC-33대로 뒤로 미룬다. Uptime Kuma는 2026-12-26에 MIT, 안정판 2.5.13을 확인했다.
 영향 받는 REQ/MN/FD/PR/API/DB: REQ-N03·N07·N08·F16, MN-87, `GET /api/admin/monitoring`의 `requests`, `infra/deploy`, `scripts/deploy`. DB 변경 없음.
-보안·개인정보 영향: 웹훅 주소는 env 파일에만 둔다. 알림은 정해 둔 문장만 보낸다. 접근 로그의 연결 IP는 개인정보이며 용량 한도와 배포 때 지워지고 다른 곳으로 보내지 않는다. `/healthz/api`는 구성 요소 이름과 버전을 주지 않는다.
+보안·개인정보 영향: 웹훅 주소는 env 파일에만 둔다. 알림은 정해 둔 문장만 보낸다. 접근 로그의 연결 IP는 앞단 프록시나 Docker의 주소이며 용량 한도와 배포 때 지워지고 다른 곳으로 보내지 않는다. `/healthz/api`는 구성 요소 이름과 버전을 주지 않는다.
 테스트 및 완료 증거: 07 RUN-370~RUN-373. 실제 Discord·도메인·서버에서의 확인은 IMP-090.
 재검토 조건: 서버가 생겼을 때(IMP-090), 그래프 도구나 모니터링 전용 계정을 정할 때(DEC-33, IMP-092).
 ```

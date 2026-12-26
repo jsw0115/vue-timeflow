@@ -32,6 +32,9 @@ test('모니터링 화면은 서버 값만 쓰고 시연 지표·알림 규칙�
   assert.doesNotMatch(view, /role="switch"/)
   assert.match(view, /장애 기록과 알림 규칙은 이 화면에 없어요/)
   assert.match(view, /requestFigures/)
+  const unavailable = '그중 503 응답 {n}건. 아직 연결하지 않은 기능의 응답도 들어 있어요'
+  assert.ok(view.includes(`tr('${unavailable}'`), unavailable)
+  assert.ok(readFileSync(new URL('../src/features/i18n/dictionary.mjs', import.meta.url), 'utf8').includes(`"${unavailable}":`), unavailable)
   assert.doesNotMatch(view, /--c-signal|--c-danger/)
   assert.match(readFileSync(new URL('../src/AdminApp.vue', import.meta.url), 'utf8'), /'\/admin\/logs'/)
 })
