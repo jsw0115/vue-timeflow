@@ -850,11 +850,11 @@ describe('화면', () => {
   test('서버가 화면에 보이는 문구는 모두 사전에 있고, 화면이 가르는 409 문구는 서버와 같다', async () => {
     const java = readFileSync(new URL('../../backend/src/main/java/kr/timebar/diary/operations/AdminTwoFactorService.java', import.meta.url), 'utf8')
     const messages = [...java.matchAll(/"([^"]*[가-힣][^"]*[.요])"/g)].map((m) => m[1]).filter((text) => !text.includes('ADMIN_2FA_ENABLED'))
-    const actions = [...java.matchAll(/confirmPassword\(account, body, "([^"]+)"\)/g)].map((m) => `현재 비밀번호를 여러 번 틀려 ${m[1]}을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.`)
+    const actions = [...java.matchAll(/confirmPassword\((?:account|actor), body, "\w+", "([^"]+)"\)/g)].map((m) => `현재 비밀번호를 여러 번 틀려 ${m[1]}을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.`)
     // 초기화의 거절 문구는 AdminService에 있다
     const admin = readFileSync(new URL('../../backend/src/main/java/kr/timebar/diary/operations/AdminService.java', import.meta.url), 'utf8')
     const refusals = [...admin.match(/UserEntity lockForTwoFactorReset[\s\S]*?return account;/)[0].matchAll(/"([^"]*[가-힣][^"]*)"/g)].map((m) => m[1])
-    assert.ok(messages.length >= 11 && actions.length === 2 && refusals.length === 2)
+    assert.ok(messages.length >= 11 && actions.length === 3 && refusals.length === 2)
     assert.deepEqual([...messages, ...actions, ...refusals, VERIFY_TITLE, UNKNOWN].filter((text) => !EN[text]), [])
     // 새 화면의 한국어 글자는 변수에 담아 tr에 넘기는 것까지 사전에 있다
     for (const file of ['features/admin/TwoFactorCode.vue', 'features/admin/TwoFactorSetup.vue', 'features/admin/MyTwoFactor.vue', 'features/admin/twoFactor.mjs', 'views/auth/LoginView.vue', 'views/admin/AdminUsersView.vue', 'AdminApp.vue']) {

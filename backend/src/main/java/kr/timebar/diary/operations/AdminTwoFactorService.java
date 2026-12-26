@@ -35,7 +35,7 @@ import java.util.UUID;
 /**
  * 요청마다 users 행을 먼저 잠그고 계정 상태와 버전을 본 뒤에 2단계 인증 표를 읽는다. 격리 수준은 AdminTwoFactorStore의 조건이다.
  * 틀린 횟수가 남도록 오류 응답에도 커밋한다. 그래서 거절은 모두 다른 것을 바꾸기 전에 끝낸다.
- * AdminService의 메서드는 거절할 때 트랜잭션을 되돌림으로 표시해 이 커밋을 깨므로, 횟수를 세지 않는 reset에서만 부른다.
+ * AdminService의 메서드는 거절할 때 트랜잭션을 되돌림으로 표시해 이 커밋을 깬다. reset이 부르는 lockForTwoFactorReset처럼 noRollbackFor를 둔 메서드만 거절할 수 있다.
  */
 @Service
 @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
@@ -106,7 +106,7 @@ public class AdminTwoFactorService {
     /** 앱 바꾸기의 시작. 새 앱의 코드를 확인할 때까지 예전 앱이 계속 통한다. */
     public TwoFactorSetup setup(Map<String, Object> body) {
         var account = me();
-        confirmPassword(account, body, "인증 앱 등록");
+        confirmPassword(account, body, "password", "인증 앱 등록");
         return begin(account);
     }
 
@@ -123,7 +123,7 @@ public class AdminTwoFactorService {
 
     public TwoFactorResponse recoveryCodes(Map<String, Object> body) {
         var account = me();
-        confirmPassword(account, body, "복구 코드 재발급");
+        confirmPassword(account, body, "password", "복구 코드 재발급");
         String id = account.getId();
         if (!store.registered(id)) throw notRegistered();
         var codes = newRecoveryCodes(id);
@@ -133,12 +133,12 @@ public class AdminTwoFactorService {
 
     // --- 다른 관리자 ---
 
-    /** 인증 앱과 복구 코드를 지우고 모든 로그인을 끊는다. 남이 틀려 잠근 것도 풀어 바로 다시 등록할 수 있게 한다. */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Map<String, Object> reset(String id) {
+    /** 현재 비밀번호를 확인한 뒤(DEC-195) 인증 앱과 복구 코드를 지우고 모든 로그인을 끊는다. 남이 틀려 잠근 것도 풀어 바로 다시 등록할 수 있게 한다. */
+    public Map<String, Object> reset(String id, Map<String, Object> body) {
         requireEnabled();
         var account = admin.lockForTwoFactorReset(id);
-        me(); // 로그아웃했거나 잠금을 기다리는 사이 끊긴 로그인은 거절한다. 먼저 부르면 자기 행부터 잠가 서로 초기화할 때 교착한다
+        var actor = me(); // 로그아웃했거나 잠금을 기다리는 사이 끊긴 로그인은 거절한다. 먼저 부르면 자기 행부터 잠가 서로 초기화할 때 교착한다
+        confirmPassword(actor, body, "currentPassword", "2단계 인증 초기화 작업");
         succeeded(throttle(id));
         store.deleteAll(id);
         endLogins(account);
@@ -186,11 +186,11 @@ public class AdminTwoFactorService {
                 .orElseThrow(() -> new ApiException(ErrorCode.TOKEN_EXPIRED));
     }
 
-    /** 훔친 토큰만으로는 앱을 바꾸거나 복구 코드를 새로 받지 못한다. 틀린 횟수는 비밀번호 변경과 함께 센다. */
-    private void confirmPassword(UserEntity account, Map<String, Object> body, String action) {
-        FeatureInput.keys(body, Set.of("password"));
-        FeatureInput.requiredText(body, "password"); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다
-        if (!settings.passwordMatches(account, FeatureInput.text(body, "password"), action)) FeatureInput.fail("비밀번호가 맞지 않아요.");
+    /** 인증 앱 바꾸기·복구 코드 재발급·다른 관리자 초기화 전에 요청하는 사람의 현재 비밀번호를 확인한다. 틀린 횟수는 비밀번호 변경과 함께 센다. */
+    private void confirmPassword(UserEntity account, Map<String, Object> body, String key, String action) {
+        FeatureInput.keys(body, Set.of(key));
+        FeatureInput.requiredText(body, key); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다
+        if (!settings.passwordMatches(account, FeatureInput.text(body, key), action)) FeatureInput.fail("비밀번호가 맞지 않아요.");
     }
 
     /** 로그인 단계에서는 이미 등록한 앱을 바꿀 수 없다. 비밀번호만 아는 사람이 앱을 바꿔치기한다. */

@@ -88,6 +88,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class AdminTwoFactorHttpTest {
     static final String JWT_SECRET = "admin-two-factor-test-secret-at-least-32-bytes", KEY = "fake-test-only-two-factor-key-32-bytes";
     private static final String PASSWORD = "right-pass-1", NEXT = "new-pass-456", COOKIE = "tb_device";
+    private static final Map<String, Object> CONFIRM = Map.of("currentPassword", PASSWORD);
     private static final Duration MINUTE = Duration.ofMinutes(1), RECENT = Duration.ofMinutes(10), CHECKED = Duration.ofHours(8);
 
     @Autowired MockMvc mvc;
@@ -805,15 +806,15 @@ class AdminTwoFactorHttpTest {
         String asBoss = session(boss.user(), ago(MINUTE)).accessToken(), asOps = session(ops, ago(MINUTE)).accessToken();
         var window = session(target.user(), ago(MINUTE));
         String challenge = challenge(target.user());
-        assertEquals(403, post("/api/admin/users/" + target.id() + "/2fa-reset", asOps, null).status());
-        assertEquals(404, post("/api/admin/users/none/2fa-reset", asBoss, null).status());
-        assertEquals(409, post("/api/admin/users/" + boss.id() + "/2fa-reset", asBoss, null).status());
-        assertEquals(409, post("/api/admin/users/" + member.getId() + "/2fa-reset", asBoss, null).status());
+        assertEquals(403, post("/api/admin/users/" + target.id() + "/2fa-reset", asOps, CONFIRM).status());
+        assertEquals(404, post("/api/admin/users/none/2fa-reset", asBoss, CONFIRM).status());
+        assertEquals(409, post("/api/admin/users/" + boss.id() + "/2fa-reset", asBoss, CONFIRM).status());
+        assertEquals(409, post("/api/admin/users/" + member.getId() + "/2fa-reset", asBoss, CONFIRM).status());
         assertTrue(twoFactor.registered(target.id()));
         assertTrue(twoFactor.registered(boss.id()));
         assertEquals(List.of(), audits("TWO_FACTOR_RESET"));
 
-        var row = ok(post("/api/admin/users/" + target.id() + "/2fa-reset", asBoss, null));
+        var row = ok(post("/api/admin/users/" + target.id() + "/2fa-reset", asBoss, CONFIRM));
 
         assertEquals(target.id(), row.text("id"));
         assertFalse(row.data().path("twoFactor").asBoolean(true));
@@ -830,7 +831,7 @@ class AdminTwoFactorHttpTest {
         var target = enrolled();
         String challenge = challenge(target.user());
         for (int i = 0; i < 5; i++) refused(400, WRONG_CODE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", wrongCode(target.id()))));
-        ok(post("/api/admin/users/" + target.id() + "/2fa-reset", session(admin(), ago(MINUTE)).accessToken(), null));
+        ok(post("/api/admin/users/" + target.id() + "/2fa-reset", session(admin(), ago(MINUTE)).accessToken(), CONFIRM));
         String next = challenge(target.user());
         ok(post("/api/auth/2fa/setup", null, Map.of("challenge", next)));
         ok(post("/api/auth/2fa/confirm", null, Map.of("challenge", next, "code", newAppCode(target.id()))));
@@ -922,7 +923,7 @@ class AdminTwoFactorHttpTest {
         var boss = session(admin(), ago(MINUTE));
         logout(boss.refreshToken());
 
-        assertEquals(401, post(resetPath(target.id()), boss.accessToken(), null).status());
+        assertEquals(401, post(resetPath(target.id()), boss.accessToken(), CONFIRM).status());
 
         assertNotReset(target);
     }
@@ -931,7 +932,7 @@ class AdminTwoFactorHttpTest {
         var target = enrolled(); var boss = admin();
         String access = session(boss, ago(MINUTE)).accessToken();
 
-        var reply = overlapped(() -> jdbc.update("UPDATE users SET auth_version=auth_version+1 WHERE id=?", boss.getId()), () -> post(resetPath(target.id()), access, null));
+        var reply = overlapped(() -> jdbc.update("UPDATE users SET auth_version=auth_version+1 WHERE id=?", boss.getId()), () -> post(resetPath(target.id()), access, CONFIRM));
 
         assertEquals(401, reply.status());
         assertNotReset(target);
@@ -944,7 +945,7 @@ class AdminTwoFactorHttpTest {
 
         // 두 요청이 모두 JWT 필터를 지나 잠금에서 기다리게 한다. 차례로 보내면 필터가 막아 고치지 않아도 401이 난다
         var replies = overlapped(() -> List.of(first.id(), second.id()).stream().sorted().forEach(users::findByIdForUpdate),
-                List.of(() -> post(resetPath(second.id()), asFirst, null), () -> post(resetPath(first.id()), asSecond, null)));
+                List.of(() -> post(resetPath(second.id()), asFirst, CONFIRM), () -> post(resetPath(first.id()), asSecond, CONFIRM)));
 
         assertEquals(List.of(200, 401), replies.stream().map(Reply::status).sorted().toList());
         boolean firstWon = replies.get(0).status() == 200;
@@ -1065,6 +1066,122 @@ class AdminTwoFactorHttpTest {
         assertEquals(List.of(), passwordFailures(gone.getId()));
     }
 
+    // --- 관리자 계정 복구·2단계 인증 초기화의 현재 비밀번호 확인(DEC-194·195) ---
+
+    private static final String STATUS_LOCKED = "현재 비밀번호를 여러 번 틀려 상태 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.",
+            RESET_LOCKED = "현재 비밀번호를 여러 번 틀려 2단계 인증 초기화 작업을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.";
+
+    /** 인증 앱을 등록하고 로그인이 하나 살아 있는 관리자를 status 상태로 둔다. */
+    private Enrolled closedAdmin(String status) throws Exception {
+        var target = enrolled();
+        session(target.user(), ago(MINUTE));
+        jdbc.update("UPDATE users SET st=? WHERE id=?", status, target.id());
+        return target;
+    }
+    private Reply put(String target, String access, Map<String, Object> body) throws Exception { return call(HttpMethod.PUT, "/api/admin/users/" + target, access, body, null); }
+    /** 되살리기 요청 본문. current가 null이면 currentPassword 칸을 보내지 않는다. */
+    private static Map<String, Object> revive(String current) {
+        var body = new java.util.HashMap<String, Object>(Map.of("status", "ACTIVE"));
+        if (current != null) body.put("currentPassword", current);
+        return body;
+    }
+
+    @Test void revivingAnAdminNeedsTheCurrentPassword() throws Exception {
+        for (String closed : List.of("SUSPENDED", "DELETED")) {
+            var target = closedAdmin(closed); var boss = admin();
+            String access = session(boss, ago(MINUTE)).accessToken();
+            var before = accountState(target.id());
+
+            for (String blank : new String[] {null, "", "   "}) assertEquals(400, put(target.id(), access, revive(blank)).status(), closed);
+            assertEquals(List.of(), passwordFailures(boss.getId()));
+            // 앞뒤 공백을 자르지 않는다. 틀린 횟수는 오류 응답에도 남는다
+            refused(400, WRONG_PASSWORD, put(target.id(), access, revive(PASSWORD + " ")));
+            assertEquals(List.of(1), passwordFailures(boss.getId()));
+            var renamed = revive("wrong-pass-1");
+            renamed.put("nickname", "바뀜");
+            refused(400, WRONG_PASSWORD, put(target.id(), access, renamed));
+            assertEquals(List.of(2), passwordFailures(boss.getId()));
+            // 비밀번호가 맞아도 다른 칸이 틀리면 아무것도 바뀌지 않는다
+            var tooLong = revive(PASSWORD);
+            tooLong.put("nickname", "가".repeat(81));
+            assertEquals(400, put(target.id(), access, tooLong).status());
+
+            assertEquals(before, accountState(target.id()), closed);
+            assertTrue(twoFactor.registered(target.id()));
+            assertEquals(10, twoFactor.recoveryLeft(target.id()));
+            assertTrue(audits("USER_UPDATE").stream().noneMatch(row -> target.id().equals(row.get("target"))));
+
+            assertEquals("ACTIVE", ok(put(target.id(), access, revive(PASSWORD))).text("status"));
+            assertEquals(List.of(0), passwordFailures(boss.getId()));
+            assertFalse(audits("USER_UPDATE").toString().contains(PASSWORD));
+        }
+    }
+
+    @Test void otherStatusChangesAskNoPassword() throws Exception {
+        var target = member(); var other = admin(); var boss = admin();
+        String access = session(boss, ago(MINUTE)).accessToken();
+
+        ok(put(target.getId(), access, Map.of("status", "SUSPENDED")));
+        ok(put(target.getId(), access, revive(null)));
+        ok(put(other.getId(), access, revive(null)));
+        ok(put(other.getId(), access, Map.of("nickname", "바뀜")));
+        ok(put(other.getId(), access, Map.of("status", "SUSPENDED")));
+        ok(put(other.getId(), access, Map.of("nickname", "또 바뀜")));
+        assertEquals(204, status(HttpMethod.DELETE, "/api/admin/users/" + other.getId(), access));
+
+        assertEquals(List.of(), passwordFailures(boss.getId()));
+    }
+
+    @Test void resetNeedsTheCurrentPassword() throws Exception {
+        var target = enrolled(); var boss = admin();
+        String access = session(boss, ago(MINUTE)).accessToken();
+        String challenge = challenge(target.user());
+        for (int i = 0; i < 5; i++) refused(400, WRONG_CODE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", wrongCode(target.id()))));
+        session(target.user(), ago(MINUTE));
+        var before = accountState(target.id());
+
+        for (var blank : List.of(Map.of(), Map.of("currentPassword", ""), Map.of("currentPassword", "   "), Map.of("currentPassword", PASSWORD, "extra", 1)))
+            assertEquals(400, post(resetPath(target.id()), access, blank).status());
+        assertEquals(400, post(resetPath(target.id()), access, null).status());
+        assertEquals(List.of(), passwordFailures(boss.getId()));
+        refused(400, WRONG_PASSWORD, post(resetPath(target.id()), access, Map.of("currentPassword", PASSWORD + " ")));
+        assertEquals(List.of(1), passwordFailures(boss.getId()));
+
+        assertEquals(before, accountState(target.id()));
+        assertNotReset(target);
+        assertEquals(5, failures(target.id()), "대상의 코드 잠금도 그대로다");
+
+        ok(post(resetPath(target.id()), access, CONFIRM));
+        assertEquals(List.of(0), passwordFailures(boss.getId()));
+        assertFalse(audits("TWO_FACTOR_RESET").toString().contains(PASSWORD));
+    }
+
+    /** 다른 비밀번호 확인과 함께 센다. 5번 틀리면 맞는 비밀번호로도 15분 동안 하지 못한다. */
+    @Test void fiveWrongPasswordsLockRevivalAndReset() throws Exception {
+        var closed = closedAdmin("SUSPENDED"); var target = enrolled(); var boss = admin();
+        String access = session(boss, ago(MINUTE)).accessToken();
+        var before = accountState(closed.id());
+
+        for (int i = 0; i < 3; i++) refused(400, WRONG_PASSWORD, put(closed.id(), access, revive("wrong-pass-1")));
+        for (int i = 0; i < 2; i++) refused(400, WRONG_PASSWORD, post(resetPath(target.id()), access, Map.of("currentPassword", "wrong-pass-1")));
+
+        refused(403, STATUS_LOCKED, put(closed.id(), access, revive(PASSWORD)));
+        refused(403, RESET_LOCKED, post(resetPath(target.id()), access, CONFIRM));
+        assertEquals(List.of(5), passwordFailures(boss.getId()));
+        assertEquals(before, accountState(closed.id()));
+        assertNotReset(target);
+    }
+
+    /** 권한을 먼저 본다. 거절될 요청으로는 횟수가 늘지 않는다. */
+    @Test void aRefusedActorIsNotAskedForThePasswordToRevive() throws Exception {
+        var target = closedAdmin("SUSPENDED"); var ops = admin();
+        jdbc.update("INSERT INTO user_role (user_id, role, granted_at) VALUES (?, 'ADMIN_OPS', CURRENT_TIMESTAMP)", ops.getId());
+
+        assertEquals(403, put(target.id(), session(ops, ago(MINUTE)).accessToken(), revive("wrong-pass-1")).status());
+
+        assertEquals(List.of(), passwordFailures(ops.getId()));
+    }
+
     @Test void aLiveAdminLoginStillChangesAccounts() throws Exception {
         String access = session(admin(), ago(MINUTE)).accessToken();
         for (int i = 0; i < accountChanges("x").size(); i++) {
@@ -1120,7 +1237,7 @@ class AdminTwoFactorHttpTest {
                 new Change(new Route(HttpMethod.POST, "/api/admin/2fa/setup"), Map.of("password", PASSWORD), 200),
                 new Change(new Route(HttpMethod.POST, "/api/admin/2fa/confirm"), Map.of("code", "000000"), 200),
                 new Change(new Route(HttpMethod.POST, "/api/admin/2fa/recovery-codes"), Map.of("password", PASSWORD), 200),
-                new Change(new Route(HttpMethod.POST, "/api/admin/users/" + target + "/2fa-reset"), null, 200));
+                new Change(new Route(HttpMethod.POST, "/api/admin/users/" + target + "/2fa-reset"), CONFIRM, 200));
     }
     /** 결제 제공자가 없어 늘 503이고 아무것도 쓰지 않는다. 로그인 확인을 더하지 않은 둘이다. */
     private static List<Change> billingChanges(String payment) {
