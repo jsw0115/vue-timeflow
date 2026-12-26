@@ -270,6 +270,7 @@ class LoginSessionHttpTest {
         succeeds(call(HttpMethod.DELETE, "/api/user/sessions/" + session, me.access(), null));
 
         dead(me.refresh(), second, third);
+        assertEquals(401, call(HttpMethod.GET, "/api/user/data/export", me.access(), null).status());
         next(elsewhere.refresh());
     }
 
