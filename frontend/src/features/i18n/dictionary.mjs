@@ -4497,6 +4497,7 @@ export const EN = {
   "{name}님의 선배 신청을 승인할까요?": "Approve {name}'s mentor application?",
   "올린 증빙 파일은 바로 지워지고 되돌릴 수 없어요. 선배 인증은 1년 동안 유효해요.": "The proof files are deleted right away and can't be restored. Mentor verification is valid for one year.",
   "선배 신청을 승인했어요.": "Approved the mentor application.",
+  "응답을 받지 못했지만 새로 읽은 목록에서는 이미 처리됐어요.": "No response was received, but the reloaded list shows it has already been handled.",
   "{name}님의 신청을 반려할까요?": "Reject {name}'s application?",
   "올린 증빙 파일은 지워지고 되돌릴 수 없어요. 사유는 신청자에게 보여요.": "The proof files are deleted and can't be restored. The applicant sees the reason.",
   "반려 사유": "Reason for rejection",

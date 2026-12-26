@@ -35,7 +35,7 @@ const tab = ref('pending')
 const busy = ref('')
 let reading = 0
 
-/** 이미 보이는 목록은 다시 읽는 동안에도, 읽지 못해도 그대로 둔다. */
+/** 이미 보이는 목록은 다시 읽는 동안에도, 읽지 못해도 그대로 둔다. 새 목록을 받았으면 true다. */
 async function load() {
   const mine = ++reading
   if (status.value !== 'ready') status.value = 'loading'
@@ -45,6 +45,7 @@ async function load() {
     applications.value = pending
     mentors.value = held
     status.value = 'ready'
+    return true
   } catch (error) {
     if (mine !== reading || stale()) return
     if (status.value === 'ready') listError.value = adminErrorText(error)
@@ -66,27 +67,34 @@ const expired = (row) => Date.parse(row.expiresAt) <= Date.now()
 
 /**
  * 결정·해제를 보낸다. 성공했거나 서버 상태가 달라졌을 수 있으면(404·409·5xx·응답 없음) 두 목록을 다시 읽는다.
- * 실패 안내를 돌려준다. 성공이면 빈 글이다.
+ * failure는 실패 안내(성공이면 빈 글), unknown은 처리됐는지 모르는 것, read는 새 목록을 받은 것이다.
  */
 async function send(key, task) {
   busy.value = key
   notice.value = listError.value = ''
-  let failure = ''
+  let failure = '', unknown = false, conflict = false
   try { await task() } catch (error) {
-    failure = error.message === '요청이 현재 상태와 충돌합니다.' ? '다른 관리자가 먼저 처리했거나 내용이 바뀌었어요. 목록을 새로 불러왔어요.' : adminErrorText(error)
-    if (error.status < 500 && error.status !== 404 && error.status !== 409) {
+    unknown = !(error.status < 500)
+    conflict = error.message === '요청이 현재 상태와 충돌합니다.'
+    failure = conflict ? '다른 관리자가 먼저 처리했거나 내용이 바뀌었어요. 목록을 새로 불러왔어요.' : adminErrorText(error)
+    if (!unknown && error.status !== 404 && error.status !== 409) {
       busy.value = ''
-      return failure
+      return { failure }
     }
   }
-  if (!stale()) await load()
+  const read = !stale() && await load()
+  // 읽지 못했으면 새로 불러왔다고 하지 않고 읽기 실패를 알린다
+  if (conflict && !read) failure = listError.value || failure
   busy.value = ''
-  return failure
+  return { failure, unknown, read }
 }
-function report(failure, done) {
-  if (failure) listError.value = failure
-  else notice.value = tr(done)
+/** 응답을 못 받았어도 새 목록에 없으면 다시 보낼 일이 아니다. 누가 처리했는지는 몰라 gone 문구를 따로 받는다. */
+function report({ failure, unknown, read }, done, remains, gone = '응답을 받지 못했지만 새로 읽은 목록에서는 이미 처리됐어요.') {
+  if (!failure) notice.value = tr(done)
+  else if (unknown && read && !remains) notice.value = tr(gone)
+  else listError.value = failure
 }
+const waiting = (id) => applications.value.find((row) => row.id === id)
 const drop = (id) => { applications.value = applications.value.filter((row) => row.id !== id) }
 
 async function approve(row) {
@@ -98,12 +106,12 @@ async function approve(row) {
     confirmLabel: tr('승인하기'),
   })
   if (!agreed || stale() || busy.value) return
-  const failure = await send('approve:' + row.id, async () => {
+  const result = await send('approve:' + row.id, async () => {
     await client.decide(row.id, { action: 'APPROVE', version: row.version })
     drop(row.id)
   })
   if (stale()) return
-  report(failure, '선배 신청을 승인했어요.')
+  report(result, '선배 신청을 승인했어요.', waiting(row.id))
   await refocus()
 }
 
@@ -124,18 +132,20 @@ async function reject() {
   draft.tried = true
   if (!draft.reason.trim()) return
   const { row, reason } = draft
-  const failure = await send('reject:' + row.id, async () => {
+  const result = await send('reject:' + row.id, async () => {
     await client.decide(row.id, { action: 'REJECT', reason, version: row.version })
     drop(row.id)
   })
   if (stale()) return
   // 신청이 남아 있으면 사유를 고쳐 다시 보낼 수 있게 창을 둔다
-  if (failure && applications.value.some((other) => other.id === row.id)) {
-    draft.error = failure
+  const still = waiting(row.id)
+  if (result.failure && still) {
+    draft.row = still // 다시 읽은 버전으로 보낸다
+    draft.error = result.failure
     return
   }
   rejecting.value = null
-  report(failure, '선배 신청을 반려했어요.')
+  report(result, '선배 신청을 반려했어요.', still)
   await nextTick()
   await rejectFocus()
 }
@@ -150,12 +160,13 @@ async function revoke(row) {
     confirmLabel: tr('자격 해제'),
   })
   if (!agreed || stale() || busy.value) return
-  const failure = await send('revoke:' + row.userId, async () => {
+  const result = await send('revoke:' + row.userId, async () => {
     await client.revoke(row.userId)
     mentors.value = mentors.value.filter((other) => other.userId !== row.userId)
   })
   if (stale()) return
-  report(failure, '선배 자격을 해제했어요.')
+  const done = '선배 자격을 해제했어요.'
+  report(result, done, mentors.value.some((other) => other.userId === row.userId), done)
   await refocus()
 }
 

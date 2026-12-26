@@ -215,13 +215,47 @@ test('409는 다시 읽고 서버 문구를 보이며, 일반 충돌 문구는 �
   assert.match(screen.text(), /다른 관리자가 먼저 처리했/)
 })
 
-test('응답이 끊기면 처리됐는지 다시 읽어 확인한다', async () => {
+test('응답이 끊겨도 다시 읽은 목록에 없으면 다시 보내라고 하지 않는다', async () => {
   const screen = await open()
   intercept = (call) => { if (call === 'PUT applications/a1') { applications = []; throw new TypeError('Failed to fetch') } }
   await screen.press('승인하기'); await answer(true)
   assert.equal(sent('GET applications').length, 2)
+  assert.match(screen.text(), /새로 읽은 목록에서는 이미 처리됐어요/)
+  assert.doesNotMatch(screen.text(), /다시 시도해 주세요|승인했어요|홍길동/)
+
+  await screen.press('선배 목록 1')
+  intercept = (call) => { if (call === 'DELETE mentors/u9') { mentors = []; return reply(500, null) } }
+  await screen.press('자격 해제'); await answer(true)
+  assert.match(screen.text(), /선배 자격을 해제했어요/)
+})
+
+test('응답이 끊기고 신청이 남아 있으면 실패를 알린다', async () => {
+  const screen = await open()
+  intercept = (call) => { if (call === 'PUT applications/a1') throw new TypeError('Failed to fetch') }
+  await screen.press('승인하기'); await answer(true)
   assert.match(screen.text(), /서버에 연결하지 못했어요/)
-  assert.doesNotMatch(screen.text(), /홍길동/)
+  assert.match(screen.text(), /홍길동/)
+})
+
+test('409 뒤에도 신청이 남아 있으면 다시 보낼 때 새로 읽은 버전을 쓴다', async () => {
+  const screen = await open()
+  intercept = (call) => { if (call !== 'PUT applications/a1') return; applications = [application({ version: 1 })]; return reply(409, null, '요청이 현재 상태와 충돌합니다.') }
+  await screen.press('반려하기')
+  await rejectWith(screen, '흐려요')
+  intercept = null
+  await rejectWith(screen, '흐려요')
+  assert.deepEqual(sent('PUT applications/a1').map((c) => JSON.parse(c.body).version), [0, 1])
+})
+
+test('충돌 뒤 다시 읽지 못하면 새로 불러왔다고 하지 않는다', async () => {
+  const screen = await open()
+  intercept = (call) => {
+    if (call === 'PUT applications/a1') return reply(409, null, '요청이 현재 상태와 충돌합니다.')
+    if (call === 'GET applications') return reply(500, null, '서버 오류가 발생했습니다.')
+  }
+  await screen.press('승인하기'); await answer(true)
+  assert.match(screen.text(), /서버 오류가 발생했습니다/)
+  assert.doesNotMatch(screen.text(), /새로 불러왔어요/)
 })
 
 test('처리한 뒤 다시 읽지 못해도 처리한 신청을 남기지 않는다', async () => {
