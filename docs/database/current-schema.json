@@ -1,5 +1,5 @@
 {
-  "capturedOn": "2026-11-22",
+  "capturedOn": "2026-12-26",
   "sourceHashNormalization": "UTF8_LF",
   "scope": "격리 개발 DB 메타데이터만 조회. 사용자 데이터 미조회.",
   "sourceHashes": {
@@ -20,6 +20,11 @@
     "backend/src/main/resources/db/workspace/V11__group_share_level.sql": "f2cbbc20f5840f62f383eee688d1650ad4dcd9c8bc5db8e1628a8c95e12cae4f",
     "backend/src/main/resources/db/workspace/V12__challenge_checkin.sql": "77effffc0cbf96719111e094f1ae41b44eb8e5c2c420af0f67dfbf6ae9b007a3",
     "backend/src/main/resources/db/workspace/V13__task_due_time.sql": "c28609ef9070af4e0859344a6ec9ba23c248b40076e6b2ee2acddb48f9cef47b",
+    "backend/src/main/resources/db/workspace/V14__user_roles.sql": "4ef78f4055f5a34ee88fe9ce59a4128c085e4e92b551fbeec3abc3adbbc8db72",
+    "backend/src/main/resources/db/workspace/V15__portfolio_attachment.sql": "e8d21f08eb8754529ba8270355f342e1bfcaf0de4463f029a451941c6accd1bb",
+    "backend/src/main/resources/db/workspace/V16__account_withdrawal.sql": "74b340f2c7a882490cc18fdeac918ee761ae46d2f011534c7f53a0ac17a7ac67",
+    "backend/src/main/resources/db/workspace/V17__admin_two_factor.sql": "c62b1a2903b589fd3fa0e1820cdb2f7f847fabf5f01fd4797029d2e0eb226ade",
+    "backend/src/main/resources/db/workspace/V18__mentor_verification.sql": "7d05dd3054849cbe83a14b017818fa899453307b6ab16f2c8f523f0027f93c74",
     "backend/src/main/resources/db/workspace/V4__task_checklist_and_planner_preferences.sql": "998dd947cc422c2f06af163cc52ba7067bb19b6d8572e6cd38e5df7c03c26b29",
     "backend/src/main/resources/db/workspace/V6__frontend_feature_records.sql": "e96b710e4a0f790f2671ac5d8392d575a69e18fcefd07a4bf8e94828643ea197",
     "backend/src/main/resources/db/workspace/V7__planner_item_version.sql": "8d407b2109b1f1a5327b2997b18fdf3ed499380bb9c2b2f5f01c781067d069ef",
@@ -30,7 +35,19 @@
     {
       "schema": "timeflow_chat_dev",
       "section": "server",
-      "mysqlVersion": "8.4.11"
+      "mysqlVersion": "8.4.13"
+    },
+    {
+      "name": "admin_recovery_code",
+      "engine": "InnoDB",
+      "section": "table",
+      "collation": "utf8mb4_0900_ai_ci"
+    },
+    {
+      "name": "admin_totp",
+      "engine": "InnoDB",
+      "section": "table",
+      "collation": "utf8mb4_0900_ai_ci"
     },
     {
       "name": "challenge_checkin",
@@ -159,6 +176,24 @@
       "collation": "utf8mb4_unicode_ci"
     },
     {
+      "name": "mentor_application",
+      "engine": "InnoDB",
+      "section": "table",
+      "collation": "utf8mb4_0900_ai_ci"
+    },
+    {
+      "name": "mentor_evidence",
+      "engine": "InnoDB",
+      "section": "table",
+      "collation": "utf8mb4_0900_ai_ci"
+    },
+    {
+      "name": "mentor_profile",
+      "engine": "InnoDB",
+      "section": "table",
+      "collation": "utf8mb4_0900_ai_ci"
+    },
+    {
       "name": "planner_item",
       "engine": "InnoDB",
       "section": "table",
@@ -169,6 +204,12 @@
       "engine": "InnoDB",
       "section": "table",
       "collation": "utf8mb4_unicode_ci"
+    },
+    {
+      "name": "portfolio_attachment",
+      "engine": "InnoDB",
+      "section": "table",
+      "collation": "utf8mb4_0900_ai_ci"
     },
     {
       "name": "record_link",
@@ -213,10 +254,100 @@
       "collation": "utf8mb4_unicode_ci"
     },
     {
+      "name": "user_role",
+      "engine": "InnoDB",
+      "section": "table",
+      "collation": "utf8mb4_0900_ai_ci"
+    },
+    {
       "name": "users",
       "engine": "InnoDB",
       "section": "table",
       "collation": "utf8mb4_unicode_ci"
+    },
+    {
+      "key": "PRI",
+      "name": "user_id",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "admin_recovery_code",
+      "comment": "",
+      "default": null,
+      "ordinal": 1,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "PRI",
+      "name": "code_hash",
+      "type": "char(64)",
+      "extra": "",
+      "table": "admin_recovery_code",
+      "comment": "",
+      "default": null,
+      "ordinal": 2,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "PRI",
+      "name": "user_id",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "admin_totp",
+      "comment": "",
+      "default": null,
+      "ordinal": 1,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "secret_enc",
+      "type": "varbinary(255)",
+      "extra": "",
+      "table": "admin_totp",
+      "comment": "",
+      "default": null,
+      "ordinal": 2,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "pending_enc",
+      "type": "varbinary(255)",
+      "extra": "",
+      "table": "admin_totp",
+      "comment": "",
+      "default": null,
+      "ordinal": 3,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "last_step",
+      "type": "bigint",
+      "extra": "",
+      "table": "admin_totp",
+      "comment": "",
+      "default": "0",
+      "ordinal": 4,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "registered_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "admin_totp",
+      "comment": "",
+      "default": null,
+      "ordinal": 5,
+      "section": "column",
+      "nullable": "YES"
     },
     {
       "key": "PRI",
@@ -1793,6 +1924,402 @@
     {
       "key": "PRI",
       "name": "id",
+      "type": "varchar(26)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 1,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "MUL",
+      "name": "user_id",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 2,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "MUL",
+      "name": "status",
+      "type": "varchar(10)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 3,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "method",
+      "type": "varchar(10)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 4,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "company",
+      "type": "varchar(80)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 5,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "job_group",
+      "type": "varchar(10)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 6,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "years_band",
+      "type": "varchar(10)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 7,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "reject_reason",
+      "type": "varchar(500)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 8,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "reviewer_id",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 9,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "created_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 10,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "decided_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 11,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "expires_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 12,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "revoked_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 13,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "purged_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": null,
+      "ordinal": 14,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "version",
+      "type": "bigint",
+      "extra": "",
+      "table": "mentor_application",
+      "comment": "",
+      "default": "0",
+      "ordinal": 15,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "PRI",
+      "name": "id",
+      "type": "varchar(26)",
+      "extra": "",
+      "table": "mentor_evidence",
+      "comment": "",
+      "default": null,
+      "ordinal": 1,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "MUL",
+      "name": "application_id",
+      "type": "varchar(26)",
+      "extra": "",
+      "table": "mentor_evidence",
+      "comment": "",
+      "default": null,
+      "ordinal": 2,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "name",
+      "type": "varchar(200)",
+      "extra": "",
+      "table": "mentor_evidence",
+      "comment": "",
+      "default": null,
+      "ordinal": 3,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "media_type",
+      "type": "varchar(20)",
+      "extra": "",
+      "table": "mentor_evidence",
+      "comment": "",
+      "default": null,
+      "ordinal": 4,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "size_bytes",
+      "type": "int",
+      "extra": "",
+      "table": "mentor_evidence",
+      "comment": "",
+      "default": null,
+      "ordinal": 5,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "content",
+      "type": "mediumblob",
+      "extra": "",
+      "table": "mentor_evidence",
+      "comment": "",
+      "default": null,
+      "ordinal": 6,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "PRI",
+      "name": "user_id",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "mentor_profile",
+      "comment": "",
+      "default": null,
+      "ordinal": 1,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "employment",
+      "type": "varchar(10)",
+      "extra": "",
+      "table": "mentor_profile",
+      "comment": "",
+      "default": null,
+      "ordinal": 2,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "job_sub",
+      "type": "varchar(40)",
+      "extra": "",
+      "table": "mentor_profile",
+      "comment": "",
+      "default": null,
+      "ordinal": 3,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "industry",
+      "type": "varchar(40)",
+      "extra": "",
+      "table": "mentor_profile",
+      "comment": "",
+      "default": null,
+      "ordinal": 4,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "company_size",
+      "type": "varchar(10)",
+      "extra": "",
+      "table": "mentor_profile",
+      "comment": "",
+      "default": null,
+      "ordinal": 5,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "intro",
+      "type": "varchar(1000)",
+      "extra": "",
+      "table": "mentor_profile",
+      "comment": "",
+      "default": null,
+      "ordinal": 6,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "topics",
+      "type": "varchar(200)",
+      "extra": "",
+      "table": "mentor_profile",
+      "comment": "",
+      "default": null,
+      "ordinal": 7,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "show_company",
+      "type": "tinyint(1)",
+      "extra": "",
+      "table": "mentor_profile",
+      "comment": "",
+      "default": "0",
+      "ordinal": 8,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "show_employment",
+      "type": "tinyint(1)",
+      "extra": "",
+      "table": "mentor_profile",
+      "comment": "",
+      "default": "0",
+      "ordinal": 9,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "status",
+      "type": "varchar(10)",
+      "extra": "",
+      "table": "mentor_profile",
+      "comment": "",
+      "default": "DRAFT",
+      "ordinal": 10,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "version",
+      "type": "bigint",
+      "extra": "",
+      "table": "mentor_profile",
+      "comment": "",
+      "default": "0",
+      "ordinal": 11,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "updated_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "mentor_profile",
+      "comment": "",
+      "default": null,
+      "ordinal": 12,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "PRI",
+      "name": "id",
       "type": "bigint",
       "extra": "auto_increment",
       "table": "planner_item",
@@ -2015,6 +2542,126 @@
       "comment": "",
       "default": null,
       "ordinal": 5,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "PRI",
+      "name": "id",
+      "type": "varchar(26)",
+      "extra": "",
+      "table": "portfolio_attachment",
+      "comment": "",
+      "default": null,
+      "ordinal": 1,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "MUL",
+      "name": "owner_id",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "portfolio_attachment",
+      "comment": "",
+      "default": null,
+      "ordinal": 2,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "MUL",
+      "name": "portfolio_id",
+      "type": "varchar(26)",
+      "extra": "",
+      "table": "portfolio_attachment",
+      "comment": "",
+      "default": null,
+      "ordinal": 3,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "name",
+      "type": "varchar(200)",
+      "extra": "",
+      "table": "portfolio_attachment",
+      "comment": "",
+      "default": null,
+      "ordinal": 4,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "media_type",
+      "type": "varchar(20)",
+      "extra": "",
+      "table": "portfolio_attachment",
+      "comment": "",
+      "default": null,
+      "ordinal": 5,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "size_bytes",
+      "type": "int",
+      "extra": "",
+      "table": "portfolio_attachment",
+      "comment": "",
+      "default": null,
+      "ordinal": 6,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "sha256",
+      "type": "char(64)",
+      "extra": "",
+      "table": "portfolio_attachment",
+      "comment": "",
+      "default": null,
+      "ordinal": 7,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "content",
+      "type": "mediumblob",
+      "extra": "",
+      "table": "portfolio_attachment",
+      "comment": "",
+      "default": null,
+      "ordinal": 8,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "shared",
+      "type": "tinyint(1)",
+      "extra": "",
+      "table": "portfolio_attachment",
+      "comment": "",
+      "default": "0",
+      "ordinal": 9,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "created_at",
+      "type": "varchar(40)",
+      "extra": "",
+      "table": "portfolio_attachment",
+      "comment": "",
+      "default": null,
+      "ordinal": 10,
       "section": "column",
       "nullable": "NO"
     },
@@ -2824,6 +3471,54 @@
     },
     {
       "key": "PRI",
+      "name": "user_id",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "user_role",
+      "comment": "",
+      "default": null,
+      "ordinal": 1,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "PRI",
+      "name": "role",
+      "type": "varchar(30)",
+      "extra": "",
+      "table": "user_role",
+      "comment": "",
+      "default": null,
+      "ordinal": 2,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "granted_by",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "user_role",
+      "comment": "",
+      "default": null,
+      "ordinal": 3,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "granted_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "user_role",
+      "comment": "",
+      "default": null,
+      "ordinal": 4,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "PRI",
       "name": "id",
       "type": "varchar(36)",
       "extra": "",
@@ -3001,6 +3696,42 @@
       "ordinal": 15,
       "section": "column",
       "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "wd_req_utc",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "users",
+      "comment": "",
+      "default": null,
+      "ordinal": 16,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "name": "PRIMARY",
+      "table": "admin_recovery_code",
+      "column": "user_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 0
+    },
+    {
+      "name": "PRIMARY",
+      "table": "admin_recovery_code",
+      "column": "code_hash",
+      "section": "index",
+      "position": 2,
+      "nonUnique": 0
+    },
+    {
+      "name": "PRIMARY",
+      "table": "admin_totp",
+      "column": "user_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 0
     },
     {
       "name": "PRIMARY",
@@ -3667,6 +4398,70 @@
       "nonUnique": 0
     },
     {
+      "name": "ix_mentor_application_status",
+      "table": "mentor_application",
+      "column": "status",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 1
+    },
+    {
+      "name": "ix_mentor_application_status",
+      "table": "mentor_application",
+      "column": "created_at",
+      "section": "index",
+      "position": 2,
+      "nonUnique": 1
+    },
+    {
+      "name": "ix_mentor_application_user",
+      "table": "mentor_application",
+      "column": "user_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 1
+    },
+    {
+      "name": "ix_mentor_application_user",
+      "table": "mentor_application",
+      "column": "status",
+      "section": "index",
+      "position": 2,
+      "nonUnique": 1
+    },
+    {
+      "name": "PRIMARY",
+      "table": "mentor_application",
+      "column": "id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 0
+    },
+    {
+      "name": "ix_mentor_evidence_application",
+      "table": "mentor_evidence",
+      "column": "application_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 1
+    },
+    {
+      "name": "PRIMARY",
+      "table": "mentor_evidence",
+      "column": "id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 0
+    },
+    {
+      "name": "PRIMARY",
+      "table": "mentor_profile",
+      "column": "user_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 0
+    },
+    {
       "name": "ix_planner_item_date_type",
       "table": "planner_item",
       "column": "date",
@@ -3710,6 +4505,38 @@
       "name": "PRIMARY",
       "table": "planner_preference",
       "column": "user_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 0
+    },
+    {
+      "name": "ix_portfolio_attachment_item",
+      "table": "portfolio_attachment",
+      "column": "portfolio_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 1
+    },
+    {
+      "name": "ix_portfolio_attachment_owner_item",
+      "table": "portfolio_attachment",
+      "column": "owner_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 1
+    },
+    {
+      "name": "ix_portfolio_attachment_owner_item",
+      "table": "portfolio_attachment",
+      "column": "portfolio_id",
+      "section": "index",
+      "position": 2,
+      "nonUnique": 1
+    },
+    {
+      "name": "PRIMARY",
+      "table": "portfolio_attachment",
+      "column": "id",
       "section": "index",
       "position": 1,
       "nonUnique": 0
@@ -4008,6 +4835,30 @@
       "column": "id",
       "section": "index",
       "position": 1,
+      "nonUnique": 0
+    },
+    {
+      "name": "ix_user_role_role",
+      "table": "user_role",
+      "column": "role",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 1
+    },
+    {
+      "name": "PRIMARY",
+      "table": "user_role",
+      "column": "user_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 0
+    },
+    {
+      "name": "PRIMARY",
+      "table": "user_role",
+      "column": "role",
+      "section": "index",
+      "position": 2,
       "nonUnique": 0
     },
     {
@@ -4389,6 +5240,41 @@
       "success": 1,
       "version": "13",
       "description": "task due time"
+    },
+    {
+      "history": "core",
+      "section": "migration",
+      "success": 1,
+      "version": "14",
+      "description": "user roles"
+    },
+    {
+      "history": "core",
+      "section": "migration",
+      "success": 1,
+      "version": "15",
+      "description": "portfolio attachment"
+    },
+    {
+      "history": "core",
+      "section": "migration",
+      "success": 1,
+      "version": "16",
+      "description": "account withdrawal"
+    },
+    {
+      "history": "core",
+      "section": "migration",
+      "success": 1,
+      "version": "17",
+      "description": "admin two factor"
+    },
+    {
+      "history": "core",
+      "section": "migration",
+      "success": 1,
+      "version": "18",
+      "description": "mentor verification"
     },
     {
       "history": "chat",

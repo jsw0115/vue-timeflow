@@ -1,0 +1,120 @@
+{
+  "created": "2026-11-22",
+  "history": "수정 이력: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).",
+  "status": "상태는 현재 격리 개발 설치의 스키마를 복사한 일회용 DB에 V17·V18을 적용한 물리 스키마입니다.",
+  "source": "개발 DB에서는 스키마와 Flyway 이력만 읽었고, 개발·운영 DB에는 V17·V18을 적용하지 않았습니다.",
+  "logical": [
+    "- `kind`=`CAREER_HISTORY`는 경력 프로젝트를 고치거나 지우기 전 내용입니다(2026-12-14, 스키마 변경 없음). `record_id`는 `경력ID@버전(10자리)`, `payload`는 `careerId`·`action`(updated·deleted)·`sourceVersion`·`snapshot`이며 시각은 행의 `created_at`입니다. 경력마다 최근 20건만 남기고, 서버의 수정·삭제 처리만 만듭니다. 본인이 지울 수 있고, 내 자료 내보내기에는 들어가며 수동 백업에는 들어가지 않습니다. 문서 버전(`DOC_VERSION`)에 복사된 내용은 이력 지우기로 없어지지 않습니다.",
+    "- `kind`=`PORTFOLIO_BUNDLE`은 목적별 포트폴리오 묶음입니다(2026-12-14, 스키마 변경 없음). `payload`는 `title`·`purpose`·`itemIds`이며 `itemIds`의 배열 순서가 보이는 순서입니다. 저장할 때 내 `PORTFOLIO` 항목 ID만 남기고(1~50개), 계정당 20개까지입니다. 20개 상한은 세고 나서 넣는 방식이라 동시 생성이면 넘을 수 있습니다. 항목을 지워도 묶음은 고치지 않고 다음 저장 때 빠집니다. 내 자료 내보내기는 모든 종류를 돌아 함께 나가고, 수동 백업에는 들어가지 않습니다.",
+    "- `kind`=`TEAM_RESULT`는 캘린더 그룹의 팀 결과물입니다(2026-12-23, PR-26 ③, 스키마 변경 없음). `owner_id`가 사용자가 아니라 그룹 ID이고 `record_id`는 ULID입니다. `payload`는 `title`·`kind`·`body`·`stack`·`problem`·`process`·`outcome`·`links`이며 그룹당 20개까지입니다. 그룹을 지우면 함께 지웁니다. 개인 포트폴리오로 가져온 `PORTFOLIO` 행의 `payload`에는 서버만 쓰는 `teamResultId`·`teamGroupId`가 더 있습니다.",
+    "- `kind`=`TEAM_RESULT_APPROVAL`은 팀 결과물의 공개 승인입니다. `owner_id`는 `__system__`, `record_id`는 팀 결과물 ID이고 `payload`는 `groupId`·`approvedBy`·`approvedAt`입니다. 행이 있으면 승인이며, 결과물이나 그룹을 지워도 남기고 승인 취소 때만 지웁니다. 공개 링크는 `teamResultId`가 있는 항목을 이 행이 있을 때만 보여 줍니다. 계정 삭제(상태 변경)와 수동 백업은 두 종류를 다루지 않습니다.",
+    "- 업무일지 계열은 모두 소유자 본인의 행입니다(2026-12-23, 종류 추가에는 스키마 변경 없음). `WORK_LOG`는 하루 한 행이고 `record_id`가 날짜, `payload`는 작업·상태·프로젝트별 공수·기능별 공수·출퇴근 시각입니다. `WORK_LOG_HISTORY`는 덮어쓰기 전 내용으로 `record_id`가 `날짜@버전(10자리)`이며 날짜마다 최근 20개만 남기고, 업무일지를 지우면 함께 지웁니다. `WORK_WEEK`는 월요일 날짜가 `record_id`인 주 계획, `WORK_TEMPLATE`은 주간보고 양식, `WORK_RATE`는 프로젝트별 단가와 금액 표시 여부(기본 꺼짐), `WORK_CLASSIFY`는 실적 분류(`categories`)와 결함 유형(`defects`)입니다. 비밀번호로 보이는 줄은 화면이 저장 전에 경고하지만 사용자가 그대로 저장할 수 있으므로 본문에 비밀번호가 있을 수 있습니다. 수동 백업에는 들어가지 않습니다.",
+    "- `users.wd_req_utc`는 본인이 탈퇴를 신청한 UTC 시각입니다(V16). NULL이면 신청하지 않은 계정입니다. 신청 뒤 30일이 지나면 서버가 로그인과 토큰 갱신, 공개 링크를 막습니다. 행과 자료는 지우지 않으며 파기 작업은 아직 없습니다."
+  ],
+  "tables": {
+    "admin_recovery_code": {
+      "purpose": "관리자 2단계 인증의 복구 코드 해시",
+      "note": "관리자 2단계 인증의 복구 코드(DEC-156). 코드 원문은 저장하지 않고 SHA-256 해시만 두며, 한 번 쓴 행은 지웁니다.",
+      "columns": {
+        "user_id": "계정 ID(`users.id`, FK 없음)",
+        "code_hash": "복구 코드의 SHA-256 해시"
+      }
+    },
+    "admin_totp": {
+      "purpose": "관리자 인증 앱의 암호화한 비밀 값",
+      "note": "관리자 인증 앱의 비밀 값(DEC-156). 비밀 값은 `ADMIN_2FA_KEY`로 AES-256-GCM 암호화해 둡니다.",
+      "columns": {
+        "user_id": "계정 ID(`users.id`, FK 없음)",
+        "secret_enc": "등록한 비밀 값의 암호문. 있으면 등록한 계정",
+        "pending_enc": "새 앱의 코드를 확인하기 전 비밀 값의 암호문",
+        "last_step": "마지막으로 통한 30초 칸. 이보다 큰 칸의 코드만 받음",
+        "registered_at": "등록을 마친 UTC 시각"
+      }
+    },
+    "login_throttle": {
+      "columns": {
+        "key_type": "제한 키의 종류. 로그인은 `EMAIL`·`IP`, 로그인한 뒤의 현재 비밀번호 확인(비밀번호 변경·탈퇴 신청·관리자의 인증 앱 바꾸기·복구 코드 재발급·계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화)은 `PASSWORD`(키 값은 계정 ID)로 함께 센다. 로그인에 성공했던 브라우저는 `EMAIL` 대신 `DEVICE`(키 값은 서명한 기기 표시의 ID)로 센다(2026-12-23, DEC-161). 관리자의 2단계 코드·복구 코드 확인은 `ADMIN_2FA`(키 값은 계정 ID)로 센다(2026-12-25, 스키마 변경 없음)"
+      }
+    },
+    "mentor_application": {
+      "purpose": "선배 인증 신청과 심사 결과",
+      "note": "선배 인증 신청. 시각은 UTC입니다. 계정당 대기(`PENDING`) 신청은 하나이며 서비스가 계정 행을 잠가 지킵니다.",
+      "columns": {
+        "id": "신청 ID",
+        "user_id": "신청자 계정 ID(`users.id`, FK 없음)",
+        "status": "`PENDING`·`APPROVED`·`REJECTED`·`CANCELLED`·`EXPIRED`·`REVOKED`. `EXPIRED`는 심사 없이 30일이 지난 신청",
+        "method": "인증 방법(`DOCUMENT`)",
+        "company": "회사 이름",
+        "job_group": "직무 대분류",
+        "years_band": "연차 구간",
+        "reject_reason": "반려 사유",
+        "reviewer_id": "심사·해제한 관리자 ID",
+        "created_at": "신청 시각",
+        "decided_at": "승인·반려 시각. 해제해도 바꾸지 않음",
+        "expires_at": "인증 만료 시각",
+        "revoked_at": "자격을 해제한 시각. `REVOKED` 행에만 있음",
+        "purged_at": "증빙을 지운 시각"
+      }
+    },
+    "mentor_evidence": {
+      "purpose": "선배 인증 증빙 파일. 심사·취소·30일 경과 때 지움",
+      "note": "선배 인증 증빙 파일. `feature_file`과 백업 내보내기에 넣지 않습니다.",
+      "columns": {
+        "id": "파일 ID",
+        "application_id": "신청 ID(`mentor_application.id`, FK 없음)",
+        "name": "파일 이름",
+        "media_type": "파일 형식",
+        "content": "파일 본문"
+      }
+    },
+    "mentor_profile": {
+      "purpose": "선배 본인 프로필",
+      "note": "선배 본인 프로필. 작성 중에는 선택 항목이 비어 있을 수 있습니다.",
+      "columns": {
+        "user_id": "계정 ID(`users.id`, FK 없음)",
+        "employment": "재직 상태(재직 중·퇴사)",
+        "job_sub": "직무 소분류",
+        "industry": "업종",
+        "company_size": "회사 규모 구간",
+        "intro": "소개",
+        "topics": "답변 주제",
+        "show_company": "회사 이름 공개 여부",
+        "show_employment": "재직 상태 공개 여부",
+        "status": "`DRAFT`·`PUBLIC`·`RESTING`·`HIDDEN`",
+        "updated_at": "마지막 저장 시각(UTC)"
+      }
+    },
+    "portfolio_attachment": {
+      "purpose": "포트폴리오 항목에 붙인 PDF·이미지 본문과 공개 링크 포함 여부(항목 ID에 FK 없음)",
+      "note": "포트폴리오 항목에 붙인 PDF·이미지 본문과 공개 링크 포함 여부(PR-26 ②). `portfolio_id`는 `feature_record`의 포트폴리오 항목 ID이지만 ID 형식이 위치마다 달라 FK를 두지 않고, 항목을 지울 때 서비스가 같은 트랜잭션에서 함께 지웁니다. 본문은 `feature_file`과 섞지 않고 이 표에만 둡니다. 수동 백업은 이 표를 담지 않습니다.",
+      "columns": {
+        "portfolio_id": "붙은 포트폴리오 항목(feature_record)의 ID. FK 없이 서비스가 항목 삭제 때 함께 지움",
+        "media_type": "파일 내용으로 정한 형식(PDF·PNG·JPEG·WebP). 요청의 Content-Type이 아님",
+        "sha256": "본문 SHA-256(소문자 16진수)",
+        "shared": "공개 링크에 포함 여부(1이면 포함, 기본 0)"
+      }
+    },
+    "refresh_token": {
+      "columns": {
+        "device_id": "로그인 한 번에서 이어 발급한 토큰의 묶음 ID. 로그아웃하면 같은 묶음을 모두 폐기한다. 2026-12-23 전의 행은 NULL이다. 로그인 기기 표시(`tb_device`)와는 다른 값이다"
+      }
+    },
+    "user_role": {
+      "purpose": "계정별 역할(한 계정 여러 역할, S1)",
+      "note": "계정별 역할. 한 계정이 여러 역할을 가진다(S1, 설계 12 DEC-16·30·34). 모든 계정의 기본인 '사용자'는 행으로 두지 않는다. 값은 `SUPER_ADMIN`, `ADMIN_OPS`, `ADMIN_MENTOR_REVIEW`, `ADMIN_CONTENT`, `ADMIN_SYSTEM`, `MENTOR`, `RECRUITER`이고 `MENTOR`·`RECRUITER`는 아직 주지 않는다.",
+      "engine": "`users`(`utf8mb4_unicode_ci`)와 비교 규칙이 달라 두 표를 직접 조인하는 SQL은 비교 규칙을 맞춰야 합니다. 앱 코드는 조인하지 않습니다.",
+      "columns": {
+        "user_id": "계정 ID(`users.id`, FK 없음)",
+        "role": "역할 이름",
+        "granted_by": "역할을 준 최고 관리자 ID. V14가 옮긴 행은 NULL",
+        "granted_at": "역할을 준 UTC 시각"
+      }
+    },
+    "users": {
+      "columns": {
+        "role": "예전 계정 역할(USER·ADMIN). S1부터는 관리자 역할(`user_role`)이 하나라도 있으면 ADMIN으로 맞춘다",
+        "wd_req_utc": "본인 탈퇴 신청 UTC 시각. NULL이면 신청 없음(V16)"
+      }
+    }
+  }
+}

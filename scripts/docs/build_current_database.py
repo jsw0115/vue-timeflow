@@ -13,6 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SNAPSHOT = ROOT / 'docs/database/current-schema.json'
 DOCUMENT = ROOT / 'docs/database/current-database.md'
+# 메타데이터에 없는 손으로 쓴 설명. 다시 생성해도 남는다.
+NOTES = ROOT / 'docs/database/current-database-notes.json'
 PURPOSES = {
     'users': '통합 사용자 계정과 인증 무효화 버전',
     'refresh_token': '해시된 갱신 토큰과 폐기·만료 이력',
@@ -32,6 +34,13 @@ PURPOSES = {
     'idempotency_key': '계정별 생성 요청 멱등 키와 처음 만든 기록 ID(7일 보관)',
     'record_link': '할 일·일정·실제 기록 사이의 계정별 연결',
     'challenge_checkin': '커뮤니티 챌린지의 날짜별 직접 인증과 실제 기록 인증',
+    'user_role': '계정이 가진 관리자·선배 등 역할',
+    'portfolio_attachment': '포트폴리오 항목의 PDF·이미지 첨부 본문과 공유 여부',
+    'admin_totp': '관리자 2단계 인증 앱의 암호화한 비밀 값',
+    'admin_recovery_code': '관리자 2단계 인증 복구 코드의 해시',
+    'mentor_application': '선배 인증 신청·심사·해제 이력',
+    'mentor_evidence': '심사 대기 중인 선배 인증의 증빙 파일. 결정·취소·만료 때 삭제',
+    'mentor_profile': '선배 본인이 쓰는 프로필과 공개 상태',
     'chat_user': '통합 계정과 연결되는 채팅 사용자 표시 정보',
     'chat_room': 'DM·그룹 대화방과 방별 순번',
     'chat_member': '대화방 참여·탈퇴와 읽음 위치',
@@ -144,6 +153,7 @@ def cell(value):
 
 
 def render(data):
+    notes = json.loads(NOTES.read_text(encoding='utf-8'))
     sections = defaultdict(list)
     for row in data['rows']:
         sections[row['section']].append(row)
@@ -151,8 +161,8 @@ def render(data):
     foreign_keys = {(r['table'], r['name']) for r in sections['fk']}
     date = data['capturedOn']
     lines = ['# 현재 데이터베이스 ERD와 테이블 정의서', '',
-             f'작성일 {date}. 수정일 {date}. 상태는 현재 격리 개발 설치의 물리 스키마입니다.', '',
-             f"MySQL {sections['server'][0]['mysqlVersion']}의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 {len(tables)}개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 {len(tables)-2}개이며, 컬럼 {len(sections['column'])}개와 물리 FK {len(foreign_keys)}개를 확인했습니다.", '',
+             f"작성일 {notes['created']}. 수정일 {date}. {notes['status']}", '', notes['history'], '',
+             f"MySQL {sections['server'][0]['mysqlVersion']}의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 {len(tables)}개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 {len(tables)-2}개이며, 컬럼 {len(sections['column'])}개와 물리 FK {len(foreign_keys)}개를 확인했습니다. {notes['source']}", '',
              '운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.', '',
              '## 목차', '', '- [물리 ERD](#물리-erd)', '- [논리 관계와 JSON 기록](#논리-관계와-json-기록)',
              '- [테이블 목록](#테이블-목록)', '- [테이블 정의](#테이블-정의)', '- [마이그레이션과 재생성](#마이그레이션과-재생성)', '',
@@ -184,20 +194,23 @@ def render(data):
               '- `feature_member`의 공간과 `feature_record` 부모, 파일의 그룹, WBS·위키 부모와 공유는 서비스에서 같은 소유자·공간·활성 상태를 확인합니다.',
               '- `users`와 `chat_user`는 인증 어댑터로 연결됩니다. Core 계정 ID의 UUID·ULID 호환과 채팅 V4의 폭 확장을 반영하며, 모든 ID가 무조건 26자리라고 가정하지 않습니다.',
               '- `task.event_id` 문자열과 `events.id` BIGINT의 차이는 남아 있습니다. 연결 FK를 새로 그리거나 데이터를 강제 변환하지 않습니다.',
-              '- 구형 `events/routine/planner_item`과 신규 `SCHEDULE/ROUTINE_RECORD`를 동시에 쓰면 중복될 수 있습니다. 새 화면 연결은 사용할 계약을 먼저 선택합니다.', '',
+              '- 구형 `events/routine/planner_item`과 신규 `SCHEDULE/ROUTINE_RECORD`를 동시에 쓰면 중복될 수 있습니다. 새 화면 연결은 사용할 계약을 먼저 선택합니다.', *notes['logical'], '',
               '## 테이블 목록', '', '| 테이블 | 역할 |', '| --- | --- |']
     for table in tables:
         name = table['name']
-        lines.append(f'| [{name}](#{name.replace("_", "-")}) | {PURPOSES[name]} |')
+        purpose = notes['tables'].get(name, {}).get('purpose', PURPOSES[name])
+        lines.append(f'| [{name}](#{name.replace("_", "-")}) | {purpose} |')
     lines += ['', '## 테이블 정의', '', 'NULL 허용은 DB 정의이며 API의 필수 입력과 다를 수 있습니다. 기본값 NULL과 값 없음의 차이는 `SHOW CREATE TABLE` 및 실제 마이그레이션으로 최종 확인합니다. 시각의 문자열 저장과 구형 축약 필드는 현재 구조를 그대로 기록한 것이며 신규 표준을 뜻하지 않습니다.', '']
     for table in tables:
         name = table['name']
-        lines += [f'<a id="{name.replace("_", "-")}"></a>', f'### `{name}`', '', PURPOSES[name] + '.', '',
-                  f"엔진 `{table['engine']}`, 비교 규칙 `{table['collation']}`입니다.", '',
+        note = notes['tables'].get(name, {})
+        engine = f"엔진 `{table['engine']}`, 비교 규칙 `{table['collation']}`입니다. {note.get('engine', '')}".rstrip()
+        lines += [f'<a id="{name.replace("_", "-")}"></a>', f'### `{name}`', '', note.get('note', PURPOSES[name] + '.'), '',
+                  engine, '',
                   '| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |', '| --- | --- | --- | --- | --- | --- |']
         for col in sections['column']:
             if col['table'] == name:
-                meaning = col['comment'] or TABLE_MEANINGS.get((name, col['name'])) or MEANINGS.get(col['name'], '해당 도메인의 저장 필드. 아래 소스와 API 계약 참조')
+                meaning = note.get('columns', {}).get(col['name']) or col['comment'] or TABLE_MEANINGS.get((name, col['name'])) or MEANINGS.get(col['name'], '해당 도메인의 저장 필드. 아래 소스와 API 계약 참조')
                 lines.append('| ' + ' | '.join(cell(v) for v in [f"`{col['name']}`", col['type'], col['nullable'], col['default'], (col['key']+' '+col['extra']).strip() or '없음', meaning]) + ' |')
         indices = defaultdict(list)
         for idx in sections['index']:
@@ -216,7 +229,7 @@ def render(data):
     lines += ['## 마이그레이션과 재생성', '', '| 이력 | 버전 | 설명 | 성공 |', '| --- | --- | --- | --- |']
     for row in sections['migration']:
         lines.append(f"| {row['history']} | {row['version']} | {row['description']} | {row['success']} |")
-    lines += ['', '기준은 Core V3, workspace V4·V6~V13, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.', '',
+    lines += ['', '기준은 Core V3, workspace V4·V6~V18, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.', '',
               '[스키마 메타데이터](current-schema.json)에 수집일·마이그레이션 소스의 UTF-8·LF 정규화 SHA-256을 함께 보관합니다. 운영체제 개행 차이는 해시 차이로 취급하지 않습니다. 생성기는 DB 사용자 행을 조회하거나 DDL을 실행하지 않습니다.', '',
               '```powershell', 'python scripts/docs/build_current_database.py --check',
               '# 격리 MySQL이 실행 중일 때만 메타데이터를 다시 캡처합니다.',
