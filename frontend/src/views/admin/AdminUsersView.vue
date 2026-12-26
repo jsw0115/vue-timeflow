@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
+import TbField from '../../design-system/components/TbField.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { session } from '../../features/auth/session.js'
@@ -12,7 +13,7 @@ import { ACCOUNT_ROLES, CLOSED_STATE, adminErrorText, hasAdminRole, toUserRow } 
 
 /**
  * 사용자 관리. 서버 계정 목록을 불러 정지·해제와 강제 로그아웃을 한다. 감사 로그는 서버가 남긴다(PR-10 5단계, UF-117).
- * 역할(S1): 계정마다 가진 역할을 보이고, 최고 관리자만 관리자 역할을 바꾼다. 관리자 역할이 있는 계정의 상태는 최고 관리자만 바꾼다.
+ * 역할(S1): 계정마다 가진 역할을 보이고, 최고 관리자만 관리자 역할을 바꾼다. 바꿀 때 현재 비밀번호를 묻는다(DEC-191). 관리자 역할이 있는 계정의 상태는 최고 관리자만 바꾼다.
  */
 const users = ref([])
 const total = ref(0)
@@ -84,6 +85,7 @@ const canManage = (u) => isSuper.value || !hasAdminRole(u.roles)
 // 역할 관리 창(최고 관리자만)
 const editingRoles = ref(null)
 const draftRoles = ref([])
+const password = ref('')
 const roleError = ref('')
 const pristine = ref('')
 const rolesKey = () => [...draftRoles.value].sort().join()
@@ -91,12 +93,14 @@ let rowFocus = async () => {}
 function openRoles(u) {
   editingRoles.value = u
   draftRoles.value = u.roles.filter((id) => ACCOUNT_ROLES.find((role) => role.id === id)?.grantable)
-  roleError.value = ''
+  password.value = roleError.value = ''
   pristine.value = rolesKey()
   rowFocus = listFocus('.user-roles-edit', '.list-filter .filter button.selected')
 }
 function closeRoles() {
-  if (!busy.value) editingRoles.value = null
+  if (busy.value) return
+  password.value = ''
+  editingRoles.value = null
 }
 function toggleRole(id) {
   draftRoles.value = draftRoles.value.includes(id) ? draftRoles.value.filter((value) => value !== id) : [...draftRoles.value, id]
@@ -105,15 +109,18 @@ watch(() => adminVerify.done, (done) => { if (done) roleError.value = actionErro
 async function saveRoles() {
   const u = editingRoles.value
   if (!u || busy.value) return
+  roleError.value = password.value ? '' : '현재 비밀번호를 입력해주세요.'
+  if (roleError.value) return
   busy.value = 'roles:' + u.id
-  roleError.value = ''
   notice.value = ''
   try {
-    await adminClient.setRoles(u, draftRoles.value)
+    await adminClient.setRoles(u, draftRoles.value, password.value)
+    password.value = ''
     notice.value = tr('{name}님의 역할을 바꿨어요. 그 계정은 다시 로그인해야 해요.', { name: u.name })
     editingRoles.value = null
     await load()
-  } catch (e) { roleError.value = adminErrorText(e) } finally { busy.value = '' }
+  // 여기의 403은 권한보다 비밀번호를 여러 번 틀려 잠긴 것일 수 있어 서버의 까닭을 보인다
+  } catch (e) { roleError.value = e.status === 403 ? e.message : adminErrorText(e) } finally { busy.value = '' }
   await rowFocus() // 저장 중에는 연 버튼이 막혀 있어 창이 닫힐 때 돌아가지 못한다
 }
 
@@ -216,7 +223,13 @@ async function resetTwoFactor(u) {
       </label>
     </fieldset>
     <p v-if="editingRoles.id === session.userId" class="form-note">{{ tr('자신의 최고 관리자 역할은 뺄 수 없어요.') }}</p>
-    <p v-if="roleError" class="input-field-help" data-state="error" role="alert">{{ tr(roleError) }}</p>
+    <form class="role-password" novalidate @submit.prevent="saveRoles">
+      <div aria-live="polite">
+        <TbField v-slot="{ id, describedby, invalid }" :label="tr('현재 비밀번호')" :error="tr(roleError)">
+          <input :id="id" v-model="password" type="password" autocomplete="current-password" :readonly="!!busy" :aria-describedby="describedby" :aria-invalid="invalid ? 'true' : undefined" />
+        </TbField>
+      </div>
+    </form>
     <template #footer>
       <TbButton variant="secondary" :disabled="!!busy" @click="closeRoles">{{ tr('취소') }}</TbButton>
       <TbButton variant="primary" :disabled="!!busy" :loading="busy === 'roles:' + editingRoles.id" @click="saveRoles">{{ busy === 'roles:' + editingRoles.id ? tr('저장하는 중') : tr('역할 저장') }}</TbButton>
@@ -227,6 +240,8 @@ async function resetTwoFactor(u) {
 <style scoped>
 .user-roles { display: flex; flex-wrap: wrap; gap: var(--space-xxs); }
 .role-options { display: grid; margin: 0; padding: 0; border: 0; min-width: 0; }
+.role-password { margin-top: var(--sp-16); }
+.role-password input { width: 100%; }
 .role-options .task span { display: grid; gap: var(--space-xxs); }
 .role-options .task small { color: var(--color-muted); font-size: var(--type-caption-size); }
 .role-options .task.disabled { color: var(--color-muted); }

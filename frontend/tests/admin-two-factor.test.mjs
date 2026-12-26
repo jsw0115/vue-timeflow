@@ -503,6 +503,7 @@ describe('화면', () => {
     const box = () => users.inputs().filter((el) => el.type === 'checkbox')
     box()[3].on.change(); await flush()
     const chosen = box().map((el) => Boolean(el.checked))
+    await type(rolePassword(users), PASSWORD)
     refuse(ROLES, 428, VERIFY_TITLE)
     await press(users, '역할 저장')
     assert.deepEqual([A.adminVerify.open, A.adminAccess.state, calls(ROLES).length, view.seen.mounts], [true, 'allowed', 1, 1], '저절로 다시 보내지 않는다')
@@ -513,10 +514,39 @@ describe('화면', () => {
     await press(within(dialog(view, VERIFY_TITLE)), '닫기')
     assert.deepEqual([A.adminVerify.open, box().map((el) => Boolean(el.checked))], [false, chosen])
     await press(users, '역할 저장')
-    assert.deepEqual(sent.filter((each) => each.call === ROLES).map((each) => each.given), [{ roles: ['ADMIN_OPS', 'ADMIN_CONTENT'] }, { roles: ['ADMIN_OPS', 'ADMIN_CONTENT'] }])
+    assert.deepEqual(sent.filter((each) => each.call === ROLES).map((each) => each.given), [{ roles: ['ADMIN_OPS', 'ADMIN_CONTENT'], currentPassword: PASSWORD }, { roles: ['ADMIN_OPS', 'ADMIN_CONTENT'], currentPassword: PASSWORD }])
     // 다음에 열면 처음부터 묻는다
     A.adminVerify.open = true; await flush()
     assert.ok(!view.text().includes(DONE))
+  })
+
+  const rolePassword = (users) => users.inputs().find((el) => el.type === 'password')
+
+  test('역할 창은 현재 비밀번호를 묻고 보낸다(DEC-191). 성공하거나 닫으면 지우고, 잠긴 403은 서버의 까닭을 보인다', async () => {
+    await shell()
+    const users = await draw('views/admin/AdminUsersView.vue')
+    const open = async () => { users.find('button').filter((el) => textOf(el).includes('역할 관리'))[1].on.click(); await flush() }
+    const field = () => rolePassword(users)
+    await open()
+    assert.deepEqual([field().autocomplete, textOf(users.find('label').find((el) => el.for === field().id)), field().value], ['current-password', '현재 비밀번호', ''])
+    await press(users, '역할 저장')
+    assert.deepEqual([calls(ROLES), field()['aria-invalid'], users.text().includes('현재 비밀번호를 입력해주세요.')], [[], 'true', true], '빈 비밀번호는 보내지 않는다')
+    const LOCKED = '현재 비밀번호를 여러 번 틀려 역할 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.'
+    await type(field(), ` ${PASSWORD} `)
+    for (const [status, message] of [[400, '비밀번호가 맞지 않아요.'], [403, LOCKED]]) {
+      refuse(ROLES, status, message); await press(users, '역할 저장')
+      assert.deepEqual([users.text().includes(message), field().value], [true, ` ${PASSWORD} `])
+    }
+    assert.equal(sent.at(-1).given.currentPassword, ` ${PASSWORD} `, '앞뒤 공백을 자르지 않는다')
+
+    await press(users, '취소'); await open()
+    assert.deepEqual([field().value, field()['aria-invalid']], ['', undefined], '닫으면 지운다')
+    await type(field(), PASSWORD)
+    const form = users.find('form')[0], event = { preventDefault() {} }
+    form.on.submit(event); await flush()
+    assert.deepEqual([sent.filter((each) => each.call === ROLES).at(-1).given.currentPassword, rolePassword(users)], [PASSWORD, undefined], 'Enter로도 저장한다')
+    await open()
+    assert.equal(field().value, '', '보낸 뒤에 지운다')
   })
 
   test('every admin screen uses adminRequest', () => {
@@ -581,7 +611,7 @@ describe('화면', () => {
       await type(box.find('input')[0], CODE); await press(box, '확인'); await press(box, '닫기')
     }
     refuse(ROLES, 428, VERIFY_TITLE)
-    users.find('button').filter((el) => textOf(el).includes('역할 관리'))[1].on.click(); await flush(); await press(users, '역할 저장')
+    users.find('button').filter((el) => textOf(el).includes('역할 관리'))[1].on.click(); await flush(); await type(rolePassword(users), PASSWORD); await press(users, '역할 저장')
     assert.ok(users.text().includes(VERIFY_TITLE))
     await recheck()
     assert.ok(!users.text().includes(VERIFY_TITLE), '역할 창')

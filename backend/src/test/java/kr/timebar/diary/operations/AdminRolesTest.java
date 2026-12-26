@@ -37,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringJUnitConfig(FeatureTestConfig.class)
 class AdminRolesTest {
+    private static final String PASSWORD = "right-pass-1", HASH = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(4).encode(PASSWORD);
     @Autowired AdminService admin;
     @Autowired UserRepository users;
     @Autowired RefreshTokenRepository tokens;
@@ -96,7 +97,7 @@ class AdminRolesTest {
         mvc.perform(delete("/api/admin/users/" + member.getId())).andExpect(status().isForbidden());
         mvc.perform(put("/api/admin/users/" + content.getId()).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"SUSPENDED\"}")).andExpect(status().isForbidden());
         mvc.perform(post("/api/admin/users/" + content.getId() + "/force-logout")).andExpect(status().isForbidden());
-        mvc.perform(post("/api/admin/users").contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"new@example.test\",\"nickname\":\"새\",\"password\":\"Strong-pass-1\"}")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/users").contentType(MediaType.APPLICATION_JSON).content(withPassword("{\"email\":\"new@example.test\",\"nickname\":\"새\",\"password\":\"Strong-pass-1\"}"))).andExpect(status().isForbidden());
         // 예전 화면이 보내던 role 키는 더 받지 않는다(역할은 역할 바꾸기로만)
         as(superAdmin);
         mvc.perform(put("/api/admin/users/" + member.getId()).contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"ADMIN\"}")).andExpect(status().isBadRequest());
@@ -106,7 +107,7 @@ class AdminRolesTest {
     @Test void superAdminGrantsAdminRolesAndTheAccountIsSignedOut() throws Exception {
         as(superAdmin);
         long versionBefore = member.getAuthVersion();
-        mvc.perform(put("/api/admin/users/" + member.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"ADMIN_CONTENT\",\"ADMIN_OPS\"]}"))
+        mvc.perform(put("/api/admin/users/" + member.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content(withPassword("{\"roles\":[\"ADMIN_CONTENT\",\"ADMIN_OPS\"]}")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.role").value("ADMIN"))
             .andExpect(jsonPath("$.data.roles[0]").value("ADMIN_CONTENT"))
@@ -117,23 +118,23 @@ class AdminRolesTest {
         var audit = store.all(FeatureStore.SYSTEM, FeatureType.AUDIT).stream().filter(row -> "USER_ROLES".equals(FeatureStore.payload(row).get("action"))).findFirst().orElseThrow();
         assertEquals(Map.of("added", List.of("ADMIN_CONTENT", "ADMIN_OPS"), "removed", List.of()), FeatureStore.payload(audit).get("detail"));
 
-        mvc.perform(put("/api/admin/users/" + member.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[]}"))
+        mvc.perform(put("/api/admin/users/" + member.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content(withPassword("{\"roles\":[]}")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.role").value("USER")).andExpect(jsonPath("$.data.roles.length()").value(0));
         assertEquals(Set.of(), roles.stored(member.getId()));
     }
 
     @Test void roleChangesFollowTheRules() throws Exception {
         as(ops);
-        mvc.perform(put("/api/admin/users/" + member.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"ADMIN_OPS\"]}")).andExpect(status().isForbidden());
+        mvc.perform(put("/api/admin/users/" + member.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content(withPassword("{\"roles\":[\"ADMIN_OPS\"]}"))).andExpect(status().isForbidden());
         as(superAdmin);
         // 선배·채용 파트너는 S1에서 줄 수 없다(DEC-52)
-        mvc.perform(put("/api/admin/users/" + member.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"MENTOR\"]}")).andExpect(status().isBadRequest());
-        mvc.perform(put("/api/admin/users/" + member.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"OWNER\"]}")).andExpect(status().isBadRequest());
+        mvc.perform(put("/api/admin/users/" + member.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content(withPassword("{\"roles\":[\"MENTOR\"]}"))).andExpect(status().isBadRequest());
+        mvc.perform(put("/api/admin/users/" + member.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content(withPassword("{\"roles\":[\"OWNER\"]}"))).andExpect(status().isBadRequest());
         // 자기 최고 관리자 역할은 뺄 수 없다
-        mvc.perform(put("/api/admin/users/" + superAdmin.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"ADMIN_SYSTEM\"]}")).andExpect(status().isConflict());
+        mvc.perform(put("/api/admin/users/" + superAdmin.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content(withPassword("{\"roles\":[\"ADMIN_SYSTEM\"]}"))).andExpect(status().isConflict());
         // 다른 최고 관리자를 두고 빼는 것은 된다
-        mvc.perform(put("/api/admin/users/" + ops.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"SUPER_ADMIN\"]}")).andExpect(status().isOk());
-        mvc.perform(put("/api/admin/users/" + ops.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content("{\"roles\":[\"ADMIN_OPS\"]}")).andExpect(status().isOk());
+        mvc.perform(put("/api/admin/users/" + ops.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content(withPassword("{\"roles\":[\"SUPER_ADMIN\"]}"))).andExpect(status().isOk());
+        mvc.perform(put("/api/admin/users/" + ops.getId() + "/roles").contentType(MediaType.APPLICATION_JSON).content(withPassword("{\"roles\":[\"ADMIN_OPS\"]}"))).andExpect(status().isOk());
     }
 
     /** 서로를 바꾸는 두 요청이 같은 순서로 잠가야 교착하지 않는다(IMP-053). 교착 자체는 H2가 아니라 MySQL에서 확인한다. */
@@ -158,8 +159,8 @@ class AdminRolesTest {
         var all = Set.of("SUPER_ADMIN", "ADMIN_OPS");
         for (Runnable keeps : List.<Runnable>of(
                 () -> admin.updateUser(member.getId(), Map.of("status", "SUSPENDED")), () -> admin.updateUser(second.getId(), Map.of("nickname", "바뀜")),
-                () -> admin.updateUser(second.getId(), Map.of("status", "ACTIVE")), () -> admin.updateRoles(second.getId(), Map.of("roles", all)),
-                () -> admin.updateRoles(content.getId(), Map.of("roles", List.of())), () -> admin.deleteUser(member.getId()))) {
+                () -> admin.updateUser(second.getId(), Map.of("status", "ACTIVE")), () -> admin.updateRoles(second.getId(), Map.of("roles", all, "currentPassword", PASSWORD)),
+                () -> admin.updateRoles(content.getId(), Map.of("roles", List.of(), "currentPassword", PASSWORD)), () -> admin.deleteUser(member.getId()))) {
             clearInvocations(users);
             keeps.run();
             verify(users, times(2)).findByIdForUpdate(any());
@@ -220,8 +221,10 @@ class AdminRolesTest {
         assertEquals(List.of(Map.of("USER_ID", "a1", "ROLE", "SUPER_ADMIN")), jdbc.queryForList("SELECT user_id, role FROM user_role"));
     }
 
+    /** 계정 만들기·역할 바꾸기 본문에 요청하는 관리자의 현재 비밀번호를 더한다(DEC-191). */
+    private static String withPassword(String json) { return json.substring(0, json.length() - 1) + ",\"currentPassword\":\"" + PASSWORD + "\"}"; }
     private UserEntity account(String name, UserRole role) {
-        var account = new UserEntity(name + "-" + UUID.randomUUID() + "@example.test", name, "hash", role, UserStatus.ACTIVE);
+        var account = new UserEntity(name + "-" + UUID.randomUUID() + "@example.test", name, HASH, role, UserStatus.ACTIVE);
         // 저장소가 mock이라 저장 때 채우는 가입 시각을 직접 넣는다(사용자 목록이 가입 날짜로 정렬한다)
         org.springframework.test.util.ReflectionTestUtils.setField(account, "createdAt", java.time.LocalDateTime.of(2026, 11, 1, 9, 0));
         when(users.findById(account.getId())).thenReturn(Optional.of(account));

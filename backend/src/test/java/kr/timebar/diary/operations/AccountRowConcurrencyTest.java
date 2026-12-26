@@ -79,8 +79,8 @@ class AccountRowConcurrencyTest {
         @Bean SettingsService settings(FeatureStore store, UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth) {
             return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles, auth);
         }
-        @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles) {
-            return new AdminService(users, store, tokens, ENCODER, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class));
+        @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles, SettingsService settings) {
+            return new AdminService(users, store, tokens, ENCODER, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), settings);
         }
     }
 
@@ -202,7 +202,7 @@ class AccountRowConcurrencyTest {
 
     @Test void adminRoleChangeKeepsAPasswordChange() throws Exception {
         var boss = account(UserRole.ADMIN); var user = account(UserRole.USER);
-        assertEquals("OK", overlapped(user, PASSWORD_CHANGE, as(boss, () -> admin.updateRoles(user.getId(), Map.of("roles", List.of("ADMIN_CONTENT"))))));
+        assertEquals("OK", overlapped(user, PASSWORD_CHANGE, as(boss, () -> admin.updateRoles(user.getId(), Map.of("roles", List.of("ADMIN_CONTENT"), "currentPassword", OLD)))));
         assertRow(user, NEXT, 2, UserRole.ADMIN, UserStatus.ACTIVE);
     }
 
@@ -218,7 +218,7 @@ class AccountRowConcurrencyTest {
 
     @Test void adminLosingTheirRoleCannotRemoveAnotherAdminsRole() throws Exception {
         var boss = account(UserRole.ADMIN); var other = account(UserRole.ADMIN);
-        assertEquals("TOKEN_EXPIRED", overlapped(boss, row -> row.changeAdminState(UserRole.USER, UserStatus.ACTIVE), as(boss, () -> admin.updateRoles(other.getId(), Map.of("roles", List.of())))));
+        assertEquals("TOKEN_EXPIRED", overlapped(boss, row -> row.changeAdminState(UserRole.USER, UserStatus.ACTIVE), as(boss, () -> admin.updateRoles(other.getId(), Map.of("roles", List.of(), "currentPassword", OLD)))));
         assertRow(other, OLD, 0, UserRole.ADMIN, UserStatus.ACTIVE);
     }
 
@@ -227,7 +227,7 @@ class AccountRowConcurrencyTest {
         var boss = account(UserRole.ADMIN);
         String lower = boss.getId().toLowerCase(Locale.ROOT);
         assertEquals("NOT_FOUND", outcome(as(boss, () -> admin.updateUser(lower, Map.of("status", "SUSPENDED")))));
-        assertEquals("NOT_FOUND", outcome(as(boss, () -> admin.updateRoles(lower, Map.of("roles", List.of("ADMIN_SYSTEM"))))));
+        assertEquals("NOT_FOUND", outcome(as(boss, () -> admin.updateRoles(lower, Map.of("roles", List.of("ADMIN_SYSTEM"), "currentPassword", OLD)))));
         assertRow(boss, OLD, 0, UserRole.ADMIN, UserStatus.ACTIVE);
     }
 
@@ -237,7 +237,7 @@ class AccountRowConcurrencyTest {
         assertEquals("TOKEN_EXPIRED", overlapped(boss, PASSWORD_CHANGE, as(boss, () -> admin.logout(boss.getId()))));
         assertRow(boss, NEXT, 1, UserRole.ADMIN, UserStatus.ACTIVE);
         var other = account(UserRole.ADMIN);
-        assertEquals("TOKEN_EXPIRED", overlapped(other, PASSWORD_CHANGE, as(other, () -> admin.updateRoles(other.getId(), Map.of("roles", List.of("SUPER_ADMIN"))))));
+        assertEquals("TOKEN_EXPIRED", overlapped(other, PASSWORD_CHANGE, as(other, () -> admin.updateRoles(other.getId(), Map.of("roles", List.of("SUPER_ADMIN"), "currentPassword", OLD)))));
         assertRow(other, NEXT, 1, UserRole.ADMIN, UserStatus.ACTIVE);
     }
 }

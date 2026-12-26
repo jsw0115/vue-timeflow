@@ -72,8 +72,13 @@ public class FeatureTestConfig {
     @Bean kr.timebar.diary.records.ContactAccounts contactAccounts(FeatureStore store, kr.timebar.diary.social.PeopleFinder people) { return new kr.timebar.diary.records.ContactAccounts(store, people); }
     @Bean UserRoleStore userRoles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
     @Bean AdminTwoFactorStore twoFactorStore(JdbcTemplate jdbc) { return new AdminTwoFactorStore(jdbc); }
-    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor); }
-    @Bean LoginThrottleRepository throttles() { return mock(LoginThrottleRepository.class); }
+    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor, settings); }
+    @Bean LoginThrottleRepository throttles() {
+        var throttles = mock(LoginThrottleRepository.class);
+        // 현재 비밀번호 확인이 읽는 제한 행. 늘 새 행을 줘 잠기지 않는다(횟수·잠금은 실제 저장소를 쓰는 시험이 본다)
+        org.mockito.Mockito.when(throttles.findForUpdate(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenAnswer(call -> java.util.Optional.of(new LoginThrottleEntity(call.getArgument(0), call.getArgument(1))));
+        return throttles;
+    }
     @Bean SettingsService settings(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles) { return new SettingsService(store, users, encoder, passwords, tokens, throttles, mock(AuthService.class)); }
     @Bean WithdrawalService withdrawals(UserRepository users, UserRoleStore roles, SettingsService settings) { return new WithdrawalService(users, roles, settings); }
 }

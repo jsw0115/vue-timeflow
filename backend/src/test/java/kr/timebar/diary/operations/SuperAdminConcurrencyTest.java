@@ -33,7 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @SpringJUnitConfig({AccountRowConcurrencyTest.Config.class, RepeatableReadDataSource.class})
 @Timeout(60)
 class SuperAdminConcurrencyTest {
-    private static final Map<String, Object> SUSPEND = Map.of("status", "SUSPENDED"), NO_ROLES = Map.of("roles", List.of());
+    private static final Map<String, Object> SUSPEND = Map.of("status", "SUSPENDED"), NO_ROLES = Map.of("roles", List.of(), "currentPassword", "right-pass-1");
+    private static final String HASH = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(4).encode("right-pass-1");
     @Autowired AdminService admin;
     @Autowired UserRepository users;
     @Autowired PlatformTransactionManager transactionManager;
@@ -44,7 +45,7 @@ class SuperAdminConcurrencyTest {
         leavingA = superAdmin(true); stayingX = superAdmin(false); leavingB = superAdmin(true); stayingY = superAdmin(false);
     }
     private UserEntity superAdmin(boolean leaving) {
-        var account = new UserEntity(UUID.randomUUID() + "@example.test", "최고 관리자", "hash", UserRole.ADMIN, UserStatus.ACTIVE);
+        var account = new UserEntity(UUID.randomUUID() + "@example.test", "최고 관리자", HASH, UserRole.ADMIN, UserStatus.ACTIVE);
         if (leaving) account.requestWithdrawal();
         return users.save(account);
     }

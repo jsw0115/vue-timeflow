@@ -23,8 +23,9 @@ public class AdminService {
     private final PasswordPolicy passwords;
     private final UserRoleStore roles;
     private final AdminTwoFactorStore twoFactor;
-    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor) {
-        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor;
+    private final SettingsService settings;
+    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings) {
+        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.settings = settings;
     }
     /** 관리자 역할이 하나라도 있는 활성 계정인지 확인한다(관리자 창 입장·통계). */
     public void requireAdmin() {
@@ -60,11 +61,13 @@ public class AdminService {
         return FeaturePage.of(records, null, null, q, null, page, size);
     }
     public Map<String,Object> getUser(String id) { require(OPS, REVIEW, SYSTEM); return userResponse(account(id)); }
-    /** 계정 만들기는 최고 관리자만 한다(DEC-51). 역할은 만든 뒤 역할 바꾸기로 준다. */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    /** 계정 만들기는 최고 관리자만 한다(DEC-51). 역할은 만든 뒤 역할 바꾸기로 준다. 현재 비밀번호를 확인한다(confirmPassword). */
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public Map<String,Object> createUser(Map<String,Object> body) {
-        requireLiveActor(locked(CurrentUser.id()));
-        require(); FeatureInput.keys(body, Set.of("email", "nickname", "password"));
+        var actor = locked(CurrentUser.id());
+        requireLiveActor(actor);
+        require(); FeatureInput.keys(body, Set.of("email", "nickname", "password", "currentPassword"));
+        confirmPassword(actor, body, "계정 생성");
         String email = FeatureInput.requiredText(body, "email").toLowerCase(Locale.ROOT);
         if (!email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) FeatureInput.fail("이메일을 확인해주세요.");
         String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다.");
@@ -103,13 +106,15 @@ public class AdminService {
     /**
      * 역할 바꾸기(최고 관리자만, DEC-34). S1에서는 관리자 역할만 줄 수 있고 선배·채용 파트너는 줄 수 없다(DEC-52).
      * 자기 최고 관리자는 뺄 수 없고, 활성 최고 관리자가 한 명은 남아야 한다. 바꾸면 그 계정의 로그인을 모두 끊는다.
+     * 더하든 빼든 현재 비밀번호를 확인한다(confirmPassword).
      */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public Map<String,Object> updateRoles(String id, Map<String,Object> body) {
         boolean keepsSuperAdmin = body.get("roles") instanceof Collection<?> asked && asked.stream().anyMatch(role -> AccountRole.SUPER_ADMIN.name().equals(String.valueOf(role)));
         var locked = lockedWithActor(id, !keepsSuperAdmin);
         var account = locked.get(id);
-        require(); FeatureInput.keys(body, Set.of("roles"));
+        require(); FeatureInput.keys(body, Set.of("roles", "currentPassword"));
+        confirmPassword(locked.get(CurrentUser.id()), body, "역할 변경");
         if (!(body.get("roles") instanceof Collection<?> values)) { FeatureInput.fail("역할 목록이 필요합니다."); return Map.of(); }
         if (account.getStatus() == UserStatus.DELETED) throw new ApiException(ErrorCode.CONFLICT, "삭제된 계정에는 역할을 줄 수 없습니다.");
         var requested = EnumSet.noneOf(AccountRole.class);
@@ -144,6 +149,14 @@ public class AdminService {
         if (id.equals(CurrentUser.id())) throw new ApiException(ErrorCode.CONFLICT, "자신의 2단계 인증은 초기화할 수 없어요. 인증 앱 바꾸기를 써 주세요.");
         if (!AccountRole.hasAdmin(roles.effective(account))) throw new ApiException(ErrorCode.CONFLICT, "관리자 계정이 아니에요.");
         return account;
+    }
+    /**
+     * 계정을 만들거나 역할을 바꾸기 전에 요청하는 관리자의 현재 비밀번호를 확인한다(DEC-191). 틀린 횟수는 비밀번호를 확인하는 다른 작업과 함께 센다.
+     * 권한을 확인한 뒤, 아무것도 쓰기 전에 부른다. 부르는 쪽은 오류 응답에도 커밋해야(noRollbackFor) 횟수가 남는다.
+     */
+    private void confirmPassword(UserEntity actor, Map<String,Object> body, String action) {
+        FeatureInput.requiredText(body, "currentPassword"); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다
+        if (!settings.passwordMatches(actor, FeatureInput.text(body, "currentPassword"), action)) FeatureInput.fail("비밀번호가 맞지 않아요.");
     }
     /** 관리자 역할이 있는 계정의 상태는 최고 관리자만 바꾼다. */
     private void guardAdminTarget(Set<AccountRole> mine, UserEntity target) {
@@ -233,7 +246,7 @@ public class AdminService {
         requireLiveActor(rows.get(CurrentUser.id()));
         return rows;
     }
-    /** access 토큰은 로그아웃 뒤에도 만료까지 산다. 계정을 바꾸기 전에 관리자 자신의 행을 잠그고 부른다. */
+    /** 무엇이든 바꾸기 전에 관리자 자신의 행을 잠그고 로그인을 다시 확인한다(DEC-193). */
     private void requireLiveActor(UserEntity actor) {
         var me = CurrentUser.principal();
         SettingsService.requireLiveLogin(actor, me.authVersion(), me.sid(), tokens);

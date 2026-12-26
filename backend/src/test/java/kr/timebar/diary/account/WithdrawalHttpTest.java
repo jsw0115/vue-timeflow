@@ -258,7 +258,7 @@ class WithdrawalHttpTest {
         var staying = superAdmin();
         assertEquals(200, withdraw(leaving, PASSWORD).status());
         String path = "/api/admin/users/" + staying.id();
-        assertEquals(409, call(HttpMethod.PUT, path + "/roles", leaving.access(), Map.of("roles", List.of())).status());
+        assertEquals(409, call(HttpMethod.PUT, path + "/roles", leaving.access(), Map.of("roles", List.of(), "currentPassword", PASSWORD)).status());
         assertEquals(409, call(HttpMethod.PUT, path, leaving.access(), Map.of("status", "SUSPENDED")).status());
         assertEquals("ACTIVE", jdbc.queryForObject("SELECT st FROM users WHERE id=?", String.class, staying.id()));
         assertEquals("ADMIN", jdbc.queryForObject("SELECT role FROM users WHERE id=?", String.class, staying.id()));

@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringJUnitConfig(FeatureTestConfig.class)
 class AccountSecurityTest {
+    private static final String PASSWORD = "right-pass-1", HASH = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(4).encode(PASSWORD);
     @Autowired AdminService admin;
     @Autowired UserRepository users;
     @Autowired FeatureStore store;
@@ -25,7 +26,7 @@ class AccountSecurityTest {
     UserEntity operator, user;
     JwtTokenProvider provider;
     @BeforeEach void setup() {
-        operator = new UserEntity("admin@example.test", "관리자", "hash", UserRole.ADMIN, UserStatus.ACTIVE);
+        operator = new UserEntity("admin@example.test", "관리자", HASH, UserRole.ADMIN, UserStatus.ACTIVE);
         user = new UserEntity("user@example.test", "사용자", "hash", UserRole.USER, UserStatus.ACTIVE);
         when(users.findById(operator.getId())).thenReturn(Optional.of(operator)); when(users.findById(user.getId())).thenReturn(Optional.of(user));
         when(users.findAll()).thenReturn(List.of(operator, user));
@@ -55,7 +56,7 @@ class AccountSecurityTest {
     @Test void adminChangesLockTheTargetBeforeTheirFirstPlainRead() {
         for (Runnable change : List.<Runnable>of(
                 () -> admin.logout(user.getId()),
-                () -> admin.updateRoles(user.getId(), Map.of("roles", List.of("ADMIN_CONTENT"))),
+                () -> admin.updateRoles(user.getId(), Map.of("roles", List.of("ADMIN_CONTENT"), "currentPassword", PASSWORD)),
                 () -> admin.updateUser(user.getId(), Map.of("status", "SUSPENDED")))) {
             clearInvocations(users);
             change.run();
