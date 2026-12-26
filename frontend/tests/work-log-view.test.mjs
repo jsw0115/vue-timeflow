@@ -748,6 +748,67 @@ test('다른 날을 보는 동안 지우지 못하면 날짜와 까닭을 알리
   }
 })
 
+test('다른 날을 지우는 중에 적은 글을 두고 화면을 떠나려 하면, 결과를 본 뒤에 묻고 지우지 못했으면 그 날짜와 까닭을 창에 보인다. 날짜만 옮길 때는 기다리지 않는다', async () => {
+  const typed = async (options) => {
+    const t = await movedAway(options)
+    t.editor.addItem()
+    t.editor.draft.items[0].title = '다른 날의 글'
+    return t
+  }
+  const PLAIN = '지금까지 입력한 내용은 저장되지 않아요.'
+  for (const [broken, description] of [[true, `${TODAY} 업무일지 — ${CANNOT} ${PLAIN}`], [false, PLAIN]]) {
+    const t = await typed({ answer: [true, false] })
+    if (broken) t.fails.removeLog = fail(500)
+    const leaving = t.editor.mayLeave()
+    await settle()
+    const early = t.asked.length
+    t.release()
+    assert.equal(await leaving, false)
+    assert.deepEqual([early, t.asked[1].description], [1, description])
+  }
+  // 날짜를 옮기면 실패는 위쪽 띠에 남으므로 바로 묻고 옮긴다
+  const t = await typed()
+  await t.editor.go('2026-12-15')
+  assert.deepEqual([t.editor.date, t.asked.length, t.asked[1].description], ['2026-12-15', 2, PLAIN])
+  t.release()
+  await t.removing
+})
+
+test('저장을 기다리는 사이 끝난 삭제의 실패도 화면을 떠날 때 묻는 창에 보인다', async () => {
+  const t = await movedAway({ answer: [true, false] })
+  t.editor.addItem()
+  Object.assign(t.editor.draft.items[0], { projectId: 'p1', title: '다른 날의 글' })
+  const releaseSave = t.hold('saveLog'), saving = t.editor.save()
+  await settle()
+  const leaving = t.editor.mayLeave()
+  await settle()
+  t.fails.removeLog = fail(500)
+  t.release()
+  await t.removing
+  t.fails.saveLog = fail(500)
+  releaseSave()
+  assert.deepEqual([await saving, await leaving], ['failed', false])
+  assert.equal(t.asked[1].description, `${TODAY} 업무일지 — ${CANNOT} 지금까지 입력한 내용은 저장되지 않아요.`)
+})
+
+test('기다리는 사이 새로 시작한 삭제도 끝난 뒤에 묻고, 지우지 못했으면 창에 보인다', async () => {
+  for (const firstEndsFirst of [true, false]) {
+    const t = await movedAway({ logs: [record(), record({ date: OTHER })], answer: [true, true, false] })
+    t.editor.draft.items[0].title = '다른 날의 글'
+    const leaving = t.editor.mayLeave()
+    await settle()
+    const releaseSecond = t.hold('removeLog'), second = t.editor.remove()
+    await settle()
+    const endFirst = async () => { delete t.fails.removeLog; t.release(); await t.removing; await settle() }
+    const failSecond = async () => { t.fails.removeLog = fail(500); releaseSecond(); await second; await settle() }
+    await (firstEndsFirst ? endFirst() : failSecond())
+    const early = t.asked.length
+    await (firstEndsFirst ? failSecond() : endFirst())
+    assert.equal(await leaving, false)
+    assert.deepEqual([early, t.asked.at(-1).description], [2, `${CANNOT} 지금까지 입력한 내용은 저장되지 않아요.`], String(firstEndsFirst))
+  }
+})
+
 test('다른 날을 보는 동안 확인해 보니 이미 지워졌으면 알릴 것 없이 달력에서 뺀다', async () => {
   for (const error of [slow(), fail(404), fail(409)]) {
     const t = await movedAway()
@@ -847,6 +908,45 @@ test('삭제가 시간 초과한 뒤 다시 읽는 동안에는 지우는 중만
   assert.deepEqual([t.editor.removing, t.editor.removeError], [false, SLOW])
 })
 
+/** 적던 글이 있는 채로 삭제를 붙잡고, leave로 나가려 한 다음에 삭제의 답을 돌려준다. reply(버리기 여부)가 버릴지 묻는 창에 답한다. */
+async function leftWhileRemoving(leave, breakRemove) {
+  let reply
+  const discard = new Promise((resolve) => { reply = resolve })
+  const t = await opened({ logs: [record()], answer: [true, discard, false] })
+  t.editor.draft.items[0].title = '내 제목'
+  breakRemove?.(t)
+  const release = t.hold('removeLog'), removing = t.editor.remove()
+  await settle()
+  const leaving = leave(t.editor)
+  await settle()
+  release()
+  await removing
+  await settle()
+  return { ...t, reply, leaving }
+}
+
+test('지우는 중에 나가려 하면 결과를 본 뒤에 묻고, 지우지 못한 까닭을 버릴지 묻는 창에 보인다. 어느 쪽으로 닫아도 잃지 않는다', async () => {
+  const cases = [[fail(500), CANNOT], [slow(), SLOW], [fail(409), CHANGED]]
+  for (const [error, reason] of cases) for (const leave of [(editor) => editor.go(OTHER), (editor) => editor.mayLeave()]) for (const discard of [true, false]) {
+    const t = await leftWhileRemoving(leave, (t) => { t.fails.removeLog = error })
+    assert.equal(t.asked[1].description, reason + ' 지금까지 입력한 내용은 저장되지 않아요.')
+    t.reply(discard)
+    await t.leaving
+    if (discard) continue
+    assert.deepEqual([t.editor.date, t.editor.removeError, t.editor.draft.items[0].title], [TODAY, reason, '내 제목'])
+    // 이미 본 까닭은 다음에 나갈 때 다시 붙이지 않는다
+    await t.editor.mayLeave()
+    assert.equal(t.asked[2].description, '지금까지 입력한 내용은 저장되지 않아요.')
+  }
+})
+
+test('지우는 중에 나가려 했는데 지워지면 사라질 글이 없어 묻지 않는다', async () => {
+  const t = await leftWhileRemoving((editor) => editor.mayLeave())
+  // 묻지 않으면 쓰이지 않는 답이다. 물었을 때 시험이 매달리지 않게 둔다
+  t.reply(false)
+  assert.deepEqual([await t.leaving, t.asked.length, t.db.has(TODAY)], [true, 1, false])
+})
+
 // 앱인지는 모듈을 불러올 때 정해져 불러오는 서버를 새로 띄운다. 파일 끝에 둔다
 test('항목을 더하면 웹은 새 항목의 프로젝트 칸에, 앱은 고르는 창이 저절로 열리지 않게 새 항목 묶음에 초점을 둔다', async () => {
   for (const app of [false, true]) {
@@ -863,4 +963,22 @@ test('항목을 더하면 웹은 새 항목의 프로젝트 칸에, 앱은 고�
     assert.deepEqual(asked, [app ? '[data-item="n1"]' : '[data-item="n1"] select'])
   }
   delete globalThis.Capacitor
+})
+
+test('지우는 중에 화면이 버려지면 떠나기를 기다리던 것은 묻지 않고 끝난다', async (context) => {
+  const t = await opened({ logs: [record()] })
+  t.editor.draft.items[0].title = '고친 제목'
+  const release = t.hold('removeLog'), removing = t.editor.remove()
+  await settle()
+  const leaving = t.editor.mayLeave()
+  await settle()
+  t.scope.stop()
+  // 끝나지 않는 대기 루프는 마이크로태스크만 돌아 시험 시간 제한이 걸리지 않는다. 횟수로 끊는다
+  const all = Promise.all
+  let rounds = 0
+  context.mock.method(Promise, 'all', function (list) { if (++rounds > 100) throw new Error('대기 루프가 끝나지 않아요'); return all.call(this, list) })
+  release()
+  assert.equal(await leaving, true)
+  assert.equal(t.asked.length, 1, '지우기 확인뿐이다')
+  await removing
 })

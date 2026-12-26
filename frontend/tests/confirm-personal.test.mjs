@@ -65,6 +65,10 @@ const SPEC = {
       tone: /^'destructive',$/, label: /^tr\('버리고 계속'\),$/, title: /^tr\('다른 범위에 적은 내용을 버릴까요\?'\),$/,
       desc: [/^tr\('\{scopes\}에 적은 내용은 저장되지 않아요\.', \{ scopes: names \}\),$/],
     }, {
+      name: '적던 일정 창을 두고 나가기', keeps: true, head: /^async function mayLeave\(reason = ''\) \{$/, before: /\n  return $/, after: /^\n\}\nonBeforeRouteLeave\(async \(\) => \{\n/,
+      tone: /^'destructive',$/, label: /^tr\('버리기'\),$/, title: /^tr\('작성 중인 내용을 버릴까요\?'\),$/,
+      desc: [/^\(reason \? tr\(reason\) \+ ' ' : ''\) \+ tr\('지금까지 입력한 내용은 저장되지 않아요\.'\),$/],
+    }, {
       name: '일정 삭제', head: /^async function removeActive\(\) \{$/, before: /\n  if \(!active\.value\) return\n  if \(!\(\s*$/, after: NEGATED.after,
       tone: /^'destructive',$/, label: /^tr\('일정 삭제'\),$/, title: /^tr\('‘\{title\}’ 일정을 삭제할까요\?', \{ title: active\.value\.title \}\),$/,
       desc: [/^\(isRepeating\(active\.value\) \? tr\('반복 일정이라 모든 회차가 함께 지워져요\.'\) \+ ' ' : ''\) \+ deleteScopeText\(eventMode\.value\),$/],
@@ -139,7 +143,7 @@ const SPEC = {
     }],
   },
 }
-const COUNTS = { profile: 1, outbox: 1, diary: 2, dday: 1, event: 2, eventTemplate: 1, focus: 1, memo: 1, money: 1, plannerTemplate: 1, canvas: 3, routine: 1 }
+const COUNTS = { profile: 1, outbox: 1, diary: 2, dday: 1, event: 3, eventTemplate: 1, focus: 1, memo: 1, money: 1, plannerTemplate: 1, canvas: 3, routine: 1 }
 const SCOPE_USERS = ['dday', 'event', 'eventTemplate', 'memo', 'money', 'plannerTemplate', 'canvas', 'routine']
 // 이 브라우저·예시에만 있는 화면(서버에 저장하지 않는다). 서버 문구를 쓰면 거짓 안내가 된다
 const LOCAL_ONLY = ['eventTemplate']
@@ -159,6 +163,10 @@ const eachCall = (fn) => {
   }
 }
 
+test('일정 화면의 떠나기 가드는 확인의 답을 따르고, 창이나 화면이 이미 없을 때만 거절을 풀어 준다', () => {
+  assert.match(read(SPEC.event.file), /\n    return \(await mayLeave\(deleting \? removeMessage\.value : ''\)\) \|\| !alive \|\| !showDetailModal\.value\n/)
+})
+
 test('12개 화면에 window.confirm이 없고 tbConfirm을 쓴다', () => {
   assert.equal(Object.keys(SPEC).length, 12)
   for (const [key, { file }] of Object.entries(SPEC)) {
@@ -168,14 +176,14 @@ test('12개 화면에 window.confirm이 없고 tbConfirm을 쓴다', () => {
   }
 })
 
-test('호출 수가 파일별로 1·1·2·1·2·1·1·1·1·1·3·1, 모두 16곳이다', () => {
+test('호출 수가 파일별로 1·1·2·1·3·1·1·1·1·1·3·1, 모두 17곳이다', () => {
   let total = 0
   for (const [key, { file, calls }] of Object.entries(SPEC)) {
     assert.equal(callsOf(read(file)).length, COUNTS[key], `${key}: tbConfirm 호출 수`)
     assert.equal(calls.length, COUNTS[key], `${key}: 시험 명세 수`)
     total += COUNTS[key]
   }
-  assert.equal(total, 16)
+  assert.equal(total, 17)
 })
 
 test('확인 호출은 질문형 제목·설명·행동 이름을 갖고, 부르는 함수는 async다', () => {

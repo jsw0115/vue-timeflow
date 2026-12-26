@@ -6,47 +6,14 @@ import { readFileSync } from 'node:fs'
 import { compile, createRenderer, h, markRaw, ref, ssrContextKey } from 'vue'
 import { createRouter, createWebHistory, onBeforeRouteLeave, RouterView } from 'vue-router'
 import { startSsr, stopSsr, load } from './helpers/ssr.mjs'
+import { fakeWindow } from './helpers/web-history.mjs'
 
 const text = (rel) => readFileSync(new URL('../' + rel, import.meta.url), 'utf8')
 // popstate(다음 매크로태스크)와 그 뒤의 이동·다시 그리기까지 기다린다
 const settle = async () => { for (let i = 0; i < 4; i += 1) await new Promise((resolve) => setTimeout(resolve, 0)) }
 const ui = 'design-system/components/'
-// vue-router는 window 없이 location과 history를 바로 읽는다
-for (const name of ['location', 'history']) Object.defineProperty(globalThis, name, { configurable: true, get: () => globalThis.window?.[name] })
 // v-model이 다시 그릴 때 뿌리 요소의 종류를 본다
 globalThis.Document ??= class {}; globalThis.ShadowRoot ??= class {}
-
-/** 웹뷰의 창과 기록. go는 브라우저처럼 바로 돌아오고 popstate는 나중에 온다. */
-function fakeWindow() {
-  const heard = {}, entries = [{ state: null, url: 'http://app/' }]
-  let at = 0
-  const win = {
-    addEventListener: (type, fn, options) => { (heard[type] ??= []).push({ fn, once: options?.once }) },
-    removeEventListener: (type, fn) => { heard[type] = (heard[type] ?? []).filter((entry) => entry.fn !== fn) },
-    matchMedia: () => ({ matches: false, addEventListener() {} }),
-    get location() { return new URL(entries[at].url) },
-    history: {
-      get state() { return entries[at].state },
-      get length() { return entries.length },
-      pushState(state, _title, url) { entries.splice(at + 1, Infinity, { state: structuredClone(state), url }); at += 1 },
-      replaceState(state, _title, url) { entries[at] = { state: structuredClone(state), url: url ?? entries[at].url } },
-      go(delta) {
-        setTimeout(() => {
-          if (!entries[at + delta]) return
-          at += delta
-          for (const entry of [...(heard.popstate ?? [])]) {
-            if (entry.once) win.removeEventListener('popstate', entry.fn)
-            entry.fn({ state: entries[at].state })
-          }
-        }, 0)
-      },
-      back() { this.go(-1) },
-    },
-    canGoBack: () => at > 0,
-    path: () => new URL(entries[at].url).pathname,
-  }
-  return win
-}
 
 /** 필요한 것만 흉내 낸 문서. 겹침의 포커스 규칙(useOverlayFocus)과 v-model이 그대로 돈다. */
 function fakeDocument() {

@@ -73,16 +73,18 @@ const shiftMonth = (month, delta) => { const d = new Date(`${month}-01T00:00:00Z
 const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(+new Date(value + 'T00:00:00Z'))
 
 /** first()는 처음 열 날짜다. 날짜가 아니면 오늘을 연다. lost()는 로그인이 끝나거나 계정이 바뀌어 적던 글이 사라질 때 부른다. */
-export function createLogEditor({ client, owner, today, first = () => '', settled, projects, confirm, dismiss, createLeave, createProject, newId, lost = () => {}, tr = korean }) {
+export function createLogEditor({ client, owner, today, first = () => '', settled, projects, confirm, dismiss, createLeave, createProject, newId, lost = () => {}, tr = korean, dayText = (date) => date }) {
   const month = ref(''), date = ref(''), status = ref('login'), stale = ref(false)
   const data = shallowRef(null), base = shallowRef(null), conflict = shallowRef(null)
   const draft = ref(toDraft(null, '')), tried = ref(false)
   const saving = shallowRef(createSaveState())
   const history = ref(null), leaving = ref(false), leaveError = ref(''), removeError = ref('')
-  // 지우는 요청은 날짜를 옮겨도 이어지므로 날짜로 둔다. unseen은 다른 날을 보는 동안 지우지 못한 날과 그 까닭이다
-  const removals = reactive(new Set()), unseen = reactive(new Map())
+  // 지우는 요청은 날짜를 옮겨도 이어지므로 날짜로 둔다(값은 그 삭제의 결과). unseen은 다른 날을 보는 동안 지우지 못한 날과 그 까닭이다
+  const removals = reactive(new Map()), unseen = reactive(new Map())
   // view는 지금 보는 계정·날짜, loads는 마지막 달력 읽기, account는 계정이다. 늦은 응답은 번호가 다르면 버린다
   let view = 0, loads = 0, account = 0, loading = false, pending = null, asking = 0
+  // 지우지 못했다고 알린 날의 차례. mayLeave는 부른 뒤에 붙은 것만 본다
+  const failures = []
 
   const nameOf = (item) => projects().find((project) => project.id === item.projectId)?.title ?? item.projectName
   const log = computed(() => toLog(draft.value, nameOf))
@@ -190,16 +192,35 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     show(day, day.slice(0, 7))
   }
 
-  /** 떠나도 되는지. 저장 중이면 끝난 뒤에 판단해, 저장되는 글을 버릴지 묻지 않는다. */
-  async function mayLeave() {
-    await pending
-    if (!dirty.value) return true
-    return ask({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
+  /**
+   * 떠나도 되는지. 저장 중이면 끝난 뒤에 판단해, 저장되는 글을 버릴지 묻지 않는다. 적은 글이 있으면 days의 삭제도 끝난 뒤에 판단한다.
+   * days를 주지 않으면 화면을 떠나는 것이라 모든 날을 기다린다. 날짜만 옮길 때는 다른 날의 실패가 위쪽 띠에 남아 보던 날만 준다.
+   */
+  async function mayLeave(days) {
+    const since = failures.length, who = account
+    // 기다리는 사이 새 저장이나 삭제가 시작될 수 있어 남은 것이 없을 때까지 본다
+    for (;;) {
+      const saved = pending
+      await saved
+      // 화면이 버려지면(account가 는다) 남은 삭제는 removals에서 빠지지 않는다. 더 기다리지 않는다
+      if (who !== account || !dirty.value) return true
+      const running = (days ?? [...removals.keys()]).flatMap((day) => removals.get(day) ?? [])
+      if (running.length) await Promise.all(running)
+      else if (saved === pending) break
+    }
+    // 지우지 못한 까닭은 확인 창 뒤에 가려지고 떠나면 사라지므로 창에도 적는다. 그사이 거둔 까닭(저장함, 그 날을 봄)은 뺀다
+    const reasons = [...new Set(failures.slice(since))].flatMap((day) => {
+      if (days && !days.includes(day)) return []
+      const reason = day === date.value ? removeError.value : unseen.get(day)
+      if (!reason) return []
+      return [day === date.value ? tr(reason) : `${tr('{date} 업무일지', { date: dayText(day) })} — ${tr(reason)}`]
+    })
+    return ask({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: [...reasons, tr('지금까지 입력한 내용은 저장되지 않아요.')].join(' '), confirmLabel: tr('버리기') })
   }
   async function go(nextDate, nextMonth = month.value) {
     if (nextDate === date.value && nextMonth === month.value) return false
     const at = view
-    if (!(await mayLeave()) || at !== view) return false
+    if (!(await mayLeave([date.value])) || at !== view) return false
     show(nextDate, nextMonth)
     return true
   }
@@ -292,6 +313,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   }
   /** 지우지 못한 까닭은 그 날을 보고 있으면 지우기 단추 아래에, 다른 날이면 화면 위에 알린다. */
   function tell(day, reason) {
+    failures.push(day)
     if (day === date.value) removeError.value = reason
     else unseen.set(day, reason)
   }
@@ -364,7 +386,11 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
       confirmLabel: tr('업무일지 지우기'),
     })) || at !== view) return false
     removeError.value = ''
-    removals.add(day)
+    const removal = sendRemove(day, seen, who)
+    removals.set(day, removal)
+    return removal
+  }
+  async function sendRemove(day, seen, who) {
     try {
       await client.removeLog(day, seen)
       if (who !== account) return false
@@ -399,7 +425,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   }
   async function restore(record) {
     const at = view
-    if (conflict.value || removing.value || !(await mayLeave()) || at !== view) return 'cancelled'
+    if (conflict.value || removing.value || !(await mayLeave([date.value])) || at !== view) return 'cancelled'
     const before = draft.value
     draft.value = toDraft(record, date.value)
     const result = await save()

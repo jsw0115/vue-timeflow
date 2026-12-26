@@ -33,7 +33,7 @@ const MEMO = 'views/memo/MemoInboxView.vue'
 // open은 창을 여는 v-if 조건(''이면 파일의 하나뿐인 TbModal), resource는 편집 중 표시 키 식, close는 닫기 함수
 const DIALOGS = [
   { file: RECORDS, open: 'show', resource: "editing ? 'work-record:' + editing : ''", close: 'closeRecord', target: 'show', closed: false, focus: 'recordFocus' },
-  { file: EVENTS, open: 'showDetailModal', resource: "'event:' + activeId", close: 'closeDetail', target: 'showDetailModal', closed: false, focus: 'detailFocus', dirty: '(snapshot() !== pristine || Object.keys(stash).length > 0)', extra: () => ({ occurrenceDate: ref(''), route: { query: {} }, router: {} }) },
+  { file: EVENTS, open: 'showDetailModal', resource: "'event:' + activeId", close: 'closeDetail', target: 'showDetailModal', closed: false, focus: 'detailFocus', dirty: 'typed()', extra: () => ({ occurrenceDate: ref(''), route: { query: {} }, router: {}, held: false }) },
   { file: ROUTINE, open: 'showModal', resource: "editingId ? 'routine:' + editingId : ''", close: 'closeRoutine', target: 'showModal', closed: false, focus: 'editFocus' },
   { file: WBS, open: 'adding', resource: "editingId ? 'wbs:' + editingId : ''", close: 'closeTask', target: 'adding', closed: null, focus: 'taskFocus' },
   { file: WIKI, open: 'editing', resource: "editing !== 'new' ? 'wiki:' + editing : ''", close: 'closeDoc', target: 'editing', closed: null, focus: 'docFocus' },
@@ -110,6 +110,15 @@ test('저장 중 잠금: 글 칸은 readOnly, 선택·체크·버튼은 disabled
   const m = read('design-system/components/TbModal.vue')
   assert.match(m, /locked: \{ type: Boolean, default: false \}/)
   assert.match(m, /watch\(\(\) => props\.locked,/)
+})
+
+test('일정 창을 닫으면 캘린더에서 연 주소를 지우되, 떠나는 이동을 붙잡은 동안에는 주소를 바꾸지 않는다', () => {
+  for (const held of [false, true]) {
+    const replaced = [], showDetailModal = ref(true)
+    extract(EVENTS, 'closeDetail', { locked: ref(false), showDetailModal, occurrenceDate: ref(''), detailFocus: () => {}, route: { query: { id: 'e1', tab: 'x' } }, router: { replace: (to) => replaced.push(to) }, held })()
+    assert.equal(showDetailModal.value, false)
+    assert.deepEqual(replaced, held ? [] : [{ query: { tab: 'x' } }])
+  }
 })
 
 test('저장 중에는 본문을 잠그고 작성 중 확인을 띄우지 않는다', () => {

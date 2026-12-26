@@ -23,6 +23,7 @@ import { uuid } from '../../utils/uuid.mjs'
 // 프로젝트는 업무 계획(WBS)의 최상위 항목이다
 const projects = computed(() => wbsNodes.value.filter((node) => !node.parentId).map((node) => ({ id: String(node.id), title: node.title })))
 const route = useRoute()
+const dayText = (date) => formatDate(new Date(date + 'T12:00:00'), bodyLocale.value, { month: 'long', day: 'numeric', weekday: 'short' })
 const log = createLogEditor({
   client: createWorkDaysClient(apiRequest),
   owner: () => session.userId,
@@ -38,9 +39,9 @@ const log = createLogEditor({
   // 저장하다 로그인이 끝나면 묻지 못한다. 내용은 남기지 않고 사라진 사실만 알린다(DEC-103과 같다)
   lost: () => { sessionNotice.lostDraft = true },
   tr,
+  dayText,
 })
 
-const dayText = (date) => formatDate(new Date(date + 'T12:00:00'), bodyLocale.value, { month: 'long', day: 'numeric', weekday: 'short' })
 // 누른 단추가 띠와 함께 사라지므로 본문으로 초점을 옮긴다(FailedSaves와 같다)
 async function openMissed() {
   const { date } = log.missed

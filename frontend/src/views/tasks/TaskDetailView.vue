@@ -77,9 +77,15 @@ const sentAs = () => JSON.stringify([currentId.value, draft.value])
 // 누른 그대로 저장하는 중이면 묻지 않는다. 실패하면 위쪽 알림이 입력을 들고 있다(DEC-177)
 const mayLeave = async () => {
   if (!unsaved()) return true
-  // 삭제하는 중이면 결과를 보고 정한다. 지워졌으면 묻지 않고 가려던 곳으로 보내고, 실패했으면 평소처럼 묻는다
-  if (removing.state.status === 'saving') { held = true; await removal; return mayLeave() }
-  return (saving.state.status === 'saving' && sentAs() === pressed) || mayDiscard()
+  // 삭제하는 중이면 결과를 보고 정한다. 지워졌으면 묻지 않고 가려던 곳으로 보내고, 실패했으면 까닭을 붙여 묻는다
+  let failed = ''
+  if (removing.state.status === 'saving') {
+    held = true
+    await removal
+    if (!unsaved()) return true
+    failed = removeMessage.value
+  }
+  return (saving.state.status === 'saving' && sentAs() === pressed) || mayDiscard(failed)
 }
 onBeforeRouteLeave(mayLeave)
 // 같은 화면에서 다른 할 일로 바뀐다
