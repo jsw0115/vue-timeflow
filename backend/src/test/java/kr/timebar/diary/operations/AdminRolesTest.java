@@ -212,6 +212,29 @@ class AdminRolesTest {
         as(member); assertEquals(List.of(), controller.me().data().roles());
     }
 
+    /** 처음 관리자(역할 행 없는 ADMIN)는 선배 역할 행이 생겨도 최고 관리자다. */
+    @Test void firstAdminKeepsSuperAdminWhenOnlyMentorRowExists() {
+        assertEquals(EnumSet.of(AccountRole.MENTOR, AccountRole.SUPER_ADMIN), UserRoleStore.effective(superAdmin, EnumSet.of(AccountRole.MENTOR)));
+    }
+
+    @Test void storedAdminRoleIsNotWidened() {
+        assertEquals(EnumSet.of(AccountRole.ADMIN_OPS, AccountRole.MENTOR), UserRoleStore.effective(superAdmin, EnumSet.of(AccountRole.ADMIN_OPS, AccountRole.MENTOR)));
+    }
+
+    @Test void firstAdminWithMentorRowStillCountsAsTheOtherSuperAdmin() {
+        roles.replace(superAdmin.getId(), EnumSet.of(AccountRole.MENTOR), null);
+        assertTrue(roles.hasOtherSuperAdmin(content, List.of(content, superAdmin)));
+    }
+
+    @Test void demotedMentorAdminHasOnlyMentor() {
+        var mentorAdmin = account("mentor-admin", UserRole.ADMIN);
+        roles.replace(mentorAdmin.getId(), EnumSet.of(AccountRole.MENTOR), null);
+        as(superAdmin);
+        admin.updateRoles(mentorAdmin.getId(), Map.of("roles", List.of(), "currentPassword", PASSWORD));
+        assertEquals(UserRole.USER, mentorAdmin.getRole());
+        assertEquals(EnumSet.of(AccountRole.MENTOR), roles.effective(mentorAdmin));
+    }
+
     @Test void migrationMovesOldAdminsToSuperAdmin() {
         var source = new DriverManagerDataSource("jdbc:h2:mem:roles_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
         var jdbc = new JdbcTemplate(source);

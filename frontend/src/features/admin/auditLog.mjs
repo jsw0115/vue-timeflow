@@ -1,5 +1,5 @@
 // 서버 감사 로그(FeatureType.AUDIT: action·target·actor·detail)의 화면 이름·분류, 조회, CSV 내보내기를 정한다(PR-10 UF-117 7-4).
-// 동작 이름은 AdminService와 AdminTwoFactorService가 실제로 남기는 코드만 적는다. 모르는 코드는 원래 코드 그대로 보인다.
+// 동작 이름은 AdminService·AdminTwoFactorService·MentorReviewService가 실제로 남기는 코드만 적는다. 모르는 코드는 원래 코드 그대로 보인다.
 import { korean } from '../i18n/translate.mjs'
 import { readAllPages } from '../records/recordClient.mjs'
 import { roleLabel } from './adminClient.mjs'
@@ -23,6 +23,10 @@ export const AUDIT_ACTIONS = {
   CONTENT_UPDATE: { category: '콘텐츠', label: '콘텐츠 수정' },
   CONTENT_DELETE: { category: '콘텐츠', label: '콘텐츠 삭제' },
   SETTINGS_SAVE: { category: '설정', label: '관리자 설정 저장' },
+  MENTOR_APPROVE: { category: '선배', label: '선배 인증 승인' },
+  MENTOR_REJECT: { category: '선배', label: '선배 인증 반려' },
+  MENTOR_EVIDENCE_VIEW: { category: '선배', label: '증빙 파일 열람' },
+  MENTOR_REVOKE: { category: '선배', label: '선배 자격 해제' },
 }
 export const AUDIT_CATEGORIES = [...new Set(Object.values(AUDIT_ACTIONS).map((action) => action.category))]
 
@@ -32,7 +36,7 @@ const DETAIL_VALUES = {
   action: { REMOVE: '게시글 삭제', IGNORE: '문제없음' },
   method: { APP: '인증 앱', RECOVERY: '복구 코드' },
 }
-const DETAIL_NAMES = { role: '역할', status: '상태', action: '처리', added: '준 역할', removed: '뺀 역할', method: '확인 방법', recoveryLeft: '남은 복구 코드' }
+const DETAIL_NAMES = { role: '역할', status: '상태', action: '처리', added: '준 역할', removed: '뺀 역할', method: '확인 방법', recoveryLeft: '남은 복구 코드', userId: '대상 계정', fileId: '파일 ID' }
 // 역할 변경(S1)의 added·removed는 역할 목록이다. 화면 이름으로 잇고, 비었으면 '없음'이다
 const listText = (values, t) => (values.length ? values.map((id) => t(roleLabel(id))).join(' · ') : t('없음'))
 

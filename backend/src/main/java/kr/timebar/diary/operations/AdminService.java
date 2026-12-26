@@ -5,6 +5,7 @@ import kr.timebar.diary.auth.*;
 import kr.timebar.diary.feature.*;
 import kr.timebar.diary.common.*;
 import io.micrometer.core.instrument.MeterRegistry;
+import kr.timebar.diary.mentor.MentorStore;
 import kr.timebar.diary.security.CurrentUser;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -25,9 +26,10 @@ public class AdminService {
     private final UserRoleStore roles;
     private final AdminTwoFactorStore twoFactor;
     private final SettingsService settings;
+    private final MentorStore mentors;
     private final MeterRegistry meters;
-    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, MeterRegistry meters) {
-        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.settings = settings; this.meters = meters;
+    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, MentorStore mentors, MeterRegistry meters) {
+        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.settings = settings; this.mentors = mentors; this.meters = meters;
     }
     /** 관리자 역할이 하나라도 있는 활성 계정인지 확인한다(관리자 창 입장·통계). */
     public void requireAdmin() {
@@ -101,6 +103,7 @@ public class AdminService {
         if (account.getStatus() != UserStatus.ACTIVE && status == UserStatus.ACTIVE && AccountRole.hasAdmin(roles.effective(account))) confirmPassword(locked.get(CurrentUser.id()), body, "상태 변경");
         if (body.get("nickname") != null) { String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다."); account.changeProfile(nickname); }
         if (status == UserStatus.DELETED) twoFactor.deleteAll(id);
+        if (closes) mentors.revokeAll(id, CurrentUser.id(), Instant.now()); // 다시 ACTIVE로 바꿔도 선배 자격은 돌아오지 않는다
         account.changeAdminState(account.getRole(), status); revoke(account);
         audit("USER_UPDATE", id, Map.of("status", status.name())); return userResponse(account);
     }
@@ -214,7 +217,7 @@ public class AdminService {
         var row = current.isEmpty() ? store.create(FeatureStore.SYSTEM, FeatureType.SETTING, "admin", data) : store.replace(FeatureStore.SYSTEM, FeatureType.SETTING, "admin", FeatureInput.version(body), data);
         audit("SETTINGS_SAVE", "admin", Map.of()); return row;
     }
-    private void audit(String action, String target, Map<String,Object> detail) { store.create(FeatureStore.SYSTEM, FeatureType.AUDIT, Map.of("action", action, "target", target, "actor", CurrentUser.id(), "detail", detail)); }
+    public void audit(String action, String target, Map<String,Object> detail) { store.create(FeatureStore.SYSTEM, FeatureType.AUDIT, Map.of("action", action, "target", target, "actor", CurrentUser.id(), "detail", detail)); }
     /**
      * 신고 목록. 관리자는 커뮤니티 회원이 아니라 글을 따로 볼 수 없으므로, 조회 시점의 글 내용(postBody)과 커뮤니티 이름(communityTitle)을 붙인다.
      * 신고 기록에 글을 복사하지 않는다. 글이 지워졌으면 postBody는 null이다(PR-10 7-7).
@@ -249,7 +252,7 @@ public class AdminService {
      * 관리자 자신과 대상을 ID 순서로 잠근다(IMP-053). 대상이 최고 관리자이고 요청이 그 자리를 줄이면 다른 최고 관리자도 함께 잠근다(WithdrawalService와 같은 순서).
      * 잠근 뒤 관리자 자신의 로그인이 아직 살아 있는지 본다. 뒤의 권한 확인과 남는 사람 세기는 잠근 뒤의 값으로 한다. 누구를 잠글지 먼저 읽으므로 부르는 쪽이 READ_COMMITTED여야 한다.
      */
-    private Map<String,UserEntity> lockedWithActor(String id, boolean dropsSuperAdmin) {
+    public Map<String,UserEntity> lockedWithActor(String id, boolean dropsSuperAdmin) {
         // 대소문자나 끝 공백이 다른 ID는 자기 계정 확인을 지나치므로 없는 계정으로 본다
         users.findStoredId(id).filter(id::equals).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         var ids = new TreeSet<>(Arrays.asList(CurrentUser.id(), id));

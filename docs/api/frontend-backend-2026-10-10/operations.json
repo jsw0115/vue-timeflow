@@ -483,6 +483,271 @@
   },
   {
     "method": "GET",
+    "route": "/api/admin/mentor/applications",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "MentorReviewController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 26
+          },
+          "userId": {
+            "type": "string",
+            "maxLength": 36
+          },
+          "nickname": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "jobGroup": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "yearsBand": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 26
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "sizeBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5242880
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "sizeBytes"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 3
+          },
+          "revokedBefore": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "nickname",
+          "company",
+          "jobGroup",
+          "yearsBand",
+          "createdAt",
+          "files",
+          "revokedBefore",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 500
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/admin/mentor/applications/{id}",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "MentorReviewController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "APPROVE",
+            "REJECT"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "REJECT에서 필수. 앞뒤 공백은 잘라 낸다. 줄바꿈·제어·서식 문자가 있거나 보이는 글자가 없으면 400."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "action",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 26
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "APPROVED",
+            "REJECTED"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/admin/mentor/applications/{id}/evidence/{fileId}",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "fileId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "void",
+    "controller": "MentorReviewController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/admin/mentor/mentors",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "MentorReviewController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "maxLength": 36
+          },
+          "nickname": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reportCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "userId",
+          "nickname",
+          "company",
+          "expiresAt",
+          "reportCount"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 500
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/admin/mentor/mentors/{userId}",
+    "parameters": [
+      {
+        "name": "userId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "MentorReviewController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
     "route": "/api/admin/moderation",
     "parameters": [],
     "status": 200,
@@ -6347,6 +6612,610 @@
       "additionalProperties": true
     },
     "externalBoundary": true
+  },
+  {
+    "method": "POST",
+    "route": "/api/mentor/applications",
+    "parameters": [],
+    "status": 201,
+    "responseType": "?",
+    "controller": "MentorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "binary"
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "description": "PDF·PNG·JPEG·WebP 1~3개. 한 개 1바이트~5 MiB, 합계 10 MiB. 확장자와 파일 내용의 형식이 모두 맞아야 한다."
+        },
+        "company": {
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1,
+          "description": "앞뒤 공백은 잘라 낸다. 제어·서식 문자(폭 없는 문자, 글자 방향 문자)나 줄 구분 문자가 있거나 보이는 글자가 없으면(공백·채움 문자·결합 표시뿐) 400."
+        },
+        "jobGroup": {
+          "type": "string",
+          "enum": [
+            "개발",
+            "기획",
+            "디자인",
+            "마케팅",
+            "영업",
+            "경영지원",
+            "연구",
+            "기타"
+          ]
+        },
+        "yearsBand": {
+          "type": "string",
+          "enum": [
+            "1~3년",
+            "4~6년",
+            "7~9년",
+            "10년+"
+          ]
+        },
+        "consent": {
+          "type": "boolean",
+          "const": true,
+          "description": "증빙 파일 수집·이용 동의."
+        }
+      },
+      "required": [
+        "files",
+        "company",
+        "jobGroup",
+        "yearsBand",
+        "consent"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "none",
+            "pending",
+            "verified",
+            "expired",
+            "rejected",
+            "revoked",
+            "timedOut"
+          ]
+        },
+        "rejectReason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "approval": {
+          "type": "object",
+          "properties": {
+            "company": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "jobGroup": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "yearsBand": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "expiresAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "company",
+            "jobGroup",
+            "yearsBand",
+            "expiresAt"
+          ],
+          "additionalProperties": false
+        },
+        "pending": {
+          "type": "object",
+          "properties": {
+            "createdAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "createdAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/mentor/applications/pending",
+    "parameters": [],
+    "status": 204,
+    "responseType": "void",
+    "controller": "MentorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/mentor/me",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "MentorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "none",
+            "pending",
+            "verified",
+            "expired",
+            "rejected",
+            "revoked",
+            "timedOut"
+          ]
+        },
+        "rejectReason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "approval": {
+          "type": "object",
+          "properties": {
+            "company": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "jobGroup": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "yearsBand": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "expiresAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "company",
+            "jobGroup",
+            "yearsBand",
+            "expiresAt"
+          ],
+          "additionalProperties": false
+        },
+        "pending": {
+          "type": "object",
+          "properties": {
+            "createdAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "createdAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/mentor/profile",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "MentorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "employment": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "재직 중",
+            "퇴사",
+            null
+          ]
+        },
+        "jobSub": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40
+        },
+        "industry": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40
+        },
+        "companySize": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "1~9",
+            "10~99",
+            "100~999",
+            "1000+",
+            null
+          ]
+        },
+        "intro": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1000
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "면접",
+              "포트폴리오",
+              "이력서",
+              "연봉 협상",
+              "회사 생활",
+              "직무 소개",
+              "법률·세무",
+              "기타"
+            ]
+          },
+          "maxItems": 8,
+          "uniqueItems": true
+        },
+        "showCompany": {
+          "type": "boolean"
+        },
+        "showEmployment": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "PUBLIC",
+            "RESTING",
+            "HIDDEN"
+          ]
+        },
+        "badge": {
+          "type": "object",
+          "properties": {
+            "company": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "jobGroup": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "yearsBand": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "expiresAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "company",
+            "jobGroup",
+            "yearsBand",
+            "expiresAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "employment",
+        "jobSub",
+        "industry",
+        "companySize",
+        "intro",
+        "topics",
+        "showCompany",
+        "showEmployment",
+        "version",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/mentor/profile",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "MentorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "employment": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "재직 중",
+            "퇴사",
+            null
+          ]
+        },
+        "jobSub": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40
+        },
+        "industry": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40
+        },
+        "companySize": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "1~9",
+            "10~99",
+            "100~999",
+            "1000+",
+            null
+          ]
+        },
+        "intro": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1000
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "면접",
+              "포트폴리오",
+              "이력서",
+              "연봉 협상",
+              "회사 생활",
+              "직무 소개",
+              "법률·세무",
+              "기타"
+            ]
+          },
+          "maxItems": 8,
+          "uniqueItems": true
+        },
+        "showCompany": {
+          "type": "boolean"
+        },
+        "showEmployment": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "PUBLIC",
+            "RESTING"
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "version"
+      ],
+      "additionalProperties": false,
+      "description": "프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400. intro만 줄바꿈·탭·U+200D(이모지 잇기)를 남기며, 이 문자만 있거나 채움 문자와 섞인 값은 400이다. version은 조회에서 받은 값이다(저장 전에는 0)."
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "employment": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "재직 중",
+            "퇴사",
+            null
+          ]
+        },
+        "jobSub": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40
+        },
+        "industry": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40
+        },
+        "companySize": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "1~9",
+            "10~99",
+            "100~999",
+            "1000+",
+            null
+          ]
+        },
+        "intro": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1000
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "면접",
+              "포트폴리오",
+              "이력서",
+              "연봉 협상",
+              "회사 생활",
+              "직무 소개",
+              "법률·세무",
+              "기타"
+            ]
+          },
+          "maxItems": 8,
+          "uniqueItems": true
+        },
+        "showCompany": {
+          "type": "boolean"
+        },
+        "showEmployment": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "PUBLIC",
+            "RESTING",
+            "HIDDEN"
+          ]
+        },
+        "badge": {
+          "type": "object",
+          "properties": {
+            "company": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "jobGroup": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "yearsBand": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "expiresAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "company",
+            "jobGroup",
+            "yearsBand",
+            "expiresAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "employment",
+        "jobSub",
+        "industry",
+        "companySize",
+        "intro",
+        "topics",
+        "showCompany",
+        "showEmployment",
+        "version",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
   },
   {
     "method": "GET",

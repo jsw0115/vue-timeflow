@@ -91,7 +91,7 @@ export const NAV_ICONS = {
   '/share': 'share', '/share/groups': 'users', '/share/visibility': 'eye', '/share/files': 'clip', '/share/preview': 'image', '/share/blocked': 'ban',
   '/address': 'contacts', '/chat': 'message', '/community': 'globe', '/community/new': 'plusSquare', '/community/ranking': 'trophy', '/community/challenge': 'medal',
   '/sync': 'sync',
-  '/admin': 'user', '/admin/cs': 'message', '/admin/billing': 'wallet', '/admin/moderation': 'ban', '/admin/content': 'grid', '/admin/notices': 'bell',
+  '/admin': 'user', '/admin/cs': 'message', '/admin/billing': 'wallet', '/admin/moderation': 'ban', '/admin/mentor-review': 'success', '/admin/content': 'grid', '/admin/notices': 'bell',
   '/admin/stats': 'bars', '/admin/logs': 'pulse', '/admin/audit': 'history', '/admin/settings': 'sliders', '/sitemap': 'grid',
 }
 

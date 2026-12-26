@@ -54,7 +54,8 @@ function argumentText(source, offset) {
 }
 for (const source of java) for (const match of source.matchAll(/public record (\w+)(?:<[^>]+>)?\s*\(/g)) {
   // Download는 첨부 내려받기의 서버 안쪽 값(byte[] 본문)이라 응답 schema가 아니다
-  if (match[1] === 'ApiResponse' || match[1] === 'FeaturePage' || match[1] === 'Download') continue
+  // Application은 선배 인증 저장소 안쪽 값(계정 ID 포함)이라 응답 schema가 아니다
+  if (match[1] === 'ApiResponse' || match[1] === 'FeaturePage' || match[1] === 'Download' || match[1] === 'Application') continue
   const fields = splitTop(argumentText(source, match.index + match[0].length - 1))
   const properties = {}, required = []
   for (const field of fields) {
@@ -172,6 +173,13 @@ schemas.SignupRequest.properties.password = newPassword
 const challenge = { type: 'string', minLength: 1 }
 const password = { ...string(), minLength: 1 }
 const oneCode = 'code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸다. 둘 다 있거나 없으면 400이다.'
+// 선배 본인 프로필의 칸. 요청과 응답이 함께 쓰고 비운 칸은 null이다
+const mentorProfileFields = {
+  employment: { type: ['string', 'null'], enum: ['재직 중', '퇴사', null] }, jobSub: { type: ['string', 'null'], maxLength: 40 }, industry: { type: ['string', 'null'], maxLength: 40 },
+  companySize: { type: ['string', 'null'], enum: ['1~9', '10~99', '100~999', '1000+', null] }, intro: { type: ['string', 'null'], maxLength: 1000 },
+  topics: { type: 'array', items: choice('면접', '포트폴리오', '이력서', '연봉 협상', '회사 생활', '직무 소개', '법률·세무', '기타'), maxItems: 8, uniqueItems: true },
+  showCompany: boolean, showEmployment: boolean, version: integer(0)
+}
 const custom = {
   'POST /api/auth/2fa/setup': object({ challenge }, ['challenge']),
   'POST /api/auth/2fa/confirm': object({ challenge, code: string() }, ['challenge', 'code']),
@@ -220,6 +228,7 @@ const custom = {
   'PUT /api/communities/{id}/challenges/{challengeId}/checkins/{date}': { ...object({ sessionId: string(100) }), description: '본문 없이 보내면 직접 인증. sessionId는 내 실제 기록 중 실시간으로 시작·종료한 완료 기록(다른 계정·없는 기록은 404). 시간대가 없으면 기록 시작 날짜(사용자 하루 기준)가 인증 날짜와 같아야 하고, 시간대가 있으면 그 날짜의 시간대와 겹친 분이 minMinutes 이상이어야 한다. record 챌린지는 sessionId 필수. 같은 기록은 한 챌린지에서 한 번만 쓴다(409).' },
   'POST /api/communities/{id}/posts/{postId}/report': object({ reason: string() }, ['reason']),
   'PUT /api/admin/moderation/{id}': object({ userId: string(36), version: integer(1), action: choice('REMOVE', 'IGNORE') }, ['userId', 'version', 'action']),
+  'PUT /api/admin/mentor/applications/{id}': object({ action: choice('APPROVE', 'REJECT'), reason: { ...string(500), description: 'REJECT에서 필수. 앞뒤 공백은 잘라 낸다. 줄바꿈·제어·서식 문자가 있거나 보이는 글자가 없으면 400.' }, version: integer(0) }, ['action', 'version']),
   'PUT /api/routine-records/{id}/history/{date}': object({ completed: boolean, version: integer(1) }, ['completed']),
   'POST /api/settings': ref('SETTINGUpsert'), 'POST /api/settings/{section}': ref('SETTINGUpsert'), 'PUT /api/admin/settings': ref('SETTINGUpsert'),
   'PUT /api/user/profile': object({ nickname: string(80), timeZone: string(64), intro: string(), mode: { type: 'string', deprecated: true, description: '없앤 하루 모드 값(설계 12 DEC-01). 예전 앱이 보내도 실패하지 않게 받지만 검사·저장하지 않는다.' }, dayStartHour: { ...integer(0, 6), description: '하루 경계 시각(정시). 기본 0. 통계·오늘의 날짜 배정에만 쓰고 저장된 시각은 바꾸지 않는다. intro·mode처럼 보내지 않으면 저장값에서 빠진다.' } }, ['nickname']),
@@ -227,6 +236,7 @@ const custom = {
   'POST /api/admin/users': { ...object({ email: { type: 'string', format: 'email', maxLength: 200 }, nickname: string(80), password: newPassword, currentPassword: string(72) }, ['email', 'nickname', 'password', 'currentPassword']), description: '최고 관리자만 만든다. 역할은 만든 뒤 PUT /api/admin/users/{id}/roles로 준다(S1). password는 새 계정의 비밀번호다. currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.' },
   'PUT /api/admin/users/{id}': { ...object({ nickname: string(80), status: choice('ACTIVE', 'SUSPENDED', 'DELETED'), currentPassword: string(72) }), description: '정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다.' },
   'POST /api/admin/users/{id}/2fa-reset': object({ currentPassword: string(72) }, ['currentPassword']),
+  'PUT /api/mentor/profile': { ...object({ ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING') }, ['status', 'version']), description: '프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400. intro만 줄바꿈·탭·U+200D(이모지 잇기)를 남기며, 이 문자만 있거나 채움 문자와 섞인 값은 400이다. version은 조회에서 받은 값이다(저장 전에는 0).' },
   'PUT /api/admin/users/{id}/roles': { ...object({ roles: { type: 'array', uniqueItems: true, items: choice('SUPER_ADMIN', 'ADMIN_OPS', 'ADMIN_MENTOR_REVIEW', 'ADMIN_CONTENT', 'ADMIN_SYSTEM') }, currentPassword: string(72) }, ['roles', 'currentPassword']), description: '최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1). 역할을 더하든 빼든 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·계정 만들기·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.' },
   'PUT /api/admin/tickets/{id}': object({ userId: string(36), version: integer(1), reply: string(20000), status: choice('OPEN', 'IN_PROGRESS', 'ANSWERED', 'HOLD') }, ['userId', 'version', 'status']),
   'POST /api/support/tickets': ref('TICKETCreate'), 'POST /api/reports/draft': object({ date, category: string() }, ['date']),
@@ -287,7 +297,27 @@ const tokens = { accessToken: { type: 'string' }, refreshToken: { type: 'string'
 const signedIn = { userId: string(36), email: { type: 'string', format: 'email' }, nickname: string(80), role: choice('ADMIN'), ...tokens }
 const recoveryCodes = { type: 'array', items: { type: 'string' }, minItems: 10, maxItems: 10 }
 const checked = { failedBefore: integer(0), recoveryLeft: integer(0, 10) }
+const mentorState = object({
+  state: choice('none', 'pending', 'verified', 'expired', 'rejected', 'revoked', 'timedOut'),
+  rejectReason: string(500),
+  approval: object({ company: string(80), jobGroup: string(10), yearsBand: string(10), expiresAt: instant }, ['company', 'jobGroup', 'yearsBand', 'expiresAt']),
+  pending: object({ createdAt: instant }, ['createdAt'])
+}, ['state'])
+const mentorPending = object({
+  id: string(26), userId: string(36), nickname: string(80), company: string(80), jobGroup: string(10), yearsBand: string(10), createdAt: instant,
+  files: { type: 'array', items: object({ id: string(26), name: string(200), sizeBytes: integer(1, 5242880) }, ['id', 'name', 'sizeBytes']), maxItems: 3 },
+  revokedBefore: integer(0), version: integer(0)
+}, ['id', 'userId', 'nickname', 'company', 'jobGroup', 'yearsBand', 'createdAt', 'files', 'revokedBefore', 'version'])
+const mentorRow = object({ userId: string(36), nickname: string(80), company: string(80), expiresAt: instant, reportCount: integer(0) }, ['userId', 'nickname', 'company', 'expiresAt', 'reportCount'])
+const mentorProfile = object({
+  ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING', 'HIDDEN'),
+  badge: object({ company: string(80), jobGroup: string(10), yearsBand: string(10), expiresAt: instant }, ['company', 'jobGroup', 'yearsBand', 'expiresAt'])
+}, [...Object.keys(mentorProfileFields), 'status'])
 const responseOverrides = {
+  'GET /api/mentor/profile': mentorProfile, 'PUT /api/mentor/profile': mentorProfile,
+  'GET /api/mentor/me': mentorState, 'POST /api/mentor/applications': mentorState,
+  'GET /api/admin/mentor/applications': array(mentorPending), 'GET /api/admin/mentor/mentors': array(mentorRow),
+  'PUT /api/admin/mentor/applications/{id}': object({ id: string(26), status: choice('APPROVED', 'REJECTED') }, ['id', 'status']),
   'GET /api/admin/monitoring': flexible({ requests: filled({ count: integer(0), serverErrors: integer(0), unavailable: integer(0), averageMs: integer(0), maxMs: integer(0) }) }),
   'POST /api/auth/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }), 'POST /api/admin/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }),
   'POST /api/auth/2fa/confirm': filled({ ...signedIn, recoveryCodes }),
@@ -353,6 +383,7 @@ const responseOverrides = {
   'POST /api/public/portfolios/{token}/unlock': object({ items: array(ref('PublicPortfolioItem')), scope: { type: 'string', enum: ['public', 'link'] }, expiresAt: { type: 'string', format: 'date-time' }, protected: boolean }, ['items', 'scope']),
   // 첨부 내려받기는 ResponseEntity<byte[]>라 파서가 형식을 알 수 없다. 본문은 바이너리라 binary 처리가 덮어쓴다
   'GET /api/work/portfolio-attachments/{id}/download': {}, 'GET /api/public/portfolios/{token}/attachments/{id}': {}, 'POST /api/public/portfolios/{token}/attachments/{id}': {},
+  'GET /api/admin/mentor/applications/{id}/evidence/{fileId}': {},
   'GET /api/work/portfolio-attachments': { ...array(ref('PortfolioAttachment')), description: '내 포트폴리오 첨부 메타. itemId가 없으면 내 것 전체, 있으면 그 항목만이다(남의 항목이면 빈 목록). 본문은 없고 올린 순서다.' },
   'POST /api/work/portfolio-attachments': ref('PortfolioAttachment'), 'PUT /api/work/portfolio-attachments/{id}': ref('PortfolioAttachment'),
   'GET /api/user/profile': ref('Profile'), 'PUT /api/user/profile': ref('Profile'),
@@ -373,6 +404,7 @@ schemas.ChallengeCheckin = object({ userId: string(36), nickname: string(), date
 schemas.Error = object({ success: { const: false }, data: { type: 'null' }, message: { type: 'string' } }, ['success', 'data', 'message'])
 const downloadNote = '파일 본문. Content-Type은 항상 application/octet-stream이고 Content-Disposition: attachment, X-Content-Type-Options: nosniff, Content-Security-Policy: default-src \'none\'; sandbox, Cache-Control: no-store를 붙인다. 서버는 PDF 안의 스크립트를 해석하지 않으며, 받은 파일을 여는 것은 사용자 기기의 뷰어다.'
 const successNotes = {
+  'GET /api/admin/mentor/applications/{id}/evidence/{fileId}': '선배 심사 증빙. ' + downloadNote,
   'POST /api/work/portfolio-attachments': '올림 성공. 본문 없는 메타 201.',
   'DELETE /api/work/portfolio-attachments/{id}': '지움 성공. 본문 없음.',
   'GET /api/work/portfolio-attachments/{id}/download': '내 첨부만. ' + downloadNote,
@@ -382,6 +414,16 @@ const successNotes = {
 // 요청 schema와 별도로 operation에 붙이는 설명 칸(OpenAPI operation.description과 specification.md 본문)
 const singleDocNote = 'version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.'
 const operationNotes = {
+  'GET /api/admin/mentor/applications': '대기 중인 선배 인증 신청(오래된 순). 선배 심사 관리자와 최고 관리자만. revokedBefore는 그 계정의 지난 자격 해제 횟수다. 증빙은 이름과 크기만 준다.',
+  'PUT /api/admin/mentor/applications/{id}': '승인·반려. 반려에는 reason이 필요하고 승인에서는 쓰지 않는다. 승인하면 선배 역할과 결정 1년 뒤의 만료일을 주고, 두 경우 모두 증빙을 지우고 신청자에게 알린다. 대상의 로그인은 끊지 않는다. 자기 신청, 이미 결정·취소된 신청, 다른 version, 정지·삭제·탈퇴 신청 계정의 승인은 409다.',
+  'GET /api/admin/mentor/applications/{id}/evidence/{fileId}': '선배 심사 증빙. 열 때마다 감사 로그(MENTOR_EVIDENCE_VIEW)에 남는다. 결정·취소로 지운 파일은 404다.',
+  'GET /api/admin/mentor/mentors': '승인이 있는 계정의 현재 승인(만료 포함). reportCount는 신고 기능이 생기기 전까지 0이다.',
+  'DELETE /api/admin/mentor/mentors/{userId}': '선배 자격 해제. 모든 승인을 해제하고 대기 신청을 취소해 증빙을 지우며 선배 역할을 뺀다. 대상의 로그인은 끊지 않는다. 승인이 없으면 404이고 아무것도 바꾸지 않는다.',
+  'GET /api/mentor/me': '내 선배 인증 상태. 승인이 있으면 verified 또는 expired이고 대기 신청은 pending에 함께 담는다. 없으면 none·pending·rejected·revoked·timedOut(30일 동안 심사 없음). rejectReason은 마지막 신청이 반려일 때(승인이 있으면 그 승인 뒤의 반려일 때)만 준다.',
+  'POST /api/mentor/applications': '선배 인증 신청. 모두 검사한 뒤 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. 대기 신청이 있으면 409, 정지·탈퇴 신청 계정은 403. 요청 11 MiB·파일 하나 10 MiB의 서버 상한을 넘으면 검사 전에 413이다. 본문이 더 크면 서버가 연결을 끊어 413 응답을 읽지 못할 수 있다. 기존 승인은 새 신청과 상관없이 그대로다.',
+  'GET /api/mentor/profile': '내 선배 프로필. 저장 전에는 DRAFT·version 0이다. 승인받은 적이 없으면 403. badge는 현재 승인의 값이고(만료 포함) 해제돼 승인이 없으면 빠진다.',
+  'PUT /api/mentor/profile': '내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400.',
+  'DELETE /api/mentor/applications/pending': '대기 신청을 취소하고 증빙 파일을 지운다. 기존 승인은 그대로다. 대기 신청이 없으면 404, 정지·탈퇴 신청 계정은 403.',
   'GET /api/work/days': 'from~to는 최대 400일. leaves는 기간과 겹치는 연차·반차·휴무 업무 기록이며 취소·다른 담당자 것도 준다(화면이 거른다). holidayYears는 서버가 공휴일 목록을 가진 연도 전부다.',
   'PUT /api/work/logs/{date}': singleDocNote + ' 내용이 같으면 이력을 남기지 않는다.',
   'DELETE /api/work/logs/{date}': '그 날의 이력도 함께 지운다.',
@@ -419,6 +461,12 @@ const operationNotes = {
   'GET /api/planner/reviews': '내 플래너 회고를 최근에 만든 순서로 준다. id는 날짜다. 검색·내 글처럼 지난 회고를 모아 보일 때 쓴다.',
   'DELETE /api/notifications/{id}': '사용자가 지운 마감(due:)·루틴(routine:) 알림은 그 알림이 유효한 동안(루틴은 그날, 지원 마감은 최대 8일 안) 다시 만들지 않는다(DEC-79).',
 }
+// 선배 인증 신청은 파일과 글 칸이 모두 multipart 본문이라 쿼리 매개변수로 적지 않는다
+const mentorApply = object({
+  files: { type: 'array', items: { type: 'string', format: 'binary' }, minItems: 1, maxItems: 3, description: 'PDF·PNG·JPEG·WebP 1~3개. 한 개 1바이트~5 MiB, 합계 10 MiB. 확장자와 파일 내용의 형식이 모두 맞아야 한다.' },
+  company: { ...string(80), minLength: 1, description: '앞뒤 공백은 잘라 낸다. 제어·서식 문자(폭 없는 문자, 글자 방향 문자)나 줄 구분 문자가 있거나 보이는 글자가 없으면(공백·채움 문자·결합 표시뿐) 400.' }, jobGroup: choice('개발', '기획', '디자인', '마케팅', '영업', '경영지원', '연구', '기타'), yearsBand: choice('1~3년', '4~6년', '7~9년', '10년+'),
+  consent: { type: 'boolean', const: true, description: '증빙 파일 수집·이용 동의.' }
+}, ['files', 'company', 'jobGroup', 'yearsBand', 'consent'])
 const paths = {}, contract = []
 const envelope = data => object({ success: { const: true }, data, message: { type: ['string', 'null'] } }, ['success', 'data', 'message'])
 for (const operation of operations) {
@@ -436,7 +484,9 @@ for (const operation of operations) {
   const checkedRoute = operation.route.startsWith('/api/admin/') && !['GET /api/admin/2fa', 'POST /api/admin/2fa/verify'].includes(key)
   const parameters = operation.parameters.filter(parameter => !['body', 'multipart'].includes(parameter.location)).map(parameter => ({ name: parameter.name, in: parameter.location, required: parameter.required, schema: { ...javaType(parameter.type), ...(parameter.default == null ? {} : { default: parameter.type === 'int' ? Number(parameter.default) : parameter.default }) } }))
   if (operation.controller === 'PlannerController') for (const parameter of parameters) if (parameter.name === 'version') parameter.schema.minimum = 1
-  let request = custom[key]
+  const mentorForm = key === 'POST /api/mentor/applications'
+  if (mentorForm) parameters.length = 0
+  let request = mentorForm ? mentorApply : custom[key]
   const resource = Object.entries(resources).find(([base]) => operation.route === base || operation.route === base + '/{id}')?.[1]
   if (!request && resource && ['POST', 'PUT'].includes(operation.method)) request = ref(resource + (operation.method === 'PUT' ? 'Update' : 'Create'))
   const body = operation.parameters.find(parameter => parameter.location === 'body')
@@ -445,12 +495,12 @@ for (const operation of operations) {
     request = javaType(body.type)
   }
   const multipart = operation.parameters.some(parameter => parameter.location === 'multipart')
-  const requestBody = request ? { required: key !== 'POST /api/public/portfolios/{token}/attachments/{id}', content: { 'application/json': { schema: request } } } : multipart ? { required: true, content: { 'multipart/form-data': { schema: object({ file: { type: 'string', format: 'binary', description: operation.controller === 'BackupController' ? 'schemaVersion=1인 백업 JSON. 최대 8 MiB. 미리보기와 같은 파일로만 복원.' : operation.controller === 'PortfolioAttachmentController' ? 'PDF·PNG·JPEG·WebP만, 1바이트~5 MiB. 항목(itemId)마다 5개, 계정 합계 50 MiB. 확장자(pdf·png·jpg·jpeg·webp)와 파일 내용의 형식(매직 넘버)이 다르면 400이고 클라이언트가 보낸 Content-Type은 보지 않는다. 이름은 200자 이하이며 경로 구분자·제어 문자는 _로 바꾸고 빈 이름·점만 있는 이름은 400. 내 포트폴리오 항목이 아니면 404, 개수·합계를 넘으면 409. 올린 파일은 기본으로 공개 링크에 포함하지 않는다. itemId는 쿼리나 폼 필드로 보낸다.' : '첨부 최대 10 MiB. STT는 제공자 미설정.' } }, ['file']) } } } : undefined
+  const requestBody = request ? { required: key !== 'POST /api/public/portfolios/{token}/attachments/{id}', content: { [mentorForm ? 'multipart/form-data' : 'application/json']: { schema: request } } } : multipart ? { required: true, content: { 'multipart/form-data': { schema: object({ file: { type: 'string', format: 'binary', description: operation.controller === 'BackupController' ? 'schemaVersion=1인 백업 JSON. 최대 8 MiB. 미리보기와 같은 파일로만 복원.' : operation.controller === 'PortfolioAttachmentController' ? 'PDF·PNG·JPEG·WebP만, 1바이트~5 MiB. 항목(itemId)마다 5개, 계정 합계 50 MiB. 확장자(pdf·png·jpg·jpeg·webp)와 파일 내용의 형식(매직 넘버)이 다르면 400이고 클라이언트가 보낸 Content-Type은 보지 않는다. 이름은 200자 이하이며 경로 구분자·제어 문자는 _로 바꾸고 빈 이름·점만 있는 이름은 400. 내 포트폴리오 항목이 아니면 404, 개수·합계를 넘으면 409. 올린 파일은 기본으로 공개 링크에 포함하지 않는다. itemId는 쿼리나 폼 필드로 보낸다.' : '첨부 최대 10 MiB. STT는 제공자 미설정.' } }, ['file']) } } } : undefined
   let data = operation.responseType === 'void' ? {} : javaType(operation.responseType)
   if (resource && operation.responseType === '?') data = operation.method === 'GET' && operation.route === Object.keys(resources).find(base => resources[base] === resource) ? object({ items: array(ref(resource + 'Response')), page: integer(0), size: integer(1, 100), total: integer(0) }, ['items', 'page', 'size', 'total']) : ref(resource + 'Response')
   data = responseOverrides[key] ?? data
   if (operation.controller === 'SettingsController' && operation.method !== 'DELETE') data = flexible({ ...schemas.SETTINGResponse.properties, version: integer(0) })
-  const binary = ['GET /api/attachments/{id}/download', 'GET /api/work/portfolio-attachments/{id}/download', 'GET /api/public/portfolios/{token}/attachments/{id}', 'POST /api/public/portfolios/{token}/attachments/{id}'].includes(key)
+  const binary = ['GET /api/attachments/{id}/download', 'GET /api/work/portfolio-attachments/{id}/download', 'GET /api/public/portfolios/{token}/attachments/{id}', 'POST /api/public/portfolios/{token}/attachments/{id}', 'GET /api/admin/mentor/applications/{id}/evidence/{fileId}'].includes(key)
   const sse = operation.responseType === 'SseEmitter'
   const unavailable = external && operation.method !== 'GET'
   const responses = {}
@@ -461,7 +511,7 @@ for (const operation of operations) {
   for (const status of ['400', ...(publicRoute && !passwordRoute && !challengeRoute && !refreshRoute ? [] : ['401', '403']), '404', '409', ...(checkedRoute ? ['428'] : []), ...(external || operation.controller === 'SettingsController' || twoFactorRoute ? ['503'] : []), ...(sse ? ['429'] : [])]) responses[status] = { description: descriptions[status], content: { 'application/json': { schema: ref('Error') } } }
   const specification = { operationId: operation.controller + '_' + operation.method.toLowerCase() + '_' + operation.route.replace(/[^A-Za-z0-9]/g, '_'), tags: [operation.controller], summary: key, ...(operationNotes[key] ? { description: operationNotes[key] } : {}), security: publicRoute ? [] : [{ bearerAuth: [] }], parameters, ...(requestBody ? { requestBody } : {}), responses, 'x-implementation-status': operation.implementationStatus, 'x-source': operation.controller + '.java', 'x-admin-required': operation.route.startsWith('/api/admin/'), 'x-test-evidence': 'verification.md' }
   ;(paths[operation.route] ??= {})[operation.method.toLowerCase()] = specification
-  contract.push({ ...operation, public: publicRoute, requestSchema: request, responseSchema: data, externalBoundary: external })
+  contract.push({ ...operation, ...(mentorForm ? { parameters: [] } : {}), public: publicRoute, requestSchema: request, responseSchema: data, externalBoundary: external })
 }
 const openapi = { openapi: '3.1.0', info: { title: 'Timeflow 프런트엔드 기능 API', version: '2026-10-10', description: '실제 /api 컨트롤러 기준. 서비스 연결은 모든 경로의 실 DB 검증을 뜻하지 않는다. 외부 제공자 실행은 503. 설정 wildcard는 허용된 섹션만 사용한다.' }, servers: [{ url: 'http://localhost:8080' }], paths, components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } }, schemas } }
 const rows = contract.map(operation => `| ${operation.method} | \`${operation.route}\` | ${operation.public ? '공개' : operation.route.startsWith('/api/admin/') ? 'JWT + ADMIN' : 'JWT'} | ${operation.externalBoundary ? '외부 연동 경계' : '실제 처리 소스 있음'} | ${operation.controller} |`).join('\n')
@@ -477,7 +527,8 @@ for (const operation of contract) {
   if (schema?.description) specification += '\n' + schema.description + '\n'
   const note = operationNotes[operation.method + ' ' + operation.route]
   if (note) specification += '\n' + note + '\n'
-  if (operation.parameters.some(parameter => parameter.location === 'multipart')) specification += '\nfile을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가 지정한다.\n'
+  if (operation.controller === 'MentorController' && operation.method === 'POST') specification += '\n모든 칸을 multipart/form-data로 전달한다(files는 파일마다 반복). boundary는 HTTP 클라이언트가 지정한다.\n'
+  else if (operation.parameters.some(parameter => parameter.location === 'multipart')) specification += '\nfile을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가 지정한다.\n'
   specification += '\n응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.\n'
 }
 const missing = new Set()

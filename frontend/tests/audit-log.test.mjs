@@ -3,13 +3,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { AUDIT_ACTIONS, auditCsv, createAuditClient, csvCell, describeAudit } from '../src/features/admin/auditLog.mjs'
+import { EN } from '../src/features/i18n/dictionary.mjs'
 
 test('화면 동작 이름은 서버가 실제로 남기는 감사 코드와 같다', () => {
   const service = ['AdminService', 'AdminTwoFactorService'].map((name) => readFileSync(new URL(`../../backend/src/main/java/kr/timebar/diary/operations/${name}.java`, import.meta.url), 'utf8')).join('\n')
   const fixed = [...service.matchAll(/audit\("([A-Z_]+)"/g)].map((m) => m[1])
   // create/update/delete는 공지·콘텐츠 종류에 _CREATE·_UPDATE·_DELETE를 붙여 남긴다(AdminController가 부르는 종류만)
   const typed = ['NOTICE', 'CONTENT'].flatMap((type) => ['CREATE', 'UPDATE', 'DELETE'].map((verb) => `${type}_${verb}`))
-  assert.deepEqual(Object.keys(AUDIT_ACTIONS).sort(), [...new Set([...fixed, ...typed])].sort())
+  // 선배 심사는 승인·반려를 한 호출에서 골라 남겨, 따옴표 안의 코드를 모두 읽는다
+  const review = readFileSync(new URL('../../backend/src/main/java/kr/timebar/diary/mentor/MentorReviewService.java', import.meta.url), 'utf8')
+  const mentor = [...review.matchAll(/"(MENTOR_[A-Z_]+)"/g)].map((m) => m[1])
+  assert.equal(mentor.length, 4)
+  assert.deepEqual(Object.keys(AUDIT_ACTIONS).sort(), [...new Set([...fixed, ...typed, ...mentor])].sort())
 })
 
 test('행을 화면 값으로 바꾸고 모르는 코드는 그대로 보인다', () => {
@@ -17,6 +22,9 @@ test('행을 화면 값으로 바꾸고 모르는 코드는 그대로 보인다'
     { category: '계정', label: '계정 역할·상태 변경', detail: '역할: 관리자, 상태: 정지', at: '2026-11-21 01:02:03' })
   assert.equal(describeAudit({ action: 'TWO_FACTOR_VERIFY', detail: { method: 'RECOVERY', recoveryLeft: 4 } }).detail, '확인 방법: 복구 코드, 남은 복구 코드: 4')
   assert.equal(describeAudit({ action: 'TWO_FACTOR_VERIFY', detail: { method: 'APP' } }).detail, '확인 방법: 인증 앱')
+  assert.deepEqual(describeAudit({ action: 'MENTOR_EVIDENCE_VIEW', detail: { userId: 'u1', fileId: 'f1' } }),
+    { category: '선배', label: '증빙 파일 열람', detail: '대상 계정: u1, 파일 ID: f1', at: '' })
+  for (const ko of ['선배', '선배 인증 승인', '선배 인증 반려', '증빙 파일 열람', '선배 자격 해제', '대상 계정', '파일 ID']) assert.ok(ko in EN, ko)
   assert.equal(describeAudit({ action: 'NEW_THING' }).label, 'NEW_THING')
   assert.equal(describeAudit({ action: 'NEW_THING' }).category, '기타')
 })

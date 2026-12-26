@@ -15,10 +15,10 @@ export const ADMIN_ACCESS_TEXT = {
 export const ACCOUNT_ROLES = [
   { id: 'SUPER_ADMIN', label: '최고 관리자', desc: '모든 관리자 기능과 역할 주고 빼기', admin: true, grantable: true },
   { id: 'ADMIN_OPS', label: '운영·CS', desc: '사용자 조회·정지·복구, 1:1 문의, 신고, 공지', admin: true, grantable: true },
-  { id: 'ADMIN_MENTOR_REVIEW', label: '선배 심사', desc: '선배 인증 심사(심사 화면은 다음 단계에서 열려요)', admin: true, grantable: true },
+  { id: 'ADMIN_MENTOR_REVIEW', label: '선배 심사', desc: '선배 인증 심사', admin: true, grantable: true },
   { id: 'ADMIN_CONTENT', label: '콘텐츠', desc: '콘텐츠·공지', admin: true, grantable: true },
   { id: 'ADMIN_SYSTEM', label: '시스템', desc: '모니터링, 관리자 설정, 감사 로그', admin: true, grantable: true },
-  { id: 'MENTOR', label: '선배', desc: '선배 인증을 통과하면 받아요(다음 단계)', admin: false, grantable: false },
+  { id: 'MENTOR', label: '선배', desc: '선배 인증을 통과하면 받아요', admin: false, grantable: false },
   { id: 'RECRUITER', label: '채용 파트너', desc: '공고·스카우트를 열 때 정해요(보류)', admin: false, grantable: false },
 ]
 const ROLE_BY_ID = Object.fromEntries(ACCOUNT_ROLES.map((role) => [role.id, role]))

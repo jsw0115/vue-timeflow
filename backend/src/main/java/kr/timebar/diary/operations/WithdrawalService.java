@@ -8,6 +8,7 @@ import kr.timebar.diary.auth.UserRoleStore;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureInput;
+import kr.timebar.diary.mentor.MentorStore;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +26,8 @@ public class WithdrawalService {
     private final UserRepository users;
     private final UserRoleStore roles;
     private final SettingsService settings;
-    public WithdrawalService(UserRepository users, UserRoleStore roles, SettingsService settings) { this.users = users; this.roles = roles; this.settings = settings; }
+    private final MentorStore mentors;
+    public WithdrawalService(UserRepository users, UserRoleStore roles, SettingsService settings, MentorStore mentors) { this.users = users; this.roles = roles; this.settings = settings; this.mentors = mentors; }
 
     @Transactional(readOnly = true)
     public Map<String, Object> status(String user) { return view(users.findById(user).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND))); }
@@ -48,6 +50,7 @@ public class WithdrawalService {
             if (superAdmin(account) && !roles.hasOtherSuperAdmin(account, locked))
                 throw new ApiException(ErrorCode.CONFLICT, "다른 최고 관리자가 있어야 탈퇴를 신청할 수 있어요. 탈퇴를 신청한 사람은 세지 않아요.");
             account.requestWithdrawal();
+            mentors.cancelPending(user, Instant.now()); // 승인은 남는다. 탈퇴를 취소하면 다시 선배다
         }
         return view(account);
     }

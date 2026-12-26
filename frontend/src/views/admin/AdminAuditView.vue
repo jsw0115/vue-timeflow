@@ -55,7 +55,7 @@ async function exportCsv() {
 
 <template>
   <div class="admin-page-head">
-    <div><h2>{{ tr('감사 로그') }}</h2><p>{{ tr('서버가 관리자 조치(계정·문의·신고·공지·콘텐츠·설정)마다 남긴 기록이에요') }}</p></div>
+    <div><h2>{{ tr('감사 로그') }}</h2><p>{{ tr('서버가 관리자 조치(계정·문의·신고·선배 심사·공지·콘텐츠·설정)마다 남긴 기록이에요') }}</p></div>
     <button type="button" class="review" style="margin: 0" :disabled="status !== 'ready' || !visible.length" :aria-busy="saving ? 'true' : undefined" @click="exportCsv">{{ saving ? tr('저장하는 중') : tr('CSV 내보내기') }}</button>
   </div>
   <p v-if="notice" class="input-field-help" role="status">{{ notice }}</p>

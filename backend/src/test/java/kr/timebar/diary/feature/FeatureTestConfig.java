@@ -31,7 +31,7 @@ public class FeatureTestConfig {
         jdbc.execute("CREATE TABLE planner_item(id BIGINT PRIMARY KEY,date DATE)");
         // 기록 연결(PR-08)이 소유자·삭제 여부를 확인하는 할 일 열만 둔다
         jdbc.execute("CREATE TABLE task(id VARCHAR(26) PRIMARY KEY,user_id VARCHAR(36) NOT NULL,title VARCHAR(200) NOT NULL,d_at TIMESTAMP(6) NULL)");
-        new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V6__frontend_feature_records.sql"), new ClassPathResource("db/workspace/V9__idempotency_key.sql"), new ClassPathResource("db/workspace/V10__record_link.sql"), new ClassPathResource("db/workspace/V11__group_share_level.sql"), new ClassPathResource("db/workspace/V12__challenge_checkin.sql"), new ClassPathResource("db/workspace/V14__user_roles.sql"), new ClassPathResource("db/workspace/V15__portfolio_attachment.sql"), new ClassPathResource("db/workspace/V17__admin_two_factor.sql")).execute(source);
+        new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V6__frontend_feature_records.sql"), new ClassPathResource("db/workspace/V9__idempotency_key.sql"), new ClassPathResource("db/workspace/V10__record_link.sql"), new ClassPathResource("db/workspace/V11__group_share_level.sql"), new ClassPathResource("db/workspace/V12__challenge_checkin.sql"), new ClassPathResource("db/workspace/V14__user_roles.sql"), new ClassPathResource("db/workspace/V15__portfolio_attachment.sql"), new ClassPathResource("db/workspace/V17__admin_two_factor.sql"), new ClassPathResource("db/workspace/V18__mentor_verification.sql")).execute(source);
         return source;
     }
     @Bean DataSourceTransactionManager transactionManager(DataSource source) { return new DataSourceTransactionManager(source); }
@@ -59,6 +59,7 @@ public class FeatureTestConfig {
         // 계정을 바꾸는 코드는 잠가서 읽는다. 시험이 findById에 정한 계정을 그대로 돌려준다
         org.mockito.Mockito.when(users.findByIdForUpdate(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> users.findById(call.getArgument(0)));
         org.mockito.Mockito.when(users.findStoredId(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> users.findById(call.<String>getArgument(0)).map(kr.timebar.diary.auth.UserEntity::getId));
+        org.mockito.Mockito.when(users.findAllById(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> java.util.stream.StreamSupport.stream(call.<Iterable<String>>getArgument(0).spliterator(), false).flatMap(id -> users.findById(id).stream()).toList());
         return users;
     }
     @Bean RefreshTokenRepository tokens() { return mock(RefreshTokenRepository.class); }
@@ -71,8 +72,12 @@ public class FeatureTestConfig {
     @Bean kr.timebar.diary.social.PeopleFinder peopleFinder(UserRepository users, SocialService social) { return new kr.timebar.diary.social.PeopleFinder(users, social); }
     @Bean kr.timebar.diary.records.ContactAccounts contactAccounts(FeatureStore store, kr.timebar.diary.social.PeopleFinder people) { return new kr.timebar.diary.records.ContactAccounts(store, people); }
     @Bean UserRoleStore userRoles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
+    @Bean kr.timebar.diary.mentor.MentorStore mentorStore(JdbcTemplate jdbc, UserRoleStore roles) { return new kr.timebar.diary.mentor.MentorStore(jdbc, roles); }
+    @Bean kr.timebar.diary.mentor.MentorApplicationService mentorApplications(UserRepository users, kr.timebar.diary.mentor.MentorStore mentors, JdbcTemplate jdbc) { return new kr.timebar.diary.mentor.MentorApplicationService(users, mentors, jdbc); }
+    @Bean kr.timebar.diary.mentor.MentorReviewService mentorReviews(AdminService admin, UserRepository users, UserRoleStore roles, kr.timebar.diary.mentor.MentorStore mentors, FeatureStore store, JdbcTemplate jdbc) { return new kr.timebar.diary.mentor.MentorReviewService(admin, users, roles, mentors, store, jdbc); }
+    @Bean kr.timebar.diary.mentor.MentorProfileService mentorProfiles(UserRepository users, kr.timebar.diary.mentor.MentorStore mentors, JdbcTemplate jdbc) { return new kr.timebar.diary.mentor.MentorProfileService(users, mentors, jdbc); }
     @Bean AdminTwoFactorStore twoFactorStore(JdbcTemplate jdbc) { return new AdminTwoFactorStore(jdbc); }
-    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor, settings, new io.micrometer.core.instrument.simple.SimpleMeterRegistry()); }
+    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, kr.timebar.diary.mentor.MentorStore mentors) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor, settings, mentors, new io.micrometer.core.instrument.simple.SimpleMeterRegistry()); }
     @Bean LoginThrottleRepository throttles() {
         var throttles = mock(LoginThrottleRepository.class);
         // 현재 비밀번호 확인이 읽는 제한 행. 늘 새 행을 줘 잠기지 않는다(횟수·잠금은 실제 저장소를 쓰는 시험이 본다)
@@ -80,5 +85,5 @@ public class FeatureTestConfig {
         return throttles;
     }
     @Bean SettingsService settings(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles) { return new SettingsService(store, users, encoder, passwords, tokens, throttles, mock(AuthService.class)); }
-    @Bean WithdrawalService withdrawals(UserRepository users, UserRoleStore roles, SettingsService settings) { return new WithdrawalService(users, roles, settings); }
+    @Bean WithdrawalService withdrawals(UserRepository users, UserRoleStore roles, SettingsService settings, kr.timebar.diary.mentor.MentorStore mentors) { return new WithdrawalService(users, roles, settings, mentors); }
 }

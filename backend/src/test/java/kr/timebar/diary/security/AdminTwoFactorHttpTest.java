@@ -14,10 +14,13 @@ import kr.timebar.diary.auth.Totp;
 import kr.timebar.diary.auth.TwoFactorSecrets;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
+import kr.timebar.diary.auth.UserRole;
+import kr.timebar.diary.auth.UserStatus;
 import kr.timebar.diary.auth.dto.TokenPairResponse;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.TokenHashSupporter;
+import kr.timebar.diary.common.UlidGenerator;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.operations.LiveLogin;
@@ -82,7 +85,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql",
+                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -119,7 +122,7 @@ class AdminTwoFactorHttpTest {
     record Route(HttpMethod method, String path) { }
 
     @BeforeEach void clean() {
-        for (String table : List.of("admin_totp", "admin_recovery_code", "user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+        for (String table : List.of("mentor_evidence", "mentor_application", "admin_totp", "admin_recovery_code", "user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
 
     private Reply call(HttpMethod method, String path, String token, Object body, Cookie cookie) throws Exception {
@@ -1231,7 +1234,7 @@ class AdminTwoFactorHttpTest {
 
     // --- 그 밖의 관리자 쓰기의 로그인 확인(DEC-193) ---
 
-    /** 공지·콘텐츠·설정·문의 답변·신고 처리. 고치거나 지울 기록은 부를 때마다 새로 만든다. */
+    /** 공지·콘텐츠·설정·문의 답변·신고 처리·선배 심사와 해제. 고치거나 지울 기록은 부를 때마다 새로 만든다. */
     private List<Change> recordChanges() {
         Map<String, Object> notice = Map.of("title", "공지", "body", "본문"), content = Map.of("title", "글", "body", "본문", "kind", "guide");
         String ticket = features.create("writer", FeatureType.TICKET, Map.of("title", "문의", "body", "본문", "category", "GENERAL")).get("id").toString();
@@ -1249,7 +1252,19 @@ class AdminTwoFactorHttpTest {
         changes.add(new Change(new Route(HttpMethod.PUT, "/api/admin/settings"), Map.of("value", Map.of("banner", "on")), 200));
         changes.add(new Change(new Route(HttpMethod.PUT, "/api/admin/tickets/" + ticket), Map.of("userId", "writer", "version", 1, "reply", "답변", "status", "ANSWERED"), 200));
         changes.add(new Change(new Route(HttpMethod.PUT, "/api/admin/moderation/" + report), Map.of("userId", "reporter", "version", 1, "action", "REMOVE"), 200));
+        changes.add(new Change(new Route(HttpMethod.PUT, "/api/admin/mentor/applications/" + mentorApplication(applicant(), "PENDING")), Map.of("action", "APPROVE", "version", 0), 200));
+        String mentor = applicant();
+        mentorApplication(mentor, "APPROVED");
+        changes.add(new Change(new Route(HttpMethod.DELETE, "/api/admin/mentor/mentors/" + mentor), null, 204));
         return changes;
+    }
+    private String applicant() {
+        return users.save(new UserEntity(UUID.randomUUID() + "@example.test", "선배", "hash", UserRole.USER, UserStatus.ACTIVE)).getId();
+    }
+    private String mentorApplication(String user, String status) {
+        String id = UlidGenerator.newUlid();
+        jdbc.update("INSERT INTO mentor_application (id, user_id, status, method, company, job_group, years_band, created_at, decided_at, expires_at) VALUES (?, ?, ?, 'DOCUMENT', '회사', '개발', '4~6년', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", id, user, status);
+        return id;
     }
     private static List<Change> twoFactorChanges(String target, String recoveryCode) {
         return List.of(
@@ -1264,7 +1279,12 @@ class AdminTwoFactorHttpTest {
         return List.of(new Change(new Route(HttpMethod.POST, "/api/admin/billing/" + payment + "/refund"), null, 503),
                 new Change(new Route(HttpMethod.POST, "/api/admin/billing/" + payment + "/retry"), null, 503));
     }
-    private List<Map<String, Object>> records() { return jdbc.queryForList("SELECT * FROM feature_record ORDER BY owner_id, kind, record_id"); }
+    private List<Map<String, Object>> records() {
+        var rows = new ArrayList<>(jdbc.queryForList("SELECT * FROM feature_record ORDER BY owner_id, kind, record_id"));
+        rows.addAll(jdbc.queryForList("SELECT * FROM mentor_application ORDER BY id"));
+        rows.addAll(jdbc.queryForList("SELECT user_id, role FROM user_role ORDER BY user_id, role"));
+        return rows;
+    }
     private static String answered(Change change, int status) { return change.route().method() + " " + change.route().path() + " " + status; }
 
     /** 위의 목록에 없는 쓰기 매핑이 생기면 실패한다. 더한 것은 로그아웃한 토큰의 시험이 도는 목록에 넣는다. */

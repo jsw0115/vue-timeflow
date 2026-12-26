@@ -186,7 +186,7 @@ async function toggleBlock(u) {
   if (!(await tbConfirm({
     tone: next === 'SUSPENDED' ? 'destructive' : 'default',
     title: tr('{name}님을 {state} 상태로 바꿀까요?', { name: u.name, state: label }),
-    description: tr('그 계정은 모든 기기에서 다시 로그인해야 해요. 상태는 언제든 다시 바꿀 수 있어요.'),
+    description: tr('그 계정은 모든 기기에서 다시 로그인해야 해요. 상태는 언제든 다시 바꿀 수 있어요.') + (next === 'SUSPENDED' ? ' ' + tr('선배 자격과 대기 신청은 사라지고 다시 활성으로 바꿔도 돌아오지 않아요.') : ''),
     confirmLabel: tr('상태 바꾸기'),
   }))) return
   act(key, () => adminClient.setStatus(u, next), done)

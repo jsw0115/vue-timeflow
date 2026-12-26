@@ -80,7 +80,7 @@ class AccountRowConcurrencyTest {
             return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles, auth);
         }
         @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles, SettingsService settings) {
-            return new AdminService(users, store, tokens, ENCODER, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), settings, new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
+            return new AdminService(users, store, tokens, ENCODER, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), settings, mock(kr.timebar.diary.mentor.MentorStore.class), new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
         }
     }
 
