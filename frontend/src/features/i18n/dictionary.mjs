@@ -261,6 +261,8 @@ export const EN = {
   "공개 화면 열기": "Open public page",
   "{scope} 링크 닫기": "Close link ({scope})",
   "열려 있는 링크가 없어요. 위에서 항목과 공개 범위를 고르고 '링크 만들기'를 눌러 보세요.": "No open links. Pick items and visibility above, then select 'Create link'.",
+  "열려 있는 링크가 없어요.": "No open links.",
+  "이 앱에서는 열 수 있는 공개 링크 주소를 만들 수 없어요. 웹에서 만들어 주세요.": "This app can't make a share link address that opens. Make the link on the web.",
   "버전 비교": "Compare versions",
   "두 버전을 불러오는 중이에요.": "Loading both versions.",
   "바뀐 항목": "Changed",

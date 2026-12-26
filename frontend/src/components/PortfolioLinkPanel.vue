@@ -3,8 +3,9 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { apiRequest } from '../features/auth/apiRequest.js'
+import { inApp, onDesktop } from '../features/auth/session.js'
 import { tr } from '../store/locale'
-import { DEFAULT_LINK_DAYS, LINK_DAYS, PASSWORD_MAX, PASSWORD_MIN, SCOPES, createPortfolioLinkClient, expiryText, linkErrorText, liveItemIds, publicPagePath, scopeLabel } from '../features/career/portfolioLinks.mjs'
+import { DEFAULT_LINK_DAYS, LINK_DAYS, PASSWORD_MAX, PASSWORD_MIN, SCOPES, appPublicUrl, createPortfolioLinkClient, expiryText, linkErrorText, liveItemIds, publicPagePath, scopeLabel } from '../features/career/portfolioLinks.mjs'
 import { bundleItems, createBundlePick } from '../features/career/portfolioBundles.mjs'
 import { publishable, teamStatusText } from '../features/career/portfolioItems.mjs'
 import { portfolioStore } from '../store/career'
@@ -29,12 +30,17 @@ function titleOf(id) {
   // 승인이 취소된 팀 결과물 항목은 링크에 남아 있어도 받는 사람에게 보이지 않는다
   return publishable(item) ? item.title : tr('{name} (승인이 없어 링크에서 빠짐)', { name: item.title })
 }
-const absoluteUrl = (token) => new URL(router.resolve(publicPagePath(token)).href, window.location.href).href
+// 앱에서는 빌드에 넣은 공개 웹 주소만 쓴다. 없으면 null이고 주소를 보이지 않는다(IMP-080 ⑧)
+const app = inApp || onDesktop
+const webUrl = import.meta.env.VITE_PUBLIC_WEB_URL
+const absoluteUrl = (token) => app ? appPublicUrl(webUrl, token) : new URL(router.resolve(publicPagePath(token)).href, window.location.href).href
+// 링크 공개 주소는 만든 직후 한 번만 보이므로, 보일 수 없으면 만들기 전에 막는다
+const noAddress = app && !appPublicUrl(webUrl, '')
 // 체크한 뒤 지웠거나 승인이 취소된 항목은 서버가 거절하므로 지금 있고 공개할 수 있는 항목만 체크·전송한다
 const liveSelected = computed(() => liveItemIds(selected.value, props.items))
 // 목록이 새로 오면 선택에서도 뺀다. 남기면 다시 승인될 때 말없이 체크된다
 watch(() => props.items, (items) => { selected.value = liveItemIds(selected.value, items) })
-const canCreate = computed(() => liveSelected.value.length > 0 && !busy.value && (scope.value !== 'link' || passwordOk.value))
+const canCreate = computed(() => liveSelected.value.length > 0 && !noAddress && !busy.value && (scope.value !== 'link' || passwordOk.value))
 
 async function load() {
   status.value = 'loading'
@@ -107,7 +113,8 @@ async function copy(text) {
       <label v-if="scope === 'link'" class="input-field portfolio-days">{{ tr('비밀번호(선택)') }}<input v-model="password" type="password" autocomplete="new-password" :maxlength="PASSWORD_MAX" :aria-invalid="passwordOk ? undefined : 'true'" aria-describedby="portfolio-password-help" /></label>
       <p v-if="scope === 'link'" id="portfolio-password-help" class="input-field-help" :data-state="passwordOk ? undefined : 'error'">{{ tr('넣으면 받는 사람이 이 비밀번호를 알아야 볼 수 있어요. {min}~{max}자이고, 열 번 틀리면 링크가 잠겨요. 비밀번호는 링크와 다른 길로 알려 주세요.', { min: PASSWORD_MIN, max: PASSWORD_MAX }) }}</p>
     </fieldset>
-    <button type="button" class="button-secondary" :disabled="!canCreate" :aria-busy="busy ? 'true' : undefined" @click="create">{{ busy ? tr('만드는 중') : tr('링크 만들기') }}</button>
+    <p v-if="noAddress" id="portfolio-no-address" class="input-field-help">{{ tr('이 앱에서는 열 수 있는 공개 링크 주소를 만들 수 없어요. 웹에서 만들어 주세요.') }}</p>
+    <button type="button" class="button-secondary" :aria-describedby="noAddress ? 'portfolio-no-address' : undefined" :disabled="!canCreate" :aria-busy="busy ? 'true' : undefined" @click="create">{{ busy ? tr('만드는 중') : tr('링크 만들기') }}</button>
 
     <div v-if="created" class="portfolio-created" role="status">
       <p><b>{{ tr('{scope} 링크를 만들었어요.', { scope: tr(scopeLabel(created.scope)) }) }}</b><template v-if="created.scope === 'link'"> {{ tr('이 주소는 지금만 보여요. 복사해 두세요.') }}</template></p>
@@ -121,11 +128,11 @@ async function copy(text) {
     <p v-if="status === 'loading'" class="input-field-help" role="status">{{ tr('링크를 불러오는 중이에요.') }}</p>
     <ul v-else-if="links.length" class="portfolio-link-list">
       <li v-for="link in links" :key="link.id">
-        <span class="portfolio-link-info"><b>{{ tr(scopeLabel(link.scope)) }}</b> · {{ link.itemIds.map(titleOf).join(', ') }}<small>{{ expiryText(link, Date.now(), tr) }}<template v-if="link.protected">{{ ' ' + tr('· 비밀번호 있음') }}</template><template v-if="link.token"> · <a :href="absoluteUrl(link.token)" target="_blank" rel="noopener noreferrer">{{ tr('공개 화면 열기') }}</a></template></small></span>
+        <span class="portfolio-link-info"><b>{{ tr(scopeLabel(link.scope)) }}</b> · {{ link.itemIds.map(titleOf).join(', ') }}<small>{{ expiryText(link, Date.now(), tr) }}<template v-if="link.protected">{{ ' ' + tr('· 비밀번호 있음') }}</template><template v-if="link.token && absoluteUrl(link.token)"> · <a :href="absoluteUrl(link.token)" target="_blank" rel="noopener noreferrer">{{ tr('공개 화면 열기') }}</a></template></small></span>
         <button type="button" class="button-secondary" :disabled="busy" :aria-label="tr('{scope} 링크 닫기', { scope: tr(scopeLabel(link.scope)) })" @click="revoke(link)">{{ tr('닫기') }}</button>
       </li>
     </ul>
-    <p v-else-if="status === 'ready'" class="empty-state">{{ tr('열려 있는 링크가 없어요. 위에서 항목과 공개 범위를 고르고 \'링크 만들기\'를 눌러 보세요.') }}</p>
+    <p v-else-if="status === 'ready'" class="empty-state">{{ noAddress ? tr('열려 있는 링크가 없어요.') : tr('열려 있는 링크가 없어요. 위에서 항목과 공개 범위를 고르고 \'링크 만들기\'를 눌러 보세요.') }}</p>
   </section>
 </template>
 
