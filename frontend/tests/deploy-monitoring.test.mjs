@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -76,7 +76,8 @@ esac
   sleep: `echo "$1" >> "$FAKE/slept"
 [ "$(wc -l < "$FAKE/checked")" -lt "$(wc -l < "$FAKE/checks")" ] || kill "$PPID"
 `,
-  docker: `case "$DUMP" in
+  docker: `case " $* " in *" up "*) ls -ld scripts/deploy scripts/deploy/* > "$FAKE/modes-at-up" ;; esac
+case "$DUMP" in
 ok) echo 'CREATE TABLE fake;' ;;
 empty) ;;
 fail) exit 5 ;;
@@ -90,7 +91,7 @@ const sandbox = (t, dotenv) => {
   const root = mkdtempSync(join(tmpdir(), 'timebar-alert-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   for (const dir of ['scripts/deploy', 'infra/deploy', 'bin']) mkdirSync(join(root, dir), { recursive: true })
-  for (const name of ['alert.sh', 'watch.sh', 'backup.sh']) {
+  for (const name of ['alert.sh', 'watch.sh', 'backup.sh', 'release.sh']) {
     copyFileSync(fileURLToPath(new URL(`../../scripts/deploy/${name}`, import.meta.url)), join(root, 'scripts/deploy', name))
   }
   for (const [name, body] of Object.entries(FAKES)) {
@@ -217,4 +218,35 @@ test('백업이 성공하면 알리지 않는다', shell, (t) => {
   assert.equal(result.status, 0, result.output)
   assert.deepEqual(box.sends(), [])
   assert.ok(saved.some((name) => name.endsWith('.sql')), saved.join())
+})
+
+/** umask 077로 받은 것처럼 scripts/deploy를 소유자만 읽게 만들고 release.sh를 돌린다. */
+const release = (t, fakes = {}) => {
+  const box = sandbox(t, 'IMAGE_TAG=\n')
+  const scripts = join(box.root, 'scripts/deploy')
+  for (const name of readdirSync(scripts)) chmodSync(join(scripts, name), 0o600)
+  chmodSync(scripts, 0o700)
+  chmodSync(join(box.root, 'infra/deploy/.env'), 0o600)
+  for (const [name, body] of Object.entries(fakes)) {
+    writeFileSync(join(box.root, 'bin', name), `#!/bin/sh\n${body}`)
+    chmodSync(join(box.root, 'bin', name), 0o755)
+  }
+  return { box, result: box.run('release.sh', ['a'.repeat(40)]) }
+}
+
+test('배포는 up 전에 감시 컨테이너가 스크립트를 읽을 수 있게 한다', shell, (t) => {
+  const { box, result } = release(t)
+  assert.equal(result.status, 0, result.output)
+  const [directory, ...files] = box.log('modes-at-up').trim().split('\n')
+  assert.match(directory, /^d.{6}r.x/)
+  assert.equal(files.length, 4)
+  for (const line of files) assert.match(line, /^-.{6}r/)
+  // 비밀값이 든 .env의 권한은 그대로다
+  assert.equal(statSync(join(box.root, 'infra/deploy/.env')).mode & 0o077, 0)
+})
+
+test('권한을 바꾸지 못해도 배포는 계속한다', shell, (t) => {
+  const { box, result } = release(t, { chmod: 'exit 1\n' })
+  assert.equal(result.status, 0, result.output)
+  assert.match(box.log('infra/deploy/.release-state'), /^a{40}$/m)
 })
