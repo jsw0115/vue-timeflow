@@ -40,7 +40,7 @@ export function canUse(roles, allowed) {
 
 /**
  * 관리자 지표를 불러 권한을 확인하고, 메뉴를 거르려고 내 역할(GET /api/auth/me)을 함께 받는다. 로그인 정보에 적힌 역할은 쓰지 않는다.
- * 돌려주는 state는 allowed·signedOut·forbidden·blocked·error 중 하나다(UT-199). 메뉴를 숨겨도 서버가 요청마다 역할을 다시 확인한다.
+ * 돌려주는 state는 allowed·signedOut·forbidden·blocked·code(인증 앱 코드를 확인한 지 8시간이 지남)·error 중 하나다(UT-199). 메뉴를 숨겨도 서버가 요청마다 역할을 다시 확인한다.
  */
 export async function checkAdminAccess(request, signedIn) {
   if (!signedIn) return { state: 'signedOut' }
@@ -51,6 +51,7 @@ export async function checkAdminAccess(request, signedIn) {
     if (error?.status === 401) return { state: 'signedOut' }
     if (error?.status === 403) return { state: 'forbidden' }
     if (error?.status === 404) return { state: 'blocked' }
+    if (error?.status === 428) return { state: 'code' }
     return { state: 'error' }
   }
 }
@@ -116,5 +117,7 @@ export function createAdminClient({ request }) {
     forceLogout: (user) => request(`/api/admin/users/${q(user.id)}/force-logout`, { method: 'POST' }),
     /** 역할 바꾸기(최고 관리자만). roles는 바꾼 뒤의 관리자 역할 전체다. */
     setRoles: (user, roles) => request(`/api/admin/users/${q(user.id)}/roles`, { method: 'PUT', body: JSON.stringify({ roles }) }),
+    /** 다른 관리자의 인증 앱과 복구 코드를 지우고 모두 로그아웃시킨다(최고 관리자만). */
+    resetTwoFactor: (user) => request(`/api/admin/users/${q(user.id)}/2fa-reset`, { method: 'POST' }),
   }
 }

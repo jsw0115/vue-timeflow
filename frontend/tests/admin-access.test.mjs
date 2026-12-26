@@ -25,6 +25,8 @@ test('관리자는 지표와 내 역할을 함께 받고, 연결 실패는 오�
   // 지표로 권한을 먼저 확인하고, 메뉴를 거르려고 내 역할을 받는다
   assert.deepEqual(paths, ['/api/admin/stats', '/api/auth/me'])
   assert.deepEqual(await checkAdminAccess(failing(0), true), { state: 'error' })
+  // 확인한 지 8시간이 지났으면(428) 코드부터 다시 묻는다
+  assert.deepEqual(await checkAdminAccess(failing(428), true), { state: 'code' })
   // 운영 프록시가 바깥 요청을 404로 막으면 내부 경로 안내를 보인다
   assert.deepEqual(await checkAdminAccess(failing(404), true), { state: 'blocked' })
   assert.match(ADMIN_ACCESS_TEXT.blocked, /내부 접근 경로/)
@@ -70,6 +72,12 @@ test('S1 역할 바꾸기는 바꾼 뒤의 역할 전체를 PUT으로 보낸다'
   const client = createAdminClient({ request: async (path, init) => { calls.push([path, init.method, JSON.parse(init.body)]); return {} } })
   await client.setRoles({ id: 'u/1' }, ['ADMIN_OPS'])
   assert.deepEqual(calls, [['/api/admin/users/u%2F1/roles', 'PUT', { roles: ['ADMIN_OPS'] }]])
+})
+
+test('2단계 인증 초기화는 본문 없이 그 계정에 POST를 보낸다', async () => {
+  const calls = []
+  await createAdminClient({ request: async (...given) => { calls.push(given) } }).resetTwoFactor({ id: 'u/1' })
+  assert.deepEqual(calls, [['/api/admin/users/u%2F1/2fa-reset', { method: 'POST' }]])
 })
 
 test('사용자 목록은 100명이 넘어도 끝 쪽까지 이어 부른다', async () => {

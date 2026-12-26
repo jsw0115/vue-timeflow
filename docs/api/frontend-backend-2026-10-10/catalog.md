@@ -1,9 +1,14 @@
 # API 목록
 
-기준 2026-10-10. 총 374개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
+기준 2026-10-10. 총 383개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
 
 | 메서드 | 경로 | 인증 | 처리 | 소스 |
 |---|---|---|---|---|
+| GET | `/api/admin/2fa` | JWT + ADMIN | 실제 처리 소스 있음 | AdminTwoFactorController |
+| POST | `/api/admin/2fa/confirm` | JWT + ADMIN | 실제 처리 소스 있음 | AdminTwoFactorController |
+| POST | `/api/admin/2fa/recovery-codes` | JWT + ADMIN | 실제 처리 소스 있음 | AdminTwoFactorController |
+| POST | `/api/admin/2fa/setup` | JWT + ADMIN | 실제 처리 소스 있음 | AdminTwoFactorController |
+| POST | `/api/admin/2fa/verify` | JWT + ADMIN | 실제 처리 소스 있음 | AdminTwoFactorController |
 | GET | `/api/admin/audit` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | POST | `/api/admin/billing/{id}/refund` | JWT + ADMIN | 외부 연동 경계 | IntegrationController |
 | POST | `/api/admin/billing/{id}/retry` | JWT + ADMIN | 외부 연동 경계 | IntegrationController |
@@ -29,6 +34,7 @@
 | DELETE | `/api/admin/users/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | GET | `/api/admin/users/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | PUT | `/api/admin/users/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
+| POST | `/api/admin/users/{id}/2fa-reset` | JWT + ADMIN | 실제 처리 소스 있음 | AdminTwoFactorController |
 | POST | `/api/admin/users/{id}/force-logout` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | PUT | `/api/admin/users/{id}/roles` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | GET | `/api/attachments` | JWT | 실제 처리 소스 있음 | AttachmentController |
@@ -37,6 +43,9 @@
 | GET | `/api/attachments/{id}/download` | JWT | 실제 처리 소스 있음 | AttachmentController |
 | PUT | `/api/attachments/{id}/retention` | JWT | 실제 처리 소스 있음 | AttachmentController |
 | POST | `/api/attachments/purge-expired` | JWT | 실제 처리 소스 있음 | AttachmentController |
+| POST | `/api/auth/2fa/confirm` | 공개 | 실제 처리 소스 있음 | AdminTwoFactorController |
+| POST | `/api/auth/2fa/setup` | 공개 | 실제 처리 소스 있음 | AdminTwoFactorController |
+| POST | `/api/auth/2fa/verify` | 공개 | 실제 처리 소스 있음 | AdminTwoFactorController |
 | POST | `/api/auth/login` | 공개 | 실제 처리 소스 있음 | AuthController |
 | POST | `/api/auth/logout` | 공개 | 실제 처리 소스 있음 | AuthController |
 | GET | `/api/auth/me` | JWT | 실제 처리 소스 있음 | AuthController |

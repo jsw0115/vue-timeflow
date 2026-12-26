@@ -29,7 +29,7 @@ class AccountSecurityTest {
         user = new UserEntity("user@example.test", "사용자", "hash", UserRole.USER, UserStatus.ACTIVE);
         when(users.findById(operator.getId())).thenReturn(Optional.of(operator)); when(users.findById(user.getId())).thenReturn(Optional.of(user));
         when(users.findAll()).thenReturn(List.of(operator, user));
-        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(operator.getId(), operator.getEmail(), "ADMIN"), null, List.of()));
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(operator.getId(), operator.getEmail(), "ADMIN", null, null, operator.getAuthVersion()), null, List.of()));
         JwtProperties properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long"); provider = new JwtTokenProvider(properties);
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
@@ -77,7 +77,7 @@ class AccountSecurityTest {
     private boolean authenticated(String token) throws Exception {
         var original = SecurityContextHolder.getContext().getAuthentication(); SecurityContextHolder.clearContext();
         MockHttpServletRequest request = new MockHttpServletRequest(); request.addHeader("Authorization", "Bearer " + token);
-        new JwtAuthenticationFilter(provider, users).doFilter(request, new MockHttpServletResponse(), (req, res) -> { });
+        new JwtAuthenticationFilter(provider, users, false).doFilter(request, new MockHttpServletResponse(), (req, res) -> { });
         boolean result = SecurityContextHolder.getContext().getAuthentication() != null;
         SecurityContextHolder.getContext().setAuthentication(original); return result;
     }

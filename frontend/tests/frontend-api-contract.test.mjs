@@ -62,3 +62,45 @@ test('플래너 응답·수정·상태 변경·삭제는 공개 버전을 요구
   }
   assert.equal(api.paths['/api/planner/items/{id}'].put.requestBody.content['application/json'].schema.$ref, '#/components/schemas/PlannerItemUpdate')
 })
+
+const statuses = (route, method) => Object.keys(api.paths[route]?.[method]?.responses ?? {})
+const data = (route, method) => api.paths[route][method].responses['200'].content['application/json'].schema.properties.data
+
+test('2단계 인증의 로그인 단계 셋은 공개이고 확인표 오류(401·403)를 가진다', () => {
+  for (const step of ['setup', 'confirm', 'verify']) {
+    const route = `/api/auth/2fa/${step}`
+    assert.deepEqual(api.paths[route]?.post.security, [], route)
+    for (const status of ['401', '403', '409', '503']) assert.ok(statuses(route, 'post').includes(status), route + ' ' + status)
+  }
+})
+
+test('관리자 API는 확인 시각을 보지 않는 두 요청 말고 모두 428이 있다', () => {
+  const unchecked = ['get /api/admin/2fa', 'post /api/admin/2fa/verify']
+  for (const [route, methods] of Object.entries(api.paths)) for (const method of Object.keys(methods)) {
+    const expected = route.startsWith('/api/admin/') && !unchecked.includes(`${method} ${route}`)
+    assert.equal(statuses(route, method).includes('428'), expected, `${method} ${route}`)
+  }
+  assert.ok(!statuses('/api/admin/2fa', 'get').includes('503'))
+})
+
+test('로그인 응답은 관리자 확인 단계를, 2단계 요청은 본문과 응답 필드를 적는다', () => {
+  const login = api.components.schemas.LoginResponse.properties
+  assert.deepEqual(login.twoFactor?.anyOf[0].enum, ['code', 'setup'])
+  assert.ok(login.challenge)
+  const codes = api.paths['/api/admin/2fa/recovery-codes'].post.requestBody.content['application/json'].schema
+  assert.deepEqual(codes.required, ['password'])
+  assert.deepEqual(Object.keys(codes.properties), ['password'])
+  assert.equal(data('/api/admin/2fa/recovery-codes', 'post').properties.recoveryCodes.minItems, 10)
+  for (const status of ['400', '401', '403', '409', '428', '503']) assert.ok(statuses('/api/admin/2fa/recovery-codes', 'post').includes(status), status)
+  for (const route of ['/api/admin/users/{id}', '/api/admin/users/{id}/2fa-reset']) {
+    const method = route.endsWith('reset') ? 'post' : 'get'
+    assert.equal(data(route, method).$ref, '#/components/schemas/AdminUser')
+  }
+  assert.ok(!api.components.schemas.AdminUser.required.includes('twoFactor'))
+  assert.equal(data('/api/admin/policy', 'get').properties.adminTwoFactor.type, 'boolean')
+})
+
+test('refresh는 401·403을 적고, 인증 앱 등록 시작의 응답 두 칸은 항상 온다', () => {
+  for (const status of ['401', '403']) assert.ok(statuses('/api/auth/refresh', 'post').includes(status), status)
+  for (const route of ['/api/auth/2fa/setup', '/api/admin/2fa/setup']) assert.deepEqual(data(route, 'post').required, ['key', 'otpauthUri'], route)
+})

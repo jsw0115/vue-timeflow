@@ -22,7 +22,7 @@ export const ownSignOut = { active: false }
 let refreshing
 // 진행 중인 로그아웃. 그동안의 갱신 거절은 로그인 만료로 알리지 않는다. 토큰은 endSession이 폐기하고 지운다
 let ending = null
-// 마지막으로 보낸 비밀번호 변경의 답(replaceTokens). 실패해도 거절하지 않는다. 401을 받으면 갱신하기 전에 이미 끝나, 그 갱신과 서로 기다리다 멈추지 않는다
+// 마지막으로 보낸, 앞 토큰을 끊는 요청의 답(sendForTokens). 실패해도 거절하지 않는다. 401을 받으면 갱신하기 전에 이미 끝나, 그 갱신과 서로 기다리다 멈추지 않는다
 let changing = null
 function show(value) {
   // 기록 저장소는 userId를 동기로 감시해 바로 목록을 부른다. 토큰을 먼저 넣고 userId를 마지막에 넣어야 첫 요청에 토큰이 실린다.
@@ -54,13 +54,14 @@ function renew(from, { accessToken, refreshToken }) {
 // 토큰이 든 sessionStorage 사본을 따로 갖는다. 로그아웃 알림을 받은 창은 자기 토큰을 서버에서 폐기한 뒤 지운다
 const authChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('timeflow.auth.v1')
 authChannel?.unref?.()
-const announce = (userId, from, { accessToken, refreshToken }, all = false) => authChannel?.postMessage({ type: 'tokens', userId, from, accessToken, refreshToken, all })
+const announce = (userId, from, { accessToken, refreshToken }, how) => authChannel?.postMessage({ type: 'tokens', userId, from, accessToken, refreshToken, ...how })
 if (authChannel) authChannel.onmessage = ({ data }) => {
   // 같은 계정의 창끼리만 주고받는다(IMP-042)
   if (!data?.userId || data.userId !== session.userId) return
   if (data.type === 'logout') endSession().catch(() => {})
   // 내가 들고 있던 바로 그 토큰의 다음 것만 받는다. 비밀번호 변경(all)은 이 계정의 앞 토큰을 모두 끊으므로 따로 로그인한 창도 받는다(DEC-174)
-  else if (data.type === 'tokens' && (data.all || data.from === session.refreshToken)) renew(session.refreshToken, data)
+  // 관리자의 다시 확인(login)은 이 로그인의 앞 토큰을 모두 끊는다. 그사이 내가 갱신한 토큰도 끊겼으므로, 내 지난 토큰에서 나온 것도 받는다
+  else if (data.type === 'tokens' && (data.all || data.from === session.refreshToken || (data.login && session.prior?.includes(mark(data.from))))) renew(session.refreshToken, data)
   else if (data.type === 'ask' && session.prior?.includes(mark(data.from))) announce(data.userId, data.from, session)
 }
 const REQUEST_TIMEOUT_MS = 30000
@@ -123,11 +124,31 @@ async function publicRequest(path, body, signal) {
   return payload.data
 }
 // 로그인은 다시 하면 그만이라 읽기와 같은 시간 초과 문구를 쓴다
+/** 관리자는 인증 앱까지 확인해야 로그인된다. 비밀번호만 맞은 때는 아무것도 저장하지 않고 { twoFactor: 'code' | 'setup', challenge }를 준다. */
 export async function login(email, password) {
   const next = await withTimeout((signal) => publicRequest('login', { email, password }, signal))
+  if (next.twoFactor) return { twoFactor: next.twoFactor, challenge: next.challenge }
   // 진행 중인 로그아웃의 폐기·지우기가 새 로그인에 닿지 않게 끝난 뒤에 저장한다
   await ending?.catch(() => {})
   save(next)
+}
+/** 로그인하면서 인증 앱을 등록할 키를 받는다. { key, otpauthUri } */
+export function startTwoFactor(challenge) { return withTimeout((signal) => publicRequest('2fa/setup', { challenge }, signal)) }
+const SESSION_FIELDS = ['userId', 'email', 'nickname', 'role', 'accessToken', 'refreshToken']
+/**
+ * 로그인의 마지막 단계. step은 'verify'(코드나 복구 코드) 또는 'confirm'(새로 등록한 앱의 코드)이다.
+ * 맞아도 아직 로그인하지 않는다. finish()를 불러야 로그인하고, 정한 칸만 저장한다. 토큰은 밖에 주지 않고, 복구 코드는 저장하지 않는다.
+ */
+export async function checkTwoFactor(step, body) {
+  const answer = await withTimeout((signal) => publicRequest(`2fa/${step}`, body, signal), 'POST')
+  const { recoveryCodes, failedBefore, recoveryLeft } = answer
+  return {
+    recoveryCodes, failedBefore, recoveryLeft,
+    async finish() {
+      await ending?.catch(() => {})
+      save(Object.fromEntries(SESSION_FIELDS.map((field) => [field, answer[field]])))
+    },
+  }
 }
 export async function signup(body) {
   try { return await withTimeout((signal) => publicRequest('signup', body, signal), 'POST') } catch (error) {
@@ -208,7 +229,7 @@ async function refresh(askPeers = true) {
   }
   return withTimeout(() => refreshing.done)
 }
-/** send는 실제로 보내는 함수다. replaceTokens만 바꿔 넣는다. */
+/** send는 실제로 보내는 함수다. sendForTokens만 바꿔 넣는다. */
 export async function authorizedFetch(url, options = {}, send = fetch) {
   const contentHeaders = typeof FormData !== 'undefined' && options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }
   const run = () => send(apiEndpoint(url), { ...options, headers: { ...contentHeaders, ...options.headers, ...(session.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {}) } })
@@ -228,9 +249,13 @@ export async function authorizedFetch(url, options = {}, send = fetch) {
 }
 /**
  * 비밀번호 변경처럼 서버가 이 계정의 앞 토큰을 모두 끊고 새 토큰을 주는 요청을 보내고, 받은 토큰으로 이 로그인을 잇는다(DEC-174). 답의 { status, message }를 주고, 답을 모르면 status가 0이다. late는 그 요청이 정말 끝날 때(60초까지) 끝나는 promise다.
+ * data는 답에서 토큰을 뺀 나머지다. 그사이 로그인이 끝나 토큰을 버릴 때도 준다(인증 앱을 바꾼 뒤의 복구 코드는 다시 볼 수 없다).
  * refresh처럼 부른 쪽은 30초까지만 기다리지만 요청은 끊지 않고, 늦게 온 토큰도 저장한다. 겹친 갱신이 그사이 받은 토큰은 서버가 이미 끊었으므로 덮는다.
  */
-export function replaceTokens(url, options) {
+export function replaceTokens(url, options) { return sendForTokens(url, options, { all: true }) }
+/** replaceTokens와 같지만, 서버가 이 로그인의 앞 토큰만 끊는 요청(관리자 화면의 다시 확인)에 쓴다. 따로 로그인한 창은 새 토큰을 받지 않는다. */
+export function renewTokens(url, options) { return sendForTokens(url, options, { login: true }) }
+function sendForTokens(url, options, how) {
   return authorizedFetch(url, options, (address, request) => {
     const original = session.refreshToken, userId = session.userId
     const answer = withTimeout(async (signal) => {
@@ -241,12 +266,13 @@ export function replaceTokens(url, options) {
       const from = session.refreshToken
       // 지금 로그인이 이 요청의 토큰에서 이어진 것일 때만 받는다. 그사이 로그아웃했거나 다시 로그인했으면 버린다
       if (from === original || session.prior?.includes(mark(original))) {
-        announce(userId, from, payload.data, true)
+        announce(userId, from, payload.data, how)
         const saved = renew(from, payload.data)
         // 다 쓰기 전에 앱이 꺼지면 끊긴 토큰으로 켜진다. 저장소가 막히면 더 붙잡지 않는다
         if (inApp || onDesktop) await withTimeout(() => saved, 'PUT', APP_STORE_WAIT_MS).catch(() => {})
       }
-      return { status: response.status }
+      const { accessToken, refreshToken, ...data } = payload.data
+      return { status: response.status, data }
     }, 'PUT', REFRESH_LIMIT_MS)
     return (changing = withTimeout(() => answer).catch(() => ({ status: 0, late: answer })))
   })

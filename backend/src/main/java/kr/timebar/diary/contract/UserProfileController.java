@@ -23,7 +23,8 @@ public class UserProfileController {
     @PutMapping("/password")
     public ResponseEntity<ApiResponse<TokenPairResponse>> password(@RequestBody Map<String,Object> body) {
         // 비밀번호를 바꾸면 앞의 토큰과 기기 표시가 모두 무효다. 이 기기가 이어 쓸 토큰은 본문으로, 표시는 쿠키로만 새로 준다
-        var session = service.password(CurrentUser.id(), body);
+        var me = CurrentUser.principal();
+        var session = service.password(me.userId(), body, me.a2(), me.authVersion(), me.sid());
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, AuthController.deviceCookie(session.getValue())).body(ApiResponse.ok(session.getKey()));
     }
     @GetMapping("/withdrawal")

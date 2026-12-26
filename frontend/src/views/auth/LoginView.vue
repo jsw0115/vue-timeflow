@@ -1,10 +1,15 @@
 <script setup>
 import { tr } from '../../store/locale'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BrandMark from '../../components/brand/BrandMark.vue'
-import { keepsLogin, login, onDesktop, session, sessionNotice } from '../../features/auth/session'
+import { checkTwoFactor, inApp, login, session, sessionNotice, startTwoFactor } from '../../features/auth/session'
 import { everywhere } from '../../features/auth/logoutEverywhere.js'
+import TwoFactorCode from '../../features/admin/TwoFactorCode.vue'
+import TwoFactorSetup from '../../features/admin/TwoFactorSetup.vue'
+import { LOW_RECOVERY, START_OVER, twoFactorErrorText } from '../../features/admin/twoFactor.mjs'
+import TbBanner from '../../design-system/components/TbBanner.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -28,13 +33,66 @@ async function signIn() {
   if (error.value || busy.value) return
   busy.value = true; notice.value = ''
   try {
-    await login(email.value.trim(), password.value)
-    // 로그인 뒤 기본 도착 화면은 오늘(홈)이다. 다른 화면에서 로그인하러 왔으면 그 화면으로 돌아간다(같은 사이트 경로만)
-    const target = typeof route.query.redirect === 'string' && /^\/(?!\/)/.test(route.query.redirect) ? route.query.redirect : '/'
-    await router.push(target)
+    const next = await login(email.value.trim(), password.value)
+    if (!next) { await arrive(); return }
+    challenge = next.challenge
+    // 돌아왔을 때 비어 있게 한다. 비운 칸을 틀렸다고 하지도 않는다
+    password.value = ''; attempted.value = false
+    go(next.twoFactor)
   } catch (err) { notice.value = err.message }
   finally { busy.value = false }
 }
+function arrive() {
+  // 로그인 뒤 기본 도착 화면은 오늘(홈)이다. 다른 화면에서 로그인하러 왔으면 그 화면으로 돌아간다(같은 사이트 경로만)
+  const target = typeof route.query.redirect === 'string' && /^\/(?!\/)/.test(route.query.redirect) ? route.query.redirect : '/'
+  return router.push(target)
+}
+
+// ── 관리자의 2단계 인증. 확인표·키·복구 코드는 이 화면의 변수에만 있고, 마치기 전에는 로그인되지 않는다 ──
+// password → code → notes(알릴 것이 있을 때), 또는 password → setup → key(등록 2·3단계)
+const step = ref('password')
+let challenge = ''
+let finish = null
+const setup = ref(null)
+const recoveryCodes = ref([])
+const warnings = ref(null)
+const problem = ref('')
+const stepNote = ref('')
+const panel = ref(null)
+watch(step, async () => {
+  await nextTick()
+  panel.value?.querySelector?.('[data-initial-focus], #login-password')?.focus()
+})
+function go(next, note = '') { step.value = next; stepNote.value = note; problem.value = '' }
+async function run(task) {
+  if (busy.value) return
+  busy.value = true; problem.value = ''
+  try { await task() } catch (err) { recover(err) } finally { busy.value = false }
+}
+/** 확인표와 키를 버리고 비밀번호부터 다시 한다. */
+function restart(message = '') { challenge = ''; setup.value = null; notice.value = message; go('password') }
+function recover(err) {
+  if (err.status === 401) restart(err.message)
+  else if (err.status !== 409) problem.value = twoFactorErrorText(err, step.value === 'setup' ? '등록을 시작하지 못했어요. 연결을 확인하고 다시 시도해 주세요.' : undefined)
+  // 코드 단계의 409는 그사이 초기화돼 등록 전이 된 것이다
+  else if (step.value === 'code' || err.message === START_OVER) go('setup', err.message)
+  // 등록은 됐는데 답을 받지 못하고 다시 누른 것이다. 복구 코드는 다시 볼 수 없다
+  else go('code', step.value === 'key' ? '인증 앱은 등록됐어요. 앱의 새 코드로 로그인한 뒤, 관리자 화면에서 복구 코드를 새로 받아 두세요.' : err.message)
+}
+const begin = () => run(async () => { setup.value = await startTwoFactor(challenge); go('key') })
+const confirmApp = (code) => run(async () => {
+  const answer = await checkTwoFactor('confirm', { challenge, code })
+  finish = answer.finish
+  recoveryCodes.value = answer.recoveryCodes
+})
+const finishSetup = () => run(async () => { await finish(); await arrive() })
+const checkCode = (body) => run(async () => {
+  const answer = await checkTwoFactor('verify', { challenge, ...body })
+  await answer.finish()
+  if (!(answer.failedBefore > 0 || answer.recoveryLeft <= LOW_RECOVERY)) { await arrive(); return }
+  warnings.value = { failed: answer.failedBefore, left: answer.recoveryLeft }
+  go('notes')
+})
 function social(provider) {
   // 소셜 로그인은 아직 연결되지 않았다. 오류가 아니라 안내로 보인다
   socialNotice.value = tr('{provider} 로그인은 아직 연결되지 않았어요. 이메일로 로그인해 주세요.', { provider })
@@ -52,8 +110,31 @@ function social(provider) {
       </div>
       <p style="opacity: 0.6">© 2026 Timebar Diary</p>
     </div>
-    <div class="auth-form">
-      <div class="auth-form-inner">
+    <div ref="panel" class="auth-form">
+      <div v-if="step !== 'password'" class="login-steps">
+        <!-- 포커스는 다음 칸으로 가므로 단계가 바뀐 까닭은 따로 읽게 한다 -->
+        <div class="login-step-head" aria-live="polite">
+          <h2>{{ tr('2단계 인증') }}</h2>
+          <TbBanner v-if="stepNote" tone="info">{{ tr(stepNote) }}</TbBanner>
+        </div>
+        <TwoFactorCode v-if="step === 'code'" :busy="busy" :error="problem" @submit="checkCode" />
+        <template v-else-if="step === 'setup'">
+          <h3 tabindex="-1" data-initial-focus>{{ tr('관리자 계정은 인증 앱을 등록해야 로그인할 수 있어요') }}</h3>
+          <p>{{ tr('인증 앱을 준비한 뒤 계속해 주세요.') }}</p>
+          <p v-if="problem" class="input-field-help" data-state="error" role="alert">{{ tr(problem) }}</p>
+          <TbButton variant="primary" :loading="busy" @click="begin">{{ tr('계속') }}</TbButton>
+        </template>
+        <TwoFactorSetup v-else-if="step === 'key'" :setup="setup" :recovery-codes="recoveryCodes" :busy="busy" :error="problem" :done-label="tr('로그인 마치기')" @confirm="confirmApp" @done="finishSetup" />
+        <template v-else>
+          <div class="login-warnings" tabindex="-1" data-initial-focus>
+            <TbBanner v-if="warnings.failed > 0" tone="warning">{{ tr('지난 확인 뒤 틀린 코드가 {n}번 있었어요. 직접 한 일이 아니면 비밀번호를 바꿔 주세요.', { n: warnings.failed }) }}</TbBanner>
+            <TbBanner v-if="warnings.left <= LOW_RECOVERY" tone="warning">{{ tr('복구 코드가 {n}개 남았어요. 새로 받아 두세요.', { n: warnings.left }) }}</TbBanner>
+          </div>
+          <TbButton variant="primary" @click="arrive">{{ tr('계속') }}</TbButton>
+        </template>
+        <TbButton v-if="step !== 'notes' && !recoveryCodes.length" variant="ghost" :disabled="busy" @click="restart()">{{ tr('비밀번호 다시 입력') }}</TbButton>
+      </div>
+      <div v-else class="auth-form-inner">
         <h2>{{ tr('로그인') }}</h2>
         <p v-if="sessionNotice.lostBoard && !session.userId" class="input-field-help" role="status">{{ tr('로그인이 끝나서, 저장을 확인하지 못한 프로젝트 캔버스 변경이 사라졌어요. 다시 로그인하면 마지막으로 저장된 보드를 볼 수 있어요.') }}</p>
         <p v-if="sessionNotice.lostDraft && !session.userId" class="input-field-help" role="status">{{ tr('로그인이 끝나서, 저장하지 않은 업무 내용이 사라졌어요. 다시 로그인하면 마지막으로 저장한 내용을 볼 수 있어요.') }}</p>
@@ -93,4 +174,10 @@ form { display: grid; }
 .login-reset { font-size: var(--type-caption-size); }
 form .input-field-help { margin: var(--space-sm) 0 0; }
 .login-social-note { margin: var(--space-md) 0 0; text-align: center; }
+.login-steps { display: grid; gap: var(--sp-16); width: 100%; max-width: calc(var(--sp-40) * 9); }
+.login-steps > .tb-button { justify-self: start; }
+.login-steps :is(h2, h3, p) { margin: 0; }
+.login-steps h3 { font-size: var(--t-title-3-size); line-height: var(--t-title-3-line); font-weight: var(--t-title-3-weight); }
+.login-step-head { display: grid; gap: var(--sp-16); }
+.login-warnings { display: grid; gap: var(--sp-8); }
 </style>

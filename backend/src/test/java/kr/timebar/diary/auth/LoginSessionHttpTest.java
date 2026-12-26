@@ -58,11 +58,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql",
+                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
         "app.security.jwt.secret=" + LoginSessionHttpTest.SECRET,
+        "app.security.admin-2fa.enabled=false",
         "management.health.redis.enabled=false"})
 @AutoConfigureMockMvc
 @Timeout(120)
@@ -379,7 +380,7 @@ class LoginSessionHttpTest {
     @Test void aRolledBackChangeIssuesNothing() throws Exception {
         var me = member();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            settings.password(me.id(), Map.of("currentPassword", PASSWORD, "newPassword", NEXT));
+            settings.password(me.id(), Map.of("currentPassword", PASSWORD, "newPassword", NEXT), null, 0, null);
             status.setRollbackOnly();
         });
         assertEquals(List.of(TokenHashSupporter.sha256Hex(me.refresh())), live(me.id()));
@@ -586,5 +587,25 @@ class LoginSessionHttpTest {
         assertEquals(401, call(HttpMethod.GET, "/api/user/profile", value, null).status());
         assertEquals(401, call(HttpMethod.GET, "/api/auth/me", null, null, me.device(), false).status());
         assertEquals(401, refresh(value).status());
+    }
+
+    // --- 관리자 2단계 인증을 끈 서버 ---
+
+    @Test void disabledServerBehavesAsBefore() throws Exception {
+        var boss = superAdmin(); // 비밀번호만으로 토큰과 기기 표시를 바로 받는다
+        assertFalse(boss.access().isEmpty());
+        assertNotNull(boss.device());
+        assertEquals(200, call(HttpMethod.GET, "/api/admin/stats", boss.access(), null).status());
+        var state = call(HttpMethod.GET, "/api/admin/2fa", boss.access(), null);
+        assertEquals("{\"enabled\":false,\"locked\":false,\"recoveryLeft\":0}", mapper.writeValueAsString(new java.util.TreeMap<>(mapper.convertValue(state.data(), Map.class))));
+        for (String step : List.of("setup", "confirm", "verify")) {
+            for (var reply : List.of(call(HttpMethod.POST, "/api/auth/2fa/" + step, null, Map.of("challenge", "x", "code", "000000")), call(HttpMethod.POST, "/api/admin/2fa/" + step, boss.access(), Map.of()))) {
+                assertEquals(503, reply.status(), step);
+                assertEquals("이 서버에서는 2단계 인증을 쓰지 않아요.", reply.message());
+            }
+        }
+        assertEquals(503, call(HttpMethod.POST, "/api/admin/2fa/recovery-codes", boss.access(), Map.of("password", PASSWORD)).status());
+        assertEquals(503, call(HttpMethod.POST, "/api/admin/users/" + superAdmin().id() + "/2fa-reset", boss.access(), null).status());
+        assertFalse(call(HttpMethod.GET, "/api/admin/policy", boss.access(), null).data().path("adminTwoFactor").asBoolean(true));
     }
 }

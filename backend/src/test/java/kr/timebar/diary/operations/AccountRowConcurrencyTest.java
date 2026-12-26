@@ -6,6 +6,7 @@ import kr.timebar.diary.auth.*;
 import kr.timebar.diary.auth.dto.LoginRequest;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.feature.FeatureStore;
+import kr.timebar.diary.security.AdminTwoFactorProperties;
 import kr.timebar.diary.security.AuthUserPrincipal;
 import kr.timebar.diary.security.JwtProperties;
 import kr.timebar.diary.security.JwtTokenProvider;
@@ -73,13 +74,13 @@ class AccountRowConcurrencyTest {
         @Bean UserRoleStore roles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
         @Bean AuthService auth(UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles) {
             var properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long");
-            return new AuthService(users, tokens, throttles, ENCODER, new PasswordPolicy(), new JwtTokenProvider(properties));
+            return new AuthService(users, tokens, throttles, ENCODER, new PasswordPolicy(), new JwtTokenProvider(properties), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class));
         }
         @Bean SettingsService settings(FeatureStore store, UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth) {
             return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles, auth);
         }
         @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles) {
-            return new AdminService(users, store, tokens, ENCODER, new PasswordPolicy(), roles);
+            return new AdminService(users, store, tokens, ENCODER, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class));
         }
     }
 
@@ -87,6 +88,7 @@ class AccountRowConcurrencyTest {
     @Autowired SettingsService settings;
     @Autowired AdminService admin;
     @Autowired UserRepository users;
+    @Autowired RefreshTokenRepository tokens;
     @Autowired PlatformTransactionManager transactionManager;
 
     private UserEntity account(UserRole role) {
@@ -119,7 +121,7 @@ class AccountRowConcurrencyTest {
 
     static Callable<Object> as(UserEntity operator, Runnable action) {
         return () -> {
-            SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(operator.getId(), operator.getEmail(), "ADMIN"), null, List.of()));
+            SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(operator.getId(), operator.getEmail(), "ADMIN", null, null, operator.getAuthVersion()), null, List.of()));
             try { action.run(); } finally { SecurityContextHolder.clearContext(); }
             return null;
         };
@@ -161,8 +163,16 @@ class AccountRowConcurrencyTest {
     /** 비밀번호 변경은 새 토큰을 주므로 로그인·갱신처럼 잠근 뒤의 계정 상태를 본다(DEC-174). */
     @Test void passwordChangeFailsWhenASuspensionFinishesFirst() throws Exception {
         var user = account(UserRole.USER);
-        assertEquals("ACCOUNT_DISABLED", overlapped(user, row -> row.changeAdminState(UserRole.USER, UserStatus.SUSPENDED), () -> settings.password(user.getId(), Map.of("currentPassword", OLD, "newPassword", NEXT))));
+        assertEquals("ACCOUNT_DISABLED", overlapped(user, row -> row.changeAdminState(UserRole.USER, UserStatus.SUSPENDED), () -> settings.password(user.getId(), Map.of("currentPassword", OLD, "newPassword", NEXT), null, 0, null)));
         assertRow(user, OLD, 1, UserRole.USER, UserStatus.SUSPENDED);
+    }
+
+    /** 강제 로그아웃과 2단계 인증 초기화는 계정 버전만 올린다. 그 전에 받은 토큰의 요청이 뒤늦게 새 로그인을 얻으면 안 된다. */
+    @Test void passwordChangeFailsWhenAForcedLogoutFinishesFirst() throws Exception {
+        var user = account(UserRole.USER);
+        assertEquals("TOKEN_EXPIRED", overlapped(user, UserEntity::invalidateSessions, () -> settings.password(user.getId(), Map.of("currentPassword", OLD, "newPassword", NEXT), null, 0, null)));
+        assertRow(user, OLD, 1, UserRole.USER, UserStatus.ACTIVE);
+        assertEquals(List.of(), tokens.findByUserIdOrderByCreatedAtDesc(user.getId()));
     }
 
     @Test void profileSaveKeepsAPasswordChange() throws Exception {
@@ -202,13 +212,13 @@ class AccountRowConcurrencyTest {
      */
     @Test void adminBeingSuspendedCannotSuspendAnotherAdmin() throws Exception {
         var boss = account(UserRole.ADMIN); var other = account(UserRole.ADMIN);
-        assertEquals("FORBIDDEN", overlapped(boss, row -> row.changeAdminState(UserRole.ADMIN, UserStatus.SUSPENDED), as(boss, () -> admin.updateUser(other.getId(), Map.of("status", "SUSPENDED")))));
+        assertEquals("TOKEN_EXPIRED", overlapped(boss, row -> row.changeAdminState(UserRole.ADMIN, UserStatus.SUSPENDED), as(boss, () -> admin.updateUser(other.getId(), Map.of("status", "SUSPENDED")))));
         assertRow(other, OLD, 0, UserRole.ADMIN, UserStatus.ACTIVE);
     }
 
     @Test void adminLosingTheirRoleCannotRemoveAnotherAdminsRole() throws Exception {
         var boss = account(UserRole.ADMIN); var other = account(UserRole.ADMIN);
-        assertEquals("FORBIDDEN", overlapped(boss, row -> row.changeAdminState(UserRole.USER, UserStatus.ACTIVE), as(boss, () -> admin.updateRoles(other.getId(), Map.of("roles", List.of())))));
+        assertEquals("TOKEN_EXPIRED", overlapped(boss, row -> row.changeAdminState(UserRole.USER, UserStatus.ACTIVE), as(boss, () -> admin.updateRoles(other.getId(), Map.of("roles", List.of())))));
         assertRow(other, OLD, 0, UserRole.ADMIN, UserStatus.ACTIVE);
     }
 
@@ -221,13 +231,13 @@ class AccountRowConcurrencyTest {
         assertRow(boss, OLD, 0, UserRole.ADMIN, UserStatus.ACTIVE);
     }
 
-    /** 권한 확인이 자기 계정을 먼저 읽어 두므로, 잠근 뒤에 다시 읽지 않으면 옛 값이 남는다. */
+    /** 권한 확인이 자기 계정을 먼저 읽어 두므로, 잠근 뒤에 다시 읽지 않으면 옛 값이 남는다. 그 사이 비밀번호가 바뀐 토큰은 거절한다. */
     @Test void adminActingOnTheirOwnAccountKeepsAPasswordChange() throws Exception {
         var boss = account(UserRole.ADMIN);
-        assertEquals("OK", overlapped(boss, PASSWORD_CHANGE, as(boss, () -> admin.logout(boss.getId()))));
-        assertRow(boss, NEXT, 2, UserRole.ADMIN, UserStatus.ACTIVE);
+        assertEquals("TOKEN_EXPIRED", overlapped(boss, PASSWORD_CHANGE, as(boss, () -> admin.logout(boss.getId()))));
+        assertRow(boss, NEXT, 1, UserRole.ADMIN, UserStatus.ACTIVE);
         var other = account(UserRole.ADMIN);
-        assertEquals("OK", overlapped(other, PASSWORD_CHANGE, as(other, () -> admin.updateRoles(other.getId(), Map.of("roles", List.of("SUPER_ADMIN"))))));
-        assertRow(other, NEXT, 2, UserRole.ADMIN, UserStatus.ACTIVE);
+        assertEquals("TOKEN_EXPIRED", overlapped(other, PASSWORD_CHANGE, as(other, () -> admin.updateRoles(other.getId(), Map.of("roles", List.of("SUPER_ADMIN"))))));
+        assertRow(other, NEXT, 1, UserRole.ADMIN, UserStatus.ACTIVE);
     }
 }

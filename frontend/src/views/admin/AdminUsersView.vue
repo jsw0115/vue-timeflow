@@ -1,13 +1,13 @@
 <script setup>
 import { tr } from '../../store/locale'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { session } from '../../features/auth/session.js'
-import { adminAccess, adminClient } from '../../features/admin/admin.js'
+import { adminAccess, adminClient, adminVerify, twoFactorStatus } from '../../features/admin/admin.js'
 import { ACCOUNT_ROLES, CLOSED_STATE, adminErrorText, hasAdminRole, toUserRow } from '../../features/admin/adminClient.mjs'
 
 /**
@@ -67,13 +67,16 @@ function stateClass(s) {
 const busy = ref('')
 const notice = ref('')
 const actionError = ref('')
-async function act(key, task, done) {
+/** offline은 연결이 끊겼을 때 대신 보일 안내다. */
+async function act(key, task, done, offline) {
   if (busy.value) return
   busy.value = key
   actionError.value = ''
   notice.value = ''
-  try { await task(); notice.value = done; await load() } catch (e) { actionError.value = adminErrorText(e) } finally { busy.value = '' }
+  try { await task(); notice.value = done; await load() } catch (e) { actionError.value = (e.status == null && offline) || adminErrorText(e) } finally { busy.value = '' }
 }
+/** act()를 부르는 단추의 막힘. 누른 단추는 보내는 동안에도 disabled로 막지 않는다. 막으면 포커스가 풀려, 다시 확인하는 창을 닫아도 돌아오지 못한다 */
+const sending = (key) => (busy.value === key ? { 'aria-disabled': 'true', 'aria-busy': 'true' } : { disabled: !!busy.value })
 const isSuper = computed(() => (adminAccess.roles ?? []).includes('SUPER_ADMIN'))
 /** 이 행의 정지·로그아웃을 내가 할 수 있는지. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다. */
 const canManage = (u) => isSuper.value || !hasAdminRole(u.roles)
@@ -98,6 +101,7 @@ function closeRoles() {
 function toggleRole(id) {
   draftRoles.value = draftRoles.value.includes(id) ? draftRoles.value.filter((value) => value !== id) : [...draftRoles.value, id]
 }
+watch(() => adminVerify.done, (done) => { if (done) roleError.value = actionError.value = '' })
 async function saveRoles() {
   const u = editingRoles.value
   if (!u || busy.value) return
@@ -114,6 +118,7 @@ async function saveRoles() {
 }
 
 async function toggleBlock(u) {
+  if (busy.value) return
   const next = u.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED'
   const label = tr(next === 'SUSPENDED' ? '정지' : '활성')
   if (!(await tbConfirm({
@@ -125,6 +130,7 @@ async function toggleBlock(u) {
   act('status:' + u.id, () => adminClient.setStatus(u, next), tr('{name}님을 {state} 상태로 바꿨어요.', { name: u.name, state: label }))
 }
 async function forceLogout(u) {
+  if (busy.value) return
   if (!(await tbConfirm({
     tone: 'destructive',
     title: tr('{name}님을 모든 기기에서 로그아웃할까요?', { name: u.name }),
@@ -132,6 +138,16 @@ async function forceLogout(u) {
     confirmLabel: tr('로그아웃'),
   }))) return
   act('logout:' + u.id, () => adminClient.forceLogout(u), tr('{name}님을 모든 기기에서 로그아웃했어요.', { name: u.name }))
+}
+async function resetTwoFactor(u) {
+  if (busy.value) return
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('‘{name}’의 2단계 인증을 초기화할까요?', { name: u.name }),
+    description: tr('등록한 인증 앱과 복구 코드가 지워지고 모든 기기에서 로그아웃돼요. 본인이 요청했는지 먼저 확인해 주세요. 비밀번호가 새었을 수 있으면 초기화하지 마세요. 먼저 등록한 사람이 계정을 갖게 돼요.'),
+    confirmLabel: tr('초기화'),
+  }))) return
+  act('2fa:' + u.id, () => adminClient.resetTwoFactor(u), tr('2단계 인증을 초기화했어요. 다음에 로그인할 때 다시 등록해요.'), '초기화하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
 }
 </script>
 
@@ -171,15 +187,16 @@ async function forceLogout(u) {
     <div class="row" style="grid-template-columns: 1.1fr 1.6fr 1.3fr .8fr 1fr 1.8fr" v-for="u in visible" :key="u.id">
       <label>{{ u.name }}</label>
       <span>{{ u.email }}</span>
-      <span class="user-roles"><small v-for="label in u.roleLabels" :key="label" class="tag">{{ tr(label) }}</small><small v-if="!u.roleLabels.length" class="form-note" style="margin: 0">{{ tr('일반') }}</small></span>
+      <span class="user-roles"><small v-for="label in u.roleLabels" :key="label" class="tag">{{ tr(label) }}</small><small v-if="!u.roleLabels.length" class="form-note" style="margin: 0">{{ tr('일반') }}</small><small v-if="twoFactorStatus.enabled && u.twoFactor === false" class="tag">{{ tr('2단계 인증 등록 전') }}</small></span>
       <span class="badge" :class="stateClass(u.state)">{{ tr(u.state) }}</span>
       <span class="figure">{{ u.joined }}</span>
       <span v-if="u.status === 'DELETED' || u.state === CLOSED_STATE" class="form-note" style="margin: 0">{{ u.status === 'DELETED' ? tr('삭제된 계정') : tr('본인이 탈퇴해 닫힌 계정') }}</span>
       <span v-else style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
         <button v-if="isSuper" class="review user-roles-edit" style="margin: 0" :disabled="!!busy" @click="openRoles(u)">{{ tr('역할 관리') }}</button>
         <template v-if="u.id !== session.userId && canManage(u)">
-          <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'status:' + u.id ? 'true' : undefined" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
-          <button class="review" style="margin: 0" :disabled="!!busy" :aria-busy="busy === 'logout:' + u.id ? 'true' : undefined" @click="forceLogout(u)">{{ busy === 'logout:' + u.id ? tr('처리하는 중') : tr('강제 로그아웃') }}</button>
+          <button class="review" style="margin: 0" v-bind="sending('status:' + u.id)" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
+          <button class="review" style="margin: 0" v-bind="sending('logout:' + u.id)" @click="forceLogout(u)">{{ busy === 'logout:' + u.id ? tr('처리하는 중') : tr('강제 로그아웃') }}</button>
+          <button v-if="twoFactorStatus.enabled && hasAdminRole(u.roles)" class="review" style="margin: 0" v-bind="sending('2fa:' + u.id)" @click="resetTwoFactor(u)">{{ busy === '2fa:' + u.id ? tr('처리하는 중') : tr('2단계 인증 초기화') }}</button>
         </template>
         <small v-else-if="u.id === session.userId" class="form-note" style="margin: 0">{{ tr('내 계정') }}</small>
         <small v-else class="form-note" style="margin: 0">{{ tr('관리자 계정은 최고 관리자만 바꿀 수 있어요') }}</small>

@@ -7,11 +7,11 @@ import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
-import { apiRequest } from '../../features/auth/apiRequest.js'
+import { adminRequest } from '../../features/admin/admin.js'
 import { adminErrorText, afterBlockedDelete } from '../../features/admin/adminClient.mjs'
 import { CONTENT_KINDS, contentError, createContentClient } from '../../features/admin/contentClient.mjs'
 
-const client = createContentClient({ request: apiRequest })
+const client = createContentClient({ request: adminRequest })
 const rows = ref([])
 const status = ref('loading')
 const loadError = ref('')

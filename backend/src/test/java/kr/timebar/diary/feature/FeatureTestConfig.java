@@ -31,7 +31,7 @@ public class FeatureTestConfig {
         jdbc.execute("CREATE TABLE planner_item(id BIGINT PRIMARY KEY,date DATE)");
         // 기록 연결(PR-08)이 소유자·삭제 여부를 확인하는 할 일 열만 둔다
         jdbc.execute("CREATE TABLE task(id VARCHAR(26) PRIMARY KEY,user_id VARCHAR(36) NOT NULL,title VARCHAR(200) NOT NULL,d_at TIMESTAMP(6) NULL)");
-        new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V6__frontend_feature_records.sql"), new ClassPathResource("db/workspace/V9__idempotency_key.sql"), new ClassPathResource("db/workspace/V10__record_link.sql"), new ClassPathResource("db/workspace/V11__group_share_level.sql"), new ClassPathResource("db/workspace/V12__challenge_checkin.sql"), new ClassPathResource("db/workspace/V14__user_roles.sql"), new ClassPathResource("db/workspace/V15__portfolio_attachment.sql")).execute(source);
+        new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V6__frontend_feature_records.sql"), new ClassPathResource("db/workspace/V9__idempotency_key.sql"), new ClassPathResource("db/workspace/V10__record_link.sql"), new ClassPathResource("db/workspace/V11__group_share_level.sql"), new ClassPathResource("db/workspace/V12__challenge_checkin.sql"), new ClassPathResource("db/workspace/V14__user_roles.sql"), new ClassPathResource("db/workspace/V15__portfolio_attachment.sql"), new ClassPathResource("db/workspace/V17__admin_two_factor.sql")).execute(source);
         return source;
     }
     @Bean DataSourceTransactionManager transactionManager(DataSource source) { return new DataSourceTransactionManager(source); }
@@ -71,7 +71,8 @@ public class FeatureTestConfig {
     @Bean kr.timebar.diary.social.PeopleFinder peopleFinder(UserRepository users, SocialService social) { return new kr.timebar.diary.social.PeopleFinder(users, social); }
     @Bean kr.timebar.diary.records.ContactAccounts contactAccounts(FeatureStore store, kr.timebar.diary.social.PeopleFinder people) { return new kr.timebar.diary.records.ContactAccounts(store, people); }
     @Bean UserRoleStore userRoles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
-    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles) { return new AdminService(users, store, tokens, encoder, passwords, roles); }
+    @Bean AdminTwoFactorStore twoFactorStore(JdbcTemplate jdbc) { return new AdminTwoFactorStore(jdbc); }
+    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor); }
     @Bean LoginThrottleRepository throttles() { return mock(LoginThrottleRepository.class); }
     @Bean SettingsService settings(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles) { return new SettingsService(store, users, encoder, passwords, tokens, throttles, mock(AuthService.class)); }
     @Bean WithdrawalService withdrawals(UserRepository users, UserRoleStore roles, SettingsService settings) { return new WithdrawalService(users, roles, settings); }

@@ -41,6 +41,8 @@ services:
       DB_USERNAME: timeflow
       DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to a random 32-byte minimum value}
+      ADMIN_2FA_KEY: ${ADMIN_2FA_KEY:?Set ADMIN_2FA_KEY to a random 32-byte minimum value}
+      ADMIN_2FA_ENABLED: ${ADMIN_2FA_ENABLED:-true}
       CHAT_ENABLED: "true"
       REDIS_HOST: redis
       REDIS_PORT: "6379"

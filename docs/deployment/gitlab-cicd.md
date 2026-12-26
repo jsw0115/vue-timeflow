@@ -105,9 +105,11 @@ nano infra/deploy/.env
 | MYSQL_ROOT_PASSWORD | 별도 DB root 비밀번호 |
 | REDIS_PASSWORD | 별도 Redis 비밀번호 |
 | JWT_SECRET | UTF-8 32바이트 이상 무작위 값. 릴리스마다 변경하지 않음 |
+| ADMIN_2FA_KEY | 관리자 인증 앱 비밀 값의 암호화 키. UTF-8 32바이트 이상 무작위 값이며 JWT_SECRET과 다르게 만든다. 기능을 꺼도 필요하고, 없으면 Compose·backup.sh·release.sh가 멈춘다 |
+| ADMIN_2FA_ENABLED | 관리자 2단계 인증. 기본 true. 켜고 끄는 순서는 [운영 매뉴얼](../operations/runbook.md#관리자-2단계-인증) |
 | WEB_PORT | 로컬 점검 포트. 기본 8088 |
 | APP_DOMAIN | 실제 소유한 도메인 |
-| APP_ORIGIN | https://<실제 APP_DOMAIN> |
+| APP_ORIGIN | 새 서버는 관리자 2단계 인증 등록을 마칠 때까지 http://localhost:8088, 공개할 때 https://<실제 APP_DOMAIN> |
 | HOLIDAYS_REFRESH | 기본 true. 아래 바깥 요청을 막아야 하면 false |
 
 API 서버는 업무일지의 한국 공휴일을 갱신하려고 시작할 때와 하루 한 번 `https://holidays.hyunbin.page/{연도}.json`에 요청합니다(올해·내년, 2026-12-23 추가). 보내는 것은 연도뿐이고 계정이나 업무 내용은 보내지 않습니다. 방화벽으로 막혔거나 응답이 잘못되면 가진 목록을 그대로 쓰고 서비스는 계속됩니다. 목록이 없는 연도는 화면에 "공휴일 자료 없음"으로 나옵니다. 내장 목록은 2025~2027년입니다.
@@ -145,6 +147,8 @@ sh scripts/deploy/release.sh '<성공한 파이프라인의 전체 40자리 SHA>
 
 도메인 A 레코드를 서버 공인 IP로 지정한다. AAAA를 등록했다면 IPv6도 같은 서버로 연결되어야 한다. 서버·클라우드 방화벽에서 TCP 80/443을 열고 포트 충돌을 확인한다. HTTP/3 사용 시 UDP 443도 열 수 있다. DB 3306·Redis 6379·API 8080은 공개하지 않는다.
 
+관리자 2단계 인증의 첫 등록은 공개 전에 마친다([운영 매뉴얼의 켜는 순서](../operations/runbook.md#관리자-2단계-인증)).
+
 APP_DOMAIN·APP_ORIGIN을 채운 뒤 실행한다.
 
 ```bash
@@ -163,6 +167,8 @@ docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml exec -T 
 ```
 
 ## 8. 다음 릴리스·백업·롤백
+
+2단계 인증이 없던 서버를 올릴 때는 `git pull` 뒤 배포하기 전에 `.env`에 `ADMIN_2FA_KEY`를 직접 더하고 [운영 매뉴얼의 켜는 순서](../operations/runbook.md#관리자-2단계-인증)를 따른다.
 
 ```bash
 cd /opt/timeflow
@@ -183,7 +189,7 @@ sh scripts/deploy/release.sh '<새 성공 커밋 SHA>' --https
 | BuildKit 권한 오류 | 자체 Runner의 namespace/mount 정책 |
 | Registry pull 401/403 | read_registry 권한·사용자명·이미지 경로·만료 |
 | 이미지 작업 없음 | 병합 브랜치가 기본 브랜치인지 |
-| API unhealthy | docker compose logs --tail=100 api, DB/Redis health·JWT_SECRET |
+| API unhealthy | docker compose logs --tail=100 api, DB/Redis health·JWT_SECRET·ADMIN_2FA_KEY |
 | HTTPS 실패 | DNS A/AAAA·80/443·포트 충돌·Caddy 로그 |
 | 새로고침·채팅 문제 | 루트 base 빌드·SPA fallback·SSE 설정 |
 

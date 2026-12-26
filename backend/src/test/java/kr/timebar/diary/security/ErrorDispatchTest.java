@@ -84,4 +84,9 @@ class ErrorDispatchTest {
             assertEquals("never", environment.getProperty(name), name);
         }
     }
+
+    /** 이 앱은 관리자 서비스가 없어 키 없이 뜬다. 값은 개발자의 환경에 따라 달라, 설정에 두 칸이 이어져 있는지만 본다. */
+    @Test void theTwoFactorSwitchAndKeyAreWired() {
+        for (String name : new String[]{"app.security.admin-2fa.enabled", "app.security.admin-2fa.key"}) assertTrue(environment.containsProperty(name), name);
+    }
 }

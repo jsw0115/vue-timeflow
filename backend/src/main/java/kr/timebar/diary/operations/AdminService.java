@@ -22,8 +22,9 @@ public class AdminService {
     private final PasswordEncoder encoder;
     private final PasswordPolicy passwords;
     private final UserRoleStore roles;
-    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles) {
-        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles;
+    private final AdminTwoFactorStore twoFactor;
+    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor) {
+        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor;
     }
     /** 관리자 역할이 하나라도 있는 활성 계정인지 확인한다(관리자 창 입장·통계). */
     public void requireAdmin() {
@@ -47,7 +48,7 @@ public class AdminService {
             try { accountRole = AccountRole.valueOf(role); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 역할입니다."); }
         }
         if (status != null) { try { UserStatus.valueOf(status); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 상태입니다."); } }
-        var stored = roles.storedByUser(); final AccountRole wanted = accountRole;
+        var stored = roles.storedByUser(); var registered = twoFactor.registeredIds(); final AccountRole wanted = accountRole;
         var records = users.findAll().stream()
             // 탈퇴로 닫힌 계정은 저장된 상태가 ACTIVE여도 ACTIVE로 거를 때는 뺀다
             .filter(user -> status == null || status.equals(user.getStatus().name()) && !(status.equals("ACTIVE") && user.isClosedByWithdrawal()))
@@ -55,12 +56,14 @@ public class AdminService {
             .sorted(Comparator.comparing(UserEntity::getId))
             .map(user -> Map.entry(user, UserRoleStore.effective(user, stored.getOrDefault(user.getId(), Set.of()))))
             .filter(entry -> role == null || (wanted != null ? entry.getValue().contains(wanted) : role.equals(entry.getKey().getRole().name())))
-            .map(entry -> userResponse(entry.getKey(), entry.getValue())).toList();
+            .map(entry -> userResponse(entry.getKey(), entry.getValue(), registered.contains(entry.getKey().getId()))).toList();
         return FeaturePage.of(records, null, null, q, null, page, size);
     }
     public Map<String,Object> getUser(String id) { require(OPS, REVIEW, SYSTEM); return userResponse(account(id)); }
     /** 계정 만들기는 최고 관리자만 한다(DEC-51). 역할은 만든 뒤 역할 바꾸기로 준다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> createUser(Map<String,Object> body) {
+        requireLiveActor(locked(CurrentUser.id()));
         require(); FeatureInput.keys(body, Set.of("email", "nickname", "password"));
         String email = FeatureInput.requiredText(body, "email").toLowerCase(Locale.ROOT);
         if (!email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) FeatureInput.fail("이메일을 확인해주세요.");
@@ -89,12 +92,14 @@ public class AdminService {
         if (id.equals(CurrentUser.id()) && status != UserStatus.ACTIVE) throw new ApiException(ErrorCode.CONFLICT, "자신의 활성 상태는 유지해야 합니다.");
         if (closes && roles.effective(account).contains(AccountRole.SUPER_ADMIN)) requireOtherSuperAdmin(account, locked.values());
         if (body.get("nickname") != null) { String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다."); account.changeProfile(nickname); }
+        if (status == UserStatus.DELETED) twoFactor.deleteAll(id);
         account.changeAdminState(account.getRole(), status); revoke(account);
         audit("USER_UPDATE", id, Map.of("status", status.name())); return userResponse(account);
     }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteUser(String id) { updateUser(id, Map.of("status", "DELETED")); }
-    public void logout(String id) { var account = locked(id); var mine = require(OPS); guardAdminTarget(mine, account); account.invalidateSessions(); revoke(account); audit("FORCE_LOGOUT", id, Map.of()); }
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void logout(String id) { var account = lockedWithActor(id, false).get(id); var mine = require(OPS); guardAdminTarget(mine, account); account.invalidateSessions(); revoke(account); audit("FORCE_LOGOUT", id, Map.of()); }
     /**
      * 역할 바꾸기(최고 관리자만, DEC-34). S1에서는 관리자 역할만 줄 수 있고 선배·채용 파트너는 줄 수 없다(DEC-52).
      * 자기 최고 관리자는 뺄 수 없고, 활성 최고 관리자가 한 명은 남아야 한다. 바꾸면 그 계정의 로그인을 모두 끊는다.
@@ -121,11 +126,24 @@ public class AdminService {
         var next = EnumSet.copyOf(requested);
         roles.stored(id).stream().filter(role -> !role.isGrantable()).forEach(next::add);
         roles.replace(id, next, CurrentUser.id());
+        if (!AccountRole.hasAdmin(next)) twoFactor.deleteAll(id);
         account.changeAdminState(AccountRole.hasAdmin(next) ? UserRole.ADMIN : UserRole.USER, account.getStatus()); revoke(account);
         var added = next.stream().filter(role -> !before.contains(role)).map(Enum::name).sorted().toList();
         var removed = before.stream().filter(role -> !next.contains(role)).map(Enum::name).sorted().toList();
         audit("USER_ROLES", id, Map.of("added", added, "removed", removed));
         return userResponse(account, next);
+    }
+    /**
+     * 2단계 인증을 초기화할 다른 관리자의 계정을 잠그고, 최고 관리자의 요청인지 잠근 뒤의 값으로 확인한다. 지우고 끊는 일은 AdminTwoFactorService가 한다.
+     * 부르는 쪽이 READ_COMMITTED여야 한다(lockedWithActor).
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public UserEntity lockForTwoFactorReset(String id) {
+        var account = lockedWithActor(id, false).get(id);
+        require();
+        if (id.equals(CurrentUser.id())) throw new ApiException(ErrorCode.CONFLICT, "자신의 2단계 인증은 초기화할 수 없어요. 인증 앱 바꾸기를 써 주세요.");
+        if (!AccountRole.hasAdmin(roles.effective(account))) throw new ApiException(ErrorCode.CONFLICT, "관리자 계정이 아니에요.");
+        return account;
     }
     /** 관리자 역할이 있는 계정의 상태는 최고 관리자만 바꾼다. */
     private void guardAdminTarget(Set<AccountRole> mine, UserEntity target) {
@@ -203,7 +221,7 @@ public class AdminService {
     private UserEntity locked(String id) { return users.findByIdForUpdate(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
     /**
      * 관리자 자신과 대상을 ID 순서로 잠근다(IMP-053). 대상이 최고 관리자이고 요청이 그 자리를 줄이면 다른 최고 관리자도 함께 잠근다(WithdrawalService와 같은 순서).
-     * 뒤의 권한 확인과 남는 사람 세기는 잠근 뒤의 값으로 한다. 누구를 잠글지 먼저 읽으므로 부르는 쪽이 READ_COMMITTED여야 한다.
+     * 잠근 뒤 관리자 자신의 로그인이 아직 살아 있는지 본다. 뒤의 권한 확인과 남는 사람 세기는 잠근 뒤의 값으로 한다. 누구를 잠글지 먼저 읽으므로 부르는 쪽이 READ_COMMITTED여야 한다.
      */
     private Map<String,UserEntity> lockedWithActor(String id, boolean dropsSuperAdmin) {
         // 대소문자나 끝 공백이 다른 ID는 자기 계정 확인을 지나치므로 없는 계정으로 본다
@@ -212,7 +230,13 @@ public class AdminService {
         if (dropsSuperAdmin && roles.effective(account(id)).contains(AccountRole.SUPER_ADMIN)) ids.addAll(roles.superAdminIds(users.findAll()));
         var rows = new LinkedHashMap<String,UserEntity>();
         for (String each : ids) rows.put(each, locked(each));
+        requireLiveActor(rows.get(CurrentUser.id()));
         return rows;
+    }
+    /** access 토큰은 로그아웃 뒤에도 만료까지 산다. 계정을 바꾸기 전에 관리자 자신의 행을 잠그고 부른다. */
+    private void requireLiveActor(UserEntity actor) {
+        var me = CurrentUser.principal();
+        SettingsService.requireLiveLogin(actor, me.authVersion(), me.sid(), tokens);
     }
     /** 감사 로그는 시스템, 콘텐츠는 콘텐츠, 공지는 운영·CS와 콘텐츠가 다룬다. */
     private void requireFor(FeatureType type) {
@@ -224,10 +248,12 @@ public class AdminService {
         }
     }
     private Map<String,Object> userResponse(UserEntity user) { return userResponse(user, roles.effective(user)); }
-    private Map<String,Object> userResponse(UserEntity user, Set<AccountRole> accountRoles) {
+    private Map<String,Object> userResponse(UserEntity user, Set<AccountRole> accountRoles) { return userResponse(user, accountRoles, twoFactor.registered(user.getId())); }
+    private Map<String,Object> userResponse(UserEntity user, Set<AccountRole> accountRoles, boolean registered) {
         var result = new LinkedHashMap<String,Object>();
         result.put("id", user.getId()); result.put("name", user.getNickname()); result.put("nickname", user.getNickname()); result.put("email", user.getEmail());
         result.put("role", user.getRole().name()); result.put("roles", accountRoles.stream().map(Enum::name).sorted().toList());
+        if (AccountRole.hasAdmin(accountRoles)) result.put("twoFactor", registered); // 인증 앱을 등록했는지. 관리자가 아니면 칸이 없다
         result.put("status", user.getStatus().name()); result.put("closed", user.isClosedByWithdrawal()); result.put("createdAt", Objects.toString(user.getCreatedAt(), ""));
         return result;
     }

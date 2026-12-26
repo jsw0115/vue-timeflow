@@ -51,6 +51,8 @@ globalThis.fetch = async (url, options = {}) => {
   if (server.offline) throw new TypeError('Failed to fetch')
   const body = options.body ? JSON.parse(options.body) : {}
   const issue = (user) => ({ accessToken: `${user}-access-${++server.count}`, refreshToken: `${user}-refresh-${server.count}` })
+  if (url.endsWith('/auth/login') && body.email.startsWith('admin')) return reply(200, { twoFactor: 'setup', challenge: 'fake-challenge-1' })
+  if (url.endsWith('/auth/2fa/confirm')) return reply(200, { userId: 'admin1', email: 'admin1', nickname: 'admin1', role: 'ADMIN', ...issue('admin1'), recoveryCodes: ['FAKERECOVERYCODE'] })
   if (url.endsWith('/auth/login')) return reply(200, { userId: body.email, email: body.email, nickname: body.email, role: 'USER', ...issue(body.email) })
   if (url.endsWith('/auth/refresh')) return server.revoked ? reply(401) : reply(200, issue(body.refreshToken.split('-')[0]))
   if (url.endsWith('/user/sessions')) { if (server.refusing) return reply(409); server.revoked = true; return reply(204) }
@@ -107,6 +109,17 @@ test('웹: sessionStorage만 쓰고 바로 그리며, 플러그인과 Capacitor�
   assert.deepEqual([disk.size, calls.length], [0, 0])
   // @capacitor/core는 불러오기만 해도 전역 Capacitor를 만든다
   assert.equal(globalThis.Capacitor, undefined)
+})
+
+test('only session fields are stored: 관리자 확인을 마치기 전에는 기기에 아무것도 쓰지 않고, 마친 뒤에도 로그인 값만 쓴다', async () => {
+  const app = await launch(), { challenge } = await app.login('admin1', 'password-1')
+  const { finish, recoveryCodes } = await app.checkTwoFactor('confirm', { challenge, code: '123456' })
+  await turn()
+  assert.deepEqual([recoveryCodes, { ...app.session }, did('internalSetItem'), vault.size, tab.size, [...disk.keys()]], [['FAKERECOVERYCODE'], {}, [], 0, 0, [MARK]])
+  await finish()
+  await until(stored)
+  assert.deepEqual([Object.keys(stored()).sort(), did('internalSetItem').length, tab.size], [['accessToken', 'email', 'nickname', 'refreshToken', 'role', 'userId'], 1, 0])
+  assert.ok(![...vault.values(), ...disk.values()].join('\n').match(/FAKERECOVERYCODE|fake-challenge|123456/))
 })
 
 test('앱: 로그인하면 웹과 같은 JSON을 이 기기에서만 읽히게 저장하고, 껐다 켜면 되살린 뒤 그린다', async () => {

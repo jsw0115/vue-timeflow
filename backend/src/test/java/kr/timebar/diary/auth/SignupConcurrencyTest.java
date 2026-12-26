@@ -5,6 +5,7 @@ import jakarta.persistence.EntityManagerFactory;
 import kr.timebar.diary.auth.dto.SignupRequest;
 import kr.timebar.diary.common.ApiExceptionHandler;
 import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.security.AdminTwoFactorProperties;
 import kr.timebar.diary.security.JwtProperties;
 import kr.timebar.diary.security.JwtTokenProvider;
 import org.junit.jupiter.api.Test;
@@ -63,7 +64,7 @@ class SignupConcurrencyTest {
                 return "hash";
             });
             var properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long");
-            return new AuthService(users, tokens, throttles, encoder, new PasswordPolicy(), new JwtTokenProvider(properties));
+            return new AuthService(users, tokens, throttles, encoder, new PasswordPolicy(), new JwtTokenProvider(properties), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class));
         }
     }
 

@@ -6,12 +6,12 @@ import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
-import { apiRequest } from '../../features/auth/apiRequest.js'
+import { adminRequest } from '../../features/admin/admin.js'
 import { adminErrorText, afterBlockedDelete } from '../../features/admin/adminClient.mjs'
 import { NOTICE_FILTERS, createNoticeClient, noticeError, noticeState } from '../../features/notices/notices.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 
-const client = createNoticeClient({ request: apiRequest })
+const client = createNoticeClient({ request: adminRequest })
 // 서버의 사용자 공지 조건은 서울 날짜 기준이다. 관리자 화면도 같은 날짜로 상태를 보인다
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date()) || localDate()
 const notices = ref([])

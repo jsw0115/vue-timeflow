@@ -12,7 +12,8 @@ const POLICY = {
   uploads: { attachmentMaxBytes: 10485760, backupMaxBytes: 8388608 },
   retention: { idempotencyKeyDays: 7 },
   roles: ['USER', 'ADMIN'],
-  unsupported: ['adminTwoFactor', 'ipAllowlist', 'operatorRoles', 'signupControl', 'emailVerification', 'dataRetention', 'dormantAccounts'],
+  adminTwoFactor: true,
+  unsupported: ['ipAllowlist', 'operatorRoles', 'signupControl', 'emailVerification', 'dataRetention', 'dormantAccounts'],
 }
 
 test('시간·크기 문구', () => {
@@ -32,6 +33,12 @@ test('구획별 행은 서버 값으로 만들고 지원하지 않는 항목은 
   assert.ok(policySections({}).flatMap((s) => s.rows).every((row) => row.value === '—' || row.unsupported || row.value === '—'))
 })
 
+test('관리자 2단계 인증은 서버가 준 켜짐 여부를 보이고, 값이 없으면 —다. IP 허용 목록은 여전히 지원하지 않는다', () => {
+  const security = (policy) => Object.fromEntries(policySections(policy).find((s) => s.id === 'security').rows.map((row) => [row.label, row.value]))
+  assert.deepEqual([POLICY, { ...POLICY, adminTwoFactor: false }, { ...POLICY, adminTwoFactor: undefined }].map((policy) => security(policy)['관리자 2단계 인증']), ['켜짐', '꺼짐', '—'])
+  assert.equal(security(POLICY)['관리자 IP 허용 목록'], '지원하지 않음')
+})
+
 test('서버 unsupported 목록과 화면 이름표의 키가 같다', () => {
   const java = read('../../backend/src/main/java/kr/timebar/diary/contract/AdminPolicyController.java')
   const keys = JSON.parse('[' + java.match(/UNSUPPORTED = List\.of\(([^)]*)\)/)[1] + ']')
@@ -41,7 +48,7 @@ test('서버 unsupported 목록과 화면 이름표의 키가 같다', () => {
 test('화면은 편집 입력·저장 버튼·시연 저장 문구 없이 서버 정책만 보이고 서버 연결 화면으로 표시된다', () => {
   const view = read('../src/views/admin/AdminSettingsView.vue')
   assert.doesNotMatch(view, /v-model\.number|저장하기|저장했어요|자동으로 정리돼요|adminOps/)
-  assert.match(view, /loadPolicy\(apiRequest\)/)
+  assert.match(view, /loadPolicy\(adminRequest\)/)
   assert.match(view, /이 화면에서는 바꿀 수 없어요/)
   assert.match(read('../src/AdminApp.vue'), /SERVER_PATHS = new Set\(\[[^\]]*'\/admin\/settings'/)
 })

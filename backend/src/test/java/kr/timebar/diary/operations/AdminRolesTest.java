@@ -228,6 +228,6 @@ class AdminRolesTest {
         return account;
     }
     private void as(UserEntity account) {
-        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(account.getId(), account.getEmail(), account.getRole().name()), null, List.of()));
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(account.getId(), account.getEmail(), account.getRole().name(), null, null, account.getAuthVersion()), null, List.of()));
     }
 }

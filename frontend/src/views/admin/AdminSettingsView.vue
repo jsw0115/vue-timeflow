@@ -3,7 +3,7 @@
 // 화면에서 바꿔도 서버가 적용하지 않는 값을 편집하게 두면 보안 정책이 바뀐 것처럼 보이므로 편집 입력을 두지 않는다.
 import { tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
-import { apiRequest } from '../../features/auth/apiRequest.js'
+import { adminRequest } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import { loadPolicy, policySections } from '../../features/admin/policy.mjs'
 
@@ -16,7 +16,7 @@ const current = computed(() => sections.value.find((s) => s.id === section.value
 
 async function load() {
   status.value = 'loading'; error.value = ''
-  try { policy.value = await loadPolicy(apiRequest); status.value = 'ready' } catch (e) { error.value = adminErrorText(e); status.value = 'error' }
+  try { policy.value = await loadPolicy(adminRequest); status.value = 'ready' } catch (e) { error.value = adminErrorText(e); status.value = 'error' }
 }
 onMounted(load)
 </script>

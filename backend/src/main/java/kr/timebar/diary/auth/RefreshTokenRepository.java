@@ -25,6 +25,10 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshTokenEntity
     @Query("update RefreshTokenEntity t set t.lastUsedAt = :now where t.tokenHash = :tokenHash and t.lastUsedAt is null and t.revokedAt > :since")
     int reuseOnce(@Param("tokenHash") String tokenHash, @Param("now") LocalDateTime now, @Param("since") LocalDateTime since);
 
+    /** 이 로그인이 아직 로그아웃되지 않았는지. family가 null이면 언제나 false다. */
+    @Query("select count(t) > 0 from RefreshTokenEntity t where t.userId = :userId and t.deviceId = :family and t.revokedAt is null")
+    boolean existsLiveFamily(@Param("userId") String userId, @Param("family") String family);
+
     @Modifying
     @Query("update RefreshTokenEntity t set t.revokedAt = :now where t.userId = :userId and t.deviceId = :family and t.revokedAt is null")
     int revokeFamily(@Param("userId") String userId, @Param("family") String family, @Param("now") LocalDateTime now);

@@ -4,12 +4,11 @@
 import { tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
-import { apiRequest } from '../../features/auth/apiRequest.js'
-import { adminClient } from '../../features/admin/admin.js'
+import { adminClient, adminRequest } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import { DECISIONS, createModerationClient, decisionLabel, isPending } from '../../features/admin/moderation.mjs'
 
-const client = createModerationClient({ request: apiRequest })
+const client = createModerationClient({ request: adminRequest })
 const reports = ref([])
 const names = ref(new Map())
 const status = ref('loading')

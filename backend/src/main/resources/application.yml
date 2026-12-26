@@ -92,6 +92,10 @@ app:
       secret: ${JWT_SECRET:}
       access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:900}
       refresh-ttl-seconds: ${JWT_REFRESH_TTL_SECONDS:1209600}
+    # 켜져 있는데 키가 없거나 UTF-8 32바이트보다 짧으면 서버가 시작하지 않는다
+    admin-2fa:
+      enabled: ${ADMIN_2FA_ENABLED:true}
+      key: ${ADMIN_2FA_KEY:}
   ai:
     provider: ${AI_PROVIDER:}
     api-key: ${AI_API_KEY:}

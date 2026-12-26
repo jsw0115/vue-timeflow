@@ -26,7 +26,6 @@ export function megabytes(bytes) {
 
 /** 서버 unsupported 키 → 화면 이름과 이유. 화면에 있던 설정 중 서버가 적용하지 않는 것만 둔다. */
 export const UNSUPPORTED_LABELS = {
-  adminTwoFactor: '관리자 2단계 인증',
   ipAllowlist: '관리자 IP 허용 목록',
   signupControl: '신규 가입 막기·초대 가입',
   emailVerification: '이메일 인증 필수',
@@ -55,7 +54,8 @@ export function policySections(policy, t = korean) {
       { label: '로그인 잠금', value: p.login ? t('{n}번 실패하면 {m}분 잠금', { n: p.login.maxFailures, m: p.login.lockMinutes }) : '—' },
       { label: '로그인 유지(접근 토큰)', value: durationLabel(p.session?.accessTtlSeconds, t) },
       { label: '자동 로그인 갱신(갱신 토큰)', value: durationLabel(p.session?.refreshTtlSeconds, t) },
-      ...off(['adminTwoFactor', 'ipAllowlist']),
+      { label: '관리자 2단계 인증', value: typeof p.adminTwoFactor === 'boolean' ? t(p.adminTwoFactor ? '켜짐' : '꺼짐') : '—' },
+      ...off(['ipAllowlist']),
     ] },
     { id: 'retention', label: '보관 정책', rows: [
       { label: '재전송 확인 기록', value: p.retention ? t('{n}일 뒤 자동 정리', { n: p.retention.idempotencyKeyDays }) : '—' },

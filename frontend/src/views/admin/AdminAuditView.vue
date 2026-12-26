@@ -2,13 +2,12 @@
 // 감사 로그. 서버가 관리자 조치마다 남긴 기록을 불러 거르고 CSV로 내보낸다. 수정·삭제는 없다(PR-10 UF-117 7-4).
 import { bodyLocale, tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
-import { apiRequest } from '../../features/auth/apiRequest.js'
-import { adminClient } from '../../features/admin/admin.js'
+import { adminClient, adminRequest } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import { SAVE_FAILED, saveBlob, savedText } from '../../features/attachments/saveBlob.mjs'
 import { AUDIT_CATEGORIES, auditCsv, createAuditClient, describeAudit } from '../../features/admin/auditLog.mjs'
 
-const client = createAuditClient({ request: apiRequest })
+const client = createAuditClient({ request: adminRequest })
 const rows = ref([])
 const total = ref(0)
 const capped = ref(false)

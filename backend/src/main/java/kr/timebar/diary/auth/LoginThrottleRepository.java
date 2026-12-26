@@ -15,6 +15,9 @@ public interface LoginThrottleRepository extends JpaRepository<LoginThrottleEnti
 
     boolean existsByKeyTypeAndKeyVal(ThrottleKeyType keyType, String keyVal);
 
+    /** 보여 주기만 할 때 잠그지 않고 읽는다. 횟수를 바꾸는 쪽은 findForUpdate를 쓴다. */
+    Optional<LoginThrottleEntity> findByKeyTypeAndKeyVal(ThrottleKeyType keyType, String keyVal);
+
     /**
      * 제한 행이 없을 때만 만든다. findForUpdate보다 먼저 부른다.
      * 없는 행을 FOR UPDATE로 잠그면 MySQL은 빈 구간만 잠가, 동시에 첫 로그인하는 요청끼리 INSERT에서 교착한다.

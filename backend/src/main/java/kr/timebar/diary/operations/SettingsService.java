@@ -108,26 +108,36 @@ public class SettingsService {
         else store.replace(user, FeatureType.SETTING, "profile", ((Number) previous.get().get("version")).longValue(), Map.of("value", extra));
         return profile(user);
     }
+    /** 잠근 계정의 버전이 토큰과 같고, sid가 있는 토큰이면 그 로그인이 로그아웃되지 않았어야 한다. 잠근 뒤에 부른다(AdminService도 쓴다). */
+    static void requireLiveLogin(UserEntity account, long authVersion, String sid, RefreshTokenRepository tokens) {
+        if (account.getAuthVersion() != authVersion) throw new ApiException(ErrorCode.TOKEN_EXPIRED);
+        if (sid != null && !tokens.existsLiveFamily(account.getId(), sid)) throw new ApiException(ErrorCode.TOKEN_EXPIRED);
+    }
     /**
      * 현재 비밀번호를 확인하고 바꾼다. 계정 행을 잠가 같은 계정의 시도를 한 줄로 세운다. 실패 횟수가 남도록 오류 응답에도 커밋한다.
      * 모든 기기의 토큰을 폐기한 뒤 이 기기의 새 토큰과 기기 표시를 돌려준다(DEC-174). 변경·폐기·발급은 한 트랜잭션이다.
+     * a2는 요청한 토큰의 2단계 확인 시각이다. 비밀번호만으로 확인이 새로 시작되지 않게 그대로 옮긴다.
+     * authVersion은 요청한 토큰의 계정 버전이다. 잠금을 기다리는 사이 강제 로그아웃이나 2단계 인증 초기화가 끝났으면 그 토큰은 이미 무효라 새 토큰을 주지 않는다.
+     * sid는 관리자 토큰에만 있는 로그인 묶음이다. 로그아웃은 계정 버전을 올리지 않으므로, 로그아웃한 토큰으로 코드 없이 새 로그인을 얻지 못하게 묶음이 살아 있는지도 본다.
      */
     @Transactional(noRollbackFor = ApiException.class)
-    public Map.Entry<TokenPairResponse, String> password(String user, Map<String,Object> body) {
+    public Map.Entry<TokenPairResponse, String> password(String user, Map<String,Object> body, Long a2, long authVersion, String sid) {
         FeatureInput.keys(body, Set.of("currentPassword", "newPassword"));
         UserEntity account = locked(user);
         // 잠금을 기다리는 사이 정지되거나 닫힌 계정에는 토큰을 주지 않는다
         if (!account.isActive()) throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
+        requireLiveLogin(account, authVersion, sid, tokens);
         FeatureInput.requiredText(body, "currentPassword"); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다
         // 401이 아닌 이유는 탈퇴 신청과 같다(WithdrawalService.request)
         if (!passwordMatches(account, FeatureInput.text(body, "currentPassword"), "비밀번호 변경")) FeatureInput.fail("비밀번호가 맞지 않아요.");
         // requiredText는 앞뒤 공백을 잘라, 입력한 그대로는 로그인되지 않는 비밀번호를 저장하게 된다
         String password = FeatureInput.text(body, "newPassword"); passwords.validateOrThrow(password);
         account.changePassword(encoder.encode(password)); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC));
-        return auth.startSession(account, UUID.randomUUID().toString()); // 폐기한 뒤에 만들어야 새 토큰이 남는다
+        return auth.startSession(account, UUID.randomUUID().toString(), a2); // 폐기한 뒤에 만들어야 새 토큰이 남는다
     }
     /**
-     * 로그인한 사람의 현재 비밀번호 확인. 비밀번호 변경과 탈퇴 신청이 실패를 함께 센다. 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 둘 다 막는다(로그인은 막지 않는다).
+     * 로그인한 사람의 현재 비밀번호 확인. 비밀번호 변경·탈퇴 신청·관리자의 인증 앱 바꾸기·복구 코드 재발급이 실패를 함께 센다.
+     * 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 모두 막는다(로그인은 막지 않는다).
      * 부르는 쪽은 계정 행을 먼저 잠그고, 오류 응답에도 커밋해야 한다(noRollbackFor). action은 막혔을 때 보일 하려던 일이다.
      * 제한 행은 로그인처럼 잠그기 전에 만든다. 없는 행을 잠그면 MySQL은 빈 구간을 잠가, 여러 계정의 첫 시도끼리 교착한다(IMP-051).
      * PASSWORD 제한 행은 이 메서드만 쓰고 계정이 먼저 잠겨 있으므로, 행이 없는지 보고 만드는 동안 같은 계정의 다른 시도는 끼어들지 못한다(IMP-057).

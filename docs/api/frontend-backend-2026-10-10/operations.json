@@ -1,6 +1,258 @@
 [
   {
     "method": "GET",
+    "route": "/api/admin/2fa",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "AdminTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "recoveryLeft": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "enabled",
+        "locked",
+        "recoveryLeft"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/admin/2fa/confirm",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorResponse",
+    "controller": "AdminTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "accessToken": {
+          "type": "string"
+        },
+        "refreshToken": {
+          "type": "string"
+        },
+        "recoveryCodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 10,
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "accessToken",
+        "refreshToken",
+        "recoveryCodes"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/admin/2fa/recovery-codes",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorResponse",
+    "controller": "AdminTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "password": {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "password"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "recoveryCodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 10,
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "recoveryCodes"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/admin/2fa/setup",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorSetup",
+    "controller": "AdminTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "password": {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "password"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "otpauthUri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "otpauthUri"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/admin/2fa/verify",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorResponse",
+    "controller": "AdminTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "recoveryCode": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸다. 둘 다 있거나 없으면 400이다."
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "accessToken": {
+          "type": "string"
+        },
+        "refreshToken": {
+          "type": "string"
+        },
+        "failedBefore": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "recoveryLeft": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "accessToken",
+        "refreshToken",
+        "failedBefore",
+        "recoveryLeft"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
     "route": "/api/admin/audit",
     "parameters": [
       {
@@ -475,6 +727,20 @@
     "public": false,
     "responseSchema": {
       "type": "object",
+      "properties": {
+        "adminTwoFactor": {
+          "type": "boolean",
+          "description": "이 서버가 관리자 2단계 인증을 적용하는지."
+        },
+        "unsupported": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "maxItems": 500
+        }
+      },
       "additionalProperties": true
     },
     "externalBoundary": false
@@ -659,7 +925,35 @@
     "public": false,
     "responseSchema": {
       "type": "object",
-      "additionalProperties": true
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AdminUser"
+          },
+          "maxItems": 500
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "size",
+        "total"
+      ],
+      "additionalProperties": false
     },
     "externalBoundary": false
   },
@@ -708,8 +1002,7 @@
       "description": "최고 관리자만 만든다. 역할은 만든 뒤 PUT /api/admin/users/{id}/roles로 준다(S1)."
     },
     "responseSchema": {
-      "type": "object",
-      "additionalProperties": true
+      "$ref": "#/components/schemas/AdminUser"
     },
     "externalBoundary": false
   },
@@ -751,8 +1044,7 @@
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false,
     "responseSchema": {
-      "type": "object",
-      "additionalProperties": true
+      "$ref": "#/components/schemas/AdminUser"
     },
     "externalBoundary": false
   },
@@ -800,8 +1092,29 @@
       "description": "정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1)."
     },
     "responseSchema": {
-      "type": "object",
-      "additionalProperties": true
+      "$ref": "#/components/schemas/AdminUser"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/admin/users/{id}/2fa-reset",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "AdminTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "$ref": "#/components/schemas/AdminUser"
     },
     "externalBoundary": false
   },
@@ -876,8 +1189,7 @@
       "description": "최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1)."
     },
     "responseSchema": {
-      "type": "object",
-      "additionalProperties": true
+      "$ref": "#/components/schemas/AdminUser"
     },
     "externalBoundary": false
   },
@@ -1051,6 +1363,228 @@
       },
       "required": [
         "deleted"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/auth/2fa/confirm",
+    "parameters": [
+      {
+        "name": "request",
+        "type": "TwoFactorRequest",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorResponse",
+    "controller": "AdminTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": true,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "challenge": {
+          "type": "string",
+          "minLength": 1
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "challenge",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 36
+        },
+        "email": {
+          "type": "string",
+          "format": "email"
+        },
+        "nickname": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "ADMIN"
+          ]
+        },
+        "accessToken": {
+          "type": "string"
+        },
+        "refreshToken": {
+          "type": "string"
+        },
+        "recoveryCodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 10,
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "userId",
+        "email",
+        "nickname",
+        "role",
+        "accessToken",
+        "refreshToken",
+        "recoveryCodes"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/auth/2fa/setup",
+    "parameters": [
+      {
+        "name": "request",
+        "type": "TwoFactorRequest",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorSetup",
+    "controller": "AdminTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": true,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "challenge": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "challenge"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "otpauthUri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "otpauthUri"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/auth/2fa/verify",
+    "parameters": [
+      {
+        "name": "request",
+        "type": "TwoFactorRequest",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorResponse",
+    "controller": "AdminTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": true,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "challenge": {
+          "type": "string",
+          "minLength": 1
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "recoveryCode": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "challenge"
+      ],
+      "additionalProperties": false,
+      "description": "code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸다. 둘 다 있거나 없으면 400이다."
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 36
+        },
+        "email": {
+          "type": "string",
+          "format": "email"
+        },
+        "nickname": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "ADMIN"
+          ]
+        },
+        "accessToken": {
+          "type": "string"
+        },
+        "refreshToken": {
+          "type": "string"
+        },
+        "failedBefore": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "recoveryLeft": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "userId",
+        "email",
+        "nickname",
+        "role",
+        "accessToken",
+        "refreshToken",
+        "failedBefore",
+        "recoveryLeft"
       ],
       "additionalProperties": false
     },
@@ -11237,7 +11771,7 @@
         "newPassword"
       ],
       "additionalProperties": false,
-      "description": "현재 비밀번호를 확인한 뒤 바꾸고 앞서 준 access·refresh 토큰을 모두 무효로 한다. 바꾼 기기에는 새 토큰 한 쌍을 돌려주고(DEC-174) tb_device 쿠키도 새로 준다. 다른 기기는 다음 요청부터 401이고 다시 로그인해야 한다. 오류 응답에는 토큰이 없고 앞의 로그인이 그대로 남는다. 현재 비밀번호는 로그인처럼 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이다(401이면 화면이 로그인을 다시 시도한다). 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 403(잠김)이며, 이 잠금은 로그인을 막지 않는다. 앞 요청을 기다리는 사이 정지되거나 닫힌 계정도 403(비활성화된 계정)이고 바뀌지 않는다."
+      "description": "현재 비밀번호를 확인한 뒤 바꾸고 앞서 준 access·refresh 토큰을 모두 무효로 한다. 바꾼 기기에는 새 토큰 한 쌍을 돌려주고(DEC-174) tb_device 쿠키도 새로 준다. 다른 기기는 다음 요청부터 401이고 다시 로그인해야 한다. 오류 응답에는 토큰이 없고 앞의 로그인이 그대로 남는다. 현재 비밀번호는 로그인처럼 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이다(401이면 화면이 로그인을 다시 시도한다). 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 403(잠김)이며, 이 잠금은 로그인을 막지 않는다. 앞 요청을 기다리는 사이 정지되거나 닫힌 계정도 403(비활성화된 계정)이고 바뀌지 않는다. 관리자 토큰은 그 로그인이 로그아웃됐으면 401이며, 새 토큰은 앞의 2단계 확인 시각을 그대로 옮긴다."
     },
     "responseSchema": {
       "$ref": "#/components/schemas/TokenPairResponse"

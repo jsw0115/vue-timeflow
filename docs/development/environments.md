@@ -145,6 +145,7 @@ docker compose version
 | DB_URL·DB_DRIVER·DB_SCHEMA | JDBC 주소·MySQL 드라이버·실제 DB명 일치 | 주소에 자격정보 포함 금지 |
 | DB_USERNAME·DB_PASSWORD | API용 DB 계정·비밀번호 | 비밀번호 비밀 |
 | JWT_SECRET | UTF-8 32바이트 이상 무작위 키, 환경별 분리 | 비밀 |
+| ADMIN_2FA_ENABLED·ADMIN_2FA_KEY | 관리자 2단계 인증(기본 true, chat-local만 false)과 인증 앱 비밀 값의 암호화 키. 켜져 있는데 키가 UTF-8 32바이트 미만이면 시작하지 않음. Compose 배포는 꺼도 키 필요 | 키 비밀, JWT_SECRET과 다른 값 |
 | JWT_ISSUER·JWT_*_TTL_SECONDS | 발급자·만료 정책 | 설정값 |
 | CHAT_ENABLED | 채팅 활성화와 chat migration | true면 DB·Redis 필요 |
 | REDIS_HOST·REDIS_PORT·REDIS_PASSWORD | Redis 접속 | 비밀번호 비밀 |
