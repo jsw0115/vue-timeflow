@@ -2,7 +2,7 @@
 
 작성일 2026-11-22. 수정일 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14). 상태는 현재 격리 개발 설치의 물리 스키마입니다.
 
-MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 31개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 29개이며, 컬럼 232개와 물리 FK 16개를 확인했습니다. 2026-11-28에 V14로 `user_role`(컬럼 4개, FK 없음)을 더해 32개 테이블이 되었습니다. 2026-12-15에 V15로 `portfolio_attachment`(컬럼 10개, FK 없음)를 더해 33개 테이블이 되었습니다(위 컬럼·FK 개수는 V14 이전 확인 시점 기준). 2026-12-23에 V16으로 `users`에 `wd_req_utc` 컬럼 1개를 더했습니다(테이블 수는 그대로). 2026-12-25에 V17로 `admin_totp`(컬럼 5개)와 `admin_recovery_code`(컬럼 2개, 둘 다 FK 없음)를 소스에 더했습니다. 두 표의 설명은 마이그레이션 파일 기준이고, 적용하면 35개 테이블이 됩니다. 2026-12-26에 V18로 `mentor_application`(컬럼 14개)·`mentor_evidence`(컬럼 6개)·`mentor_profile`(컬럼 12개, 모두 FK 없음)을 소스에 더했고, 적용하면 38개 테이블이 됩니다.
+MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 31개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 29개이며, 컬럼 232개와 물리 FK 16개를 확인했습니다. 2026-11-28에 V14로 `user_role`(컬럼 4개, FK 없음)을 더해 32개 테이블이 되었습니다. 2026-12-15에 V15로 `portfolio_attachment`(컬럼 10개, FK 없음)를 더해 33개 테이블이 되었습니다(위 컬럼·FK 개수는 V14 이전 확인 시점 기준). 2026-12-23에 V16으로 `users`에 `wd_req_utc` 컬럼 1개를 더했습니다(테이블 수는 그대로). 2026-12-25에 V17로 `admin_totp`(컬럼 5개)와 `admin_recovery_code`(컬럼 2개, 둘 다 FK 없음)를 소스에 더했습니다. 두 표의 설명은 마이그레이션 파일 기준이고, 적용하면 35개 테이블이 됩니다. 2026-12-26에 V18로 `mentor_application`(컬럼 15개)·`mentor_evidence`(컬럼 6개)·`mentor_profile`(컬럼 12개, 모두 FK 없음)을 소스에 더했고, 적용하면 38개 테이블이 됩니다.
 
 운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.
 
@@ -749,6 +749,7 @@ Core·workspace 마이그레이션 이력.
 | `created_at` | datetime(6) | NO | NULL | 없음 | 신청 시각 |
 | `decided_at` | datetime(6) | YES | NULL | 없음 | 승인·반려 시각. 해제해도 바꾸지 않음 |
 | `expires_at` | datetime(6) | YES | NULL | 없음 | 인증 만료 시각 |
+| `revoked_at` | datetime(6) | YES | NULL | 없음 | 자격을 해제한 시각. `REVOKED` 행에만 있음 |
 | `purged_at` | datetime(6) | YES | NULL | 없음 | 증빙을 지운 시각 |
 | `version` | bigint | NO | 0 | 없음 | 수정 충돌 검사 버전 |
 

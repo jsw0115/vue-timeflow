@@ -51,6 +51,16 @@ public class MentorStore {
         return first(userId, "status = 'PENDING' ORDER BY created_at DESC, id DESC");
     }
 
+    /**
+     * 마지막으로 자격을 해제한 시각. 해제한 적이 없으면 비어 있다.
+     * 상태가 revoked인 조건: {@link #approval}이 없고, 이 값이 있으며, {@link #latest}가 없거나
+     * 그 신청의 decidedAt(대기 중처럼 없으면 createdAt)이 이 시각 이하이다.
+     */
+    public Optional<Instant> lastRevokedAt(String userId) {
+        return Optional.ofNullable(jdbc.queryForObject("SELECT MAX(revoked_at) FROM mentor_application WHERE user_id = ?", LocalDateTime.class, userId))
+            .map(value -> value.toInstant(ZoneOffset.UTC));
+    }
+
     public boolean activeApproval(String userId, Instant now) {
         return approval(userId).map(found -> found.expiresAt() != null && found.expiresAt().isAfter(now)).orElse(false);
     }
@@ -72,7 +82,7 @@ public class MentorStore {
     /** 선배 자격을 없앤다: 대기 신청 취소, 모든 승인 해제, MENTOR 역할 제거(다른 역할은 남김). 호출자가 계정 행을 잠가야 한다. */
     public void revokeAll(String userId, String reviewerId, Instant now) {
         cancelPending(userId, now);
-        jdbc.update("UPDATE mentor_application SET status = 'REVOKED', reviewer_id = ?, version = version + 1 WHERE user_id = ? AND status = 'APPROVED'", reviewerId, userId);
+        jdbc.update("UPDATE mentor_application SET status = 'REVOKED', reviewer_id = ?, revoked_at = ?, version = version + 1 WHERE user_id = ? AND status = 'APPROVED'", reviewerId, utc(now), userId);
         var kept = roles.stored(userId);
         if (kept.remove(AccountRole.MENTOR)) roles.replace(userId, kept, reviewerId);
     }

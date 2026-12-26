@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS mentor_application (
     created_at DATETIME(6) NOT NULL,
     decided_at DATETIME(6) NULL,
     expires_at DATETIME(6) NULL,
+    revoked_at DATETIME(6) NULL,
     purged_at DATETIME(6) NULL,
     version BIGINT NOT NULL DEFAULT 0,
     INDEX ix_mentor_application_user (user_id, status),

@@ -37,6 +37,37 @@ class MentorStoreTest {
         assertEquals(days(-20), approval.createdAt());
         assertEquals(days(-1), approval.decidedAt());
         assertEquals(days(364), approval.expiresAt());
+        // 읽을 때의 역변환을 거치지 않고, 저장된 값이 UTC 벽시계 값인지 직접 본다
+        assertEquals("2027-12-25 00:00:00.123456", stored("expires_at", decidedLast));
+    }
+
+    @Test void revocationTimeOutranksAnEarlierRejectedReapplication() {
+        var user = account().getId();
+        assertTrue(mentors.lastRevokedAt(user).isEmpty());
+        var approved = insert(user, ApplicationStatus.APPROVED, "회사", days(-40), days(-39), days(326));
+        var rejected = insert(user, ApplicationStatus.REJECTED, "다음 회사", days(-3), days(-2), null);
+
+        mentors.revokeAll(user, "reviewer", NOW);
+
+        var latest = mentors.latest(user).orElseThrow();
+        assertEquals(rejected, latest.id());
+        assertEquals(NOW, mentors.lastRevokedAt(user).orElseThrow());
+        assertFalse(mentors.lastRevokedAt(user).orElseThrow().isBefore(latest.decidedAt()));
+        assertEquals("2026-12-26 00:00:00.123456", stored("revoked_at", approved));
+        assertNull(stored("revoked_at", rejected));
+
+        // 해제 뒤에 낸 신청이 반려되면 그 결정이 해제보다 나중이다
+        insert(user, ApplicationStatus.REJECTED, "새 회사", days(1), days(2), null);
+        assertTrue(mentors.latest(user).orElseThrow().decidedAt().isAfter(mentors.lastRevokedAt(user).orElseThrow()));
+    }
+
+    @Test void revokingWithoutApprovalLeavesNoRevocationTime() {
+        var user = account().getId();
+        insert(user, ApplicationStatus.PENDING, "회사", days(-2), null, null);
+
+        mentors.revokeAll(user, "reviewer", NOW);
+
+        assertTrue(mentors.lastRevokedAt(user).isEmpty());
     }
 
     @Test void expiredApprovalIsNotActive() {
@@ -131,6 +162,10 @@ class MentorStoreTest {
         jdbc.update("INSERT INTO mentor_application (id, user_id, status, method, company, job_group, years_band, created_at, decided_at, expires_at) VALUES (?, ?, ?, 'DOCUMENT', ?, '개발', '4~6년', ?, ?, ?)",
             id, userId, status.name(), company, MentorStore.utc(createdAt), MentorStore.utc(decidedAt), MentorStore.utc(expiresAt));
         return id;
+    }
+
+    private String stored(String column, String applicationId) {
+        return jdbc.queryForObject("SELECT CAST(" + column + " AS VARCHAR) FROM mentor_application WHERE id = ?", String.class, applicationId);
     }
 
     private void evidence(String applicationId) {
