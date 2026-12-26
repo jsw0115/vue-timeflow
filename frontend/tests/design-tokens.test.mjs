@@ -220,6 +220,11 @@ test('hero 카드 안 주 버튼도 주 버튼 글자색(on-accent)을 쓴다. s
   assert.match(read('frontend/src/styles.css'), /\.hero button,\.head button,\.dday button\{[^}]*color:var\(--color-accent\)/)
 })
 
+test('보조 버튼의 hover는 aria-disabled로 막힌 버튼의 바탕·테두리를 바꾸지 않는다. :not 하나에 함께 적어 우선순위는 그대로다', () => {
+  const hover = postcss.parse(componentsCss).nodes.find((node) => node.selector?.startsWith(':is(.button-secondary, button.button-secondary):hover'))
+  assert.equal(hover?.selector, ":is(.button-secondary, button.button-secondary):hover:not(:disabled, [aria-disabled='true']):not([aria-busy='true'])")
+})
+
 test('공용 입력과 채팅 태그 입력의 글자는 DESIGN.md 본문 16px이고 모양이 같다(IMP-066 (5))', () => {
   const rule = (css, selector) => postcss.parse(css).nodes.find((node) => node.type === 'rule' && node.selector.replace(/\s+/g, ' ') === selector)
   const values = (node) => Object.fromEntries(node.nodes.filter((d) => d.type === 'decl').map((d) => [d.prop, d.value]))

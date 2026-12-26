@@ -34,7 +34,8 @@ npm run desktop:dev
 ```
 
 - **서버 주소**: 만들 때 `VITE_API_BASE_URL`(환경변수 또는 `frontend/.env.local`)로 정하고 앱 안에서는 바꾸지 못한다. 비우면 `http://localhost:8080`이다. `https` 주소나 이 컴퓨터(`localhost`, `127.0.0.1`)의 `http` 주소만 받고, 그 밖이면 빌드가 멈춘다. 앱의 CSP는 API 요청(`connect-src`)을 앱 자신과 그 서버로만 허용한다(글꼴 스타일과 파일은 jsdelivr에서 받는다).
-- **CORS**: 포장한 앱의 출처는 `timebar://app`이다. `application.yml` 기본값, `chat-local`, `infra/deploy/compose.yml`에는 들어 있다. `APP_CORS_ALLOWED_ORIGINS`를 직접 적은 환경(`backend/.env` 등)에는 이 값을 더한다.
+- **CORS**: 포장한 앱의 출처는 `timebar://app`이다. 휴대폰 앱의 출처는 `capacitor://localhost`(iOS)와 `https://localhost`(Android)다. `application.yml` 기본값, `chat-local`, `infra/deploy/compose.yml`에는 셋 다 들어 있다. `APP_CORS_ALLOWED_ORIGINS`를 직접 적은 환경(`backend/.env` 등)에는 이 값을 더한다.
+- **공개 웹 주소**: 앱에서 공개 포트폴리오 링크를 만들고 복사하려면 빌드할 때 `VITE_PUBLIC_WEB_URL`(환경변수 또는 `frontend/.env.local`)에 공개 웹의 주소(예: `https://example.com`)를 넣는다. 없으면 앱은 링크 만들기를 막는다. 해시 라우터의 `#`과 따옴표는 [MOBILE_DEVELOPMENT.md의 공개 포트폴리오 링크](MOBILE_DEVELOPMENT.md#공개-포트폴리오-링크)를 따른다.
 - **관리자 창**: 배포 Nginx는 `/api/admin`을 막으므로 공개 주소로 만든 앱에서는 쓸 수 없다. 관리자용은 내부 `https` 주소로 만든다.
 - **웹 배포 전**: `desktop:build`는 웹과 같은 `frontend/dist`를 덮고 `infra/deploy/Dockerfile.web`은 그 폴더를 그대로 담는다. 웹 이미지를 만들기 전에 `npm run build:web`을 다시 돌린다.
 - **서명**: macOS는 임시 서명(ad-hoc)만 하고 공증하지 않는다. 다른 Mac은 실행을 막을 수 있고, 새로 만들 때마다 키체인이 허락을 다시 물을 수 있다. Windows 서명은 없다.

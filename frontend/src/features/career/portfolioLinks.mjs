@@ -28,6 +28,14 @@ export const liveItemIds = (ids, items) => ids.filter((id) => items.some((item) 
 
 /** 앱 안의 공개 화면 경로. 실제 주소는 화면이 router.resolve로 만든다(해시·기본 경로 차이를 router가 처리). */
 export const publicPagePath = (token) => `/p/${token}`
+/** 앱에서 보이고 복사할 주소. 앱 화면 주소(capacitor://·timebar://)는 밖에서 열리지 않아 빌드에 넣은 공개 웹 주소(해시 라우터면 #까지)를 쓴다. 그 값이 쿼리 없는 http(s) 주소가 아니면 null이다. */
+export function appPublicUrl(base, token) {
+  const web = String(base ?? '').trim()
+  // 공백과 ?는 글자로 거른다. Chromium의 new URL은 호스트의 공백을 받고, search는 끝의 ?나 # 뒤의 ?를 놓친다
+  if (!/^https?:\/\/[^/?#\s][^?\s]*$/i.test(web)) return null
+  try { new URL(web) } catch { return null }
+  return web.replace(/\/+$/, '') + publicPagePath(token)
+}
 export const scopeLabel = (scope) => SCOPES.find((s) => s.id === scope)?.label ?? '링크 공개'
 
 /** 만료 문구. 전체 공개는 만료가 없다. t는 화면 표시용 번역(기본 한국어)이다. */
