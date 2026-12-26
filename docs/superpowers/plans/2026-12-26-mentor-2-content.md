@@ -18,6 +18,8 @@
 - 주제 `면접·포트폴리오·이력서·연봉 협상·회사 생활·직무 소개·법률·세무·기타`, 직무 대분류는 PR 1의 `MentorValues`.
 - 팁·답변의 쓰기와 고치기는 `MentorStore.active`. 읽기·질문·댓글·도움됐어요·신고는 로그인한 사용자.
 - 모든 글 쓰기 트랜잭션은 작성자 계정 행을 먼저 잠근다(`users.findByIdForUpdate`), `Isolation.READ_COMMITTED`.
+- **잠금 순서: 계정 → 신고 → 글 → 답글.** 답글 쓰기·삭제·숨김, 채택, 질문 삭제는 모두 글 행을 먼저 `SELECT … FOR UPDATE`로 잠근다.
+- **`users`와 SQL로 조인하지 않는다.** `users`는 `utf8mb4_unicode_ci`, workspace 표는 DB 기본(`utf8mb4_0900_ai_ci`)이라 MySQL에서 `Illegal mix of collations`가 난다(H2 시험은 통과한다). 닫힌 계정 ID(`st <> 'ACTIVE' OR wd_req_utc IS NOT NULL`)를 먼저 읽어 바인딩 값으로 `NOT IN`에 넣고, 닉네임은 `UserRepository`로 읽는다. `feature_block`은 새 표와 collation이 같아 조건으로 써도 된다.
 - 처음 쓰기 전에 동의: 개인 연락처 요구, 유료 상담 유도, 회사 기밀 공유, 차별 발언 금지. 동의 전 쓰기는 409.
 - **익명:** `QUESTION`만 가능하고 쓴 뒤 바꿀 수 없다. 작성자 ID·닉네임을 어떤 응답·검색·알림·신고 목록·감사 로그에도 넣지 않는다(예외는 작성자 확인 응답 하나).
 - **차단:** 이름이 보이는 글은 양쪽 모두 숨기고 답글을 거절한다. 익명 질문은 차단으로 숨기거나 거절하지 않고, 질문자 화면에서만 차단한 사람의 답글을 숨기고 알림을 보내지 않는다.
@@ -78,7 +80,8 @@
 - [ ] **Step 2:** `./gradlew test --tests 'kr.timebar.diary.mentor.MentorTipTest' --console=plain` → FAIL
 - [ ] **Step 3:** 구현. 검색은 `LIKE ? ESCAPE '!'`, 거르기·정렬·`LIMIT 21 OFFSET`은 SQL에서 한다.
 - [ ] **Step 4:** 전체 `./gradlew test` → PASS
-- [ ] **Step 5:** 계약 생성·`--check`, DB 문서, 커밋 `feat: 선배 팁과 목록·검색`
+- [ ] **Step 5:** 격리 MySQL 8.4에서 `bootRun`해 팁을 하나 쓰고 목록·검색·상세를 한 번씩 부른다. 200이고 로그에 SQL 오류가 없어야 한다
+- [ ] **Step 6:** 계약 생성·`--check`, DB 문서, 커밋 `feat: 선배 팁과 목록·검색`
 
 ### Task 2: 질문·답변·댓글·채택과 익명
 
@@ -196,6 +199,7 @@
   - `POST /api/admin/mentor/reports/{id}/author` → `{userId, nickname}`, 감사 `MENTOR_ANON_AUTHOR_VIEW`(대상 = 글·답글 ID)
   - `PUT /api/admin/mentor/reports/{id}` `{action}` → 감사 `MENTOR_REPORT`(대상 = 신고 ID)
   - 모두 `require(ADMIN_OPS)`
+  - `anonymous`는 글이 익명이고 대상이 그 질문이거나 **답글 작성자가 질문자**("질문자" 댓글)일 때 true다. `mentor_reply`에는 익명 열이 없으므로 글에서 판단한다. 신고 목록, 감사 로그, 해제 전 작성자 확인, 심사 화면의 신고 수에 모두 같은 판단을 쓴다
 
 - [ ] **Step 1: 실패하는 시험**
 
@@ -210,6 +214,7 @@
 @Test void revokeHidesItemAndRevokes()                 // 선배가 아닌 작성자면 409
 @Test void onlyOpsAndNotOwnContent()                   // ADMIN_MENTOR_REVIEW만 → 403, 자기 글 409
 @Test void reviewCountExcludesAnonymous()
+@Test void askerCommentOnAnonymousQuestionIsTreatedAsAnonymous() // 그 댓글 신고: 목록·감사 로그에 작성자 없음, 확인 전 REVOKE 409, 신고 수에서 제외
 ```
 
 - [ ] **Step 2:** `--tests 'kr.timebar.diary.mentor.MentorReportTest'` → FAIL
@@ -292,7 +297,7 @@
 
 ```java
 @Test void anonymousAuthorAppearsNowhere() {
-    // 익명 질문 + 질문자 댓글 + 답변 + 채택 + 질문자의 신고 + 관리자의 숨김·경고 뒤,
+    // 익명 질문 + 질문자 댓글 + 답변 + 채택 + 질문자의 신고 + 그 질문자 댓글의 신고 + 관리자의 숨김·경고 뒤,
     // 다른 사용자·선배·관리자로 모든 조회 API를 부르고, 남의 알림 전부와 감사 로그 전부를 모아
     // 질문자의 ID와 닉네임이 한 번도 없음을 확인한다. 질문자 계정 정지·차단 상태에서 한 번 더
 }
@@ -300,6 +305,6 @@
 
 - [ ] **Step 2:** `./gradlew test --tests 'kr.timebar.diary.mentor.MentorLeakTest'` → PASS. 실패하면 그 경로를 `MentorView`로 모은다. 확인용으로 `MentorView`의 가림을 잠깐 끄면 FAIL인지 보고 되돌린다
 - [ ] **Step 3:** 메뉴를 더하고 `node --test --test-concurrency=1 tests/*.test.mjs`. 메뉴 개수·번역을 단언하는 기존 시험이 깨지면 함께 고친다
-- [ ] **Step 4:** `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`, MySQL 8.4에서 동시 채택·하루 한도 경계(병렬 `curl`)와 교착 0건, 브라우저 320·390·1280·키보드. 못 한 것은 `NOT_RUN`
+- [ ] **Step 4:** `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`, MySQL 8.4에서 동시 채택, 채택과 그 답변 삭제 동시(끝난 뒤 지운 답변이 채택돼 있지 않다), 하루 한도 경계(병렬 `curl`)와 교착·SQL 오류 0건, 브라우저 320·390·1280·키보드. 못 한 것은 `NOT_RUN`
 - [ ] **Step 5:** 기록·문서, `verify_documentation.py`·`verify_agent_kit.py` PASS, 커밋. 내가 켠 서버만 끈다
 - [ ] **Step 6:** PR 설명에 출시 전 조건을 적는다: 승인된 관리자 접속 경로(배포 Nginx가 `/api/admin`을 404로 막는다)가 없으면 선배 메뉴를 배포하지 않는다, 개인정보처리방침·약관 확인

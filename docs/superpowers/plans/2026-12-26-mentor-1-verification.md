@@ -4,7 +4,7 @@
 
 **Goal:** 사용자가 증빙을 올려 선배 인증을 신청하고, 심사 관리자가 승인·반려·해제하며, 인증 선배가 자기 프로필을 저장한다.
 
-**Architecture:** 새 패키지 `kr.timebar.diary.mentor`와 새 표 4개를 둔다. 낮은 층의 `MentorStore`(`JdbcTemplate`·`UserRoleStore`만 의존)가 표와 자격 판정·정리를 맡아 `AdminService`·`WithdrawalService`가 순환 의존 없이 부른다. 그 위의 `MentorApplicationService`·`MentorReviewService`·`MentorProfileService`가 규칙을 맡는다.
+**Architecture:** 새 패키지 `kr.timebar.diary.mentor`와 새 표 3개를 둔다. 낮은 층의 `MentorStore`(`JdbcTemplate`·`UserRoleStore`만 의존)가 표와 자격 판정·정리를 맡아 `AdminService`·`WithdrawalService`가 순환 의존 없이 부른다. 그 위의 `MentorApplicationService`·`MentorReviewService`·`MentorProfileService`가 규칙을 맡는다.
 
 **Tech Stack:** Java 17, Spring Boot 3.5, Spring JDBC(`JdbcTemplate`), Flyway, H2(MySQL 모드) 시험, MySQL 8.4 확인, Vue 3, `node:test`.
 
@@ -70,11 +70,11 @@
 - [ ] **Step 4:** `--tests 'kr.timebar.diary.operations.*'` → PASS
 - [ ] **Step 5:** `git commit -m "fix: 관리자 역할 행이 없는 첫 관리자가 다른 역할을 받아도 권한을 유지한다"`
 
-### Task 2: 표 4개와 `MentorStore`
+### Task 2: 표 3개와 `MentorStore`
 
 **Files:**
 - Create: `backend/src/main/resources/db/workspace/V{A}__mentor_verification.sql`
-- Create: `backend/src/main/java/kr/timebar/diary/mentor/MentorStore.java`
+- Create: `backend/src/main/java/kr/timebar/diary/mentor/MentorStore.java`, `mentor/MentorValues.java`
 - Modify: `backend/src/test/java/kr/timebar/diary/feature/FeatureTestConfig.java` (새 SQL 적재, `mentorStore` 빈)
 - Modify: `docs/database/current-database.md`, `current-schema.json` (`scripts/docs/build_current_database.py`, 절차는 그 파일 머리말)
 - Test: `backend/src/test/java/kr/timebar/diary/mentor/MentorStoreTest.java`
@@ -123,13 +123,16 @@
 - Produces:
   - `record Upload(String name, byte[] bytes)`
   - `Map<String,Object> apply(String userId, String company, String jobGroup, String yearsBand, boolean consent, List<Upload> files)`
-  - `Map<String,Object> mine(String userId)` → `{ state, rejectReason?, approval?: {company, jobGroup, yearsBand, expiresAt}, pending?: {createdAt} }`. `state`: 승인이 있으면 `verified` 또는 `expired`(대기 신청은 `pending`에 함께). 없으면 마지막 신청에 따라 `none`(신청 없음·`CANCELLED`)·`pending`·`rejected`·`revoked`·`timedOut`
+  - `Map<String,Object> mine(String userId)` → `{ state, rejectReason?, approval?: {company, jobGroup, yearsBand, expiresAt}, pending?: {createdAt} }`. `state`: 승인이 있으면 `verified` 또는 `expired`(대기 신청은 `pending`에 함께). 없으면 **`CANCELLED`를 뺀** 마지막 신청에 따라 `none`(남는 신청 없음)·`pending`·`rejected`·`revoked`·`timedOut`
   - `void cancel(String userId)`
   - HTTP: `GET /api/mentor/me`, `POST /api/mentor/applications`(multipart `files` 1~3개, `company`, `jobGroup`, `yearsBand`, `consent`) → 201, `DELETE /api/mentor/applications/pending` → 204
+
+`CANCELLED`를 뺀 마지막 신청이 승인 뒤의 `REJECTED`면 `verified`/`expired`에도 `rejectReason`을 준다.
 
 - [ ] **Step 1: 실패하는 시험**
 
 ```java
+@Test void revokedMentorStaysRevokedAfterCancelledReapply() // 해제 뒤(대기 취소 포함) state=="revoked"
 @Test void applyStoresPendingAndEvidence()                 // 201, PENDING, 증빙 행 = 파일 수
 @Test void oneBadFileStoresNothing()                       // 3개 중 확장자≠내용 1개 → 400, 신청 0행, 증빙 0행
 @Test void limits()                                        // 0개, 4개, 5MiB+1, 합계 10MiB+1, consent=false, 모르는 jobGroup, 회사 81자 → 400
@@ -208,7 +211,7 @@
 ```
 
 - [ ] **Step 2:** `--tests 'kr.timebar.diary.mentor.MentorAccountLifecycleTest'` → FAIL
-- [ ] **Step 3:** `updateUser`에서 상태를 `ACTIVE`가 아닌 것으로 바꿀 때 `revokeAll`, `request`에서 탈퇴를 새로 기록할 때 `cancelPending`. 둘 다 이미 계정 행을 잠근 트랜잭션 안이다.
+- [ ] **Step 3:** `updateUser`에서 상태를 `ACTIVE`가 아닌 것으로 바꿀 때 `revokeAll`, `request`에서 탈퇴를 새로 기록할 때 `cancelPending`. 둘 다 이미 계정 행을 잠근 트랜잭션 안이다. `WithdrawalService.request`에는 `@Transactional(isolation = Isolation.READ_COMMITTED)`를 붙인다(지금은 클래스의 기본값이라, MySQL에서 잠금을 기다리는 사이에 커밋된 신청을 못 보고 증빙이 남는다).
 - [ ] **Step 4:** 전체 `./gradlew test --console=plain` → PASS
 - [ ] **Step 5:** 커밋 `feat: 계정 정지·삭제·탈퇴 신청 때 선배 자격과 증빙을 정리한다`
 
@@ -220,7 +223,7 @@
 - Test: `mentor/MentorSweepTest.java`
 
 **Interfaces:**
-- Produces: `int MentorEvidenceSweep.sweep(Instant now)` + `@Scheduled(cron = "0 20 4 * * *")`(`SchedulingConfig`가 이미 켠다). `int MentorExpiryReminders.refresh(String userId, Instant now)`
+- Produces: `int MentorEvidenceSweep.sweep(Instant now)` + `@Scheduled(cron = "${app.mentor.sweep-cron:0 20 4 * * *}")`(`SchedulingConfig`가 이미 켠다). `int MentorExpiryReminders.refresh(String userId, Instant now)`
 
 - [ ] **Step 1: 실패하는 시험**
 
@@ -232,7 +235,7 @@
 ```
 
 - [ ] **Step 2:** `--tests 'kr.timebar.diary.mentor.MentorSweepTest'` → FAIL
-- [ ] **Step 3:** 구현. 정리는 신청 하나마다 한 트랜잭션(계정 잠금 → `PENDING` 재확인). 알림 ID는 `due:mentor-expiry:{applicationId}:{30|7}`이고, `DISMISSED_REMINDER`가 있으면 만들지 않는다(`DueReminders.create`와 같은 규칙).
+- [ ] **Step 3:** 구현. 정리는 신청마다 `TransactionTemplate`(`READ_COMMITTED`)으로 한 트랜잭션이다(계정 잠금 → `PENDING` 재확인). 같은 빈의 `@Transactional` 메서드를 부르는 방식은 트랜잭션이 걸리지 않는데 mock 시험은 통과한다. 알림 ID는 `due:mentor-expiry:{applicationId}:{30|7}`이고, `DISMISSED_REMINDER`가 있으면 만들지 않는다(`DueReminders.create`와 같은 규칙).
 - [ ] **Step 4:** 같은 명령과 `--tests 'kr.timebar.diary.records.DueRemindersTest'` → PASS
 - [ ] **Step 5:** 커밋 `feat: 30일 지난 선배 신청을 정리하고 만료 30·7일 전에 알린다`
 
@@ -276,7 +279,7 @@
 **Interfaces:**
 - Consumes: Task 3·7의 HTTP, `apiRequest`
 - Produces: `createMentorClient({ request })` → `me()`, `apply({company, jobGroup, yearsBand, consent, files})`, `cancel()`, `profile()`, `saveProfile(draft)`. `evidenceProblem(files): string` — Global Constraints의 개수·크기·확장자, 어기면 요청을 보내지 않는다(`attachmentProblem`의 방식)
-- 화면 상태: 신청 전 / 심사 중(취소) / 반려(사유, 다시 신청) / 기한 지남 / 인증(만료일, 다시 신청) / 만료 / 해제, 프로필 폼은 인증·만료일 때
+- 화면 상태: 신청 전 / 심사 중(취소) / 반려(사유, 다시 신청) / 기한 지남 / 인증(만료일, 다시 신청) / 만료 / 해제, 프로필 폼은 인증·만료일 때. 인증 상태에서 재신청이 반려되면 그 사유도 보인다
 - 고정 문구: "주민등록번호와 급여는 가리고 올리세요" · "증빙은 심사가 끝나면 지워요. 30일 안에 심사하지 못해도 지워요. 서버 백업에는 백업 보관 기간 동안 남을 수 있어요."
 - 탈퇴 화면에 더하는 문장(승인·대기 신청이 있는 사람에게만): "심사 중인 선배 신청은 취소되고 증빙은 지워져요. 유예 동안에는 새 팁과 답변을 쓸 수 없고, 탈퇴를 취소하면 선배 자격이 돌아와요."
 
@@ -310,7 +313,7 @@
 - Modify: `docs/design/12-decisions-and-open-issues.md`(설계의 선택 A와 "Claude가 정한 것"에 다음 DEC 번호), `docs/dev-docs/10-개발-우선순위-통합표.md`, `docs/releases/backlog.md`
 
 - [ ] **Step 1:** `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh` — 결과를 `verification.md`에 그대로 붙인다
-- [ ] **Step 2:** 격리 MySQL 8.4(`infra/chat/compose.yml`)에서 `bootRun`으로 마이그레이션 적용을 확인하고, 시험 계정으로 병렬 `curl`: ① 같은 신청을 두 관리자가 동시에 승인·반려 → 하나만 200 ② 신청 제출과 탈퇴 신청 동시(20회) → 끝난 뒤 그 계정의 증빙 0행 ③ 승인과 역할 변경 동시 → `MENTOR`가 남는다. 서버 로그의 교착 오류 0건
+- [ ] **Step 2:** 격리 MySQL 8.4(`infra/chat/compose.yml`)에서 `bootRun`으로 마이그레이션 적용을 확인하고, 시험 계정으로 병렬 `curl`: ① 같은 신청을 두 관리자가 동시에 승인·반려 → 하나만 200 ② 신청 제출과 탈퇴 신청 동시(20회) → 끝난 뒤 그 계정의 증빙 0행 ③ 승인과 역할 변경 동시 → `MENTOR`가 남는다. ④ `--app.mentor.sweep-cron='*/30 * * * * *'`로 띄우고 `created_at`을 31일 전으로 바꾼 시험 신청이 `EXPIRED`가 되고 증빙이 0행인지 본다. 서버 로그의 교착·SQL 오류 0건
 - [ ] **Step 3:** 브라우저 320·390·1280: `/mentors/me`의 상태들, `/admin/mentor-review` 승인·반려·해제, 키보드와 포커스. 못 한 것은 `NOT_RUN`
 - [ ] **Step 4:** 기록·문서를 고치고 `python3 scripts/docs/verify_documentation.py`, `python3 -B scripts/verify_agent_kit.py` PASS
 - [ ] **Step 5:** 커밋. 내가 켠 서버만 끄고 `docker compose -f infra/chat/compose.yml stop`
