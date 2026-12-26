@@ -155,6 +155,8 @@ public class MentorReviewService {
     /**
      * 선배 자격을 없앤다. 역할 확인은 부르는 쪽이 한다. 감사 기록에는 auditTarget만 남긴다
      * (신고 처리에서 부를 때 익명 작성자의 계정 ID가 남지 않게).
+     * 다른 트랜잭션 안에서 부르면 여기 적은 격리 수준은 무시된다. 그 트랜잭션은 READ_COMMITTED여야 하고,
+     * 먼저 다른 계정 행을 잠그지 않았어야 한다(여기서 관리자와 대상을 ID 순서로 잠근다. 어긋나면 교착이 생길 수 있다).
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void revoke(String userId, String auditTarget) {

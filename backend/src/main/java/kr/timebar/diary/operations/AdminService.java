@@ -4,6 +4,7 @@ package kr.timebar.diary.operations;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.feature.*;
 import kr.timebar.diary.common.*;
+import kr.timebar.diary.mentor.MentorStore;
 import kr.timebar.diary.security.CurrentUser;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -24,8 +25,9 @@ public class AdminService {
     private final UserRoleStore roles;
     private final AdminTwoFactorStore twoFactor;
     private final SettingsService settings;
-    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings) {
-        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.settings = settings;
+    private final MentorStore mentors;
+    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, MentorStore mentors) {
+        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.settings = settings; this.mentors = mentors;
     }
     /** 관리자 역할이 하나라도 있는 활성 계정인지 확인한다(관리자 창 입장·통계). */
     public void requireAdmin() {
@@ -99,6 +101,7 @@ public class AdminService {
         if (account.getStatus() != UserStatus.ACTIVE && status == UserStatus.ACTIVE && AccountRole.hasAdmin(roles.effective(account))) confirmPassword(locked.get(CurrentUser.id()), body, "상태 변경");
         if (body.get("nickname") != null) { String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다."); account.changeProfile(nickname); }
         if (status == UserStatus.DELETED) twoFactor.deleteAll(id);
+        if (closes) mentors.revokeAll(id, CurrentUser.id(), Instant.now()); // 다시 ACTIVE로 바꿔도 선배 자격은 돌아오지 않는다
         account.changeAdminState(account.getRole(), status); revoke(account);
         audit("USER_UPDATE", id, Map.of("status", status.name())); return userResponse(account);
     }

@@ -8,6 +8,7 @@ import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.operations.AdminService;
 import kr.timebar.diary.operations.SettingsService;
+import kr.timebar.diary.operations.WithdrawalService;
 import kr.timebar.diary.security.AuthUserPrincipal;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -38,7 +39,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** 한 트랜잭션이 결정이나 탈퇴 신청을 하고 커밋을 미루는 사이에 다른 요청을 시작한다. */
 @SpringJUnitConfig(MentorReviewConcurrencyTest.Config.class)
@@ -66,8 +69,16 @@ class MentorReviewConcurrencyTest {
         @Bean MentorStore mentors(JdbcTemplate jdbc, UserRoleStore roles) { return new MentorStore(jdbc, roles); }
         @Bean MentorApplicationService applications(UserRepository users, MentorStore mentors, JdbcTemplate jdbc) { return new MentorApplicationService(users, mentors, jdbc); }
         @Bean FeatureStore store(JdbcTemplate jdbc) { return new FeatureStore(jdbc, new ObjectMapper()); }
-        @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles) {
-            return new AdminService(users, store, tokens, null, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), mock(SettingsService.class));
+        @Bean SettingsService settings() {
+            var settings = mock(SettingsService.class);
+            when(settings.passwordMatches(any(), any(), any())).thenReturn(true); // 비밀번호 확인은 여기서 보지 않는다
+            return settings;
+        }
+        @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles, SettingsService settings, MentorStore mentors) {
+            return new AdminService(users, store, tokens, null, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), settings, mentors);
+        }
+        @Bean WithdrawalService withdrawals(UserRepository users, UserRoleStore roles, SettingsService settings, MentorStore mentors) {
+            return new WithdrawalService(users, roles, settings, mentors);
         }
         @Bean MentorReviewService reviews(AdminService admin, UserRepository users, UserRoleStore roles, MentorStore mentors, FeatureStore store, JdbcTemplate jdbc) {
             return new MentorReviewService(admin, users, roles, mentors, store, jdbc);
@@ -76,6 +87,8 @@ class MentorReviewConcurrencyTest {
 
     @Autowired MentorApplicationService applications;
     @Autowired MentorReviewService reviews;
+    @Autowired AdminService admin;
+    @Autowired WithdrawalService withdrawals;
     @Autowired MentorStore mentors;
     @Autowired UserRoleStore roles;
     @Autowired UserRepository users;
@@ -114,6 +127,32 @@ class MentorReviewConcurrencyTest {
         assertNotEquals(id, mentors.pending(applicant.getId()).orElseThrow().id());
         assertEquals(id, mentors.approval(applicant.getId()).orElseThrow().id());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM mentor_evidence WHERE application_id IN (SELECT id FROM mentor_application WHERE user_id = ?)", Integer.class, applicant.getId()), "새 신청의 증빙만 남는다");
+    }
+
+    @Test void withdrawalWaitingBehindAnApplicationLeavesNoEvidence() throws Exception {
+        var applicant = account(UserRole.USER);
+
+        assertEquals("OK", behind(() -> apply(applicant), () -> outcome(() -> withdrawals.request(applicant.getId(), Map.of("password", "any")))));
+
+        assertNoPendingEvidence(applicant);
+    }
+
+    @Test void suspensionWaitingBehindAnApplicationLeavesNoEvidence() throws Exception {
+        var operator = account(UserRole.ADMIN); var applicant = account(UserRole.USER);
+
+        assertEquals("OK", behind(() -> apply(applicant), () -> {
+            SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                    new AuthUserPrincipal(operator.getId(), operator.getEmail(), "ADMIN", null, null, operator.getAuthVersion()), null, List.of()));
+            try { return outcome(() -> admin.updateUser(applicant.getId(), Map.of("status", "SUSPENDED"))); }
+            finally { SecurityContextHolder.clearContext(); }
+        }));
+
+        assertNoPendingEvidence(applicant);
+    }
+
+    private void assertNoPendingEvidence(UserEntity applicant) {
+        assertTrue(mentors.pending(applicant.getId()).isEmpty());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM mentor_evidence WHERE application_id IN (SELECT id FROM mentor_application WHERE user_id = ?)", Integer.class, applicant.getId()));
     }
 
     /** first를 하고 커밋을 미루는 사이에 second를 시작한다. second가 행 잠금을 기다리는 것을 본 뒤 커밋하고 second의 결과를 돌려준다. */

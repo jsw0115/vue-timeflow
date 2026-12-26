@@ -76,7 +76,7 @@ public class FeatureTestConfig {
     @Bean kr.timebar.diary.mentor.MentorApplicationService mentorApplications(UserRepository users, kr.timebar.diary.mentor.MentorStore mentors, JdbcTemplate jdbc) { return new kr.timebar.diary.mentor.MentorApplicationService(users, mentors, jdbc); }
     @Bean kr.timebar.diary.mentor.MentorReviewService mentorReviews(AdminService admin, UserRepository users, UserRoleStore roles, kr.timebar.diary.mentor.MentorStore mentors, FeatureStore store, JdbcTemplate jdbc) { return new kr.timebar.diary.mentor.MentorReviewService(admin, users, roles, mentors, store, jdbc); }
     @Bean AdminTwoFactorStore twoFactorStore(JdbcTemplate jdbc) { return new AdminTwoFactorStore(jdbc); }
-    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor, settings); }
+    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, kr.timebar.diary.mentor.MentorStore mentors) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor, settings, mentors); }
     @Bean LoginThrottleRepository throttles() {
         var throttles = mock(LoginThrottleRepository.class);
         // 현재 비밀번호 확인이 읽는 제한 행. 늘 새 행을 줘 잠기지 않는다(횟수·잠금은 실제 저장소를 쓰는 시험이 본다)
@@ -84,5 +84,5 @@ public class FeatureTestConfig {
         return throttles;
     }
     @Bean SettingsService settings(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles) { return new SettingsService(store, users, encoder, passwords, tokens, throttles, mock(AuthService.class)); }
-    @Bean WithdrawalService withdrawals(UserRepository users, UserRoleStore roles, SettingsService settings) { return new WithdrawalService(users, roles, settings); }
+    @Bean WithdrawalService withdrawals(UserRepository users, UserRoleStore roles, SettingsService settings, kr.timebar.diary.mentor.MentorStore mentors) { return new WithdrawalService(users, roles, settings, mentors); }
 }
