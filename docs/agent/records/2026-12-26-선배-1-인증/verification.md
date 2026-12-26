@@ -21,3 +21,22 @@
 - 오탐 제외: 없음.
 - 남은 위험과 승인 필요: 지운 증빙이 백업·바이너리 로그에 남는 기간(DEC-203, 운영자 확인). 배포 전 조건은 IMP-093.
 - 최종 검토 수정(2026-12-26, 정지 확인 문구·탈퇴 안내·내려받은 증빙 안내·운영 문서·DB/API 설명): `npm run build:web` 0, `node --test --test-concurrency=1 tests/*.test.mjs` 0(2620개, 실패 0), 계약·API 목록·DB 문서 `--check`와 `verify_documentation.py`·`verify_agent_kit.py` 0. 백엔드 Java 변경이 없어 `./gradlew test`는 NOT_RUN. 바꾼 화면의 브라우저 확인은 NOT_RUN. runbook의 SQL 문은 바꾸지 않았다.
+
+## main 병합 뒤 확인 (2026-12-26)
+
+- 대상: `origin/main` `109e7ac6`(모니터링 1차)을 합친 병합 커밋 `528e9f16`. macOS, JDK 17, Node, H2.
+- 충돌은 11개 파일이었다. `AdminService` 생성자는 양쪽 의존성을 모두 받고, 문서는 양쪽 내용을 두고 버전을 이어서 매겼다(설계 12 v2.51, dev-docs 04 v1.73·07 v1.175·11 v1.30).
+
+| 명령 | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `./gradlew cleanTest test --console=plain` (backend) | 1 → 0 | 처음 FAIL(병합을 고치다 시험의 생성자 호출 하나를 잘못 바꿔 컴파일 실패), 바로잡은 뒤 PASS, 882개, 실패 0, 건너뜀 0 |
+| `npm run build:web` (frontend) | 0 | PASS |
+| `node --test --test-concurrency=1 tests/*.test.mjs` | 0 | PASS, 2643개, 실패 0, 건너뜀 0 |
+| `node frontend/scripts/frontend-api-contract.mjs` 생성 뒤 `--check` | 0 | PASS(393개, 생성 결과는 자동 병합본과 같음) |
+| `node frontend/scripts/api-inventory.mjs --check` | 0 | PASS(393개) |
+| `python3 scripts/docs/build_current_database.py --check` | 0 | PASS |
+| `python3 scripts/docs/verify_documentation.py` | 0 | PASS |
+| `python3 -B scripts/verify_agent_kit.py` | 0 | PASS |
+
+- 시험 누락: 두 부모의 시험 이름이 모두 병합 결과에 있다. 충돌 표시는 남지 않았다.
+- NOT_RUN: 병합 뒤의 MySQL 8.4 확인과 브라우저 확인.
