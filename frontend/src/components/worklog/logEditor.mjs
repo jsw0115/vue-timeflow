@@ -83,6 +83,8 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   const removals = reactive(new Map()), unseen = reactive(new Map())
   // view는 지금 보는 계정·날짜, loads는 마지막 달력 읽기, account는 계정이다. 늦은 응답은 번호가 다르면 버린다
   let view = 0, loads = 0, account = 0, loading = false, pending = null, asking = 0
+  // 지우지 못했다고 알린 날의 차례. mayLeave는 부른 뒤에 붙은 것만 본다
+  const failures = []
 
   const nameOf = (item) => projects().find((project) => project.id === item.projectId)?.title ?? item.projectName
   const log = computed(() => toLog(draft.value, nameOf))
@@ -195,17 +197,22 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
    * days를 주지 않으면 화면을 떠나는 것이라 모든 날을 기다린다. 날짜만 옮길 때는 다른 날의 실패가 위쪽 띠에 남아 보던 날만 준다.
    */
   async function mayLeave(days) {
-    await pending
-    if (!dirty.value) return true
-    const waited = (days ?? [...removals.keys()]).filter((day) => removals.has(day))
-    const gone = await Promise.all(waited.map((day) => removals.get(day)))
-    // 기다리는 동안 다른 날에서 저장을 눌렀을 수 있다
-    await pending
-    if (!dirty.value) return true
-    // 지우지 못한 까닭은 확인 창 뒤에 가려지고 떠나면 사라지므로 창에도 적는다
-    const reasons = waited.flatMap((day, i) => {
-      if (day === date.value) return gone[i] ? [] : [tr(removeError.value)]
-      return unseen.has(day) ? [`${tr('{date} 업무일지', { date: dayText(day) })} — ${tr(unseen.get(day))}`] : []
+    const since = failures.length
+    // 기다리는 사이 새 저장이나 삭제가 시작될 수 있어 남은 것이 없을 때까지 본다
+    for (;;) {
+      const saved = pending
+      await saved
+      if (!dirty.value) return true
+      const running = (days ?? [...removals.keys()]).flatMap((day) => removals.get(day) ?? [])
+      if (running.length) await Promise.all(running)
+      else if (saved === pending) break
+    }
+    // 지우지 못한 까닭은 확인 창 뒤에 가려지고 떠나면 사라지므로 창에도 적는다. 그사이 거둔 까닭(저장함, 그 날을 봄)은 뺀다
+    const reasons = [...new Set(failures.slice(since))].flatMap((day) => {
+      if (days && !days.includes(day)) return []
+      const reason = day === date.value ? removeError.value : unseen.get(day)
+      if (!reason) return []
+      return [day === date.value ? tr(reason) : `${tr('{date} 업무일지', { date: dayText(day) })} — ${tr(reason)}`]
     })
     return ask({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: [...reasons, tr('지금까지 입력한 내용은 저장되지 않아요.')].join(' '), confirmLabel: tr('버리기') })
   }
@@ -305,6 +312,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   }
   /** 지우지 못한 까닭은 그 날을 보고 있으면 지우기 단추 아래에, 다른 날이면 화면 위에 알린다. */
   function tell(day, reason) {
+    failures.push(day)
     if (day === date.value) removeError.value = reason
     else unseen.set(day, reason)
   }

@@ -774,6 +774,41 @@ test('다른 날을 지우는 중에 적은 글을 두고 화면을 떠나려 �
   await t.removing
 })
 
+test('저장을 기다리는 사이 끝난 삭제의 실패도 화면을 떠날 때 묻는 창에 보인다', async () => {
+  const t = await movedAway({ answer: [true, false] })
+  t.editor.addItem()
+  Object.assign(t.editor.draft.items[0], { projectId: 'p1', title: '다른 날의 글' })
+  const releaseSave = t.hold('saveLog'), saving = t.editor.save()
+  await settle()
+  const leaving = t.editor.mayLeave()
+  await settle()
+  t.fails.removeLog = fail(500)
+  t.release()
+  await t.removing
+  t.fails.saveLog = fail(500)
+  releaseSave()
+  assert.deepEqual([await saving, await leaving], ['failed', false])
+  assert.equal(t.asked[1].description, `${TODAY} 업무일지 — ${CANNOT} 지금까지 입력한 내용은 저장되지 않아요.`)
+})
+
+test('기다리는 사이 새로 시작한 삭제도 끝난 뒤에 묻고, 지우지 못했으면 창에 보인다', async () => {
+  for (const firstEndsFirst of [true, false]) {
+    const t = await movedAway({ logs: [record(), record({ date: OTHER })], answer: [true, true, false] })
+    t.editor.draft.items[0].title = '다른 날의 글'
+    const leaving = t.editor.mayLeave()
+    await settle()
+    const releaseSecond = t.hold('removeLog'), second = t.editor.remove()
+    await settle()
+    const endFirst = async () => { delete t.fails.removeLog; t.release(); await t.removing; await settle() }
+    const failSecond = async () => { t.fails.removeLog = fail(500); releaseSecond(); await second; await settle() }
+    await (firstEndsFirst ? endFirst() : failSecond())
+    const early = t.asked.length
+    await (firstEndsFirst ? failSecond() : endFirst())
+    assert.equal(await leaving, false)
+    assert.deepEqual([early, t.asked.at(-1).description], [2, `${CANNOT} 지금까지 입력한 내용은 저장되지 않아요.`], String(firstEndsFirst))
+  }
+})
+
 test('다른 날을 보는 동안 확인해 보니 이미 지워졌으면 알릴 것 없이 달력에서 뺀다', async () => {
   for (const error of [slow(), fail(404), fail(409)]) {
     const t = await movedAway()
