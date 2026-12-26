@@ -22,6 +22,16 @@ export const ownSignOut = { active: false }
 let refreshing
 // 진행 중인 로그아웃. 그동안의 갱신 거절은 로그인 만료로 알리지 않는다. 토큰은 endSession이 폐기하고 지운다
 let ending = null
+// 되살린 저장 로그인을 서버가 아직 받아들이지 않았다. 그때의 거절만 savedRejected를 부른다(DEC-192)
+// shortcut: 화면마다의 메모리라 새로 고치거나 다시 연 주 창은 처음부터 센다. 한 실행 전체로 세려면 주 프로세스가 기억해야 한다
+let unproven = false, savedRejected
+// 적거나 넣은 것이 있으면 옮기지 않는다. 로그인 화면은 앱 셸 밖이라 작성 중인 창이 묻지 않고 사라진다
+// click·Enter는 눌러서 채울 수 있는 곳(색 견본·요일 단추, #태그 추천 고르기)인 폼·창·태그 입력기 안만 본다
+for (const type of ['input', 'change', 'paste', 'drop', 'click', 'keydown']) globalThis.addEventListener?.(type, (event) => {
+  if (type === 'keydown' && event.key !== 'Enter') return
+  if ((type === 'click' || type === 'keydown') && !event.target?.closest?.('form, [role="dialog"], .tag-input')) return
+  unproven = false
+}, true)
 // 마지막으로 보낸, 앞 토큰을 끊는 요청의 답(sendForTokens). 실패해도 거절하지 않는다. 401을 받으면 갱신하기 전에 이미 끝나, 그 갱신과 서로 기다리다 멈추지 않는다
 let changing = null
 function show(value) {
@@ -36,6 +46,7 @@ function show(value) {
 }
 /** 앱에서는 보안 저장소에 다 쓰면 끝나는 promise를 준다. */
 function save(value) {
+  unproven = false // 새 로그인·새 토큰·로그아웃이면 더는 되살린 로그인이 아니다
   const switched = value.userId !== session.userId
   show(value)
   // 로그아웃을 기다리는 사이 갱신한 토큰은 마지막 저장과 서버 폐기에만 쓰고 기기에 남기지 않는다
@@ -95,8 +106,9 @@ export async function withTimeout(run, method = 'GET', ms = REQUEST_TIMEOUT_MS) 
     })])
   } finally { clearTimeout(timer) }
 }
-/** 화면을 그린다. 앱이면 저장된 로그인을 되살린 뒤에 그린다. 읽지 못하면 저장된 것은 두고 로그인 전으로 연다. */
-export function drawSignedIn(draw) {
+/** 화면을 그린다. 앱이면 저장된 로그인을 되살린 뒤에 그린다. 읽지 못하면 저장된 것은 두고 로그인 전으로 연다. rejected는 데스크톱에서 그 로그인이 켤 때 거절되면 부른다. */
+export function drawSignedIn(draw, rejected) {
+  savedRejected = rejected
   if (inApp || onDesktop) void restoreInApp().finally(draw)
   else draw()
 }
@@ -107,8 +119,10 @@ async function restoreInApp() {
   if (saved == null) return
   let value
   try { value = JSON.parse(saved) } catch { /* 깨진 값이다 */ }
-  if (value?.userId && value.accessToken && value.refreshToken) show(value)
-  else void clearSession()
+  if (value?.userId && value.accessToken && value.refreshToken) {
+    show(value)
+    unproven = onDesktop && keepsLogin // 관리자 창은 저장된 로그인을 갖지 않아(keeps false) 빠진다
+  } else void clearSession()
 }
 async function publicRequest(path, body, signal) {
   let response
@@ -223,6 +237,8 @@ async function refresh(askPeers = true) {
         if (askPeers && moved() && session.userId === userId) return refresh(false)
       }
       if (moved()) return Boolean(session.refreshToken)
+      // 아래 clearSession이 unproven을 끄므로 먼저 본다
+      if (!ending && unproven) savedRejected?.()
       if (!ending) { clearSession(); sessionNotice.ended = true }
       return false
     }).finally(() => { if (refreshing === mine) refreshing = null })
@@ -245,6 +261,7 @@ export async function authorizedFetch(url, options = {}, send = fetch) {
     refused.delete(signal)
     if (renewed && session.userId === owner) response = await run()
   }
+  if (response.ok && session.userId === owner) unproven = false
   return response
 }
 /**

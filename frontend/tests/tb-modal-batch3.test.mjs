@@ -106,7 +106,7 @@ const ASYNC = [
 
 test('저장 중에는 Esc·×·바깥·취소 어느 것도 닫지 않고, 끝나면 닫는다', () => {
   for (const [file, open, name, target, closed, during, idle] of ASYNC) {
-    const state = { restFocus: () => {}, rowFocus: () => {}, conflict: ref(null), [target]: ref('열림') }
+    const state = { restFocus: () => {}, rowFocus: () => {}, conflict: ref(null), password: ref(''), [target]: ref('열림') }
     for (const [key, value] of Object.entries(during)) state[key] = ref(value)
     const close = extract(file, name, state)
     close()

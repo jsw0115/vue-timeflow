@@ -39,6 +39,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.nio.charset.StandardCharsets;
@@ -516,7 +517,7 @@ class AdminTwoFactorHttpTest {
         refused(401, CHALLENGE_ENDED, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", freshCode(admin.id()))));
         String next = ok(login(admin.user(), NEXT, null)).text("challenge");
         String boss = session(admin(), ago(MINUTE)).accessToken();
-        assertEquals(200, call(HttpMethod.PUT, "/api/admin/users/" + admin.id() + "/roles", boss, Map.of("roles", List.of("ADMIN_OPS")), null).status());
+        assertEquals(200, call(HttpMethod.PUT, "/api/admin/users/" + admin.id() + "/roles", boss, Map.of("roles", List.of("ADMIN_OPS"), "currentPassword", PASSWORD), null).status());
         refused(401, CHALLENGE_ENDED, post("/api/auth/2fa/verify", null, Map.of("challenge", next, "code", freshCode(admin.id()))));
         assertEquals(0, failures(admin.id()));
     }
@@ -838,8 +839,8 @@ class AdminTwoFactorHttpTest {
     @Test void losingAdminRolesDeletesTheRows() throws Exception {
         var demoted = enrolled(); var deleted = enrolled(); var moved = enrolled(); var member = member();
         String boss = session(admin(), ago(MINUTE)).accessToken();
-        assertTrue(call(HttpMethod.PUT, "/api/admin/users/" + moved.id() + "/roles", boss, Map.of("roles", List.of("ADMIN_OPS")), null).data().path("twoFactor").asBoolean());
-        var row = call(HttpMethod.PUT, "/api/admin/users/" + demoted.id() + "/roles", boss, Map.of("roles", List.of()), null);
+        assertTrue(call(HttpMethod.PUT, "/api/admin/users/" + moved.id() + "/roles", boss, Map.of("roles", List.of("ADMIN_OPS"), "currentPassword", PASSWORD), null).data().path("twoFactor").asBoolean());
+        var row = call(HttpMethod.PUT, "/api/admin/users/" + demoted.id() + "/roles", boss, Map.of("roles", List.of(), "currentPassword", PASSWORD), null);
         assertEquals(200, row.status());
         assertFalse(row.data().has("twoFactor"), "관리자가 아니면 칸이 없다");
         assertEquals(204, status(HttpMethod.DELETE, "/api/admin/users/" + deleted.id(), boss));
@@ -958,10 +959,10 @@ class AdminTwoFactorHttpTest {
     private static List<Change> accountChanges(String target) {
         String user = "/api/admin/users/" + target;
         return List.of(
-                new Change(new Route(HttpMethod.POST, "/api/admin/users"), Map.of("email", UUID.randomUUID() + "@example.test", "nickname", "새", "password", PASSWORD), 201),
+                new Change(new Route(HttpMethod.POST, "/api/admin/users"), Map.of("email", UUID.randomUUID() + "@example.test", "nickname", "새", "password", PASSWORD, "currentPassword", PASSWORD), 201),
                 new Change(new Route(HttpMethod.PUT, user), Map.of("status", "SUSPENDED"), 200),
                 new Change(new Route(HttpMethod.DELETE, user), null, 204),
-                new Change(new Route(HttpMethod.PUT, user + "/roles"), Map.of("roles", List.of("ADMIN_OPS")), 200),
+                new Change(new Route(HttpMethod.PUT, user + "/roles"), Map.of("roles", List.of("ADMIN_OPS"), "currentPassword", PASSWORD), 200),
                 new Change(new Route(HttpMethod.POST, user + "/force-logout"), null, 200));
     }
     private Reply send(Change change, String access) throws Exception { return call(change.route().method(), change.route().path(), access, change.body(), null); }
@@ -983,6 +984,85 @@ class AdminTwoFactorHttpTest {
             assertEquals(401, send(change, window.accessToken()).status(), change.route().toString());
             assertEquals(before, accountState(target.getId()), change.route().toString());
         }
+    }
+
+    // --- 계정 만들기·역할 바꾸기의 현재 비밀번호 확인(DEC-191) ---
+
+    private static final String WRONG_PASSWORD = "비밀번호가 맞지 않아요.",
+            CREATE_LOCKED = "현재 비밀번호를 여러 번 틀려 계정 생성을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.",
+            ROLES_LOCKED = "현재 비밀번호를 여러 번 틀려 역할 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.";
+
+    /** 계정 만들기, 역할 더하기, 역할 빼기. current가 null이면 currentPassword 칸을 보내지 않는다. */
+    private static List<Change> passwordChecked(String target, String current) {
+        var create = new java.util.HashMap<String, Object>(Map.of("email", UUID.randomUUID() + "@example.test", "nickname", "새", "password", NEXT));
+        var grant = new java.util.HashMap<String, Object>(Map.of("roles", List.of("SUPER_ADMIN")));
+        var remove = new java.util.HashMap<String, Object>(Map.of("roles", List.of()));
+        if (current != null) for (var body : List.of(create, grant, remove)) body.put("currentPassword", current);
+        String roles = "/api/admin/users/" + target + "/roles";
+        return List.of(new Change(new Route(HttpMethod.POST, "/api/admin/users"), create, 201),
+                new Change(new Route(HttpMethod.PUT, roles), grant, 200), new Change(new Route(HttpMethod.PUT, roles), remove, 200));
+    }
+
+    @Test void aMissingOrWrongPasswordChangesNothing() throws Exception {
+        var target = member(); var boss = admin();
+        String access = session(boss, ago(MINUTE)).accessToken();
+        var before = accountState(target.getId());
+
+        // 칸이 없거나 비었으면 추측이 아니라 세지 않는다
+        for (String blank : new String[] {null, "", "   "}) for (var change : passwordChecked(target.getId(), blank)) assertEquals(400, send(change, access).status());
+        assertEquals(List.of(), passwordFailures(boss.getId()));
+        assertEquals(before, accountState(target.getId()));
+
+        // 앞뒤 공백을 자르지 않는다. 틀린 횟수는 오류 응답에도 남는다
+        int failed = 0;
+        for (var change : passwordChecked(target.getId(), PASSWORD + " ")) {
+            refused(400, WRONG_PASSWORD, send(change, access));
+            assertEquals(List.of(++failed), passwordFailures(boss.getId()), change.route().toString());
+            assertEquals(before, accountState(target.getId()));
+        }
+        // 이미 있는 이메일인지도 비밀번호를 맞힌 뒤에만 알려준다
+        refused(400, WRONG_PASSWORD, post("/api/admin/users", access, Map.of("email", target.getEmail(), "nickname", "새", "password", NEXT, "currentPassword", "wrong-pass-1")));
+
+        // 맞으면 셋 다 되고 틀린 횟수는 0으로 돌아간다. 감사 기록에는 비밀번호가 없다
+        for (var change : passwordChecked(target.getId(), PASSWORD)) assertEquals(change.done(), send(change, access).status(), change.route().toString());
+        assertEquals(List.of(0), passwordFailures(boss.getId()));
+        String records = jdbc.queryForList("SELECT * FROM feature_record").toString();
+        assertTrue(records.contains("USER_CREATE") && records.contains("USER_ROLES"), "감사 기록의 내용을 읽지 못했다");
+        assertFalse(records.contains(PASSWORD) || records.contains(NEXT) || records.contains("currentPassword"));
+    }
+
+    /** 비밀번호 변경과 함께 센다. 5번 틀리면 맞는 비밀번호로도 15분 동안 하지 못한다. */
+    @Test void fiveWrongPasswordsLockAccountCreationAndRoleChanges() throws Exception {
+        var target = member(); var boss = admin();
+        String access = session(boss, ago(MINUTE)).accessToken();
+        var before = accountState(target.getId());
+        var wrong = passwordChecked(target.getId(), "wrong-pass-1");
+
+        for (var change : wrong) refused(400, WRONG_PASSWORD, send(change, access));
+        refused(400, WRONG_PASSWORD, send(wrong.get(0), access));
+        assertEquals(400, changePassword(access, "wrong-pass-1").status());
+
+        var right = passwordChecked(target.getId(), PASSWORD);
+        refused(403, CREATE_LOCKED, send(right.get(0), access));
+        refused(403, ROLES_LOCKED, send(right.get(1), access));
+        assertEquals(403, changePassword(access, PASSWORD).status());
+        assertEquals(before, accountState(target.getId()));
+    }
+
+    /** 권한과 로그인을 먼저 본다. 거절될 요청으로는 비밀번호를 추측하지 못하고 횟수도 늘지 않는다. */
+    @Test void aRefusedActorIsNotAskedForThePassword() throws Exception {
+        var target = member(); var ops = admin(); var gone = admin();
+        jdbc.update("INSERT INTO user_role (user_id, role, granted_at) VALUES (?, 'ADMIN_OPS', CURRENT_TIMESTAMP)", ops.getId());
+        String asOps = session(ops, ago(MINUTE)).accessToken();
+        var window = session(gone, ago(MINUTE));
+        logout(window.refreshToken());
+
+        for (var change : passwordChecked(target.getId(), "wrong-pass-1")) {
+            assertEquals(403, send(change, asOps).status(), change.route().toString());
+            assertEquals(401, send(change, window.accessToken()).status(), change.route().toString());
+        }
+        assertEquals(List.of(), passwordFailures(ops.getId()));
+        assertEquals(List.of(), passwordFailures(gone.getId()));
     }
 
     @Test void aLiveAdminLoginStillChangesAccounts() throws Exception {
@@ -1010,6 +1090,119 @@ class AdminTwoFactorHttpTest {
                 assertEquals(before, accountState(target.getId()), change.route().toString());
             }
         }
+    }
+
+    // --- 그 밖의 관리자 쓰기의 로그인 확인(DEC-193) ---
+
+    /** 공지·콘텐츠·설정·문의 답변·신고 처리. 고치거나 지울 기록은 부를 때마다 새로 만든다. */
+    private List<Change> recordChanges() {
+        Map<String, Object> notice = Map.of("title", "공지", "body", "본문"), content = Map.of("title", "글", "body", "본문", "kind", "guide");
+        String ticket = features.create("writer", FeatureType.TICKET, Map.of("title", "문의", "body", "본문", "category", "GENERAL")).get("id").toString();
+        String community = "community", post = features.create(community, FeatureType.POST, Map.of("body", "신고된 글")).get("id").toString();
+        String report = features.create("reporter", FeatureType.MODERATION, Map.of("communityId", community, "postId", post, "reason", "광고")).get("id").toString();
+        var changes = new ArrayList<Change>();
+        for (var kind : List.of(Map.entry(FeatureType.NOTICE, notice), Map.entry(FeatureType.CONTENT, content))) {
+            String path = "/api/admin/" + (kind.getKey() == FeatureType.NOTICE ? "notices" : "content");
+            var edited = new java.util.HashMap<>(kind.getValue());
+            edited.put("version", 1);
+            changes.add(new Change(new Route(HttpMethod.POST, path), kind.getValue(), 201));
+            changes.add(new Change(new Route(HttpMethod.PUT, path + "/" + features.create(FeatureStore.SYSTEM, kind.getKey(), kind.getValue()).get("id")), edited, 200));
+            changes.add(new Change(new Route(HttpMethod.DELETE, path + "/" + features.create(FeatureStore.SYSTEM, kind.getKey(), kind.getValue()).get("id") + "?version=1"), null, 204));
+        }
+        changes.add(new Change(new Route(HttpMethod.PUT, "/api/admin/settings"), Map.of("value", Map.of("banner", "on")), 200));
+        changes.add(new Change(new Route(HttpMethod.PUT, "/api/admin/tickets/" + ticket), Map.of("userId", "writer", "version", 1, "reply", "답변", "status", "ANSWERED"), 200));
+        changes.add(new Change(new Route(HttpMethod.PUT, "/api/admin/moderation/" + report), Map.of("userId", "reporter", "version", 1, "action", "REMOVE"), 200));
+        return changes;
+    }
+    private static List<Change> twoFactorChanges(String target, String recoveryCode) {
+        return List.of(
+                new Change(new Route(HttpMethod.POST, "/api/admin/2fa/verify"), Map.of("recoveryCode", recoveryCode), 200),
+                new Change(new Route(HttpMethod.POST, "/api/admin/2fa/setup"), Map.of("password", PASSWORD), 200),
+                new Change(new Route(HttpMethod.POST, "/api/admin/2fa/confirm"), Map.of("code", "000000"), 200),
+                new Change(new Route(HttpMethod.POST, "/api/admin/2fa/recovery-codes"), Map.of("password", PASSWORD), 200),
+                new Change(new Route(HttpMethod.POST, "/api/admin/users/" + target + "/2fa-reset"), null, 200));
+    }
+    /** 결제 제공자가 없어 늘 503이고 아무것도 쓰지 않는다. 로그인 확인을 더하지 않은 둘이다. */
+    private static List<Change> billingChanges(String payment) {
+        return List.of(new Change(new Route(HttpMethod.POST, "/api/admin/billing/" + payment + "/refund"), null, 503),
+                new Change(new Route(HttpMethod.POST, "/api/admin/billing/" + payment + "/retry"), null, 503));
+    }
+    private List<Map<String, Object>> records() { return jdbc.queryForList("SELECT * FROM feature_record ORDER BY owner_id, kind, record_id"); }
+    private static String answered(Change change, int status) { return change.route().method() + " " + change.route().path() + " " + status; }
+
+    /** 위의 목록에 없는 쓰기 매핑이 생기면 실패한다. 더한 것은 로그아웃한 토큰의 시험이 도는 목록에 넣는다. */
+    @Test void everyAdminWriteIsInTheseLists() throws Exception {
+        var listed = new HashSet<Route>();
+        for (var list : List.of(accountChanges("{id}"), recordChanges(), twoFactorChanges("{id}", "code"), billingChanges("{id}"))) {
+            for (var change : list) listed.add(new Route(change.route().method(), change.route().path().replaceAll("\\?.*", "").replaceAll("/[0-9A-Z]{26}(?=/|$)", "/{id}")));
+        }
+        var mapped = new HashSet<Route>();
+        mappings.getHandlerMethods().keySet().forEach(info -> info.getPatternValues().stream().filter(path -> path.startsWith("/api/admin")).forEach(path -> {
+            var methods = info.getMethodsCondition().getMethods();
+            assertFalse(methods.isEmpty(), "메서드를 정하지 않은 매핑은 쓰기도 받는다: " + path);
+            methods.stream().filter(method -> method != RequestMethod.GET).forEach(method -> mapped.add(new Route(method.asHttpMethod(), path.replaceAll("\\{[^}]+}", "{id}"))));
+        }));
+        assertEquals(mapped, listed);
+    }
+
+    @Test void aLoggedOutAdminCannotWriteRecords() throws Exception {
+        var window = session(admin(), ago(MINUTE));
+        logout(window.refreshToken());
+        var changes = recordChanges();
+        var before = records();
+
+        var answers = new ArrayList<String>();
+        for (var change : changes) answers.add(answered(change, send(change, window.accessToken()).status()));
+
+        assertEquals(changes.stream().map(change -> answered(change, 401)).toList(), answers);
+        assertEquals(before, records());
+    }
+
+    @Test void aLiveAdminLoginStillWritesRecords() throws Exception {
+        String access = session(admin(), ago(MINUTE)).accessToken();
+        for (int i = 0, count = recordChanges().size(); i < count; i++) {
+            var change = recordChanges().get(i);
+            var before = records();
+            assertEquals(change.done(), send(change, access).status(), change.route().toString());
+            assertNotEquals(before, records(), change.route().toString());
+        }
+    }
+
+    @Test void aRecordWriteWaitingBehindTheActorsLogoutIsRefused() throws Exception {
+        for (String ended : List.of("UPDATE users SET auth_version=auth_version+1 WHERE id=?", "UPDATE refresh_token SET rev_utc=CURRENT_TIMESTAMP WHERE user_id=?")) {
+            for (int i = 0, count = recordChanges().size(); i < count; i++) {
+                var boss = admin();
+                String access = session(boss, ago(MINUTE)).accessToken();
+                var change = recordChanges().get(i);
+                var before = records();
+
+                var reply = overlapped(() -> { users.findByIdForUpdate(boss.getId()); jdbc.update(ended, boss.getId()); }, () -> send(change, access));
+
+                assertEquals(401, reply.status(), change.route().toString());
+                assertEquals(before, records(), change.route().toString());
+            }
+        }
+    }
+
+    @Test void aLoggedOutAdminCannotUseAnyTwoFactorWrite() throws Exception {
+        var admin = enrolled(); var target = enrolled();
+        var window = session(admin.user(), ago(MINUTE));
+        logout(window.refreshToken());
+        var before = records();
+
+        for (var change : twoFactorChanges(target.id(), admin.codes().get(0))) assertEquals(401, send(change, window.accessToken()).status(), change.route().toString());
+
+        assertEquals(before, records());
+        assertEquals(10, twoFactor.recoveryLeft(admin.id()));
+        assertTrue(twoFactor.pending(admin.id()).isEmpty());
+        assertNotReset(target);
+    }
+
+    @Test void paymentActionsStayUnavailable() throws Exception {
+        String access = session(admin(), ago(MINUTE)).accessToken();
+        var before = records();
+        for (var change : billingChanges("x")) assertEquals(change.done(), send(change, access).status(), change.route().toString());
+        assertEquals(before, records());
     }
 
     // --- 복구 코드 다시 받기의 비밀번호 ---
