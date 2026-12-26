@@ -847,6 +847,45 @@ test('삭제가 시간 초과한 뒤 다시 읽는 동안에는 지우는 중만
   assert.deepEqual([t.editor.removing, t.editor.removeError], [false, SLOW])
 })
 
+/** 적던 글이 있는 채로 삭제를 붙잡고, leave로 나가려 한 다음에 삭제의 답을 돌려준다. reply(버리기 여부)가 버릴지 묻는 창에 답한다. */
+async function leftWhileRemoving(leave, breakRemove) {
+  let reply
+  const discard = new Promise((resolve) => { reply = resolve })
+  const t = await opened({ logs: [record()], answer: [true, discard, false] })
+  t.editor.draft.items[0].title = '내 제목'
+  breakRemove?.(t)
+  const release = t.hold('removeLog'), removing = t.editor.remove()
+  await settle()
+  const leaving = leave(t.editor)
+  await settle()
+  release()
+  await removing
+  await settle()
+  return { ...t, reply, leaving }
+}
+
+test('지우는 중에 나가려 하면 결과를 본 뒤에 묻고, 지우지 못한 까닭을 버릴지 묻는 창에 보인다. 어느 쪽으로 닫아도 잃지 않는다', async () => {
+  const cases = [[fail(500), CANNOT], [slow(), SLOW], [fail(409), CHANGED]]
+  for (const [error, reason] of cases) for (const leave of [(editor) => editor.go(OTHER), (editor) => editor.mayLeave()]) for (const discard of [true, false]) {
+    const t = await leftWhileRemoving(leave, (t) => { t.fails.removeLog = error })
+    assert.equal(t.asked[1].description, reason + ' 지금까지 입력한 내용은 저장되지 않아요.')
+    t.reply(discard)
+    await t.leaving
+    if (discard) continue
+    assert.deepEqual([t.editor.date, t.editor.removeError, t.editor.draft.items[0].title], [TODAY, reason, '내 제목'])
+    // 이미 본 까닭은 다음에 나갈 때 다시 붙이지 않는다
+    await t.editor.mayLeave()
+    assert.equal(t.asked[2].description, '지금까지 입력한 내용은 저장되지 않아요.')
+  }
+})
+
+test('지우는 중에 나가려 했는데 지워지면 사라질 글이 없어 묻지 않는다', async () => {
+  const t = await leftWhileRemoving((editor) => editor.mayLeave())
+  // 묻지 않으면 쓰이지 않는 답이다. 물었을 때 시험이 매달리지 않게 둔다
+  t.reply(false)
+  assert.deepEqual([await t.leaving, t.asked.length, t.db.has(TODAY)], [true, 1, false])
+})
+
 // 앱인지는 모듈을 불러올 때 정해져 불러오는 서버를 새로 띄운다. 파일 끝에 둔다
 test('항목을 더하면 웹은 새 항목의 프로젝트 칸에, 앱은 고르는 창이 저절로 열리지 않게 새 항목 묶음에 초점을 둔다', async () => {
   for (const app of [false, true]) {

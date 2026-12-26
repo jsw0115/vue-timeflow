@@ -105,10 +105,11 @@ export async function openFailedSave(key) {
   Object.assign(entry, { read: true, notes: [save.error.partialMessage, '최신 내용을 불러왔어요. 열어서 확인해 주세요.'].filter(Boolean) })
 }
 
-/** 열려는 기록에 새로 적던 내용이 있을 때 버릴지 묻는다. 버리지 않으면 알림을 그대로 둔다. */
-export async function mayDiscard() {
+/** 열려는 기록에 새로 적던 내용이 있을 때 버릴지 묻는다. 버리지 않으면 알림을 그대로 둔다. reason은 확인 창 뒤에 가려질 실패 까닭이다. */
+export async function mayDiscard(reason = '') {
   const key = opening.value
-  const discard = await tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
+  const description = (reason ? tr(reason) + ' ' : '') + tr('지금까지 입력한 내용은 저장되지 않아요.')
+  const discard = await tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description, confirmLabel: tr('버리기') })
   // 확인 창이 먼저 떨어지며 포커스를 돌려준 뒤에 이어 간다
   await nextTick()
   // 묻는 사이 계정이 바뀌어 알림이 지워졌으면 열 것이 없다

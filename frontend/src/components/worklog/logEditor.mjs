@@ -79,8 +79,8 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   const draft = ref(toDraft(null, '')), tried = ref(false)
   const saving = shallowRef(createSaveState())
   const history = ref(null), leaving = ref(false), leaveError = ref(''), removeError = ref('')
-  // 지우는 요청은 날짜를 옮겨도 이어지므로 날짜로 둔다. unseen은 다른 날을 보는 동안 지우지 못한 날과 그 까닭이다
-  const removals = reactive(new Set()), unseen = reactive(new Map())
+  // 지우는 요청은 날짜를 옮겨도 이어지므로 날짜로 둔다(값은 그 삭제의 결과). unseen은 다른 날을 보는 동안 지우지 못한 날과 그 까닭이다
+  const removals = reactive(new Map()), unseen = reactive(new Map())
   // view는 지금 보는 계정·날짜, loads는 마지막 달력 읽기, account는 계정이다. 늦은 응답은 번호가 다르면 버린다
   let view = 0, loads = 0, account = 0, loading = false, pending = null, asking = 0
 
@@ -190,11 +190,19 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     show(day, day.slice(0, 7))
   }
 
-  /** 떠나도 되는지. 저장 중이면 끝난 뒤에 판단해, 저장되는 글을 버릴지 묻지 않는다. */
+  /** 떠나도 되는지. 저장 중이면 끝난 뒤에 판단해, 저장되는 글을 버릴지 묻지 않는다. 적은 글이 있는데 지우는 중이어도 끝난 뒤에 판단한다. */
   async function mayLeave() {
     await pending
     if (!dirty.value) return true
-    return ask({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
+    // 지우지 못한 까닭은 확인 창 뒤에 가려지고 옮기면 사라지므로 창에도 적는다
+    let failed = ''
+    const removal = removals.get(date.value)
+    if (removal) {
+      const gone = await removal
+      if (!dirty.value) return true
+      if (!gone) failed = tr(removeError.value) + ' '
+    }
+    return ask({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: failed + tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
   }
   async function go(nextDate, nextMonth = month.value) {
     if (nextDate === date.value && nextMonth === month.value) return false
@@ -364,7 +372,11 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
       confirmLabel: tr('업무일지 지우기'),
     })) || at !== view) return false
     removeError.value = ''
-    removals.add(day)
+    const removal = sendRemove(day, seen, who)
+    removals.set(day, removal)
+    return removal
+  }
+  async function sendRemove(day, seen, who) {
     try {
       await client.removeLog(day, seen)
       if (who !== account) return false

@@ -288,6 +288,32 @@ test('삭제가 409로 막히면 비교 화면에 최신 내용을 보이고, �
   assert.deepEqual([await remove(), server.db.has('d1')], [['DELETE d1 3'], false], name)
 }))
 
+test('할 일·D-Day를 지우는 중에 나가려 하면, 지우지 못한 까닭을 버릴지 묻는 창에 보인다', () => forEachScreen(async ({ name, vm, server }) => {
+  if (!['할 일', 'D-Day'].includes(name)) return
+  let release
+  const held = new Promise((resolve) => { release = resolve })
+  server.fail = async (method) => { if (method !== 'DELETE') return 0; await held; return 500 }
+  const job = vm.remove()
+  await flush()
+  confirmState.resolve(true)
+  await flush()
+  const leaving = vm.mayLeave()
+  await flush()
+  assert.equal(confirmState.open, false, name)
+  release()
+  await job
+  await flush()
+  assert.equal(confirmState.opts.description, '삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요. 지금까지 입력한 내용은 저장되지 않아요.', name)
+  confirmState.resolve(false)
+  assert.equal(await leaving, false, name)
+  // 이미 본 까닭은 다음에 나갈 때 다시 붙이지 않는다
+  const again = vm.mayLeave()
+  await flush()
+  assert.equal(confirmState.opts.description, '지금까지 입력한 내용은 저장되지 않아요.', name)
+  confirmState.resolve(false)
+  await again
+}))
+
 test('삭제 409는 저장 기준을 올리지 않는다. 고르기 전의 저장은 옛 version이라 다시 막힌다', () => forEachScreen(async ({ name, vm, server, remove, save }) => {
   server.change('d1', { title: '남의 제목' })
   await remove()
