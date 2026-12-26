@@ -71,7 +71,7 @@ class MentorApplicationConcurrencyTest {
                 assertEquals("OK", apply(user)); // 계정 행을 잠근 채 커밋을 미룬다
                 var started = new ArrayList<Future<String>>();
                 for (int i = 0; i < 3; i++) started.add(pool.submit(() -> apply(user)));
-                pause();
+                awaitBlocked(3);
                 return started;
             });
             for (var other : waiting) assertEquals("CONFLICT", other.get(20, TimeUnit.SECONDS));
@@ -88,7 +88,7 @@ class MentorApplicationConcurrencyTest {
                 users.findByIdForUpdate(user).orElseThrow().requestWithdrawal();
                 users.flush();
                 var started = pool.submit(() -> apply(user));
-                pause();
+                awaitBlocked(1);
                 return started;
             });
             assertEquals("FORBIDDEN", waiting.get(20, TimeUnit.SECONDS));
@@ -111,7 +111,13 @@ class MentorApplicationConcurrencyTest {
         return jdbc.queryForObject("SELECT COUNT(*) FROM mentor_evidence WHERE application_id IN (SELECT id FROM mentor_application WHERE user_id = ?)", Integer.class, user);
     }
 
-    private static void pause() {
-        try { Thread.sleep(500); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+    /** 겹친 요청이 모두 행 잠금을 기다릴 때까지 본다. 기다리지 않으면 겹침이 만들어지지 않은 것이라 실패한다. */
+    private void awaitBlocked(int sessions) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        int blocked;
+        while ((blocked = jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.sessions WHERE blocker_id IS NOT NULL", Integer.class)) != sessions) {
+            if (System.nanoTime() > deadline) fail("행 잠금을 기다리는 세션이 " + sessions + "개여야 하는데 " + blocked + "개다");
+            try { Thread.sleep(10); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+        }
     }
 }

@@ -27,6 +27,9 @@ public class MentorApplicationService {
 
     private static final Pattern HIDDEN = Pattern.compile("[" + PortfolioAttachmentService.HIDDEN_CHARS + "]");
 
+    /** 보이는 글자가 없는 이름: strip이 남기는 공백(U+00A0 등), 결합 표시, 배정되지 않은 문자, 비어 보이는 한글 채움 문자·점자 빈칸뿐인 것. */
+    private static final Pattern BLANK = Pattern.compile("[\\p{Zs}\\p{M}\\p{Cn}\\u115F\\u1160\\u3164\\uFFA0\\u2800]*");
+
     /** 올린 증빙 파일 하나. 이름은 받은 그대로다. */
     record Upload(String name, byte[] bytes) { }
 
@@ -49,8 +52,7 @@ public class MentorApplicationService {
         if (mentors.pending(userId).isPresent()) throw new ApiException(ErrorCode.CONFLICT, "심사 중인 신청이 있어요. 바꾸려면 먼저 취소해 주세요.");
         if (company != null && HIDDEN.matcher(company).find()) FeatureInput.fail("회사 이름에는 보이지 않는 문자를 쓸 수 없어요.");
         String name = company == null ? "" : company.strip();
-        // strip은 줄바꿈 없는 공백(U+00A0 등)을 남기므로 공백 문자만 있는 이름도 여기서 거른다
-        if (name.matches("\\p{Zs}*") || name.length() > COMPANY_LIMIT) FeatureInput.fail("회사 이름은 1~80자로 써 주세요.");
+        if (BLANK.matcher(name).matches() || name.length() > COMPANY_LIMIT) FeatureInput.fail("회사 이름은 1~80자로 써 주세요.");
         if (jobGroup == null || !MentorValues.JOB_GROUPS.contains(jobGroup)) FeatureInput.fail("직무를 골라 주세요.");
         if (yearsBand == null || !MentorValues.YEARS_BANDS.contains(yearsBand)) FeatureInput.fail("연차를 골라 주세요.");
         if (!consent) FeatureInput.fail("증빙 파일 수집·이용에 동의해 주세요.");

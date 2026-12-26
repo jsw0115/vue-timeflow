@@ -116,9 +116,19 @@ class MentorApplicationTest {
     @Test void companyNameRejectsInvisibleCharacters() {
         var one = List.of(new Upload("a.pdf", pdf(10)));
         // 제어 문자, 폭 없는 문자, 글자 방향 문자, 줄 구분 문자, 보이는 글자가 없는 이름
-        assertAll(java.util.stream.Stream.of("회\u0000사", "회사\n", "\u200B", "회\u200B사", "\uFEFF회사", "\u202E사회", "회\u2066사", "회\u2028사", "\u00A0\u202F")
+        assertAll(java.util.stream.Stream.of("회\u0000사", "회사\n", "\u200B", "회\u200B사", "\uFEFF회사", "\u202E사회", "회\u2066사", "회\u2028사", "\u00A0\u202F",
+                        // 글자·기호로 분류되지만 화면에는 비어 보이는 것: 한글 채움 문자, 점자 빈칸, 결합 표시, 배정되지 않은 문자
+                        "\u3164", "\u115F", "\u1160", "\uFFA0", "\u2800", "\u034F", "\uFE0F", "\u2065", "\u3164 \u2800\u3164")
                 .map(company -> () -> invalid(() -> apply(company, "개발", "4~6년", true, one))));
         assertNothingStored();
+    }
+
+    @Test void companyNameKeepsVisibleNames() {
+        for (String name : List.of("삼성전자", "(주) 우아한 형제들", "A/S Co., Ltd.", "cafe\u0301", "株式会社", "3M", "&", "회사\u3164")) {
+            apply(name, "개발", "4~6년", true, List.of(new Upload("a.pdf", pdf(10))));
+            assertEquals(name, mentors.pending(user).orElseThrow().company());
+            applications.cancel(user);
+        }
     }
 
     @Test void secondPendingIsConflict() throws Exception {
