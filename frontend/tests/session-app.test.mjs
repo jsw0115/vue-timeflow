@@ -86,7 +86,8 @@ async function open({ web = false } = {}) {
   cpSync(fileURLToPath(new URL('../src/features/auth', import.meta.url)), copy, { recursive: true })
   const from = (file) => import(pathToFileURL(path.join(copy, file)))
   const app = { ...await from('session.js'), ...await from('logoutEverywhere.js'), ...await from('passwordChange.mjs'), drawn: null }
-  app.drawSignedIn(() => { app.drawn = { ...app.session } })
+  app.kicked = 0
+  app.drawSignedIn(() => { app.drawn = { ...app.session } }, () => { app.kicked++ })
   return app
 }
 async function launch() {
@@ -140,6 +141,14 @@ test('앱: 로그인하면 웹과 같은 JSON을 이 기기에서만 읽히게 �
   assert.deepEqual(again.drawn, JSON.parse(webJson))
   assert.deepEqual(calls.map(({ method, sync }) => [method, sync]), [['internalGetItem', false]], '읽은 값을 다시 쓰지 않는다')
   assert.equal(tab.size, 0)
+})
+
+test('앱: 켤 때 거절된 저장 로그인은 로그인 화면으로 보내지 않는다(DEC-192는 데스크톱만)', async () => {
+  await login(await launch(), 'u1')
+  const app = await launch()
+  server.revoked = true
+  assert.equal((await app.authorizedFetch('/api/tasks')).status, 401)
+  assert.deepEqual([app.kicked, app.sessionNotice.ended, app.session.userId], [0, true, undefined])
 })
 
 test('앱: 되살릴 때도 userId가 바뀌는 순간 토큰이 이미 있다(BUG-003)', async () => {
@@ -572,7 +581,7 @@ test('앱: 첫 실행의 지우기가 막혀도 3초 뒤에 열리고, 그 뒤 �
 })
 
 test('main.js는 저장된 로그인을 되살린 뒤에 화면을 그린다', () => {
-  assert.match(text('src/main.js'), /^drawSignedIn\(\(\) => createApp\(RootApp\)\.use\(router\)\.mount\('#app'\)\)$/m)
+  assert.match(text('src/main.js'), /^drawSignedIn\(\(\) => createApp\(RootApp\)\.use\(router\)\.mount\('#app'\), /m)
 })
 
 test('Android는 백업과 기기 간 옮기기에서 모든 영역을 뺀다', () => {

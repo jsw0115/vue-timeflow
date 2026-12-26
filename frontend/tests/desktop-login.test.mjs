@@ -25,6 +25,8 @@ globalThis.fetch = async (url, options = {}) => {
   const account = (email) => ({ userId: email, email, nickname: email, role: 'ADMIN', ...issue(email) })
   if (url.endsWith('/auth/login')) return reply(200, server.twoFactor ? { twoFactor: server.twoFactor, challenge: 'fake' } : account(body.email))
   if (url.endsWith('/auth/2fa/verify') || url.endsWith('/auth/2fa/confirm')) return reply(200, account('u1'))
+  if (server.down === 'offline') throw new TypeError('Failed to fetch')
+  if (url.endsWith('/auth/refresh') && server.down) return reply(server.down)
   if (url.endsWith('/auth/refresh')) return server.revoked ? reply(401) : reply(200, issue(body.refreshToken.split('-')[0]))
   if (url.endsWith('/user/password')) return reply(200, issue('u1'))
   if (url.endsWith('/auth/logout')) { server.revokes++; await server.revoking; return reply(200, null) }
@@ -36,6 +38,9 @@ const box = fs.mkdtempSync(fileURLToPath(new URL('../node_modules/.desktop-login
 fs.writeFileSync(path.join(box, 'package.json'), '{"type":"module"}')
 after(() => fs.rmSync(box, { recursive: true, force: true }))
 let pages = 0
+// 켤 때 거절돼 로그인 화면으로 보낸 창(main.js가 넘기는 함수를 부른 횟수만큼 담긴다)
+let sent
+const kicked = (page) => sent.filter((each) => each === page).length
 /** 창 하나(또는 새로 고친 창)의 화면. api는 preload의 다리, protocol은 화면 주소의 앞부분이다 */
 async function open(api, protocol) {
   if (api) globalThis.timeflowDesktop = api
@@ -44,7 +49,7 @@ async function open(api, protocol) {
     const copy = path.join(box, String(++pages))
     fs.cpSync(fileURLToPath(new URL('../src/features/auth', import.meta.url)), copy, { recursive: true })
     const page = await import(pathToFileURL(path.join(copy, 'session.js')))
-    await new Promise((drawn) => page.drawSignedIn(drawn))
+    await new Promise((drawn) => page.drawSignedIn(drawn, () => sent.push(page)))
     return page
   } finally { delete globalThis.timeflowDesktop; delete globalThis.location }
 }
@@ -81,7 +86,8 @@ async function until(ready) {
 }
 
 beforeEach(() => {
-  web = new Map(); server = { count: 0, expired: null, revoked: false, revokes: 0, revoking: null, twoFactor: null }
+  web = new Map(); server = { count: 0, expired: null, revoked: false, revokes: 0, revoking: null, twoFactor: null, down: null }
+  sent = []
   data = fs.mkdtempSync(path.join(root, 'data '))
   logged = []; plainError = console.error; console.error = (...args) => { logged.push(args.map(String).join(' ')) }
 })
@@ -288,6 +294,74 @@ test('keepsLogin: 주 창에서, 주 프로세스가 암호화를 쓸 수 있다
   }
   const browser = await open()
   assert.deepEqual([browser.onDesktop, browser.keepsLogin], [false, false], '웹')
+})
+
+/* ---------------- DEC-192: 켤 때 거절된 저장 로그인 ---------------- */
+
+const call = async (page) => (await page.authorizedFetch('/api/tasks')).status
+/** u1로 로그인해 두고 껐다 켠다 */
+const restart = async () => { await signIn((await start()).page, 'u1'); return start() }
+
+test('켤 때 서버가 저장 로그인을 거절하면 로그인 화면으로 한 번 보내고, 만료 안내를 켠 채 파일을 지운다', async () => {
+  const { page } = await restart()
+  assert.equal(kicked(page), 0, '답을 기다리지 않고 그린다')
+  server.revoked = true
+  assert.deepEqual(await Promise.all([call(page), call(page)]), [401, 401])
+  assert.deepEqual([kicked(page), page.sessionNotice.ended, user(page), files()], [1, true, undefined, {}])
+})
+
+test('서버가 한 번 받아들인 뒤의 만료는 로그인 화면으로 보내지 않는다', async () => {
+  const accepted = {
+    '요청의 성공': async (page) => assert.equal(await call(page), 200),
+    '토큰 갱신': refresh,
+    '새 로그인': async (page) => { await page.logout(); await signIn(page, 'u2') },
+  }
+  for (const [name, accept] of Object.entries(accepted)) {
+    server.revoked = false
+    const { page } = await restart()
+    await accept(page)
+    server.revoked = true
+    assert.equal(await call(page), 401, name)
+    assert.deepEqual([kicked(page), page.sessionNotice.ended], [0, true], name)
+  }
+})
+
+test('연결 끊김·5xx는 만료가 아니다. 저장 로그인을 두고 그대로 열며, 그 뒤 처음 거절되면 그때 보낸다', async () => {
+  const { page } = await restart(), kept = files()
+  server.expired = page.session.accessToken
+  for (const down of ['offline', 503]) {
+    server.down = down
+    await assert.rejects(call(page), String(down))
+    assert.deepEqual([kicked(page), page.sessionNotice.ended, user(page), files()], [0, false, 'u1', kept], String(down))
+  }
+  server.down = null; server.revoked = true
+  assert.equal(await call(page), 401)
+  assert.equal(kicked(page), 1)
+})
+
+test('관리자 창과 웹의 만료는 지금처럼 두고 보내지 않는다', async () => {
+  const other = await admin(await restart())
+  web.set('timeflow.session.v1', JSON.stringify({ userId: 'u1', accessToken: 'u1-access-0', refreshToken: 'u1-refresh-0' }))
+  const browser = await open()
+  server.revoked = true
+  for (const [name, page] of [['관리자 창', other], ['웹', browser]]) {
+    assert.equal(user(page), 'u1', name)
+    assert.equal(await call(page), 401, name)
+    assert.deepEqual([kicked(page), page.sessionNotice.ended], [0, true], name)
+  }
+  web.clear()
+})
+
+test('앱 시작은 거절된 저장 로그인을 로그인 화면으로 보내고, 그 화면은 셸 밖이라 만료 안내가 한 번만 보인다', () => {
+  const read = (rel) => fs.readFileSync(new URL('../src/' + rel, import.meta.url), 'utf8')
+  assert.match(read('main.js'), /drawSignedIn\(\(\) => createApp\(RootApp\)\.use\(router\)\.mount\('#app'\), \(\) => \{ router\.push\('\/auth\/login'\) \}\)/)
+  // bare 화면에는 App.vue의 세션 안내 줄이 없다. 로그인 화면의 안내(저장하지 못한 내용 포함)만 남는다
+  assert.match(read('router/index.js'), /\.\.\.bareRoutes\.map\([\s\S]*?bare: true/)
+  assert.match(read('router/index.js'), /const bareRoutes = \[[\s\S]*?'\/auth\/login'[\s\S]*?\n\]/)
+  const app = read('App.vue')
+  assert.ok(app.indexOf('<main v-if="isBare"') < app.indexOf('class="callout session-ended"'))
+  const view = read('views/auth/LoginView.vue')
+  for (const notice of ['ended', 'lostBoard', 'lostDraft']) assert.equal(view.split(`v-if="sessionNotice.${notice}`).length, 2, notice)
 })
 
 /* ---------------- 두 창 ---------------- */

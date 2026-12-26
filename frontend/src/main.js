@@ -25,5 +25,6 @@ clearExports().catch(console.error)
 // 함수를 그대로 넘기면 새 계정 ID가 plugins 인자로 들어간다
 watch(() => session.userId, () => { clearExports().catch(console.error) })
 installBackButton(router)
-drawSignedIn(() => createApp(RootApp).use(router).mount('#app'))
+// 뒤의 함수: 데스크톱에서 저장해 둔 로그인이 켤 때 거절되면 로그인 화면으로 보낸다(DEC-192). 만료 안내는 그 화면이 보인다
+drawSignedIn(() => createApp(RootApp).use(router).mount('#app'), () => { router.push('/auth/login') })
 
