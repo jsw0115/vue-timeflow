@@ -228,7 +228,7 @@ class AdminRolesTest {
 
     @Test void demotedMentorAdminHasOnlyMentor() {
         var mentorAdmin = account("mentor-admin", UserRole.ADMIN);
-        roles.replace(mentorAdmin.getId(), EnumSet.of(AccountRole.ADMIN_OPS, AccountRole.MENTOR), null);
+        roles.replace(mentorAdmin.getId(), EnumSet.of(AccountRole.MENTOR), null);
         as(superAdmin);
         admin.updateRoles(mentorAdmin.getId(), Map.of("roles", List.of(), "currentPassword", PASSWORD));
         assertEquals(UserRole.USER, mentorAdmin.getRole());
