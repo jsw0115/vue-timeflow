@@ -65,8 +65,7 @@ public class AdminService {
     // noRollbackFor라 ApiException에도 커밋한다. 첫 쓰기 뒤에는 이 클래스에서 ApiException을 던지지 않는다
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public Map<String,Object> createUser(Map<String,Object> body) {
-        var actor = locked(CurrentUser.id());
-        requireLiveActor(actor);
+        var actor = requireLiveActor();
         require(); FeatureInput.keys(body, Set.of("email", "nickname", "password", "currentPassword"));
         confirmPassword(actor, body, "계정 생성");
         String email = FeatureInput.requiredText(body, "email").toLowerCase(Locale.ROOT);
@@ -172,16 +171,21 @@ public class AdminService {
     public FeaturePage list(FeatureType type, int page, int size, String q) {
         requireFor(type); return FeaturePage.of(store.all(FeatureStore.SYSTEM, type), null, null, q, null, page, size);
     }
+    // 아래 쓰기도 계정 작업처럼 관리자 자신의 행을 먼저 잠그고 로그인을 다시 본 뒤에 기록을 읽고 바꾼다(DEC-193)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> create(FeatureType type, Map<String,Object> body) {
-        requireFor(type); var row = store.create(FeatureStore.SYSTEM, type, FeatureInput.validate(type, body)); audit(type + "_CREATE", row.get("id").toString(), Map.of()); return row;
+        requireLiveActor(); requireFor(type); var row = store.create(FeatureStore.SYSTEM, type, FeatureInput.validate(type, body)); audit(type + "_CREATE", row.get("id").toString(), Map.of()); return row;
     }
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> update(FeatureType type, String id, Map<String,Object> body) {
-        requireFor(type); var row = store.replace(FeatureStore.SYSTEM, type, id, FeatureInput.version(body), FeatureInput.validate(type, body)); audit(type + "_UPDATE", id, Map.of()); return row;
+        requireLiveActor(); requireFor(type); var row = store.replace(FeatureStore.SYSTEM, type, id, FeatureInput.version(body), FeatureInput.validate(type, body)); audit(type + "_UPDATE", id, Map.of()); return row;
     }
-    public void delete(FeatureType type, String id, long version) { requireFor(type); store.delete(FeatureStore.SYSTEM, type, id, version); audit(type + "_DELETE", id, Map.of()); }
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void delete(FeatureType type, String id, long version) { requireLiveActor(); requireFor(type); store.delete(FeatureStore.SYSTEM, type, id, version); audit(type + "_DELETE", id, Map.of()); }
     public List<Map<String,Object>> tickets() { require(OPS); return store.allOwners(FeatureType.TICKET); }
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> reply(String id, Map<String,Object> body) {
-        require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "reply", "status"));
+        requireLiveActor(); require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "reply", "status"));
         String user = FeatureInput.requiredText(body, "userId"), reply = FeatureInput.text(body, "reply");
         if (reply.length() > 20000) FeatureInput.fail("답변은 최대 20000자입니다.");
         FeatureInput.choice(body, "status", "OPEN", "IN_PROGRESS", "ANSWERED", "HOLD");
@@ -198,8 +202,9 @@ public class AdminService {
         require(SYSTEM); Runtime runtime = Runtime.getRuntime(); return Map.of("uptimeMs", java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime(), "heapUsedBytes", runtime.totalMemory() - runtime.freeMemory(), "heapMaxBytes", runtime.maxMemory(), "processors", runtime.availableProcessors());
     }
     public Map<String,Object> settings() { require(SYSTEM); return store.optional(FeatureStore.SYSTEM, FeatureType.SETTING, "admin").orElse(Map.of("version", 0, "value", Map.of())); }
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> settings(Map<String,Object> body) {
-        require(SYSTEM); var data = FeatureInput.validate(FeatureType.SETTING, body);
+        requireLiveActor(); require(SYSTEM); var data = FeatureInput.validate(FeatureType.SETTING, body);
         var current = store.optional(FeatureStore.SYSTEM, FeatureType.SETTING, "admin");
         var row = current.isEmpty() ? store.create(FeatureStore.SYSTEM, FeatureType.SETTING, "admin", data) : store.replace(FeatureStore.SYSTEM, FeatureType.SETTING, "admin", FeatureInput.version(body), data);
         audit("SETTINGS_SAVE", "admin", Map.of()); return row;
@@ -219,8 +224,9 @@ public class AdminService {
             return row;
         }).toList();
     }
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> moderate(String id, Map<String,Object> body) {
-        require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "action")); FeatureInput.choice(body, "action", "REMOVE", "IGNORE");
+        requireLiveActor(); require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "action")); FeatureInput.choice(body, "action", "REMOVE", "IGNORE");
         String user = FeatureInput.requiredText(body, "userId"); var report = store.lock(user, FeatureType.MODERATION, id);
         if (((Number)report.get("version")).longValue() != FeatureInput.version(body)) throw new ApiException(ErrorCode.CONFLICT);
         if (report.containsKey("decision")) throw new ApiException(ErrorCode.CONFLICT, "이미 처리한 신고입니다.");
@@ -247,6 +253,12 @@ public class AdminService {
         for (String each : ids) rows.put(each, locked(each));
         requireLiveActor(rows.get(CurrentUser.id()));
         return rows;
+    }
+    /** 관리자 자신의 행을 잠그고 로그인이 살아 있는지 본다. 기록을 바꾸는 쓰기의 첫 줄이다. */
+    private UserEntity requireLiveActor() {
+        var actor = locked(CurrentUser.id());
+        requireLiveActor(actor);
+        return actor;
     }
     /** 무엇이든 바꾸기 전에 관리자 자신의 행을 잠그고 로그인을 다시 확인한다(DEC-193). */
     private void requireLiveActor(UserEntity actor) {

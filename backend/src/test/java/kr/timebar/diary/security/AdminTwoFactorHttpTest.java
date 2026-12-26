@@ -39,6 +39,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import java.nio.charset.StandardCharsets;
@@ -1089,6 +1090,119 @@ class AdminTwoFactorHttpTest {
                 assertEquals(before, accountState(target.getId()), change.route().toString());
             }
         }
+    }
+
+    // --- 그 밖의 관리자 쓰기의 로그인 확인(DEC-193) ---
+
+    /** 공지·콘텐츠·설정·문의 답변·신고 처리. 고치거나 지울 기록은 부를 때마다 새로 만든다. */
+    private List<Change> recordChanges() {
+        Map<String, Object> notice = Map.of("title", "공지", "body", "본문"), content = Map.of("title", "글", "body", "본문", "kind", "guide");
+        String ticket = features.create("writer", FeatureType.TICKET, Map.of("title", "문의", "body", "본문", "category", "GENERAL")).get("id").toString();
+        String community = "community", post = features.create(community, FeatureType.POST, Map.of("body", "신고된 글")).get("id").toString();
+        String report = features.create("reporter", FeatureType.MODERATION, Map.of("communityId", community, "postId", post, "reason", "광고")).get("id").toString();
+        var changes = new ArrayList<Change>();
+        for (var kind : List.of(Map.entry(FeatureType.NOTICE, notice), Map.entry(FeatureType.CONTENT, content))) {
+            String path = "/api/admin/" + (kind.getKey() == FeatureType.NOTICE ? "notices" : "content");
+            var edited = new java.util.HashMap<>(kind.getValue());
+            edited.put("version", 1);
+            changes.add(new Change(new Route(HttpMethod.POST, path), kind.getValue(), 201));
+            changes.add(new Change(new Route(HttpMethod.PUT, path + "/" + features.create(FeatureStore.SYSTEM, kind.getKey(), kind.getValue()).get("id")), edited, 200));
+            changes.add(new Change(new Route(HttpMethod.DELETE, path + "/" + features.create(FeatureStore.SYSTEM, kind.getKey(), kind.getValue()).get("id") + "?version=1"), null, 204));
+        }
+        changes.add(new Change(new Route(HttpMethod.PUT, "/api/admin/settings"), Map.of("value", Map.of("banner", "on")), 200));
+        changes.add(new Change(new Route(HttpMethod.PUT, "/api/admin/tickets/" + ticket), Map.of("userId", "writer", "version", 1, "reply", "답변", "status", "ANSWERED"), 200));
+        changes.add(new Change(new Route(HttpMethod.PUT, "/api/admin/moderation/" + report), Map.of("userId", "reporter", "version", 1, "action", "REMOVE"), 200));
+        return changes;
+    }
+    private static List<Change> twoFactorChanges(String target, String recoveryCode) {
+        return List.of(
+                new Change(new Route(HttpMethod.POST, "/api/admin/2fa/verify"), Map.of("recoveryCode", recoveryCode), 200),
+                new Change(new Route(HttpMethod.POST, "/api/admin/2fa/setup"), Map.of("password", PASSWORD), 200),
+                new Change(new Route(HttpMethod.POST, "/api/admin/2fa/confirm"), Map.of("code", "000000"), 200),
+                new Change(new Route(HttpMethod.POST, "/api/admin/2fa/recovery-codes"), Map.of("password", PASSWORD), 200),
+                new Change(new Route(HttpMethod.POST, "/api/admin/users/" + target + "/2fa-reset"), null, 200));
+    }
+    /** 결제 제공자가 없어 늘 503이고 아무것도 쓰지 않는다. 로그인 확인을 더하지 않은 둘이다. */
+    private static List<Change> billingChanges(String payment) {
+        return List.of(new Change(new Route(HttpMethod.POST, "/api/admin/billing/" + payment + "/refund"), null, 503),
+                new Change(new Route(HttpMethod.POST, "/api/admin/billing/" + payment + "/retry"), null, 503));
+    }
+    private List<Map<String, Object>> records() { return jdbc.queryForList("SELECT * FROM feature_record ORDER BY owner_id, kind, record_id"); }
+    private static String answered(Change change, int status) { return change.route().method() + " " + change.route().path() + " " + status; }
+
+    /** 위의 목록에 없는 쓰기 매핑이 생기면 실패한다. 더한 것은 로그아웃한 토큰의 시험이 도는 목록에 넣는다. */
+    @Test void everyAdminWriteIsInTheseLists() throws Exception {
+        var listed = new HashSet<Route>();
+        for (var list : List.of(accountChanges("{id}"), recordChanges(), twoFactorChanges("{id}", "code"), billingChanges("{id}"))) {
+            for (var change : list) listed.add(new Route(change.route().method(), change.route().path().replaceAll("\\?.*", "").replaceAll("/[0-9A-Z]{26}(?=/|$)", "/{id}")));
+        }
+        var mapped = new HashSet<Route>();
+        mappings.getHandlerMethods().keySet().forEach(info -> info.getPatternValues().stream().filter(path -> path.startsWith("/api/admin")).forEach(path -> {
+            var methods = info.getMethodsCondition().getMethods();
+            assertFalse(methods.isEmpty(), "메서드를 정하지 않은 매핑은 쓰기도 받는다: " + path);
+            methods.stream().filter(method -> method != RequestMethod.GET).forEach(method -> mapped.add(new Route(method.asHttpMethod(), path.replaceAll("\\{[^}]+}", "{id}"))));
+        }));
+        assertEquals(mapped, listed);
+    }
+
+    @Test void aLoggedOutAdminCannotWriteRecords() throws Exception {
+        var window = session(admin(), ago(MINUTE));
+        logout(window.refreshToken());
+        var changes = recordChanges();
+        var before = records();
+
+        var answers = new ArrayList<String>();
+        for (var change : changes) answers.add(answered(change, send(change, window.accessToken()).status()));
+
+        assertEquals(changes.stream().map(change -> answered(change, 401)).toList(), answers);
+        assertEquals(before, records());
+    }
+
+    @Test void aLiveAdminLoginStillWritesRecords() throws Exception {
+        String access = session(admin(), ago(MINUTE)).accessToken();
+        for (int i = 0, count = recordChanges().size(); i < count; i++) {
+            var change = recordChanges().get(i);
+            var before = records();
+            assertEquals(change.done(), send(change, access).status(), change.route().toString());
+            assertNotEquals(before, records(), change.route().toString());
+        }
+    }
+
+    @Test void aRecordWriteWaitingBehindTheActorsLogoutIsRefused() throws Exception {
+        for (String ended : List.of("UPDATE users SET auth_version=auth_version+1 WHERE id=?", "UPDATE refresh_token SET rev_utc=CURRENT_TIMESTAMP WHERE user_id=?")) {
+            for (int i = 0, count = recordChanges().size(); i < count; i++) {
+                var boss = admin();
+                String access = session(boss, ago(MINUTE)).accessToken();
+                var change = recordChanges().get(i);
+                var before = records();
+
+                var reply = overlapped(() -> { users.findByIdForUpdate(boss.getId()); jdbc.update(ended, boss.getId()); }, () -> send(change, access));
+
+                assertEquals(401, reply.status(), change.route().toString());
+                assertEquals(before, records(), change.route().toString());
+            }
+        }
+    }
+
+    @Test void aLoggedOutAdminCannotUseAnyTwoFactorWrite() throws Exception {
+        var admin = enrolled(); var target = enrolled();
+        var window = session(admin.user(), ago(MINUTE));
+        logout(window.refreshToken());
+        var before = records();
+
+        for (var change : twoFactorChanges(target.id(), admin.codes().get(0))) assertEquals(401, send(change, window.accessToken()).status(), change.route().toString());
+
+        assertEquals(before, records());
+        assertEquals(10, twoFactor.recoveryLeft(admin.id()));
+        assertTrue(twoFactor.pending(admin.id()).isEmpty());
+        assertNotReset(target);
+    }
+
+    @Test void paymentActionsStayUnavailable() throws Exception {
+        String access = session(admin(), ago(MINUTE)).accessToken();
+        var before = records();
+        for (var change : billingChanges("x")) assertEquals(change.done(), send(change, access).status(), change.route().toString());
+        assertEquals(before, records());
     }
 
     // --- 복구 코드 다시 받기의 비밀번호 ---
