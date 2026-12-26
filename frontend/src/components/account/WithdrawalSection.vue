@@ -2,6 +2,8 @@
 // 회원 탈퇴를 신청하고 유예 30일 안에 취소한다(탈퇴 설계 4절). 비밀번호는 이 칸에만 있다가 보낸 뒤 비우고, 계정이 바뀌면 부모가 :key로 새로 만든다.
 import { computed, nextTick, ref } from 'vue'
 import { session } from '../../features/auth/session.js'
+import { apiRequest } from '../../features/auth/apiRequest.js'
+import { createMentorClient } from '../../features/mentor/mentorClient.mjs'
 import { cancelWithdrawal, closesText, loadWithdrawal, requestWithdrawal, withdrawal } from '../../features/account/withdrawal.mjs'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import TbButton from '../../design-system/components/TbButton.vue'
@@ -18,6 +20,16 @@ const note = computed(() => {
 })
 // 다른 기기에서 신청하거나 취소했을 수 있어 열 때마다 다시 읽는다
 void loadWithdrawal()
+// 선배 인증 중이거나 심사 중인 사람에게만 탈퇴가 선배 자격에 미치는 영향을 알린다. 읽지 못하면 알리지 않고 탈퇴는 그대로 할 수 있다
+const mentor = ref(false)
+async function loadMentor() {
+  if (!session.userId) return
+  try {
+    const me = await createMentorClient({ request: apiRequest }).me()
+    mentor.value = me?.state === 'verified' || !!me?.pending
+  } catch { /* 앞에서 읽은 값을 둔다 */ }
+}
+void loadMentor()
 
 async function request() {
   const typed = password.value
@@ -34,6 +46,7 @@ async function request() {
 }
 async function cancel() {
   failure.value = await cancelWithdrawal()
+  void loadMentor()
   cancelled.value = !failure.value && !withdrawal.closesAt
   await focusNote()
 }
@@ -58,6 +71,7 @@ async function focusNote() {
       <form v-else novalidate @submit.prevent="request">
         <ul class="withdrawal-facts">
           <li>{{ tr('신청하고 30일 동안은 지금처럼 쓸 수 있고 언제든 취소할 수 있어요.') }}</li>
+          <li v-if="mentor">{{ tr('심사 중인 선배 신청은 취소되고 증빙은 지워져요. 유예 동안에는 새 팁과 답변을 쓸 수 없고, 탈퇴를 취소하면 선배 자격이 돌아와요.') }}</li>
           <li>{{ tr('30일이 지나면 계정이 닫혀 로그인할 수 없고, 공개 링크도 닫혀요.') }}</li>
           <li>{{ tr('내가 만든 그룹·커뮤니티는 지워지지 않고 남아요.') }}</li>
           <li>{{ tr('계정이 닫힌 뒤에는 같은 이메일로 다시 가입할 수 없어요.') }}</li>

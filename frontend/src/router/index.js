@@ -110,6 +110,7 @@ import ScreenDirectory from '../views/ScreenDirectory.vue'
 import SettingsView from '../views/settings/SettingsView.vue'
 import ScreenDetail from '../views/ScreenDetail.vue'
 import MoreView from '../views/more/MoreView.vue'
+import MentorMeView from '../views/mentor/MentorMeView.vue'
 import NotFoundView from '../views/NotFoundView.vue'
 
 /**
@@ -363,6 +364,8 @@ export const routes = [
   { path: '/chat/mentions', redirect: to => ({ path: '/mentions', query: to.query }) },
   { path: '/chat/tags', redirect: to => ({ path: '/tags', query: to.query }) },
   { path: '/more', name: '더보기', component: MoreView },
+  // 선배 인증·본인 프로필. 알림이 여는 화면이고 메뉴에는 넣지 않는다(본문 TbPageHeader가 h1)
+  { path: '/mentors/me', name: '선배 인증', component: MentorMeView, meta: { label: '선배 인증', title: '선배 인증', ownHeading: true } },
   {
     path: '/chat/room',
     name: '채팅방',

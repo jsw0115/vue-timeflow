@@ -1,0 +1,51 @@
+// 선배 인증·본인 프로필 API를 부르고 증빙 파일을 보내기 전에 확인한다. 서버 검사가 기준이며, 너무 큰 요청은 서버가 안내 없이 끊을 수 있다.
+import { ALLOWED_EXTENSIONS, MAX_BYTES } from '../career/portfolioAttachments.mjs'
+
+const MAX_FILES = 3
+const MAX_TOTAL_BYTES = 10 * 1024 * 1024
+const TOTAL_TEXT = '증빙 파일은 합계 10 MiB까지 올릴 수 있어요.'
+
+/** 서버 선택지(mentor/MentorValues). 저장값이 한국어라 화면은 tr로 옮겨 보인다. */
+export const JOB_GROUPS = ['개발', '기획', '디자인', '마케팅', '영업', '경영지원', '연구', '기타']
+export const YEARS_BANDS = ['1~3년', '4~6년', '7~9년', '10년+']
+export const TOPICS = ['면접', '포트폴리오', '이력서', '연봉 협상', '회사 생활', '직무 소개', '법률·세무', '기타']
+export const EMPLOYMENTS = ['재직 중', '퇴사']
+export const COMPANY_SIZES = ['1~9', '10~99', '100~999', '1000+']
+export const PROFILE_STATUSES = [{ id: 'DRAFT', label: '작성 중' }, { id: 'PUBLIC', label: '공개' }, { id: 'RESTING', label: '쉬는 중' }]
+const PROFILE_FIELDS = ['employment', 'jobSub', 'industry', 'companySize', 'intro', 'topics', 'showCompany', 'showEmployment', 'status', 'version']
+
+/** 보내기 전 확인. 문제가 없으면 빈 문자열이다. */
+export function evidenceProblem(files) {
+  const list = Array.from(files ?? [])
+  if (!list.length || list.length > MAX_FILES) return '증빙 파일은 1~3개를 올려 주세요.'
+  if (list.some(({ name }) => !name.includes('.') || !ALLOWED_EXTENSIONS.includes(name.slice(name.lastIndexOf('.') + 1).toLowerCase()))) return 'PDF·PNG·JPG·WEBP 파일만 올릴 수 있어요.'
+  if (list.some(({ size }) => !(size >= 1) || size > MAX_BYTES)) return '증빙 파일 한 개는 1바이트~5 MiB까지 올릴 수 있어요.'
+  return list.reduce((sum, { size }) => sum + size, 0) > MAX_TOTAL_BYTES ? TOTAL_TEXT : ''
+}
+
+export function mentorErrorText(error) {
+  if (!error?.status) return '서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+  if (error.status === 413) return TOTAL_TEXT
+  return error.message || '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
+}
+
+/** request는 성공 응답의 data를 돌려주고 실패면 status를 담아 던지는 함수(apiRequest)다. */
+export function createMentorClient({ request }) {
+  return {
+    me: () => request('/api/mentor/me'),
+    async apply({ company, jobGroup, yearsBand, consent, files }) {
+      const problem = evidenceProblem(files)
+      if (problem) throw Object.assign(new Error(problem), { status: 400 })
+      const form = new FormData()
+      for (const file of files) form.append('files', file)
+      form.append('company', company)
+      form.append('jobGroup', jobGroup)
+      form.append('yearsBand', yearsBand)
+      form.append('consent', String(consent))
+      return request('/api/mentor/applications', { method: 'POST', body: form })
+    },
+    cancel: () => request('/api/mentor/applications/pending', { method: 'DELETE' }),
+    profile: () => request('/api/mentor/profile'),
+    saveProfile: (draft) => request('/api/mentor/profile', { method: 'PUT', body: JSON.stringify(Object.fromEntries(PROFILE_FIELDS.map((key) => [key, draft[key]]))) }),
+  }
+}
