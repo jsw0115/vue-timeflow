@@ -72,7 +72,7 @@ public class FeatureTestConfig {
     @Bean kr.timebar.diary.records.ContactAccounts contactAccounts(FeatureStore store, kr.timebar.diary.social.PeopleFinder people) { return new kr.timebar.diary.records.ContactAccounts(store, people); }
     @Bean UserRoleStore userRoles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
     @Bean AdminTwoFactorStore twoFactorStore(JdbcTemplate jdbc) { return new AdminTwoFactorStore(jdbc); }
-    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor, settings); }
+    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor, settings, new io.micrometer.core.instrument.simple.SimpleMeterRegistry()); }
     @Bean LoginThrottleRepository throttles() {
         var throttles = mock(LoginThrottleRepository.class);
         // 현재 비밀번호 확인이 읽는 제한 행. 늘 새 행을 줘 잠기지 않는다(횟수·잠금은 실제 저장소를 쓰는 시험이 본다)

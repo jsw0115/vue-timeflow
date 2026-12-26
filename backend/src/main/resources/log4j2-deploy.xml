@@ -2,11 +2,13 @@
 <Configuration status="WARN">
     <Appenders>
         <Console name="Console" target="SYSTEM_OUT">
-            <PatternLayout pattern="%d{ISO8601} %-5level [%t] %c{1} - %msg%n"/>
+            <PatternLayout pattern="%d{ISO8601} %-5level [%t] [%X{requestId}] %c{1} - %msg%n"/>
         </Console>
     </Appenders>
     <Loggers>
         <Logger name="org.springframework.security" level="WARN"/>
+        <!-- DB 오류는 종류와 위치만 ApiExceptionHandler가 남긴다 -->
+        <Logger name="org.hibernate.engine.jdbc.spi.SqlExceptionHelper" level="OFF"/>
         <Root level="INFO"><AppenderRef ref="Console"/></Root>
     </Loggers>
 </Configuration>

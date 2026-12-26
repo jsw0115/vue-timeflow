@@ -73,13 +73,14 @@ class AuditLogTest {
         mvc.perform(get("/api/admin/audit")).andExpect(status().isForbidden());
     }
 
-    /** 모니터링은 관리자만 보고, 서버가 실제로 재는 네 값만 준다(PR-10 7-6). */
+    /** 모니터링은 관리자만 보고, 서버가 실제로 재는 값만 준다(PR-10 7-6). */
     @Test void monitoringIsAdminOnlyAndReportsMeasuredValues() throws Exception {
         authenticate(operator, "ADMIN");
         mvc.perform(get("/api/admin/monitoring")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.uptimeMs").isNumber()).andExpect(jsonPath("$.data.heapUsedBytes").isNumber())
                 .andExpect(jsonPath("$.data.heapMaxBytes").isNumber()).andExpect(jsonPath("$.data.processors").isNumber())
-                .andExpect(jsonPath("$.data.length()").value(4));
+                .andExpect(jsonPath("$.data.requests.count").isNumber())
+                .andExpect(jsonPath("$.data.length()").value(5));
         authenticate(member, "USER");
         mvc.perform(get("/api/admin/monitoring")).andExpect(status().isForbidden());
     }

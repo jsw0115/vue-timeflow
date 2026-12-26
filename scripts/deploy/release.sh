@@ -29,6 +29,8 @@ compose pull
 if [ -n "$(compose ps --all -q db)" ]; then
     sh scripts/deploy/backup.sh
 fi
+# 감시 컨테이너(uid 65534)가 읽어야 한다. umask 077로 받은 파일은 소유자만 읽을 수 있다. 여기에는 비밀값이 없다.
+chmod -R go+rX scripts/deploy || echo 'Could not make scripts/deploy readable; check it if the watch service restarts.' >&2
 compose up -d --wait --wait-timeout 240
 # Update only after the new release is healthy; a failed release keeps its old state.
 umask 077

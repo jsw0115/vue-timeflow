@@ -9,7 +9,7 @@
         <Property name="jsonInfoLogNm">./logs/test/api_json_info.log</Property>
 
         <!-- 로그 패턴: %d{...} 는 날짜 포맷 패턴이어야 함 -->
-        <Property name="layoutPattern">%d{yyyy-MM-dd HH:mm:ss.SSS} %highlight{%-5level} [%t] %c{1.} - %msg%n%throwable
+        <Property name="layoutPattern">%d{yyyy-MM-dd HH:mm:ss.SSS} %highlight{%-5level} [%t] [%X{requestId}] %c{1.} - %msg%n%throwable
         </Property>
 
     </Properties>
