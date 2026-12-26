@@ -1016,7 +1016,7 @@ class AdminTwoFactorHttpTest {
         int failed = 0;
         for (var change : passwordChecked(target.getId(), PASSWORD + " ")) {
             refused(400, WRONG_PASSWORD, send(change, access));
-            assertEquals(List.of(++failed), passwordFailures(boss.getId()), change.body().toString().replace(PASSWORD, "*"));
+            assertEquals(List.of(++failed), passwordFailures(boss.getId()), change.route().toString());
             assertEquals(before, accountState(target.getId()));
         }
         // 이미 있는 이메일인지도 비밀번호를 맞힌 뒤에만 알려준다
@@ -1026,6 +1026,7 @@ class AdminTwoFactorHttpTest {
         for (var change : passwordChecked(target.getId(), PASSWORD)) assertEquals(change.done(), send(change, access).status(), change.route().toString());
         assertEquals(List.of(0), passwordFailures(boss.getId()));
         String records = jdbc.queryForList("SELECT * FROM feature_record").toString();
+        assertTrue(records.contains("USER_CREATE") && records.contains("USER_ROLES"), "감사 기록의 내용을 읽지 못했다");
         assertFalse(records.contains(PASSWORD) || records.contains(NEXT) || records.contains("currentPassword"));
     }
 
