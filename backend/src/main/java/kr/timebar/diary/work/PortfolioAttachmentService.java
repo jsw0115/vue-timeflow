@@ -21,6 +21,8 @@ import java.util.*;
 public class PortfolioAttachmentService {
     public static final int MAX_BYTES = 5 * 1024 * 1024, MAX_PER_ITEM = 5, NAME_LIMIT = 200;
     public static final long MAX_TOTAL_BYTES = 50L * 1024 * 1024;
+    /** 이름에 남기지 않는 문자: 제어·서식(폭 없는 문자, 글자 방향 문자)·줄/문단 구분. 정규식 문자 클래스 안에 넣어 쓴다. */
+    public static final String HIDDEN_CHARS = "\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}";
     private static final Map<String, String> TYPE_BY_EXTENSION = Map.of("pdf", "application/pdf", "png", "image/png", "jpg", "image/jpeg", "jpeg", "image/jpeg", "webp", "image/webp");
     private static final String META = "SELECT id,portfolio_id,name,media_type,size_bytes,shared,created_at FROM portfolio_attachment";
     private final JdbcTemplate jdbc;
@@ -121,7 +123,7 @@ public class PortfolioAttachmentService {
 
     /** 경로 구분자·제어·서식 문자(오른쪽→왼쪽 덮어쓰기 등)·줄/문단 구분은 _로 바꾼다. 비었거나 점만 있거나 200자를 넘으면 거부한다(잘라서 받지 않는다). */
     public static String cleanName(String original) {
-        String name = Objects.toString(original, "").replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\\\/]", "_").trim();
+        String name = Objects.toString(original, "").replaceAll("[" + HIDDEN_CHARS + "\\\\/]", "_").trim();
         if (name.isEmpty() || name.matches("\\.+") || name.length() > NAME_LIMIT) FeatureInput.fail("파일 이름은 1~200자로 써 주세요. 점만으로 된 이름은 쓸 수 없어요.");
         return name;
     }

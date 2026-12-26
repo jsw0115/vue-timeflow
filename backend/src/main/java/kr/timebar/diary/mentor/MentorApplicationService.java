@@ -19,10 +19,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 @Service
 public class MentorApplicationService {
     static final int MAX_FILES = 3, MAX_BYTES = 5 * 1024 * 1024, MAX_TOTAL_BYTES = 10 * 1024 * 1024, COMPANY_LIMIT = 80;
+
+    private static final Pattern HIDDEN = Pattern.compile("[" + PortfolioAttachmentService.HIDDEN_CHARS + "]");
 
     /** 올린 증빙 파일 하나. 이름은 받은 그대로다. */
     record Upload(String name, byte[] bytes) { }
@@ -44,8 +47,10 @@ public class MentorApplicationService {
     public Map<String, Object> apply(String userId, String company, String jobGroup, String yearsBand, boolean consent, List<Upload> files) {
         lockActive(userId);
         if (mentors.pending(userId).isPresent()) throw new ApiException(ErrorCode.CONFLICT, "심사 중인 신청이 있어요. 바꾸려면 먼저 취소해 주세요.");
+        if (company != null && HIDDEN.matcher(company).find()) FeatureInput.fail("회사 이름에는 보이지 않는 문자를 쓸 수 없어요.");
         String name = company == null ? "" : company.strip();
-        if (name.isEmpty() || name.length() > COMPANY_LIMIT) FeatureInput.fail("회사 이름은 1~80자로 써 주세요.");
+        // strip은 줄바꿈 없는 공백(U+00A0 등)을 남기므로 공백 문자만 있는 이름도 여기서 거른다
+        if (name.matches("\\p{Zs}*") || name.length() > COMPANY_LIMIT) FeatureInput.fail("회사 이름은 1~80자로 써 주세요.");
         if (jobGroup == null || !MentorValues.JOB_GROUPS.contains(jobGroup)) FeatureInput.fail("직무를 골라 주세요.");
         if (yearsBand == null || !MentorValues.YEARS_BANDS.contains(yearsBand)) FeatureInput.fail("연차를 골라 주세요.");
         if (!consent) FeatureInput.fail("증빙 파일 수집·이용에 동의해 주세요.");

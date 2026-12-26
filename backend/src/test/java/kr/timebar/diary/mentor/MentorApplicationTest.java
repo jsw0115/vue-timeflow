@@ -69,7 +69,7 @@ class MentorApplicationTest {
     }
 
     @Test void oneBadFileStoresNothing() throws Exception {
-        // 잘못된 파일을 맨 뒤에 둔다. 검사하면서 저장하면 앞의 둘이 남는다
+        // 잘못된 파일을 맨 뒤에 둔다. 앞의 둘이 멀쩡해도 신청과 증빙이 하나도 남지 않아야 한다
         mvc.perform(form(file("a.pdf", pdf(10)), file("b.png", png()), file("c.pdf", png())).param("company", "회사"))
                 .andExpect(status().isBadRequest());
         assertNothingStored();
@@ -111,6 +111,14 @@ class MentorApplicationTest {
         // 경계값은 받는다: 80자, 5 MiB 둘로 합계 10 MiB
         apply("가".repeat(80), "기타", "10년+", true, List.of(new Upload("a.pdf", pdf(5 * MIB)), new Upload("b.pdf", pdf(5 * MIB))));
         assertEquals(2, evidenceCount());
+    }
+
+    @Test void companyNameRejectsInvisibleCharacters() {
+        var one = List.of(new Upload("a.pdf", pdf(10)));
+        // 제어 문자, 폭 없는 문자, 글자 방향 문자, 줄 구분 문자, 보이는 글자가 없는 이름
+        assertAll(java.util.stream.Stream.of("회\u0000사", "회사\n", "\u200B", "회\u200B사", "\uFEFF회사", "\u202E사회", "회\u2066사", "회\u2028사", "\u00A0\u202F")
+                .map(company -> () -> invalid(() -> apply(company, "개발", "4~6년", true, one))));
+        assertNothingStored();
     }
 
     @Test void secondPendingIsConflict() throws Exception {

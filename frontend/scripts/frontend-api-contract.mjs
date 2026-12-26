@@ -432,7 +432,7 @@ const operationNotes = {
 // 선배 인증 신청은 파일과 글 칸이 모두 multipart 본문이라 쿼리 매개변수로 적지 않는다
 const mentorApply = object({
   files: { type: 'array', items: { type: 'string', format: 'binary' }, minItems: 1, maxItems: 3, description: 'PDF·PNG·JPEG·WebP 1~3개. 한 개 1바이트~5 MiB, 합계 10 MiB. 확장자와 파일 내용의 형식이 모두 맞아야 한다.' },
-  company: { ...string(80), minLength: 1 }, jobGroup: choice('개발', '기획', '디자인', '마케팅', '영업', '경영지원', '연구', '기타'), yearsBand: choice('1~3년', '4~6년', '7~9년', '10년+'),
+  company: { ...string(80), minLength: 1, description: '앞뒤 공백은 잘라 낸다. 제어·서식 문자(폭 없는 문자, 글자 방향 문자)나 줄 구분 문자가 있거나 공백만이면 400.' }, jobGroup: choice('개발', '기획', '디자인', '마케팅', '영업', '경영지원', '연구', '기타'), yearsBand: choice('1~3년', '4~6년', '7~9년', '10년+'),
   consent: { type: 'boolean', const: true, description: '증빙 파일 수집·이용 동의.' }
 }, ['files', 'company', 'jobGroup', 'yearsBand', 'consent'])
 const paths = {}, contract = []
