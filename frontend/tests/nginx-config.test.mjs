@@ -52,3 +52,15 @@ test('API에 요청 번호를 넘긴다', () => {
   const [, api] = config.match(/location \/api\/ \{\n([\s\S]*?)\n {4}\}/) ?? []
   assert.match(api ?? '', /^\s*proxy_set_header X-Request-ID \$request_id;$/m)
 })
+
+test('상태 주소는 정확히 하나만 열고 actuator는 계속 막는다', () => {
+  assert.match(config, /^\s*location \^~ \/actuator\/ \{ return 404; \}$/m)
+  const [, health] = config.match(/location = \/healthz\/api \{\n([\s\S]*?)\n {4}\}/) ?? []
+  assert.ok(health, 'location = /healthz/api를 찾지 못했습니다.')
+  for (const line of ['access_log off;', 'resolver 127.0.0.11 valid=10s ipv6=off;', 'set $api_upstream api:8080;',
+    'proxy_connect_timeout 3s;', 'proxy_read_timeout 10s;', 'proxy_pass http://$api_upstream/actuator/health;']) {
+    assert.ok(health.includes(line), line)
+  }
+  // API의 다른 actuator 주소로 가는 길은 없다
+  assert.equal([...config.matchAll(/proxy_pass[^;]*actuator/g)].length, 1)
+})

@@ -77,6 +77,41 @@ services:
       api:
         condition: service_healthy
 
+  # .env의 COMPOSE_PROFILES에 적은 것만 뜬다.
+  watch:
+    profiles: [watch]
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    logging: *logging
+    entrypoint: [sh, /deploy/watch.sh]
+    environment:
+      ALERT_DISCORD_WEBHOOK_URL: ${ALERT_DISCORD_WEBHOOK_URL:-}
+      WATCH_URL: ${WATCH_URL:-}
+    volumes:
+      - ../../scripts/deploy:/deploy:ro
+    init: true
+    read_only: true
+    user: "65534:65534"
+    mem_limit: 64m
+    # 첫 배포에서 DB와 API가 준비되는 동안을 멈춤으로 세지 않는다
+    depends_on:
+      web:
+        condition: service_healthy
+
+  kuma:
+    profiles: [kuma]
+    image: louislam/uptime-kuma:2.5.13
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - 127.0.0.1:3001:3001
+    volumes:
+      - kuma_data:/app/data
+    # 이 도구의 상태 때문에 release.sh의 --wait가 실패하지 않게 한다
+    healthcheck:
+      disable: true
+
 volumes:
   mysql_data:
   redis_data:
+  kuma_data:
