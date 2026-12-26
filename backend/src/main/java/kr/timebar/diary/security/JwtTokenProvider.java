@@ -21,7 +21,8 @@ import java.util.Date;
  * jjwt 0.11.5 기반 Access/Refresh 토큰 발급·검증. 액세스 토큰은 subject=userId, 클레임에
  * email/role을 담고, 리프레시 토큰은 subject와 계정 버전(av)만 담아 회전(rotate)·폐기(revoke) 대상 식별과
  * 비밀번호 변경·강제 로그아웃 이전 세션 거부에 쓴다.
- * 관리자의 두 토큰에는 2단계 코드가 맞은 시각(a2, 초)을 더 담는다. a2가 null이면 칸을 넣지 않아 일반 사용자의 토큰은 그대로다.
+ * 로그인이 주는 액세스 토큰은 그 로그인의 refresh 묶음 ID(sid)를 담는다.
+ * 관리자의 두 토큰에는 2단계 코드가 맞은 시각(a2, 초)을 더 담는다. a2가 null이면 칸을 넣지 않는다.
  */
 @Component
 @EnableConfigurationProperties(JwtProperties.class)
@@ -48,7 +49,7 @@ public class JwtTokenProvider {
         return createAccessToken(userId, email, role, authVersion, null, null);
     }
 
-    /** sid는 이 로그인의 refresh 묶음 ID다. 다시 확인할 때 그 묶음을 바꾸는 데 쓰므로 a2와 함께만 담는다. */
+    /** sid는 이 로그인의 refresh 묶음 ID다. 로그아웃했는지 확인하고, 관리자가 다시 확인할 때 그 묶음을 바꾸는 데 쓴다. */
     public String createAccessToken(String userId, String email, String role, long authVersion, Long a2, String sid) {
         Instant now = Instant.now();
         return Jwts.builder()
@@ -59,7 +60,7 @@ public class JwtTokenProvider {
                 .claim("av", authVersion)
                 .claim("typ", "access")
                 .claim("a2", a2) // jjwt는 null인 칸을 빼고 만든다
-                .claim("sid", a2 == null ? null : sid)
+                .claim("sid", sid)
                 .setIssuedAt(Date.from(now))
                 .setExpiration(Date.from(now.plusSeconds(properties.getAccessTtlSeconds())))
                 .signWith(key, SignatureAlgorithm.HS256)
