@@ -1,6 +1,6 @@
 <script setup>
 // 선배 심사(/admin/mentor-review). 대기 신청을 증빙과 함께 보고 승인·반려하며, 선배 자격을 해제한다. 권한과 규칙은 서버가 확인한다.
-// 증빙은 개인 정보 문서라 화면에 띄우거나 보관하지 않고 파일로만 내려받는다. 계정이 바뀌면 관리자 셸이 이 화면을 새로 만든다.
+// 증빙은 개인 정보 문서라 화면에 띄우지 않고 파일로만 내려받는다. 앱에서는 임시 내보내기 캐시에 파일이 남을 수 있다(saveBlob.mjs). 계정이 바뀌면 관리자 셸이 이 화면을 새로 만든다.
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bodyLocale, tr } from '../../store/locale'
 import { adminRequest, adminVerify } from '../../features/admin/admin.js'
@@ -216,6 +216,7 @@ watch(() => adminVerify.done, (done) => {
     <p v-if="listError" class="review-error" role="alert">{{ tr(listError) }}</p>
 
     <template v-if="tab === 'pending'">
+      <p class="review-note">{{ tr('내려받은 파일은 결정한 뒤 기기에서 지워요.') }}</p>
       <TbStateView v-if="!applications.length" state="empty" :title="tr('심사할 신청이 없어요')" :body="tr('새 신청이 들어오면 여기에 보여요.')" />
       <ul v-else class="review-list" :aria-label="tr('대기 신청')">
         <li v-for="row in applications" :key="row.id" class="card review-item">

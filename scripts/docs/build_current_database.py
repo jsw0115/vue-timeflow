@@ -162,7 +162,7 @@ def render(data):
     date = data['capturedOn']
     lines = ['# 현재 데이터베이스 ERD와 테이블 정의서', '',
              f"작성일 {notes['created']}. 수정일 {date}. {notes['status']}", '', notes['history'], '',
-             f"MySQL {sections['server'][0]['mysqlVersion']}의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 {len(tables)}개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 {len(tables)-2}개이며, 컬럼 {len(sections['column'])}개와 물리 FK {len(foreign_keys)}개를 확인했습니다. {notes['source']}", '',
+             f"MySQL {sections['server'][0]['mysqlVersion']}에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 {len(tables)}개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 {len(tables)-2}개이며, 컬럼 {len(sections['column'])}개와 물리 FK {len(foreign_keys)}개를 확인했습니다. {notes['source']}", '',
              '운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.', '',
              '## 목차', '', '- [물리 ERD](#물리-erd)', '- [논리 관계와 JSON 기록](#논리-관계와-json-기록)',
              '- [테이블 목록](#테이블-목록)', '- [테이블 정의](#테이블-정의)', '- [마이그레이션과 재생성](#마이그레이션과-재생성)', '',

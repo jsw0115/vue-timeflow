@@ -400,14 +400,21 @@ test('계정이 바뀌면 쓰던 신청 내용을 비우고 앞 계정의 늦은
   assert.match(screen.text(), /아직 선배 인증을 신청하지 않았어요/)
 })
 
-test('탈퇴 화면은 인증 중이거나 심사 중인 사람에게만 선배 안내를 더한다', async () => {
-  const phrase = '심사 중인 선배 신청은 취소되고 증빙은 지워져요. 유예 동안에는 새 팁과 답변을 쓸 수 없고, 탈퇴를 취소하면 선배 자격이 돌아와요.'
-  for (const [state, shown] of [['verified', true], ['pending', true], ['none', false], ['expired', false], ['revoked', false]]) {
-    me = view(state)
-    const screen = await open(`w-${state}`, SECTION)
-    assert.equal(screen.text().includes(phrase), shown, state)
+test('탈퇴 화면은 인증 중인 사람에게는 자격이 돌아온다고, 심사 중인 사람에게는 신청이 돌아오지 않는다고 따로 알린다', async () => {
+  const verified = '유예 동안에는 새 팁과 답변을 쓸 수 없고, 탈퇴를 취소하면 선배 자격이 돌아와요.'
+  const pending = '심사 중인 선배 신청은 취소되고 증빙은 지워져요. 탈퇴를 취소해도 신청은 돌아오지 않아요.'
+  const waiting = { pending: { createdAt: '2026-12-20T03:00:00Z' } }
+  for (const [name, mine, shownVerified, shownPending] of [
+    ['verified', view('verified'), true, false], ['pending', view('pending'), false, true],
+    ['both', { ...view('verified'), ...waiting }, true, true], ['expired+pending', { ...view('expired'), ...waiting }, false, true],
+    ['none', view('none'), false, false], ['expired', view('expired'), false, false], ['revoked', view('revoked'), false, false],
+  ]) {
+    me = mine
+    const screen = await open(`w-${name}`, SECTION)
+    assert.equal(screen.text().includes(verified), shownVerified, `${name}: 자격`)
+    assert.equal(screen.text().includes(pending), shownPending, `${name}: 신청`)
   }
-  assert.ok(phrase in EN)
+  assert.ok(verified in EN && pending in EN)
 })
 
 test('새 파일은 한국어 설명으로 시작하고 임의 색·px·신호색·브라우저 저장을 쓰지 않는다', () => {

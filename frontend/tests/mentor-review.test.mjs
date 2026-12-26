@@ -167,6 +167,19 @@ test('빈 목록과 불러오기 실패를 따로 보이고, 다시 시도하면
   assert.match(screen.text(), /인증받은 선배가 없어요/)
 })
 
+test('대기 탭에는 내려받은 증빙을 지우라는 안내가 결정한 뒤에도 남는다', async () => {
+  const phrase = '내려받은 파일은 결정한 뒤 기기에서 지워요.'
+  const screen = await open()
+  assert.ok(screen.text().includes(phrase))
+  await screen.press('선배 목록 1')
+  assert.ok(!screen.text().includes(phrase))
+  applications = []
+  await screen.press('새로 불러오기')
+  await screen.press('대기 신청 0')
+  assert.ok(screen.text().includes(phrase))
+  assert.ok(phrase in EN)
+})
+
 test('승인은 확인한 뒤에만 보내고, 두 목록을 다시 읽는다', async () => {
   const screen = await open()
   await screen.press('승인하기')

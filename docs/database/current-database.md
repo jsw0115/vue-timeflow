@@ -4,7 +4,7 @@
 
 수정 이력: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).
 
-MySQL 8.4.13의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 38개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 36개이며, 컬럼 287개와 물리 FK 16개를 확인했습니다. 개발 DB에서는 스키마와 Flyway 이력만 읽었고, 개발·운영 DB에는 V17·V18을 적용하지 않았습니다.
+MySQL 8.4.13에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 38개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 36개이며, 컬럼 287개와 물리 FK 16개를 확인했습니다. 원본은 개발 DB(`timeflow_chat_dev`)의 스키마를 복사한 일회용 DB입니다. 개발 DB에서는 스키마와 Flyway 이력만 읽었고, 개발·운영 DB에는 V17·V18을 적용하지 않았습니다.
 
 운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.
 
@@ -1072,7 +1072,7 @@ Core·workspace 마이그레이션 이력.
 <a id="user-role"></a>
 ### `user_role`
 
-계정별 역할. 한 계정이 여러 역할을 가진다(S1, 설계 12 DEC-16·30·34). 모든 계정의 기본인 '사용자'는 행으로 두지 않는다. 값은 `SUPER_ADMIN`, `ADMIN_OPS`, `ADMIN_MENTOR_REVIEW`, `ADMIN_CONTENT`, `ADMIN_SYSTEM`, `MENTOR`, `RECRUITER`이고 `MENTOR`·`RECRUITER`는 아직 주지 않는다.
+계정별 역할. 한 계정이 여러 역할을 가진다(S1, 설계 12 DEC-16·30·34). 모든 계정의 기본인 '사용자'는 행으로 두지 않는다. 값은 `SUPER_ADMIN`, `ADMIN_OPS`, `ADMIN_MENTOR_REVIEW`, `ADMIN_CONTENT`, `ADMIN_SYSTEM`, `MENTOR`, `RECRUITER`이고 `MENTOR`는 선배 인증을 승인할 때 더하고 해제·계정 정지·삭제 때 빼며 역할 화면에서는 줄 수 없다. `RECRUITER`는 아직 주지 않는다.
 
 엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다. `users`(`utf8mb4_unicode_ci`)와 비교 규칙이 달라 두 표를 직접 조인하는 SQL은 비교 규칙을 맞춰야 합니다. 앱 코드는 조인하지 않습니다.
 

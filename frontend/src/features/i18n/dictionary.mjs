@@ -4453,7 +4453,8 @@ export const EN = {
   "최신 내용을 불러온 뒤 저장할 수 있어요.": "Load the latest before saving.",
   "프로필을 저장했어요.": "Profile saved.",
   "프로필 저장": "Save profile",
-  "심사 중인 선배 신청은 취소되고 증빙은 지워져요. 유예 동안에는 새 팁과 답변을 쓸 수 없고, 탈퇴를 취소하면 선배 자격이 돌아와요.": "A mentor application under review is cancelled and its proof files are deleted. During the grace period you can't write new tips or answers; cancelling the deletion restores your mentor status.",
+  "유예 동안에는 새 팁과 답변을 쓸 수 없고, 탈퇴를 취소하면 선배 자격이 돌아와요.": "During the grace period you can't write new tips or answers; cancelling the deletion restores your mentor status.",
+  "심사 중인 선배 신청은 취소되고 증빙은 지워져요. 탈퇴를 취소해도 신청은 돌아오지 않아요.": "A mentor application under review is cancelled and its proof files are deleted. Cancelling the deletion does not bring the application back.",
   "경영지원": "Business support",
   "마케팅": "Marketing",
   "영업": "Sales",
@@ -4511,6 +4512,8 @@ export const EN = {
   "이용이 중지됐거나 탈퇴를 신청한 계정은 승인할 수 없어요.": "You can't approve an account that is suspended or has requested deletion.",
   "반려 사유에는 줄바꿈이나 보이지 않는 문자를 쓸 수 없어요.": "The reason can't contain line breaks or invisible characters.",
   "반려 사유는 1~500자로 써 주세요.": "Write a reason of 1 to 500 characters.",
+  "선배 자격과 대기 신청은 사라지고 다시 활성으로 바꿔도 돌아오지 않아요.": "Mentor status and any pending application are removed and do not come back when you reactivate the account.",
+  "내려받은 파일은 결정한 뒤 기기에서 지워요.": "Delete downloaded files from your device after you decide.",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

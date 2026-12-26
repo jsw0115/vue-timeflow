@@ -20,3 +20,4 @@
 - NOT_RUN: Safari·Firefox, 휴대폰 앱, 운영체제 파일 선택 창, 배포 프록시의 413, 실제 인증 앱, 운영 DB.
 - 오탐 제외: 없음.
 - 남은 위험과 승인 필요: 지운 증빙이 백업·바이너리 로그에 남는 기간(DEC-203, 운영자 확인). 배포 전 조건은 IMP-093.
+- 최종 검토 수정(2026-12-26, 정지 확인 문구·탈퇴 안내·내려받은 증빙 안내·운영 문서·DB/API 설명): `npm run build:web` 0, `node --test --test-concurrency=1 tests/*.test.mjs` 0(2620개, 실패 0), 계약·API 목록·DB 문서 `--check`와 `verify_documentation.py`·`verify_agent_kit.py` 0. 백엔드 Java 변경이 없어 `./gradlew test`는 NOT_RUN. 바꾼 화면의 브라우저 확인은 NOT_RUN. runbook의 SQL 문은 바꾸지 않았다.

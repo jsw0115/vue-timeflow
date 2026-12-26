@@ -77,4 +77,4 @@ H2 테스트(`AdminTwoFactorStoreTest`)로만 확인했고 격리 MySQL과 운�
 
 `V18__mentor_verification.sql`은 새 표 `mentor_application`, `mentor_evidence`, `mentor_profile`을 만든다. 기존 표는 바꾸지 않고 V14와 같은 이유로 FK를 두지 않는다. 시각은 UTC `DATETIME(6)`이다. 증빙 본문은 `mentor_evidence`에만 두어 첨부 목록과 백업 내보내기에 섞이지 않는다. `MentorStore`가 `JdbcTemplate`으로 다룬다.
 
-H2 테스트(`MentorStoreTest`)로 확인했고 일회용 MySQL 8.4 컨테이너에서는 SQL 실행과 열·색인만 확인했다(Flyway 적용은 아니다). 개발·운영 DB에는 적용하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.
+H2 테스트(`MentorStoreTest`)와 격리 MySQL 8.4.13에서 확인했다(07 RUN-353. 빈 DB에 전체 마이그레이션, v16 스키마 사본에 V17·V18 적용, 동시 실행·30일 정리·계정 직접 정지 SQL). 개발·운영 DB에는 적용하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.
