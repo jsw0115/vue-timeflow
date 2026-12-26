@@ -17,3 +17,38 @@ test('관리자 API 정규식은 대소문자와 경로 매개변수 모양까�
   for (const path of ['/api/admin', '/api/admin/users', '/api/admin;x', '/API/Admin/users']) assert.match(path, admin)
   for (const path of ['/api/administrator', '/api/auth/login']) assert.doesNotMatch(path, admin)
 })
+
+test('접근 로그 형식은 가린 경로와 요청 번호만 쓴다', () => {
+  const [, format] = config.match(/^log_format\s+timebar\s+'([^']*)';/m) ?? []
+  assert.ok(format, 'log_format timebar를 찾지 못했습니다.')
+  assert.deepEqual([...format.matchAll(/\$(\w+)/g)].map((match) => match[1]),
+    ['remote_addr', 'time_iso8601', 'request_method', 'log_path', 'status', 'upstream_status', 'body_bytes_sent', 'request_time', 'request_id'])
+  assert.match(config, /^\s*access_log \/var\/log\/nginx\/access\.log timebar;$/m)
+  assert.match(config, /^\s*error_log \/var\/log\/nginx\/error\.log crit;$/m)
+})
+
+test('공개 링크의 토큰은 ***로 적힌다', () => {
+  const [, body] = config.match(/^map \$request_uri \$log_path \{\n([\s\S]*?)\n\}/m) ?? []
+  assert.ok(body, '$log_path map을 찾지 못했습니다.')
+  const rules = [...body.matchAll(/^\s*"(~\*?)(.*)"\s+"(.*)";$/gm)]
+    .map(([, kind, pattern, value]) => ({ regex: new RegExp(pattern, kind === '~*' ? 'i' : ''), value }))
+  // map은 적힌 순서대로 처음 맞는 정규식을 쓴다
+  const logPath = (uri) => {
+    for (const { regex, value } of rules) {
+      const match = uri.match(regex)
+      if (match) return value.replace(/\$(\w+)/g, (_, name) => match.groups[name])
+    }
+    return ''
+  }
+  assert.equal(logPath('/p/abc?x=1'), '/p/***')
+  // 웹 라우터가 대소문자를 가리지 않는다
+  assert.equal(logPath('/P/abc'), '/P/***')
+  assert.equal(logPath('/api/public/portfolios/abc/attachments/7'), '/api/public/portfolios/***/attachments/7')
+  assert.equal(logPath('//p//abc'), '//p//***')
+  assert.equal(logPath('/planner?date=1'), '/planner')
+})
+
+test('API에 요청 번호를 넘긴다', () => {
+  const [, api] = config.match(/location \/api\/ \{\n([\s\S]*?)\n {4}\}/) ?? []
+  assert.match(api ?? '', /^\s*proxy_set_header X-Request-ID \$request_id;$/m)
+})

@@ -1,3 +1,13 @@
+# 프록시 오류 로그에 주소(링크 토큰, 쿼리)와 헤더를 남기지 않는다. 접근 로그는 켜지 않는다.
+{
+    log {
+        format filter {
+            request>uri delete
+            request>headers delete
+        }
+    }
+}
+
 {$APP_DOMAIN} {
     reverse_proxy web:80
 }
