@@ -72,3 +72,9 @@ H2 테스트(`WithdrawalHttpTest`)와 격리 MySQL 8.4(2026-12-23 적용)에서 
 `V17__admin_two_factor.sql`은 새 표 `admin_totp(user_id, secret_enc, pending_enc, last_step, registered_at)`와 `admin_recovery_code(user_id, code_hash)`를 만든다(DEC-156). 기존 표는 바꾸지 않고, V14와 같은 이유로 FK를 두지 않는다. `secret_enc`가 있으면 등록한 계정이다. 비밀 값은 `ADMIN_2FA_KEY`로 암호화하고 복구 코드는 SHA-256 해시만 둔다. `AdminTwoFactorStore`가 `JdbcTemplate`으로 다룬다.
 
 H2 테스트(`AdminTwoFactorStoreTest`)로만 확인했고 격리 MySQL과 운영에는 적용하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.
+
+## 선배 인증 V18
+
+`V18__mentor_verification.sql`은 새 표 `mentor_application`, `mentor_evidence`, `mentor_profile`을 만든다. 기존 표는 바꾸지 않고 V14와 같은 이유로 FK를 두지 않는다. 시각은 UTC `DATETIME(6)`이다. 증빙 본문은 `mentor_evidence`에만 두어 첨부 목록과 백업 내보내기에 섞이지 않는다. `MentorStore`가 `JdbcTemplate`으로 다룬다.
+
+H2 테스트(`MentorStoreTest`)로 확인했고 일회용 MySQL 8.4 컨테이너에서는 SQL 실행과 열·색인만 확인했다(Flyway 적용은 아니다). 개발·운영 DB에는 적용하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.

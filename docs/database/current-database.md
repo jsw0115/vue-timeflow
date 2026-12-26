@@ -1,8 +1,8 @@
 # 현재 데이터베이스 ERD와 테이블 정의서
 
-작성일 2026-11-22. 수정일 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14). 상태는 현재 격리 개발 설치의 물리 스키마입니다.
+작성일 2026-11-22. 수정일 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14). 상태는 현재 격리 개발 설치의 물리 스키마입니다.
 
-MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 31개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 29개이며, 컬럼 232개와 물리 FK 16개를 확인했습니다. 2026-11-28에 V14로 `user_role`(컬럼 4개, FK 없음)을 더해 32개 테이블이 되었습니다. 2026-12-15에 V15로 `portfolio_attachment`(컬럼 10개, FK 없음)를 더해 33개 테이블이 되었습니다(위 컬럼·FK 개수는 V14 이전 확인 시점 기준). 2026-12-23에 V16으로 `users`에 `wd_req_utc` 컬럼 1개를 더했습니다(테이블 수는 그대로). 2026-12-25에 V17로 `admin_totp`(컬럼 5개)와 `admin_recovery_code`(컬럼 2개, 둘 다 FK 없음)를 소스에 더했습니다. 두 표의 설명은 마이그레이션 파일 기준이고, 적용하면 35개 테이블이 됩니다.
+MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 31개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 29개이며, 컬럼 232개와 물리 FK 16개를 확인했습니다. 2026-11-28에 V14로 `user_role`(컬럼 4개, FK 없음)을 더해 32개 테이블이 되었습니다. 2026-12-15에 V15로 `portfolio_attachment`(컬럼 10개, FK 없음)를 더해 33개 테이블이 되었습니다(위 컬럼·FK 개수는 V14 이전 확인 시점 기준). 2026-12-23에 V16으로 `users`에 `wd_req_utc` 컬럼 1개를 더했습니다(테이블 수는 그대로). 2026-12-25에 V17로 `admin_totp`(컬럼 5개)와 `admin_recovery_code`(컬럼 2개, 둘 다 FK 없음)를 소스에 더했습니다. 두 표의 설명은 마이그레이션 파일 기준이고, 적용하면 35개 테이블이 됩니다. 2026-12-26에 V18로 `mentor_application`(컬럼 14개)·`mentor_evidence`(컬럼 6개)·`mentor_profile`(컬럼 12개, 모두 FK 없음)을 소스에 더했고, 적용하면 38개 테이블이 됩니다.
 
 운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.
 
@@ -95,6 +95,15 @@ erDiagram
     }
     login_throttle {
         varchar id PK
+    }
+    mentor_application {
+        varchar id PK
+    }
+    mentor_evidence {
+        varchar id PK
+    }
+    mentor_profile {
+        varchar user_id PK
     }
     planner_item {
         bigint id PK
@@ -197,6 +206,9 @@ erDiagram
 | [flyway_schema_history](#flyway-schema-history) | Core·workspace 마이그레이션 이력 |
 | [idempotency_key](#idempotency-key) | 계정별 생성 요청 멱등 키와 처음 만든 기록 ID(7일 보관) |
 | [login_throttle](#login-throttle) | 로그인 시도 제한과 잠금 상태 |
+| [mentor_application](#mentor-application) | 선배 인증 신청과 심사 결과(V18, 미적용) |
+| [mentor_evidence](#mentor-evidence) | 선배 인증 증빙 파일. 심사·취소·30일 경과 때 지움(V18, 미적용) |
+| [mentor_profile](#mentor-profile) | 선배 본인 프로필(V18, 미적용) |
 | [planner_item](#planner-item) | 사용자 소유의 구형 수동 플래너 항목 |
 | [planner_preference](#planner-preference) | 사용자별 기본 플래너 보기 |
 | [portfolio_attachment](#portfolio-attachment) | 포트폴리오 항목에 붙인 PDF·이미지 본문과 공개 링크 포함 여부(항목 ID에 FK 없음) |
@@ -718,6 +730,77 @@ Core·workspace 마이그레이션 이력.
 - `PRIMARY`. 고유 인덱스 `(id)`.
 - `uk_login_throttle_key`. 고유 인덱스 `(key_type, key_val)`.
 
+<a id="mentor-application"></a>
+### `mentor_application`
+
+선배 인증 신청. 시각은 UTC입니다. 계정당 대기(`PENDING`) 신청은 하나이며 서비스가 계정 행을 잠가 지킵니다. V18 파일 기준이며 2026-12-26에 일회용 MySQL 8.4 컨테이너에서 열·형식·키를 확인했습니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `id` | varchar(26) | NO | NULL | PRI | 신청 ID |
+| `user_id` | varchar(36) | NO | NULL | MUL | 신청자 계정 ID(`users.id`, FK 없음) |
+| `status` | varchar(10) | NO | NULL | MUL | `PENDING`·`APPROVED`·`REJECTED`·`CANCELLED`·`EXPIRED`·`REVOKED`. `EXPIRED`는 심사 없이 30일이 지난 신청 |
+| `method` | varchar(10) | NO | NULL | 없음 | 인증 방법(`DOCUMENT`) |
+| `company` | varchar(80) | NO | NULL | 없음 | 회사 이름 |
+| `job_group` | varchar(10) | NO | NULL | 없음 | 직무 대분류 |
+| `years_band` | varchar(10) | NO | NULL | 없음 | 연차 구간 |
+| `reject_reason` | varchar(500) | YES | NULL | 없음 | 반려 사유 |
+| `reviewer_id` | varchar(36) | YES | NULL | 없음 | 심사·해제한 관리자 ID |
+| `created_at` | datetime(6) | NO | NULL | 없음 | 신청 시각 |
+| `decided_at` | datetime(6) | YES | NULL | 없음 | 승인·반려 시각. 해제해도 바꾸지 않음 |
+| `expires_at` | datetime(6) | YES | NULL | 없음 | 인증 만료 시각 |
+| `purged_at` | datetime(6) | YES | NULL | 없음 | 증빙을 지운 시각 |
+| `version` | bigint | NO | 0 | 없음 | 수정 충돌 검사 버전 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `PRIMARY`. 고유 인덱스 `(id)`.
+- `ix_mentor_application_status`. 일반 인덱스 `(status, created_at)`.
+- `ix_mentor_application_user`. 일반 인덱스 `(user_id, status)`.
+
+<a id="mentor-evidence"></a>
+### `mentor_evidence`
+
+선배 인증 증빙 파일. `feature_file`과 백업 내보내기에 넣지 않습니다. V18 파일 기준이며 2026-12-26에 일회용 MySQL 8.4 컨테이너에서 열·형식·키를 확인했습니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `id` | varchar(26) | NO | NULL | PRI | 파일 ID |
+| `application_id` | varchar(26) | NO | NULL | MUL | 신청 ID(`mentor_application.id`, FK 없음) |
+| `name` | varchar(200) | NO | NULL | 없음 | 파일 이름 |
+| `media_type` | varchar(20) | NO | NULL | 없음 | 파일 형식 |
+| `size_bytes` | int | NO | NULL | 없음 | 파일 바이트 크기 |
+| `content` | mediumblob | NO | NULL | 없음 | 파일 본문 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `PRIMARY`. 고유 인덱스 `(id)`.
+- `ix_mentor_evidence_application`. 일반 인덱스 `(application_id)`.
+
+<a id="mentor-profile"></a>
+### `mentor_profile`
+
+선배 본인 프로필. 작성 중에는 선택 항목이 비어 있을 수 있습니다. V18 파일 기준이며 2026-12-26에 일회용 MySQL 8.4 컨테이너에서 열·형식·키를 확인했습니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `user_id` | varchar(36) | NO | NULL | PRI | 계정 ID(`users.id`, FK 없음) |
+| `employment` | varchar(10) | YES | NULL | 없음 | 재직 상태(재직 중·퇴사) |
+| `job_sub` | varchar(40) | YES | NULL | 없음 | 직무 소분류 |
+| `industry` | varchar(40) | YES | NULL | 없음 | 업종 |
+| `company_size` | varchar(10) | YES | NULL | 없음 | 회사 규모 구간 |
+| `intro` | varchar(1000) | YES | NULL | 없음 | 소개 |
+| `topics` | varchar(200) | YES | NULL | 없음 | 답변 주제 |
+| `show_company` | tinyint(1) | NO | 0 | 없음 | 회사 이름 공개 여부 |
+| `show_employment` | tinyint(1) | NO | 0 | 없음 | 재직 상태 공개 여부 |
+| `status` | varchar(10) | NO | DRAFT | 없음 | `DRAFT`·`PUBLIC`·`RESTING`·`HIDDEN` |
+| `version` | bigint | NO | 0 | 없음 | 수정 충돌 검사 버전 |
+| `updated_at` | datetime(6) | NO | NULL | 없음 | 마지막 저장 시각(UTC) |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `PRIMARY`. 고유 인덱스 `(user_id)`.
+
 <a id="planner-item"></a>
 ### `planner_item`
 
@@ -1051,7 +1134,7 @@ Core·workspace 마이그레이션 이력.
 | chat | 4 | legacy account ids | 1 |
 | chat | 5 | community rooms | 1 |
 
-기준은 Core V3, workspace V4·V6~V17, Java Core V5, Chat V1~V5입니다. V17은 `timeflow_chat_dev`에 아직 적용하지 않아 위 이력 표에 없습니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
+기준은 Core V3, workspace V4·V6~V18, Java Core V5, Chat V1~V5입니다. V17·V18은 `timeflow_chat_dev`에 아직 적용하지 않아 위 이력 표에 없습니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
 
 [스키마 메타데이터](current-schema.json)에 수집일·마이그레이션 소스의 UTF-8·LF 정규화 SHA-256을 함께 보관합니다. 운영체제 개행 차이는 해시 차이로 취급하지 않습니다. 생성기는 DB 사용자 행을 조회하거나 DDL을 실행하지 않습니다.
 
