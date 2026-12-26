@@ -748,6 +748,32 @@ test('다른 날을 보는 동안 지우지 못하면 날짜와 까닭을 알리
   }
 })
 
+test('다른 날을 지우는 중에 적은 글을 두고 화면을 떠나려 하면, 결과를 본 뒤에 묻고 지우지 못했으면 그 날짜와 까닭을 창에 보인다. 날짜만 옮길 때는 기다리지 않는다', async () => {
+  const typed = async (options) => {
+    const t = await movedAway(options)
+    t.editor.addItem()
+    t.editor.draft.items[0].title = '다른 날의 글'
+    return t
+  }
+  const PLAIN = '지금까지 입력한 내용은 저장되지 않아요.'
+  for (const [broken, description] of [[true, `${TODAY} 업무일지 — ${CANNOT} ${PLAIN}`], [false, PLAIN]]) {
+    const t = await typed({ answer: [true, false] })
+    if (broken) t.fails.removeLog = fail(500)
+    const leaving = t.editor.mayLeave()
+    await settle()
+    const early = t.asked.length
+    t.release()
+    assert.equal(await leaving, false)
+    assert.deepEqual([early, t.asked[1].description], [1, description])
+  }
+  // 날짜를 옮기면 실패는 위쪽 띠에 남으므로 바로 묻고 옮긴다
+  const t = await typed()
+  await t.editor.go('2026-12-15')
+  assert.deepEqual([t.editor.date, t.asked.length, t.asked[1].description], ['2026-12-15', 2, PLAIN])
+  t.release()
+  await t.removing
+})
+
 test('다른 날을 보는 동안 확인해 보니 이미 지워졌으면 알릴 것 없이 달력에서 뺀다', async () => {
   for (const error of [slow(), fail(404), fail(409)]) {
     const t = await movedAway()

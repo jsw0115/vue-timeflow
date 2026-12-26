@@ -73,7 +73,7 @@ const shiftMonth = (month, delta) => { const d = new Date(`${month}-01T00:00:00Z
 const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(+new Date(value + 'T00:00:00Z'))
 
 /** first()는 처음 열 날짜다. 날짜가 아니면 오늘을 연다. lost()는 로그인이 끝나거나 계정이 바뀌어 적던 글이 사라질 때 부른다. */
-export function createLogEditor({ client, owner, today, first = () => '', settled, projects, confirm, dismiss, createLeave, createProject, newId, lost = () => {}, tr = korean }) {
+export function createLogEditor({ client, owner, today, first = () => '', settled, projects, confirm, dismiss, createLeave, createProject, newId, lost = () => {}, tr = korean, dayText = (date) => date }) {
   const month = ref(''), date = ref(''), status = ref('login'), stale = ref(false)
   const data = shallowRef(null), base = shallowRef(null), conflict = shallowRef(null)
   const draft = ref(toDraft(null, '')), tried = ref(false)
@@ -190,24 +190,29 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     show(day, day.slice(0, 7))
   }
 
-  /** 떠나도 되는지. 저장 중이면 끝난 뒤에 판단해, 저장되는 글을 버릴지 묻지 않는다. 적은 글이 있는데 지우는 중이어도 끝난 뒤에 판단한다. */
-  async function mayLeave() {
+  /**
+   * 떠나도 되는지. 저장 중이면 끝난 뒤에 판단해, 저장되는 글을 버릴지 묻지 않는다. 적은 글이 있으면 days의 삭제도 끝난 뒤에 판단한다.
+   * days를 주지 않으면 화면을 떠나는 것이라 모든 날을 기다린다. 날짜만 옮길 때는 다른 날의 실패가 위쪽 띠에 남아 보던 날만 준다.
+   */
+  async function mayLeave(days) {
     await pending
     if (!dirty.value) return true
-    // 지우지 못한 까닭은 확인 창 뒤에 가려지고 옮기면 사라지므로 창에도 적는다
-    let failed = ''
-    const removal = removals.get(date.value)
-    if (removal) {
-      const gone = await removal
-      if (!dirty.value) return true
-      if (!gone) failed = tr(removeError.value) + ' '
-    }
-    return ask({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: failed + tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
+    const waited = (days ?? [...removals.keys()]).filter((day) => removals.has(day))
+    const gone = await Promise.all(waited.map((day) => removals.get(day)))
+    // 기다리는 동안 다른 날에서 저장을 눌렀을 수 있다
+    await pending
+    if (!dirty.value) return true
+    // 지우지 못한 까닭은 확인 창 뒤에 가려지고 떠나면 사라지므로 창에도 적는다
+    const reasons = waited.flatMap((day, i) => {
+      if (day === date.value) return gone[i] ? [] : [tr(removeError.value)]
+      return unseen.has(day) ? [`${tr('{date} 업무일지', { date: dayText(day) })} — ${tr(unseen.get(day))}`] : []
+    })
+    return ask({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: [...reasons, tr('지금까지 입력한 내용은 저장되지 않아요.')].join(' '), confirmLabel: tr('버리기') })
   }
   async function go(nextDate, nextMonth = month.value) {
     if (nextDate === date.value && nextMonth === month.value) return false
     const at = view
-    if (!(await mayLeave()) || at !== view) return false
+    if (!(await mayLeave([date.value])) || at !== view) return false
     show(nextDate, nextMonth)
     return true
   }
@@ -411,7 +416,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   }
   async function restore(record) {
     const at = view
-    if (conflict.value || removing.value || !(await mayLeave()) || at !== view) return 'cancelled'
+    if (conflict.value || removing.value || !(await mayLeave([date.value])) || at !== view) return 'cancelled'
     const before = draft.value
     draft.value = toDraft(record, date.value)
     const result = await save()
