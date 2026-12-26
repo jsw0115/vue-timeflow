@@ -94,6 +94,8 @@ package-lock.json
 infra/deploy/backups/
 infra/deploy/.release-state
 frontend/.npm/
+# electron-builder가 만든 설치 파일
+frontend/release/
 /public/
 
 # 로컬 환경 설정·비밀값(.env). 실제 값 파일은 올리지 않고 *.example만 올린다.

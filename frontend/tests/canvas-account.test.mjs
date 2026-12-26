@@ -467,15 +467,17 @@ test('데스크톱 앱도 이탈을 물어 창이 말없이 닫히지 않는 일
 // main.cjs를 가짜 electron으로 돌려 확인 창의 문구와 답에 따른 동작을 본다
 const desktop = (answer) => {
   const contents = {}, ipc = {}, shown = []
-  const window = { webContents: { on: (name, fn) => { contents[name] = fn }, setWindowOpenHandler() {}, ipc: { on: (name, fn) => { ipc[name] = fn } } }, loadURL() {}, loadFile() {} }
+  const window = { webContents: { on: (name, fn) => { contents[name] = fn }, setWindowOpenHandler() {}, ipc: { on: (name, fn) => { ipc[name] = fn }, handle() {} } }, on() {}, loadURL() {}, loadFile() {} }
   let options
   const electron = {
-    app: { isPackaged: false, whenReady: () => ({ then: (fn) => fn() }), on() {} },
+    app: { isPackaged: false, whenReady: () => ({ then: (fn) => fn() }), on() {}, getPath: () => '/data', setName() {}, setPath() {}, requestSingleInstanceLock: () => true },
     BrowserWindow: Object.assign(function (value) { options = value; return window }, { getAllWindows: () => [window] }),
     dialog: { showMessageBoxSync: (_, value) => { shown.push(value); return answer } }, shell: {},
+    protocol: { registerSchemesAsPrivileged() {}, handle() {} },
+    session: { defaultSession: { on() {} } },
   }
   const source = readFileSync(new URL('../electron/main.cjs', import.meta.url), 'utf8')
-  new Function('require', '__dirname', source)((name) => (name === 'electron' ? electron : { join: (...parts) => parts.join('/') }), '/app')
+  new Function('require', '__dirname', source)((name) => (name === 'electron' ? electron : { join: (...parts) => parts.join('/'), mkdirSync() {}, openLogin() {} }), '/app')
   const leave = () => { let left = false; contents['will-prevent-unload']({ preventDefault: () => { left = true } }); return left }
   return { shown, leave, options, send: (channel, value) => ipc[channel]({}, value), language: (value) => ipc['timeflow:language']({}, value) }
 }
@@ -483,7 +485,7 @@ test('데스크톱 화면은 표시 언어를 처음과 바뀔 때마다 이탈 
   const sent = [], root = { lang: 'en' }; let ready, changed
   const electron = { contextBridge: { exposeInMainWorld() {} }, ipcRenderer: { send: (...args) => sent.push(args) } }
   const source = readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8')
-  new Function('require', 'process', 'window', 'document', 'MutationObserver', source)(() => electron, { platform: 'test' }, { addEventListener: (_, fn) => { ready = fn } }, { documentElement: root }, class { constructor(fn) { changed = fn } observe() {} })
+  new Function('require', 'process', 'window', 'document', 'MutationObserver', source)(() => electron, { platform: 'test' }, { location: { protocol: 'timebar:' }, addEventListener: (_, fn) => { ready = fn } }, { documentElement: root }, class { constructor(fn) { changed = fn } observe() {} })
   ready(); root.lang = 'ko'; changed()
   const app = desktop(1)
   for (const [channel, value] of sent) { app.send(channel, value); app.leave() }

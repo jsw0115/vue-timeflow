@@ -108,7 +108,7 @@ VITE_API_BASE_URL=http://localhost:8080 npm run mobile:android    # frontend
 
 평문 허용과 서명 설정은 바꾸지 않았습니다. iOS 개인정보 매니페스트 `ios/App/App/PrivacyInfo.xcprivacy`는 App 대상의 리소스입니다. `@capacitor/filesystem`의 안내대로 파일 시각 API 사유(`NSPrivacyAccessedAPICategoryFileTimestamp`, `C617.1`)만 적었습니다. 빌드한 `.app`에 들어가는지와 App Store 제출은 확인하지 않았습니다. 수집하는 자료와 추적 여부(`NSPrivacyCollectedDataTypes`, `NSPrivacyTracking`)는 적지 않았으므로 제출 전에 정해야 합니다.
 
-앱의 웹뷰 주소가 `/auth/login` 같은 하위 주소일 때 새로 읽어도 빈 화면이 되지 않게 `vite.config.js`의 `base`는 `/`입니다. 데스크톱 앱은 `file://`로 열려 `desktop:build`가 `--base=./`로 따로 만듭니다.
+앱의 웹뷰 주소가 `/auth/login` 같은 하위 주소일 때 새로 읽어도 빈 화면이 되지 않게 `vite.config.js`의 `base`는 `/`입니다. 데스크톱 앱도 `timebar://app`에서 열려 같은 `base`를 씁니다([빌드 안내](BUILD_GUIDE.md)).
 
 ## 테스트 및 문제 확인
 

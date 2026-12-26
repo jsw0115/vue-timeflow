@@ -111,6 +111,8 @@ export function stopRecording() {
 }
 
 export async function saveRecording() {
+  // 다시 누르면 앞 시도의 안내를 지운다. 남으면 이번에도 실패한 것으로 읽힌다
+  mediaState.error = ''
   try { await saveBlob(mediaState.lastRecording, mediaState.lastRecordingName) } catch { mediaState.error = SAVE_FAILED }
 }
 

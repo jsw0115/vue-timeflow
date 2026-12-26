@@ -1,4 +1,4 @@
-// 일정·개인 화면 12개의 window.confirm() 14곳을 tbConfirm()으로 바꾼 결과와 뒤에 더한 다이어리 떠나기 물음(질문형 제목, 저장 방식에 맞는 설명, 취소하면 아무 일도 안 함, async, 영어 사전)를 검사한다.
+// 일정·개인 화면 12개의 window.confirm() 14곳을 tbConfirm()으로 바꾼 결과와 뒤에 더한 다이어리 떠나기·일정 수정 범위 물음(질문형 제목, 저장 방식에 맞는 설명, 취소하면 아무 일도 안 함, async, 영어 사전)를 검사한다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -61,6 +61,10 @@ const SPEC = {
   event: {
     file: 'src/views/events/EventListView.vue',
     calls: [{
+      name: '다른 수정 범위의 입력 버리기', keeps: true, head: /^async function confirmDrop\(\) \{$/, before: /\n  const ok = $/, after: /^\n  return ok && /,
+      tone: /^'destructive',$/, label: /^tr\('버리고 계속'\),$/, title: /^tr\('다른 범위에 적은 내용을 버릴까요\?'\),$/,
+      desc: [/^tr\('\{scopes\}에 적은 내용은 저장되지 않아요\.', \{ scopes: names \}\),$/],
+    }, {
       name: '일정 삭제', head: /^async function removeActive\(\) \{$/, before: /\n  if \(!active\.value\) return\n  if \(!\(\s*$/, after: NEGATED.after,
       tone: /^'destructive',$/, label: /^tr\('일정 삭제'\),$/, title: /^tr\('‘\{title\}’ 일정을 삭제할까요\?', \{ title: active\.value\.title \}\),$/,
       desc: [/^\(isRepeating\(active\.value\) \? tr\('반복 일정이라 모든 회차가 함께 지워져요\.'\) \+ ' ' : ''\) \+ deleteScopeText\(eventMode\.value\),$/],
@@ -135,7 +139,7 @@ const SPEC = {
     }],
   },
 }
-const COUNTS = { profile: 1, outbox: 1, diary: 2, dday: 1, event: 1, eventTemplate: 1, focus: 1, memo: 1, money: 1, plannerTemplate: 1, canvas: 3, routine: 1 }
+const COUNTS = { profile: 1, outbox: 1, diary: 2, dday: 1, event: 2, eventTemplate: 1, focus: 1, memo: 1, money: 1, plannerTemplate: 1, canvas: 3, routine: 1 }
 const SCOPE_USERS = ['dday', 'event', 'eventTemplate', 'memo', 'money', 'plannerTemplate', 'canvas', 'routine']
 // 이 브라우저·예시에만 있는 화면(서버에 저장하지 않는다). 서버 문구를 쓰면 거짓 안내가 된다
 const LOCAL_ONLY = ['eventTemplate']
@@ -164,14 +168,14 @@ test('12개 화면에 window.confirm이 없고 tbConfirm을 쓴다', () => {
   }
 })
 
-test('호출 수가 파일별로 1·1·2·1·1·1·1·1·1·1·3·1, 모두 15곳이다', () => {
+test('호출 수가 파일별로 1·1·2·1·2·1·1·1·1·1·3·1, 모두 16곳이다', () => {
   let total = 0
   for (const [key, { file, calls }] of Object.entries(SPEC)) {
     assert.equal(callsOf(read(file)).length, COUNTS[key], `${key}: tbConfirm 호출 수`)
     assert.equal(calls.length, COUNTS[key], `${key}: 시험 명세 수`)
     total += COUNTS[key]
   }
-  assert.equal(total, 15)
+  assert.equal(total, 16)
 })
 
 test('확인 호출은 질문형 제목·설명·행동 이름을 갖고, 부르는 함수는 async다', () => {
@@ -253,13 +257,14 @@ test('저장 방식에 맞는 설명 도우미: 세 모드 문구가 정확하�
   for (const text of [SERVER, LOCAL, DEMO]) assert.ok(source.includes(`tr('${text}')`), `tr로 감싼 ${text}`)
 })
 
-test('도우미를 쓰는 8개 화면은 import하고, 호출 수만큼 deleteScopeText를 부른다', () => {
+test('도우미를 쓰는 8개 화면은 import하고, 지우는 호출 수만큼 deleteScopeText를 부른다', () => {
   for (const key of SCOPE_USERS) {
-    const src = read(SPEC[key].file)
+    // keeps는 아무것도 지우지 않는 확인이다
+    const src = read(SPEC[key].file), deletes = SPEC[key].calls.filter((c) => !c.keeps)
     assert.match(src, SCOPE_IMPORT, `${key}: deleteScopeText import`)
-    const used = SPEC[key].calls.filter((c) => c.desc.some((d) => d.source.includes('deleteScopeText'))).length
-    assert.equal(used, SPEC[key].calls.length, `${key}: 모든 호출이 deleteScopeText를 쓴다`)
-    assert.equal([...src.matchAll(/deleteScopeText\(/g)].length, SPEC[key].calls.length, `${key}: deleteScopeText 호출 수`)
+    const used = deletes.filter((c) => c.desc.some((d) => d.source.includes('deleteScopeText'))).length
+    assert.equal(used, deletes.length, `${key}: 지우는 호출은 모두 deleteScopeText를 쓴다`)
+    assert.equal([...src.matchAll(/deleteScopeText\(/g)].length, deletes.length, `${key}: deleteScopeText 호출 수`)
   }
   for (const key of ['dday', 'event', 'memo', 'money', 'routine']) {
     const mode = { dday: 'ddayMode', event: 'eventMode', memo: 'memoMode', money: 'moneyMode', routine: 'routineMode' }[key]
