@@ -235,6 +235,55 @@ test('취소는 확인을 거쳐 지우고 상태를 다시 읽는다', async ()
   assert.match(screen.text(), /아직 선배 인증을 신청하지 않았어요/)
 })
 
+const textOf = (el) => [el, ...el.kids].map((kid) => (kid === el ? kid.text : textOf(kid))).join('')
+const focused = () => textOf(document.activeElement)
+
+test('신청이 거절되면 제출 단추가 있는 폼 안에 까닭을 보이고, 409면 폼을 비우고 상태 영역에 남긴다', async () => {
+  const screen = await open()
+  const fill = () => Object.assign(screen.vm.form, { company: '타임바', jobGroup: '개발', yearsBand: '4~6년', files: [file()], consent: true })
+  fill()
+  intercept = (call) => call === 'POST applications' && reply(403, null, '탈퇴를 신청한 계정은 선배 인증을 바꿀 수 없어요.')
+  await submit(screen)
+  assert.match(textOf(screen.find('form')[0]), /탈퇴를 신청한 계정/)
+  assert.equal(screen.text().split('탈퇴를 신청한 계정').length, 2, '한 곳에만 보인다')
+  // 다른 기기에서 먼저 신청했다
+  intercept = (call) => { if (call === 'POST applications') { me = view('pending'); return reply(409, null, '심사 중인 신청이 있어요. 바꾸려면 먼저 취소해 주세요.') } }
+  await submit(screen)
+  assert.match(screen.text(), /심사 중인 신청이 있어요/)
+  assert.equal(screen.fileInput(), undefined)
+  assert.equal(screen.vm.form.files.length, 0, '보이지 않는 입력을 남기지 않는다')
+  assert.equal(screen.vm.form.company, '')
+})
+
+test('취소 응답이 끊겨도 다시 읽어 취소됐으면 실패라고 하지 않는다', async () => {
+  me = view('pending')
+  const screen = await open()
+  const { confirmState } = await load('design-system/components/tbConfirm.js')
+  intercept = (call) => { if (call === 'DELETE applications/pending') throw new TypeError('Failed to fetch') }
+  screen.button('신청 취소').on.click(); await flush()
+  confirmState.resolve(true); await flush()
+  assert.match(screen.text(), /서버에 연결하지 못했어요/, '신청이 남아 있으면 알린다')
+  intercept = (call) => { if (call === 'DELETE applications/pending') { me = view('none'); throw new TypeError('Failed to fetch') } }
+  screen.button('신청 취소').on.click(); await flush()
+  confirmState.resolve(true); await flush()
+  assert.match(screen.text(), /아직 선배 인증을 신청하지 않았어요/)
+  assert.doesNotMatch(screen.text(), /서버에 연결하지 못했어요/)
+})
+
+test('누른 단추가 사라지는 곳은 포커스를 다음 제목이나 상태 문구로 옮긴다', async () => {
+  me = view('verified')
+  const screen = await open()
+  screen.button('다시 신청').on.click(); await flush()
+  assert.equal(focused(), '인증 신청')
+  screen.button('닫기').on.click(); await flush()
+  assert.match(focused(), /까지 유효해요/)
+  screen.vm.draft.intro = '내 글'
+  profile = { ...profile, version: 4 }
+  await submit(screen)
+  screen.button('최신 내용 불러오기').on.click(); await flush()
+  assert.equal(focused(), '내 선배 프로필')
+})
+
 test('불러오기 실패는 오류 상태이고 다시 시도하면 읽는다', async () => {
   intercept = () => reply(500, null)
   const screen = await open()

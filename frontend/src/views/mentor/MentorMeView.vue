@@ -22,9 +22,11 @@ let turn = 0 // 계정이 바뀔 때마다 올려 앞 계정의 늦은 응답을
 
 const me = ref(null)
 const loadFailed = ref(false)
-const notice = ref('') // 상태 영역에 보이는 실패 안내(신청 폼이 사라진 뒤에도 남는다)
+const notice = ref('') // 신청·취소 실패 안내. 신청 폼이 열려 있으면 제출 단추 위, 아니면 상태 영역에 보인다
 const cancelling = ref(false)
 const statusHead = ref(null)
+const applyHead = ref(null)
+const profileHead = ref(null)
 
 const blankForm = () => ({ company: '', jobGroup: '', yearsBand: '', consent: false, files: [] })
 const form = reactive(blankForm())
@@ -110,10 +112,27 @@ function resetForm() {
   tried.value = false
   reapply.value = false
 }
-// 누른 단추가 사라지므로 포커스를 상태 문구로 옮긴다
-async function focusStatus() {
+// 누른 단추가 사라지는 곳은 포커스를 남아 있는 제목·문구로 옮긴다
+async function focusOn(target) {
   await nextTick()
-  statusHead.value?.focus()
+  target.value?.focus()
+}
+const focusStatus = () => focusOn(statusHead)
+function openForm() {
+  notice.value = ''
+  reapply.value = true
+  return focusOn(applyHead)
+}
+function closeForm() {
+  notice.value = ''
+  resetForm()
+  return focusStatus()
+}
+async function reloadProfile() {
+  const mine = turn
+  await loadProfile()
+  // 다시 실패했으면 충돌 안내의 단추가 남아 있어 옮기지 않는다
+  if (mine === turn && !conflict.value) await focusOn(profileHead)
 }
 
 async function apply() {
@@ -137,12 +156,16 @@ async function apply() {
     if (mine !== turn) return
     // 4xx 가운데 409만 다른 곳의 신청이 있다는 뜻이다. 응답이 끊기거나 5xx면 접수됐을 수 있어 다시 읽는다
     const unknown = !(error.status < 500)
-    if (unknown || error.status === 409) await load()
+    const reread = unknown || error.status === 409
+    if (reread) await load()
     if (mine !== turn) return
-    if (unknown && me.value.pending) {
+    const received = reread && !!me.value.pending
+    // 응답만 끊겼는데 대기 신청이 생겼으면 접수된 것이다
+    notice.value = received && unknown ? '' : mentorErrorText(error)
+    if (received) {
       resetForm()
       await focusStatus()
-    } else notice.value = mentorErrorText(error)
+    }
   } finally {
     if (mine === turn) sending.value = false
   }
@@ -156,13 +179,17 @@ async function cancel() {
   if (!agreed || mine !== turn) return
   notice.value = ''
   cancelling.value = true
+  let failure = ''
   try {
     await client.cancel()
   } catch (error) {
-    if (mine === turn) notice.value = mentorErrorText(error)
+    failure = mentorErrorText(error)
   }
   if (mine !== turn) return
   await load()
+  if (mine !== turn) return
+  // 응답만 끊기고 지워졌으면 실패라고 하지 않는다
+  if (me.value.pending) notice.value = failure
   cancelling.value = false
   await focusStatus()
 }
@@ -235,16 +262,16 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener?.('beforeunload', g
           <div><dt>{{ tr('경력 연차') }}</dt><dd>{{ tr(me.approval.yearsBand) }}</dd></div>
         </dl>
         <p v-if="me.rejectReason" class="mentor-reason">{{ member ? tr('다시 낸 신청이 반려됐어요. 사유: {reason}', { reason: me.rejectReason }) : tr('반려 사유: {reason}', { reason: me.rejectReason }) }}</p>
-        <p v-if="notice" class="mentor-error" role="alert">{{ tr(notice) }}</p>
+        <p v-if="notice && !formOpen" class="mentor-error" role="alert">{{ tr(notice) }}</p>
         <template v-if="me.pending">
           <p v-if="me.state !== 'pending'">{{ tr('{date}에 낸 새 신청을 심사하고 있어요.', { date: date(me.pending.createdAt) }) }}</p>
           <TbButton :loading="cancelling" @click="cancel">{{ tr('신청 취소') }}</TbButton>
         </template>
-        <TbButton v-else-if="member && !reapply" @click="reapply = true">{{ tr('다시 신청') }}</TbButton>
+        <TbButton v-else-if="member && !reapply" @click="openForm">{{ tr('다시 신청') }}</TbButton>
       </section>
 
       <section v-if="formOpen" class="card mentor-card" aria-labelledby="mentor-apply-title">
-        <h2 id="mentor-apply-title">{{ tr('인증 신청') }}</h2>
+        <h2 id="mentor-apply-title" ref="applyHead" tabindex="-1">{{ tr('인증 신청') }}</h2>
         <form ref="formEl" class="mentor-form" novalidate @submit.prevent="apply">
           <TbField v-slot="{ id, describedby, invalid }" :label="tr('회사 이름')" :error="errorOf('company')" required>
             <input :id="id" v-model="form.company" type="text" maxlength="80" autocomplete="organization" :aria-describedby="describedby" :aria-invalid="invalid ? 'true' : undefined" />
@@ -270,16 +297,17 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener?.('beforeunload', g
           </ul>
           <p class="mentor-note">{{ tr('증빙은 심사가 끝나면 지워요. 30일 안에 심사하지 못해도 지워요. 서버 백업에는 백업 보관 기간 동안 남을 수 있어요.') }}</p>
           <label class="mentor-check"><input v-model="form.consent" type="checkbox" />{{ tr('증빙 파일 수집·이용에 동의해요') }}</label>
+          <p v-if="notice" class="mentor-error" role="alert">{{ tr(notice) }}</p>
           <div class="mentor-actions">
             <TbButton type="submit" :variant="member ? 'secondary' : 'primary'" :loading="sending" :disabled="!form.consent" :disabled-reason="tr('동의하면 신청할 수 있어요.')">{{ sending ? tr('보내는 중') : tr('인증 신청') }}</TbButton>
-            <TbButton v-if="member" variant="ghost" @click="resetForm">{{ tr('닫기') }}</TbButton>
+            <TbButton v-if="member" variant="ghost" @click="closeForm">{{ tr('닫기') }}</TbButton>
           </div>
         </form>
       </section>
 
       <section v-if="member" class="card mentor-card" aria-labelledby="mentor-profile-title">
-        <h2 id="mentor-profile-title">{{ tr('내 선배 프로필') }}</h2>
-        <TbStateView v-if="profileFailed && !draft" state="error" :title="tr('프로필을 불러오지 못했어요')" :action="{ label: tr('다시 시도'), onClick: loadProfile }" />
+        <h2 id="mentor-profile-title" ref="profileHead" tabindex="-1">{{ tr('내 선배 프로필') }}</h2>
+        <TbStateView v-if="profileFailed && !draft" state="error" :title="tr('프로필을 불러오지 못했어요')" :action="{ label: tr('다시 시도'), onClick: reloadProfile }" />
         <TbStateView v-else-if="!draft" state="loading" :title="tr('프로필을 불러오는 중이에요')" />
         <form v-else class="mentor-form" novalidate @submit.prevent="save" @input="profileDone = false">
           <p v-if="hidden" class="mentor-warning">{{ tr('관리자가 숨긴 프로필은 바꿀 수 없어요.') }}</p>
@@ -323,7 +351,7 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener?.('beforeunload', g
           <div v-if="conflict" class="mentor-conflict" role="alert">
             <p class="mentor-error">{{ tr('다른 곳에서 프로필이 바뀌어 저장하지 않았어요. 불러오면 지금 입력은 지워지니 필요한 글은 먼저 복사해 두세요.') }}</p>
             <p v-if="profileFailed" class="mentor-error">{{ tr('프로필을 불러오지 못했어요') }}</p>
-            <TbButton @click="loadProfile">{{ tr('최신 내용 불러오기') }}</TbButton>
+            <TbButton @click="reloadProfile">{{ tr('최신 내용 불러오기') }}</TbButton>
           </div>
           <p v-if="profileNotice" class="mentor-error" role="alert">{{ tr(profileNotice) }}</p>
           <p v-if="profileDone" class="mentor-note" role="status">{{ tr('프로필을 저장했어요.') }}</p>
