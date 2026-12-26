@@ -6314,6 +6314,230 @@
     "externalBoundary": true
   },
   {
+    "method": "POST",
+    "route": "/api/mentor/applications",
+    "parameters": [],
+    "status": 201,
+    "responseType": "?",
+    "controller": "MentorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "binary"
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "description": "PDF·PNG·JPEG·WebP 1~3개. 한 개 1바이트~5 MiB, 합계 10 MiB. 확장자와 파일 내용의 형식이 모두 맞아야 한다."
+        },
+        "company": {
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "jobGroup": {
+          "type": "string",
+          "enum": [
+            "개발",
+            "기획",
+            "디자인",
+            "마케팅",
+            "영업",
+            "경영지원",
+            "연구",
+            "기타"
+          ]
+        },
+        "yearsBand": {
+          "type": "string",
+          "enum": [
+            "1~3년",
+            "4~6년",
+            "7~9년",
+            "10년+"
+          ]
+        },
+        "consent": {
+          "type": "boolean",
+          "const": true,
+          "description": "증빙 파일 수집·이용 동의."
+        }
+      },
+      "required": [
+        "files",
+        "company",
+        "jobGroup",
+        "yearsBand",
+        "consent"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "none",
+            "pending",
+            "verified",
+            "expired",
+            "rejected",
+            "revoked",
+            "timedOut"
+          ]
+        },
+        "rejectReason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "approval": {
+          "type": "object",
+          "properties": {
+            "company": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "jobGroup": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "yearsBand": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "expiresAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "company",
+            "jobGroup",
+            "yearsBand",
+            "expiresAt"
+          ],
+          "additionalProperties": false
+        },
+        "pending": {
+          "type": "object",
+          "properties": {
+            "createdAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "createdAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/mentor/applications/pending",
+    "parameters": [],
+    "status": 204,
+    "responseType": "void",
+    "controller": "MentorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/mentor/me",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "MentorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "none",
+            "pending",
+            "verified",
+            "expired",
+            "rejected",
+            "revoked",
+            "timedOut"
+          ]
+        },
+        "rejectReason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "approval": {
+          "type": "object",
+          "properties": {
+            "company": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "jobGroup": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "yearsBand": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "expiresAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "company",
+            "jobGroup",
+            "yearsBand",
+            "expiresAt"
+          ],
+          "additionalProperties": false
+        },
+        "pending": {
+          "type": "object",
+          "properties": {
+            "createdAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "createdAt"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
     "method": "GET",
     "route": "/api/money/entries",
     "parameters": [

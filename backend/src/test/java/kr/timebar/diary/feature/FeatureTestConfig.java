@@ -72,6 +72,7 @@ public class FeatureTestConfig {
     @Bean kr.timebar.diary.records.ContactAccounts contactAccounts(FeatureStore store, kr.timebar.diary.social.PeopleFinder people) { return new kr.timebar.diary.records.ContactAccounts(store, people); }
     @Bean UserRoleStore userRoles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
     @Bean kr.timebar.diary.mentor.MentorStore mentorStore(JdbcTemplate jdbc, UserRoleStore roles) { return new kr.timebar.diary.mentor.MentorStore(jdbc, roles); }
+    @Bean kr.timebar.diary.mentor.MentorApplicationService mentorApplications(UserRepository users, kr.timebar.diary.mentor.MentorStore mentors, JdbcTemplate jdbc) { return new kr.timebar.diary.mentor.MentorApplicationService(users, mentors, jdbc); }
     @Bean AdminTwoFactorStore twoFactorStore(JdbcTemplate jdbc) { return new AdminTwoFactorStore(jdbc); }
     @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor, settings); }
     @Bean LoginThrottleRepository throttles() {

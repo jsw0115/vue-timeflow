@@ -120,14 +120,14 @@ public class PortfolioAttachmentService {
     }
 
     /** 경로 구분자·제어·서식 문자(오른쪽→왼쪽 덮어쓰기 등)·줄/문단 구분은 _로 바꾼다. 비었거나 점만 있거나 200자를 넘으면 거부한다(잘라서 받지 않는다). */
-    static String cleanName(String original) {
+    public static String cleanName(String original) {
         String name = Objects.toString(original, "").replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\\\/]", "_").trim();
         if (name.isEmpty() || name.matches("\\.+") || name.length() > NAME_LIMIT) FeatureInput.fail("파일 이름은 1~200자로 써 주세요. 점만으로 된 이름은 쓸 수 없어요.");
         return name;
     }
 
     /** 확장자가 허용 목록에 있고 앞 바이트가 같은 형식일 때만 그 형식을 돌려준다. 요청의 Content-Type은 보지 않는다. */
-    static String mediaType(String name, byte[] bytes) {
+    public static String mediaType(String name, byte[] bytes) {
         int dot = name.lastIndexOf('.');
         String byName = dot < 0 ? null : TYPE_BY_EXTENSION.get(name.substring(dot + 1).toLowerCase(Locale.ROOT));
         String byContent = sniff(bytes);

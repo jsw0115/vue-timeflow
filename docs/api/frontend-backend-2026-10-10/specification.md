@@ -2183,6 +2183,40 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## POST /api/mentor/applications
+
+인증은 JWT이며 소스는 MentorController.java다. 성공 HTTP는 201다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| files | array | 예 | PDF·PNG·JPEG·WebP 1~3개. 한 개 1바이트~5 MiB, 합계 10 MiB. 확장자와 파일 내용의 형식이 모두 맞아야 한다. |
+| company | string | 예 | 길이 ≤ 80 |
+| jobGroup | string | 예 | 개발/기획/디자인/마케팅/영업/경영지원/연구/기타 |
+| yearsBand | string | 예 | 1~3년/4~6년/7~9년/10년+ |
+| consent | boolean | 예 | 증빙 파일 수집·이용 동의. |
+
+선배 인증 신청. 모두 검사한 뒤 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. 대기 신청이 있으면 409, 정지·탈퇴 신청 계정은 403. 요청 11 MiB·파일 하나 10 MiB의 서버 상한을 넘으면 검사 전에 413이다. 기존 승인은 새 신청과 상관없이 그대로다.
+
+모든 칸을 multipart/form-data로 전달한다(files는 파일마다 반복). boundary는 HTTP 클라이언트가 지정한다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/mentor/applications/pending
+
+인증은 JWT이며 소스는 MentorController.java다. 성공 HTTP는 204다.
+
+대기 신청을 취소하고 증빙 파일을 지운다. 기존 승인은 그대로다. 대기 신청이 없으면 404, 정지·탈퇴 신청 계정은 403.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/mentor/me
+
+인증은 JWT이며 소스는 MentorController.java다. 성공 HTTP는 200다.
+
+내 선배 인증 상태. 승인이 있으면 verified 또는 expired이고 대기 신청은 pending에 함께 담는다. 없으면 none·pending·rejected·revoked·timedOut(30일 동안 심사 없음). rejectReason은 마지막 신청이 반려일 때(승인이 있으면 그 승인 뒤의 반려일 때)만 준다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/money/entries
 
 인증은 JWT이며 소스는 RecordsController.java다. 성공 HTTP는 200다.

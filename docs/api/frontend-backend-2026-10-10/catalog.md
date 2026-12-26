@@ -1,6 +1,6 @@
 # API 목록
 
-기준 2026-10-10. 총 383개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
+기준 2026-10-10. 총 386개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
 
 | 메서드 | 경로 | 인증 | 처리 | 소스 |
 |---|---|---|---|---|
@@ -169,6 +169,9 @@
 | PUT | `/api/memos/{id}` | JWT | 실제 처리 소스 있음 | RecordsController |
 | POST | `/api/memos/{id}/convert-to-task` | JWT | 실제 처리 소스 있음 | RecordActionsController |
 | POST | `/api/memos/stt` | JWT | 외부 연동 경계 | IntegrationController |
+| POST | `/api/mentor/applications` | JWT | 실제 처리 소스 있음 | MentorController |
+| DELETE | `/api/mentor/applications/pending` | JWT | 실제 처리 소스 있음 | MentorController |
+| GET | `/api/mentor/me` | JWT | 실제 처리 소스 있음 | MentorController |
 | GET | `/api/money/entries` | JWT | 실제 처리 소스 있음 | RecordsController |
 | POST | `/api/money/entries` | JWT | 실제 처리 소스 있음 | RecordsController |
 | DELETE | `/api/money/entries/{id}` | JWT | 실제 처리 소스 있음 | RecordsController |
