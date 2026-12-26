@@ -324,7 +324,8 @@ class AdminTwoFactorHttpTest {
         var renewed = refresh(reply.text("refreshToken"));
         assertEquals(200, renewed.status());
         for (var pair : List.of(reply, renewed)) {
-            assertEquals(Set.of("sub", "iss", "email", "role", "av", "typ", "iat", "exp"), jwt.parse(pair.text("accessToken")).keySet());
+            assertEquals(Set.of("sub", "iss", "email", "role", "av", "typ", "sid", "iat", "exp"), jwt.parse(pair.text("accessToken")).keySet());
+            assertEquals(stored(pair.text("refreshToken")).get("device_id"), jwt.parse(pair.text("accessToken")).get("sid"));
             assertEquals(Set.of("jti", "sub", "iss", "av", "typ", "iat", "exp"), jwt.parse(pair.text("refreshToken")).keySet());
         }
         assertEquals(200, status(HttpMethod.GET, "/api/user/profile", renewed.text("accessToken")));
@@ -924,11 +925,16 @@ class AdminTwoFactorHttpTest {
         assertEquals(0, liveTokens(admin.getId()));
     }
 
-    /** 일반 계정의 토큰에는 sid가 없어 지금까지와 같다(설계 11절). */
-    @Test void aLoggedOutMemberStillChangesThePassword() throws Exception {
-        var window = login(member(), PASSWORD, null);
+    @Test void aLoggedOutMemberCannotChangeThePassword() throws Exception {
+        var member = member();
+        var window = login(member, PASSWORD, null);
         logout(window.text("refreshToken"));
-        assertEquals(200, changePassword(window.text("accessToken"), PASSWORD).status());
+
+        assertEquals(401, changePassword(window.text("accessToken"), PASSWORD).status());
+
+        assertEquals(member.getPasswordHash(), passwordHash(member.getId()));
+        assertEquals(List.of(), passwordFailures(member.getId()));
+        assertEquals(0, liveTokens(member.getId()));
     }
 
     @Test void aLoggedOutSuperAdminCannotReset() throws Exception {
@@ -1383,14 +1389,15 @@ class AdminTwoFactorHttpTest {
         }
     }
 
-    /** 일반 사용자의 access 토큰에는 로그인 묶음이 없어 계정 버전만 본다. */
-    @Test void aMemberRequestIsCheckedByAccountVersion() throws Exception {
+    @Test void aLoggedOutMemberCannotFileTicketsOrUseBackups() throws Exception {
         var member = member();
         var window = session(member, null);
         var writes = ownWrites(session(member, null).accessToken(), window.accessToken());
         logout(window.refreshToken());
+        var before = records();
 
-        assertEquals(done(writes), answers(writes));
+        assertEquals(writes.stream().map(write -> write.name() + " 401").toList(), answers(writes));
+        assertEquals(before, records());
     }
 
     @Test void anOldAccountVersionIsRefused() throws Exception {
@@ -1418,6 +1425,81 @@ class AdminTwoFactorHttpTest {
 
                 assertEquals(ended.getValue(), reply.status(), write.name());
                 assertEquals(before, records(), write.name());
+            }
+        }
+    }
+
+    // --- 개인 데이터 내보내기와 세션 해지 ---
+
+    /** 로그인 하나가 보내는 내보내기·세션 하나 해지·모두 해지. other는 하나 해지의 대상인 다른 로그인의 refresh 토큰이다. 모두 해지는 계정 버전을 올려 맨 뒤에 둔다. */
+    private List<OwnWrite> accountRequests(String access, String other) {
+        String session = jdbc.queryForObject("SELECT id FROM refresh_token WHERE tok_hash=?", String.class, TokenHashSupporter.sha256Hex(other));
+        return List.of(
+                new OwnWrite("data export", 200, () -> call(HttpMethod.GET, "/api/user/data/export", access, null, null)),
+                new OwnWrite("revoke one", 204, () -> call(HttpMethod.DELETE, "/api/user/sessions/" + session, access, null, null)),
+                new OwnWrite("revoke all", 204, () -> call(HttpMethod.DELETE, "/api/user/sessions", access, null, null)));
+    }
+    private List<Map<String, Object>> logins(String user) { return jdbc.queryForList("SELECT id, rev_utc FROM refresh_token WHERE user_id=? ORDER BY id", user); }
+    private long version(String user) { return users.findById(user).orElseThrow().getAuthVersion(); }
+
+    @Test void aLoggedOutMemberCannotExportOrRevokeSessions() throws Exception {
+        var member = member();
+        var window = session(member, null);
+        var elsewhere = session(member, null);
+        var requests = accountRequests(window.accessToken(), elsewhere.refreshToken());
+        logout(window.refreshToken());
+        var before = logins(member.getId());
+        long version = version(member.getId());
+
+        assertEquals(requests.stream().map(request -> request.name() + " 401").toList(), answers(requests));
+        assertEquals(before, logins(member.getId()));
+        assertEquals(version, version(member.getId()));
+
+        // 다른 기기의 로그인은 그대로 쓴다
+        var live = accountRequests(elsewhere.accessToken(), session(member, null).refreshToken());
+        assertEquals(done(live), answers(live));
+    }
+
+    @Test void bothAccessTokensWorkAfterARefresh() throws Exception {
+        var first = login(member(), PASSWORD, null);
+        var renewed = ok(refresh(first.text("refreshToken")));
+
+        for (String access : List.of(first.text("accessToken"), renewed.text("accessToken"))) {
+            assertEquals(200, status(HttpMethod.GET, "/api/user/data/export", access));
+            assertEquals(201, post("/api/support/tickets", access, Map.of("title", "문의", "body", "내용")).status());
+        }
+    }
+
+    /** sid 칸이 없는 토큰은 계정 버전만 본다. */
+    @Test void aTokenWithoutSidIsCheckedByAccountVersionOnly() throws Exception {
+        var member = member();
+        logout(session(member, null).refreshToken());
+        String access = jwt.createAccessToken(member.getId(), member.getEmail(), "USER", member.getAuthVersion());
+
+        assertEquals(200, status(HttpMethod.GET, "/api/user/data/export", access));
+        assertEquals(204, status(HttpMethod.DELETE, "/api/user/sessions", access));
+        assertEquals(401, status(HttpMethod.GET, "/api/user/data/export", access));
+    }
+
+    /** 세션 하나 해지는 READ_COMMITTED라 바뀐 계정 버전을 읽어 401이다. 나머지 둘은 aTicketOrBackupRequestWaitingBehindALogoutIsRefused처럼 H2에서 409다. */
+    @Test void anExportOrRevocationWaitingBehindALogoutIsRefused() throws Exception {
+        for (boolean loggedOut : new boolean[] { true, false }) {
+            for (int i = 0; i < 3; i++) {
+                var member = member();
+                var window = session(member, null);
+                var request = accountRequests(window.accessToken(), session(member, null).refreshToken()).get(i);
+                var before = logins(member.getId());
+                long version = version(member.getId());
+                Object sid = stored(window.refreshToken()).get("device_id");
+                Runnable logout = () -> jdbc.update("UPDATE refresh_token SET rev_utc=CURRENT_TIMESTAMP WHERE user_id=? AND device_id=?", member.getId(), sid);
+                Runnable bump = () -> jdbc.update("UPDATE users SET auth_version=auth_version+1 WHERE id=?", member.getId());
+
+                var reply = overlapped(() -> { users.findByIdForUpdate(member.getId()); (loggedOut ? logout : bump).run(); }, request.send());
+
+                assertEquals(loggedOut || i == 1 ? 401 : 409, reply.status(), request.name());
+                if (loggedOut) assertEquals(1, logins(member.getId()).stream().filter(row -> row.get("rev_utc") == null).count(), request.name());
+                else assertEquals(before, logins(member.getId()), request.name());
+                assertEquals(loggedOut ? version : version + 1, version(member.getId()), request.name());
             }
         }
     }
