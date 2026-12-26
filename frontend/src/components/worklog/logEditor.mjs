@@ -197,12 +197,13 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
    * days를 주지 않으면 화면을 떠나는 것이라 모든 날을 기다린다. 날짜만 옮길 때는 다른 날의 실패가 위쪽 띠에 남아 보던 날만 준다.
    */
   async function mayLeave(days) {
-    const since = failures.length
+    const since = failures.length, who = account
     // 기다리는 사이 새 저장이나 삭제가 시작될 수 있어 남은 것이 없을 때까지 본다
     for (;;) {
       const saved = pending
       await saved
-      if (!dirty.value) return true
+      // 화면이 버려지면(account가 는다) 남은 삭제는 removals에서 빠지지 않는다. 더 기다리지 않는다
+      if (who !== account || !dirty.value) return true
       const running = (days ?? [...removals.keys()]).flatMap((day) => removals.get(day) ?? [])
       if (running.length) await Promise.all(running)
       else if (saved === pending) break

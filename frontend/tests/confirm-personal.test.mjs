@@ -65,9 +65,9 @@ const SPEC = {
       tone: /^'destructive',$/, label: /^tr\('버리고 계속'\),$/, title: /^tr\('다른 범위에 적은 내용을 버릴까요\?'\),$/,
       desc: [/^tr\('\{scopes\}에 적은 내용은 저장되지 않아요\.', \{ scopes: names \}\),$/],
     }, {
-      name: '적던 일정 창을 두고 나가기', keeps: true, head: /^async function mayLeave\(\) \{$/, before: /\n  return $/, after: /^\n\}\nonBeforeRouteLeave\(mayLeave\)\n/,
+      name: '적던 일정 창을 두고 나가기', keeps: true, head: /^async function mayLeave\(reason = ''\) \{$/, before: /\n  return $/, after: /^\n\}\nonBeforeRouteLeave\(async \(\) => \{\n/,
       tone: /^'destructive',$/, label: /^tr\('버리기'\),$/, title: /^tr\('작성 중인 내용을 버릴까요\?'\),$/,
-      desc: [/^tr\('지금까지 입력한 내용은 저장되지 않아요\.'\),$/],
+      desc: [/^\(reason \? tr\(reason\) \+ ' ' : ''\) \+ tr\('지금까지 입력한 내용은 저장되지 않아요\.'\),$/],
     }, {
       name: '일정 삭제', head: /^async function removeActive\(\) \{$/, before: /\n  if \(!active\.value\) return\n  if \(!\(\s*$/, after: NEGATED.after,
       tone: /^'destructive',$/, label: /^tr\('일정 삭제'\),$/, title: /^tr\('‘\{title\}’ 일정을 삭제할까요\?', \{ title: active\.value\.title \}\),$/,
@@ -162,6 +162,10 @@ const eachCall = (fn) => {
     found.forEach((m, i) => fn({ key, src, m, spec: calls[i], where: `${key} ${calls[i].name}` }))
   }
 }
+
+test('일정 화면의 떠나기 가드는 확인의 답을 따르고, 창이나 화면이 이미 없을 때만 거절을 풀어 준다', () => {
+  assert.match(read(SPEC.event.file), /\n    return \(await mayLeave\(deleting \? removeMessage\.value : ''\)\) \|\| !alive \|\| !showDetailModal\.value\n/)
+})
 
 test('12개 화면에 window.confirm이 없고 tbConfirm을 쓴다', () => {
   assert.equal(Object.keys(SPEC).length, 12)

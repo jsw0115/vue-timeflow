@@ -285,7 +285,7 @@ function closeDetail() {
   occurrenceDate.value = ''
   detailFocus()
   // 캘린더에서 연 주소(id·occurrence)를 지워, 같은 회차를 다시 눌러도 열리게 한다
-  if (route.query.id != null || route.query.occurrence != null) {
+  if (!held && (route.query.id != null || route.query.occurrence != null)) {
     const { id, occurrence, ...rest } = route.query
     void router.replace({ query: rest })
   }
@@ -312,17 +312,28 @@ async function confirmDrop() {
 watch([showDetailModal, base, () => session.userId, locked], (_, [wasOpen]) => { if (wasOpen) confirmState.resolve?.(false) }, { flush: 'sync' })
 // 기록 시작 때 버려도 된다고 답한 입력. 시작한 뒤의 이동에서 같은 것을 다시 묻지 않는다
 let approved = ''
+// 삭제 요청과, 답을 기다리며 붙잡아 둔 이동이 있는지. 붙잡은 동안 창이 닫혀도 주소를 바꾸지 않는다(이동을 밀어내고 앞 화면의 기록을 덮는다)
+let removal = null, held = false
 /** 적던 일정 창을 두고 다른 화면으로 가도 되면 true. 저장하는 중이면 실패해도 알림에 입력이 남아 묻지 않는다. */
-async function mayLeave() {
+async function mayLeave(reason = '') {
   if (!showDetailModal.value || saving.state.status === 'saving' || !typed() || inputKey() === approved) return true
   return await tbConfirm({
     tone: 'destructive',
     title: tr('작성 중인 내용을 버릴까요?'),
-    description: tr('지금까지 입력한 내용은 저장되지 않아요.'),
+    description: (reason ? tr(reason) + ' ' : '') + tr('지금까지 입력한 내용은 저장되지 않아요.'),
     confirmLabel: tr('버리기'),
   })
 }
-onBeforeRouteLeave(mayLeave)
+onBeforeRouteLeave(async () => {
+  held = true
+  try {
+    // 삭제하는 중이면 결과를 보고 정한다(할 일·D-Day와 같다)
+    const deleting = typed() && removing.state.status === 'saving'
+    if (deleting) await removal
+    // 묻는 사이 창이 닫혔거나 다른 이동이 먼저 끝났으면 거절하지 않는다. 거절하면 라우터가 지난 뒤로 가기를 되돌리려다 다음 것을 삼킨다
+    return (await mayLeave(deleting ? removeMessage.value : '')) || !alive || !showDetailModal.value
+  } finally { held = false }
+})
 // keepMine은 비교 화면을 지우기 전에 묻는다. 이어지는 run이 같은 것을 다시 묻지 않게 한다
 let asked = false
 async function run(task, retry, key) {
@@ -533,6 +544,9 @@ async function removeActive() {
   if (!alive) return
   // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
   const target = conflict.value ? conflict.value.latest : opened ?? active.value
+  await (removal = sendRemove(target))
+}
+async function sendRemove(target) {
   const result = await removing.run(() => eventStore.remove(target))
   // 갔다 돌아와도 같은 일정이면 이 삭제의 결과다. 입력을 새로 채운 창을 가르는 저장(stillOpen)과 달리 id로 본다
   const here = () => showDetailModal.value && base.value?.id === target.id

@@ -964,3 +964,21 @@ test('항목을 더하면 웹은 새 항목의 프로젝트 칸에, 앱은 고�
   }
   delete globalThis.Capacitor
 })
+
+test('지우는 중에 화면이 버려지면 떠나기를 기다리던 것은 묻지 않고 끝난다', async (context) => {
+  const t = await opened({ logs: [record()] })
+  t.editor.draft.items[0].title = '고친 제목'
+  const release = t.hold('removeLog'), removing = t.editor.remove()
+  await settle()
+  const leaving = t.editor.mayLeave()
+  await settle()
+  t.scope.stop()
+  // 끝나지 않는 대기 루프는 마이크로태스크만 돌아 시험 시간 제한이 걸리지 않는다. 횟수로 끊는다
+  const all = Promise.all
+  let rounds = 0
+  context.mock.method(Promise, 'all', function (list) { if (++rounds > 100) throw new Error('대기 루프가 끝나지 않아요'); return all.call(this, list) })
+  release()
+  assert.equal(await leaving, true)
+  assert.equal(t.asked.length, 1, '지우기 확인뿐이다')
+  await removing
+})
