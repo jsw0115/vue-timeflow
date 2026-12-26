@@ -137,7 +137,7 @@ async function reloadProfile() {
 
 async function apply() {
   if (sending.value || !form.consent) return
-  notice.value = ''
+  notice.value = profileNotice.value = ''
   tried.value = true
   if (Object.values(problems.value).some(Boolean)) {
     await nextTick()
@@ -186,12 +186,33 @@ async function cancel() {
     failure = mentorErrorText(error)
   }
   if (mine !== turn) return
+  // 지운 신청은 다시 읽기에 실패해도 화면에 남기지 않는다
+  if (!failure) me.value = { ...me.value, pending: undefined, state: me.value.state === 'pending' ? 'none' : me.value.state }
   await load()
   if (mine !== turn) return
   // 응답만 끊기고 지워졌으면 실패라고 하지 않는다
   if (me.value.pending) notice.value = failure
   cancelling.value = false
   await focusStatus()
+}
+
+// 저장이 403이면 그사이 숨김·만료·해제됐을 수 있다. 배지와 폼을 서버 상태에 맞추되 저장할 수 있는 입력은 남긴다
+async function refreshRefused() {
+  const mine = turn
+  await load()
+  if (mine !== turn) return
+  if (!member.value) {
+    draft.value = null
+    return focusStatus()
+  }
+  try {
+    const profile = await client.profile()
+    if (mine !== turn) return
+    if (profile.status === 'HIDDEN') {
+      adopt(profile)
+      await focusOn(profileHead)
+    } else if (profile.version !== draft.value.version) conflict.value = true
+  } catch { /* 다시 읽지 못하면 입력과 안내를 그대로 둔다 */ }
 }
 
 async function save() {
@@ -214,7 +235,10 @@ async function save() {
   } catch (error) {
     if (mine !== turn) return
     if (error.status === 409) conflict.value = true
-    else profileNotice.value = mentorErrorText(error)
+    else {
+      profileNotice.value = mentorErrorText(error)
+      if (error.status === 403) await refreshRefused()
+    }
   } finally {
     if (mine === turn) saving.value = false
   }
@@ -263,6 +287,7 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener?.('beforeunload', g
         </dl>
         <p v-if="me.rejectReason" class="mentor-reason">{{ member ? tr('다시 낸 신청이 반려됐어요. 사유: {reason}', { reason: me.rejectReason }) : tr('반려 사유: {reason}', { reason: me.rejectReason }) }}</p>
         <p v-if="notice && !formOpen" class="mentor-error" role="alert">{{ tr(notice) }}</p>
+        <p v-if="profileNotice && !member" class="mentor-error" role="alert">{{ tr(profileNotice) }}</p>
         <template v-if="me.pending">
           <p v-if="me.state !== 'pending'">{{ tr('{date}에 낸 새 신청을 심사하고 있어요.', { date: date(me.pending.createdAt) }) }}</p>
           <TbButton :loading="cancelling" @click="cancel">{{ tr('신청 취소') }}</TbButton>

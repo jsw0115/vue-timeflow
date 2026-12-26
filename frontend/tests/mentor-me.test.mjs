@@ -200,6 +200,7 @@ test('동의 전에는 제출이 막히고, 파일에 문제가 있으면 보내
   assert.equal(sent('POST applications').length, 1)
   assert.match(screen.text(), /신청을 심사하고 있어요/)
   assert.equal(screen.fileInput(), undefined)
+  assert.equal(screen.vm.form.files.length, 0, '접수한 증빙을 화면에 남기지 않는다')
 })
 
 test('서버 거절은 문구를 보이고 입력을 남기며, 응답이 끊기면 다시 읽어 접수 여부를 확인한다', async () => {
@@ -233,6 +234,58 @@ test('취소는 확인을 거쳐 지우고 상태를 다시 읽는다', async ()
   confirmState.resolve(true); await flush()
   assert.equal(sent('DELETE applications/pending').length, 1)
   assert.match(screen.text(), /아직 선배 인증을 신청하지 않았어요/)
+})
+
+test('취소는 됐는데 상태를 다시 읽지 못해도 심사 중이라고 하지 않는다', async () => {
+  const pending = { createdAt: '2026-12-20T03:00:00Z' }
+  const { confirmState } = await load('design-system/components/tbConfirm.js')
+  for (const [state, phrase] of [['pending', /아직 선배 인증을 신청하지 않았어요/], ['verified', /까지 유효해요/]]) {
+    me = view(state, state === 'verified' ? { pending } : {})
+    intercept = null
+    const screen = await open(`c-${state}`)
+    intercept = (call) => call === 'GET me' && reply(500, null)
+    screen.button('신청 취소').on.click(); await flush()
+    confirmState.resolve(true); await flush()
+    assert.doesNotMatch(screen.text(), /심사하고 있어요/, state)
+    assert.equal(screen.button('신청 취소'), undefined, state)
+    assert.match(screen.text(), phrase, state)
+  }
+})
+
+test('프로필 저장이 403이면 상태와 프로필을 다시 읽어 배지와 폼을 맞추고 까닭을 보인다', async () => {
+  const refuse = (message, change) => (call) => { if (call === 'PUT profile') { change(); return reply(403, null, message) } }
+  const save = async (userId) => {
+    me = view('verified'); profile = blank(); intercept = null
+    const screen = await open(userId)
+    screen.vm.draft.intro = '내가 쓰던 글'
+    return screen
+  }
+
+  let screen = await save('f-hidden')
+  intercept = refuse('관리자가 숨긴 프로필은 바꿀 수 없어요.', () => { profile = { ...blank(), status: 'HIDDEN', version: 1 } })
+  await submit(screen)
+  assert.equal(screen.vm.draft.status, 'HIDDEN')
+  assert.equal(screen.button('프로필 저장'), undefined)
+
+  // 만료: 쓰던 글은 남기고 배지만 거둔다
+  screen = await save('f-expired')
+  screen.vm.draft.status = 'PUBLIC'
+  intercept = refuse('선배 인증이 유효할 때만 프로필을 공개할 수 있어요.', () => { me = view('expired') })
+  await submit(screen)
+  assert.match(screen.text(), /유효할 때만 프로필을 공개할 수 있어요/)
+  assert.match(screen.text(), /인증이 만료됐어요/)
+  assert.doesNotMatch(screen.text(), /인증 선배/)
+  assert.equal(screen.vm.draft.intro, '내가 쓰던 글')
+  assert.equal(screen.button('프로필 저장').disabled, true)
+
+  // 해제: 프로필 폼이 사라지므로 까닭은 상태 영역에 남는다
+  screen = await save('f-revoked')
+  intercept = refuse('선배 인증이 유효할 때만 프로필을 공개할 수 있어요.', () => { me = view('revoked') })
+  await submit(screen)
+  assert.match(screen.text(), /선배 자격이 해제됐어요/)
+  assert.match(screen.text(), /유효할 때만 프로필을 공개할 수 있어요/)
+  assert.doesNotMatch(screen.text(), /내 선배 프로필/)
+  assert.equal(screen.vm.draft, null, '보이지 않는 입력 때문에 이탈 확인을 띄우지 않는다')
 })
 
 const textOf = (el) => [el, ...el.kids].map((kid) => (kid === el ? kid.text : textOf(kid))).join('')
