@@ -74,10 +74,18 @@ test('S1 역할 바꾸기는 바꾼 뒤의 역할 전체와 현재 비밀번호�
   assert.deepEqual(calls, [['/api/admin/users/u%2F1/roles', 'PUT', { roles: ['ADMIN_OPS'], currentPassword: ' my pass ' }]])
 })
 
-test('2단계 인증 초기화는 본문 없이 그 계정에 POST를 보낸다', async () => {
+test('2단계 인증 초기화는 그 계정에 현재 비밀번호를 POST로 보낸다', async () => {
   const calls = []
-  await createAdminClient({ request: async (...given) => { calls.push(given) } }).resetTwoFactor({ id: 'u/1' })
-  assert.deepEqual(calls, [['/api/admin/users/u%2F1/2fa-reset', { method: 'POST' }]])
+  await createAdminClient({ request: async (...given) => { calls.push(given) } }).resetTwoFactor({ id: 'u/1' }, ' my pass ')
+  assert.deepEqual(calls, [['/api/admin/users/u%2F1/2fa-reset', { method: 'POST', body: '{"currentPassword":" my pass "}' }]])
+})
+
+test('상태 바꾸기는 비밀번호를 받았을 때만 함께 보낸다', async () => {
+  const bodies = []
+  const client = createAdminClient({ request: async (_, init) => { bodies.push(JSON.parse(init.body)) } })
+  await client.setStatus({ id: 'u1' }, 'SUSPENDED')
+  await client.setStatus({ id: 'u1' }, 'ACTIVE', ' my pass ')
+  assert.deepEqual(bodies, [{ status: 'SUSPENDED' }, { status: 'ACTIVE', currentPassword: ' my pass ' }])
 })
 
 test('사용자 목록은 100명이 넘어도 끝 쪽까지 이어 부른다', async () => {

@@ -37,7 +37,7 @@ test('관리자 4개 화면에 window.confirm이 없고 tbConfirm을 쓴다', ()
 })
 
 test('확인 호출은 질문형 제목·사라지는 것과 되돌림 설명·행동 이름을 갖고, 부르는 함수는 async다', () => {
-  const expected = { users: 3, notices: 1, moderation: 1, content: 1 }
+  const expected = { users: 2, notices: 1, moderation: 1, content: 1 }
   for (const [name, file] of Object.entries(VIEWS)) {
     const src = read(file)
     const calls = [...src.matchAll(CALL)]
