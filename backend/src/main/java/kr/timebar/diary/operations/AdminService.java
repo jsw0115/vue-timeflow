@@ -62,6 +62,7 @@ public class AdminService {
     }
     public Map<String,Object> getUser(String id) { require(OPS, REVIEW, SYSTEM); return userResponse(account(id)); }
     /** 계정 만들기는 최고 관리자만 한다(DEC-51). 역할은 만든 뒤 역할 바꾸기로 준다. 현재 비밀번호를 확인한다(confirmPassword). */
+    // noRollbackFor라 ApiException에도 커밋한다. 첫 쓰기 뒤에는 이 클래스에서 ApiException을 던지지 않는다
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public Map<String,Object> createUser(Map<String,Object> body) {
         var actor = locked(CurrentUser.id());
@@ -108,6 +109,7 @@ public class AdminService {
      * 자기 최고 관리자는 뺄 수 없고, 활성 최고 관리자가 한 명은 남아야 한다. 바꾸면 그 계정의 로그인을 모두 끊는다.
      * 더하든 빼든 현재 비밀번호를 확인한다(confirmPassword).
      */
+    // createUser와 같다. 첫 쓰기(roles.replace) 뒤에는 ApiException을 던지지 않는다
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public Map<String,Object> updateRoles(String id, Map<String,Object> body) {
         boolean keepsSuperAdmin = body.get("roles") instanceof Collection<?> asked && asked.stream().anyMatch(role -> AccountRole.SUPER_ADMIN.name().equals(String.valueOf(role)));

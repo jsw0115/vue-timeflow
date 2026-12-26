@@ -529,18 +529,35 @@ describe('화면', () => {
     const field = () => rolePassword(users)
     await open()
     assert.deepEqual([field().autocomplete, textOf(users.find('label').find((el) => el.for === field().id)), field().value], ['current-password', '현재 비밀번호', ''])
-    await press(users, '역할 저장')
-    assert.deepEqual([calls(ROLES), field()['aria-invalid'], users.text().includes('현재 비밀번호를 입력해주세요.')], [[], 'true', true], '빈 비밀번호는 보내지 않는다')
+    const help = users.find('p').find((el) => textOf(el) === '내 계정의 비밀번호를 입력해 주세요.')
+    assert.ok(help?.id && field()['aria-describedby'].split(' ').includes(help.id), '누구의 비밀번호인지 칸에 잇는다')
+    const alerts = () => users.find('p').filter((el) => el.role === 'alert').map(textOf).join(' ')
+    for (const empty of ['', '   ']) {
+      await type(field(), empty); await press(users, '역할 저장')
+      assert.deepEqual([calls(ROLES), field()['aria-invalid'], users.text().includes('현재 비밀번호를 입력해주세요.'), alerts()], [[], 'true', true, ''], '빈칸·공백만 있으면 보내지 않는다')
+    }
     const LOCKED = '현재 비밀번호를 여러 번 틀려 역할 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.'
     await type(field(), ` ${PASSWORD} `)
     for (const [status, message] of [[400, '비밀번호가 맞지 않아요.'], [403, LOCKED]]) {
       refuse(ROLES, status, message); await press(users, '역할 저장')
-      assert.deepEqual([users.text().includes(message), field().value], [true, ` ${PASSWORD} `])
+      assert.deepEqual([users.text().includes(message), field().value, field()['aria-invalid'], alerts()], [true, ` ${PASSWORD} `, 'true', ''])
     }
     assert.equal(sent.at(-1).given.currentPassword, ` ${PASSWORD} `, '앞뒤 공백을 자르지 않는다')
+    // 비밀번호가 까닭이 아닌 실패는 칸의 오류로 두지 않는다
+    const offline = () => (gates[ROLES] ??= []).push({ instead: () => { throw new TypeError('Failed to fetch') } })
+    for (const [fail, message] of [
+      [() => refuse(ROLES, 409, '활성 최고 관리자가 한 명은 남아야 합니다.'), '활성 최고 관리자가 한 명은 남아야 합니다.'],
+      [() => refuse(ROLES, 403, '접근 권한이 없습니다.'), '이 계정에는 관리자 권한이 없어요.'],
+      [() => refuse(ROLES, 428, VERIFY_TITLE), VERIFY_TITLE],
+      [offline, '서버에 연결하지 못했어요.'],
+    ]) {
+      fail(); await press(users, '역할 저장')
+      assert.deepEqual([alerts().includes(message), field()['aria-invalid'], field().value], [true, undefined, ` ${PASSWORD} `], message)
+    }
+    A.adminVerify.open = false; await flush()
 
     await press(users, '취소'); await open()
-    assert.deepEqual([field().value, field()['aria-invalid']], ['', undefined], '닫으면 지운다')
+    assert.deepEqual([field().value, field()['aria-invalid'], alerts()], ['', undefined, ''], '닫으면 지운다')
     await type(field(), PASSWORD)
     const form = users.find('form')[0], event = { preventDefault() {} }
     form.on.submit(event); await flush()

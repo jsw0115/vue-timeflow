@@ -83,9 +83,12 @@ const isSuper = computed(() => (adminAccess.roles ?? []).includes('SUPER_ADMIN')
 const canManage = (u) => isSuper.value || !hasAdminRole(u.roles)
 
 // 역할 관리 창(최고 관리자만)
+/** 비밀번호 칸에 보일 서버의 거절(틀림·잠김). 서버가 오류 코드를 주지 않아 문구로 가린다 */
+const PASSWORD_REFUSALS = ['비밀번호가 맞지 않아요.', '현재 비밀번호를 여러 번 틀려 역할 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.']
 const editingRoles = ref(null)
 const draftRoles = ref([])
 const password = ref('')
+const passwordError = ref('') // 비밀번호 칸 아래에 보일 것. 그 밖의 실패는 roleError
 const roleError = ref('')
 const pristine = ref('')
 const rolesKey = () => [...draftRoles.value].sort().join()
@@ -93,7 +96,7 @@ let rowFocus = async () => {}
 function openRoles(u) {
   editingRoles.value = u
   draftRoles.value = u.roles.filter((id) => ACCOUNT_ROLES.find((role) => role.id === id)?.grantable)
-  password.value = roleError.value = ''
+  password.value = passwordError.value = roleError.value = ''
   pristine.value = rolesKey()
   rowFocus = listFocus('.user-roles-edit', '.list-filter .filter button.selected')
 }
@@ -109,8 +112,9 @@ watch(() => adminVerify.done, (done) => { if (done) roleError.value = actionErro
 async function saveRoles() {
   const u = editingRoles.value
   if (!u || busy.value) return
-  roleError.value = password.value ? '' : '현재 비밀번호를 입력해주세요.'
-  if (roleError.value) return
+  roleError.value = ''
+  passwordError.value = password.value.trim() ? '' : '현재 비밀번호를 입력해주세요.' // 공백만 있으면 서버도 빈 값으로 본다. 보낼 때는 자르지 않는다
+  if (passwordError.value) return
   busy.value = 'roles:' + u.id
   notice.value = ''
   try {
@@ -119,8 +123,10 @@ async function saveRoles() {
     notice.value = tr('{name}님의 역할을 바꿨어요. 그 계정은 다시 로그인해야 해요.', { name: u.name })
     editingRoles.value = null
     await load()
-  // 여기의 403은 권한보다 비밀번호를 여러 번 틀려 잠긴 것일 수 있어 서버의 까닭을 보인다
-  } catch (e) { roleError.value = e.status === 403 ? e.message : adminErrorText(e) } finally { busy.value = '' }
+  } catch (e) {
+    if (PASSWORD_REFUSALS.includes(e.message)) passwordError.value = e.message
+    else roleError.value = adminErrorText(e)
+  } finally { busy.value = '' }
   await rowFocus() // 저장 중에는 연 버튼이 막혀 있어 창이 닫힐 때 돌아가지 못한다
 }
 
@@ -223,9 +229,10 @@ async function resetTwoFactor(u) {
       </label>
     </fieldset>
     <p v-if="editingRoles.id === session.userId" class="form-note">{{ tr('자신의 최고 관리자 역할은 뺄 수 없어요.') }}</p>
+    <p v-if="roleError" class="input-field-help" data-state="error" role="alert">{{ tr(roleError) }}</p>
     <form class="role-password" novalidate @submit.prevent="saveRoles">
       <div aria-live="polite">
-        <TbField v-slot="{ id, describedby, invalid }" :label="tr('현재 비밀번호')" :error="tr(roleError)">
+        <TbField v-slot="{ id, describedby, invalid }" :label="tr('현재 비밀번호')" :help="tr('내 계정의 비밀번호를 입력해 주세요.')" :error="tr(passwordError)">
           <input :id="id" v-model="password" type="password" autocomplete="current-password" :readonly="!!busy" :aria-describedby="describedby" :aria-invalid="invalid ? 'true' : undefined" />
         </TbField>
       </div>
