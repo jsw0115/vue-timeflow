@@ -92,6 +92,7 @@ import AdminContentView from '../views/admin/AdminContentView.vue'
 import AdminCsView from '../views/admin/AdminCsView.vue'
 import AdminBillingView from '../views/admin/AdminBillingView.vue'
 import AdminModerationView from '../views/admin/AdminModerationView.vue'
+import AdminMentorReviewView from '../views/admin/AdminMentorReviewView.vue'
 import AdminAuditView from '../views/admin/AdminAuditView.vue'
 import AdminSettingsView from '../views/admin/AdminSettingsView.vue'
 
@@ -220,6 +221,7 @@ export const adminGroups = [
       { path: '/admin/cs', name: 'CS 관리', icon: '✉', component: AdminCsView, title: '1:1 문의를 처리해요', roles: ['ADMIN_OPS'] },
       { path: '/admin/billing', name: '구독/결제 관리', icon: '₩', component: AdminBillingView, title: '결제와 구독을 관리해요', roles: ['ADMIN_OPS'] },
       { path: '/admin/moderation', name: '커뮤니티 관리', icon: '⊘', component: AdminModerationView, title: '신고와 제재를 처리해요', roles: ['ADMIN_OPS'] },
+      { path: '/admin/mentor-review', name: '선배 심사', icon: '✓', component: AdminMentorReviewView, title: '선배 인증을 심사해요', roles: ['ADMIN_MENTOR_REVIEW'] },
     ],
   },
   {
