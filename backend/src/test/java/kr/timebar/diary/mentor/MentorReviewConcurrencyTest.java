@@ -30,6 +30,8 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -93,6 +95,7 @@ class MentorReviewConcurrencyTest {
     @Autowired UserRoleStore roles;
     @Autowired UserRepository users;
     @Autowired JdbcTemplate jdbc;
+    @Autowired FeatureStore store;
     @Autowired PlatformTransactionManager transactionManager;
 
     @Test void twoAdminsDecidingAtOnceApplyOnce() throws Exception {
@@ -150,6 +153,21 @@ class MentorReviewConcurrencyTest {
         assertNoPendingEvidence(applicant);
     }
 
+    /** 정리는 신청 행보다 계정 행을 먼저 잠근다. 잠금을 기다리는 사이에 취소된 신청은 건드리지 않는다. */
+    @Test void sweepWaitingBehindACancelSkipsIt() throws Exception {
+        var applicant = account(UserRole.USER);
+        String id = apply(applicant);
+        jdbc.update("UPDATE mentor_application SET created_at = ? WHERE id = ?", MentorStore.utc(Instant.now().minus(Duration.ofDays(31))), id);
+        var sweep = new MentorEvidenceSweep(users, mentors, store, jdbc, transactionManager);
+
+        assertEquals("0", behind(() -> users.findByIdForUpdate(applicant.getId()).orElseThrow(),
+                () -> String.valueOf(sweep.sweep(Instant.now())),
+                () -> mentors.cancelPending(applicant.getId(), Instant.now())));
+
+        assertEquals("CANCELLED", status(id));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE owner_id = ? AND kind = 'NOTIFICATION'", Integer.class, applicant.getId()));
+    }
+
     private void assertNoPendingEvidence(UserEntity applicant) {
         assertTrue(mentors.pending(applicant.getId()).isEmpty());
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM mentor_evidence WHERE application_id IN (SELECT id FROM mentor_application WHERE user_id = ?)", Integer.class, applicant.getId()));
@@ -157,12 +175,18 @@ class MentorReviewConcurrencyTest {
 
     /** first를 하고 커밋을 미루는 사이에 second를 시작한다. second가 행 잠금을 기다리는 것을 본 뒤 커밋하고 second의 결과를 돌려준다. */
     private String behind(Runnable first, Callable<String> second) throws Exception {
+        return behind(first, second, () -> { });
+    }
+
+    /** whileBlocked는 second가 기다리는 것을 본 뒤, 커밋 전에 같은 트랜잭션에서 한다. */
+    private String behind(Runnable first, Callable<String> second, Runnable whileBlocked) throws Exception {
         var pool = Executors.newSingleThreadExecutor();
         try {
             Future<String> waiting = new TransactionTemplate(transactionManager).execute(status -> {
                 first.run();
                 var started = pool.submit(second);
                 awaitBlocked(1);
+                whileBlocked.run();
                 return started;
             });
             return waiting.get(20, TimeUnit.SECONDS);
