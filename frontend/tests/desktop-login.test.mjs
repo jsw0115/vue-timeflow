@@ -22,7 +22,9 @@ const reply = (status, data) => ({ ok: status < 400, status, json: async () => (
 globalThis.fetch = async (url, options = {}) => {
   const body = options.body ? JSON.parse(options.body) : {}
   const issue = (user) => ({ accessToken: `${user}-access-${++server.count}`, refreshToken: `${user}-refresh-${server.count}` })
-  if (url.endsWith('/auth/login')) return reply(200, { userId: body.email, email: body.email, nickname: body.email, role: 'ADMIN', ...issue(body.email) })
+  const account = (email) => ({ userId: email, email, nickname: email, role: 'ADMIN', ...issue(email) })
+  if (url.endsWith('/auth/login')) return reply(200, server.twoFactor ? { twoFactor: server.twoFactor, challenge: 'fake' } : account(body.email))
+  if (url.endsWith('/auth/2fa/verify') || url.endsWith('/auth/2fa/confirm')) return reply(200, account('u1'))
   if (url.endsWith('/auth/refresh')) return server.revoked ? reply(401) : reply(200, issue(body.refreshToken.split('-')[0]))
   if (url.endsWith('/user/password')) return reply(200, issue('u1'))
   if (url.endsWith('/auth/logout')) { server.revokes++; await server.revoking; return reply(200, null) }
@@ -79,7 +81,7 @@ async function until(ready) {
 }
 
 beforeEach(() => {
-  web = new Map(); server = { count: 0, expired: null, revoked: false, revokes: 0, revoking: null }
+  web = new Map(); server = { count: 0, expired: null, revoked: false, revokes: 0, revoking: null, twoFactor: null }
   data = fs.mkdtempSync(path.join(root, 'data '))
   logged = []; plainError = console.error; console.error = (...args) => { logged.push(args.map(String).join(' ')) }
 })
@@ -114,7 +116,7 @@ test('로그인·토큰 갱신·비밀번호 변경·이름 바꾸기: 암호화
   const steps = {
     로그인: (page) => signIn(page, 'u1'),
     '토큰 갱신': refresh,
-    '비밀번호 변경': async (page) => assert.deepEqual(await page.replaceTokens('/api/user/password', { method: 'PUT', body: '{}' }), { status: 200 }),
+    '비밀번호 변경': async (page) => assert.deepEqual(await page.replaceTokens('/api/user/password', { method: 'PUT', body: '{}' }), { status: 200, data: {} }),
     '이름 바꾸기': (page) => page.renameSession('새 이름'),
   }
   for (const [name, step] of Object.entries(steps)) {
@@ -165,6 +167,23 @@ test('로그아웃은 서버의 답을 기다리기 전에 지운다. 기다리�
   answer()
   await leaving
   assert.equal(user(page), undefined)
+})
+
+test('2단계 인증 로그인: 확인 코드의 답을 받아도 finish() 전에는 저장하지 않고, finish() 뒤에 저장한다', async () => {
+  for (const [twoFactor, step] of [['code', 'verify'], ['setup', 'confirm']]) {
+    data = fs.mkdtempSync(path.join(root, 'data '))
+    server.twoFactor = twoFactor
+    const did = [], app = await start({ modules: disk(did) }), api = bridge(app.window)
+    // 저장이 앞당겨지면 토큰 없는 값은 지우기(rmSync)로, 토큰 있는 값은 쓰기로 디스크에 닿는다
+    const untouched = async (when) => assert.deepEqual([did, files(), (await api.readLogin()).value, user(app.page)], [[], {}, null, undefined], `${step} ${when}`)
+    assert.deepEqual(await signIn(app.page, 'u1'), { twoFactor, challenge: 'fake' })
+    await untouched('비밀번호만 맞은 때')
+    const { finish } = await app.page.checkTwoFactor(step, { challenge: 'fake', code: '123456' })
+    await untouched('finish() 전')
+    await finish()
+    assert.deepEqual([did.map(([what]) => what), user(app.page)], [['writeFileSync', 'renameSync'], 'u1'], step)
+    assert.deepEqual(login((await start()).page), login(app.page), step)
+  }
 })
 
 test('refresh 토큰이 없는 값(2단계 인증의 답, 깨진 값)은 저장하지 않고 지운다', async () => {
