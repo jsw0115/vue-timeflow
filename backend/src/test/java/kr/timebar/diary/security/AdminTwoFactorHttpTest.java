@@ -15,10 +15,12 @@ import kr.timebar.diary.auth.TwoFactorSecrets;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.auth.dto.TokenPairResponse;
+import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.TokenHashSupporter;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
+import kr.timebar.diary.operations.LiveLogin;
 import kr.timebar.diary.operations.SettingsService;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
@@ -35,8 +37,12 @@ import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -58,6 +64,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 @SpringBootTest(classes = TimebarDiaryApplication.class, properties = {
@@ -96,6 +103,7 @@ class AdminTwoFactorHttpTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
     @Autowired SettingsService settings;
+    @Autowired LiveLogin liveLogin;
     @Autowired UserRepository users;
     @Autowired AdminTwoFactorStore twoFactor;
     @Autowired JwtTokenProvider jwt;
@@ -119,6 +127,9 @@ class AdminTwoFactorHttpTest {
         if (token != null) request.header("Authorization", "Bearer " + token);
         if (cookie != null) request.cookie(cookie);
         if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body));
+        return perform(request);
+    }
+    private Reply perform(RequestBuilder request) throws Exception {
         var response = mvc.perform(request).andReturn().getResponse();
         String text = response.getContentAsString(StandardCharsets.UTF_8);
         return new Reply(response.getStatus(), text.isEmpty() ? mapper.createObjectNode() : mapper.readTree(text), response.getCookie(COOKIE));
@@ -1323,6 +1334,92 @@ class AdminTwoFactorHttpTest {
         var before = records();
         for (var change : billingChanges("x")) assertEquals(change.done(), send(change, access).status(), change.route().toString());
         assertEquals(before, records());
+    }
+
+    // --- 문의 접수와 백업 요청의 로그인 재확인(DEC-196) ---
+
+    /** 로그인 하나가 보내는 문의 접수·백업 내보내기·미리보기·복원. 요청 자체는 모두 성공할 수 있는 것이다. */
+    private record OwnWrite(String name, int done, Callable<Reply> send) { }
+    private Reply upload(String path, String token, byte[] file) throws Exception {
+        return perform(multipart(path).file(new MockMultipartFile("file", "backup.json", "application/json", file)).header("Authorization", "Bearer " + token));
+    }
+    private byte[] exported(String access) throws Exception { return mapper.writeValueAsBytes(ok(call(HttpMethod.GET, "/api/user/data/backup", access, null, null)).data()); }
+    /** 같은 계정의 살아 있는 다른 로그인(helper)으로 미리보기할 파일과 미리보기를 마친 복원 작업을 준비하고, access로 보낼 네 요청을 돌려준다. */
+    private List<OwnWrite> ownWrites(String helper, String access) throws Exception {
+        assertEquals(201, post("/api/memos", helper, Map.of("title", "준비", "body", "준비")).status()); // 백업에 담기는 종류라 파일이 비지 않는다
+        byte[] fresh = exported(helper), previewed = exported(helper);
+        assertEquals(1, mapper.readTree(previewed).path("records").size());
+        String job = ok(upload("/api/user/data/backup/preview", helper, previewed)).text("id");
+        return List.of(
+                new OwnWrite("ticket", 201, () -> post("/api/support/tickets", access, Map.of("title", "문의", "body", "내용"))),
+                new OwnWrite("export", 200, () -> call(HttpMethod.GET, "/api/user/data/backup", access, null, null)),
+                new OwnWrite("preview", 200, () -> upload("/api/user/data/backup/preview", access, fresh)),
+                new OwnWrite("restore", 200, () -> upload("/api/user/data/backup/" + job + "/restore", access, previewed)));
+    }
+    private static List<String> answers(List<OwnWrite> writes) throws Exception {
+        var answers = new ArrayList<String>();
+        for (var write : writes) answers.add(write.name() + " " + write.send().call().status());
+        return answers;
+    }
+    private static List<String> done(List<OwnWrite> writes) { return writes.stream().map(write -> write.name() + " " + write.done()).toList(); }
+
+    @Test void aLoggedOutAdminCannotFileTicketsOrUseBackups() throws Exception {
+        var admin = admin();
+        var window = session(admin, ago(MINUTE));
+        var writes = ownWrites(session(admin, ago(MINUTE)).accessToken(), window.accessToken());
+        logout(window.refreshToken());
+        var before = records();
+
+        assertEquals(writes.stream().map(write -> write.name() + " 401").toList(), answers(writes));
+        assertEquals(before, records());
+    }
+
+    @Test void aLiveLoginFilesTicketsAndUsesBackups() throws Exception {
+        for (var user : List.of(admin(), member())) {
+            Long a2 = user.getRole() == kr.timebar.diary.auth.UserRole.ADMIN ? ago(MINUTE) : null;
+            var writes = ownWrites(session(user, a2).accessToken(), session(user, a2).accessToken());
+
+            assertEquals(done(writes), answers(writes));
+        }
+    }
+
+    /** 일반 사용자의 access 토큰에는 로그인 묶음이 없어 계정 버전만 본다. */
+    @Test void aMemberRequestIsCheckedByAccountVersion() throws Exception {
+        var member = member();
+        var window = session(member, null);
+        var writes = ownWrites(session(member, null).accessToken(), window.accessToken());
+        logout(window.refreshToken());
+
+        assertEquals(done(writes), answers(writes));
+    }
+
+    @Test void anOldAccountVersionIsRefused() throws Exception {
+        var member = member();
+        jdbc.update("UPDATE users SET auth_version=auth_version+1 WHERE id=?", member.getId());
+        var old = new AuthUserPrincipal(member.getId(), member.getEmail(), "USER", null, null, member.getAuthVersion());
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(old, null, List.of()));
+        try {
+            var refused = assertThrows(ApiException.class, () -> new TransactionTemplate(transactions).executeWithoutResult(status -> liveLogin.require()));
+            assertEquals(ErrorCode.TOKEN_EXPIRED, refused.errorCode());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    /** 기다리는 사이 계정 행이 바뀌면 H2의 REPEATABLE_READ는 잠금 읽기를 409로 끊는다. MySQL 8.4는 바뀐 값을 읽어 401이다. */
+    @Test void aTicketOrBackupRequestWaitingBehindALogoutIsRefused() throws Exception {
+        for (var ended : List.of(Map.entry("UPDATE users SET auth_version=auth_version+1 WHERE id=?", 409), Map.entry("UPDATE refresh_token SET rev_utc=CURRENT_TIMESTAMP WHERE user_id=?", 401))) {
+            for (int i = 0; i < 4; i++) {
+                var admin = admin();
+                var write = ownWrites(session(admin, ago(MINUTE)).accessToken(), session(admin, ago(MINUTE)).accessToken()).get(i);
+                var before = records();
+
+                var reply = overlapped(() -> { users.findByIdForUpdate(admin.getId()); jdbc.update(ended.getKey(), admin.getId()); }, write.send());
+
+                assertEquals(ended.getValue(), reply.status(), write.name());
+                assertEquals(before, records(), write.name());
+            }
+        }
     }
 
     // --- 복구 코드 다시 받기의 비밀번호 ---

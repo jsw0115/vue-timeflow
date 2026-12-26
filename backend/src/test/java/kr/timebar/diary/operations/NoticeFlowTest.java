@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -59,7 +60,7 @@ class NoticeFlowTest {
         member = user.getId(); operator = manager.getId();
         when(users.findById(member)).thenReturn(Optional.of(user));
         when(users.findById(operator)).thenReturn(Optional.of(manager));
-        mvc = MockMvcBuilders.standaloneSetup(new SupportController(records, store, days), new AdminController(admin))
+        mvc = MockMvcBuilders.standaloneSetup(new SupportController(records, store, days, mock(LiveLogin.class)), new AdminController(admin))
                 .setControllerAdvice(new ApiExceptionHandler()).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
