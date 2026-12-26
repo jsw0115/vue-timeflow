@@ -2,7 +2,7 @@
 
 작성일 2026-10-31. 수정일 2026-10-31. Vue 라우터의 명시적 경로와 플래너 매핑을 정적으로 추출한 생성 문서입니다.
 
-경로 91개입니다. 동일 컴포넌트의 여러 경로·선택 파라미터를 별개 목록 행으로 표시합니다. 라우트 개수는 기능 완성도나 실제 접근 권한·서버 연결 검증 수가 아닙니다. 설정의 section별 탭과 모달은 별도 경로로 세지 않습니다.
+경로 94개입니다. 동일 컴포넌트의 여러 경로·선택 파라미터를 별개 목록 행으로 표시합니다. 라우트 개수는 기능 완성도나 실제 접근 권한·서버 연결 검증 수가 아닙니다. 설정의 section별 탭과 모달은 별도 경로로 세지 않습니다.
 
 상세 입력·레이아웃·상태·흐름은 [화면 명세](screen-design.md)에 관리합니다. 화면 카탈로그 데이터의 기획 항목과 실제 라우트는 다를 수 있습니다.
 
@@ -25,6 +25,7 @@
 | `/admin/content` | 콘텐츠 관리 | [AdminContentView](../../frontend/src/views/admin/AdminContentView.vue) | 관리자 셸·서버 ADMIN·운영 프록시 확인 |
 | `/admin/cs` | CS 관리 | [AdminCsView](../../frontend/src/views/admin/AdminCsView.vue) | 관리자 셸·서버 ADMIN·운영 프록시 확인 |
 | `/admin/logs` | 로그/모니터링 | [AdminMonitoringView](../../frontend/src/views/admin/AdminMonitoringView.vue) | 관리자 셸·서버 ADMIN·운영 프록시 확인 |
+| `/admin/mentor-review` | 선배 심사 | [AdminMentorReviewView](../../frontend/src/views/admin/AdminMentorReviewView.vue) | 관리자 셸·서버 ADMIN·운영 프록시 확인 |
 | `/admin/moderation` | 커뮤니티 관리 | [AdminModerationView](../../frontend/src/views/admin/AdminModerationView.vue) | 관리자 셸·서버 ADMIN·운영 프록시 확인 |
 | `/admin/notices` | 공지/팝업 | [AdminNoticesView](../../frontend/src/views/admin/AdminNoticesView.vue) | 관리자 셸·서버 ADMIN·운영 프록시 확인 |
 | `/admin/settings` | 관리자 설정 | [AdminSettingsView](../../frontend/src/views/admin/AdminSettingsView.vue) | 관리자 셸·서버 ADMIN·운영 프록시 확인 |
@@ -64,6 +65,7 @@
 | `/legal` | 약관/정책 뷰어 | [LegalViewerView](../../frontend/src/views/legal/LegalViewerView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/memos` | 메모 | [MemoInboxView](../../frontend/src/views/memo/MemoInboxView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/mentions` | 멘션함 | [ChatInbox](../../frontend/src/features/inbox/views/UnifiedInbox.vue) | 인증 API·채팅 시연·개인 기록 출처 구분 |
+| `/mentors/me` | 선배 인증 | [MentorMeView](../../frontend/src/views/mentor/MentorMeView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/money` | 머니로그 | [MoneyLogView](../../frontend/src/views/money/MoneyLogView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/more` | 더보기 | [MoreView](../../frontend/src/views/more/MoreView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/my-posts` | 내 글 | [MyPostsView](../../frontend/src/views/tags/MyPostsView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
@@ -104,6 +106,7 @@
 | `/work/career` | 경력·포트폴리오 | [CareerDocsView](../../frontend/src/views/work/CareerDocsView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/work/history` | 업무 히스토리 | [WorkHistoryView](../../frontend/src/views/work/WorkHistoryView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/work/labor` | 공수 계산 | [LaborReportView](../../frontend/src/views/work/LaborReportView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
+| `/work/log` | 업무일지 | [WorkLogView](../../frontend/src/views/work/WorkLogView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/work/wbs` | WBS | [WbsView](../../frontend/src/views/work/WbsView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/work/wiki` | 업무 위키 | [WorkWikiView](../../frontend/src/views/work/WorkWikiView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 

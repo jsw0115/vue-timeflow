@@ -95,7 +95,7 @@ watch([allowed, () => route.path, firstMenu], () => {
 }, { immediate: true })
 const skipToMain = () => document.getElementById('main-content')?.focus()
 // 서버에 연결한 관리 화면. 나머지는 아직 시연 데이터라 화면 위에 알린다
-const SERVER_PATHS = new Set(['/admin', '/admin/stats', '/admin/cs', '/admin/notices', '/admin/content', '/admin/audit', '/admin/logs', '/admin/moderation', '/admin/settings'])
+const SERVER_PATHS = new Set(['/admin', '/admin/stats', '/admin/cs', '/admin/notices', '/admin/content', '/admin/audit', '/admin/logs', '/admin/moderation', '/admin/mentor-review', '/admin/settings'])
 const demo = computed(() => route.path.startsWith('/admin') && !SERVER_PATHS.has(route.path))
 const accountName = computed(() => session.nickname || session.email || tr('관리자'))
 

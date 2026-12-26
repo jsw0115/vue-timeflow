@@ -2,7 +2,7 @@
 
 기준 2026-10-10. 생성 명령: frontend에서 npm run docs:api. 현재 컨트롤러의 단일 문자열 매핑 형식에 한정된 생성기입니다.
 
-총 383개. 기존 지정 계약 검증 10, 서비스 연결 360, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
+총 393개. 기존 지정 계약 검증 10, 서비스 연결 370, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
 
 | 상태 | 의미 |
 |---|---|
@@ -180,6 +180,16 @@ ChatController의 19개 경로는 CHAT_ENABLED=true일 때 등록됩니다. [채
 | POST | /api/user/social-accounts/{provider}/connect | 외부 제공자 경계 · 연동 대기 | JWT | IntegrationController |
 | POST | /api/settings/notifications/kakao/verify | 외부 제공자 경계 · 연동 대기 | JWT | IntegrationController |
 | POST | /api/cofocus/rooms | 외부 제공자 경계 · 연동 대기 | JWT | IntegrationController |
+| GET | /api/mentor/me | 서비스 연결 · 검증 범위 별도 | JWT | MentorController |
+| POST | /api/mentor/applications | 서비스 연결 · 검증 범위 별도 | JWT | MentorController |
+| DELETE | /api/mentor/applications/pending | 서비스 연결 · 검증 범위 별도 | JWT | MentorController |
+| GET | /api/mentor/profile | 서비스 연결 · 검증 범위 별도 | JWT | MentorController |
+| PUT | /api/mentor/profile | 서비스 연결 · 검증 범위 별도 | JWT | MentorController |
+| GET | /api/admin/mentor/applications | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | MentorReviewController |
+| PUT | /api/admin/mentor/applications/{id} | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | MentorReviewController |
+| GET | /api/admin/mentor/applications/{id}/evidence/{fileId} | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | MentorReviewController |
+| GET | /api/admin/mentor/mentors | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | MentorReviewController |
+| DELETE | /api/admin/mentor/mentors/{userId} | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | MentorReviewController |
 | GET | /api/user/data/backup | 서비스 연결 · 검증 범위 별도 | JWT | BackupController |
 | GET | /api/user/data/backup/status | 서비스 연결 · 검증 범위 별도 | JWT | BackupController |
 | POST | /api/user/data/backup/preview | 서비스 연결 · 검증 범위 별도 | JWT | BackupController |

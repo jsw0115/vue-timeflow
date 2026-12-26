@@ -58,8 +58,16 @@ test('되돌릴 수 없는 삭제 3곳(공지·콘텐츠·신고된 글)은 파�
     assert.match(body, /tone: 'destructive'/, key)
     assert.match(body, /되돌릴 수 없어요/, key)
   }
-  // 계정 정지는 다시 바꿀 수 있으므로 바꿀 상태가 정지일 때만 파괴적이다
+  // 정지는 선배 자격을 없애므로 바꿀 상태가 정지일 때만 파괴적이다
   assert.match(read(VIEWS.users), /tone: next === 'SUSPENDED' \? 'destructive' : 'default'/)
+})
+
+test('계정 정지 확인 창은 선배 자격이 사라지고 돌아오지 않는다고 알리고, 활성화에는 붙이지 않는다', () => {
+  const src = read(VIEWS.users)
+  const lost = '선배 자격과 대기 신청은 사라지고 다시 활성으로 바꿔도 돌아오지 않아요.'
+  assert.ok(src.includes(`+ (next === 'SUSPENDED' ? ' ' + tr('${lost}') : ''),`), '정지일 때만 덧붙인다')
+  assert.equal(src.split(lost).length, 2, '활성화 확인 창(ask)에는 없다')
+  assert.ok(lost in EN)
 })
 
 test('새 확인 문구는 영어 사전에 있다', () => {

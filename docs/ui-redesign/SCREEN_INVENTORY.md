@@ -1,6 +1,6 @@
 # 화면 목록과 사용자 동선 (UI 전면 개편 1단계 조사)
 
-작성일 2026-12-18. 수정일 2026-12-18.
+작성일 2026-12-18. 수정일 2026-12-26(선배 인증 화면 2개를 3절·6절 표에 더함. 다른 내용과 개수는 2026-12-18 조사 시점 그대로).
 
 상태: 1단계 조사 결과(코드 변경 없음). 채택된 설계가 아니다. 브랜치 `docs/ui-redesign-audit` 기준.
 
@@ -165,6 +165,7 @@
 | `/address/profile` | 프로필 상세 | `views/address/ProfileCardView.vue` | 옛 링크 | `/address`로 보내고 모달 |
 | `/screens/:id` | 화면 상세 | `views/ScreenDetail.vue` | `/sitemap` | 관리자 셸, 기획 패턴 예시 |
 | `/settings/:section?` | 환경설정 | `views/settings/SettingsView.vue` | LNB 하단, 계정 칩 | 4절 |
+| `/mentors/me` | 선배 인증(2026-12-26 추가) | `views/mentor/MentorMeView.vue` | 알림, 주소 직접 입력(메뉴 없음) | 서버 |
 
 ## 4. 환경설정 15구역
 
@@ -214,6 +215,7 @@
 | `/admin/cs` | CS 관리 | ADMIN_OPS | 서버 |
 | `/admin/billing` | 구독·결제 관리 | ADMIN_OPS | 시연 |
 | `/admin/moderation` | 커뮤니티 관리 | ADMIN_OPS | 서버 |
+| `/admin/mentor-review` | 선배 심사(2026-12-26 추가) | ADMIN_MENTOR_REVIEW | 서버 |
 | `/admin/content` | 콘텐츠 관리 | ADMIN_CONTENT | 서버 |
 | `/admin/notices` | 공지·팝업 | OPS·CONTENT | 서버 |
 | `/admin/stats` | 관리자 통계 | 관리자 | 서버(일부 미수집 안내) |

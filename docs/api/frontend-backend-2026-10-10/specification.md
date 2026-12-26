@@ -149,6 +149,65 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/admin/mentor/applications
+
+인증은 JWT + ADMIN이며 소스는 MentorReviewController.java다. 성공 HTTP는 200다.
+
+대기 중인 선배 인증 신청(오래된 순). 선배 심사 관리자와 최고 관리자만. revokedBefore는 그 계정의 지난 자격 해제 횟수다. 증빙은 이름과 크기만 준다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/admin/mentor/applications/{id}
+
+인증은 JWT + ADMIN이며 소스는 MentorReviewController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| action | string | 예 | APPROVE/REJECT |
+| reason | string | 아니오 | 길이 ≤ 500 · REJECT에서 필수. 앞뒤 공백은 잘라 낸다. 줄바꿈·제어·서식 문자가 있거나 보이는 글자가 없으면 400. |
+| version | integer | 예 | 최소 0 |
+
+승인·반려. 반려에는 reason이 필요하고 승인에서는 쓰지 않는다. 승인하면 선배 역할과 결정 1년 뒤의 만료일을 주고, 두 경우 모두 증빙을 지우고 신청자에게 알린다. 대상의 로그인은 끊지 않는다. 자기 신청, 이미 결정·취소된 신청, 다른 version, 정지·삭제·탈퇴 신청 계정의 승인은 409다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/admin/mentor/applications/{id}/evidence/{fileId}
+
+인증은 JWT + ADMIN이며 소스는 MentorReviewController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| path | fileId | String | 예 | 없음 |
+
+선배 심사 증빙. 열 때마다 감사 로그(MENTOR_EVIDENCE_VIEW)에 남는다. 결정·취소로 지운 파일은 404다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/admin/mentor/mentors
+
+인증은 JWT + ADMIN이며 소스는 MentorReviewController.java다. 성공 HTTP는 200다.
+
+승인이 있는 계정의 현재 승인(만료 포함). reportCount는 신고 기능이 생기기 전까지 0이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/admin/mentor/mentors/{userId}
+
+인증은 JWT + ADMIN이며 소스는 MentorReviewController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | userId | String | 예 | 없음 |
+
+선배 자격 해제. 모든 승인을 해제하고 대기 신청을 취소해 증빙을 지우며 선배 역할을 뺀다. 대상의 로그인은 끊지 않는다. 승인이 없으면 404이고 아무것도 바꾸지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/admin/moderation
 
 인증은 JWT + ADMIN이며 소스는 ModerationController.java다. 성공 HTTP는 200다.
@@ -2180,6 +2239,71 @@ verify는 self(직접 인증, 기본) 또는 record(실시간 실제 기록으�
 인증은 JWT이며 소스는 IntegrationController.java다. 제공자 연동 경계. 실행 요청은 503이며 조회는 미연결 상태를 반환한다.
 
 file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가 지정한다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/mentor/applications
+
+인증은 JWT이며 소스는 MentorController.java다. 성공 HTTP는 201다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| files | array | 예 | PDF·PNG·JPEG·WebP 1~3개. 한 개 1바이트~5 MiB, 합계 10 MiB. 확장자와 파일 내용의 형식이 모두 맞아야 한다. |
+| company | string | 예 | 길이 ≤ 80 · 앞뒤 공백은 잘라 낸다. 제어·서식 문자(폭 없는 문자, 글자 방향 문자)나 줄 구분 문자가 있거나 보이는 글자가 없으면(공백·채움 문자·결합 표시뿐) 400. |
+| jobGroup | string | 예 | 개발/기획/디자인/마케팅/영업/경영지원/연구/기타 |
+| yearsBand | string | 예 | 1~3년/4~6년/7~9년/10년+ |
+| consent | boolean | 예 | 증빙 파일 수집·이용 동의. |
+
+선배 인증 신청. 모두 검사한 뒤 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. 대기 신청이 있으면 409, 정지·탈퇴 신청 계정은 403. 요청 11 MiB·파일 하나 10 MiB의 서버 상한을 넘으면 검사 전에 413이다. 본문이 더 크면 서버가 연결을 끊어 413 응답을 읽지 못할 수 있다. 기존 승인은 새 신청과 상관없이 그대로다.
+
+모든 칸을 multipart/form-data로 전달한다(files는 파일마다 반복). boundary는 HTTP 클라이언트가 지정한다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/mentor/applications/pending
+
+인증은 JWT이며 소스는 MentorController.java다. 성공 HTTP는 204다.
+
+대기 신청을 취소하고 증빙 파일을 지운다. 기존 승인은 그대로다. 대기 신청이 없으면 404, 정지·탈퇴 신청 계정은 403.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/mentor/me
+
+인증은 JWT이며 소스는 MentorController.java다. 성공 HTTP는 200다.
+
+내 선배 인증 상태. 승인이 있으면 verified 또는 expired이고 대기 신청은 pending에 함께 담는다. 없으면 none·pending·rejected·revoked·timedOut(30일 동안 심사 없음). rejectReason은 마지막 신청이 반려일 때(승인이 있으면 그 승인 뒤의 반려일 때)만 준다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/mentor/profile
+
+인증은 JWT이며 소스는 MentorController.java다. 성공 HTTP는 200다.
+
+내 선배 프로필. 저장 전에는 DRAFT·version 0이다. 승인받은 적이 없으면 403. badge는 현재 승인의 값이고(만료 포함) 해제돼 승인이 없으면 빠진다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/mentor/profile
+
+인증은 JWT이며 소스는 MentorController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| employment | string,null | 아니오 | 재직 중/퇴사/ |
+| jobSub | string,null | 아니오 | 길이 ≤ 40 |
+| industry | string,null | 아니오 | 길이 ≤ 40 |
+| companySize | string,null | 아니오 | 1~9/10~99/100~999/1000+/ |
+| intro | string,null | 아니오 | 길이 ≤ 1000 |
+| topics | array | 아니오 | 기능 규약 참조 |
+| showCompany | boolean | 아니오 | 기능 규약 참조 |
+| showEmployment | boolean | 아니오 | 기능 규약 참조 |
+| version | integer | 예 | 최소 0 |
+| status | string | 예 | DRAFT/PUBLIC/RESTING |
+
+프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400. intro만 줄바꿈·탭·U+200D(이모지 잇기)를 남기며, 이 문자만 있거나 채움 문자와 섞인 값은 400이다. version은 조회에서 받은 값이다(저장 전에는 0).
+
+내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

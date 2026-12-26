@@ -20,7 +20,7 @@ public class UserRoleStore {
     }
 
     /**
-     * 실제로 쓰는 역할. users.role이 ADMIN인데 역할 행이 하나도 없으면 최고 관리자로 본다.
+     * 실제로 쓰는 역할. users.role이 ADMIN인데 관리자 역할 행이 없으면 최고 관리자를 더한다(선배 같은 다른 역할 행이 있어도 같다).
      * 처음 관리자를 DB에서 ADMIN으로 지정하는 방식(V14 이전과 같음)을 그대로 쓰기 위해서다.
      */
     public Set<AccountRole> effective(UserEntity account) {
@@ -28,8 +28,10 @@ public class UserRoleStore {
     }
 
     public static Set<AccountRole> effective(UserEntity account, Set<AccountRole> stored) {
-        if (stored.isEmpty() && account.getRole() == UserRole.ADMIN) return EnumSet.of(AccountRole.SUPER_ADMIN);
-        return stored.isEmpty() ? EnumSet.noneOf(AccountRole.class) : EnumSet.copyOf(stored);
+        var roles = EnumSet.noneOf(AccountRole.class);
+        roles.addAll(stored);
+        if (account.getRole() == UserRole.ADMIN && !AccountRole.hasAdmin(stored)) roles.add(AccountRole.SUPER_ADMIN);
+        return roles;
     }
 
     /** accounts 가운데 target이 아닌 활성 최고 관리자가 있는지. 탈퇴를 신청한 사람은 곧 닫히므로 세지 않는다(탈퇴 설계 4절). */

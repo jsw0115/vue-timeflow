@@ -1,6 +1,6 @@
 # 운영·사용·장애 대응 매뉴얼
 
-작성일 2026-10-31. 수정일 2026-12-26(관리자 2단계 인증, 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화의 현재 비밀번호 확인, 모니터링과 알림). 실제 운영 서버·도메인·담당자·SLA가 확정된 상태는 아닙니다. 아래를 배포 전 운영 기준으로 사용합니다.
+작성일 2026-10-31. 수정일 2026-12-26(선배 인증 자료·계정 직접 정지, 관리자 2단계 인증, 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화의 현재 비밀번호 확인, 모니터링과 알림). 실제 운영 서버·도메인·담당자·SLA가 확정된 상태는 아닙니다. 아래를 배포 전 운영 기준으로 사용합니다.
 
 ## 목차
 
@@ -9,6 +9,7 @@
 - [장애 대응](#장애-대응)
 - [모니터링과 알림](#모니터링과-알림)
 - [백업·보안·데이터 요청](#백업보안데이터-요청)
+- [선배 인증 자료와 계정 직접 정지](#선배-인증-자료와-계정-직접-정지)
 - [관리자 2단계 인증](#관리자-2단계-인증)
 - [운영 인수인계](#운영-인수인계)
 
@@ -190,6 +191,35 @@ docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml logs api
 
 본인이 탈퇴를 신청하면 30일 동안 그대로 쓰면서 취소할 수 있고, 지나면 서버가 로그인·토큰·공개 링크를 막습니다(2026-12-23, `users.wd_req_utc`). 자료는 지우지 않으므로 "파기했다"고 안내하지 않습니다. 닫힌 계정의 이메일로는 다시 가입할 수 없습니다. 자료 파기와 보존 기간은 법정 기준이 정해진 뒤에 만듭니다.
 
+## 선배 인증 자료와 계정 직접 정지
+
+**배포 조건.** 선배 인증은 선배 2편, 관리자 심사 접속 경로, 개인정보처리방침의 증빙 항목(수집·파기, 백업과 바이너리 로그 보관 기간)이 모두 들어 있는 커밋에서만 배포합니다.
+
+선배 인증의 증빙 파일은 `mentor_evidence` 표에만 있습니다. 승인·반려·취소·탈퇴 신청·계정 정지·삭제 때 같은 트랜잭션에서 지웁니다. 30일 동안 심사하지 않은 신청은 하루 한 번(기본 04:20, 서버 시간대) 만료시키며 지웁니다.
+
+DB에서 지운 파일도 MySQL 바이너리 로그와 백업 덤프에는 남을 수 있습니다. 이 저장소의 Compose는 바이너리 로그 설정을 바꾸지 않아 MySQL 8.4 기본값(켜짐, 30일 보관)을 따릅니다. 실제 값은 `SELECT @@log_bin, @@binlog_expire_logs_seconds;`로 확인합니다. `backup.sh`가 만든 덤프는 자동으로 지우지 않으므로 그 시점의 대기 증빙이 덤프를 지울 때까지 남습니다. "파기했다"고 안내할 때 이 범위를 구분합니다.
+
+심사자가 내려받은 증빙 사본은 서버의 삭제 범위 밖입니다. 내려받은 파일은 결정한 뒤 기기에서 지워요. 앱(iOS·Android)은 임시 내보내기 캐시에 사본이 남을 수 있으며, 다음 저장 전·앱을 켤 때·계정이 바뀔 때 지웁니다.
+
+**계정 직접 정지**
+
+계정 정지는 관리자 화면·API(`PUT /api/admin/users/{id}`)로 합니다. 그 길이 닫혀 있을 때만 DB에서 아래를 **한 접속의 한 트랜잭션**으로 실행합니다. `users.st`만 바꾸면 선배 정리가 빠집니다. 아래 문장은 로그인을 끊고, 대기 신청을 취소해 증빙을 지우고, 승인과 `MENTOR` 역할을 없앱니다. 다시 ACTIVE로 바꿔도 선배 자격은 돌아오지 않습니다. `<계정 ID>` 여섯 곳을 모두 바꿉니다. 감사 로그에 남지 않으므로 누가·언제·왜 했는지 작업 원장에 적습니다.
+
+- 먼저 `SELECT ... FOR UPDATE`까지만 실행해 **정확히 1행**인지 확인한 뒤 나머지를 실행합니다. 1행이 아니거나 어느 문장이든 오류가 나면 `COMMIT`하지 말고 `ROLLBACK;`합니다.
+- 대상이 최고 관리자(`SUPER_ADMIN` 역할이 있거나, 관리자 역할 행 없이 `users.role`이 `ADMIN`)면 활성 상태이고(정지·삭제 아님) 탈퇴를 신청하지 않은 다른 최고 관리자가 있는지 먼저 확인합니다. API는 마지막 최고 관리자의 정지를 거절하지만 이 SQL은 막지 않아, 관리자 화면에 들어올 최고 관리자가 없어질 수 있습니다.
+
+```sql
+SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
+START TRANSACTION;
+SELECT id FROM users WHERE id = '<계정 ID>' FOR UPDATE;
+UPDATE users SET st = 'SUSPENDED', auth_version = auth_version + 1 WHERE id = '<계정 ID>';
+DELETE FROM mentor_evidence WHERE application_id IN (SELECT id FROM mentor_application WHERE user_id = '<계정 ID>' AND status = 'PENDING');
+UPDATE mentor_application SET status = 'CANCELLED', purged_at = UTC_TIMESTAMP(6), version = version + 1 WHERE user_id = '<계정 ID>' AND status = 'PENDING';
+UPDATE mentor_application SET status = 'REVOKED', revoked_at = UTC_TIMESTAMP(6), version = version + 1 WHERE user_id = '<계정 ID>' AND status = 'APPROVED';
+DELETE FROM user_role WHERE user_id = '<계정 ID>' AND role = 'MENTOR';
+COMMIT;
+```
+
 ## 관리자 2단계 인증
 
 관리자(`users.role`이 `ADMIN`)는 로그인할 때 인증 앱의 코드를 넣습니다. 설정은 `infra/deploy/.env`의 `ADMIN_2FA_KEY`와 `ADMIN_2FA_ENABLED`(기본 true)입니다. MySQL 8.4에서는 2026-12-26에 로컬로 확인했습니다(V17 적용, 동시 요청, 운영 SQL). 실제 인증 앱과 배포 구성은 아직 확인하지 않았습니다.
@@ -261,9 +291,7 @@ docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml exec db 
 2. 본인이 일반 계정으로 로그인해 설정에서 비밀번호를 바꿉니다.
 3. 본인이 바꿨는지 다른 연락 방법으로 확인합니다. 본인의 비밀번호가 맞지 않는다고 나오면 남이 먼저 바꾼 것입니다. 잠겼다는 안내 때문에 바로 바꾸지 못할 때도 같이 봅니다(남이 일부러 틀려 잠글 수 있습니다). 역할을 돌려주지 말고 계정을 정지합니다.
 
-   ```sql
-   UPDATE users SET st = 'SUSPENDED', auth_version = auth_version + 1 WHERE id = '<계정 ID>';
-   ```
+   관리자 길이 열려 있으면 다른 최고 관리자가 사용자 관리에서 정지합니다. 선배 자격과 대기 중인 증빙도 함께 정리됩니다. 길이 닫혀 있으면 위 [계정 직접 정지](#선배-인증-자료와-계정-직접-정지)의 SQL을 씁니다.
 
 4. DB로 뺐는데 휴대폰을 잃었거나 등록한 앱·복구 코드가 본인 것인지 확실하지 않으면, 아래 '행 삭제'의 `DELETE` 두 문장을 지금 실행합니다.
 5. 역할을 다시 줍니다. 화면에서 뺐으면 역할 관리에서 다시 고르고 자기 비밀번호를 넣어 저장합니다. DB로 뺐으면 다음을 실행합니다. 등록이 남아 있으면 쓰던 인증 앱으로 로그인하고, 지웠으면 새 비밀번호로 로그인해 등록합니다.

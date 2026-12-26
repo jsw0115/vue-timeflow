@@ -1,8 +1,10 @@
 # 현재 데이터베이스 ERD와 테이블 정의서
 
-작성일 2026-11-22. 수정일 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14). 상태는 현재 격리 개발 설치의 물리 스키마입니다.
+작성일 2026-11-22. 수정일 2026-12-26. 상태는 현재 격리 개발 설치의 스키마를 복사한 일회용 DB에 V17·V18을 적용한 물리 스키마입니다.
 
-MySQL 8.4.11의 `timeflow_chat_dev`에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 31개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 29개이며, 컬럼 232개와 물리 FK 16개를 확인했습니다. 2026-11-28에 V14로 `user_role`(컬럼 4개, FK 없음)을 더해 32개 테이블이 되었습니다. 2026-12-15에 V15로 `portfolio_attachment`(컬럼 10개, FK 없음)를 더해 33개 테이블이 되었습니다(위 컬럼·FK 개수는 V14 이전 확인 시점 기준). 2026-12-23에 V16으로 `users`에 `wd_req_utc` 컬럼 1개를 더했습니다(테이블 수는 그대로). 2026-12-25에 V17로 `admin_totp`(컬럼 5개)와 `admin_recovery_code`(컬럼 2개, 둘 다 FK 없음)를 소스에 더했습니다. 두 표의 설명은 마이그레이션 파일 기준이고, 적용하면 35개 테이블이 됩니다.
+수정 이력: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).
+
+MySQL 8.4.13에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 38개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 36개이며, 컬럼 287개와 물리 FK 16개를 확인했습니다. 원본은 개발 DB(`timeflow_chat_dev`)의 스키마를 복사한 일회용 DB입니다. 개발 DB에서는 스키마와 Flyway 이력만 읽었고, 개발·운영 DB에는 V17·V18을 적용하지 않았습니다.
 
 운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.
 
@@ -96,6 +98,15 @@ erDiagram
     login_throttle {
         varchar id PK
     }
+    mentor_application {
+        varchar id PK
+    }
+    mentor_evidence {
+        varchar id PK
+    }
+    mentor_profile {
+        varchar user_id PK
+    }
     planner_item {
         bigint id PK
     }
@@ -159,23 +170,23 @@ erDiagram
 
 - `feature_record`의 PK는 `(owner_id, kind, record_id)`이며 `version`으로 충돌을 검사합니다. `payload`는 LONGTEXT이지만 서비스에서 JSON·종류·허용 필드·크기를 검증합니다. DB JSON 타입이나 FK가 자동으로 내용의 무결성을 보장하는 구조가 아닙니다.
 - 신규 일정·다이어리·메모·업무·WBS·위키·경력·커뮤니티 등의 계약은 [최신 API 상세 명세](../api/frontend-backend-2026-10-10/specification.md)와 `FeatureType`을 따릅니다. 별도의 동명 물리 테이블이 있다고 가정하지 않습니다.
+- `feature_member`의 공간과 `feature_record` 부모, 파일의 그룹, WBS·위키 부모와 공유는 서비스에서 같은 소유자·공간·활성 상태를 확인합니다.
+- `users`와 `chat_user`는 인증 어댑터로 연결됩니다. Core 계정 ID의 UUID·ULID 호환과 채팅 V4의 폭 확장을 반영하며, 모든 ID가 무조건 26자리라고 가정하지 않습니다.
+- `task.event_id` 문자열과 `events.id` BIGINT의 차이는 남아 있습니다. 연결 FK를 새로 그리거나 데이터를 강제 변환하지 않습니다.
+- 구형 `events/routine/planner_item`과 신규 `SCHEDULE/ROUTINE_RECORD`를 동시에 쓰면 중복될 수 있습니다. 새 화면 연결은 사용할 계약을 먼저 선택합니다.
 - `kind`=`CAREER_HISTORY`는 경력 프로젝트를 고치거나 지우기 전 내용입니다(2026-12-14, 스키마 변경 없음). `record_id`는 `경력ID@버전(10자리)`, `payload`는 `careerId`·`action`(updated·deleted)·`sourceVersion`·`snapshot`이며 시각은 행의 `created_at`입니다. 경력마다 최근 20건만 남기고, 서버의 수정·삭제 처리만 만듭니다. 본인이 지울 수 있고, 내 자료 내보내기에는 들어가며 수동 백업에는 들어가지 않습니다. 문서 버전(`DOC_VERSION`)에 복사된 내용은 이력 지우기로 없어지지 않습니다.
 - `kind`=`PORTFOLIO_BUNDLE`은 목적별 포트폴리오 묶음입니다(2026-12-14, 스키마 변경 없음). `payload`는 `title`·`purpose`·`itemIds`이며 `itemIds`의 배열 순서가 보이는 순서입니다. 저장할 때 내 `PORTFOLIO` 항목 ID만 남기고(1~50개), 계정당 20개까지입니다. 20개 상한은 세고 나서 넣는 방식이라 동시 생성이면 넘을 수 있습니다. 항목을 지워도 묶음은 고치지 않고 다음 저장 때 빠집니다. 내 자료 내보내기는 모든 종류를 돌아 함께 나가고, 수동 백업에는 들어가지 않습니다.
 - `kind`=`TEAM_RESULT`는 캘린더 그룹의 팀 결과물입니다(2026-12-23, PR-26 ③, 스키마 변경 없음). `owner_id`가 사용자가 아니라 그룹 ID이고 `record_id`는 ULID입니다. `payload`는 `title`·`kind`·`body`·`stack`·`problem`·`process`·`outcome`·`links`이며 그룹당 20개까지입니다. 그룹을 지우면 함께 지웁니다. 개인 포트폴리오로 가져온 `PORTFOLIO` 행의 `payload`에는 서버만 쓰는 `teamResultId`·`teamGroupId`가 더 있습니다.
 - `kind`=`TEAM_RESULT_APPROVAL`은 팀 결과물의 공개 승인입니다. `owner_id`는 `__system__`, `record_id`는 팀 결과물 ID이고 `payload`는 `groupId`·`approvedBy`·`approvedAt`입니다. 행이 있으면 승인이며, 결과물이나 그룹을 지워도 남기고 승인 취소 때만 지웁니다. 공개 링크는 `teamResultId`가 있는 항목을 이 행이 있을 때만 보여 줍니다. 계정 삭제(상태 변경)와 수동 백업은 두 종류를 다루지 않습니다.
 - 업무일지 계열은 모두 소유자 본인의 행입니다(2026-12-23, 종류 추가에는 스키마 변경 없음). `WORK_LOG`는 하루 한 행이고 `record_id`가 날짜, `payload`는 작업·상태·프로젝트별 공수·기능별 공수·출퇴근 시각입니다. `WORK_LOG_HISTORY`는 덮어쓰기 전 내용으로 `record_id`가 `날짜@버전(10자리)`이며 날짜마다 최근 20개만 남기고, 업무일지를 지우면 함께 지웁니다. `WORK_WEEK`는 월요일 날짜가 `record_id`인 주 계획, `WORK_TEMPLATE`은 주간보고 양식, `WORK_RATE`는 프로젝트별 단가와 금액 표시 여부(기본 꺼짐), `WORK_CLASSIFY`는 실적 분류(`categories`)와 결함 유형(`defects`)입니다. 비밀번호로 보이는 줄은 화면이 저장 전에 경고하지만 사용자가 그대로 저장할 수 있으므로 본문에 비밀번호가 있을 수 있습니다. 수동 백업에는 들어가지 않습니다.
 - `users.wd_req_utc`는 본인이 탈퇴를 신청한 UTC 시각입니다(V16). NULL이면 신청하지 않은 계정입니다. 신청 뒤 30일이 지나면 서버가 로그인과 토큰 갱신, 공개 링크를 막습니다. 행과 자료는 지우지 않으며 파기 작업은 아직 없습니다.
-- `feature_member`의 공간과 `feature_record` 부모, 파일의 그룹, WBS·위키 부모와 공유는 서비스에서 같은 소유자·공간·활성 상태를 확인합니다.
-- `users`와 `chat_user`는 인증 어댑터로 연결됩니다. Core 계정 ID의 UUID·ULID 호환과 채팅 V4의 폭 확장을 반영하며, 모든 ID가 무조건 26자리라고 가정하지 않습니다.
-- `task.event_id` 문자열과 `events.id` BIGINT의 차이는 남아 있습니다. 연결 FK를 새로 그리거나 데이터를 강제 변환하지 않습니다.
-- 구형 `events/routine/planner_item`과 신규 `SCHEDULE/ROUTINE_RECORD`를 동시에 쓰면 중복될 수 있습니다. 새 화면 연결은 사용할 계약을 먼저 선택합니다.
 
 ## 테이블 목록
 
 | 테이블 | 역할 |
 | --- | --- |
-| [admin_recovery_code](#admin-recovery-code) | 관리자 2단계 인증의 복구 코드 해시(V17, 미적용) |
-| [admin_totp](#admin-totp) | 관리자 인증 앱의 암호화한 비밀 값(V17, 미적용) |
+| [admin_recovery_code](#admin-recovery-code) | 관리자 2단계 인증의 복구 코드 해시 |
+| [admin_totp](#admin-totp) | 관리자 인증 앱의 암호화한 비밀 값 |
 | [challenge_checkin](#challenge-checkin) | 커뮤니티 챌린지의 날짜별 직접 인증과 실제 기록 인증 |
 | [chat_member](#chat-member) | 대화방 참여·탈퇴와 읽음 위치 |
 | [chat_mention](#chat-mention) | 메시지의 사용자 멘션과 읽음 상태 |
@@ -197,6 +208,9 @@ erDiagram
 | [flyway_schema_history](#flyway-schema-history) | Core·workspace 마이그레이션 이력 |
 | [idempotency_key](#idempotency-key) | 계정별 생성 요청 멱등 키와 처음 만든 기록 ID(7일 보관) |
 | [login_throttle](#login-throttle) | 로그인 시도 제한과 잠금 상태 |
+| [mentor_application](#mentor-application) | 선배 인증 신청과 심사 결과 |
+| [mentor_evidence](#mentor-evidence) | 선배 인증 증빙 파일. 심사·취소·30일 경과 때 지움 |
+| [mentor_profile](#mentor-profile) | 선배 본인 프로필 |
 | [planner_item](#planner-item) | 사용자 소유의 구형 수동 플래너 항목 |
 | [planner_preference](#planner-preference) | 사용자별 기본 플래너 보기 |
 | [portfolio_attachment](#portfolio-attachment) | 포트폴리오 항목에 붙인 PDF·이미지 본문과 공개 링크 포함 여부(항목 ID에 FK 없음) |
@@ -217,7 +231,9 @@ NULL 허용은 DB 정의이며 API의 필수 입력과 다를 수 있습니다. 
 <a id="admin-recovery-code"></a>
 ### `admin_recovery_code`
 
-관리자 2단계 인증의 복구 코드(DEC-156). 코드 원문은 저장하지 않고 SHA-256 해시만 두며, 한 번 쓴 행은 지웁니다. V17 파일 기준이며 2026-12-26에 로컬 검증 DB에서 열·형식·키가 같은 것을 확인했습니다.
+관리자 2단계 인증의 복구 코드(DEC-156). 코드 원문은 저장하지 않고 SHA-256 해시만 두며, 한 번 쓴 행은 지웁니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
 
 | 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
 | --- | --- | --- | --- | --- | --- |
@@ -231,7 +247,9 @@ NULL 허용은 DB 정의이며 API의 필수 입력과 다를 수 있습니다. 
 <a id="admin-totp"></a>
 ### `admin_totp`
 
-관리자 인증 앱의 비밀 값(DEC-156). 비밀 값은 `ADMIN_2FA_KEY`로 AES-256-GCM 암호화해 둡니다. V17 파일 기준이며 2026-12-26에 로컬 검증 DB에서 열·형식·키가 같은 것을 확인했습니다.
+관리자 인증 앱의 비밀 값(DEC-156). 비밀 값은 `ADMIN_2FA_KEY`로 AES-256-GCM 암호화해 둡니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
 
 | 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
 | --- | --- | --- | --- | --- | --- |
@@ -718,6 +736,84 @@ Core·workspace 마이그레이션 이력.
 - `PRIMARY`. 고유 인덱스 `(id)`.
 - `uk_login_throttle_key`. 고유 인덱스 `(key_type, key_val)`.
 
+<a id="mentor-application"></a>
+### `mentor_application`
+
+선배 인증 신청. 시각은 UTC입니다. 계정당 대기(`PENDING`) 신청은 하나이며 서비스가 계정 행을 잠가 지킵니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `id` | varchar(26) | NO | NULL | PRI | 신청 ID |
+| `user_id` | varchar(36) | NO | NULL | MUL | 신청자 계정 ID(`users.id`, FK 없음) |
+| `status` | varchar(10) | NO | NULL | MUL | `PENDING`·`APPROVED`·`REJECTED`·`CANCELLED`·`EXPIRED`·`REVOKED`. `EXPIRED`는 심사 없이 30일이 지난 신청 |
+| `method` | varchar(10) | NO | NULL | 없음 | 인증 방법(`DOCUMENT`) |
+| `company` | varchar(80) | NO | NULL | 없음 | 회사 이름 |
+| `job_group` | varchar(10) | NO | NULL | 없음 | 직무 대분류 |
+| `years_band` | varchar(10) | NO | NULL | 없음 | 연차 구간 |
+| `reject_reason` | varchar(500) | YES | NULL | 없음 | 반려 사유 |
+| `reviewer_id` | varchar(36) | YES | NULL | 없음 | 심사·해제한 관리자 ID |
+| `created_at` | datetime(6) | NO | NULL | 없음 | 신청 시각 |
+| `decided_at` | datetime(6) | YES | NULL | 없음 | 승인·반려 시각. 해제해도 바꾸지 않음 |
+| `expires_at` | datetime(6) | YES | NULL | 없음 | 인증 만료 시각 |
+| `revoked_at` | datetime(6) | YES | NULL | 없음 | 자격을 해제한 시각. `REVOKED` 행에만 있음 |
+| `purged_at` | datetime(6) | YES | NULL | 없음 | 증빙을 지운 시각 |
+| `version` | bigint | NO | 0 | 없음 | 수정 충돌 검사 버전 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `ix_mentor_application_status`. 일반 인덱스 `(status, created_at)`.
+- `ix_mentor_application_user`. 일반 인덱스 `(user_id, status)`.
+- `PRIMARY`. 고유 인덱스 `(id)`.
+
+<a id="mentor-evidence"></a>
+### `mentor_evidence`
+
+선배 인증 증빙 파일. `feature_file`과 백업 내보내기에 넣지 않습니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `id` | varchar(26) | NO | NULL | PRI | 파일 ID |
+| `application_id` | varchar(26) | NO | NULL | MUL | 신청 ID(`mentor_application.id`, FK 없음) |
+| `name` | varchar(200) | NO | NULL | 없음 | 파일 이름 |
+| `media_type` | varchar(20) | NO | NULL | 없음 | 파일 형식 |
+| `size_bytes` | int | NO | NULL | 없음 | 파일 바이트 크기 |
+| `content` | mediumblob | NO | NULL | 없음 | 파일 본문 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `ix_mentor_evidence_application`. 일반 인덱스 `(application_id)`.
+- `PRIMARY`. 고유 인덱스 `(id)`.
+
+<a id="mentor-profile"></a>
+### `mentor_profile`
+
+선배 본인 프로필. 작성 중에는 선택 항목이 비어 있을 수 있습니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `user_id` | varchar(36) | NO | NULL | PRI | 계정 ID(`users.id`, FK 없음) |
+| `employment` | varchar(10) | YES | NULL | 없음 | 재직 상태(재직 중·퇴사) |
+| `job_sub` | varchar(40) | YES | NULL | 없음 | 직무 소분류 |
+| `industry` | varchar(40) | YES | NULL | 없음 | 업종 |
+| `company_size` | varchar(10) | YES | NULL | 없음 | 회사 규모 구간 |
+| `intro` | varchar(1000) | YES | NULL | 없음 | 소개 |
+| `topics` | varchar(200) | YES | NULL | 없음 | 답변 주제 |
+| `show_company` | tinyint(1) | NO | 0 | 없음 | 회사 이름 공개 여부 |
+| `show_employment` | tinyint(1) | NO | 0 | 없음 | 재직 상태 공개 여부 |
+| `status` | varchar(10) | NO | DRAFT | 없음 | `DRAFT`·`PUBLIC`·`RESTING`·`HIDDEN` |
+| `version` | bigint | NO | 0 | 없음 | 수정 충돌 검사 버전 |
+| `updated_at` | datetime(6) | NO | NULL | 없음 | 마지막 저장 시각(UTC) |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `PRIMARY`. 고유 인덱스 `(user_id)`.
+
 <a id="planner-item"></a>
 ### `planner_item`
 
@@ -976,9 +1072,9 @@ Core·workspace 마이그레이션 이력.
 <a id="user-role"></a>
 ### `user_role`
 
-계정별 역할. 한 계정이 여러 역할을 가진다(S1, 설계 12 DEC-16·30·34). 모든 계정의 기본인 '사용자'는 행으로 두지 않는다. 값은 `SUPER_ADMIN`, `ADMIN_OPS`, `ADMIN_MENTOR_REVIEW`, `ADMIN_CONTENT`, `ADMIN_SYSTEM`, `MENTOR`, `RECRUITER`이고 `MENTOR`·`RECRUITER`는 아직 주지 않는다.
+계정별 역할. 한 계정이 여러 역할을 가진다(S1, 설계 12 DEC-16·30·34). 모든 계정의 기본인 '사용자'는 행으로 두지 않는다. 값은 `SUPER_ADMIN`, `ADMIN_OPS`, `ADMIN_MENTOR_REVIEW`, `ADMIN_CONTENT`, `ADMIN_SYSTEM`, `MENTOR`, `RECRUITER`이고 `MENTOR`는 선배 인증을 승인할 때 더하고 해제·계정 정지·삭제 때 빼며 역할 화면에서는 줄 수 없다. `RECRUITER`는 아직 주지 않는다.
 
-엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`(격리 설치의 DB 기본값)입니다. `users`(`utf8mb4_unicode_ci`)와 비교 규칙이 달라 두 표를 직접 조인하는 SQL은 비교 규칙을 맞춰야 합니다. 앱 코드는 조인하지 않습니다.
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다. `users`(`utf8mb4_unicode_ci`)와 비교 규칙이 달라 두 표를 직접 조인하는 SQL은 비교 규칙을 맞춰야 합니다. 앱 코드는 조인하지 않습니다.
 
 | 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
 | --- | --- | --- | --- | --- | --- |
@@ -989,8 +1085,8 @@ Core·workspace 마이그레이션 이력.
 
 인덱스와 제약은 다음과 같습니다.
 
-- `PRIMARY`. 고유 인덱스 `(user_id, role)`.
 - `ix_user_role_role`. 일반 인덱스 `(role)`.
+- `PRIMARY`. 고유 인덱스 `(user_id, role)`.
 
 <a id="users"></a>
 ### `users`
@@ -1044,6 +1140,8 @@ Core·workspace 마이그레이션 이력.
 | core | 14 | user roles | 1 |
 | core | 15 | portfolio attachment | 1 |
 | core | 16 | account withdrawal | 1 |
+| core | 17 | admin two factor | 1 |
+| core | 18 | mentor verification | 1 |
 | chat | 0 | << Flyway Baseline >> | 1 |
 | chat | 1 | chat schema | 1 |
 | chat | 2 | mentions and tags | 1 |
@@ -1051,14 +1149,14 @@ Core·workspace 마이그레이션 이력.
 | chat | 4 | legacy account ids | 1 |
 | chat | 5 | community rooms | 1 |
 
-기준은 Core V3, workspace V4·V6~V17, Java Core V5, Chat V1~V5입니다. V17은 `timeflow_chat_dev`에 아직 적용하지 않아 위 이력 표에 없습니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
+기준은 Core V3, workspace V4·V6~V18, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
 
 [스키마 메타데이터](current-schema.json)에 수집일·마이그레이션 소스의 UTF-8·LF 정규화 SHA-256을 함께 보관합니다. 운영체제 개행 차이는 해시 차이로 취급하지 않습니다. 생성기는 DB 사용자 행을 조회하거나 DDL을 실행하지 않습니다.
 
 ```powershell
 python scripts/docs/build_current_database.py --check
 # 격리 MySQL이 실행 중일 때만 메타데이터를 다시 캡처합니다.
-python scripts/docs/build_current_database.py --capture-container timeflow-chat-mysql-1 --as-of 2026-11-22
+python scripts/docs/build_current_database.py --capture-container timeflow-chat-mysql-1 --as-of 2026-12-26
 ```
 
 기존 DB의 변경·복구는 [DB 환경과 마이그레이션 안내](environment.md)를 따릅니다. 운영 스키마와 자동 동기화하거나 과거 검토용 DDL을 적용하지 않습니다.

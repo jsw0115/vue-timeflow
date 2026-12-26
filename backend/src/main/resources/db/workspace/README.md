@@ -57,7 +57,7 @@ See [actual recovery verification](../../../../../../docs/development/database-r
 
 `V14__user_roles.sql`은 새 표 `user_role(user_id, role, granted_by, granted_at)`를 만들고, `users.role = 'ADMIN'`인 계정마다 `SUPER_ADMIN` 행을 넣는다(S1, 설계 12 DEC-50). 기본 키 `(user_id, role)`이 같은 역할을 하나로 묶고, `role` 색인으로 역할별 계정을 찾는다. `users` 표는 바꾸지 않는다.
 
-`users.role`은 남겨서 맞춘다. 관리자 역할이 하나라도 있으면 ADMIN, 없으면 USER다. 그래서 JWT의 role과 `/api/admin/**` 1차 차단은 예전 방식을 그대로 쓰고, 세부 역할 검사는 `AdminService.require`가 한다. 역할 행이 하나도 없는데 `users.role = 'ADMIN'`인 계정은 최고 관리자로 본다. V14 뒤에 처음 최고 관리자를 정할 때는 예전처럼 DB에서 `users.role`을 ADMIN으로 바꾼다.
+`users.role`은 남겨서 맞춘다. 관리자 역할이 하나라도 있으면 ADMIN, 없으면 USER다. 그래서 JWT의 role과 `/api/admin/**` 1차 차단은 예전 방식을 그대로 쓰고, 세부 역할 검사는 `AdminService.require`가 한다. 관리자 역할 행이 없는데 `users.role = 'ADMIN'`인 계정은 최고 관리자로 본다. V14 뒤에 처음 최고 관리자를 정할 때는 예전처럼 DB에서 `users.role`을 ADMIN으로 바꾼다.
 
 ID 형식·비교 규칙이 위치마다 달라 FK를 두지 않는다. 격리 MySQL에서는 새 표가 DB 기본 비교 규칙(`utf8mb4_0900_ai_ci`)을 받아 `users`(`utf8mb4_unicode_ci`)와 다르다. 앱 코드는 두 표를 조인하지 않는다. 2026-11-28 격리 MySQL 8.4에 적용해 ADMIN 5개가 SUPER_ADMIN 5행으로 옮겨진 것을 확인했고 운영에는 적용하지 않았다. 운영 적용 조건은 V7과 같다(백업, 새 서버와 함께 배포).
 
@@ -72,3 +72,9 @@ H2 테스트(`WithdrawalHttpTest`)와 격리 MySQL 8.4(2026-12-23 적용)에서 
 `V17__admin_two_factor.sql`은 새 표 `admin_totp(user_id, secret_enc, pending_enc, last_step, registered_at)`와 `admin_recovery_code(user_id, code_hash)`를 만든다(DEC-156). 기존 표는 바꾸지 않고, V14와 같은 이유로 FK를 두지 않는다. `secret_enc`가 있으면 등록한 계정이다. 비밀 값은 `ADMIN_2FA_KEY`로 암호화하고 복구 코드는 SHA-256 해시만 둔다. `AdminTwoFactorStore`가 `JdbcTemplate`으로 다룬다.
 
 H2 테스트(`AdminTwoFactorStoreTest`)로만 확인했고 격리 MySQL과 운영에는 적용하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.
+
+## 선배 인증 V18
+
+`V18__mentor_verification.sql`은 새 표 `mentor_application`, `mentor_evidence`, `mentor_profile`을 만든다. 기존 표는 바꾸지 않고 V14와 같은 이유로 FK를 두지 않는다. 시각은 UTC `DATETIME(6)`이다. 증빙 본문은 `mentor_evidence`에만 두어 첨부 목록과 백업 내보내기에 섞이지 않는다. `MentorStore`가 `JdbcTemplate`으로 다룬다.
+
+H2 테스트(`MentorStoreTest`)와 격리 MySQL 8.4.13에서 확인했다(07 RUN-353. 빈 DB에 전체 마이그레이션, v16 스키마 사본에 V17·V18 적용, 동시 실행·30일 정리·계정 직접 정지 SQL). 개발·운영 DB에는 적용하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.
