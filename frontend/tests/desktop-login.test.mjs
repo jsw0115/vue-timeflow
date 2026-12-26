@@ -344,23 +344,32 @@ test('연결 끊김·5xx는 만료가 아니다. 저장 로그인을 두고 그�
   assert.equal(kicked(page), 1)
 })
 
-/** 사용자가 화면에 한 일. inForm은 누른 곳이 폼 안인가다 */
-const act = (page, type, inForm = false) => { const screen = screens.get(page); screen.closest = (selector) => (inForm && selector === 'form' ? screen : null); screen.dispatchEvent(new Event(type)) }
+/** 사용자가 화면에 한 일. within은 일이 난 곳을 감싼 것(closest에 걸리는 선택자), key는 누른 글쇠다 */
+const act = (page, type, within, key) => {
+  const screen = screens.get(page)
+  screen.closest = (selector) => (selector.split(', ').includes(within) ? screen : null)
+  screen.dispatchEvent(Object.assign(new Event(type), { key }))
+}
 
 test('적거나 넣은 것이 있으면 켤 때 거절돼도 옮기지 않고, 만료 안내는 남긴다', async () => {
-  for (const [type, inForm] of [['input'], ['change'], ['paste'], ['drop'], ['click', true]]) {
+  // 창 안과 #태그 입력기의 누르기·Enter는 input 없이 초안을 바꿀 수 있다(추천 고르기)
+  const did = [['input'], ['change'], ['paste'], ['drop'], ['click', 'form'], ['click', '[role="dialog"]'], ['click', '.tag-input'], ['keydown', '[role="dialog"]', 'Enter'], ['keydown', '.tag-input', 'Enter']]
+  for (const [type, within, key] of did) {
     server.revoked = false
     const { page } = await restart()
-    act(page, type, inForm)
+    act(page, type, within, key)
     server.revoked = true
-    assert.equal(await call(page), 401, type)
-    assert.deepEqual([kicked(page), page.sessionNotice.ended, user(page)], [0, true, undefined], type)
+    const name = [type, within, key].join(' ')
+    assert.equal(await call(page), 401, name)
+    assert.deepEqual([kicked(page), page.sessionNotice.ended, user(page)], [0, true, undefined], name)
   }
 })
 
-test('폼 밖을 누르기만 했으면 켤 때 거절된 로그인은 전처럼 옮긴다', async () => {
+test('창·폼 밖을 누르거나 글쇠만 눌렀으면 켤 때 거절된 로그인은 전처럼 옮긴다', async () => {
   const { page } = await restart()
   act(page, 'click')
+  act(page, 'keydown', undefined, 'Enter')
+  act(page, 'keydown', '[role="dialog"]', 'Tab')
   server.revoked = true
   assert.equal(await call(page), 401)
   assert.equal(kicked(page), 1)
