@@ -566,6 +566,25 @@ describe('화면', () => {
     assert.equal(field().value, '', '보낸 뒤에 지운다')
   })
 
+  test('비밀번호 때문인 오류가 나면 칸과 오류를 보이는 곳까지 옮긴다. 다른 실패는 옮기지 않는다', async () => {
+    await shell()
+    const users = await draw('views/admin/AdminUsersView.vue')
+    users.find('button').filter((el) => textOf(el).includes('역할 관리'))[1].on.click(); await flush()
+    const field = rolePassword(users), scrolled = []
+    for (let el = field.up; el; el = el.up) { const at = el; at.scrollIntoView = (options) => scrolled.push([at, options]) }
+    /** 마지막으로 옮긴 것이 칸과 그 오류를 함께 담는가 */
+    const shown = (message) => scrolled.splice(0).map(([at, options]) => [at.contains(field), textOf(at).includes(message), options?.block])
+    await press(users, '역할 저장')
+    assert.deepEqual(shown('현재 비밀번호를 입력해주세요.'), [[true, true, 'nearest']], '빈칸')
+    await type(field, PASSWORD)
+    for (const [status, message] of [[400, '비밀번호가 맞지 않아요.'], [403, '현재 비밀번호를 여러 번 틀려 역할 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.']]) {
+      refuse(ROLES, status, message); await press(users, '역할 저장')
+      assert.deepEqual(shown(message), [[true, true, 'nearest']], message)
+    }
+    refuse(ROLES, 409, '활성 최고 관리자가 한 명은 남아야 합니다.'); await press(users, '역할 저장')
+    assert.deepEqual(scrolled, [], '비밀번호가 까닭이 아니면 옮기지 않는다')
+  })
+
   test('every admin screen uses adminRequest', () => {
     const dir = new URL('../src/views/admin/', import.meta.url), files = readdirSync(dir).filter((file) => file.endsWith('.vue'))
     const sources = files.map((file) => [file, readFileSync(new URL(file, dir), 'utf8')])
