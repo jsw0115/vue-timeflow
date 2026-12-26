@@ -289,6 +289,21 @@ test('확인 창이 떠 있는 사이 계정이 바뀌면 보내지 않는다', 
   assert.equal(sent('PUT applications/a1').length, 0)
 })
 
+test('자격 해제를 취소하거나, 확인 창이 떠 있는 사이 계정이 바뀌면 보내지 않는다', async (t) => {
+  for (const [name, leave, agreed] of [['취소', () => {}, false], ['계정 전환', () => signIn('other'), true]]) {
+    await t.test(name, async () => {
+      calls = []
+      await signIn('admin')
+      const screen = await open()
+      await screen.press('선배 목록 1')
+      await screen.press('자격 해제')
+      await leave()
+      await answer(agreed)
+      assert.equal(sent('DELETE mentors/u9').length, 0)
+    })
+  }
+})
+
 test('증빙은 받은 이름으로 내려받고, 받는 사이 계정이 바뀌거나 화면을 떠나면 저장하지 않는다', async () => {
   let screen = await open()
   await screen.press('내려받기')
