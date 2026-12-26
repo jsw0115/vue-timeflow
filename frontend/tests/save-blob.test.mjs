@@ -73,6 +73,47 @@ test('web clicks the link before any await: 첫 await 전에 링크를 누르고
   assert.doesNotMatch(readFileSync(join(root, 'features/attachments/saveBlob.mjs'), 'utf8'), /^import .*@capacitor/m)
 })
 
+// 결과를 듣는 다리가 있는 데스크톱 창. finish가 저장 창의 결과다
+function desktop() {
+  const env = browser()
+  env.URL.revokeObjectURL = (url) => env.log.push('revoke ' + url)
+  env.setTimeout = (run, ms) => { env.log.push('timer ' + ms); env.later = run }
+  env.timeflowDesktop = { downloadResult: (url) => { env.log.push('wait ' + url); return new Promise((resolve) => { env.finish = resolve }) } }
+  return env
+}
+
+test('desktop waits for the save dialog: 누르기 전에 결과를 기다리고, 저장 창의 결과대로 답한 뒤에 주소를 해제한다', async () => {
+  for (const [state, expected, said] of [['completed', { status: 'downloaded' }, '이미지를 저장했어요.'], ['cancelled', { status: 'cancelled', dialog: true }, '저장하지 않았어요.']]) {
+    const env = desktop()
+    let result
+    const saved = web.saveBlob(new Blob(['x']), 'a.png', env).then((value) => (result = value))
+    await pause()
+    assert.deepEqual([env.log, result], [['wait blob:x', 'click', 'remove'], undefined], '결과가 오기 전에는 답하지도 해제하지도 않는다')
+    env.finish(state)
+    assert.deepEqual(await saved, expected)
+    assert.deepEqual(env.log.slice(3), ['revoke blob:x'])
+    assert.equal(web.savedText(result, '이미지를 저장했어요.'), said)
+  }
+  const env = desktop()
+  const saved = web.saveBlob(new Blob(['x']), 'a.png', env)
+  env.finish('interrupted')
+  await assert.rejects(saved, (error) => error.message === FAILED && error.local === true)
+  assert.deepEqual(env.log.slice(3), ['revoke blob:x'])
+  const { EN } = await import('../src/features/i18n/dictionary.mjs')
+  assert.equal(EN['저장하지 않았어요.'], 'Nothing was saved.')
+})
+
+test('web and a bridge without results stay as before: 다리가 없거나 결과를 듣지 못하는 창은 곧바로 답하고 1초 뒤에 해제한다', async () => {
+  for (const bridged of [undefined, { isDesktop: true }]) {
+    const env = desktop()
+    env.timeflowDesktop = bridged
+    assert.deepEqual(await web.saveBlob(new Blob(['x']), 'a.png', env), { status: 'downloaded' })
+    assert.deepEqual(env.log, ['click', 'remove', 'timer 1000'])
+    env.later()
+    assert.equal(env.log.at(-1), 'revoke blob:x')
+  }
+})
+
 test('app writes to the cache and opens the share sheet: 링크를 만들지 않고 캐시 exports/에 쓴 파일을 공유 창에 넘긴다', async () => {
   const env = browser()
   assert.deepEqual(await app.saveBlob(new Blob(['가나다']), '이력서 50% #1.pdf', env, plugins()), { status: 'shared' })
@@ -326,9 +367,10 @@ test('업무 히스토리의 안내: 앱은 공유 창이나 인쇄 화면에서
   const template = readFileSync(join(root, 'views/work/WorkHistoryView.vue'), 'utf8').match(/^.*<p class="form-note">.*PDF로 저장.*$/m)[0]
   const shown = (inApp) => renderToString(createSSRApp({ template, setup: () => ({ inApp, tr: (text) => text }) }))
   assert.equal(await shown(true), `<p class="form-note">${note}</p>`)
-  assert.equal(await shown(false), '<p class="form-note">PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 바로 내려받아요.</p>')
+  assert.equal(await shown(false), '<p class="form-note">PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 내려받아요.</p>')
   const { EN } = await load('features/i18n/dictionary.mjs')
   assert.ok(EN[note])
+  assert.ok(EN['PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 내려받아요.'])
 })
 
 test('내보내는 동안 다시 눌러도 하나만 내보내고, 첫 저장이 되는데 실패했다고 하지 않는다', async () => {

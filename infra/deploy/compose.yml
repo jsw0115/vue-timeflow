@@ -45,7 +45,8 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
-      APP_CORS_ALLOWED_ORIGINS: ${APP_ORIGIN:-http://localhost:8088}
+      # timebar://app은 데스크톱 앱의 출처다
+      APP_CORS_ALLOWED_ORIGINS: ${APP_ORIGIN:-http://localhost:8088},timebar://app
       MAIL_HEALTH_ENABLED: "false"
       HOLIDAYS_REFRESH: ${HOLIDAYS_REFRESH:-true}
     depends_on:

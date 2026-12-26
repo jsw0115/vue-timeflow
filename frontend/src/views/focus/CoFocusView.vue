@@ -6,6 +6,7 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import ShareConsentModal from '../../components/ShareConsentModal.vue'
 import { mediaState, currentStream, startRecording, stopRecording, saveRecording, stopShare, formatElapsed } from '../../store/mediaShare'
 import PageActions from '../../components/PageActions.vue'
+import { SAVE_FAILED } from '../../features/attachments/saveBlob.mjs'
 
 const rooms = ref([
   { id: 1, title: '스터디 크루 · 저녁 집중 세션', meta: '3명 참여중 · 다음 세션까지 4분', joined: true },
@@ -78,6 +79,7 @@ onBeforeUnmount(() => stopShare())
       <button class="review" style="margin: 0" @click="stopShare">{{ tr('공유 종료') }}</button>
       <button v-if="mediaState.lastRecording" type="button" class="review" style="margin: 0" @click="saveRecording">{{ tr('녹화본 내려받기') }}</button>
     </div>
+    <p v-if="mediaState.error === SAVE_FAILED" class="form-error" role="alert">{{ tr(mediaState.error) }}</p>
   </section>
 
   <h3 style="margin: 20px 0 12px">{{ tr('참가자 화면') }}</h3>

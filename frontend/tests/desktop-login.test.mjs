@@ -1,0 +1,346 @@
+// 데스크톱 앱이 로그인을 암호화해 껐다 켜도 유지하는지, 주 창만 쓰고 앱 화면만 읽는지, 어느 창도 토큰을 웹 저장소에 남기지 않는지 검사한다(데스크톱 설계 3-2·3-3).
+import test, { after, afterEach, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { bridge, child, fakeStorage, launch, root } from './helpers/electron.mjs'
+
+/* ---------------- 화면 쪽: 창마다 session.js를 따로 불러온다 ---------------- */
+
+// sessionStorage와 localStorage에는 어느 시험에서도 아무것도 남지 않아야 한다(afterEach)
+let web
+for (const name of ['sessionStorage', 'localStorage']) Object.defineProperty(globalThis, name, { configurable: true, value: { getItem: (key) => web.get(key) ?? null, setItem: (key, value) => { web.set(key, String(value)) }, removeItem: (key) => { web.delete(key) } } })
+// 앞서 끈 앱의 창이 같은 프로세스에 남아 알림을 받지 않게 닫는다
+const channels = []
+globalThis.BroadcastChannel = class extends BroadcastChannel { constructor(name) { super(name); channels.push(this) } }
+const quit = () => { for (const channel of channels.splice(0)) channel.close() }
+
+/** 갱신하면 토큰 뒤 번호가 오르는 서버. 토큰은 모두 가짜 글자다 */
+let server
+const reply = (status, data) => ({ ok: status < 400, status, json: async () => ({ success: status < 400, data }) })
+globalThis.fetch = async (url, options = {}) => {
+  const body = options.body ? JSON.parse(options.body) : {}
+  const issue = (user) => ({ accessToken: `${user}-access-${++server.count}`, refreshToken: `${user}-refresh-${server.count}` })
+  if (url.endsWith('/auth/login')) return reply(200, { userId: body.email, email: body.email, nickname: body.email, role: 'ADMIN', ...issue(body.email) })
+  if (url.endsWith('/auth/refresh')) return server.revoked ? reply(401) : reply(200, issue(body.refreshToken.split('-')[0]))
+  if (url.endsWith('/user/password')) return reply(200, issue('u1'))
+  if (url.endsWith('/auth/logout')) { server.revokes++; await server.revoking; return reply(200, null) }
+  return reply(server.revoked || options.headers.Authorization === `Bearer ${server.expired}` ? 401 : 200, [])
+}
+
+// 창마다 메모리가 따로라 모듈을 새 폴더에 복사해 불러온다(session-app 시험과 같은 방식)
+const box = fs.mkdtempSync(fileURLToPath(new URL('../node_modules/.desktop-login-', import.meta.url)))
+fs.writeFileSync(path.join(box, 'package.json'), '{"type":"module"}')
+after(() => fs.rmSync(box, { recursive: true, force: true }))
+let pages = 0
+/** 창 하나(또는 새로 고친 창)의 화면. api는 preload의 다리, protocol은 화면 주소의 앞부분이다 */
+async function open(api, protocol) {
+  if (api) globalThis.timeflowDesktop = api
+  if (protocol) globalThis.location = { protocol }
+  try {
+    const copy = path.join(box, String(++pages))
+    fs.cpSync(fileURLToPath(new URL('../src/features/auth', import.meta.url)), copy, { recursive: true })
+    const page = await import(pathToFileURL(path.join(copy, 'session.js')))
+    await new Promise((drawn) => page.drawSignedIn(drawn))
+    return page
+  } finally { delete globalThis.timeflowDesktop; delete globalThis.location }
+}
+
+/* ---------------- 앱 쪽 ---------------- */
+
+let data, logged, plainError
+/** 앱을 켠다. 다시 부르면 껐다 켠 것이다. 자료 폴더만 남는다 */
+async function start(options) {
+  quit()
+  const main = launch({ data, ...options }), [window] = main.windows
+  return { main, window, page: await open(bridge(window)) }
+}
+const admin = (app) => open(bridge(child(app.window, 'timebar://app/admin'), { url: 'timebar://app/admin' }))
+const reload = (app) => open(bridge(app.window))
+const user = (page) => page.session.userId
+/** 로그인 값. 반응형을 벗겨 견준다. 칸의 순서는 보지 않는다 */
+const login = (page) => JSON.parse(JSON.stringify(page.session))
+const signIn = (page, id) => page.login(id, 'password-1')
+const refresh = async (page) => { server.expired = page.session.accessToken; assert.equal((await page.authorizedFetch('/api/tasks')).status, 200) }
+/** 자료 폴더에 남은 파일과 내용 */
+const files = () => Object.fromEntries(fs.readdirSync(data).map((name) => [name, fs.readFileSync(path.join(data, name), 'latin1')]))
+/** 쓰는 일을 did에 적고, broken에 든 일은 거절하는 fs */
+const disk = (did = [], broken = []) => ({ 'node:fs': { ...fs, ...Object.fromEntries(['writeFileSync', 'renameSync', 'rmSync'].map((name) => [name, (...args) => {
+  did.push([name, ...args])
+  if (broken.includes(name)) throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+  return fs[name](...args)
+}])) } })
+const fail = () => { throw new Error('safeStorage') }
+async function until(ready) {
+  const end = Date.now() + 5000
+  while (!ready() && Date.now() < end) await new Promise(setImmediate)
+  assert.ok(ready(), '기다리던 일이 일어나지 않았다')
+}
+
+beforeEach(() => {
+  web = new Map(); server = { count: 0, expired: null, revoked: false, revokes: 0, revoking: null }
+  data = fs.mkdtempSync(path.join(root, 'data '))
+  logged = []; plainError = console.error; console.error = (...args) => { logged.push(args.map(String).join(' ')) }
+})
+afterEach(() => {
+  console.error = plainError; quit()
+  assert.deepEqual([...web.keys()], [], 'sessionStorage와 localStorage에는 아무것도 쓰지 않는다')
+  assert.doesNotMatch(logged.join('\n'), /-(access|refresh)-\d/, '로그에 토큰을 남기지 않는다')
+})
+
+/* ---------------- 설계 3-2 표의 줄마다 하나 ---------------- */
+
+test('앱 켜기: 준비된 뒤 창을 만들기 전에 파일을 한 번만 풀어 두고, 화면은 로그인된 채 그려진다', async () => {
+  await signIn((await start()).page, 'u1')
+  const order = [], real = fakeStorage()
+  const storage = fakeStorage({ isEncryptionAvailable: () => { order.push('available'); return true }, decryptString: (file) => { order.push('decrypt'); return real.decryptString(file) } })
+  const app = await start({ order, storage })
+  assert.equal(user(app.page), 'u1')
+  assert.equal(user(await reload(app)), 'u1')
+  assert.deepEqual(order.filter((step) => ['ready', 'available', 'decrypt', 'load'].includes(step)), ['ready', 'available', 'decrypt', 'load'])
+})
+
+test('화면이 읽기: 주 창과 관리자 창이 같은 값을 받고, 새로 고쳐도 같다', async () => {
+  const app = await start()
+  await signIn(app.page, 'u1')
+  await refresh(app.page)
+  const value = login(app.page)
+  assert.deepEqual([value.refreshToken, value.prior], ['u1-refresh-2', ['u1-refresh-1']])
+  for (const page of [await reload(app), await admin(app), await admin(app)]) assert.deepEqual(login(page), value)
+})
+
+test('로그인·토큰 갱신·비밀번호 변경·이름 바꾸기: 암호화한 값을 임시 파일에 쓴 뒤 이름을 바꾸고, 껐다 켜도 그 값이다', async () => {
+  const steps = {
+    로그인: (page) => signIn(page, 'u1'),
+    '토큰 갱신': refresh,
+    '비밀번호 변경': async (page) => assert.deepEqual(await page.replaceTokens('/api/user/password', { method: 'PUT', body: '{}' }), { status: 200 }),
+    '이름 바꾸기': (page) => page.renameSession('새 이름'),
+  }
+  for (const [name, step] of Object.entries(steps)) {
+    const did = [], { page } = await start({ modules: disk(did) })
+    await step(page)
+    assert.deepEqual(did.map(([what]) => what), ['writeFileSync', 'renameSync'], name)
+    const [[, temp, , { flush }], [, from, to]] = did
+    assert.equal(flush, true, '전원이 꺼져도 빈 파일로 바뀌지 않게 디스크에 다 쓴 뒤 이름을 바꾼다')
+    assert.deepEqual([from, path.dirname(temp), path.dirname(to), temp === to], [temp, data, data, false], name)
+    const left = files()
+    assert.deepEqual(Object.keys(left), [path.basename(to)], name)
+    assert.doesNotMatch(JSON.stringify(left), /access|refresh|userId/, '디스크에 원문이 없다')
+    assert.deepEqual(login((await start()).page), login(page), name)
+  }
+})
+
+test('쓰다 꺼져 반쪽 임시 파일이 남아도 앞의 로그인으로 열고, 로그아웃하면 그 파일도 지운다', async () => {
+  const did = []
+  await signIn((await start({ modules: disk(did) })).page, 'u1')
+  fs.writeFileSync(did[0][1], 'v10half')
+  const { page } = await start()
+  assert.equal(user(page), 'u1')
+  await page.logout()
+  assert.deepEqual(files(), {})
+})
+
+test('로그아웃·로그인 만료: 메모리와 파일을 함께 지운다', async () => {
+  const ends = { 로그아웃: (page) => page.logout(), 만료: async (page) => { server.revoked = true; assert.equal((await page.authorizedFetch('/api/tasks')).status, 401) } }
+  for (const [name, end] of Object.entries(ends)) {
+    server.revoked = false
+    const app = await start()
+    await signIn(app.page, 'u1')
+    await end(app.page)
+    assert.deepEqual([user(app.page), files()], [undefined, {}], name)
+    assert.equal(user(await reload(app)), undefined, name)
+    assert.equal(user((await start()).page), undefined, name)
+  }
+})
+
+test('로그아웃은 서버의 답을 기다리기 전에 지운다. 기다리다 앱이 꺼져도 다시 켜면 로그인 전이다', async () => {
+  const { page } = await start()
+  await signIn(page, 'u1')
+  let answer
+  server.revoking = new Promise((resolve) => { answer = resolve })
+  const leaving = page.logout()
+  await until(() => server.revokes)
+  assert.deepEqual([user(page), files()], ['u1', {}], '화면은 아직 마지막 저장과 폐기를 기다린다')
+  answer()
+  await leaving
+  assert.equal(user(page), undefined)
+})
+
+test('refresh 토큰이 없는 값(2단계 인증의 답, 깨진 값)은 저장하지 않고 지운다', async () => {
+  for (const value of ['{"twoFactor":true,"challenge":"fake"}', '{"userId":"u1","accessToken":"a"}', '{"refreshToken":""}', '{', 'null', '', undefined, 1, { refreshToken: 'r' }]) {
+    const app = await start(), api = bridge(app.window)
+    await signIn(app.page, 'u1')
+    await api.writeLogin(value)
+    assert.deepEqual([files(), (await api.readLogin()).value], [{}, null], String(value))
+  }
+})
+
+test('관리자 창의 쓰기는 무시한다. 따로 로그인하거나 끝나도 주 창의 로그인이 남는다', async () => {
+  const app = await start()
+  await signIn(app.page, 'u1')
+  const kept = files(), other = await admin(app)
+  await signIn(other, 'u2')
+  assert.deepEqual([user(other), files(), user(await reload(app))], ['u2', kept, 'u1'])
+  await other.clearSession()
+  assert.deepEqual([files(), user(await reload(app)), user((await start()).page)], [kept, 'u1', 'u1'])
+})
+
+test('암호화나 쓰기에 실패: 지금 로그인은 메모리로 이어 가고, 앞 계정의 파일을 지운다', async () => {
+  const broken = { 암호화: { storage: fakeStorage({ encryptString: fail }) }, 쓰기: { modules: disk([], ['writeFileSync']) }, '이름 바꾸기': { modules: disk([], ['renameSync']) } }
+  for (const [name, options] of Object.entries(broken)) {
+    await signIn((await start()).page, 'u1')
+    const app = await start(options)
+    assert.equal(user(app.page), 'u1', name)
+    await signIn(app.page, 'u2')
+    assert.deepEqual([user(app.page), user(await reload(app)), files()], ['u2', 'u2', {}], name)
+    assert.equal(user((await start()).page), undefined, name)
+  }
+})
+
+test('지우기에 실패: 파일을 빈 내용으로 덮고, 빈 파일은 로그인 전으로 연다', async () => {
+  const blocked = { modules: disk([], ['rmSync']) }
+  // 새 값을 쓰지 못한 뒤의 지우기도 같다. 앞 계정으로 열리지 않는다
+  const ends = { 로그아웃: [blocked, (page) => page.logout()], '암호화 실패': [{ ...blocked, storage: fakeStorage({ encryptString: fail }) }, (page) => signIn(page, 'u2')] }
+  for (const [name, [options, end]] of Object.entries(ends)) {
+    await signIn((await start()).page, 'u1')
+    await end((await start(options)).page)
+    assert.deepEqual([...new Set(Object.values(files()))], [''], name)
+    for (const storage of [fakeStorage(), fakeStorage({ decryptString: fail })]) assert.equal(user((await start({ storage })).page), undefined, name)
+  }
+})
+
+test('지우지도 덮지도 못하면 토큰 없이 까닭만 로그에 남기고, 로그아웃은 끝난다', async () => {
+  await signIn((await start()).page, 'u1')
+  const app = await start({ modules: disk([], ['rmSync', 'writeFileSync']) })
+  await app.page.logout()
+  assert.deepEqual([user(app.page), user(await reload(app))], [undefined, undefined])
+  assert.match(logged.join('\n'), /EPERM/)
+})
+
+test('파일을 풀지 못함: 로그인 전으로 열되 파일은 두고, 다음 로그인이 덮는다', async () => {
+  await signIn((await start()).page, 'u1')
+  const kept = files(), { page } = await start({ storage: fakeStorage({ decryptString: fail }) })
+  assert.deepEqual([user(page), files()], [undefined, kept])
+  await signIn(page, 'u2')
+  assert.equal(user((await start()).page), 'u2')
+})
+
+/* ---------------- 암호화를 쓸 수 없을 때와 keepsLogin ---------------- */
+
+test('암호화를 쓸 수 없으면(Linux의 basic_text 포함) 남은 파일은 두고 로그인 전으로 열며, 새 로그인은 메모리에만 두고 그 파일을 지운다. 평문으로 대신하지 않는다', async () => {
+  for (const changes of [{ isEncryptionAvailable: () => false }, { getSelectedStorageBackend: () => 'basic_text' }]) {
+    await signIn((await start()).page, 'u1')
+    const kept = files(), did = [], app = await start({ storage: fakeStorage({ ...changes, encryptString: fail, decryptString: fail }), modules: disk(did) })
+    assert.deepEqual([user(app.page), app.page.keepsLogin, files()], [undefined, false, kept])
+    await signIn(app.page, 'u2')
+    assert.deepEqual([user(await reload(app)), user(await admin(app)), files()], ['u2', 'u2', {}])
+    assert.ok(!did.some(([what]) => what === 'writeFileSync'))
+    // macOS는 창을 모두 닫아도 앱이 남는다. 다시 연 주 창도 메모리의 로그인을 받고, 쓰기도 한다
+    app.window.destroyed = true
+    app.main.events.activate()
+    const again = await open(bridge(app.main.windows[1]))
+    assert.equal(user(again), 'u2')
+    await again.logout()
+    assert.equal(user(await open(bridge(app.main.windows[1]))), undefined)
+    assert.equal(user((await start()).page), undefined)
+  }
+})
+
+// macOS에서 키체인을 거절하거나 키체인이 잠겨 있으면 그 실행은 암호화를 쓸 수 없다고 답한다
+const refused = async () => { await signIn((await start()).page, 'u1'); return (await start({ storage: fakeStorage({ isEncryptionAvailable: () => false }) })).page }
+test('키체인을 거절했다가 다음 실행에서 허락하면 앞의 로그인이 돌아온다', async () => {
+  assert.equal(user(await refused()), undefined)
+  assert.equal(user((await start()).page), 'u1')
+})
+test('키체인을 거절한 실행에서 다른 계정으로 로그인했으면, 다음에 허락해도 앞 계정으로 열지 않는다', async () => {
+  await signIn(await refused(), 'u2')
+  assert.equal(user((await start()).page), undefined)
+})
+test('키체인을 거절한 실행에서 로그아웃했으면, 다음에 허락해도 로그인 전이다', async () => {
+  await (await refused()).logout()
+  assert.equal(user((await start()).page), undefined)
+})
+
+test('keepsLogin: 주 창에서, 주 프로세스가 암호화를 쓸 수 있다고 답할 때만 참이다. 로그인 전에도 안다. 관리자 창의 로그인은 저장하지 않아 거짓이다', async () => {
+  for (const changes of [{}, { getSelectedStorageBackend: () => 'gnome_libsecret' }]) {
+    const app = await start({ storage: fakeStorage(changes) })
+    assert.deepEqual([user(app.page), app.page.onDesktop, app.page.keepsLogin, (await admin(app)).keepsLogin], [undefined, true, true, false])
+  }
+  const browser = await open()
+  assert.deepEqual([browser.onDesktop, browser.keepsLogin], [false, false], '웹')
+})
+
+/* ---------------- 두 창 ---------------- */
+
+test('관리자 창이 갱신한 토큰은 지금 있는 알림으로 주 창이 받아 저장하고, 껐다 켜도 로그인돼 있다', async () => {
+  const app = await start()
+  await signIn(app.page, 'u1')
+  const other = await admin(app)
+  await refresh(other)
+  await until(() => app.page.session.refreshToken === 'u1-refresh-2')
+  const { page } = await start()
+  assert.equal(page.session.refreshToken, 'u1-refresh-2')
+  await refresh(page)
+})
+
+test('관리자 창에서 로그아웃하면 주 창이 알림을 받아 저장된 로그인을 지운다', async () => {
+  const app = await start()
+  await signIn(app.page, 'u1')
+  await (await admin(app)).logout()
+  await until(() => !Object.keys(files()).length)
+  assert.equal(user((await start()).page), undefined)
+})
+
+/* ---------------- 읽고 쓸 수 있는 곳(설계 3-3) ---------------- */
+
+test('앱 화면이 아니거나 이미 사라진 화면의 읽기와 쓰기는 거절한다', async () => {
+  for (const [options, mine, others] of [
+    [{}, 'timebar://app/settings', ['http://localhost:5173/']],
+    [{ isPackaged: false }, 'http://localhost:5173/settings', ['timebar://app/', 'http://localhost:51730/']],
+  ]) {
+    const [window] = launch({ data, ...options }).windows, api = bridge(window, { url: mine })
+    const value = '{"userId":"u1","accessToken":"a","refreshToken":"r"}'
+    await api.writeLogin(value)
+    for (const url of [...others, '', 'about:blank', 'about:srcdoc', 'https://example.com/', 'timebar://other/', 'timebar://app.example.com/', 'file:///tmp/a.html', null]) {
+      const stranger = bridge(window, url === null ? null : { url })
+      await assert.rejects(stranger.readLogin(), String(url))
+      await assert.rejects(stranger.writeLogin('{}'), String(url))
+    }
+    assert.deepEqual(await api.readLogin(), { value, keeps: true })
+  }
+})
+
+test('다리가 없는 데스크톱 창은 토큰을 메모리에만 두고 오류 없이 동작한다', async () => {
+  for (const [api, protocol] of [[undefined, 'timebar:'], [{ isDesktop: true }, 'timebar:'], [{ isDesktop: true }, 'http:']]) {
+    const page = await open(api, protocol)
+    assert.deepEqual([page.onDesktop, page.keepsLogin, user(page)], [true, false, undefined])
+    await signIn(page, 'u1')
+    await refresh(page)
+    assert.equal(web.size, 0)
+    await page.replaceTokens('/api/user/password', { method: 'PUT', body: '{}' })
+    await page.logout()
+    assert.equal(user(page), undefined)
+  }
+})
+
+test('두 번째 실행은 저장된 로그인을 건드리지 않고, 개발 실행은 자기 자료 폴더에 둔다', async () => {
+  await signIn((await start()).page, 'u1')
+  const kept = files()
+  launch({ data, lock: false, storage: fakeStorage({ isEncryptionAvailable: fail }) })
+  assert.deepEqual(files(), kept)
+  const did = [], dev = launch({ data, isPackaged: false, modules: disk(did) })
+  await bridge(dev.windows[0], { url: 'http://localhost:5173/' }).writeLogin('{"refreshToken":"r"}')
+  assert.deepEqual([files(), path.dirname(did.at(-1)[2])], [kept, path.join(root, 'appData', 'Timebar Diary Dev')])
+})
+
+test('Windows에서도 자료 폴더 바로 아래에 둔다', async () => {
+  const home = 'C:\\Users\\me\\AppData\\Roaming\\Timebar Diary', touched = []
+  const note = (name) => (...args) => { touched.push(...args.slice(0, name === 'renameSync' ? 2 : 1)); if (name === 'readFileSync') throw new Error('ENOENT') }
+  const [window] = launch({ data: home, modules: { 'node:path': path.win32, 'node:fs': Object.fromEntries(['readFileSync', 'writeFileSync', 'renameSync', 'rmSync'].map((name) => [name, note(name)])) } }).windows
+  const api = bridge(window)
+  await api.writeLogin('{"refreshToken":"r"}')
+  await api.writeLogin('{}')
+  assert.ok(touched.length >= 5)
+  for (const file of touched) assert.equal(path.win32.dirname(file), home)
+})

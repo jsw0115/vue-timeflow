@@ -1,15 +1,19 @@
 appId: kr.timeflow.desktop
-productName: Timeflow
 directories:
   output: release
 files:
   - dist/**
   - electron/**
   - package.json
+  # 화면은 Vite가 묶고 주 프로세스는 Electron과 Node 기본 기능만 쓴다
+  - '!**/node_modules/**'
 win:
   target: nsis
 mac:
   target: dmg
+  # 서명 인증서가 없어 임시 서명한다. 다른 사람에게 주기 전에 개발자 인증서 서명·공증으로 바꾼다
+  identity: '-'
+  hardenedRuntime: false
 linux:
   target: AppImage
 nsis:

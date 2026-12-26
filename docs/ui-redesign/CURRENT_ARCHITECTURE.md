@@ -35,9 +35,9 @@
 
 ## 1. 판정 요약
 
-- **웹과 모바일 앱은 별도 프로젝트가 아니다(사실).** 웹, iOS, Android, Windows·macOS·Linux 데스크톱은 모두 `frontend/src`의 Vue 3 SPA 하나를 `npm run build:web`으로 만든 `dist`를 감싼다. `mobile:sync`는 `build:web && cap sync`, `desktop:build`는 `vite build --base=./ && electron-builder`다(`frontend/package.json`, 2026-12-25부터).
+- **웹과 모바일 앱은 별도 프로젝트가 아니다(사실).** 웹, iOS, Android, Windows·macOS·Linux 데스크톱은 모두 `frontend/src`의 Vue 3 SPA 하나를 `npm run build:web`(데스크톱은 `vite build --mode desktop`)으로 만든 `dist`를 감싼다. `mobile:sync`는 `build:web && cap sync`, `desktop:build`는 `vite build --mode desktop && electron-builder`다(`frontend/package.json`, 2026-12-25부터).
 - **React Native·Flutter는 쓰지 않는다(사실).** 저장소에 `pubspec.yaml`, `.dart`, `react-native` 의존성이 없다. 모바일은 Capacitor 7 WebView 래퍼, 데스크톱은 Electron 41 래퍼다.
-- **"모바일 앱 화면"은 반응형 웹 화면 그 자체다(사실).** 네이티브로 그린 화면은 없다. 2026-12-25부터 앱에서만 도는 코드가 있다(07 RUN-339): 뒤로 가기, 키보드, 상태 표시줄, 파일 저장, PDF, 로그인 보관. Capacitor 플러그인은 6개이고 앱인지는 `features/auth/session.js`의 `inApp`으로 가른다. `window.timeflowDesktop` 사용은 0건이다.
+- **"모바일 앱 화면"은 반응형 웹 화면 그 자체다(사실).** 네이티브로 그린 화면은 없다. 2026-12-25부터 앱에서만 도는 코드가 있다(07 RUN-339): 뒤로 가기, 키보드, 상태 표시줄, 파일 저장, PDF, 로그인 보관. Capacitor 플러그인은 6개이고 앱인지는 `features/auth/session.js`의 `inApp`으로 가른다. 데스크톱인지는 같은 파일의 `onDesktop`(`window.timeflowDesktop` 또는 `timebar:` 주소)으로 가른다.
 - **사용자 UI와 관리자 UI는 같은 번들의 두 셸이다(사실).** `RootApp.vue`가 `route.meta.admin`이면 `AdminApp.vue`, 아니면 `App.vue`를 렌더한다.
 
 ## 2. 저장소 구조
@@ -48,7 +48,7 @@
 | --- | --- | --- |
 | `frontend/src` | Vue SPA 전체(사용자·관리자) | 개편 대상 본체 |
 | `frontend/android`, `frontend/ios/App` | Capacitor 템플릿 프로젝트. 2026-09-26 커밋 1회 후 변경 없음 | 플랫폼 보강 대상 |
-| `frontend/electron` | `main.cjs`, `preload.cjs`, `electron-builder.yml` | 데스크톱 보강 대상 |
+| `frontend/electron` | `main.cjs`, `preload.cjs`, `login.cjs`(설정은 `frontend/electron-builder.yml`) | 데스크톱 보강 대상 |
 | `frontend/dev-preview` | 개발 서버 전용 `/__preview` 기기 폭 미리보기(320·360·390·430·768) | 개편 검증 도구로 재사용 가능 |
 | `frontend/mock-demo` | 독립 정적 시연 페이지 | 개편 범위 밖 |
 | `frontend/tests` | `node --test` 정적 검사 95개 | 개편 안전망(약함) |
@@ -86,14 +86,14 @@
 | 항목 | 웹 | iOS (Capacitor) | Android (Capacitor) | 데스크톱 (Electron) |
 | --- | --- | --- | --- | --- |
 | UI 코드 | `frontend/src` | 같은 `dist` | 같은 `dist` | 같은 `dist` |
-| 식별자 | 제품명 Timebar Diary | `kr.timeflow.app`, 표시명 `Timeflow` | `kr.timeflow.app`, minSdk 23·target 35 | `kr.timeflow.desktop`, `Timeflow` |
+| 식별자 | 제품명 Timebar Diary | `kr.timeflow.app`, 표시명 `Timeflow` | `kr.timeflow.app`, minSdk 23·target 35 | `kr.timeflow.desktop`, `Timebar Diary` |
 | 기기 범위 | 320px 이상 목표 | iPhone+iPad(`TARGETED_DEVICE_FAMILY "1,2"`), iOS 14 이상, 전 방향 허용 | 모든 방향, `resizeableActivity` 기본값 | 창 1440×960, 최소 1024×700 |
-| 플러그인·권한 | 해당 없음 | Capacitor·CapacitorCordova와 플러그인 pod 6개, 권한 설명 키는 `NSPhotoLibraryAddUsageDescription` 하나(2026-12-25, 07 RUN-339) | 권한 `INTERNET`만, 딥링크 없음 | preload가 `timeflowDesktop`만 노출, 소비처 없음 |
-| 라우터 모드 | 개발·Pages는 상황별(`VITE_ROUTER_MODE`) | 기본 history(해시 지정 없음) | 기본 history | 기본 history + `loadFile(dist/index.html)` |
-| API 주소 | `VITE_API_BASE_URL` 또는 상대 `/api` | 주입 없음, 상대 `/api` | 주입 없음, 상대 `/api` | 주입 없음, 상대 `/api` |
+| 플러그인·권한 | 해당 없음 | Capacitor·CapacitorCordova와 플러그인 pod 6개, 권한 설명 키는 `NSPhotoLibraryAddUsageDescription` 하나(2026-12-25, 07 RUN-339) | 권한 `INTERNET`만, 딥링크 없음 | preload가 `timeflowDesktop`만 노출(로그인 값·저장 결과) |
+| 라우터 모드 | 개발·Pages는 상황별(`VITE_ROUTER_MODE`) | 기본 history(해시 지정 없음) | 기본 history | 기본 history + `timebar://app`(`protocol.handle`) |
+| API 주소 | `VITE_API_BASE_URL` 또는 상대 `/api` | 주입 없음, 상대 `/api` | 주입 없음, 상대 `/api` | 빌드 때 주입(기본 `http://localhost:8080`), CSP로 그 서버만 |
 
-- **추정 위험(NOT_RUN).** 네이티브·Electron 번들은 API 주소가 주입되지 않아 상대 `/api`가 앱 자체 출처(`https://localhost`, `capacitor://localhost`, `file://`)로 향한다(`features/auth/apiEndpoint.mjs`). 로그인·서버 저장이 동작하지 않을 가능성이 높다.
-- **추정 위험(NOT_RUN).** Electron은 `loadFile`(file://)인데 라우터는 history 모드다(`router/index.js:397`). 없는 주소를 받는 catch-all 라우트는 지금은 있다(`router/index.js:392`). 패키지 앱 첫 화면이 비어 있을 수 있다. `vite.config.js`의 `base: './'`와 history 모드 조합은 하위 경로 새로고침에서 자원 경로가 깨졌다. 2026-12-25에 `base`를 `/`로 바꿔 웹 빌드와 휴대폰 앱에서 고쳤다(07 RUN-339). Electron은 `--base=./`로 따로 빌드하며 실행해 보지는 않았다.
+- **추정 위험(NOT_RUN).** 네이티브 번들은 API 주소가 주입되지 않아 상대 `/api`가 앱 자체 출처(`https://localhost`, `capacitor://localhost`)로 향한다(`features/auth/apiEndpoint.mjs`). 로그인·서버 저장이 동작하지 않을 가능성이 높다.
+- 사실(2026-12-25): Electron은 `file://`의 `loadFile` 대신 `timebar://app`에서 `dist`를 준다. history 라우터(`router/index.js`)는 그대로다. 하위 경로 새로고침에서 자원 경로가 깨지던 것은 `base`를 `/`로 바꿔 웹 빌드와 휴대폰 앱에서 고쳤고(07 RUN-339), 데스크톱 빌드도 같은 `base`를 쓴다. macOS 포장본의 첫 화면·로그인·하위 화면 새로 고침은 PASS(작업 1 뒤, IMP-077), Windows·Linux는 NOT_RUN이다.
 - 사실: CI(`.gitlab-ci.yml`)에는 Pages와 선택적 Linux 컨테이너 잡만 있고 Android·iOS·Electron 빌드 잡이 없다.
 
 ## 5. 컴포넌트 구조
