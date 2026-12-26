@@ -1,0 +1,266 @@
+// 배포 설정의 로그 한도·요청 번호와 감시·백업 알림 스크립트를 가짜 curl·docker·sleep으로 검사한다.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
+
+/** services 아래 서비스별 본문. YAML 파서 의존성을 두지 않으려고 들여쓰기로 나눈다. */
+const services = (yaml) => {
+  const [, body] = yaml.match(/^services:\n((?:(?: .*)?\n)+)/m) ?? []
+  return [...(body ?? '').matchAll(/^ {2}([\w-]+):\n((?:(?: {4}.*)?\n)*)/gm)].map(([, name, block]) => ({ name, block }))
+}
+
+test('모든 서비스에 로그 용량 한도가 있다', () => {
+  const limit = /driver: json-file\n\s+options:\n\s+max-size: "10m"\n\s+max-file: "5"/
+  for (const file of ['infra/deploy/compose.yml', 'infra/deploy/compose.https.yml']) {
+    const yaml = read(file)
+    const list = services(yaml)
+    assert.ok(list.length > 0, `${file}에서 서비스를 찾지 못했습니다.`)
+    const anchor = yaml.match(/^x-logging: &logging\n((?: .*\n)+)/m)?.[1] ?? ''
+    for (const { name, block } of list) {
+      const logging = /^ {4}logging: \*logging$/m.test(block) ? anchor : block
+      assert.match(logging, limit, `${file}의 ${name}`)
+    }
+  }
+})
+
+test('로그 설정 세 개가 모두 요청 번호를 찍는다', () => {
+  for (const name of ['log4j2.xml', 'log4j2-deploy.xml', 'log4j2-chat-local.xml']) {
+    const patterns = [...read(`backend/src/main/resources/${name}`).matchAll(/(?:pattern="|name="layoutPattern">)([^"<]*%t[^"<]*)/g)]
+    assert.ok(patterns.length > 0, `${name}의 패턴을 찾지 못했습니다.`)
+    for (const [, pattern] of patterns) assert.ok(pattern.includes('[%t] [%X{requestId}]'), `${name}: ${pattern}`)
+  }
+})
+
+test('새 변수는 비어 있어도 Compose가 멈추지 않는다', () => {
+  const yaml = read('infra/deploy/compose.yml')
+  assert.doesNotMatch(yaml, /\$\{(ALERT_DISCORD_WEBHOOK_URL|WATCH_URL|COMPOSE_PROFILES):?\?/)
+  const watch = services(yaml).find(({ name }) => name === 'watch')?.block ?? ''
+  const [, environment] = watch.match(/^ {4}environment:\n((?: {6}.*\n)+)/m) ?? []
+  // 감시 컨테이너에는 다른 비밀값을 넘기지 않는다
+  assert.equal(environment, '      ALERT_DISCORD_WEBHOOK_URL: ${ALERT_DISCORD_WEBHOOK_URL:-}\n      WATCH_URL: ${WATCH_URL:-}\n')
+})
+
+test('예시 파일의 새 값은 빈칸이다', () => {
+  const example = read('infra/deploy/.env.example')
+  for (const name of ['COMPOSE_PROFILES', 'ALERT_DISCORD_WEBHOOK_URL', 'WATCH_URL']) assert.match(example, new RegExp(`^${name}=$`, 'm'), name)
+})
+
+// 아래는 sh 스크립트를 실제로 돌린다
+const shell = { skip: process.platform === 'win32' && 'sh 스크립트는 Windows에서 돌리지 않는다' }
+const WEBHOOK = 'https://example.invalid/hooks/fake-secret-value'
+const STOPPED = '서비스가 3번 연속 응답하지 않아요. 서버 상태를 확인해 주세요.'
+const RECOVERED = '서비스가 다시 응답해요.'
+const BACKUP_FAILED = 'DB 백업이 실패했어요. 서버에서 백업 출력을 확인해 주세요.'
+const UP = '{"status":"UP"}'
+const DOWN = '{"status":"DOWN"}'
+
+const FAKES = {
+  // --config - 는 알림 전송, 그 밖은 상태 확인이다. FAIL_SENDS에 적은 차례의 전송은 실패한다
+  curl: `case " $* " in
+*" --config - "*)
+    printf '%s %s\\n' "$(cat "$FAKE/checked" 2>/dev/null | wc -l | tr -d ' ')" "$*" >> "$FAKE/sends"
+    cat >> "$FAKE/stdin"
+    case " $FAIL_SENDS " in *" $(wc -l < "$FAKE/sends" | tr -d ' ') "*) printf 000; exit 7 ;; esac
+    printf '%s' "\${HTTP_CODE:-200}" ;;
+*)
+    echo "$*" >> "$FAKE/checked"
+    sed -n "$(wc -l < "$FAKE/checked" | tr -d ' ')p" "$FAKE/checks" ;;
+esac
+`,
+  // 준비한 응답을 다 쓰면 감시 루프를 멈춘다
+  sleep: `echo "$1" >> "$FAKE/slept"
+[ "$(wc -l < "$FAKE/checked")" -lt "$(wc -l < "$FAKE/checks")" ] || kill "$PPID"
+`,
+  docker: `case " $* " in *" up "*) ls -ld scripts/deploy scripts/deploy/* > "$FAKE/modes-at-up" ;; esac
+case "$DUMP" in
+ok) echo 'CREATE TABLE fake;' ;;
+empty) ;;
+fail) exit 5 ;;
+term) kill -TERM "$PPID" ;;
+esac
+`,
+}
+
+/** 저장소와 같은 모양의 임시 폴더에 스크립트를 복사한다. dotenv를 주면 infra/deploy/.env를 만든다. */
+const sandbox = (t, dotenv) => {
+  const root = mkdtempSync(join(tmpdir(), 'timebar-alert-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  for (const dir of ['scripts/deploy', 'infra/deploy', 'bin']) mkdirSync(join(root, dir), { recursive: true })
+  for (const name of ['alert.sh', 'watch.sh', 'backup.sh', 'release.sh']) {
+    copyFileSync(fileURLToPath(new URL(`../../scripts/deploy/${name}`, import.meta.url)), join(root, 'scripts/deploy', name))
+  }
+  for (const [name, body] of Object.entries(FAKES)) {
+    writeFileSync(join(root, 'bin', name), `#!/bin/sh\n${body}`)
+    chmodSync(join(root, 'bin', name), 0o755)
+  }
+  if (dotenv !== undefined) writeFileSync(join(root, 'infra/deploy/.env'), dotenv)
+  const log = (name) => existsSync(join(root, name)) ? readFileSync(join(root, name), 'utf8') : ''
+  return {
+    root,
+    log,
+    sends: () => log('sends').split('\n').filter(Boolean),
+    run(script, args = [], env = {}) {
+      const result = spawnSync('sh', [join(root, 'scripts/deploy', script), ...args],
+        { encoding: 'utf8', timeout: 10_000, env: { PATH: `${join(root, 'bin')}:${process.env.PATH}`, FAKE: root, ...env } })
+      return { ...result, output: result.stdout + result.stderr }
+    },
+  }
+}
+
+test('웹훅이 비면 보내지 않고 0으로 끝난다', shell, (t) => {
+  for (const dotenv of [undefined, 'MYSQL_PASSWORD=fake\n', 'ALERT_DISCORD_WEBHOOK_URL=\n']) {
+    const box = sandbox(t, dotenv)
+    const result = box.run('alert.sh', [RECOVERED])
+    assert.equal(result.status, 0, result.output)
+    assert.ok(result.output.includes('알림이 꺼져 있어요') && result.output.includes(RECOVERED), result.output)
+    assert.deepEqual(box.sends(), [])
+  }
+})
+
+test('웹훅 주소는 명령 인자와 출력에 나오지 않는다', shell, (t) => {
+  // .env는 읽기만 한다. 따옴표와 CRLF는 Compose처럼 벗긴다
+  const dotenv = `IGNORED=$(touch "$FAKE/executed")\r\nALERT_DISCORD_WEBHOOK_URL="${WEBHOOK}"\r\n`
+  for (const [box, env] of [[sandbox(t), { ALERT_DISCORD_WEBHOOK_URL: WEBHOOK }], [sandbox(t, dotenv), {}], [sandbox(t, dotenv), { FAIL_SENDS: '1' }]]) {
+    const result = box.run('alert.sh', [STOPPED], env)
+    assert.equal(result.status === 0, !env.FAIL_SENDS, result.output)
+    assert.ok(!result.output.includes('fake-secret-value'), result.output)
+    const [send, ...more] = box.sends()
+    assert.deepEqual(more, [])
+    assert.ok(!send.includes('example.invalid'), send)
+    for (const part of ['--write-out %{http_code}', '--max-time 10', '--config -', `{"content":"[Timebar Diary] ${STOPPED}"}`]) assert.ok(send.includes(part), send)
+    assert.ok(box.log('stdin').includes(`url = "${WEBHOOK}"\n`), box.log('stdin'))
+    assert.ok(!existsSync(join(box.root, 'executed')))
+  }
+})
+
+test('2xx 응답만 전달된 것으로 본다', shell, (t) => {
+  for (const [HTTP_CODE, expected] of [['200', 0], ['204', 0], ['301', 1], ['302', 1], ['404', 1], ['500', 1]]) {
+    const box = sandbox(t)
+    const result = box.run('alert.sh', [STOPPED], { ALERT_DISCORD_WEBHOOK_URL: WEBHOOK, HTTP_CODE })
+    assert.equal(result.status, expected, `${HTTP_CODE}: ${result.output}`)
+    assert.equal(result.stdout, '', HTTP_CODE)
+    assert.ok(!result.output.includes('fake-secret-value') && !result.output.includes('example.invalid'), result.output)
+    if (expected) assert.ok(result.stderr.includes(`HTTP 상태 ${HTTP_CODE}`), result.stderr)
+    // 리다이렉트는 따라가지 않고, curl의 오류 문장(주소의 호스트가 들어간다)도 내보내지 않는다
+    assert.doesNotMatch(box.sends()[0], /--location|--show-error| -L /)
+  }
+})
+
+test('https가 아닌 웹훅은 보내지 않는다', shell, (t) => {
+  const bad = ['http://example.invalid/fake-secret-value', ...[' ', '\t', '\n', '"', "'", '\\'].map((c) => `${WEBHOOK}${c}x`)]
+  for (const url of bad) {
+    const box = sandbox(t)
+    const result = box.run('alert.sh', [RECOVERED], { ALERT_DISCORD_WEBHOOK_URL: url })
+    assert.equal(result.status, 1, JSON.stringify(url))
+    assert.ok(!result.output.includes('fake-secret-value'), result.output)
+    assert.deepEqual(box.sends(), [], JSON.stringify(url))
+  }
+})
+
+/** 상태 확인 본문을 차례대로 주고, 알림을 [몇 번째 확인, 문장]으로 돌려준다. */
+const watch = (t, checks, env = {}) => {
+  const box = sandbox(t)
+  writeFileSync(join(box.root, 'checks'), checks.map((body) => `${body}\n`).join(''))
+  const result = box.run('watch.sh', [], { ALERT_DISCORD_WEBHOOK_URL: WEBHOOK, ...env })
+  assert.equal(result.signal, 'SIGTERM', result.output)
+  const alerts = box.sends().map((line) => [Number(line.split(' ')[0]), line.match(/\[Timebar Diary\] (.*?)"\}/)[1]])
+  return { box, alerts }
+}
+
+test('두 번 실패로는 알리지 않고 세 번째에 한 번만 알린다', shell, (t) => {
+  assert.deepEqual(watch(t, [DOWN, DOWN, UP, DOWN, DOWN]).alerts, [])
+  const { box, alerts } = watch(t, [DOWN, DOWN, DOWN, DOWN, DOWN, DOWN])
+  assert.deepEqual(alerts, [[3, STOPPED]])
+  assert.match(box.log('checked'), /--max-time 15 .*http:\/\/web\/healthz\/api$/m)
+  assert.deepEqual([...new Set(box.log('slept').trim().split('\n'))], ['60'])
+  assert.match(watch(t, [UP], { WATCH_URL: 'https://example.invalid/healthz/api' }).box.log('checked'), / https:\/\/example\.invalid\/healthz\/api$/m)
+})
+
+test('복구는 한 번 알린다', shell, (t) => {
+  assert.deepEqual(watch(t, [DOWN, DOWN, DOWN, UP, UP, UP]).alerts, [[3, STOPPED], [4, RECOVERED]])
+})
+
+test('전송이 실패하면 다음 차례에 다시 보낸다', shell, (t) => {
+  const { alerts } = watch(t, [DOWN, DOWN, DOWN, DOWN, DOWN, UP, UP, UP], { FAIL_SENDS: '1 3' })
+  assert.deepEqual(alerts, [[3, STOPPED], [4, STOPPED], [6, RECOVERED], [7, RECOVERED]])
+})
+
+test('200이어도 UP이 아니면 실패로 센다', shell, (t) => {
+  assert.deepEqual(watch(t, ['<!doctype html><title>Timebar Diary</title>', DOWN, '']).alerts, [[3, STOPPED]])
+})
+
+const DOTENV = `ALERT_DISCORD_WEBHOOK_URL=${WEBHOOK}\n`
+const backup = (t, env) => {
+  const box = sandbox(t, DOTENV)
+  const result = box.run('backup.sh', [], env)
+  const saved = existsSync(join(box.root, 'infra/deploy/backups')) ? readdirSync(join(box.root, 'infra/deploy/backups')) : []
+  return { box, result, saved }
+}
+
+test('백업이 실패하면 알리고 종료 코드 1을 지킨다', shell, (t) => {
+  for (const DUMP of ['fail', 'empty']) {
+    const { box, result } = backup(t, { DUMP })
+    assert.equal(result.status, 1, `${DUMP}: ${result.output}`)
+    assert.equal(box.sends().length, 1, DUMP)
+    assert.ok(box.sends()[0].includes(BACKUP_FAILED))
+  }
+})
+
+test('백업이 신호로 끊겨도 알린다', shell, (t) => {
+  const { box, result } = backup(t, { DUMP: 'term' })
+  assert.equal(result.status, 143, result.output)
+  assert.equal(box.sends().length, 1)
+})
+
+test('알림이 실패해도 종료 코드는 같다', shell, (t) => {
+  for (const env of [{ FAIL_SENDS: '1' }, { ALERT_DISCORD_WEBHOOK_URL: 'http://example.invalid/x' }]) {
+    const { result } = backup(t, { DUMP: 'fail', ...env })
+    assert.equal(result.status, 1, result.output)
+  }
+  const { result } = backup(t, { DUMP: 'term', FAIL_SENDS: '1' })
+  assert.equal(result.status, 143, result.output)
+})
+
+test('백업이 성공하면 알리지 않는다', shell, (t) => {
+  const { box, result, saved } = backup(t, { DUMP: 'ok' })
+  assert.equal(result.status, 0, result.output)
+  assert.deepEqual(box.sends(), [])
+  assert.ok(saved.some((name) => name.endsWith('.sql')), saved.join())
+})
+
+/** umask 077로 받은 것처럼 scripts/deploy를 소유자만 읽게 만들고 release.sh를 돌린다. */
+const release = (t, fakes = {}) => {
+  const box = sandbox(t, 'IMAGE_TAG=\n')
+  const scripts = join(box.root, 'scripts/deploy')
+  for (const name of readdirSync(scripts)) chmodSync(join(scripts, name), 0o600)
+  chmodSync(scripts, 0o700)
+  chmodSync(join(box.root, 'infra/deploy/.env'), 0o600)
+  for (const [name, body] of Object.entries(fakes)) {
+    writeFileSync(join(box.root, 'bin', name), `#!/bin/sh\n${body}`)
+    chmodSync(join(box.root, 'bin', name), 0o755)
+  }
+  return { box, result: box.run('release.sh', ['a'.repeat(40)]) }
+}
+
+test('배포는 up 전에 감시 컨테이너가 스크립트를 읽을 수 있게 한다', shell, (t) => {
+  const { box, result } = release(t)
+  assert.equal(result.status, 0, result.output)
+  const [directory, ...files] = box.log('modes-at-up').trim().split('\n')
+  assert.match(directory, /^d.{6}r.x/)
+  assert.equal(files.length, 4)
+  for (const line of files) assert.match(line, /^-.{6}r/)
+  // 비밀값이 든 .env의 권한은 그대로다
+  assert.equal(statSync(join(box.root, 'infra/deploy/.env')).mode & 0o077, 0)
+})
+
+test('권한을 바꾸지 못해도 배포는 계속한다', shell, (t) => {
+  const { box, result } = release(t, { chmod: 'exit 1\n' })
+  assert.equal(result.status, 0, result.output)
+  assert.match(box.log('infra/deploy/.release-state'), /^a{40}$/m)
+})

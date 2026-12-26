@@ -4,6 +4,7 @@ package kr.timebar.diary.operations;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.feature.*;
 import kr.timebar.diary.common.*;
+import io.micrometer.core.instrument.MeterRegistry;
 import kr.timebar.diary.mentor.MentorStore;
 import kr.timebar.diary.security.CurrentUser;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -26,8 +27,9 @@ public class AdminService {
     private final AdminTwoFactorStore twoFactor;
     private final SettingsService settings;
     private final MentorStore mentors;
-    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, MentorStore mentors) {
-        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.settings = settings; this.mentors = mentors;
+    private final MeterRegistry meters;
+    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, MentorStore mentors, MeterRegistry meters) {
+        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.settings = settings; this.mentors = mentors; this.meters = meters;
     }
     /** 관리자 역할이 하나라도 있는 활성 계정인지 확인한다(관리자 창 입장·통계). */
     public void requireAdmin() {
@@ -205,7 +207,7 @@ public class AdminService {
         requireAdmin(); return Map.of("users", users.count(), "activeUsers", users.findAll().stream().filter(UserEntity::isActive).count(), "tickets", store.allOwners(FeatureType.TICKET).size(), "communities", store.all(FeatureStore.SYSTEM, FeatureType.COMMUNITY).size());
     }
     public Map<String,Object> monitoring() {
-        require(SYSTEM); Runtime runtime = Runtime.getRuntime(); return Map.of("uptimeMs", java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime(), "heapUsedBytes", runtime.totalMemory() - runtime.freeMemory(), "heapMaxBytes", runtime.maxMemory(), "processors", runtime.availableProcessors());
+        require(SYSTEM); Runtime runtime = Runtime.getRuntime(); return Map.of("uptimeMs", java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime(), "heapUsedBytes", runtime.totalMemory() - runtime.freeMemory(), "heapMaxBytes", runtime.maxMemory(), "processors", runtime.availableProcessors(), "requests", RequestMetrics.read(meters));
     }
     public Map<String,Object> settings() { require(SYSTEM); return store.optional(FeatureStore.SYSTEM, FeatureType.SETTING, "admin").orElse(Map.of("version", 0, "value", Map.of())); }
     @Transactional(isolation = Isolation.READ_COMMITTED)

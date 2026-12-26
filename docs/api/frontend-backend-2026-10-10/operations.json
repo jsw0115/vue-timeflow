@@ -829,6 +829,41 @@
     "public": false,
     "responseSchema": {
       "type": "object",
+      "properties": {
+        "requests": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "serverErrors": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unavailable": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "averageMs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "maxMs": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "count",
+            "serverErrors",
+            "unavailable",
+            "averageMs",
+            "maxMs"
+          ],
+          "additionalProperties": false
+        }
+      },
       "additionalProperties": true
     },
     "externalBoundary": false

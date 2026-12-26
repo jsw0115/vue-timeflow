@@ -1,12 +1,13 @@
 # 운영·사용·장애 대응 매뉴얼
 
-작성일 2026-10-31. 수정일 2026-12-26(선배 인증 자료·계정 직접 정지, 관리자 2단계 인증, 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화의 현재 비밀번호 확인). 실제 운영 서버·도메인·담당자·SLA가 확정된 상태는 아닙니다. 아래를 배포 전 운영 기준으로 사용합니다.
+작성일 2026-10-31. 수정일 2026-12-26(선배 인증 자료·계정 직접 정지, 관리자 2단계 인증, 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화의 현재 비밀번호 확인, 모니터링과 알림). 실제 운영 서버·도메인·담당자·SLA가 확정된 상태는 아닙니다. 아래를 배포 전 운영 기준으로 사용합니다.
 
 ## 목차
 
 - [사용자 기본 안내](#사용자-기본-안내)
 - [운영자 점검](#운영자-점검)
 - [장애 대응](#장애-대응)
+- [모니터링과 알림](#모니터링과-알림)
 - [백업·보안·데이터 요청](#백업보안데이터-요청)
 - [선배 인증 자료와 계정 직접 정지](#선배-인증-자료와-계정-직접-정지)
 - [관리자 2단계 인증](#관리자-2단계-인증)
@@ -29,7 +30,7 @@ AI·음성·외부 캘린더·실결제 등은 제공자 미연결 경계입니�
 | 매주 제안 | 복원 표본·용량 증가·느린 조회·로그 접근·공유/만료 | 운영 정책·보관 기간과 일치하는지 확인 |
 | 매월·변경 시 | 의존성·인증서·키·계정·비용·권한·삭제 정책 | 별도 검증 후 변경, 무조건 최신 교체 금지 |
 
-위 주기는 제안이며 자동 스케줄러가 이미 등록된 것은 아닙니다. 알림 채널·담당자·당직·에스컬레이션·실제 임계값을 서비스 출시 전에 확정합니다. 현재 healthz는 웹 응답이며 내부 API·DB·Redis 상태를 모두 보장하지 않습니다.
+위 주기는 제안이며 자동 스케줄러가 이미 등록된 것은 아닙니다. 알림 채널은 Discord입니다(DEC-59). 담당자·당직·에스컬레이션·실제 임계값을 서비스 출시 전에 확정합니다. `/healthz`는 웹만 확인합니다. API·DB·Redis까지는 `/healthz/api`가 확인합니다([모니터링과 알림](#모니터링과-알림)).
 
 ```bash
 # 프로젝트 루트, 운영 .env가 준비된 승인 계정에서 조회합니다.
@@ -38,6 +39,7 @@ docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml logs --t
 docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml exec -T api \
   wget -q -O - http://127.0.0.1:8080/actuator/health
 curl --fail http://127.0.0.1:8088/healthz
+curl --fail http://127.0.0.1:8088/healthz/api
 ```
 
 HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵니다. 로그를 공유하기 전 사용자 정보·키·요청 내용을 확인합니다. 운영자 API는 프록시 외부 차단과 ADMIN 검사를 모두 고려해 승인된 내부 접근 경로를 사용합니다.
@@ -56,6 +58,7 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
 | 현상 | 먼저 확인할 항목 |
 | --- | --- |
 | 웹 502 | API health·서비스 이름·DB 의존·프록시 DNS 재조회 |
+| 멈춤 알림("서비스가 3번 연속 응답하지 않아요") | `ps`에서 멈췄거나 unhealthy인 서비스를 보고 `logs --tail=100 api`·`logs --tail=100 web`을 확인합니다. DB·Redis 확인이 실패하면 API 로그에 `DataSource health check failed`·`Redis health check failed` 경고가 남습니다. 모두 정상이면 `watch`가 보는 주소를 직접 확인합니다(`WATCH_URL`, 빈칸이면 서버에서 `curl --fail http://127.0.0.1:8088/healthz/api`) |
 | 로그인 401 | 토큰 만료·refresh·계정 상태·키/issuer 변경·전체 세션 무효화 |
 | 데이터 404 | 존재 여부·소유권·차단·공유/파일 만료. 무조건 데이터 삭제로 해석 금지 |
 | 409 | 오래된 version·중복·동시 잠금. 사용자 변경 보존 후 재조회 |
@@ -63,6 +66,120 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
 | 파일 413 | Nginx 본문 11m·Spring 파일 10MB/요청 11MB 설정 확인. 배포된 nginx.conf가 2026-11-17 이전 값(10m)인지 확인 |
 | 연동 503 | capability·제공자 준비 여부. 현재는 예상된 미연결일 수 있음 |
 | DB 오류 | 대상 schema·계정·이력·자원. clean·history 삭제·볼륨 삭제 금지 |
+
+## 모니터링과 알림
+
+알림은 두 가지입니다. 서비스가 멈추거나 돌아왔을 때는 `watch`가, DB 백업이 실패했을 때는 `backup.sh`가 `scripts/deploy/alert.sh`로 Discord 웹훅에 보냅니다. 웹훅 주소는 비밀값이라 env 파일에만 둡니다. 비어 있으면 보내지 않고 `알림이 꺼져 있어요`를 출력하며, 감시와 백업은 그대로 동작합니다. 확인한 범위는 07 RUN-372~RUN-374이고 실제 Discord와 도메인에서의 확인은 [backlog IMP-090](../releases/backlog.md)에 남아 있습니다.
+
+| `infra/deploy/.env` | 뜻 |
+| --- | --- |
+| `ALERT_DISCORD_WEBHOOK_URL` | Discord 웹훅 주소. `https://` 주소를 따옴표 없이 적습니다 |
+| `COMPOSE_PROFILES` | 선택 서비스. `watch`, `kuma`, `watch,kuma` 또는 빈칸 |
+| `WATCH_URL` | 감시할 주소. 빈칸이면 같은 서버의 `http://web/healthz/api` |
+
+### 켜는 순서
+
+1. `.env`에 `ALERT_DISCORD_WEBHOOK_URL`을 넣고 `COMPOSE_PROFILES=watch`를 적습니다.
+2. `sh scripts/deploy/alert.sh "알림 시험이에요."`를 실행해 채널에 글이 오는지 봅니다. 성공하면 아무것도 출력하지 않습니다. 문장에는 큰따옴표와 역슬래시를 넣지 않습니다.
+3. 배포합니다(`sh scripts/deploy/release.sh <전체 40자리 SHA>`, HTTPS 서버는 뒤에 `--https`).
+4. 배포 뒤 `ps`에서 `watch`가 `Up`인지 보고, 시험 알림을 다시 보냅니다. 서버에서 보낸 것과 `watch` 컨테이너에서 보낸 것 두 건이 오면 컨테이너에도 값이 들어간 것입니다. 로그는 정상이면 비어 있습니다.
+
+   ```bash
+   docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml ps
+   sh scripts/deploy/alert.sh "알림 시험이에요."
+   docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml exec watch sh /deploy/alert.sh "알림 시험이에요."
+   docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml logs watch
+   ```
+
+`watch`는 60초마다 확인해 3번 연속 실패하면 한 번(대략 2~4분 뒤), 다시 정상이면 한 번 알립니다. 전송에 실패하면 다음 차례에 다시 보냅니다. 감시 컨테이너가 다시 시작되면 상태를 잊으므로, 멈춘 동안이면 한 번 더 알리고 그사이 돌아왔으면 복구 알림이 없습니다.
+
+### 바꾸기와 끄기
+
+- `.env`의 웹훅 주소나 `WATCH_URL`을 바꾸면 컨테이너를 다시 만듭니다. `restart`로는 새 값이 들어가지 않습니다. `--no-deps`를 빼면 `web`·`api` 같은 의존 서비스도 `.env`의 값(`IMAGE_TAG` 등)으로 다시 만들어질 수 있습니다.
+
+  ```bash
+  docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml up -d --no-deps watch
+  ```
+
+- `watch.sh`를 고쳐 받았으면 `watch`를 다시 시작합니다. 배포는 Compose 설정이 그대로면 이 컨테이너를 다시 만들지 않습니다. `release.sh`를 거치지 않고 `git pull`로 직접 받았고 umask가 좁으면(예: 077) 먼저 읽기 권한을 엽니다(`release.sh`는 배포할 때 이 명령을 실행합니다).
+
+  ```bash
+  chmod -R go+rX scripts/deploy
+  docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml restart watch
+  ```
+
+- 끌 때는 `.env`의 `COMPOSE_PROFILES`에서 `watch`를 빼고 컨테이너를 지웁니다. 값만 비우고 배포하면 떠 있던 컨테이너는 남습니다.
+
+  ```bash
+  docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml --profile watch rm -sf watch
+  ```
+
+### 다른 컴퓨터에서 감시하기(권장)
+
+같은 서버에서 돌리는 감시는 서버 전체나 네트워크가 멈추면 함께 멈춥니다. Docker가 있는 다른 컴퓨터에서 돌립니다. 그 컴퓨터에서 열리는 `/healthz/api` 주소(HTTPS 배포)가 필요합니다.
+
+1. 저장소의 `scripts/deploy` 폴더를 같은 경로 모양(`scripts/deploy`)으로 옮깁니다.
+2. 값 두 개만 든 `watch.env`를 만들고 `chmod 600 watch.env`를 실행합니다. 따옴표를 넣지 않습니다. `WATCH_URL`을 비우면 Compose 안의 주소를 보므로 반드시 적습니다.
+
+   ```
+   ALERT_DISCORD_WEBHOOK_URL=<웹훅 주소>
+   WATCH_URL=https://<도메인>/healthz/api
+   ```
+
+3. `scripts` 폴더가 있는 곳에서 실행하고, 시험 알림을 보냅니다.
+
+   ```bash
+   docker run -d --name timeflow-watch --init --restart unless-stopped --env-file watch.env \
+     -v "$PWD/scripts/deploy:/deploy:ro" nginx:1.28-alpine sh /deploy/watch.sh
+   docker exec timeflow-watch sh /deploy/alert.sh "알림 시험이에요."
+   docker logs timeflow-watch
+   ```
+
+4. 서버의 `watch`는 끕니다(위 '끄기'). 서버 `.env`의 `ALERT_DISCORD_WEBHOOK_URL`은 백업 실패 알림이 쓰므로 남깁니다.
+
+값을 바꾸면 `docker rm -f timeflow-watch` 뒤에 다시 실행합니다.
+
+### 상태 확인 주소
+
+| 주소 | 확인하는 것 |
+| --- | --- |
+| `/healthz` | 웹(Nginx)만 |
+| `/healthz/api` | API·DB·Redis. 정상이면 200과 `{"status":"UP"}` |
+
+`/healthz/api`는 상태 코드와 본문의 `UP`을 함께 봅니다. API나 DB에 문제가 있으면 200이 아니고(예: 503, 502, 504), 이 주소가 없는 이전 웹 이미지는 200과 첫 화면을 줍니다. `/actuator/`는 밖에서 404입니다.
+
+서버가 시작된 뒤의 요청 수, 5xx, 응답 시간은 관리자 화면 `/admin/logs`에 있습니다. 배포한 서버에서는 관리자 접속 길(DEC-36)이 생길 때까지 열 수 없습니다. 알림은 이 화면과 상관없이 동작합니다.
+
+### 백업 예약
+
+`backup.sh`는 어떤 이유로든 실패하면 알리고 종료 코드는 그대로 둡니다. 예약은 배포 계정의 `crontab -e`에 직접 넣습니다. 아래는 서버 시간 매일 4시의 예입니다.
+
+```
+0 4 * * * sh /opt/timeflow/scripts/deploy/backup.sh >> "$HOME/timeflow-backup.log" 2>&1
+```
+
+**백업이 실행되지 않은 날은 알림이 없습니다**(예약 누락, 서버 꺼짐, 출력 파일을 열 수 없는 경우). `infra/deploy/backups`에 새 파일이 생기는지 매일 확인합니다. 백업 파일은 자동으로 지우지 않으므로 다른 곳에 복사한 뒤 정리합니다.
+
+### 요청 번호로 로그 잇기
+
+접근 로그 한 줄은 `연결한 IP [시각] "메서드 경로" 상태 업스트림상태 크기 걸린시간 요청번호`입니다. 쿼리 문자열, Referer, User-Agent는 적지 않고 공개 포트폴리오의 링크 토큰은 `***`로 적습니다. 시각과 경로로 `web` 로그에서 요청을 찾고, 끝의 번호로 `api` 로그를 찾습니다. API 로그는 `[요청번호]` 자리에 같은 값을 찍습니다.
+
+```bash
+docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml logs web | grep '" 50[0-9] '
+docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml logs api | grep '<요청 번호>'
+```
+
+정상 요청은 API 로그에 줄이 없을 수 있고, 채팅 전송과 예약 작업의 로그에는 번호가 없습니다. 로그는 컨테이너마다 10MB 파일 5개까지이며 **배포로 컨테이너를 새로 만들면 이전 로그가 사라집니다.** 조사할 것이 있으면 배포 전에 저장합니다. 접근 로그의 IP는 사용자의 IP가 아니라 앞단 프록시(HTTPS 배포의 Caddy)나 Docker의 주소입니다. 저장한 로그는 개인정보가 있을 수 있는 자료로 다룹니다.
+
+### Uptime Kuma(선택)
+
+가동 이력을 화면으로 보고 싶을 때 켭니다. **알림은 `watch`와 Uptime Kuma 가운데 하나만 켭니다.**
+
+1. `.env`의 `COMPOSE_PROFILES`에 `kuma`를 적고 `docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml up -d kuma`를 실행합니다.
+2. `ssh -L 3001:127.0.0.1:3001 <계정>@<서버>`로 잇고 `http://localhost:3001`을 열어 **바로** 관리자 계정을 만듭니다. 처음 연 사람이 계정을 만듭니다.
+3. 감시를 더합니다. 종류는 HTTP(s) 키워드, URL은 `http://web/healthz/api`, 키워드는 `"status":"UP"`, 간격 60초, 재시도 3입니다.
+
+설정은 이 도구의 화면에서만 하며 `kuma_data` 볼륨에 저장됩니다(알림 웹훅 주소 포함). 끄는 방법은 `watch`와 같고 이름만 `kuma`로 바꿉니다.
 
 ## 백업·보안·데이터 요청
 

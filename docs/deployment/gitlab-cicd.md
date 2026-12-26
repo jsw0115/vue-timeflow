@@ -26,12 +26,12 @@ flowchart LR
 | [HTTPS Compose](../../infra/deploy/compose.https.yml), [Caddyfile](../../infra/deploy/Caddyfile) | 도메인 인증서 발급·갱신 및 HTTPS |
 | [Nginx](../../infra/deploy/nginx.conf) | SPA 새로고침, 같은 도메인의 /api, 채팅 SSE, API 교체 후 DNS 재조회 |
 | [환경 예시](../../infra/deploy/.env.example) | 이미지 경로·SHA·DB/Redis/JWT 값·도메인 |
-| [릴리스](../../scripts/deploy/release.sh), [백업](../../scripts/deploy/backup.sh) | 기존 DB 백업, 이미지 교체, health 대기, 성공한 SHA 기록 |
+| [릴리스](../../scripts/deploy/release.sh), [백업](../../scripts/deploy/backup.sh), [알림](../../scripts/deploy/alert.sh), [감시](../../scripts/deploy/watch.sh) | 기존 DB 백업, 이미지 교체, health 대기, 성공한 SHA 기록, 멈춤·백업 실패 알림 |
 | [.dockerignore](../../.dockerignore) | 비밀 파일·원본 소스·로컬 DB 백업을 이미지 컨텍스트에서 제외 |
 
 Linux 웹은 루트 /에 배포한다. Linux 이미지 빌드는 VITE_API_BASE_URL을 비워 같은 출처의 /api를 사용한다. Pages는 별도 HTTPS API 주소를 VITE_API_BASE_URL로 지정할 수 있다. Capacitor/Electron 설치 파일은 이번 파이프라인에서 만들지 않는다.
 
-2026-10-31 재검토 기준으로 서버에는 ACTIVE 계정 및 ADMIN 권한 검사가 구현되어 있고 Nginx의 `/api/admin` 외부 차단도 유지한다. actuator·Swagger도 외부 프록시에서 차단하고 health는 컨테이너 내부에서 확인한다. 과거 52개 stub·5개 메모리 API 설명 대신 [최신 277개 API 계약](../api/frontend-backend-2026-10-10/README.md)을 참고한다. 일부 화면의 로컬 저장과 외부 제공자 미연결은 남아 있으며 배포 설정이 전체 기능의 서버 연동을 구현하는 것은 아니다.
+2026-10-31 재검토 기준으로 서버에는 ACTIVE 계정 및 ADMIN 권한 검사가 구현되어 있고 Nginx의 `/api/admin` 외부 차단도 유지한다. actuator·Swagger도 외부 프록시에서 차단한다. health는 `/healthz/api`로 정상·이상만 답하고 상세는 컨테이너 안에서도 내지 않는다. 원인은 `ps`와 API 로그로 확인한다. 과거 52개 stub·5개 메모리 API 설명 대신 [최신 277개 API 계약](../api/frontend-backend-2026-10-10/README.md)을 참고한다. 일부 화면의 로컬 저장과 외부 제공자 미연결은 남아 있으며 배포 설정이 전체 기능의 서버 연동을 구현하는 것은 아니다.
 
 ## 2. 로컬 변경을 GitLab에 올리기
 
@@ -111,6 +111,9 @@ nano infra/deploy/.env
 | APP_DOMAIN | 실제 소유한 도메인 |
 | APP_ORIGIN | 새 서버는 관리자 2단계 인증 등록을 마칠 때까지 http://localhost:8088, 공개할 때 https://<실제 APP_DOMAIN> |
 | HOLIDAYS_REFRESH | 기본 true. 아래 바깥 요청을 막아야 하면 false |
+| COMPOSE_PROFILES | 선택 서비스. 빈칸, `watch`(멈춤 알림), `kuma`(Uptime Kuma), `watch,kuma`. 켜고 끄는 방법은 [운영 매뉴얼](../operations/runbook.md#모니터링과-알림) |
+| ALERT_DISCORD_WEBHOOK_URL | 멈춤·백업 실패 알림의 Discord 웹훅. 비밀값이며 따옴표 없이 적는다. 비어 있으면 알리지 않는다 |
+| WATCH_URL | `watch`가 확인할 주소. 빈칸이면 같은 서버의 `http://web/healthz/api` |
 
 API 서버는 업무일지의 한국 공휴일을 갱신하려고 시작할 때와 하루 한 번 `https://holidays.hyunbin.page/{연도}.json`에 요청합니다(올해·내년, 2026-12-23 추가). 보내는 것은 연도뿐이고 계정이나 업무 내용은 보내지 않습니다. 방화벽으로 막혔거나 응답이 잘못되면 가진 목록을 그대로 쓰고 서비스는 계속됩니다. 목록이 없는 연도는 화면에 "공휴일 자료 없음"으로 나옵니다. 내장 목록은 2025~2027년입니다.
 
@@ -155,15 +158,16 @@ APP_DOMAIN·APP_ORIGIN을 채운 뒤 실행한다.
 sh scripts/deploy/release.sh '<같은 성공 커밋 SHA>' --https
 docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml -f infra/deploy/compose.https.yml ps
 curl --fail https://<실제-도메인>/healthz
+curl --fail https://<실제-도메인>/healthz/api
 ```
 
 Caddy가 실제 도메인의 인증서를 발급·갱신하고 HTTP를 HTTPS로 전환한다. [HTTPS 설명](https://caddyserver.com/docs/caddyfile/concepts)을 참고한다. 기존 HTTPS 프록시가 있다면 overlay 대신 127.0.0.1:8088로 전달하고 SSE buffering·timeout 및 X-Forwarded-Proto를 맞춘다.
 
-브라우저에서 로그인·새로고침·채팅·멘션·활성 상태를 점검한다. healthz는 웹 health이므로 API 상태는 내부에서 확인한다.
+브라우저에서 로그인·새로고침·채팅·멘션·활성 상태를 점검한다. `/healthz`는 웹 health이고, API·DB·Redis까지는 `/healthz/api`의 `{"status":"UP"}`으로 확인한다. health 응답에는 상세가 없다. `UP`이 아니면 서비스 상태와 API 로그를 본다. DB·Redis 확인이 실패하면 API 로그에 `DataSource health check failed`·`Redis health check failed` 경고가 남는다.
 
 ```bash
-docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml exec -T api \
-  wget -q -O - http://127.0.0.1:8080/actuator/health
+docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml ps
+docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml logs --tail=100 api
 ```
 
 ## 8. 다음 릴리스·백업·롤백
@@ -178,7 +182,9 @@ sh scripts/deploy/release.sh '<새 성공 커밋 SHA>' --https
 
 스크립트는 이미지 pull 후 기존 DB 컨테이너가 있으면 백업한다. DB가 멈춰 백업에 실패하면 배포를 중단한다. up --wait 성공 후 `.env`의 IMAGE_TAG와 `.release-state`를 갱신하며 DB/Redis/인증서 볼륨을 유지한다. 백업은 infra/deploy/backups에 저장하며 별도 저장소로 복사·보관한다. 최초 설정 후 `.env.example`로 `.env`를 다시 덮어쓰지 않는다.
 
-수동 백업: `sh scripts/deploy/backup.sh`. 코드만 되돌릴 때는 호환 가능한 이전 성공 SHA로 같은 릴리스 명령을 사용한다. 스키마가 변경됐다면 구버전 앱과 호환되는지 먼저 확인한다. 이 명령은 DB migration을 되돌리지 않는다. DB 복구는 백업과 별도 계획으로 수행한다. 볼륨을 삭제하는 docker compose down -v는 업데이트·롤백에 사용하지 않는다.
+로그 용량 설정이 없던 서버를 올리면 모든 서비스의 Compose 설정이 바뀌므로, 새 환경변수를 넣지 않아도 그 배포에서 DB와 Redis 컨테이너가 한 번 다시 만들어진다(볼륨은 유지).
+
+수동 백업: `sh scripts/deploy/backup.sh`. 코드만 되돌릴 때는 호환 가능한 이전 성공 SHA로 같은 릴리스 명령을 사용한다. 스키마가 변경됐다면 구버전 앱과 호환되는지 먼저 확인한다. 이 명령은 DB migration을 되돌리지 않는다. DB 복구는 백업과 별도 계획으로 수행한다. 볼륨을 삭제하는 docker compose down -v는 업데이트·롤백에 사용하지 않는다. `/healthz/api`가 없는 이전 이미지로 되돌리면 `watch`는 멈춤으로 알리므로, 그동안은 [감시를 끈다](../operations/runbook.md#바꾸기와-끄기)(다른 컴퓨터의 감시 컨테이너도 멈춘다).
 
 ## 9. 오류 및 검증 범위
 
