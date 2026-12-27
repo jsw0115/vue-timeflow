@@ -77,6 +77,38 @@ test('작성 화면: 기록 날짜를 바꾸면 달력과 일정이 따라가고
   })
 })
 
+test('화면을 연 채 하루 시작 시각을 넘기면 요약의 오늘이 따라가고, 적던 기록 날짜와 글은 그대로다', async () => {
+  const diaries = [diary('a', '2026-12-27', { tags: ['지난주'] }), diary('b', '2026-12-28', { tags: ['새주'] })]
+  const stubs = ['StorageNote', 'ListLoadState', 'RouterLink', 'AppIcon', 'PageActions', 'ConflictCompare', 'SaveStatus', 'EditPresence', 'TagMentionInput', 'DayRecords']
+  const { createRouter, createMemoryHistory } = await import('vue-router')
+  // 서울 12-28(월) 03:59:50 = 계정의 12-27(일). 30초 뒤에는 새 주의 월요일이다
+  await withRecords({ diaries, now: '2026-12-27T18:59:50Z', timeZone: 'Asia/Seoul', startHour: 4 }, async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] })
+    await router.push('/diary/entry')
+    // v-model이 다시 그릴 때 읽는 DOM 전역
+    Object.assign(globalThis, { document: { body: {}, activeElement: null }, Document: class {}, ShadowRoot: class {} })
+    const entry = await drawn(ENTRY, {}, stubs, [router])
+    const summary = await drawn(SUMMARY, {}, stubs)
+    try {
+      const vm = entry.app._instance.setupState
+      vm.entryTitle = '적던 제목'
+      vm.body = '적던 글'
+      await settle()
+      assert.match(entry.text(), /#지난주/)
+      assert.doesNotMatch(entry.text() + summary.text(), /#새주/)
+      mock.timers.tick(30000)
+      await settle()
+      assert.match(summary.text(), /#새주/, '기간 요약')
+      assert.match(entry.text(), /#새주/, '이번 주 요약')
+      assert.doesNotMatch(entry.text(), /#지난주/)
+      assert.deepEqual([vm.entryDate, vm.entryTitle, vm.body, vm.isDirty], ['2026-12-27', '적던 제목', '적던 글', true])
+    } finally {
+      entry.app.unmount(); summary.app.unmount()
+      for (const name of ['document', 'Document', 'ShadowRoot']) delete globalThis[name]
+    }
+  })
+})
+
 /** 로그아웃 상태의 다이어리·일정과 계정 시각 설정을 두고 시험한 뒤 되돌린다. */
 async function withRecords({ diaries = [], events = [], now, timeZone = '', startHour = 0 }, run) {
   const { diaryStore } = await load('store/writing.js')
@@ -84,7 +116,7 @@ async function withRecords({ diaries = [], events = [], now, timeZone = '', star
   const { dayBoundary } = await load('features/records/dayBoundary.mjs')
   const { refreshToday } = await load('store/plannerDate.js')
   const keep = [diaryStore.local.value, eventStore.local.value]
-  if (now) mock.timers.enable({ apis: ['Date'], now: Date.parse(now) })
+  if (now) mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.parse(now) })
   diaryStore.local.value = diaries
   eventStore.local.value = events
   Object.assign(dayBoundary.state, { timeZone, startHour })
