@@ -33,3 +33,9 @@
 - P5 완료(d8a52336, f74ca1f9). 메뉴 공개 대상 `/diary/summary`(DESIGN.md D10·숨김 목록도 갱신). 범위 밖 기록: DiaryListView 기본 달이 localDate(), "하이라이트로 저장"이 저장 없이 성공 표시(기존). 결정: 같은 날 여러 편은 날마다 한 번만 셈, 태그는 tags+본문 #태그.
 - P7 완료(e22b9634, a83bd802, d700977d). 2차 P11에 줄 것(`frontend/src/store/categories.js`): `categories`(reactive {items:[{id,label,color,subs}], version, status:'signedOut'|'loading'|'ready'|'failed', saving, message}), `categoryColor(name)`, `categoryText(name)`(기본 7개만 번역), `loadCategories()`, `saveCategories(items, base?)`. option value는 label 원문, 표시는 categoryText. 기록의 지금 분류가 목록에 없어도 선택지에 남긴다. PostComposer의 머니로그 분류는 별개라 바꾸지 않는다.
   - 문서: docs/api에 categories 구역 값 모양·한도(30개, 이름 60자, 하위 20개)·400·409. 범위 밖 기록: validateDashboard `size` 없음·work-privacy `portfolioVisibility: null`이면 500 가능(미확인).
+- P6 완료(0c4f6a51, ca517f1f). 문서: docs/planning/traceability.md의 FD-14, backlog, frontend/scripts/api-inventory.mjs 34행 문구 검토. 결정: 저장한 적 없으면 같은 보기에서도 저장 가능, 다른 기기 변경은 다시 열 때 반영.
+- 1차 일곱 개 모두 병합. 다음: 합친 화면 시험·빌드, 서버 시험, 검토 에이전트.
+- 1차 검토 에이전트 a74651d806572b046 실행 중(폴더 `.claude/worktrees/review1`, 끝나면 제거). 합친 HEAD 1fd54ef2에서 서버 시험·화면 시험·빌드 실행 중(scratchpad w1-be/w1-fe/w1-build.log).
+- 1차 게이트 통과(HEAD 1fd54ef2): 서버 919/0, 화면 2738/0, build:web 통과. 검토 결과 대기.
+- 2차 지시에 덧붙일 것: P11은 `store/categories.js`가 loading·failed면 items가 빈다(할 일 4: 불러오지 못해도 기본 목록으로 써야 함) → 필요하면 categories.js에 기본 목록 export를 더할 수 있게 맡는 파일에 포함.
+- 1차 검토 결과 5건: [중] P4 PUT 응답 유실 뒤 고른 시각과 다른 일정이 성공 처리 / [낮] P7 409 뒤 재읽기 실패에 "불러왔어요" / [낮] P7 저장 전 GET 실패에 "저장됐는지 확인 못 함" / [낮] P5 화면을 연 채 날짜가 바뀌면 오늘 미갱신 / [낮] P7 포커스 시험이 소스 글자만 봄. P4·P5·P7에 반려. P1·P2·P3·P6 결함 없음.
