@@ -72,6 +72,7 @@ class WithdrawalHttpTest {
     private static final Duration GRACE = Duration.ofDays(30), TICK = Duration.ofNanos(1000);
 
     @Autowired MockMvc mvc;
+    @Autowired kr.timebar.diary.auth.SignupLimiter signupLimiter;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactionManager;
@@ -88,6 +89,7 @@ class WithdrawalHttpTest {
         new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V16__account_withdrawal.sql")).execute(source);
     }
     @BeforeEach void clean() {
+        ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
         for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
     @AfterEach void restoreClock() { clock(Clock.systemUTC()); }

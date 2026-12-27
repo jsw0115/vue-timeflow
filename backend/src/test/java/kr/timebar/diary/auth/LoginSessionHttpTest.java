@@ -73,6 +73,7 @@ class LoginSessionHttpTest {
     private static final String LOCKED = "로그인 시도가 너무 많아 잠시 후 다시 시도해주세요.";
 
     @Autowired MockMvc mvc;
+    @Autowired SignupLimiter signupLimiter;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
@@ -87,6 +88,7 @@ class LoginSessionHttpTest {
     record Signed(String id, String email, String access, String refresh, Cookie device) { }
 
     @BeforeEach void clean() {
+        ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
         clock(Clock.systemDefaultZone());
         for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
@@ -144,6 +146,19 @@ class LoginSessionHttpTest {
     private void succeeds(Reply reply) { assertEquals(2, reply.status() / 100, reply.body().toString()); }
 
     // --- refresh 토큰 묶음 ---
+
+    @Test void aBurstOfSignupsFromOneAddressIsA429AndTheAccountIsNotMade() throws Exception {
+        for (int i = 0; i < SignupLimiter.MAX_PER_WINDOW; i++) assertEquals(201, signupFrom("203.0.113.7", i));
+        assertEquals(429, signupFrom("203.0.113.7", 99));
+        assertEquals(SignupLimiter.MAX_PER_WINDOW, jdbc.queryForObject("SELECT COUNT(*) FROM users", Integer.class));
+        assertEquals(201, signupFrom("203.0.113.8", 99));
+    }
+
+    private int signupFrom(String address, int number) throws Exception {
+        return mvc.perform(request(HttpMethod.POST, "/api/auth/signup").with(http -> { http.setRemoteAddr(address); return http; }).contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of("email", address + "-" + number + "@example.test", "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true))))
+                .andReturn().getResponse().getStatus();
+    }
 
     @Test void aRotatedTokenGetsTheSameSuccessorOnceMoreAndNoNewRow() throws Exception {
         var me = member();

@@ -44,6 +44,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -102,6 +103,7 @@ class AdminTwoFactorHttpTest {
     private static final Duration MINUTE = Duration.ofMinutes(1), RECENT = Duration.ofMinutes(10), CHECKED = Duration.ofHours(8);
 
     @Autowired MockMvc mvc;
+    @Autowired kr.timebar.diary.auth.SignupLimiter signupLimiter;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
@@ -147,6 +149,8 @@ class AdminTwoFactorHttpTest {
 
     private UserEntity member() throws Exception {
         String email = UUID.randomUUID() + "@example.test";
+        // 한 시험에서 20번 넘게 가입한다
+        ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
         assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true), null).status());
         return users.findByEmail(email).orElseThrow();
     }

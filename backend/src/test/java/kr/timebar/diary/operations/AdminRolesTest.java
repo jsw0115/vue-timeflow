@@ -203,7 +203,7 @@ class AdminRolesTest {
 
     @Test void meListsEffectiveRolesAndOldAdminCountsAsSuperAdmin() {
         var auth = mock(AuthService.class);
-        var controller = new AuthController(auth, users, roles);
+        var controller = new AuthController(auth, users, roles, null);
         when(auth.me(superAdmin.getId())).thenReturn(new MeResponse(superAdmin.getId(), superAdmin.getEmail(), superAdmin.getNickname(), "ADMIN", List.of()));
         when(auth.me(content.getId())).thenReturn(new MeResponse(content.getId(), content.getEmail(), content.getNickname(), "ADMIN", List.of()));
         when(auth.me(member.getId())).thenReturn(new MeResponse(member.getId(), member.getEmail(), member.getNickname(), "USER", List.of()));

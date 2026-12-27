@@ -72,7 +72,7 @@ class SignupConcurrencyTest {
     @Autowired UserRepository users;
 
     @Test void concurrentSignupsWithOneEmail() throws Exception {
-        var mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth, users, null)).setControllerAdvice(new ApiExceptionHandler()).build();
+        var mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth, users, null, new SignupLimiter())).setControllerAdvice(new ApiExceptionHandler()).build();
         String body = "{\"email\":\"same@example.com\",\"nickname\":\"홍길동\",\"password\":\"right-pass-1\",\"agreeTerms\":true,\"agreePrivacy\":true}";
         Callable<String> signup = () -> {
             var response = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse();
