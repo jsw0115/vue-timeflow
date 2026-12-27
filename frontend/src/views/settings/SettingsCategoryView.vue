@@ -1,10 +1,11 @@
 <script setup>
 import { tr } from '../../store/locale'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import { session } from '../../features/auth/session.js'
 import { categories, categoryText, loadCategories, saveCategories } from '../../store/categories.js'
 import { uuid } from '../../utils/uuid.mjs'
@@ -32,9 +33,10 @@ const full = computed(() => cats.value.length >= MAX_ITEMS)
 const editing = ref(null)
 const draft = ref({ label: '', color: SWATCHES[0].base, subText: '' })
 const pristine = ref('')
+// 오류가 난 칸(name·subs). 두 칸의 일이 아니면 빈 값이다
 const invalid = ref('')
+const invalidField = ref('')
 const latest = ref('')
-const addArea = ref(null)
 // 창을 열 때 본 version. 그 뒤 다른 곳에서 바꿨으면 덮지 않는다
 let base = 0
 
@@ -42,7 +44,7 @@ function open(id, value) {
   editing.value = id
   draft.value = value
   pristine.value = JSON.stringify(value)
-  invalid.value = latest.value = categories.message = ''
+  invalid.value = invalidField.value = latest.value = categories.message = ''
   base = categories.version
 }
 function openAdd() {
@@ -59,24 +61,31 @@ function closeEditor() {
 const colorName = (color) => tr(SWATCHES.find((s) => s.base === color)?.name ?? '')
 
 function check(label, subs, others) {
-  if (!label) return tr('이름을 적어 주세요.')
-  if (others.some((c) => c.label === label)) return tr('같은 이름의 카테고리가 있어요.')
-  if (subs.length > MAX_SUBS || subs.some((s) => s.length > MAX_NAME)) return tr('하위 카테고리는 {n}개까지, 이름은 {max}자까지예요.', { n: MAX_SUBS, max: MAX_NAME })
-  return ''
+  if (!label) return ['name', tr('이름을 적어 주세요.')]
+  if (others.some((c) => c.label === label)) return ['name', tr('같은 이름의 카테고리가 있어요.')]
+  if (subs.length > MAX_SUBS || subs.some((s) => s.length > MAX_NAME)) return ['subs', tr('하위 카테고리는 {n}개까지, 이름은 {max}자까지예요.', { n: MAX_SUBS, max: MAX_NAME })]
+  return ['', '']
+}
+function fail([field, text]) {
+  invalidField.value = field
+  invalid.value = text
 }
 async function save() {
   // 저장에 실패하고 다시 읽지도 못한 뒤에는 창에서 한 번 더 읽고 저장한다
-  if (categories.status === 'failed') await loadCategories()
+  if (categories.status === 'failed') {
+    categories.message = ''
+    await loadCategories()
+    if (categories.status === 'failed') return fail(['', tr('카테고리를 불러오지 못해 저장하지 않았어요. 연결을 확인한 뒤 다시 시도해 주세요.')])
+  }
   if (!editing.value || !editable.value || categories.saving) return
   const { color, subText } = draft.value
   const label = draft.value.label.trim()
   const subs = [...new Set(subText.split(',').map((s) => s.trim()).filter(Boolean))]
   const id = editing.value === 'new' ? uuid() : editing.value
   if (editing.value !== 'new' && !cats.value.some((c) => c.id === id)) {
-    invalid.value = tr('고치던 카테고리가 다른 곳에서 지워졌어요. 창을 닫고 확인해 주세요.')
-    return
+    return fail(['', tr('고치던 카테고리가 다른 곳에서 지워졌어요. 창을 닫고 확인해 주세요.')])
   }
-  invalid.value = check(label, subs, cats.value.filter((c) => c.id !== id))
+  fail(check(label, subs, cats.value.filter((c) => c.id !== id)))
   if (invalid.value) return
   latest.value = ''
   const item = { id, label, color, subs }
@@ -91,17 +100,20 @@ async function save() {
 async function remove(c) {
   if (!editable.value || categories.saving) return
   const owner = session.userId, seen = categories.version
+  const restore = listFocus('.category-delete', '.category-add')
   if (!(await tbConfirm({ tone: 'destructive', title: tr('‘{name}’ 카테고리를 목록에서 지울까요? 이미 쓴 기록의 분류는 바뀌지 않아요.', { name: categoryText(c.label) }), confirmLabel: tr('지우기') }))) return
   if (session.userId !== owner) return
   if (!(await saveCategories(cats.value.filter((x) => x.id !== c.id), seen))) return
-  // 누른 단추가 사라졌으므로 추가 단추로 옮긴다
-  await nextTick()
-  addArea.value?.querySelector('button')?.focus()
+  // 누른 단추가 사라졌으면 다음 줄의 삭제 단추, 목록이 비었으면 추가 단추로 옮긴다
+  await restore()
 }
 const subCount = computed(() => cats.value.reduce((a, c) => a + c.subs.length, 0))
 
 watch(() => session.userId, () => { editing.value = null }, { flush: 'sync' })
-onMounted(() => { if (categories.status !== 'loading') loadCategories() })
+onMounted(() => {
+  categories.message = ''
+  if (categories.status !== 'loading') loadCategories()
+})
 </script>
 
 <template>
@@ -112,8 +124,8 @@ onMounted(() => { if (categories.status !== 'loading') loadCategories() })
         <p v-if="!signedIn || categories.status === 'ready'">{{ tr('기록을 분류하는 기준이에요. 카테고리 {n}개 · 하위 {m}개', { n: cats.length, m: subCount }) }}</p>
         <p>{{ tr('이름을 바꾸거나 지워도 이미 쓴 기록의 분류는 바뀌지 않아요. 하위 카테고리는 저장만 해요. 기록에서 고르는 기능은 없어요.') }}</p>
       </div>
-      <div v-if="signedIn" ref="addArea">
-        <TbButton variant="secondary" :disabled="!editable || full" :disabled-reason="full ? tr('카테고리는 {n}개까지예요.', { n: MAX_ITEMS }) : undefined" @click="openAdd">{{ tr('+ 카테고리 추가') }}</TbButton>
+      <div v-if="signedIn">
+        <TbButton class="category-add" variant="secondary" :disabled="!editable || full" :disabled-reason="full ? tr('카테고리는 {n}개까지예요.', { n: MAX_ITEMS }) : undefined" @click="openAdd">{{ tr('+ 카테고리 추가') }}</TbButton>
       </div>
     </div>
 
@@ -137,14 +149,14 @@ onMounted(() => { if (categories.status !== 'loading') loadCategories() })
       </span>
       <template v-if="editable">
         <button type="button" class="review" style="margin: 0" @click="openEdit(c)">{{ tr('수정') }}</button>
-        <button type="button" class="review" style="margin: 0" @click="remove(c)">{{ tr('삭제') }}</button>
+        <button type="button" class="review category-delete" style="margin: 0" @click="remove(c)">{{ tr('삭제') }}</button>
       </template>
     </div>
   </section>
 
   <TbModal v-if="editing" size="sm" :title="editing === 'new' ? tr('카테고리 추가') : tr('카테고리 수정')" :dirty="!categories.saving && JSON.stringify(draft) !== pristine" :locked="categories.saving" @close="closeEditor">
     <form id="category-form" @submit.prevent="save">
-      <label class="input-field">{{ tr('이름') }}<input v-model="draft.label" :maxlength="MAX_NAME" :placeholder="tr('예: 사이드 프로젝트')" :aria-invalid="invalid ? 'true' : undefined" :aria-describedby="invalid ? 'category-error' : undefined" autofocus /></label>
+      <label class="input-field">{{ tr('이름') }}<input v-model="draft.label" :maxlength="MAX_NAME" :placeholder="tr('예: 사이드 프로젝트')" :aria-invalid="invalidField === 'name' ? 'true' : undefined" :aria-describedby="invalidField === 'name' ? 'category-error' : undefined" autofocus /></label>
       <div class="input-field" role="group" :aria-label="tr('색상')">
         {{ tr('색상') }}
         <div class="swatch-row">
@@ -162,7 +174,7 @@ onMounted(() => { if (categories.status !== 'loading') loadCategories() })
           ></button>
         </div>
       </div>
-      <label class="input-field">{{ tr('하위 카테고리') }}<input v-model="draft.subText" :placeholder="tr('쉼표로 구분 · 예: 회의, 개발, 문서화')" /></label>
+      <label class="input-field">{{ tr('하위 카테고리') }}<input v-model="draft.subText" :aria-invalid="invalidField === 'subs' ? 'true' : undefined" :aria-describedby="invalidField === 'subs' ? 'category-error' : undefined" :placeholder="tr('쉼표로 구분 · 예: 회의, 개발, 문서화')" /></label>
       <p v-if="invalid" id="category-error" class="form-error" role="alert">{{ invalid }}</p>
       <p v-if="categories.message" class="form-error" role="alert">{{ categories.message }}</p>
       <p v-if="latest">{{ latest }}</p>

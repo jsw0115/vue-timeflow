@@ -1,6 +1,7 @@
 // 카테고리 설정(FD-72): 계정 저장·충돌·계정 전환과 로그아웃 상태를 가짜 서버로 검사한다.
 import test, { before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { nextTick } from 'vue'
 import { startSsr, stopSsr, load, mount, drawn } from './helpers/ssr.mjs'
 
@@ -187,6 +188,40 @@ test('화면: 저장과 다시 읽기가 모두 실패해도 연결이 돌아오
   await vm.save()
   assert.equal(vm.editing, null)
   assert.deepEqual(names(), [...DEFAULT_NAMES, '운동'])
+})
+
+test('화면: 오류는 틀린 칸에 붙고, 다시 불러오지 못하면 이유를 알린다', async () => {
+  await signIn('a')
+  const { vm } = await mount(VIEW)
+  await tick()
+  vm.openAdd()
+  await vm.save()
+  assert.equal(vm.invalidField, 'name')
+  vm.draft.label = '운동'
+  vm.draft.subText = '가'.repeat(61)
+  await vm.save()
+  assert.equal(vm.invalidField, 'subs')
+  vm.draft.subText = ''
+  hooks.POST = () => { hooks.GET = () => reply(500); return reply(500) }
+  await vm.save()
+  await vm.save()
+  assert.match(vm.invalid, /불러오지 못해/)
+  assert.equal(vm.invalidField, '')
+  assert.equal(posts().length, 1)
+})
+
+test('화면: 다시 열면 지난 오류를 지우고, 삭제 뒤 포커스는 다음 줄로 간다', async () => {
+  await signIn('a')
+  store.categories.message = '지난 오류'
+  const stubs = { TbModal: { render: () => null }, TbButton: { render: () => null }, TbStateView: { render: () => null } }
+  const view = await drawn(VIEW, {}, stubs, [])
+  await tick()
+  assert.equal(store.categories.message, '')
+  view.app.unmount()
+  const source = readFileSync(new URL('../src/views/settings/SettingsCategoryView.vue', import.meta.url), 'utf8')
+  assert.match(source, /listFocus\('\.category-delete', '\.category-add'\)/)
+  assert.match(source, /class="review category-delete"/)
+  assert.match(source, /class="category-add"/)
 })
 
 test('화면: 고치던 카테고리가 다른 곳에서 지워졌으면 알리고 다시 만들지 않는다', async () => {
