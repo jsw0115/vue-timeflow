@@ -4,7 +4,7 @@ package kr.timebar.diary.feature;
 import java.util.*;
 
 public record FeaturePage(List<Map<String, Object>> items, int page, int size, long total) {
-    static void check(int page, int size) {
+    public static void check(int page, int size) {
         if (page < 0 || size < 1 || size > 100) FeatureInput.fail("page는 0 이상, size는 1~100입니다.");
     }
 

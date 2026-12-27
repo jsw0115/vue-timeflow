@@ -27,8 +27,8 @@ public class RecordService {
 
     public FeaturePage list(String user, FeatureType type, String from, String to, String q, String category, int page, int size) {
         // 화면은 거르지 않고 모든 쪽을 차례로 읽는다(recordClient.mjs). 쪽마다 전부 읽으면 기록이 늘수록 곱으로 느려진다(IMP-099)
-        if (from == null && to == null && category == null && (q == null || q.isBlank() && q.length() <= 200)) return store.page(user, type, page, size);
-        return FeaturePage.of(store.all(user, type), from, to, q, category, page, size);
+        if (from == null && to == null) return store.page(user, type, q, category, false, page, size);
+        return FeaturePage.of(store.candidates(user, type, q, category), from, to, q, category, page, size);
     }
     public Map<String, Object> get(String user, FeatureType type, String id) { return store.get(user, type, id); }
     public Map<String, Object> create(String user, FeatureType type, Map<String, Object> body) {

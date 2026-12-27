@@ -63,14 +63,12 @@ public class SocialService {
     public void unblock(String user, String target) { jdbc.update("DELETE FROM feature_block WHERE user_id=? AND target_id=?", user, target); }
 
     public List<Map<String,Object>> spaces(String user, FeatureType type) {
-        List<Map<String,Object>> result = new ArrayList<>();
-        for (var space : store.all(FeatureStore.SYSTEM, type)) {
-            String id = space.get("id").toString(); var member = member(type, id, user);
-            if (type == FeatureType.GROUP && member.isEmpty()) continue;
-            if (type == FeatureType.COMMUNITY && !"public".equals(space.get("visibility")) && member.isEmpty()) continue;
-            result.add(describe(user, type, space));
-        }
-        return result;
+        return store.spaces(user, type).stream().map(space -> describe(user, type, space)).toList();
+    }
+    /** 커뮤니티 목록 한 쪽. 회원 수와 내 상태는 돌려줄 것만 센다(IMP-108). */
+    public FeaturePage communityPage(String user, String q, int page, int size) {
+        var found = store.spacePage(user, FeatureType.COMMUNITY, q, page, size);
+        return new FeaturePage(found.items().stream().map(space -> describe(user, FeatureType.COMMUNITY, space)).toList(), page, size, found.total());
     }
     public Map<String,Object> createSpace(String user, FeatureType type, Map<String,Object> body) {
         var data = FeatureInput.validate(type, body); BlockedWords.check(data.get("title"), data.get("desc"), data.get("description"));
@@ -189,17 +187,22 @@ public class SocialService {
     /** 차단한 사람의 글과 내가 신고한 글은 나에게 보이지 않는다(IMP-101). */
     private List<Map<String,Object>> visible(String user, String id, FeatureType type) {
         require(user, FeatureType.COMMUNITY, id, false);
-        var reported = new HashSet<>(store.ids(user, FeatureType.MODERATION));
-        return store.all(id, type).stream().filter(row -> !reported.contains(row.get("id").toString()) && (!hidden(row) || user.equals(row.get("authorId"))) && !blocked(user, Objects.toString(row.get("authorId"), ""))).toList();
+        // 차단은 한 번에 읽는다. 글마다 물으면 글과 댓글 수만큼 DB를 부른다(IMP-108)
+        var reported = new HashSet<>(store.ids(user, FeatureType.MODERATION)); var blocked = new HashSet<>(jdbc.queryForList("SELECT target_id FROM feature_block WHERE user_id=? UNION SELECT user_id FROM feature_block WHERE target_id=?", String.class, user, user));
+        return store.all(id, type).stream().filter(row -> !reported.contains(row.get("id").toString()) && (!hidden(row) || user.equals(row.get("authorId"))) && !blocked.contains(Objects.toString(row.get("authorId"), ""))).toList();
     }
     private List<Map<String,Object>> counted(String user, String id, List<Map<String,Object>> posts) {
         if (posts.isEmpty()) return posts;
-        var comments = visible(user, id, FeatureType.COMMENT);
+        var comments = new HashMap<Object, Long>(); for (var comment : visible(user, id, FeatureType.COMMENT)) comments.merge(comment.get("postId"), 1L, Long::sum);
+        var likes = new HashMap<Object, Long>(); var liked = new HashSet<Object>();
+        jdbc.query("SELECT space_id, user_id FROM feature_member WHERE space_type='LIKE' AND space_id IN (" + String.join(",", Collections.nCopies(posts.size(), "?")) + ")", rs -> {
+            likes.merge(rs.getString(1), 1L, Long::sum); if (user.equals(rs.getString(2))) liked.add(rs.getString(1));
+        }, posts.stream().map(row -> row.get("id")).toArray());
         return posts.stream().map(row -> {
             var result = new LinkedHashMap<>(row); String post = row.get("id").toString();
-            result.put("likes", jdbc.queryForObject("SELECT COUNT(*) FROM feature_member WHERE space_type='LIKE' AND space_id=?", Long.class, post));
-            result.put("liked", member("LIKE", post, user).isPresent());
-            result.put("comments", comments.stream().filter(comment -> post.equals(comment.get("postId"))).count());
+            result.put("likes", likes.getOrDefault(post, 0L));
+            result.put("liked", liked.contains(post));
+            result.put("comments", comments.getOrDefault(post, 0L));
             return (Map<String,Object>) result;
         }).toList();
     }

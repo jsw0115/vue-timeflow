@@ -126,6 +126,13 @@ public class WorkService {
         return store.all(user, type).stream().filter(row -> !row.get("id").toString().contains("@")).toList();
     }
 
+    /** 지금 판의 위키 문서 한 쪽. 기간을 주지 않으면 DB에서 거르고 나눈다(IMP-108). */
+    @Transactional(readOnly = true)
+    public FeaturePage wikiPage(String user, String from, String to, String q, String category, int page, int size) {
+        if (from == null && to == null) return store.page(user, FeatureType.WIKI, q, category, true, page, size);
+        return FeaturePage.of(current(user, FeatureType.WIKI), from, to, q, category, page, size);
+    }
+
     public List<Map<String, Object>> history(String user, String id) {
         store.get(user, FeatureType.WIKI, id);
         return store.all(user, FeatureType.WIKI).stream().filter(row -> row.get("id").toString().startsWith(id + "@")).toList();

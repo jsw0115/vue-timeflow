@@ -10,6 +10,7 @@ import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureTestConfig;
 import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.security.AuthUserPrincipal;
+import org.springframework.data.domain.*;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,7 @@ class AdminRolesTest {
         content = account("content", UserRole.ADMIN); roles.replace(content.getId(), EnumSet.of(AccountRole.ADMIN_CONTENT), null);
         system = account("system", UserRole.ADMIN); roles.replace(system.getId(), EnumSet.of(AccountRole.ADMIN_SYSTEM), null);
         member = account("member", UserRole.USER);
-        when(users.findAll()).thenReturn(List.of(superAdmin, ops, content, system, member));
+        when(users.findAll()).thenReturn(List.of(superAdmin, ops, content, system, member)); when(users.findAll(any(Pageable.class))).thenAnswer(call -> pageOf(users.findAll(), call.getArgument(0)));
         mvc = MockMvcBuilders.standaloneSetup(new AdminController(admin)).setControllerAdvice(new ApiExceptionHandler()).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
@@ -188,6 +189,13 @@ class AdminRolesTest {
         mvc.perform(get("/api/admin/users").param("q", "member")).andExpect(jsonPath("$.data.items[0].closed").value(true));
         // 상태로 거를 때 ACTIVE는 쓸 수 있는 계정만이다(IMP-067 (4))
         mvc.perform(get("/api/admin/users").param("status", "ACTIVE").param("q", "member")).andExpect(jsonPath("$.data.total").value(0));
+    }
+
+    /** 저장소의 쪽 나누기를 흉내 낸다. 거르지 않은 계정 목록은 ID 순서로 한 쪽만 읽는다(IMP-108). */
+    private static Page<UserEntity> pageOf(List<UserEntity> all, Pageable request) {
+        assertEquals(Sort.by("id"), request.getSort());
+        var sorted = all.stream().sorted(Comparator.comparing(UserEntity::getId)).toList();
+        return new PageImpl<>(sorted.stream().skip(request.getOffset()).limit(request.getPageSize()).toList(), request, sorted.size());
     }
 
     /** 저장소가 돌려주는 순서에는 약속이 없다. 쪽을 나눠 읽어도 ID 순서라, 새 계정은 뒤에 붙고 앞 쪽이 밀리지 않는다(IMP-049). */

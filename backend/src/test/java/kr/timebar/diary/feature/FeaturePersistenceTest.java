@@ -37,6 +37,32 @@ class FeaturePersistenceTest {
         for (int[] wrong : new int[][] {{-1, 3}, {0, 0}, {0, 101}}) assertThrows(RuntimeException.class, () -> records.list(me, FeatureType.MEMO, null, null, null, null, wrong[0], wrong[1]));
     }
 
+    /** 검색과 분류는 DB가 먼저 추린 뒤 정확히 거른다. 전부 읽어 거른 결과와 한 건도 달라지면 안 된다(IMP-108). */
+    @Test void searchNarrowedByTheDatabaseFindsExactlyTheSameRecords() {
+        String me = "search-user", tab = "앞줄\n뒷줄\t탭";
+        String[][] rows = {{"100% 달성", "a_b!c", "Work"}, {"100점", "axb", "work"}, {"그가 \"좋다\"고 함", "C:\\temp\\new", "일/공부"}, {"ABC", "끝", "a%"}, {"가나", tab, "ab"}, {"😀 기분", "Ünïcode ΟΔΟΣ", "\"인용\""}, {"title", "category", "body"}};
+        for (int i = 0; i < rows.length; i++) store.create(me, FeatureType.MEMO, "s" + i, Map.of("title", rows[i][0], "body", rows[i][1], "category", rows[i][2]));
+        store.create(me, FeatureType.MEMO, "named", Map.of("title", "", "name", "이름 칸", "body", "x"));
+        var all = store.all(me, FeatureType.MEMO);
+        for (String q : new String[] {"%", "_", "!", "a_b", "a_b!", "100%", "\"좋다\"", "\\temp", "\\", "abc", "끝", "abc  끝", "abc 끝", "뒷줄", "앞줄\n뒷줄", "\t", "😀", "ünïcode", "οδοσ", "title", "이름 칸 x", " 가나 ", "없는말", "payload", ""})
+            for (String category : new String[] {null, "work", "Work", "a%", "ab", "일/공부", "\"인용\"", "없음"}) {
+                assertEquals(FeaturePage.of(all, null, null, q, category, 0, 5), store.page(me, FeatureType.MEMO, q, category, false, 0, 5), q + " / " + category);
+                assertEquals(FeaturePage.of(all, "2020-01-01", null, q, category, 0, 5), records.list(me, FeatureType.MEMO, "2020-01-01", null, q, category, 0, 5), q + " / " + category);
+            }
+        assertEquals(1, store.page(me, FeatureType.MEMO, "100%", null, false, 0, 5).total());
+        assertThrows(RuntimeException.class, () -> store.page(me, FeatureType.MEMO, " ".repeat(201), null, false, 0, 5));
+        assertThrows(RuntimeException.class, () -> store.page(me, FeatureType.MEMO, "가".repeat(201), null, false, 0, 5));
+    }
+
+    /** 위키 목록에는 지난 판(문서ID@판)이 나오지 않는다. */
+    @Test void wikiPagesLeaveOutOldVersions() {
+        String me = "wiki-user";
+        for (int i = 0; i < 3; i++) for (String id : new String[] {"w" + i, "w" + i + "@1", "w" + i + "@2"}) store.create(me, FeatureType.WIKI, id, Map.of("title", "문서 " + i, "space", "팀"));
+        assertEquals(3, store.page(me, FeatureType.WIKI, null, null, true, 0, 2).total());
+        assertTrue(store.page(me, FeatureType.WIKI, null, null, true, 0, 100).items().stream().noneMatch(row -> row.get("id").toString().contains("@")));
+        assertEquals(1, store.page(me, FeatureType.WIKI, "문서 1", null, true, 0, 100).total());
+    }
+
     @Test void persistedRecordsSurviveServiceRecreationAndDoNotLeakAcrossUsers() {
         var row = records.create(user, FeatureType.MEMO, Map.of("title", "테스트", "body", "#검증"));
         String id = row.get("id").toString();

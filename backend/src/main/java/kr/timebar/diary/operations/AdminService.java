@@ -8,6 +8,8 @@ import io.micrometer.core.instrument.MeterRegistry;
 import kr.timebar.diary.mentor.MentorStore;
 import kr.timebar.diary.security.CurrentUser;
 import kr.timebar.diary.social.SocialService;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -56,6 +58,12 @@ public class AdminService {
         }
         if (status != null) { try { UserStatus.valueOf(status); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 상태입니다."); } }
         var stored = roles.storedByUser(); var registered = twoFactor.registeredIds(); final AccountRole wanted = accountRole;
+        // 관리자 화면은 거르지 않고 모든 쪽을 차례로 읽는다. 그때는 그 쪽의 계정만 읽는다(IMP-108)
+        if (role == null && status == null && (q == null || q.isEmpty())) {
+            FeaturePage.check(page, size);
+            var found = users.findAll(PageRequest.of(page, size, Sort.by("id")));
+            return new FeaturePage(found.stream().map(user -> userResponse(user, UserRoleStore.effective(user, stored.getOrDefault(user.getId(), Set.of())), registered.contains(user.getId()))).toList(), page, size, found.getTotalElements());
+        }
         var records = users.findAll().stream()
             // 탈퇴로 닫힌 계정은 저장된 상태가 ACTIVE여도 ACTIVE로 거를 때는 뺀다
             .filter(user -> status == null || status.equals(user.getStatus().name()) && !(status.equals("ACTIVE") && user.isClosedByWithdrawal()))
@@ -180,7 +188,7 @@ public class AdminService {
     }
 
     public FeaturePage list(FeatureType type, int page, int size, String q) {
-        requireFor(type); return FeaturePage.of(store.all(FeatureStore.SYSTEM, type), null, null, q, null, page, size);
+        requireFor(type); return store.page(FeatureStore.SYSTEM, type, q, null, false, page, size);
     }
     // 아래 쓰기도 계정 작업처럼 관리자 자신의 행을 먼저 잠그고 로그인을 다시 본 뒤에 기록을 읽고 바꾼다(DEC-193)
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -207,7 +215,7 @@ public class AdminService {
         audit("TICKET_REPLY", id, Map.of("status", body.get("status"))); return row;
     }
     public Map<String,Object> metrics() {
-        requireAdmin(); return Map.of("users", users.count(), "activeUsers", users.findAll().stream().filter(UserEntity::isActive).count(), "tickets", store.allOwners(FeatureType.TICKET).size(), "communities", store.all(FeatureStore.SYSTEM, FeatureType.COMMUNITY).size());
+        requireAdmin(); return Map.of("users", users.count(), "activeUsers", users.findAll().stream().filter(UserEntity::isActive).count(), "tickets", store.count(FeatureType.TICKET), "communities", store.count(FeatureType.COMMUNITY));
     }
     public Map<String,Object> monitoring() {
         require(SYSTEM); Runtime runtime = Runtime.getRuntime(); return Map.of("uptimeMs", java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime(), "heapUsedBytes", runtime.totalMemory() - runtime.freeMemory(), "heapMaxBytes", runtime.maxMemory(), "processors", runtime.availableProcessors(), "requests", RequestMetrics.read(meters));

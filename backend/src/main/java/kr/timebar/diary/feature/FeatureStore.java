@@ -18,6 +18,7 @@ import java.util.*;
 @Transactional
 public class FeatureStore {
     public static final String SYSTEM = "__system__";
+    private static final String ORDER = " ORDER BY created_at DESC,record_id";
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
@@ -54,19 +55,66 @@ public class FeatureStore {
     }
 
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> all(String owner, FeatureType type) {
-        return jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=? ORDER BY created_at DESC,record_id", this::row, owner, type.name());
+    public List<Map<String, Object>> all(String owner, FeatureType type) { return rows(owner, type, "", List.of(), null, null); }
+
+    /** all과 같은 순서로 한 쪽만 읽는다. */
+    @Transactional(readOnly = true)
+    public FeaturePage page(String owner, FeatureType type, int page, int size) { return page(owner, type, null, null, false, page, size); }
+
+    /** 검색어나 분류가 없으면 DB에서 한 쪽만 읽고, 있으면 DB가 먼저 추린 기록만 읽어 FeaturePage.of로 정확히 거른다(IMP-108). current면 record_id에 @가 든 지난 판을 뺀다. */
+    @Transactional(readOnly = true)
+    public FeaturePage page(String owner, FeatureType type, String q, String category, boolean current, int page, int size) {
+        return page(owner, type, current ? " AND record_id NOT LIKE '%@%'" : "", List.of(), q, category, page, size);
     }
 
-    /** all과 같은 순서로 한 쪽만 읽는다. 거르는 조건이 payload 안에 있으면 쓸 수 없다(FeaturePage.of). */
+    /** 내가 속한(초대·신청 포함) 모임과, 커뮤니티면 공개 모임까지. */
     @Transactional(readOnly = true)
-    public FeaturePage page(String owner, FeatureType type, int page, int size) {
-        FeaturePage.check(page, size);
-        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE owner_id=? AND kind=?", Long.class, owner, type.name());
-        List<Map<String, Object>> items = jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=? ORDER BY created_at DESC,record_id LIMIT ? OFFSET ?",
-                this::row, owner, type.name(), size, (long) page * size);
-        return new FeaturePage(items, page, size, total);
+    public List<Map<String, Object>> spaces(String user, FeatureType type) { return rows(SYSTEM, type, joined(type), List.of(type.name(), user), null, null); }
+
+    @Transactional(readOnly = true)
+    public FeaturePage spacePage(String user, FeatureType type, String q, int page, int size) { return page(SYSTEM, type, joined(type), List.of(type.name(), user), q, null, page, size); }
+
+    // payload의 글자 값에 든 따옴표는 \"로 저장되므로 LIKE는 visibility 칸에만 맞는다
+    private String joined(FeatureType type) {
+        return " AND (record_id IN (SELECT space_id FROM feature_member WHERE space_type=? AND user_id=?)" + (type == FeatureType.COMMUNITY ? " OR payload LIKE '%\"visibility\":\"public\"%'" : "") + ")";
     }
+
+    /** all에서 검색어와 분류에 맞을 수 있는 기록만 남긴다. 대소문자와 칸 이름은 보지 않으므로 FeaturePage.of로 다시 거른다. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> candidates(String owner, FeatureType type, String q, String category) { return rows(owner, type, "", List.of(), q, category); }
+
+    private FeaturePage page(String owner, FeatureType type, String where, List<Object> values, String q, String category, int page, int size) {
+        FeaturePage.check(page, size);
+        if (category != null || q != null && !(q.isBlank() && q.length() <= 200)) return FeaturePage.of(rows(owner, type, where, values, q, category), null, null, q, category, page, size);
+        List<Object> args = new ArrayList<>(List.of(owner, type.name())); args.addAll(values);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE owner_id=? AND kind=?" + where, Long.class, args.toArray());
+        args.addAll(List.of(size, (long) page * size));
+        return new FeaturePage(jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=?" + where + ORDER + " LIMIT ? OFFSET ?", this::row, args.toArray()), page, size, total);
+    }
+
+    private List<Map<String, Object>> rows(String owner, FeatureType type, String where, List<Object> values, String q, String category) {
+        List<Object> args = new ArrayList<>(List.of(owner, type.name())); args.addAll(values);
+        String narrowed = where + narrow(q, category, args);
+        return jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=?" + narrowed + ORDER, this::row, args.toArray());
+    }
+
+    /** 검색은 제목·이름·본문을 공백으로 이은 글에서 찾는다. 검색어가 칸을 걸칠 수 있어 낱말마다 payload에 있는지만 본다. */
+    private String narrow(String q, String category, List<Object> args) {
+        var words = new ArrayList<String>();
+        if (q != null && q.length() <= 200) for (String word : q.toLowerCase(Locale.ROOT).trim().split("\\s+")) if (!word.isEmpty()) words.add(word);
+        if (category != null) words.add(category.toLowerCase(Locale.ROOT));
+        StringBuilder where = new StringBuilder();
+        for (String word : words) {
+            // LOWER는 긴 본문을 모두 바꿔 느리다. 한글과 숫자처럼 대소문자가 없는 낱말에는 쓰지 않는다
+            where.append(word.equals(word.toUpperCase(Locale.ROOT)) ? " AND payload" : " AND LOWER(payload)").append(" LIKE ? ESCAPE '!'");
+            String json = mapper.writeValueAsString(word);
+            args.add("%" + json.substring(1, json.length() - 1).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%");
+        }
+        return where.toString();
+    }
+
+    @Transactional(readOnly = true)
+    public long count(FeatureType type) { return jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE kind=?", Long.class, type.name()); }
 
     /** record_id가 from 이상 to 이하인 기록을 record_id 오름차순으로 읽는다. record_id가 날짜인 종류에서 기간 밖의 payload를 읽지 않는다. */
     @Transactional(readOnly = true)
