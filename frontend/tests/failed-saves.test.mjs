@@ -295,7 +295,7 @@ test('삭제가 실패한 까닭마다 할 일이 다르다. 이미 지워진 �
   const cases = [
     [failure(), [['remove:task:a', 'failed', 'retry']], []],
     [failure({ status: undefined, kind: 'network' }), [['remove:task:a', 'failed', 'retry']], []],
-    [failure({ status: 409, kind: 'unread' }), [['remove:task:a', 'failed', 'retry']], []],
+    [failure({ status: 409, kind: 'unread' }), [['remove:task:a', 'conflict', 'open']], []],
     [failure({ status: 409, kind: 'conflict' }), [['remove:task:a', 'conflict', 'open']], []],
     [failure({ status: 400, kind: 'invalid' }), [['remove:task:a', 'failed', 'open']], ['안내']],
     // 바뀐 것이 없는 것이 확실한 시간 초과는 다시 읽지 않고 알린다

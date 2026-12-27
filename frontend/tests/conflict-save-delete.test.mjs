@@ -3452,3 +3452,22 @@ test('할 일·D-Day에 돌아와 있는 사이 기록이 바뀌면 "확인하�
     app.unmount()
   }
 })
+
+test('옮긴 뒤 409인데 최신 값을 못 읽으면 "다시 삭제"를 주지 않는다. "확인하기"는 목록을 다시 읽은 뒤에 최신 기록을 열고, 그동안 지우지 않는다', async () => {
+  for (const [name, way] of AWAY) {
+    const at = `${name}: ${way}`
+    const { app, server, key, shown, answer, open, failedSaves, openFailedSave, router } = await leftDeleting(name, way, { answer: (server) => { server.change('d1', { title: '남의 제목' }); server.fail = (method) => (method === 'GET' ? 500 : 0); return 0 } })
+    const url = router.currentRoute.value.fullPath, notice = [[key, '회의', 'conflict', 'open']]
+    await answer()
+    assert.deepEqual([shown(), server.take()], [notice, []], at)
+    await openFailedSave(key)
+    assert.deepEqual([shown(), failedSaves[0].notes, failedSaves[0].busy, router.currentRoute.value.fullPath], [notice, ['최신 내용을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.'], false, url], at)
+    server.fail = () => 0
+    await openFailedSave(key)
+    assert.deepEqual([shown(), failedSaves[0].notes, router.currentRoute.value.fullPath], [notice, ['최신 내용을 불러왔어요. 열어서 확인해 주세요.'], url], at)
+    const { app: opened, vm } = await open()
+    assert.deepEqual([mineOf(name, vm), heldOf(name, vm), server.take(), shown()], ['남의 제목', ['d1', 2], [], []], at)
+    opened.unmount()
+    if (opened !== app) app.unmount()
+  }
+})
