@@ -29,10 +29,16 @@ function fakeServer({ fail = () => null } = {}) {
     }
     if (method === 'POST') {
       const key = options.headers?.['Idempotency-Key']
-      if (key && keys.has(key)) return { ...rows.get(keys.get(key)) }
+      // 실제 서버(IdempotencyKeys)처럼 같은 키·같은 내용이면 처음 만든 행(지워졌으면 404), 다른 내용이면 409
+      const first = key && keys.get(key)
+      if (first) {
+        if (first.body !== options.body) throw failure(409, '같은 요청 키로 다른 내용을 보냈습니다.')
+        if (!rows.has(first.id)) throw failure(404)
+        return { ...rows.get(first.id) }
+      }
       const row = { ...body, id: 's' + ++seq, version: 1 }
       rows.set(row.id, row)
-      if (key) keys.set(key, row.id)
+      if (key) keys.set(key, { id: row.id, body: options.body })
       return { ...row }
     }
     const row = rows.get(id)
@@ -408,4 +414,158 @@ test('로컬 일정 이전: 시연 일정은 날짜가 달라도 제목·시각�
   assert.equal(server.sent.find((entry) => entry.method === 'POST').key, 'local:event:3')
   assert.deepEqual(local.value.map((item) => item.id), [1])
   store.stop(); migration.stop()
+})
+
+/** 새 일정 POST와 원래 일정 PUT을 hook으로 가로채는 나누기. hook은 send()로 서버에 반영한 뒤에 던져 응답 유실을 만든다. */
+async function flakySplit({ owner = ref(ME) } = {}) {
+  const server = fakeServer(), hooks = [], posted = []
+  const request = async (path, options = {}) => {
+    // 서버에 닿지 않고 끝난 POST의 키도 센다
+    if (options.method === 'POST') posted.push(options.headers?.['Idempotency-Key'])
+    const at = hooks.findIndex((hook) => hook.method === options.method)
+    if (at < 0) return server.request(path, options)
+    const [{ run }] = hooks.splice(at, 1)
+    return run(() => server.request(path, options), options)
+  }
+  const store = createScheduleStore({ local: ref([]), request, owner: () => owner.value })
+  await settle()
+  const original = await store.create(schedule())
+  server.sent.length = posted.length = 0
+  const split = (extra = {}, date = '2026-11-23') => {
+    const parts = splitRecurrence(original, date)
+    return store.split(original, parts.head, { ...original, ...parts.tail, title: '바뀐 회의', ...extra }).catch((e) => e)
+  }
+  /** 다음 method 요청 하나를 error로 끝낸다. applied면 서버에는 반영한다. */
+  const fail = (method, { applied = false, error = () => new TypeError('Failed to fetch') } = {}) =>
+    hooks.push({ method, run: async (send) => { if (applied) await send(); throw error() } })
+  const keys = () => posted
+  const tails = () => [...server.rows.values()].filter((row) => row.id !== original.id)
+  return { server, store, original, split, fail, keys, tails, owner, hooks }
+}
+
+test('나누기의 새 일정 응답을 잃고 같은 내용으로 다시 저장하면 같은 키를 써 하나만 생긴다', async () => {
+  for (const [name, error] of Object.entries({ '끊김': () => new TypeError('Failed to fetch'), '시간 초과': () => timedOut(), '500': () => failure(500) })) {
+    const t = await flakySplit()
+    t.fail('POST', { applied: true, error })
+    assert.ok((await t.split()) instanceof Error, name)
+    const created = await t.split()
+    assert.equal(created.id, t.tails()[0].id, name)
+    assert.equal(t.tails().length, 1, name)
+    const [first, second] = t.keys()
+    assert.ok(first && first === second, name)
+    assert.deepEqual(t.server.sent.map((entry) => entry.method), ['POST', 'POST', 'PUT'], name)
+    assert.equal(t.server.rows.get(t.original.id).recurrence.until, '2026-11-22', name)
+    assert.equal(t.store.list.value.length, 2, name)
+    t.store.stop()
+  }
+})
+
+test('응답을 잃은 뒤 내용이나 나누는 날짜를 고쳐 저장하면 처음 만든 일정을 확인해 그 일정을 고친다', async () => {
+  for (const [extra, date, title, start] of [[{ title: '고친 회의' }, '2026-11-23', '고친 회의', '2026-11-23'], [{}, '2026-11-24', '바뀐 회의', '2026-11-24']]) {
+    const t = await flakySplit()
+    t.fail('POST', { applied: true })
+    await t.split()
+    const created = await t.split(extra, date)
+    assert.deepEqual(t.tails().map((row) => [row.id, row.title, row.startDate]), [[created.id, title, start]])
+    assert.equal(new Set(t.keys()).size, 1, '새 키로 만들지 않는다')
+    assert.deepEqual(t.server.sent.map((entry) => entry.method), ['POST', 'POST', 'PUT', 'PUT'])
+    assert.equal(created.version, t.tails()[0].version)
+    t.store.stop()
+  }
+})
+
+test('처음 만든 일정이 지워졌거나(404) 만들어진 적이 없으면(400) 기억을 지우고 새 키로 만든다', async () => {
+  const deleted = await flakySplit()
+  deleted.fail('POST', { applied: true })
+  await deleted.split()
+  deleted.server.rows.delete('s2')
+  assert.equal((await deleted.split()).id, 's3')
+  const never = await flakySplit()
+  never.fail('POST')
+  await never.split()
+  never.fail('POST', { error: () => failure(400) })
+  assert.equal((await never.split()).id, 's2')
+  for (const t of [deleted, never]) {
+    assert.equal(t.tails().length, 1)
+    assert.equal(new Set(t.keys()).size, 2)
+    t.store.stop()
+  }
+})
+
+test('다시 보낸 요청이 거절돼도 첫 요청의 결과는 모르므로 같은 키를 계속 쓴다', async () => {
+  const errors = { '409 처리 중': () => failure(409), '401': () => failure(401), '429': () => failure(429), 'notApplied': () => timedOut(true), '503': () => failure(503) }
+  for (const [name, error] of Object.entries(errors)) {
+    const t = await flakySplit()
+    t.fail('POST', { applied: true })
+    await t.split()
+    t.fail('POST', { error })
+    const rejected = await t.split()
+    assert.notEqual(rejected.kind, 'conflict', name)
+    assert.equal(rejected.latest, undefined, name)
+    assert.equal((await t.split()).id, 's2', name)
+    assert.equal(t.tails().length, 1, name)
+    assert.equal(new Set(t.keys()).size, 1, name)
+    t.store.stop()
+  }
+})
+
+test('첫 요청이 확실히 거절됐거나 새 일정을 만든 뒤에는 다음 저장이 새 키를 쓴다', async () => {
+  for (const error of [() => failure(400), () => failure(409), () => timedOut(true)]) {
+    const t = await flakySplit()
+    t.fail('POST', { error })
+    const rejected = await t.split()
+    assert.notEqual(rejected.kind, 'conflict', '새 일정에는 비교할 최신 값이 없다')
+    await t.split()
+    assert.equal(new Set(t.keys()).size, 2)
+    t.store.stop()
+  }
+  // 원래 일정 수정이 거절돼 새 일정을 지운 뒤
+  const t = await flakySplit()
+  t.fail('PUT', { error: () => failure(400) })
+  await t.split()
+  await t.split()
+  assert.equal(new Set(t.keys()).size, 2)
+  assert.equal(t.tails().length, 1)
+  t.store.stop()
+})
+
+test('처음 만든 일정을 고치다 실패해도 원래 일정의 비교 화면을 열지 않고, 다시 저장하면 하나로 끝난다', async () => {
+  // 다른 곳에서 새 일정을 그사이 고쳐 409
+  const conflicted = await flakySplit()
+  conflicted.fail('POST', { applied: true })
+  await conflicted.split()
+  conflicted.hooks.push({ method: 'PUT', run: (send) => { conflicted.server.rows.get('s2').version = 2; return send() } })
+  const error = await conflicted.split({ title: '고친 회의' })
+  assert.deepEqual([error.status, error.kind, error.latest, error.orphan], [409, 'server', undefined, undefined])
+  assert.equal(conflicted.server.rows.get('s1').version, 1, '원래 일정은 건드리지 않는다')
+  await conflicted.split({ title: '고친 회의' })
+  // 고친 것이 반영된 뒤 응답을 잃고, 입력을 처음 내용으로 되돌린 경우
+  const reverted = await flakySplit()
+  reverted.fail('POST', { applied: true })
+  await reverted.split()
+  reverted.fail('PUT', { applied: true })
+  assert.ok((await reverted.split({ title: '고친 회의' })) instanceof Error)
+  await reverted.split()
+  for (const [t, title] of [[conflicted, '고친 회의'], [reverted, '바뀐 회의']]) {
+    assert.deepEqual(t.tails().map((row) => row.title), [title])
+    assert.equal(new Set(t.keys()).size, 1)
+    assert.equal(t.store.leftover(t.original.id), undefined)
+    t.store.stop()
+  }
+})
+
+test('계정을 바꾼 뒤에는 앞 계정의 키를 쓰지 않고, 돌아오면 다시 쓴다', async () => {
+  const t = await flakySplit()
+  t.fail('POST', { applied: true })
+  await t.split()
+  t.owner.value = '01HZY000000000000000000YOU'
+  await settle()
+  await t.split({ title: '다른 계정' })
+  t.owner.value = ME
+  await settle()
+  await t.split()
+  const [mine, yours, again] = t.keys()
+  assert.notEqual(yours, mine)
+  assert.equal(again, mine)
+  t.store.stop()
 })
