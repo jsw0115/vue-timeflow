@@ -1,5 +1,6 @@
 // 주간 플래너의 실제 기록 시간표와 월간·연간의 남은 수치(FD-11): 블록 자리, 늦은 응답, 실패와 다시 시도, 로그인한 사람에게 예시를 보이지 않는지 검사한다.
 import test, { before, after, afterEach } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { effectScope, h, ref } from 'vue'
 import { startSsr, stopSsr, load, drawn } from './helpers/ssr.mjs'
@@ -297,4 +298,13 @@ test('연간: 자료가 없으면 없다고 하고, 불러오는 중에는 예�
   assert.match(text(view), /기록이 아직 없어요/) // 집중 시간
   slow.done(reply(execution({ rate: null }, []))); await tick()
   assert.match(text(view), /최장 연속 기록 ?기록이 아직 없어요/)
+})
+
+// 가짜 DOM은 배치를 계산하지 않아, 7일(하루 1줄)이 들어갈 카드 폭이 CSS에 남아 있는지만 본다
+test('주간 배치: 시간표 카드는 7일 폭을 먼저 차지하고, 모자라면 옆 카드가 아래로 내려간다', () => {
+  const source = readFileSync(new URL('../src/views/planner/PlannerWeeklyView.vue', import.meta.url), 'utf8')
+  const basis = Number(source.match(/\.planner-week > \.card \{ flex: 999 1 (\d+)px/)?.[1])
+  assert.ok(basis >= 48 + 7 * 88 + 7 * 4 + 42, String(basis)) // 시각 열 + 7일 + 간격 + 카드 여백·테두리
+  assert.match(source, /\.planner-week \{ display: flex; flex-wrap: wrap;/)
+  assert.doesNotMatch(source, /@media/)
 })

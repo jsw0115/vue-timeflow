@@ -149,8 +149,10 @@ const barMax = computed(() => Math.max(1, totals.value?.plannedMinutes ?? 0, tot
 
 <style scoped>
 .planner-sample { display: block; margin: 0 0 var(--space-lg); }
-.planner-week { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); align-items: start; }
-.planner-week-side { display: grid; gap: var(--space-xl); }
+/* 분기점 대신 폭으로 접는다. 740px = 하루 1줄인 7일 표(48 + 7×88 + 간격 28)와 카드 여백이 들어가는 폭이고, 옆에 280px가 남지 않으면 옆 카드가 아래로 간다 */
+.planner-week { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-xl); }
+.planner-week > .card { flex: 999 1 740px; min-width: 0; }
+.planner-week-side { flex: 1 1 280px; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); align-items: start; gap: var(--space-xl); }
 .week-legend { display: flex; flex-wrap: wrap; gap: var(--sp-12); margin: 0; padding: 0; list-style: none; font-size: var(--t-caption-size); }
 .week-legend li { display: flex; align-items: center; gap: var(--sp-4); }
 .week-key { width: var(--sp-20); height: var(--sp-12); border-radius: var(--r-4); }
@@ -198,5 +200,4 @@ const barMax = computed(() => Math.max(1, totals.value?.plannedMinutes ?? 0, tot
 .pa-bar { display: block; flex: 0 1 auto; min-width: 0; height: 14px; border-radius: var(--radius-xs); }
 .pa-bar.pa-plan { border: 1px dashed var(--color-control-border); background: var(--color-card); }
 .pa-bar.pa-actual { background: var(--color-data); }
-@media (max-width: 1150px) { .planner-week { grid-template-columns: minmax(0, 1fr); } }
 </style>
