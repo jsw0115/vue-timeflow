@@ -75,6 +75,8 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
   // 결과를 모른 채 끝난 새 일정 만들기. `계정:원래 일정`별 { key, body, edited }. 같은 키로 다시 보내 하나만 생기게 한다(IMP-072 (3))
   // shortcut: 새로고침하면 잊는다. 새로고침 뒤의 재시도까지 막아야 하면 sessionStorage에 둔다
   const unanswered = new Map()
+  // 나누는 중인 `계정:원래 일정`. 겹친 두 나누기는 같은 새 일정을 받을 수 있어, 늦은 쪽의 되돌리기가 앞쪽의 새 일정을 지운다
+  const splitting = new Set()
 
   /** 분할의 새 일정. 앞서 결과를 모른 요청이 있으면 그 키와 내용을 먼저 다시 보내 처음 만든 일정을 받고, 그 뒤에 내용을 고쳤으면 그 일정을 고친다. */
   async function createTail(slot, tail) {
@@ -126,7 +128,13 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
       await synced.update(record, { recurrence: head })
       return synced.create(tail)
     }
-    const who = owner()
+    const who = owner(), slot = `${who}:${record.id}`
+    if (splitting.has(slot)) throw Object.assign(new Error('저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'), { kind: 'busy' })
+    splitting.add(slot)
+    try { return await splitOnServer(who, record, head, tail) } finally { splitting.delete(slot) }
+  }
+
+  async function splitOnServer(who, record, head, tail) {
     const created = await createTail(`${who}:${record.id}`, tail)
     try {
       await synced.update(record, { recurrence: head })

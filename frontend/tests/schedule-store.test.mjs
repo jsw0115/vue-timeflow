@@ -554,6 +554,30 @@ test('처음 만든 일정을 고치다 실패해도 원래 일정의 비교 화
   }
 })
 
+test('고쳐서 다시 저장한 나누기에서 원래 일정 수정이 거절되면 고친 새 일정까지 지운다', async () => {
+  const t = await flakySplit()
+  t.fail('POST', { applied: true })
+  await t.split()
+  t.hooks.push({ method: 'PUT', run: (send) => send() })
+  t.fail('PUT', { error: () => failure(400) })
+  assert.equal((await t.split({ title: '고친 회의' })).status, 400)
+  assert.deepEqual([t.tails(), t.store.leftover(t.original.id)], [[], undefined])
+  await t.split()
+  assert.equal(new Set(t.keys()).size, 2)
+  t.store.stop()
+})
+
+test('같은 일정의 나누기가 겹치면 하나만 보내, 늦은 쪽의 되돌리기가 새 일정을 지우지 않는다', async () => {
+  const t = await flakySplit()
+  t.fail('POST', { applied: true })
+  await t.split()
+  const [first, second] = await Promise.all([t.split(), t.split()])
+  assert.deepEqual([first.id, second.kind], ['s2', 'busy'])
+  assert.deepEqual(t.tails().map((row) => row.id), ['s2'])
+  assert.equal(t.server.rows.get(t.original.id).recurrence.until, '2026-11-22')
+  t.store.stop()
+})
+
 test('계정을 바꾼 뒤에는 앞 계정의 키를 쓰지 않고, 돌아오면 다시 쓴다', async () => {
   const t = await flakySplit()
   t.fail('POST', { applied: true })
