@@ -10370,6 +10370,12 @@
         "required": false
       },
       {
+        "name": "types",
+        "type": "List<String>",
+        "location": "query",
+        "required": false
+      },
+      {
         "name": "page",
         "type": "int",
         "location": "query",

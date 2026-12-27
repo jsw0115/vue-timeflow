@@ -32329,6 +32329,18 @@
             }
           },
           {
+            "name": "types",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 500
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,

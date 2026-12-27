@@ -3379,6 +3379,7 @@ KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.
 |---|---|---|---|---|
 | query | q | String | 아니오 | 없음 |
 | query | tag | String | 아니오 | 없음 |
+| query | types | List<String> | 아니오 | 없음 |
 | query | page | int | 아니오 | 0 |
 | query | size | int | 아니오 | 20 |
 
