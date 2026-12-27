@@ -66,6 +66,7 @@ const total = computed(() => formatMinutes(stats.value.actualMinutes, tr))
         <article v-for="f in figures" :key="f.key"><span>{{ f.label }}</span><b class="figure">{{ f.text }}</b></article>
       </div>
       <p class="input-field-help">{{ tr('집계 기간') }} <span class="figure">{{ periodText(stats) }}</span> · {{ zoneText(stats, tr) }} · {{ tr('완료한 할 일은 기한이 이날인 것만 셌어요.') }}</p>
+      <p class="input-field-help">{{ tr('일정·계획 블록·실제 기록의 시간을 분류마다 더해요. 겹친 시간은 겹친 만큼 더해요.') }}</p>
 
       <section v-if="!rows.length" class="card"><p class="empty-state" role="status">{{ tr(EMPTY_TEXT) }}</p></section>
       <div v-else class="daily-grid">
