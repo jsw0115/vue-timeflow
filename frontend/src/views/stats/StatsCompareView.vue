@@ -71,9 +71,9 @@ const categoryColumns = computed(() => [{ key: 'name', label: tr('분류') }, ..
       <section v-if="empty" class="card"><p class="empty-state" role="status">{{ tr('이 기간에는 계획과 실제 기록이 아직 없어요.') }}</p></section>
       <template v-else>
         <div class="metrics compare-metrics">
-          <article><span>{{ tr('계획') }}</span><b class="figure">{{ minutes(stats.plannedMinutes) }}</b></article>
-          <article><span>{{ tr('실제 기록') }}</span><b class="figure">{{ minutes(stats.actualMinutes) }}</b></article>
-          <article><span>{{ tr('차이') }}</span><b>{{ planGapText(stats.plannedMinutes, stats.actualMinutes, tr) }}</b></article>
+          <article><span>{{ tr('계획') }}</span><b :class="stats.plannedMinutes ? 'figure' : 'figure-empty'">{{ minutes(stats.plannedMinutes) }}</b></article>
+          <article><span>{{ tr('실제 기록') }}</span><b :class="stats.actualMinutes ? 'figure' : 'figure-empty'">{{ minutes(stats.actualMinutes) }}</b></article>
+          <article><span>{{ tr('차이') }}</span><b :class="{ 'figure-empty': !stats.plannedMinutes }">{{ planGapText(stats.plannedMinutes, stats.actualMinutes, tr) }}</b></article>
         </div>
 
         <section class="card compare-card">

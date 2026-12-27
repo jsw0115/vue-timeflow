@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { compile, h } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
+import postcss from 'postcss'
 import { startSsr, stopSsr, load, drawn } from './helpers/ssr.mjs'
 import { compareRange, categoryRange, isOpen } from '../src/features/stats/periods.mjs'
 
@@ -265,4 +266,39 @@ test('비교: 일 14일·주 8주·월 6개월의 계획과 실제, 분류별 �
     assert.deepEqual(asked.at(-1), ['2026-07-01', '2026-12-23'])
     assert.deepEqual(links(view), [])
   })
+})
+
+// ---- 숫자 자리의 빈 안내와 도넛 가운데 ----
+const metrics = (view) => view.find('article').map((card) => card.kids.find((kid) => kid.tag === 'b')).map((value) => [textOf(value), value.class])
+test('일간: 값이 없는 지표는 숫자 글씨 대신 빈 안내 모양으로 보인다', async (t) => {
+  await withAccount(t, { file: DAILY, data: { actual: [row('2026-12-23', 75)] } }, async ({ view }) => {
+    assert.deepEqual(metrics(view), [['1시간 15분', 'figure'], ['기록이 아직 없어요.', 'figure-empty'], ['기록이 아직 없어요.', 'figure-empty'], ['기록이 아직 없어요.', 'figure-empty']])
+  })
+})
+
+test('비교: 없음·비교할 계획 없음은 빈 안내 모양이다', async (t) => {
+  await withAccount(t, { file: COMPARE, data: { actual: [row('2026-12-22', 50)] } }, async ({ view }) => {
+    assert.deepEqual(metrics(view), [['없음', 'figure-empty'], ['50분', 'figure'], ['비교할 계획 없음', 'figure-empty']])
+  })
+})
+
+const rule = (file, selector) => {
+  const found = {}
+  postcss.parse(source(file)).walkRules((r) => { if (r.selector === selector && r.parent.type === 'root') r.walkDecls((d) => { found[d.prop] = d.value }) })
+  return found
+}
+test('빈 안내는 큰 숫자 글씨 규칙보다 앞서는 본문 크기·흐린 색이고, 연간 플래너·원본 화면도 같은 모양을 쓴다', () => {
+  const empty = rule('typography.css', '.metrics b.figure-empty')
+  assert.equal(empty.color, 'var(--color-muted)')
+  assert.equal(empty['font-size'], 'var(--type-body-size)')
+  assert.match(source('views/planner/PlannerYearlyView.vue'), /'figure-empty': focus\.empty[\s\S]*'figure-empty': !streak/)
+  assert.match(source('views/stats/StatsSourcesView.vue'), /summary\.empty \? 'figure-empty'[\s\S]*rows\.length \? 'figure' : 'figure-empty'[\s\S]*\.source-figures b\.figure-empty/)
+})
+
+test('도넛 가운데 글은 구멍(고리 안쪽) 너비를 넘지 않고 낱말 안에서는 줄을 바꾸지 않는다', () => {
+  const hole = 100 - 2 * parseFloat(rule('styles.css', '.cat>strong::before').inset)
+  const text = rule('styles.css', '.cat>strong')
+  assert.ok(parseFloat(text['grid-template-columns']) <= hole, `글 칸 ${text['grid-template-columns']}, 구멍 ${hole}%`)
+  assert.equal(text['word-break'], 'keep-all')
+  assert.equal(text['text-align'], 'center')
 })

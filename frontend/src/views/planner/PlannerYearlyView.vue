@@ -19,6 +19,7 @@ const range = () => yearRange(year.value)
 const execution = useAccountData(() => year.value, () => { const { from, to } = range(); return fetchExecution(apiRequest, from, to) })
 const stats = useAccountData(() => year.value, () => { const { from, to } = range(); return createStatsClient({ request: apiRequest }).period(from, to) })
 const LEVELS = computed(() => (session.userId ? REAL_LEVELS : DEMO_LEVELS))
+const focus = computed(() => stats.state.data && figureSummary(stats.state.data, 'focus', tr))
 const rate = computed(() => execution.state.data?.totals.rate ?? null)
 const streak = computed(() => longestStreak(execution.state.data?.days ?? []))
 // 보는 해가 올해면 이번 달을 '진행 중', 그 뒤 달은 '예정'으로 둔다. 지난해는 모두 지난 달이다
@@ -51,10 +52,10 @@ const months = computed(() => {
       <article><span>{{ tr('최장 연속 기록') }}</span><b>23<small>{{ unit('일') }}</small></b></article>
     </template>
     <template v-else>
-      <article v-if="stats.state.data"><span>{{ tr('{year}년 집중 시간', { year }) }}</span><b>{{ figureSummary(stats.state.data, 'focus', tr).text }}</b></article>
+      <article v-if="stats.state.data"><span>{{ tr('{year}년 집중 시간', { year }) }}</span><b :class="{ 'figure-empty': focus.empty }">{{ focus.text }}</b></article>
       <template v-if="execution.state.data">
         <article><span>{{ tr('연간 실행률') }}</span><b>{{ rate == null ? '–' : rate }}<small v-if="rate != null">%</small></b></article>
-        <article><span>{{ tr('최장 연속 기록') }}</span><b>{{ streak ? tr('{n}일', { n: streak }) : tr('기록이 아직 없어요.') }}</b><p>{{ tr('실제 기록이 있는 날이 이 해 안에서 가장 길게 이어진 일수예요.') }}</p></article>
+        <article><span>{{ tr('최장 연속 기록') }}</span><b :class="{ 'figure-empty': !streak }">{{ streak ? tr('{n}일', { n: streak }) : tr('기록이 아직 없어요.') }}</b><p>{{ tr('실제 기록이 있는 날이 이 해 안에서 가장 길게 이어진 일수예요.') }}</p></article>
       </template>
     </template>
   </div>
