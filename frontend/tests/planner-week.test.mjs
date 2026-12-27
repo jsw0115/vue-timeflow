@@ -234,3 +234,62 @@ test('주간: 로그아웃이면 이 브라우저의 일정만 그리고 시연 
   assert.doesNotMatch(words, /팀회의|78%|32시간/)
   assert.deepEqual(sent, [])
 })
+
+test('월간: 로그인하면 불러오는 중이나 실패에도 예시 수치를 보이지 않는다', async () => {
+  serve({ '/api/stat/execution': () => failure(), '/api/stat/plan-actual': () => failure() })
+  date.openDate(THU)
+  await login()
+  const view = await open('Monthly')
+  assert.doesNotMatch(text(view), /76%|12일|9일째|42%|예시/)
+  assert.equal(view.find('button').filter((b) => b.retry).length, 2)
+  assert.equal(view.find('small').filter((s) => s.class === 'heat-dots').length, 0)
+})
+
+test('월간: 분류 비중은 그 달의 실제 기록으로 계산하고, 1%보다 작으면 0%라고 하지 않는다', async () => {
+  serve({ '/api/stat/plan-actual': () => reply(stats([row('업무', 100, 996), row('미분류', 0, 4), row('공부', 500, 0)])) })
+  date.openDate(THU)
+  await login()
+  const view = await open('Monthly')
+  assert.ok(sent.includes('/api/stat/plan-actual?from=2026-12-01&to=2026-12-31'), sent.join())
+  const legend = view.find('li').filter((li) => view.find('ul').some((ul) => ul.class === 'donut-legend' && ul.contains(li)))
+  const words = legend.map((li) => li.kids.map(function read(n) { return n.text + n.kids.map(read).join('') }).join(''))
+  assert.deepEqual(words, ['업무100%', '미분류1% 미만'])
+})
+
+test('월간: 실제 기록이 없으면 계획으로 대신하지 않고 없다고 알린다', async () => {
+  serve({ '/api/stat/plan-actual': () => reply(stats([row('업무', 100, 0)])) })
+  date.openDate(THU)
+  await login()
+  const view = await open('Monthly')
+  assert.match(text(view), /이 달은 실제 기록이 없어요/)
+  assert.equal(view.find('ul').filter((ul) => ul.class === 'donut-legend').length, 0)
+})
+
+test('연간: 집중 시간은 서버 합계, 연속 기록은 실제 기록이 있는 날이며 D-Day 카드는 없다', async () => {
+  const days = [1, 1, 0, 5, 5, 5].map((actualMinutes, i) => ({ date: `2026-01-0${i + 1}`, actualMinutes, rate: null }))
+  serve({
+    '/api/stat/execution': () => reply(execution({ rate: 64 }, days)),
+    '/api/stat/plan-actual': () => reply(stats([], { focusMinutes: 135, sources: { planned: [], actual: [], tasks: [], focus: [{ kind: 'focus', id: 'f', recordId: 'f', minutes: 135 }] } })),
+  })
+  date.openDate(THU)
+  await login()
+  const view = await open('Yearly')
+  assert.ok(sent.includes('/api/stat/plan-actual?from=2026-01-01&to=2026-12-31'), sent.join())
+  const words = text(view)
+  assert.match(words, /2026년 집중 시간.*2시간 15분/)
+  assert.match(words, /연간 실행률.*64%/)
+  assert.match(words, /최장 연속 기록.*3일/)
+  assert.doesNotMatch(words, /D-Day|612|23일|예시/)
+})
+
+test('연간: 자료가 없으면 없다고 하고, 불러오는 중에는 예시 수치를 보이지 않는다', async () => {
+  const slow = later()
+  serve({ '/api/stat/execution': () => slow.promise })
+  date.openDate(THU)
+  await login()
+  const view = await open('Yearly')
+  assert.doesNotMatch(text(view), /612|71%|23일|예시|낮음 \d/)
+  assert.match(text(view), /기록이 아직 없어요/) // 집중 시간
+  slow.done(reply(execution({ rate: null }, []))); await tick()
+  assert.match(text(view), /최장 연속 기록 ?기록이 아직 없어요/)
+})
