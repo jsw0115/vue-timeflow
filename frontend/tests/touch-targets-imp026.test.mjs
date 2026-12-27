@@ -185,3 +185,17 @@ test('IMP-064 (4) 채팅 검색과 공개 링크의 입력은 공용 .input-fiel
   assert.match(link, /<span class="input-field"><input :value="created\.href"/)
   assert.match(rule(link, '.portfolio-links .input-field :is(input, select)'), /font-size: var\(--t-body-size\)/)
 })
+
+test('IMP-098 작은 단추는 보이는 크기를 두고 눌리는 범위만 넓힌다', () => {
+  assert.match(css, /\.persona-hint \.inline-link\)::after\{[^}]*height:max\(100%,44px\)/)
+  assert.match(css, /\.wbs-caret::after\{[^}]*width:max\(100%,24px\)/)
+})
+
+test('IMP-098 글자색은 흐리게 하지 않고 토큰으로 정하며, 접기 단추는 이름과 펼침 상태를 알린다', () => {
+  assert.doesNotMatch(read('views/planner/PlannerMonthlyView.vue'), /heat-out[^{]*\{[^}]*opacity/)
+  assert.match(css, /\.month-heat \.cell\.heat-l1\{[^}]*color:var\(--color-foreground\)/)
+  assert.match(css, /\.month-heat \.cell\.heat-l2\{[^}]*color:var\(--color-on-data\)/)
+  const caret = read('views/work/WbsView.vue').match(/<button[^\n]*class="wbs-caret"[^\n]*/)[0]
+  assert.match(caret, /:aria-expanded=/)
+  assert.match(caret, /하위 작업/)
+})

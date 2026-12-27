@@ -260,7 +260,7 @@ function useLatest() {
     <div class="list-head wbs-grid"><span>{{ tr('작업') }}</span><span>{{ tr('담당') }}</span><span><TermHint term="공수" />(<TermHint term="MD" />)</span><span>{{ tr('진척') }}</span><span>{{ tr('관리') }}</span></div>
     <div class="row wbs-grid" v-for="n in rows" :key="n.id">
       <label :style="{ paddingLeft: depthOf(n) * 18 + 'px' }">
-        <button class="wbs-caret" :class="{ leaf: isLeaf(n) }" @click="toggleOpen(n)">{{ isLeaf(n) ? '·' : n.open === false ? '›' : '⌄' }}</button>
+        <button type="button" class="wbs-caret" :class="{ leaf: isLeaf(n) }" :disabled="isLeaf(n)" :aria-hidden="isLeaf(n) ? 'true' : undefined" :aria-expanded="isLeaf(n) ? undefined : n.open !== false" :aria-label="isLeaf(n) ? undefined : tr('{name} 하위 작업', { name: n.title })" @click="toggleOpen(n)">{{ isLeaf(n) ? '·' : n.open === false ? '›' : '⌄' }}</button>
         <span>{{ n.title }}<small v-if="n.startDate" class="date-end">{{ n.startDate }} ~ {{ n.endDate }}</small></span>
       </label>
       <span class="tag">{{ tr(n.owner) }}</span>

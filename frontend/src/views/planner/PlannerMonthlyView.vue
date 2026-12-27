@@ -117,7 +117,6 @@ const donut = donutBackground(CATEGORIES.map((c) => ({ label: c.label, value: c.
 .month-weekdays { margin: var(--space-xl) 0 var(--space-sm); }
 .month-heat { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .month-heat .cell { min-width: 0; overflow: hidden; }
-.month-heat .cell.heat-out { color: var(--color-muted); opacity: .5; }
 @media (max-width: 600px) { .month-heat { gap: 3px; } .month-heat .cell { padding: 3px; } }
 .heat-dots { letter-spacing: 1px; line-height: 1; }
 .month-rate { display: flex; align-items: baseline; gap: var(--space-sm); margin: var(--space-lg) 0 var(--space-sm); }

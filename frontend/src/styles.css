@@ -637,8 +637,10 @@ a.trow{color:inherit;text-decoration:none}
    검색칸 안 지우기 버튼(입력칸을 덮는다)과 마우스를 올려야 보이는 캔버스 이동 버튼은 넓히지 않는다 */
 .person-info:not(.list-search > .person-info, .kanban-card-move > .person-info){position:relative}
 .person-info:not(.list-search > .person-info, .kanban-card-move > .person-info)::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}
-:is(.chat-inbox-actions :is(a,button),.wbs-caret,.head>button:not([class]),.wiki-crumb,label.start-apply){position:relative}
-:is(.chat-inbox-actions :is(a,button),.wbs-caret,.head>button:not([class]),.wiki-crumb,label.start-apply)::after{content:"";position:absolute;left:0;right:0;top:50%;height:max(100%,44px);transform:translateY(-50%)}
+:is(.chat-inbox-actions :is(a,button),.wbs-caret,.head>button:not([class]),.wiki-crumb,label.start-apply,.persona-hint .inline-link){position:relative}
+:is(.chat-inbox-actions :is(a,button),.wbs-caret,.head>button:not([class]),.wiki-crumb,label.start-apply,.persona-hint .inline-link)::after{content:"";position:absolute;left:0;right:0;top:50%;height:max(100%,44px);transform:translateY(-50%)}
+/* 폭이 24px에 못 미치는 단추는 옆으로도 넓힌다 */
+.wbs-caret::after{left:50%;right:auto;width:max(100%,24px);transform:translate(-50%,-50%)}
 .icon-badge{position:relative}
 .icon-badge em{position:absolute;top:-4px;right:-4px;min-width:15px;height:15px;padding:0 4px;border-radius:var(--radius-full);background:var(--color-foreground);color:var(--color-on-primary);font-size:0.75rem;font-style:normal;display:grid;place-items:center}
 .side-panel-head{display:flex;align-items:center;gap:10px;padding:18px 18px 14px;border-bottom:1px solid var(--color-hairline);flex:none}
@@ -675,6 +677,8 @@ a.trow{color:inherit;text-decoration:none}
 
 /* 도움말 · 문서 미리보기 */
 .help-btn{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--color-hairline);border-radius:var(--radius-full);padding:5px 11px;font-size:0.8125rem;color:var(--color-muted);background:var(--color-card);cursor:pointer;flex:none}
+/* 보이는 글자(사용법)만 이름에 들어가게 그림은 읽지 않는다. / ""를 모르는 브라우저는 앞 줄을 쓴다 */
+.help-btn::before{content:"ⓘ";content:"ⓘ" / ""}
 .help-btn:hover{color:var(--color-foreground);border-color:var(--color-foreground)}
 .help-summary{margin:0 0 14px;font-size:0.875rem;color:var(--color-foreground);line-height:1.75}
 .help-formula{background:var(--color-surface);border-radius:var(--radius-md);padding:14px 16px;margin-bottom:6px}
@@ -832,10 +836,11 @@ nav button:focus-visible{outline:2px solid var(--color-accent);outline-offset:-2
 /* 월간 히트맵 — 토큰 기반 스케일 (다크/세피아에서도 유지) */
 .heat-swatch{display:inline-block;width:12px;height:12px;border-radius:var(--radius-xs);margin:0 1px}
 .heat-swatch.l0,.month-heat .cell.heat-l0{background:var(--color-surface)}
-.heat-swatch.l1,.month-heat .cell.heat-l1{background:color-mix(in srgb,var(--color-data) 28%,var(--color-surface))}
-.heat-swatch.l2,.month-heat .cell.heat-l2{background:color-mix(in srgb,var(--color-data) 62%,var(--color-surface));color:var(--color-foreground)}
+.heat-swatch.l1,.month-heat .cell.heat-l1{background:color-mix(in srgb,var(--color-data) 28%,var(--color-surface));color:var(--color-foreground)}
+.heat-swatch.l2,.month-heat .cell.heat-l2{background:color-mix(in srgb,var(--color-data) 62%,var(--color-surface));color:var(--color-on-data)}
 .heat-swatch.l3,.month-heat .cell.heat-l3{background:var(--color-data);color:var(--color-on-data)}
-.month-heat .cell.heat-out{background:transparent;color:var(--color-hairline)}
+.month-heat .cell.heat-out{background:transparent;color:var(--color-muted)}
+.month-heat .cell.heat-out b{font-weight:var(--t-body-weight)}
 .record.record-on{background:var(--c-signal);color:var(--c-on-signal);border-color:var(--c-signal)}
 .record:hover:not(:disabled){background:var(--c-signal-hover);border-color:var(--c-signal-hover)}
 .orb-title{display:block;margin-top:14px}
