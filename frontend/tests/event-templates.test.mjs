@@ -28,9 +28,9 @@ const tick = () => new Promise((resolve) => setImmediate(resolve))
 const until = async (done) => { for (let i = 0; i < 50 && !done(); i++) await tick(); assert.ok(done(), '기다린 상태가 오지 않았다') }
 const reply = (data, status = 200, message = '') => new Response(JSON.stringify({ success: status < 400, data, message }), { status })
 
-/** 템플릿·일정·프로필만 흉내 낸 서버. faults에 함수를 넣으면 다음 일정 생성 하나를 가로챈다. */
+/** 템플릿·일정·프로필만 흉내 낸 서버. faults·putFaults에 함수를 넣으면 다음 일정 생성·수정 하나를 가로챈다. */
 function server({ templates = [] } = {}) {
-  const db = { templates: templates.map((t) => ({ version: 0, ...t })), schedules: [], keys: new Map(), sent: [], faults: [], down: false }
+  const db = { templates: templates.map((t) => ({ version: 0, ...t })), schedules: [], keys: new Map(), sent: [], faults: [], putFaults: [], down: false }
   let nextId = 0
   globalThis.fetch = async (url, options = {}) => {
     const { pathname, searchParams } = new URL(url, 'http://x'), method = options.method ?? 'GET'
@@ -51,8 +51,8 @@ function server({ templates = [] } = {}) {
       const index = rows.findIndex((r) => r.id === id)
       if (index < 0) return reply(null, 404)
       if (rows[index].version !== body.version) return reply(null, 409)
-      rows[index] = { ...body, id, version: body.version + 1 }
-      return reply(rows[index])
+      const replace = () => { rows[index] = { ...body, id, version: body.version + 1 }; return reply(rows[index]) }
+      return first !== 'events' && db.putFaults.length ? db.putFaults.shift()(replace) : replace()
     }
     const insert = () => { const row = { ...body, id: 's' + ++nextId, version: 0 }; rows.push(row); return row }
     if (first === 'events') return reply(insert(), 201)
@@ -72,7 +72,7 @@ function server({ templates = [] } = {}) {
   }
   return db
 }
-const lost = (create) => { create(); throw new TypeError('Failed to fetch') } // 만들었는데 응답만 잃었다
+const lost = (run) => { run(); throw new TypeError('Failed to fetch') } // 반영됐는데 응답만 잃었다
 const posts = (db) => db.sent.filter((s) => s.method === 'POST' && s.pathname === '/api/schedules')
 
 const TEMPLATE = { id: 't1', title: '주간 회의', color: 'blue', category: '업무', duration: 60, repeat: '매일', alarm: 10 }
@@ -178,6 +178,43 @@ test('응답을 잃은 뒤 창을 닫고 시각을 고쳐 눌러도, 처음 만�
   await vm.confirmApply()
   assert.equal(new Set(posts(db).map((p) => p.key)).size, 1)
   assert.deepEqual([db.schedules.length, db.schedules[0].startTime, db.schedules[0].endTime], [1, '15:00', '16:00'])
+})
+
+test('만들기와 고치기의 응답을 잇달아 잃어도, 다시 누르면 화면에서 고른 시각의 일정 하나만 남는다', async () => {
+  const { vm, db } = await open()
+  await vm.openApply(vm.templates[0])
+  db.faults.push(lost)
+  await vm.confirmApply()
+  vm.when.start = '10:00'
+  db.putFaults.push(lost)
+  await vm.confirmApply()
+  assert.deepEqual([db.schedules[0].startTime, vm.unsure, where(vm)], ['10:00', true, '/events/templates'])
+  vm.closeApply()
+  await vm.openApply(vm.templates[0])
+  assert.equal(vm.when.start, '10:00', '마지막에 고른 값을 채운다')
+  vm.when.start = '09:00' // 처음 보낸 값으로 되돌려도 서버의 10:00을 고쳐야 한다
+  await vm.confirmApply()
+  assert.deepEqual([db.schedules.length, db.schedules[0].startTime, db.schedules[0].endTime], [1, '09:00', '10:00'])
+  assert.equal(where(vm), '/events?id=s1')
+})
+
+test('다시 적용할 때 일정 화면에서 고친 제목은 덮지 않고, 그사이 고친 템플릿 제목은 넣는다', async () => {
+  const { vm, db } = await open()
+  await vm.openApply(vm.templates[0])
+  db.faults.push(lost)
+  await vm.confirmApply()
+  Object.assign(db.schedules[0], { title: '팀 A 회의', version: 1 })
+  vm.when.start = '15:00'
+  db.putFaults.push(lost)
+  await vm.confirmApply()
+  assert.deepEqual([db.schedules[0].title, db.schedules[0].startTime], ['팀 A 회의', '15:00'])
+  vm.closeApply()
+  vm.openEdit(vm.templates[0])
+  vm.draft.title = '월간 회의'
+  await vm.save()
+  await vm.openApply(vm.templates[0])
+  await vm.confirmApply()
+  assert.deepEqual([db.schedules.length, db.schedules[0].title, db.schedules[0].startTime], [1, '월간 회의', '15:00'])
 })
 
 test('409(처리 중)는 키를 지키고, 400은 잊는다', async () => {
