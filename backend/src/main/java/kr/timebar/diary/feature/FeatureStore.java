@@ -58,6 +58,16 @@ public class FeatureStore {
         return jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=? ORDER BY created_at DESC,record_id", this::row, owner, type.name());
     }
 
+    /** all과 같은 순서로 한 쪽만 읽는다. 거르는 조건이 payload 안에 있으면 쓸 수 없다(FeaturePage.of). */
+    @Transactional(readOnly = true)
+    public FeaturePage page(String owner, FeatureType type, int page, int size) {
+        FeaturePage.check(page, size);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE owner_id=? AND kind=?", Long.class, owner, type.name());
+        List<Map<String, Object>> items = jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=? ORDER BY created_at DESC,record_id LIMIT ? OFFSET ?",
+                this::row, owner, type.name(), size, (long) page * size);
+        return new FeaturePage(items, page, size, total);
+    }
+
     /** record_id가 from 이상 to 이하인 기록을 record_id 오름차순으로 읽는다. record_id가 날짜인 종류에서 기간 밖의 payload를 읽지 않는다. */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> between(String owner, FeatureType type, String from, String to) {

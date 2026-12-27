@@ -14,11 +14,28 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringJUnitConfig(FeatureTestConfig.class)
 class FeaturePersistenceTest {
     @Autowired FeatureStore store;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired RecordService records;
     @Autowired WorkService work;
     @Autowired kr.timebar.diary.records.ScheduleService schedules;
     String user;
     @BeforeEach void setup() { user = java.util.UUID.randomUUID().toString(); }
+
+    /** 거르지 않은 목록은 한 쪽만 DB에서 읽는다. 순서·전체 수·빈 쪽이 메모리에서 자를 때와 같아야 한다(IMP-099). */
+    @Test void aPlainListReadsOnePageInTheSameOrder() {
+        String me = "paging-user";
+        for (int i = 0; i < 7; i++) store.create(me, FeatureType.MEMO, "m" + i, java.util.Map.of("title", "메모 " + i, "body", "", "category", i % 2 == 0 ? "a" : "b"));
+        store.create("other-user", FeatureType.MEMO, "x", java.util.Map.of("title", "남의 메모", "body", ""));
+        // 같은 시각에 만든 기록은 ID로 순서가 정해진다
+        jdbc.update("UPDATE feature_record SET created_at='2026-12-27T00:00:00Z' WHERE owner_id=? AND record_id IN ('m2','m3','m4')", me);
+        for (int page = 0; page < 4; page++) {
+            var expected = FeaturePage.of(store.all(me, FeatureType.MEMO), null, null, null, null, page, 3);
+            assertEquals(expected, records.list(me, FeatureType.MEMO, null, null, null, null, page, 3));
+            assertEquals(expected, records.list(me, FeatureType.MEMO, null, null, " ", null, page, 3));
+        }
+        assertEquals(4, records.list(me, FeatureType.MEMO, null, null, null, "a", 0, 3).total());
+        for (int[] wrong : new int[][] {{-1, 3}, {0, 0}, {0, 101}}) assertThrows(RuntimeException.class, () -> records.list(me, FeatureType.MEMO, null, null, null, null, wrong[0], wrong[1]));
+    }
 
     @Test void persistedRecordsSurviveServiceRecreationAndDoNotLeakAcrossUsers() {
         var row = records.create(user, FeatureType.MEMO, Map.of("title", "테스트", "body", "#검증"));
