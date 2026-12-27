@@ -46,7 +46,7 @@
 | 위협과 방어 | [위협 모델](architecture/threat-model.md) |
 | API 오류 코드 | [오류 코드](api/error-codes.md) |
 | 기여·브랜치·PR 순서 | [기여 안내](../CONTRIBUTING.md) |
-| 오픈소스 라이선스 | [라이선스 고지](../THIRD_PARTY_NOTICES.md) |
+| 오픈소스 라이선스 | [라이선스 고지](../THIRD_PARTY_NOTICES.md), [처리 기준](policy/open-source-licenses.md) |
 | 장애 등급·연락·보고서 | [장애 등급과 연락 체계](operations/incident-response.md) |
 | 점검 일지·데이터 요청·인수인계 양식 | [운영 기록 양식](operations/templates.md) |
 | 약관·개인정보·커뮤니티·관리자 기준(초안) | [정책 문서 안내](policy/README.md) |

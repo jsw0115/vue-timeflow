@@ -40,7 +40,7 @@
 | DOC-THREAT 위협 모델 | [위협 모델](../architecture/threat-model.md) | 보안·개발, 인증·권한·외부 연결·배포 구성 변경 |
 | DOC-ERROR 오류 코드 | [오류 코드](../api/error-codes.md) | 개발, 오류 응답 추가·변경 |
 | DOC-CONTRIB 기여 순서 | [기여 안내](../../CONTRIBUTING.md) | 개발, 브랜치·검사 명령 변경 |
-| DOC-LICENSE 라이선스 고지 | [라이선스 고지](../../THIRD_PARTY_NOTICES.md) | 개발, 의존성 변경 후 생성기 |
+| DOC-LICENSE 라이선스 고지 | [라이선스 고지](../../THIRD_PARTY_NOTICES.md), [처리 기준](../policy/open-source-licenses.md) | 개발, 의존성 변경 후 생성기 |
 | DOC-INCIDENT 장애 등급·연락 | [장애 등급과 연락 체계](../operations/incident-response.md) | 운영, 담당자·등급·안내 수단 변경 |
 | DOC-OPSFORM 운영 양식 | [운영 기록 양식](../operations/templates.md) | 운영, 점검·데이터 요청 항목 변경 |
 | DOC-POLICY 정책 | [정책 문서 안내](../policy/README.md) | 운영·법률 검토, 수집 항목·보관·제재 기준 변경 |

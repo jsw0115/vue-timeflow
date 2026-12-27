@@ -60,6 +60,7 @@ frontend/package-lock.json만 추적 허용으로 변경했다. npm ci에는 이
 2. **Settings → CI/CD → Runners**에서 Linux Docker executor Runner를 확인한다. 자체 Runner는 rootless BuildKit의 user namespace/mount 시스템 호출을 허용해야 한다. [공식 BuildKit 문서](https://docs.gitlab.com/ci/docker/using_buildkit/)를 참고한다.
 3. Container Registry를 활성화한다. GitLab 버전에 따라 **Deploy → Container Registry** 또는 **Packages & Registries → Container Registry**에서 확인한다.
 4. ENABLE_CONTAINER_BUILD=true를 설정하고 실제 기본 브랜치로 Merge Request를 만든다. build_pages·build_linux_web·verify_api 성공 후 병합한다.
+   - `audit_web_dependencies`와 `audit_api_dependencies`는 알려진 취약점을 찾으면 노란 표시만 남기고 파이프라인을 막지 않는다. 표시가 뜨면 [취약점 검사에 걸렸을 때](../policy/open-source-licenses.md#취약점-검사에-걸렸을-때)를 따른다.
 5. 기본 브랜치 파이프라인에서 두 package_images 작업까지 성공했는지 확인한다.
 6. Registry에 `web:<40자리 SHA>`, `api:<같은 SHA>`가 생성되었는지 확인한다. latest 대신 정확한 커밋 SHA를 사용한다.
 
@@ -182,9 +183,11 @@ sh scripts/deploy/release.sh '<새 성공 커밋 SHA>' --https
 
 스크립트는 이미지 pull 후 기존 DB 컨테이너가 있으면 백업한다. DB가 멈춰 백업에 실패하면 배포를 중단한다. up --wait 성공 후 `.env`의 IMAGE_TAG와 `.release-state`를 갱신하며 DB/Redis/인증서 볼륨을 유지한다. 백업은 infra/deploy/backups에 저장하며 별도 저장소로 복사·보관한다. 최초 설정 후 `.env.example`로 `.env`를 다시 덮어쓰지 않는다.
 
+**끊김을 줄이는 배포**: 뒤에 `--rolling`을 더하면(`--https`와 함께 써도 된다) 새 API를 옆에 띄워 준비된 뒤 앞의 API를 끈다. 로컬 시험에서 API가 멈추는 시간이 약 14초에서 순간적인 실패(309번 요청 가운데 2번)로 줄었다. 두 판이 잠시 같은 DB를 쓰므로 **앞 판이 새 DB 구조에서도 동작할 때만** 쓴다. API 두 개를 함께 띄울 메모리(상한 1GB씩)가 필요하다. 새 API가 준비되지 않으면 새 것만 지우고 앞의 API를 그대로 둔다. 웹 컨테이너를 바꾸는 순간은 막지 못하므로 무중단이라고 안내하지 않는다.
+
 로그 용량 설정이 없던 서버를 올리면 모든 서비스의 Compose 설정이 바뀌므로, 새 환경변수를 넣지 않아도 그 배포에서 DB와 Redis 컨테이너가 한 번 다시 만들어진다(볼륨은 유지).
 
-수동 백업: `sh scripts/deploy/backup.sh`. 코드만 되돌릴 때는 호환 가능한 이전 성공 SHA로 같은 릴리스 명령을 사용한다. 스키마가 변경됐다면 구버전 앱과 호환되는지 먼저 확인한다. 이 명령은 DB migration을 되돌리지 않는다. DB 복구는 백업과 별도 계획으로 수행한다. 볼륨을 삭제하는 docker compose down -v는 업데이트·롤백에 사용하지 않는다. `/healthz/api`가 없는 이전 이미지로 되돌리면 `watch`는 멈춤으로 알리므로, 그동안은 [감시를 끈다](../operations/runbook.md#바꾸기와-끄기)(다른 컴퓨터의 감시 컨테이너도 멈춘다).
+수동 백업: `sh scripts/deploy/backup.sh`. `BACKUP_KEEP_DAYS`(1~9999)를 정하면 새 백업에 성공한 뒤 그 일수가 지난 덤프(`backup.sh`가 만든 `timeflow-<시각>.sql`)를 지운다. 비어 있으면 지우지 않는다. 코드만 되돌릴 때는 호환 가능한 이전 성공 SHA로 같은 릴리스 명령을 사용한다. 스키마가 변경됐다면 구버전 앱과 호환되는지 먼저 확인한다. 이 명령은 DB migration을 되돌리지 않는다. DB 복구는 백업과 별도 계획으로 수행한다. 볼륨을 삭제하는 docker compose down -v는 업데이트·롤백에 사용하지 않는다. `/healthz/api`가 없는 이전 이미지로 되돌리면 `watch`는 멈춤으로 알리므로, 그동안은 [감시를 끈다](../operations/runbook.md#바꾸기와-끄기)(다른 컴퓨터의 감시 컨테이너도 멈춘다).
 
 ## 9. 오류 및 검증 범위
 

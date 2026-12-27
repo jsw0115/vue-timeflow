@@ -85,7 +85,7 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
 
 1. `.env`에 `ALERT_DISCORD_WEBHOOK_URL`을 넣고 `COMPOSE_PROFILES=watch`를 적습니다.
 2. `sh scripts/deploy/alert.sh "알림 시험이에요."`를 실행해 채널에 글이 오는지 봅니다. 성공하면 아무것도 출력하지 않습니다. 문장에는 큰따옴표와 역슬래시를 넣지 않습니다.
-3. 배포합니다(`sh scripts/deploy/release.sh <전체 40자리 SHA>`, HTTPS 서버는 뒤에 `--https`).
+3. 배포합니다(`sh scripts/deploy/release.sh <전체 40자리 SHA>`, HTTPS 서버는 뒤에 `--https`). DB 구조가 그대로거나 앞 판과 함께 쓸 수 있으면 `--rolling`을 더해 끊김을 줄입니다([조건](../deployment/gitlab-cicd.md)).
 4. 배포 뒤 `ps`에서 `watch`가 `Up`인지 보고, 시험 알림을 다시 보냅니다. 서버에서 보낸 것과 `watch` 컨테이너에서 보낸 것 두 건이 오면 컨테이너에도 값이 들어간 것입니다. 로그는 정상이면 비어 있습니다.
 
    ```bash
@@ -162,7 +162,7 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
 0 4 * * * sh /opt/timeflow/scripts/deploy/backup.sh >> "$HOME/timeflow-backup.log" 2>&1
 ```
 
-**백업이 실행되지 않은 날은 알림이 없습니다**(예약 누락, 서버 꺼짐, 출력 파일을 열 수 없는 경우). `infra/deploy/backups`에 새 파일이 생기는지 매일 확인합니다. 백업 파일은 자동으로 지우지 않으므로 다른 곳에 복사한 뒤 정리합니다.
+**백업이 실행되지 않은 날은 알림이 없습니다**(예약 누락, 서버 꺼짐, 출력 파일을 열 수 없는 경우). `infra/deploy/backups`에 새 파일이 생기는지 매일 확인합니다. 백업 파일은 기본으로 지우지 않습니다. 보관 기간을 정했으면 `.env`의 `BACKUP_KEEP_DAYS`에 일수(1~9999)를 적습니다. 새 백업에 성공한 뒤에만 그보다 오래된 파일을 지웁니다. 필요한 파일은 먼저 다른 곳에 복사합니다.
 
 ### 요청 번호로 로그 잇기
 

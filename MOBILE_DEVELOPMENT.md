@@ -116,7 +116,7 @@ VITE_PUBLIC_WEB_URL=https://example.com npm run mobile:sync        # frontend
 - iOS(`frontend/ios/App/`): `App/Info.plist`(방향, 사진 저장 안내 문구), `App/AppDelegate.swift`, `App/PdfExportPlugin.swift`(새 파일, 플러그인을 등록하는 `MainViewController`도 여기 있습니다), `App/PrivacyInfo.xcprivacy`(새 파일), `App/Base.lproj/Main.storyboard`, `App.xcodeproj/project.pbxproj`, `Podfile`, `Podfile.lock`
 - 공통: `frontend/capacitor.config.ts`의 `adjustMarginsForEdgeToEdge: 'auto'`
 
-평문 허용과 서명 설정은 바꾸지 않았습니다. iOS 개인정보 매니페스트 `ios/App/App/PrivacyInfo.xcprivacy`는 App 대상의 리소스입니다. `@capacitor/filesystem`의 안내대로 파일 시각 API 사유(`NSPrivacyAccessedAPICategoryFileTimestamp`, `C617.1`)만 적었습니다. 빌드한 `.app`에 들어가는지와 App Store 제출은 확인하지 않았습니다. 수집하는 자료와 추적 여부(`NSPrivacyCollectedDataTypes`, `NSPrivacyTracking`)는 적지 않았으므로 제출 전에 정해야 합니다.
+평문 허용과 서명 설정은 바꾸지 않았습니다. iOS 개인정보 매니페스트 `ios/App/App/PrivacyInfo.xcprivacy`는 App 대상의 리소스입니다. `@capacitor/filesystem`의 안내대로 파일 시각 API 사유(`NSPrivacyAccessedAPICategoryFileTimestamp`, `C617.1`)를 적었고, 2026-12-27에 수집하는 정보 9종류와 추적하지 않는다는 값을 더했습니다. 빌드한 `.app`에 들어가는지와 App Store 제출은 확인하지 않았습니다. 수집하는 정보가 바뀌면 [개인정보 항목표](docs/policy/personal-data-inventory.md)와 이 파일을 함께 고칩니다.
 
 앱의 웹뷰 주소가 `/auth/login` 같은 하위 주소일 때 새로 읽어도 빈 화면이 되지 않게 `vite.config.js`의 `base`는 `/`입니다. 데스크톱 앱도 `timebar://app`에서 열려 같은 `base`를 씁니다([빌드 안내](BUILD_GUIDE.md)).
 
@@ -133,6 +133,7 @@ VITE_PUBLIC_WEB_URL=https://example.com npm run mobile:sync        # frontend
 
 ## 알려진 제한과 배포 전 작업
 
+- Android 대상 API는 35입니다. Google Play가 새 앱에 요구하는 36은 [Capacitor 8](https://capacitorjs.com/docs/updating/8-0)부터 공식 지원합니다. 지금 버전에서 숫자만 올리지 않습니다(backlog IMP-106).
 - Android는 에뮬레이터의 debug 빌드만 실행해 봤습니다. 실제 기기와 서명한 release 앱은 확인하지 않았습니다. Maestro는 저장소 의존성이 아닙니다.
 - 프로젝트 iOS 최소 버전은 15.0입니다(DEC-166). 시험한 것은 iOS 27.3뿐이고 15~26은 확인하지 않았습니다. Android는 15와 14만 봤습니다.
 - `SceneDelegate`는 URL·Universal Link를 Capacitor로 넘기지 않습니다. 딥링크를 쓰기 전에 연결해야 합니다.
