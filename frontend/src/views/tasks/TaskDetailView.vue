@@ -5,7 +5,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { tasks, taskStore, eventStore } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { sameChecklist } from '../../features/records/taskStore.mjs'
-import { mayDiscard, opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
+import { mayDiscard, opening, reportFailedDelete, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
 import { ownSignOut, session } from '../../features/auth/session.js'
 import { taskFieldsChanged } from '../../features/records/taskRecords.mjs'
 import { reveal } from '../../composables/reveal.js'
@@ -150,6 +150,14 @@ function resume(kept, items) {
   const assignees = (list) => list.map(item => item.assigneeId ?? '').join()
   if (compareRows.value.every(row => row.mine === row.latest) && assignees(kept.draft.subtasks) === assignees(items)) useLatest()
 }
+
+// 지우지 못했다는 알림에서 열면 최신 내용을 다시 읽어 보인다. 지우려면 여기서 다시 확인한다
+watch([opening, () => task.value?.id], async ([key, id]) => {
+  if (!id || key !== 'remove:task:' + id || (typed() && !(await mayDiscard()))) return
+  takeFailedSave(key)
+  base.value = null
+  begin(id)
+}, { immediate: true })
 
 const canSave = computed(() => checklist.value.status === 'ready' && !!draft.value.title.trim() && (draft.value.subtasks ?? []).every(item => item.title.trim()))
 // 저장한 뒤 다시 고치면 "저장했어요"를 내린다. 저장 결과로 체크리스트 ID를 바꾸는 것은 고친 것으로 보지 않는다
@@ -300,10 +308,15 @@ async function remove() {
   const ok = await tbConfirm({ tone: 'destructive', title: tr('‘{title}’ 할 일을 삭제할까요?', { title: task.value.title }), description: tr('하위 항목도 함께 사라져요.'), confirmLabel: tr('삭제') })
   if (!ok || !task.value || currentId.value !== id) return
   held = false
-  removal = removing.run(() => taskStore.remove({ ...task.value, version: seen }))
+  const owner = session.userId, target = { ...task.value, version: seen }
+  removal = removing.run(() => taskStore.remove(target))
   const result = await removal
-  // 그사이 다른 할 일로 옮겼으면 이동·실패 문구 없이 둔다. 아니면 지운 상세로 뒤로 가기가 돌아오지 않게 기록을 바꾼다
-  if (result.busy || !stillOn(id, removing)) return
+  if (result.busy) return
+  // 그사이 옮겼으면 이동·화면 문구 없이 두고 실패는 위쪽 알림이 맡는다. 아니면 지운 상세로 뒤로 가기가 돌아오지 않게 기록을 바꾼다
+  if (!stillOn(id, removing)) {
+    if (!result.ok) reportFailedDelete({ key: 'task:' + id, name: target.title, owner, error: result.error, base: target, store: taskStore, warning: tr('하위 항목도 함께 사라져요.'), open: () => router.push('/tasks/' + id) })
+    return
+  }
   if (result.ok || result.error?.kind === 'notFound') { removed = true; if (!held) router.replace('/tasks') }
   else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest }, checklist: result.error.latestChecklist.map(item => ({ ...item })) }
   else void reveal(removeNote)

@@ -5,7 +5,7 @@ import { ref, computed, onBeforeUnmount, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { events, eventStore, openPostComposer } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
-import { opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
+import { opening, reportFailedDelete, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
 import { session } from '../../features/auth/session.js'
 import { reveal } from '../../composables/reveal.js'
 import SaveStatus from '../../components/SaveStatus.vue'
@@ -549,12 +549,15 @@ async function removeActive() {
   await (removal = sendRemove(target))
 }
 async function sendRemove(target) {
+  const owner = session.userId
   const result = await removing.run(() => eventStore.remove(target))
   // 갔다 돌아와도 같은 일정이면 이 삭제의 결과다. 입력을 새로 채운 창을 가르는 저장(stillOpen)과 달리 id로 본다
-  const here = () => showDetailModal.value && base.value?.id === target.id
+  // 화면을 떠난 뒤에도 창 상태는 남아 있어 alive를 본다. 아니면 떠난 화면이 지금 주소를 바꾼다
+  const here = () => alive && showDetailModal.value && base.value?.id === target.id
   if (!here()) {
     settle(removing)
-    if (result.error?.timeout) void eventStore.reload()
+    const warning = isRepeating(target) ? tr('반복 일정이라 모든 회차가 함께 지워져요.') : ''
+    if (result.error) reportFailedDelete({ key: 'event:' + target.id, name: target.title, owner, error: result.error, base: target, store: eventStore, warning, open: () => router.push('/events') })
     return
   }
   if (!result.ok && result.error?.kind !== 'conflict') void reveal(removeNote)
@@ -590,10 +593,12 @@ const DONE = {
 }
 // 알림에서 열었으면 남겨 둔 입력으로 창을 연다. 그사이 바뀌었으면 비교하고, 내 입력이 이미 들어 있으면 저장된 것이다
 watch([opening, events], ([key]) => {
-  const latest = events.value.find((e) => key === 'event:' + e.id)
+  const latest = events.value.find((e) => key === 'event:' + e.id || key === 'remove:event:' + e.id)
   if (!latest) return
   const kept = takeFailedSave(key)
   activeId.value = latest.id
+  // 지우지 못했다는 알림에서 열면 최신 내용만 보인다. 지우려면 여기서 다시 확인한다
+  if (key.startsWith('remove:')) return openDetail()
   openDetail(kept.date, kept)
   retryAction = { skip: skipOccurrence, revert: revertOccurrence }[kept.act] ?? saveShown
   if (splitLeft.value) return

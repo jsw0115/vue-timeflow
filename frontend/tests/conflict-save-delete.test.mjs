@@ -3285,3 +3285,170 @@ test('기록을 시작하는 요청이 가는 중에 더 적으면, 플래너로
   await job
   assert.deepEqual([at(), vm.detailDraft.title], ['/events', '요청 중에 더 적은 제목'])
 })
+
+/* ---------- 삭제하는 중에 옮긴 뒤 실패한 삭제도 위쪽 알림이 맡는다(IMP-076 (12)) ---------- */
+/** 옮기는 길. 같은 화면에 갔다 돌아온 것은 화면에 있는 것이라 알림을 쓰지 않아 따로 본다. */
+const AWAY = WAYS.filter(([, way]) => way !== '갔다 돌아옴')
+/** d1의 삭제를 누르고 확인한 뒤, 답(answer가 주는 status나 던지는 오류)이 오기 전에 옮긴다. 입력은 적지 않는다(적으면 이동을 붙잡는다). */
+async function leftDeleting(name, way, { answer = () => 500 } = {}) {
+  const screen = SCREENS[name], [kind, at] = PLACE[name]
+  const server = await signIn(screen.base, [{ ...screen.row, id: 'd1' }, { ...screen.row, id: 'd2', title: '다른 기록' }])
+  const view = await live(screen.file, name === '메모' ? at : at + 'd1')
+  await flush()
+  if (name === '메모') screen.open(view.vm)
+  let release
+  server.fail = (method) => (method === 'DELETE' ? new Promise((resolve, reject) => { server.fail = () => 0; release = async () => { try { resolve(await answer(server)) } catch (error) { reject(error) } } }) : 0)
+  view.vm[screen.remove]()
+  await flush()
+  confirmState.resolve(true)
+  await flush()
+  if (way === '다른 화면') await view.leave('/elsewhere?id=d1')
+  else await view.go(at + 'd2')
+  if (way === '갔다 돌아옴') await view.go(at + 'd1')
+  const late = await failures(), key = `remove:${kind}:d1`
+  return { ...view, ...late, server, key, shown: () => late.failedSaves.map((item) => [item.key, item.name, item.reason, item.action]), answer: async () => { server.take(); await release(); await flush() },
+    /** 알림의 "다시 삭제"를 누르고 확인 창에 답한다. */
+    async retry(ok = true) {
+      const job = late.retryFailedSave(key)
+      await flush()
+      confirmState.resolve?.(ok)
+      await job
+      await flush()
+    },
+    /** 알림의 "확인하기"를 누른다. 떠난 화면이면 옮겨 간 주소에서 새로 그린다. */
+    async open() {
+      await late.openFailedSave(key)
+      await flush()
+      if (way !== '다른 화면') return view
+      const next = await live(screen.file, view.router.currentRoute.value.fullPath)
+      await flush()
+      return next
+    },
+  }
+}
+
+test('삭제하는 중에 옮긴 뒤 삭제가 실패하면 위쪽 알림이 알리고, "다시 삭제"는 확인을 받아 본 version으로 한 번 지운다', async () => {
+  for (const [name, way] of AWAY) {
+    const at = `${name}: ${way}`, { app, vm, server, key, shown, answer, retry, router } = await leftDeleting(name, way), url = router.currentRoute.value.fullPath
+    await answer()
+    assert.deepEqual([shown(), router.currentRoute.value.fullPath], [[[key, '회의', 'failed', 'retry']], url], at)
+    if (way !== '다른 화면') assert.deepEqual([vm.removing.state.status, vm.conflict], ['idle', null], at)
+    await retry(false)
+    assert.deepEqual([server.take(), shown().length], [[], 1], at)
+    await retry()
+    assert.deepEqual([server.take().map(brief), server.db.has('d1'), server.db.has('d2'), shown()], [['DELETE d1 1'], false, true, []], at)
+    app.unmount()
+  }
+})
+
+test('옮긴 뒤 삭제가 됐거나 이미 지워져 있으면 알리지 않고, 떠난 화면이 지금 화면의 주소를 바꾸지 않는다', async () => {
+  for (const [name, way] of AWAY) {
+    for (const answer of [() => 0, (server) => { server.db.delete('d1'); return 404 }]) {
+      const view = await leftDeleting(name, way, { answer }), url = view.router.currentRoute.value.fullPath
+      await view.answer()
+      assert.deepEqual([view.shown(), view.router.currentRoute.value.fullPath], [[], url], `${name}: ${way}`)
+      view.app.unmount()
+    }
+  }
+})
+
+test('옮긴 뒤 409면 지우지 않고, "확인하기"로 연 최신 기록에서 다시 확인한 뒤에야 그 version으로 지운다', async () => {
+  for (const [name, way] of AWAY) {
+    const at = `${name}: ${way}`, { app, server, key, shown, answer, open } = await leftDeleting(name, way, { answer: (server) => { server.change('d1', { title: '남의 제목' }); return 0 } })
+    await answer()
+    assert.deepEqual([shown(), server.take()], [[[key, '회의', 'conflict', 'open']], []], at)
+    const { app: opened, vm } = await open()
+    assert.deepEqual([mineOf(name, vm), heldOf(name, vm), server.take(), shown()], ['남의 제목', ['d1', 2], [], []], at)
+    vm[SCREENS[name].remove]()
+    await flush()
+    confirmState.resolve(true)
+    await flush()
+    assert.deepEqual([server.take().map(brief), server.db.has('d1')], [['DELETE d1 2'], false], at)
+    opened.unmount()
+    if (opened !== app) app.unmount()
+  }
+})
+
+const timeoutAfter = (apply) => (server) => { apply(server); throw timedOut() }
+
+test('옮긴 뒤 삭제가 시간 초과면 다시 읽고 알린다. 지워졌으면 조용하고, 남아 있으면 "다시 삭제", 달라졌으면 열어 확인하게 한다', async () => {
+  const outcomes = [
+    [(server) => server.db.delete('d1'), () => []],
+    [() => {}, (key) => [[key, '회의', 'failed', 'retry']]],
+    [(server) => server.change('d1', { title: '남의 제목' }), (key) => [[key, '회의', 'changed', 'open']]],
+  ]
+  for (const [name, way] of AWAY) {
+    for (const [apply, expected] of outcomes) {
+      const { app, server, key, shown, answer } = await leftDeleting(name, way, { answer: timeoutAfter(apply) })
+      await answer()
+      assert.deepEqual([shown(), server.take()], [expected(key), []], `${name}: ${way}`)
+      app.unmount()
+    }
+  }
+})
+
+test('시간 초과 뒤 다시 읽지 못하면 삭제됐는지 모른다고 하고, "확인하기"가 다시 읽어 판정한다. 그동안 삭제를 보내지 않는다', async () => {
+  for (const [name, way] of AWAY) {
+    const at = `${name}: ${way}`
+    const { app, server, key, shown, answer, failedSaves, openFailedSave } = await leftDeleting(name, way, { answer: timeoutAfter((server) => { server.fail = (method) => (method === 'GET' ? 500 : 0) }) })
+    await answer()
+    assert.deepEqual([shown(), failedSaves[0].notes], [[[key, '회의', 'unknown', 'open']], []], at)
+    await openFailedSave(key)
+    assert.deepEqual([shown(), failedSaves[0].notes, failedSaves[0].busy], [[[key, '회의', 'unknown', 'open']], ['최신 내용을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.'], false], at)
+    server.fail = () => 0
+    await openFailedSave(key)
+    assert.deepEqual([shown(), server.take()], [[[key, '회의', 'failed', 'retry']], []], at)
+    app.unmount()
+  }
+})
+
+test('"다시 삭제"의 답이 404면 알림이 사라지고, 시간 초과면 다시 읽어 확인하고, 409면 열어 확인하게 한다', async () => {
+  const outcomes = [
+    [(server) => (method) => { if (method !== 'DELETE') return 0; server.db.delete('d1'); return 404 }, () => []],
+    [(server) => (method) => { if (method !== 'DELETE') return 0; server.db.delete('d1'); throw timedOut() }, () => []],
+    [() => (method) => { if (method !== 'DELETE') return 0; throw timedOut() }, (key) => [[key, '회의', 'failed', 'retry']]],
+    [(server) => (method) => { if (method === 'DELETE') server.change('d1', { title: '남의 제목' }); return 0 }, (key) => [[key, '회의', 'conflict', 'open']]],
+  ]
+  for (const [name, way] of AWAY) {
+    for (const [fail, expected] of outcomes) {
+      const { app, server, key, shown, answer, retry, dismissFailedSave } = await leftDeleting(name, way)
+      await answer()
+      server.fail = fail(server)
+      await retry()
+      assert.deepEqual(shown(), expected(key), `${name}: ${way}`)
+      dismissFailedSave(key)
+      app.unmount()
+    }
+  }
+})
+
+test('삭제하는 중에 같은 화면에서 갔다 돌아오면 지금처럼 그 화면에 실패를 보이고 위쪽 알림은 없다', async () => {
+  for (const [name, way] of WAYS.filter(([, way]) => way === '갔다 돌아옴')) {
+    const { app, vm, shown, answer } = await leftDeleting(name, way)
+    await answer()
+    assert.deepEqual([shown(), vm.removeMessage], [[], '삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.'], `${name}: ${way}`)
+    app.unmount()
+  }
+})
+
+test('할 일·D-Day에 돌아와 있는 사이 기록이 바뀌면 "확인하기"가 최신 내용으로 다시 채운다. 적던 것이 있으면 먼저 묻고, 버리지 않으면 알림이 남는다', async () => {
+  for (const name of ['할 일', 'D-Day']) {
+    const { app, vm, go, server, key, shown, answer, openFailedSave } = await leftDeleting(name, '다른 기록')
+    await answer()
+    await go(PLACE[name][1] + 'd1')
+    vm.draft.title = '적던 제목'
+    server.change('d1', { title: '남의 제목' })
+    await (await storeFor(name)).reload()
+    await flush()
+    assert.deepEqual(shown(), [[key, '회의', 'changed', 'open']], name)
+    for (const discard of [false, true]) {
+      const job = openFailedSave(key)
+      await flush()
+      confirmState.resolve(discard)
+      await job
+      await flush()
+      assert.deepEqual([vm.draft.title, vm.base.version, shown().length, server.take()], discard ? ['남의 제목', 2, 0, []] : ['적던 제목', 1, 1, []], `${name} ${discard}`)
+    }
+    app.unmount()
+  }
+})
