@@ -1,7 +1,7 @@
 // 통합 검색이 화면 색인에 없는 경력·포트폴리오·경력 활동·지원 기록·보고서를 서버에서 찾는 흐름(FD-42)을 검사한다.
 import test, { before, after, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextTick } from 'vue'
+import { createRenderer, h, nextTick, ssrContextKey } from 'vue'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { startSsr, stopSsr, load, drawn } from './helpers/ssr.mjs'
 
@@ -160,4 +160,60 @@ test('더 보기는 다음 쪽을 덧붙이고, 실패하면 받은 결과를 �
   assert.deepEqual(hits(), ['보고서하나', '보고서둘', '보고서셋'])
   assert.equal(button('더 보기'), undefined)
   assert.deepEqual(calls.map((call) => call.page), ['0', '1', '1'])
+})
+
+// 여기부터는 결과가 여는 /work/career 화면이 이미 열려 있을 때 탭이 따라가는지 본다.
+async function careerDocs(t, url) {
+  const component = (await load('views/work/CareerDocsView.vue')).default
+  const { RECORD_KINDS } = await load('features/search/recordSearch.mjs')
+  const target = { addEventListener() {}, removeEventListener() {} }
+  globalThis.document = { ...target, visibilityState: 'visible', body: {}, activeElement: null }
+  globalThis.window = target
+  const routes = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+  await routes.push('/tags'); await routes.push(url)
+  const node = () => ({})
+  const { createApp } = createRenderer({ insert() {}, remove() {}, createElement: node, createText: node, createComment: node, setText() {}, setElementText() {}, parentNode: () => null, nextSibling: () => null, patchProp() {}, querySelector: () => null })
+  let vm
+  const app = createApp({ render: () => h(component) }).use(routes)
+  app.mixin({ created() { if (this.$.type === component) vm = this.$.setupState } })
+  app.config.warnHandler = () => {}
+  app.provide(ssrContextKey, {})
+  app.mount({})
+  t.after(() => { app.unmount(); delete globalThis.document; delete globalThis.window })
+  await sleep()
+  const go = async (to) => { await routes.push(to); await sleep() }
+  return { vm, routes, go, open: (domain) => go(RECORD_KINDS[domain].path) }
+}
+
+test('경력 화면이 열려 있어도 결과를 누르면 그 탭으로 바뀌고, 모르는 ?tab은 경력기술서다', async (t) => {
+  const { vm, go, open } = await careerDocs(t, '/work/career')
+  await open('portfolio'); assert.equal(vm.tab, 'portfolio')
+  await open('career'); assert.equal(vm.tab, 'career')
+  await open('portfolio'); await go('/work/career?tab=nope'); assert.equal(vm.tab, 'career')
+})
+
+test('탭 단추로 옮긴 뒤에 같은 주소의 결과를 눌러도 바뀐다. 단추는 방문 기록을 쌓지 않는다', async (t) => {
+  const { vm, routes, open } = await careerDocs(t, '/work/career')
+  vm.tab = 'portfolio'; await sleep() // 탭 단추
+  assert.equal(routes.currentRoute.value.query.tab, 'portfolio')
+  await open('career'); assert.equal(vm.tab, 'career')
+  await open('portfolio')
+  vm.tab = 'resume'; await sleep()
+  await open('portfolio'); assert.equal(vm.tab, 'portfolio')
+  vm.tab = 'cover'; await sleep()
+  routes.back(); await sleep()
+  routes.back(); await sleep()
+  routes.back(); await sleep()
+  routes.back(); await sleep()
+  assert.equal(routes.currentRoute.value.fullPath, '/tags')
+})
+
+test('결과를 눌러 탭이 바뀌어도 적던 이력서·자기소개서 내용은 남는다', async (t) => {
+  signIn('a')
+  const { vm, open } = await careerDocs(t, '/work/career?tab=resume')
+  vm.resumeDraft = { ...vm.resumeDraft, name: '적던 이름' }
+  vm.coverDraft = { ...vm.coverDraft, title: '적던 제목' }
+  await open('portfolio'); assert.equal(vm.tab, 'portfolio')
+  await open('career'); assert.equal(vm.tab, 'career')
+  assert.deepEqual([vm.resumeDraft.name, vm.coverDraft.title], ['적던 이름', '적던 제목'])
 })
