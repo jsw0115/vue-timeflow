@@ -1,15 +1,25 @@
-<!-- 저장하는 중에 다른 곳으로 옮긴 뒤 저장하지 못한 기록을 화면 위에 알린다. 다시 저장하거나 열거나 닫을 때까지 남는다(DEC-177). -->
+<!-- 저장·삭제하는 중에 다른 곳으로 옮긴 뒤 실패한 기록을 화면 위에 알린다. 다시 보내거나 열거나 닫을 때까지 남는다(DEC-177, IMP-076 (12)). -->
 <script setup>
 import { nextTick, ref, watch } from 'vue'
 import { tr } from '../store/locale'
 import { failedSaves, retryFailedSave, openFailedSave, dismissFailedSave } from '../features/records/failedSaves.mjs'
 import TbButton from '../design-system/components/TbButton.vue'
 
-const text = ({ reason, name }) => ({
-  conflict: tr('‘{name}’을(를) 다른 기기에서 먼저 고쳤어요.', { name }),
-  unknown: tr('‘{name}’이(가) 저장됐는지 알 수 없어요.', { name }),
-})[reason] ?? tr('‘{name}’을(를) 저장하지 못했어요.', { name })
-const label = ({ reason, action, busy }) => (action === 'retry' ? (busy ? tr('저장하는 중') : tr('다시 저장')) : busy ? tr('불러오는 중') : ['conflict', 'changed'].includes(reason) ? tr('비교하기') : tr('확인하기'))
+const text = ({ reason, name, removal }) => (removal
+  ? {
+      conflict: tr('‘{name}’을(를) 다른 기기에서 먼저 고쳐서 삭제하지 않았어요.', { name }),
+      unknown: tr('‘{name}’이(가) 삭제됐는지 알 수 없어요.', { name }),
+    }[reason] ?? tr('‘{name}’을(를) 삭제하지 못했어요.', { name })
+  : {
+      conflict: tr('‘{name}’을(를) 다른 기기에서 먼저 고쳤어요.', { name }),
+      unknown: tr('‘{name}’이(가) 저장됐는지 알 수 없어요.', { name }),
+    }[reason] ?? tr('‘{name}’을(를) 저장하지 못했어요.', { name }))
+// 삭제는 견줄 입력이 없어 열 때 늘 "확인하기"다
+const label = ({ reason, action, busy, removal }) => {
+  if (action === 'retry') return removal ? (busy ? tr('삭제하는 중') : tr('다시 삭제')) : busy ? tr('저장하는 중') : tr('다시 저장')
+  return busy ? tr('불러오는 중') : !removal && ['conflict', 'changed'].includes(reason) ? tr('비교하기') : tr('확인하기')
+}
+const trash = ({ removal, action }) => removal && action === 'retry'
 const root = ref(null)
 const firstButton = () => root.value?.querySelector('button')
 // 포커스가 있던 알림이 사라지면 본문으로 옮기고, 남은 알림이 있으면 거기로 보낸다. 지우기 전에 옮겨야 함께 열리는 창이 닫힐 때도 본문으로 돌아온다
@@ -34,7 +44,7 @@ async function press(run, key) {
       <p :id="'failed-save-' + save.key" role="alert">{{ [text(save), ...save.notes.map((note) => tr(note))].join(' ') }}</p>
       <textarea v-if="save.typed" readonly rows="3" :aria-label="tr('내 입력')" :value="save.typed"></textarea>
       <div class="failed-save-actions">
-        <TbButton v-if="save.action" :loading="save.busy" :aria-describedby="'failed-save-' + save.key" @click="press(save.action === 'retry' ? retryFailedSave : openFailedSave, save.key)">{{ label(save) }}</TbButton>
+        <TbButton v-if="save.action" :variant="trash(save) ? 'ghost' : 'secondary'" :icon="trash(save) ? 'trash' : undefined" :loading="save.busy" :aria-describedby="'failed-save-' + save.key" @click="press(save.action === 'retry' ? retryFailedSave : openFailedSave, save.key)">{{ label(save) }}</TbButton>
         <button type="button" class="button-text" :disabled="save.busy" :aria-describedby="'failed-save-' + save.key" @click="press(dismissFailedSave, save.key)">{{ tr('닫기') }}</button>
       </div>
     </div>
