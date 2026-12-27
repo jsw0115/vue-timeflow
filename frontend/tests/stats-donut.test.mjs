@@ -12,7 +12,8 @@ after(stopSsr)
 const read = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
 const LABELS = ['업무', '공부', '건강', '휴식']
 const ALL = [...LABELS, '개인', '가족', '기타', '미분류']
-const VIEWS = ['views/stats/StatsBoardView.vue', 'views/stats/StatsDailyView.vue', 'views/planner/PlannerMonthlyView.vue']
+// 일간 통계는 로그인한 내 기록만 그려 stats-screens.test.mjs가 본다
+const VIEWS = ['views/stats/StatsBoardView.vue', 'views/planner/PlannerMonthlyView.vue']
 const helper = () => import('../src/design-system/donut.mjs')
 
 const rules = []

@@ -1,82 +1,113 @@
+<!-- 최근 8주의 분류별 실제 시간 추이와, 8주 앞 같은 길이 기간과의 차이를 보인다(FD-40). -->
 <script setup>
-import { tr } from '../../store/locale'
 import { computed, ref } from 'vue'
-import TbBanner from '../../design-system/components/TbBanner.vue'
+import ShareSignIn from '../../components/share/ShareSignIn.vue'
+import ReportTable from '../../components/workreport/ReportTable.vue'
+import { session } from '../../features/auth/session.js'
+import StatsBars from '../../features/stats/StatsBars.vue'
+import { categoryName, categoryRange, isOpen } from '../../features/stats/periods.mjs'
+import { formatMinutes, groupRows, periodChange, sourcePath, zoneText } from '../../features/stats/statsClient.mjs'
+import { usePeriodStats } from '../../features/stats/usePeriodStats.js'
+import { tr } from '../../store/locale'
+import { today } from '../../store/plannerDate'
 
-/** 카테고리 통계 — 탭을 고르면 추이 그래프와 지표가 함께 바뀐다. */
-const CATS = [
-  { label: '업무', avgMin: 1100, series: [90, 80, 95, 60, 70, 40, 55, 30, 45], change: 12 },
-  { label: '공부', avgMin: 370, series: [40, 55, 45, 70, 60, 75, 65, 80, 72], change: 8 },
-  { label: '건강', avgMin: 280, series: [30, 35, 50, 45, 60, 55, 70, 62, 75], change: 21 },
-  { label: '휴식', avgMin: 425, series: [70, 65, 60, 68, 55, 62, 58, 66, 60], change: -4 },
-]
+const range = computed(() => categoryRange(today.value))
+// 앞 기간까지 한 번에 읽는다(16주라 367일 안이다)
+const { stats, status, error, retry } = usePeriodStats(() => ({ from: range.value.previousFrom, to: range.value.to }))
 
-const active = ref('업무')
-const current = computed(() => CATS.find((c) => c.label === active.value))
+const sum = (rows) => rows.reduce((total, row) => total + row.minutes, 0)
+const inside = (from, to) => (stats.value?.sources.actual ?? []).filter((row) => row.date >= from && row.date <= to)
+const current = computed(() => inside(range.value.from, range.value.to))
+const previous = computed(() => inside(range.value.previousFrom, range.value.previousTo))
 
-/** 시리즈를 SVG polyline 좌표로 바꾼다(값이 클수록 위로) */
-const points = computed(() =>
-  current.value.series.map((v, i) => (i * 400) / (current.value.series.length - 1) + ',' + (150 - (v / 100) * 130)).join(' '),
-)
-const peak = computed(() => Math.max(...current.value.series))
-const low = computed(() => Math.min(...current.value.series))
+const CATS = computed(() => [...new Set([...current.value, ...previous.value].map((row) => row.category))]
+  .map((label) => ({ label, name: categoryName(label, tr), minutes: sum(current.value.filter((row) => row.category === label)) }))
+  .sort((a, b) => b.minutes - a.minutes))
+const picked = ref(null)
+const active = computed({
+  get: () => (CATS.value.some((c) => c.label === picked.value) ? picked.value : CATS.value[0]?.label),
+  set: (label) => { picked.value = label },
+})
+const name = computed(() => categoryName(active.value, tr))
+const most = computed(() => Math.max(1, ...CATS.value.map((c) => c.minutes)))
+const minutes = (value) => (value ? formatMinutes(value, tr) : tr('없음'))
 
-function hm(min) {
-  return Math.floor(min / 60) + 'h ' + String(min % 60).padStart(2, '0') + 'm'
-}
+const mine = computed(() => sum(current.value.filter((row) => row.category === active.value)))
+const before = computed(() => sum(previous.value.filter((row) => row.category === active.value)))
+const change = computed(() => {
+  const { difference, ratio } = periodChange(mine.value, before.value)
+  if (ratio === null) return tr('앞 기간에 기록이 없어 비교하지 않았어요')
+  if (!difference) return tr('앞 기간과 같아요')
+  const time = formatMinutes(Math.abs(difference), tr)
+  return difference > 0 ? tr('앞 기간보다 {time} 많아요', { time }) : tr('앞 기간보다 {time} 적어요', { time })
+})
+
+const weeks = computed(() => {
+  const { from, to, previousFrom } = range.value
+  const rows = stats.value?.sources.actual ?? []
+  // 첫 주의 '지난주 대비'에도 값이 있도록 앞 기간부터 묶고 뒤의 8주를 쓴다
+  const own = groupRows(rows.filter((row) => row.category === active.value), 'week', previousFrom, to)
+  const all = groupRows(rows, 'week', previousFrom, to)
+  return own.map((week, i) => {
+    const open = isOpen('week', week.from, today.value)
+    const difference = week.minutes - (own[i - 1]?.minutes ?? 0)
+    return {
+      key: week.from, short: week.from.slice(5).replace('-', '/'), open, value: week.minutes,
+      week: week.from + ' ~ ' + week.to,
+      actual: minutes(week.minutes),
+      diff: open ? tr('진행 중') : difference ? (difference > 0 ? '+' : '−') + formatMinutes(Math.abs(difference), tr) : tr('변화 없음'),
+      total: minutes(all[i].minutes),
+      link: !open && all[i].minutes ? sourcePath('actual', 'week', { from: week.from }) : '',
+    }
+  }).filter((week) => week.key >= from)
+})
+const columns = computed(() => [
+  { key: 'week', label: tr('주') }, { key: 'actual', label: tr('{name} 실제 기록', { name: name.value }), num: true },
+  { key: 'diff', label: tr('지난주 대비'), num: true }, { key: 'total', label: tr('전체 실제 기록'), num: true },
+])
+const bars = computed(() => weeks.value.map((w) => ({ key: w.key, short: w.short, actual: w.value })))
+const barsLabel = computed(() => weeks.value.map((w) => `${w.week} ${w.actual}${w.open ? ' ' + tr('진행 중') : ''}`).join('; '))
 </script>
 
 <template>
-  <TbBanner tone="demo" class="stats-demo" />
-  <div class="crumbs">{{ tr('최근 8주 · 카테고리별 추이') }}</div>
-
-  <section class="card" style="margin-bottom: 16px">
-    <div class="filter" style="width: fit-content; margin-bottom: 16px">
-      <button v-for="c in CATS" :key="c.label" :class="{ selected: active === c.label }" :aria-pressed="active === c.label" @click="active = c.label">{{ tr(c.label) }}</button>
-    </div>
-
-    <div class="head">
-      <div>
-        <h3 style="margin: 0">{{ tr('{name} 시간 추이', { name: tr(current.label) }) }}</h3>
-        <p style="margin: 4px 0 0">{{ tr('주 평균 {time}', { time: hm(current.avgMin) }) }}</p>
-      </div>
-      <span class="badge" :class="current.change >= 0 ? 'ok' : 'warn'">
-        {{ tr('지난 기간 대비 {change}%', { change: (current.change >= 0 ? '+' : '') + current.change }) }}
-      </span>
-    </div>
-
-    <svg viewBox="0 0 400 150" style="width: 100%; height: 190px">
-      <polyline :points="points" fill="none" stroke="var(--color-data)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-      <circle
-        v-for="(v, i) in current.series"
-        :key="i"
-        :cx="(i * 400) / (current.series.length - 1)"
-        :cy="150 - (v / 100) * 130"
-        r="3.5"
-        fill="var(--color-canvas)"
-        stroke="var(--color-data)"
-        stroke-width="2"
-      />
-    </svg>
+  <ShareSignIn v-if="!session.userId" message="통계는 로그인한 계정의 기록으로 계산해요. 로그인하면 볼 수 있어요." />
+  <p v-else-if="status === 'loading'" class="input-field-help" role="status">{{ tr('통계를 불러오는 중이에요.') }}</p>
+  <section v-else-if="status === 'error'" class="card">
+    <div class="empty-state" role="status"><p>{{ tr(error) }}</p><button type="button" class="button-secondary" @click="retry">{{ tr('다시 시도') }}</button></div>
   </section>
+  <template v-else-if="stats">
+    <p class="input-field-help">{{ tr('집계 기간') }} <span class="figure">{{ range.from + ' ~ ' + range.to }}</span> · {{ tr('앞 기간') }} <span class="figure">{{ range.previousFrom + ' ~ ' + range.previousTo }}</span> · {{ zoneText(stats, tr) }}</p>
+    <section v-if="!CATS.length" class="card"><p class="empty-state" role="status">{{ tr('최근 8주에는 실제 기록이 아직 없어요.') }}</p></section>
+    <template v-else>
+      <section class="card category-card">
+        <div class="filter" role="group" :aria-label="tr('분류')">
+          <button v-for="c in CATS" :key="c.label" type="button" :class="{ selected: active === c.label }" :aria-pressed="active === c.label" @click="active = c.label">{{ c.name }}</button>
+        </div>
+        <h3>{{ tr('{name} 시간 추이', { name }) }}</h3>
+        <p><b class="figure">{{ minutes(mine) }}</b> · {{ change }}</p>
+        <StatsBars :items="bars" :label="barsLabel" />
+        <ReportTable :caption="tr('주별 실제 기록')" :columns="columns" :rows="weeks">
+          <template #total="{ row }">
+            <RouterLink v-if="row.link" :to="row.link" :aria-label="tr('{week} 전체 실제 기록 {time} 원본 보기', { week: row.week, time: row.total })">{{ row.total }}</RouterLink>
+            <template v-else>{{ row.total }}</template>
+          </template>
+        </ReportTable>
+      </section>
 
-  <div class="metrics">
-    <article><span>{{ tr('{name} 주 평균', { name: tr(current.label) }) }}</span><b class="figure">{{ hm(current.avgMin) }}</b></article>
-    <article><span>{{ tr('최대 주') }}</span><b class="figure">{{ peak }}<small>%</small></b><small>{{ tr('목표 대비') }}</small></article>
-    <article><span>{{ tr('최소 주') }}</span><b class="figure">{{ low }}<small>%</small></b><small>{{ tr('목표 대비') }}</small></article>
-    <article><span>{{ tr('변화') }}</span><b class="figure">{{ current.change >= 0 ? '+' : '' }}{{ current.change }}<small>%</small></b></article>
-  </div>
-
-  <section class="card" style="margin-top: 16px">
-    <h3>{{ tr('카테고리 비교') }}</h3>
-    <div v-for="c in CATS" :key="c.label" class="rate-row">
-      <button class="cat-compare" :class="{ selected: active === c.label }" :aria-pressed="active === c.label" @click="active = c.label">{{ tr(c.label) }}</button>
-      <div class="progress"><em :style="{ width: (c.avgMin / 1100) * 100 + '%' }"></em></div>
-      <b class="figure">{{ hm(c.avgMin) }}</b>
-    </div>
-  </section>
+      <section class="card category-card">
+        <h3>{{ tr('카테고리 비교') }}</h3>
+        <div v-for="c in CATS" :key="c.label" class="rate-row">
+          <button type="button" class="cat-compare" :class="{ selected: active === c.label }" :aria-pressed="active === c.label" @click="active = c.label">{{ c.name }}</button>
+          <div class="progress" aria-hidden="true"><em :style="{ width: (c.minutes / most) * 100 + '%' }"></em></div>
+          <b class="figure">{{ minutes(c.minutes) }}</b>
+        </div>
+      </section>
+    </template>
+  </template>
 </template>
 
 <style scoped>
-.stats-demo { margin-bottom: var(--sp-16); }
+.category-card { margin-top: var(--sp-16); }
+.category-card a { display: inline-flex; align-items: center; min-height: var(--hit-min); color: inherit; text-decoration: underline; }
+.category-card .filter { flex-wrap: wrap; width: fit-content; max-width: 100%; margin-bottom: var(--sp-16); }
 </style>
