@@ -78,3 +78,9 @@ H2 테스트(`AdminTwoFactorStoreTest`)로만 확인했고 격리 MySQL과 운�
 `V18__mentor_verification.sql`은 새 표 `mentor_application`, `mentor_evidence`, `mentor_profile`을 만든다. 기존 표는 바꾸지 않고 V14와 같은 이유로 FK를 두지 않는다. 시각은 UTC `DATETIME(6)`이다. 증빙 본문은 `mentor_evidence`에만 두어 첨부 목록과 백업 내보내기에 섞이지 않는다. `MentorStore`가 `JdbcTemplate`으로 다룬다.
 
 H2 테스트(`MentorStoreTest`)와 격리 MySQL 8.4.13에서 확인했다(07 RUN-353. 빈 DB에 전체 마이그레이션, v16 스키마 사본에 V17·V18 적용, 동시 실행·30일 정리·계정 직접 정지 SQL). 개발·운영 DB에는 적용하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.
+
+## 기록 목록 색인 V19
+
+`V19__feature_list_index.sql`은 `feature_record`에 색인 `ix_feature_owner_created(owner_id, kind, created_at DESC, record_id)`를 더한다(IMP-099). 표의 열과 행은 바꾸지 않는다. 조건 없이 최신순으로 한 쪽씩 읽는 목록이 이 색인을 쓴다. 앞 판의 서버도 이 색인이 있는 DB에서 그대로 동작한다.
+
+2026-12-27에 빈 격리 MySQL 8.4와 V18까지 적용된 로컬 배포 DB에서 확인했다(07 RUN-385). 운영에는 적용하지 않았다. 자료가 많은 DB에서는 색인을 만드는 시간을 먼저 재고, 운영 적용 조건은 V7과 같다.

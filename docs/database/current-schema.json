@@ -1,5 +1,5 @@
 {
-  "capturedOn": "2026-12-26",
+  "capturedOn": "2026-12-27",
   "sourceHashNormalization": "UTF8_LF",
   "scope": "격리 개발 DB 메타데이터만 조회. 사용자 데이터 미조회.",
   "sourceHashes": {
@@ -25,6 +25,7 @@
     "backend/src/main/resources/db/workspace/V16__account_withdrawal.sql": "74b340f2c7a882490cc18fdeac918ee761ae46d2f011534c7f53a0ac17a7ac67",
     "backend/src/main/resources/db/workspace/V17__admin_two_factor.sql": "c62b1a2903b589fd3fa0e1820cdb2f7f847fabf5f01fd4797029d2e0eb226ade",
     "backend/src/main/resources/db/workspace/V18__mentor_verification.sql": "7d05dd3054849cbe83a14b017818fa899453307b6ab16f2c8f523f0027f93c74",
+    "backend/src/main/resources/db/workspace/V19__feature_list_index.sql": "4374b2b4752b162ad9273b655b2144faf92b5fbb7dddf8f4a0ec66c7e9fd23ad",
     "backend/src/main/resources/db/workspace/V4__task_checklist_and_planner_preferences.sql": "998dd947cc422c2f06af163cc52ba7067bb19b6d8572e6cd38e5df7c03c26b29",
     "backend/src/main/resources/db/workspace/V6__frontend_feature_records.sql": "e96b710e4a0f790f2671ac5d8392d575a69e18fcefd07a4bf8e94828643ea197",
     "backend/src/main/resources/db/workspace/V7__planner_item_version.sql": "8d407b2109b1f1a5327b2997b18fdf3ed499380bb9c2b2f5f01c781067d069ef",
@@ -1108,7 +1109,7 @@
     {
       "key": "",
       "name": "note",
-      "type": "varchar(255)",
+      "type": "varchar(1000)",
       "extra": "",
       "table": "events",
       "comment": "",
@@ -1886,7 +1887,7 @@
       "nullable": "NO"
     },
     {
-      "key": "MUL",
+      "key": "",
       "name": "lock_utc",
       "type": "datetime(6)",
       "extra": "",
@@ -3062,7 +3063,7 @@
       "nullable": "NO"
     },
     {
-      "key": "MUL",
+      "key": "",
       "name": "dt",
       "type": "date",
       "extra": "",
@@ -3578,7 +3579,7 @@
       "nullable": "NO"
     },
     {
-      "key": "MUL",
+      "key": "",
       "name": "st",
       "type": "varchar(20)",
       "extra": "",
@@ -4286,6 +4287,38 @@
       "nonUnique": 1
     },
     {
+      "name": "ix_feature_owner_created",
+      "table": "feature_record",
+      "column": "owner_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 1
+    },
+    {
+      "name": "ix_feature_owner_created",
+      "table": "feature_record",
+      "column": "kind",
+      "section": "index",
+      "position": 2,
+      "nonUnique": 1
+    },
+    {
+      "name": "ix_feature_owner_created",
+      "table": "feature_record",
+      "column": "created_at",
+      "section": "index",
+      "position": 3,
+      "nonUnique": 1
+    },
+    {
+      "name": "ix_feature_owner_created",
+      "table": "feature_record",
+      "column": "record_id",
+      "section": "index",
+      "position": 4,
+      "nonUnique": 1
+    },
+    {
       "name": "PRIMARY",
       "table": "feature_record",
       "column": "owner_id",
@@ -4364,14 +4397,6 @@
       "section": "index",
       "position": 2,
       "nonUnique": 0
-    },
-    {
-      "name": "ix_login_throttle_lock",
-      "table": "login_throttle",
-      "column": "lock_utc",
-      "section": "index",
-      "position": 1,
-      "nonUnique": 1
     },
     {
       "name": "PRIMARY",
@@ -4678,14 +4703,6 @@
       "nonUnique": 0
     },
     {
-      "name": "ix_routine_log_date",
-      "table": "routine_log",
-      "column": "dt",
-      "section": "index",
-      "position": 1,
-      "nonUnique": 1
-    },
-    {
       "name": "PRIMARY",
       "table": "routine_log",
       "column": "id",
@@ -4862,22 +4879,6 @@
       "nonUnique": 0
     },
     {
-      "name": "ix_users_status",
-      "table": "users",
-      "column": "st",
-      "section": "index",
-      "position": 1,
-      "nonUnique": 1
-    },
-    {
-      "name": "ix_users_status",
-      "table": "users",
-      "column": "d_at",
-      "section": "index",
-      "position": 2,
-      "nonUnique": 1
-    },
-    {
       "name": "PRIMARY",
       "table": "users",
       "column": "id",
@@ -5048,25 +5049,14 @@
       "parentColumn": "message_id"
     },
     {
-      "name": "fk_events_user",
-      "table": "events",
-      "column": "user_id",
-      "parent": "users",
-      "section": "fk",
-      "position": 1,
-      "deleteRule": "RESTRICT",
-      "updateRule": "RESTRICT",
-      "parentColumn": "id"
-    },
-    {
       "name": "fk_refresh_token_user",
       "table": "refresh_token",
       "column": "user_id",
       "parent": "users",
       "section": "fk",
       "position": 1,
-      "deleteRule": "RESTRICT",
-      "updateRule": "RESTRICT",
+      "deleteRule": "NO ACTION",
+      "updateRule": "NO ACTION",
       "parentColumn": "id"
     },
     {
@@ -5076,8 +5066,8 @@
       "parent": "users",
       "section": "fk",
       "position": 1,
-      "deleteRule": "RESTRICT",
-      "updateRule": "RESTRICT",
+      "deleteRule": "NO ACTION",
+      "updateRule": "NO ACTION",
       "parentColumn": "id"
     },
     {
@@ -5098,8 +5088,8 @@
       "parent": "users",
       "section": "fk",
       "position": 1,
-      "deleteRule": "RESTRICT",
-      "updateRule": "RESTRICT",
+      "deleteRule": "NO ACTION",
+      "updateRule": "NO ACTION",
       "parentColumn": "id"
     },
     {
@@ -5154,15 +5144,8 @@
       "history": "core",
       "section": "migration",
       "success": 1,
-      "version": "1",
-      "description": "isolated local core"
-    },
-    {
-      "history": "core",
-      "section": "migration",
-      "success": 1,
       "version": "2",
-      "description": "align local jpa types"
+      "description": "<< Flyway Baseline >>"
     },
     {
       "history": "core",
@@ -5275,6 +5258,13 @@
       "success": 1,
       "version": "18",
       "description": "mentor verification"
+    },
+    {
+      "history": "core",
+      "section": "migration",
+      "success": 1,
+      "version": "19",
+      "description": "feature list index"
     },
     {
       "history": "chat",
