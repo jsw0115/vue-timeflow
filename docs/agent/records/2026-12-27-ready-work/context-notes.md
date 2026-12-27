@@ -54,3 +54,7 @@
 - 2차 검토: 낮음 4건(P8 결함 없음). P9 겹친 계획 시간을 더한다는 설명 없음 / P11 HomeView:304 빈 분류의 구분점·분류 번역 / P10 골든 타임이 시각별 버림 뒤 합산 / P10 작은 비율이 보드는 "0%". 참고: 분류 색이 화면마다 다름(주간은 사용자 색, 도넛은 고정 색). P9·P10·P11에 반려.
 - 2차 결함 수정 실행 중(P9·P10·P11 재시작, 700be7ae 기준). 끝나면 diff 확인 → 병합 → 게이트 → P8~P11 폴더 제거 → 3차(P12·P13).
 - 2차 완료(da41b958): 화면 2809/0, build:web 통과, 서버 코드 변경 없음(919 유효). 2차 폴더 제거. 3차 P12·P13 시작.
+- 3차 에이전트 실행 중: P12, P13 (폴더 d0e1ab0a에서 시작). 끝나면 diff 확인 → 병합 → 서버 시험·화면 시험·빌드 → 검토 → 브라우저 확인 → 메뉴 공개 → 문서 → 푸시.
+- P13 완료(8f0fab49, ee23ea84, diff 확인). 병합 뒤 frontend에서 `node scripts/frontend-api-contract.mjs` 실행(안 하면 --check 실패, CI). API 문서: GET /api/search types(허용값 schedule, routine_record, diary, memo, dday, money, review, work_record, wiki, wbs, career, portfolio, report, career_activity, job_application, task, routine, event; 빈 값·모르는 값 400). 결정 필요: 회사명으로 검색 안 됨·결과에 회사명 숨김. 남은 것: 끝난 지원 결과는 화면에서 숨겨져 안 보임, 기록을 바로 열지 않고 목록을 엶. 후속(CareerDocsView 탭) 실행 중.
+- P12 완료(e6714109, diff 확인). 문서: IMP-076 (12) 처리, 브라우저 확인 NOT. 결정: "다시 삭제"는 확인 창을 거침. 범위 밖: 메모 삭제는 확인 창 뒤 계정 변경을 안 봄(기존), 다른 화면의 삭제는 미확인. P13 후속이 끝나면 P12·P13 병합.
+- P13 후속 완료(427dabc7). 결정 필요: 탭이 바뀌면 문서 버전 이름·공개 링크 입력·한 번만 보이는 링크 주소 등 저장 전 입력이 묻지 않고 사라짐(탭 단추와 같은 동작).
