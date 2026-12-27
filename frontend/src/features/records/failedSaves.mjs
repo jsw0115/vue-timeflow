@@ -95,7 +95,8 @@ async function reportRemoval(save) {
   if (kind === 'stale' || owner !== session.userId) return
   if (kind === 'notFound') return drop(key)
   if (error.status === 504 && !error.notApplied) return recheck(save)
-  const reason = ['conflict', 'changed'].includes(kind) ? kind : 'failed'
+  // 409인데 최신 값을 못 읽은 것(unread)도 다른 곳에서 바뀐 것이라 다시 보내지 않고 열어 확인하게 한다
+  const reason = kind === 'unread' ? 'conflict' : ['conflict', 'changed'].includes(kind) ? kind : 'failed'
   const notes = [kind === 'invalid' && error.message, kind === 'changed' && '그 뒤에 이 기록이 바뀌었어요.'].filter(Boolean)
   show(save, removalEntry(save, reason, reason !== 'failed' || kind === 'invalid' ? 'open' : 'retry', notes))
 }
@@ -142,9 +143,10 @@ export async function retryFailedSave(key) {
 export async function openFailedSave(key) {
   const entry = failedSaves.find((item) => item.key === key), save = saves.get(key)
   if (!entry || entry.busy) return
-  const { state, reload } = save.store, unread = entry.reason === 'unknown' && !entry.read
+  // 삭제의 409에서 최신 값을 못 읽었으면 목록이 옛 값이라, 열기 전에 다시 읽는다
+  const { state, reload } = save.store, unread = (entry.reason === 'unknown' || (save.removal && save.error.kind === 'unread')) && !entry.read
   // 삭제됐는지 모르면 다시 읽어 판정만 한다
-  if (unread && save.removal) return recheck(save)
+  if (entry.reason === 'unknown' && save.removal) return recheck(save)
   if (unread) {
     entry.busy = true
     await reload()
@@ -163,12 +165,14 @@ export async function openFailedSave(key) {
     }
     return
   }
+  const READ = '최신 내용을 불러왔어요. 열어서 확인해 주세요.'
+  if (save.removal) return void Object.assign(entry, { read: true, notes: [READ] })
   // 다시 읽었으니 더는 모르지 않는다. 새 기록이 생겼는지는 여기서 알 수 없어 그대로 둔다
   const known = save.creates ? save : { ...save, error: { kind: 'server' } }
   // 체크리스트(progress)는 목록에 없어 열어서 확인한다
   if (!save.creates && !save.error.progress && !changed(save)) return reportFailedSave(known)
   saves.set(key, known)
-  Object.assign(entry, { read: true, notes: [save.error.partialMessage, '최신 내용을 불러왔어요. 열어서 확인해 주세요.'].filter(Boolean) })
+  Object.assign(entry, { read: true, notes: [save.error.partialMessage, READ].filter(Boolean) })
 }
 
 /** 열려는 기록에 새로 적던 내용이 있을 때 버릴지 묻는다. 버리지 않으면 알림을 그대로 둔다. reason은 확인 창 뒤에 가려질 실패 까닭이다. */
