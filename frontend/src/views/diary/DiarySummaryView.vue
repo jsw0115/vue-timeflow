@@ -1,75 +1,51 @@
 <script setup>
-import { bodyLocale, tr, unit } from '../../store/locale'
+import { tr, unit } from '../../store/locale'
 import { computed, ref } from 'vue'
+import { diaries, diaryStore } from '../../store/writing'
+import ListLoadState from '../../components/ListLoadState.vue'
+import StorageNote from '../../components/StorageNote.vue'
+import { listPending } from '../../features/records/listLoadState.mjs'
+import { dayCount, presetRange, summarize } from '../../features/diary/diarySummary.mjs'
+import { refreshToday, today } from '../../store/plannerDate'
+import { parseTags } from '../../store/tagging'
 
 /**
  * 기간 요약 — 프리셋 기간과 직접 지정(사용자 지정 시작/종료)을 모두 지원한다.
- * 프리셋을 고르면 시작·종료 날짜가 자동으로 채워지고, 날짜를 직접 고치면 ‘직접 지정’으로 전환된다.
+ * 프리셋은 계정 오늘을 따라가고, 날짜를 직접 고치면 ‘직접 지정’으로 전환된다.
+ * 내 다이어리를 센 값(쓴 날, 기분별 날, 자주 쓴 태그)만 보인다.
  */
-const TODAY = new Date('2026-08-31')
-
 const PRESETS = [
-  { id: 'week', label: '이번 주', days: 7 },
-  { id: 'month', label: '이번 달', days: 31 },
-  { id: 'quarter', label: '지난 3개월', days: 92 },
-  { id: 'half', label: '지난 6개월', days: 183 },
-  { id: 'year', label: '올해', days: 243 },
-  { id: 'custom', label: '직접 지정', days: null },
+  { id: 'week', label: '이번 주' },
+  { id: 'month', label: '이번 달' },
+  { id: 'quarter', label: '지난 3개월' },
+  { id: 'half', label: '지난 6개월' },
+  { id: 'year', label: '올해' },
+  { id: 'custom', label: '직접 지정' },
 ]
 
-function iso(d) {
-  return d.toISOString().slice(0, 10)
-}
-function shift(days) {
-  const d = new Date(TODAY)
-  d.setDate(d.getDate() - days + 1)
-  return d
-}
-
+refreshToday()
 const preset = ref('month')
-const from = ref(iso(shift(31)))
-const to = ref(iso(TODAY))
+const custom = ref({ from: '', to: '' })
+const range = computed(() => (preset.value === 'custom' ? custom.value : presetRange(preset.value, today.value)))
 
 function applyPreset(p) {
+  if (p.id === 'custom') custom.value = { ...range.value }
   preset.value = p.id
-  if (!p.days) return
-  from.value = iso(shift(p.days))
-  to.value = iso(TODAY)
 }
-function onManualDate() {
+function setDate(key, value) {
+  custom.value = { ...range.value, [key]: value }
   preset.value = 'custom'
 }
 
-const dayCount = computed(() => {
-  const diff = (new Date(to.value).getTime() - new Date(from.value).getTime()) / 86400000
-  return Math.max(0, Math.round(diff) + 1)
-})
-const invalid = computed(() => new Date(to.value) < new Date(from.value))
-
-// 기간 길이에 따라 집계 단위를 자동으로 바꾼다
-const bucketUnit = computed(() => {
-  if (dayCount.value <= 14) return '일'
-  if (dayCount.value <= 92) return '주'
-  return '월'
-})
-const buckets = computed(() => {
-  const n = bucketUnit.value === '일' ? Math.min(dayCount.value, 14) : bucketUnit.value === '주' ? Math.ceil(dayCount.value / 7) : Math.ceil(dayCount.value / 30)
-  return Array.from({ length: Math.max(1, Math.min(n, 12)) }, (_, i) => {
-    const seed = Math.abs(Math.sin((i + 1) * 2.3 + dayCount.value * 0.01))
-    return { label: i + 1 + bucketUnit.value, mood: Math.round(40 + seed * 55), written: Math.round(2 + seed * 5) }
-  })
-})
-
-const written = computed(() => Math.min(dayCount.value, Math.round(dayCount.value * 0.72)))
-const highlights = computed(() => Math.max(1, Math.round(dayCount.value / 10)))
-const topMood = computed(() => (buckets.value.reduce((a, b) => a + b.mood, 0) / buckets.value.length > 62 ? '좋음' : '보통'))
-// 집계 단위 이름(일·주·월)과 칸 이름은 본문 언어로 보인다. 한국어 칸 이름은 예전 그대로("1일", "3월")다
-const UNIT = { 일: '일 단위', 주: '주 단위', 월: '월 단위' }
-const bucketName = (b, i) => bodyLocale.value === 'ko' ? b.label : tr(b.label.endsWith('일') ? '{n}일째' : b.label.endsWith('주') ? '{n}주째' : '{n}개월째', { n: i + 1 })
+const missing = computed(() => !range.value.from || !range.value.to)
+const invalid = computed(() => missing.value || range.value.to < range.value.from)
+const total = computed(() => (invalid.value ? 0 : dayCount(range.value.from, range.value.to)))
+const summary = computed(() => summarize(diaries.value, range.value.from, range.value.to, parseTags))
+const diaryMode = diaryStore.mode
 </script>
 
 <template>
-  <p class="sample-label">{{ tr('이 화면의 기간 요약과 수치는 시연용 예시 데이터예요. 실제 다이어리 기록이나 AI로 계산하지 않아요.') }}</p>
+  <StorageNote :mode="diaryMode" />
   <div class="page-tools">
     <span></span>
     <div class="filter" role="group" :aria-label="tr('기간')">
@@ -77,45 +53,53 @@ const bucketName = (b, i) => bodyLocale.value === 'ko' ? b.label : tr(b.label.en
     </div>
   </div>
 
-  <section class="card" style="margin-bottom: 16px">
-    <div class="range-row">
-      <label style="margin: 0">{{ tr('시작일') }}<input type="date" v-model="from" @change="onManualDate" /></label>
-      <span class="range-sep">→</span>
-      <label style="margin: 0">{{ tr('종료일') }}<input type="date" v-model="to" @change="onManualDate" /></label>
-      <span class="badge" :class="invalid ? 'danger' : 'ok'">
-        {{ invalid ? tr('종료일이 시작일보다 빨라요') : tr('{n}일 · {unit} 집계', { n: dayCount, unit: tr(UNIT[bucketUnit]) }) }}
-      </span>
-    </div>
-  </section>
-
-  <template v-if="!invalid">
-    <section class="card hero" style="min-height: auto; padding: 24px 28px; flex-direction: column; align-items: flex-start; margin-bottom: 16px">
-      <span class="pill">{{ tr('요약 예시') }}</span>
-      <p style="margin-top: 12px">
-        {{ tr('{from} ~ {to} 사이 {n}일을 기록했어요. 새 프로젝트로 바빴지만 운동 루틴 덕분에 컨디션은 좋았던 기간이에요. ‘회의’와 ‘운동’이 가장 자주 등장한 키워드입니다.', { from, to, n: written }) }}
-      </p>
-    </section>
-
-    <div class="metrics" style="margin-bottom: 16px">
-      <article><span>{{ tr('작성일') }}</span><b class="figure">{{ written }}<small>{{ unit('일', written) }}</small></b><small>{{ tr('전체 {n}일 중', { n: dayCount }) }}</small></article>
-      <article><span>{{ tr('작성률') }}</span><b class="figure">{{ Math.round((written / dayCount) * 100) }}<small>%</small></b></article>
-      <article><span>{{ tr('가장 많은 감정') }}</span><b class="figure" style="font-size: 1.1875rem">{{ tr(topMood) }}</b></article>
-      <article><span>{{ tr('하이라이트') }}</span><b class="figure">{{ highlights }}<small>{{ unit('건', highlights) }}</small></b></article>
-    </div>
-
+  <div class="diary-summary">
     <section class="card">
-      <h3>{{ tr('감정 변화 추이 · {unit}', { unit: tr(UNIT[bucketUnit]) }) }}</h3>
-      <div class="chart">
-        <div v-for="(b, i) in buckets" :key="b.label">
-          <b :style="{ height: b.mood + '%' }" :title="bucketName(b, i) + ' · ' + b.mood"></b>
-          <small>{{ bucketName(b, i) }}</small>
-        </div>
+      <div class="range-row">
+        <label style="margin: 0">{{ tr('시작일') }}<input type="date" :value="range.from" @change="setDate('from', $event.target.value)" /></label>
+        <span class="range-sep">→</span>
+        <label style="margin: 0">{{ tr('종료일') }}<input type="date" :value="range.to" @change="setDate('to', $event.target.value)" /></label>
+        <span v-if="!invalid" class="badge ok">{{ total }}{{ unit('일', total) }}</span>
       </div>
-      <p class="form-note" style="margin-top: 12px">{{ tr('기간이 길어지면 일 → 주 → 월 단위로 자동 묶어서 보여줘요.') }}</p>
     </section>
-  </template>
 
-  <section v-else class="card">
-    <p>{{ tr('기간을 다시 선택해주세요. 종료일은 시작일과 같거나 이후여야 해요.') }}</p>
-  </section>
+    <section v-if="invalid" class="card">
+      <p role="alert">{{ missing ? tr('시작일과 종료일을 선택해주세요.') : tr('기간을 다시 선택해주세요. 종료일은 시작일과 같거나 이후여야 해요.') }}</p>
+    </section>
+    <template v-else>
+      <ListLoadState :store="diaryStore" loading="다이어리를 불러오는 중이에요." failed="다이어리를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
+      <template v-if="!listPending(diaryStore)">
+        <section v-if="!summary.days" class="card">
+          <p class="empty-state">{{ tr('이 기간에 쓴 다이어리가 없어요.') }}</p>
+          <RouterLink class="inline-link" to="/diary/entry">{{ tr('다이어리 작성') }}</RouterLink>
+        </section>
+        <template v-else>
+          <div class="metrics">
+            <article><span>{{ tr('작성일') }}</span><b class="figure">{{ summary.days }}<small>{{ unit('일', summary.days) }}</small></b><p>{{ tr('전체 {n}일 중', { n: total }) }}</p></article>
+          </div>
+          <section class="card">
+            <h3>{{ tr('기분별 날 수') }}</h3>
+            <ul v-if="summary.moods.length">
+              <li v-for="m in summary.moods" :key="m.code">{{ tr(m.label) }} <span class="figure">{{ m.days }}{{ unit('일', m.days) }}</span></li>
+            </ul>
+            <p v-else class="empty-state">{{ tr('기분을 남긴 날이 없어요.') }}</p>
+          </section>
+          <section class="card">
+            <h3>{{ tr('자주 쓴 태그') }}</h3>
+            <ul v-if="summary.tags.length">
+              <li v-for="t in summary.tags" :key="t.name">#{{ t.name }} <span class="figure">{{ t.days }}{{ unit('일', t.days) }}</span></li>
+            </ul>
+            <p v-else class="empty-state">{{ tr('태그를 남긴 날이 없어요.') }}</p>
+          </section>
+        </template>
+      </template>
+    </template>
+  </div>
 </template>
+
+<style scoped>
+.diary-summary { display: grid; gap: var(--space-xl); }
+.diary-summary .metrics { margin: 0; }
+.diary-summary ul { margin: var(--space-sm) 0 0; padding-left: var(--space-xl); }
+.diary-summary li { margin: var(--space-xs) 0; }
+</style>
