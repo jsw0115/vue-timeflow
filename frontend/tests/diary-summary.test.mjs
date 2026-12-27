@@ -52,6 +52,31 @@ test('요약: 같은 날 여러 편이면 쓴 날은 1일이고, 기분과 태�
   assert.equal(many.tags.length, 5, '자주 쓴 태그는 5개까지다')
 })
 
+test('요약: 태그 칸과 제목·본문의 #태그를 함께 세고 같은 날 같은 태그는 한 번이다', async () => {
+  const { parseTags } = await load('store/tagging.js')
+  const result = summarize([
+    diary(1, '2026-02-01', { title: '#운동 한 날', body: '적었다 #회고 #Run', tags: ['회고', '#운동'] }),
+    diary(2, '2026-02-01', { body: '#run', tags: undefined }),
+    diary(3, '2026-02-02', { title: undefined, body: undefined, tags: ['RUN'] }),
+  ], '2026-02-01', '2026-02-28', parseTags)
+  assert.deepEqual(result.tags, [{ name: 'run', days: 2 }, { name: '운동', days: 1 }, { name: '회고', days: 1 }])
+  await withRecords({ now: '2026-12-27T12:00:00', diaries: [diary('a', '2026-12-26', { body: '오늘 #본문태그' })] }, async () => {
+    assert.match(await render(SUMMARY), /#본문태그/)
+    assert.match(await render(ENTRY, {}, '/diary/entry'), /#본문태그/)
+  })
+})
+
+test('작성 화면: 기록 날짜를 바꾸면 달력과 일정이 따라가고, 비우면 오늘의 달과 빈 목록이다', async () => {
+  await withRecords({ now: '2026-12-27T12:00:00', events: [event('윤일 회의', '2028-02-29', '09:00')] }, async () => {
+    const { vm } = await mount(ENTRY, {}, '/diary/entry')
+    assert.deepEqual([vm.calendar.dates.length, vm.plannerItems.length], [31, 0])
+    vm.entryDate = '2028-02-29'
+    assert.deepEqual([vm.calendar.dates.length, vm.calendar.offset, vm.plannerItems.map((e) => e.title)], [29, 2, ['윤일 회의']])
+    vm.entryDate = ''
+    assert.deepEqual([vm.calendar.dates[0], vm.plannerItems.length], ['2026-12-01', 0])
+  })
+})
+
 /** 로그아웃 상태의 다이어리·일정과 계정 시각 설정을 두고 시험한 뒤 되돌린다. */
 async function withRecords({ diaries = [], events = [], now, timeZone = '', startHour = 0 }, run) {
   const { diaryStore } = await load('store/writing.js')

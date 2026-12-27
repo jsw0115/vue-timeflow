@@ -7,6 +7,7 @@ import StorageNote from '../../components/StorageNote.vue'
 import { listPending } from '../../features/records/listLoadState.mjs'
 import { dayCount, presetRange, summarize } from '../../features/diary/diarySummary.mjs'
 import { refreshToday, today } from '../../store/plannerDate'
+import { parseTags } from '../../store/tagging'
 
 /**
  * 기간 요약 — 프리셋 기간과 직접 지정(사용자 지정 시작/종료)을 모두 지원한다.
@@ -39,7 +40,7 @@ function setDate(key, value) {
 const missing = computed(() => !range.value.from || !range.value.to)
 const invalid = computed(() => missing.value || range.value.to < range.value.from)
 const total = computed(() => (invalid.value ? 0 : dayCount(range.value.from, range.value.to)))
-const summary = computed(() => summarize(diaries.value, range.value.from, range.value.to))
+const summary = computed(() => summarize(diaries.value, range.value.from, range.value.to, parseTags))
 const diaryMode = diaryStore.mode
 </script>
 

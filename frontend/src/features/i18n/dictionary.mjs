@@ -906,6 +906,7 @@ export const EN = {
   "이 날의 플래너 항목": "Planner items on this day",
   "이 날 플래너 항목이 없어요.": "No planner items on this day.",
   "이번 주에 쓴 다이어리가 없어요.": "No diary entries this week.",
+  "쓴 날": "Days written",
   "이번 주 요약": "This week",
   "모든 상태": "All statuses",
   "공유받음": "Shared with me",

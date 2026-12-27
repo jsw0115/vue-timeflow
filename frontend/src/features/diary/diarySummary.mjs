@@ -29,15 +29,20 @@ const STARTS = {
 export const presetRange = (id, today) => ({ from: STARTS[id](today), to: today })
 export const dayCount = (from, to) => (Date.parse(to) - Date.parse(from)) / 86400000 + 1
 
-/** 기간 안 다이어리를 날 수로만 센다. 같은 날 여러 편이면 쓴 날·기분·태그를 날마다 한 번씩 센다. */
-export function summarize(diaries, from, to) {
+const tagName = (name) => String(name).normalize('NFKC').replace(/^#/, '').toLowerCase()
+
+/**
+ * 기간 안 다이어리를 날 수로만 센다. 같은 날 여러 편이면 쓴 날·기분·태그를 날마다 한 번씩 센다.
+ * textTags는 제목·본문에 적은 #태그를 읽는 함수다(태그 화면과 같은 parseTags).
+ */
+export function summarize(diaries, from, to, textTags = () => []) {
   const days = new Set(), moods = new Map(), tags = new Map()
   const add = (map, key, date) => map.set(key, (map.get(key) ?? new Set()).add(date))
-  for (const { date, mood, tags: names } of diaries) {
+  for (const { date, mood, tags: names, title, body } of diaries) {
     if (!date || date < from || date > to) continue
     days.add(date)
     if (moodCode(mood)) add(moods, moodCode(mood), date)
-    for (const name of names ?? []) add(tags, name, date)
+    for (const name of [...(names ?? []), ...textTags(`${title ?? ''} ${body ?? ''}`)]) add(tags, tagName(name), date)
   }
   return {
     days: days.size,

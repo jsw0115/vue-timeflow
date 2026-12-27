@@ -23,6 +23,7 @@ import { listPending } from '../../features/records/listLoadState.mjs'
 import { eventsOn } from '../../features/planner/dayData.js'
 import { monthCalendar, presetRange, summarize } from '../../features/diary/diarySummary.mjs'
 import { refreshToday, today } from '../../store/plannerDate'
+import { parseTags } from '../../store/tagging'
 
 const route = useRoute()
 const entryId = ref(null)
@@ -145,7 +146,7 @@ const writtenDates = computed(() => new Set(diaries.value.map((d) => d.date)))
 const plannerItems = computed(() => (validDate.value ? eventsOn(events.value, entryDate.value) : []))
 const week = computed(() => {
   const { from, to } = presetRange('week', today.value)
-  return summarize(diaries.value, from, to)
+  return summarize(diaries.value, from, to, parseTags)
 })
 // 템플릿은 본문에 넣는 글이라 화면 언어의 글을 넣는다(사용자가 고쳐 저장하는 내용)
 async function insertTemplate(text) {
@@ -250,7 +251,9 @@ function linkPlannerItem(title) {
         <span v-for="date in calendar.dates" :key="date" :data-date="date" :class="{ written: writtenDates.has(date) }">{{ Number(date.slice(8)) }}<em v-if="writtenDates.has(date)" class="sr-only">{{ tr('다이어리 있음') }}</em></span>
       </div>
       <h3>{{ tr('이 날의 플래너 항목') }}</h3>
-      <section><ListLoadState :store="eventStore" loading="일정을 불러오는 중이에요." failed="일정을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." /></section>
+      <!-- 다시 읽기에 성공하면 포커스가 이 section으로 오므로 목록까지 감싼다 -->
+      <section>
+      <ListLoadState :store="eventStore" loading="일정을 불러오는 중이에요." failed="일정을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
       <template v-if="!listPending(eventStore)">
         <p v-if="plannerItems.length" style="margin-bottom: 6px">{{ tr('항목을 클릭하면 일기에 참조로 삽입돼요') }}</p>
         <p v-else class="empty-state">{{ tr('이 날 플래너 항목이 없어요.') }}</p>
@@ -258,11 +261,12 @@ function linkPlannerItem(title) {
           <time>{{ e.startTime }}</time><i></i><span><b>{{ e.title }}</b><small>{{ e.tag }}</small><small v-if="e.origin === 'demo'" class="sample-label">{{ tr('예시') }}</small></span>
         </button>
       </template>
+      </section>
       <h3>{{ tr('이번 주 요약') }}</h3>
       <template v-if="!listPending(diaryStore)">
         <p v-if="!week.days" class="empty-state">{{ tr('이번 주에 쓴 다이어리가 없어요.') }}</p>
         <template v-else>
-          <p>{{ tr('작성일') }} {{ week.days }}{{ unit('일', week.days) }}</p>
+          <p>{{ tr('쓴 날') }} {{ week.days }}{{ unit('일', week.days) }}</p>
           <p v-if="week.moods.length">{{ tr('기분') }}: <template v-for="(m, i) in week.moods" :key="m.code">{{ i ? ', ' : '' }}{{ tr(m.label) }} {{ m.days }}{{ unit('일', m.days) }}</template></p>
           <p v-if="week.tags.length">{{ tr('태그') }}: <template v-for="(t, i) in week.tags" :key="t.name">{{ i ? ', ' : '' }}#{{ t.name }} {{ t.days }}{{ unit('일', t.days) }}</template></p>
         </template>
