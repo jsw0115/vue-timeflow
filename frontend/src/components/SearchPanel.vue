@@ -13,6 +13,9 @@ import { wiki } from '../store/wiki'
 import { useIndexedSearch } from '../composables/useIndexedSearch'
 import { chatApi } from '../features/chat/api/chatApi'
 import { chat, selectRoom } from '../features/chat/model/chatStore'
+import { session } from '../features/auth/session.js'
+import { periodLabel } from '../features/career/careerPeriods.mjs'
+import { RECORD_KINDS, RECORD_LABELS, useRecordSearch } from '../features/search/recordSearch.mjs'
 const props = defineProps({ roomId: String, chatOnly: Boolean })
 const emit = defineEmits(['close', 'room'])
 const router = useRouter(), query = ref(''), scope = ref(props.chatOnly ? '채팅' : '전체')
@@ -31,8 +34,9 @@ const entries = computed(() => [
   ...shownPosts.value.map(post => ({ id: 'post:' + post.id, kind: post.kind, title: post.title, body: post.body, meta: [post.kind, post.author, postDateText(post.at)].filter(Boolean).join(' · '), path: post.link })),
   ...wiki.docs.map(doc => ({ id: 'wiki:' + doc.id, kind: '업무 위키', title: doc.title, body: doc.body, meta: doc.space, path: '/work/wiki?id=' + doc.id })),
 ])
-const scopes = computed(() => ['전체', '채팅', ...new Set(entries.value.map(entry => entry.kind))])
+const scopes = computed(() => ['전체', '채팅', ...new Set(entries.value.map(entry => entry.kind)), ...(session.userId ? RECORD_LABELS : [])])
 const { result, busy: localBusy, offset, search: searchLocal } = useIndexedSearch(entries, query, scope)
+const { hits: recordHits, total: recordTotal, busy: recordBusy, failed: recordFailed, load: loadRecords } = useRecordSearch(query, scope)
 const chatHits = ref([]), chatCursor = ref(null), chatBusy = ref(false), error = ref('')
 const indexing = ref(false)
 let timer, epoch = 0
@@ -67,7 +71,7 @@ async function openHit(hit) {
     <label class="unified-search-input input-field"><span>{{ roomId ? tr('이 대화 검색') : tr('통합 검색') }}</span><input v-model="query" type="search" maxlength="100" autofocus :placeholder="chatOnly ? tr('모든 대화의 메시지 검색') : tr('메뉴, 글, 메모, 일정, 채팅 메시지 검색')" /></label>
     <label v-if="!chatOnly" class="unified-search-scope">{{ tr('검색 범위') }}<select v-model="scope"><option v-for="kind in scopes" :key="kind" :value="kind">{{ tr(kind) }}</option></select></label>
     <p v-if="!query.trim()" class="form-note">{{ chatOnly ? tr('이전 메시지도 함께 찾아요.') : tr('제목과 본문, 태그와 멘션을 함께 찾아요.') }}</p>
-    <p v-if="localBusy || chatBusy" class="form-note" role="status">{{ tr('검색 중…') }}</p>
+    <p v-if="localBusy || chatBusy || recordBusy" class="form-note" role="status">{{ tr('검색 중…') }}</p>
     <p v-if="includeChat && indexing" class="form-note" role="status">{{ tr('이전 메시지의 검색 색인을 준비하고 있어요.') }} <button type="button" @click="searchChat()">{{ tr('다시 검색') }}</button></p>
     <p v-if="error" class="form-note" role="alert">{{ tr(error) }} <button type="button" @click="searchChat()">{{ tr('다시 시도') }}</button></p>
     <div class="unified-search-hits">
@@ -76,13 +80,18 @@ async function openHit(hit) {
         <button v-for="entry in result.items" :key="entry.id" type="button" class="unified-search-hit" @click="go(entry)"><span class="tag">{{ tr(entry.kind) }}</span><span><b>{{ shown(entry, 'title') }}</b><small>{{ tr(entry.meta) }}</small><span>{{ shown(entry, 'body')?.slice(0, 140) }}</span></span></button>
         <div v-if="result.total > 40" class="unified-search-pagination"><button :disabled="offset === 0" @click="offset -= 40; searchLocal()">{{ tr('이전') }}</button><button :disabled="offset + 40 >= result.total" @click="offset += 40; searchLocal()">{{ tr('다음') }}</button></div>
       </template>
+      <!-- 서버에서 찾는 종류. 사용자가 쓴 글은 옮기지 않는다 -->
+      <p v-if="recordTotal" class="form-note">{{ tr('경력·보고서 {n}개', { n: recordTotal.toLocaleString() }) }}</p>
+      <button v-for="hit in recordHits" :key="hit.domain + hit.id" type="button" class="unified-search-hit" @click="go(RECORD_KINDS[hit.domain])"><span class="tag">{{ tr(RECORD_KINDS[hit.domain].label) }}</span><span><b>{{ hit.title }}</b><small v-if="hit.date">{{ hit.date }}</small><span>{{ hit.domain === 'career' ? [periodLabel(hit, tr), hit.role].filter(Boolean).join(' · ') : hit.body?.slice(0, 140) }}</span></span></button>
+      <p v-if="recordFailed" class="form-note" role="alert">{{ tr('경력·포트폴리오·지원 기록·보고서는 찾지 못했어요.') }} <button type="button" @click="loadRecords">{{ tr('다시 시도') }}</button></p>
+      <button v-else-if="recordHits.length < recordTotal" type="button" :disabled="recordBusy" class="review" @click="loadRecords">{{ tr('더 보기') }}</button>
       <template v-if="includeChat">
         <p v-if="chatHits.length" class="form-note">{{ chatCursor ? tr('채팅 {n}개 이상', { n: chatHits.length }) : tr('채팅 {n}개', { n: chatHits.length }) }}</p>
         <button v-for="hit in chatHits" :key="hit.message.id" type="button" class="unified-search-hit" @click="openHit(hit)"><span class="tag">{{ tr('채팅') }}</span><span><b>{{ hit.roomName }} · {{ hit.message.senderName }}</b><small>{{ new Date(hit.message.createdAt).toLocaleString(bodyLocale === 'ko' ? 'ko-KR' : bodyLocale) }}</small><span>{{ hit.message.body }}</span></span></button>
         <button v-if="chatCursor" type="button" :disabled="chatBusy" class="review" @click="searchChat(true)">{{ tr('이전 검색 결과 더 보기') }}</button>
       </template>
     </div>
-    <p v-if="query.trim() && !localBusy && !chatBusy && !error && !indexing && !chatHits.length && (chatOnly || !result.total)" class="empty-state" role="status">{{ tr('검색 결과가 없어요. 다른 낱말이나 더 짧은 검색어로 찾아보세요.') }}</p>
+    <p v-if="query.trim() && !localBusy && !chatBusy && !recordBusy && !error && !recordFailed && !indexing && !chatHits.length && !recordHits.length && (chatOnly || !result.total)" class="empty-state" role="status">{{ tr('검색 결과가 없어요. 다른 낱말이나 더 짧은 검색어로 찾아보세요.') }}</p>
   </div>
 </template>
 <style>
