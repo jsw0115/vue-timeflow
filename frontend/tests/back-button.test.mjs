@@ -129,7 +129,7 @@ test('뒤로 가기 순서', async (t) => {
     assert.deepEqual(await order({ path: '/planner/daily', canGoBack: true }), ['back', 'back'])
   })
   await t.test('detail opened directly goes to its tab: 앞 화면이 없으면 그 탭의 첫 화면이다', async () => {
-    for (const [path, tab] of [['/tasks/3', '/tasks'], ['/diary/entry', '/tasks'], ['/events', '/planner'], ['/planner/weekly', '/planner'], ['/stats/daily', '/more'], ['/settings/security', '/more'], ['/chat', '/more']]) assert.deepEqual(await order({ path }), ['root', tab], path)
+    for (const [path, tab] of [['/tasks/3', '/tasks'], ['/diary/entry', '/tasks'], ['/events', '/planner'], ['/planner/weekly', '/planner'], ['/stats/daily', '/stats'], ['/routines/history', '/more'], ['/settings/security', '/more'], ['/chat', '/more']]) assert.deepEqual(await order({ path }), ['root', tab], path)
     // 집중 모드와 오늘의 일간은 오늘 탭이다
     for (const path of ['/focus', '/planner/daily']) assert.deepEqual(await order({ path }), ['today', '/'], path)
   })
