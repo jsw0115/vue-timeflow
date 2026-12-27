@@ -1,5 +1,6 @@
 <script setup>
 import { bodyLocale, tr } from '../../store/locale'
+import { categoryText } from '../../store/categories'
 import { formatDate } from '../../features/i18n/locale.mjs'
 // 날짜 이름은 저장소가 한국어로 만든다("12월 10일"). 다른 언어는 ISO 날짜로 다시 만든다
 const shownDate = (d) => (bodyLocale.value === 'ko' || !d.isoDate ? tr(d.date) : formatDate(d.isoDate + 'T00:00:00', bodyLocale.value, { month: 'short', day: 'numeric' }))
@@ -44,7 +45,7 @@ watch(() => route.query.new, value => { if (value) openPostComposer('D-Day') }, 
   <div class="metrics">
     <article v-for="d in filteredDdays" :key="d.id" class="dday-card">
       <div class="head">
-        <span class="tag">{{ tr(d.category) }}</span>
+        <span><span v-if="d.category" class="tag">{{ categoryText(d.category) }}</span></span>
         <button type="button" class="icon-button dday-pin" :class="{ pinned: d.pinned }" :title="d.pinned ? tr('고정 해제') : tr('고정하기')" :aria-label="d.pinned ? tr('{name} 고정 해제', { name: d.title }) : tr('{name} 고정하기', { name: d.title })" :aria-pressed="!!d.pinned" @click.stop="togglePin(d)"><AppIcon name="star" :size="18" /></button>
       </div>
       <h3><RouterLink :to="`/dday/${d.id}`" class="card-link">{{ d.title }}</RouterLink></h3>

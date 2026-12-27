@@ -8,7 +8,8 @@ import { computed } from 'vue'
  *
  * v-model:query   검색어
  * v-model:filters 활성 필터 { [groupId]: value }
- * groups          [{ id, label, options: [{ value, label }], all }]
+ * groups          [{ id, label, options: [{ value, label, translated }], all }]
+ *                 translated면 label이 이미 보일 글자다(사용자가 지은 이름). 다시 옮기지 않는다
  */
 const props = defineProps({
   query: { type: String, default: '' },
@@ -61,7 +62,7 @@ function reset() {
           :class="{ selected: valueOf(g) === o.value }"
           :aria-pressed="valueOf(g) === o.value"
           @click="setFilter(g.id, o.value)"
-        >{{ tr(o.label) }}</button>
+        >{{ o.translated ? o.label : tr(o.label) }}</button>
       </div>
 
       <slot name="actions" />

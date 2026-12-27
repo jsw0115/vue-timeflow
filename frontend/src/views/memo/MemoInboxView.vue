@@ -8,6 +8,7 @@ import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import RichText from '../../components/RichText.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
+import { newCategory } from '../../components/CategorySelect.vue'
 import { memos, memoStore } from '../../store/writing'
 import ListLoadState from '../../components/ListLoadState.vue'
 import { listPending } from '../../features/records/listLoadState.mjs'
@@ -191,7 +192,7 @@ async function convertToTasks() {
   let saved = 0, timedOut = 0, unknown = ''
   for (const c of picked) {
     try {
-      await taskStore.createWithChecklist({ title: c.title, body: '', date: '', category: '업무', priority: '보통' }, [])
+      await taskStore.createWithChecklist({ title: c.title, body: '', date: '', category: newCategory('업무'), priority: '보통' }, [])
       candidates.value = candidates.value.filter((entry) => entry !== c)
       saved++
     } catch (error) {

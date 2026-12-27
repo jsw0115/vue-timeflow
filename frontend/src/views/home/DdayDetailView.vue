@@ -16,6 +16,8 @@ import SaveStatus from '../../components/SaveStatus.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import ConflictCompare from '../../components/ConflictCompare.vue'
+import CategorySelect from '../../components/CategorySelect.vue'
+import { categoryText } from '../../store/categories'
 import StorageNote from '../../components/StorageNote.vue'
 
 const route = useRoute()
@@ -166,7 +168,7 @@ async function remove() {
   <section v-if="item" class="card" style="max-width: 480px; margin: 0 auto">
     <div class="head">
       <div>
-        <span class="badge brand">{{ tr(item.category) }}</span>
+        <span v-if="item.category" class="badge brand">{{ categoryText(item.category) }}</span>
         <h2 style="margin: 10px 0 4px">{{ item.title }}</h2>
         <p>{{ bodyLocale === 'ko' || !item.isoDate ? tr(item.date) : formatDate(item.isoDate + 'T00:00:00', bodyLocale, { month: 'short', day: 'numeric' }) }}</p>
       </div>
@@ -180,7 +182,7 @@ async function remove() {
       <label>{{ tr('제목') }}<input v-model="draft.title" /></label>
       <label>{{ tr('날짜 변경') }}<input v-model="draft.date" type="date" /></label>
       <label>{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="draft.body" /></label>
-      <label>{{ tr('카테고리') }}<select v-model="draft.category"><option value="개인">{{ tr('개인') }}</option><option value="업무">{{ tr('업무') }}</option><option value="가족">{{ tr('가족') }}</option><option value="건강">{{ tr('건강') }}</option><option value="공부">{{ tr('공부') }}</option></select></label>
+      <label>{{ tr('카테고리') }}<CategorySelect v-model="draft.category" :saved="base?.category ?? ''" /></label>
       <p v-if="saving.state.fieldMessage" class="input-field-help" data-state="error" role="alert">{{ tr(saving.state.fieldMessage) }}</p>
       <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
       <SaveStatus ref="saveNote" :state="saving.state" :mode="ddayMode" @retry="save" />

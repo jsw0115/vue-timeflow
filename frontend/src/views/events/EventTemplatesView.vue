@@ -8,6 +8,8 @@ import ListFilterBar from '../../components/ListFilterBar.vue'
 import PageActions from '../../components/PageActions.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
+import CategorySelect, { newCategory } from '../../components/CategorySelect.vue'
+import { categoryText } from '../../store/categories'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import { listFocus } from '../../composables/useOverlayFocus.js'
@@ -42,7 +44,7 @@ const FILTER_GROUPS = computed(() => [
   {
     id: 'category',
     all: '전체',
-    options: [{ value: '전체', label: '분류 전체' }, ...[...new Set(templates.value.map((t) => t.category).filter(Boolean))].map((c) => ({ value: c, label: c }))],
+    options: [{ value: '전체', label: '분류 전체' }, ...[...new Set(templates.value.map((t) => t.category).filter(Boolean))].map((c) => ({ value: c, label: categoryText(c), translated: true }))],
   },
 ])
 const visible = computed(() => {
@@ -68,8 +70,16 @@ const titleInput = ref(null)
 const durationInput = ref(null)
 let rowFocus = async () => {}
 function empty() {
-  return { title: '', color: 'mint', category: '업무', duration: 60 }
+  return { title: '', color: 'mint', category: newCategory('업무'), duration: 60 }
 }
+// 새 템플릿 창을 연 뒤 목록이 오면 손대지 않은 분류만 맞춘다
+watch(() => newCategory('업무'), (name) => {
+  if (editing.value !== 'new') return
+  const base = JSON.parse(pristine.value)
+  if (draft.value.category !== base.category) return
+  draft.value.category = name
+  pristine.value = JSON.stringify({ ...base, category: name })
+})
 function openAdd() {
   rowFocus = async () => {} // 앞서 연 수정 창의 복귀 자리를 쓰지 않는다
   editing.value = 'new'
@@ -133,7 +143,7 @@ const compareRows = computed(() => {
   const mine = draft.value, latest = conflict.value.latest
   return [
     { label: '템플릿 이름', mine: mine.title.trim(), latest: latest.title },
-    { label: '분류', mine: tr(mine.category ?? ''), latest: tr(latest.category ?? '') },
+    { label: '분류', mine: categoryText(mine.category ?? ''), latest: categoryText(latest.category ?? '') },
     { label: '소요 시간(분)', mine: String(mine.duration), latest: String(latest.duration) },
     { label: '색상', mine: colorName(mine.color), latest: colorName(latest.color) },
   ]
@@ -261,7 +271,7 @@ watch(() => session.userId, () => {
     </div>
     <div class="row" style="grid-template-columns: 1.8fr .8fr .8fr 1.4fr" v-for="t in visible" :key="t.id">
       <label><i :class="['tpl-dot', t.color]"></i>{{ t.title }}</label>
-      <span><span v-if="t.category" class="tag">{{ tr(t.category) }}</span></span>
+      <span><span v-if="t.category" class="tag">{{ categoryText(t.category) }}</span></span>
       <span class="figure">{{ tr('{n}분', { n: t.duration }) }}</span>
       <span style="display: flex; gap: 6px">
         <button class="review" style="margin: 0" :aria-busy="preparing === t.id ? 'true' : undefined" :aria-disabled="preparing ? 'true' : undefined" @click="openApply(t)">{{ preparing === t.id ? tr('적용하는 중') : tr('적용') }}</button>
@@ -278,7 +288,7 @@ watch(() => session.userId, () => {
   <TbModal v-if="editing" :title="editing === 'new' ? tr('템플릿 저장') : tr('템플릿 수정')" :locked="saving" :dirty="!saving && JSON.stringify(draft) !== pristine" @close="closeEditor">
     <label class="input-field">{{ tr('템플릿 이름') }}<input ref="titleInput" v-model="draft.title" :placeholder="tr('예: 주간 팀 회의')" autofocus /></label>
     <div class="form-row">
-      <label class="input-field">{{ tr('분류') }}<select v-model="draft.category"><option value="업무">{{ tr('업무') }}</option><option value="공부">{{ tr('공부') }}</option><option value="건강">{{ tr('건강') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select></label>
+      <label class="input-field">{{ tr('분류') }}<CategorySelect v-model="draft.category" :saved="editing === 'new' ? undefined : editingBase?.category ?? ''" /></label>
       <label class="input-field">{{ tr('소요 시간(분)') }}<input ref="durationInput" type="number" min="1" max="1440" step="1" v-model.number="draft.duration" /></label>
     </div>
     <div class="input-field" role="group" :aria-label="tr('색상')">
