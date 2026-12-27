@@ -20,7 +20,7 @@ import PageActions from '../../components/PageActions.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import ListLoadState from '../../components/ListLoadState.vue'
 import { listPending } from '../../features/records/listLoadState.mjs'
-import { eventsOn } from '../../features/planner/dayData.js'
+import { eventsOn, useNow } from '../../features/planner/dayData.js'
 import { monthCalendar, presetRange, summarize } from '../../features/diary/diarySummary.mjs'
 import { refreshToday, today } from '../../store/plannerDate'
 import { parseTags } from '../../store/tagging'
@@ -137,7 +137,8 @@ followToday(() => (base.value ? null : entryDate.value), (day) => { entryDate.va
 // 요일 머리글(일요일부터). 2024-01-07은 일요일이다
 const WEEK_HEAD = computed(() => Array.from({ length: 7 }, (_, i) => formatDate(new Date(2024, 0, 7 + i), bodyLocale.value, { weekday: 'short' })))
 // 달력과 플래너 항목은 "기록 날짜"를 따른다. 날짜 칸을 비운 동안 달력은 오늘의 달이다
-refreshToday()
+// 화면을 연 채 자정·하루 시작 시각을 넘으면 이번 주 요약의 오늘도 따라 바뀐다. 적던 기록 날짜는 그대로다
+watch(useNow(), (ms) => refreshToday(ms), { immediate: true })
 const validDate = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(entryDate.value))
 const month = computed(() => (validDate.value ? entryDate.value : today.value).slice(0, 7))
 const calendar = computed(() => monthCalendar(month.value))

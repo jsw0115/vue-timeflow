@@ -1,12 +1,13 @@
 <script setup>
 import { tr, unit } from '../../store/locale'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { diaries, diaryStore } from '../../store/writing'
 import ListLoadState from '../../components/ListLoadState.vue'
 import StorageNote from '../../components/StorageNote.vue'
 import { listPending } from '../../features/records/listLoadState.mjs'
 import { dayCount, presetRange, summarize } from '../../features/diary/diarySummary.mjs'
 import { refreshToday, today } from '../../store/plannerDate'
+import { useNow } from '../../features/planner/dayData.js'
 import { parseTags } from '../../store/tagging'
 
 /**
@@ -23,7 +24,8 @@ const PRESETS = [
   { id: 'custom', label: '직접 지정' },
 ]
 
-refreshToday()
+// 화면을 연 채 자정·하루 시작 시각을 넘으면 오늘도 따라 바뀐다
+watch(useNow(), (ms) => refreshToday(ms), { immediate: true })
 const preset = ref('month')
 const custom = ref({ from: '', to: '' })
 const range = computed(() => (preset.value === 'custom' ? custom.value : presetRange(preset.value, today.value)))
