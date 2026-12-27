@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import ReportModal from '../../components/ReportModal.vue'
 import PersonFinder from '../../components/share/PersonFinder.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
@@ -85,6 +86,13 @@ async function unfriend(row) {
   }))) return
   await act(row.id, () => shareClient.removeFriend(row.id), tr('{name}님을 친구 목록에서 삭제했어요.', { name: row.friendName }))
 }
+// 이용자 신고(IMP-101)
+const reporting = ref(null)
+function reportSent() {
+  reporting.value = null
+  error.value = ''
+  notice.value = tr('신고했어요. 운영자가 확인하면 알림으로 결과를 알려 드려요.')
+}
 async function block(userId, name) {
   if (!(await tbConfirm({
     tone: 'destructive',
@@ -150,6 +158,7 @@ function closeFinder() {
           <span class="share-name"><b>{{ f.friendName }}</b><small>{{ tr('친구') }}</small></span>
           <button type="button" class="button-secondary" :disabled="!!busy" @click="unfriend(f)">{{ tr('삭제') }}</button>
           <button type="button" class="button-secondary" :disabled="!!busy" @click="block(f.friendId, f.friendName)">{{ tr('차단') }}</button>
+          <button type="button" class="button-text" :disabled="!!busy" @click="reporting = { id: f.friendId, name: f.friendName }">{{ tr('신고') }}</button>
         </div>
         <p v-if="!split.friends.length" class="empty-state">{{ tr('아직 친구가 없어요. \'+ 친구 찾기\'에서 이메일로 친구를 찾아 보세요.') }}</p>
       </template>
@@ -158,6 +167,7 @@ function closeFinder() {
     <TbModal v-if="showFinder" size="sm" :title="tr('친구 찾기')" :locked="finderBusy" @close="closeFinder">
       <PersonFinder v-slot="{ person }">
         <TbButton variant="secondary" :disabled="!!busy" @click="block(person.id, person.nickname)">{{ tr('차단') }}</TbButton>
+        <TbButton variant="ghost" :disabled="!!busy" @click="showFinder = false; reporting = { id: person.id, name: person.nickname }">{{ tr('신고') }}</TbButton>
         <!-- 단추는 하나로 두고 글과 동작만 바꾼다 -->
         <TbButton v-for="action in [finderAction(person)]" key="relation" variant="secondary" :loading="action.loading" :disabled="action.done || (!!busy && !action.loading)" @click="focusRow($event); action.run()">{{ action.label }}</TbButton>
       </PersonFinder>
@@ -167,6 +177,7 @@ function closeFinder() {
         <TbButton variant="secondary" :disabled="finderBusy" @click="closeFinder">{{ tr('닫기') }}</TbButton>
       </template>
     </TbModal>
+    <ReportModal v-if="reporting" :title="tr('{name}님 신고', { name: reporting.name })" :note="tr('이 사람의 계정과 신고 사유를 운영자에게 보내요. 상대에게는 누가 신고했는지 알리지 않아요. 바로 보이지 않게 하려면 차단도 함께 쓰세요.')" :submit="(reason) => shareClient.reportUser(reporting.id, reason)" @close="reporting = null" @sent="reportSent" />
   </template>
 </template>
 

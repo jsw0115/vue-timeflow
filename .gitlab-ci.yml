@@ -13,8 +13,6 @@ include:
 build_pages:
   stage: build
   image: node:22-alpine
-  variables:
-    ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
   cache:
     key:
       files: [frontend/package-lock.json]
@@ -31,6 +29,16 @@ build_pages:
   artifacts:
     paths: [frontend/dist/]
     expire_in: 7 days
+
+# 새 취약점 소식이 상관없는 변경을 막지 않게 실패해도 파이프라인은 이어 간다. 노란 표시가 뜨면 docs/policy/open-source-licenses.md의 순서로 처리한다.
+audit_web_dependencies:
+  stage: verify
+  image: node:22-alpine
+  needs: []
+  script:
+    - cd frontend
+    - npm audit --audit-level=moderate
+  allow_failure: true
 
 pages:
   stage: deploy

@@ -11,7 +11,7 @@ import { passwordProblem } from '../passwordPolicy.mjs'
 import { tr } from '../../../store/locale'
 
 const router = useRouter()
-const form = reactive({ nickname: '', email: '', password: '', confirm: '', agreeTerms: false, agreePrivacy: false })
+const form = reactive({ nickname: '', email: '', password: '', confirm: '', agreeTerms: false, agreePrivacy: false, over14: false })
 const touched = reactive({})
 const submitted = ref(false)
 const busy = ref(false)
@@ -25,7 +25,7 @@ const errors = computed(() => ({
   email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) ? '' : '이메일 형식을 확인해주세요.',
   password: passwordProblem(form.password),
   confirm: form.confirm && form.confirm === form.password ? '' : '비밀번호가 서로 달라요.',
-  agree: form.agreeTerms && form.agreePrivacy ? '' : '필수 약관 두 가지에 모두 동의해주세요.',
+  agree: form.agreeTerms && form.agreePrivacy && form.over14 ? '' : '필수 항목 세 가지를 모두 확인해주세요.',
 }))
 const valid = computed(() => Object.values(errors.value).every((message) => !message))
 // 검사 문구는 한국어 원문으로 두고 보일 때 옮긴다
@@ -38,7 +38,7 @@ async function submit() {
   busy.value = true
   const email = form.email.trim()
   try {
-    await signup({ email, nickname: form.nickname.trim(), password: form.password, agreeTerms: form.agreeTerms, agreePrivacy: form.agreePrivacy })
+    await signup({ email, nickname: form.nickname.trim(), password: form.password, agreeTerms: form.agreeTerms, agreePrivacy: form.agreePrivacy, over14: form.over14 })
   } catch (err) {
     serverError.value = err.message
     busy.value = false
@@ -87,11 +87,12 @@ async function submit() {
 
         <fieldset class="signup-consent" :aria-invalid="!!(submitted && errors.agree)" aria-describedby="signup-agree-help">
           <legend>{{ tr('필수 동의') }}</legend>
+          <label class="consent-row"><input v-model="form.over14" type="checkbox" /><span>{{ tr('만 14세 이상입니다') }}</span></label>
           <label class="consent-row"><input v-model="form.agreeTerms" type="checkbox" /><span>{{ tr('서비스 이용약관에 동의합니다') }}</span></label>
           <label class="consent-row"><input v-model="form.agreePrivacy" type="checkbox" /><span>{{ tr('개인정보 처리방침에 동의합니다') }}</span></label>
           <button v-if="inApp || onDesktop" type="button" class="inline-link consent-link" @click="showTerms = true">{{ tr('약관 전문 보기') }}</button>
           <RouterLink v-else :to="{ path: '/legal', query: { doc: '이용약관' } }" target="_blank" class="inline-link consent-link">{{ tr('약관 전문 보기(새 창)') }}</RouterLink>
-          <p id="signup-agree-help" class="input-field-help" :data-state="submitted && errors.agree ? 'error' : undefined">{{ submitted && errors.agree ? tr(errors.agree) : tr('두 항목 모두 필수예요.') }}</p>
+          <p id="signup-agree-help" class="input-field-help" :data-state="submitted && errors.agree ? 'error' : undefined">{{ submitted && errors.agree ? tr(errors.agree) : tr('세 항목 모두 필수예요.') }}</p>
         </fieldset>
 
         <p v-if="serverError" class="input-field-help signup-server-error" data-state="error" role="alert">{{ tr(serverError) }}</p>

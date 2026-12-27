@@ -1,8 +1,8 @@
 // 탈퇴 신청·취소·30일 유예와 닫힌 계정의 차단, 최고 관리자 보호를 실제 보안 필터·JPA·SQL 트랜잭션으로 검증한다(탈퇴 설계 6절).
 package kr.timebar.diary.account;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.TimebarDiaryApplication;
 import kr.timebar.diary.auth.UserEntity;
 import org.junit.jupiter.api.AfterEach;
@@ -11,7 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpMethod;
@@ -58,7 +58,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V15__portfolio_attachment.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql",
+                + "classpath:db/workspace/V10__record_link.sql,classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V12__challenge_checkin.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V15__portfolio_attachment.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -72,13 +72,15 @@ class WithdrawalHttpTest {
     private static final Duration GRACE = Duration.ofDays(30), TICK = Duration.ofNanos(1000);
 
     @Autowired MockMvc mvc;
+    @Autowired kr.timebar.diary.auth.SignupLimiter signupLimiter;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactionManager;
+    @Autowired kr.timebar.diary.operations.AccountPurge purge;
 
     record Reply(int status, JsonNode body) {
         JsonNode data() { return body.path("data"); }
-        String message() { return body.path("message").asText(); }
+        String message() { return body.path("message").asString(); }
     }
     record Account(String id, String email, String access, String refresh) { }
 
@@ -88,6 +90,7 @@ class WithdrawalHttpTest {
         new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V16__account_withdrawal.sql")).execute(source);
     }
     @BeforeEach void clean() {
+        ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
         for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
     @AfterEach void restoreClock() { clock(Clock.systemUTC()); }
@@ -108,11 +111,11 @@ class WithdrawalHttpTest {
     private Reply refresh(Account account) throws Exception { return call(HttpMethod.POST, "/api/auth/refresh", null, Map.of("refreshToken", account.refresh())); }
     private Account signedIn(String email) throws Exception {
         var data = login(email, PASSWORD).data();
-        return new Account(data.path("userId").asText(), email, data.path("accessToken").asText(), data.path("refreshToken").asText());
+        return new Account(data.path("userId").asString(), email, data.path("accessToken").asString(), data.path("refreshToken").asString());
     }
     private Account member() throws Exception {
         String email = UUID.randomUUID() + "@example.test";
-        assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true)).status());
+        assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true, "over14", true)).status());
         return signedIn(email);
     }
     /** 역할 행 없이 users.role만 ADMIN인 계정도 최고 관리자다. */
@@ -133,8 +136,8 @@ class WithdrawalHttpTest {
 
         var first = withdraw(me, PASSWORD);
         assertEquals(200, first.status(), first.body().toString());
-        Instant requested = Instant.parse(first.data().path("requestedAt").asText());
-        assertEquals(requested.plus(GRACE), Instant.parse(first.data().path("closesAt").asText()));
+        Instant requested = Instant.parse(first.data().path("requestedAt").asString());
+        assertEquals(requested.plus(GRACE), Instant.parse(first.data().path("closesAt").asString()));
         assertEquals(first.data(), call(HttpMethod.GET, WITHDRAWAL, me.access(), null).data(), "저장한 뒤 읽어도 같은 시각이다");
 
         now(requested.plus(Duration.ofDays(5)));
@@ -158,7 +161,7 @@ class WithdrawalHttpTest {
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Seoul"));
         try {
             var me = member();
-            String requested = withdraw(me, PASSWORD).data().path("requestedAt").asText();
+            String requested = withdraw(me, PASSWORD).data().path("requestedAt").asString();
             String stored = jdbc.queryForObject("SELECT CAST(wd_req_utc AS VARCHAR(40)) FROM users WHERE id=?", String.class, me.id());
             assertEquals(Instant.parse(requested), Instant.parse(stored.replace(' ', 'T') + "Z"));
         } finally { TimeZone.setDefault(zone); }
@@ -167,9 +170,9 @@ class WithdrawalHttpTest {
     @Test void thirtyDaysAfterTheRequestTheAccountIsShutOut() throws Exception {
         var me = member();
         var item = call(HttpMethod.POST, "/api/work/portfolio", me.access(), Map.of("title", "공개 항목", "kind", "사례"));
-        var link = call(HttpMethod.POST, "/api/work/portfolio-links", me.access(), Map.of("itemIds", List.of(item.data().path("id").asText())));
-        String publicUrl = link.data().path("url").asText();
-        Instant requested = Instant.parse(withdraw(me, PASSWORD).data().path("requestedAt").asText());
+        var link = call(HttpMethod.POST, "/api/work/portfolio-links", me.access(), Map.of("itemIds", List.of(item.data().path("id").asString())));
+        String publicUrl = link.data().path("url").asString();
+        Instant requested = Instant.parse(withdraw(me, PASSWORD).data().path("requestedAt").asString());
 
         now(requested.plus(GRACE).minus(TICK));
         assertEquals(200, call(HttpMethod.GET, publicUrl, null, null).status());
@@ -187,8 +190,74 @@ class WithdrawalHttpTest {
         var wrong = login(me.email(), "wrong-pass-1");
         assertEquals(401, wrong.status());
         assertEquals("이메일 또는 비밀번호가 올바르지 않습니다.", wrong.message(), "비밀번호를 모르면 닫힌 계정인지 드러나지 않는다");
-        assertEquals(409, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", me.email(), "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true)).status());
-        assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE owner_id=?", Integer.class, me.id()) > 0, "자료는 지우지 않는다");
+        assertEquals(409, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", me.email(), "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true, "over14", true)).status());
+        assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE owner_id=?", Integer.class, me.id()) > 0, "자료는 날마다 도는 정리가 지운다");
+    }
+
+    /** 신청 30일 뒤 자료가 지워지고 번호만 남는다. 그 전과 취소한 계정은 그대로다(IMP-101). */
+    @Test void aClosedAccountLosesItsRecordsAndOnlyItsNumberStays() throws Exception {
+        var me = member(); var friend = member(); var stays = member();
+        assertEquals("1.0/2.6", jdbc.queryForObject("SELECT CONCAT(terms_ver,'/',privacy_ver) FROM users WHERE id=? AND agreed_utc IS NOT NULL", String.class, me.id()));
+        var join = Map.of("title", "운동 인증방", "joinPolicy", "open", "visibility", "public", "capacity", 10);
+        String mine = call(HttpMethod.POST, "/api/communities", me.access(), join).data().path("id").asString();
+        String alone = call(HttpMethod.POST, "/api/communities", me.access(), join).data().path("id").asString();
+        assertEquals(200, call(HttpMethod.POST, "/api/communities/" + mine + "/join", friend.access(), Map.of()).status());
+        String posts = "/api/communities/" + mine + "/posts";
+        String myPost = call(HttpMethod.POST, posts, me.access(), Map.of("body", "내 글")).data().path("id").asString();
+        String friendPost = call(HttpMethod.POST, posts, friend.access(), Map.of("body", "친구 글")).data().path("id").asString();
+        assertEquals(201, call(HttpMethod.POST, posts + "/" + friendPost + "/comments", me.access(), Map.of("body", "내 댓글")).status());
+        assertEquals(201, call(HttpMethod.POST, posts + "/" + myPost + "/comments", friend.access(), Map.of("body", "친구 댓글")).status());
+        assertEquals(201, call(HttpMethod.POST, "/api/work/portfolio", me.access(), Map.of("title", "내 자료", "kind", "사례")).status());
+        assertEquals(201, call(HttpMethod.POST, "/api/work/portfolio", stays.access(), Map.of("title", "남는 자료", "kind", "사례")).status());
+        jdbc.update("INSERT INTO feature_record(owner_id,kind,record_id,payload,version,created_at,updated_at) VALUES (?,'MODERATION','m1',?,1,'2026','2026')", friend.id(), "{\"messageId\":\"m1\",\"senderId\":\"" + me.id() + "\",\"messageBody\":\"내 채팅\",\"reason\":\"욕설\"}");
+        Instant requested = Instant.parse(withdraw(me, PASSWORD).data().path("requestedAt").asString());
+        assertEquals(200, withdraw(stays, PASSWORD).status());
+        assertEquals(200, call(HttpMethod.DELETE, WITHDRAWAL, stays.access(), null).status());
+
+        assertEquals(0, purge.sweep(requested.plus(GRACE).minus(TICK)));
+        assertEquals(1, purge.sweep(requested.plus(GRACE)));
+        assertEquals(0, purge.sweep(requested.plus(GRACE)), "한 번만 지운다");
+
+        for (String sql : List.of("feature_record WHERE owner_id", "feature_member WHERE user_id", "refresh_token WHERE user_id")) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + sql + "=?", Integer.class, me.id()), sql);
+        for (String text : List.of("내 글", "내 댓글", "내 채팅", "친구 댓글", me.email())) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE payload LIKE ?", Integer.class, "%" + text + "%"), text);
+        for (String text : List.of("친구 글", "남는 자료", "욕설")) assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE payload LIKE ?", Integer.class, "%" + text + "%"), text);
+        var row = jdbc.queryForMap("SELECT * FROM users WHERE id=?", me.id());
+        assertEquals("deleted-" + me.id() + "@invalid", row.get("email"));
+        assertEquals("탈퇴한 사용자", row.get("nick"));
+        assertEquals("!", row.get("pw_hash"));
+        // 다른 회원이 있던 커뮤니티는 그 회원에게 넘어가고 혼자 쓰던 것은 사라진다
+        assertEquals("owner", jdbc.queryForObject("SELECT role FROM feature_member WHERE space_id=? AND user_id=?", String.class, mine, friend.id()));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE record_id=?", Integer.class, alone));
+        // 지운 계정은 되돌릴 수 없고 같은 이메일로 새로 가입할 수 있다
+        assertEquals(409, call(HttpMethod.PUT, "/api/admin/users/" + me.id(), superAdmin().access(), Map.of("status", "ACTIVE")).status());
+        assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", me.email(), "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true, "over14", true)).status());
+    }
+
+    /** 관리자가 삭제한 계정도 30일 동안 되돌릴 수 있고 그 뒤에 지운다. 정지한 계정은 지우지 않는다. */
+    @Test void anAccountDeletedByAnAdminIsPurgedAfterTheSameGrace() throws Exception {
+        var boss = superAdmin(); var deleted = member(); var suspended = member();
+        assertEquals(200, call(HttpMethod.PUT, "/api/admin/users/" + deleted.id(), boss.access(), Map.of("status", "DELETED")).status());
+        assertEquals(200, call(HttpMethod.PUT, "/api/admin/users/" + suspended.id(), boss.access(), Map.of("status", "SUSPENDED")).status());
+        assertEquals(0, purge.sweep(Instant.now().plus(GRACE).minus(Duration.ofHours(1))));
+        assertEquals(1, purge.sweep(Instant.now().plus(GRACE).plus(Duration.ofHours(1))));
+    }
+
+    /** 할 일과 루틴은 지울 때 표시만 하므로 하루 한 번 하는 정리가 딸린 행까지 지운다. 지우지 않은 것은 남는다. */
+    @Test void deletedTasksAndRoutinesLeaveTheDatabaseWithinADay() throws Exception {
+        var me = member();
+        for (String title : List.of("지울 할 일", "남길 할 일")) assertEquals(201, call(HttpMethod.POST, "/api/tasks", me.access(), Map.of("title", title)).status());
+        jdbc.update("UPDATE task SET d_at = CURRENT_TIMESTAMP WHERE title = '지울 할 일'");
+        purge.scheduled();
+        assertEquals(List.of("남길 할 일"), jdbc.queryForList("SELECT title FROM task WHERE user_id = ?", String.class, me.id()));
+    }
+
+    @Test void signupNeedsTheAgeCheckAndACleanName() throws Exception {
+        var body = new java.util.HashMap<String, Object>(Map.of("email", UUID.randomUUID() + "@example.test", "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true));
+        assertEquals(400, call(HttpMethod.POST, "/api/auth/signup", null, body).status());
+        body.put("over14", true); body.put("nickname", "병.신");
+        assertEquals(400, call(HttpMethod.POST, "/api/auth/signup", null, body).status());
+        body.put("nickname", "시발점");
+        assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, body).status());
     }
 
     @Test void theRequestNeedsThePasswordAndSharesTheChangeLimit() throws Exception {

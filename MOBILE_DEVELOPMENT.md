@@ -2,12 +2,12 @@
 
 ## 현재 구성
 
-Vue 3 + Vite 6 SPA를 Capacitor 7로 감쌌습니다. 프런트엔드는 `frontend/`에 있고, `frontend/dist`가 WebView 리소스입니다. 앱 ID는 `kr.timeflow.app`, 표시 이름은 Timebar Diary입니다. 기존 npm 및 `frontend/package-lock.json`을 사용합니다. 현재 설치 해석 버전은 `@capacitor/core`·`cli`·`android`·`ios`가 7.6.9이며, package.json 범위는 `^7.4.3`입니다. 플러그인은 버전이 저마다 다릅니다(아래 '앱의 시스템 동작'의 표).
+Vue 3 + Vite 6 SPA를 Capacitor 8로 감쌌습니다. 프런트엔드는 `frontend/`에 있고, `frontend/dist`가 WebView 리소스입니다. 앱 ID는 `kr.timeflow.app`, 표시 이름은 Timebar Diary입니다. 기존 npm 및 `frontend/package-lock.json`을 사용합니다. 현재 설치 해석 버전은 `@capacitor/core`·`cli`·`android`·`ios`가 8.7.2이며, package.json 범위는 `^8.7.2`입니다. Capacitor 9는 Node 24 이상이 필요해 Node 22를 쓰는 이 저장소에서는 8을 씁니다. 플러그인은 버전이 저마다 다릅니다(아래 '앱의 시스템 동작'의 표).
 
 ## 요구 환경
 
 - Node.js 22.12 이상, npm 10 이상 (`frontend/package.json`)
-- Java 21: Android 빌드용입니다. Capacitor 7이 Java 21로 컴파일하므로 17에서는 `invalid source release: 21`로 실패합니다. 백엔드는 Java 17을 쓰므로 Android 명령에만 `JAVA_HOME`을 지정합니다.
+- Java 21: Android 빌드용입니다. Capacitor 8이 Java 21로 컴파일하므로 17에서는 `invalid source release: 21`로 실패합니다. 백엔드는 Java 17을 쓰므로 Android 명령에만 `JAVA_HOME`을 지정합니다.
 - Xcode 및 iOS Simulator: 저장소에 고정한 버전 없음. 설치된 Xcode와 선택된 Simulator 런타임에서 검증해야 합니다.
 - Android Studio 및 Android SDK: 저장소에 고정한 버전 없음. `ANDROID_HOME` 또는 `ANDROID_SDK_ROOT`, `adb`, `emulator`가 필요합니다.
 - Maestro: 선택적 UI 자동화 도구. 아직 프로젝트 의존성이나 검증된 설치 버전은 없습니다.
@@ -43,8 +43,8 @@ Android를 처음 준비할 때(macOS 예, Android SDK command-line tools가 `cm
 brew install openjdk@21
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 export ANDROID_HOME="$HOME/Library/Android/sdk"
-"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;arm64-v8a"
-"$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n timebar-galaxy -k "system-images;android-35;google_apis;arm64-v8a"
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "platforms;android-36" "system-images;android-36;google_apis;arm64-v8a"
+"$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n timebar-galaxy -k "system-images;android-36;google_apis;arm64-v8a"
 ```
 
 `mobile:sync`가 iOS도 함께 동기화하므로 macOS에서는 Android만 볼 때도 CocoaPods가 필요합니다. 시험한 갤럭시 크기(1080×2340, 480dpi)는 `~/.android/avd/timebar-galaxy.avd/config.ini`의 `hw.lcd.width`, `hw.lcd.height`, `hw.lcd.density`로 맞춥니다. 화면 키보드와 탐색 줄이 보이도록 `hw.keyboard=no`, `hw.mainKeys=no`도 확인합니다.
@@ -95,28 +95,28 @@ VITE_PUBLIC_WEB_URL=https://example.com npm run mobile:sync        # frontend
 | 동작 | 하는 일 | 코드 |
 | --- | --- | --- |
 | 뒤로 가기(Android) | 열린 창이나 메뉴 닫기 → 앞 화면 → 탭의 첫 화면 → 오늘 → 앱 내려두기. 한 번에 하나만 합니다. 키보드가 열려 있으면 Android가 키보드부터 닫습니다. 작성 중인 창, 업무일지, 다이어리는 버릴지 묻습니다(다이어리의 예외는 backlog IMP-075 (1)). iOS에는 시스템 뒤로 가기가 없습니다 | `src/shell/backButton.js`, `@capacitor/app` |
-| 키보드 | 웹뷰가 키보드만큼 줄고 하단 탭이 숨고, 고른 칸이 보이는 자리로 옮겨집니다. Android 15부터는 `MainActivity`가 높이를 맞추고, 14까지는 `adjustResize`가 줄입니다. 둘을 함께 쓰면 두 번 줄어드므로 버전 조건을 지우지 않습니다 | `src/shell/nativeShell.js`, `MainActivity.java`, `@capacitor/keyboard` |
+| 키보드 | 웹뷰가 키보드만큼 줄고 하단 탭이 숨고, 고른 칸이 보이는 자리로 옮겨집니다. Android 15부터는 `MainActivity`가 시스템 줄과 키보드의 여백을 함께 넣고, 14까지는 `adjustResize`가 줄입니다. 둘을 함께 쓰면 두 번 줄어드므로 버전 조건을 지우지 않습니다 | `src/shell/nativeShell.js`, `MainActivity.java`, `@capacitor/keyboard` |
 | 상태 표시줄 | 웹뷰가 시스템 줄 안쪽에 놓이고, 표시줄의 바탕과 글자색이 시스템 모드가 아니라 앱 테마를 따릅니다. Android 15부터는 표시줄 자리에 창 배경이 보여 `WindowBackground` 플러그인으로 칠합니다 | `src/shell/nativeShell.js`, `MainActivity.java`, `AppDelegate.swift`, `@capacitor/status-bar` |
 | 파일 저장 | 캐시 폴더 `exports/`에 파일을 만들고 운영체제 공유 창을 엽니다. 웹뷰가 `a[download]`를 무시하기 때문입니다. 새 저장 자리는 `saveBlob`을 부르고 결과를 `savedText`로 말합니다. Android는 저장했는지를 알려 주지 않아 "저장했어요"라고 하지 않습니다 | `src/features/attachments/saveBlob.mjs`, `@capacitor/filesystem`, `@capacitor/share` |
 | PDF | Android는 시스템 인쇄 화면을 엽니다(거기에서 `PDF로 저장`). iOS는 A4 PDF 파일을 만들어 공유 창을 엽니다. 앱 안의 작은 플러그인 `PdfExport`가 맡고, 문서를 그리는 웹뷰는 JavaScript와 네트워크를 끕니다 | `src/store/docExport.js`, `PdfExportPlugin.java`, `PdfExportPlugin.swift` |
 | 임시 파일 | `exports/`는 다음 저장 전, 앱을 켤 때, 계정이 바뀔 때(로그아웃, 만료, 탈퇴) 지웁니다. 저장에 실패하면 두 플랫폼 모두 바로 지우고, iOS에서는 공유 창을 닫았을 때도 바로 지웁니다. 받는 앱이 파일을 아직 열지 않았는데 로그아웃하면 그 앱은 읽지 못합니다 | `src/features/attachments/saveBlob.mjs`, `src/main.js` |
 | 화면 방향 | 휴대폰(짧은 변 600dp 미만)은 세로로 고정하고 태블릿은 회전합니다(DESIGN.md D14) | `MainActivity.java`, `Info.plist` |
 
-플러그인과 라이선스(2026-12-25 `package-lock.json`과 각 패키지에서 확인):
+플러그인과 라이선스(2026-12-27 `package-lock.json`, Gradle 의존성 목록, 각 패키지와 저장소의 LICENSE에서 확인):
 
 | 패키지 | 버전 | 라이선스 |
 | --- | --- | --- |
-| `@capacitor/app` / `keyboard` / `status-bar` | 7.1.2 / 7.0.6 / 7.0.6 | MIT |
-| `@capacitor/filesystem` / `share` | 7.1.9 / 7.0.4 | MIT |
-| 함께 들어오는 것 | `@capacitor/synapse` 1.0.4, IONFilesystemLib 1.1.4(iOS), ionfilesystem-android 1.1.1, kotlinx-coroutines-core 1.6.4(Android) | ISC, MIT, MIT, Apache-2.0 |
+| `@capacitor/app` / `keyboard` / `status-bar` | 8.1.3 / 8.0.7 / 8.0.5 | MIT |
+| `@capacitor/filesystem` / `share` | 8.1.7 / 8.0.4 | MIT |
+| 함께 들어오는 것 | `@capacitor/synapse` 1.0.4, IONFilesystemLib 2.0.1(iOS), ionfilesystem-android 2.0.0, kotlinx-coroutines-core 1.10.2(Android) | ISC, MIT, MIT, Apache-2.0 |
 
 고친 네이티브 파일. 다른 작업이 이 파일을 다시 만들거나 덮으면 위 동작이 사라집니다.
 
 - Android(`frontend/android/`): `app/src/main/AndroidManifest.xml`(`adjustResize`), `MainActivity.java`, `PdfExportPlugin.java`(새 파일), `res/values/styles.xml`, `res/values/colors.xml`·`res/values-night/colors.xml`(새 파일, 창 배경색), `app/capacitor.build.gradle`·`capacitor.settings.gradle`(`cap sync`가 만듭니다)
 - iOS(`frontend/ios/App/`): `App/Info.plist`(방향, 사진 저장 안내 문구), `App/AppDelegate.swift`, `App/PdfExportPlugin.swift`(새 파일, 플러그인을 등록하는 `MainViewController`도 여기 있습니다), `App/PrivacyInfo.xcprivacy`(새 파일), `App/Base.lproj/Main.storyboard`, `App.xcodeproj/project.pbxproj`, `Podfile`, `Podfile.lock`
-- 공통: `frontend/capacitor.config.ts`의 `adjustMarginsForEdgeToEdge: 'auto'`
+- 공통: `frontend/capacitor.config.ts`의 `SystemBars: { disabled: true }`. Capacitor 8에 새로 들어온 플러그인인데, 화면을 돌리거나 접을 때 표시줄 색을 시스템 테마로 되돌려 앱 테마와 어긋나므로 끕니다. Capacitor 7의 `adjustMarginsForEdgeToEdge`는 8에서 없어져 같은 계산을 `MainActivity`에 옮겼습니다
 
-평문 허용과 서명 설정은 바꾸지 않았습니다. iOS 개인정보 매니페스트 `ios/App/App/PrivacyInfo.xcprivacy`는 App 대상의 리소스입니다. `@capacitor/filesystem`의 안내대로 파일 시각 API 사유(`NSPrivacyAccessedAPICategoryFileTimestamp`, `C617.1`)만 적었습니다. 빌드한 `.app`에 들어가는지와 App Store 제출은 확인하지 않았습니다. 수집하는 자료와 추적 여부(`NSPrivacyCollectedDataTypes`, `NSPrivacyTracking`)는 적지 않았으므로 제출 전에 정해야 합니다.
+평문 허용과 서명 설정은 바꾸지 않았습니다. iOS 개인정보 매니페스트 `ios/App/App/PrivacyInfo.xcprivacy`는 App 대상의 리소스입니다. `@capacitor/filesystem`의 안내대로 파일 시각 API 사유(`NSPrivacyAccessedAPICategoryFileTimestamp`, `C617.1`)를 적었고, 2026-12-27에 수집하는 정보 9종류와 추적하지 않는다는 값을 더했습니다. 빌드한 `.app`에 들어가는지와 App Store 제출은 확인하지 않았습니다. 수집하는 정보가 바뀌면 [개인정보 항목표](docs/policy/personal-data-inventory.md)와 이 파일을 함께 고칩니다.
 
 앱의 웹뷰 주소가 `/auth/login` 같은 하위 주소일 때 새로 읽어도 빈 화면이 되지 않게 `vite.config.js`의 `base`는 `/`입니다. 데스크톱 앱도 `timebar://app`에서 열려 같은 `base`를 씁니다([빌드 안내](BUILD_GUIDE.md)).
 
@@ -133,7 +133,9 @@ VITE_PUBLIC_WEB_URL=https://example.com npm run mobile:sync        # frontend
 
 ## 알려진 제한과 배포 전 작업
 
-- Android는 에뮬레이터의 debug 빌드만 실행해 봤습니다. 실제 기기와 서명한 release 앱은 확인하지 않았습니다. Maestro는 저장소 의존성이 아닙니다.
+- Android 최소 API는 24, 대상 API는 36입니다. 2026-12-27에 Capacitor 8로 옮기며 debug와 서명하지 않은 release를 빌드했고 `lintDebug` 오류는 0건입니다. **이 버전은 에뮬레이터와 기기에서 아직 실행하지 않았습니다.** 상태 표시줄, 키보드, 뒤로 가기, 로그인 유지, 파일 저장을 다시 봅니다(backlog IMP-106).
+- iOS는 Capacitor 8로 옮긴 뒤 빌드하지 않았습니다. `Podfile.lock`은 CocoaPods를 돌리지 못해 각 podspec에서 버전과 체크섬을 계산해 고쳤습니다. macOS에서 `npm run mobile:sync`를 먼저 돌리고 `Podfile.lock`이 바뀌는지 확인합니다.
+- Capacitor 7에서는 Android 에뮬레이터의 debug 빌드만 실행해 봤습니다. 실제 기기와 서명한 release 앱은 확인하지 않았습니다. Maestro는 저장소 의존성이 아닙니다.
 - 프로젝트 iOS 최소 버전은 15.0입니다(DEC-166). 시험한 것은 iOS 27.3뿐이고 15~26은 확인하지 않았습니다. Android는 15와 14만 봤습니다.
 - `SceneDelegate`는 URL·Universal Link를 Capacitor로 넘기지 않습니다. 딥링크를 쓰기 전에 연결해야 합니다.
 - 2026-12-24에 Android에서 찾은 화면 결함(PDF, 파일 저장, 뒤로 가기, 키보드, 상태 표시줄 등)은 고쳤습니다(backlog IMP-074). 남은 것은 IMP-075에 있습니다. 먼저 볼 것은 로그인이 만료된 뒤 다이어리를 잃는 경우, 저장하지 않은 설정이 뒤로 가기에 사라지는 것, 인쇄 화면이 열리는 사이의 로그아웃입니다.

@@ -1,5 +1,5 @@
 // 서버 감사 로그(FeatureType.AUDIT: action·target·actor·detail)의 화면 이름·분류, 조회, CSV 내보내기를 정한다(PR-10 UF-117 7-4).
-// 동작 이름은 AdminService·AdminTwoFactorService·MentorReviewService가 실제로 남기는 코드만 적는다. 모르는 코드는 원래 코드 그대로 보인다.
+// 동작 이름은 AdminService·AdminTwoFactorService·MentorReviewService·AccountPurge가 실제로 남기는 코드만 적는다. 모르는 코드는 원래 코드 그대로 보인다.
 import { korean } from '../i18n/translate.mjs'
 import { readAllPages } from '../records/recordClient.mjs'
 import { roleLabel } from './adminClient.mjs'
@@ -7,6 +7,7 @@ import { roleLabel } from './adminClient.mjs'
 export const AUDIT_ACTIONS = {
   USER_CREATE: { category: '계정', label: '계정 만들기' },
   USER_UPDATE: { category: '계정', label: '계정 역할·상태 변경' },
+  ACCOUNT_PURGE: { category: '계정', label: '탈퇴 계정 자료 삭제' },
   FORCE_LOGOUT: { category: '계정', label: '강제 로그아웃' },
   USER_ROLES: { category: '계정', label: '역할 변경' },
   TWO_FACTOR_REGISTER: { category: '계정', label: '인증 앱 등록' },
@@ -33,7 +34,7 @@ export const AUDIT_CATEGORIES = [...new Set(Object.values(AUDIT_ACTIONS).map((ac
 const DETAIL_VALUES = {
   role: { USER: '일반', ADMIN: '관리자' },
   status: { ACTIVE: '사용 중', SUSPENDED: '정지', DELETED: '삭제됨', OPEN: '접수', IN_PROGRESS: '처리 중', ANSWERED: '답변 완료', HOLD: '보류' },
-  action: { REMOVE: '게시글 삭제', IGNORE: '문제없음' },
+  action: { REMOVE: '글 삭제', HIDE: '가리기', RESOLVE: '조치함', IGNORE: '문제없음' },
   method: { APP: '인증 앱', RECOVERY: '복구 코드' },
 }
 const DETAIL_NAMES = { role: '역할', status: '상태', action: '처리', added: '준 역할', removed: '뺀 역할', method: '확인 방법', recoveryLeft: '남은 복구 코드', userId: '대상 계정', fileId: '파일 ID' }

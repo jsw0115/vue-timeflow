@@ -36,16 +36,20 @@ public class AuthController {
     private final AuthService authService;
     private final UserRepository users;
     private final UserRoleStore roles;
+    private final SignupLimiter signupLimiter;
 
-    public AuthController(AuthService authService, UserRepository users, UserRoleStore roles) {
+    public AuthController(AuthService authService, UserRepository users, UserRoleStore roles, SignupLimiter signupLimiter) {
         this.authService = authService;
         this.users = users;
         this.roles = roles;
+        this.signupLimiter = signupLimiter;
     }
 
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<SignupResponse> signup(@Valid @RequestBody SignupRequest request) {
+        // 접속 주소는 Nginx가 확인해 덮어쓴 X-Forwarded-For다(infra/deploy/nginx.conf). 사용자가 보낸 값은 버린다
+        signupLimiter.check(currentRequest().getRemoteAddr());
         return ApiResponse.ok(authService.signup(request), "회원가입이 완료되었습니다.");
     }
 

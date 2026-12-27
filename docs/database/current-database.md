@@ -1,10 +1,10 @@
 # 현재 데이터베이스 ERD와 테이블 정의서
 
-작성일 2026-11-22. 수정일 2026-12-26. 상태는 현재 격리 개발 설치의 스키마를 복사한 일회용 DB에 V17·V18을 적용한 물리 스키마입니다.
+작성일 2026-11-22. 수정일 2026-12-27. 상태는 빈 격리 DB에 V20까지 전체 마이그레이션을 적용한 물리 스키마입니다.
 
-수정 이력: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).
+수정 이력: 2026-12-27(`users`의 `terms_ver`·`privacy_ver`·`agreed_utc`·`purged_utc` 추가, V20. 전체 마이그레이션을 적용한 격리 DB에서 다시 캡처). 이전: 2026-12-27(`feature_record`의 목록 색인 추가, V19. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).
 
-MySQL 8.4.13에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 38개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 36개이며, 컬럼 287개와 물리 FK 16개를 확인했습니다. 원본은 개발 DB(`timeflow_chat_dev`)의 스키마를 복사한 일회용 DB입니다. 개발 DB에서는 스키마와 Flyway 이력만 읽었고, 개발·운영 DB에는 V17·V18을 적용하지 않았습니다.
+MySQL 8.4.13에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 38개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 36개이며, 컬럼 291개와 물리 FK 15개를 확인했습니다. 원본은 2026-12-27에 새로 만든 격리 MySQL 8.4 DB입니다. 개발·운영 DB는 읽지 않았고 V20도 적용하지 않았습니다.
 
 운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.
 
@@ -159,7 +159,6 @@ erDiagram
     chat_user ||--o{ chat_room : fk_chat_room_owner
     chat_message ||--o| chat_search_document : chat_search_document_ibfk_1
     chat_search_document ||--o{ chat_search_gram : chat_search_gram_ibfk_1
-    users ||--o{ events : fk_events_user
     users ||--o{ refresh_token : fk_refresh_token_user
     users ||--o{ routine : fk_routine_user
     routine ||--o{ routine_log : fk_routine_log_routine
@@ -179,7 +178,7 @@ erDiagram
 - `kind`=`TEAM_RESULT`는 캘린더 그룹의 팀 결과물입니다(2026-12-23, PR-26 ③, 스키마 변경 없음). `owner_id`가 사용자가 아니라 그룹 ID이고 `record_id`는 ULID입니다. `payload`는 `title`·`kind`·`body`·`stack`·`problem`·`process`·`outcome`·`links`이며 그룹당 20개까지입니다. 그룹을 지우면 함께 지웁니다. 개인 포트폴리오로 가져온 `PORTFOLIO` 행의 `payload`에는 서버만 쓰는 `teamResultId`·`teamGroupId`가 더 있습니다.
 - `kind`=`TEAM_RESULT_APPROVAL`은 팀 결과물의 공개 승인입니다. `owner_id`는 `__system__`, `record_id`는 팀 결과물 ID이고 `payload`는 `groupId`·`approvedBy`·`approvedAt`입니다. 행이 있으면 승인이며, 결과물이나 그룹을 지워도 남기고 승인 취소 때만 지웁니다. 공개 링크는 `teamResultId`가 있는 항목을 이 행이 있을 때만 보여 줍니다. 계정 삭제(상태 변경)와 수동 백업은 두 종류를 다루지 않습니다.
 - 업무일지 계열은 모두 소유자 본인의 행입니다(2026-12-23, 종류 추가에는 스키마 변경 없음). `WORK_LOG`는 하루 한 행이고 `record_id`가 날짜, `payload`는 작업·상태·프로젝트별 공수·기능별 공수·출퇴근 시각입니다. `WORK_LOG_HISTORY`는 덮어쓰기 전 내용으로 `record_id`가 `날짜@버전(10자리)`이며 날짜마다 최근 20개만 남기고, 업무일지를 지우면 함께 지웁니다. `WORK_WEEK`는 월요일 날짜가 `record_id`인 주 계획, `WORK_TEMPLATE`은 주간보고 양식, `WORK_RATE`는 프로젝트별 단가와 금액 표시 여부(기본 꺼짐), `WORK_CLASSIFY`는 실적 분류(`categories`)와 결함 유형(`defects`)입니다. 비밀번호로 보이는 줄은 화면이 저장 전에 경고하지만 사용자가 그대로 저장할 수 있으므로 본문에 비밀번호가 있을 수 있습니다. 수동 백업에는 들어가지 않습니다.
-- `users.wd_req_utc`는 본인이 탈퇴를 신청한 UTC 시각입니다(V16). NULL이면 신청하지 않은 계정입니다. 신청 뒤 30일이 지나면 서버가 로그인과 토큰 갱신, 공개 링크를 막습니다. 행과 자료는 지우지 않으며 파기 작업은 아직 없습니다.
+- `users.wd_req_utc`는 본인이 탈퇴를 신청한 UTC 시각입니다(V16). NULL이면 신청하지 않은 계정입니다. 신청 뒤 30일이 지나면 서버가 로그인과 토큰 갱신, 공개 링크를 막습니다. 그 뒤 날마다 도는 작업이 자료를 지우고 `purged_utc`를 남깁니다(V20). 이때 행은 두되 이메일·닉네임·비밀번호 값·동의 기록을 비웁니다. 관리자가 삭제한 계정도 30일 뒤 같은 방식으로 지웁니다.
 
 ## 테이블 목록
 
@@ -524,7 +523,7 @@ DM·그룹 대화방과 방별 순번.
 | `end_time` | time | YES | NULL | 없음 | 현지 종료 시각 |
 | `location` | varchar(255) | YES | NULL | 없음 | 장소 |
 | `visibility` | varchar(20) | YES | NULL | 없음 | 공개 범위 |
-| `note` | varchar(255) | YES | NULL | 없음 | 비고·설명 |
+| `note` | varchar(1000) | YES | NULL | 없음 | 비고·설명 |
 | `series_id` | bigint | YES | NULL | MUL | 구형 반복 시리즈 식별자 |
 | `created_at` | datetime(6) | NO | NULL | 없음 | 생성 시각. 실제 저장 타입·API 시간대 규칙 확인 |
 | `updated_at` | datetime(6) | NO | NULL | 없음 | 수정 시각. 실제 저장 타입·API 시간대 규칙 확인 |
@@ -534,7 +533,6 @@ DM·그룹 대화방과 방별 순번.
 - `ix_events_series_date`. 일반 인덱스 `(series_id, date)`.
 - `ix_events_user_date`. 일반 인덱스 `(user_id, date)`.
 - `PRIMARY`. 고유 인덱스 `(id)`.
-- `fk_events_user`. `(user_id)` → `users(id)`. DELETE `RESTRICT`, UPDATE `RESTRICT`.
 
 <a id="feature-block"></a>
 ### `feature_block`
@@ -640,6 +638,7 @@ DM·그룹 대화방과 방별 순번.
 인덱스와 제약은 다음과 같습니다.
 
 - `ix_feature_kind`. 일반 인덱스 `(kind, created_at)`.
+- `ix_feature_owner_created`. 일반 인덱스 `(owner_id, kind, created_at, record_id)`.
 - `PRIMARY`. 고유 인덱스 `(owner_id, kind, record_id)`.
 
 <a id="flyway-chat-history"></a>
@@ -726,13 +725,12 @@ Core·workspace 마이그레이션 이력.
 | `key_type` | varchar(10) | NO | NULL | MUL | 제한 키의 종류. 로그인은 `EMAIL`·`IP`, 로그인한 뒤의 현재 비밀번호 확인(비밀번호 변경·탈퇴 신청·관리자의 인증 앱 바꾸기·복구 코드 재발급·계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화)은 `PASSWORD`(키 값은 계정 ID)로 함께 센다. 로그인에 성공했던 브라우저는 `EMAIL` 대신 `DEVICE`(키 값은 서명한 기기 표시의 ID)로 센다(2026-12-23, DEC-161). 관리자의 2단계 코드·복구 코드 확인은 `ADMIN_2FA`(키 값은 계정 ID)로 센다(2026-12-25, 스키마 변경 없음) |
 | `key_val` | varchar(255) | NO | NULL | 없음 | 로그인 제한 키 값 |
 | `fail_cnt` | int | NO | 0 | 없음 | 실패 횟수 |
-| `lock_utc` | datetime(6) | YES | NULL | MUL | 잠금 종료 UTC 시각 |
+| `lock_utc` | datetime(6) | YES | NULL | 없음 | 잠금 종료 UTC 시각 |
 | `last_fail_utc` | datetime(6) | YES | NULL | 없음 | 마지막 실패 UTC 시각 |
 | `u_at` | datetime(6) | NO | NULL | 없음 | 수정 UTC 시각 |
 
 인덱스와 제약은 다음과 같습니다.
 
-- `ix_login_throttle_lock`. 일반 인덱스 `(lock_utc)`.
 - `PRIMARY`. 고유 인덱스 `(id)`.
 - `uk_login_throttle_key`. 고유 인덱스 `(key_type, key_val)`.
 
@@ -934,7 +932,7 @@ Core·workspace 마이그레이션 이력.
 - `ix_refresh_token_user`. 일반 인덱스 `(user_id, rev_utc, exp_utc)`.
 - `PRIMARY`. 고유 인덱스 `(id)`.
 - `uk_refresh_token_hash`. 고유 인덱스 `(tok_hash)`.
-- `fk_refresh_token_user`. `(user_id)` → `users(id)`. DELETE `RESTRICT`, UPDATE `RESTRICT`.
+- `fk_refresh_token_user`. `(user_id)` → `users(id)`. DELETE `NO ACTION`, UPDATE `NO ACTION`.
 
 <a id="routine"></a>
 ### `routine`
@@ -966,7 +964,7 @@ Core·workspace 마이그레이션 이력.
 
 - `ix_routine_user_time`. 일반 인덱스 `(user_id, onoff, at_time)`.
 - `PRIMARY`. 고유 인덱스 `(id)`.
-- `fk_routine_user`. `(user_id)` → `users(id)`. DELETE `RESTRICT`, UPDATE `RESTRICT`.
+- `fk_routine_user`. `(user_id)` → `users(id)`. DELETE `NO ACTION`, UPDATE `NO ACTION`.
 
 <a id="routine-log"></a>
 ### `routine_log`
@@ -979,13 +977,12 @@ Core·workspace 마이그레이션 이력.
 | --- | --- | --- | --- | --- | --- |
 | `id` | varchar(26) | NO | NULL | PRI | 행 식별자 |
 | `routine_id` | varchar(26) | NO | NULL | MUL | 루틴 식별자 |
-| `dt` | date | NO | NULL | MUL | 수행 날짜 |
+| `dt` | date | NO | NULL | 없음 | 수행 날짜 |
 | `st` | varchar(10) | NO | NULL | 없음 | 도메인 상태 |
 | `u_at` | datetime(6) | NO | NULL | 없음 | 수정 UTC 시각 |
 
 인덱스와 제약은 다음과 같습니다.
 
-- `ix_routine_log_date`. 일반 인덱스 `(dt)`.
 - `PRIMARY`. 고유 인덱스 `(id)`.
 - `uk_routine_log_date`. 고유 인덱스 `(routine_id, dt)`.
 - `fk_routine_log_routine`. `(routine_id)` → `routine(id)`. DELETE `NO ACTION`, UPDATE `NO ACTION`.
@@ -1025,7 +1022,7 @@ Core·workspace 마이그레이션 이력.
 - `ix_task_user_due`. 일반 인덱스 `(user_id, due, c_at)`.
 - `ix_task_user_status`. 일반 인덱스 `(user_id, st, d_at)`.
 - `PRIMARY`. 고유 인덱스 `(id)`.
-- `fk_task_user`. `(user_id)` → `users(id)`. DELETE `RESTRICT`, UPDATE `RESTRICT`.
+- `fk_task_user`. `(user_id)` → `users(id)`. DELETE `NO ACTION`, UPDATE `NO ACTION`.
 
 <a id="task-assignee"></a>
 ### `task_assignee`
@@ -1102,7 +1099,7 @@ Core·workspace 마이그레이션 이력.
 | `pw_hash` | varchar(255) | NO | NULL | 없음 | 비밀번호 해시 |
 | `nick` | varchar(80) | NO | NULL | 없음 | 닉네임 |
 | `role` | varchar(20) | NO | NULL | 없음 | 예전 계정 역할(USER·ADMIN). S1부터는 관리자 역할(`user_role`)이 하나라도 있으면 ADMIN으로 맞춘다 |
-| `st` | varchar(20) | NO | NULL | MUL | 도메인 상태 |
+| `st` | varchar(20) | NO | NULL | 없음 | 도메인 상태 |
 | `tz` | varchar(64) | NO | Asia/Seoul | 없음 | 사용자 시간대 |
 | `email_vfy` | tinyint(1) | NO | 0 | 없음 | 이메일 확인 상태 |
 | `last_login_utc` | datetime(6) | YES | NULL | 없음 | 마지막 로그인 UTC 시각 |
@@ -1113,10 +1110,13 @@ Core·workspace 마이그레이션 이력.
 | `is_enabled` | int | YES | 1 | 없음 | 계정 사용 여부 |
 | `auth_version` | bigint | NO | 0 | 없음 | 계정 전체 인증 무효화 버전 |
 | `wd_req_utc` | datetime(6) | YES | NULL | 없음 | 본인 탈퇴 신청 UTC 시각. NULL이면 신청 없음(V16) |
+| `terms_ver` | varchar(20) | YES | NULL | 없음 | 가입할 때 동의한 이용약관의 판. V20 전에 가입했거나 자료를 지운 계정은 NULL |
+| `privacy_ver` | varchar(20) | YES | NULL | 없음 | 가입할 때 동의한 개인정보처리방침의 판(V20) |
+| `agreed_utc` | datetime(6) | YES | NULL | 없음 | 약관과 처리방침에 동의한 UTC 시각(V20) |
+| `purged_utc` | datetime(6) | YES | NULL | 없음 | 탈퇴·삭제 계정의 자료를 지운 UTC 시각. NULL이면 지우지 않음(V20) |
 
 인덱스와 제약은 다음과 같습니다.
 
-- `ix_users_status`. 일반 인덱스 `(st, d_at)`.
 - `PRIMARY`. 고유 인덱스 `(id)`.
 - `uk_users_email`. 고유 인덱스 `(email)`.
 
@@ -1124,8 +1124,7 @@ Core·workspace 마이그레이션 이력.
 
 | 이력 | 버전 | 설명 | 성공 |
 | --- | --- | --- | --- |
-| core | 1 | isolated local core | 1 |
-| core | 2 | align local jpa types | 1 |
+| core | 2 | << Flyway Baseline >> | 1 |
 | core | 3 | safe core schema | 1 |
 | core | 4 | task checklist and planner preferences | 1 |
 | core | 5 | account identifier width | 1 |
@@ -1142,6 +1141,8 @@ Core·workspace 마이그레이션 이력.
 | core | 16 | account withdrawal | 1 |
 | core | 17 | admin two factor | 1 |
 | core | 18 | mentor verification | 1 |
+| core | 19 | feature list index | 1 |
+| core | 20 | account consent and purge | 1 |
 | chat | 0 | << Flyway Baseline >> | 1 |
 | chat | 1 | chat schema | 1 |
 | chat | 2 | mentions and tags | 1 |
@@ -1149,14 +1150,14 @@ Core·workspace 마이그레이션 이력.
 | chat | 4 | legacy account ids | 1 |
 | chat | 5 | community rooms | 1 |
 
-기준은 Core V3, workspace V4·V6~V18, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
+기준은 Core V3, workspace V4·V6~V20, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
 
 [스키마 메타데이터](current-schema.json)에 수집일·마이그레이션 소스의 UTF-8·LF 정규화 SHA-256을 함께 보관합니다. 운영체제 개행 차이는 해시 차이로 취급하지 않습니다. 생성기는 DB 사용자 행을 조회하거나 DDL을 실행하지 않습니다.
 
 ```powershell
 python scripts/docs/build_current_database.py --check
 # 격리 MySQL이 실행 중일 때만 메타데이터를 다시 캡처합니다.
-python scripts/docs/build_current_database.py --capture-container timeflow-chat-mysql-1 --as-of 2026-12-26
+python scripts/docs/build_current_database.py --capture-container timeflow-chat-mysql-1 --as-of 2026-12-27
 ```
 
 기존 DB의 변경·복구는 [DB 환경과 마이그레이션 안내](environment.md)를 따릅니다. 운영 스키마와 자동 동기화하거나 과거 검토용 DDL을 적용하지 않습니다.

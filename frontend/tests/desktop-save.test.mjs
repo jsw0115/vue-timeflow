@@ -7,14 +7,14 @@ import { startSsr, stopSsr, load, mount, render } from './helpers/ssr.mjs'
 const FAILED = '파일을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 const CANCELLED = '저장하지 않았어요.'
 const URL_A = 'blob:timebar://app/a', URL_B = 'blob:timebar://app/b'
-const app = launch()
+const app = await launch()
 const [main] = app.windows
 const admin = child(main, 'timebar://app/admin')
 
 /* ---------------- 주 프로세스와 preload ---------------- */
 
-test('내려받기 처리기는 앱에 한 번만 걸고, 결과는 내려받은 창에만 간다', () => {
-  const again = launch()
+test('내려받기 처리기는 앱에 한 번만 걸고, 결과는 내려받은 창에만 간다', async () => {
+  const again = await launch()
   again.windows[0].destroyed = true
   again.events['second-instance']()
   again.events.activate()
@@ -24,8 +24,8 @@ test('내려받기 처리기는 앱에 한 번만 걸고, 결과는 내려받은
   assert.deepEqual([admin.sent, main.sent], [[['timeflow:download', URL_A, 'cancelled']], []])
 })
 
-test('결과가 오기 전에 창이 닫혔으면 보내지 않는다', () => {
-  const closed = launch()
+test('결과가 오기 전에 창이 닫혔으면 보내지 않는다', async () => {
+  const closed = await launch()
   const item = download(closed, closed.windows[0], URL_A)
   closed.windows[0].destroyed = true
   item.emit('done', {}, 'completed')
@@ -33,7 +33,7 @@ test('결과가 오기 전에 창이 닫혔으면 보내지 않는다', () => {
 })
 
 test('preload는 그 주소의 결과만 받고, 받은 뒤에는 더 듣지 않는다', async () => {
-  const fresh = launch()
+  const fresh = await launch()
   const [window] = fresh.windows
   const api = bridge(window)
   const first = api.downloadResult(URL_A), second = api.downloadResult(URL_B)

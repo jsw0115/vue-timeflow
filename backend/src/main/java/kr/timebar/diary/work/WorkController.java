@@ -31,7 +31,7 @@ public class WorkController {
     public void workrecordDelete(@PathVariable String id, @RequestParam long version) { work.delete(CurrentUser.id(), FeatureType.WORK_RECORD, id, version); }
     @GetMapping("/work/wiki")
     public ApiResponse<?> wikiList(@RequestParam(required=false) String from, @RequestParam(required=false) String to, @RequestParam(required=false) String q, @RequestParam(required=false) String category, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) {
-        return ApiResponse.ok(FeaturePage.of(work.current(CurrentUser.id(), FeatureType.WIKI), from, to, q, category, page, size));
+        return ApiResponse.ok(work.wikiPage(CurrentUser.id(), from, to, q, category, page, size));
     }
     @GetMapping("/work/wiki/{id}")
     public ApiResponse<?> wikiGet(@PathVariable String id) { return ApiResponse.ok(records.get(CurrentUser.id(), FeatureType.WIKI, id)); }

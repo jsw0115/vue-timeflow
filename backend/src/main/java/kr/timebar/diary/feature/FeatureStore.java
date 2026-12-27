@@ -1,8 +1,8 @@
 // 사용자와 기능별 JSON 기록을 DB에 저장하고 버전 충돌을 검사한다.
 package kr.timebar.diary.feature;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.UlidGenerator;
@@ -18,6 +18,7 @@ import java.util.*;
 @Transactional
 public class FeatureStore {
     public static final String SYSTEM = "__system__";
+    private static final String ORDER = " ORDER BY created_at DESC,record_id";
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
@@ -54,9 +55,66 @@ public class FeatureStore {
     }
 
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> all(String owner, FeatureType type) {
-        return jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=? ORDER BY created_at DESC,record_id", this::row, owner, type.name());
+    public List<Map<String, Object>> all(String owner, FeatureType type) { return rows(owner, type, "", List.of(), null, null); }
+
+    /** all과 같은 순서로 한 쪽만 읽는다. */
+    @Transactional(readOnly = true)
+    public FeaturePage page(String owner, FeatureType type, int page, int size) { return page(owner, type, null, null, false, page, size); }
+
+    /** 검색어나 분류가 없으면 DB에서 한 쪽만 읽고, 있으면 DB가 먼저 추린 기록만 읽어 FeaturePage.of로 정확히 거른다(IMP-108). current면 record_id에 @가 든 지난 판을 뺀다. */
+    @Transactional(readOnly = true)
+    public FeaturePage page(String owner, FeatureType type, String q, String category, boolean current, int page, int size) {
+        return page(owner, type, current ? " AND record_id NOT LIKE '%@%'" : "", List.of(), q, category, page, size);
     }
+
+    /** 내가 속한(초대·신청 포함) 모임과, 커뮤니티면 공개 모임까지. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> spaces(String user, FeatureType type) { return rows(SYSTEM, type, joined(type), List.of(type.name(), user), null, null); }
+
+    @Transactional(readOnly = true)
+    public FeaturePage spacePage(String user, FeatureType type, String q, int page, int size) { return page(SYSTEM, type, joined(type), List.of(type.name(), user), q, null, page, size); }
+
+    // payload의 글자 값에 든 따옴표는 \"로 저장되므로 LIKE는 visibility 칸에만 맞는다
+    private String joined(FeatureType type) {
+        return " AND (record_id IN (SELECT space_id FROM feature_member WHERE space_type=? AND user_id=?)" + (type == FeatureType.COMMUNITY ? " OR payload LIKE '%\"visibility\":\"public\"%'" : "") + ")";
+    }
+
+    /** all에서 검색어와 분류에 맞을 수 있는 기록만 남긴다. 대소문자와 칸 이름은 보지 않으므로 FeaturePage.of로 다시 거른다. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> candidates(String owner, FeatureType type, String q, String category) { return rows(owner, type, "", List.of(), q, category); }
+
+    private FeaturePage page(String owner, FeatureType type, String where, List<Object> values, String q, String category, int page, int size) {
+        FeaturePage.check(page, size);
+        if (category != null || q != null && !(q.isBlank() && q.length() <= 200)) return FeaturePage.of(rows(owner, type, where, values, q, category), null, null, q, category, page, size);
+        List<Object> args = new ArrayList<>(List.of(owner, type.name())); args.addAll(values);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE owner_id=? AND kind=?" + where, Long.class, args.toArray());
+        args.addAll(List.of(size, (long) page * size));
+        return new FeaturePage(jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=?" + where + ORDER + " LIMIT ? OFFSET ?", this::row, args.toArray()), page, size, total);
+    }
+
+    private List<Map<String, Object>> rows(String owner, FeatureType type, String where, List<Object> values, String q, String category) {
+        List<Object> args = new ArrayList<>(List.of(owner, type.name())); args.addAll(values);
+        String narrowed = where + narrow(q, category, args);
+        return jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=?" + narrowed + ORDER, this::row, args.toArray());
+    }
+
+    /** 검색은 제목·이름·본문을 공백으로 이은 글에서 찾는다. 검색어가 칸을 걸칠 수 있어 낱말마다 payload에 있는지만 본다. */
+    private String narrow(String q, String category, List<Object> args) {
+        var words = new ArrayList<String>();
+        if (q != null && q.length() <= 200) for (String word : q.toLowerCase(Locale.ROOT).trim().split("\\s+")) if (!word.isEmpty()) words.add(word);
+        if (category != null) words.add(category.toLowerCase(Locale.ROOT));
+        StringBuilder where = new StringBuilder();
+        for (String word : words) {
+            // LOWER는 긴 본문을 모두 바꿔 느리다. 한글과 숫자처럼 대소문자가 없는 낱말에는 쓰지 않는다
+            where.append(word.equals(word.toUpperCase(Locale.ROOT)) ? " AND payload" : " AND LOWER(payload)").append(" LIKE ? ESCAPE '!'");
+            String json = mapper.writeValueAsString(word);
+            args.add("%" + json.substring(1, json.length() - 1).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%");
+        }
+        return where.toString();
+    }
+
+    @Transactional(readOnly = true)
+    public long count(FeatureType type) { return jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE kind=?", Long.class, type.name()); }
 
     /** record_id가 from 이상 to 이하인 기록을 record_id 오름차순으로 읽는다. record_id가 날짜인 종류에서 기간 밖의 payload를 읽지 않는다. */
     @Transactional(readOnly = true)
@@ -75,6 +133,14 @@ public class FeatureStore {
         return jdbc.query("SELECT * FROM feature_record WHERE kind=? ORDER BY created_at DESC,record_id", (rs, index) -> {
             var data = row(rs, index); data.put("ownerId", rs.getString("owner_id")); return data;
         }, type.name());
+    }
+
+    /** payload의 field가 계정 번호 value인 기록을 주인과 관계없이 찾는다. value는 ULID라 LIKE의 특수 글자가 없다. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> mentioning(FeatureType type, String field, String value) {
+        return jdbc.query("SELECT * FROM feature_record WHERE kind=? AND payload LIKE ?", (rs, index) -> {
+            var data = row(rs, index); data.put("ownerId", rs.getString("owner_id")); return data;
+        }, type.name(), "%" + value + "%").stream().filter(data -> value.equals(data.get(field))).toList();
     }
 
     public Map<String, Object> replace(String owner, FeatureType type, String id, long version, Map<String, Object> body) {
@@ -117,13 +183,13 @@ public class FeatureStore {
             body.put("id", rs.getString("record_id")); body.put("version", rs.getLong("version"));
             body.put("createdAt", rs.getString("created_at")); body.put("updatedAt", rs.getString("updated_at"));
             return body;
-        } catch (java.io.IOException e) { throw new IllegalStateException("저장된 JSON을 읽을 수 없습니다.", e); }
+        } catch (tools.jackson.core.JacksonException e) { throw new IllegalStateException("저장된 JSON을 읽을 수 없습니다.", e); }
     }
 
     /** 저장 전 크기 확인용(UTF-8 바이트). encode와 같은 직렬화를 쓴다. */
     public int encodedSize(Map<String, Object> body) {
         try { return mapper.writeValueAsString(body).getBytes(StandardCharsets.UTF_8).length; }
-        catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalArgumentException("JSON 형식이 올바르지 않습니다."); }
+        catch (tools.jackson.core.JacksonException e) { throw new IllegalArgumentException("JSON 형식이 올바르지 않습니다."); }
     }
 
     private String encode(Map<String, Object> body, int maxBytes) {
@@ -131,7 +197,7 @@ public class FeatureStore {
             String json = mapper.writeValueAsString(body);
             if (json.getBytes(StandardCharsets.UTF_8).length > maxBytes) FeatureInput.fail("기록 크기는 최대 " + (maxBytes >= 1 << 20 ? "1 MiB" : "128 KiB") + "입니다.");
             return json;
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalArgumentException("JSON 형식이 올바르지 않습니다."); }
+        } catch (tools.jackson.core.JacksonException e) { throw new IllegalArgumentException("JSON 형식이 올바르지 않습니다."); }
     }
     private void conflict(String owner, FeatureType type, String id) {
         get(owner, type, id); throw new ApiException(ErrorCode.CONFLICT, "다른 요청에서 변경되었습니다. 다시 조회해주세요.");

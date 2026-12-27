@@ -1,7 +1,7 @@
 // 플래너 회고 목록과 회고·캔버스의 계정 격리, 회고·캔버스·이력서·자기소개서에서 다른 기기가 먼저 만든 기록과의 충돌을 실제 SQL 저장으로 검증한다.
 package kr.timebar.diary.records;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.common.ApiExceptionHandler;
 import kr.timebar.diary.common.UlidGenerator;
 import kr.timebar.diary.feature.FeatureStore;

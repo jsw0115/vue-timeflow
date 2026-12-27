@@ -1,7 +1,7 @@
 // 업무일지를 덮어 저장할 때 직전 내용이 날짜마다 20건까지 남고, 본인만 읽고 지우는지 검증한다(업무일지 설계 11-1·11-8).
 package kr.timebar.diary.work;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ApiExceptionHandler;
 import kr.timebar.diary.feature.FeatureStore;

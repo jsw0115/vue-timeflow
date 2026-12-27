@@ -226,7 +226,9 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 |---|---|---|---|
 | userId | string | 예 | 길이 ≤ 36 |
 | version | integer | 예 | 최소 1 |
-| action | string | 예 | REMOVE/IGNORE |
+| action | string | 예 | REMOVE/HIDE/RESOLVE/IGNORE |
+
+REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 나머지는 신고를 끝내고 신고한 사람에게 알린다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -619,6 +621,7 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 | password | string | 예 | 길이 ≤ 72 · 공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트). |
 | agreeTerms | boolean | 예 | 기능 규약 참조 |
 | agreePrivacy | boolean | 예 | 기능 규약 참조 |
+| over14 | boolean | 예 | 기능 규약 참조 |
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -1092,6 +1095,21 @@ language는 버전 언어 표시다(PR-32, 09 Q-38 (3)). 빼면 ko다. 번역문
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## POST /api/chat/rooms/{id}/messages/{messageId}/report
+
+인증은 JWT이며 소스는 ChatReportController.java다. 성공 HTTP는 201다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| path | messageId | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| reason | string | 예 | 길이 ≤ 200 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## PUT /api/chat/rooms/{id}/owner
 
 인증은 JWT이며 소스는 ChatController.java다. 성공 HTTP는 200다.
@@ -1511,6 +1529,24 @@ verify는 self(직접 인증, 기본) 또는 record(실시간 실제 기록으�
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## POST /api/communities/{id}/posts/{postId}/comments/{commentId}/report
+
+인증은 JWT이며 소스는 ModerationController.java다. 성공 HTTP는 201다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| path | postId | String | 예 | 없음 |
+| path | commentId | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| reason | string | 예 | 길이 ≤ 200 |
+
+댓글 신고. 신고한 댓글은 신고한 사람의 목록에서 빠지고, 같은 댓글을 다시 신고하면 409.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## PUT /api/communities/{id}/posts/{postId}/like
 
 인증은 JWT이며 소스는 CommunityController.java다. 성공 HTTP는 200다.
@@ -1538,6 +1574,8 @@ verify는 self(직접 인증, 기본) 또는 record(실시간 실제 기록으�
 | 본문 필드 | 타입 | 필수 | 제약 |
 |---|---|---|---|
 | reason | string | 예 | 길이 ≤ 200 |
+
+신고한 글은 신고한 사람의 목록에서 빠진다. 같은 글을 다시 신고하면 409.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -4208,6 +4246,22 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | password | string | 예 | 길이 ≤ 200 |
 
 비밀번호는 로그인처럼 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이고 실패 횟수를 센다. 이미 신청했으면 처음 시각을 그대로 돌려준다. 남는 최고 관리자가 없으면 409다. 30일이 지나면 로그인과 토큰을 막고 공개 링크를 닫지만 자료는 지우지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/users/{userId}/report
+
+인증은 JWT이며 소스는 ModerationController.java다. 성공 HTTP는 201다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | userId | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| reason | string | 예 | 길이 ≤ 200 |
+
+이용자 신고. 운영자가 앞 신고를 처리하기 전에는 409, 자신을 신고하면 400.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

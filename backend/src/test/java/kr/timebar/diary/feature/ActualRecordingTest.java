@@ -1,7 +1,7 @@
 // 실제 SQL과 HTTP를 통해 기록 복구·멱등성·경쟁 요청·계정 격리를 검증한다.
 package kr.timebar.diary.feature;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.common.*;
 import kr.timebar.diary.records.*;
 import org.junit.jupiter.api.*;

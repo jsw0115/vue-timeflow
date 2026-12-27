@@ -118,7 +118,7 @@ const focusPath = FOCUS_TREND.map((v, i) => (i * 100) / (FOCUS_TREND.length - 1)
         <p v-else-if="statsStatus === 'error'" class="input-field-help" data-state="error" role="alert">{{ tr(statsError) }} <button type="button" class="button-secondary" @click="loadStats">{{ tr('다시 시도') }}</button></p>
         <template v-else-if="stats">
           <div class="stat-figures">
-            <button v-for="f in figures" :key="f.key" type="button" class="stat-figure" :aria-label="tr('{name} {value}, 원본 {n}건 보기', { name: f.label, value: f.text, n: f.count })" @click="openSource(f.key)">
+            <button v-for="f in figures" :key="f.key" type="button" class="stat-figure" @click="openSource(f.key)">
               <span>{{ f.label }}</span>
               <b :class="f.empty ? 'stat-figure-empty' : 'figure'">{{ f.text }}</b>
               <small>{{ tr('기록 {n}건 · 원본 보기', { n: f.count }) }}</small>

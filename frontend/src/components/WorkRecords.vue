@@ -151,7 +151,7 @@ async function remove(record) {
 <template>
   <section class="card work-records">
     <div class="head"><div><p class="eyebrow">WORK & CAREER</p><h3>{{ tr('근무 · 휴가 · 커리어 기록') }}</h3><p>{{ tr('작업 공수와 분리해서 관리하는 업무 일정') }}</p></div><button class="primary" @click="open()">{{ tr('기록 추가') }}</button></div>
-    <div class="compose-tabs" :aria-label="tr('업무 기록 필터')"><button v-for="type in ['전체', ...types]" :key="type" :aria-pressed="filter === type" :class="{ selected: filter === type }" @click="filter = type">{{ tr(type) }}</button></div>
+    <div class="compose-tabs" role="group" :aria-label="tr('업무 기록 필터')"><button v-for="type in ['전체', ...types]" :key="type" :aria-pressed="filter === type" :class="{ selected: filter === type }" @click="filter = type">{{ tr(type) }}</button></div>
     <label class="check-field"><input v-model="todoOnly" type="checkbox" />{{ tr('처리할 것만 (교통 예약·비용 결재·청구)') }}</label>
     <article v-for="record in visible" :key="record.id" class="work-record">
       <div><span class="tag">{{ tr(record.type) }}</span> <span class="tag">{{ tr(record.status) }}</span><h3>{{ record.title }}</h3>

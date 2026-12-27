@@ -3,6 +3,10 @@ package kr.timebar.diary.config;
 
 import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.HashSet;
+import java.util.Collections;
+import java.time.LocalDate;
+import java.time.Instant;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -18,12 +22,14 @@ import javax.sql.DataSource;
 import kr.timebar.diary.TimebarDiaryApplication;
 import kr.timebar.diary.operations.RequestMetrics;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.actuate.autoconfigure.metrics.MetricsProperties;
+import org.springframework.boot.micrometer.metrics.autoconfigure.MetricsProperties;
 import org.springframework.boot.actuate.endpoint.web.WebEndpointsSupplier;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.FilteredClassLoader;
-import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.env.EnumerablePropertySource;
@@ -118,6 +124,43 @@ class ApplicationStartupTest {
         }
     }
 
+    /** Spring Boot를 올리면 이름이 바뀐 설정을 조용히 무시한다. 우리가 쓰는 이름이 모두 살아 있는지 라이브러리의 설정 목록과 맞춰 본다. */
+    @Test
+    void everySettingNameIsStillKnown() throws Exception {
+        var known = new HashSet<String>(); var maps = new HashSet<String>(); var deprecated = new HashSet<String>();
+        for (var file : Collections.list(getClass().getClassLoader().getResources("META-INF/spring-configuration-metadata.json"))) {
+            try (var in = file.openStream()) {
+                for (var property : new ObjectMapper().readTree(in).path("properties")) {
+                    String name = property.path("name").asString();
+                    known.add(name);
+                    if (property.path("type").asString("").startsWith("java.util.Map")) maps.add(name + ".");
+                    if (property.has("deprecated") || property.has("deprecation")) deprecated.add(name);
+                }
+            }
+        }
+        for (String file : List.of("application.yml", "application-chat-local.yml")) {
+            for (var source : new YamlPropertySourceLoader().load(file, new ClassPathResource(file))) {
+                for (String name : ((EnumerablePropertySource<?>) source).getPropertyNames()) {
+                    String plain = name.replaceAll("\\[.*", "");
+                    if (plain.startsWith("app.")) continue;
+                    assertFalse(deprecated.contains(plain), "이름이 바뀐 설정: " + plain);
+                    assertTrue(known.contains(plain) || maps.stream().anyMatch(plain::startsWith), "모르는 설정: " + plain);
+                }
+            }
+        }
+    }
+
+    /** 화면은 false인 값을 빼고 보내고 날짜를 글자로 읽는다. */
+    @Test
+    void jsonKeepsTheShapeTheScreensUse() throws Exception {
+        try (var context = startWithRealManagementSettings()) {
+            var mapper = context.getBean(ObjectMapper.class);
+            assertFalse(mapper.isEnabled(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES));
+            assertEquals("\"2027-01-01T00:00:00Z\"", mapper.writeValueAsString(Instant.parse("2027-01-01T00:00:00Z")));
+            assertEquals("\"2027-01-01\"", mapper.writeValueAsString(LocalDate.of(2027, 1, 1)));
+        }
+    }
+
     /** 상한을 넘은 경로는 세지 않으므로 API 경로가 늘어도 상한 안에 있어야 한다. */
     @Test
     void everyRouteFitsTheUriTagLimit() throws Exception {
@@ -139,7 +182,7 @@ class ApplicationStartupTest {
         for (var source : new YamlPropertySourceLoader().load("application", new ClassPathResource("application.yml"))) {
             var properties = (EnumerablePropertySource<?>) source;
             for (String name : properties.getPropertyNames()) {
-                if (name.startsWith("management.metrics.") || name.startsWith("management.endpoints.") || name.startsWith("management.endpoint.")) {
+                if (name.startsWith("spring.jackson.") || name.startsWith("management.metrics.") || name.startsWith("management.endpoints.") || name.startsWith("management.endpoint.")) {
                     settings.add("--" + name + "=" + properties.getProperty(name));
                 }
             }

@@ -6,7 +6,7 @@ import { child, launch } from './helpers/electron.mjs'
 const ASK = '관리자 창도 함께 닫혀요. 관리자 화면에 적던 내용은 사라져요.'
 const OK = 0, CANCEL = 1
 const settle = async () => { for (let i = 0; i < 5; i += 1) await new Promise(setImmediate) }
-const open = () => { const app = launch(); const [main] = app.windows; return { app, main, admin: child(main, 'timebar://app/admin') } }
+const open = async () => { const app = await launch(); const [main] = app.windows; return { app, main, admin: child(main, 'timebar://app/admin') } }
 // 뜬 물음의 순서. admin은 관리자 창까지 닫는지, leave는 저장하지 못한 변경을 두고 나갈지다
 const asked = (app) => app.boxes.map(({ box }) => (box.message === ASK ? 'admin' : 'leave'))
 const alive = (...windows) => windows.map((window) => !window.destroyed)
@@ -31,7 +31,7 @@ test('관리자 창이 없으면 묻지 않는다. 인쇄 창과 이미 닫은 �
     '닫은 관리자 창': async (main) => { child(main, 'timebar://app/admin').close(); await settle() },
   }
   for (const [name, prepare] of Object.entries(without)) for (const way of Object.keys(WAYS)) {
-    const app = launch()
+    const app = await launch()
     const [main] = app.windows
     await prepare(main)
     await act(way, { app, main })
@@ -40,7 +40,7 @@ test('관리자 창이 없으면 묻지 않는다. 인쇄 창과 이미 닫은 �
 })
 
 test('관리자 창만 닫을 때는 묻지 않는다', async () => {
-  const { app, main, admin } = open()
+  const { app, main, admin } = await open()
   admin.close()
   await settle()
   assert.deepEqual([asked(app), alive(main, admin)], [[], [true, false]])
@@ -48,7 +48,7 @@ test('관리자 창만 닫을 때는 묻지 않는다', async () => {
 
 test('관리자 창만 닫을 때 저장하지 못한 변경은 따로 묻는다. Option+닫기를 취소한 뒤에도 같다', async () => {
   for (const before of ['주 창 닫기', 'Option+닫기(관리자 창이 앞)']) {
-    const opened = open()
+    const opened = await open()
     const { app, main, admin } = opened
     await act(before, opened, CANCEL)
     admin.dirty = true
@@ -65,7 +65,7 @@ test('관리자 창만 닫을 때 저장하지 못한 변경은 따로 묻는다
 
 test('관리자 창이 있으면 주 창에 묻는다. 기본과 Esc는 취소이고, 취소하면 둘 다 남아 다음에 다시 묻는다', async () => {
   for (const way of Object.keys(WAYS)) {
-    const opened = open()
+    const opened = await open()
     const { app, main, admin } = opened
     await act(way, opened, CANCEL)
     assert.deepEqual([asked(app), alive(main, admin), app.exited], [['admin'], [true, true], false], way)
@@ -79,7 +79,7 @@ test('관리자 창이 있으면 주 창에 묻는다. 기본과 Esc는 취소�
 
 test('확인하면 한 번만 묻고 둘 다 닫힌다. 끝내기였으면 앱이 끝나고, 주 창 닫기였으면 macOS 앱은 남는다', async () => {
   for (const way of Object.keys(WAYS)) {
-    const opened = open()
+    const opened = await open()
     const { app, main, admin } = opened
     await act(way, opened, OK)
     assert.deepEqual([asked(app), alive(main, admin), app.exited], [['admin'], [false, false], way === '앱 끝내기'], way)
@@ -88,7 +88,7 @@ test('확인하면 한 번만 묻고 둘 다 닫힌다. 끝내기였으면 앱�
 
 test('저장하지 못한 변경이 있으면 이어서 묻고, 거기서 취소해도 두 창이 남는다. 다음에는 두 물음이 한 번씩만 뜬다', async () => {
   for (const way of Object.keys(WAYS)) {
-    const opened = open()
+    const opened = await open()
     const { app, main, admin } = opened
     main.dirty = true
     await act(way, opened, OK, CANCEL)
@@ -100,7 +100,7 @@ test('저장하지 못한 변경이 있으면 이어서 묻고, 거기서 취소
 
 test('관리자 물음에서 취소하면 나가기는 묻지 않는다', async () => {
   for (const way of Object.keys(WAYS)) {
-    const opened = open()
+    const opened = await open()
     opened.main.dirty = true
     await act(way, opened, CANCEL)
     assert.deepEqual([asked(opened.app), alive(opened.main, opened.admin)], [['admin'], [true, true]], way)
@@ -109,7 +109,7 @@ test('관리자 물음에서 취소하면 나가기는 묻지 않는다', async 
 
 test('끝내기를 어느 물음에서든 취소한 뒤에 주 창만 닫으면 앱은 끝나지 않는다', async () => {
   for (const [dirty, answers] of [[false, [CANCEL]], [true, [OK, CANCEL]]]) {
-    const opened = open()
+    const opened = await open()
     const { app, main, admin } = opened
     main.dirty = dirty
     await act('앱 끝내기', opened, ...answers)
@@ -124,7 +124,7 @@ test('끝내기를 어느 물음에서든 취소한 뒤에 주 창만 닫으면 
 
 test('관리자 화면에 쓰던 내용이 있어도 확인한 뒤에는 다시 묻지 않고 사라진다', async () => {
   for (const way of Object.keys(WAYS)) {
-    const opened = open()
+    const opened = await open()
     opened.admin.dirty = true
     await act(way, opened, OK)
     assert.deepEqual([asked(opened.app), alive(opened.main, opened.admin)], [['admin'], [false, false]], way)
@@ -133,7 +133,7 @@ test('관리자 화면에 쓰던 내용이 있어도 확인한 뒤에는 다시 
 
 // Electron은 연 창을 뒤에 없앤다. 그 사이에 누른 Cmd+Q는 사라진 주 창을 건드리지 않고 끝난다
 test('주 창이 사라지고 관리자 창이 아직 남은 사이의 끝내기는 그대로 끝난다', async () => {
-  const { app, main, admin } = open()
+  const { app, main, admin } = await open()
   main.destroy()
   app.pressQuit()
   await settle()
@@ -141,7 +141,7 @@ test('주 창이 사라지고 관리자 창이 아직 남은 사이의 끝내기
 })
 
 test('dock에서 다시 연 주 창도 묻는다', async () => {
-  const opened = open()
+  const opened = await open()
   await act('주 창 닫기', opened, OK)
   const { app } = opened
   app.events.activate()
@@ -152,7 +152,7 @@ test('dock에서 다시 연 주 창도 묻는다', async () => {
 })
 
 test('Windows·Linux에서는 주 창 닫기를 확인하면 둘 다 닫히고 앱이 끝난다', async () => {
-  const app = launch({ platform: 'win32' })
+  const app = await launch({ platform: 'win32' })
   const [main] = app.windows
   const admin = child(main, 'timebar://app/admin')
   await act('주 창 닫기', { app, main }, OK)
@@ -160,7 +160,7 @@ test('Windows·Linux에서는 주 창 닫기를 확인하면 둘 다 닫히고 �
 })
 
 test('화면의 표시 언어가 영어면 영어로 묻는다', async () => {
-  const opened = open()
+  const opened = await open()
   opened.main.ipc['timeflow:language']({}, 'en')
   await act('주 창 닫기', opened, CANCEL)
   const [{ box }] = opened.app.boxes

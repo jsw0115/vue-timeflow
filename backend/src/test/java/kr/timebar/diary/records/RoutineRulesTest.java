@@ -146,7 +146,7 @@ class RoutineRulesTest {
     private int optionalReads, allReads;
     private RoutineRules countingRules() {
         optionalReads = 0; allReads = 0;
-        return new RoutineRules(days, new FeatureStore(jdbc, new com.fasterxml.jackson.databind.ObjectMapper()) {
+        return new RoutineRules(days, new FeatureStore(jdbc, new tools.jackson.databind.ObjectMapper()) {
             @Override public Optional<Map<String, Object>> optional(String owner, FeatureType type, String id) { if (type == FeatureType.ROUTINE_COMPLETION) optionalReads++; return super.optional(owner, type, id); }
             @Override public List<Map<String, Object>> all(String owner, FeatureType type) { if (type == FeatureType.ROUTINE_COMPLETION) allReads++; return super.all(owner, type); }
         });

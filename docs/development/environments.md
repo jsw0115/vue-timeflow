@@ -1,6 +1,6 @@
 # 개발 도구·필수 서버·환경 설정과 서버 설치
 
-작성일 2026-10-31. 수정일 2026-12-26. 로컬 기동 명령의 기준은 [로컬 실행 가이드](../handbook/source/01-로컬-실행-가이드.md)입니다. 이 문서는 설치 전 준비와 환경별 설정을 담당합니다.
+작성일 2026-10-31. 수정일 2026-12-27. 로컬 기동 명령의 기준은 [로컬 실행 가이드](../handbook/source/01-로컬-실행-가이드.md)입니다. 이 문서는 설치 전 준비와 환경별 설정을 담당합니다.
 
 ## 목차
 
@@ -54,12 +54,12 @@ Docker named pipe 접근 거부는 엔진 미준비·계정 권한을 먼저 확
 | 필수 | Xcode Command Line Tools | 최신 | git·컴파일 도구 | `xcode-select --install` | `git --version` |
 | 필수 | Homebrew | 최신 | 아래 도구 설치 | [Homebrew](https://brew.sh) 안내의 설치 명령 | `brew --version` |
 | 필수 | Node.js(fnm으로 관리) | 22.12 이상, npm 10 이상(`frontend/.nvmrc` 22) | 화면(Vue) 개발·빌드 | `brew install fnm`, `fnm install 22`, `fnm use 22` | `node --version`, `frontend`에서 `npm run check:node` |
-| 필수 | JDK(Temurin) | 17 | 메인 API(Spring Boot 3.5.16) | `brew install --cask temurin@17` | `java -version` |
+| 필수 | JDK(Temurin) | 17 | 메인 API(Spring Boot 4.2.1) | `brew install --cask temurin@17` | `java -version` |
 | 필수 | Docker Desktop | 최신 | 격리 MySQL 8.4·Redis 7.4 | [Docker Desktop Mac 안내](https://docs.docker.com/desktop/setup/install/mac-install/)에서 칩에 맞게 설치 | `docker compose version` |
 | 필수 | Python | 3.10 이상 | 문서·에이전트 보조 스크립트 | `brew install python@3.12` | `python3 --version` |
 | 선택 | Xcode + CocoaPods | 최신 | iOS 앱(`frontend/ios/App/Podfile`) | App Store에서 Xcode, `brew install cocoapods` | `pod --version` |
 | 선택 | Android Studio | 최신 | Android 앱 | [Android Studio](https://developer.android.com/studio) | Android Studio 실행 |
-| 선택 | OpenJDK | 21 | Android 앱 빌드만(Capacitor 7) | `brew install openjdk@21` | `"$(brew --prefix openjdk@21)/bin/java" -version` |
+| 선택 | OpenJDK | 21 | Android 앱 빌드만(Capacitor 8) | `brew install openjdk@21` | `"$(brew --prefix openjdk@21)/bin/java" -version` |
 | 선택 | VS Code + Vue - Official 확장 | 최신 | 코드 편집 | `brew install --cask visual-studio-code` | - |
 | 선택 | python-docx | - | 핸드북 Word 문서 생성·검사(`scripts/docs/build_handbook.py`·`verify_handbook.py`)만 | `python3 -m pip install python-docx` | - |
 
@@ -69,8 +69,8 @@ JDK는 `~/.zshrc`에 `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`을 더�
 
 | 항목 | 받는 시점 | 내용 |
 | --- | --- | --- |
-| 화면 패키지 | `frontend`에서 `npm ci` | Vue 3.5·Vue Router 4.6·Vite 6·Capacitor 7·Electron 41 등(`package-lock.json` 기준) |
-| Gradle·서버 라이브러리 | `backend`에서 `./gradlew` 첫 실행 | Gradle 8.14.3(Wrapper), Spring Boot 3.5.16 의존성 |
+| 화면 패키지 | `frontend`에서 `npm ci` | Vue 3.5·Vue Router 4.6·Vite 6·Capacitor 8·Electron 45 등(`package-lock.json` 기준) |
+| Gradle·서버 라이브러리 | `backend`에서 `./gradlew` 첫 실행 | Gradle 8.14.3(Wrapper), Spring Boot 4.2.1 의존성 |
 | MySQL·Redis | `docker compose -f infra/chat/compose.yml up -d --wait` 첫 실행 | `mysql:8.4`, `redis:7.4-alpine` 이미지 |
 
 설치 순서: Xcode Command Line Tools → Homebrew → Node 22 → JDK 17 → Docker Desktop → Python 3.10 이상 → 저장소 clone → `npm ci` → `./gradlew` → `docker compose up`. 아래는 단계별 설명입니다.
@@ -146,18 +146,29 @@ docker compose version
 | DB_USERNAME·DB_PASSWORD | API용 DB 계정·비밀번호 | 비밀번호 비밀 |
 | JWT_SECRET | UTF-8 32바이트 이상 무작위 키, 환경별 분리 | 비밀 |
 | ADMIN_2FA_ENABLED·ADMIN_2FA_KEY | 관리자 2단계 인증(기본 true, chat-local만 false)과 인증 앱 비밀 값의 암호화 키. 켜져 있는데 키가 UTF-8 32바이트 미만이면 시작하지 않음. Compose 배포는 꺼도 키 필요 | 키 비밀, JWT_SECRET과 다른 값 |
-| JWT_ISSUER·JWT_*_TTL_SECONDS | 발급자·만료 정책 | 설정값 |
+| JWT_ISSUER·JWT_*_TTL_SECONDS | 발급자(기본 timeflow)·만료 정책(기본 접근 900초, 갱신 1209600초) | 설정값 |
 | CHAT_ENABLED | 채팅 활성화와 chat migration | true면 DB·Redis 필요 |
 | REDIS_HOST·REDIS_PORT·REDIS_PASSWORD | Redis 접속 | 비밀번호 비밀 |
 | APP_CORS_ALLOWED_ORIGINS | 실제 웹·앱 허용 출처(데스크톱 앱 `timebar://app`, iOS 앱 `capacitor://localhost`, Android 앱 `https://localhost`) | 운영 와일드카드 대신 실제 범위 |
 | CHAT_DEV_DB_PASSWORD | 격리 Compose·API 양쪽 같은 값 | 개발 전용 |
 | SERVER_PORT | API 포트 | Vite target도 함께 확인 |
 | DEV_API_TARGET | Vite 서버의 upstream API | 브라우저 공개 API 주소와 다름 |
+| ACCOUNT_PURGE_CRON | 탈퇴한 계정의 자료를 지우는 시각. 기본 `0 40 4 * * *`(날마다 04:40, 서버 시간대), `-`면 멈춤 | 설정값 |
+| MODERATION_BLOCKED_WORDS | 기본 목록에 더 막을 표현. 쉼표로 나눔 | 설정값 |
+| VITE_OPERATOR_NAME·VITE_OPERATOR_EMAIL·VITE_OPERATOR_PHONE·VITE_PRIVACY_OFFICER | 약관·처리방침·고객지원에 보일 운영자. 이름과 이메일이 모두 있어야 보임. [넣는 방법](../policy/terms.md#공개하기-전에-할-일) | 화면에 공개됨. 저장소에 적지 않음 |
 | VITE_API_BASE_URL | 브라우저·설치형 앱의 API origin. 데스크톱은 [빌드 때 넣음](../../BUILD_GUIDE.md)(비우면 `http://localhost:8080`, `https`나 이 컴퓨터의 `http`만) | 공개 값. 키·비밀번호 금지 |
 | VITE_PUBLIC_WEB_URL | 앱이 공개 포트폴리오 링크에 쓰는 공개 웹 주소. [빌드 때 넣음](../../BUILD_GUIDE.md)(쿼리 없는 `http`·`https`, 비우면 앱에서 링크를 만들 수 없음) | 공개 값. 키·비밀번호 금지 |
 | REGISTRY_IMAGE·IMAGE_TAG | 이미지 경로·성공한 전체 SHA | 인증값과 분리 |
 | MYSQL_PASSWORD·MYSQL_ROOT_PASSWORD | 운영 앱·관리 DB 계정 | 서로 다른 비밀값 |
 | APP_DOMAIN·APP_ORIGIN·WEB_PORT | HTTPS 도메인·웹 출처·loopback 포트 | 실제 환경값 |
+| HOLIDAYS_REFRESH | 공휴일 자료를 하루 한 번 받을지. 기본 true | 설정값 |
+| MAIL_HOST·MAIL_PORT·MAIL_USERNAME·MAIL_PASSWORD·MAIL_SMTP_AUTH·MAIL_STARTTLS·MAIL_HEALTH_ENABLED | 메일 서버 설정 자리(포트 기본 587). 메일을 보내는 기능은 아직 없음 | 비밀번호 비밀 |
+| ALERT_DISCORD_WEBHOOK_URL | 멈춤·백업 실패 알림을 보낼 주소. 비우면 보내지 않음 | 비밀 |
+| COMPOSE_PROFILES·WATCH_URL | 선택 서비스(`watch`, `kuma`)와 감시할 주소. [운영 매뉴얼](../operations/runbook.md#모니터링과-알림) | 설정값 |
+| CHAT_DEV_ROOT_PASSWORD | 격리 Compose의 MySQL 관리 계정 | 개발 전용 |
+| VITE_DEPLOY_TARGET·VITE_ROUTER_MODE | 웹 빌드의 배포 대상과 주소 방식(Linux는 `linux`·`history`) | 공개 값 |
+| PAGES_BASE_PATH·PAGES_REQUIRE_API | Pages 빌드의 기준 경로와 API 주소 필수 여부 | 공개 값 |
+| ENABLE_CONTAINER_BUILD | GitLab CI에서 Linux 검증과 이미지 빌드를 켤지. `true`일 때만 동작 | CI 설정값 |
 | AI_PROVIDER·AI_API_KEY·AI_MODEL | 향후 제공자 설정 자리 | 키 비밀. 값 입력만으로 현재 503 기능이 연결되지 않음 |
 
 OS 환경변수·실행 인자와 프로필이 예시 파일보다 우선할 수 있습니다. 격리 개발은 새 터미널에서 시작하고 다른 프로젝트의 DB/JWT 환경이 섞이지 않게 확인합니다. 설정 값을 그대로 문서·로그에 출력하지 않습니다.

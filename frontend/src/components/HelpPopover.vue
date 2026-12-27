@@ -24,7 +24,7 @@ const buttonLabel = computed(() => (/사용법$|^How to use/.test(props.title) ?
 
 <template>
   <button class="help-btn" type="button" :aria-label="buttonLabel" @click="open = true">
-    <span aria-hidden="true">ⓘ</span> {{ tr('사용법') }}
+    {{ tr('사용법') }}
   </button>
 
   <TbModal v-if="open" :title="title" @close="open = false">

@@ -72,8 +72,8 @@ class SignupConcurrencyTest {
     @Autowired UserRepository users;
 
     @Test void concurrentSignupsWithOneEmail() throws Exception {
-        var mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth, users, null)).setControllerAdvice(new ApiExceptionHandler()).build();
-        String body = "{\"email\":\"same@example.com\",\"nickname\":\"홍길동\",\"password\":\"right-pass-1\",\"agreeTerms\":true,\"agreePrivacy\":true}";
+        var mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth, users, null, new SignupLimiter())).setControllerAdvice(new ApiExceptionHandler()).build();
+        String body = "{\"email\":\"same@example.com\",\"nickname\":\"홍길동\",\"password\":\"right-pass-1\",\"agreeTerms\":true,\"agreePrivacy\":true,\"over14\":true}";
         Callable<String> signup = () -> {
             var response = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse();
             return response.getStatus() + " " + response.getContentAsString(StandardCharsets.UTF_8);
@@ -95,7 +95,7 @@ class SignupConcurrencyTest {
 
     @Test void otherConstraintFailuresAreNotCalledDuplicateEmail() {
         // 닉네임 열은 80자라 81자는 이메일 유일 키가 아닌 제약에 걸린다
-        var request = new SignupRequest("long@example.com", "가".repeat(81), "right-pass-1", true, true);
+        var request = new SignupRequest("long@example.com", "가".repeat(81), "right-pass-1", true, true, true);
         assertThrows(DataIntegrityViolationException.class, () -> auth.signup(request));
         assertFalse(users.existsByEmail("long@example.com"));
     }

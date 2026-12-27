@@ -1,6 +1,6 @@
 package kr.timebar.diary.chat.infrastructure.redis;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.chat.application.ChatIdentity;
 import kr.timebar.diary.chat.domain.ChatModels.Signal;
 import kr.timebar.diary.chat.infrastructure.jdbc.ChatRepository;
@@ -122,7 +122,7 @@ public class ChatEventHub implements MessageListener {
                     enqueue(connection,"changed",signal);
                 } catch(RuntimeException error) { closeLater(connection); }
             }
-        } catch(java.io.IOException ignored) { /* Ignore invalid internal envelope. */ }
+        } catch(tools.jackson.core.JacksonException ignored) { /* Ignore invalid internal envelope. */ }
     }
     @Scheduled(fixedDelay=15000) public void heartbeat() {
         for(var connection:connections) {

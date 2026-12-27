@@ -8,6 +8,7 @@ import kr.timebar.diary.auth.dto.SignupRequest;
 import kr.timebar.diary.auth.dto.SignupResponse;
 import kr.timebar.diary.auth.dto.TokenPairResponse;
 import kr.timebar.diary.common.ApiException;
+import kr.timebar.diary.common.BlockedWords;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.TokenHashSupporter;
 import kr.timebar.diary.common.UlidGenerator;
@@ -85,8 +86,10 @@ public class AuthService {
         if (userRepository.existsByEmail(email)) {
             throw new ApiException(ErrorCode.DUPLICATE_EMAIL);
         }
+        BlockedWords.check(request.nickname());
         passwordPolicy.validateOrThrow(request.password());
         UserEntity user = new UserEntity(email, request.nickname().trim(), passwordEncoder.encode(request.password()), UserRole.USER, UserStatus.ACTIVE);
+        user.agreeToLegal();
         userRepository.save(user);
         return new SignupResponse(user.getEmail(), user.getNickname(), user.getRole().name());
     }

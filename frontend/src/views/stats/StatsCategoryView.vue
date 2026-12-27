@@ -1,6 +1,7 @@
 <script setup>
 import { tr } from '../../store/locale'
 import { computed, ref } from 'vue'
+import TbBanner from '../../design-system/components/TbBanner.vue'
 
 /** 카테고리 통계 — 탭을 고르면 추이 그래프와 지표가 함께 바뀐다. */
 const CATS = [
@@ -26,6 +27,7 @@ function hm(min) {
 </script>
 
 <template>
+  <TbBanner tone="demo" class="stats-demo" />
   <div class="crumbs">{{ tr('최근 8주 · 카테고리별 추이') }}</div>
 
   <section class="card" style="margin-bottom: 16px">
@@ -74,3 +76,7 @@ function hm(min) {
     </div>
   </section>
 </template>
+
+<style scoped>
+.stats-demo { margin-bottom: var(--sp-16); }
+</style>

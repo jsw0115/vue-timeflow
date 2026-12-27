@@ -180,11 +180,12 @@ test('앱을 켤 때와 계정이 바뀔 때 부른 것이 실패하면 콘솔�
 
 test('Android: 여백은 웹뷰가 시스템 줄을 피하고, 키보드가 뜨면 웹뷰가 줄어든다', () => {
   const config = text('capacitor.config.ts')
-  assert.match(config, /adjustMarginsForEdgeToEdge: 'auto'/)
+  // 켜 두면 화면을 돌리거나 접을 때 표시줄 색을 시스템 테마로 되돌린다
+  assert.match(config, /SystemBars: \{ disabled: true \}/)
   // 이 설정은 키보드 높이가 바뀔 때 맞추지 않아 MainActivity가 창 inset으로 직접 맞춘다. 둘을 함께 쓰면 두 번 줄어든다
   assert.doesNotMatch(config, /resizeOnFullScreen/)
   // Android 14까지는 adjustResize가 혼자 줄인다. 버전 조건이 없으면 거기서도 두 번 줄어든다
-  assert.match(text('android/app/src/main/java/kr/timeflow/app/MainActivity.java'), /if \(Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.VANILLA_ICE_CREAM\) \{\s*ViewCompat\.setOnApplyWindowInsetsListener\([^}]*getInsets\(WindowInsetsCompat\.Type\.ime\(\)\)\.bottom/)
+  assert.match(text('android/app/src/main/java/kr/timeflow/app/MainActivity.java'), /if \(Build\.VERSION\.SDK_INT >= Build\.VERSION_CODES\.VANILLA_ICE_CREAM\) \{\s*ViewCompat\.setOnApplyWindowInsetsListener\([^}]*systemBars\(\) \| WindowInsetsCompat\.Type\.displayCutout\(\)[^}]*getInsets\(WindowInsetsCompat\.Type\.ime\(\)\)\.bottom;[^}]*Math\.max\(bars\.bottom, keyboard\)[^}]*return WindowInsetsCompat\.CONSUMED/)
   assert.match(config, /loggingBehavior: 'none'/)
   assert.match(text('android/app/src/main/AndroidManifest.xml'), /android:windowSoftInputMode="adjustResize"/)
 })

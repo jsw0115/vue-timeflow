@@ -4,6 +4,7 @@ package kr.timebar.diary.social;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.common.ApiException;
+import kr.timebar.diary.common.BlockedWords;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.feature.FeatureStore;
@@ -33,7 +34,7 @@ public class ChallengeService {
 
     public Map<String,Object> create(String user, String community, Map<String,Object> body) {
         store.lock(FeatureStore.SYSTEM, FeatureType.COMMUNITY, community); social.require(user, FeatureType.COMMUNITY, community, false);
-        var data = FeatureInput.validate(FeatureType.CHALLENGE, body); data.put("authorId", user);
+        var data = FeatureInput.validate(FeatureType.CHALLENGE, body); BlockedWords.check(data.get("title"), data.get("desc")); data.put("authorId", user);
         return store.create(community, FeatureType.CHALLENGE, data);
     }
 

@@ -1,7 +1,7 @@
 // 1:1 문의를 사용자가 남기고 관리자가 답한 뒤 사용자가 답변을 보는 흐름과 권한·version 경계를 검증한다(PR-10 UF-117).
 package kr.timebar.diary.operations;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.auth.UserRole;
@@ -61,7 +61,7 @@ class SupportTicketFlowTest {
         authenticate(member, "USER");
         String created = mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"알림이 안 와요\",\"body\":\"루틴 알림이 오지 않아요\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String id = mapper.readTree(created).path("data").path("id").asText();
+        String id = mapper.readTree(created).path("data").path("id").asString();
         // 일반 계정은 관리자 목록을 볼 수 없다
         mvc.perform(get("/api/admin/tickets")).andExpect(status().isForbidden());
 
@@ -115,7 +115,7 @@ class SupportTicketFlowTest {
         authenticate(member, "USER");
         String created = mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content(body(Map.of("title", "t", "body", "b", "category", "BUG"))))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String id = mapper.readTree(created).path("data").path("id").asText();
+        String id = mapper.readTree(created).path("data").path("id").asString();
         authenticate(operator, "ADMIN");
         mvc.perform(put("/api/admin/tickets/" + id).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("userId", member, "version", 1, "reply", "확인했어요", "status", "ANSWERED"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.category").value("BUG"));

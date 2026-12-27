@@ -63,6 +63,7 @@ public enum FeatureType {
     CONTENT("title body kind where live", "title body kind"),
     NOTICE("title body from to published popup", "title body"),
     AUDIT("action target actor detail", "action target actor"),
+    // 서버만 만드는 신고(IMP-101): 채팅은 roomId·messageId·senderId·messageBody·sentAt·reason, 댓글은 commentId를 더하고, 이용자는 targetUserId·reason만 갖는다
     MODERATION("communityId postId reason", "communityId postId reason"),
     GROUP("title description", "title"),
     COMMUNITY("title desc emoji category joinPolicy visibility capacity deadline", "title joinPolicy visibility capacity"),

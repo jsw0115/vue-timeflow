@@ -1,6 +1,6 @@
 # 문서 기준·중복 통합·갱신 규칙
 
-작성일 2026-10-31. 수정일 2026-10-31. 문서 운영 기준선입니다. 같은 주제의 수정 가능한 원문을 한 곳에 두고, 요약·과거 기록·자동 생성 결과·배포본을 구분합니다.
+작성일 2026-10-31. 수정일 2026-12-27. 문서 운영 기준선입니다. 같은 주제의 수정 가능한 원문을 한 곳에 두고, 요약·과거 기록·자동 생성 결과·배포본을 구분합니다.
 
 ## 목차
 
@@ -33,6 +33,18 @@
 | DOC-PAGES 정적 배포 | [Pages 배포](../gitlab-pages-guide.md) | 운영·웹, CI·라우팅·API 주소 변경 |
 | DOC-DEPLOY 배포 검수 | [배포 계획](../deployment/release-plan.md) | 운영·검수, 출시·중단·복구 기준 변경 |
 | DOC-OPS 사용·운영 | [운영 매뉴얼](../operations/runbook.md) | 운영, 점검·장애·데이터 요청 변경 |
+| DOC-USER 사용자 안내 | [사용자 매뉴얼](../dev-docs/13-사용자-매뉴얼.md) | 제품·개발, 화면 사용 순서·한도 변경 |
+| DOC-ADMIN 관리자 안내 | [관리자 매뉴얼](../dev-docs/14-관리자-매뉴얼.md) | 운영·개발, 관리자 메뉴·역할·조치 변경 |
+| DOC-EXT 외부 기능 | [외부 기능 목록서](../dev-docs/15-외부-기능-목록서.md) | 개발·운영, 외부 서비스 추가·제거·설정 변경 |
+| DOC-TRACE 추적표 | [요구사항 추적표](../planning/traceability.md) | 기획·개발, 요구·기능·API 변경 |
+| DOC-THREAT 위협 모델 | [위협 모델](../architecture/threat-model.md) | 보안·개발, 인증·권한·외부 연결·배포 구성 변경 |
+| DOC-ERROR 오류 코드 | [오류 코드](../api/error-codes.md) | 개발, 오류 응답 추가·변경 |
+| DOC-CONTRIB 기여 순서 | [기여 안내](../../CONTRIBUTING.md) | 개발, 브랜치·검사 명령 변경 |
+| DOC-LICENSE 라이선스 고지 | [라이선스 고지](../../THIRD_PARTY_NOTICES.md), [처리 기준](../policy/open-source-licenses.md) | 개발, 의존성 변경 후 생성기 |
+| DOC-INCIDENT 장애 등급·연락 | [장애 등급과 연락 체계](../operations/incident-response.md) | 운영, 담당자·등급·안내 수단 변경 |
+| DOC-OPSFORM 운영 양식 | [운영 기록 양식](../operations/templates.md) | 운영, 점검·데이터 요청 항목 변경 |
+| DOC-POLICY 정책 | [정책 문서 안내](../policy/README.md) | 운영·법률 검토, 수집 항목·보관·제재 기준 변경 |
+| DOC-STORE 스토어 제출 | [스토어 제출 준비](../deployment/store-submission.md) | 모바일·제품, 스토어 요건·앱 값 변경 |
 | DOC-TEST 품질·케이스 | [테스트 계획](../quality/test-plan.md) | 검수·개발, 요구·회귀·증거 변경 |
 | DOC-RELEASE 버전·노트 | [릴리스 원장](../releases/README.md) | 개발·운영, 후보·검증·실제 배포 |
 | DOC-BACKLOG 날짜별 수정 | [작업 원장](../releases/backlog.md) | 담당 역할, 접수·변경·완료 때마다 |
@@ -66,6 +78,8 @@ API의 카탈로그·상세 필드·OpenAPI는 같은 소스에서 생성하는 
 | API | Controller/DTO/FeatureType·생성 계약·호환·호출 화면·테스트 |
 | DB | 새 migration·기존 데이터/롤백·현재 메타데이터·ERD·용어·API·배포 |
 | 라우트 | router·생성 목록·화면 상태/흐름·권한·링크·검수 |
+| 의존성 | 잠금 파일·라이선스 고지 생성기·`npm audit`·앱 포장 |
+| 개인정보 수집·보관 | 개인정보 항목표·개인정보처리방침·스토어 신고·데이터 요청 양식 |
 | 환경·배포 | 실제 config·가이드·.env.example·비밀값 위치·복구·릴리스 |
 | 장애·버그 | 원장 접수일·증거·수정 SHA·회귀·완료일·배포일·트러블슈팅 |
 | AI·결제 | 동의·자료 권리·근거·평가·비용·원장·서버 capability·정책 |

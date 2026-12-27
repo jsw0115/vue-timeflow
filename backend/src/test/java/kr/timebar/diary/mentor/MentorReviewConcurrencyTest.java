@@ -1,7 +1,7 @@
 // 겹친 선배 심사와 신청·탈퇴 신청을 실제 JPA 행 잠금(H2)으로 검증한다.
 package kr.timebar.diary.mentor;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManagerFactory;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.common.ApiException;
@@ -77,7 +77,7 @@ class MentorReviewConcurrencyTest {
             return settings;
         }
         @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles, SettingsService settings, MentorStore mentors) {
-            return new AdminService(users, store, tokens, null, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), settings, mentors, new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
+            return new AdminService(users, store, tokens, null, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), settings, mentors, new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), mock(kr.timebar.diary.social.SocialService.class));
         }
         @Bean WithdrawalService withdrawals(UserRepository users, UserRoleStore roles, SettingsService settings, MentorStore mentors) {
             return new WithdrawalService(users, roles, settings, mentors);

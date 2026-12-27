@@ -61,6 +61,34 @@ class SocialPersistenceTest {
         assertThrows(ApiException.class, () -> social.space(bob, FeatureType.COMMUNITY, privateId));
         assertTrue(social.spaces(bob, FeatureType.COMMUNITY).stream().noneMatch(row -> privateId.equals(row.get("id"))));
     }
+    /** 커뮤니티 목록은 DB에서 거른다. 소개 글에 공개 표시와 같은 글자를 적어도 비공개 모임은 보이지 않는다(IMP-108). */
+    @Test void communityPageShowsPublicAndMyOwnOnly() {
+        String open = community("open", "public", 10), closed = community("open", "private", 10);
+        String tricky = social.createSpace(alice, FeatureType.COMMUNITY, Map.of("title", "숨은 모임", "desc", "\"visibility\":\"public\"", "joinPolicy", "open", "visibility", "private", "capacity", 5)).get("id").toString();
+        for (String q : new String[] {null, "", "모임", "public"}) {
+            var seen = ids(social.communityPage(bob, q, 0, 100));
+            assertFalse(seen.contains(closed)); assertFalse(seen.contains(tricky));
+        }
+        assertTrue(ids(social.communityPage(bob, null, 0, 100)).contains(open));
+        assertTrue(ids(social.communityPage(alice, null, 0, 100)).containsAll(List.of(open, closed, tricky)));
+        assertEquals(List.of(tricky), ids(social.communityPage(alice, "숨은 모임", 0, 100)));
+        assertEquals(ids(social.communityPage(alice, null, 0, 100)).size(), social.communityPage(alice, null, 0, 1).total());
+        social.addMember(alice, FeatureType.COMMUNITY, closed, Map.of("userId", bob, "role", "viewer"));
+        assertEquals("INVITED", social.communityPage(bob, null, 0, 100).items().stream().filter(row -> closed.equals(row.get("id"))).findFirst().orElseThrow().get("membership"));
+    }
+    private List<String> ids(FeaturePage page) { return page.items().stream().map(row -> row.get("id").toString()).toList(); }
+    /** 한 사람이 차단하면 두 사람 모두 상대의 글을 보지 못한다. 좋아요와 댓글 수는 글마다 따로 센다. */
+    @Test void postPageHidesBlockedAuthorsBothWaysAndCountsPerPost() {
+        String id = community("open", "public", 10); social.join(bob, FeatureType.COMMUNITY, id, Map.of()); social.join(stranger, FeatureType.COMMUNITY, id, Map.of());
+        String first = social.createPost(alice, id, FeatureType.POST, Map.of("body", "앨리스 글")).get("id").toString(), second = social.createPost(bob, id, FeatureType.POST, Map.of("body", "밥 글")).get("id").toString();
+        social.like(alice, id, first, true); social.like(stranger, id, first, true); social.comment(bob, id, second, Map.of("body", "댓글"));
+        var rows = new HashMap<Object, Map<String,Object>>(); social.postPage(alice, id, null, 0, 20).items().forEach(row -> rows.put(row.get("id"), row));
+        assertEquals(2L, rows.get(first).get("likes")); assertEquals(true, rows.get(first).get("liked")); assertEquals(0L, rows.get(first).get("comments"));
+        assertEquals(0L, rows.get(second).get("likes")); assertEquals(false, rows.get(second).get("liked")); assertEquals(1L, rows.get(second).get("comments"));
+        social.block(bob, alice);
+        assertEquals(List.of(first), ids(social.postPage(alice, id, null, 0, 20))); assertEquals(List.of(second), ids(social.postPage(bob, id, null, 0, 20)));
+        assertEquals(2, social.postPage(stranger, id, null, 0, 20).total());
+    }
     @Test void postsUseAuthenticatedAuthorAndOnlyAuthorOrOwnerCanDelete() {
         String id = community("open", "public", 10); social.join(bob, FeatureType.COMMUNITY, id, Map.of());
         var post = social.createPost(bob, id, FeatureType.POST, Map.of("body", "첫 글")); String postId = post.get("id").toString();

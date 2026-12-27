@@ -22,6 +22,7 @@ const liveChatApi = {
   create: data => request('/rooms', 'POST', data),
   messages: (room, query = {}) => request(`/rooms/${id(room)}/messages?${new URLSearchParams(query)}`),
   send: (room, message) => request(`/rooms/${id(room)}/messages`, 'POST', message),
+  report: (room, message, reason) => request(`/rooms/${id(room)}/messages/${id(message)}/report`, 'POST', { reason: String(reason ?? '').trim() }),
   read: (room, sequence) => request(`/rooms/${id(room)}/read`, 'PUT', { sequence }),
   typing: room => request(`/rooms/${id(room)}/typing`, 'POST'),
   search: query => request(`/search?${new URLSearchParams(query)}`),

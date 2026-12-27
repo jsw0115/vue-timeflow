@@ -17,6 +17,7 @@ import java.time.*;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -56,6 +57,27 @@ class DueRemindersTest {
         assertEquals(0, run("2026-11-23T14:30"));
         assertEquals(List.of("‘보고서’ 오늘 마감이에요", "‘치과’ 마감이 15:00이에요"), notes().stream().map(n -> n.get("title").toString()).sorted().toList());
         assertTrue(notes().stream().allMatch(n -> "마감".equals(n.get("kind")) && Boolean.FALSE.equals(n.get("read"))));
+    }
+
+    /** D-Day는 고른 시점마다 한 번 알리고, 놓친 앞 시점은 몰아서 만들지 않으며, 지난 D-Day와 알림을 끈 계정에는 만들지 않는다. */
+    @Test void ddaysAreRemindedAtTheChosenDays() {
+        when(tasks.findByUserIdAndDeletedAtIsNullOrderByDueAscCreatedAtAsc(any())).thenReturn(List.of());
+        var exam = store.create(user, FeatureType.DDAY, Map.of("title", "시험", "date", "2026-12-10", "notifyDays", List.of(7, 1, 0)));
+        store.create(user, FeatureType.DDAY, Map.of("title", "알림 없음", "date", "2026-12-10", "notifyDays", List.of()));
+        assertEquals(0, run("2026-12-02T23:59"));
+        assertEquals(1, run("2026-12-03T00:00"));
+        assertEquals(0, run("2026-12-08T09:00"));
+        assertEquals(1, run("2026-12-09T09:00"));
+        assertEquals(1, run("2026-12-10T09:00"));
+        assertEquals(0, run("2026-12-11T09:00"));
+        assertTrue(notes().stream().allMatch(n -> "‘시험’ D-Day가 2026-12-10이에요".equals(n.get("title")) && ("/dday/" + exam.get("id")).equals(n.get("link"))));
+        setup(); // 새 계정: 당일에 처음 열면 하나만 만든다
+        store.create(user, FeatureType.DDAY, Map.of("title", "시험", "date", "2026-12-10", "notifyDays", List.of(7, 1, 0)));
+        assertEquals(1, run("2026-12-10T09:00"));
+        setup(); // 새 계정: 마감 알림을 끄면 만들지 않는다
+        store.create(user, FeatureType.DDAY, Map.of("title", "시험", "date", "2026-12-10", "notifyDays", List.of(0)));
+        store.create(user, FeatureType.SETTING, "notifications", Map.of("value", Map.of("dueReminders", false)));
+        assertEquals(0, run("2026-12-10T09:00"));
     }
 
     /** 지원 마감은 커리어 목표가 취업 준비면 3일 전, 아니면 1일 전부터 알리고, 끝난 지원은 알리지 않는다. 설정으로 바꿀 수 있고 끌 수도 있다. */
@@ -248,7 +270,7 @@ class DueRemindersTest {
     /** 다른 탭·서버가 표지를 먼저 지워 정리 삭제가 NOT_FOUND여도 새로고침은 새 알림을 만든다. */
     @Test void cleanupRaceDoesNotFailTheRefresh() {
         var stale = Map.<String, Object>of("id", "routine:GONE:2026-11-01", "version", 1L, "removeAfter", "2026-11-08T00:00:00Z");
-        var racing = new FeatureStore(jdbc, new com.fasterxml.jackson.databind.ObjectMapper()) { // 목록에는 보이지만 지우려 하면 이미 없는 표지
+        var racing = new FeatureStore(jdbc, new tools.jackson.databind.ObjectMapper()) { // 목록에는 보이지만 지우려 하면 이미 없는 표지
             @Override public List<Map<String, Object>> all(String owner, FeatureType type) { return type == FeatureType.DISMISSED_REMINDER ? List.of(stale) : super.all(owner, type); }
         };
         routine("스트레칭", Map.of());
@@ -339,7 +361,7 @@ class DueRemindersTest {
 
     /** 알림 행을 읽은 직후 hook을 실행하는 저장소. 생성기가 루틴 목록을 읽은 뒤 다른 기기가 끼어드는 경우를 흉내 낸다. */
     private int runWithRace(String seoul, Runnable afterAlertRead) {
-        var racing = new FeatureStore(jdbc, new com.fasterxml.jackson.databind.ObjectMapper()) {
+        var racing = new FeatureStore(jdbc, new tools.jackson.databind.ObjectMapper()) {
             @Override public Optional<Map<String, Object>> optional(String owner, FeatureType type, String id) {
                 var result = super.optional(owner, type, id);
                 if (type == FeatureType.NOTIFICATION && result.isPresent()) afterAlertRead.run();

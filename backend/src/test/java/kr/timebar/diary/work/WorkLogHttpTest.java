@@ -1,7 +1,7 @@
 // 업무일지·차주 계획·보고 양식·단가 API의 응답 모양, 계정 소유, 기간·월요일·버전 경계를 검증한다(업무일지 설계 8절).
 package kr.timebar.diary.work;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.common.ApiExceptionHandler;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureTestConfig;
@@ -211,7 +211,7 @@ class WorkLogHttpTest {
         String project = UUID.randomUUID().toString(), longText = "가".repeat(200);
         var moves = java.util.stream.IntStream.range(0, 500).mapToObj(i -> {
             try { return Map.of("key", new ObjectMapper().writeValueAsString(List.of(project, longText, longText.substring(0, 196) + (1000 + i))), "categoryId", project); }
-            catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+            catch (tools.jackson.core.JacksonException e) { throw new IllegalStateException(e); }
         }).toList();
         var categories = java.util.stream.IntStream.range(0, 50).mapToObj(i -> Map.of("id", UUID.randomUUID().toString(), "name", longText, "projectIds", List.of(project), "keywords", List.of(longText), "names", List.of(longText))).toList();
         save(CATEGORIES, rules(categories, moves)).andExpect(status().isOk()).andExpect(jsonPath("$.data.moves.length()").value(500));

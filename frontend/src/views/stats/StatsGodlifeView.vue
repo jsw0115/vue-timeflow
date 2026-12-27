@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import { appearance } from '../../store/appearance'
 import { isAutomationOn, toggleAutomation } from '../../store/automations'
 import { routines, tasks, routineRate } from '../../store/appState'
+import TbBanner from '../../design-system/components/TbBanner.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import { workPrivacy } from '../../store/workPrivacy'
 
@@ -76,6 +77,7 @@ const summary = computed(() => {
 </script>
 
 <template>
+  <TbBanner tone="demo" class="godlife-demo">{{ tr('집중 시간, 지난주 점수, 골든타임, 뱃지는 예시 데이터예요. 실제 기록이 아니에요. 루틴 달성과 할 일 완료만 내 목록으로 계산해요.') }}</TbBanner>
   <div class="page-tools">
     <HelpPopover
       :title="tr('갓생 점수 계산법')"
@@ -158,6 +160,7 @@ const summary = computed(() => {
 </template>
 
 <style scoped>
+.godlife-demo { margin-bottom: var(--sp-16); }
 /* 넓은 화면은 골든타임을 넓게, 760px 이하는 전역 .three 규칙처럼 1열로 쌓는다. 인라인 열 지정이 좁은 화면 규칙을 덮어 뱃지 글자가 한두 자씩 줄바꿈되던 문제를 고쳤다 */
 .godlife-grid { grid-template-columns: 1.3fr 0.7fr; }
 @media (max-width: 760px) { .godlife-grid { grid-template-columns: minmax(0, 1fr); } }

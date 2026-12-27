@@ -24,18 +24,19 @@ public class SearchController {
     public SearchController(FeatureStore store, TaskService tasks, RoutineService routines, EventService events, DayPolicy days) { this.store = store; this.tasks = tasks; this.routines = routines; this.events = events; this.days = days; }
     @GetMapping
     public ApiResponse<?> search(@RequestParam(required=false) String q, @RequestParam(required=false) String tag, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) {
-        List<Map<String,Object>> rows = rows(CurrentUser.id());
+        List<Map<String,Object>> rows = rows(CurrentUser.id(), q);
         if (tag != null) rows = rows.stream().filter(row -> tags(row).contains(tag)).toList();
         return ApiResponse.ok(FeaturePage.of(rows, null, null, q, null, page, size));
     }
     @GetMapping("/tags")
     public ApiResponse<?> tags() {
-        Map<String,Long> counts = new TreeMap<>(); for (var row : rows(CurrentUser.id())) for (String tag : tags(row)) counts.merge(tag, 1L, Long::sum);
+        Map<String,Long> counts = new TreeMap<>(); for (var row : rows(CurrentUser.id(), null)) for (String tag : tags(row)) counts.merge(tag, 1L, Long::sum);
         return ApiResponse.ok(counts.entrySet().stream().map(e -> Map.of("tag", e.getKey(), "count", e.getValue())).toList());
     }
-    List<Map<String,Object>> rows(String user) {
+    /** q가 있으면 기록은 검색어가 들어 있을 수 있는 것만 읽는다. 정확한 검색은 FeaturePage.of가 한다. */
+    List<Map<String,Object>> rows(String user, String q) {
         List<Map<String,Object>> result = new ArrayList<>();
-        for (FeatureType type : TYPES) for (var row : store.all(user, type)) {
+        for (FeatureType type : TYPES) for (var row : store.candidates(user, type, q, null)) {
             if (row.get("id").toString().contains("@")) continue;
             var record = new LinkedHashMap<>(row); record.put("domain", type.name().toLowerCase(Locale.ROOT)); result.add(record);
         }

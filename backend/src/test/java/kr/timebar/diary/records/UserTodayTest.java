@@ -128,8 +128,8 @@ class UserTodayTest {
         var events = mock(EventService.class);
         var search = new SearchController(store, mock(TaskService.class), mock(RoutineService.class), events, at(MID));
         String la = account("America/Los_Angeles"), seoul = account("Asia/Seoul");
-        search.rows(la);
-        search.rows(seoul);
+        search.rows(la, null);
+        search.rows(seoul, null);
         verify(events).search(la, LocalDate.of(2025, 12, 16), LocalDate.of(2027, 12, 16), null, null);
         verify(events).search(seoul, LocalDate.of(2025, 12, 17), LocalDate.of(2027, 12, 17), null, null);
     }

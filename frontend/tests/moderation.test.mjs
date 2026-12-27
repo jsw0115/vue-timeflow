@@ -2,13 +2,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createModerationClient, decisionLabel, isPending } from '../src/features/admin/moderation.mjs'
+import { createModerationClient, decisionLabel, isChatReport, isPending, isPostReport, isUserReport, reportedUser } from '../src/features/admin/moderation.mjs'
+import { createShareClient } from '../src/features/share/shareClient.mjs'
+import { canReport, reportText, REPORT_REASONS } from '../src/features/legal/reportReasons.mjs'
+import { readOperator } from '../src/features/legal/operator.mjs'
 import { createCommunityClient } from '../src/features/community/communityClient.mjs'
 
 test('처리 전 신고는 대기이고, 결정 값은 화면 이름으로 보인다', () => {
   assert.equal(isPending({}), true)
   assert.equal(isPending({ decision: 'IGNORE' }), false)
-  assert.equal(decisionLabel({ decision: 'REMOVE' }), '게시글 삭제')
+  assert.equal(decisionLabel({ decision: 'REMOVE' }), '글 삭제')
   assert.equal(decisionLabel({}), '처리 대기')
 })
 
@@ -30,4 +33,44 @@ test('게시판에는 다른 사람 글에만 신고가 있고, 관리자 신고
   assert.match(view, /createModerationClient/)
   assert.doesNotMatch(view, />금칙어 관리<|>매니저 관리<|tab === '금칙어'/)
   assert.match(read('../src/AdminApp.vue'), /'\/admin\/moderation'/)
+})
+
+test('채팅 신고는 받은 메시지에만 있고, 관리자는 복사한 원문을 보고 조치함·문제없음으로 처리한다(IMP-101)', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const chat = read('../src/features/chat/views/ChatWorkspace.vue')
+  assert.match(chat, /<button v-if="session\.userId && message\.senderId !== chatUserId" type="button" class="chat-report"[^>]*@click="openReport\(message\)"/)
+  assert.match(read('../src/features/chat/api/chatApi.js'), /report: \(room, message, reason\) => request\(`\/rooms\/\$\{id\(room\)\}\/messages\/\$\{id\(message\)\}\/report`, 'POST'/)
+  assert.equal(isChatReport({ messageId: 'm1' }), true)
+  assert.equal(isChatReport({ postId: 'p1' }), false)
+  assert.equal(decisionLabel({ decision: 'RESOLVE' }), '조치함')
+  assert.match(read('../src/views/admin/AdminModerationView.vue'), /v-if="!isPostReport\(report\)"[^>]*@click="decide\(report, 'RESOLVE'\)"/)
+})
+
+test('댓글과 이용자도 신고하고, 글이면 가리기·삭제를, 이용자면 조치함을 쓴다', async () => {
+  const sent = []
+  const request = async (path, options = {}) => { sent.push([options.method, path, JSON.parse(options.body)]); return {} }
+  await createCommunityClient({ request }).reportComment('c1', 'p/1', 'm1', ' 욕설 ')
+  await createShareClient({ request }).reportUser('u/1', '사칭')
+  assert.deepEqual(sent, [
+    ['POST', '/api/communities/c1/posts/p%2F1/comments/m1/report', { reason: '욕설' }],
+    ['POST', '/api/users/u%2F1/report', { reason: '사칭' }],
+  ])
+  assert.deepEqual([{ postId: 'p' }, { postId: 'p', commentId: 'c' }, { messageId: 'm' }, { targetUserId: 'u' }].map(isPostReport), [true, true, false, false])
+  assert.equal(isUserReport({ targetUserId: 'u' }), true)
+  assert.deepEqual([{ senderId: 's' }, { targetUserId: 't' }, { authorId: 'a' }, {}].map(reportedUser), ['s', 't', 'a', ''])
+})
+
+test('신고 사유는 고른 구분과 설명을 한 줄로 보내고, 기타는 설명이 있어야 한다', () => {
+  assert.equal(reportText('광고·도배', ' 같은 글 반복 '), '광고·도배: 같은 글 반복')
+  assert.equal(reportText('광고·도배', ' '), '광고·도배')
+  assert.deepEqual([canReport('', '설명'), canReport('기타', ' '), canReport('기타', '설명'), canReport('개인정보 노출', '')], [false, false, true, true])
+  assert.ok(Math.max(...REPORT_REASONS.map((kind) => reportText(kind, 'x'.repeat(180)).length)) <= 200, '서버 한도 200자')
+})
+
+test('운영자 이름과 연락처는 둘 다 있어야 보이고, 이메일이 아니면 버린다', () => {
+  assert.equal(readOperator().ready, false)
+  assert.equal(readOperator({ VITE_OPERATOR_NAME: '운영자' }).ready, false)
+  assert.equal(readOperator({ VITE_OPERATOR_NAME: '운영자', VITE_OPERATOR_EMAIL: 'javascript:alert(1)' }).email, '')
+  const set = readOperator({ VITE_OPERATOR_NAME: ' 운영자 ', VITE_OPERATOR_EMAIL: 'help@example.com' })
+  assert.deepEqual([set.ready, set.name], [true, '운영자'])
 })

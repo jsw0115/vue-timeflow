@@ -5,6 +5,7 @@ import kr.timebar.diary.chat.domain.ChatTags;
 import kr.timebar.diary.chat.domain.ChatSearch;
 import kr.timebar.diary.chat.infrastructure.jdbc.ChatRepository;
 import kr.timebar.diary.common.ApiException;
+import kr.timebar.diary.common.BlockedWords;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.UlidGenerator;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -44,6 +45,7 @@ public class ChatService {
         if ("GROUP".equals(kind) && (name==null||name.isBlank()||name.strip().length()>80)) throw new ApiException(ErrorCode.VALIDATION_FAILED,"그룹 이름을 입력해주세요.");
         // 어느 쪽이든 차단한 사용자와는 새 대화를 시작하지 않는다. 이미 있는 개인 대화를 다시 여는 요청도 같고, 기존 그룹방은 그대로 둔다
         for (var other : ids) if (identity.blocked(user, other)) throw new ApiException(ErrorCode.FORBIDDEN,"대화할 수 없는 사용자가 포함되어 있습니다.");
+        if ("GROUP".equals(kind)) BlockedWords.check(name);
         ids.add(user);
         // Lock identities in a stable order, serializing concurrent DM creation.
         for (var id : ids) repo.syncPerson(identity.requireActive(id));
@@ -67,6 +69,11 @@ public class ChatService {
         return new Page<>(page.stream().map(id->repo.room(id,user)).toList(),more?page.get(page.size()-1):null,more);
     }
     @Transactional(readOnly=true) public Room room(String user,String id) { active(user); return repo.room(id,user); }
+    /** 신고하려는 메시지. 지금 참여한 대화에서 다른 사람이 보낸 것만 돌려준다. */
+    @Transactional(readOnly=true) public Message received(String user,String room,String message) {
+        active(user); repo.requireMember(room,user);
+        return repo.message(room,message).filter(item -> !item.senderId().equals(user)).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND,"메시지를 찾을 수 없어요."));
+    }
     @Transactional(readOnly=true) public Page<Message> messages(String user,String room,Long before,Long after,int limit,String tag) {
         active(user); repo.requireMember(room,user);
         if (before!=null && after!=null || before!=null && before<1 || after!=null && after<0) throw new ApiException(ErrorCode.VALIDATION_FAILED);
@@ -97,6 +104,7 @@ public class ChatService {
         if("DM".equals(locked.get("kind"))) for(String member:Objects.toString(locked.get("direct_key"),"").split(":"))
             if(!member.isEmpty()&&!member.equals(user)&&identity.blocked(user,member)) throw new ApiException(ErrorCode.FORBIDDEN,"이 대화에는 더 이상 메시지를 보낼 수 없습니다.");
         for(String member:mentions) { identity.requireActive(member);repo.requireMember(room,member); }
+        BlockedWords.check(body);
         var tags=ChatTags.extract(body);
         long seq=((Number)locked.get("last_sequence")).longValue()+1;
         repo.jdbc().update("INSERT INTO chat_message(id,room_id,sequence_no,sender_id,client_message_id,body) VALUES (?,?,?,?,?,?)",UlidGenerator.newUlid(),room,seq,user,clientId,body.strip());

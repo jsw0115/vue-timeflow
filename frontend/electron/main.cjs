@@ -2,7 +2,7 @@ const { app, BrowserWindow, dialog, net, protocol, session, shell } = require('e
 const fs = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
-const { openLogin, readLogin, writeLogin } = require('./login.cjs')
+const { openLogin, readLogin, writeLogin, savingLogin } = require('./login.cjs')
 
 const isDevelopment = !app.isPackaged
 // 앱 화면의 주소. 창은 이 아래에서만 움직이고, 새 창으로 여는 앱 화면은 관리자뿐이다
@@ -115,7 +115,7 @@ function guardWindow(window) {
     return { ...login, keeps: login.keeps && window === mainWindow }
   }))
   // 주 창만 쓴다. 관리자 창에서 따로 로그인하거나 만료돼도 주 창의 로그인을 덮거나 지우지 않는다
-  window.webContents.ipc.handle('timeflow:login:write', fromApp((value) => { if (window === mainWindow) writeLogin(value) }))
+  window.webContents.ipc.handle('timeflow:login:write', fromApp((value) => (window === mainWindow ? writeLogin(value) : undefined)))
 
   // 링크나 떨어뜨린 파일이 창을 앱 밖으로 옮기지 못한다
   window.webContents.on('will-navigate', (event) => {
@@ -177,16 +177,18 @@ if (isDevelopment) {
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', () => {
+    // 키체인이 허락을 묻는 동안에는 아직 창이 없다. 곧 열린다
+    if (!mainWindow) return
     // macOS는 창을 모두 닫아도 앱이 남는다
     if (mainWindow.isDestroyed()) return createWindow()
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.focus()
   })
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     protocol.handle('timebar', serveDist)
     // 창마다 걸면 같은 결과가 겹쳐 간다. 모든 창이 이 세션을 쓴다
     session.defaultSession.on('will-download', reportDownload)
-    openLogin()
+    await openLogin()
     createWindow()
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
   })
@@ -197,6 +199,13 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   quitting = true
   mainWindow.close()
+})
+// 바뀐 토큰을 쓰기 전에 끝나면 다음에 앞의 토큰으로 열려 로그인이 끊긴다. 쓰고 나서 끝낸다
+app.on('will-quit', (event) => {
+  const saving = savingLogin()
+  if (!saving) return
+  event.preventDefault()
+  saving.then(() => app.quit())
 })
 // 멈춘 끝내기는 관리자 창까지 모두 사라진 뒤에 마저 한다
 app.on('window-all-closed', () => { if (quitting || process.platform !== 'darwin') app.quit() })

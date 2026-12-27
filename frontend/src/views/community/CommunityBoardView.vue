@@ -4,12 +4,14 @@ import { tr } from '../../store/locale'
 import { computed, reactive, ref, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import SubPageHeader from '../../components/SubPageHeader.vue'
+import ReportModal from '../../components/ReportModal.vue'
 import RichText from '../../components/RichText.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { communityClient } from '../../features/community/community.js'
 import { communityErrorText, localTime } from '../../features/community/communityClient.mjs'
+import { shareClient } from '../../features/share/share.js'
 import { useCommunity } from '../../features/community/useCommunity.js'
 
 const router = useRouter()
@@ -59,16 +61,29 @@ async function remove(post) {
   }))) return
   if (await run('delete:' + post.id, () => communityClient.deletePost(id.value, post), tr('글을 삭제했어요.'))) await loadPosts()
 }
-/* 다른 사람 글 신고. 사유는 운영자만 보고, 처리 결과는 신고한 사람에게 따로 알리지 않는다(서버에 알림이 없다) */
-const reporting = reactive({})
-function openReport(post) {
-  if (post.id in reporting) delete reporting[post.id]
-  else reporting[post.id] = ''
+/* 다른 사람의 글·댓글 신고. 서버가 신고한 글을 나에게는 더 보이지 않게 하므로 다시 불러온다 */
+const reporting = ref(null)
+const SENT = '신고했어요. 이 글은 나에게 더 보이지 않고, 운영자가 확인하면 알림으로 결과를 알려 드려요.'
+function openReport(post, comment = null) { reporting.value = { post, comment } }
+const sendReport = (reason) => (reporting.value.comment
+  ? communityClient.reportComment(id.value, reporting.value.post.id, reporting.value.comment.id, reason)
+  : communityClient.report(id.value, reporting.value.post.id, reason))
+async function reportSent() {
+  const { post, comment } = reporting.value
+  reporting.value = null
+  error.value = ''
+  notice.value = tr(SENT)
+  if (comment && open[post.id]) open[post.id] = { ...open[post.id], items: open[post.id].items.filter((item) => item.id !== comment.id) }
+  await loadPosts()
 }
-async function sendReport(post) {
-  const reason = String(reporting[post.id] ?? '').trim()
-  if (!reason) { error.value = tr('신고 사유를 적어 주세요.'); return }
-  if (await run('report:' + post.id, () => communityClient.report(id.value, post.id, reason), tr('신고했어요. 운영자가 확인해요.'))) delete reporting[post.id]
+async function block(author) {
+  if (!(await tbConfirm({
+    tone: 'destructive',
+    title: tr('{name}님을 차단할까요?', { name: author.name || tr('이름 없음') }),
+    description: tr('서로의 글과 댓글이 보이지 않고 친구 관계가 끊겨요. 내가 만든 그룹에서도 상대가 빠져요. 차단은 친구 화면에서 풀 수 있지만 끊긴 관계는 돌아오지 않아요.'),
+    confirmLabel: tr('차단하기'),
+  }))) return
+  if (await run('block:' + author.id, () => shareClient.block(author.authorId), tr('{name}님을 차단했어요.', { name: author.name || tr('이름 없음') }))) await loadPosts()
 }
 async function toggleComments(post) {
   if (open[post.id]) { delete open[post.id]; return }
@@ -121,16 +136,14 @@ const canDelete = (post) => post.authorId === session.userId || isOwner.value
             <button type="button" class="button-secondary" :disabled="!!busy" @click="toggleLike(p)">{{ p.liked ? tr('좋아요 취소') : tr('좋아요') }} <span class="figure">{{ p.likes }}</span></button>
             <button type="button" class="button-secondary" :aria-expanded="!!open[p.id]" @click="toggleComments(p)">{{ tr('댓글') }} <span class="figure">{{ p.comments }}</span></button>
             <button v-if="canDelete(p)" type="button" class="button-secondary" :disabled="!!busy" @click="remove(p)">{{ tr('삭제') }}</button>
-            <button v-if="p.authorId !== session.userId" type="button" class="button-text" :aria-expanded="reporting[p.id] !== undefined" @click="openReport(p)">{{ tr('신고') }}</button>
+            <button v-if="p.authorId !== session.userId" type="button" class="button-text" :disabled="!!busy" @click="openReport(p)">{{ tr('신고') }}</button>
+            <button v-if="p.authorId !== session.userId" type="button" class="button-text" :disabled="!!busy" @click="block(p)">{{ tr('차단') }}</button>
           </div>
-          <form v-if="reporting[p.id] !== undefined" class="board-reply" @submit.prevent="sendReport(p)">
-            <label class="input-field">{{ tr('신고 사유(운영자만 봐요)') }}<input v-model="reporting[p.id]" maxlength="200" required :placeholder="tr('예: 광고성 게시물')" /></label>
-            <button type="submit" class="button-secondary" :disabled="!!busy || !String(reporting[p.id] ?? '').trim()">{{ tr('신고하기') }}</button>
-          </form>
+          <p v-if="p.hiddenAt" class="input-field-help">{{ tr('신고가 들어와 운영자가 확인하는 동안 다른 사람에게 보이지 않아요. 길어도 30일이에요.') }}</p>
           <div v-if="open[p.id]" class="board-comments">
             <p v-if="open[p.id].status === 'loading'" class="input-field-help" role="status">{{ tr('댓글을 불러오는 중이에요.') }}</p>
             <p v-else-if="open[p.id].status === 'error'" class="input-field-help" data-state="error" role="alert">{{ tr('댓글을 불러오지 못했어요. 댓글 버튼을 다시 눌러 주세요.') }}</p>
-            <div v-for="c in open[p.id].items" :key="c.id" class="event"><span class="board-name"><b>{{ c.name || tr('이름 없음') }}</b><small>{{ c.body }}</small></span></div>
+            <div v-for="c in open[p.id].items" :key="c.id" class="event"><span class="board-name"><b>{{ c.name || tr('이름 없음') }}</b><small>{{ c.body }}</small></span><button v-if="c.authorId !== session.userId" type="button" class="button-text" :aria-label="tr('{name}님의 댓글 신고', { name: c.name || tr('이름 없음') })" @click="openReport(p, c)">{{ tr('신고') }}</button></div>
             <p v-if="open[p.id].status === 'ready' && !open[p.id].items.length" class="input-field-help">{{ tr('아직 댓글이 없어요.') }}</p>
             <form class="board-reply" @submit.prevent="reply(p)">
               <label class="input-field">{{ tr('댓글') }}<input v-model="replies[p.id]" maxlength="20000" :placeholder="tr('응원 한마디를 남겨 보세요')" /></label>
@@ -141,6 +154,7 @@ const canDelete = (post) => post.authorId === session.userId || isOwner.value
         <p v-if="!sorted.length" class="empty-state">{{ tr('아직 남긴 인증 글이 없어요. 위에서 첫 인증을 남겨 보세요.') }}</p>
       </template>
     </template>
+    <ReportModal v-if="reporting" :title="reporting.comment ? tr('댓글 신고') : tr('글 신고')" :quote="(reporting.comment ?? reporting.post).body" :note="tr('이 글과 쓴 사람, 신고 사유를 운영자에게 보내요. 쓴 사람에게는 누가 신고했는지 알리지 않아요.')" :submit="sendReport" @close="reporting = null" @sent="reportSent" />
   </template>
 </template>
 

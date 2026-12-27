@@ -134,7 +134,7 @@ async function save() {
           <div class="composer-swatches"><button v-for="s in swatches" :key="s.cat" type="button" class="composer-swatch" :data-cat="s.cat" :title="tr(s.name)" :aria-label="tr(s.name)" :aria-pressed="draft.color === s.base ? 'true' : 'false'" @click="draft.color = s.base"></button></div>
           <span v-if="!swatches.some(s => s.base === draft.color)" class="input-field-help">{{ tr('견본에 없는 색이라 지금 색을 그대로 저장해요. 견본을 누르면 바뀌어요.') }}</span>
         </div>
-        <p v-if="storageMode === 'server'" class="input-field-help">{{ tr('로그인 상태에서는 참석자를 고를 수 없어요. 주소록은 아직 이 브라우저에만 있어서 계정에 참석자로 저장할 수 없어요.') }}</p>
+        <p v-if="storageMode === 'server'" class="input-field-help">{{ tr('로그인 상태에서는 아직 주소록 연락처를 참석자로 고를 수 없어요.') }}</p>
         <fieldset v-else class="composer-attendees"><legend>{{ tr('참석자 ({n}명)', { n: draft.attendeeIds.length }) }}</legend><input v-model="attendeeQuery" type="search" :placeholder="tr('주소록에서 이름 검색')" /><label v-for="person in attendees" :key="person.id" class="check-field"><input type="checkbox" :checked="draft.attendeeIds.includes(person.id)" @change="toggleValue(draft.attendeeIds, person.id)" />{{ person.name }}</label></fieldset>
       </template>
       <template v-if="kind === '루틴'">

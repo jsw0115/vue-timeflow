@@ -1,0 +1,42 @@
+name: 버그 신고
+description: 기능이 예상과 다르게 움직일 때
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "보안 취약점은 여기에 쓰지 말고 Security 탭의 비공개 신고를 써 주세요. 비밀번호, 토큰, 실제 개인정보도 적지 마세요."
+  - type: input
+    id: screen
+    attributes:
+      label: 화면이나 기능
+      placeholder: "예: 할 일 /tasks"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 다시 일으키는 순서
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대한 결과와 실제 결과
+    validations:
+      required: true
+  - type: dropdown
+    id: login
+    attributes:
+      label: 로그인 상태
+      description: 로그아웃 상태에서는 기록을 브라우저에만 저장합니다.
+      options: [로그인함, 로그아웃함, 모름]
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 환경
+      placeholder: "브라우저나 앱, 운영체제, 커밋 번호"

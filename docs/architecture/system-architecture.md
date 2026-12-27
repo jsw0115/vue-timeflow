@@ -33,9 +33,9 @@ flowchart TB
 | 영역 | 저장소 근거 | 역할·선택 이유와 한계 |
 | --- | --- | --- |
 | 웹 | Vue 3, Vue Router, Vite | 컴포넌트·라우팅·개발 프록시. JS 중심이며 TypeScript 전역 타입 검사 상태는 아님 |
-| 모바일 | Capacitor 7 계열 | 웹 산출물 포장. 권한·알림·인증·결제·실기기 검수 별도 |
+| 모바일 | Capacitor 8 계열 | 웹 산출물 포장. 권한·알림·인증·결제·실기기 검수 별도 |
 | 데스크톱 | Electron, electron-builder | 웹 UI 재사용. 설치·서명·OS별 검수 별도 |
-| API | Java 17, Spring Boot 3.5.16 | HTTP·검증·보안·서비스·트랜잭션. Gradle Wrapper 사용 |
+| API | Java 17, Spring Boot 4.2.1 | HTTP·검증·보안·서비스·트랜잭션. Gradle Wrapper 사용 |
 | 영속성 | JPA, Querydsl, JDBC | 엔티티·검색·신규 기능 저장. 모든 도메인이 같은 ORM 방식은 아님 |
 | DB | MySQL 8.4, Flyway | 영속 저장·증분 migration. JPA는 validate |
 | 실시간 | Redis 7.4, REST·SSE | 채팅 이벤트·입력 중·활성 상태. 장기 메시지는 MySQL |

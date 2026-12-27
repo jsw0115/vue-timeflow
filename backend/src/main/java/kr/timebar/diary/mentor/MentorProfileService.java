@@ -58,6 +58,7 @@ public class MentorProfileService {
         FeatureInput.choice(body, "status", "DRAFT", "PUBLIC", "RESTING");
         String status = FeatureInput.text(body, "status");
         long version = (long) FeatureInput.number(body, "version", 0, Long.MAX_VALUE, true);
+        kr.timebar.diary.common.BlockedWords.check(body.get("intro"), body.get("jobSub"), body.get("industry"));
         Object[] values = {
             option(body, "employment", MentorValues.EMPLOYMENTS), text(body, "jobSub", "직무 소분류", 40, false),
             text(body, "industry", "업종", 40, false), option(body, "companySize", MentorValues.COMPANY_SIZES),

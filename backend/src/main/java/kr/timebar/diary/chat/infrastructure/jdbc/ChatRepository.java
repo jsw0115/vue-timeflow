@@ -94,6 +94,9 @@ public class ChatRepository {
     public Optional<Message> retry(String room, String sender, String clientId) {
         return jdbc.query(MESSAGES + "WHERE m.room_id=? AND m.sender_id=? AND m.client_message_id=?", MESSAGE,room,sender,clientId).stream().findFirst().map(this::decorate);
     }
+    public Optional<Message> message(String room, String id) {
+        return jdbc.query(MESSAGES + "WHERE m.room_id=? AND m.id=?", MESSAGE,room,id).stream().findFirst();
+    }
     public List<Message> messages(String room, Long before, Long after, int limit, String tag) {
         return jdbc.query(MESSAGES + "WHERE m.room_id=? AND (? IS NULL OR m.sequence_no<?) AND (? IS NULL OR m.sequence_no>?) AND (? IS NULL OR EXISTS(SELECT 1 FROM chat_message_tag mt JOIN chat_tag t ON t.id=mt.tag_id WHERE mt.message_id=m.id AND t.name=?)) ORDER BY m.sequence_no "
                 + (after == null ? "DESC" : "ASC") + " LIMIT ?", MESSAGE,room,before,before,after,after,tag,tag,limit).stream().map(this::decorate).toList();

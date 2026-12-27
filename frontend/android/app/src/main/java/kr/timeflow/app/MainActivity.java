@@ -7,6 +7,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Window;
 import androidx.core.graphics.ColorUtils;
+import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -56,14 +57,15 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PdfExportPlugin.class);
         super.onCreate(savedInstanceState);
         lockPhoneToPortrait(getResources().getConfiguration());
-        // Android 15부터 웹뷰의 여백에는 키보드가 빠져 있어 그만큼 더 올린다. 14까지는 adjustResize가 줄이므로 또 올리면 두 번 줄어든다
+        // Android 15부터 화면이 시스템 줄과 키보드 뒤까지 그려진다. 웹뷰를 그 안쪽에 놓는다. 14까지는 시스템이 놓으므로 또 넣으면 두 번 줄어든다
         // 플러그인의 resizeOnFullScreen은 숫자 칸과 글자 칸을 오가며 높이가 바뀔 때 맞추지 않는다
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (view, insets) -> {
-                int bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom;
+                Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
                 int keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-                view.setPadding(0, 0, 0, Math.max(0, keyboard - bars));
-                return insets;
+                view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboard));
+                // 이미 비켜 놓았으므로 웹뷰에는 알리지 않는다. 알리면 화면의 safe-area 여백이 겹친다
+                return WindowInsetsCompat.CONSUMED;
             });
         }
     }

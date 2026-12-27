@@ -1,4 +1,4 @@
-// 본인 탈퇴 신청·취소와 닫히는 시각을 처리한다. 신청 뒤 30일이 지나면 UserEntity.isActive가 계정을 닫고 자료는 지우지 않는다(탈퇴 설계).
+// 본인 탈퇴 신청·취소와 닫히는 시각을 처리한다. 신청 뒤 30일이 지나면 UserEntity.isActive가 계정을 닫고 자료는 AccountPurge가 지운다(탈퇴 설계).
 package kr.timebar.diary.operations;
 
 import kr.timebar.diary.auth.AccountRole;

@@ -1,7 +1,7 @@
 // 30일 지난 선배 신청 정리와 인증 만료 30·7일 전 알림을 H2로 확인한다.
 package kr.timebar.diary.mentor;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.contract.NotificationRefreshController;
 import kr.timebar.diary.feature.FeatureStore;

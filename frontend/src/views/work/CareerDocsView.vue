@@ -641,6 +641,8 @@ function onVisibilityChange(v) {
 
     <h3 style="margin: 24px 0 12px">{{ tr('열람 기록') }}</h3>
     <section class="card">
+      <p class="form-note">{{ tr('이 브라우저에서 내가 문서를 만들거나 내보내고 공개 범위를 바꾼 기록이에요. 다른 사람이 공개 링크를 연 기록은 남지 않아요.') }}</p>
+      <p v-if="!workPrivacy.accessLog.length" class="empty-state">{{ tr('아직 남은 기록이 없어요.') }}</p>
       <div class="event" v-for="a in workPrivacy.accessLog" :key="a.id">
         <i></i>
         <span style="flex: 1"><b>{{ a.what }}</b><small>{{ tr(a.who) }} · {{ tr(a.from) }}</small></span>

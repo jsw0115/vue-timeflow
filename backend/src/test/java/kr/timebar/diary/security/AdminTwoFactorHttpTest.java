@@ -1,8 +1,8 @@
 // 관리자 로그인의 확인표와 코드 확인, 토큰에 싣는 확인 시각(a2), 관리자 API의 428, 인증 앱 등록·바꾸기·초기화를 실제 보안 필터·SQL 트랜잭션으로 검증한다(DEC-154·155).
 package kr.timebar.diary.security;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -35,8 +35,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -44,6 +44,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -102,6 +103,7 @@ class AdminTwoFactorHttpTest {
     private static final Duration MINUTE = Duration.ofMinutes(1), RECENT = Duration.ofMinutes(10), CHECKED = Duration.ofHours(8);
 
     @Autowired MockMvc mvc;
+    @Autowired kr.timebar.diary.auth.SignupLimiter signupLimiter;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
@@ -116,8 +118,8 @@ class AdminTwoFactorHttpTest {
 
     record Reply(int status, JsonNode body, Cookie cookie) {
         JsonNode data() { return body.path("data"); }
-        List<String> keys() { var keys = new ArrayList<String>(); data().fieldNames().forEachRemaining(keys::add); return keys; }
-        String text(String key) { return data().path(key).asText(); }
+        List<String> keys() { var keys = new ArrayList<String>(); data().propertyNames().forEach(keys::add); return keys; }
+        String text(String key) { return data().path(key).asString(); }
     }
     record Route(HttpMethod method, String path) { }
 
@@ -147,7 +149,9 @@ class AdminTwoFactorHttpTest {
 
     private UserEntity member() throws Exception {
         String email = UUID.randomUUID() + "@example.test";
-        assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true), null).status());
+        // 한 시험에서 20번 넘게 가입한다
+        ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
+        assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true, "over14", true), null).status());
         return users.findByEmail(email).orElseThrow();
     }
     private UserEntity promoted(UserEntity user) {
@@ -172,8 +176,8 @@ class AdminTwoFactorHttpTest {
 
     private Reply post(String path, String token, Object body) throws Exception { return call(HttpMethod.POST, path, token, body, null); }
     private static void refused(int status, String message, Reply reply) {
-        assertEquals(status, reply.status(), reply.body().path("message").asText()); // 본문 전체는 남기지 않는다(토큰·복구 코드)
-        assertEquals(message, reply.body().path("message").asText());
+        assertEquals(status, reply.status(), reply.body().path("message").asString()); // 본문 전체는 남기지 않는다(토큰·복구 코드)
+        assertEquals(message, reply.body().path("message").asString());
         assertTrue(reply.data().isNull(), "거절한 답에는 아무것도 없다");
         assertNull(reply.cookie());
     }
@@ -307,12 +311,12 @@ class AdminTwoFactorHttpTest {
     @Test void onlyTheThreeLoginStepsArePublic() throws Exception {
         String closed = ErrorCode.TOKEN_INVALID.defaultMessage();
         for (String step : List.of("setup", "confirm", "verify")) {
-            assertNotEquals(closed, call(HttpMethod.POST, "/api/auth/2fa/" + step, null, Map.of(), null).body().path("message").asText(), step);
+            assertNotEquals(closed, call(HttpMethod.POST, "/api/auth/2fa/" + step, null, Map.of(), null).body().path("message").asString(), step);
         }
         for (String path : List.of("/api/auth/2fa", "/api/auth/2fa/other", "/api/auth/2fa/verify/more")) {
             var reply = call(HttpMethod.POST, path, null, Map.of(), null);
             assertEquals(401, reply.status(), path);
-            assertEquals(closed, reply.body().path("message").asText(), path);
+            assertEquals(closed, reply.body().path("message").asString(), path);
         }
     }
 
@@ -321,7 +325,7 @@ class AdminTwoFactorHttpTest {
         var reply = login(user, PASSWORD, null);
 
         assertEquals(200, reply.status());
-        assertEquals("로그인되었습니다.", reply.body().path("message").asText());
+        assertEquals("로그인되었습니다.", reply.body().path("message").asString());
         assertEquals(List.of("userId", "email", "nickname", "role", "accessToken", "refreshToken"), reply.keys());
         assertNotNull(reply.cookie());
         var renewed = refresh(reply.text("refreshToken"));
@@ -434,7 +438,7 @@ class AdminTwoFactorHttpTest {
             assertFalse(Set.of(401, 403, 428).contains(status(route.method(), route.path(), fresh)), route.toString());
         }
         assertEquals(200, status(HttpMethod.GET, "/api/user/profile", old));
-        assertEquals("코드를 한 번 더 확인해 주세요", call(HttpMethod.GET, "/api/admin/stats", old, null, null).body().path("message").asText());
+        assertEquals("코드를 한 번 더 확인해 주세요", call(HttpMethod.GET, "/api/admin/stats", old, null, null).body().path("message").asString());
     }
 
     /** 컨트롤러가 없는 경로와 메서드도 닫혀 있다. 확인을 받는 두 요청만 오래된 확인으로 부를 수 있다. */
@@ -495,7 +499,7 @@ class AdminTwoFactorHttpTest {
         assertEquals("code", login(admin, PASSWORD, null).text("twoFactor"));
         assertEquals(0, failures(admin.getId()));
         assertEquals(List.of(Map.of("action", "TWO_FACTOR_REGISTER", "actor", admin.getId(), "target", admin.getId(), "detail", Map.of())), audits("TWO_FACTOR_REGISTER"));
-        ok(post("/api/auth/2fa/verify", null, Map.of("challenge", challenge(admin), "recoveryCode", done.data().path("recoveryCodes").path(3).asText())));
+        ok(post("/api/auth/2fa/verify", null, Map.of("challenge", challenge(admin), "recoveryCode", done.data().path("recoveryCodes").path(3).asString())));
     }
 
     @Test void loginCodeIssuesTokens() throws Exception {
@@ -728,7 +732,7 @@ class AdminTwoFactorHttpTest {
             };
             // 계정 버전만 올린다. refresh 토큰의 폐기에 기대지 않는지 본다
             var reply = overlapped(() -> jdbc.update("UPDATE users SET auth_version=auth_version+1 WHERE id=?", admin.id()), () -> post("/api/admin/2fa/" + path, access, body));
-            assertEquals(401, reply.status(), path + reply.body().path("message").asText());
+            assertEquals(401, reply.status(), path + reply.body().path("message").asString());
             assertEquals(1, liveTokens(admin.id()), path);
             assertArrayEquals(pending, twoFactor.pending(admin.id()).orElseThrow(), path);
             assertTrue(twoFactor.useRecoveryCode(admin.id(), admin.codes().get(0)), path);
@@ -763,7 +767,7 @@ class AdminTwoFactorHttpTest {
         String next = login(admin.user(), PASSWORD, done.cookie()).text("challenge");
         assertEquals(jwt.parse(done.cookie().getValue()).getId(), jwt.parse(next).getId());
         refused(400, WRONG_RECOVERY, post("/api/auth/2fa/verify", null, Map.of("challenge", next, "recoveryCode", admin.codes().get(0))));
-        ok(post("/api/auth/2fa/verify", null, Map.of("challenge", next, "recoveryCode", done.data().path("recoveryCodes").path(0).asText())));
+        ok(post("/api/auth/2fa/verify", null, Map.of("challenge", next, "recoveryCode", done.data().path("recoveryCodes").path(0).asString())));
         refused(409, RESTART, post("/api/admin/2fa/confirm", done.text("accessToken"), Map.of("code", "000000")));
     }
 
@@ -808,7 +812,7 @@ class AdminTwoFactorHttpTest {
         assertEquals(10, reply.data().path("recoveryCodes").size());
         assertEquals(10, twoFactor.recoveryLeft(admin.id()));
         for (String old : List.of(admin.codes().get(0), overlapping.get(0))) assertFalse(twoFactor.useRecoveryCode(admin.id(), old));
-        assertTrue(twoFactor.useRecoveryCode(admin.id(), reply.data().path("recoveryCodes").path(9).asText()));
+        assertTrue(twoFactor.useRecoveryCode(admin.id(), reply.data().path("recoveryCodes").path(9).asString()));
         assertEquals(1, audits("TWO_FACTOR_RECOVERY_CODES").size());
         assertEquals(Map.of("enabled", true, "locked", false, "recoveryLeft", 9), mapper.convertValue(ok(call(HttpMethod.GET, "/api/admin/2fa", access, null, null)).data(), Map.class));
     }
@@ -872,7 +876,7 @@ class AdminTwoFactorHttpTest {
         var unregistered = admin();
         var listed = ok(call(HttpMethod.GET, "/api/admin/users?size=100", boss, null, null)).data().path("items");
         for (var item : listed) {
-            String id = item.path("id").asText();
+            String id = item.path("id").asString();
             if (id.equals(moved.id())) assertTrue(item.path("twoFactor").asBoolean());
             if (id.equals(unregistered.getId())) assertFalse(item.path("twoFactor").asBoolean(true));
             if (id.equals(member.getId())) assertFalse(item.has("twoFactor"));
@@ -1590,15 +1594,15 @@ class AdminTwoFactorHttpTest {
         String wrong = wrongCode(id), first = newAppCode(id); secret.addAll(List.of(wrong, first));
         post("/api/auth/2fa/confirm", null, Map.of("challenge", challenge, "code", wrong));
         var done = ok(post("/api/auth/2fa/confirm", null, Map.of("challenge", challenge, "code", first)));
-        done.data().path("recoveryCodes").forEach(code -> secret.add(code.asText()));
+        done.data().path("recoveryCodes").forEach(code -> secret.add(code.asString()));
         for (int i = 0; i < 5; i++) post("/api/admin/2fa/verify", done.text("accessToken"), Map.of("recoveryCode", "WRONG" + i));
         jdbc.update("DELETE FROM login_throttle");
-        var again = ok(post("/api/admin/2fa/verify", done.text("accessToken"), Map.of("recoveryCode", done.data().path("recoveryCodes").path(0).asText())));
+        var again = ok(post("/api/admin/2fa/verify", done.text("accessToken"), Map.of("recoveryCode", done.data().path("recoveryCodes").path(0).asString())));
         secret.add(ok(post("/api/admin/2fa/setup", again.text("accessToken"), Map.of("password", PASSWORD))).text("key"));
         String second = newAppCode(id); secret.add(second);
         var changed = ok(post("/api/admin/2fa/confirm", again.text("accessToken"), Map.of("code", second)));
-        changed.data().path("recoveryCodes").forEach(code -> secret.add(code.asText()));
-        ok(post("/api/admin/2fa/recovery-codes", changed.text("accessToken"), Map.of("password", PASSWORD))).data().path("recoveryCodes").forEach(code -> secret.add(code.asText()));
+        changed.data().path("recoveryCodes").forEach(code -> secret.add(code.asString()));
+        ok(post("/api/admin/2fa/recovery-codes", changed.text("accessToken"), Map.of("password", PASSWORD))).data().path("recoveryCodes").forEach(code -> secret.add(code.asString()));
         for (var reply : List.of(done, again, changed)) secret.addAll(List.of(reply.text("accessToken"), reply.text("refreshToken")));
         for (String code : List.copyOf(secret)) secret.add(TokenHashSupporter.sha256Hex(code));
 

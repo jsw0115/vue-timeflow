@@ -1,7 +1,7 @@
 // 관리자가 등록한 공지가 노출 여부·기간 조건대로 사용자 공지 목록에 보이는지와 권한·version 경계를 검증한다(PR-10 UF-117 7-2).
 package kr.timebar.diary.operations;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.auth.UserRole;
@@ -97,7 +97,7 @@ class NoticeFlowTest {
 
     private String create(Map<String, Object> value) throws Exception {
         String response = mvc.perform(post("/api/admin/notices").contentType(MediaType.APPLICATION_JSON).content(body(value))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        return mapper.readTree(response).path("data").path("id").asText();
+        return mapper.readTree(response).path("data").path("id").asString();
     }
     private String body(Map<String, Object> value) throws Exception { return mapper.writeValueAsString(value); }
     private void authenticate(String user, String role) {

@@ -71,7 +71,7 @@ Summarize the files changed, user-visible behavior changed, verification perform
 
 ## 9. Web and mobile workflow
 
-- The Vue/Vite app and npm lockfile are under `frontend/`; Capacitor 7 uses `frontend/dist`, app ID `kr.timeflow.app`, and the iOS and Android projects already exist. Do not reinitialize or replace them.
+- The Vue/Vite app and npm lockfile are under `frontend/`; Capacitor 8 uses `frontend/dist`, app ID `kr.timeflow.app`, and the iOS and Android projects already exist. Do not reinitialize or replace them.
 - Read `MOBILE_DEVELOPMENT.md` and `.agents/skills/mobile-qa/SKILL.md` before mobile QA. Keep web build behavior and API authentication unchanged.
 - From `frontend/`, use `npm run build:web`, `npm run mobile:sync`, `npm run mobile:ios`, or `npm run mobile:android`. Platform execution requires the matching SDK and virtual device.
 - Vite's `/api` proxy is for web development only. Never expose secrets with `VITE_` variables or broadly disable ATS/Android cleartext restrictions to make a local API work.

@@ -62,7 +62,7 @@ npm run dev
 
 ## 기술·구조·명세
 
-Vue 3·Vue Router·Vite, Java 17·Spring Boot 3.5.16·JPA/Querydsl/JDBC, MySQL 8.4·Flyway, Redis 7.4·REST/SSE, Docker Compose·Nginx·Caddy·GitLab CI를 사용합니다. Capacitor·Electron 포장 구성이 있으며 네이티브 설치·서명·실기기 검수는 별도입니다.
+Vue 3·Vue Router·Vite, Java 17·Spring Boot 4.2.1·JPA/Querydsl/JDBC, MySQL 8.4·Flyway, Redis 7.4·REST/SSE, Docker Compose·Nginx·Caddy·GitLab CI를 사용합니다. Capacitor·Electron 포장 구성이 있으며 네이티브 설치·서명·실기기 검수는 별도입니다.
 
 - [시스템 구성도·기술 스택](docs/architecture/system-architecture.md)
 - [모듈·인터페이스](docs/architecture/modules-and-interfaces.md)

@@ -1,4 +1,4 @@
-// 할 일·지원 마감 알림(Q-32). 모든 계정을 도는 예약 작업 없이, 사용자가 앱·알림함을 열 때 그 사용자의 다가오는 마감만 계산해 알림을 만든다.
+// 할 일·지원 마감·D-Day 알림(Q-32). 모든 계정을 도는 예약 작업 없이, 사용자가 앱·알림함을 열 때 그 사용자의 다가오는 마감만 계산해 알림을 만든다.
 package kr.timebar.diary.records;
 
 import kr.timebar.diary.common.ApiException;
@@ -98,6 +98,16 @@ public class DueReminders {
                 String what = field.equals("deadline") ? "지원 마감" : "면접";
                 created += create(user, "due:" + field + ":" + app.get("id") + ":" + date, "‘" + name + "’ " + what + "이 " + date + "이에요", "/career/applications", Map.of("expiresAt", until.toString()));
             }
+        }
+        // D-Day마다 고른 시점(notifyDays) 가운데 지금 해당하는 가장 가까운 하나만 알린다. 오래 열지 않았어도 지난 시점을 몰아서 만들지 않는다(IMP-103)
+        for (var dday : store.all(user, FeatureType.DDAY)) {
+            LocalDate date;
+            try { date = LocalDate.parse(FeatureInput.text(dday, "date")); } catch (java.time.format.DateTimeParseException e) { continue; }
+            if (today.isAfter(date) || !(dday.get("notifyDays") instanceof List<?> leads)) continue;
+            var lead = leads.stream().mapToInt(value -> ((Number) value).intValue()).filter(value -> !today.isBefore(date.minusDays(value))).min();
+            if (lead.isEmpty()) continue;
+            created += create(user, "due:dday:" + dday.get("id") + ":" + date + ":" + lead.getAsInt(), "‘" + dday.get("title") + "’ D-Day가 " + date + "이에요", "/dday/" + dday.get("id"),
+                    Map.of("expiresAt", day.start(date.plusDays(1)).toString()));
         }
         return created;
     }

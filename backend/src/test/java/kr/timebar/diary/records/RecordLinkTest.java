@@ -1,7 +1,7 @@
 // 할 일·일정·실제 기록 연결의 소유자 검사, 삭제 시 연결만 끊기, 중복 집계 없음을 검증한다(PR-08 1단계, TS-13).
 package kr.timebar.diary.records;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ApiExceptionHandler;
 import kr.timebar.diary.common.ErrorCode;
