@@ -22,8 +22,6 @@
 | 3 | 이용약관과 처리방침은 전문가의 법률 검토를 받지 않았다 | 검토를 받고 [대조표](../policy/terms.md)에 남긴다 |
 | 4 | 운영 서버 주소와 HTTPS가 없다. 심사하는 사람이 로그인할 수 없다 | 서버를 먼저 연다 |
 
-iOS 앱에 들어가는 `KeychainSwift`의 라이선스 원문도 제출 전에 넣는다([라이선스 처리 기준](../policy/open-source-licenses.md), IMP-107).
-
 ## 앱의 현재 값
 
 | 항목 | Android | iOS |

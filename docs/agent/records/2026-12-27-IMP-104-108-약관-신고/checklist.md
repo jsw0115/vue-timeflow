@@ -8,6 +8,6 @@
 - [x] IMP-106 Capacitor 8.7.2, Android API 36 빌드(`674e8006`)
 - [ ] IMP-106 Android 기기 실행, iOS 빌드(기기와 macOS 필요)
 - [x] IMP-107 네이티브 라이브러리 2개의 원문(`674e8006`)
-- [ ] IMP-107 `KeychainSwift` 21.0.0의 원문
+- [x] IMP-107 `KeychainSwift` 21.0.0의 원문
 - [x] IMP-108 목록과 검색(`2a2f4545`)
 - [x] 문서와 전체 회귀(07 RUN-398)

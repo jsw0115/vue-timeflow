@@ -17,6 +17,7 @@ OUT = ROOT / 'THIRD_PARTY_NOTICES.md'
 TEXTS = ROOT / 'frontend/public/licenses.txt'
 SERVER_TEXTS = ROOT / 'backend/licenses.txt'
 ION_LICENSE = ROOT / 'frontend/licenses/ionic-filesystem.txt'
+KEYCHAIN_LICENSE = ROOT / 'frontend/licenses/keychain-swift.txt'
 FONT = ROOT / 'frontend/src/assets/fonts/pretendard/LICENSE.txt'
 LOCK = ROOT / 'frontend/package-lock.json'
 GRADLE = ROOT / 'backend/build.gradle'
@@ -26,7 +27,7 @@ NS = re.compile(r'\{.*?\}')
 
 # Android 앱에 들어가는 네이티브 라이브러리. 2026-12-27에 releaseRuntimeClasspath와 POM에서 옮겼고 모두 Apache-2.0이다.
 # Android 의존성을 바꾸면 frontend/android에서 ./gradlew :app:dependencies --configuration releaseRuntimeClasspath로 다시 확인한다.
-# iOS의 KeychainSwift는 원문을 확인하지 못해 넣지 않았다(IMP-107).
+# iOS의 KeychainSwift는 저장소의 21.0.0 태그에서 확인한 원문을 frontend/licenses에 두었다(IMP-107).
 ANDROID_APACHE = [
     'androidx.activity:activity:1.11.0',
     'androidx.activity:activity-ktx:1.11.0',
@@ -136,6 +137,7 @@ def license_texts():
         groups.setdefault(text or f'패키지에 원문 파일이 없다. 패키지가 적은 라이선스: {license}', []).append(f'{name} {version} ({license})')
     groups[FONT.read_text(encoding='utf-8').strip()] = ['Pretendard 1.3.9 (SIL Open Font License 1.1)']
     groups.setdefault(ION_LICENSE.read_text(encoding='utf-8').strip(), []).append(ION)
+    groups.setdefault(KEYCHAIN_LICENSE.read_text(encoding='utf-8').strip(), []).append('KeychainSwift 21.0.0 (MIT)')
     groups.setdefault(apache_text(), []).append('Android 앱의 네이티브 라이브러리 (Apache-2.0)\n' + '\n'.join(ANDROID_APACHE))
     line = '=' * 32
     parts = [f'Timebar Diary 웹·앱에 들어 있는 외부 소프트웨어와 글꼴의 라이선스 원문\nThird-party software and font licenses included in Timebar Diary\n\npackage-lock.json {digest(LOCK)}']
@@ -312,7 +314,7 @@ def render(server):
 
 ## Android 앱의 네이티브 라이브러리 {len(ANDROID_APACHE)}개
 
-모두 Apache-2.0이다. 이 밖에 Android의 `ionfilesystem-android` 2.0.0과 iOS의 `IONFilesystemLib` 2.0.1은 [MIT](frontend/licenses/ionic-filesystem.txt)다. iOS의 `KeychainSwift`는 원문을 확인하지 못했다.
+모두 Apache-2.0이다. 이 밖에 Android의 `ionfilesystem-android` 2.0.0과 iOS의 `IONFilesystemLib` 2.0.1은 [MIT](frontend/licenses/ionic-filesystem.txt)다. iOS의 `KeychainSwift` 21.0.0도 [MIT](frontend/licenses/keychain-swift.txt)다.
 
 {chr(10).join('- ' + name for name in ANDROID_APACHE)}
 

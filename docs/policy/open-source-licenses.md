@@ -15,7 +15,7 @@
 ## 결론
 
 - Timebar Diary의 소스는 [MIT 라이선스](../../LICENSE)로 공개돼 있다. **지금처럼 전체 소스를 MIT로 공개하는 동안에는** 쓰고 있는 라이브러리 때문에 우리 코드의 라이선스를 바꿀 필요가 없다.
-- 꼭 할 일은 **저작권 표시와 라이선스 원문을 배포물에 함께 넣는 것**이다. 웹, 데스크톱 앱, API 이미지에는 넣었다. 휴대폰 앱의 네이티브 라이브러리도 넣었고, iOS의 `KeychainSwift`만 원문을 확인하지 못해 남았다(IMP-107).
+- 꼭 할 일은 **저작권 표시와 라이선스 원문을 배포물에 함께 넣는 것**이다. 웹, 데스크톱 앱, API 이미지에는 넣었다. 휴대폰 앱의 네이티브 라이브러리도 넣었다(IMP-107).
 - **소스를 비공개로 바꾸거나 API 설치본을 고객에게 납품하려면** 먼저 MySQL 드라이버를 바꾸거나 상용 라이선스를 산다. [MySQL 드라이버](#mysql-드라이버)를 본다.
 
 ## 배포 방식마다 할 일
@@ -127,7 +127,7 @@ Trivy 이미지는 해시로 고정했다. 2026년 3월에 배포 과정이 뚫�
 | 항목 | 상태 |
 | --- | --- |
 | Android 네이티브 라이브러리 | androidx, Kotlin, Cordova 등은 Apache-2.0으로 확인해 `licenses.txt`에 원문을 넣었다. `ionfilesystem-android` 2.0.0은 POM에 라이선스 이름 없이 주소만 있어 [저장소](https://github.com/ionic-team/ion-android-filesystem)의 2.0.0 태그에서 MIT 원문을 확인해 넣었다 |
-| iOS 네이티브 라이브러리 | `KeychainSwift`는 [CocoaPods 안내](https://cocoapods.org/pods/KeychainSwift)에 MIT로 나온다. 쓰는 버전(21.0.0)의 저작권 표시는 확인하지 못했다. 제출 전에 저장소의 LICENSE를 `frontend/licenses`에 옮기고 생성기에 더한다(IMP-107). `IONFilesystemLib` 2.0.1은 [저장소](https://github.com/ionic-team/ion-ios-filesystem)의 2.0.1 태그에서 MIT 원문을 확인해 넣었다 |
+| iOS 네이티브 라이브러리 | `KeychainSwift` 21.0.0은 [저장소](https://github.com/evgenyneu/keychain-swift)의 21.0.0 태그에서 MIT 원문을 확인해 넣었다. `IONFilesystemLib` 2.0.1은 [저장소](https://github.com/ionic-team/ion-ios-filesystem)의 2.0.1 태그에서 MIT 원문을 확인해 넣었다 |
 | `@vue/devtools-api`, `webjars-locator-lite` | 둘 다 MIT라고 적었지만 패키지에 저작권 표시가 없다. 고지에 그 사실을 적었다 |
 | 소스를 계속 공개할지 | `[결정 필요]` 비공개로 바꾸면 MySQL 드라이버부터 바꾼다 |
 | 설치본을 납품할지 | `[결정 필요]` 납품하면 드라이버 소스 제공 방법까지 준비한다 |

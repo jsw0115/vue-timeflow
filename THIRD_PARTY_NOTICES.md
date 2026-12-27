@@ -148,7 +148,7 @@
 
 ## Android 앱의 네이티브 라이브러리 53개
 
-모두 Apache-2.0이다. 이 밖에 Android의 `ionfilesystem-android` 2.0.0과 iOS의 `IONFilesystemLib` 2.0.1은 [MIT](frontend/licenses/ionic-filesystem.txt)다. iOS의 `KeychainSwift`는 원문을 확인하지 못했다.
+모두 Apache-2.0이다. 이 밖에 Android의 `ionfilesystem-android` 2.0.0과 iOS의 `IONFilesystemLib` 2.0.1은 [MIT](frontend/licenses/ionic-filesystem.txt)다. iOS의 `KeychainSwift` 21.0.0도 [MIT](frontend/licenses/keychain-swift.txt)다.
 
 - androidx.activity:activity:1.11.0
 - androidx.activity:activity-ktx:1.11.0
