@@ -33,6 +33,8 @@ const loading = computed(() => onServer.value && eventTemplateStore.state.loadin
 const loadFailed = computed(() => onServer.value && Boolean(eventTemplateStore.state.error) && !eventTemplateStore.state.loaded)
 const notice = ref('')
 const failure = ref('')
+// 계정이 바뀔 때마다 는다. 앞 계정의 늦은 응답이 새 계정의 창을 닫거나 잠금을 풀지 않게 한다
+let epoch = 0
 
 const query = ref('')
 const filters = ref({ category: '전체' })
@@ -63,6 +65,7 @@ const editorState = computed(() => ({ status: saving.value ? 'saving' : editorFa
 const editingBase = ref(null)
 const conflict = ref(null)
 const titleInput = ref(null)
+const durationInput = ref(null)
 let rowFocus = async () => {}
 function empty() {
   return { title: '', color: 'mint', category: '업무', duration: 60 }
@@ -96,20 +99,20 @@ async function save() {
   if (!canSave.value || saving.value || conflict.value) return
   const values = { ...draft.value, title: draft.value.title.trim() }
   if (onServer.value) {
-    const owner = session.userId
+    const mine = epoch
     editorFailure.value = ''
     saving.value = true
     try {
       if (editing.value === 'new') await eventTemplateStore.create(values)
       else await eventTemplateStore.update(editingBase.value, values)
-      if (session.userId !== owner) return
+      if (epoch !== mine) return
       editing.value = null
       rowFocus() // 분류를 바꿔 거르기에서 빠지면 다음 항목으로 간다
     } catch (error) {
-      if (session.userId !== owner) return
+      if (epoch !== mine) return
       if (error.kind === 'conflict' && error.latest) conflict.value = { latest: error.latest }
       else { editorFailure.value = saveFailureMessage(error); editorError.value = error }
-    } finally { saving.value = false }
+    } finally { if (epoch === mine) saving.value = false }
     return
   }
   if (editing.value === 'new') {
@@ -140,7 +143,7 @@ const focusTitle = () => nextTick(() => titleInput.value?.focus())
 // 내 내용으로 다시 저장: 최신 version으로 내 입력을 보낸다. 서버 내용 쓰기: 입력과 작성 중 기준을 최신 값으로 바꾼다
 function keepMine() {
   // 보낼 수 없으면 비교 화면을 남기고 고칠 칸으로 간다
-  if (!canSave.value) return titleInput.value?.focus()
+  if (!canSave.value) return (draft.value.title.trim() ? durationInput : titleInput).value?.focus()
   editingBase.value = { ...conflict.value.latest }
   conflict.value = null
   focusTitle()
@@ -179,18 +182,22 @@ const startChosen = computed(() => /^\d\d:\d\d/.test(when.value.start))
 const blocked = computed(() => (startChosen.value && endMinutes.value >= 1440 ? tr('자정을 넘겨서 만들 수 없어요. 시작 시각을 앞당기거나 템플릿의 소요 시간을 줄여 주세요.') : ''))
 const endTime = computed(() => (startChosen.value && !blocked.value ? clock(endMinutes.value) : ''))
 const canApply = computed(() => Boolean(when.value.date && endTime.value))
-let opening = 0
+const preparing = ref('') // 계정 정보를 읽는 중인 템플릿 id
+const profileMissing = computed(() => dayBoundary.state.status !== 'ready')
 async function openApply(t) {
+  if (preparing.value) return
   notice.value = ''; failure.value = ''
   if (!onServer.value) { notice.value = tr('예시 템플릿이라 실제 일정에는 넣지 않았어요. 로그인하면 템플릿을 저장하고 일정을 만들 수 있어요.'); return }
-  const owner = session.userId, mine = ++opening
+  const mine = epoch
+  preparing.value = t.id
   // 하루 시작 시각을 모르면 새벽에 다음 날이 기본값이 된다. 못 읽었으면 날짜를 비워 직접 고르게 한다
   await dayBoundary.settled()
   if (dayBoundary.state.status !== 'ready') await dayBoundary.load()
-  if (session.userId !== owner || mine !== opening) return
+  if (epoch !== mine) return
+  preparing.value = ''
   const held = unsettledApply(t.id)
   applyFailure.value = ''
-  when.value = { date: held?.startDate ?? (dayBoundary.state.status === 'ready' ? refreshToday() : ''), start: held?.startTime ?? '09:00' }
+  when.value = { date: held?.startDate ?? (profileMissing.value ? '' : refreshToday()), start: held?.startTime ?? '09:00' }
   applyTarget.value = { ...t }
 }
 function closeApply() {
@@ -199,7 +206,7 @@ function closeApply() {
 let alive = true
 onBeforeUnmount(() => { alive = false })
 async function confirmApply() {
-  const t = applyTarget.value, owner = session.userId
+  const t = applyTarget.value, mine = epoch
   if (!t || applying.value || !canApply.value) return
   const { date, start } = when.value
   applying.value = true
@@ -207,19 +214,20 @@ async function confirmApply() {
   try {
     // 템플릿 색 이름은 일정이 받는 색 값이 아니라서 보내지 않는다
     const event = await applyTemplate(t.id, { title: t.title, category: t.category ?? '', startDate: date, endDate: date, startTime: start, endTime: endTime.value })
-    if (!alive || session.userId !== owner) return
+    if (!alive || epoch !== mine) return
     applyTarget.value = null
     await router.push({ path: '/events', query: { id: event.id } })
   } catch (error) {
     // 결과를 모르면 저장하지 못했다고 하지 않고 창의 안내(unsure)로 알린다
-    if (session.userId === owner && !unsettledApply(t.id)) applyFailure.value = saveFailureMessage(error)
-  } finally { applying.value = false }
+    if (epoch === mine && !unsettledApply(t.id)) applyFailure.value = saveFailureMessage(error)
+  } finally { if (epoch === mine) applying.value = false }
 }
 
 // 앞 계정의 창·입력·안내를 바로 비운다
 watch(() => session.userId, () => {
-  opening++
+  epoch++
   editing.value = null; conflict.value = null; applyTarget.value = null
+  saving.value = false; applying.value = false; preparing.value = ''
   notice.value = ''; failure.value = ''
   query.value = ''; filters.value = { category: '전체' }
 }, { flush: 'sync' })
@@ -256,7 +264,7 @@ watch(() => session.userId, () => {
       <span><span v-if="t.category" class="tag">{{ tr(t.category) }}</span></span>
       <span class="figure">{{ tr('{n}분', { n: t.duration }) }}</span>
       <span style="display: flex; gap: 6px">
-        <button class="review" style="margin: 0" @click="openApply(t)">{{ tr('적용') }}</button>
+        <button class="review" style="margin: 0" :aria-busy="preparing === t.id ? 'true' : undefined" :aria-disabled="preparing ? 'true' : undefined" @click="openApply(t)">{{ preparing === t.id ? tr('적용하는 중') : tr('적용') }}</button>
         <button class="review tpl-edit" style="margin: 0" @click="openEdit(t)">{{ tr('수정') }}</button>
         <button class="review" style="margin: 0" @click="remove(t)">{{ tr('삭제') }}</button>
       </span>
@@ -271,7 +279,7 @@ watch(() => session.userId, () => {
     <label class="input-field">{{ tr('템플릿 이름') }}<input ref="titleInput" v-model="draft.title" :placeholder="tr('예: 주간 팀 회의')" autofocus /></label>
     <div class="form-row">
       <label class="input-field">{{ tr('분류') }}<select v-model="draft.category"><option value="업무">{{ tr('업무') }}</option><option value="공부">{{ tr('공부') }}</option><option value="건강">{{ tr('건강') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select></label>
-      <label class="input-field">{{ tr('소요 시간(분)') }}<input type="number" min="1" max="1440" step="1" v-model.number="draft.duration" /></label>
+      <label class="input-field">{{ tr('소요 시간(분)') }}<input ref="durationInput" type="number" min="1" max="1440" step="1" v-model.number="draft.duration" /></label>
     </div>
     <div class="input-field" role="group" :aria-label="tr('색상')">
       {{ tr('색상') }}
@@ -296,7 +304,7 @@ watch(() => session.userId, () => {
     </div>
     <p v-if="blocked" class="input-field-help" data-state="error" role="alert">{{ blocked }}</p>
     <p v-else-if="endTime" class="input-field-help" role="status">{{ tr('끝나는 시각 {time}', { time: endTime }) }}</p>
-    <p v-if="!when.date" class="input-field-help">{{ tr('날짜를 골라 주세요.') }}</p>
+    <p v-if="!when.date" class="input-field-help">{{ profileMissing ? tr('계정 정보를 불러오지 못해 날짜를 채우지 않았어요. 날짜를 골라 주세요.') : tr('날짜를 골라 주세요.') }}</p>
     <p v-if="unsure" class="input-field-help" data-state="error" role="alert">{{ tr('앞서 보낸 일정이 만들어졌는지 확인하지 못했어요. 다시 누르면 지금 고른 날짜와 시각으로 일정 하나만 남아요.') }}</p>
     <p v-if="applyFailure" class="input-field-help" data-state="error" role="alert">{{ tr(applyFailure) }}</p>
     <template #footer>

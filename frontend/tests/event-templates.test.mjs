@@ -36,7 +36,8 @@ function server({ templates = [] } = {}) {
     const { pathname, searchParams } = new URL(url, 'http://x'), method = options.method ?? 'GET'
     const body = options.body ? JSON.parse(options.body) : undefined
     const [, , first, second, third] = pathname.split('/')
-    if (pathname === '/api/user/profile') return reply({ nickname: 'n', timeZone: 'Asia/Seoul', extra: { dayStartHour: 4 } })
+    if (pathname === '/api/user/profile') await db.profileGate
+    if (pathname === '/api/user/profile') return db.profileBroken ? reply(null, 500) : reply({ nickname: 'n', timeZone: 'Asia/Seoul', extra: { dayStartHour: 4 } })
     const rows = first === 'events' ? db.templates : db.schedules
     const id = first === 'events' ? third : second
     if (method !== 'GET') db.sent.push({ method, pathname, body, key: options.headers?.['Idempotency-Key'] })
@@ -225,22 +226,53 @@ test('계정을 바꾼 뒤에는 늦게 온 응답으로 옮기지 않으며, �
   assert.notEqual(posts(db)[1].key, posts(db)[0].key)
 })
 
-test('화면: 적용 창은 날짜와 끝나는 시각을 보이고, 계정이 바뀌면 바로 닫힌다', async () => {
-  const db = server({ templates: [TEMPLATE] })
-  session.accessToken = 't'; session.userId = 'u-drawn'
-  const slots = { render() { return h('div', [this.$attrs.title, this.$slots.default?.(), this.$slots.footer?.()]) } }
+/** 실제 template을 그려 누른다. SSR mount에서는 watch가 돌지 않아 계정 전환은 여기서 본다. */
+async function screen(user, faults = {}) {
+  const db = Object.assign(server({ templates: [TEMPLATE] }), faults) // 프로필은 로그인하자마자 읽으므로 로그인 전에 둔다
+  session.accessToken = 't'; session.userId = user
+  const box = { render() { return h('div', [this.$attrs.title, this.$slots.default?.(), this.$slots.footer?.()]) } }
+  const press = { render() { return h('button', this.$slots.default?.()) } }
   const empty = { render: () => null }
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: empty }] })
-  const view = await drawn(VIEW, {}, { TbModal: slots, TbButton: empty, ListFilterBar: empty, PageActions: empty, ConflictCompare: empty, SaveStatus: empty }, [router])
-  const button = (name) => view.find('button').find((el) => el.text.trim() === name)
+  const view = await drawn(VIEW, {}, { TbModal: box, TbButton: press, ListFilterBar: empty, PageActions: empty, ConflictCompare: empty, SaveStatus: empty }, [router])
+  const button = (name) => view.find('button').find((el) => el.text.trim() === name || el.kids.map((k) => k.text).join('').trim() === name)
   await until(() => button('적용'))
+  return { db, view, button }
+}
+
+test('화면: 계정 정보를 읽는 동안 진행 중이라고 보이고, 못 읽으면 날짜가 빈 까닭을 알린다', async () => {
+  let release
+  const { view, button } = await screen('u-slow', { profileGate: new Promise((resolve) => { release = resolve }), profileBroken: true })
+  button('적용').on.click()
+  await tick()
+  assert.equal(button('적용하는 중')['aria-busy'], 'true')
+  release()
+  await until(() => view.text().includes('일정 만들기'))
+  assert.match(view.text(), /계정 정보를 불러오지 못해 날짜를 채우지 않았어요/)
+  assert.ok(button('적용'))
+  view.app.unmount()
+})
+
+test('화면: 적용 창은 끝나는 시각을 보이고, 계정이 바뀌면 바로 닫히며, 앞 계정의 요청이 새 창을 잠그지 않는다', async () => {
+  const { db, view, button } = await screen('u-drawn')
   button('적용').on.click()
   await until(() => view.text().includes('일정 만들기'))
   assert.match(view.text(), /‘주간 회의’ 일정 만들기[\s\S]*끝나는 시각 10:00/)
+  let release
+  db.faults.push((create) => new Promise((resolve) => { release = () => resolve(create()) }))
+  button('일정 만들기').on.click()
+  await until(() => release)
+  assert.equal(button('일정 만들기').loading, true)
   session.userId = 'u-drawn-2'
   await tick()
   assert.doesNotMatch(view.text(), /일정 만들기|끝나는 시각/)
-  assert.deepEqual(db.sent, [])
+  await until(() => button('적용'))
+  button('적용').on.click()
+  await until(() => view.text().includes('일정 만들기'))
+  assert.equal(button('일정 만들기').loading, false)
+  release()
+  await tick()
+  assert.match(view.text(), /일정 만들기/, '늦게 끝난 앞 계정 요청이 새 창을 닫지 않는다')
   view.app.unmount()
 })
 

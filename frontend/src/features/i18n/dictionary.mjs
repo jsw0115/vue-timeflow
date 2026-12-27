@@ -1180,6 +1180,7 @@ export const EN = {
   "시작 시각": "Start time",
   "끝나는 시각 {time}": "Ends at {time}",
   "날짜를 골라 주세요.": "Choose a date.",
+  "계정 정보를 불러오지 못해 날짜를 채우지 않았어요. 날짜를 골라 주세요.": "Couldn't load your account, so the date is empty. Choose a date.",
   "자정을 넘겨서 만들 수 없어요. 시작 시각을 앞당기거나 템플릿의 소요 시간을 줄여 주세요.": "The event would run past midnight. Start earlier or shorten the template's duration.",
   "앞서 보낸 일정이 만들어졌는지 확인하지 못했어요. 다시 누르면 지금 고른 날짜와 시각으로 일정 하나만 남아요.": "We couldn't confirm whether your earlier event was created. Try again and you'll have exactly one event at the date and time shown.",
   "일정 만들기": "Create event",
