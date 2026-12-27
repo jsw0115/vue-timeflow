@@ -1,8 +1,7 @@
 // 카테고리 설정(FD-72): 계정 저장·충돌·계정 전환과 로그아웃 상태를 가짜 서버로 검사한다.
 import test, { before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { nextTick } from 'vue'
+import { h, nextTick } from 'vue'
 import { startSsr, stopSsr, load, mount, drawn } from './helpers/ssr.mjs'
 
 const VIEW = 'views/settings/SettingsCategoryView.vue'
@@ -110,6 +109,25 @@ test('응답 시간이 넘었지만 서버에 반영됐으면 저장한 것으�
   assert.equal(store.categories.message, '')
 })
 
+test('409 뒤에 다시 읽지 못하면 최신 목록을 불러왔다고 하지 않는다', async () => {
+  await signIn('a')
+  hooks.POST = () => { hooks.GET = () => reply(500); return reply(409) }
+  assert.equal(await store.saveCategories([item('y', '나중')]), false)
+  assert.equal(store.categories.status, 'failed')
+  assert.match(store.categories.message, /저장하지 않았어요/)
+  assert.doesNotMatch(store.categories.message, /불러왔어요/)
+})
+
+test('저장 전 읽기가 끊기면 보내지 않고 저장하지 않았다고 알린다', async () => {
+  await signIn('a')
+  hooks.GET = () => { throw new TypeError('Failed to fetch') }
+  assert.equal(await store.saveCategories([item('y', '나중')]), false)
+  assert.equal(posts().length, 0)
+  assert.match(store.categories.message, /저장하지 않았어요/)
+  assert.doesNotMatch(store.categories.message, /저장됐는지/)
+  assert.equal(store.categories.status, 'ready')
+})
+
 test('계정이 바뀌면 앞 계정의 목록을 바로 비우고 늦게 온 응답을 버린다', async () => {
   rows.a = { version: 1, value: { items: [item('x', 'A의 것')] } }
   rows.b = { version: 1, value: { items: [item('y', 'B의 것')] } }
@@ -210,18 +228,47 @@ test('화면: 오류는 틀린 칸에 붙고, 다시 불러오지 못하면 이�
   assert.equal(posts().length, 1)
 })
 
-test('화면: 다시 열면 지난 오류를 지우고, 삭제 뒤 포커스는 다음 줄로 간다', async () => {
+test('화면: 다시 열면 지난 오류를 지운다', async () => {
   await signIn('a')
   store.categories.message = '지난 오류'
-  const stubs = { TbModal: { render: () => null }, TbButton: { render: () => null }, TbStateView: { render: () => null } }
-  const view = await drawn(VIEW, {}, stubs, [])
+  const view = await drawn(VIEW, {}, ['TbModal', 'TbButton', 'TbStateView'])
   await tick()
   assert.equal(store.categories.message, '')
   view.app.unmount()
-  const source = readFileSync(new URL('../src/views/settings/SettingsCategoryView.vue', import.meta.url), 'utf8')
-  assert.match(source, /listFocus\('\.category-delete', '\.category-add'\)/)
-  assert.match(source, /class="review category-delete"/)
-  assert.match(source, /class="category-add"/)
+})
+
+test('화면: 삭제하면 포커스는 그 자리의 다음 줄로, 마지막 줄이면 앞 줄로, 목록이 비면 추가 단추로 간다', async () => {
+  rows.a = { version: 1, value: { items: [item('x', '처음'), item('y', '가운데'), item('z', '끝')] } }
+  await signIn('a')
+  const { confirmState } = await load('design-system/components/tbConfirm.js')
+  const original = globalThis.document, body = {}
+  let view
+  const byClass = (name) => view.find('button').filter((el) => String(el.class).split(' ').includes(name))
+  const textOf = (el) => el.text + el.kids.map(textOf).join('')
+  // 가짜 DOM이라 listFocus가 쓰는 클래스 선택자만 흉내 낸다. 요소끼리는 서로를 가리켜 참·거짓으로 견준다
+  globalThis.document = { body, activeElement: body, querySelectorAll: (s) => byClass(s.slice(1)), querySelector: (s) => byClass(s.slice(1))[0] ?? null }
+  try {
+    view = await drawn(VIEW, {}, { TbModal: { render: () => null }, TbStateView: { render: () => null }, TbButton: { render: () => h('button') } })
+    await tick()
+    const press = async (at) => {
+      const button = byClass('category-delete')[at]
+      button.focus()
+      const done = button.on.click()
+      confirmState.resolve(true)
+      await done
+    }
+    const focusedRow = (name) => byClass('category-delete').includes(document.activeElement) && textOf(document.activeElement.up).includes(name)
+    await press(0)
+    assert.ok(focusedRow('가운데'), '지운 자리의 다음 줄')
+    await press(1)
+    assert.ok(focusedRow('가운데'), '마지막 줄을 지우면 앞 줄')
+    await press(0)
+    assert.ok(document.activeElement === byClass('category-add')[0], '목록이 비면 추가 단추')
+    assert.equal(posts().length, 3)
+  } finally {
+    view?.app.unmount()
+    globalThis.document = original
+  }
 })
 
 test('화면: 고치던 카테고리가 다른 곳에서 지워졌으면 알리고 다시 만들지 않는다', async () => {
