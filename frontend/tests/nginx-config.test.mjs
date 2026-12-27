@@ -53,6 +53,14 @@ test('API에 요청 번호를 넘긴다', () => {
   assert.match(api ?? '', /^\s*proxy_set_header X-Request-ID \$request_id;$/m)
 })
 
+test('API에 확인한 접속 주소 하나만 넘긴다. 덧붙이면 가입 횟수 제한을 헤더 위조로 피한다(IMP-096)', () => {
+  const [, api] = config.match(/location \/api\/ \{\n([\s\S]*?)\n {4}\}/) ?? []
+  assert.match(api ?? '', /^\s*proxy_set_header X-Forwarded-For \$remote_addr;$/m)
+  assert.doesNotMatch(config, /\$proxy_add_x_forwarded_for/)
+  assert.match(config, /^\s*real_ip_header X-Forwarded-For;$/m)
+  assert.match(config, /^\s*real_ip_recursive on;$/m)
+})
+
 test('상태 주소는 정확히 하나만 열고 actuator는 계속 막는다', () => {
   assert.match(config, /^\s*location \^~ \/actuator\/ \{ return 404; \}$/m)
   const [, health] = config.match(/location = \/healthz\/api \{\n([\s\S]*?)\n {4}\}/) ?? []
@@ -63,4 +71,25 @@ test('상태 주소는 정확히 하나만 열고 actuator는 계속 막는다',
   }
   // API의 다른 actuator 주소로 가는 길은 없다
   assert.equal([...config.matchAll(/proxy_pass[^;]*actuator/g)].length, 1)
+})
+
+test('화면 응답에 보안 헤더를 붙이고, 안쪽 location이 지우지 않는다(IMP-097)', () => {
+  const web = config.slice(config.indexOf('    location / {'))
+  const headers = Object.fromEntries([...web.matchAll(/^\s*add_header (\S+) (?:"([^"]*)"|(\S+))( always)?;$/gm)].map(([, name, quoted, plain, always]) => [name, { value: quoted ?? plain, always: Boolean(always) }]))
+  assert.deepEqual([headers['X-Frame-Options'], headers['X-Content-Type-Options'], headers['Referrer-Policy']].map((header) => [header?.value, header?.always]), [['DENY', true], ['nosniff', true], ['same-origin', true]])
+  // 없는 자산(404)을 1년 동안 기억하지 않게 캐시만 always를 뺀다
+  assert.deepEqual(headers['Cache-Control'], { value: '$web_cache', always: false })
+  const [, assets] = web.match(/location \/assets\/ \{([\s\S]*?)\}/) ?? []
+  assert.ok(assets && !/add_header/.test(assets))
+  // 데스크톱 앱과 같은 규칙이다. 연결만 자기 주소로 좁히고 틀에 넣는 것을 막는다
+  const desktop = [...readFileSync(new URL('../vite.config.js', import.meta.url), 'utf8').match(/const policy = \[([\s\S]*?)\]/)[1].matchAll(/"([^"]+)"/g)].map((match) => match[1])
+  assert.deepEqual(headers['Content-Security-Policy'].value.split('; ').sort(), [...desktop, "connect-src 'self'", "frame-ancestors 'none'"].sort())
+  assert.equal(headers['Content-Security-Policy'].always, true)
+})
+
+test('목록 JSON은 줄여 보내고 채팅 실시간 연결은 건드리지 않는다(IMP-099)', () => {
+  const [, types] = config.match(/^\s*gzip_types ([^;]+);$/m) ?? []
+  assert.match(config, /^\s*gzip on;$/m)
+  assert.ok(types?.split(' ').includes('application/json'))
+  assert.doesNotMatch(types, /event-stream|\*/)
 })

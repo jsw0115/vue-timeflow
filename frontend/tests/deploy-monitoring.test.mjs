@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -232,6 +232,51 @@ test('백업이 성공하면 알리지 않는다', shell, (t) => {
   assert.equal(result.status, 0, result.output)
   assert.deepEqual(box.sends(), [])
   assert.ok(saved.some((name) => name.endsWith('.sql')), saved.join())
+})
+
+test('백업 보관 기간을 정한 때만, 새 백업이 성공한 뒤에 오래된 덤프를 지운다(IMP-100)', shell, (t) => {
+  const old = 'timeflow-20260101T000000Z.sql', recent = 'timeflow-20260102T000000Z.sql', other = 'before-upgrade.sql'
+  const left = (value, DUMP = 'ok') => {
+    const box = sandbox(t, `${DOTENV}BACKUP_KEEP_DAYS=${value}\n`), dir = join(box.root, 'infra/deploy/backups')
+    mkdirSync(dir)
+    const day = 86_400_000
+    for (const [name, days] of [[old, 7.1], [recent, 6.9], [other, 90]]) {
+      writeFileSync(join(dir, name), 'x')
+      utimesSync(join(dir, name), new Date(Date.now() - days * day), new Date(Date.now() - days * day))
+    }
+    const result = box.run('backup.sh', [], { DUMP })
+    return { status: result.status, output: result.output, old: [old, recent, other].filter((name) => existsSync(join(dir, name))) }
+  }
+  assert.deepEqual(left('').old, [old, recent, other])
+  assert.deepEqual(left('7').old, [recent, other])
+  assert.deepEqual(left('7', 'fail').old, [old, recent, other])
+  for (const wrong of ['0', '-1', '7d', '07', '99999']) {
+    const result = left(wrong)
+    assert.deepEqual([result.status, result.old], [0, [old, recent, other]], wrong)
+    assert.match(result.output, /BACKUP_KEEP_DAYS/)
+  }
+})
+
+test('--rolling은 새 API가 준비된 뒤에만 앞의 API를 끄고, 준비되지 않으면 그대로 둔다(IMP-100)', shell, (t) => {
+  const docker = `echo "$*" >> "$FAKE/docker"
+case " $* " in
+*" up "*"--scale api=2"*) touch "$FAKE/both"; exit "\${NEW_API:-0}" ;;
+*" ps --all -q api "*) echo old1; [ ! -e "$FAKE/both" ] || echo new2 ;;
+*" ps -q api "*) echo old1 ;;
+esac
+`
+  const run = (args, env) => {
+    const box = sandbox(t, 'IMAGE_TAG=\n')
+    for (const [name, body] of [['docker', docker], ['sleep', 'exit 0\n']]) writeFileSync(join(box.root, 'bin', name), `#!/bin/sh\n${body}`)
+    const result = box.run('release.sh', ['a'.repeat(40), ...args], env)
+    return { status: result.status, calls: box.log('docker').split('\n').filter((line) => /^(stop|rm) | up /.test(line)).map((line) => line.replace(/^compose .*yml /, '')), tag: box.log('infra/deploy/.env') }
+  }
+  const all = 'up -d --wait --wait-timeout 240', next = `${all} --no-deps --no-recreate --scale api=2 api`
+  assert.deepEqual(run([]).calls, [all])
+  assert.deepEqual(run(['--rolling', '--https']).calls, [next, 'stop --time 30 old1', 'rm old1', all])
+  const failed = run(['--rolling'], { NEW_API: '1' })
+  assert.deepEqual([failed.status, failed.calls, failed.tag], [1, [next, 'rm -f new2'], 'IMAGE_TAG=\n'])
+  assert.equal(run(['--other']).status, 1)
 })
 
 /** umask 077로 받은 것처럼 scripts/deploy를 소유자만 읽게 만들고 release.sh를 돌린다. */
