@@ -106,7 +106,8 @@ test('어떤 분류 조합이어도 한 도넛의 조각은 색이 겹치지 않
   }
 })
 
-for (const view of VIEWS) test(`${view}: 도넛과 범례가 같은 표시를 쓰고 이름과 값을 함께 보인다`, async () => {
+// 통계 보드는 예시 값 대신 내 기록만 보인다. 그 도넛과 범례는 stats-godlife.test.mjs에서 본다
+for (const view of VIEWS.filter((v) => v !== 'views/stats/StatsBoardView.vue')) test(`${view}: 도넛과 범례가 같은 표시를 쓰고 이름과 값을 함께 보인다`, async () => {
   const { REST_STRIPE, donutBackground, legendMark } = await helper()
   const html = (await render(view)).replace(/<!--.*?-->| data-v-[0-9a-f]+/g, '')
   assert.ok(html.includes(donutBackground([42, 22, 18, 18].map((value, i) => ({ label: LABELS[i], value })))), '도넛 배경(비율 42·22·18·18)')

@@ -7,7 +7,7 @@ import { FAQ } from '../src/features/support/faq.mjs'
 const read = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
 
 test('고정 값을 보이는 통계 화면은 맨 위에 예시 안내가 있다', () => {
-  for (const view of ['StatsGodlifeView', 'StatsCategoryView', 'StatsCompareView'])
+  for (const view of ['StatsCategoryView', 'StatsCompareView'])
     assert.match(read(`views/stats/${view}.vue`), /<template>\s*<TbBanner tone="demo"/, view)
 })
 
