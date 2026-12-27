@@ -1,6 +1,7 @@
 <script setup>
 import { tr, unitWord } from '../../store/locale'
 import { computed, ref } from 'vue'
+import TbBanner from '../../design-system/components/TbBanner.vue'
 
 /**
  * 계획(plan) 대비 실제(actual)를 일/주/달 단위로 비교한다.
@@ -108,6 +109,7 @@ function hm(min) {
 </script>
 
 <template>
+  <TbBanner tone="demo" class="stats-demo" />
   <div class="page-tools">
     <div class="filter">
       <button v-for="r in RANGES" :key="r.key" :class="{ selected: range === r.key }" :aria-pressed="range === r.key" @click="range = r.key">{{ tr(r.label) }}</button>
@@ -183,3 +185,7 @@ function hm(min) {
     </p>
   </section>
 </template>
+
+<style scoped>
+.stats-demo { margin-bottom: var(--sp-16); }
+</style>

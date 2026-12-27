@@ -3,8 +3,8 @@ export const FAQ = [
   {
     id: 'storage',
     question: '내 기록은 어디에 저장되나요?',
-    answer: '1:1 문의는 로그인한 계정에 서버로 저장돼요. 하지만 많은 화면은 아직 이 브라우저에만 남는 시연 저장이라, 기기를 바꾸거나 브라우저 데이터를 지우면 보이지 않을 수 있어요.',
-    source: 'README.md 현재 상태(다수 화면은 로컬 시연 저장), PROJECT_CONTEXT.md 적용 경계, frontend/src/store/localCollection.js(timeflow.demo.v1.* 브라우저 저장), SettingsSupportView.vue(/api/support/tickets)',
+    answer: '로그인하면 할 일, 일정, 루틴, 메모, 다이어리, D-Day, 머니로그, 업무 기록을 계정에 저장해 다른 기기에서도 볼 수 있어요. 로그인하지 않으면 이 브라우저에만 남아서 브라우저 데이터를 지우면 사라져요. 예시라고 적힌 화면의 내용은 계정에 저장하지 않아요.',
+    source: 'frontend/src/features/records/featureStore.mjs(로그인하면 서버, 아니면 localCollection), frontend/src/store/{appState,writing,ddays,money,workRecords}.js, PROJECT_CONTEXT.md 적용 경계',
   },
   {
     id: 'integrations',

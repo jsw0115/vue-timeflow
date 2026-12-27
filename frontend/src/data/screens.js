@@ -3,7 +3,7 @@
 // docs/screen-function-list-supplement.md 보충 제안(SET-009, BILL-001, SYS-001, AUTH-007, LEGAL-001, SHARE-005)에서 추출.
 // 각 화면에 UI 패턴(design-implementation-plan.md 3장)과 개발 단계(Phase)를 매핑해
 // /sitemap, /screens/:id 에서 전 화면을 탐색·확인할 수 있도록 한다.
-// 87개 화면 전부 실제 라우트(existingPath)로 구현 완료.
+// 87개 화면 모두 실제 라우트(existingPath)가 있다. 화면이 있다는 뜻이고 서버·외부 서비스 연결은 화면마다 다르다(docs/dev-docs의 기능 목록).
 
 export const DOMAINS = [
   { id: 'AUTH', label: '인증/온보딩', phase: 1 },

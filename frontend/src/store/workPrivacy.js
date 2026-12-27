@@ -22,7 +22,10 @@ export const VISIBILITY = {
 function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? JSON.parse(raw) : null
+    const saved = raw ? JSON.parse(raw) : null
+    // 예전 판이 첫 줄에 넣던 고정 예시는 실제 기록이 아니어서 뺀다(IMP-103)
+    if (Array.isArray(saved?.accessLog)) saved.accessLog = saved.accessLog.filter((a) => !(a.id === 1 && a.at === '2026-09-05 21:04'))
+    return saved
   } catch {
     return null
   }
@@ -37,9 +40,7 @@ export const workPrivacy = reactive(
     excludeFromRanking: true,
     excludeFromAi: true,
     watermarkExports: true,
-    accessLog: [
-      { id: 1, at: '2026-09-05 21:04', what: '포트폴리오 미리보기', who: '나', from: '이 기기' },
-    ],
+    accessLog: [],
   },
 )
 

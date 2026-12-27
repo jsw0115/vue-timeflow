@@ -695,7 +695,7 @@ watch([opening, events], ([key]) => {
       ></button>
     </div>
 
-    <p v-if="eventMode === 'server'" class="input-field-help">{{ tr('로그인 상태에서는 참석자를 고를 수 없어요. 주소록은 아직 이 브라우저에만 있어서 계정에 참석자로 저장할 수 없어요.') }}</p>
+    <p v-if="eventMode === 'server'" class="input-field-help">{{ tr('로그인 상태에서는 아직 주소록 연락처를 참석자로 고를 수 없어요.') }}</p>
     <template v-else>
     <div class="section-label">{{ tr('참석자 ({n}명)', { n: detailDraft.attendeeIds.length }) }}</div>
     <div class="input-field"><input v-model="attendeeKeyword" :aria-label="tr('주소록에서 이름 검색')" :placeholder="tr('주소록에서 이름 검색')" /></div>
