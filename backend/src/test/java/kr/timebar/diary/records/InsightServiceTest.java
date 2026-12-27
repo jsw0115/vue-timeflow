@@ -50,7 +50,7 @@ class InsightServiceTest {
     void setup() {
         user = UUID.randomUUID().toString();
         jdbc.update("INSERT INTO users(id) VALUES (?)", user);
-        insight = new InsightService(store, aggregation, planner, schedules, days);
+        insight = new InsightService(store, aggregation, planner, schedules, days, jdbc);
     }
 
     /** UT-100: 같은 시간대의 구형 일정 60분·신형 일정 60분·계획 블록 30분이면 계획 시간은 90분이다. */
@@ -215,6 +215,98 @@ class InsightServiceTest {
         var stats = insight.stats(user, "2026-01-01", "2027-01-02");
 
         assertEquals(420L, stats.get("plannedMinutes"));
+    }
+
+    /** 실제 기록의 분류는 원본 할 일·일정의 지금 분류다. 원본이 없거나 지워졌거나 남의 것이거나 분류가 비면 "미분류"다. */
+    @Test
+    void actualCategoryFollowsItsSourceTaskOrSchedule() {
+        when(aggregation.range(eq(user), any(), any())).thenReturn(new PlannerViewResponse(List.of(), List.of(), List.of()));
+        when(planner.find(eq(user), isNull(), isNull(), isNull(), isNull())).thenReturn(List.of());
+        String other = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO users(id) VALUES (?)", other);
+        String study = task(user, "공부"), blank = task(user, " "), none = task(user, null), removed = task(user, "업무"), foreign = task(other, "건강");
+        jdbc.update("UPDATE task SET d_at=CURRENT_TIMESTAMP WHERE id=?", removed);
+        String work = schedule(user, "업무"), dropped = schedule(user, "가족"), foreignSchedule = schedule(other, "휴식");
+        store.delete(user, FeatureType.SCHEDULE, dropped, 1);
+        actual("할 일", "01", "task", study);
+        actual("일정", "02", "schedule", work);
+        actual("원본 없음", "03", null, null);
+        actual("지운 할 일", "04", "task", removed);
+        actual("지운 일정", "05", "schedule", dropped);
+        actual("빈 분류", "06", "task", blank);
+        actual("분류 없음", "07", "task", none);
+        actual("남의 할 일", "08", "task", foreign);
+        actual("남의 일정", "09", "schedule", foreignSchedule);
+
+        var stats = insight.stats(user, "2026-11-18", "2026-11-18");
+
+        assertEquals(Map.of("할 일", "공부", "일정", "업무", "원본 없음", "미분류", "지운 할 일", "미분류", "지운 일정", "미분류",
+                "빈 분류", "미분류", "분류 없음", "미분류", "남의 할 일", "미분류", "남의 일정", "미분류"), categoriesByTitle(stats, "actual"));
+        assertEquals(List.of(row("공부", 0, 10), row("미분류", 0, 70), row("업무", 60, 10)), stats.get("categories"));
+        assertEquals(90L, stats.get("actualMinutes"));
+        assertEquals(60L, stats.get("plannedMinutes"));
+
+        jdbc.update("UPDATE task SET cat_name='개인' WHERE id=?", study);
+        assertEquals("개인", categoriesByTitle(insight.stats(user, "2026-11-18", "2026-11-18"), "actual").get("할 일"), "원본 분류를 바꾸면 지난 통계도 바뀐다.");
+    }
+
+    /** 타이머 기록의 집중 시간도 같은 분류를 쓰고, timeBlocks의 분류 거르기도 같은 분류를 쓴다. */
+    @Test
+    void focusRowsAndTimeBlockFilterUseTheResolvedCategory() {
+        when(aggregation.range(eq(user), any(), any())).thenReturn(new PlannerViewResponse(List.of(), List.of(), List.of()));
+        var plan = new PlannerItem(11L, PlannerItem.ItemType.EVENT, "분류 없는 블록", null, DAY, LocalTime.of(10, 0), LocalTime.of(10, 30), PlannerItem.ItemStatus.SCHEDULED, false, null, 1L);
+        var spaced = new PlannerItem(12L, PlannerItem.ItemType.ACTUAL, "빈 분류 블록", "", DAY, LocalTime.of(11, 0), LocalTime.of(11, 20), PlannerItem.ItemStatus.DONE, false, null, 1L);
+        var labelled = new PlannerItem(13L, PlannerItem.ItemType.EVENT, "공부 블록", "공부", DAY, LocalTime.of(12, 0), LocalTime.of(12, 15), PlannerItem.ItemStatus.SCHEDULED, false, null, 1L);
+        when(planner.find(eq(user), isNull(), isNull(), isNull(), isNull())).thenReturn(List.of(plan, spaced, labelled));
+        records.create(user, FeatureType.SCHEDULE, Map.of("title", "분류 없는 일정", "startDate", "2026-11-18", "endDate", "2026-11-18", "startTime", "15:00", "endTime", "16:00"));
+        String focused = actual("타이머", "01", "task", task(user, "공부"), "pomodoro");
+        String loose = actual("원본 없음", "02", null, null);
+
+        var stats = insight.stats(user, "2026-11-18", "2026-11-18");
+
+        assertEquals(List.of(row("공부", 15, 10), row("미분류", 90, 30)), stats.get("categories"));
+        assertEquals(Map.of("타이머", "공부"), categoriesByTitle(stats, "focus"));
+        assertEquals(105L, stats.get("plannedMinutes"));
+        assertEquals(40L, stats.get("actualMinutes"));
+        assertEquals(List.of(13L, focused), ids(insight.timeBlocks(user, "2026-11-18", "공부")));
+        assertEquals(List.of(11L, 12L, loose), ids(insight.timeBlocks(user, "2026-11-18", "미분류")));
+        assertEquals(List.of(), ids(insight.timeBlocks(user, "2026-11-18", "업무")));
+        assertEquals(5, insight.timeBlocks(user, "2026-11-18", null).size());
+    }
+
+    private static List<Object> ids(List<Map<String, Object>> blocks) { return blocks.stream().map(block -> block.get("id")).toList(); }
+
+    private static Map<String, Object> row(String category, long planned, long actual) {
+        return Map.of("category", category, "plannedMinutes", planned, "actualMinutes", actual);
+    }
+
+    private static Map<Object, Object> categoriesByTitle(Map<String, Object> stats, String figure) {
+        var result = new LinkedHashMap<>();
+        for (var item : (List<?>) ((Map<?, ?>) stats.get("sources")).get(figure)) result.put(((Map<?, ?>) item).get("title"), ((Map<?, ?>) item).get("category"));
+        return result;
+    }
+
+    private String task(String owner, String category) {
+        String id = UUID.randomUUID().toString().replace("-", "").substring(0, 26);
+        jdbc.update("INSERT INTO task(id,user_id,title,cat_name) VALUES (?,?,?,?)", id, owner, "할 일", category);
+        return id;
+    }
+
+    /** 11-18 10:00~11:00(KST) 일정. */
+    private String schedule(String owner, String category) {
+        return records.create(owner, FeatureType.SCHEDULE, new LinkedHashMap<>(Map.of("title", "일정", "category", category,
+                "startDate", "2026-11-18", "endDate", "2026-11-18", "startTime", "10:00", "endTime", "11:00"))).get("id").toString();
+    }
+
+    private String actual(String title, String hour, String sourceKind, String sourceId) { return actual(title, hour, sourceKind, sourceId, null); }
+
+    /** 2026-11-18 hour시(UTC)부터 10분인 끝난 실제 기록. */
+    private String actual(String title, String hour, String sourceKind, String sourceId, String mode) {
+        var body = new LinkedHashMap<String, Object>(Map.of("title", title, "state", "COMPLETED", "timeZone", "Asia/Seoul",
+                "startedAt", "2026-11-18T" + hour + ":00:00Z", "endedAt", "2026-11-18T" + hour + ":10:00Z", "elapsedSeconds", 600));
+        if (sourceKind != null) { body.put("sourceKind", sourceKind); body.put("sourceId", sourceId); }
+        if (mode != null) body.put("mode", mode);
+        return store.create(user, FeatureType.ACTUAL_SESSION, body).get("id").toString();
     }
 
     private static PlannerItem planBlock(long id, LocalDate date, String from, String to, PlannerItem.ItemStatus status) {
