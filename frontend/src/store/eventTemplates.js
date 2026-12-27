@@ -25,11 +25,11 @@ export async function applyTemplate(templateId, fields) {
   let event
   try {
     event = await eventStore.create(held.fields, { idempotencyKey: held.key })
-    // edited: 고치기가 반영됐는지 모른 채 처음 내용으로 되돌려도 다시 고친다
-    if (held.edited || JSON.stringify(held.fields) !== JSON.stringify(fields)) {
-      held.edited = true
-      event = await eventStore.update(event, fields)
-    }
+    // 날짜·시각은 서버의 지금 값과 비교한다. 제목·분류는 템플릿에서 바뀐 적이 있을 때만 보내, 일정 화면에서 고친 것을 덮지 않는다
+    const renamed = (held.renamed ??= {})
+    const change = Object.fromEntries(Object.entries(fields).filter(([name, value]) =>
+      name === 'title' || name === 'category' ? (renamed[name] ||= value !== held.fields[name]) : value !== event[name]))
+    if (Object.keys(change).length) event = await eventStore.update(event, change)
   } catch (error) {
     // 앞서 만든 일정이 그사이 지워졌다
     if (before && error.status === 404) { unsettled.delete(slot); return applyTemplate(templateId, fields) }

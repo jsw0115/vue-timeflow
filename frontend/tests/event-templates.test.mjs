@@ -198,6 +198,25 @@ test('만들기와 고치기의 응답을 잇달아 잃어도, 다시 누르면 
   assert.equal(where(vm), '/events?id=s1')
 })
 
+test('다시 적용할 때 일정 화면에서 고친 제목은 덮지 않고, 그사이 고친 템플릿 제목은 넣는다', async () => {
+  const { vm, db } = await open()
+  await vm.openApply(vm.templates[0])
+  db.faults.push(lost)
+  await vm.confirmApply()
+  Object.assign(db.schedules[0], { title: '팀 A 회의', version: 1 })
+  vm.when.start = '15:00'
+  db.putFaults.push(lost)
+  await vm.confirmApply()
+  assert.deepEqual([db.schedules[0].title, db.schedules[0].startTime], ['팀 A 회의', '15:00'])
+  vm.closeApply()
+  vm.openEdit(vm.templates[0])
+  vm.draft.title = '월간 회의'
+  await vm.save()
+  await vm.openApply(vm.templates[0])
+  await vm.confirmApply()
+  assert.deepEqual([db.schedules.length, db.schedules[0].title, db.schedules[0].startTime], [1, '월간 회의', '15:00'])
+})
+
 test('409(처리 중)는 키를 지키고, 400은 잊는다', async () => {
   const { vm, db } = await open()
   await vm.openApply(vm.templates[0])
