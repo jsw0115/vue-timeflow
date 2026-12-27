@@ -1,0 +1,25 @@
+name: 기능 제안
+description: 새 기능이나 개선을 제안할 때
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 지금 불편한 점
+      description: 해결 방법보다 어떤 상황에서 왜 불편한지를 먼저 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 바라는 동작
+  - type: textarea
+    id: done
+    attributes:
+      label: 다 됐다고 볼 기준
+      placeholder: "예: 390px 화면에서 세 번 안에 누르면 저장된다"
+  - type: input
+    id: related
+    attributes:
+      label: 관련 작업 번호
+      placeholder: "IMP-000, PR-00, FD-00 (알면 적어 주세요)"

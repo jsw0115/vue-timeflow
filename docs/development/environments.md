@@ -1,6 +1,6 @@
 # 개발 도구·필수 서버·환경 설정과 서버 설치
 
-작성일 2026-10-31. 수정일 2026-12-26. 로컬 기동 명령의 기준은 [로컬 실행 가이드](../handbook/source/01-로컬-실행-가이드.md)입니다. 이 문서는 설치 전 준비와 환경별 설정을 담당합니다.
+작성일 2026-10-31. 수정일 2026-12-27. 로컬 기동 명령의 기준은 [로컬 실행 가이드](../handbook/source/01-로컬-실행-가이드.md)입니다. 이 문서는 설치 전 준비와 환경별 설정을 담당합니다.
 
 ## 목차
 
@@ -146,7 +146,7 @@ docker compose version
 | DB_USERNAME·DB_PASSWORD | API용 DB 계정·비밀번호 | 비밀번호 비밀 |
 | JWT_SECRET | UTF-8 32바이트 이상 무작위 키, 환경별 분리 | 비밀 |
 | ADMIN_2FA_ENABLED·ADMIN_2FA_KEY | 관리자 2단계 인증(기본 true, chat-local만 false)과 인증 앱 비밀 값의 암호화 키. 켜져 있는데 키가 UTF-8 32바이트 미만이면 시작하지 않음. Compose 배포는 꺼도 키 필요 | 키 비밀, JWT_SECRET과 다른 값 |
-| JWT_ISSUER·JWT_*_TTL_SECONDS | 발급자·만료 정책 | 설정값 |
+| JWT_ISSUER·JWT_*_TTL_SECONDS | 발급자(기본 timeflow)·만료 정책(기본 접근 900초, 갱신 1209600초) | 설정값 |
 | CHAT_ENABLED | 채팅 활성화와 chat migration | true면 DB·Redis 필요 |
 | REDIS_HOST·REDIS_PORT·REDIS_PASSWORD | Redis 접속 | 비밀번호 비밀 |
 | APP_CORS_ALLOWED_ORIGINS | 실제 웹·앱 허용 출처(데스크톱 앱 `timebar://app`, iOS 앱 `capacitor://localhost`, Android 앱 `https://localhost`) | 운영 와일드카드 대신 실제 범위 |
@@ -158,6 +158,14 @@ docker compose version
 | REGISTRY_IMAGE·IMAGE_TAG | 이미지 경로·성공한 전체 SHA | 인증값과 분리 |
 | MYSQL_PASSWORD·MYSQL_ROOT_PASSWORD | 운영 앱·관리 DB 계정 | 서로 다른 비밀값 |
 | APP_DOMAIN·APP_ORIGIN·WEB_PORT | HTTPS 도메인·웹 출처·loopback 포트 | 실제 환경값 |
+| HOLIDAYS_REFRESH | 공휴일 자료를 하루 한 번 받을지. 기본 true | 설정값 |
+| MAIL_HOST·MAIL_PORT·MAIL_USERNAME·MAIL_PASSWORD·MAIL_SMTP_AUTH·MAIL_STARTTLS·MAIL_HEALTH_ENABLED | 메일 서버 설정 자리(포트 기본 587). 메일을 보내는 기능은 아직 없음 | 비밀번호 비밀 |
+| ALERT_DISCORD_WEBHOOK_URL | 멈춤·백업 실패 알림을 보낼 주소. 비우면 보내지 않음 | 비밀 |
+| COMPOSE_PROFILES·WATCH_URL | 선택 서비스(`watch`, `kuma`)와 감시할 주소. [운영 매뉴얼](../operations/runbook.md#모니터링과-알림) | 설정값 |
+| CHAT_DEV_ROOT_PASSWORD | 격리 Compose의 MySQL 관리 계정 | 개발 전용 |
+| VITE_DEPLOY_TARGET·VITE_ROUTER_MODE | 웹 빌드의 배포 대상과 주소 방식(Linux는 `linux`·`history`) | 공개 값 |
+| PAGES_BASE_PATH·PAGES_REQUIRE_API | Pages 빌드의 기준 경로와 API 주소 필수 여부 | 공개 값 |
+| ENABLE_CONTAINER_BUILD | GitLab CI에서 Linux 검증과 이미지 빌드를 켤지. `true`일 때만 동작 | CI 설정값 |
 | AI_PROVIDER·AI_API_KEY·AI_MODEL | 향후 제공자 설정 자리 | 키 비밀. 값 입력만으로 현재 503 기능이 연결되지 않음 |
 
 OS 환경변수·실행 인자와 프로필이 예시 파일보다 우선할 수 있습니다. 격리 개발은 새 터미널에서 시작하고 다른 프로젝트의 DB/JWT 환경이 섞이지 않게 확인합니다. 설정 값을 그대로 문서·로그에 출력하지 않습니다.
