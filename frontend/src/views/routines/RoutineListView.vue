@@ -54,7 +54,7 @@ const FILTER_GROUPS = computed(() => [
     all: '전체',
     options: [
       { value: '전체', label: '전체 분류' },
-      ...[...new Set(routines.value.map((r) => r.category))].map((c) => ({ value: c, label: c })),
+      ...[...new Set(routines.value.map((r) => r.category).filter(Boolean))].map((c) => ({ value: c, label: c })),
     ],
   },
 ])

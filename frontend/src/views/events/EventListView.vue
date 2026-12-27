@@ -60,7 +60,7 @@ const FILTER_GROUPS = computed(() => [
     all: '전체',
     options: [
       { value: '전체', label: '전체' },
-      ...[...new Set(events.value.map((e) => e.category))].map((c) => ({ value: c, label: c })),
+      ...[...new Set(events.value.map((e) => e.category).filter(Boolean))].map((c) => ({ value: c, label: c })),
     ],
   },
   {
@@ -622,7 +622,7 @@ watch([opening, events], ([key]) => {
       <div class="row event-row" :class="{ picked: activeId === e.id }" v-for="e in visibleEvents" :key="e.id" role="button" tabindex="0" @click="activeId = e.id; openDetail()" @keydown.enter.prevent="activeId = e.id; openDetail()" @keydown.space.prevent="activeId = e.id; openDetail()">
         <label><i :style="{ background: e.color, width: '4px', height: '18px', borderRadius: '3px', display: 'inline-block', marginRight: '8px', verticalAlign: 'middle' }"></i>{{ e.title }}</label>
         <span>{{ e.startDate }} {{ e.startTime }}<small class="date-end">~ {{ e.endDate }} {{ e.endTime }}</small></span>
-        <span class="tag">{{ categoryText(e.category) }}</span>
+        <span><span v-if="e.category" class="tag">{{ categoryText(e.category) }}</span></span>
         <span class="badge" :class="{ ok: e.state === '예정', info: e.state === '공유받음' }">{{ tr(e.state) }}</span>
       </div>
       <p v-if="eventMode === 'server' && eventStore.state.loading && !eventStore.state.loaded" class="input-field-help" role="status">{{ tr('일정을 불러오는 중이에요.') }}</p>
@@ -633,7 +633,7 @@ watch([opening, events], ([key]) => {
       <h3>{{ active?.title }}</h3>
       <p>{{ active?.startDate }} {{ active?.startTime }}<br />~ {{ active?.endDate }} {{ active?.endTime }}</p><RichText :text="active?.body ?? ''" />
       <label>{{ tr('카테고리') }}</label>
-      <p><span class="tag">{{ categoryText(active?.category) }}</span></p>
+      <p><span class="tag">{{ active?.category ? categoryText(active.category) : tr('분류 없음') }}</span></p>
       <template v-if="eventMode === 'local'">
       <label>{{ tr('참석자 ({n}명)', { n: attendeeNames(active?.attendeeIds).length }) }}</label>
       <p v-if="attendeeNames(active?.attendeeIds).length" class="attendee-chips">

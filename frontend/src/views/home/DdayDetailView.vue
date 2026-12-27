@@ -168,7 +168,7 @@ async function remove() {
   <section v-if="item" class="card" style="max-width: 480px; margin: 0 auto">
     <div class="head">
       <div>
-        <span class="badge brand">{{ categoryText(item.category) }}</span>
+        <span v-if="item.category" class="badge brand">{{ categoryText(item.category) }}</span>
         <h2 style="margin: 10px 0 4px">{{ item.title }}</h2>
         <p>{{ bodyLocale === 'ko' || !item.isoDate ? tr(item.date) : formatDate(item.isoDate + 'T00:00:00', bodyLocale, { month: 'short', day: 'numeric' }) }}</p>
       </div>

@@ -320,7 +320,7 @@ async function remove() {
     <EditPresence :resource="'task:' + task.id" />
     <div class="head">
       <div>
-        <span class="tag">{{ categoryText(task.category) }}</span>
+        <span v-if="task.category" class="tag">{{ categoryText(task.category) }}</span>
         <!-- 좁은 화면에서 행을 열면 목록 화면이 이 제목으로 포커스를 옮긴다 -->
         <h2 id="task-detail-title" class="task-detail-title" tabindex="-1">{{ task.title }}</h2>
         <p>{{ task.done ? tr('완료됨') : tr('진행중') }}</p>

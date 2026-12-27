@@ -7,14 +7,24 @@ import { startSsr, stopSsr, load, mount, render, drawn } from './helpers/ssr.mjs
 
 const SELECT = 'components/CategorySelect.vue'
 const DEFAULT_NAMES = ['업무', '공부', '건강', '휴식', '개인', '기타', '가족']
+const source = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
 let session, store, locale, state, list, originalFetch
+// 기록 서버: 자원 주소별 목록과, 그 자원에 보낸 저장 본문
+let records = {}, sent = []
 
 const reply = (status, data) => new Response(JSON.stringify(status < 300 ? { success: true, data } : { success: false }), { status, headers: { 'Content-Type': 'application/json' } })
 const tick = () => new Promise((resolve) => setTimeout(resolve, 30))
 const item = (label, index) => ({ id: 'c' + index, label, color: 'slate', subs: [] })
 // list: 이름 배열이면 저장한 목록, null이면 저장한 적 없음, 숫자면 그 상태 코드로 실패
-async function server(url) {
-  if (String(url) !== '/api/settings/categories') return reply(200, [])
+async function server(url, init = {}) {
+  if (String(url) !== '/api/settings/categories') {
+    const [path, query = ''] = String(url).split('?'), base = Object.keys(records).find((key) => path === key || path.startsWith(key + '/'))
+    if (!base) return reply(200, [])
+    const rows = records[base]
+    if (init.method === 'PUT') { const body = JSON.parse(init.body); sent.push(body); return reply(200, { ...rows[0], ...body, version: 2 }) }
+    if (path === base) return reply(200, query.includes('page=') ? { items: rows, total: rows.length } : rows)
+    return reply(200, path.endsWith('/checklist-items') || path.endsWith('/history') ? [] : rows[0])
+  }
   if (typeof list === 'number') return reply(list)
   return reply(200, list === null ? { version: 0 } : { version: 1, value: { items: list.map(item) } })
 }
@@ -114,7 +124,9 @@ async function composer(kind) {
   await router.push('/'); await router.isReady()
   let vm
   const spy = { install: (app) => app.mixin({ created() { if (this.$.setupState.drafts) vm = this.$.setupState } }) }
-  const { app } = await drawn('components/PostComposer.vue', {}, ['TbModal'], [router, spy])
+  // 창의 상태만 보므로 자식 컴포넌트는 모두 빈 것으로 둔다
+  const stubs = ['TbModal', 'TbButton', 'EventDateFields', 'RepeatSettings', 'ChecklistEditor', 'CategorySelect', 'AccountDayNotice', 'TagMentionInput', 'StorageNote', 'ConflictCompare', 'SaveStatus']
+  const { app } = await drawn('components/PostComposer.vue', {}, stubs, [router, spy])
   return { vm, app }
 }
 
@@ -159,8 +171,62 @@ test('새 템플릿: 기본 분류를 지운 계정은 첫 분류를 쓰고 작�
   assert.equal(JSON.stringify(vm.draft), vm.pristine)
 })
 
+// 계정을 다시 넣어 저장소가 이 기록을 새로 읽게 하고, 화면을 열어 제목만 고쳐 저장한 뒤 보낸 본문을 돌려준다
+async function retitle(base, row, { file, props, url, open = () => {}, draft, save }) {
+  records = { [base]: [{ id: 'd1', version: 1, ...row }] }
+  await signIn(['개인', '산책'])
+  const { vm } = await mount(file, props, url)
+  await tick()
+  open(vm)
+  vm[draft].title = '새 제목'
+  const shown = [vm[draft].category, vm.base?.category]
+  sent = []
+  await vm[save]()
+  await tick()
+  records = {}
+  return { shown, body: sent[0] }
+}
+
+test('제목만 고쳐 저장하면 목록에 없는 분류는 선택지에 남고 그대로 저장된다', async () => {
+  const screens = [
+    ['할 일', '/api/tasks', { title: '회의', status: 'TODO', categoryName: '회의' }, 'categoryName', { file: 'views/tasks/TaskDetailView.vue', props: { id: 'd1' }, url: '/tasks/d1', draft: 'draft', save: 'save' }],
+    ['일정', '/api/schedules', { title: '회의', category: '회의', startDate: '2026-12-21', endDate: '2026-12-21', startTime: '09:00', endTime: '10:00' }, 'category',
+      { file: 'views/events/EventListView.vue', url: '/events', open: (vm) => { vm.activeId = 'd1'; vm.openDetail() }, draft: 'detailDraft', save: 'saveDetail' }],
+    ['D-Day', '/api/ddays', { title: '회의', date: '2026-12-31', category: '회의', body: '' }, 'category', { file: 'views/home/DdayDetailView.vue', url: '/dday/d1', draft: 'draft', save: 'save' }],
+  ]
+  for (const [name, base, row, key, screen] of screens) {
+    const { shown, body } = await retitle(base, row, screen)
+    assert.deepEqual(shown, ['회의', '회의'], name)
+    assert.deepEqual(await values({ modelValue: shown[0], saved: shown[1] }), ['개인', '산책', '회의'], name)
+    assert.deepEqual([body?.title, body?.[key]], ['새 제목', '회의'], name)
+  }
+})
+
+test('분류 없는 루틴은 제목만 고쳐 저장해도 분류가 생기지 않는다', async () => {
+  const row = { title: '산책', time: '07:00', duration: 30, days: [1], startDate: '2026-12-01', goal: { count: 1, unit: '회' } }
+  const { body } = await retitle('/api/routine-records', row, { file: 'views/routines/RoutineListView.vue', url: '/routines', open: (vm) => vm.openEdit(vm.routines[0]), draft: 'draft', save: 'saveRoutine' })
+  assert.equal(body?.title, '새 제목')
+  assert.ok(!body.category, String(body.category))
+})
+
+test('분류 없는 기록은 이름 없는 거르기 칩과 빈 태그를 만들지 않는다', async () => {
+  const rows = [['/api/schedules', 'views/events/EventListView.vue', '/events', { title: '회의', category: '', startDate: '2026-12-21', endDate: '2026-12-21', startTime: '09:00', endTime: '10:00' }],
+    ['/api/routine-records', 'views/routines/RoutineListView.vue', '/routines', { title: '산책', time: '07:00', duration: 30, days: [1], startDate: '2026-12-01', goal: { count: 1, unit: '회' } }]]
+  for (const [base, file, url, row] of rows) {
+    records = { [base]: [{ id: 'd1', version: 1, ...row }] }
+    await signIn(['개인'])
+    const { vm } = await mount(file, {}, url)
+    await tick()
+    assert.deepEqual(vm.FILTER_GROUPS.find((g) => g.id === 'category').options.map((o) => o.value), ['전체'], file)
+    records = {}
+  }
+  assert.match(source('views/events/EventListView.vue'), /<span v-if="e\.category" class="tag">/)
+  assert.match(source('views/events/EventListView.vue'), /active\?\.category \? categoryText\(active\.category\) : tr\('분류 없음'\)/)
+  assert.match(source('views/tasks/TaskDetailView.vue'), /<span v-if="task\.category" class="tag">/)
+  assert.match(source('views/home/DdayDetailView.vue'), /<span v-if="item\.category" class="badge brand">/)
+})
+
 test('기록 화면의 분류 선택은 모두 공용 선택 칸이고, 태그의 사용자 이름을 옮기지 않는다', () => {
-  const source = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
   const edits = {
     'views/tasks/TaskDetailView.vue': 'base?.category',
     'views/events/EventListView.vue': 'base?.category',
