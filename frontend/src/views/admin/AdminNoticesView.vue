@@ -7,7 +7,7 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { adminRequest } from '../../features/admin/admin.js'
-import { adminErrorText, afterBlockedDelete } from '../../features/admin/adminClient.mjs'
+import { BLOCKED_TOGGLE, adminErrorText, afterBlockedWrite } from '../../features/admin/adminClient.mjs'
 import { NOTICE_FILTERS, createNoticeClient, noticeError, noticeState } from '../../features/notices/notices.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 
@@ -72,7 +72,7 @@ async function save() {
 }
 async function togglePublished(notice) {
   listMessage.value = ''
-  try { replaceRow(await client.update(notice, { ...notice, published: !notice.published })) } catch (e) { listMessage.value = failText(e) }
+  try { replaceRow(await client.update(notice, { ...notice, published: !notice.published })) } catch (e) { await blocked(e, notice, '.notice-toggle', BLOCKED_TOGGLE) }
 }
 async function remove(notice) {
   if (!(await tbConfirm({
@@ -82,17 +82,19 @@ async function remove(notice) {
     confirmLabel: tr('공지 삭제'),
   }))) return
   listMessage.value = ''
-  try { await client.remove(notice); notices.value = notices.value.filter((n) => n.id !== notice.id) } catch (e) {
-    // load()는 읽는 동안 목록과 안내를 접고, 실패하면 화면 전체가 오류가 돼 쓰지 않는다
-    const { latest, message } = await afterBlockedDelete(e, client.all, notice.id)
-    listMessage.value = message ?? failText(e)
-    if (latest === undefined) return
-    // 최신 행이 자리를 옮기거나 없어지면 포커스가 풀려, 같은 행(없으면 다음 행)의 삭제 단추로 되돌린다
-    const refocus = listFocus('.notice-delete', '.notice-add')
-    notices.value = notices.value.flatMap((n) => (n.id === notice.id ? latest ?? [] : n))
-    if (latest && !visible.value.some((n) => n.id === notice.id)) filter.value = 'all'
-    await refocus(`.notice-delete[data-id="${notice.id}"]`)
-  }
+  try { await client.remove(notice); notices.value = notices.value.filter((n) => n.id !== notice.id) } catch (e) { await blocked(e, notice, '.notice-delete') }
+}
+// 삭제·노출 전환이 막히면 그 행만 최신으로 바꾸거나 뺀다. button은 누른 단추의 선택자다
+// load()는 읽는 동안 목록과 안내를 접고, 실패하면 화면 전체가 오류가 돼 쓰지 않는다
+async function blocked(error, notice, button, texts) {
+  const { latest, message } = await afterBlockedWrite(error, client.all, notice.id, texts)
+  listMessage.value = message ?? failText(error)
+  if (latest === undefined) return
+  // 최신 행이 자리를 옮기거나 없어지면 포커스가 풀려, 같은 행(없으면 다음 행)의 같은 단추로 되돌린다
+  const refocus = listFocus(button, '.notice-add')
+  notices.value = notices.value.flatMap((n) => (n.id === notice.id ? latest ?? [] : n))
+  if (latest && !visible.value.some((n) => n.id === notice.id)) filter.value = 'all'
+  await refocus(`${button}[data-id="${notice.id}"]`)
 }
 const period = (n) => (n.from || n.to ? `${n.from || tr('시작 제한 없음')} ~ ${n.to || tr('끝 제한 없음')}` : tr('기간 제한 없음'))
 </script>
@@ -123,7 +125,7 @@ const period = (n) => (n.from || n.to ? `${n.from || tr('시작 제한 없음')}
         <span class="figure">{{ period(n) }}</span>
         <span class="badge" :class="noticeState(n, today).id === 'live' ? 'ok' : ''">{{ tr(noticeState(n, today).label) }}</span>
         <span class="notice-actions">
-          <button type="button" class="review" style="margin: 0" :aria-label="n.published ? tr('{name} 내리기', { name: n.title }) : tr('{name} 노출하기', { name: n.title })" @click="togglePublished(n)">{{ n.published ? tr('내리기') : tr('노출') }}</button>
+          <button type="button" class="review notice-toggle" :data-id="n.id" style="margin: 0" :aria-label="n.published ? tr('{name} 내리기', { name: n.title }) : tr('{name} 노출하기', { name: n.title })" @click="togglePublished(n)">{{ n.published ? tr('내리기') : tr('노출') }}</button>
           <button type="button" class="review notice-open" style="margin: 0" :aria-label="tr('{name} 수정', { name: n.title })" @click="open(n)">{{ tr('수정') }}</button>
           <button type="button" class="review notice-delete" style="margin: 0" :data-id="n.id" :aria-label="tr('{name} 삭제', { name: n.title })" @click="remove(n)">{{ tr('삭제') }}</button>
         </span>

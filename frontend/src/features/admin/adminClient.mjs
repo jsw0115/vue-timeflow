@@ -82,12 +82,24 @@ export function toUserRow(row) {
   return { ...row, roles, roleLabels: roles.map(roleLabel), state: row.closed && row.status !== 'DELETED' ? CLOSED_STATE : USER_STATUS[row.status] ?? row.status, roleLabel: USER_ROLE[row.role] ?? row.role, joined: String(row.createdAt ?? '').slice(0, 10) }
 }
 
-/** 삭제가 409(다른 곳에서 고침)·404(이미 없음)로 막히면 안내와 그 행의 최신 내용(이미 없으면 null, 못 읽었으면 undefined)을 돌려주고, 다른 실패면 빈 객체다. 다시 지우지 않아, 화면에서 확인하고 다시 삭제해야 새 version이 간다. */
-export async function afterBlockedDelete(error, readAll, id) {
+const BLOCKED_DELETE = {
+  unread: '삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.',
+  changed: '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.',
+  gone: '다른 곳에서 이미 지웠어요.',
+}
+/** 노출·공개 전환용. 다른 관리자가 이미 같게 바꿨을 수 있어 "필요하면" 다시 누르라고 한다. */
+export const BLOCKED_TOGGLE = {
+  unread: '바꾸지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.',
+  changed: '다른 곳에서 먼저 고쳐서 바꾸지 않았어요. 최신 내용을 확인한 뒤 필요하면 다시 눌러 주세요.',
+  gone: '다른 곳에서 이미 지워서 바꾸지 않았어요.',
+}
+
+/** 쓰기(삭제·전환)가 409(다른 곳에서 고침)·404(이미 없음)로 막히면 안내와 그 행의 최신 내용(이미 없으면 null, 못 읽었으면 undefined)을 돌려주고, 다른 실패면 빈 객체다. 다시 보내지 않아, 화면에서 확인하고 다시 눌러야 새 version이 간다. */
+export async function afterBlockedWrite(error, readAll, id, texts = BLOCKED_DELETE) {
   if (error?.status !== 409 && error?.status !== 404) return {}
   let latest
-  try { latest = (await readAll()).find((row) => row.id === id) ?? null } catch { return { message: '삭제하지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.' } }
-  return { latest, message: latest ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : '다른 곳에서 이미 지웠어요.' }
+  try { latest = (await readAll()).find((row) => row.id === id) ?? null } catch { return { message: texts.unread } }
+  return { latest, message: latest ? texts.changed : texts.gone }
 }
 
 export function adminErrorText(error) {
