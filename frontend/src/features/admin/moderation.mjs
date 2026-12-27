@@ -1,5 +1,7 @@
-// 신고 처리 상태 이름과 관리자 신고 API 호출을 정한다(PR-10 UF-117 7-7). 서버 결정 값은 REMOVE(게시글 삭제)·IGNORE(문제없음)다.
-export const DECISIONS = { REMOVE: '게시글 삭제', IGNORE: '문제없음' }
+// 신고 처리 상태 이름과 관리자 신고 API 호출을 정한다(PR-10 UF-117 7-7). 서버 결정 값은 REMOVE(게시글 삭제)·RESOLVE(채팅 신고를 조치함)·IGNORE(문제없음)다.
+export const DECISIONS = { REMOVE: '게시글 삭제', RESOLVE: '조치함', IGNORE: '문제없음' }
+/** 채팅 메시지 신고인가. 신고할 때 복사한 원문(messageBody)이 들어 있다. */
+export const isChatReport = (report) => Boolean(report?.messageId)
 export const isPending = (report) => !report?.decision
 export const decisionLabel = (report) => DECISIONS[report?.decision] ?? '처리 대기'
 

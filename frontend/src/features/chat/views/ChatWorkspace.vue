@@ -20,6 +20,17 @@ import { useBackClose } from '../../../shell/backButton.js'
 
 const props = defineProps({ embedded: Boolean, active: { type: Boolean, default: true } })
 const route = useRoute(), router = useRouter()
+// 받은 메시지 신고. 처리 결과를 알리는 기능은 없다
+const reporting = ref(null), reportReason = ref(''), reportError = ref(''), reportBusy = ref(false), reported = ref(false)
+function openReport(message) { reporting.value = message; reportReason.value = ''; reportError.value = ''; reported.value = false }
+async function sendReport() {
+  if (reportBusy.value || !reportReason.value.trim()) return
+  reportBusy.value = true; reportError.value = ''
+  try {
+    await chatApi.report(reporting.value.roomId, reporting.value.id, reportReason.value)
+    reporting.value = null; reported.value = true
+  } catch (error) { reportError.value = error.message } finally { reportBusy.value = false }
+}
 const showSearch = ref(false), messageQuery = ref('')
 const showUnifiedSearch = ref(false), searchResults = ref([]), searchCursor = ref(null), searchBusy = ref(false), searchError = ref('')
 const showPresence = ref(false)
@@ -211,7 +222,7 @@ onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clo
         <aside class="chat-sidebar" :aria-label="tr('대화 목록')">
           <div v-if="!embedded" class="chat-sidebar-title"><h2>{{ tr('대화') }}</h2><span v-if="unreadChats" class="chat-count">{{ unreadChats > 99 ? '99+' : unreadChats }}</span><small>{{ chat.rooms.length }}<template v-if="bodyLocale === 'ko'">개</template></small></div>
           <label class="chat-search input-field"><span class="chat-sr">{{ tr('대화 이름 검색') }}</span><input v-model="query" type="search" :placeholder="tr('대화 이름 검색')" /></label>
-          <div class="chat-filters" :aria-label="tr('대화 필터')"><button v-for="item in [{ id: 'ALL', label: '전체' }, { id: 'UNREAD', label: '안 읽음' }, { id: 'DM', label: '개인' }, { id: 'GROUP', label: '그룹' }]" :key="item.id" :aria-pressed="filter === item.id" @click="filter = item.id">{{ tr(item.label) }}</button></div>
+          <div class="chat-filters" role="group" :aria-label="tr('대화 필터')"><button v-for="item in [{ id: 'ALL', label: '전체' }, { id: 'UNREAD', label: '안 읽음' }, { id: 'DM', label: '개인' }, { id: 'GROUP', label: '그룹' }]" :key="item.id" :aria-pressed="filter === item.id" @click="filter = item.id">{{ tr(item.label) }}</button></div>
           <div class="chat-room-list">
             <p v-if="chat.loading && !chat.rooms.length" class="chat-note" role="status">{{ tr('대화를 불러오고 있어요…') }}</p>
             <button v-for="room in visible" :key="room.id" class="chat-room-item" :class="{ selected: chat.selectedId === room.id }" :aria-current="chat.selectedId === room.id ? 'true' : undefined" @click="pick(room.id)">
@@ -253,12 +264,13 @@ onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clo
                 <span v-if="message.senderId !== chatUserId" class="chat-sender">{{ message.senderName }}</span><p>{{ message.body }}</p>
                 <div v-if="message.tags?.length" class="chat-message-tags"><button v-for="tag in message.tags" :key="tag" @click="filterTag(tag)">#{{ tag }}</button></div>
                 <small v-if="message.mentionUserIds?.includes(chatUserId)" class="chat-mention-label">{{ tr('나를 멘션한 메시지') }}</small>
-                <div class="chat-message-meta"><time :datetime="message.createdAt">{{ timeLabel(message.createdAt) }}</time><span v-if="message.senderId === chatUserId">{{ unreadFor(message) ? tr('{n}명 안 읽음', { n: unreadFor(message) }) : tr('모두 읽음') }}</span></div>
+                <div class="chat-message-meta"><time :datetime="message.createdAt">{{ timeLabel(message.createdAt) }}</time><button v-if="session.userId && message.senderId !== chatUserId" type="button" class="chat-report" :aria-label="tr('{name}님의 메시지 신고', { name: message.senderName })" @click="openReport(message)">{{ tr('신고') }}</button><span v-if="message.senderId === chatUserId">{{ unreadFor(message) ? tr('{n}명 안 읽음', { n: unreadFor(message) }) : tr('모두 읽음') }}</span></div>
               </article>
             </template>
             <article v-for="message in pending" :key="message.clientMessageId" class="chat-message mine pending"><p>{{ message.body }}</p><div class="chat-message-meta"><span>{{ message.status === 'sending' ? tr('보내는 중…') : tr(message.error) }}</span><button v-if="message.status === 'failed'" @click="sendMessage(chat.selectedId, message.body, message)">{{ tr('다시 보내기') }}</button></div></article>
           </div>
           <button v-if="hasNew" class="chat-new-messages" @click="bottom">{{ tr('새 메시지 ↓') }}</button>
+          <p v-if="reported" class="chat-note" role="status">{{ tr('신고했어요. 운영자가 확인해요.') }}</p>
           <div class="chat-typing" role="status">{{ typing ? tr('{name}님이 입력 중이에요…', { name: typing }) : '' }}</div>
           <ChatComposer v-model="draft" :disabled="chat.loading" :members="activeRoom.members.filter(member => member.userId !== chatUserId)" :mentions="mentionIds" @mention="mention" @unmention="id => mentionDrafts[chat.selectedId] = mentionIds.filter(item => item !== id)" @send="send" @typing="chatApi.typing(chat.selectedId).catch(() => {})" />
         </section>
@@ -279,6 +291,18 @@ onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clo
         <TbButton variant="secondary" @click="showDetails = false">{{ tr('닫기') }}</TbButton>
         <TbButton v-if="activeRoom.kind === 'GROUP' && !activeRoom.communityId && activeRoom.ownerId === chatUserId && activeRoom.members.length > 1" variant="secondary" :disabled="!nextOwner || detailBusy === 'leave'" :loading="detailBusy === 'transfer'" @click="transfer">{{ tr('방장 넘기기') }}</TbButton>
         <TbButton v-if="activeRoom.kind === 'GROUP' && !activeRoom.communityId" variant="secondary" :disabled="detailBusy === 'transfer'" :loading="detailBusy === 'leave'" @click="leave">{{ confirmLeave ? tr('확인하고 대화 나가기') : tr('대화 나가기') }}</TbButton>
+      </template>
+    </TbModal>
+    <TbModal v-if="reporting" :title="tr('메시지 신고')" size="sm" :dirty="!!reportReason.trim()" @close="reporting = null">
+      <form id="chat-report-form" @submit.prevent="sendReport">
+        <blockquote class="chat-report-quote">{{ reporting.body }}</blockquote>
+        <p class="form-note">{{ tr('이 메시지의 내용과 보낸 사람, 신고 사유를 운영자에게 보내요. 다른 대화는 보내지 않아요.') }}</p>
+        <label class="input-field">{{ tr('신고 사유(운영자만 봐요)') }}<input v-model="reportReason" maxlength="200" required :aria-invalid="!!reportError" /></label>
+        <p v-if="reportError" class="input-field-help" data-state="error" role="alert">{{ tr(reportError) }}</p>
+      </form>
+      <template #footer>
+        <TbButton variant="secondary" @click="reporting = null">{{ tr('취소') }}</TbButton>
+        <TbButton type="submit" form="chat-report-form" :disabled="!reportReason.trim()" :loading="reportBusy">{{ tr('신고하기') }}</TbButton>
       </template>
     </TbModal>
     <OutboxLogoutDialog v-if="confirmSignOut" @logout="finishSignOut" @close="confirmSignOut = false" />

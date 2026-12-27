@@ -63,6 +63,7 @@ public enum FeatureType {
     CONTENT("title body kind where live", "title body kind"),
     NOTICE("title body from to published popup", "title body"),
     AUDIT("action target actor detail", "action target actor"),
+    // 채팅 메시지 신고는 서버만 만들며 roomId·messageId·senderId·messageBody·sentAt·reason을 갖는다. record_id가 메시지 ID다(IMP-101)
     MODERATION("communityId postId reason", "communityId postId reason"),
     GROUP("title description", "title"),
     COMMUNITY("title desc emoji category joinPolicy visibility capacity deadline", "title joinPolicy visibility capacity"),

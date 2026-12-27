@@ -1092,6 +1092,21 @@ language는 버전 언어 표시다(PR-32, 09 Q-38 (3)). 빼면 ko다. 번역문
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## POST /api/chat/rooms/{id}/messages/{messageId}/report
+
+인증은 JWT이며 소스는 ChatReportController.java다. 성공 HTTP는 201다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| path | messageId | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| reason | string | 예 | 길이 ≤ 200 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## PUT /api/chat/rooms/{id}/owner
 
 인증은 JWT이며 소스는 ChatController.java다. 성공 HTTP는 200다.

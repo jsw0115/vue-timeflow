@@ -67,6 +67,11 @@ public class ChatService {
         return new Page<>(page.stream().map(id->repo.room(id,user)).toList(),more?page.get(page.size()-1):null,more);
     }
     @Transactional(readOnly=true) public Room room(String user,String id) { active(user); return repo.room(id,user); }
+    /** 신고하려는 메시지. 지금 참여한 대화에서 다른 사람이 보낸 것만 돌려준다. */
+    @Transactional(readOnly=true) public Message received(String user,String room,String message) {
+        active(user); repo.requireMember(room,user);
+        return repo.message(room,message).filter(item -> !item.senderId().equals(user)).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND,"메시지를 찾을 수 없어요."));
+    }
     @Transactional(readOnly=true) public Page<Message> messages(String user,String room,Long before,Long after,int limit,String tag) {
         active(user); repo.requireMember(room,user);
         if (before!=null && after!=null || before!=null && before<1 || after!=null && after<0) throw new ApiException(ErrorCode.VALIDATION_FAILED);

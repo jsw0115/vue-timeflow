@@ -42,6 +42,8 @@ const renderer = (doc) => createRenderer({
   createElement: (tag) => doc.node(tag), createText: (content) => doc.node('#text', content), createComment: () => doc.node('#comment'),
   setText(el, content) { el.text = content }, setElementText(el, content) { el.kids = []; el.text = content }, setScopeId() {},
   insert(el, up, before) { if (el.up) el.up.kids.splice(el.up.kids.indexOf(el), 1); el.up = up; up.kids.splice(before ? up.kids.indexOf(before) : up.kids.length, 0, el) },
+  // Vue는 긴 정적 본문을 글자(HTML) 하나로 넣는다. 화면에 보이는 글자만 남긴다
+  insertStaticContent(html, up, before) { const el = doc.node('#text', html.replace(/<[^>]+>/g, '')); el.up = up; up.kids.splice(before ? up.kids.indexOf(before) : up.kids.length, 0, el); return [el, el] },
   remove(el) { if (el.up) { el.up.kids.splice(el.up.kids.indexOf(el), 1); el.up = null } },
   parentNode: (el) => el.up, nextSibling: (el) => el.up.kids[el.up.kids.indexOf(el) + 1] ?? null,
   querySelector: () => doc.body,
@@ -454,7 +456,7 @@ test('app opens terms over the form: 약관은 창으로 열리고, 닫으면 �
   assert.doesNotMatch(app.texts(), /시행/)
   app.find('button', '개인정보처리방침')[0].fire('click'); await settle()
   assert.match(app.texts(), /1\. 수집하는 개인정보 항목/)
-  assert.match(app.texts(), /v2\.4 · 2027\.01\.01 시행/, '약관 화면처럼 판과 시행일이 보인다')
+  assert.match(app.texts(), /v2\.5 · 2027\.01\.01 시행/, '약관 화면처럼 판과 시행일이 보인다')
   app.press(); await settle()
   assert.deepEqual([app.dialogs(), values(), app.win.path()], [[], typed, '/auth/signup'])
 })

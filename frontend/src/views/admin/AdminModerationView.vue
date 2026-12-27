@@ -1,12 +1,12 @@
 <script setup>
-// 신고 처리. 회원이 신고한 커뮤니티 글을 조회 시점 내용과 함께 보고 게시글 삭제 또는 문제없음으로 처리한다(PR-10 UF-117 7-7).
+// 신고 처리. 회원이 신고한 커뮤니티 글은 조회 시점 내용과 함께 보고 게시글 삭제 또는 문제없음으로, 채팅 메시지는 조치함 또는 문제없음으로 처리한다(PR-10 UF-117 7-7, IMP-101).
 // 처리는 한 번만 할 수 있고 서버가 감사 로그를 남긴다. 금칙어·매니저 관리는 서버 기능이 없어 두지 않는다.
 import { tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { adminClient, adminRequest } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
-import { DECISIONS, createModerationClient, decisionLabel, isPending } from '../../features/admin/moderation.mjs'
+import { DECISIONS, createModerationClient, decisionLabel, isChatReport, isPending } from '../../features/admin/moderation.mjs'
 
 const client = createModerationClient({ request: adminRequest })
 const reports = ref([])
@@ -54,7 +54,7 @@ async function decide(report, action) {
 
 <template>
   <div class="admin-page-head">
-    <div><h2>{{ tr('신고 처리') }}</h2><p>{{ tr('회원이 신고한 커뮤니티 글을 확인하고 처리해요. 처리는 한 번만 할 수 있어요') }}</p></div>
+    <div><h2>{{ tr('신고 처리') }}</h2><p>{{ tr('회원이 신고한 커뮤니티 글과 채팅 메시지를 확인하고 처리해요. 처리는 한 번만 할 수 있어요') }}</p></div>
     <span v-if="status === 'ready'" class="badge" :class="pendingCount ? 'warn' : 'ok'">{{ tr('처리 대기 {n}건', { n: pendingCount }) }}</span>
   </div>
 
@@ -74,29 +74,33 @@ async function decide(report, action) {
       <div class="list-head mod-row"><span>{{ tr('신고된 글') }}</span><span>{{ tr('커뮤니티') }}</span><span>{{ tr('사유 · 신고자') }}</span><span>{{ tr('접수') }}</span><span>{{ tr('처리') }}</span></div>
       <div v-for="report in visible" :key="report.ownerId + ':' + report.id" class="row mod-row">
         <span class="mod-body">
-          <template v-if="report.postBody !== null && report.postBody !== undefined">{{ report.postBody }}</template>
+          <template v-if="isChatReport(report)">{{ report.messageBody }}<small>{{ tr('보낸 사람: {name}', { name: who(report.senderId) }) }}</small></template>
+          <template v-else-if="report.postBody !== null && report.postBody !== undefined">{{ report.postBody }}</template>
           <em v-else>{{ tr('글이 삭제되어 내용을 볼 수 없어요') }}</em>
         </span>
-        <span>{{ report.communityTitle || tr('삭제된 커뮤니티') }}</span>
+        <span>{{ isChatReport(report) ? tr('채팅') : report.communityTitle || tr('삭제된 커뮤니티') }}</span>
         <span class="mod-reason">{{ report.reason }}<small>{{ who(report.ownerId) }}</small></span>
         <span class="figure">{{ String(report.createdAt ?? '').slice(0, 10) }}</span>
         <span class="mod-actions">
           <template v-if="isPending(report)">
-            <button type="button" class="review" style="margin: 0" :disabled="busy === report.id || report.postBody === null" :aria-label="tr('신고된 글 삭제: {reason}', { reason: report.reason })" @click="decide(report, 'REMOVE')">{{ tr('게시글 삭제') }}</button>
+            <button v-if="isChatReport(report)" type="button" class="review" :disabled="busy === report.id" :aria-label="tr('조치함으로 처리: {reason}', { reason: report.reason })" @click="decide(report, 'RESOLVE')">{{ tr('조치함') }}</button>
+            <button v-else type="button" class="review" style="margin: 0" :disabled="busy === report.id || report.postBody === null" :aria-label="tr('신고된 글 삭제: {reason}', { reason: report.reason })" @click="decide(report, 'REMOVE')">{{ tr('게시글 삭제') }}</button>
             <button type="button" class="review" style="margin: 0" :disabled="busy === report.id" :aria-label="tr('문제없음으로 처리: {reason}', { reason: report.reason })" @click="decide(report, 'IGNORE')">{{ tr('문제없음') }}</button>
           </template>
           <span v-else class="tag">{{ tr(decisionLabel(report)) }}</span>
         </span>
       </div>
-      <p v-if="!visible.length" class="empty-state" role="status">{{ filter === 'pending' ? tr('처리할 신고가 없어요. 회원이 커뮤니티 글을 신고하면 여기에 보여요.') : tr('아직 처리한 신고가 없어요. 처리 대기에서 신고를 처리해 보세요.') }}</p>
+      <p v-if="!visible.length" class="empty-state" role="status">{{ filter === 'pending' ? tr('처리할 신고가 없어요. 회원이 커뮤니티 글이나 채팅 메시지를 신고하면 여기에 보여요.') : tr('아직 처리한 신고가 없어요. 처리 대기에서 신고를 처리해 보세요.') }}</p>
     </section>
-    <p class="form-note mod-foot">{{ tr('{action}를 고르면 커뮤니티에서 그 글이 바로 지워져요. 처리 결과는 신고한 회원에게 따로 알리지 않아요.', { action: tr(DECISIONS.REMOVE) }) }}</p>
+    <p class="form-note mod-foot">{{ tr('{action}를 고르면 커뮤니티에서 그 글이 바로 지워져요. 처리 결과는 신고한 회원에게 따로 알리지 않아요.', { action: tr(DECISIONS.REMOVE) }) }} {{ tr('채팅 메시지는 지울 수 없어요. 필요하면 사용자 관리에서 보낸 계정을 정지한 뒤 조치함을 누르세요.') }}</p>
   </template>
 </template>
 
 <style scoped>
 .mod-row { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, .8fr) minmax(0, 1.4fr); }
 .mod-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.mod-body small { display: block; margin-top: var(--space-xs); color: var(--color-muted); }
+.mod-actions .review { margin: 0; }
 .mod-body em { color: var(--color-muted); font-style: normal; }
 .mod-reason { display: grid; gap: var(--space-xs); overflow-wrap: anywhere; }
 .mod-reason small { color: var(--color-muted); }

@@ -226,6 +226,8 @@ public class AdminService {
         require(OPS);
         return store.allOwners(FeatureType.MODERATION).stream().map(report -> {
             Map<String,Object> row = new LinkedHashMap<>(report);
+            // 채팅 신고는 신고할 때 복사한 원문을 이미 갖고 있다(ChatReportController)
+            if (report.containsKey("messageId")) return row;
             String community = FeatureInput.text(report, "communityId"), post = FeatureInput.text(report, "postId");
             row.put("postBody", store.optional(community, FeatureType.POST, post).map(item -> item.get("body")).orElse(null));
             row.put("communityTitle", store.optional(FeatureStore.SYSTEM, FeatureType.COMMUNITY, community).map(item -> item.get("title")).orElse(null));
@@ -234,11 +236,14 @@ public class AdminService {
     }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> moderate(String id, Map<String,Object> body) {
-        requireLiveActor(); require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "action")); FeatureInput.choice(body, "action", "REMOVE", "IGNORE");
+        requireLiveActor(); require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "action")); FeatureInput.choice(body, "action", "REMOVE", "RESOLVE", "IGNORE");
         String user = FeatureInput.requiredText(body, "userId"); var report = store.lock(user, FeatureType.MODERATION, id);
         if (((Number)report.get("version")).longValue() != FeatureInput.version(body)) throw new ApiException(ErrorCode.CONFLICT);
         if (report.containsKey("decision")) throw new ApiException(ErrorCode.CONFLICT, "이미 처리한 신고입니다.");
-        String community = report.get("communityId").toString(), post = report.get("postId").toString();
+        // 채팅에는 메시지를 지우는 기능이 없다. 운영자가 계정 정지 같은 조치를 한 뒤 처리로 표시한다
+        String fix = report.containsKey("messageId") ? "RESOLVE" : "REMOVE";
+        if (!Set.of(fix, "IGNORE").contains(body.get("action").toString())) FeatureInput.fail("이 신고에 쓸 수 없는 처리입니다.");
+        String community = FeatureInput.text(report, "communityId"), post = FeatureInput.text(report, "postId");
         if (body.get("action").equals("REMOVE")) store.optional(community, FeatureType.POST, post).ifPresent(row -> store.delete(community, FeatureType.POST, post, ((Number)row.get("version")).longValue()));
         var data = FeatureStore.payload(report); data.put("decision", body.get("action")); data.put("decidedBy", CurrentUser.id());
         var row = store.replace(user, FeatureType.MODERATION, id, FeatureInput.version(body), data);

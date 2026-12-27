@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createModerationClient, decisionLabel, isPending } from '../src/features/admin/moderation.mjs'
+import { createModerationClient, decisionLabel, isChatReport, isPending } from '../src/features/admin/moderation.mjs'
 import { createCommunityClient } from '../src/features/community/communityClient.mjs'
 
 test('처리 전 신고는 대기이고, 결정 값은 화면 이름으로 보인다', () => {
@@ -30,4 +30,15 @@ test('게시판에는 다른 사람 글에만 신고가 있고, 관리자 신고
   assert.match(view, /createModerationClient/)
   assert.doesNotMatch(view, />금칙어 관리<|>매니저 관리<|tab === '금칙어'/)
   assert.match(read('../src/AdminApp.vue'), /'\/admin\/moderation'/)
+})
+
+test('채팅 신고는 받은 메시지에만 있고, 관리자는 복사한 원문을 보고 조치함·문제없음으로 처리한다(IMP-101)', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const chat = read('../src/features/chat/views/ChatWorkspace.vue')
+  assert.match(chat, /<button v-if="session\.userId && message\.senderId !== chatUserId" type="button" class="chat-report"[^>]*@click="openReport\(message\)"/)
+  assert.match(read('../src/features/chat/api/chatApi.js'), /report: \(room, message, reason\) => request\(`\/rooms\/\$\{id\(room\)\}\/messages\/\$\{id\(message\)\}\/report`, 'POST'/)
+  assert.equal(isChatReport({ messageId: 'm1' }), true)
+  assert.equal(isChatReport({ postId: 'p1' }), false)
+  assert.equal(decisionLabel({ decision: 'RESOLVE' }), '조치함')
+  assert.match(read('../src/views/admin/AdminModerationView.vue'), /v-if="isChatReport\(report\)"[^>]*@click="decide\(report, 'RESOLVE'\)"/)
 })

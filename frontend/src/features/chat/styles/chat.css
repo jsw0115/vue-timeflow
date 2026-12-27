@@ -95,3 +95,8 @@
 .chat-mention-picker button { min-height: 36px; text-align: left; border-radius: var(--radius-sm); padding: 8px 12px; }
 .chat-mention-chips { max-height: 70px; overflow-y: auto; }
 .chat-mention-picker [aria-selected="true"] { background: var(--color-accent-soft); color: var(--color-accent); box-shadow: inset 2px 0 0 var(--color-accent); font-weight: 600; }
+
+/* 받은 메시지 신고. 보이는 글자는 작게 두고 눌리는 높이만 넓힌다 */
+.chat-message-meta .chat-report { position: relative; min-width: 24px; color: inherit; }
+.chat-message-meta .chat-report::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: var(--hit-min); transform: translateY(-50%); }
+.chat-report-quote { margin: 0 0 var(--space-md); padding: var(--space-md); border-radius: var(--radius-md); background: var(--color-surface); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; overflow: auto; }

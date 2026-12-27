@@ -84,6 +84,26 @@ class ModerationFlowTest {
         mvc.perform(put("/api/admin/moderation/" + reportId).contentType(MediaType.APPLICATION_JSON).content(again)).andExpect(status().isConflict());
     }
 
+    /** 채팅 신고는 서버가 복사한 원문을 보이고, 지울 수 없어 조치함·문제없음으로만 처리한다(IMP-101). */
+    @Test void aChatReportShowsTheCopiedMessageAndIsResolvedWithoutDeleting() throws Exception {
+        var service = org.mockito.Mockito.mock(kr.timebar.diary.chat.application.ChatService.class);
+        var limits = org.mockito.Mockito.mock(kr.timebar.diary.chat.infrastructure.redis.ChatEphemeral.class);
+        var message = new kr.timebar.diary.chat.domain.ChatModels.Message("m1", "r1", "3", writer, "작성자", "c", "불쾌한 말", java.time.Instant.parse("2026-12-27T00:00:00Z"), List.of(), List.of());
+        when(service.received(reporter, "r1", "m1")).thenReturn(message);
+        var chat = MockMvcBuilders.standaloneSetup(new kr.timebar.diary.chat.api.ChatReportController(service, limits, store)).setControllerAdvice(new ApiExceptionHandler()).build();
+        authenticate(reporter, "USER");
+        for (String wrong : List.of("{\"reason\":\" \"}", "{\"reason\":\"" + "가".repeat(201) + "\"}"))
+            chat.perform(post("/api/chat/rooms/r1/messages/m1/report").contentType(MediaType.APPLICATION_JSON).content(wrong)).andExpect(status().isBadRequest());
+        chat.perform(post("/api/chat/rooms/r1/messages/m1/report").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\" 욕설 \"}")).andExpect(status().isCreated());
+        chat.perform(post("/api/chat/rooms/r1/messages/m1/report").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"또\"}")).andExpect(status().isConflict());
+
+        authenticate(operator, "ADMIN");
+        String row = "$.data[?(@.messageId == 'm1' && @.ownerId == '" + reporter + "')]";
+        mvc.perform(get("/api/admin/moderation")).andExpect(jsonPath(row + ".messageBody").value("불쾌한 말")).andExpect(jsonPath(row + ".senderId").value(writer)).andExpect(jsonPath(row + ".reason").value("욕설"));
+        for (var step : List.of(Map.entry("REMOVE", 400), Map.entry("RESOLVE", 200)))
+            mvc.perform(put("/api/admin/moderation/m1").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("userId", reporter, "version", 1, "action", step.getKey())))).andExpect(status().is(step.getValue()));
+    }
+
     private void authenticate(String user, String role) {
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(user, "test@example.test", role, null, null, 0), null, List.of()));
     }

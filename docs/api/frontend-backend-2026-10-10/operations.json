@@ -3254,6 +3254,43 @@
     "externalBoundary": false
   },
   {
+    "method": "POST",
+    "route": "/api/chat/rooms/{id}/messages/{messageId}/report",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "messageId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Report",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 201,
+    "responseType": "Void",
+    "controller": "ChatReportController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "$ref": "#/components/schemas/Report"
+    },
+    "responseSchema": {
+      "type": "null"
+    },
+    "externalBoundary": false
+  },
+  {
     "method": "PUT",
     "route": "/api/chat/rooms/{id}/owner",
     "parameters": [

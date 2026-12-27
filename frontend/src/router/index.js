@@ -105,6 +105,7 @@ import OnboardingView from '../views/auth/OnboardingView.vue'
 import MaintenanceView from '../views/system/MaintenanceView.vue'
 import PermissionRequestView from '../views/system/PermissionRequestView.vue'
 import LegalViewerView from '../views/legal/LegalViewerView.vue'
+import DeleteAccountView from '../views/legal/DeleteAccountView.vue'
 
 // 화면 목록서 (기획 카탈로그, 기존 유지)
 import ScreenDirectory from '../views/ScreenDirectory.vue'
@@ -254,6 +255,8 @@ const bareRoutes = [
   { path: '/system/maintenance', name: '점검/업데이트 안내', component: MaintenanceView },
   { path: '/system/permission', name: '권한 요청', component: PermissionRequestView },
   { path: '/legal', name: '약관/정책 뷰어', component: LegalViewerView },
+  // 앱 밖에서 여는 계정 삭제 안내. 스토어에 이 주소를 적는다(IMP-101)
+  { path: '/legal/delete-account', name: '계정 삭제 안내', component: DeleteAccountView },
   // 링크로 여는 공개 포트폴리오(Q-22). 로그인 없이 보인다
   { path: '/p/:token', name: '공개 포트폴리오', component: PublicPortfolioView },
 ]
