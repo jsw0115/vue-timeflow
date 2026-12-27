@@ -17,12 +17,12 @@
 
 | 순서 | 내용 | 할 일 |
 | --- | --- | --- |
-| 1 | Android 앱이 API 35를 대상으로 빌드한다. Google Play는 2026-08-31부터 새 앱에 **API 36 이상**을 요구한다 | Capacitor 7의 대상은 35이고 36은 [Capacitor 8](https://capacitorjs.com/docs/updating/8-0)부터 지원한다. 8로 옮기고 기기에서 다시 확인한다(IMP-106) |
+| 1 | Capacitor 8로 옮긴 앱을 기기에서 실행해 보지 않았다. iOS는 빌드도 하지 않았다 | macOS에서 iOS를 빌드하고, 두 플랫폼에서 로그인 유지·상태 표시줄·키보드·뒤로 가기·파일 저장을 확인한다(IMP-106) |
 | 2 | Google Play는 앱을 지운 사람도 쓸 수 있는 **웹 삭제 요청 주소**를 요구한다. 안내 페이지 `/legal/delete-account`와 연락처 자리는 만들었지만 **운영자 이름과 이메일을 정하지 않았다**. Apple도 연락처 공개를 요구한다 | 값을 정해 빌드 설정에 넣는다([방법](../policy/terms.md#공개하기-전에-할-일)) |
 | 3 | 이용약관과 처리방침은 전문가의 법률 검토를 받지 않았다 | 검토를 받고 [대조표](../policy/terms.md)에 남긴다 |
 | 4 | 운영 서버 주소와 HTTPS가 없다. 심사하는 사람이 로그인할 수 없다 | 서버를 먼저 연다 |
 
-휴대폰 앱에 들어가는 네이티브 라이브러리 3개의 라이선스 원문도 제출 전에 넣는다([라이선스 처리 기준](../policy/open-source-licenses.md), IMP-107).
+iOS 앱에 들어가는 `KeychainSwift`의 라이선스 원문도 제출 전에 넣는다([라이선스 처리 기준](../policy/open-source-licenses.md), IMP-107).
 
 ## 앱의 현재 값
 
@@ -31,8 +31,8 @@
 | 앱 ID | `kr.timeflow.app` | `kr.timeflow.app` |
 | 이름 | Timebar Diary | Timebar Diary |
 | 버전 | 1.0(빌드 1) | 1.0(빌드 1) |
-| 최소 운영체제 | API 23(Android 6.0) | iOS 15.0 |
-| 대상 | API 35 | 빌드하는 Xcode에 따름 |
+| 최소 운영체제 | API 24(Android 7.0) | iOS 15.0 |
+| 대상 | API 36 | 빌드하는 Xcode에 따름 |
 | 권한 | 인터넷 | 사진 앨범에 저장(문구 있음) |
 
 웹과 API의 버전은 0.1.0이다. 첫 제출 전에 앱 버전을 맞출지 정한다. `[결정 필요]`
@@ -43,7 +43,7 @@
 
 | 요건 | 현재 | 결과 |
 | --- | --- | --- |
-| Google: 새 앱은 API 36 이상([안내](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en)) | API 35 | `FAIL` |
+| Google: 새 앱은 API 36 이상([안내](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en)) | API 36. 빌드한 APK에서 확인함 | `PASS` |
 | Google: 앱 안과 웹의 삭제 경로, 자료도 함께 삭제([안내](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en)) | 앱 안의 신청과 웹 안내 페이지가 있고, 닫힌 계정의 자료를 지움. 연락처 값은 비어 있음 | `REVIEW` |
 | Google: 2023-11-13 뒤에 만든 개인 개발자 계정은 테스터 12명 이상이 14일 연속 참여([안내](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en-GB)) | 개발자 계정 종류를 모름 | `NOT_RUN` |
 | Apple: 2026-04-28부터 Xcode 26 이상, iOS 26 SDK로 빌드([안내](https://developer.apple.com/news/upcoming-requirements/?id=04282026a)) | 저장소만으로는 알 수 없음 | `REVIEW` |

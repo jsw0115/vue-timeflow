@@ -59,7 +59,7 @@ Docker named pipe 접근 거부는 엔진 미준비·계정 권한을 먼저 확
 | 필수 | Python | 3.10 이상 | 문서·에이전트 보조 스크립트 | `brew install python@3.12` | `python3 --version` |
 | 선택 | Xcode + CocoaPods | 최신 | iOS 앱(`frontend/ios/App/Podfile`) | App Store에서 Xcode, `brew install cocoapods` | `pod --version` |
 | 선택 | Android Studio | 최신 | Android 앱 | [Android Studio](https://developer.android.com/studio) | Android Studio 실행 |
-| 선택 | OpenJDK | 21 | Android 앱 빌드만(Capacitor 7) | `brew install openjdk@21` | `"$(brew --prefix openjdk@21)/bin/java" -version` |
+| 선택 | OpenJDK | 21 | Android 앱 빌드만(Capacitor 8) | `brew install openjdk@21` | `"$(brew --prefix openjdk@21)/bin/java" -version` |
 | 선택 | VS Code + Vue - Official 확장 | 최신 | 코드 편집 | `brew install --cask visual-studio-code` | - |
 | 선택 | python-docx | - | 핸드북 Word 문서 생성·검사(`scripts/docs/build_handbook.py`·`verify_handbook.py`)만 | `python3 -m pip install python-docx` | - |
 
@@ -69,7 +69,7 @@ JDK는 `~/.zshrc`에 `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`을 더�
 
 | 항목 | 받는 시점 | 내용 |
 | --- | --- | --- |
-| 화면 패키지 | `frontend`에서 `npm ci` | Vue 3.5·Vue Router 4.6·Vite 6·Capacitor 7·Electron 41 등(`package-lock.json` 기준) |
+| 화면 패키지 | `frontend`에서 `npm ci` | Vue 3.5·Vue Router 4.6·Vite 6·Capacitor 8·Electron 45 등(`package-lock.json` 기준) |
 | Gradle·서버 라이브러리 | `backend`에서 `./gradlew` 첫 실행 | Gradle 8.14.3(Wrapper), Spring Boot 4.2.1 의존성 |
 | MySQL·Redis | `docker compose -f infra/chat/compose.yml up -d --wait` 첫 실행 | `mysql:8.4`, `redis:7.4-alpine` 이미지 |
 

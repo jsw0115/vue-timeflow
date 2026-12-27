@@ -1,10 +1,10 @@
 Timebar Diary 웹·앱에 들어 있는 외부 소프트웨어와 글꼴의 라이선스 원문
 Third-party software and font licenses included in Timebar Diary
 
-package-lock.json 1340b015d4c7a0d4de52d9541634cf1fc2aa014802a6d01c3d0a19a0d1d6f61f
+package-lock.json 398b276d80e21f693f2d9d5442d7b6e67ffc77caa8becba16d616ffdc3736c10
 
 ================================
-@aparajita/capacitor-secure-storage 7.1.6 (MIT)
+@aparajita/capacitor-secure-storage 8.0.1 (MIT)
 
 Copyright 2020-present Aparajita Fishman
 
@@ -81,9 +81,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================
-@capacitor/android 7.6.11 (MIT)
-@capacitor/core 7.6.11 (MIT)
-@capacitor/ios 7.6.11 (MIT)
+@capacitor/android 8.7.2 (MIT)
+@capacitor/core 8.7.2 (MIT)
+@capacitor/ios 8.7.2 (MIT)
 
 MIT License
 
@@ -108,10 +108,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================
-@capacitor/app 7.1.2 (MIT)
-@capacitor/keyboard 7.0.6 (MIT)
-@capacitor/share 7.0.4 (MIT)
-@capacitor/status-bar 7.0.6 (MIT)
+@capacitor/app 8.1.3 (MIT)
+@capacitor/keyboard 8.0.7 (MIT)
+@capacitor/share 8.0.4 (MIT)
+@capacitor/status-bar 8.0.5 (MIT)
 
 Copyright 2020-present Ionic
 https://ionic.io
@@ -138,8 +138,9 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================
-@capacitor/filesystem 7.1.9 (MIT)
+@capacitor/filesystem 8.1.7 (MIT)
 @capacitor/synapse 1.0.4 (ISC)
+ionfilesystem-android 2.0.0, IONFilesystemLib 2.0.1 (MIT)
 
 MIT License
 
@@ -227,28 +228,29 @@ THE SOFTWARE.
 
 ================================
 Android 앱의 네이티브 라이브러리 (Apache-2.0)
-androidx.activity:activity:1.9.3
-androidx.activity:activity-ktx:1.9.3
+androidx.activity:activity:1.11.0
+androidx.activity:activity-ktx:1.11.0
 androidx.annotation:annotation:1.8.1
 androidx.annotation:annotation-experimental:1.4.1
 androidx.annotation:annotation-jvm:1.8.1
-androidx.appcompat:appcompat:1.7.0
-androidx.appcompat:appcompat-resources:1.7.0
+androidx.appcompat:appcompat:1.7.1
+androidx.appcompat:appcompat-resources:1.7.1
 androidx.arch.core:core-common:2.2.0
 androidx.arch.core:core-runtime:2.2.0
 androidx.collection:collection:1.4.2
 androidx.collection:collection-jvm:1.4.2
 androidx.concurrent:concurrent-futures:1.1.0
-androidx.coordinatorlayout:coordinatorlayout:1.2.0
-androidx.core:core:1.15.0
-androidx.core:core-ktx:1.15.0
-androidx.core:core-splashscreen:1.0.1
+androidx.coordinatorlayout:coordinatorlayout:1.3.0
+androidx.core:core:1.17.0
+androidx.core:core-ktx:1.17.0
+androidx.core:core-splashscreen:1.2.0
+androidx.core:core-viewtree:1.0.0
 androidx.cursoradapter:cursoradapter:1.0.0
 androidx.customview:customview:1.0.0
 androidx.drawerlayout:drawerlayout:1.0.0
 androidx.emoji2:emoji2:1.3.0
 androidx.emoji2:emoji2-views-helper:1.3.0
-androidx.fragment:fragment:1.8.4
+androidx.fragment:fragment:1.8.9
 androidx.interpolator:interpolator:1.0.0
 androidx.lifecycle:lifecycle-common:2.6.2
 androidx.lifecycle:lifecycle-livedata:2.6.2
@@ -260,7 +262,7 @@ androidx.lifecycle:lifecycle-viewmodel:2.6.2
 androidx.lifecycle:lifecycle-viewmodel-ktx:2.6.2
 androidx.lifecycle:lifecycle-viewmodel-savedstate:2.6.2
 androidx.loader:loader:1.0.0
-androidx.profileinstaller:profileinstaller:1.3.1
+androidx.profileinstaller:profileinstaller:1.4.0
 androidx.resourceinspection:resourceinspection-annotation:1.0.1
 androidx.savedstate:savedstate:1.2.1
 androidx.savedstate:savedstate-ktx:1.2.1
@@ -270,14 +272,15 @@ androidx.vectordrawable:vectordrawable:1.1.0
 androidx.vectordrawable:vectordrawable-animated:1.1.0
 androidx.versionedparcelable:versionedparcelable:1.1.1
 androidx.viewpager:viewpager:1.0.0
-androidx.webkit:webkit:1.12.1
+androidx.webkit:webkit:1.14.0
 com.google.guava:listenablefuture:1.0
-org.apache.cordova:framework:10.1.1
+org.apache.cordova:framework:14.0.1
 org.jetbrains:annotations:23.0.0
-org.jetbrains.kotlin:kotlin-stdlib:2.0.0
-org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0
-org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0
-org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0
+org.jetbrains.kotlin:kotlin-stdlib:2.2.20
+org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2
+org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2
+org.jspecify:jspecify:1.0.0
 
                                  Apache License
                            Version 2.0, January 2004

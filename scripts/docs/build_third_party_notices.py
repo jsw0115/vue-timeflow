@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'THIRD_PARTY_NOTICES.md'
 TEXTS = ROOT / 'frontend/public/licenses.txt'
 SERVER_TEXTS = ROOT / 'backend/licenses.txt'
+ION_LICENSE = ROOT / 'frontend/licenses/ionic-filesystem.txt'
 FONT = ROOT / 'frontend/src/assets/fonts/pretendard/LICENSE.txt'
 LOCK = ROOT / 'frontend/package-lock.json'
 GRADLE = ROOT / 'backend/build.gradle'
@@ -25,30 +26,31 @@ NS = re.compile(r'\{.*?\}')
 
 # Android 앱에 들어가는 네이티브 라이브러리. 2026-12-27에 releaseRuntimeClasspath와 POM에서 옮겼고 모두 Apache-2.0이다.
 # Android 의존성을 바꾸면 frontend/android에서 ./gradlew :app:dependencies --configuration releaseRuntimeClasspath로 다시 확인한다.
-# ionfilesystem-android와 iOS의 KeychainSwift·IONFilesystemLib는 원문을 확인하지 못해 넣지 않았다(IMP-107).
+# iOS의 KeychainSwift는 원문을 확인하지 못해 넣지 않았다(IMP-107).
 ANDROID_APACHE = [
-    'androidx.activity:activity:1.9.3',
-    'androidx.activity:activity-ktx:1.9.3',
+    'androidx.activity:activity:1.11.0',
+    'androidx.activity:activity-ktx:1.11.0',
     'androidx.annotation:annotation:1.8.1',
     'androidx.annotation:annotation-experimental:1.4.1',
     'androidx.annotation:annotation-jvm:1.8.1',
-    'androidx.appcompat:appcompat:1.7.0',
-    'androidx.appcompat:appcompat-resources:1.7.0',
+    'androidx.appcompat:appcompat:1.7.1',
+    'androidx.appcompat:appcompat-resources:1.7.1',
     'androidx.arch.core:core-common:2.2.0',
     'androidx.arch.core:core-runtime:2.2.0',
     'androidx.collection:collection:1.4.2',
     'androidx.collection:collection-jvm:1.4.2',
     'androidx.concurrent:concurrent-futures:1.1.0',
-    'androidx.coordinatorlayout:coordinatorlayout:1.2.0',
-    'androidx.core:core:1.15.0',
-    'androidx.core:core-ktx:1.15.0',
-    'androidx.core:core-splashscreen:1.0.1',
+    'androidx.coordinatorlayout:coordinatorlayout:1.3.0',
+    'androidx.core:core:1.17.0',
+    'androidx.core:core-ktx:1.17.0',
+    'androidx.core:core-splashscreen:1.2.0',
+    'androidx.core:core-viewtree:1.0.0',
     'androidx.cursoradapter:cursoradapter:1.0.0',
     'androidx.customview:customview:1.0.0',
     'androidx.drawerlayout:drawerlayout:1.0.0',
     'androidx.emoji2:emoji2:1.3.0',
     'androidx.emoji2:emoji2-views-helper:1.3.0',
-    'androidx.fragment:fragment:1.8.4',
+    'androidx.fragment:fragment:1.8.9',
     'androidx.interpolator:interpolator:1.0.0',
     'androidx.lifecycle:lifecycle-common:2.6.2',
     'androidx.lifecycle:lifecycle-livedata:2.6.2',
@@ -60,7 +62,7 @@ ANDROID_APACHE = [
     'androidx.lifecycle:lifecycle-viewmodel-ktx:2.6.2',
     'androidx.lifecycle:lifecycle-viewmodel-savedstate:2.6.2',
     'androidx.loader:loader:1.0.0',
-    'androidx.profileinstaller:profileinstaller:1.3.1',
+    'androidx.profileinstaller:profileinstaller:1.4.0',
     'androidx.resourceinspection:resourceinspection-annotation:1.0.1',
     'androidx.savedstate:savedstate:1.2.1',
     'androidx.savedstate:savedstate-ktx:1.2.1',
@@ -70,15 +72,18 @@ ANDROID_APACHE = [
     'androidx.vectordrawable:vectordrawable-animated:1.1.0',
     'androidx.versionedparcelable:versionedparcelable:1.1.1',
     'androidx.viewpager:viewpager:1.0.0',
-    'androidx.webkit:webkit:1.12.1',
+    'androidx.webkit:webkit:1.14.0',
     'com.google.guava:listenablefuture:1.0',
-    'org.apache.cordova:framework:10.1.1',
+    'org.apache.cordova:framework:14.0.1',
     'org.jetbrains:annotations:23.0.0',
-    'org.jetbrains.kotlin:kotlin-stdlib:2.0.0',
-    'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0',
-    'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0',
-    'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0',
+    'org.jetbrains.kotlin:kotlin-stdlib:2.2.20',
+    'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2',
+    'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2',
+    'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2',
+    'org.jspecify:jspecify:1.0.0',
 ]
+# 두 저장소가 배포한 태그(ion-android-filesystem 2.0.0, ion-ios-filesystem 2.0.1)의 LICENSE가 같다
+ION = 'ionfilesystem-android 2.0.0, IONFilesystemLib 2.0.1 (MIT)'
 
 
 def digest(path):
@@ -130,6 +135,7 @@ def license_texts():
         text = '\n\n'.join(path.read_text(encoding='utf-8').replace('\r\n', '\n').strip() for path in files)
         groups.setdefault(text or f'패키지에 원문 파일이 없다. 패키지가 적은 라이선스: {license}', []).append(f'{name} {version} ({license})')
     groups[FONT.read_text(encoding='utf-8').strip()] = ['Pretendard 1.3.9 (SIL Open Font License 1.1)']
+    groups.setdefault(ION_LICENSE.read_text(encoding='utf-8').strip(), []).append(ION)
     groups.setdefault(apache_text(), []).append('Android 앱의 네이티브 라이브러리 (Apache-2.0)\n' + '\n'.join(ANDROID_APACHE))
     line = '=' * 32
     parts = [f'Timebar Diary 웹·앱에 들어 있는 외부 소프트웨어와 글꼴의 라이선스 원문\nThird-party software and font licenses included in Timebar Diary\n\npackage-lock.json {digest(LOCK)}']
@@ -306,7 +312,7 @@ def render(server):
 
 ## Android 앱의 네이티브 라이브러리 {len(ANDROID_APACHE)}개
 
-모두 Apache-2.0이다. `ionfilesystem-android`와 iOS의 `KeychainSwift`, `IONFilesystemLib`는 원문을 확인하지 못해 아래 목록에 넣지 않았다.
+모두 Apache-2.0이다. 이 밖에 Android의 `ionfilesystem-android` 2.0.0과 iOS의 `IONFilesystemLib` 2.0.1은 [MIT](frontend/licenses/ionic-filesystem.txt)다. iOS의 `KeychainSwift`는 원문을 확인하지 못했다.
 
 {chr(10).join('- ' + name for name in ANDROID_APACHE)}
 

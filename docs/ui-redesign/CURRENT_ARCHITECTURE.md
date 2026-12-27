@@ -1,6 +1,6 @@
 # 현재 아키텍처 (UI 전면 개편 1단계 조사)
 
-작성일 2026-12-18. 수정일 2026-12-18.
+작성일 2026-12-18. 수정일 2026-12-27(버전 표만 지금 값으로 바꿈).
 
 상태: 1단계 조사 결과(코드 변경 없음). 채택된 설계가 아니다. 브랜치 `docs/ui-redesign-audit` 기준.
 
@@ -36,7 +36,7 @@
 ## 1. 판정 요약
 
 - **웹과 모바일 앱은 별도 프로젝트가 아니다(사실).** 웹, iOS, Android, Windows·macOS·Linux 데스크톱은 모두 `frontend/src`의 Vue 3 SPA 하나를 `npm run build:web`(데스크톱은 `vite build --mode desktop`)으로 만든 `dist`를 감싼다. `mobile:sync`는 `build:web && cap sync`, `desktop:build`는 `vite build --mode desktop && electron-builder`다(`frontend/package.json`, 2026-12-25부터).
-- **React Native·Flutter는 쓰지 않는다(사실).** 저장소에 `pubspec.yaml`, `.dart`, `react-native` 의존성이 없다. 모바일은 Capacitor 7 WebView 래퍼, 데스크톱은 Electron 41 래퍼다.
+- **React Native·Flutter는 쓰지 않는다(사실).** 저장소에 `pubspec.yaml`, `.dart`, `react-native` 의존성이 없다. 모바일은 Capacitor 8 WebView 래퍼, 데스크톱은 Electron 45 래퍼다.
 - **"모바일 앱 화면"은 반응형 웹 화면 그 자체다(사실).** 네이티브로 그린 화면은 없다. 2026-12-25부터 앱에서만 도는 코드가 있다(07 RUN-339): 뒤로 가기, 키보드, 상태 표시줄, 파일 저장, PDF, 로그인 보관. Capacitor 플러그인은 6개이고 앱인지는 `features/auth/session.js`의 `inApp`으로 가른다. 데스크톱인지는 같은 파일의 `onDesktop`(`window.timeflowDesktop` 또는 `timebar:` 주소)으로 가른다.
 - **사용자 UI와 관리자 UI는 같은 번들의 두 셸이다(사실).** `RootApp.vue`가 `route.meta.admin`이면 `AdminApp.vue`, 아니면 `App.vue`를 렌더한다.
 
@@ -62,13 +62,13 @@
 
 | 패키지 | 선언 | lockfile 해석 |
 | --- | --- | --- |
-| vue | ^3.5.13 | 3.5.41 |
+| vue | ^3.5.48 | 3.5.48 |
 | vue-router | ^4.6.4 | 4.6.4 |
-| vite | ^6.0.5 | 6.4.3 |
+| vite | ^6.4.6 | 6.4.6 |
 | @vitejs/plugin-vue | ^5.2.1 | 5.2.4 |
-| @capacitor/core·cli·android·ios | ^7.4.3 | 7.6.9 |
-| electron (dev) | ^41.10.7 | 41.10.7 |
-| electron-builder (dev) | ^26.0.12 | 26.15.3 |
+| @capacitor/core·cli·android·ios | ^8.7.2 | 8.7.2 |
+| electron (dev) | ^45.8.2 | 45.8.2 |
+| electron-builder (dev) | ^26.18.0 | 26.18.0 |
 | typescript (dev) | ^5.9.2 | 5.9.3, `capacitor.config.ts` 전용 |
 
 - 언어는 JavaScript SFC다. TypeScript 앱 코드는 없다.
@@ -86,7 +86,7 @@
 | 항목 | 웹 | iOS (Capacitor) | Android (Capacitor) | 데스크톱 (Electron) |
 | --- | --- | --- | --- | --- |
 | UI 코드 | `frontend/src` | 같은 `dist` | 같은 `dist` | 같은 `dist` |
-| 식별자 | 제품명 Timebar Diary | `kr.timeflow.app`, 표시명 `Timeflow` | `kr.timeflow.app`, minSdk 23·target 35 | `kr.timeflow.desktop`, `Timebar Diary` |
+| 식별자 | 제품명 Timebar Diary | `kr.timeflow.app`, 표시명 `Timeflow` | `kr.timeflow.app`, minSdk 24·target 36 | `kr.timeflow.desktop`, `Timebar Diary` |
 | 기기 범위 | 320px 이상 목표 | iPhone+iPad(`TARGETED_DEVICE_FAMILY "1,2"`), iOS 14 이상, 전 방향 허용 | 모든 방향, `resizeableActivity` 기본값 | 창 1440×960, 최소 1024×700 |
 | 플러그인·권한 | 해당 없음 | Capacitor·CapacitorCordova와 플러그인 pod 6개, 권한 설명 키는 `NSPhotoLibraryAddUsageDescription` 하나(2026-12-25, 07 RUN-339) | 권한 `INTERNET`만, 딥링크 없음 | preload가 `timeflowDesktop`만 노출(로그인 값·저장 결과) |
 | 라우터 모드 | 개발·Pages는 상황별(`VITE_ROUTER_MODE`) | 기본 history(해시 지정 없음) | 기본 history | 기본 history + `timebar://app`(`protocol.handle`) |

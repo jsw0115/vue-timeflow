@@ -1,22 +1,22 @@
 PODS:
-  - AparajitaCapacitorSecureStorage (7.1.6):
+  - AparajitaCapacitorSecureStorage (8.0.1):
     - Capacitor
     - KeychainSwift (~> 21.0)
-  - Capacitor (7.6.9):
+  - Capacitor (8.7.2):
     - CapacitorCordova
-  - CapacitorApp (7.1.2):
+  - CapacitorApp (8.1.3):
     - Capacitor
-  - CapacitorCordova (7.6.9)
-  - CapacitorFilesystem (7.1.9):
+  - CapacitorCordova (8.7.2)
+  - CapacitorFilesystem (8.1.7):
     - Capacitor
-    - IONFilesystemLib (~> 1.1.4)
-  - CapacitorKeyboard (7.0.6):
+    - IONFilesystemLib (= 2.0.1)
+  - CapacitorKeyboard (8.0.7):
     - Capacitor
-  - CapacitorShare (7.0.4):
+  - CapacitorShare (8.0.4):
     - Capacitor
-  - CapacitorStatusBar (7.0.6):
+  - CapacitorStatusBar (8.0.5):
     - Capacitor
-  - IONFilesystemLib (1.1.4)
+  - IONFilesystemLib (2.0.1)
   - KeychainSwift (21.0.0)
 
 DEPENDENCIES:
@@ -53,17 +53,17 @@ EXTERNAL SOURCES:
     :path: "../../node_modules/@capacitor/status-bar"
 
 SPEC CHECKSUMS:
-  AparajitaCapacitorSecureStorage: 502bff73187cf9d0164459458ccf47ec65d5895a
-  Capacitor: 46067d1c8df89760dbed78780d436327d588c726
-  CapacitorApp: f01a913211780e0718dae9750442c3e23f96e106
-  CapacitorCordova: 2080fc0d6bfbc9dcc0e6d88e77fa624190d343ca
-  CapacitorFilesystem: 35da521d3fc5159ecaf4ae0b877ec3db7f4adb0d
-  CapacitorKeyboard: a2e0869edd229490ce36aed2549c0d6b95e27ee8
-  CapacitorShare: 25f7fc5dd0e4edbde5d6801c6de5d14a8b450a41
-  CapacitorStatusBar: 416e9e53fd6397e668d4a181cd2131617d949bd6
-  IONFilesystemLib: e6610c2b260d15e4b9cb9d5e37a87095479b669e
+  AparajitaCapacitorSecureStorage: 64fcd783a62dce106dd73d54caa2d7232589eabe
+  Capacitor: 756f613756c20a647389107138cfcfa797224cb0
+  CapacitorApp: 028b948ac1334d15d330606014253adee91c10b4
+  CapacitorCordova: 2fb63c8d99489b99c7ffd547d8ed2274a3ea47e1
+  CapacitorFilesystem: 12a2ec0013f4fc6a8fcaee8f4cea9d5a498a91d0
+  CapacitorKeyboard: e8842aa9a4af901f1b8a685e7f6abac029fb5e4c
+  CapacitorShare: 6b4a66fd5e3426e375cf188abe4f651f04092f0a
+  CapacitorStatusBar: 111816ac592abad38ee462226c04f0956ff133f8
+  IONFilesystemLib: 306469e4c563f61de82d7bca2bbfed9e64d1b2d2
   KeychainSwift: 4a71a45c802fd9e73906457c2dcbdbdc06c9419d
 
-PODFILE CHECKSUM: d0044a2cb97b4eb0eaa27d225349b29556ecb5f4
+PODFILE CHECKSUM: 656f27cbf9e8f46ac9ea0882aca11f82d3f7b16a
 
 COCOAPODS: 1.17.0
