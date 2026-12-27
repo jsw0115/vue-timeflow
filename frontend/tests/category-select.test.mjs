@@ -3,6 +3,8 @@ import test, { before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRouter, createMemoryHistory } from 'vue-router'
+import { createSSRApp, h } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import { startSsr, stopSsr, load, mount, render, drawn } from './helpers/ssr.mjs'
 
 const SELECT = 'components/CategorySelect.vue'
@@ -301,6 +303,61 @@ test('빠른 기록과 메모→할 일은 기본 분류를 지운 계정에서�
     assert.equal(sent[0]?.categoryName, memo, '메모 변환 ' + names)
     records = {}
   }
+})
+
+test('오늘 화면의 일정 설명은 사용자가 지은 이름을 옮기지 않고, 분류 없는 일정에 구분점만 남지 않는다', async () => {
+  const day = (await load('features/records/dayBoundary.mjs')).dayBoundary.today()
+  const event = { version: 1, title: '일정', startDate: day, endDate: day, startTime: '11:00', endTime: '12:00' }
+  records = { '/api/schedules': NAMED.map((category, index) => ({ ...event, id: 'd' + index, category })) }
+  await signIn(['개인'])
+  await mount('views/home/HomeView.vue')
+  await tick()
+  locale.setBodyLocale('en')
+  try {
+    const { html } = await mount('views/home/HomeView.vue')
+    const until = locale.tr('{time}까지', { time: '12:00' })
+    const shown = [...html.matchAll(/<small[^>]*>([^<]*)<\/small>/g)].map((m) => m[1]).filter((text) => text.includes(until))
+    assert.deepEqual(shown.sort(), ['Work · ' + until, '운동 · ' + until, until].sort())
+  } finally { locale.setBodyLocale('ko'); records = {} }
+})
+
+/** 화면 상태를 채운 뒤 그린다. 채운 값은 첫 그리기에 바로 쓰인다. */
+async function patched(file, url, patch) {
+  const component = (await load(file)).default
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/share/groups/:id', component: { render: () => null } }, { path: '/:pathMatch(.*)*', component: { render: () => null } }] })
+  await router.push(url); await router.isReady()
+  const app = createSSRApp({ render: () => h(component) }).use(router)
+  app.mixin({ created() { if (this.$.type === component) patch(this.$.setupState) } })
+  return (await renderToString(app)).replace(/<!--[\s\S]*?-->/g, '')
+}
+
+test('원본 목록과 그룹 일정은 사용자가 지은 분류 이름을 옮기지 않고, 서버의 미분류는 옮긴다', async () => {
+  await signIn(['개인'])
+  locale.setBodyLocale('en')
+  try {
+    const source = (category, index) => ({ kind: 'actual', id: 'r' + index, date: '2026-12-21', title: '기록', category, minutes: 30 })
+    const list = await patched('views/stats/StatsSourcesView.vue', '/stats/sources?figure=actual', (state) => {
+      state.stats = { sources: { actual: ['운동', '업무', '미분류', ''].map(source) } }
+      state.status = 'ready'
+    })
+    assert.doesNotMatch(list, /Exercise/)
+    for (const cell of ['운동', 'Work', locale.tr('미분류'), '-']) assert.match(list, new RegExp('<span[^>]*>' + cell + '</span>'), cell)
+
+    const rows = NAMED.map((category, index) => ({ ownerId: 'u2', ownerName: '지연', level: 'detail', title: '일정' + index, category, startDate: '2026-12-21', startTime: '09:00', endTime: '10:00' }))
+    const group = await patched('views/share/GroupDetailView.vue', '/share/groups/g1', (state) => {
+      state.group = { id: 'g1', title: '그룹', role: 'member', shareLevel: 'none', version: 1 }
+      state.status = 'ready'
+      state.members = [{ userId: 'u2', nickname: '지연' }]
+      state.previewFor = 'u2'
+      state.shared = { status: 'ready', rows }
+      state.preview = { status: 'ready', rows }
+    })
+    assert.doesNotMatch(group, /Exercise/)
+    // 이번 주 일정과 상대방 시점 미리보기에 한 번씩이다. 분류 없는 일정에는 구분점이 붙지 않는다
+    assert.equal(group.match(/ · 운동</g)?.length, 2)
+    assert.equal(group.match(/ · Work</g)?.length, 2)
+    assert.doesNotMatch(group, / · </)
+  } finally { locale.setBodyLocale('ko') }
 })
 
 test('기록 화면의 분류 선택은 모두 공용 선택 칸이고, 태그의 사용자 이름을 옮기지 않는다', () => {
