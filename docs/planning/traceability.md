@@ -23,11 +23,11 @@
 | --- | --- | --- | --- | --- |
 | REQ-F01 | 이메일·비밀번호로 가입·로그인·갱신 | FD-01(완료), FD-02(완료) | `/api/auth`, `/api/user/sessions` | TC-01, TC-02 |
 | REQ-F02 | 사용자 자료 소유권과 ADMIN 구분 | 없음 | 없음 | TC-03, TC-04 |
-| REQ-F03 | 일정 생성·반복·수정·삭제 | FD-20(대기), FD-21(완료) | `/api/events`, `/api/schedules` | TC-05, TC-06 |
+| REQ-F03 | 일정 생성·반복·수정·삭제 | FD-20(일부), FD-21(완료) | `/api/events`, `/api/schedules` | TC-05, TC-06 |
 | REQ-F04 | 할 일·담당자·체크리스트 | FD-22(완료), FD-23(완료) | `/api/tasks`, `/api/tasks/{taskId}/checklist-items` | TC-07, TC-08 |
 | REQ-F05 | 루틴·일별 수행·실제 기록 | FD-13(완료), FD-16(진행), FD-24(대기), FD-25(완료), FD-32(완료) | `/api/planner/recordings`, `/api/focus`, `/api/routines` 외 1개 | TC-09 |
 | REQ-F06 | 메모·다이어리·D-Day·머니로그 | FD-26(완료), FD-27(완료), FD-28(완료), FD-29(완료) | `/api/diaries`, `/api/memos`, `/api/ddays` 외 1개 | TC-10 |
-| REQ-F07 | 계획과 실제 기록 비교·검색 | FD-10(완료), FD-11(진행), FD-12(완료), FD-14(대기), FD-15(진행), FD-106(완료), FD-30(완료), FD-31(완료), FD-40(일부), FD-41(일부) | `/api/planner/items`, `/api/planner/preferences`, `/api/planner/templates` 외 12개 | TC-11 |
+| REQ-F07 | 계획과 실제 기록 비교·검색 | FD-10(완료), FD-11(완료), FD-12(완료), FD-14(완료), FD-15(진행), FD-106(완료), FD-30(완료), FD-31(완료), FD-40(완료), FD-41(완료) | `/api/planner/items`, `/api/planner/preferences`, `/api/planner/templates` 외 12개 | TC-11 |
 | REQ-F08 | 업무·WBS·위키 | FD-50(진행), FD-101(완료), FD-51(완료), FD-52(완료), FD-107(완료) | `/api/work/records`, `/api/reports`, `/api/work/days` 외 4개 | TC-12, TC-13 |
 | REQ-F09 | 경력·이력서·포트폴리오 | FD-53(완료), FD-54(완료), FD-104(완료) | `/api/work`, `/api/work/portfolio-links`, `/api/public/portfolios/{token}` 외 3개 | TC-14, TC-15 |
 | REQ-F10 | 친구·차단·공유 그룹 | FD-60(완료), FD-61(완료), FD-62(완료) | `/api/share/friends`, `/api/share/people`, `/api/contacts` 외 4개 | TC-16 |
@@ -35,9 +35,9 @@
 | REQ-F12 | 채팅 저장·읽음·재전송 | FD-64(완료) | `/api/chat` | TC-18, TC-19 |
 | REQ-F13 | 실시간·멘션·태그·검색 | FD-65(검증) | `/api/chat` | TC-20, TC-21 |
 | REQ-F14 | 파일 첨부·만료·공유 | FD-66(완료), FD-73(검증) | `/api/attachments` | TC-22, TC-23 |
-| REQ-F15 | 설정·세션·보안 | FD-02(완료), FD-03(진행), FD-04(대기), FD-05(보류), FD-102(완료), FD-70(진행), FD-71(진행), FD-72(대기) | `/api/auth`, `/api/user/sessions`, `/api/user/profile` 외 6개 | TC-24 |
+| REQ-F15 | 설정·세션·보안 | FD-02(완료), FD-03(진행), FD-04(대기), FD-05(보류), FD-102(완료), FD-70(진행), FD-71(진행), FD-72(완료) | `/api/auth`, `/api/user/sessions`, `/api/user/profile` 외 6개 | TC-24 |
 | REQ-F16 | 공지·문의·신고·관리 | FD-74(완료), FD-75(완료), FD-76(일부), FD-105(검증) | `/api/notices`, `/api/admin/notices`, `/api/support` 외 4개 | TC-25 |
-| REQ-F17 | 개인 검색·데이터 내보내기 | FD-42(진행), FD-43(완료), FD-44(진행), FD-45(대기) | `/api/search`, `/api/user/data/backup`, `/api/user/data/export` | TC-26 |
+| REQ-F17 | 개인 검색·데이터 내보내기 | FD-42(완료), FD-43(완료), FD-44(진행), FD-45(대기) | `/api/search`, `/api/user/data/backup`, `/api/user/data/export` | TC-26 |
 | REQ-F18 | 연동 가능 상태를 사실대로 표시 | FD-80(완료), FD-83(보류), FD-84(보류) | `/api/sync`, `/api/memos/stt` | TC-27 |
 | REQ-F19 | 목표별 자료 선택·동의·철회 | FD-81(보류) | 없음 | TC-28 |
 | REQ-F20 | 직무·연구 변화와 개인 근거 분석 | 없음 | 없음 | TC-29, TC-30 |

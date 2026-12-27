@@ -58,3 +58,9 @@
 - P13 완료(8f0fab49, ee23ea84, diff 확인). 병합 뒤 frontend에서 `node scripts/frontend-api-contract.mjs` 실행(안 하면 --check 실패, CI). API 문서: GET /api/search types(허용값 schedule, routine_record, diary, memo, dday, money, review, work_record, wiki, wbs, career, portfolio, report, career_activity, job_application, task, routine, event; 빈 값·모르는 값 400). 결정 필요: 회사명으로 검색 안 됨·결과에 회사명 숨김. 남은 것: 끝난 지원 결과는 화면에서 숨겨져 안 보임, 기록을 바로 열지 않고 목록을 엶. 후속(CareerDocsView 탭) 실행 중.
 - P12 완료(e6714109, diff 확인). 문서: IMP-076 (12) 처리, 브라우저 확인 NOT. 결정: "다시 삭제"는 확인 창을 거침. 범위 밖: 메모 삭제는 확인 창 뒤 계정 변경을 안 봄(기존), 다른 화면의 삭제는 미확인. P13 후속이 끝나면 P12·P13 병합.
 - P13 후속 완료(427dabc7). 결정 필요: 탭이 바뀌면 문서 버전 이름·공개 링크 입력·한 번만 보이는 링크 주소 등 저장 전 입력이 묻지 않고 사라짐(탭 단추와 같은 동작).
+- 3차 병합(P12·P13)·API 문서(5c829753). 게이트 실행 중(w3-*.log), 검토 에이전트 ade4901c2fc121370(폴더 review3).
+- 메뉴 공개 에이전트 a5f1f5bbca1eb4c53(폴더 `.claude/worktrees/menu`, 브랜치 wt/menu). 게이트 통과 뒤 병합. 문서 번호: IMP-109~, DEC-239~, RUN-399~.
+- 3차 게이트 통과(5c829753): 서버 928/0, 화면 2835/0, build:web 통과.
+- 브라우저 확인 환경(내가 띄움, 끝나면 지움): docker ready-verify-mysql(127.0.0.1:13399), ready-verify-redis(16399), 백엔드 18099, vite 15173.
+- 메뉴 병합(2d75b1a1). 브라우저 확인 중: 로그아웃·빈 계정·데이터 계정 1280 확인. 결함 1: 1280에서 주간 시간표 토·일 가림 → P8 에이전트(afe2abb985624d9e5)가 `.claude/worktrees/fix8`(wt/fix8)에서 수정 중. 확인 계정 verify@example.com / empty@example.com(일회용 DB).
+- 브라우저 확인(chrome-devtools 격리 컨텍스트, 서버 18099·vite 15173): 로그아웃·빈 계정·데이터 계정, 390·320px 15개 화면 넘침·잘림 0, 서버 끔 상태 12개 화면 안내+다시 시도, 통합 검색 새 종류 OK, P12 삭제 실패 알림 OK. 결함: (1) 1280 주간 토·일 가림 → fix8 b483c7a8 병합(ea47ba58). 겹침 3일 이상이면 여전히 시간표 안 가로 스크롤(결정 항목). (2) 일간 통계 빈 값 2rem, 도넛 글자 겹침 → fix9(P9 에이전트) 진행 중. (3) 범위 밖: 플래너 ACTUAL 항목이 계획 블록으로 보임(앱은 만들지 않음).
