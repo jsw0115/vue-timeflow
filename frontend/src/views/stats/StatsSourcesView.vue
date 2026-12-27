@@ -58,8 +58,8 @@ const matches = computed(() => summary.value && total.value === summary.value.va
   <template v-else-if="summary">
     <section class="card source-head">
       <div class="source-figures">
-        <div><span>{{ tr(figure.label) }}</span><b class="figure">{{ summary.text }}</b></div>
-        <div><span>{{ tr('목록 합계') }}</span><b class="figure">{{ rows.length ? totalText : tr(EMPTY_TEXT) }}</b><small v-if="rows.length">{{ matches ? tr('수치와 같아요.') : tr('수치와 달라요. 새로 고쳐 주세요.') }}</small></div>
+        <div><span>{{ tr(figure.label) }}</span><b :class="summary.empty ? 'figure-empty' : 'figure'">{{ summary.text }}</b></div>
+        <div><span>{{ tr('목록 합계') }}</span><b :class="rows.length ? 'figure' : 'figure-empty'">{{ rows.length ? totalText : tr(EMPTY_TEXT) }}</b><small v-if="rows.length">{{ matches ? tr('수치와 같아요.') : tr('수치와 달라요. 새로 고쳐 주세요.') }}</small></div>
         <div><span>{{ tr('기록 수') }}</span><b class="figure">{{ tr('{n}건', { n: summary.count }) }}</b></div>
       </div>
       <p class="input-field-help source-meta">{{ tr('집계 기간') }} <span class="figure">{{ summary.period }}</span> · {{ summary.zone }}</p>
@@ -87,6 +87,7 @@ const matches = computed(() => summary.value && total.value === summary.value.va
 .source-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xl); }
 .source-figures span { display: block; color: var(--color-muted); font-size: var(--type-body-size); }
 .source-figures b { display: block; margin-top: var(--space-sm); font-size: 1.375rem; font-weight: var(--type-figure-weight); }
+.source-figures b.figure-empty { color: var(--color-muted); font-size: var(--type-body-size); font-weight: var(--type-body-weight); }
 .source-figures small { display: block; margin-top: var(--space-xs); font-size: var(--type-caption-size); color: var(--color-muted); }
 .source-grid { grid-template-columns: 110px 110px minmax(0, 1.6fr) minmax(0, .8fr) 100px; }
 @media (max-width: 760px) {
