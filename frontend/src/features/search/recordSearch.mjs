@@ -20,11 +20,12 @@ export function useRecordSearch(query, scope) {
   /** 다음 쪽을 덧붙인다. 실패하면 page를 올리지 않아 다시 부르면 같은 쪽이다. */
   async function load() {
     const version = ++epoch
-    busy.value = true; failed.value = false
+    // failed는 성공해야 내린다. 다시 시도 단추가 읽는 동안 남아야 초점을 잃지 않는다
+    busy.value = true
     try {
       const data = await apiRequest('/api/search?' + new URLSearchParams({ q: query.value.trim(), types: wanted().join(','), page, size: 40 }))
       if (version !== epoch) return
-      hits.value = [...hits.value, ...data.items]; total.value = data.total; page++
+      hits.value = [...hits.value, ...data.items]; total.value = data.total; page++; failed.value = false
     } catch { if (version === epoch) failed.value = true }
     finally { if (version === epoch) busy.value = false }
   }
