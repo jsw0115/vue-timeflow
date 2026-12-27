@@ -57,10 +57,11 @@ const summary = computed(() => {
 // 뱃지는 저장된 기록으로 판단할 수 있는 것만 두고, 고른 기간으로 판단한다. 표식은 앱 선 아이콘이다(DESIGN.md 7장)
 const badges = computed(() => {
   const { current, routines } = data.value
-  const morning = hours.value.minutes.slice(5, 12).reduce((sum, m) => sum + m, 0)
+  const sum = (list) => list.reduce((all, value) => all + value, 0)
+  const morning = sum(hours.value.ms.slice(5, 12))
   return [
     { id: 'streak', icon: 'repeat', label: '연속 기록', desc: '3일 이상 이어서 실제 기록', earned: longestRun(current.sources.actual.map((row) => row.date)) >= 3 },
-    { id: 'morning', icon: 'sun', label: '아침형 인간', desc: '기록한 날 3일·합계 3시간 이상이고, 절반 이상이 5시~12시', earned: golden.value !== null && morning * 2 >= hours.value.total },
+    { id: 'morning', icon: 'sun', label: '아침형 인간', desc: '기록한 날 3일·합계 3시간 이상이고, 절반 이상이 5시~12시', earned: golden.value !== null && morning * 2 >= sum(hours.value.ms) },
     { id: 'perfect', icon: 'target', label: '모두 완료', desc: '기간의 루틴 회차를 모두 완료', earned: allDone(routines, current.from, current.to) },
   ]
 })

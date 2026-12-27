@@ -282,3 +282,24 @@ test('통계 보드: 로그아웃은 안내만, 계정이 바뀌면 앞 값을 �
     assert.equal(statsState.portlets[0].id, 'streak')
   } finally { delete globalThis.localStorage }
 })
+
+test('골든타임·아침형은 초 단위까지 더한 뒤 분으로 버린다(시각 칸마다 버리지 않는다)', async () => {
+  const straddle = ['21', '22', '23'].map((d) => record(`2026-12-${d}T09:00:30+09:00`, `2026-12-${d}T10:00:30+09:00`))
+  const range = { from: '2026-12-21', to: '2026-12-27', timeZone: 'Asia/Seoul' }
+  const totals = lib.hourTotals(straddle, range)
+  assert.equal(totals.total, 180)
+  assert.equal(lib.goldenHour(totals), 9)
+  // 오전 180분, 오후 180분: 정확히 절반이면 아침형이다
+  const afternoon = ['21', '22', '23'].map((d) => record(`2026-12-${d}T13:00:00+09:00`, `2026-12-${d}T14:00:00+09:00`))
+  signIn(); server({ '/api/planner/recordings': [...straddle, ...afternoon] })
+  const view = await open(REPORT)
+  assert.match(view.text(), /획득 뱃지 2\/3/)
+  view.close()
+})
+
+test('통계 보드: 1%가 안 되는 분류는 0%가 아니라 "1% 미만"이다(월간 플래너와 같은 표기)', async () => {
+  signIn(); server({ '/api/stat/dashboard?range=week': { ...week, actualMinutes: 1000, categories: [{ category: '업무', plannedMinutes: 0, actualMinutes: 998 }, { category: '독서', plannedMinutes: 0, actualMinutes: 2 }] } })
+  const view = await openBoard()
+  assert.match(view.text(), /독서 1% 미만/)
+  view.close()
+})
