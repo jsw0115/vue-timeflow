@@ -82,7 +82,7 @@ async function withAccount(t, { file, data = {}, now = '2026-12-23T12:00:00+09:0
   const asked = []
   t.mock.method(globalThis, 'fetch', async (url) => {
     const ok = (body) => ({ ok: true, status: 200, json: async () => ({ success: true, data: body }) })
-    if (String(url).includes('/api/user/profile')) return ok({ id: session.userId, timeZone: 'Asia/Seoul', extra: { dayStartHour: data.startHour ?? 0 } })
+    if (String(url).includes('/api/user/profile')) return data.noProfile ? { ok: false, status: 500, json: async () => ({ success: false }) } : ok({ id: session.userId, timeZone: 'Asia/Seoul', extra: { dayStartHour: data.startHour ?? 0 } })
     const address = new URL(String(url), 'http://localhost')
     if (!address.pathname.endsWith('/api/stat/plan-actual')) throw new Error('offline')
     const from = address.searchParams.get('from'), to = address.searchParams.get('to')
@@ -160,6 +160,18 @@ for (const file of [DAILY, CATEGORY, COMPARE]) {
     })
   })
 }
+
+test('계정 정보를 못 불러오면 통계를 부르지 않고, 다시 시도하면 불러온다', async (t) => {
+  const data = { noProfile: true, actual: [row('2026-12-23', 75)] }
+  await withAccount(t, { file: DAILY, data, user: 'stats-profile' }, async ({ view, asked }) => {
+    assert.match(view.text(), /계정 정보를 불러오지 못했어요/)
+    assert.deepEqual(asked, [])
+    data.noProfile = false
+    await click(button(view, '다시 시도'))
+    assert.match(view.text(), /1시간 15분/)
+    assert.equal(asked.length, 1)
+  })
+})
 
 test('일간: 고른 날의 계획·실제·집중 시간, 완료한 할 일, 분류별 표를 보이고 날짜를 옮긴다', async (t) => {
   const data = {

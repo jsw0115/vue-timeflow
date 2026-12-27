@@ -101,5 +101,4 @@ const categoryColumns = computed(() => [{ key: 'name', label: tr('분류') }, ..
 .compare-metrics { --metric-cols: 3; }
 .compare-card { margin-top: var(--sp-16); }
 .compare-card a { display: inline-flex; align-items: center; min-height: var(--hit-min); color: inherit; text-decoration: underline; }
-@media (max-width: 600px) { .compare-metrics { --metric-cols: 1; } }
 </style>
