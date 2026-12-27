@@ -93,6 +93,7 @@ public class SettingsService {
         FeatureInput.keys(body, Set.of("nickname", "timeZone", "intro", "mode", "dayStartHour"));
         String nickname = FeatureInput.requiredText(body, "nickname");
         if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다.");
+        BlockedWords.check(nickname);
         UserEntity account = locked(user);
         String zone = FeatureInput.text(body, "timeZone");
         if (zone.isEmpty()) zone = account.getTimeZone();

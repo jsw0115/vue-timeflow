@@ -2,6 +2,7 @@
 // 계정과 자료를 지우는 방법. 앱을 지운 사람과 스토어 심사 담당자가 로그인하지 않고 여는 웹 주소다(IMP-101). 신청은 로그인한 뒤 보안/계정 화면에서 받는다.
 import { computed } from 'vue'
 import { session } from '../../features/auth/session.js'
+import OperatorContact from '../../components/OperatorContact.vue'
 import { tr } from '../../store/locale'
 
 const signedIn = computed(() => Boolean(session.userId))
@@ -25,11 +26,15 @@ const signedIn = computed(() => Boolean(session.userId))
         <li>{{ tr('신청하고 30일 동안은 지금처럼 쓸 수 있고 언제든 취소할 수 있어요.') }}</li>
         <li>{{ tr('30일이 지나면 계정이 닫혀 로그인할 수 없고, 공개 링크도 닫혀요.') }}</li>
         <li>{{ tr('선배 인증에 낸 재직 증빙 파일은 탈퇴를 신청할 때 바로 지워요.') }}</li>
-        <li>{{ tr('내가 만든 그룹·커뮤니티는 지워지지 않고 남아요.') }}</li>
-        <li>{{ tr('저장된 자료는 계정이 닫혀도 바로 지워지지 않아요. 지우는 시점은 확인 중이에요.') }}</li>
+        <li>{{ tr('계정이 닫히면 5일 안에 계정과 기록, 파일, 커뮤니티에 쓴 글과 댓글을 지워요. 지운 자료는 되살릴 수 없어요.') }}</li>
+        <li>{{ tr('보낸 채팅 메시지는 내용을 지우고 탈퇴한 사용자의 메시지로 바꿔요.') }}</li>
+        <li>{{ tr('내가 만든 그룹·커뮤니티에 다른 사람이 있으면 그중 한 명이 새 방장이 돼요. 아무도 없으면 함께 지워요.') }}</li>
+        <li>{{ tr('백업에 남은 자료는 백업 보관 기간이 끝나면 없어져요.') }}</li>
       </ul>
       <h2>{{ tr('계정은 두고 일부만 지우기') }}</h2>
       <p>{{ tr('일정, 할 일, 메모 같은 기록은 로그인한 뒤 각 화면에서 하나씩 지울 수 있어요.') }}</p>
+      <h2>{{ tr('문의') }}</h2>
+      <OperatorContact />
       <RouterLink to="/legal" class="inline-link delete-account-link">{{ tr('개인정보처리방침 보기') }}</RouterLink>
     </article>
   </main>

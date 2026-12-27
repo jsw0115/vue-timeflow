@@ -234,8 +234,9 @@ test('약관 본문은 한국어 원문이라 lang="ko"로 표시하고, 탭 이
   const view = readFileSync(new URL('../src/components/LegalDocument.vue', import.meta.url), 'utf8')
   assert.match(view, /class="legal-doc-body" lang="ko"/)
   assert.match(view, /v-for="doc in DOCS" :key="doc" type="button" :class="\{ selected: tab === doc \}" :aria-pressed="tab === doc \? 'true' : 'false'" @click="tab = doc">\{\{ tr\(doc\) \}\}/)
-  // 이용약관은 확정한 원문이 없어 내용을 만들지 않고 준비 중으로 안내한다(개인정보처리방침 본문을 다른 탭에 보이지 않는다)
-  assert.match(view, /<div v-else-if="tab !== PRIVACY" class="legal-doc-body">\s*<p class="empty-state" role="status">\{\{ tr\('이 문서의 본문은 아직 준비 중이에요\.'\) \}\}<\/p>/)
+  // 본문이 있는 두 문서는 저마다 판과 시행일이 있고, 다른 탭에 섞이지 않는다
+  assert.match(view, /<div v-else-if="tab === TERMS" class="legal-doc-body" lang="ko">/)
+  for (const edition of ['v2.6 · 2027.01.01 시행', 'v1.0 · 2027.01.01 시행']) assert.ok(view.includes(edition) && edition in EN, edition)
   for (const doc of ['개인정보처리방침', '이용약관', '오픈소스 라이선스']) assert.ok(doc in EN, doc)
 })
 

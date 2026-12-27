@@ -87,6 +87,14 @@ public class FeatureStore {
         }, type.name());
     }
 
+    /** payload의 field가 계정 번호 value인 기록을 주인과 관계없이 찾는다. value는 ULID라 LIKE의 특수 글자가 없다. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> mentioning(FeatureType type, String field, String value) {
+        return jdbc.query("SELECT * FROM feature_record WHERE kind=? AND payload LIKE ?", (rs, index) -> {
+            var data = row(rs, index); data.put("ownerId", rs.getString("owner_id")); return data;
+        }, type.name(), "%" + value + "%").stream().filter(data -> value.equals(data.get(field))).toList();
+    }
+
     public Map<String, Object> replace(String owner, FeatureType type, String id, long version, Map<String, Object> body) {
         return replace(owner, type, id, version, body, 131072);
     }

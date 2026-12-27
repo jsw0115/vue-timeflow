@@ -40,4 +40,8 @@ public interface LoginThrottleRepository extends JpaRepository<LoginThrottleEnti
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from LoginThrottleEntity t where t.keyType = :keyType and t.keyVal = :keyVal")
     Optional<LoginThrottleEntity> findForUpdate(@Param("keyType") ThrottleKeyType keyType, @Param("keyVal") String keyVal);
+
+    @Modifying
+    @Query("delete from LoginThrottleEntity t where t.updatedAt < :before and (t.lockedUntil is null or t.lockedUntil < :before)")
+    int deleteByUpdatedAtBefore(@Param("before") LocalDateTime before);
 }

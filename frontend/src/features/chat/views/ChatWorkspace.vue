@@ -15,22 +15,15 @@ import NewConversationDialog from '../components/NewConversationDialog.vue'
 import '../styles/chat.css'
 import { confirmBoardSignOut } from '../../../store/canvas'
 import OutboxLogoutDialog from '../../../components/OutboxLogoutDialog.vue'
+import ReportModal from '../../../components/ReportModal.vue'
 import { outbox } from '../../offline/offlineQueue.js'
 import { useBackClose } from '../../../shell/backButton.js'
 
 const props = defineProps({ embedded: Boolean, active: { type: Boolean, default: true } })
 const route = useRoute(), router = useRouter()
-// 받은 메시지 신고. 처리 결과를 알리는 기능은 없다
-const reporting = ref(null), reportReason = ref(''), reportError = ref(''), reportBusy = ref(false), reported = ref(false)
-function openReport(message) { reporting.value = message; reportReason.value = ''; reportError.value = ''; reported.value = false }
-async function sendReport() {
-  if (reportBusy.value || !reportReason.value.trim()) return
-  reportBusy.value = true; reportError.value = ''
-  try {
-    await chatApi.report(reporting.value.roomId, reporting.value.id, reportReason.value)
-    reporting.value = null; reported.value = true
-  } catch (error) { reportError.value = error.message } finally { reportBusy.value = false }
-}
+// 받은 메시지 신고
+const reporting = ref(null), reported = ref(false)
+function openReport(message) { reporting.value = message; reported.value = false }
 const showSearch = ref(false), messageQuery = ref('')
 const showUnifiedSearch = ref(false), searchResults = ref([]), searchCursor = ref(null), searchBusy = ref(false), searchError = ref('')
 const showPresence = ref(false)
@@ -270,7 +263,7 @@ onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clo
             <article v-for="message in pending" :key="message.clientMessageId" class="chat-message mine pending"><p>{{ message.body }}</p><div class="chat-message-meta"><span>{{ message.status === 'sending' ? tr('보내는 중…') : tr(message.error) }}</span><button v-if="message.status === 'failed'" @click="sendMessage(chat.selectedId, message.body, message)">{{ tr('다시 보내기') }}</button></div></article>
           </div>
           <button v-if="hasNew" class="chat-new-messages" @click="bottom">{{ tr('새 메시지 ↓') }}</button>
-          <p v-if="reported" class="chat-note" role="status">{{ tr('신고했어요. 운영자가 확인해요.') }}</p>
+          <p v-if="reported" class="chat-note" role="status">{{ tr('신고했어요. 운영자가 확인하면 알림으로 결과를 알려 드려요.') }}</p>
           <div class="chat-typing" role="status">{{ typing ? tr('{name}님이 입력 중이에요…', { name: typing }) : '' }}</div>
           <ChatComposer v-model="draft" :disabled="chat.loading" :members="activeRoom.members.filter(member => member.userId !== chatUserId)" :mentions="mentionIds" @mention="mention" @unmention="id => mentionDrafts[chat.selectedId] = mentionIds.filter(item => item !== id)" @send="send" @typing="chatApi.typing(chat.selectedId).catch(() => {})" />
         </section>
@@ -293,18 +286,7 @@ onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clo
         <TbButton v-if="activeRoom.kind === 'GROUP' && !activeRoom.communityId" variant="secondary" :disabled="detailBusy === 'transfer'" :loading="detailBusy === 'leave'" @click="leave">{{ confirmLeave ? tr('확인하고 대화 나가기') : tr('대화 나가기') }}</TbButton>
       </template>
     </TbModal>
-    <TbModal v-if="reporting" :title="tr('메시지 신고')" size="sm" :dirty="!!reportReason.trim()" @close="reporting = null">
-      <form id="chat-report-form" @submit.prevent="sendReport">
-        <blockquote class="chat-report-quote">{{ reporting.body }}</blockquote>
-        <p class="form-note">{{ tr('이 메시지의 내용과 보낸 사람, 신고 사유를 운영자에게 보내요. 다른 대화는 보내지 않아요.') }}</p>
-        <label class="input-field">{{ tr('신고 사유(운영자만 봐요)') }}<input v-model="reportReason" maxlength="200" required :aria-invalid="!!reportError" /></label>
-        <p v-if="reportError" class="input-field-help" data-state="error" role="alert">{{ tr(reportError) }}</p>
-      </form>
-      <template #footer>
-        <TbButton variant="secondary" @click="reporting = null">{{ tr('취소') }}</TbButton>
-        <TbButton type="submit" form="chat-report-form" :disabled="!reportReason.trim()" :loading="reportBusy">{{ tr('신고하기') }}</TbButton>
-      </template>
-    </TbModal>
+    <ReportModal v-if="reporting" :title="tr('메시지 신고')" :quote="reporting.body" :note="tr('이 메시지의 내용과 보낸 사람, 신고 사유를 운영자에게 보내요. 다른 대화는 보내지 않아요.')" :submit="(reason) => chatApi.report(reporting.roomId, reporting.id, reason)" @close="reporting = null" @sent="reporting = null; reported = true" />
     <OutboxLogoutDialog v-if="confirmSignOut" @logout="finishSignOut" @close="confirmSignOut = false" />
   </div>
 </template>

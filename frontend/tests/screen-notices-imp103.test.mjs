@@ -31,5 +31,5 @@ test('저장·결제·주소록 안내가 지금 동작과 맞다', () => {
 test('계정 삭제 안내는 로그인 없이 열리고, 신청 방법과 남는 자료를 알린다', () => {
   assert.match(read('router/index.js'), /const bareRoutes = \[[\s\S]*?path: '\/legal\/delete-account'[\s\S]*?\n\]/)
   const page = read('views/legal/DeleteAccountView.vue')
-  for (const text of ['타임바 다이어리 계정 삭제', '현재 비밀번호를 적고 탈퇴 신청을 눌러요.', '지우는 시점은 확인 중이에요.']) assert.ok(page.includes(text), text)
+  for (const text of ['타임바 다이어리 계정 삭제', '현재 비밀번호를 적고 탈퇴 신청을 눌러요.', '계정이 닫히면 5일 안에 계정과 기록, 파일, 커뮤니티에 쓴 글과 댓글을 지워요.', '백업에 남은 자료는']) assert.ok(page.includes(text), text)
 })

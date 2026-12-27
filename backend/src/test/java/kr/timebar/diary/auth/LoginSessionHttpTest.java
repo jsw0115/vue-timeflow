@@ -118,7 +118,7 @@ class LoginSessionHttpTest {
     }
     private Signed member() throws Exception {
         String email = UUID.randomUUID() + "@example.test";
-        assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true)).status());
+        assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true, "over14", true)).status());
         return signedIn(email);
     }
     /** 역할 행 없이 users.role만 ADMIN인 계정도 최고 관리자다. */
@@ -156,7 +156,7 @@ class LoginSessionHttpTest {
 
     private int signupFrom(String address, int number) throws Exception {
         return mvc.perform(request(HttpMethod.POST, "/api/auth/signup").with(http -> { http.setRemoteAddr(address); return http; }).contentType(MediaType.APPLICATION_JSON)
-                .content(mapper.writeValueAsString(Map.of("email", address + "-" + number + "@example.test", "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true))))
+                .content(mapper.writeValueAsString(Map.of("email", address + "-" + number + "@example.test", "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true, "over14", true))))
                 .andReturn().getResponse().getStatus();
     }
 
@@ -432,7 +432,7 @@ class LoginSessionHttpTest {
         assertEquals(TOO_LONG, refused.message());
         next(me.refresh());
 
-        var signup = new java.util.HashMap<String, Object>(Map.of("email", UUID.randomUUID() + "@example.test", "nickname", "홍길동", "password", over, "agreeTerms", true, "agreePrivacy", true));
+        var signup = new java.util.HashMap<String, Object>(Map.of("email", UUID.randomUUID() + "@example.test", "nickname", "홍길동", "password", over, "agreeTerms", true, "agreePrivacy", true, "over14", true));
         var refusedSignup = call(HttpMethod.POST, "/api/auth/signup", null, signup);
         assertEquals(400, refusedSignup.status());
         assertEquals(TOO_LONG, refusedSignup.message());
@@ -465,7 +465,7 @@ class LoginSessionHttpTest {
     void aNewAccountsPasswordWithASpaceIsRefused(String typed) throws Exception {
         var admin = superAdmin();
         String email = UUID.randomUUID() + "@example.test";
-        var signup = call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", typed, "agreeTerms", true, "agreePrivacy", true));
+        var signup = call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", typed, "agreeTerms", true, "agreePrivacy", true, "over14", true));
         assertEquals(400, signup.status(), "가입");
         assertEquals(SPACES, signup.message());
         var created = call(HttpMethod.POST, "/api/admin/users", admin.access(), Map.of("email", email, "nickname", "홍길동", "password", typed, "currentPassword", PASSWORD));

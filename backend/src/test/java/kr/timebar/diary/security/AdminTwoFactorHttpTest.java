@@ -151,7 +151,7 @@ class AdminTwoFactorHttpTest {
         String email = UUID.randomUUID() + "@example.test";
         // 한 시험에서 20번 넘게 가입한다
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
-        assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true), null).status());
+        assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true, "over14", true), null).status());
         return users.findByEmail(email).orElseThrow();
     }
     private UserEntity promoted(UserEntity user) {

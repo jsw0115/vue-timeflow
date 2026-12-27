@@ -443,7 +443,7 @@ test('app opens terms over the form: 약관은 창으로 열리고, 닫으면 �
   for (const box of app.find('input').filter((el) => el.attrs.type === 'checkbox')) { box.checked = true; box.fire('change') }
   await settle()
   const values = () => app.find('input').map((el) => (el.attrs.type === 'checkbox' ? el.checked : el.value))
-  const typed = ['', 'back@example.com', 'timebar-123', '', true, true]
+  const typed = ['', 'back@example.com', 'timebar-123', '', true, true, true]
   assert.deepEqual(values(), typed)
   const button = app.find('button', '약관 전문 보기')[0]
   // 양식 안의 버튼이라 종류를 적지 않으면 가입이 눌린다
@@ -452,11 +452,11 @@ test('app opens terms over the form: 약관은 창으로 열리고, 닫으면 �
   assert.deepEqual(app.dialogs(), ['dialog'])
   // 웹 링크(?doc=이용약관)와 같은 문서부터 보이고, 다른 문서로도 옮긴다
   assert.equal(app.find('button', '이용약관')[0].attrs['aria-pressed'], 'true')
-  assert.match(app.texts(), /이 문서의 본문은 아직 준비 중이에요\./)
-  assert.doesNotMatch(app.texts(), /시행/)
+  assert.match(app.texts(), /제1조 목적/)
+  assert.match(app.texts(), /v1\.0 · 2027\.01\.01 시행/)
   app.find('button', '개인정보처리방침')[0].fire('click'); await settle()
   assert.match(app.texts(), /1\. 수집하는 개인정보 항목/)
-  assert.match(app.texts(), /v2\.5 · 2027\.01\.01 시행/, '약관 화면처럼 판과 시행일이 보인다')
+  assert.match(app.texts(), /v2\.6 · 2027\.01\.01 시행/, '약관 화면처럼 판과 시행일이 보인다')
   app.press(); await settle()
   assert.deepEqual([app.dialogs(), values(), app.win.path()], [[], typed, '/auth/signup'])
 })

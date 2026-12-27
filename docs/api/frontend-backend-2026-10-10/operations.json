@@ -800,6 +800,8 @@
           "type": "string",
           "enum": [
             "REMOVE",
+            "HIDE",
+            "RESOLVE",
             "IGNORE"
           ]
         }
@@ -809,7 +811,8 @@
         "version",
         "action"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 나머지는 신고를 끝내고 신고한 사람에게 알린다."
     },
     "responseSchema": {
       "type": "object",
@@ -4687,6 +4690,61 @@
     "externalBoundary": false
   },
   {
+    "method": "POST",
+    "route": "/api/communities/{id}/posts/{postId}/comments/{commentId}/report",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "postId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "commentId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 201,
+    "responseType": "?",
+    "controller": "ModerationController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false,
+      "description": "댓글 신고. 신고한 댓글은 신고한 사람의 목록에서 빠지고, 같은 댓글을 다시 신고하면 409."
+    },
+    "responseSchema": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "externalBoundary": false
+  },
+  {
     "method": "PUT",
     "route": "/api/communities/{id}/posts/{postId}/like",
     "parameters": [
@@ -4773,7 +4831,8 @@
       "required": [
         "reason"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "신고한 글은 신고한 사람의 목록에서 빠진다. 같은 글을 다시 신고하면 409."
     },
     "responseSchema": {
       "type": "object",
@@ -12973,6 +13032,49 @@
     },
     "responseSchema": {
       "$ref": "#/components/schemas/Withdrawal"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/users/{userId}/report",
+    "parameters": [
+      {
+        "name": "userId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 201,
+    "responseType": "?",
+    "controller": "ModerationController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false,
+      "description": "이용자 신고. 운영자가 앞 신고를 처리하기 전에는 409, 자신을 신고하면 400."
+    },
+    "responseSchema": {
+      "type": "object",
+      "additionalProperties": true
     },
     "externalBoundary": false
   },

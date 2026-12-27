@@ -7,6 +7,7 @@ import kr.timebar.diary.common.*;
 import io.micrometer.core.instrument.MeterRegistry;
 import kr.timebar.diary.mentor.MentorStore;
 import kr.timebar.diary.security.CurrentUser;
+import kr.timebar.diary.social.SocialService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -28,8 +29,9 @@ public class AdminService {
     private final SettingsService settings;
     private final MentorStore mentors;
     private final MeterRegistry meters;
-    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, MentorStore mentors, MeterRegistry meters) {
-        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.settings = settings; this.mentors = mentors; this.meters = meters;
+    private final SocialService social;
+    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, MentorStore mentors, MeterRegistry meters, SocialService social) {
+        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.settings = settings; this.mentors = mentors; this.meters = meters; this.social = social;
     }
     /** 관리자 역할이 하나라도 있는 활성 계정인지 확인한다(관리자 창 입장·통계). */
     public void requireAdmin() {
@@ -95,6 +97,7 @@ public class AdminService {
         var account = locked.get(id);
         UserStatus status = account.getStatus();
         if (body.get("status") != null) { try { status = UserStatus.valueOf(body.get("status").toString()); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 상태입니다."); } }
+        if (account.getPurgedUtc() != null) throw new ApiException(ErrorCode.CONFLICT, "자료를 지운 계정은 되돌리거나 고칠 수 없습니다.");
         boolean superOnly = body.get("nickname") != null || status == UserStatus.DELETED;
         var mine = superOnly ? require() : require(OPS);
         guardAdminTarget(mine, account);
@@ -226,29 +229,44 @@ public class AdminService {
         require(OPS);
         return store.allOwners(FeatureType.MODERATION).stream().map(report -> {
             Map<String,Object> row = new LinkedHashMap<>(report);
-            // 채팅 신고는 신고할 때 복사한 원문을 이미 갖고 있다(ChatReportController)
-            if (report.containsKey("messageId")) return row;
-            String community = FeatureInput.text(report, "communityId"), post = FeatureInput.text(report, "postId");
-            row.put("postBody", store.optional(community, FeatureType.POST, post).map(item -> item.get("body")).orElse(null));
+            // 채팅 신고는 신고할 때 복사한 원문을 이미 갖고 있고(ChatReportController), 이용자 신고에는 글이 없다
+            if (!report.containsKey("postId")) return row;
+            String community = FeatureInput.text(report, "communityId"), post = FeatureInput.text(report, "postId"), comment = FeatureInput.text(report, "commentId");
+            var target = comment.isEmpty() ? store.optional(community, FeatureType.POST, post) : store.optional(community, FeatureType.COMMENT, comment);
+            row.put("postBody", target.map(item -> item.get("body")).orElse(null));
+            row.put("hiddenAt", target.filter(SocialService::hidden).map(item -> item.get("hiddenAt")).orElse(null));
+            row.put("authorId", target.map(item -> item.get("authorId")).orElse(null));
             row.put("communityTitle", store.optional(FeatureStore.SYSTEM, FeatureType.COMMUNITY, community).map(item -> item.get("title")).orElse(null));
             return row;
         }).toList();
     }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> moderate(String id, Map<String,Object> body) {
-        requireLiveActor(); require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "action")); FeatureInput.choice(body, "action", "REMOVE", "RESOLVE", "IGNORE");
+        requireLiveActor(); require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "action")); FeatureInput.choice(body, "action", "REMOVE", "RESOLVE", "IGNORE", "HIDE");
         String user = FeatureInput.requiredText(body, "userId"); var report = store.lock(user, FeatureType.MODERATION, id);
         if (((Number)report.get("version")).longValue() != FeatureInput.version(body)) throw new ApiException(ErrorCode.CONFLICT);
         if (report.containsKey("decision")) throw new ApiException(ErrorCode.CONFLICT, "이미 처리한 신고입니다.");
-        // 채팅에는 메시지를 지우는 기능이 없다. 운영자가 계정 정지 같은 조치를 한 뒤 처리로 표시한다
-        String fix = report.containsKey("messageId") ? "RESOLVE" : "REMOVE";
-        if (!Set.of(fix, "IGNORE").contains(body.get("action").toString())) FeatureInput.fail("이 신고에 쓸 수 없는 처리입니다.");
-        String community = FeatureInput.text(report, "communityId"), post = FeatureInput.text(report, "postId");
-        if (body.get("action").equals("REMOVE")) store.optional(community, FeatureType.POST, post).ifPresent(row -> store.delete(community, FeatureType.POST, post, ((Number)row.get("version")).longValue()));
+        // 채팅 메시지와 이용자는 지울 글이 없다. 운영자가 계정 정지 같은 조치를 한 뒤 처리로 표시한다
+        String fix = report.containsKey("postId") ? "REMOVE" : "RESOLVE";
+        boolean post = fix.equals("REMOVE");
+        if (body.get("action").equals("HIDE") ? !post : !Set.of(fix, "IGNORE").contains(body.get("action").toString())) FeatureInput.fail("이 신고에 쓸 수 없는 처리입니다.");
+        String community = FeatureInput.text(report, "communityId"), postId = FeatureInput.text(report, "postId"), comment = FeatureInput.text(report, "commentId");
+        if (body.get("action").equals("HIDE")) {
+            // 판단하기 어려운 글은 최대 30일 동안 가려 두고 신고는 열어 둔다(정보통신망법 제44조의2 제4항, SocialService.HIDDEN)
+            var hidden = social.hideReported(community, postId, comment, true).orElseThrow(() -> new ApiException(ErrorCode.CONFLICT, "글이 이미 지워졌습니다."));
+            tell(hidden.author(), "신고가 들어와 운영자가 확인하는 동안 내 글이나 댓글을 다른 사람에게 보이지 않게 했어요. 길어도 30일이에요. 의견이 있으면 문의로 알려 주세요.");
+            audit("MODERATION", id, Map.of("action", "HIDE"));
+            var waiting = new LinkedHashMap<>(report); waiting.put("hiddenAt", hidden.since()); return waiting;
+        }
+        // 지운 사실은 쓴 사람에게, 결과는 신고한 사람에게 바로 알린다(정보통신망법 제44조의2 제2항). 누가 신고했는지는 알리지 않는다
+        if (body.get("action").equals("REMOVE")) social.removeReported(community, postId, comment).ifPresent(author -> tell(author, "운영 기준에 맞지 않아 내 글이나 댓글을 지웠어요. 이의가 있으면 문의로 알려 주세요."));
+        else if (post) social.hideReported(community, postId, comment, false);
         var data = FeatureStore.payload(report); data.put("decision", body.get("action")); data.put("decidedBy", CurrentUser.id());
         var row = store.replace(user, FeatureType.MODERATION, id, FeatureInput.version(body), data);
+        social.notify(user, "커뮤니티", body.get("action").equals("IGNORE") ? "신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요." : "신고한 내용을 확인하고 조치했어요.", "/community");
         audit("MODERATION", id, Map.of("action", body.get("action"))); return row;
     }
+    private void tell(String author, String title) { if (users.findById(author).isPresent()) social.notify(author, "커뮤니티", title, "/settings/support"); }
     private void revoke(UserEntity account) { tokens.revokeAllActiveByUserId(account.getId(), LocalDateTime.now(ZoneOffset.UTC)); }
     private UserEntity account(String id) { return users.findById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
     /** 계정 행을 바꿀 때 읽는다(UserRowLock). 읽기만 할 때는 account를 쓴다. */

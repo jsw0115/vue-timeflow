@@ -95,6 +95,12 @@ app:
     refresh: ${HOLIDAYS_REFRESH:true}
   chat:
     enabled: ${CHAT_ENABLED:false}
+  # 다른 사람에게 보이는 글에서 더 막을 표현(쉼표로 나눔). 기본 목록은 moderation/blocked-words.txt다
+  moderation:
+    blocked-words: ${MODERATION_BLOCKED_WORDS:}
+  # 닫힌 계정의 자료를 지우는 때(초 분 시 일 월 요일). 지운 자료는 되돌릴 수 없다. "-"로 두면 지우지 않는다
+  withdrawal:
+    purge-cron: "${ACCOUNT_PURGE_CRON:0 40 4 * * *}"
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,https://localhost,capacitor://localhost,timebar://app}
   security:

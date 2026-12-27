@@ -2,7 +2,7 @@
 
 기준 2026-10-10. 생성 명령: frontend에서 npm run docs:api. 현재 컨트롤러의 단일 문자열 매핑 형식에 한정된 생성기입니다.
 
-총 394개. 기존 지정 계약 검증 10, 서비스 연결 371, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
+총 396개. 기존 지정 계약 검증 10, 서비스 연결 373, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
 
 | 상태 | 의미 |
 |---|---|
@@ -196,6 +196,8 @@ ChatController의 19개 경로는 CHAT_ENABLED=true일 때 등록됩니다. [채
 | POST | /api/user/data/backup/preview | 서비스 연결 · 검증 범위 별도 | JWT | BackupController |
 | POST | /api/user/data/backup/{jobId}/restore | 서비스 연결 · 검증 범위 별도 | JWT | BackupController |
 | POST | /api/communities/{id}/posts/{postId}/report | 서비스 연결 · 검증 범위 별도 | JWT | ModerationController |
+| POST | /api/communities/{id}/posts/{postId}/comments/{commentId}/report | 서비스 연결 · 검증 범위 별도 | JWT | ModerationController |
+| POST | /api/users/{userId}/report | 서비스 연결 · 검증 범위 별도 | JWT | ModerationController |
 | GET | /api/admin/moderation | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | ModerationController |
 | PUT | /api/admin/moderation/{id} | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | ModerationController |
 | GET | /api/support/tickets | 서비스 연결 · 검증 범위 별도 | JWT | SupportController |
