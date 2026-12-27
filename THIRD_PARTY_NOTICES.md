@@ -2,32 +2,32 @@
 
 `scripts/docs/build_third_party_notices.py`가 만든 파일이다. 직접 고치지 않는다. 이름·버전·라이선스 이름은 각 패키지가 스스로 적은 값(`package-lock.json`, Maven POM)을 옮긴 것이며 법률 검토 결과가 아니다.
 
-원본 해시: package-lock.json `8c5dc85b863d6593ca90731550cfccb0692bc1c4a841c462ac32973a50de0eb3`, build.gradle `c742fd7caaec96a498d7331c049a6f36fa8c18c93569ec47a11d02a20e453ef0`
+원본 해시: package-lock.json `1340b015d4c7a0d4de52d9541634cf1fc2aa014802a6d01c3d0a19a0d1d6f61f`, build.gradle `1604b59c09d7b73cf623887a49a830f762fbb66c4f2cbe425b49c32e683508c2`
 
 ## 글꼴과 자료
 
 | 이름 | 쓰는 곳 | 라이선스 |
 | --- | --- | --- |
-| Pretendard 1.3.9 | 화면 글꼴. `frontend/src/styles.css`가 cdn.jsdelivr.net에서 불러온다 | SIL Open Font License 1.1 |
+| Pretendard 1.3.9 | 화면 글꼴. 원본 파일을 `frontend/src/assets/fonts/pretendard`에 넣어 함께 배포한다 | [SIL Open Font License 1.1](frontend/src/assets/fonts/pretendard/LICENSE.txt) |
 | 공휴일 자료 | 서버에 넣은 2025~2027년 목록 | [고지 원문](backend/src/main/resources/holidays/NOTICE.txt) |
 
-## 웹·앱 라이브러리 128개
+## 웹·앱 라이브러리 123개
 
-운영 의존성 전체와 데스크톱 앱에 넣는 Electron이다. Capacitor 명령줄 도구가 쓰는 라이브러리도 들어 있어 실제 화면 파일에 포함하는 것보다 많다.
+운영 의존성 전체와 데스크톱 앱에 넣는 Electron이다. Capacitor 명령줄 도구가 쓰는 라이브러리도 들어 있어 실제 화면 파일에 포함하는 것보다 많다. 화면과 앱에 들어가는 것의 라이선스 원문은 `frontend/public/licenses.txt`에 모아 함께 배포한다.
 
 | 이름 | 버전 | 라이선스 |
 | --- | --- | --- |
 | @aparajita/capacitor-secure-storage | 7.1.6 | MIT |
-| @babel/helper-string-parser | 7.29.7 | MIT |
-| @babel/helper-validator-identifier | 7.29.7 | MIT |
-| @babel/parser | 7.29.8 | MIT |
-| @babel/types | 7.29.8 | MIT |
-| @capacitor/android | 7.6.9 | MIT |
+| @babel/helper-string-parser | 7.29.20 | MIT |
+| @babel/helper-validator-identifier | 7.29.20 | MIT |
+| @babel/parser | 7.29.21 | MIT |
+| @babel/types | 7.29.20 | MIT |
+| @capacitor/android | 7.6.11 | MIT |
 | @capacitor/app | 7.1.2 | MIT |
-| @capacitor/cli | 7.6.9 | MIT |
-| @capacitor/core | 7.6.9 | MIT |
+| @capacitor/cli | 7.6.11 | MIT |
+| @capacitor/core | 7.6.11 | MIT |
 | @capacitor/filesystem | 7.1.9 | MIT |
-| @capacitor/ios | 7.6.9 | MIT |
+| @capacitor/ios | 7.6.11 | MIT |
 | @capacitor/keyboard | 7.0.6 | MIT |
 | @capacitor/share | 7.0.4 | MIT |
 | @capacitor/status-bar | 7.0.6 | MIT |
@@ -40,21 +40,21 @@
 | @ionic/utils-stream | 3.1.7 | MIT |
 | @ionic/utils-subprocess | 3.0.1 | MIT |
 | @ionic/utils-terminal | 2.3.5 | MIT |
-| @isaacs/fs-minipass | 4.0.1 | ISC |
-| @jridgewell/sourcemap-codec | 1.5.5 | MIT |
+| @isaacs/nonrecursive-glob-match | 1.1.13 | BlueOak-1.0.0 |
+| @jridgewell/sourcemap-codec | 1.6.0 | MIT |
 | @types/fs-extra | 8.1.5 | MIT |
-| @types/node | 26.6.2 | MIT |
+| @types/node | 26.6.12 | MIT |
 | @types/slice-ansi | 4.0.0 | MIT |
-| @vue/compiler-core | 3.5.41 | MIT |
-| @vue/compiler-dom | 3.5.41 | MIT |
-| @vue/compiler-sfc | 3.5.41 | MIT |
-| @vue/compiler-ssr | 3.5.41 | MIT |
+| @vue/compiler-core | 3.5.48 | MIT |
+| @vue/compiler-dom | 3.5.48 | MIT |
+| @vue/compiler-sfc | 3.5.48 | MIT |
+| @vue/compiler-ssr | 3.5.48 | MIT |
 | @vue/devtools-api | 6.6.4 | MIT |
-| @vue/reactivity | 3.5.41 | MIT |
-| @vue/runtime-core | 3.5.41 | MIT |
-| @vue/runtime-dom | 3.5.41 | MIT |
-| @vue/server-renderer | 3.5.41 | MIT |
-| @vue/shared | 3.5.41 | MIT |
+| @vue/reactivity | 3.5.48 | MIT |
+| @vue/runtime-core | 3.5.48 | MIT |
+| @vue/runtime-dom | 3.5.48 | MIT |
+| @vue/server-renderer | 3.5.48 | MIT |
+| @vue/shared | 3.5.48 | MIT |
 | @xmldom/xmldom | 0.9.12 | MIT |
 | ansi-regex | 5.0.1 | MIT |
 | ansi-styles | 4.3.0 | MIT |
@@ -64,27 +64,26 @@
 | base64-js | 1.5.1 | MIT |
 | big-integer | 1.6.52 | Unlicense |
 | bplist-parser | 0.3.2 | MIT |
-| brace-expansion | 5.0.12 | MIT |
+| brace-expansion | 5.1.6 | MIT |
 | buffer-crc32 | 0.2.13 | MIT |
-| chownr | 3.0.0 | BlueOak-1.0.0 |
 | color-convert | 2.0.1 | MIT |
 | color-name | 1.1.4 | MIT |
 | commander | 12.1.0 | MIT |
-| cross-spawn | 7.0.6 | MIT |
-| csstype | 3.2.3 | MIT |
+| cross-spawn | 7.1.2 | MIT |
+| csstype | 3.2.4 | MIT |
 | debug | 4.4.3 | MIT |
 | define-lazy-prop | 2.0.0 | MIT |
-| electron | 41.10.7 | MIT |
+| electron | 45.8.2 | MIT |
 | elementtree | 0.1.7 | Apache-2.0 |
 | emoji-regex | 8.0.0 | MIT |
 | entities | 7.0.1 | BSD-2-Clause |
 | env-paths | 2.2.1 | MIT |
 | estree-walker | 2.0.2 | MIT |
 | fd-slicer | 1.1.0 | MIT |
-| fs-extra | 11.4.0 | MIT |
+| fs-extra | 11.4.1 | MIT |
 | fs-extra | 9.1.0 | MIT |
-| glob | 13.0.6 | BlueOak-1.0.0 |
-| graceful-fs | 4.2.11 | ISC |
+| glob | 15.0.16 | BlueOak-1.0.0 |
+| graceful-fs | 4.2.12 | BlueOak-1.0.0 |
 | inherits | 2.0.4 | ISC |
 | ini | 4.1.3 | ISC |
 | is-docker | 2.2.1 | MIT |
@@ -94,72 +93,68 @@
 | jsonfile | 6.2.1 | MIT |
 | kleur | 3.0.3 | MIT |
 | kleur | 4.1.5 | MIT |
-| lru-cache | 11.5.3 | BlueOak-1.0.0 |
 | magic-string | 0.30.21 | MIT |
-| minimatch | 10.2.6 | BlueOak-1.0.0 |
-| minipass | 7.1.3 | BlueOak-1.0.0 |
-| minizlib | 3.1.0 | MIT |
+| minimatch | 11.0.28 | BlueOak-1.0.0 |
 | ms | 2.1.3 | MIT |
-| nanoid | 3.3.18 | MIT |
-| native-run | 2.0.3 | MIT |
+| nanoid | 3.3.20 | MIT |
+| native-run | 2.1.0 | MIT |
 | open | 8.4.2 | MIT |
 | package-json-from-dist | 1.0.1 | BlueOak-1.0.0 |
 | path-key | 3.1.1 | MIT |
-| path-scurry | 2.0.2 | BlueOak-1.0.0 |
+| path-scurry | 4.1.6 | BlueOak-1.0.0 |
 | pend | 1.2.0 | MIT |
 | picocolors | 1.1.1 | ISC |
 | plist | 3.1.1 | MIT |
-| postcss | 8.5.26 | MIT |
+| postcss | 8.5.35 | MIT |
 | prompts | 2.4.2 | MIT |
 | readable-stream | 3.6.2 | MIT |
-| rimraf | 6.1.3 | BlueOak-1.0.0 |
+| rimraf | 6.1.6 | BlueOak-1.0.0 |
 | safe-buffer | 5.2.1 | MIT |
 | sax | 1.1.4 | ISC |
-| sax | 1.6.1 | BlueOak-1.0.0 |
-| semver | 7.8.5 | ISC |
+| sax | 1.8.1 | BlueOak-1.0.0 |
+| semver | 7.8.6 | ISC |
 | shebang-command | 2.0.0 | MIT |
 | shebang-regex | 3.0.0 | MIT |
 | signal-exit | 3.0.7 | ISC |
 | sisteransi | 1.0.5 | MIT |
 | slice-ansi | 4.0.0 | MIT |
-| source-map-js | 1.2.1 | BSD-3-Clause |
+| source-map-js | 1.3.0 | BSD-3-Clause |
 | split2 | 4.2.0 | ISC |
 | string-width | 4.2.3 | MIT |
-| string_decoder | 1.3.0 | MIT |
+| string_decoder | 1.4.0 | MIT |
 | strip-ansi | 6.0.1 | MIT |
-| tar | 7.5.22 | BlueOak-1.0.0 |
+| tar | 8.2.2 | BlueOak-1.0.0 |
 | through2 | 4.0.2 | MIT |
 | tree-kill | 1.2.2 | MIT |
-| tslib | 2.8.1 | 0BSD |
+| tslib | 2.9.1 | 0BSD |
 | typescript | 5.9.3 | Apache-2.0 |
 | undici-types | 8.9.0 | MIT |
 | universalify | 2.0.1 | MIT |
 | untildify | 4.0.0 | MIT |
 | util-deprecate | 1.0.2 | MIT |
-| vue | 3.5.41 | MIT |
-| vue-router | 4.6.4 | MIT |
+| vue | 3.5.48 | MIT |
+| vue-router | 4.6.5 | MIT |
 | which | 2.0.2 | ISC |
 | wrap-ansi | 7.0.0 | MIT |
 | xml2js | 0.6.2 | MIT |
 | xmlbuilder | 11.0.1 | MIT |
 | xmlbuilder | 15.1.1 | MIT |
-| yallist | 5.0.0 | BlueOak-1.0.0 |
 | yauzl | 2.10.0 | MIT |
 
 ## 서버 라이브러리 109개
 
-실행 파일(`timeflow-api-*.jar`)에 들어 있는 JAR 전체다. "또는"은 받는 쪽이 하나를 고를 수 있거나 POM에 여러 라이선스를 적은 경우다.
+실행 파일(`timeflow-api-*.jar`)에 들어 있는 JAR 전체다. "또는"은 받는 쪽이 하나를 고를 수 있거나 POM에 여러 라이선스를 적은 경우다. 원문과 고지는 `backend/licenses.txt`에 모아 API 이미지의 `/app/licenses`에 넣는다.
 
 | 이름 | 버전 | 라이선스 |
 | --- | --- | --- |
 | com.fasterxml.jackson.core:jackson-annotations | 2.21 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.core:jackson-core | 2.21.4 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.core:jackson-databind | 2.21.4 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.dataformat:jackson-dataformat-toml | 2.21.4 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.dataformat:jackson-dataformat-yaml | 2.21.4 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.datatype:jackson-datatype-jdk8 | 2.21.4 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.datatype:jackson-datatype-jsr310 | 2.21.4 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.module:jackson-module-parameter-names | 2.21.4 | The Apache Software License, Version 2.0 |
+| com.fasterxml.jackson.core:jackson-core | 2.21.10 | The Apache Software License, Version 2.0 |
+| com.fasterxml.jackson.core:jackson-databind | 2.21.10 | The Apache Software License, Version 2.0 |
+| com.fasterxml.jackson.dataformat:jackson-dataformat-toml | 2.21.10 | The Apache Software License, Version 2.0 |
+| com.fasterxml.jackson.dataformat:jackson-dataformat-yaml | 2.21.10 | The Apache Software License, Version 2.0 |
+| com.fasterxml.jackson.datatype:jackson-datatype-jdk8 | 2.21.10 | The Apache Software License, Version 2.0 |
+| com.fasterxml.jackson.datatype:jackson-datatype-jsr310 | 2.21.10 | The Apache Software License, Version 2.0 |
+| com.fasterxml.jackson.module:jackson-module-parameter-names | 2.21.10 | The Apache Software License, Version 2.0 |
 | com.fasterxml:classmate | 1.7.3 | Apache License, Version 2.0 |
 | com.github.stephenc.jcip:jcip-annotations | 1.0-1 | Apache License, Version 2.0 |
 | com.mysema.commons:mysema-commons-lang | 0.2.4 | The Apache Software License, Version 2.0 |
@@ -177,13 +172,13 @@
 | io.micrometer:micrometer-core | 1.15.12 | The Apache Software License, Version 2.0 |
 | io.micrometer:micrometer-jakarta9 | 1.15.12 | The Apache Software License, Version 2.0 |
 | io.micrometer:micrometer-observation | 1.15.12 | The Apache Software License, Version 2.0 |
-| io.netty:netty-buffer | 4.1.135.Final | Apache License, Version 2.0 |
-| io.netty:netty-codec | 4.1.135.Final | Apache License, Version 2.0 |
-| io.netty:netty-common | 4.1.135.Final | Apache License, Version 2.0 |
-| io.netty:netty-handler | 4.1.135.Final | Apache License, Version 2.0 |
-| io.netty:netty-resolver | 4.1.135.Final | Apache License, Version 2.0 |
-| io.netty:netty-transport | 4.1.135.Final | Apache License, Version 2.0 |
-| io.netty:netty-transport-native-unix-common | 4.1.135.Final | Apache License, Version 2.0 |
+| io.netty:netty-buffer | 4.1.142.Final | Apache License, Version 2.0 |
+| io.netty:netty-codec | 4.1.142.Final | Apache License, Version 2.0 |
+| io.netty:netty-common | 4.1.142.Final | Apache License, Version 2.0 |
+| io.netty:netty-handler | 4.1.142.Final | Apache License, Version 2.0 |
+| io.netty:netty-resolver | 4.1.142.Final | Apache License, Version 2.0 |
+| io.netty:netty-transport | 4.1.142.Final | Apache License, Version 2.0 |
+| io.netty:netty-transport-native-unix-common | 4.1.142.Final | Apache License, Version 2.0 |
 | io.projectreactor:reactor-core | 3.7.19 | Apache License, Version 2.0 |
 | io.smallrye:jandex | 3.2.0 | Apache License, Version 2.0 |
 | io.swagger.core.v3:swagger-annotations-jakarta | 2.2.38 | Apache License 2.0 |
@@ -198,14 +193,14 @@
 | jakarta.xml.bind:jakarta.xml.bind-api | 4.0.5 | Eclipse Distribution License - v 1.0 |
 | net.bytebuddy:byte-buddy | 1.17.8 | Apache License, Version 2.0 |
 | org.antlr:antlr4-runtime | 4.13.2 | BSD-3-Clause |
-| org.apache.commons:commons-lang3 | 3.17.0 | Apache-2.0 |
-| org.apache.logging.log4j:log4j-api | 2.24.3 | Apache-2.0 |
-| org.apache.logging.log4j:log4j-core | 2.24.3 | Apache-2.0 |
-| org.apache.logging.log4j:log4j-jul | 2.24.3 | Apache-2.0 |
-| org.apache.logging.log4j:log4j-slf4j2-impl | 2.24.3 | Apache-2.0 |
-| org.apache.tomcat.embed:tomcat-embed-core | 10.1.55 | Apache License, Version 2.0 |
-| org.apache.tomcat.embed:tomcat-embed-el | 10.1.55 | Apache License, Version 2.0 |
-| org.apache.tomcat.embed:tomcat-embed-websocket | 10.1.55 | Apache License, Version 2.0 |
+| org.apache.commons:commons-lang3 | 3.22.0 | Apache-2.0 |
+| org.apache.logging.log4j:log4j-api | 2.25.6 | Apache-2.0 |
+| org.apache.logging.log4j:log4j-core | 2.25.6 | Apache-2.0 |
+| org.apache.logging.log4j:log4j-jul | 2.25.6 | Apache-2.0 |
+| org.apache.logging.log4j:log4j-slf4j2-impl | 2.25.6 | Apache-2.0 |
+| org.apache.tomcat.embed:tomcat-embed-core | 10.1.63 | Apache License, Version 2.0 |
+| org.apache.tomcat.embed:tomcat-embed-el | 10.1.63 | Apache License, Version 2.0 |
+| org.apache.tomcat.embed:tomcat-embed-websocket | 10.1.63 | Apache License, Version 2.0 |
 | org.aspectj:aspectjweaver | 1.9.25.1 | Eclipse Public License - v 2.0 |
 | org.eclipse.angus:angus-activation | 2.0.3 | EDL 1.0 |
 | org.eclipse.angus:jakarta.mail | 2.0.5 | EPL 2.0 또는 GPL2 w/ CPE 또는 EDL 1.0 |
@@ -221,7 +216,7 @@
 | org.jboss.logging:jboss-logging | 3.6.3.Final | Apache License 2.0 |
 | org.jspecify:jspecify | 1.0.0 | The Apache License, Version 2.0 |
 | org.latencyutils:LatencyUtils | 2.0.3 | Public Domain, per Creative Commons CC0 |
-| org.mariadb.jdbc:mariadb-java-client | 3.5.8 | LGPL-2.1-or-later |
+| org.mariadb.jdbc:mariadb-java-client | 3.5.11 | LGPL-2.1-or-later |
 | org.reactivestreams:reactive-streams | 1.0.4 | MIT-0 |
 | org.slf4j:slf4j-api | 2.0.18 | MIT |
 | org.springdoc:springdoc-openapi-starter-common | 2.8.14 | The Apache License, Version 2.0 |
