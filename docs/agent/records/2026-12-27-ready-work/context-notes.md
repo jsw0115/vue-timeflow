@@ -9,7 +9,27 @@
 - 남은 순서: 1차 → 2차 → 3차 → 브라우저 확인 → 메뉴 공개 → 문서 → 커밋·푸시.
 
 ## 원장
-- 기준선 시험: 진행 중.
+- 기준선(`ae24d780`+작업 기록): 서버 910 통과, 화면 2662(빌드 뒤 2662 통과), build:web 통과. 전체 화면 시험은 `npm run build:web` 뒤에 돌린다.
+- 1차: P1·P2·P3 완료. P4·P5·P6·P7 실행 중.
+- 에이전트 ID: P1 a6a2b5ea471c9036d, P2 a7b39580f5109fd8e, P3 a140788a2f971422a, P4 a10b73aa645fb9895, P5 aaa617475c29b1cb5, P7 aef6b64cf6daa92a4.
 
 ## 사용자 변경과 자체 변경 구분
 - 원본 폴더의 `.omd/preferences.md`, `AGENTS.md`, `MOBILE_DEVELOPMENT.md`, `frontend/package.json` 수정(stash 충돌 표시 포함)과 미추적 파일은 사용자의 것이다. 건드리지 않는다.
+
+## 차수 사이에 넘길 것
+- P3 완료(4c1752d1, c83a4f5d). 2차(P8·P9·P10)에 줄 것:
+  - `createStatsClient({request}).period(from,to)` → `/api/stat/plan-actual`, dashboard와 같은 형식, 최대 367일.
+  - `categoryShares(stats)` → `[{category, plannedMinutes, actualMinutes, plannedShare, actualShare}]` 실제 시간 큰 순, 합계 0이면 share null.
+  - `groupRows(rows, 'day'|'week'|'month', from, to)` → `[{from,to,minutes,empty}]`, 주는 월요일 시작.
+  - `periodChange(cur, prev)` → `{difference, ratio}`, 앞 기간 0이면 ratio null.
+  - `donut.mjs`: `groupSlices([{label,value}])` → `[{label,value,color,mark}]`, `colorOf(label)`, `donutBackground(slices)`는 합계 0이면 'none'. 도넛과 범례에 같은 groupSlices 결과를 쓴다. `tr()`은 "그 외"와 기본 분류 이름에만.
+  - `sources.planned`는 일정 전체 분을 첫날에 몰아 넣는다(기존 동작).
+  - 2차 시점에 확인: 위 함수 위치(statsClient.mjs / 새 파일)는 병합 뒤 export로 확인.
+- 결정 필요(사용자): 도넛 색은 분류 이름에 고정돼 P7의 사용자 분류색이 반영되지 않는다.
+- 문서: `/api/stat/*`의 실제·집중 분류는 읽을 때 원본 할 일·일정에서 정한다. 백업 복원 기록은 "미분류".
+- P1 문서: IMP-072 (3) 처리, 새로고침 뒤 재시도는 남은 한계. 결정: 기억이 남은 채 새 일정을 직접 고친 뒤 다시 나누면 덮어씀.
+- 새로 찾은 결함(범위 밖, 고치지 않음, 백로그에 기록): 가입·관리자 계정 만들기에 이메일 길이 검사가 없어 255자를 넘으면 500(P2 보고).
+- P4 완료(7521afe9, 3d716cbf). 결정 필요: 결과를 모른 채 다시 적용하면 처음 일정을 새 날짜로 옮김 / 템플릿 색은 일정에 넘기지 않음. 문서: DESIGN.md의 일정 템플릿 삭제 "예시 전용" 문구 갱신, `/events/templates` 메뉴 공개(MENU_STATUS). 남은 틈(기록만): `POST /api/events/templates`는 멱등 키를 받지 않음. P4가 tb-modal-batch3·4의 TbModal 수를 70→71로 바꿈(병합 때 합산).
+- P5 완료(d8a52336, f74ca1f9). 메뉴 공개 대상 `/diary/summary`(DESIGN.md D10·숨김 목록도 갱신). 범위 밖 기록: DiaryListView 기본 달이 localDate(), "하이라이트로 저장"이 저장 없이 성공 표시(기존). 결정: 같은 날 여러 편은 날마다 한 번만 셈, 태그는 tags+본문 #태그.
+- P7 완료(e22b9634, a83bd802, d700977d). 2차 P11에 줄 것(`frontend/src/store/categories.js`): `categories`(reactive {items:[{id,label,color,subs}], version, status:'signedOut'|'loading'|'ready'|'failed', saving, message}), `categoryColor(name)`, `categoryText(name)`(기본 7개만 번역), `loadCategories()`, `saveCategories(items, base?)`. option value는 label 원문, 표시는 categoryText. 기록의 지금 분류가 목록에 없어도 선택지에 남긴다. PostComposer의 머니로그 분류는 별개라 바꾸지 않는다.
+  - 문서: docs/api에 categories 구역 값 모양·한도(30개, 이름 60자, 하위 20개)·400·409. 범위 밖 기록: validateDashboard `size` 없음·work-privacy `portfolioVisibility: null`이면 500 가능(미확인).
