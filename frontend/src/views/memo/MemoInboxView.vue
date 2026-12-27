@@ -8,6 +8,7 @@ import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import RichText from '../../components/RichText.vue'
 import ListFilterBar from '../../components/ListFilterBar.vue'
+import { newCategory } from '../../components/CategorySelect.vue'
 import { memos, memoStore } from '../../store/writing'
 import ListLoadState from '../../components/ListLoadState.vue'
 import { listPending } from '../../features/records/listLoadState.mjs'
@@ -21,7 +22,7 @@ import TagMentionInput from '../../components/TagMentionInput.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import { createSaveState } from '../../features/records/saveState.mjs'
-import { opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
+import { opening, reportFailedDelete, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
 import { session } from '../../features/auth/session.js'
 import { reveal } from '../../composables/reveal.js'
 
@@ -131,9 +132,11 @@ function useLatest() {
 }
 // 알림에서 열었으면 남겨 둔 입력으로 창을 연다. 그사이 바뀌었으면 비교하고, 내 입력이 이미 들어 있으면 저장된 것이다
 watch([opening, memos], ([key]) => {
-  const latest = memos.value.find((memo) => key === 'memo:' + memo.id)
+  const latest = memos.value.find((memo) => key === 'memo:' + memo.id || key === 'remove:memo:' + memo.id)
   if (!latest) return
   const kept = takeFailedSave(key)
+  // 지우지 못했다는 알림에서 열면 최신 내용만 보인다. 지우려면 여기서 다시 확인한다
+  if (key.startsWith('remove:')) return openEdit(latest)
   openEdit(kept.base)
   editDraft.value = kept.draft
   if (latest.version === kept.base.version) return void saving.run(() => Promise.reject(kept.error)).then(() => reveal(saveNote))
@@ -150,7 +153,14 @@ async function removeMemo() {
     confirmLabel: tr('메모 삭제'),
   }))) return
   // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(editing)은 거기서 고를 때만 올린다(UF-84)
-  const result = await removing.run(() => memoStore.remove(conflict.value ? conflict.value.latest : editing.value))
+  const target = conflict.value ? conflict.value.latest : editing.value, owner = session.userId
+  const result = await removing.run(() => memoStore.remove(target))
+  // 화면을 떠났으면 실패는 위쪽 알림이 맡는다
+  if (!alive || editing.value?.id !== target.id) {
+    removing.reset()
+    if (result.error) reportFailedDelete({ key: 'memo:' + target.id, name: target.title, owner, error: result.error, base: target, store: memoStore, open: () => router.push('/memos') })
+    return
+  }
   if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
   // 시간 초과는 지워졌을 수 있어 다시 읽어 확인하게 한다
   if (result.error?.timeout) void memoStore.reload()
@@ -191,7 +201,7 @@ async function convertToTasks() {
   let saved = 0, timedOut = 0, unknown = ''
   for (const c of picked) {
     try {
-      await taskStore.createWithChecklist({ title: c.title, body: '', date: '', category: '업무', priority: '보통' }, [])
+      await taskStore.createWithChecklist({ title: c.title, body: '', date: '', category: newCategory('업무'), priority: '보통' }, [])
       candidates.value = candidates.value.filter((entry) => entry !== c)
       saved++
     } catch (error) {

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
@@ -49,7 +49,12 @@ const TABS = [
 ]
 // 그룹 화면의 "내 포트폴리오에서 보기"가 ?tab=portfolio로 바로 연다(PR-26 ③)
 const route = useRoute()
-const tab = ref(TABS.some((t) => t.id === route?.query?.tab) ? route.query.tab : 'career')
+const tabOf = (query) => (TABS.some((t) => t.id === query?.tab) ? query.tab : 'career')
+const tab = ref(tabOf(route?.query))
+// 화면이 열린 채 통합 검색 결과를 눌러도 따라간다. 단추로 바꾼 탭이 주소와 어긋나면 같은 주소의 결과가 먹지 않아 주소에도 남긴다
+const router = useRouter()
+watch(() => route?.query?.tab, () => { tab.value = tabOf(route?.query) })
+watch(tab, (value) => { if (value !== tabOf(route?.query)) void router?.replace({ query: { ...route.query, tab: value } }) })
 
 const demoProjects = ref([
   {

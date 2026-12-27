@@ -59,7 +59,7 @@ class TimerRecordingTest {
         var aggregation = org.mockito.Mockito.mock(kr.timebar.diary.planner.PlannerAggregationService.class);
         org.mockito.Mockito.when(aggregation.range(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new kr.timebar.diary.planner.PlannerViewResponse(List.of(), List.of(), List.of()));
-        return new InsightService(store, aggregation, org.mockito.Mockito.mock(kr.timebar.diary.planner.PlannerService.class), org.mockito.Mockito.mock(ScheduleService.class), days);
+        return new InsightService(store, aggregation, org.mockito.Mockito.mock(kr.timebar.diary.planner.PlannerService.class), org.mockito.Mockito.mock(ScheduleService.class), days, jdbc);
     }
 
     /** UT-210: 스톱워치는 목표 시간 없이 시작한다. 스톱워치·모드 없는 기록에 목표 시간을 보내면 거부한다. */

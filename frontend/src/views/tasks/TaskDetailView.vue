@@ -5,7 +5,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { tasks, taskStore, eventStore } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { sameChecklist } from '../../features/records/taskStore.mjs'
-import { mayDiscard, opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
+import { mayDiscard, opening, reportFailedDelete, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
 import { ownSignOut, session } from '../../features/auth/session.js'
 import { taskFieldsChanged } from '../../features/records/taskRecords.mjs'
 import { reveal } from '../../composables/reveal.js'
@@ -26,6 +26,8 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import CategorySelect from '../../components/CategorySelect.vue'
+import { categoryText } from '../../store/categories'
 
 // id: 목록·상세 2열에서는 목록 화면이 경로 id를 넘긴다(T7). embedded면 머리(h1)·되돌아가기는 목록 화면이 그린다
 const props = defineProps({ id: { type: String, default: undefined }, embedded: { type: Boolean, default: false } })
@@ -148,6 +150,14 @@ function resume(kept, items) {
   const assignees = (list) => list.map(item => item.assigneeId ?? '').join()
   if (compareRows.value.every(row => row.mine === row.latest) && assignees(kept.draft.subtasks) === assignees(items)) useLatest()
 }
+
+// 지우지 못했다는 알림에서 열면 최신 내용을 다시 읽어 보인다. 지우려면 여기서 다시 확인한다
+watch([opening, () => task.value?.id], async ([key, id]) => {
+  if (!id || key !== 'remove:task:' + id || (typed() && !(await mayDiscard()))) return
+  takeFailedSave(key)
+  base.value = null
+  begin(id)
+}, { immediate: true })
 
 const canSave = computed(() => checklist.value.status === 'ready' && !!draft.value.title.trim() && (draft.value.subtasks ?? []).every(item => item.title.trim()))
 // 저장한 뒤 다시 고치면 "저장했어요"를 내린다. 저장 결과로 체크리스트 ID를 바꾸는 것은 고친 것으로 보지 않는다
@@ -298,10 +308,15 @@ async function remove() {
   const ok = await tbConfirm({ tone: 'destructive', title: tr('‘{title}’ 할 일을 삭제할까요?', { title: task.value.title }), description: tr('하위 항목도 함께 사라져요.'), confirmLabel: tr('삭제') })
   if (!ok || !task.value || currentId.value !== id) return
   held = false
-  removal = removing.run(() => taskStore.remove({ ...task.value, version: seen }))
+  const owner = session.userId, target = { ...task.value, version: seen }
+  removal = removing.run(() => taskStore.remove(target))
   const result = await removal
-  // 그사이 다른 할 일로 옮겼으면 이동·실패 문구 없이 둔다. 아니면 지운 상세로 뒤로 가기가 돌아오지 않게 기록을 바꾼다
-  if (result.busy || !stillOn(id, removing)) return
+  if (result.busy) return
+  // 그사이 옮겼으면 이동·화면 문구 없이 두고 실패는 위쪽 알림이 맡는다. 아니면 지운 상세로 뒤로 가기가 돌아오지 않게 기록을 바꾼다
+  if (!stillOn(id, removing)) {
+    if (!result.ok) reportFailedDelete({ key: 'task:' + id, name: target.title, owner, error: result.error, base: target, store: taskStore, warning: tr('하위 항목도 함께 사라져요.'), open: () => router.push('/tasks/' + id) })
+    return
+  }
   if (result.ok || result.error?.kind === 'notFound') { removed = true; if (!held) router.replace('/tasks') }
   else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest }, checklist: result.error.latestChecklist.map(item => ({ ...item })) }
   else void reveal(removeNote)
@@ -318,7 +333,7 @@ async function remove() {
     <EditPresence :resource="'task:' + task.id" />
     <div class="head">
       <div>
-        <span class="tag">{{ tr(task.category) }}</span>
+        <span v-if="task.category" class="tag">{{ categoryText(task.category) }}</span>
         <!-- 좁은 화면에서 행을 열면 목록 화면이 이 제목으로 포커스를 옮긴다 -->
         <h2 id="task-detail-title" class="task-detail-title" tabindex="-1">{{ task.title }}</h2>
         <p>{{ task.done ? tr('완료됨') : tr('진행중') }}</p>
@@ -334,7 +349,7 @@ async function remove() {
 
     <div class="task-detail-form">
       <label class="input-field">{{ tr('제목') }}<input v-model="draft.title" :aria-invalid="saving.state.field === 'title' ? 'true' : undefined" :aria-describedby="saving.state.field === 'title' ? 'task-title-error' : undefined" /><span v-if="saving.state.field === 'title'" id="task-title-error" class="input-field-help" data-state="error">{{ tr(saving.state.fieldMessage) }}</span></label>
-      <label class="input-field">{{ tr('카테고리') }}<select v-model="draft.category"><option value="업무">{{ tr('업무') }}</option><option value="공부">{{ tr('공부') }}</option><option value="건강">{{ tr('건강') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select></label>
+      <label class="input-field">{{ tr('카테고리') }}<CategorySelect v-model="draft.category" :saved="base?.category ?? ''" /></label>
       <label class="input-field">{{ tr('마감일') }}<input type="date" v-model="draft.date" :aria-invalid="saving.state.field === 'date' ? 'true' : undefined" :aria-describedby="saving.state.field === 'date' ? 'task-date-error' : undefined" /><span v-if="saving.state.field === 'date'" id="task-date-error" class="input-field-help" data-state="error">{{ tr(saving.state.fieldMessage) }}</span></label>
       <label class="input-field">{{ tr('마감 시각 (선택)') }}<input type="time" v-model="draft.dueTime" :disabled="!draft.date" /></label>
       <label class="input-field">{{ tr('우선순위') }}<select v-model="draft.priority"><option value="높음">{{ tr('높음') }}</option><option value="보통">{{ tr('보통') }}</option><option value="낮음">{{ tr('낮음') }}</option></select></label>

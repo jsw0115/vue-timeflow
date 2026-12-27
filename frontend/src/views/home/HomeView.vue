@@ -22,6 +22,7 @@ import { useRecording } from '../../features/recording/useRecording.js'
 import { clockText } from '../../features/recording/timer.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { bodyLocale, tr, unit } from '../../store/locale'
+import { categoryText } from '../../store/categories'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { tasks, taskStore, routines, events, eventStore, toggleRoutine, isRoutineToday, routineStore } from '../../store/appState'
 import { listFailed, listLoading } from '../../features/records/listLoadState.mjs'
@@ -301,7 +302,7 @@ function onDrop(id) {
 
             <template v-if="w.id === 'events'">
               <div class="head"><div><h3>{{ tr('오늘의 흐름') }}</h3><p>{{ tr('계획과 실제 기록을 확인하세요') }}</p></div><button @click="router.push('/planner')">{{ tr('플래너 열기 →') }}</button></div>
-              <div class="event" v-for="event in todayEvents" :key="event.occurrenceKey"><time>{{ event.time }}</time><i></i><span><b>{{ event.title }}<span v-if="event.origin === 'demo'" class="tag">{{ tr('예시') }}</span></b><small>{{ tr(event.tag) }} · {{ tr('{time}까지', { time: (event.endDate && event.endDate !== today ? event.endDate.slice(5) + ' ' : '') + event.endTime }) }}</small></span></div>
+              <div class="event" v-for="event in todayEvents" :key="event.occurrenceKey"><time>{{ event.time }}</time><i></i><span><b>{{ event.title }}<span v-if="event.origin === 'demo'" class="tag">{{ tr('예시') }}</span></b><small>{{ [categoryText(event.tag ?? ''), tr('{time}까지', { time: (event.endDate && event.endDate !== today ? event.endDate.slice(5) + ' ' : '') + event.endTime })].filter(Boolean).join(' · ') }}</small></span></div>
               <p v-if="eventsUnknown" class="empty-state">{{ eventsUnknown }}</p>
               <p v-else-if="!todayEvents.length" class="empty-state">{{ tr('오늘 예정된 일정이 없어요. \'플래너 열기\'에서 하루를 계획해 보세요.') }}</p>
             </template>

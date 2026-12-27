@@ -25,15 +25,10 @@ export const cleanPersona = (id) => (personaOf(id) ? id : null)
  */
 export const MENU_STATUS = {
   '/focus/together': 'demo',
-  '/events/templates': 'demo',
-  '/stats/daily': 'demo',
-  '/stats/category': 'demo',
-  '/stats/compare': 'demo',
   '/work/history': 'demo',
   '/insight': 'offline',
   '/sync': 'offline',
   '/routines/history': 'demo',
-  '/diary/summary': 'demo',
   '/work/labor': 'demo',
 }
 export const MENU_STATUS_LABEL = { demo: '준비 중', offline: '연결 전' }

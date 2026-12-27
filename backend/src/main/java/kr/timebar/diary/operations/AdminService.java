@@ -8,11 +8,15 @@ import io.micrometer.core.instrument.MeterRegistry;
 import kr.timebar.diary.mentor.MentorStore;
 import kr.timebar.diary.security.CurrentUser;
 import kr.timebar.diary.social.SocialService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
 import java.util.*;
@@ -32,6 +36,8 @@ public class AdminService {
     private final MentorStore mentors;
     private final MeterRegistry meters;
     private final SocialService social;
+    /** 계정 만들기의 트랜잭션을 프록시로 부른다(AuthService.signup과 같다). */
+    @Autowired @Lazy private AdminService self;
     public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, MentorStore mentors, MeterRegistry meters, SocialService social) {
         this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.settings = settings; this.mentors = mentors; this.meters = meters; this.social = social;
     }
@@ -76,9 +82,19 @@ public class AdminService {
     }
     public Map<String,Object> getUser(String id) { require(OPS, REVIEW, SYSTEM); return userResponse(account(id)); }
     /** 계정 만들기는 최고 관리자만 한다(DEC-51). 역할은 만든 뒤 역할 바꾸기로 준다. 현재 비밀번호를 확인한다(confirmPassword). */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Map<String,Object> createUser(Map<String,Object> body) {
+        try {
+            return self.createAccount(body);
+        } catch (DataIntegrityViolationException e) {
+            // 겹친 생성은 늦은 쪽이 커밋에서 걸린다. 제약 이름은 DB마다 달라, 실패한 트랜잭션 밖에서 그 이메일이 생겼는지로 가린다
+            if (users.existsByEmail(FeatureInput.requiredText(body, "email").toLowerCase(Locale.ROOT))) throw new ApiException(ErrorCode.DUPLICATE_EMAIL);
+            throw e;
+        }
+    }
     // noRollbackFor라 ApiException에도 커밋한다. 첫 쓰기 뒤에는 이 클래스에서 ApiException을 던지지 않는다
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
-    public Map<String,Object> createUser(Map<String,Object> body) {
+    protected Map<String,Object> createAccount(Map<String,Object> body) {
         var actor = requireLiveActor();
         require(); FeatureInput.keys(body, Set.of("email", "nickname", "password", "currentPassword"));
         confirmPassword(actor, body, "계정 생성");
@@ -96,7 +112,7 @@ public class AdminService {
      * 관리자 역할이 있는 계정은 최고 관리자만 정지·삭제할 수 있다. 자기 계정은 활성 상태를 유지한다.
      * 관리자 역할이 있는 계정을 다시 ACTIVE로 바꿀 때는 현재 비밀번호를 확인한다(DEC-194).
      */
-    // createUser와 같다. 첫 쓰기(account.changeProfile) 뒤에는 ApiException을 던지지 않는다
+    // createAccount와 같다. 첫 쓰기(account.changeProfile) 뒤에는 ApiException을 던지지 않는다
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public Map<String,Object> updateUser(String id, Map<String,Object> body) {
         FeatureInput.keys(body, Set.of("nickname", "status", "currentPassword"));
@@ -127,7 +143,7 @@ public class AdminService {
      * 자기 최고 관리자는 뺄 수 없고, 활성 최고 관리자가 한 명은 남아야 한다. 바꾸면 그 계정의 로그인을 모두 끊는다.
      * 더하든 빼든 현재 비밀번호를 확인한다(confirmPassword).
      */
-    // createUser와 같다. 첫 쓰기(roles.replace) 뒤에는 ApiException을 던지지 않는다
+    // createAccount와 같다. 첫 쓰기(roles.replace) 뒤에는 ApiException을 던지지 않는다
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public Map<String,Object> updateRoles(String id, Map<String,Object> body) {
         boolean keepsSuperAdmin = body.get("roles") instanceof Collection<?> asked && asked.stream().anyMatch(role -> AccountRole.SUPER_ADMIN.name().equals(String.valueOf(role)));

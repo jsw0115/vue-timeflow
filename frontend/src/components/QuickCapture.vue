@@ -4,6 +4,7 @@
 import { tr } from '../store/locale'
 import { computed, onMounted, ref, watch } from 'vue'
 import SaveStatus from './SaveStatus.vue'
+import { newCategory } from './CategorySelect.vue'
 import { openPostComposer } from '../store/appState'
 import { makePostDraft, savePostDraft, postDraftError, postStorageMode } from '../store/postComposer'
 import { createSaveState } from '../features/records/saveState.mjs'
@@ -26,7 +27,12 @@ watch(() => result.value.raw, () => {
 })
 const parsed = computed(() => ({ ...result.value, timeChosen: chosenTime.value }))
 const draft = computed(() => draftFor(kind.value, parsed.value))
-const full = computed(() => (draft.value ? { ...makePostDraft(kind.value), ...draft.value } : null))
+const full = computed(() => {
+  if (!draft.value) return null
+  // 기본 분류를 지운 계정은 첫 분류를 쓴다(작성 창과 같은 규칙)
+  const base = makePostDraft(kind.value)
+  return { ...base, category: newCategory(base.category), ...draft.value }
+})
 const needsTime = computed(() => kind.value === '일정' && result.value.times.length > 1 && !chosenTime.value)
 const problem = computed(() => {
   if (!text.value.trim()) return ''

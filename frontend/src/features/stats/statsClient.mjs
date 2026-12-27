@@ -1,5 +1,6 @@
 // 통계 수치와 그 수치를 만든 원본 목록을 서버 응답에서 꺼내고, 기간·시간대·기록 수 문구를 만든다(PR-10 6단계, UF-118).
 import { korean } from '../i18n/translate.mjs'
+import { addDays } from '../quickInput/parseQuickInput.mjs'
 
 export const EMPTY_TEXT = '기록이 아직 없어요.'
 
@@ -72,6 +73,46 @@ export function figureSummary(stats, key, t = korean) {
 /** 원본 목록 화면 주소. 같은 기간을 다시 부르도록 range와 기간 첫날을 넘긴다. */
 export const sourcePath = (key, range, stats) => `/stats/sources?figure=${encodeURIComponent(key)}&range=${encodeURIComponent(range)}&date=${encodeURIComponent(stats.from)}`
 
+/** 분류별 계획·실제 분과 각 합계에서 차지한 비중(0~1). 합계가 0이면 비중은 null이다. 실제 시간이 많은 순서다. */
+export function categoryShares(stats) {
+  const rows = stats?.categories ?? []
+  const total = (field) => rows.reduce((sum, row) => sum + row[field], 0)
+  const planned = total('plannedMinutes'), actual = total('actualMinutes')
+  return rows.map(({ category, plannedMinutes, actualMinutes }) => ({
+    category, plannedMinutes, actualMinutes,
+    plannedShare: planned ? plannedMinutes / planned : null,
+    actualShare: actual ? actualMinutes / actual : null,
+  })).sort((a, b) => b.actualMinutes - a.actualMinutes || b.plannedMinutes - a.plannedMinutes)
+}
+
+// 달력 날짜(YYYY-MM-DD) 계산만 한다. 시간대와 하루 시작 시각은 서버가 행의 date를 정할 때 이미 반영했다
+const BUCKETS = {
+  day: { first: (date) => date, last: (start) => start },
+  week: { first: (date) => addDays(date, -((new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7)), last: (start) => addDays(start, 6) },
+  month: { first: (date) => date.slice(0, 7) + '-01', last: (start) => addDays(addDays(start, 31).slice(0, 7) + '-01', -1) },
+}
+
+/**
+ * 원본 행({ date, minutes })을 from~to의 일('day')·주('week', 월요일 시작)·월('month')로 묶어 분을 더한다.
+ * 행이 없는 구간도 0분으로 넣고 empty를 켠다. 첫 구간과 끝 구간의 from·to는 조회 기간으로 자른다.
+ */
+export function groupRows(rows, unit, from, to) {
+  const { first, last } = BUCKETS[unit]
+  const result = []
+  for (let start = first(from); start <= to; start = addDays(last(start), 1)) {
+    const end = last(start)
+    const bucket = { from: start < from ? from : start, to: end > to ? to : end }
+    const inside = rows.filter((row) => row.date >= bucket.from && row.date <= bucket.to)
+    result.push({ ...bucket, minutes: inside.reduce((sum, row) => sum + (Number(row.minutes) || 0), 0), empty: inside.length === 0 })
+  }
+  return result
+}
+
+/** 앞 기간과의 차이. 앞 기간이 0이면 비율은 null이다. */
+export function periodChange(current, previous) {
+  return { difference: current - previous, ratio: previous ? (current - previous) / previous : null }
+}
+
 export function statsErrorText(error) {
   if (error?.status == null || error.status === 0) return '서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
   return error.message || '통계를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.'
@@ -81,5 +122,7 @@ export function statsErrorText(error) {
 export function createStatsClient({ request }) {
   return {
     dashboard: (range = 'week', date = '') => request(`/api/stat/dashboard?range=${encodeURIComponent(range)}${date ? '&date=' + encodeURIComponent(date) : ''}`),
+    // 임의 기간(최대 367일). 응답은 dashboard와 같은 형식이다
+    period: (from, to) => request(`/api/stat/plan-actual?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   }
 }

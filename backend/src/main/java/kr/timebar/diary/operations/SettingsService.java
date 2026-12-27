@@ -24,6 +24,9 @@ public class SettingsService {
     public static final Set<String> PERSONAS = Set.of("job-seeker", "job-changer", "employee", "project-member", "records");
     /** 내 메뉴는 화면 경로 목록이다. 한도는 화면(features/nav/favorites.mjs MAX_FAVORITES)과 같다. */
     public static final int MAX_MENU = 10;
+    /** 카테고리(FD-72). 색은 화면의 분류색 6종 이름이다. 이름 길이는 가장 좁은 분류 칸(할 일·루틴의 cat_name 60)에 맞춘다. */
+    public static final List<String> CATEGORY_COLORS = List.of("slate", "sage", "ochre", "rose", "violet", "teal");
+    public static final int MAX_CATEGORIES = 30, MAX_CATEGORY_NAME = 60, MAX_SUBCATEGORIES = 20;
     private final FeatureStore store;
     private final UserRepository users;
     private final PasswordEncoder encoder;
@@ -46,6 +49,7 @@ public class SettingsService {
         if (section.equals("career") && data.get("value") instanceof Map<?,?> value && value.get("goal") != null && !CAREER_GOALS.contains(value.get("goal"))) FeatureInput.fail("커리어 목표 값을 확인해주세요.");
         if (section.equals("start")) validateStart(data.get("value"));
         if (section.equals("dashboard")) validateDashboard(data.get("value"));
+        if (section.equals("categories")) validateCategories(data.get("value"));
         // 표시 언어(PR-32 1단계). 화면 문구만 바꾸고 저장된 기록은 바꾸지 않는다
         if (section.equals("general") && data.get("value") instanceof Map<?,?> value && value.get("locale") != null && !LOCALES.contains(value.get("locale"))) FeatureInput.fail("표시 언어는 ko 또는 en입니다.");
         // 랭킹 참여(PR-19 UF-136). false면 다른 회원의 챌린지 랭킹 응답에서 빠진다(ChallengeService.ranking)
@@ -58,7 +62,8 @@ public class SettingsService {
             if (value.containsKey("applicationLeadDays") && !(value.get("applicationLeadDays") instanceof Number n && n.doubleValue() == n.intValue() && kr.timebar.diary.records.DueReminders.LEAD_DAYS.contains(n.intValue()))) FeatureInput.fail("지원 일정 알림 시점은 0·1·3·7일 전 중 하나입니다.");
         }
         if (store.optional(user, FeatureType.SETTING, section).isEmpty()) return store.create(user, FeatureType.SETTING, section, data);
-        return store.replace(user, FeatureType.SETTING, section, FeatureInput.version(body), data);
+        // 카테고리는 목록 전체를 바꾸므로, 다른 곳에서 먼저 처음 저장했으면 version 없는 저장은 400이 아니라 충돌이다
+        return store.replace(user, FeatureType.SETTING, section, section.equals("categories") ? FeatureInput.existingVersion(body) : FeatureInput.version(body), data);
     }
     /**
      * 사용자 유형과 내 메뉴(설계 18, DEC-53~57). persona는 다섯 유형 중 하나 또는 null, menu는 화면 경로 목록(최대 10개), expandAll은 '모든 메뉴 항상 펼치기'다.
@@ -82,6 +87,25 @@ public class SettingsService {
             if (!(entry instanceof Map<?,?> widget) || !(widget.get("id") instanceof String id) || !id.matches("[A-Za-z0-9]{1,40}")
                 || !Set.of("sm", "md", "lg").contains(widget.get("size")) || !(widget.get("visible") instanceof Boolean)) FeatureInput.fail("홈 위젯 값을 확인해주세요.");
         }
+    }
+    /** 카테고리 목록(FD-72). value는 {items:[{id,label,color,subs}]}다. 기록은 분류를 이름으로 저장하므로 이름은 겹칠 수 없다. */
+    private static void validateCategories(Object raw) {
+        if (!(raw instanceof Map<?,?> value) || !value.keySet().equals(Set.of("items")) || !(value.get("items") instanceof List<?> items) || items.size() > MAX_CATEGORIES) {
+            FeatureInput.fail("카테고리는 " + MAX_CATEGORIES + "개까지의 items 목록이어야 합니다."); return;
+        }
+        Set<String> ids = new HashSet<>(), labels = new HashSet<>();
+        for (Object entry : items) {
+            if (!(entry instanceof Map<?,?> item) || !Set.of("id", "label", "color", "subs").containsAll(item.keySet())) { FeatureInput.fail("알 수 없는 카테고리 항목입니다."); return; }
+            if (!(item.get("id") instanceof String id) || !id.matches("[A-Za-z0-9-]{1,40}") || !ids.add(id)) FeatureInput.fail("카테고리 id를 확인해주세요.");
+            if (!(item.get("label") instanceof String label) || !categoryName(label) || !labels.add(label)) FeatureInput.fail("카테고리 이름은 겹치지 않는 " + MAX_CATEGORY_NAME + "자 이하여야 합니다.");
+            if (!(item.get("color") instanceof String color) || !CATEGORY_COLORS.contains(color)) FeatureInput.fail("카테고리 색을 확인해주세요.");
+            if (!(item.get("subs") instanceof List<?> subs) || subs.size() > MAX_SUBCATEGORIES || !subs.stream().allMatch(SettingsService::categoryName) || new HashSet<>(subs).size() != subs.size()) {
+                FeatureInput.fail("하위 카테고리는 겹치지 않는 " + MAX_CATEGORY_NAME + "자 이하 이름 " + MAX_SUBCATEGORIES + "개까지입니다.");
+            }
+        }
+    }
+    private static boolean categoryName(Object raw) {
+        return raw instanceof String text && !text.isEmpty() && text.length() <= MAX_CATEGORY_NAME && text.equals(text.strip());
     }
     public Map<String,Object> profile(String user) {
         UserEntity account = account(user);

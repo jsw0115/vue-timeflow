@@ -1,5 +1,5 @@
 <script setup>
-import { bodyLocale, tr } from '../../store/locale'
+import { bodyLocale, tr, unit } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import AppIcon from '../../components/icons/AppIcon.vue'
 import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
@@ -12,15 +12,18 @@ import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import StorageNote from '../../components/StorageNote.vue'
 import { dayBoundary, followToday } from '../../features/records/dayBoundary.mjs'
-import { events } from '../../store/appState'
+import { events, eventStore } from '../../store/appState'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import EditPresence from '../../components/EditPresence.vue'
 import DayRecords from '../../components/DayRecords.vue'
 import PageActions from '../../components/PageActions.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
-
-const written = [1, 4, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20, 21, 24]
-
+import ListLoadState from '../../components/ListLoadState.vue'
+import { listPending } from '../../features/records/listLoadState.mjs'
+import { eventsOn, useNow } from '../../features/planner/dayData.js'
+import { monthCalendar, presetRange, summarize } from '../../features/diary/diarySummary.mjs'
+import { refreshToday, today } from '../../store/plannerDate'
+import { parseTags } from '../../store/tagging'
 
 const route = useRoute()
 const entryId = ref(null)
@@ -133,6 +136,19 @@ watch(() => [route.query.id, diaries.value.length], ([id]) => {
 followToday(() => (base.value ? null : entryDate.value), (day) => { entryDate.value = day; saved.value = { ...saved.value, date: day } })
 // 요일 머리글(일요일부터). 2024-01-07은 일요일이다
 const WEEK_HEAD = computed(() => Array.from({ length: 7 }, (_, i) => formatDate(new Date(2024, 0, 7 + i), bodyLocale.value, { weekday: 'short' })))
+// 달력과 플래너 항목은 "기록 날짜"를 따른다. 날짜 칸을 비운 동안 달력은 오늘의 달이다
+// 화면을 연 채 자정·하루 시작 시각을 넘으면 이번 주 요약의 오늘도 따라 바뀐다. 적던 기록 날짜는 그대로다
+watch(useNow(), (ms) => refreshToday(ms), { immediate: true })
+const validDate = computed(() => /^\d{4}-\d{2}-\d{2}$/.test(entryDate.value))
+const month = computed(() => (validDate.value ? entryDate.value : today.value).slice(0, 7))
+const calendar = computed(() => monthCalendar(month.value))
+const monthTitle = computed(() => formatDate(new Date(month.value + '-01T12:00:00'), bodyLocale.value, { year: 'numeric', month: 'long' }))
+const writtenDates = computed(() => new Set(diaries.value.map((d) => d.date)))
+const plannerItems = computed(() => (validDate.value ? eventsOn(events.value, entryDate.value) : []))
+const week = computed(() => {
+  const { from, to } = presetRange('week', today.value)
+  return summarize(diaries.value, from, to, parseTags)
+})
 // 템플릿은 본문에 넣는 글이라 화면 언어의 글을 넣는다(사용자가 고쳐 저장하는 내용)
 async function insertTemplate(text) {
   if (body.value.trim() && body.value !== saved.value.body) {
@@ -227,18 +243,40 @@ function linkPlannerItem(title) {
       <DayRecords :date="entryDate" />
     </section>
     <aside class="calendar card">
-      <h3>{{ tr('이번 달') }}</h3>
+      <h3>{{ monthTitle }}</h3>
+      <!-- 달력 칸(.calendar>div)에 섞이지 않게 상태 안내는 section에 담는다 -->
+      <section><ListLoadState :store="diaryStore" loading="다이어리를 불러오는 중이에요." failed="다이어리를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." /></section>
       <div>
         <span v-for="d in WEEK_HEAD" :key="d">{{ d }}</span>
-        <span v-for="d in 31" :key="d" :class="{ written: written.includes(d) }">{{ d }}</span>
+        <span v-for="n in calendar.offset" :key="'blank' + n" aria-hidden="true"></span>
+        <span v-for="date in calendar.dates" :key="date" :data-date="date" :class="{ written: writtenDates.has(date) }">{{ Number(date.slice(8)) }}<em v-if="writtenDates.has(date)" class="sr-only">{{ tr('다이어리 있음') }}</em></span>
       </div>
-      <h3>{{ tr('오늘의 플래너 항목') }} <span class="badge new">{{ tr('보충 반영 · DIARY-001-F04') }}</span></h3>
-      <p style="margin-bottom: 6px">{{ tr('항목을 클릭하면 일기에 참조로 삽입돼요') }}</p>
-      <button type="button" class="event" v-for="e in events" :key="e.title" @click="linkPlannerItem(e.title)">
-        <time>{{ e.time }}</time><i></i><span><b>{{ e.title }}</b><small>{{ e.tag }}</small></span>
-      </button>
-      <h3>{{ tr('이번 주 요약') }} <small class="sample-label">{{ tr('예시') }}</small></h3>
-      <p>{{ tr('기분 좋은 날이 4일, 평온한 날이 2일이었어요. ‘팀 회의’ 키워드가 가장 자주 등장했어요.') }}</p>
+      <h3>{{ tr('이 날의 플래너 항목') }}</h3>
+      <!-- 다시 읽기에 성공하면 포커스가 이 section으로 오므로 목록까지 감싼다 -->
+      <section>
+      <ListLoadState :store="eventStore" loading="일정을 불러오는 중이에요." failed="일정을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
+      <template v-if="!listPending(eventStore)">
+        <p v-if="plannerItems.length" style="margin-bottom: 6px">{{ tr('항목을 클릭하면 일기에 참조로 삽입돼요') }}</p>
+        <p v-else class="empty-state">{{ tr('이 날 플래너 항목이 없어요.') }}</p>
+        <button type="button" class="event" v-for="e in plannerItems" :key="e.occurrenceKey" @click="linkPlannerItem(e.title)">
+          <time>{{ e.startTime }}</time><i></i><span><b>{{ e.title }}</b><small>{{ e.tag }}</small><small v-if="e.origin === 'demo'" class="sample-label">{{ tr('예시') }}</small></span>
+        </button>
+      </template>
+      </section>
+      <h3>{{ tr('이번 주 요약') }}</h3>
+      <template v-if="!listPending(diaryStore)">
+        <p v-if="!week.days" class="empty-state">{{ tr('이번 주에 쓴 다이어리가 없어요.') }}</p>
+        <template v-else>
+          <p>{{ tr('쓴 날') }} {{ week.days }}{{ unit('일', week.days) }}</p>
+          <p v-if="week.moods.length">{{ tr('기분') }}: <template v-for="(m, i) in week.moods" :key="m.code">{{ i ? ', ' : '' }}{{ tr(m.label) }} {{ m.days }}{{ unit('일', m.days) }}</template></p>
+          <p v-if="week.tags.length">{{ tr('태그') }}: <template v-for="(t, i) in week.tags" :key="t.name">{{ i ? ', ' : '' }}#{{ t.name }} {{ t.days }}{{ unit('일', t.days) }}</template></p>
+        </template>
+      </template>
     </aside>
   </div>
 </template>
+
+<style scoped>
+/* 쓴 날은 채움색만이 아니라 밑줄과 굵기로도 구분한다 */
+.calendar .written { font-weight: 700; text-decoration: underline; }
+</style>

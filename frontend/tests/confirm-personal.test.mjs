@@ -78,8 +78,8 @@ const SPEC = {
     file: 'src/views/events/EventTemplatesView.vue',
     calls: [{
       name: '일정 템플릿 삭제', head: /^async function remove\(t\) \{$/, ...NEGATED,
-      tone: null, label: /^tr\('템플릿 삭제'\),$/, title: /^tr\('‘\{title\}’ 템플릿을 삭제할까요\?', \{ title: t\.title \}\),$/,
-      desc: [/^deleteScopeText\('demo'\),$/],
+      tone: /^onServer\.value \? 'destructive' : 'default',$/, label: /^tr\('템플릿 삭제'\),$/, title: /^tr\('‘\{title\}’ 템플릿을 삭제할까요\?', \{ title: t\.title \}\),$/,
+      desc: [/^deleteScopeText\(onServer\.value \? 'server' : 'demo'\),$/],
     }],
   },
   focus: {
@@ -145,9 +145,6 @@ const SPEC = {
 }
 const COUNTS = { profile: 1, outbox: 1, diary: 2, dday: 1, event: 3, eventTemplate: 1, focus: 1, memo: 1, money: 1, plannerTemplate: 1, canvas: 3, routine: 1 }
 const SCOPE_USERS = ['dday', 'event', 'eventTemplate', 'memo', 'money', 'plannerTemplate', 'canvas', 'routine']
-// 이 브라우저·예시에만 있는 화면(서버에 저장하지 않는다). 서버 문구를 쓰면 거짓 안내가 된다
-const LOCAL_ONLY = ['eventTemplate']
-
 // 호출을 감싼 함수의 머리 줄(그 호출 앞에서 가장 가까운 함수·화살표 선언)
 const headOf = (src, index) => {
   const lines = src.slice(0, index).split('\n')
@@ -293,15 +290,10 @@ test('저장소 mode는 computed라 .value를 넘겨야 서버 문구가 나온�
   assert.match(read('src/features/records/syncedCollection.mjs'), /mode: computed\(\(\) => \(onServer\(\) \? 'server' : 'local'\)\)/, '저장소 mode는 computed')
 })
 
-test('예시에만 있는 화면은 서버 문구를 쓰지 않고, 캔버스는 저장 방식에 맞는 문구를 쓴다', () => {
-  for (const key of LOCAL_ONLY) {
-    const src = read(SPEC[key].file)
-    for (const m of callsOf(src)) assert.doesNotMatch(m[1], /deleteScopeText\(['"]?server|계정에서 지워져/, `${key}: 서버 문구`)
-    assert.doesNotMatch(src, /deleteScopeText\([^)]*server/, `${key}: 서버 모드`)
+test('로그아웃이면 예시인 화면은 로그인했을 때만 서버 문구를 쓰고, 캔버스는 저장 방식에 맞는 문구를 쓴다', () => {
+  for (const key of ['eventTemplate', 'plannerTemplate']) {
+    assert.match(read(SPEC[key].file), /const onServer = computed\(\(\) => Boolean\(session\.userId\)\)/, `${key}: 로그인 여부로 나눈다`)
   }
-  const tpl = callsOf(read(SPEC.eventTemplate.file))[0][1]
-  assert.match(tpl, /deleteScopeText\('demo'\)/, '일정 템플릿은 예시')
-  assert.doesNotMatch(read(SPEC.eventTemplate.file), /localStorage|sessionStorage|apiRequest|Store\b/, '일정 템플릿 화면에 저장소가 생기면 local로 바꿔야 한다')
   assert.match(read('src/store/canvas.js'), /export const boardMode = computed\(\(\) => \(onServer\(\) \? 'server' : 'local'\)\)/, '캔버스 mode는 computed')
 })
 

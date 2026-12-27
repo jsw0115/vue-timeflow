@@ -94,9 +94,23 @@ class SignupConcurrencyTest {
     }
 
     @Test void otherConstraintFailuresAreNotCalledDuplicateEmail() {
-        // 닉네임 열은 80자라 81자는 이메일 유일 키가 아닌 제약에 걸린다
-        var request = new SignupRequest("long@example.com", "가".repeat(81), "right-pass-1", true, true, true);
+        // 이메일 열은 255자라 더 긴 값은 이메일 유일 키가 아닌 제약에 걸린다(컨트롤러의 형식 검사를 거치지 않고 부른다)
+        String email = "a".repeat(250) + "@example.com";
+        var request = new SignupRequest(email, "홍길동", "right-pass-1", true, true, true);
         assertThrows(DataIntegrityViolationException.class, () -> auth.signup(request));
-        assertFalse(users.existsByEmail("long@example.com"));
+        assertFalse(users.existsByEmail(email));
+    }
+
+    @Test void nicknameIsLimitedToEightyCharacters() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth, users, null, new SignupLimiter())).setControllerAdvice(new ApiExceptionHandler()).build();
+        String body = "{\"email\":\"%s\",\"nickname\":\"%s\",\"password\":\"right-pass-1\",\"agreeTerms\":true,\"agreePrivacy\":true,\"over14\":true}";
+        var tooLong = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body.formatted("nick81@example.com", "가".repeat(81)))).andReturn().getResponse();
+        assertEquals(400, tooLong.getStatus());
+        assertTrue(tooLong.getContentAsString(StandardCharsets.UTF_8).contains("닉네임은 최대 80자입니다."), tooLong.getContentAsString(StandardCharsets.UTF_8));
+        assertFalse(users.existsByEmail("nick81@example.com"));
+        // 앞뒤 공백은 저장 전에 지우므로 세지 않는다
+        var padded = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body.formatted("nick80@example.com", "  " + "가".repeat(80) + "  "))).andReturn().getResponse();
+        assertEquals(201, padded.getStatus());
+        assertEquals("가".repeat(80), users.findAll().stream().filter(user -> user.getEmail().equals("nick80@example.com")).findFirst().orElseThrow().getNickname());
     }
 }

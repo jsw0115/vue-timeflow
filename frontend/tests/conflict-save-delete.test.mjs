@@ -2376,6 +2376,92 @@ test('이미 지웠다는 안내와 업무일지 삭제 확인의 입력 안내�
   for (const key of [ALREADY, AGAIN, UNREAD_DELETE, '저장하지 않은 입력도 함께 사라져요.']) assert.doesNotMatch(translate(key, 'en'), /[가-힣]/, key)
 })
 
+/* ---------- 관리자 공지 노출·콘텐츠 공개 전환의 409 뒤(IMP-076 (15)) ---------- */
+const FLIP_AGAIN = '다른 곳에서 먼저 고쳐서 바꾸지 않았어요. 최신 내용을 확인한 뒤 필요하면 다시 눌러 주세요.'
+const FLIP_GONE = '다른 곳에서 이미 지워서 바꾸지 않았어요.'
+const FLIP_UNREAD = '바꾸지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
+const FLIP = { 공지: { run: 'togglePublished', field: 'published', cls: '.notice-toggle', add: '.notice-add' }, 콘텐츠: { run: 'toggleLive', field: 'live', cls: '.content-toggle', add: '.content-add' } }
+const forEachFlip = (check) => forEachAdmin((ctx) => {
+  const flip = FLIP[ctx.name]
+  const press = async (row = ctx.vm[ctx.screen.list][0]) => {
+    await ctx.vm[flip.run](row)
+    await flush()
+    return ctx.server.take()
+  }
+  return check({ ...ctx, ...flip, press })
+})
+
+test('toggle after a conflict: 한 번만 보내고 최신 행을 보인 뒤, 다시 누르면 남의 변경을 담은 새 version으로 바꾼다', () => forEachFlip(async ({ name, vm, server, press, rows, screen, field }) => {
+  const before = vm[screen.list][0][field]
+  server.change('d1', { title: '남의 점검' })
+  assert.deepEqual((await press()).map(brief), ['PUT d1 1'], name)
+  assert.deepEqual([rows(), vm.listMessage, server.db.get('d1')[field], vm.status], [[['남의 점검', 2]], FLIP_AGAIN, before, 'ready'], name)
+  const [put] = await press()
+  assert.deepEqual([brief(put), put.body.title, put.body[field], rows(), vm.listMessage], ['PUT d1 2', '남의 점검', !before, [['남의 점검', 3]], ''], name)
+}))
+
+test('toggle after a conflict: 최신 행이 지금 거르기 밖이면 보이게 푼다', () => forEachFlip(async ({ name, vm, server, press, screen }) => {
+  server.change('d1', screen.moved)
+  await press()
+  assert.deepEqual(vm.visible.map((row) => [row.id, row.version]), [['d1', 2]], name)
+}))
+
+test('toggle after a conflict that is already gone: 이미 지워 바꾸지 않았다고 알리고 목록에서 뺀다', async () => {
+  await forEachFlip(async ({ name, vm, server, press, rows }) => {
+    server.db.delete('d1')
+    assert.deepEqual((await press()).map(brief), ['PUT d1 1'], name)
+    assert.deepEqual([rows(), vm.listMessage], [[], FLIP_GONE], name)
+  })
+  await forEachFlip(async ({ name, vm, server, press, rows }) => {
+    server.fail = (method) => { if (method !== 'PUT') return 0; server.db.delete('d1'); return 409 }
+    await press()
+    assert.deepEqual([rows(), vm.listMessage], [[], FLIP_GONE], name)
+  })
+})
+
+test('관리자 전환 409 뒤 목록을 못 읽으면 못 읽었다고만 알린다. 409·404가 아닌 실패는 다시 읽지 않는다', () => forEachFlip(async ({ name, vm, server, press, rows }) => {
+  server.change('d1', { title: '남의 점검' })
+  server.fail = (method) => (method === 'GET' ? 500 : 0)
+  await press()
+  assert.deepEqual([rows(), vm.listMessage], [[['점검', 1]], FLIP_UNREAD], name)
+  let reads = 0
+  server.fail = (method) => { if (method === 'GET') reads++; return method === 'PUT' ? 500 : 0 }
+  await press()
+  assert.deepEqual([rows(), vm.listMessage, reads], [[['점검', 1]], '안내', 0], name)
+}))
+
+test('관리자 전환이 막혀 행이 바뀌거나 사라지면 포커스를 같은 행(없으면 다음 행)의 전환 단추로 되돌린다', async (t) => {
+  t.after(() => { delete globalThis.document })
+  for (const gone of [false, true]) {
+    await forEachFlip(async ({ name, vm, server, press, screen, cls, add }) => {
+      server.db.set('d2', { ...screen.row, id: 'd2', version: 1, title: '다른 행' })
+      await vm.load()
+      if (gone) server.db.delete('d1')
+      else server.change('d1', { title: '남의 점검' })
+      const asked = [], doc = { body: {}, querySelector: () => null }
+      const buttons = Object.fromEntries(['d1', 'd2'].map((id) => [id, { id, focus() { doc.activeElement = this } }]))
+      // 브라우저는 옮기거나 지운 요소의 포커스를 놓는다. 화면이 전환 단추를 센 바로 뒤에 놓인 것처럼 만든다
+      doc.querySelectorAll = (selector) => {
+        if (!asked.length) queueMicrotask(() => { doc.activeElement = doc.body })
+        asked.push(selector)
+        return vm[screen.list].filter((row) => !selector.includes('data-id') || selector.includes(`"${row.id}"`)).map((row) => buttons[row.id])
+      }
+      doc.activeElement = buttons.d1
+      globalThis.document = doc
+      await press(vm[screen.list].find((row) => row.id === 'd1'))
+      delete globalThis.document
+      assert.deepEqual([asked[0], asked.includes(`${cls}[data-id="d1"]`), doc.activeElement?.id], [cls, true, gone ? 'd2' : 'd1'], `${name} ${gone}`)
+      const source = readFileSync(new URL('../src/' + screen.file, import.meta.url), 'utf8')
+      assert.match(source, new RegExp(`class="review ${cls.slice(1)}"[^>]*:data-id="(n|row)\\.id"`), name)
+      assert.ok(source.includes(`listFocus(`) && source.includes(`'${add}'`), name)
+    })
+  }
+})
+
+test('관리자 전환이 막힌 안내는 영어로도 나온다', () => {
+  for (const key of [FLIP_AGAIN, FLIP_GONE, FLIP_UNREAD]) assert.doesNotMatch(translate(key, 'en'), /[가-힣]/, key)
+})
+
 /* ---------- D-Day 상세의 삭제(IMP-076 (13)(14)) ---------- */
 test('D-Day를 지우는 중에 다른 화면으로 가면, 지워진 뒤 D-Day 목록으로 끌려가지 않는다', async () => {
   for (const [to, expected] of [['/stats', '/stats'], [null, '/dday']]) {
@@ -3198,4 +3284,190 @@ test('기록을 시작하는 요청이 가는 중에 더 적으면, 플래너로
   await answer(false)
   await job
   assert.deepEqual([at(), vm.detailDraft.title], ['/events', '요청 중에 더 적은 제목'])
+})
+
+/* ---------- 삭제하는 중에 옮긴 뒤 실패한 삭제도 위쪽 알림이 맡는다(IMP-076 (12)) ---------- */
+/** 옮기는 길. 같은 화면에 갔다 돌아온 것은 화면에 있는 것이라 알림을 쓰지 않아 따로 본다. */
+const AWAY = WAYS.filter(([, way]) => way !== '갔다 돌아옴')
+/** d1의 삭제를 누르고 확인한 뒤, 답(answer가 주는 status나 던지는 오류)이 오기 전에 옮긴다. 입력은 적지 않는다(적으면 이동을 붙잡는다). */
+async function leftDeleting(name, way, { answer = () => 500 } = {}) {
+  const screen = SCREENS[name], [kind, at] = PLACE[name]
+  const server = await signIn(screen.base, [{ ...screen.row, id: 'd1' }, { ...screen.row, id: 'd2', title: '다른 기록' }])
+  const view = await live(screen.file, name === '메모' ? at : at + 'd1')
+  await flush()
+  if (name === '메모') screen.open(view.vm)
+  let release
+  server.fail = (method) => (method === 'DELETE' ? new Promise((resolve, reject) => { server.fail = () => 0; release = async () => { try { resolve(await answer(server)) } catch (error) { reject(error) } } }) : 0)
+  view.vm[screen.remove]()
+  await flush()
+  confirmState.resolve(true)
+  await flush()
+  if (way === '다른 화면') await view.leave('/elsewhere?id=d1')
+  else await view.go(at + 'd2')
+  if (way === '갔다 돌아옴') await view.go(at + 'd1')
+  const late = await failures(), key = `remove:${kind}:d1`
+  return { ...view, ...late, server, key, shown: () => late.failedSaves.map((item) => [item.key, item.name, item.reason, item.action]), answer: async () => { server.take(); await release(); await flush() },
+    /** 알림의 "다시 삭제"를 누르고 확인 창에 답한다. */
+    async retry(ok = true) {
+      const job = late.retryFailedSave(key)
+      await flush()
+      confirmState.resolve?.(ok)
+      await job
+      await flush()
+    },
+    /** 알림의 "확인하기"를 누른다. 떠난 화면이면 옮겨 간 주소에서 새로 그린다. */
+    async open() {
+      await late.openFailedSave(key)
+      await flush()
+      if (way !== '다른 화면') return view
+      const next = await live(screen.file, view.router.currentRoute.value.fullPath)
+      await flush()
+      return next
+    },
+  }
+}
+
+test('삭제하는 중에 옮긴 뒤 삭제가 실패하면 위쪽 알림이 알리고, "다시 삭제"는 확인을 받아 본 version으로 한 번 지운다', async () => {
+  for (const [name, way] of AWAY) {
+    const at = `${name}: ${way}`, { app, vm, server, key, shown, answer, retry, router } = await leftDeleting(name, way), url = router.currentRoute.value.fullPath
+    await answer()
+    assert.deepEqual([shown(), router.currentRoute.value.fullPath], [[[key, '회의', 'failed', 'retry']], url], at)
+    if (way !== '다른 화면') assert.deepEqual([vm.removing.state.status, vm.conflict], ['idle', null], at)
+    await retry(false)
+    assert.deepEqual([server.take(), shown().length], [[], 1], at)
+    await retry()
+    assert.deepEqual([server.take().map(brief), server.db.has('d1'), server.db.has('d2'), shown()], [['DELETE d1 1'], false, true, []], at)
+    app.unmount()
+  }
+})
+
+test('옮긴 뒤 삭제가 됐거나 이미 지워져 있으면 알리지 않고, 떠난 화면이 지금 화면의 주소를 바꾸지 않는다', async () => {
+  for (const [name, way] of AWAY) {
+    for (const answer of [() => 0, (server) => { server.db.delete('d1'); return 404 }]) {
+      const view = await leftDeleting(name, way, { answer }), url = view.router.currentRoute.value.fullPath
+      await view.answer()
+      assert.deepEqual([view.shown(), view.router.currentRoute.value.fullPath], [[], url], `${name}: ${way}`)
+      view.app.unmount()
+    }
+  }
+})
+
+test('옮긴 뒤 409면 지우지 않고, "확인하기"로 연 최신 기록에서 다시 확인한 뒤에야 그 version으로 지운다', async () => {
+  for (const [name, way] of AWAY) {
+    const at = `${name}: ${way}`, { app, server, key, shown, answer, open } = await leftDeleting(name, way, { answer: (server) => { server.change('d1', { title: '남의 제목' }); return 0 } })
+    await answer()
+    assert.deepEqual([shown(), server.take()], [[[key, '회의', 'conflict', 'open']], []], at)
+    const { app: opened, vm } = await open()
+    assert.deepEqual([mineOf(name, vm), heldOf(name, vm), server.take(), shown()], ['남의 제목', ['d1', 2], [], []], at)
+    vm[SCREENS[name].remove]()
+    await flush()
+    confirmState.resolve(true)
+    await flush()
+    assert.deepEqual([server.take().map(brief), server.db.has('d1')], [['DELETE d1 2'], false], at)
+    opened.unmount()
+    if (opened !== app) app.unmount()
+  }
+})
+
+const timeoutAfter = (apply) => (server) => { apply(server); throw timedOut() }
+
+test('옮긴 뒤 삭제가 시간 초과면 다시 읽고 알린다. 지워졌으면 조용하고, 남아 있으면 "다시 삭제", 달라졌으면 열어 확인하게 한다', async () => {
+  const outcomes = [
+    [(server) => server.db.delete('d1'), () => []],
+    [() => {}, (key) => [[key, '회의', 'failed', 'retry']]],
+    [(server) => server.change('d1', { title: '남의 제목' }), (key) => [[key, '회의', 'changed', 'open']]],
+  ]
+  for (const [name, way] of AWAY) {
+    for (const [apply, expected] of outcomes) {
+      const { app, server, key, shown, answer } = await leftDeleting(name, way, { answer: timeoutAfter(apply) })
+      await answer()
+      assert.deepEqual([shown(), server.take()], [expected(key), []], `${name}: ${way}`)
+      app.unmount()
+    }
+  }
+})
+
+test('시간 초과 뒤 다시 읽지 못하면 삭제됐는지 모른다고 하고, "확인하기"가 다시 읽어 판정한다. 그동안 삭제를 보내지 않는다', async () => {
+  for (const [name, way] of AWAY) {
+    const at = `${name}: ${way}`
+    const { app, server, key, shown, answer, failedSaves, openFailedSave } = await leftDeleting(name, way, { answer: timeoutAfter((server) => { server.fail = (method) => (method === 'GET' ? 500 : 0) }) })
+    await answer()
+    assert.deepEqual([shown(), failedSaves[0].notes], [[[key, '회의', 'unknown', 'open']], []], at)
+    await openFailedSave(key)
+    assert.deepEqual([shown(), failedSaves[0].notes, failedSaves[0].busy], [[[key, '회의', 'unknown', 'open']], ['최신 내용을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.'], false], at)
+    server.fail = () => 0
+    await openFailedSave(key)
+    assert.deepEqual([shown(), server.take()], [[[key, '회의', 'failed', 'retry']], []], at)
+    app.unmount()
+  }
+})
+
+test('"다시 삭제"의 답이 404면 알림이 사라지고, 시간 초과면 다시 읽어 확인하고, 409면 열어 확인하게 한다', async () => {
+  const outcomes = [
+    [(server) => (method) => { if (method !== 'DELETE') return 0; server.db.delete('d1'); return 404 }, () => []],
+    [(server) => (method) => { if (method !== 'DELETE') return 0; server.db.delete('d1'); throw timedOut() }, () => []],
+    [() => (method) => { if (method !== 'DELETE') return 0; throw timedOut() }, (key) => [[key, '회의', 'failed', 'retry']]],
+    [(server) => (method) => { if (method === 'DELETE') server.change('d1', { title: '남의 제목' }); return 0 }, (key) => [[key, '회의', 'conflict', 'open']]],
+  ]
+  for (const [name, way] of AWAY) {
+    for (const [fail, expected] of outcomes) {
+      const { app, server, key, shown, answer, retry, dismissFailedSave } = await leftDeleting(name, way)
+      await answer()
+      server.fail = fail(server)
+      await retry()
+      assert.deepEqual(shown(), expected(key), `${name}: ${way}`)
+      dismissFailedSave(key)
+      app.unmount()
+    }
+  }
+})
+
+test('삭제하는 중에 같은 화면에서 갔다 돌아오면 지금처럼 그 화면에 실패를 보이고 위쪽 알림은 없다', async () => {
+  for (const [name, way] of WAYS.filter(([, way]) => way === '갔다 돌아옴')) {
+    const { app, vm, shown, answer } = await leftDeleting(name, way)
+    await answer()
+    assert.deepEqual([shown(), vm.removeMessage], [[], '삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.'], `${name}: ${way}`)
+    app.unmount()
+  }
+})
+
+test('할 일·D-Day에 돌아와 있는 사이 기록이 바뀌면 "확인하기"가 최신 내용으로 다시 채운다. 적던 것이 있으면 먼저 묻고, 버리지 않으면 알림이 남는다', async () => {
+  for (const name of ['할 일', 'D-Day']) {
+    const { app, vm, go, server, key, shown, answer, openFailedSave } = await leftDeleting(name, '다른 기록')
+    await answer()
+    await go(PLACE[name][1] + 'd1')
+    vm.draft.title = '적던 제목'
+    server.change('d1', { title: '남의 제목' })
+    await (await storeFor(name)).reload()
+    await flush()
+    assert.deepEqual(shown(), [[key, '회의', 'changed', 'open']], name)
+    for (const discard of [false, true]) {
+      const job = openFailedSave(key)
+      await flush()
+      confirmState.resolve(discard)
+      await job
+      await flush()
+      assert.deepEqual([vm.draft.title, vm.base.version, shown().length, server.take()], discard ? ['남의 제목', 2, 0, []] : ['적던 제목', 1, 1, []], `${name} ${discard}`)
+    }
+    app.unmount()
+  }
+})
+
+test('옮긴 뒤 409인데 최신 값을 못 읽으면 "다시 삭제"를 주지 않는다. "확인하기"는 목록을 다시 읽은 뒤에 최신 기록을 열고, 그동안 지우지 않는다', async () => {
+  for (const [name, way] of AWAY) {
+    const at = `${name}: ${way}`
+    const { app, server, key, shown, answer, open, failedSaves, openFailedSave, router } = await leftDeleting(name, way, { answer: (server) => { server.change('d1', { title: '남의 제목' }); server.fail = (method) => (method === 'GET' ? 500 : 0); return 0 } })
+    const url = router.currentRoute.value.fullPath, notice = [[key, '회의', 'conflict', 'open']]
+    await answer()
+    assert.deepEqual([shown(), server.take()], [notice, []], at)
+    await openFailedSave(key)
+    assert.deepEqual([shown(), failedSaves[0].notes, failedSaves[0].busy, router.currentRoute.value.fullPath], [notice, ['최신 내용을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.'], false, url], at)
+    server.fail = () => 0
+    await openFailedSave(key)
+    assert.deepEqual([shown(), failedSaves[0].notes, router.currentRoute.value.fullPath], [notice, ['최신 내용을 불러왔어요. 열어서 확인해 주세요.'], url], at)
+    const { app: opened, vm } = await open()
+    assert.deepEqual([mineOf(name, vm), heldOf(name, vm), server.take(), shown()], ['남의 제목', ['d1', 2], [], []], at)
+    opened.unmount()
+    if (opened !== app) app.unmount()
+  }
 })

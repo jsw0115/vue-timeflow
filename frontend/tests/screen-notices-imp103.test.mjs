@@ -6,11 +6,6 @@ import { FAQ } from '../src/features/support/faq.mjs'
 
 const read = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
 
-test('고정 값을 보이는 통계 화면은 맨 위에 예시 안내가 있다', () => {
-  for (const view of ['StatsGodlifeView', 'StatsCategoryView', 'StatsCompareView'])
-    assert.match(read(`views/stats/${view}.vue`), /<template>\s*<TbBanner tone="demo"/, view)
-})
-
 test('열람 기록은 비어서 시작하고, 예전 판이 넣은 예시 줄은 저장된 값에서도 뺀다', async () => {
   const sample = { id: 1, at: '2026-09-05 21:04', what: '포트폴리오 미리보기', who: '나', from: '이 기기' }
   const mine = { id: 2, at: '2026-12-01 10:00', what: '이력서 PDF 내보내기', who: '나', from: '이 기기' }

@@ -8,16 +8,16 @@ const STORAGE_KEY = 'timeflow.statsPortlets.v2'
 const LEGACY_KEYS = ['timeflow.statsPortlets.v1.J', 'timeflow.statsPortlets.v1.P', 'timeflow.statsPortlets.v1.B']
 
 export const STATS_CATALOG = {
-  summary: { title: '한눈에 보기', desc: '총 기록 시간·달성률·연속일', kind: 'metric' },
-  categoryDonut: { title: '카테고리 도넛', desc: '카테고리별 시간 비중', kind: 'chart' },
+  summary: { title: '한눈에 보기', desc: '실제·계획·집중 시간과 완료한 할 일', kind: 'metric' },
+  categoryDonut: { title: '카테고리 도넛', desc: '카테고리별 실제 시간 비중', kind: 'chart' },
   weekdayBar: { title: '요일별 패턴', desc: '요일마다 얼마나 기록했는지', kind: 'chart' },
-  hourHeat: { title: '시간대 히트맵', desc: '하루 중 집중이 잘 되는 시간', kind: 'chart' },
+  hourHeat: { title: '시간대 히트맵', desc: '하루 중 언제 기록했는지', kind: 'chart' },
   planVsActual: { title: '계획 대비 실제', desc: '계획 시간과 실제 시간 비교', kind: 'chart' },
-  streak: { title: '연속 기록', desc: '가장 긴 연속 기록과 현재 연속일', kind: 'metric' },
-  routineRate: { title: '루틴 달성률', desc: '루틴별 최근 달성률 순위', kind: 'list' },
-  focusTrend: { title: '집중 시간 추이', desc: '최근 구간별 집중 시간 변화', kind: 'chart' },
-  taskThroughput: { title: '할 일 처리량', desc: '기간별 완료 건수와 이월 건수', kind: 'chart' },
-  godlifeScore: { title: '갓생 점수', desc: '루틴·집중·기록을 합친 종합 점수', kind: 'metric' },
+  streak: { title: '연속 기록', desc: '기간 안에 기록한 날과 가장 긴 연속일', kind: 'metric' },
+  routineRate: { title: '루틴 달성률', desc: '루틴별 달성률 순위', kind: 'list' },
+  focusTrend: { title: '집중 시간 추이', desc: '기간 안의 집중 시간 변화', kind: 'chart' },
+  taskThroughput: { title: '할 일 처리량', desc: '마감일 기준 완료한 할 일', kind: 'chart' },
+  godlifeScore: { title: '갓생 점수', desc: '루틴·할 일·집중 시간을 합친 점수', kind: 'metric' },
 }
 
 /** 처음 보이는 포틀릿. 예전 '균형(B)' 모드의 값이다(DEC-01) */
