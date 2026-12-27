@@ -2279,6 +2279,7 @@ export const EN = {
   "고치던 카테고리가 다른 곳에서 지워졌어요. 창을 닫고 확인해 주세요.": "The category you were editing was deleted elsewhere. Close this window and check the list.",
   "지금 저장된 값: {value}": "Currently saved: {value}",
   "다른 곳에서 먼저 바꿔 저장하지 않았어요. 최신 목록을 불러왔어요. 확인하고 다시 해 주세요.": "It was changed elsewhere first, so nothing was saved. The latest list is loaded. Check it and try again.",
+  "다른 곳에서 먼저 바꿔 저장하지 않았어요. 연결을 확인하고 최신 목록을 불러온 뒤 다시 해 주세요.": "It was changed elsewhere first, so nothing was saved. Check your connection, load the latest list, then try again.",
   "카테고리를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "Couldn't save categories. Try again in a moment.",
   "저장됐는지 확인하지 못했어요. 목록을 확인한 뒤 다시 해 주세요.": "Couldn't confirm the save. Check the list, then try again.",
   "+ 카테고리 추가": "+ Add category",

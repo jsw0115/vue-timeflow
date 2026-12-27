@@ -68,20 +68,25 @@ export async function saveCategories(items, base = categories.version) {
     return ok
   }
   const taken = () => tr('다른 곳에서 먼저 바꿔 저장하지 않았어요. 최신 목록을 불러왔어요. 확인하고 다시 해 주세요.')
+  let sent = false
   try {
     const row = await readForSave(apiRequest, PATH, () => session.userId)
     if (asked !== generation) return false
     if ((row?.version ?? 0) !== base) { adopt(row); return done(false, taken()) }
     const body = base ? { value: { items: next }, version: base } : { value: { items: next } }
+    sent = true
     const saved = await apiRequest(PATH, { method: 'POST', body: JSON.stringify(body) })
     if (asked === generation) adopt(saved)
     return done(true)
   } catch (error) {
     if (asked !== generation) return false
+    // 보내기 전에 실패했으면 저장한 것이 없다
+    if (!sent) return done(false, tr('카테고리를 불러오지 못해 저장하지 않았어요. 연결을 확인한 뒤 다시 시도해 주세요.'))
     // 409도, 응답만 잃은 저장도 계정의 지금 값을 다시 읽어 확인한다
     await loadCategories()
     if (categories.status === 'ready' && categories.version > base && JSON.stringify(wire(categories.items)) === JSON.stringify(next)) return done(true)
-    if (error.status === 409) return done(false, taken())
+    // 다시 읽지 못했으면 읽었다고 말하지 않는다. 다시 읽은 뒤에도 참인 문구를 쓴다
+    if (error.status === 409) return done(false, categories.status === 'ready' ? taken() : tr('다른 곳에서 먼저 바꿔 저장하지 않았어요. 연결을 확인하고 최신 목록을 불러온 뒤 다시 해 주세요.'))
     if (error.notApplied || (error.status && !error.timeout)) return done(false, tr('카테고리를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'))
     return done(false, tr('저장됐는지 확인하지 못했어요. 목록을 확인한 뒤 다시 해 주세요.'))
   }
