@@ -2,6 +2,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { h } from 'vue'
 import { drawn, load, startSsr, stopSsr } from './helpers/ssr.mjs'
 
 const originalFetch = globalThis.fetch
@@ -122,10 +123,13 @@ const server = (over = {}) => serve({
   ...over,
 })
 const signIn = (userId = 'u1') => Object.assign(session, { accessToken: 'a', refreshToken: 'r', userId })
+// 로그인 버튼이 어디로 가는지 보려고 TbButton만 링크 모양으로 그린다
+const buttons = { install: (app) => app.component('TbButton', { props: ['to'], setup: (props, { slots }) => () => h('a', { to: props.to }, slots.default?.()) }) }
+const loginLink = (view) => view.find('a').find((a) => a.to === '/auth/login')
 async function open(file) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] })
   await router.push('/')
-  const view = await drawn(file, {}, ['AppIcon', 'HelpPopover', 'RouterLink', 'TbModal', 'TbButton', 'PageActions'], [router])
+  const view = await drawn(file, {}, ['AppIcon', 'HelpPopover', 'RouterLink', 'TbModal', 'PageActions'], [router, buttons])
   await settle()
   return { ...view, vm: view.app._instance.setupState, close: () => { view.app.unmount(); session.userId = null } }
 }
@@ -193,6 +197,7 @@ test('갓생 리포트: 로그아웃이면 로그인 안내만, 늦게 온 앞 �
   let view = await open(REPORT)
   assert.match(view.text(), /로그인하면/)
   assert.doesNotMatch(view.text(), /점수 구성|골든 타임 존/)
+  assert.ok(loginLink(view))
   assert.equal(asked.length, 0)
   view.close()
 
@@ -231,16 +236,24 @@ test('통계 보드: 모든 포틀릿이 고른 기간의 내 기록을 보인�
   assert.match(text, /50%/)
   assert.match(text, /9시에 기록이 가장 많았어요/)
   assert.match(text, /68/)
+  // 차트는 요약 aria-label과 눈으로도 펼쳐 볼 수 있는 값 목록을 함께 둔다(DESIGN.md §8)
+  const labels = view.find('div').filter((el) => el.role === 'img').map((el) => el['aria-label'])
+  assert.equal(labels.length, 4)
+  for (const label of labels) assert.match(label, / · (합계 |\d+개)/)
+  assert.equal(view.find('details').length, 4)
+  assert.match(text, /집중 시간 7시간 30분 \/ 목표 15시간/)
   assert.doesNotMatch(text, /시연|예시|물 2L|(?<!추)이월/) // '집중 시간 추이' 뒤의 요일 '월'은 이월이 아니다
   assert.ok(asked.includes('/api/routine-records/r1/history?from=2026-12-21&to=2026-12-27'))
 
   view.vm.range = '이번 달'; await settle()
+  assert.match(view.text(), /목표 60시간/)
   assert.ok(asked.includes('/api/routine-records/r1/history?from=2026-12-01&to=2026-12-31'))
   assert.equal(view.find('div').find((el) => el.class === 'donut').style.background, donutBackground(groupSlices([{ label: '공부', value: 60 }])))
   assert.doesNotMatch(view.text(), /계획 2시간 · 실제 기록 7시간|독서/)
 
   view.vm.range = '올해'; await settle()
   assert.match(view.text(), /이 기간에 실제 기록이 없어요/)
+  assert.match(view.text(), /목표 780시간/)
   assert.equal(view.find('div').find((el) => el.class === 'donut'), undefined)
   view.close()
 })
@@ -250,6 +263,7 @@ test('통계 보드: 로그아웃은 안내만, 계정이 바뀌면 앞 값을 �
   let view = await openBoard()
   assert.match(view.text(), /로그인하면/)
   assert.equal(view.find('section').length, 1)
+  assert.ok(loginLink(view))
   assert.equal(asked.length, 0)
   view.close()
 

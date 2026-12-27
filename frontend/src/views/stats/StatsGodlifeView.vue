@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import { appearance } from '../../store/appearance'
 import { isAutomationOn, toggleAutomation } from '../../store/automations'
 import HelpPopover from '../../components/HelpPopover.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { formatMinutes, periodText, statsErrorText } from '../../features/stats/statsClient.mjs'
@@ -46,7 +47,7 @@ const heatMax = computed(() => Math.max(1, ...hours.value.minutes))
 
 const summary = computed(() => {
   const scored = breakdown.value.filter((b) => b.score !== null).sort((a, b) => b.score / b.max - a.score / a.max)
-  const best = scored[0], weak = scored.at(-1)
+  const best = scored[0], weak = scored[scored.length - 1]
   return [
     scored.length > 1 && best.score / best.max > weak.score / weak.max ? tr('{best}이(가) 가장 잘 유지됐고, {weak}은(는) 조금 여유가 있었어요.', { best: best.label, weak: weak.label }) : '',
     golden.value === null ? '' : tr('{hour}에 기록이 가장 많았어요.', { hour: tr('{h}시', { h: golden.value }) }),
@@ -92,6 +93,7 @@ const earnedCount = computed(() => badges.value.filter((b) => b.earned).length)
 
   <section v-if="!session.userId" class="card empty-state">
     <p>{{ tr('로그인하면 내 루틴·할 일·실제 기록으로 계산한 갓생 리포트를 볼 수 있어요.') }}</p>
+    <TbButton variant="primary" to="/auth/login">{{ tr('로그인') }}</TbButton>
   </section>
   <section v-else-if="report.loading" class="card empty-state" role="status">
     <p>{{ tr('수치를 불러오는 중이에요.') }}</p>
@@ -113,7 +115,7 @@ const earnedCount = computed(() => badges.value.filter((b) => b.earned).length)
     <div>
       <span v-if="delta !== null" class="pill">{{ tr('지난주 대비 {n}점', { n: (delta >= 0 ? '+' : '') + delta }) }}</span>
       <p v-if="range === '이번 주'" class="form-note">{{ tr('이번 주는 아직 진행 중이에요.') }}</p>
-      <p v-if="total === null" style="margin-top: 12px">{{ tr('이 기간에 점수를 낼 기록이 없어요.') }}</p>
+      <p v-if="total === null" style="margin-top: 12px">{{ tr('이 기간에 점수를 낼 기록이 없어요. 루틴·할 일·집중 시간을 남기면 점수가 보여요.') }}</p>
       <p v-else-if="summary" style="margin-top: 12px; max-width: 46ch">{{ summary }}</p>
       <p v-if="total !== null && score.missing.length" class="form-note">{{ tr('{items} 기록이 없어 점수에서 빠졌어요.', { items: missing }) }}</p>
     </div>
@@ -134,13 +136,16 @@ const earnedCount = computed(() => badges.value.filter((b) => b.earned).length)
   <div class="three godlife-grid">
     <section class="card">
       <h3>{{ tr('골든 타임 존') }}</h3>
-      <p v-if="!hours.total" class="form-note">{{ tr('이 기간에 끝낸 실제 기록이 없어요.') }}</p>
+      <p v-if="!hours.total" class="empty-state">{{ tr('이 기간에 끝낸 실제 기록이 없어요. 플래너에서 실제 기록을 남기면 여기에 보여요.') }}</p>
       <template v-else>
-        <div class="heat-row" role="img" :aria-label="tr('골든 타임 존')">
+        <div class="heat-row" role="img" :aria-label="tr('골든 타임 존') + ' · ' + tr('합계 {time}', { time: time(hours.total) })">
           <i v-for="(m, h) in hours.minutes" :key="h" :style="{ opacity: 0.12 + (m / heatMax) * 0.88 }" :title="tr('{h}시 · {v}', { h, v: time(m) })"></i>
         </div>
         <div class="heat-axis" aria-hidden="true"><span>{{ tr('0시') }}</span><span>{{ tr('6시') }}</span><span>{{ tr('12시') }}</span><span>{{ tr('18시') }}</span><span>{{ tr('23시') }}</span></div>
-        <ul class="sr-only"><template v-for="(m, h) in hours.minutes" :key="h"><li v-if="m">{{ tr('{h}시 · {v}', { h, v: time(m) }) }}</li></template></ul>
+        <details class="chart-values">
+          <summary>{{ tr('값 보기') }}</summary>
+          <ul><template v-for="(m, h) in hours.minutes" :key="h"><li v-if="m">{{ tr('{h}시 · {v}', { h, v: time(m) }) }}</li></template></ul>
+        </details>
         <p>{{ golden === null ? tr('기록한 날이 3일, 합계 3시간이 되면 가장 많이 기록한 시각을 알려 드려요.') : tr('{hour}에 기록이 가장 많았어요.', { hour: tr('{h}시', { h: golden }) }) }}</p>
       </template>
     </section>
@@ -170,6 +175,7 @@ const earnedCount = computed(() => badges.value.filter((b) => b.earned).length)
 </template>
 
 <style scoped>
+.chart-values summary { min-height: var(--hit-min); line-height: var(--hit-min); cursor: pointer; }
 /* 넓은 화면은 골든타임을 넓게, 760px 이하는 전역 .three 규칙처럼 1열로 쌓는다. 인라인 열 지정이 좁은 화면 규칙을 덮어 뱃지 글자가 한두 자씩 줄바꿈되던 문제를 고쳤다 */
 .godlife-grid { grid-template-columns: 1.3fr 0.7fr; }
 @media (max-width: 760px) { .godlife-grid { grid-template-columns: minmax(0, 1fr); } }

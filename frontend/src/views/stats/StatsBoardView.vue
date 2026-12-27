@@ -11,7 +11,7 @@ import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { statsClient } from '../../features/stats/stats.js'
 import { FIGURES, RANGES as SERVER_RANGES, categoryShares, figureSummary, formatMinutes, groupRows, sourcePath, statsErrorText } from '../../features/stats/statsClient.mjs'
-import { FOCUS_WEEKS, ITEM_LABELS, godlifeScore, goldenHour, hourTotals, longestRun, routineRates, routinesWithHistory, useLoad, weekdayTotals } from '../../features/stats/godlife.mjs'
+import { FOCUS_WEEKS, ITEM_LABELS, WEEK_FOCUS_TARGET, godlifeScore, goldenHour, hourTotals, longestRun, routineRates, routinesWithHistory, useLoad, weekdayTotals } from '../../features/stats/godlife.mjs'
 import { accountToday, addDays } from '../../features/quickInput/parseQuickInput.mjs'
 import {
   STATS_CATALOG,
@@ -88,17 +88,20 @@ const charts = computed(() => {
   const done = sources.tasks.filter((r) => r.done && r.date).map((r) => ({ date: r.date, minutes: 1 }))
   return {
     weekdayBar: {
-      empty: sources.actual.length ? '' : tr('이 기간에 실제 기록이 없어요.'),
+      empty: sources.actual.length ? '' : tr('이 기간에 실제 기록이 없어요. 플래너에서 실제 기록을 남기면 여기에 보여요.'),
+      summary: tr('합계 {time}', { time: time(sources.actual.reduce((sum, r) => sum + r.minutes, 0)) }),
       bars: bars(weekdayTotals(sources.actual).map((value, i) => ({ label: dateText(addDays('2024-01-01', i), { weekday: 'short' }), value })), time),
       note: tr('실제 기록 시간을 요일별로 더했어요.'),
     },
     focusTrend: {
-      empty: sources.focus.length && from <= passed ? '' : tr('이 기간에 집중 기록이 없어요.'),
+      empty: sources.focus.length && from <= passed ? '' : tr('이 기간에 집중 기록이 없어요. 집중 시간을 기록하면 여기에 보여요.'),
+      summary: tr('합계 {time}', { time: time(focusTotal) }),
       bars: sources.focus.length && from <= passed ? bucketBars(sources.focus, passed, time) : [],
       note: tr('합계 {time} · 아직 오지 않은 날은 빼고 보여요.', { time: time(focusTotal) }),
     },
     taskThroughput: {
-      empty: totalTasks ? '' : tr('이 기간에 마감인 할 일이 없어요.'),
+      empty: totalTasks ? '' : tr('이 기간에 마감인 할 일이 없어요. 할 일에 마감일을 정하면 여기에 보여요.'),
+      summary: tr('{n}개', { n: done.length }),
       bars: bucketBars(done, to, (n) => tr('{n}개', { n })),
       note: tr('마감일이 이 기간인 할 일 중 완료한 수예요. 완료한 날이 아니라 마감일에 놓아요.'),
     },
@@ -131,6 +134,7 @@ const score = computed(() => (routines.data ? godlifeScore(stats.value, routines
 
   <section v-if="!session.userId" class="card empty-state">
     <p>{{ tr('로그인하면 내 계정의 실제 기록으로 계산한 수치를 볼 수 있어요. 수치를 누르면 그 수치를 만든 기록이 보여요.') }}</p>
+    <TbButton variant="primary" to="/auth/login">{{ tr('로그인') }}</TbButton>
   </section>
   <section v-else-if="period.loading" class="card empty-state" role="status">
     <p>{{ tr('수치를 불러오는 중이에요.') }}</p>
@@ -157,7 +161,7 @@ const score = computed(() => (routines.data ? godlifeScore(stats.value, routines
       <!-- 카테고리 도넛 -->
       <section v-else-if="p.id === 'categoryDonut'" class="card stats-portlet">
         <h3>{{ tr(STATS_CATALOG.categoryDonut.title) }}</h3>
-        <p v-if="!slices.length" class="form-note">{{ tr('이 기간에 실제 기록이 없어요.') }}</p>
+        <p v-if="!slices.length" class="empty-state">{{ tr('이 기간에 실제 기록이 없어요. 플래너에서 실제 기록을 남기면 여기에 보여요.') }}</p>
         <div v-else class="donut-wrap">
           <div class="donut" :style="{ background: donutBackground(slices) }">
             <span class="figure">{{ sliceTotal < 60 ? sliceTotal + 'm' : Math.floor(sliceTotal / 60) + 'h' }}</span>
@@ -174,12 +178,15 @@ const score = computed(() => (routines.data ? godlifeScore(stats.value, routines
       <!-- 요일별 패턴 · 집중 시간 추이 · 할 일 처리량 -->
       <section v-else-if="charts[p.id]" class="card stats-portlet">
         <h3>{{ tr(STATS_CATALOG[p.id].title) }}</h3>
-        <p v-if="charts[p.id].empty" class="form-note">{{ charts[p.id].empty }}</p>
+        <p v-if="charts[p.id].empty" class="empty-state">{{ charts[p.id].empty }}</p>
         <template v-else>
-          <div class="chart" role="img" :aria-label="tr(STATS_CATALOG[p.id].title)">
+          <div class="chart" role="img" :aria-label="tr(STATS_CATALOG[p.id].title) + ' · ' + charts[p.id].summary">
             <div v-for="(c, i) in charts[p.id].bars" :key="i"><b :style="{ height: c.height }"></b><small>{{ c.label }}</small></div>
           </div>
-          <ul class="sr-only"><li v-for="(c, i) in charts[p.id].bars" :key="i">{{ c.label }} {{ c.text }}</li></ul>
+          <details class="chart-values">
+            <summary>{{ tr('값 보기') }}</summary>
+            <ul><li v-for="(c, i) in charts[p.id].bars" :key="i">{{ c.label }} {{ c.text }}</li></ul>
+          </details>
           <p class="form-note">{{ charts[p.id].note }}</p>
         </template>
       </section>
@@ -189,13 +196,16 @@ const score = computed(() => (routines.data ? godlifeScore(stats.value, routines
         <h3>{{ tr(STATS_CATALOG.hourHeat.title) }}</h3>
         <p v-if="recordings.loading" class="form-note" role="status">{{ tr('실제 기록을 불러오는 중이에요.') }}</p>
         <p v-else-if="recordings.error" class="input-field-help" data-state="error" role="alert">{{ tr(statsErrorText(recordings.error)) }} <button type="button" class="button-secondary" @click="recordings.reload">{{ tr('다시 시도') }}</button></p>
-        <p v-else-if="!hours?.total" class="form-note">{{ tr('이 기간에 끝낸 실제 기록이 없어요.') }}</p>
+        <p v-else-if="!hours?.total" class="empty-state">{{ tr('이 기간에 끝낸 실제 기록이 없어요. 플래너에서 실제 기록을 남기면 여기에 보여요.') }}</p>
         <template v-else>
-          <div class="heat-row" role="img" :aria-label="tr(STATS_CATALOG.hourHeat.title)">
+          <div class="heat-row" role="img" :aria-label="tr(STATS_CATALOG.hourHeat.title) + ' · ' + tr('합계 {time}', { time: time(hours.total) })">
             <i v-for="(m, h) in hours.minutes" :key="h" :style="{ opacity: 0.12 + (m / heatMax) * 0.88 }" :title="tr('{h}시 · {v}', { h, v: time(m) })"></i>
           </div>
           <div class="heat-axis" aria-hidden="true"><span>{{ tr('0시') }}</span><span>{{ tr('6시') }}</span><span>{{ tr('12시') }}</span><span>{{ tr('18시') }}</span><span>{{ tr('23시') }}</span></div>
-          <ul class="sr-only"><template v-for="(m, h) in hours.minutes" :key="h"><li v-if="m">{{ tr('{h}시 · {v}', { h, v: time(m) }) }}</li></template></ul>
+          <details class="chart-values">
+            <summary>{{ tr('값 보기') }}</summary>
+            <ul><template v-for="(m, h) in hours.minutes" :key="h"><li v-if="m">{{ tr('{h}시 · {v}', { h, v: time(m) }) }}</li></template></ul>
+          </details>
           <p class="form-note">{{ golden === null ? tr('기록한 날이 3일, 합계 3시간이 되면 가장 많이 기록한 시각을 알려 드려요.') : tr('{hour}에 기록이 가장 많았어요.', { hour: tr('{h}시', { h: golden }) }) }} {{ tr('끝낸 실제 기록의 시각으로 계산해요.') }}</p>
         </template>
       </section>
@@ -203,7 +213,7 @@ const score = computed(() => (routines.data ? godlifeScore(stats.value, routines
       <!-- 계획 대비 실제 -->
       <section v-else-if="p.id === 'planVsActual'" class="card stats-portlet">
         <h3>{{ tr(STATS_CATALOG.planVsActual.title) }}</h3>
-        <p v-if="!planRows.length" class="form-note">{{ tr('이 기간에 계획이나 실제 기록이 없어요.') }}</p>
+        <p v-if="!planRows.length" class="empty-state">{{ tr('이 기간에 계획이나 실제 기록이 없어요. 플래너에 남기면 여기에 보여요.') }}</p>
         <template v-else>
           <div v-for="c in planRows" :key="c.category" class="plan-row">
             <span>{{ categoryName(c.category) }}<small>{{ tr('계획 {plan} · 실제 기록 {actual}', { plan: time(c.plannedMinutes), actual: time(c.actualMinutes) }) }}</small></span>
@@ -216,7 +226,7 @@ const score = computed(() => (routines.data ? godlifeScore(stats.value, routines
       <!-- 연속 기록 -->
       <section v-else-if="p.id === 'streak'" class="card stats-portlet">
         <h3>{{ tr(STATS_CATALOG.streak.title) }}</h3>
-        <p v-if="!streak.days" class="form-note">{{ tr('이 기간에 실제 기록이 없어요.') }}</p>
+        <p v-if="!streak.days" class="empty-state">{{ tr('이 기간에 실제 기록이 없어요. 플래너에서 실제 기록을 남기면 여기에 보여요.') }}</p>
         <template v-else>
           <div class="metrics" style="--metric-cols: 2; margin-top: 12px">
             <article><span>{{ tr('기록한 날') }}</span><b class="figure">{{ tr('{n}일', { n: streak.days }) }}</b></article>
@@ -232,7 +242,7 @@ const score = computed(() => (routines.data ? godlifeScore(stats.value, routines
         <p v-if="routines.loading" class="form-note" role="status">{{ tr('루틴 기록을 불러오는 중이에요.') }}</p>
         <p v-else-if="routines.error" class="input-field-help" data-state="error" role="alert">{{ tr(statsErrorText(routines.error)) }} <button type="button" class="button-secondary" @click="routines.reload">{{ tr('다시 시도') }}</button></p>
         <template v-else-if="p.id === 'routineRate'">
-          <p v-if="!rates.length" class="form-note">{{ tr('이 기간에 셀 루틴 기록이 없어요.') }}</p>
+          <p v-if="!rates.length" class="empty-state">{{ tr('이 기간에 셀 루틴 기록이 없어요. 루틴을 만들고 완료하면 여기에 보여요.') }}</p>
           <div v-for="r in rates" :key="r.id" class="rate-row">
             <span>{{ r.title }}</span>
             <div class="progress" aria-hidden="true"><em :style="{ width: r.rate * 100 + '%' }"></em></div>
@@ -243,6 +253,7 @@ const score = computed(() => (routines.data ? godlifeScore(stats.value, routines
           <p v-if="score.total === null" class="form-note">{{ tr('기록 없음') }}</p>
           <b v-else class="figure godlife-score">{{ score.total }}</b>
           <p class="form-note">{{ tr('루틴 40점 · 할 일 35점 · 집중 25점. 주간 집중 목표는 900분이에요.') }}</p>
+          <p class="form-note">{{ tr('집중 시간') }} {{ tr('{time} / 목표 {target}', { time: time(stats.focusMinutes), target: time(WEEK_FOCUS_TARGET * FOCUS_WEEKS[serverRange]) }) }}</p>
           <p v-if="score.missing.length" class="form-note">{{ tr('{items} 기록이 없어 점수에서 빠졌어요.', { items: score.missing.map((k) => tr(ITEM_LABELS[k])).join(', ') }) }}</p>
         </template>
       </section>
@@ -280,6 +291,7 @@ const score = computed(() => (routines.data ? godlifeScore(stats.value, routines
 .plan-bars i, .plan-bars b { display: block; height: var(--sp-8); border-radius: var(--radius-xs); }
 .plan-bars i { border: 1px dashed var(--color-control-border); background: var(--color-card); }
 .plan-bars b { background: var(--color-data); }
+.chart-values summary { min-height: var(--hit-min); line-height: var(--hit-min); cursor: pointer; }
 .stat-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-lg); margin-top: var(--space-lg); }
 .stat-figure { display: grid; gap: var(--space-sm); align-content: start; text-align: left; padding: var(--space-lg); background: var(--color-card); border: 1px solid var(--color-hairline); border-radius: var(--radius-md); color: var(--color-foreground); cursor: pointer; transition: border-color .15s; }
 .stat-figure:hover { border-color: var(--color-foreground); }
