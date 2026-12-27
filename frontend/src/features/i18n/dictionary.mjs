@@ -4340,6 +4340,7 @@ export const EN = {
   "분류를 불러오는 중이에요": "Loading categories",
   "이 기간에 분류할 작업이 없어요. 업무일지를 적거나 기간을 바꿔 주세요.": "No tasks to categorize in this period. Add to your work log or change the period.",
   "미분류": "Uncategorized",
+  "그 외": "Others",
   "이름 없는 분류": "Unnamed category",
   "프로젝트 {n}개": "Projects: {n}",
   "{title} 분류": "Category of {title}",
