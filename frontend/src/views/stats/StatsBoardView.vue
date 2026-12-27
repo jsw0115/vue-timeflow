@@ -56,7 +56,7 @@ const time = (minutes) => formatMinutes(minutes, tr)
 const categoryName = (label) => (label === '그 외' || Object.prototype.hasOwnProperty.call(CATEGORY_COLORS, label) ? tr(label) : label)
 const slices = computed(() => groupSlices(categoryShares(stats.value).map((c) => ({ label: c.category, value: c.actualMinutes }))))
 const sliceTotal = computed(() => slices.value.reduce((sum, c) => sum + c.value, 0))
-const percent = (value, total) => Math.round((value / total) * 100)
+const percent = (value, total) => (value / total < 0.01 ? tr('1% 미만') : Math.round((value / total) * 100) + '%')
 
 const planRows = computed(() => {
   const rows = categoryShares(stats.value).filter((c) => c.plannedMinutes || c.actualMinutes)
@@ -169,7 +169,7 @@ const score = computed(() => (routines.data ? godlifeScore(stats.value, routines
           <ul class="donut-legend">
             <li v-for="c in slices" :key="c.label">
               <i :style="{ background: c.mark }"></i>{{ categoryName(c.label) }}
-              <b class="figure">{{ percent(c.value, sliceTotal) }}%</b>
+              <b class="figure">{{ percent(c.value, sliceTotal) }}</b>
             </li>
           </ul>
         </div>

@@ -85,7 +85,8 @@ export function hourTotals(records, { from, to, timeZone, dayStartHour = 0 }) {
     add(cursor, end)
   }
   const minutes = ms.map((value) => Math.floor(value / 60000))
-  return { minutes, total: minutes.reduce((sum, value) => sum + value, 0), days: days.size }
+  // 합계는 ms를 더한 뒤 버린다. 칸마다 버린 값을 더하면 분 경계에 걸친 기록이 모자라게 세진다
+  return { ms, minutes, total: Math.floor(ms.reduce((sum, value) => sum + value, 0) / 60000), days: days.size }
 }
 
 /** 기록이 가장 많은 시각. 기록한 날이나 시간이 모자라면 말하지 않는다(null). */
