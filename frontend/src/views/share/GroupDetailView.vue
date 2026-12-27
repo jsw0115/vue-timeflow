@@ -11,6 +11,7 @@ import PersonFinder from '../../components/share/PersonFinder.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import TeamResults from '../../components/share/TeamResults.vue'
 import { session } from '../../features/auth/session.js'
+import { categoryName } from '../../features/planner/weekData.js'
 import { shareClient } from '../../features/share/share.js'
 import { SHARE_LEVELS, levelLabel, shareErrorText, weekRange } from '../../features/share/shareClient.mjs'
 import PageActions from '../../components/PageActions.vue'
@@ -192,7 +193,7 @@ const timeText = (row) => `${row.startDate.slice(5)} ${row.startTime || ''}${row
       <template v-else>
         <div class="event" v-for="(row, index) in shared.rows" :key="row.ownerId + index">
           <time class="figure">{{ timeText(row) }}</time>
-          <span class="detail-name"><b>{{ row.level === 'busy' ? tr('바쁨') : row.title }}</b><small>{{ row.ownerName }} · {{ tr(levelLabel(row.level)) }}<template v-if="row.level === 'detail' && row.category"> · {{ tr(row.category) }}</template></small><small v-if="row.level === 'detail' && row.body">{{ row.body }}</small></span>
+          <span class="detail-name"><b>{{ row.level === 'busy' ? tr('바쁨') : row.title }}</b><small>{{ row.ownerName }} · {{ tr(levelLabel(row.level)) }}<template v-if="row.level === 'detail' && row.category"> · {{ categoryName(row.category) }}</template></small><small v-if="row.level === 'detail' && row.body">{{ row.body }}</small></span>
         </div>
         <p v-if="!shared.rows.length" class="empty-state">{{ tr('이번 주에 보이는 다른 멤버의 일정이 없어요. 멤버가 공개 범위를 고르면 그 범위만큼 여기에 보여요.') }}</p>
       </template>
@@ -210,7 +211,7 @@ const timeText = (row) => `${row.startDate.slice(5)} ${row.startTime || ''}${row
           <template v-else>
             <div class="event" v-for="(row, index) in preview.rows" :key="index">
               <time class="figure">{{ timeText(row) }}</time>
-              <span class="detail-name"><b>{{ row.level === 'busy' ? tr('바쁨') : row.title }}</b><small>{{ tr(levelLabel(row.level)) }}<template v-if="row.level === 'detail' && row.category"> · {{ tr(row.category) }}</template></small><small v-if="row.level === 'detail' && row.body">{{ row.body }}</small></span>
+              <span class="detail-name"><b>{{ row.level === 'busy' ? tr('바쁨') : row.title }}</b><small>{{ tr(levelLabel(row.level)) }}<template v-if="row.level === 'detail' && row.category"> · {{ categoryName(row.category) }}</template></small><small v-if="row.level === 'detail' && row.body">{{ row.body }}</small></span>
             </div>
             <p v-if="!preview.rows.length && group.shareLevel === 'none'" class="empty-state">{{ tr('지금은 공유 안 함이라 {name}님에게 보이는 내 일정이 없어요. 위에서 공개 범위를 고르면 그만큼 보여요.', { name: previewName }) }}</p>
             <p v-else-if="!preview.rows.length" class="empty-state">{{ tr('이번 주에 {name}님에게 보이는 내 일정이 없어요. 이번 주 일정을 추가하면 고른 범위만큼 보여요.', { name: previewName }) }}</p>

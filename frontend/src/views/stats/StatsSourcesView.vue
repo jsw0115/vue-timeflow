@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
 import { statsClient } from '../../features/stats/stats.js'
+import { categoryName } from '../../features/planner/weekData.js'
 import {
   EMPTY_TEXT, RANGES, SOURCE_KIND, figureOf, figureSummary, formatMinutes, sourceRows, sourceTotal, statsErrorText,
 } from '../../features/stats/statsClient.mjs'
@@ -72,7 +73,7 @@ const matches = computed(() => summary.value && total.value === summary.value.va
         <span class="figure">{{ row.date || tr('기한 없음') }}</span>
         <span><span class="tag">{{ tr(SOURCE_KIND[row.kind] ?? row.kind) }}</span></span>
         <label>{{ row.title || tr('제목 없음') }}</label>
-        <span>{{ tr(row.category || '-') }}</span>
+        <span>{{ row.category ? categoryName(row.category) : '-' }}</span>
         <span class="figure">{{ isCount ? tr('완료') : formatMinutes(row.minutes, tr) }}</span>
       </div>
       <p v-if="!rows.length" class="empty-state" role="status">{{ tr('이 기간에는 기록이 아직 없어요. 플래너에서 실제 기록을 남기면 여기에 모여요.') }}</p>
