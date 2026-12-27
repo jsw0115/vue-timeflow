@@ -25,6 +25,7 @@ import ListFilterBar from '../../components/ListFilterBar.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import { currentVersion } from '../../store/formProfile'
 import PageActions from '../../components/PageActions.vue'
+import CategorySelect from '../../components/CategorySelect.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import RecordsNav from '../records/RecordsNav.vue'
@@ -130,7 +131,7 @@ function openEdit(r) {
     duration: r.duration ?? 30,
     reminderMinutes: r.reminderMinutes ?? 10,
     body: r.body ?? '',
-    category: r.category ?? '건강',
+    category: r.category,
     days: [...(r.days ?? [])],
     goalCount: r.goal?.count ?? 1,
     goalUnit: r.goal?.unit ?? '회',
@@ -398,7 +399,7 @@ async function removeRoutine(r) {
       <label class="input-field">{{ tr('시작 시간') }}<input v-model="draft.time" type="time" /></label>
       <label class="input-field">{{ tr('진행 시간 (분)') }}<input type="number" min="1" max="1440" v-model.number="draft.duration" /></label>
       <label v-if="on('category')" class="input-field">{{ tr('분류') }}
-        <select v-model="draft.category"><option value="건강">{{ tr('건강') }}</option><option value="공부">{{ tr('공부') }}</option><option value="업무">{{ tr('업무') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select>
+        <CategorySelect v-model="draft.category" :saved="editingBase?.category ?? ''" />
       </label>
     </div>
 

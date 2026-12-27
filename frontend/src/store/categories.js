@@ -11,6 +11,8 @@ const COLORS = ['slate', 'sage', 'ochre', 'rose', 'violet', 'teal']
 const token = (name) => `var(--c-cat-${name})`
 const DEFAULTS = [['work', '업무', 'slate'], ['study', '공부', 'violet'], ['health', '건강', 'sage'], ['rest', '휴식', 'ochre'], ['personal', '개인', 'rose'], ['etc', '기타', 'teal'], ['family', '가족', 'rose']]
 const defaults = () => DEFAULTS.map(([id, label, color]) => ({ id, label, color: token(color), subs: [] }))
+/** 계정 목록을 아직 못 읽었을 때 선택 칸이 쓰는 기본 목록. */
+export const defaultCategories = defaults
 
 /** status는 signedOut·loading·ready·failed다. 로그인했는데 loading·failed면 items가 비어 있을 수 있다. */
 export const categories = reactive({ items: [], version: 0, status: 'signedOut', saving: false, message: '' })

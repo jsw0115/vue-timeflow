@@ -26,6 +26,8 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import CategorySelect from '../../components/CategorySelect.vue'
+import { categoryText } from '../../store/categories'
 
 // id: 목록·상세 2열에서는 목록 화면이 경로 id를 넘긴다(T7). embedded면 머리(h1)·되돌아가기는 목록 화면이 그린다
 const props = defineProps({ id: { type: String, default: undefined }, embedded: { type: Boolean, default: false } })
@@ -318,7 +320,7 @@ async function remove() {
     <EditPresence :resource="'task:' + task.id" />
     <div class="head">
       <div>
-        <span class="tag">{{ tr(task.category) }}</span>
+        <span class="tag">{{ categoryText(task.category) }}</span>
         <!-- 좁은 화면에서 행을 열면 목록 화면이 이 제목으로 포커스를 옮긴다 -->
         <h2 id="task-detail-title" class="task-detail-title" tabindex="-1">{{ task.title }}</h2>
         <p>{{ task.done ? tr('완료됨') : tr('진행중') }}</p>
@@ -334,7 +336,7 @@ async function remove() {
 
     <div class="task-detail-form">
       <label class="input-field">{{ tr('제목') }}<input v-model="draft.title" :aria-invalid="saving.state.field === 'title' ? 'true' : undefined" :aria-describedby="saving.state.field === 'title' ? 'task-title-error' : undefined" /><span v-if="saving.state.field === 'title'" id="task-title-error" class="input-field-help" data-state="error">{{ tr(saving.state.fieldMessage) }}</span></label>
-      <label class="input-field">{{ tr('카테고리') }}<select v-model="draft.category"><option value="업무">{{ tr('업무') }}</option><option value="공부">{{ tr('공부') }}</option><option value="건강">{{ tr('건강') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select></label>
+      <label class="input-field">{{ tr('카테고리') }}<CategorySelect v-model="draft.category" :saved="base?.category ?? ''" /></label>
       <label class="input-field">{{ tr('마감일') }}<input type="date" v-model="draft.date" :aria-invalid="saving.state.field === 'date' ? 'true' : undefined" :aria-describedby="saving.state.field === 'date' ? 'task-date-error' : undefined" /><span v-if="saving.state.field === 'date'" id="task-date-error" class="input-field-help" data-state="error">{{ tr(saving.state.fieldMessage) }}</span></label>
       <label class="input-field">{{ tr('마감 시각 (선택)') }}<input type="time" v-model="draft.dueTime" :disabled="!draft.date" /></label>
       <label class="input-field">{{ tr('우선순위') }}<select v-model="draft.priority"><option value="높음">{{ tr('높음') }}</option><option value="보통">{{ tr('보통') }}</option><option value="낮음">{{ tr('낮음') }}</option></select></label>

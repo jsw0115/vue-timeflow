@@ -29,6 +29,8 @@ import PersonTag from '../../components/PersonTag.vue'
 import LinkedRecords from '../../components/LinkedRecords.vue'
 import { startRecordingFrom } from '../../features/recording/useRecording.js'
 import PageActions from '../../components/PageActions.vue'
+import CategorySelect from '../../components/CategorySelect.vue'
+import { categoryText } from '../../store/categories'
 import { confirmState, tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 
@@ -620,7 +622,7 @@ watch([opening, events], ([key]) => {
       <div class="row event-row" :class="{ picked: activeId === e.id }" v-for="e in visibleEvents" :key="e.id" role="button" tabindex="0" @click="activeId = e.id; openDetail()" @keydown.enter.prevent="activeId = e.id; openDetail()" @keydown.space.prevent="activeId = e.id; openDetail()">
         <label><i :style="{ background: e.color, width: '4px', height: '18px', borderRadius: '3px', display: 'inline-block', marginRight: '8px', verticalAlign: 'middle' }"></i>{{ e.title }}</label>
         <span>{{ e.startDate }} {{ e.startTime }}<small class="date-end">~ {{ e.endDate }} {{ e.endTime }}</small></span>
-        <span class="tag">{{ tr(e.category) }}</span>
+        <span class="tag">{{ categoryText(e.category) }}</span>
         <span class="badge" :class="{ ok: e.state === '예정', info: e.state === '공유받음' }">{{ tr(e.state) }}</span>
       </div>
       <p v-if="eventMode === 'server' && eventStore.state.loading && !eventStore.state.loaded" class="input-field-help" role="status">{{ tr('일정을 불러오는 중이에요.') }}</p>
@@ -631,7 +633,7 @@ watch([opening, events], ([key]) => {
       <h3>{{ active?.title }}</h3>
       <p>{{ active?.startDate }} {{ active?.startTime }}<br />~ {{ active?.endDate }} {{ active?.endTime }}</p><RichText :text="active?.body ?? ''" />
       <label>{{ tr('카테고리') }}</label>
-      <p><span class="tag">{{ tr(active?.category) }}</span></p>
+      <p><span class="tag">{{ categoryText(active?.category) }}</span></p>
       <template v-if="eventMode === 'local'">
       <label>{{ tr('참석자 ({n}명)', { n: attendeeNames(active?.attendeeIds).length }) }}</label>
       <p v-if="attendeeNames(active?.attendeeIds).length" class="attendee-chips">
@@ -680,7 +682,7 @@ watch([opening, events], ([key]) => {
       <p>{{ tr('되돌린 회차는 저장하면 원래대로 돌아와요.') }}</p>
     </template>
     <label class="input-field">{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="detailDraft.body" /></label>
-    <label class="input-field">{{ tr('카테고리') }}<select v-model="detailDraft.category"><option value="업무">{{ tr('업무') }}</option><option value="공부">{{ tr('공부') }}</option><option value="건강">{{ tr('건강') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select></label>
+    <label class="input-field">{{ tr('카테고리') }}<CategorySelect v-model="detailDraft.category" :saved="base?.category ?? ''" /></label>
     <div class="section-label">{{ tr('색상') }}</div>
     <div class="swatch-row" role="group" :aria-label="tr('색상')">
       <button

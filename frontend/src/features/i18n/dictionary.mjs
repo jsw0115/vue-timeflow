@@ -674,6 +674,8 @@ export const EN = {
   "우선순위": "Priority",
   "기분": "Mood",
   "분류": "Category",
+  "분류 없음": "No category",
+  "내 카테고리를 불러오지 못해 기본 목록을 보여요.": "Couldn't load your categories, so the default list is shown.",
   "일정 색상": "Event color",
   "로그인 상태에서는 아직 주소록 연락처를 참석자로 고를 수 없어요.": "You can't pick address book contacts as attendees while signed in yet.",
   "참석자 ({n}명)": "Attendees ({n})",
