@@ -1,6 +1,7 @@
 <script setup>
 import AppIcon from '../../components/icons/AppIcon.vue'
 import { bodyLocale, tr } from '../../store/locale'
+import { categoryText } from '../../store/categories'
 import { formatDate } from '../../features/i18n/locale.mjs'
 // 날짜 이름은 저장소가 한국어로 만든다("12월 10일"). 다른 언어는 ISO 날짜로 다시 만든다
 const shownDate = (d) => (bodyLocale.value === 'ko' || !d.isoDate ? tr(d.date) : formatDate(d.isoDate + 'T00:00:00', bodyLocale.value, { month: 'short', day: 'numeric' }))
@@ -41,7 +42,7 @@ const FILTER_GROUPS = computed(() => [
   {
     id: 'category',
     all: '전체',
-    options: [{ value: '전체', label: '분류 전체' }, ...[...new Set(ddays.value.map((d) => d.category))].map((c) => ({ value: c, label: c }))],
+    options: [{ value: '전체', label: '분류 전체' }, ...[...new Set(ddays.value.map((d) => d.category).filter(Boolean))].map((c) => ({ value: c, label: categoryText(c), translated: true }))],
   },
 ])
 
@@ -95,7 +96,7 @@ async function remove(d) {
       <span>{{ tr('이름') }}</span><span>{{ tr('날짜') }}</span><span>D-Day</span><span>{{ tr('알림') }}</span><span>{{ tr('고정') }}</span><span>{{ tr('관리') }}</span>
     </div>
     <div class="row" style="grid-template-columns: 2fr 1fr .8fr 1.4fr .8fr 1.2fr" v-for="d in visible" :key="d.id" :style="{ opacity: isPast(ddayText(d)) ? 0.55 : 1 }">
-      <label>{{ d.title }}<small style="display: block; color: var(--color-muted)">{{ tr(d.category) }}</small></label>
+      <label>{{ d.title }}<small v-if="d.category" style="display: block; color: var(--color-muted)">{{ categoryText(d.category) }}</small></label>
       <span>{{ shownDate(d) }}</span>
       <b class="figure">{{ ddayText(d) }}</b>
       <span class="tag">{{ notifyLabel(d, tr) }}</span>

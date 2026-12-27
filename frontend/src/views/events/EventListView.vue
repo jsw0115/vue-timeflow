@@ -60,7 +60,7 @@ const FILTER_GROUPS = computed(() => [
     all: '전체',
     options: [
       { value: '전체', label: '전체' },
-      ...[...new Set(events.value.map((e) => e.category).filter(Boolean))].map((c) => ({ value: c, label: c })),
+      ...[...new Set(events.value.map((e) => e.category).filter(Boolean))].map((c) => ({ value: c, label: categoryText(c), translated: true })),
     ],
   },
   {

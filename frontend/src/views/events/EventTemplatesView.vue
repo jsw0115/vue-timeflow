@@ -44,7 +44,7 @@ const FILTER_GROUPS = computed(() => [
   {
     id: 'category',
     all: '전체',
-    options: [{ value: '전체', label: '분류 전체' }, ...[...new Set(templates.value.map((t) => t.category).filter(Boolean))].map((c) => ({ value: c, label: c }))],
+    options: [{ value: '전체', label: '분류 전체' }, ...[...new Set(templates.value.map((t) => t.category).filter(Boolean))].map((c) => ({ value: c, label: categoryText(c), translated: true }))],
   },
 ])
 const visible = computed(() => {

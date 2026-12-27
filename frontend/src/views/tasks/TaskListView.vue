@@ -1,5 +1,6 @@
 <script setup>
 import { tr } from '../../store/locale'
+import { categoryText } from '../../store/categories'
 import { ref, computed, watch, onMounted, nextTick, watchEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import { tasks, taskStore, openPostComposer } from '../../store/appState'
@@ -31,7 +32,7 @@ const FILTER_GROUPS = computed(() => [
     all: '전체',
     options: [
       { value: '전체', label: '전체 분류' },
-      ...[...new Set(tasks.value.map((t) => t.category))].map((c) => ({ value: c, label: c })),
+      ...[...new Set(tasks.value.map((t) => t.category).filter(Boolean))].map((c) => ({ value: c, label: categoryText(c), translated: true })),
     ],
   },
 ])
@@ -103,7 +104,7 @@ watch(() => route.params.id, async (id, prev) => {
       />
       <ul v-if="visible.length" class="tasks-rows">
         <!-- 행 본문은 상세로 가는 링크 하나, 완료 체크는 링크 밖 앞 슬롯의 독립 조작이다(C1, 명세 5-5) -->
-        <TbListRow v-for="t in visible" :key="t.id" :to="`/tasks/${t.id}`" :selected="String(t.id) === String(route.params.id)" :title="t.title" :meta="tr(t.category)" :data-task-id="t.id">
+        <TbListRow v-for="t in visible" :key="t.id" :to="`/tasks/${t.id}`" :selected="String(t.id) === String(route.params.id)" :title="t.title" :meta="categoryText(t.category)" :data-task-id="t.id">
           <template #leading>
             <label class="task-check"><span class="check-hit"><input type="checkbox" :checked="t.done" :aria-label="tr('{title} 완료', { title: t.title })" :aria-busy="taskStore.isPending(t) ? 'true' : undefined" @click.prevent="taskStore.toggle(t)" /></span></label>
           </template>

@@ -26,6 +26,7 @@ import HelpPopover from '../../components/HelpPopover.vue'
 import { currentVersion } from '../../store/formProfile'
 import PageActions from '../../components/PageActions.vue'
 import CategorySelect from '../../components/CategorySelect.vue'
+import { categoryText } from '../../store/categories'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import RecordsNav from '../records/RecordsNav.vue'
@@ -54,7 +55,7 @@ const FILTER_GROUPS = computed(() => [
     all: '전체',
     options: [
       { value: '전체', label: '전체 분류' },
-      ...[...new Set(routines.value.map((r) => r.category).filter(Boolean))].map((c) => ({ value: c, label: c })),
+      ...[...new Set(routines.value.map((r) => r.category).filter(Boolean))].map((c) => ({ value: c, label: categoryText(c), translated: true })),
     ],
   },
 ])

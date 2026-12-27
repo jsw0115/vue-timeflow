@@ -21,7 +21,7 @@ async function server(url, init = {}) {
     const [path, query = ''] = String(url).split('?'), base = Object.keys(records).find((key) => path === key || path.startsWith(key + '/'))
     if (!base) return reply(200, [])
     const rows = records[base]
-    if (init.method === 'PUT') { const body = JSON.parse(init.body); sent.push(body); return reply(200, { ...rows[0], ...body, version: 2 }) }
+    if (init.method === 'PUT' || init.method === 'POST') { const body = JSON.parse(init.body); sent.push(body); return reply(200, { id: 'd1', ...rows[0], ...body, version: 2 }) }
     if (path === base) return reply(200, query.includes('page=') ? { items: rows, total: rows.length } : rows)
     return reply(200, path.endsWith('/checklist-items') || path.endsWith('/history') ? [] : rows[0])
   }
@@ -224,6 +224,83 @@ test('분류 없는 기록은 이름 없는 거르기 칩과 빈 태그를 만�
   assert.match(source('views/events/EventListView.vue'), /active\?\.category \? categoryText\(active\.category\) : tr\('분류 없음'\)/)
   assert.match(source('views/tasks/TaskDetailView.vue'), /<span v-if="task\.category" class="tag">/)
   assert.match(source('views/home/DdayDetailView.vue'), /<span v-if="item\.category" class="badge brand">/)
+})
+
+// '운동'은 사전에 Exercise로 있지만 여기서는 사용자가 지은 이름이다. '업무'는 기본 이름이다
+const NAMED = ['운동', '업무', '']
+const LISTS = [
+  ['views/tasks/TaskListView.vue', '/api/tasks', '/tasks', { title: '기록', status: 'TODO' }, 'categoryName', { chips: true, tags: true }],
+  ['views/home/DdayView.vue', '/api/ddays', '/dday', { title: '기록', date: '2026-12-31' }, 'category', { tags: true }],
+  ['views/events/DdayManageView.vue', '/api/ddays', '/events/dday', { title: '기록', date: '2026-12-31' }, 'category', { chips: true, tags: true }],
+  ['views/events/EventListView.vue', '/api/schedules', '/events', { title: '기록', startDate: '2026-12-21', endDate: '2026-12-21', startTime: '09:00', endTime: '10:00' }, 'category', { chips: true, tags: true }],
+  ['views/routines/RoutineListView.vue', '/api/routine-records', '/routines', { title: '기록', time: '07:00', duration: 30, days: [1], startDate: '2026-12-01', goal: { count: 1, unit: '회' } }, 'category', { chips: true }],
+  ['views/events/EventTemplatesView.vue', '/api/events/templates', '/events/templates', { title: '기록', duration: 30, color: 'mint' }, 'category', { chips: true, tags: true }],
+]
+
+test('목록 화면은 영어에서도 사용자가 지은 분류 이름을 두고, 거르기 값은 저장한 이름 그대로이며, 빈 칩·빈 태그가 없다', async () => {
+  for (const [file, base, url, row, key, has] of LISTS) {
+    records = { [base]: NAMED.map((name, index) => ({ id: 'd' + index, version: 1, ...row, [key]: name })) }
+    await signIn(['개인'])
+    await mount(file, {}, url)
+    await tick()
+    locale.setBodyLocale('en')
+    try {
+      const { vm, html } = await mount(file, {}, url)
+      assert.doesNotMatch(html, /Exercise/, file)
+      if (has.tags) {
+        assert.match(html, />운동<\/(span|small)>/, file)
+        assert.match(html, />Work<\/(span|small)>/, file)
+        assert.doesNotMatch(html, /<(span|small)[^>]*(class="(tag|badge)[^"]*"|color-muted)[^>]*><\/(span|small)>/, file)
+      }
+      if (has.chips) {
+        const values = vm.FILTER_GROUPS.find((g) => g.id === 'category').options.map((o) => o.value)
+        assert.deepEqual([values[0], values.slice(1).sort()], ['전체', ['업무', '운동']], file)
+        assert.match(html, />운동<\/button>/, file)
+        assert.match(html, />Work<\/button>/, file)
+        // '전체' 칩은 분류 이름이 아니므로 계속 옮긴다
+        assert.doesNotMatch(html, />(전체|분류 전체|전체 분류)<\/button>/, file)
+      }
+    } finally { locale.setBodyLocale('ko'); records = {} }
+  }
+})
+
+test('캘린더의 일정·할 일 설명도 사용자가 지은 이름을 옮기지 않고, 분류 없는 일정에 구분점만 남지 않는다', async () => {
+  const day = '2026-12-21', event = { version: 1, title: '일정', startDate: day, endDate: day, startTime: '09:00', endTime: '10:00' }
+  records = {
+    '/api/tasks': [{ id: 't1', version: 1, title: '할 일', status: 'TODO', categoryName: '운동', due: day }],
+    '/api/schedules': [{ ...event, id: 'e1', category: '운동' }, { ...event, id: 'e2', category: '', recurrence: { frequency: 'daily', interval: 1, weekdays: [], endMode: 'count', until: '', count: 1, exceptions: [{ date: day, action: 'override', title: '바꾼 회차' }] } }],
+  }
+  await signIn(['개인'])
+  await mount('views/home/CalendarView.vue', {}, '/calendar')
+  await tick()
+  locale.setBodyLocale('en')
+  try {
+    const { vm } = await mount('views/home/CalendarView.vue', {}, '/calendar')
+    vm.cursor = new Date(2026, 11, 1)
+    const metas = [...vm.itemsByDate.values()].flat().map((item) => [item.kind, item.meta])
+    assert.ok(metas.some(([kind, meta]) => kind === 'task' && meta === '운동'), JSON.stringify(metas))
+    assert.ok(metas.some(([kind, meta]) => kind === 'event' && meta === '운동'), JSON.stringify(metas))
+    assert.ok(metas.some(([kind, meta]) => kind === 'event' && meta === locale.tr('이 회차만 변경')), JSON.stringify(metas))
+  } finally { locale.setBodyLocale('ko'); records = {} }
+})
+
+test('빠른 기록과 메모→할 일은 기본 분류를 지운 계정에서만 첫 분류를 쓴다', async () => {
+  for (const [names, quick, memo] of [[['회의', '산책'], '회의', '회의'], [['회의', '개인', '업무'], '개인', '업무']]) {
+    records = { '/api/tasks': [] }
+    await signIn(names)
+    const capture = (await mount('components/QuickCapture.vue')).vm
+    capture.text = '보고서 정리'
+    capture.kind = '할 일'
+    sent = []
+    await capture.save()
+    assert.equal(sent[0]?.categoryName, quick, '빠른 기록 ' + names)
+    const inbox = (await mount('views/memo/MemoInboxView.vue', {}, '/memos')).vm
+    inbox.openConvert({ id: 'm1', title: '메모', body: '첫째 문장입니다.' })
+    sent = []
+    await inbox.convertToTasks()
+    assert.equal(sent[0]?.categoryName, memo, '메모 변환 ' + names)
+    records = {}
+  }
 })
 
 test('기록 화면의 분류 선택은 모두 공용 선택 칸이고, 태그의 사용자 이름을 옮기지 않는다', () => {
