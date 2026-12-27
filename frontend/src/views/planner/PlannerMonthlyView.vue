@@ -1,52 +1,53 @@
 <script setup>
-// 월간 플래너: 이 달의 계획 대비 실행 히트맵과 요약.
-// 로그인 상태는 실행률·히트맵·최고 달성일을 서버가 계정 기록으로 계산한다(PR-19 UF-136, Q-40). 카테고리 비중과 로그아웃 상태는 시연용 예시다.
-import { donutBackground, legendMark } from '../../design-system/donut.mjs'
-import { computed, ref, watch } from 'vue'
+// 월간 플래너: 이 달의 계획 대비 실행 히트맵, 요약, 카테고리 비중.
+// 로그인 상태는 실행률·히트맵·최고 달성일을 /api/stat/execution으로, 비중을 그 달의 실제 기록(/api/stat/plan-actual)으로 그린다(PR-19 UF-136, Q-40, FD-11).
+// 시연용 예시는 로그아웃 상태에만 보인다.
+import { donutBackground, groupSlices } from '../../design-system/donut.mjs'
+import { computed } from 'vue'
 import { cursor, monthGrid, today } from '../../store/plannerDate'
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { LEVELS as REAL_LEVELS, bestDay, fetchExecution, hoursText, monthRange, rateLevel } from '../../features/planner/executionRate.mjs'
+import { categoryName, useAccountData } from '../../features/planner/weekData.js'
+import { categoryShares, createStatsClient } from '../../features/stats/statsClient.mjs'
+import ListLoadState from '../../components/ListLoadState.vue'
 
 // 히트맵 단계는 색 진하기와 점 개수로 함께 보인다(DESIGN.md 2장 색만으로 구분하지 않는다)
 const DEMO_LEVELS = ['기록 없음', '낮음', '보통', '높음']
-const execution = ref(null)
-const status = ref('idle')
-async function loadExecution() {
-  if (!session.userId) { execution.value = null; status.value = 'idle'; return }
-  const { from, to } = monthRange(cursor.value.getFullYear(), cursor.value.getMonth())
-  status.value = 'loading'
-  try { execution.value = await fetchExecution(apiRequest, from, to); status.value = 'ready' } catch { execution.value = null; status.value = 'error' }
+const range = () => monthRange(cursor.value.getFullYear(), cursor.value.getMonth())
+const execution = useAccountData(() => range().from, () => { const { from, to } = range(); return fetchExecution(apiRequest, from, to) })
+const stats = useAccountData(() => range().from, () => { const { from, to } = range(); return createStatsClient({ request: apiRequest }).period(from, to) })
+const LEVELS = computed(() => (session.userId ? REAL_LEVELS : DEMO_LEVELS))
+const byDate = computed(() => new Map((execution.state.data?.days ?? []).map((d) => [d.date, d])))
+const cells = computed(() => (session.userId ? monthGrid.value.map((d) => ({ ...d, level: d.out ? 0 : rateLevel(byDate.value.get(d.key)?.rate), info: byDate.value.get(d.key) })) : monthGrid.value))
+const totals = computed(() => execution.state.data?.totals ?? null)
+const best = computed(() => bestDay(execution.state.data?.days))
+// 읽기 전이나 실패한 날은 계획이 없다고도 말하지 않는다
+function cellLabel(d) {
+  if (d.out) return undefined
+  if (!session.userId) return tr('{day}일 실행 {level}', { day: d.date, level: tr(LEVELS.value[d.level]) })
+  if (!d.info) return undefined
+  return d.info.rate == null ? tr('{day}일 계획 없음', { day: d.date }) : tr('{day}일 실행률 {rate}%', { day: d.date, rate: d.info.rate })
 }
-watch(() => [session.userId, cursor.value.getFullYear(), cursor.value.getMonth()], loadExecution, { immediate: true })
-const real = computed(() => !!execution.value)
-const LEVELS = computed(() => (real.value ? REAL_LEVELS : DEMO_LEVELS))
-const byDate = computed(() => new Map((execution.value?.days ?? []).map((d) => [d.date, d])))
-const cells = computed(() => monthGrid.value.map((d) => (real.value ? { ...d, level: d.out ? 0 : rateLevel(byDate.value.get(d.key)?.rate), info: byDate.value.get(d.key) } : d)))
-const totals = computed(() => execution.value?.totals ?? null)
-const best = computed(() => bestDay(execution.value?.days))
-const cellLabel = (d) => (real.value && d.info
-  ? (d.info.rate == null ? tr('{day}일 계획 없음', { day: d.date }) : tr('{day}일 실행률 {rate}%', { day: d.date, rate: d.info.rate }))
-  : tr('{day}일 실행 {level}', { day: d.date, level: tr(LEVELS.value[d.level]) }))
 // 요일 머리글(일요일부터). 2024-01-07은 일요일이다
 const WEEK_HEAD = computed(() => Array.from({ length: 7 }, (_, i) => formatDate(new Date(2024, 0, 7 + i), bodyLocale.value, { weekday: 'short' })))
 const hours = (minutes) => hoursText(minutes, tr)
-// 카테고리 비중(예시). 범례에 이름과 비율을 함께 적는다
-const CATEGORIES = [
-  { label: '업무', share: 42 },
-  { label: '공부', share: 22 },
-  { label: '건강', share: 18 },
-  { label: '휴식', share: 18 },
-]
-const donut = donutBackground(CATEGORIES.map((c) => ({ label: c.label, value: c.share })))
+// 카테고리 비중: 도넛과 범례에 같은 조각을 쓴다. 로그아웃 상태의 예시는 42·22·18·18이다
+const DEMO_SHARES = [{ label: '업무', value: 42 }, { label: '공부', value: 22 }, { label: '건강', value: 18 }, { label: '휴식', value: 18 }]
+const slices = computed(() => groupSlices(session.userId ? categoryShares(stats.state.data).map((c) => ({ label: c.category, value: c.actualMinutes })) : DEMO_SHARES))
+const total = computed(() => slices.value.reduce((sum, c) => sum + c.value, 0))
+const percent = (value) => (value / total.value < 0.01 ? tr('1% 미만') : Math.round((value / total.value) * 100) + '%')
 </script>
 
 <template>
   <!-- 기간 이동은 앱이 그리는 PlannerViewSettings 한 줄에 있다 -->
-  <p v-if="real" class="input-field-help planner-sample">{{ tr('실행률은 계획 시간(일정·계획 블록) 중 실제 기록이 겹친 시간의 비율이에요. 계획 밖에서 한 활동은 실패로 세지 않고 실제 활동 시간에만 넣어요. 카테고리 비중은 아직 예시예요.') }}</p>
-  <p v-else class="sample-label planner-sample">{{ tr('이 화면의 실행률·비중은 시연용 예시 데이터예요.') }} {{ session.userId ? (status === 'loading' ? tr('계정 기록을 불러오는 중이에요.') : tr('계정 기록을 불러오지 못했어요.')) : tr('로그인하면 실행률을 계정 기록으로 계산해요.') }}</p>
+  <template v-if="session.userId">
+    <p class="input-field-help planner-sample">{{ tr('실행률은 계획 시간(일정·계획 블록) 중 실제 기록이 겹친 시간의 비율이에요. 계획 밖에서 한 활동은 실패로 세지 않고 실제 활동 시간에만 넣어요.') }}</p>
+    <ListLoadState :store="execution" loading="계정 기록을 불러오는 중이에요." failed="계정 기록을 불러오지 못했어요." />
+  </template>
+  <p v-else class="sample-label planner-sample">{{ tr('이 화면의 실행률·비중은 시연용 예시 데이터예요.') }} {{ tr('로그인하면 실행률을 계정 기록으로 계산해요.') }}</p>
   <div class="planner planner-month">
     <section class="card" aria-labelledby="month-heat-title">
       <div class="head">
@@ -74,9 +75,9 @@ const donut = donutBackground(CATEGORIES.map((c) => ({ label: c.label, value: c.
       </div>
     </section>
     <div class="planner-month-side">
-      <section class="card" aria-labelledby="month-summary-title">
-        <h3 id="month-summary-title">{{ tr('이번 달 요약') }}</h3>
-        <template v-if="real">
+      <section v-if="!session.userId || totals" class="card" aria-labelledby="month-summary-title">
+        <h3 id="month-summary-title">{{ tr('이 달 요약') }}</h3>
+        <template v-if="session.userId">
           <p class="month-rate"><b class="figure">{{ totals.rate == null ? '–' : totals.rate }}<small v-if="totals.rate != null">%</small></b><span>{{ totals.rate == null ? tr('이 달은 계획이 없어요') : tr('이 달 실행률') }}</span></p>
           <div v-if="totals.rate != null" class="progress" role="img" :aria-label="tr('이 달 실행률 {rate}%', { rate: totals.rate })"><em :style="{ width: Math.min(100, totals.rate) + '%' }"></em></div>
           <dl class="month-facts">
@@ -96,11 +97,16 @@ const donut = donutBackground(CATEGORIES.map((c) => ({ label: c.label, value: c.
         </template>
       </section>
       <section class="card" aria-labelledby="month-cat-title">
-        <h3 id="month-cat-title">{{ tr('카테고리 비중') }} <small class="sample-label">{{ tr('예시') }}</small></h3>
-        <div class="donut-wrap">
-          <div class="donut" :style="{ background: donut }" role="img" :aria-label="CATEGORIES.map(c => `${tr(c.label)} ${c.share}%`).join(', ')"><span class="figure">{{ tr('{n}개', { n: CATEGORIES.length }) }}</span></div>
+        <h3 id="month-cat-title">{{ tr('카테고리 비중') }} <small v-if="!session.userId" class="sample-label">{{ tr('예시') }}</small></h3>
+        <template v-if="session.userId">
+          <p class="input-field-help">{{ tr('실제 기록 시간으로 나눈 비중이에요. 겹친 시간은 겹친 만큼 더해요.') }}</p>
+          <ListLoadState :store="stats" loading="계정 기록을 불러오는 중이에요." failed="계정 기록을 불러오지 못했어요." />
+          <p v-if="stats.state.loaded && !slices.length" class="input-field-help" role="status">{{ tr('이 달은 실제 기록이 없어요') }}</p>
+        </template>
+        <div v-if="slices.length" class="donut-wrap">
+          <div class="donut" :style="{ background: donutBackground(slices) }" role="img" :aria-label="slices.map(c => `${categoryName(c.label)} ${percent(c.value)}`).join(', ')"><span class="figure">{{ tr('{n}개', { n: slices.length }) }}</span></div>
           <ul class="donut-legend">
-            <li v-for="c in CATEGORIES" :key="c.label"><i :style="{ background: legendMark(c.label) }" aria-hidden="true"></i>{{ tr(c.label) }}<b class="figure">{{ c.share }}%</b></li>
+            <li v-for="c in slices" :key="c.label"><i :style="{ background: c.mark }" aria-hidden="true"></i>{{ categoryName(c.label) }}<b class="figure">{{ percent(c.value) }}</b></li>
           </ul>
         </div>
       </section>
