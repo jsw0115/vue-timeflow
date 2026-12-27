@@ -217,3 +217,104 @@ test('결과를 눌러 탭이 바뀌어도 적던 이력서·자기소개서 내
   await open('career'); assert.equal(vm.tab, 'career')
   assert.deepEqual([vm.resumeDraft.name, vm.coverDraft.title], ['적던 이름', '적던 제목'])
 })
+
+// 여기부터는 키보드로 "다시 시도"·"더 보기"를 누른 뒤 초점이 검색 창에 남는지 본다. 가짜 DOM은 지워진 요소의 초점만 body로 풀어 disabled는 따로 확인한다.
+function fakeDocument(t) {
+  const body = {}
+  const all = (el) => [el, ...el.kids.flatMap(all)]
+  const match = (el, selector) => selector.split(', ').some((one) => {
+    const [outer, inner] = one.split(' ')
+    if (!inner) return String(el.class ?? '').split(' ').includes(outer.slice(1))
+    for (let up = el.up; up; up = up.up) if (String(up.class ?? '').split(' ').includes(outer.slice(1))) return el.tag === inner
+    return false
+  })
+  const querySelectorAll = (selector) => all(view.root).filter((el) => match(el, selector))
+  globalThis.document = { body, activeElement: body, querySelector: (selector) => querySelectorAll(selector)[0] ?? null, querySelectorAll }
+  t.after(() => { delete globalThis.document })
+}
+const searchInput = () => view.inputs()[0]
+const moreButton = () => view.find('button').find((el) => String(el.class ?? '').includes('record-more'))
+async function press(el) { el.focus(); el.on.click(); await sleep() }
+// 가짜 요소끼리 assert.equal로 비교하면 실패할 때 차이를 만들다 멈춘다
+const focused = (el) => assert.ok(document.activeElement === el, '초점: ' + (document.activeElement === document.body ? 'body' : textOf(document.activeElement) || document.activeElement.type))
+const same = (el) => assert.ok(moreButton() === el, '단추가 바뀜')
+/** 응답을 붙들어 두는 서버. 돌려준 함수를 부르면 그 응답이 온다. */
+function held() {
+  let release
+  answer = () => new Promise((done) => { release = done })
+  return async (response) => { release(response); await sleep() }
+}
+
+test('다시 시도: 읽는 동안 단추와 초점이 남고 두 번 보내지 않으며, 끝나면 새 첫 결과로 간다', async (t) => {
+  fakeDocument(t)
+  signIn('a'); await open()
+  answer = () => reply(500)
+  await type('테마'); await settle()
+  const local = hits().length
+  assert.ok(local)
+  const pressed = button('다시 시도'), send = held()
+  await press(pressed)
+  focused(pressed)
+  same(pressed)
+  assert.equal(pressed['aria-busy'], 'true')
+  assert.equal(textOf(pressed), '검색 중…')
+  assert.ok(!pressed.disabled)
+  assert.doesNotMatch(view.text(), /찾지 못했어요/)
+  await press(pressed)
+  assert.equal(calls.length, 2)
+  await send(found([row('report', '테마 보고서')]))
+  focused(hitButtons()[local])
+  assert.equal(textOf(document.activeElement), '보고서테마 보고서')
+})
+
+test('다시 시도: 결과가 없으면 검색 칸으로, 또 실패하면 같은 단추에 남는다', async (t) => {
+  fakeDocument(t)
+  signIn('a'); await open()
+  answer = () => reply(500)
+  await type('zzz'); await settle()
+  const pressed = button('다시 시도')
+  await press(pressed)
+  focused(pressed)
+  same(pressed)
+  assert.match(view.text(), /찾지 못했어요/)
+  answer = () => found([])
+  await press(pressed)
+  assert.ok(!moreButton(), '단추가 남음')
+  focused(searchInput())
+})
+
+test('더 보기: 남은 쪽이 있으면 단추에 남고, 실패하면 다시 시도가 되며, 마지막 쪽이면 새 첫 결과로 간다', async (t) => {
+  fakeDocument(t)
+  signIn('a'); await open()
+  answer = () => found([row('report', '하나')], 3)
+  await type('zzz'); await settle()
+  const pressed = button('더 보기')
+  let send = held()
+  await press(pressed)
+  focused(pressed)
+  assert.equal(pressed['aria-busy'], 'true')
+  assert.ok(!pressed.disabled)
+  await send(found([row('report', '둘')], 3))
+  focused(pressed)
+  assert.equal(textOf(pressed), '더 보기')
+  answer = () => reply(503)
+  await press(pressed)
+  focused(pressed)
+  assert.equal(textOf(pressed), '다시 시도')
+  answer = () => found([row('report', '셋')], 3)
+  await press(pressed)
+  assert.ok(!moreButton(), '단추가 남음')
+  assert.equal(textOf(document.activeElement), '보고서셋')
+})
+
+test('읽는 동안 다른 곳으로 옮긴 초점은 되돌리지 않는다', async (t) => {
+  fakeDocument(t)
+  signIn('a'); await open()
+  answer = () => found([row('report', '하나')], 2)
+  await type('zzz'); await settle()
+  const send = held()
+  await press(button('더 보기'))
+  searchInput().focus()
+  await send(found([row('report', '둘')], 2))
+  focused(searchInput())
+})

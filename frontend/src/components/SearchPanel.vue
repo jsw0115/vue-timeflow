@@ -11,6 +11,7 @@ import { postDateText } from '../features/records/dayBoundary.mjs'
 import '../store/postIndex'
 import { wiki } from '../store/wiki'
 import { useIndexedSearch } from '../composables/useIndexedSearch'
+import { listFocus } from '../composables/useOverlayFocus.js'
 import { chatApi } from '../features/chat/api/chatApi'
 import { chat, selectRoom } from '../features/chat/model/chatStore'
 import { session } from '../features/auth/session.js'
@@ -37,6 +38,13 @@ const entries = computed(() => [
 const scopes = computed(() => ['전체', '채팅', ...new Set(entries.value.map(entry => entry.kind)), ...(session.userId ? RECORD_LABELS : [])])
 const { result, busy: localBusy, offset, search: searchLocal } = useIndexedSearch(entries, query, scope)
 const { hits: recordHits, total: recordTotal, busy: recordBusy, failed: recordFailed, load: loadRecords } = useRecordSearch(query, scope)
+// 누른 단추가 없어지면 그 자리의 새 첫 결과로, 결과가 하나도 없으면 검색 칸으로 초점을 보낸다
+async function moreRecords() {
+  if (recordBusy.value) return
+  const refocus = listFocus('.unified-search-hit, .record-more', '.unified-search-input input')
+  await loadRecords()
+  await refocus()
+}
 const chatHits = ref([]), chatCursor = ref(null), chatBusy = ref(false), error = ref('')
 const indexing = ref(false)
 let timer, epoch = 0
@@ -83,8 +91,9 @@ async function openHit(hit) {
       <!-- 서버에서 찾는 종류. 사용자가 쓴 글은 옮기지 않는다 -->
       <p v-if="recordTotal" class="form-note">{{ tr('경력·보고서 {n}개', { n: recordTotal.toLocaleString() }) }}</p>
       <button v-for="hit in recordHits" :key="hit.domain + hit.id" type="button" class="unified-search-hit" @click="go(RECORD_KINDS[hit.domain])"><span class="tag">{{ tr(RECORD_KINDS[hit.domain].label) }}</span><span><b>{{ hit.title }}</b><small v-if="hit.date">{{ hit.date }}</small><span>{{ hit.domain === 'career' ? [periodLabel(hit, tr), hit.role].filter(Boolean).join(' · ') : hit.body?.slice(0, 140) }}</span></span></button>
-      <p v-if="recordFailed" class="form-note" role="alert">{{ tr('경력·포트폴리오·지원 기록·보고서는 찾지 못했어요.') }} <button type="button" @click="loadRecords">{{ tr('다시 시도') }}</button></p>
-      <button v-else-if="recordHits.length < recordTotal" type="button" :disabled="recordBusy" class="review" @click="loadRecords">{{ tr('더 보기') }}</button>
+      <p v-if="recordFailed && !recordBusy" class="form-note" role="alert">{{ tr('경력·포트폴리오·지원 기록·보고서는 찾지 못했어요.') }}</p>
+      <!-- disabled로 막거나 지우면 초점이 사라진다. 두 번 누름은 moreRecords가 막는다 -->
+      <button v-if="recordFailed || recordHits.length < recordTotal" type="button" class="review record-more" :aria-busy="recordBusy ? 'true' : undefined" @click="moreRecords">{{ recordBusy ? tr('검색 중…') : recordFailed ? tr('다시 시도') : tr('더 보기') }}</button>
       <template v-if="includeChat">
         <p v-if="chatHits.length" class="form-note">{{ chatCursor ? tr('채팅 {n}개 이상', { n: chatHits.length }) : tr('채팅 {n}개', { n: chatHits.length }) }}</p>
         <button v-for="hit in chatHits" :key="hit.message.id" type="button" class="unified-search-hit" @click="openHit(hit)"><span class="tag">{{ tr('채팅') }}</span><span><b>{{ hit.roomName }} · {{ hit.message.senderName }}</b><small>{{ new Date(hit.message.createdAt).toLocaleString(bodyLocale === 'ko' ? 'ko-KR' : bodyLocale) }}</small><span>{{ hit.message.body }}</span></span></button>
