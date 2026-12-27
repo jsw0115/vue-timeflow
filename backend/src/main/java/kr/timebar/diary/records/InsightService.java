@@ -4,6 +4,7 @@ package kr.timebar.diary.records;
 import kr.timebar.diary.feature.*;
 import kr.timebar.diary.planner.*;
 import kr.timebar.diary.task.TaskStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import java.time.*;
 import java.util.*;
@@ -15,7 +16,8 @@ public class InsightService {
     private final PlannerService planner;
     private final ScheduleService schedules;
     private final DayPolicy days;
-    public InsightService(FeatureStore store, PlannerAggregationService aggregation, PlannerService planner, ScheduleService schedules, DayPolicy days) { this.store = store; this.aggregation = aggregation; this.planner = planner; this.schedules = schedules; this.days = days; }
+    private final JdbcTemplate jdbc;
+    public InsightService(FeatureStore store, PlannerAggregationService aggregation, PlannerService planner, ScheduleService schedules, DayPolicy days, JdbcTemplate jdbc) { this.store = store; this.aggregation = aggregation; this.planner = planner; this.schedules = schedules; this.days = days; this.jdbc = jdbc; }
     /** 사용자 시간대와 하루 경계로 정한 오늘(Q-06·Q-12). */
     public LocalDate today(String user) { return days.of(user).today(); }
     public Map<String,Object> summary(String user, String date) {
@@ -48,17 +50,17 @@ public class InsightService {
             if (eventStart.isBefore(rangeStart)) eventStart = rangeStart;
             if (eventEnd.isAfter(rangeEnd)) eventEnd = rangeEnd;
             long minutes = Math.max(0, Duration.between(eventStart, eventEnd).toMinutes()); planned += minutes;
-            categories.computeIfAbsent(FeatureInput.text(event, "category"), key -> new long[2])[0] += minutes;
+            categories.computeIfAbsent(named(FeatureInput.text(event, "category")), key -> new long[2])[0] += minutes;
             if (minutes > 0) plannedSources.add(source("schedule", event.get("occurrenceKey"), event.get("sourceId"), FeatureInput.text(event, "title"), clock.dateOf(eventStart), minutes, FeatureInput.text(event, "category")));
         }
         List<Map<String,Object>> blocks = new ArrayList<>();
-        for (var entry : plannerEntries(user, clock, start, end, null)) {
+        for (var entry : plannerEntries(user, clock, start, end)) {
             var item = entry.item();
             long minutes = entry.minutes();
             boolean isActual = item.type() == PlannerItem.ItemType.ACTUAL;
             if (isActual) actual += minutes; else planned += minutes;
-            categories.computeIfAbsent(Objects.toString(item.category(), "미분류"), key -> new long[2])[isActual ? 1 : 0] += minutes;
-            if (minutes > 0) (isActual ? actualSources : plannedSources).add(source("planner", isActual ? item.id() + "@" + entry.day() : item.id(), item.id(), item.title(), entry.day(), minutes, Objects.toString(item.category(), "미분류")));
+            categories.computeIfAbsent(named(item.category()), key -> new long[2])[isActual ? 1 : 0] += minutes;
+            if (minutes > 0) (isActual ? actualSources : plannedSources).add(source("planner", isActual ? item.id() + "@" + entry.day() : item.id(), item.id(), item.title(), entry.day(), minutes, item.category()));
             blocks.add(entry.block());
         }
         // 끝난 집중 기록은 저장된 날짜가 아니라 기간에 겹친 시각으로 고른다. 끝나지 않은 것은 셀 시간이 없어 날짜로 고른다
@@ -74,16 +76,16 @@ public class InsightService {
             long minutes = piece.minutes() + seconds / 60;
             spare.put(piece.day(), seconds % 60);
             actual += minutes;
-            categories.computeIfAbsent("미분류", key -> new long[2])[1] += minutes;
+            categories.computeIfAbsent(piece.category(), key -> new long[2])[1] += minutes;
             blocks.add(block);
             if (minutes <= 0) continue;
             String id = block.get("id") + "@" + block.get("date"), title = block.get("title").toString();
-            actualSources.add(source("recording", id, block.get("id"), title, piece.day(), minutes, "미분류"));
+            actualSources.add(source("recording", id, block.get("id"), title, piece.day(), minutes, piece.category()));
             // 집중 타이머로 남긴 기록은 집중 시간에도 더한다(PR-09, 2026-11-20 사용자 결정). 모드 없는 플래너 기록은 실제 시간에만 들어간다
             // 집중 시간에는 다른 기록에서 모인 초를 넣지 않는다
             if (piece.minutes() > 0 && !FeatureInput.text(piece.record(), "mode").isEmpty()) {
                 focused += piece.minutes();
-                focusSources.add(source("recording", id, block.get("id"), title, piece.day(), piece.minutes(), "미분류"));
+                focusSources.add(source("recording", id, block.get("id"), title, piece.day(), piece.minutes(), piece.category()));
             }
         }
         for (var row : focus) if (row.get("endedAt") != null) for (var part : minutesByDay(row, clock, start, end).entrySet()) {
@@ -108,8 +110,11 @@ public class InsightService {
     public List<Map<String,Object>> timeBlocks(String user, String date, String category) {
         LocalDate day = FeatureInput.date(date);
         var clock = days.of(user);
-        var result = new ArrayList<>(plannerEntries(user, clock, day, day, category).stream().map(Entry::block).toList());
-        if (category == null || category.equals("미분류")) result.addAll(actualPieces(user, clock, day, day).stream().map(Piece::block).toList());
+        // 분류 없는 플래너 항목도 "미분류"로 거를 수 있게 읽은 뒤에 거른다
+        String wanted = category == null ? null : named(category);
+        var result = new ArrayList<>(plannerEntries(user, clock, day, day).stream()
+                .filter(entry -> wanted == null || wanted.equals(named(entry.item().category()))).map(Entry::block).toList());
+        result.addAll(actualPieces(user, clock, day, day).stream().filter(piece -> wanted == null || wanted.equals(piece.category())).map(Piece::block).toList());
         return result;
     }
     /** 플래너 항목이 기간에 차지한 몫. */
@@ -117,10 +122,10 @@ public class InsightService {
         Map<String,Object> block() { return Map.of("id", item.id(), "title", item.title(), "date", day.toString(), "minutes", minutes, "type", item.type().name()); }
     }
     /** 취소한 것은 뺀다. 시각이 있으면 사용자 하루 경계로 기간의 앞뒤를 자르고, 없으면 달력 날짜의 0분이다. 실제 기록(ACTUAL)은 날짜별로 나눈다. */
-    private List<Entry> plannerEntries(String user, DayPolicy.Day clock, LocalDate from, LocalDate to, String category) {
+    private List<Entry> plannerEntries(String user, DayPolicy.Day clock, LocalDate from, LocalDate to) {
         var result = new ArrayList<Entry>();
         Instant rangeStart = clock.start(from), rangeEnd = clock.end(to);
-        for (PlannerItem item : planner.find(user, null, null, category, null)) {
+        for (PlannerItem item : planner.find(user, null, null, null, null)) {
             if (item.date() == null || item.status() == PlannerItem.ItemStatus.CANCELLED) continue;
             if (item.startTime() == null || item.endTime() == null) {
                 if (!item.date().isBefore(from) && !item.date().isAfter(to)) result.add(new Entry(item, item.date(), 0));
@@ -139,7 +144,7 @@ public class InsightService {
         return result;
     }
     /** 실제 기록 하나가 하루에 차지한 조각. record는 원래 기록, minutes는 그날 일시정지를 뺀 분, spare는 분에 들지 않은 초다. */
-    private record Piece(Map<String,Object> record, LocalDate day, long minutes, long spare) {
+    private record Piece(Map<String,Object> record, String category, LocalDate day, long minutes, long spare) {
         Map<String,Object> block() { return Map.of("id", record.get("id"), "title", record.get("title"), "date", day.toString(), "minutes", minutes, "type", "ACTUAL"); }
     }
     /**
@@ -160,20 +165,33 @@ public class InsightService {
      */
     private List<Piece> actualPieces(String user, DayPolicy.Day clock, LocalDate from, LocalDate to) {
         var result = new ArrayList<Piece>();
+        var sourceCategories = sourceCategories(user);
         for (var row : store.all(user, FeatureType.ACTUAL_SESSION)) {
             if (!"COMPLETED".equals(row.get("state"))) continue;
             // 남은 초는 하루 안에 다 들어 있는 기록만 낸다. 날짜를 넘긴 기록의 초는 minutesByDay가 이미 다음 날로 넘겼다
             long total = RecordingTime.seconds(row);
-            minutesByDay(row, clock, from, to).forEach((day, minutes) -> result.add(new Piece(row, day, minutes,
+            String category = named(sourceCategories.get(row.get("sourceKind") + ":" + row.get("sourceId")));
+            minutesByDay(row, clock, from, to).forEach((day, minutes) -> result.add(new Piece(row, category, day, minutes,
                     RecordingTime.seconds(row, clock.start(day), clock.end(day)) == total ? total % 60 : 0)));
         }
         return result;
     }
+    /**
+     * 실제 기록의 분류는 원본 할 일·일정의 지금 분류를 따른다. 읽을 때 계산하고 기록에는 저장하지 않는다.
+     * 기록 수만큼 조회가 늘지 않게 종류마다 한 번에 읽는다. 키는 "sourceKind:sourceId"다.
+     */
+    private Map<String,String> sourceCategories(String user) {
+        var result = new HashMap<String,String>();
+        jdbc.query("SELECT id,cat_name FROM task WHERE user_id=? AND d_at IS NULL", row -> { result.put(RecordLinks.TASK + ":" + row.getString(1), row.getString(2)); }, user);
+        for (var schedule : store.all(user, FeatureType.SCHEDULE)) result.put(RecordLinks.SCHEDULE + ":" + schedule.get("id"), FeatureInput.text(schedule, "category"));
+        return result;
+    }
+    private static String named(String category) { return category == null || category.isBlank() ? "미분류" : category; }
     /** 통계 원본 행. id는 목록 안에서 겹치지 않는 값, recordId는 원래 기록의 ID다. */
     private static Map<String,Object> source(String kind, Object id, Object recordId, String title, LocalDate date, long minutes, String category) {
         var row = new LinkedHashMap<String,Object>();
         row.put("kind", kind); row.put("id", String.valueOf(id)); row.put("recordId", String.valueOf(recordId)); row.put("title", title == null ? "" : title);
-        row.put("date", date.toString()); row.put("minutes", minutes); row.put("category", category == null || category.isEmpty() ? "미분류" : category);
+        row.put("date", date.toString()); row.put("minutes", minutes); row.put("category", named(category));
         return row;
     }
 }

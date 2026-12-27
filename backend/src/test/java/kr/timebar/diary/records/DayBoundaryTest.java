@@ -49,7 +49,7 @@ class DayBoundaryTest {
         zone("Asia/Seoul");
         var aggregation = mock(PlannerAggregationService.class);
         when(aggregation.range(eq(user), any(), any())).thenReturn(new PlannerViewResponse(List.of(), List.of(), List.of()));
-        insight = new InsightService(store, aggregation, planner, schedules, days);
+        insight = new InsightService(store, aggregation, planner, schedules, days, jdbc);
     }
 
     /** UT-146: 11-18 23:30~11-19 01:30 기록은 두 날짜에 30분·90분으로 나뉘고 기간 합계는 120분이다. 원본 ID는 하나다. */
@@ -59,6 +59,19 @@ class DayBoundaryTest {
         assertEquals(90L, actualMinutes("2026-11-19", "2026-11-19"));
         assertEquals(120L, actualMinutes("2026-11-18", "2026-11-19"));
         assertEquals(List.of(id), insight.timeBlocks(user, "2026-11-19", null).stream().map(block -> block.get("id")).toList());
+    }
+
+    /** 자정과 하루 시작 시각을 넘긴 기록은 날짜별 조각이 모두 원본 분류를 따른다. */
+    @Test void splitRecordKeepsItsSourceCategoryOnBothDays() {
+        String source = records.create(user, FeatureType.SCHEDULE, Map.of("title", "야근", "category", "업무", "startDate", "2026-11-18", "endDate", "2026-11-19", "startTime", "23:00", "endTime", "06:00")).get("id").toString();
+        store.create(user, FeatureType.ACTUAL_SESSION, Map.of("title", "야근", "state", "COMPLETED", "timeZone", "Asia/Seoul",
+                "startedAt", "2026-11-18T18:30:00Z", "endedAt", "2026-11-18T19:30:00Z", "elapsedSeconds", 3600, "sourceKind", "schedule", "sourceId", source));
+        profile(Map.of("nickname", "점검", "dayStartHour", 4));
+        for (String day : List.of("2026-11-18", "2026-11-19")) {
+            var rows = (List<?>) ((Map<?, ?>) insight.stats(user, day, day).get("sources")).get("actual");
+            assertEquals(List.of("업무"), rows.stream().map(row -> ((Map<?, ?>) row).get("category")).toList(), day);
+            assertEquals(1, insight.timeBlocks(user, day, "업무").size(), day);
+        }
     }
 
     /** UT-147: 하루 경계를 04:00으로 정하면 11-19 03:00~03:30 기록은 11-18 기록이고 11-18 일간 통계에 들어간다. */
