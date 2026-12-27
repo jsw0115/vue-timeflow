@@ -550,7 +550,7 @@ export const EN = {
   "1% 미만": "under 1%",
   "예시": "Sample",
   "{n}개": "{n}",
-  "로그인하지 않으면 이 브라우저의 일정과 기록만 보여요. 예시 표시가 붙은 일정은 시연용 예시 데이터예요.": "While signed out, only this browser's events and records are shown. Events marked Sample are sample data.",
+  "로그인하지 않으면 이 브라우저의 일정만 보여요. 계획 블록과 실제 기록은 로그인하면 보여요. 예시 표시가 붙은 일정은 시연용 예시 데이터예요.": "While signed out, only this browser's events are shown. Sign in to see plan blocks and actual records. Events marked Sample are sample data.",
   "로그인하면 계정 기록으로 계산해요.": "Sign in to calculate this from your account records.",
   "주간 시간표": "Weekly timetable",
   "08~23시를 같은 시간축에 놓고, 그 밖의 기록이 있으면 축을 넓혀요": "08–23 on one time axis, widened when there are entries outside it",

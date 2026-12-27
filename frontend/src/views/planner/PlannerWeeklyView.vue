@@ -1,5 +1,5 @@
 <script setup>
-// 주간 플래너: 일곱 날의 일정·계획 블록·실제 기록 시간표, 분류별 시간, 계획 대비 실제(FD-11). 로그아웃 상태는 이 브라우저 값만 그린다.
+// 주간 플래너: 일곱 날의 일정·계획 블록·실제 기록 시간표, 분류별 시간, 계획 대비 실제(FD-11). 로그아웃 상태는 이 브라우저의 일정만 그린다.
 import { computed, reactive } from 'vue'
 import AccountDayNotice from '../../components/AccountDayNotice.vue'
 import ListLoadState from '../../components/ListLoadState.vue'
@@ -56,7 +56,7 @@ const week = computed(() => weekLayout(
   { startHour: dayBoundary.state.startHour, timeZone: dayBoundary.state.timeZone },
 ))
 const grid = computed(() => ({
-  gridTemplateColumns: 'var(--sp-48) ' + week.value.days.map((d) => `minmax(${Math.max(72, d.lanes * 56)}px, ${d.lanes}fr)`).join(' '),
+  gridTemplateColumns: 'var(--sp-48) ' + week.value.days.map((d) => `minmax(${d.lanes * 88}px, ${d.lanes}fr)`).join(' '),
   gridTemplateRows: `auto calc(var(--sp-48) * ${week.value.hours.length})`,
 }))
 const failed = (i) => !!session.userId && days[i].planFailed.value
@@ -76,7 +76,7 @@ const barMax = computed(() => Math.max(1, totals.value?.plannedMinutes ?? 0, tot
 
 <template>
   <!-- 기간 이동은 앱이 그리는 PlannerViewSettings 한 줄에 있다 -->
-  <p v-if="!session.userId" class="sample-label planner-sample">{{ tr('로그인하지 않으면 이 브라우저의 일정과 기록만 보여요. 예시 표시가 붙은 일정은 시연용 예시 데이터예요.') }}</p>
+  <p v-if="!session.userId" class="sample-label planner-sample">{{ tr('로그인하지 않으면 이 브라우저의 일정만 보여요. 계획 블록과 실제 기록은 로그인하면 보여요. 예시 표시가 붙은 일정은 시연용 예시 데이터예요.') }}</p>
   <AccountDayNotice v-else message="하루 시작 시각을 불러오지 못해 타임바를 0시 기준으로 그려요." />
   <div class="planner planner-week">
     <section class="card" aria-labelledby="week-table-title">
@@ -103,7 +103,10 @@ const barMax = computed(() => Math.max(1, totals.value?.plannedMinutes ?? 0, tot
             <li v-for="item in col.items" :key="item.key" class="week-slot" :style="item.style">
               <RouterLink class="week-block" :class="['week-' + item.kind, { 'week-category': item.category }]" :to="item.link" :title="label(item)" :style="item.category ? { '--content-color': categoryColor(item.category) } : undefined">
                 <span class="sr-only">{{ label(item) }}</span>
-                <span class="week-text" aria-hidden="true"><b>{{ item.title }}</b><small>{{ tr(item.kind === 'plan' ? '계획' : '실제') }}<template v-if="item.demo"> · {{ tr('예시') }}</template></small></span>
+                <span class="week-text" aria-hidden="true">
+                  <small class="week-time figure">{{ item.from }}–{{ item.to }}</small>
+                  <span><small>{{ tr(item.kind === 'plan' ? '계획' : '실제') }}<template v-if="item.demo"> · {{ tr('예시') }}</template></small> <b>{{ item.title }}</b></span>
+                </span>
               </RouterLink>
             </li>
             <li v-if="failed(i)" class="week-note">{{ tr('계획을 불러오지 못했어요') }}</li>
@@ -168,7 +171,9 @@ const barMax = computed(() => Math.max(1, totals.value?.plannedMinutes ?? 0, tot
 .week-actual { background: var(--c-ink); color: var(--c-on-ink); }
 [data-theme="contrast"] .week-plan { border-width: var(--sp-2); }
 .week-block.week-category { border-left: var(--sp-4) solid var(--content-color); }
-.week-text { display: flex; flex-wrap: wrap; gap: 0 var(--sp-4); overflow-wrap: anywhere; }
+/* 낮은 블록에서도 시각과 계획·실제 이름이 먼저 보이게 위에 둔다. 한 줄의 폭(88px)은 시각이 끊기지 않는 값이다 */
+.week-text { display: grid; overflow-wrap: anywhere; }
+.week-time { white-space: nowrap; }
 .week-text b { font-weight: var(--t-body-strong-weight); }
 .week-note { padding: var(--sp-8) var(--sp-4); font-size: var(--t-caption-size); line-height: var(--t-caption-line); color: var(--c-danger); }
 .hour-bars { display: grid; gap: var(--space-lg); margin: var(--space-xl) 0 0; padding: 0; list-style: none; }
