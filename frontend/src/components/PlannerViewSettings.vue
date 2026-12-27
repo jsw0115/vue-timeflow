@@ -38,17 +38,18 @@ async function saveDefault() {
     if (result === 'saved') next = { state: 'success', text: () => tr('저장했어요.') }
     else if (result === 'conflict') {
       const latest = plannerViews.find(view => view.id === defaultPlannerView.value)
-      next = { state: 'error', text: () => [tr('다른 곳에서 바꾼 기본 보기를 불러왔어요: {view}.', { view: tr(latest.label) }), latest.id === id ? '' : tr('이 보기로 바꾸려면 다시 눌러 주세요.')].join(' ') }
+      next = { state: 'error', text: () => [tr('계정에 저장된 기본 보기를 불러왔어요: {view}.', { view: tr(latest.label) }), latest.id === id ? '' : tr('바꾸려면 원하는 보기에서 다시 눌러 주세요.')].join(' ') }
     }
   } catch (error) {
     // 연결 실패는 status가 없고 영어 원문이 온다. 시간 초과 문구는 저장됐는지 모른다고 이미 말한다
     const text = !error.status ? () => tr('서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
       : error.timeout ? () => tr(error.message)
-        : () => `${tr('저장하지 못했어요. 다시 눌러 주세요.')} ${tr(error.message)}`
+        : () => `${tr('기본 보기를 바꾸지 못했어요: {view}. 그 보기에서 다시 눌러 주세요.', { view: tr(plannerViews.find(view => view.id === id).label) })} ${tr(error.message)}`
     next = { state: 'error', text }
   }
   saving.value = false
-  if (current.value === id && session.userId === userId) notice.value = next
+  // 저장 중에 보기를 옮겨도 실패는 알린다. 성공 문구는 누른 보기에서만 맞다
+  if (session.userId === userId && (next?.state === 'error' || current.value === id)) notice.value = next
 }
 </script>
 <template>

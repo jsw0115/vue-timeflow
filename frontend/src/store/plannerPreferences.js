@@ -84,8 +84,8 @@ export async function setDefaultPlannerView(id) {
   } catch (error) {
     if (session.userId !== userId) return null
     if (error.status === 409 && await read()) return 'conflict'
-    // 시간 초과는 서버에 반영됐을 수 있어 다시 읽는다
-    if (error.timeout) await read()
+    // 시간 초과는 서버에 반영됐을 수 있어 다시 읽고, 고른 값이 저장돼 있으면 성공이다
+    if (error.timeout && await read() && version.value > 0 && defaultPlannerView.value === id) return 'saved'
     if (session.userId !== userId) return null
     throw error
   }

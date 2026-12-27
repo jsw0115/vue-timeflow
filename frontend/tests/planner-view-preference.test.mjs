@@ -92,7 +92,7 @@ test('읽지 못하면 브라우저 값을 쓰고, 저장 실패는 이유와 �
   assert.equal(store.defaultPlannerView.value, 'monthly')
   const view = await open('/planner/weekly')
   view.press(); await tick()
-  assert.equal(view.notice(), '저장하지 못했어요. 다시 눌러 주세요. 서버 오류예요.')
+  assert.equal(view.notice(), '기본 보기를 바꾸지 못했어요: 주간. 그 보기에서 다시 눌러 주세요. 서버 오류예요.')
   assert.equal(view.state(), 'error')
   assert.equal(store.defaultPlannerView.value, 'monthly')
   answer = () => Promise.reject(new TypeError('Failed to fetch'))
@@ -111,10 +111,35 @@ test('409면 최신 값을 읽어 알리고 다시 저장하지 않는다', asyn
   view.press(); await tick()
   assert.equal(puts().length, 1)
   assert.equal(store.defaultPlannerView.value, 'yearly')
-  assert.equal(view.notice(), '다른 곳에서 바꾼 기본 보기를 불러왔어요: 연간. 이 보기로 바꾸려면 다시 눌러 주세요.')
+  assert.equal(view.notice(), '계정에 저장된 기본 보기를 불러왔어요: 연간. 바꾸려면 원하는 보기에서 다시 눌러 주세요.')
   answer = () => row('WEEKLY', 5)
   view.press(); await tick()
   assert.deepEqual(puts().at(-1).body, { defaultView: 'WEEKLY', version: 4 })
+})
+
+test('저장 중에 보기를 옮겨도 실패는 누른 보기 이름과 함께 알린다', async () => {
+  await login()
+  const view = await open('/planner/weekly'), write = later()
+  answer = () => write.promise
+  view.press()
+  await view.router.push('/planner/yearly')
+  write.done(reply(500, null, '서버 오류예요.')); await tick()
+  assert.equal(view.notice(), '기본 보기를 바꾸지 못했어요: 주간. 그 보기에서 다시 눌러 주세요. 서버 오류예요.')
+})
+
+test('시간 초과 뒤 다시 읽어 저장돼 있으면 성공으로, 아니면 알 수 없다고 알린다', async () => {
+  await login()
+  const view = await open('/planner/weekly')
+  const message = '30초 동안 응답이 없어 서버에 반영됐는지 알 수 없어요.'
+  let stored = row('YEARLY', 1)
+  answer = ({ method }) => method === 'PUT' ? Promise.reject(Object.assign(new Error(message), { status: 504, timeout: true })) : stored
+  view.press(); await tick()
+  assert.equal(view.notice(), message)
+  assert.equal(view.state(), 'error')
+  stored = row('WEEKLY', 2)
+  view.press(); await tick()
+  assert.equal(view.notice(), '저장했어요.')
+  assert.equal(view.label(), '기본 보기')
 })
 
 test('계정이 바뀐 뒤 늦게 온 앞 계정의 읽기·저장 응답은 버린다', async () => {
