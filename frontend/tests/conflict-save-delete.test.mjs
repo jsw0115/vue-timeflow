@@ -2376,6 +2376,92 @@ test('이미 지웠다는 안내와 업무일지 삭제 확인의 입력 안내�
   for (const key of [ALREADY, AGAIN, UNREAD_DELETE, '저장하지 않은 입력도 함께 사라져요.']) assert.doesNotMatch(translate(key, 'en'), /[가-힣]/, key)
 })
 
+/* ---------- 관리자 공지 노출·콘텐츠 공개 전환의 409 뒤(IMP-076 (15)) ---------- */
+const FLIP_AGAIN = '다른 곳에서 먼저 고쳐서 바꾸지 않았어요. 최신 내용을 확인한 뒤 필요하면 다시 눌러 주세요.'
+const FLIP_GONE = '다른 곳에서 이미 지워서 바꾸지 않았어요.'
+const FLIP_UNREAD = '바꾸지 않았어요. 최신 내용을 불러오지 못했으니 다시 시도해 주세요.'
+const FLIP = { 공지: { run: 'togglePublished', field: 'published', cls: '.notice-toggle', add: '.notice-add' }, 콘텐츠: { run: 'toggleLive', field: 'live', cls: '.content-toggle', add: '.content-add' } }
+const forEachFlip = (check) => forEachAdmin((ctx) => {
+  const flip = FLIP[ctx.name]
+  const press = async (row = ctx.vm[ctx.screen.list][0]) => {
+    await ctx.vm[flip.run](row)
+    await flush()
+    return ctx.server.take()
+  }
+  return check({ ...ctx, ...flip, press })
+})
+
+test('toggle after a conflict: 한 번만 보내고 최신 행을 보인 뒤, 다시 누르면 남의 변경을 담은 새 version으로 바꾼다', () => forEachFlip(async ({ name, vm, server, press, rows, screen, field }) => {
+  const before = vm[screen.list][0][field]
+  server.change('d1', { title: '남의 점검' })
+  assert.deepEqual((await press()).map(brief), ['PUT d1 1'], name)
+  assert.deepEqual([rows(), vm.listMessage, server.db.get('d1')[field], vm.status], [[['남의 점검', 2]], FLIP_AGAIN, before, 'ready'], name)
+  const [put] = await press()
+  assert.deepEqual([brief(put), put.body.title, put.body[field], rows(), vm.listMessage], ['PUT d1 2', '남의 점검', !before, [['남의 점검', 3]], ''], name)
+}))
+
+test('toggle after a conflict: 최신 행이 지금 거르기 밖이면 보이게 푼다', () => forEachFlip(async ({ name, vm, server, press, screen }) => {
+  server.change('d1', screen.moved)
+  await press()
+  assert.deepEqual(vm.visible.map((row) => [row.id, row.version]), [['d1', 2]], name)
+}))
+
+test('toggle after a conflict that is already gone: 이미 지워 바꾸지 않았다고 알리고 목록에서 뺀다', async () => {
+  await forEachFlip(async ({ name, vm, server, press, rows }) => {
+    server.db.delete('d1')
+    assert.deepEqual((await press()).map(brief), ['PUT d1 1'], name)
+    assert.deepEqual([rows(), vm.listMessage], [[], FLIP_GONE], name)
+  })
+  await forEachFlip(async ({ name, vm, server, press, rows }) => {
+    server.fail = (method) => { if (method !== 'PUT') return 0; server.db.delete('d1'); return 409 }
+    await press()
+    assert.deepEqual([rows(), vm.listMessage], [[], FLIP_GONE], name)
+  })
+})
+
+test('관리자 전환 409 뒤 목록을 못 읽으면 못 읽었다고만 알린다. 409·404가 아닌 실패는 다시 읽지 않는다', () => forEachFlip(async ({ name, vm, server, press, rows }) => {
+  server.change('d1', { title: '남의 점검' })
+  server.fail = (method) => (method === 'GET' ? 500 : 0)
+  await press()
+  assert.deepEqual([rows(), vm.listMessage], [[['점검', 1]], FLIP_UNREAD], name)
+  let reads = 0
+  server.fail = (method) => { if (method === 'GET') reads++; return method === 'PUT' ? 500 : 0 }
+  await press()
+  assert.deepEqual([rows(), vm.listMessage, reads], [[['점검', 1]], '안내', 0], name)
+}))
+
+test('관리자 전환이 막혀 행이 바뀌거나 사라지면 포커스를 같은 행(없으면 다음 행)의 전환 단추로 되돌린다', async (t) => {
+  t.after(() => { delete globalThis.document })
+  for (const gone of [false, true]) {
+    await forEachFlip(async ({ name, vm, server, press, screen, cls, add }) => {
+      server.db.set('d2', { ...screen.row, id: 'd2', version: 1, title: '다른 행' })
+      await vm.load()
+      if (gone) server.db.delete('d1')
+      else server.change('d1', { title: '남의 점검' })
+      const asked = [], doc = { body: {}, querySelector: () => null }
+      const buttons = Object.fromEntries(['d1', 'd2'].map((id) => [id, { id, focus() { doc.activeElement = this } }]))
+      // 브라우저는 옮기거나 지운 요소의 포커스를 놓는다. 화면이 전환 단추를 센 바로 뒤에 놓인 것처럼 만든다
+      doc.querySelectorAll = (selector) => {
+        if (!asked.length) queueMicrotask(() => { doc.activeElement = doc.body })
+        asked.push(selector)
+        return vm[screen.list].filter((row) => !selector.includes('data-id') || selector.includes(`"${row.id}"`)).map((row) => buttons[row.id])
+      }
+      doc.activeElement = buttons.d1
+      globalThis.document = doc
+      await press(vm[screen.list].find((row) => row.id === 'd1'))
+      delete globalThis.document
+      assert.deepEqual([asked[0], asked.includes(`${cls}[data-id="d1"]`), doc.activeElement?.id], [cls, true, gone ? 'd2' : 'd1'], `${name} ${gone}`)
+      const source = readFileSync(new URL('../src/' + screen.file, import.meta.url), 'utf8')
+      assert.match(source, new RegExp(`class="review ${cls.slice(1)}"[^>]*:data-id="(n|row)\\.id"`), name)
+      assert.ok(source.includes(`listFocus(`) && source.includes(`'${add}'`), name)
+    })
+  }
+})
+
+test('관리자 전환이 막힌 안내는 영어로도 나온다', () => {
+  for (const key of [FLIP_AGAIN, FLIP_GONE, FLIP_UNREAD]) assert.doesNotMatch(translate(key, 'en'), /[가-힣]/, key)
+})
+
 /* ---------- D-Day 상세의 삭제(IMP-076 (13)(14)) ---------- */
 test('D-Day를 지우는 중에 다른 화면으로 가면, 지워진 뒤 D-Day 목록으로 끌려가지 않는다', async () => {
   for (const [to, expected] of [['/stats', '/stats'], [null, '/dday']]) {
