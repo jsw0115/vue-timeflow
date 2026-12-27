@@ -23,6 +23,64 @@ CACHE = Path(os.environ.get('GRADLE_USER_HOME', Path.home() / '.gradle')) / 'cac
 NS = re.compile(r'\{.*?\}')
 
 
+# Android 앱에 들어가는 네이티브 라이브러리. 2026-12-27에 releaseRuntimeClasspath와 POM에서 옮겼고 모두 Apache-2.0이다.
+# Android 의존성을 바꾸면 frontend/android에서 ./gradlew :app:dependencies --configuration releaseRuntimeClasspath로 다시 확인한다.
+# ionfilesystem-android와 iOS의 KeychainSwift·IONFilesystemLib는 원문을 확인하지 못해 넣지 않았다(IMP-107).
+ANDROID_APACHE = [
+    'androidx.activity:activity:1.9.3',
+    'androidx.activity:activity-ktx:1.9.3',
+    'androidx.annotation:annotation:1.8.1',
+    'androidx.annotation:annotation-experimental:1.4.1',
+    'androidx.annotation:annotation-jvm:1.8.1',
+    'androidx.appcompat:appcompat:1.7.0',
+    'androidx.appcompat:appcompat-resources:1.7.0',
+    'androidx.arch.core:core-common:2.2.0',
+    'androidx.arch.core:core-runtime:2.2.0',
+    'androidx.collection:collection:1.4.2',
+    'androidx.collection:collection-jvm:1.4.2',
+    'androidx.concurrent:concurrent-futures:1.1.0',
+    'androidx.coordinatorlayout:coordinatorlayout:1.2.0',
+    'androidx.core:core:1.15.0',
+    'androidx.core:core-ktx:1.15.0',
+    'androidx.core:core-splashscreen:1.0.1',
+    'androidx.cursoradapter:cursoradapter:1.0.0',
+    'androidx.customview:customview:1.0.0',
+    'androidx.drawerlayout:drawerlayout:1.0.0',
+    'androidx.emoji2:emoji2:1.3.0',
+    'androidx.emoji2:emoji2-views-helper:1.3.0',
+    'androidx.fragment:fragment:1.8.4',
+    'androidx.interpolator:interpolator:1.0.0',
+    'androidx.lifecycle:lifecycle-common:2.6.2',
+    'androidx.lifecycle:lifecycle-livedata:2.6.2',
+    'androidx.lifecycle:lifecycle-livedata-core:2.6.2',
+    'androidx.lifecycle:lifecycle-process:2.6.2',
+    'androidx.lifecycle:lifecycle-runtime:2.6.2',
+    'androidx.lifecycle:lifecycle-runtime-ktx:2.6.2',
+    'androidx.lifecycle:lifecycle-viewmodel:2.6.2',
+    'androidx.lifecycle:lifecycle-viewmodel-ktx:2.6.2',
+    'androidx.lifecycle:lifecycle-viewmodel-savedstate:2.6.2',
+    'androidx.loader:loader:1.0.0',
+    'androidx.profileinstaller:profileinstaller:1.3.1',
+    'androidx.resourceinspection:resourceinspection-annotation:1.0.1',
+    'androidx.savedstate:savedstate:1.2.1',
+    'androidx.savedstate:savedstate-ktx:1.2.1',
+    'androidx.startup:startup-runtime:1.1.1',
+    'androidx.tracing:tracing:1.2.0',
+    'androidx.vectordrawable:vectordrawable:1.1.0',
+    'androidx.vectordrawable:vectordrawable-animated:1.1.0',
+    'androidx.versionedparcelable:versionedparcelable:1.1.1',
+    'androidx.viewpager:viewpager:1.0.0',
+    'androidx.webkit:webkit:1.12.1',
+    'com.google.guava:listenablefuture:1.0',
+    'org.apache.cordova:framework:10.1.1',
+    'org.jetbrains:annotations:23.0.0',
+    'org.jetbrains.kotlin:kotlin-stdlib:2.0.0',
+    'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0',
+    'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0',
+    'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0',
+]
+
+
 def digest(path):
     # Windows 체크아웃의 줄바꿈이 달라도 같은 값이 되게 한다
     return hashlib.sha256(path.read_bytes().replace(b'\r\n', b'\n')).hexdigest()
@@ -51,6 +109,16 @@ def shipped():
     return sorted((key.split('node_modules/')[-1], packages[key]['version'], packages[key].get('license', '확인 필요'), key) for key in seen)
 
 
+def apache_text():
+    """실행 JAR에 든 spring-core에서 Apache-2.0 표준 원문을 꺼낸다."""
+    with zipfile.ZipFile(boot_jar()) as archive:
+        path = next(name for name in archive.namelist() if '/spring-core-' in name)
+        with zipfile.ZipFile(io.BytesIO(archive.read(path))) as jar:
+            text = jar.read('META-INF/license.txt').decode('utf-8').replace('\r\n', '\n').strip('\n')
+    end = 'END OF TERMS AND CONDITIONS'
+    return text[:text.index(end) + len(end)]
+
+
 def license_texts():
     """같은 원문은 한 번만 싣고 그 원문을 쓰는 패키지를 모두 적는다."""
     groups = {}
@@ -62,6 +130,7 @@ def license_texts():
         text = '\n\n'.join(path.read_text(encoding='utf-8').replace('\r\n', '\n').strip() for path in files)
         groups.setdefault(text or f'패키지에 원문 파일이 없다. 패키지가 적은 라이선스: {license}', []).append(f'{name} {version} ({license})')
     groups[FONT.read_text(encoding='utf-8').strip()] = ['Pretendard 1.3.9 (SIL Open Font License 1.1)']
+    groups.setdefault(apache_text(), []).append('Android 앱의 네이티브 라이브러리 (Apache-2.0)\n' + '\n'.join(ANDROID_APACHE))
     line = '=' * 32
     parts = [f'Timebar Diary 웹·앱에 들어 있는 외부 소프트웨어와 글꼴의 라이선스 원문\nThird-party software and font licenses included in Timebar Diary\n\npackage-lock.json {digest(LOCK)}']
     parts += ['\n'.join(names) + '\n\n' + text for text, names in sorted(groups.items(), key=lambda item: item[1][0].lower())]
@@ -175,7 +244,7 @@ OWN_TEXTS = {
 def server_texts(rows):
     """서버 JAR마다 든 라이선스·고지 원문을 모은다. JAR에 원문이 없으면 POM에 적힌 라이선스의 표준 원문을 붙인다."""
     wanted = re.compile(r'(licen[sc]e|notice|copying)[^/]*$', re.I)
-    groups, bare, lgpl, apache, edl = {}, [], '', '', ''
+    groups, bare, lgpl, apache, edl = {}, [], '', apache_text(), ''
     with zipfile.ZipFile(boot_jar()) as archive:
         for path in archive.namelist():
             if not (path.startswith('BOOT-INF/lib/') and path.endswith('.jar')):
@@ -191,8 +260,6 @@ def server_texts(rows):
                     if base.startswith('mysql-connector-j'):
                         lgpl = text[text.index('                  GNU LESSER GENERAL PUBLIC LICENSE'):]
                         lgpl = lgpl[:lgpl.index('END OF TERMS AND CONDITIONS') + 27]
-                    if base.startswith('spring-core-') and 'Version 2.0, January 2004' in text:
-                        apache = text[:text.index('END OF TERMS AND CONDITIONS') + 27]
                     if base.startswith('jaxb-core-') and 'Neither the name of the Eclipse Foundation' in text:
                         edl = text
             if not found:
@@ -237,6 +304,12 @@ def render(server):
 운영 의존성 전체와 데스크톱 앱에 넣는 Electron이다. Capacitor 명령줄 도구가 쓰는 라이브러리도 들어 있어 실제 화면 파일에 포함하는 것보다 많다. 화면과 앱에 들어가는 것의 라이선스 원문은 `frontend/public/licenses.txt`에 모아 함께 배포한다.
 
 {table(web)}
+
+## Android 앱의 네이티브 라이브러리 {len(ANDROID_APACHE)}개
+
+모두 Apache-2.0이다. `ionfilesystem-android`와 iOS의 `KeychainSwift`, `IONFilesystemLib`는 원문을 확인하지 못해 아래 목록에 넣지 않았다.
+
+{chr(10).join('- ' + name for name in ANDROID_APACHE)}
 
 ## 서버 라이브러리 {len(server)}개
 

@@ -141,6 +141,62 @@
 | xmlbuilder | 15.1.1 | MIT |
 | yauzl | 2.10.0 | MIT |
 
+## Android 앱의 네이티브 라이브러리 51개
+
+모두 Apache-2.0이다. `ionfilesystem-android`와 iOS의 `KeychainSwift`, `IONFilesystemLib`는 원문을 확인하지 못해 아래 목록에 넣지 않았다.
+
+- androidx.activity:activity:1.9.3
+- androidx.activity:activity-ktx:1.9.3
+- androidx.annotation:annotation:1.8.1
+- androidx.annotation:annotation-experimental:1.4.1
+- androidx.annotation:annotation-jvm:1.8.1
+- androidx.appcompat:appcompat:1.7.0
+- androidx.appcompat:appcompat-resources:1.7.0
+- androidx.arch.core:core-common:2.2.0
+- androidx.arch.core:core-runtime:2.2.0
+- androidx.collection:collection:1.4.2
+- androidx.collection:collection-jvm:1.4.2
+- androidx.concurrent:concurrent-futures:1.1.0
+- androidx.coordinatorlayout:coordinatorlayout:1.2.0
+- androidx.core:core:1.15.0
+- androidx.core:core-ktx:1.15.0
+- androidx.core:core-splashscreen:1.0.1
+- androidx.cursoradapter:cursoradapter:1.0.0
+- androidx.customview:customview:1.0.0
+- androidx.drawerlayout:drawerlayout:1.0.0
+- androidx.emoji2:emoji2:1.3.0
+- androidx.emoji2:emoji2-views-helper:1.3.0
+- androidx.fragment:fragment:1.8.4
+- androidx.interpolator:interpolator:1.0.0
+- androidx.lifecycle:lifecycle-common:2.6.2
+- androidx.lifecycle:lifecycle-livedata:2.6.2
+- androidx.lifecycle:lifecycle-livedata-core:2.6.2
+- androidx.lifecycle:lifecycle-process:2.6.2
+- androidx.lifecycle:lifecycle-runtime:2.6.2
+- androidx.lifecycle:lifecycle-runtime-ktx:2.6.2
+- androidx.lifecycle:lifecycle-viewmodel:2.6.2
+- androidx.lifecycle:lifecycle-viewmodel-ktx:2.6.2
+- androidx.lifecycle:lifecycle-viewmodel-savedstate:2.6.2
+- androidx.loader:loader:1.0.0
+- androidx.profileinstaller:profileinstaller:1.3.1
+- androidx.resourceinspection:resourceinspection-annotation:1.0.1
+- androidx.savedstate:savedstate:1.2.1
+- androidx.savedstate:savedstate-ktx:1.2.1
+- androidx.startup:startup-runtime:1.1.1
+- androidx.tracing:tracing:1.2.0
+- androidx.vectordrawable:vectordrawable:1.1.0
+- androidx.vectordrawable:vectordrawable-animated:1.1.0
+- androidx.versionedparcelable:versionedparcelable:1.1.1
+- androidx.viewpager:viewpager:1.0.0
+- androidx.webkit:webkit:1.12.1
+- com.google.guava:listenablefuture:1.0
+- org.apache.cordova:framework:10.1.1
+- org.jetbrains:annotations:23.0.0
+- org.jetbrains.kotlin:kotlin-stdlib:2.0.0
+- org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0
+- org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0
+- org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0
+
 ## 서버 라이브러리 109개
 
 실행 파일(`timeflow-api-*.jar`)에 들어 있는 JAR 전체다. "또는"은 받는 쪽이 하나를 고를 수 있거나 POM에 여러 라이선스를 적은 경우다. 원문과 고지는 `backend/licenses.txt`에 모아 API 이미지의 `/app/licenses`에 넣는다.

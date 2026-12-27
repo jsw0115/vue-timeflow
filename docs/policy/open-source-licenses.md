@@ -15,7 +15,7 @@
 ## 결론
 
 - Timebar Diary의 소스는 [MIT 라이선스](../../LICENSE)로 공개돼 있다. **지금처럼 전체 소스를 MIT로 공개하는 동안에는** 쓰고 있는 라이브러리 때문에 우리 코드의 라이선스를 바꿀 필요가 없다.
-- 꼭 할 일은 **저작권 표시와 라이선스 원문을 배포물에 함께 넣는 것**이다. 웹, 데스크톱 앱, API 이미지에는 넣었다. 휴대폰 앱이 따로 받는 네이티브 라이브러리의 원문은 아직 모으지 않았다(IMP-107).
+- 꼭 할 일은 **저작권 표시와 라이선스 원문을 배포물에 함께 넣는 것**이다. 웹, 데스크톱 앱, API 이미지에는 넣었다. 휴대폰 앱의 네이티브 라이브러리 3개는 원문을 확인하지 못해 남았다(IMP-107).
 - **소스를 비공개로 바꾸거나 API 설치본을 고객에게 납품하려면** 먼저 MySQL 드라이버를 바꾸거나 상용 라이선스를 산다. [MySQL 드라이버](#mysql-드라이버)를 본다.
 
 ## 배포 방식마다 할 일
@@ -23,7 +23,7 @@
 | 방식 | 라이브러리를 남에게 주는가 | 할 일 |
 | --- | --- | --- |
 | 우리 서버에서 서비스만 운영 | API와 DB는 주지 않는다. 화면 파일과 글꼴은 이용자의 브라우저로 간다 | 화면의 **오픈소스** 탭(`licenses.txt`)을 유지한다 |
-| 휴대폰·데스크톱 앱 배포 | 준다 | 앱 안의 오픈소스 탭을 유지한다. 휴대폰은 네이티브 라이브러리의 원문을 더한 뒤 제출한다 |
+| 휴대폰·데스크톱 앱 배포 | 준다 | 앱 안의 오픈소스 탭을 유지한다. 휴대폰은 남은 네이티브 라이브러리 3개의 원문을 더한 뒤 제출한다 |
 | API 이미지나 JAR을 공개하거나 납품 | 준다 | `/app/licenses`를 함께 주고, [MySQL 드라이버](#mysql-드라이버)와 [LGPL 라이브러리](#lgpl-라이브러리)의 조건을 지킨다 |
 | MySQL·Redis 등의 이미지를 다시 배포 | 준다 | 되도록 다시 배포하지 않는다. 설치하는 쪽이 원래 저장소에서 직접 받게 한다(지금 Compose의 방식) |
 
@@ -31,12 +31,14 @@ GNU의 [GPLv2 질문과 답](https://www.gnu.org/licenses/old-licenses/gpl-2.0-f
 
 ## 종류별 의무와 처리한 방법
 
-이름과 판은 [라이선스 고지](../../THIRD_PARTY_NOTICES.md)에 모두 있다.
+이름과 버전은 [라이선스 고지](../../THIRD_PARTY_NOTICES.md)에 모두 있다.
 
 | 라이선스 | 쓰는 곳(예) | 지킬 것 | 처리 |
 | --- | --- | --- | --- |
-| MIT, ISC, BSD, BlueOak, 0BSD, MIT-0, Unlicense, CC0 | Vue, Capacitor, Electron, SLF4J, ANTLR | 저작권 표시와 원문을 함께 배포한다(0BSD, MIT-0, Unlicense, CC0는 의무가 아니지만 함께 넣었다) | `licenses.txt`에 넣음 |
-| Apache-2.0 | Spring, Jackson, Netty, Log4j | 원문과 `NOTICE`를 함께 배포하고, 고친 파일에는 고쳤다고 적는다 | 원문과 `NOTICE`를 넣음. 고쳐 쓰는 것 없음 |
+| MIT, ISC, BSD, 0BSD, MIT-0, CC0 | Vue, Capacitor, SLF4J, ANTLR | 저작권 표시와 원문을 함께 배포한다(0BSD, MIT-0, CC0는 의무가 아니지만 함께 넣었다) | `licenses.txt`에 넣음 |
+| MIT(Electron)와 Chromium의 여러 라이선스 | 데스크톱 앱 | 위와 같다 | 포장할 때 원문 파일이 함께 들어감 |
+| BlueOak-1.0.0, Unlicense | Capacitor 명령줄 도구가 쓰는 라이브러리 | 배포물에 들어가지 않아 할 일이 없다 | 목록에만 적음 |
+| Apache-2.0 | Spring, Jackson, Netty, Log4j, AndroidX | 원문과 `NOTICE`를 함께 배포하고, 고친 파일에는 고쳤다고 적는다 | 원문과 `NOTICE`를 넣음. 고쳐 쓰는 것 없음 |
 | EPL-2.0, EDL-1.0 | AspectJ, Jakarta API, JAXB, Angus Mail | 원문을 넣고, EPL은 소스를 받을 곳도 알린다. 고친 부분은 EPL로 공개한다 | 원문과 `NOTICE`, 소스를 받을 곳(Maven Central)을 넣음. 고쳐 쓰는 것 없음 |
 | LGPL-2.1 이상 | `hibernate-core`, `mariadb-java-client` | [LGPL 라이브러리](#lgpl-라이브러리) | 원문을 넣음 |
 | GPLv2 + Universal FOSS Exception 1.0 | `mysql-connector-j` | [MySQL 드라이버](#mysql-드라이버) | 원문을 넣음 |
@@ -59,7 +61,7 @@ API를 이미지가 아니라 **JAR 파일로만 건넬 때는** `backend/licens
 | 상황 | 할 일 |
 | --- | --- |
 | 서버에서만 쓴다 | 더 할 일이 없다 |
-| 소스를 MIT로 공개한 채 이미지나 JAR을 남에게 준다 | GPLv2 원문을 넣고(넣었음), 같은 판의 **드라이버 소스를 받을 방법**을 함께 준다. GPLv2 3조에 따라 소스를 같은 곳에 함께 두는 것이 가장 단순하다. 소스는 Maven Central의 `mysql-connector-j-9.7.0-sources.jar`다 |
+| 소스를 MIT로 공개한 채 이미지나 JAR을 남에게 준다 | GPLv2 원문을 넣고(넣었음), 같은 버전의 **드라이버 소스를 받을 방법**을 함께 준다. GPLv2 3조에 따라 소스를 같은 곳에 함께 두는 것이 가장 단순하다. 소스는 Maven Central의 `mysql-connector-j-9.7.0-sources.jar`다 |
 | 소스를 공개하지 않고 이미지나 JAR을 남에게 준다 | 위 예외를 쓸 수 없다. Oracle의 상용 라이선스를 사거나 드라이버를 뺀다 |
 
 드라이버를 바꿀 때는 이미 들어 있는 `mariadb-java-client`(LGPL)를 쓸 수 있다. `infra/deploy/compose.yml`의 접속 주소와 드라이버 이름(`DB_DRIVER`)을 바꾸고, `backend/build.gradle`에서 `mysql-connector-j`를 뺀 뒤 전체 시험과 MySQL 8.4 접속을 다시 확인해야 한다. **이 조합은 아직 시험하지 않았다.**
@@ -69,7 +71,7 @@ API를 이미지가 아니라 **JAR 파일로만 건넬 때는** `backend/licens
 `hibernate-core` 6.6과 `mariadb-java-client`가 해당한다. 우리 코드를 공개할 의무는 생기지 않지만, 설치본을 남에게 줄 때 다음을 지킨다.
 
 - LGPL 원문과 저작권 표시를 넣는다(넣었음).
-- 받은 사람이 라이브러리를 고친 판으로 바꿔 끼울 수 있게 둔다. 실행 JAR 안에 라이브러리가 별도 JAR로 들어 있어 바꿀 수 있다. 하나로 합치거나 이름을 바꾸는 빌드(shade, 난독화)를 쓰지 않는다.
+- 받은 사람이 라이브러리를 고친 버전으로 바꿔 끼울 수 있게 둔다. 실행 JAR 안에 라이브러리가 별도 JAR로 들어 있어 바꿀 수 있다. 하나로 합치거나 이름을 바꾸는 빌드(shade, 난독화)를 쓰지 않는다.
 - 라이브러리를 고치려고 역분석하는 것을 이용 조건으로 금지하지 않는다.
 - 라이브러리의 소스를 받을 방법을 함께 준다. `licenses.txt` 첫머리에 Maven Central 주소를 적었다. 직접 고쳤다면 고친 소스도 준다.
 
@@ -78,7 +80,7 @@ API를 이미지가 아니라 **JAR 파일로만 건넬 때는** `backend/licens
 | 프로그램 | 라이선스 | 주의할 것 |
 | --- | --- | --- |
 | Redis 7.4 | RSALv2 또는 SSPLv1. 오픈소스 라이선스가 아니다([Redis 안내](https://redis.io/legal/licenses/)) | 우리 서비스의 캐시로 쓰는 것은 된다. **Redis 기능 자체를 남에게 관리형 서비스로 제공할 수 없다** |
-| MySQL 8.4 서버 | GPLv2(커뮤니티 판) | 고치지 않고 별도 프로그램으로 접속한다 |
+| MySQL 8.4 서버 | GPLv2(커뮤니티 에디션) | 고치지 않고 별도 프로그램으로 접속한다 |
 
 Redis를 오픈소스로만 쓰기로 정하면 [Valkey](https://github.com/valkey-io/valkey)(BSD-3-Clause)로 바꾸거나, AGPLv3를 고를 수 있는 Redis 8 이상으로 올린다. 둘 다 시험하지 않았다. `[결정 필요]`
 
@@ -107,24 +109,25 @@ Caddy, Nginx, Uptime Kuma, Java 실행 환경의 이미지도 원래 저장소�
    ```
 
 3. `THIRD_PARTY_NOTICES.md`에 새 라이선스나 "확인 필요"가 생겼는지 본다. 새 서버 라이브러리의 JAR에 원문이 없고 Apache-2.0이나 EDL-1.0도 아니면 생성기가 멈춘다. 그때는 생성기의 `OWN_TEXTS`에 저작권 표시와 원문을 더한다.
-4. `python scripts/docs/build_third_party_notices.py --check`로 의존성 파일과 고지가 맞는지 확인한다.
+4. Android 의존성을 바꿨으면 생성기의 `ANDROID_APACHE` 목록도 고친다. 이 목록은 저절로 바뀌지 않는다.
+5. `python scripts/docs/build_third_party_notices.py --check`로 의존성 파일과 고지가 맞는지 확인한다.
 
 ## 취약점 검사에 걸렸을 때
 
 GitLab CI의 `audit_web_dependencies`(npm audit)와 `audit_api_dependencies`(Trivy)는 실패해도 파이프라인을 멈추지 않고 노란 표시만 남긴다. 새 취약점 소식이 상관없는 변경을 막지 않게 하려는 것이다. 노란 표시가 뜨면 이렇게 한다.
 
-1. 고친 판이 있는지 본다. 있으면 올리고 시험한 뒤 위 순서로 고지를 다시 만든다.
-2. 고친 판이 없으면 우리가 그 기능을 쓰는지 확인하고 [작업 원장](../releases/backlog.md)에 적는다.
+1. 고친 버전이 있는지 본다. 있으면 올리고 시험한 뒤 위 순서로 고지를 다시 만든다.
+2. 고친 버전이 없으면 우리가 그 기능을 쓰는지 확인하고 [작업 원장](../releases/backlog.md)에 적는다.
 3. 검사를 끄거나 예외 목록에 넣으려면 개별 근거와 승인이 필요하다.
 
-Trivy 이미지는 해시로 고정했다. 2026년 3월에 배포 과정이 뚫려 0.69.4~0.69.6에 악성 코드가 들어갔기 때문이다([공식 권고](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)). 판을 바꿀 때는 권고를 다시 읽고 해시도 함께 바꾼다.
+Trivy 이미지는 해시로 고정했다. 2026년 3월에 배포 과정이 뚫려 0.69.4~0.69.6에 악성 코드가 들어갔기 때문이다([공식 권고](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)). 버전을 바꿀 때는 권고를 다시 읽고 해시도 함께 바꾼다.
 
 ## 아직 확인하지 못한 것과 정할 일
 
 | 항목 | 상태 |
 | --- | --- |
-| Android 네이티브 라이브러리 | `org.apache.cordova:framework`와 `kotlinx-coroutines-core`는 Apache-2.0이다(POM). `ionfilesystem-android` 1.1.1은 POM에 이름 없이 주소만 있다. androidx는 확인하지 못했다. 원문을 모아 앱에 넣어야 한다(IMP-107) |
-| iOS 네이티브 라이브러리 | `KeychainSwift` 21.0.0, `IONFilesystemLib` 1.1.4의 라이선스를 확인하고 원문을 넣어야 한다(IMP-107) |
+| Android 네이티브 라이브러리 | androidx, Kotlin, Cordova 등은 Apache-2.0으로 확인해 `licenses.txt`에 원문을 넣었다. `ionfilesystem-android` 1.1.1은 POM에 라이선스 이름 없이 주소만 있어 확인하지 못했다(IMP-107) |
+| iOS 네이티브 라이브러리 | `KeychainSwift`는 [CocoaPods 안내](https://cocoapods.org/pods/KeychainSwift)에 MIT로 나온다. 쓰는 버전(21.0.0)의 저작권 표시는 확인하지 못했다. `IONFilesystemLib` 1.1.4는 라이선스를 확인하지 못했다(IMP-107) |
 | `@vue/devtools-api`, `webjars-locator-lite` | 둘 다 MIT라고 적었지만 패키지에 저작권 표시가 없다. 고지에 그 사실을 적었다 |
 | 소스를 계속 공개할지 | `[결정 필요]` 비공개로 바꾸면 MySQL 드라이버부터 바꾼다 |
 | 설치본을 납품할지 | `[결정 필요]` 납품하면 드라이버 소스 제공 방법까지 준비한다 |
