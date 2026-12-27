@@ -2,6 +2,7 @@
 import { shallowReactive } from 'vue'
 import { session } from '../auth/session.js'
 import { apiRequest } from '../auth/apiRequest.js'
+import { uuid } from '../../utils/uuid.mjs'
 import { createRecordClient, errorKind } from './recordClient.mjs'
 import { createSyncedCollection } from './syncedCollection.mjs'
 
@@ -27,6 +28,8 @@ export function scheduleBody(fields) {
 const localAttendees = (event) => (event.attendeeIds ?? []).filter((id) => typeof id !== 'string').length
 /** 원래 반복이 분할에서 보낸 head대로 끝났는가. 필드 순서·빈 값과, 남은 앞부분의 예외가 그사이 바뀐 것은 따지지 않는다. */
 const endedAs = (rule, head) => rule?.endMode === head.endMode && rule.until === head.until && !(rule.exceptions ?? []).some((item) => item.date > head.until)
+/** 서버가 반영하지 않은 것이 확실한 실패(notApplied, 4xx). */
+const notTaken = (error) => !!error.notApplied || (error.status >= 400 && error.status < 500)
 
 export function createScheduleStore({ local, request = apiRequest, owner = () => session.userId }) {
   const synced = createSyncedCollection({ local, client: createRecordClient({ request, path: '/api/schedules', paged: true }), owner, toLocal: scheduleFromServer, toBody: scheduleBody })
@@ -69,6 +72,50 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
     return applied ? 'saved' : 'removed'
   }
 
+  // 결과를 모른 채 끝난 새 일정 만들기. `계정:원래 일정`별 { key, body, edited }. 같은 키로 다시 보내 하나만 생기게 한다(IMP-072 (3))
+  // shortcut: 새로고침하면 잊는다. 새로고침 뒤의 재시도까지 막아야 하면 sessionStorage에 둔다
+  const unanswered = new Map()
+  // 나누는 중인 `계정:원래 일정`. 겹친 두 나누기는 같은 새 일정을 받을 수 있어, 늦은 쪽의 되돌리기가 앞쪽의 새 일정을 지운다
+  const splitting = new Set()
+
+  /** 분할의 새 일정. 앞서 결과를 모른 요청이 있으면 그 키와 내용을 먼저 다시 보내 처음 만든 일정을 받고, 그 뒤에 내용을 고쳤으면 그 일정을 고친다. */
+  async function createTail(slot, tail) {
+    const body = JSON.stringify(scheduleBody(tail))
+    const sent = unanswered.get(slot)
+    if (sent) {
+      let found
+      try {
+        found = await synced.create(JSON.parse(sent.body), { idempotencyKey: sent.key })
+      } catch (error) {
+        // 404는 처음 만든 일정이 지워진 것, 400은 만들어진 적이 없는 것이다. 그 밖의 거절은 이번 요청만의 것이라 첫 요청의 결과는 여전히 모른다
+        if (error.status !== 404 && error.status !== 400) throw error
+        unanswered.delete(slot)
+      }
+      if (found) {
+        // edited: 고치기가 반영됐는지 모른 채 입력을 처음 내용으로 되돌려도 다시 고친다
+        if (sent.edited || body !== sent.body) {
+          sent.edited = true
+          try {
+            found = await synced.update(found, tail)
+          } catch (error) {
+            // 새 일정의 충돌·삭제를 원래 일정의 것으로 알면 비교 화면이 다른 일정을 연다
+            if (['conflict', 'unread', 'notFound'].includes(error.kind)) { error.kind = 'server'; delete error.latest }
+            throw error
+          }
+        }
+        unanswered.delete(slot)
+        return found
+      }
+    }
+    const key = uuid()
+    try {
+      return await synced.create(tail, { idempotencyKey: key })
+    } catch (error) {
+      if (!notTaken(error)) unanswered.set(slot, { key, body })
+      throw error
+    }
+  }
+
   /**
    * "이 회차부터" 분할. 새 일정을 먼저 만들고 원래 일정의 반복을 그 전날에서 끝낸다(IM-14 위험 표).
    * 원래 일정 수정이 실패하면 만든 일정을 지워 회차가 겹치지 않게 한다.
@@ -81,14 +128,20 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
       await synced.update(record, { recurrence: head })
       return synced.create(tail)
     }
-    const who = owner()
-    const created = await synced.create(tail)
+    const who = owner(), slot = `${who}:${record.id}`
+    if (splitting.has(slot)) throw Object.assign(new Error('저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'), { kind: 'busy' })
+    splitting.add(slot)
+    try { return await splitOnServer(who, record, head, tail) } finally { splitting.delete(slot) }
+  }
+
+  async function splitOnServer(who, record, head, tail) {
+    const created = await createTail(`${who}:${record.id}`, tail)
     try {
       await synced.update(record, { recurrence: head })
     } catch (error) {
       error.kind ??= errorKind(error)
       // notApplied와 4xx는 바뀐 것이 없다. 그 밖(시간 초과·끊김(status 없음·0)·5xx·읽지 못한 2xx)은 반영됐을 수 있다
-      const rejected = !!error.notApplied || (error.status >= 400 && error.status < 500)
+      const rejected = notTaken(error)
       const keep = () => {
         leftovers.set(`${who}:${record.id}`, { record, head, created, rejected })
         return Object.assign(error, { orphan: created })
