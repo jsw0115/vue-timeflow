@@ -12,7 +12,7 @@ export const eventTemplateStore = createFeatureStore({ local: ref([]), path: '/a
 // shortcut: 메모리에만 둔다. 새로고침하면 잊으므로, 문제가 되면 sessionStorage에 남긴다
 const unsettled = reactive(new Map())
 const slotOf = (templateId) => `${session.userId}:${templateId}`
-export const unsettledApply = (templateId) => unsettled.get(slotOf(templateId))?.fields
+export const unsettledApply = (templateId) => unsettled.get(slotOf(templateId))?.latest
 
 /** 템플릿으로 일정을 만든다. 만들어졌는지 모르는 요청이 있으면 같은 키로 그 일정을 먼저 확인하고, 내용이 달라졌으면 고친다. */
 export async function applyTemplate(templateId, fields) {
@@ -20,11 +20,16 @@ export async function applyTemplate(templateId, fields) {
   if (!eventStore.onServer()) throw Object.assign(new Error(), { kind: 'stale' })
   const slot = slotOf(templateId), before = unsettled.get(slot)
   const held = before ?? { key: uuid(), fields }
+  held.latest = fields // 창을 다시 열면 마지막에 고른 값을 채운다
   unsettled.set(slot, held)
   let event
   try {
     event = await eventStore.create(held.fields, { idempotencyKey: held.key })
-    if (JSON.stringify(held.fields) !== JSON.stringify(fields)) event = await eventStore.update(event, fields)
+    // edited: 고치기가 반영됐는지 모른 채 처음 내용으로 되돌려도 다시 고친다
+    if (held.edited || JSON.stringify(held.fields) !== JSON.stringify(fields)) {
+      held.edited = true
+      event = await eventStore.update(event, fields)
+    }
   } catch (error) {
     // 앞서 만든 일정이 그사이 지워졌다
     if (before && error.status === 404) { unsettled.delete(slot); return applyTemplate(templateId, fields) }
