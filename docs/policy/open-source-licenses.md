@@ -40,14 +40,14 @@ GNU의 [GPLv2 질문과 답](https://www.gnu.org/licenses/old-licenses/gpl-2.0-f
 | BlueOak-1.0.0, Unlicense | Capacitor 명령줄 도구가 쓰는 라이브러리 | 배포물에 들어가지 않아 할 일이 없다 | 목록에만 적음 |
 | Apache-2.0 | Spring, Jackson, Netty, Log4j, AndroidX | 원문과 `NOTICE`를 함께 배포하고, 고친 파일에는 고쳤다고 적는다 | 원문과 `NOTICE`를 넣음. 고쳐 쓰는 것 없음 |
 | EPL-2.0, EDL-1.0 | AspectJ, Jakarta API, JAXB, Angus Mail | 원문을 넣고, EPL은 소스를 받을 곳도 알린다. 고친 부분은 EPL로 공개한다 | 원문과 `NOTICE`, 소스를 받을 곳(Maven Central)을 넣음. 고쳐 쓰는 것 없음 |
-| LGPL-2.1 이상 | `hibernate-core`, `mariadb-java-client` | [LGPL 라이브러리](#lgpl-라이브러리) | 원문을 넣음 |
+| LGPL-2.1 이상 | `mariadb-java-client` | [LGPL 라이브러리](#lgpl-라이브러리) | 원문을 넣음 |
 | GPLv2 + Universal FOSS Exception 1.0 | `mysql-connector-j` | [MySQL 드라이버](#mysql-드라이버) | 원문을 넣음 |
 | SIL OFL 1.1 | Pretendard 글꼴 | 원문을 함께 배포하고 글꼴만 따로 팔지 않는다 | 글꼴 폴더와 `licenses.txt`에 넣음 |
 
 원문이 있는 곳은 세 군데다.
 
 - **화면과 앱**: `frontend/public/licenses.txt`. 처리방침 화면의 오픈소스 탭에서 읽을 수 있다. 데스크톱 포장물에는 Electron과 Chromium의 원문 파일이 저절로 들어간다.
-- **API 이미지**: `/app/licenses`의 `LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses.txt`(저장소의 `backend/licenses.txt`). 라이브러리 JAR 가운데 33개에는 원문이 없어 따로 모았다.
+- **API 이미지**: `/app/licenses`의 `LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses.txt`(저장소의 `backend/licenses.txt`). 라이브러리 JAR 가운데 28개에는 원문이 없어 따로 모았다.
 - **글꼴**: `frontend/src/assets/fonts/pretendard/LICENSE.txt`.
 
 API를 이미지가 아니라 **JAR 파일로만 건넬 때는** `backend/licenses.txt`, `THIRD_PARTY_NOTICES.md`, `LICENSE`를 함께 넣는다.
@@ -56,19 +56,19 @@ API를 이미지가 아니라 **JAR 파일로만 건넬 때는** `backend/licens
 
 ### MySQL 드라이버
 
-`mysql-connector-j` 9.7.0은 GPLv2이고, JAR 안의 `LICENSE`에 Universal FOSS Exception 1.0이 붙어 있다. 이 예외는 **OSI가 승인했거나 FSF가 자유 소프트웨어로 분류한 라이선스로, 해당하는 소스 전체와 함께 배포하는** 소프트웨어에 적용한다. MIT는 여기에 든다. 그래서 우리 코드는 MIT로 두어도 된다. 드라이버 자체는 계속 GPLv2다.
+`mysql-connector-j` 26.10.0은 GPLv2이고, JAR 안의 `LICENSE`에 Universal FOSS Exception 1.0이 붙어 있다. 이 예외는 **OSI가 승인했거나 FSF가 자유 소프트웨어로 분류한 라이선스로, 해당하는 소스 전체와 함께 배포하는** 소프트웨어에 적용한다. MIT는 여기에 든다. 그래서 우리 코드는 MIT로 두어도 된다. 드라이버 자체는 계속 GPLv2다.
 
 | 상황 | 할 일 |
 | --- | --- |
 | 서버에서만 쓴다 | 더 할 일이 없다 |
-| 소스를 MIT로 공개한 채 이미지나 JAR을 남에게 준다 | GPLv2 원문을 넣고(넣었음), 같은 버전의 **드라이버 소스를 받을 방법**을 함께 준다. GPLv2 3조에 따라 소스를 같은 곳에 함께 두는 것이 가장 단순하다. 소스는 Maven Central의 `mysql-connector-j-9.7.0-sources.jar`다 |
+| 소스를 MIT로 공개한 채 이미지나 JAR을 남에게 준다 | GPLv2 원문을 넣고(넣었음), 같은 버전의 **드라이버 소스를 받을 방법**을 함께 준다. GPLv2 3조에 따라 소스를 같은 곳에 함께 두는 것이 가장 단순하다. 소스는 Maven Central의 `mysql-connector-j-26.10.0-sources.jar`다 |
 | 소스를 공개하지 않고 이미지나 JAR을 남에게 준다 | 위 예외를 쓸 수 없다. Oracle의 상용 라이선스를 사거나 드라이버를 뺀다 |
 
 드라이버를 바꿀 때는 이미 들어 있는 `mariadb-java-client`(LGPL)를 쓸 수 있다. `infra/deploy/compose.yml`의 접속 주소와 드라이버 이름(`DB_DRIVER`)을 바꾸고, `backend/build.gradle`에서 `mysql-connector-j`를 뺀 뒤 전체 시험과 MySQL 8.4 접속을 다시 확인해야 한다. **이 조합은 아직 시험하지 않았다.**
 
 ### LGPL 라이브러리
 
-`hibernate-core` 6.6과 `mariadb-java-client`가 해당한다. 우리 코드를 공개할 의무는 생기지 않지만, 설치본을 남에게 줄 때 다음을 지킨다.
+`mariadb-java-client`가 해당한다. `hibernate-core`는 7부터 Apache-2.0으로 바뀌어 빠졌다. 우리 코드를 공개할 의무는 생기지 않지만, 설치본을 남에게 줄 때 다음을 지킨다.
 
 - LGPL 원문과 저작권 표시를 넣는다(넣었음).
 - 받은 사람이 라이브러리를 고친 버전으로 바꿔 끼울 수 있게 둔다. 실행 JAR 안에 라이브러리가 별도 JAR로 들어 있어 바꿀 수 있다. 하나로 합치거나 이름을 바꾸는 빌드(shade, 난독화)를 쓰지 않는다.

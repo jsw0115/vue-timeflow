@@ -1,6 +1,6 @@
 package kr.timebar.diary.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.common.ApiResponse;
 import kr.timebar.diary.common.ErrorCode;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

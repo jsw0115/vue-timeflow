@@ -1,7 +1,7 @@
 // 집중 타이머 세 가지와 일시정지·취소가 실제 기록 시간을 서버 시각 기준으로 지키는지 검증한다(PR-09 1단계, UF-120~UF-122).
 package kr.timebar.diary.feature;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.common.*;
 import kr.timebar.diary.records.*;
 import org.junit.jupiter.api.*;

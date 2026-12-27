@@ -1,7 +1,7 @@
 // 커리어 활동 원장과 지원 관리 API의 소유권·입력 검증·버전 충돌·멱등 생성을 실제 SQL 저장으로 검증한다.
 package kr.timebar.diary.career;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.common.ApiExceptionHandler;
 import kr.timebar.diary.contract.SettingsController;
@@ -106,7 +106,7 @@ class CareerHttpTest {
         String body = mapper.writeValueAsString(Map.of("title", "스터디 발표", "activityType", "study", "date", "2026-11-04"));
         String first = mvc.perform(post("/api/career/activities").header("Idempotency-Key", "career-key-000001").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String second = mvc.perform(post("/api/career/activities").header("Idempotency-Key", "career-key-000001").contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        assertEquals(mapper.readTree(first).path("data").path("id").asText(), mapper.readTree(second).path("data").path("id").asText());
+        assertEquals(mapper.readTree(first).path("data").path("id").asString(), mapper.readTree(second).path("data").path("id").asString());
         assertEquals(1, store.all(owner, FeatureType.CAREER_ACTIVITY).size());
     }
 
@@ -125,7 +125,7 @@ class CareerHttpTest {
     private String create(String path, Map<String, Object> body) throws Exception {
         String response = mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.version").value(1)).andReturn().getResponse().getContentAsString();
-        return mapper.readTree(response).path("data").path("id").asText();
+        return mapper.readTree(response).path("data").path("id").asString();
     }
     private void rejects(String path, Map<String, Object> body) throws Exception {
         mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body))).andExpect(status().isBadRequest());

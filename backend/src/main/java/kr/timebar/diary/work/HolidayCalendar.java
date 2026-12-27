@@ -1,8 +1,8 @@
 // 한국 공휴일 목록. 넣어 둔 2025~2027 목록(holidays-kr, MIT)에서 시작해 시작할 때와 하루 한 번 올해·내년을 다시 받는다(업무일지 설계 4-4).
 package kr.timebar.diary.work;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.records.DayPolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -93,14 +93,14 @@ public class HolidayCalendar {
             try {
                 held.put(year, parse(year, fetch.apply(year)));
                 LOGGER.info("공휴일 {}년 목록을 받았습니다. {}건", year, held.get(year).size());
-            } catch (IOException | RuntimeException e) {
+            } catch (RuntimeException e) {
                 LOGGER.warn("공휴일 {}년 목록을 받지 못해 있던 값을 씁니다. {}", year, e.toString().replaceAll("\\s+", " "));
             }
         }
     }
 
     /** 그 연도의 날짜 키와 이름 문자열 배열 10~40건만 받는다. */
-    private NavigableMap<LocalDate, String> parse(int year, String text) throws IOException {
+    private NavigableMap<LocalDate, String> parse(int year, String text) {
         JsonNode root = mapper.readTree(text);
         if (!root.isObject() || root.size() < MIN_DAYS || root.size() > MAX_DAYS) throw new IllegalArgumentException("형식");
         var result = new TreeMap<LocalDate, String>();
@@ -109,8 +109,8 @@ public class HolidayCalendar {
             if (date.getYear() != year || !entry.getValue().isArray() || entry.getValue().isEmpty()) throw new IllegalArgumentException("형식");
             var names = new ArrayList<String>();
             for (JsonNode name : entry.getValue()) {
-                if (!name.isTextual() || name.asText().isBlank()) throw new IllegalArgumentException("형식");
-                names.add(name.asText());
+                if (!name.isString() || name.asString().isBlank()) throw new IllegalArgumentException("형식");
+                names.add(name.asString());
             }
             result.put(date, String.join(", ", names));
         }

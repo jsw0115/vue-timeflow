@@ -1,7 +1,7 @@
 // 관리자 조치가 감사 로그에 남는지, 감사 로그·모니터링을 관리자만 보는지 검증한다(PR-10 UF-117 7-4·7-6).
 package kr.timebar.diary.operations;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.auth.UserRole;
@@ -63,7 +63,7 @@ class AuditLogTest {
         authenticate(operator, "ADMIN");
         String response = mvc.perform(post("/api/admin/notices").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("title", "안내", "body", "내용"))))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String noticeId = mapper.readTree(response).path("data").path("id").asText();
+        String noticeId = mapper.readTree(response).path("data").path("id").asString();
         mvc.perform(get("/api/admin/audit").param("size", "100")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1))
                 .andExpect(jsonPath("$.data.items[0].action").value("NOTICE_CREATE"))

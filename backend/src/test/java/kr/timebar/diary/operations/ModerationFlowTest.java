@@ -1,7 +1,7 @@
 // 회원이 커뮤니티 글을 신고하면 관리자가 글 내용과 함께 보고 처리하며, 처리 뒤에는 다시 처리할 수 없는지 검증한다(PR-10 UF-117 7-7).
 package kr.timebar.diary.operations;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.auth.UserRole;
@@ -67,7 +67,7 @@ class ModerationFlowTest {
         authenticate(reporter, "USER");
         String created = mvc.perform(post("/api/communities/" + id + "/posts/" + postId + "/report").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"광고성 게시물\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String reportId = mapper.readTree(created).path("data").path("id").asText();
+        String reportId = mapper.readTree(created).path("data").path("id").asString();
         mvc.perform(get("/api/admin/moderation")).andExpect(status().isForbidden());
 
         authenticate(operator, "ADMIN");

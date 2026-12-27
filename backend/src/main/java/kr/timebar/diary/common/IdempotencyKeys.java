@@ -1,9 +1,9 @@
 // 생성 요청의 멱등 키를 계정별로 저장해, 같은 키로 다시 온 요청에는 처음 만든 결과를 돌려주고 다른 내용이면 409로 막는다(Q-13, PR-07 3단계).
 package kr.timebar.diary.common;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -34,7 +34,7 @@ public class IdempotencyKeys {
     public IdempotencyKeys(JdbcTemplate jdbc, ObjectMapper mapper) {
         this.jdbc = jdbc;
         // 같은 내용이면 필드 순서와 관계없이 같은 해시가 나오게 한다
-        this.canonical = mapper.copy().configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
+        this.canonical = mapper.rebuild().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
     }
 
     /**
@@ -82,7 +82,7 @@ public class IdempotencyKeys {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonical.writeValueAsString(request).getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
-        } catch (JsonProcessingException | NoSuchAlgorithmException e) {
+        } catch (JacksonException | NoSuchAlgorithmException e) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "요청 본문을 확인할 수 없습니다.");
         }
     }

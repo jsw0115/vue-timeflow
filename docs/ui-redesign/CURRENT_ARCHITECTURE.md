@@ -77,7 +77,7 @@
 
 ### 백엔드 (사실, `backend/build.gradle`)
 
-- Java 17, Spring Boot 3.5.16, Spring Security(Stateless JWT), JPA·Querydsl 5.1.0·JDBC, Flyway, springdoc-openapi 2.8.14, MySQL 8.4·Redis 7.4(격리 Compose), 테스트 H2.
+- Java 17, Spring Boot 4.2.1, Spring Security(Stateless JWT), JPA·Querydsl 7.9(OpenFeign)·JDBC, Flyway, springdoc-openapi 3.3.1, MySQL 8.4·Redis 7.4(격리 Compose), 테스트 H2.
 - 컨트롤러 44개, 도메인 패키지는 auth·task·records·planner·chat·routine·contract·event·career·social·work·integration 등이다.
 - 개편은 화면 계층만 다루며 백엔드를 바꾸지 않는다([요구사항 5절](REDESIGN_REQUIREMENTS.md#5-기술적-제약사항)).
 

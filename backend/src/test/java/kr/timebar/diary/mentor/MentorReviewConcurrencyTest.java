@@ -1,7 +1,7 @@
 // 겹친 선배 심사와 신청·탈퇴 신청을 실제 JPA 행 잠금(H2)으로 검증한다.
 package kr.timebar.diary.mentor;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManagerFactory;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.common.ApiException;

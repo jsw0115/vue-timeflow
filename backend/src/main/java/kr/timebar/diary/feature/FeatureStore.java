@@ -1,8 +1,8 @@
 // 사용자와 기능별 JSON 기록을 DB에 저장하고 버전 충돌을 검사한다.
 package kr.timebar.diary.feature;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.UlidGenerator;
@@ -127,13 +127,13 @@ public class FeatureStore {
             body.put("id", rs.getString("record_id")); body.put("version", rs.getLong("version"));
             body.put("createdAt", rs.getString("created_at")); body.put("updatedAt", rs.getString("updated_at"));
             return body;
-        } catch (java.io.IOException e) { throw new IllegalStateException("저장된 JSON을 읽을 수 없습니다.", e); }
+        } catch (tools.jackson.core.JacksonException e) { throw new IllegalStateException("저장된 JSON을 읽을 수 없습니다.", e); }
     }
 
     /** 저장 전 크기 확인용(UTF-8 바이트). encode와 같은 직렬화를 쓴다. */
     public int encodedSize(Map<String, Object> body) {
         try { return mapper.writeValueAsString(body).getBytes(StandardCharsets.UTF_8).length; }
-        catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalArgumentException("JSON 형식이 올바르지 않습니다."); }
+        catch (tools.jackson.core.JacksonException e) { throw new IllegalArgumentException("JSON 형식이 올바르지 않습니다."); }
     }
 
     private String encode(Map<String, Object> body, int maxBytes) {
@@ -141,7 +141,7 @@ public class FeatureStore {
             String json = mapper.writeValueAsString(body);
             if (json.getBytes(StandardCharsets.UTF_8).length > maxBytes) FeatureInput.fail("기록 크기는 최대 " + (maxBytes >= 1 << 20 ? "1 MiB" : "128 KiB") + "입니다.");
             return json;
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalArgumentException("JSON 형식이 올바르지 않습니다."); }
+        } catch (tools.jackson.core.JacksonException e) { throw new IllegalArgumentException("JSON 형식이 올바르지 않습니다."); }
     }
     private void conflict(String owner, FeatureType type, String id) {
         get(owner, type, id); throw new ApiException(ErrorCode.CONFLICT, "다른 요청에서 변경되었습니다. 다시 조회해주세요.");

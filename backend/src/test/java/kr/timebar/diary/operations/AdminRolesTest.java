@@ -1,7 +1,7 @@
 // S1 역할 구조: 관리자 역할마다 쓸 수 있는 기능이 다르고, 최고 관리자만 역할을 바꾸며, 예전 ADMIN은 최고 관리자로 옮겨지는지 검증한다.
 package kr.timebar.diary.operations;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.auth.dto.MeResponse;
 import kr.timebar.diary.common.ApiExceptionHandler;

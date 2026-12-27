@@ -49,7 +49,7 @@ Claude가 이 저장소에서 작업할 때 참조하는 프로젝트 메모리�
 | 영역 | 내용 | 위치 |
 |---|---|---|
 | 프런트엔드 | Vue 3, Vue Router 4, Vite 6, JavaScript SFC. Capacitor(android/ios)·Electron 포장 구성 | `frontend/src` (views·components·store·features·composables) |
-| 백엔드 | Java 17, Spring Boot 3.5.16, Spring Security, JPA·Querydsl 5.1·JDBC, Gradle Wrapper | `backend/src/main/java/kr/timebar/diary` (auth·planner·records·routine·task·event·work·social·chat·integration 등) |
+| 백엔드 | Java 17, Spring Boot 4.2.1, Spring Security, JPA·Querydsl 7.9(OpenFeign)·JDBC, Gradle Wrapper | `backend/src/main/java/kr/timebar/diary` (auth·planner·records·routine·task·event·work·social·chat·integration 등) |
 | DB·캐시 | MySQL 8.4, Redis 7.4. 테스트는 H2 | `infra/chat/compose.yml` (격리 개발 DB) |
 | 스키마 | Flyway + JPA validate. 경로 db/migration·db/core·db/workspace, chat-local은 db/chat-local-core 포함. 채팅은 db/chat을 `flyway_chat_history`로 별도 실행 | `backend/src/main/resources/db`, `config/CoreMigrationStrategy.java` |
 | 인증 | Stateless Bearer JWT, BCrypt, refresh 흐름 | `security/SecurityConfig.java`, `frontend/src/features/auth/session.js` |

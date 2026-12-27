@@ -1,9 +1,9 @@
 // 범위가 명시된 개인 기록·첨부 백업과 무결성 검사 및 덮어쓰기 없는 병합 복원을 처리한다.
 package kr.timebar.diary.operations;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
 import kr.timebar.diary.common.*;
 import kr.timebar.diary.feature.*;
 import kr.timebar.diary.records.RecordingTime;
@@ -33,7 +33,7 @@ public class BackupService {
     private final ObjectMapper mapper;
 
     public BackupService(FeatureStore store, JdbcTemplate jdbc, ObjectMapper mapper) {
-        this.store = store; this.jdbc = jdbc; this.mapper = mapper.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+        this.store = store; this.jdbc = jdbc; this.mapper = mapper.rebuild().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
     }
     public Map<String,Object> export(String user) {
         lockAccount(user);
@@ -127,7 +127,7 @@ public class BackupService {
         if (bytes.length == 0 || bytes.length > MAX_BYTES) FeatureInput.fail("백업 JSON은 1바이트~8 MiB입니다.");
         Map<String,Object> backup;
         try { backup = mapper.readValue(bytes, new TypeReference<LinkedHashMap<String,Object>>() { }); }
-        catch (java.io.IOException e) { throw new ApiException(ErrorCode.VALIDATION_FAILED, "읽을 수 없는 백업 JSON입니다."); }
+        catch (tools.jackson.core.JacksonException e) { throw new ApiException(ErrorCode.VALIDATION_FAILED, "읽을 수 없는 백업 JSON입니다."); }
         if (backup == null) FeatureInput.fail("백업 객체가 필요합니다.");
         FeatureInput.keys(backup, Set.of("schemaVersion", "backupId", "exportedAt", "timeZone", "includedTypes", "excluded", "records", "attachments", "checksum"));
         if (!Integer.valueOf(1).equals(backup.get("schemaVersion"))) FeatureInput.fail("지원하지 않는 백업 버전입니다.");
@@ -209,7 +209,7 @@ public class BackupService {
     private String jobId(Map<String,Object> backup) { return "restore-" + backup.get("checksum"); }
     private String digest(Map<String,Object> value) { var data = new LinkedHashMap<>(value); data.remove("checksum"); return hash(encode(data)); }
     private byte[] encode(Object data) {
-        try { return mapper.writeValueAsBytes(data); } catch (java.io.IOException e) { throw new IllegalStateException("백업 직렬화 오류", e); }
+        try { return mapper.writeValueAsBytes(data); } catch (tools.jackson.core.JacksonException e) { throw new IllegalStateException("백업 직렬화 오류", e); }
     }
     private String hash(byte[] bytes) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }

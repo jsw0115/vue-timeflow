@@ -1,8 +1,8 @@
 // 포트폴리오 항목 첨부가 내용으로 형식을 가리고 크기·개수·소유를 지키는지 검증한다(PR-26 ②).
 package kr.timebar.diary.feature;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.common.ApiExceptionHandler;
 import kr.timebar.diary.common.UlidGenerator;
 import kr.timebar.diary.security.AuthUserPrincipal;
@@ -64,7 +64,7 @@ class PortfolioAttachmentTest {
                     .andExpect(jsonPath("$.data.name").value(sample.name)).andExpect(jsonPath("$.data.sizeBytes").value(sample.bytes.length))
                     .andExpect(jsonPath("$.data.shared").value(false)).andExpect(jsonPath("$.data.createdAt").isNotEmpty())
                     .andExpect(jsonPath("$.data.content").doesNotExist()).andExpect(jsonPath("$.data.ownerId").doesNotExist()).andExpect(jsonPath("$.data.sha256").doesNotExist());
-            String id = body(created).path("data").path("id").asText();
+            String id = body(created).path("data").path("id").asString();
             var response = mvc.perform(get(BASE + "/" + id + "/download")).andExpect(status().isOk())
                     .andExpect(content().bytes(sample.bytes))
                     .andExpect(header().string("Content-Type", "application/octet-stream"))
@@ -145,7 +145,7 @@ class PortfolioAttachmentTest {
     }
 
     @Test void otherAccountCannotUseFiles() throws Exception {
-        String id = body(upload(a, "mine.pdf", "application/pdf", pdf(100)).andExpect(status().isCreated())).path("data").path("id").asText();
+        String id = body(upload(a, "mine.pdf", "application/pdf", pdf(100)).andExpect(status().isCreated())).path("data").path("id").asString();
         as(other);
         upload(a, "intruder.pdf", "application/pdf", pdf(100), other).andExpect(status().isNotFound());
         upload("no-such-item", "x.pdf", "application/pdf", pdf(100), other).andExpect(status().isNotFound());
@@ -162,7 +162,7 @@ class PortfolioAttachmentTest {
     }
 
     @Test void togglesShared() throws Exception {
-        String id = body(upload(a, "doc.pdf", "application/pdf", pdf(100)).andExpect(status().isCreated())).path("data").path("id").asText();
+        String id = body(upload(a, "doc.pdf", "application/pdf", pdf(100)).andExpect(status().isCreated())).path("data").path("id").asString();
         putJson(id, "{\"shared\":true}").andExpect(status().isOk()).andExpect(jsonPath("$.data.shared").value(true)).andExpect(jsonPath("$.data.id").value(id));
         mvc.perform(get(BASE).param("itemId", a)).andExpect(jsonPath("$.data[0].shared").value(true));
         for (String bad : List.of("{\"shared\":true,\"name\":\"x\"}", "{\"name\":\"x\"}", "{}", "{\"shared\":\"true\"}", "{\"shared\":1}", "{\"shared\":null}"))
@@ -185,7 +185,7 @@ class PortfolioAttachmentTest {
     }
 
     @Test void deleteRemovesFile() throws Exception {
-        String id = body(upload(a, "doc.pdf", "application/pdf", pdf(100)).andExpect(status().isCreated())).path("data").path("id").asText();
+        String id = body(upload(a, "doc.pdf", "application/pdf", pdf(100)).andExpect(status().isCreated())).path("data").path("id").asString();
         mvc.perform(delete(BASE + "/" + id)).andExpect(status().isNoContent());
         mvc.perform(get(BASE + "/" + id + "/download")).andExpect(status().isNotFound());
         mvc.perform(delete(BASE + "/" + id)).andExpect(status().isNotFound());
@@ -224,7 +224,7 @@ class PortfolioAttachmentTest {
         return jdbc.queryForObject("SELECT COUNT(*) FROM portfolio_attachment WHERE portfolio_id=?", Integer.class, itemId);
     }
 
-    private String id(ResultActions created) throws Exception { return body(created.andExpect(status().isCreated())).path("data").path("id").asText(); }
+    private String id(ResultActions created) throws Exception { return body(created.andExpect(status().isCreated())).path("data").path("id").asString(); }
 
     private ResultActions upload(String itemId, String name, String contentType, byte[] bytes) throws Exception { return upload(itemId, name, contentType, bytes, owner); }
 

@@ -5,12 +5,12 @@ import kr.timebar.diary.auth.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration;
-import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
-import org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration;
-import org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
-import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
+import org.springframework.boot.data.jpa.autoconfigure.DataJpaRepositoriesAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration;
+import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
+import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
@@ -32,8 +32,8 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(classes = ErrorDispatchTest.App.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ErrorDispatchTest {
     @Configuration(proxyBeanMethods = false)
-    @EnableAutoConfiguration(exclude = {DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class, JpaRepositoriesAutoConfiguration.class,
-            FlywayAutoConfiguration.class, RedisAutoConfiguration.class, RedisRepositoriesAutoConfiguration.class})
+    @EnableAutoConfiguration(exclude = {DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class, DataJpaRepositoriesAutoConfiguration.class,
+            FlywayAutoConfiguration.class, DataRedisAutoConfiguration.class, DataRedisRepositoriesAutoConfiguration.class})
     @Import(SecurityConfig.class)
     static class App {
         @Bean JwtTokenProvider jwtTokenProvider() {
@@ -80,7 +80,7 @@ class ErrorDispatchTest {
 
     /** bootRun의 devtools는 오류 본문에 stack trace를 싣는 것이 기본값이라 설정에 직접 적어 둔다. */
     @Test void errorDetailsAreTurnedOffExplicitly() {
-        for (String name : new String[]{"server.error.include-message", "server.error.include-stacktrace", "server.error.include-binding-errors"}) {
+        for (String name : new String[]{"spring.web.error.include-message", "spring.web.error.include-stacktrace", "spring.web.error.include-binding-errors"}) {
             assertEquals("never", environment.getProperty(name), name);
         }
     }

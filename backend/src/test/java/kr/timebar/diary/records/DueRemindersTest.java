@@ -270,7 +270,7 @@ class DueRemindersTest {
     /** 다른 탭·서버가 표지를 먼저 지워 정리 삭제가 NOT_FOUND여도 새로고침은 새 알림을 만든다. */
     @Test void cleanupRaceDoesNotFailTheRefresh() {
         var stale = Map.<String, Object>of("id", "routine:GONE:2026-11-01", "version", 1L, "removeAfter", "2026-11-08T00:00:00Z");
-        var racing = new FeatureStore(jdbc, new com.fasterxml.jackson.databind.ObjectMapper()) { // 목록에는 보이지만 지우려 하면 이미 없는 표지
+        var racing = new FeatureStore(jdbc, new tools.jackson.databind.ObjectMapper()) { // 목록에는 보이지만 지우려 하면 이미 없는 표지
             @Override public List<Map<String, Object>> all(String owner, FeatureType type) { return type == FeatureType.DISMISSED_REMINDER ? List.of(stale) : super.all(owner, type); }
         };
         routine("스트레칭", Map.of());
@@ -361,7 +361,7 @@ class DueRemindersTest {
 
     /** 알림 행을 읽은 직후 hook을 실행하는 저장소. 생성기가 루틴 목록을 읽은 뒤 다른 기기가 끼어드는 경우를 흉내 낸다. */
     private int runWithRace(String seoul, Runnable afterAlertRead) {
-        var racing = new FeatureStore(jdbc, new com.fasterxml.jackson.databind.ObjectMapper()) {
+        var racing = new FeatureStore(jdbc, new tools.jackson.databind.ObjectMapper()) {
             @Override public Optional<Map<String, Object>> optional(String owner, FeatureType type, String id) {
                 var result = super.optional(owner, type, id);
                 if (type == FeatureType.NOTIFICATION && result.isPresent()) afterAlertRead.run();

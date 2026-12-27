@@ -1,7 +1,7 @@
 // 신규 기능의 실제 SQL 기반 HTTP 계약과 입력·권한·파일 경계를 검증한다.
 package kr.timebar.diary.feature;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.common.ApiExceptionHandler;
 import kr.timebar.diary.records.*;
@@ -90,7 +90,7 @@ class FeatureHttpTest {
     void everyRecordResourceHasWorkingCreateReadUpdatePageIsolationAndDelete(String path, Map<String,Object> body) throws Exception {
         String response = mvc.perform(post("/api/" + path).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.data.version").value(1)).andReturn().getResponse().getContentAsString();
-        String id = mapper.readTree(response).path("data").path("id").asText();
+        String id = mapper.readTree(response).path("data").path("id").asString();
         mvc.perform(get("/api/" + path + "/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(id));
         mvc.perform(get("/api/" + path).param("page", "0").param("size", "100")).andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1));
         var update = new LinkedHashMap<>(body); update.put("version", 1);
@@ -140,7 +140,7 @@ class FeatureHttpTest {
         byte[] content = "실제 파일 데이터".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         var file = new MockMultipartFile("file", "test.txt", "text/plain", content);
         String response = mvc.perform(multipart("/api/attachments").file(file)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String id = mapper.readTree(response).path("data").path("id").asText();
+        String id = mapper.readTree(response).path("data").path("id").asString();
         mvc.perform(get("/api/attachments/" + id + "/download")).andExpect(status().isOk()).andExpect(content().bytes(content)).andExpect(header().string("Cache-Control", "no-store"));
         // 공유 첨부 화면은 올린 사람 이름과 올린 시각을 보인다(PR-10 5단계, UF-116)
         mvc.perform(get("/api/attachments")).andExpect(jsonPath("$.data[0].id").value(id)).andExpect(jsonPath("$.data[0].ownerName").value("테스터")).andExpect(jsonPath("$.data[0].createdAt").isNotEmpty());
@@ -169,7 +169,7 @@ class FeatureHttpTest {
         var selected = work.create(owner, FeatureType.PORTFOLIO, Map.of("title", "선택한 항목", "kind", "사례"));
         work.create(owner, FeatureType.CAREER, Map.of("title", "민감한 경력", "role", "개발"));
         String response = mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("itemIds", List.of(selected.get("id")))))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        var data = mapper.readTree(response).path("data"); String token = data.path("token").asText(), id = data.path("id").asText();
+        var data = mapper.readTree(response).path("data"); String token = data.path("token").asString(), id = data.path("id").asString();
         SecurityContextHolder.clearContext();
         mvc.perform(get("/api/public/portfolios/" + token)).andExpect(status().isOk()).andExpect(jsonPath("$.data.items.length()").value(1)).andExpect(jsonPath("$.data.items[0].kind").value("사례"));
         authenticate(owner, "USER"); mvc.perform(delete("/api/work/portfolio-links/" + id)).andExpect(status().isNoContent());
@@ -179,7 +179,7 @@ class FeatureHttpTest {
     @Test void passwordProtectedLinksNeedThePassword() throws Exception {
         var item = work.create(owner, FeatureType.PORTFOLIO, Map.of("title", "결제 개선", "kind", "케이스 스터디"));
         String token = mapper.readTree(mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("itemIds", List.of(item.get("id")), "password", "secret-1")))).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.protected").value(true)).andExpect(jsonPath("$.data.passwordHash").doesNotExist()).andReturn().getResponse().getContentAsString()).path("data").path("token").asText();
+                .andExpect(jsonPath("$.data.protected").value(true)).andExpect(jsonPath("$.data.passwordHash").doesNotExist()).andReturn().getResponse().getContentAsString()).path("data").path("token").asString();
         mvc.perform(get("/api/work/portfolio-links")).andExpect(jsonPath("$.data[0].protected").value(true)).andExpect(jsonPath("$.data[0].passwordHash").doesNotExist());
         mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("itemIds", List.of(item.get("id")), "scope", "public", "password", "secret-1")))).andExpect(status().isBadRequest());
         mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("itemIds", List.of(item.get("id")), "password", "abc")))).andExpect(status().isBadRequest());
@@ -197,7 +197,7 @@ class FeatureHttpTest {
         var item = work.create(owner, FeatureType.PORTFOLIO, Map.of("title", "결제 개선", "kind", "케이스 스터디", "problem", "결제 실패율", "outcome", "실패율 30% 감소",
                 "links", List.of("https://example.com/demo"), "activityIds", List.of(activity.get("id")), "experienceId", career.get("id")));
         String token = mapper.readTree(mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("itemIds", List.of(item.get("id"))))))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("data").path("token").asText();
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("data").path("token").asString();
         SecurityContextHolder.clearContext();
         mvc.perform(get("/api/public/portfolios/" + token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].problem").value("결제 실패율"))
@@ -211,18 +211,18 @@ class FeatureHttpTest {
         var item = work.create(owner, FeatureType.PORTFOLIO, Map.of("title", "공개 항목", "kind", "사례"));
         String link = mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("itemIds", List.of(item.get("id")), "scope", "link", "expiresInDays", 1)))).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.scope").value("link")).andExpect(jsonPath("$.data.expiresAt").isString()).andReturn().getResponse().getContentAsString();
-        String linkToken = mapper.readTree(link).path("data").path("token").asText();
+        String linkToken = mapper.readTree(link).path("data").path("token").asString();
         String open = mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("itemIds", List.of(item.get("id")), "scope", "public")))).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.scope").value("public")).andExpect(jsonPath("$.data.expiresAt").doesNotExist()).andReturn().getResponse().getContentAsString();
-        String publicToken = mapper.readTree(open).path("data").path("token").asText(), publicId = mapper.readTree(open).path("data").path("id").asText();
+        String publicToken = mapper.readTree(open).path("data").path("token").asString(), publicId = mapper.readTree(open).path("data").path("id").asString();
         // 토큰 원문은 목록에서 주소를 다시 보이는 전체 공개만 저장한다. 링크 공개는 해시(행 ID)만 남는다(IMP-055)
         assertFalse(store.get(FeatureStore.SYSTEM, FeatureType.PORTFOLIO_LINK, kr.timebar.diary.common.TokenHashSupporter.sha256Hex(linkToken)).containsKey("publicToken"), "링크 공개의 토큰 원문이 저장됐다");
         assertEquals(publicToken, store.get(FeatureStore.SYSTEM, FeatureType.PORTFOLIO_LINK, publicId).get("publicToken"));
         var listed = mapper.readTree(mvc.perform(get("/api/work/portfolio-links")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
         int mine = 0;
         for (var row : listed) {
-            if (row.path("scope").asText().equals("link")) assertTrue(row.path("token").isMissingNode(), "링크 공개 주소는 다시 보이지 않는다");
-            if (row.path("id").asText().equals(publicId)) assertEquals(publicToken, row.path("token").asText());
+            if (row.path("scope").asString().equals("link")) assertTrue(row.path("token").isMissingNode(), "링크 공개 주소는 다시 보이지 않는다");
+            if (row.path("id").asString().equals(publicId)) assertEquals(publicToken, row.path("token").asString());
             mine++;
         }
         assertTrue(mine >= 2);
@@ -242,7 +242,7 @@ class FeatureHttpTest {
         for (var body : List.of(Map.of("itemIds", List.of(item.get("id"))), Map.of("itemIds", List.of(item.get("id")), "expiresInDays", 90))) {
             String json = mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body))).andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.scope").value("link")).andReturn().getResponse().getContentAsString();
-            long days = java.time.Duration.between(java.time.Instant.now(), java.time.Instant.parse(mapper.readTree(json).path("data").path("expiresAt").asText())).toHours() / 24;
+            long days = java.time.Duration.between(java.time.Instant.now(), java.time.Instant.parse(mapper.readTree(json).path("data").path("expiresAt").asString())).toHours() / 24;
             assertTrue(days >= 89 && days <= 90, "만료까지 " + days + "일");
         }
     }
@@ -254,8 +254,8 @@ class FeatureHttpTest {
             "work/wbs/nodes", Map.of("title", "설계", "md", 2, "progress", 0));
         for (var entry : bodies.entrySet()) {
             String json = mapper.writeValueAsString(entry.getValue()), key = "local:" + entry.getKey().replace('/', '-') + ":7";
-            String first = mapper.readTree(mvc.perform(post("/api/" + entry.getKey()).header("Idempotency-Key", key).contentType("application/json").content(json)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/id").asText();
-            String again = mapper.readTree(mvc.perform(post("/api/" + entry.getKey()).header("Idempotency-Key", key).contentType("application/json").content(json)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/id").asText();
+            String first = mapper.readTree(mvc.perform(post("/api/" + entry.getKey()).header("Idempotency-Key", key).contentType("application/json").content(json)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/id").asString();
+            String again = mapper.readTree(mvc.perform(post("/api/" + entry.getKey()).header("Idempotency-Key", key).contentType("application/json").content(json)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/id").asString();
             assertEquals(first, again, entry.getKey());
         }
         assertEquals(1, store.all(owner, FeatureType.WORK_RECORD).size());
@@ -264,7 +264,7 @@ class FeatureHttpTest {
     }
     @Test void careerHistoryIsPrivate() throws Exception {
         String id = mapper.readTree(mvc.perform(post("/api/work/career/projects").contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"이전 제목\",\"role\":\"개발\"}"))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/id").asText();
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/id").asString();
         mvc.perform(put("/api/work/career/projects/" + id).contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"새 제목\",\"role\":\"개발\",\"version\":1}")).andExpect(status().isOk());
         mvc.perform(get("/api/work/career/history")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].careerId").value(id)).andExpect(jsonPath("$.data[0].entries[0].snapshot.title").value("이전 제목"))
@@ -285,7 +285,7 @@ class FeatureHttpTest {
         var ids = List.of(b.get("id"), a.get("id"));
         String body = mapper.writeValueAsString(Map.of("title", "비밀묶음이름", "purpose", "비밀묶음메모", "itemIds", ids));
         String id = mapper.readTree(mvc.perform(post("/api/work/portfolio-bundles").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/id").asText();
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/id").asString();
         mvc.perform(get("/api/work/portfolio-bundles")).andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].id").value(id));
         assertTrue(settings.export(owner).containsKey("portfolio_bundle"));
 
@@ -303,7 +303,7 @@ class FeatureHttpTest {
         assertEquals(mapper.valueToTree(ids), stored);
         mvc.perform(put("/api/work/portfolio-bundles/" + id).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("title", "비밀묶음이름", "purpose", "비밀묶음메모", "itemIds", ids, "version", 1)))).andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(2));
         String token = mapper.readTree(mvc.perform(post("/api/work/portfolio-links").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("itemIds", stored))))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/token").asText();
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).at("/data/token").asString();
         SecurityContextHolder.clearContext();
         String shown = mvc.perform(get("/api/public/portfolios/" + token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].title").value("항목 B")).andExpect(jsonPath("$.data.items[1].title").value("항목 A"))

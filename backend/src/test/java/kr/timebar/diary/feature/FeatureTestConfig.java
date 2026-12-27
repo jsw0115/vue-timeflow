@@ -1,7 +1,7 @@
 // 외부 DB 없이 실제 SQL 저장과 트랜잭션을 검증하는 테스트 환경을 구성한다.
 package kr.timebar.diary.feature;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.records.*;
 import kr.timebar.diary.operations.*;
@@ -36,7 +36,7 @@ public class FeatureTestConfig {
     }
     @Bean DataSourceTransactionManager transactionManager(DataSource source) { return new DataSourceTransactionManager(source); }
     @Bean JdbcTemplate jdbc(DataSource source) { return new JdbcTemplate(source); }
-    @Bean ObjectMapper mapper() { return new ObjectMapper().findAndRegisterModules(); }
+    @Bean ObjectMapper mapper() { return new ObjectMapper(); }
     @Bean FeatureStore store(JdbcTemplate jdbc, ObjectMapper mapper) { return new FeatureStore(jdbc, mapper); }
     @Bean kr.timebar.diary.common.IdempotencyKeys idempotency(JdbcTemplate jdbc, ObjectMapper mapper) { return new kr.timebar.diary.common.IdempotencyKeys(jdbc, mapper); }
     @Bean kr.timebar.diary.records.RoutineRules routineRules(DayPolicy days, FeatureStore store) { return new kr.timebar.diary.records.RoutineRules(days, store); }

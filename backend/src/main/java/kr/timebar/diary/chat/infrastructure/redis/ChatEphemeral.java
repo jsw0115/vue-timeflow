@@ -1,6 +1,6 @@
 package kr.timebar.diary.chat.infrastructure.redis;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.chat.config.ChatConfiguration;
 import kr.timebar.diary.chat.domain.ChatModels.Signal;
 import kr.timebar.diary.common.ApiException;

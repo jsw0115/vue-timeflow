@@ -114,7 +114,7 @@ def apache_text():
     with zipfile.ZipFile(boot_jar()) as archive:
         path = next(name for name in archive.namelist() if '/spring-core-' in name)
         with zipfile.ZipFile(io.BytesIO(archive.read(path))) as jar:
-            text = jar.read('META-INF/license.txt').decode('utf-8').replace('\r\n', '\n').strip('\n')
+            text = jar.read('META-INF/LICENSE').decode('utf-8').replace('\r\n', '\n').strip('\n')
     end = 'END OF TERMS AND CONDITIONS'
     return text[:text.index(end) + len(end)]
 
@@ -237,7 +237,6 @@ OWN_TEXTS = {
     'reactive-streams': f'Licensed under MIT No Attribution (SPDX: MIT-0)\n\n{PERMISSION}.\n\n{AS_IS}',
     'LatencyUtils': 'Public Domain, per Creative Commons CC0\nhttp://creativecommons.org/publicdomain/zero/1.0/',
     'mariadb-java-client': 'Copyright (c) 2012-2014 Monty Program Ab\nCopyright (c) 2015-2026 MariaDB plc\nSPDX-License-Identifier: LGPL-2.1-or-later\n원문은 아래 "GNU Lesser General Public License 2.1"에 있다.',
-    'hibernate-core': 'Hibernate, Relational Persistence for Idiomatic Java\nLicense: GNU Lesser General Public License (LGPL), version 2.1 or later.\n원문은 아래 "GNU Lesser General Public License 2.1"에 있다.',
 }
 
 
@@ -272,7 +271,7 @@ def server_texts(rows):
         if own is None:
             own = apache if 'apache' in license.lower() else edl if 'Eclipse Distribution' in license else sys.exit(f'{base}({license})의 원문을 OWN_TEXTS에 더하세요.')
         groups.setdefault(own, []).append(f'{base} (JAR에 원문 없음. POM: {license})')
-    groups[lgpl] = ['GNU Lesser General Public License 2.1 (hibernate-core, mariadb-java-client)']
+    groups[lgpl] = ['GNU Lesser General Public License 2.1 (mariadb-java-client)']
     line = '=' * 32
     parts = [f'Timebar Diary 서버(API)에 들어 있는 외부 소프트웨어의 라이선스 원문과 고지\nThird-party software licenses included in the Timebar Diary API server\n\n고치지 않고 그대로 쓴다. GPL·LGPL·EPL 라이브러리의 소스는 Maven Central에서 같은 이름과 판의 -sources.jar로 받을 수 있다.\nAll libraries are unmodified. Source code for the GPL, LGPL and EPL libraries is available from Maven Central (https://repo1.maven.org/maven2) as the -sources.jar of the same name and version.\n\nbuild.gradle {digest(GRADLE)}']
     parts += ['\n'.join(names) + '\n\n' + text for text, names in sorted(groups.items(), key=lambda item: item[1][0].lower())]

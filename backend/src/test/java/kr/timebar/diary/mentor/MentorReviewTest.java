@@ -348,7 +348,7 @@ class MentorReviewTest {
         var body = new LinkedHashMap<String, Object>(Map.of("action", action, "version", version));
         if (reason != null) body.put("reason", reason);
         return mvc.perform(put("/api/admin/mentor/applications/" + id).contentType(MediaType.APPLICATION_JSON)
-                .content(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(body)));
+                .content(new tools.jackson.databind.ObjectMapper().writeValueAsString(body)));
     }
 
     private String statusOf(String application) { return jdbc.queryForObject("SELECT status FROM mentor_application WHERE id = ?", String.class, application); }

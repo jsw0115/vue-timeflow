@@ -1,7 +1,7 @@
 // 실제 기록·첨부의 타 계정 복원과 손상·충돌·중단 재시도·소유권을 검증한다.
 package kr.timebar.diary.feature;
 
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import kr.timebar.diary.common.*;
 import kr.timebar.diary.operations.*;
 import kr.timebar.diary.records.AttachmentController;
@@ -41,7 +41,7 @@ class BackupTest {
     byte[] bytes(Object value) throws Exception { return mapper.writeValueAsBytes(value); }
     @SuppressWarnings("unchecked") List<Map<String,Object>> rows(Map<String,Object> value, String key) { return (List<Map<String,Object>>)value.get(key); }
     void sign(Map<String,Object> backup) throws Exception {
-        backup.remove("checksum"); backup.put("checksum", HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(mapper.copy().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).writeValueAsBytes(backup))));
+        backup.remove("checksum"); backup.put("checksum", HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(mapper.rebuild().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build().writeValueAsBytes(backup))));
     }
     @Test void anotherAccountRestoresContentsRelationsAndPrivateFilesExactlyOnce() throws Exception {
         var backup = service.export(source); byte[] file = bytes(backup);

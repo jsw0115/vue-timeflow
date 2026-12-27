@@ -2,7 +2,7 @@
 
 `scripts/docs/build_third_party_notices.py`가 만든 파일이다. 직접 고치지 않는다. 이름·버전·라이선스 이름은 각 패키지가 스스로 적은 값(`package-lock.json`, Maven POM)을 옮긴 것이며 법률 검토 결과가 아니다.
 
-원본 해시: package-lock.json `1340b015d4c7a0d4de52d9541634cf1fc2aa014802a6d01c3d0a19a0d1d6f61f`, build.gradle `1604b59c09d7b73cf623887a49a830f762fbb66c4f2cbe425b49c32e683508c2`
+원본 해시: package-lock.json `1340b015d4c7a0d4de52d9541634cf1fc2aa014802a6d01c3d0a19a0d1d6f61f`, build.gradle `f78bd2a0f493ba0417ffddad89ea7f6ae40ec79e71714f98778cde8b91f0fe05`
 
 ## 글꼴과 자료
 
@@ -197,118 +197,141 @@
 - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0
 - org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0
 
-## 서버 라이브러리 109개
+## 서버 라이브러리 132개
 
 실행 파일(`timeflow-api-*.jar`)에 들어 있는 JAR 전체다. "또는"은 받는 쪽이 하나를 고를 수 있거나 POM에 여러 라이선스를 적은 경우다. 원문과 고지는 `backend/licenses.txt`에 모아 API 이미지의 `/app/licenses`에 넣는다.
 
 | 이름 | 버전 | 라이선스 |
 | --- | --- | --- |
 | com.fasterxml.jackson.core:jackson-annotations | 2.21 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.core:jackson-core | 2.21.10 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.core:jackson-databind | 2.21.10 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.dataformat:jackson-dataformat-toml | 2.21.10 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.dataformat:jackson-dataformat-yaml | 2.21.10 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.datatype:jackson-datatype-jdk8 | 2.21.10 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.datatype:jackson-datatype-jsr310 | 2.21.10 | The Apache Software License, Version 2.0 |
-| com.fasterxml.jackson.module:jackson-module-parameter-names | 2.21.10 | The Apache Software License, Version 2.0 |
-| com.fasterxml:classmate | 1.7.3 | Apache License, Version 2.0 |
-| com.github.stephenc.jcip:jcip-annotations | 1.0-1 | Apache License, Version 2.0 |
-| com.mysema.commons:mysema-commons-lang | 0.2.4 | The Apache Software License, Version 2.0 |
-| com.mysql:mysql-connector-j | 9.7.0 | The GNU General Public License, v2 with Universal FOSS Exception, v1.0 |
-| com.nimbusds:nimbus-jose-jwt | 9.37.4 | The Apache Software License, Version 2.0 |
-| com.querydsl:querydsl-core | 5.1.0 | Apache License, Version 2.0 |
-| com.querydsl:querydsl-jpa | 5.1.0 | Apache License, Version 2.0 |
+| com.fasterxml.jackson.core:jackson-core | 2.21.9 | The Apache Software License, Version 2.0 |
+| com.fasterxml.jackson.core:jackson-databind | 2.21.9 | The Apache Software License, Version 2.0 |
+| com.fasterxml:classmate | 1.8.0 | Apache License, Version 2.0 |
+| com.mysql:mysql-connector-j | 26.10.0 | The GNU General Public License, v2 with Universal FOSS Exception, v1.0 |
+| com.nimbusds:nimbus-jose-jwt | 10.9.1 | The Apache Software License, Version 2.0 |
 | com.sun.istack:istack-commons-runtime | 4.1.2 | Eclipse Distribution License - v 1.0 |
-| com.zaxxer:HikariCP | 6.3.3 | The Apache Software License, Version 2.0 |
+| com.zaxxer:HikariCP | 7.1.0 | The Apache Software License, Version 2.0 |
+| commons-logging:commons-logging | 1.4.0 | Apache-2.0 |
+| io.github.openfeign.querydsl:querydsl-core | 7.9 | Apache License, Version 2.0 |
+| io.github.openfeign.querydsl:querydsl-jpa | 7.9 | Apache License, Version 2.0 |
 | io.jsonwebtoken:jjwt-api | 0.11.5 | Apache License, Version 2.0 |
 | io.jsonwebtoken:jjwt-impl | 0.11.5 | Apache License, Version 2.0 |
 | io.jsonwebtoken:jjwt-jackson | 0.11.5 | Apache License, Version 2.0 |
-| io.lettuce:lettuce-core | 6.6.0.RELEASE | MIT |
-| io.micrometer:micrometer-commons | 1.15.12 | The Apache Software License, Version 2.0 |
-| io.micrometer:micrometer-core | 1.15.12 | The Apache Software License, Version 2.0 |
-| io.micrometer:micrometer-jakarta9 | 1.15.12 | The Apache Software License, Version 2.0 |
-| io.micrometer:micrometer-observation | 1.15.12 | The Apache Software License, Version 2.0 |
-| io.netty:netty-buffer | 4.1.142.Final | Apache License, Version 2.0 |
-| io.netty:netty-codec | 4.1.142.Final | Apache License, Version 2.0 |
-| io.netty:netty-common | 4.1.142.Final | Apache License, Version 2.0 |
-| io.netty:netty-handler | 4.1.142.Final | Apache License, Version 2.0 |
-| io.netty:netty-resolver | 4.1.142.Final | Apache License, Version 2.0 |
-| io.netty:netty-transport | 4.1.142.Final | Apache License, Version 2.0 |
-| io.netty:netty-transport-native-unix-common | 4.1.142.Final | Apache License, Version 2.0 |
-| io.projectreactor:reactor-core | 3.7.19 | Apache License, Version 2.0 |
-| io.smallrye:jandex | 3.2.0 | Apache License, Version 2.0 |
-| io.swagger.core.v3:swagger-annotations-jakarta | 2.2.38 | Apache License 2.0 |
-| io.swagger.core.v3:swagger-core-jakarta | 2.2.38 | Apache License 2.0 |
-| io.swagger.core.v3:swagger-models-jakarta | 2.2.38 | Apache License 2.0 |
+| io.lettuce:lettuce-core | 7.8.0.RELEASE | MIT |
+| io.micrometer:micrometer-commons | 1.18.1 | The Apache Software License, Version 2.0 |
+| io.micrometer:micrometer-core | 1.18.1 | The Apache Software License, Version 2.0 |
+| io.micrometer:micrometer-jakarta9 | 1.18.1 | The Apache Software License, Version 2.0 |
+| io.micrometer:micrometer-observation | 1.18.1 | The Apache Software License, Version 2.0 |
+| io.netty:netty-buffer | 4.2.22.Final | Apache License, Version 2.0 |
+| io.netty:netty-codec-base | 4.2.22.Final | Apache License, Version 2.0 |
+| io.netty:netty-codec-dns | 4.2.22.Final | Apache License, Version 2.0 |
+| io.netty:netty-common | 4.2.22.Final | Apache License, Version 2.0 |
+| io.netty:netty-handler | 4.2.22.Final | Apache License, Version 2.0 |
+| io.netty:netty-resolver | 4.2.22.Final | Apache License, Version 2.0 |
+| io.netty:netty-resolver-dns | 4.2.22.Final | Apache License, Version 2.0 |
+| io.netty:netty-transport | 4.2.22.Final | Apache License, Version 2.0 |
+| io.netty:netty-transport-native-unix-common | 4.2.22.Final | Apache License, Version 2.0 |
+| io.projectreactor:reactor-core | 3.9.1 | Apache License, Version 2.0 |
+| io.swagger.core.v3:swagger-annotations | 3.0.0 | Apache License 2.0 |
+| io.swagger.core.v3:swagger-core | 3.0.0 | Apache License 2.0 |
+| io.swagger.core.v3:swagger-models | 3.0.0 | Apache License 2.0 |
 | jakarta.activation:jakarta.activation-api | 2.1.4 | EDL 1.0 |
-| jakarta.annotation:jakarta.annotation-api | 2.1.1 | EPL 2.0 또는 GPL2 w/ CPE |
+| jakarta.annotation:jakarta.annotation-api | 3.0.0 | EPL 2.0 또는 GPL2 w/ CPE |
 | jakarta.inject:jakarta.inject-api | 2.0.1 | The Apache Software License, Version 2.0 |
-| jakarta.persistence:jakarta.persistence-api | 3.1.0 | Eclipse Public License v. 2.0 또는 Eclipse Distribution License v. 1.0 |
+| jakarta.mail:jakarta.mail-api | 2.1.5 | EPL 2.0 또는 GPL2 w/ CPE 또는 EDL 1.0 |
+| jakarta.persistence:jakarta.persistence-api | 3.2.0 | Eclipse Public License v. 2.0 또는 Eclipse Distribution License v. 1.0 |
 | jakarta.transaction:jakarta.transaction-api | 2.0.1 | EPL 2.0 또는 GPL2 w/ CPE |
-| jakarta.validation:jakarta.validation-api | 3.0.2 | Apache License 2.0 |
+| jakarta.validation:jakarta.validation-api | 3.1.1 | Apache License 2.0 |
 | jakarta.xml.bind:jakarta.xml.bind-api | 4.0.5 | Eclipse Distribution License - v 1.0 |
-| net.bytebuddy:byte-buddy | 1.17.8 | Apache License, Version 2.0 |
+| net.bytebuddy:byte-buddy | 1.18.17 | Apache License, Version 2.0 |
 | org.antlr:antlr4-runtime | 4.13.2 | BSD-3-Clause |
-| org.apache.commons:commons-lang3 | 3.22.0 | Apache-2.0 |
-| org.apache.logging.log4j:log4j-api | 2.25.6 | Apache-2.0 |
-| org.apache.logging.log4j:log4j-core | 2.25.6 | Apache-2.0 |
-| org.apache.logging.log4j:log4j-jul | 2.25.6 | Apache-2.0 |
-| org.apache.logging.log4j:log4j-slf4j2-impl | 2.25.6 | Apache-2.0 |
-| org.apache.tomcat.embed:tomcat-embed-core | 10.1.63 | Apache License, Version 2.0 |
-| org.apache.tomcat.embed:tomcat-embed-el | 10.1.63 | Apache License, Version 2.0 |
-| org.apache.tomcat.embed:tomcat-embed-websocket | 10.1.63 | Apache License, Version 2.0 |
-| org.aspectj:aspectjweaver | 1.9.25.1 | Eclipse Public License - v 2.0 |
+| org.apache.commons:commons-lang3 | 3.21.0 | Apache-2.0 |
+| org.apache.logging.log4j:log4j-api | 2.26.1 | Apache-2.0 |
+| org.apache.logging.log4j:log4j-core | 2.26.1 | Apache-2.0 |
+| org.apache.logging.log4j:log4j-jul | 2.26.1 | Apache-2.0 |
+| org.apache.logging.log4j:log4j-slf4j2-impl | 2.26.1 | Apache-2.0 |
+| org.apache.tomcat.embed:tomcat-embed-core | 11.0.30 | Apache License, Version 2.0 |
+| org.apache.tomcat.embed:tomcat-embed-el | 11.0.30 | Apache License, Version 2.0 |
+| org.apache.tomcat.embed:tomcat-embed-websocket | 11.0.30 | Apache License, Version 2.0 |
+| org.aspectj:aspectjweaver | 1.9.27 | Eclipse Public License - v 2.0 |
 | org.eclipse.angus:angus-activation | 2.0.3 | EDL 1.0 |
-| org.eclipse.angus:jakarta.mail | 2.0.5 | EPL 2.0 또는 GPL2 w/ CPE 또는 EDL 1.0 |
-| org.flywaydb:flyway-core | 11.7.2 | Apache License, Version 2.0 |
-| org.flywaydb:flyway-mysql | 11.7.2 | Apache License, Version 2.0 |
+| org.eclipse.angus:angus-mail | 2.0.5 | EPL 2.0 또는 GPL2 w/ CPE 또는 EDL 1.0 |
+| org.flywaydb:flyway-core | 12.11.0 | Apache License, Version 2.0 |
+| org.flywaydb:flyway-mysql | 12.11.0 | Apache License, Version 2.0 |
 | org.glassfish.jaxb:jaxb-core | 4.0.9 | Eclipse Distribution License - v 1.0 |
 | org.glassfish.jaxb:jaxb-runtime | 4.0.9 | Eclipse Distribution License - v 1.0 |
 | org.glassfish.jaxb:txw2 | 4.0.9 | Eclipse Distribution License - v 1.0 |
 | org.hdrhistogram:HdrHistogram | 2.2.2 | Public Domain, per Creative Commons CC0 또는 BSD-2-Clause |
-| org.hibernate.common:hibernate-commons-annotations | 7.0.3.Final | Apache License Version 2.0 |
-| org.hibernate.orm:hibernate-core | 6.6.53.Final | GNU Library General Public License v2.1 or later |
-| org.hibernate.validator:hibernate-validator | 8.0.3.Final | Apache License 2.0 |
+| org.hibernate.models:hibernate-models | 1.1.2 | Apache License Version 2.0 |
+| org.hibernate.orm:hibernate-core | 7.4.18.Final | Apache License, Version 2.0 |
+| org.hibernate.validator:hibernate-validator | 9.1.6.Final | Apache License 2.0 |
 | org.jboss.logging:jboss-logging | 3.6.3.Final | Apache License 2.0 |
-| org.jspecify:jspecify | 1.0.0 | The Apache License, Version 2.0 |
-| org.latencyutils:LatencyUtils | 2.0.3 | Public Domain, per Creative Commons CC0 |
+| org.jspecify:jspecify | 1.0.1 | The Apache License, Version 2.0 |
 | org.mariadb.jdbc:mariadb-java-client | 3.5.11 | LGPL-2.1-or-later |
 | org.reactivestreams:reactive-streams | 1.0.4 | MIT-0 |
-| org.slf4j:slf4j-api | 2.0.18 | MIT |
-| org.springdoc:springdoc-openapi-starter-common | 2.8.14 | The Apache License, Version 2.0 |
-| org.springdoc:springdoc-openapi-starter-webmvc-api | 2.8.14 | The Apache License, Version 2.0 |
-| org.springdoc:springdoc-openapi-starter-webmvc-ui | 2.8.14 | The Apache License, Version 2.0 |
-| org.springframework.boot:spring-boot | 3.5.16 | Apache License, Version 2.0 |
-| org.springframework.boot:spring-boot-actuator | 3.5.16 | Apache License, Version 2.0 |
-| org.springframework.boot:spring-boot-actuator-autoconfigure | 3.5.16 | Apache License, Version 2.0 |
-| org.springframework.boot:spring-boot-autoconfigure | 3.5.16 | Apache License, Version 2.0 |
-| org.springframework.boot:spring-boot-jarmode-tools | 3.5.16 | Apache License, Version 2.0 |
-| org.springframework.data:spring-data-commons | 3.5.13 | Apache License, Version 2.0 |
-| org.springframework.data:spring-data-jpa | 3.5.13 | Apache License, Version 2.0 |
-| org.springframework.data:spring-data-keyvalue | 3.5.13 | Apache License, Version 2.0 |
-| org.springframework.data:spring-data-redis | 3.5.13 | Apache License, Version 2.0 |
-| org.springframework.security:spring-security-config | 6.5.11 | Apache License, Version 2.0 |
-| org.springframework.security:spring-security-core | 6.5.11 | Apache License, Version 2.0 |
-| org.springframework.security:spring-security-crypto | 6.5.11 | Apache License, Version 2.0 |
-| org.springframework.security:spring-security-oauth2-core | 6.5.11 | Apache License, Version 2.0 |
-| org.springframework.security:spring-security-oauth2-jose | 6.5.11 | Apache License, Version 2.0 |
-| org.springframework.security:spring-security-oauth2-resource-server | 6.5.11 | Apache License, Version 2.0 |
-| org.springframework.security:spring-security-web | 6.5.11 | Apache License, Version 2.0 |
-| org.springframework:spring-aop | 6.2.19 | Apache License, Version 2.0 |
-| org.springframework:spring-aspects | 6.2.19 | Apache License, Version 2.0 |
-| org.springframework:spring-beans | 6.2.19 | Apache License, Version 2.0 |
-| org.springframework:spring-context | 6.2.19 | Apache License, Version 2.0 |
-| org.springframework:spring-context-support | 6.2.19 | Apache License, Version 2.0 |
-| org.springframework:spring-core | 6.2.19 | Apache License, Version 2.0 |
-| org.springframework:spring-expression | 6.2.19 | Apache License, Version 2.0 |
-| org.springframework:spring-jcl | 6.2.19 | Apache License, Version 2.0 |
-| org.springframework:spring-jdbc | 6.2.19 | Apache License, Version 2.0 |
-| org.springframework:spring-orm | 6.2.19 | Apache License, Version 2.0 |
-| org.springframework:spring-oxm | 6.2.19 | Apache License, Version 2.0 |
-| org.springframework:spring-tx | 6.2.19 | Apache License, Version 2.0 |
-| org.springframework:spring-web | 6.2.19 | Apache License, Version 2.0 |
-| org.springframework:spring-webmvc | 6.2.19 | Apache License, Version 2.0 |
-| org.webjars:swagger-ui | 5.30.1 | Apache-2.0 |
-| org.webjars:webjars-locator-lite | 1.1.3 | MIT |
-| org.yaml:snakeyaml | 2.4 | Apache License, Version 2.0 |
+| org.slf4j:slf4j-api | 2.0.20 | MIT |
+| org.snakeyaml:snakeyaml-engine | 3.0.1 | Apache License, Version 2.0 |
+| org.springdoc:springdoc-openapi-starter-common | 3.3.1 | The Apache License, Version 2.0 |
+| org.springdoc:springdoc-openapi-starter-webmvc-api | 3.3.1 | The Apache License, Version 2.0 |
+| org.springdoc:springdoc-openapi-starter-webmvc-ui | 3.3.1 | The Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-actuator | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-actuator-autoconfigure | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-autoconfigure | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-data-commons | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-data-jpa | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-data-redis | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-flyway | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-health | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-hibernate | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-http-converter | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-jackson | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-jarmode-tools | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-jdbc | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-jpa | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-mail | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-micrometer-metrics | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-micrometer-observation | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-netty | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-persistence | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-security | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-security-oauth2-resource-server | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-servlet | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-sql | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-tomcat | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-transaction | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-validation | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-web-server | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.boot:spring-boot-webmvc | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.data:spring-data-commons | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.data:spring-data-jpa | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.data:spring-data-keyvalue | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.data:spring-data-redis | 4.2.1 | Apache License, Version 2.0 |
+| org.springframework.security:spring-security-config | 7.2.1 | Apache License, Version 2.0 |
+| org.springframework.security:spring-security-core | 7.2.1 | Apache License, Version 2.0 |
+| org.springframework.security:spring-security-crypto | 7.2.1 | Apache License, Version 2.0 |
+| org.springframework.security:spring-security-oauth2-core | 7.2.1 | Apache License, Version 2.0 |
+| org.springframework.security:spring-security-oauth2-jose | 7.2.1 | Apache License, Version 2.0 |
+| org.springframework.security:spring-security-oauth2-resource-server | 7.2.1 | Apache License, Version 2.0 |
+| org.springframework.security:spring-security-web | 7.2.1 | Apache License, Version 2.0 |
+| org.springframework:spring-aop | 7.1.1 | Apache License, Version 2.0 |
+| org.springframework:spring-aspects | 7.1.1 | Apache License, Version 2.0 |
+| org.springframework:spring-beans | 7.1.1 | Apache License, Version 2.0 |
+| org.springframework:spring-context | 7.1.1 | Apache License, Version 2.0 |
+| org.springframework:spring-context-support | 7.1.1 | Apache License, Version 2.0 |
+| org.springframework:spring-core | 7.1.1 | Apache License, Version 2.0 |
+| org.springframework:spring-expression | 7.1.1 | Apache License, Version 2.0 |
+| org.springframework:spring-jdbc | 7.1.1 | Apache License, Version 2.0 |
+| org.springframework:spring-messaging | 7.1.1 | Apache License, Version 2.0 |
+| org.springframework:spring-orm | 7.1.1 | Apache License, Version 2.0 |
+| org.springframework:spring-oxm | 7.1.1 | Apache License, Version 2.0 |
+| org.springframework:spring-tx | 7.1.1 | Apache License, Version 2.0 |
+| org.springframework:spring-web | 7.1.1 | Apache License, Version 2.0 |
+| org.springframework:spring-webmvc | 7.1.1 | Apache License, Version 2.0 |
+| org.webjars:swagger-ui | 5.36.0 | Apache-2.0 |
+| org.webjars:webjars-locator-lite | 1.1.5 | MIT |
+| org.yaml:snakeyaml | 2.7 | Apache License, Version 2.0 |
 | redis.clients.authentication:redis-authx-core | 0.1.1-beta2 | MIT |
+| tools.jackson.core:jackson-core | 3.1.9 | The Apache Software License, Version 2.0 |
+| tools.jackson.core:jackson-databind | 3.1.9 | The Apache Software License, Version 2.0 |
+| tools.jackson.dataformat:jackson-dataformat-yaml | 3.1.9 | The Apache Software License, Version 2.0 |

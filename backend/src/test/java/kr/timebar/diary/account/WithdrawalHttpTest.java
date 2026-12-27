@@ -1,8 +1,8 @@
 // 탈퇴 신청·취소·30일 유예와 닫힌 계정의 차단, 최고 관리자 보호를 실제 보안 필터·JPA·SQL 트랜잭션으로 검증한다(탈퇴 설계 6절).
 package kr.timebar.diary.account;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.TimebarDiaryApplication;
 import kr.timebar.diary.auth.UserEntity;
 import org.junit.jupiter.api.AfterEach;
@@ -11,7 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpMethod;
@@ -79,7 +79,7 @@ class WithdrawalHttpTest {
 
     record Reply(int status, JsonNode body) {
         JsonNode data() { return body.path("data"); }
-        String message() { return body.path("message").asText(); }
+        String message() { return body.path("message").asString(); }
     }
     record Account(String id, String email, String access, String refresh) { }
 
@@ -110,7 +110,7 @@ class WithdrawalHttpTest {
     private Reply refresh(Account account) throws Exception { return call(HttpMethod.POST, "/api/auth/refresh", null, Map.of("refreshToken", account.refresh())); }
     private Account signedIn(String email) throws Exception {
         var data = login(email, PASSWORD).data();
-        return new Account(data.path("userId").asText(), email, data.path("accessToken").asText(), data.path("refreshToken").asText());
+        return new Account(data.path("userId").asString(), email, data.path("accessToken").asString(), data.path("refreshToken").asString());
     }
     private Account member() throws Exception {
         String email = UUID.randomUUID() + "@example.test";
@@ -135,8 +135,8 @@ class WithdrawalHttpTest {
 
         var first = withdraw(me, PASSWORD);
         assertEquals(200, first.status(), first.body().toString());
-        Instant requested = Instant.parse(first.data().path("requestedAt").asText());
-        assertEquals(requested.plus(GRACE), Instant.parse(first.data().path("closesAt").asText()));
+        Instant requested = Instant.parse(first.data().path("requestedAt").asString());
+        assertEquals(requested.plus(GRACE), Instant.parse(first.data().path("closesAt").asString()));
         assertEquals(first.data(), call(HttpMethod.GET, WITHDRAWAL, me.access(), null).data(), "저장한 뒤 읽어도 같은 시각이다");
 
         now(requested.plus(Duration.ofDays(5)));
@@ -160,7 +160,7 @@ class WithdrawalHttpTest {
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Seoul"));
         try {
             var me = member();
-            String requested = withdraw(me, PASSWORD).data().path("requestedAt").asText();
+            String requested = withdraw(me, PASSWORD).data().path("requestedAt").asString();
             String stored = jdbc.queryForObject("SELECT CAST(wd_req_utc AS VARCHAR(40)) FROM users WHERE id=?", String.class, me.id());
             assertEquals(Instant.parse(requested), Instant.parse(stored.replace(' ', 'T') + "Z"));
         } finally { TimeZone.setDefault(zone); }
@@ -169,9 +169,9 @@ class WithdrawalHttpTest {
     @Test void thirtyDaysAfterTheRequestTheAccountIsShutOut() throws Exception {
         var me = member();
         var item = call(HttpMethod.POST, "/api/work/portfolio", me.access(), Map.of("title", "공개 항목", "kind", "사례"));
-        var link = call(HttpMethod.POST, "/api/work/portfolio-links", me.access(), Map.of("itemIds", List.of(item.data().path("id").asText())));
-        String publicUrl = link.data().path("url").asText();
-        Instant requested = Instant.parse(withdraw(me, PASSWORD).data().path("requestedAt").asText());
+        var link = call(HttpMethod.POST, "/api/work/portfolio-links", me.access(), Map.of("itemIds", List.of(item.data().path("id").asString())));
+        String publicUrl = link.data().path("url").asString();
+        Instant requested = Instant.parse(withdraw(me, PASSWORD).data().path("requestedAt").asString());
 
         now(requested.plus(GRACE).minus(TICK));
         assertEquals(200, call(HttpMethod.GET, publicUrl, null, null).status());

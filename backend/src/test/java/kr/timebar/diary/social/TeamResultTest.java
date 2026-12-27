@@ -1,7 +1,7 @@
 // 팀 결과물의 권한·한 번만 가져오기·공개 승인·알림·상한과 API 경로를 실제 SQL 저장으로 검증한다(PR-26 ③).
 package kr.timebar.diary.social;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ApiExceptionHandler;
@@ -169,7 +169,7 @@ class TeamResultTest {
         String base = "/api/share/groups/" + g + "/team-results";
         String created = mvc.perform(post(base).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body())))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String one = base + "/" + mapper.readTree(created).path("data").path("id").asText();
+        String one = base + "/" + mapper.readTree(created).path("data").path("id").asString();
         mvc.perform(get(base)).andExpect(status().isOk()).andExpect(jsonPath("$.data[0].copied").value(false));
         mvc.perform(put(one).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body("version", 1))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(2));

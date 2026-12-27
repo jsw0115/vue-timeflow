@@ -54,7 +54,7 @@ Docker named pipe 접근 거부는 엔진 미준비·계정 권한을 먼저 확
 | 필수 | Xcode Command Line Tools | 최신 | git·컴파일 도구 | `xcode-select --install` | `git --version` |
 | 필수 | Homebrew | 최신 | 아래 도구 설치 | [Homebrew](https://brew.sh) 안내의 설치 명령 | `brew --version` |
 | 필수 | Node.js(fnm으로 관리) | 22.12 이상, npm 10 이상(`frontend/.nvmrc` 22) | 화면(Vue) 개발·빌드 | `brew install fnm`, `fnm install 22`, `fnm use 22` | `node --version`, `frontend`에서 `npm run check:node` |
-| 필수 | JDK(Temurin) | 17 | 메인 API(Spring Boot 3.5.16) | `brew install --cask temurin@17` | `java -version` |
+| 필수 | JDK(Temurin) | 17 | 메인 API(Spring Boot 4.2.1) | `brew install --cask temurin@17` | `java -version` |
 | 필수 | Docker Desktop | 최신 | 격리 MySQL 8.4·Redis 7.4 | [Docker Desktop Mac 안내](https://docs.docker.com/desktop/setup/install/mac-install/)에서 칩에 맞게 설치 | `docker compose version` |
 | 필수 | Python | 3.10 이상 | 문서·에이전트 보조 스크립트 | `brew install python@3.12` | `python3 --version` |
 | 선택 | Xcode + CocoaPods | 최신 | iOS 앱(`frontend/ios/App/Podfile`) | App Store에서 Xcode, `brew install cocoapods` | `pod --version` |
@@ -70,7 +70,7 @@ JDK는 `~/.zshrc`에 `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`을 더�
 | 항목 | 받는 시점 | 내용 |
 | --- | --- | --- |
 | 화면 패키지 | `frontend`에서 `npm ci` | Vue 3.5·Vue Router 4.6·Vite 6·Capacitor 7·Electron 41 등(`package-lock.json` 기준) |
-| Gradle·서버 라이브러리 | `backend`에서 `./gradlew` 첫 실행 | Gradle 8.14.3(Wrapper), Spring Boot 3.5.16 의존성 |
+| Gradle·서버 라이브러리 | `backend`에서 `./gradlew` 첫 실행 | Gradle 8.14.3(Wrapper), Spring Boot 4.2.1 의존성 |
 | MySQL·Redis | `docker compose -f infra/chat/compose.yml up -d --wait` 첫 실행 | `mysql:8.4`, `redis:7.4-alpine` 이미지 |
 
 설치 순서: Xcode Command Line Tools → Homebrew → Node 22 → JDK 17 → Docker Desktop → Python 3.10 이상 → 저장소 clone → `npm ci` → `./gradlew` → `docker compose up`. 아래는 단계별 설명입니다.

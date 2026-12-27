@@ -1,8 +1,8 @@
 // 로그인 기기 표시의 별도 잠금, refresh 토큰 묶음(로그아웃·120초 재사용), 비밀번호 변경이 주는 새 토큰을 실제 보안 필터·SQL 트랜잭션으로 검증한다(IMP-065, DEC-174).
 package kr.timebar.diary.auth;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.Cookie;
@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -82,7 +82,7 @@ class LoginSessionHttpTest {
 
     record Reply(int status, JsonNode body, String setCookie, Cookie cookie, String cacheControl) {
         JsonNode data() { return body.path("data"); }
-        String message() { return body.path("message").asText(); }
+        String message() { return body.path("message").asString(); }
     }
     /** 로그인 한 번. device는 그때 받은 기기 표시다. */
     record Signed(String id, String email, String access, String refresh, Cookie device) { }
@@ -114,7 +114,7 @@ class LoginSessionHttpTest {
         var reply = login(email, PASSWORD, null);
         assertEquals(200, reply.status(), reply.body().toString());
         var data = reply.data();
-        return new Signed(data.path("userId").asText(), email, data.path("accessToken").asText(), data.path("refreshToken").asText(), reply.cookie());
+        return new Signed(data.path("userId").asString(), email, data.path("accessToken").asString(), data.path("refreshToken").asString(), reply.cookie());
     }
     private Signed member() throws Exception {
         String email = UUID.randomUUID() + "@example.test";
@@ -130,7 +130,7 @@ class LoginSessionHttpTest {
     private String next(String refreshToken) throws Exception {
         var reply = refresh(refreshToken);
         assertEquals(200, reply.status(), reply.body().toString());
-        return reply.data().path("refreshToken").asText();
+        return reply.data().path("refreshToken").asString();
     }
     private void dead(String... tokens) throws Exception {
         for (String token : tokens) assertEquals(401, refresh(token).status());
@@ -167,10 +167,10 @@ class LoginSessionHttpTest {
         var again = refresh(me.refresh());
 
         assertEquals(200, again.status(), again.body().toString());
-        assertEquals(first.data().path("refreshToken").asText(), again.data().path("refreshToken").asText());
+        assertEquals(first.data().path("refreshToken").asString(), again.data().path("refreshToken").asString());
         assertEquals(rows, rows(), "재사용은 토큰 줄을 늘리지 않는다");
         dead(me.refresh());
-        String second = again.data().path("refreshToken").asText();
+        String second = again.data().path("refreshToken").asString();
         assertEquals(family(me.refresh()), family(second));
         next(second);
     }
@@ -328,7 +328,7 @@ class LoginSessionHttpTest {
             for (var future : replies) {
                 var reply = future.get(30, TimeUnit.SECONDS);
                 statuses.add(reply.status());
-                if (reply.status() == 200) tokens.add(reply.data().path("refreshToken").asText());
+                if (reply.status() == 200) tokens.add(reply.data().path("refreshToken").asString());
             }
             Collections.sort(statuses);
             assertEquals(List.of(200, 200, 401), statuses);
@@ -359,13 +359,13 @@ class LoginSessionHttpTest {
 
         assertEquals(200, changed.status());
         assertEquals(2, changed.data().size(), "accessToken과 refreshToken만 준다");
-        String access = changed.data().path("accessToken").asText(), refresh = changed.data().path("refreshToken").asText();
+        String access = changed.data().path("accessToken").asString(), refresh = changed.data().path("refreshToken").asString();
         assertEquals(200, profile(access));
         assertEquals(List.of(TokenHashSupporter.sha256Hex(refresh)), live(me.id()));
         assertNotEquals(family(me.refresh()), family(refresh), "앞 로그인의 묶음을 잇지 않는다");
         var renewed = refresh(refresh);
         assertEquals(200, renewed.status());
-        assertEquals(200, profile(renewed.data().path("accessToken").asText()));
+        assertEquals(200, profile(renewed.data().path("accessToken").asString()));
     }
 
     @Test void otherDevicesAndTheOldTokensAreSignedOut() throws Exception {
@@ -504,12 +504,12 @@ class LoginSessionHttpTest {
                     var renewed = future.get(30, TimeUnit.SECONDS);
                     assertTrue(renewed.status() == 200 || renewed.status() == 401, "갱신 " + renewed.status());
                     if (renewed.status() == 200) {
-                        dead(renewed.data().path("refreshToken").asText());
-                        assertEquals(401, profile(renewed.data().path("accessToken").asText()));
+                        dead(renewed.data().path("refreshToken").asString());
+                        assertEquals(401, profile(renewed.data().path("accessToken").asString()));
                     }
                 }
-                assertEquals(List.of(TokenHashSupporter.sha256Hex(changed.data().path("refreshToken").asText())), live(me.id()));
-                next(changed.data().path("refreshToken").asText());
+                assertEquals(List.of(TokenHashSupporter.sha256Hex(changed.data().path("refreshToken").asString())), live(me.id()));
+                next(changed.data().path("refreshToken").asString());
             }
         } finally { pool.shutdownNow(); }
     }
