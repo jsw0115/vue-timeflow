@@ -1,15 +1,18 @@
 <script setup>
-import { donutBackground, legendMark } from '../../design-system/donut.mjs'
-import { bodyLocale, tr, unit as unitText } from '../../store/locale'
+import { CATEGORY_COLORS, donutBackground, groupSlices } from '../../design-system/donut.mjs'
+import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { appearance } from '../../store/appearance'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import { session } from '../../features/auth/session.js'
+import { apiRequest } from '../../features/auth/apiRequest.js'
 import { statsClient } from '../../features/stats/stats.js'
-import { FIGURES, RANGES as SERVER_RANGES, figureSummary, sourcePath, statsErrorText } from '../../features/stats/statsClient.mjs'
+import { FIGURES, RANGES as SERVER_RANGES, categoryShares, figureSummary, formatMinutes, groupRows, sourcePath, statsErrorText } from '../../features/stats/statsClient.mjs'
+import { FOCUS_WEEKS, ITEM_LABELS, WEEK_FOCUS_TARGET, godlifeScore, goldenHour, hourTotals, longestRun, routineRates, routinesWithHistory, useLoad, weekdayTotals } from '../../features/stats/godlife.mjs'
+import { accountToday, addDays } from '../../features/quickInput/parseQuickInput.mjs'
 import {
   STATS_CATALOG,
   statsState,
@@ -20,8 +23,8 @@ import {
 import PageActions from '../../components/PageActions.vue'
 
 /**
- * 통계 보드 — 포틀릿을 사용자가 직접 켜고 끄고 순서를 바꾼다.
- * 기본 구성은 J/P/B 모드 템플릿에서 오고, 바꾸면 그 모드에만 저장된다.
+ * 통계 보드 — 포틀릿을 사용자가 직접 켜고 끄고 순서를 바꾼다. 바꾼 구성은 이 브라우저에 저장한다.
+ * 모든 수치는 로그인 계정의 실제 기록이다. 로그아웃이면 예시 대신 로그인 안내만 보인다.
  */
 const RANGES = ['이번 주', '이번 달', '올해']
 const range = ref('이번 주')
@@ -29,71 +32,93 @@ const showConfig = ref(false)
 
 // 점수 숨기기(UF-136)를 켜면 갓생 점수 포틀릿을 빼고 보인다. 저장된 구성은 바꾸지 않는다
 const visible = computed(() => statsState.portlets.filter((p) => p.visible && !(appearance.hideScores && p.id === 'godlifeScore')))
-const scale = computed(() => ({ '이번 주': 1, '이번 달': 4.3, 올해: 52 })[range.value])
-const unit = computed(() => ({ '이번 주': '주', '이번 달': '월', 올해: '년' })[range.value])
 
-// 한눈에 보기는 로그인 계정의 실제 기록으로 서버가 집계한 수치다. 수치를 누르면 그 수치를 만든 원본 목록으로 간다(PR-10 6단계, UF-118)
+// 모든 포틀릿은 고른 기간의 로그인 계정 기록만 보인다. 루틴 이력과 실제 기록은 그것을 쓰는 포틀릿이 켜져 있을 때만 읽는다
 const router = useRouter()
 const serverRange = computed(() => SERVER_RANGES.find((r) => r.label === range.value)?.id ?? 'week')
-const stats = ref(null)
-const statsStatus = ref('idle')
-const statsError = ref('')
-async function loadStats() {
-  if (!session.userId) { stats.value = null; statsStatus.value = 'idle'; return }
-  statsStatus.value = 'loading'
-  statsError.value = ''
-  try { stats.value = await statsClient.dashboard(serverRange.value); statsStatus.value = 'ready' } catch (e) { statsError.value = statsErrorText(e); statsStatus.value = 'error' }
-}
-watch(() => [session.userId, serverRange.value], loadStats, { immediate: true })
-const figures = computed(() => (stats.value ? FIGURES.map((f) => figureSummary(stats.value, f.key, tr)) : []))
+const account = () => session.userId || ''
+const period = useLoad(() => account() && `${account()}|${serverRange.value}`, () => statsClient.dashboard(serverRange.value))
+const stats = computed(() => period.data)
+const shows = (...ids) => visible.value.some((p) => ids.includes(p.id))
+const routines = useLoad(
+  () => (stats.value && shows('routineRate', 'godlifeScore') ? `${account()}|${stats.value.from}|${stats.value.to}` : ''),
+  () => routinesWithHistory(apiRequest, stats.value.from, stats.value.to),
+)
+const recordings = useLoad(() => (shows('hourHeat') ? account() : ''), () => apiRequest('/api/planner/recordings'))
+
+const figures = computed(() => FIGURES.map((f) => figureSummary(stats.value, f.key, tr)))
 function openSource(key) {
   router.push(sourcePath(key, serverRange.value, stats.value))
 }
 
-const CATEGORIES = [
-  { label: '업무', minutes: 252 },
-  { label: '공부', minutes: 132 },
-  { label: '건강', minutes: 108 },
-  { label: '휴식', minutes: 108 },
-]
-const CATEGORY_TOTAL = CATEGORIES.reduce((s, c) => s + c.minutes, 0)
-const share = (c) => (c.minutes / CATEGORY_TOTAL) * 100
-const totalMinutes = computed(() => Math.round(CATEGORY_TOTAL * scale.value))
-const donut = donutBackground(CATEGORIES.map((c) => ({ label: c.label, value: c.minutes })))
+const time = (minutes) => formatMinutes(minutes, tr)
+// 사용자가 지은 분류 이름은 번역하지 않는다
+const categoryName = (label) => (label === '그 외' || Object.prototype.hasOwnProperty.call(CATEGORY_COLORS, label) ? tr(label) : label)
+const slices = computed(() => groupSlices(categoryShares(stats.value).map((c) => ({ label: c.category, value: c.actualMinutes }))))
+const sliceTotal = computed(() => slices.value.reduce((sum, c) => sum + c.value, 0))
+const percent = (value, total) => Math.round((value / total) * 100)
 
-const WEEKDAYS = [
-  { d: '월', v: 82 }, { d: '화', v: 64 }, { d: '수', v: 91 }, { d: '목', v: 55 },
-  { d: '금', v: 73 }, { d: '토', v: 38 }, { d: '일', v: 47 },
-]
-const HOURS = Array.from({ length: 24 }, (_, h) => ({
-  h,
-  v: Math.round(Math.abs(Math.sin((h + 2) * 0.7)) * (h >= 7 && h <= 23 ? 100 : 18)),
-}))
-const PLAN_ACTUAL = [
-  { label: '업무', plan: 70, actual: 60 },
-  { label: '건강', plan: 40, actual: 48 },
-  { label: '공부', plan: 30, actual: 18 },
-  { label: '휴식', plan: 20, actual: 22 },
-]
-const ROUTINES = [
-  { name: '물 2L 마시기', rate: 92 },
-  { name: '하루 회고 5분', rate: 78 },
-  { name: '영어 단어 20개', rate: 61 },
-  { name: '아침 스트레칭', rate: 44 },
-]
-const FOCUS_TREND = [120, 150, 96, 180, 210, 165, 190]
-const THROUGHPUT = [
-  { label: '완료', values: [6, 8, 5, 9, 7, 4, 6] },
-  { label: '이월', values: [2, 1, 3, 1, 2, 3, 1] },
-]
+const planRows = computed(() => {
+  const rows = categoryShares(stats.value).filter((c) => c.plannedMinutes || c.actualMinutes)
+  const max = Math.max(...rows.flatMap((c) => [c.plannedMinutes, c.actualMinutes]))
+  return rows.map((c) => ({ ...c, planWidth: (c.plannedMinutes / max) * 100 + '%', actualWidth: (c.actualMinutes / max) * 100 + '%' }))
+})
 
-function hm(min) {
-  return tr('{n}시간 {m}분', { n: Math.floor(min / 60), m: min % 60 })
+// 요일·날짜·달 이름은 본문 언어로 보인다. 2024-01-01은 월요일이다
+const dateText = (date, options) => formatDate(new Date(date + 'T12:00:00'), bodyLocale.value, options)
+const BUCKETS = {
+  week: ['day', { weekday: 'short' }],
+  month: ['week', { month: 'numeric', day: 'numeric' }],
+  year: ['month', { month: 'short' }],
 }
-// 요일 이름(월요일부터)은 본문 언어로 보인다. 2024-01-01은 월요일이다
-const weekdayName = (i) => (bodyLocale.value === 'ko' ? WEEKDAYS[i].d : formatDate(new Date(2024, 0, 1 + i), bodyLocale.value, { weekday: 'short' }))
-const maxFocus = Math.max(...FOCUS_TREND)
-const focusPath = FOCUS_TREND.map((v, i) => (i * 100) / (FOCUS_TREND.length - 1) + ',' + (60 - (v / maxFocus) * 55)).join(' ')
+function bars(rows, text) {
+  const max = Math.max(1, ...rows.map((r) => r.value))
+  return rows.map((r) => ({ ...r, height: (r.value / max) * 100 + '%', text: text(r.value) }))
+}
+function bucketBars(rows, to, text) {
+  const [unit, options] = BUCKETS[serverRange.value]
+  return bars(groupRows(rows, unit, stats.value.from, to).map((b) => ({ label: dateText(b.from, options), value: b.minutes })), text)
+}
+const charts = computed(() => {
+  const { from, to, timeZone, dayStartHour, sources, totalTasks } = stats.value
+  const today = accountToday({ timeZone, startHour: dayStartHour })
+  // 아직 오지 않은 구간을 0분으로 그리면 줄어든 것처럼 보인다
+  const passed = today < to ? today : to
+  const focusTotal = sources.focus.reduce((sum, r) => sum + r.minutes, 0)
+  const done = sources.tasks.filter((r) => r.done && r.date).map((r) => ({ date: r.date, minutes: 1 }))
+  return {
+    weekdayBar: {
+      empty: sources.actual.length ? '' : tr('이 기간에 실제 기록이 없어요. 플래너에서 실제 기록을 남기면 여기에 보여요.'),
+      summary: tr('합계 {time}', { time: time(sources.actual.reduce((sum, r) => sum + r.minutes, 0)) }),
+      bars: bars(weekdayTotals(sources.actual).map((value, i) => ({ label: dateText(addDays('2024-01-01', i), { weekday: 'short' }), value })), time),
+      note: tr('실제 기록 시간을 요일별로 더했어요.'),
+    },
+    focusTrend: {
+      empty: sources.focus.length && from <= passed ? '' : tr('이 기간에 집중 기록이 없어요. 집중 시간을 기록하면 여기에 보여요.'),
+      summary: tr('합계 {time}', { time: time(focusTotal) }),
+      bars: sources.focus.length && from <= passed ? bucketBars(sources.focus, passed, time) : [],
+      note: tr('합계 {time} · 아직 오지 않은 날은 빼고 보여요.', { time: time(focusTotal) }),
+    },
+    taskThroughput: {
+      empty: totalTasks ? '' : tr('이 기간에 마감인 할 일이 없어요. 할 일에 마감일을 정하면 여기에 보여요.'),
+      summary: tr('{n}개', { n: done.length }),
+      bars: bucketBars(done, to, (n) => tr('{n}개', { n })),
+      note: tr('마감일이 이 기간인 할 일 중 완료한 수예요. 완료한 날이 아니라 마감일에 놓아요.'),
+    },
+  }
+})
+
+const streak = computed(() => {
+  const dates = stats.value.sources.actual.map((r) => r.date)
+  return { days: new Set(dates).size, longest: longestRun(dates) }
+})
+
+const hours = computed(() => (recordings.data ? hourTotals(recordings.data, stats.value) : null))
+const golden = computed(() => (hours.value ? goldenHour(hours.value) : null))
+const heatMax = computed(() => Math.max(1, ...(hours.value?.minutes ?? [])))
+
+const rates = computed(() => (routines.data ? routineRates(routines.data, stats.value.from, stats.value.to) : []))
+const score = computed(() => (routines.data ? godlifeScore(stats.value, routines.data, FOCUS_WEEKS[serverRange.value]) : null))
 </script>
 
 <template>
@@ -106,117 +131,131 @@ const focusPath = FOCUS_TREND.map((v, i) => (i * 100) / (FOCUS_TREND.length - 1)
     </span>
     <PageActions><button class="primary" @click="showConfig = true">{{ tr('포틀릿 구성') }}</button></PageActions>
   </div>
-  <p class="input-field-help stat-demo-note" role="note">{{ tr('한눈에 보기 밖의 포틀릿은 아직 시연 데이터예요. 실제 기록으로 계산한 수치는 한눈에 보기에 있어요.') }}</p>
 
-  <div class="stats-board">
+  <section v-if="!session.userId" class="card empty-state">
+    <p>{{ tr('로그인하면 내 계정의 실제 기록으로 계산한 수치를 볼 수 있어요. 수치를 누르면 그 수치를 만든 기록이 보여요.') }}</p>
+    <TbButton variant="primary" to="/auth/login">{{ tr('로그인') }}</TbButton>
+  </section>
+  <section v-else-if="period.loading" class="card empty-state" role="status">
+    <p>{{ tr('수치를 불러오는 중이에요.') }}</p>
+  </section>
+  <section v-else-if="period.error" class="card empty-state" role="alert">
+    <p>{{ tr(statsErrorText(period.error)) }}</p>
+    <button type="button" class="button-secondary" @click="period.reload">{{ tr('다시 시도') }}</button>
+  </section>
+  <div v-else-if="stats" class="stats-board">
     <template v-for="p in visible" :key="p.id">
       <!-- 한눈에 보기 -->
       <section v-if="p.id === 'summary'" class="card stats-portlet wide">
         <h3>{{ tr(STATS_CATALOG.summary.title) }}</h3>
-        <p v-if="!session.userId" class="form-note">{{ tr('로그인하면 내 계정의 실제 기록으로 계산한 수치를 볼 수 있어요. 수치를 누르면 그 수치를 만든 기록이 보여요.') }}</p>
-        <p v-else-if="statsStatus === 'loading' && !stats" class="input-field-help" role="status">{{ tr('수치를 불러오는 중이에요.') }}</p>
-        <p v-else-if="statsStatus === 'error'" class="input-field-help" data-state="error" role="alert">{{ tr(statsError) }} <button type="button" class="button-secondary" @click="loadStats">{{ tr('다시 시도') }}</button></p>
-        <template v-else-if="stats">
-          <div class="stat-figures">
-            <button v-for="f in figures" :key="f.key" type="button" class="stat-figure" @click="openSource(f.key)">
-              <span>{{ f.label }}</span>
-              <b :class="f.empty ? 'stat-figure-empty' : 'figure'">{{ f.text }}</b>
-              <small>{{ tr('기록 {n}건 · 원본 보기', { n: f.count }) }}</small>
-            </button>
-          </div>
-          <p class="input-field-help stat-meta">{{ tr('집계 기간') }} <span class="figure">{{ figures[0].period }}</span> · {{ figures[0].zone }}</p>
-        </template>
+        <div class="stat-figures">
+          <button v-for="f in figures" :key="f.key" type="button" class="stat-figure" @click="openSource(f.key)">
+            <span>{{ f.label }}</span>
+            <b :class="f.empty ? 'stat-figure-empty' : 'figure'">{{ f.text }}</b>
+            <small>{{ tr('기록 {n}건 · 원본 보기', { n: f.count }) }}</small>
+          </button>
+        </div>
+        <p class="input-field-help stat-meta">{{ tr('집계 기간') }} <span class="figure">{{ figures[0].period }}</span> · {{ figures[0].zone }}</p>
       </section>
 
       <!-- 카테고리 도넛 -->
       <section v-else-if="p.id === 'categoryDonut'" class="card stats-portlet">
         <h3>{{ tr(STATS_CATALOG.categoryDonut.title) }}</h3>
-        <div class="donut-wrap">
-          <div class="donut" :style="{ background: donut }">
-            <span class="figure">{{ Math.round(totalMinutes / 60) }}h</span>
+        <p v-if="!slices.length" class="empty-state">{{ tr('이 기간에 실제 기록이 없어요. 플래너에서 실제 기록을 남기면 여기에 보여요.') }}</p>
+        <div v-else class="donut-wrap">
+          <div class="donut" :style="{ background: donutBackground(slices) }">
+            <span class="figure">{{ sliceTotal < 60 ? sliceTotal + 'm' : Math.floor(sliceTotal / 60) + 'h' }}</span>
           </div>
           <ul class="donut-legend">
-            <li v-for="c in CATEGORIES" :key="c.label">
-              <i :style="{ background: legendMark(c.label) }"></i>{{ tr(c.label) }}
-              <b class="figure">{{ Math.round(share(c)) }}%</b>
+            <li v-for="c in slices" :key="c.label">
+              <i :style="{ background: c.mark }"></i>{{ categoryName(c.label) }}
+              <b class="figure">{{ percent(c.value, sliceTotal) }}%</b>
             </li>
           </ul>
         </div>
       </section>
 
-      <!-- 요일별 패턴 -->
-      <section v-else-if="p.id === 'weekdayBar'" class="card stats-portlet">
-        <h3>{{ tr(STATS_CATALOG.weekdayBar.title) }}</h3>
-        <div class="chart" style="margin-top: 12px">
-          <div v-for="(w, i) in WEEKDAYS" :key="w.d"><b :style="{ height: w.v + '%' }"></b><small>{{ weekdayName(i) }}</small></div>
-        </div>
+      <!-- 요일별 패턴 · 집중 시간 추이 · 할 일 처리량 -->
+      <section v-else-if="charts[p.id]" class="card stats-portlet">
+        <h3>{{ tr(STATS_CATALOG[p.id].title) }}</h3>
+        <p v-if="charts[p.id].empty" class="empty-state">{{ charts[p.id].empty }}</p>
+        <template v-else>
+          <div class="chart" role="img" :aria-label="tr(STATS_CATALOG[p.id].title) + ' · ' + charts[p.id].summary">
+            <div v-for="(c, i) in charts[p.id].bars" :key="i"><b :style="{ height: c.height }"></b><small>{{ c.label }}</small></div>
+          </div>
+          <details class="chart-values">
+            <summary>{{ tr('값 보기') }}</summary>
+            <ul><li v-for="(c, i) in charts[p.id].bars" :key="i">{{ c.label }} {{ c.text }}</li></ul>
+          </details>
+          <p class="form-note">{{ charts[p.id].note }}</p>
+        </template>
       </section>
 
       <!-- 시간대 히트맵 -->
       <section v-else-if="p.id === 'hourHeat'" class="card stats-portlet wide">
         <h3>{{ tr(STATS_CATALOG.hourHeat.title) }}</h3>
-        <div class="heat-row">
-          <i v-for="h in HOURS" :key="h.h" :style="{ opacity: 0.12 + (h.v / 100) * 0.88 }" :title="tr('{h}시 · {v}', { h: h.h, v: h.v })"></i>
-        </div>
-        <div class="heat-axis"><span>{{ tr('0시') }}</span><span>{{ tr('6시') }}</span><span>{{ tr('12시') }}</span><span>{{ tr('18시') }}</span><span>{{ tr('23시') }}</span></div>
+        <p v-if="recordings.loading" class="form-note" role="status">{{ tr('실제 기록을 불러오는 중이에요.') }}</p>
+        <p v-else-if="recordings.error" class="input-field-help" data-state="error" role="alert">{{ tr(statsErrorText(recordings.error)) }} <button type="button" class="button-secondary" @click="recordings.reload">{{ tr('다시 시도') }}</button></p>
+        <p v-else-if="!hours?.total" class="empty-state">{{ tr('이 기간에 끝낸 실제 기록이 없어요. 플래너에서 실제 기록을 남기면 여기에 보여요.') }}</p>
+        <template v-else>
+          <div class="heat-row" role="img" :aria-label="tr(STATS_CATALOG.hourHeat.title) + ' · ' + tr('합계 {time}', { time: time(hours.total) })">
+            <i v-for="(m, h) in hours.minutes" :key="h" :style="{ opacity: 0.12 + (m / heatMax) * 0.88 }" :title="tr('{h}시 · {v}', { h, v: time(m) })"></i>
+          </div>
+          <div class="heat-axis" aria-hidden="true"><span>{{ tr('0시') }}</span><span>{{ tr('6시') }}</span><span>{{ tr('12시') }}</span><span>{{ tr('18시') }}</span><span>{{ tr('23시') }}</span></div>
+          <details class="chart-values">
+            <summary>{{ tr('값 보기') }}</summary>
+            <ul><template v-for="(m, h) in hours.minutes" :key="h"><li v-if="m">{{ tr('{h}시 · {v}', { h, v: time(m) }) }}</li></template></ul>
+          </details>
+          <p class="form-note">{{ golden === null ? tr('기록한 날이 3일, 합계 3시간이 되면 가장 많이 기록한 시각을 알려 드려요.') : tr('{hour}에 기록이 가장 많았어요.', { hour: tr('{h}시', { h: golden }) }) }} {{ tr('끝낸 실제 기록의 시각으로 계산해요.') }}</p>
+        </template>
       </section>
 
       <!-- 계획 대비 실제 -->
       <section v-else-if="p.id === 'planVsActual'" class="card stats-portlet">
         <h3>{{ tr(STATS_CATALOG.planVsActual.title) }}</h3>
-        <div class="chart" style="margin-top: 12px">
-          <div v-for="b in PLAN_ACTUAL" :key="b.label"><i :style="{ height: b.plan + '%' }"></i><b :style="{ height: b.actual + '%' }"></b><small>{{ tr(b.label) }}</small></div>
-        </div>
-        <div class="chart-legend"><span><i class="swatch plan"></i>{{ tr('계획') }}</span><span><i class="swatch actual"></i>{{ tr('실제 기록') }}</span></div>
+        <p v-if="!planRows.length" class="empty-state">{{ tr('이 기간에 계획이나 실제 기록이 없어요. 플래너에 남기면 여기에 보여요.') }}</p>
+        <template v-else>
+          <div v-for="c in planRows" :key="c.category" class="plan-row">
+            <span>{{ categoryName(c.category) }}<small>{{ tr('계획 {plan} · 실제 기록 {actual}', { plan: time(c.plannedMinutes), actual: time(c.actualMinutes) }) }}</small></span>
+            <span class="plan-bars" aria-hidden="true"><i :style="{ width: c.planWidth }"></i><b :style="{ width: c.actualWidth }"></b></span>
+          </div>
+          <div class="chart-legend"><span><i class="swatch plan"></i>{{ tr('계획') }}</span><span><i class="swatch actual"></i>{{ tr('실제 기록') }}</span></div>
+        </template>
       </section>
 
       <!-- 연속 기록 -->
       <section v-else-if="p.id === 'streak'" class="card stats-portlet">
         <h3>{{ tr(STATS_CATALOG.streak.title) }}</h3>
-        <div class="metrics" style="--metric-cols: 2; margin-top: 12px">
-          <article><span>{{ tr('현재 연속') }}</span><b class="figure">12<small>{{ unitText('일') }}</small></b></article>
-          <article><span>{{ tr('최장 연속') }}</span><b class="figure">31<small>{{ unitText('일') }}</small></b></article>
-        </div>
-        <p class="form-note">{{ tr('이월한 날이 있어도 연속은 끊기지 않아요.') }}</p>
-      </section>
-
-      <!-- 루틴 달성률 -->
-      <section v-else-if="p.id === 'routineRate'" class="card stats-portlet">
-        <h3>{{ tr(STATS_CATALOG.routineRate.title) }}</h3>
-        <div v-for="r in ROUTINES" :key="r.name" class="rate-row">
-          <span>{{ tr(r.name) }}</span>
-          <div class="progress"><em :style="{ width: r.rate + '%' }"></em></div>
-          <b class="figure">{{ r.rate }}%</b>
-        </div>
-      </section>
-
-      <!-- 집중 시간 추이 -->
-      <section v-else-if="p.id === 'focusTrend'" class="card stats-portlet">
-        <h3>{{ tr(STATS_CATALOG.focusTrend.title) }}</h3>
-        <svg viewBox="0 0 100 60" preserveAspectRatio="none" class="spark">
-          <polyline :points="focusPath" fill="none" stroke="var(--color-data)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        <p class="form-note">{{ tr({ 주: '최근 7일 · 평균 {avg}', 월: '최근 7월 · 평균 {avg}', 년: '최근 7년 · 평균 {avg}' }[unit], { avg: hm(Math.round(FOCUS_TREND.reduce((a, b) => a + b, 0) / FOCUS_TREND.length)) }) }}</p>
-      </section>
-
-      <!-- 할 일 처리량 -->
-      <section v-else-if="p.id === 'taskThroughput'" class="card stats-portlet">
-        <h3>{{ tr(STATS_CATALOG.taskThroughput.title) }}</h3>
-        <div class="chart" style="margin-top: 12px">
-          <div v-for="(v, i) in THROUGHPUT[0].values" :key="i">
-            <i :style="{ height: THROUGHPUT[1].values[i] * 10 + '%' }"></i>
-            <b :style="{ height: v * 10 + '%' }"></b>
-            <small>{{ i + 1 }}</small>
+        <p v-if="!streak.days" class="empty-state">{{ tr('이 기간에 실제 기록이 없어요. 플래너에서 실제 기록을 남기면 여기에 보여요.') }}</p>
+        <template v-else>
+          <div class="metrics" style="--metric-cols: 2; margin-top: 12px">
+            <article><span>{{ tr('기록한 날') }}</span><b class="figure">{{ tr('{n}일', { n: streak.days }) }}</b></article>
+            <article><span>{{ tr('최장 연속') }}</span><b class="figure">{{ tr('{n}일', { n: streak.longest }) }}</b></article>
           </div>
-        </div>
-        <div class="chart-legend"><span><i class="swatch plan"></i>{{ tr('이월') }}</span><span><i class="swatch actual"></i>{{ tr('완료') }}</span></div>
+          <p class="form-note">{{ tr('고른 기간 안의 실제 기록으로 세요.') }}</p>
+        </template>
       </section>
 
-      <!-- 갓생 점수 -->
-      <section v-else-if="p.id === 'godlifeScore'" class="card stats-portlet">
-        <h3>{{ tr(STATS_CATALOG.godlifeScore.title) }}</h3>
-        <b class="figure godlife-score">{{ Math.round(78 + scale) }}</b>
-        <p class="form-note">{{ tr('루틴 40% · 집중 35% · 기록 25% 가중 합산') }}</p>
+      <!-- 루틴 달성률 · 갓생 점수는 루틴 이력을 함께 쓴다 -->
+      <section v-else-if="p.id === 'routineRate' || p.id === 'godlifeScore'" class="card stats-portlet">
+        <h3>{{ tr(STATS_CATALOG[p.id].title) }}</h3>
+        <p v-if="routines.loading" class="form-note" role="status">{{ tr('루틴 기록을 불러오는 중이에요.') }}</p>
+        <p v-else-if="routines.error" class="input-field-help" data-state="error" role="alert">{{ tr(statsErrorText(routines.error)) }} <button type="button" class="button-secondary" @click="routines.reload">{{ tr('다시 시도') }}</button></p>
+        <template v-else-if="p.id === 'routineRate'">
+          <p v-if="!rates.length" class="empty-state">{{ tr('이 기간에 셀 루틴 기록이 없어요. 루틴을 만들고 완료하면 여기에 보여요.') }}</p>
+          <div v-for="r in rates" :key="r.id" class="rate-row">
+            <span>{{ r.title }}</span>
+            <div class="progress" aria-hidden="true"><em :style="{ width: r.rate * 100 + '%' }"></em></div>
+            <b class="figure">{{ Math.round(r.rate * 100) }}%</b>
+          </div>
+        </template>
+        <template v-else-if="score">
+          <p v-if="score.total === null" class="form-note">{{ tr('기록 없음') }}</p>
+          <b v-else class="figure godlife-score">{{ score.total }}</b>
+          <p class="form-note">{{ tr('루틴 40점 · 할 일 35점 · 집중 25점. 주간 집중 목표는 900분이에요.') }}</p>
+          <p class="form-note">{{ tr('집중 시간') }} {{ tr('{time} / 목표 {target}', { time: time(stats.focusMinutes), target: time(WEEK_FOCUS_TARGET * FOCUS_WEEKS[serverRange]) }) }}</p>
+          <p v-if="score.missing.length" class="form-note">{{ tr('{items} 기록이 없어 점수에서 빠졌어요.', { items: score.missing.map((k) => tr(ITEM_LABELS[k])).join(', ') }) }}</p>
+        </template>
       </section>
     </template>
   </div>
@@ -245,7 +284,14 @@ const focusPath = FOCUS_TREND.map((v, i) => (i * 100) / (FOCUS_TREND.length - 1)
 </template>
 
 <style scoped>
-.stat-demo-note { margin: 0 0 var(--space-lg); }
+.plan-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-lg); align-items: center; margin-top: var(--space-lg); }
+.plan-row small { display: block; color: var(--color-muted); font-size: var(--type-caption-size); }
+.plan-bars { display: grid; gap: var(--space-xs); }
+/* 계획은 점선 윤곽, 실제는 채움이다(색만으로 가르지 않는다) */
+.plan-bars i, .plan-bars b { display: block; height: var(--sp-8); border-radius: var(--radius-xs); }
+.plan-bars i { border: 1px dashed var(--color-control-border); background: var(--color-card); }
+.plan-bars b { background: var(--color-data); }
+.chart-values summary { min-height: var(--hit-min); line-height: var(--hit-min); cursor: pointer; }
 .stat-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-lg); margin-top: var(--space-lg); }
 .stat-figure { display: grid; gap: var(--space-sm); align-content: start; text-align: left; padding: var(--space-lg); background: var(--color-card); border: 1px solid var(--color-hairline); border-radius: var(--radius-md); color: var(--color-foreground); cursor: pointer; transition: border-color .15s; }
 .stat-figure:hover { border-color: var(--color-foreground); }
