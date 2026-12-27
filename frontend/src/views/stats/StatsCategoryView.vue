@@ -77,6 +77,7 @@ const barsLabel = computed(() => weeks.value.map((w) => `${w.week} ${w.actual}${
   </section>
   <template v-else-if="stats">
     <p class="input-field-help">{{ tr('집계 기간') }} <span class="figure">{{ range.from + ' ~ ' + range.to }}</span> · {{ tr('앞 기간') }} <span class="figure">{{ range.previousFrom + ' ~ ' + range.previousTo }}</span> · {{ zoneText(stats, tr) }}</p>
+    <p class="input-field-help">{{ tr('일정·계획 블록·실제 기록의 시간을 분류마다 더해요. 겹친 시간은 겹친 만큼 더해요.') }}</p>
     <section v-if="!CATS.length" class="card"><p class="empty-state" role="status">{{ tr('최근 8주에는 실제 기록이 아직 없어요.') }}</p></section>
     <template v-else>
       <section class="card category-card">
