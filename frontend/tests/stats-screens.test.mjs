@@ -224,8 +224,9 @@ test('하루 시작 시각 전이면 전날이 오늘이다', async (t) => {
 })
 
 // 서버 합계는 겹친 시간을 더하고 오늘 화면은 한 번만 세므로, 세는 법을 함께 적는다
-for (const file of [DAILY, COMPARE]) test(`${file}: 겹친 시간은 겹친 만큼 더한 합계라고 알린다`, async (t) => {
-  const data = { planned: [row('2026-12-23', 60), row('2026-12-23', 60)] }
+for (const file of [DAILY, COMPARE, CATEGORY]) test(`${file}: 겹친 시간은 겹친 만큼 더한 합계라고 알린다`, async (t) => {
+  const twice = [row('2026-12-23', 60), row('2026-12-23', 60)]
+  const data = { planned: twice, actual: twice }
   await withAccount(t, { file, data }, async ({ view }) => {
     assert.match(view.text(), /2시간/)
     assert.match(view.text(), /겹친 시간은 겹친 만큼 더해요\./)
