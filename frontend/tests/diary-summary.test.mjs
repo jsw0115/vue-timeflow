@@ -77,7 +77,11 @@ test('작성 화면: 기록 날짜를 바꾸면 달력과 일정이 따라가고
   })
 })
 
-test('화면을 연 채 하루 시작 시각을 넘기면 요약의 오늘이 따라가고, 적던 기록 날짜와 글은 그대로다', async () => {
+/**
+ * 화면 하나만 가짜 DOM에 띄우고 하루 시작 시각을 넘긴다.
+ * 오늘은 화면들이 함께 쓰는 값이라, 두 화면을 같이 띄우면 한쪽 타이머만 있어도 둘 다 바뀌어 빠진 쪽을 못 잡는다.
+ */
+async function acrossDayStart(file, run) {
   const diaries = [diary('a', '2026-12-27', { tags: ['지난주'] }), diary('b', '2026-12-28', { tags: ['새주'] })]
   const stubs = ['StorageNote', 'ListLoadState', 'RouterLink', 'AppIcon', 'PageActions', 'ConflictCompare', 'SaveStatus', 'EditPresence', 'TagMentionInput', 'DayRecords']
   const { createRouter, createMemoryHistory } = await import('vue-router')
@@ -87,25 +91,36 @@ test('화면을 연 채 하루 시작 시각을 넘기면 요약의 오늘이 �
     await router.push('/diary/entry')
     // v-model이 다시 그릴 때 읽는 DOM 전역
     Object.assign(globalThis, { document: { body: {}, activeElement: null }, Document: class {}, ShadowRoot: class {} })
-    const entry = await drawn(ENTRY, {}, stubs, [router])
-    const summary = await drawn(SUMMARY, {}, stubs)
+    const view = await drawn(file, {}, stubs, [router])
     try {
-      const vm = entry.app._instance.setupState
-      vm.entryTitle = '적던 제목'
-      vm.body = '적던 글'
       await settle()
-      assert.match(entry.text(), /#지난주/)
-      assert.doesNotMatch(entry.text() + summary.text(), /#새주/)
-      mock.timers.tick(30000)
-      await settle()
-      assert.match(summary.text(), /#새주/, '기간 요약')
-      assert.match(entry.text(), /#새주/, '이번 주 요약')
-      assert.doesNotMatch(entry.text(), /#지난주/)
-      assert.deepEqual([vm.entryDate, vm.entryTitle, vm.body, vm.isDirty], ['2026-12-27', '적던 제목', '적던 글', true])
+      assert.doesNotMatch(view.text(), /#새주/)
+      await run(view, async () => { mock.timers.tick(30000); await settle() })
     } finally {
-      entry.app.unmount(); summary.app.unmount()
+      view.app.unmount()
       for (const name of ['document', 'Document', 'ShadowRoot']) delete globalThis[name]
     }
+  })
+}
+
+test('작성 화면: 연 채 하루 시작 시각을 넘기면 이번 주 요약이 따라가고, 적던 기록 날짜와 글은 그대로다', async () => {
+  await acrossDayStart(ENTRY, async (view, pass) => {
+    const vm = view.app._instance.setupState
+    vm.entryTitle = '적던 제목'
+    vm.body = '적던 글'
+    await settle()
+    assert.match(view.text(), /#지난주/)
+    await pass()
+    assert.match(view.text(), /#새주/)
+    assert.doesNotMatch(view.text(), /#지난주/)
+    assert.deepEqual([vm.entryDate, vm.entryTitle, vm.body, vm.isDirty], ['2026-12-27', '적던 제목', '적던 글', true])
+  })
+})
+
+test('기간 요약: 연 채 하루 시작 시각을 넘기면 프리셋의 끝이 오늘로 옮겨 간다', async () => {
+  await acrossDayStart(SUMMARY, async (view, pass) => {
+    await pass()
+    assert.match(view.text(), /#새주/)
   })
 })
 
