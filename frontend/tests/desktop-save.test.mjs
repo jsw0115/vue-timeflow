@@ -9,7 +9,7 @@ const CANCELLED = '저장하지 않았어요.'
 const URL_A = 'blob:timebar://app/a', URL_B = 'blob:timebar://app/b'
 const app = await launch()
 const [main] = app.windows
-const admin = child(main, 'timebar://app/admin')
+const print = child(main, 'about:blank')
 
 /* ---------------- 주 프로세스와 preload ---------------- */
 
@@ -20,8 +20,8 @@ test('내려받기 처리기는 앱에 한 번만 걸고, 결과는 내려받은
   again.events.activate()
   assert.deepEqual([again.windows.length, again.downloads.length], [2, 1])
 
-  download(app, admin, URL_A).emit('done', {}, 'cancelled')
-  assert.deepEqual([admin.sent, main.sent], [[['timeflow:download', URL_A, 'cancelled']], []])
+  download(app, print, URL_A).emit('done', {}, 'cancelled')
+  assert.deepEqual([print.sent, main.sent], [[['timeflow:download', URL_A, 'cancelled']], []])
 })
 
 test('결과가 오기 전에 창이 닫혔으면 보내지 않는다', async () => {
@@ -99,18 +99,6 @@ test('경력 문서: 저장 창을 취소하거나 저장에 실패하면 열람
     answer(result)
     await done
     assert.deepEqual([workPrivacy.accessLog.length, vm.exportNotice, vm.exportTone], [before + logged, said, tone], result)
-  }
-})
-
-test('관리자 창의 감사 로그 CSV도 그 창에서 고른 결과를 알린다', async () => {
-  const { vm } = await mount('views/admin/AdminAuditView.vue')
-  on(admin)
-  for (const [result, said] of [['cancelled', CANCELLED], ['interrupted', FAILED], ['completed', '']]) {
-    const done = vm.exportCsv()
-    assert.equal(vm.saving, true)
-    answer(result)
-    await done
-    assert.deepEqual([vm.notice, vm.saving], [said, false], result)
   }
 })
 

@@ -19,8 +19,6 @@ after(() => rmSync(root, { recursive: true, force: true }))
  * - app.quit()은 before-quit을 먼저 낸다. 막으면 어느 창도 닫지 않는다(browser.cc)
  * - macOS는 새로 만든 창부터 모두에게 닫기를 보내고, 하나가 취소해도 나머지는 계속 닫는다(window_list.cc)
  * - close 이벤트가 먼저고(막으면 끝내기도 취소), beforeunload는 화면이 답한 뒤에 온다(native_window.cc, electron_api_browser_window.cc)
- * - Option+닫기 단추는 한 차례에 모든 창에 앞 창부터 close를 보내고, 하나를 막아도 계속 보낸다(2026-12-26 포장한 앱에서 기록).
- *   앱에서는 확인 창이 떠 있는 동안에도 setImmediate가 돌지만 이 모형은 답한 뒤에 돈다
  * - window.open으로 연 창은 연 창이 사라진 뒤에 close·beforeunload 없이 사라진다(guest-window-manager.ts, WebContents::Destroy)
  * - 마지막 창이 사라지면 끝내는 중이면 끝나고, 아니면 window-all-closed다(browser.cc)
  */
@@ -40,8 +38,6 @@ export function fakeWindow(options, calls) {
     options, on, ipc: {}, did: [], minimized: false, destroyed: false, dirty: false, children: [], calls, incoming, sent,
     webContents: {
       send, isDestroyed: () => window.destroyed,
-      // 화면에 지금 뜬 문서의 주소. 새 창은 첫 읽기가 끝날 때까지 비어 있다
-      mainFrame: { url: '' },
       on,
       setWindowOpenHandler: (fn) => { window.open = (url) => fn({ url }) },
       ipc: { on: hear, handle: hear },
@@ -86,7 +82,6 @@ export const child = (window, url) => {
   const created = fakeWindow(undefined, window.calls)
   window.children.push(created)
   window.on['did-create-window'](created, { url })
-  created.webContents.mainFrame.url = url
   return created
 }
 

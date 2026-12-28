@@ -121,7 +121,7 @@ async function restoreInApp() {
   try { value = JSON.parse(saved) } catch { /* 깨진 값이다 */ }
   if (value?.userId && value.accessToken && value.refreshToken) {
     show(value)
-    unproven = onDesktop && keepsLogin // 관리자 창은 저장된 로그인을 갖지 않아(keeps false) 빠진다
+    unproven = onDesktop && keepsLogin // 로그인을 저장하지 못하는 실행(keeps false)은 빠진다
   } else void clearSession()
 }
 async function publicRequest(path, body, signal) {
