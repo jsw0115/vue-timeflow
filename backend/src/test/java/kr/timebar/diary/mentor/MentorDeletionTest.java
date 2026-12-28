@@ -168,10 +168,9 @@ class MentorDeletionTest {
         assertEquals(0, count("mentor_post WHERE id = ?", unanswered));
         assertEquals(0, count("mentor_reply WHERE id = ?", strangersComment));
         assertEquals(0, count("mentor_reply WHERE id = ?", myComment));
-        assertEquals("HIDDEN", jdbc.queryForObject("SELECT status FROM mentor_post WHERE id = ?", String.class, hidden));
         assertEquals(0, count("mentor_post WHERE title <> '' AND kind = 'QUESTION'"));
 
-        for (String post : List.of(answered, anonymous, deletedByAsker)) {
+        for (String post : List.of(answered, anonymous, deletedByAsker, hidden)) {
             var detail = content.get(mentor.getId(), post);
             assertEquals(true, detail.get("deleted"));
             assertFalse(detail.containsKey("body"));
