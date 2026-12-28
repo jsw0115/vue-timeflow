@@ -81,8 +81,19 @@ class MentorTipTest {
                 .andExpect(jsonPath("$.data.body").value("첫 줄\n둘째 줄")).andExpect(jsonPath("$.data.version").value(1))
                 .andExpect(jsonPath("$.data.helped").value(false)).andExpect(jsonPath("$.data.replies.length()").value(0));
 
-        // 회사 이름은 프로필에서 공개를 고른 때만, 만료는 표시를 바꾸고, 해제하면 배지가 없다
-        jdbc.update("INSERT INTO mentor_profile (user_id, show_company, updated_at) VALUES (?, TRUE, CURRENT_TIMESTAMP)", mentor.getId());
+        // 회사 이름은 프로필이 PUBLIC이고 공개를 고른 때만 준다
+        jdbc.update("INSERT INTO mentor_profile (user_id, show_company, status, updated_at) VALUES (?, TRUE, 'PUBLIC', CURRENT_TIMESTAMP)", mentor.getId());
+        perform(get("/api/mentor/posts/" + post)).andExpect(jsonPath("$.data.author.badge.company").value("회사"));
+        for (String hidden : List.of("DRAFT", "RESTING", "HIDDEN")) {
+            jdbc.update("UPDATE mentor_profile SET status = ? WHERE user_id = ?", hidden, mentor.getId());
+            perform(get("/api/mentor/posts/" + post)).andExpect(jsonPath("$.data.author.badge.state").value("verified"))
+                    .andExpect(jsonPath("$.data.author.badge.company").doesNotExist());
+        }
+        jdbc.update("UPDATE mentor_profile SET status = 'PUBLIC', show_company = FALSE WHERE user_id = ?", mentor.getId());
+        perform(get("/api/mentor/posts/" + post)).andExpect(jsonPath("$.data.author.badge.company").doesNotExist());
+
+        // 만료는 표시를 바꾸고, 해제하면 배지가 없다
+        jdbc.update("UPDATE mentor_profile SET show_company = TRUE WHERE user_id = ?", mentor.getId());
         accounts.expire(mentor);
         perform(get("/api/mentor/posts/" + post)).andExpect(jsonPath("$.data.author.badge.company").value("회사"))
                 .andExpect(jsonPath("$.data.author.badge.state").value("expired"));
@@ -262,6 +273,36 @@ class MentorTipTest {
             send(put("/api/mentor/posts/" + post), changed).andExpect(status().isBadRequest());
         }
         assertEquals(1, count("SELECT COUNT(*) FROM mentor_post WHERE version = 1"));
+    }
+
+    @Test void closedAuthorsQuestionStaysVisible() throws Exception {
+        var closing = accounts.user(id(), "닫힐 질문자");
+        String question = kr.timebar.diary.common.UlidGenerator.newUlid();
+        jdbc.update("INSERT INTO mentor_post (id, kind, author_id, anonymous, title, body, topic, job_group, status, created_at)"
+                + " VALUES (?, 'QUESTION', ?, FALSE, '남는 질문', '본문', '면접', '개발', 'VISIBLE', CURRENT_TIMESTAMP)", question, closing.getId());
+        as(reader);
+        for (boolean suspend : new boolean[] {false, true}) {
+            if (suspend) accounts.suspend(closing);
+            else accounts.withdraw(closing);
+            only("", question);
+            perform(get("/api/mentor/posts/" + question)).andExpect(status().isOk()).andExpect(jsonPath("$.data.author.kind").value("closed"))
+                    .andExpect(jsonPath("$.data.author.userId").doesNotExist()).andExpect(jsonPath("$.data.author.nickname").doesNotExist());
+        }
+    }
+
+    /** 이모지는 UTF-16 두 칸이지만 한 글자로 센다. */
+    @Test void lengthLimitsCountCodePoints() throws Exception {
+        // H2의 VARCHAR 길이는 UTF-16 단위라 넓힌다. MySQL utf8mb4는 글자(코드 포인트)로 센다
+        jdbc.execute("ALTER TABLE mentor_post ALTER COLUMN title VARCHAR(200)");
+        jdbc.execute("ALTER TABLE mentor_post ALTER COLUMN body VARCHAR(10000)");
+        agree();
+        String post = write("😀".repeat(51), "본문");
+        write("😀".repeat(100), "😀".repeat(5000));
+        send(post("/api/mentor/posts"), tip("😀".repeat(101), "본문")).andExpect(status().isBadRequest());
+        send(post("/api/mentor/posts"), tip("제목", "😀".repeat(5001))).andExpect(status().isBadRequest());
+        send(put("/api/mentor/posts/" + post), edit("😀".repeat(101), "본문", 1)).andExpect(status().isBadRequest());
+        send(put("/api/mentor/posts/" + post), edit("😀".repeat(100), "본문", 1)).andExpect(status().isOk());
+        assertEquals(2, count("SELECT COUNT(*) FROM mentor_post"));
     }
 
     private static String id() { return UUID.randomUUID().toString(); }

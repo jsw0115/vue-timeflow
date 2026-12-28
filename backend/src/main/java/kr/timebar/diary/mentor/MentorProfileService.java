@@ -136,7 +136,7 @@ public class MentorProfileService {
         if (MentorApplicationService.HIDDEN.matcher(checked).find()) FeatureInput.fail(label + "에는 보이지 않는 문자를 쓸 수 없어요.");
         text = text.strip();
         if (text.isEmpty()) return null;
-        if (MentorApplicationService.BLANK.matcher(checked).matches() || text.length() > limit) FeatureInput.fail(label + "에는 보이는 글자를 " + limit + "자까지 써 주세요.");
+        if (MentorApplicationService.BLANK.matcher(checked).matches() || text.codePointCount(0, text.length()) > limit) FeatureInput.fail(label + "에는 보이는 글자를 " + limit + "자까지 써 주세요.");
         return text;
     }
 

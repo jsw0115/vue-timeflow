@@ -33,7 +33,7 @@ public class MentorContentService {
     private static final Set<String> EDIT_FIELDS = Set.of("title", "body", "topic", "jobGroup", "version");
 
     /** 답변·댓글(별칭 r)이 보이는 조건. */
-    private static final String VISIBLE_REPLY = "r.status = 'VISIBLE'";
+    static final String VISIBLE_REPLY = "r.status = 'VISIBLE'";
     private static final String SELECT = "SELECT p.id, p.kind, p.author_id, p.anonymous, p.title, p.body, p.topic, p.job_group, p.accepted_reply_id, p.created_at, p.edited_at, p.version,"
         + " (SELECT COUNT(*) FROM mentor_reply r WHERE r.post_id = p.id AND r.kind = 'ANSWER' AND " + VISIBLE_REPLY + ") AS answer_count,"
         // 팁은 글이 받은 수, 질문은 답변들이 받은 수의 합
@@ -41,7 +41,7 @@ public class MentorContentService {
         + " ELSE (SELECT COUNT(*) FROM mentor_helpful h JOIN mentor_reply r ON r.id = h.target_id WHERE h.target_kind = 'ANSWER' AND r.post_id = p.id AND " + VISIBLE_REPLY + ")"
         + " END AS helpful_count FROM mentor_post p WHERE ";
 
-    private record Condition(String sql, List<Object> args) { }
+    record Condition(String sql, List<Object> args) { }
 
     private record Post(String id, String kind, String authorId, boolean anonymous, String title, String body, String topic, String jobGroup,
                         String acceptedReplyId, Instant createdAt, boolean edited, long version, long answerCount, long helpfulCount) { }
@@ -78,7 +78,7 @@ public class MentorContentService {
         if (!sort.equals("latest") && !sort.equals("helpful")) FeatureInput.fail("sort 값을 확인해주세요.");
         if (page < 0) FeatureInput.fail("page 값을 확인해주세요.");
 
-        var visible = visiblePost();
+        var visible = visiblePost(jdbc);
         var sql = new StringBuilder(SELECT).append(visible.sql());
         var args = new ArrayList<>(visible.args());
         if (kind != null) { sql.append(" AND p.kind = ?"); args.add(kind); }
@@ -131,7 +131,7 @@ public class MentorContentService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> update(String userId, String id, Map<String, Object> body) {
         var account = lockWriter(userId);
-        var visible = visiblePost();
+        var visible = visiblePost(jdbc);
         var args = new ArrayList<Object>(List.of(id));
         args.addAll(visible.args());
         var post = jdbc.queryForList("SELECT p.author_id, p.kind FROM mentor_post p WHERE p.id = ? AND " + visible.sql() + " FOR UPDATE", args.toArray())
@@ -163,8 +163,9 @@ public class MentorContentService {
      * 글(별칭 p)이 보이는 조건. 목록·검색·개수·상세·고칠 대상이 모두 이것을 쓴다.
      * 닫힌 계정의 팁은 숨기고 질문은 남긴다. users는 collation이 달라 조인하지 않고 ID를 먼저 읽어 바인딩한다.
      * shortcut: 닫힌 계정 전부를 읽는다. 수천 개가 되면 팁 작성자만 먼저 추린다.
+     * 다른 서비스도 베끼지 말고 이것을 부른다. 프록시를 타지 않도록 static이다.
      */
-    private Condition visiblePost() {
+    static Condition visiblePost(JdbcTemplate jdbc) {
         var closed = jdbc.queryForList("SELECT id FROM users WHERE st <> 'ACTIVE' OR wd_req_utc IS NOT NULL", String.class);
         String sql = "p.status = 'VISIBLE'";
         if (!closed.isEmpty()) sql += " AND (p.kind <> 'TIP' OR p.author_id NOT IN (" + String.join(",", Collections.nCopies(closed.size(), "?")) + "))";
@@ -172,7 +173,7 @@ public class MentorContentService {
     }
 
     private Optional<Post> find(String id) {
-        var visible = visiblePost();
+        var visible = visiblePost(jdbc);
         var args = new ArrayList<Object>(List.of(id));
         args.addAll(visible.args());
         return jdbc.query(SELECT + "p.id = ? AND " + visible.sql(), POST, args.toArray()).stream().findFirst();

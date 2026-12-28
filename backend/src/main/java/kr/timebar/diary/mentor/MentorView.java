@@ -35,13 +35,13 @@ public class MentorView {
         view.put("kind", "member");
         view.put("userId", authorId);
         view.put("nickname", account.getNickname());
-        // 해제하면 승인 행이 없어 배지도 없다. 회사 이름은 본인이 프로필에서 공개를 고른 때만 넣는다
+        // 해제하면 승인 행이 없어 배지도 없다. 회사 이름은 공개(PUBLIC) 프로필에서 공개를 고른 때만 넣는다
         mentors.approval(authorId).ifPresent(approval -> {
             var badge = new LinkedHashMap<String, Object>();
             badge.put("state", approval.expiresAt() != null && approval.expiresAt().isAfter(now) ? "verified" : "expired");
             badge.put("jobGroup", approval.jobGroup());
             badge.put("yearsBand", approval.yearsBand());
-            if (jdbc.queryForList("SELECT show_company FROM mentor_profile WHERE user_id = ?", Boolean.class, authorId).contains(true))
+            if (jdbc.queryForObject("SELECT COUNT(*) FROM mentor_profile WHERE user_id = ? AND show_company = TRUE AND status = 'PUBLIC'", Integer.class, authorId) > 0)
                 badge.put("company", approval.company());
             view.put("badge", badge);
         });
