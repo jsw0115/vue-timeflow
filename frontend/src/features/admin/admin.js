@@ -56,7 +56,7 @@ function showCodes(mine, codes) {
 }
 // 서버가 로그인을 끝낸 뒤 다른 계정으로 로그인했으면 앞 계정의 복구 코드를 보이지 않는다
 watch(() => session.userId, (id) => { if (id && id !== owner) forget() }, { flush: 'sync' })
-// 직접 로그아웃했으면 지운다. 관리자 셸이 그려지지 않은 때(뒤로 가기로 사용자 화면에 있을 때)도 지우려고 여기서 본다. session.js가 로그인을 비운 뒤에 ended를 켜므로 sync로 하지 않는다
+// 직접 로그아웃했으면 지운다. 관리자 셸이 그려지지 않은 때(뒤로 가기로 로그인 화면에 있을 때)도 지우려고 여기서 본다. session.js가 로그인을 비운 뒤에 ended를 켜므로 sync로 하지 않는다
 watch(() => session.userId, (id) => { if (!id && !sessionNotice.ended) forget() })
 
 /** 새 인증 앱의 코드를 보낸다. 거절되면 refused(status, message)를 부른다. 바뀌었는지 모르면 pending을 켠 채 두고, 늦게 온 답도 반영한다. */
