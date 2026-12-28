@@ -188,7 +188,7 @@ test('주간: 해를 걸친 주에 반복 일정 회차, 계획 블록, 자정�
   assert.match(words, /미분류.*실제 30분/)
   assert.match(words, /50%/)
   assert.match(words, /겹친 시간은 한 번만 세요/)
-  assert.match(words, /겹친 만큼 더해요/)
+  assert.match(words, /먼저 시작한 쪽에 한 번만 넣어요/)
   assert.doesNotMatch(words, SAMPLE)
 })
 

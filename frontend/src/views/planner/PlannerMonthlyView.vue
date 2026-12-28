@@ -99,7 +99,7 @@ const percent = (value) => (value / total.value < 0.01 ? tr('1% 미만') : Math.
       <section class="card" aria-labelledby="month-cat-title">
         <h3 id="month-cat-title">{{ tr('카테고리 비중') }} <small v-if="!session.userId" class="sample-label">{{ tr('예시') }}</small></h3>
         <template v-if="session.userId">
-          <p class="input-field-help">{{ tr('실제 기록 시간으로 나눈 비중이에요. 겹친 시간은 겹친 만큼 더해요.') }}</p>
+          <p class="input-field-help">{{ tr('실제 기록 시간으로 나눈 비중이에요. 겹친 시간은 먼저 시작한 기록에 한 번만 넣어요.') }}</p>
           <ListLoadState :store="stats" loading="계정 기록을 불러오는 중이에요." failed="계정 기록을 불러오지 못했어요." />
           <p v-if="stats.state.loaded && !slices.length" class="input-field-help" role="status">{{ tr('이 달은 실제 기록이 없어요') }}</p>
         </template>

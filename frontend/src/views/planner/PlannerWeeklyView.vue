@@ -117,7 +117,7 @@ const barMax = computed(() => Math.max(1, totals.value?.plannedMinutes ?? 0, tot
     <div class="planner-week-side">
       <section class="card" aria-labelledby="week-top-title">
         <h3 id="week-top-title">{{ tr('카테고리 시간') }}</h3>
-        <p class="input-field-help">{{ tr('일정·계획 블록·실제 기록의 시간을 분류마다 더해요. 겹친 시간은 겹친 만큼 더해요.') }}</p>
+        <p class="input-field-help">{{ tr('일정·계획 블록·실제 기록의 시간을 분류마다 더해요. 계획끼리, 실제 기록끼리 겹친 시간은 먼저 시작한 쪽에 한 번만 넣어요.') }}</p>
         <ListLoadState v-if="session.userId" :store="stats" loading="계정 기록을 불러오는 중이에요." failed="계정 기록을 불러오지 못했어요." />
         <p v-else class="input-field-help">{{ tr('로그인하면 계정 기록으로 계산해요.') }}</p>
         <p v-if="stats.state.loaded && !categoryRows.length" class="input-field-help" role="status">{{ tr('이 주에는 분류별로 더할 시간이 없어요') }}</p>

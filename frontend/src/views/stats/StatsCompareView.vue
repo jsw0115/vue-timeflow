@@ -67,7 +67,7 @@ const categoryColumns = computed(() => [{ key: 'name', label: tr('분류') }, ..
     </section>
     <template v-else-if="stats">
       <p class="input-field-help">{{ tr('집계 기간') }} <span class="figure">{{ periodText(stats) }}</span> · {{ zoneText(stats, tr) }}</p>
-      <p class="input-field-help">{{ tr('일정·계획 블록·실제 기록의 시간을 분류마다 더해요. 겹친 시간은 겹친 만큼 더해요.') }}</p>
+      <p class="input-field-help">{{ tr('일정·계획 블록·실제 기록의 시간을 분류마다 더해요. 계획끼리, 실제 기록끼리 겹친 시간은 먼저 시작한 쪽에 한 번만 넣어요.') }}</p>
       <section v-if="empty" class="card"><p class="empty-state" role="status">{{ tr('이 기간에는 계획과 실제 기록이 아직 없어요.') }}</p></section>
       <template v-else>
         <div class="metrics compare-metrics">
