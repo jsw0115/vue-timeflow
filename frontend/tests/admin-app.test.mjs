@@ -24,10 +24,25 @@ test('관리자 라우터에는 메뉴의 모든 주소, 화면 상세, 로그�
     assert.equal(redirectedFrom, undefined)
   }
   assert.equal(router.resolve('/auth/login').meta.bare, true)
+  assert.ok(router.getRoutes().every((route) => route.meta.adminSite === true), '모든 경로가 meta.adminSite다')
   assert.deepEqual(router.resolve('/admin/cs').meta.adminRoles, ['ADMIN_OPS'])
 })
 
-test("'/'와 모르는 주소는 /admin으로 간다", async () => {
+/** 라우터가 로그인한 사람으로 보게 하고, 끝나면 돌려놓는다. */
+async function signedIn(t) {
+  const { session } = await load('features/auth/session.js')
+  session.userId = 'admin1'
+  t.after(() => { delete session.userId })
+}
+
+test('관리자 라우터는 스크롤 올림과 뒤로·앞으로 붙들기를 건다', () => {
+  const source = readFileSync(resolve(root, 'src/admin/router.js'), 'utf8')
+  assert.match(source, /^router\.afterEach\(scrollTopOnPathChange\)/m)
+  assert.match(source, /^holdWhileAsking\(router\)$/m)
+})
+
+test("'/'와 모르는 주소는 /admin으로 간다", async (t) => {
+  await signedIn(t)
   const { router } = await load('admin/router.js')
   for (const path of ['/', '/settings', '/nope']) {
     await router.push('/admin/cs')
@@ -55,7 +70,8 @@ test('관리자 앱은 사용자 라우터(router/index.js)와 사용자 셸(App
   assert.deepEqual(files.filter((file) => file === 'router/index.js' || file === 'App.vue'), [])
 })
 
-test('로그인은 셸 없이, 관리자 화면은 관리자 셸로 그린다', async () => {
+test('로그인은 셸 없이, 관리자 화면은 관리자 셸로 그린다', async (t) => {
+  await signedIn(t)
   const { router } = await load('admin/router.js')
   const { default: RootAdmin } = await load('admin/RootAdmin.vue')
   const draw = async (path) => {
@@ -70,6 +86,41 @@ test('로그인은 셸 없이, 관리자 화면은 관리자 셸로 그린다', 
   assert.doesNotMatch(screen, /bare-main/)
 })
 
+test('관리자 로그인 화면에는 회원가입과 비밀번호 찾기 링크가 없다', async (t) => {
+  const { router } = await load('admin/router.js')
+  const { default: RootAdmin } = await load('admin/RootAdmin.vue')
+  const { sessionNotice } = await load('features/auth/session.js')
+  sessionNotice.ended = true
+  t.after(() => { sessionNotice.ended = false })
+  await router.push('/auth/login')
+  const html = await renderToString(createSSRApp(RootAdmin).use(router))
+  assert.match(html, /id="login-email"/)
+  assert.doesNotMatch(html, /\/auth\/signup|\/auth\/reset-password|auth-social|회원가입/)
+  // 끝난 로그인의 안내도 사용자 앱의 것(이 브라우저의 기록)이 아니다
+  assert.match(html, /로그인이 끝났어요\. 다시 로그인해 주세요\./)
+  assert.doesNotMatch(html, /이 브라우저에 있는 것/)
+})
+
+test('화면 목록·상세에서 사용자 화면 주소는 링크가 아니라 글자다', async (t) => {
+  await signedIn(t)
+  const { router } = await load('admin/router.js')
+  const draw = async (path, view) => {
+    await router.push(path)
+    return renderToString(createSSRApp((await load(view)).default).use(router))
+  }
+  const list = await draw('/sitemap', 'views/ScreenDirectory.vue')
+  assert.match(list, /<a [^>]*href="\/admin\/cs"/)
+  // '/auth/login'은 관리자 라우터에도 있지만 화면 목록의 것은 사용자 화면이다
+  for (const path of ['/planner', '/auth/login']) {
+    assert.doesNotMatch(list, new RegExp(`href="${path}"`), path)
+    assert.match(list, new RegExp(`>${path}<`), path)
+  }
+  const detail = await draw('/screens/PLAN-001', 'views/ScreenDetail.vue')
+  assert.doesNotMatch(detail, /href="\/planner/)
+  assert.match(detail, />\/planner\/weekly</)
+  assert.match(detail, /href="\/sitemap"/)
+})
+
 test('백엔드 허용 출처에 관리자 개발 주소가 있다', () => {
   for (const file of ['../backend/src/main/resources/application.yml', '../backend/src/main/resources/application-chat-local.yml', '../backend/.env.example']) {
     const line = readFileSync(resolve(root, file), 'utf8').split('\n').find((row) => /^\s*(allowed-origins:|APP_CORS_ALLOWED_ORIGINS=)/.test(row))
@@ -78,7 +129,8 @@ test('백엔드 허용 출처에 관리자 개발 주소가 있다', () => {
 })
 
 async function page(mode, path) {
-  const server = await createServer({ root, mode, logLevel: 'silent', optimizeDeps: { noDiscovery: true, include: [] }, server: { port: 0, strictPort: false, hmr: false } })
+  // Vite는 port 0을 기본값(5173)으로 읽어, 쓰고 있는 개발 서버를 피해 높은 번호를 준다
+  const server = await createServer({ root, mode, logLevel: 'silent', optimizeDeps: { noDiscovery: true, include: [] }, server: { port: 15274, strictPort: false, hmr: false } })
   try {
     await server.listen()
     const answer = await fetch(`http://127.0.0.1:${server.httpServer.address().port}${path}`, { headers: { Accept: 'text/html' } })
@@ -96,6 +148,8 @@ test('관리자 개발 서버는 5174의 /api 프록시이고, 빌드는 dist-ad
   const { server } = await resolveConfig({ root, mode: 'admin', logLevel: 'silent' }, 'serve')
   assert.deepEqual([server.host, server.port, server.strictPort, Object.keys(server.proxy)], ['127.0.0.1', 5174, true, ['/api']])
   const scripts = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).scripts
+  // 두 개발 서버를 함께 켜도 미리 묶은 의존성을 서로 덮지 않는다
+  assert.match((await resolveConfig({ root, mode: 'admin', logLevel: 'silent' }, 'serve')).cacheDir, /\.vite-admin$/)
   assert.deepEqual([scripts['dev:admin'], scripts['build:admin']], ['vite --mode admin', 'vite build --mode admin'])
 
   let outDir

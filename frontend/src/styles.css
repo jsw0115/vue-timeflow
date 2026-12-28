@@ -120,7 +120,7 @@ a.trow{color:inherit;text-decoration:none}
 .phase-badge.p5{background:var(--color-surface);color:var(--color-status-danger)}
 .screen-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
 .screen-card{display:block;text-align:left;padding:15px;border:1px solid var(--color-hairline);border-radius:var(--radius-md);background:var(--color-card);color:var(--color-foreground);transition:border-color .15s,transform .15s}
-.screen-card:hover{border-color:var(--color-foreground);transform:translateY(-1px)}
+a.screen-card:hover{border-color:var(--color-foreground);transform:translateY(-1px)}
 .screen-card .sc-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .screen-card .sc-id{font-variant-numeric:tabular-nums;font-size:0.75rem;font-weight:600;color:var(--color-muted);letter-spacing:.02em}
 .screen-card b{font-size:0.875rem;display:block;margin-bottom:5px;font-weight:600}

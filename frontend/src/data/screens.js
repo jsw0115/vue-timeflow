@@ -132,3 +132,6 @@ export function domainLabel(id) {
 export function screenById(id) {
   return SCREENS.find((s) => s.id === id)
 }
+
+/** 화면 목록·상세의 링크 주소. 이 라우터의 관리자 화면만 잇고, 사용자 화면은 undefined라 주소를 글자로 보인다. */
+export const adminLink = (router, path) => (router.resolve(path).meta.admin ? path : undefined)

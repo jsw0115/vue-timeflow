@@ -2,6 +2,7 @@
 // 관리자 셸의 [2단계 인증] 창: 인증 앱 바꾸기와 복구 코드 새로 받기. 복구 코드를 저장했다고 표시하기 전에는 닫히지 않는다(admin.js의 myTwoFactor).
 import { computed, nextTick, ref, watch } from 'vue'
 import TbBanner from '../../design-system/components/TbBanner.vue'
+import { useRouter } from 'vue-router'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbField from '../../design-system/components/TbField.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
@@ -22,6 +23,8 @@ const busy = ref(false)
 const error = ref('')
 const box = ref(null)
 const unknown = computed(() => myTwoFactor.pending && !busy.value)
+const router = useRouter()
+const finish = () => finishCodes(() => router.replace('/auth/login'))
 
 watch([view, unknown, () => twoFactorStatus.state], async () => {
   await nextTick()
@@ -71,10 +74,10 @@ async function confirmApp(code) {
 <template>
   <TbModal size="md" :title="tr('2단계 인증')" @close="close">
     <div ref="box" class="my-two-factor" tabindex="-1">
-      <TwoFactorSetup v-if="myTwoFactor.codes.length" :recovery-codes="myTwoFactor.codes" :done-label="tr('관리자 화면으로')" @done="finishCodes" />
+      <TwoFactorSetup v-if="myTwoFactor.codes.length" :recovery-codes="myTwoFactor.codes" :done-label="tr('관리자 화면으로')" @done="finish" />
       <template v-else-if="unknown">
         <TbBanner tone="warning" tabindex="-1" data-initial-focus>{{ tr('앱을 바꿨는지 확인하지 못했어요. 새 앱이 이미 등록됐을 수 있으니 새 앱의 코드로 다시 로그인한 뒤 복구 코드를 새로 받아 두세요. 로그인되지 않으면 예전 앱의 코드를 써 주세요.') }}</TbBanner>
-        <TbButton variant="primary" @click="finishCodes">{{ tr('확인했어요') }}</TbButton>
+        <TbButton variant="primary" @click="finish">{{ tr('확인했어요') }}</TbButton>
       </template>
       <TwoFactorSetup v-else-if="view === 'key'" :setup="setup" :busy="busy" :error="error" :done-label="tr('관리자 화면으로')" @confirm="confirmApp" />
       <TbStateView v-else-if="twoFactorStatus.state === 'loading'" state="loading" :title="tr('관리자 확인 상태를 불러오는 중이에요')" />

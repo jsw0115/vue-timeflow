@@ -275,13 +275,14 @@ async function press(view, label) {
 }
 async function type(el, value) { el.value = value; el.on.input({ target: el }); await flush() }
 async function check(view) { const el = view.inputs().find((each) => each.type === 'checkbox'); el.checked = true; el.on.change({ target: el }); await flush() }
+const pathOf = (view) => view.router.currentRoute.value.path
 const dialog = (view, title) => view.find('dialog').find((el) => el.title === title)
 const within = (el) => ({ find: (tag) => inside(el).filter((each) => each.tag === tag) })
 const grouped = (code) => code.match(/.{1,4}/g).join(' ')
 const VERIFY_TITLE = '코드를 한 번 더 확인해 주세요', DONE = '확인했어요. 하던 일을 다시 눌러 주세요.', UNKNOWN = '앱을 바꿨는지 확인하지 못했어요. 새 앱이 이미 등록됐을 수 있으니 새 앱의 코드로 다시 로그인한 뒤 복구 코드를 새로 받아 두세요. 로그인되지 않으면 예전 앱의 코드를 써 주세요.'
 
 describe('화면', () => {
-  let S, A, confirmState, parts, views, closed
+  let S, A, R, confirmState, parts, views
   before(async () => {
     await startSsr()
     S = await load('features/auth/session.js'); A = await load('features/admin/admin.js'); confirmState = (await load('design-system/components/tbConfirm.js')).confirmState
@@ -290,22 +291,24 @@ describe('화면', () => {
     for (const name of ['TwoFactorCode', 'TwoFactorSetup', 'MyTwoFactor']) base[name] = await whole(`features/admin/${name}.vue`, { ...base })
     parts = base
     await load('views/auth/LoginView.vue'); await load('views/admin/AdminUsersView.vue'); await load('AdminApp.vue')
+    // 가짜 window를 두기 전에 불러온다. 뒤에 부르면 브라우저 기록을 만들려 한다
+    R = (await load('admin/router.js')).router
   })
   after(stopSsr)
   beforeEach(() => {
-    views = []; closed = 0
+    views = []
     const body = {}
-    Object.assign(globalThis, { document: { body, activeElement: body, documentElement: {}, title: '', getElementById: () => null, querySelectorAll: () => [], querySelector: () => null }, Document: class {}, ShadowRoot: class {}, window: { opener: {}, close: () => { closed++ } } })
+    Object.assign(globalThis, { document: { body, activeElement: body, documentElement: {}, title: '', getElementById: () => null, querySelectorAll: () => [], querySelector: () => null }, Document: class {}, ShadowRoot: class {}, window: {} })
   })
   afterEach(() => {
     for (const view of views) view.app.unmount()
     S.clearSession(); S.sessionNotice.ended = false
-    A.finishCodes(); A.adminVerify.open = false
+    A.finishCodes(() => {}); A.adminVerify.open = false
     delete globalThis.window; delete globalThis.document
   })
-  async function draw(file, props = {}, over = {}) {
-    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/admin', name: '사용자 관리', component: none, meta: { admin: true, title: '사용자 관리' } }, { path: '/:p(.*)*', component: none }] })
-    await router.push(file === 'AdminApp.vue' ? '/admin' : '/auth/login')
+  async function draw(file, props = {}, over = {}, own) {
+    const router = own ?? createRouter({ history: createMemoryHistory(), routes: [{ path: '/admin', name: '사용자 관리', component: none, meta: { admin: true, title: '사용자 관리' } }, { path: '/:p(.*)*', component: none }] })
+    if (!own) await router.push(file === 'AdminApp.vue' ? '/admin' : '/auth/login')
     const view = Object.assign(await drawn(file, props, { ...parts, ...over }, [router]), { router })
     views.push(view); await flush()
     return view
@@ -770,7 +773,7 @@ describe('화면', () => {
     await press(view, '관리자 화면으로')
     assert.deepEqual([A.myTwoFactor.open, A.myTwoFactor.codes.length], [true, 10])
     await check(view); await press(view, '관리자 화면으로')
-    assert.deepEqual([A.myTwoFactor.open, A.myTwoFactor.codes, closed, view.seen.mounts], [false, [], 0, 1])
+    assert.deepEqual([A.myTwoFactor.open, A.myTwoFactor.codes, pathOf(view), view.seen.mounts], [false, [], '/admin', 1])
     assert.ok(writes.every((text) => !CODES.some((code) => text.includes(code)) && !text.includes('NEWAPPKEY234')))
   })
 
@@ -790,23 +793,73 @@ describe('화면', () => {
     assert.equal(A.myTwoFactor.open, false)
   })
 
-  test('recovery codes stay when the server ends the session', async () => {
+  test('세션이 끝나면 로그인 화면으로 간다. 적지 못한 복구 코드가 있으면 그대로 있다', async () => {
+    const plain = await shell()
+    await serverEnds()
+    assert.deepEqual([S.session.userId, S.sessionNotice.ended, pathOf(plain)], [undefined, true, '/auth/login'])
+    plain.app.unmount(); views.splice(views.indexOf(plain), 1); S.sessionNotice.ended = false
     const view = await shell()
     await changing(view); await serverEnds()
-    assert.deepEqual([A.adminAccess.state, closed, view.text().includes(grouped(CODES[0]))], ['signedOut', 0, true])
+    assert.deepEqual([A.adminAccess.state, pathOf(view), view.text().includes(grouped(CODES[0]))], ['signedOut', '/admin', true])
+  })
+
+  test('복구 코드를 확인하면 그때 로그인 화면으로 간다', async () => {
+    const view = await shell()
+    await changing(view); await serverEnds()
+    assert.equal(pathOf(view), '/admin')
     await check(view); await press(view, '관리자 화면으로')
-    assert.deepEqual([closed, A.myTwoFactor.codes, view.text().includes(grouped(CODES[0]))], [1, [], false])
+    assert.deepEqual([pathOf(view), A.myTwoFactor.codes, view.text().includes(grouped(CODES[0]))], ['/auth/login', [], false])
+  })
+
+  test('로그인하지 않고 /admin/cs를 열면 로그인 화면이고, 로그인하면 /admin/cs로 간다', async () => {
+    const signInThrough = async (from) => {
+      await R.push(from)
+      const view = await draw('views/auth/LoginView.vue', {}, {}, R)
+      await type(view.inputs()[0], 'admin1@example.test'); await type(view.inputs()[1], PASSWORD); await press(view, '로그인')
+      await type(view.inputs()[0], CODE); await press(view, '확인'); await press(view, '계속')
+      // 앱을 내리면 라우터가 처음 위치로 돌아가므로 먼저 읽는다
+      const arrived = R.currentRoute.value.path
+      view.app.unmount(); views.splice(views.indexOf(view), 1)
+      S.clearSession(); await flush()
+      return arrived
+    }
+    await R.push('/admin/cs')
+    assert.deepEqual([R.currentRoute.value.path, R.currentRoute.value.query.redirect], ['/auth/login', '/admin/cs'])
+    assert.equal(await signInThrough(R.currentRoute.value.fullPath), '/admin/cs')
+    // 다른 곳으로 내보내는 redirect는 따르지 않는다
+    for (const query of ['redirect=//evil.example', 'redirect=https://evil.example', 'redirect=/admin/cs&redirect=//evil.example']) {
+      assert.equal(await signInThrough(`/auth/login?${query}`), '/admin', query)
+    }
+  })
+
+  test('사이드바의 단추는 로그아웃이고, 누르면 로그아웃한 뒤 로그인 화면으로 간다', async () => {
+    const view = await shell()
+    assert.doesNotMatch(view.text(), /사용자 화면으로|관리자 창/)
+    const side = within(view.find('aside')[0])
+    await press(side, '로그아웃')
+    assert.deepEqual([calls('POST /api/auth/logout').length, S.session.userId, S.sessionNotice.ended, pathOf(view)], [1, undefined, false, '/auth/login'])
+  })
+
+  test('관리자 역할이 없는 계정의 안내에도 로그아웃 단추가 있다', async (t) => {
+    const stats = handle[STATS]
+    handle[STATS] = () => reply(403)
+    t.after(() => { handle[STATS] = stats })
+    await S.login('u1', PASSWORD)
+    const view = await draw('AdminApp.vue'), notice = view.find('section').find((el) => el.class === 'card')
+    assert.match(textOf(notice), /이 계정에는 관리자 권한이 없어요/)
+    await press(within(notice), '로그아웃')
+    assert.deepEqual([S.session.userId, pathOf(view)], [undefined, '/auth/login'])
   })
 
   test('an unanswered app change keeps the window and says what to do', async (t) => {
     const view = await shell()
     hold(CONFIRM).release(() => { throw new TypeError('Failed to fetch') })
     await changing(view); await serverEnds()
-    assert.deepEqual([closed, A.myTwoFactor.pending, view.text().includes(UNKNOWN), Boolean(button(view, '다시 시도'))], [0, true, true, false])
+    assert.deepEqual([pathOf(view), A.myTwoFactor.pending, view.text().includes(UNKNOWN), Boolean(button(view, '다시 시도'))], ['/admin', true, true, false])
     dialog(view, '2단계 인증').on.close(); await flush()
     assert.equal(A.myTwoFactor.open, true)
     await press(view, '확인했어요')
-    assert.deepEqual([closed, A.myTwoFactor.open, A.myTwoFactor.pending], [1, false, false])
+    assert.deepEqual([pathOf(view), A.myTwoFactor.open, A.myTwoFactor.pending], ['/auth/login', false, false])
   })
 
   for (const [name, back, shown] of [['다시 로그인하지 않았으면 보인다', null, true], ['다른 계정으로 로그인했으면 보이지 않는다', 'u9', false]]) test(`로그인이 끝난 뒤 늦게 온 복구 코드: ${name}`, async (t) => {
@@ -816,29 +869,28 @@ describe('화면', () => {
     // 답을 기다리는 30초 동안은 다른 요청의 갱신이 거절돼도 로그인을 끝내지 않는다. 그 뒤 다른 창에 묻는 1초가 지나면 끝난다
     follow(A.adminRequest('/api/admin/stats')); await flush()
     t.mock.timers.tick(30000); await flush(); t.mock.timers.tick(1000); await flush()
-    assert.deepEqual([S.session.userId, S.sessionNotice.ended, closed, view.text().includes(UNKNOWN)], [undefined, true, 0, true])
+    assert.deepEqual([S.session.userId, S.sessionNotice.ended, pathOf(view), view.text().includes(UNKNOWN)], [undefined, true, '/admin', true])
     if (back) { await S.login(back, PASSWORD); await flush() }
     gate.release(); await flush()
     assert.deepEqual([A.myTwoFactor.codes, view.text().includes(grouped(CODES[0])), S.session.userId], [shown ? CODES : [], shown, back ?? undefined])
   })
 
-  for (const opener of [true, false]) test(`signing out still closes the admin window: ${opener ? '사용자 창이 연 창' : '주소로 직접 연 창은 복구 코드만 지운다'}`, async () => {
+  test('직접 로그아웃하면 복구 코드를 지우고 로그인 화면으로 간다', async () => {
     const view = await shell()
-    if (!opener) window.opener = null
     await changing(view)
     assert.equal(A.myTwoFactor.codes.length, 10)
     await S.logout(); await flush()
-    assert.deepEqual([closed, A.myTwoFactor.codes, A.myTwoFactor.open, view.text().includes(grouped(CODES[0]))], [opener ? 1 : 0, [], false, false])
+    assert.deepEqual([pathOf(view), A.myTwoFactor.codes, A.myTwoFactor.open, view.text().includes(grouped(CODES[0]))], ['/auth/login', [], false, false])
   })
 
   for (const [name, shown] of [['직접 로그아웃하면 지운다', false], ['서버가 끝냈으면 남는다', true]]) test(`관리자 셸이 없는 동안 로그인이 끝난 복구 코드: ${name}`, async () => {
     const view = await shell()
     await changing(view)
-    // 뒤로 가기로 사용자 화면에 가면 RootApp이 관리자 셸을 내린다
+    // 뒤로 가기로 로그인 화면에 가면 RootAdmin이 관리자 셸을 내린다
     views.splice(views.indexOf(view), 1)[0].app.unmount()
     if (shown) await serverEnds(); else { await S.logout(); await flush() }
     const back = await draw('AdminApp.vue')
-    assert.deepEqual([S.session.userId, A.myTwoFactor.codes, back.text().includes(grouped(CODES[0])), closed], [undefined, shown ? CODES : [], shown, 0])
+    assert.deepEqual([S.session.userId, A.myTwoFactor.codes, back.text().includes(grouped(CODES[0]))], [undefined, shown ? CODES : [], shown])
   })
 
   for (const [label, sending, call] of [['정지', '바꾸는 중', 'PUT /api/admin/users/u2'], ['강제 로그아웃', '처리하는 중', 'POST /api/admin/users/u2/force-logout'], ['2단계 인증 초기화', '처리하는 중', 'POST /api/admin/users/u2/2fa-reset']]) test(`사용자 관리의 [${label}]: 보내는 동안에도 누른 단추는 포커스를 받을 수 있고, 다시 눌러도 또 묻지 않는다`, async () => {

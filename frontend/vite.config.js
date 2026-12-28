@@ -56,6 +56,8 @@ export default defineConfig(({ mode }) => {
     },
     // 상대 경로면 /auth/login 같은 하위 주소를 새로 고칠 때 자산을 /auth/assets/에서 찾아 빈 화면이 된다. Pages는 빌드할 때 --base로 덮는다
     base: '/',
+    // 사용자 개발 서버와 함께 켜도 미리 묶은 의존성을 서로 덮지 않게 관리자 캐시를 따로 둔다
+    ...(admin && { cacheDir: 'node_modules/.vite-admin' }),
     build: admin ? { outDir: 'dist-admin', rollupOptions: { input: 'admin.html' } } : {},
   }
 })

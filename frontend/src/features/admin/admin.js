@@ -99,20 +99,19 @@ export async function renewRecoveryCodes(password) {
   showCodes(mine, recoveryCodes)
 }
 
-function closeAdminWindow() { if (globalThis.window?.opener) window.close() }
 /**
- * 로그인이 끝나면 사용자 창이 연 관리자 창을 닫는다. 다만 서버가 끝낸 것이고 복구 코드를 아직 적지 못했으면 그대로 둔다. 닫으면 다시 볼 수 없다.
- * 직접 로그아웃했으면 복구 코드는 위의 감시가 지운다. 주소로 연 창은 닫히지 않아 함께 쓰는 컴퓨터에 남는다.
+ * 로그인이 끝나면 로그인 화면으로 간다. 다만 서버가 끝낸 것이고 복구 코드를 아직 적지 못했으면 그대로 둔다. 옮기면 볼 수 없다.
+ * 직접 로그아웃했으면 복구 코드는 위의 감시가 지운다.
  */
-export function closeWithSession(userId, previous) {
+export function leaveWithSession(userId, previous, goLogin) {
   if (userId || !previous) return
   adminVerify.open = false
   if (sessionNotice.ended && (myTwoFactor.pending || myTwoFactor.codes.length)) return
   forget()
-  closeAdminWindow()
+  goLogin()
 }
-/** 복구 코드나 안내를 확인했다. 그사이 로그인이 끝났으면 미뤄 둔 창 닫기를 한다. */
-export function finishCodes() {
+/** 복구 코드나 안내를 확인했다. 그사이 로그인이 끝났으면 미뤄 둔 로그인 화면 이동을 한다. */
+export function finishCodes(goLogin) {
   forget()
-  if (!session.userId) closeAdminWindow()
+  if (!session.userId) goLogin()
 }
