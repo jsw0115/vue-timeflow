@@ -5,6 +5,7 @@ import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.Keys;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
@@ -131,7 +132,11 @@ public class JwtTokenProvider {
     /** 서명·만료를 검증하고 클레임을 반환한다. 실패 시 ApiException(TOKEN_INVALID/TOKEN_EXPIRED). */
     public Claims parse(String token) {
         try {
-            return Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token).getBody();
+            // JJWT는 서명을 확인하기 전에 압축을 푼다(CVE-2026-142242). 우리 토큰은 압축하지 않으므로 풀지 않고 거절한다
+            return Jwts.parserBuilder().setCompressionCodecResolver(header -> {
+                if (header.getCompressionAlgorithm() != null) throw new UnsupportedJwtException("compressed token");
+                return null;
+            }).setSigningKey(key).build().parseClaimsJws(token).getBody();
         } catch (ExpiredJwtException e) {
             throw new ApiException(ErrorCode.TOKEN_EXPIRED);
         } catch (JwtException | IllegalArgumentException e) {

@@ -1,7 +1,7 @@
 // 실제 SQL과 HTTP를 통해 기록 복구·멱등성·경쟁 요청·계정 격리를 검증한다.
 package kr.timebar.diary.feature;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.common.*;
 import kr.timebar.diary.records.*;
 import org.junit.jupiter.api.*;
@@ -89,7 +89,7 @@ class ActualRecordingTest {
         org.mockito.Mockito.when(aggregation.range(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new kr.timebar.diary.planner.PlannerViewResponse(List.of(), List.of(), List.of()));
         store.create(user, FeatureType.ACTUAL_SESSION, Map.of("title", "자정 기록", "state", "COMPLETED", "timeZone", "Asia/Seoul", "startedAt", "2026-11-14T14:55:00Z", "endedAt", "2026-11-14T15:08:00Z", "elapsedSeconds", 780));
-        var insight = new InsightService(store, aggregation, planner, schedules, days);
+        var insight = new InsightService(store, aggregation, planner, schedules, days, jdbc);
         assertEquals(5L, insight.stats(user, "2026-11-14", "2026-11-14").get("actualMinutes"));
         assertEquals(8L, insight.stats(user, "2026-11-15", "2026-11-15").get("actualMinutes"));
         assertEquals(13L, insight.stats(user, "2026-11-14", "2026-11-15").get("actualMinutes"));

@@ -1,4 +1,4 @@
-// 옮긴 뒤 실패한 저장의 알림(DEC-177): 남겨 둔 입력을 한 번만 다시 보내고, 계정이 바뀌면 지우고, 단추·포커스·읽어 주는 문구가 맞는지 검사한다.
+// 옮긴 뒤 실패한 저장·삭제의 알림(DEC-177): 남겨 둔 입력을 한 번만 다시 보내고, 계정이 바뀌면 지우고, 단추·포커스·읽어 주는 문구가 맞는지 검사한다.
 import test, { after, before, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -8,11 +8,12 @@ import { drawn, load, startSsr, stopSsr } from './helpers/ssr.mjs'
 import { translate } from '../src/features/i18n/translate.mjs'
 
 const read = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
-let late, session
+let late, session, confirmState
 before(async () => {
   await startSsr()
   ;({ session } = await load('features/auth/session.js'))
   late = await load('features/records/failedSaves.mjs')
+  ;({ confirmState } = await load('design-system/components/tbConfirm.js'))
 })
 after(stopSsr)
 beforeEach(() => { session.userId = null; session.userId = 'u1' })
@@ -276,4 +277,131 @@ test('App.vue의 안내 자리에서 화면보다 위에 그린다', () => {
   assert.match(app, /^import FailedSaves from '\.\/components\/FailedSaves\.vue'$/m)
   assert.equal(app.split('<FailedSaves />').length, 2)
   assert.ok(app.indexOf('<main id="main-content"') < app.indexOf('<FailedSaves />') && app.indexOf('<FailedSaves />') < app.lastIndexOf('<router-view />'))
+})
+
+/* ---------- 옮긴 뒤 실패한 삭제의 알림(IMP-076 (12)) ---------- */
+/** id 기록의 삭제 실패를 알린다. store.remove는 보낸 기록을 removed에 남긴다. */
+const removable = (...ids) => {
+  const store = storeOf(...ids)
+  store.removed = []
+  store.remove = async (row) => { store.removed.push(row) }
+  return store
+}
+const reportRemove = (id, more = {}) => late.reportFailedDelete({ key: 'task:' + id, name: '할 일 ' + id, owner: 'u1', error: failure(), base: { id, version: 1 }, store: removable(id), open: () => {}, ...more })
+const timeout = (more = {}) => failure({ status: 504, timeout: true, ...more })
+const flush = async () => { for (let i = 0; i < 10; i++) await new Promise(setImmediate) }
+
+test('삭제가 실패한 까닭마다 할 일이 다르다. 이미 지워진 것(404)과 앞 계정의 것은 알리지 않는다', async () => {
+  const cases = [
+    [failure(), [['remove:task:a', 'failed', 'retry']], []],
+    [failure({ status: undefined, kind: 'network' }), [['remove:task:a', 'failed', 'retry']], []],
+    [failure({ status: 409, kind: 'unread' }), [['remove:task:a', 'conflict', 'open']], []],
+    [failure({ status: 409, kind: 'conflict' }), [['remove:task:a', 'conflict', 'open']], []],
+    [failure({ status: 400, kind: 'invalid' }), [['remove:task:a', 'failed', 'open']], ['안내']],
+    // 바뀐 것이 없는 것이 확실한 시간 초과는 다시 읽지 않고 알린다
+    [timeout({ notApplied: true }), [['remove:task:a', 'failed', 'retry']], []],
+    [failure({ status: 404, kind: 'notFound' }), [], []],
+    [failure({ kind: 'stale' }), [], []],
+  ]
+  for (const [error, expected, notes] of cases) {
+    await reportRemove('a', { error })
+    assert.deepEqual([shown(), late.failedSaves[0]?.notes ?? []], [expected, notes], JSON.stringify(error))
+    late.dismissFailedSave('remove:task:a')
+  }
+  await reportRemove('a', { owner: 'u2' })
+  await reportRemove('a')
+  await reportRemove('a', { error: failure({ status: 404, kind: 'notFound' }) })
+  assert.deepEqual(shown(), [], '뒤에 온 404는 앞 알림도 거둔다')
+})
+
+test('같은 기록의 저장 실패 알림이 있으면 둘 다 남아 적던 내용을 잃지 않는다. 계정이 바뀌면 함께 비운다', async () => {
+  const store = removable('a')
+  report('a', { store })
+  await reportRemove('a', { store, warning: '함께 사라져요.' })
+  assert.deepEqual(shown(), [['task:a', 'failed', 'retry'], ['remove:task:a', 'failed', 'retry']])
+  const retried = late.retryFailedSave('remove:task:a')
+  assert.deepEqual(confirmState.opts, { tone: 'destructive', title: '‘할 일 a’을(를) 삭제할까요?', description: '함께 사라져요. 계정에서 지워져 다른 기기에서도 사라지고 되돌릴 수 없어요.', confirmLabel: '삭제' }, '삭제는 확인 창을 거친다')
+  confirmState.resolve(true)
+  await retried
+  assert.deepEqual([store.removed, shown()], [[{ id: 'a', version: 1 }], [['task:a', 'failed', 'retry']]])
+  assert.equal(late.takeFailedSave('task:a').draft.title, '적은 제목 a')
+  report('a')
+  await reportRemove('a')
+  session.userId = 'u2'
+  assert.deepEqual(shown(), [])
+})
+
+test('"다시 삭제"의 확인을 취소하거나 묻는 사이 계정이 바뀌면 보내지 않는다', async () => {
+  const store = removable('a')
+  await reportRemove('a', { store })
+  let retried = late.retryFailedSave('remove:task:a')
+  confirmState.resolve(false)
+  await retried
+  assert.deepEqual([store.removed, shown()], [[], [['remove:task:a', 'failed', 'retry']]])
+  retried = late.retryFailedSave('remove:task:a')
+  session.userId = 'u2'
+  assert.equal(confirmState.open, false, '앞 계정의 기록 이름이 든 확인 창을 남기지 않는다')
+  await retried
+  assert.deepEqual([store.removed, shown()], [[], []])
+})
+
+test('시간 초과한 삭제는 다시 읽은 뒤에 알리고, 읽는 사이 계정이 바뀌면 알리지 않는다', async () => {
+  const cases = [
+    [(state) => { state.items = [] }, []],
+    [() => {}, [['remove:task:a', 'failed', 'retry']]],
+    [(state) => { state.items[0].version = 2 }, [['remove:task:a', 'changed', 'open']]],
+    [(state) => { state.error = new Error('못 읽음') }, [['remove:task:a', 'unknown', 'open']]],
+    [() => { session.userId = 'u2' }, []],
+  ]
+  for (const [apply, expected] of cases) {
+    session.userId = 'u1'
+    const store = removable('a'), wait = held()
+    store.reload = async () => { await wait.promise; apply(store.state) }
+    const reported = reportRemove('a', { store, error: timeout() })
+    await nextTick()
+    assert.deepEqual(shown(), [], '읽기 전에는 실패했다고 하지 않는다')
+    wait.ok()
+    await reported
+    assert.deepEqual(shown(), expected, apply.toString())
+    late.dismissFailedSave('remove:task:a')
+  }
+})
+
+test('삭제 알림의 기록이 그 뒤에 바뀌면 열어 확인하게 하고, 목록에서 없어지면 이미 지워진 것이라 알림을 거둔다', async () => {
+  const store = removable('a')
+  await reportRemove('a', { store })
+  store.state.items[0].version = 2
+  await flush()
+  assert.deepEqual([shown(), late.failedSaves[0].notes], [[['remove:task:a', 'changed', 'open']], ['그 뒤에 이 기록이 바뀌었어요.']])
+  store.state.items = []
+  await flush()
+  assert.deepEqual(shown(), [])
+})
+
+test('삭제 알림의 "확인하기"는 화면을 열 뿐 지우지 않고, 이동이 막히면 열기로 한 표시를 지운다', async () => {
+  const store = removable('a')
+  let opened = 0
+  await reportRemove('a', { store, error: failure({ status: 409, kind: 'conflict' }), open: () => { opened++ } })
+  await late.openFailedSave('remove:task:a')
+  assert.deepEqual([opened, store.removed, late.opening.value], [1, [], 'remove:task:a'])
+  late.dismissFailedSave('remove:task:a')
+  const blank = { render: () => null }, router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: blank }, { path: '/tasks/a', component: blank }] })
+  router.beforeEach((to) => to.path === '/')
+  await router.push('/')
+  await reportRemove('a', { error: failure({ status: 409, kind: 'conflict' }), open: () => router.push('/tasks/a') })
+  await late.openFailedSave('remove:task:a')
+  assert.deepEqual([late.opening.value, shown()], ['', [['remove:task:a', 'conflict', 'open']]])
+})
+
+test('삭제 알림은 저장 실패와 구별되는 문구와 "다시 삭제"·"확인하기"를 보인다', async (t) => {
+  const { settle, alerts, labels } = await notice(t)
+  await reportRemove('a')
+  await reportRemove('b', { error: failure({ status: 409, kind: 'conflict' }) })
+  const store = removable('c')
+  store.reload = async () => { store.state.error = new Error('못 읽음') }
+  await reportRemove('c', { store, error: timeout() })
+  await settle()
+  assert.deepEqual(alerts(), ['‘할 일 a’을(를) 삭제하지 못했어요.', '‘할 일 b’을(를) 다른 기기에서 먼저 고쳐서 삭제하지 않았어요.', '‘할 일 c’이(가) 삭제됐는지 알 수 없어요.'])
+  assert.deepEqual(labels(), ['다시 삭제', '닫기', '확인하기', '닫기', '확인하기', '닫기'])
+  for (const text of ['‘{name}’을(를) 삭제할까요?', '‘{name}’을(를) 삭제하지 못했어요.', '‘{name}’을(를) 다른 기기에서 먼저 고쳐서 삭제하지 않았어요.', '‘{name}’이(가) 삭제됐는지 알 수 없어요.', '다시 삭제', '삭제하는 중']) assert.doesNotMatch(translate(text, 'en', { name: '' }), /[가-힣]/)
 })

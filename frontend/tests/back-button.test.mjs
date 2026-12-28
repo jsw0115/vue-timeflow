@@ -42,6 +42,8 @@ const renderer = (doc) => createRenderer({
   createElement: (tag) => doc.node(tag), createText: (content) => doc.node('#text', content), createComment: () => doc.node('#comment'),
   setText(el, content) { el.text = content }, setElementText(el, content) { el.kids = []; el.text = content }, setScopeId() {},
   insert(el, up, before) { if (el.up) el.up.kids.splice(el.up.kids.indexOf(el), 1); el.up = up; up.kids.splice(before ? up.kids.indexOf(before) : up.kids.length, 0, el) },
+  // Vue는 긴 정적 본문을 글자(HTML) 하나로 넣는다. 화면에 보이는 글자만 남긴다
+  insertStaticContent(html, up, before) { const el = doc.node('#text', html.replace(/<[^>]+>/g, '')); el.up = up; up.kids.splice(before ? up.kids.indexOf(before) : up.kids.length, 0, el); return [el, el] },
   remove(el) { if (el.up) { el.up.kids.splice(el.up.kids.indexOf(el), 1); el.up = null } },
   parentNode: (el) => el.up, nextSibling: (el) => el.up.kids[el.up.kids.indexOf(el) + 1] ?? null,
   querySelector: () => doc.body,
@@ -59,6 +61,8 @@ async function client(file) {
 }
 const link = { props: ['to'], setup: (props, { slots, attrs }) => () => h('a', { ...attrs, to: props.to }, slots.default?.({ href: '', navigate() {} })) }
 
+// 그린 앱은 끝에 내린다. 화면이 건 타이머(다이어리의 오늘 따라가기)가 남으면 시험 프로세스가 끝나지 않는다
+const mountedApps = []
 /** 앱(web이면 브라우저, desktop이면 preload의 다리가 있는 데스크톱 창)을 새로 켠다. 창·확인 상자·겹침 목록·라우터는 진짜고, 플러그인과 요소만 가짜다. */
 async function open({ web = false, desktop = false, platform = 'android', leave } = {}) {
   await stopSsr()
@@ -91,6 +95,7 @@ async function open({ web = false, desktop = false, platform = 'android', leave 
     const root = doc.node('root')
     doc.body.kids.push(root); root.up = doc.body
     app.mount(root)
+    mountedApps.push(app)
     await settle()
     return app
   }
@@ -99,7 +104,10 @@ async function open({ web = false, desktop = false, platform = 'android', leave 
   const press = (event = { canGoBack: win.canGoBack() }) => heard.find((entry) => entry.name === 'backButton').fn(event)
   return { win, doc, heard, calls, router, back, overlays, uninstall, show, texts, find, press, dialogs: () => doc.all(doc.body).filter((el) => /dialog/.test(el.attrs.role ?? '')).map((el) => el.attrs.role) }
 }
-after(stopSsr)
+after(async () => {
+  for (const app of mountedApps) app.unmount()
+  await stopSsr()
+})
 
 /** 순서만 볼 때 쓰는 부름. 무엇을 불렀는지 남긴다. */
 async function order(options) {
@@ -121,7 +129,7 @@ test('뒤로 가기 순서', async (t) => {
     assert.deepEqual(await order({ path: '/planner/daily', canGoBack: true }), ['back', 'back'])
   })
   await t.test('detail opened directly goes to its tab: 앞 화면이 없으면 그 탭의 첫 화면이다', async () => {
-    for (const [path, tab] of [['/tasks/3', '/tasks'], ['/diary/entry', '/tasks'], ['/events', '/planner'], ['/planner/weekly', '/planner'], ['/stats/daily', '/more'], ['/settings/security', '/more'], ['/chat', '/more']]) assert.deepEqual(await order({ path }), ['root', tab], path)
+    for (const [path, tab] of [['/tasks/3', '/tasks'], ['/diary/entry', '/tasks'], ['/events', '/planner'], ['/planner/weekly', '/planner'], ['/stats/daily', '/stats'], ['/routines/history', '/more'], ['/settings/security', '/more'], ['/chat', '/more']]) assert.deepEqual(await order({ path }), ['root', tab], path)
     // 집중 모드와 오늘의 일간은 오늘 탭이다
     for (const path of ['/focus', '/planner/daily']) assert.deepEqual(await order({ path }), ['today', '/'], path)
   })
@@ -441,7 +449,7 @@ test('app opens terms over the form: 약관은 창으로 열리고, 닫으면 �
   for (const box of app.find('input').filter((el) => el.attrs.type === 'checkbox')) { box.checked = true; box.fire('change') }
   await settle()
   const values = () => app.find('input').map((el) => (el.attrs.type === 'checkbox' ? el.checked : el.value))
-  const typed = ['', 'back@example.com', 'timebar-123', '', true, true]
+  const typed = ['', 'back@example.com', 'timebar-123', '', true, true, true]
   assert.deepEqual(values(), typed)
   const button = app.find('button', '약관 전문 보기')[0]
   // 양식 안의 버튼이라 종류를 적지 않으면 가입이 눌린다
@@ -450,11 +458,11 @@ test('app opens terms over the form: 약관은 창으로 열리고, 닫으면 �
   assert.deepEqual(app.dialogs(), ['dialog'])
   // 웹 링크(?doc=이용약관)와 같은 문서부터 보이고, 다른 문서로도 옮긴다
   assert.equal(app.find('button', '이용약관')[0].attrs['aria-pressed'], 'true')
-  assert.match(app.texts(), /이 문서의 본문은 아직 준비 중이에요\./)
-  assert.doesNotMatch(app.texts(), /시행/)
+  assert.match(app.texts(), /제1조 목적/)
+  assert.match(app.texts(), /v1\.0 · 2027\.01\.01 시행/)
   app.find('button', '개인정보처리방침')[0].fire('click'); await settle()
   assert.match(app.texts(), /1\. 수집하는 개인정보 항목/)
-  assert.match(app.texts(), /v2\.4 · 2027\.01\.01 시행/, '약관 화면처럼 판과 시행일이 보인다')
+  assert.match(app.texts(), /v2\.6 · 2027\.01\.01 시행/, '약관 화면처럼 판과 시행일이 보인다')
   app.press(); await settle()
   assert.deepEqual([app.dialogs(), values(), app.win.path()], [[], typed, '/auth/signup'])
 })

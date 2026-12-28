@@ -25,6 +25,8 @@ import ListFilterBar from '../../components/ListFilterBar.vue'
 import HelpPopover from '../../components/HelpPopover.vue'
 import { currentVersion } from '../../store/formProfile'
 import PageActions from '../../components/PageActions.vue'
+import CategorySelect from '../../components/CategorySelect.vue'
+import { categoryText } from '../../store/categories'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import RecordsNav from '../records/RecordsNav.vue'
@@ -53,7 +55,7 @@ const FILTER_GROUPS = computed(() => [
     all: '전체',
     options: [
       { value: '전체', label: '전체 분류' },
-      ...[...new Set(routines.value.map((r) => r.category))].map((c) => ({ value: c, label: c })),
+      ...[...new Set(routines.value.map((r) => r.category).filter(Boolean))].map((c) => ({ value: c, label: categoryText(c), translated: true })),
     ],
   },
 ])
@@ -130,7 +132,7 @@ function openEdit(r) {
     duration: r.duration ?? 30,
     reminderMinutes: r.reminderMinutes ?? 10,
     body: r.body ?? '',
-    category: r.category ?? '건강',
+    category: r.category,
     days: [...(r.days ?? [])],
     goalCount: r.goal?.count ?? 1,
     goalUnit: r.goal?.unit ?? '회',
@@ -320,7 +322,7 @@ async function removeRoutine(r) {
       ]"
       :terms="[
         { term: tr('연속 기록'), desc: tr('빠짐없이 이어온 날수예요. 체크를 해제하면 하루 줄어들어요.') },
-        { term: tr('쉬는 날'), desc: tr('달성률과 연속 기록 계산에서 빼는 날이에요. 반복에 없는 날처럼 다뤄요. 오늘 이후 날짜만 정할 수 있어요.') },
+        { term: tr('쉬는 날'), desc: tr('달성률과 연속 기록 계산에서 빼는 날이에요. 반복에 없는 날처럼 다뤄요. 지난 날짜는 루틴마다 한 해에 5번까지 정할 수 있어요.') },
         { term: tr('쉬는 중'), desc: tr('중지했거나 오늘이 쉬는 날인 루틴이에요. 오늘 목록에서 빠지고 연속 기록도 유지돼요.') },
         { term: tr('최근 7일'), desc: tr('지난 7일 중 실제로 체크한 비율이에요.') },
       ]"
@@ -398,7 +400,7 @@ async function removeRoutine(r) {
       <label class="input-field">{{ tr('시작 시간') }}<input v-model="draft.time" type="time" /></label>
       <label class="input-field">{{ tr('진행 시간 (분)') }}<input type="number" min="1" max="1440" v-model.number="draft.duration" /></label>
       <label v-if="on('category')" class="input-field">{{ tr('분류') }}
-        <select v-model="draft.category"><option value="건강">{{ tr('건강') }}</option><option value="공부">{{ tr('공부') }}</option><option value="업무">{{ tr('업무') }}</option><option value="휴식">{{ tr('휴식') }}</option><option value="개인">{{ tr('개인') }}</option></select>
+        <CategorySelect v-model="draft.category" :saved="editingBase?.category ?? ''" />
       </label>
     </div>
 

@@ -108,9 +108,24 @@ async function confirmCase(file, call, expect, prep = () => {}) {
   assert.notEqual(snap(), before, file + ' 확인하면 바뀜')
   return vm
 }
-test('카테고리 삭제: 취소면 목록 그대로, 확인하면 그 카테고리만 빠진다(destructive, 지우기)', async () => {
-  const vm = await confirmCase('SettingsCategoryView', v => v.remove(v.cats[0]), { tone: 'destructive', label: '지우기' })
-  assert.ok(!vm.cats.some(c => c.label === '업무'))
+// 카테고리 삭제는 계정에 저장하는 동작이라 로그인하고 서버를 흉내 내 확인한다(FD-72). 로그아웃은 읽기만 한다
+test('카테고리 삭제: 취소면 보내지 않고 목록 그대로, 확인하면 그 카테고리만 빠진다(destructive, 지우기)', async () => {
+  const { session } = await load('features/auth/session.js')
+  const original = globalThis.fetch, posts = []
+  globalThis.fetch = async (url, options = {}) => {
+    const body = options.body && String(url) === '/api/settings/categories' ? JSON.parse(options.body) : null
+    if (body) posts.push(body)
+    const data = body ? { version: 1, value: body.value } : String(url) === '/api/settings/categories' ? { version: 0, value: {} } : []
+    return new Response(JSON.stringify({ success: true, data }), { headers: { 'Content-Type': 'application/json' } })
+  }
+  try {
+    session.accessToken = 'a'; session.userId = 'a'
+    await new Promise(resolve => setTimeout(resolve, 20))
+    const vm = await confirmCase('SettingsCategoryView', v => v.remove(v.cats[0]), { tone: 'destructive', label: '지우기' })
+    assert.equal(posts.length, 1)
+    assert.deepEqual(posts[0].value.items.map(c => c.label), ['공부', '건강', '휴식', '개인', '기타', '가족'])
+    assert.ok(!vm.cats.some(c => c.label === '업무'))
+  } finally { delete session.userId; delete session.accessToken; globalThis.fetch = original }
 })
 test('프로필에는 시연용 계정 삭제가 없고, 실제 탈퇴를 신청하는 보안 · 계정으로 가는 링크만 있다', async () => {
   const { vm, html } = await mount('views/settings/SettingsProfileView.vue')

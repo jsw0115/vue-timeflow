@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/../.."
-if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-    echo 'Usage: sh scripts/deploy/release.sh <full-commit-sha> [--https]' >&2
+if [ "$#" -lt 1 ]; then
+    echo 'Usage: sh scripts/deploy/release.sh <full-commit-sha> [--https] [--rolling]' >&2
     exit 1
 fi
 if ! printf '%s' "$1" | grep -Eq '^[0-9a-f]{40}$'; then
@@ -10,12 +10,16 @@ if ! printf '%s' "$1" | grep -Eq '^[0-9a-f]{40}$'; then
     exit 1
 fi
 export IMAGE_TAG="$1"
+shift
 https_mode=0
-case "${2-}" in
-    --https) https_mode=1 ;;
-    '') ;;
-    *) echo 'Only --https is supported.' >&2; exit 1 ;;
-esac
+rolling=0
+for option; do
+    case "$option" in
+        --https) https_mode=1 ;;
+        --rolling) rolling=1 ;;
+        *) echo 'Only --https and --rolling are supported.' >&2; exit 1 ;;
+    esac
+done
 test -f infra/deploy/.env || { echo 'Create infra/deploy/.env first.' >&2; exit 1; }
 compose() {
     if [ "$https_mode" = 1 ]; then
@@ -31,6 +35,23 @@ if [ -n "$(compose ps --all -q db)" ]; then
 fi
 # 감시 컨테이너(uid 65534)가 읽어야 한다. umask 077로 받은 파일은 소유자만 읽을 수 있다. 여기에는 비밀값이 없다.
 chmod -R go+rX scripts/deploy || echo 'Could not make scripts/deploy readable; check it if the watch service restarts.' >&2
+# 새 API를 옆에 띄워 준비된 뒤 앞의 것을 끈다. 두 판이 잠시 같은 DB를 쓰므로, 앞 판이 새 스키마에서도 돌 때만 --rolling을 준다.
+old_api=$(compose ps -q api)
+if [ "$rolling" = 1 ] && [ -n "$old_api" ]; then
+    if ! compose up -d --wait --wait-timeout 240 --no-deps --no-recreate --scale api=2 api; then
+        for id in $(compose ps --all -q api); do
+            case "$old_api" in *"$id"*) ;; *) docker rm -f "$id" >/dev/null ;; esac
+        done
+        echo 'New API did not become healthy; the previous API keeps serving.' >&2
+        exit 1
+    fi
+    # Nginx가 새 API의 주소를 알 때까지 기다린다(nginx.conf의 resolver valid=10s).
+    sleep 11
+    # shellcheck disable=SC2086
+    docker stop --time 30 $old_api >/dev/null
+    # shellcheck disable=SC2086
+    docker rm $old_api >/dev/null
+fi
 compose up -d --wait --wait-timeout 240
 # Update only after the new release is healthy; a failed release keeps its old state.
 umask 077

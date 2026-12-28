@@ -68,7 +68,7 @@ export function fakeWindow(options, calls) {
       window.destroyed = true
       setImmediate(() => { for (const opened of window.children) if (!opened.destroyed) opened.destroy() })
       if (calls.all.some((other) => !other.destroyed)) return
-      if (calls.quitting) calls.exited = true
+      if (calls.quitting) calls.leave()
       else calls.events['window-all-closed']?.()
     },
   }
@@ -92,20 +92,33 @@ export const child = (window, url) => {
 
 /** 글자를 정말로 바꾸는 가짜 암호화. 진짜처럼 자기가 암호화하지 않은 것은 던지고, 빈 내용은 빈 글자로 푼다 */
 export const fakeStorage = (changes) => ({
-  isEncryptionAvailable: () => true,
-  encryptString: (value) => Buffer.from('v10' + Buffer.from(value).toString('base64')),
-  decryptString: (data) => {
+  isAsyncEncryptionAvailable: async () => true,
+  encryptStringAsync: async (value) => Buffer.from('v10' + Buffer.from(value).toString('base64')),
+  decryptStringAsync: async (data) => {
     const body = data.toString()
-    if (body && !body.startsWith('v10')) throw new Error('Error while decrypting the ciphertext provided to safeStorage.decryptString.')
-    return Buffer.from(body.slice(3), 'base64').toString()
+    if (body && !/^v1[01]/.test(body)) throw new Error('Error while decrypting the ciphertext provided to safeStorage.decryptStringAsync.')
+    return { shouldReEncrypt: false, result: Buffer.from(body.slice(3), 'base64').toString() }
   },
   ...changes,
 })
 
 /** main.cjs를 가짜 electron으로 돌린다. node 모듈은 따로 주지 않으면 진짜를 쓴다. data는 앱의 자료 폴더, storage는 safeStorage다.
- * 확인 창의 답은 answers에 순서대로 넣는다(없으면 1 = 취소). pressQuit은 Cmd+Q이고, 앱이 정말 끝나면 exited가 된다 */
-export function launch({ isPackaged = true, platform = 'darwin', lock = true, dir = path.join(root, 'electron'), data = path.join(root, 'userData'), storage = fakeStorage(), order = [], modules = {}, fetch = async (url) => new Response(readFileSync(fileURLToPath(url))) } = {}) {
+ * 확인 창의 답은 answers에 순서대로 넣는다(없으면 1 = 취소). pressQuit은 Cmd+Q이고, 앱이 정말 끝나면 exited가 된다.
+ * 창은 저장된 로그인을 푼 뒤에 생긴다. launch는 그때까지 기다리고, launching은 켜는 도중의 앱을 바로 준다(다 켜지면 ready가 끝난다) */
+export async function launch(options) {
+  const calls = launching(options)
+  await calls.ready
+  return calls
+}
+export function launching({ isPackaged = true, platform = 'darwin', lock = true, dir = path.join(root, 'electron'), data = path.join(root, 'userData'), storage = fakeStorage(), order = [], modules = {}, fetch = async (url) => new Response(readFileSync(fileURLToPath(url))) } = {}) {
   const calls = { loaded: [], handlers: {}, privileges: [], order, windows: [], all: [], events: {}, external: [], boxes: [], answers: [], paths: {}, quit: 0, quitting: false, exited: false, downloads: [] }
+  // 창이 모두 사라진 뒤의 will-quit. 막으면 끝내기를 취소한다(browser.cc NotifyAndShutdown)
+  calls.leave = () => {
+    let stopped = false
+    calls.events['will-quit']?.({ preventDefault: () => { stopped = true } })
+    if (stopped) calls.quitting = false
+    else calls.exited = true
+  }
   const electron = {
     app: {
       isPackaged,
@@ -121,10 +134,10 @@ export function launch({ isPackaged = true, platform = 'darwin', lock = true, di
         if (stopped) return
         calls.quitting = true
         const open = calls.all.filter((window) => !window.destroyed).reverse()
-        if (!open.length) calls.exited = true
+        if (!open.length) calls.leave()
         for (const window of open) window.close()
       },
-      whenReady: () => ({ then: (fn) => { calls.order.push('ready'); fn() } }),
+      whenReady: () => ({ then: (fn) => { calls.order.push('ready'); calls.ready = fn() } }),
       on: (name, fn) => { calls.events[name] = fn },
     },
     BrowserWindow: Object.assign(function (options) { const window = fakeWindow(options, calls); calls.windows.push(window); return window }, { getAllWindows: () => calls.windows.filter((window) => !window.destroyed) }),

@@ -86,7 +86,7 @@ async function menuTargets() {
 const hrefsIn = (html) => [...new Set([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]))]
 test('더보기는 목적지 밖의 보이는 메뉴 화면을 모두 링크한다(숨긴 화면·목적지 루트 제외)', async () => {
   const { want, hidden } = await menuTargets()
-  for (const p of ['/calendar', '/dday', '/planner/templates', '/planner/canvas', '/focus', '/events', '/routines', '/diary', '/memos', '/stats/godlife', '/career', '/chat']) assert.ok(want.includes(p), p)
+  for (const p of ['/calendar', '/dday', '/planner/templates', '/planner/canvas', '/focus', '/events', '/routines', '/diary', '/memos', '/stats/godlife', '/career', '/chat', '/events/templates', '/stats/daily', '/stats/category', '/stats/compare', '/diary/summary']) assert.ok(want.includes(p), p)
   const more = await render('views/more/MoreView.vue', {}, '/more')
   const links = hrefsIn(more)
   for (const p of want) assert.ok(links.includes(p), `더보기에 ${p} 없음`)
@@ -143,6 +143,17 @@ test('사이드바: 하위 화면에서는 항목만 aria-current="page", 목적
   const snav = s.slice(s.indexOf('<aside class="sidebar"'), s.indexOf('</aside>'))
   assert.deepEqual(pages(snav), ['/settings'])
   assert.deepEqual(currents(snav).filter(([, c]) => c === 'true'), [['/more', 'true']])
+  // 보이는 부모 메뉴(일정·다이어리)가 있는 하위 화면을 고정해도 그 화면 하나만 page이고 부모 항목은 표시하지 않는다
+  const { navFavorites } = await load('store/navFavorites.js')
+  navFavorites.paths = ['/events', '/events/templates', '/diary', '/diary/summary']
+  try {
+    for (const [path, destination] of [['/events/templates', '/planner'], ['/diary/summary', '/tasks']]) {
+      const sub = await render('shell/AppNav.vue', {}, path)
+      const subnav = sub.slice(sub.indexOf('<aside class="sidebar"'), sub.indexOf('</aside>'))
+      assert.deepEqual(pages(subnav), [path])
+      assert.deepEqual(currents(subnav).filter(([, c]) => c === 'true'), [[destination, 'true']])
+    }
+  } finally { navFavorites.paths = [] }
   // 보이는 항목이 없는 하위 화면(/planner/monthly)에서는 목적지가 page다
   const p = await render('shell/AppNav.vue', {}, '/planner/monthly')
   assert.deepEqual(currents(p.slice(p.indexOf('<aside class="sidebar"'), p.indexOf('</aside>'))), [['/planner', 'page']])

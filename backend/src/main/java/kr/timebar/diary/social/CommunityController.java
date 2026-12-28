@@ -15,7 +15,7 @@ public class CommunityController {
     private final ChallengeService challenges;
     public CommunityController(SocialService service, ChallengeService challenges) { this.service = service; this.challenges = challenges; }
     @GetMapping
-    public ApiResponse<?> list(@RequestParam(required=false) String q, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) { return ApiResponse.ok(FeaturePage.of(service.spaces(CurrentUser.id(), FeatureType.COMMUNITY), null, null, q, null, page, size)); }
+    public ApiResponse<?> list(@RequestParam(required=false) String q, @RequestParam(defaultValue="0") int page, @RequestParam(defaultValue="20") int size) { return ApiResponse.ok(service.communityPage(CurrentUser.id(), q, page, size)); }
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<?> create(@RequestBody Map<String,Object> body) { return ApiResponse.ok(service.createSpace(CurrentUser.id(), FeatureType.COMMUNITY, body)); }

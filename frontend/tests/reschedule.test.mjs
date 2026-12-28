@@ -27,6 +27,8 @@ test('계획 블록: 시간이 있고 취소하지 않은 블록(끝낸 것 포�
     { id: 5, title: '날짜 없음', date: null, startTime: '09:00', endTime: '10:00', status: 'TODO' },
   ]
   assert.deepEqual(timedBlocks(items), [{ id: 1, title: '보고서', date: '2026-11-25', startTime: '11:00', endTime: '12:00' }, { id: 2, title: '끝낸 일', date: '2026-11-25', startTime: '13:00', endTime: '14:00' }])
+  // IMP-109 ①: 실제 기록(ACTUAL) 항목은 계획이 아니다
+  assert.deepEqual(timedBlocks([{ id: 9, type: 'ACTUAL', title: '실제', date: '2026-11-25', startTime: '09:00:00', endTime: '10:00:00', status: 'DONE' }]), [])
   assert.equal(hhmm('bad'), '')
   assert.equal(defaultFrom(new Date(2026, 10, 25, 11, 37)), '11:35')
   // 하루 시작이 4시면 01:37은 24일의 끝이다. 서버도 그렇게 읽으므로 25일 화면에서는 하루의 처음부터다

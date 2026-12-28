@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   EMPTY_TEXT, figureSummary, sourceRows, sourceTotal, formatMinutes, zoneText, periodText, sourcePath, createStatsClient,
+  categoryShares, groupRows, periodChange,
 } from '../src/features/stats/statsClient.mjs'
 
 const week = {
@@ -40,6 +41,12 @@ test('하루 경계로 나뉜 기록은 여러 행이어도 한 건으로 세고
   assert.equal(sourceRows(split, 'actual').length, 4, '원본 목록에는 날짜별 행을 모두 보인다')
 })
 
+test('여러 날 일정 회차는 날짜마다 행이 있어도 한 건으로 센다(IMP-109 ②)', () => {
+  const row = (date) => ({ kind: 'schedule', id: `s1:2026-11-18@${date}`, recordId: 's1', title: '워크숍', date, minutes: 60, category: '업무' })
+  const planned = [row('2026-11-18'), row('2026-11-19'), { ...row('2026-11-20'), id: 's1:2026-11-25' }]
+  assert.equal(figureSummary({ ...week, plannedMinutes: 180, sources: { ...week.sources, planned } }, 'planned').count, 2)
+})
+
 test('할 일 수치는 완료한 할 일만 원본으로 센다', () => {
   assert.equal(sourceTotal(sourceRows(week, 'tasks'), 'tasks'), week.completedTasks)
   assert.equal(figureSummary(week, 'tasks').text, '1개')
@@ -66,4 +73,52 @@ test('원본 목록 주소와 대시보드 요청은 같은 기간을 가리킨�
   const client = createStatsClient({ request: async (path) => { paths.push(path); return week } })
   await client.dashboard('week', '2026-11-16')
   assert.deepEqual(paths, ['/api/stat/dashboard?range=week&date=2026-11-16'])
+})
+
+test('기간 조회는 plan-actual을 시작일·끝일로 부른다', async () => {
+  const calls = []
+  await createStatsClient({ request: async (path) => { calls.push(path); return week } }).period('2026-10-01', '2026-11-22')
+  assert.deepEqual(calls, ['/api/stat/plan-actual?from=2026-10-01&to=2026-11-22'])
+})
+
+test('분류별 분과 비중을 실제 시간이 많은 순서로 주고, 합계가 0이면 비중은 null이다', () => {
+  const categories = [{ category: '공부', plannedMinutes: 30, actualMinutes: 20 }, { category: '업무', plannedMinutes: 90, actualMinutes: 60 }]
+  assert.deepEqual(categoryShares({ categories }), [
+    { category: '업무', plannedMinutes: 90, actualMinutes: 60, plannedShare: 0.75, actualShare: 0.75 },
+    { category: '공부', plannedMinutes: 30, actualMinutes: 20, plannedShare: 0.25, actualShare: 0.25 },
+  ])
+  assert.deepEqual(categoryShares({ categories: [{ category: '업무', plannedMinutes: 90, actualMinutes: 0 }] }),
+    [{ category: '업무', plannedMinutes: 90, actualMinutes: 0, plannedShare: 1, actualShare: null }])
+  assert.deepEqual(categoryShares(null), [])
+})
+
+const rows = (...pairs) => pairs.map(([date, minutes]) => ({ date, minutes }))
+
+test('일 묶음은 빈 날을 0으로 채우고 자료 없음을 표시하며, 기간 밖 행은 세지 않는다', () => {
+  assert.deepEqual(groupRows(rows(['2028-02-28', 10], ['2028-02-28', 5], ['2028-03-01', 7], ['2028-03-02', 99]), 'day', '2028-02-28', '2028-03-01'), [
+    { from: '2028-02-28', to: '2028-02-28', minutes: 15, empty: false },
+    { from: '2028-02-29', to: '2028-02-29', minutes: 0, empty: true },
+    { from: '2028-03-01', to: '2028-03-01', minutes: 7, empty: false },
+  ])
+})
+
+test('주 묶음은 월요일에 시작하고 해를 걸치며, 양끝은 조회 기간으로 자른다', () => {
+  assert.deepEqual(groupRows(rows(['2026-12-31', 30], ['2027-01-03', 10], ['2027-01-04', 5]), 'week', '2026-12-30', '2027-01-12'), [
+    { from: '2026-12-30', to: '2027-01-03', minutes: 40, empty: false },
+    { from: '2027-01-04', to: '2027-01-10', minutes: 5, empty: false },
+    { from: '2027-01-11', to: '2027-01-12', minutes: 0, empty: true },
+  ])
+})
+
+test('월 묶음은 윤년 2월의 끝날을 맞춘다', () => {
+  assert.deepEqual(groupRows(rows(['2028-02-29', 60]), 'month', '2027-12-01', '2028-03-31').map((b) => [b.from, b.to, b.minutes]), [
+    ['2027-12-01', '2027-12-31', 0], ['2028-01-01', '2028-01-31', 0], ['2028-02-01', '2028-02-29', 60], ['2028-03-01', '2028-03-31', 0],
+  ])
+})
+
+test('앞 기간과의 차이는 앞 기간이 0이면 비율이 null이다', () => {
+  assert.deepEqual(periodChange(90, 60), { difference: 30, ratio: 0.5 })
+  assert.deepEqual(periodChange(0, 60), { difference: -60, ratio: -1 })
+  assert.deepEqual(periodChange(30, 0), { difference: 30, ratio: null })
+  assert.deepEqual(periodChange(0, 0), { difference: 0, ratio: null })
 })

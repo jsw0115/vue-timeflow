@@ -1,7 +1,7 @@
 // 채팅 실시간 연결을 실제 서블릿 컨테이너와 소켓으로 확인한다: 닫힌 창의 자리 되찾기, 창 한도, 끊김 로그(IMP-060 (5)), 탈퇴로 닫힌 계정의 차단(IMP-063 (5)).
 package kr.timebar.diary.chat.infrastructure;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.auth.UserRole;
@@ -36,12 +36,12 @@ import org.junit.jupiter.api.function.Executable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration;
-import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
-import org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration;
-import org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
-import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
+import org.springframework.boot.data.jpa.autoconfigure.DataJpaRepositoriesAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration;
+import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
+import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
@@ -101,8 +101,8 @@ import static org.mockito.Mockito.when;
 @Timeout(60)
 class ChatConnectionTest {
     @Configuration(proxyBeanMethods = false)
-    @EnableAutoConfiguration(exclude = {DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class, JpaRepositoriesAutoConfiguration.class,
-            FlywayAutoConfiguration.class, RedisAutoConfiguration.class, RedisRepositoriesAutoConfiguration.class})
+    @EnableAutoConfiguration(exclude = {DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class, DataJpaRepositoriesAutoConfiguration.class,
+            FlywayAutoConfiguration.class, DataRedisAutoConfiguration.class, DataRedisRepositoriesAutoConfiguration.class})
     @Import({SecurityConfig.class, ApiExceptionHandler.class, ChatController.class, ChatService.class, CoreChatIdentity.class, ChatEventHub.class})
     static class App {
         @Bean JwtTokenProvider jwtTokenProvider() {

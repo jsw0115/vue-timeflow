@@ -40,4 +40,8 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshTokenEntity
     @Modifying
     @Query("update RefreshTokenEntity t set t.revokedAt = :now where t.tokenHash = :tokenHash and t.revokedAt is null")
     int revokeByTokenHash(@Param("tokenHash") String tokenHash, @Param("now") LocalDateTime now);
+
+    @Modifying
+    @Query("delete from RefreshTokenEntity t where t.expiresAt < :before")
+    int deleteByExpiresAtBefore(@Param("before") LocalDateTime before);
 }

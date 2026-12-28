@@ -47,12 +47,8 @@ public class ExecutionRate {
         var actuals = new ArrayList<Span>();
         for (var row : store.all(user, FeatureType.ACTUAL_SESSION)) {
             if (!"COMPLETED".equals(row.get("state"))) continue;
-            Instant start = Instant.parse(row.get("startedAt").toString()), end = Instant.parse(row.get("endedAt").toString());
             // 일시정지 구간은 실제 기록에서 뺀다(통계와 같은 규칙)
-            Instant cursor = start;
-            var pauses = new ArrayList<>(RecordingTime.pauses(row, start, end)); pauses.sort(Comparator.comparing(p -> p[0]));
-            for (Instant[] p : pauses) { if (p[0].isAfter(cursor)) actuals.add(new Span(cursor, p[0])); if (p[1].isAfter(cursor)) cursor = p[1]; }
-            if (end.isAfter(cursor)) actuals.add(new Span(cursor, end));
+            for (var span : RecordingTime.spans(row)) actuals.add(new Span(span[0], span[1]));
         }
         var dayRows = new ArrayList<Map<String, Object>>();
         long plannedTotal = 0, executedTotal = 0, actualTotal = 0;

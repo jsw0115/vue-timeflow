@@ -1,6 +1,6 @@
 # 채팅 모듈
 
-2026-09-27 · 구현 기준: Spring Boot 3.5 / Vue 3 / MySQL 8.4 / Redis 7.4
+2026-09-27 · 구현 기준: Spring Boot 4.2 / Vue 3 / MySQL 8.4 / Redis 7.4
 
 채팅은 기존 시연용 브라우저 배열에서 서버 저장 방식으로 전환했다. **SQL이 메시지의 원본이고 Redis는 서버 간 알림과 짧은 수명의 상태를 담당한다.** API 경로는 현재 애플리케이션의 `/api/chat`이다. 기존 `docs/api-info`의 `/api/v1` 목표안과 구분한다.
 

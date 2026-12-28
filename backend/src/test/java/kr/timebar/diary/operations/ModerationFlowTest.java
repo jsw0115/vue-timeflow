@@ -1,7 +1,7 @@
 // 회원이 커뮤니티 글을 신고하면 관리자가 글 내용과 함께 보고 처리하며, 처리 뒤에는 다시 처리할 수 없는지 검증한다(PR-10 UF-117 7-7).
 package kr.timebar.diary.operations;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.auth.UserRole;
@@ -67,7 +67,7 @@ class ModerationFlowTest {
         authenticate(reporter, "USER");
         String created = mvc.perform(post("/api/communities/" + id + "/posts/" + postId + "/report").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"광고성 게시물\"}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        String reportId = mapper.readTree(created).path("data").path("id").asText();
+        String reportId = mapper.readTree(created).path("data").path("id").asString();
         mvc.perform(get("/api/admin/moderation")).andExpect(status().isForbidden());
 
         authenticate(operator, "ADMIN");
@@ -82,6 +82,84 @@ class ModerationFlowTest {
         mvc.perform(get("/api/admin/moderation")).andExpect(jsonPath("$.data[?(@.id == '" + reportId + "')].postBody").value(org.hamcrest.Matchers.contains((Object) null)));
         String again = mapper.writeValueAsString(Map.of("userId", reporter, "version", 2, "action", "IGNORE"));
         mvc.perform(put("/api/admin/moderation/" + reportId).contentType(MediaType.APPLICATION_JSON).content(again)).andExpect(status().isConflict());
+    }
+
+    /** 채팅 신고는 서버가 복사한 원문을 보이고, 지울 수 없어 조치함·문제없음으로만 처리한다(IMP-101). */
+    @Test void aChatReportShowsTheCopiedMessageAndIsResolvedWithoutDeleting() throws Exception {
+        var service = org.mockito.Mockito.mock(kr.timebar.diary.chat.application.ChatService.class);
+        var limits = org.mockito.Mockito.mock(kr.timebar.diary.chat.infrastructure.redis.ChatEphemeral.class);
+        var message = new kr.timebar.diary.chat.domain.ChatModels.Message("m1", "r1", "3", writer, "작성자", "c", "불쾌한 말", java.time.Instant.parse("2026-12-27T00:00:00Z"), List.of(), List.of());
+        when(service.received(reporter, "r1", "m1")).thenReturn(message);
+        var chat = MockMvcBuilders.standaloneSetup(new kr.timebar.diary.chat.api.ChatReportController(service, limits, store)).setControllerAdvice(new ApiExceptionHandler()).build();
+        authenticate(reporter, "USER");
+        for (String wrong : List.of("{\"reason\":\" \"}", "{\"reason\":\"" + "가".repeat(201) + "\"}"))
+            chat.perform(post("/api/chat/rooms/r1/messages/m1/report").contentType(MediaType.APPLICATION_JSON).content(wrong)).andExpect(status().isBadRequest());
+        chat.perform(post("/api/chat/rooms/r1/messages/m1/report").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\" 욕설 \"}")).andExpect(status().isCreated());
+        chat.perform(post("/api/chat/rooms/r1/messages/m1/report").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"또\"}")).andExpect(status().isConflict());
+
+        authenticate(operator, "ADMIN");
+        String row = "$.data[?(@.messageId == 'm1' && @.ownerId == '" + reporter + "')]";
+        mvc.perform(get("/api/admin/moderation")).andExpect(jsonPath(row + ".messageBody").value("불쾌한 말")).andExpect(jsonPath(row + ".senderId").value(writer)).andExpect(jsonPath(row + ".reason").value("욕설"));
+        for (var step : List.of(Map.entry("REMOVE", 400), Map.entry("RESOLVE", 200)))
+            mvc.perform(put("/api/admin/moderation/m1").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("userId", reporter, "version", 1, "action", step.getKey())))).andExpect(status().is(step.getValue()));
+    }
+
+    /** 댓글과 이용자도 신고하고, 신고한 사람과 지워진 사람이 결과를 알림으로 받는다(IMP-101). */
+    @Test void commentsAndUsersCanBeReportedAndBothSidesHearTheResult() throws Exception {
+        String id = social.createSpace(writer, FeatureType.COMMUNITY, Map.of("title", "독서방", "joinPolicy", "open", "visibility", "public", "capacity", 10)).get("id").toString();
+        social.join(reporter, FeatureType.COMMUNITY, id, Map.of());
+        String postId = social.createPost(reporter, id, FeatureType.POST, Map.of("body", "오늘 읽은 책")).get("id").toString();
+        String commentId = social.comment(writer, id, postId, Map.of("body", "광고 댓글")).get("id").toString();
+        String comment = "/api/communities/" + id + "/posts/" + postId + "/comments/" + commentId + "/report", user = "/api/users/" + writer + "/report", reason = "{\"reason\":\"광고\"}";
+        authenticate(reporter, "USER");
+        mvc.perform(post(comment.replace(postId, "other")).contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isNotFound());
+        mvc.perform(post("/api/users/" + reporter + "/report").contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/users/nobody/report").contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isNotFound());
+        mvc.perform(post(user).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"" + "가".repeat(201) + "\"}")).andExpect(status().isBadRequest());
+        String userReport = null;
+        for (String path : List.of(comment, user)) {
+            userReport = mapper.readTree(mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("data").path("id").asString();
+            mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isConflict());
+        }
+        // 신고한 댓글은 신고한 사람에게만 보이지 않는다
+        org.junit.jupiter.api.Assertions.assertEquals(0, social.comments(reporter, id, postId).size());
+        org.junit.jupiter.api.Assertions.assertEquals(1, social.comments(writer, id, postId).size());
+
+        authenticate(operator, "ADMIN");
+        mvc.perform(get("/api/admin/moderation")).andExpect(jsonPath("$.data[?(@.id == '" + commentId + "')].postBody").value("광고 댓글")).andExpect(jsonPath("$.data[?(@.id == '" + commentId + "')].authorId").value(writer))
+                .andExpect(jsonPath("$.data[?(@.id == '" + userReport + "')].targetUserId").value(writer));
+        for (var step : List.of(List.of(commentId, "RESOLVE", 400), List.of(commentId, "REMOVE", 200), List.of(userReport, "REMOVE", 400), List.of(userReport, "RESOLVE", 200)))
+            mvc.perform(put("/api/admin/moderation/" + step.get(0)).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("userId", reporter, "version", 1, "action", step.get(1))))).andExpect(status().is((Integer) step.get(2)));
+        org.junit.jupiter.api.Assertions.assertTrue(store.optional(id, FeatureType.COMMENT, commentId).isEmpty() && store.optional(id, FeatureType.POST, postId).isPresent());
+        org.junit.jupiter.api.Assertions.assertEquals(1, store.all(writer, FeatureType.NOTIFICATION).size());
+        org.junit.jupiter.api.Assertions.assertEquals(2, store.all(reporter, FeatureType.NOTIFICATION).size());
+        authenticate(reporter, "USER");
+        mvc.perform(post(user).contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isCreated());
+    }
+
+    /** 판단하기 어려운 글은 30일까지 가려 두고, 문제없음이면 다시 보인다. 쓴 사람은 계속 본다(IMP-101). */
+    @Test void aHiddenPostStaysWithItsAuthorAndComesBack() throws Exception {
+        String id = social.createSpace(writer, FeatureType.COMMUNITY, Map.of("title", "모임", "joinPolicy", "open", "visibility", "public", "capacity", 10)).get("id").toString();
+        social.join(operator, FeatureType.COMMUNITY, id, Map.of()); social.join(reporter, FeatureType.COMMUNITY, id, Map.of());
+        String postId = social.createPost(writer, id, FeatureType.POST, Map.of("body", "다툼이 있는 글")).get("id").toString();
+        authenticate(reporter, "USER");
+        mvc.perform(post("/api/communities/" + id + "/posts/" + postId + "/report").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"명예훼손\"}")).andExpect(status().isCreated());
+        authenticate(operator, "ADMIN");
+        for (String step : List.of("HIDE", "IGNORE")) {
+            mvc.perform(put("/api/admin/moderation/" + postId).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("userId", reporter, "version", 1, "action", step)))).andExpect(status().isOk());
+            org.junit.jupiter.api.Assertions.assertEquals(step.equals("HIDE") ? 0 : 1, social.posts(operator, id, FeatureType.POST).size());
+            org.junit.jupiter.api.Assertions.assertEquals(1, social.posts(writer, id, FeatureType.POST).size());
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(SocialService.hidden(Map.of("hiddenAt", java.time.Instant.now().minus(java.time.Duration.ofDays(29)).toString())));
+        org.junit.jupiter.api.Assertions.assertFalse(SocialService.hidden(Map.of("hiddenAt", java.time.Instant.now().minus(java.time.Duration.ofDays(31)).toString())));
+    }
+
+    @Test void blockedWordsAreRefusedBeforeTheyAreStored() {
+        String id = social.createSpace(writer, FeatureType.COMMUNITY, Map.of("title", "글방", "joinPolicy", "open", "visibility", "public", "capacity", 10)).get("id").toString();
+        for (String bad : List.of("이 병신아", "씨1발", "FUCK off"))
+            org.junit.jupiter.api.Assertions.assertEquals(kr.timebar.diary.common.BlockedWords.MESSAGE, org.junit.jupiter.api.Assertions.assertThrows(kr.timebar.diary.common.ApiException.class, () -> social.createPost(writer, id, FeatureType.POST, Map.of("body", bad))).getMessage());
+        org.junit.jupiter.api.Assertions.assertEquals(0, store.all(id, FeatureType.POST).size());
+        social.createPost(writer, id, FeatureType.POST, Map.of("body", "이 일의 시발점은 다시 발표한 자료예요"));
     }
 
     private void authenticate(String user, String role) {

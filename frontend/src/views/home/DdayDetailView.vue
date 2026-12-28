@@ -8,7 +8,7 @@ import { findDday, togglePin, updateDday, removeDday, ddayStore, ddayNotice } fr
 import { ddayText } from '../../features/records/dayBoundary.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
-import { mayDiscard, opening, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
+import { mayDiscard, opening, reportFailedDelete, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
 import { ownSignOut, session } from '../../features/auth/session.js'
 import { reveal } from '../../composables/reveal.js'
 import TagMentionInput from '../../components/TagMentionInput.vue'
@@ -16,6 +16,8 @@ import SaveStatus from '../../components/SaveStatus.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import ConflictCompare from '../../components/ConflictCompare.vue'
+import CategorySelect from '../../components/CategorySelect.vue'
+import { categoryText } from '../../store/categories'
 import StorageNote from '../../components/StorageNote.vue'
 
 const route = useRoute()
@@ -110,8 +112,13 @@ onMounted(() => globalThis.window?.addEventListener('beforeunload', guardUnload)
 onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', guardUnload))
 // 알림에서 열었으면 남겨 둔 입력으로 잇는다. 그사이 바뀌었으면 비교하고, 내 입력이 이미 들어 있으면 저장된 것이다
 watch([opening, () => item.value?.id], async ([key, id]) => {
-  if (!id || key !== 'dday:' + id || (!typedIs(base.value) && !(await mayDiscard()))) return
+  if (!id || (key !== 'dday:' + id && key !== 'remove:dday:' + id) || (!typedIs(base.value) && !(await mayDiscard()))) return
   const kept = takeFailedSave(key), latest = item.value
+  // 지우지 못했다는 알림에서 열면 최신 내용만 보인다. 지우려면 여기서 다시 확인한다
+  if (key.startsWith('remove:')) {
+    conflict.value = { latest: { ...latest } }
+    return useLatest()
+  }
   base.value = kept.base
   draft.value = kept.draft
   conflict.value = null
@@ -151,10 +158,15 @@ async function remove() {
   // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(base)은 거기서 고를 때만 올린다(UF-84)
   const { id } = opened
   held = false
-  removal = removing.run(() => removeDday(id, conflict.value ? conflict.value.latest : base.value))
+  const target = conflict.value ? conflict.value.latest : base.value
+  removal = removing.run(() => removeDday(id, target))
   const result = await removal
-  // 그사이 다른 D-Day로 옮겼으면 이동·비교 화면·실패 문구 없이 둔다
-  if (!alive || base.value?.id !== id) return removing.reset()
+  // 그사이 옮겼으면 이동·비교 화면·화면 문구 없이 두고 실패는 위쪽 알림이 맡는다
+  if (!alive || base.value?.id !== id) {
+    removing.reset()
+    if (result.error) reportFailedDelete({ key: 'dday:' + id, name: target.title, owner, error: result.error, base: target, store: ddayStore, open: () => router.push('/dday/' + id) })
+    return
+  }
   if (result.ok || result.error?.kind === 'notFound') { removed = true; if (!held) router.push('/dday') }
   else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
   else void reveal(removeNote)
@@ -166,7 +178,7 @@ async function remove() {
   <section v-if="item" class="card" style="max-width: 480px; margin: 0 auto">
     <div class="head">
       <div>
-        <span class="badge brand">{{ tr(item.category) }}</span>
+        <span v-if="item.category" class="badge brand">{{ categoryText(item.category) }}</span>
         <h2 style="margin: 10px 0 4px">{{ item.title }}</h2>
         <p>{{ bodyLocale === 'ko' || !item.isoDate ? tr(item.date) : formatDate(item.isoDate + 'T00:00:00', bodyLocale, { month: 'short', day: 'numeric' }) }}</p>
       </div>
@@ -180,7 +192,7 @@ async function remove() {
       <label>{{ tr('제목') }}<input v-model="draft.title" /></label>
       <label>{{ tr('날짜 변경') }}<input v-model="draft.date" type="date" /></label>
       <label>{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="draft.body" /></label>
-      <label>{{ tr('카테고리') }}<select v-model="draft.category"><option value="개인">{{ tr('개인') }}</option><option value="업무">{{ tr('업무') }}</option><option value="가족">{{ tr('가족') }}</option><option value="건강">{{ tr('건강') }}</option><option value="공부">{{ tr('공부') }}</option></select></label>
+      <label>{{ tr('카테고리') }}<CategorySelect v-model="draft.category" :saved="base?.category ?? ''" /></label>
       <p v-if="saving.state.fieldMessage" class="input-field-help" data-state="error" role="alert">{{ tr(saving.state.fieldMessage) }}</p>
       <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
       <SaveStatus ref="saveNote" :state="saving.state" :mode="ddayMode" @retry="save" />

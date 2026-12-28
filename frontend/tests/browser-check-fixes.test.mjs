@@ -157,7 +157,7 @@ test('IMP-019 메모 카드에서 수정 창을 열고, 저장은 version을 담
   assert.match(source, /class="memo-open"[^>]*@click="openEdit\(m\)"/)
   assert.match(source, /const opened = editing\.value, input = editDraft\.value[\s\S]*?memoStore\.update\(opened, \{ title: input\.title\.trim\(\), body: input\.body \}\)/)
   assert.match(source, /await tbConfirm\(\{[\s\S]*?title: tr\('‘\{title\}’ 메모를 삭제할까요\?'/)
-  assert.match(source, /memoStore\.remove\(conflict\.value \? conflict\.value\.latest : editing\.value\)/)
+  assert.match(source, /const target = conflict\.value \? conflict\.value\.latest : editing\.value[\s\S]*?memoStore\.remove\(target\)/)
   assert.match(source, /<ConflictCompare v-if="conflict"/)
   for (const key of ['메모 수정', '‘{title}’ 메모 수정', '‘{title}’ 메모를 삭제할까요?', '메모 저장']) assert.ok(key in EN, key)
 })
@@ -223,7 +223,7 @@ test('IMP-023 앱 셸 밖 화면도 main 안에 있고, 안내 화면 3곳은 h1
 test('IMP-024 작은 아이콘 버튼은 44×44, 한 줄 글자 버튼은 높이 44로 누르는 영역만 넓히고, 검색칸 지우기·캔버스 이동 버튼은 넓히지 않는다', () => {
   const css = read('styles.css')
   assert.ok(css.includes('.person-info:not(.list-search > .person-info, .kanban-card-move > .person-info)::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}'))
-  assert.ok(css.includes(':is(.chat-inbox-actions :is(a,button),.wbs-caret,.head>button:not([class]),.wiki-crumb,label.start-apply)::after{content:"";position:absolute;left:0;right:0;top:50%;height:max(100%,44px);transform:translateY(-50%)}'))
+  assert.ok(css.includes(':is(.chat-inbox-actions :is(a,button),.wbs-caret,.head>button:not([class]),.wiki-crumb,label.start-apply,.persona-hint .inline-link)::after{content:"";position:absolute;left:0;right:0;top:50%;height:max(100%,44px);transform:translateY(-50%)}'))
 })
 
 test('IMP-025 앱 셸 창은 화면이 바뀌면 쓴 내용이 없을 때만 닫고, 주소로 여는 창은 주소를 옮긴 뒤 연다', () => {

@@ -1,13 +1,13 @@
 export function localDate(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
-/** 내 기록을 넣을 달력 칸의 날짜. 저장 시각(UTC)은 사용자 시간대의 날짜로 바꾼다. 다이어리·머니로그는 저장한 날이 아니라 그 기록의 날짜이고, D-Day는 따로 보여 넣지 않는다. */
-export function postCellDate({ kind, at, date }) {
+/** 내 기록을 넣을 달력 칸의 날짜. 저장 시각(UTC)은 dayOf가 날짜로 바꾼다. 달력은 계정 시간대·하루 시작 시각의 dayBoundary.today를 넘긴다. 다이어리·머니로그는 저장한 날이 아니라 그 기록의 날짜이고, D-Day는 따로 보여 넣지 않는다. */
+export function postCellDate({ kind, at, date }, dayOf = localDate) {
   if (kind === 'D-day') return null
   if (date && ['다이어리', '머니로그'].includes(kind)) return date
   if (!at?.includes('T')) return at ?? null
   const time = new Date(at)
-  return Number.isNaN(time.getTime()) ? null : localDate(time)
+  return Number.isNaN(time.getTime()) ? null : dayOf(time)
 }
 export const integerBetween = (value, min, max) => Number.isInteger(value) && value >= min && value <= max
 export function rangeError(startDate, startTime, endDate, endTime) {

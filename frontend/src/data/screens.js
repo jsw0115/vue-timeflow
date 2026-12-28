@@ -3,7 +3,7 @@
 // docs/screen-function-list-supplement.md 보충 제안(SET-009, BILL-001, SYS-001, AUTH-007, LEGAL-001, SHARE-005)에서 추출.
 // 각 화면에 UI 패턴(design-implementation-plan.md 3장)과 개발 단계(Phase)를 매핑해
 // /sitemap, /screens/:id 에서 전 화면을 탐색·확인할 수 있도록 한다.
-// 87개 화면 전부 실제 라우트(existingPath)로 구현 완료.
+// 89개 화면 모두 실제 라우트(existingPath)가 있다. 화면이 있다는 뜻이고 서버·외부 서비스 연결은 화면마다 다르다(docs/dev-docs의 기능 목록).
 
 export const DOMAINS = [
   { id: 'AUTH', label: '인증/온보딩', phase: 1 },
@@ -62,7 +62,7 @@ export const SCREENS = [
   { id: 'ROUT-002', name: '루틴 등록/수정', type: 'All', role: '루틴 CRUD/알림/요일', domain: 'ROUT', domainLabel: '루틴', phase: 1, pattern: 'form', existingPath: '/routines' },
   { id: 'ROUT-003', name: '루틴 히스토리', type: 'All', role: '수행 이력/달성률', domain: 'ROUT', domainLabel: '루틴', phase: 1, pattern: 'heatmap', existingPath: '/routines/history' },
   { id: 'DIARY-001', name: '다이어리 목록', type: 'All', role: '일기 캘린더/리스트', domain: 'DIARY', domainLabel: '다이어리', phase: 1, pattern: 'heatmap', existingPath: '/diary' },
-  { id: 'DIARY-002', name: '일간 다이어리', type: 'All', role: '일기/사진/스티커 + 요약/북마크/하이라이트', domain: 'DIARY', domainLabel: '다이어리', phase: 1, pattern: 'editor', existingPath: '/diary/entry' },
+  { id: 'DIARY-002', name: '일간 다이어리', type: 'All', role: '일기/사진/스티커 + 요약/북마크', domain: 'DIARY', domainLabel: '다이어리', phase: 1, pattern: 'editor', existingPath: '/diary/entry' },
   { id: 'DIARY-003', name: '기간 요약', type: 'All', role: '기간 선택 후 요약', domain: 'DIARY', domainLabel: '다이어리', phase: 1, pattern: 'dashboard', existingPath: '/diary/summary' },
   { id: 'MEMO-001', name: '메모 인박스', type: 'All', role: '메모 리스트/필터, 퀵 캡처, Masonry 그리드', domain: 'MEMO', domainLabel: '메모', phase: 1, pattern: 'list-detail', existingPath: '/memos' },
   { id: 'MEMO-002', name: '메모 작성', type: 'All', role: '텍스트/음성/STT', domain: 'MEMO', domainLabel: '메모', phase: 4, pattern: 'editor', existingPath: '/memos' },

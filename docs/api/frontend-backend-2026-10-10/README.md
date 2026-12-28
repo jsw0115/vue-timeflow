@@ -73,6 +73,8 @@
 
 템플릿 적용은 실제 일정 또는 플래너 항목을 생성한다. 2026-11-18부터 일정 템플릿 적용(`/events/templates/{id}/apply`)은 구형 `/events`가 아니라 신형 일정(`/schedules`, `SCHEDULE`)을 만들고 그 레코드(문자열 `id`, `version` 1)를 돌려준다. 이벤트 템플릿은 같은 날짜 내에 끝나야 하고 반복/알람 필드는 저장 메타데이터이며 적용 시 반복 시리즈나 알람 작업을 만들지 않는다. 플래너 캔버스는 개인 singleton이며 컬럼/카드 ID 중복, 없는 컬럼 참조, 잘못된 우선순위·체크리스트를 거부한다. 카드의 assignee/plannerBlock은 참조 메타데이터이고 타인 기록을 변경하지 않는다.
 
+2026-12-28부터 일정 템플릿 만들기(`POST /events/templates`)는 `Idempotency-Key`를 받는다. 같은 키와 같은 본문은 처음 만든 템플릿을 돌려주고, 같은 키와 다른 본문은 409다. 화면은 저장이 확인되지 않은 같은 내용을 같은 키로 다시 보낸다(IMP-109 ⑤).
+
 플래너 회고는 날짜가 ID인 기록이며 `body`와 `version`만 보낸다(제목 필드는 없다). 2026-12-22부터 목록 `GET /planner/reviews?page=&size=`가 있다. 한 번에 최대 100건이고 최근에 만든 순서다. 회고와 캔버스의 PUT은 처음 저장할 때만 version을 생략한다. 이미 저장된 회고·보드가 있는데 version을 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다(전에는 400). 카드·컬럼의 `id`는 빈 값이 아닌 문자열이다. 이력서(`/work/resume`)와 자기소개서(`/work/cover-letter`)의 PUT도 같은 규칙이다.
 
 2026-11-16부터 기존 `/planner/items`도 version을 검사한다. 생성은 version 생략 또는 0을 허용하며 응답은 1부터 시작한다. PUT 본문과 PATCH `/{id}/status`·DELETE `/{id}`의 query에 조회한 version이 필요하다. 누락·0 이하 값은 400, 오래된 값과 DB 동시 쓰기 충돌은 409, 타인 항목은 404다. 실제 변경이 없는 동일 값 요청은 버전을 올리지 않을 수 있다. 충돌 후에는 최신 값을 다시 조회하고 사용자의 입력과 비교해야 하며 무조건 재전송하지 않는다. 화면 로컬 저장을 서버로 자동 연결하는 변경은 아니다.
@@ -104,6 +106,12 @@ WBS 부모는 같은 사용자의 노드여야 하며 순환·100단계 초과 �
 ## 설정·검색·내보내기.
 
 설정 section은 `general/categories/notifications/share-visibility/theme-sticker/appearance/mode-profiles/form-style/dashboard/stats-portlets/automation/ai/work-privacy/security/widgets/integrations/career`만 허용한다. `career.goal`은 커리어 목표 4종만, `share-visibility.rankingVisible`은 참·거짓만 받는다. `rankingVisible`이 false인 회원은 다른 회원의 챌린지 랭킹 응답에서 빠진다(PR-19 UF-136). 본문은 `{value:object|array,version?}`다. 중첩 위치에서도 apiKey/password/secret/cardNumber/accessToken/refreshToken 필드를 거부한다. 2FA 활성화는 제공자 미설정 상태에서 503이다. UI 설정과 관리자 설정 저장은 서버 작업 스케줄·인프라 제한을 적용하는 명령이 아니다.
+
+`categories`의 `value`는 `{items:[{id,label,color,subs}]}`만 받는다(FD-72). 항목은 30개까지다. `id`는 영문·숫자·`-` 1~40자, `label`은 앞뒤 공백 없는 1~60자이고 둘 다 겹칠 수 없다. `color`는 `slate/sage/ochre/rose/violet/teal` 중 하나, `subs`는 겹치지 않는 하위 이름 20개까지(각 60자)다. 어긋나면 400이다. 다른 곳에서 먼저 저장했으면 version 없는 저장도 400이 아니라 409다. 기록은 분류를 이름으로 저장하므로 이름을 바꾸거나 지워도 기존 기록은 그대로다.
+
+`GET /search`의 `types`는 선택이며 쉼표로 잇거나 여러 번 보낸다. 값은 소문자 `schedule, routine_record, diary, memo, dday, money, review, work_record, wiki, wbs, career, portfolio, report, career_activity, job_application, task, routine, event`다. 보내지 않으면 전부 찾고, 빈 값이나 모르는 값은 400이다. 고른 종류만 읽으며 `total`과 쪽 나누기는 거른 뒤에 계산한다. 검색은 제목·이름·본문을 본다. 지원 기록의 회사명과 경력의 역할, 경력 활동의 태그 칸은 찾지 않는다. `/search/tags`는 `types`를 받지 않는다.
+
+`/stat/*`의 실제·집중 시간 분류는 읽을 때 원본 할 일·일정의 지금 분류에서 정한다. 원본이 없거나 지워졌거나 비어 있으면 `미분류`다. 원본 분류를 바꾸면 지난 통계도 바뀌고, 백업에서 복원한 실제 기록은 원본 연결이 없어 `미분류`다.
 
 프로필은 실제 users의 nickname/timeZone을 수정하고 intro/mode는 개인 설정으로 저장한다. 개인 검색은 본인의 새로운 기록·업무·레거시 할 일·루틴과 현재 ±1년의 레거시 일정을 조회한다. 별도의 채팅 검색은 기존 채팅 API를 이용한다. 커뮤니티 전체 내용은 개인 검색에 포함하지 않는다. 태그는 본문/제목 해시태그와 일기·메모의 tags 배열에서 추출한다.
 

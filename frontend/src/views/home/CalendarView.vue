@@ -1,5 +1,6 @@
 <script setup>
 import { bodyLocale, tr } from '../../store/locale'
+import { categoryText } from '../../store/categories'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -64,17 +65,17 @@ const itemsByDate = computed(() => {
       const date = new Date((event.startDate < from ? from : event.startDate) + 'T12:00:00')
       while (iso(date) <= event.endDate && iso(date) <= to) {
         // 반복 일정은 그 회차를 연 상태로 일정 화면에 연결한다(PR-22 2단계). 회차만 바꾼 일정은 그 사실을 함께 보인다
-        add(iso(date), { kind: 'event', title: event.title, meta: tr(event.category ?? event.tag ?? '') + (event.overridden ? ' · ' + tr('이 회차만 변경') : ''), link: occurrenceLink(event) })
+        add(iso(date), { kind: 'event', title: event.title, meta: [categoryText(event.category ?? event.tag ?? ''), event.overridden && tr('이 회차만 변경')].filter(Boolean).join(' · '), link: occurrenceLink(event) })
         date.setDate(date.getDate() + 1)
       }
     }
   }
   if (on.value.dday) ddays.value.forEach((d) => add(ddayCellDate(d, today.value), { kind: 'dday', title: d.title, meta: ddayText(d), link: '/dday/' + d.id }))
   if (on.value.task) {
-    tasks.value.forEach(t => add(t.date, { kind: 'task', title: t.title, meta: t.done ? tr('완료') : tr(t.category), link: '/tasks/' + t.id, done: t.done }))
+    tasks.value.forEach(t => add(t.date, { kind: 'task', title: t.title, meta: t.done ? tr('완료') : categoryText(t.category), link: '/tasks/' + t.id, done: t.done }))
   }
   // 할 일은 검색 색인(내 기록)에도 사본이 있다. '할 일'로 따로 보이므로 넣지 않는다(IMP-059 (5))
-  if (on.value.post) myPosts.value.filter((p) => !p.sourceKey?.startsWith('task:')).forEach((p) => add(postCellDate(p), { kind: 'post', title: p.title, meta: tr(p.kind), link: p.link }))
+  if (on.value.post) myPosts.value.filter((p) => !p.sourceKey?.startsWith('task:')).forEach((p) => add(postCellDate(p, dayBoundary.today), { kind: 'post', title: p.title, meta: tr(p.kind), link: p.link }))
   return map
 })
 

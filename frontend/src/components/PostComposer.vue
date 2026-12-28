@@ -8,6 +8,7 @@ import EventDateFields from './EventDateFields.vue'
 import RepeatSettings from './RepeatSettings.vue'
 import ChecklistEditor from './ChecklistEditor.vue'
 import TagMentionInput from './TagMentionInput.vue'
+import CategorySelect, { newCategory } from './CategorySelect.vue'
 import SaveStatus from './SaveStatus.vue'
 import ConflictCompare from './ConflictCompare.vue'
 import StorageNote from './StorageNote.vue'
@@ -40,6 +41,17 @@ let pristine = JSON.stringify(drafts)
 void dayBoundary.settled().then(() => { pristine = syncPristine(drafts, pristine, routineStart, kept) })
 // 계정 정보를 못 불러온 채 열렸다가 다시 불러오기가 성공하면 손대지 않은 시작일을 계정 오늘로 맞춘다(DEC-96)
 watch(() => dayBoundary.state.status, status => { if (status === 'ready') pristine = syncPristine(drafts, pristine, routineStart, kept) })
+// 기본 분류를 지운 계정은 첫 분류를 쓴다. 손대지 않은 분류만 바꾸고 기준도 함께 맞춰 작성 중으로 보지 않는다
+const preferredCategory = makePostDraft('일정').category
+watch(() => newCategory(preferredCategory), name => {
+  const base = JSON.parse(pristine)
+  for (const key of ['일정', '할 일', '루틴', 'D-Day']) {
+    if (kept[key]?.includes('category')) continue
+    if (drafts[key].category === base[key].category) drafts[key].category = name
+    base[key].category = name
+  }
+  pristine = JSON.stringify(base)
+}, { immediate: true })
 const route = useRoute()
 watch(() => route.path, () => { if (JSON.stringify(drafts) === pristine) composer.value = false })
 // 닫기 전에 버릴 것이 있는지 본다. 껐다 켜 순서만 바뀐 참석자·알림 시점은 고친 것이 아니고, 빠른 기록에서 넘겨 온 글은 이 창에만 남아 있어 늘 묻는다
@@ -51,7 +63,8 @@ const draft = computed(() => drafts[kind.value])
 const error = computed(() => postDraftError(kind.value, draft.value))
 const attendeeQuery = ref('')
 const attendees = computed(() => contacts.value.filter(contact => !isBlocked(contact.id) && contact.name.includes(attendeeQuery.value.trim())))
-const categories = computed(() => kind.value === '머니로그' ? ['식비', '여가', '건강', '교통', '주거', '수입', '기타'] : ['개인', '업무', '공부', '건강', '휴식', '가족'])
+// 머니로그 분류는 내 카테고리와 다른 목록이다
+const moneyCategories = ['식비', '여가', '건강', '교통', '주거', '수입', '기타']
 // 고르는 색은 분류색 6종이다(DEC-129). 초안에 남은 예전 색은 견본을 누르기 전까지 그대로 저장한다
 const swatches = Object.entries({ slate: '파랑', sage: '초록', ochre: '노랑', rose: '핑크', violet: '보라', teal: '청록' }).map(([cat, name]) => ({ cat, name, base: `var(--c-cat-${cat})` }))
 // 서버가 받는 업무 기록 종류(PR-10 4단계)
@@ -127,14 +140,14 @@ async function save() {
         <label class="input-field" v-if="kind === '할 일'">{{ tr('우선순위') }}<select v-model="draft.priority"><option value="높음">{{ tr('높음') }}</option><option value="보통">{{ tr('보통') }}</option><option value="낮음">{{ tr('낮음') }}</option></select></label>
         <label class="input-field" v-if="kind === '다이어리'">{{ tr('기분') }}<select v-model="draft.mood"><option v-for="mood in MOODS" :key="mood.code" :value="mood.code">{{ tr(mood.label) }}</option></select></label>
       </div>
-      <label class="input-field" v-if="['할 일', 'D-Day', '머니로그'].includes(kind) || kind === '일정' && on('event', 'category') || kind === '루틴' && on('routine', 'category')">{{ tr('분류') }}<select v-model="draft.category" :disabled="kind === '머니로그' && draft.type === 'in'"><option v-for="category in categories" :key="category" :value="category">{{ tr(category) }}</option></select></label>
+      <label class="input-field" v-if="['할 일', 'D-Day', '머니로그'].includes(kind) || kind === '일정' && on('event', 'category') || kind === '루틴' && on('routine', 'category')">{{ tr('분류') }}<select v-if="kind === '머니로그'" v-model="draft.category" :disabled="draft.type === 'in'"><option v-for="category in moneyCategories" :key="category" :value="category">{{ tr(category) }}</option></select><CategorySelect v-else v-model="draft.category" /></label>
       <template v-if="kind === '일정'">
         <div class="input-field" role="group" :aria-label="tr('일정 색상')">
           {{ tr('일정 색상') }}
           <div class="composer-swatches"><button v-for="s in swatches" :key="s.cat" type="button" class="composer-swatch" :data-cat="s.cat" :title="tr(s.name)" :aria-label="tr(s.name)" :aria-pressed="draft.color === s.base ? 'true' : 'false'" @click="draft.color = s.base"></button></div>
           <span v-if="!swatches.some(s => s.base === draft.color)" class="input-field-help">{{ tr('견본에 없는 색이라 지금 색을 그대로 저장해요. 견본을 누르면 바뀌어요.') }}</span>
         </div>
-        <p v-if="storageMode === 'server'" class="input-field-help">{{ tr('로그인 상태에서는 참석자를 고를 수 없어요. 주소록은 아직 이 브라우저에만 있어서 계정에 참석자로 저장할 수 없어요.') }}</p>
+        <p v-if="storageMode === 'server'" class="input-field-help">{{ tr('로그인 상태에서는 아직 주소록 연락처를 참석자로 고를 수 없어요.') }}</p>
         <fieldset v-else class="composer-attendees"><legend>{{ tr('참석자 ({n}명)', { n: draft.attendeeIds.length }) }}</legend><input v-model="attendeeQuery" type="search" :placeholder="tr('주소록에서 이름 검색')" /><label v-for="person in attendees" :key="person.id" class="check-field"><input type="checkbox" :checked="draft.attendeeIds.includes(person.id)" @change="toggleValue(draft.attendeeIds, person.id)" />{{ person.name }}</label></fieldset>
       </template>
       <template v-if="kind === '루틴'">

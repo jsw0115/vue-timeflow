@@ -30,7 +30,13 @@ test('Podfile, 프로젝트 4곳, 실행 스크립트가 같은 iOS 최소 버�
 // @capacitor/filesystem의 README가 요구하는 항목이다. 프로젝트에 등록하지 않으면 파일이 있어도 .app에 들어가지 않는다
 test('개인정보 매니페스트가 파일 시각 사용 사유를 밝히고 앱 리소스로 등록돼 있다', () => {
   const manifest = text('ios/App/App/PrivacyInfo.xcprivacy')
-  assert.deepEqual([...manifest.matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1]), ['NSPrivacyAccessedAPICategoryFileTimestamp', 'C617.1'])
+  const accessed = manifest.slice(manifest.indexOf('<key>NSPrivacyAccessedAPITypes</key>'))
+  assert.deepEqual([...accessed.matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1]), ['NSPrivacyAccessedAPICategoryFileTimestamp', 'C617.1'])
+  // 수집 항목 이름은 Apple이 정한 값만 쓴다(PhotosorVideos의 소문자 or도 Apple 표기다). 추적에는 쓰지 않는다
+  assert.match(manifest, /<key>NSPrivacyTracking<\/key>\s*<false\/>/)
+  assert.deepEqual([...manifest.matchAll(/<key>NSPrivacyCollectedDataType<\/key>\s*<string>NSPrivacyCollectedDataType(\w+)<\/string>/g)].map((m) => m[1]),
+    ['EmailAddress', 'PhoneNumber', 'UserID', 'Contacts', 'EmailsOrTextMessages', 'PhotosorVideos', 'OtherUserContent', 'CustomerSupport', 'OtherFinancialInfo'])
+  assert.equal(manifest.match(/<key>NSPrivacyCollectedDataTypeTracking<\/key>\s*<false\/>/g).length, 9)
   const project = text('ios/App/App.xcodeproj/project.pbxproj')
   const section = (name) => project.match(new RegExp(`/\\* Begin ${name} section \\*/[\\s\\S]*?/\\* End ${name} section \\*/`))[0]
   const file = section('PBXFileReference').match(/(\w+) \/\* PrivacyInfo\.xcprivacy \*\/ = \{[^}]*path = PrivacyInfo\.xcprivacy;/)?.[1]

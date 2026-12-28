@@ -8,7 +8,7 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { adminRequest } from '../../features/admin/admin.js'
-import { adminErrorText, afterBlockedDelete } from '../../features/admin/adminClient.mjs'
+import { BLOCKED_TOGGLE, adminErrorText, afterBlockedWrite } from '../../features/admin/adminClient.mjs'
 import { CONTENT_KINDS, contentError, createContentClient } from '../../features/admin/contentClient.mjs'
 
 const client = createContentClient({ request: adminRequest })
@@ -69,7 +69,7 @@ async function save() {
 }
 async function toggleLive(row) {
   listMessage.value = ''
-  try { replaceRow(await client.update(row, { ...row, live: row.live !== true })) } catch (e) { listMessage.value = failText(e) }
+  try { replaceRow(await client.update(row, { ...row, live: row.live !== true })) } catch (e) { await blocked(e, row, '.content-toggle', BLOCKED_TOGGLE) }
 }
 async function remove(row) {
   if (!(await tbConfirm({
@@ -79,17 +79,19 @@ async function remove(row) {
     confirmLabel: tr('콘텐츠 삭제'),
   }))) return
   listMessage.value = ''
-  try { await client.remove(row); rows.value = rows.value.filter((r) => r.id !== row.id) } catch (e) {
-    // load()는 읽는 동안 목록과 안내를 접고, 실패하면 화면 전체가 오류가 돼 쓰지 않는다
-    const { latest, message } = await afterBlockedDelete(e, client.all, row.id)
-    listMessage.value = message ?? failText(e)
-    if (latest === undefined) return
-    // 최신 행이 자리를 옮기거나 없어지면 포커스가 풀려, 같은 행(없으면 다음 행)의 삭제 단추로 되돌린다
-    const refocus = listFocus('.content-delete', '.content-add')
-    rows.value = rows.value.flatMap((r) => (r.id === row.id ? latest ?? [] : r))
-    if (latest && !visible.value.some((r) => r.id === row.id)) { tab.value = latest.kind; query.value = '' }
-    await refocus(`.content-delete[data-id="${row.id}"]`)
-  }
+  try { await client.remove(row); rows.value = rows.value.filter((r) => r.id !== row.id) } catch (e) { await blocked(e, row, '.content-delete') }
+}
+// 삭제·공개 전환이 막히면 그 행만 최신으로 바꾸거나 뺀다. button은 누른 단추의 선택자다
+// load()는 읽는 동안 목록과 안내를 접고, 실패하면 화면 전체가 오류가 돼 쓰지 않는다
+async function blocked(error, row, button, texts) {
+  const { latest, message } = await afterBlockedWrite(error, client.all, row.id, texts)
+  listMessage.value = message ?? failText(error)
+  if (latest === undefined) return
+  // 최신 행이 자리를 옮기거나 없어지면 포커스가 풀려, 같은 행(없으면 다음 행)의 같은 단추로 되돌린다
+  const refocus = listFocus(button, '.content-add')
+  rows.value = rows.value.flatMap((r) => (r.id === row.id ? latest ?? [] : r))
+  if (latest && !visible.value.some((r) => r.id === row.id)) { tab.value = latest.kind; query.value = '' }
+  await refocus(`${button}[data-id="${row.id}"]`)
 }
 </script>
 
@@ -120,7 +122,7 @@ async function remove(row) {
         <span class="figure">{{ String(row.updatedAt ?? '').slice(0, 10) }}</span>
         <span class="badge">{{ row.live === true ? tr('공개') : tr('숨김') }}</span>
         <span class="content-actions">
-          <button type="button" class="review" style="margin: 0" :aria-label="row.live ? tr('{name} 숨기기', { name: row.title }) : tr('{name} 공개로 바꾸기', { name: row.title })" @click="toggleLive(row)">{{ row.live ? tr('숨기기') : tr('공개') }}</button>
+          <button type="button" class="review content-toggle" :data-id="row.id" style="margin: 0" :aria-label="row.live ? tr('{name} 숨기기', { name: row.title }) : tr('{name} 공개로 바꾸기', { name: row.title })" @click="toggleLive(row)">{{ row.live ? tr('숨기기') : tr('공개') }}</button>
           <button type="button" class="review content-open" style="margin: 0" :aria-label="tr('{name} 수정', { name: row.title })" @click="open(row)">{{ tr('수정') }}</button>
           <button type="button" class="review content-delete" style="margin: 0" :data-id="row.id" :aria-label="tr('{name} 삭제', { name: row.title })" @click="remove(row)">{{ tr('삭제') }}</button>
         </span>

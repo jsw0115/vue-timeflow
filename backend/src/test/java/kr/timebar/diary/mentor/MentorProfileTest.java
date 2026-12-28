@@ -1,7 +1,7 @@
 // 선배 본인 프로필 조회·저장의 공개 조건, 버전 충돌, 입력 검사를 HTTP 경계에서 H2로 확인한다.
 package kr.timebar.diary.mentor;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.common.ApiExceptionHandler;
 import kr.timebar.diary.feature.FeatureTestConfig;

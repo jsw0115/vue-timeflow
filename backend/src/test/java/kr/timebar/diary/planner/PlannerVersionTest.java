@@ -5,6 +5,9 @@ import jakarta.persistence.EntityManagerFactory;
 import kr.timebar.diary.common.*;
 import kr.timebar.diary.security.AuthUserPrincipal;
 import org.junit.jupiter.api.*;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -40,7 +43,9 @@ class PlannerVersionTest {
         owner = UUID.randomUUID().toString();
         authenticate(owner);
         mvc = MockMvcBuilders.standaloneSetup(new PlannerController(planner))
-                .setControllerAdvice(new ApiExceptionHandler()).build();
+                .setControllerAdvice(new ApiExceptionHandler())
+                // application.yml과 같은 설정. 화면은 allDay를 빼고 보낸다
+                .setMessageConverters(new JacksonJsonHttpMessageConverter(JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build())).build();
     }
     @AfterEach void clearAuthentication() { SecurityContextHolder.clearContext(); }
     private void authenticate(String user) {

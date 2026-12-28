@@ -77,7 +77,7 @@ function stateClass(s) {
     </div>
     <p v-if="!visible.length" class="empty-state" role="status">{{ tr('이 상태의 결제가 없어요. 다른 상태를 골라 보세요.') }}</p>
   </section>
-  <p class="form-note" style="margin-top: 12px">{{ tr('환불 승인·거절·재결제는 모두 감사 로그에 기록돼요.') }}</p>
+  <p class="form-note" style="margin-top: 12px">{{ tr('결제 서비스를 아직 연결하지 않아 목록과 금액은 예시예요. 환불 승인·거절·재결제를 눌러도 이 화면에서만 바뀌고, 서버의 감사 로그에는 남지 않아요.') }}</p>
 
   <TbModal v-if="rejecting" size="sm" :title="tr('환불 거절')" :dirty="!!reason.trim()" @close="rejecting = null">
     <p class="form-note" style="margin-top: 0">{{ tr('{name}님의 환불 요청을 거절해요. 사유는 사용자에게 전달됩니다.', { name: rejecting.name }) }}</p>

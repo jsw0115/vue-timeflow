@@ -6,10 +6,12 @@ import { useRoute, useRouter } from 'vue-router'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import ReportModal from '../../components/ReportModal.vue'
 import PersonFinder from '../../components/share/PersonFinder.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import TeamResults from '../../components/share/TeamResults.vue'
 import { session } from '../../features/auth/session.js'
+import { categoryName } from '../../features/planner/weekData.js'
 import { shareClient } from '../../features/share/share.js'
 import { SHARE_LEVELS, levelLabel, shareErrorText, weekRange } from '../../features/share/shareClient.mjs'
 import PageActions from '../../components/PageActions.vue'
@@ -92,6 +94,13 @@ async function cancelInvite(m) {
     confirmLabel: tr('초대 취소'),
   }))) return
   await act(m.userId, () => shareClient.removeMember(id.value, m.userId), tr('{name}님에게 보낸 초대를 취소했어요.', { name: m.nickname }))
+}
+// 이용자 신고(IMP-101)
+const reporting = ref(null)
+function reportSent() {
+  reporting.value = null
+  error.value = ''
+  notice.value = tr('신고했어요. 운영자가 확인하면 알림으로 결과를 알려 드려요.')
 }
 async function block(m) {
   if (!(await tbConfirm({
@@ -184,7 +193,7 @@ const timeText = (row) => `${row.startDate.slice(5)} ${row.startTime || ''}${row
       <template v-else>
         <div class="event" v-for="(row, index) in shared.rows" :key="row.ownerId + index">
           <time class="figure">{{ timeText(row) }}</time>
-          <span class="detail-name"><b>{{ row.level === 'busy' ? tr('바쁨') : row.title }}</b><small>{{ row.ownerName }} · {{ tr(levelLabel(row.level)) }}<template v-if="row.level === 'detail' && row.category"> · {{ tr(row.category) }}</template></small><small v-if="row.level === 'detail' && row.body">{{ row.body }}</small></span>
+          <span class="detail-name"><b>{{ row.level === 'busy' ? tr('바쁨') : row.title }}</b><small>{{ row.ownerName }} · {{ tr(levelLabel(row.level)) }}<template v-if="row.level === 'detail' && row.category"> · {{ categoryName(row.category) }}</template></small><small v-if="row.level === 'detail' && row.body">{{ row.body }}</small></span>
         </div>
         <p v-if="!shared.rows.length" class="empty-state">{{ tr('이번 주에 보이는 다른 멤버의 일정이 없어요. 멤버가 공개 범위를 고르면 그 범위만큼 여기에 보여요.') }}</p>
       </template>
@@ -202,7 +211,7 @@ const timeText = (row) => `${row.startDate.slice(5)} ${row.startTime || ''}${row
           <template v-else>
             <div class="event" v-for="(row, index) in preview.rows" :key="index">
               <time class="figure">{{ timeText(row) }}</time>
-              <span class="detail-name"><b>{{ row.level === 'busy' ? tr('바쁨') : row.title }}</b><small>{{ tr(levelLabel(row.level)) }}<template v-if="row.level === 'detail' && row.category"> · {{ tr(row.category) }}</template></small><small v-if="row.level === 'detail' && row.body">{{ row.body }}</small></span>
+              <span class="detail-name"><b>{{ row.level === 'busy' ? tr('바쁨') : row.title }}</b><small>{{ tr(levelLabel(row.level)) }}<template v-if="row.level === 'detail' && row.category"> · {{ categoryName(row.category) }}</template></small><small v-if="row.level === 'detail' && row.body">{{ row.body }}</small></span>
             </div>
             <p v-if="!preview.rows.length && group.shareLevel === 'none'" class="empty-state">{{ tr('지금은 공유 안 함이라 {name}님에게 보이는 내 일정이 없어요. 위에서 공개 범위를 고르면 그만큼 보여요.', { name: previewName }) }}</p>
             <p v-else-if="!preview.rows.length" class="empty-state">{{ tr('이번 주에 {name}님에게 보이는 내 일정이 없어요. 이번 주 일정을 추가하면 고른 범위만큼 보여요.', { name: previewName }) }}</p>
@@ -218,6 +227,7 @@ const timeText = (row) => `${row.startDate.slice(5)} ${row.startTime || ''}${row
         <span class="detail-name"><b>{{ m.nickname || tr('이름 없음') }}<template v-if="m.userId === session.userId"> {{ tr('(나)') }}</template></b><small>{{ m.role === 'owner' ? tr('방장') : tr('멤버') }}</small></span>
         <button v-if="isOwner && m.role !== 'owner'" type="button" class="button-secondary" :disabled="!!busy" @click="kick(m)">{{ tr('내보내기') }}</button>
         <button v-if="m.userId !== session.userId" type="button" class="button-secondary" :disabled="!!busy" @click="block(m)">{{ tr('차단') }}</button>
+        <button v-if="m.userId !== session.userId" type="button" class="button-text" :disabled="!!busy" @click="reporting = { id: m.userId, name: m.nickname || tr('이름 없음') }">{{ tr('신고') }}</button>
       </div>
       <p v-if="members.length < 2" class="empty-state">{{ tr('아직 나 말고 멤버가 없어요. 방장이 이메일로 초대하면 수락한 사람이 여기에 보여요.') }}</p>
     </section>
@@ -244,6 +254,7 @@ const timeText = (row) => `${row.startDate.slice(5)} ${row.startTime || ''}${row
         <TbButton variant="secondary" :disabled="busy === 'invite'" @click="closeInvite">{{ tr('닫기') }}</TbButton>
       </template>
     </TbModal>
+    <ReportModal v-if="reporting" :title="tr('{name}님 신고', { name: reporting.name })" :note="tr('이 사람의 계정과 신고 사유를 운영자에게 보내요. 상대에게는 누가 신고했는지 알리지 않아요. 바로 보이지 않게 하려면 차단도 함께 쓰세요.')" :submit="(reason) => shareClient.reportUser(reporting.id, reason)" @close="reporting = null" @sent="reportSent" />
   </template>
 </template>
 

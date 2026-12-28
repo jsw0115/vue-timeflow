@@ -1,6 +1,6 @@
 # Timebar Diary 전체 문서
 
-작성일 2026-10-31. 수정일 2026-12-18. 한국어 Markdown을 기준 원문으로 관리합니다. 현재 구현·향후 제안·과거 증거·생성 산출물을 구분합니다.
+작성일 2026-10-31. 수정일 2026-12-27. 한국어 Markdown을 기준 원문으로 관리합니다. 현재 구현·향후 제안·과거 증거·생성 산출물을 구분합니다.
 
 ## 목차
 
@@ -39,6 +39,19 @@
 | 정적 웹 게시 | [GitLab Pages](gitlab-pages-guide.md) |
 | 출시 검수·중단·배포 기록 | [배포 계획](deployment/release-plan.md) |
 | 사용자·운영·장애·데이터 요청 | [운영 매뉴얼](operations/runbook.md) |
+| 화면 사용법(사용자·관리자) | [사용자 매뉴얼](dev-docs/13-사용자-매뉴얼.md), [관리자 매뉴얼](dev-docs/14-관리자-매뉴얼.md) |
+| 외부 서비스와 연결 전 기능 | [외부 기능 목록서](dev-docs/15-외부-기능-목록서.md) |
+| 비슷한 서비스와 비교 | [유사 서비스 비교 분석](dev-docs/16-유사-서비스-비교-분석.md) |
+| 요구·기능·API·시험 추적표 | [요구사항 추적표](planning/traceability.md) |
+| 위협과 방어 | [위협 모델](architecture/threat-model.md) |
+| API 오류 코드 | [오류 코드](api/error-codes.md) |
+| 기여·브랜치·PR 순서 | [기여 안내](../CONTRIBUTING.md) |
+| 오픈소스 라이선스 | [라이선스 고지](../THIRD_PARTY_NOTICES.md), [처리 기준](policy/open-source-licenses.md) |
+| 장애 등급·연락·보고서 | [장애 등급과 연락 체계](operations/incident-response.md) |
+| 점검 일지·데이터 요청·인수인계 양식 | [운영 기록 양식](operations/templates.md) |
+| 약관·개인정보·커뮤니티·관리자 기준(초안) | [정책 문서 안내](policy/README.md) |
+| 앱 스토어 제출 | [스토어 제출 준비](deployment/store-submission.md) |
+| 있는 문서와 필요한 문서 | [문서 현황 및 필요 문서](dev-docs/17-문서-현황-및-필요-문서.md) |
 | AI 시장·사용자·유료화·AI 서버 제안 | [AI 설계 묶음](product/ai-growth-2026-10-31/README.md) |
 | 포트폴리오·기능·기술·증거·저장소 | [포트폴리오](portfolio/README.md) |
 
@@ -50,6 +63,9 @@
 - [전체 화면 브라우저 점검 결과(2026-11-26)](quality/browser-test-2026-11-26.md).
 - [추가 브라우저 점검 결과(2026-11-27)](quality/browser-test-2026-11-27.md): 태블릿·확대·표면·키보드·실제 백엔드.
 - [남은 항목 점검 결과(2026-11-27)](quality/browser-test-2026-11-27-remaining.md): 실제 글꼴·사용자 지정 색·실제 백엔드 다중 계정·접근성 구조·기기 에뮬레이션.
+- [테스트 결과서(2026-12-27)](quality/test-report-2026-12-27.md): 자동 시험과 보안·접근성·성능·배포 점검의 요약.
+- [보안 점검](quality/security-check-2026-12-27.md), [접근성 점검](quality/accessibility-check-2026-12-27.md), [성능 기준선](quality/performance-test-2026-12-27.md), [배포 리허설](deployment/rehearsal-2026-12-27.md)(2026-12-27).
+- [0.1.0 릴리스 노트 초안](releases/0.1.0-release-note-draft.md).
 - [트러블슈팅·문제 해결](development/troubleshooting.md).
 - [문서 기준·중복 통합·갱신 규칙](project/document-register.md).
 - [이번 통합 작업 검증](development/documentation-system-2026-10-31/verification.md).

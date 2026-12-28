@@ -1,8 +1,8 @@
 // 공개 링크가 공개로 켠 첨부만 목록·내려받기로 내보내고, 비밀번호 링크는 열기와 같은 횟수 규칙을 따르는지 검증한다(PR-26 ②).
 package kr.timebar.diary.feature;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.common.ApiExceptionHandler;
 import kr.timebar.diary.common.TokenHashSupporter;
@@ -64,9 +64,9 @@ class PortfolioAttachmentPublicTest {
         var files = items.get(0).path("attachments");
         assertEquals(1, files.size());
         assertEquals(Set.of("id", "name", "mediaType", "sizeBytes"), fieldNames(files.get(0)));
-        assertEquals(shared, files.get(0).path("id").asText());
-        assertEquals("보고서.pdf", files.get(0).path("name").asText());
-        assertEquals("application/pdf", files.get(0).path("mediaType").asText());
+        assertEquals(shared, files.get(0).path("id").asString());
+        assertEquals("보고서.pdf", files.get(0).path("name").asString());
+        assertEquals("application/pdf", files.get(0).path("mediaType").asString());
         assertEquals(300, files.get(0).path("sizeBytes").asInt());
         // 파일 없는 항목은 이 작업 전과 같은 키(공개 필드)뿐이다
         assertEquals(Set.of("title", "kind"), fieldNames(items.get(1)));
@@ -168,7 +168,7 @@ class PortfolioAttachmentPublicTest {
                 .andExpect(header().string("X-Content-Type-Options", "nosniff")).andExpect(header().string("Content-Security-Policy", "default-src 'none'; sandbox"));
         // unlock 응답에는 켠 첨부가 함께 나온다
         var unlocked = json(mvc.perform(post(PUBLIC + token + "/unlock").contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"secret-1\"}")).andExpect(status().isOk())).path("data");
-        assertEquals(id, unlocked.path("items").get(0).path("attachments").get(0).path("id").asText());
+        assertEquals(id, unlocked.path("items").get(0).path("attachments").get(0).path("id").asString());
         // unlock과 내려받기가 같은 횟수에 쌓여 열 번째 틀림에서 잠긴다
         mvc.perform(post(PUBLIC + token + "/unlock").contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"nope\"}")).andExpect(status().isUnauthorized());
         assertEquals(3, failed(token));
@@ -220,7 +220,7 @@ class PortfolioAttachmentPublicTest {
     private String link(List<String> itemIds, String password) throws Exception {
         as(owner);
         var request = new LinkedHashMap<String, Object>(); request.put("itemIds", itemIds); if (password != null) request.put("password", password);
-        String token = json(mvc.perform(post(LINKS).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(request))).andExpect(status().isCreated())).path("data").path("token").asText();
+        String token = json(mvc.perform(post(LINKS).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(request))).andExpect(status().isCreated())).path("data").path("token").asString();
         SecurityContextHolder.clearContext();
         return token;
     }
@@ -237,7 +237,7 @@ class PortfolioAttachmentPublicTest {
 
     private JsonNode json(ResultActions actions) throws Exception { return mapper.readTree(actions.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8)); }
 
-    private static Set<String> fieldNames(JsonNode node) { Set<String> names = new TreeSet<>(); node.fieldNames().forEachRemaining(names::add); return names; }
+    private static Set<String> fieldNames(JsonNode node) { Set<String> names = new TreeSet<>(); node.propertyNames().forEach(names::add); return names; }
 
     private void as(String user) {
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(user, "test@example.test", "USER"), null, List.of()));

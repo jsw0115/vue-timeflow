@@ -58,6 +58,18 @@ public final class RecordingTime {
         return seconds(row, Instant.MIN, Instant.MAX);
     }
 
+    /** 끝낸 기록에서 일시정지를 뺀 구간들. 시간 순서이고 서로 겹치지 않는다. */
+    public static List<Instant[]> spans(Map<String,Object> row) {
+        Instant start = Instant.parse(row.get("startedAt").toString()), end = Instant.parse(row.get("endedAt").toString()), cursor = start;
+        var spans = new ArrayList<Instant[]>();
+        for (var pause : pauses(row, start, end)) {
+            if (pause[0].isAfter(cursor)) spans.add(new Instant[]{cursor, pause[0]});
+            cursor = pause[1];
+        }
+        if (end.isAfter(cursor)) spans.add(new Instant[]{cursor, end});
+        return spans;
+    }
+
     /** 끝낸 기록이 [from, to) 구간과 겹친 초에서 같은 구간과 겹친 일시정지를 뺀다. 음수는 만들지 않는다. */
     public static long seconds(Map<String,Object> row, Instant from, Instant to) {
         Instant start = Instant.parse(row.get("startedAt").toString()), end = Instant.parse(row.get("endedAt").toString());

@@ -5,17 +5,18 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { child, launch, root, text } from './helpers/electron.mjs'
 
-const get = async (url, app = launch()) => {
+const get = async (url, opened = launch()) => {
+  const app = await opened
   const response = await app.handlers.timebar({ url })
   return [response.status, await response.text()]
 }
 
-test('포장한 앱은 timebar://app/을 열고, 스킴은 준비되기 전에 standard·secure로 등록한다', () => {
-  const app = launch()
+test('포장한 앱은 timebar://app/을 열고, 스킴은 준비되기 전에 standard·secure로 등록한다', async () => {
+  const app = await launch()
   assert.deepEqual(app.loaded, ['timebar://app/'])
   assert.deepEqual(app.privileges, [{ scheme: 'timebar', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
   assert.deepEqual(app.order, ['register', 'lock', 'ready', 'handle', 'load'])
-  assert.deepEqual(launch({ isPackaged: false }).loaded, ['http://localhost:5173'])
+  assert.deepEqual((await launch({ isPackaged: false })).loaded, ['http://localhost:5173'])
 })
 
 test('dist의 파일은 그 파일을, 화면 주소는 index.html을 준다', async () => {
@@ -46,7 +47,7 @@ test('Windows 경로 규칙에서도 백슬래시·드라이브 문자·UNC로 d
   const dist = home + '\\dist\\'
   const files = new Set([dist + 'index.html', dist + 'assets\\app.js', home + '\\package.json', home + '\\dist-secret\\key.txt', 'C:\\Windows\\win.ini', 'D:\\secret.txt', '\\\\server\\share\\key.txt'])
   const looked = []
-  const app = launch({
+  const app = await launch({
     dir: home + '\\electron',
     modules: {
       'node:path': path.win32,
@@ -79,9 +80,9 @@ const deny = { action: 'deny' }
 /** window가 url로 옮겨 가려는 것을 막는가 */
 const stopped = (window, url) => { let prevented = false; window.on['will-navigate']({ url, preventDefault: () => { prevented = true } }); return prevented }
 
-test('새 창: 인쇄 창과 앱의 관리자 주소만 열고, 웹 링크는 기본 브라우저로 보내며, 그 밖은 막는다', () => {
+test('새 창: 인쇄 창과 앱의 관리자 주소만 열고, 웹 링크는 기본 브라우저로 보내며, 그 밖은 막는다', async () => {
   for (const [isPackaged, base] of BASES) {
-    const app = launch({ isPackaged })
+    const app = await launch({ isPackaged })
     const [main] = app.windows
     // 인쇄 창은 window.open('')이다. 창 옵션을 주지 않는다
     for (const url of ['about:blank', '']) assert.deepEqual(main.open(url), { action: 'allow' }, url)
@@ -97,20 +98,20 @@ test('새 창: 인쇄 창과 앱의 관리자 주소만 열고, 웹 링크는 �
   }
 })
 
-test('새 창: 앱의 다른 화면은 열지 않는다. 개발 실행에서는 http라서 기본 브라우저로 간다', () => {
+test('새 창: 앱의 다른 화면은 열지 않는다. 개발 실행에서는 http라서 기본 브라우저로 간다', async () => {
   const others = ['/', '/settings', '/p/token', '/administrator', '/admin-tools', '/admin/../settings']
-  const packaged = launch()
+  const packaged = await launch()
   for (const route of others) assert.deepEqual(packaged.windows[0].open('timebar://app' + route), deny, route)
   assert.deepEqual(packaged.external, [])
-  const dev = launch({ isPackaged: false })
+  const dev = await launch({ isPackaged: false })
   const urls = [...others.map((route) => 'http://localhost:5173' + route), 'http://localhost:51730/admin', 'http://localhost:5173.example.com/admin']
   for (const url of urls) assert.deepEqual(dev.windows[0].open(url), deny, url)
   assert.deepEqual(dev.external, urls)
 })
 
-test('이동: 주 창과 관리자 창은 앱 주소 안에서만 움직인다', () => {
+test('이동: 주 창과 관리자 창은 앱 주소 안에서만 움직인다', async () => {
   for (const [isPackaged, base] of BASES) {
-    const [main] = launch({ isPackaged }).windows
+    const [main] = (await launch({ isPackaged })).windows
     const admin = child(main, base + '/admin')
     assert.equal(stopped(main, base + '/admin?tab=1'), false)
     for (const window of [main, admin]) {
@@ -121,9 +122,9 @@ test('이동: 주 창과 관리자 창은 앱 주소 안에서만 움직인다',
 })
 
 // 관리자 창 안의 이동은 라우터가 해서 will-navigate가 없다. 관리자 화면에 온 관리자 주소는 다른 창에서 다시 연 것이다
-test('관리자 창: 이미 관리자 화면이면 다시 열어도 새로 읽지 않고, 창만 앞으로 가져온다', () => {
+test('관리자 창: 이미 관리자 화면이면 다시 열어도 새로 읽지 않고, 창만 앞으로 가져온다', async () => {
   for (const [isPackaged, base] of BASES) {
-    const [main] = launch({ isPackaged }).windows
+    const [main] = (await launch({ isPackaged })).windows
     const admin = child(main, base + '/admin')
     const at = (url) => { admin.webContents.mainFrame.url = url; admin.did.length = 0 }
     for (const current of ['/admin', '/admin/stats']) {
@@ -149,10 +150,10 @@ test('관리자 창: 이미 관리자 화면이면 다시 열어도 새로 읽�
   }
 })
 
-test('otpauth: 주소는 앱 창의 링크와 새 창에서 바깥 인증 앱으로 넘기고, 인쇄 창에서는 열지 않는다', () => {
+test('otpauth: 주소는 앱 창의 링크와 새 창에서 바깥 인증 앱으로 넘기고, 인쇄 창에서는 열지 않는다', async () => {
   const url = 'otpauth://totp/Timebar:a%40example.com?secret=FAKEKEY'
   for (const [isPackaged, base] of BASES) {
-    const app = launch({ isPackaged })
+    const app = await launch({ isPackaged })
     const [main] = app.windows
     for (const window of [main, child(main, base + '/admin')]) {
       app.external.length = 0
@@ -172,8 +173,8 @@ test('otpauth: 주소는 앱 창의 링크와 새 창에서 바깥 인증 앱으
   }
 })
 
-test('관리자 창에도 같은 창 규칙을 건다. 이탈 확인 창과 표시 언어는 창마다 따로다', () => {
-  const app = launch()
+test('관리자 창에도 같은 창 규칙을 건다. 이탈 확인 창과 표시 언어는 창마다 따로다', async () => {
+  const app = await launch()
   const [main] = app.windows
   const admin = child(main, 'timebar://app/admin')
   assert.deepEqual(admin.open('timebar://app/admin/stats'), { action: 'allow', overrideBrowserWindowOptions: main.options })
@@ -186,8 +187,8 @@ test('관리자 창에도 같은 창 규칙을 건다. 이탈 확인 창과 표�
   assert.equal(stopped(child(admin, 'about:blank'), 'timebar://app/'), true)
 })
 
-test('인쇄 창은 어디로도 옮기지 못하고 아무것도 열지 못하며, IPC 처리기가 없다', () => {
-  const app = launch()
+test('인쇄 창은 어디로도 옮기지 못하고 아무것도 열지 못하며, IPC 처리기가 없다', async () => {
+  const app = await launch()
   for (const url of ['about:blank', '']) {
     const pdf = child(app.windows[0], url)
     for (const target of ['timebar://app/', 'https://example.com/']) assert.equal(stopped(pdf, target), true, target)
@@ -211,14 +212,14 @@ test('preload는 인쇄 창(about:)에는 다리를 놓지 않는다', () => {
 
 /* ---------------- 앱 하나만 켜기와 개발 실행 분리(설계 3-2·3-3) ---------------- */
 
-test('두 번째 실행은 창을 만들지 않고 끝난다', () => {
-  const second = launch({ lock: false })
+test('두 번째 실행은 창을 만들지 않고 끝난다', async () => {
+  const second = await launch({ lock: false })
   assert.equal(second.quit, 1)
   assert.deepEqual([second.windows.length, second.order, Object.keys(second.handlers)], [0, ['register', 'lock'], []])
 })
 
-test('앱을 다시 켜면 열린 주 창이 앞으로 오고, 창을 모두 닫았으면 새로 만든다', () => {
-  const app = launch()
+test('앱을 다시 켜면 열린 주 창이 앞으로 오고, 창을 모두 닫았으면 새로 만든다', async () => {
+  const app = await launch()
   const [main] = app.windows
   app.events['second-instance']()
   assert.deepEqual(main.did, ['focus'])
@@ -232,14 +233,14 @@ test('앱을 다시 켜면 열린 주 창이 앞으로 오고, 창을 모두 닫
   assert.deepEqual([app.windows.length, app.windows[1].did, app.quit], [2, ['focus'], 0])
 })
 
-test('개발 실행은 이름과 자료 폴더를 Timebar Diary Dev로 나누고, 그 뒤에 잠금을 건다', () => {
-  const dev = launch({ isPackaged: false })
+test('개발 실행은 이름과 자료 폴더를 Timebar Diary Dev로 나누고, 그 뒤에 잠금을 건다', async () => {
+  const dev = await launch({ isPackaged: false })
   const data = path.join(root, 'appData', 'Timebar Diary Dev')
   assert.deepEqual([dev.name, dev.paths], ['Timebar Diary Dev', { userData: data }])
   // setPath는 없는 폴더를 받지 않는다
   assert.ok(existsSync(data))
   assert.deepEqual(dev.order, ['register', 'name', 'path', 'lock', 'ready', 'handle', 'load'])
-  const packaged = launch()
+  const packaged = await launch()
   assert.deepEqual([packaged.name, packaged.paths], [undefined, {}])
 })
 

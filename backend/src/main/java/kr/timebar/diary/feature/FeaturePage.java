@@ -4,8 +4,12 @@ package kr.timebar.diary.feature;
 import java.util.*;
 
 public record FeaturePage(List<Map<String, Object>> items, int page, int size, long total) {
-    public static FeaturePage of(List<Map<String, Object>> records, String from, String to, String q, String category, int page, int size) {
+    public static void check(int page, int size) {
         if (page < 0 || size < 1 || size > 100) FeatureInput.fail("page는 0 이상, size는 1~100입니다.");
+    }
+
+    public static FeaturePage of(List<Map<String, Object>> records, String from, String to, String q, String category, int page, int size) {
+        check(page, size);
         if (from != null) FeatureInput.date(from);
         if (to != null) FeatureInput.date(to);
         if (from != null && to != null) FeatureInput.range(from, to);

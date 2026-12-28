@@ -22,6 +22,7 @@ const SPEC = {
     file: 'src/views/community/CommunityBoardView.vue',
     calls: [
       { name: '글 삭제', tone: 'destructive', label: '글 삭제', title: /이 글을 삭제할까요\?'/, facts: [/글과 댓글, 좋아요가 모두 지워지고/, /되돌릴 수 없어요/] },
+      { name: '글쓴이 차단', tone: 'destructive', label: '차단하기', title: /님을 차단할까요\?', \{ name: author\.name \|\| tr\('이름 없음'\) \}/, facts: [/서로의 글과 댓글이 보이지 않고/, /친구 화면에서 풀 수 있지만/, /끊긴 관계는 돌아오지 않아요/] },
     ],
   },
   feed: {
@@ -63,13 +64,13 @@ test('커뮤니티 6개 화면에 window.confirm이 없고 tbConfirm을 쓴다',
   }
 })
 
-test('호출 수와 순서가 8곳이다(파일별 1·1·2·2·1·1)', () => {
+test('호출 수와 순서가 9곳이다(파일별 1·2·2·2·1·1)', () => {
   let total = 0
   for (const [key, { file, calls }] of Object.entries(SPEC)) {
     assert.equal(callsOf(read(file)).length, calls.length, `${key}: tbConfirm 호출 수`)
     total += calls.length
   }
-  assert.equal(total, 8)
+  assert.equal(total, 9)
 })
 
 test('확인 호출은 질문형 제목·설명·행동 이름을 갖고, 부르는 함수는 async다', () => {

@@ -62,6 +62,8 @@ export function createShareClient({ request }) {
     blocks: () => request('/api/share/blocks'),
     block: (userId) => send(`/api/share/blocks/${q(userId)}`, 'PUT'),
     unblock: (userId) => send(`/api/share/blocks/${q(userId)}`, 'DELETE'),
+    /** 글 하나로 가리킬 수 없는 신고(닉네임, 반복 행동). 운영자가 처리하기 전에는 한 번만 받는다. */
+    reportUser: (userId, reason) => send(`/api/users/${q(userId)}/report`, 'POST', { reason: String(reason ?? '').trim() }),
     groups: () => request('/api/share/groups'),
     group: (id) => request(group(id)),
     createGroup: ({ title, description }) => send('/api/share/groups', 'POST', { title, description }),

@@ -24,10 +24,10 @@ export function createRescheduleClient(request) {
 /** 서버 LocalTime("11:00:00" 또는 "11:00")을 "11:00"으로. 형식이 다르면 빈 값이다. */
 export const hhmm = (value) => (/^\d{2}:\d{2}/.test(String(value ?? '')) ? String(value).slice(0, 5) : '')
 
-/** 타임바와 합계에 쓰는 계획 블록: 시간이 있고 취소하지 않은 것. 끝낸 블록도 그날 계획이다. 옮길 블록은 서버 Rescheduler가 따로 고른다. */
+/** 타임바와 합계에 쓰는 계획 블록: 시간이 있고 취소하지 않은 것. 실제 기록(ACTUAL) 항목은 계획이 아니다. 끝낸 블록도 그날 계획이다. 옮길 블록은 서버 Rescheduler가 따로 고른다. */
 export function timedBlocks(items) {
   return (items ?? [])
-    .filter((item) => item?.date && hhmm(item.startTime) && hhmm(item.endTime) && item.status !== 'CANCELLED')
+    .filter((item) => item?.date && hhmm(item.startTime) && hhmm(item.endTime) && item.status !== 'CANCELLED' && item.type !== 'ACTUAL')
     .map((item) => ({ id: item.id, title: item.title, date: item.date, startTime: hhmm(item.startTime), endTime: hhmm(item.endTime) }))
 }
 

@@ -63,17 +63,15 @@ public class SocialService {
     public void unblock(String user, String target) { jdbc.update("DELETE FROM feature_block WHERE user_id=? AND target_id=?", user, target); }
 
     public List<Map<String,Object>> spaces(String user, FeatureType type) {
-        List<Map<String,Object>> result = new ArrayList<>();
-        for (var space : store.all(FeatureStore.SYSTEM, type)) {
-            String id = space.get("id").toString(); var member = member(type, id, user);
-            if (type == FeatureType.GROUP && member.isEmpty()) continue;
-            if (type == FeatureType.COMMUNITY && !"public".equals(space.get("visibility")) && member.isEmpty()) continue;
-            result.add(describe(user, type, space));
-        }
-        return result;
+        return store.spaces(user, type).stream().map(space -> describe(user, type, space)).toList();
+    }
+    /** 커뮤니티 목록 한 쪽. 회원 수와 내 상태는 돌려줄 것만 센다(IMP-108). */
+    public FeaturePage communityPage(String user, String q, int page, int size) {
+        var found = store.spacePage(user, FeatureType.COMMUNITY, q, page, size);
+        return new FeaturePage(found.items().stream().map(space -> describe(user, FeatureType.COMMUNITY, space)).toList(), page, size, found.total());
     }
     public Map<String,Object> createSpace(String user, FeatureType type, Map<String,Object> body) {
-        var data = FeatureInput.validate(type, body);
+        var data = FeatureInput.validate(type, body); BlockedWords.check(data.get("title"), data.get("desc"), data.get("description"));
         var row = store.create(FeatureStore.SYSTEM, type, data);
         String id = row.get("id").toString(); setMember(type, id, user, "owner", "ACTIVE", "");
         changed(type, id);
@@ -87,7 +85,7 @@ public class SocialService {
     }
     public Map<String,Object> updateSpace(String user, FeatureType type, String id, Map<String,Object> body) {
         store.lock(FeatureStore.SYSTEM, type, id); require(user, type, id, true);
-        var data = FeatureInput.validate(type, body);
+        var data = FeatureInput.validate(type, body); BlockedWords.check(data.get("title"), data.get("desc"), data.get("description"));
         if (type == FeatureType.COMMUNITY && ((Number)data.get("capacity")).longValue() < activeCount(type, id)) throw new ApiException(ErrorCode.CONFLICT, "정원은 현재 회원 수 이상이어야 합니다.");
         var saved = store.replace(FeatureStore.SYSTEM, type, id, FeatureInput.version(body), data);
         changed(type, id);
@@ -95,6 +93,9 @@ public class SocialService {
     }
     public void deleteSpace(String user, FeatureType type, String id, long version) {
         store.lock(FeatureStore.SYSTEM, type, id); require(user, type, id, true);
+        removeSpace(type, id, version);
+    }
+    private void removeSpace(FeatureType type, String id, long version) {
         store.delete(FeatureStore.SYSTEM, type, id, version);
         jdbc.update("DELETE FROM feature_member WHERE space_type=? AND space_id=?", type.name(), id);
         for (var post : store.all(id, FeatureType.POST)) jdbc.update("DELETE FROM feature_member WHERE space_type='LIKE' AND space_id=?", post.get("id"));
@@ -150,6 +151,7 @@ public class SocialService {
             if (!deadline.isEmpty() && FeatureInput.date(deadline).isBefore(recruiterToday(type, id))) throw new ApiException(ErrorCode.CONFLICT, "모집이 마감되었습니다.");
         }
         String message = FeatureInput.text(body, "message"); if (message.length() > 2000) FeatureInput.fail("가입 메시지는 최대 2000자입니다.");
+        BlockedWords.check(message);
         String status = type == FeatureType.COMMUNITY && !invited && "approval".equals(space.get("joinPolicy")) ? "PENDING" : "ACTIVE";
         setMember(type, id, user, invited ? previous.get().get("role").toString() : "viewer", status, message);
         changed(type, id);
@@ -179,48 +181,112 @@ public class SocialService {
         var found = FeaturePage.of(visible(user, id, FeatureType.POST), null, null, q, null, page, size);
         return new FeaturePage(counted(user, id, found.items()), found.page(), found.size(), found.total());
     }
+    /** 운영자가 가린 글을 다른 사람에게 보이지 않는 기간. 지나면 저절로 다시 보인다. */
+    private static final Duration HIDDEN = Duration.ofDays(30);
+    public static boolean hidden(Map<String,Object> row) { return row.get("hiddenAt") != null && Instant.parse(row.get("hiddenAt").toString()).plus(HIDDEN).isAfter(Instant.now()); }
+    /** 차단한 사람의 글과 내가 신고한 글은 나에게 보이지 않는다(IMP-101). */
     private List<Map<String,Object>> visible(String user, String id, FeatureType type) {
         require(user, FeatureType.COMMUNITY, id, false);
-        return store.all(id, type).stream().filter(row -> !blocked(user, Objects.toString(row.get("authorId"), ""))).toList();
+        // 차단은 한 번에 읽는다. 글마다 물으면 글과 댓글 수만큼 DB를 부른다(IMP-108)
+        var reported = new HashSet<>(store.ids(user, FeatureType.MODERATION)); var blocked = new HashSet<>(jdbc.queryForList("SELECT target_id FROM feature_block WHERE user_id=? UNION SELECT user_id FROM feature_block WHERE target_id=?", String.class, user, user));
+        return store.all(id, type).stream().filter(row -> !reported.contains(row.get("id").toString()) && (!hidden(row) || user.equals(row.get("authorId"))) && !blocked.contains(Objects.toString(row.get("authorId"), ""))).toList();
     }
     private List<Map<String,Object>> counted(String user, String id, List<Map<String,Object>> posts) {
         if (posts.isEmpty()) return posts;
-        var comments = store.all(id, FeatureType.COMMENT);
+        var comments = new HashMap<Object, Long>(); for (var comment : visible(user, id, FeatureType.COMMENT)) comments.merge(comment.get("postId"), 1L, Long::sum);
+        var likes = new HashMap<Object, Long>(); var liked = new HashSet<Object>();
+        jdbc.query("SELECT space_id, user_id FROM feature_member WHERE space_type='LIKE' AND space_id IN (" + String.join(",", Collections.nCopies(posts.size(), "?")) + ")", rs -> {
+            likes.merge(rs.getString(1), 1L, Long::sum); if (user.equals(rs.getString(2))) liked.add(rs.getString(1));
+        }, posts.stream().map(row -> row.get("id")).toArray());
         return posts.stream().map(row -> {
             var result = new LinkedHashMap<>(row); String post = row.get("id").toString();
-            result.put("likes", jdbc.queryForObject("SELECT COUNT(*) FROM feature_member WHERE space_type='LIKE' AND space_id=?", Long.class, post));
-            result.put("liked", member("LIKE", post, user).isPresent());
-            result.put("comments", comments.stream().filter(comment -> post.equals(comment.get("postId")) && !blocked(user, Objects.toString(comment.get("authorId"), ""))).count());
+            result.put("likes", likes.getOrDefault(post, 0L));
+            result.put("liked", liked.contains(post));
+            result.put("comments", comments.getOrDefault(post, 0L));
             return (Map<String,Object>) result;
         }).toList();
     }
     public Map<String,Object> createPost(String user, String id, FeatureType type, Map<String,Object> body) {
         store.lock(FeatureStore.SYSTEM, FeatureType.COMMUNITY, id); require(user, FeatureType.COMMUNITY, id, false);
-        var data = FeatureInput.validate(type, body);
+        var data = FeatureInput.validate(type, body); BlockedWords.check(data.get("body"));
         data.put("authorId", user); data.put("name", account(user).getNickname());
         return store.create(id, type, data);
     }
     public Map<String,Object> updatePost(String user, String id, String post, Map<String,Object> body) {
         require(user, FeatureType.COMMUNITY, id, false); var old = store.get(id, FeatureType.POST, post);
         if (!user.equals(old.get("authorId"))) throw new ApiException(ErrorCode.FORBIDDEN);
-        var data = FeatureInput.validate(FeatureType.POST, body); data.put("authorId", user); data.put("name", account(user).getNickname());
+        var data = FeatureInput.validate(FeatureType.POST, body); BlockedWords.check(data.get("body")); data.put("authorId", user); data.put("name", account(user).getNickname());
+        if (old.get("hiddenAt") != null) data.put("hiddenAt", old.get("hiddenAt")); // 고쳐도 가린 상태는 그대로다
         return store.replace(id, FeatureType.POST, post, FeatureInput.version(body), data);
     }
     public void deletePost(String user, String id, String post, long version) {
         require(user, FeatureType.COMMUNITY, id, false); var old = store.lock(id, FeatureType.POST, post);
         if (!user.equals(old.get("authorId"))) require(user, FeatureType.COMMUNITY, id, true);
+        removePost(id, post, version);
+    }
+    /** 글과 그 글의 좋아요·댓글을 함께 지운다. */
+    private void removePost(String id, String post, long version) {
         store.delete(id, FeatureType.POST, post, version);
         jdbc.update("DELETE FROM feature_member WHERE space_type='LIKE' AND space_id=?", post);
         for (var comment : store.all(id, FeatureType.COMMENT)) if (post.equals(comment.get("postId"))) store.delete(id, FeatureType.COMMENT, comment.get("id").toString(), ((Number)comment.get("version")).longValue());
     }
+    /** 신고된 글이나 댓글을 관리자가 지운다. 이미 없으면 비어 있고, 지웠으면 쓴 사람의 계정 번호를 준다. */
+    public Optional<String> removeReported(String community, String post, String comment) {
+        FeatureType type = comment.isEmpty() ? FeatureType.POST : FeatureType.COMMENT;
+        return store.lockIfPresent(community, type, comment.isEmpty() ? post : comment).map(row -> {
+            long version = ((Number) row.get("version")).longValue();
+            if (type == FeatureType.POST) removePost(community, post, version); else store.delete(community, type, comment, version);
+            return Objects.toString(row.get("authorId"), "");
+        });
+    }
+    public record Hidden(String author, String since) { }
+    /** 신고된 글이나 댓글을 가리거나 다시 보인다. 이미 없으면 비어 있다. 다시 가려도 처음 가린 시각이 남아 30일이 늘어나지 않는다. */
+    public Optional<Hidden> hideReported(String community, String post, String comment, boolean hide) {
+        FeatureType type = comment.isEmpty() ? FeatureType.POST : FeatureType.COMMENT;
+        String id = comment.isEmpty() ? post : comment;
+        return store.lockIfPresent(community, type, id).map(row -> {
+            var data = FeatureStore.payload(row);
+            if (hide) data.putIfAbsent("hiddenAt", Instant.now().toString()); else data.remove("hiddenAt");
+            if (!data.equals(FeatureStore.payload(row))) store.replace(community, type, id, ((Number) row.get("version")).longValue(), data);
+            return new Hidden(Objects.toString(row.get("authorId"), ""), Objects.toString(data.get("hiddenAt"), ""));
+        });
+    }
+    /**
+     * 탈퇴한 계정이 남긴 관계와 공유한 글을 지운다(AccountPurge). 소유하던 그룹·커뮤니티는 다른 사람의 자료이기도 해, 남은 회원에게 넘기고 아무도 없을 때만 지운다.
+     */
+    public void forget(String user) {
+        for (var post : store.mentioning(FeatureType.POST, "authorId", user)) removePost(post.get("ownerId").toString(), post.get("id").toString(), ((Number) post.get("version")).longValue());
+        for (var comment : store.mentioning(FeatureType.COMMENT, "authorId", user)) store.delete(comment.get("ownerId").toString(), FeatureType.COMMENT, comment.get("id").toString(), ((Number) comment.get("version")).longValue());
+        jdbc.update("DELETE FROM feature_friend WHERE sender_id=? OR recipient_id=?", user, user);
+        jdbc.update("DELETE FROM feature_block WHERE user_id=? OR target_id=?", user, user);
+        jdbc.update("DELETE FROM challenge_checkin WHERE user_id=?", user);
+        for (FeatureType type : List.of(FeatureType.GROUP, FeatureType.COMMUNITY))
+            for (String id : jdbc.queryForList("SELECT space_id FROM feature_member WHERE space_type=? AND user_id=? ORDER BY space_id", String.class, type.name(), user)) leaveForGood(user, type, id);
+        jdbc.update("DELETE FROM feature_member WHERE user_id=?", user);
+    }
+    private void leaveForGood(String user, FeatureType type, String id) {
+        var space = store.lockIfPresent(FeatureStore.SYSTEM, type, id);
+        boolean owner = member(type, id, user).filter(row -> "owner".equals(row.get("role"))).isPresent();
+        jdbc.update("DELETE FROM feature_member WHERE space_type=? AND space_id=? AND user_id=?", type.name(), id, user);
+        if (space.isEmpty()) return;
+        if (owner) {
+            // 편집할 수 있던 사람을 먼저, 그다음 오래된 회원 순서로 고른다
+            var next = jdbc.queryForList("SELECT user_id FROM feature_member WHERE space_type=? AND space_id=? AND status='ACTIVE' ORDER BY CASE role WHEN 'editor' THEN 0 ELSE 1 END, updated_at, user_id", String.class, type.name(), id)
+                    .stream().filter(candidate -> users.findById(candidate).filter(UserEntity::isActive).isPresent()).findFirst();
+            if (next.isEmpty()) { removeSpace(type, id, ((Number) space.get().get("version")).longValue()); return; }
+            jdbc.update("UPDATE feature_member SET role='owner' WHERE space_type=? AND space_id=? AND user_id=?", type.name(), id, next.get());
+            notify(next.get(), type == FeatureType.GROUP ? "공유" : "커뮤니티", type == FeatureType.GROUP ? "방장이 탈퇴해 그룹의 새 방장이 됐어요." : "방장이 탈퇴해 커뮤니티의 새 방장이 됐어요.", type == FeatureType.GROUP ? "/share/groups" : "/community");
+        }
+        changed(type, id);
+    }
     public List<Map<String,Object>> comments(String user, String id, String post) {
         require(user, FeatureType.COMMUNITY, id, false); var parent = store.get(id, FeatureType.POST, post);
-        if (blocked(user, parent.get("authorId").toString())) throw new ApiException(ErrorCode.NOT_FOUND);
+        if (blocked(user, parent.get("authorId").toString()) || hidden(parent) && !user.equals(parent.get("authorId"))) throw new ApiException(ErrorCode.NOT_FOUND);
         return posts(user, id, FeatureType.COMMENT).stream().filter(row -> post.equals(row.get("postId"))).toList();
     }
     public Map<String,Object> comment(String user, String id, String post, Map<String,Object> body) {
         store.lock(id, FeatureType.POST, post); require(user, FeatureType.COMMUNITY, id, false);
-        var data = FeatureInput.validate(FeatureType.COMMENT, body); data.put("postId", post); data.put("authorId", user); data.put("name", account(user).getNickname());
+        var data = FeatureInput.validate(FeatureType.COMMENT, body); BlockedWords.check(data.get("body")); data.put("postId", post); data.put("authorId", user); data.put("name", account(user).getNickname());
         return store.create(id, FeatureType.COMMENT, data);
     }
     public void like(String user, String id, String post, boolean liked) {
@@ -237,6 +303,7 @@ public class SocialService {
         return Boolean.TRUE.equals(jdbc.queryForObject("SELECT COUNT(*)>0 FROM feature_block WHERE (user_id=? AND target_id=?) OR (user_id=? AND target_id=?)", Boolean.class, user, target, target, user));
     }
     private void available(String user, String target) { if (user.equals(target)) FeatureInput.fail("자신을 초대할 수 없습니다."); account(target); if (blocked(user, target)) throw new ApiException(ErrorCode.FORBIDDEN); }
+    public boolean exists(String user) { return users.findById(user).filter(UserEntity::isActive).isPresent(); }
     public String nickname(String user) { return users.findById(user).map(UserEntity::getNickname).orElse(""); }
     private List<Map<String,Object>> named(List<Map<String,Object>> rows) {
         return rows.stream().map(row -> { var result = new LinkedHashMap<>(row); result.put("nickname", nickname(row.get("userId").toString())); return (Map<String,Object>) result; }).toList();
@@ -270,5 +337,5 @@ public class SocialService {
         if (type == FeatureType.GROUP) result.put("shareLevel", membership.map(m -> m.get("share_level")).orElse("none"));
         return result;
     }
-    void notify(String user, String kind, String title, String link) { store.create(user, FeatureType.NOTIFICATION, Map.of("title", title, "kind", kind, "link", link, "read", false)); }
+    public void notify(String user, String kind, String title, String link) { store.create(user, FeatureType.NOTIFICATION, Map.of("title", title, "kind", kind, "link", link, "read", false)); }
 }

@@ -1,7 +1,7 @@
 // 외부 DB 없이 실제 SQL 저장과 트랜잭션을 검증하는 테스트 환경을 구성한다.
 package kr.timebar.diary.feature;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.records.*;
 import kr.timebar.diary.operations.*;
@@ -30,13 +30,13 @@ public class FeatureTestConfig {
         jdbc.execute("CREATE TABLE users(id VARCHAR(36) PRIMARY KEY, role VARCHAR(20) NOT NULL DEFAULT 'USER')");
         jdbc.execute("CREATE TABLE planner_item(id BIGINT PRIMARY KEY,date DATE)");
         // 기록 연결(PR-08)이 소유자·삭제 여부를 확인하는 할 일 열만 둔다
-        jdbc.execute("CREATE TABLE task(id VARCHAR(26) PRIMARY KEY,user_id VARCHAR(36) NOT NULL,title VARCHAR(200) NOT NULL,d_at TIMESTAMP(6) NULL)");
+        jdbc.execute("CREATE TABLE task(id VARCHAR(26) PRIMARY KEY,user_id VARCHAR(36) NOT NULL,title VARCHAR(200) NOT NULL,cat_name VARCHAR(60) NULL,d_at TIMESTAMP(6) NULL)");
         new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V6__frontend_feature_records.sql"), new ClassPathResource("db/workspace/V9__idempotency_key.sql"), new ClassPathResource("db/workspace/V10__record_link.sql"), new ClassPathResource("db/workspace/V11__group_share_level.sql"), new ClassPathResource("db/workspace/V12__challenge_checkin.sql"), new ClassPathResource("db/workspace/V14__user_roles.sql"), new ClassPathResource("db/workspace/V15__portfolio_attachment.sql"), new ClassPathResource("db/workspace/V17__admin_two_factor.sql"), new ClassPathResource("db/workspace/V18__mentor_verification.sql")).execute(source);
         return source;
     }
     @Bean DataSourceTransactionManager transactionManager(DataSource source) { return new DataSourceTransactionManager(source); }
     @Bean JdbcTemplate jdbc(DataSource source) { return new JdbcTemplate(source); }
-    @Bean ObjectMapper mapper() { return new ObjectMapper().findAndRegisterModules(); }
+    @Bean ObjectMapper mapper() { return new ObjectMapper(); }
     @Bean FeatureStore store(JdbcTemplate jdbc, ObjectMapper mapper) { return new FeatureStore(jdbc, mapper); }
     @Bean kr.timebar.diary.common.IdempotencyKeys idempotency(JdbcTemplate jdbc, ObjectMapper mapper) { return new kr.timebar.diary.common.IdempotencyKeys(jdbc, mapper); }
     @Bean kr.timebar.diary.records.RoutineRules routineRules(DayPolicy days, FeatureStore store) { return new kr.timebar.diary.records.RoutineRules(days, store); }
@@ -77,7 +77,7 @@ public class FeatureTestConfig {
     @Bean kr.timebar.diary.mentor.MentorReviewService mentorReviews(AdminService admin, UserRepository users, UserRoleStore roles, kr.timebar.diary.mentor.MentorStore mentors, FeatureStore store, JdbcTemplate jdbc) { return new kr.timebar.diary.mentor.MentorReviewService(admin, users, roles, mentors, store, jdbc); }
     @Bean kr.timebar.diary.mentor.MentorProfileService mentorProfiles(UserRepository users, kr.timebar.diary.mentor.MentorStore mentors, JdbcTemplate jdbc) { return new kr.timebar.diary.mentor.MentorProfileService(users, mentors, jdbc); }
     @Bean AdminTwoFactorStore twoFactorStore(JdbcTemplate jdbc) { return new AdminTwoFactorStore(jdbc); }
-    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, kr.timebar.diary.mentor.MentorStore mentors) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor, settings, mentors, new io.micrometer.core.instrument.simple.SimpleMeterRegistry()); }
+    @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, kr.timebar.diary.mentor.MentorStore mentors, SocialService social) { return new AdminService(users, store, tokens, encoder, passwords, roles, twoFactor, settings, mentors, new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), social); }
     @Bean LoginThrottleRepository throttles() {
         var throttles = mock(LoginThrottleRepository.class);
         // 현재 비밀번호 확인이 읽는 제한 행. 늘 새 행을 줘 잠기지 않는다(횟수·잠금은 실제 저장소를 쓰는 시험이 본다)

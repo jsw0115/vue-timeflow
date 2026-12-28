@@ -29,7 +29,7 @@ class ScheduleTimeZoneTest {
     @Autowired FeatureStore store;
     @Autowired UserRepository users;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
-    @Autowired com.fasterxml.jackson.databind.ObjectMapper mapper;
+    @Autowired tools.jackson.databind.ObjectMapper mapper;
     String user;
     String routineId;
 

@@ -11,10 +11,10 @@ function desktopApp(address) {
   if (hostname.includes('*') || (protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(hostname))) {
     throw new Error('Desktop builds need one HTTPS API host (no wildcard), or HTTP on this computer (localhost, 127.0.0.1).')
   }
-  // jsdelivr는 styles.css의 글꼴, unsafe-inline은 style 속성과 인쇄 문서의 <style>에 필요하다
+  // unsafe-inline은 style 속성과 인쇄 문서의 <style>에 필요하다
   const policy = [
     "default-src 'self'", "script-src 'self'", `connect-src 'self' ${origin}`,
-    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net", "font-src 'self' https://cdn.jsdelivr.net",
+    "style-src 'self' 'unsafe-inline'", "font-src 'self'",
     "img-src 'self' data: blob:", "media-src 'self' blob:", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
   ].join('; ')
   return {

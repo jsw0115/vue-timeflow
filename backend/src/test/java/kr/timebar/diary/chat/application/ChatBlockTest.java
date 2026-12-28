@@ -44,6 +44,17 @@ class ChatBlockTest {
         verify(repo, never()).jdbc();
     }
 
+    /** 신고할 수 있는 것은 지금 참여한 대화에서 다른 사람이 보낸 메시지뿐이다(IMP-101). */
+    @Test void onlyAReceivedMessageOfMyRoomCanBeReported() {
+        var received = new kr.timebar.diary.chat.domain.ChatModels.Message("m1", "room", "1", "friend", "친구", "c", "본문", java.time.Instant.EPOCH, List.of(), List.of());
+        when(repo.message("room", "m1")).thenReturn(Optional.of(received));
+        assertEquals(received, service.received("a", "room", "m1"));
+        assertEquals(ErrorCode.NOT_FOUND, error(() -> service.received("friend", "room", "m1")));
+        assertEquals(ErrorCode.NOT_FOUND, error(() -> service.received("a", "room", "other")));
+        doThrow(new ApiException(ErrorCode.NOT_FOUND)).when(repo).requireMember("room", "outsider");
+        assertEquals(ErrorCode.NOT_FOUND, error(() -> service.received("outsider", "room", "m1")));
+    }
+
     /** 이미 있는 개인 대화도 차단한 뒤에는 새 메시지를 저장하거나 알리지 않는다. */
     @Test void sendingInAnExistingDirectRoomAfterABlockIsRefused() {
         when(repo.lockRoom("dm", "a")).thenReturn(Map.of("kind", "DM", "direct_key", "a:blocked", "last_sequence", 3L));

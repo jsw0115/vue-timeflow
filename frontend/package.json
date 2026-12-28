@@ -33,26 +33,36 @@
     "check:node": "node scripts/check-node.mjs"
   },
   "dependencies": {
-    "@aparajita/capacitor-secure-storage": "^7.1.6",
-    "@capacitor/android": "^7.4.3",
-    "@capacitor/app": "^7.1.2",
-    "@capacitor/cli": "^7.4.3",
-    "@capacitor/core": "^7.4.3",
-    "@capacitor/filesystem": "^7.1.9",
-    "@capacitor/ios": "^7.4.3",
-    "@capacitor/keyboard": "^7.0.6",
-    "@capacitor/share": "^7.0.4",
-    "@capacitor/status-bar": "^7.0.6",
-    "vue": "^3.5.13",
+    "@aparajita/capacitor-secure-storage": "^8.0.1",
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/app": "^8.1.3",
+    "@capacitor/cli": "^8.7.2",
+    "@capacitor/core": "^8.7.2",
+    "@capacitor/filesystem": "^8.1.7",
+    "@capacitor/ios": "^8.7.2",
+    "@capacitor/keyboard": "^8.0.7",
+    "@capacitor/share": "^8.0.4",
+    "@capacitor/status-bar": "^8.0.5",
+    "vue": "^3.5.48",
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.1",
     "concurrently": "^9.2.1",
-    "electron": "^41.10.7",
-    "electron-builder": "^26.0.12",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.9.2",
-    "wait-on": "^8.0.4",
-    "vite": "^6.0.5"
+    "vite": "^6.4.6",
+    "wait-on": "^8.0.4"
+  },
+  "overrides": {
+    "tar": "^8.2.2",
+    "@electron/universal": {
+      "minimatch": "^11.0.28"
+    },
+    "app-builder-lib": {
+      "minimatch": "^11.0.28",
+      "semver": "^7.8.6"
+    }
   }
 }

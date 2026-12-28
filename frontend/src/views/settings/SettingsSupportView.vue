@@ -1,5 +1,6 @@
 <script setup>
 // 고객지원. 로그인하면 1:1 문의를 서버(/api/support/tickets)에 남기고 내 문의의 처리 상태와 답변을 본다(PR-10 UF-117).
+import OperatorContact from '../../components/OperatorContact.vue'
 import { tr } from '../../store/locale'
 import { computed, reactive, ref, watch } from 'vue'
 import { session } from '../../features/auth/session.js'
@@ -110,6 +111,8 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
         </li>
       </ul>
     </template>
+    <div class="section-label">{{ tr('운영자 연락처') }}</div>
+    <OperatorContact />
     <RouterLink class="trow" to="/legal"><b>{{ tr('이용약관 및 개인정보처리방침') }}</b><span aria-hidden="true">›</span></RouterLink>
   </section>
 </template>

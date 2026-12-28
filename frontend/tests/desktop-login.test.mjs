@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { bridge, child, fakeStorage, launch, root } from './helpers/electron.mjs'
+import { bridge, child, fakeStorage, launch, launching, root } from './helpers/electron.mjs'
 
 /* ---------------- 화면 쪽: 창마다 session.js를 따로 불러온다 ---------------- */
 
@@ -65,7 +65,7 @@ let data, logged, plainError
 /** 앱을 켠다. 다시 부르면 껐다 켠 것이다. 자료 폴더만 남는다 */
 async function start(options) {
   quit()
-  const main = launch({ data, ...options }), [window] = main.windows
+  const main = await launch({ data, ...options }), [window] = main.windows
   return { main, window, page: await open(bridge(window)) }
 }
 const admin = (app) => open(bridge(child(app.window, 'timebar://app/admin'), { url: 'timebar://app/admin' }))
@@ -83,7 +83,7 @@ const disk = (did = [], broken = []) => ({ 'node:fs': { ...fs, ...Object.fromEnt
   if (broken.includes(name)) throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
   return fs[name](...args)
 }])) } })
-const fail = () => { throw new Error('safeStorage') }
+const fail = async () => { throw new Error('safeStorage') }
 async function until(ready) {
   const end = Date.now() + 5000
   while (!ready() && Date.now() < end) await new Promise(setImmediate)
@@ -107,7 +107,7 @@ afterEach(() => {
 test('앱 켜기: 준비된 뒤 창을 만들기 전에 파일을 한 번만 풀어 두고, 화면은 로그인된 채 그려진다', async () => {
   await signIn((await start()).page, 'u1')
   const order = [], real = fakeStorage()
-  const storage = fakeStorage({ isEncryptionAvailable: () => { order.push('available'); return true }, decryptString: (file) => { order.push('decrypt'); return real.decryptString(file) } })
+  const storage = fakeStorage({ isAsyncEncryptionAvailable: async () => { order.push('available'); return true }, decryptStringAsync: async (file) => { order.push('decrypt'); return real.decryptStringAsync(file) } })
   const app = await start({ order, storage })
   assert.equal(user(app.page), 'u1')
   assert.equal(user(await reload(app)), 'u1')
@@ -217,7 +217,7 @@ test('관리자 창의 쓰기는 무시한다. 따로 로그인하거나 끝나�
 })
 
 test('암호화나 쓰기에 실패: 지금 로그인은 메모리로 이어 가고, 앞 계정의 파일을 지운다', async () => {
-  const broken = { 암호화: { storage: fakeStorage({ encryptString: fail }) }, 쓰기: { modules: disk([], ['writeFileSync']) }, '이름 바꾸기': { modules: disk([], ['renameSync']) } }
+  const broken = { 암호화: { storage: fakeStorage({ encryptStringAsync: fail }) }, 쓰기: { modules: disk([], ['writeFileSync']) }, '이름 바꾸기': { modules: disk([], ['renameSync']) } }
   for (const [name, options] of Object.entries(broken)) {
     await signIn((await start()).page, 'u1')
     const app = await start(options)
@@ -231,12 +231,12 @@ test('암호화나 쓰기에 실패: 지금 로그인은 메모리로 이어 가
 test('지우기에 실패: 파일을 빈 내용으로 덮고, 빈 파일은 로그인 전으로 연다', async () => {
   const blocked = { modules: disk([], ['rmSync']) }
   // 새 값을 쓰지 못한 뒤의 지우기도 같다. 앞 계정으로 열리지 않는다
-  const ends = { 로그아웃: [blocked, (page) => page.logout()], '암호화 실패': [{ ...blocked, storage: fakeStorage({ encryptString: fail }) }, (page) => signIn(page, 'u2')] }
+  const ends = { 로그아웃: [blocked, (page) => page.logout()], '암호화 실패': [{ ...blocked, storage: fakeStorage({ encryptStringAsync: fail }) }, (page) => signIn(page, 'u2')] }
   for (const [name, [options, end]] of Object.entries(ends)) {
     await signIn((await start()).page, 'u1')
     await end((await start(options)).page)
     assert.deepEqual([...new Set(Object.values(files()))], [''], name)
-    for (const storage of [fakeStorage(), fakeStorage({ decryptString: fail })]) assert.equal(user((await start({ storage })).page), undefined, name)
+    for (const storage of [fakeStorage(), fakeStorage({ decryptStringAsync: fail })]) assert.equal(user((await start({ storage })).page), undefined, name)
   }
 })
 
@@ -250,18 +250,74 @@ test('지우지도 덮지도 못하면 토큰 없이 까닭만 로그에 남기�
 
 test('파일을 풀지 못함: 로그인 전으로 열되 파일은 두고, 다음 로그인이 덮는다', async () => {
   await signIn((await start()).page, 'u1')
-  const kept = files(), { page } = await start({ storage: fakeStorage({ decryptString: fail }) })
+  const kept = files(), { page } = await start({ storage: fakeStorage({ decryptStringAsync: fail }) })
   assert.deepEqual([user(page), files()], [undefined, kept])
   await signIn(page, 'u2')
   assert.equal(user((await start()).page), 'u2')
 })
 
+/* ---------------- 암호화를 기다리는 사이 ---------------- */
+
+/** 부를 때마다 멈추고, 풀어 주는 순서대로 끝나는 암호화 */
+const slow = () => { const real = fakeStorage(), held = []; return { held, storage: fakeStorage({ encryptStringAsync: (value) => new Promise((resolve, reject) => { held.push({ done: () => resolve(real.encryptStringAsync(value)), fail: () => reject(new Error('safeStorage')) }) }) }) } }
+const token = (id) => JSON.stringify({ userId: id, refreshToken: id })
+const saved = async () => (await bridge((await launch({ data })).windows[0]).readLogin()).value
+
+test('암호화를 기다리는 사이 로그아웃하면 늦게 끝난 암호화가 파일을 되살리지 않는다', async () => {
+  const { held, storage } = slow(), [window] = (await launch({ data, storage })).windows, api = bridge(window)
+  for (const end of ['done', 'fail']) {
+    const writing = api.writeLogin(token('u1'))
+    await until(() => held.length)
+    await api.writeLogin('null')
+    held.pop()[end]()
+    await writing
+    assert.deepEqual([files(), logged], [{}, []], end)
+  }
+})
+
+test('두 저장이 겹치면 끝난 순서와 상관없이 나중 값이 남고, 앞 저장의 실패가 그것을 지우지 않는다', async () => {
+  for (const first of ['done', 'fail']) {
+    const { held, storage } = slow(), [window] = (await launch({ data, storage })).windows, api = bridge(window)
+    const writing = [api.writeLogin(token('u1')), api.writeLogin(token('u2'))]
+    await until(() => held.length === 2)
+    held[1].done()
+    await writing[1]
+    held[0][first]()
+    await writing[0]
+    assert.equal(await saved(), token('u2'), first)
+  }
+})
+
+test('저장하는 도중에 끝내면 다 쓴 뒤에 끝난다', async () => {
+  const { held, storage } = slow(), app = await launch({ data, storage })
+  const writing = bridge(app.windows[0]).writeLogin(token('u1'))
+  await until(() => held.length)
+  app.pressQuit()
+  await until(() => app.windows[0].destroyed)
+  assert.equal(app.exited, false)
+  held[0].done()
+  await writing
+  await until(() => app.exited)
+  assert.equal(await saved(), token('u1'))
+})
+
+test('키체인이 허락을 묻는 동안에는 창이 없고, 앱을 또 켜도 오류가 나지 않는다', async () => {
+  let allow
+  const app = launching({ data, storage: fakeStorage({ isAsyncEncryptionAvailable: () => new Promise((resolve) => { allow = resolve }) }) })
+  await until(() => allow)
+  app.events['second-instance']()
+  assert.equal(app.windows.length, 0)
+  allow(true)
+  await app.ready
+  assert.equal(app.windows.length, 1)
+})
+
 /* ---------------- 암호화를 쓸 수 없을 때와 keepsLogin ---------------- */
 
-test('암호화를 쓸 수 없으면(Linux의 basic_text 포함) 남은 파일은 두고 로그인 전으로 열며, 새 로그인은 메모리에만 두고 그 파일을 지운다. 평문으로 대신하지 않는다', async () => {
-  for (const changes of [{ isEncryptionAvailable: () => false }, { getSelectedStorageBackend: () => 'basic_text' }]) {
+test('암호화를 쓸 수 없으면(Linux의 고정 열쇠 v10 포함) 남은 파일은 두고 로그인 전으로 열며, 새 로그인은 메모리에만 두고 그 파일을 지운다. 평문으로 대신하지 않는다', async () => {
+  for (const [platform, changes] of [['darwin', { isAsyncEncryptionAvailable: async () => false, encryptStringAsync: fail }], ['darwin', { isAsyncEncryptionAvailable: fail, encryptStringAsync: fail }], ['linux', {}]]) {
     await signIn((await start()).page, 'u1')
-    const kept = files(), did = [], app = await start({ storage: fakeStorage({ ...changes, encryptString: fail, decryptString: fail }), modules: disk(did) })
+    const kept = files(), did = [], app = await start({ platform, storage: fakeStorage({ ...changes, decryptStringAsync: fail }), modules: disk(did) })
     assert.deepEqual([user(app.page), app.page.keepsLogin, files()], [undefined, false, kept])
     await signIn(app.page, 'u2')
     assert.deepEqual([user(await reload(app)), user(await admin(app)), files()], ['u2', 'u2', {}])
@@ -278,7 +334,7 @@ test('암호화를 쓸 수 없으면(Linux의 basic_text 포함) 남은 파일�
 })
 
 // macOS에서 키체인을 거절하거나 키체인이 잠겨 있으면 그 실행은 암호화를 쓸 수 없다고 답한다
-const refused = async () => { await signIn((await start()).page, 'u1'); return (await start({ storage: fakeStorage({ isEncryptionAvailable: () => false }) })).page }
+const refused = async () => { await signIn((await start()).page, 'u1'); return (await start({ storage: fakeStorage({ isAsyncEncryptionAvailable: async () => false }) })).page }
 test('키체인을 거절했다가 다음 실행에서 허락하면 앞의 로그인이 돌아온다', async () => {
   assert.equal(user(await refused()), undefined)
   assert.equal(user((await start()).page), 'u1')
@@ -293,8 +349,10 @@ test('키체인을 거절한 실행에서 로그아웃했으면, 다음에 허�
 })
 
 test('keepsLogin: 주 창에서, 주 프로세스가 암호화를 쓸 수 있다고 답할 때만 참이다. 로그인 전에도 안다. 관리자 창의 로그인은 저장하지 않아 거짓이다', async () => {
-  for (const changes of [{}, { getSelectedStorageBackend: () => 'gnome_libsecret' }]) {
-    const app = await start({ storage: fakeStorage(changes) })
+  // Linux의 비밀 저장소 열쇠로 암호화한 값은 v11로 시작한다
+  const v11 = { encryptStringAsync: async (value) => Buffer.from('v11' + Buffer.from(value).toString('base64')) }
+  for (const [platform, changes] of [['darwin', {}], ['win32', {}], ['linux', v11]]) {
+    const app = await start({ platform, storage: fakeStorage(changes) })
     assert.deepEqual([user(app.page), app.page.onDesktop, app.page.keepsLogin, (await admin(app)).keepsLogin], [undefined, true, true, false])
   }
   const browser = await open()
@@ -428,7 +486,7 @@ test('앱 화면이 아니거나 이미 사라진 화면의 읽기와 쓰기는 
     [{}, 'timebar://app/settings', ['http://localhost:5173/']],
     [{ isPackaged: false }, 'http://localhost:5173/settings', ['timebar://app/', 'http://localhost:51730/']],
   ]) {
-    const [window] = launch({ data, ...options }).windows, api = bridge(window, { url: mine })
+    const [window] = (await launch({ data, ...options })).windows, api = bridge(window, { url: mine })
     const value = '{"userId":"u1","accessToken":"a","refreshToken":"r"}'
     await api.writeLogin(value)
     for (const url of [...others, '', 'about:blank', 'about:srcdoc', 'https://example.com/', 'timebar://other/', 'timebar://app.example.com/', 'file:///tmp/a.html', null]) {
@@ -456,9 +514,9 @@ test('다리가 없는 데스크톱 창은 토큰을 메모리에만 두고 오�
 test('두 번째 실행은 저장된 로그인을 건드리지 않고, 개발 실행은 자기 자료 폴더에 둔다', async () => {
   await signIn((await start()).page, 'u1')
   const kept = files()
-  launch({ data, lock: false, storage: fakeStorage({ isEncryptionAvailable: fail }) })
+  await launch({ data, lock: false, storage: fakeStorage({ isAsyncEncryptionAvailable: fail }) })
   assert.deepEqual(files(), kept)
-  const did = [], dev = launch({ data, isPackaged: false, modules: disk(did) })
+  const did = [], dev = await launch({ data, isPackaged: false, modules: disk(did) })
   await bridge(dev.windows[0], { url: 'http://localhost:5173/' }).writeLogin('{"refreshToken":"r"}')
   assert.deepEqual([files(), path.dirname(did.at(-1)[2])], [kept, path.join(root, 'appData', 'Timebar Diary Dev')])
 })
@@ -466,7 +524,7 @@ test('두 번째 실행은 저장된 로그인을 건드리지 않고, 개발 �
 test('Windows에서도 자료 폴더 바로 아래에 둔다', async () => {
   const home = 'C:\\Users\\me\\AppData\\Roaming\\Timebar Diary', touched = []
   const note = (name) => (...args) => { touched.push(...args.slice(0, name === 'renameSync' ? 2 : 1)); if (name === 'readFileSync') throw new Error('ENOENT') }
-  const [window] = launch({ data: home, modules: { 'node:path': path.win32, 'node:fs': Object.fromEntries(['readFileSync', 'writeFileSync', 'renameSync', 'rmSync'].map((name) => [name, note(name)])) } }).windows
+  const [window] = (await launch({ data: home, modules: { 'node:path': path.win32, 'node:fs': Object.fromEntries(['readFileSync', 'writeFileSync', 'renameSync', 'rmSync'].map((name) => [name, note(name)])) } })).windows
   const api = bridge(window)
   await api.writeLogin('{"refreshToken":"r"}')
   await api.writeLogin('{}')

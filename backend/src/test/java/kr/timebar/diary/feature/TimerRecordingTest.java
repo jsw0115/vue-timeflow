@@ -1,7 +1,7 @@
 // 집중 타이머 세 가지와 일시정지·취소가 실제 기록 시간을 서버 시각 기준으로 지키는지 검증한다(PR-09 1단계, UF-120~UF-122).
 package kr.timebar.diary.feature;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.common.*;
 import kr.timebar.diary.records.*;
 import org.junit.jupiter.api.*;
@@ -59,7 +59,7 @@ class TimerRecordingTest {
         var aggregation = org.mockito.Mockito.mock(kr.timebar.diary.planner.PlannerAggregationService.class);
         org.mockito.Mockito.when(aggregation.range(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new kr.timebar.diary.planner.PlannerViewResponse(List.of(), List.of(), List.of()));
-        return new InsightService(store, aggregation, org.mockito.Mockito.mock(kr.timebar.diary.planner.PlannerService.class), org.mockito.Mockito.mock(ScheduleService.class), days);
+        return new InsightService(store, aggregation, org.mockito.Mockito.mock(kr.timebar.diary.planner.PlannerService.class), org.mockito.Mockito.mock(ScheduleService.class), days, jdbc);
     }
 
     /** UT-210: 스톱워치는 목표 시간 없이 시작한다. 스톱워치·모드 없는 기록에 목표 시간을 보내면 거부한다. */

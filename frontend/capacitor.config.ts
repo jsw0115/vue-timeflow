@@ -6,8 +6,8 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   // 기본값(debug)은 디버그 빌드에서 플러그인과 주고받는 값을 그대로 찍어 로그인 토큰이 로그에 남는다
   loggingBehavior: 'none',
-  // Android 15부터 화면이 시스템 줄 뒤까지 그려진다. 웹뷰를 그 안쪽에 놓는다
-  android: { adjustMarginsForEdgeToEdge: 'auto' },
+  // 시스템 줄의 여백은 MainActivity가, 색은 화면이 정한다. 이 플러그인은 화면을 돌리거나 접을 때 색을 시스템 테마로 되돌려 앱 테마와 어긋난다
+  plugins: { SystemBars: { disabled: true } },
   server: { androidScheme: 'https' }
 }
 

@@ -56,7 +56,7 @@ function linkOf(s) {
         <p>{{ s.role }}</p>
         <div class="sc-tags">
           <span class="tag">{{ s.type }}</span>
-          <span class="tag">{{ s.existingPath ? tr('구현됨') : s.pattern }}</span>
+          <span class="tag">{{ s.existingPath ? tr('화면 있음') : s.pattern }}</span>
         </div>
       </router-link>
     </div>

@@ -1,7 +1,7 @@
 // 그룹별 공유 범위에 따른 그룹 캘린더 응답, 상대방 시점 미리보기, 철회·차단, 이메일로 사람 찾기를 검증한다(PR-10 1단계, TS-37).
 package kr.timebar.diary.social;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ApiExceptionHandler;
@@ -89,7 +89,7 @@ class ShareCalendarTest {
         authenticate(bob);
         var body = mapper.readTree(mvc.perform(get("/api/share/groups/" + g + "/schedules").param("from", "2026-11-20").param("to", "2026-11-20")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         var item = body.path("data").get(0);
-        Set<String> fields = new TreeSet<>(); item.fieldNames().forEachRemaining(fields::add);
+        Set<String> fields = new TreeSet<>(); item.propertyNames().forEach(fields::add);
         assertEquals(new TreeSet<>(List.of("ownerId", "ownerName", "level", "startDate", "endDate", "startTime", "endTime")), fields);
         assertFalse(body.toString().contains("병원 예약"));
         assertFalse(body.toString().contains("비밀 메모"));
@@ -131,7 +131,7 @@ class ShareCalendarTest {
         authenticate(bob);
         String actual = mvc.perform(get("/api/share/groups/" + g + "/schedules").param("from", "2026-11-20").param("to", "2026-11-20")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         var mine = new ArrayList<Object>();
-        for (var row : mapper.readTree(actual).path("data")) if (alice.equals(row.path("ownerId").asText())) mine.add(row);
+        for (var row : mapper.readTree(actual).path("data")) if (alice.equals(row.path("ownerId").asString())) mine.add(row);
         assertEquals(mapper.readTree(mapper.writeValueAsString(mine)), mapper.readTree(preview).path("data"));
         assertEquals(1, mine.size());
         authenticate(alice);

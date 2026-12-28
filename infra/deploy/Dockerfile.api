@@ -2,9 +2,13 @@ FROM eclipse-temurin:17-jre-alpine
 RUN addgroup -S app && adduser -S -G app -u 10001 app
 WORKDIR /app
 COPY --chown=app:app backend/build/libs/timeflow-api-0.1.0.jar app.jar
+# 이미지를 나눠 주면 라이선스 고지와 원문도 함께 간다. JAR 30여 개에는 원문이 없어 따로 모아 넣는다
+COPY LICENSE THIRD_PARTY_NOTICES.md backend/licenses.txt /app/licenses/
 USER app
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70.0"
 ENV LOGGING_CONFIG="classpath:log4j2-deploy.xml"
+# Spring이 위 설정을 읽기 전에 Log4j가 기본 log4j2.xml을 먼저 열어 /app/logs를 만들려다 오류를 남긴다. 처음부터 같은 파일을 쓴다
+ENV LOG4J_CONFIGURATION_FILE="classpath:log4j2-deploy.xml"
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=12 \
   CMD wget -q -O - http://127.0.0.1:8080/actuator/health | grep -q '"status":"UP"' || exit 1

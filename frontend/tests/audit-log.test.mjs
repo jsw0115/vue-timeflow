@@ -14,7 +14,9 @@ test('화면 동작 이름은 서버가 실제로 남기는 감사 코드와 같
   const review = readFileSync(new URL('../../backend/src/main/java/kr/timebar/diary/mentor/MentorReviewService.java', import.meta.url), 'utf8')
   const mentor = [...review.matchAll(/"(MENTOR_[A-Z_]+)"/g)].map((m) => m[1])
   assert.equal(mentor.length, 4)
-  assert.deepEqual(Object.keys(AUDIT_ACTIONS).sort(), [...new Set([...fixed, ...typed, ...mentor])].sort())
+  // 탈퇴 계정 자료 삭제는 관리자가 아니라 정리 작업이 남긴다
+  const purge = readFileSync(new URL('../../backend/src/main/java/kr/timebar/diary/operations/AccountPurge.java', import.meta.url), 'utf8').match(/"action", "([A-Z_]+)"/)[1]
+  assert.deepEqual(Object.keys(AUDIT_ACTIONS).sort(), [...new Set([...fixed, ...typed, ...mentor, purge])].sort())
 })
 
 test('행을 화면 값으로 바꾸고 모르는 코드는 그대로 보인다', () => {

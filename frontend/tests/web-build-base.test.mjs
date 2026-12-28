@@ -55,7 +55,7 @@ test('desktop bundle carries the server address and a CSP that only lets request
   assert.ok(Buffer.byteLength(html.slice(0, html.indexOf('charset='))) < 1024, '문자 집합 선언은 첫 1024바이트 안에 있어야 한다')
   assert.deepEqual(csp.split('; '), [
     "default-src 'self'", "script-src 'self'", "connect-src 'self' https://api.example.test:8443",
-    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net", "font-src 'self' https://cdn.jsdelivr.net",
+    "style-src 'self' 'unsafe-inline'", "font-src 'self'",
     "img-src 'self' data: blob:", "media-src 'self' blob:", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
   ])
   assert.match(html, /<script type="module" crossorigin src="\/assets\//)

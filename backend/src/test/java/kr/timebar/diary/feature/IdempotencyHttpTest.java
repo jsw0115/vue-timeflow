@@ -1,7 +1,7 @@
 // 생성 요청의 멱등 키가 같은 기록을 두 번 만들지 않고, 다른 내용·다른 계정·삭제·정리를 올바르게 다루는지 검증한다(PR-07 3단계, Q-13, UT-129 서버 부분).
 package kr.timebar.diary.feature;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ApiExceptionHandler;
 import kr.timebar.diary.common.IdempotencyKeys;
@@ -73,7 +73,16 @@ class IdempotencyHttpTest {
         var request = post("/api/" + path).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body));
         if (key != null) request.header(IdempotencyKeys.HEADER, key);
         var result = mvc.perform(request).andExpect(status().is(expected)).andReturn();
-        return mapper.readTree(result.getResponse().getContentAsString()).path("data").path("id").asText(null);
+        return mapper.readTree(result.getResponse().getContentAsString()).path("data").path("id").asString(null);
+    }
+
+    /** IMP-109 ⑤: 응답을 못 받고 다시 저장해도 템플릿은 하나다. */
+    @Test void eventTemplateRetryWithTheSameKeyKeepsOneTemplate() throws Exception {
+        var body = Map.<String, Object>of("title", "주간 회의", "duration", 60);
+        String first = send("events/templates", "event-template:1", body, 201);
+        assertEquals(first, send("events/templates", "event-template:1", body, 201));
+        assertEquals(1, store.all(owner, FeatureType.EVENT_TEMPLATE).size());
+        send("events/templates", "event-template:1", Map.of("title", "다른 내용", "duration", 30), 409);
     }
 
     @Test void sameKeyAndBodyReturnsTheFirstRecordWithoutCreatingAnother() throws Exception {

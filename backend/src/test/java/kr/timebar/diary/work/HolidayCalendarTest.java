@@ -1,7 +1,7 @@
 // 넣어 둔 공휴일 목록, 다시 받기의 형식 검사(실패하면 있던 값 유지), 받는 크기·상태 제한을 검증한다. 밖으로 요청하지 않는다.
 package kr.timebar.diary.work;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 

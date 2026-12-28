@@ -1,0 +1,18 @@
+# 편집기의 들여쓰기·줄바꿈을 저장소의 기존 형식에 맞춘다.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 2
+
+[*.{java,gradle,py,xml}]
+indent_size = 4
+
+[*.{bat,cmd}]
+end_of_line = crlf
+
+[*.md]
+trim_trailing_whitespace = false

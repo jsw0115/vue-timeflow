@@ -1,7 +1,7 @@
 // 관리자 콘텐츠의 저장·공개 전환과 권한·version 경계, 사용자 조회의 공개 조건을 검증한다(PR-10 UF-117 7-3).
 package kr.timebar.diary.operations;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.auth.UserRole;
@@ -85,7 +85,7 @@ class ContentFlowTest {
 
     private String create(Map<String, Object> value) throws Exception {
         String response = mvc.perform(post("/api/admin/content").contentType(MediaType.APPLICATION_JSON).content(body(value))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        return mapper.readTree(response).path("data").path("id").asText();
+        return mapper.readTree(response).path("data").path("id").asString();
     }
     private String body(Map<String, Object> value) throws Exception { return mapper.writeValueAsString(value); }
     private void authenticate(String user, String role) {

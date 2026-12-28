@@ -205,7 +205,7 @@ Timebar Diary(저장소 이름 `vue-timeflow`)는 계획(Plan)과 실제 기록(
 | D7 | 앱 표시 이름은 Timebar Diary로 통일, 앱 ID `kr.timeflow.app` 유지 |
 | D8 | Figma 새 파일 생성 |
 | D9 | 플래너 기본 보기는 월간. 저장된 `daily`는 `monthly`로 한 번만 옮긴다 |
-| D10 | 배지 없는 시연 화면 3개와 설정 구역 `billing`·`integrations`도 메뉴에서 숨김, URL 유지 |
+| D10 | 배지 없는 시연 화면 3개와 설정 구역 `billing`·`integrations`도 메뉴에서 숨김, URL 유지. 실제 자료로 바뀐 화면은 다시 올린다(2026-12-27 `/diary/summary`) |
 | D11 | Critical 결함 5건(C1–C5)은 개편 전에 현재 디자인에서 먼저 고친다 |
 | D12 | Capacitor 플러그인 `@capacitor/app`·`keyboard`·`status-bar`·`haptics` 승인(설치 전 라이선스 재확인). 로그인 토큰은 `@aparajita/capacitor-secure-storage`(MIT, 2026-12-24 DEC-165) |
 | D13 | iOS 최소 버전 15.0(2026-12-24에 14에서 올림: Xcode 27이 빌드하는 가장 낮은 값이 15.0, 사용자 결정). `dvh`·`inert`·컨테이너 쿼리·`showModal` 대체 구현은 웹 모바일 브라우저도 쓰므로 유지한다. flex `gap`은 iOS 14.0–14.4.x 웹 브라우저에서 간격이 0이 되는 한계를 알고 대체하지 않는다(2026-12-19, "iOS 14 fallbacks"의 유지 근거) |
@@ -725,9 +725,9 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 | 순서 | 목적지 | 대표 경로 | 들어 있는 것 | 활성으로 보는 경로 |
 |---|---|---|---|---|
 | 1 | 오늘 | `/` | 계획 대비 실제 타임라인과 지금선, "지금부터 기록"(유일한 주 행동), 오늘 할 일·루틴 체크, 빠른 메모 | `/`, `/planner/daily`(오늘 날짜일 때), `/focus` |
-| 2 | 플래너 | `/planner` | 계획표(주·월·연), 캘린더, 일정, D-Day | `/planner/*`(오늘 날짜 daily 제외), `/calendar`, `/events`, `/dday`, `/dday/:id` |
-| 3 | 기록 | `/tasks` | 할 일 · 루틴 · 메모 · 다이어리 세그먼트 | `/tasks`, `/tasks/:id`, `/routines`, `/memos`, `/diary`, `/diary/entry` |
-| 4 | 돌아보기 | `/stats` | 통계, 갓생 리포트(실제 데이터만, 시연은 분리·표시) | `/stats`, `/stats/godlife`, `/stats/sources` |
+| 2 | 플래너 | `/planner` | 계획표(주·월·연), 캘린더, 일정, D-Day | `/planner/*`(오늘 날짜 daily 제외), `/calendar`, `/events`, `/events/templates`, `/dday`, `/dday/:id` |
+| 3 | 기록 | `/tasks` | 할 일 · 루틴 · 메모 · 다이어리 세그먼트 | `/tasks`, `/tasks/:id`, `/routines`, `/memos`, `/diary`, `/diary/entry`, `/diary/summary` |
+| 4 | 돌아보기 | `/stats` | 통계, 갓생 리포트(실제 데이터만, 시연은 분리·표시) | `/stats`, `/stats/daily`, `/stats/category`, `/stats/compare`, `/stats/godlife`, `/stats/sources` |
 | 5 | 더보기 | `/more` | 커리어, 업무·프로젝트, 소셜, 태그, 휴지통, 환경설정, 도움말(머니로그를 여기 두는 것은 제안) | 그 밖의 모든 셸 화면 |
 
 - 활성 판정은 경로 접두어 표로 한다. 메뉴 정의를 라우트 정의와 분리하고 `route.name ===` 비교를 쓰지 않는다.
@@ -737,11 +737,11 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 
 ### Hidden screens
 
-준비 중·연결 전 화면은 메뉴와 검색 결과에서 숨기고 URL은 그대로 둔다(D6). 배지 없는 시연 화면 3개(`/routines/history`, `/diary/summary`, `/work/labor`)와 설정 구역 `billing`·`integrations`도 숨긴다(D10). 숨김 여부의 원본은 `features/start/personas.mjs`의 `MENU_STATUS` 하나다.
+준비 중·연결 전 화면은 메뉴와 검색 결과에서 숨기고 URL은 그대로 둔다(D6). 배지 없는 시연 화면(`/routines/history`, `/work/labor`)과 설정 구역 `billing`·`integrations`도 숨긴다(D10). 숨김 여부의 원본은 `features/start/personas.mjs`의 `MENU_STATUS` 하나다.
 
 - 숨긴 화면을 URL로 열면 셸 안에서 그대로 열고, 제목 아래 `TbBanner`로 "준비 중인 화면이에요. 여기서 바꾼 내용은 저장되지 않아요."와 상위 목적지로 돌아가는 링크를 보인다. 연결 전 화면은 "외부 서비스와 아직 연결되지 않았어요."다.
 - 숨긴 화면에 있을 때 내비게이션은 그 상위 목적지를 현재 위치로 표시한다.
-- 주간 플래너(`/planner/weekly`)는 숨기지 않고 시연 안내를 붙인다.
+- 주간 플래너(`/planner/weekly`)는 계정 기록으로 그린다. 로그아웃하면 이 브라우저의 일정만 보이고, 예시 일정에는 예시 표시를 붙인다.
 - `/sitemap`(전체 화면)은 사용자 화면이 아니라 관리자 셸(`AdminApp`) 안의 화면이다. 일반 계정은 셸이 `/api/admin/stats`로 권한을 확인해 403을 받은 뒤 "이 메뉴를 볼 권한이 없어요" 안내를 본다(UT-199). 2026-12-19 결정: 관리자 전용으로 유지한다.
 
 ### Window size classes
@@ -1148,6 +1148,7 @@ compact·medium은 묶음 목록 → 구역 화면, expanded는 2분할, large�
 | 2026-12-23 | 오늘 화면에 실제 기록으로 계산하는 '계획 대비 실제' 위젯 추가(점선·채움 막대, 중립 차이 문구, 실패 이유와 다시 시도, docs/design 12 DEC-110·DEC-111) |
 | 2026-12-24 | D13 변경: iOS 최소 버전을 14에서 15.0으로 올림(Xcode 27이 빌드하는 가장 낮은 값이 15.0, 사용자 결정). `Podfile`·Xcode 프로젝트를 15.0으로 바꾸고 실행 스크립트의 덮어쓰기를 지움. 대체 구현은 웹 모바일 브라우저도 쓰므로 유지 |
 | 2026-12-25 | 데스크톱(Electron) 앱 이름을 Timebar Diary로 바꿈(DEC-178이 DEC-97을 바꿈). 앱 ID `kr.timeflow.desktop`은 그대로 |
+| 2026-12-27 | 토큰은 그대로. Pretendard를 외부 CDN 대신 앱에 든 파일로 제공. 월간 플래너의 다른 달 날짜와 활동 칸의 글자 대비를 4.5:1 이상으로 맞춤. 받은 채팅 메시지에 '신고' 단추를 더함(IMP-098, IMP-101, IMP-102) |
 
 ### Reference
 

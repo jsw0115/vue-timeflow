@@ -45,7 +45,9 @@ beforeEach(() => {
 })
 after(stopSsr)
 
-test('web opens the print window synchronously: 누른 자리에서 바로 인쇄 창을 연다', async () => {
+test('web opens the print window synchronously: 누른 자리에서 바로 인쇄 창을 연다', async (t) => {
+  // 400ms 인쇄 타이머가 실제로 흐르면 뒤의 시험에 인쇄 기록이 섞인다
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const done = web.exportPdf(DOC)
   assert.deepEqual(opened.map(([name]) => name), ['open', 'write', 'focus'], '첫 await 뒤에 열면 브라우저가 팝업으로 막는다')
   assert.deepEqual(opened[0], ['open', '', '_blank', 'width=900,height=1000'])
