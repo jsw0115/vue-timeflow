@@ -16,6 +16,7 @@ const LEAVE = {
 const isAuthenticatorUrl = (url) => url.startsWith('otpauth:')
 // 주소에 비밀 키가 있을 수 있어 실패해도 남기지 않는다
 const openOutside = (url) => shell.openExternal(url).catch(() => console.error('바깥 앱으로 열지 못했다'))
+
 // 포장한 앱의 출처는 timebar://app이다. file://은 출처가 null이라 서버가 거절하고, history 라우터가 파일 경로를 화면 주소로 읽는다.
 // 화면 설정과 보내지 않은 기록이 출처에 묶이므로 배포한 뒤에는 바꾸지 않는다
 protocol.registerSchemesAsPrivileged([{ scheme: 'timebar', privileges: { standard: true, secure: true, supportFetchAPI: true } }])

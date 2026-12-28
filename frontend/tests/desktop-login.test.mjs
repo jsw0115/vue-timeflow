@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { bridge, child, fakeStorage, launch, launching, root } from './helpers/electron.mjs'
+import { bridge, fakeStorage, launch, launching, root } from './helpers/electron.mjs'
 
 /* ---------------- 화면 쪽: 창마다 session.js를 따로 불러온다 ---------------- */
 
@@ -445,6 +445,8 @@ test('앱 시작은 거절된 저장 로그인을 로그인 화면으로 보내�
 })
 
 /* ---------------- 두 창 ---------------- */
+
+/* ---------------- 읽고 쓸 수 있는 곳(설계 3-3) ---------------- */
 
 test('앱 화면이 아니거나 이미 사라진 화면의 읽기와 쓰기는 거절한다', async () => {
   for (const [options, mine, others] of [

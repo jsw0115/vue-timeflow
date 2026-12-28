@@ -61,7 +61,7 @@ const mark = (token) => String(token).slice(-43)
 function renew(from, { accessToken, refreshToken }) {
   return save({ ...session, accessToken, refreshToken, prior: [...(session.prior ?? []), mark(from)].slice(-50) })
 }
-// 같은 기기의 다른 창과 같은 출처의 BroadcastChannel로만 로그아웃과 새 토큰을 주고받는다. window.open으로 연 관리자 창은
+// 같은 기기의 다른 창과 같은 출처의 BroadcastChannel로만 로그아웃과 새 토큰을 주고받는다. window.open으로 연 창은
 // 토큰이 든 sessionStorage 사본을 따로 갖는다. 로그아웃 알림을 받은 창은 자기 토큰을 서버에서 폐기한 뒤 지운다
 const authChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('timeflow.auth.v1')
 authChannel?.unref?.()
