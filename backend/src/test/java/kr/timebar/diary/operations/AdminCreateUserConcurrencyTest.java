@@ -135,6 +135,14 @@ class AdminCreateUserConcurrencyTest {
         assertEquals(ErrorCode.VALIDATION_FAILED, error.errorCode());
     }
 
+    /** IMP-109 ③: 소문자로 바꾸면 길어지는 글자(İ)도 저장할 값의 길이로 본다. */
+    @Test void emailThatGrowsWhenLowercasedIsInputError() {
+        String email = "\u0130".repeat(190) + "@a.co";
+        var reply = AccountRowConcurrencyTest.as(superAdmin(), () -> admin.createUser(Map.of("email", email, "nickname", "새 계정", "password", PASSWORD, "currentPassword", PASSWORD)));
+        var error = assertThrows(kr.timebar.diary.common.ApiException.class, reply::call);
+        assertEquals(ErrorCode.VALIDATION_FAILED, error.errorCode());
+    }
+
     @Test void otherConstraintFailuresAreNotCalledDuplicateEmail() {
         var run = AccountRowConcurrencyTest.as(superAdmin(), () -> admin.createUser(Map.of("email", "audit@example.com", "nickname", "새 계정", "password", PASSWORD, "currentPassword", PASSWORD)));
         Mockito.doThrow(new DataIntegrityViolationException("감사 로그 제약")).when(store).create(any(), eq(FeatureType.AUDIT), anyMap());

@@ -79,7 +79,8 @@ public class InsightService {
         long[] plannedOverlap = overlapped(plans.stream().map(plan -> List.<Instant[]>of(new Instant[]{plan.start(), plan.end()})).toList());
         for (int i = 0; i < plans.size(); i++) {
             var plan = plans.get(i);
-            long minutes = (Duration.between(plan.start(), plan.end()).getSeconds() - plannedOverlap[i]) / 60; planned += minutes;
+            // 서머타임 틈에 걸린 일정은 끝이 시작보다 앞설 수 있어 음수는 0으로 둔다
+            long minutes = Math.max(0, Duration.between(plan.start(), plan.end()).getSeconds() - plannedOverlap[i]) / 60; planned += minutes;
             categories.computeIfAbsent(named(plan.category()), key -> new long[2])[0] += minutes;
             if (minutes > 0) plannedSources.add(source(plan.kind(), plan.id(), plan.recordId(), plan.title(), plan.day(), minutes, plan.category()));
         }
@@ -94,7 +95,10 @@ public class InsightService {
         var spare = new HashMap<LocalDate,Long>();
         for (int i = 0; i < done.size(); i++) {
             var item = done.get(i);
-            long seconds = spare.getOrDefault(item.day(), 0L) + Math.max(0, item.seconds() - actualOverlap[i]);
+            long own = item.seconds();
+            // 겹친 기록은 겹치지 않고 남은 구간을 넘겨 세지 않는다. 날짜로 나눈 분의 반올림이 겹침에 더해지지 않게 한다
+            if (actualOverlap[i] > 0) own = Math.max(0, Math.min(own, item.spans().stream().mapToLong(span -> Duration.between(span[0], span[1]).getSeconds()).sum() - actualOverlap[i]));
+            long seconds = spare.getOrDefault(item.day(), 0L) + own;
             long minutes = seconds / 60;
             spare.put(item.day(), seconds % 60);
             actual += minutes;

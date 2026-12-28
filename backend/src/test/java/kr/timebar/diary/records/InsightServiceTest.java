@@ -40,6 +40,7 @@ class InsightServiceTest {
     @Autowired kr.timebar.diary.feature.FeatureStore store;
     @Autowired JdbcTemplate jdbc;
     @Autowired DayPolicy days;
+    @Autowired kr.timebar.diary.auth.UserRepository users;
 
     private final PlannerAggregationService aggregation = mock(PlannerAggregationService.class);
     private final PlannerService planner = mock(PlannerService.class);
@@ -303,6 +304,35 @@ class InsightServiceTest {
         assertEquals(List.of(row("미분류", 0, 90), row("업무", 270, 0)), stats.get("categories"));
         // 뒷날만 물으면 그날 몫만
         assertEquals(120L, insight.stats(user, "2026-11-19", "2026-11-19").get("plannedMinutes"));
+    }
+
+    /** IMP-109 ②: 서머타임 틈에 걸려 끝이 시작보다 앞서게 된 일정은 음수로 세지 않는다. */
+    @Test
+    void scheduleInsideDstGapIsNotCountedAsNegative() {
+        var account = new kr.timebar.diary.auth.UserEntity(user + "@example.test", "점검", "hash", kr.timebar.diary.auth.UserRole.USER, kr.timebar.diary.auth.UserStatus.ACTIVE);
+        account.changeTimeZone("America/New_York");
+        when(users.findById(user)).thenReturn(java.util.Optional.of(account));
+        when(aggregation.range(eq(user), any(), any())).thenReturn(new PlannerViewResponse(List.of(), List.of(), List.of()));
+        when(planner.find(eq(user), isNull(), isNull(), isNull(), isNull())).thenReturn(List.of());
+        records.create(user, FeatureType.SCHEDULE, Map.of("title", "틈", "startDate", "2027-03-14", "endDate", "2027-03-14", "startTime", "02:30", "endTime", "03:00"));
+
+        var stats = insight.stats(user, "2027-03-14", "2027-03-14");
+
+        assertEquals("America/New_York", stats.get("timeZone"));
+        assertEquals(0L, stats.get("plannedMinutes"));
+    }
+
+    /** IMP-109 ②: 하루 경계를 넘는 같은 기록이 셋이어도 한 번 센 합계다(날짜별 분 반올림이 겹침에 더해지지 않는다). */
+    @Test
+    void identicalRecordsAcrossTheDayBoundaryAreCountedOnce() {
+        when(aggregation.range(eq(user), any(), any())).thenReturn(new PlannerViewResponse(List.of(), List.of(), List.of()));
+        when(planner.find(eq(user), isNull(), isNull(), isNull(), isNull())).thenReturn(List.of());
+        for (String title : List.of("하나", "둘", "셋"))
+            store.create(user, FeatureType.ACTUAL_SESSION, Map.of("title", title, "state", "COMPLETED", "timeZone", "Asia/Seoul", "startedAt", "2026-11-18T14:50:30Z", "endedAt", "2026-11-18T15:10:30Z", "elapsedSeconds", 1200));
+
+        var stats = insight.stats(user, "2026-11-18", "2026-11-19");
+
+        assertEquals(20L, stats.get("actualMinutes"));
     }
 
     private static List<Object> ids(List<Map<String, Object>> blocks) { return blocks.stream().map(block -> block.get("id")).toList(); }

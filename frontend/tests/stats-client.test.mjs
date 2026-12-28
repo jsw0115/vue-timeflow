@@ -41,6 +41,12 @@ test('하루 경계로 나뉜 기록은 여러 행이어도 한 건으로 세고
   assert.equal(sourceRows(split, 'actual').length, 4, '원본 목록에는 날짜별 행을 모두 보인다')
 })
 
+test('여러 날 일정 회차는 날짜마다 행이 있어도 한 건으로 센다(IMP-109 ②)', () => {
+  const row = (date) => ({ kind: 'schedule', id: `s1:2026-11-18@${date}`, recordId: 's1', title: '워크숍', date, minutes: 60, category: '업무' })
+  const planned = [row('2026-11-18'), row('2026-11-19'), { ...row('2026-11-20'), id: 's1:2026-11-25' }]
+  assert.equal(figureSummary({ ...week, plannedMinutes: 180, sources: { ...week.sources, planned } }, 'planned').count, 2)
+})
+
 test('할 일 수치는 완료한 할 일만 원본으로 센다', () => {
   assert.equal(sourceTotal(sourceRows(week, 'tasks'), 'tasks'), week.completedTasks)
   assert.equal(figureSummary(week, 'tasks').text, '1개')
