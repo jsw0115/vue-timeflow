@@ -50,6 +50,10 @@ cd backend
 cd frontend
 npm ci
 npm run dev
+
+# 터미널 4(선택). 관리자 화면은 사용자 화면과 따로 뜹니다(http://127.0.0.1:5174/). frontend 폴더에서 실행합니다.
+cd frontend
+npm run dev:admin
 ```
 
 웹은 http://127.0.0.1:5173/, 내부 API 상태는 http://127.0.0.1:8080/actuator/health입니다. 상세 가이드에서 포트·설정 우선순위·테스트 계정·종료·기존 DB·모바일 경로를 확인합니다. 웹만 보려면 터미널 3만 실행할 수 있지만 실제 인증·채팅이 연결된 것은 아닙니다.

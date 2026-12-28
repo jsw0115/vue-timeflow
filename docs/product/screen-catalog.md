@@ -2,7 +2,7 @@
 
 작성일 2026-10-31. 수정일 2026-10-31. Vue 라우터의 명시적 경로와 플래너 매핑을 정적으로 추출한 생성 문서입니다.
 
-경로 94개입니다. 동일 컴포넌트의 여러 경로·선택 파라미터를 별개 목록 행으로 표시합니다. 라우트 개수는 기능 완성도나 실제 접근 권한·서버 연결 검증 수가 아닙니다. 설정의 section별 탭과 모달은 별도 경로로 세지 않습니다.
+경로 95개입니다. 동일 컴포넌트의 여러 경로·선택 파라미터를 별개 목록 행으로 표시합니다. 라우트 개수는 기능 완성도나 실제 접근 권한·서버 연결 검증 수가 아닙니다. 설정의 section별 탭과 모달은 별도 경로로 세지 않습니다.
 
 상세 입력·레이아웃·상태·흐름은 [화면 명세](screen-design.md)에 관리합니다. 화면 카탈로그 데이터의 기획 항목과 실제 라우트는 다를 수 있습니다.
 
@@ -63,6 +63,7 @@
 | `/focus/together` | 같이 집중 | [CoFocusView](../../frontend/src/views/focus/CoFocusView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/insight` | AI 리포트 | [AiInsightView](../../frontend/src/views/insight/AiInsightView.vue) | 화면 존재와 제공자 실행 가능 여부 구분 |
 | `/legal` | 약관/정책 뷰어 | [LegalViewerView](../../frontend/src/views/legal/LegalViewerView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
+| `/legal/delete-account` | 계정 삭제 안내 | [DeleteAccountView](../../frontend/src/views/legal/DeleteAccountView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/memos` | 메모 | [MemoInboxView](../../frontend/src/views/memo/MemoInboxView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/mentions` | 멘션함 | [ChatInbox](../../frontend/src/features/inbox/views/UnifiedInbox.vue) | 인증 API·채팅 시연·개인 기록 출처 구분 |
 | `/mentors/me` | 선배 인증 | [MentorMeView](../../frontend/src/views/mentor/MentorMeView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
