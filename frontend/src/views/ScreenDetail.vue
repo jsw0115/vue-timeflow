@@ -1,8 +1,8 @@
 <script setup>
 import { tr } from '../store/locale'
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
-import { SCREENS, domainLabel } from '../data/screens'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { SCREENS, adminLink, domainLabel } from '../data/screens'
 
 import PatternListDetail from '../components/patterns/PatternListDetail.vue'
 import PatternForm from '../components/patterns/PatternForm.vue'
@@ -33,6 +33,8 @@ const PATTERNS = {
 }
 
 const route = useRoute()
+const router = useRouter()
+const linkOf = (s) => adminLink(router, s.existingPath ?? `/screens/${s.id}`)
 const screen = computed(() => SCREENS.find((s) => s.id === route.params.id))
 const patternComp = computed(() => (screen.value ? PATTERNS[screen.value.pattern] : null))
 const related = computed(() =>
@@ -67,11 +69,12 @@ const related = computed(() =>
     <section class="related-nav" v-if="related.length">
       <h3>{{ tr('{domain} 도메인의 다른 화면', { domain: tr(domainLabel(screen.domain)) }) }}</h3>
       <div class="screen-grid">
-        <router-link class="screen-card" v-for="s in related" :key="s.id" :to="s.existingPath ?? `/screens/${s.id}`">
+        <component :is="linkOf(s) ? RouterLink : 'div'" class="screen-card" v-for="s in related" :key="s.id" :to="linkOf(s)">
           <div class="sc-top"><span class="sc-id">{{ s.id }}</span></div>
           <b>{{ s.name }}</b>
           <p>{{ s.role }}</p>
-        </router-link>
+          <div v-if="!linkOf(s)" class="sc-tags"><span class="tag">{{ s.existingPath }}</span></div>
+        </component>
       </div>
     </section>
   </template>

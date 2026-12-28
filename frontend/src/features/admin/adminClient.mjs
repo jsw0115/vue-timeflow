@@ -1,10 +1,10 @@
 // 관리자 셸의 서버 권한 확인과 사용자 관리·지표·역할 API를 한곳에 둔다. 권한은 서버 응답으로만 판단한다(PR-10 5단계, UF-117, S1 역할 구조).
 
 export const ADMIN_ACCESS_TEXT = {
-  signedOut: '관리자 화면은 관리자 계정으로 로그인해야 볼 수 있어요. 로그인한 뒤 다시 열어 주세요.',
+  signedOut: '관리자 화면은 관리자 계정으로 로그인해야 볼 수 있어요. 로그인해 주세요.',
   forbidden: '이 계정에는 관리자 권한이 없어요. 관리자 화면이 필요하면 운영 책임자에게 권한을 요청해 주세요.',
   // 운영 프록시는 바깥에서 들어온 /api/admin 요청을 404로 막는다(infra/deploy/nginx.conf, runbook)
-  blocked: '이 주소에서는 관리자 화면을 열 수 없어요. 운영에서는 승인된 내부 접근 경로로 접속해 주세요.',
+  blocked: '이 주소에서는 관리자 화면을 열 수 없어요. 운영에서는 SSH 터널 주소로 접속해 주세요.',
   error: '관리자 권한을 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.',
 }
 
@@ -53,20 +53,6 @@ export async function checkAdminAccess(request, signedIn) {
     if (error?.status === 404) return { state: 'blocked' }
     if (error?.status === 428) return { state: 'code' }
     return { state: 'error' }
-  }
-}
-
-/**
- * 사용자 화면의 관리자 콘솔 버튼을 보일지 정한다. 서버가 DB에서 읽은 내 역할(GET /api/auth/me)을 쓰고 로그인 정보에 적힌 역할은 쓰지 않는다.
- * 관리자 지표를 부르지 않아 일반 사용자가 403을 받지 않는다. 콘솔에 들어가면 checkAdminAccess로 다시 확인한다(IMP-021).
- * 돌려주는 값: true(관리자), false(관리자 아님·로그인 만료), null(연결 실패·서버 오류로 확인하지 못함. 다음에 다시 확인한다).
- */
-export async function checkAdminRole(request, signedIn) {
-  if (!signedIn) return false
-  try {
-    return hasAdminRole(rolesOf(await request('/api/auth/me')))
-  } catch (error) {
-    return error?.status === 401 || error?.status === 403 || error?.status === 404 ? false : null
   }
 }
 

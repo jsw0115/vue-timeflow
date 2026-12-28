@@ -20,8 +20,6 @@ export const SHELL = {
   allMenus: { ko: '모든 메뉴', en: 'All menus' },
   edit: { ko: '편집', en: 'Edit' },
   settings: { ko: '환경설정', en: 'Settings' },
-  adminConsole: { ko: '관리자 콘솔', en: 'Admin console' },
-  newWindow: { ko: '새 창', en: 'Opens in a new window' },
   myAccount: { ko: '내 계정', en: 'My account' },
   viewProfile: { ko: '프로필 보기', en: 'View profile' },
   signIn: { ko: '로그인', en: 'Sign in' },

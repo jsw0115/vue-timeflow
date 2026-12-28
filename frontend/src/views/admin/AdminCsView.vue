@@ -8,10 +8,11 @@ import { listFocus } from '../../composables/useOverlayFocus.js'
 import { adminClient, adminRequest } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import {
-  REPLY_TEMPLATES, TICKET_CATEGORIES, TICKET_STATUSES, categoryLabel, createSupportClient, daysOpen, filterTickets, isOverdue, sortForTriage, statusLabel, statusOf, ticketMetrics,
+  REPLY_TEMPLATES, TICKET_CATEGORIES, TICKET_STATUSES, categoryLabel, daysOpen, filterTickets, isOverdue, sortForTriage, statusLabel, statusOf, ticketMetrics,
 } from '../../features/support/tickets.mjs'
+import { createSupportAdminClient } from '../../features/admin/ticketAdmin.mjs'
 
-const support = createSupportClient({ request: adminRequest })
+const support = createSupportAdminClient({ request: adminRequest })
 const tickets = ref([])
 const names = ref(new Map())
 const status = ref('loading')

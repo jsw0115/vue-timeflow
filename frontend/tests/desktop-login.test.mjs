@@ -1,10 +1,10 @@
-// 데스크톱 앱이 로그인을 암호화해 껐다 켜도 유지하는지, 주 창만 쓰고 앱 화면만 읽는지, 어느 창도 토큰을 웹 저장소에 남기지 않는지 검사한다(데스크톱 설계 3-2·3-3).
+// 데스크톱 앱이 로그인을 암호화해 껐다 켜도 유지하는지, 앱 화면만 읽고 쓰는지, 화면이 토큰을 웹 저장소에 남기지 않는지 검사한다(데스크톱 설계 3-2·3-3).
 import test, { after, afterEach, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { bridge, child, fakeStorage, launch, launching, root } from './helpers/electron.mjs'
+import { bridge, fakeStorage, launch, launching, root } from './helpers/electron.mjs'
 
 /* ---------------- 화면 쪽: 창마다 session.js를 따로 불러온다 ---------------- */
 
@@ -68,7 +68,6 @@ async function start(options) {
   const main = await launch({ data, ...options }), [window] = main.windows
   return { main, window, page: await open(bridge(window)) }
 }
-const admin = (app) => open(bridge(child(app.window, 'timebar://app/admin'), { url: 'timebar://app/admin' }))
 const reload = (app) => open(bridge(app.window))
 const user = (page) => page.session.userId
 /** 로그인 값. 반응형을 벗겨 견준다. 칸의 순서는 보지 않는다 */
@@ -114,13 +113,13 @@ test('앱 켜기: 준비된 뒤 창을 만들기 전에 파일을 한 번만 풀
   assert.deepEqual(order.filter((step) => ['ready', 'available', 'decrypt', 'load'].includes(step)), ['ready', 'available', 'decrypt', 'load'])
 })
 
-test('화면이 읽기: 주 창과 관리자 창이 같은 값을 받고, 새로 고쳐도 같다', async () => {
+test('화면이 읽기: 새로 고쳐도 같은 값을 받는다', async () => {
   const app = await start()
   await signIn(app.page, 'u1')
   await refresh(app.page)
   const value = login(app.page)
   assert.deepEqual([value.refreshToken, value.prior], ['u1-refresh-2', ['u1-refresh-1']])
-  for (const page of [await reload(app), await admin(app), await admin(app)]) assert.deepEqual(login(page), value)
+  assert.deepEqual(login(await reload(app)), value)
 })
 
 test('로그인·토큰 갱신·비밀번호 변경·이름 바꾸기: 암호화한 값을 임시 파일에 쓴 뒤 이름을 바꾸고, 껐다 켜도 그 값이다', async () => {
@@ -204,16 +203,6 @@ test('refresh 토큰이 없는 값(2단계 인증의 답, 깨진 값)은 저장�
     await api.writeLogin(value)
     assert.deepEqual([files(), (await api.readLogin()).value], [{}, null], String(value))
   }
-})
-
-test('관리자 창의 쓰기는 무시한다. 따로 로그인하거나 끝나도 주 창의 로그인이 남는다', async () => {
-  const app = await start()
-  await signIn(app.page, 'u1')
-  const kept = files(), other = await admin(app)
-  await signIn(other, 'u2')
-  assert.deepEqual([user(other), files(), user(await reload(app))], ['u2', kept, 'u1'])
-  await other.clearSession()
-  assert.deepEqual([files(), user(await reload(app)), user((await start()).page)], [kept, 'u1', 'u1'])
 })
 
 test('암호화나 쓰기에 실패: 지금 로그인은 메모리로 이어 가고, 앞 계정의 파일을 지운다', async () => {
@@ -320,7 +309,7 @@ test('암호화를 쓸 수 없으면(Linux의 고정 열쇠 v10 포함) 남은 �
     const kept = files(), did = [], app = await start({ platform, storage: fakeStorage({ ...changes, decryptStringAsync: fail }), modules: disk(did) })
     assert.deepEqual([user(app.page), app.page.keepsLogin, files()], [undefined, false, kept])
     await signIn(app.page, 'u2')
-    assert.deepEqual([user(await reload(app)), user(await admin(app)), files()], ['u2', 'u2', {}])
+    assert.deepEqual([user(await reload(app)), files()], ['u2', {}])
     assert.ok(!did.some(([what]) => what === 'writeFileSync'))
     // macOS는 창을 모두 닫아도 앱이 남는다. 다시 연 주 창도 메모리의 로그인을 받고, 쓰기도 한다
     app.window.destroyed = true
@@ -348,12 +337,12 @@ test('키체인을 거절한 실행에서 로그아웃했으면, 다음에 허�
   assert.equal(user((await start()).page), undefined)
 })
 
-test('keepsLogin: 주 창에서, 주 프로세스가 암호화를 쓸 수 있다고 답할 때만 참이다. 로그인 전에도 안다. 관리자 창의 로그인은 저장하지 않아 거짓이다', async () => {
+test('keepsLogin: 주 프로세스가 암호화를 쓸 수 있다고 답할 때만 참이다. 로그인 전에도 안다', async () => {
   // Linux의 비밀 저장소 열쇠로 암호화한 값은 v11로 시작한다
   const v11 = { encryptStringAsync: async (value) => Buffer.from('v11' + Buffer.from(value).toString('base64')) }
   for (const [platform, changes] of [['darwin', {}], ['win32', {}], ['linux', v11]]) {
     const app = await start({ platform, storage: fakeStorage(changes) })
-    assert.deepEqual([user(app.page), app.page.onDesktop, app.page.keepsLogin, (await admin(app)).keepsLogin], [undefined, true, true, false])
+    assert.deepEqual([user(app.page), app.page.onDesktop, app.page.keepsLogin], [undefined, true, true])
   }
   const browser = await open()
   assert.deepEqual([browser.onDesktop, browser.keepsLogin], [false, false], '웹')
@@ -433,17 +422,24 @@ test('창·폼 밖을 누르거나 글쇠만 눌렀으면 켤 때 거절된 로�
   assert.equal(kicked(page), 1)
 })
 
-test('관리자 창과 웹의 만료는 지금처럼 두고 보내지 않는다', async () => {
-  const other = await admin(await restart())
+test('웹의 만료는 지금처럼 두고 보내지 않는다', async () => {
   web.set('timeflow.session.v1', JSON.stringify({ userId: 'u1', accessToken: 'u1-access-0', refreshToken: 'u1-refresh-0' }))
-  const browser = await open()
+  const page = await open()
   server.revoked = true
-  for (const [name, page] of [['관리자 창', other], ['웹', browser]]) {
-    assert.equal(user(page), 'u1', name)
-    assert.equal(await call(page), 401, name)
-    assert.deepEqual([kicked(page), page.sessionNotice.ended], [0, true], name)
-  }
+  assert.equal(user(page), 'u1')
+  assert.equal(await call(page), 401)
+  assert.deepEqual([kicked(page), page.sessionNotice.ended], [0, true])
   web.clear()
+})
+
+test('로그인을 저장하지 못하는 데스크톱(keeps false)의 만료도 로그인 화면으로 보내지 않는다', async () => {
+  const app = await start({ storage: fakeStorage({ isAsyncEncryptionAvailable: async () => false }) })
+  await signIn(app.page, 'u1')
+  const page = await reload(app)
+  server.revoked = true
+  assert.deepEqual([page.onDesktop, page.keepsLogin, user(page)], [true, false, 'u1'])
+  assert.equal(await call(page), 401)
+  assert.deepEqual([kicked(page), page.sessionNotice.ended], [0, true])
 })
 
 test('앱 시작은 거절된 저장 로그인을 로그인 화면으로 보내고, 그 화면은 셸 밖이라 만료 안내가 한 번만 보인다', () => {
@@ -456,27 +452,6 @@ test('앱 시작은 거절된 저장 로그인을 로그인 화면으로 보내�
   assert.ok(app.indexOf('<main v-if="isBare"') < app.indexOf('class="callout session-ended"'))
   const view = read('views/auth/LoginView.vue')
   for (const notice of ['ended', 'lostBoard', 'lostDraft']) assert.equal(view.split(`v-if="sessionNotice.${notice}`).length, 2, notice)
-})
-
-/* ---------------- 두 창 ---------------- */
-
-test('관리자 창이 갱신한 토큰은 지금 있는 알림으로 주 창이 받아 저장하고, 껐다 켜도 로그인돼 있다', async () => {
-  const app = await start()
-  await signIn(app.page, 'u1')
-  const other = await admin(app)
-  await refresh(other)
-  await until(() => app.page.session.refreshToken === 'u1-refresh-2')
-  const { page } = await start()
-  assert.equal(page.session.refreshToken, 'u1-refresh-2')
-  await refresh(page)
-})
-
-test('관리자 창에서 로그아웃하면 주 창이 알림을 받아 저장된 로그인을 지운다', async () => {
-  const app = await start()
-  await signIn(app.page, 'u1')
-  await (await admin(app)).logout()
-  await until(() => !Object.keys(files()).length)
-  assert.equal(user((await start()).page), undefined)
 })
 
 /* ---------------- 읽고 쓸 수 있는 곳(설계 3-3) ---------------- */

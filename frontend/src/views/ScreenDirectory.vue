@@ -1,7 +1,8 @@
 <script setup>
 import { tr } from '../store/locale'
 import { ref, computed } from 'vue'
-import { DOMAINS, SCREENS } from '../data/screens'
+import { RouterLink, useRouter } from 'vue-router'
+import { DOMAINS, SCREENS, adminLink } from '../data/screens'
 
 const search = ref('')
 const phase = ref(0)
@@ -28,9 +29,8 @@ const groups = computed(() =>
   DOMAINS.map((d) => ({ ...d, screens: filtered.value.filter((s) => s.domain === d.id) })).filter((g) => g.screens.length)
 )
 
-function linkOf(s) {
-  return s.existingPath ?? `/screens/${s.id}`
-}
+const router = useRouter()
+const linkOf = (s) => adminLink(router, s.existingPath ?? `/screens/${s.id}`)
 </script>
 
 <template>
@@ -38,7 +38,7 @@ function linkOf(s) {
     <div class="filter"><button v-for="t in phaseTabs" :key="t.v" :class="{ selected: phase === t.v }" :aria-pressed="phase === t.v" @click="phase = t.v">{{ tr(t.label) }}</button></div>
     <input v-model="search" :aria-label="tr('화면 검색')" :placeholder="tr('화면 ID, 이름, 기능으로 검색 (예: PLAN, 캘린더, 채팅)')" />
   </div>
-  <p style="margin-bottom:18px">{{ tr('design-implementation-plan.md 기준 기능 도메인 {d}개 · 전체 화면 {total}개 중 {n}개 표시 · 카드를 누르면 실제 화면으로 이동해요.', { d: DOMAINS.length, total: SCREENS.length, n: filtered.length }) }}</p>
+  <p style="margin-bottom:18px">{{ tr('design-implementation-plan.md 기준 기능 도메인 {d}개 · 전체 화면 {total}개 중 {n}개 표시 · 관리자 화면 카드를 누르면 그 화면으로 이동해요.', { d: DOMAINS.length, total: SCREENS.length, n: filtered.length }) }}</p>
 
   <section class="domain-group card" v-for="g in groups" :key="g.id">
     <div class="domain-group-head">
@@ -47,7 +47,7 @@ function linkOf(s) {
       <small>{{ tr('{n}개 화면', { n: g.screens.length }) }}</small>
     </div>
     <div class="screen-grid">
-      <router-link class="screen-card" v-for="s in g.screens" :key="s.id" :to="linkOf(s)">
+      <component :is="linkOf(s) ? RouterLink : 'div'" class="screen-card" v-for="s in g.screens" :key="s.id" :to="linkOf(s)">
         <div class="sc-top">
           <span class="sc-id">{{ s.id }}</span>
           <span class="phase-badge" :class="'p' + s.phase">P{{ s.phase }}</span>
@@ -56,9 +56,9 @@ function linkOf(s) {
         <p>{{ s.role }}</p>
         <div class="sc-tags">
           <span class="tag">{{ s.type }}</span>
-          <span class="tag">{{ s.existingPath ? tr('화면 있음') : s.pattern }}</span>
+          <span class="tag">{{ !s.existingPath ? s.pattern : linkOf(s) ? tr('화면 있음') : s.existingPath }}</span>
         </div>
-      </router-link>
+      </component>
     </div>
   </section>
 </template>

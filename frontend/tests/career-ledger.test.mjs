@@ -134,18 +134,12 @@ test('커리어 목표는 career 구역의 다른 값을 지우지 않고 versio
   assert.equal(cleanGoal('admin'), null)
 })
 
-test('사이드바는 커리어를 메인 다음 묶음으로 두고 기존 경력 경로를 그대로 쓴다. 관리자 콘솔 버튼은 서버 확인 뒤에만 보인다', () => {
+test('사이드바는 커리어를 메인 다음 묶음으로 두고 기존 경력 경로를 그대로 쓴다', () => {
   const router = read('frontend/src/router/index.js')
-  const groups = [...router.slice(0, router.indexOf('export const adminGroups')).matchAll(/label: '([^']+)'/g)].map((match) => match[1])
+  const groups = [...router.slice(0, router.indexOf('\n]\n', router.indexOf('export const navGroups'))).matchAll(/label: '([^']+)'/g)].map((match) => match[1])
   assert.deepEqual(groups, ['메인', '커리어', '플래너', '업무·프로젝트', '기록', '인사이트', '소셜'])
   for (const path of ['/career', '/career/activities', '/career/applications', '/work/career', '/work/wbs', '/work/wiki', '/work']) assert.match(router, new RegExp(`path: '${path}'`))
-  // 관리자 콘솔 버튼은 상단 바 프로필 메뉴에 있다(T4b, shell/AppHeader.vue)
-  const app = read('frontend/src/shell/AppHeader.vue')
-  assert.match(app, /v-if="canOpenAdmin"[^>]*openAdmin\('\/admin'\)/)
-  // 버튼은 서버가 DB에서 읽은 내 역할(/api/auth/me)로 정한다(IMP-021). 콘솔은 들어갈 때 관리자 지표 API로 다시 확인한다
-  assert.match(app, /const canOpenAdmin = computed\(\(\) => adminButton\.visible\)/)
-  // S1: 관리자 역할(roles)이 하나라도 있으면 보인다. 예전 서버의 role ADMIN은 최고 관리자로 본다
-  assert.match(read('frontend/src/features/admin/adminClient.mjs'), /hasAdminRole\(rolesOf\(await request\('\/api\/auth\/me'\)\)\)/)
+  // 관리자 셸은 서버가 권한을 확인한 뒤에만 화면을 그린다(관리자 앱)
   assert.match(read('frontend/src/AdminApp.vue'), /adminAccess\.state === 'allowed'/)
 })
 

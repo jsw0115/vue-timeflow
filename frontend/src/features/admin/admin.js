@@ -2,7 +2,7 @@
 import { reactive, watch } from 'vue'
 import { apiRequest } from '../auth/apiRequest.js'
 import { replaceTokens, session, sessionNotice } from '../auth/session.js'
-import { checkAdminAccess, checkAdminRole, createAdminClient } from './adminClient.mjs'
+import { checkAdminAccess, createAdminClient } from './adminClient.mjs'
 
 /** 코드를 한 번 더 확인하는 창(AdminApp.vue). done은 이번에 연 창에서 확인을 마쳤다는 것이다. 428의 까닭을 보이던 화면은 이때 지운다. */
 export const adminVerify = reactive({ open: false, done: false })
@@ -31,24 +31,6 @@ export async function refreshAdminAccess(signedIn) {
   adminAccess.roles = result.roles ?? []
 }
 
-/**
- * 사용자 화면의 관리자 콘솔 버튼 표시. 같은 계정이면 다시 묻지 않는다(IMP-021).
- * 확인하지 못했으면(연결 실패·서버 오류) 버튼을 숨기고, 다음 화면 이동 때 다시 확인한다.
- */
-export const adminButton = reactive({ visible: false })
-let roleFor
-let roleTicket = 0
-export async function refreshAdminButton(userId) {
-  if (userId === roleFor) return
-  roleFor = userId
-  const ticket = ++roleTicket
-  adminButton.visible = false
-  const result = await checkAdminRole(apiRequest, Boolean(userId))
-  if (ticket !== roleTicket) return
-  adminButton.visible = result === true
-  if (result === null) roleFor = undefined
-}
-
 /** 내 2단계 인증 상태. enabled가 거짓이면(기능을 끈 서버) 2단계 인증 단추와 사용자 관리의 표시를 숨긴다. state는 loading·ready·error다. */
 export const twoFactorStatus = reactive({ state: 'loading', enabled: false, recoveryLeft: null })
 export async function loadTwoFactor() {
@@ -74,7 +56,7 @@ function showCodes(mine, codes) {
 }
 // 서버가 로그인을 끝낸 뒤 다른 계정으로 로그인했으면 앞 계정의 복구 코드를 보이지 않는다
 watch(() => session.userId, (id) => { if (id && id !== owner) forget() }, { flush: 'sync' })
-// 직접 로그아웃했으면 지운다. 관리자 셸이 그려지지 않은 때(뒤로 가기로 사용자 화면에 있을 때)도 지우려고 여기서 본다. session.js가 로그인을 비운 뒤에 ended를 켜므로 sync로 하지 않는다
+// 직접 로그아웃했으면 지운다. 관리자 셸이 그려지지 않은 때(뒤로 가기로 로그인 화면에 있을 때)도 지우려고 여기서 본다. session.js가 로그인을 비운 뒤에 ended를 켜므로 sync로 하지 않는다
 watch(() => session.userId, (id) => { if (!id && !sessionNotice.ended) forget() })
 
 /** 새 인증 앱의 코드를 보낸다. 거절되면 refused(status, message)를 부른다. 바뀌었는지 모르면 pending을 켠 채 두고, 늦게 온 답도 반영한다. */
@@ -99,20 +81,19 @@ export async function renewRecoveryCodes(password) {
   showCodes(mine, recoveryCodes)
 }
 
-function closeAdminWindow() { if (globalThis.window?.opener) window.close() }
 /**
- * 로그인이 끝나면 사용자 창이 연 관리자 창을 닫는다. 다만 서버가 끝낸 것이고 복구 코드를 아직 적지 못했으면 그대로 둔다. 닫으면 다시 볼 수 없다.
- * 직접 로그아웃했으면 복구 코드는 위의 감시가 지운다. 주소로 연 창은 닫히지 않아 함께 쓰는 컴퓨터에 남는다.
+ * 로그인이 끝나면 로그인 화면으로 간다. 다만 서버가 끝낸 것이고 복구 코드를 아직 적지 못했으면 그대로 둔다. 옮기면 볼 수 없다.
+ * 직접 로그아웃했으면 복구 코드는 위의 감시가 지운다.
  */
-export function closeWithSession(userId, previous) {
+export function leaveWithSession(userId, previous, goLogin) {
   if (userId || !previous) return
   adminVerify.open = false
   if (sessionNotice.ended && (myTwoFactor.pending || myTwoFactor.codes.length)) return
   forget()
-  closeAdminWindow()
+  goLogin()
 }
-/** 복구 코드나 안내를 확인했다. 그사이 로그인이 끝났으면 미뤄 둔 창 닫기를 한다. */
-export function finishCodes() {
+/** 복구 코드나 안내를 확인했다. 그사이 로그인이 끝났으면 미뤄 둔 로그인 화면 이동을 한다. */
+export function finishCodes(goLogin) {
   forget()
-  if (!session.userId) closeAdminWindow()
+  if (!session.userId) goLogin()
 }

@@ -1,7 +1,7 @@
 <script setup>
 // 더보기(/more): 목적지 첫 화면 밖의 모든 메뉴 화면을 묶음 목록으로 모아 보이는 화면(정보구조 4절 compact 배치, R-NAV-1).
 import { computed } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import { bodyLocale, tr } from '../../store/locale'
 import { groupLabel, navName, shellText } from '../../features/i18n/locale.mjs'
 import { visibleMenuGroups } from '../../features/start/personas.mjs'
@@ -9,7 +9,6 @@ import { isDestinationRoot } from '../../shell/destinations.mjs'
 // router를 불러오지 않는다(router가 이 화면을 불러오므로 순환이 된다). 메뉴 묶음은 App.vue가 넘긴 것을 읽는다
 import { favoriteMenus, menuGroups } from '../../store/navFavorites'
 import { session } from '../../features/auth/session.js'
-import { adminButton } from '../../features/admin/admin.js'
 import { chatBadgeText } from '../../features/chat/model/chatStore'
 import TbListRow from '../../design-system/components/TbListRow.vue'
 import { version } from '../../../package.json'
@@ -21,9 +20,6 @@ const favorites = computed(() => favoriteMenus())
 const groups = computed(() => visibleMenuGroups(menuGroups())
   .map((group) => ({ ...group, items: group.items.filter((item) => !isDestinationRoot(item.path)) }))
   .filter((group) => group.items.length))
-// 관리자 창 주소는 라우터가 만든다(해시 모드·하위 경로 배포에서도 맞다). useRouter는 router 모듈을 불러오지 않아 순환이 없다
-const router = useRouter()
-const adminHref = computed(() => router.resolve('/admin').href)
 const accountName = computed(() => session.nickname || session.email || tr('내 계정'))
 </script>
 
@@ -53,8 +49,6 @@ const accountName = computed(() => session.nickname || session.email || tr('내 
       <TbListRow to="/settings/trash" :title="tr('휴지통')" />
       <TbListRow to="/settings" :title="tr('환경설정')" />
       <TbListRow to="/settings/support" :title="tr('도움말·문의')" />
-      <!-- 관리자 콘솔은 사용자 화면과 분리된 창(target, App.vue와 같은 창 이름)이라 RouterLink인 TbListRow 대신 같은 행 모양의 <a>로 그린다 -->
-      <li v-if="adminButton.visible" class="tb-row"><a :href="adminHref" target="timeflow-admin" class="tb-row-link"><span class="tb-row-text"><span class="tb-row-title">{{ t('adminConsole') }}</span></span><span class="tb-row-trailing"><small>{{ t('newWindow') }}</small></span></a></li>
     </ul>
 
     <p class="more-foot">{{ tr('버전 {version}', { version }) }} · <RouterLink to="/legal" class="inline-link">{{ tr('약관·정책') }}</RouterLink></p>

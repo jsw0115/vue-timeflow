@@ -4,14 +4,14 @@ import assert from 'node:assert/strict'
 import { createCommunityClient } from '../src/features/community/communityClient.mjs'
 import { createContentClient } from '../src/features/admin/contentClient.mjs'
 import { createAuditClient } from '../src/features/admin/auditLog.mjs'
-import { createNoticeClient } from '../src/features/notices/notices.mjs'
+import { createNoticeAdminClient } from '../src/features/admin/noticeAdmin.mjs'
 
 // capped는 쪽 수 한도를 받는 관리자 목록, limit은 total이 끝없이 늘어날 때의 최대 요청 수(다시 읽기 2+2 + 기본 쪽 수 한도)다
 const LISTS = [
   { name: '커뮤니티 목록', path: '/api/communities', limit: 1004, read: (request) => createCommunityClient({ request }).list() },
   { name: '커뮤니티 게시글', path: '/api/communities/c1/posts', limit: 1004, read: (request) => createCommunityClient({ request }).posts('c1') },
   { name: '관리자 콘텐츠', path: '/api/admin/content', limit: 24, capped: true, read: (request, options) => createContentClient({ request }).all(options) },
-  { name: '관리자 공지', path: '/api/admin/notices', limit: 24, capped: true, read: (request, options) => createNoticeClient({ request }).all(options) },
+  { name: '관리자 공지', path: '/api/admin/notices', limit: 24, capped: true, read: (request, options) => createNoticeAdminClient({ request }).all(options) },
   { name: '감사 로그', path: '/api/admin/audit', limit: 54, capped: true, withTotal: true, read: (request, options) => createAuditClient({ request }).all(options) },
 ]
 

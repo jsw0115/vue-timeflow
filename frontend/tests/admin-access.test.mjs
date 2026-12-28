@@ -29,7 +29,7 @@ test('관리자는 지표와 내 역할을 함께 받고, 연결 실패는 오�
   assert.deepEqual(await checkAdminAccess(failing(428), true), { state: 'code' })
   // 운영 프록시가 바깥 요청을 404로 막으면 내부 경로 안내를 보인다
   assert.deepEqual(await checkAdminAccess(failing(404), true), { state: 'blocked' })
-  assert.match(ADMIN_ACCESS_TEXT.blocked, /내부 접근 경로/)
+  assert.match(ADMIN_ACCESS_TEXT.blocked, /SSH 터널 주소/)
   assert.match(adminErrorText({ status: 0 }), /연결/)
 })
 

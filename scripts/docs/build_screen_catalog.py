@@ -6,13 +6,15 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / 'frontend/src/router/index.js'
+# 관리자 화면 경로는 admin/menu.js와 admin/router.js에 있다
+SOURCES = [ROOT / 'frontend/src/router/index.js', ROOT / 'frontend/src/admin/menu.js', ROOT / 'frontend/src/admin/router.js']
 OUTPUT = ROOT / 'docs/product/screen-catalog.md'
 
 
 def render():
-    source = SOURCE.read_text(encoding='utf-8')
-    imports = dict(re.findall(r"import (\w+) from '([^']+\.vue)'", source))
+    source = '\n'.join(path.read_text(encoding='utf-8') for path in SOURCES)
+    imports = {name: (path.parent / file).resolve() for path in SOURCES
+               for name, file in re.findall(r"import (\w+) from '([^']+\.vue)'", path.read_text(encoding='utf-8'))}
     routes = {}
     for match in re.finditer(r"\{\s*path:\s*'([^']+)'([^{}]*?)component:\s*(\w+)", source):
         route, body, component = match.groups()
@@ -28,7 +30,7 @@ def render():
              '## 목차', '', '- [화면 목록](#화면-목록)', '- [재생성](#재생성)', '', '## 화면 목록', '',
              '| 경로 | 표시 역할 | 컴포넌트 소스 | 확인할 경계 |', '| --- | --- | --- | --- |']
     for route, (label, component) in sorted(routes.items()):
-        target = (SOURCE.parent / imports[component]).resolve()
+        target = imports[component]
         if not target.is_file():
             raise SystemExit(f'컴포넌트 파일이 없습니다: {component}')
         link = '../../' + target.relative_to(ROOT).as_posix()

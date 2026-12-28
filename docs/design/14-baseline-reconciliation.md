@@ -28,7 +28,7 @@
 | MN-133 · FD-88 · REQ-F27 | 취업·이직 지원 `/career/applications`, `/api/career/applications`. 단계별 보드와 마감순 목록 | 서버. 범위 일부(아래 §3) | `views/career/JobApplicationsView.vue` |
 | MN-51 | 경력·포트폴리오는 기존 `/work/career` 경로 그대로 커리어 묶음으로 옮겼다 | 기존 서버 연결 유지 | `views/work/CareerDocsView.vue`(변경 없음) |
 | DEC-02 | 커리어 목표(취업 준비·이직 준비·재직 중 성장·프로젝트 참여)를 온보딩·환경설정·대시보드에서 고른다. 로그인하면 `/api/settings/career`, 로그아웃이면 이 브라우저에 저장한다. 권한·공개 범위는 바꾸지 않는다 | 서버·로컬 | `store/careerGoal.js`, `SettingsService.java` |
-| 03 §8-5 | 관리자 콘솔 버튼은 서버가 관리자 권한을 확인한 계정에만 보인다 | 구현 | `App.vue` |
+| 03 §8-5 | 관리자 콘솔 버튼은 서버가 관리자 권한을 확인한 계정에만 보인다 | 구현. 2026-12-29 관리자 앱 분리로 사용자 앱의 이 버튼은 없앴다([12](12-decisions-and-open-issues.md) DEC-251) | `App.vue` |
 
 후보 ID(MN-130·131·133, FD-85·88, REQ-F24·F27)는 아직 원본 문서(`docs/planning/requirements.md` 등)에 정식 등록하지 않았다. 정식 발급은 [02 §6](02-requirements-addendum.md) 절차를 따른다.
 

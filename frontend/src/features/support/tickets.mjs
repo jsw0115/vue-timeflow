@@ -76,12 +76,5 @@ export function createSupportClient({ request }) {
       method: 'POST',
       body: JSON.stringify({ title: String(title ?? '').trim(), body: String(body ?? '').trim(), category: categoryOf({ category }) }),
     }),
-    /** 관리자: 모든 계정의 문의(ownerId 포함). */
-    all: () => request('/api/admin/tickets'),
-    /** 관리자: 답변·상태 저장. 문의 주인(userId)과 받은 version을 함께 보낸다. 답변 완료는 답변이 있어야 한다. */
-    reply: (ticket, { reply, status }) => request(`/api/admin/tickets/${encodeURIComponent(ticket.id)}`, {
-      method: 'PUT',
-      body: JSON.stringify({ userId: ticket.ownerId, version: ticket.version, reply: String(reply ?? ''), status }),
-    }),
   }
 }

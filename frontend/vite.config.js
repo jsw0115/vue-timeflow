@@ -24,20 +24,40 @@ function desktopApp(address) {
   }
 }
 
+// Vite는 /admin 요청에 루트의 admin.html을 답하므로 모드마다 자기 HTML만 답하게 하고, 관리자 빌드 결과는 index.html로 둔다
+function htmlEntry(admin) {
+  const [from, to] = admin ? ['/index.html', '/admin.html'] : ['/admin.html', '/index.html']
+  return {
+    name: 'timeflow-html-entry',
+    enforce: 'post',
+    configureServer: (server) => () => {
+      server.middlewares.use((req, _, next) => {
+        if (req.url?.split('?')[0] === from) req.url = to
+        next()
+      })
+    },
+    generateBundle(_, bundle) { if (admin) bundle['admin.html'].fileName = 'index.html' },
+  }
+}
+
 export default defineConfig(({ mode }) => {
+  const admin = mode === 'admin'
   // Server-only value. Client secrets must never use a VITE_ prefix.
   const env = loadEnv(mode, process.cwd(), '')
   const apiTarget = env.DEV_API_TARGET || 'http://127.0.0.1:8080'
   if (!/^https?:\/\//.test(apiTarget)) throw new Error('DEV_API_TARGET must be an HTTP(S) URL')
   return {
-    plugins: [vue(), devicePreviewPlugin(), mode === 'desktop' && desktopApp(env.VITE_API_BASE_URL)],
+    plugins: [vue(), devicePreviewPlugin(), mode === 'desktop' && desktopApp(env.VITE_API_BASE_URL), htmlEntry(admin)],
     server: {
       host: '127.0.0.1',
-      port: 5173,
+      port: admin ? 5174 : 5173,
       strictPort: true,
       proxy: { '/api': { target: apiTarget, changeOrigin: true } },
     },
     // 상대 경로면 /auth/login 같은 하위 주소를 새로 고칠 때 자산을 /auth/assets/에서 찾아 빈 화면이 된다. Pages는 빌드할 때 --base로 덮는다
     base: '/',
+    // 사용자 개발 서버와 함께 켜도 미리 묶은 의존성을 서로 덮지 않게 관리자 캐시를 따로 둔다
+    ...(admin && { cacheDir: 'node_modules/.vite-admin' }),
+    build: admin ? { outDir: 'dist-admin', rollupOptions: { input: 'admin.html' } } : {},
   }
 })

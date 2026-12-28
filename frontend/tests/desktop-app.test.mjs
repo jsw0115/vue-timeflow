@@ -80,14 +80,12 @@ const deny = { action: 'deny' }
 /** window가 url로 옮겨 가려는 것을 막는가 */
 const stopped = (window, url) => { let prevented = false; window.on['will-navigate']({ url, preventDefault: () => { prevented = true } }); return prevented }
 
-test('새 창: 인쇄 창과 앱의 관리자 주소만 열고, 웹 링크는 기본 브라우저로 보내며, 그 밖은 막는다', async () => {
+test('새 창: 인쇄 창만 열고, 웹 링크는 기본 브라우저로 보내며, 그 밖은 막는다', async () => {
   for (const [isPackaged, base] of BASES) {
     const app = await launch({ isPackaged })
     const [main] = app.windows
     // 인쇄 창은 window.open('')이다. 창 옵션을 주지 않는다
     for (const url of ['about:blank', '']) assert.deepEqual(main.open(url), { action: 'allow' }, url)
-    // 관리자 창은 주 창과 같은 크기·보안 설정·preload를 받는다. outlivesOpener를 켜지 않아 주 창을 닫으면 함께 닫힌다(Electron 기본 동작)
-    for (const route of ['/admin', '/admin/', '/admin/stats', '/admin?tab=1', '/admin#top']) assert.deepEqual(main.open(base + route), { action: 'allow', overrideBrowserWindowOptions: main.options }, base + route)
     assert.deepEqual(main.options.webPreferences, { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(root, 'electron', 'preload.cjs') })
     assert.deepEqual(app.external, [])
     const web = ['https://example.com/a?b=1', 'http://example.com/']
@@ -98,55 +96,23 @@ test('새 창: 인쇄 창과 앱의 관리자 주소만 열고, 웹 링크는 �
   }
 })
 
-test('새 창: 앱의 다른 화면은 열지 않는다. 개발 실행에서는 http라서 기본 브라우저로 간다', async () => {
-  const others = ['/', '/settings', '/p/token', '/administrator', '/admin-tools', '/admin/../settings']
+test('앱 화면 주소를 새 창으로 열지 않는다. /admin도 같다', async () => {
+  const routes = ['/', '/settings', '/p/token', '/admin', '/admin/', '/admin/stats', '/admin?tab=1', '/admin#top']
   const packaged = await launch()
-  for (const route of others) assert.deepEqual(packaged.windows[0].open('timebar://app' + route), deny, route)
+  for (const route of routes) assert.deepEqual(packaged.windows[0].open('timebar://app' + route), deny, route)
   assert.deepEqual(packaged.external, [])
+  // 개발 실행의 앱 주소는 http라서 기본 브라우저로 간다
   const dev = await launch({ isPackaged: false })
-  const urls = [...others.map((route) => 'http://localhost:5173' + route), 'http://localhost:51730/admin', 'http://localhost:5173.example.com/admin']
+  const urls = routes.map((route) => 'http://localhost:5173' + route)
   for (const url of urls) assert.deepEqual(dev.windows[0].open(url), deny, url)
   assert.deepEqual(dev.external, urls)
 })
 
-test('이동: 주 창과 관리자 창은 앱 주소 안에서만 움직인다', async () => {
+test('이동: 창은 앱 주소 안에서만 움직인다', async () => {
   for (const [isPackaged, base] of BASES) {
     const [main] = (await launch({ isPackaged })).windows
-    const admin = child(main, base + '/admin')
-    assert.equal(stopped(main, base + '/admin?tab=1'), false)
-    for (const window of [main, admin]) {
-      for (const route of ['/', '/auth/login']) assert.equal(stopped(window, base + route), false, route)
-      for (const url of ['https://example.com/', 'file:///tmp/dropped.txt', 'timebar://other/', 'timebar://app.example.com/', 'http://localhost:51730/', `blob:${base}/1`, 'about:blank', 'mailto:a@example.com']) assert.equal(stopped(window, url), true, url)
-    }
-  }
-})
-
-// 관리자 창 안의 이동은 라우터가 해서 will-navigate가 없다. 관리자 화면에 온 관리자 주소는 다른 창에서 다시 연 것이다
-test('관리자 창: 이미 관리자 화면이면 다시 열어도 새로 읽지 않고, 창만 앞으로 가져온다', async () => {
-  for (const [isPackaged, base] of BASES) {
-    const [main] = (await launch({ isPackaged })).windows
-    const admin = child(main, base + '/admin')
-    const at = (url) => { admin.webContents.mainFrame.url = url; admin.did.length = 0 }
-    for (const current of ['/admin', '/admin/stats']) {
-      at(base + current)
-      assert.equal(stopped(admin, base + '/admin'), true, current)
-      assert.deepEqual(admin.did, ['focus'], current)
-    }
-    at(base + '/admin')
-    admin.minimized = true
-    assert.equal(stopped(admin, base + '/admin'), true)
-    assert.deepEqual(admin.did, ['restore', 'focus'])
-    admin.minimized = false
-    // 새 창의 첫 읽기와, 로그인 화면으로 옮겨 간 뒤 다시 여는 것은 막지 않는다
-    for (const current of ['', 'about:blank', base + '/auth/login']) {
-      at(current)
-      assert.equal(stopped(admin, base + '/admin'), false, current)
-    }
-    assert.deepEqual(admin.did, ['focus'])
-    // 주 창의 이동은 그대로다
-    main.webContents.mainFrame.url = base + '/admin'
-    assert.equal(stopped(main, base + '/admin'), false)
-    assert.deepEqual(main.did, [])
+    for (const route of ['/', '/auth/login', '/admin?tab=1']) assert.equal(stopped(main, base + route), false, route)
+    for (const url of ['https://example.com/', 'file:///tmp/dropped.txt', 'timebar://other/', 'timebar://app.example.com/', 'http://localhost:51730/', `blob:${base}/1`, 'about:blank', 'mailto:a@example.com']) assert.equal(stopped(main, url), true, url)
   }
 })
 
@@ -155,12 +121,9 @@ test('otpauth: 주소는 앱 창의 링크와 새 창에서 바깥 인증 앱으
   for (const [isPackaged, base] of BASES) {
     const app = await launch({ isPackaged })
     const [main] = app.windows
-    for (const window of [main, child(main, base + '/admin')]) {
-      app.external.length = 0
-      assert.equal(stopped(window, url), true)
-      assert.deepEqual(window.open(url), deny)
-      assert.deepEqual(app.external, [url, url])
-    }
+    assert.equal(stopped(main, url), true)
+    assert.deepEqual(main.open(url), deny)
+    assert.deepEqual(app.external, [url, url])
     app.external.length = 0
     for (const other of ['otpauth-migration://offline?data=x', 'mailto:a@example.com']) {
       assert.equal(stopped(main, other), true, other)
@@ -171,20 +134,6 @@ test('otpauth: 주소는 앱 창의 링크와 새 창에서 바깥 인증 앱으
     assert.deepEqual(pdf.open(url), deny)
     assert.deepEqual(app.external, [])
   }
-})
-
-test('관리자 창에도 같은 창 규칙을 건다. 이탈 확인 창과 표시 언어는 창마다 따로다', async () => {
-  const app = await launch()
-  const [main] = app.windows
-  const admin = child(main, 'timebar://app/admin')
-  assert.deepEqual(admin.open('timebar://app/admin/stats'), { action: 'allow', overrideBrowserWindowOptions: main.options })
-  assert.deepEqual(admin.open('https://example.com/'), deny)
-  assert.deepEqual(admin.open('timebar://app/settings'), deny)
-  admin.ipc['timeflow:language']({}, 'en')
-  for (const window of [admin, main]) window.on['will-prevent-unload']({ preventDefault() {} })
-  assert.deepEqual(app.boxes.map(({ window, box }) => [window === admin ? 'admin' : window === main ? 'main' : '?', box.buttons[0]]), [['admin', 'Leave'], ['main', '나가기']])
-  // 관리자 창에서 연 창도 규칙을 받는다
-  assert.equal(stopped(child(admin, 'about:blank'), 'timebar://app/'), true)
 })
 
 test('인쇄 창은 어디로도 옮기지 못하고 아무것도 열지 못하며, IPC 처리기가 없다', async () => {
@@ -255,5 +204,5 @@ test('포장에는 node_modules를 넣지 않고, macOS는 임시 서명하며, 
 
 test('배포 서버도 데스크톱·휴대폰 앱의 출처를 받는다. null이나 와일드카드는 없다', () => {
   const [, origins] = text('../infra/deploy/compose.yml').match(/^ +APP_CORS_ALLOWED_ORIGINS: (.+)$/m)
-  assert.equal(origins, '${APP_ORIGIN:-http://localhost:8088},timebar://app,capacitor://localhost,https://localhost')
+  assert.equal(origins, '${APP_ORIGIN:-http://localhost:8088},http://localhost:${ADMIN_PORT:-8089},http://127.0.0.1:${ADMIN_PORT:-8089},timebar://app,capacitor://localhost,https://localhost')
 })

@@ -89,7 +89,7 @@
 .app-shell .app-header > .page-actions.filled { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); grid-column: 1 / -1; }
 .app-shell .app-header .actions .icon { width: var(--hit-min); height: var(--hit-min); border-color: transparent; background: transparent; }
 .app-shell .app-header .header-search-label { display: none; }
-/* 프로필은 compact에서 더보기 맨 위 계정 행으로 옮긴다(IA 2-5절). 환경설정·관리자 콘솔도 더보기에 있다 */
+/* 프로필은 compact에서 더보기 맨 위 계정 행으로 옮긴다(IA 2-5절). 환경설정도 더보기에 있다 */
 .app-shell .profile-menu { display: none; position: relative; }
 .app-shell .profile-button i { display: grid; place-items: center; width: var(--sp-32); height: var(--sp-32); border-radius: var(--r-full); background: var(--c-surface-sunken); border: 1px solid var(--c-line-strong); font-style: normal; font-size: var(--t-caption-size); font-weight: var(--t-body-strong-weight); color: var(--c-ink); }
 .app-shell .profile-menu-list {

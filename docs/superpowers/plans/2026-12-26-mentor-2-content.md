@@ -185,6 +185,8 @@
 
 ### Task 6: 신고·제재와 관리자 "선배" 탭
 
+> 2026-12-29 관리자 앱 분리(DEC-251): 관리자 화면 파일은 `frontend/src/views/admin/` 그대로이고, 관리자 메뉴와 라우트는 `frontend/src/admin/menu.js`·`router.js`다. 관리자 API를 부르는 모듈을 사용자 앱에서 import하지 않는다(`frontend/tests/user-build-no-admin.test.mjs`).
+
 **Files:**
 - Create: `mentor/MentorReportService.java`, `mentor/MentorReportController.java`, `frontend/src/features/mentor/mentorReportAdmin.mjs`
 - Modify: `frontend/src/views/admin/AdminModerationView.vue`(탭 "커뮤니티 | 선배", `TbTabs`), `mentor/MentorReviewService.java`(`reportCount`), 계약 생성기, 영어 사전
@@ -307,4 +309,4 @@
 - [ ] **Step 3:** 메뉴를 더하고 `node --test --test-concurrency=1 tests/*.test.mjs`. 메뉴 개수·번역을 단언하는 기존 시험이 깨지면 함께 고친다
 - [ ] **Step 4:** `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`, MySQL 8.4에서 동시 채택, 채택과 그 답변 삭제 동시(끝난 뒤 지운 답변이 채택돼 있지 않다), 하루 한도 경계(병렬 `curl`)와 교착·SQL 오류 0건, 브라우저 320·390·1280·키보드. 못 한 것은 `NOT_RUN`
 - [ ] **Step 5:** 기록·문서, `verify_documentation.py`·`verify_agent_kit.py` PASS, 커밋. 내가 켠 서버만 끈다
-- [ ] **Step 6:** PR 설명에 출시 전 조건을 적는다: 승인된 관리자 접속 경로(배포 Nginx가 `/api/admin`을 404로 막는다)가 없으면 선배 메뉴를 배포하지 않는다, 개인정보처리방침·약관 확인
+- [ ] **Step 6:** PR 설명에 출시 전 조건을 적는다: 관리자 접속 길(SSH 터널, DEC-251)을 실제 서버에서 확인하기 전(IMP-121)에는 선배 메뉴를 배포하지 않는다, 개인정보처리방침·약관 확인

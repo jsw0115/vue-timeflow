@@ -16,11 +16,8 @@ after(() => rmSync(root, { recursive: true, force: true }))
 
 /*
  * 닫기·끝내기 모형. Electron 41.10.7 소스를 보고 만들었고 앱에서 확인한 것은 아니다.
- * - app.quit()은 before-quit을 먼저 낸다. 막으면 어느 창도 닫지 않는다(browser.cc)
  * - macOS는 새로 만든 창부터 모두에게 닫기를 보내고, 하나가 취소해도 나머지는 계속 닫는다(window_list.cc)
- * - close 이벤트가 먼저고(막으면 끝내기도 취소), beforeunload는 화면이 답한 뒤에 온다(native_window.cc, electron_api_browser_window.cc)
- * - Option+닫기 단추는 한 차례에 모든 창에 앞 창부터 close를 보내고, 하나를 막아도 계속 보낸다(2026-12-26 포장한 앱에서 기록).
- *   앱에서는 확인 창이 떠 있는 동안에도 setImmediate가 돌지만 이 모형은 답한 뒤에 돈다
+ * - beforeunload는 화면이 답한 뒤에 오고, 막으면 끝내기도 취소된다(native_window.cc, electron_api_browser_window.cc)
  * - window.open으로 연 창은 연 창이 사라진 뒤에 close·beforeunload 없이 사라진다(guest-window-manager.ts, WebContents::Destroy)
  * - 마지막 창이 사라지면 끝내는 중이면 끝나고, 아니면 window-all-closed다(browser.cc)
  */
@@ -34,14 +31,11 @@ export function fakeWindow(options, calls) {
     sent.push([name, ...args])
     incoming.emit(name, {}, ...structuredClone(args))
   }
-  // BrowserWindow의 이벤트(close)와 webContents의 이벤트(will-navigate 등)는 이름이 겹치지 않아 한곳에 모은다
   const on = (name, fn) => { on[name] = fn }
   const window = {
     options, on, ipc: {}, did: [], minimized: false, destroyed: false, dirty: false, children: [], calls, incoming, sent,
     webContents: {
       send, isDestroyed: () => window.destroyed,
-      // 화면에 지금 뜬 문서의 주소. 새 창은 첫 읽기가 끝날 때까지 비어 있다
-      mainFrame: { url: '' },
       on,
       setWindowOpenHandler: (fn) => { window.open = (url) => fn({ url }) },
       ipc: { on: hear, handle: hear },
@@ -53,9 +47,6 @@ export function fakeWindow(options, calls) {
     focus: () => window.did.push('focus'),
     close: () => {
       if (window.destroyed) throw new TypeError('Object has been destroyed')
-      let stopped = false
-      on.close?.({ preventDefault: () => { stopped = true } })
-      if (stopped) { calls.quitting = false; return }
       setImmediate(() => {
         if (window.destroyed) return
         let leave = !window.dirty
@@ -86,7 +77,6 @@ export const child = (window, url) => {
   const created = fakeWindow(undefined, window.calls)
   window.children.push(created)
   window.on['did-create-window'](created, { url })
-  created.webContents.mainFrame.url = url
   return created
 }
 
@@ -129,9 +119,6 @@ export function launching({ isPackaged = true, platform = 'darwin', lock = true,
       quit: () => {
         calls.quit += 1
         if (calls.quitting) return
-        let stopped = false
-        calls.events['before-quit']?.({ preventDefault: () => { stopped = true } })
-        if (stopped) return
         calls.quitting = true
         const open = calls.all.filter((window) => !window.destroyed).reverse()
         if (!open.length) calls.leave()
