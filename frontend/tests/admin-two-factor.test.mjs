@@ -818,17 +818,18 @@ describe('화면', () => {
       await type(view.inputs()[0], 'admin1@example.test'); await type(view.inputs()[1], PASSWORD); await press(view, '로그인')
       await type(view.inputs()[0], CODE); await press(view, '확인'); await press(view, '계속')
       // 앱을 내리면 라우터가 처음 위치로 돌아가므로 먼저 읽는다
-      const arrived = R.currentRoute.value.path
+      // redirectedFrom은 로그인 화면이 실제로 보낸 주소다('/'는 /admin으로 돌려진다)
+      const arrived = R.currentRoute.value.path, pushed = R.currentRoute.value.redirectedFrom?.fullPath
       view.app.unmount(); views.splice(views.indexOf(view), 1)
       S.clearSession(); await flush()
-      return arrived
+      return { arrived, pushed }
     }
     await R.push('/admin/cs')
     assert.deepEqual([R.currentRoute.value.path, R.currentRoute.value.query.redirect], ['/auth/login', '/admin/cs'])
-    assert.equal(await signInThrough(R.currentRoute.value.fullPath), '/admin/cs')
+    assert.equal((await signInThrough(R.currentRoute.value.fullPath)).arrived, '/admin/cs')
     // 다른 곳으로 내보내는 redirect는 따르지 않는다
     for (const query of ['redirect=//evil.example', 'redirect=https://evil.example', 'redirect=/admin/cs&redirect=//evil.example']) {
-      assert.equal(await signInThrough(`/auth/login?${query}`), '/admin', query)
+      assert.deepEqual(await signInThrough(`/auth/login?${query}`), { arrived: '/admin', pushed: '/' }, query)
     }
   })
 
@@ -838,6 +839,22 @@ describe('화면', () => {
     const side = within(view.find('aside')[0])
     await press(side, '로그아웃')
     assert.deepEqual([calls('POST /api/auth/logout').length, S.session.userId, S.sessionNotice.ended, pathOf(view)], [1, undefined, false, '/auth/login'])
+  })
+
+  test('관리자가 로그아웃한 탭에서 역할 없는 계정이 로그인해도 앞 계정의 관리자 화면이 보이지 않는다', async (t) => {
+    const first = await shell()
+    assert.equal(first.seen.mounts, 1)
+    await S.logout(); await flush()
+    first.app.unmount(); views.splice(views.indexOf(first), 1)
+    const stats = handle[STATS]
+    handle[STATS] = () => reply(403)
+    t.after(() => { handle[STATS] = stats })
+    await S.login('u1', PASSWORD)
+    let mounts = 0
+    const gate = hold(STATS), view = await draw('AdminApp.vue', {}, { RouterView: { setup() { mounts++; return () => h('article', '화면') } } })
+    assert.deepEqual([A.adminAccess.state, mounts, /사용자 관리/.test(textOf(view.find('aside')[0]))], ['checking', 0, false])
+    gate.release(); await flush()
+    assert.deepEqual([A.adminAccess.state, mounts, /이 계정에는 관리자 권한이 없어요/.test(view.text())], ['forbidden', 0, true])
   })
 
   test('관리자 역할이 없는 계정의 안내에도 로그아웃 단추가 있다', async (t) => {
