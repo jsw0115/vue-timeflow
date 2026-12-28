@@ -1,4 +1,4 @@
-// 데스크톱 앱이 로그인을 암호화해 껐다 켜도 유지하는지, 주 창만 쓰고 앱 화면만 읽는지, 어느 창도 토큰을 웹 저장소에 남기지 않는지 검사한다(데스크톱 설계 3-2·3-3).
+// 데스크톱 앱이 로그인을 암호화해 껐다 켜도 유지하는지, 앱 화면만 읽고 쓰는지, 화면이 토큰을 웹 저장소에 남기지 않는지 검사한다(데스크톱 설계 3-2·3-3).
 import test, { after, afterEach, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -432,6 +432,16 @@ test('웹의 만료는 지금처럼 두고 보내지 않는다', async () => {
   web.clear()
 })
 
+test('로그인을 저장하지 못하는 데스크톱(keeps false)의 만료도 로그인 화면으로 보내지 않는다', async () => {
+  const app = await start({ storage: fakeStorage({ isAsyncEncryptionAvailable: async () => false }) })
+  await signIn(app.page, 'u1')
+  const page = await reload(app)
+  server.revoked = true
+  assert.deepEqual([page.onDesktop, page.keepsLogin, user(page)], [true, false, 'u1'])
+  assert.equal(await call(page), 401)
+  assert.deepEqual([kicked(page), page.sessionNotice.ended], [0, true])
+})
+
 test('앱 시작은 거절된 저장 로그인을 로그인 화면으로 보내고, 그 화면은 셸 밖이라 만료 안내가 한 번만 보인다', () => {
   const read = (rel) => fs.readFileSync(new URL('../src/' + rel, import.meta.url), 'utf8')
   assert.match(read('main.js'), /drawSignedIn\(\(\) => createApp\(RootApp\)\.use\(router\)\.mount\('#app'\), \(\) => \{ router\.push\('\/auth\/login'\) \}\)/)
@@ -443,8 +453,6 @@ test('앱 시작은 거절된 저장 로그인을 로그인 화면으로 보내�
   const view = read('views/auth/LoginView.vue')
   for (const notice of ['ended', 'lostBoard', 'lostDraft']) assert.equal(view.split(`v-if="sessionNotice.${notice}`).length, 2, notice)
 })
-
-/* ---------------- 두 창 ---------------- */
 
 /* ---------------- 읽고 쓸 수 있는 곳(설계 3-3) ---------------- */
 
