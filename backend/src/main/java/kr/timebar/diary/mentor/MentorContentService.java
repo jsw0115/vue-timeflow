@@ -382,15 +382,17 @@ public class MentorContentService {
         var removed = unanswered(userId);
         jdbc.update("DELETE FROM mentor_helpful WHERE user_id = ?", userId);
         for (String target : traces(userId)) jdbc.update("DELETE FROM mentor_helpful WHERE target_kind IN ('TIP', 'ANSWER') AND target_id = ?", target);
-        for (String reply : jdbc.queryForList("SELECT id FROM mentor_reply WHERE author_id = ?", String.class, userId)) {
-            jdbc.update("UPDATE mentor_post SET accepted_reply_id = NULL WHERE accepted_reply_id = ?", reply);
-            jdbc.update("DELETE FROM mentor_reply WHERE id = ?", reply);
+        for (var reply : jdbc.queryForList("SELECT id, post_id FROM mentor_reply WHERE author_id = ?", userId)) {
+            jdbc.update("UPDATE mentor_post SET accepted_reply_id = NULL WHERE id = ? AND accepted_reply_id = ?", reply.get("post_id"), reply.get("id"));
+            jdbc.update("DELETE FROM mentor_reply WHERE id = ?", reply.get("id"));
         }
         for (String post : removed) {
             jdbc.update("DELETE FROM mentor_reply WHERE post_id = ?", post);
             jdbc.update("DELETE FROM mentor_post WHERE id = ?", post);
         }
-        jdbc.update("UPDATE mentor_post SET status = 'DELETED', title = '', body = '', author_id = '', version = version + 1 WHERE author_id = ?", userId);
+        // 숨긴 질문은 숨긴 채 둔다. DELETED로 바꾸면 남은 답변이 다시 열린다
+        jdbc.update("UPDATE mentor_post SET status = CASE WHEN status = 'HIDDEN' THEN 'HIDDEN' ELSE 'DELETED' END, title = '', body = '', author_id = '', version = version + 1"
+            + " WHERE author_id = ?", userId);
         jdbc.update("DELETE FROM mentor_rules_agreement WHERE user_id = ?", userId);
     }
 

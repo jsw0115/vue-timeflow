@@ -39,6 +39,7 @@ class MentorDeletionTest {
     @Test void deletingUnansweredQuestionRemovesIt() {
         String post = ask(false);
         reply(other, post, "COMMENT");
+        assertEquals(List.of(post), listed());
         content.delete(asker.getId(), post);
 
         assertCode(ErrorCode.NOT_FOUND, () -> content.get(asker.getId(), post));
@@ -49,7 +50,9 @@ class MentorDeletionTest {
     @Test void deletingAnsweredQuestionKeepsAnswers() {
         String post = ask(false);
         String answer = reply(mentor, post, "ANSWER");
+        assertEquals(List.of(post), listed());
         content.delete(asker.getId(), post);
+        assertEquals("|", jdbc.queryForObject("SELECT CONCAT(title, '|', body) FROM mentor_post WHERE id = ?", String.class, post));
 
         var detail = content.get(other.getId(), post);
         assertEquals(true, detail.get("deleted"));
@@ -168,15 +171,35 @@ class MentorDeletionTest {
         assertEquals(0, count("mentor_post WHERE id = ?", unanswered));
         assertEquals(0, count("mentor_reply WHERE id = ?", strangersComment));
         assertEquals(0, count("mentor_reply WHERE id = ?", myComment));
-        assertEquals(0, count("mentor_post WHERE title <> '' AND kind = 'QUESTION'"));
+        assertEquals(0, count("mentor_post WHERE kind = 'QUESTION' AND (title <> '' OR body <> '')"), "남긴 질문의 제목·본문은 비운다");
+        // 숨긴 질문은 숨긴 채 남는다. 남의 답변이 다시 열리지 않는다
+        assertEquals("HIDDEN", jdbc.queryForObject("SELECT status FROM mentor_post WHERE id = ?", String.class, hidden));
+        assertCode(ErrorCode.NOT_FOUND, () -> content.get(mentor.getId(), hidden));
 
-        for (String post : List.of(answered, anonymous, deletedByAsker, hidden)) {
+        for (String post : List.of(answered, anonymous, deletedByAsker)) {
             var detail = content.get(mentor.getId(), post);
             assertEquals(true, detail.get("deleted"));
             assertFalse(detail.containsKey("body"));
             assertEquals(post.equals(anonymous) ? "anonymous" : "closed", author(detail).get("kind"));
             assertEquals(1, replies(detail).size(), "남의 답변만 남는다");
         }
+    }
+
+    @Test void purgeKeepsAQuestionWithOnlyAHiddenAnswer() {
+        String post = ask(false);
+        String answer = reply(mentor, post, "ANSWER");
+        jdbc.update("UPDATE mentor_reply SET status = 'HIDDEN' WHERE id = ?", answer);
+        content.forget(asker.getId());
+        assertEquals(1, count("mentor_post WHERE id = ? AND author_id = '' AND title = '' AND body = ''", post));
+        assertEquals(1, count("mentor_reply WHERE id = ?", answer));
+    }
+
+    @Test void purgeRemovesAQuestionWithOnlyADeletedAnswer() {
+        String post = ask(false);
+        content.deleteReply(mentor.getId(), reply(mentor, post, "ANSWER"));
+        content.forget(asker.getId());
+        assertEquals(0, count("mentor_post"));
+        assertEquals(0, count("mentor_reply"));
     }
 
     @Test void purgingAnAnswererClearsAcceptance() {
@@ -229,7 +252,7 @@ class MentorDeletionTest {
         return (String) content.reply(by.getId(), post, Map.of("kind", kind, "body", "답글")).get("id");
     }
     @SuppressWarnings("unchecked") private List<Object> listed() {
-        return ((List<Map<String, Object>>) content.list(asker.getId(), null, null, null, null, "latest", 1).get("items")).stream().map(item -> item.get("id")).toList();
+        return ((List<Map<String, Object>>) content.list(asker.getId(), null, null, null, null, "latest", 0).get("items")).stream().map(item -> item.get("id")).toList();
     }
     @SuppressWarnings("unchecked") private static List<Map<String, Object>> replies(Map<String, Object> detail) { return (List<Map<String, Object>>) detail.get("replies"); }
     private static List<Object> replyIds(Map<String, Object> detail) { return replies(detail).stream().map(reply -> reply.get("id")).toList(); }
