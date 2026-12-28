@@ -146,6 +146,7 @@ watch([opening, memos], ([key]) => {
 const removeMessage = computed(() => (removing.state.status === 'failed' || removing.state.status === 'conflict') ? (removing.state.error?.kind === 'conflict' ? '다른 곳에서 먼저 고쳐서 삭제하지 않았어요. 최신 내용을 확인한 뒤 다시 삭제해 주세요.' : removing.state.message.replace('저장하지', '삭제하지')) : '')
 async function removeMemo() {
   if (locked.value) return
+  const owner = session.userId
   if (!editing.value || !(await tbConfirm({
     tone: 'destructive',
     title: tr('‘{title}’ 메모를 삭제할까요?', { title: editing.value.title }),
@@ -153,7 +154,8 @@ async function removeMemo() {
     confirmLabel: tr('메모 삭제'),
   }))) return
   // 비교 화면에 보인 최신 내용이 있으면 그 version으로 지운다. 저장 기준(editing)은 거기서 고를 때만 올린다(UF-84)
-  const target = conflict.value ? conflict.value.latest : editing.value, owner = session.userId
+  if (session.userId !== owner) return // 확인 창이 떠 있는 동안 계정이 바뀌었다
+  const target = conflict.value ? conflict.value.latest : editing.value
   const result = await removing.run(() => memoStore.remove(target))
   // 화면을 떠났으면 실패는 위쪽 알림이 맡는다
   if (!alive || editing.value?.id !== target.id) {

@@ -15,6 +15,7 @@ import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { session } from '../../features/auth/session.js'
 import { saveFailureMessage } from '../../features/records/saveState.mjs'
+import { uuid } from '../../utils/uuid.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { refreshToday } from '../../store/plannerDate'
 import { applyTemplate, eventTemplateStore, unsettledApply } from '../../store/eventTemplates'
@@ -37,6 +38,8 @@ const notice = ref('')
 const failure = ref('')
 // 계정이 바뀔 때마다 는다. 앞 계정의 늦은 응답이 새 계정의 창을 닫거나 잠금을 풀지 않게 한다
 let epoch = 0
+// 응답을 못 받고 다시 저장해도 템플릿이 하나가 되게, 저장이 확인되지 않은 같은 내용은 같은 멱등 키로 보낸다
+let unsent = null
 
 const query = ref('')
 const filters = ref({ category: '전체' })
@@ -113,8 +116,12 @@ async function save() {
     editorFailure.value = ''
     saving.value = true
     try {
-      if (editing.value === 'new') await eventTemplateStore.create(values)
-      else await eventTemplateStore.update(editingBase.value, values)
+      if (editing.value === 'new') {
+        const content = JSON.stringify(values)
+        if (unsent?.content !== content) unsent = { content, key: uuid() }
+        await eventTemplateStore.create(values, { idempotencyKey: unsent.key })
+        unsent = null
+      } else await eventTemplateStore.update(editingBase.value, values)
       if (epoch !== mine) return
       editing.value = null
       rowFocus() // 분류를 바꿔 거르기에서 빠지면 다음 항목으로 간다

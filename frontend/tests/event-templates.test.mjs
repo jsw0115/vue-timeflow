@@ -55,7 +55,11 @@ function server({ templates = [] } = {}) {
       return first !== 'events' && db.putFaults.length ? db.putFaults.shift()(replace) : replace()
     }
     const insert = () => { const row = { ...body, id: 's' + ++nextId, version: 0 }; rows.push(row); return row }
-    if (first === 'events') return reply(insert(), 201)
+    if (first === 'events') {
+      const key = options.headers?.['Idempotency-Key']
+      const store = () => { if (key && db.keys.has(key)) return reply(db.keys.get(key), 201); const row = insert(); if (key) db.keys.set(key, row); return reply(row, 201) }
+      return db.faults.length ? db.faults.shift()(store) : store()
+    }
     const key = options.headers?.['Idempotency-Key']
     const create = () => {
       const held = key && db.keys.get(key)
@@ -110,6 +114,25 @@ test('저장: 새 템플릿은 서버에 넣고, 수정은 저장돼 있던 반�
   vm.draft.duration = 90
   await vm.save()
   assert.deepEqual(db.sent[1].body, { title: '주간 회의', color: 'blue', category: '업무', duration: 90, repeat: '매일', alarm: 10, version: 0 })
+})
+
+test('저장: 응답을 못 받고 다시 저장해도 템플릿은 하나다(IMP-109 ⑤). 저장된 뒤와 내용을 바꾼 뒤는 다른 요청이다', async () => {
+  const { vm, db } = await open()
+  vm.openAdd(); vm.draft.title = '병원'
+  db.faults.push(lost)
+  await vm.save()
+  assert.equal(vm.editing, 'new')
+  await vm.save()
+  assert.equal(db.templates.filter((t) => t.title === '병원').length, 1)
+  assert.ok(db.sent[0].key)
+  assert.equal(db.sent[1].key, db.sent[0].key)
+  vm.openAdd(); vm.draft.title = '병원'
+  db.faults.push(lost)
+  await vm.save()
+  vm.draft.title = '치과'
+  await vm.save()
+  assert.notEqual(db.sent[2].key, db.sent[1].key, '저장이 끝난 뒤의 같은 내용은 새 템플릿이다')
+  assert.notEqual(db.sent[3].key, db.sent[2].key, '내용이 다르면 새 키다')
 })
 
 test('소요 시간은 1~1440의 정수만 저장한다', async () => {
