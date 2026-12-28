@@ -2,7 +2,7 @@
 
 기준 2026-10-10. 생성 명령: frontend에서 npm run docs:api. 현재 컨트롤러의 단일 문자열 매핑 형식에 한정된 생성기입니다.
 
-총 402개. 기존 지정 계약 검증 10, 서비스 연결 379, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
+총 406개. 기존 지정 계약 검증 10, 서비스 연결 383, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
 
 | 상태 | 의미 |
 |---|---|
@@ -187,6 +187,10 @@ ChatController의 19개 경로는 CHAT_ENABLED=true일 때 등록됩니다. [채
 | POST | /api/mentor/posts | 서비스 연결 · 검증 범위 별도 | JWT | MentorContentController |
 | PUT | /api/mentor/posts/{id} | 서비스 연결 · 검증 범위 별도 | JWT | MentorContentController |
 | DELETE | /api/mentor/posts/{id} | 서비스 연결 · 검증 범위 별도 | JWT | MentorContentController |
+| POST | /api/mentor/posts/{id}/replies | 서비스 연결 · 검증 범위 별도 | JWT | MentorContentController |
+| PUT | /api/mentor/replies/{id} | 서비스 연결 · 검증 범위 별도 | JWT | MentorContentController |
+| DELETE | /api/mentor/replies/{id} | 서비스 연결 · 검증 범위 별도 | JWT | MentorContentController |
+| PUT | /api/mentor/posts/{id}/accepted | 서비스 연결 · 검증 범위 별도 | JWT | MentorContentController |
 | GET | /api/mentor/me | 서비스 연결 · 검증 범위 별도 | JWT | MentorController |
 | POST | /api/mentor/applications | 서비스 연결 · 검증 범위 별도 | JWT | MentorController |
 | DELETE | /api/mentor/applications/pending | 서비스 연결 · 검증 범위 별도 | JWT | MentorController |

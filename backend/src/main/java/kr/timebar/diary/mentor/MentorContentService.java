@@ -1,4 +1,4 @@
-// 선배 팁을 쓰고 고치고 지우며, 보이는 글만 목록·검색·상세로 읽는다. 글쓰기 규칙 동의도 받는다.
+// 선배 팁·질문·답변·댓글을 쓰고 고치고 지우며 답변을 채택한다. 보이는 글만 목록·검색·상세로 읽고 글쓰기 규칙 동의도 받는다.
 package kr.timebar.diary.mentor;
 
 import kr.timebar.diary.auth.UserEntity;
@@ -14,11 +14,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,9 +30,11 @@ import java.util.Set;
 /** 쓰기는 작성자 계정 행을 먼저 잠근다. 잠금 순서는 계정 → 신고 → 글 → 답글이다. */
 @Service
 public class MentorContentService {
-    static final int PAGE_SIZE = 20, TITLE_LIMIT = 100, BODY_LIMIT = 5000;
+    static final int PAGE_SIZE = 20, TITLE_LIMIT = 100, BODY_LIMIT = 5000, COMMENT_LIMIT = 1000, DAILY_QUESTIONS = 10;
     private static final Set<String> CREATE_FIELDS = Set.of("kind", "title", "body", "topic", "jobGroup", "anonymous");
     private static final Set<String> EDIT_FIELDS = Set.of("title", "body", "topic", "jobGroup", "version");
+    private static final Set<String> REPLY_FIELDS = Set.of("kind", "body");
+    private static final Set<String> REPLY_EDIT_FIELDS = Set.of("body", "version");
 
     /** 답변·댓글(별칭 r)이 보이는 조건. */
     static final String VISIBLE_REPLY = "r.status = 'VISIBLE'";
@@ -40,6 +44,11 @@ public class MentorContentService {
         + " CASE WHEN p.kind = 'TIP' THEN (SELECT COUNT(*) FROM mentor_helpful h WHERE h.target_kind = 'TIP' AND h.target_id = p.id)"
         + " ELSE (SELECT COUNT(*) FROM mentor_helpful h JOIN mentor_reply r ON r.id = h.target_id WHERE h.target_kind = 'ANSWER' AND r.post_id = p.id AND " + VISIBLE_REPLY + ")"
         + " END AS helpful_count FROM mentor_post p WHERE ";
+    /** 첫 바인딩은 보는 사람 ID다. */
+    private static final String REPLY_SELECT = "SELECT r.id, r.kind, r.author_id, r.body, r.created_at, r.edited_at, r.version,"
+        + " (SELECT COUNT(*) FROM mentor_helpful h WHERE h.target_kind = 'ANSWER' AND h.target_id = r.id) AS helpful_count,"
+        + " (SELECT COUNT(*) FROM mentor_helpful h WHERE h.target_kind = 'ANSWER' AND h.target_id = r.id AND h.user_id = ?) AS helped"
+        + " FROM mentor_reply r WHERE " + VISIBLE_REPLY + " AND ";
 
     record Condition(String sql, List<Object> args) { }
 
@@ -50,6 +59,13 @@ public class MentorContentService {
         rs.getBoolean("anonymous"), rs.getString("title"), rs.getString("body"), rs.getString("topic"), rs.getString("job_group"),
         rs.getString("accepted_reply_id"), rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC),
         rs.getObject("edited_at") != null, rs.getLong("version"), rs.getLong("answer_count"), rs.getLong("helpful_count"));
+
+    private record Reply(String id, String kind, String authorId, String body, Instant createdAt, boolean edited, long version,
+                         long helpfulCount, boolean helped) { }
+
+    private static final RowMapper<Reply> REPLY = (rs, row) -> new Reply(rs.getString("id"), rs.getString("kind"), rs.getString("author_id"),
+        rs.getString("body"), rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC), rs.getObject("edited_at") != null,
+        rs.getLong("version"), rs.getLong("helpful_count"), rs.getLong("helped") > 0);
 
     private final UserRepository users;
     private final MentorStore mentors;
@@ -65,7 +81,7 @@ public class MentorContentService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void agree(String userId) {
-        lockWriter(userId);
+        lockActive(userId);
         if (!mentors.rulesAgreed(userId))
             jdbc.update("INSERT INTO mentor_rules_agreement (user_id, agreed_at) VALUES (?, ?)", userId, MentorStore.utc(Instant.now()));
     }
@@ -109,35 +125,42 @@ public class MentorContentService {
         return detail(viewer, find(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)));
     }
 
-    /** shortcut: 지금은 팁만 받는다. 질문은 하루 한도·익명 규칙과 함께 연다. */
+    /** 팁은 선배만, 질문은 로그인한 누구나 쓴다. 탈퇴 유예 중에도 질문은 된다(팁은 {@link #requireMentor}가 막는다). */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> create(String userId, Map<String, Object> body) {
-        var account = lockWriter(userId);
+        var account = lockActive(userId);
         FeatureInput.keys(body, CREATE_FIELDS);
-        FeatureInput.choice(body, "kind", "TIP");
-        requireMentor(account);
+        FeatureInput.choice(body, "kind", "TIP", "QUESTION");
+        boolean tip = "TIP".equals(body.get("kind"));
+        if (tip) requireMentor(account);
         requireAgreement(userId);
+        // "true" 같은 값을 거짓으로 읽으면 익명으로 쓰려던 사람의 이름이 드러난다
         Object anonymous = body.get("anonymous");
-        if (anonymous != null && !Boolean.FALSE.equals(anonymous)) FeatureInput.fail("팁은 익명으로 쓸 수 없어요.");
+        if (anonymous != null && !(anonymous instanceof Boolean)) FeatureInput.fail("anonymous 값을 확인해주세요.");
+        if (tip && Boolean.TRUE.equals(anonymous)) FeatureInput.fail("팁은 익명으로 쓸 수 없어요.");
         var values = content(body);
+        var now = Instant.now();
+        // 계정 행을 잠근 뒤 센다. 지웠거나 숨긴 질문도 센다
+        if (!tip && jdbc.queryForObject("SELECT COUNT(*) FROM mentor_post WHERE author_id = ? AND kind = 'QUESTION' AND created_at > ?",
+                Integer.class, userId, MentorStore.utc(now.minus(Duration.ofDays(1)))) >= DAILY_QUESTIONS)
+            throw new ApiException(ErrorCode.RATE_LIMITED, "질문은 하루에 " + DAILY_QUESTIONS + "개까지 쓸 수 있어요.");
 
         String id = UlidGenerator.newUlid();
         jdbc.update("INSERT INTO mentor_post (id, kind, author_id, anonymous, title, body, topic, job_group, status, created_at, version)"
-                + " VALUES (?, 'TIP', ?, FALSE, ?, ?, ?, ?, 'VISIBLE', ?, 1)",
-            id, userId, values.get(0), values.get(1), values.get(2), values.get(3), MentorStore.utc(Instant.now()));
+                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'VISIBLE', ?, 1)",
+            id, body.get("kind"), userId, Boolean.TRUE.equals(anonymous), values.get(0), values.get(1), values.get(2), values.get(3), MentorStore.utc(now));
         return get(userId, id);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> update(String userId, String id, Map<String, Object> body) {
-        var account = lockWriter(userId);
-        var visible = visiblePost(jdbc);
-        var args = new ArrayList<Object>(List.of(id));
-        args.addAll(visible.args());
-        var post = jdbc.queryForList("SELECT p.author_id, p.kind FROM mentor_post p WHERE p.id = ? AND " + visible.sql() + " FOR UPDATE", args.toArray())
-            .stream().findFirst().orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        if (!userId.equals(post.get("author_id"))) throw new ApiException(ErrorCode.FORBIDDEN);
-        if ("TIP".equals(post.get("kind"))) requireMentor(account);
+        var account = lockActive(userId);
+        // 탈퇴 신청 중인 작성자의 팁은 본인에게도 안 보인다. 404가 아니라 자격 거절(403)이 되게 먼저 본다
+        if (account.getWithdrawalRequestedUtc() != null
+                && jdbc.queryForObject("SELECT COUNT(*) FROM mentor_post WHERE id = ? AND kind = 'TIP'", Integer.class, id) > 0) requireMentor(account);
+        var post = lockPost(id);
+        if (!userId.equals(post.authorId())) throw new ApiException(ErrorCode.FORBIDDEN);
+        if ("TIP".equals(post.kind())) requireMentor(account);
         requireAgreement(userId);
         FeatureInput.keys(body, EDIT_FIELDS);
         long version = FeatureInput.version(body);
@@ -147,6 +170,76 @@ public class MentorContentService {
                 values.get(0), values.get(1), values.get(2), values.get(3), MentorStore.utc(Instant.now()), id, version) == 0)
             throw new ApiException(ErrorCode.CONFLICT);
         return get(userId, id);
+    }
+
+    /** 답변은 질문에 선배가, 댓글은 팁·질문에 누구나 단다. 자기 질문에는 댓글만 된다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> reply(String userId, String postId, Map<String, Object> body) {
+        var account = lockActive(userId);
+        var post = lockPost(postId);
+        FeatureInput.keys(body, REPLY_FIELDS);
+        FeatureInput.choice(body, "kind", "ANSWER", "COMMENT");
+        String kind = (String) body.get("kind");
+        if (kind.equals("ANSWER")) {
+            if (!post.kind().equals("QUESTION")) FeatureInput.fail("답변은 질문에만 달 수 있어요.");
+            if (userId.equals(post.authorId())) throw new ApiException(ErrorCode.FORBIDDEN, "내 질문에는 댓글만 달 수 있어요.");
+            requireMentor(account);
+        }
+        requireAgreement(userId);
+        String text = replyText(body, kind);
+
+        String id = UlidGenerator.newUlid();
+        jdbc.update("INSERT INTO mentor_reply (id, post_id, author_id, kind, body, status, created_at, version) VALUES (?, ?, ?, ?, ?, 'VISIBLE', ?, 1)",
+            id, postId, userId, kind, text, MentorStore.utc(Instant.now()));
+        return replyView(userId, post, findReply(userId, id), Instant.now());
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> updateReply(String userId, String id, Map<String, Object> body) {
+        var account = lockActive(userId);
+        var post = lockPost(postOf(id));
+        // 글 행을 잠근 뒤에는 답글을 바꾸는 쪽이 없다
+        var reply = findReply(userId, id);
+        if (!userId.equals(reply.authorId())) throw new ApiException(ErrorCode.FORBIDDEN);
+        if (reply.kind().equals("ANSWER")) requireMentor(account);
+        requireAgreement(userId);
+        FeatureInput.keys(body, REPLY_EDIT_FIELDS);
+        long version = FeatureInput.version(body);
+        String text = replyText(body, reply.kind());
+
+        if (jdbc.update("UPDATE mentor_reply SET body = ?, edited_at = ?, version = version + 1 WHERE id = ? AND version = ?",
+                text, MentorStore.utc(Instant.now()), id, version) == 0)
+            throw new ApiException(ErrorCode.CONFLICT);
+        return replyView(userId, post, findReply(userId, id), Instant.now());
+    }
+
+    /** 자격·탈퇴 신청·글의 상태와 상관없이 자기 답글은 지운다. 채택한 답변이면 채택을 푼다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void deleteReply(String userId, String id) {
+        lockActive(userId);
+        String postId = postOf(id);
+        jdbc.queryForList("SELECT id FROM mentor_post WHERE id = ? FOR UPDATE", String.class, postId);
+        var reply = findReply(userId, id);
+        if (!userId.equals(reply.authorId())) throw new ApiException(find(postId).isPresent() ? ErrorCode.FORBIDDEN : ErrorCode.NOT_FOUND);
+        jdbc.update("UPDATE mentor_reply SET status = 'DELETED', body = '', version = version + 1 WHERE id = ?", id);
+        jdbc.update("UPDATE mentor_post SET accepted_reply_id = NULL WHERE id = ? AND accepted_reply_id = ?", postId, id);
+    }
+
+    /** {@code replyId}가 null이면 채택을 푼다. 글의 version은 본문을 고칠 때만 올린다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> accept(String userId, String postId, Map<String, Object> body) {
+        lockActive(userId);
+        var post = lockPost(postId);
+        if (!post.kind().equals("QUESTION")) FeatureInput.fail("질문의 답변만 채택할 수 있어요.");
+        if (!userId.equals(post.authorId())) throw new ApiException(ErrorCode.FORBIDDEN);
+        FeatureInput.keys(body, Set.of("replyId"));
+        Object replyId = body.get("replyId");
+        if (!body.containsKey("replyId") || replyId != null && !(replyId instanceof String)) FeatureInput.fail("replyId 값을 확인해주세요.");
+        if (replyId != null && jdbc.queryForObject("SELECT COUNT(*) FROM mentor_reply r WHERE r.id = ? AND r.post_id = ? AND r.kind = 'ANSWER' AND " + VISIBLE_REPLY,
+                Integer.class, replyId, postId) == 0)
+            FeatureInput.fail("이 질문의 답변만 채택할 수 있어요.");
+        jdbc.update("UPDATE mentor_post SET accepted_reply_id = ? WHERE id = ?", replyId, postId);
+        return get(userId, postId);
     }
 
     /** 자격이 끝났거나 탈퇴를 신청했어도 지울 수 있다. 행은 남기고 제목·본문을 비운다. 숨긴 글은 작성자에게도 없는 글이다. */
@@ -179,6 +272,43 @@ public class MentorContentService {
         return jdbc.query(SELECT + "p.id = ? AND " + visible.sql(), POST, args.toArray()).stream().findFirst();
     }
 
+    /** 글 행을 잠근 뒤 보이는지 확인한다. 답글 쓰기·고치기와 채택이 모두 이 잠금을 먼저 잡는다. */
+    private Post lockPost(String id) {
+        jdbc.queryForList("SELECT id FROM mentor_post WHERE id = ? FOR UPDATE", String.class, id);
+        return find(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+    }
+
+    /** 글을 먼저 잠그려고 잠금 없이 읽는다. post_id는 바뀌지 않는다. */
+    private String postOf(String replyId) {
+        return jdbc.queryForList("SELECT post_id FROM mentor_reply WHERE id = ?", String.class, replyId)
+            .stream().findFirst().orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+    }
+
+    private Reply findReply(String viewer, String id) {
+        return jdbc.query(REPLY_SELECT + "r.id = ?", REPLY, viewer, id).stream().findFirst().orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+    }
+
+    /** 익명 질문에 질문자가 단 답글은 "질문자"다. 신고 처리도 같은 판단을 써야 한다. */
+    private static boolean fromAnonymousAsker(Post post, Reply reply) {
+        return post.anonymous() && reply.authorId().equals(post.authorId());
+    }
+
+    private Map<String, Object> replyView(String viewer, Post post, Reply reply, Instant now) {
+        var view = new LinkedHashMap<String, Object>();
+        view.put("id", reply.id());
+        view.put("kind", reply.kind());
+        view.put("body", reply.body());
+        view.put("author", authors.author(reply.authorId(), fromAnonymousAsker(post, reply), "asker", now));
+        view.put("createdAt", reply.createdAt().toString());
+        view.put("edited", reply.edited());
+        view.put("mine", viewer.equals(reply.authorId()));
+        view.put("accepted", reply.id().equals(post.acceptedReplyId()));
+        view.put("helpfulCount", reply.helpfulCount());
+        view.put("helped", reply.helped());
+        view.put("version", reply.version());
+        return view;
+    }
+
     private Map<String, Object> item(Post post, String viewer, Instant now) {
         var view = new LinkedHashMap<String, Object>();
         view.put("id", post.id());
@@ -202,7 +332,11 @@ public class MentorContentService {
         view.put("version", post.version());
         view.put("helped", jdbc.queryForObject("SELECT COUNT(*) FROM mentor_helpful WHERE target_kind = ? AND target_id = ? AND user_id = ?",
             Integer.class, post.kind(), post.id(), viewer) > 0);
-        view.put("replies", List.of());
+        // shortcut: 답글을 나누지 않고 모두 준다. 한 글에 수백 개가 쌓이면 쪽을 나눈다
+        var now = Instant.now();
+        view.put("replies", jdbc.query(REPLY_SELECT + "r.post_id = ? ORDER BY r.created_at, r.id", REPLY, viewer, post.id()).stream()
+            .sorted(Comparator.comparing((Reply reply) -> !reply.id().equals(post.acceptedReplyId())))
+            .map(reply -> replyView(viewer, post, reply, now)).toList());
         return view;
     }
 
@@ -218,20 +352,21 @@ public class MentorContentService {
         return List.of(title, text, FeatureInput.text(body, "topic"), FeatureInput.text(body, "jobGroup"));
     }
 
+    private static String replyText(Map<String, Object> body, String kind) {
+        String text = MentorProfileService.text(body, "body", "본문", kind.equals("ANSWER") ? BODY_LIMIT : COMMENT_LIMIT, true);
+        if (text == null) FeatureInput.fail("본문을 써 주세요.");
+        BlockedWords.check(text);
+        return text;
+    }
+
     private UserEntity lockActive(String userId) {
         var account = users.findByIdForUpdate(userId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
         if (!account.isActive()) throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
         return account;
     }
 
-    private UserEntity lockWriter(String userId) {
-        var account = lockActive(userId);
-        if (account.getWithdrawalRequestedUtc() != null) throw new ApiException(ErrorCode.FORBIDDEN, "탈퇴를 신청한 계정은 글을 쓸 수 없어요.");
-        return account;
-    }
-
     private void requireMentor(UserEntity account) {
-        if (!mentors.active(account, Instant.now())) throw new ApiException(ErrorCode.FORBIDDEN, "선배 인증이 유효할 때만 팁을 쓸 수 있어요.");
+        if (!mentors.active(account, Instant.now())) throw new ApiException(ErrorCode.FORBIDDEN, "선배 인증이 유효할 때만 팁과 답변을 쓸 수 있어요.");
     }
 
     private void requireAgreement(String userId) {

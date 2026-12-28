@@ -1,4 +1,4 @@
-// 선배 팁의 목록·상세·쓰기·고치기·지우기와 글쓰기 규칙 동의 API를 제공한다.
+// 선배 팁·질문의 목록·상세·쓰기·고치기·지우기, 답변·댓글·채택과 글쓰기 규칙 동의 API를 제공한다.
 package kr.timebar.diary.mentor;
 
 import kr.timebar.diary.common.ApiResponse;
@@ -42,4 +42,18 @@ public class MentorContentController {
     @DeleteMapping("/posts/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String id) { content.delete(CurrentUser.id(), id); }
+
+    @PostMapping("/posts/{id}/replies")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<?> reply(@PathVariable String id, @RequestBody Map<String, Object> body) { return ApiResponse.ok(content.reply(CurrentUser.id(), id, body)); }
+
+    @PutMapping("/replies/{id}")
+    public ApiResponse<?> updateReply(@PathVariable String id, @RequestBody Map<String, Object> body) { return ApiResponse.ok(content.updateReply(CurrentUser.id(), id, body)); }
+
+    @DeleteMapping("/replies/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteReply(@PathVariable String id) { content.deleteReply(CurrentUser.id(), id); }
+
+    @PutMapping("/posts/{id}/accepted")
+    public ApiResponse<?> accept(@PathVariable String id, @RequestBody Map<String, Object> body) { return ApiResponse.ok(content.accept(CurrentUser.id(), id, body)); }
 }

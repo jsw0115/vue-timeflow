@@ -1,6 +1,6 @@
 # API 목록
 
-기준 2026-10-10. 총 402개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
+기준 2026-10-10. 총 406개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
 
 | 메서드 | 경로 | 인증 | 처리 | 소스 |
 |---|---|---|---|---|
@@ -184,8 +184,12 @@
 | DELETE | `/api/mentor/posts/{id}` | JWT | 실제 처리 소스 있음 | MentorContentController |
 | GET | `/api/mentor/posts/{id}` | JWT | 실제 처리 소스 있음 | MentorContentController |
 | PUT | `/api/mentor/posts/{id}` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| PUT | `/api/mentor/posts/{id}/accepted` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| POST | `/api/mentor/posts/{id}/replies` | JWT | 실제 처리 소스 있음 | MentorContentController |
 | GET | `/api/mentor/profile` | JWT | 실제 처리 소스 있음 | MentorController |
 | PUT | `/api/mentor/profile` | JWT | 실제 처리 소스 있음 | MentorController |
+| DELETE | `/api/mentor/replies/{id}` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| PUT | `/api/mentor/replies/{id}` | JWT | 실제 처리 소스 있음 | MentorContentController |
 | POST | `/api/mentor/rules/agreement` | JWT | 실제 처리 소스 있음 | MentorContentController |
 | GET | `/api/money/entries` | JWT | 실제 처리 소스 있음 | RecordsController |
 | POST | `/api/money/entries` | JWT | 실제 처리 소스 있음 | RecordsController |

@@ -169,7 +169,7 @@ class MentorTipTest {
         List<Map.Entry<String, Object>> bad = List.of(
                 Map.entry("title", "가".repeat(101)), Map.entry("title", ""), Map.entry("title", "   "), Map.entry("title", 1),
                 Map.entry("body", "가".repeat(5001)), Map.entry("body", ""), Map.entry("topic", "요리"), Map.entry("jobGroup", "요리"),
-                Map.entry("anonymous", true), Map.entry("anonymous", "false"), Map.entry("kind", "NEWS"), Map.entry("kind", "QUESTION"),
+                Map.entry("anonymous", true), Map.entry("anonymous", "false"), Map.entry("kind", "NEWS"),
                 Map.entry("status", "HIDDEN"), Map.entry("authorId", reader.getId()));
         for (var entry : bad) {
             var body = tip("제목", "본문");

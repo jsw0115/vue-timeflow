@@ -7182,7 +7182,8 @@
         "kind": {
           "type": "string",
           "enum": [
-            "TIP"
+            "TIP",
+            "QUESTION"
           ]
         },
         "title": {
@@ -7225,8 +7226,7 @@
         },
         "anonymous": {
           "type": "boolean",
-          "const": false,
-          "description": "팁은 익명이 없다. true는 400."
+          "description": "질문만 익명으로 쓸 수 있고 쓴 뒤 바꾸지 못한다. 팁에 true, 참·거짓이 아닌 값은 400."
         }
       },
       "required": [
@@ -7374,11 +7374,119 @@
           "type": "array",
           "items": {
             "type": "object",
-            "properties": {},
-            "required": [],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 26
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ANSWER",
+                  "COMMENT"
+                ]
+              },
+              "body": {
+                "type": "string",
+                "maxLength": 5000
+              },
+              "author": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "member",
+                      "anonymous",
+                      "asker",
+                      "closed"
+                    ]
+                  },
+                  "userId": {
+                    "type": "string",
+                    "maxLength": 36
+                  },
+                  "nickname": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "badge": {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "verified",
+                          "expired"
+                        ]
+                      },
+                      "jobGroup": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "yearsBand": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "company": {
+                        "type": "string",
+                        "maxLength": 80
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "jobGroup",
+                      "yearsBand"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "edited": {
+                "type": "boolean"
+              },
+              "mine": {
+                "type": "boolean"
+              },
+              "accepted": {
+                "type": "boolean"
+              },
+              "helpfulCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "helped": {
+                "type": "boolean"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "body",
+              "author",
+              "createdAt",
+              "edited",
+              "mine",
+              "accepted",
+              "helpfulCount",
+              "helped",
+              "version"
+            ],
             "additionalProperties": false
           },
-          "maxItems": 500
+          "description": "채택한 답변이 맨 앞, 나머지는 쓴 순서."
         }
       },
       "required": [
@@ -7576,11 +7684,119 @@
           "type": "array",
           "items": {
             "type": "object",
-            "properties": {},
-            "required": [],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 26
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ANSWER",
+                  "COMMENT"
+                ]
+              },
+              "body": {
+                "type": "string",
+                "maxLength": 5000
+              },
+              "author": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "member",
+                      "anonymous",
+                      "asker",
+                      "closed"
+                    ]
+                  },
+                  "userId": {
+                    "type": "string",
+                    "maxLength": 36
+                  },
+                  "nickname": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "badge": {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "verified",
+                          "expired"
+                        ]
+                      },
+                      "jobGroup": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "yearsBand": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "company": {
+                        "type": "string",
+                        "maxLength": 80
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "jobGroup",
+                      "yearsBand"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "edited": {
+                "type": "boolean"
+              },
+              "mine": {
+                "type": "boolean"
+              },
+              "accepted": {
+                "type": "boolean"
+              },
+              "helpfulCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "helped": {
+                "type": "boolean"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "body",
+              "author",
+              "createdAt",
+              "edited",
+              "mine",
+              "accepted",
+              "helpfulCount",
+              "helped",
+              "version"
+            ],
             "additionalProperties": false
           },
-          "maxItems": 500
+          "description": "채택한 답변이 맨 앞, 나머지는 쓴 순서."
         }
       },
       "required": [
@@ -7819,11 +8035,119 @@
           "type": "array",
           "items": {
             "type": "object",
-            "properties": {},
-            "required": [],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 26
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ANSWER",
+                  "COMMENT"
+                ]
+              },
+              "body": {
+                "type": "string",
+                "maxLength": 5000
+              },
+              "author": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "member",
+                      "anonymous",
+                      "asker",
+                      "closed"
+                    ]
+                  },
+                  "userId": {
+                    "type": "string",
+                    "maxLength": 36
+                  },
+                  "nickname": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "badge": {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "verified",
+                          "expired"
+                        ]
+                      },
+                      "jobGroup": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "yearsBand": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "company": {
+                        "type": "string",
+                        "maxLength": 80
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "jobGroup",
+                      "yearsBand"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "edited": {
+                "type": "boolean"
+              },
+              "mine": {
+                "type": "boolean"
+              },
+              "accepted": {
+                "type": "boolean"
+              },
+              "helpfulCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "helped": {
+                "type": "boolean"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "body",
+              "author",
+              "createdAt",
+              "edited",
+              "mine",
+              "accepted",
+              "helpfulCount",
+              "helped",
+              "version"
+            ],
             "additionalProperties": false
           },
-          "maxItems": 500
+          "description": "채택한 답변이 맨 앞, 나머지는 쓴 순서."
         }
       },
       "required": [
@@ -7843,6 +8167,481 @@
         "version",
         "helped",
         "replies"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/mentor/posts/{id}/accepted",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "MentorContentController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "replyId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 26,
+          "description": "이 질문의 답변 ID. null이면 채택을 푼다. 칸을 빼면 400."
+        }
+      },
+      "required": [
+        "replyId"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 26
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "TIP",
+            "QUESTION"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "topic": {
+          "type": "string",
+          "enum": [
+            "면접",
+            "포트폴리오",
+            "이력서",
+            "연봉 협상",
+            "회사 생활",
+            "직무 소개",
+            "법률·세무",
+            "기타"
+          ]
+        },
+        "jobGroup": {
+          "type": "string",
+          "enum": [
+            "개발",
+            "기획",
+            "디자인",
+            "마케팅",
+            "영업",
+            "경영지원",
+            "연구",
+            "기타"
+          ]
+        },
+        "author": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "member",
+                "anonymous",
+                "asker",
+                "closed"
+              ]
+            },
+            "userId": {
+              "type": "string",
+              "maxLength": 36
+            },
+            "nickname": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "badge": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "verified",
+                    "expired"
+                  ]
+                },
+                "jobGroup": {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                "yearsBand": {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                "company": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "required": [
+                "state",
+                "jobGroup",
+                "yearsBand"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "mine": {
+          "type": "boolean"
+        },
+        "answerCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "helpfulCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "solved": {
+          "type": "boolean"
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "helped": {
+          "type": "boolean"
+        },
+        "replies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 26
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ANSWER",
+                  "COMMENT"
+                ]
+              },
+              "body": {
+                "type": "string",
+                "maxLength": 5000
+              },
+              "author": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "member",
+                      "anonymous",
+                      "asker",
+                      "closed"
+                    ]
+                  },
+                  "userId": {
+                    "type": "string",
+                    "maxLength": 36
+                  },
+                  "nickname": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "badge": {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "verified",
+                          "expired"
+                        ]
+                      },
+                      "jobGroup": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "yearsBand": {
+                        "type": "string",
+                        "maxLength": 10
+                      },
+                      "company": {
+                        "type": "string",
+                        "maxLength": 80
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "jobGroup",
+                      "yearsBand"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "edited": {
+                "type": "boolean"
+              },
+              "mine": {
+                "type": "boolean"
+              },
+              "accepted": {
+                "type": "boolean"
+              },
+              "helpfulCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "helped": {
+                "type": "boolean"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "body",
+              "author",
+              "createdAt",
+              "edited",
+              "mine",
+              "accepted",
+              "helpfulCount",
+              "helped",
+              "version"
+            ],
+            "additionalProperties": false
+          },
+          "description": "채택한 답변이 맨 앞, 나머지는 쓴 순서."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "topic",
+        "jobGroup",
+        "author",
+        "createdAt",
+        "edited",
+        "mine",
+        "answerCount",
+        "helpfulCount",
+        "solved",
+        "body",
+        "version",
+        "helped",
+        "replies"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/mentor/posts/{id}/replies",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 201,
+    "responseType": "?",
+    "controller": "MentorContentController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "ANSWER",
+            "COMMENT"
+          ]
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 5000,
+          "minLength": 1,
+          "description": "답변 5000자, 댓글 1000자. 검사는 글 본문과 같다."
+        }
+      },
+      "required": [
+        "kind",
+        "body"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 26
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "ANSWER",
+            "COMMENT"
+          ]
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "author": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "member",
+                "anonymous",
+                "asker",
+                "closed"
+              ]
+            },
+            "userId": {
+              "type": "string",
+              "maxLength": 36
+            },
+            "nickname": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "badge": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "verified",
+                    "expired"
+                  ]
+                },
+                "jobGroup": {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                "yearsBand": {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                "company": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "required": [
+                "state",
+                "jobGroup",
+                "yearsBand"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "mine": {
+          "type": "boolean"
+        },
+        "accepted": {
+          "type": "boolean"
+        },
+        "helpfulCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "helped": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "body",
+        "author",
+        "createdAt",
+        "edited",
+        "mine",
+        "accepted",
+        "helpfulCount",
+        "helped",
+        "version"
       ],
       "additionalProperties": false
     },
@@ -8222,6 +9021,185 @@
         "showEmployment",
         "version",
         "status"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/mentor/replies/{id}",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "MentorContentController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/mentor/replies/{id}",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "MentorContentController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "type": "string",
+          "maxLength": 5000,
+          "minLength": 1,
+          "description": "답변 5000자, 댓글 1000자. 종류는 바꿀 수 없다."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "body",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 26
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "ANSWER",
+            "COMMENT"
+          ]
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "author": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "member",
+                "anonymous",
+                "asker",
+                "closed"
+              ]
+            },
+            "userId": {
+              "type": "string",
+              "maxLength": 36
+            },
+            "nickname": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "badge": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "verified",
+                    "expired"
+                  ]
+                },
+                "jobGroup": {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                "yearsBand": {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                "company": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "required": [
+                "state",
+                "jobGroup",
+                "yearsBand"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "edited": {
+          "type": "boolean"
+        },
+        "mine": {
+          "type": "boolean"
+        },
+        "accepted": {
+          "type": "boolean"
+        },
+        "helpfulCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "helped": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "body",
+        "author",
+        "createdAt",
+        "edited",
+        "mine",
+        "accepted",
+        "helpfulCount",
+        "helped",
+        "version"
       ],
       "additionalProperties": false
     },
