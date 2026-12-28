@@ -21765,10 +21765,14 @@
                             "createdAt"
                           ],
                           "additionalProperties": false
+                        },
+                        "rulesAgreed": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
-                        "state"
+                        "state",
+                        "rulesAgreed"
                       ],
                       "additionalProperties": false
                     },
@@ -22005,10 +22009,14 @@
                             "createdAt"
                           ],
                           "additionalProperties": false
+                        },
+                        "rulesAgreed": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
-                        "state"
+                        "state",
+                        "rulesAgreed"
                       ],
                       "additionalProperties": false
                     },
@@ -22082,6 +22090,1329 @@
         },
         "x-implementation-status": "서비스 연결 · 검증 범위 별도",
         "x-source": "MentorController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/mentor/posts": {
+      "get": {
+        "operationId": "MentorContentController_get__api_mentor_posts",
+        "tags": [
+          "MentorContentController"
+        ],
+        "summary": "GET /api/mentor/posts",
+        "description": "보이는 팁·질문을 20개씩 준다. kind는 TIP·QUESTION, sort는 latest(기본)·helpful이고 모르는 값이나 음수 page는 400. q는 제목·본문의 부분 일치이며 %와 _도 글자로 찾는다. 정지·삭제·탈퇴 신청 작성자의 팁은 나오지 않는다. helpfulCount는 팁은 받은 수, 질문은 답변들이 받은 수의 합이다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "topic",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "jobGroup",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "latest"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "maxLength": 26
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "TIP",
+                                  "QUESTION"
+                                ]
+                              },
+                              "title": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "topic": {
+                                "type": "string",
+                                "enum": [
+                                  "면접",
+                                  "포트폴리오",
+                                  "이력서",
+                                  "연봉 협상",
+                                  "회사 생활",
+                                  "직무 소개",
+                                  "법률·세무",
+                                  "기타"
+                                ]
+                              },
+                              "jobGroup": {
+                                "type": "string",
+                                "enum": [
+                                  "개발",
+                                  "기획",
+                                  "디자인",
+                                  "마케팅",
+                                  "영업",
+                                  "경영지원",
+                                  "연구",
+                                  "기타"
+                                ]
+                              },
+                              "author": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "member",
+                                      "anonymous",
+                                      "asker",
+                                      "closed"
+                                    ]
+                                  },
+                                  "userId": {
+                                    "type": "string",
+                                    "maxLength": 36
+                                  },
+                                  "nickname": {
+                                    "type": "string",
+                                    "maxLength": 80
+                                  },
+                                  "badge": {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "verified",
+                                          "expired"
+                                        ]
+                                      },
+                                      "jobGroup": {
+                                        "type": "string",
+                                        "maxLength": 10
+                                      },
+                                      "yearsBand": {
+                                        "type": "string",
+                                        "maxLength": 10
+                                      },
+                                      "company": {
+                                        "type": "string",
+                                        "maxLength": 80
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "jobGroup",
+                                      "yearsBand"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "edited": {
+                                "type": "boolean"
+                              },
+                              "mine": {
+                                "type": "boolean"
+                              },
+                              "answerCount": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "helpfulCount": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "solved": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "title",
+                              "topic",
+                              "jobGroup",
+                              "author",
+                              "createdAt",
+                              "edited",
+                              "mine",
+                              "answerCount",
+                              "helpfulCount",
+                              "solved"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 20
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "hasNext": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "page",
+                        "hasNext"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "MentorContentController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      },
+      "post": {
+        "operationId": "MentorContentController_post__api_mentor_posts",
+        "tags": [
+          "MentorContentController"
+        ],
+        "summary": "POST /api/mentor/posts",
+        "description": "팁 쓰기. 선배 인증이 만료 전인 계정만 되고 아니면 403, 글쓰기 규칙에 동의하지 않았으면 409. 정지·탈퇴 신청 계정은 403. 모르는 칸·금칙어는 400. 지금은 kind=TIP만 받는다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "TIP"
+                    ]
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "description": "앞뒤 공백은 잘라 낸다. 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400."
+                  },
+                  "body": {
+                    "type": "string",
+                    "maxLength": 5000,
+                    "minLength": 1,
+                    "description": "줄바꿈·탭·U+200D(이모지 잇기)는 남기고 CRLF는 LF로 바꾼다. 그 밖의 검사는 title과 같다."
+                  },
+                  "topic": {
+                    "type": "string",
+                    "enum": [
+                      "면접",
+                      "포트폴리오",
+                      "이력서",
+                      "연봉 협상",
+                      "회사 생활",
+                      "직무 소개",
+                      "법률·세무",
+                      "기타"
+                    ]
+                  },
+                  "jobGroup": {
+                    "type": "string",
+                    "enum": [
+                      "개발",
+                      "기획",
+                      "디자인",
+                      "마케팅",
+                      "영업",
+                      "경영지원",
+                      "연구",
+                      "기타"
+                    ]
+                  },
+                  "anonymous": {
+                    "type": "boolean",
+                    "const": false,
+                    "description": "팁은 익명이 없다. true는 400."
+                  }
+                },
+                "required": [
+                  "kind",
+                  "title",
+                  "body",
+                  "topic",
+                  "jobGroup"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "maxLength": 26
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "TIP",
+                            "QUESTION"
+                          ]
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "topic": {
+                          "type": "string",
+                          "enum": [
+                            "면접",
+                            "포트폴리오",
+                            "이력서",
+                            "연봉 협상",
+                            "회사 생활",
+                            "직무 소개",
+                            "법률·세무",
+                            "기타"
+                          ]
+                        },
+                        "jobGroup": {
+                          "type": "string",
+                          "enum": [
+                            "개발",
+                            "기획",
+                            "디자인",
+                            "마케팅",
+                            "영업",
+                            "경영지원",
+                            "연구",
+                            "기타"
+                          ]
+                        },
+                        "author": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "member",
+                                "anonymous",
+                                "asker",
+                                "closed"
+                              ]
+                            },
+                            "userId": {
+                              "type": "string",
+                              "maxLength": 36
+                            },
+                            "nickname": {
+                              "type": "string",
+                              "maxLength": 80
+                            },
+                            "badge": {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "verified",
+                                    "expired"
+                                  ]
+                                },
+                                "jobGroup": {
+                                  "type": "string",
+                                  "maxLength": 10
+                                },
+                                "yearsBand": {
+                                  "type": "string",
+                                  "maxLength": 10
+                                },
+                                "company": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "jobGroup",
+                                "yearsBand"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "edited": {
+                          "type": "boolean"
+                        },
+                        "mine": {
+                          "type": "boolean"
+                        },
+                        "answerCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "helpfulCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "solved": {
+                          "type": "boolean"
+                        },
+                        "body": {
+                          "type": "string",
+                          "maxLength": 5000
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "helped": {
+                          "type": "boolean"
+                        },
+                        "replies": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {},
+                            "required": [],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 500
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "title",
+                        "topic",
+                        "jobGroup",
+                        "author",
+                        "createdAt",
+                        "edited",
+                        "mine",
+                        "answerCount",
+                        "helpfulCount",
+                        "solved",
+                        "body",
+                        "version",
+                        "helped",
+                        "replies"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "MentorContentController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/mentor/posts/{id}": {
+      "delete": {
+        "operationId": "MentorContentController_delete__api_mentor_posts__id_",
+        "tags": [
+          "MentorContentController"
+        ],
+        "summary": "DELETE /api/mentor/posts/{id}",
+        "description": "내 글 지우기. 행은 남기고 제목·본문을 비운다. 선배 인증이 끝났거나 탈퇴 신청 중이어도 된다. 남의 글은 403, 이미 지웠거나 숨긴 글은 404.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "본문 없음."
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "MentorContentController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      },
+      "get": {
+        "operationId": "MentorContentController_get__api_mentor_posts__id_",
+        "tags": [
+          "MentorContentController"
+        ],
+        "summary": "GET /api/mentor/posts/{id}",
+        "description": "글 하나. 지웠거나 숨겼거나 작성자 계정이 닫힌 팁은 404.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "maxLength": 26
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "TIP",
+                            "QUESTION"
+                          ]
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "topic": {
+                          "type": "string",
+                          "enum": [
+                            "면접",
+                            "포트폴리오",
+                            "이력서",
+                            "연봉 협상",
+                            "회사 생활",
+                            "직무 소개",
+                            "법률·세무",
+                            "기타"
+                          ]
+                        },
+                        "jobGroup": {
+                          "type": "string",
+                          "enum": [
+                            "개발",
+                            "기획",
+                            "디자인",
+                            "마케팅",
+                            "영업",
+                            "경영지원",
+                            "연구",
+                            "기타"
+                          ]
+                        },
+                        "author": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "member",
+                                "anonymous",
+                                "asker",
+                                "closed"
+                              ]
+                            },
+                            "userId": {
+                              "type": "string",
+                              "maxLength": 36
+                            },
+                            "nickname": {
+                              "type": "string",
+                              "maxLength": 80
+                            },
+                            "badge": {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "verified",
+                                    "expired"
+                                  ]
+                                },
+                                "jobGroup": {
+                                  "type": "string",
+                                  "maxLength": 10
+                                },
+                                "yearsBand": {
+                                  "type": "string",
+                                  "maxLength": 10
+                                },
+                                "company": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "jobGroup",
+                                "yearsBand"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "edited": {
+                          "type": "boolean"
+                        },
+                        "mine": {
+                          "type": "boolean"
+                        },
+                        "answerCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "helpfulCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "solved": {
+                          "type": "boolean"
+                        },
+                        "body": {
+                          "type": "string",
+                          "maxLength": 5000
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "helped": {
+                          "type": "boolean"
+                        },
+                        "replies": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {},
+                            "required": [],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 500
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "title",
+                        "topic",
+                        "jobGroup",
+                        "author",
+                        "createdAt",
+                        "edited",
+                        "mine",
+                        "answerCount",
+                        "helpfulCount",
+                        "solved",
+                        "body",
+                        "version",
+                        "helped",
+                        "replies"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "MentorContentController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      },
+      "put": {
+        "operationId": "MentorContentController_put__api_mentor_posts__id_",
+        "tags": [
+          "MentorContentController"
+        ],
+        "summary": "PUT /api/mentor/posts/{id}",
+        "description": "내 글 고치기. 남의 글은 403, 없거나 보이지 않는 글은 404, version이 다르면 409. 팁은 선배 인증이 만료 전일 때만 고친다. kind·anonymous는 바꿀 수 없고 보내면 400. 정지·탈퇴 신청 계정은 403.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "description": "앞뒤 공백은 잘라 낸다. 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400."
+                  },
+                  "body": {
+                    "type": "string",
+                    "maxLength": 5000,
+                    "minLength": 1,
+                    "description": "줄바꿈·탭·U+200D(이모지 잇기)는 남기고 CRLF는 LF로 바꾼다. 그 밖의 검사는 title과 같다."
+                  },
+                  "topic": {
+                    "type": "string",
+                    "enum": [
+                      "면접",
+                      "포트폴리오",
+                      "이력서",
+                      "연봉 협상",
+                      "회사 생활",
+                      "직무 소개",
+                      "법률·세무",
+                      "기타"
+                    ]
+                  },
+                  "jobGroup": {
+                    "type": "string",
+                    "enum": [
+                      "개발",
+                      "기획",
+                      "디자인",
+                      "마케팅",
+                      "영업",
+                      "경영지원",
+                      "연구",
+                      "기타"
+                    ]
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "title",
+                  "body",
+                  "topic",
+                  "jobGroup",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "maxLength": 26
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "TIP",
+                            "QUESTION"
+                          ]
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "topic": {
+                          "type": "string",
+                          "enum": [
+                            "면접",
+                            "포트폴리오",
+                            "이력서",
+                            "연봉 협상",
+                            "회사 생활",
+                            "직무 소개",
+                            "법률·세무",
+                            "기타"
+                          ]
+                        },
+                        "jobGroup": {
+                          "type": "string",
+                          "enum": [
+                            "개발",
+                            "기획",
+                            "디자인",
+                            "마케팅",
+                            "영업",
+                            "경영지원",
+                            "연구",
+                            "기타"
+                          ]
+                        },
+                        "author": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "member",
+                                "anonymous",
+                                "asker",
+                                "closed"
+                              ]
+                            },
+                            "userId": {
+                              "type": "string",
+                              "maxLength": 36
+                            },
+                            "nickname": {
+                              "type": "string",
+                              "maxLength": 80
+                            },
+                            "badge": {
+                              "type": "object",
+                              "properties": {
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "verified",
+                                    "expired"
+                                  ]
+                                },
+                                "jobGroup": {
+                                  "type": "string",
+                                  "maxLength": 10
+                                },
+                                "yearsBand": {
+                                  "type": "string",
+                                  "maxLength": 10
+                                },
+                                "company": {
+                                  "type": "string",
+                                  "maxLength": 80
+                                }
+                              },
+                              "required": [
+                                "state",
+                                "jobGroup",
+                                "yearsBand"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "edited": {
+                          "type": "boolean"
+                        },
+                        "mine": {
+                          "type": "boolean"
+                        },
+                        "answerCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "helpfulCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "solved": {
+                          "type": "boolean"
+                        },
+                        "body": {
+                          "type": "string",
+                          "maxLength": 5000
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "helped": {
+                          "type": "boolean"
+                        },
+                        "replies": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {},
+                            "required": [],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 500
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "title",
+                        "topic",
+                        "jobGroup",
+                        "author",
+                        "createdAt",
+                        "edited",
+                        "mine",
+                        "answerCount",
+                        "helpfulCount",
+                        "solved",
+                        "body",
+                        "version",
+                        "helped",
+                        "replies"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "MentorContentController.java",
         "x-admin-required": false,
         "x-test-evidence": "verification.md"
       }
@@ -22633,6 +23964,81 @@
         },
         "x-implementation-status": "서비스 연결 · 검증 범위 별도",
         "x-source": "MentorController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/mentor/rules/agreement": {
+      "post": {
+        "operationId": "MentorContentController_post__api_mentor_rules_agreement",
+        "tags": [
+          "MentorContentController"
+        ],
+        "summary": "POST /api/mentor/rules/agreement",
+        "description": "선배 글쓰기 규칙에 동의한다. 이미 동의했어도 204다. 정지·탈퇴 신청 계정은 403. 동의 여부는 GET /api/mentor/me의 rulesAgreed다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "본문 없음."
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "MentorContentController.java",
         "x-admin-required": false,
         "x-test-evidence": "verification.md"
       }

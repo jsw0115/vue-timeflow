@@ -126,7 +126,7 @@ public class MentorProfileService {
     }
 
     /** 직접 쓰는 칸. 회사 이름과 같은 문자를 거절하되 여러 줄 칸은 줄바꿈·탭·U+200D(이모지 잇기)를 남긴다. 비우면 null이다. */
-    private static String text(Map<String, Object> body, String key, String label, int limit, boolean multiline) {
+    static String text(Map<String, Object> body, String key, String label, int limit, boolean multiline) {
         Object value = body.get(key);
         if (value == null) return null;
         if (!(value instanceof String raw)) { FeatureInput.fail(key + "는 문자열이어야 합니다."); return null; }

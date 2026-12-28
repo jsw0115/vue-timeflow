@@ -84,3 +84,9 @@ H2 테스트(`MentorStoreTest`)와 격리 MySQL 8.4.13에서 확인했다(07 RUN
 `V19__feature_list_index.sql`은 `feature_record`에 색인 `ix_feature_owner_created(owner_id, kind, created_at DESC, record_id)`를 더한다(IMP-099). 표의 열과 행은 바꾸지 않는다. 조건 없이 최신순으로 한 쪽씩 읽는 목록이 이 색인을 쓴다. 앞 판의 서버도 이 색인이 있는 DB에서 그대로 동작한다.
 
 2026-12-27에 빈 격리 MySQL 8.4와 V18까지 적용된 로컬 배포 DB에서 확인했다(07 RUN-385). 운영에는 적용하지 않았다. 자료가 많은 DB에서는 색인을 만드는 시간을 먼저 재고, 운영 적용 조건은 V7과 같다.
+
+## 선배 글 V21
+
+`V21__mentor_content.sql`은 새 표 `mentor_post`, `mentor_reply`, `mentor_helpful`, `mentor_report`, `mentor_rules_agreement`를 만든다. 기존 표는 바꾸지 않고 FK를 두지 않는다. 시각은 UTC `DATETIME(6)`이다. `users`와는 collation이 달라 SQL로 조인하지 않고 계정 ID를 먼저 읽어 바인딩한다.
+
+H2 테스트(`MentorTipTest`)와 2026-12-29 빈 격리 MySQL 8.4의 전체 마이그레이션·`bootRun`으로 확인했다. 개발·운영 DB에는 적용하지 않았다. 운영 적용 조건은 V7과 같다.

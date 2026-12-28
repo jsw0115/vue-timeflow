@@ -189,7 +189,7 @@ class MentorApplicationTest {
         assertEquals("서류가 흐려요", rejected.get("rejectReason"));
 
         insert(ApplicationStatus.EXPIRED, days(-40), days(-10), null, null);
-        assertEquals(Map.of("state", "timedOut"), applications.mine(user));
+        assertEquals(Map.of("state", "timedOut", "rulesAgreed", false), applications.mine(user));
 
         insert(ApplicationStatus.APPROVED, days(-9), days(-8), days(-1), null);
         assertEquals("expired", applications.mine(user).get("state"));
@@ -198,12 +198,12 @@ class MentorApplicationTest {
     @Test void revokedMentorStaysRevokedAfterCancelledReapply() {
         insert(ApplicationStatus.APPROVED, days(-40), days(-39), days(326), null);
         mentors.revokeAll(user, "reviewer", Instant.now());
-        assertEquals(Map.of("state", "revoked"), applications.mine(user));
+        assertEquals(Map.of("state", "revoked", "rulesAgreed", false), applications.mine(user));
 
         assertEquals("pending", apply().get("state"));
         applications.cancel(user);
 
-        assertEquals(Map.of("state", "revoked"), applications.mine(user));
+        assertEquals(Map.of("state", "revoked", "rulesAgreed", false), applications.mine(user));
     }
 
     @Test void rejectedReapplicationBeforeRevocationStaysRevoked() {
@@ -212,7 +212,7 @@ class MentorApplicationTest {
 
         mentors.revokeAll(user, "reviewer", Instant.now());
 
-        assertEquals(Map.of("state", "revoked"), applications.mine(user));
+        assertEquals(Map.of("state", "revoked", "rulesAgreed", false), applications.mine(user));
     }
 
     @Test void rejectionAfterRevocationIsRejected() {

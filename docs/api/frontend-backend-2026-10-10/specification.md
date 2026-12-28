@@ -2318,6 +2318,84 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/mentor/posts
+
+인증은 JWT이며 소스는 MentorContentController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | kind | String | 아니오 | 없음 |
+| query | topic | String | 아니오 | 없음 |
+| query | jobGroup | String | 아니오 | 없음 |
+| query | q | String | 아니오 | 없음 |
+| query | sort | String | 아니오 | latest |
+| query | page | int | 아니오 | 0 |
+
+보이는 팁·질문을 20개씩 준다. kind는 TIP·QUESTION, sort는 latest(기본)·helpful이고 모르는 값이나 음수 page는 400. q는 제목·본문의 부분 일치이며 %와 _도 글자로 찾는다. 정지·삭제·탈퇴 신청 작성자의 팁은 나오지 않는다. helpfulCount는 팁은 받은 수, 질문은 답변들이 받은 수의 합이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/mentor/posts
+
+인증은 JWT이며 소스는 MentorContentController.java다. 성공 HTTP는 201다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| kind | string | 예 | TIP |
+| title | string | 예 | 길이 ≤ 100 · 앞뒤 공백은 잘라 낸다. 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400. |
+| body | string | 예 | 길이 ≤ 5000 · 줄바꿈·탭·U+200D(이모지 잇기)는 남기고 CRLF는 LF로 바꾼다. 그 밖의 검사는 title과 같다. |
+| topic | string | 예 | 면접/포트폴리오/이력서/연봉 협상/회사 생활/직무 소개/법률·세무/기타 |
+| jobGroup | string | 예 | 개발/기획/디자인/마케팅/영업/경영지원/연구/기타 |
+| anonymous | boolean | 아니오 | 팁은 익명이 없다. true는 400. |
+
+팁 쓰기. 선배 인증이 만료 전인 계정만 되고 아니면 403, 글쓰기 규칙에 동의하지 않았으면 409. 정지·탈퇴 신청 계정은 403. 모르는 칸·금칙어는 400. 지금은 kind=TIP만 받는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/mentor/posts/{id}
+
+인증은 JWT이며 소스는 MentorContentController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+내 글 지우기. 행은 남기고 제목·본문을 비운다. 선배 인증이 끝났거나 탈퇴 신청 중이어도 된다. 남의 글은 403, 이미 지웠거나 숨긴 글은 404.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/mentor/posts/{id}
+
+인증은 JWT이며 소스는 MentorContentController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+글 하나. 지웠거나 숨겼거나 작성자 계정이 닫힌 팁은 404.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/mentor/posts/{id}
+
+인증은 JWT이며 소스는 MentorContentController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| title | string | 예 | 길이 ≤ 100 · 앞뒤 공백은 잘라 낸다. 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400. |
+| body | string | 예 | 길이 ≤ 5000 · 줄바꿈·탭·U+200D(이모지 잇기)는 남기고 CRLF는 LF로 바꾼다. 그 밖의 검사는 title과 같다. |
+| topic | string | 예 | 면접/포트폴리오/이력서/연봉 협상/회사 생활/직무 소개/법률·세무/기타 |
+| jobGroup | string | 예 | 개발/기획/디자인/마케팅/영업/경영지원/연구/기타 |
+| version | integer | 예 | 최소 1 |
+
+내 글 고치기. 남의 글은 403, 없거나 보이지 않는 글은 404, version이 다르면 409. 팁은 선배 인증이 만료 전일 때만 고친다. kind·anonymous는 바꿀 수 없고 보내면 400. 정지·탈퇴 신청 계정은 403.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/mentor/profile
 
 인증은 JWT이며 소스는 MentorController.java다. 성공 HTTP는 200다.
@@ -2346,6 +2424,14 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400. intro만 줄바꿈·탭·U+200D(이모지 잇기)를 남기며, 이 문자만 있거나 채움 문자와 섞인 값은 400이다. version은 조회에서 받은 값이다(저장 전에는 0).
 
 내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/mentor/rules/agreement
+
+인증은 JWT이며 소스는 MentorContentController.java다. 성공 HTTP는 204다.
+
+선배 글쓰기 규칙에 동의한다. 이미 동의했어도 204다. 정지·탈퇴 신청 계정은 403. 동의 여부는 GET /api/mentor/me의 rulesAgreed다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

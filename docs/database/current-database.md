@@ -1,10 +1,10 @@
 # 현재 데이터베이스 ERD와 테이블 정의서
 
-작성일 2026-11-22. 수정일 2026-12-27. 상태는 빈 격리 DB에 V20까지 전체 마이그레이션을 적용한 물리 스키마입니다.
+작성일 2026-11-22. 수정일 2026-12-29. 상태는 빈 격리 DB에 V21까지 전체 마이그레이션을 적용한 물리 스키마입니다.
 
-수정 이력: 2026-12-27(`users`의 `terms_ver`·`privacy_ver`·`agreed_utc`·`purged_utc` 추가, V20. 전체 마이그레이션을 적용한 격리 DB에서 다시 캡처). 이전: 2026-12-27(`feature_record`의 목록 색인 추가, V19. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).
+수정 이력: 2026-12-29(`mentor_post`·`mentor_reply`·`mentor_helpful`·`mentor_report`·`mentor_rules_agreement` 추가, V21. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-27(`users`의 `terms_ver`·`privacy_ver`·`agreed_utc`·`purged_utc` 추가, V20. 전체 마이그레이션을 적용한 격리 DB에서 다시 캡처). 이전: 2026-12-27(`feature_record`의 목록 색인 추가, V19. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).
 
-MySQL 8.4.13에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 38개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 36개이며, 컬럼 291개와 물리 FK 15개를 확인했습니다. 원본은 2026-12-27에 새로 만든 격리 MySQL 8.4 DB입니다. 개발·운영 DB는 읽지 않았고 V20도 적용하지 않았습니다.
+MySQL 8.4.13에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 43개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 41개이며, 컬럼 330개와 물리 FK 15개를 확인했습니다. 원본은 2026-12-29에 새로 만든 격리 MySQL 8.4 DB입니다. 개발·운영 DB는 읽지 않았고 V21도 적용하지 않았습니다.
 
 운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.
 
@@ -104,7 +104,24 @@ erDiagram
     mentor_evidence {
         varchar id PK
     }
+    mentor_helpful {
+        varchar target_kind PK
+        varchar target_id PK
+        varchar user_id PK
+    }
+    mentor_post {
+        varchar id PK
+    }
     mentor_profile {
+        varchar user_id PK
+    }
+    mentor_reply {
+        varchar id PK
+    }
+    mentor_report {
+        varchar id PK
+    }
+    mentor_rules_agreement {
         varchar user_id PK
     }
     planner_item {
@@ -209,7 +226,12 @@ erDiagram
 | [login_throttle](#login-throttle) | 로그인 시도 제한과 잠금 상태 |
 | [mentor_application](#mentor-application) | 선배 인증 신청과 심사 결과 |
 | [mentor_evidence](#mentor-evidence) | 선배 인증 증빙 파일. 심사·취소·30일 경과 때 지움 |
+| [mentor_helpful](#mentor-helpful) | 팁·답변의 도움됐어요 |
+| [mentor_post](#mentor-post) | 선배 팁과 질문 글 |
 | [mentor_profile](#mentor-profile) | 선배 본인 프로필 |
+| [mentor_reply](#mentor-reply) | 선배 글의 답변·댓글 |
+| [mentor_report](#mentor-report) | 선배 글·답글·프로필 신고와 처리 |
+| [mentor_rules_agreement](#mentor-rules-agreement) | 선배 글쓰기 규칙 동의 |
 | [planner_item](#planner-item) | 사용자 소유의 구형 수동 플래너 항목 |
 | [planner_preference](#planner-preference) | 사용자별 기본 플래너 보기 |
 | [portfolio_attachment](#portfolio-attachment) | 포트폴리오 항목에 붙인 PDF·이미지 본문과 공개 링크 포함 여부(항목 ID에 FK 없음) |
@@ -786,6 +808,53 @@ Core·workspace 마이그레이션 이력.
 - `ix_mentor_evidence_application`. 일반 인덱스 `(application_id)`.
 - `PRIMARY`. 고유 인덱스 `(id)`.
 
+<a id="mentor-helpful"></a>
+### `mentor_helpful`
+
+한 계정이 같은 대상에 한 번입니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `target_kind` | varchar(10) | NO | NULL | PRI | `TIP`·`ANSWER` |
+| `target_id` | varchar(26) | NO | NULL | PRI | 글 또는 답글 ID |
+| `user_id` | varchar(36) | NO | NULL | PRI | 누른 계정 ID(`users.id`, FK 없음) |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `ix_mentor_helpful_user`. 일반 인덱스 `(user_id)`.
+- `PRIMARY`. 고유 인덱스 `(target_kind, target_id, user_id)`.
+
+<a id="mentor-post"></a>
+### `mentor_post`
+
+선배 팁(`TIP`)과 질문(`QUESTION`). 시각은 UTC입니다. 지운 글은 행을 남기고 제목·본문을 비웁니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `id` | varchar(26) | NO | NULL | PRI | 글 ID |
+| `kind` | varchar(10) | NO | NULL | 없음 | `TIP`·`QUESTION` |
+| `author_id` | varchar(36) | NO | NULL | MUL | 작성자 계정 ID(`users.id`, FK 없음) |
+| `anonymous` | tinyint(1) | NO | 0 | 없음 | 익명 여부. 질문만 |
+| `title` | varchar(100) | NO | NULL | 없음 | 제목 |
+| `body` | varchar(5000) | NO | NULL | 없음 | 본문 |
+| `topic` | varchar(20) | NO | NULL | 없음 | 주제 |
+| `job_group` | varchar(10) | NO | NULL | 없음 | 직무 대분류 |
+| `status` | varchar(10) | NO | NULL | MUL | `VISIBLE`·`HIDDEN`·`DELETED` |
+| `accepted_reply_id` | varchar(26) | YES | NULL | 없음 | 채택한 답변 ID |
+| `created_at` | datetime(6) | NO | NULL | 없음 | 작성 시각 |
+| `edited_at` | datetime(6) | YES | NULL | 없음 | 마지막으로 고친 시각 |
+| `version` | bigint | NO | 1 | 없음 | 낙관적 버전 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `ix_mentor_post_author`. 일반 인덱스 `(author_id, created_at)`.
+- `ix_mentor_post_list`. 일반 인덱스 `(status, kind, created_at)`.
+- `PRIMARY`. 고유 인덱스 `(id)`.
+
 <a id="mentor-profile"></a>
 ### `mentor_profile`
 
@@ -807,6 +876,76 @@ Core·workspace 마이그레이션 이력.
 | `status` | varchar(10) | NO | DRAFT | 없음 | `DRAFT`·`PUBLIC`·`RESTING`·`HIDDEN` |
 | `version` | bigint | NO | 0 | 없음 | 수정 충돌 검사 버전 |
 | `updated_at` | datetime(6) | NO | NULL | 없음 | 마지막 저장 시각(UTC) |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `PRIMARY`. 고유 인덱스 `(user_id)`.
+
+<a id="mentor-reply"></a>
+### `mentor_reply`
+
+질문의 답변과 댓글. 시각은 UTC입니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `id` | varchar(26) | NO | NULL | PRI | 답글 ID |
+| `post_id` | varchar(26) | NO | NULL | MUL | 글 ID(`mentor_post.id`, FK 없음) |
+| `author_id` | varchar(36) | NO | NULL | MUL | 작성자 계정 ID(`users.id`, FK 없음) |
+| `kind` | varchar(10) | NO | NULL | 없음 | `ANSWER`·`COMMENT` |
+| `body` | varchar(5000) | NO | NULL | 없음 | 본문 |
+| `status` | varchar(10) | NO | NULL | 없음 | `VISIBLE`·`HIDDEN`·`DELETED` |
+| `created_at` | datetime(6) | NO | NULL | 없음 | 작성 시각 |
+| `edited_at` | datetime(6) | YES | NULL | 없음 | 마지막으로 고친 시각 |
+| `version` | bigint | NO | 1 | 없음 | 낙관적 버전 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `ix_mentor_reply_author`. 일반 인덱스 `(author_id)`.
+- `ix_mentor_reply_post`. 일반 인덱스 `(post_id, created_at)`.
+- `PRIMARY`. 고유 인덱스 `(id)`.
+
+<a id="mentor-report"></a>
+### `mentor_report`
+
+신고와 관리자 처리. 시각은 UTC입니다. 한 계정이 같은 대상을 한 번 신고합니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `id` | varchar(26) | NO | NULL | PRI | 신고 ID |
+| `target_kind` | varchar(10) | NO | NULL | MUL | `TIP`·`QUESTION`·`ANSWER`·`COMMENT`·`PROFILE` |
+| `target_id` | varchar(36) | NO | NULL | 없음 | 대상 ID. 프로필은 계정 ID |
+| `reporter_id` | varchar(36) | NO | NULL | MUL | 신고자 계정 ID(`users.id`, FK 없음) |
+| `reason` | varchar(20) | NO | NULL | 없음 | 신고 사유 |
+| `status` | varchar(10) | NO | NULL | MUL | 처리 상태 |
+| `handler_id` | varchar(36) | YES | NULL | 없음 | 처리한 관리자 ID |
+| `action` | varchar(10) | YES | NULL | 없음 | 처리 방법 |
+| `author_checked_by` | varchar(36) | YES | NULL | 없음 | 익명 글의 작성자를 확인한 관리자 ID |
+| `author_checked_at` | datetime(6) | YES | NULL | 없음 | 작성자를 확인한 시각 |
+| `created_at` | datetime(6) | NO | NULL | 없음 | 신고 시각 |
+| `handled_at` | datetime(6) | YES | NULL | 없음 | 처리 시각 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `ix_mentor_report_reporter`. 일반 인덱스 `(reporter_id)`.
+- `ix_mentor_report_status`. 일반 인덱스 `(status, created_at)`.
+- `PRIMARY`. 고유 인덱스 `(id)`.
+- `uq_mentor_report`. 고유 인덱스 `(target_kind, target_id, reporter_id)`.
+
+<a id="mentor-rules-agreement"></a>
+### `mentor_rules_agreement`
+
+선배 글을 쓰기 전에 계정마다 한 번 받는 동의. 시각은 UTC입니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `user_id` | varchar(36) | NO | NULL | PRI | 동의한 계정 ID(`users.id`, FK 없음) |
+| `agreed_at` | datetime(6) | NO | NULL | 없음 | 동의 시각 |
 
 인덱스와 제약은 다음과 같습니다.
 
@@ -1143,6 +1282,7 @@ Core·workspace 마이그레이션 이력.
 | core | 18 | mentor verification | 1 |
 | core | 19 | feature list index | 1 |
 | core | 20 | account consent and purge | 1 |
+| core | 21 | mentor content | 1 |
 | chat | 0 | << Flyway Baseline >> | 1 |
 | chat | 1 | chat schema | 1 |
 | chat | 2 | mentions and tags | 1 |
@@ -1150,14 +1290,14 @@ Core·workspace 마이그레이션 이력.
 | chat | 4 | legacy account ids | 1 |
 | chat | 5 | community rooms | 1 |
 
-기준은 Core V3, workspace V4·V6~V20, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
+기준은 Core V3, workspace V4·V6~V21, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
 
 [스키마 메타데이터](current-schema.json)에 수집일·마이그레이션 소스의 UTF-8·LF 정규화 SHA-256을 함께 보관합니다. 운영체제 개행 차이는 해시 차이로 취급하지 않습니다. 생성기는 DB 사용자 행을 조회하거나 DDL을 실행하지 않습니다.
 
 ```powershell
 python scripts/docs/build_current_database.py --check
 # 격리 MySQL이 실행 중일 때만 메타데이터를 다시 캡처합니다.
-python scripts/docs/build_current_database.py --capture-container timeflow-chat-mysql-1 --as-of 2026-12-27
+python scripts/docs/build_current_database.py --capture-container timeflow-chat-mysql-1 --as-of 2026-12-29
 ```
 
 기존 DB의 변경·복구는 [DB 환경과 마이그레이션 안내](environment.md)를 따릅니다. 운영 스키마와 자동 동기화하거나 과거 검토용 DDL을 적용하지 않습니다.

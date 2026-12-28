@@ -96,6 +96,7 @@ public class MentorApplicationService {
         }
         if (rejected != null && rejected.rejectReason() != null) view.put("rejectReason", rejected.rejectReason());
         mentors.pending(userId).ifPresent(found -> view.put("pending", Map.of("createdAt", found.createdAt().toString())));
+        view.put("rulesAgreed", mentors.rulesAgreed(userId));
         return view;
     }
 

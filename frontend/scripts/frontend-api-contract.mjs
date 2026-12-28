@@ -173,6 +173,13 @@ schemas.SignupRequest.properties.password = newPassword
 const challenge = { type: 'string', minLength: 1 }
 const password = { ...string(), minLength: 1 }
 const oneCode = 'code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸다. 둘 다 있거나 없으면 400이다.'
+const mentorJobGroup = choice('개발', '기획', '디자인', '마케팅', '영업', '경영지원', '연구', '기타')
+// 선배 글의 제목·본문·주제·직무. 쓰기와 고치기가 함께 쓴다
+const mentorPostInput = {
+  title: { ...string(100), minLength: 1, description: '앞뒤 공백은 잘라 낸다. 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400.' },
+  body: { ...string(5000), minLength: 1, description: '줄바꿈·탭·U+200D(이모지 잇기)는 남기고 CRLF는 LF로 바꾼다. 그 밖의 검사는 title과 같다.' },
+  topic: choice('면접', '포트폴리오', '이력서', '연봉 협상', '회사 생활', '직무 소개', '법률·세무', '기타'), jobGroup: mentorJobGroup
+}
 // 선배 본인 프로필의 칸. 요청과 응답이 함께 쓰고 비운 칸은 null이다
 const mentorProfileFields = {
   employment: { type: ['string', 'null'], enum: ['재직 중', '퇴사', null] }, jobSub: { type: ['string', 'null'], maxLength: 40 }, industry: { type: ['string', 'null'], maxLength: 40 },
@@ -181,6 +188,8 @@ const mentorProfileFields = {
   showCompany: boolean, showEmployment: boolean, version: integer(0)
 }
 const custom = {
+  'POST /api/mentor/posts': object({ kind: choice('TIP'), ...mentorPostInput, anonymous: { type: 'boolean', const: false, description: '팁은 익명이 없다. true는 400.' } }, ['kind', 'title', 'body', 'topic', 'jobGroup']),
+  'PUT /api/mentor/posts/{id}': object({ ...mentorPostInput, version: integer(1) }, ['title', 'body', 'topic', 'jobGroup', 'version']),
   'POST /api/auth/2fa/setup': object({ challenge }, ['challenge']),
   'POST /api/auth/2fa/confirm': object({ challenge, code: string() }, ['challenge', 'code']),
   'POST /api/auth/2fa/verify': { ...object({ challenge, code: string(), recoveryCode: string() }, ['challenge']), description: oneCode },
@@ -303,8 +312,9 @@ const mentorState = object({
   state: choice('none', 'pending', 'verified', 'expired', 'rejected', 'revoked', 'timedOut'),
   rejectReason: string(500),
   approval: object({ company: string(80), jobGroup: string(10), yearsBand: string(10), expiresAt: instant }, ['company', 'jobGroup', 'yearsBand', 'expiresAt']),
-  pending: object({ createdAt: instant }, ['createdAt'])
-}, ['state'])
+  pending: object({ createdAt: instant }, ['createdAt']),
+  rulesAgreed: boolean
+}, ['state', 'rulesAgreed'])
 const mentorPending = object({
   id: string(26), userId: string(36), nickname: string(80), company: string(80), jobGroup: string(10), yearsBand: string(10), createdAt: instant,
   files: { type: 'array', items: object({ id: string(26), name: string(200), sizeBytes: integer(1, 5242880) }, ['id', 'name', 'sizeBytes']), maxItems: 3 },
@@ -315,7 +325,19 @@ const mentorProfile = object({
   ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING', 'HIDDEN'),
   badge: object({ company: string(80), jobGroup: string(10), yearsBand: string(10), expiresAt: instant }, ['company', 'jobGroup', 'yearsBand', 'expiresAt'])
 }, [...Object.keys(mentorProfileFields), 'status'])
+// 선배 글. 닫힌 작성자와 익명은 kind만 주고 ID·닉네임이 없다
+const mentorAuthor = object({
+  kind: choice('member', 'anonymous', 'asker', 'closed'), userId: string(36), nickname: string(80),
+  badge: object({ state: choice('verified', 'expired'), jobGroup: string(10), yearsBand: string(10), company: string(80) }, ['state', 'jobGroup', 'yearsBand'])
+}, ['kind'])
+const mentorPostItem = {
+  id: string(26), kind: choice('TIP', 'QUESTION'), title: string(100), topic: mentorProfileFields.topics.items, jobGroup: mentorJobGroup,
+  author: mentorAuthor, createdAt: instant, edited: boolean, mine: boolean, answerCount: integer(0), helpfulCount: integer(0), solved: boolean
+}
+const mentorPostList = object({ items: { ...array(object(mentorPostItem, Object.keys(mentorPostItem))), maxItems: 20 }, page: integer(0), hasNext: boolean }, ['items', 'page', 'hasNext'])
+const mentorPost = object({ ...mentorPostItem, body: string(5000), version: integer(1), helped: boolean, replies: array(object({})) }, [...Object.keys(mentorPostItem), 'body', 'version', 'helped', 'replies'])
 const responseOverrides = {
+  'GET /api/mentor/posts': mentorPostList, 'GET /api/mentor/posts/{id}': mentorPost, 'POST /api/mentor/posts': mentorPost, 'PUT /api/mentor/posts/{id}': mentorPost,
   'GET /api/mentor/profile': mentorProfile, 'PUT /api/mentor/profile': mentorProfile,
   'GET /api/mentor/me': mentorState, 'POST /api/mentor/applications': mentorState,
   'GET /api/admin/mentor/applications': array(mentorPending), 'GET /api/admin/mentor/mentors': array(mentorRow),
@@ -425,6 +447,12 @@ const operationNotes = {
   'POST /api/mentor/applications': '선배 인증 신청. 모두 검사한 뒤 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. 대기 신청이 있으면 409, 정지·탈퇴 신청 계정은 403. 요청 11 MiB·파일 하나 10 MiB의 서버 상한을 넘으면 검사 전에 413이다. 본문이 더 크면 서버가 연결을 끊어 413 응답을 읽지 못할 수 있다. 기존 승인은 새 신청과 상관없이 그대로다.',
   'GET /api/mentor/profile': '내 선배 프로필. 저장 전에는 DRAFT·version 0이다. 승인받은 적이 없으면 403. badge는 현재 승인의 값이고(만료 포함) 해제돼 승인이 없으면 빠진다.',
   'PUT /api/mentor/profile': '내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400.',
+  'POST /api/mentor/rules/agreement': '선배 글쓰기 규칙에 동의한다. 이미 동의했어도 204다. 정지·탈퇴 신청 계정은 403. 동의 여부는 GET /api/mentor/me의 rulesAgreed다.',
+  'GET /api/mentor/posts': '보이는 팁·질문을 20개씩 준다. kind는 TIP·QUESTION, sort는 latest(기본)·helpful이고 모르는 값이나 음수 page는 400. q는 제목·본문의 부분 일치이며 %와 _도 글자로 찾는다. 정지·삭제·탈퇴 신청 작성자의 팁은 나오지 않는다. helpfulCount는 팁은 받은 수, 질문은 답변들이 받은 수의 합이다.',
+  'GET /api/mentor/posts/{id}': '글 하나. 지웠거나 숨겼거나 작성자 계정이 닫힌 팁은 404.',
+  'POST /api/mentor/posts': '팁 쓰기. 선배 인증이 만료 전인 계정만 되고 아니면 403, 글쓰기 규칙에 동의하지 않았으면 409. 정지·탈퇴 신청 계정은 403. 모르는 칸·금칙어는 400. 지금은 kind=TIP만 받는다.',
+  'PUT /api/mentor/posts/{id}': '내 글 고치기. 남의 글은 403, 없거나 보이지 않는 글은 404, version이 다르면 409. 팁은 선배 인증이 만료 전일 때만 고친다. kind·anonymous는 바꿀 수 없고 보내면 400. 정지·탈퇴 신청 계정은 403.',
+  'DELETE /api/mentor/posts/{id}': '내 글 지우기. 행은 남기고 제목·본문을 비운다. 선배 인증이 끝났거나 탈퇴 신청 중이어도 된다. 남의 글은 403, 이미 지웠거나 숨긴 글은 404.',
   'DELETE /api/mentor/applications/pending': '대기 신청을 취소하고 증빙 파일을 지운다. 기존 승인은 그대로다. 대기 신청이 없으면 404, 정지·탈퇴 신청 계정은 403.',
   'GET /api/work/days': 'from~to는 최대 400일. leaves는 기간과 겹치는 연차·반차·휴무 업무 기록이며 취소·다른 담당자 것도 준다(화면이 거른다). holidayYears는 서버가 공휴일 목록을 가진 연도 전부다.',
   'PUT /api/work/logs/{date}': singleDocNote + ' 내용이 같으면 이력을 남기지 않는다.',
@@ -466,7 +494,7 @@ const operationNotes = {
 // 선배 인증 신청은 파일과 글 칸이 모두 multipart 본문이라 쿼리 매개변수로 적지 않는다
 const mentorApply = object({
   files: { type: 'array', items: { type: 'string', format: 'binary' }, minItems: 1, maxItems: 3, description: 'PDF·PNG·JPEG·WebP 1~3개. 한 개 1바이트~5 MiB, 합계 10 MiB. 확장자와 파일 내용의 형식이 모두 맞아야 한다.' },
-  company: { ...string(80), minLength: 1, description: '앞뒤 공백은 잘라 낸다. 제어·서식 문자(폭 없는 문자, 글자 방향 문자)나 줄 구분 문자가 있거나 보이는 글자가 없으면(공백·채움 문자·결합 표시뿐) 400.' }, jobGroup: choice('개발', '기획', '디자인', '마케팅', '영업', '경영지원', '연구', '기타'), yearsBand: choice('1~3년', '4~6년', '7~9년', '10년+'),
+  company: { ...string(80), minLength: 1, description: '앞뒤 공백은 잘라 낸다. 제어·서식 문자(폭 없는 문자, 글자 방향 문자)나 줄 구분 문자가 있거나 보이는 글자가 없으면(공백·채움 문자·결합 표시뿐) 400.' }, jobGroup: mentorJobGroup, yearsBand: choice('1~3년', '4~6년', '7~9년', '10년+'),
   consent: { type: 'boolean', const: true, description: '증빙 파일 수집·이용 동의.' }
 }, ['files', 'company', 'jobGroup', 'yearsBand', 'consent'])
 const paths = {}, contract = []
