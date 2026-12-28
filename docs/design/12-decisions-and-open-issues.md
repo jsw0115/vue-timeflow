@@ -1460,7 +1460,7 @@
 문제와 배경: 관리자 앱 분리와 나머지 기능, 시연·녹화의 순서가 문서에 정해져 있지 않았다.
 선택한 안: IMP-109 → 관리자 앱 분리(하위 에이전트 방식) → 나머지 기능 → 전체 기능 시연·녹화.
 선택 근거: 사용자 결정.
-영향 받는 REQ/MN/FD/PR/API/DB: docs/superpowers/plans/2026-12-26-admin-app.md, 10의 7절.
+영향 받는 REQ/MN/FD/PR/API/DB: docs/superpowers/plans/2026-12-26-admin-app.md(브랜치 `feat/admin-app`), 10의 7절.
 보안·개인정보 영향: 없음.
 테스트 및 완료 증거: 해당 없음.
 재검토 조건: 사용자가 순서를 바꿀 때.
