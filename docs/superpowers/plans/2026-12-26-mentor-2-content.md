@@ -12,8 +12,12 @@
 
 ## Global Constraints
 
-- PR 1이 병합된 최신 `origin/main`에서 시작한다. PR 1 계획의 Global Constraints(원본 폴더, FK 없음, `tr()`·`DESIGN.md`, 시험 명령, 커밋 꼬리말, 잠금 순서)가 그대로 적용된다.
-- 마이그레이션은 시작할 때 main의 최댓값 다음 번호다. 아래 `V{B}`.
+- (2026-12-29 갱신) `origin/feat/admin-app` a42a16ac에서 만든 `feat/mentor-content`에서 작업한다. #81·#82가 아직 병합 전이라 PR 대상은 `feat/admin-app`이다. PR 1 계획의 Global Constraints(원본 폴더, FK 없음, `tr()`·`DESIGN.md`, 시험 명령, 커밋 꼬리말, 잠금 순서)가 그대로 적용된다.
+- 마이그레이션은 `V21__mentor_content.sql`이다(지금 최댓값 V20).
+- `AdminService`는 `kr.timebar.diary.operations` 패키지에 있다. 선택지는 `MentorValues`를 그대로 쓴다(`법률·세무`는 한 값이다).
+- **금칙어·보이지 않는 문자(DEC-235):** 팁·질문·답변·댓글의 쓰기와 고치기는 모두 `BlockedWords.check`를 거치고, `MentorProfileService`와 같은 보이지 않는 문자 검사를 함께 쓴다(그 검사를 패키지 공용으로 옮겨 재사용한다. 제목은 한 줄, 본문은 여러 줄).
+- **가시성 조건은 한 곳:** 상태·닫힌 계정·익명 예외(뒤에 차단)를 거르는 SQL 조건은 Task 1에서 한 곳에 만들고, 목록·검색·개수·상세·비슷한 질문·도움·신고 대상·공개 프로필 활동이 모두 그것을 쓴다.
+- **계정 자료 삭제(DEC-234):** `AccountPurge`가 새 표를 함께 지운다(Task 3). 지워진 작성자의 행이 남아 있어도 `MentorView`는 실패하지 않는다.
 - 한 쪽 20개. 제목 100자, 본문 5,000자, 답변 5,000자, 댓글 1,000자. 질문은 계정당 지난 24시간에 10개(지운 것도 센다).
 - 주제 `면접·포트폴리오·이력서·연봉 협상·회사 생활·직무 소개·법률·세무·기타`, 직무 대분류는 PR 1의 `MentorValues`.
 - 팁·답변의 쓰기와 고치기는 `MentorStore.active`. 읽기·질문·댓글·도움됐어요·신고는 로그인한 사용자.
@@ -51,7 +55,7 @@
 ### Task 1: 표, 규칙 동의, 팁과 목록·검색
 
 **Files:**
-- Create: `backend/src/main/resources/db/workspace/V{B}__mentor_content.sql`, `mentor/MentorContentService.java`, `mentor/MentorView.java`, `mentor/MentorContentController.java`
+- Create: `backend/src/main/resources/db/workspace/V21__mentor_content.sql`, `mentor/MentorContentService.java`, `mentor/MentorView.java`, `mentor/MentorContentController.java`
 - Modify: `feature/FeatureTestConfig.java` — 새 SQL·빈, 시험용 `users` 표를 `(id, role, nick VARCHAR(80) DEFAULT 'u', st VARCHAR(20) DEFAULT 'ACTIVE', wd_req_utc TIMESTAMP(6) NULL)`로 넓힌다(기본값이 있어 기존 `INSERT`는 그대로 돈다)
 - Create: `backend/src/test/java/kr/timebar/diary/mentor/MentorTestAccounts.java` — `users` 표의 행과 저장소 mock을 함께 만든다. `mentor(id, nick)`는 승인 행과 `MENTOR` 역할까지
 - Modify: 계약 생성기, DB 문서
@@ -75,6 +79,7 @@
 @Test void listFiltersSortsAndPages()              // 21개 → 첫 쪽 20, hasNext=true. topic·jobGroup·q, sort=helpful
 @Test void searchTreatsWildcardsLiterally()        // q="100%" 는 "100%" 만, "_"는 밑줄만
 @Test void closedAuthorsTipIsHidden()              // 목록에서 빠지고 상세 404
+@Test void blockedWordsAndHiddenCharactersAreRejected() // 쓰기·고치기 모두 400, 제목에 줄바꿈 400
 ```
 
 - [ ] **Step 2:** `./gradlew test --tests 'kr.timebar.diary.mentor.MentorTipTest' --console=plain` → FAIL
@@ -103,6 +108,7 @@
 @Test void onlyActiveMentorAnswers()                    // 일반 403, 댓글은 201
 @Test void eleventhQuestionInADayIsRefusedEvenAfterDeleting() // 429
 @Test void onlyAskerAcceptsAndCanChange()               // 남 403, 다른 글의 답변·댓글 ID 400, 바꾸면 하나만 accepted
+@Test void blockedWordsAndHiddenCharactersAreRejected() // 질문·답변·댓글의 쓰기·고치기 모두 400
 ```
 
 - [ ] **Step 2:** `--tests 'kr.timebar.diary.mentor.MentorQuestionTest'` → FAIL
@@ -113,8 +119,14 @@
 ### Task 3: 지우기와 자격 변화
 
 **Files:**
-- Modify: `mentor/MentorContentService.java`
-- Test: `mentor/MentorDeletionTest.java`
+- Modify: `mentor/MentorContentService.java`, `operations/AccountPurge.java`
+- Test: `mentor/MentorDeletionTest.java`, `AccountPurge`를 시험하는 기존 시험(`grep -rl AccountPurge backend/src/test`)
+
+**계정 자료 삭제 규칙(DEC-234를 새 표에 적용, 설계의 "지우기"와 같게).** `AccountPurge`는 계정 행을 잠근 채 부른다. 잠금 순서(계정 → 신고 → 글 → 답글)를 지킨다.
+- 지우는 계정의 팁과 답변(`ANSWER`)이 없는 질문: 글, 그 답글, 그 글·답글의 도움·신고를 지운다.
+- 답변이 있는 질문: 제목·본문을 비우고 `DELETED`로 남기며 `author_id`를 빈 문자열로 바꾼다.
+- 남의 글에 단 답변·댓글: 지운다. 채택돼 있었으면 채택을 푼다. 그 답글의 도움·신고도 지운다.
+- 본인이 누른 도움, 본인이 낸 신고, 규칙 동의를 지운다.
 
 **Interfaces:**
 - Consumes: Task 2의 삭제 경로. 상세의 지운 질문은 `deleted: true`, `title`·`body` 없음
@@ -129,6 +141,7 @@
 @Test void expiredMentorCanOnlyDelete()              // 팁·답변 PUT 403, DELETE 204, badge.state=="expired"
 @Test void revokedMentorPostsHaveNoBadge()           // 남아 있음, author.badge 없음, DELETE 204
 @Test void suspendedAuthorsReplyIsClosed()           // author.kind=="closed"
+@Test void purgedAccountLeavesNoContentOrLink()      // 새 표 전체에서 계정 ID 0건, 답변 있는 질문은 deleted=true, 채택 풀림, 남의 답변 남음, 상세 200
 ```
 
 - [ ] **Step 2:** `--tests 'kr.timebar.diary.mentor.MentorDeletionTest'` → FAIL
@@ -189,7 +202,7 @@
 
 **Files:**
 - Create: `mentor/MentorReportService.java`, `mentor/MentorReportController.java`, `frontend/src/features/mentor/mentorReportAdmin.mjs`
-- Modify: `frontend/src/views/admin/AdminModerationView.vue`(탭 "커뮤니티 | 선배", `TbTabs`), `mentor/MentorReviewService.java`(`reportCount`), 계약 생성기, 영어 사전
+- Modify: `frontend/src/views/admin/AdminModerationView.vue`(탭 "커뮤니티 | 선배", `TbTabs`), `mentor/MentorReviewService.java`(`reportCount`, IMP-093 ④의 `withdrawing`), `frontend/src/views/admin/AdminMentorReviewView.vue`("탈퇴 신청 중" 표시), 계약 생성기, 영어 사전
 - Test: `mentor/MentorReportTest.java`, `frontend/tests/mentor-report-admin.test.mjs`
 
 **Interfaces:**
@@ -215,14 +228,16 @@
 @Test void warnNotifiesAuthor()
 @Test void revokeHidesItemAndRevokes()                 // 선배가 아닌 작성자면 409
 @Test void onlyOpsAndNotOwnContent()                   // ADMIN_MENTOR_REVIEW만 → 403, 자기 글 409
-@Test void reviewCountExcludesAnonymous()
+@Test void reviewCountExcludesAnonymous()     // 이름이 보이는 글·답글·프로필이 받은 신고를 상태와 상관없이 센다
+@Test void reviewListMarksWithdrawingAccounts() // 탈퇴 신청 중인 선배는 withdrawing=true
+@Test void hideProfileBumpsVersion()           // 숨김 뒤 옛 version 저장은 403/409, 상태는 HIDDEN 그대로(IMP-093 ②)
 @Test void askerCommentOnAnonymousQuestionIsTreatedAsAnonymous() // 그 댓글 신고: 목록·감사 로그에 작성자 없음, 확인 전 REVOKE 409, 신고 수에서 제외
 ```
 
 - [ ] **Step 2:** `--tests 'kr.timebar.diary.mentor.MentorReportTest'` → FAIL
 - [ ] **Step 3:** 구현. 처리 트랜잭션은 잠그지 않고 작성자를 찾은 뒤 `lockedWithActor(authorId, false)` → 신고 행 `FOR UPDATE`와 재확인 순서다.
 - [ ] **Step 4:** 같은 명령 → PASS
-- [ ] **Step 5:** 관리자 탭의 실패 시험(경로·본문, `REVOKE`·`HIDE` 전 `tbConfirm`, 익명이면 확인 전 해제 비활성, 커뮤니티 탭 동작 그대로) → 구현 → `node --test tests/mentor-report-admin.test.mjs tests/moderation.test.mjs tests/i18n-dictionary.test.mjs` PASS
+- [ ] **Step 5:** 관리자 탭의 실패 시험(경로·본문, `REVOKE`·`HIDE` 전 `tbConfirm`, 익명이면 확인 전 해제 비활성, 커뮤니티 탭 동작 그대로, 선배 심사 화면의 "탈퇴 신청 중") → 구현. 화면을 고치기 전에 `DESIGN.md`를 끝까지 읽는다. 관리자 API 호출 모듈은 사용자 앱에서 닿지 않아야 한다(`node --test tests/user-build-no-admin.test.mjs`, `npm run build:admin`) → `node --test tests/mentor-report-admin.test.mjs tests/moderation.test.mjs tests/i18n-dictionary.test.mjs` PASS
 - [ ] **Step 6:** 계약 생성·`--check`, 커밋 `feat: 선배 신고·제재와 관리자 선배 탭`
 
 ### Task 7: 알림
@@ -251,8 +266,10 @@
 ### Task 8: 남이 보는 프로필
 
 **Files:**
-- Modify: `mentor/MentorProfileService.java`, `MentorController.java`, 계약 생성기
-- Test: `mentor/MentorPublicProfileTest.java`
+- Modify: `mentor/MentorProfileService.java`, `MentorController.java`, `frontend/src/views/mentor/MentorMeView.vue`, `features/mentor/mentorClient.mjs`, 영어 사전, 계약 생성기
+- Test: `mentor/MentorPublicProfileTest.java`, `mentor/MentorProfileTest.java`, `frontend/tests/mentor-me-view.test.mjs`(없으면 기존 선배 화면 시험 파일)
+
+**공개 조건(DEC-248, 2026-12-28 사용자 결정):** `PUBLIC` 저장에는 소개와 답변 주제 1개 이상이 있어야 한다. 빠지면 400으로 빠진 항목을 알려 주고 저장하지 않는다. `DRAFT`·`RESTING`은 비어 있어도 저장한다. 남이 보는 조회도 두 값이 없는 프로필은 404다. 본인 화면은 공개 저장 전에 무엇이 필요한지 보인다.
 
 **Interfaces:**
 - Produces: `GET /api/mentor/users/{userId}` → `{userId, nickname, badge, intro, jobSub, industry, companySize, topics, employment?(showEmployment), tips[], answers[]}`
@@ -263,6 +280,7 @@
 @Test void onlyPublicProfilesAreVisible()      // DRAFT·RESTING·HIDDEN·해제·닫힌 계정·차단 → 404, 만료는 badge.state=="expired"
 @Test void companyAndEmploymentFollowSwitches()
 @Test void activityNeverIncludesAnonymousContentOrComments()
+@Test void publishingNeedsIntroAndOneTopic()   // PUBLIC에서 하나라도 없으면 400(빠진 항목 안내), DRAFT·RESTING은 저장됨
 ```
 
 - [ ] **Step 2:** `--tests 'kr.timebar.diary.mentor.MentorPublicProfileTest'` → FAIL
@@ -293,7 +311,7 @@
 **Files:**
 - Modify: `frontend/src/router/index.js`(`navGroups` 소셜에 `{ path: '/mentors', name: '선배' }`), `messages.mjs`
 - Create: `mentor/MentorLeakTest.java`, `docs/agent/records/<날짜>-선배-2-질문답변/`
-- Modify: `docs/design/12-…`(DEC 번호, 이 계획의 "계획에서 정한 것"), `docs/dev-docs/10-…`, `docs/releases/backlog.md`
+- Modify: `docs/design/12-…`(DEC-253부터: 이 계획의 "계획에서 정한 것", 자료 삭제 규칙, 새 글 확인은 2편 뒤이고 그 전에는 `main`을 배포하지 않음. 2026-12-28 결정은 DEC-245~249에 이미 있으므로 다시 만들지 않는다), `docs/dev-docs/10-…`, `docs/releases/backlog.md`(IMP-093 상태, IMP-123: 선배 글에는 약관의 "최대 30일 가리기" 임시 조치 수단이 없음), `docs/database/current-database.md`, `docs/api/`
 
 - [ ] **Step 1: 누출 시험**
 
@@ -307,6 +325,6 @@
 
 - [ ] **Step 2:** `./gradlew test --tests 'kr.timebar.diary.mentor.MentorLeakTest'` → PASS. 실패하면 그 경로를 `MentorView`로 모은다. 확인용으로 `MentorView`의 가림을 잠깐 끄면 FAIL인지 보고 되돌린다
 - [ ] **Step 3:** 메뉴를 더하고 `node --test --test-concurrency=1 tests/*.test.mjs`. 메뉴 개수·번역을 단언하는 기존 시험이 깨지면 함께 고친다
-- [ ] **Step 4:** `bash .claude/skills/timeflow-dev-cycle/scripts/verify.sh`, MySQL 8.4에서 동시 채택, 채택과 그 답변 삭제 동시(끝난 뒤 지운 답변이 채택돼 있지 않다), 하루 한도 경계(병렬 `curl`)와 교착·SQL 오류 0건, 브라우저 320·390·1280·키보드. 못 한 것은 `NOT_RUN`
+- [ ] **Step 4:** `./gradlew test --console=plain`, `npm run build:web`, `npm run build:admin`, `node --test --test-concurrency=1 tests/*.test.mjs`, `node scripts/frontend-api-contract.mjs --check`(`verify.sh`는 원본 폴더를 검증할 수 있어 쓰지 않는다), MySQL 8.4에서 동시 채택, 채택과 그 답변 삭제 동시(끝난 뒤 지운 답변이 채택돼 있지 않다), 하루 한도 경계(병렬 `curl`)와 교착·SQL 오류 0건, 브라우저 320·390·1280·키보드. 못 한 것은 `NOT_RUN`
 - [ ] **Step 5:** 기록·문서, `verify_documentation.py`·`verify_agent_kit.py` PASS, 커밋. 내가 켠 서버만 끈다
 - [ ] **Step 6:** PR 설명에 출시 전 조건을 적는다: 관리자 접속 길(SSH 터널, DEC-251)을 실제 서버에서 확인하기 전(IMP-121)에는 선배 메뉴를 배포하지 않는다, 개인정보처리방침·약관 확인
