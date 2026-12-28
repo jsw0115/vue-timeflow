@@ -671,7 +671,7 @@ a.screen-card:hover{border-color:var(--color-foreground);transform:translateY(-1
 .profile-rows span{width:88px;color:var(--color-muted);flex:none}
 .profile-rows b{display:flex;gap:5px;flex-wrap:wrap}
 
-/* 관리자 콘솔 진입 · 관리자 셸 */
+/* 관리자 셸 */
 .admin-chip{font-size:0.75rem;letter-spacing:0;font-weight:600;color:var(--color-muted);border:1px solid var(--color-hairline);border-radius:var(--radius-sm);padding:2px 5px;margin-left:6px;vertical-align:middle}
 .admin-shell .sidebar{background:var(--color-surface)}
 

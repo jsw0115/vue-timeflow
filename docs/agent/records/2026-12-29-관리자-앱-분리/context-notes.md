@@ -16,7 +16,7 @@
 ## 남은 것
 
 - backlog IMP-113~IMP-121.
-- 코드의 낡은 문구: `frontend/src/features/admin/adminClient.mjs`의 안내에 남은 "승인된 내부 접근 경로"는 지금 접속 방법(SSH 터널)과 다르다. 문서 작업이라 코드는 고치지 않았다.
+- 코드의 낡은 문구: `frontend/src/features/admin/adminClient.mjs`의 안내에 남은 "승인된 내부 접근 경로"는 지금 접속 방법(SSH 터널)과 다르다. 문서 작업이라 코드는 고치지 않았다. 마지막 검토 수정에서 "SSH 터널 주소"로 고쳤다.
 - 데스크톱 가입 화면의 약관: 작업 중 "포장 데스크톱에서 열리지 않는다"는 메모가 있었으나, `SignupView.vue`는 데스크톱에서 창 안의 단추를 보이고 새 창 링크는 웹에서만 보인다. 소스로 확인했고 결함으로 등록하지 않았다.
 - `screen-catalog.md`는 다시 생성했다. 바뀐 것은 이 작업 전부터 빠져 있던 `/legal/delete-account` 한 줄과 화면 수뿐이다.
 

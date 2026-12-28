@@ -108,7 +108,7 @@ const accountName = computed(() => session.nickname || session.email || tr('관�
     <aside class="sidebar" :class="{ open: mobileNav }">
       <div class="brand"><BrandMark class="brand-mark" label="" /><span class="brand-name">Timebar Diary</span><small class="admin-chip">{{ tr('관리자') }}</small></div>
       <button type="button" class="workspace" @click="logout()">
-        <i aria-hidden="true"><AppIcon name="chevronLeft" :size="18" /></i><span><b>{{ tr('로그아웃') }}</b></span>
+        <span><b>{{ tr('로그아웃') }}</b></span>
       </button>
       <nav v-if="allowed">
         <template v-for="group in visibleGroups" :key="group.label">

@@ -2963,7 +2963,7 @@ export const EN = {
   "관리자 권한을 확인하는 중이에요.": "Checking admin access.",
   "관리자 화면은 관리자 계정으로 로그인해야 볼 수 있어요. 로그인해 주세요.": "Sign in with an admin account to see the admin console.",
   "이 계정에는 관리자 권한이 없어요. 관리자 화면이 필요하면 운영 책임자에게 권한을 요청해 주세요.": "This account doesn't have admin access. If you need it, ask the person in charge of operations.",
-  "이 주소에서는 관리자 화면을 열 수 없어요. 운영에서는 승인된 내부 접근 경로로 접속해 주세요.": "The admin console can't be opened from this address. In production, use the approved internal access path.",
+  "이 주소에서는 관리자 화면을 열 수 없어요. 운영에서는 SSH 터널 주소로 접속해 주세요.": "The admin console can't be opened from this address. In production, connect through the SSH tunnel address.",
   "관리자 권한을 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Couldn't check admin access. Check your connection and try again.",
   "콘텐츠": "Content",
   "시스템": "System",
