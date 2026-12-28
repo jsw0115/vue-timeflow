@@ -38,7 +38,7 @@ public class MentorContentService {
 
     /** 답변·댓글(별칭 r)이 보이는 조건. */
     static final String VISIBLE_REPLY = "r.status = 'VISIBLE'";
-    private static final String SELECT = "SELECT p.id, p.kind, p.author_id, p.anonymous, p.title, p.body, p.topic, p.job_group, p.accepted_reply_id, p.created_at, p.edited_at, p.version,"
+    private static final String SELECT = "SELECT p.id, p.kind, p.status, p.author_id, p.anonymous, p.title, p.body, p.topic, p.job_group, p.accepted_reply_id, p.created_at, p.edited_at, p.version,"
         + " (SELECT COUNT(*) FROM mentor_reply r WHERE r.post_id = p.id AND r.kind = 'ANSWER' AND " + VISIBLE_REPLY + ") AS answer_count,"
         // 팁은 글이 받은 수, 질문은 답변들이 받은 수의 합
         + " CASE WHEN p.kind = 'TIP' THEN (SELECT COUNT(*) FROM mentor_helpful h WHERE h.target_kind = 'TIP' AND h.target_id = p.id)"
@@ -52,11 +52,11 @@ public class MentorContentService {
 
     record Condition(String sql, List<Object> args) { }
 
-    private record Post(String id, String kind, String authorId, boolean anonymous, String title, String body, String topic, String jobGroup,
+    private record Post(String id, String kind, String authorId, boolean anonymous, boolean deleted, String title, String body, String topic, String jobGroup,
                         String acceptedReplyId, Instant createdAt, boolean edited, long version, long answerCount, long helpfulCount) { }
 
     private static final RowMapper<Post> POST = (rs, row) -> new Post(rs.getString("id"), rs.getString("kind"), rs.getString("author_id"),
-        rs.getBoolean("anonymous"), rs.getString("title"), rs.getString("body"), rs.getString("topic"), rs.getString("job_group"),
+        rs.getBoolean("anonymous"), "DELETED".equals(rs.getString("status")), rs.getString("title"), rs.getString("body"), rs.getString("topic"), rs.getString("job_group"),
         rs.getString("accepted_reply_id"), rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC),
         rs.getObject("edited_at") != null, rs.getLong("version"), rs.getLong("answer_count"), rs.getLong("helpful_count"));
 
@@ -235,9 +235,10 @@ public class MentorContentService {
         FeatureInput.keys(body, Set.of("replyId"));
         Object replyId = body.get("replyId");
         if (!body.containsKey("replyId") || replyId != null && !(replyId instanceof String)) FeatureInput.fail("replyId 값을 확인해주세요.");
-        if (replyId != null && jdbc.queryForObject("SELECT COUNT(*) FROM mentor_reply r WHERE r.id = ? AND r.post_id = ? AND r.kind = 'ANSWER' AND " + VISIBLE_REPLY,
-                Integer.class, replyId, postId) == 0)
-            FeatureInput.fail("이 질문의 답변만 채택할 수 있어요.");
+        // MySQL은 ID를 대소문자 없이 비교한다. 받은 글자가 아니라 읽은 행의 ID를 저장한다
+        if (replyId != null) replyId = jdbc.queryForList("SELECT r.id FROM mentor_reply r WHERE r.id = ? AND r.post_id = ? AND r.kind = 'ANSWER' AND " + VISIBLE_REPLY,
+                String.class, replyId, postId).stream().findFirst().orElse(null);
+        if (replyId == null && body.get("replyId") != null) FeatureInput.fail("이 질문의 답변만 채택할 수 있어요.");
         jdbc.update("UPDATE mentor_post SET accepted_reply_id = ? WHERE id = ?", replyId, postId);
         return get(userId, postId);
     }
@@ -265,17 +266,21 @@ public class MentorContentService {
         return new Condition(sql, List.copyOf(closed));
     }
 
+    /** 상세와 잠금이 읽는 글. 지운 질문은 보이는 답변이 남아 있는 동안만 연다. 목록·검색에는 없다. */
     private Optional<Post> find(String id) {
         var visible = visiblePost(jdbc);
         var args = new ArrayList<Object>(List.of(id));
         args.addAll(visible.args());
-        return jdbc.query(SELECT + "p.id = ? AND " + visible.sql(), POST, args.toArray()).stream().findFirst();
+        return jdbc.query(SELECT + "p.id = ? AND (" + visible.sql() + " OR p.kind = 'QUESTION' AND p.status = 'DELETED' AND EXISTS"
+            + " (SELECT 1 FROM mentor_reply r WHERE r.post_id = p.id AND r.kind = 'ANSWER' AND " + VISIBLE_REPLY + "))", POST, args.toArray()).stream().findFirst();
     }
 
-    /** 글 행을 잠근 뒤 보이는지 확인한다. 답글 쓰기·고치기와 채택이 모두 이 잠금을 먼저 잡는다. */
+    /** 글 행을 잠근 뒤 보이는지 확인한다. 답글 쓰기·고치기와 채택이 모두 이 잠금을 먼저 잡는다. 지운 질문에는 아무것도 쓰지 못한다. */
     private Post lockPost(String id) {
         jdbc.queryForList("SELECT id FROM mentor_post WHERE id = ? FOR UPDATE", String.class, id);
-        return find(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        var post = find(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        if (post.deleted()) throw new ApiException(ErrorCode.CONFLICT, "작성자가 지운 질문이에요.");
+        return post;
     }
 
     /** 글을 먼저 잠그려고 잠금 없이 읽는다. post_id는 바뀌지 않는다. */
@@ -313,7 +318,8 @@ public class MentorContentService {
         var view = new LinkedHashMap<String, Object>();
         view.put("id", post.id());
         view.put("kind", post.kind());
-        view.put("title", post.title());
+        view.put("deleted", post.deleted());
+        if (!post.deleted()) view.put("title", post.title());
         view.put("topic", post.topic());
         view.put("jobGroup", post.jobGroup());
         view.put("author", authors.author(post.authorId(), post.anonymous(), "anonymous", now));
@@ -328,7 +334,7 @@ public class MentorContentService {
 
     private Map<String, Object> detail(String viewer, Post post) {
         var view = item(post, viewer, Instant.now());
-        view.put("body", post.body());
+        if (!post.deleted()) view.put("body", post.body());
         view.put("version", post.version());
         view.put("helped", jdbc.queryForObject("SELECT COUNT(*) FROM mentor_helpful WHERE target_kind = ? AND target_id = ? AND user_id = ?",
             Integer.class, post.kind(), post.id(), viewer) > 0);
@@ -357,6 +363,53 @@ public class MentorContentService {
         if (text == null) FeatureInput.fail("본문을 써 주세요.");
         BlockedWords.check(text);
         return text;
+    }
+
+    /**
+     * 계정 자료를 지울 때 선배 글에서 계정을 없앤다(DEC-234). 계정 행을 잠근 채 부르며 신고 → 글 → 답글 순으로 잠근다.
+     * 남의 답변이 있는 자기 질문만 내용과 작성자를 비워 남기고, 나머지 자기 글과 자기 답글은 행까지 지운다.
+     * 신고의 처리자·작성자 확인자는 관리자 감사 기록이라 남긴다. MySQL은 지우는 표를 하위 질의로 읽지 못해 ID를 먼저 읽는다.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void forget(String userId) {
+        jdbc.update("DELETE FROM mentor_report WHERE reporter_id = ? OR (target_kind = 'PROFILE' AND target_id = ?)", userId, userId);
+        for (String target : traces(userId)) jdbc.update("DELETE FROM mentor_report WHERE target_id = ?", target);
+        // 자기 글과 답글을 단 글을 잠근다. 잠근 동안에는 새 답변·채택이 들어오지 않는다
+        for (String post : jdbc.queryForList("SELECT id FROM mentor_post WHERE author_id = ? UNION SELECT post_id FROM mentor_reply WHERE author_id = ? ORDER BY 1",
+                String.class, userId, userId))
+            jdbc.queryForList("SELECT id FROM mentor_post WHERE id = ? FOR UPDATE", String.class, post);
+        // 잠근 뒤에 다시 읽어, 그 사이 답변이 달린 질문은 남긴다
+        var removed = unanswered(userId);
+        jdbc.update("DELETE FROM mentor_helpful WHERE user_id = ?", userId);
+        for (String target : traces(userId)) jdbc.update("DELETE FROM mentor_helpful WHERE target_id = ?", target);
+        for (String reply : jdbc.queryForList("SELECT id FROM mentor_reply WHERE author_id = ?", String.class, userId)) {
+            jdbc.update("UPDATE mentor_post SET accepted_reply_id = NULL WHERE accepted_reply_id = ?", reply);
+            jdbc.update("DELETE FROM mentor_reply WHERE id = ?", reply);
+        }
+        for (String post : removed) {
+            jdbc.update("DELETE FROM mentor_reply WHERE post_id = ?", post);
+            jdbc.update("DELETE FROM mentor_post WHERE id = ?", post);
+        }
+        // 숨긴 질문은 숨긴 채 둔다. DELETED로 바꾸면 남은 답변이 다시 열린다
+        jdbc.update("UPDATE mentor_post SET status = CASE WHEN status = 'HIDDEN' THEN status ELSE 'DELETED' END, title = '', body = '', author_id = '', version = version + 1"
+            + " WHERE author_id = ?", userId);
+        jdbc.update("DELETE FROM mentor_rules_agreement WHERE user_id = ?", userId);
+    }
+
+    /** 남이 답변해 둔 질문이 아닌 자기 글. 숨긴 답변도 남의 글이라 센다. */
+    private List<String> unanswered(String userId) {
+        return jdbc.queryForList("SELECT p.id FROM mentor_post p WHERE p.author_id = ? AND NOT (p.kind = 'QUESTION' AND EXISTS"
+            + " (SELECT 1 FROM mentor_reply r WHERE r.post_id = p.id AND r.kind = 'ANSWER' AND r.status <> 'DELETED'))", String.class, userId);
+    }
+
+    /** 계정과 함께 없어지는 글·답글의 ID. 이 대상의 신고와 도움됐어요를 지운다. */
+    private List<String> traces(String userId) {
+        var ids = new ArrayList<>(jdbc.queryForList("SELECT id FROM mentor_reply WHERE author_id = ?", String.class, userId));
+        for (String post : unanswered(userId)) {
+            ids.add(post);
+            ids.addAll(jdbc.queryForList("SELECT id FROM mentor_reply WHERE post_id = ?", String.class, post));
+        }
+        return ids;
     }
 
     private UserEntity lockActive(String userId) {
