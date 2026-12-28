@@ -53,14 +53,14 @@ class InsightServiceTest {
         insight = new InsightService(store, aggregation, planner, schedules, days, jdbc);
     }
 
-    /** UT-100: 같은 시간대의 구형 일정 60분·신형 일정 60분·계획 블록 30분이면 계획 시간은 90분이다. */
+    /** UT-100: 구형 일정 60분·신형 일정 60분·겹치지 않는 계획 블록 30분이면 계획 시간은 90분이다. 겹침은 IMP-109 ② 시험이 본다. */
     @Test
     void plannedMinutesCountNewSchedulesAndPlanBlocksButNotLegacyEvents() {
         var legacy = new EventResponse(1L, "구형 회의", "업무", DAY, LocalTime.of(10, 0), LocalTime.of(11, 0),
                 null, EventVisibility.PRIVATE, null, null, false);
         when(aggregation.range(eq(user), any(), any())).thenReturn(new PlannerViewResponse(List.of(legacy), List.of(), List.of()));
         createSchedule("신형 회의", "2026-11-18", null);
-        var block = new PlannerItem(1L, PlannerItem.ItemType.EVENT, "회의 준비", "업무", DAY, LocalTime.of(10, 0), LocalTime.of(10, 30),
+        var block = new PlannerItem(1L, PlannerItem.ItemType.EVENT, "회의 준비", "업무", DAY, LocalTime.of(11, 0), LocalTime.of(11, 30),
                 PlannerItem.ItemStatus.SCHEDULED, false, null, 1L);
         when(planner.find(eq(user), isNull(), isNull(), isNull(), isNull())).thenReturn(List.of(block));
 
@@ -125,7 +125,7 @@ class InsightServiceTest {
     void everyFigureCarriesSourceRowsThatAddUpToIt() {
         when(aggregation.range(eq(user), any(), any())).thenReturn(new PlannerViewResponse(List.of(), List.of(), List.of()));
         createSchedule("신형 회의", "2026-11-18", null);
-        var actualBlock = new PlannerItem(2L, PlannerItem.ItemType.ACTUAL, "보고서 작성", "업무", DAY, LocalTime.of(14, 0), LocalTime.of(14, 45),
+        var actualBlock = new PlannerItem(2L, PlannerItem.ItemType.ACTUAL, "보고서 작성", "업무", DAY, LocalTime.of(15, 0), LocalTime.of(15, 45),
                 PlannerItem.ItemStatus.DONE, false, null, 1L);
         var planBlock = new PlannerItem(3L, PlannerItem.ItemType.EVENT, "회고 준비", "업무", DAY.plusDays(1), LocalTime.of(9, 0), LocalTime.of(9, 30),
                 PlannerItem.ItemStatus.SCHEDULED, false, null, 1L);
@@ -209,12 +209,14 @@ class InsightServiceTest {
     void longestRangeFinishesAndCountsTheNextDawnOnce() {
         when(aggregation.range(eq(user), any(), any())).thenReturn(new PlannerViewResponse(List.of(), List.of(), List.of()));
         store.create(user, FeatureType.SETTING, "profile", Map.of("value", Map.of("dayStartHour", 4)));
-        records.create(user, FeatureType.SCHEDULE, Map.of("title", "밤샘", "startDate", "2027-01-02", "endDate", "2027-01-03", "startTime", "22:00", "endTime", "05:00"));
+        records.create(user, FeatureType.SCHEDULE, Map.of("title", "밤샘", "startDate", "2027-01-02", "endDate", "2027-01-03", "startTime", "22:00", "endTime", "01:00"));
         records.create(user, FeatureType.SCHEDULE, Map.of("title", "새벽", "startDate", "2027-01-03", "endDate", "2027-01-03", "startTime", "02:00", "endTime", "03:00"));
+        // 하루 경계(04:00)를 넘는 몫은 기간 밖이다
+        records.create(user, FeatureType.SCHEDULE, Map.of("title", "경계", "startDate", "2027-01-03", "endDate", "2027-01-03", "startTime", "03:30", "endTime", "05:00"));
 
         var stats = insight.stats(user, "2026-01-01", "2027-01-02");
 
-        assertEquals(420L, stats.get("plannedMinutes"));
+        assertEquals(270L, stats.get("plannedMinutes"));
     }
 
     /** 실제 기록의 분류는 원본 할 일·일정의 지금 분류다. 원본이 없거나 지워졌거나 남의 것이거나 분류가 비면 "미분류"다. */
@@ -255,7 +257,7 @@ class InsightServiceTest {
     void focusRowsAndTimeBlockFilterUseTheResolvedCategory() {
         when(aggregation.range(eq(user), any(), any())).thenReturn(new PlannerViewResponse(List.of(), List.of(), List.of()));
         var plan = new PlannerItem(11L, PlannerItem.ItemType.EVENT, "분류 없는 블록", null, DAY, LocalTime.of(10, 0), LocalTime.of(10, 30), PlannerItem.ItemStatus.SCHEDULED, false, null, 1L);
-        var spaced = new PlannerItem(12L, PlannerItem.ItemType.ACTUAL, "빈 분류 블록", "", DAY, LocalTime.of(11, 0), LocalTime.of(11, 20), PlannerItem.ItemStatus.DONE, false, null, 1L);
+        var spaced = new PlannerItem(12L, PlannerItem.ItemType.ACTUAL, "빈 분류 블록", "", DAY, LocalTime.of(11, 30), LocalTime.of(11, 50), PlannerItem.ItemStatus.DONE, false, null, 1L);
         var labelled = new PlannerItem(13L, PlannerItem.ItemType.EVENT, "공부 블록", "공부", DAY, LocalTime.of(12, 0), LocalTime.of(12, 15), PlannerItem.ItemStatus.SCHEDULED, false, null, 1L);
         when(planner.find(eq(user), isNull(), isNull(), isNull(), isNull())).thenReturn(List.of(plan, spaced, labelled));
         records.create(user, FeatureType.SCHEDULE, Map.of("title", "분류 없는 일정", "startDate", "2026-11-18", "endDate", "2026-11-18", "startTime", "15:00", "endTime", "16:00"));
@@ -272,6 +274,35 @@ class InsightServiceTest {
         assertEquals(List.of(11L, 12L, loose), ids(insight.timeBlocks(user, "2026-11-18", "미분류")));
         assertEquals(List.of(), ids(insight.timeBlocks(user, "2026-11-18", "업무")));
         assertEquals(5, insight.timeBlocks(user, "2026-11-18", null).size());
+    }
+
+    /** IMP-109 ②: 여러 날 일정은 날짜마다 그날 몫만 넣고, 겹친 시간은 한 번만 센다(오늘 화면과 같다). */
+    @Test
+    void multiDayScheduleIsSplitByDayAndOverlapIsCountedOnce() {
+        when(aggregation.range(eq(user), any(), any())).thenReturn(new PlannerViewResponse(List.of(), List.of(), List.of()));
+        records.create(user, FeatureType.SCHEDULE, Map.of("title", "워크숍", "category", "업무", "startDate", "2026-11-18", "endDate", "2026-11-19", "startTime", "22:00", "endTime", "02:00"));
+        // 일정 안에 다 들어 있는 블록과, 30분만 겹치는 블록
+        when(planner.find(eq(user), isNull(), isNull(), isNull(), isNull())).thenReturn(List.of(
+                planBlock(1L, DAY, "23:00", "23:30", PlannerItem.ItemStatus.SCHEDULED),
+                planBlock(2L, DAY, "21:30", "22:30", PlannerItem.ItemStatus.SCHEDULED)));
+        // 10:00~11:00(10:20~10:40 일시정지)과 10:20~11:30: 합치면 90분
+        store.create(user, FeatureType.ACTUAL_SESSION, Map.of("title", "먼저", "state", "COMPLETED", "timeZone", "Asia/Seoul", "startedAt", "2026-11-18T01:00:00Z", "endedAt", "2026-11-18T02:00:00Z",
+                "pauses", List.of(Map.of("from", "2026-11-18T01:20:00Z", "to", "2026-11-18T01:40:00Z")), "elapsedSeconds", 2400));
+        store.create(user, FeatureType.ACTUAL_SESSION, Map.of("title", "나중", "state", "COMPLETED", "timeZone", "Asia/Seoul", "startedAt", "2026-11-18T01:20:00Z", "endedAt", "2026-11-18T02:30:00Z", "elapsedSeconds", 4200));
+
+        var stats = insight.stats(user, "2026-11-18", "2026-11-19");
+
+        var sources = (Map<?, ?>) stats.get("sources");
+        assertEquals(270L, stats.get("plannedMinutes"));
+        assertEquals(270L, sum(sources.get("planned")));
+        var planned = ((List<?>) sources.get("planned")).stream().map(row -> (Map<?, ?>) row).toList();
+        assertEquals(List.of("2026-11-18 60", "2026-11-18 90", "2026-11-19 120"), planned.stream().map(row -> row.get("date") + " " + row.get("minutes")).toList());
+        assertEquals(3, planned.stream().map(row -> row.get("kind") + ":" + row.get("id")).distinct().count(), "원본 행 id는 겹치지 않는다");
+        assertEquals(90L, stats.get("actualMinutes"));
+        assertEquals(90L, sum(sources.get("actual")));
+        assertEquals(List.of(row("미분류", 0, 90), row("업무", 270, 0)), stats.get("categories"));
+        // 뒷날만 물으면 그날 몫만
+        assertEquals(120L, insight.stats(user, "2026-11-19", "2026-11-19").get("plannedMinutes"));
     }
 
     private static List<Object> ids(List<Map<String, Object>> blocks) { return blocks.stream().map(block -> block.get("id")).toList(); }

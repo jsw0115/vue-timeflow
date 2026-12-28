@@ -127,6 +127,14 @@ class AdminCreateUserConcurrencyTest {
         }
     }
 
+    /** IMP-109 ③: users.email(255자)보다 긴 이메일은 500이 아니라 입력 오류다. */
+    @Test void emailLongerThanTheColumnIsInputError() {
+        String email = "a".repeat(64) + "@" + ("b".repeat(63) + ".").repeat(3) + "com";
+        var reply = AccountRowConcurrencyTest.as(superAdmin(), () -> admin.createUser(Map.of("email", email, "nickname", "새 계정", "password", PASSWORD, "currentPassword", PASSWORD)));
+        var error = assertThrows(kr.timebar.diary.common.ApiException.class, reply::call);
+        assertEquals(ErrorCode.VALIDATION_FAILED, error.errorCode());
+    }
+
     @Test void otherConstraintFailuresAreNotCalledDuplicateEmail() {
         var run = AccountRowConcurrencyTest.as(superAdmin(), () -> admin.createUser(Map.of("email", "audit@example.com", "nickname", "새 계정", "password", PASSWORD, "currentPassword", PASSWORD)));
         Mockito.doThrow(new DataIntegrityViolationException("감사 로그 제약")).when(store).create(any(), eq(FeatureType.AUDIT), anyMap());

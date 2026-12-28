@@ -76,6 +76,15 @@ class IdempotencyHttpTest {
         return mapper.readTree(result.getResponse().getContentAsString()).path("data").path("id").asString(null);
     }
 
+    /** IMP-109 ⑤: 응답을 못 받고 다시 저장해도 템플릿은 하나다. */
+    @Test void eventTemplateRetryWithTheSameKeyKeepsOneTemplate() throws Exception {
+        var body = Map.<String, Object>of("title", "주간 회의", "duration", 60);
+        String first = send("events/templates", "event-template:1", body, 201);
+        assertEquals(first, send("events/templates", "event-template:1", body, 201));
+        assertEquals(1, store.all(owner, FeatureType.EVENT_TEMPLATE).size());
+        send("events/templates", "event-template:1", Map.of("title", "다른 내용", "duration", 30), 409);
+    }
+
     @Test void sameKeyAndBodyReturnsTheFirstRecordWithoutCreatingAnother() throws Exception {
         var body = new LinkedHashMap<String, Object>();
         body.put("title", "로컬 메모"); body.put("body", "내용");

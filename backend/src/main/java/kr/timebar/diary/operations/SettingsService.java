@@ -45,7 +45,7 @@ public class SettingsService {
         section(section); var data = FeatureInput.validate(FeatureType.SETTING, body);
         if (!(data.get("value") instanceof Map<?,?>) && !(data.get("value") instanceof List<?>)) FeatureInput.fail("value는 설정 객체 또는 배열이어야 합니다.");
         if (section.equals("security") && data.get("value") instanceof Map<?,?> value && Boolean.TRUE.equals(value.get("twoFactor"))) throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE, "2단계 인증 제공자를 설정해야 합니다.");
-        if (section.equals("work-privacy") && data.get("value") instanceof Map<?,?> value && value.containsKey("portfolioVisibility") && !Set.of("private", "link").contains(value.get("portfolioVisibility"))) FeatureInput.fail("포트폴리오 공개 설정은 private/link입니다. 링크는 별도 발급이 필요합니다.");
+        if (section.equals("work-privacy") && data.get("value") instanceof Map<?,?> value && value.containsKey("portfolioVisibility") && !("private".equals(value.get("portfolioVisibility")) || "link".equals(value.get("portfolioVisibility")))) FeatureInput.fail("포트폴리오 공개 설정은 private/link입니다. 링크는 별도 발급이 필요합니다.");
         if (section.equals("career") && data.get("value") instanceof Map<?,?> value && value.get("goal") != null && !CAREER_GOALS.contains(value.get("goal"))) FeatureInput.fail("커리어 목표 값을 확인해주세요.");
         if (section.equals("start")) validateStart(data.get("value"));
         if (section.equals("dashboard")) validateDashboard(data.get("value"));
@@ -85,7 +85,7 @@ public class SettingsService {
         if (!(value.get("layout") instanceof List<?> layout) || layout.size() > 30) { FeatureInput.fail("홈 위젯 배치는 30개까지의 목록이어야 합니다."); return; }
         for (Object entry : layout) {
             if (!(entry instanceof Map<?,?> widget) || !(widget.get("id") instanceof String id) || !id.matches("[A-Za-z0-9]{1,40}")
-                || !Set.of("sm", "md", "lg").contains(widget.get("size")) || !(widget.get("visible") instanceof Boolean)) FeatureInput.fail("홈 위젯 값을 확인해주세요.");
+                || !(widget.get("size") instanceof String size && Set.of("sm", "md", "lg").contains(size)) || !(widget.get("visible") instanceof Boolean)) FeatureInput.fail("홈 위젯 값을 확인해주세요.");
         }
     }
     /** 카테고리 목록(FD-72). value는 {items:[{id,label,color,subs}]}다. 기록은 분류를 이름으로 저장하므로 이름은 겹칠 수 없다. */
