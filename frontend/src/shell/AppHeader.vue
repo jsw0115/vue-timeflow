@@ -1,12 +1,11 @@
 <script setup>
 // 앱 상단 바: 화면 제목, 화면 대표 행동 자리(#page-actions), 검색·알림·만들기(+)·프로필 메뉴(DESIGN.md 5장 App shell, IA 2-5절).
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { localeState } from '../store/locale'
 import { shellText } from '../features/i18n/locale.mjs'
 import { togglePanel, unreadNotifications } from '../store/people'
 import { session } from '../features/auth/session.js'
-import { adminButton } from '../features/admin/admin.js'
 import AppIcon from '../components/icons/AppIcon.vue'
 import TbRecordingBar from '../design-system/components/TbRecordingBar.vue'
 import { useBackClose } from './backButton.js'
@@ -27,26 +26,6 @@ const locale = computed(() => localeState.locale)
 const t = (key, vars) => shellText(key, locale.value, vars)
 const accountName = computed(() => session.nickname || session.email || t('myAccount'))
 const accountInitial = computed(() => (accountName.value || '나').trim().slice(0, 1).toUpperCase())
-
-// 관리자 콘솔 진입 버튼은 서버가 DB에서 읽어 준 내 역할(/api/auth/me)이 관리자인 계정에만 보인다(IMP-021). 메뉴 숨김은 보안 통제가 아니며 관리자 API는 서버가 매 요청 검사한다
-const canOpenAdmin = computed(() => adminButton.visible)
-/**
- * 관리자 화면은 앱 안(iframe/라우터)에서 열지 않고 별도 창으로 띄운다.
- * 같은 이름("timeflow-admin")으로 열기 때문에, 이미 열려 있으면 새 창을 만들지 않고 그 창으로 포커스가 간다.
- */
-let adminWindow = null
-const router = useRouter()
-// 라우터가 만든 주소(해시 모드면 #/admin)를 지금 주소 기준으로 푼다. file://에서는 origin이 "null"이라 origin 기준은 깨진다
-const adminUrl = (path) => new URL(router.resolve(path).href, window.location.href).href
-function openAdmin(path) {
-  if (adminWindow && !adminWindow.closed) {
-    adminWindow.focus()
-    if (path) adminWindow.location.href = adminUrl(path)
-    return
-  }
-  adminWindow = window.open(adminUrl(path), 'timeflow-admin')
-  adminWindow?.focus()
-}
 
 // 프로필 메뉴(펼침 목록): Esc·바깥 누르기·포커스가 밖으로 나가면 닫고, Esc는 트리거로 포커스를 돌린다
 const menuOpen = ref(false)
@@ -98,8 +77,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
           <router-link v-if="session.userId" to="/settings/profile" class="profile-menu-item"><AppIcon name="user" /><span><b>{{ accountName }}</b><small>{{ session.email || t('viewProfile') }}</small></span></router-link>
           <router-link v-else to="/auth/login" class="profile-menu-item"><AppIcon name="user" /><span><b>{{ t('signIn') }}</b><small>{{ t('signInHelp') }}</small></span></router-link>
           <router-link to="/settings" class="profile-menu-item"><AppIcon name="sliders" /><span>{{ t('settings') }}</span></router-link>
-          <!-- 관리자 콘솔은 사용자 화면과 분리된 별도 창으로 연다 -->
-          <button v-if="canOpenAdmin" type="button" class="profile-menu-item" @click="openAdmin('/admin')"><AppIcon name="shield" /><span>{{ t('adminConsole') }}</span><small class="nav-ext" :aria-label="t('newWindow')"><AppIcon name="external" :size="14" /></small></button>
         </div>
       </div>
     </div>

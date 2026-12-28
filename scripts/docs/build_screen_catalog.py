@@ -6,8 +6,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-# 관리자 화면 경로는 admin/menu.js에 있다
-SOURCES = [ROOT / 'frontend/src/router/index.js', ROOT / 'frontend/src/admin/menu.js']
+# 관리자 화면 경로는 admin/menu.js와 admin/router.js에 있다
+SOURCES = [ROOT / 'frontend/src/router/index.js', ROOT / 'frontend/src/admin/menu.js', ROOT / 'frontend/src/admin/router.js']
 OUTPUT = ROOT / 'docs/product/screen-catalog.md'
 
 

@@ -2,7 +2,7 @@
 import { reactive, watch } from 'vue'
 import { apiRequest } from '../auth/apiRequest.js'
 import { replaceTokens, session, sessionNotice } from '../auth/session.js'
-import { checkAdminAccess, checkAdminRole, createAdminClient } from './adminClient.mjs'
+import { checkAdminAccess, createAdminClient } from './adminClient.mjs'
 
 /** 코드를 한 번 더 확인하는 창(AdminApp.vue). done은 이번에 연 창에서 확인을 마쳤다는 것이다. 428의 까닭을 보이던 화면은 이때 지운다. */
 export const adminVerify = reactive({ open: false, done: false })
@@ -29,24 +29,6 @@ export async function refreshAdminAccess(signedIn) {
   adminAccess.state = result.state
   adminAccess.metrics = result.metrics ?? null
   adminAccess.roles = result.roles ?? []
-}
-
-/**
- * 사용자 화면의 관리자 콘솔 버튼 표시. 같은 계정이면 다시 묻지 않는다(IMP-021).
- * 확인하지 못했으면(연결 실패·서버 오류) 버튼을 숨기고, 다음 화면 이동 때 다시 확인한다.
- */
-export const adminButton = reactive({ visible: false })
-let roleFor
-let roleTicket = 0
-export async function refreshAdminButton(userId) {
-  if (userId === roleFor) return
-  roleFor = userId
-  const ticket = ++roleTicket
-  adminButton.visible = false
-  const result = await checkAdminRole(apiRequest, Boolean(userId))
-  if (ticket !== roleTicket) return
-  adminButton.visible = result === true
-  if (result === null) roleFor = undefined
 }
 
 /** 내 2단계 인증 상태. enabled가 거짓이면(기능을 끈 서버) 2단계 인증 단추와 사용자 관리의 표시를 숨긴다. state는 loading·ready·error다. */

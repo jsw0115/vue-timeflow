@@ -818,7 +818,6 @@ nav button:focus-visible{outline:2px solid var(--color-accent);outline-offset:-2
 .nav-link.active{background:var(--color-surface);color:var(--color-foreground);font-weight:600}
 .nav-link.active .nav-icon{color:var(--color-foreground)}
 .nav-link:focus-visible{outline:2px solid var(--color-accent);outline-offset:-2px}
-.nav-ext{margin-left:auto;font-size:0.75rem;color:var(--color-muted);flex:none}
 
 /* ===== 설정 좌측 메뉴 — 좌측 정렬 ===== */
 /* 구획 이름은 왼쪽에 붙이고 꺾쇠만 오른쪽 끝으로 민다 */

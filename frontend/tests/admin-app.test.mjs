@@ -1,12 +1,13 @@
 // 관리자 앱의 진입점·라우터·빌드가 사용자 앱과 따로 서는지 확인한다.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build, createServer, resolveConfig } from 'vite'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import { reachable } from './helpers/imports.mjs'
 import { load, startSsr, stopSsr } from './helpers/ssr.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -52,20 +53,7 @@ test("'/'와 모르는 주소는 /admin으로 간다", async (t) => {
 })
 
 test('관리자 앱은 사용자 라우터(router/index.js)와 사용자 셸(App.vue)을 가져오지 않는다', () => {
-  const seen = new Set()
-  const follow = (file) => {
-    if (seen.has(file)) return
-    seen.add(file)
-    if (!/\.(vue|m?js)$/.test(file)) return
-    for (const [, spec] of readFileSync(file, 'utf8').matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"?]+)/g)) {
-      const base = resolve(dirname(file), spec)
-      const found = ['', '.js', '.mjs', '.vue', '/index.js'].map((end) => base + end).find((path) => existsSync(path) && statSync(path).isFile())
-      assert.ok(found, `${file}: ${spec}`)
-      follow(found)
-    }
-  }
-  follow(resolve(root, 'src/admin/main.js'))
-  const files = [...seen].map((file) => relative(resolve(root, 'src'), file))
+  const files = reachable('admin/main.js')
   for (const reached of ['AdminApp.vue', 'views/auth/LoginView.vue', 'views/admin/AdminCsView.vue']) assert.ok(files.includes(reached), reached)
   assert.deepEqual(files.filter((file) => file === 'router/index.js' || file === 'App.vue'), [])
 })

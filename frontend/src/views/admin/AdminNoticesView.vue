@@ -8,10 +8,11 @@ import { listFocus } from '../../composables/useOverlayFocus.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { adminRequest } from '../../features/admin/admin.js'
 import { BLOCKED_TOGGLE, adminErrorText, afterBlockedWrite } from '../../features/admin/adminClient.mjs'
-import { NOTICE_FILTERS, createNoticeClient, noticeError, noticeState } from '../../features/notices/notices.mjs'
+import { createNoticeAdminClient } from '../../features/admin/noticeAdmin.mjs'
+import { NOTICE_FILTERS, noticeError, noticeState } from '../../features/notices/notices.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 
-const client = createNoticeClient({ request: adminRequest })
+const client = createNoticeAdminClient({ request: adminRequest })
 // 서버의 사용자 공지 조건은 서울 날짜 기준이다. 관리자 화면도 같은 날짜로 상태를 보인다
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date()) || localDate()
 const notices = ref([])

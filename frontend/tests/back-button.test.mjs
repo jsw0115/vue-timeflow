@@ -162,10 +162,10 @@ test('뒤로 가기 순서', async (t) => {
     assert.deepEqual(await order({ path: '/auth/login', canGoBack: true }), ['back', 'back'])
     assert.deepEqual(await order({ path: '/auth/login' }), ['today', '/'])
   })
-  await t.test('탭 밖 화면(셸 없는 화면·관리자)은 모두 오늘로 간다', async () => {
+  await t.test('탭 밖 화면(셸 없는 화면)은 모두 오늘로 간다', async () => {
     const { router } = await load('router/index.js')
-    const outside = router.getRoutes().filter((route) => route.meta.bare || route.meta.admin).map((route) => route.path.replace(/:\w+\??/, 'x'))
-    assert.ok(outside.length > 15, String(outside.length))
+    const outside = router.getRoutes().filter((route) => route.meta.bare).map((route) => route.path.replace(/:\w+\??/, 'x'))
+    assert.ok(outside.length >= 10, String(outside.length))
     for (const path of outside) assert.deepEqual(await order({ path }), ['today', '/'], path)
   })
 })

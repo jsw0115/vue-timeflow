@@ -83,9 +83,6 @@ import SyncStatusView from '../views/sync/SyncStatusView.vue'
 
 // 설정
 
-// 관리자
-import { adminItems } from '../admin/menu.js'
-
 // 인증/온보딩 · 시스템 (사이드바 없는 bare 레이아웃)
 import LoginView from '../views/auth/LoginView.vue'
 import SignupView from '../features/auth/views/SignupView.vue'
@@ -99,7 +96,6 @@ import DeleteAccountView from '../views/legal/DeleteAccountView.vue'
 
 // 화면 목록서 (기획 카탈로그, 기존 유지)
 import SettingsView from '../views/settings/SettingsView.vue'
-import ScreenDetail from '../views/ScreenDetail.vue'
 import MoreView from '../views/more/MoreView.vue'
 import MentorMeView from '../views/mentor/MentorMeView.vue'
 import NotFoundView from '../views/NotFoundView.vue'
@@ -230,24 +226,12 @@ export const routes = [
     // 오늘(/)과 할 일(/tasks)은 본문 TbPageHeader가 화면의 h1이다(T6·T7). 상단 바는 제목을 그리지 않는다
     meta: { label: item.name, title: item.title, ...(item.path === '/' ? { ownHeading: true } : {}), ...(item.path === '/tasks' ? { ownHeading: true } : {}) },
   })),
-  ...adminItems.map((item) => ({
-    path: item.path,
-    name: item.name,
-    component: item.component,
-    meta: { label: item.name, title: item.title, admin: true, adminRoles: item.roles ?? [] },
-  })),
   ...bareRoutes.map((item) => ({
     path: item.path,
     name: item.name,
     component: item.component,
     meta: { label: item.name, title: item.name, bare: true },
   })),
-  {
-    path: '/screens/:id',
-    name: '화면 상세',
-    component: ScreenDetail,
-    meta: { label: '전체 화면', title: '화면 상세', admin: true, adminRoles: [] },
-  },
   // D-Day 표 보기·삭제. 메뉴에서는 빼고 /dday 화면 머리에서 연다(리다이렉트하지 않는다)
   {
     path: '/events/dday',

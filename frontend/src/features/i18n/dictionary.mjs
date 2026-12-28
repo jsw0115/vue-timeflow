@@ -3381,7 +3381,6 @@ export const EN = {
   "비밀번호에 공백을 넣을 수 없어요.": "Passwords can't contain spaces.",
   "영문·숫자·특수문자 중 2가지 이상을 섞어 주세요.": "Mix at least 2 of letters, numbers and symbols.",
   "서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.": "Couldn't reach the server. Try again shortly.",
-  "{id} 화면 미리보기": "{id} screen preview",
   "주소록에 없는 사용자는 차단할 수 없어요.": "You can't block someone who isn't in your address book.",
   "차단됨": "Blocked",
   "가입": "Joined",

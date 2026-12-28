@@ -46,7 +46,7 @@ test('반려 사유가 비면 요청하지 않고, 증빙을 거절하면 서버
 })
 
 test('메뉴는 선배 심사 역할에게만 보이고, 서버에 연결한 화면이라 시연 안내를 붙이지 않는다', async () => {
-  const { router } = await load('router/index.js')
+  const { router } = await load('admin/router.js')
   const { adminGroups } = await load('admin/menu.js')
   const item = adminGroups.find((group) => group.label === '운영').items.find((entry) => entry.path === '/admin/mentor-review')
   assert.equal(item.name, '선배 심사')

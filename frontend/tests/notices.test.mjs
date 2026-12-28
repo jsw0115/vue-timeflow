@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createNoticeAdminClient } from '../src/features/admin/noticeAdmin.mjs'
 import { createNoticeClient, dismissKey, noticeBody, noticeError, noticeState } from '../src/features/notices/notices.mjs'
 
 test('노출 상태는 서버 사용자 공지 조건과 같다(노출 여부·시작·끝 날짜)', () => {
@@ -26,11 +27,12 @@ test('제목·내용이 있어야 하고 끝나는 날이 시작보다 이르면
 test('관리자 목록은 끝 쪽까지 이어 부르고, 수정·삭제는 받은 version을 보낸다', async () => {
   const sent = []
   const pages = [{ items: Array.from({ length: 100 }, (_, i) => ({ id: 'a' + i })), total: 101 }, { items: [{ id: 'b' }], total: 101 }]
-  const client = createNoticeClient({ request: async (path, options = {}) => { sent.push([options.method ?? 'GET', path, options.body && JSON.parse(options.body)]); return path.includes('page=') ? pages[Number(new URL(path, 'http://x').searchParams.get('page'))] : {} } })
+  const request = async (path, options = {}) => { sent.push([options.method ?? 'GET', path, options.body && JSON.parse(options.body)]); return path.includes('page=') ? pages[Number(new URL(path, 'http://x').searchParams.get('page'))] : {} }
+  const client = createNoticeAdminClient({ request })
   assert.equal((await client.all()).length, 101)
   await client.update({ id: 'n/1', version: 2 }, { title: 't', body: 'b', published: false })
   await client.remove({ id: 'n/1', version: 3 })
-  await client.active()
+  await createNoticeClient({ request }).active()
   assert.deepEqual(sent.slice(3), [ // 앞의 셋은 두 쪽과 첫 쪽 확인
     ['PUT', '/api/admin/notices/n%2F1', { title: 't', body: 'b', published: false, popup: false, version: 2 }],
     ['DELETE', '/api/admin/notices/n%2F1?version=3', undefined],
@@ -41,7 +43,7 @@ test('관리자 목록은 끝 쪽까지 이어 부르고, 수정·삭제는 받�
 test('관리자 공지 화면은 서버를 쓰고, 사용자 앱은 공지를 헤더 아래에 보인다', () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
   const view = read('../src/views/admin/AdminNoticesView.vue')
-  assert.match(view, /createNoticeClient/)
+  assert.match(view, /createNoticeAdminClient\(\{ request: adminRequest \}\)/)
   assert.doesNotMatch(view, /store\/adminOps/)
   assert.match(read('../src/AdminApp.vue'), /SERVER_PATHS = new Set\(\[[^\]]*'\/admin\/notices'/)
   assert.match(read('../src/App.vue'), /<NoticeBanner v-if="!isChat" \/>/)

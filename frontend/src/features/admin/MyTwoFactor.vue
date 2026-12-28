@@ -10,8 +10,8 @@ import TbStateView from '../../design-system/components/TbStateView.vue'
 import { tr } from '../../store/locale'
 import { adminRequest, adminVerify, changeApp, finishCodes, loadTwoFactor, myTwoFactor, renewRecoveryCodes, twoFactorStatus } from './admin.js'
 import { adminErrorText } from './adminClient.mjs'
-import TwoFactorSetup from './TwoFactorSetup.vue'
-import { twoFactorErrorText } from './twoFactor.mjs'
+import TwoFactorSetup from '../auth/TwoFactorSetup.vue'
+import { twoFactorErrorText } from '../auth/twoFactor.mjs'
 
 /** start가 codes면 복구 코드 새로 받기부터 연다. */
 const props = defineProps({ start: { type: String, default: 'menu' } })

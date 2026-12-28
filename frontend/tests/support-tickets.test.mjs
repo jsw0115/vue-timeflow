@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createSupportAdminClient } from '../src/features/admin/ticketAdmin.mjs'
 import { REPLY_TEMPLATES, createSupportClient, daysOpen, isOverdue, sortForTriage, statusLabel, statusOf, ticketMetrics } from '../src/features/support/tickets.mjs'
 
 const NOW = Date.parse('2026-11-21T12:00:00Z')
@@ -23,10 +24,11 @@ test('상태가 없는 새 문의는 접수로 보고, 48시간을 넘긴 미답
 
 test('사용자 문의는 다듬은 제목·내용과 유형(비면 GENERAL)만 보내고, 관리자 답변은 문의 주인·version·상태를 함께 보낸다', async () => {
   const sent = []
-  const client = createSupportClient({ request: async (path, options = {}) => { sent.push({ path, method: options.method ?? 'GET', body: options.body && JSON.parse(options.body) }); return { items: [{ id: 't1' }] } } })
+  const request = async (path, options = {}) => { sent.push({ path, method: options.method ?? 'GET', body: options.body && JSON.parse(options.body) }); return { items: [{ id: 't1' }] } }
+  const client = createSupportClient({ request })
   assert.deepEqual(await client.mine(), [{ id: 't1' }])
   await client.create({ title: ' 알림 ', body: ' 안 와요 ', category: ' ' })
-  await client.reply({ id: 't/1', ownerId: 'u1', version: 3 }, { reply: '확인 중', status: 'IN_PROGRESS' })
+  await createSupportAdminClient({ request }).reply({ id: 't/1', ownerId: 'u1', version: 3 }, { reply: '확인 중', status: 'IN_PROGRESS' })
   assert.deepEqual(sent, [
     { path: '/api/support/tickets?page=0&size=100', method: 'GET', body: undefined },
     { path: '/api/support/tickets', method: 'POST', body: { title: '알림', body: '안 와요', category: 'GENERAL' } },
@@ -47,7 +49,7 @@ test('고객지원·CS 관리 화면은 서버 문의 API를 쓰고 관리 화�
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
   assert.match(read('../src/views/settings/SettingsSupportView.vue'), /createSupportClient/)
   const cs = read('../src/views/admin/AdminCsView.vue')
-  assert.match(cs, /createSupportClient/)
+  assert.match(cs, /createSupportAdminClient\(\{ request: adminRequest \}\)/)
   assert.doesNotMatch(cs, /store\/adminOps/)
   assert.match(read('../src/AdminApp.vue'), /SERVER_PATHS = new Set\(\[[^\]]*'\/admin\/cs'/)
 })

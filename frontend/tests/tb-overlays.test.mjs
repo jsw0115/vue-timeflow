@@ -161,26 +161,30 @@ test('TbConfirmHost: confirmState를 TbDialog로 그리고 확인 true·취소(E
   confirmState.resolve(false); assert.equal(await p, false)
   assert.doesNotMatch(await render('design-system/components/TbConfirmHost.vue'), /role="(?:alert)?dialog"/)
 })
-test('RootApp.vue: TbConfirmHost는 관리자 v-if·사용자 v-else 바깥에 둔다', () => {
-  const root = read('RootApp.vue')
-  assert.match(root, /<AdminApp v-if="isAdmin" \/>\s*<App v-else \/>\s*(?:<!--[^>]*-->\s*)?<TbConfirmHost \/>\s*<\/template>/)
-  assert.match(root, /import TbConfirmHost from '\.\/design-system\/components\/TbConfirmHost\.vue'/)
+test('RootApp.vue·RootAdmin.vue: TbConfirmHost는 셸 선택 바깥에 둔다', () => {
+  for (const [file, shell, path] of [['RootApp.vue', /<App \/>\s*(?:<!--[^>]*-->\s*)?<TbConfirmHost \/>\s*<\/template>/, './'], ['admin/RootAdmin.vue', /<AdminApp v-else \/>\s*<TbConfirmHost \/>\s*<\/template>/, '../']]) {
+    const root = read(file)
+    assert.match(root, shell, file)
+    assert.ok(root.includes(`import TbConfirmHost from '${path}design-system/components/TbConfirmHost.vue'`), file)
+  }
 })
-// 실제 RootApp과 실제 경로표를 SSR로 그린다. 관리자(meta.admin)·셸 밖(bare)·사용자 화면 모두에서 열린 확인이 그려진다
+// 실제 RootApp·RootAdmin과 실제 경로표를 SSR로 그린다. 관리자(meta.admin)·셸 밖(bare)·사용자 화면 모두에서 열린 확인이 그려진다
 test('RootApp SSR: 관리자·bare·사용자 화면 모두 확인 대화상자를 그린다', async () => {
   const { createSSRApp } = await import('vue')
   const { renderToString } = await import('vue/server-renderer')
   const { createRouter, createMemoryHistory } = await import('vue-router')
   const { routes } = await load('router/index.js')
+  const { adminRoutes } = await load('admin/router.js')
   const RootApp = (await load('RootApp.vue')).default
+  const RootAdmin = (await load('admin/RootAdmin.vue')).default
   const { tbConfirm, confirmState } = await load('design-system/components/tbConfirm.js')
-  for (const [url, admin, bare] of [['/admin/content', true, undefined], ['/legal', undefined, true], ['/', undefined, undefined]]) {
-    const router = createRouter({ history: createMemoryHistory(), routes })
+  for (const [url, admin, bare, Root, table] of [['/admin/content', true, undefined, RootAdmin, adminRoutes], ['/legal', undefined, true, RootApp, routes], ['/', undefined, undefined, RootApp, routes]]) {
+    const router = createRouter({ history: createMemoryHistory(), routes: table })
     await router.push(url); await router.isReady()
     assert.equal(router.currentRoute.value.meta.admin, admin, url); assert.equal(router.currentRoute.value.meta.bare, bare, url)
     const p = tbConfirm({ title: `확인 ${url}`, confirmLabel: '실행' })
     const ctx = {}
-    const h = (await renderToString(createSSRApp(RootApp).use(router), ctx)) + (ctx.teleports?.body ?? '')
+    const h = (await renderToString(createSSRApp(Root).use(router), ctx)) + (ctx.teleports?.body ?? '')
     assert.match(h, /role="dialog"/, url); assert.ok(h.includes(`확인 ${url}`), url)
     confirmState.resolve(false); assert.equal(await p, false)
   }

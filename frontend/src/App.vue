@@ -37,7 +37,6 @@ import { session, sessionNotice } from './features/auth/session.js'
 import { everywhere } from './features/auth/logoutEverywhere.js'
 import { translate } from './features/i18n/translate.mjs'
 import { themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
-import { refreshAdminButton } from './features/admin/admin.js'
 import { useRecording } from './features/recording/useRecording.js'
 import { recordingSeconds } from './features/recording/recordingClient.mjs'
 import { clockText } from './features/recording/timer.mjs'
@@ -80,7 +79,6 @@ const now = useNow()
 const todayLabel = computed(() => formatDate(new Date(dayBoundary.today(new Date(now.value)) + 'T12:00:00'), locale.value))
 const currentNav = computed(() => navGroups.flatMap((group) => group.items).find((item) => item.path === route.path))
 const pageName = computed(() => {
-  if (route.path.startsWith('/screens/')) return route.params.id ? tr('{id} 화면 미리보기', { id: route.params.id }) : tr('화면 상세')
   if (route.path === '/') return t('today')
   if (route.path.startsWith('/settings')) return t('settings')
   if (currentNav.value) return navName(currentNav.value, locale.value)
@@ -103,8 +101,6 @@ const pageGroup = computed(() => {
 const pageGroupText = computed(() => groupLabel(pageGroup.value, locale.value))
 // 머리글은 메뉴에 있는 화면·홈·환경설정만 옮긴다. 상세 화면 제목은 한국어 그대로라 그때는 lang을 붙이지 않는다
 const headingLang = computed(() => (locale.value !== 'ko' && (currentNav.value || route.path === '/' || route.path.startsWith('/settings')) ? locale.value : undefined))
-// 관리자 콘솔 진입 버튼은 서버가 DB에서 읽어 준 내 역할(/api/auth/me)이 관리자인 계정에만 보인다(IMP-021). 메뉴 숨김은 보안 통제가 아니며 관리자 API는 서버가 매 요청 검사하고, 콘솔은 들어갈 때 권한을 다시 확인한다(docs/design 03 §8-5, 09 §2)
-watch([() => session.userId, () => route.path], ([id]) => refreshAdminButton(id), { immediate: true })
 function isNavActive(item) {
   if (item.path === '/planner') return ['/planner', '/planner/daily', '/planner/weekly', '/planner/monthly', '/planner/yearly'].includes(route.path)
   return route.path === item.path

@@ -7,8 +7,8 @@ import { dayBoundary } from '../features/records/dayBoundary.mjs'
 import { plannerLanding } from '../store/plannerPreferences'
 import { activeDestination, DESTINATIONS, isDestinationRoot } from './destinations.mjs'
 
-// 탭이 없는 화면(라우터의 meta.bare·meta.admin). 앞 화면이 없으면 더보기가 아니라 오늘로 간다
-const OUTSIDE_TABS = /^\/(auth|system|legal|p|admin|sitemap|screens)(\/|$)/
+// 탭이 없는 화면(라우터의 meta.bare). 앞 화면이 없으면 더보기가 아니라 오늘로 간다
+const OUTSIDE_TABS = /^\/(auth|system|legal|p)(\/|$)/
 
 /** 뒤로 가기 한 번이 할 일을 골라 하나만 한다. */
 export function handleBack({ path, date, canGoBack, closeOverlay, back, go, minimize }) {
