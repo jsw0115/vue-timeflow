@@ -10,7 +10,7 @@
 flowchart LR
     A[GitLab Merge Request] --> B[Vue 및 Java 테스트]
     B --> C[기본 브랜치 병합]
-    C --> D[dist 및 JAR로 이미지 생성]
+    C --> D[dist·dist-admin 및 JAR로 이미지 생성]
     D --> E[Container Registry: commit SHA 태그]
     E --> F[Linux: DB 백업 및 이미지 pull]
     F --> G[Compose health 확인]
@@ -21,10 +21,10 @@ flowchart LR
 | 파일 | 역할 |
 |---|---|
 | [CI 설정](../../.gitlab-ci.yml) | Node 22 웹 테스트·빌드·API 문서 대조, Java 17 Gradle check·bootJar, 기본 브랜치 이미지 생성 |
-| [API Dockerfile](../../infra/deploy/Dockerfile.api), [웹 Dockerfile](../../infra/deploy/Dockerfile.web) | 검증된 JAR·dist 복사, API 비루트 실행, healthcheck |
+| [API Dockerfile](../../infra/deploy/Dockerfile.api), [웹 Dockerfile](../../infra/deploy/Dockerfile.web) | 검증된 JAR·dist·dist-admin 복사, API 비루트 실행, healthcheck |
 | [Compose](../../infra/deploy/compose.yml) | MySQL 8.4·Redis 7.4·API·웹, 영속 볼륨, 의존 서비스 health 대기 |
 | [HTTPS Compose](../../infra/deploy/compose.https.yml), [Caddyfile](../../infra/deploy/Caddyfile) | 도메인 인증서 발급·갱신 및 HTTPS |
-| [Nginx](../../infra/deploy/nginx.conf) | SPA 새로고침, 같은 도메인의 /api, 채팅 SSE, API 교체 후 DNS 재조회 |
+| [Nginx](../../infra/deploy/nginx.conf) | SPA 새로고침, 같은 도메인의 /api, 채팅 SSE, API 교체 후 DNS 재조회. 80번은 /api/admin을 404로 막고 81번은 관리자 화면과 관리자 API를 내준다 |
 | [환경 예시](../../infra/deploy/.env.example) | 이미지 경로·SHA·DB/Redis/JWT 값·도메인 |
 | [릴리스](../../scripts/deploy/release.sh), [백업](../../scripts/deploy/backup.sh), [알림](../../scripts/deploy/alert.sh), [감시](../../scripts/deploy/watch.sh) | 기존 DB 백업, 이미지 교체, health 대기, 성공한 SHA 기록, 멈춤·백업 실패 알림 |
 | [.dockerignore](../../.dockerignore) | 비밀 파일·원본 소스·로컬 DB 백업을 이미지 컨텍스트에서 제외 |
@@ -109,6 +109,7 @@ nano infra/deploy/.env
 | ADMIN_2FA_KEY | 관리자 인증 앱 비밀 값의 암호화 키. UTF-8 32바이트 이상 무작위 값이며 JWT_SECRET과 다르게 만든다. 기능을 꺼도 필요하고, 없으면 Compose·backup.sh·release.sh가 멈춘다 |
 | ADMIN_2FA_ENABLED | 관리자 2단계 인증. 기본 true. 켜고 끄는 순서는 [운영 매뉴얼](../operations/runbook.md#관리자-2단계-인증) |
 | WEB_PORT | 로컬 점검 포트. 기본 8088 |
+| ADMIN_PORT | 관리자 화면 포트. 서버의 127.0.0.1에만 열리며 SSH 터널로 접속한다. 기본 8089. [운영 매뉴얼](../operations/runbook.md#관리자-화면-접속) |
 | APP_DOMAIN | 실제 소유한 도메인 |
 | APP_ORIGIN | 새 서버는 관리자 2단계 인증 등록을 마칠 때까지 http://localhost:8088, 공개할 때 https://<실제 APP_DOMAIN> |
 | HOLIDAYS_REFRESH | 기본 true. 아래 바깥 요청을 막아야 하면 false |

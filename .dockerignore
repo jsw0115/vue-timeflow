@@ -7,6 +7,8 @@
 !frontend/
 !frontend/dist/
 !frontend/dist/**
+!frontend/dist-admin/
+!frontend/dist-admin/**
 !infra/
 !infra/deploy/
 !infra/deploy/nginx.conf

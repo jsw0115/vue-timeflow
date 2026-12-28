@@ -10,8 +10,9 @@ build_linux_web:
     - cd frontend
     - npm ci --no-audit
     - npm run build:web -- --base=/
+    - npm run build:admin -- --base=/
   artifacts:
-    paths: [frontend/dist/]
+    paths: [frontend/dist/, frontend/dist-admin/]
     expire_in: 7 days
   rules:
     - if: '$ENABLE_CONTAINER_BUILD == "true"'
