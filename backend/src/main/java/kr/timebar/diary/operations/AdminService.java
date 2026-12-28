@@ -99,7 +99,8 @@ public class AdminService {
         require(); FeatureInput.keys(body, Set.of("email", "nickname", "password", "currentPassword"));
         confirmPassword(actor, body, "계정 생성");
         String email = FeatureInput.requiredText(body, "email").toLowerCase(Locale.ROOT);
-        if (!email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) FeatureInput.fail("이메일을 확인해주세요.");
+        // 소문자로 바꾸면 길어지는 글자가 있어 저장할 값의 길이를 본다(users.email 255자)
+        if (email.length() > 255 || !email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) FeatureInput.fail("이메일을 확인해주세요.");
         String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다.");
         if (users.existsByEmail(email)) throw new ApiException(ErrorCode.DUPLICATE_EMAIL);
         // 앞뒤 공백을 자르지 않고 정책이 거절하게 한다(SettingsService.password와 같다)

@@ -188,12 +188,6 @@ function removePhoto(i) {
   photos.value.splice(i, 1)
 }
 
-/* 하이라이트 — 이 기록을 따로 모아두는 표시 */
-const highlighted = ref(false)
-function toggleHighlight() {
-  highlighted.value = !highlighted.value
-}
-
 function linkPlannerItem(title) {
   body.value += `${body.value.endsWith('\n') || !body.value ? '' : '\n'}[참조: ${title}]`
 }
@@ -213,11 +207,6 @@ function linkPlannerItem(title) {
   <div class="diary">
     <section class="card editor">
       <EditPresence v-if="entryId" :resource="'diary:' + entryId" />
-      <div class="head">
-        <!-- 날씨 연동이 없어 고정 문구('맑음 · 서울')를 보이던 칩을 뺐다(DESIGN.md 1장 신뢰) -->
-        <span></span>
-        <button type="button" :class="{ 'chip-on': highlighted }" :aria-pressed="highlighted" @click="toggleHighlight">{{ highlighted ? tr('하이라이트로 저장됨') : tr('하이라이트로 저장') }}</button>
-      </div>
       <div class="form-row"><label>{{ tr('기록 날짜') }}<input type="date" v-model="entryDate" /></label><label>{{ tr('제목') }}<input v-model="entryTitle" :placeholder="tr('오늘의 한 줄')" maxlength="200" /></label></div>
       <p v-if="photos.length" class="form-note">{{ tr('사진은 미리보기 전용이며 저장되지 않습니다.') }}</p>
       <div v-if="photos.length" class="diary-photos">

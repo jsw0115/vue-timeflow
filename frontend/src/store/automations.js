@@ -40,8 +40,8 @@ export const AUTOMATION_CATALOG = [
   {
     id: 'weekly-report',
     domain: '리포트',
-    title: '주간 갓생 리포트 이메일 발송',
-    desc: '매주 월요일 오전 9시에 지난주 리포트를 이메일로 보내드려요',
+    title: '주간 갓생 리포트 메일 (준비 중)',
+    desc: '메일을 보내는 기능은 아직 없어요. 켜도 메일은 가지 않아요.',
     icon: '★',
   },
 ]
@@ -50,9 +50,9 @@ function defaultState() {
   const enabled = {}
   const params = {}
   for (const a of AUTOMATION_CATALOG) {
-    // 이미 값이 있는 기능(메모 변환, 정기 리포트)은 기본 ON, 새로 제안하는 기능은 기본 OFF로 시작해
+    // 이미 값이 있는 기능(메모 변환)은 기본 ON, 그 밖에는 기본 OFF로 시작해
     // 사용자가 직접 켜보게 유도한다.
-    enabled[a.id] = ['memo-to-task', 'weekly-report'].includes(a.id)
+    enabled[a.id] = a.id === 'memo-to-task'
     if (a.param) params[a.id] = { [a.param.key]: a.param.default }
   }
   return { enabled, params }

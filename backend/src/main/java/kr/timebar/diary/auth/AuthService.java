@@ -86,7 +86,10 @@ public class AuthService {
         if (userRepository.existsByEmail(email)) {
             throw new ApiException(ErrorCode.DUPLICATE_EMAIL);
         }
-        // DTO의 @Size는 앞뒤 공백까지 세므로 저장할 값으로 확인한다(users.nick 80자)
+        // DTO의 @Size는 앞뒤 공백까지 세므로 저장할 값으로 확인한다(users.email 255자, users.nick 80자)
+        if (email.length() > 255) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "이메일은 최대 255자입니다.");
+        }
         if (request.nickname().trim().length() > 80) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "닉네임은 최대 80자입니다.");
         }

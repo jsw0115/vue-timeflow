@@ -2012,6 +2012,10 @@ verify는 self(직접 인증, 기본) 또는 record(실시간 실제 기록으�
 
 인증은 JWT이며 소스는 RecordsController.java다. 성공 HTTP는 201다.
 
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| header | Idempotency-Key | String | 아니오 | 없음 |
+
 | 본문 필드 | 타입 | 필수 | 제약 |
 |---|---|---|---|
 | title | string | 예 | 길이 ≤ 200 |

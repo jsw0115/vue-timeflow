@@ -92,7 +92,7 @@ public class RecordsController {
     public ApiResponse<?> eventtemplateGet(@PathVariable String id) { return ApiResponse.ok(records.get(CurrentUser.id(), FeatureType.EVENT_TEMPLATE, id)); }
     @PostMapping("/events/templates")
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<?> eventtemplateCreate(@RequestBody Map<String,Object> body) { return ApiResponse.ok(records.create(CurrentUser.id(), FeatureType.EVENT_TEMPLATE, body)); }
+    public ApiResponse<?> eventtemplateCreate(@RequestHeader(value="Idempotency-Key", required=false) String key, @RequestBody Map<String,Object> body) { return ApiResponse.ok(records.create(CurrentUser.id(), FeatureType.EVENT_TEMPLATE, body, key)); }
     @PutMapping("/events/templates/{id}")
     public ApiResponse<?> eventtemplateUpdate(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(records.update(CurrentUser.id(), FeatureType.EVENT_TEMPLATE, id, body)); }
     @DeleteMapping("/events/templates/{id}")

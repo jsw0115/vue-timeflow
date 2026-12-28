@@ -8,13 +8,15 @@ import ListLoadState from '../../components/ListLoadState.vue'
 import { listPending } from '../../features/records/listLoadState.mjs'
 import { moodLabel } from '../../utils/mood.mjs'
 import { openPostComposer } from '../../store/appState'
-import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import RichText from '../../components/RichText.vue'
 import PageActions from '../../components/PageActions.vue'
 import RecordsNav from '../records/RecordsNav.vue'
 const router = useRouter()
 const route = useRoute()
-const month = ref(localDate().slice(0, 7))
+// 기본 달은 계정 시간대·하루 시작 시각의 오늘이다. 달을 고르기 전에는 늦게 온 계정 정보를 따라간다
+const picked = ref(null)
+const month = computed({ get: () => picked.value ?? dayBoundary.today().slice(0, 7), set: (value) => { picked.value = value } })
 watch(() => route.query.month, value => { if (typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)) month.value = value }, { immediate: true })
 const view = ref('목록')
 // 요일 머리글(일요일부터). 2024-01-07은 일요일이다

@@ -75,7 +75,7 @@ const itemsByDate = computed(() => {
     tasks.value.forEach(t => add(t.date, { kind: 'task', title: t.title, meta: t.done ? tr('완료') : categoryText(t.category), link: '/tasks/' + t.id, done: t.done }))
   }
   // 할 일은 검색 색인(내 기록)에도 사본이 있다. '할 일'로 따로 보이므로 넣지 않는다(IMP-059 (5))
-  if (on.value.post) myPosts.value.filter((p) => !p.sourceKey?.startsWith('task:')).forEach((p) => add(postCellDate(p), { kind: 'post', title: p.title, meta: tr(p.kind), link: p.link }))
+  if (on.value.post) myPosts.value.filter((p) => !p.sourceKey?.startsWith('task:')).forEach((p) => add(postCellDate(p, dayBoundary.today), { kind: 'post', title: p.title, meta: tr(p.kind), link: p.link }))
   return map
 })
 

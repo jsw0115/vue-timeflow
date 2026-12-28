@@ -62,7 +62,7 @@ export const SCREENS = [
   { id: 'ROUT-002', name: '루틴 등록/수정', type: 'All', role: '루틴 CRUD/알림/요일', domain: 'ROUT', domainLabel: '루틴', phase: 1, pattern: 'form', existingPath: '/routines' },
   { id: 'ROUT-003', name: '루틴 히스토리', type: 'All', role: '수행 이력/달성률', domain: 'ROUT', domainLabel: '루틴', phase: 1, pattern: 'heatmap', existingPath: '/routines/history' },
   { id: 'DIARY-001', name: '다이어리 목록', type: 'All', role: '일기 캘린더/리스트', domain: 'DIARY', domainLabel: '다이어리', phase: 1, pattern: 'heatmap', existingPath: '/diary' },
-  { id: 'DIARY-002', name: '일간 다이어리', type: 'All', role: '일기/사진/스티커 + 요약/북마크/하이라이트', domain: 'DIARY', domainLabel: '다이어리', phase: 1, pattern: 'editor', existingPath: '/diary/entry' },
+  { id: 'DIARY-002', name: '일간 다이어리', type: 'All', role: '일기/사진/스티커 + 요약/북마크', domain: 'DIARY', domainLabel: '다이어리', phase: 1, pattern: 'editor', existingPath: '/diary/entry' },
   { id: 'DIARY-003', name: '기간 요약', type: 'All', role: '기간 선택 후 요약', domain: 'DIARY', domainLabel: '다이어리', phase: 1, pattern: 'dashboard', existingPath: '/diary/summary' },
   { id: 'MEMO-001', name: '메모 인박스', type: 'All', role: '메모 리스트/필터, 퀵 캡처, Masonry 그리드', domain: 'MEMO', domainLabel: '메모', phase: 1, pattern: 'list-detail', existingPath: '/memos' },
   { id: 'MEMO-002', name: '메모 작성', type: 'All', role: '텍스트/음성/STT', domain: 'MEMO', domainLabel: '메모', phase: 4, pattern: 'editor', existingPath: '/memos' },

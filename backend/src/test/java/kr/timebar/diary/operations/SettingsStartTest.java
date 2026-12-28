@@ -27,6 +27,17 @@ class SettingsStartTest {
         assertEquals(layout, settings.save(me, "dashboard", new HashMap<>(Map.of("value", layout))).get("value"));
     }
 
+    /** IMP-109 ④: 값이 null이면 500이 아니라 입력 오류다. */
+    @Test void rejectsNullSizeAndVisibility() {
+        String me = UUID.randomUUID().toString();
+        var widget = new HashMap<String, Object>(Map.of("id", "career", "visible", true)); widget.put("size", null);
+        var privacy = new HashMap<String, Object>(); privacy.put("portfolioVisibility", null);
+        for (var bad : List.of(Map.entry("dashboard", (Object) Map.of("layout", List.of(widget))), Map.entry("work-privacy", (Object) privacy))) {
+            var error = assertThrows(ApiException.class, () -> settings.save(me, bad.getKey(), new HashMap<>(Map.of("value", bad.getValue()))), bad.getKey());
+            assertEquals(ErrorCode.VALIDATION_FAILED, error.errorCode(), bad.getKey());
+        }
+    }
+
     @Test void rejectsUnknownValues() {
         String me = UUID.randomUUID().toString();
         var eleven = new ArrayList<String>(); for (int i = 0; i < 11; i++) eleven.add("/m" + i);

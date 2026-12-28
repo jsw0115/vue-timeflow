@@ -5952,6 +5952,12 @@
     "route": "/api/events/templates",
     "parameters": [
       {
+        "name": "Idempotency-Key",
+        "type": "String",
+        "location": "header",
+        "required": false
+      },
+      {
         "name": "body",
         "type": "Map<String,Object>",
         "location": "body",

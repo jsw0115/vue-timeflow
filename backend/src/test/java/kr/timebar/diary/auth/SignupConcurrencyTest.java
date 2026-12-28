@@ -46,6 +46,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class SignupConcurrencyTest {
     /** 켜면 두 가입이 모두 이메일 확인을 지난 뒤에 저장한다. AuthService 생성자도 encode를 부르므로 시험 안에서만 켠다. */
     static volatile CyclicBarrier bothChecked;
+    /** 저장할 비밀번호 해시. 열(255자)보다 길게 바꾸면 이메일이 아닌 제약에 걸린다. */
+    static volatile String hash = "hash";
 
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = UserRepository.class)
@@ -61,7 +63,7 @@ class SignupConcurrencyTest {
             PasswordEncoder encoder = mock(PasswordEncoder.class);
             when(encoder.encode(any())).thenAnswer(call -> {
                 if (bothChecked != null) bothChecked.await(10, TimeUnit.SECONDS);
-                return "hash";
+                return hash;
             });
             var properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long");
             return new AuthService(users, tokens, throttles, encoder, new PasswordPolicy(), new JwtTokenProvider(properties), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class));
@@ -70,6 +72,15 @@ class SignupConcurrencyTest {
 
     @Autowired AuthService auth;
     @Autowired UserRepository users;
+
+    /** IMP-109 ③: users.email(255자)보다 긴 이메일은 500이 아니라 입력 오류다. */
+    @Test void emailLongerThanTheColumnIsInputError() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth, users, null, new SignupLimiter())).setControllerAdvice(new ApiExceptionHandler()).build();
+        String email = "a".repeat(64) + "@" + ("b".repeat(63) + ".").repeat(3) + "com";
+        String body = "{\"email\":\"" + email + "\",\"nickname\":\"홍길동\",\"password\":\"right-pass-1\",\"agreeTerms\":true,\"agreePrivacy\":true,\"over14\":true}";
+        var response = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse();
+        assertEquals(400, response.getStatus(), response.getContentAsString(StandardCharsets.UTF_8));
+    }
 
     @Test void concurrentSignupsWithOneEmail() throws Exception {
         var mvc = MockMvcBuilders.standaloneSetup(new AuthController(auth, users, null, new SignupLimiter())).setControllerAdvice(new ApiExceptionHandler()).build();
@@ -94,10 +105,15 @@ class SignupConcurrencyTest {
     }
 
     @Test void otherConstraintFailuresAreNotCalledDuplicateEmail() {
-        // 이메일 열은 255자라 더 긴 값은 이메일 유일 키가 아닌 제약에 걸린다(컨트롤러의 형식 검사를 거치지 않고 부른다)
-        String email = "a".repeat(250) + "@example.com";
+        // 해시 열은 255자라 더 긴 값은 이메일 유일 키가 아닌 제약에 걸린다
+        String email = "long-hash@example.com";
         var request = new SignupRequest(email, "홍길동", "right-pass-1", true, true, true);
-        assertThrows(DataIntegrityViolationException.class, () -> auth.signup(request));
+        hash = "h".repeat(256);
+        try {
+            assertThrows(DataIntegrityViolationException.class, () -> auth.signup(request));
+        } finally {
+            hash = "hash";
+        }
         assertFalse(users.existsByEmail(email));
     }
 
