@@ -67,7 +67,7 @@ const mix = (a, b, weightA) => rgbToHex(hexToRgb(a).map((v, i) => v * weightA + 
 // ---------- 4. 라우터 메뉴 ----------
 function navGroups(source) {
   const start = source.indexOf('export const navGroups = [')
-  const end = source.indexOf('export const adminGroups', start)
+  const end = source.indexOf('\n]\n', start)
   const block = source.slice(start, end)
   const groups = []
   for (const line of block.split('\n')) {

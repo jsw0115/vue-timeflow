@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { adminGroups } from './router'
+import { adminGroups } from './admin/menu.js'
 import AppIcon from './components/icons/AppIcon.vue'
 import BrandMark from './components/brand/BrandMark.vue'
 import { NAV_ICONS } from './components/icons/iconPaths.mjs'
