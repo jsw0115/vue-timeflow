@@ -520,7 +520,7 @@ const operationNotes = {
   'POST /api/work/portfolio-links': '방장이 승인하지 않은 팀 결과물에서 가져온 항목이 있으면 그 제목을 담아 409다(PR-26 ③).',
   'GET /api/admin/users': '회원마다 closed(본인이 탈퇴해 닫힌 계정인지)를 준다. status는 저장된 값 그대로라 닫힌 계정도 ACTIVE일 수 있다. status=ACTIVE로 거른 목록에도 나온다. 관리자 역할이 있는 행에만 twoFactor(인증 앱 등록 여부)가 있다.', 'GET /api/admin/users/{id}': '회원마다 closed(본인이 탈퇴해 닫힌 계정인지)를 준다. status는 저장된 값 그대로라 닫힌 계정도 ACTIVE일 수 있다. 관리자 역할이 있으면 twoFactor(인증 앱 등록 여부)가 있다.',
   'POST /api/auth/login': '성공 응답은 두 모양이고 null인 칸은 보내지 않는다. 토큰을 받는 답은 userId·email·nickname·role·accessToken·refreshToken과 tb_device 쿠키다. 2단계 인증을 켠 서버의 관리자 계정은 비밀번호가 맞아도 토큰과 쿠키가 없고 twoFactor(code는 등록한 계정, setup은 등록 전)와 challenge(10분 확인표)만 받는다. 이어서 /api/auth/2fa/* 를 부른다. 확인표는 access·refresh 토큰이 아니며 다른 API를 열지 못한다.',
-  'POST /api/auth/refresh': '토큰에 실린 2단계 확인 시각은 그대로 옮긴다(시간이 늘지 않는다). 2단계 인증을 켠 서버에서 관리자 계정의 refresh 토큰에 확인 시각이 없으면 401이고 토큰은 소비되지 않는다.',
+  'POST /api/auth/refresh': '토큰에 실린 2단계 확인 시각은 그대로 옮긴다(시간이 늘지 않는다). 2단계 인증을 켠 서버에서 관리자 계정의 refresh 토큰에 확인 시각이 없으면 401이고 토큰은 소비되지 않는다. 이미 교체된 토큰은 교체 뒤 120초 안에 한 번만 같은 후속 토큰을 다시 받는다. 120초가 지나 다시 오면 401이고 그 로그인에서 나온 토큰을 모두 폐기한다.',
   'POST /api/auth/2fa/setup': '등록 전 관리자가 확인표로 인증 앱의 키(Base32)와 otpauth 주소를 받는다. 이미 등록했으면 409다. 확인표가 끝났거나 틀리면 401이다.',
   'POST /api/auth/2fa/confirm': '첫 등록을 마치고 로그인한다. 복구 코드 10개는 이 응답에서만 보인다. tb_device 쿠키를 준다. 코드가 틀리면 400(횟수를 셈), 5번 틀리면 15분 403, 이미 등록했거나 시작한 등록이 없으면 409다.',
   'POST /api/auth/2fa/verify': '코드나 복구 코드로 로그인을 마친다. tb_device 쿠키를 준다. 틀리면 400(횟수를 셈. 401이 아니다), 이미 쓴 앱 코드도 400(세지 않음), 5번 틀리면 15분 403, 등록 전이면 409, 저장한 비밀 값을 풀 수 없으면 앱 코드만 503이다(복구 코드는 통한다). failedBefore는 지난 확인 뒤에 틀린 횟수다.',
