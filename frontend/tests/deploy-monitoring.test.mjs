@@ -402,7 +402,7 @@ test('백업 파일을 좁히지 못하면 폴더를 열지 않고 배포는 계
   assert.match(result.stderr, /infra\/deploy\/backups/)
 })
 
-const WATCHED = `COMPOSE_PROFILES="kuma,watch"\r\nALERT_DISCORD_WEBHOOK_URL="${WEBHOOK}"\r\n`
+const WATCHED = `COMPOSE_PROFILES="kuma,watch" # 감시\r\nALERT_DISCORD_WEBHOOK_URL="${WEBHOOK}"\r\n`
 const NO_ALERT = '백업이 빠져도 알림이 오지 않아요'
 const GONE = "sh '/gone/timebar/scripts/deploy/backup.sh' # timeflow-backup"
 /** 스크립트는 심볼릭 링크를 푼 저장소 경로를 적는다. docker 폴더는 PATH에 있는 그대로다. */
@@ -435,7 +435,7 @@ test('예약이 없으면 한 줄을 등록하고, 다시 실행해도 그대로
 })
 
 test('다른 예약은 글자까지 그대로 둔다', shell, (t) => {
-  const others = `MAILTO=""\n# 매일  밤\t보고서\n5 1 * * *\techo  "50\\%"  \\n > /tmp/x\n\n#0 4 * * * sh scripts/deploy/backup.sh\n# 0 4 * * * ${GONE}\n*/5 * * * * true`
+  const others = `MAILTO=""\n# 매일  밤\t보고서\n5 1 * * *\techo  "50\\%"  \\n > /tmp/x\n\n#0 4 * * * sh scripts/deploy/backup.sh\n# 0 4 * * * ${GONE}\n0 4 * * * /usr/local/bin/other-backup.sh\n0 4 * * * cd /opt/x/scripts/deploy && ./other-backup.sh\n*/5 * * * * true`
   const box = sandbox(t, WATCHED), result = install(box, others)
   assert.deepEqual([result.status, result.writes, result.table], [0, 1, `${others}\n${cronLine(box)}`], result.output)
 })
@@ -450,7 +450,9 @@ test('이 저장소의 백업 예약이 있으면 시각이 달라도 쓰지 않
 
 test('직접 적은 백업 예약이 있으면 보여 주고 바꾸지 않는다', shell, (t) => {
   const box = sandbox(t, WATCHED)
-  for (const line of ['0 3 * * * cd /opt/x && sh scripts/deploy/backup.sh', `0 3 * * * sh '${repoScript(box)}.old'`]) {
+  const shapes = ['cd /opt/x && sh scripts/deploy/backup.sh', 'cd /opt/x/scripts && sh deploy/backup.sh', 'cd /opt/x/scripts/deploy && ./backup.sh',
+    'cd "/opt/x/scripts/deploy"; sh backup.sh', `sh '${repoScript(box)}.old'`]
+  for (const line of shapes.map((command) => `0 4 * * * ${command}`)) {
     // 없어진 저장소의 줄이 함께 있어도 교체하지 않는다
     const table = `15 3 * * 0 ${GONE}\n${line}\n`, result = install(box, table)
     refused(result, table)
@@ -483,7 +485,7 @@ test('지금 예약을 읽지 못하면 아무것도 쓰지 않는다', shell, (
 })
 
 test('감시나 웹훅이 꺼져 있으면 이미 등록된 때에도 알려 준다', shell, (t) => {
-  for (const dotenv of [`COMPOSE_PROFILES=watchdog\nALERT_DISCORD_WEBHOOK_URL=${WEBHOOK}\n`, 'COMPOSE_PROFILES=watch\nALERT_DISCORD_WEBHOOK_URL=\n', 'MYSQL_PASSWORD=fake\n']) {
+  for (const dotenv of [`COMPOSE_PROFILES=watchdog\nALERT_DISCORD_WEBHOOK_URL=${WEBHOOK}\n`, 'COMPOSE_PROFILES=watch\nALERT_DISCORD_WEBHOOK_URL=\n', 'COMPOSE_PROFILES=watch\nALERT_DISCORD_WEBHOOK_URL= # 아직 없음\n', 'MYSQL_PASSWORD=fake\n']) {
     const box = sandbox(t, dotenv)
     for (const writes of [1, 0]) {
       const result = install(box)

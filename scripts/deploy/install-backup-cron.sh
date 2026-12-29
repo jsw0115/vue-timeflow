@@ -18,7 +18,8 @@ case "$script$docker_dir" in *[\'%]*) stop "저장소나 docker 폴더 경로에
     && [ -z "$(find infra/deploy/backups/ -mindepth 1 ! -type l \( -perm -040 -o -perm -004 \))" ] \
     && chmod go+rx infra/deploy/backups; } || stop 'infra/deploy/backups의 권한을 맞추지 못해 등록하지 않았어요.'
 
-setting() { sed -n "s/^$1=//p" infra/deploy/.env | tail -n 1 | tr -d " \r\"'"; }
+# Compose처럼 공백 뒤의 #부터는 설명으로 본다
+setting() { sed -n "s/[[:space:]]#.*//; s/^$1=//p" infra/deploy/.env | tail -n 1 | tr -d " \r\"'"; }
 finish() {
     case ",$(setting COMPOSE_PROFILES)," in *,watch,*) watching=1 ;; *) watching=0 ;; esac
     if [ "$watching" = 0 ] || [ -z "$(setting ALERT_DISCORD_WEBHOOK_URL)" ]; then
@@ -44,7 +45,8 @@ if SCRIPT="$script" awk '
     echo '이미 등록돼 있어요.'
     finish
 fi
-if grep -F 'scripts/deploy/backup.sh' "$work/active" | grep -v '# timeflow-backup$' > "$work/manual"; then
+# 폴더로 옮겨 가서 ./backup.sh나 sh backup.sh로 부르는 줄도 직접 적은 예약이다
+if grep 'scripts.*[^[:alnum:]_-]deploy.*[^[:alnum:]_-]backup\.sh' "$work/active" | grep -v '# timeflow-backup$' > "$work/manual"; then
     cat "$work/manual"
     stop '직접 적은 백업 예약이 있어 아무것도 바꾸지 않았어요.'
 fi
