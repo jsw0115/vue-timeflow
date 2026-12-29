@@ -375,7 +375,7 @@ const responseOverrides = {
   'POST /api/mentor/reports': object({ id: string(26) }, ['id']), 'GET /api/admin/mentor/reports': array(mentorReport),
   'POST /api/admin/mentor/reports/{id}/author': object({ userId: string(36), nickname: string(80) }, ['userId', 'nickname']),
   'PUT /api/admin/mentor/reports/{id}': object({ id: string(26), action: choice('HIDE', 'IGNORE', 'WARN', 'REVOKE') }, ['id', 'action']),
-  'GET /api/admin/monitoring': flexible({ requests: filled({ count: integer(0), serverErrors: integer(0), unavailable: integer(0), averageMs: integer(0), maxMs: integer(0) }) }),
+  'GET /api/admin/monitoring': flexible({ requests: filled({ count: integer(0), serverErrors: integer(0), unavailable: integer(0), averageMs: integer(0), maxMs: integer(0), recentCount: integer(0), medianMs: integer(0), p95Ms: integer(0) }) }),
   'POST /api/auth/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }), 'POST /api/admin/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }),
   'POST /api/auth/2fa/confirm': filled({ ...signedIn, recoveryCodes }),
   'POST /api/auth/2fa/verify': filled({ ...signedIn, ...checked }),

@@ -77,6 +77,9 @@ management:
     # 점이 든 키는 대괄호로 적어야 바인딩된다
     distribution.expiry:
       "[http.server.requests]": 20m
+    # 마지막 1h는 화면에 쓰는 구간이 아니라 최근 창의 전체 건수를 얻는 칸이다
+    distribution.slo:
+      "[http.server.requests]": 10ms,25ms,50ms,100ms,250ms,500ms,1s,2500ms,5s,10s,1h
 
 logging:
   config: classpath:log4j2.xml

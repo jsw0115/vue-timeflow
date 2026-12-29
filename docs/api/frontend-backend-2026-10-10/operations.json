@@ -1066,6 +1066,18 @@
             "maxMs": {
               "type": "integer",
               "minimum": 0
+            },
+            "recentCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "medianMs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "p95Ms": {
+              "type": "integer",
+              "minimum": 0
             }
           },
           "required": [
@@ -1073,7 +1085,10 @@
             "serverErrors",
             "unavailable",
             "averageMs",
-            "maxMs"
+            "maxMs",
+            "recentCount",
+            "medianMs",
+            "p95Ms"
           ],
           "additionalProperties": false
         }
