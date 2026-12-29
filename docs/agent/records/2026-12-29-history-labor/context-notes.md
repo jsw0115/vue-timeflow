@@ -23,6 +23,8 @@
 - `confirm-work`: 공수 항목이 `deleteScopeText('demo')`를 쓴다는 단언과 저장소가 없다는 단언을 지웠다(서버 저장이 생김). 대신 불러오기·확정 해제 확인 창을 표에 더했다(모두 16곳).
 - `doc-export`·`save-blob`·`desktop-save`: 창에서 바로 내보내며 문서 수가 늘던 단언을, 저장한 문서 줄에서 내보내고 문서가 그대로 남는다는 단언으로 바꿨다.
 - `tb-modal-batch2`·`tb-modal-batch3`·`terms-help`: 읽는 파일을 새 컴포넌트로 옮겼다. 인계 창의 `openCreate` 단언은 `pristine`을 처음 값으로 정한다는 단언으로 바꿨다.
+- `back-button`: `/routines/history`를 바로 열었을 때 돌아갈 곳을 `/more`에서 `/tasks`(기록의 첫 화면)로 바꿨다. 위 목적지 변경과 같은 이유다.
+- `selection-aria-pressed-filters`: 기간 고르기의 준비 값 이름을 `PERIODS`에서 `options`로 바꿨다. 시험이 찾는 모양에 맞춰 `PeriodPicker.vue`의 속성 순서도 바꿨다.
 - `inline-style-budget`: 586에서 560으로 낮췄다.
 
 ## 다음 작업·미확인

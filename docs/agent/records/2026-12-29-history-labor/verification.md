@@ -20,7 +20,7 @@
 | `git diff --check` | 0 | PASS | |
 | `docs/design/figma/generate-figma-data.mjs` | - | NOT_RUN | 기준 커밋에서도 생성기가 멈춘다(backlog IMP-120) |
 
-`8888cee5`의 전체 실행에서 시험 2건이 실패했고 `96f12f18`에서 고쳤다. `back-button`은 `/routines/history`의 탭이 더보기에서 할 일로 바뀐 것을, `selection-aria-pressed-filters`는 기간 고르기의 `options`를 반영했다. 위 표는 고친 뒤의 결과다.
+`8888cee5`의 전체 실행에서 시험 2건이 실패했고 `96f12f18`에서 고쳤다. `back-button`은 `/routines/history`의 목적지가 더보기에서 기록(첫 화면 `/tasks`)으로 바뀐 것을, `selection-aria-pressed-filters`는 기간 고르기의 `options`를 반영했다. 위 표는 고친 뒤의 결과다.
 
 - 보안: [security-checklist.md](security-checklist.md). 변경 범위만 보았다.
 - 웹 접근성: REVIEW. 이름·포커스·`aria-invalid`는 시험으로 확인했다. 대비·확대·화면 낭독기는 NOT_RUN.
