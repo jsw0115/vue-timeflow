@@ -100,6 +100,7 @@ export const NAV_EN = {
   '/community/new': ['New community', 'Create a new community'],
   '/community/ranking': ['Ranking', 'Challenge check-in ranking'],
   '/community/challenge': ['Community challenges', 'Challenges you take on with a community'],
+  '/mentors': ['Mentors', 'Ask verified professionals and read their tips'],
   '/sync': ['Sync', 'Sync with external calendars'],
 }
 

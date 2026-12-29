@@ -27,6 +27,12 @@ test('활성 목적지 표(IA 110–114)', () => {
   for (const [p, o, want] of [['/',{},'today'],['/focus',{},'today'],['/planner/daily',{today:t},'today'],['/planner/daily',{date:t,today:t},'today'],['/planner/daily',{date:'2026-01-01',today:t},'planner'],['/planner/weekly',{},'planner'],['/calendar',{},'planner'],['/events',{},'planner'],['/dday/3',{},'planner'],['/events/dday',{},'planner'],['/tasks/5',{},'records'],['/routines',{},'records'],['/memos',{},'records'],['/diary/entry',{},'records'],['/stats/godlife',{},'review'],['/career',{},'more'],['/settings/theme',{},'more'],['/more',{},'more'],['/focus/together',{},'more'],['/work/history',{},'more'],['/routines/history',{},'more'],['/events/templates',{},'planner'],['/diary/summary',{},'records'],['/stats/daily',{},'review'],['/stats/category',{},'review'],['/stats/compare',{},'review']])
     assert.equal(activeDestination(p, o), want, p)
 })
+test('선배는 소셜 메뉴에 보이고 화면이 h1을 직접 쓴다', () => {
+  const social = visibleMenuGroups(navGroups).find((g) => g.label === '소셜')
+  assert.ok(social.items.some((i) => i.path === '/mentors' && i.name === '선배'))
+  const meta = router.resolve('/mentors').meta
+  assert.deepEqual([meta.label, meta.ownHeading], ['선배', true])
+})
 test('숨김 6개(D6·D10)는 메뉴·설정 메뉴·검색에서 빠지고 URL은 남는다', async () => {
   assert.equal(Object.keys(MENU_STATUS).length, 6)
   // 업무 리포트·일정 템플릿·통계 세 화면·기간 요약은 계정의 자료로 만들어 더는 시연이 아니다

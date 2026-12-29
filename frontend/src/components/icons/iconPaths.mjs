@@ -90,6 +90,7 @@ export const NAV_ICONS = {
   '/work': 'briefcase', '/work/log': 'pen', '/work/history': 'archive', '/work/labor': 'calculator', '/work/wbs': 'tree', '/work/wiki': 'bookOpen', '/work/career': 'lock',
   '/share': 'share', '/share/groups': 'users', '/share/visibility': 'eye', '/share/files': 'clip', '/share/preview': 'image', '/share/blocked': 'ban',
   '/address': 'contacts', '/chat': 'message', '/community': 'globe', '/community/new': 'plusSquare', '/community/ranking': 'trophy', '/community/challenge': 'medal',
+  '/mentors': 'users',
   '/sync': 'sync',
   '/admin': 'user', '/admin/cs': 'message', '/admin/billing': 'wallet', '/admin/moderation': 'ban', '/admin/mentor-review': 'success', '/admin/content': 'grid', '/admin/notices': 'bell',
   '/admin/stats': 'bars', '/admin/logs': 'pulse', '/admin/audit': 'history', '/admin/settings': 'sliders', '/sitemap': 'grid',
