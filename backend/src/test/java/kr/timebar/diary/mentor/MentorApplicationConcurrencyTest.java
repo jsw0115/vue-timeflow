@@ -50,7 +50,7 @@ class MentorApplicationConcurrencyTest {
         }
         @Bean JpaTransactionManager transactionManager(EntityManagerFactory factory) { return new JpaTransactionManager(factory); }
         @Bean JdbcTemplate jdbc(DataSource source, EntityManagerFactory schemaFirst) {
-            new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V18__mentor_verification.sql")).execute(source);
+            new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V18__mentor_verification.sql"), new ClassPathResource("db/workspace/V21__mentor_content.sql")).execute(source);
             return new JdbcTemplate(source);
         }
         @Bean UserRoleStore roles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }

@@ -4,6 +4,8 @@
 import { tr } from '../../store/locale'
 import { computed, onMounted, ref } from 'vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import TbTabs from '../../design-system/components/TbTabs.vue'
+import AdminMentorReports from './AdminMentorReports.vue'
 import { adminClient, adminRequest } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import { createModerationClient, decisionLabel, isChatReport, isPending, isPostReport, isUserReport, reportedUser } from '../../features/admin/moderation.mjs'
@@ -28,6 +30,7 @@ onMounted(load)
 const who = (id) => names.value.get(id) ?? tr('계정 {id}', { id: String(id ?? '').slice(0, 8) })
 
 const filter = ref('pending')
+const tab = ref('community')
 const pendingCount = computed(() => reports.value.filter(isPending).length)
 const visible = computed(() => reports.value
   .filter((report) => (filter.value === 'pending' ? isPending(report) : !isPending(report)))
@@ -55,9 +58,11 @@ async function decide(report, action) {
 <template>
   <div class="admin-page-head">
     <div><h2>{{ tr('신고 처리') }}</h2><p>{{ tr('회원이 신고한 글, 댓글, 채팅 메시지, 이용자를 확인하고 처리해요. 처리는 한 번만 할 수 있어요') }}</p></div>
-    <span v-if="status === 'ready'" class="badge" :class="pendingCount ? 'warn' : 'ok'">{{ tr('처리 대기 {n}건', { n: pendingCount }) }}</span>
+    <span v-if="status === 'ready' && tab === 'community'" class="badge" :class="pendingCount ? 'warn' : 'ok'">{{ tr('처리 대기 {n}건', { n: pendingCount }) }}</span>
   </div>
 
+  <TbTabs v-model="tab" :label="tr('신고 종류')" :tabs="[{ id: 'community', label: tr('커뮤니티') }, { id: 'mentor', label: tr('선배') }]">
+  <template #panel-community>
   <p v-if="status === 'loading'" class="input-field-help" role="status">{{ tr('신고를 불러오는 중이에요.') }}</p>
   <div v-else-if="status === 'error'" class="empty-state" role="status"><p>{{ tr(loadError) }}</p><button type="button" class="button-secondary" @click="load">{{ tr('다시 시도') }}</button></div>
   <template v-else>
@@ -100,6 +105,9 @@ async function decide(report, action) {
     </section>
     <p class="form-note mod-foot">{{ tr('글을 지우거나 가리면 쓴 사람에게, 처리를 마치면 신고한 사람에게 알림이 가요. 권리 침해인지 판단하기 어려우면 먼저 가려 두세요. 30일 안에 삭제나 문제없음으로 마쳐야 해요.') }} {{ tr('채팅 메시지는 지울 수 없어요. 필요하면 사용자 관리에서 보낸 계정을 정지한 뒤 조치함을 누르세요.') }}</p>
   </template>
+  </template>
+  <template #panel-mentor><AdminMentorReports /></template>
+  </TbTabs>
 </template>
 
 <style scoped>

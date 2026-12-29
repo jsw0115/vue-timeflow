@@ -64,7 +64,8 @@ class MentorReviewConcurrencyTest {
             new JdbcTemplate(source).execute("CREATE TABLE feature_record(owner_id VARCHAR(36) NOT NULL, kind VARCHAR(40) NOT NULL, record_id VARCHAR(100) NOT NULL, payload LONGTEXT NOT NULL, "
                     + "version BIGINT NOT NULL DEFAULT 1, created_at VARCHAR(40) NOT NULL, updated_at VARCHAR(40) NOT NULL, PRIMARY KEY (owner_id, kind, record_id))");
             new ResourceDatabasePopulator(new ClassPathResource("db/workspace/V14__user_roles.sql"),
-                    new ClassPathResource("db/workspace/V18__mentor_verification.sql")).execute(source);
+                    new ClassPathResource("db/workspace/V18__mentor_verification.sql"),
+                    new ClassPathResource("db/workspace/V21__mentor_content.sql")).execute(source);
             return new JdbcTemplate(source);
         }
         @Bean UserRoleStore roles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
@@ -85,7 +86,7 @@ class MentorReviewConcurrencyTest {
         @Bean MentorReviewService reviews(AdminService admin, UserRepository users, UserRoleStore roles, MentorStore mentors, FeatureStore store, JdbcTemplate jdbc) {
             return new MentorReviewService(admin, users, roles, mentors, store, jdbc);
         }
-        @Bean MentorProfileService profiles(UserRepository users, MentorStore mentors, JdbcTemplate jdbc) { return new MentorProfileService(users, mentors, jdbc); }
+        @Bean MentorProfileService profiles(UserRepository users, MentorStore mentors, JdbcTemplate jdbc) { return new MentorProfileService(users, mentors, new MentorView(users, mentors, jdbc), jdbc); }
     }
 
     @Autowired MentorApplicationService applications;
@@ -120,7 +121,7 @@ class MentorReviewConcurrencyTest {
                     new AuthUserPrincipal(reviewer.getId(), reviewer.getEmail(), "ADMIN", null, null, reviewer.getAuthVersion()), null, List.of()));
             try { reviews.revokeMentor(applicant.getId()); }
             finally { SecurityContextHolder.clearContext(); }
-        }, () -> outcome(() -> profiles.save(applicant.getId(), Map.of("status", "PUBLIC", "version", 0)))));
+        }, () -> outcome(() -> profiles.save(applicant.getId(), Map.of("status", "PUBLIC", "version", 0, "intro", "소개", "topics", List.of("면접"))))));
 
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM mentor_profile WHERE user_id = ?", Integer.class, applicant.getId()));
     }

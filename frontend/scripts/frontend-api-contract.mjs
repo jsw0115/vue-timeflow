@@ -173,6 +173,13 @@ schemas.SignupRequest.properties.password = newPassword
 const challenge = { type: 'string', minLength: 1 }
 const password = { ...string(), minLength: 1 }
 const oneCode = 'code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸다. 둘 다 있거나 없으면 400이다.'
+const mentorJobGroup = choice('개발', '기획', '디자인', '마케팅', '영업', '경영지원', '연구', '기타')
+// 선배 글의 제목·본문·주제·직무. 쓰기와 고치기가 함께 쓴다
+const mentorPostInput = {
+  title: { ...string(100), minLength: 1, description: '앞뒤 공백은 잘라 낸다. 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400.' },
+  body: { ...string(5000), minLength: 1, description: '줄바꿈·탭·U+200D(이모지 잇기)는 남기고 CRLF는 LF로 바꾼다. 그 밖의 검사는 title과 같다.' },
+  topic: choice('면접', '포트폴리오', '이력서', '연봉 협상', '회사 생활', '직무 소개', '법률·세무', '기타'), jobGroup: mentorJobGroup
+}
 // 선배 본인 프로필의 칸. 요청과 응답이 함께 쓰고 비운 칸은 null이다
 const mentorProfileFields = {
   employment: { type: ['string', 'null'], enum: ['재직 중', '퇴사', null] }, jobSub: { type: ['string', 'null'], maxLength: 40 }, industry: { type: ['string', 'null'], maxLength: 40 },
@@ -181,6 +188,11 @@ const mentorProfileFields = {
   showCompany: boolean, showEmployment: boolean, version: integer(0)
 }
 const custom = {
+  'POST /api/mentor/posts': object({ kind: choice('TIP', 'QUESTION'), ...mentorPostInput, anonymous: { type: 'boolean', description: '질문만 익명으로 쓸 수 있고 쓴 뒤 바꾸지 못한다. 팁에 true, 참·거짓이 아닌 값은 400.' } }, ['kind', 'title', 'body', 'topic', 'jobGroup']),
+  'POST /api/mentor/posts/{id}/replies': object({ kind: choice('ANSWER', 'COMMENT'), body: { ...string(5000), minLength: 1, description: '답변 5000자, 댓글 1000자. 검사는 글 본문과 같다.' } }, ['kind', 'body']),
+  'PUT /api/mentor/replies/{id}': object({ body: { ...string(5000), minLength: 1, description: '답변 5000자, 댓글 1000자. 종류는 바꿀 수 없다.' }, version: integer(1) }, ['body', 'version']),
+  'PUT /api/mentor/posts/{id}/accepted': object({ replyId: { type: ['string', 'null'], maxLength: 26, description: '이 질문의 답변 ID. null이면 채택을 푼다. 칸을 빼면 400.' } }, ['replyId']),
+  'PUT /api/mentor/posts/{id}': object({ ...mentorPostInput, version: integer(1) }, ['title', 'body', 'topic', 'jobGroup', 'version']),
   'POST /api/auth/2fa/setup': object({ challenge }, ['challenge']),
   'POST /api/auth/2fa/confirm': object({ challenge, code: string() }, ['challenge', 'code']),
   'POST /api/auth/2fa/verify': { ...object({ challenge, code: string(), recoveryCode: string() }, ['challenge']), description: oneCode },
@@ -230,6 +242,8 @@ const custom = {
   'POST /api/communities/{id}/posts/{postId}/comments/{commentId}/report': { ...object({ reason: string(200) }, ['reason']), description: '댓글 신고. 신고한 댓글은 신고한 사람의 목록에서 빠지고, 같은 댓글을 다시 신고하면 409.' },
   'POST /api/users/{userId}/report': { ...object({ reason: string(200) }, ['reason']), description: '이용자 신고. 운영자가 앞 신고를 처리하기 전에는 409, 자신을 신고하면 400.' },
   'PUT /api/admin/moderation/{id}': { ...object({ userId: string(36), version: integer(1), action: choice('REMOVE', 'HIDE', 'RESOLVE', 'IGNORE') }, ['userId', 'version', 'action']), description: 'REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 나머지는 신고를 끝내고 신고한 사람에게 알린다.' },
+  'POST /api/mentor/reports': object({ targetKind: choice('POST', 'REPLY', 'PROFILE'), targetId: { ...string(36), minLength: 1, description: 'POST·REPLY는 글·답글 ID, PROFILE은 계정 ID.' }, reason: choice('광고·영업', '개인정보 요구', '부적절한 조언', '회사 기밀', '욕설') }, ['targetKind', 'targetId', 'reason']),
+  'PUT /api/admin/mentor/reports/{id}': object({ action: choice('HIDE', 'IGNORE', 'WARN', 'REVOKE') }, ['action']),
   'PUT /api/admin/mentor/applications/{id}': object({ action: choice('APPROVE', 'REJECT'), reason: { ...string(500), description: 'REJECT에서 필수. 앞뒤 공백은 잘라 낸다. 줄바꿈·제어·서식 문자가 있거나 보이는 글자가 없으면 400.' }, version: integer(0) }, ['action', 'version']),
   'PUT /api/routine-records/{id}/history/{date}': object({ completed: boolean, version: integer(1) }, ['completed']),
   'POST /api/settings': ref('SETTINGUpsert'), 'POST /api/settings/{section}': ref('SETTINGUpsert'), 'PUT /api/admin/settings': ref('SETTINGUpsert'),
@@ -238,7 +252,7 @@ const custom = {
   'POST /api/admin/users': { ...object({ email: { type: 'string', format: 'email', maxLength: 200 }, nickname: string(80), password: newPassword, currentPassword: string(72) }, ['email', 'nickname', 'password', 'currentPassword']), description: '최고 관리자만 만든다. 역할은 만든 뒤 PUT /api/admin/users/{id}/roles로 준다(S1). password는 새 계정의 비밀번호다. currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.' },
   'PUT /api/admin/users/{id}': { ...object({ nickname: string(80), status: choice('ACTIVE', 'SUSPENDED', 'DELETED'), currentPassword: string(72) }), description: '정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다.' },
   'POST /api/admin/users/{id}/2fa-reset': object({ currentPassword: string(72) }, ['currentPassword']),
-  'PUT /api/mentor/profile': { ...object({ ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING') }, ['status', 'version']), description: '프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400. intro만 줄바꿈·탭·U+200D(이모지 잇기)를 남기며, 이 문자만 있거나 채움 문자와 섞인 값은 400이다. version은 조회에서 받은 값이다(저장 전에는 0).' },
+  'PUT /api/mentor/profile': { ...object({ ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING') }, ['status', 'version']), description: '프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400. intro만 줄바꿈·탭·U+200D(이모지 잇기)를 남기며, 이 문자만 있거나 채움 문자와 섞인 값은 400이다. PUBLIC 저장에는 intro와 topics 1개 이상이 있어야 하고, 빠지면 빠진 항목을 알리는 400이다. version은 조회에서 받은 값이다(저장 전에는 0).' },
   'PUT /api/admin/users/{id}/roles': { ...object({ roles: { type: 'array', uniqueItems: true, items: choice('SUPER_ADMIN', 'ADMIN_OPS', 'ADMIN_MENTOR_REVIEW', 'ADMIN_CONTENT', 'ADMIN_SYSTEM') }, currentPassword: string(72) }, ['roles', 'currentPassword']), description: '최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1). 역할을 더하든 빼든 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·계정 만들기·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.' },
   'PUT /api/admin/tickets/{id}': object({ userId: string(36), version: integer(1), reply: string(20000), status: choice('OPEN', 'IN_PROGRESS', 'ANSWERED', 'HOLD') }, ['userId', 'version', 'status']),
   'POST /api/support/tickets': ref('TICKETCreate'), 'POST /api/reports/draft': object({ date, category: string() }, ['date']),
@@ -303,23 +317,64 @@ const mentorState = object({
   state: choice('none', 'pending', 'verified', 'expired', 'rejected', 'revoked', 'timedOut'),
   rejectReason: string(500),
   approval: object({ company: string(80), jobGroup: string(10), yearsBand: string(10), expiresAt: instant }, ['company', 'jobGroup', 'yearsBand', 'expiresAt']),
-  pending: object({ createdAt: instant }, ['createdAt'])
-}, ['state'])
+  pending: object({ createdAt: instant }, ['createdAt']),
+  rulesAgreed: boolean
+}, ['state', 'rulesAgreed'])
 const mentorPending = object({
   id: string(26), userId: string(36), nickname: string(80), company: string(80), jobGroup: string(10), yearsBand: string(10), createdAt: instant,
   files: { type: 'array', items: object({ id: string(26), name: string(200), sizeBytes: integer(1, 5242880) }, ['id', 'name', 'sizeBytes']), maxItems: 3 },
   revokedBefore: integer(0), version: integer(0)
 }, ['id', 'userId', 'nickname', 'company', 'jobGroup', 'yearsBand', 'createdAt', 'files', 'revokedBefore', 'version'])
-const mentorRow = object({ userId: string(36), nickname: string(80), company: string(80), expiresAt: instant, reportCount: integer(0) }, ['userId', 'nickname', 'company', 'expiresAt', 'reportCount'])
+const mentorRow = object({ userId: string(36), nickname: string(80), company: string(80), expiresAt: instant, reportCount: { ...integer(0), description: '이름이 보이는 글·답글·프로필이 받은 신고 수(상태와 상관없이). 익명 글은 세지 않는다.' }, withdrawing: boolean }, ['userId', 'nickname', 'company', 'expiresAt', 'reportCount', 'withdrawing'])
+const mentorReport = object({
+  id: string(26), targetKind: choice('POST', 'REPLY', 'PROFILE'), targetId: string(36), reason: choice('광고·영업', '개인정보 요구', '부적절한 조언', '회사 기밀', '욕설'),
+  title: string(100), body: { type: ['string', 'null'], description: '대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열.' }, anonymous: boolean, authorChecked: boolean, purged: { ...boolean, description: '자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·WARN·REVOKE를 할 수 없다.' },
+  author: { ...object({ userId: string(36), nickname: string(80) }, ['userId', 'nickname']), description: '익명이 아닐 때만 있다.' }, createdAt: instant
+}, ['id', 'targetKind', 'targetId', 'reason', 'body', 'anonymous', 'authorChecked', 'purged', 'createdAt'])
 const mentorProfile = object({
   ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING', 'HIDDEN'),
   badge: object({ company: string(80), jobGroup: string(10), yearsBand: string(10), expiresAt: instant }, ['company', 'jobGroup', 'yearsBand', 'expiresAt'])
 }, [...Object.keys(mentorProfileFields), 'status'])
+// 선배 글. 닫힌 작성자와 익명은 kind만 주고 ID·닉네임이 없다
+const mentorAuthor = object({
+  kind: choice('member', 'anonymous', 'asker', 'closed'), userId: string(36), nickname: string(80),
+  badge: object({ state: choice('verified', 'expired'), jobGroup: string(10), yearsBand: string(10), company: string(80) }, ['state', 'jobGroup', 'yearsBand'])
+}, ['kind'])
+const mentorPostItem = {
+  id: string(26), kind: choice('TIP', 'QUESTION'), title: string(100), topic: mentorProfileFields.topics.items, jobGroup: mentorJobGroup,
+  author: mentorAuthor, createdAt: instant, edited: boolean, mine: boolean, answerCount: integer(0), helpfulCount: integer(0), solved: boolean
+}
+// 남이 보는 프로필. 활동에는 작성자 칸이 없고 팁과 답변만 넣는다
+const mentorActivity = { id: string(26), title: string(100), topic: mentorProfileFields.topics.items, jobGroup: mentorJobGroup, createdAt: instant, helpfulCount: integer(0) }
+const mentorAnswerActivity = { ...mentorActivity, postId: string(26), accepted: boolean }
+const mentorPublicProfile = object({
+  userId: string(36), nickname: string(80),
+  badge: object({ state: choice('verified', 'expired'), jobGroup: string(10), yearsBand: string(10), company: { ...string(80), description: '회사 이름을 공개했을 때만 있다.' } }, ['state', 'jobGroup', 'yearsBand']),
+  intro: mentorProfileFields.intro, jobSub: mentorProfileFields.jobSub, industry: mentorProfileFields.industry, companySize: mentorProfileFields.companySize, topics: mentorProfileFields.topics,
+  employment: { type: 'string', enum: ['재직 중', '퇴사'], description: '재직 상태를 공개했을 때만 있다.' },
+  tips: { ...array(object(mentorActivity, Object.keys(mentorActivity))), maxItems: 20 },
+  answers: { ...array(object(mentorAnswerActivity, Object.keys(mentorAnswerActivity))), maxItems: 20, description: 'title·topic·jobGroup·postId는 답변이 달린 질문의 값이다.' }
+}, ['userId', 'nickname', 'badge', 'intro', 'jobSub', 'industry', 'companySize', 'topics', 'tips', 'answers'])
+const mentorPostList = object({ items: { ...array(object(mentorPostItem, Object.keys(mentorPostItem))), maxItems: 20 }, page: integer(0), hasNext: boolean }, ['items', 'page', 'hasNext'])
+const mentorReply = object({
+  id: string(26), kind: choice('ANSWER', 'COMMENT'), body: string(5000), author: mentorAuthor, createdAt: instant, edited: boolean, mine: boolean,
+  accepted: boolean, helpfulCount: integer(0), helped: boolean, version: integer(1)
+}, ['id', 'kind', 'body', 'author', 'createdAt', 'edited', 'mine', 'accepted', 'helpfulCount', 'helped', 'version'])
+const mentorPost = object({ ...mentorPostItem, body: string(5000), version: integer(1), helped: boolean, replies: { type: 'array', items: mentorReply, description: '채택한 답변이 맨 앞, 나머지는 쓴 순서.' } }, [...Object.keys(mentorPostItem), 'body', 'version', 'helped', 'replies'])
+const mentorHelpful = object({ helpfulCount: integer(0), helped: boolean }, ['helpfulCount', 'helped'])
 const responseOverrides = {
+  'PUT /api/mentor/helpful/{kind}/{id}': mentorHelpful, 'DELETE /api/mentor/helpful/{kind}/{id}': mentorHelpful,
+  'GET /api/mentor/questions/similar': { ...array(object({ id: string(26), title: string(100), answerCount: integer(0) }, ['id', 'title', 'answerCount'])), maxItems: 5 },
+  'GET /api/mentor/posts': mentorPostList, 'GET /api/mentor/posts/{id}': mentorPost, 'POST /api/mentor/posts': mentorPost, 'PUT /api/mentor/posts/{id}': mentorPost,
+  'PUT /api/mentor/posts/{id}/accepted': mentorPost, 'POST /api/mentor/posts/{id}/replies': mentorReply, 'PUT /api/mentor/replies/{id}': mentorReply,
   'GET /api/mentor/profile': mentorProfile, 'PUT /api/mentor/profile': mentorProfile,
+  'GET /api/mentor/users/{userId}': mentorPublicProfile,
   'GET /api/mentor/me': mentorState, 'POST /api/mentor/applications': mentorState,
   'GET /api/admin/mentor/applications': array(mentorPending), 'GET /api/admin/mentor/mentors': array(mentorRow),
   'PUT /api/admin/mentor/applications/{id}': object({ id: string(26), status: choice('APPROVED', 'REJECTED') }, ['id', 'status']),
+  'POST /api/mentor/reports': object({ id: string(26) }, ['id']), 'GET /api/admin/mentor/reports': array(mentorReport),
+  'POST /api/admin/mentor/reports/{id}/author': object({ userId: string(36), nickname: string(80) }, ['userId', 'nickname']),
+  'PUT /api/admin/mentor/reports/{id}': object({ id: string(26), action: choice('HIDE', 'IGNORE', 'WARN', 'REVOKE') }, ['id', 'action']),
   'GET /api/admin/monitoring': flexible({ requests: filled({ count: integer(0), serverErrors: integer(0), unavailable: integer(0), averageMs: integer(0), maxMs: integer(0) }) }),
   'POST /api/auth/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }), 'POST /api/admin/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }),
   'POST /api/auth/2fa/confirm': filled({ ...signedIn, recoveryCodes }),
@@ -425,6 +480,24 @@ const operationNotes = {
   'POST /api/mentor/applications': '선배 인증 신청. 모두 검사한 뒤 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. 대기 신청이 있으면 409, 정지·탈퇴 신청 계정은 403. 요청 11 MiB·파일 하나 10 MiB의 서버 상한을 넘으면 검사 전에 413이다. 본문이 더 크면 서버가 연결을 끊어 413 응답을 읽지 못할 수 있다. 기존 승인은 새 신청과 상관없이 그대로다.',
   'GET /api/mentor/profile': '내 선배 프로필. 저장 전에는 DRAFT·version 0이다. 승인받은 적이 없으면 403. badge는 현재 승인의 값이고(만료 포함) 해제돼 승인이 없으면 빠진다.',
   'PUT /api/mentor/profile': '내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400.',
+  'POST /api/mentor/rules/agreement': '선배 글쓰기 규칙에 동의한다. 이미 동의했어도 204다. 정지 계정은 403이고, 탈퇴 신청 중에도 질문·댓글을 쓰려면 동의할 수 있다. 동의 여부는 GET /api/mentor/me의 rulesAgreed다.',
+  'GET /api/mentor/users/{userId}': '남이 보는 선배 프로필. 승인이 있고(만료면 badge.state=expired) 계정이 열려 있으며 소개·답변 주제가 있는 PUBLIC 프로필만 준다. 작성 중·쉬는 중·숨김·해제·닫힌 계정·차단 관계는 404. tips·answers는 보이는 것만 최신순 20개씩이고, 익명 질문과 댓글은 넣지 않는다(남의 익명 질문에 단 답변은 넣는다).',
+  'GET /api/mentor/posts': '보이는 팁·질문을 20개씩 준다. kind는 TIP·QUESTION, sort는 latest(기본)·helpful이고 모르는 값이나 음수 page는 400. q는 제목·본문의 부분 일치이며 %와 _도 글자로 찾는다. 정지·삭제·탈퇴 신청 작성자의 팁은 나오지 않는다. helpfulCount는 팁은 받은 수, 질문은 답변들이 받은 수의 합이다.',
+  'GET /api/mentor/posts/{id}': '글 하나와 답변·댓글. 지웠거나 숨겼거나 작성자 계정이 닫힌 팁은 404. 익명 질문의 작성자는 author.kind=anonymous, 그가 단 답글은 asker이고 둘 다 userId·nickname이 없다.',
+  'POST /api/mentor/posts': '팁·질문 쓰기. 팁은 선배 인증이 만료 전인 계정만 되고 아니면 403. 질문은 로그인한 사용자(탈퇴 신청 중 포함)가 쓰며 지난 24시간에 10개까지(지우거나 숨긴 것도 센다, 넘으면 429). 글쓰기 규칙에 동의하지 않았으면 409. 정지 계정은 403. 모르는 칸·금칙어는 400.',
+  'POST /api/mentor/posts/{id}/replies': '답변·댓글 달기. 답변은 질문에만(팁이면 400) 선배 인증이 만료 전인 계정이 달고, 자기 질문에는 403. 댓글은 팁·질문에 로그인한 사용자(탈퇴 신청 중 포함)가 단다. 규칙에 동의하지 않았으면 409, 없거나 보이지 않는 글은 404.',
+  'PUT /api/mentor/replies/{id}': '내 답변·댓글 고치기. 남의 것은 403, 지웠거나 숨겼거나 글이 보이지 않으면 404, version이 다르면 409. 답변은 선배 인증이 만료 전일 때만 고친다.',
+  'DELETE /api/mentor/replies/{id}': '내 답변·댓글 지우기. 행은 남기고 본문을 비우며 채택한 답변이면 채택을 푼다. 선배 인증이 끝났거나 탈퇴 신청 중이거나 글이 지워졌어도 된다. 남의 것은 403, 이미 지웠거나 숨긴 것은 404.',
+  'PUT /api/mentor/helpful/{kind}/{id}': '남의 팁·답변에 도움됐어요를 남긴다. kind는 TIP·ANSWER이고 다른 값은 400. 다시 보내도 한 사람은 한 번만 센다. 내 글은 400, 없거나 보이지 않는(숨김·지움·차단·닫힌 계정의 팁) 대상은 404, 정지 계정은 403. 지운 질문의 답변은 상세에서 보이므로 된다.',
+  'DELETE /api/mentor/helpful/{kind}/{id}': '내 도움됐어요를 되돌린다. 남긴 적이 없어도 200이고 대상 검사는 PUT과 같다.',
+  'GET /api/mentor/questions/similar': 'title에 든 2자 이상 낱말(서로 다른 앞의 다섯 개)이 제목에 많이 들어간 순, 같으면 최신순으로 다섯 건까지. 보이는 질문만 나오고 지운 질문은 빠진다. 맞는 낱말이 없으면 빈 목록이다.',
+  'POST /api/mentor/reports': '선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 모르는 사유·종류는 400, 정지 계정은 403.',
+  'GET /api/admin/mentor/reports': '대기 중인 선배 신고(오래된 순). ADMIN_OPS만. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.',
+  'POST /api/admin/mentor/reports/{id}/author': '익명 글의 작성자 확인. ADMIN_OPS만. 감사 로그 MENTOR_ANON_AUTHOR_VIEW(대상은 글·답글 ID)를 남긴다. 익명이 아니거나 처리한 신고, 자료를 지운 글은 409.',
+  'PUT /api/admin/mentor/reports/{id}': '신고 처리. ADMIN_OPS만. HIDE(채택한 답변이면 채택을 푼다. 작성자가 지운 글도 숨겨 답변·댓글까지 안 보인다. 지운 답글은 그대로)·IGNORE·WARN(작성자에게 알림)·REVOKE(숨기고 선배 자격 해제). HIDE로 숨겼거나 REVOKE하면 작성자에게 알린다. 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다(대상이 지워졌으면 이미 지워졌다고 알린다). 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.',
+  'PUT /api/mentor/posts/{id}/accepted': '질문자가 답변 하나를 채택하거나 바꾸거나(replyId) 푼다(null). 질문자가 아니면 403, 팁이거나 이 질문의 보이는 답변이 아니면 400.',
+  'PUT /api/mentor/posts/{id}': '내 글 고치기. 남의 글은 403, 없거나 보이지 않는 글은 404, version이 다르면 409. 팁은 선배 인증이 만료 전이고 탈퇴 신청 중이 아닐 때만 고친다. kind·anonymous는 바꿀 수 없고 보내면 400. 정지 계정은 403.',
+  'DELETE /api/mentor/posts/{id}': '내 글 지우기. 행은 남기고 제목·본문을 비운다. 선배 인증이 끝났거나 탈퇴 신청 중이어도 된다. 남의 글은 403, 이미 지웠거나 숨긴 글은 404.',
   'DELETE /api/mentor/applications/pending': '대기 신청을 취소하고 증빙 파일을 지운다. 기존 승인은 그대로다. 대기 신청이 없으면 404, 정지·탈퇴 신청 계정은 403.',
   'GET /api/work/days': 'from~to는 최대 400일. leaves는 기간과 겹치는 연차·반차·휴무 업무 기록이며 취소·다른 담당자 것도 준다(화면이 거른다). holidayYears는 서버가 공휴일 목록을 가진 연도 전부다.',
   'PUT /api/work/logs/{date}': singleDocNote + ' 내용이 같으면 이력을 남기지 않는다.',
@@ -466,7 +539,7 @@ const operationNotes = {
 // 선배 인증 신청은 파일과 글 칸이 모두 multipart 본문이라 쿼리 매개변수로 적지 않는다
 const mentorApply = object({
   files: { type: 'array', items: { type: 'string', format: 'binary' }, minItems: 1, maxItems: 3, description: 'PDF·PNG·JPEG·WebP 1~3개. 한 개 1바이트~5 MiB, 합계 10 MiB. 확장자와 파일 내용의 형식이 모두 맞아야 한다.' },
-  company: { ...string(80), minLength: 1, description: '앞뒤 공백은 잘라 낸다. 제어·서식 문자(폭 없는 문자, 글자 방향 문자)나 줄 구분 문자가 있거나 보이는 글자가 없으면(공백·채움 문자·결합 표시뿐) 400.' }, jobGroup: choice('개발', '기획', '디자인', '마케팅', '영업', '경영지원', '연구', '기타'), yearsBand: choice('1~3년', '4~6년', '7~9년', '10년+'),
+  company: { ...string(80), minLength: 1, description: '앞뒤 공백은 잘라 낸다. 제어·서식 문자(폭 없는 문자, 글자 방향 문자)나 줄 구분 문자가 있거나 보이는 글자가 없으면(공백·채움 문자·결합 표시뿐) 400.' }, jobGroup: mentorJobGroup, yearsBand: choice('1~3년', '4~6년', '7~9년', '10년+'),
   consent: { type: 'boolean', const: true, description: '증빙 파일 수집·이용 동의.' }
 }, ['files', 'company', 'jobGroup', 'yearsBand', 'consent'])
 const paths = {}, contract = []
@@ -507,10 +580,11 @@ for (const operation of operations) {
   const unavailable = external && operation.method !== 'GET'
   const responses = {}
   if (!unavailable) responses[operation.status] = operation.status === 204 ? { description: '본문 없음.' } : { description: external ? '미연결 상태. 연동 성공이 아님.' : successNotes[key] ?? '성공. 세부 정책은 README와 기능 규약을 따른다.', content: { [binary ? 'application/octet-stream' : sse ? 'text/event-stream' : 'application/json']: { schema: binary || sse ? { type: 'string', ...(binary ? { format: 'binary' } : {}) } : envelope(data) } } }
-  const descriptions = { 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 428: '2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.', 429: '열린 채팅 창 한도 초과.', 503: '외부 제공자 및 어댑터 미설정.',
+  const dailyRoute = key === 'POST /api/mentor/posts'
+  const descriptions = { 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 428: '2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.', 429: dailyRoute ? '하루 질문 한도 초과.' : '열린 채팅 창 한도 초과.', 503: '외부 제공자 및 어댑터 미설정.',
     ...(challengeRoute ? { 401: '확인표가 끝났거나 무효(10분, 비밀번호·역할 변경 등). 비밀번호부터 다시 로그인한다.' } : {}),
     ...(twoFactorRoute ? { 403: '역할 부족, 정지 계정, 또는 코드·비밀번호를 여러 번 틀려 잠김.', 503: '2단계 인증을 끈 서버. 코드 확인은 저장한 비밀 값을 풀 수 없을 때도 같다.' } : {}) }
-  for (const status of ['400', ...(publicRoute && !passwordRoute && !challengeRoute && !refreshRoute ? [] : ['401', '403']), '404', '409', ...(checkedRoute ? ['428'] : []), ...(external || operation.controller === 'SettingsController' || twoFactorRoute ? ['503'] : []), ...(sse ? ['429'] : [])]) responses[status] = { description: descriptions[status], content: { 'application/json': { schema: ref('Error') } } }
+  for (const status of ['400', ...(publicRoute && !passwordRoute && !challengeRoute && !refreshRoute ? [] : ['401', '403']), '404', '409', ...(checkedRoute ? ['428'] : []), ...(external || operation.controller === 'SettingsController' || twoFactorRoute ? ['503'] : []), ...(sse || dailyRoute ? ['429'] : [])]) responses[status] = { description: descriptions[status], content: { 'application/json': { schema: ref('Error') } } }
   const specification = { operationId: operation.controller + '_' + operation.method.toLowerCase() + '_' + operation.route.replace(/[^A-Za-z0-9]/g, '_'), tags: [operation.controller], summary: key, ...(operationNotes[key] ? { description: operationNotes[key] } : {}), security: publicRoute ? [] : [{ bearerAuth: [] }], parameters, ...(requestBody ? { requestBody } : {}), responses, 'x-implementation-status': operation.implementationStatus, 'x-source': operation.controller + '.java', 'x-admin-required': operation.route.startsWith('/api/admin/'), 'x-test-evidence': 'verification.md' }
   ;(paths[operation.route] ??= {})[operation.method.toLowerCase()] = specification
   contract.push({ ...operation, ...(mentorForm ? { parameters: [] } : {}), public: publicRoute, requestSchema: request, responseSchema: data, externalBoundary: external })

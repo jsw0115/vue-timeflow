@@ -58,7 +58,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V10__record_link.sql,classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V12__challenge_checkin.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V15__portfolio_attachment.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql",
+                + "classpath:db/workspace/V10__record_link.sql,classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V12__challenge_checkin.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V15__portfolio_attachment.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -210,6 +210,15 @@ class WithdrawalHttpTest {
         assertEquals(201, call(HttpMethod.POST, "/api/work/portfolio", me.access(), Map.of("title", "내 자료", "kind", "사례")).status());
         assertEquals(201, call(HttpMethod.POST, "/api/work/portfolio", stays.access(), Map.of("title", "남는 자료", "kind", "사례")).status());
         jdbc.update("INSERT INTO feature_record(owner_id,kind,record_id,payload,version,created_at,updated_at) VALUES (?,'MODERATION','m1',?,1,'2026','2026')", friend.id(), "{\"messageId\":\"m1\",\"senderId\":\"" + me.id() + "\",\"messageBody\":\"내 채팅\",\"reason\":\"욕설\"}");
+        // 선배 글: 내 팁, 친구가 답한 내 질문, 친구 질문의 채택된 내 답변, 내 프로필 신고
+        String post = "INSERT INTO mentor_post(id,kind,author_id,title,body,topic,job_group,status,accepted_reply_id,created_at) VALUES (?,?,?,'제목','본문','기타','개발','VISIBLE',?,CURRENT_TIMESTAMP)";
+        String reply = "INSERT INTO mentor_reply(id,post_id,author_id,kind,body,status,created_at) VALUES (?,?,?,'ANSWER','답','VISIBLE',CURRENT_TIMESTAMP)";
+        jdbc.update(post, "tip1", "TIP", me.id(), null);
+        jdbc.update(post, "q1", "QUESTION", me.id(), null);
+        jdbc.update(post, "q2", "QUESTION", friend.id(), "a2");
+        jdbc.update(reply, "a1", "q1", friend.id());
+        jdbc.update(reply, "a2", "q2", me.id());
+        jdbc.update("INSERT INTO mentor_report(id,target_kind,target_id,reporter_id,reason,status,created_at) VALUES ('r1','PROFILE',?,?,'SPAM','PENDING',CURRENT_TIMESTAMP)", me.id(), friend.id());
         Instant requested = Instant.parse(withdraw(me, PASSWORD).data().path("requestedAt").asString());
         assertEquals(200, withdraw(stays, PASSWORD).status());
         assertEquals(200, call(HttpMethod.DELETE, WITHDRAWAL, stays.access(), null).status());
@@ -221,6 +230,9 @@ class WithdrawalHttpTest {
         for (String sql : List.of("feature_record WHERE owner_id", "feature_member WHERE user_id", "refresh_token WHERE user_id")) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + sql + "=?", Integer.class, me.id()), sql);
         for (String text : List.of("내 글", "내 댓글", "내 채팅", "친구 댓글", me.email())) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE payload LIKE ?", Integer.class, "%" + text + "%"), text);
         for (String text : List.of("친구 글", "남는 자료", "욕설")) assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE payload LIKE ?", Integer.class, "%" + text + "%"), text);
+        for (String sql : List.of("mentor_post WHERE author_id", "mentor_reply WHERE author_id", "mentor_report WHERE target_id"))
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + sql + "=?", Integer.class, me.id()), sql);
+        assertEquals("q1,q2", jdbc.queryForList("SELECT id FROM mentor_post WHERE accepted_reply_id IS NULL ORDER BY id", String.class).stream().collect(java.util.stream.Collectors.joining(",")));
         var row = jdbc.queryForMap("SELECT * FROM users WHERE id=?", me.id());
         assertEquals("deleted-" + me.id() + "@invalid", row.get("email"));
         assertEquals("탈퇴한 사용자", row.get("nick"));

@@ -4,7 +4,7 @@ import test, { before, after, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { h } from 'vue'
-import { startSsr, stopSsr, load, drawn } from './helpers/ssr.mjs'
+import { startSsr, stopSsr, load, drawn, render } from './helpers/ssr.mjs'
 import { EN } from '../src/features/i18n/dictionary.mjs'
 import { documentLang } from '../src/features/i18n/translatedRoutes.mjs'
 import { createMentorClient, evidenceProblem, JOB_GROUPS, YEARS_BANDS, TOPICS, EMPLOYMENTS, PROFILE_STATUSES } from '../src/features/mentor/mentorClient.mjs'
@@ -269,7 +269,7 @@ test('프로필 저장이 403이면 상태와 프로필을 다시 읽어 배지�
 
   // 만료: 쓰던 글은 남기고 배지만 거둔다
   screen = await save('f-expired')
-  screen.vm.draft.status = 'PUBLIC'
+  Object.assign(screen.vm.draft, { status: 'PUBLIC', topics: ['면접'] })
   intercept = refuse('선배 인증이 유효할 때만 프로필을 공개할 수 있어요.', () => { me = view('expired') })
   await submit(screen)
   assert.match(screen.text(), /유효할 때만 프로필을 공개할 수 있어요/)
@@ -366,6 +366,30 @@ test('프로필은 version과 함께 저장하고, 409면 입력을 남긴 채 �
   assert.doesNotMatch(screen.text(), /저장하지 않았어요/)
 })
 
+test('공개로 저장하려면 소개와 답변 주제가 필요하다고 저장 전에 알리고 보내지 않는다', async () => {
+  me = view('verified')
+  const screen = await open()
+  assert.match(screen.text(), /공개하려면 소개와 답변 주제 1개 이상이 필요해요/, '공개를 고르기 전에도 보인다')
+  screen.vm.draft.status = 'PUBLIC'
+  await flush()
+  for (const [fields, missing] of [[{ intro: ' ', topics: [] }, '소개·답변 주제'], [{ intro: '', topics: ['면접'] }, '소개'], [{ intro: '소개', topics: [] }, '답변 주제']]) {
+    Object.assign(screen.vm.draft, fields)
+    await flush()
+    assert.match(screen.text(), new RegExp(`프로필을 공개하려면 ${missing}가 필요해요`))
+    assert.equal(screen.button('프로필 저장').disabled, true, missing)
+    await submit(screen)
+    assert.equal(sent('PUT profile').length, 0, missing)
+    assert.ok(EN[`프로필을 공개하려면 ${missing}가 필요해요.`], missing)
+  }
+  screen.vm.draft.topics = ['면접']
+  await submit(screen)
+  assert.equal(sent('PUT profile').length, 1)
+  // 작성 중·쉬는 중은 비어 있어도 저장한다
+  Object.assign(screen.vm.draft, { status: 'RESTING', intro: '', topics: [] })
+  await submit(screen)
+  assert.equal(sent('PUT profile').length, 2)
+})
+
 test('만료된 인증은 공개로 저장할 수 없고, 숨긴 프로필은 저장 단추가 없다', async () => {
   me = view('expired')
   profile = { ...blank(), status: 'PUBLIC', version: 2 }
@@ -382,6 +406,7 @@ test('만료된 인증은 공개로 저장할 수 없고, 숨긴 프로필은 �
   profile = { ...blank(), status: 'HIDDEN', version: 3 }
   screen = await open('b')
   assert.match(screen.text(), /관리자가 숨긴 프로필은 바꿀 수 없어요/)
+  assert.doesNotMatch(screen.text(), /공개하려면/)
   assert.equal(screen.button('프로필 저장'), undefined)
 })
 
@@ -401,7 +426,7 @@ test('계정이 바뀌면 쓰던 신청 내용을 비우고 앞 계정의 늦은
 })
 
 test('탈퇴 화면은 인증 중인 사람에게는 자격이 돌아온다고, 심사 중인 사람에게는 신청이 돌아오지 않는다고 따로 알린다', async () => {
-  const verified = '유예 동안에는 새 팁과 답변을 쓸 수 없고, 탈퇴를 취소하면 선배 자격이 돌아와요.'
+  const verified = '탈퇴를 취소하면 선배 자격도 돌아와요.'
   const pending = '심사 중인 선배 신청은 취소되고 증빙은 지워져요. 탈퇴를 취소해도 신청은 돌아오지 않아요.'
   const waiting = { pending: { createdAt: '2026-12-20T03:00:00Z' } }
   for (const [name, mine, shownVerified, shownPending] of [
@@ -415,6 +440,17 @@ test('탈퇴 화면은 인증 중인 사람에게는 자격이 돌아온다고, 
     assert.equal(screen.text().includes(pending), shownPending, `${name}: 신청`)
   }
   assert.ok(verified in EN && pending in EN)
+})
+
+test('탈퇴 화면과 계정 삭제 안내는 누구에게나 유예 중과 삭제 때의 선배 글 처리를 알린다', async () => {
+  const wait = '선배 메뉴에서는 유예 동안 내 선배 프로필과 팁이 다른 사람에게 바로 안 보이고, 이름을 밝힌 질문·답변·댓글은 이름 대신 (이용하지 않는 계정)으로 보여요. 새 팁과 답변은 쓸 수 없고, 탈퇴를 취소하면 돌아와요.'
+  const gone = '자료를 지울 때 선배 프로필과 선배 메뉴에 쓴 글·답변·댓글도 지워요. 다른 사람의 답변이 달린 내 질문은 내용과 작성자를 비운 자리만 남아 답변이 계속 보여요. 내 팁과 답변 없는 질문에 다른 사람이 단 댓글도 함께 지워요.'
+  me = view('none')
+  const screen = await open('w-facts', SECTION)
+  assert.ok(screen.text().includes(wait) && screen.text().includes(gone))
+  const page = await render('views/legal/DeleteAccountView.vue', {}, '/legal/delete-account')
+  assert.ok(page.includes(wait) && page.includes(gone))
+  assert.ok(wait in EN && gone in EN)
 })
 
 test('새 파일은 한국어 설명으로 시작하고 임의 색·px·신호색·브라우저 저장을 쓰지 않는다', () => {

@@ -213,7 +213,12 @@ class MentorProfileTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM mentor_profile", Integer.class));
     }
 
-    private static Map<String, Object> body(String status, long version) { return new LinkedHashMap<>(Map.of("status", status, "version", version)); }
+    private static Map<String, Object> body(String status, long version) {
+        var body = new LinkedHashMap<String, Object>(Map.of("status", status, "version", version));
+        // 공개 저장에는 소개와 답변 주제가 있어야 한다(DEC-248)
+        if (status.equals("PUBLIC")) body.putAll(Map.of("intro", "소개", "topics", List.of("면접")));
+        return body;
+    }
     private ResultActions read() throws Exception { return mvc.perform(get("/api/mentor/profile")); }
     private ResultActions save(Map<String, Object> body) throws Exception {
         return mvc.perform(put("/api/mentor/profile").contentType(MediaType.APPLICATION_JSON).content(new ObjectMapper().writeValueAsString(body)));

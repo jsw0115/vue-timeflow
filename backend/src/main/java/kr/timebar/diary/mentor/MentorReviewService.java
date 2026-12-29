@@ -9,7 +9,6 @@ import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.feature.FeatureStore;
-import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.mentor.MentorStore.ApplicationStatus;
 import kr.timebar.diary.operations.AdminService;
 import kr.timebar.diary.security.CurrentUser;
@@ -83,19 +82,28 @@ public class MentorReviewService {
             row.put("version", rs.getLong("version"));
             return (Map<String, Object>) row;
         });
-        return withNicknames(rows);
+        withNicknames(rows);
+        return rows;
     }
 
-    /** 승인이 있는 계정마다 현재 승인 하나(만료 포함). reportCount는 신고 기능이 생기기 전까지 0이다. */
+    /** 승인이 있는 계정마다 현재 승인 하나(만료 포함). reportCount는 이름이 보이는 글·답글·프로필이 받은 신고 수다. */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> mentors() {
         admin.require(REVIEW);
         var current = new LinkedHashMap<String, Map<String, Object>>(); // 결정 순으로 읽어 마지막 승인이 남는다
         jdbc.query("SELECT user_id, company, expires_at FROM mentor_application WHERE status = 'APPROVED' ORDER BY decided_at, id", rs -> {
             current.put(rs.getString("user_id"), new LinkedHashMap<>(Map.of("userId", rs.getString("user_id"), "company", rs.getString("company"),
-                "expiresAt", instant(rs.getObject("expires_at", LocalDateTime.class)), "reportCount", 0)));
+                "expiresAt", instant(rs.getObject("expires_at", LocalDateTime.class)))));
         });
-        return withNicknames(new ArrayList<>(current.values()));
+        var rows = new ArrayList<Map<String, Object>>(current.values());
+        var accounts = withNicknames(rows);
+        var counts = MentorReportService.namedCounts(jdbc);
+        for (var row : rows) {
+            var account = accounts.get((String) row.get("userId"));
+            row.put("reportCount", counts.getOrDefault((String) row.get("userId"), 0L));
+            row.put("withdrawing", account != null && account.getWithdrawalRequestedUtc() != null);
+        }
+        return rows;
     }
 
     /** 승인·반려. 증빙은 같은 트랜잭션에서 지운다. 이미 결정했거나 버전이 다르면 409다. */
@@ -125,7 +133,7 @@ public class MentorReviewService {
             if (held.add(AccountRole.MENTOR)) roles.replace(userId, held, reviewer);
         }
         mentors.purge(applicationId, now);
-        store.create(userId, FeatureType.NOTIFICATION, Map.of("title", approve ? "선배 인증이 승인됐어요." : "선배 인증이 반려됐어요.", "kind", "선배", "link", "/mentors/me", "read", false));
+        MentorNotices.send(store, userId, approve ? "선배 인증이 승인됐어요." : "선배 인증이 반려됐어요.", "/mentors/me");
         admin.audit(approve ? "MENTOR_APPROVE" : "MENTOR_REJECT", applicationId, Map.of("userId", userId));
         return Map.of("id", applicationId, "status", status.name());
     }
@@ -179,11 +187,15 @@ public class MentorReviewService {
         return reason;
     }
 
-    private List<Map<String, Object>> withNicknames(List<Map<String, Object>> rows) {
-        var names = users.findAllById(rows.stream().map(row -> (String) row.get("userId")).distinct().toList()).stream()
-            .collect(Collectors.toMap(UserEntity::getId, UserEntity::getNickname));
-        for (var row : rows) row.put("nickname", names.getOrDefault((String) row.get("userId"), ""));
-        return rows;
+    /** 행에 닉네임을 넣고 읽은 계정을 돌려준다. */
+    private Map<String, UserEntity> withNicknames(List<Map<String, Object>> rows) {
+        var accounts = users.findAllById(rows.stream().map(row -> (String) row.get("userId")).distinct().toList()).stream()
+            .collect(Collectors.toMap(UserEntity::getId, account -> account));
+        for (var row : rows) {
+            var account = accounts.get((String) row.get("userId"));
+            row.put("nickname", account == null ? "" : account.getNickname());
+        }
+        return accounts;
     }
 
     private static String instant(LocalDateTime utc) {

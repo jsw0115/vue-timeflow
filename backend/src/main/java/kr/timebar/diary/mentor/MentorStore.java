@@ -72,6 +72,11 @@ public class MentorStore {
         return jdbc.queryForObject("SELECT COUNT(*) FROM mentor_application WHERE user_id = ? AND status IN ('APPROVED', 'REVOKED')", Integer.class, userId) > 0;
     }
 
+    /** 글쓰기 규칙에 동의했는지. */
+    public boolean rulesAgreed(String userId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM mentor_rules_agreement WHERE user_id = ?", Integer.class, userId) > 0;
+    }
+
     public boolean activeApproval(String userId, Instant now) {
         return approval(userId).map(found -> found.expiresAt() != null && found.expiresAt().isAfter(now)).orElse(false);
     }

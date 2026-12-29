@@ -11,5 +11,7 @@ public final class MentorValues {
     public static final List<String> EMPLOYMENTS = List.of("재직 중", "퇴사");
     public static final List<String> COMPANY_SIZES = List.of("1~9", "10~99", "100~999", "1000+");
 
+    public static final List<String> REPORT_REASONS = List.of("광고·영업", "개인정보 요구", "부적절한 조언", "회사 기밀", "욕설");
+
     private MentorValues() { }
 }

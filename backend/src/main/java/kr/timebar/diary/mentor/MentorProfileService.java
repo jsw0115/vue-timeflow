@@ -27,11 +27,13 @@ public class MentorProfileService {
 
     private final UserRepository users;
     private final MentorStore mentors;
+    private final MentorView authors;
     private final JdbcTemplate jdbc;
 
-    public MentorProfileService(UserRepository users, MentorStore mentors, JdbcTemplate jdbc) {
+    public MentorProfileService(UserRepository users, MentorStore mentors, MentorView authors, JdbcTemplate jdbc) {
         this.users = users;
         this.mentors = mentors;
+        this.authors = authors;
         this.jdbc = jdbc;
     }
 
@@ -67,6 +69,7 @@ public class MentorProfileService {
         };
         if (status.equals("PUBLIC") && !mentors.active(account, Instant.now()))
             throw new ApiException(ErrorCode.FORBIDDEN, "선배 인증이 유효할 때만 프로필을 공개할 수 있어요.");
+        if (status.equals("PUBLIC")) requireContent((String) values[4], (String) values[5]);
 
         if (stored.isEmpty()) {
             if (version != 0) throw new ApiException(ErrorCode.CONFLICT);
@@ -77,6 +80,42 @@ public class MentorProfileService {
             throw new ApiException(ErrorCode.CONFLICT);
         }
         return view(userId);
+    }
+
+    /**
+     * 남에게 보이는 프로필이 아니면 404다: 공개(PUBLIC)이고 소개·답변 주제가 있으며(DEC-248), 승인(만료 포함)이 있고,
+     * 계정이 활성이며 탈퇴 신청 중이 아니고, 차단 관계가 아니다.
+     */
+    MentorContentService.Reportable visible(String viewer, String asked) {
+        // MySQL은 대소문자가 다른 ID도 같은 행으로 읽고 엔티티는 요청한 ID를 갖는다. 저장된 ID만 쓴다
+        String userId = users.findStoredId(asked).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        var account = users.findById(userId).filter(found -> found.isActive() && found.getWithdrawalRequestedUtc() == null);
+        if (account.isEmpty() || mentors.approval(userId).isEmpty() || jdbc.queryForObject("SELECT COUNT(*) FROM mentor_profile m WHERE m.user_id = ? AND m.status = 'PUBLIC'"
+                + " AND m.intro IS NOT NULL AND m.topics IS NOT NULL AND " + MentorContentService.notBlocked("m.user_id"), Integer.class, userId, viewer, viewer) == 0)
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        return new MentorContentService.Reportable(userId, userId);
+    }
+
+    /** 빈 프로필은 공개하지 않는다(DEC-248). */
+    private static void requireContent(String intro, String topics) {
+        var missing = new java.util.ArrayList<String>();
+        if (intro == null) missing.add("소개");
+        if (topics == null) missing.add("답변 주제");
+        if (!missing.isEmpty()) FeatureInput.fail("프로필을 공개하려면 " + String.join("·", missing) + "가 필요해요.");
+    }
+
+    /** 남이 보는 프로필. {@link #visible}이 아니면 404다. 본인 화면의 값(상태·version·공개 설정)은 주지 않는다. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> publicProfile(String viewer, String asked) {
+        String userId = visible(viewer, asked).id();
+        var author = authors.author(userId, false, "closed", Instant.now());
+        var stored = jdbc.queryForObject("SELECT * FROM mentor_profile WHERE user_id = ?", (rs, row) -> profile(rs), userId);
+        var view = new LinkedHashMap<String, Object>();
+        for (String key : List.of("userId", "nickname", "badge")) view.put(key, author.get(key));
+        for (String key : List.of("intro", "jobSub", "industry", "companySize", "topics")) view.put(key, stored.get(key));
+        if (Boolean.TRUE.equals(stored.get("showEmployment")) && stored.get("employment") != null) view.put("employment", stored.get("employment"));
+        view.putAll(MentorContentService.activity(jdbc, viewer, userId));
+        return view;
     }
 
     private void requireApprovalHistory(String userId) {
@@ -126,7 +165,7 @@ public class MentorProfileService {
     }
 
     /** 직접 쓰는 칸. 회사 이름과 같은 문자를 거절하되 여러 줄 칸은 줄바꿈·탭·U+200D(이모지 잇기)를 남긴다. 비우면 null이다. */
-    private static String text(Map<String, Object> body, String key, String label, int limit, boolean multiline) {
+    static String text(Map<String, Object> body, String key, String label, int limit, boolean multiline) {
         Object value = body.get(key);
         if (value == null) return null;
         if (!(value instanceof String raw)) { FeatureInput.fail(key + "는 문자열이어야 합니다."); return null; }
@@ -136,7 +175,7 @@ public class MentorProfileService {
         if (MentorApplicationService.HIDDEN.matcher(checked).find()) FeatureInput.fail(label + "에는 보이지 않는 문자를 쓸 수 없어요.");
         text = text.strip();
         if (text.isEmpty()) return null;
-        if (MentorApplicationService.BLANK.matcher(checked).matches() || text.length() > limit) FeatureInput.fail(label + "에는 보이는 글자를 " + limit + "자까지 써 주세요.");
+        if (MentorApplicationService.BLANK.matcher(checked).matches() || text.codePointCount(0, text.length()) > limit) FeatureInput.fail(label + "에는 보이는 글자를 " + limit + "자까지 써 주세요.");
         return text;
     }
 

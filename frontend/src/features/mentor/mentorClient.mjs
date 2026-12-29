@@ -1,4 +1,4 @@
-// 선배 인증·본인 프로필 API를 부르고 증빙 파일을 보내기 전에 확인한다. 서버 검사가 기준이며, 너무 큰 요청은 서버가 안내 없이 끊을 수 있다.
+// 선배 인증·프로필·팁·질문·신고 API를 부르고 증빙 파일을 보내기 전에 확인한다. 서버 검사가 기준이며, 너무 큰 요청은 서버가 안내 없이 끊을 수 있다.
 import { ALLOWED_EXTENSIONS, MAX_BYTES } from '../career/portfolioAttachments.mjs'
 
 const MAX_FILES = 3
@@ -29,6 +29,15 @@ export function mentorErrorText(error) {
   return error.message || '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 }
 
+/** 버전이 어긋난 409는 서버가 기본 문구를 준다. 이유를 말하는 409(지운 질문 등)는 그 문구를 그대로 보인다. */
+export const staleError = (error) => error.status === 409 && error.message === '요청이 현재 상태와 충돌합니다.'
+
+const query = (values) => Object.entries(values).filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '' && value !== 0)
+  .map(([key, value]) => `${key}=${encodeURIComponent(String(value).trim())}`).join('&')
+const only = (source, keys) => Object.fromEntries(keys.map((key) => [key, source[key]]))
+const at = encodeURIComponent
+const send = (method, body) => ({ method, ...(body ? { body: JSON.stringify(body) } : {}) })
+
 /** request는 성공 응답의 data를 돌려주고 실패면 status를 담아 던지는 함수(apiRequest)다. */
 export function createMentorClient({ request }) {
   return {
@@ -46,6 +55,22 @@ export function createMentorClient({ request }) {
     },
     cancel: () => request('/api/mentor/applications/pending', { method: 'DELETE' }),
     profile: () => request('/api/mentor/profile'),
-    saveProfile: (draft) => request('/api/mentor/profile', { method: 'PUT', body: JSON.stringify(Object.fromEntries(PROFILE_FIELDS.map((key) => [key, draft[key]]))) }),
+    saveProfile: (draft) => request('/api/mentor/profile', { method: 'PUT', body: JSON.stringify(only(draft, PROFILE_FIELDS)) }),
+
+    // 팁·질문. 서버는 모르는 칸을 거절하므로 받는 칸만 보낸다
+    list: ({ kind, topic, jobGroup, q, sort, page }) => request(`/api/mentor/posts?${query({ kind, topic, jobGroup, q, sort, page })}`),
+    post: (id) => request(`/api/mentor/posts/${at(id)}`),
+    write: (draft) => request('/api/mentor/posts', send('POST', { ...only(draft, ['kind', 'title', 'body', 'topic', 'jobGroup']), anonymous: draft.kind === 'QUESTION' && draft.anonymous === true })),
+    edit: (id, draft) => request(`/api/mentor/posts/${at(id)}`, send('PUT', only(draft, ['title', 'body', 'topic', 'jobGroup', 'version']))),
+    remove: (id) => request(`/api/mentor/posts/${at(id)}`, send('DELETE')),
+    reply: (postId, draft) => request(`/api/mentor/posts/${at(postId)}/replies`, send('POST', only(draft, ['kind', 'body']))),
+    editReply: (id, draft) => request(`/api/mentor/replies/${at(id)}`, send('PUT', only(draft, ['body', 'version']))),
+    removeReply: (id) => request(`/api/mentor/replies/${at(id)}`, send('DELETE')),
+    accept: (postId, replyId) => request(`/api/mentor/posts/${at(postId)}/accepted`, send('PUT', { replyId: replyId ?? null })),
+    helpful: (kind, id, on) => request(`/api/mentor/helpful/${at(kind)}/${at(id)}`, send(on ? 'PUT' : 'DELETE')),
+    similar: (title) => request(`/api/mentor/questions/similar?${query({ title })}`),
+    report: (draft) => request('/api/mentor/reports', send('POST', only(draft, ['targetKind', 'targetId', 'reason']))),
+    publicProfile: (userId) => request(`/api/mentor/users/${at(userId)}`),
+    agreeRules: () => request('/api/mentor/rules/agreement', send('POST')),
   }
 }

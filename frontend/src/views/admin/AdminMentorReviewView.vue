@@ -246,6 +246,7 @@ watch(() => adminVerify.done, (done) => {
       <ul v-else class="review-list" :aria-label="tr('선배 목록')">
         <li v-for="row in mentors" :key="row.userId" class="card review-item">
           <h3>{{ who(row) }}</h3>
+          <TbBadge v-if="row.withdrawing" variant="status" :label="tr('탈퇴 신청 중')" />
           <dl class="review-facts">
             <div><dt>{{ tr('회사') }}</dt><dd>{{ row.company }}</dd></div>
             <div><dt>{{ tr('인증 만료일') }}</dt><dd>{{ date(row.expiresAt) }} <TbBadge v-if="expired(row)" variant="status" :label="tr('만료됨')" /></dd></div>

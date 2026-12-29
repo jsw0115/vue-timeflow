@@ -8,6 +8,7 @@ import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.common.UlidGenerator;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
+import kr.timebar.diary.mentor.MentorContentService;
 import kr.timebar.diary.social.SocialService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,13 +69,14 @@ public class AccountPurge {
     private final RefreshTokenRepository tokens;
     private final LoginThrottleRepository throttles;
     private final SocialService social;
+    private final MentorContentService mentorContent;
     private final FeatureStore store;
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transaction;
 
-    public AccountPurge(UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, SocialService social, FeatureStore store, JdbcTemplate jdbc, ApplicationEventPublisher events, PlatformTransactionManager transactions) {
-        this.users = users; this.tokens = tokens; this.throttles = throttles; this.social = social; this.store = store; this.jdbc = jdbc; this.events = events;
+    public AccountPurge(UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, SocialService social, MentorContentService mentorContent, FeatureStore store, JdbcTemplate jdbc, ApplicationEventPublisher events, PlatformTransactionManager transactions) {
+        this.users = users; this.tokens = tokens; this.throttles = throttles; this.social = social; this.mentorContent = mentorContent; this.store = store; this.jdbc = jdbc; this.events = events;
         this.transaction = new TransactionTemplate(transactions);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -108,6 +110,7 @@ public class AccountPurge {
         String email = account.getEmail();
         social.forget(id);
         clearReportedMessages(id);
+        mentorContent.forget(id);
         for (String sql : OWNED) jdbc.update(sql, id);
         jdbc.update("DELETE FROM login_throttle WHERE key_val = ?", email);
         events.publishEvent(new AccountPurged(id));

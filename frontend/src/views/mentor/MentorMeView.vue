@@ -67,7 +67,14 @@ const statusText = computed(() => {
 })
 
 // 만료된 인증으로는 서버가 공개를 거절한다. 저장값은 바꾸지 않고 사용자가 다른 상태를 고르게 한다
-const publishBlocked = computed(() => me.value?.state === 'expired' && draft.value?.status === 'PUBLIC')
+const expiredPublic = computed(() => me.value?.state === 'expired' && draft.value?.status === 'PUBLIC')
+// 공개에는 소개와 답변 주제가 있어야 한다(DEC-248). 서버가 거절하기 전에 빠진 항목을 알리며 문구는 서버 400과 같다
+const missingText = computed(() => {
+  if (draft.value?.status !== 'PUBLIC') return ''
+  const missing = [!draft.value.intro.trim() && '소개', !draft.value.topics.length && '답변 주제'].filter(Boolean)
+  return missing.length ? `프로필을 공개하려면 ${missing.join('·')}가 필요해요.` : ''
+})
+const publishBlocked = computed(() => expiredPublic.value || !!missingText.value)
 const hidden = computed(() => draft.value?.status === 'HIDDEN')
 const dirty = computed(() => !!draft.value && JSON.stringify(draft.value) !== saved.value)
 
@@ -371,6 +378,7 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener?.('beforeunload', g
               <legend>{{ tr('프로필 상태') }}</legend>
               <label v-for="status in PROFILE_STATUSES" :key="status.id" class="mentor-check"><input v-model="draft.status" type="radio" name="mentor-status" :value="status.id" :disabled="status.id === 'PUBLIC' && me.state === 'expired'" />{{ tr(status.label) }}</label>
               <p v-if="me.state === 'expired'" class="mentor-note">{{ tr('인증이 만료돼 공개로 저장할 수 없어요. 작성 중이나 쉬는 중을 골라 주세요.') }}</p>
+              <p v-else-if="!hidden" class="mentor-note" role="status">{{ tr(missingText || '공개하려면 소개와 답변 주제 1개 이상이 필요해요.') }}</p>
             </fieldset>
           </fieldset>
           <div v-if="conflict" class="mentor-conflict" role="alert">
@@ -381,7 +389,7 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener?.('beforeunload', g
           <p v-if="profileNotice" class="mentor-error" role="alert">{{ tr(profileNotice) }}</p>
           <p v-if="profileDone" class="mentor-note" role="status">{{ tr('프로필을 저장했어요.') }}</p>
           <div v-if="!hidden" class="mentor-actions">
-            <TbButton type="submit" variant="primary" :loading="saving" :disabled="conflict || publishBlocked" :disabled-reason="conflict ? tr('최신 내용을 불러온 뒤 저장할 수 있어요.') : tr('인증이 만료돼 공개로 저장할 수 없어요. 작성 중이나 쉬는 중을 골라 주세요.')">{{ saving ? tr('저장하는 중') : tr('프로필 저장') }}</TbButton>
+            <TbButton type="submit" variant="primary" :loading="saving" :disabled="conflict || publishBlocked" :disabled-reason="conflict ? tr('최신 내용을 불러온 뒤 저장할 수 있어요.') : expiredPublic ? tr('인증이 만료돼 공개로 저장할 수 없어요. 작성 중이나 쉬는 중을 골라 주세요.') : tr(missingText)">{{ saving ? tr('저장하는 중') : tr('프로필 저장') }}</TbButton>
           </div>
         </form>
       </section>

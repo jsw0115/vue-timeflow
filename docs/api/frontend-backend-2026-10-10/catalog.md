@@ -1,6 +1,6 @@
 # API 목록
 
-기준 2026-10-10. 총 396개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
+기준 2026-10-10. 총 414개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
 
 | 메서드 | 경로 | 인증 | 처리 | 소스 |
 |---|---|---|---|---|
@@ -21,6 +21,9 @@
 | GET | `/api/admin/mentor/applications/{id}/evidence/{fileId}` | JWT + ADMIN | 실제 처리 소스 있음 | MentorReviewController |
 | GET | `/api/admin/mentor/mentors` | JWT + ADMIN | 실제 처리 소스 있음 | MentorReviewController |
 | DELETE | `/api/admin/mentor/mentors/{userId}` | JWT + ADMIN | 실제 처리 소스 있음 | MentorReviewController |
+| GET | `/api/admin/mentor/reports` | JWT + ADMIN | 실제 처리 소스 있음 | MentorReportController |
+| PUT | `/api/admin/mentor/reports/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | MentorReportController |
+| POST | `/api/admin/mentor/reports/{id}/author` | JWT + ADMIN | 실제 처리 소스 있음 | MentorReportController |
 | GET | `/api/admin/moderation` | JWT + ADMIN | 실제 처리 소스 있음 | ModerationController |
 | PUT | `/api/admin/moderation/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | ModerationController |
 | GET | `/api/admin/monitoring` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
@@ -178,9 +181,24 @@
 | POST | `/api/memos/stt` | JWT | 외부 연동 경계 | IntegrationController |
 | POST | `/api/mentor/applications` | JWT | 실제 처리 소스 있음 | MentorController |
 | DELETE | `/api/mentor/applications/pending` | JWT | 실제 처리 소스 있음 | MentorController |
+| DELETE | `/api/mentor/helpful/{kind}/{id}` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| PUT | `/api/mentor/helpful/{kind}/{id}` | JWT | 실제 처리 소스 있음 | MentorContentController |
 | GET | `/api/mentor/me` | JWT | 실제 처리 소스 있음 | MentorController |
+| GET | `/api/mentor/posts` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| POST | `/api/mentor/posts` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| DELETE | `/api/mentor/posts/{id}` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| GET | `/api/mentor/posts/{id}` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| PUT | `/api/mentor/posts/{id}` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| PUT | `/api/mentor/posts/{id}/accepted` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| POST | `/api/mentor/posts/{id}/replies` | JWT | 실제 처리 소스 있음 | MentorContentController |
 | GET | `/api/mentor/profile` | JWT | 실제 처리 소스 있음 | MentorController |
 | PUT | `/api/mentor/profile` | JWT | 실제 처리 소스 있음 | MentorController |
+| GET | `/api/mentor/questions/similar` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| DELETE | `/api/mentor/replies/{id}` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| PUT | `/api/mentor/replies/{id}` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| POST | `/api/mentor/reports` | JWT | 실제 처리 소스 있음 | MentorReportController |
+| POST | `/api/mentor/rules/agreement` | JWT | 실제 처리 소스 있음 | MentorContentController |
+| GET | `/api/mentor/users/{userId}` | JWT | 실제 처리 소스 있음 | MentorController |
 | GET | `/api/money/entries` | JWT | 실제 처리 소스 있음 | RecordsController |
 | POST | `/api/money/entries` | JWT | 실제 처리 소스 있음 | RecordsController |
 | DELETE | `/api/money/entries/{id}` | JWT | 실제 처리 소스 있음 | RecordsController |

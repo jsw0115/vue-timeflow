@@ -1,8 +1,8 @@
 {
   "created": "2026-11-22",
-  "history": "수정 이력: 2026-12-27(`users`의 `terms_ver`·`privacy_ver`·`agreed_utc`·`purged_utc` 추가, V20. 전체 마이그레이션을 적용한 격리 DB에서 다시 캡처). 이전: 2026-12-27(`feature_record`의 목록 색인 추가, V19. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).",
-  "status": "상태는 빈 격리 DB에 V20까지 전체 마이그레이션을 적용한 물리 스키마입니다.",
-  "source": "원본은 2026-12-27에 새로 만든 격리 MySQL 8.4 DB입니다. 개발·운영 DB는 읽지 않았고 V20도 적용하지 않았습니다.",
+  "history": "수정 이력: 2026-12-29(`mentor_post`·`mentor_reply`·`mentor_helpful`·`mentor_report`·`mentor_rules_agreement` 추가, V21. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-27(`users`의 `terms_ver`·`privacy_ver`·`agreed_utc`·`purged_utc` 추가, V20. 전체 마이그레이션을 적용한 격리 DB에서 다시 캡처). 이전: 2026-12-27(`feature_record`의 목록 색인 추가, V19. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).",
+  "status": "상태는 빈 격리 DB에 V21까지 전체 마이그레이션을 적용한 물리 스키마입니다.",
+  "source": "원본은 2026-12-29에 새로 만든 격리 MySQL 8.4 DB입니다. 개발·운영 DB는 읽지 않았고 V21도 적용하지 않았습니다.",
   "logical": [
     "- `kind`=`CAREER_HISTORY`는 경력 프로젝트를 고치거나 지우기 전 내용입니다(2026-12-14, 스키마 변경 없음). `record_id`는 `경력ID@버전(10자리)`, `payload`는 `careerId`·`action`(updated·deleted)·`sourceVersion`·`snapshot`이며 시각은 행의 `created_at`입니다. 경력마다 최근 20건만 남기고, 서버의 수정·삭제 처리만 만듭니다. 본인이 지울 수 있고, 내 자료 내보내기에는 들어가며 수동 백업에는 들어가지 않습니다. 문서 버전(`DOC_VERSION`)에 복사된 내용은 이력 지우기로 없어지지 않습니다.",
     "- `kind`=`PORTFOLIO_BUNDLE`은 목적별 포트폴리오 묶음입니다(2026-12-14, 스키마 변경 없음). `payload`는 `title`·`purpose`·`itemIds`이며 `itemIds`의 배열 순서가 보이는 순서입니다. 저장할 때 내 `PORTFOLIO` 항목 ID만 남기고(1~50개), 계정당 20개까지입니다. 20개 상한은 세고 나서 넣는 방식이라 동시 생성이면 넘을 수 있습니다. 항목을 지워도 묶음은 고치지 않고 다음 저장 때 빠집니다. 내 자료 내보내기는 모든 종류를 돌아 함께 나가고, 수동 백업에는 들어가지 않습니다.",
@@ -118,6 +118,75 @@
         "privacy_ver": "가입할 때 동의한 개인정보처리방침의 판(V20)",
         "agreed_utc": "약관과 처리방침에 동의한 UTC 시각(V20)",
         "purged_utc": "탈퇴·삭제 계정의 자료를 지운 UTC 시각. NULL이면 지우지 않음(V20)"
+      }
+    },
+    "mentor_post": {
+      "purpose": "선배 팁과 질문 글",
+      "note": "선배 팁(`TIP`)과 질문(`QUESTION`). 시각은 UTC입니다. 지운 글은 행을 남기고 제목·본문을 비웁니다.",
+      "columns": {
+        "id": "글 ID",
+        "kind": "`TIP`·`QUESTION`",
+        "author_id": "작성자 계정 ID(`users.id`, FK 없음)",
+        "anonymous": "익명 여부. 질문만",
+        "title": "제목",
+        "body": "본문",
+        "topic": "주제",
+        "job_group": "직무 대분류",
+        "status": "`VISIBLE`·`HIDDEN`·`DELETED`",
+        "accepted_reply_id": "채택한 답변 ID",
+        "created_at": "작성 시각",
+        "edited_at": "마지막으로 고친 시각",
+        "version": "낙관적 버전"
+      }
+    },
+    "mentor_reply": {
+      "purpose": "선배 글의 답변·댓글",
+      "note": "질문의 답변과 댓글. 시각은 UTC입니다.",
+      "columns": {
+        "id": "답글 ID",
+        "post_id": "글 ID(`mentor_post.id`, FK 없음)",
+        "author_id": "작성자 계정 ID(`users.id`, FK 없음)",
+        "kind": "`ANSWER`·`COMMENT`",
+        "body": "본문",
+        "status": "`VISIBLE`·`HIDDEN`·`DELETED`",
+        "created_at": "작성 시각",
+        "edited_at": "마지막으로 고친 시각",
+        "version": "낙관적 버전"
+      }
+    },
+    "mentor_helpful": {
+      "purpose": "팁·답변의 도움됐어요",
+      "note": "한 계정이 같은 대상에 한 번입니다.",
+      "columns": {
+        "target_kind": "`TIP`·`ANSWER`",
+        "target_id": "글 또는 답글 ID",
+        "user_id": "누른 계정 ID(`users.id`, FK 없음)"
+      }
+    },
+    "mentor_report": {
+      "purpose": "선배 글·답글·프로필 신고와 처리",
+      "note": "신고와 관리자 처리. 시각은 UTC입니다. 한 계정이 같은 대상을 한 번 신고합니다.",
+      "columns": {
+        "id": "신고 ID",
+        "target_kind": "`TIP`·`QUESTION`·`ANSWER`·`COMMENT`·`PROFILE`",
+        "target_id": "대상 ID. 프로필은 계정 ID",
+        "reporter_id": "신고자 계정 ID(`users.id`, FK 없음)",
+        "reason": "신고 사유",
+        "status": "처리 상태",
+        "handler_id": "처리한 관리자 ID",
+        "action": "처리 방법",
+        "author_checked_by": "익명 글의 작성자를 확인한 관리자 ID",
+        "author_checked_at": "작성자를 확인한 시각",
+        "created_at": "신고 시각",
+        "handled_at": "처리 시각"
+      }
+    },
+    "mentor_rules_agreement": {
+      "purpose": "선배 글쓰기 규칙 동의",
+      "note": "선배 글을 쓰기 전에 계정마다 한 번 받는 동의. 시각은 UTC입니다.",
+      "columns": {
+        "user_id": "동의한 계정 ID(`users.id`, FK 없음)",
+        "agreed_at": "동의 시각"
       }
     }
   }

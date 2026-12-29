@@ -1,0 +1,297 @@
+// 커뮤니티 관리의 선배 탭: 신고 API 경로와 본문, 확인 창, 익명 작성자 확인 전 해제 차단, 영어 문구, 선배 심사의 "탈퇴 신청 중"을 검사한다.
+// 한계: 실제 DOM이 아니라 가짜 렌더러라 포커스 이동·크기·테마는 브라우저에서 확인한다.
+import test, { before, after, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { compile, h } from 'vue'
+import { startSsr, stopSsr, load, drawn } from './helpers/ssr.mjs'
+import { EN } from '../src/features/i18n/dictionary.mjs'
+import { createMentorReportClient } from '../src/features/mentor/mentorReportAdmin.mjs'
+import { describeAudit } from '../src/features/admin/auditLog.mjs'
+
+const VIEW = 'views/admin/AdminMentorReports.vue'
+const read = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
+const flush = async () => { for (let n = 0; n < 12; n++) await new Promise((done) => setImmediate(done)) }
+const row = (more = {}) => ({ id: 'r1', targetKind: 'POST', targetId: 'p1', reason: '욕설', title: '질문 제목', body: '질문 본문', anonymous: false, authorChecked: false, author: { userId: 'u1', nickname: '홍길동' }, createdAt: '2026-12-20T03:00:00Z', ...more })
+const anonymous = (more = {}) => { const { author, ...rest } = row({ anonymous: true, ...more }); return rest }
+
+let rows, calls, intercept, apps
+before(async () => {
+  await startSsr()
+  globalThis.fetch = async (url, { method = 'GET', body } = {}) => {
+    const path = new URL(String(url), 'http://test').pathname.replace('/api/admin/mentor/', '')
+    calls.push([`${method} ${path}`, body && JSON.parse(body)])
+    const answered = intercept?.(`${method} ${path}`)
+    if (answered) return answered
+    if (method === 'GET') return reply(200, rows)
+    if (method === 'POST') return reply(200, { userId: 'u7', nickname: '익명이' })
+    rows = rows.filter((each) => `reports/${each.id}` !== path)
+    return reply(200, {})
+  }
+})
+const reply = (status, data, message) => ({ status, ok: status < 400, json: async () => ({ success: status < 400, data, message }), headers: new Headers({ 'content-type': 'application/json' }) })
+after(stopSsr)
+beforeEach(async () => {
+  rows = [row()]; calls = []; intercept = null; apps = []
+  globalThis.document = { body: { appendChild() {} }, activeElement: null, querySelectorAll: () => [], querySelector: () => null }
+  globalThis.Document = globalThis.ShadowRoot = class {}
+  await signIn('admin')
+})
+afterEach(async () => {
+  for (const app of apps.splice(0)) app.unmount()
+  const { confirmState } = await load('design-system/components/tbConfirm.js')
+  confirmState.resolve?.(false)
+  await signIn(undefined)
+})
+async function signIn(userId) {
+  const { session } = await load('features/auth/session.js')
+  Object.assign(session, { accessToken: userId, email: userId && `${userId}@example.com` })
+  session.userId = userId
+}
+const STUBS = {
+  TbStateView: { props: ['state', 'title', 'body', 'action'], setup: (p) => () => h('div', [h('p', p.title), p.action?.onClick && h('button', { onClick: p.action.onClick }, p.action.label)]) },
+  TbBadge: { props: ['label', 'variant'], setup: (p) => () => h('span', p.label) },
+  TbButton: { props: ['type', 'variant', 'loading', 'disabled', 'disabledReason'], setup: (p, { slots }) => () => h('button', { disabled: !!p.disabled, reason: p.disabled ? p.disabledReason : undefined }, slots.default?.()) },
+}
+async function open() {
+  const screen = await drawn(VIEW, {}, STUBS)
+  apps.push(screen.app)
+  await flush()
+  const text = (el) => [el, ...el.kids].map((kid) => kid.text).join('').trim()
+  const button = (label) => screen.find('button').find((each) => text(each) === label)
+  return { ...screen, button, press: async (label) => { const found = button(label); assert.ok(found, label); found.on.click(); await flush() } }
+}
+async function confirmation() { const { confirmState } = await load('design-system/components/tbConfirm.js'); return confirmState }
+async function answer(agreed) { (await confirmation()).resolve(agreed); await flush() }
+const sent = (name) => calls.filter(([call]) => call === name)
+
+test('클라이언트는 정해진 경로·메서드·본문으로 부른다', async () => {
+  const seen = []
+  const client = createMentorReportClient({ request: async (path, options) => { seen.push([options?.method ?? 'GET', path, options?.body && JSON.parse(options.body)]); return [] } })
+  await client.list()
+  await client.author('r/1')
+  await client.handle('r/1', 'HIDE')
+  assert.deepEqual(seen, [
+    ['GET', '/api/admin/mentor/reports', undefined],
+    ['POST', '/api/admin/mentor/reports/r%2F1/author', undefined],
+    ['PUT', '/api/admin/mentor/reports/r%2F1', { action: 'HIDE' }],
+  ])
+})
+
+test('숨김과 자격 해제는 확인한 뒤에만 보내고, 경고와 무시는 바로 보낸다', async () => {
+  for (const [label, action] of [['숨김', 'HIDE'], ['자격 해제', 'REVOKE']]) {
+    rows = [row()]; calls = []
+    const screen = await open()
+    await screen.press(label)
+    assert.ok((await confirmation()).opts.title)
+    assert.match((await confirmation()).opts.description, /답변과 댓글도 안 보여요/)
+    await answer(false)
+    assert.equal(sent('PUT reports/r1').length, 0)
+    await screen.press(label)
+    await answer(true)
+    assert.deepEqual(sent('PUT reports/r1')[0][1], { action })
+    assert.equal(sent('GET reports').length, 2)
+  }
+  for (const [label, action] of [['경고', 'WARN'], ['무시', 'IGNORE']]) {
+    rows = [row()]; calls = []
+    const screen = await open()
+    await screen.press(label)
+    assert.deepEqual(sent('PUT reports/r1')[0][1], { action })
+    assert.match(screen.text(), /처리할 선배 신고가 없어요/)
+  }
+})
+
+test('익명 신고는 작성자를 확인하기 전에는 해제할 수 없고, 확인한 이름은 그때만 보인다', async () => {
+  rows = [anonymous()]
+  const screen = await open()
+  assert.match(screen.text(), /익명/)
+  assert.doesNotMatch(screen.text(), /홍길동|익명이/)
+  assert.equal(screen.button('자격 해제').disabled, true)
+  assert.match(screen.text(), /작성자를 확인한 뒤에 자격을 해제할 수 있어요/)
+  await screen.press('작성자 확인')
+  assert.equal(sent('POST reports/r1/author').length, 1)
+  assert.match(screen.text(), /익명이/)
+  assert.equal(screen.button('자격 해제').disabled, false)
+})
+
+test('이미 확인한 신고를 다시 불러오면 해제할 수 있고, 이름은 다시 확인해야 보인다', async () => {
+  rows = [anonymous({ authorChecked: true })]
+  const screen = await open()
+  assert.equal(screen.button('자격 해제').disabled, false)
+  assert.ok(screen.button('작성자 확인'))
+})
+
+test('다른 관리자가 뒤에 확인해 해제가 거절되면 다시 확인할 수 있다', async () => {
+  rows = [anonymous()]
+  const screen = await open()
+  await screen.press('작성자 확인')
+  intercept = (call) => call === 'PUT reports/r1' && reply(409, null, '익명 글은 작성자를 확인한 뒤에 자격을 해제할 수 있어요.')
+  await screen.press('자격 해제')
+  await answer(true)
+  assert.ok(screen.button('작성자 확인'))
+  assert.equal(screen.button('자격 해제').disabled, true)
+  assert.doesNotMatch(screen.text(), /익명이/)
+})
+
+/** drawn()처럼 SFC의 template을 브라우저용으로 엮은 실제 하위 컴포넌트. */
+async function real(file) {
+  const sfc = (await load(file)).default, source = read(file)
+  const setup = (props, context) => { const { __isScriptSetup, ...state } = Object.getOwnPropertyDescriptors(sfc.setup(props, context)); return Object.defineProperties({}, state) }
+  return { ...sfc, ssrRender: undefined, setup, render: compile(source.slice(source.indexOf('<template>') + 10, source.lastIndexOf('</template>'))) }
+}
+
+test('누른 버튼이 사라지면 다음 행(버튼이 아니라 행 자체)이나 제목으로, 작성자 확인 뒤에는 그 행의 자격 해제로 포커스를 옮긴다', async () => {
+  for (const [label, confirms] of [['숨김', true], ['경고', false], ['자격 해제', true], ['무시', false]]) {
+    rows = [row(), row({ id: 'r2' })]
+    const screen = await open()
+    const kids = (el) => [el, ...el.kids.flatMap(kids)]
+    const matching = (selector) => kids(screen.root).filter((el) => selector[0] === '#' ? el.id === selector.slice(1) : String(el.class ?? '').split(' ').includes(selector.slice(1)))
+    Object.assign(document, { querySelectorAll: matching, querySelector: (selector) => matching(selector)[0] ?? null })
+    const buttons = () => screen.find('button').filter((each) => [each, ...each.kids].map((kid) => kid.text).join('').trim() === label)
+    for (const last of [false, true]) {
+      const pressed = buttons()[0]
+      pressed.focus()
+      pressed.on.click()
+      await flush()
+      if (confirms) await answer(true)
+      assert.equal(document.activeElement, last ? matching('.mr-heading')[0] : matching('#mr-row-r2')[0], `${label} ${last}`)
+      assert.notEqual(document.activeElement, undefined)
+    }
+  }
+  rows = [anonymous()]
+  const screen = await open()
+  const kids = (el) => [el, ...el.kids.flatMap(kids)]
+  const matching = (selector) => kids(screen.root).filter((el) => selector[0] === '#' ? el.id === selector.slice(1) : String(el.class ?? '').split(' ').includes(selector.slice(1)))
+  Object.assign(document, { querySelectorAll: matching, querySelector: (selector) => matching(selector)[0] ?? null })
+  screen.button('작성자 확인').focus()
+  await screen.press('작성자 확인')
+  assert.equal(document.activeElement, screen.button('자격 해제'))
+})
+
+test('작성자 확인이 거절되어 행이 사라지면 다른 행의 버튼이 아니라 행이나 제목으로 포커스를 옮긴다', async () => {
+  for (const status of [404, 409]) for (const rest of [[anonymous({ id: 'r2' })], []]) {
+    rows = [anonymous(), ...rest]
+    const screen = await open()
+    const kids = (el) => [el, ...el.kids.flatMap(kids)]
+    const matching = (selector) => kids(screen.root).filter((el) => selector[0] === '#' ? el.id === selector.slice(1) : String(el.class ?? '').split(' ').includes(selector.slice(1)))
+    Object.assign(document, { querySelectorAll: matching, querySelector: (selector) => matching(selector)[0] ?? null })
+    intercept = (call) => {
+      if (call !== 'POST reports/r1/author') return false
+      rows = rest
+      return reply(status, null, '이미 처리한 신고예요.')
+    }
+    const pressed = screen.button('작성자 확인')
+    pressed.focus()
+    pressed.on.click()
+    // 가짜 DOM은 사라진 요소의 포커스를 body로 돌리지 않는다
+    document.activeElement = document.body
+    await flush()
+    // equal은 실패할 때 가짜 DOM 전체를 비교 문구로 만들다 멈추므로 ok를 쓴다
+    const wanted = rest.length ? matching('#mr-row-r2')[0] : matching('.mr-heading')[0]
+    assert.ok(wanted && document.activeElement === wanted, `${status} ${rest.length}: ${document.activeElement?.class}`)
+  }
+})
+
+test('내용이 지워진 계정의 신고에는 작성자 확인·경고·자격 해제를 내놓지 않는다', async () => {
+  rows = [row({ purged: true, anonymous: true, title: '', body: '', author: undefined })]
+  const screen = await open()
+  for (const label of ['작성자 확인', '경고', '자격 해제']) assert.equal(screen.button(label), undefined, label)
+  assert.ok(screen.button('숨김'))
+  assert.ok(screen.button('무시'))
+  assert.doesNotMatch(screen.text(), /작성자를 확인한 뒤에/)
+})
+
+test('행마다 버튼 이름이 다르고, 막힌 자격 해제에는 까닭이 붙는다', async () => {
+  rows = [anonymous(), anonymous({ id: 'r2' })]
+  const screen = await open()
+  const names = screen.find('button').map((each) => each['aria-label']).filter(Boolean)
+  assert.equal(names.length, 10)
+  assert.equal(new Set(names).size, 10)
+  assert.match(names[0], /^작성자 확인/)
+  assert.match(screen.button('자격 해제').reason, /작성자를 확인한 뒤에/)
+})
+
+test('새로 불러오거나 코드를 다시 확인하면 지난 안내를 지운다', async () => {
+  const { adminVerify } = await load('features/admin/admin.js')
+  rows = [row()]
+  const screen = await open()
+  intercept = (call) => call === 'PUT reports/r1' && reply(409, null, '선배가 아닌 작성자예요.')
+  await screen.press('경고')
+  assert.match(screen.text(), /선배가 아닌 작성자예요/)
+  await screen.press('새로 불러오기')
+  assert.doesNotMatch(screen.text(), /선배가 아닌 작성자예요/)
+  await screen.press('경고')
+  adminVerify.done = true
+  await flush()
+  assert.doesNotMatch(screen.text(), /선배가 아닌 작성자예요/)
+  adminVerify.done = false
+  intercept = null
+  await screen.press('경고')
+  assert.match(screen.text(), /신고를 처리했어요/)
+  await screen.press('새로 불러오기')
+  assert.doesNotMatch(screen.text(), /신고를 처리했어요/)
+})
+
+test('커뮤니티 관리는 실제 탭으로 커뮤니티 신고를 먼저 보이고 선배 탭으로 바꾼다', async () => {
+  const community = { id: 'c1', ownerId: 'u2', postId: 'p9', postBody: '커뮤니티 신고 글', reason: '광고', createdAt: '2026-12-20T00:00:00Z' }
+  const before = globalThis.fetch
+  globalThis.fetch = async (url, options) => String(url).includes('/api/admin/moderation') ? reply(200, [community])
+    : String(url).includes('/api/admin/users') ? reply(200, { items: [], total: 0 }) : before(url, options)
+  try {
+    const components = { ...STUBS, TbTabs: await real('design-system/components/TbTabs.vue'), AdminMentorReports: await real(VIEW) }
+    components.AdminMentorReports.components = STUBS
+    const screen = await drawn('views/admin/AdminModerationView.vue', {}, components)
+    apps.push(screen.app)
+    await flush()
+    assert.match(screen.text(), /커뮤니티 신고 글/)
+    const tab = screen.find('button').find((each) => each.role === 'tab' && [each, ...each.kids].some((kid) => /선배/.test(kid.text)))
+    assert.ok(tab)
+    tab.on.click()
+    await flush()
+    assert.match(screen.text(), /질문 본문/)
+  } finally { globalThis.fetch = before }
+})
+
+test('거절되면 서버 문구를 보이고 다시 읽으며, 지워진 대상도 그린다', async () => {
+  rows = [row({ body: null, title: undefined, author: undefined, targetKind: 'REPLY' }), row({ id: 'r2', body: '', anonymous: true })]
+  const screen = await open()
+  assert.match(screen.text(), /내용이 지워져 볼 수 없어요/)
+  intercept = (call) => call === 'PUT reports/r1' && reply(409, null, '선배가 아닌 작성자예요.')
+  await screen.press('경고')
+  assert.match(screen.text(), /선배가 아닌 작성자예요/)
+  assert.equal(sent('GET reports').length, 2)
+})
+
+test('불러오기 실패는 다시 시도할 수 있다', async () => {
+  intercept = () => reply(500, null)
+  const screen = await open()
+  assert.match(screen.text(), /서버 응답을 확인하지 못했/)
+  intercept = null
+  await screen.press('다시 시도')
+  assert.match(screen.text(), /질문 본문/)
+})
+
+test('커뮤니티 관리에 탭이 있고, 선배 심사는 탈퇴 신청 중을 보이며, 문구는 영어 사전에 있다', () => {
+  const page = read('views/admin/AdminModerationView.vue')
+  assert.match(page, /<TbTabs[\s\S]*#panel-community[\s\S]*#panel-mentor[\s\S]*<AdminMentorReports/)
+  assert.match(read('views/admin/AdminMentorReviewView.vue'), /v-if="row\.withdrawing"[^>]*:label="tr\('탈퇴 신청 중'\)"/)
+  const keys = [...read(VIEW).matchAll(/'([^'\n]*[가-힣][^'\n]*)'/g)].map((m) => m[1])
+  assert.ok(keys.length > 15)
+  const server = ['이미 처리한 신고예요.', '익명 글의 신고에서만 작성자를 확인해요.', '작성자 자료가 없어요.', '내 글의 신고는 직접 처리할 수 없어요.',
+    '익명 글은 작성자를 확인한 뒤에 자격을 해제할 수 있어요.', '작성자 자료가 없어 이 처리를 할 수 없어요.', '선배가 아닌 작성자예요.', '이미 신고했어요.', '내 글은 신고할 수 없어요.',
+    '광고·영업', '개인정보 요구', '부적절한 조언', '회사 기밀', '욕설', '탈퇴 신청 중', '커뮤니티', '선배', '익명 작성자 확인', '선배 신고 처리',
+    '신고한 내용을 확인하고 조치했어요.', '신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요.', '신고가 들어온 내 글이나 프로필을 확인한 운영자가 경고했어요. 글쓰기 규칙을 지켜 주세요.', '신고한 내용은 이미 지워졌어요.',
+    '운영 기준에 맞지 않아 내 선배 글이나 프로필을 숨겼어요. 이의가 있으면 문의로 알려 주세요.',
+    '운영 기준에 맞지 않아 내 선배 글이나 프로필을 숨기고 선배 자격을 해제했어요. 이의가 있으면 문의로 알려 주세요.',
+    '운영 기준에 맞지 않아 선배 자격을 해제했어요. 이의가 있으면 문의로 알려 주세요.']
+  assert.deepEqual([...keys, ...server].filter((ko) => !(ko in EN)), [])
+  assert.doesNotMatch(read(VIEW), /window\.confirm|v-html|--c-signal/)
+})
+
+test('감사 로그는 선배 신고 처리의 결정을 말로 보인다', () => {
+  assert.match(describeAudit({ action: 'MENTOR_REPORT', detail: { action: 'REVOKE' } }).detail, /자격 해제/)
+  for (const [action, mentor, community] of [['HIDE', '숨김', '가리기'], ['IGNORE', '무시', '문제없음']]) {
+    assert.ok(describeAudit({ action: 'MENTOR_REPORT', detail: { action } }).detail.endsWith(mentor))
+    assert.ok(describeAudit({ action: 'MODERATION', detail: { action } }).detail.endsWith(community))
+  }
+})
