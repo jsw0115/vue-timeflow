@@ -85,6 +85,10 @@ class MentorHelpfulTest {
         rejects(ErrorCode.NOT_FOUND, () -> content.helpful(reader.getId(), "ANSWER", answer, true));
         jdbc.update("UPDATE mentor_reply SET status = 'VISIBLE' WHERE id = ?", answer);
 
+        jdbc.update("UPDATE mentor_post SET status = 'HIDDEN' WHERE id = ?", tip);
+        rejects(ErrorCode.NOT_FOUND, () -> content.helpful(reader.getId(), "TIP", tip, true));
+        jdbc.update("UPDATE mentor_post SET status = 'VISIBLE' WHERE id = ?", tip);
+
         // 차단은 어느 쪽이 걸었든 404
         for (var pair : List.of(List.of(reader, mentor), List.of(mentor, reader))) {
             block(pair.get(0), pair.get(1));
@@ -142,6 +146,9 @@ class MentorHelpfulTest {
         assertEquals(two, content.similar(reader.getId(), "후기 후기 면접 준비 방법").get(0).get("id"));
         // %와 _는 글자 그대로
         assertEquals(List.of(), content.similar(reader.getId(), "%% __"));
+        // 질문자를 차단해도 익명 질문은 남는다. 함께 사라지면 작성자를 알 수 있다
+        block(reader, asker);
+        assertEquals(List.of(three), content.similar(reader.getId(), "이직 면접 준비").stream().map(item -> item.get("id")).toList());
     }
 
     @Test void routesExposeHelpfulAndSimilar() throws Exception {
