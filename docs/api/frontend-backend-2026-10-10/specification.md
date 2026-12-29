@@ -208,6 +208,42 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/admin/mentor/reports
+
+인증은 JWT + ADMIN이며 소스는 MentorReportController.java다. 성공 HTTP는 200다.
+
+대기 중인 선배 신고(오래된 순). ADMIN_OPS만. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/admin/mentor/reports/{id}
+
+인증은 JWT + ADMIN이며 소스는 MentorReportController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| action | string | 예 | HIDE/IGNORE/WARN/REVOKE |
+
+신고 처리. ADMIN_OPS만. HIDE(채택한 답변이면 채택을 푼다, 지운 글은 그대로)·IGNORE·WARN(작성자에게 알림)·REVOKE(숨기고 선배 자격 해제). 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다. 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/admin/mentor/reports/{id}/author
+
+인증은 JWT + ADMIN이며 소스는 MentorReportController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+익명 글의 작성자 확인. ADMIN_OPS만. 감사 로그 MENTOR_ANON_AUTHOR_VIEW(대상은 글·답글 ID)를 남긴다. 익명이 아니거나 처리한 신고, 자료를 지운 글은 409.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/admin/moderation
 
 인증은 JWT + ADMIN이며 소스는 ModerationController.java다. 성공 HTTP는 200다.
@@ -2524,6 +2560,20 @@ title에 든 2자 이상 낱말(서로 다른 앞의 다섯 개)이 제목에 �
 | version | integer | 예 | 최소 1 |
 
 내 답변·댓글 고치기. 남의 것은 403, 지웠거나 숨겼거나 글이 보이지 않으면 404, version이 다르면 409. 답변은 선배 인증이 만료 전일 때만 고친다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/mentor/reports
+
+인증은 JWT이며 소스는 MentorReportController.java다. 성공 HTTP는 201다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| targetKind | string | 예 | POST/REPLY/PROFILE |
+| targetId | string | 예 | 길이 ≤ 36 · POST·REPLY는 글·답글 ID, PROFILE은 계정 ID. |
+| reason | string | 예 | 광고·영업/개인정보 요구/부적절한 조언/회사 기밀/욕설 |
+
+선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 모르는 사유·종류는 400, 정지 계정은 403.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

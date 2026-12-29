@@ -86,7 +86,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql",
+                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -124,7 +124,7 @@ class AdminTwoFactorHttpTest {
     record Route(HttpMethod method, String path) { }
 
     @BeforeEach void clean() {
-        for (String table : List.of("mentor_evidence", "mentor_application", "admin_totp", "admin_recovery_code", "user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+        for (String table : List.of("mentor_report", "mentor_post", "mentor_evidence", "mentor_application", "admin_totp", "admin_recovery_code", "user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
 
     private Reply call(HttpMethod method, String path, String token, Object body, Cookie cookie) throws Exception {
@@ -1260,7 +1260,16 @@ class AdminTwoFactorHttpTest {
         String mentor = applicant();
         mentorApplication(mentor, "APPROVED");
         changes.add(new Change(new Route(HttpMethod.DELETE, "/api/admin/mentor/mentors/" + mentor), null, 204));
+        changes.add(new Change(new Route(HttpMethod.POST, "/api/admin/mentor/reports/" + mentorReport() + "/author"), null, 200));
+        changes.add(new Change(new Route(HttpMethod.PUT, "/api/admin/mentor/reports/" + mentorReport()), Map.of("action", "IGNORE"), 200));
         return changes;
+    }
+    /** 익명 질문 하나의 대기 신고. */
+    private String mentorReport() {
+        String post = UlidGenerator.newUlid(), report = UlidGenerator.newUlid();
+        jdbc.update("INSERT INTO mentor_post (id, kind, author_id, anonymous, title, body, topic, job_group, status, created_at) VALUES (?, 'QUESTION', ?, TRUE, '질문', '본문', '면접', '개발', 'VISIBLE', CURRENT_TIMESTAMP)", post, applicant());
+        jdbc.update("INSERT INTO mentor_report (id, target_kind, target_id, reporter_id, reason, status, created_at) VALUES (?, 'POST', ?, ?, '욕설', 'PENDING', CURRENT_TIMESTAMP)", report, post, applicant());
+        return report;
     }
     private String applicant() {
         return users.save(new UserEntity(UUID.randomUUID() + "@example.test", "선배", "hash", UserRole.USER, UserStatus.ACTIVE)).getId();
@@ -1286,6 +1295,7 @@ class AdminTwoFactorHttpTest {
     private List<Map<String, Object>> records() {
         var rows = new ArrayList<>(jdbc.queryForList("SELECT * FROM feature_record ORDER BY owner_id, kind, record_id"));
         rows.addAll(jdbc.queryForList("SELECT * FROM mentor_application ORDER BY id"));
+        rows.addAll(jdbc.queryForList("SELECT * FROM mentor_report ORDER BY id"));
         rows.addAll(jdbc.queryForList("SELECT user_id, role FROM user_role ORDER BY user_id, role"));
         return rows;
     }

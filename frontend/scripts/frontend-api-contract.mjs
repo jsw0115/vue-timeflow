@@ -242,6 +242,8 @@ const custom = {
   'POST /api/communities/{id}/posts/{postId}/comments/{commentId}/report': { ...object({ reason: string(200) }, ['reason']), description: '댓글 신고. 신고한 댓글은 신고한 사람의 목록에서 빠지고, 같은 댓글을 다시 신고하면 409.' },
   'POST /api/users/{userId}/report': { ...object({ reason: string(200) }, ['reason']), description: '이용자 신고. 운영자가 앞 신고를 처리하기 전에는 409, 자신을 신고하면 400.' },
   'PUT /api/admin/moderation/{id}': { ...object({ userId: string(36), version: integer(1), action: choice('REMOVE', 'HIDE', 'RESOLVE', 'IGNORE') }, ['userId', 'version', 'action']), description: 'REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 나머지는 신고를 끝내고 신고한 사람에게 알린다.' },
+  'POST /api/mentor/reports': object({ targetKind: choice('POST', 'REPLY', 'PROFILE'), targetId: { ...string(36), minLength: 1, description: 'POST·REPLY는 글·답글 ID, PROFILE은 계정 ID.' }, reason: choice('광고·영업', '개인정보 요구', '부적절한 조언', '회사 기밀', '욕설') }, ['targetKind', 'targetId', 'reason']),
+  'PUT /api/admin/mentor/reports/{id}': object({ action: choice('HIDE', 'IGNORE', 'WARN', 'REVOKE') }, ['action']),
   'PUT /api/admin/mentor/applications/{id}': object({ action: choice('APPROVE', 'REJECT'), reason: { ...string(500), description: 'REJECT에서 필수. 앞뒤 공백은 잘라 낸다. 줄바꿈·제어·서식 문자가 있거나 보이는 글자가 없으면 400.' }, version: integer(0) }, ['action', 'version']),
   'PUT /api/routine-records/{id}/history/{date}': object({ completed: boolean, version: integer(1) }, ['completed']),
   'POST /api/settings': ref('SETTINGUpsert'), 'POST /api/settings/{section}': ref('SETTINGUpsert'), 'PUT /api/admin/settings': ref('SETTINGUpsert'),
@@ -323,7 +325,12 @@ const mentorPending = object({
   files: { type: 'array', items: object({ id: string(26), name: string(200), sizeBytes: integer(1, 5242880) }, ['id', 'name', 'sizeBytes']), maxItems: 3 },
   revokedBefore: integer(0), version: integer(0)
 }, ['id', 'userId', 'nickname', 'company', 'jobGroup', 'yearsBand', 'createdAt', 'files', 'revokedBefore', 'version'])
-const mentorRow = object({ userId: string(36), nickname: string(80), company: string(80), expiresAt: instant, reportCount: integer(0) }, ['userId', 'nickname', 'company', 'expiresAt', 'reportCount'])
+const mentorRow = object({ userId: string(36), nickname: string(80), company: string(80), expiresAt: instant, reportCount: { ...integer(0), description: '이름이 보이는 글·답글·프로필이 받은 신고 수(상태와 상관없이). 익명 글은 세지 않는다.' }, withdrawing: boolean }, ['userId', 'nickname', 'company', 'expiresAt', 'reportCount', 'withdrawing'])
+const mentorReport = object({
+  id: string(26), targetKind: choice('POST', 'REPLY', 'PROFILE'), targetId: string(36), reason: choice('광고·영업', '개인정보 요구', '부적절한 조언', '회사 기밀', '욕설'),
+  title: string(100), body: { type: ['string', 'null'], description: '대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열.' }, anonymous: boolean, authorChecked: boolean,
+  author: { ...object({ userId: string(36), nickname: string(80) }, ['userId', 'nickname']), description: '익명이 아닐 때만 있다.' }, createdAt: instant
+}, ['id', 'targetKind', 'targetId', 'reason', 'body', 'anonymous', 'authorChecked', 'createdAt'])
 const mentorProfile = object({
   ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING', 'HIDDEN'),
   badge: object({ company: string(80), jobGroup: string(10), yearsBand: string(10), expiresAt: instant }, ['company', 'jobGroup', 'yearsBand', 'expiresAt'])
@@ -353,6 +360,9 @@ const responseOverrides = {
   'GET /api/mentor/me': mentorState, 'POST /api/mentor/applications': mentorState,
   'GET /api/admin/mentor/applications': array(mentorPending), 'GET /api/admin/mentor/mentors': array(mentorRow),
   'PUT /api/admin/mentor/applications/{id}': object({ id: string(26), status: choice('APPROVED', 'REJECTED') }, ['id', 'status']),
+  'POST /api/mentor/reports': object({ id: string(26) }, ['id']), 'GET /api/admin/mentor/reports': array(mentorReport),
+  'POST /api/admin/mentor/reports/{id}/author': object({ userId: string(36), nickname: string(80) }, ['userId', 'nickname']),
+  'PUT /api/admin/mentor/reports/{id}': object({ id: string(26), action: choice('HIDE', 'IGNORE', 'WARN', 'REVOKE') }, ['id', 'action']),
   'GET /api/admin/monitoring': flexible({ requests: filled({ count: integer(0), serverErrors: integer(0), unavailable: integer(0), averageMs: integer(0), maxMs: integer(0) }) }),
   'POST /api/auth/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }), 'POST /api/admin/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }),
   'POST /api/auth/2fa/confirm': filled({ ...signedIn, recoveryCodes }),
@@ -468,6 +478,10 @@ const operationNotes = {
   'PUT /api/mentor/helpful/{kind}/{id}': '남의 팁·답변에 도움됐어요를 남긴다. kind는 TIP·ANSWER이고 다른 값은 400. 다시 보내도 한 사람은 한 번만 센다. 내 글은 400, 없거나 보이지 않는(숨김·지움·차단·닫힌 계정의 팁) 대상은 404, 정지 계정은 403. 지운 질문의 답변은 상세에서 보이므로 된다.',
   'DELETE /api/mentor/helpful/{kind}/{id}': '내 도움됐어요를 되돌린다. 남긴 적이 없어도 200이고 대상 검사는 PUT과 같다.',
   'GET /api/mentor/questions/similar': 'title에 든 2자 이상 낱말(서로 다른 앞의 다섯 개)이 제목에 많이 들어간 순, 같으면 최신순으로 다섯 건까지. 보이는 질문만 나오고 지운 질문은 빠진다. 맞는 낱말이 없으면 빈 목록이다.',
+  'POST /api/mentor/reports': '선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 모르는 사유·종류는 400, 정지 계정은 403.',
+  'GET /api/admin/mentor/reports': '대기 중인 선배 신고(오래된 순). ADMIN_OPS만. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.',
+  'POST /api/admin/mentor/reports/{id}/author': '익명 글의 작성자 확인. ADMIN_OPS만. 감사 로그 MENTOR_ANON_AUTHOR_VIEW(대상은 글·답글 ID)를 남긴다. 익명이 아니거나 처리한 신고, 자료를 지운 글은 409.',
+  'PUT /api/admin/mentor/reports/{id}': '신고 처리. ADMIN_OPS만. HIDE(채택한 답변이면 채택을 푼다, 지운 글은 그대로)·IGNORE·WARN(작성자에게 알림)·REVOKE(숨기고 선배 자격 해제). 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다. 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.',
   'PUT /api/mentor/posts/{id}/accepted': '질문자가 답변 하나를 채택하거나 바꾸거나(replyId) 푼다(null). 질문자가 아니면 403, 팁이거나 이 질문의 보이는 답변이 아니면 400.',
   'PUT /api/mentor/posts/{id}': '내 글 고치기. 남의 글은 403, 없거나 보이지 않는 글은 404, version이 다르면 409. 팁은 선배 인증이 만료 전이고 탈퇴 신청 중이 아닐 때만 고친다. kind·anonymous는 바꿀 수 없고 보내면 400. 정지 계정은 403.',
   'DELETE /api/mentor/posts/{id}': '내 글 지우기. 행은 남기고 제목·본문을 비운다. 선배 인증이 끝났거나 탈퇴 신청 중이어도 된다. 남의 글은 403, 이미 지웠거나 숨긴 글은 404.',

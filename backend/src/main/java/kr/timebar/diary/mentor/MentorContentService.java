@@ -57,6 +57,9 @@ public class MentorContentService {
 
     record Condition(String sql, List<Object> args) { }
 
+    /** 신고할 수 있는 대상. id는 읽은 행의 것이다. */
+    record Reportable(String id, String authorId) { }
+
     private record Post(String id, String kind, String authorId, boolean anonymous, boolean deleted, String title, String body, String topic, String jobGroup,
                         String acceptedReplyId, Instant createdAt, boolean edited, long version, long answerCount, long helpfulCount) { }
 
@@ -147,6 +150,15 @@ public class MentorContentService {
             + " DESC, p.created_at DESC, p.id DESC LIMIT 5";
         return jdbc.query(sql, POST, args.toArray()).stream()
             .map(post -> Map.<String, Object>of("id", post.id(), "title", post.title(), "answerCount", post.answerCount())).toList();
+    }
+
+    /** 보는 사람의 상세에 보이는 글(POST)·답글(REPLY)만 준다. 지운 질문 자체는 내용이 없어 대상이 아니다. */
+    Reportable reportable(String viewer, String kind, String id) {
+        if (kind.equals("POST")) return find(viewer, id).filter(post -> !post.deleted()).map(post -> new Reportable(post.id(), post.authorId()))
+            .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        find(viewer, postOf(id)).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        var reply = findReply(viewer, id);
+        return new Reportable(reply.id(), reply.authorId());
     }
 
     /** 남이 쓴 보이는 팁·답변에만 남긴다. 한 사람이 한 번이고 {@code on}이 거짓이면 되돌린다. 지운 질문의 답변은 상세에서 보이므로 된다. */
@@ -330,7 +342,7 @@ public class MentorContentService {
     }
 
     /** 어느 쪽이 차단했든 걸린다. */
-    private static String notBlocked(String author) {
+    static String notBlocked(String author) {
         // OR 하나로 묶으면 MySQL이 feature_block 전체를 훑을 수 있어 방향마다 나눈다
         return "(NOT EXISTS (SELECT 1 FROM feature_block b WHERE b.user_id = ? AND b.target_id = " + author
             + ") AND NOT EXISTS (SELECT 1 FROM feature_block b WHERE b.user_id = " + author + " AND b.target_id = ?))";
@@ -373,9 +385,9 @@ public class MentorContentService {
         return jdbc.query(REPLY_SELECT + "r.id = ?", REPLY, viewer, viewer, viewer, id).stream().findFirst().orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
     }
 
-    /** 익명 질문에 질문자가 단 답글은 "질문자"다. 신고 처리도 같은 판단을 써야 한다. */
-    private static boolean fromAnonymousAsker(Post post, Reply reply) {
-        return post.anonymous() && reply.authorId().equals(post.authorId());
+    /** 작성자를 감추는 대상인지. 익명 질문 자체와 거기에 질문자가 단 답글("질문자")이다. 화면과 신고 처리가 함께 쓴다. */
+    static boolean anonymous(boolean anonymousPost, String postAuthorId, String authorId) {
+        return anonymousPost && authorId.equals(postAuthorId);
     }
 
     private Map<String, Object> replyView(String viewer, Post post, Reply reply, Instant now) {
@@ -383,7 +395,7 @@ public class MentorContentService {
         view.put("id", reply.id());
         view.put("kind", reply.kind());
         view.put("body", reply.body());
-        view.put("author", authors.author(reply.authorId(), fromAnonymousAsker(post, reply), "asker", now));
+        view.put("author", authors.author(reply.authorId(), anonymous(post.anonymous(), post.authorId(), reply.authorId()), "asker", now));
         view.put("createdAt", reply.createdAt().toString());
         view.put("edited", reply.edited());
         view.put("mine", viewer.equals(reply.authorId()));

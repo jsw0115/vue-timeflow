@@ -79,6 +79,18 @@ public class MentorProfileService {
         return view(userId);
     }
 
+    /**
+     * 남에게 보이는 프로필이 아니면 404다: 공개(PUBLIC)이고 소개·답변 주제가 있으며(DEC-248), 승인(만료 포함)이 있고,
+     * 계정이 활성이며 탈퇴 신청 중이 아니고, 차단 관계가 아니다.
+     */
+    MentorContentService.Reportable visible(String viewer, String userId) {
+        var account = users.findById(userId).filter(found -> found.isActive() && found.getWithdrawalRequestedUtc() == null);
+        if (account.isEmpty() || mentors.approval(userId).isEmpty() || jdbc.queryForObject("SELECT COUNT(*) FROM mentor_profile m WHERE m.user_id = ? AND m.status = 'PUBLIC'"
+                + " AND m.intro IS NOT NULL AND m.topics IS NOT NULL AND " + MentorContentService.notBlocked("m.user_id"), Integer.class, userId, viewer, viewer) == 0)
+            throw new ApiException(ErrorCode.NOT_FOUND);
+        return new MentorContentService.Reportable(account.get().getId(), account.get().getId());
+    }
+
     private void requireApprovalHistory(String userId) {
         if (!mentors.everApproved(userId)) throw new ApiException(ErrorCode.FORBIDDEN, "선배 인증을 받은 뒤에 프로필을 쓸 수 있어요.");
     }

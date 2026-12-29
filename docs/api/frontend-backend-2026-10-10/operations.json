@@ -710,7 +710,11 @@
           },
           "reportCount": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "이름이 보이는 글·답글·프로필이 받은 신고 수(상태와 상관없이). 익명 글은 세지 않는다."
+          },
+          "withdrawing": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -718,7 +722,8 @@
           "nickname",
           "company",
           "expiresAt",
-          "reportCount"
+          "reportCount",
+          "withdrawing"
         ],
         "additionalProperties": false
       },
@@ -744,6 +749,207 @@
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false,
     "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/admin/mentor/reports",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "MentorReportController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 26
+          },
+          "targetKind": {
+            "type": "string",
+            "enum": [
+              "POST",
+              "REPLY",
+              "PROFILE"
+            ]
+          },
+          "targetId": {
+            "type": "string",
+            "maxLength": 36
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "광고·영업",
+              "개인정보 요구",
+              "부적절한 조언",
+              "회사 기밀",
+              "욕설"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열."
+          },
+          "anonymous": {
+            "type": "boolean"
+          },
+          "authorChecked": {
+            "type": "boolean"
+          },
+          "author": {
+            "type": "object",
+            "properties": {
+              "userId": {
+                "type": "string",
+                "maxLength": 36
+              },
+              "nickname": {
+                "type": "string",
+                "maxLength": 80
+              }
+            },
+            "required": [
+              "userId",
+              "nickname"
+            ],
+            "additionalProperties": false,
+            "description": "익명이 아닐 때만 있다."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "targetKind",
+          "targetId",
+          "reason",
+          "body",
+          "anonymous",
+          "authorChecked",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 500
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/admin/mentor/reports/{id}",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "MentorReportController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "HIDE",
+            "IGNORE",
+            "WARN",
+            "REVOKE"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 26
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "HIDE",
+            "IGNORE",
+            "WARN",
+            "REVOKE"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/admin/mentor/reports/{id}/author",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "MentorReportController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 36
+        },
+        "nickname": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "userId",
+        "nickname"
+      ],
+      "additionalProperties": false
+    },
     "externalBoundary": false
   },
   {
@@ -9330,6 +9536,73 @@
         "helpfulCount",
         "helped",
         "version"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/mentor/reports",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 201,
+    "responseType": "?",
+    "controller": "MentorReportController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "targetKind": {
+          "type": "string",
+          "enum": [
+            "POST",
+            "REPLY",
+            "PROFILE"
+          ]
+        },
+        "targetId": {
+          "type": "string",
+          "maxLength": 36,
+          "minLength": 1,
+          "description": "POST·REPLY는 글·답글 ID, PROFILE은 계정 ID."
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "광고·영업",
+            "개인정보 요구",
+            "부적절한 조언",
+            "회사 기밀",
+            "욕설"
+          ]
+        }
+      },
+      "required": [
+        "targetKind",
+        "targetId",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 26
+        }
+      },
+      "required": [
+        "id"
       ],
       "additionalProperties": false
     },

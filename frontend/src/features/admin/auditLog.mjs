@@ -28,13 +28,15 @@ export const AUDIT_ACTIONS = {
   MENTOR_REJECT: { category: '선배', label: '선배 인증 반려' },
   MENTOR_EVIDENCE_VIEW: { category: '선배', label: '증빙 파일 열람' },
   MENTOR_REVOKE: { category: '선배', label: '선배 자격 해제' },
+  MENTOR_ANON_AUTHOR_VIEW: { category: '선배', label: '익명 작성자 확인' },
+  MENTOR_REPORT: { category: '선배', label: '선배 신고 처리' },
 }
 export const AUDIT_CATEGORIES = [...new Set(Object.values(AUDIT_ACTIONS).map((action) => action.category))]
 
 const DETAIL_VALUES = {
   role: { USER: '일반', ADMIN: '관리자' },
   status: { ACTIVE: '사용 중', SUSPENDED: '정지', DELETED: '삭제됨', OPEN: '접수', IN_PROGRESS: '처리 중', ANSWERED: '답변 완료', HOLD: '보류' },
-  action: { REMOVE: '글 삭제', HIDE: '가리기', RESOLVE: '조치함', IGNORE: '문제없음' },
+  action: { REMOVE: '글 삭제', HIDE: '가리기', RESOLVE: '조치함', IGNORE: '문제없음', WARN: '경고', REVOKE: '자격 해제' },
   method: { APP: '인증 앱', RECOVERY: '복구 코드' },
 }
 const DETAIL_NAMES = { role: '역할', status: '상태', action: '처리', added: '준 역할', removed: '뺀 역할', method: '확인 방법', recoveryLeft: '남은 복구 코드', userId: '대상 계정', fileId: '파일 ID' }
