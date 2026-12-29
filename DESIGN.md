@@ -205,7 +205,7 @@ Timebar Diary(저장소 이름 `vue-timeflow`)는 계획(Plan)과 실제 기록(
 | D7 | 앱 표시 이름은 Timebar Diary로 통일, 앱 ID `kr.timeflow.app` 유지 |
 | D8 | Figma 새 파일 생성 |
 | D9 | 플래너 기본 보기는 월간. 저장된 `daily`는 `monthly`로 한 번만 옮긴다 |
-| D10 | 배지 없는 시연 화면 3개와 설정 구역 `billing`·`integrations`도 메뉴에서 숨김, URL 유지. 실제 자료로 바뀐 화면은 다시 올린다(2026-12-27 `/diary/summary`) |
+| D10 | 배지 없는 시연 화면과 설정 구역 `billing`·`integrations`도 메뉴에서 숨김, URL 유지. 실제 자료로 바뀐 화면은 다시 올린다(2026-12-27 `/diary/summary`, 2026-12-29 `/routines/history`·`/work/history`·`/work/labor`). 지금 남은 배지 없는 시연 화면은 없다 |
 | D11 | Critical 결함 5건(C1–C5)은 개편 전에 현재 디자인에서 먼저 고친다 |
 | D12 | Capacitor 플러그인 `@capacitor/app`·`keyboard`·`status-bar`·`haptics` 승인(설치 전 라이선스 재확인). 로그인 토큰은 `@aparajita/capacitor-secure-storage`(MIT, 2026-12-24 DEC-165) |
 | D13 | iOS 최소 버전 15.0(2026-12-24에 14에서 올림: Xcode 27이 빌드하는 가장 낮은 값이 15.0, 사용자 결정). `dvh`·`inert`·컨테이너 쿼리·`showModal` 대체 구현은 웹 모바일 브라우저도 쓰므로 유지한다. flex `gap`은 iOS 14.0–14.4.x 웹 브라우저에서 간격이 0이 되는 한계를 알고 대체하지 않는다(2026-12-19, "iOS 14 fallbacks"의 유지 근거) |
@@ -737,7 +737,7 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 
 ### Hidden screens
 
-준비 중·연결 전 화면은 메뉴와 검색 결과에서 숨기고 URL은 그대로 둔다(D6). 배지 없는 시연 화면(`/routines/history`, `/work/labor`)과 설정 구역 `billing`·`integrations`도 숨긴다(D10). 숨김 여부의 원본은 `features/start/personas.mjs`의 `MENU_STATUS` 하나다.
+준비 중·연결 전 화면은 메뉴와 검색 결과에서 숨기고 URL은 그대로 둔다(D6). 지금 숨긴 화면은 `/focus/together`(준비 중), `/insight`·`/sync`(연결 전)이다. 설정 구역 `billing`·`integrations`도 숨긴다(D10). 숨김 여부의 원본은 `features/start/personas.mjs`의 `MENU_STATUS` 하나다.
 
 - 숨긴 화면을 URL로 열면 셸 안에서 그대로 열고, 제목 아래 `TbBanner`로 "준비 중인 화면이에요. 여기서 바꾼 내용은 저장되지 않아요."와 상위 목적지로 돌아가는 링크를 보인다. 연결 전 화면은 "외부 서비스와 아직 연결되지 않았어요."다.
 - 숨긴 화면에 있을 때 내비게이션은 그 상위 목적지를 현재 위치로 표시한다.
@@ -1150,6 +1150,7 @@ compact·medium은 묶음 목록 → 구역 화면, expanded는 2분할, large�
 | 2026-12-25 | 데스크톱(Electron) 앱 이름을 Timebar Diary로 바꿈(DEC-178이 DEC-97을 바꿈). 앱 ID `kr.timeflow.desktop`은 그대로 |
 | 2026-12-29 | 관리자 화면을 별도 관리자 앱으로 분리: 사용자 앱에서 '관리자 콘솔' 진입점과 관리자 화면을 없애고 `/sitemap`·`/screens/:id`를 관리자 앱으로 옮김. 관리자 셸의 '사용자 화면으로'는 '로그아웃'으로 바뀜(docs/design 12 DEC-251·DEC-252) |
 | 2026-12-27 | 토큰은 그대로. Pretendard를 외부 CDN 대신 앱에 든 파일로 제공. 월간 플래너의 다른 달 날짜와 활동 칸의 글자 대비를 4.5:1 이상으로 맞춤. 받은 채팅 메시지에 '신고' 단추를 더함(IMP-098, IMP-101, IMP-102) |
+| 2026-12-29 | 토큰은 그대로. 루틴 히스토리·업무 히스토리·공수 계산을 계정 자료로 바꿔 메뉴에 다시 올림. 이력 칸은 색이 아니라 모양(채움·사선·점·점선)으로 상태를 가르고, 공수 표는 840px 아래에서 항목마다 쌓음(docs/design 12 DEC-258~DEC-261) |
 
 ### Reference
 

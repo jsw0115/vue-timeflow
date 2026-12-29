@@ -25,11 +25,8 @@ export const cleanPersona = (id) => (personaOf(id) ? id : null)
  */
 export const MENU_STATUS = {
   '/focus/together': 'demo',
-  '/work/history': 'demo',
   '/insight': 'offline',
   '/sync': 'offline',
-  '/routines/history': 'demo',
-  '/work/labor': 'demo',
 }
 export const MENU_STATUS_LABEL = { demo: '준비 중', offline: '연결 전' }
 export const isHiddenPath = (path) => Object.prototype.hasOwnProperty.call(MENU_STATUS, path)
