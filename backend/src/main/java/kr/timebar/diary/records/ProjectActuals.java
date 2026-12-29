@@ -2,6 +2,7 @@
 // 초안은 계산만 하고 저장·발송하지 않는다. 저장은 화면이 /api/reports/{key}에 따로 하며 원본 기록은 바꾸지 않는다.
 package kr.timebar.diary.records;
 
+import kr.timebar.diary.common.AccountLock;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureInput;
@@ -83,8 +84,9 @@ public class ProjectActuals {
         if (body == null) FeatureInput.fail("요청 본문이 필요합니다.");
         FeatureInput.keys(body, Set.of("actualId"));
         String actualId = FeatureInput.requiredText(body, "actualId");
+        AccountLock.hold(jdbc, owner);
         project(owner, projectId);
-        var actual = store.optional(owner, FeatureType.ACTUAL_SESSION, actualId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        var actual = store.lock(owner, FeatureType.ACTUAL_SESSION, actualId);
         if (!"COMPLETED".equals(actual.get("state"))) FeatureInput.fail("끝낸 실제 기록만 프로젝트에 넣을 수 있어요.");
         jdbc.update("DELETE FROM record_link WHERE owner_id=? AND source_kind=? AND source_id=? AND target_kind=?", owner, RecordLinks.ACTUAL, actualId, RecordLinks.WBS);
         links.link(owner, RecordLinks.ACTUAL, actualId, RecordLinks.WBS, projectId);

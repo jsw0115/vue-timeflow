@@ -1,9 +1,12 @@
 // 커리어 활동의 근거 원본(일정·실제 기록·WBS 작업) 연결(PR-24, IM-15 4단계). 기존 record_link를 쓰고, 지워진 원본은 깨진 출처로 남겨 보인다.
 package kr.timebar.diary.career;
 
+import kr.timebar.diary.common.AccountLock;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureInput;
+import kr.timebar.diary.feature.FeatureStore;
+import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.records.RecordLinks;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -18,7 +21,8 @@ public class ActivitySources {
     public static final int MAX_SOURCES = 50;
     private final RecordLinks links;
     private final JdbcTemplate jdbc;
-    public ActivitySources(RecordLinks links, JdbcTemplate jdbc) { this.links = links; this.jdbc = jdbc; }
+    private final FeatureStore store;
+    public ActivitySources(RecordLinks links, JdbcTemplate jdbc, FeatureStore store) { this.links = links; this.jdbc = jdbc; this.store = store; }
 
     /** 활동의 근거 목록. 원본이 지워졌거나 다른 계정 것이면 title 없이 broken=true로 보인다. 활동이 이 계정 것이 아니면 404다. */
     @Transactional(readOnly = true)
@@ -34,13 +38,16 @@ public class ActivitySources {
         return result;
     }
 
-    /** 이 계정의 활동과 원본만 잇는다. 같은 연결은 한 번만 남고, 활동마다 50개까지다. */
+    /** 이 계정의 활동과 원본만 잇는다. 같은 연결은 한 번만 남고, 활동마다 50개까지다. 실제 기록은 끝낸 것만 받는다. */
     public List<Map<String,Object>> add(String owner, String activityId, Map<String,Object> body) {
         if (body == null) FeatureInput.fail("요청 본문이 필요합니다.");
         FeatureInput.keys(body, Set.of("kind", "id"));
         String kind = FeatureInput.requiredText(body, "kind"), id = FeatureInput.requiredText(body, "id");
         if (!KINDS.contains(kind)) FeatureInput.fail("근거 종류는 schedule·actual·wbs 중 하나입니다.");
+        boolean actual = RecordLinks.ACTUAL.equals(kind);
+        if (actual) AccountLock.hold(jdbc, owner);
         links.requireTitle(owner, RecordLinks.ACTIVITY, activityId);
+        if (actual && !"COMPLETED".equals(store.lock(owner, FeatureType.ACTUAL_SESSION, id).get("state"))) FeatureInput.fail("끝낸 실제 기록만 근거로 붙일 수 있어요.");
         Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM record_link WHERE owner_id=? AND source_kind=? AND source_id=?", Integer.class, owner, RecordLinks.ACTIVITY, activityId);
         boolean exists = Boolean.TRUE.equals(jdbc.queryForObject("SELECT COUNT(*)>0 FROM record_link WHERE owner_id=? AND source_kind=? AND source_id=? AND target_kind=? AND target_id=?", Boolean.class, owner, RecordLinks.ACTIVITY, activityId, kind, id));
         if (!exists && count != null && count >= MAX_SOURCES) throw new ApiException(ErrorCode.CONFLICT, "근거는 활동마다 " + MAX_SOURCES + "개까지 연결할 수 있어요.");

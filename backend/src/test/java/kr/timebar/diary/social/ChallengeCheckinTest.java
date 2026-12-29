@@ -40,6 +40,7 @@ class ChallengeCheckinTest {
     private String account(String name) {
         var user = new UserEntity(UUID.randomUUID() + "@example.test", name, "hash", UserRole.USER, UserStatus.ACTIVE);
         when(users.findById(user.getId())).thenReturn(Optional.of(user));
+        jdbc.update("INSERT INTO users(id) VALUES (?)", user.getId());
         return user.getId();
     }
     private String challenge(Map<String,Object> extra) {
@@ -70,6 +71,21 @@ class ChallengeCheckinTest {
         var result = challenges.checkin(runner, community, c, day, Map.of("sessionId", session(runner, yesterday, "05:40", "06:40", true)));
         assertEquals("record", result.get("method"));
         assertEquals(40, ((Number)result.get("minutes")).intValue());
+    }
+
+    /** 진행 중인 기록은 인증에 쓰지 않는다. 400이고 그 날짜의 기존 인증은 그대로 남는다. */
+    @Test void checkinWithARunningRecordIsRejected() {
+        String c = challenge(Map.of());
+        challenges.join(runner, community, c, Map.of());
+        String day = yesterday.toString();
+        challenges.checkin(runner, community, c, day, Map.of("sessionId", session(runner, yesterday, "06:00", "06:30", true)));
+        String running = store.create(runner, FeatureType.ACTUAL_SESSION, Map.of("title", "진행 중", "timeZone", "Asia/Seoul", "state", "RUNNING",
+                "startedAt", yesterday.atTime(21, 0).atZone(SEOUL).toInstant().toString())).get("id").toString();
+        assertEquals(ErrorCode.VALIDATION_FAILED, error(() -> challenges.checkin(runner, community, c, day, Map.of("sessionId", running))));
+        var kept = challenges.checkins(runner, community, c, runner);
+        assertEquals(1, kept.size());
+        assertEquals("record", kept.get(0).get("method"));
+        assertEquals(30, ((Number)kept.get(0).get("minutes")).intValue());
     }
 
     /** 일시정지한 시간은 인증 시간에서 뺀다(PR-09 UF-122). 06:30~07:00 기록이라도 06:40~06:55에 쉬었다면 15분이다. */

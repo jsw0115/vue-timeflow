@@ -9,6 +9,7 @@ import kr.timebar.diary.feature.FeatureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import java.util.*;
@@ -19,10 +20,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class ProjectActualsTest {
     @Autowired ProjectActuals actuals;
     @Autowired FeatureStore store;
+    @Autowired JdbcTemplate jdbc;
     String me, other, project, otherProject;
 
     @BeforeEach void setup() {
         me = UUID.randomUUID().toString(); other = UUID.randomUUID().toString();
+        for (String id : List.of(me, other)) jdbc.update("INSERT INTO users(id) VALUES (?)", id);
         project = wbs(me, "결제 리뉴얼", null, 40); otherProject = wbs(me, "사내 위키", null, 0);
     }
     private String wbs(String owner, String title, String parent, int progress) {
@@ -87,6 +90,14 @@ class ProjectActualsTest {
         assertEquals(true, actuals.candidates(me, project, "2026-11-23", "2026-11-23").get(0).get("linked"));
         actuals.unlink(me, project, a);
         assertEquals(0L, actuals.draft(me, project, "2026-11-23", "2026-11-23").get("actualMinutes"));
+    }
+
+    /** 계정이 있어야 잇는다. 없으면 404이고 연결을 남기지 않는다. */
+    @Test void linkRequiresAnExistingAccount() {
+        String nobody = UUID.randomUUID().toString();
+        String theirs = wbs(nobody, "프로젝트", null, 0), a = actual(nobody, "기록", "2026-11-23T01:00:00Z", "2026-11-23T02:00:00Z", "COMPLETED");
+        assertEquals(ErrorCode.NOT_FOUND, error(() -> actuals.link(nobody, theirs, new HashMap<>(Map.of("actualId", a)))));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM record_link WHERE owner_id=?", Integer.class, nobody));
     }
 
     /** 하위 작업은 프로젝트가 아니다(400). 다른 계정의 프로젝트·기록, 진행 중 기록, 잘못된 기간은 막는다. */

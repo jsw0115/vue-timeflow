@@ -28,6 +28,7 @@ class ActivitySourcesTest {
 
     @BeforeEach void setup() {
         me = UUID.randomUUID().toString(); other = UUID.randomUUID().toString();
+        for (String id : List.of(me, other)) jdbc.update("INSERT INTO users(id) VALUES (?)", id);
         activity = career.create(me, FeatureType.CAREER_ACTIVITY, new HashMap<>(Map.of("title", "결제 개선", "activityType", "work", "date", "2026-11-02"))).get("id").toString();
     }
     private String schedule(String owner) { return store.create(owner, FeatureType.SCHEDULE, Map.of("title", "결제 회의", "startDate", "2026-11-02", "endDate", "2026-11-02", "startTime", "10:00", "endTime", "11:00")).get("id").toString(); }
@@ -53,6 +54,32 @@ class ActivitySourcesTest {
         assertEquals(ErrorCode.NOT_FOUND, error(() -> sources.list(other, activity)));
         assertEquals(ErrorCode.VALIDATION_FAILED, error(() -> sources.add(me, activity, Map.of("kind", "task", "id", "t1"))));
         assertEquals(ErrorCode.VALIDATION_FAILED, error(() -> sources.add(me, activity, Map.of("kind", "wbs", "id", "w", "extra", 1))));
+    }
+
+    /** 실제 기록은 끝낸 것만 근거가 된다. 진행 중·일시정지 기록은 400이고 연결을 남기지 않는다. */
+    @Test void anActualSourceMustBeCompleted() {
+        for (String state : List.of("RUNNING", "PAUSED")) {
+            String id = store.create(me, FeatureType.ACTUAL_SESSION, Map.of("title", "진행 중", "state", state, "startedAt", "2026-11-02T01:00:00Z")).get("id").toString();
+            var error = assertThrows(ApiException.class, () -> sources.add(me, activity, Map.of("kind", "actual", "id", id)));
+            assertEquals(ErrorCode.VALIDATION_FAILED, error.errorCode());
+            assertEquals("끝낸 실제 기록만 근거로 붙일 수 있어요.", error.getMessage());
+        }
+        assertTrue(sources.list(me, activity).isEmpty());
+    }
+
+    /** 일정·WBS 근거는 계정 행이나 기록 상태를 보지 않고 전과 같이 붙는다. */
+    @Test void scheduleAndWbsSourcesKeepTheirRules() {
+        String nobody = UUID.randomUUID().toString();
+        String theirs = career.create(nobody, FeatureType.CAREER_ACTIVITY, new HashMap<>(Map.of("title", "활동", "activityType", "work", "date", "2026-11-02"))).get("id").toString();
+        sources.add(nobody, theirs, Map.of("kind", "schedule", "id", schedule(nobody)));
+        assertEquals(2, sources.add(nobody, theirs, Map.of("kind", "wbs", "id", wbs(nobody, "작업"))).size());
+    }
+
+    /** 다른 계정의 실제 기록과 없는 실제 기록은 같은 404다. */
+    @Test void aForeignActualIsNotFound() {
+        assertEquals(ErrorCode.NOT_FOUND, error(() -> sources.add(me, activity, Map.of("kind", "actual", "id", actual(other)))));
+        assertEquals(ErrorCode.NOT_FOUND, error(() -> sources.add(me, activity, Map.of("kind", "actual", "id", "no-such-id"))));
+        assertTrue(sources.list(me, activity).isEmpty());
     }
 
     /** 원본을 지우면 활동 쪽 연결은 깨진 출처로 남고, 끊을 수 있다. 다른 연결(할 일·일정 등)은 지금처럼 함께 지워진다. */

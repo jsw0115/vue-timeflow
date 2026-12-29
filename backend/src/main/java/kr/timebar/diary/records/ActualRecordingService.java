@@ -1,6 +1,7 @@
 // 플래너의 실제 기록과 집중 타이머를 서버 시각으로 시작·일시정지·재개하고 계정별 멱등 종료·취소와 복구를 제공한다.
 package kr.timebar.diary.records;
 
+import kr.timebar.diary.common.AccountLock;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.*;
@@ -48,7 +49,7 @@ public class ActualRecordingService {
         RecordingTime.validateTimer(body);
         String mode = FeatureInput.text(body, "mode");
         Integer target = body.get("targetMinutes") instanceof Number number ? number.intValue() : null;
-        lockAccount(user);
+        AccountLock.hold(jdbc, user);
         var previous = store.optional(user, FeatureType.ACTUAL_SESSION, id);
         if (previous.isPresent()) {
             if (!title.equals(previous.get().get("title")) || !zone.equals(previous.get().get("timeZone"))
@@ -74,7 +75,7 @@ public class ActualRecordingService {
         String key = requestId(body, "requestId");
         long version = FeatureInput.version(body);
         Instant end = FeatureInput.instant(FeatureInput.requiredText(body, "endedAt"));
-        lockAccount(user);
+        AccountLock.hold(jdbc, user);
         var row = store.lock(user, FeatureType.ACTUAL_SESSION, id);
         if ("COMPLETED".equals(row.get("state"))) {
             if (!key.equals(row.get("finishKey")) || !end.toString().equals(row.get("endedAt"))) conflict();
@@ -124,7 +125,7 @@ public class ActualRecordingService {
     private Map<String,Object> command(String user, String id, Map<String,Object> body, String expected, String message) {
         FeatureInput.keys(body, Set.of("version"));
         long version = FeatureInput.version(body);
-        lockAccount(user);
+        AccountLock.hold(jdbc, user);
         var row = store.lock(user, FeatureType.ACTUAL_SESSION, id);
         if (((Number)row.get("version")).longValue() != version) throw new ApiException(ErrorCode.CONFLICT, "기록이 다른 곳에서 바뀌었습니다. 기록 상태를 다시 확인해주세요.");
         if (expected == null ? !active(row) : !expected.equals(row.get("state"))) throw new ApiException(ErrorCode.CONFLICT, message);
@@ -163,9 +164,6 @@ public class ActualRecordingService {
     }
     /** 진행 중이거나 일시정지한 기록. 한 계정에 하나만 있을 수 있다. */
     private static boolean active(Map<String,Object> row) { return "RUNNING".equals(row.get("state")) || "PAUSED".equals(row.get("state")); }
-    private void lockAccount(String user) {
-        if (jdbc.queryForList("SELECT id FROM users WHERE id=? FOR UPDATE", user).isEmpty()) throw new ApiException(ErrorCode.NOT_FOUND);
-    }
     private String requestId(Map<String,Object> body, String field) {
         String value = FeatureInput.requiredText(body, field);
         if (!value.matches("[a-zA-Z0-9_-]{16,80}")) FeatureInput.fail("요청 식별자는 16~80자의 영문·숫자·밑줄·하이픈입니다.");
