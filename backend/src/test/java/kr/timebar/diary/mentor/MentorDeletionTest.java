@@ -103,6 +103,17 @@ class MentorDeletionTest {
         }
     }
 
+    @Test void replyStoresTheIdOfThePostRow() {
+        String post = ask(false);
+        jdbc.execute("ALTER TABLE mentor_post ALTER COLUMN id SET DATA TYPE VARCHAR_IGNORECASE(26)");
+        try {
+            reply(mentor, post.toLowerCase(Locale.ROOT), "ANSWER");
+            assertEquals(post, jdbc.queryForObject("SELECT post_id FROM mentor_reply", String.class));
+        } finally {
+            jdbc.execute("ALTER TABLE mentor_post ALTER COLUMN id SET DATA TYPE VARCHAR(26)");
+        }
+    }
+
     @Test void expiredMentorCanOnlyDelete() {
         String tip = tip(mentor);
         String post = ask(false);
