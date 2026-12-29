@@ -11,3 +11,24 @@
 | `node scripts/frontend-api-contract.mjs --check` | 0 | PASS |
 | `node scripts/api-inventory.mjs --check` | 0 | PASS |
 | `node scripts/audit-api-docs.mjs --check` | 1 | FAIL. 시작 커밋에서도 같은 오류다(`docs/api-info/current-operations.json`이 옛 판). 이 묶음에서 고치지 않는다 |
+
+## 과제 2: 끝낸 기록 되돌리기 API
+
+| 명령 | 종료 코드 | 결과 |
+|---|---|---|
+| `./gradlew test --tests '*RecordingReopen*' --tests '*TimerRecordingTest'`, 구현 전 | 1 | 새 시험 19개 FAIL(기대한 실패) |
+| 같은 명령, 구현 뒤 | 0 | PASS |
+| `./gradlew test --console=plain`(전체) | 0 | PASS. 1040개, 실패 0, 건너뜀 0 |
+| MySQL 8.4.13(REPEATABLE READ) 겹침 확인 | 0 | PASS. 프로젝트 연결·근거 추가·챌린지 인증·새 기록 시작을 되돌리기와 30번씩 겹쳐 보냄. 120번 모두 한쪽만 200, 다른 쪽은 400 또는 409. 진행 중 기록에 연결 없음 |
+| `node scripts/frontend-api-contract.mjs --check`, `node scripts/api-inventory.mjs --check` | 0 | PASS(415개) |
+| `node --test tests/frontend-api-contract.test.mjs` | 0 | PASS |
+| `node scripts/audit-api-docs.mjs --check` | 1 | FAIL. 과제 1과 같은 이유이며 시작 커밋에서도 같다 |
+
+MySQL 확인은 새로 만든 일회용 컨테이너(MySQL·Redis)와 이 브랜치의 서버로 했고, 끝난 뒤 그 컨테이너만 지웠다.
+
+## 공통
+
+- 보안: 인증 없음 401, 다른 계정 404, `version` 외 필드 400, SQL 자리표시자, 동시 요청을 시험으로 확인. SW 49·웹 28 ID별 전수 점검은 NOT_RUN.
+- 웹 접근성: N/A(화면 변경 없음).
+- 오탐 제외: 없음.
+- NOT_RUN: 프런트 빌드·전체 시험·화면 확인. 화면 과제(3~9)를 아직 하지 않았다.

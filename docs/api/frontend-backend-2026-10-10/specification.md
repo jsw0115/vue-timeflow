@@ -2941,6 +2941,22 @@ KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## POST /api/planner/recordings/{id}/reopen
+
+인증은 JWT이며 소스는 ActualRecordingController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| version | integer | 예 | 최소 1 |
+
+끝낸 기록을 60초 안에 다시 진행 중(또는 일시정지)으로 돌린다. 시간이 지났거나, 다른 기록이 진행 중이거나, 뒤에 끝낸 기록이 있거나, 다른 항목에 넣은 기록이면 409. 상태나 version이 달라도 409, 다른 계정 기록은 404.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## POST /api/planner/recordings/{id}/resume
 
 인증은 JWT이며 소스는 ActualRecordingController.java다. 성공 HTTP는 200다.

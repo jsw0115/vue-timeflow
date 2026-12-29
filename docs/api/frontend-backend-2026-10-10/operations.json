@@ -10850,6 +10850,48 @@
   },
   {
     "method": "POST",
+    "route": "/api/planner/recordings/{id}/reopen",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "ActualRecordingController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "additionalProperties": false,
+      "description": "끝낸 기록을 60초 안에 다시 진행 중(또는 일시정지)으로 돌린다. 시간이 지났거나, 다른 기록이 진행 중이거나, 뒤에 끝낸 기록이 있거나, 다른 항목에 넣은 기록이면 409. 상태나 version이 달라도 409, 다른 계정 기록은 404."
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/ActualRecording"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
     "route": "/api/planner/recordings/{id}/resume",
     "parameters": [
       {
