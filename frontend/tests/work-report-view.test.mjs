@@ -725,8 +725,9 @@ test('고친 글이 있는 채로 로그인이 끝나면 사라졌다고 알리�
   const { session, sessionNotice, clearSession } = await load('features/auth/session.js')
   const tabs = read('components/workreport/WorkReportTabs.vue')
   assert.match(tabs, /onBeforeUnmount\(\(\) => \{ if \(session\.userId !== owner && unsaved\(\)\) sessionNotice\.lostDraft = true \}\)/)
-  const app = read('App.vue'), login = read('views/auth/LoginView.vue')
-  assert.match(app, /t\('draftLost'\)/); assert.match(app, /t\('draftLostSwitched'\)/)
+  const { endNotices } = await load('features/auth/keptDrafts.mjs'), login = read('views/auth/LoginView.vue')
+  assert.match(read('App.vue'), /\.\.\.endNotices\(Boolean\(session\.userId\), sessionNotice\)/)
+  assert.deepEqual([false, true].map((signedIn) => endNotices(signedIn, { lostDraft: true })), [['draftLost'], ['draftLostSwitched']])
   assert.match(login, /v-if="sessionNotice\.lostDraft && !session\.userId"/)
   sessionNotice.lostDraft = true
   clearSession()
