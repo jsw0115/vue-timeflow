@@ -168,6 +168,18 @@ test('앱: 토큰을 갱신하면 새 값으로 덮는다', async () => {
   assert.equal((await launch()).drawn.accessToken, 'u1-access-2')
 })
 
+test('앱: 창이 하나라 다른 창에 묻지 않고 바로 갱신한다', async () => {
+  const posted = []
+  stub('BroadcastChannel', class { postMessage({ type }) { posted.push(type) } })
+  try {
+    const app = await launch()
+    await login(app, 'u1')
+    server.expired = 'u1-access-1'
+    assert.equal((await app.authorizedFetch('/api/tasks')).status, 200)
+  } finally { stub('BroadcastChannel', undefined) }
+  assert.deepEqual(posted, ['tokens'])
+})
+
 const change = (app) => app.changePassword({ currentPassword: 'fake-now-1', newPassword: 'fake-next-2' })
 test('앱: 비밀번호를 바꾸면 새 토큰을 보안 저장소에 다 쓴 뒤에 바뀌었다고 알리고, 껐다 켜도 로그인되어 있다', async () => {
   const app = await launch()

@@ -15,6 +15,7 @@ const ENDED = '모든 기기에서 로그아웃됐는지 알 수 없어요. 다�
 const KEPT = '로그아웃했지만 보내지 않은 기록을 이 기기에서 지우지 못했어요.'
 const EXPIRED = '로그인이 끝났어요.'
 const flush = async () => { for (let n = 0; n < 30; n++) await new Promise((done) => setImmediate(done)) }
+const until = async (check) => { for (let n = 0; n < 60 && !check(); n++) await new Promise((next) => setTimeout(next, 50)); await flush() }
 
 // ── 가짜 서버: 살아 있는 토큰만 받고, 모두 끊으면 access와 refresh가 함께 죽는다(SettingsService.revokeSessions). before로 답을 바꾸거나 붙잡는다 ──
 let sent, live, count, intercept
@@ -167,6 +168,7 @@ test('30초 동안 답이 없으면 됐는지 알 수 없다고 알리고 로그
 test('access 토큰이 만료됐으면 갱신한 뒤 한 번 더 보내 끝내고, 만료 안내를 띄우지 않는다', async () => {
   live.delete(auth.session.accessToken)
   const { path } = await agree()
+  await until(() => path() === '/auth/login')
   assert.deepEqual(sent, [REVOKE, REFRESH, REVOKE, LOGOUT])
   assert.deepEqual([auth.session.userId, auth.sessionNotice.ended, path()], [undefined, false, '/auth/login'])
 })
@@ -177,6 +179,8 @@ test('만료된 토큰을 갱신하다 30초가 지나면 DELETE는 반영되지
   mock.timers.enable({ apis: ['setTimeout'] })
   try {
     await agree()
+    // 갱신은 다른 창에 묻고 200ms 뒤에 보낸다
+    mock.timers.tick(200); await flush()
     mock.timers.tick(30000); await flush()
     assert.deepEqual([everywhere.failure, sent], [FAILED, [REVOKE, REFRESH]])
     assert.equal(auth.session.userId, 'a@example.test')
@@ -185,7 +189,6 @@ test('만료된 토큰을 갱신하다 30초가 지나면 DELETE는 반영되지
 })
 
 /** 이 기기의 로그인만 서버에서 끝났다. 갱신이 거절된 뒤 다른 창의 답을 1초 기다린다. */
-const until = async (check) => { for (let n = 0; n < 60 && !check(); n++) await new Promise((next) => setTimeout(next, 50)); await flush() }
 test('이 기기의 로그인만 이미 끝났으면 다른 기기까지 끊었는지 알 수 없다고 알리고, "로그인이 끝났어요"와 겹쳐 알리지 않는다', async () => {
   live.clear()
   const { path } = await agree()
@@ -430,6 +433,7 @@ test('모두 끊은 뒤의 마지막 저장이 401과 갱신 거절을 받아도
   let last
   auth.onSignOut(async () => { last ??= (await auth.authorizedFetch('/api/settings/start', { method: 'PUT', body: '{}' })).status })
   const { path } = await agree()
+  await until(() => path() === '/auth/login')
   assert.deepEqual([last, sent], [401, [REVOKE, 'PUT /api/settings/start', REFRESH, LOGOUT]])
   assert.deepEqual([auth.session.userId, auth.sessionNotice.ended, path()], [undefined, false, '/auth/login'])
 })

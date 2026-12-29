@@ -66,13 +66,20 @@ function renew(from, { accessToken, refreshToken }) {
 const authChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('timeflow.auth.v1')
 authChannel?.unref?.()
 const announce = (userId, from, { accessToken, refreshToken }, how) => authChannel?.postMessage({ type: 'tokens', userId, from, accessToken, refreshToken, ...how })
+// 다른 창의 새 토큰을 기다리는 갱신을 깨운다
+let heard = () => {}
+/** from보다 새로운 토큰을 가진 창이 있는지 묻고, 받거나 ms가 지나면 끝난다. */
+function ask(userId, from, ms) {
+  authChannel.postMessage({ type: 'ask', userId, from })
+  return new Promise((resolve) => { heard = resolve; setTimeout(resolve, ms) })
+}
 if (authChannel) authChannel.onmessage = ({ data }) => {
   // 같은 계정의 창끼리만 주고받는다(IMP-042)
   if (!data?.userId || data.userId !== session.userId) return
   if (data.type === 'logout') endSession().catch(() => {})
   // 내가 들고 있던 바로 그 토큰의 다음 것만 받는다. 비밀번호 변경(all)은 이 계정의 앞 토큰을 모두 끊으므로 따로 로그인한 창도 받는다(DEC-174)
   // 관리자의 다시 확인(login)은 이 로그인의 앞 토큰을 모두 끊는다. 그사이 내가 갱신한 토큰도 끊겼으므로, 내 지난 토큰에서 나온 것도 받는다
-  else if (data.type === 'tokens' && (data.all || data.from === session.refreshToken || (data.login && session.prior?.includes(mark(data.from))))) renew(session.refreshToken, data)
+  else if (data.type === 'tokens' && (data.all || data.from === session.refreshToken || (data.login && session.prior?.includes(mark(data.from))))) { renew(session.refreshToken, data); heard() }
   else if (data.type === 'ask' && session.prior?.includes(mark(data.from))) announce(data.userId, data.from, session)
 }
 const REQUEST_TIMEOUT_MS = 30000
@@ -84,6 +91,8 @@ const APP_STORE_WAIT_MS = 3000
 const REFRESH_LIMIT_MS = 60000
 /** 서버가 갱신을 거절했을 때 다른 창의 답을 기다리는 시간. */
 const ASK_WAIT_MS = 1000
+/** 갱신을 보내기 전에 다른 창의 답을 기다리는 시간. 창이 하나여도 기다리므로 짧게 둔다. */
+const ASK_FIRST_MS = 200
 // 401로 거절된 뒤 토큰 갱신을 기다리느라 아직 다시 보내지 않은 요청(signal로 알아본다)
 const refused = new WeakSet()
 /**
@@ -208,7 +217,7 @@ export async function logout() {
 /**
  * 부른 쪽은 30초까지만 기다리지만 갱신은 끊지 않고, 늦게 온 토큰도 저장한다. 서버가 이미 새 토큰을 줬는데 버리면 옛 토큰은 폐기돼 다음 갱신이 401을 받는다(IMP-062 (2)).
  * 답을 기다리는 동안에는 같은 토큰으로 겹쳐 보내지 않는다. 끝내 답이 없으면 끊고, 다음 요청이 다시 갱신한다.
- * 서버가 거절해도 바로 로그인을 끝내지 않고 더 새로운 토큰이 있는 창이 있는지 묻는다. askPeers는 받은 토큰으로 한 번 더 갱신할지다.
+ * 웹에서는 보내기 전에 더 새로운 토큰이 있는 창이 있는지 묻고, 서버가 거절해도 바로 로그인을 끝내지 않고 다시 묻는다. askPeers는 거절된 뒤 받은 토큰으로 한 번 더 갱신할지다.
  */
 async function refresh(askPeers = true) {
   const original = session.refreshToken, userId = session.userId
@@ -217,7 +226,7 @@ async function refresh(askPeers = true) {
     const mine = refreshing = { token: original }
     // 그사이 다른 창의 토큰을 받았거나 다시 로그인했으면 바뀌어 있다. 계정이 바뀐 요청은 authorizedFetch가 다시 보내지 않는다
     const moved = () => session.refreshToken !== original
-    mine.done = withTimeout((signal) => publicRequest('refresh', { refreshToken: original }, signal), 'GET', REFRESH_LIMIT_MS).then(tokens => {
+    const send = () => withTimeout((signal) => publicRequest('refresh', { refreshToken: original }, signal), 'GET', REFRESH_LIMIT_MS).then(tokens => {
       announce(userId, original, tokens)
       if (!moved()) renew(original, tokens)
       return Boolean(session.refreshToken)
@@ -231,8 +240,7 @@ async function refresh(askPeers = true) {
       await changing
       // 마지막 거절에서도 묻고 기다린다. 한 번 더 받기를 다른 창이 먼저 썼으면 그 창의 새 토큰이 곧 온다
       if (authChannel && !ending && !moved()) {
-        authChannel.postMessage({ type: 'ask', userId, from: original })
-        await new Promise((resolve) => setTimeout(resolve, ASK_WAIT_MS))
+        await ask(userId, original, ASK_WAIT_MS)
         // 답으로 받은 access 토큰도 만료됐을 수 있어 받은 refresh 토큰으로 한 번만 더 갱신한다
         if (askPeers && moved() && session.userId === userId) return refresh(false)
       }
@@ -241,7 +249,14 @@ async function refresh(askPeers = true) {
       if (!ending && unproven) savedRejected?.()
       if (!ending) { clearSession(); sessionNotice.ended = true }
       return false
-    }).finally(() => { if (refreshing === mine) refreshing = null })
+    })
+    // 앱은 창이 하나라 묻지 않는다
+    const asked = authChannel && !inApp && !onDesktop ? ask(userId, original, ASK_FIRST_MS) : null
+    mine.done = (asked ? asked.then(() => {
+      if (!moved()) return send()
+      // 답한 창도 뒤처졌을 수 있어 받은 토큰으로 처음부터 다시 한다
+      return session.userId === userId ? refresh(askPeers) : Boolean(session.refreshToken)
+    }) : send()).finally(() => { if (refreshing === mine) refreshing = null })
   }
   return withTimeout(() => refreshing.done)
 }

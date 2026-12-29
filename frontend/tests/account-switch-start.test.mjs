@@ -970,8 +970,8 @@ test('저장하는 중에 로그아웃하거나 로그인이 끝나(401) 실패�
     if (how === '세션 끝') { broken = (who) => (who === 'a' ? 401 : 0); globalThis.fetch = async (url, options) => (String(url).endsWith('/refresh') ? reply(401) : plain(url, options)) }
     try {
       await edit(app, '/tasks')
-      // 로그인을 끝내기 전에 다른 창의 답을 1초 기다린다
-      if (how === '세션 끝') { await sleep(1000); assert.equal(app.session.userId, undefined) } else app.enter('b')
+      // 갱신을 보내기 전에 200ms, 로그인을 끝내기 전에 1초 동안 다른 창의 답을 기다린다
+      if (how === '세션 끝') { await sleep(1200); assert.equal(app.session.userId, undefined) } else app.enter('b')
       await settle(); open(); await settle()
     } finally { globalThis.fetch = plain; broken = null; gate = null }
     assert.deepEqual((await app.kept('a')).map((row) => row.body.menu), [['/money', '/diary', '/tasks']], how)
