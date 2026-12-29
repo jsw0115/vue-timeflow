@@ -73,7 +73,7 @@ class MentorBlockTest {
             block(pair.get(0), pair.get(1));
             for (String kind : List.of("ANSWER", "COMMENT")) status(ErrorCode.FORBIDDEN, () -> reply(mentor, post, kind));
             status(ErrorCode.FORBIDDEN, () -> content.updateReply(mentor.getId(), comment, Map.of("body", "고침", "version", 1)));
-            // 읽기와 채택, 글 고치기·지우기는 없는 글처럼 답한다
+            // 글 지우기와 남의 답글 지우기는 읽기처럼 404, 채택은 글 잠금을 지나므로 403
             status(ErrorCode.NOT_FOUND, () -> content.delete(mentor.getId(), post));
             status(ErrorCode.FORBIDDEN, () -> content.accept(mentor.getId(), post, Map.of("replyId", comment)));
             status(ErrorCode.NOT_FOUND, () -> content.deleteReply(mentor.getId(), foreign));
