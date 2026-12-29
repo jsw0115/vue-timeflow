@@ -189,3 +189,14 @@ test('문의 접수는 JSON과 스크린샷을 붙인 형식을 한 경로에서
   assert.equal(schemas.SupportTicket.properties.screenshotCount.type, 'integer')
   assert.equal(operations.filter(operation => operation.method === 'POST' && operation.route === '/api/support/tickets').length, 1)
 })
+
+test('스크린샷 지우기와 관리자 열람이 명세에 있다', () => {
+  const remove = api.paths['/api/support/tickets/{id}/screenshots'].delete
+  assert.ok(remove.responses['204'] && remove.responses['404'])
+  const file = api.paths['/api/admin/tickets/screenshots/{fileId}'].get
+  assert.deepEqual(Object.keys(file.responses['200'].content), ['application/octet-stream'])
+  assert.ok(file['x-admin-required'] && file.responses['403'] && file.responses['404'] && file.responses['428'])
+  assert.equal(dataOf('/api/admin/tickets', 'get').items.$ref, '#/components/schemas/AdminTicket')
+  assert.equal(dataOf('/api/admin/tickets/{id}', 'put').$ref, '#/components/schemas/AdminTicket')
+  assert.deepEqual(schemas.AdminTicket.properties.screenshots.items.required, ['id', 'width', 'height', 'sizeBytes', 'expiresAt'])
+})

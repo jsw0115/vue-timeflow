@@ -1,11 +1,13 @@
-// 버그 제보 스크린샷의 검사·다시 만들기·저장·한도와 장수 표시를 실제 HTTP와 SQL로 검증한다(DEC-264·265).
+// 버그 제보 스크린샷의 검사·다시 만들기·저장·한도와 지우기·만료·관리자 열람을 실제 HTTP와 SQL로 검증한다(DEC-264·265).
 package kr.timebar.diary.operations;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import kr.timebar.diary.auth.AccountRole;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.auth.UserRole;
+import kr.timebar.diary.auth.UserRoleStore;
 import kr.timebar.diary.auth.UserStatus;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ApiExceptionHandler;
@@ -13,6 +15,7 @@ import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.contract.AdminController;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureTestConfig;
+import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.records.DayPolicy;
 import kr.timebar.diary.records.RecordService;
 import kr.timebar.diary.security.AuthUserPrincipal;
@@ -41,21 +44,30 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.zip.CRC32;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 @SpringJUnitConfig(FeatureTestConfig.class)
 class SupportScreenshotFlowTest {
@@ -68,6 +80,7 @@ class SupportScreenshotFlowTest {
     @Autowired AdminService admin;
     @Autowired UserRepository users;
     @Autowired SupportScreenshots screenshots;
+    @Autowired UserRoleStore roles;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper mapper;
     MockMvc mvc;
@@ -223,7 +236,160 @@ class SupportScreenshotFlowTest {
         assertEquals(Map.of(), screenshots.counts(operator, now));
     }
 
+    @Test void ownerRemovesAllImagesOfOwnTicket() throws Exception {
+        String id = ticket(3, Instant.now()), other = ticket(1, Instant.now());
+        String file = jdbc.queryForObject("SELECT MIN(id) FROM support_screenshot WHERE ticket_id = ?", String.class, id);
+        for (int i = 0; i < 2; i++) assertEquals(204, remove(id));
+        assertEquals(Map.of(other, 1), screenshots.counts(member, Instant.now()));
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM support_screenshot WHERE ticket_id = ? AND content IS NULL", Integer.class, id));
+        // 문의는 남고, 지운 그림도 24시간 한도에 든다(지운 3 + 남은 1 + 새 6)
+        assertEquals(2, tickets());
+        ticket(3, Instant.now());
+        ticket(3, Instant.now());
+        assertEquals(429, send(BUG, png(4, 4)).getStatus());
+        authenticate(operator, "ADMIN");
+        assertEquals(404, open(file).getStatus());
+        assertEquals(0, adminTicket(id).path("screenshots").size());
+        assertEquals(1, adminTicket(other).path("screenshots").size());
+    }
+
+    @Test void anotherUsersTicketIs404() throws Exception {
+        String id = ticket(1, Instant.now());
+        String stranger = account("other@example.test", UserRole.USER);
+        authenticate(stranger, "USER");
+        assertEquals(404, remove(id));
+        assertEquals(404, remove("none"));
+        assertEquals(Map.of(id, 1), screenshots.counts(member, Instant.now()));
+    }
+
+    @Test void adminListsAndOpensAndLeavesAnAuditRow() throws Exception {
+        String id = data(send(BUG, png(40, 30), jpeg(20, 10, 0.8f))).path("id").asString();
+        authenticate(operator, "ADMIN");
+        var files = adminTicket(id).path("screenshots");
+        assertEquals("40x30 20x10", files.path(0).path("width").asInt() + "x" + files.path(0).path("height").asInt() + " " + files.path(1).path("width").asInt() + "x" + files.path(1).path("height").asInt());
+        assertEquals(Set.of("id", "width", "height", "sizeBytes", "expiresAt"), Set.copyOf(files.path(0).propertyNames()));
+        assertEquals(0, audits());
+        for (int i = 0; i < 2; i++) {
+            String file = files.path(i).path("id").asString();
+            var response = open(file);
+            assertEquals(200, response.getStatus());
+            assertArrayEquals(content(file), response.getContentAsByteArray());
+            assertEquals(files.path(i).path("sizeBytes").asInt(), response.getContentAsByteArray().length);
+            assertEquals("no-store", response.getHeader("Cache-Control"));
+            assertEquals("nosniff", response.getHeader("X-Content-Type-Options"));
+            assertTrue(response.getHeader("Content-Disposition").startsWith("attachment;") && response.getHeader("Content-Disposition").contains("screenshot-" + file + (i == 0 ? ".png" : ".jpg")));
+        }
+        assertEquals(2, audits());
+        var audit = store.all(FeatureStore.SYSTEM, FeatureType.AUDIT).stream().filter(row -> row.get("detail").toString().contains(files.path(0).path("id").asString())).findFirst().orElseThrow();
+        assertEquals(id, audit.get("target"));
+        assertEquals(operator, audit.get("actor"));
+        assertEquals(Map.of("userId", member, "fileId", files.path(0).path("id").asString()), audit.get("detail"));
+        assertEquals(404, open("none").getStatus());
+        assertEquals(2, audits());
+    }
+
+    @Test void membersAndOtherAdminRolesAreForbidden() throws Exception {
+        String id = ticket(1, Instant.now());
+        String file = jdbc.queryForObject("SELECT id FROM support_screenshot WHERE ticket_id = ?", String.class, id);
+        String writer = account("content@example.test", UserRole.ADMIN);
+        roles.replace(writer, EnumSet.of(AccountRole.ADMIN_CONTENT), null);
+        for (String target : List.of(file, "none")) {
+            authenticate(member, "USER");
+            assertEquals(403, open(target).getStatus());
+            authenticate(writer, "ADMIN");
+            assertEquals(403, open(target).getStatus());
+        }
+        assertEquals(0, audits());
+    }
+
+    @Test void expiredImageIsGoneBeforeTheSweep() throws Exception {
+        String id = ticket(2, Instant.now());
+        String file = jdbc.queryForObject("SELECT MIN(id) FROM support_screenshot WHERE ticket_id = ?", String.class, id);
+        expire(file, Instant.now().minusSeconds(1));
+        assertEquals(1, data(mvc.perform(get("/api/support/tickets")).andReturn().getResponse()).path("items").path(0).path("screenshotCount").asInt());
+        authenticate(operator, "ADMIN");
+        assertEquals(1, adminTicket(id).path("screenshots").size());
+        assertEquals(404, open(file).getStatus());
+        assertEquals(0, audits());
+    }
+
+    @Test void answeringShortensAndReopeningRestores() throws Exception {
+        Instant sent = Instant.parse("2027-01-01T00:00:00Z"), answered = sent.plus(Duration.ofDays(10));
+        String id = ticket(3, sent);
+        var ids = jdbc.queryForList("SELECT id FROM support_screenshot WHERE ticket_id = ? ORDER BY created_at", String.class, id);
+        for (String status : List.of("OPEN", "IN_PROGRESS", "HOLD")) screenshots.statusChanged(member, id, status, answered);
+        assertEquals(sent.plus(Duration.ofDays(180)), expiry(ids.get(0)));
+        screenshots.statusChanged(member, id, "ANSWERED", answered);
+        assertEquals(answered.plus(Duration.ofDays(90)), expiry(ids.get(0)));
+        // 답변을 고쳐도 늦춰지지 않는다
+        screenshots.statusChanged(member, id, "ANSWERED", answered.plus(Duration.ofDays(5)));
+        assertEquals(answered.plus(Duration.ofDays(90)), expiry(ids.get(0)));
+        // 다시 열면 올린 때부터 180일이다. 지웠거나 만료된 그림은 그대로 둔다
+        jdbc.update("UPDATE support_screenshot SET content = NULL WHERE id = ?", ids.get(1));
+        expire(ids.get(2), answered.plus(Duration.ofDays(6)));
+        screenshots.statusChanged(member, id, "IN_PROGRESS", answered.plus(Duration.ofDays(6)));
+        assertEquals(sent.plus(Duration.ofDays(180)), expiry(ids.get(0)));
+        assertEquals(answered.plus(Duration.ofDays(90)), expiry(ids.get(1)));
+        assertEquals(answered.plus(Duration.ofDays(6)), expiry(ids.get(2)));
+        // 180일이 먼저 오면 답변해도 그대로다
+        screenshots.statusChanged(member, id, "ANSWERED", sent.plus(Duration.ofDays(120)));
+        assertEquals(sent.plus(Duration.ofDays(180)), expiry(ids.get(0)));
+        assertEquals(List.of(), screenshots.list(operator, id, answered));
+    }
+
+    @Test void replyResponseCarriesScreenshots() throws Exception {
+        String id = ticket(2, Instant.now());
+        authenticate(operator, "ADMIN");
+        var row = data(reply(id, 1, "ANSWERED"));
+        assertEquals("ANSWERED", row.path("status").asString());
+        assertEquals("/tasks/:id", row.path("screen").asString());
+        assertEquals(2, row.path("screenshots").size());
+        Instant expires = Instant.parse(row.path("screenshots").path(0).path("expiresAt").asString());
+        assertTrue(Duration.between(expires, Instant.now().plus(Duration.ofDays(90))).abs().compareTo(Duration.ofMinutes(5)) < 0, "답변하면 90일 뒤에 지운다 " + expires);
+        assertFalse(store.get(member, FeatureType.TICKET, id).containsKey("screenshots"), "그림 목록은 문의에 저장하지 않는다");
+        // 오래된 version은 아무것도 바꾸지 않는다
+        assertEquals(409, reply(id, 1, "OPEN").getStatus());
+        assertEquals(expires.toString(), adminTicket(id).path("screenshots").path(0).path("expiresAt").asString());
+        Instant reopened = Instant.parse(data(reply(id, 2, "IN_PROGRESS")).path("screenshots").path(0).path("expiresAt").asString());
+        assertTrue(reopened.isAfter(Instant.now().plus(Duration.ofDays(179))));
+    }
+
+    @Test void sweepClearsExpiredAndDropsOldEmptyRows() throws Exception {
+        Instant sent = Instant.parse("2027-01-01T00:00:00Z");
+        String live = ticket(1, sent), removed = ticket(1, sent);
+        screenshots.remove(member, removed);
+        screenshots.sweep(sent.plus(Duration.ofDays(1)).minusSeconds(1));
+        assertEquals(2, images());
+        assertEquals(Map.of(live, 1), screenshots.counts(member, sent));
+        screenshots.sweep(sent.plus(Duration.ofDays(1)));
+        assertEquals(1, images());
+        screenshots.sweep(sent.plus(Duration.ofDays(180)).minusSeconds(1));
+        assertEquals(Map.of(live, 1), screenshots.counts(member, sent));
+        // 만료된 지 얼마 안 된 새 그림은 내용만 비운다
+        String fresh = ticket(1, sent.plus(Duration.ofDays(180)));
+        expire(jdbc.queryForObject("SELECT id FROM support_screenshot WHERE ticket_id = ?", String.class, fresh), sent.plus(Duration.ofDays(180)));
+        screenshots.sweep(sent.plus(Duration.ofDays(180)));
+        assertEquals(List.of(fresh), jdbc.queryForList("SELECT ticket_id FROM support_screenshot WHERE owner_id = ? AND content IS NULL", String.class, member));
+        assertEquals(1, images());
+        assertEquals(3, tickets());
+    }
+
     // ---- 도우미 ----
+
+    private String ticket(int images, Instant now) throws Exception { return screenshots.create(member, BUG, Collections.nCopies(images, prepare(png(4, 4)).get(0)), now).get("id").toString(); }
+    private int remove(String ticket) throws Exception { return mvc.perform(delete("/api/support/tickets/" + ticket + "/screenshots")).andReturn().getResponse().getStatus(); }
+    private MockHttpServletResponse open(String file) throws Exception { return mvc.perform(get("/api/admin/tickets/screenshots/" + file)).andReturn().getResponse(); }
+    private MockHttpServletResponse reply(String ticket, int version, String status) throws Exception {
+        return mvc.perform(put("/api/admin/tickets/" + ticket).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("userId", member, "version", version, "reply", "확인했어요", "status", status)))).andReturn().getResponse();
+    }
+    private JsonNode adminTicket(String id) throws Exception {
+        for (var row : data(mvc.perform(get("/api/admin/tickets")).andReturn().getResponse())) if (row.path("id").asString().equals(id)) return row;
+        throw new AssertionError("관리자 목록에 없다 " + id);
+    }
+    /** 이 회원의 그림을 연 기록. 시험들이 DB를 함께 쓴다. */
+    private long audits() { return store.all(FeatureStore.SYSTEM, FeatureType.AUDIT).stream().filter(row -> "TICKET_SCREENSHOT_VIEW".equals(row.get("action")) && ((Map<?, ?>) row.get("detail")).get("userId").equals(member)).count(); }
+    private Instant expiry(String file) { return jdbc.queryForObject("SELECT expires_at FROM support_screenshot WHERE id = ?", LocalDateTime.class, file).toInstant(ZoneOffset.UTC).truncatedTo(ChronoUnit.SECONDS); }
+    private void expire(String file, Instant at) { jdbc.update("UPDATE support_screenshot SET expires_at = ? WHERE id = ?", LocalDateTime.ofInstant(at, ZoneOffset.UTC), file); }
 
     private String account(String email, UserRole role) {
         var user = new UserEntity(email, "회원", "hash", role, UserStatus.ACTIVE);

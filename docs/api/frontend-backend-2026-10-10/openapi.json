@@ -4287,8 +4287,11 @@
                       "const": true
                     },
                     "data": {
-                      "type": "object",
-                      "additionalProperties": true
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminTicket"
+                      },
+                      "maxItems": 500
                     },
                     "message": {
                       "type": [
@@ -4381,6 +4384,7 @@
           "AdminController"
         ],
         "summary": "PUT /api/admin/tickets/{id}",
+        "description": "문의 답변과 상태 변경. ANSWERED로 바꾸면 남은 스크린샷의 지우는 날을 90일 뒤로 앞당기고(원래 날이 더 빠르면 그대로), 다시 열면 올린 때부터 180일로 되돌린다. 지웠거나 만료된 그림은 되살아나지 않는다.",
         "security": [
           {
             "bearerAuth": []
@@ -4447,8 +4451,7 @@
                       "const": true
                     },
                     "data": {
-                      "type": "object",
-                      "additionalProperties": true
+                      "$ref": "#/components/schemas/AdminTicket"
                     },
                     "message": {
                       "type": [
@@ -4463,6 +4466,108 @@
                     "message"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "AdminController.java",
+        "x-admin-required": true,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/admin/tickets/screenshots/{fileId}": {
+      "get": {
+        "operationId": "AdminController_get__api_admin_tickets_screenshots__fileId_",
+        "tags": [
+          "AdminController"
+        ],
+        "summary": "GET /api/admin/tickets/screenshots/{fileId}",
+        "description": "제보에 붙은 스크린샷 파일(운영 관리자). 열 때마다 감사 로그에 TICKET_SCREENSHOT_VIEW를 남긴다. 첨부 파일로 내려주고 저장하지 않게 한다(no-store). 없거나 지웠거나 만료된 그림은 404다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }
@@ -41863,6 +41968,90 @@
         "x-test-evidence": "verification.md"
       }
     },
+    "/api/support/tickets/{id}/screenshots": {
+      "delete": {
+        "operationId": "SupportController_delete__api_support_tickets__id__screenshots",
+        "tags": [
+          "SupportController"
+        ],
+        "summary": "DELETE /api/support/tickets/{id}/screenshots",
+        "description": "내 문의에 붙인 스크린샷을 모두 지운다. 문의는 남는다. 이미 지웠어도 204이고, 없거나 다른 계정의 문의는 404다. 지운 그림도 24시간 10장 한도에 센다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "본문 없음."
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "SupportController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      }
+    },
     "/api/sync/{provider}/run": {
       "post": {
         "operationId": "IntegrationController_post__api_sync__provider__run",
@@ -72249,6 +72438,159 @@
             "minimum": 0,
             "maximum": 3,
             "description": "아직 볼 수 있는 스크린샷 장수. 지웠거나 만료된 것은 빠진다."
+          }
+        },
+        "additionalProperties": true
+      },
+      "AdminTicket": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "새 문의는 GENERAL·BUG·IMPROVEMENT. 예전 문의는 자유 글자나 null일 수 있어 화면이 GENERAL로 읽는다."
+          },
+          "screen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^/$|^(/(:[A-Za-z]{1,30}|[a-z][a-z0-9-]{0,30})){1,6}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appVersion": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "pattern": "^[0-9A-Za-z.+-]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "web",
+                  "ios",
+                  "android",
+                  "desktop"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "viewport": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[0-9]{1,5}x[0-9]{1,5}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "userAgent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ownerId": {
+            "type": "string",
+            "maxLength": 36
+          },
+          "screenshots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 36
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                },
+                "sizeBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5242880
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "id",
+                "width",
+                "height",
+                "sizeBytes",
+                "expiresAt"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 3,
+            "description": "아직 볼 수 있는 스크린샷. 지웠거나 만료된 것은 빠진다."
           }
         },
         "additionalProperties": true

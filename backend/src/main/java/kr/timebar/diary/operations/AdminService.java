@@ -8,6 +8,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import kr.timebar.diary.mentor.MentorStore;
 import kr.timebar.diary.security.CurrentUser;
 import kr.timebar.diary.social.SocialService;
+import kr.timebar.diary.work.PortfolioAttachmentService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -36,10 +37,11 @@ public class AdminService {
     private final MentorStore mentors;
     private final MeterRegistry meters;
     private final SocialService social;
+    private final SupportScreenshots screenshots;
     /** 계정 만들기의 트랜잭션을 프록시로 부른다(AuthService.signup과 같다). */
     @Autowired @Lazy private AdminService self;
-    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, MentorStore mentors, MeterRegistry meters, SocialService social) {
-        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.settings = settings; this.mentors = mentors; this.meters = meters; this.social = social;
+    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, MentorStore mentors, MeterRegistry meters, SocialService social, SupportScreenshots screenshots) {
+        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.settings = settings; this.mentors = mentors; this.meters = meters; this.social = social; this.screenshots = screenshots;
     }
     /** 관리자 역할이 하나라도 있는 활성 계정인지 확인한다(관리자 창 입장·통계). */
     public void requireAdmin() {
@@ -226,7 +228,22 @@ public class AdminService {
     }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(FeatureType type, String id, long version) { requireLiveActor(); requireFor(type); store.delete(FeatureStore.SYSTEM, type, id, version); audit(type + "_DELETE", id, Map.of()); }
-    public List<Map<String,Object>> tickets() { require(OPS); return store.allOwners(FeatureType.TICKET); }
+    public List<Map<String,Object>> tickets() {
+        require(OPS);
+        var images = screenshots.listAll(Instant.now());
+        return store.allOwners(FeatureType.TICKET).stream().map(row -> withScreenshots(row, images.getOrDefault(SupportScreenshots.key(row.get("ownerId"), row.get("id")), List.of()))).toList();
+    }
+    /** 제보의 스크린샷 파일. 열 때마다 감사 로그에 남긴다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public PortfolioAttachmentService.Download ticketScreenshot(String fileId) {
+        requireLiveActor(); require(OPS);
+        var file = screenshots.open(fileId, Instant.now());
+        audit("TICKET_SCREENSHOT_VIEW", file.ticketId(), Map.of("userId", file.ownerId(), "fileId", fileId));
+        return new PortfolioAttachmentService.Download("screenshot-" + fileId + (file.mediaType().equals("image/png") ? ".png" : ".jpg"), file.content());
+    }
+    private static Map<String,Object> withScreenshots(Map<String,Object> ticket, List<Map<String,Object>> images) {
+        var row = new LinkedHashMap<>(ticket); row.put("screenshots", images); return row;
+    }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> reply(String id, Map<String,Object> body) {
         requireLiveActor(); require(OPS); FeatureInput.keys(body, Set.of("userId", "version", "reply", "status"));
@@ -237,7 +254,9 @@ public class AdminService {
         var old = store.get(user, FeatureType.TICKET, id); var data = FeatureStore.payload(old);
         data.put("reply", reply); data.put("status", body.get("status")); data.put("repliedBy", CurrentUser.id());
         var row = store.replace(user, FeatureType.TICKET, id, FeatureInput.version(body), data);
-        audit("TICKET_REPLY", id, Map.of("status", body.get("status"))); return row;
+        Instant now = Instant.now();
+        screenshots.statusChanged(user, id, body.get("status").toString(), now);
+        audit("TICKET_REPLY", id, Map.of("status", body.get("status"))); return withScreenshots(row, screenshots.list(user, id, now));
     }
     public Map<String,Object> metrics() {
         requireAdmin(); return Map.of("users", users.count(), "activeUsers", users.findAll().stream().filter(UserEntity::isActive).count(), "tickets", store.count(FeatureType.TICKET), "communities", store.count(FeatureType.COMMUNITY));

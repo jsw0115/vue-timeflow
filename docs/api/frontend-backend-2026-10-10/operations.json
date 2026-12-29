@@ -1343,8 +1343,11 @@
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false,
     "responseSchema": {
-      "type": "object",
-      "additionalProperties": true
+      "type": "array",
+      "items": {
+        "$ref": "#/components/schemas/AdminTicket"
+      },
+      "maxItems": 500
     },
     "externalBoundary": false
   },
@@ -1404,9 +1407,28 @@
       "additionalProperties": false
     },
     "responseSchema": {
-      "type": "object",
-      "additionalProperties": true
+      "$ref": "#/components/schemas/AdminTicket"
     },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/admin/tickets/screenshots/{fileId}",
+    "parameters": [
+      {
+        "name": "fileId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "void",
+    "controller": "AdminController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
     "externalBoundary": false
   },
   {
@@ -14692,6 +14714,26 @@
     "responseSchema": {
       "$ref": "#/components/schemas/SupportTicket"
     },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/support/tickets/{id}/screenshots",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "SupportController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
     "externalBoundary": false
   },
   {

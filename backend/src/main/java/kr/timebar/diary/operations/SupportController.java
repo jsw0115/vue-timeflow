@@ -6,6 +6,7 @@ import kr.timebar.diary.records.DayPolicy;
 import kr.timebar.diary.records.RecordService;
 import kr.timebar.diary.common.ApiResponse;
 import kr.timebar.diary.security.CurrentUser;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -44,6 +45,16 @@ public class SupportController {
         String user = CurrentUser.id();
         if (!"BUG".equals(ticket.get("category"))) FeatureInput.fail("스크린샷은 버그 제보에만 붙일 수 있어요.");
         return ApiResponse.ok(screenshots.create(user, ticket, SupportScreenshots.prepare(files), Instant.now()));
+    }
+    /** 이 문의에 붙인 스크린샷을 모두 지운다. 이미 지웠어도 204다. */
+    @DeleteMapping("/support/tickets/{id}/screenshots")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void removeScreenshots(@PathVariable String id) {
+        liveLogin.require();
+        String user = CurrentUser.id();
+        store.get(user, FeatureType.TICKET, id);
+        screenshots.remove(user, id);
     }
     @GetMapping("/notices")
     public ApiResponse<?> notices() {

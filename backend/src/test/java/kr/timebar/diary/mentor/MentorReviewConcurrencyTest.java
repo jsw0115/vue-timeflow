@@ -78,7 +78,7 @@ class MentorReviewConcurrencyTest {
             return settings;
         }
         @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles, SettingsService settings, MentorStore mentors) {
-            return new AdminService(users, store, tokens, null, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), settings, mentors, new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), mock(kr.timebar.diary.social.SocialService.class));
+            return new AdminService(users, store, tokens, null, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), settings, mentors, new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), mock(kr.timebar.diary.social.SocialService.class), mock(kr.timebar.diary.operations.SupportScreenshots.class));
         }
         @Bean WithdrawalService withdrawals(UserRepository users, UserRoleStore roles, SettingsService settings, MentorStore mentors) {
             return new WithdrawalService(users, roles, settings, mentors);

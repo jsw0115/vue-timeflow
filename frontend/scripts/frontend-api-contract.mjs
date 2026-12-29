@@ -280,6 +280,8 @@ const custom = {
 }
 // 문의 접수·내 문의 목록의 항목. 답변 상태(status·reply·repliedAt)는 답한 뒤에만 있다
 schemas.SupportTicket = { ...schemas.TICKETResponse, properties: { ...schemas.TICKETResponse.properties, screenshotCount: { ...integer(0, 3), description: '아직 볼 수 있는 스크린샷 장수. 지웠거나 만료된 것은 빠진다.' } } }
+// 관리자가 보는 문의. 그림 내용은 싣지 않고 파일 경로로 하나씩 받는다
+schemas.AdminTicket = { ...schemas.TICKETResponse, properties: { ...schemas.TICKETResponse.properties, ownerId: string(36), screenshots: { ...array(object({ id: string(36), width: integer(1, 10000), height: integer(1, 10000), sizeBytes: integer(1, 5242880), expiresAt: { type: 'string', format: 'date-time' } }, ['id', 'width', 'height', 'sizeBytes', 'expiresAt'])), maxItems: 3, description: '아직 볼 수 있는 스크린샷. 지웠거나 만료된 것은 빠진다.' } } }
 const pageOf = items => object({ items: array(items), page: integer(0), size: integer(1, 100), total: integer(0) }, ['items', 'page', 'size', 'total'])
 const flexible = properties => ({ type: 'object', properties, additionalProperties: true })
 const instantOrNull = { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] }
@@ -380,6 +382,7 @@ const mentorReply = object({
 const mentorPost = object({ ...mentorPostItem, body: string(5000), version: integer(1), helped: boolean, replies: { type: 'array', items: mentorReply, description: '채택한 답변이 맨 앞, 나머지는 쓴 순서.' } }, [...Object.keys(mentorPostItem), 'body', 'version', 'helped', 'replies'])
 const mentorHelpful = object({ helpfulCount: integer(0), helped: boolean }, ['helpfulCount', 'helped'])
 const responseOverrides = {
+  'GET /api/admin/tickets': array(ref('AdminTicket')), 'PUT /api/admin/tickets/{id}': ref('AdminTicket'),
   'GET /api/support/tickets': pageOf(ref('SupportTicket')), 'POST /api/support/tickets': ref('SupportTicket'),
   'PUT /api/mentor/helpful/{kind}/{id}': mentorHelpful, 'DELETE /api/mentor/helpful/{kind}/{id}': mentorHelpful,
   'GET /api/mentor/questions/similar': { ...array(object({ id: string(26), title: string(100), answerCount: integer(0) }, ['id', 'title', 'answerCount'])), maxItems: 5 },
@@ -492,6 +495,9 @@ const successNotes = {
 // 요청 schema와 별도로 operation에 붙이는 설명 칸(OpenAPI operation.description과 specification.md 본문)
 const singleDocNote = 'version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.'
 const operationNotes = {
+  'DELETE /api/support/tickets/{id}/screenshots': '내 문의에 붙인 스크린샷을 모두 지운다. 문의는 남는다. 이미 지웠어도 204이고, 없거나 다른 계정의 문의는 404다. 지운 그림도 24시간 10장 한도에 센다.',
+  'GET /api/admin/tickets/screenshots/{fileId}': '제보에 붙은 스크린샷 파일(운영 관리자). 열 때마다 감사 로그에 TICKET_SCREENSHOT_VIEW를 남긴다. 첨부 파일로 내려주고 저장하지 않게 한다(no-store). 없거나 지웠거나 만료된 그림은 404다.',
+  'PUT /api/admin/tickets/{id}': '문의 답변과 상태 변경. ANSWERED로 바꾸면 남은 스크린샷의 지우는 날을 90일 뒤로 앞당기고(원래 날이 더 빠르면 그대로), 다시 열면 올린 때부터 180일로 되돌린다. 지웠거나 만료된 그림은 되살아나지 않는다.',
   'POST /api/support/tickets': '문의 접수. 버그 제보(BUG)는 스크린샷 1~3장을 multipart/form-data로 함께 보낼 수 있다(ticket은 application/json, files는 파일마다 반복). 모두 검사한 뒤 문의와 그림을 함께 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. PNG·JPEG만, 한 장 3 MiB, 한 변 10000px, 2000만 화소까지다. 이름과 보낸 형식은 보지 않고 내용으로 판단한다. 서버가 그림을 다시 만들어 촬영 정보를 지운다. 24시간에 10장을 넘으면 429이고 지운 그림도 센다. 그림은 올린 뒤 180일 안에 지운다.',
   'GET /api/admin/mentor/applications': '대기 중인 선배 인증 신청(오래된 순). 선배 심사 관리자와 최고 관리자만. revokedBefore는 그 계정의 지난 자격 해제 횟수다. 증빙은 이름과 크기만 준다.',
   'PUT /api/admin/mentor/applications/{id}': '승인·반려. 반려에는 reason이 필요하고 승인에서는 쓰지 않는다. 승인하면 선배 역할과 결정 1년 뒤의 만료일을 주고, 두 경우 모두 증빙을 지우고 신청자에게 알린다. 대상의 로그인은 끊지 않는다. 자기 신청, 이미 결정·취소된 신청, 다른 version, 정지·삭제·탈퇴 신청 계정의 승인은 409다.',
@@ -611,7 +617,7 @@ for (const operation of operations) {
   if (resource && operation.responseType === '?') data = operation.method === 'GET' && operation.route === Object.keys(resources).find(base => resources[base] === resource) ? object({ items: array(ref(resource + 'Response')), page: integer(0), size: integer(1, 100), total: integer(0) }, ['items', 'page', 'size', 'total']) : ref(resource + 'Response')
   data = responseOverrides[key] ?? data
   if (operation.controller === 'SettingsController' && operation.method !== 'DELETE') data = flexible({ ...schemas.SETTINGResponse.properties, version: integer(0) })
-  const binary = ['GET /api/attachments/{id}/download', 'GET /api/work/portfolio-attachments/{id}/download', 'GET /api/public/portfolios/{token}/attachments/{id}', 'POST /api/public/portfolios/{token}/attachments/{id}', 'GET /api/admin/mentor/applications/{id}/evidence/{fileId}'].includes(key)
+  const binary = ['GET /api/attachments/{id}/download', 'GET /api/work/portfolio-attachments/{id}/download', 'GET /api/public/portfolios/{token}/attachments/{id}', 'POST /api/public/portfolios/{token}/attachments/{id}', 'GET /api/admin/mentor/applications/{id}/evidence/{fileId}', 'GET /api/admin/tickets/screenshots/{fileId}'].includes(key)
   const sse = operation.responseType === 'SseEmitter'
   const unavailable = external && operation.method !== 'GET'
   const responses = {}
