@@ -63,7 +63,7 @@ function mountRoutes(router) {
   return app
 }
 /** 제목·본문을 적는 화면. 새 입력(id 없음)은 같은 키로 다시 보내고, 있는 기록은 version으로 고친다. */
-async function screen({ closed = false, id = closed ? undefined : null, path = '/notes', name = 'note', guard = false, ready = true, plain = false, send = async () => ({ id: 'n1', version: 1 }), amend = async (row) => row, exists = () => true } = {}) {
+async function screen({ closed = false, id = closed ? undefined : null, path = '/notes', name = 'note', guard = false, ready = true, plain = false, send = async () => ({ id: 'n1', version: 1 }), amend = async (row) => row, exists = () => true, classify = (error) => resend.saveResult(error, { keyed: !plain }) } = {}) {
   const state = reactive({ id, ready, title: '', body: '', extra: '', version: 3, sentTo: [], fills: 0 })
   const sender = resend.createResender(), slot = 'slot'
   let kept
@@ -94,7 +94,7 @@ async function screen({ closed = false, id = closed ? undefined : null, path = '
       finish('saved')
       return row
     } catch (error) {
-      finish(error.status >= 400 && error.status < 500 ? 'refused' : 'unknown')
+      finish(classify(error))
       return error
     }
   }
@@ -330,6 +330,35 @@ test('401로 거절된 첫 요청은 보냈다는 표시를 지우고, 결과를
     if (!plain) assert.equal(view.state.sentTo[0][0] === first, unsure)
     assert.deepEqual(keys(), [])
     view.leave()
+  }
+})
+
+test('기록 저장소를 거친 저장도 거절·늦은 성공·모름을 가려 보관분을 정리한다', async () => {
+  const { useRecordCollection } = await load('features/records/useRecordCollection.mjs')
+  const refused = Object.assign(new Error('로그인 만료'), { status: 401 })
+  // [이름, 키 없음, 보낸 뒤 고침, 실패, 남는 항목 수, 보냈다는 표시]
+  for (const [name, plain, edited, error, left, marked] of [
+    ['키 있는 401', false, false, refused, 1, false], ['키 없는 401', true, false, refused, 1, false],
+    ['키 없는 늦은 성공', true, false, null, 0], ['키 없는 늦은 성공 뒤 고침', true, true, null, 1, true],
+    ['키 있는 늦은 성공', false, false, null, 0], ['키 있는 늦은 성공 뒤 고침', false, true, null, 1, true],
+    ['끊김', true, false, offline(), 1, true],
+  ]) {
+    await login()
+    let answer
+    const request = (path, options) => (options?.method === 'POST' ? new Promise((resolve, reject) => { answer = () => (error ? reject(error) : resolve({ id: 'n1', version: 1 })) }) : Promise.resolve({ items: [], total: 0 }))
+    const rows = useRecordCollection(client.createRecordClient({ request, path: '/api/notes', paged: true }), { owner: () => auth.session.userId })
+    const view = await screen({ plain, classify: (cause) => resend.saveResult(cause, { keyed: !plain }), send: (body, idempotencyKey) => rows.create(body, { idempotencyKey }) })
+    view.state.title = '새 글'
+    const saving = view.save()
+    await settle()
+    if (edited) view.state.title = '더 고친 글'
+    await expire()
+    answer()
+    assert.equal((await saving).kind, 'stale', name)
+    assert.equal(keys().length, left, name)
+    if (left) assert.equal(Boolean(K.kept.entries[0].sent || K.kept.entries[0].maybeSaved), marked, name)
+    view.leave()
+    K.setupKept({ storage: store = memory(), now })
   }
 })
 

@@ -51,7 +51,7 @@ export function createSyncedCollection({ local, client, toLocal = (row) => row, 
   function localRow(record) {
     const row = local.value.find((item) => item.id === record.id)
     if (row) return row
-    throw Object.assign(new Error('계정이 바뀌어 저장 결과를 반영하지 않았어요.'), { kind: 'stale' })
+    throw Object.assign(new Error('계정이 바뀌어 저장 결과를 반영하지 않았어요.'), { kind: 'stale', notApplied: true })
   }
   // 같은 기록에 요청이 진행 중이면 다시 보내지 않는다. 같은 요청(완료 체크를 빠르게 두 번 누른 경우)은 조용히 넘기고,
   // 다른 요청은 저장한 것처럼 돌려주지 않고 실패로 알린다(창의 입력이 사라지지 않게)

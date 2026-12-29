@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
-import { createResender } from '../src/features/records/resend.mjs'
+import { createResender, saveResult } from '../src/features/records/resend.mjs'
 import { createRecordClient } from '../src/features/records/recordClient.mjs'
 import { useRecordCollection } from '../src/features/records/useRecordCollection.mjs'
 
@@ -143,6 +143,14 @@ test('되돌린 요청은 처음 키와 본문이 먼저 나간다. 보내는 �
   t.resender.clear('a')
   await t.run('가')
   assert.deepEqual(t.sent, [['k1', '가']])
+})
+
+test('저장 결과는 성공한 것이 확실할 때만 성공으로, 보내지 않았거나 거절된 것만 거절로 가른다', () => {
+  const stale = (more) => Object.assign(new Error('계정 바뀜'), { kind: 'stale', ...more })
+  for (const [error, plain, keyed] of [
+    [failure(401), 'refused', 'refused'], [stale({ cause: failure(401) }), 'refused', 'refused'], [stale({ notApplied: true }), 'refused', 'refused'],
+    [stale({ saved: true }), 'saved', 'unknown'], [stale(), 'unknown', 'unknown'], [stale({ cause: network() }), 'unknown', 'unknown'], [failure(504, { timeout: true }), 'unknown', 'unknown'],
+  ]) assert.deepEqual([saveResult(error), saveResult(error, { keyed: true })], [plain, keyed])
 })
 
 test('자리가 다르면 섞이지 않는다', async () => {

@@ -1,10 +1,18 @@
 // 결과를 모르는 생성의 키와 본문을 자리별로 기억했다가, 다음 저장 때 그것부터 같은 키로 다시 보내 하나만 생기게 한다(DEC-339).
 import { uuid } from '../../utils/uuid.mjs'
 
-/** 서버가 반영하지 않은 것이 확실한 실패(notApplied, 4xx). 계정이 바뀌어 버린 답은 원래 오류(cause)로 보고, 원인이 없으면 성공했던 것이라 아니다. */
+/** 서버가 반영하지 않은 것이 확실한 실패(notApplied, 4xx). 계정이 바뀌어 버린 답은 원래 오류(cause)로 본다. */
 function notTaken(error) {
-  const why = error.kind === 'stale' ? error.cause : error
-  return Boolean(why?.notApplied) || (why?.status >= 400 && why.status < 500)
+  const why = error.kind === 'stale' ? error.cause ?? error : error
+  return Boolean(why.notApplied) || (why.status >= 400 && why.status < 500)
+}
+/**
+ * 던져진 저장을 useKeptDraft의 finish()에 줄 결과로 가른다. 던지지 않았으면 부르는 쪽이 'saved'를 준다.
+ * 키로 보낸 저장(keyed)은 처음 요청만 성공했을 수 있어 'saved'로 보지 않는다. 고친 것이 없으면 settleKept가 지운다.
+ */
+export function saveResult(error, { keyed = false } = {}) {
+  if (notTaken(error)) return 'refused'
+  return error.saved && !keyed ? 'saved' : 'unknown'
 }
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 // 화면이 본문을 고쳐도 보낸 것은 그대로 둔다

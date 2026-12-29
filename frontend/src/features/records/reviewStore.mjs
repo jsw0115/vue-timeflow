@@ -22,7 +22,7 @@ export function createReviewStore({ local, request = apiRequest, owner = () => s
   async function save(date, text, base = null) {
     const body = text.trim()
     if (!onServer()) {
-      if (base?.version) throw Object.assign(new Error('계정이 바뀌어 저장 결과를 반영하지 않았어요.'), { kind: 'stale' })
+      if (base?.version) throw Object.assign(new Error('계정이 바뀌어 저장 결과를 반영하지 않았어요.'), { kind: 'stale', notApplied: true })
       const value = { title: reviewTitle(date), body, at: date }
       const existing = find(date)
       if (existing) return Object.assign(existing, value)

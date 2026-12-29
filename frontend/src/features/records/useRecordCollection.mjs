@@ -12,7 +12,7 @@ export function useRecordCollection(client, { owner = () => session.userId, toLo
   // 목록을 읽는 동안 끝난 저장·추가·삭제. id → 행, 삭제는 null
   let touched = new Map()
 
-  // cause는 버린 실패다. 없으면 요청은 성공했고 답만 버린 것이다(resend.mjs가 본다)
+  // cause는 버린 실패다. saved면 요청은 성공했고 답만 버린 것이다(resend.mjs가 본다)
   const staleError = (cause) => Object.assign(new Error('계정이 바뀌어 이전 요청의 결과를 반영하지 않았어요.', { cause }), { kind: 'stale' })
   async function guarded(run) {
     const expected = generation
@@ -23,7 +23,7 @@ export function useRecordCollection(client, { owner = () => session.userId, toLo
       if (expected !== generation) throw staleError(error)
       throw error
     }
-    if (expected !== generation) throw staleError()
+    if (expected !== generation) throw Object.assign(staleError(), { saved: true })
     return result
   }
   const place = (row) => {
