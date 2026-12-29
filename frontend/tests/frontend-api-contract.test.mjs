@@ -173,3 +173,19 @@ test('버그 제보의 선택 정보 다섯은 형식이 있고 필수가 아니
   assert.deepEqual(ticket.properties.platform.anyOf[0].enum, ['web', 'ios', 'android', 'desktop'])
   for (const field of ['appVersion', 'viewport', 'userAgent']) assert.ok(schemas.TICKETResponse.properties[field], field)
 })
+
+test('문의 접수는 JSON과 스크린샷을 붙인 형식을 한 경로에서 받는다', () => {
+  const create = api.paths['/api/support/tickets'].post
+  assert.deepEqual(Object.keys(create.requestBody.content), ['application/json', 'multipart/form-data'])
+  assert.equal(requestOf('/api/support/tickets', 'post').$ref, '#/components/schemas/TICKETCreate')
+  const form = create.requestBody.content['multipart/form-data'].schema
+  assert.deepEqual(form.required, ['ticket', 'files'])
+  assert.equal(form.properties.ticket.$ref, '#/components/schemas/TICKETCreate')
+  assert.deepEqual([form.properties.files.minItems, form.properties.files.maxItems, form.properties.files.items.format], [1, 3, 'binary'])
+  assert.equal(create.responses['429'].description, '24시간 10장 한도 초과.')
+  assert.ok(create.responses['413'])
+  assert.equal(dataOf('/api/support/tickets', 'post', '201').$ref, '#/components/schemas/SupportTicket')
+  assert.equal(dataOf('/api/support/tickets', 'get').properties.items.items.$ref, '#/components/schemas/SupportTicket')
+  assert.equal(schemas.SupportTicket.properties.screenshotCount.type, 'integer')
+  assert.equal(operations.filter(operation => operation.method === 'POST' && operation.route === '/api/support/tickets').length, 1)
+})

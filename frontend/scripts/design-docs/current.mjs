@@ -1,6 +1,6 @@
 import {readFileSync,readdirSync} from 'node:fs'
 import path from 'node:path'
-import { API_DOCUMENT_DATE, implementationStatus, statusSummary } from '../api-status.mjs'
+import { API_DOCUMENT_DATE, implementationStatus, isMultipartTwin, statusSummary } from '../api-status.mjs'
 const walk=dir=>readdirSync(dir,{withFileTypes:true}).flatMap(x=>x.isDirectory()?walk(path.join(dir,x.name)):[path.join(dir,x.name)])
 const code=value=>'```json\n'+JSON.stringify(value,null,2)+'\n```'
 const cell=value=>String(value??'—').replaceAll('|',' / ').replaceAll('\n',' ')
@@ -69,6 +69,7 @@ export function generateCurrent(root,output) {
     const basePath=src.match(/@RequestMapping\("([^"]+)"\)/)?.[1];if(!basePath)continue
     const matches=[...src.matchAll(/@(Get|Post|Put|Patch|Delete)Mapping(?:\(([^\r\n]*?)\))?/g)]
     for(let i=0;i<matches.length;i++) {
+      if(isMultipartTwin(matches[i],matches))continue
       const m=matches[i],segment=src.slice(m.index,matches[i+1]?.index??src.length)
       const signature=segment.match(/public\s+(.+?)\s+(\w+)\s*\(/)
       if(!signature)throw Error('Unparsed controller method '+controller)

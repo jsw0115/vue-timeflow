@@ -41,6 +41,7 @@ class SupportTicketFlowTest {
     @Autowired FeatureStore store;
     @Autowired AdminService admin;
     @Autowired UserRepository users;
+    @Autowired SupportScreenshots screenshots;
     @Autowired ObjectMapper mapper;
     MockMvc mvc;
     String member;
@@ -52,7 +53,7 @@ class SupportTicketFlowTest {
         member = user.getId(); operator = manager.getId();
         when(users.findById(member)).thenReturn(Optional.of(user));
         when(users.findById(operator)).thenReturn(Optional.of(manager));
-        mvc = MockMvcBuilders.standaloneSetup(new SupportController(records, store, days, mock(LiveLogin.class)), new AdminController(admin))
+        mvc = MockMvcBuilders.standaloneSetup(new SupportController(records, store, days, mock(LiveLogin.class), screenshots), new AdminController(admin))
                 .setControllerAdvice(new ApiExceptionHandler()).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }

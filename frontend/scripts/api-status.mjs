@@ -40,3 +40,8 @@ export function statusSummary(operations, field = 'implementationStatus') {
     name, operations.filter(operation => operation[field] === status).length,
   ]))
 }
+
+const mappedPath = match => match[2]?.match(/"([^"]*)"/)?.[1]
+// 같은 메서드·경로를 JSON과 multipart로 나눠 받는 짝은 JSON 쪽 한 항목으로 싣는다. matches는 한 컨트롤러의 @*Mapping 전부다.
+export const isMultipartTwin = (match, matches) => Boolean(match[2]?.includes('MULTIPART_FORM_DATA_VALUE')) &&
+  matches.some(other => other[1] === match[1] && other[2]?.includes('APPLICATION_JSON_VALUE') && mappedPath(other) === mappedPath(match))

@@ -48,6 +48,7 @@ public class AccountPurge {
         "DELETE FROM portfolio_attachment WHERE owner_id = ?",
         "DELETE FROM feature_file WHERE owner_id = ?",
         "DELETE FROM feature_record WHERE owner_id = ?",
+        "DELETE FROM support_screenshot WHERE owner_id = ?",
         "DELETE FROM mentor_evidence WHERE application_id IN (SELECT id FROM mentor_application WHERE user_id = ?)",
         "DELETE FROM mentor_application WHERE user_id = ?",
         "DELETE FROM mentor_profile WHERE user_id = ?",

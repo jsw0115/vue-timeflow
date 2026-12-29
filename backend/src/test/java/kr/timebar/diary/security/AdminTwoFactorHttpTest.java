@@ -86,7 +86,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql",
+                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql,classpath:db/workspace/V22__support_screenshot.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -124,7 +124,7 @@ class AdminTwoFactorHttpTest {
     record Route(HttpMethod method, String path) { }
 
     @BeforeEach void clean() {
-        for (String table : List.of("mentor_report", "mentor_post", "mentor_evidence", "mentor_application", "admin_totp", "admin_recovery_code", "user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+        for (String table : List.of("mentor_report", "mentor_post", "mentor_evidence", "mentor_application", "admin_totp", "admin_recovery_code", "user_role", "refresh_token", "login_throttle", "support_screenshot", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
 
     private Reply call(HttpMethod method, String path, String token, Object body, Cookie cookie) throws Exception {
@@ -1314,6 +1314,7 @@ class AdminTwoFactorHttpTest {
         var rows = new ArrayList<>(jdbc.queryForList("SELECT * FROM feature_record ORDER BY owner_id, kind, record_id"));
         rows.addAll(jdbc.queryForList("SELECT * FROM mentor_application ORDER BY id"));
         rows.addAll(jdbc.queryForList("SELECT * FROM mentor_report ORDER BY id"));
+        rows.addAll(jdbc.queryForList("SELECT id, owner_id, ticket_id, size_bytes, expires_at FROM support_screenshot ORDER BY id"));
         rows.addAll(jdbc.queryForList("SELECT user_id, role FROM user_role ORDER BY user_id, role"));
         return rows;
     }
@@ -1396,13 +1397,13 @@ class AdminTwoFactorHttpTest {
 
     // --- 문의 접수와 백업 요청의 로그인 재확인(DEC-196) ---
 
-    /** 로그인 하나가 보내는 문의 접수·백업 내보내기·미리보기·복원. 요청 자체는 모두 성공할 수 있는 것이다. */
+    /** 로그인 하나가 보내는 문의 접수·백업 내보내기·미리보기·복원·스크린샷을 붙인 제보. 요청 자체는 모두 성공할 수 있는 것이다. */
     private record OwnWrite(String name, int done, Callable<Reply> send) { }
     private Reply upload(String path, String token, byte[] file) throws Exception {
         return perform(multipart(path).file(new MockMultipartFile("file", "backup.json", "application/json", file)).header("Authorization", "Bearer " + token));
     }
     private byte[] exported(String access) throws Exception { return mapper.writeValueAsBytes(ok(call(HttpMethod.GET, "/api/user/data/backup", access, null, null)).data()); }
-    /** 같은 계정의 살아 있는 다른 로그인(helper)으로 미리보기할 파일과 미리보기를 마친 복원 작업을 준비하고, access로 보낼 네 요청을 돌려준다. */
+    /** 같은 계정의 살아 있는 다른 로그인(helper)으로 미리보기할 파일과 미리보기를 마친 복원 작업을 준비하고, access로 보낼 다섯 요청을 돌려준다. */
     private List<OwnWrite> ownWrites(String helper, String access) throws Exception {
         assertEquals(201, post("/api/memos", helper, Map.of("title", "준비", "body", "준비")).status()); // 백업에 담기는 종류라 파일이 비지 않는다
         byte[] fresh = exported(helper), previewed = exported(helper);
@@ -1412,7 +1413,14 @@ class AdminTwoFactorHttpTest {
                 new OwnWrite("ticket", 201, () -> post("/api/support/tickets", access, Map.of("title", "문의", "body", "내용"))),
                 new OwnWrite("export", 200, () -> call(HttpMethod.GET, "/api/user/data/backup", access, null, null)),
                 new OwnWrite("preview", 200, () -> upload("/api/user/data/backup/preview", access, fresh)),
-                new OwnWrite("restore", 200, () -> upload("/api/user/data/backup/" + job + "/restore", access, previewed)));
+                new OwnWrite("restore", 200, () -> upload("/api/user/data/backup/" + job + "/restore", access, previewed)),
+                new OwnWrite("bug report", 201, () -> bugReport(access)));
+    }
+    private Reply bugReport(String access) throws Exception {
+        var image = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", image);
+        return perform(multipart("/api/support/tickets").file(new MockMultipartFile("ticket", "", "application/json", mapper.writeValueAsBytes(Map.of("title", "제보", "body", "내용", "category", "BUG"))))
+                .file(new MockMultipartFile("files", "a.png", "image/png", image.toByteArray())).header("Authorization", "Bearer " + access));
     }
     private static List<String> answers(List<OwnWrite> writes) throws Exception {
         var answers = new ArrayList<String>();
@@ -1468,17 +1476,31 @@ class AdminTwoFactorHttpTest {
     /** 기다리는 사이 계정 행이 바뀌면 H2의 REPEATABLE_READ는 잠금 읽기를 409로 끊는다. MySQL 8.4는 바뀐 값을 읽어 401이다. */
     @Test void aTicketOrBackupRequestWaitingBehindALogoutIsRefused() throws Exception {
         for (var ended : List.of(Map.entry("UPDATE users SET auth_version=auth_version+1 WHERE id=?", 409), Map.entry("UPDATE refresh_token SET rev_utc=CURRENT_TIMESTAMP WHERE user_id=?", 401))) {
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < 5; i++) {
                 var admin = admin();
                 var write = ownWrites(session(admin, ago(MINUTE)).accessToken(), session(admin, ago(MINUTE)).accessToken()).get(i);
                 var before = records();
 
                 var reply = overlapped(() -> { users.findByIdForUpdate(admin.getId()); jdbc.update(ended.getKey(), admin.getId()); }, write.send());
 
-                assertEquals(ended.getValue(), reply.status(), write.name());
+                // 스크린샷을 붙인 제보는 READ_COMMITTED라 H2에서도 바뀐 값을 읽는다
+                assertEquals(write.name().equals("bug report") ? 401 : ended.getValue(), reply.status(), write.name());
                 assertEquals(before, records(), write.name());
             }
         }
+    }
+
+    /** 한 계정이 동시에 보내도 24시간 10장을 넘지 않는다. */
+    @Test void bugReportsSentTogetherShareTheDailyLimit() throws Exception {
+        var member = member();
+        String access = session(member, null).accessToken();
+        for (int i = 0; i < 9; i++) assertEquals(201, bugReport(access).status());
+
+        var replies = overlapped(() -> users.findByIdForUpdate(member.getId()), List.of(() -> bugReport(access), () -> bugReport(access)));
+
+        assertEquals(List.of(201, 429), replies.stream().map(Reply::status).sorted().toList());
+        assertEquals(10, jdbc.queryForObject("SELECT COUNT(*) FROM support_screenshot", Integer.class));
+        assertEquals(10, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE kind='TICKET'", Integer.class));
     }
 
     // --- 개인 데이터 내보내기와 세션 해지 ---

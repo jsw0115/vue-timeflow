@@ -278,6 +278,8 @@ const custom = {
   'POST /api/settings/notifications/kakao/verify': object({ phone: string(), code: string(), consent: boolean }),
   'POST /api/cofocus/rooms': object({ title: string(), recordingConsent: boolean }),
 }
+// 문의 접수·내 문의 목록의 항목. 답변 상태(status·reply·repliedAt)는 답한 뒤에만 있다
+schemas.SupportTicket = { ...schemas.TICKETResponse, properties: { ...schemas.TICKETResponse.properties, screenshotCount: { ...integer(0, 3), description: '아직 볼 수 있는 스크린샷 장수. 지웠거나 만료된 것은 빠진다.' } } }
 const pageOf = items => object({ items: array(items), page: integer(0), size: integer(1, 100), total: integer(0) }, ['items', 'page', 'size', 'total'])
 const flexible = properties => ({ type: 'object', properties, additionalProperties: true })
 const instantOrNull = { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] }
@@ -378,6 +380,7 @@ const mentorReply = object({
 const mentorPost = object({ ...mentorPostItem, body: string(5000), version: integer(1), helped: boolean, replies: { type: 'array', items: mentorReply, description: '채택한 답변이 맨 앞, 나머지는 쓴 순서.' } }, [...Object.keys(mentorPostItem), 'body', 'version', 'helped', 'replies'])
 const mentorHelpful = object({ helpfulCount: integer(0), helped: boolean }, ['helpfulCount', 'helped'])
 const responseOverrides = {
+  'GET /api/support/tickets': pageOf(ref('SupportTicket')), 'POST /api/support/tickets': ref('SupportTicket'),
   'PUT /api/mentor/helpful/{kind}/{id}': mentorHelpful, 'DELETE /api/mentor/helpful/{kind}/{id}': mentorHelpful,
   'GET /api/mentor/questions/similar': { ...array(object({ id: string(26), title: string(100), answerCount: integer(0) }, ['id', 'title', 'answerCount'])), maxItems: 5 },
   'GET /api/mentor/posts': mentorPostList, 'GET /api/mentor/posts/{id}': mentorPost, 'POST /api/mentor/posts': mentorPost, 'PUT /api/mentor/posts/{id}': mentorPost,
@@ -489,6 +492,7 @@ const successNotes = {
 // 요청 schema와 별도로 operation에 붙이는 설명 칸(OpenAPI operation.description과 specification.md 본문)
 const singleDocNote = 'version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다.'
 const operationNotes = {
+  'POST /api/support/tickets': '문의 접수. 버그 제보(BUG)는 스크린샷 1~3장을 multipart/form-data로 함께 보낼 수 있다(ticket은 application/json, files는 파일마다 반복). 모두 검사한 뒤 문의와 그림을 함께 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. PNG·JPEG만, 한 장 3 MiB, 한 변 10000px, 2000만 화소까지다. 이름과 보낸 형식은 보지 않고 내용으로 판단한다. 서버가 그림을 다시 만들어 촬영 정보를 지운다. 24시간에 10장을 넘으면 429이고 지운 그림도 센다. 그림은 올린 뒤 180일 안에 지운다.',
   'GET /api/admin/mentor/applications': '대기 중인 선배 인증 신청(오래된 순). 선배 심사 관리자와 최고 관리자만. revokedBefore는 그 계정의 지난 자격 해제 횟수다. 증빙은 이름과 크기만 준다.',
   'PUT /api/admin/mentor/applications/{id}': '승인·반려. 반려에는 reason이 필요하고 승인에서는 쓰지 않는다. 승인하면 선배 역할과 결정 1년 뒤의 만료일을 주고, 두 경우 모두 증빙을 지우고 신청자에게 알린다. 대상의 로그인은 끊지 않는다. 자기 신청, 이미 결정·취소된 신청, 다른 version, 정지·삭제·탈퇴 신청 계정의 승인은 409다.',
   'GET /api/admin/mentor/applications/{id}/evidence/{fileId}': '선배 심사 증빙. 열 때마다 감사 로그(MENTOR_EVIDENCE_VIEW)에 남는다. 결정·취소로 지운 파일은 404다.',
@@ -568,6 +572,10 @@ const mentorApply = object({
   company: { ...string(80), minLength: 1, description: '앞뒤 공백은 잘라 낸다. 제어·서식 문자(폭 없는 문자, 글자 방향 문자)나 줄 구분 문자가 있거나 보이는 글자가 없으면(공백·채움 문자·결합 표시뿐) 400.' }, jobGroup: mentorJobGroup, yearsBand: choice('1~3년', '4~6년', '7~9년', '10년+'),
   consent: { type: 'boolean', const: true, description: '증빙 파일 수집·이용 동의.' }
 }, ['files', 'company', 'jobGroup', 'yearsBand', 'consent'])
+const ticketForm = object({
+  ticket: ref('TICKETCreate'),
+  files: { type: 'array', items: { type: 'string', format: 'binary' }, minItems: 1, maxItems: 3, description: 'PNG·JPEG 1~3장. 한 장 1바이트~3 MiB. category가 BUG일 때만 받는다.' }
+}, ['ticket', 'files'])
 const paths = {}, contract = []
 const envelope = data => object({ success: { const: true }, data, message: { type: ['string', 'null'] } }, ['success', 'data', 'message'])
 for (const operation of operations) {
@@ -597,6 +605,8 @@ for (const operation of operations) {
   }
   const multipart = operation.parameters.some(parameter => parameter.location === 'multipart')
   const requestBody = request ? { required: key !== 'POST /api/public/portfolios/{token}/attachments/{id}', content: { [mentorForm ? 'multipart/form-data' : 'application/json']: { schema: request } } } : multipart ? { required: true, content: { 'multipart/form-data': { schema: object({ file: { type: 'string', format: 'binary', description: operation.controller === 'BackupController' ? 'schemaVersion=1인 백업 JSON. 최대 8 MiB. 미리보기와 같은 파일로만 복원.' : operation.controller === 'PortfolioAttachmentController' ? 'PDF·PNG·JPEG·WebP만, 1바이트~5 MiB. 항목(itemId)마다 5개, 계정 합계 50 MiB. 확장자(pdf·png·jpg·jpeg·webp)와 파일 내용의 형식(매직 넘버)이 다르면 400이고 클라이언트가 보낸 Content-Type은 보지 않는다. 이름은 200자 이하이며 경로 구분자·제어 문자는 _로 바꾸고 빈 이름·점만 있는 이름은 400. 내 포트폴리오 항목이 아니면 404, 개수·합계를 넘으면 409. 올린 파일은 기본으로 공개 링크에 포함하지 않는다. itemId는 쿼리나 폼 필드로 보낸다.' : '첨부 최대 10 MiB. STT는 제공자 미설정.' } }, ['file']) } } } : undefined
+  const ticketRoute = key === 'POST /api/support/tickets'
+  if (ticketRoute) requestBody.content['multipart/form-data'] = { schema: ticketForm }
   let data = operation.responseType === 'void' ? {} : javaType(operation.responseType)
   if (resource && operation.responseType === '?') data = operation.method === 'GET' && operation.route === Object.keys(resources).find(base => resources[base] === resource) ? object({ items: array(ref(resource + 'Response')), page: integer(0), size: integer(1, 100), total: integer(0) }, ['items', 'page', 'size', 'total']) : ref(resource + 'Response')
   data = responseOverrides[key] ?? data
@@ -607,10 +617,10 @@ for (const operation of operations) {
   const responses = {}
   if (!unavailable) responses[operation.status] = operation.status === 204 ? { description: '본문 없음.' } : { description: external ? '미연결 상태. 연동 성공이 아님.' : successNotes[key] ?? '성공. 세부 정책은 README와 기능 규약을 따른다.', content: { [binary ? 'application/octet-stream' : sse ? 'text/event-stream' : 'application/json']: { schema: binary || sse ? { type: 'string', ...(binary ? { format: 'binary' } : {}) } : envelope(data) } } }
   const dailyRoute = key === 'POST /api/mentor/posts'
-  const descriptions = { 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 428: '2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.', 429: dailyRoute ? '하루 질문 한도 초과.' : '열린 채팅 창 한도 초과.', 503: '외부 제공자 및 어댑터 미설정.',
+  const descriptions = { 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 428: '2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.', 413: '파일이나 요청 전체가 서버 상한(11 MiB)을 넘음. 앞단 프록시가 답하면 본문이 JSON이 아닐 수 있어 상태 코드로 판단한다.', 429: ticketRoute ? '24시간 10장 한도 초과.' : dailyRoute ? '하루 질문 한도 초과.' : '열린 채팅 창 한도 초과.', 503: '외부 제공자 및 어댑터 미설정.',
     ...(challengeRoute ? { 401: '확인표가 끝났거나 무효(10분, 비밀번호·역할 변경 등). 비밀번호부터 다시 로그인한다.' } : {}),
     ...(twoFactorRoute ? { 403: '역할 부족, 정지 계정, 또는 코드·비밀번호를 여러 번 틀려 잠김.', 503: '2단계 인증을 끈 서버. 코드 확인은 저장한 비밀 값을 풀 수 없을 때도 같다.' } : {}) }
-  for (const status of ['400', ...(publicRoute && !passwordRoute && !challengeRoute && !refreshRoute ? [] : ['401', '403']), '404', '409', ...(checkedRoute ? ['428'] : []), ...(external || operation.controller === 'SettingsController' || twoFactorRoute ? ['503'] : []), ...(sse || dailyRoute ? ['429'] : [])]) responses[status] = { description: descriptions[status], content: { 'application/json': { schema: ref('Error') } } }
+  for (const status of ['400', ...(publicRoute && !passwordRoute && !challengeRoute && !refreshRoute ? [] : ['401', '403']), '404', '409', ...(checkedRoute ? ['428'] : []), ...(external || operation.controller === 'SettingsController' || twoFactorRoute ? ['503'] : []), ...(ticketRoute ? ['413'] : []), ...(sse || dailyRoute || ticketRoute ? ['429'] : [])]) responses[status] = { description: descriptions[status], content: { 'application/json': { schema: ref('Error') } } }
   const specification = { operationId: operation.controller + '_' + operation.method.toLowerCase() + '_' + operation.route.replace(/[^A-Za-z0-9]/g, '_'), tags: [operation.controller], summary: key, ...(operationNotes[key] ? { description: operationNotes[key] } : {}), security: publicRoute ? [] : [{ bearerAuth: [] }], parameters, ...(requestBody ? { requestBody } : {}), responses, 'x-implementation-status': operation.implementationStatus, 'x-source': operation.controller + '.java', 'x-admin-required': operation.route.startsWith('/api/admin/'), 'x-test-evidence': 'verification.md' }
   ;(paths[operation.route] ??= {})[operation.method.toLowerCase()] = specification
   contract.push({ ...operation, ...(mentorForm ? { parameters: [] } : {}), public: publicRoute, requestSchema: request, responseSchema: data, externalBoundary: external })
