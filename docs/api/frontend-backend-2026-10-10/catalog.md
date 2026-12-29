@@ -1,6 +1,6 @@
 # API 목록
 
-기준 2026-10-10. 총 420개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
+기준 2026-10-10. 총 421개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
 
 | 메서드 | 경로 | 인증 | 처리 | 소스 |
 |---|---|---|---|---|
@@ -275,6 +275,7 @@
 | DELETE | `/api/schedules/{id}` | JWT | 실제 처리 소스 있음 | ScheduleController |
 | GET | `/api/schedules/{id}` | JWT | 실제 처리 소스 있음 | ScheduleController |
 | PUT | `/api/schedules/{id}` | JWT | 실제 처리 소스 있음 | ScheduleController |
+| POST | `/api/schedules/{id}/split` | JWT | 실제 처리 소스 있음 | ScheduleController |
 | GET | `/api/schedules/occurrences` | JWT | 실제 처리 소스 있음 | ScheduleController |
 | GET | `/api/search` | JWT | 실제 처리 소스 있음 | SearchController |
 | GET | `/api/search/tags` | JWT | 실제 처리 소스 있음 | SearchController |

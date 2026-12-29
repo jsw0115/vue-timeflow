@@ -22,6 +22,9 @@ public class ScheduleController {
     public ApiResponse<?> scheduleCreate(@RequestHeader(value="Idempotency-Key", required=false) String key, @RequestBody Map<String,Object> body) { return ApiResponse.ok(records.create(CurrentUser.id(), FeatureType.SCHEDULE, body, key)); }
     @PutMapping("/schedules/{id}")
     public ApiResponse<?> scheduleUpdate(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(records.update(CurrentUser.id(), FeatureType.SCHEDULE, id, body)); }
+    @PostMapping("/schedules/{id}/split")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<?> scheduleSplit(@PathVariable String id, @RequestHeader(value="Idempotency-Key", required=false) String key, @RequestBody Map<String,Object> body) { return ApiResponse.ok(links.splitSchedule(CurrentUser.id(), key, id, body)); }
     @DeleteMapping("/schedules/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void scheduleDelete(@PathVariable String id, @RequestParam long version) { links.deleteSchedule(CurrentUser.id(), id, version); }

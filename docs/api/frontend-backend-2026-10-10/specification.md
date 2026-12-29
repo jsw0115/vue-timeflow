@@ -3602,6 +3602,25 @@ KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## POST /api/schedules/{id}/split
+
+인증은 JWT이며 소스는 ScheduleController.java다. 성공 HTTP는 201다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| header | Idempotency-Key | String | 아니오 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| version | integer | 예 | 최소 1 |
+| date | string | 예 | date · 나눌 회차의 날짜. 첫 회차 뒤의 회차여야 한다. |
+| tail | SCHEDULECreate | 예 | 이 회차부터의 새 일정. 일정 생성과 같게 검사한다. |
+
+원본 반복을 date 전날에서 끝내고 tail을 새 일정으로 만든다. 한 트랜잭션이라 거절되면 아무것도 바뀌지 않는다. 원본은 앞부분의 예외만 남긴다. version이 다르면 409, 반복이 아니거나 date가 첫 회차 뒤의 회차가 아니면 400이다. 같은 Idempotency-Key와 같은 본문으로 다시 보내면 version을 보지 않고 처음 결과를 지금 값으로 준다. 그 뒤에 지운 쪽은 null이다. 같은 키의 다른 본문이나 다른 일정은 409다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/schedules/occurrences
 
 인증은 JWT이며 소스는 ScheduleController.java다. 성공 HTTP는 200다.

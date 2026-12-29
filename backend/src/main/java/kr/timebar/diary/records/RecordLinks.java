@@ -7,12 +7,15 @@ import kr.timebar.diary.common.IdempotencyKeys;
 import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
+import kr.timebar.diary.feature.RecurrenceRule;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.*;
 
 @Service
@@ -92,6 +95,47 @@ public class RecordLinks {
             link(owner, TASK, taskId, SCHEDULE, schedule.get("id").toString());
             return schedule;
         }, row -> row.get("id").toString(), id -> store.get(owner, FeatureType.SCHEDULE, id));
+    }
+
+    /**
+     * "이 회차부터" 나누기(DEC-338). 원본 반복을 date 전날에서 끝내고 tail을 새 일정으로 만든다. 하나라도 거절되면 아무것도 바뀌지 않는다.
+     * 같은 키로 다시 오면 version을 보지 않고 처음 결과를 돌려주며, 그 뒤에 지워진 쪽은 null이다(DEC-339).
+     * 격리 수준은 READ_COMMITTED다. 원본 잠금을 기다리는 사이 다른 요청이 커밋한 결과와 키를 뒤이은 읽기가 보도록 한다.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String,Object> splitSchedule(String owner, String key, String id, Map<String,Object> body) {
+        if (body == null) FeatureInput.fail("요청 본문이 필요합니다.");
+        FeatureInput.keys(body, Set.of("version", "date", "tail"));
+        long version = FeatureInput.version(body);
+        LocalDate date = FeatureInput.date(FeatureInput.text(body, "date"));
+        var tail = FeatureInput.object(body.get("tail"));
+        // 키보다 원본을 먼저 잠근다. 그래야 겹친 요청이 앞 요청의 커밋을 기다렸다가 그 키를 읽는다
+        var locked = store.lockIfPresent(owner, FeatureType.SCHEDULE, id);
+        var request = new LinkedHashMap<>(body); request.put("id", id);
+        return idempotency.create(owner, key, request, () -> {
+            var original = locked.orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+            if ((long) original.get("version") != version) throw new ApiException(ErrorCode.CONFLICT, "다른 요청에서 변경되었습니다. 다시 조회해주세요.");
+            var head = FeatureStore.payload(original); head.put("recurrence", endedBefore(original, date));
+            var data = FeatureInput.validate(FeatureType.SCHEDULE, tail);
+            return halves(store.replace(owner, FeatureType.SCHEDULE, id, version, head), store.create(owner, FeatureType.SCHEDULE, data));
+        }, made -> ((Map<?,?>) made.get("tail")).get("id").toString(),
+                tailId -> halves(store.optional(owner, FeatureType.SCHEDULE, id).orElse(null), store.optional(owner, FeatureType.SCHEDULE, tailId).orElse(null)));
+    }
+    private static Map<String,Object> halves(Map<String,Object> original, Map<String,Object> tail) {
+        var result = new LinkedHashMap<String,Object>(); result.put("original", original); result.put("tail", tail); return result;
+    }
+    /** date 전날에서 끝나는 반복. 화면의 splitRecurrence처럼 앞선 예외만 남긴다. date가 첫 회차 뒤의 회차가 아니면 400이다. */
+    private static Map<String,Object> endedBefore(Map<String,Object> schedule, LocalDate date) {
+        String start = schedule.get("startDate").toString();
+        if (!(schedule.get("recurrence") instanceof Map<?,?> stored) || "none".equals(stored.get("frequency"))) FeatureInput.fail("반복 일정만 나눌 수 있습니다.");
+        var rule = new LinkedHashMap<>(FeatureInput.object(schedule.get("recurrence")));
+        // 첫 회차는 시작일이거나, 매주 반복이면 최대 간격(99주) 안에 온다. 그래서 앞선 회차는 100주까지만 찾는다
+        LocalDate before = date.minusDays(1), firstBy = LocalDate.parse(start).plusWeeks(100);
+        if (RecurrenceRule.plannedDates(start, rule, date, date).isEmpty()
+                || RecurrenceRule.plannedDates(start, rule, LocalDate.parse(start), before.isBefore(firstBy) ? before : firstBy).isEmpty()) FeatureInput.fail("첫 회차 뒤의 회차 날짜에서만 나눌 수 있습니다.");
+        rule.put("endMode", "until"); rule.put("until", before.toString());
+        if (rule.get("exceptions") instanceof List<?> all) rule.put("exceptions", all.stream().filter(item -> FeatureInput.date(((Map<?,?>) item).get("date").toString()).isBefore(date)).toList());
+        return rule;
     }
 
     public static void requireKind(String kind) { if (!KINDS.contains(kind)) FeatureInput.fail("kind는 task, schedule, actual 중 하나입니다."); }

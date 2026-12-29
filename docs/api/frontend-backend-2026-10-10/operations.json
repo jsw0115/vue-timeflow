@@ -12783,6 +12783,91 @@
     "externalBoundary": false
   },
   {
+    "method": "POST",
+    "route": "/api/schedules/{id}/split",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "Idempotency-Key",
+        "type": "String",
+        "location": "header",
+        "required": false
+      },
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 201,
+    "responseType": "?",
+    "controller": "ScheduleController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "date": {
+          "type": "string",
+          "format": "date",
+          "description": "나눌 회차의 날짜. 첫 회차 뒤의 회차여야 한다."
+        },
+        "tail": {
+          "$ref": "#/components/schemas/SCHEDULECreate",
+          "description": "이 회차부터의 새 일정. 일정 생성과 같게 검사한다."
+        }
+      },
+      "required": [
+        "version",
+        "date",
+        "tail"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "original": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/SCHEDULEResponse"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tail": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/SCHEDULEResponse"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "original",
+        "tail"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
     "method": "GET",
     "route": "/api/schedules/occurrences",
     "parameters": [
