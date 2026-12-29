@@ -52,6 +52,7 @@ public class SettingsService {
         if (section.equals("start")) validateStart(data.get("value"));
         if (section.equals("dashboard")) validateDashboard(data.get("value"));
         if (section.equals("categories")) validateCategories(data.get("value"));
+        if (section.equals("automation")) validateAutomation(data.get("value"));
         // 표시 언어(PR-32 1단계). 화면 문구만 바꾸고 저장된 기록은 바꾸지 않는다
         if (section.equals("general") && data.get("value") instanceof Map<?,?> value && value.get("locale") != null && !LOCALES.contains(value.get("locale"))) FeatureInput.fail("표시 언어는 ko 또는 en입니다.");
         // 랭킹 참여(PR-19 UF-136). false면 다른 회원의 챌린지 랭킹 응답에서 빠진다(ChallengeService.ranking)
@@ -105,6 +106,13 @@ public class SettingsService {
                 FeatureInput.fail("하위 카테고리는 겹치지 않는 " + MAX_CATEGORY_NAME + "자 이하 이름 " + MAX_SUBCATEGORIES + "개까지입니다.");
             }
         }
+    }
+    /** 자동화 규칙 넷의 켜기 값과 루틴 연속 놓침 횟수(DEC-262). 없는 키는 꺼짐과 기본 횟수를 뜻한다. */
+    private static void validateAutomation(Object raw) {
+        var value = FeatureInput.object(raw);
+        FeatureInput.keys(value, Set.of("routineStreakAlert", "routineStreakDays", "overdueTaskAlert", "eventReviewAlert", "memoTodoAlert"));
+        value.forEach((key, entry) -> { if (!key.equals("routineStreakDays") && !(entry instanceof Boolean)) FeatureInput.fail("자동화 규칙 켜기 값은 true 또는 false입니다."); });
+        if (value.containsKey("routineStreakDays")) FeatureInput.number(value, "routineStreakDays", 1, 14, true);
     }
     private static boolean categoryName(Object raw) {
         return raw instanceof String text && !text.isEmpty() && text.length() <= MAX_CATEGORY_NAME && text.equals(text.strip());

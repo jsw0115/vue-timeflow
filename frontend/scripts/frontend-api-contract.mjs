@@ -570,6 +570,7 @@ const operationNotes = {
   'PUT /api/work/resume': singleDocNote,
   'PUT /api/work/cover-letter': singleDocNote,
   'GET /api/planner/reviews': '내 플래너 회고를 최근에 만든 순서로 준다. id는 날짜다. 검색·내 글처럼 지난 회고를 모아 보일 때 쓴다.',
+  'POST /api/settings/{section}': 'automation 구역의 value는 객체이고 routineStreakAlert·overdueTaskAlert·eventReviewAlert·memoTodoAlert(true·false)와 routineStreakDays(1~14 정수)만 받는다. 모두 생략할 수 있고 다른 키나 형식은 400이다(DEC-262). 두 번째 저장부터 version이 필요하고 다르면 409다.',
   'DELETE /api/notifications/{id}': '사용자가 지운 마감(due:)·루틴(routine:) 알림은 그 알림이 유효한 동안(루틴은 그날, 지원 마감은 최대 8일 안) 다시 만들지 않는다(DEC-79).',
 }
 // 선배 인증 신청은 파일과 글 칸이 모두 multipart 본문이라 쿼리 매개변수로 적지 않는다
