@@ -73,6 +73,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class SupportScreenshotFlowTest {
     private static final Map<String, Object> BUG = Map.of("title", "화면이 비어 보여요", "body", "할 일 화면이 비어 있어요", "category", "BUG", "screen", "/tasks/:id", "platform", "web");
     private static final int MIB = 1 << 20;
+    private static final String TOO_LARGE = "그림이 너무 커요. 더 작은 그림을 골라 주세요.", UNREADABLE = "그림을 읽을 수 없어요. PNG나 JPEG 파일을 골라 주세요.";
 
     @Autowired RecordService records;
     @Autowired DayPolicy days;
@@ -158,7 +159,7 @@ class SupportScreenshotFlowTest {
         // 3 MiB 안이어도 다시 만든 그림이 5 MiB를 넘으면 받지 않는다
         byte[] noise = noise();
         assertTrue(noise.length <= 3 * MIB, "올리는 크기는 한도 안이어야 한다");
-        assertEquals("그림이 너무 커요. 더 작은 그림을 골라 주세요.", assertThrows(ApiException.class, () -> prepare(noise)).getMessage());
+        assertEquals(TOO_LARGE, refusal(noise));
         nothingSaved();
         assertEquals(201, send(BUG, Arrays.copyOf(small, 3 * MIB), small, small).getStatus());
     }
@@ -166,10 +167,67 @@ class SupportScreenshotFlowTest {
     @Test void rejectsHugeDimensionsBeforeDecoding() throws Exception {
         // 머리말의 크기만 큰 그림이다. 화소를 읽기 전에 거절하므로 오류 문구가 크기 문구다
         for (int[] size : new int[][] {{10001, 1}, {1, 10001}, {5000, 4001}, {Integer.MAX_VALUE, Integer.MAX_VALUE}})
-            assertEquals("그림이 너무 커요. 더 작은 그림을 골라 주세요.", assertThrows(ApiException.class, () -> prepare(headerOnly(size[0], size[1]))).getMessage(), Arrays.toString(size));
+            assertEquals(TOO_LARGE, refusal(headerOnly(size[0], size[1])), Arrays.toString(size));
         var out = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(10000, 2000, BufferedImage.TYPE_BYTE_BINARY), "png", out);
         assertEquals(10000, prepare(out.toByteArray()).get(0).width());
+    }
+
+    @Test void limitsTheMemoryADecodedImageNeeds() throws Exception {
+        // 펼친 크기는 80 MB까지다. 색 하나에 16비트를 쓰는 그림은 같은 크기라도 두 배가 든다
+        assertEquals(TOO_LARGE, refusal(headerOnly(4001, 2500, 16, 6)));
+        assertEquals(UNREADABLE, refusal(headerOnly(4000, 2500, 16, 6)));
+        assertEquals(UNREADABLE, refusal(headerOnly(5000, 4000, 8, 6)));
+        // 여러 번에 나눠 담은 JPEG는 화소마다 6바이트가 더 든다
+        var large = new BufferedImage(3000, 3000, BufferedImage.TYPE_INT_RGB);
+        assertEquals(TOO_LARGE, refusal(progressive(large)));
+        assertEquals(3000, prepare(jpeg(large, 0.5f)).get(0).width());
+        assertEquals(1000, prepare(progressive(new BufferedImage(1000, 1000, BufferedImage.TYPE_INT_RGB))).get(0).width());
+    }
+
+    @Test void limitsHowManyScansAJpegMayHave() throws Exception {
+        byte[] source = progressive(new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB));
+        int scans = SupportScreenshots.scans(source);
+        assertTrue(scans > 1);
+        assertEquals(16, prepare(repeatLastScan(source, 30 - scans)).get(0).width());
+        assertEquals(UNREADABLE, refusal(repeatLastScan(source, 31 - scans)));
+        // 부가 정보 안의 작은 그림과 그림 끝 뒤의 자료는 세지 않는다
+        byte[] plain = jpeg(16, 16, 0.8f), thumbnail = segment(0xE1, bytes("Exif\0\0", plain));
+        assertEquals(1, SupportScreenshots.scans(plain));
+        assertEquals(1, SupportScreenshots.scans(ByteBuffer.allocate(plain.length * 2 + thumbnail.length).put(plain, 0, 2).put(thumbnail).put(plain, 2, plain.length - 2).put(new byte[] {0, 2}).put(plain, 2, plain.length - 2).array()));
+    }
+
+    @Test void decodesOneRequestAtATimeAndAsksTheRestToRetry() throws Exception {
+        assertEquals(400, send(BUG, "글자".getBytes(StandardCharsets.UTF_8)).getStatus());
+        assertEquals(1, SupportScreenshots.DECODING.availablePermits(), "거절한 뒤에도 자리를 돌려준다");
+        SupportScreenshots.DECODING.acquire();
+        try {
+            assertEquals(503, send(BUG, png(4, 4)).getStatus());
+            nothingSaved();
+        } finally { SupportScreenshots.DECODING.release(); }
+        assertEquals(201, send(BUG, png(4, 4)).getStatus());
+        assertEquals(1, SupportScreenshots.DECODING.availablePermits());
+    }
+
+    @Test void checksTheTicketAndTheLimitBeforeReadingImages() throws Exception {
+        byte[] text = "글자".getBytes(StandardCharsets.UTF_8);
+        for (int i = 0; i < 3; i++) ticket(3, Instant.now());
+        SupportScreenshots.DECODING.acquire();
+        try {
+            assertEquals(400, send(Map.of("title", " ", "body", "b", "category", "BUG"), text).getStatus());
+            assertEquals(400, send(Map.of("title", "t", "body", "b", "category", "BUG", "platform", "tv"), text).getStatus());
+            assertEquals(429, send(BUG, text, text).getStatus());
+        } finally { SupportScreenshots.DECODING.release(); }
+    }
+
+    @Test void countsEveryTryIncludingRefusedOnes() throws Exception {
+        byte[] text = "글자".getBytes(StandardCharsets.UTF_8);
+        for (int i = 0; i < 20; i++) assertEquals(400, send(BUG, text).getStatus());
+        assertEquals(429, send(BUG, png(4, 4)).getStatus());
+        // 그림 없는 문의와 다른 계정은 막지 않는다
+        assertEquals(201, mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(BUG))).andReturn().getResponse().getStatus());
+        screenshots.check(operator, BUG, 1, Instant.now());
+        screenshots.check(member, BUG, 1, Instant.now().plus(Duration.ofMinutes(10)));
     }
 
     @Test void storedImageHasNoMetadata() throws Exception {
@@ -414,6 +472,18 @@ class SupportScreenshotFlowTest {
         return SupportScreenshots.prepare(Arrays.stream(files).map(file -> (org.springframework.web.multipart.MultipartFile) new MockMultipartFile("files", file)).toList());
     }
 
+    private static String refusal(byte[] file) { return assertThrows(ApiException.class, () -> prepare(file)).getMessage(); }
+
+    private static byte[] progressive(BufferedImage image) throws Exception { return jpeg(image, 0.5f, ImageWriteParam.MODE_DEFAULT); }
+    /** 마지막 스캔을 times번 더 넣는다. 읽는 결과는 같다. */
+    private static byte[] repeatLastScan(byte[] jpeg, int times) {
+        int start = jpeg.length - 2;
+        while ((jpeg[start] & 0xFF) != 0xFF || (jpeg[start + 1] & 0xFF) != 0xDA) start--;
+        int length = jpeg.length - 2 - start;
+        var all = ByteBuffer.allocate(jpeg.length + length * times).put(jpeg, 0, jpeg.length - 2);
+        for (int i = 0; i < times; i++) all.put(jpeg, start, length);
+        return all.put(jpeg, jpeg.length - 2, 2).array();
+    }
     private static byte[] write(String format, int width, int height) throws Exception {
         var out = new ByteArrayOutputStream();
         assertTrue(ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), format, out));
@@ -421,12 +491,14 @@ class SupportScreenshotFlowTest {
     }
     private static byte[] png(int width, int height) throws Exception { return write("png", width, height); }
     private static byte[] jpeg(int width, int height, float quality) throws Exception { return jpeg(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), quality); }
-    private static byte[] jpeg(BufferedImage image, float quality) throws Exception {
+    private static byte[] jpeg(BufferedImage image, float quality) throws Exception { return jpeg(image, quality, ImageWriteParam.MODE_DISABLED); }
+    private static byte[] jpeg(BufferedImage image, float quality, int progressive) throws Exception {
         var out = new ByteArrayOutputStream();
         var writer = ImageIO.getImageWritersByFormatName("jpeg").next();
         var param = writer.getDefaultWriteParam();
         param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
         param.setCompressionQuality(quality);
+        param.setProgressiveMode(progressive);
         try (var stream = ImageIO.createImageOutputStream(out)) {
             writer.setOutput(stream);
             writer.write(null, new IIOImage(image, null, null), param);
@@ -444,9 +516,10 @@ class SupportScreenshotFlowTest {
         }
         return jpeg(image, 0.2f);
     }
-    private static byte[] headerOnly(int width, int height) {
+    private static byte[] headerOnly(int width, int height) { return headerOnly(width, height, 8, 2); }
+    private static byte[] headerOnly(int width, int height, int depth, int color) {
         byte[] signature = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
-        byte[] header = chunk("IHDR", ByteBuffer.allocate(13).putInt(width).putInt(height).put((byte) 8).put((byte) 2).put(new byte[3]).array());
+        byte[] header = chunk("IHDR", ByteBuffer.allocate(13).putInt(width).putInt(height).put((byte) depth).put((byte) color).put(new byte[3]).array());
         byte[] data = chunk("IDAT", new byte[0]), end = chunk("IEND", new byte[0]);
         return ByteBuffer.allocate(signature.length + header.length + data.length + end.length).put(signature).put(header).put(data).put(end).array();
     }

@@ -1507,6 +1507,20 @@ class AdminTwoFactorHttpTest {
         assertEquals(before.size() + 1, records().size());
     }
 
+    /** 끝난 로그인은 그림을 읽기 전에 거절한다. */
+    @Test void anEndedLoginIsRefusedBeforeReadingImages() throws Exception {
+        var window = session(member(), null);
+        logout(window.refreshToken());
+        var ticket = new MockMultipartFile("ticket", "", "application/json", mapper.writeValueAsBytes(Map.of("title", "제보", "body", "내용", "category", "BUG")));
+        var reply = perform(multipart("/api/support/tickets").file(ticket).file(new MockMultipartFile("files", "a.png", "image/png", new byte[] {1})).header("Authorization", "Bearer " + window.accessToken()));
+        assertEquals(401, reply.status());
+    }
+
+    /** 정리 작업은 서버가 날마다 스스로 부른다. */
+    @Test void theScreenshotSweepIsScheduled(@Autowired List<org.springframework.scheduling.config.ScheduledTaskHolder> holders) {
+        assertTrue(holders.stream().flatMap(holder -> holder.getScheduledTasks().stream()).anyMatch(task -> task.toString().contains("SupportScreenshots.sweep")));
+    }
+
     /** 한 계정이 동시에 보내도 24시간 10장을 넘지 않는다. */
     @Test void bugReportsSentTogetherShareTheDailyLimit() throws Exception {
         var member = member();
