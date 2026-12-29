@@ -5,6 +5,9 @@ import { useRoute, useRouter } from 'vue-router'
 import BrandMark from '../../components/brand/BrandMark.vue'
 import { checkTwoFactor, keepsLogin, login, onDesktop, session, sessionNotice, startTwoFactor } from '../../features/auth/session'
 import { everywhere } from '../../features/auth/logoutEverywhere.js'
+import { discardKept, endedKey, kept, keptPath } from '../../features/auth/keptDrafts.mjs'
+import { SHELL } from '../../features/i18n/messages.mjs'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import TwoFactorCode from '../../features/auth/TwoFactorCode.vue'
 import TwoFactorSetup from '../../features/auth/TwoFactorSetup.vue'
 import { LOW_RECOVERY, START_OVER, twoFactorErrorText } from '../../features/auth/twoFactor.mjs'
@@ -21,6 +24,18 @@ const notice = ref('')
 const joined = route.query.joined === '1'
 const attempted = ref(false)
 const socialNotice = ref('')
+
+// 보관한 글이 있으면 만료 안내를 그 문구로 바꾼다. 글의 제목과 계정은 로그인한 뒤에만 보인다
+const keeps = computed(() => !route.meta.adminSite && !session.userId && kept.entries.length > 0)
+const endText = computed(() => everywhere.failure || (route.meta.adminSite ? '로그인이 끝났어요. 다시 로그인해 주세요.' : SHELL[endedKey()].ko))
+async function deleteKept() {
+  const userId = kept.userId
+  if (!(await tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('지우기') }))) return
+  discardKept(userId)
+  // 누른 단추가 사라지므로 다음에 쓸 칸으로 옮긴다
+  await nextTick()
+  document.getElementById('login-email')?.focus()
+}
 
 const error = computed(() => {
   // 원문 그대로 둔다. 아래 aria-invalid가 '이메일'·'비밀번호'로 시작하는지로 어느 칸인지 고른다(화면에는 tr로 옮겨 보인다)
@@ -44,7 +59,8 @@ async function signIn() {
 }
 function arrive() {
   // 로그인 뒤 기본 도착 화면은 오늘(홈)이다. 다른 화면에서 로그인하러 왔으면 그 화면으로 돌아간다(같은 사이트 경로만)
-  const target = typeof route.query.redirect === 'string' && /^\/(?!\/)/.test(route.query.redirect) ? route.query.redirect : '/'
+  // 돌아갈 곳이 없으면 적던 화면으로 간다. 둘 다 앱 안 주소만 쓴다
+  const target = [route.query.redirect, route.meta.adminSite ? '' : keptPath()].find((path) => typeof path === 'string' && /^\/(?!\/)/.test(path)) ?? '/'
   return router.push(target)
 }
 
@@ -138,7 +154,12 @@ function social(provider) {
         <h2>{{ tr('로그인') }}</h2>
         <p v-if="sessionNotice.lostBoard && !session.userId" class="input-field-help" role="status">{{ tr('로그인이 끝나서, 저장을 확인하지 못한 프로젝트 캔버스 변경이 사라졌어요. 다시 로그인하면 마지막으로 저장된 보드를 볼 수 있어요.') }}</p>
         <p v-if="sessionNotice.lostDraft && !session.userId" class="input-field-help" role="status">{{ tr('로그인이 끝나서, 저장하지 않은 업무 내용이 사라졌어요. 다시 로그인하면 마지막으로 저장한 내용을 볼 수 있어요.') }}</p>
-        <p v-if="sessionNotice.ended" class="input-field-help" role="status">{{ everywhere.failure ? tr(everywhere.failure) : tr(route.meta.adminSite ? '로그인이 끝났어요. 다시 로그인해 주세요.' : '로그인이 끝났어요. 지금 보이는 기록은 이 브라우저에 있는 것이에요. 계정 기록을 보려면 다시 로그인해 주세요.') }}</p>
+        <template v-if="!route.meta.adminSite && !session.userId">
+          <p v-if="kept.notices.missed" class="input-field-help" role="status">{{ tr('로그인이 끝나서, 적던 내용 중 보관하지 못한 것이 있어요.') }}</p>
+          <p v-if="kept.notices.expired" class="input-field-help" role="status">{{ tr('보관 시간이 지나 적던 내용을 지웠어요.') }}</p>
+        </template>
+        <p v-if="sessionNotice.ended || keeps" class="input-field-help" role="status">{{ tr(endText) }}</p>
+        <TbButton v-if="keeps" @click="deleteKept">{{ tr('보관한 내용 지우기') }}</TbButton>
         <p v-if="joined" class="input-field-help login-joined" data-state="success" role="status">{{ tr('가입을 마쳤어요. 가입한 이메일과 비밀번호로 로그인해 주세요.') }}</p>
         <form novalidate @submit.prevent="signIn">
           <label for="login-email">{{ tr('이메일') }}</label>

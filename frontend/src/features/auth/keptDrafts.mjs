@@ -162,4 +162,19 @@ export function settleKept(idempotencyKey, startedAt) {
 /** 가장 최근 항목의 주소. 없으면 빈 글자다. */
 export const keptPath = () => kept.entries.reduce((last, entry) => (entry.at >= (last?.at ?? 0) ? entry : last), null)?.path ?? ''
 
+/** 로그인이 끝났거나 계정이 바뀐 뒤 한 줄에 보일 안내의 문구 이름(messages.mjs). 잃은 것부터 적는다. */
+export function endNotices(signedIn, { ended, lostBoard, lostDraft }) {
+  const { missed, otherAccount, expired } = kept.notices
+  return [
+    lostBoard && (signedIn ? 'boardLostSwitched' : 'boardLost'),
+    lostDraft && (signedIn ? 'draftLostSwitched' : 'draftLost'),
+    missed && 'keptMissed',
+    otherAccount && 'keptOther',
+    expired && 'keptExpired',
+    ended && !signedIn && endedKey(),
+  ].filter(Boolean)
+}
+export const endedKey = () => (!kept.entries.length ? 'sessionEnded' : kept.persistent ? 'sessionKept' : 'sessionKeptApp')
+export const closeKeptNotices = () => Object.assign(kept.notices, { missed: false, otherAccount: false, expired: false })
+
 setupKept()

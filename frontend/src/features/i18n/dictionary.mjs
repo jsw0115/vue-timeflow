@@ -3825,6 +3825,13 @@ export const EN = {
   "본문 바로가기": "Skip to main content",
   "로그인이 끝나서, 저장을 확인하지 못한 프로젝트 캔버스 변경이 사라졌어요. 다시 로그인하면 마지막으로 저장된 보드를 볼 수 있어요.": "Your sign-in ended, so project canvas changes that weren't confirmed as saved are gone. Sign in again to see the last saved board.",
   "로그인이 끝났어요. 지금 보이는 기록은 이 브라우저에 있는 것이에요. 계정 기록을 보려면 다시 로그인해 주세요.": "You've been signed out. The records shown now are the ones in this browser. Sign in again to see your account records.",
+  "로그인이 끝났어요. 적던 내용은 이 탭에 1시간 동안 보관해요. 같은 계정으로 로그인하면 다시 채워요.": "Your session ended. We'll keep what you were writing in this tab for 1 hour. Sign in with the same account to get it back.",
+  "로그인이 끝났어요. 적던 내용은 앱을 켜 둔 동안 1시간까지 보관해요. 같은 계정으로 로그인하면 다시 채워요.": "Your session ended. We'll keep what you were writing for up to 1 hour while the app stays open. Sign in with the same account to get it back.",
+  "로그인이 끝나서, 적던 내용 중 보관하지 못한 것이 있어요.": "Your session ended and some of what you were writing couldn't be kept.",
+  "보관 시간이 지나 적던 내용을 지웠어요.": "The kept writing expired and was deleted.",
+  "보관한 내용 지우기": "Delete kept writing",
+  "로그인 전에 적던 내용을 다시 채웠어요. 아직 저장되지 않았어요.": "We restored what you were writing. It isn't saved yet.",
+  "이미 저장됐을 수 있어요. 목록을 확인한 뒤 저장해 주세요.": "This may already be saved. Check the list before saving.",
   "로그인이 끝났어요. 다시 로그인해 주세요.": "You have been signed out. Please sign in again.",
   // 앱 셸 밖 화면의 탭 제목(BUG-016)
   "비밀번호 재설정": "Reset password",

@@ -170,8 +170,8 @@ test('BUG-015 서버가 세션을 끝내면(갱신 실패) 안내를 켜고, 다
   assert.match(session, /if \(userId\) sessionNotice\.ended = false/)
   assert.doesNotMatch(session.match(/export async function logout[\s\S]*?\n\}/)?.[0] ?? '', /sessionNotice/)
   const app = read('App.vue')
-  assert.match(app, /v-if="\(sessionNotice\.ended \|\| sessionNotice\.lostBoard \|\| sessionNotice\.lostDraft\) && !session\.userId" class="callout session-ended" role="alert"/)
-  assert.match(read('views/auth/LoginView.vue'), /v-if="sessionNotice\.ended"/)
+  assert.match(app, /v-if="endLines\.length && !session\.userId" class="callout session-ended" role="alert"/)
+  assert.match(read('views/auth/LoginView.vue'), /v-if="sessionNotice\.ended \|\| keeps"/)
   assert.ok('로그인이 끝났어요. 지금 보이는 기록은 이 브라우저에 있는 것이에요. 계정 기록을 보려면 다시 로그인해 주세요.' in EN)
 })
 
