@@ -1,6 +1,6 @@
 <script setup>
 // 선배 질문·팁 상세(/mentors/questions/:id, /mentors/tips/:id): 답변·댓글 쓰기, 채택, 도움됐어요, 신고. 권한은 서버가 정한다.
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { session } from '../../features/auth/session.js'
@@ -11,6 +11,7 @@ import { bodyLocale, tr } from '../../store/locale'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import TbBadge from '../../design-system/components/TbBadge.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
+import TbField from '../../design-system/components/TbField.vue'
 import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
 import MentorAuthor from '../../components/mentor/MentorAuthor.vue'
@@ -31,6 +32,7 @@ const busy = ref(false)
 const failure = reactive({ at: '', text: '' }) // 실패 안내는 누른 자리에 보인다
 const draft = reactive({ kind: 'ANSWER', body: '' })
 const editing = ref(null) // { id, body, original, version, kind }
+const heads = {} // 지운 답글의 단추가 사라지면 포커스를 보낼 구역 제목
 
 const question = computed(() => post.value?.kind === 'QUESTION')
 const verified = computed(() => me.value?.state === 'verified')
@@ -119,7 +121,12 @@ async function removeReply(reply) {
   const mine = turn
   const agreed = await tbConfirm({ tone: 'destructive', title: reply.kind === 'ANSWER' ? tr('답변을 지울까요?') : tr('댓글을 지울까요?'), description: reply.accepted ? tr('채택도 풀려요. 되돌릴 수 없어요.') : tr('되돌릴 수 없어요.'), confirmLabel: tr('삭제') })
   if (!agreed || mine !== turn) return
-  await act(reply.id, () => client.removeReply(reply.id), () => { if (editing.value?.id === reply.id) editing.value = null; return load(true) })
+  await act(reply.id, () => client.removeReply(reply.id), async () => {
+    if (editing.value?.id === reply.id) editing.value = null
+    await load(true)
+    await nextTick()
+    heads[reply.kind]?.focus?.()
+  })
 }
 async function removePost() {
   const mine = turn
@@ -198,7 +205,7 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', gua
       </div>
 
       <section v-for="section in sections" :key="section.id" class="mnt-section">
-        <h2>{{ section.title }}</h2>
+        <h2 :ref="(el) => { heads[section.id] = el }" tabindex="-1">{{ section.title }}</h2>
         <p v-if="!section.list.length" class="mnt-meta">{{ section.empty }}</p>
         <ul v-else class="mnt-cards">
           <li v-for="reply in section.list" :key="reply.id" class="card mnt-card">
@@ -209,9 +216,9 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', gua
               <span v-if="reply.edited">· {{ tr('수정됨') }}</span>
             </div>
             <form v-if="editing && editing.id === reply.id" class="mnt-form" @submit.prevent="saveEdit">
-              <div>
-                <label>{{ tr('고칠 내용') }}<textarea v-model="editing.body" rows="5" :maxlength="reply.kind === 'ANSWER' ? 5000 : 1000" :readonly="busy"></textarea></label>
-              </div>
+              <TbField v-slot="{ id }" :label="tr('고칠 내용')">
+                <textarea :id="id" v-model="editing.body" rows="5" :maxlength="reply.kind === 'ANSWER' ? 5000 : 1000" :readonly="busy"></textarea>
+              </TbField>
               <div class="mnt-row">
                 <TbButton type="submit" :loading="busy">{{ tr('저장') }}</TbButton>
                 <TbButton variant="ghost" @click="editing = null">{{ tr('그만두기') }}</TbButton>
@@ -227,11 +234,10 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', gua
                 <span v-if="reply.mine">{{ tr('도움됐어요 {n}', { n: reply.helpfulCount }) }}</span>
                 <TbButton v-else :icon="reply.helped ? 'success' : undefined" :aria-pressed="String(reply.helped)" @click="helpful('ANSWER', reply)">{{ tr('도움됐어요 {n}', { n: reply.helpfulCount }) }}</TbButton>
                 <template v-if="post.mine && !post.deleted">
-                  <TbButton v-if="reply.accepted" variant="ghost" @click="accept(null)">{{ tr('채택 풀기') }}</TbButton>
-                  <TbButton v-else variant="ghost" @click="accept(reply.id)">{{ tr('채택') }}</TbButton>
+                  <TbButton variant="ghost" @click="accept(reply.accepted ? null : reply.id)">{{ reply.accepted ? tr('채택 풀기') : tr('채택하기') }}</TbButton>
                 </template>
               </template>
-              <TbButton v-if="canEdit(reply) && editing?.id !== reply.id" variant="ghost" @click="startEdit(reply)">{{ tr('수정') }}</TbButton>
+              <TbButton v-if="canEdit(reply) && !editing" variant="ghost" @click="startEdit(reply)">{{ tr('수정') }}</TbButton>
               <TbButton v-if="reply.mine" variant="ghost" icon="trash" @click="removeReply(reply)">{{ tr('삭제') }}</TbButton>
               <MentorReport v-else :key="reply.id" target-kind="REPLY" :target-id="reply.id" />
             </div>
@@ -247,13 +253,13 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', gua
         <form v-else class="mnt-form" @submit.prevent="send">
           <fieldset v-if="canAnswer" class="mnt-group">
             <legend>{{ tr('쓸 글') }}</legend>
-            <label class="mnt-check"><input v-model="draft.kind" type="radio" name="mentor-reply-kind" value="ANSWER" />{{ tr('답변') }}</label>
-            <label class="mnt-check"><input v-model="draft.kind" type="radio" name="mentor-reply-kind" value="COMMENT" />{{ tr('댓글') }}</label>
+            <label class="mnt-check"><input v-model="draft.kind" type="radio" name="mentor-reply-kind" value="ANSWER" />{{ tr('답변 쓰기') }}</label>
+            <label class="mnt-check"><input v-model="draft.kind" type="radio" name="mentor-reply-kind" value="COMMENT" />{{ tr('댓글 쓰기') }}</label>
           </fieldset>
           <p v-else-if="question && !post.mine" class="mnt-meta">{{ tr('답변은 인증 선배가 쓸 수 있어요.') }}</p>
-          <div>
-            <label>{{ replyKind === 'ANSWER' ? tr('답변 내용') : tr('댓글 내용') }}<textarea v-model="draft.body" :rows="replyKind === 'ANSWER' ? 6 : 3" :maxlength="replyKind === 'ANSWER' ? 5000 : 1000" :readonly="busy"></textarea></label>
-          </div>
+          <TbField v-slot="{ id }" :label="replyKind === 'ANSWER' ? tr('답변 본문') : tr('댓글 내용')">
+            <textarea :id="id" v-model="draft.body" :rows="replyKind === 'ANSWER' ? 6 : 3" :maxlength="replyKind === 'ANSWER' ? 5000 : 1000" :readonly="busy"></textarea>
+          </TbField>
           <p v-if="failure.at === 'form'" class="mnt-error" role="alert">{{ tr(failure.text) }}</p>
           <TbButton type="submit" variant="primary" :loading="busy" :disabled="!draft.body.trim()" :disabled-reason="tr('내용을 써 주세요.')">{{ replyKind === 'ANSWER' ? tr('답변 올리기') : tr('댓글 올리기') }}</TbButton>
         </form>

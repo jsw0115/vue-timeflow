@@ -13,7 +13,6 @@
 .mnt-link { display: inline-flex; align-items: center; min-height: var(--hit-min); color: var(--c-ink); text-decoration: underline; }
 .mnt-form { display: grid; justify-items: start; gap: var(--sp-16); width: 100%; min-width: 0; }
 .mnt-form > .tb-field, .mnt-form > div:not(.mnt-row) { justify-self: stretch; }
-.mnt-form label:not(.mnt-check) { display: grid; gap: var(--sp-4); }
 .mnt-form input[type='text'], .mnt-form input[type='search'], .mnt-form select, .mnt-form textarea { width: 100%; min-width: 0; min-height: var(--control-h); padding: 0 var(--sp-16); border: 1px solid; font: inherit; font-size: var(--t-body-size); }
 .mnt-form textarea { padding: var(--sp-12) var(--sp-16); resize: vertical; }
 .mnt-group { display: flex; flex-wrap: wrap; column-gap: var(--sp-16); min-width: 0; margin: 0; padding: 0; border: 0; }

@@ -8,6 +8,7 @@ import { JOB_GROUPS, TOPICS, createMentorClient } from '../../features/mentor/me
 import { authorLabel } from '../../features/mentor/mentorContent.mjs'
 import { tr } from '../../store/locale'
 import TbButton from '../../design-system/components/TbButton.vue'
+import TbField from '../../design-system/components/TbField.vue'
 import TbListRow from '../../design-system/components/TbListRow.vue'
 import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
@@ -119,27 +120,27 @@ watch([() => session.userId, tab, () => filters.q, () => filters.topic, () => fi
         <template #[`panel-${tab}`]>
           <div class="mnt-section">
             <form class="mnt-form mnt-filters" role="search" @submit.prevent="filters.q = search.trim()">
-              <div>
-                <label>{{ tr('검색어') }}<input v-model="search" type="search" maxlength="100" /></label>
-              </div>
-              <div>
-                <label>{{ tr('주제') }}<select v-model="filters.topic">
+              <TbField v-slot="{ id }" :label="tr('검색어')">
+                <input :id="id" v-model="search" type="search" maxlength="100" />
+              </TbField>
+              <TbField v-slot="{ id }" :label="tr('주제')">
+                <select :id="id" v-model="filters.topic">
                   <option value="">{{ tr('전체') }}</option>
                   <option v-for="value in TOPICS" :key="value" :value="value">{{ tr(value) }}</option>
-                </select></label>
-              </div>
-              <div>
-                <label>{{ tr('직무') }}<select v-model="filters.jobGroup">
+                </select>
+              </TbField>
+              <TbField v-slot="{ id }" :label="tr('직무')">
+                <select :id="id" v-model="filters.jobGroup">
                   <option value="">{{ tr('전체') }}</option>
                   <option v-for="value in JOB_GROUPS" :key="value" :value="value">{{ tr(value) }}</option>
-                </select></label>
-              </div>
-              <div>
-                <label>{{ tr('정렬') }}<select v-model="filters.sort">
+                </select>
+              </TbField>
+              <TbField v-slot="{ id }" :label="tr('정렬')">
+                <select :id="id" v-model="filters.sort">
                   <option value="latest">{{ tr('최신순') }}</option>
                   <option value="helpful">{{ tr('도움순') }}</option>
-                </select></label>
-              </div>
+                </select>
+              </TbField>
               <TbButton type="submit">{{ tr('검색') }}</TbButton>
             </form>
 

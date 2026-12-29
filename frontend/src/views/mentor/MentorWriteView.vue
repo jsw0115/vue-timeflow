@@ -167,7 +167,7 @@ onBeforeUnmount(() => {
         <TbButton @click="load">{{ tr('최신 내용 불러오기') }}</TbButton>
       </div>
       <p v-if="failure" class="mnt-error" role="alert">{{ tr(failure) }}</p>
-      <TbButton type="submit" variant="primary" :loading="sending" :disabled="conflict" :disabled-reason="tr('최신 내용을 불러온 뒤 저장할 수 있어요.')">{{ editId ? tr('저장') : tr('올리기') }}</TbButton>
+      <TbButton type="submit" variant="primary" :loading="sending" :disabled="conflict" :disabled-reason="tr('최신 내용을 불러온 뒤 저장할 수 있어요.')">{{ editId ? tr('저장') : tr('글 올리기') }}</TbButton>
     </form>
   </div>
 </template>

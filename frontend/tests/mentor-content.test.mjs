@@ -203,7 +203,7 @@ test('상세: 채택 답변 아래 고정 문구, 법률·세무는 전문가 �
   post = question()
   const plain = await open('MentorPostView', '/mentors/questions/p1')
   assert.doesNotMatch(plain.text(), new RegExp(LEGAL_NOTE))
-  assert.equal(plain.button('채택'), undefined, '남의 질문은 채택할 수 없다')
+  assert.equal(plain.button('채택하기'), undefined, '남의 질문은 채택할 수 없다')
 })
 
 test('채택한 답변이 가려져도 질문자는 풀거나 다른 답변을 고를 수 있다', async () => {
@@ -214,7 +214,7 @@ test('채택한 답변이 가려져도 질문자는 풀거나 다른 답변을 �
   assert.deepEqual(sent('PUT posts/p1/accepted')[0][1], { replyId: null })
   post = question({ mine: true, solved: true, replies: [answer('r2')] })
   screen = await open('MentorPostView', '/mentors/questions/p1')
-  screen.button('채택').on.click(); await flush()
+  screen.button('채택하기').on.click(); await flush()
   assert.deepEqual(sent('PUT posts/p1/accepted').at(-1)[1], { replyId: 'r2' })
 })
 
@@ -226,7 +226,7 @@ test('지운 질문은 제목 대신 안내를 보이고 쓰기·채택·글 신
   assert.match(screen.text(), /\(이용하지 않는 계정\)/)
   assert.match(screen.text(), /인증 만료/)
   assert.equal(screen.find('textarea').length, 0)
-  for (const name of ['채택', '수정', '삭제', '답변 올리기', '댓글 올리기']) assert.equal(screen.button(name), undefined, name)
+  for (const name of ['채택하기', '수정', '삭제', '답변 올리기', '댓글 올리기']) assert.equal(screen.button(name), undefined, name)
   assert.equal(screen.buttons('신고').length, 2, '답글만 신고한다')
 })
 
@@ -306,4 +306,18 @@ test('프로필: 공개하지 않은 프로필은 안내를, 공개 프로필은
   assert.match(screen.text(), /원 질문/)
   assert.equal(screen.vm.answerLink(profile.answers[0]), '/mentors/questions/p9')
   assert.ok(screen.button('신고'))
+})
+
+test('답글은 한 번에 하나만 고친다(다른 답글의 쓰던 고침을 버리지 않는다)', async () => {
+  post = question({ replies: [answer('r1', { kind: 'COMMENT', mine: true }), answer('r2', { kind: 'COMMENT', mine: true })] })
+  const screen = await open('MentorPostView', '/mentors/questions/p1')
+  assert.equal(screen.buttons('수정').length, 2)
+  screen.buttons('수정')[0].on.click(); await flush()
+  assert.equal(screen.buttons('수정').length, 0)
+  screen.button('그만두기').on.click(); await flush()
+  assert.equal(screen.buttons('수정').length, 2)
+})
+
+test('영어에서 채택 상태·행동, 답변·올리기가 다른 화면의 뜻으로 옮겨지지 않는다', () => {
+  assert.deepEqual(['채택', '채택하기', '답변 쓰기', '댓글 쓰기', '답변 본문', '글 올리기'].map((ko) => EN[ko]), ['Accepted', 'Accept', 'Answer', 'Comment', 'Answer text', 'Post'])
 })
