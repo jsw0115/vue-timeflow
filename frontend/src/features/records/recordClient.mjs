@@ -1,4 +1,5 @@
 // 서버 기록의 조회·생성·수정·삭제·상태 명령을 한곳에서 처리하고, 응답의 version을 다음 요청에 그대로 보낸다(PR-07, UF-80).
+import { settleKept } from '../auth/keptDrafts.mjs'
 
 /** 실패를 화면이 다르게 다룰 종류로 나눈다. 409는 다른 곳에서 바뀜, 400은 입력 확인, 상태 코드가 없으면 연결 실패다. 409인데 최신 값을 못 읽었으면 호출한 쪽이 'unread'로 바꾼다. */
 export function errorKind(error) {
@@ -67,7 +68,13 @@ export function createRecordClient({ request, path, paged = false }) {
     }
   }
   /** 새 기록을 만드는 요청. 키를 붙이면 같은 키로 다시 보내도 서버가 처음 만든 결과를 돌려준다. */
-  const make = (url, body, idempotencyKey) => request(url, { method: 'POST', body: JSON.stringify(body), ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) })
+  async function make(url, body, idempotencyKey) {
+    const startedAt = Date.now()
+    const saved = await request(url, { method: 'POST', body: JSON.stringify(body), ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) })
+    // 계정이 바뀌어 부른 쪽이 답을 버려도, 저장된 것은 보관분에서 지운다
+    if (idempotencyKey) settleKept(idempotencyKey, startedAt)
+    return saved
+  }
   return {
     list: () => call(async () => (paged ? (await readAllPages(request, path)).items : request(path))),
     get: (id) => call(() => request(item(id))),
