@@ -324,47 +324,37 @@ test('Word 내보내기는 저장 결과를 돌려주고, 웹에서는 누른 �
   } finally { [globalThis.document, URL.createObjectURL] = kept }
 })
 
-test('업무 히스토리: 공유 창을 닫으면 기록을 남기지 않고 쓰던 내용을 그대로 두며, 결과를 모르면 기록하되 내용을 지우지 않는다', async () => {
-  const open = async () => {
-    const { vm } = await mount('views/work/WorkHistoryView.vue')
-    vm.openCreate()
-    Object.assign(vm.draft, { title: '인수인계', to: '서연' })
-    return vm
-  }
-  let vm = await open()
-  const before = vm.docs.length
+const HANDOVER = { id: 'h1', version: 0, title: '인수인계', receiver: '서연', author: '별명', from: '2026-12-01', to: '2026-12-28', items: [{ name: '타임바', md: 1, tasks: '개발' }], createdAt: '2026-12-28T20:00:00Z' }
+
+test('업무 히스토리: 공유 창을 닫거나 실패하면 접근 기록을 남기지 않고, 저장한 문서는 남아 다시 내보낼 수 있다', async () => {
+  const { workPrivacy } = await load('store/workPrivacy.js')
+  const { vm } = await mount('components/workhistory/WorkHistoryPanel.vue')
+  vm.docs.items = [HANDOVER]
+  const before = workPrivacy.accessLog.length
+  const state = () => [vm.docs.items.length, workPrivacy.accessLog.length - before, vm.notice, vm.sent]
   bridge.share = async () => { throw new Error('Share canceled') }
-  await vm.download('word')
-  assert.deepEqual([vm.docs.length, vm.showCreate, vm.notice, vm.draft.title], [before, true, CANCELLED, '인수인계'])
+  await vm.exportDoc(HANDOVER, 'word')
+  assert.deepEqual(state(), [1, 0, CANCELLED, ''])
 
   bridge.write = async () => { throw new Error('no space') }
-  await vm.download('word')
-  assert.deepEqual([vm.docs.length, vm.showCreate, vm.notice], [before, true, FAILED])
+  await vm.exportDoc(HANDOVER, 'word')
+  assert.deepEqual(state(), [1, 0, FAILED, ''])
 
-  vm = await open()
   bridge.write = async () => ({ uri: 'file:///a' })
   bridge.share = async () => ({})
-  await vm.download('word')
-  assert.deepEqual([vm.docs.length, vm.showCreate, vm.sent], [before + 1, false, '파일을 보냈어요.'])
+  await vm.exportDoc(HANDOVER, 'word')
+  assert.deepEqual(state(), [1, 1, '', '파일을 보냈어요.'])
 
+  // 결과를 모르면 기록은 남기되 보냈다고 하지 않는다
   globalThis.androidBridge = {}
-  try {
-    vm = await open()
-    await vm.download('word')
-    assert.deepEqual([vm.docs.length, vm.showCreate, vm.notice, vm.draft.title], [before + 1, true, UNKNOWN, '인수인계'])
-    // 결과를 몰라 다시 내보내도 같은 문서다. 창을 새로 열면 다른 문서로 센다
-    const { workPrivacy } = await load('store/workPrivacy.js'), logged = workPrivacy.accessLog.length
-    await vm.download('word')
-    assert.deepEqual([vm.docs.length, workPrivacy.accessLog.length], [before + 1, logged])
-    vm.openCreate(); Object.assign(vm.draft, { title: '두 번째', to: '서연' })
-    await vm.download('word')
-    assert.deepEqual([vm.docs.length, vm.docs[0].title], [before + 2, '두 번째'])
-  } finally { delete globalThis.androidBridge }
+  try { await vm.exportDoc(HANDOVER, 'word') } finally { delete globalThis.androidBridge }
+  assert.deepEqual(state(), [1, 2, UNKNOWN, ''])
+  assert.doesNotMatch(JSON.stringify(workPrivacy.accessLog.slice(0, 2)), /서연|타임바"|별명/)
 })
 
 test('업무 히스토리의 안내: 앱은 공유 창이나 인쇄 화면에서 고른다고 하고, 웹은 전과 같다', async () => {
   const note = 'PDF와 Word는 기기의 공유 창이나 인쇄 화면에서 저장할 곳을 골라요.'
-  const template = readFileSync(join(root, 'views/work/WorkHistoryView.vue'), 'utf8').match(/^.*<p class="form-note">.*PDF로 저장.*$/m)[0]
+  const template = readFileSync(join(root, 'components/workhistory/WorkHistoryPanel.vue'), 'utf8').match(/^.*<p class="form-note">.*PDF로 저장.*$/m)[0]
   const shown = (inApp) => renderToString(createSSRApp({ template, setup: () => ({ inApp, tr: (text) => text }) }))
   assert.equal(await shown(true), `<p class="form-note">${note}</p>`)
   assert.equal(await shown(false), '<p class="form-note">PDF는 인쇄 창에서 ‘PDF로 저장’을 선택하면 돼요. Word는 .doc 파일로 내려받아요.</p>')
@@ -378,7 +368,7 @@ test('내보내는 동안 다시 눌러도 하나만 내보내고, 첫 저장이
     { file: 'views/share/SharePreviewView.vue', lock: 'saving', press: (vm) => vm.download(), said: (vm) => vm.notice, ready: (vm) => { vm.canvasEl = { toDataURL: () => 'data:image/png;base64,AA==' } } },
     { file: 'views/admin/AdminAuditView.vue', lock: 'saving', press: (vm) => vm.exportCsv(), said: (vm) => vm.notice },
     { file: 'views/work/CareerDocsView.vue', lock: 'exporting', press: (vm) => vm.exportDoc('word'), other: (vm) => vm.exportDoc('pdf'), said: (vm) => vm.exportNotice },
-    { file: 'views/work/WorkHistoryView.vue', lock: 'exporting', press: (vm) => vm.download('word'), other: (vm) => vm.download('pdf'), said: (vm) => vm.notice || vm.sent, ready: (vm) => { vm.openCreate(); Object.assign(vm.draft, { title: '인수인계', to: '서연' }) } },
+    { file: 'components/workhistory/WorkHistoryPanel.vue', lock: 'exporting', press: (vm) => vm.exportDoc(HANDOVER, 'word'), other: (vm) => vm.exportDoc({ ...HANDOVER, id: 'h2' }, 'pdf'), said: (vm) => vm.notice || vm.sent },
   ]
   for (const { file, lock, press, other = press, said, ready = () => {} } of views) {
     let close

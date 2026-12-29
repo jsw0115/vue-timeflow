@@ -38,12 +38,8 @@ test('BUG-007 화면: D-Day·D-Day 관리·메모·다이어리·머니로그가
   assert.ok('다시 시도' in EN)
 })
 
-test('BUG-008 업무 히스토리의 고정 예시 값에 시연 표시가 있다', () => {
-  const source = read('views/work/WorkHistoryView.vue')
-  const label = source.match(/<p class="sample-label">\{\{ tr\('([^']+)'\) \}\}<\/p>/)
-  assert.ok(label, '시연 표시가 있어야 한다')
-  assert.match(label[1], /시연용 예시/)
-  assert.ok(label[1] in EN)
+test('업무 히스토리에 예시 문구와 고정 예시 값이 없다', () => {
+  for (const file of ['views/work/WorkHistoryView.vue', 'components/workhistory/WorkHistoryPanel.vue', 'components/workhistory/HandoverDialog.vue']) assert.doesNotMatch(read(file), /sample-label|시연용|지수|2026-08/, file)
 })
 
 test('BUG-009 입력칸 7곳에 이름(aria-label)이 있다', () => {

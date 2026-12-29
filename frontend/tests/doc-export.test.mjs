@@ -144,24 +144,21 @@ test('만드는 사이 계정이 바뀌면 공유 창을 열지 않고 실패를
   } finally { delete session.userId }
 })
 
-test('업무 히스토리: 공유 창을 닫거나 인쇄 결과를 모르면 쓰던 내용을 지우지 않는다', async () => {
-  const show = async () => {
-    const { vm } = await mount('views/work/WorkHistoryView.vue')
-    vm.openCreate()
-    Object.assign(vm.draft, { title: '인수인계', to: '서연' })
-    return vm
-  }
-  let vm = await show()
-  const before = vm.docs.length
+const HANDOVER = { id: 'h1', version: 0, title: '인수인계', receiver: '서연', author: '별명', from: '2026-12-01', to: '2026-12-28', items: [{ name: '타임바', md: 1, tasks: '개발' }], createdAt: '2026-12-28T20:00:00Z' }
+
+test('업무 히스토리: 공유 창을 닫거나 인쇄 결과를 몰라도 저장한 문서는 남고 다시 내보낼 수 있다', async () => {
+  const { workPrivacy } = await load('store/workPrivacy.js')
+  const { vm } = await mount('components/workhistory/WorkHistoryPanel.vue')
+  vm.docs.items = [HANDOVER]
+  const before = workPrivacy.accessLog.length
   bridge.share = async () => { throw new Error('Share canceled') }
-  await vm.download('pdf')
-  assert.deepEqual([vm.docs.length, vm.showCreate, vm.notice, vm.draft.title], [before, true, CANCELLED, '인수인계'])
-  vm = await show()
+  await vm.exportDoc(HANDOVER, 'pdf')
+  assert.deepEqual([vm.docs.items.length, vm.notice, vm.exporting, workPrivacy.accessLog.length], [1, CANCELLED, '', before])
   bridge.pdf = async () => ({ status: 'printed' })
-  await asAndroid(() => vm.download('pdf'))
-  assert.deepEqual([vm.docs.length, vm.showCreate, vm.notice, vm.draft.title], [before + 1, true, PRINTED, '인수인계'])
-  await asAndroid(() => vm.download('pdf'))
-  assert.equal(vm.docs.length, before + 1, '연 창 하나에 기록 하나다')
+  for (const n of [1, 2]) {
+    await asAndroid(() => vm.exportDoc(HANDOVER, 'pdf'))
+    assert.deepEqual([vm.docs.items.length, vm.notice, vm.exporting, workPrivacy.accessLog.length], [1, PRINTED, '', before + n])
+  }
   assert.deepEqual(opened, [])
 })
 
@@ -181,7 +178,7 @@ test('경력 문서: 공유 창을 닫으면 열람 기록을 남기지 않고, 
 test('Android의 PDF는 공유 창 잠금을 거치지 않는다. 화면이 막아 인쇄 화면을 두 번 열지 않는다', async () => {
   for (const [file, press, ready] of [
     ['views/work/CareerDocsView.vue', (vm) => vm.exportDoc('pdf'), () => {}],
-    ['views/work/WorkHistoryView.vue', (vm) => vm.download('pdf'), (vm) => { vm.openCreate(); Object.assign(vm.draft, { title: '인수인계', to: '서연' }) }],
+    ['components/workhistory/WorkHistoryPanel.vue', (vm) => vm.exportDoc(HANDOVER, 'pdf'), () => {}],
   ]) {
     bridge.calls.length = 0
     bridge.pdf = async () => { await tick(); return { status: 'printed' } }

@@ -6,7 +6,8 @@ import TbStateView from '../../design-system/components/TbStateView.vue'
 import { PERIODS } from '../../features/work/projectReport.mjs'
 import { dateInput } from './dateInput.mjs'
 
-const props = defineProps({ period: { type: Object, required: true } })
+// options가 비면 시작·끝 칸만 보인다(인계 창)
+const props = defineProps({ period: { type: Object, required: true }, options: { type: Array, default: () => PERIODS } })
 const PROBLEMS = { empty: '시작 날짜와 끝 날짜를 골라 주세요.', order: '끝 날짜는 시작 날짜와 같거나 뒤여야 해요.', long: '기간은 400일까지 고를 수 있어요.' }
 const change = (key, event) => props.period.setRange(...(key === 'from' ? [event.target.value, props.period.state.to] : [props.period.state.from, event.target.value]))
 const fromTyped = ref(null), toTyped = ref(null)
@@ -15,8 +16,8 @@ const fromEvents = dateInput((event) => change('from', event), fromTyped), toEve
 
 <template>
   <div class="period-picker">
-    <div class="filter" role="group" :aria-label="tr('기간')">
-      <button v-for="p in PERIODS" :key="p.id" type="button" :class="{ selected: period.state.id === p.id }" :aria-pressed="period.state.id === p.id" @click="period.pick(p.id)">{{ tr(p.label) }}</button>
+    <div v-if="options.length" class="filter" role="group" :aria-label="tr('기간')">
+      <button v-for="p in options" :key="p.id" type="button" :class="{ selected: period.state.id === p.id }" :aria-pressed="period.state.id === p.id" @click="period.pick(p.id)">{{ tr(p.label) }}</button>
     </div>
     <template v-if="period.state.id === 'custom'">
       <label class="input-field">{{ tr('시작') }}<input type="date" max="9999-12-31" :value="fromTyped ?? period.state.from" :aria-invalid="period.state.problem ? 'true' : undefined" v-on="fromEvents" /></label>

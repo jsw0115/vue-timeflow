@@ -22,7 +22,7 @@ const BATCH = [
   ['views/planner/ProjectCanvasView.vue', '컬럼 관리', 'md', 0],
   ['views/share/SharedFilesView.vue', 'preview.name', 'lg', 0],
   ['views/stats/StatsBoardView.vue', '포틀릿 구성', 'md', 0],
-  ['views/work/WorkHistoryView.vue', '인수인계 문서 생성', 'md', 0],
+  ['components/workhistory/HandoverDialog.vue', '인수인계 문서 생성', 'md', 0],
 ]
 const blocks = (file) => read(file).match(/<TbModal[\s\S]*?<\/TbModal>/g) ?? []
 const block = (file, title) => blocks(file).find((b) => !title || b.slice(0, b.indexOf('>') + 200).split('\n')[0].includes(title)) ?? ''
@@ -54,7 +54,10 @@ test('.modal-card에 기대던 입력 모양: TbModal이 맨 입력·체크박�
   assert.match(m, /\.tb-modal-body :is\(\.task, \.picker-row, \.portlet-toggle\) \{ min-height: var\(--hit-min\); \}/)
   assert.match(read('components/SearchPanel.vue'), /class="unified-search-input input-field"/)
   assert.match(block('features/chat/views/ChatWorkspace.vue', '대화 참여자'), /<label class="input-field">\{\{ tr\('방장 넘기기'\) \}\}<select/)
-  assert.equal((block('views/work/WorkHistoryView.vue').match(/class="input-field"/g) ?? []).length, 6)
+  // 제목·인수자·진행중·담당자·주의사항 5개와, 기간 고르기가 그리는 시작·끝 2개
+  assert.equal((block('components/workhistory/HandoverDialog.vue').match(/class="input-field"/g) ?? []).length, 5)
+  assert.match(block('components/workhistory/HandoverDialog.vue'), /<PeriodPicker /)
+  assert.equal((read('components/workreport/PeriodPicker.vue').match(/class="input-field"/g) ?? []).length, 2)
 })
 
 // 화면의 onRemoveColumn을 꺼내 돌린다. 눌렀던 삭제 버튼은 컬럼과 함께 사라진다(DESIGN.md Overlays: 다음 항목으로)
@@ -159,7 +162,8 @@ test('미리보기 → 기간 설정: 미리보기를 닫고 연다', () => {
 })
 
 test('인수인계 문서만 작성 중 닫기를 묻는다', () => {
-  assert.match(block('views/work/WorkHistoryView.vue'), /:dirty="JSON\.stringify\(draft\) !== pristine"/)
-  assert.match(fn('views/work/WorkHistoryView.vue', 'openCreate'), /pristine\.value = JSON\.stringify\(draft\.value\)/)
+  assert.match(block('components/workhistory/HandoverDialog.vue'), /:dirty="JSON\.stringify\(draft\) !== pristine"/)
+  // 창은 열 때마다 새로 만들어져 처음 값이 기준이다. 자동으로 고른 프로젝트는 작성으로 보지 않는다
+  assert.match(read('components/workhistory/HandoverDialog.vue'), /^const pristine = JSON\.stringify\(draft\.value\)$/m)
   assert.equal(BATCH.filter(([f, t]) => block(f, t).includes(':dirty=')).length, 1)
 })
