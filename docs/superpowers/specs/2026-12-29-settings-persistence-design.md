@@ -84,7 +84,7 @@
 
 - 바꾸는 즉시 저장한다. 표시 언어·마감 알림과 같은 방식이며 '저장하기' 단추와 떠날 때 묻기는 두 화면에서 없앤다.
 - 로그인: 서버 값이 원본이고 새로 고침용 사본만 탭에 둔다(`FE/store/tabCopy.js`). 비로그인: `general` 네 값을 `localStorage` `timeflow.prefs.v1`에 둔다. 로그인해도 브라우저 값을 계정으로 옮기지 않는다.
-- 저장 순서 줄은 **구역마다 하나**이고 그 구역을 쓰는 모든 곳이 함께 쓴다. `general`은 언어 저장(`FE/features/i18n/localeAccount.mjs`)과, `notifications`는 마감 알림 저장(`dueSettings.mjs`)과 같은 줄에 선다. 잇따라 바꿔도 자기 요청끼리 409가 나지 않는다.
+- 저장 순서 줄은 **구역마다 하나**이고 그 구역을 쓰는 모든 곳이 함께 쓴다. `general`은 언어 저장(`FE/features/i18n/localeAccount.mjs`)과, `notifications`는 마감 알림 저장(`dueSettings.mjs`)과 같은 줄에 선다. 잇따라 바꿔도 자기 요청끼리 409가 나지 않는다. `appearance` 구역의 테마·점수 숨기기에도 같은 줄 규칙을 적용한다(DEC-332~337).
 - `FE/store/displayPrefs.js`가 로그인 직후 두 구역을 읽는다. 환경 설정 네 값과 `shareNotices`·`mentorNotices`·`quiet`를 여기서 들고 저장한다. 헤더 배지는 설정 화면을 열지 않아도 `quiet`를 따른다.
 
 **DEC-291 한 주의 시작.** 선택지는 `화면 기본값`·`월요일`·`일요일`이다. `화면 기본값`은 2절 표의 첫 요일을 그대로 쓰되 월간 플래너 머리글은 월요일로 바로잡는다. `월요일`·`일요일`을 고르면 2절 표의 모든 달력이 따른다. 머리글과 칸은 같은 함수에서 첫 요일을 받는다.
@@ -144,10 +144,11 @@
 | 할 일·지원 일정·D-Day | `DueReminders.java:67` | `dueReminders`(기존). 끄면 D-Day 알림도 만들지 않는다 |
 | 루틴 | `DueReminders.java:117` | `routineReminders`(기존) |
 | 자동화 `auto:` | 자동화 설계(구현돼 있을 때) | `automation` 구역(그 설계). 여기 값과 무관 |
-| 친구·그룹 초대 | `BE/social/SocialService.java:40,129` | `shareNotices` |
+| 친구·그룹 초대, 팀 작업 배정(팀 프로젝트 설계) | `BE/social/SocialService.java:40,129` | `shareNotices` |
+| 일정 시작(2026-12-29 빈칸 후속 설계에서 더함) | `DueReminders` | `scheduleReminders` |
 | 일정 초대: 새 초대, 수락·거절·나가기, 시간 변경, 취소, 휴지통 복원 | 새 `BE/social/EventInvites.java`(`2026-12-29-people-connect-design.md` 288-g, V26) | `shareNotices` |
 | 늘 받음: 팀 결과물 공개 승인·취소 | `BE/social/TeamResultService.java:107-112` | 못 끔 |
-| 선배 활동(답변·댓글·채택) | `BE/mentor/MentorContentService.java:258,310` | `mentorNotices` |
+| 선배 활동(답변·댓글·채택, 1:1 질문·대화, 질문 시간 취소, 감사·답변 대기 — 선배 2차 설계들에서 넓힘). 예약 발행 실패는 늘 받음 | `BE/mentor/MentorContentService.java:258,310` | `mentorNotices` |
 | 늘 받음: 운영 조치·신고 결과 | `BE/operations/AdminService.java:291,294`, `BE/mentor/MentorReportService.java:175,178,189` | 못 끔. 이용약관 제8조가 알리겠다고 적는다(`FE/components/LegalDocument.vue:104`) |
 | 늘 받음: 제재 안내(분류 `커뮤니티`), 문의 답변·처리 단계(분류 `문의`) | 검토·제재 설계 6절 | 못 끔 |
 | 늘 받음: 인증 심사·만료, 가입 처리, 방장 변경 | `MentorReviewService.java:136`, `MentorExpiryReminders.java:41`, `MentorEvidenceSweep.java:67`, `SocialService.java:172,278` | 못 끔 |
@@ -344,12 +345,12 @@
 | 대상 | 요구 동작 | 고칠 곳 |
 |---|---|---|
 | 로그인의 '또는' 구분선과 Google·Kakao 단추 | 화면에 보이지 않는다. 회원가입 문장은 남긴다 | `FE/views/auth/LoginView.vue` (상수 `SHOW_EXTERNAL_LOGIN = false`, 작업자 판단) |
-| '비밀번호를 잊으셨나요?' 링크 | 화면에 보이지 않는다. `/auth/reset-password`·`/auth/social` 경로와 화면 파일은 남긴다 | 같은 파일 |
-| '랭킹·비교에서 제외', 'AI 입력에서 제외' 스위치 | 두 스위치와 저장 값 `excludeFromRanking`·`excludeFromAi`를 없앤다. 옛 저장 값이 있어도 무시한다. 나머지 두 스위치는 그대로다 | `FE/views/work/CareerDocsView.vue`, `FE/store/workPrivacy.js`, `FE/features/i18n/dictionary.mjs`의 안 쓰게 된 항목 |
+| '비밀번호를 잊으셨나요?' 링크 | `2026-12-29-account-recovery-design.md`가 구현되기 전에는 보이지 않고, 구현되면 그 설계대로 보인다(2026-12-29 사용자 결정: 복구 코드와 관리자 임시 비밀번호). `/auth/reset-password`·`/auth/social` 경로와 화면 파일은 남긴다 | 같은 파일 |
+| '랭킹·비교에서 제외', 'AI 입력에서 제외' 스위치 | 두 스위치와 저장 값 `excludeFromRanking`·`excludeFromAi`를 없앤다. 옛 저장 값이 있어도 무시한다. 나머지 두 스위치(회사명 가리기·워터마크)는 계정에 저장한다(DEC-333으로 바뀜). 저장 키는 `workPrivacy.v2`(로그아웃)와 `work-privacy` 구역이다 | `FE/views/work/CareerDocsView.vue`, `FE/store/workPrivacy.js`, `FE/features/i18n/dictionary.mjs`의 안 쓰게 된 항목 |
 
 - 어느 두 개인지는 작업자 판단(2026-12-29 사용자 확정)이다. 뺀 두 개는 값을 읽어 동작을 바꾸는 곳이 없거나 AI 안내 문장 하나뿐이다. 그 문장은 `careerAiOn`만 보고 고른다.
-- 깨질 시험: `frontend/tests/user-build-no-admin.test.mjs`의 비밀번호 찾기 링크 단언을 '없음'으로 바꾼다(회원가입 단언은 유지). `frontend/tests/admin-app.test.mjs:86`은 그대로 통과한다.
-- 수용 기준: 사용자 로그인 화면에 소셜 단추·구분선·비밀번호 찾기 링크가 없고, 경력 '보호 규칙'에는 스위치가 두 개만 있다.
+- 깨질 시험: `frontend/tests/user-build-no-admin.test.mjs`의 비밀번호 찾기 링크 단언을 '없음'으로 바꾼다(계정 복구가 구현되면 다시 '있음'. 회원가입 단언은 유지). `frontend/tests/admin-app.test.mjs:86`은 그대로 통과한다.
+- 수용 기준: 사용자 로그인 화면에 소셜 단추·구분선이 없고(비밀번호 찾기 링크는 계정 복구 구현 전까지 없음), 경력 '보호 규칙'에는 스위치가 두 개만 있다.
 
 ## 9. 남은 확인 (구현 때)
 

@@ -407,13 +407,13 @@
 ### 10-2. TbTimeRuler
 
 - **해부도**: 왼쪽 시각 열(48/56px, 오른쪽 정렬 caption tnum muted) + 눈금 막대(정시 10px, 30분 6px, 15·45분 4px, 1px `--c-line`) + 정시 가로선.
-- **동작**: 확대 단계 48·64·96px/시간. 핀치·Ctrl+휠·확대 버튼(`TbIconButton` 두 개)으로 바꾼다. 빈 칸을 누르면 만들기 시트가 "일정" 종류와 그 15분 칸 시각으로 열린다([정보구조 3-2절](INFORMATION_ARCHITECTURE.md#3-2-만들기)). compact·앱은 `TbBottomSheet`, expanded 이상은 `TbPopover`.
+- **동작**: 확대 단계 48·64·96px/시간. 핀치·Ctrl+휠·확대 버튼(`TbIconButton` 두 개)으로 바꾼다. 빈 칸을 누르면 지금의 `PostComposer` 창(DEC-378로 바뀜, 전에는 만들기 시트)이 "일정" 종류와 그 15분 칸 시각으로 열린다([정보구조 3-2절](INFORMATION_ARCHITECTURE.md#3-2-만들기)). 계획 상세 시트는 모든 폭에서 `TbBottomSheet` 하나다(DEC-379로 바뀜, 전에는 expanded 이상 `TbPopover`).
 - **키보드**: 타임라인 앞에 "계획 추가" 버튼을 둬 끌기·누르기 없이 같은 일을 한다. 시작 시각 기본값은 지금 이후 첫 15분 칸.
 - **props 스케치**: `start = '06:00'`, `end = '24:00'`, `hourHeight = 64`, `dayBoundary?`.
 
 ### 10-3. TbPlanBlock
 
-- **해부도**: 1.5px dashed `--c-plan` 윤곽(타임라인 안은 SVG `stroke-dasharray: 4 3`), 선택적 `--c-plan-fill`, `--r-4`, 왼쪽 4px 카테고리 막대(사용자 색, 이름과 함께), 안쪽 제목(`--t-label`) + 시각(caption tnum). 30분 미만이면 제목을 블록 오른쪽 바깥에 한 줄로.
+- **해부도**: 1.5px dashed `--c-plan` 윤곽(타임라인 안은 SVG `stroke-dasharray: 4 3`), 선택적 `--c-plan-fill`, `--r-4`, 왼쪽 4px 카테고리 막대(사용자 색, 이름과 함께), 안쪽 제목(`--t-label`) + 시각(caption tnum). 30분 미만이면 제목을 블록 오른쪽 바깥에 한 줄로(이번에는 하지 않는다. 오른쪽이 실제 줄이다, DEC-376~379).
 - **동작**: 누르면 계획 상세(시트·팝오버), 그 안에서 "이 계획으로 기록 시작"(record 버튼). 끌어서 옮기기·늘리기는 15분 스냅. 끌기 대신 상세 안 시각 입력으로 같은 일을 한다(끌기 전용 조작 금지).
 - **상태**: hover 윤곽 ink, focus 링, 선택 2px ink 실선 윤곽(점선을 실선으로 바꾸지 않고 바깥에 링 추가), 지난 계획은 그대로(흐리게 하지 않음, 탓하지 않는다).
 - **접근성**: `<button>`, 이름은 10-1절 형식 + ", 열기".

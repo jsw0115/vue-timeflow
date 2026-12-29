@@ -180,7 +180,7 @@
 | 업무 카테고리 없음 | 회고 카드에 "‘업무’ 카테고리가 없어 알림이 만들어지지 않아요" |
 | 업무 카테고리 있음 | 회고 카드에 항상 "카테고리 이름을 바꾸면 전에 만든 일정은 알림에서 빠져요" |
 
-- 빈 상태·잠김: 해당 없음(규칙 목록은 고정). 주간 메일 카드만 지금처럼 브라우저 값을 쓴다.
+- 빈 상태·잠김: 해당 없음(규칙 목록은 고정). 주간 메일 카드는 화면에 보이지 않는다(DEC-337로 바뀜). 규칙 탭 안내 문장도 '리포트' 항목이 없는 상태에 맞춘다.
 - 네 규칙의 예전 브라우저 값은 읽지 않는다. 모두 꺼짐에서 시작한다.
 - 키보드: 기존 탭·스위치 순서. 각 스위치는 `aria-label`에 제목, `aria-describedby`에 설명·상태 문구를 잇는다.
 - `RoutineListView.vue:335-338`의 '자동화 켜짐' 배너는 지운다(브라우저 값 기준이라 실제 설정과 어긋난다).
@@ -336,7 +336,7 @@ CREATE TABLE IF NOT EXISTS support_screenshot (
 | 알림(서버) | `records/AutomationReminders.java`(새), `records/DueReminders.java`(`auto:`, 만들기 함수 static), `contract/NotificationRefreshController.java`, `operations/SettingsService.java` |
 | 알림(화면) | `store/automations.js`(네 규칙을 서버 설정으로), `features/notifications/automationSettings.mjs`(새), `views/settings/SettingsAutomationView.vue`, `views/routines/RoutineListView.vue`, `views/memo/MemoInboxView.vue`, `data/screens.js` |
 | 문의(서버) | `feature/FeatureType.java`, `feature/FeatureInput.java`, `operations/SupportController.java`, `operations/SupportScreenshots.java`(새: 검증·저장·만료), `operations/AdminService.java`, `contract/AdminController.java`, `operations/AccountPurge.java`, `auth/LegalEdition.java`, `db/workspace/V22__support_screenshot.sql`(새) |
-| 문의(화면) | `features/support/tickets.mjs`, `features/support/lastScreen.mjs`(새), `features/support/faq.mjs`(`:37` 근거 메모), `views/settings/SettingsSupportView.vue`, `router/index.js`, `vite.config.js` |
+| 문의(화면) | `features/support/tickets.mjs`, `features/support/lastScreen.mjs`(새), `features/support/faq.mjs`(`:37` 근거 메모. 운영 콘텐츠 설계가 먼저 구현되면 `faq-private-info` 행을 이 묶음의 마이그레이션이나 관리자 편집으로 고치고, 뒤에 구현되면 V34가 고친 문구를 옮긴다), `views/settings/SettingsSupportView.vue`, `router/index.js`, `vite.config.js` |
 | 관리자 | `features/admin/ticketAdmin.mjs`(파일 받기), `features/admin/auditLog.mjs`(이름표), `views/admin/AdminCsView.vue` |
 | 함께 고치는 파일 | `features/i18n/dictionary.mjs`(5-4 문구), `AccountPurge`(위), `frontend/scripts/frontend-api-contract.mjs`(새 경로·필드, 알림 삭제 설명에 `auto:`), `docs/api/` 명세, `LegalDocument.vue`(7절). `personas.mjs`는 새 화면이 없어 고치지 않음 |
 | 문서 | `docs/database/current-database.md`, `db/workspace/README.md`, 설계 12·17, backlog IMP-034 |
