@@ -45,7 +45,7 @@ public class SupportController {
         String user = CurrentUser.id();
         if (!"BUG".equals(ticket.get("category"))) FeatureInput.fail("스크린샷은 버그 제보에만 붙일 수 있어요.");
         screenshots.check(user, ticket, files.size(), Instant.now());
-        return ApiResponse.ok(screenshots.create(user, ticket, SupportScreenshots.prepare(files), Instant.now()));
+        return ApiResponse.ok(screenshots.create(user, ticket, screenshots.prepare(user, files), Instant.now()));
     }
     /** 이 문의에 붙인 스크린샷을 모두 지운다. 이미 지웠어도 204다. */
     @DeleteMapping("/support/tickets/{id}/screenshots")

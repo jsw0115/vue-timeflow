@@ -27,6 +27,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
@@ -43,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
@@ -67,9 +69,10 @@ public class SupportScreenshots {
     private final JdbcTemplate jdbc;
     private final RecordService records;
     private final LiveLogin liveLogin;
-    // shortcut: 시도 수는 서버 한 대의 메모리에 둔다. 여러 대로 늘리면 공유 저장소로 옮긴다
+    // shortcut: 시도 수와 처리 중인 계정은 서버 한 대의 메모리에 둔다. 여러 대로 늘리면 공유 저장소로 옮긴다
     private final Map<String, Integer> tries = new HashMap<>();
     private Instant triesUntil = Instant.EPOCH;
+    private final Set<String> inProgress = ConcurrentHashMap.newKeySet();
 
     public SupportScreenshots(JdbcTemplate jdbc, RecordService records, LiveLogin liveLogin) { this.jdbc = jdbc; this.records = records; this.liveLogin = liveLogin; }
 
@@ -91,9 +94,22 @@ public class SupportScreenshots {
         if (tries.merge(user, 1, Integer::sum) > MAX_TRIES) throw new ApiException(ErrorCode.RATE_LIMITED, "스크린샷을 너무 자주 보냈어요. 10분 뒤에 다시 해 주세요.");
     }
 
+    private synchronized void returnTry(String user) { tries.computeIfPresent(user, (key, count) -> count - 1); }
+
     private void checkDailyLimit(String user, int images, Instant now) {
         int recent = jdbc.queryForObject("SELECT COUNT(*) FROM support_screenshot WHERE owner_id = ? AND created_at > ?", Integer.class, user, utc(now.minus(DAY)));
         if (recent + images > DAILY_LIMIT) throw new ApiException(ErrorCode.RATE_LIMITED, "스크린샷은 24시간에 " + DAILY_LIMIT + "장까지 보낼 수 있어요.");
+    }
+
+    /** 한 계정의 그림은 한 요청씩 처리한다. 앞 요청이 끝나지 않았으면 기다리지 않고 429다. 서버가 바빠 503이면 시도 수에서 뺀다. */
+    public List<Prepared> prepare(String user, List<MultipartFile> files) {
+        if (!inProgress.add(user)) throw new ApiException(ErrorCode.RATE_LIMITED, "앞서 보낸 스크린샷을 처리하고 있어요. 끝난 뒤에 다시 보내 주세요.");
+        try {
+            return prepare(files);
+        } catch (ApiException e) {
+            if (e.errorCode() == ErrorCode.SERVICE_UNAVAILABLE) returnTry(user);
+            throw e;
+        } finally { inProgress.remove(user); }
     }
 
     /** 받은 파일을 한 장씩 검사하고 다시 만든다. DB를 쓰지 않으므로 트랜잭션 밖에서 부른다. 앞 요청이 오래 걸리면 503이다. */
@@ -142,9 +158,9 @@ public class SupportScreenshots {
             if (width > MAX_SIDE || height > MAX_SIDE || (long) width * height > MAX_PIXELS) tooLarge();
             // 색마다 16비트인 그림은 같은 크기라도 두 배가 든다
             if ((long) width * height * reader.getImageTypes(0).next().getColorModel().getPixelSize() / 8 > MAX_DECODED) tooLarge();
-            byte[] content = encode(read(reader, until), mediaType);
-            if (content.length > MAX_STORED) tooLarge();
-            return new Prepared(mediaType, width, height, content);
+            var bytes = new ByteArrayOutputStream();
+            encode(read(reader, until), mediaType, bytes);
+            return new Prepared(mediaType, width, height, bytes.toByteArray());
         } finally { reader.dispose(); }
     }
     private static void checkTime(long until) throws IIOException { if (System.nanoTime() - until >= 0) throw new IIOException("읽는 시간이 상한을 넘었다"); }
@@ -209,16 +225,33 @@ public class SupportScreenshots {
     }
 
     /** 화소만 옮겨 적는다. 촬영 정보·글·색 프로필 같은 부가 정보는 넘기지 않는다(색은 읽을 때 sRGB로 바뀐다). */
-    private static byte[] encode(BufferedImage image, String mediaType) throws IOException {
+    static void encode(BufferedImage image, String mediaType, ByteArrayOutputStream bytes) throws IOException {
         var writer = ImageIO.getImageWritersByMIMEType(mediaType).next();
-        var bytes = new ByteArrayOutputStream();
-        try (var output = new MemoryCacheImageOutputStream(bytes)) {
+        try (var output = new StoredSizeOutput(bytes)) {
             writer.setOutput(output);
             var param = writer.getDefaultWriteParam();
             if (mediaType.equals("image/jpeg")) { param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT); param.setCompressionQuality(0.9f); }
-            writer.write(null, new IIOImage(image, null, null), param);
+            try {
+                writer.write(null, new IIOImage(image, null, null), param);
+            } catch (IOException | RuntimeException e) {
+                // 멈춘 뒤에는 쓰는 쪽에서 다른 예외가 나올 수 있어 표시로 구분한다
+                if (!output.full) throw e;
+            }
+            if (output.full) tooLarge();
         } finally { writer.dispose(); }
-        return bytes.toByteArray();
+    }
+
+    /** 저장할 수 있는 크기를 넘는 순간 멈춘다. 넘는 만큼은 메모리에도 담지 않는다. */
+    private static final class StoredSizeOutput extends MemoryCacheImageOutputStream {
+        private boolean full;
+        StoredSizeOutput(OutputStream out) { super(out); }
+        @Override public void write(int b) throws IOException { reserve(1); super.write(b); }
+        @Override public void write(byte[] b, int from, int length) throws IOException { reserve(length); super.write(b, from, length); }
+        private void reserve(int length) throws IOException {
+            if (getStreamPosition() + length <= MAX_STORED) return;
+            full = true;
+            throw new IIOException("저장할 수 있는 크기를 넘었다");
+        }
     }
 
     private static void tooLarge() { FeatureInput.fail("그림이 너무 커요. 더 작은 그림을 골라 주세요."); }

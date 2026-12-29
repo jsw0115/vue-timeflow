@@ -182,7 +182,7 @@ test('문의 접수는 JSON과 스크린샷을 붙인 형식을 한 경로에서
   assert.deepEqual(form.required, ['ticket', 'files'])
   assert.equal(form.properties.ticket.$ref, '#/components/schemas/TICKETCreate')
   assert.deepEqual([form.properties.files.minItems, form.properties.files.maxItems, form.properties.files.items.format], [1, 3, 'binary'])
-  assert.equal(create.responses['429'].description, '스크린샷 24시간 10장 한도 또는 10분 20번 시도 한도 초과.')
+  assert.equal(create.responses['429'].description, '스크린샷 24시간 10장 또는 10분 20번 한도 초과, 또는 같은 계정의 앞 요청을 처리하는 중.')
   assert.equal(create.responses['503'].description, '그림을 처리하는 요청이 몰림. 잠시 뒤 다시 보낸다.')
   assert.ok(create.responses['413'])
   assert.equal(dataOf('/api/support/tickets', 'post', '201').$ref, '#/components/schemas/SupportTicket')

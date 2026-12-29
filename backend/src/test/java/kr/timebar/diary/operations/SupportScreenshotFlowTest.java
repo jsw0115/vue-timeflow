@@ -48,6 +48,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -56,11 +57,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.zip.CRC32;
+import java.util.zip.DeflaterOutputStream;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -235,16 +240,52 @@ class SupportScreenshotFlowTest {
         assertThrows(IIOException.class, () -> SupportScreenshots.decode(headerOnly(10001, 1), "image/png", Duration.ZERO));
     }
 
+    @Test void stopsWritingAtTheStoredSize() throws Exception {
+        // 파일은 작지만 다시 만들면 5 MiB를 넘는 그림
+        byte[] file = growing(1000, 2000);
+        assertTrue(file.length < MIB, "올리는 크기는 작다 " + file.length);
+        assertEquals(TOO_LARGE, refusal(file));
+        var noise = ImageIO.read(new ByteArrayInputStream(noise()));
+        for (var image : Map.of("image/png", ImageIO.read(new ByteArrayInputStream(file)), "image/jpeg", noise).entrySet()) {
+            var out = new ByteArrayOutputStream();
+            assertEquals(TOO_LARGE, assertThrows(ApiException.class, () -> SupportScreenshots.encode(image.getValue(), image.getKey(), out)).getMessage());
+            assertTrue(out.size() <= 5 * MIB, image.getKey() + " " + out.size());
+        }
+    }
+
     @Test void decodesOneRequestAtATimeAndAsksTheRestToRetry() throws Exception {
-        assertEquals(400, send(BUG, "글자".getBytes(StandardCharsets.UTF_8)).getStatus());
+        for (int i = 0; i < 19; i++) assertEquals(400, send(BUG, "글자".getBytes(StandardCharsets.UTF_8)).getStatus());
         assertEquals(1, SupportScreenshots.DECODING.availablePermits(), "거절한 뒤에도 자리를 돌려준다");
         SupportScreenshots.DECODING.acquire();
         try {
             assertEquals(503, send(BUG, png(4, 4)).getStatus());
             nothingSaved();
         } finally { SupportScreenshots.DECODING.release(); }
+        // 503은 시도 수에 들지 않아 스무 번째로 보낼 수 있다
         assertEquals(201, send(BUG, png(4, 4)).getStatus());
+        assertEquals(429, send(BUG, png(4, 4)).getStatus());
         assertEquals(1, SupportScreenshots.DECODING.availablePermits());
+    }
+
+    @Test void oneAccountHasOneRequestInProgress() throws Exception {
+        byte[] image = png(4, 4);
+        var pool = Executors.newFixedThreadPool(2);
+        SupportScreenshots.DECODING.acquire();
+        try {
+            var waiting = new ArrayList<Future<Integer>>();
+            for (String account : List.of(member, operator)) waiting.add(pool.submit(() -> { authenticate(account, "USER"); return send(BUG, image).getStatus(); }));
+            while (SupportScreenshots.DECODING.getQueueLength() < 2) { assertFalse(waiting.stream().anyMatch(Future::isDone)); Thread.sleep(5); }
+            // 자리를 기다리지 않고 바로 답한다
+            assertEquals(429, assertTimeoutPreemptively(Duration.ofSeconds(3), () -> { authenticate(member, "USER"); return send(BUG, image).getStatus(); }));
+            SupportScreenshots.DECODING.release();
+            for (var sent : waiting) assertEquals(201, sent.get());
+        } finally {
+            pool.shutdownNow();
+            if (SupportScreenshots.DECODING.availablePermits() == 0) SupportScreenshots.DECODING.release();
+        }
+        assertEquals(201, send(BUG, image).getStatus());
+        assertEquals(400, send(BUG, "글자".getBytes(StandardCharsets.UTF_8)).getStatus());
+        assertEquals(201, send(BUG, image).getStatus());
     }
 
     @Test void checksTheTicketAndTheLimitBeforeReadingImages() throws Exception {
@@ -557,6 +598,16 @@ class SupportScreenshotFlowTest {
             image.setRGB(0, y, row.length, 1, row, 0, row.length);
         }
         return jpeg(image, 0.2f);
+    }
+    /** 줄마다 윗줄과의 차이가 같아 작게 압축되지만, 펼친 줄은 서로 다른 PNG. */
+    private static byte[] growing(int width, int height) throws Exception {
+        byte[] line = new byte[width * 4 + 1];
+        new Random(1).nextBytes(line);
+        line[0] = 2;
+        var packed = new ByteArrayOutputStream();
+        try (var deflate = new DeflaterOutputStream(packed)) { for (int y = 0; y < height; y++) deflate.write(line); }
+        byte[] empty = headerOnly(width, height, 8, 6);
+        return join(Arrays.copyOf(empty, 33), chunk("IDAT", packed.toByteArray()), chunk("IEND", new byte[0]));
     }
     private static byte[] headerOnly(int width, int height) { return headerOnly(width, height, 8, 2); }
     private static byte[] headerOnly(int width, int height, int depth, int color) {
