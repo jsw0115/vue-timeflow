@@ -4768,6 +4768,8 @@ export const EN = {
   "차별 발언": "Discriminatory remarks",
   "질문자": "Asker",
   "(이용하지 않는 계정)": "(Inactive account)",
+  "선배 메뉴에서는 유예 동안 내 선배 프로필과 팁이 다른 사람에게 바로 안 보이고, 이름을 밝힌 질문·답변·댓글은 이름 대신 (이용하지 않는 계정)으로 보여요. 새 팁과 답변은 쓸 수 없고, 탈퇴를 취소하면 돌아와요.": "In Mentors, your mentor profile and tips are hidden from others right away during the waiting period, and your named questions, answers and comments show (Inactive account) instead of your name. You cannot write new tips or answers. Cancelling account closure brings everything back.",
+  "자료를 지울 때 선배 프로필과 선배 메뉴에 쓴 글·답변·댓글도 지워요. 다른 사람의 답변이 달린 내 질문은 내용과 작성자를 비운 자리만 남아 답변이 계속 보여요. 내 팁과 답변 없는 질문에 다른 사람이 단 댓글도 함께 지워요.": "When your data is deleted, your mentor profile and your Mentors posts, answers and comments are deleted too. Your questions that others answered stay as empty entries with no content or author, so the answers remain visible. Other people's comments on your tips and unanswered questions are deleted as well.",
   "연락처나 계좌번호가 들어 있는 것 같아요": "This looks like it contains contact details or an account number",
   "개인정보는 다른 사람에게 보여요. 그래도 올릴까요?": "Other people will see personal details. Post it anyway?",
   "그대로 올리기": "Post anyway",

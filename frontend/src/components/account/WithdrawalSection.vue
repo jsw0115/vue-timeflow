@@ -68,15 +68,18 @@ async function focusNote() {
       <p v-if="note" ref="noteEl" class="withdrawal-note" role="status" tabindex="-1">{{ note }}</p>
       <template v-if="withdrawal.closesAt">
         <p v-if="failure" class="input-field-help withdrawal-error" data-state="error" role="alert">{{ tr(failure.message) }}</p>
+        <p class="withdrawal-mentor">{{ tr('선배 메뉴에서는 유예 동안 내 선배 프로필과 팁이 다른 사람에게 바로 안 보이고, 이름을 밝힌 질문·답변·댓글은 이름 대신 (이용하지 않는 계정)으로 보여요. 새 팁과 답변은 쓸 수 없고, 탈퇴를 취소하면 돌아와요.') }}</p>
         <TbButton :loading="withdrawal.busy" @click="cancel">{{ withdrawal.busy ? tr('취소하는 중') : tr('탈퇴 취소') }}</TbButton>
       </template>
       <form v-else novalidate @submit.prevent="request">
         <ul class="withdrawal-facts">
           <li>{{ tr('신청하고 30일 동안은 지금처럼 쓸 수 있고 언제든 취소할 수 있어요.') }}</li>
+          <li>{{ tr('선배 메뉴에서는 유예 동안 내 선배 프로필과 팁이 다른 사람에게 바로 안 보이고, 이름을 밝힌 질문·답변·댓글은 이름 대신 (이용하지 않는 계정)으로 보여요. 새 팁과 답변은 쓸 수 없고, 탈퇴를 취소하면 돌아와요.') }}</li>
           <li v-if="verified">{{ tr('유예 동안에는 새 팁과 답변을 쓸 수 없고, 탈퇴를 취소하면 선배 자격이 돌아와요.') }}</li>
           <li v-if="pending">{{ tr('심사 중인 선배 신청은 취소되고 증빙은 지워져요. 탈퇴를 취소해도 신청은 돌아오지 않아요.') }}</li>
           <li>{{ tr('30일이 지나면 계정이 닫혀 로그인할 수 없고, 공개 링크도 닫혀요.') }}</li>
           <li>{{ tr('계정이 닫히면 5일 안에 계정과 기록, 파일, 커뮤니티에 쓴 글과 댓글을 지워요. 지운 자료는 되살릴 수 없어요.') }}</li>
+          <li>{{ tr('자료를 지울 때 선배 프로필과 선배 메뉴에 쓴 글·답변·댓글도 지워요. 다른 사람의 답변이 달린 내 질문은 내용과 작성자를 비운 자리만 남아 답변이 계속 보여요. 내 팁과 답변 없는 질문에 다른 사람이 단 댓글도 함께 지워요.') }}</li>
           <li>{{ tr('보낸 채팅 메시지는 내용을 지우고 탈퇴한 사용자의 메시지로 바꿔요.') }}</li>
           <li>{{ tr('내가 만든 그룹·커뮤니티에 다른 사람이 있으면 그중 한 명이 새 방장이 돼요. 아무도 없으면 함께 지워요.') }}</li>
           <li>{{ tr('자료를 지우기 전에는 같은 이메일로 다시 가입할 수 없어요.') }}</li>
@@ -95,6 +98,7 @@ async function focusNote() {
 .withdrawal-facts { display: grid; gap: var(--sp-4); margin: 0; padding-left: var(--sp-20); list-style: disc; color: var(--c-ink-2); font-size: var(--t-label-size); line-height: var(--t-label-line); }
 /* 옛 설정 폼 규칙(.setting-content input)의 작은 글자·옅은 테두리를 이긴다. 본문 크기보다 작으면 iOS가 화면을 확대한다 */
 .withdrawal .input-field input[type='password'] { padding: 0 var(--sp-16); border-color: var(--c-line-strong); border-radius: var(--r-6); font-size: var(--t-body-size); }
+.withdrawal-mentor { margin: 0 0 var(--sp-12); color: var(--c-ink-2); font-size: var(--t-label-size); line-height: var(--t-label-line); }
 .withdrawal-error { margin: var(--sp-8) 0; }
 .withdrawal-submit { margin-top: var(--sp-16); }
 </style>

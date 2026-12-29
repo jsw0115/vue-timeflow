@@ -4,7 +4,7 @@ import test, { before, after, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { h } from 'vue'
-import { startSsr, stopSsr, load, drawn } from './helpers/ssr.mjs'
+import { startSsr, stopSsr, load, drawn, render } from './helpers/ssr.mjs'
 import { EN } from '../src/features/i18n/dictionary.mjs'
 import { documentLang } from '../src/features/i18n/translatedRoutes.mjs'
 import { createMentorClient, evidenceProblem, JOB_GROUPS, YEARS_BANDS, TOPICS, EMPLOYMENTS, PROFILE_STATUSES } from '../src/features/mentor/mentorClient.mjs'
@@ -440,6 +440,17 @@ test('탈퇴 화면은 인증 중인 사람에게는 자격이 돌아온다고, 
     assert.equal(screen.text().includes(pending), shownPending, `${name}: 신청`)
   }
   assert.ok(verified in EN && pending in EN)
+})
+
+test('탈퇴 화면과 계정 삭제 안내는 누구에게나 유예 중과 삭제 때의 선배 글 처리를 알린다', async () => {
+  const wait = '선배 메뉴에서는 유예 동안 내 선배 프로필과 팁이 다른 사람에게 바로 안 보이고, 이름을 밝힌 질문·답변·댓글은 이름 대신 (이용하지 않는 계정)으로 보여요. 새 팁과 답변은 쓸 수 없고, 탈퇴를 취소하면 돌아와요.'
+  const gone = '자료를 지울 때 선배 프로필과 선배 메뉴에 쓴 글·답변·댓글도 지워요. 다른 사람의 답변이 달린 내 질문은 내용과 작성자를 비운 자리만 남아 답변이 계속 보여요. 내 팁과 답변 없는 질문에 다른 사람이 단 댓글도 함께 지워요.'
+  me = view('none')
+  const screen = await open('w-facts', SECTION)
+  assert.ok(screen.text().includes(wait) && screen.text().includes(gone))
+  const page = await render('views/legal/DeleteAccountView.vue', {}, '/legal/delete-account')
+  assert.ok(page.includes(wait) && page.includes(gone))
+  assert.ok(wait in EN && gone in EN)
 })
 
 test('새 파일은 한국어 설명으로 시작하고 임의 색·px·신호색·브라우저 저장을 쓰지 않는다', () => {
