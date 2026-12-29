@@ -60,8 +60,8 @@ function extract(file, name, state) {
 }
 const deferred = () => { let ok, no; const promise = new Promise((a, b) => { ok = a; no = b }); return { promise, ok, no } }
 
-test('호출 수: TbModal 71곳(일정 템플릿 적용 창 추가), 남은 Modal 0곳', () => {
-  assert.equal(uses('TbModal').length, 71)
+test('호출 수: TbModal 72곳(선배 신고 창 추가), 남은 Modal 0곳', () => {
+  assert.equal(uses('TbModal').length, 72)
   assert.equal(uses('Modal').length, 0)
 })
 

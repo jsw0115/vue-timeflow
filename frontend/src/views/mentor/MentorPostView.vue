@@ -1,0 +1,265 @@
+<script setup>
+// 선배 질문·팁 상세(/mentors/questions/:id, /mentors/tips/:id): 답변·댓글 쓰기, 채택, 도움됐어요, 신고. 권한은 서버가 정한다.
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { apiRequest } from '../../features/auth/apiRequest.js'
+import { session } from '../../features/auth/session.js'
+import { createMentorClient, mentorErrorText } from '../../features/mentor/mentorClient.mjs'
+import { LEGAL_NOTE, PERSONAL_NOTE, confirmContact } from '../../features/mentor/mentorContent.mjs'
+import { relativeTimeIn } from '../../features/notifications/notificationClient.mjs'
+import { bodyLocale, tr } from '../../store/locale'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import TbBadge from '../../design-system/components/TbBadge.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
+import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
+import TbStateView from '../../design-system/components/TbStateView.vue'
+import MentorAuthor from '../../components/mentor/MentorAuthor.vue'
+import MentorReport from '../../components/mentor/MentorReport.vue'
+import MentorRules from '../../components/mentor/MentorRules.vue'
+
+const client = createMentorClient({ request: apiRequest })
+const route = useRoute()
+const router = useRouter()
+let turn = 0 // 글이나 계정이 바뀔 때마다 올려 늦은 응답을 버린다
+
+const postId = computed(() => (route.path.startsWith('/mentors/') ? route.params.id : undefined))
+const post = ref(null)
+const state = ref('loading') // loading · ready · missing · error
+const me = ref(null)
+const meFailed = ref(false)
+const busy = ref(false)
+const failure = reactive({ at: '', text: '' }) // 실패 안내는 누른 자리에 보인다
+const draft = reactive({ kind: 'ANSWER', body: '' })
+const editing = ref(null) // { id, body, original, version, kind }
+
+const question = computed(() => post.value?.kind === 'QUESTION')
+const verified = computed(() => me.value?.state === 'verified')
+const canAnswer = computed(() => verified.value && question.value && !post.value.mine)
+const replyKind = computed(() => (canAnswer.value ? draft.kind : 'COMMENT'))
+const answers = computed(() => post.value.replies.filter((reply) => reply.kind === 'ANSWER'))
+const comments = computed(() => post.value.replies.filter((reply) => reply.kind === 'COMMENT'))
+const sections = computed(() => [
+  ...(question.value ? [{ id: 'ANSWER', title: tr('답변 {n}', { n: answers.value.length }), list: answers.value, empty: tr('아직 답변이 없어요') }] : []),
+  { id: 'COMMENT', title: tr('댓글 {n}', { n: comments.value.length }), list: comments.value, empty: tr('아직 댓글이 없어요') },
+])
+/** 채택했는데 그 답변이 차단·숨김으로 안 보인다. 질문자가 풀 수 있어야 한다. */
+const hiddenAccepted = computed(() => post.value.mine && post.value.solved && !post.value.deleted && !answers.value.some((reply) => reply.accepted))
+const title = computed(() => (!post.value ? (route.path.startsWith('/mentors/tips/') ? tr('선배 팁') : tr('선배 질문')) : post.value.deleted ? tr('작성자가 지운 질문') : post.value.title))
+const when = (value) => relativeTimeIn(value, bodyLocale.value)
+const canEdit = (reply) => reply.mine && !post.value.deleted && !!me.value?.rulesAgreed && (reply.kind === 'COMMENT' || verified.value)
+
+async function load(silent = false) {
+  const mine = turn
+  if (!silent) state.value = 'loading'
+  try {
+    const next = await client.post(postId.value)
+    if (mine !== turn) return
+    post.value = next
+    state.value = 'ready'
+  } catch (error) {
+    if (mine !== turn) return
+    if (error.status === 404) state.value = 'missing'
+    // 쓰고 난 뒤의 조용한 다시 읽기가 실패하면 보던 글을 그대로 둔다
+    else if (!silent) state.value = 'error'
+  }
+}
+async function loadMe() {
+  const mine = turn
+  meFailed.value = false
+  try {
+    const next = await client.me()
+    if (mine === turn) me.value = next
+  } catch {
+    if (mine === turn) meFailed.value = true
+  }
+}
+
+function fail(at, error) {
+  failure.at = at
+  failure.text = error.status === 409 && at !== 'form' ? '다른 곳에서 먼저 바꿨어요. 입력한 글은 복사해 두고 다시 고쳐 주세요.' : mentorErrorText(error)
+}
+/** 쓰기 하나를 보내고 글을 다시 읽는다. 겹쳐 누르면 무시한다. */
+async function act(at, run, done) {
+  if (busy.value) return
+  const mine = turn
+  busy.value = true
+  failure.at = failure.text = ''
+  try {
+    const result = await run()
+    if (mine !== turn) return
+    await done?.(result)
+  } catch (error) {
+    if (mine !== turn) return
+    fail(at, error)
+    // 자격·규칙·글이 그새 바뀌었을 수 있다. 입력은 남는다
+    if ([403, 404, 409].includes(error.status)) await Promise.all([loadMe(), load(true)])
+  } finally {
+    if (mine === turn) busy.value = false
+  }
+}
+
+async function send() {
+  const body = draft.body.trim()
+  const kind = replyKind.value
+  const mine = turn
+  if (!body || busy.value || !(await confirmContact(tbConfirm, tr, body)) || mine !== turn) return
+  await act('form', () => client.reply(post.value.id, { kind, body }), () => { draft.body = ''; return load(true) })
+}
+function startEdit(reply) {
+  editing.value = { id: reply.id, kind: reply.kind, body: reply.body, original: reply.body, version: reply.version }
+}
+async function saveEdit() {
+  const target = editing.value
+  const body = target.body.trim()
+  const mine = turn
+  if (!body || busy.value || !(await confirmContact(tbConfirm, tr, body)) || mine !== turn) return
+  await act(target.id, () => client.editReply(target.id, { body, version: target.version }), () => { editing.value = null; return load(true) })
+}
+async function removeReply(reply) {
+  const mine = turn
+  const agreed = await tbConfirm({ tone: 'destructive', title: reply.kind === 'ANSWER' ? tr('답변을 지울까요?') : tr('댓글을 지울까요?'), description: reply.accepted ? tr('채택도 풀려요. 되돌릴 수 없어요.') : tr('되돌릴 수 없어요.'), confirmLabel: tr('삭제') })
+  if (!agreed || mine !== turn) return
+  await act(reply.id, () => client.removeReply(reply.id), () => { if (editing.value?.id === reply.id) editing.value = null; return load(true) })
+}
+async function removePost() {
+  const mine = turn
+  const tip = !question.value
+  const agreed = await tbConfirm({ tone: 'destructive', title: tip ? tr('팁을 지울까요?') : tr('질문을 지울까요?'), description: !tip && answers.value.length ? tr('제목과 본문이 지워지고 답변은 남아요. 되돌릴 수 없어요.') : tr('되돌릴 수 없어요.'), confirmLabel: tr('삭제') })
+  if (!agreed || mine !== turn) return
+  await act('post', () => client.remove(post.value.id), () => {
+    draft.body = ''
+    editing.value = null
+    return router.push(tip ? '/mentors?tab=tip' : '/mentors')
+  })
+}
+const accept = (replyId) => act(replyId ?? 'post', () => client.accept(post.value.id, replyId), (next) => { post.value = next })
+/** target은 팁(글) 또는 답변이다. */
+const helpful = (kind, target) => act(target.id, () => client.helpful(kind, target.id, !target.helped), (result) => Object.assign(target, result))
+
+watch([() => session.userId, postId], ([userId, id], old) => {
+  // 다른 화면으로 떠날 때는 비우지 않는다
+  if (!id && userId === old?.[0]) return
+  turn++
+  post.value = me.value = editing.value = null
+  state.value = 'loading'
+  busy.value = meFailed.value = false
+  failure.at = failure.text = draft.body = ''
+  draft.kind = 'ANSWER'
+  if (userId && id) { void load(); void loadMe() }
+}, { immediate: true })
+
+const unsent = () => !!draft.body.trim() || (!!editing.value && editing.value.body !== editing.value.original)
+const mayLeave = () => !unsent() || !session.userId || tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
+onBeforeRouteLeave(mayLeave)
+onBeforeRouteUpdate(mayLeave)
+function guardUnload(event) {
+  if (!unsent()) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+onMounted(() => globalThis.window?.addEventListener('beforeunload', guardUnload))
+onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', guardUnload))
+</script>
+
+<template>
+  <div class="mnt">
+    <TbPageHeader :title="title" />
+
+    <TbStateView v-if="!session.userId" state="login" :title="tr('로그인하면 선배의 팁과 질문을 볼 수 있어요')" :action="{ label: tr('로그인'), to: '/auth/login' }" />
+    <TbStateView v-else-if="state === 'loading'" state="loading" :title="tr('글을 불러오는 중이에요')" />
+    <TbStateView v-else-if="state === 'missing'" state="empty" :title="tr('지워졌거나 볼 수 없는 글이에요')" :action="{ label: tr('목록으로'), to: '/mentors' }" />
+    <TbStateView v-else-if="state === 'error'" state="error" :title="tr('글을 불러오지 못했어요')" :action="{ label: tr('다시 시도'), onClick: () => load() }" />
+    <template v-else>
+      <article class="mnt-card">
+        <div class="mnt-row mnt-meta">
+          <MentorAuthor :author="post.author" />
+          <span>· {{ tr(post.topic) }} · {{ tr(post.jobGroup) }} · {{ when(post.createdAt) }}</span>
+          <span v-if="post.edited">· {{ tr('수정됨') }}</span>
+          <span v-if="post.mine && post.author.kind === 'anonymous'">· {{ tr('내 질문') }}</span>
+        </div>
+        <p v-if="!post.deleted" class="mnt-body">{{ post.body }}</p>
+        <div class="mnt-row">
+          <template v-if="!question">
+            <span v-if="post.mine">{{ tr('도움됐어요 {n}', { n: post.helpfulCount }) }}</span>
+            <TbButton v-else :icon="post.helped ? 'success' : undefined" :aria-pressed="String(post.helped)" @click="helpful('TIP', post)">{{ tr('도움됐어요 {n}', { n: post.helpfulCount }) }}</TbButton>
+          </template>
+          <template v-if="post.mine && !post.deleted">
+            <TbButton v-if="question || verified" variant="ghost" :to="`/mentors/write?id=${post.id}`">{{ tr('수정') }}</TbButton>
+            <TbButton variant="ghost" icon="trash" @click="removePost">{{ tr('삭제') }}</TbButton>
+          </template>
+          <MentorReport v-if="!post.mine && !post.deleted" :key="post.id" target-kind="POST" :target-id="post.id" />
+        </div>
+        <p v-if="failure.at === 'post' || failure.at === post.id" class="mnt-error" role="alert">{{ tr(failure.text) }}</p>
+      </article>
+
+      <div v-if="hiddenAccepted" class="mnt-card">
+        <p>{{ tr('채택한 답변이 지금은 보이지 않아요. 채택을 풀거나 다른 답변을 고를 수 있어요.') }}</p>
+        <TbButton :loading="busy" @click="accept(null)">{{ tr('채택 풀기') }}</TbButton>
+      </div>
+
+      <section v-for="section in sections" :key="section.id" class="mnt-section">
+        <h2>{{ section.title }}</h2>
+        <p v-if="!section.list.length" class="mnt-meta">{{ section.empty }}</p>
+        <ul v-else class="mnt-cards">
+          <li v-for="reply in section.list" :key="reply.id" class="card mnt-card">
+            <TbBadge v-if="reply.accepted" variant="status" tone="success" :label="tr('채택')" />
+            <div class="mnt-row mnt-meta">
+              <MentorAuthor :author="reply.author" />
+              <span>· {{ when(reply.createdAt) }}</span>
+              <span v-if="reply.edited">· {{ tr('수정됨') }}</span>
+            </div>
+            <form v-if="editing && editing.id === reply.id" class="mnt-form" @submit.prevent="saveEdit">
+              <div>
+                <label>{{ tr('고칠 내용') }}<textarea v-model="editing.body" rows="5" :maxlength="reply.kind === 'ANSWER' ? 5000 : 1000" :readonly="busy"></textarea></label>
+              </div>
+              <div class="mnt-row">
+                <TbButton type="submit" :loading="busy">{{ tr('저장') }}</TbButton>
+                <TbButton variant="ghost" @click="editing = null">{{ tr('그만두기') }}</TbButton>
+              </div>
+            </form>
+            <p v-else class="mnt-body">{{ reply.body }}</p>
+            <template v-if="reply.kind === 'ANSWER'">
+              <p class="mnt-meta">{{ tr(PERSONAL_NOTE) }}</p>
+              <p v-if="post.topic === '법률·세무'" class="mnt-meta">{{ tr(LEGAL_NOTE) }}</p>
+            </template>
+            <div class="mnt-row">
+              <template v-if="reply.kind === 'ANSWER'">
+                <span v-if="reply.mine">{{ tr('도움됐어요 {n}', { n: reply.helpfulCount }) }}</span>
+                <TbButton v-else :icon="reply.helped ? 'success' : undefined" :aria-pressed="String(reply.helped)" @click="helpful('ANSWER', reply)">{{ tr('도움됐어요 {n}', { n: reply.helpfulCount }) }}</TbButton>
+                <template v-if="post.mine && !post.deleted">
+                  <TbButton v-if="reply.accepted" variant="ghost" @click="accept(null)">{{ tr('채택 풀기') }}</TbButton>
+                  <TbButton v-else variant="ghost" @click="accept(reply.id)">{{ tr('채택') }}</TbButton>
+                </template>
+              </template>
+              <TbButton v-if="canEdit(reply) && editing?.id !== reply.id" variant="ghost" @click="startEdit(reply)">{{ tr('수정') }}</TbButton>
+              <TbButton v-if="reply.mine" variant="ghost" icon="trash" @click="removeReply(reply)">{{ tr('삭제') }}</TbButton>
+              <MentorReport v-else :key="reply.id" target-kind="REPLY" :target-id="reply.id" />
+            </div>
+            <p v-if="failure.at === reply.id" class="mnt-error" role="alert">{{ tr(failure.text) }}</p>
+          </li>
+        </ul>
+      </section>
+
+      <template v-if="!post.deleted">
+        <TbStateView v-if="meFailed" state="error" :title="tr('글쓰기 상태를 불러오지 못했어요')" :action="{ label: tr('다시 시도'), onClick: loadMe }" />
+        <TbStateView v-else-if="!me" state="loading" :title="tr('글쓰기 상태를 불러오는 중이에요')" />
+        <MentorRules v-else-if="!me.rulesAgreed" @agreed="me.rulesAgreed = true" />
+        <form v-else class="mnt-form" @submit.prevent="send">
+          <fieldset v-if="canAnswer" class="mnt-group">
+            <legend>{{ tr('쓸 글') }}</legend>
+            <label class="mnt-check"><input v-model="draft.kind" type="radio" name="mentor-reply-kind" value="ANSWER" />{{ tr('답변') }}</label>
+            <label class="mnt-check"><input v-model="draft.kind" type="radio" name="mentor-reply-kind" value="COMMENT" />{{ tr('댓글') }}</label>
+          </fieldset>
+          <p v-else-if="question && !post.mine" class="mnt-meta">{{ tr('답변은 인증 선배가 쓸 수 있어요.') }}</p>
+          <div>
+            <label>{{ replyKind === 'ANSWER' ? tr('답변 내용') : tr('댓글 내용') }}<textarea v-model="draft.body" :rows="replyKind === 'ANSWER' ? 6 : 3" :maxlength="replyKind === 'ANSWER' ? 5000 : 1000" :readonly="busy"></textarea></label>
+          </div>
+          <p v-if="failure.at === 'form'" class="mnt-error" role="alert">{{ tr(failure.text) }}</p>
+          <TbButton type="submit" variant="primary" :loading="busy" :disabled="!draft.body.trim()" :disabled-reason="tr('내용을 써 주세요.')">{{ replyKind === 'ANSWER' ? tr('답변 올리기') : tr('댓글 올리기') }}</TbButton>
+        </form>
+      </template>
+    </template>
+  </div>
+</template>
+
+<style src="../../features/mentor/mentor.css"></style>

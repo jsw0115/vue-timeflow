@@ -98,6 +98,10 @@ import DeleteAccountView from '../views/legal/DeleteAccountView.vue'
 import SettingsView from '../views/settings/SettingsView.vue'
 import MoreView from '../views/more/MoreView.vue'
 import MentorMeView from '../views/mentor/MentorMeView.vue'
+import MentorListView from '../views/mentor/MentorListView.vue'
+import MentorWriteView from '../views/mentor/MentorWriteView.vue'
+import MentorPostView from '../views/mentor/MentorPostView.vue'
+import MentorProfileView from '../views/mentor/MentorProfileView.vue'
 import NotFoundView from '../views/NotFoundView.vue'
 
 /**
@@ -306,8 +310,13 @@ export const routes = [
   { path: '/chat/mentions', redirect: to => ({ path: '/mentions', query: to.query }) },
   { path: '/chat/tags', redirect: to => ({ path: '/tags', query: to.query }) },
   { path: '/more', name: '더보기', component: MoreView },
-  // 선배 인증·본인 프로필. 알림이 여는 화면이고 메뉴에는 넣지 않는다(본문 TbPageHeader가 h1)
+  // 선배 화면. 알림이 여는 주소를 포함한다(본문 TbPageHeader가 h1). 고정 경로를 :userId보다 먼저 둔다
   { path: '/mentors/me', name: '선배 인증', component: MentorMeView, meta: { label: '선배 인증', title: '선배 인증', ownHeading: true } },
+  { path: '/mentors', name: '선배', component: MentorListView, meta: { label: '선배', title: '선배', ownHeading: true } },
+  { path: '/mentors/write', name: '선배 글쓰기', component: MentorWriteView, meta: { label: '선배 글쓰기', title: '선배 글쓰기', ownHeading: true } },
+  { path: '/mentors/questions/:id', name: '선배 질문', component: MentorPostView, meta: { label: '선배 질문', title: '선배 질문', ownHeading: true } },
+  { path: '/mentors/tips/:id', name: '선배 팁', component: MentorPostView, meta: { label: '선배 팁', title: '선배 팁', ownHeading: true } },
+  { path: '/mentors/:userId', name: '선배 프로필', component: MentorProfileView, meta: { label: '선배 프로필', title: '선배 프로필', ownHeading: true } },
   {
     path: '/chat/room',
     name: '채팅방',

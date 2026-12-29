@@ -1,0 +1,24 @@
+/* 선배 팁·질문·프로필 화면이 함께 쓰는 배치. 색·간격은 토큰만 쓴다. */
+.mnt { display: grid; gap: var(--sp-24); min-width: 0; max-width: 38em; }
+.mnt > .tb-page-header { margin-bottom: 0; }
+.mnt p, .mnt h2, .mnt h3, .mnt ul, .mnt dl, .mnt dd { margin: 0; overflow-wrap: anywhere; }
+.mnt h2 { font-size: var(--t-title-3-size); line-height: var(--t-title-3-line); font-weight: var(--t-title-3-weight); }
+.mnt-card, .mnt-section { display: grid; justify-items: start; gap: var(--sp-12); min-width: 0; }
+.mnt-section { justify-items: stretch; }
+.mnt-list { display: grid; min-width: 0; padding: 0; list-style: none; }
+.mnt-cards { display: grid; gap: var(--sp-12); min-width: 0; padding: 0; list-style: none; }
+.mnt-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); min-width: 0; }
+.mnt-meta { color: var(--c-muted); }
+.mnt-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.mnt-link { display: inline-flex; align-items: center; min-height: var(--hit-min); color: var(--c-ink); text-decoration: underline; }
+.mnt-form { display: grid; justify-items: start; gap: var(--sp-16); width: 100%; min-width: 0; }
+.mnt-form > .tb-field, .mnt-form > div:not(.mnt-row) { justify-self: stretch; }
+.mnt-form label:not(.mnt-check) { display: grid; gap: var(--sp-4); }
+.mnt-form input[type='text'], .mnt-form input[type='search'], .mnt-form select, .mnt-form textarea { width: 100%; min-width: 0; min-height: var(--control-h); padding: 0 var(--sp-16); border: 1px solid; font: inherit; font-size: var(--t-body-size); }
+.mnt-form textarea { padding: var(--sp-12) var(--sp-16); resize: vertical; }
+.mnt-group { display: flex; flex-wrap: wrap; column-gap: var(--sp-16); min-width: 0; margin: 0; padding: 0; border: 0; }
+.mnt-group legend { padding: 0; font-weight: var(--t-body-strong-weight); }
+.mnt-check { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--hit-min); }
+.mnt-check input { width: var(--sp-20); height: var(--sp-20); margin: 0; flex: none; }
+.mnt-filters { grid-template-columns: repeat(auto-fit, minmax(8em, 1fr)); align-items: end; }
+.mnt-error { color: var(--c-danger); font-weight: var(--t-body-strong-weight); }
