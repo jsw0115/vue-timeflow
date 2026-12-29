@@ -35,6 +35,12 @@ if [ -n "$(compose ps --all -q db)" ]; then
 fi
 # 감시 컨테이너(uid 65534)가 읽어야 한다. umask 077로 받은 파일은 소유자만 읽을 수 있다. 여기에는 비밀값이 없다.
 chmod -R go+rX scripts/deploy || echo 'Could not make scripts/deploy readable; check it if the watch service restarts.' >&2
+# 감시는 백업의 파일 이름과 수정 시각만 본다. 안의 항목을 소유자만 쓰게 좁힌 것을 확인한 뒤에만 폴더를 연다.
+# up보다 앞이어야 한다. 폴더가 없으면 Docker가 다른 소유자로 만든다. 끝의 /는 폴더가 심볼릭 링크여도 안을 보게 한다.
+{ mkdir -p infra/deploy/backups \
+    && find infra/deploy/backups/ -mindepth 1 ! -type l -exec chmod go-rwx {} + \
+    && [ -z "$(find infra/deploy/backups/ -mindepth 1 ! -type l \( -perm -040 -o -perm -004 \))" ] \
+    && chmod go+rx infra/deploy/backups; } || echo 'Could not open infra/deploy/backups to the watch service; the missing-backup alert may fire by mistake.' >&2
 # 새 API를 옆에 띄워 준비된 뒤 앞의 것을 끈다. 두 판이 잠시 같은 DB를 쓰므로, 앞 판이 새 스키마에서도 돌 때만 --rolling을 준다.
 old_api=$(compose ps -q api)
 if [ "$rolling" = 1 ] && [ -n "$old_api" ]; then

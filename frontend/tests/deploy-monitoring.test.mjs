@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, utimesSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -37,11 +37,12 @@ test('로그 설정 세 개가 모두 요청 번호를 찍는다', () => {
   }
 })
 
-test('새 변수는 비어 있어도 Compose가 멈추지 않는다', () => {
+test('새 변수는 비어 있어도 Compose가 멈추지 않고, 감시는 백업 폴더를 읽기만 한다', () => {
   const yaml = read('infra/deploy/compose.yml')
   assert.doesNotMatch(yaml, /\$\{(ALERT_DISCORD_WEBHOOK_URL|WATCH_URL|COMPOSE_PROFILES):?\?/)
   const watch = services(yaml).find(({ name }) => name === 'watch')?.block ?? ''
   const [, environment] = watch.match(/^ {4}environment:\n((?: {6}.*\n)+)/m) ?? []
+  assert.match(watch, /^ {4}volumes:\n(?: {6}.*\n)* {6}- \.\/backups:\/backups:ro\n/m)
   // 감시 컨테이너에는 다른 비밀값을 넘기지 않는다
   assert.equal(environment, '      ALERT_DISCORD_WEBHOOK_URL: ${ALERT_DISCORD_WEBHOOK_URL:-}\n      WATCH_URL: ${WATCH_URL:-}\n')
 })
@@ -57,6 +58,8 @@ const WEBHOOK = 'https://example.invalid/hooks/fake-secret-value'
 const STOPPED = '서비스가 3번 연속 응답하지 않아요. 서버 상태를 확인해 주세요.'
 const RECOVERED = '서비스가 다시 응답해요.'
 const BACKUP_FAILED = 'DB 백업이 실패했어요. 서버에서 백업 출력을 확인해 주세요.'
+const MISSING = '최근 26시간 안에 만든 DB 백업이 없어요. 백업 예약과 출력을 확인해 주세요.'
+const FRESH = '새 DB 백업이 확인됐어요.'
 const UP = '{"status":"UP"}'
 const DOWN = '{"status":"DOWN"}'
 
@@ -73,11 +76,15 @@ const FAKES = {
     sed -n "$(wc -l < "$FAKE/checked" | tr -d ' ')p" "$FAKE/checks" ;;
 esac
 `,
-  // 준비한 응답을 다 쓰면 감시 루프를 멈춘다
+  // FRESH_AFTER번째 대기 때 새 덤프가 생긴다. 준비한 응답을 다 쓰면 감시 루프를 멈춘다
   sleep: `echo "$1" >> "$FAKE/slept"
+[ "$(wc -l < "$FAKE/slept" | tr -d ' ')" != "\${FRESH_AFTER:-}" ] || : > "$BACKUP_DIR/timeflow-20260103T000000Z.sql"
 [ "$(wc -l < "$FAKE/checked")" -lt "$(wc -l < "$FAKE/checks")" ] || kill "$PPID"
 `,
-  docker: `case " $* " in *" up "*) ls -ld scripts/deploy scripts/deploy/* > "$FAKE/modes-at-up" ;; esac
+  docker: `case " $* " in *" up "*)
+    ls -ld scripts/deploy scripts/deploy/* > "$FAKE/modes-at-up"
+    ls -ld infra/deploy/backups/ infra/deploy/backups/* infra/deploy/backups/.[!.]* > "$FAKE/backups-at-up" 2>/dev/null ;;
+esac
 case "$DUMP" in
 ok) echo 'CREATE TABLE fake;' ;;
 empty) ;;
@@ -163,9 +170,15 @@ test('https가 아닌 웹훅은 보내지 않는다', shell, (t) => {
   }
 })
 
-/** 상태 확인 본문을 차례대로 주고, 알림을 [몇 번째 확인, 문장]으로 돌려준다. */
-const watch = (t, checks, env = {}) => {
+/** 상태 확인 본문을 차례대로 주고, 알림을 [몇 번째 확인, 문장]으로 돌려준다. backups를 주면 백업 폴더를 만들어 넘긴다. */
+const watch = (t, checks, env = {}, backups) => {
   const box = sandbox(t)
+  if (backups) {
+    const dir = join(box.root, 'backups')
+    mkdirSync(dir)
+    backups(dir)
+    env = { BACKUP_DIR: dir, ...env }
+  }
   writeFileSync(join(box.root, 'checks'), checks.map((body) => `${body}\n`).join(''))
   const result = box.run('watch.sh', [], { ALERT_DISCORD_WEBHOOK_URL: WEBHOOK, ...env })
   assert.equal(result.signal, 'SIGTERM', result.output)
@@ -193,6 +206,37 @@ test('전송이 실패하면 다음 차례에 다시 보낸다', shell, (t) => {
 
 test('200이어도 UP이 아니면 실패로 센다', shell, (t) => {
   assert.deepEqual(watch(t, ['<!doctype html><title>Timebar Diary</title>', DOWN, '']).alerts, [[3, STOPPED]])
+})
+
+/** hours시간 전에 만든 파일을 둔다. */
+const aged = (dir, name, hours, mode = 0o600) => {
+  const path = join(dir, name), time = new Date(Date.now() - hours * 3_600_000)
+  writeFileSync(path, 'x')
+  chmodSync(path, mode)
+  utimesSync(path, time, time)
+}
+const DUMP_NAME = 'timeflow-20260101T000000Z.sql'
+
+test('26시간 안의 백업이 없으면 한 번, 새 백업이 생기면 한 번 알린다', shell, (t) => {
+  const { alerts } = watch(t, [UP, UP, UP, UP], { FRESH_AFTER: '2' }, (dir) => {
+    aged(dir, DUMP_NAME, 27)
+    // 받는 중인 덤프와 배포용 임시 파일은 백업이 아니다
+    aged(dir, 'timeflow-20260102T000000Z.sql.partial', 0)
+    aged(dir, '.env-next.abc', 0)
+  })
+  assert.deepEqual(alerts, [[1, MISSING], [3, FRESH]])
+})
+
+test('26시간 안의 백업이 있거나 폴더가 없으면 조용하다', shell, (t) => {
+  assert.deepEqual(watch(t, [UP, UP], {}, (dir) => aged(dir, DUMP_NAME, 25)).alerts, [])
+  assert.deepEqual(watch(t, [UP, UP], { BACKUP_DIR: join(tmpdir(), 'timebar-no-such-folder') }).alerts, [])
+})
+
+test('백업 폴더가 비어 있으면 알리고, 전송이 실패하면 다음 차례에 다시 보낸다', shell, (t) => {
+  const empty = () => {}
+  assert.deepEqual(watch(t, [UP, UP, UP], {}, empty).alerts, [[1, MISSING]])
+  assert.deepEqual(watch(t, [UP, UP, UP], { FAIL_SENDS: '1' }, empty).alerts, [[1, MISSING], [2, MISSING]])
+  assert.deepEqual(watch(t, [DOWN, DOWN, DOWN], {}, empty).alerts, [[1, MISSING], [3, STOPPED]])
 })
 
 const DOTENV = `ALERT_DISCORD_WEBHOOK_URL=${WEBHOOK}\n`
@@ -279,9 +323,10 @@ esac
   assert.equal(run(['--other']).status, 1)
 })
 
-/** umask 077로 받은 것처럼 scripts/deploy를 소유자만 읽게 만들고 release.sh를 돌린다. */
-const release = (t, fakes = {}) => {
+/** umask 077로 받은 것처럼 scripts/deploy를 소유자만 읽게 만들고 release.sh를 돌린다. prepare는 그 전에 저장소 폴더를 받는다. */
+const release = (t, fakes = {}, prepare = () => {}) => {
   const box = sandbox(t, 'IMAGE_TAG=\n')
+  prepare(box.root)
   const scripts = join(box.root, 'scripts/deploy')
   for (const name of readdirSync(scripts)) chmodSync(join(scripts, name), 0o600)
   chmodSync(scripts, 0o700)
@@ -308,4 +353,41 @@ test('권한을 바꾸지 못해도 배포는 계속한다', shell, (t) => {
   const { box, result } = release(t, { chmod: 'exit 1\n' })
   assert.equal(result.status, 0, result.output)
   assert.match(box.log('infra/deploy/.release-state'), /^a{40}$/m)
+})
+
+// 그룹과 다른 계정의 권한을 좁히는 일만 실패한다
+const CANNOT_NARROW = 'case "$1" in go-rwx) exit 1 ;; esac\nexec /bin/chmod "$@"\n'
+/** 소유자만 여는 백업 폴더에 남이 읽을 수 있는 파일을 둔다. */
+const looseBackups = (root, folder = 'infra/deploy/backups') => {
+  mkdirSync(join(root, folder))
+  aged(join(root, folder), DUMP_NAME, 1, 0o644)
+  aged(join(root, folder), '.env-next.abc', 1, 0o644)
+  chmodSync(join(root, folder), 0o700)
+}
+/** up을 부른 순간의 [백업 폴더 권한, ...안의 파일 권한]. */
+const modesAtUp = (box) => box.log('backups-at-up').trim().split('\n').map((line) => line.slice(0, 10)).sort().reverse()
+
+test('배포는 up 전에 백업 파일을 소유자만 읽게 좁힌 뒤 폴더를 연다', shell, (t) => {
+  const linked = (root) => {
+    looseBackups(root, 'other-disk')
+    symlinkSync(join(root, 'other-disk'), join(root, 'infra/deploy/backups'))
+  }
+  for (const prepare of [(root) => looseBackups(root), linked]) {
+    const { box, result } = release(t, {}, prepare)
+    assert.equal(result.status, 0, result.output)
+    assert.deepEqual(modesAtUp(box), ['drwxr-xr-x', '-rw-------', '-rw-------'])
+  }
+})
+
+test('백업 폴더가 없던 서버는 up 전에 만든다', shell, (t) => {
+  const { box, result } = release(t)
+  assert.equal(result.status, 0, result.output)
+  assert.deepEqual(modesAtUp(box), ['drwxr-xr-x'])
+})
+
+test('백업 파일을 좁히지 못하면 폴더를 열지 않고 배포는 계속한다', shell, (t) => {
+  const { box, result } = release(t, { chmod: CANNOT_NARROW }, (root) => looseBackups(root))
+  assert.equal(result.status, 0, result.output)
+  assert.equal(modesAtUp(box)[0], 'drwx------')
+  assert.match(result.stderr, /infra\/deploy\/backups/)
 })
