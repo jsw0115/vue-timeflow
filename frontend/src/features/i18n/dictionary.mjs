@@ -54,6 +54,8 @@ export const EN = {
   "최신 내용을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Couldn't load the latest version. Check your connection and try again.",
   "다른 곳에서 삭제되어 저장하지 못했어요.": "It was deleted somewhere else, so it wasn't saved.",
   "저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Couldn't save. Check your connection and try again.",
+  "다른 기기에서 닉네임이 바뀌었어요(지금: {value}). 내 값으로 바꾸려면 다시 저장해 주세요.": "Your nickname was changed on another device (now: {value}). Save again to use yours.",
+  "다른 기기에서 하루의 기준이 바뀌었어요(지금: {value}). 내 값으로 바꾸려면 다시 저장해 주세요.": "Your day settings were changed on another device (now: {value}). Save again to use yours.",
   "계정이 바뀌어 저장 결과를 반영하지 않았어요.": "The account changed, so the save result wasn't applied.",
   "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "Couldn't save. Try again in a moment.",
   "‘{name}’을(를) 저장하지 못했어요.": "Couldn't save '{name}'.",

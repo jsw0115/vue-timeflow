@@ -1,5 +1,5 @@
 // 계정의 하루 시작 시각(0~6시 정시)과 시간대를 불러오고 저장하며, 그 기준으로 하루의 범위를 계산한다(PR-08 4단계, UF-94·UF-95).
-import { reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { renameSession, session } from '../auth/session.js'
 import { apiRequest } from '../auth/apiRequest.js'
 import { accountToday, addDays, instantAt } from '../quickInput/parseQuickInput.mjs'
@@ -16,11 +16,8 @@ export function dayRange(date, startHour = 0, timeZone = '') {
   return { start: instantAt(date, at, timeZone), end: instantAt(addDays(date, 1), at, timeZone) }
 }
 
-/** 프로필 PUT은 보낸 키로 추가 정보를 통째로 바꾼다. 바꾸지 않은 닉네임·시간대·소개·하루 시작을 함께 보내 지워지지 않게 한다. 하루 모드는 없앴다(설계 12 DEC-01). */
-export function profileBody({ nickname, timeZone, extra }, values) {
-  const { intro, dayStartHour } = extra ?? {}
-  return { nickname, timeZone, ...(dayStartHour != null ? { dayStartHour } : {}), ...(intro != null ? { intro } : {}), ...values }
-}
+/** 프로필에서 고칠 수 있는 칸. 하루 시작을 정한 적이 없으면 0시다. */
+const fieldsOf = ({ nickname, timeZone, extra }) => ({ nickname, timeZone, dayStartHour: Number(extra?.dayStartHour ?? 0) })
 
 export const PROFILE_TIMEOUT_MS = 10000 // 설계 12 DEC-93
 
@@ -71,22 +68,32 @@ export function createDayBoundary({ request = apiRequest, owner = () => session.
     let waited
     do { waited = pending; await waited } while (waited !== pending)
   }
-  /** 바꾼 값({ nickname, timeZone, dayStartHour } 중 일부)만 받아 저장한다. 서버에 version이 없어, 겹친 저장이 서로를 되돌리지 않게 하나씩 한다. */
-  async function save(values) {
+  /**
+   * 바꾼 값(changes)만 바꾸기 시작할 때의 값(base)과 함께 저장한다. 겹친 저장은 하나씩 한다.
+   * 그사이 다른 곳에서 같은 값을 바꿨으면 { kind: 'conflict', latest }를 던지고, 다시 읽은 값을 상태에 넣는다.
+   */
+  async function save(changes, base) {
     if (!state.profile) throw new Error('계정 설정을 불러온 뒤에 저장할 수 있어요.')
-    const mine = owner(), done = lastSave.then(() => write(values, mine))
+    const mine = owner(), done = lastSave.then(() => write(changes, base, mine))
     lastSave = done.catch(() => {})
     return done
   }
   /** 저장 직전에 다시 읽어 바꾸지 않은 값을 최신 값으로 보낸다. 읽지 못하면 보내지 않는다. 계정이 바뀌는 사이에 온 응답은 반영하지 않는다. */
-  async function write(values, mine) {
-    // 화면에는 저장이 끝난 뒤에만 반영한다. 먼저 반영하면 실패했을 때 입력이 사라진다
-    const latest = await read().catch((error) => { throw Object.assign(error, { partialMessage: '계정 설정을 불러오지 못했어요.' }) })
+  async function write(changes, base, mine) {
+    const moved = () => Object.assign(new Error('계정이 바뀌어 저장하지 않았어요.'), { kind: 'stale' })
     // 요청에는 지금 계정의 토큰이 실린다. 앞 계정의 값을 새 계정에 쓰지 않는다
-    if (owner() !== mine) throw Object.assign(new Error('계정이 바뀌어 저장하지 않았어요.'), { kind: 'stale' })
-    const profile = await request('/api/user/profile', { method: 'PUT', body: JSON.stringify(profileBody(latest, values)) }).catch((error) => {
-      // 여기의 409는 계정 행이 잠긴 것이라 비교할 내용이 없다. 충돌로 두면 화면에 아무 안내도 나오지 않는다
-      throw error.status === 409 ? Object.assign(error, { kind: 'server' }) : error
+    if (owner() !== mine) throw moved()
+    // 화면에는 저장이 끝난 뒤에만 반영한다. 먼저 반영하면 실패했을 때 입력이 사라진다
+    const profile = await request('/api/user/profile', { method: 'PATCH', body: JSON.stringify({ changes, base }) }).catch(async (error) => {
+      if ([404, 405].includes(error.status)) error.kind = 'server'
+      if (error.status !== 409) throw error
+      const found = await read().catch(() => null)
+      if (owner() !== mine) throw moved()
+      const latest = found && fieldsOf(found)
+      if (found) { generation++; apply(found) }
+      // 계정 행이 잠겨도 409다. 비교할 값이 없으면 다시 시도할 실패로 알린다
+      const differs = latest && Object.keys(changes).some((key) => latest[key] !== base[key] && latest[key] !== changes[key])
+      throw Object.assign(error, differs ? { kind: 'conflict', latest } : { kind: 'server' })
     })
     if (owner() === mine) {
       generation++ // 저장보다 먼저 시작한 불러오기의 옛 답은 버린다
@@ -100,6 +107,39 @@ export function createDayBoundary({ request = apiRequest, owner = () => session.
 }
 
 export const dayBoundary = createDayBoundary()
+
+/**
+ * 프로필 칸(keys)의 입력. 칸마다 바꾸기 시작할 때의 값(base)을 잡고, 손대지 않은 칸만 다시 읽은 값을 따라간다.
+ * clean은 견주고 보낼 값이다. save는 손댄 칸만 보내고, 충돌이면 보인 값을 새 기준값으로 삼아 한 번 더 저장할 수 있게 한다.
+ */
+export function useProfileDraft(keys, { boundary = dayBoundary, clean = (value) => (typeof value === 'string' ? value.trim() : value) } = {}) {
+  const now = () => (boundary.state.profile ? fieldsOf(boundary.state.profile) : { nickname: '', timeZone: '', dayStartHour: 0 })
+  const pick = (from) => Object.fromEntries(keys.map((key) => [key, from[key]]))
+  const draft = ref(pick(now())), base = ref(pick(now())), touched = computed(() => keys.filter((key) => clean(draft.value[key]) !== base.value[key]))
+  let shown = boundary.state.profile?.id
+  watch([() => boundary.state.profile, touched], ([profile]) => {
+    // 로그아웃했거나 계정이 바뀌면 앞 계정의 입력을 버린다
+    if (shown && profile?.id !== shown) { draft.value = pick(now()); base.value = pick(now()) }
+    shown = profile?.id
+    const latest = now()
+    for (const key of keys) if (!touched.value.includes(key) && base.value[key] !== latest[key]) draft.value[key] = base.value[key] = latest[key]
+  })
+  async function save() {
+    const sent = [...touched.value], from = pick(base.value), id = boundary.state.profile?.id
+    const changes = Object.fromEntries(sent.map((key) => [key, clean(draft.value[key])]))
+    try {
+      const saved = await boundary.save(changes, Object.fromEntries(sent.map((key) => [key, from[key]])))
+      if (boundary.state.profile?.id === id) for (const key of sent) base.value[key] = fieldsOf(saved)[key]
+    } catch (error) {
+      if (error.kind === 'conflict') {
+        error.changed = sent.filter((key) => error.latest[key] !== from[key])
+        for (const key of error.changed) base.value[key] = error.latest[key]
+      }
+      throw error
+    }
+  }
+  return { draft, base, touched, save }
+}
 /** 계정 오늘을 기본값으로 둔 칸: 계정 정보가 늦게 와 오늘이 바뀌면, 기본값 그대로인 동안만 따라간다 */
 export function followToday(current, move) {
   watch(() => dayBoundary.today(), (day, before) => { if (current() === before) move(day) })

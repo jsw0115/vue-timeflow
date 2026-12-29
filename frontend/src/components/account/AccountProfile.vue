@@ -5,7 +5,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { changePassword, passwordChange } from '../../features/auth/passwordChange.mjs'
 import { passwordProblem } from '../../features/auth/passwordPolicy.mjs'
 import { session } from '../../features/auth/session.js'
-import { dayBoundary } from '../../features/records/dayBoundary.mjs'
+import { dayBoundary, useProfileDraft } from '../../features/records/dayBoundary.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import AppIcon from '../icons/AppIcon.vue'
@@ -18,11 +18,11 @@ import { tr } from '../../store/locale'
 const account = dayBoundary.state
 
 /* 닉네임 */
-const nickname = ref(account.profile?.nickname ?? '')
-// 늦게 불러왔거나 다른 화면이 다시 읽었을 때, 고치지 않은 동안만 따라간다
-watch(() => account.profile?.nickname ?? '', (now, before) => { if (nickname.value === before) nickname.value = now })
+const { draft: profileDraft, touched, save: saveProfile } = useProfileDraft(['nickname'])
+const nickname = computed({ get: () => profileDraft.value.nickname, set: (value) => { profileDraft.value.nickname = value } })
 const saving = createSaveState({ fields: { nickname: ['닉네임'] } })
-const renamed = computed(() => nickname.value.trim() !== account.profile?.nickname)
+const renamed = computed(() => touched.value.length > 0)
+const conflictText = computed(() => (saving.state.status === 'conflict' ? tr('다른 기기에서 닉네임이 바뀌었어요(지금: {value}). 내 값으로 바꾸려면 다시 저장해 주세요.', { value: saving.state.error.latest.nickname }) : ''))
 // 서버(SettingsService.profile)처럼 앞뒤 공백을 뺀 길이로 센다
 const nicknameProblem = computed(() => {
   const name = nickname.value.trim()
@@ -32,7 +32,7 @@ const nicknameProblem = computed(() => {
 function saveNickname() {
   if (!renamed.value || nicknameProblem.value) return
   nickname.value = nickname.value.trim()
-  saving.run(() => dayBoundary.save({ nickname: nickname.value }))
+  saving.run(saveProfile)
 }
 // 앞의 결과는 고친 값의 결과가 아니다
 function editNickname() { if (saving.state.status !== 'saving') saving.reset() }
@@ -136,6 +136,7 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', gua
           <input :id="id" v-model="nickname" autocomplete="nickname" :readonly="saving.state.status === 'saving'" :aria-describedby="describedby" :aria-invalid="invalid ? 'true' : undefined" />
         </TbField>
         <SaveStatus :state="saving.state" saved-text="닉네임을 저장했어요." @retry="saveNickname" />
+        <p v-if="conflictText" class="input-field-help" data-state="error" role="alert">{{ conflictText }}</p>
         <TbButton type="submit" variant="primary" :loading="saving.state.status === 'saving'" :disabled="!renamed || !!nicknameProblem" :disabled-reason="tr(nicknameProblem || '닉네임을 바꾸면 저장할 수 있어요.')">{{ saving.state.status === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
       </form>
     </template>
