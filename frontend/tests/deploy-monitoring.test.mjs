@@ -435,7 +435,7 @@ test('예약이 없으면 한 줄을 등록하고, 다시 실행해도 그대로
 })
 
 test('다른 예약은 글자까지 그대로 둔다', shell, (t) => {
-  const others = 'MAILTO=""\n# 매일  밤\t보고서\n5 1 * * *\techo  "50\\%"  \\n > /tmp/x\n\n#0 4 * * * sh scripts/deploy/backup.sh\n*/5 * * * * true'
+  const others = `MAILTO=""\n# 매일  밤\t보고서\n5 1 * * *\techo  "50\\%"  \\n > /tmp/x\n\n#0 4 * * * sh scripts/deploy/backup.sh\n# 0 4 * * * ${GONE}\n*/5 * * * * true`
   const box = sandbox(t, WATCHED), result = install(box, others)
   assert.deepEqual([result.status, result.writes, result.table], [0, 1, `${others}\n${cronLine(box)}`], result.output)
 })
