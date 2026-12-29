@@ -307,7 +307,7 @@ test('작성자는 세션 별명, 작성일은 계정의 오늘이다', async ()
 })
 
 test('접근 기록에 제목·인수자가 없고, 저장과 내보내기를 따로 적는다', async () => {
-  docs = [saved(1)]
+  docs = [{ ...saved(1), cautions: '<img src=x>' }]
   const view = await draw(PANEL)
   await view.press('인수인계 문서 생성')
   const made = view.find('dialog')[0]
@@ -321,6 +321,9 @@ test('접근 기록에 제목·인수자가 없고, 저장과 내보내기를 �
   globalThis.window = { ...kept, open: () => ({ document: { write: (html) => written.push(html), close() {} }, focus() {}, print() {} }) }
   try { await view.press('문서 1 PDF') } finally { globalThis.window = kept }
   assert.match(written[0], /<h1>문서 1<\/h1>/)
+  // 적은 글은 태그가 아니라 글자로 나간다
+  assert.match(written[0], /&lt;img src=x&gt;/)
+  assert.doesNotMatch(written[0], /<img/)
   assert.deepEqual(workPrivacy.accessLog.map((entry) => entry.what), ['인수인계 문서 내보내기', '인수인계 문서 생성'])
   assert.doesNotMatch(JSON.stringify(workPrivacy.accessLog), /문서 1|새 문서|받는 사람/)
   view.app.unmount()

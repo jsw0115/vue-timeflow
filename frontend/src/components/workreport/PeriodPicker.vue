@@ -16,7 +16,7 @@ const fromEvents = dateInput((event) => change('from', event), fromTyped), toEve
 
 <template>
   <div class="period-picker">
-    <div v-if="options.length" class="filter" role="group" :aria-label="tr('기간')">
+    <div class="filter" v-if="options.length" role="group" :aria-label="tr('기간')">
       <button v-for="p in options" :key="p.id" type="button" :class="{ selected: period.state.id === p.id }" :aria-pressed="period.state.id === p.id" @click="period.pick(p.id)">{{ tr(p.label) }}</button>
     </div>
     <template v-if="period.state.id === 'custom'">
