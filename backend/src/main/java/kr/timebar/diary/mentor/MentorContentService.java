@@ -36,19 +36,23 @@ public class MentorContentService {
     private static final Set<String> REPLY_FIELDS = Set.of("kind", "body");
     private static final Set<String> REPLY_EDIT_FIELDS = Set.of("body", "version");
 
-    /** 답변·댓글(별칭 r)이 보이는 조건. */
-    static final String VISIBLE_REPLY = "r.status = 'VISIBLE'";
+    /**
+     * 답변·댓글(별칭 r, 그 글 p)이 보이는 조건. 바인딩은 보는 사람 ID 두 번이다.
+     * 차단 관계인 사람의 답글은 뺀다. 익명 질문에 질문자가 단 답글은 빼지 않는다(빠지는 것을 보고 누구인지 알 수 있다).
+     */
+    static final String VISIBLE_REPLY = "r.status = 'VISIBLE' AND (p.anonymous = TRUE AND r.author_id = p.author_id OR " + notBlocked("r.author_id") + ")";
+    /** 앞의 바인딩 네 개는 보는 사람 ID다. */
     private static final String SELECT = "SELECT p.id, p.kind, p.status, p.author_id, p.anonymous, p.title, p.body, p.topic, p.job_group, p.accepted_reply_id, p.created_at, p.edited_at, p.version,"
         + " (SELECT COUNT(*) FROM mentor_reply r WHERE r.post_id = p.id AND r.kind = 'ANSWER' AND " + VISIBLE_REPLY + ") AS answer_count,"
         // 팁은 글이 받은 수, 질문은 답변들이 받은 수의 합
         + " CASE WHEN p.kind = 'TIP' THEN (SELECT COUNT(*) FROM mentor_helpful h WHERE h.target_kind = 'TIP' AND h.target_id = p.id)"
         + " ELSE (SELECT COUNT(*) FROM mentor_helpful h JOIN mentor_reply r ON r.id = h.target_id WHERE h.target_kind = 'ANSWER' AND r.post_id = p.id AND " + VISIBLE_REPLY + ")"
         + " END AS helpful_count FROM mentor_post p WHERE ";
-    /** 첫 바인딩은 보는 사람 ID다. */
+    /** 앞의 바인딩 세 개는 보는 사람 ID다. */
     private static final String REPLY_SELECT = "SELECT r.id, r.kind, r.author_id, r.body, r.created_at, r.edited_at, r.version,"
         + " (SELECT COUNT(*) FROM mentor_helpful h WHERE h.target_kind = 'ANSWER' AND h.target_id = r.id) AS helpful_count,"
         + " (SELECT COUNT(*) FROM mentor_helpful h WHERE h.target_kind = 'ANSWER' AND h.target_id = r.id AND h.user_id = ?) AS helped"
-        + " FROM mentor_reply r WHERE " + VISIBLE_REPLY + " AND ";
+        + " FROM mentor_reply r JOIN mentor_post p ON p.id = r.post_id WHERE " + VISIBLE_REPLY + " AND ";
 
     record Condition(String sql, List<Object> args) { }
 
@@ -94,9 +98,10 @@ public class MentorContentService {
         if (!sort.equals("latest") && !sort.equals("helpful")) FeatureInput.fail("sort 값을 확인해주세요.");
         if (page < 0) FeatureInput.fail("page 값을 확인해주세요.");
 
-        var visible = visiblePost(jdbc);
+        var visible = visiblePost(jdbc, viewer);
         var sql = new StringBuilder(SELECT).append(visible.sql());
-        var args = new ArrayList<>(visible.args());
+        var args = new ArrayList<Object>(Collections.nCopies(4, viewer));
+        args.addAll(visible.args());
         if (kind != null) { sql.append(" AND p.kind = ?"); args.add(kind); }
         if (topic != null) { sql.append(" AND p.topic = ?"); args.add(topic); }
         if (jobGroup != null) { sql.append(" AND p.job_group = ?"); args.add(jobGroup); }
@@ -122,7 +127,7 @@ public class MentorContentService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> get(String viewer, String id) {
-        return detail(viewer, find(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)));
+        return detail(viewer, find(viewer, id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)));
     }
 
     /** 팁은 선배만, 질문은 로그인한 누구나 쓴다. 탈퇴 유예 중에도 질문은 된다(팁은 {@link #requireMentor}가 막는다). */
@@ -158,7 +163,7 @@ public class MentorContentService {
         // 탈퇴 신청 중인 작성자의 팁은 본인에게도 안 보인다. 404가 아니라 자격 거절(403)이 되게 먼저 본다
         if (account.getWithdrawalRequestedUtc() != null
                 && jdbc.queryForObject("SELECT COUNT(*) FROM mentor_post WHERE id = ? AND kind = 'TIP'", Integer.class, id) > 0) requireMentor(account);
-        var post = lockPost(id);
+        var post = lockPost(userId, id);
         if (!userId.equals(post.authorId())) throw new ApiException(ErrorCode.FORBIDDEN);
         if ("TIP".equals(post.kind())) requireMentor(account);
         requireAgreement(userId);
@@ -176,7 +181,7 @@ public class MentorContentService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> reply(String userId, String postId, Map<String, Object> body) {
         var account = lockActive(userId);
-        var post = lockPost(postId);
+        var post = lockPost(userId, postId);
         FeatureInput.keys(body, REPLY_FIELDS);
         FeatureInput.choice(body, "kind", "ANSWER", "COMMENT");
         String kind = (String) body.get("kind");
@@ -197,7 +202,7 @@ public class MentorContentService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> updateReply(String userId, String id, Map<String, Object> body) {
         var account = lockActive(userId);
-        var post = lockPost(postOf(id));
+        var post = lockPost(userId, postOf(id));
         // 글 행을 잠근 뒤에는 답글을 바꾸는 쪽이 없다
         var reply = findReply(userId, id);
         if (!userId.equals(reply.authorId())) throw new ApiException(ErrorCode.FORBIDDEN);
@@ -220,7 +225,7 @@ public class MentorContentService {
         String postId = postOf(id);
         jdbc.queryForList("SELECT id FROM mentor_post WHERE id = ? FOR UPDATE", String.class, postId);
         var reply = findReply(userId, id);
-        if (!userId.equals(reply.authorId())) throw new ApiException(find(postId).isPresent() ? ErrorCode.FORBIDDEN : ErrorCode.NOT_FOUND);
+        if (!userId.equals(reply.authorId())) throw new ApiException(find(userId, postId).isPresent() ? ErrorCode.FORBIDDEN : ErrorCode.NOT_FOUND);
         jdbc.update("UPDATE mentor_reply SET status = 'DELETED', body = '', version = version + 1 WHERE id = ?", id);
         jdbc.update("UPDATE mentor_post SET accepted_reply_id = NULL WHERE id = ? AND accepted_reply_id = ?", postId, id);
     }
@@ -229,15 +234,15 @@ public class MentorContentService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> accept(String userId, String postId, Map<String, Object> body) {
         lockActive(userId);
-        var post = lockPost(postId);
+        var post = lockPost(userId, postId);
         if (!post.kind().equals("QUESTION")) FeatureInput.fail("질문의 답변만 채택할 수 있어요.");
         if (!userId.equals(post.authorId())) throw new ApiException(ErrorCode.FORBIDDEN);
         FeatureInput.keys(body, Set.of("replyId"));
         Object replyId = body.get("replyId");
         if (!body.containsKey("replyId") || replyId != null && !(replyId instanceof String)) FeatureInput.fail("replyId 값을 확인해주세요.");
         // MySQL은 ID를 대소문자 없이 비교한다. 받은 글자가 아니라 읽은 행의 ID를 저장한다
-        if (replyId != null) replyId = jdbc.queryForList("SELECT r.id FROM mentor_reply r WHERE r.id = ? AND r.post_id = ? AND r.kind = 'ANSWER' AND " + VISIBLE_REPLY,
-                String.class, replyId, postId).stream().findFirst().orElse(null);
+        if (replyId != null) replyId = jdbc.queryForList("SELECT r.id FROM mentor_reply r JOIN mentor_post p ON p.id = r.post_id WHERE r.id = ? AND r.post_id = ? AND r.kind = 'ANSWER' AND " + VISIBLE_REPLY,
+                String.class, replyId, postId, userId, userId).stream().findFirst().orElse(null);
         if (replyId == null && body.get("replyId") != null) FeatureInput.fail("이 질문의 답변만 채택할 수 있어요.");
         jdbc.update("UPDATE mentor_post SET accepted_reply_id = ? WHERE id = ?", replyId, postId);
         return get(userId, postId);
@@ -249,7 +254,7 @@ public class MentorContentService {
         lockActive(userId);
         var author = jdbc.queryForList("SELECT author_id FROM mentor_post WHERE id = ? AND status = 'VISIBLE' FOR UPDATE", String.class, id);
         if (author.isEmpty()) throw new ApiException(ErrorCode.NOT_FOUND);
-        if (!author.contains(userId)) throw new ApiException(find(id).isPresent() ? ErrorCode.FORBIDDEN : ErrorCode.NOT_FOUND);
+        if (!author.contains(userId)) throw new ApiException(find(userId, id).isPresent() ? ErrorCode.FORBIDDEN : ErrorCode.NOT_FOUND);
         jdbc.update("UPDATE mentor_post SET status = 'DELETED', title = '', body = '', version = version + 1 WHERE id = ?", id);
     }
 
@@ -259,28 +264,58 @@ public class MentorContentService {
      * shortcut: 닫힌 계정 전부를 읽는다. 수천 개가 되면 팁 작성자만 먼저 추린다.
      * 다른 서비스도 베끼지 말고 이것을 부른다. 프록시를 타지 않도록 static이다.
      */
-    static Condition visiblePost(JdbcTemplate jdbc) {
+    static Condition visiblePost(JdbcTemplate jdbc, String viewer) {
+        var open = openPost(jdbc);
+        var args = new ArrayList<>(open.args());
+        args.add(viewer);
+        args.add(viewer);
+        return new Condition(open.sql() + " AND " + unblockedPost(), List.copyOf(args));
+    }
+
+    /** 차단을 뺀 {@link #visiblePost}. 차단한 상대의 글에 답글을 달 때 404가 아니라 403을 주는 데만 따로 쓴다. */
+    private static Condition openPost(JdbcTemplate jdbc) {
         var closed = jdbc.queryForList("SELECT id FROM users WHERE st <> 'ACTIVE' OR wd_req_utc IS NOT NULL", String.class);
         String sql = "p.status = 'VISIBLE'";
         if (!closed.isEmpty()) sql += " AND (p.kind <> 'TIP' OR p.author_id NOT IN (" + String.join(",", Collections.nCopies(closed.size(), "?")) + "))";
         return new Condition(sql, List.copyOf(closed));
     }
 
+    /** 이름이 보이는 글은 차단 관계면 안 보인다. 익명 질문은 차단으로 숨기지 않는다. 바인딩은 보는 사람 ID 두 번이다. */
+    private static String unblockedPost() {
+        return "(p.anonymous = TRUE OR " + notBlocked("p.author_id") + ")";
+    }
+
+    /** 어느 쪽이 차단했든 걸린다. */
+    private static String notBlocked(String author) {
+        return "NOT EXISTS (SELECT 1 FROM feature_block b WHERE b.user_id = ? AND b.target_id = " + author
+            + " OR b.user_id = " + author + " AND b.target_id = ?)";
+    }
+
     /** 상세와 잠금이 읽는 글. 지운 질문은 보이는 답변이 남아 있는 동안만 연다. 목록·검색에는 없다. */
-    private Optional<Post> find(String id) {
-        var visible = visiblePost(jdbc);
-        var args = new ArrayList<Object>(List.of(id));
+    private Optional<Post> find(String viewer, String id) {
+        var visible = visiblePost(jdbc, viewer);
+        var args = new ArrayList<Object>(Collections.nCopies(4, viewer));
+        args.add(id);
         args.addAll(visible.args());
-        return jdbc.query(SELECT + "p.id = ? AND (" + visible.sql() + " OR p.kind = 'QUESTION' AND p.status = 'DELETED' AND EXISTS"
+        args.addAll(Collections.nCopies(4, viewer));
+        return jdbc.query(SELECT + "p.id = ? AND (" + visible.sql() + " OR p.kind = 'QUESTION' AND p.status = 'DELETED' AND " + unblockedPost() + " AND EXISTS"
             + " (SELECT 1 FROM mentor_reply r WHERE r.post_id = p.id AND r.kind = 'ANSWER' AND " + VISIBLE_REPLY + "))", POST, args.toArray()).stream().findFirst();
     }
 
     /** 글 행을 잠근 뒤 보이는지 확인한다. 답글 쓰기·고치기와 채택이 모두 이 잠금을 먼저 잡는다. 지운 질문에는 아무것도 쓰지 못한다. */
-    private Post lockPost(String id) {
+    private Post lockPost(String viewer, String id) {
         jdbc.queryForList("SELECT id FROM mentor_post WHERE id = ? FOR UPDATE", String.class, id);
-        var post = find(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        var post = find(viewer, id).orElseThrow(() -> new ApiException(blocked(id) ? ErrorCode.FORBIDDEN : ErrorCode.NOT_FOUND));
         if (post.deleted()) throw new ApiException(ErrorCode.CONFLICT, "작성자가 지운 질문이에요.");
         return post;
+    }
+
+    /** {@link #find}가 놓친 글이 차단만 아니면 보였을 글인가. 익명 질문은 차단으로 놓치지 않으므로 여기서 참이 될 수 없다. */
+    private boolean blocked(String id) {
+        var open = openPost(jdbc);
+        var args = new ArrayList<Object>(List.of(id));
+        args.addAll(open.args());
+        return jdbc.queryForObject("SELECT COUNT(*) FROM mentor_post p WHERE p.id = ? AND " + open.sql(), Integer.class, args.toArray()) > 0;
     }
 
     /** 글을 먼저 잠그려고 잠금 없이 읽는다. post_id는 바뀌지 않는다. */
@@ -290,7 +325,7 @@ public class MentorContentService {
     }
 
     private Reply findReply(String viewer, String id) {
-        return jdbc.query(REPLY_SELECT + "r.id = ?", REPLY, viewer, id).stream().findFirst().orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        return jdbc.query(REPLY_SELECT + "r.id = ?", REPLY, viewer, viewer, viewer, id).stream().findFirst().orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
     }
 
     /** 익명 질문에 질문자가 단 답글은 "질문자"다. 신고 처리도 같은 판단을 써야 한다. */
@@ -340,7 +375,7 @@ public class MentorContentService {
             Integer.class, post.kind(), post.id(), viewer) > 0);
         // shortcut: 답글을 나누지 않고 모두 준다. 한 글에 수백 개가 쌓이면 쪽을 나눈다
         var now = Instant.now();
-        view.put("replies", jdbc.query(REPLY_SELECT + "r.post_id = ? ORDER BY r.created_at, r.id", REPLY, viewer, post.id()).stream()
+        view.put("replies", jdbc.query(REPLY_SELECT + "r.post_id = ? ORDER BY r.created_at, r.id", REPLY, viewer, viewer, viewer, post.id()).stream()
             .sorted(Comparator.comparing((Reply reply) -> !reply.id().equals(post.acceptedReplyId())))
             .map(reply -> replyView(viewer, post, reply, now)).toList());
         return view;
