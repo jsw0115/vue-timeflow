@@ -4668,6 +4668,9 @@ export const EN = {
   "탈퇴 신청 중": "Withdrawal requested",
   "익명 작성자 확인": "Checked anonymous author",
   "선배 신고 처리": "Handled mentor report",
+  "내 질문에 새 답변이 달렸어요.": "Your question has a new answer.",
+  "내 질문에 새 댓글이 달렸어요.": "Your question has a new comment.",
+  "내 답변이 채택됐어요.": "Your answer was accepted.",
   "신고가 들어온 내 글이나 프로필을 확인한 운영자가 경고했어요. 글쓰기 규칙을 지켜 주세요.": "A moderator reviewed your reported post or profile and issued a warning. Please follow the writing rules.",
 }
 

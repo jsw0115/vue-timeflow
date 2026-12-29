@@ -8,6 +8,7 @@ import kr.timebar.diary.common.BlockedWords;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.UlidGenerator;
 import kr.timebar.diary.feature.FeatureInput;
+import kr.timebar.diary.feature.FeatureStore;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
@@ -78,12 +79,14 @@ public class MentorContentService {
     private final UserRepository users;
     private final MentorStore mentors;
     private final MentorView authors;
+    private final FeatureStore store;
     private final JdbcTemplate jdbc;
 
-    public MentorContentService(UserRepository users, MentorStore mentors, MentorView authors, JdbcTemplate jdbc) {
+    public MentorContentService(UserRepository users, MentorStore mentors, MentorView authors, FeatureStore store, JdbcTemplate jdbc) {
         this.users = users;
         this.mentors = mentors;
         this.authors = authors;
+        this.store = store;
         this.jdbc = jdbc;
     }
 
@@ -247,6 +250,10 @@ public class MentorContentService {
         String id = UlidGenerator.newUlid();
         jdbc.update("INSERT INTO mentor_reply (id, post_id, author_id, kind, body, status, created_at, version) VALUES (?, ?, ?, ?, ?, 'VISIBLE', ?, 1)",
             id, postId, userId, kind, text, MentorStore.utc(Instant.now()));
+        // 질문자에게 보이는 답글만 알린다. 익명 질문은 차단한 사람도 답글을 달 수 있다
+        String asker = post.authorId();
+        if (post.kind().equals("QUESTION") && !userId.equals(asker) && !jdbc.query(REPLY_SELECT + "r.id = ?", REPLY, asker, asker, asker, id).isEmpty())
+            MentorNotices.send(store, asker, kind.equals("ANSWER") ? "내 질문에 새 답변이 달렸어요." : "내 질문에 새 댓글이 달렸어요.", "/mentors/questions/" + post.id());
         return replyView(userId, post, findReply(userId, id), Instant.now());
     }
 
@@ -296,6 +303,9 @@ public class MentorContentService {
                 String.class, replyId, postId, userId, userId).stream().findFirst().orElse(null);
         if (replyId == null && body.get("replyId") != null) FeatureInput.fail("이 질문의 답변만 채택할 수 있어요.");
         jdbc.update("UPDATE mentor_post SET accepted_reply_id = ? WHERE id = ?", replyId, postId);
+        // 같은 답변을 다시 고르면 알리지 않는다. 앞 채택은 글을 잠근 뒤 읽은 값이다
+        if (replyId != null && !replyId.equals(post.acceptedReplyId()))
+            MentorNotices.send(store, findReply(userId, (String) replyId).authorId(), "내 답변이 채택됐어요.", "/mentors/questions/" + post.id());
         return get(userId, postId);
     }
 

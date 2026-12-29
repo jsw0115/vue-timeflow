@@ -456,7 +456,9 @@ class MentorReportTest {
     }
     private String postStatus(String id) { return jdbc.queryForObject("SELECT status FROM mentor_post WHERE id = ?", String.class, id); }
     private List<Map<String, Object>> notifications(UserEntity account) {
-        return store.all(account.getId(), FeatureType.NOTIFICATION).stream().map(FeatureStore::payload).toList();
+        // 글을 만들 때 생기는 새 답변·채택 알림(MentorNotificationTest)은 빼고 신고·심사 알림만 본다
+        return store.all(account.getId(), FeatureType.NOTIFICATION).stream().map(FeatureStore::payload)
+            .filter(row -> !String.valueOf(row.get("link")).startsWith("/mentors/questions/")).toList();
     }
     private List<String> titles(UserEntity account) { return notifications(account).stream().map(row -> (String) row.get("title")).toList(); }
     private List<Map<String, Object>> audits() { return store.all(FeatureStore.SYSTEM, FeatureType.AUDIT).stream().map(FeatureStore::payload).toList(); }
