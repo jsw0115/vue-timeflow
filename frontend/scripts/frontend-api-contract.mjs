@@ -252,7 +252,7 @@ const custom = {
   'POST /api/admin/users': { ...object({ email: { type: 'string', format: 'email', maxLength: 200 }, nickname: string(80), password: newPassword, currentPassword: string(72) }, ['email', 'nickname', 'password', 'currentPassword']), description: '최고 관리자만 만든다. 역할은 만든 뒤 PUT /api/admin/users/{id}/roles로 준다(S1). password는 새 계정의 비밀번호다. currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.' },
   'PUT /api/admin/users/{id}': { ...object({ nickname: string(80), status: choice('ACTIVE', 'SUSPENDED', 'DELETED'), currentPassword: string(72) }), description: '정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다.' },
   'POST /api/admin/users/{id}/2fa-reset': object({ currentPassword: string(72) }, ['currentPassword']),
-  'PUT /api/mentor/profile': { ...object({ ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING') }, ['status', 'version']), description: '프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400. intro만 줄바꿈·탭·U+200D(이모지 잇기)를 남기며, 이 문자만 있거나 채움 문자와 섞인 값은 400이다. version은 조회에서 받은 값이다(저장 전에는 0).' },
+  'PUT /api/mentor/profile': { ...object({ ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING') }, ['status', 'version']), description: '프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400. intro만 줄바꿈·탭·U+200D(이모지 잇기)를 남기며, 이 문자만 있거나 채움 문자와 섞인 값은 400이다. PUBLIC 저장에는 intro와 topics 1개 이상이 있어야 하고, 빠지면 빠진 항목을 알리는 400이다. version은 조회에서 받은 값이다(저장 전에는 0).' },
   'PUT /api/admin/users/{id}/roles': { ...object({ roles: { type: 'array', uniqueItems: true, items: choice('SUPER_ADMIN', 'ADMIN_OPS', 'ADMIN_MENTOR_REVIEW', 'ADMIN_CONTENT', 'ADMIN_SYSTEM') }, currentPassword: string(72) }, ['roles', 'currentPassword']), description: '최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1). 역할을 더하든 빼든 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·계정 만들기·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.' },
   'PUT /api/admin/tickets/{id}': object({ userId: string(36), version: integer(1), reply: string(20000), status: choice('OPEN', 'IN_PROGRESS', 'ANSWERED', 'HOLD') }, ['userId', 'version', 'status']),
   'POST /api/support/tickets': ref('TICKETCreate'), 'POST /api/reports/draft': object({ date, category: string() }, ['date']),
@@ -344,6 +344,17 @@ const mentorPostItem = {
   id: string(26), kind: choice('TIP', 'QUESTION'), title: string(100), topic: mentorProfileFields.topics.items, jobGroup: mentorJobGroup,
   author: mentorAuthor, createdAt: instant, edited: boolean, mine: boolean, answerCount: integer(0), helpfulCount: integer(0), solved: boolean
 }
+// 남이 보는 프로필. 활동에는 작성자 칸이 없고 팁과 답변만 넣는다
+const mentorActivity = { id: string(26), title: string(100), topic: mentorProfileFields.topics.items, jobGroup: mentorJobGroup, createdAt: instant, helpfulCount: integer(0) }
+const mentorAnswerActivity = { ...mentorActivity, postId: string(26), accepted: boolean }
+const mentorPublicProfile = object({
+  userId: string(36), nickname: string(80),
+  badge: object({ state: choice('verified', 'expired'), jobGroup: string(10), yearsBand: string(10), company: { ...string(80), description: '회사 이름을 공개했을 때만 있다.' } }, ['state', 'jobGroup', 'yearsBand']),
+  intro: mentorProfileFields.intro, jobSub: mentorProfileFields.jobSub, industry: mentorProfileFields.industry, companySize: mentorProfileFields.companySize, topics: mentorProfileFields.topics,
+  employment: { type: 'string', enum: ['재직 중', '퇴사'], description: '재직 상태를 공개했을 때만 있다.' },
+  tips: { ...array(object(mentorActivity, Object.keys(mentorActivity))), maxItems: 20 },
+  answers: { ...array(object(mentorAnswerActivity, Object.keys(mentorAnswerActivity))), maxItems: 20, description: 'title·topic·jobGroup·postId는 답변이 달린 질문의 값이다.' }
+}, ['userId', 'nickname', 'badge', 'intro', 'jobSub', 'industry', 'companySize', 'topics', 'tips', 'answers'])
 const mentorPostList = object({ items: { ...array(object(mentorPostItem, Object.keys(mentorPostItem))), maxItems: 20 }, page: integer(0), hasNext: boolean }, ['items', 'page', 'hasNext'])
 const mentorReply = object({
   id: string(26), kind: choice('ANSWER', 'COMMENT'), body: string(5000), author: mentorAuthor, createdAt: instant, edited: boolean, mine: boolean,
@@ -357,6 +368,7 @@ const responseOverrides = {
   'GET /api/mentor/posts': mentorPostList, 'GET /api/mentor/posts/{id}': mentorPost, 'POST /api/mentor/posts': mentorPost, 'PUT /api/mentor/posts/{id}': mentorPost,
   'PUT /api/mentor/posts/{id}/accepted': mentorPost, 'POST /api/mentor/posts/{id}/replies': mentorReply, 'PUT /api/mentor/replies/{id}': mentorReply,
   'GET /api/mentor/profile': mentorProfile, 'PUT /api/mentor/profile': mentorProfile,
+  'GET /api/mentor/users/{userId}': mentorPublicProfile,
   'GET /api/mentor/me': mentorState, 'POST /api/mentor/applications': mentorState,
   'GET /api/admin/mentor/applications': array(mentorPending), 'GET /api/admin/mentor/mentors': array(mentorRow),
   'PUT /api/admin/mentor/applications/{id}': object({ id: string(26), status: choice('APPROVED', 'REJECTED') }, ['id', 'status']),
@@ -469,6 +481,7 @@ const operationNotes = {
   'GET /api/mentor/profile': '내 선배 프로필. 저장 전에는 DRAFT·version 0이다. 승인받은 적이 없으면 403. badge는 현재 승인의 값이고(만료 포함) 해제돼 승인이 없으면 빠진다.',
   'PUT /api/mentor/profile': '내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400.',
   'POST /api/mentor/rules/agreement': '선배 글쓰기 규칙에 동의한다. 이미 동의했어도 204다. 정지 계정은 403이고, 탈퇴 신청 중에도 질문·댓글을 쓰려면 동의할 수 있다. 동의 여부는 GET /api/mentor/me의 rulesAgreed다.',
+  'GET /api/mentor/users/{userId}': '남이 보는 선배 프로필. 승인이 있고(만료면 badge.state=expired) 계정이 열려 있으며 소개·답변 주제가 있는 PUBLIC 프로필만 준다. 작성 중·쉬는 중·숨김·해제·닫힌 계정·차단 관계는 404. tips·answers는 보이는 것만 최신순 20개씩이고, 익명 질문과 댓글은 넣지 않는다(남의 익명 질문에 단 답변은 넣는다).',
   'GET /api/mentor/posts': '보이는 팁·질문을 20개씩 준다. kind는 TIP·QUESTION, sort는 latest(기본)·helpful이고 모르는 값이나 음수 page는 400. q는 제목·본문의 부분 일치이며 %와 _도 글자로 찾는다. 정지·삭제·탈퇴 신청 작성자의 팁은 나오지 않는다. helpfulCount는 팁은 받은 수, 질문은 답변들이 받은 수의 합이다.',
   'GET /api/mentor/posts/{id}': '글 하나와 답변·댓글. 지웠거나 숨겼거나 작성자 계정이 닫힌 팁은 404. 익명 질문의 작성자는 author.kind=anonymous, 그가 단 답글은 asker이고 둘 다 userId·nickname이 없다.',
   'POST /api/mentor/posts': '팁·질문 쓰기. 팁은 선배 인증이 만료 전인 계정만 되고 아니면 403. 질문은 로그인한 사용자(탈퇴 신청 중 포함)가 쓰며 지난 24시간에 10개까지(지우거나 숨긴 것도 센다, 넘으면 429). 글쓰기 규칙에 동의하지 않았으면 409. 정지 계정은 403. 모르는 칸·금칙어는 400.',

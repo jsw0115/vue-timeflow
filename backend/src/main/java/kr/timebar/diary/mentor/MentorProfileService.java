@@ -27,11 +27,13 @@ public class MentorProfileService {
 
     private final UserRepository users;
     private final MentorStore mentors;
+    private final MentorView authors;
     private final JdbcTemplate jdbc;
 
-    public MentorProfileService(UserRepository users, MentorStore mentors, JdbcTemplate jdbc) {
+    public MentorProfileService(UserRepository users, MentorStore mentors, MentorView authors, JdbcTemplate jdbc) {
         this.users = users;
         this.mentors = mentors;
+        this.authors = authors;
         this.jdbc = jdbc;
     }
 
@@ -67,6 +69,7 @@ public class MentorProfileService {
         };
         if (status.equals("PUBLIC") && !mentors.active(account, Instant.now()))
             throw new ApiException(ErrorCode.FORBIDDEN, "선배 인증이 유효할 때만 프로필을 공개할 수 있어요.");
+        if (status.equals("PUBLIC")) requireContent((String) values[4], (String) values[5]);
 
         if (stored.isEmpty()) {
             if (version != 0) throw new ApiException(ErrorCode.CONFLICT);
@@ -91,6 +94,28 @@ public class MentorProfileService {
                 + " AND m.intro IS NOT NULL AND m.topics IS NOT NULL AND " + MentorContentService.notBlocked("m.user_id"), Integer.class, userId, viewer, viewer) == 0)
             throw new ApiException(ErrorCode.NOT_FOUND);
         return new MentorContentService.Reportable(userId, userId);
+    }
+
+    /** 빈 프로필은 공개하지 않는다(DEC-248). */
+    private static void requireContent(String intro, String topics) {
+        var missing = new java.util.ArrayList<String>();
+        if (intro == null) missing.add("소개");
+        if (topics == null) missing.add("답변 주제");
+        if (!missing.isEmpty()) FeatureInput.fail("프로필을 공개하려면 " + String.join("·", missing) + "가 필요해요.");
+    }
+
+    /** 남이 보는 프로필. {@link #visible}이 아니면 404다. 본인 화면의 값(상태·version·공개 설정)은 주지 않는다. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> publicProfile(String viewer, String asked) {
+        String userId = visible(viewer, asked).id();
+        var author = authors.author(userId, false, "closed", Instant.now());
+        var stored = jdbc.queryForObject("SELECT * FROM mentor_profile WHERE user_id = ?", (rs, row) -> profile(rs), userId);
+        var view = new LinkedHashMap<String, Object>();
+        for (String key : List.of("userId", "nickname", "badge")) view.put(key, author.get(key));
+        for (String key : List.of("intro", "jobSub", "industry", "companySize", "topics")) view.put(key, stored.get(key));
+        if (Boolean.TRUE.equals(stored.get("showEmployment")) && stored.get("employment") != null) view.put("employment", stored.get("employment"));
+        view.putAll(MentorContentService.activity(jdbc, viewer, userId));
+        return view;
     }
 
     private void requireApprovalHistory(String userId) {

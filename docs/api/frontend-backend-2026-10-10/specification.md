@@ -2516,7 +2516,7 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | version | integer | 예 | 최소 0 |
 | status | string | 예 | DRAFT/PUBLIC/RESTING |
 
-프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400. intro만 줄바꿈·탭·U+200D(이모지 잇기)를 남기며, 이 문자만 있거나 채움 문자와 섞인 값은 400이다. version은 조회에서 받은 값이다(저장 전에는 0).
+프로필 전체를 바꾼다. 보내지 않거나 빈 값인 칸은 비우고 showCompany·showEmployment는 false가 된다. 글 칸은 앞뒤 공백을 자르며 제어·서식 문자나 줄 구분 문자가 있거나 보이는 글자가 없으면 400. intro만 줄바꿈·탭·U+200D(이모지 잇기)를 남기며, 이 문자만 있거나 채움 문자와 섞인 값은 400이다. PUBLIC 저장에는 intro와 topics 1개 이상이 있어야 하고, 빠지면 빠진 항목을 알리는 400이다. version은 조회에서 받은 값이다(저장 전에는 0).
 
 내 선배 프로필 저장. 승인받은 적이 없거나, 관리자가 숨긴(HIDDEN) 프로필이거나, 이용이 중지된 계정이면 403. PUBLIC은 선배 역할이 있고 인증이 만료 전이며 탈퇴 신청 중이 아닐 때만 되고 아니면 403(DRAFT·RESTING은 된다). version이 다르면 409. 모르는 칸(회사 이름 등 badge 값 포함)과 HIDDEN은 400.
 
@@ -2582,6 +2582,18 @@ title에 든 2자 이상 낱말(서로 다른 앞의 다섯 개)이 제목에 �
 인증은 JWT이며 소스는 MentorContentController.java다. 성공 HTTP는 204다.
 
 선배 글쓰기 규칙에 동의한다. 이미 동의했어도 204다. 정지 계정은 403이고, 탈퇴 신청 중에도 질문·댓글을 쓰려면 동의할 수 있다. 동의 여부는 GET /api/mentor/me의 rulesAgreed다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/mentor/users/{userId}
+
+인증은 JWT이며 소스는 MentorController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | userId | String | 예 | 없음 |
+
+남이 보는 선배 프로필. 승인이 있고(만료면 badge.state=expired) 계정이 열려 있으며 소개·답변 주제가 있는 PUBLIC 프로필만 준다. 작성 중·쉬는 중·숨김·해제·닫힌 계정·차단 관계는 404. tips·answers는 보이는 것만 최신순 20개씩이고, 익명 질문과 댓글은 넣지 않는다(남의 익명 질문에 단 답변은 넣는다).
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

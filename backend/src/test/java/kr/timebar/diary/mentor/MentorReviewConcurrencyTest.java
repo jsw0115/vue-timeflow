@@ -86,7 +86,7 @@ class MentorReviewConcurrencyTest {
         @Bean MentorReviewService reviews(AdminService admin, UserRepository users, UserRoleStore roles, MentorStore mentors, FeatureStore store, JdbcTemplate jdbc) {
             return new MentorReviewService(admin, users, roles, mentors, store, jdbc);
         }
-        @Bean MentorProfileService profiles(UserRepository users, MentorStore mentors, JdbcTemplate jdbc) { return new MentorProfileService(users, mentors, jdbc); }
+        @Bean MentorProfileService profiles(UserRepository users, MentorStore mentors, JdbcTemplate jdbc) { return new MentorProfileService(users, mentors, new MentorView(users, mentors, jdbc), jdbc); }
     }
 
     @Autowired MentorApplicationService applications;
@@ -121,7 +121,7 @@ class MentorReviewConcurrencyTest {
                     new AuthUserPrincipal(reviewer.getId(), reviewer.getEmail(), "ADMIN", null, null, reviewer.getAuthVersion()), null, List.of()));
             try { reviews.revokeMentor(applicant.getId()); }
             finally { SecurityContextHolder.clearContext(); }
-        }, () -> outcome(() -> profiles.save(applicant.getId(), Map.of("status", "PUBLIC", "version", 0)))));
+        }, () -> outcome(() -> profiles.save(applicant.getId(), Map.of("status", "PUBLIC", "version", 0, "intro", "소개", "topics", List.of("면접"))))));
 
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM mentor_profile WHERE user_id = ?", Integer.class, applicant.getId()));
     }

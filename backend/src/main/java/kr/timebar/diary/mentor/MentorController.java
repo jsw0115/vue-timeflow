@@ -1,4 +1,4 @@
-// 선배 인증 신청·내 상태·대기 신청 취소·본인 프로필 API를 제공한다(로그인한 본인 것만 다룬다).
+// 선배 인증 신청·내 상태·대기 신청 취소·본인 프로필(로그인한 본인 것)과 남이 보는 프로필 API를 제공한다.
 package kr.timebar.diary.mentor;
 
 import kr.timebar.diary.common.ApiResponse;
@@ -50,4 +50,7 @@ public class MentorController {
     /** 모르는 칸을 거절하도록 Map으로 받는다. */
     @PutMapping("/profile")
     public ApiResponse<?> saveProfile(@RequestBody Map<String, Object> body) { return ApiResponse.ok(profiles.save(CurrentUser.id(), body)); }
+
+    @GetMapping("/users/{userId}")
+    public ApiResponse<?> publicProfile(@PathVariable String userId) { return ApiResponse.ok(profiles.publicProfile(CurrentUser.id(), userId)); }
 }

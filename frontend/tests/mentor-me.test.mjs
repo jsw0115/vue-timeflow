@@ -269,7 +269,7 @@ test('프로필 저장이 403이면 상태와 프로필을 다시 읽어 배지�
 
   // 만료: 쓰던 글은 남기고 배지만 거둔다
   screen = await save('f-expired')
-  screen.vm.draft.status = 'PUBLIC'
+  Object.assign(screen.vm.draft, { status: 'PUBLIC', topics: ['면접'] })
   intercept = refuse('선배 인증이 유효할 때만 프로필을 공개할 수 있어요.', () => { me = view('expired') })
   await submit(screen)
   assert.match(screen.text(), /유효할 때만 프로필을 공개할 수 있어요/)
@@ -366,6 +366,30 @@ test('프로필은 version과 함께 저장하고, 409면 입력을 남긴 채 �
   assert.doesNotMatch(screen.text(), /저장하지 않았어요/)
 })
 
+test('공개로 저장하려면 소개와 답변 주제가 필요하다고 저장 전에 알리고 보내지 않는다', async () => {
+  me = view('verified')
+  const screen = await open()
+  assert.match(screen.text(), /공개하려면 소개와 답변 주제 1개 이상이 필요해요/, '공개를 고르기 전에도 보인다')
+  screen.vm.draft.status = 'PUBLIC'
+  await flush()
+  for (const [fields, missing] of [[{ intro: ' ', topics: [] }, '소개·답변 주제'], [{ intro: '', topics: ['면접'] }, '소개'], [{ intro: '소개', topics: [] }, '답변 주제']]) {
+    Object.assign(screen.vm.draft, fields)
+    await flush()
+    assert.match(screen.text(), new RegExp(`프로필을 공개하려면 ${missing}가 필요해요`))
+    assert.equal(screen.button('프로필 저장').disabled, true, missing)
+    await submit(screen)
+    assert.equal(sent('PUT profile').length, 0, missing)
+    assert.ok(EN[`프로필을 공개하려면 ${missing}가 필요해요.`], missing)
+  }
+  screen.vm.draft.topics = ['면접']
+  await submit(screen)
+  assert.equal(sent('PUT profile').length, 1)
+  // 작성 중·쉬는 중은 비어 있어도 저장한다
+  Object.assign(screen.vm.draft, { status: 'RESTING', intro: '', topics: [] })
+  await submit(screen)
+  assert.equal(sent('PUT profile').length, 2)
+})
+
 test('만료된 인증은 공개로 저장할 수 없고, 숨긴 프로필은 저장 단추가 없다', async () => {
   me = view('expired')
   profile = { ...blank(), status: 'PUBLIC', version: 2 }
@@ -382,6 +406,7 @@ test('만료된 인증은 공개로 저장할 수 없고, 숨긴 프로필은 �
   profile = { ...blank(), status: 'HIDDEN', version: 3 }
   screen = await open('b')
   assert.match(screen.text(), /관리자가 숨긴 프로필은 바꿀 수 없어요/)
+  assert.doesNotMatch(screen.text(), /공개하려면/)
   assert.equal(screen.button('프로필 저장'), undefined)
 })
 

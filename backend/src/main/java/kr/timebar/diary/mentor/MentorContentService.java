@@ -15,6 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -331,6 +333,43 @@ public class MentorContentService {
         args.add(viewer);
         args.add(viewer);
         return new Condition(open.sql() + " AND " + unblockedPost(), List.copyOf(args));
+    }
+
+    /**
+     * 공개 프로필의 활동. 팁은 익명이 없고 자기 질문에는 답변하지 못하며 댓글은 넣지 않으므로 익명 질문의 작성자는 드러나지 않는다.
+     * shortcut: 최신 것부터 {@value #PAGE_SIZE}건씩만 준다. 더 보기가 필요하면 쪽을 나눈다.
+     */
+    static Map<String, Object> activity(JdbcTemplate jdbc, String viewer, String authorId) {
+        var visible = visiblePost(jdbc, viewer);
+        var args = new ArrayList<Object>(List.of(authorId));
+        args.addAll(visible.args());
+        args.add(PAGE_SIZE);
+        var tips = jdbc.query("SELECT p.id, p.title, p.topic, p.job_group, p.created_at,"
+            + " (SELECT COUNT(*) FROM mentor_helpful h WHERE h.target_kind = 'TIP' AND h.target_id = p.id) AS helpful_count"
+            + " FROM mentor_post p WHERE p.kind = 'TIP' AND p.author_id = ? AND " + visible.sql()
+            + " ORDER BY p.created_at DESC, p.id DESC LIMIT ?", (rs, row) -> activityItem(rs), args.toArray());
+        args.addAll(1, List.of(viewer, viewer));
+        var answers = jdbc.query("SELECT r.id, r.post_id, p.title, p.topic, p.job_group, r.created_at, p.accepted_reply_id,"
+            + " (SELECT COUNT(*) FROM mentor_helpful h WHERE h.target_kind = 'ANSWER' AND h.target_id = r.id) AS helpful_count"
+            + " FROM mentor_reply r JOIN mentor_post p ON p.id = r.post_id WHERE r.kind = 'ANSWER' AND r.author_id = ? AND " + VISIBLE_REPLY + " AND " + visible.sql()
+            + " ORDER BY r.created_at DESC, r.id DESC LIMIT ?", (rs, row) -> {
+                var item = activityItem(rs);
+                item.put("postId", rs.getString("post_id"));
+                item.put("accepted", rs.getString("id").equals(rs.getString("accepted_reply_id")));
+                return item;
+            }, args.toArray());
+        return Map.of("tips", tips, "answers", answers);
+    }
+
+    private static Map<String, Object> activityItem(ResultSet rs) throws SQLException {
+        var item = new LinkedHashMap<String, Object>();
+        item.put("id", rs.getString("id"));
+        item.put("title", rs.getString("title"));
+        item.put("topic", rs.getString("topic"));
+        item.put("jobGroup", rs.getString("job_group"));
+        item.put("createdAt", rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString());
+        item.put("helpfulCount", rs.getLong("helpful_count"));
+        return item;
     }
 
     /** 차단을 뺀 {@link #visiblePost}. 차단한 상대의 글에 답글을 달 때 404가 아니라 403을 주는 데만 따로 쓴다. */
