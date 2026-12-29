@@ -321,3 +321,155 @@ test('답글은 한 번에 하나만 고친다(다른 답글의 쓰던 고침을
 test('영어에서 채택 상태·행동, 답변·올리기가 다른 화면의 뜻으로 옮겨지지 않는다', () => {
   assert.deepEqual(['채택', '채택하기', '답변 쓰기', '댓글 쓰기', '답변 본문', '글 올리기'].map((ko) => EN[ko]), ['Accepted', 'Accept', 'Answer', 'Comment', 'Answer text', 'Post'])
 })
+
+// ── 검토 뒤 고친 것: 입력 보존, 포커스, 서버 문구, 늦은 응답 ──
+const areas = (screen) => screen.find('textarea')
+const kept = (screen, text) => areas(screen).find((el) => el.value === text && el.readonly !== undefined && el.readonly !== false)
+const STALE = '요청이 현재 상태와 충돌합니다.'
+const mineTwo = () => question({ replies: [answer('r1', { kind: 'COMMENT', mine: true }), answer('r2', { kind: 'COMMENT', mine: true })] })
+
+test('답글을 올리다 글이 숨겨지거나(404) 지워지면(409) 쓰던 글과 서버 안내가 남는다', async () => {
+  for (const [status, message, after] of [[404, '요청한 리소스를 찾을 수 없습니다.', () => reply(404, null, '')], [409, '작성자가 지운 질문이에요.', () => reply(200, question({ deleted: true, title: undefined, body: undefined }))]]) {
+    let failed = false
+    intercept = (call) => (call === 'POST posts/p1/replies' ? (failed = true, reply(status, null, message)) : call === 'GET posts/p1' && failed ? after() : null)
+    const screen = await open('MentorPostView', '/mentors/questions/p1')
+    screen.vm.draft.body = '쓰던 댓글'
+    screen.vm.send(); await flush()
+    assert.ok(kept(screen, '쓰던 댓글'), `${status}: 입력이 읽기 전용 칸에 남는다`)
+    assert.ok(screen.text().includes(message), `${status}: 서버 안내`)
+  }
+})
+
+test('고치던 답글이 사라지면 입력은 남기고 다른 답글은 다시 고칠 수 있다', async () => {
+  post = mineTwo()
+  const screen = await open('MentorPostView', '/mentors/questions/p1')
+  screen.buttons('수정')[0].on.click(); await flush()
+  screen.vm.editing.body = '고치던 글'
+  intercept = (call) => (call === 'PUT replies/r1' ? reply(404, null, '요청한 리소스를 찾을 수 없습니다.') : null)
+  post = question({ replies: [answer('r2', { kind: 'COMMENT', mine: true })] })
+  screen.vm.saveEdit(); await flush()
+  assert.ok(kept(screen, '고치던 글'))
+  assert.equal(screen.buttons('수정').length, 1)
+})
+
+test('수정·그만두기·저장·규칙 동의 뒤에 포커스를 잃지 않는다', async () => {
+  post = mineTwo()
+  const screen = await open('MentorPostView', '/mentors/questions/p1')
+  screen.buttons('수정')[0].on.click(); await flush()
+  assert.equal(document.activeElement.tag, 'textarea')
+  assert.equal(document.activeElement.value, '답변 r1')
+  screen.button('그만두기').on.click(); await flush()
+  assert.equal(document.activeElement.tag, 'li')
+  screen.buttons('수정')[0].on.click(); await flush()
+  screen.vm.saveEdit(); await flush()
+  assert.equal(document.activeElement.tag, 'li')
+
+  for (const [view, url, tag] of [['MentorPostView', '/mentors/questions/p1', 'textarea'], ['MentorWriteView', '/mentors/write', 'input']]) {
+    me = { state: 'none', rulesAgreed: false }
+    const gated = await open(view, url)
+    gated.button('동의하고 글쓰기').on.click(); await flush()
+    assert.equal(document.activeElement.tag, tag, view)
+  }
+})
+
+test('409는 버전 충돌의 기본 문구만 바꾸고, 서버가 이유를 말하면 그대로 보인다', async () => {
+  for (const [message, shown] of [[STALE, '다른 곳에서 먼저 바꿨어요'], ['작성자가 지운 질문이에요.', '작성자가 지운 질문이에요.']]) {
+    post = mineTwo()
+    intercept = (call) => (call === 'PUT replies/r1' ? reply(409, null, message) : null)
+    const screen = await open('MentorPostView', '/mentors/questions/p1')
+    screen.buttons('수정')[0].on.click(); await flush()
+    screen.vm.saveEdit(); await flush()
+    assert.ok(screen.text().includes(shown), message)
+
+    post = question({ mine: true })
+    intercept = (call) => (call === 'PUT posts/p1' ? reply(409, null, message) : null)
+    const write = await open('MentorWriteView', '/mentors/write?id=p1')
+    write.vm.submit(); await flush()
+    assert.equal(!!write.button('최신 내용 불러오기'), message === STALE)
+    if (message !== STALE) assert.ok(write.text().includes(message))
+  }
+})
+
+test('보내는 동안은 입력을 잠그고, 떠난 뒤의 늦은 응답은 화면을 옮기지 않는다', async () => {
+  let release
+  const later = (value) => new Promise((done) => { release = () => done(value) })
+  intercept = (call) => (call === 'POST posts' ? later(reply(201, { id: 'new' })) : null)
+  const screen = await open('MentorWriteView', '/mentors/write')
+  Object.assign(screen.vm.draft, { title: '제목', body: '본문', topic: '면접', jobGroup: '개발' })
+  screen.vm.submit(); await flush()
+  for (const el of [...screen.find('input').filter((input) => input.type === 'text'), ...areas(screen)]) assert.equal(el.readonly, true, el.tag)
+  for (const el of screen.find('select')) assert.equal(el.disabled, true)
+  apps.splice(apps.indexOf(screen.app), 1); screen.app.unmount()
+  release(); await flush()
+  assert.equal(screen.router.options.history.location, '/mentors/write')
+
+  post = question({ mine: true, replies: [] })
+  intercept = (call) => (call === 'DELETE posts/p1' ? later({ status: 204, ok: true }) : null)
+  const detail = await open('MentorPostView', '/mentors/questions/p1')
+  detail.button('삭제').on.click(); await confirm(true)
+  apps.splice(apps.indexOf(detail.app), 1); detail.app.unmount()
+  release(); await flush()
+  assert.equal(detail.router.options.history.location, '/mentors/questions/p1')
+})
+
+test('올린 뒤 다시 읽기만 실패하면 반영됐다고 알리고 다시 불러올 수 있다', async () => {
+  const screen = await open('MentorPostView', '/mentors/questions/p1')
+  intercept = (call) => (call === 'GET posts/p1' ? reply(500, null, '') : null)
+  screen.vm.draft.body = '댓글'
+  screen.vm.send(); await flush()
+  assert.match(screen.text(), /반영했어요/)
+  intercept = null
+  screen.button('다시 불러오기').on.click(); await flush()
+  assert.doesNotMatch(screen.text(), /반영했어요/)
+})
+
+test('국가번호·괄호·띄어 쓴 연락처와 계좌번호도 알아보고, 날짜·금액은 아니다', () => {
+  for (const text of ['+82 10-1234-5678', '+82-10-1234-5678', '+821012345678', '(010) 1234-5678', '010)1234-5678', '010 - 1234 - 5678', '010–1234–5678', '110 - 123 - 456789', '110–123–456789', '110 123 456789'])
+    assert.equal(looksLikeContact(text), true, text)
+  for (const text of ['2026 - 12 - 26', '2026-12-26 - 2026-12-30', '2026.12.26 – 2026.12.30', '연봉 4000 - 5000', '2024 2025 2026', '10 20 30 40 50']) assert.equal(looksLikeContact(text), false, text)
+})
+
+test('검사에 걸리면 처음 잘못된 칸으로 가고, 비슷한 질문은 새 탭에서 연다', async () => {
+  similar = [{ id: 's1', title: '비슷한', answerCount: 0 }]
+  const screen = await open('MentorWriteView', '/mentors/write')
+  screen.vm.submit(); await flush()
+  assert.equal(document.activeElement.type, 'text')
+  screen.vm.draft.title = '연봉 협상'
+  screen.vm.submit(); await flush()
+  assert.equal(document.activeElement.tag, 'select')
+  await wait(400); await flush()
+  const link = screen.find('a').find((el) => el.href === '/mentors/questions/s1')
+  assert.equal(link.target, '_blank')
+  assert.equal(link.rel, 'opener', '로그인 토큰(sessionStorage) 사본이 있어야 새 탭에서 읽힌다')
+})
+
+const panel = (screen) => screen.find('div').find((el) => el.role === 'alert')
+const inside = (el, root) => { for (let node = el; node; node = node.parentElement) if (node === root) return true; return false }
+const alerts = (screen) => screen.find('p').filter((el) => el.role === 'alert' || el.class === 'mnt-error')
+
+test('옮겨 둔 입력의 안내는 그대로이고, 그 뒤의 실패는 폼 쪽에 보인다', async () => {
+  post = mineTwo()
+  const screen = await open('MentorPostView', '/mentors/questions/p1')
+  screen.buttons('수정')[0].on.click(); await flush()
+  screen.vm.editing.body = '고치던 글'
+  intercept = (call) => (call === 'PUT replies/r1' ? reply(404, null, '첫 번째 사유') : null)
+  post = question({ replies: [answer('r2', { kind: 'COMMENT', mine: true })] })
+  screen.vm.saveEdit(); await flush()
+  intercept = (call) => (call === 'POST posts/p1/replies' ? reply(500, null, '두 번째 실패') : null)
+  screen.vm.draft.body = '새 댓글'
+  screen.vm.send(); await flush()
+  const said = (text) => alerts(screen).find((el) => el.text === text)
+  assert.ok(inside(said('첫 번째 사유'), panel(screen)))
+  assert.equal(inside(said('두 번째 실패'), panel(screen)), false)
+  screen.button('지우기').on.click(); await flush()
+  assert.equal(panel(screen), undefined)
+  assert.equal(document.activeElement.tag, 'h2')
+})
+
+test('사라진 답글에서 실패하면 서버 안내가 보인다', async () => {
+  const screen = await open('MentorPostView', '/mentors/questions/p1')
+  intercept = (call) => (call === 'PUT helpful/ANSWER/r1' ? reply(404, null, '답글이 없어요') : null)
+  post = question({ replies: [] })
+  screen.buttons('도움됐어요 0')[0].on.click(); await flush()
+  assert.ok(alerts(screen).some((el) => el.text === '답글이 없어요'))
+})

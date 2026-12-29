@@ -14,14 +14,20 @@ export function authorLabel(author, tr) {
 }
 
 // 뒤돌아보기 정규식은 옛 Safari에서 문법 오류라 (^|\D)로 앞을 본다
-const PHONE = /(^|\D)01[016789][-. ]?\d{3,4}[-. ]?\d{4}(?!\d)/
+const PHONE = /(^|\D)(?:\+82[-. ()]*(?:0\)?[-. ]*)?|\(?0)1[016789][-. )]*\d{3,4}[-. ]*\d{4}(?!\d)/
 const EMAIL = /[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/
+const DATE = /(19|20)\d{2} ?[-.] ?\d{1,2} ?[-.] ?\d{1,2}(?!\d)/g
 const HYPHENATED = /\d+(?:-\d+){2,}/g
+const SPACED = /\d{2,}(?: \d{2,}){2,}/g
 
-/** 막지 않고 경고만 하는 데 쓴다. 계좌번호는 '-'로 이은 세 덩어리 이상, 숫자 10자리 이상이다(날짜는 8자리). */
+/** 막지 않고 경고만 하는 데 쓴다. 계좌번호는 '-'나 빈칸으로 이은 세 덩어리 이상, 숫자 10자리 이상이다.
+ * 빈칸으로만 이은 것은 연도 나열과 가리려고 5자리 넘는 덩어리가 있어야 한다. */
 export function looksLikeContact(text) {
-  const value = String(text ?? '')
-  return PHONE.test(value) || EMAIL.test(value) || (value.match(HYPHENATED) ?? []).some((run) => run.replaceAll('-', '').length >= 10)
+  const value = String(text ?? '').replace(/[‐-―−]/g, '-')
+  if (PHONE.test(value) || EMAIL.test(value)) return true
+  const rest = value.replace(DATE, ' / ').replace(/ *- */g, '-')
+  const long = (run) => run.replace(/\D/g, '').length >= 10
+  return (rest.match(HYPHENATED) ?? []).some(long) || (rest.match(SPACED) ?? []).some((run) => long(run) && /\d{5}/.test(run))
 }
 
 /** 연락처 모양이면 물어본다. ask는 tbConfirm이다. */

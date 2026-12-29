@@ -4784,6 +4784,10 @@ export const EN = {
   "제목에는 보이는 글자를 100자까지 써 주세요.": "Please write a visible title of up to 100 characters.",
   "본문에는 보이는 글자를 5000자까지 써 주세요.": "Please write visible text of up to 5,000 characters.",
   "본문에는 보이는 글자를 1000자까지 써 주세요.": "Please write visible text of up to 1,000 characters.",
+  "글을 쓸 자리가 없어졌어요. 필요하면 아래 글을 복사해 두세요.": "There is no longer a place for your text. Copy it below if you need it.",
+  "쓰던 글": "Your unsent text",
+  "반영했어요. 글을 다시 불러오지 못해 화면에는 아직 보이지 않아요.": "Your change was saved. The post could not be reloaded, so it is not shown yet.",
+  "비슷한 질문이 있어요. 새 탭에서 열려요.": "There are similar questions. They open in a new tab.",
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */

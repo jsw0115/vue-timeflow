@@ -29,6 +29,9 @@ export function mentorErrorText(error) {
   return error.message || '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 }
 
+/** 버전이 어긋난 409는 서버가 기본 문구를 준다. 이유를 말하는 409(지운 질문 등)는 그 문구를 그대로 보인다. */
+export const staleError = (error) => error.status === 409 && error.message === '요청이 현재 상태와 충돌합니다.'
+
 const query = (values) => Object.entries(values).filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '' && value !== 0)
   .map(([key, value]) => `${key}=${encodeURIComponent(String(value).trim())}`).join('&')
 const only = (source, keys) => Object.fromEntries(keys.map((key) => [key, source[key]]))
