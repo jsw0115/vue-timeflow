@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- (2026-12-29 갱신) `origin/feat/admin-app` a42a16ac에서 만든 `feat/mentor-content`에서 작업한다. #81·#82가 아직 병합 전이라 PR 대상은 `feat/admin-app`이다. PR 1 계획의 Global Constraints(원본 폴더, FK 없음, `tr()`·`DESIGN.md`, 시험 명령, 커밋 꼬리말, 잠금 순서)가 그대로 적용된다.
+- (2026-12-29 갱신) `origin/feat/admin-app` a42a16ac에서 만든 `feat/mentor-content`에서 작업한다. #81·#82는 구현 중에 `main`에 병합돼 PR 대상은 `main`이다(2026-12-29). PR 1 계획의 Global Constraints(원본 폴더, FK 없음, `tr()`·`DESIGN.md`, 시험 명령, 커밋 꼬리말, 잠금 순서)가 그대로 적용된다.
 - 마이그레이션은 `V21__mentor_content.sql`이다(지금 최댓값 V20).
 - `AdminService`는 `kr.timebar.diary.operations` 패키지에 있다. 선택지는 `MentorValues`를 그대로 쓴다(`법률·세무`는 한 값이다).
 - **금칙어·보이지 않는 문자(DEC-235):** 팁·질문·답변·댓글의 쓰기와 고치기는 모두 `BlockedWords.check`를 거치고, `MentorProfileService`와 같은 보이지 않는 문자 검사를 함께 쓴다(그 검사를 패키지 공용으로 옮겨 재사용한다. 제목은 한 줄, 본문은 여러 줄).
