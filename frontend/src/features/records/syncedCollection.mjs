@@ -110,6 +110,8 @@ export function createSyncedCollection({ local, client, toLocal = (row) => row, 
       }
       return Object.assign(localRow(record), fields)
     },
+    /** 로그인 상태에서 한 기록을 둘로 나눈다. 같은 기록에 다른 요청이 진행 중이면 보내지 않는다. */
+    split: (record, body, options) => track(record, Symbol('split'), () => server.split(record, body, options)),
     /** 서버 상태 명령(예: 완료 토글). change는 로그아웃 상태에서 로컬 기록에 줄 변경이다. */
     async command(record, action, change) {
       if (onServer() && blockedOffline(record)) throw offlineOnlyError()

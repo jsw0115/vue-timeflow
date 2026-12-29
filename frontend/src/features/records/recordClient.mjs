@@ -66,10 +66,22 @@ export function createRecordClient({ request, path, paged = false }) {
       throw error
     }
   }
+  /** 새 기록을 만드는 요청. 키를 붙이면 같은 키로 다시 보내도 서버가 처음 만든 결과를 돌려준다. */
+  const make = (url, body, idempotencyKey) => request(url, { method: 'POST', body: JSON.stringify(body), ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) })
   return {
     list: () => call(async () => (paged ? (await readAllPages(request, path)).items : request(path))),
     get: (id) => call(() => request(item(id))),
-    create: ({ version, ...body }, { idempotencyKey } = {}) => call(() => request(path, { method: 'POST', body: JSON.stringify(body), ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) })),
+    create: ({ version, ...body }, { idempotencyKey } = {}) => call(() => make(path, body, idempotencyKey)),
+    /** 한 기록을 둘로 나눈다(DEC-338). body.version이 기준이라 다시 보낼 때는 처음 보낸 version이 그대로 나간다. */
+    async split(record, body, { idempotencyKey } = {}) {
+      try {
+        return await call(() => make(`${item(record.id)}/split`, body, idempotencyKey), { id: record.id, version: body.version })
+      } catch (error) {
+        // 이 경로가 없는 서버도 404로 답한다. 원본을 다시 읽어 없을 때만 지워진 것이다
+        if (error.status === 404 && !(await request(item(record.id)).then(() => false, (cause) => errorKind(cause) === 'notFound'))) error.kind = 'server'
+        throw error
+      }
+    },
     update: (record, body) => call(() => request(item(record.id), { method: 'PUT', body: JSON.stringify({ ...body, version: record.version }) }), record),
     remove: (record) => call(() => request(versioned(item(record.id), record), { method: 'DELETE' }), record),
     command: (record, action, method = 'PATCH') => call(() => request(versioned(`${item(record.id)}/${action}`, record), { method }), record),

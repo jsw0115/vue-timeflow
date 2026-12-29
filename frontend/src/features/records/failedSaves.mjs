@@ -46,8 +46,8 @@ effectScope(true).run(() => {
     if (asking) confirmState.resolve?.(false)
     for (const key of [...saves.keys()]) drop(key)
   }, { flush: 'sync' })
-  // 실패한 뒤 그 기록이 바뀌었으면 옛 입력을 다시 보내지 않고 비교하게 한다. 보내는 중(busy)에는 자기 저장으로 바뀐 것이다
-  watch(() => failedSaves.filter((item) => item.reason === 'failed' && !item.busy && changed(saves.get(item.key))).map((item) => item.key), (keys) => {
+  // 실패한 뒤 그 기록이 바뀌었으면 옛 입력을 다시 보내지 않고 비교하게 한다. 보내는 중(busy)에는 자기 저장으로 바뀐 것이고, again은 서버가 가른다
+  watch(() => failedSaves.filter((item) => item.reason === 'failed' && !item.busy && !saves.get(item.key).again && changed(saves.get(item.key))).map((item) => item.key), (keys) => {
     for (const key of keys) report({ ...saves.get(key), error: { kind: 'changed' } })
   })
   // 지우지 못했다고 알린 기록이 목록에서 없어졌으면 이미 지워진 것이다
@@ -57,16 +57,16 @@ effectScope(true).run(() => {
 /**
  * 옮긴 뒤 끝난 저장의 실패를 알린다. key가 같으면 앞 알림을 바꾼다.
  * owner는 저장을 누를 때의 계정, input은 { base: 저장 기준 기록, draft: 입력 }에 화면이 더 필요한 값을 붙인 것, store는 그 기록의 목록이다.
- * retry()는 남겨 둔 입력으로 다시 저장하고, open()은 그 기록의 화면으로 간다. creates는 저장이 새 기록도 만들 때, moved()는 version만으로 알 수 없는 변경이 있을 때 준다.
+ * retry()는 남겨 둔 입력으로 다시 저장하고, open()은 그 기록의 화면으로 간다. again은 같은 키로 다시 보내 저장됐는지 몰라도 다시 저장하면 될 때, moved()는 version만으로 알 수 없는 변경이 있을 때 준다.
  */
 export function reportFailedSave(save) {
-  const { key, name, owner, error, input: { draft } } = save, kind = error.kind ?? errorKind(error)
+  const { key, name, owner, error, again, input: { draft } } = save, kind = error.kind ?? errorKind(error)
   if (kind === 'stale' || owner !== session.userId) return
-  const reason = error.orphan || (error.status === 504 && !error.notApplied) ? 'unknown' : ['conflict', 'changed'].includes(kind) ? kind : 'failed'
+  const reason = error.status === 504 && !error.notApplied ? 'unknown' : ['conflict', 'changed'].includes(kind) ? kind : 'failed'
   const gone = kind === 'notFound'
   const entry = {
     key, name, reason, busy: false, read: false,
-    action: gone ? '' : reason !== 'failed' || kind === 'invalid' ? 'open' : 'retry',
+    action: gone ? '' : (reason !== 'failed' && !(again && reason === 'unknown')) || kind === 'invalid' ? 'open' : 'retry',
     notes: [error.partialMessage, gone ? saveFailureMessage({ kind }) : kind === 'invalid' ? error.message : kind === 'changed' && '그 뒤에 이 기록이 바뀌었어요.'].filter(Boolean),
     typed: gone ? [draft.title, draft.body, ...(draft.subtasks ?? []).map((item) => item.title)].filter(Boolean).join('\n') : '',
   }
@@ -167,10 +167,10 @@ export async function openFailedSave(key) {
   }
   const READ = '최신 내용을 불러왔어요. 열어서 확인해 주세요.'
   if (save.removal) return void Object.assign(entry, { read: true, notes: [READ] })
-  // 다시 읽었으니 더는 모르지 않는다. 새 기록이 생겼는지는 여기서 알 수 없어 그대로 둔다
-  const known = save.creates ? save : { ...save, error: { kind: 'server' } }
+  // 다시 읽었으니 더는 모르지 않는다
+  const known = { ...save, error: { kind: 'server' } }
   // 체크리스트(progress)는 목록에 없어 열어서 확인한다
-  if (!save.creates && !save.error.progress && !changed(save)) return reportFailedSave(known)
+  if (!save.error.progress && !changed(save)) return reportFailedSave(known)
   saves.set(key, known)
   Object.assign(entry, { read: true, notes: [save.error.partialMessage, READ].filter(Boolean) })
 }
