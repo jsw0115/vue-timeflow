@@ -62,6 +62,8 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
 | --- | --- |
 | 웹 502 | API health·서비스 이름·DB 의존·프록시 DNS 재조회 |
 | 멈춤 알림("서비스가 3번 연속 응답하지 않아요") | `ps`에서 멈췄거나 unhealthy인 서비스를 보고 `logs --tail=100 api`·`logs --tail=100 web`을 확인합니다. DB·Redis 확인이 실패하면 API 로그에 `DataSource health check failed`·`Redis health check failed` 경고가 남습니다. 모두 정상이면 `watch`가 보는 주소를 직접 확인합니다(`WATCH_URL`, 빈칸이면 서버에서 `curl --fail http://127.0.0.1:8088/healthz/api`) |
+| 백업 누락 알림("최근 26시간 안에 만든 DB 백업이 없어요") | 배포 계정의 `crontab -l`에 백업 줄이 있는지, `$HOME/timeflow-backup.log`의 마지막 출력, `ls -ld infra/deploy/backups`가 `drwxr-xr-x`인지 봅니다. 원인을 고친 뒤 `sh scripts/deploy/backup.sh`를 실행하면 1~2분 안에 "새 DB 백업이 확인됐어요"가 옵니다. 새 서버는 첫 백업 전까지 이 알림이 한 번 옵니다 |
+| `infra/deploy/backups`를 지우거나 옮김 | `watch`는 옛 폴더를 계속 봅니다. [폴더 여는 명령](#바꾸기와-끄기)을 실행하고 `watch`를 다시 시작합니다(`restart watch`) |
 | 로그인 401 | 토큰 만료·refresh·계정 상태·키/issuer 변경·전체 세션 무효화 |
 | 데이터 404 | 존재 여부·소유권·차단·공유/파일 만료. 무조건 데이터 삭제로 해석 금지 |
 | 409 | 오래된 version·중복·동시 잠금. 사용자 변경 보존 후 재조회 |
@@ -74,7 +76,7 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
 
 ## 모니터링과 알림
 
-알림은 두 가지입니다. 서비스가 멈추거나 돌아왔을 때는 `watch`가, DB 백업이 실패했을 때는 `backup.sh`가 `scripts/deploy/alert.sh`로 Discord 웹훅에 보냅니다. 웹훅 주소는 비밀값이라 env 파일에만 둡니다. 비어 있으면 보내지 않고 `알림이 꺼져 있어요`를 출력하며, 감시와 백업은 그대로 동작합니다. 확인한 범위는 07 RUN-372~RUN-374이고 실제 Discord와 도메인에서의 확인은 [backlog IMP-090](../releases/backlog.md)에 남아 있습니다.
+알림은 세 가지입니다. 서비스가 멈추거나 돌아왔을 때와 최근 26시간 안에 만든 DB 백업이 없을 때는 `watch`가, DB 백업이 실패했을 때는 `backup.sh`가 `scripts/deploy/alert.sh`로 Discord 웹훅에 보냅니다. **백업 누락 알림은 서버의 `watch`가 켜져 있어야 옵니다.** 한 번 알리고, 새 백업이 생기면 한 번 더 알립니다. 웹훅 주소는 비밀값이라 env 파일에만 둡니다. 비어 있으면 보내지 않고 `알림이 꺼져 있어요`를 출력하며, 감시와 백업은 그대로 동작합니다. 확인한 범위는 07 RUN-372~RUN-374, RUN-419이고 실제 Discord와 도메인에서의 확인은 [backlog IMP-090](../releases/backlog.md)에 남아 있습니다.
 
 | `infra/deploy/.env` | 뜻 |
 | --- | --- |
@@ -113,6 +115,16 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
   docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml restart watch
   ```
 
+- `release.sh`를 거치지 않고 백업 누락 알림이 들어간 판을 받았으면 폴더 여는 명령을 실행한 뒤 `watch`를 다시 만듭니다. `restart`로는 새 마운트가 붙지 않습니다. 이 명령은 폴더 안의 파일을 소유자만 읽게 좁힌 것을 확인한 뒤에만 폴더를 엽니다. 감시는 파일 이름과 수정 시각만 보고 백업 내용은 읽지 못합니다. `release.sh`와 예약 설치 스크립트는 같은 명령을 스스로 실행합니다.
+
+  ```bash
+  mkdir -p infra/deploy/backups \
+      && find infra/deploy/backups/ -mindepth 1 ! -type l -exec chmod go-rwx {} + \
+      && [ -z "$(find infra/deploy/backups/ -mindepth 1 ! -type l \( -perm -040 -o -perm -004 \))" ] \
+      && chmod go+rx infra/deploy/backups
+  docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml up -d --no-deps watch
+  ```
+
 - 끌 때는 `.env`의 `COMPOSE_PROFILES`에서 `watch`를 빼고 컨테이너를 지웁니다. 값만 비우고 배포하면 떠 있던 컨테이너는 남습니다.
 
   ```bash
@@ -140,7 +152,7 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
    docker logs timeflow-watch
    ```
 
-4. 서버의 `watch`는 끕니다(위 '끄기'). 서버 `.env`의 `ALERT_DISCORD_WEBHOOK_URL`은 백업 실패 알림이 쓰므로 남깁니다.
+4. 서버의 `watch`는 끄지 않습니다. 백업 누락은 서버의 `watch`만 봅니다. 서비스가 멈추면 멈춤 알림이 두 번 올 수 있습니다. 서버 `.env`의 `ALERT_DISCORD_WEBHOOK_URL`도 남깁니다.
 
 값을 바꾸면 `docker rm -f timeflow-watch` 뒤에 다시 실행합니다.
 
@@ -153,17 +165,29 @@ HTTPS 환경은 실제 배포 때 사용한 overlay·도메인과 일치시킵�
 
 `/healthz/api`는 상태 코드와 본문의 `UP`을 함께 봅니다. API나 DB에 문제가 있으면 200이 아니고(예: 503, 502, 504), 이 주소가 없는 이전 웹 이미지는 200과 첫 화면을 줍니다. `/actuator/`는 밖에서 404입니다.
 
-서버가 시작된 뒤의 요청 수, 5xx, 응답 시간은 관리자 화면 `/admin/logs`에 있습니다. 배포한 서버에서는 [SSH 터널](#관리자-화면-접속)로 엽니다. 알림은 이 화면과 상관없이 동작합니다.
+서버가 시작된 뒤의 요청 수, 5xx, 응답 시간과 최근 20분쯤의 중간값·95% 응답 시간은 관리자 화면 `/admin/logs`에 있습니다. 배포한 서버에서는 [SSH 터널](#관리자-화면-접속)로 엽니다. 알림은 이 화면과 상관없이 동작합니다.
 
 ### 백업 예약
 
-`backup.sh`는 어떤 이유로든 실패하면 알리고 종료 코드는 그대로 둡니다. 예약은 배포 계정의 `crontab -e`에 직접 넣습니다. 아래는 서버 시간 매일 4시의 예입니다.
+`backup.sh`는 어떤 이유로든 실패하면 알리고 종료 코드는 그대로 둡니다. 예약은 배포 계정으로(`sudo` 없이) 아래를 한 번 실행해 등록합니다.
+
+```bash
+sh scripts/deploy/install-backup-cron.sh
+```
+
+- 서버 시간 매일 4시에 백업하는 줄 하나를 이 계정의 crontab에 더합니다. 다른 줄은 바꾸지 않고, 다시 실행해도 줄이 늘지 않습니다. 출력은 `$HOME/timeflow-backup.log`에 쌓입니다.
+- 시각을 바꾸려면 `crontab -e`에서 그 줄의 시각만 고칩니다. 예약을 없애려면 그 줄을 지웁니다.
+- 저장소를 옮겼으면 새 자리에서 다시 실행합니다. 옛 자리를 가리키는 줄을 시각은 그대로 두고 바꿉니다.
+- 직접 적은 백업 줄이나 다른 저장소의 백업 줄이 있으면 그 줄을 보여 주고 아무것도 바꾸지 않습니다(종료 코드 1). 직접 적은 예약은 그대로 써도 됩니다.
+- `.env`에 `watch`나 웹훅이 없으면 백업이 빠져도 알림이 오지 않는다고 알려 줍니다.
+
+직접 적으려면 `crontab -e`에 아래처럼 넣습니다. cron이 `docker`를 찾지 못하면 줄에 `PATH`를 함께 적습니다.
 
 ```
 0 4 * * * sh /opt/timeflow/scripts/deploy/backup.sh >> "$HOME/timeflow-backup.log" 2>&1
 ```
 
-**백업이 실행되지 않은 날은 알림이 없습니다**(예약 누락, 서버 꺼짐, 출력 파일을 열 수 없는 경우). `infra/deploy/backups`에 새 파일이 생기는지 매일 확인합니다. 백업 파일은 기본으로 지우지 않습니다. 보관 기간을 정했으면 `.env`의 `BACKUP_KEEP_DAYS`에 일수(1~9999)를 적습니다. 새 백업에 성공한 뒤에만 그보다 오래된 파일을 지웁니다. 필요한 파일은 먼저 다른 곳에 복사합니다.
+예약이 빠지거나 실행되지 않아 26시간 안에 만든 백업이 없으면 서버의 `watch`가 알립니다. **서버 전체가 꺼지면 이 알림도 오지 않습니다.** 배포할 때 만든 백업도 새 백업으로 보므로 배포한 날은 예약이 빠진 것을 그만큼 늦게 압니다. 하루 한 번보다 드물게 예약하면 주기마다 알림이 옵니다. `infra/deploy/backups`에 손으로 둔 파일은 `chmod 600`으로 둡니다. 백업 파일은 기본으로 지우지 않습니다. 보관 기간을 정했으면 `.env`의 `BACKUP_KEEP_DAYS`에 일수(1~9999)를 적습니다. 새 백업에 성공한 뒤에만 그보다 오래된 파일을 지웁니다. 필요한 파일은 먼저 다른 곳에 복사합니다.
 
 ### 요청 번호로 로그 잇기
 
@@ -178,13 +202,13 @@ docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml logs api
 
 ### Uptime Kuma(선택)
 
-가동 이력을 화면으로 보고 싶을 때 켭니다. **알림은 `watch`와 Uptime Kuma 가운데 하나만 켭니다.**
+가동 이력을 화면으로 보고 싶을 때 켭니다. **서버의 `watch`는 켜 둡니다**(백업 누락은 `watch`만 봅니다). Uptime Kuma에는 알림을 설정하지 않으면 멈춤 알림이 겹치지 않습니다.
 
 1. `.env`의 `COMPOSE_PROFILES`에 `kuma`를 적고 `docker compose --env-file infra/deploy/.env -f infra/deploy/compose.yml up -d kuma`를 실행합니다.
 2. `ssh -L 3001:127.0.0.1:3001 <계정>@<서버>`로 잇고 `http://localhost:3001`을 열어 **바로** 관리자 계정을 만듭니다. 처음 연 사람이 계정을 만듭니다.
 3. 감시를 더합니다. 종류는 HTTP(s) 키워드, URL은 `http://web/healthz/api`, 키워드는 `"status":"UP"`, 간격 60초, 재시도 3입니다.
 
-설정은 이 도구의 화면에서만 하며 `kuma_data` 볼륨에 저장됩니다(알림 웹훅 주소 포함). 끄는 방법은 `watch`와 같고 이름만 `kuma`로 바꿉니다.
+설정은 이 도구의 화면에서만 하며 `kuma_data` 볼륨에 저장됩니다(알림을 설정했다면 웹훅 주소 포함). 끄는 방법은 `watch`와 같고 이름만 `kuma`로 바꿉니다.
 
 ## 백업·보안·데이터 요청
 

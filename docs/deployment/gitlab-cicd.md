@@ -26,7 +26,7 @@ flowchart LR
 | [HTTPS Compose](../../infra/deploy/compose.https.yml), [Caddyfile](../../infra/deploy/Caddyfile) | 도메인 인증서 발급·갱신 및 HTTPS |
 | [Nginx](../../infra/deploy/nginx.conf) | SPA 새로고침, 같은 도메인의 /api, 채팅 SSE, API 교체 후 DNS 재조회. 80번은 /api/admin을 404로 막고 81번은 관리자 화면과 관리자 API를 내준다 |
 | [환경 예시](../../infra/deploy/.env.example) | 이미지 경로·SHA·DB/Redis/JWT 값·도메인 |
-| [릴리스](../../scripts/deploy/release.sh), [백업](../../scripts/deploy/backup.sh), [알림](../../scripts/deploy/alert.sh), [감시](../../scripts/deploy/watch.sh) | 기존 DB 백업, 이미지 교체, health 대기, 성공한 SHA 기록, 멈춤·백업 실패 알림 |
+| [릴리스](../../scripts/deploy/release.sh), [백업](../../scripts/deploy/backup.sh), [알림](../../scripts/deploy/alert.sh), [감시](../../scripts/deploy/watch.sh), [백업 예약](../../scripts/deploy/install-backup-cron.sh) | 기존 DB 백업, 이미지 교체, health 대기, 성공한 SHA 기록, 멈춤·백업 실패·백업 누락 알림, 매일 백업 예약 등록 |
 | [.dockerignore](../../.dockerignore) | 비밀 파일·원본 소스·로컬 DB 백업을 이미지 컨텍스트에서 제외 |
 
 Linux 웹은 루트 /에 배포한다. Linux 이미지 빌드는 VITE_API_BASE_URL을 비워 같은 출처의 /api를 사용한다. Pages는 별도 HTTPS API 주소를 VITE_API_BASE_URL로 지정할 수 있다. Capacitor/Electron 설치 파일은 이번 파이프라인에서 만들지 않는다.
@@ -114,7 +114,7 @@ nano infra/deploy/.env
 | APP_ORIGIN | 새 서버는 관리자 2단계 인증 등록을 마칠 때까지 http://localhost:8088, 공개할 때 https://<실제 APP_DOMAIN> |
 | HOLIDAYS_REFRESH | 기본 true. 아래 바깥 요청을 막아야 하면 false |
 | COMPOSE_PROFILES | 선택 서비스. 빈칸, `watch`(멈춤 알림), `kuma`(Uptime Kuma), `watch,kuma`. 켜고 끄는 방법은 [운영 매뉴얼](../operations/runbook.md#모니터링과-알림) |
-| ALERT_DISCORD_WEBHOOK_URL | 멈춤·백업 실패 알림의 Discord 웹훅. 비밀값이며 따옴표 없이 적는다. 비어 있으면 알리지 않는다 |
+| ALERT_DISCORD_WEBHOOK_URL | 멈춤·백업 실패·백업 누락 알림의 Discord 웹훅. 비밀값이며 따옴표 없이 적는다. 비어 있으면 알리지 않는다 |
 | WATCH_URL | `watch`가 확인할 주소. 빈칸이면 같은 서버의 `http://web/healthz/api` |
 
 API 서버는 업무일지의 한국 공휴일을 갱신하려고 시작할 때와 하루 한 번 `https://holidays.hyunbin.page/{연도}.json`에 요청합니다(올해·내년, 2026-12-23 추가). 보내는 것은 연도뿐이고 계정이나 업무 내용은 보내지 않습니다. 방화벽으로 막혔거나 응답이 잘못되면 가진 목록을 그대로 쓰고 서비스는 계속됩니다. 목록이 없는 연도는 화면에 "공휴일 자료 없음"으로 나옵니다. 내장 목록은 2025~2027년입니다.
