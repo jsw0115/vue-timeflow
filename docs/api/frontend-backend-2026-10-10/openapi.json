@@ -44779,6 +44779,164 @@
         "x-admin-required": false,
         "x-test-evidence": "verification.md"
       },
+      "patch": {
+        "operationId": "UserProfileController_patch__api_user_profile",
+        "tags": [
+          "UserProfileController"
+        ],
+        "summary": "PATCH /api/user/profile",
+        "description": "바꾼 항목만 저장한다. 항목마다 지금 값이 새 값과 같으면 통과, 기준값(base)과 같으면 적용한다. 그 밖의 항목이 하나라도 있으면 409이고 아무것도 바뀌지 않는다. 저장값이 없는 dayStartHour는 0으로 비교한다. 바뀌는 항목만 PUT과 같은 규칙으로 검사하고, 소개 같은 다른 추가 정보는 그대로 둔다. 응답은 GET과 같다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "changes": {
+                    "type": "object",
+                    "properties": {
+                      "nickname": {
+                        "type": "string",
+                        "maxLength": 80
+                      },
+                      "timeZone": {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      "dayStartHour": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 6
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "minProperties": 1,
+                    "description": "바꾼 항목만 넣는다."
+                  },
+                  "base": {
+                    "type": "object",
+                    "properties": {
+                      "nickname": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "timeZone": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "dayStartHour": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false,
+                    "description": "바꾸기 시작할 때의 값. changes에 있는 항목은 여기에도 있어야 한다."
+                  }
+                },
+                "required": [
+                  "changes",
+                  "base"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Profile"
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "UserProfileController.java",
+        "x-admin-required": false,
+        "x-test-evidence": "verification.md"
+      },
       "put": {
         "operationId": "UserProfileController_put__api_user_profile",
         "tags": [

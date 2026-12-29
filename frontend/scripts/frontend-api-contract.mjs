@@ -258,6 +258,10 @@ const custom = {
   'PUT /api/admin/mentor/applications/{id}': object({ action: choice('APPROVE', 'REJECT'), reason: { ...string(500), description: 'REJECT에서 필수. 앞뒤 공백은 잘라 낸다. 줄바꿈·제어·서식 문자가 있거나 보이는 글자가 없으면 400.' }, version: integer(0) }, ['action', 'version']),
   'PUT /api/routine-records/{id}/history/{date}': object({ completed: boolean, version: integer(1) }, ['completed']),
   'POST /api/settings': ref('SETTINGUpsert'), 'POST /api/settings/{section}': ref('SETTINGUpsert'), 'PUT /api/admin/settings': ref('SETTINGUpsert'),
+  'PATCH /api/user/profile': object({
+    changes: { ...object({ nickname: string(80), timeZone: string(64), dayStartHour: integer(0, 6) }, []), minProperties: 1, description: '바꾼 항목만 넣는다.' },
+    base: { ...object({ nickname: string(), timeZone: string(), dayStartHour: integer() }, []), description: '바꾸기 시작할 때의 값. changes에 있는 항목은 여기에도 있어야 한다.' }
+  }, ['changes', 'base']),
   'PUT /api/user/profile': object({ nickname: string(80), timeZone: string(64), intro: string(), mode: { type: 'string', deprecated: true, description: '없앤 하루 모드 값(설계 12 DEC-01). 예전 앱이 보내도 실패하지 않게 받지만 검사·저장하지 않는다.' }, dayStartHour: { ...integer(0, 6), description: '하루 경계 시각(정시). 기본 0. 통계·오늘의 날짜 배정에만 쓰고 저장된 시각은 바꾸지 않는다. intro·mode처럼 보내지 않으면 저장값에서 빠진다.' } }, ['nickname']),
   'PUT /api/user/password': { ...object({ currentPassword: string(72), newPassword }, ['currentPassword', 'newPassword']), description: '현재 비밀번호를 확인한 뒤 바꾸고 앞서 준 access·refresh 토큰을 모두 무효로 한다. 바꾼 기기에는 새 토큰 한 쌍을 돌려주고(DEC-174) tb_device 쿠키도 새로 준다. 다른 기기는 다음 요청부터 401이고 다시 로그인해야 한다. 오류 응답에는 토큰이 없고 앞의 로그인이 그대로 남는다. 현재 비밀번호는 로그인처럼 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이다(401이면 화면이 로그인을 다시 시도한다). 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 403(잠김)이며, 이 잠금은 로그인을 막지 않는다. 앞 요청을 기다리는 사이 정지되거나 닫힌 계정도 403(비활성화된 계정)이고 바뀌지 않는다. 로그아웃한 로그인의 토큰은 401이며, 새 토큰은 앞의 2단계 확인 시각을 그대로 옮긴다.' },
   'POST /api/admin/users': { ...object({ email: { type: 'string', format: 'email', maxLength: 200 }, nickname: string(80), password: newPassword, currentPassword: string(72) }, ['email', 'nickname', 'password', 'currentPassword']), description: '최고 관리자만 만든다. 역할은 만든 뒤 PUT /api/admin/users/{id}/roles로 준다(S1). password는 새 계정의 비밀번호다. currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.' },
@@ -457,7 +461,7 @@ const responseOverrides = {
   'GET /api/admin/mentor/applications/{id}/evidence/{fileId}': {},
   'GET /api/work/portfolio-attachments': { ...array(ref('PortfolioAttachment')), description: '내 포트폴리오 첨부 메타. itemId가 없으면 내 것 전체, 있으면 그 항목만이다(남의 항목이면 빈 목록). 본문은 없고 올린 순서다.' },
   'POST /api/work/portfolio-attachments': ref('PortfolioAttachment'), 'PUT /api/work/portfolio-attachments/{id}': ref('PortfolioAttachment'),
-  'GET /api/user/profile': ref('Profile'), 'PUT /api/user/profile': ref('Profile'),
+  'GET /api/user/profile': ref('Profile'), 'PUT /api/user/profile': ref('Profile'), 'PATCH /api/user/profile': ref('Profile'),
   'GET /api/attachments': array(ref('Attachment')), 'POST /api/attachments': ref('Attachment'), 'PUT /api/attachments/{id}/retention': ref('Attachment'), 'POST /api/attachments/purge-expired': object({ deleted: integer(0) }, ['deleted']),
   'GET /api/search': pageOf(flexible({ id: string(), domain: string(), title: string(), body: string(20000), date })), 'GET /api/search/tags': array(object({ tag: string(), count: integer(0) }, ['tag', 'count'])),
   'GET /api/communities/{id}/posts': pageOf(ref('POSTResponse')), 'POST /api/communities/{id}/posts': ref('POSTResponse'), 'PUT /api/communities/{id}/posts/{postId}': ref('POSTResponse'),
@@ -530,6 +534,7 @@ const operationNotes = {
   'POST /api/work/labor/{month}/unlock': '확정을 풀어 다시 저장할 수 있게 한다. 문서가 없으면 404, version이 다르면 409. 이미 풀려 있으면 version과 관계없이 지금 문서를 200으로 준다.',
   'GET /api/work/handovers': '최신이 먼저다. 목록이 문서 전체를 주며 단건 조회와 수정은 없다. size는 1~100(기본 20)이다.',
   'POST /api/schedules/{id}/split': '원본 반복을 date 전날에서 끝내고 tail을 새 일정으로 만든다. 한 트랜잭션이라 거절되면 아무것도 바뀌지 않는다. 원본은 앞부분의 예외만 남긴다. version이 다르면 409, 반복이 아니거나 date가 첫 회차 뒤의 회차가 아니면 400이다. 같은 Idempotency-Key와 같은 본문으로 다시 보내면 version을 보지 않고 처음 결과를 지금 값으로 준다. 그 뒤에 지운 쪽은 null이다. 같은 키의 다른 본문이나 다른 일정은 409다.',
+  'PATCH /api/user/profile': '바꾼 항목만 저장한다. 항목마다 지금 값이 새 값과 같으면 통과, 기준값(base)과 같으면 적용한다. 그 밖의 항목이 하나라도 있으면 409이고 아무것도 바뀌지 않는다. 저장값이 없는 dayStartHour는 0으로 비교한다. 바뀌는 항목만 PUT과 같은 규칙으로 검사하고, 소개 같은 다른 추가 정보는 그대로 둔다. 응답은 GET과 같다.',
   'POST /api/work/handovers': '같은 Idempotency-Key로 다시 보내면 처음 만든 문서를 준다. 같은 키의 다른 본문과 101번째 문서는 409, 같은 키로 만든 문서를 지웠으면 404다. 재전송은 100건에 세지 않는다.',
   'DELETE /api/user/sessions': '지금 기기를 포함해 이 계정의 모든 로그인을 끝낸다. 앞서 준 access·refresh 토큰이 모두 무효가 되어, 어느 기기든 다음 요청부터 401이고 다시 로그인해야 한다. 화면은 204를 받은 뒤에만 이 기기를 로그아웃한다.',
   'GET /api/user/withdrawal': '신청하지 않았으면 두 값이 null이다. closesAt은 신청 30일 뒤다.',

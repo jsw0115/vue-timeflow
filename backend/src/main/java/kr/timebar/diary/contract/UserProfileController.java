@@ -24,6 +24,8 @@ public class UserProfileController {
     public ApiResponse<?> profile() { return ApiResponse.ok(service.profile(CurrentUser.id())); }
     @PutMapping("/profile")
     public ApiResponse<?> update(@RequestBody Map<String,Object> body) { return ApiResponse.ok(service.profile(CurrentUser.id(), body)); }
+    @PatchMapping("/profile")
+    public ApiResponse<?> change(@RequestBody Map<String,Object> body) { return ApiResponse.ok(service.changeProfile(CurrentUser.id(), body)); }
     @PutMapping("/password")
     public ResponseEntity<ApiResponse<TokenPairResponse>> password(@RequestBody Map<String,Object> body) {
         // 비밀번호를 바꾸면 앞의 토큰과 기기 표시가 모두 무효다. 이 기기가 이어 쓸 토큰은 본문으로, 표시는 쿠키로만 새로 준다
