@@ -64,6 +64,8 @@ async function save() {
   try {
     emit('saved', await props.client.createHandover(doc, key))
   } catch (error) {
+    // 앞서 저장된 문서가 그 사이 지워졌다. 같은 키로는 다시 저장되지 않는다
+    if (error?.status === 404) key = uuid()
     // 400·409와 시간 초과는 서버·요청 도구가 까닭을 준다(100건 한도 등)
     failure.value = [400, 409].includes(error?.status) || error?.timeout ? tr(error.message) : tr('문서를 저장하지 못했어요. 적은 내용은 그대로 있어요. 잠시 뒤 다시 저장해 주세요.')
   } finally { saving.value = false }

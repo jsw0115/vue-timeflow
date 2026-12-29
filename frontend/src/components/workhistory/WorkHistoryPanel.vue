@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
 import HandoverDialog from './HandoverDialog.vue'
 import { HISTORY_PERIODS, useHistoryPeriod } from './useHistoryPeriod.mjs'
 import HelpPopover from '../HelpPopover.vue'
+import ListLoadState from '../ListLoadState.vue'
 import PageActions from '../PageActions.vue'
 import PeriodPicker from '../workreport/PeriodPicker.vue'
 import ReportTable from '../workreport/ReportTable.vue'
@@ -20,7 +21,7 @@ import { cents, mdText } from '../../features/work/workSummary.mjs'
 import { createWorkDaysClient } from '../../features/work/workDaysClient.mjs'
 import { exportPdf, exportWord, sectionsToHtml } from '../../store/docExport'
 import { tr } from '../../store/locale'
-import { wbsNodes } from '../../store/wbs'
+import { wbsNodes, wbsStore } from '../../store/wbs'
 import { logAccess, workPrivacy } from '../../store/workPrivacy'
 
 // 화면은 계정마다 새로 만들어진다. 그 사이 끝난 확인 창이나 저장이 다른 계정으로 나가지 않게 한 번 더 막는다
@@ -130,6 +131,7 @@ async function exportDoc(doc, kind) {
       <PageActions><TbButton :variant="projects.length ? 'primary' : 'secondary'" :disabled="!projects.length" :disabled-reason="tr('이 기간에 업무 기록이 있어야 만들 수 있어요.')" @click="openCreate">{{ tr('인수인계 문서 생성') }}</TbButton></PageActions>
     </div>
 
+    <ListLoadState :store="wbsStore" loading="프로젝트를 불러오는 중이에요." failed="프로젝트를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
     <PeriodPicker :period="period" :options="HISTORY_PERIODS">
       <div class="metrics history-metrics">
         <article><span>{{ tr('고른 기간 합계') }}</span><b class="figure">{{ mdText(totalMd) }} MD</b></article>

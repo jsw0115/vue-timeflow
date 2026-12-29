@@ -4866,6 +4866,8 @@ export const EN = {
   "금액 표시는 업무 리포트의 공수 탭에서 켜요.": "Turn on amounts in the effort tab of Work report.",
   "단가를 불러오지 못해 금액을 숨겼어요. 저장한 단가는 그대로예요.": "Amounts are hidden because rates could not be loaded. Saved rates are unchanged.",
   "저장한 뒤에 확정할 수 있어요.": "Save before confirming.",
+  "업무일지 공수를 다 불러온 뒤에 확정할 수 있어요.": "Wait until the work log effort has loaded, then confirm.",
+  "확정하지 못했어요. 저장한 내용은 그대로 있어요. 잠시 뒤 다시 시도해 주세요.": "Could not confirm. Your saved entries are unchanged. Try again shortly.",
   "저장한 공수 항목이 있어야 확정할 수 있어요.": "You need a saved effort item to confirm.",
   "확정됨": "Confirmed",
   "확정 해제": "Unlock",

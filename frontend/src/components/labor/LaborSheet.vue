@@ -3,6 +3,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import HelpPopover from '../HelpPopover.vue'
+import ListLoadState from '../ListLoadState.vue'
 import TermHint from '../TermHint.vue'
 import RecordSave from '../workreport/RecordSave.vue'
 import ReportTable from '../workreport/ReportTable.vue'
@@ -21,7 +22,7 @@ import { MAX_ROWS, byProject, costOf, diffMd, logEffort, offPlan, plannedMd, row
 import { addDays, mdText, summarize } from '../../features/work/workSummary.mjs'
 import { createWorkDaysClient } from '../../features/work/workDaysClient.mjs'
 import { bodyLocale, tr } from '../../store/locale'
-import { wbsNodes } from '../../store/wbs'
+import { wbsNodes, wbsStore } from '../../store/wbs'
 import { uuid } from '../../utils/uuid.mjs'
 
 const MD_PER_MM = 20 // 1 MM = 20 MD (월 평균 근무일)
@@ -125,6 +126,7 @@ function openAdd() {
   showAdd.value = true
 }
 function addRow() {
+  if (locked.value || busy.value) return
   tried.value = true
   if (draftProblems.value.size || full.value) return
   // 칸 순서를 저장한 항목과 맞춘다
@@ -138,7 +140,8 @@ async function removeRow(id) {
     description: tr('저장해야 계정에 반영돼요.'),
     confirmLabel: tr('항목 삭제'),
   }))) return
-  if (!state.draft) return
+  // 묻는 사이 확정했거나 확정을 보내는 중이면 그만둔다
+  if (!state.draft || locked.value || busy.value) return
   state.draft.items = rows.value.filter((r) => r.id !== id)
   void refocus()
 }
@@ -159,7 +162,7 @@ async function loadEffort(row) {
     return
   } finally { loading.value = '' }
   // 기다리거나 묻는 사이 달을 옮겼거나 확정했거나 지운 행이면 그만둔다
-  const here = () => alive && state.key === month && !locked.value && rows.value.find((r) => r.id === id)
+  const here = () => alive && state.key === month && !locked.value && !busy.value && rows.value.find((r) => r.id === id)
   row = here()
   if (!row) return
   const found = logEffort(summary, row, rows.value), md = mdText(found.md)
@@ -179,21 +182,31 @@ async function loadEffort(row) {
 
 /* ---------- 확정 ---------- */
 const lockReason = computed(() => {
+  if (loading.value) return tr('업무일지 공수를 다 불러온 뒤에 확정할 수 있어요.')
   if (state.dirty) return tr('저장한 뒤에 확정할 수 있어요.')
   return state.record?.items?.length ? '' : tr('저장한 공수 항목이 있어야 확정할 수 있어요.')
 })
 const confirmedText = computed(() => formatDate(new Date(state.record.confirmedAt), bodyLocale.value, { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...(dayBoundary.state.timeZone ? { timeZone: dayBoundary.state.timeZone } : {}) }))
-// 고친 것이 없을 때만 누를 수 있다. 이미 그 상태였으면 내용이 다를 수 있어 응답으로 다시 연다
+// 고친 것이 없을 때만 누를 수 있다. 응답으로 다시 열기 때문에 기다리는 동안(busy)에는 항목을 고치지 못하게 한다
 async function setConfirmed(on) {
+  if (busy.value) return
   notice.value = failure.value = ''
+  busy.value = true
   const send = (version) => (on ? client.confirmLabor : client.unlockLabor)(state.key, version)
-  if (await record.submit(send, state.draft)) record.open(state.record)
+  const done = await record.submit(send, state.draft)
+  busy.value = false
+  if (done) record.open(state.record)
   else if (state.latest) {
     record.open(state.latest.record)
     notice.value = tr('다른 곳에서 바뀌어 최신 내용을 불러왔어요. 확인하고 다시 눌러 주세요.')
+  } else if (on && state.failure === 'failed') {
+    // 저장 단추의 '저장하지 못했어요'로 보이지 않게 따로 알린다
+    failure.value = state.detail ? tr(state.detail) : tr('확정하지 못했어요. 저장한 내용은 그대로 있어요. 잠시 뒤 다시 시도해 주세요.')
+    state.failure = ''
   }
   void refocus()
 }
+watch(() => state.saving, (on) => { if (on) failure.value = '' })
 async function unlock() {
   if (!(await tbConfirm({
     title: tr('{month} 확정을 해제할까요?', { month: monthLabel.value }),
@@ -204,7 +217,7 @@ async function unlock() {
 }
 /** 다른 곳에서 확정한 달을 풀고 내 입력을 저장한다. 그 사이 항목이 달라졌으면 저장하지 않고 비교하게 한다. */
 async function unlockAndSave() {
-  if (busy.value) return
+  if (busy.value || problem.value) return
   const month = state.key
   const put = (latest) => { state.latest = { record: latest, draft: toDraft(latest) } }
   const here = () => alive && state.key === month && confirmedElsewhere.value
@@ -308,19 +321,21 @@ function conflictRows(mine, latest) {
         <p v-if="state.failure" class="input-field-help" data-state="error" role="alert">{{ state.detail ? tr(state.detail) : tr('확정을 해제하지 못했어요. 잠시 뒤 다시 시도해 주세요.') }}</p>
       </div>
       <div v-else class="labor-actions">
-        <TbButton :disabled="full" :disabled-reason="tr('100개까지 적을 수 있어요.')" @click="openAdd">{{ tr('+ 공수 항목') }}</TbButton>
+        <TbButton :disabled="full || busy" :disabled-reason="full ? tr('100개까지 적을 수 있어요.') : undefined" @click="openAdd">{{ tr('+ 공수 항목') }}</TbButton>
         <div v-if="confirmedElsewhere" ref="elsewhere" class="labor-elsewhere" tabindex="-1">
           <p role="alert"><b>{{ tr('다른 곳에서 이 달을 확정했어요.') }}</b> {{ tr('적던 내용은 그대로 있어요. 확정을 해제하면 바로 저장하고, 그 사이 항목이 달라졌으면 비교해서 골라요.') }}</p>
-          <TbButton variant="primary" :loading="busy" @click="unlockAndSave">{{ tr('확정 해제') }}</TbButton>
+          <TbButton variant="primary" :loading="busy" :disabled="Boolean(problem)" :disabled-reason="problem" @click="unlockAndSave">{{ tr('확정 해제') }}</TbButton>
           <TbButton :disabled="busy" @click="showLatest">{{ tr('최신 내용 보기') }}</TbButton>
-          <p v-if="failure" class="input-field-help" data-state="error" role="alert">{{ failure }}</p>
+          <p v-if="problem || failure" class="input-field-help" data-state="error" role="alert">{{ problem || failure }}</p>
         </div>
         <template v-else>
           <RecordSave :record="record" :label="tr('저장')" :problem="problem" :rows="conflictRows" />
           <TbButton v-if="!state.latest" :loading="state.saving" :disabled="Boolean(lockReason)" :disabled-reason="lockReason" @click="setConfirmed(true)">{{ tr('이번 달 확정하기') }}</TbButton>
+          <p v-if="failure" class="input-field-help" data-state="error" role="alert">{{ failure }}</p>
         </template>
       </div>
       <p class="input-field-help labor-notice" role="status">{{ notice }}</p>
+      <ListLoadState :store="wbsStore" loading="프로젝트를 불러오는 중이에요." failed="프로젝트를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요." />
 
       <TbStateView v-if="!rows.length" state="empty" :title="tr('이 달에 적은 공수가 없어요')" :body="tr('프로젝트와 역할마다 인원·기간·투입률을 적으면 산정 MD가 계산돼요.')" :secondary-action="{ label: tr('+ 공수 항목'), onClick: openAdd }" />
       <template v-else>
@@ -335,7 +350,7 @@ function conflictRows(mine, latest) {
           <template v-else>{{ tr('금액 표시는 업무 리포트의 공수 탭에서 켜요.') }} <RouterLink to="/work">{{ tr('업무 리포트') }}</RouterLink></template>
         </p>
 
-        <section class="card list labor-list" :aria-label="tr('공수 항목')">
+        <section class="card list labor-list" :inert="busy" :aria-label="tr('공수 항목')">
           <div class="list-head labor-columns" :class="{ priced }" aria-hidden="true"><span>{{ tr('프로젝트 · 역할') }}</span><span>{{ tr('인원') }}</span><span>{{ tr('기간(일)') }}</span><span>{{ tr('투입률') }}</span><span>{{ tr('산정 MD') }}</span><span>{{ tr('실제 MD') }}</span><span v-if="priced">{{ tr('일단가') }} · {{ tr('비용') }}</span><span>{{ tr('상태') }}</span></div>
           <ul>
             <li v-for="row in rows" :key="row.id" class="row labor-columns" :class="{ priced }">

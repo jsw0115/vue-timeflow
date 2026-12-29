@@ -118,7 +118,7 @@ const STUBS = {
   // 실제 PeriodPicker처럼 다 읽었을 때만 slot을 그린다
   PeriodPicker: { props: ['period', 'options'], render() { return h('picker', { period: this.period }, this.period.state.status === 'ready' ? this.$slots.default() : []) } },
   ReportTable: { props: ['caption', 'columns', 'rows'], render() { return h('sheet', { rows: this.rows }, this.rows.map((row) => h('tr', [row.name, ' ', this.$slots.tasks?.({ row }) ?? row.tasks, ' ', row.md]))) } },
-  HelpPopover: show('help', []), PageActions: show('actions', []), RouterLink: show('link', ['to']), HandoverDialog: show('dialog', ['client', 'from', 'to', 'summary', 'titles']),
+  ListLoadState: show('pending', ['store', 'loading', 'failed']), HelpPopover: show('help', []), PageActions: show('actions', []), RouterLink: show('link', ['to']), HandoverDialog: show('dialog', ['client', 'from', 'to', 'summary', 'titles']),
 }
 async function draw(file, props = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] })
@@ -255,6 +255,26 @@ test('저장은 Idempotency-Key를 보내고, 같은 내용의 재시도는 같�
   assert.deepEqual(first.body, { title: '인수인계', receiver: '받는 사람', author: '별명', from: '2026-12-01', to: '2026-12-04', items: [{ projectId: 'p2', name: '이름 없는 프로젝트', md: 1.75, tasks: '회의' }, { projectId: 'p1', name: '타임바', md: 1.25, tasks: '화면 개발, QA' }] })
   assert.equal(changed.body.cautions, '배포는 화요일')
   assert.equal(view.out.saved.length, 1)
+  view.app.unmount()
+})
+
+test('앞서 저장한 문서가 지워져 재전송이 404면 다음 저장은 새 키다', async () => {
+  const view = await dialog()
+  await view.type('문서 제목', '인수인계'); await view.type('인수자', '받는 사람')
+  refuse = { status: 404 }
+  await view.press('저장')
+  refuse = null
+  await view.press('저장')
+  const [gone, next] = posts()
+  assert.notEqual(next.key, gone.key)
+  assert.deepEqual(next.body, gone.body)
+  assert.equal(view.out.saved.length, 1)
+  view.app.unmount()
+})
+
+test('프로젝트 목록을 읽지 못하면 알리고 다시 읽을 수 있다', async () => {
+  const view = await draw(PANEL), { wbsStore } = await load('store/wbs.js')
+  assert.equal(view.find('pending')[0].store, wbsStore)
   view.app.unmount()
 })
 

@@ -136,7 +136,7 @@ const show = (tag, props) => ({ props, render() { return h(tag, { ...this.$props
 const STUBS = {
   TbStateView: show('state', ['state', 'title', 'body', 'action']), TbButton: show('go', ['to', 'variant', 'disabled', 'disabledReason', 'loading']), TbIconButton: show('icon', ['icon', 'label']), TbModal: show('modal', ['title', 'dirty']),
   TbBadge: show('badge', ['variant', 'tone', 'label']), RecordSave: show('save', ['record', 'label', 'problem', 'rows']), ReportTable: show('sheet', ['caption', 'columns', 'rows']),
-  HelpPopover: show('help', []), TermHint: show('term', ['term']), RouterLink: show('link', ['to']),
+  ListLoadState: show('pending', ['store', 'loading', 'failed']), HelpPopover: show('help', []), TermHint: show('term', ['term']), RouterLink: show('link', ['to']),
 }
 async function sheet() {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] })
@@ -259,6 +259,87 @@ test('확정·해제가 끝나면 응답 문서를 그린다', async () => {
   view.app.unmount()
 })
 
+/** 주소가 tail로 끝나는 요청의 응답을 붙잡아 둔다. 돌려준 함수를 부르면 instead로, 없으면 가짜 서버가 답한다 */
+function holdReply(tail, instead = null) {
+  let go
+  const gate = new Promise((resolve) => { go = resolve })
+  answer = async (_method, path) => { if (!path.endsWith(tail)) return null; await gate; return instead }
+  return async () => { answer = null; go(); await settle() }
+}
+const list = (view) => view.find('section').find((el) => el['aria-label'] === '공수 항목')
+const inside = (el, tag) => el.kids.flatMap((kid) => [...(kid.tag === tag ? [kid] : []), ...inside(kid, tag)])
+
+test('확정 응답을 기다리는 동안 항목의 모든 칸과 단추, 항목 추가를 막는다', async () => {
+  for (const status of [200, 409, 500]) {
+    docs[MONTH] = doc(); answer = null
+    const view = await sheet(), go = holdReply('/confirm', status === 500 ? reply(500, null) : null)
+    assert.ok(!list(view).inert)
+    await view.press('이번 달 확정하기')
+    assert.equal(list(view).inert, true)
+    // 화면의 입력 칸은 모두 막은 영역 안에 있다
+    for (const tag of ['input', 'select']) assert.equal(inside(list(view), tag).length, view.find(tag).length, tag)
+    assert.equal(view.button('+ 공수 항목').disabled, true)
+    if (status === 409) docs[MONTH] = doc([row({ actualMd: 7 })], { version: 4 })
+    await go()
+    assert.ok(!list(view).inert, `${status}`)
+    if (status === 200) assert.ok(view.button('확정 해제'))
+    else assert.equal(view.button('+ 공수 항목').disabled, false)
+    if (status === 409) assert.equal(Number(view.input('화면 개발 실제 MD').value), 7)
+    if (status === 500) assert.match(view.alerts(), /확정하지 못했어요/)
+    view.app.unmount()
+  }
+})
+
+test('확정을 기다리거나 확정한 뒤에 끝난 삭제·추가·불러오기는 항목을 바꾸지 않는다', async () => {
+  docs[MONTH] = doc(); logs = [logOf('2026-12-01', 'p1')]
+  const view = await sheet()
+  await view.press('+ 공수 항목')
+  const title = view.find('label').find((el) => el.kids.some((kid) => kid.text.includes('제목'))).kids.find((kid) => kid.tag === 'input')
+  title.value = '늦은 항목'; title.on.input({ target: title }); await nextTick()
+  await view.press('화면 개발 삭제')
+  const go = holdReply('/confirm')
+  await view.press('이번 달 확정하기')
+  await view.choose(true)
+  assert.match(view.text(), /화면 개발/, '기다리는 동안의 삭제')
+  await view.press('추가하기')
+  await go()
+  await view.press('추가하기')
+  assert.ok(view.button('확정 해제'))
+  assert.deepEqual([list(view).kids.length > 0, /늦은 항목/.test(view.words(list(view))), /화면 개발/.test(view.words(list(view)))], [true, false, true])
+  assert.equal(view.find('modal').length, 1, '적던 추가 창은 닫지 않는다')
+  view.app.unmount()
+})
+
+test('업무일지를 불러오는 동안에는 확정을 끄고 이유를 보인다', async () => {
+  docs[MONTH] = doc([row({ actualMd: 0 })]); logs = [logOf('2026-12-01', 'p1')]
+  const view = await sheet(), go = holdReply('/days')
+  await view.press('업무일지 공수 불러오기')
+  assert.deepEqual([view.button('이번 달 확정하기').disabled, view.button('이번 달 확정하기').disabledReason], [true, '업무일지 공수를 다 불러온 뒤에 확정할 수 있어요.'])
+  await go()
+  assert.equal(Number(view.input('화면 개발 실제 MD').value), 1)
+  view.app.unmount()
+})
+
+test('확정에 실패하면 저장이 아니라 확정이 실패했다고 알리고, 다음 저장에서 지운다', async () => {
+  docs[MONTH] = doc()
+  const view = await sheet()
+  answer = (_method, path) => (path.endsWith('/confirm') ? reply(500, null) : null)
+  await view.press('이번 달 확정하기')
+  assert.match(view.alerts(), /확정하지 못했어요\. 저장한 내용은 그대로 있어요\./)
+  assert.equal(view.record().state.failure, '')
+  answer = null
+  await view.type('화면 개발 실제 MD', 3); await view.save()
+  assert.equal(view.alerts(), '')
+  view.app.unmount()
+})
+
+test('프로젝트 목록을 읽지 못하면 알리고 다시 읽을 수 있다', async () => {
+  docs[MONTH] = doc()
+  const view = await sheet(), { wbsStore } = await load('store/wbs.js')
+  assert.equal(view.find('pending')[0].store, wbsStore)
+  view.app.unmount()
+})
+
 /** 내가 고치는 사이 다른 곳에서 확정한 상태까지 만든다. theirs는 그때 서버의 항목이다 */
 async function confirmedElsewhere(theirs) {
   docs[MONTH] = doc()
@@ -293,6 +374,16 @@ test('409 해제: 최신 항목이 내 기준과 같으면 받은 version으로 
   assert.deepEqual(writes().map((call) => [call.method, call.path.slice(-6), call.body]), [['POST', 'unlock', { version: 4 }], ['PUT', '026-12', { items: [row({ actualMd: 3 })], version: 5 }]])
   assert.equal(view.record().state.dirty, false)
   assert.equal(docs[MONTH].items[0].actualMd, 3)
+  view.app.unmount()
+})
+
+test('409 해제: 고칠 칸이 있으면 해제를 막고 이유를 보인다', async () => {
+  const view = await confirmedElsewhere([row()])
+  assert.equal(view.button('확정 해제').disabled, false)
+  await view.type('화면 개발 인원', '')
+  assert.equal(view.button('확정 해제').disabled, true)
+  assert.match(view.button('확정 해제').disabledReason, /표시한 칸을 확인해 주세요/)
+  assert.match(view.alerts(), /표시한 칸을 확인해 주세요/)
   view.app.unmount()
 })
 
