@@ -58,10 +58,16 @@ const author = (row) => row.author ?? authors.value[row.id]
 const needsCheck = (row) => row.anonymous && !row.authorChecked && !authors.value[row.id]
 /** 같은 버튼이 행마다 있어, 화면의 글자를 앞에 두고 몇 번째 신고인지 덧붙인다. */
 const named = (action, row, index) => tr('{action}: {n}번째 신고, {kind}, {reason}', { action: tr(action), n: index + 1, kind: tr(KINDS[row.targetKind]), reason: tr(row.reason) })
+// 같은 버튼이 행마다 있다. 다른 행의 버튼에 두면 Enter를 거듭 눌러 다른 사람의 글을 처리하거나 작성자를 열게 되므로 행에 둔다
+function rowFocus(row, at) {
+  const next = rows.value.find((each) => each.id === row.id) ?? rows.value[Math.min(at, rows.value.length - 1)]
+  return next ? `#mr-row-${next.id}` : '.mr-heading'
+}
 
 async function check(row) {
   if (busy.value) return
   const refocus = listFocus('.mr-check', '.mr-heading')
+  const at = rows.value.indexOf(row)
   busy.value = 'author:' + row.id
   listError.value = notice.value = ''
   try {
@@ -74,7 +80,8 @@ async function check(row) {
   } finally { busy.value = '' }
   // 확인 버튼은 사라진다. 이어서 할 수 있는 그 행의 자격 해제로 옮긴다
   await nextTick()
-  await refocus(`#mr-revoke-${row.id}`)
+  const kept = rows.value.find((each) => each.id === row.id)
+  await refocus(kept && !needsCheck(kept) ? `#mr-revoke-${row.id}` : rowFocus(row, at))
 }
 
 async function handle(row, action) {
@@ -99,9 +106,7 @@ async function handle(row, action) {
   await load()
   busy.value = ''
   await nextTick()
-  // 같은 버튼이 행마다 있다. 다음 행의 버튼에 두면 Enter를 거듭 눌러 다른 사람의 글을 처리하므로 행에 둔다
-  const next = rows.value.find((each) => each.id === row.id) ?? rows.value[Math.min(at, rows.value.length - 1)]
-  await refocus(next ? `#mr-row-${next.id}` : '.mr-heading')
+  await refocus(rowFocus(row, at))
 }
 </script>
 

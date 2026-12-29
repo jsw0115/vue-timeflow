@@ -21,7 +21,7 @@ export const FAQ = [
   {
     id: 'delete-account',
     question: '계정을 삭제하면 어떻게 되나요?',
-    answer: '환경설정의 보안 · 계정에서 탈퇴를 신청할 수 있어요. 신청해도 바로 닫히지 않고, 닫히는 날까지 그대로 쓰면서 취소할 수 있어요. 계정이 닫히면 로그인할 수 없고, 5일 안에 계정과 기록을 지워요. 지운 자료는 되살릴 수 없으니 필요한 자료는 먼저 내려받아 주세요. 궁금한 점은 1:1 문의로 남겨 주세요.',
+    answer: '환경설정의 보안 · 계정에서 탈퇴를 신청할 수 있어요. 신청해도 바로 닫히지 않고, 닫히는 날 전까지 계정을 쓰면서 취소할 수 있어요. 다만 그동안 선배 메뉴는 일부가 제한돼요. 계정이 닫히면 로그인할 수 없고, 5일 안에 계정과 기록을 지워요. 지운 자료는 되살릴 수 없으니 필요한 자료는 먼저 내려받아 주세요. 궁금한 점은 1:1 문의로 남겨 주세요.',
     source: 'frontend/src/components/account/WithdrawalSection.vue, WithdrawalService.java(/api/user/withdrawal, 유예 30일, 자료는 지우지 않음), docs/superpowers/specs/2026-12-23-account-withdrawal-design.md 4·7절(자료 파기는 DEC-46·DEC-60 구현 전)',
   },
   {

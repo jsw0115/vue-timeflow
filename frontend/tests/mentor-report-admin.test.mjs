@@ -168,6 +168,30 @@ test('누른 버튼이 사라지면 다음 행(버튼이 아니라 행 자체)�
   assert.equal(document.activeElement, screen.button('자격 해제'))
 })
 
+test('작성자 확인이 거절되어 행이 사라지면 다른 행의 버튼이 아니라 행이나 제목으로 포커스를 옮긴다', async () => {
+  for (const status of [404, 409]) for (const rest of [[anonymous({ id: 'r2' })], []]) {
+    rows = [anonymous(), ...rest]
+    const screen = await open()
+    const kids = (el) => [el, ...el.kids.flatMap(kids)]
+    const matching = (selector) => kids(screen.root).filter((el) => selector[0] === '#' ? el.id === selector.slice(1) : String(el.class ?? '').split(' ').includes(selector.slice(1)))
+    Object.assign(document, { querySelectorAll: matching, querySelector: (selector) => matching(selector)[0] ?? null })
+    intercept = (call) => {
+      if (call !== 'POST reports/r1/author') return false
+      rows = rest
+      return reply(status, null, '이미 처리한 신고예요.')
+    }
+    const pressed = screen.button('작성자 확인')
+    pressed.focus()
+    pressed.on.click()
+    // 가짜 DOM은 사라진 요소의 포커스를 body로 돌리지 않는다
+    document.activeElement = document.body
+    await flush()
+    // equal은 실패할 때 가짜 DOM 전체를 비교 문구로 만들다 멈추므로 ok를 쓴다
+    const wanted = rest.length ? matching('#mr-row-r2')[0] : matching('.mr-heading')[0]
+    assert.ok(wanted && document.activeElement === wanted, `${status} ${rest.length}: ${document.activeElement?.class}`)
+  }
+})
+
 test('내용이 지워진 계정의 신고에는 작성자 확인·경고·자격 해제를 내놓지 않는다', async () => {
   rows = [row({ purged: true, anonymous: true, title: '', body: '', author: undefined })]
   const screen = await open()
