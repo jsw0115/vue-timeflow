@@ -226,6 +226,10 @@ class AdminRolesTest {
             assertEquals(List.of("ACTIVE", "USER", List.of()), List.of(row.get("status"), row.get("role"), row.get("roles")));
             assertEquals(UserRole.USER, target.getRole());
             assertEquals(Set.of(), roles.effective(target));
+            // 되살리며 뺀 역할은 역할 변경 기록으로 남는다
+            var removed = store.all(FeatureStore.SYSTEM, FeatureType.AUDIT).stream().map(FeatureStore::payload)
+                    .filter(audit -> "USER_ROLES".equals(audit.get("action")) && target.getId().equals(audit.get("target"))).map(audit -> audit.get("detail")).toList();
+            assertEquals(List.of(Map.of("added", List.of(), "removed", List.of(target == oldAdmin ? "SUPER_ADMIN" : "ADMIN_CONTENT"))), removed);
         }
         admin.updateRoles(content.getId(), Map.of("roles", List.of("ADMIN_CONTENT"), "currentPassword", PASSWORD));
         assertEquals(EnumSet.of(AccountRole.ADMIN_CONTENT), roles.effective(content));
@@ -253,6 +257,18 @@ class AdminRolesTest {
         org.springframework.test.util.ReflectionTestUtils.setField(member, "withdrawalRequestedUtc", java.time.Instant.now().minus(java.time.Duration.ofDays(31)));
         assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> admin.updateUser(member.getId(), RESTORE)).errorCode());
         assertEquals(UserStatus.DELETED, member.getStatus());
+    }
+
+    /** 탈퇴로 닫힌 계정은 저장된 상태가 무엇이든 활성으로 바꾸지 않는다(DEC-420). */
+    @Test void anAccountClosedByWithdrawalIsNotActivatedFromAnyStatus() {
+        as(superAdmin);
+        for (var status : UserStatus.values()) {
+            member.changeAdminState(UserRole.USER, status);
+            org.springframework.test.util.ReflectionTestUtils.setField(member, "withdrawalRequestedUtc", java.time.Instant.now().minus(java.time.Duration.ofDays(31)));
+            long version = member.getAuthVersion(); int audits = store.all(FeatureStore.SYSTEM, FeatureType.AUDIT).size();
+            assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> admin.updateUser(member.getId(), RESTORE), status.name()).errorCode());
+            assertEquals(List.of(status, version, audits), List.of(member.getStatus(), member.getAuthVersion(), store.all(FeatureStore.SYSTEM, FeatureType.AUDIT).size()));
+        }
     }
 
     /** 탈퇴로 닫혀도 저장된 상태는 ACTIVE로 남으므로 화면이 구분할 칸을 따로 준다(IMP-063 (2)). */

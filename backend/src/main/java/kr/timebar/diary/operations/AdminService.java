@@ -130,14 +130,18 @@ public class AdminService {
         guardAdminTarget(mine, account);
         if (id.equals(CurrentUser.id()) && status != UserStatus.ACTIVE) throw new ApiException(ErrorCode.CONFLICT, "자신의 활성 상태는 유지해야 합니다.");
         if (deleted && (body.get("nickname") != null || status != UserStatus.ACTIVE)) throw new ApiException(ErrorCode.CONFLICT, "삭제한 계정은 활성으로 되살리기만 할 수 있습니다.");
-        if (deleted && account.isClosedByWithdrawal()) throw new ApiException(ErrorCode.CONFLICT, "탈퇴로 닫힌 계정은 되살릴 수 없습니다.");
+        if (body.get("status") != null && status == UserStatus.ACTIVE && account.isClosedByWithdrawal()) throw new ApiException(ErrorCode.CONFLICT, "탈퇴로 닫힌 계정은 활성으로 바꿀 수 없습니다.");
         if (closes && roles.effective(account).contains(AccountRole.SUPER_ADMIN)) requireOtherSuperAdmin(account, locked.values());
         boolean revivesAdmin = account.getStatus() != UserStatus.ACTIVE && status == UserStatus.ACTIVE && AccountRole.hasAdmin(roles.effective(account));
         if (revivesAdmin || status == UserStatus.DELETED) confirmPassword(locked.get(CurrentUser.id()), body, "상태 변경");
         if (body.get("nickname") != null) { String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다."); account.changeProfile(nickname); }
         if (status == UserStatus.DELETED) twoFactor.deleteAll(id);
         if (closes) mentors.revokeAll(id, CurrentUser.id(), Instant.now()); // 다시 ACTIVE로 바꿔도 선배 자격은 돌아오지 않는다
-        if (deleted) roles.replace(id, Set.of(), CurrentUser.id());
+        if (deleted) {
+            var removed = roles.effective(account).stream().map(Enum::name).sorted().toList();
+            roles.replace(id, Set.of(), CurrentUser.id());
+            if (!removed.isEmpty()) audit("USER_ROLES", id, Map.of("added", List.of(), "removed", removed));
+        }
         if (body.get("status") != null) { account.changeAdminState(deleted ? UserRole.USER : account.getRole(), status); revoke(account); }
         audit("USER_UPDATE", id, Map.of("status", status.name())); return userResponse(account);
     }
@@ -192,7 +196,7 @@ public class AdminService {
         return account;
     }
     /**
-     * 계정을 만들거나 역할을 바꾸거나 관리자 계정을 다시 살리기 전에 요청하는 관리자의 현재 비밀번호를 확인한다(DEC-191·194). 틀린 횟수는 비밀번호를 확인하는 다른 작업과 함께 센다.
+     * 계정을 만들거나 역할을 바꾸거나 계정을 삭제하거나 관리자 계정을 다시 살리기 전에 요청하는 관리자의 현재 비밀번호를 확인한다(DEC-191·194·420). 틀린 횟수는 비밀번호를 확인하는 다른 작업과 함께 센다.
      * 권한을 확인한 뒤, 아무것도 쓰기 전에 부른다. 부르는 쪽은 오류 응답에도 커밋해야(noRollbackFor) 횟수가 남는다.
      */
     private void confirmPassword(UserEntity actor, Map<String,Object> body, String action) {
