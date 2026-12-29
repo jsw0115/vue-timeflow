@@ -8,6 +8,8 @@
 - 앞 설계와의 의존
   - `2026-12-29-automation-bugreport-design.md`의 DEC-264 이미지 검사·재인코딩 방식을 함께 쓴다. 검사 코드를 `common/SafeImage`로 꺼내 두 곳이 쓴다. 이 설계를 먼저 구현하면 `SafeImage`를 여기서 만든다.
   - `2026-12-29-people-connect-design.md`(DEC-285·287): 친구의 프로필 사진은 그 설계의 연결된 사람 응답과 프로필 창 위에 얹는다. 그 설계를 먼저 구현한다. 순서가 바뀌면 본인 화면까지만 만들고 남은 부분은 그 설계 뒤에 붙인다.
+  - `2026-12-29-input-safety-design.md`를 **반드시 먼저** 구현한다. 일정 나누기가 서버의 한 요청이어야 `trash=false`가 필요 없다(DEC-338~343).
+  - `2026-12-29-gap-followups-design.md` 7.1(V36, DEC-372): 프로필 사진의 올리기·보기는 그 공개 범위·안내와 **같은 배포**로 낸다. 이 설계만으로는 프로필 사진 화면을 열지 않는다.
   - history-labor 설계의 인수인계 삭제는 휴지통 대상이다(DEC-329). 그 기능을 만든 뒤 붙이고 삭제 창은 5.2 문구를 쓴다. 2FA 설계와는 `AccountPurge`의 `OWNED`에 각자 줄을 더한다.
 
 경로 줄임: `FE/` = `frontend/src/`, `J/` = `backend/src/main/java/kr/timebar/diary/`.

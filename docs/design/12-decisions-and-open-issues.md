@@ -1889,4 +1889,4 @@ Flyway: 관리자 검토·제재 V24·V25, 일정 초대 V26, 휴지통·사진 
 
 Flyway: 계정 복구 V33, 콘텐츠 운영 V34, 기기 연동 V35, 설계 빈 곳 V36, 1:1 질문 V37, 첨삭·스터디 V38, 선배 지표 V39, 팀 프로젝트 V40, 코치 공유 V42, 관리 도구 V43. 이 범위의 설계는 V31·V32·V41·V44를 쓰지 않는다. 번호는 병합 순서가 바뀌면 구현 때 다음 빈 번호로 다시 매긴다.
 
-구현 순서 제약: `input-safety`는 V26(일정 초대)·V28(휴지통·사진)보다 먼저 하기를 권장한다. `gap-followups`는 V28 뒤에 한다. 첨삭은 커뮤니티 제재(DEC-278)와 V37 뒤에 한다. `content-ops`는 `automation-bugreport`와 `admin-moderation` 뒤에 한다. 팀 모집의 이용 제한 검사는 `admin-moderation`이 만든 뒤에 붙인다.
+구현 순서 제약: `input-safety`는 V26(일정 초대)·V28(휴지통·사진)보다 **반드시 먼저** 한다(두 설계가 split API를 전제한다). 프로필 사진은 V28과 V36(공개 범위·안내)을 같은 배포로 낸다. `gap-followups`는 V28 뒤에 한다. 첨삭은 커뮤니티 제재(DEC-278)와 V37 뒤에 한다. `content-ops`는 `automation-bugreport`와 `admin-moderation` 뒤에 한다. 팀 모집의 이용 제한 검사는 `admin-moderation`이 만든 뒤에 붙인다.

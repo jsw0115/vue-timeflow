@@ -4,7 +4,7 @@
 - 기준 커밋 8ee9cd46
 - 결정 번호 DEC-285~289
 - Flyway: **V26** `db/workspace/V26__event_invite.sql`
-- 관련 설계: 휴지통(`2026-12-29-photo-trash-design.md`, DEC-295·297. 이 설계를 먼저 구현한다), 알림 받기 분류(`2026-12-29-settings-persistence-design.md`, DEC-294), V24·V25(묶음 1)가 V26보다 먼저 적용. 프로필 사진은 묶음 4 몫이며 그 전까지 첫 글자 아바타를 쓴다.
+- 관련 설계: 휴지통(`2026-12-29-photo-trash-design.md`, DEC-295·297. 이 설계를 먼저 구현한다), 알림 받기 분류(`2026-12-29-settings-persistence-design.md`, DEC-294), V24·V25(묶음 1)가 V26보다 먼저 적용. `2026-12-29-input-safety-design.md`(split API, DEC-338~343)를 **반드시 먼저** 구현한다. 프로필 사진은 묶음 4 몫이며 그 전까지 첫 글자 아바타를 쓴다.
 
 줄 번호는 따로 적지 않으면 `frontend/src` 또는 `backend/src/main/java/kr/timebar/diary`(이하 `BE`) 기준이다.
 
