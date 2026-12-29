@@ -1,8 +1,8 @@
-// 배포 설정의 로그 한도·요청 번호와 감시·백업 알림 스크립트를 가짜 curl·docker·sleep으로 검사한다.
+// 배포 설정의 로그 한도·요청 번호와 감시·백업 알림·백업 예약 스크립트를 가짜 curl·docker·sleep·crontab으로 검사한다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, utimesSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -81,6 +81,16 @@ esac
 [ "$(wc -l < "$FAKE/slept" | tr -d ' ')" != "\${FRESH_AFTER:-}" ] || : > "$BACKUP_DIR/timeflow-20260103T000000Z.sql"
 [ "$(wc -l < "$FAKE/checked")" -lt "$(wc -l < "$FAKE/checks")" ] || kill "$PPID"
 `,
+  // 시험은 이 컴퓨터의 진짜 예약을 읽지도 쓰지도 않는다
+  crontab: `if [ "$1" = -l ]; then
+    if [ -n "\${CRON_ERROR:-}" ]; then echo "$CRON_ERROR" >&2; exit 1; fi
+    [ -f "$FAKE/crontab" ] || { echo 'no crontab for fake' >&2; exit 1; }
+    cat "$FAKE/crontab"
+else
+    cp "$1" "$FAKE/crontab"
+    echo "$1" >> "$FAKE/cron-writes"
+fi
+`,
   docker: `case " $* " in *" up "*)
     ls -ld scripts/deploy scripts/deploy/* > "$FAKE/modes-at-up"
     ls -ld infra/deploy/backups/ infra/deploy/backups/* infra/deploy/backups/.[!.]* > "$FAKE/backups-at-up" 2>/dev/null ;;
@@ -94,12 +104,12 @@ esac
 `,
 }
 
-/** 저장소와 같은 모양의 임시 폴더에 스크립트를 복사한다. dotenv를 주면 infra/deploy/.env를 만든다. */
-const sandbox = (t, dotenv) => {
-  const root = mkdtempSync(join(tmpdir(), 'timebar-alert-'))
-  t.after(() => rmSync(root, { recursive: true, force: true }))
+/** 저장소와 같은 모양의 임시 폴더에 스크립트를 복사한다. dotenv를 주면 infra/deploy/.env를, folder를 주면 그 이름의 폴더를 만든다. */
+const sandbox = (t, dotenv, folder = '') => {
+  const temp = mkdtempSync(join(tmpdir(), 'timebar-alert-')), root = join(temp, folder)
+  t.after(() => rmSync(temp, { recursive: true, force: true }))
   for (const dir of ['scripts/deploy', 'infra/deploy', 'bin']) mkdirSync(join(root, dir), { recursive: true })
-  for (const name of ['alert.sh', 'watch.sh', 'backup.sh', 'release.sh']) {
+  for (const name of ['alert.sh', 'watch.sh', 'backup.sh', 'release.sh', 'install-backup-cron.sh']) {
     copyFileSync(fileURLToPath(new URL(`../../scripts/deploy/${name}`, import.meta.url)), join(root, 'scripts/deploy', name))
   }
   for (const [name, body] of Object.entries(FAKES)) {
@@ -343,7 +353,7 @@ test('배포는 up 전에 감시 컨테이너가 스크립트를 읽을 수 있�
   assert.equal(result.status, 0, result.output)
   const [directory, ...files] = box.log('modes-at-up').trim().split('\n')
   assert.match(directory, /^d.{6}r.x/)
-  assert.equal(files.length, 4)
+  assert.equal(files.length, 5)
   for (const line of files) assert.match(line, /^-.{6}r/)
   // 비밀값이 든 .env의 권한은 그대로다
   assert.equal(statSync(join(box.root, 'infra/deploy/.env')).mode & 0o077, 0)
@@ -390,4 +400,107 @@ test('백업 파일을 좁히지 못하면 폴더를 열지 않고 배포는 계
   assert.equal(result.status, 0, result.output)
   assert.equal(modesAtUp(box)[0], 'drwx------')
   assert.match(result.stderr, /infra\/deploy\/backups/)
+})
+
+const WATCHED = `COMPOSE_PROFILES="kuma,watch"\r\nALERT_DISCORD_WEBHOOK_URL="${WEBHOOK}"\r\n`
+const NO_ALERT = '백업이 빠져도 알림이 오지 않아요'
+const GONE = "sh '/gone/timebar/scripts/deploy/backup.sh' # timeflow-backup"
+/** 스크립트는 심볼릭 링크를 푼 저장소 경로를 적는다. docker 폴더는 PATH에 있는 그대로다. */
+const repoScript = (box) => join(realpathSync(box.root), 'scripts/deploy/backup.sh')
+const cronLine = (box, time = '0 4 * * *') =>
+  `${time} PATH='${join(box.root, 'bin')}':/usr/bin:/bin sh '${repoScript(box)}' >> "$HOME/timeflow-backup.log" 2>&1 # timeflow-backup\n`
+/** 예약(글자 그대로)을 두고 설치 스크립트를 돌린다. table이 undefined면 예약이 없는 계정이다. */
+const install = (box, table, env) => {
+  assert.ok(existsSync(join(box.root, 'bin/crontab')), '가짜 crontab이 없으면 돌리지 않는다')
+  if (table !== undefined) writeFileSync(join(box.root, 'crontab'), table)
+  const writes = () => box.log('cron-writes').split('\n').filter(Boolean).length, before = writes()
+  const result = box.run('install-backup-cron.sh', [], env)
+  assert.ok(!result.output.includes(WEBHOOK), '웹훅 주소를 출력하지 않는다')
+  return { status: result.status, output: result.output, writes: writes() - before, table: box.log('crontab') }
+}
+/** 아무것도 쓰지 않고 1로 끝났는지 본다. */
+const refused = (result, table) => assert.deepEqual([result.status, result.writes, result.table], [1, 0, table], result.output)
+
+test('예약이 없으면 한 줄을 등록하고, 다시 실행해도 그대로다', shell, (t) => {
+  for (const folder of ['', '한글 저장소']) {
+    const box = sandbox(t, WATCHED, folder)
+    const first = install(box)
+    assert.deepEqual([first.status, first.writes, first.table], [0, 1, cronLine(box)], first.output)
+    assert.ok(first.output.includes(cronLine(box)) && !first.output.includes(NO_ALERT), first.output)
+    assert.equal(statSync(join(box.root, 'infra/deploy/backups')).mode & 0o777, 0o755)
+    const second = install(box)
+    assert.deepEqual([second.status, second.writes, second.table], [0, 0, cronLine(box)], second.output)
+    assert.match(second.output, /이미 등록돼 있어요/)
+  }
+})
+
+test('다른 예약은 글자까지 그대로 둔다', shell, (t) => {
+  const others = 'MAILTO=""\n# 매일  밤\t보고서\n5 1 * * *\techo  "50\\%"  \\n > /tmp/x\n\n#0 4 * * * sh scripts/deploy/backup.sh\n*/5 * * * * true'
+  const box = sandbox(t, WATCHED), result = install(box, others)
+  assert.deepEqual([result.status, result.writes, result.table], [0, 1, `${others}\n${cronLine(box)}`], result.output)
+})
+
+test('이 저장소의 백업 예약이 있으면 시각이 달라도 쓰지 않는다', shell, (t) => {
+  for (const quote of ['"', "'", '']) {
+    const box = sandbox(t, WATCHED), table = `30 2 * * 1 sh ${quote}${repoScript(box)}${quote}\n`
+    const result = install(box, table)
+    assert.deepEqual([result.status, result.writes, result.table], [0, 0, table], result.output)
+  }
+})
+
+test('직접 적은 백업 예약이 있으면 보여 주고 바꾸지 않는다', shell, (t) => {
+  const box = sandbox(t, WATCHED)
+  for (const line of ['0 3 * * * cd /opt/x && sh scripts/deploy/backup.sh', `0 3 * * * sh '${repoScript(box)}.old'`]) {
+    // 없어진 저장소의 줄이 함께 있어도 교체하지 않는다
+    const table = `15 3 * * 0 ${GONE}\n${line}\n`, result = install(box, table)
+    refused(result, table)
+    assert.ok(result.output.includes(line) && !result.output.includes('이미 등록'), result.output)
+  }
+})
+
+test('없어진 저장소를 가리키는 줄은 앞 줄의 시각으로 하나만 남긴다', shell, (t) => {
+  const box = sandbox(t, WATCHED), first = `15 3 * * 0 ${GONE}`, second = `@daily ${GONE.replace('timebar', 'other')}`
+  const both = install(box, `1 1 * * * a\n${first}\n2 2 * * * b\n${second}\n3 3 * * * c\n`)
+  assert.deepEqual([both.status, both.writes, both.table], [0, 1, `1 1 * * * a\n${cronLine(box, '15 3 * * 0')}2 2 * * * b\n3 3 * * * c\n`], both.output)
+  assert.ok(both.output.includes(first) && both.output.includes(second), both.output)
+  const daily = install(box, `${second}\n`)
+  assert.deepEqual([daily.status, daily.writes, daily.table], [0, 1, cronLine(box, '@daily')], daily.output)
+})
+
+test('다른 저장소일 수 있는 태그 줄이 있으면 바꾸지 않는다', shell, (t) => {
+  const box = sandbox(t, WATCHED), other = sandbox(t)
+  for (const line of [cronLine(other), '0 4 * * * true # timeflow-backup\n']) {
+    const table = `15 3 * * 0 ${GONE}\n${line}`, result = install(box, table)
+    refused(result, table)
+    assert.ok(result.output.includes(line), result.output)
+  }
+})
+
+test('지금 예약을 읽지 못하면 아무것도 쓰지 않는다', shell, (t) => {
+  const table = '1 1 * * * a\n', result = install(sandbox(t, WATCHED), table, { CRON_ERROR: 'not allowed' })
+  refused(result, table)
+  assert.match(result.output, /not allowed/)
+})
+
+test('감시나 웹훅이 꺼져 있으면 이미 등록된 때에도 알려 준다', shell, (t) => {
+  for (const dotenv of [`COMPOSE_PROFILES=watchdog\nALERT_DISCORD_WEBHOOK_URL=${WEBHOOK}\n`, 'COMPOSE_PROFILES=watch\nALERT_DISCORD_WEBHOOK_URL=\n', 'MYSQL_PASSWORD=fake\n']) {
+    const box = sandbox(t, dotenv)
+    for (const writes of [1, 0]) {
+      const result = install(box)
+      assert.deepEqual([result.status, result.writes], [0, writes], result.output)
+      assert.ok(result.output.includes(NO_ALERT), result.output)
+    }
+  }
+})
+
+test('준비되지 않은 저장소에서는 등록하지 않는다', shell, (t) => {
+  refused(install(sandbox(t)), '')
+  // cron이 다르게 읽는 글자가 경로에 있다
+  for (const folder of ['50%', "it's"]) refused(install(sandbox(t, WATCHED, folder)), '')
+  const box = sandbox(t, WATCHED)
+  looseBackups(box.root)
+  writeFileSync(join(box.root, 'bin/chmod'), `#!/bin/sh\n${CANNOT_NARROW}`)
+  chmodSync(join(box.root, 'bin/chmod'), 0o755)
+  refused(install(box), '')
+  assert.equal(statSync(join(box.root, 'infra/deploy/backups')).mode & 0o777, 0o700)
 })
