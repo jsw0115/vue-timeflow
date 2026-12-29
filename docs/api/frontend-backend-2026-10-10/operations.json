@@ -1526,26 +1526,6 @@
     "externalBoundary": false
   },
   {
-    "method": "DELETE",
-    "route": "/api/admin/users/{id}",
-    "parameters": [
-      {
-        "name": "id",
-        "type": "String",
-        "location": "path",
-        "required": true
-      }
-    ],
-    "status": 204,
-    "responseType": "void",
-    "controller": "AdminController",
-    "kind": "서비스 연결",
-    "implementationStatus": "서비스 연결 · 검증 범위 별도",
-    "public": false,
-    "responseSchema": {},
-    "externalBoundary": false
-  },
-  {
     "method": "GET",
     "route": "/api/admin/users/{id}",
     "parameters": [
@@ -1612,7 +1592,7 @@
       },
       "required": [],
       "additionalProperties": false,
-      "description": "정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다."
+      "description": "정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때와 계정을 삭제할 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, DEC-420, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 삭제한 계정은 최고 관리자가 자료를 지우기 전에 ACTIVE로만 바꾼다. 닉네임 변경·재삭제·정지와 탈퇴로 닫힌 계정은 409다. 되살린 계정은 일반 계정이며 역할은 다시 준다. status 없이 nickname만 보내면 상태와 로그인은 그대로다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다."
     },
     "responseSchema": {
       "$ref": "#/components/schemas/AdminUser"

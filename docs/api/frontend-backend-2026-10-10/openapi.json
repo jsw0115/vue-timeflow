@@ -4852,97 +4852,6 @@
       }
     },
     "/api/admin/users/{id}": {
-      "delete": {
-        "operationId": "AdminController_delete__api_admin_users__id_",
-        "tags": [
-          "AdminController"
-        ],
-        "summary": "DELETE /api/admin/users/{id}",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "본문 없음."
-          },
-          "400": {
-            "description": "입력 검증 오류.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "인증 필요 또는 폐기된 토큰.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "역할·회원 권한 부족.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "없음·타인 리소스·만료.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "버전·현재 상태 충돌.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "428": {
-            "description": "2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
-        "x-source": "AdminController.java",
-        "x-admin-required": true,
-        "x-test-evidence": "verification.md"
-      },
       "get": {
         "operationId": "AdminController_get__api_admin_users__id_",
         "tags": [
@@ -5109,7 +5018,7 @@
                 },
                 "required": [],
                 "additionalProperties": false,
-                "description": "정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다."
+                "description": "정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때와 계정을 삭제할 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, DEC-420, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 삭제한 계정은 최고 관리자가 자료를 지우기 전에 ACTIVE로만 바꾼다. 닉네임 변경·재삭제·정지와 탈퇴로 닫힌 계정은 409다. 되살린 계정은 일반 계정이며 역할은 다시 준다. status 없이 nickname만 보내면 상태와 로그인은 그대로다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다."
               }
             }
           }

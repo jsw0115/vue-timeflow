@@ -57,7 +57,7 @@ class MentorAccountLifecycleTest {
 
     @Test void deleteRevokesAndPurges() {
         approvedWithPending();
-        admin.deleteUser(mentor.getId());
+        admin.updateUser(mentor.getId(), Map.of("status", "DELETED", "currentPassword", PASSWORD));
         assertRevokedAndPurged();
     }
 
@@ -112,7 +112,6 @@ class MentorAccountLifecycleTest {
                 MentorApplicationService.class.getMethod("apply", String.class, String.class, String.class, String.class, boolean.class, List.class),
                 MentorApplicationService.class.getMethod("cancel", String.class),
                 AdminService.class.getMethod("updateUser", String.class, Map.class),
-                AdminService.class.getMethod("deleteUser", String.class),
                 WithdrawalService.class.getMethod("request", String.class, Map.class))) {
             var tx = method.getAnnotation(Transactional.class);
             assertNotNull(tx, method.getName());

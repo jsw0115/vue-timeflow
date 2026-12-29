@@ -4,7 +4,9 @@ package kr.timebar.diary.operations;
 import tools.jackson.databind.ObjectMapper;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.auth.dto.MeResponse;
+import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ApiExceptionHandler;
+import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.contract.AdminController;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureTestConfig;
@@ -39,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringJUnitConfig(FeatureTestConfig.class)
 class AdminRolesTest {
     private static final String PASSWORD = "right-pass-1", HASH = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(4).encode(PASSWORD);
+    private static final Map<String,Object> DELETE = Map.of("status", "DELETED", "currentPassword", PASSWORD), RESTORE = Map.of("status", "ACTIVE", "currentPassword", PASSWORD);
     @Autowired AdminService admin;
     @Autowired UserRepository users;
     @Autowired RefreshTokenRepository tokens;
@@ -95,7 +98,7 @@ class AdminRolesTest {
         mvc.perform(put("/api/admin/users/" + member.getId()).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"SUSPENDED\"}")).andExpect(status().isOk());
         assertEquals(UserStatus.SUSPENDED, member.getStatus());
         mvc.perform(put("/api/admin/users/" + member.getId()).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\"}")).andExpect(status().isOk());
-        mvc.perform(delete("/api/admin/users/" + member.getId())).andExpect(status().isForbidden());
+        mvc.perform(put("/api/admin/users/" + member.getId()).contentType(MediaType.APPLICATION_JSON).content(withPassword("{\"status\":\"DELETED\"}"))).andExpect(status().isForbidden());
         mvc.perform(put("/api/admin/users/" + content.getId()).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"SUSPENDED\"}")).andExpect(status().isForbidden());
         mvc.perform(post("/api/admin/users/" + content.getId() + "/force-logout")).andExpect(status().isForbidden());
         mvc.perform(post("/api/admin/users").contentType(MediaType.APPLICATION_JSON).content(withPassword("{\"email\":\"new@example.test\",\"nickname\":\"새\",\"password\":\"Strong-pass-1\"}"))).andExpect(status().isForbidden());
@@ -161,7 +164,7 @@ class AdminRolesTest {
         for (Runnable keeps : List.<Runnable>of(
                 () -> admin.updateUser(member.getId(), Map.of("status", "SUSPENDED")), () -> admin.updateUser(second.getId(), Map.of("nickname", "바뀜")),
                 () -> admin.updateUser(second.getId(), Map.of("status", "ACTIVE")), () -> admin.updateRoles(second.getId(), Map.of("roles", all, "currentPassword", PASSWORD)),
-                () -> admin.updateRoles(content.getId(), Map.of("roles", List.of(), "currentPassword", PASSWORD)), () -> admin.deleteUser(member.getId()))) {
+                () -> admin.updateRoles(content.getId(), Map.of("roles", List.of(), "currentPassword", PASSWORD)), () -> admin.updateUser(member.getId(), DELETE))) {
             clearInvocations(users);
             keeps.run();
             verify(users, times(2)).findByIdForUpdate(any());
@@ -176,6 +179,80 @@ class AdminRolesTest {
         // 최고 관리자 수가 줄지 않으므로 그대로 받는다(IMP-067 (5))
         assertEquals("또 바뀜", second.getNickname());
         assertEquals(UserStatus.SUSPENDED, second.getStatus());
+    }
+
+    /** 닉네임만 바꾸면 상태와 로그인은 그대로다(DEC-420). */
+    @Test void nicknameOnlyKeepsTheStatusAndTheLogin() {
+        as(superAdmin);
+        for (var status : List.of(UserStatus.ACTIVE, UserStatus.SUSPENDED)) {
+            member.changeAdminState(UserRole.USER, status);
+            long version = member.getAuthVersion();
+            admin.updateUser(member.getId(), Map.of("nickname", "새 이름 " + status));
+            assertEquals("새 이름 " + status, member.getNickname());
+            assertEquals(status, member.getStatus());
+            assertEquals(version, member.getAuthVersion());
+        }
+        verify(tokens, never()).revokeAllActiveByUserId(eq(member.getId()), any());
+    }
+
+    /** 삭제한 계정은 최고 관리자가 활성으로만 바꾼다(DEC-420). */
+    @Test void aDeletedAccountOnlyGoesBackToActiveBySuperAdmin() {
+        as(superAdmin);
+        admin.updateUser(member.getId(), DELETE);
+        var deletedAt = java.time.LocalDateTime.of(2026, 11, 2, 9, 0);
+        org.springframework.test.util.ReflectionTestUtils.setField(member, "deletedAt", deletedAt);
+        long version = member.getAuthVersion();
+        for (var body : List.<Map<String,Object>>of(DELETE, Map.of("status", "SUSPENDED"), Map.of("nickname", "바뀜"), Map.of("nickname", "바뀜", "status", "ACTIVE")))
+            assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> admin.updateUser(member.getId(), body)).errorCode(), body.toString());
+        as(ops);
+        for (String status : List.of("ACTIVE", "SUSPENDED"))
+            assertEquals(ErrorCode.FORBIDDEN, assertThrows(ApiException.class, () -> admin.updateUser(member.getId(), Map.of("status", status))).errorCode(), status);
+        assertEquals(List.of(UserStatus.DELETED, deletedAt, version, "member"), List.of(member.getStatus(), member.getDeletedAt(), member.getAuthVersion(), member.getNickname()));
+
+        as(superAdmin);
+        admin.updateUser(member.getId(), Map.of("status", "ACTIVE"));
+        assertTrue(member.isActive());
+        assertNull(member.getDeletedAt());
+    }
+
+    /** 되살린 계정은 일반 계정이다. 관리자 역할은 다시 준다(DEC-420). */
+    @Test void aRestoredAccountIsAnOrdinaryAccount() {
+        var oldAdmin = account("old-admin", UserRole.ADMIN); // 역할 행이 없는 예전 관리자
+        roles.replace(content.getId(), EnumSet.of(AccountRole.ADMIN_CONTENT, AccountRole.MENTOR), null);
+        as(superAdmin);
+        for (var target : List.of(oldAdmin, content)) {
+            admin.updateUser(target.getId(), DELETE);
+            var row = admin.updateUser(target.getId(), RESTORE);
+            assertEquals(List.of("ACTIVE", "USER", List.of()), List.of(row.get("status"), row.get("role"), row.get("roles")));
+            assertEquals(UserRole.USER, target.getRole());
+            assertEquals(Set.of(), roles.effective(target));
+        }
+        admin.updateRoles(content.getId(), Map.of("roles", List.of("ADMIN_CONTENT"), "currentPassword", PASSWORD));
+        assertEquals(EnumSet.of(AccountRole.ADMIN_CONTENT), roles.effective(content));
+    }
+
+    /** 정지는 역할을 지우지 않는다. */
+    @Test void liftingASuspensionKeepsTheRoles() {
+        as(superAdmin);
+        admin.updateUser(content.getId(), Map.of("status", "SUSPENDED"));
+        admin.updateUser(content.getId(), RESTORE);
+        assertEquals(UserRole.ADMIN, content.getRole());
+        assertEquals(EnumSet.of(AccountRole.ADMIN_CONTENT), roles.effective(content));
+    }
+
+    /** 탈퇴로 닫힌 계정은 되살리지 않는다. 탈퇴 신청 중인 계정은 신청을 둔 채 되살린다(DEC-420). */
+    @Test void anAccountClosedByWithdrawalIsNotRestored() {
+        as(superAdmin);
+        member.requestWithdrawal();
+        admin.updateUser(member.getId(), DELETE);
+        admin.updateUser(member.getId(), RESTORE);
+        assertEquals(UserStatus.ACTIVE, member.getStatus());
+        assertNotNull(member.getWithdrawalRequestedUtc());
+
+        admin.updateUser(member.getId(), DELETE);
+        org.springframework.test.util.ReflectionTestUtils.setField(member, "withdrawalRequestedUtc", java.time.Instant.now().minus(java.time.Duration.ofDays(31)));
+        assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> admin.updateUser(member.getId(), RESTORE)).errorCode());
+        assertEquals(UserStatus.DELETED, member.getStatus());
     }
 
     /** 탈퇴로 닫혀도 저장된 상태는 ACTIVE로 남으므로 화면이 구분할 칸을 따로 준다(IMP-063 (2)). */

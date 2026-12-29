@@ -191,7 +191,7 @@ class AccountRowConcurrencyTest {
     @Test void adminNicknameChangeKeepsAPasswordChange() throws Exception {
         var boss = account(UserRole.ADMIN); var user = account(UserRole.USER);
         assertEquals("OK", overlapped(user, PASSWORD_CHANGE, as(boss, () -> admin.updateUser(user.getId(), Map.of("nickname", "바뀜")))));
-        assertRow(user, NEXT, 2, UserRole.USER, UserStatus.ACTIVE);
+        assertRow(user, NEXT, 1, UserRole.USER, UserStatus.ACTIVE);
     }
 
     @Test void adminForceLogoutKeepsAPasswordChange() throws Exception {

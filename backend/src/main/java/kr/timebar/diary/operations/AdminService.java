@@ -111,7 +111,8 @@ public class AdminService {
     /**
      * 정지·복구는 운영·CS도, 삭제와 닉네임 변경은 최고 관리자만 한다(DEC-51).
      * 관리자 역할이 있는 계정은 최고 관리자만 정지·삭제할 수 있다. 자기 계정은 활성 상태를 유지한다.
-     * 관리자 역할이 있는 계정을 다시 ACTIVE로 바꿀 때는 현재 비밀번호를 확인한다(DEC-194).
+     * 관리자 역할이 있는 계정을 다시 ACTIVE로 바꿀 때와 계정을 삭제할 때는 현재 비밀번호를 확인한다(DEC-194, DEC-420).
+     * 삭제한 계정은 최고 관리자가 활성으로만 바꾸고, 되살린 계정은 일반 계정이다. 닉네임만 바꾸면 상태와 로그인은 그대로다(DEC-420).
      */
     // createAccount와 같다. 첫 쓰기(account.changeProfile) 뒤에는 ApiException을 던지지 않는다
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
@@ -123,20 +124,23 @@ public class AdminService {
         UserStatus status = account.getStatus();
         if (body.get("status") != null) { try { status = UserStatus.valueOf(body.get("status").toString()); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 상태입니다."); } }
         if (account.getPurgedUtc() != null) throw new ApiException(ErrorCode.CONFLICT, "자료를 지운 계정은 되돌리거나 고칠 수 없습니다.");
-        boolean superOnly = body.get("nickname") != null || status == UserStatus.DELETED;
+        boolean deleted = account.getStatus() == UserStatus.DELETED;
+        boolean superOnly = body.get("nickname") != null || status == UserStatus.DELETED || deleted;
         var mine = superOnly ? require() : require(OPS);
         guardAdminTarget(mine, account);
         if (id.equals(CurrentUser.id()) && status != UserStatus.ACTIVE) throw new ApiException(ErrorCode.CONFLICT, "자신의 활성 상태는 유지해야 합니다.");
+        if (deleted && (body.get("nickname") != null || status != UserStatus.ACTIVE)) throw new ApiException(ErrorCode.CONFLICT, "삭제한 계정은 활성으로 되살리기만 할 수 있습니다.");
+        if (deleted && account.isClosedByWithdrawal()) throw new ApiException(ErrorCode.CONFLICT, "탈퇴로 닫힌 계정은 되살릴 수 없습니다.");
         if (closes && roles.effective(account).contains(AccountRole.SUPER_ADMIN)) requireOtherSuperAdmin(account, locked.values());
-        if (account.getStatus() != UserStatus.ACTIVE && status == UserStatus.ACTIVE && AccountRole.hasAdmin(roles.effective(account))) confirmPassword(locked.get(CurrentUser.id()), body, "상태 변경");
+        boolean revivesAdmin = account.getStatus() != UserStatus.ACTIVE && status == UserStatus.ACTIVE && AccountRole.hasAdmin(roles.effective(account));
+        if (revivesAdmin || status == UserStatus.DELETED) confirmPassword(locked.get(CurrentUser.id()), body, "상태 변경");
         if (body.get("nickname") != null) { String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다."); account.changeProfile(nickname); }
         if (status == UserStatus.DELETED) twoFactor.deleteAll(id);
         if (closes) mentors.revokeAll(id, CurrentUser.id(), Instant.now()); // 다시 ACTIVE로 바꿔도 선배 자격은 돌아오지 않는다
-        account.changeAdminState(account.getRole(), status); revoke(account);
+        if (deleted) roles.replace(id, Set.of(), CurrentUser.id());
+        if (body.get("status") != null) { account.changeAdminState(deleted ? UserRole.USER : account.getRole(), status); revoke(account); }
         audit("USER_UPDATE", id, Map.of("status", status.name())); return userResponse(account);
     }
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void deleteUser(String id) { updateUser(id, Map.of("status", "DELETED")); }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void logout(String id) { var account = lockedWithActor(id, false).get(id); var mine = require(OPS); guardAdminTarget(mine, account); account.invalidateSessions(); revoke(account); audit("FORCE_LOGOUT", id, Map.of()); }
     /**
