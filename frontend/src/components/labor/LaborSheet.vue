@@ -347,7 +347,7 @@ function conflictRows(mine, latest) {
         </div>
         <p v-if="!priced && rates.status !== 'loading'" class="labor-money">
           <template v-if="rates.status === 'error'">{{ tr('단가를 불러오지 못해 금액을 숨겼어요. 저장한 단가는 그대로예요.') }} <TbButton variant="ghost" @click="loadRates">{{ tr('다시 시도') }}</TbButton></template>
-          <template v-else>{{ tr('금액 표시는 업무 리포트의 공수 탭에서 켜요.') }} <RouterLink to="/work">{{ tr('업무 리포트') }}</RouterLink></template>
+          <template v-else>{{ tr('금액 표시는 업무 리포트의 공수 탭에서 켜요.') }} <RouterLink class="inline-link" to="/work">{{ tr('업무 리포트') }}</RouterLink></template>
         </p>
 
         <section class="card list labor-list" :inert="busy" :aria-label="tr('공수 항목')">

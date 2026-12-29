@@ -141,7 +141,7 @@ async function exportDoc(doc, kind) {
       <p v-if="period.summary.needsSplit || period.summary.unknown" class="history-note">
         <span v-if="period.summary.needsSplit">{{ tr('나누지 않은 날 {n}일은 합계에 없어요.', { n: period.summary.needsSplit }) }}</span>
         <span v-if="period.summary.unknown">{{ tr('미확인 {n}일: 근무일인데 기록이 없어요.', { n: period.summary.unknown }) }}</span>
-        <RouterLink to="/work">{{ tr('업무 리포트에서 점검') }}</RouterLink>
+        <RouterLink class="inline-link" to="/work">{{ tr('업무 리포트에서 점검') }}</RouterLink>
       </p>
       <ReportTable v-if="projects.length" :caption="tr('프로젝트별 누적 MD')" :columns="columns" :rows="rows">
         <template #tasks="{ row }"><span class="history-tasks">{{ row.tasks }}</span></template>

@@ -600,3 +600,11 @@ test('달 옮기기 단추의 아이콘은 있는 이름이다', async () => {
   assert.deepEqual(names, ['chevronLeft', 'chevronRight'])
   for (const name of names) assert.ok(ICON_PATHS[name], name)
 })
+
+test('본문 속 링크는 공용 inline-link 모양을 쓴다(RouterLink는 빈 class를 붙여 기본 링크 규칙에 걸리지 않는다)', () => {
+  for (const file of [SHEET, 'components/workhistory/WorkHistoryPanel.vue']) {
+    const links = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8').match(/<RouterLink [^>]*>/g)
+    assert.ok(links?.length, file)
+    for (const link of links) assert.match(link, /class="inline-link"/, `${file} ${link}`)
+  }
+})
