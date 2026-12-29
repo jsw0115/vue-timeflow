@@ -1,9 +1,9 @@
 <script setup>
 // 커뮤니티 관리의 "선배" 탭. 대기 중인 선배 신고를 숨김·경고·자격 해제·무시로 처리한다. 권한과 규칙은 서버가 확인한다.
 // 신고자는 받지 않고, 익명 작성자는 "작성자 확인"을 누른 동안에만 이 화면에 둔다(서버가 감사 기록을 남긴다).
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bodyLocale, tr } from '../../store/locale'
-import { adminRequest } from '../../features/admin/admin.js'
+import { adminRequest, adminVerify } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import { session } from '../../features/auth/session.js'
 import { formatDate } from '../../features/i18n/locale.mjs'
@@ -15,8 +15,8 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
 
 const CONFIRMS = {
-  HIDE: { title: '신고된 내용을 숨길까요?', description: '다른 사람에게 보이지 않게 되고, 이 화면에서 되돌릴 수 없어요.', confirmLabel: '숨김' },
-  REVOKE: { title: '작성자의 선배 자격을 해제할까요?', description: '신고된 내용을 숨기고 선배 자격과 대기 중인 신청을 없애요. 되돌릴 수 없어요.', confirmLabel: '자격 해제' },
+  HIDE: { title: '신고된 내용을 숨길까요?', description: '다른 사람에게 보이지 않게 되고, 글을 숨기면 거기에 달린 답변과 댓글도 안 보여요. 이 화면에서 되돌릴 수 없어요.', confirmLabel: '숨김' },
+  REVOKE: { title: '작성자의 선배 자격을 해제할까요?', description: '신고된 내용을 숨기고 선배 자격과 대기 중인 신청을 없애요. 글을 숨기면 거기에 달린 답변과 댓글도 안 보여요. 되돌릴 수 없어요.', confirmLabel: '자격 해제' },
 }
 const client = createMentorReportClient({ request: adminRequest })
 const owner = session.userId
@@ -46,11 +46,22 @@ async function load() {
   }
 }
 onMounted(load)
+/** 사용자가 다시 읽을 때는 지난 안내를 지운다. 처리 뒤의 load()는 결과 안내를 남긴다. */
+function reload() {
+  listError.value = notice.value = ''
+  load()
+}
+// 코드를 다시 확인했으면 428 안내를 지운다
+watch(() => adminVerify.done, (done) => { if (done) listError.value = '' })
 const date = (value) => formatDate(value, bodyLocale.value, { year: 'numeric', month: 'long', day: 'numeric' })
 const author = (row) => row.author ?? authors.value[row.id]
+const needsCheck = (row) => row.anonymous && !row.authorChecked && !authors.value[row.id]
+/** 같은 버튼이 행마다 있어, 화면의 글자를 앞에 두고 몇 번째 신고인지 덧붙인다. */
+const named = (action, row, index) => tr('{action}: {n}번째 신고, {kind}, {reason}', { action: tr(action), n: index + 1, kind: tr(KINDS[row.targetKind]), reason: tr(row.reason) })
 
 async function check(row) {
   if (busy.value) return
+  const refocus = listFocus('.mr-check', '.mr-heading')
   busy.value = 'author:' + row.id
   listError.value = notice.value = ''
   try {
@@ -61,11 +72,14 @@ async function check(row) {
     listError.value = adminErrorText(error)
     if (error.status === 409 || error.status === 404) await load()
   } finally { busy.value = '' }
+  // 확인 버튼은 사라진다. 이어서 할 수 있는 그 행의 자격 해제로 옮긴다
+  await nextTick()
+  await refocus(`#mr-revoke-${row.id}`)
 }
 
 async function handle(row, action) {
   if (busy.value) return
-  const refocus = listFocus('.mr-ignore button, button.mr-ignore', '.mr-heading')
+  const refocus = listFocus(`.mr-${action.toLowerCase()}`, '.mr-heading')
   const confirm = CONFIRMS[action]
   if (confirm && !(await tbConfirm({ tone: 'destructive', title: tr(confirm.title), description: tr(confirm.description), confirmLabel: tr(confirm.confirmLabel) }))) return
   if (stale() || busy.value) return
@@ -95,13 +109,13 @@ async function handle(row, action) {
   <template v-else>
     <div class="mr-tools">
       <TbBadge variant="status" :label="tr('처리 대기 {n}건', { n: rows.length })" />
-      <TbButton @click="load">{{ tr('새로 불러오기') }}</TbButton>
+      <TbButton @click="reload">{{ tr('새로 불러오기') }}</TbButton>
     </div>
     <p v-if="notice" class="mr-note" role="status">{{ notice }}</p>
     <p v-if="listError" class="mr-error" role="alert">{{ tr(listError) }}</p>
     <TbStateView v-if="!rows.length" state="empty" :title="tr('처리할 선배 신고가 없어요')" :body="tr('팁·질문·답변·프로필이 신고되면 여기에 보여요.')" />
     <ul v-else class="mr-list" :aria-label="tr('선배 신고')">
-      <li v-for="row in rows" :key="row.id" class="card mr-item">
+      <li v-for="(row, index) in rows" :key="row.id" class="card mr-item">
         <p class="mr-meta">{{ tr(KINDS[row.targetKind]) }} · {{ tr(row.reason) }} · {{ date(row.createdAt) }}</p>
         <h4 v-if="row.title">{{ row.title }}</h4>
         <p v-if="row.body" class="mr-body">{{ row.body }}</p>
@@ -110,13 +124,15 @@ async function handle(row, action) {
           <TbBadge v-if="row.anonymous" variant="status" :label="tr('익명')" />
           <span v-if="author(row)">{{ tr('작성자: {name}', { name: author(row).nickname || tr('계정 {id}', { id: author(row).userId.slice(0, 8) }) }) }}</span>
         </p>
-        <p v-if="row.anonymous && !row.authorChecked && !authors[row.id]" :id="'mr-why-' + row.id" class="mr-note">{{ tr('작성자를 확인한 뒤에 자격을 해제할 수 있어요. 확인한 기록은 감사 로그에 남아요.') }}</p>
+        <p v-if="!row.purged && needsCheck(row)" class="mr-note">{{ tr('작성자를 확인한 뒤에 자격을 해제할 수 있어요. 확인한 기록은 감사 로그에 남아요.') }}</p>
         <div class="mr-actions">
-          <TbButton v-if="row.anonymous && !authors[row.id]" :loading="busy === 'author:' + row.id" :disabled="Boolean(busy)" @click="check(row)">{{ tr('작성자 확인') }}</TbButton>
-          <TbButton :loading="busy === 'HIDE:' + row.id" :disabled="Boolean(busy)" @click="handle(row, 'HIDE')">{{ tr('숨김') }}</TbButton>
-          <TbButton :loading="busy === 'WARN:' + row.id" :disabled="Boolean(busy)" @click="handle(row, 'WARN')">{{ tr('경고') }}</TbButton>
-          <TbButton variant="destructive" :loading="busy === 'REVOKE:' + row.id" :disabled="Boolean(busy) || (row.anonymous && !row.authorChecked && !authors[row.id])" @click="handle(row, 'REVOKE')">{{ tr('자격 해제') }}</TbButton>
-          <TbButton class="mr-ignore" variant="ghost" :loading="busy === 'IGNORE:' + row.id" :disabled="Boolean(busy)" @click="handle(row, 'IGNORE')">{{ tr('무시') }}</TbButton>
+          <TbButton v-if="!row.purged && row.anonymous && !authors[row.id]" class="mr-check" :aria-label="named('작성자 확인', row, index)" :loading="busy === 'author:' + row.id" :disabled="Boolean(busy)" @click="check(row)">{{ tr('작성자 확인') }}</TbButton>
+          <TbButton class="mr-hide" :aria-label="named('숨김', row, index)" :loading="busy === 'HIDE:' + row.id" :disabled="Boolean(busy)" @click="handle(row, 'HIDE')">{{ tr('숨김') }}</TbButton>
+          <template v-if="!row.purged">
+            <TbButton class="mr-warn" :aria-label="named('경고', row, index)" :loading="busy === 'WARN:' + row.id" :disabled="Boolean(busy)" @click="handle(row, 'WARN')">{{ tr('경고') }}</TbButton>
+            <TbButton :id="'mr-revoke-' + row.id" class="mr-revoke" variant="destructive" :aria-label="named('자격 해제', row, index)" :loading="busy === 'REVOKE:' + row.id" :disabled="Boolean(busy) || needsCheck(row)" :disabled-reason="needsCheck(row) ? tr('작성자를 확인한 뒤에 자격을 해제할 수 있어요.') : undefined" @click="handle(row, 'REVOKE')">{{ tr('자격 해제') }}</TbButton>
+          </template>
+          <TbButton class="mr-ignore" variant="ghost" :aria-label="named('무시', row, index)" :loading="busy === 'IGNORE:' + row.id" :disabled="Boolean(busy)" @click="handle(row, 'IGNORE')">{{ tr('무시') }}</TbButton>
         </div>
       </li>
     </ul>

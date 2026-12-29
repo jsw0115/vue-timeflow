@@ -809,6 +809,10 @@
           "authorChecked": {
             "type": "boolean"
           },
+          "purged": {
+            "type": "boolean",
+            "description": "자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·WARN·REVOKE를 할 수 없다."
+          },
           "author": {
             "type": "object",
             "properties": {
@@ -841,6 +845,7 @@
           "body",
           "anonymous",
           "authorChecked",
+          "purged",
           "createdAt"
         ],
         "additionalProperties": false

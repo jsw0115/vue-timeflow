@@ -328,9 +328,9 @@ const mentorPending = object({
 const mentorRow = object({ userId: string(36), nickname: string(80), company: string(80), expiresAt: instant, reportCount: { ...integer(0), description: '이름이 보이는 글·답글·프로필이 받은 신고 수(상태와 상관없이). 익명 글은 세지 않는다.' }, withdrawing: boolean }, ['userId', 'nickname', 'company', 'expiresAt', 'reportCount', 'withdrawing'])
 const mentorReport = object({
   id: string(26), targetKind: choice('POST', 'REPLY', 'PROFILE'), targetId: string(36), reason: choice('광고·영업', '개인정보 요구', '부적절한 조언', '회사 기밀', '욕설'),
-  title: string(100), body: { type: ['string', 'null'], description: '대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열.' }, anonymous: boolean, authorChecked: boolean,
+  title: string(100), body: { type: ['string', 'null'], description: '대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열.' }, anonymous: boolean, authorChecked: boolean, purged: { ...boolean, description: '자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·WARN·REVOKE를 할 수 없다.' },
   author: { ...object({ userId: string(36), nickname: string(80) }, ['userId', 'nickname']), description: '익명이 아닐 때만 있다.' }, createdAt: instant
-}, ['id', 'targetKind', 'targetId', 'reason', 'body', 'anonymous', 'authorChecked', 'createdAt'])
+}, ['id', 'targetKind', 'targetId', 'reason', 'body', 'anonymous', 'authorChecked', 'purged', 'createdAt'])
 const mentorProfile = object({
   ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING', 'HIDDEN'),
   badge: object({ company: string(80), jobGroup: string(10), yearsBand: string(10), expiresAt: instant }, ['company', 'jobGroup', 'yearsBand', 'expiresAt'])
@@ -481,7 +481,7 @@ const operationNotes = {
   'POST /api/mentor/reports': '선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 모르는 사유·종류는 400, 정지 계정은 403.',
   'GET /api/admin/mentor/reports': '대기 중인 선배 신고(오래된 순). ADMIN_OPS만. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.',
   'POST /api/admin/mentor/reports/{id}/author': '익명 글의 작성자 확인. ADMIN_OPS만. 감사 로그 MENTOR_ANON_AUTHOR_VIEW(대상은 글·답글 ID)를 남긴다. 익명이 아니거나 처리한 신고, 자료를 지운 글은 409.',
-  'PUT /api/admin/mentor/reports/{id}': '신고 처리. ADMIN_OPS만. HIDE(채택한 답변이면 채택을 푼다, 지운 글은 그대로)·IGNORE·WARN(작성자에게 알림)·REVOKE(숨기고 선배 자격 해제). 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다. 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.',
+  'PUT /api/admin/mentor/reports/{id}': '신고 처리. ADMIN_OPS만. HIDE(채택한 답변이면 채택을 푼다. 작성자가 지운 글도 숨겨 답변·댓글까지 안 보인다. 지운 답글은 그대로)·IGNORE·WARN(작성자에게 알림)·REVOKE(숨기고 선배 자격 해제). HIDE로 숨겼거나 REVOKE하면 작성자에게 알린다. 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다(대상이 지워졌으면 이미 지워졌다고 알린다). 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.',
   'PUT /api/mentor/posts/{id}/accepted': '질문자가 답변 하나를 채택하거나 바꾸거나(replyId) 푼다(null). 질문자가 아니면 403, 팁이거나 이 질문의 보이는 답변이 아니면 400.',
   'PUT /api/mentor/posts/{id}': '내 글 고치기. 남의 글은 403, 없거나 보이지 않는 글은 404, version이 다르면 409. 팁은 선배 인증이 만료 전이고 탈퇴 신청 중이 아닐 때만 고친다. kind·anonymous는 바꿀 수 없고 보내면 400. 정지 계정은 403.',
   'DELETE /api/mentor/posts/{id}': '내 글 지우기. 행은 남기고 제목·본문을 비운다. 선배 인증이 끝났거나 탈퇴 신청 중이어도 된다. 남의 글은 403, 이미 지웠거나 숨긴 글은 404.',

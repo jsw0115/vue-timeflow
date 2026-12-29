@@ -40,6 +40,8 @@ class MentorReportTest {
     @Autowired FeatureStore store;
     @Autowired UserRepository users;
     @Autowired JdbcTemplate jdbc;
+    private static final String ACTED = "신고한 내용을 확인하고 조치했어요.", GONE = "신고한 내용은 이미 지워졌어요.",
+            KEPT = "신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요.";
     MentorTestAccounts accounts;
     MockMvc mvc;
     UserEntity asker, mentor, other, ops;
@@ -128,7 +130,7 @@ class MentorReportTest {
         assertEquals(Map.of("userId", mentor.getId(), "nickname", "선배닉"), rows.get(1).get("author"));
         assertEquals(false, rows.get(1).get("anonymous"));
         assertEquals("답글", rows.get(1).get("body"));
-        assertEquals(Set.of("id", "targetKind", "targetId", "reason", "title", "body", "anonymous", "authorChecked", "author", "createdAt"), rows.get(2).keySet());
+        assertEquals(Set.of("id", "targetKind", "targetId", "reason", "title", "body", "anonymous", "authorChecked", "purged", "author", "createdAt"), rows.get(2).keySet());
     }
 
     @Test void authorCheckIsAuditedWithoutAuthorId() throws Exception {
@@ -205,7 +207,7 @@ class MentorReportTest {
         assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM mentor_report WHERE target_id = ? AND status = 'DONE' AND action = 'HIDE' AND handler_id = ?", Integer.class, answer, ops.getId()));
         assertEquals(List.of(elsewhere), rows().stream().map(row -> row.get("id")).toList());
         for (var reporter : List.of(asker, other)) assertEquals(List.of("신고한 내용을 확인하고 조치했어요."), titles(reporter));
-        assertEquals(List.of(), titles(mentor));
+        assertEquals(List.of("운영 기준에 맞지 않아 내 선배 글이나 프로필을 숨겼어요. 이의가 있으면 문의로 알려 주세요."), titles(mentor));
         assertEquals(409, handle(first, "IGNORE").status());
         assertEquals(Map.of("action", "MENTOR_REPORT", "target", first, "actor", ops.getId(), "detail", Map.of("action", "HIDE")), audit("MENTOR_REPORT"));
 
@@ -214,14 +216,87 @@ class MentorReportTest {
         assertEquals("신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요.", titles(other).get(0));
     }
 
-    @Test void hidingADeletedQuestionKeepsItsAnswers() throws Exception {
-        String question = ask(asker, false), answer = reply(mentor, question, "ANSWER");
-        String report = report(other, "POST", question);
-        content.delete(asker.getId(), question);
+    @Test void hidingADeletedQuestionHidesItsAnswers() throws Exception {
+        for (String action : List.of("HIDE", "REVOKE")) {
+            String question = ask(mentor, false), answer = reply(other, question, "ANSWER");
+            String report = report(asker, "POST", question);
+            content.delete(mentor.getId(), question);
+            assertEquals(1, ((List<?>) content.get(asker.getId(), question).get("replies")).size());
+            as(ops);
+            assertEquals(200, handle(report, action).status());
+            assertEquals("HIDDEN", postStatus(question));
+            fails(ErrorCode.NOT_FOUND, () -> content.get(asker.getId(), question));
+            assertEquals("VISIBLE", jdbc.queryForObject("SELECT status FROM mentor_reply WHERE id = ?", String.class, answer));
+            assertEquals(ACTED, titles(asker).get(0));
+        }
+    }
+
+    @Test void deletedRepliesAndGoneTargetsDoNotClaimAction() throws Exception {
+        String question = ask(asker, false), answer = reply(mentor, question, "ANSWER"), comment = reply(mentor, question, "COMMENT");
+        String hide = report(asker, "REPLY", answer), ignore = report(other, "REPLY", comment);
+        content.deleteReply(mentor.getId(), answer);
+        content.deleteReply(mentor.getId(), comment);
         as(ops);
-        assertEquals(200, handle(report, "HIDE").status());
-        assertEquals("DELETED", postStatus(question));
-        assertEquals(List.of(answer), ((List<?>) content.get(other.getId(), question).get("replies")).stream().map(reply -> ((Map<?, ?>) reply).get("id")).toList());
+        assertEquals(200, handle(hide, "HIDE").status());
+        assertEquals("DELETED", jdbc.queryForObject("SELECT status FROM mentor_reply WHERE id = ?", String.class, answer));
+        assertEquals(List.of(GONE), titles(asker));
+        assertEquals(List.of(), titles(mentor));
+        assertEquals(200, handle(ignore, "IGNORE").status());
+        assertEquals(List.of(GONE), titles(other));
+    }
+
+    @Test void purgedAndMissingTargetsTellReportersTheyAreGone() throws Exception {
+        String purged = ask(asker, false);
+        String first = report(other, "POST", purged);
+        String second = report(other, "REPLY", reply(mentor, ask(other, false), "COMMENT"));
+        jdbc.update("UPDATE mentor_post SET status = 'DELETED', title = '', body = '', author_id = '' WHERE id = ?", purged);
+        jdbc.update("DELETE FROM mentor_reply");
+        as(ops);
+        assertEquals(true, rows().get(0).get("purged"));
+        assertEquals(true, rows().get(1).get("purged"));
+        assertEquals(200, handle(first, "HIDE").status());
+        assertEquals(200, handle(second, "IGNORE").status());
+        assertEquals(List.of(GONE, GONE), titles(other));
+    }
+
+    @Test void alreadyHiddenTargetsCountAsActionTaken() throws Exception {
+        String question = ask(asker, false), answer = reply(mentor, question, "ANSWER");
+        String onPost = report(other, "POST", question), onReply = report(asker, "REPLY", answer);
+        jdbc.update("UPDATE mentor_post SET status = 'HIDDEN' WHERE id = ?", question);
+        as(ops);
+        assertEquals(200, handle(onPost, "IGNORE").status());
+        assertEquals(200, handle(onReply, "HIDE").status());
+        assertEquals(List.of(ACTED), titles(other));
+        assertEquals(List.of(ACTED), titles(asker).stream().filter(ACTED::equals).toList());
+        assertFalse(titles(asker).contains(KEPT));
+    }
+
+    @Test void authorIsToldAboutHideAndRevokeWithoutTheReporter() throws Exception {
+        String anonymous = ask(asker, true);
+        String hide = report(other, "POST", anonymous);
+        as(ops);
+        assertEquals(200, handle(hide, "HIDE").status());
+        assertEquals(List.of("운영 기준에 맞지 않아 내 선배 글이나 프로필을 숨겼어요. 이의가 있으면 문의로 알려 주세요."), titles(asker));
+        assertEquals("/settings/support", notifications(asker).get(0).get("link"));
+        assertNoTrace(notifications(asker).toString(), other);
+        assertEquals(List.of(), titles(mentor));
+
+        String revoke = report(other, "POST", tip(mentor));
+        as(ops);
+        assertEquals(200, handle(revoke, "REVOKE").status());
+        assertEquals(List.of("운영 기준에 맞지 않아 내 선배 글이나 프로필을 숨기고 선배 자격을 해제했어요. 이의가 있으면 문의로 알려 주세요."), titles(mentor));
+        assertNoTrace(notifications(mentor).toString(), other);
+    }
+
+    @Test void anotherAdminsAuthorCheckDoesNotCount() throws Exception {
+        String anonymous = ask(mentor, true);
+        String report = report(other, "POST", anonymous);
+        as(ops);
+        assertEquals(200, send(post("/api/admin/mentor/reports/" + report + "/author"), null).status());
+        as(admin("다른운영자", AccountRole.ADMIN_OPS));
+        assertEquals(409, handle(report, "REVOKE").status());
+        assertEquals("VISIBLE", postStatus(anonymous));
+        assertTrue(mentors.approval(mentor.getId()).isPresent());
     }
 
     @Test void hideProfileCannotBeUndoneByOwner() throws Exception {

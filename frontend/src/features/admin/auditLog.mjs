@@ -39,6 +39,8 @@ const DETAIL_VALUES = {
   action: { REMOVE: '글 삭제', HIDE: '가리기', RESOLVE: '조치함', IGNORE: '문제없음', WARN: '경고', REVOKE: '자격 해제' },
   method: { APP: '인증 앱', RECOVERY: '복구 코드' },
 }
+// 선배 신고의 결정은 그 화면의 버튼 이름으로 보인다(커뮤니티의 같은 코드는 그대로)
+const MENTOR_DECISIONS = { HIDE: '숨김', IGNORE: '무시' }
 const DETAIL_NAMES = { role: '역할', status: '상태', action: '처리', added: '준 역할', removed: '뺀 역할', method: '확인 방법', recoveryLeft: '남은 복구 코드', userId: '대상 계정', fileId: '파일 ID' }
 // 역할 변경(S1)의 added·removed는 역할 목록이다. 화면 이름으로 잇고, 비었으면 '없음'이다
 const listText = (values, t) => (values.length ? values.map((id) => t(roleLabel(id))).join(' · ') : t('없음'))
@@ -46,8 +48,9 @@ const listText = (values, t) => (values.length ? values.map((id) => t(roleLabel(
 /** 한 행을 화면 값으로 바꾼다. t는 상세(detail) 문구의 번역(기본 한국어)이다. 분류·동작 이름은 필터·CSV가 쓰는 한국어 값 그대로 두고 화면에서 옮긴다. */
 export function describeAudit(row, t = korean) {
   const known = AUDIT_ACTIONS[row?.action]
+  const word = (key, value) => (row.action === 'MENTOR_REPORT' && key === 'action' && MENTOR_DECISIONS[value]) || DETAIL_VALUES[key]?.[value] || String(value)
   const detail = row?.detail && typeof row.detail === 'object' && !Array.isArray(row.detail)
-    ? Object.entries(row.detail).map(([key, value]) => `${t(DETAIL_NAMES[key] ?? key)}: ${Array.isArray(value) ? listText(value, t) : t(DETAIL_VALUES[key]?.[value] ?? String(value))}`).join(', ')
+    ? Object.entries(row.detail).map(([key, value]) => `${t(DETAIL_NAMES[key] ?? key)}: ${Array.isArray(value) ? listText(value, t) : t(word(key, value))}`).join(', ')
     : ''
   return { category: known?.category ?? '기타', label: known?.label ?? String(row?.action ?? ''), detail, at: String(row?.createdAt ?? '').replace('T', ' ').slice(0, 19) }
 }

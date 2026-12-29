@@ -151,12 +151,12 @@ class MentorDeletionTest {
 
         helpful("TIP", theirs, asker);
         helpful("ANSWER", strangersComment, mentor);
-        report("QUESTION", unanswered, mentor.getId(), null);
-        report("COMMENT", strangersComment, mentor.getId(), null);
-        report("COMMENT", myComment, mentor.getId(), null);
-        report("TIP", theirs, asker.getId(), null);
+        report("POST", unanswered, mentor.getId(), null);
+        report("REPLY", strangersComment, mentor.getId(), null);
+        report("REPLY", myComment, mentor.getId(), null);
+        report("POST", theirs, asker.getId(), null);
         report("PROFILE", asker.getId(), mentor.getId(), null);
-        String audited = report("TIP", theirs, mentor.getId(), asker.getId());
+        String audited = report("POST", theirs, mentor.getId(), asker.getId());
 
         content.forget(asker.getId());
 

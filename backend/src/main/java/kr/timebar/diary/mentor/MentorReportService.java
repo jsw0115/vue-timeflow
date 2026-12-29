@@ -39,10 +39,15 @@ public class MentorReportService {
 
     private record Report(String id, String targetKind, String targetId, String reason, String checkedBy, Instant createdAt, boolean pending) { }
 
-    /** body가 null이면 대상 행이 없다. authorId가 비면 자료를 지운 계정의 글이거나 대상이 없다. */
-    private record Target(String postId, String authorId, boolean anonymous, String title, String body) { }
+    /**
+     * body가 null이면 대상 행이 없다. authorId가 비면 자료를 지운 계정의 글이거나 대상이 없다(purged).
+     * hidden은 운영자가 이미 가린 것(답글은 가린 글 아래도), deleted는 작성자가 지운 것이다.
+     */
+    private record Target(String postId, String authorId, boolean anonymous, String title, String body, boolean hidden, boolean deleted) {
+        boolean purged() { return authorId.isEmpty(); }
+    }
 
-    private static final Target MISSING = new Target(null, "", false, null, null);
+    private static final Target MISSING = new Target(null, "", false, null, null, false, false);
 
     private final AdminService admin;
     private final UserRepository users;
@@ -109,6 +114,7 @@ public class MentorReportService {
             view.put("body", target.body());
             view.put("anonymous", target.anonymous());
             view.put("authorChecked", me.equals(report.checkedBy()));
+            view.put("purged", target.purged());
             if (!target.anonymous() && names.containsKey(target.authorId()))
                 view.put("author", Map.of("userId", target.authorId(), "nickname", names.get(target.authorId())));
             view.put("createdAt", report.createdAt().toString());
@@ -163,11 +169,19 @@ public class MentorReportService {
             throw new ApiException(ErrorCode.CONFLICT, "작성자 자료가 없어 이 처리를 할 수 없어요.");
         if (action.equals("REVOKE") && mentors.approval(authorId).isEmpty()) throw new ApiException(ErrorCode.CONFLICT, "선배가 아닌 작성자예요.");
 
-        if (action.equals("HIDE") || action.equals("REVOKE")) hide(report, target);
+        boolean hides = action.equals("HIDE") || action.equals("REVOKE");
+        boolean hidden = hides && hide(report, target) > 0;
         if (action.equals("REVOKE")) reviews.revoke(authorId, reportId);
         if (action.equals("WARN")) MentorNotices.send(store, authorId, "신고가 들어온 내 글이나 프로필을 확인한 운영자가 경고했어요. 글쓰기 규칙을 지켜 주세요.", "/mentors");
+        // 가리거나 해제한 사실은 쓴 사람에게도 알린다(정보통신망법 제44조의2 제2항). 누가 신고했는지는 알리지 않는다
+        if (!authorId.isEmpty() && (hidden || action.equals("REVOKE")))
+            MentorNotices.send(store, authorId, "운영 기준에 맞지 않아 " + (!action.equals("REVOKE") ? "내 선배 글이나 프로필을 숨겼어요."
+                : hidden ? "내 선배 글이나 프로필을 숨기고 선배 자격을 해제했어요." : "선배 자격을 해제했어요.") + " 이의가 있으면 문의로 알려 주세요.", "/settings/support");
 
-        String result = action.equals("IGNORE") ? "신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요." : "신고한 내용을 확인하고 조치했어요.";
+        // 신고자에게는 바뀐 행 수가 아니라 대상의 상태를 말한다. 지운 질문을 가리면 남은 답변이 가려지므로 조치한 것이다
+        boolean gone = !target.hidden() && (target.purged() || target.deleted() && !(hides && report.targetKind().equals("POST")));
+        String result = gone ? "신고한 내용은 이미 지워졌어요."
+            : action.equals("IGNORE") && !target.hidden() ? "신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요." : "신고한 내용을 확인하고 조치했어요.";
         var now = MentorStore.utc(Instant.now());
         // 잠근 뒤에 들어온 신고는 대기로 남긴다. 조건으로 닫으면 그 신고자는 결과를 못 받는다
         for (var row : waiting) {
@@ -197,16 +211,19 @@ public class MentorReportService {
         return authorId;
     }
 
-    /** 이미 지운 글·답글은 그대로 둔다. DELETED를 HIDDEN으로 바꾸면 남의 답변까지 사라진다. */
-    private void hide(Report report, Target target) {
-        switch (report.targetKind()) {
-            case "POST" -> jdbc.update("UPDATE mentor_post SET status = 'HIDDEN', version = version + 1 WHERE id = ? AND status = 'VISIBLE'", report.targetId());
+    /**
+     * 가린 행 수를 돌려준다. 작성자가 지운 글(POST)도 HIDDEN으로 바꿔 남은 답변·댓글까지 안 보이게 한다.
+     * 지운 답글은 DELETED 그대로 둔다(HIDDEN은 지우지 않은 남의 답변처럼 세어진다).
+     */
+    private int hide(Report report, Target target) {
+        return switch (report.targetKind()) {
+            case "POST" -> jdbc.update("UPDATE mentor_post SET status = 'HIDDEN', version = version + 1 WHERE id = ? AND status <> 'HIDDEN'", report.targetId());
             case "REPLY" -> {
-                jdbc.update("UPDATE mentor_reply SET status = 'HIDDEN', version = version + 1 WHERE id = ? AND status = 'VISIBLE'", report.targetId());
                 jdbc.update("UPDATE mentor_post SET accepted_reply_id = NULL WHERE id = ? AND accepted_reply_id = ?", target.postId(), report.targetId());
+                yield jdbc.update("UPDATE mentor_reply SET status = 'HIDDEN', version = version + 1 WHERE id = ? AND status = 'VISIBLE'", report.targetId());
             }
-            default -> jdbc.update("UPDATE mentor_profile SET status = 'HIDDEN', version = version + 1 WHERE user_id = ?", report.targetId());
-        }
+            default -> jdbc.update("UPDATE mentor_profile SET status = 'HIDDEN', version = version + 1 WHERE user_id = ? AND status <> 'HIDDEN'", report.targetId());
+        };
     }
 
     private Report find(String id) {
@@ -223,15 +240,19 @@ public class MentorReportService {
     private Target target(Report report) {
         String id = report.targetId();
         return switch (report.targetKind()) {
-            case "POST" -> jdbc.query("SELECT id, author_id, anonymous, title, body FROM mentor_post WHERE id = ?", (rs, row) -> new Target(rs.getString("id"), rs.getString("author_id"),
-                    MentorContentService.anonymous(rs.getBoolean("anonymous"), rs.getString("author_id"), rs.getString("author_id")), rs.getString("title"), rs.getString("body")), id)
+            case "POST" -> jdbc.query("SELECT id, author_id, anonymous, title, body, status FROM mentor_post WHERE id = ?", (rs, row) -> new Target(rs.getString("id"), rs.getString("author_id"),
+                    MentorContentService.anonymous(rs.getBoolean("anonymous"), rs.getString("author_id"), rs.getString("author_id")), rs.getString("title"), rs.getString("body"),
+                    "HIDDEN".equals(rs.getString("status")), "DELETED".equals(rs.getString("status"))), id)
                 .stream().findFirst().orElse(MISSING);
-            case "REPLY" -> jdbc.query("SELECT p.id, p.author_id AS asker, p.anonymous, p.title, r.author_id, r.body FROM mentor_reply r JOIN mentor_post p ON p.id = r.post_id WHERE r.id = ?",
+            case "REPLY" -> jdbc.query("SELECT p.id, p.author_id AS asker, p.anonymous, p.title, p.status AS post_status, r.author_id, r.body, r.status FROM mentor_reply r JOIN mentor_post p ON p.id = r.post_id WHERE r.id = ?",
                     (rs, row) -> new Target(rs.getString("id"), rs.getString("author_id"),
-                        MentorContentService.anonymous(rs.getBoolean("anonymous"), rs.getString("asker"), rs.getString("author_id")), rs.getString("title"), rs.getString("body")), id)
+                        MentorContentService.anonymous(rs.getBoolean("anonymous"), rs.getString("asker"), rs.getString("author_id")), rs.getString("title"), rs.getString("body"),
+                        "HIDDEN".equals(rs.getString("status")) || "VISIBLE".equals(rs.getString("status")) && "HIDDEN".equals(rs.getString("post_status")),
+                        "DELETED".equals(rs.getString("status"))), id)
                 .stream().findFirst().orElse(MISSING);
-            default -> jdbc.query("SELECT user_id, intro, job_sub, industry FROM mentor_profile WHERE user_id = ?", (rs, row) -> new Target(null, rs.getString("user_id"), false, null,
-                    Stream.of(rs.getString("intro"), rs.getString("job_sub"), rs.getString("industry")).filter(java.util.Objects::nonNull).collect(Collectors.joining("\n"))), id)
+            default -> jdbc.query("SELECT user_id, intro, job_sub, industry, status FROM mentor_profile WHERE user_id = ?", (rs, row) -> new Target(null, rs.getString("user_id"), false, null,
+                    Stream.of(rs.getString("intro"), rs.getString("job_sub"), rs.getString("industry")).filter(java.util.Objects::nonNull).collect(Collectors.joining("\n")),
+                    "HIDDEN".equals(rs.getString("status")), false), id)
                 .stream().findFirst().orElse(MISSING);
         };
     }
