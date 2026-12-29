@@ -251,7 +251,7 @@ public class MentorContentService {
 
         String id = UlidGenerator.newUlid();
         jdbc.update("INSERT INTO mentor_reply (id, post_id, author_id, kind, body, status, created_at, version) VALUES (?, ?, ?, ?, ?, 'VISIBLE', ?, 1)",
-            id, postId, userId, kind, text, MentorStore.utc(Instant.now()));
+            id, post.id(), userId, kind, text, MentorStore.utc(Instant.now()));
         // 질문자에게 보이는 답글만 알린다. 익명 질문은 차단한 사람도 답글을 달 수 있다
         String asker = post.authorId();
         if (post.kind().equals("QUESTION") && !userId.equals(asker) && !jdbc.query(REPLY_SELECT + "r.id = ?", REPLY, asker, asker, asker, id).isEmpty())

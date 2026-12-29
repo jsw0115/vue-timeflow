@@ -116,6 +116,8 @@ class MentorLeakTest {
             see(seen, content.list(id, "QUESTION", "면접", "개발", "고민", "helpful", 0));
             see(seen, content.similar(id, "익명 고민"));
             var detail = readable(() -> content.get(id, question));
+            // 구경꾼은 차단·정지 뒤에도 익명 질문을 읽어야 한다. 거절을 건너뛰면 아래 확인이 빈 채로 통과한다
+            if (viewer == other) assertNotNull(detail);
             if (detail != null) {
                 see(seen, detail);
                 assertEquals(Map.of("kind", "anonymous"), detail.get("author"));
