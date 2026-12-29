@@ -36,7 +36,7 @@
 ## Global Constraints
 
 - 작업 위치는 이 워크트리(`vue-timeflow-wt-history-labor`)뿐이다. 모든 셸 명령은 `set -e; cd "<워크트리>"`로 시작한다. 원본 폴더 `vue-timeflow`와 다른 워크트리는 읽지도 고치지도 않는다.
-- **Flyway 마이그레이션이 없다.** 번호를 쓰지 않는다. 구현하다 표가 필요해 보이면 멈추고 알린다. RUN·IMP 번호는 병합할 때의 다음 빈 번호다(임시: RUN-418, IMP-130).
+- **Flyway 마이그레이션이 없다.** 번호를 쓰지 않는다. 구현하다 표가 필요해 보이면 멈추고 알린다. RUN·IMP 번호는 병합할 때의 다음 빈 번호다(배정: RUN-421~424, IMP-130~134).
 - 바꾸지 않는 파일: `AccountPurge`, `SettingsService`, `BackupService`, `ScheduleService`, `FE/router/index.js`, `FE/store/workPrivacy.js`, `FE/components/workreport/{workRecord.mjs,RecordSave.vue}`.
 - 업무일지 MD를 WBS의 md나 실제 시간과 더하지 않는다(DEC-130). `/api/routines` 위에 만들지 않는다.
 - 업무 내용을 브라우저 저장소에 두지 않는다. 예외는 `timeflow.work.history.range`의 `{userId, from, to}`뿐이다. 접근 기록(`logAccess`)에는 제목·인수자·내용을 넣지 않는다.
