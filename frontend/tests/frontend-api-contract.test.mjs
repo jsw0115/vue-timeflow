@@ -163,3 +163,13 @@ test('확정·해제 요청은 version만 받는다', () => {
   for (const action of ['confirm', 'unlock'])
     assert.deepEqual(requestOf(`/api/work/labor/{month}/${action}`, 'post'), { type: 'object', properties: { version: { type: 'integer', minimum: 1 } }, required: ['version'], additionalProperties: false }, action)
 })
+
+test('버그 제보의 선택 정보 다섯은 형식이 있고 필수가 아니다', () => {
+  const ticket = schemas.TICKETCreate
+  assert.deepEqual(ticket.required, ['title', 'body'])
+  const [screen] = ticket.properties.screen.anyOf
+  assert.match('/tasks/:id', new RegExp(screen.pattern))
+  assert.doesNotMatch('/tasks/01JABCDEFGHJKMNPQRSTVWXYZ0', new RegExp(screen.pattern))
+  assert.deepEqual(ticket.properties.platform.anyOf[0].enum, ['web', 'ios', 'android', 'desktop'])
+  for (const field of ['appVersion', 'viewport', 'userAgent']) assert.ok(schemas.TICKETResponse.properties[field], field)
+})

@@ -4124,8 +4124,13 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | title | string | 예 | 길이 ≤ 200 |
 | body | string | 예 | 길이 ≤ 20000 |
 | category | string 또는 null | 아니오 | 기능 규약 참조 |
+| screen | string 또는 null | 아니오 | 기능 규약 참조 |
+| appVersion | string 또는 null | 아니오 | 기능 규약 참조 |
+| platform | string 또는 null | 아니오 | 기능 규약 참조 |
+| viewport | string 또는 null | 아니오 | 기능 규약 참조 |
+| userAgent | string 또는 null | 아니오 | 기능 규약 참조 |
 
-1:1 문의 유형 category는 일반 문의(GENERAL)·버그 제보(BUG)·개선 요청(IMPROVEMENT). 빼거나 null이면 서버가 GENERAL로 저장하고, 목록 밖 값(소문자·공백 포함)은 400이다. 예전 문의의 자유 글자는 그대로 두며 화면이 일반 문의로 읽는다. 관리자 답변 뒤에도 유형은 유지된다.
+1:1 문의 유형 category는 일반 문의(GENERAL)·버그 제보(BUG)·개선 요청(IMPROVEMENT). 빼거나 null이면 서버가 GENERAL로 저장하고, 목록 밖 값(소문자·공백 포함)은 400이다. 예전 문의의 자유 글자는 그대로 두며 화면이 일반 문의로 읽는다. 관리자 답변 뒤에도 유형은 유지된다. screen(실제 ID가 없는 화면 주소 형태, 예 /tasks/:id)·appVersion·platform·viewport(가로x세로, 예 390x844)·userAgent(제어 문자 없음)는 BUG에만 보내는 선택 정보다. 다른 유형에 보내거나 형식이 다르면 400이고, 관리자 답변 뒤에도 남는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

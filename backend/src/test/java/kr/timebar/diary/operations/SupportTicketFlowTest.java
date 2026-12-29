@@ -126,6 +126,26 @@ class SupportTicketFlowTest {
         mvc.perform(get("/api/support/tickets")).andExpect(jsonPath("$.data.total").value(0));
     }
 
+    @Test void bugReportInfoStaysAfterTheAdminAnswers() throws Exception {
+        authenticate(member, "USER");
+        var info = Map.of("screen", "/tasks/:id", "appVersion", "0.1.0", "platform", "web", "viewport", "390x844", "userAgent", "Mozilla/5.0 (Test)");
+        var ticket = new java.util.HashMap<String, Object>(Map.of("title", "t", "body", "b", "category", "BUG"));
+        ticket.putAll(info);
+        String created = mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content(body(ticket)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String id = mapper.readTree(created).path("data").path("id").asString();
+        authenticate(operator, "ADMIN");
+        var answered = mvc.perform(put("/api/admin/tickets/" + id).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("userId", member, "version", 1, "reply", "확인했어요", "status", "ANSWERED")))).andExpect(status().isOk());
+        for (var field : info.entrySet()) {
+            answered.andExpect(jsonPath("$.data." + field.getKey()).value(field.getValue()));
+            mvc.perform(get("/api/admin/tickets")).andExpect(jsonPath("$.data[?(@.id == '" + id + "')]." + field.getKey()).value(field.getValue()));
+        }
+        authenticate(member, "USER");
+        ticket.put("category", "IMPROVEMENT");
+        mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content(body(ticket))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/support/tickets")).andExpect(jsonPath("$.data.total").value(1));
+    }
+
     private String body(Map<String, Object> value) throws Exception { return mapper.writeValueAsString(value); }
     private void authenticate(String user, String role) {
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(user, "test@example.test", role, null, null, 0), null, List.of()));
