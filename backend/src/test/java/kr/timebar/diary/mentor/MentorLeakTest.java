@@ -63,33 +63,32 @@ class MentorLeakTest {
 
         see(seen, reports.report(other.getId(), Map.of("targetKind", "POST", "targetId", question, "reason", "욕설")));
         see(seen, reports.report(mentor.getId(), Map.of("targetKind", "REPLY", "targetId", askerComment, "reason", "욕설")));
+        // 질문자가 낸 신고. 신고 목록에는 신고자가 없다
+        see(seen, reports.report(asker.getId(), Map.of("targetKind", "REPLY", "targetId", answer, "reason", "욕설")));
         as(ops);
         var waiting = reports.list();
-        assertEquals(2, waiting.size());
+        assertEquals(3, waiting.size());
         see(seen, waiting);
         assertEquals(0L, reviews.mentors().stream().filter(row -> row.get("userId").equals(asker.getId())).findFirst().orElseThrow().get("reportCount"));
         // 유일한 예외: 작성자 확인 응답. 그 감사 기록에는 ID가 없어야 한다
         var postReport = waiting.stream().filter(row -> "POST".equals(row.get("targetKind"))).findFirst().orElseThrow();
         assertEquals(asker.getId(), reports.author((String) postReport.get("id")).get("userId"));
 
-        for (var viewer : List.of(asker, mentor, other, ops)) {
-            String id = viewer.getId();
-            see(seen, content.list(id, null, null, null, null, "latest", 0));
-            see(seen, content.list(id, "QUESTION", "면접", "개발", "고민", "helpful", 0));
-            see(seen, content.similar(id, "익명 고민"));
-            var detail = see(seen, content.get(id, question));
-            assertEquals(Map.of("kind", "anonymous"), detail.get("author"));
-            for (var reply : replies(detail))
-                if ("덧붙여요".equals(reply.get("body"))) assertEquals(Map.of("kind", "asker"), reply.get("author"));
-            // 공개 프로필의 활동에는 익명 질문과 거기 단 댓글이 없다(프로필 자체는 그 선배의 것이라 ID를 담는다)
-            var profile = profiles.publicProfile(id, asker.getId());
-            String activity = json(List.of(profile.get("tips"), profile.get("answers")));
-            assertFalse(activity.contains(question), activity);
-        }
+        sweep(seen, question);
         assertEquals(1, ((List<?>) content.list(other.getId(), null, null, null, "고민", "latest", 0).get("items")).size());
+        // 차단(양쪽 방향)과 정지 뒤에도 같다
+        jdbc.update("INSERT INTO feature_block (user_id, target_id) VALUES (?, ?)", other.getId(), asker.getId());
+        jdbc.update("INSERT INTO feature_block (user_id, target_id) VALUES (?, ?)", asker.getId(), mentor.getId());
+        sweep(seen, question);
+        accounts.suspend(asker);
+        sweep(seen, question);
 
         as(ops);
-        for (var report : reports.list()) see(seen, reports.handle((String) report.get("id"), Map.of("action", "HIDE")));
+        // 질문자 댓글은 경고, 질문은 숨김. 답변 신고는 질문을 숨기기 전에 무시로 닫는다
+        for (var report : reports.list().stream().sorted(Comparator.comparing((Map<String, Object> row) -> "POST".equals(row.get("targetKind")))).toList()) {
+            String action = "POST".equals(report.get("targetKind")) ? "HIDE" : replyId(report).equals(answer) ? "IGNORE" : "WARN";
+            see(seen, reports.handle((String) report.get("id"), Map.of("action", action)));
+        }
         see(seen, content.list(other.getId(), null, null, null, null, "latest", 0));
         // 남의 알림함과 감사 기록. 질문자 자신의 알림함은 owner_id가 질문자라 뺀다
         see(seen, jdbc.queryForList("SELECT payload FROM feature_record WHERE owner_id <> ?", String.class, asker.getId()));
@@ -107,6 +106,41 @@ class MentorLeakTest {
         assertEquals(Map.of("kind", "anonymous"), detail.get("author"));
         assertTrue(replies(detail).stream().anyMatch(reply -> Map.of("kind", "asker").equals(reply.get("author"))));
         noTrace(detail);
+    }
+
+    /** 모든 조회 API를 질문자·선배·구경꾼·운영자로 부른다. 차단·정지로 못 읽는 것은 건너뛴다. */
+    private void sweep(List<Object> seen, String question) throws Exception {
+        for (var viewer : List.of(asker, mentor, other, ops)) {
+            String id = viewer.getId();
+            see(seen, content.list(id, null, null, null, null, "latest", 0));
+            see(seen, content.list(id, "QUESTION", "면접", "개발", "고민", "helpful", 0));
+            see(seen, content.similar(id, "익명 고민"));
+            var detail = readable(() -> content.get(id, question));
+            if (detail != null) {
+                see(seen, detail);
+                assertEquals(Map.of("kind", "anonymous"), detail.get("author"));
+                for (var reply : replies(detail))
+                    if ("덧붙여요".equals(reply.get("body"))) assertEquals(Map.of("kind", "asker"), reply.get("author"));
+            }
+            // 공개 프로필의 활동에는 익명 질문이 없다(프로필 자체는 그 선배의 것이라 ID를 담는다)
+            var profile = readable(() -> profiles.publicProfile(id, asker.getId()));
+            if (profile != null) {
+                String activity = json(List.of(profile.get("tips"), profile.get("answers")));
+                assertFalse(activity.contains(question), activity);
+            }
+        }
+    }
+
+    private static <T> T readable(java.util.function.Supplier<T> read) {
+        try {
+            return read.get();
+        } catch (kr.timebar.diary.common.ApiException refused) {
+            return null;
+        }
+    }
+
+    private String replyId(Map<String, Object> report) {
+        return jdbc.queryForObject("SELECT target_id FROM mentor_report WHERE id = ?", String.class, report.get("id"));
     }
 
     private void noTrace(Object seen) throws Exception {
