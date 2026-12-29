@@ -15,7 +15,7 @@ const failure = ref(null)
 const cancelled = ref(false)
 const noteEl = ref(null)
 const note = computed(() => {
-  if (withdrawal.closesAt) return tr('탈퇴를 신청했어요. {date}에 계정이 닫혀요. 그때까지 그대로 쓸 수 있고 언제든 취소할 수 있어요.', { date: closesText({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) })
+  if (withdrawal.closesAt) return tr('탈퇴를 신청했어요. {date}에 계정이 닫혀요. 그 전까지 언제든 취소할 수 있어요.', { date: closesText({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) })
   return cancelled.value ? tr('탈퇴 신청을 취소했어요. 계정을 계속 쓸 수 있어요.') : ''
 })
 // 다른 기기에서 신청하거나 취소했을 수 있어 열 때마다 다시 읽는다
@@ -73,9 +73,9 @@ async function focusNote() {
       </template>
       <form v-else novalidate @submit.prevent="request">
         <ul class="withdrawal-facts">
-          <li>{{ tr('신청하고 30일 동안은 지금처럼 쓸 수 있고 언제든 취소할 수 있어요.') }}</li>
+          <li>{{ tr('신청하고 30일 동안은 계정을 계속 쓸 수 있고 언제든 취소할 수 있어요.') }}</li>
           <li>{{ tr('선배 메뉴에서는 유예 동안 내 선배 프로필과 팁이 다른 사람에게 바로 안 보이고, 이름을 밝힌 질문·답변·댓글은 이름 대신 (이용하지 않는 계정)으로 보여요. 새 팁과 답변은 쓸 수 없고, 탈퇴를 취소하면 돌아와요.') }}</li>
-          <li v-if="verified">{{ tr('유예 동안에는 새 팁과 답변을 쓸 수 없고, 탈퇴를 취소하면 선배 자격이 돌아와요.') }}</li>
+          <li v-if="verified">{{ tr('탈퇴를 취소하면 선배 자격도 돌아와요.') }}</li>
           <li v-if="pending">{{ tr('심사 중인 선배 신청은 취소되고 증빙은 지워져요. 탈퇴를 취소해도 신청은 돌아오지 않아요.') }}</li>
           <li>{{ tr('30일이 지나면 계정이 닫혀 로그인할 수 없고, 공개 링크도 닫혀요.') }}</li>
           <li>{{ tr('계정이 닫히면 5일 안에 계정과 기록, 파일, 커뮤니티에 쓴 글과 댓글을 지워요. 지운 자료는 되살릴 수 없어요.') }}</li>

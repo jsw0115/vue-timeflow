@@ -426,7 +426,7 @@ test('계정이 바뀌면 쓰던 신청 내용을 비우고 앞 계정의 늦은
 })
 
 test('탈퇴 화면은 인증 중인 사람에게는 자격이 돌아온다고, 심사 중인 사람에게는 신청이 돌아오지 않는다고 따로 알린다', async () => {
-  const verified = '유예 동안에는 새 팁과 답변을 쓸 수 없고, 탈퇴를 취소하면 선배 자격이 돌아와요.'
+  const verified = '탈퇴를 취소하면 선배 자격도 돌아와요.'
   const pending = '심사 중인 선배 신청은 취소되고 증빙은 지워져요. 탈퇴를 취소해도 신청은 돌아오지 않아요.'
   const waiting = { pending: { createdAt: '2026-12-20T03:00:00Z' } }
   for (const [name, mine, shownVerified, shownPending] of [

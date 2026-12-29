@@ -23,7 +23,7 @@ const signedIn = computed(() => Boolean(session.userId))
       <RouterLink v-else to="/auth/login" class="button-secondary delete-account-link">{{ tr('로그인하기') }}</RouterLink>
       <h2>{{ tr('신청한 뒤') }}</h2>
       <ul>
-        <li>{{ tr('신청하고 30일 동안은 지금처럼 쓸 수 있고 언제든 취소할 수 있어요.') }}</li>
+        <li>{{ tr('신청하고 30일 동안은 계정을 계속 쓸 수 있고 언제든 취소할 수 있어요.') }}</li>
         <li>{{ tr('30일이 지나면 계정이 닫혀 로그인할 수 없고, 공개 링크도 닫혀요.') }}</li>
         <li>{{ tr('선배 인증에 낸 재직 증빙 파일은 탈퇴를 신청할 때 바로 지워요.') }}</li>
         <li>{{ tr('선배 메뉴에서는 유예 동안 내 선배 프로필과 팁이 다른 사람에게 바로 안 보이고, 이름을 밝힌 질문·답변·댓글은 이름 대신 (이용하지 않는 계정)으로 보여요. 새 팁과 답변은 쓸 수 없고, 탈퇴를 취소하면 돌아와요.') }}</li>
