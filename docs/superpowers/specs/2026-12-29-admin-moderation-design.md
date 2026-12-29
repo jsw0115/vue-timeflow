@@ -65,12 +65,12 @@
 
 | DEC | 내용 |
 |---|---|
-| 275 | 새 글 목록은 게시글만 다룬다(커뮤니티 글, 선배 팁·질문). 커뮤니티 글은 지우면 댓글·좋아요까지 없어지고, 선배 글은 지금의 '숨김'(되돌리지 않음)으로 처리한다. 권한은 `ADMIN_OPS` |
+| 275 | 새 글 목록은 게시글만 다룬다(커뮤니티 글, 선배 팁·질문·면접 후기·선배의 하루 — 선배 2차 설계에서 넓힘). 질문 시간 공지와 1:1 글은 넣지 않고 신고로 다룬다. 커뮤니티 글은 지우면 댓글·좋아요까지 없어지고, 선배 글은 '숨김'(관리자가 풀 수 있음, DEC-400으로 바뀜)으로 처리한다. 권한은 `ADMIN_OPS` |
 | 276 | Discord 알림은 API 서버가 5분마다 모아 개수만 보낸다. 같은 웹훅을 쓰고 비어 있으면 아무것도 하지 않는다 |
 | 277 | 선배 임시 가리기는 글·답글에만, 신고 처리에서 한 번, 30일. 작성자에게는 보인다. 채택은 지우지 않고 가린 동안만 표시에서 뺀다. 커뮤니티도 30일이 지난 뒤의 재가리기는 409로 알린다 |
-| 278 | 제재는 `WARN`·`SUSPEND`(1·7·30일)·`BAN`. 계정 정지와 별개이고 커뮤니티에만 적용한다(그룹 제외). 커뮤니티·선배·커뮤니티 채팅에서 남이 보는 글을 쓰는 요청을 막고, 6-4의 소유자 관리와 비공개 전환은 허용한다. 더 센 제재로는 한 번에 바꾼다. 적용 중에도 경고할 수 있다 |
+| 278 | 제재는 `WARN`·`SUSPEND`(1·7·30일)·`BAN`. 계정 정지와 별개이고 커뮤니티에만 적용한다(그룹 제외). 커뮤니티·선배·커뮤니티 채팅에서 남이 보는 글을 쓰는 요청을 막고, 6-4의 소유자 관리와 비공개 전환은 허용한다. 매니저 권한(DEC-418~423으로 더함), 커뮤니티 방의 '같이 하기' 참여(DEC-371로 더함), DEC-393의 선배 첨삭·면접 글쓰기도 막는다. 방장의 소유자 관리는 그대로 허용한다. 더 센 제재로는 한 번에 바꾼다. 적용 중에도 경고할 수 있다 |
 | 279 | 이의는 1:1 문의로 받고 관리자가 사유를 적어 해제한다. 제재 기록에는 근거 글을 연결하지 않는다. 선배 신고의 기존 '경고'는 알림만 그대로 두고 제재 기록을 자동으로 만들지 않는다 |
-| 280 | 신고는 계정마다 최근 24시간 20건(커뮤니티·채팅·이용자·선배 합계). 관리자 신고 목록은 20건씩 |
+| 280 | 신고는 계정마다 최근 24시간 20건(커뮤니티·채팅·이용자·선배 합계). 로그인 신고에만 적용하며, 공개 포트폴리오 신고는 접속 주소 제한(DEC-418)을 쓴다. 관리자 신고 목록은 20건씩 |
 | 281 | 버그·개선 요청에 단계, 버그에 심각도, 같은 건 묶기(한 단계 깊이), 처리 번호. 심각도·묶기·번호는 사용자에게 보내지 않는다 |
 | 282 | 유형별 수치는 미처리, 48시간 초과, 이번 주 접수, 이번 주 처리 |
 | 283 | `/admin`은 새 첫 화면, 사용자 관리는 `/admin/users`로 옮긴다 |
@@ -105,7 +105,7 @@
 
 ### 5-2. 신고 화면 (`/admin/moderation`)
 
-- 탭 `커뮤니티 | 선배 | 제재`. 두 신고 탭에 [처리 대기|처리함](선배는 대기만), 20건씩, 배지의 대기 수는 전체 대기 수다.
+- 탭 `커뮤니티 | 선배 | 제재 | 금칙어`(금칙어는 DEC-418~423으로 더함). `커뮤니티` 탭에는 공개 포트폴리오 신고도 함께 보인다. 두 신고 탭에 [처리 대기|처리함](선배는 대기만), 20건씩, 배지의 대기 수는 전체 대기 수다.
 - 선배 행에 [30일 가리기](글·답글만)를 더한다. 가린 행에는 '{date}부터 가렸어요. 30일이 지나면 다시 보여요.'와 나머지 처리 버튼을 남긴다.
 - 커뮤니티 행과 선배의 이름 있는 행(익명은 작성자 확인 뒤)에 [작성자 제재].
 
@@ -163,7 +163,7 @@
 최근 관리자 조치 5건                                            [감사 로그]
 ```
 
-390·320px에서는 2열, 1열. 각 칸은 해당 목록으로 가는 링크다. 역할에 없는 칸은 서버가 보내지 않아 그리지 않는다. 0은 '0'으로 보인다. 서버 상태는 넣지 않는다(DEC-31).
+'새 글'과 '선배' 글 수에는 선배 2차 설계 뒤 면접 후기·선배의 하루도 든다. 390·320px에서는 2열, 1열. 각 칸은 해당 목록으로 가는 링크다. 역할에 없는 칸은 서버가 보내지 않아 그리지 않는다. 0은 '0'으로 보인다. 서버 상태는 넣지 않는다(DEC-31).
 
 ### 5-7. 문구 (`dictionary.mjs`)
 
@@ -172,7 +172,7 @@
 | 새 글 확인 | New posts |
 | 지우기 / 작성자 제재 | Delete / Restrict author |
 | 이 글을 지울까요? 댓글과 좋아요도 함께 없어지고 되돌릴 수 없어요. | Delete this post? Comments and likes go too. This can't be undone. |
-| 이 선배 글을 숨길까요? 답변도 안 보이고 되돌릴 수 없어요. | Hide this mentor post? Answers are hidden too. This can't be undone. |
+| 이 선배 글을 숨길까요? 답변도 안 보여요. 숨긴 글에서 다시 보이게 할 수 있어요. | Hide this mentor post? Answers are hidden too. You can restore it from Hidden items. |
 | 30일 가리기 / 가림 | Hide for 30 days / Hidden for now |
 | 운영자가 확인하는 동안 다른 사람에게 보이지 않아요. | Others can't see this while the operator reviews it. |
 | 이미 30일 동안 가렸어요. 삭제하거나 문제없음으로 마쳐 주세요. | Already hidden for 30 days. Remove it or mark it as fine. |
@@ -201,7 +201,7 @@
 |---|---|
 | `GET /api/admin/posts/community?page` | `id, communityId, communityTitle, visibility, authorId, authorName, title, body, createdAt, hiddenAt, commentCount, pendingReports, version` |
 | `DELETE /api/admin/posts/community/{communityId}/{postId}?version` | 204. 404 없음, 409 버전 |
-| `GET /api/admin/posts/mentor?page` | `id, kind, title, body, anonymous, authorId?, authorName?, createdAt, status, hiddenAt, pendingReports, version`. 익명이면 작성자 두 필드를 **넣지 않는다**. 지운 글 제외 |
+| `GET /api/admin/posts/mentor?page` | `id, kind, title, body, anonymous, authorId?, authorName?, createdAt, status, hiddenAt, pendingReports, version`. 익명이면 작성자 두 필드를 **넣지 않는다**. 지운 글 제외. 선배 2차 설계 뒤에는 면접 후기·선배의 하루도 넣고, `EXPERIENCE`는 `company, stage, questionTypes, prep`, `DAY`는 `blocks`도 보인다(신고 상세도 같다) |
 | `DELETE /api/admin/posts/mentor/{id}?version` | 204. 상태를 `HIDDEN`으로. 이미 숨김·삭제면 409 |
 
 - 지우면 같은 트랜잭션에서 그 글(커뮤니티는 댓글 포함)의 대기 신고를 '삭제'(`REMOVE`/`HIDE`)로 닫고, 신고자와 작성자에게 지금의 문구로 알린다(`AdminService.java:287`, `:291`). 감사 `POST_REMOVE {kind, id}`.
@@ -210,7 +210,7 @@
 ### 6-2. Discord 알림
 
 - 새 서비스 `BE/operations/NewPostAlert`. `@Scheduled(fixedDelay = 5분)`.
-- 지난번에 센 시각(`since`)부터 1분 전(`until`, 초 단위로 자름. 저장 중인 글을 놓치지 않는 여유)까지 새 커뮤니티 글과 선배 팁·질문 수를 센다. 합이 0이면 `since`만 옮긴다. 아니면 `[Timebar Diary] 새 글 {n}건(커뮤니티 {a}, 선배 {b}). 관리자 화면에서 확인해 주세요.`를 보낸다.
+- 지난번에 센 시각(`since`)부터 1분 전(`until`, 초 단위로 자름. 저장 중인 글을 놓치지 않는 여유)까지 새 커뮤니티 글과 선배 팁·질문 수를 센다(선배 2차 설계 뒤에는 면접 후기·선배의 하루도 센다). 합이 0이면 `since`만 옮긴다. 아니면 `[Timebar Diary] 새 글 {n}건(커뮤니티 {a}, 선배 {b}). 관리자 화면에서 확인해 주세요.`를 보낸다.
 - `since`는 `feature_record`(SYSTEM, `SETTING`, `new-post-alert`)에 둔다. 없으면 `until`로 만들고 보내지 않는다. 2xx일 때만 옮기므로 실패하면 다음 번에 합쳐 보낸다.
 - 커뮤니티 글의 `created_at`은 글자 칸이라 `Z`를 뺀 `yyyy-MM-ddTHH:mm:ss`로 `>= since`, `< until`을 비교한다.
 - 주소는 환경변수 `ALERT_DISCORD_WEBHOOK_URL`(https만, 리다이렉트를 따르지 않음, 제한 시간 10초). 비었거나 형식이 다르면 아무것도 하지 않는다. 주소는 로그·오류 문구에 남기지 않고 실패는 상태 코드만 기록한다.
@@ -219,7 +219,7 @@
 
 ### 6-3. 선배 임시 가리기
 
-- `PUT /api/admin/mentor/reports/{id}` `{action}`에 `TEMP_HIDE`를 더한다. 응답 `{id, action, hiddenAt}`. 신고는 `PENDING`으로 남는다. `PROFILE` 대상은 400, 이미 가렸거나 30일이 지난 대상은 409.
+- `PUT /api/admin/mentor/reports/{id}` `{action}`에 `TEMP_HIDE`를 더한다. 응답 `{id, action, hiddenAt}`. 신고는 `PENDING`으로 남는다. `PROFILE`·`DIRECT`·`DIRECT_MSG`·`SESSION`·`REVIEW`·`RCOMMENT`·`IVREQUEST`·`IVMENTOR` 대상은 400(선배 2차 설계들에서 넓힘), 이미 가렸거나 30일이 지난 대상은 409.
 - `IGNORE`·`WARN`은 `hidden_at`을 비운다. `HIDE`·`REVOKE`는 지금처럼 숨긴다. 이렇게 풀린 대상은 새 신고가 오면 다시 가릴 수 있다(커뮤니티와 같다).
 - 작성자에게 커뮤니티와 같은 문구로 알린다(`AdminService.java:282`). 감사 `MENTOR_REPORT {action: TEMP_HIDE}`.
 - 조회 조건: `hidden_at IS NULL OR hidden_at <= (지금 - 30일) OR 작성자 = 보는 사람`. 글 조건, 답글 조건, 답글 쓰기 대상에 모두 넣는다(2절의 세 곳). 바인딩이 늘어 호출부를 함께 고친다. 만료는 조회 시각으로 판정하고 정리 작업은 없다.
@@ -242,16 +242,16 @@
 - `WARN`은 정지·영구 정지 중에도 만들 수 있고 `replaceId`를 받지 않는다.
 - 만들기·해제는 감사 `SANCTION_CREATE {kind, replaceId?}`·`SANCTION_LIFT {kind}`, 대상 알림(분류 `커뮤니티`, 이동 `/settings/support`).
 - 서비스를 둘로 나눈다. `SanctionGate`(`requireWritable`, 내 제한 조회)는 `JdbcTemplate`만 의존하고 사회·선배·채팅 서비스가 부른다. `SanctionAdminService`(만들기·해제·목록)만 `AdminService`에 의존한다. `AdminService`가 `SocialService`를 받으므로 한 클래스로 만들면 순환 의존으로 서버가 뜨지 않는다. `guardAdminTarget`은 `private`에서 패키지 범위로 넓힌다.
-- 요구: 커뮤니티·선배·커뮤니티 채팅에서 남이 보는 글을 쓰는 모든 요청은 제재 검사를 지난다. 서비스 계층의 `SanctionGate.requireWritable(userId)` 한 함수를 아래에서 부른다. 매 요청 DB를 읽어 토큰 갱신과 상관없이 바로 적용한다. 새 오류 코드 `COMMUNITY_RESTRICTED`(403, 문구에 끝나는 날).
+- 요구: 커뮤니티·선배·커뮤니티 채팅에서 남이 보는 글을 쓰는 모든 요청은 제재 검사를 지난다. 서비스 계층의 `SanctionGate.requireWritable(userId)` 한 함수를 아래에서 부른다. 선배 2차 설계가 구현되면 `MentorDirectService`, `MentorSessionService`, `MentorPublishJob`과 DEC-393의 요청도 이 함수를 부른다. 매 요청 DB를 읽어 토큰 갱신과 상관없이 바로 적용한다. 새 오류 코드 `COMMUNITY_RESTRICTED`(403, 문구에 끝나는 날).
   - 커뮤니티(`COMMUNITY`만. 같은 함수를 쓰는 `GROUP` 요청은 검사하지 않는다): 만들기·고치기, 가입 메시지가 있거나 승인이 필요한 가입 신청, 회원 초대, 글 쓰기·고치기, 댓글, 챌린지 만들기
   - 챌린지 기록 인증: `openRecords` 챌린지만 막는다. 그 챌린지에서만 동의한 참여자의 기록 제목·시각이 남에게 보인다(`BE/social/ChallengeService.java:125-129`). 그 밖의 챌린지 인증과 직접 체크는 허용한다
-  - 선배: 팁·질문 쓰기·고치기, 답변·댓글 쓰기·고치기, 프로필 저장(아래 예외)
+  - 선배: 팁·질문(2차 설계 뒤에는 면접 후기·선배의 하루 포함) 쓰기·고치기, 답변·댓글 쓰기·고치기, 프로필 저장(아래 예외)
   - 채팅: `community_id`가 있는 방의 메시지 보내기(`BE/chat/application/ChatService.java:90`, 방 행은 `BE/chat/infrastructure/jdbc/ChatRepository.java:43-50`이 모든 열을 준다). 메시지 고치기 API는 없다
 - 제한 중에도 허용한다.
   - 커뮤니티 소유자: 가입 신청 승인·반려(사유 글은 비움), 커뮤니티 삭제, 공개 범위 좁히기(`public`→`private`만 바뀌고 다른 값은 저장된 것과 같은 고치기)
   - 승인 없이 바로 들어가는 가입(초대 수락 포함), 메시지 없이
   - 선배 프로필: 본문 값은 저장된 것과 같고 `status`만 `DRAFT`·`RESTING`인 저장. 본문 수정과 `PUBLIC` 전환은 막는다(`BE/mentor/MentorProfileService.java:52-84`)
-- 그룹(커뮤니티가 아닌 공유), 개인 대화, 개인 기능, 로그인, 문의, 신고는 막지 않는다.
+- 그룹(커뮤니티가 아닌 공유), 개인 대화, 개인 기능, 로그인, 문의, 신고는 막지 않는다. 다만 팀 프로젝트의 모집 글·신청은 막는다(DEC-401~406으로 더함).
 
 ### 6-5. 신고 한도와 목록
 
@@ -275,7 +275,7 @@
 
 - `GET /api/admin/home`(관리자 역할 아무거나): `{todo, weekly, members, recentAudit}`. `ADMIN_OPS`: 신고·문의·버그·새 글·`weekly`. `ADMIN_MENTOR_REVIEW`: 심사 대기. `ADMIN_SYSTEM`: `recentAudit`(`action, actor, createdAt`). `members`는 모든 관리자. 최고 관리자는 전부.
 - `GET /api/user/data/export`에 더하는 키:
-  - `mentor`: `profile`, `applications`(증빙 파일·심사자 제외), `posts`(익명·숨김 포함, 지운 글 제외), `replies`(남의 글 제목·본문 없이 `postId`만), `helpful`, `reports`(대상 종류·사유·시각·상태·처리), `rulesAgreedAt`
+  - `mentor`: `profile`, `applications`(증빙 파일·심사자 제외), `posts`(익명·숨김 포함, 지운 글 제외), `replies`(남의 글 제목·본문 없이 `postId`만), `helpful`, `reports`(대상 종류·사유·시각·상태·처리), `rulesAgreedAt`. 1:1 질문 설계 8절의 항목을 더한다
   - `communityPosts`, `communityComments`(작성자가 나인 것), `communitySanctions`(종류·사유·시각·해제 사유)
 - 내려받기의 신고·문의·선배·제재 자료에는 처리자·심사자·신고 대상자 등 다른 사람의 식별자와 글을 넣지 않는다. 문의는 `repliedBy`를 뺀다. 신고 기록(`moderation`)은 `id, reason, createdAt, communityId, postId, commentId, roomId, messageId, decision`만 담고 `messageBody`, `senderId`, `targetUserId`, `decidedBy`는 담지 않는다.
 - 선배 자료를 읽는 코드는 `JdbcTemplate`만 쓰는 `MentorExport`(새)에 둔다. `AdminService`가 `SettingsService`를 받으므로, `AdminService`에 의존하는 선배 서비스를 `SettingsService`에서 부르지 않는다.
@@ -323,7 +323,7 @@ CREATE TABLE IF NOT EXISTS community_sanction (
 |---|---|
 | 새 글·알림 | `BE/operations/AdminPostController.java`(새), `AdminPostService.java`(새), `NewPostAlert.java`(새), `AdminService.java`(신고 닫기 공유), `social/SocialService.java`, `feature/FeatureStore.java`(종류별 최신순 쪽·개수), `infra/deploy/compose.yml`, `.env.example` |
 | 가리기 | `mentor/MentorContentService.java`, `MentorReportService.java`, `MentorProfileService.java`(조건 호출), `db/workspace/V24…` |
-| 제재 | `operations/SanctionGate.java`·`SanctionAdminService.java`(새)·컨트롤러, `common/ErrorCode.java`, `social/SocialService.java`, `social/ChallengeService.java`, `mentor/MentorContentService.java`, `MentorProfileService.java`, `chat/application/ChatService.java`, `db/workspace/V25…` |
+| 제재 | `operations/SanctionGate.java`·`SanctionAdminService.java`(새)·컨트롤러, `common/ErrorCode.java`, `social/SocialService.java`, `social/ChallengeService.java`, `mentor/MentorContentService.java`, `MentorProfileService.java`, `chat/application/ChatService.java`, `db/workspace/V25…`, 선배 2차 설계 뒤 `mentor/MentorDirectService.java`·`MentorSessionService.java`·`MentorPublishJob.java` |
 | 신고 | `operations/ModerationController.java`, `chat/api/ChatReportController.java`, `mentor/MentorReportService.java` |
 | 문의·첫 화면·내려받기 | `mentor/MentorExport.java`(새), `feature/FeatureType.java`, `operations/AdminService.java`, `SupportController.java`, `SettingsService.java`, `AccountPurge.java`, `contract/AdminController.java` |
 | 관리자 화면 | `FE/admin/menu.js`·`router.js`(결제 메뉴 숨김 표시 포함), `FE/views/admin/AdminHomeView.vue`(새), `AdminPostsView.vue`(새), `AdminSanctions.vue`(새), `AdminModerationView.vue`, `AdminMentorReports.vue`, `AdminCsView.vue`, `FE/features/admin/postsClient.mjs`·`sanctionClient.mjs`·`homeClient.mjs`(새), `moderation.mjs`, `ticketAdmin.mjs`, `auditLog.mjs` |
@@ -379,7 +379,8 @@ CREATE TABLE IF NOT EXISTS community_sanction (
 |---|---|
 | (1) 자동 첨부·스크린샷 | 버그 제보 설계의 몫 |
 | (2) 상태 흐름·심각도·묶기, (3) 유형별 수치 | 이 설계 |
-| (4) 편집 FAQ, (6)(7)(10)~(14)(16)~(19)(21) | 제외. 상태 흐름과 관계없는 화면·시험·문서 항목. backlog에 남긴다 |
+| (4) 편집 FAQ | 운영 콘텐츠 설계가 맡는다(DEC-356~362로 바뀜). `AdminCsView.vue`·`SettingsSupportView.vue`를 함께 고치므로 이 묶음과 버그 제보 설계 뒤에 구현한다 |
+| (6)(7)(10)~(14)(16)~(19)(21) | 제외. 상태 흐름과 관계없는 화면·시험·문서 항목. backlog에 남긴다 |
 | (5) 약관과 탈퇴 기간 | 약관에 30일 유예가 반영돼 있다(`LegalDocument.vue:54`, `:109`). FAQ 문구는 backlog에 남긴다 |
 | (8)(20) 이름표 접두사, 창의 유형 이름표 | 이 설계(5-5) |
 | (9) `.tag-type` 중복, (15) 버튼 높이 | 제외 |
