@@ -236,7 +236,7 @@
 - `kind`: `SCHEDULE TASK ROUTINE_RECORD DIARY MEMO DDAY MONEY`. 그 밖은 400.
 - 복원·완전 삭제는 `trash_item` 행을 잠그고 처리한다. 동시에 온 두 번째 요청은 404.
 - 할 일 복원은 `d_at`을 비우고 할 일 버전을 1 올린다.
-- 기존 삭제 API(`DELETE …?version=`)의 응답은 같다. `DELETE /api/schedules/{id}`만 `trash=false`를 더 받는다(기본 true). 버전 충돌은 지금처럼 409이고 휴지통에 아무것도 넣지 않는다.
+- 기존 삭제 API(`DELETE …?version=`)의 응답은 같다. `DELETE /api/schedules/{id}`만 `trash=false`를 더 받는다(기본 true). 본인 일정에만 적용되고 화면은 스스로 되돌려 지울 때만 붙인다. 초대 행 처리는 `2026-12-29-people-connect-design.md` 288-d를 따른다. 버전 충돌은 지금처럼 409이고 휴지통에 아무것도 넣지 않는다.
 
 ### 사진
 
@@ -310,7 +310,7 @@ CREATE TABLE IF NOT EXISTS user_photo (
 2. `d_at`이 있고 `trash_item` 행이 없는 할 일을 하위 항목·담당자와 함께 지운다(`AccountPurge.TRASH`의 할 일 조건 변경). V28 전에 지운 할 일은 지금처럼 다음 정리에서 없어지고, 만료·완전 삭제 대상도 여기에 든다. `d_at`의 시각은 비교하지 않는다. 할 일이 이미 없는 `TASK` 항목은 지운다. 옛 `routine` 표 정리는 바꾸지 않는다.
 3. 이미 파기한 계정(`users.purged_utc IS NOT NULL`, `J/auth/UserEntity.java:102`)에 남은 `trash_item`·`user_photo` 행을 지운다(되돌리기 뒤 다시 올린 경우 대비). `status='DELETED'`로 고르지 않는다. 관리자 삭제는 유예 동안 되돌릴 수 있다.
 4. `trash_id`가 NULL인 다이어리 사진 중 같은 소유자·ID의 `DIARY` 기록이 없는 것을 지운다(되돌린 동안 옛 서버가 일기를 지운 경우).
-5. 같은 소유자의 `ROUTINE_RECORD`에도 휴지통 `ROUTINE_RECORD` 항목에도 없는 루틴의 완료 이력(기록 ID `루틴ID@날짜`)을 지운다. V28 전에 지운 루틴의 이력도 이때 없어진다.
+5. 같은 소유자의 `ROUTINE_RECORD`에도 휴지통 `ROUTINE_RECORD` 항목에도 없는 루틴의 완료 이력(기록 ID `루틴ID@날짜`)을 지운다. 정리 대상은 삭제 시점과 상관없이 주인 없는 이력 전부다.
 
 계정 삭제: `AccountPurge`의 `OWNED`에 `trash_item`, `user_photo`를 더한다. 탈퇴 유예 30일 동안은 그대로 남는다.
 

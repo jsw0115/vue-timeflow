@@ -5,7 +5,7 @@
 - 기준 커밋 8ee9cd46
 - 결정 번호 DEC-285~289
 - Flyway: **V26** `db/workspace/V26__event_invite.sql`
-- 앞 설계 의존: 휴지통(`2026-12-29-photo-trash-design.md`, 6.5), 알림 받기 분류(`2026-12-29-settings-persistence-design.md`, DEC-294), V24·V25(묶음 1)가 V26보다 먼저 적용. 프로필 사진은 묶음 4 몫이며 그 전까지 첫 글자 아바타를 쓴다.
+- 관련 설계: 휴지통(`2026-12-29-photo-trash-design.md`, DEC-295·297. 이 설계를 먼저 구현한다), 알림 받기 분류(`2026-12-29-settings-persistence-design.md`, DEC-294), V24·V25(묶음 1)가 V26보다 먼저 적용. 프로필 사진은 묶음 4 몫이며 그 전까지 첫 글자 아바타를 쓴다.
 
 줄 번호는 따로 적지 않으면 `frontend/src` 또는 `backend/src/main/java/kr/timebar/diary`(이하 `BE`) 기준이다.
 
@@ -145,13 +145,14 @@
 - 꼬리의 `attendeeIds` 중 원본에 행이 있는 사람은 그 상태를 이어받고 `invited_at`은 이어받은 시각이다. 초대 알림은 없다. 새로 넣은 사람은 보통 초대다. 원본에 있었지만 행이 없는 ID는 초대하지 않는다.
 - 이어받은 회차의 날짜·시간·반복이 원본과 다르면 변경 알림을, 꼬리에서 빠진 사람에게는 취소 알림을 보낸다. 곧이어 오는 원본(머리) 자르기는 꼬리를 이어받은 사람에게 다시 알리지 않는다.
 - 머리에 오늘(주최자 기준) 이후 회차가 남지 않으면 머리의 `PENDING`은 알림 없이 취소한다. 남으면 머리와 꼬리의 초대가 둘 다 남는다.
-- 분할 실패로 화면이 꼬리를 되돌려 지울 때는 `trash=false`를 붙인다. 서버는 **만든 지 24시간 안의 `splitFrom` 꼬리**에서만 받아, 알림 없이 그 초대 행을 `CANCELLED`로 두고 `source_deleted_at`을 적는다. 다른 일정에 붙이면 보통 삭제로 처리한다. 초대 행이 하나도 없는 일정은 초대 쪽에 할 일이 없다. 이미 보낸 알림은 남는다(받아들임).
+- 분할 실패로 화면이 꼬리를 되돌려 지울 때는 `trash=false`를 붙인다. `trash=false`는 본인 일정이면 언제나 휴지통에 넣지 않는다. **만든 지 24시간 안의 `splitFrom` 꼬리** 조건은 알림 생략에만 쓴다: 그 조건이면 알림 없이 초대 행을 `CANCELLED`로 두고 `source_deleted_at`을 적고, 아니면 초대 쪽은 보통 삭제처럼 처리한다. 초대 행이 하나도 없는 일정은 초대 쪽에 할 일이 없다. 이미 보낸 알림은 남는다(받아들임).
 
 **288-e 삭제·휴지통·계정**
 - 일정을 지우면 행에 `source_deleted_at`을 적는다(상태는 그대로). 원본이 없으니 상대에게 바로 안 보인다.
 - 휴지통에서 복원하면(같은 ID) `source_deleted_at`을 비우고 `PENDING`·`ACCEPTED`에게 알림을 한 번 보낸다.
 - 휴지통 완전 삭제·비우기·만료는 초대 행도 지운다(288-b의 24시간 예외).
-- 하루 정리는 **원본 일정이 없는** 것을 확인한 뒤 `source_deleted_at`이 30일 지난 행과, 완전 삭제 뒤 남긴 행(288-b)만 지운다.
+- 하루 정리는 파기된 계정(`users.purged_utc`가 있는 계정)이 주최자이거나 초대받은 사람인 행을 지운다. 옛 서버로 되돌린 동안 파기된 계정의 행이 남지 않게 한다.
+- 그 밖의 하루 정리는 **원본 일정이 없는** 것을 확인한 뒤 `source_deleted_at`이 30일 지난 행과, 완전 삭제 뒤 남긴 행(288-b)만 지운다.
 - 계정을 지우면 주최자·초대받은 사람 어느 쪽이든 그 행을 지운다. 탈퇴 유예·정지 중에는 숨고, 되돌리면 다시 보인다.
 
 **288-f 어디에 나타나는가** (`ACCEPTED`만)
@@ -332,7 +333,7 @@
 |---|---|---|
 | `GET /api/event-invites` | 본인이 받은 것 | `[{ id, status, organizerName, event: { title, startDate, endDate, startTime, endTime, recurrence } }]`. `PENDING`·`ACCEPTED`만 |
 | `POST /api/event-invites/{id}/accept`·`decline`·`leave` | 초대받은 본인 | `{ id, status }` |
-| `GET /api/schedules/{id}/invites` | 일정 주인 | `[{ inviteeId, status }]`. 연결이 끊긴 사람은 `status: null` |
+| `GET /api/schedules/{id}/invites` | 일정 주인 | `[{ inviteeId, status }]`. 일정의 `attendeeIds` 기준으로 만들고, 연결이 끊긴 ID는 행이 있든 없든 `status: null` |
 
 - `event`와 `recurrence`는 허용 목록으로 만든다. `recurrence`는 `frequency interval weekdays endMode until count exceptions[date, action, title, startTime, endTime]`만 싣는다(`BE/feature/RecurrenceRule.java:12,20`).
 - 같은 응답을 다시 보내면 200과 같은 상태다. 남의 초대, 취소된 초대, 보이는 조건이 깨진 초대, 허용하지 않는 전이는 모두 404 "초대를 찾을 수 없어요."다. 응답은 행을 잠그고 바꿔 동시 요청 중 하나만 반영한다.

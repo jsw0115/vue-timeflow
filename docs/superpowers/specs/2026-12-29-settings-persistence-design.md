@@ -337,6 +337,20 @@
 
 서버(검사·거르기) 먼저, 화면 다음. 마이그레이션이 없어 어느 쪽이든 그대로 되돌릴 수 있다. 화면을 되돌리면 새 키는 남지만 언어·마감 알림 저장이 합쳐 쓰므로 지워지지 않는다. 화면은 읽을 때 허용 밖 값을 기본값으로 본다.
 
+## 8-7. 범위에서 뺀 기능의 흔적 숨기기 (DEC-322)
+
+사용자 결정(2026-12-29): 녹화에서 숨긴다. 효과 없는 경력 보안 스위치 두 개는 제거한다. 직접 백업 범위는 지금대로 둔다. 관리자 '구독/결제 관리' 숨김은 `2026-12-29-admin-moderation-design.md`가 맡는다.
+
+| 대상 | 요구 동작 | 고칠 곳 |
+|---|---|---|
+| 로그인의 '또는' 구분선과 Google·Kakao 단추 | 화면에 보이지 않는다. 회원가입 문장은 남긴다 | `FE/views/auth/LoginView.vue` (상수 `SHOW_EXTERNAL_LOGIN = false`, 작업자 판단) |
+| '비밀번호를 잊으셨나요?' 링크 | 화면에 보이지 않는다. `/auth/reset-password`·`/auth/social` 경로와 화면 파일은 남긴다 | 같은 파일 |
+| '랭킹·비교에서 제외', 'AI 입력에서 제외' 스위치 | 두 스위치와 저장 값 `excludeFromRanking`·`excludeFromAi`를 없앤다. 옛 저장 값이 있어도 무시한다. 나머지 두 스위치는 그대로다 | `FE/views/work/CareerDocsView.vue`, `FE/store/workPrivacy.js`, `FE/features/i18n/dictionary.mjs`의 안 쓰게 된 항목 |
+
+- 어느 두 개인지는 작업자 판단(사용자 검토 전)이다. 뺀 두 개는 값을 읽어 동작을 바꾸는 곳이 없거나 AI 안내 문장 하나뿐이다. 그 문장은 `careerAiOn`만 보고 고른다.
+- 깨질 시험: `frontend/tests/user-build-no-admin.test.mjs`의 비밀번호 찾기 링크 단언을 '없음'으로 바꾼다(회원가입 단언은 유지). `frontend/tests/admin-app.test.mjs:86`은 그대로 통과한다.
+- 수용 기준: 사용자 로그인 화면에 소셜 단추·구분선·비밀번호 찾기 링크가 없고, 경력 '보호 규칙'에는 스위치가 두 개만 있다.
+
 ## 9. 남은 확인 (구현 때)
 
 - 8-2의 값이 모두 서버 모양(`YYYY-MM-DD`·`HH:mm`·ISO)인지. `WorkWikiView.vue:244`의 `updatedAt`과 메모의 `m.time` 모양은 확인 안 함. 다른 모양이면 그 지점은 그대로 둔다. 일정의 `time`은 `startTime`이다(`FE/features/records/scheduleStore.mjs:17`).

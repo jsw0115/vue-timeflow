@@ -292,7 +292,7 @@ CREATE INDEX ix_admin_login_record_device ON admin_login_record (device_ref);
 
 고칠 파일
 - 새로: `V30__security_records.sql`, `J/security/SecurityRecords.java`(개수·관리자 기록·조회·정리), `J/security/RejectCountFilter.java`, `J/records/SharedFileType.java`(형식 표), `F/features/links/linkRisk.mjs`, `F/components/SafeLink.vue`, `F/views/admin/AdminSecurityPanel.vue`, `F/features/admin/security.mjs`, `frontend/tests/fixtures/link-rules.json`.
-- 고침: `J/auth/AuthService.java`, `J/operations/AdminTwoFactorService.java`, `J/contract/AdminController.java`, `J/operations/AccountPurge.java`, `J/records/AttachmentController.java`, `J/operations/BackupService.java`(복원 때 이름 정리), `J/feature/FeatureInput.java`와 수정 저장 호출부(`RecordService`·`CareerService`·`TeamResultService`), `J/work/PortfolioLinkController.java`, `infra/deploy/nginx.conf`(DEC-308 주소 요구), `infra/deploy/compose.yml`(API에 `ALERT_DISCORD_WEBHOOK_URL` 전달), `F/views/admin/AdminMonitoringView.vue`, `F/views/share/SharedFilesView.vue`, `F/features/attachments/attachmentClient.mjs`, 2절의 링크 화면 4곳, `F/components/LegalDocument.vue`, 영어 문구 사전, `docs/database/current-database.md`, `docs/api/`, `frontend/scripts/frontend-api-contract.mjs`, `docs/operations/runbook.md`(SSH 로그 확인).
+- 고침: `J/auth/AuthService.java`, `J/operations/AdminTwoFactorService.java`, `J/contract/AdminController.java`, `J/operations/AccountPurge.java`, `J/records/AttachmentController.java`, `J/operations/BackupService.java`(복원 때 이름 정리), `J/feature/FeatureInput.java`와 수정 저장 호출부(`RecordService`·`CareerService`·`TeamResultService`), `J/work/PortfolioLinkController.java`, `infra/deploy/compose.yml`(API에 `ALERT_DISCORD_WEBHOOK_URL` 전달), `F/views/admin/AdminMonitoringView.vue`, `F/views/share/SharedFilesView.vue`, `F/features/attachments/attachmentClient.mjs`, 2절의 링크 화면 4곳, `F/components/LegalDocument.vue`, 영어 문구 사전, `docs/database/current-database.md`, `docs/api/`, `frontend/scripts/frontend-api-contract.mjs`, `docs/operations/runbook.md`(SSH 로그 확인).
 
 깨질 기존 시험
 - `backend/src/test/java/kr/timebar/diary/feature/FeatureHttpTest.java:155-159`의 `.bin` 업로드는 "확인하지 않은 형식"으로 받으므로 그대로여야 한다.
@@ -315,7 +315,7 @@ CREATE INDEX ix_admin_login_record_device ON admin_login_record (device_ref);
 9. 390px·320px에서 가로 스크롤 없이 위 정보가 모두 보인다.
 
 배포·되돌리기
-1. V30 적용 → 백엔드 → 사용자·관리자 프런트 순. 웹 컨테이너 설정과 compose도 함께 배포한다. 새 환경변수 없음(웹훅은 있는 `ALERT_DISCORD_WEBHOOK_URL`을 API에도 전달. 검토·제재 설계와 같은 배선).
+1. V30 적용 → 백엔드 → 사용자·관리자 프런트 순. 배포 구성(`infra/deploy`)도 함께 배포한다. 새 환경변수 없음(웹훅은 있는 `ALERT_DISCORD_WEBHOOK_URL`을 API에도 전달. 검토·제재 설계와 같은 배선).
 2. 되돌리기: 앱만 이전 판으로. 새 표 두 개는 남겨도 영향이 없다. 적용한 마이그레이션 파일은 고치지 않는다.
 
 ## 9. 남은 확인
