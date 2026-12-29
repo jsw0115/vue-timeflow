@@ -151,6 +151,7 @@ async function confirm(answerWith) {
   const { confirmState } = await load('design-system/components/tbConfirm.js')
   await flush()
   assert.equal(confirmState.open, true, '확인 창이 떠야 한다')
+  if (confirmState.opts.confirmLabel === '그대로 올리기') assert.equal(confirmState.opts.tone, 'destructive', '첫 포커스는 고치기여야 한다')
   confirmState.resolve(answerWith)
   await flush()
 }
@@ -192,6 +193,9 @@ test('목록: 지운 질문·해결(답변 0)·답변 대기를 모순 없이 �
   empty.vm.filters.topic = '면접'; await flush()
   assert.match(empty.text(), /조건에 맞는 글이 없어요/)
   assert.equal(sent('GET posts').at(-1)[2].topic, '면접')
+  // 누른 단추가 사라지므로 포커스는 검색어 칸으로 간다
+  empty.button('필터 지우기').on.click(); await flush()
+  assert.equal(document.activeElement.id, '검색어')
 })
 
 test('상세: 채택 답변 아래 고정 문구, 법률·세무는 전문가 상담 문구를 덧붙인다', async () => {

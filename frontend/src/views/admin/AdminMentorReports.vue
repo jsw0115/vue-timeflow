@@ -83,6 +83,7 @@ async function handle(row, action) {
   const confirm = CONFIRMS[action]
   if (confirm && !(await tbConfirm({ tone: 'destructive', title: tr(confirm.title), description: tr(confirm.description), confirmLabel: tr(confirm.confirmLabel) }))) return
   if (stale() || busy.value) return
+  const at = rows.value.indexOf(row)
   busy.value = action + ':' + row.id
   listError.value = notice.value = ''
   try {
@@ -98,7 +99,9 @@ async function handle(row, action) {
   await load()
   busy.value = ''
   await nextTick()
-  await refocus()
+  // 같은 버튼이 행마다 있다. 다음 행의 버튼에 두면 Enter를 거듭 눌러 다른 사람의 글을 처리하므로 행에 둔다
+  const next = rows.value.find((each) => each.id === row.id) ?? rows.value[Math.min(at, rows.value.length - 1)]
+  await refocus(next ? `#mr-row-${next.id}` : '.mr-heading')
 }
 </script>
 
@@ -115,7 +118,7 @@ async function handle(row, action) {
     <p v-if="listError" class="mr-error" role="alert">{{ tr(listError) }}</p>
     <TbStateView v-if="!rows.length" state="empty" :title="tr('처리할 선배 신고가 없어요')" :body="tr('팁·질문·답변·프로필이 신고되면 여기에 보여요.')" />
     <ul v-else class="mr-list" :aria-label="tr('선배 신고')">
-      <li v-for="(row, index) in rows" :key="row.id" class="card mr-item">
+      <li v-for="(row, index) in rows" :id="'mr-row-' + row.id" :key="row.id" class="card mr-item" tabindex="-1">
         <p class="mr-meta">{{ tr(KINDS[row.targetKind]) }} · {{ tr(row.reason) }} · {{ date(row.createdAt) }}</p>
         <h4 v-if="row.title">{{ row.title }}</h4>
         <p v-if="row.body" class="mr-body">{{ row.body }}</p>

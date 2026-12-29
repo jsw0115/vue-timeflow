@@ -33,5 +33,6 @@ export function looksLikeContact(text) {
 /** 연락처 모양이면 물어본다. ask는 tbConfirm이다. */
 export async function confirmContact(ask, tr, ...texts) {
   if (!texts.some(looksLikeContact)) return true
-  return ask({ title: tr('연락처나 계좌번호가 들어 있는 것 같아요'), description: tr('개인정보는 다른 사람에게 보여요. 그래도 올릴까요?'), confirmLabel: tr('그대로 올리기'), cancelLabel: tr('고치기') })
+  // destructive여야 첫 포커스가 '고치기'다. Enter 한 번으로 개인정보가 올라가지 않게 한다
+  return ask({ tone: 'destructive', title: tr('연락처나 계좌번호가 들어 있는 것 같아요'), description: tr('개인정보는 다른 사람에게 보여요. 그래도 올릴까요?'), confirmLabel: tr('그대로 올리기'), cancelLabel: tr('고치기') })
 }

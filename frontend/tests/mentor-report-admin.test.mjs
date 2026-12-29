@@ -140,7 +140,7 @@ async function real(file) {
   return { ...sfc, ssrRender: undefined, setup, render: compile(source.slice(source.indexOf('<template>') + 10, source.lastIndexOf('</template>'))) }
 }
 
-test('누른 버튼이 사라지면 같은 버튼의 다음 행이나 제목으로, 작성자 확인 뒤에는 그 행의 자격 해제로 포커스를 옮긴다', async () => {
+test('누른 버튼이 사라지면 다음 행(버튼이 아니라 행 자체)이나 제목으로, 작성자 확인 뒤에는 그 행의 자격 해제로 포커스를 옮긴다', async () => {
   for (const [label, confirms] of [['숨김', true], ['경고', false], ['자격 해제', true], ['무시', false]]) {
     rows = [row(), row({ id: 'r2' })]
     const screen = await open()
@@ -154,7 +154,7 @@ test('누른 버튼이 사라지면 같은 버튼의 다음 행이나 제목으�
       pressed.on.click()
       await flush()
       if (confirms) await answer(true)
-      assert.equal(document.activeElement, last ? matching('.mr-heading')[0] : buttons()[0], `${label} ${last}`)
+      assert.equal(document.activeElement, last ? matching('.mr-heading')[0] : matching('#mr-row-r2')[0], `${label} ${last}`)
       assert.notEqual(document.activeElement, undefined)
     }
   }

@@ -24,6 +24,7 @@ const tab = computed({
   set: (value) => router.replace({ query: value === 'tip' ? { tab: 'tip' } : {} }),
 })
 const search = ref('')
+const searchEl = ref(null)
 const filters = reactive({ q: '', topic: '', jobGroup: '', sort: 'latest' })
 const filtered = computed(() => !!(filters.q || filters.topic || filters.jobGroup))
 const items = ref([])
@@ -88,6 +89,8 @@ async function more() {
   }
 }
 function clearFilters() {
+  // 누른 단추가 사라지므로 검색어 칸으로 옮긴다
+  searchEl.value?.focus()
   search.value = ''
   Object.assign(filters, { q: '', topic: '', jobGroup: '' })
 }
@@ -121,7 +124,7 @@ watch([() => session.userId, tab, () => filters.q, () => filters.topic, () => fi
           <div class="mnt-section">
             <form class="mnt-form mnt-filters" role="search" @submit.prevent="filters.q = search.trim()">
               <TbField v-slot="{ id }" :label="tr('검색어')">
-                <input :id="id" v-model="search" type="search" maxlength="100" />
+                <input :id="id" ref="searchEl" v-model="search" type="search" maxlength="100" />
               </TbField>
               <TbField v-slot="{ id }" :label="tr('주제')">
                 <select :id="id" v-model="filters.topic">
