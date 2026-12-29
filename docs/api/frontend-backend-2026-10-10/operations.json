@@ -16151,6 +16151,264 @@
     "externalBoundary": false
   },
   {
+    "method": "GET",
+    "route": "/api/work/handovers",
+    "parameters": [
+      {
+        "name": "page",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "0"
+      },
+      {
+        "name": "size",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "20"
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/WORK_HANDOVERResponse"
+          },
+          "maxItems": 500
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "size",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/work/handovers",
+    "parameters": [
+      {
+        "name": "Idempotency-Key",
+        "type": "String",
+        "location": "header",
+        "required": false
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 201,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "$ref": "#/components/schemas/WORK_HANDOVERCreate"
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/WORK_HANDOVERResponse"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/work/handovers/{id}",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "version",
+        "type": "long",
+        "location": "query",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/work/labor/{month}",
+    "parameters": [
+      {
+        "name": "month",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/WORK_LABORResponse"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/work/labor/{month}",
+    "parameters": [
+      {
+        "name": "month",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "$ref": "#/components/schemas/WORK_LABORUpsert"
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/WORK_LABORResponse"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/work/labor/{month}/confirm",
+    "parameters": [
+      {
+        "name": "month",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/WORK_LABORResponse"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/work/labor/{month}/unlock",
+    "parameters": [
+      {
+        "name": "month",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/WORK_LABORResponse"
+    },
+    "externalBoundary": false
+  },
+  {
     "method": "DELETE",
     "route": "/api/work/logs/{date}",
     "parameters": [

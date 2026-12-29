@@ -4685,6 +4685,119 @@ from~to는 최대 400일. leaves는 기간과 겹치는 연차·반차·휴무 �
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/work/handovers
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | page | int | 아니오 | 0 |
+| query | size | int | 아니오 | 20 |
+
+최신이 먼저다. 목록이 문서 전체를 주며 단건 조회와 수정은 없다. size는 1~100(기본 20)이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/work/handovers
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 201다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| header | Idempotency-Key | String | 아니오 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| title | string | 예 | 길이 ≤ 200 |
+| receiver | string | 예 | 길이 ≤ 100 |
+| author | string 또는 null | 아니오 | 기능 규약 참조 |
+| from | string | 예 | date |
+| to | string | 예 | date |
+| items | array | 예 | 기능 규약 참조 |
+| pending | string 또는 null | 아니오 | 기능 규약 참조 |
+| contacts | string 또는 null | 아니오 | 기능 규약 참조 |
+| cautions | string 또는 null | 아니오 | 기능 규약 참조 |
+
+저장한 때의 프로젝트 이름·MD·작업 제목을 그대로 담는다. from~to는 최대 400일이다. 저장 크기는 최대 1 MiB다. 비밀번호로 보이는 줄은 화면이 저장 전에 묻고 내보낼 때 빼며 서버는 막지 않는다.
+
+같은 Idempotency-Key로 다시 보내면 처음 만든 문서를 준다. 같은 키의 다른 본문과 101번째 문서는 409, 같은 키로 만든 문서를 지웠으면 404다. 재전송은 100건에 세지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/work/handovers/{id}
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| query | version | long | 예 | 없음 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/work/labor/{month}
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | month | String | 예 | 없음 |
+
+month는 YYYY-MM이다. 저장한 적이 없으면 null이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/work/labor/{month}
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | month | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| items | array | 예 | 기능 규약 참조 |
+| version | integer | 아니오 | 최소 1 |
+
+한 달의 공수 계산표. items는 문서 전체를 바꾸며 빈 배열이면 비운 달이다. id는 문서 안에서 겹치지 않아야 한다. actualMd는 직접 적은 값이고 업무일지가 바뀌어도 따라가지 않는다. rate는 빈 값이면 보내지 않는다. 저장 크기는 최대 128 KiB다.
+
+version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다. 확정한 달이면 409다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/work/labor/{month}/confirm
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | month | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| version | integer | 예 | 최소 1 |
+
+저장한 계산표를 확정해 저장을 막는다. 항목이 없으면 400, 문서가 없으면 404, version이 다르면 409. 이미 확정했으면 version과 관계없이 지금 문서를 200으로 준다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/work/labor/{month}/unlock
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | month | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| version | integer | 예 | 최소 1 |
+
+확정을 풀어 다시 저장할 수 있게 한다. 문서가 없으면 404, version이 다르면 409. 이미 풀려 있으면 version과 관계없이 지금 문서를 200으로 준다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## DELETE /api/work/logs/{date}
 
 인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 204다.
