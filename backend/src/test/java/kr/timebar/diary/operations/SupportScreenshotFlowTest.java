@@ -178,23 +178,33 @@ class SupportScreenshotFlowTest {
         assertEquals(TOO_LARGE, refusal(headerOnly(4001, 2500, 16, 6)));
         assertEquals(UNREADABLE, refusal(headerOnly(4000, 2500, 16, 6)));
         assertEquals(UNREADABLE, refusal(headerOnly(5000, 4000, 8, 6)));
-        // 여러 번에 나눠 담은 JPEG는 화소마다 6바이트가 더 든다
-        var large = new BufferedImage(3000, 3000, BufferedImage.TYPE_INT_RGB);
-        assertEquals(TOO_LARGE, refusal(progressive(large)));
-        assertEquals(3000, prepare(jpeg(large, 0.5f)).get(0).width());
-        assertEquals(1000, prepare(progressive(new BufferedImage(1000, 1000, BufferedImage.TYPE_INT_RGB))).get(0).width());
+        assertEquals(5000, prepare(jpeg(5000, 4000, 0.5f)).get(0).width());
     }
 
-    @Test void limitsHowManyScansAJpegMayHave() throws Exception {
-        byte[] source = progressive(new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB));
-        int scans = SupportScreenshots.scans(source);
-        assertTrue(scans > 1);
-        assertEquals(16, prepare(repeatLastScan(source, 30 - scans)).get(0).width());
-        assertEquals(UNREADABLE, refusal(repeatLastScan(source, 31 - scans)));
-        // 부가 정보 안의 작은 그림과 그림 끝 뒤의 자료는 세지 않는다
-        byte[] plain = jpeg(16, 16, 0.8f), thumbnail = segment(0xE1, bytes("Exif\0\0", plain));
-        assertEquals(1, SupportScreenshots.scans(plain));
-        assertEquals(1, SupportScreenshots.scans(ByteBuffer.allocate(plain.length * 2 + thumbnail.length).put(plain, 0, 2).put(thumbnail).put(plain, 2, plain.length - 2).put(new byte[] {0, 2}).put(plain, 2, plain.length - 2).array()));
+    @Test void takesOnlyJpegsReadInOneScan() throws Exception {
+        byte[] plain = jpeg(16, 16, 0.8f), split = jpeg(new BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB), 0.5f, ImageWriteParam.MODE_DEFAULT), many = repeatLastScan(split, 40);
+        byte[] table = new byte[65];
+        Arrays.fill(table, 1, 65, (byte) 1);
+        byte[] tables = join(new byte[] {(byte) 0xFF, (byte) 0xD8}, segment(0xDB, table), new byte[] {(byte) 0xFF, (byte) 0xD9});
+        for (byte[] file : List.of(join(tables, many), join(tables, plain), many, split, repeatLastScan(plain, 1), Arrays.copyOf(plain, plain.length - 2))) assertEquals(UNREADABLE, refusal(file));
+        assertThrows(javax.imageio.IIOException.class, () -> SupportScreenshots.singleScan(repeatLastScan(plain, 1)));
+        // 읽는 쪽에는 그림이 끝나는 곳까지만 넘긴다
+        assertArrayEquals(plain, SupportScreenshots.singleScan(join(plain, many)));
+        // 부가 정보 안의 작은 그림과 그림 끝 뒤의 자료는 상관없고, 저장본에도 남지 않는다
+        byte[] thumbnail = segment(0xE1, bytes("Exif\0\0", split));
+        for (byte[] file : List.of(plain, join(Arrays.copyOf(plain, 2), thumbnail, Arrays.copyOfRange(plain, 2, plain.length)), join(plain, many)))
+            assertArrayEquals(prepare(plain).get(0).content(), prepare(file).get(0).content());
+    }
+
+    @Test void stopsReadingWhenTheTimeIsUp() throws Exception {
+        for (byte[] file : List.of(png(200, 200), jpeg(200, 200, 0.8f))) for (Duration limit : List.of(Duration.ofMinutes(1), Duration.ZERO)) {
+            var reader = ImageIO.getImageReadersByFormatName(file[1] == 'P' ? "png" : "jpeg").next();
+            try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(file))) {
+                reader.setInput(input, true, true);
+                if (limit.isZero()) assertThrows(javax.imageio.IIOException.class, () -> SupportScreenshots.read(reader, limit));
+                else assertEquals(200, SupportScreenshots.read(reader, limit).getHeight());
+            } finally { reader.dispose(); }
+        }
     }
 
     @Test void decodesOneRequestAtATimeAndAsksTheRestToRetry() throws Exception {
@@ -474,7 +484,11 @@ class SupportScreenshotFlowTest {
 
     private static String refusal(byte[] file) { return assertThrows(ApiException.class, () -> prepare(file)).getMessage(); }
 
-    private static byte[] progressive(BufferedImage image) throws Exception { return jpeg(image, 0.5f, ImageWriteParam.MODE_DEFAULT); }
+    private static byte[] join(byte[]... parts) {
+        var all = new ByteArrayOutputStream();
+        for (byte[] part : parts) all.writeBytes(part);
+        return all.toByteArray();
+    }
     /** 마지막 스캔을 times번 더 넣는다. 읽는 결과는 같다. */
     private static byte[] repeatLastScan(byte[] jpeg, int times) {
         int start = jpeg.length - 2;

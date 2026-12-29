@@ -17,7 +17,9 @@ import org.springframework.web.multipart.MultipartFile;
 import javax.imageio.IIOException;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
 import javax.imageio.ImageWriteParam;
+import javax.imageio.event.IIOReadProgressListener;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 import java.awt.image.BufferedImage;
@@ -32,24 +34,28 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Component
 public class SupportScreenshots {
     private static final int MAX_FILES = 3, DAILY_LIMIT = 10, MAX_SIDE = 10_000, MAX_PIXELS = 20_000_000;
     private static final int MAX_UPLOAD = 3 << 20, MAX_STORED = 5 << 20;
-    /** 펼친 그림의 바이트와 JPEG 스캔 수. API 컨테이너의 메모리 1 GB(infra/deploy/compose.yml) 안에서 한 번에 한 요청씩 읽는 것을 전제로 한다. */
-    private static final int MAX_DECODED = 80_000_000, MAX_SCANS = 30;
+    /** 펼친 그림의 바이트. API 컨테이너의 메모리 1 GB(infra/deploy/compose.yml) 안에서 한 번에 한 요청씩 읽는 것을 전제로 한다. */
+    private static final int MAX_DECODED = 80_000_000;
     private static final int MAX_TRIES = 20;
     private static final Duration TRY_WINDOW = Duration.ofMinutes(10);
     /** 그림은 서버에서 한 요청씩 읽는다. */
     static final Semaphore DECODING = new Semaphore(1, true);
     private static final int WAIT_SECONDS = 5;
+    /** 그림 한 장을 읽는 시간의 상한. */
+    private static final Duration READ_LIMIT = Duration.ofSeconds(5);
     private static final Duration DAY = Duration.ofDays(1), KEEP = Duration.ofDays(180), KEEP_ANSWERED = Duration.ofDays(90);
     /** 아직 볼 수 있는 그림. 지웠거나 만료된 그림은 정리 작업이 돌기 전에도 없는 것으로 본다. 값은 지금 시각이다. */
     private static final String VISIBLE = "content IS NOT NULL AND expires_at > ?";
@@ -109,18 +115,16 @@ public class SupportScreenshots {
             byte[] source = file.getBytes();
             String mediaType = PortfolioAttachmentService.sniff(source);
             if (!"image/png".equals(mediaType) && !"image/jpeg".equals(mediaType)) throw new IIOException("PNG·JPEG가 아니다");
-            int scans = mediaType.equals("image/jpeg") ? scans(source) : 1;
-            if (scans > MAX_SCANS) throw new IIOException("스캔이 너무 많다");
+            if (mediaType.equals("image/jpeg")) source = singleScan(source);
             var reader = ImageIO.getImageReadersByMIMEType(mediaType).next();
             try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(source))) {
                 reader.setInput(input, true, true);
                 int width = reader.getWidth(0), height = reader.getHeight(0);
                 // 화소를 읽기 전에 크기부터 본다
                 if (width > MAX_SIDE || height > MAX_SIDE || (long) width * height > MAX_PIXELS) tooLarge();
-                // 색 깊이에 따라 다르고, 여러 스캔으로 나눈 JPEG는 계수(화소마다 6바이트)를 모두 들고 있는다
-                long decoded = (long) width * height * reader.getImageTypes(0).next().getColorModel().getPixelSize() / 8 + (scans > 1 ? 6L * width * height : 0);
-                if (decoded > MAX_DECODED) tooLarge();
-                byte[] content = encode(reader.read(0), mediaType);
+                // 색마다 16비트인 그림은 같은 크기라도 두 배가 든다
+                if ((long) width * height * reader.getImageTypes(0).next().getColorModel().getPixelSize() / 8 > MAX_DECODED) tooLarge();
+                byte[] content = encode(read(reader, READ_LIMIT), mediaType);
                 if (content.length > MAX_STORED) tooLarge();
                 return new Prepared(mediaType, width, height, content);
             } finally { reader.dispose(); }
@@ -132,18 +136,50 @@ public class SupportScreenshots {
         }
     }
 
-    /** JPEG를 그림 끝(EOI)까지 훑어 스캔(SOS) 수를 센다. 부가 정보 안의 그림과 끝 뒤의 자료는 세지 않는다. */
-    static int scans(byte[] b) {
-        int scans = 0;
-        for (int i = 2; i + 3 < b.length; ) {
-            int marker = b[i + 1] & 0xFF;
-            // 표지가 아니거나(압축 자료·채움) 길이가 없는 RST다
-            if ((b[i] & 0xFF) != 0xFF || marker < 0xC0 || marker == 0xFF || marker >= 0xD0 && marker <= 0xD7) { i++; continue; }
-            if (marker == 0xD9) break;
-            if (marker == 0xDA) scans++;
-            i += 2 + ((b[i + 2] & 0xFF) << 8 | b[i + 3] & 0xFF);
+    /**
+     * 모든 색을 한 스캔에 담은 JPEG만 받고, 그림이 끝나는 곳까지만 돌려준다. 읽는 쪽에는 여기서 본 바이트만 넘긴다.
+     * 여러 스캔으로 나눈 JPEG(progressive 등)는 스캔마다 그림 전체를 다시 훑어 받지 않는다. 배열 밖을 읽으면 잘린 파일이다.
+     */
+    static byte[] singleScan(byte[] b) throws IIOException {
+        int at = 2, components = 0;
+        for (int marker = 0; marker != 0xDA; ) {
+            marker = b[at + 1] & 0xFF;
+            int length = (b[at + 2] & 0xFF) << 8 | b[at + 3] & 0xFF;
+            boolean frame = marker == 0xC0 || marker == 0xC1;
+            // 표(DHT·DQT·DRI), 부가 정보(APPn·COM), 프레임 하나, 스캔 하나만 있어야 한다
+            boolean known = frame && components == 0 || marker == 0xDA && components > 0 && b[at + 4] == components
+                || marker == 0xC4 || marker == 0xDB || marker == 0xDD || marker >= 0xE0 && marker <= 0xEF || marker == 0xFE;
+            if ((b[at] & 0xFF) != 0xFF || length < 2 || !known) throw new IIOException("한 스캔으로 된 JPEG가 아니다");
+            if (frame) components = b[at + 9];
+            at += 2 + length;
         }
-        return scans;
+        for (; ; at++) {
+            int next = b[at + 1] & 0xFF;
+            // 압축 자료 안의 0xFF 뒤에는 0, 채움, RST만 온다. 그 밖의 표지는 그림 끝이어야 한다
+            if ((b[at] & 0xFF) != 0xFF || next == 0 || next == 0xFF || next >= 0xD0 && next <= 0xD7) continue;
+            if (next == 0xD9) return Arrays.copyOf(b, at + 2);
+            throw new IIOException("한 스캔으로 된 JPEG가 아니다");
+        }
+    }
+
+    /** 그림을 읽는다. 줄마다 시간을 보고 상한을 넘으면 멈춘다. */
+    static BufferedImage read(ImageReader reader, Duration limit) throws IOException {
+        long started = System.nanoTime();
+        var expired = new AtomicBoolean();
+        reader.addIIOReadProgressListener(new IIOReadProgressListener() {
+            @Override public void imageProgress(ImageReader source, float done) { if (System.nanoTime() - started >= limit.toNanos()) { expired.set(true); source.abort(); } }
+            @Override public void sequenceStarted(ImageReader source, int index) {}
+            @Override public void sequenceComplete(ImageReader source) {}
+            @Override public void imageStarted(ImageReader source, int index) {}
+            @Override public void imageComplete(ImageReader source) {}
+            @Override public void thumbnailStarted(ImageReader source, int index, int thumbnail) {}
+            @Override public void thumbnailProgress(ImageReader source, float done) {}
+            @Override public void thumbnailComplete(ImageReader source) {}
+            @Override public void readAborted(ImageReader source) {}
+        });
+        var image = reader.read(0);
+        if (expired.get()) throw new IIOException("읽는 시간이 상한을 넘었다");
+        return image;
     }
 
     /** 화소만 옮겨 적는다. 촬영 정보·글·색 프로필 같은 부가 정보는 넘기지 않는다(색은 읽을 때 sRGB로 바뀐다). */
