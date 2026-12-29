@@ -206,6 +206,11 @@ class SupportScreenshotFlowTest {
         byte[] extra = join(chunk("zTXt", bytes("a\0\0", new byte[] {1})), chunk("iTXt", new byte[9]), chunk("iCCP", new byte[9]), chunk("tEXt", new byte[9]), chunk("eXIf", new byte[9]), chunk("gAMA", new byte[4]), chunk("acTL", new byte[8]));
         assertArrayEquals(plain, SupportScreenshots.pixelChunks(join(head, extra, rest, extra)));
         assertArrayEquals(prepare(plain).get(0).content(), prepare(join(head, extra, rest, extra)).get(0).content());
+        // 화소 청크 사이에 다른 자료가 있어도 화소만 이어 읽는다
+        byte[] grid = png(60, 60);
+        int size = ByteBuffer.wrap(grid).getInt(33), half = size / 2;
+        byte[] split = join(Arrays.copyOf(grid, 33), chunk("IDAT", Arrays.copyOfRange(grid, 41, 41 + half)), extra, chunk("IDAT", Arrays.copyOfRange(grid, 41 + half, 41 + size)), Arrays.copyOfRange(grid, 45 + size, grid.length));
+        assertArrayEquals(prepare(grid).get(0).content(), prepare(split).get(0).content());
         // 길이가 파일을 벗어나거나 끝(IEND)이 없으면 받지 않는다
         for (int length : new int[] {Integer.MAX_VALUE, -1, -12, rest.length + 1})
             assertEquals(UNREADABLE, refusal(join(head, ByteBuffer.allocate(8).putInt(length).put("tEXt".getBytes(StandardCharsets.US_ASCII)).array(), rest)));
