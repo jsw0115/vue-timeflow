@@ -1,4 +1,4 @@
-// 선배 팁·질문의 목록·상세·쓰기·고치기·지우기, 답변·댓글·채택과 글쓰기 규칙 동의 API를 제공한다.
+// 선배 팁·질문의 목록·상세·쓰기·고치기·지우기, 답변·댓글·채택, 도움됐어요·비슷한 질문과 글쓰기 규칙 동의 API를 제공한다.
 package kr.timebar.diary.mentor;
 
 import kr.timebar.diary.common.ApiResponse;
@@ -56,4 +56,13 @@ public class MentorContentController {
 
     @PutMapping("/posts/{id}/accepted")
     public ApiResponse<?> accept(@PathVariable String id, @RequestBody Map<String, Object> body) { return ApiResponse.ok(content.accept(CurrentUser.id(), id, body)); }
+
+    @PutMapping("/helpful/{kind}/{id}")
+    public ApiResponse<?> helpful(@PathVariable String kind, @PathVariable String id) { return ApiResponse.ok(content.helpful(CurrentUser.id(), kind, id, true)); }
+
+    @DeleteMapping("/helpful/{kind}/{id}")
+    public ApiResponse<?> unhelpful(@PathVariable String kind, @PathVariable String id) { return ApiResponse.ok(content.helpful(CurrentUser.id(), kind, id, false)); }
+
+    @GetMapping("/questions/similar")
+    public ApiResponse<?> similar(@RequestParam String title) { return ApiResponse.ok(content.similar(CurrentUser.id(), title)); }
 }

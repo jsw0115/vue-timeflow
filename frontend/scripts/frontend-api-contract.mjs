@@ -343,7 +343,10 @@ const mentorReply = object({
   accepted: boolean, helpfulCount: integer(0), helped: boolean, version: integer(1)
 }, ['id', 'kind', 'body', 'author', 'createdAt', 'edited', 'mine', 'accepted', 'helpfulCount', 'helped', 'version'])
 const mentorPost = object({ ...mentorPostItem, body: string(5000), version: integer(1), helped: boolean, replies: { type: 'array', items: mentorReply, description: '채택한 답변이 맨 앞, 나머지는 쓴 순서.' } }, [...Object.keys(mentorPostItem), 'body', 'version', 'helped', 'replies'])
+const mentorHelpful = object({ helpfulCount: integer(0), helped: boolean }, ['helpfulCount', 'helped'])
 const responseOverrides = {
+  'PUT /api/mentor/helpful/{kind}/{id}': mentorHelpful, 'DELETE /api/mentor/helpful/{kind}/{id}': mentorHelpful,
+  'GET /api/mentor/questions/similar': { ...array(object({ id: string(26), title: string(100), answerCount: integer(0) }, ['id', 'title', 'answerCount'])), maxItems: 5 },
   'GET /api/mentor/posts': mentorPostList, 'GET /api/mentor/posts/{id}': mentorPost, 'POST /api/mentor/posts': mentorPost, 'PUT /api/mentor/posts/{id}': mentorPost,
   'PUT /api/mentor/posts/{id}/accepted': mentorPost, 'POST /api/mentor/posts/{id}/replies': mentorReply, 'PUT /api/mentor/replies/{id}': mentorReply,
   'GET /api/mentor/profile': mentorProfile, 'PUT /api/mentor/profile': mentorProfile,
@@ -462,6 +465,9 @@ const operationNotes = {
   'POST /api/mentor/posts/{id}/replies': '답변·댓글 달기. 답변은 질문에만(팁이면 400) 선배 인증이 만료 전인 계정이 달고, 자기 질문에는 403. 댓글은 팁·질문에 로그인한 사용자(탈퇴 신청 중 포함)가 단다. 규칙에 동의하지 않았으면 409, 없거나 보이지 않는 글은 404.',
   'PUT /api/mentor/replies/{id}': '내 답변·댓글 고치기. 남의 것은 403, 지웠거나 숨겼거나 글이 보이지 않으면 404, version이 다르면 409. 답변은 선배 인증이 만료 전일 때만 고친다.',
   'DELETE /api/mentor/replies/{id}': '내 답변·댓글 지우기. 행은 남기고 본문을 비우며 채택한 답변이면 채택을 푼다. 선배 인증이 끝났거나 탈퇴 신청 중이거나 글이 지워졌어도 된다. 남의 것은 403, 이미 지웠거나 숨긴 것은 404.',
+  'PUT /api/mentor/helpful/{kind}/{id}': '남의 팁·답변에 도움됐어요를 남긴다. kind는 TIP·ANSWER이고 다른 값은 400. 다시 보내도 한 사람은 한 번만 센다. 내 글은 400, 없거나 보이지 않는(숨김·지움·차단·닫힌 계정의 팁) 대상은 404, 정지 계정은 403. 지운 질문의 답변은 상세에서 보이므로 된다.',
+  'DELETE /api/mentor/helpful/{kind}/{id}': '내 도움됐어요를 되돌린다. 남긴 적이 없어도 200이고 대상 검사는 PUT과 같다.',
+  'GET /api/mentor/questions/similar': 'title에 든 2자 이상 낱말(서로 다른 앞의 다섯 개)이 제목에 많이 들어간 순, 같으면 최신순으로 다섯 건까지. 보이는 질문만 나오고 지운 질문은 빠진다. 맞는 낱말이 없으면 빈 목록이다.',
   'PUT /api/mentor/posts/{id}/accepted': '질문자가 답변 하나를 채택하거나 바꾸거나(replyId) 푼다(null). 질문자가 아니면 403, 팁이거나 이 질문의 보이는 답변이 아니면 400.',
   'PUT /api/mentor/posts/{id}': '내 글 고치기. 남의 글은 403, 없거나 보이지 않는 글은 404, version이 다르면 409. 팁은 선배 인증이 만료 전이고 탈퇴 신청 중이 아닐 때만 고친다. kind·anonymous는 바꿀 수 없고 보내면 400. 정지 계정은 403.',
   'DELETE /api/mentor/posts/{id}': '내 글 지우기. 행은 남기고 제목·본문을 비운다. 선배 인증이 끝났거나 탈퇴 신청 중이어도 된다. 남의 글은 403, 이미 지웠거나 숨긴 글은 404.',

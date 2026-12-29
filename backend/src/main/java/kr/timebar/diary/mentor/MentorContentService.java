@@ -1,4 +1,4 @@
-// 선배 팁·질문·답변·댓글을 쓰고 고치고 지우며 답변을 채택한다. 보이는 글만 목록·검색·상세로 읽고 글쓰기 규칙 동의도 받는다.
+// 선배 팁·질문·답변·댓글을 쓰고 고치고 지우며 답변을 채택하고 도움됐어요와 비슷한 질문을 다룬다. 보이는 글만 목록·검색·상세로 읽고 글쓰기 규칙 동의도 받는다.
 package kr.timebar.diary.mentor;
 
 import kr.timebar.diary.auth.UserEntity;
@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -106,8 +107,7 @@ public class MentorContentService {
         if (topic != null) { sql.append(" AND p.topic = ?"); args.add(topic); }
         if (jobGroup != null) { sql.append(" AND p.job_group = ?"); args.add(jobGroup); }
         if (query != null && !query.isBlank()) {
-            // 검색어의 %와 _는 글자 그대로 찾는다
-            String like = "%" + query.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+            String like = contains(query.strip());
             sql.append(" AND (p.title LIKE ? ESCAPE '!' OR p.body LIKE ? ESCAPE '!')");
             args.add(like);
             args.add(like);
@@ -128,6 +128,45 @@ public class MentorContentService {
     @Transactional(readOnly = true)
     public Map<String, Object> get(String viewer, String id) {
         return detail(viewer, find(viewer, id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)));
+    }
+
+    /** 질문 제목에 입력한 낱말(2자 이상, 서로 다른 앞의 다섯 개)이 많이 들어간 순으로 다섯 건. 지운 질문은 나오지 않는다. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> similar(String viewer, String title) {
+        var likes = Arrays.stream(title.split("(?U)\\s+")).filter(word -> word.codePointCount(0, word.length()) >= 2)
+            .distinct().limit(5).map(MentorContentService::contains).toList();
+        if (likes.isEmpty()) return List.of();
+        String match = "p.title LIKE ? ESCAPE '!'";
+        var visible = visiblePost(jdbc, viewer);
+        var args = new ArrayList<Object>(Collections.nCopies(4, viewer));
+        args.addAll(visible.args());
+        args.addAll(likes);
+        args.addAll(likes);
+        String sql = SELECT + visible.sql() + " AND p.kind = 'QUESTION' AND (" + String.join(" OR ", Collections.nCopies(likes.size(), match)) + ")"
+            + " ORDER BY " + String.join(" + ", Collections.nCopies(likes.size(), "CASE WHEN " + match + " THEN 1 ELSE 0 END"))
+            + " DESC, p.created_at DESC, p.id DESC LIMIT 5";
+        return jdbc.query(sql, POST, args.toArray()).stream()
+            .map(post -> Map.<String, Object>of("id", post.id(), "title", post.title(), "answerCount", post.answerCount())).toList();
+    }
+
+    /** 남이 쓴 보이는 팁·답변에만 남긴다. 한 사람이 한 번이고 {@code on}이 거짓이면 되돌린다. 지운 질문의 답변은 상세에서 보이므로 된다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> helpful(String userId, String kind, String id, boolean on) {
+        lockActive(userId);
+        boolean tip = kind.equals("TIP");
+        if (!tip && !kind.equals("ANSWER")) FeatureInput.fail("kind 값을 확인해주세요.");
+        String postId = tip ? id : postOf(id);
+        jdbc.queryForList("SELECT id FROM mentor_post WHERE id = ? FOR UPDATE", String.class, postId);
+        var post = find(userId, postId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        var reply = tip ? null : findReply(userId, id);
+        if (!(tip ? post.kind().equals("TIP") : reply.kind().equals("ANSWER"))) throw new ApiException(ErrorCode.NOT_FOUND);
+        if (userId.equals(tip ? post.authorId() : reply.authorId())) FeatureInput.fail("내 글에는 남길 수 없어요.");
+        // MySQL은 ID를 대소문자 없이 비교한다. 읽은 행의 ID를 저장한다
+        String target = tip ? post.id() : reply.id();
+        jdbc.update("DELETE FROM mentor_helpful WHERE target_kind = ? AND target_id = ? AND user_id = ?", kind, target, userId);
+        if (on) jdbc.update("INSERT INTO mentor_helpful (target_kind, target_id, user_id) VALUES (?, ?, ?)", kind, target, userId);
+        long count = jdbc.queryForObject("SELECT COUNT(*) FROM mentor_helpful WHERE target_kind = ? AND target_id = ?", Long.class, kind, target);
+        return Map.of("helpfulCount", count, "helped", on);
     }
 
     /** 팁은 선배만, 질문은 로그인한 누구나 쓴다. 탈퇴 유예 중에도 질문은 된다(팁은 {@link #requireMentor}가 막는다). */
@@ -280,6 +319,11 @@ public class MentorContentService {
         return new Condition(sql, List.copyOf(closed));
     }
 
+    /** {@code LIKE ? ESCAPE '!'}의 부분 일치 값. %와 _도 글자 그대로 찾는다. */
+    private static String contains(String text) {
+        return "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+    }
+
     /** 이름이 보이는 글은 차단 관계면 안 보인다. 익명 질문은 차단으로 숨기지 않는다. 바인딩은 보는 사람 ID 두 번이다. */
     private static String unblockedPost() {
         return "(p.anonymous = TRUE OR " + notBlocked("p.author_id") + ")";
@@ -287,8 +331,9 @@ public class MentorContentService {
 
     /** 어느 쪽이 차단했든 걸린다. */
     private static String notBlocked(String author) {
-        return "NOT EXISTS (SELECT 1 FROM feature_block b WHERE b.user_id = ? AND b.target_id = " + author
-            + " OR b.user_id = " + author + " AND b.target_id = ?)";
+        // OR 하나로 묶으면 MySQL이 feature_block 전체를 훑을 수 있어 방향마다 나눈다
+        return "(NOT EXISTS (SELECT 1 FROM feature_block b WHERE b.user_id = ? AND b.target_id = " + author
+            + ") AND NOT EXISTS (SELECT 1 FROM feature_block b WHERE b.user_id = " + author + " AND b.target_id = ?))";
     }
 
     /** 상세와 잠금이 읽는 글. 지운 질문은 보이는 답변이 남아 있는 동안만 연다. 목록·검색에는 없다. */
