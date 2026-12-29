@@ -25,7 +25,10 @@ import javax.imageio.stream.MemoryCacheImageOutputStream;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -39,9 +42,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 @Component
 public class SupportScreenshots {
@@ -56,6 +59,7 @@ public class SupportScreenshots {
     private static final int WAIT_SECONDS = 5;
     /** 그림 한 장을 읽는 시간의 상한. */
     private static final Duration READ_LIMIT = Duration.ofSeconds(5);
+    private static final Set<String> PIXEL_CHUNKS = Set.of("IHDR", "PLTE", "tRNS", "IDAT", "IEND");
     private static final Duration DAY = Duration.ofDays(1), KEEP = Duration.ofDays(180), KEEP_ANSWERED = Duration.ofDays(90);
     /** 아직 볼 수 있는 그림. 지웠거나 만료된 그림은 정리 작업이 돌기 전에도 없는 것으로 본다. 값은 지금 시각이다. */
     private static final String VISIBLE = "content IS NOT NULL AND expires_at > ?";
@@ -115,24 +119,47 @@ public class SupportScreenshots {
             byte[] source = file.getBytes();
             String mediaType = PortfolioAttachmentService.sniff(source);
             if (!"image/png".equals(mediaType) && !"image/jpeg".equals(mediaType)) throw new IIOException("PNG·JPEG가 아니다");
-            if (mediaType.equals("image/jpeg")) source = singleScan(source);
-            var reader = ImageIO.getImageReadersByMIMEType(mediaType).next();
-            try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(source))) {
-                reader.setInput(input, true, true);
-                int width = reader.getWidth(0), height = reader.getHeight(0);
-                // 화소를 읽기 전에 크기부터 본다
-                if (width > MAX_SIDE || height > MAX_SIDE || (long) width * height > MAX_PIXELS) tooLarge();
-                // 색마다 16비트인 그림은 같은 크기라도 두 배가 든다
-                if ((long) width * height * reader.getImageTypes(0).next().getColorModel().getPixelSize() / 8 > MAX_DECODED) tooLarge();
-                byte[] content = encode(read(reader, READ_LIMIT), mediaType);
-                if (content.length > MAX_STORED) tooLarge();
-                return new Prepared(mediaType, width, height, content);
-            } finally { reader.dispose(); }
+            return decode(mediaType.equals("image/jpeg") ? singleScan(source) : pixelChunks(source), mediaType, READ_LIMIT);
         } catch (ApiException e) {
             throw e;
         } catch (IOException | RuntimeException e) {
             // 깨진 그림은 읽는 쪽에서 여러 종류의 RuntimeException으로도 나온다
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "그림을 읽을 수 없어요. PNG나 JPEG 파일을 골라 주세요.");
+        }
+    }
+
+    /** 크기를 보고, 화소를 읽어 다시 만든다. 시간은 크기를 읽기 전부터 잰다. */
+    static Prepared decode(byte[] source, String mediaType, Duration limit) throws IOException {
+        long until = System.nanoTime() + limit.toNanos();
+        var timed = new FilterInputStream(new ByteArrayInputStream(source)) {
+            @Override public int read(byte[] b, int from, int length) throws IOException { checkTime(until); return super.read(b, from, length); }
+        };
+        var reader = ImageIO.getImageReadersByMIMEType(mediaType).next();
+        try (var input = new MemoryCacheImageInputStream(timed)) {
+            reader.setInput(input, true, true);
+            int width = reader.getWidth(0), height = reader.getHeight(0);
+            // 화소를 읽기 전에 크기부터 본다
+            if (width > MAX_SIDE || height > MAX_SIDE || (long) width * height > MAX_PIXELS) tooLarge();
+            // 색마다 16비트인 그림은 같은 크기라도 두 배가 든다
+            if ((long) width * height * reader.getImageTypes(0).next().getColorModel().getPixelSize() / 8 > MAX_DECODED) tooLarge();
+            byte[] content = encode(read(reader, until), mediaType);
+            if (content.length > MAX_STORED) tooLarge();
+            return new Prepared(mediaType, width, height, content);
+        } finally { reader.dispose(); }
+    }
+    private static void checkTime(long until) throws IIOException { if (System.nanoTime() - until >= 0) throw new IIOException("읽는 시간이 상한을 넘었다"); }
+
+    /** PNG에서 화소를 읽는 데 필요한 청크만 남긴다. 글·색 프로필처럼 따로 압축된 자료는 읽는 쪽에 넘기지 않는다. */
+    static byte[] pixelChunks(byte[] b) throws IIOException {
+        var kept = new ByteArrayOutputStream(b.length);
+        kept.write(b, 0, 8);
+        for (int at = 8; ; ) {
+            int length = ByteBuffer.wrap(b).getInt(at);
+            if (length < 0 || length > b.length - at - 12) throw new IIOException("청크 길이가 파일을 벗어난다");
+            String type = new String(b, at + 4, 4, StandardCharsets.ISO_8859_1);
+            if (PIXEL_CHUNKS.contains(type)) kept.write(b, at, length + 12);
+            if (type.equals("IEND")) return kept.toByteArray();
+            at += length + 12;
         }
     }
 
@@ -163,11 +190,9 @@ public class SupportScreenshots {
     }
 
     /** 그림을 읽는다. 줄마다 시간을 보고 상한을 넘으면 멈춘다. */
-    static BufferedImage read(ImageReader reader, Duration limit) throws IOException {
-        long started = System.nanoTime();
-        var expired = new AtomicBoolean();
+    static BufferedImage read(ImageReader reader, long until) throws IOException {
         reader.addIIOReadProgressListener(new IIOReadProgressListener() {
-            @Override public void imageProgress(ImageReader source, float done) { if (System.nanoTime() - started >= limit.toNanos()) { expired.set(true); source.abort(); } }
+            @Override public void imageProgress(ImageReader source, float done) { if (System.nanoTime() - until >= 0) source.abort(); }
             @Override public void sequenceStarted(ImageReader source, int index) {}
             @Override public void sequenceComplete(ImageReader source) {}
             @Override public void imageStarted(ImageReader source, int index) {}
@@ -178,7 +203,8 @@ public class SupportScreenshots {
             @Override public void readAborted(ImageReader source) {}
         });
         var image = reader.read(0);
-        if (expired.get()) throw new IIOException("읽는 시간이 상한을 넘었다");
+        // 멈춘 그림은 반만 읽힌 채로 돌아온다
+        checkTime(until);
         return image;
     }
 

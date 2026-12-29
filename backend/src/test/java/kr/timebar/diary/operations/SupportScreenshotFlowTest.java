@@ -32,6 +32,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import javax.imageio.IIOException;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
@@ -187,7 +188,7 @@ class SupportScreenshotFlowTest {
         Arrays.fill(table, 1, 65, (byte) 1);
         byte[] tables = join(new byte[] {(byte) 0xFF, (byte) 0xD8}, segment(0xDB, table), new byte[] {(byte) 0xFF, (byte) 0xD9});
         for (byte[] file : List.of(join(tables, many), join(tables, plain), many, split, repeatLastScan(plain, 1), Arrays.copyOf(plain, plain.length - 2))) assertEquals(UNREADABLE, refusal(file));
-        assertThrows(javax.imageio.IIOException.class, () -> SupportScreenshots.singleScan(repeatLastScan(plain, 1)));
+        assertThrows(IIOException.class, () -> SupportScreenshots.singleScan(repeatLastScan(plain, 1)));
         // 읽는 쪽에는 그림이 끝나는 곳까지만 넘긴다
         assertArrayEquals(plain, SupportScreenshots.singleScan(join(plain, many)));
         // 부가 정보 안의 작은 그림과 그림 끝 뒤의 자료는 상관없고, 저장본에도 남지 않는다
@@ -196,15 +197,37 @@ class SupportScreenshotFlowTest {
             assertArrayEquals(prepare(plain).get(0).content(), prepare(file).get(0).content());
     }
 
+    @Test void readsOnlyThePixelChunksOfAPng() throws Exception {
+        var image = new BufferedImage(6, 5, BufferedImage.TYPE_BYTE_INDEXED);
+        image.setRGB(1, 1, 0xFFFFFFFF);
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", out);
+        byte[] plain = out.toByteArray(), head = Arrays.copyOf(plain, 33), rest = Arrays.copyOfRange(plain, 33, plain.length);
+        byte[] extra = join(chunk("zTXt", bytes("a\0\0", new byte[] {1})), chunk("iTXt", new byte[9]), chunk("iCCP", new byte[9]), chunk("tEXt", new byte[9]), chunk("eXIf", new byte[9]), chunk("gAMA", new byte[4]), chunk("acTL", new byte[8]));
+        assertArrayEquals(plain, SupportScreenshots.pixelChunks(join(head, extra, rest, extra)));
+        assertArrayEquals(prepare(plain).get(0).content(), prepare(join(head, extra, rest, extra)).get(0).content());
+        // 길이가 파일을 벗어나거나 끝(IEND)이 없으면 받지 않는다
+        for (int length : new int[] {Integer.MAX_VALUE, -1, -12, rest.length + 1})
+            assertEquals(UNREADABLE, refusal(join(head, ByteBuffer.allocate(8).putInt(length).put("tEXt".getBytes(StandardCharsets.US_ASCII)).array(), rest)));
+        assertEquals(UNREADABLE, refusal(Arrays.copyOf(plain, plain.length - 12)));
+        // 화소 뒤의 청크도 끝까지 확인한다
+        assertEquals(UNREADABLE, refusal(join(Arrays.copyOf(plain, plain.length - 12), chunk("tEXt", new byte[9]))));
+    }
+
     @Test void stopsReadingWhenTheTimeIsUp() throws Exception {
-        for (byte[] file : List.of(png(200, 200), jpeg(200, 200, 0.8f))) for (Duration limit : List.of(Duration.ofMinutes(1), Duration.ZERO)) {
-            var reader = ImageIO.getImageReadersByFormatName(file[1] == 'P' ? "png" : "jpeg").next();
+        for (byte[] file : List.of(png(200, 200), jpeg(200, 200, 0.8f))) {
+            String type = file[1] == 'P' ? "image/png" : "image/jpeg";
+            assertEquals(200, SupportScreenshots.decode(file, type, Duration.ofMinutes(1)).height());
+            assertThrows(IIOException.class, () -> SupportScreenshots.decode(file, type, Duration.ZERO));
+            // 화소를 읽는 동안에도 줄마다 시간을 본다
+            var reader = ImageIO.getImageReadersByMIMEType(type).next();
             try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(file))) {
                 reader.setInput(input, true, true);
-                if (limit.isZero()) assertThrows(javax.imageio.IIOException.class, () -> SupportScreenshots.read(reader, limit));
-                else assertEquals(200, SupportScreenshots.read(reader, limit).getHeight());
+                assertThrows(IIOException.class, () -> SupportScreenshots.read(reader, System.nanoTime()));
             } finally { reader.dispose(); }
         }
+        // 크기를 읽기 전부터 시간을 본다
+        assertThrows(IIOException.class, () -> SupportScreenshots.decode(headerOnly(10001, 1), "image/png", Duration.ZERO));
     }
 
     @Test void decodesOneRequestAtATimeAndAsksTheRestToRetry() throws Exception {
