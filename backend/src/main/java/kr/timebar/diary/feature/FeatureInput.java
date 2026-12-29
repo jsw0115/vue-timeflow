@@ -15,7 +15,7 @@ public final class FeatureInput {
     private static final Set<String> NUMBERS = Set.of("amount", "duration", "alarm", "leaveDays", "expense", "md", "progress", "years", "capacity", "reminderMinutes", "days", "minMinutes");
     private static final Set<String> ARRAYS = Set.of("tags", "notifyDays", "blocks", "columns", "cards", "achievements", "attendeeIds", "itemIds", "skillTags", "links", "activityIds", "hiddenSections", "careerIds", "portfolioIds", "certificates", "languages", "awards", "items", "shares", "rates", "features", "categories", "moves");
     /** 20000자까지 받는 긴 글 필드. 포트폴리오의 문제·과정·성과·개인 기여(PR-26)를 더했다. */
-    private static final Set<String> LONG_TEXTS = Set.of("body", "handover", "problem", "process", "outcome", "contribution", "duties", "motivation", "competency", "problemSolving", "collaboration", "growth");
+    private static final Set<String> LONG_TEXTS = Set.of("body", "handover", "problem", "process", "outcome", "contribution", "duties", "motivation", "competency", "problemSolving", "collaboration", "growth", "pending", "contacts", "cautions");
     /** 포트폴리오 항목 하나에 이을 수 있는 커리어 활동 수. 원문에 없는 제안값이다. */
     public static final int PORTFOLIO_ACTIVITY_LIMIT = 20;
     /** 포트폴리오 묶음 하나의 항목 수와 계정당 묶음 수(PR-26). 원문에 없는 제안값이다. */
@@ -28,6 +28,11 @@ public final class FeatureInput {
     private static final int WORK_CATEGORY_LIMIT = 50, WORK_MOVE_LIMIT = 500, WORK_DEFECT_LIMIT = 2000, WORK_MOVE_KEY_LENGTH = 1200;
     /** 공수 계산표 한 달의 항목 수(DEC-259). */
     private static final int WORK_LABOR_LIMIT = 100;
+    /** 업무일지 조회와 인계 문서의 최대 기간(일). */
+    public static final int WORK_RANGE_DAYS = 400;
+    /** 계정당 인계 문서 수, 문서의 프로젝트 수와 긴 글 한 칸의 길이(DEC-260). */
+    public static final int WORK_HANDOVER_LIMIT = 100;
+    private static final int WORK_HANDOVER_ITEM_LIMIT = 100, WORK_HANDOVER_TEXT_LENGTH = 5000;
     private static final Set<String> DATES = Set.of("date", "startDate", "endDate", "from", "to", "deadline", "appliedDate", "interviewDate");
     /** 1:1 문의 유형: 일반 문의(기본)·버그 제보·개선 요청(DEC-29). 예전 문의의 자유 글자는 저장을 바꾸지 않고 화면이 일반 문의로 읽는다. */
     public static final List<String> TICKET_CATEGORIES = List.of("GENERAL", "BUG", "IMPROVEMENT");
@@ -125,6 +130,7 @@ public final class FeatureInput {
             }
             case WORK_CLASSIFY -> validateClassify(body);
             case WORK_LABOR -> validateLabor(body);
+            case WORK_HANDOVER -> validateHandover(body);
             case WBS -> {
                 number(body, "md", 0, 100000, false); number(body, "progress", 0, 100, false);
                 if (!text(body, "startDate").isEmpty() || !text(body, "endDate").isEmpty()) range(text(body, "startDate"), text(body, "endDate"));
@@ -381,6 +387,20 @@ public final class FeatureInput {
             number(row, "people", 1, 100, true); number(row, "days", 1, 31, true); number(row, "ratio", 1, 100, true);
             if (row.get("rate") != null) number(row, "rate", 0, 100_000_000, true);
             decimals(row, "actualMd", 0, 3100);
+        }
+    }
+
+    private static void validateHandover(Map<String, Object> body) {
+        elementText(body, "receiver", 100, true); elementText(body, "author", 100, false);
+        for (String key : List.of("pending", "contacts", "cautions")) elementText(body, key, WORK_HANDOVER_TEXT_LENGTH, false);
+        String from = text(body, "from"), to = text(body, "to");
+        range(from, to);
+        if (java.time.temporal.ChronoUnit.DAYS.between(date(from), date(to)) >= WORK_RANGE_DAYS) fail("대상 기간은 최대 " + WORK_RANGE_DAYS + "일입니다.");
+        var items = elements(body, "items", WORK_HANDOVER_ITEM_LIMIT, Set.of("projectId", "name", "md", "tasks"));
+        if (items.isEmpty()) fail("포함할 프로젝트가 필요합니다.");
+        for (var item : items) {
+            elementText(item, "projectId", 100, false); elementText(item, "name", 200, true); elementText(item, "tasks", 1000, false);
+            decimals(item, "md", 0, 400);
         }
     }
 

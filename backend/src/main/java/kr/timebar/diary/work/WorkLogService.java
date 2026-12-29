@@ -1,9 +1,10 @@
-// 업무일지·차주 계획·주간보고 양식·단가·실적 분류·공수 계산표를 로그인 계정 소유로 조회·저장하고 일지의 수정 이력을 남긴다. 계산과 보고 글은 화면이 만든다(업무일지 설계 8절·11-1).
+// 업무일지·차주 계획·주간보고 양식·단가·실적 분류·공수 계산표·인계 문서를 로그인 계정 소유로 조회·저장하고 일지의 수정 이력을 남긴다. 계산과 보고 글은 화면이 만든다(업무일지 설계 8절·11-1).
 package kr.timebar.diary.work;
 
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureInput;
+import kr.timebar.diary.feature.FeaturePage;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.records.RecordService;
@@ -24,7 +25,7 @@ import java.util.Set;
 @Service
 @Transactional
 public class WorkLogService {
-    private static final int MAX_DAYS = 400;
+    private static final int MAX_DAYS = FeatureInput.WORK_RANGE_DAYS;
     /** 날짜 하나에 남기는 이력 수(DEC-146). */
     private static final int HISTORY_LIMIT = 20;
     private static final String TEMPLATE_ID = "weekly", RATES_ID = "rates";
@@ -205,6 +206,14 @@ public class WorkLogService {
         if (!month.matches("\\d{4}-\\d{2}")) FeatureInput.fail("달은 YYYY-MM 형식이어야 합니다.");
         return FeatureInput.date(month + "-01").toString();
     }
+
+    /** 최신 먼저. 목록이 문서 전체를 준다(웹의 PDF 내보내기는 누른 순간에 본문이 있어야 한다). */
+    @Transactional(readOnly = true)
+    public FeaturePage handovers(String user, int page, int size) { return records.list(user, FeatureType.WORK_HANDOVER, null, null, null, null, page, size); }
+
+    public Map<String, Object> createHandover(String user, Map<String, Object> body, String idempotencyKey) { return records.create(user, FeatureType.WORK_HANDOVER, body, idempotencyKey); }
+
+    public void deleteHandover(String user, String id, long version) { records.delete(user, FeatureType.WORK_HANDOVER, id, version); }
 
     private static ApiException changed() { return new ApiException(ErrorCode.CONFLICT, "다른 요청에서 변경되었습니다. 다시 조회해주세요."); }
 
