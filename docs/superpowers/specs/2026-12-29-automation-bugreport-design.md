@@ -265,7 +265,7 @@
 
 ### 6-1. 자동화 설정
 
-- `GET /api/settings/automation`, `PUT` 같은 경로, 본문 `{ "value": {...}, "version": n }`(기존 `SettingsService.save`, `:44-66`). 첫 저장은 행을 만들고, 그 뒤 version이 다르면 409.
+- `GET /api/settings/automation`, `POST` 같은 경로, 본문 `{ "value": {...}, "version": n }`(기존 `SettingsService.save`, `:44-66`). 첫 저장은 행을 만들고, 그 뒤 version이 다르면 409.
 - `value`의 허용 키: `routineStreakAlert` boolean, `routineStreakDays` 정수 1~14, `overdueTaskAlert` boolean, `eventReviewAlert` boolean, `memoTodoAlert` boolean. 모두 선택. 그 밖의 키나 형식은 400.
 - 화면은 `dueSettings.mjs`처럼 저장된 값에 바꾼 키만 합쳐 보낸다.
 
