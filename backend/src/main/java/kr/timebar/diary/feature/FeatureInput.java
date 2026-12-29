@@ -26,6 +26,8 @@ public final class FeatureInput {
     private static final int WORK_LOG_ITEM_LIMIT = 50, WORK_DETAIL_LIMIT = 50, WORK_DETAIL_LENGTH = 500, WORK_WEEK_ITEM_LIMIT = 200, WORK_RATE_LIMIT = 100;
     /** 실적 분류, 손으로 옮긴 작업, 결함 유형의 상한(업무일지 설계 11-4). 옮긴 작업의 key는 프로젝트·하위 구분·제목을 이스케이프한 JSON 글자라 길다. */
     private static final int WORK_CATEGORY_LIMIT = 50, WORK_MOVE_LIMIT = 500, WORK_DEFECT_LIMIT = 2000, WORK_MOVE_KEY_LENGTH = 1200;
+    /** 공수 계산표 한 달의 항목 수(DEC-259). */
+    private static final int WORK_LABOR_LIMIT = 100;
     private static final Set<String> DATES = Set.of("date", "startDate", "endDate", "from", "to", "deadline", "appliedDate", "interviewDate");
     /** 1:1 문의 유형: 일반 문의(기본)·버그 제보·개선 요청(DEC-29). 예전 문의의 자유 글자는 저장을 바꾸지 않고 화면이 일반 문의로 읽는다. */
     public static final List<String> TICKET_CATEGORIES = List.of("GENERAL", "BUG", "IMPROVEMENT");
@@ -122,6 +124,7 @@ public final class FeatureInput {
                 for (var row : elements(body, "rates", WORK_RATE_LIMIT, Set.of("projectId", "rate"))) { elementText(row, "projectId", 100, true); number(row, "rate", 0, 1000000000000d, true); }
             }
             case WORK_CLASSIFY -> validateClassify(body);
+            case WORK_LABOR -> validateLabor(body);
             case WBS -> {
                 number(body, "md", 0, 100000, false); number(body, "progress", 0, 100, false);
                 if (!text(body, "startDate").isEmpty() || !text(body, "endDate").isEmpty()) range(text(body, "startDate"), text(body, "endDate"));
@@ -359,8 +362,26 @@ public final class FeatureInput {
 
     /** 공수 하나는 0보다 크고 1 이하, 소수 둘째 자리까지다. */
     private static void manDay(Map<String, Object> row) {
-        if (number(row, "md", 0, 1, false) == 0 || new BigDecimal(row.get("md").toString()).stripTrailingZeros().scale() > 2)
-            fail("공수는 0보다 크고 1 이하, 소수 둘째 자리까지입니다.");
+        if (number(row, "md", 0, 1, false) == 0 || !twoDecimals(row, "md")) fail("공수는 0보다 크고 1 이하, 소수 둘째 자리까지입니다.");
+    }
+
+    private static boolean twoDecimals(Map<String, Object> row, String key) { return new BigDecimal(row.get(key).toString()).stripTrailingZeros().scale() <= 2; }
+
+    private static void decimals(Map<String, Object> row, String key, double min, double max) {
+        number(row, key, min, max, false);
+        if (!twoDecimals(row, key)) fail(key + "는 소수 둘째 자리까지입니다.");
+    }
+
+    private static void validateLabor(Map<String, Object> body) {
+        var ids = new HashSet<Object>();
+        for (var row : elements(body, "items", WORK_LABOR_LIMIT, Set.of("id", "title", "role", "projectId", "people", "days", "ratio", "rate", "actualMd"))) {
+            elementText(row, "id", 100, true); elementText(row, "title", 200, true);
+            elementText(row, "role", 100, false); elementText(row, "projectId", 100, false);
+            if (!ids.add(row.get("id"))) fail("항목 id가 겹칩니다.");
+            number(row, "people", 1, 100, true); number(row, "days", 1, 31, true); number(row, "ratio", 1, 100, true);
+            if (row.get("rate") != null) number(row, "rate", 0, 100_000_000, true);
+            decimals(row, "actualMd", 0, 3100);
+        }
     }
 
     private static void validateWork(Map<String, Object> body) {

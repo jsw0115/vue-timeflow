@@ -1,4 +1,4 @@
-// 업무일지·차주 계획·주간보고 양식·단가·실적 분류를 로그인 계정 소유로 조회·저장하고 일지의 수정 이력을 남긴다. 계산과 보고 글은 화면이 만든다(업무일지 설계 8절·11-1).
+// 업무일지·차주 계획·주간보고 양식·단가·실적 분류·공수 계산표를 로그인 계정 소유로 조회·저장하고 일지의 수정 이력을 남긴다. 계산과 보고 글은 화면이 만든다(업무일지 설계 8절·11-1).
 package kr.timebar.diary.work;
 
 import kr.timebar.diary.common.ApiException;
@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
@@ -67,7 +68,7 @@ public class WorkLogService {
         var old = store.lockIfPresent(user, FeatureType.WORK_LOG, date);
         var saved = records.saveDate(user, FeatureType.WORK_LOG, date, body);
         // 없던 일지의 version이 1이 아니면 그 사이 다른 창이 만든 일지를 덮은 것이다. 되돌린다
-        if (old.isEmpty() && ((Number) saved.get("version")).longValue() != 1) throw new ApiException(ErrorCode.CONFLICT, "다른 요청에서 변경되었습니다. 다시 조회해주세요.");
+        if (old.isEmpty() && ((Number) saved.get("version")).longValue() != 1) throw changed();
         if (old.isPresent() && !FeatureStore.payload(old.get()).equals(FeatureStore.payload(saved))) keepHistory(user, date, old.get());
         return saved;
     }
@@ -166,6 +167,46 @@ public class WorkLogService {
         if (!CLASSIFY.containsKey(kind)) throw new ApiException(ErrorCode.NOT_FOUND);
         return CLASSIFY.get(kind);
     }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> labor(String user, String month) { return store.optional(user, FeatureType.WORK_LABOR, laborDate(month)).orElse(null); }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> saveLabor(String user, String month, Map<String, Object> body) {
+        String date = laborDate(month);
+        // date·confirmedAt은 종류의 칸이라 validate가 막지 않는다. 둘 다 서버가 정한다
+        FeatureInput.keys(body, Set.of("items", "version"));
+        var old = store.lockIfPresent(user, FeatureType.WORK_LABOR, date);
+        if (old.isPresent() && old.get().get("confirmedAt") != null) throw new ApiException(ErrorCode.CONFLICT, "확정한 달입니다. 확정을 해제한 뒤 저장해주세요.");
+        var saved = records.saveDate(user, FeatureType.WORK_LABOR, date, body);
+        if (old.isEmpty() && ((Number) saved.get("version")).longValue() != 1) throw changed();
+        return saved;
+    }
+
+    /** 확정하거나 해제한다. 이미 그 상태면 응답을 잃고 다시 보낸 요청으로 보고 version과 관계없이 지금 문서를 돌려준다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> confirmLabor(String user, String month, Map<String, Object> body, boolean confirmed) {
+        String date = laborDate(month);
+        FeatureInput.keys(body, Set.of("version"));
+        var old = store.lock(user, FeatureType.WORK_LABOR, date);
+        if ((old.get("confirmedAt") != null) == confirmed) return old;
+        long version = FeatureInput.version(body);
+        if (version != ((Number) old.get("version")).longValue()) throw changed();
+        var payload = FeatureStore.payload(old);
+        if (confirmed) {
+            if (((List<?>) payload.get("items")).isEmpty()) FeatureInput.fail("공수 항목을 저장한 뒤 확정해주세요.");
+            payload.put("confirmedAt", Instant.now().toString());
+        } else payload.remove("confirmedAt");
+        // 저장 한도(128 KiB)에 가까운 문서도 확정할 수 있게 확정 시각만큼 1 KiB를 더 준다(일지 이력과 같은 방식)
+        return store.replace(user, FeatureType.WORK_LABOR, date, version, payload, 131072 + 1024);
+    }
+
+    private static String laborDate(String month) {
+        if (!month.matches("\\d{4}-\\d{2}")) FeatureInput.fail("달은 YYYY-MM 형식이어야 합니다.");
+        return FeatureInput.date(month + "-01").toString();
+    }
+
+    private static ApiException changed() { return new ApiException(ErrorCode.CONFLICT, "다른 요청에서 변경되었습니다. 다시 조회해주세요."); }
 
     /** 계정에 하나뿐인 기록. 날짜 저장과 같이 처음이면 만들고, 있으면 version을 확인해 바꾼다. */
     private Map<String, Object> saveSingle(String user, FeatureType type, String id, Map<String, Object> body) {
