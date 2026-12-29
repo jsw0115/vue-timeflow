@@ -120,6 +120,7 @@ public class MentorReportService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> author(String reportId) {
         var found = find(reportId);
+        reportId = found.id(); // 경로의 글자는 대소문자가 다를 수 있다
         String authorId = lockAccounts(target(found));
         admin.require(OPS);
         jdbc.queryForList("SELECT id FROM mentor_report WHERE id = ? FOR UPDATE", String.class, reportId);
@@ -137,6 +138,7 @@ public class MentorReportService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> handle(String reportId, Map<String, Object> body) {
         var found = find(reportId);
+        reportId = found.id(); // 경로의 글자는 대소문자가 다를 수 있다
         String authorId = lockAccounts(target(found));
         admin.require(OPS);
         FeatureInput.keys(body, Set.of("action"));
@@ -165,10 +167,13 @@ public class MentorReportService {
         if (action.equals("REVOKE")) reviews.revoke(authorId, reportId);
         if (action.equals("WARN")) MentorNotices.send(store, authorId, "신고가 들어온 내 글이나 프로필을 확인한 운영자가 경고했어요. 글쓰기 규칙을 지켜 주세요.", "/mentors");
 
-        jdbc.update("UPDATE mentor_report SET status = 'DONE', handler_id = ?, action = ?, handled_at = ? WHERE target_kind = ? AND target_id = ? AND status = 'PENDING'",
-            me, action, MentorStore.utc(Instant.now()), report.targetKind(), report.targetId());
         String result = action.equals("IGNORE") ? "신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요." : "신고한 내용을 확인하고 조치했어요.";
-        for (var row : waiting) MentorNotices.send(store, (String) row.get("reporter_id"), result, "/mentors");
+        var now = MentorStore.utc(Instant.now());
+        // 잠근 뒤에 들어온 신고는 대기로 남긴다. 조건으로 닫으면 그 신고자는 결과를 못 받는다
+        for (var row : waiting) {
+            jdbc.update("UPDATE mentor_report SET status = 'DONE', handler_id = ?, action = ?, handled_at = ? WHERE id = ?", me, action, now, row.get("id"));
+            MentorNotices.send(store, (String) row.get("reporter_id"), result, "/mentors");
+        }
         admin.audit("MENTOR_REPORT", reportId, Map.of("action", action));
         return Map.of("id", reportId, "action", action);
     }
@@ -225,7 +230,7 @@ public class MentorReportService {
                     (rs, row) -> new Target(rs.getString("id"), rs.getString("author_id"),
                         MentorContentService.anonymous(rs.getBoolean("anonymous"), rs.getString("asker"), rs.getString("author_id")), rs.getString("title"), rs.getString("body")), id)
                 .stream().findFirst().orElse(MISSING);
-            default -> jdbc.query("SELECT intro, job_sub, industry FROM mentor_profile WHERE user_id = ?", (rs, row) -> new Target(null, id, false, null,
+            default -> jdbc.query("SELECT user_id, intro, job_sub, industry FROM mentor_profile WHERE user_id = ?", (rs, row) -> new Target(null, rs.getString("user_id"), false, null,
                     Stream.of(rs.getString("intro"), rs.getString("job_sub"), rs.getString("industry")).filter(java.util.Objects::nonNull).collect(Collectors.joining("\n"))), id)
                 .stream().findFirst().orElse(MISSING);
         };

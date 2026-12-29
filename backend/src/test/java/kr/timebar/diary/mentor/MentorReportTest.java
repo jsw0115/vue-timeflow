@@ -76,6 +76,22 @@ class MentorReportTest {
         fails(ErrorCode.NOT_FOUND, () -> report(other, "REPLY", answer));
     }
 
+    /** MySQL은 ID를 대소문자 없이 비교한다. H2는 가리므로 글·답글은 404를, 프로필은 저장소가 주는 저장된 ID를 흉내 낸다. */
+    @Test void differentCasedTargetIdsAreNeverStored() {
+        String question = ask(asker, false), answer = reply(mentor, question, "ANSWER");
+        for (var target : List.of(Map.entry("POST", question), Map.entry("REPLY", answer))) {
+            fails(ErrorCode.NOT_FOUND, () -> report(other, target.getKey(), target.getValue().toLowerCase()));
+            report(other, target.getKey(), target.getValue());
+        }
+        String stored = mentor.getId(), asked = stored.equals(stored.toUpperCase()) ? stored.toLowerCase() : stored.toUpperCase();
+        org.mockito.Mockito.doReturn(java.util.Optional.of(stored)).when(users).findStoredId(asked); // when()은 기본 응답의 findById를 덮어쓴다
+        publish(mentor);
+        fails(ErrorCode.VALIDATION_FAILED, () -> report(mentor, "PROFILE", asked));
+        report(other, "PROFILE", asked);
+        assertEquals(java.util.Set.of(question, answer, stored),
+            java.util.Set.copyOf(jdbc.queryForList("SELECT target_id FROM mentor_report", String.class)));
+    }
+
     @Test void answersUnderDeletedQuestionsCanBeReportedAndProfilesFollowVisibility() {
         String question = ask(asker, false), answer = reply(mentor, question, "ANSWER");
         content.delete(asker.getId(), question);

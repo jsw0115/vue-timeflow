@@ -3,7 +3,7 @@
 import test, { before, after, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { h } from 'vue'
+import { compile, h } from 'vue'
 import { startSsr, stopSsr, load, drawn } from './helpers/ssr.mjs'
 import { EN } from '../src/features/i18n/dictionary.mjs'
 import { createMentorReportClient } from '../src/features/mentor/mentorReportAdmin.mjs'
@@ -118,6 +118,45 @@ test('이미 확인한 신고를 다시 불러오면 해제할 수 있고, 이�
   const screen = await open()
   assert.equal(screen.button('자격 해제').disabled, false)
   assert.ok(screen.button('작성자 확인'))
+})
+
+test('다른 관리자가 뒤에 확인해 해제가 거절되면 다시 확인할 수 있다', async () => {
+  rows = [anonymous()]
+  const screen = await open()
+  await screen.press('작성자 확인')
+  intercept = (call) => call === 'PUT reports/r1' && reply(409, null, '익명 글은 작성자를 확인한 뒤에 자격을 해제할 수 있어요.')
+  await screen.press('자격 해제')
+  await answer(true)
+  assert.ok(screen.button('작성자 확인'))
+  assert.equal(screen.button('자격 해제').disabled, true)
+  assert.doesNotMatch(screen.text(), /익명이/)
+})
+
+/** drawn()처럼 SFC의 template을 브라우저용으로 엮은 실제 하위 컴포넌트. */
+async function real(file) {
+  const sfc = (await load(file)).default, source = read(file)
+  const setup = (props, context) => { const { __isScriptSetup, ...state } = Object.getOwnPropertyDescriptors(sfc.setup(props, context)); return Object.defineProperties({}, state) }
+  return { ...sfc, ssrRender: undefined, setup, render: compile(source.slice(source.indexOf('<template>') + 10, source.lastIndexOf('</template>'))) }
+}
+
+test('커뮤니티 관리는 실제 탭으로 커뮤니티 신고를 먼저 보이고 선배 탭으로 바꾼다', async () => {
+  const community = { id: 'c1', ownerId: 'u2', postId: 'p9', postBody: '커뮤니티 신고 글', reason: '광고', createdAt: '2026-12-20T00:00:00Z' }
+  const before = globalThis.fetch
+  globalThis.fetch = async (url, options) => String(url).includes('/api/admin/moderation') ? reply(200, [community])
+    : String(url).includes('/api/admin/users') ? reply(200, { items: [], total: 0 }) : before(url, options)
+  try {
+    const components = { ...STUBS, TbTabs: await real('design-system/components/TbTabs.vue'), AdminMentorReports: await real(VIEW) }
+    components.AdminMentorReports.components = STUBS
+    const screen = await drawn('views/admin/AdminModerationView.vue', {}, components)
+    apps.push(screen.app)
+    await flush()
+    assert.match(screen.text(), /커뮤니티 신고 글/)
+    const tab = screen.find('button').find((each) => each.role === 'tab' && [each, ...each.kids].some((kid) => /선배/.test(kid.text)))
+    assert.ok(tab)
+    tab.on.click()
+    await flush()
+    assert.match(screen.text(), /질문 본문/)
+  } finally { globalThis.fetch = before }
 })
 
 test('거절되면 서버 문구를 보이고 다시 읽으며, 지워진 대상도 그린다', async () => {

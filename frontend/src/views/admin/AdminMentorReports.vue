@@ -77,6 +77,8 @@ async function handle(row, action) {
   } catch (error) {
     if (stale()) return
     listError.value = adminErrorText(error)
+    // 다른 관리자가 뒤에 확인했으면 내 확인은 무효다. 이름을 버려 다시 확인할 수 있게 한다
+    authors.value = {}
   }
   // 같은 대상의 다른 신고도 닫히므로 실패해도 다시 읽는다
   await load()
