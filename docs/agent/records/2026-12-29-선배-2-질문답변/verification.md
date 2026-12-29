@@ -23,6 +23,33 @@
 - 누출 시험(RUN-413): PASS. 가림을 끈 상태에서는 2건 모두 FAIL.
 - 브라우저 320·390·1280px·키보드(RUN-416): FAIL(포커스 2건). 배치와 흐름은 PASS. 아래 "브라우저 확인" 참고.
 
+## 브라우저 확인 뒤 고친 것(2026-12-29)
+
+아래 RUN-416 표는 고치기 전의 관찰이다. 여기 고친 것은 자동 시험으로만 확인했고 브라우저 재확인은 NOT_RUN이다.
+
+| 고친 것 | 자동 시험 |
+| --- | --- |
+| 빈 결과의 `필터 지우기` 뒤 포커스를 검색어 칸으로 | `mentor-content.test.mjs` |
+| 신고 처리 뒤 포커스를 다음 행의 버튼이 아니라 행(없으면 제목)으로 | `mentor-report-admin.test.mjs` |
+| 연락처 확인 창의 첫 포커스를 `고치기`로 | `mentor-content.test.mjs`(`tone`) |
+| 탈퇴 화면·계정 삭제 안내에 유예 중·삭제 때의 선배 글 처리 | `mentor-me.test.mjs` |
+| 답글에 경로의 글 ID가 아니라 읽은 글의 ID 저장 | `MentorDeletionTest.replyStoresTheIdOfThePostRow` |
+| 누설 시험이 거절 응답을 건너뛰지 않게 | `MentorLeakTest` |
+
+화면 이동 뒤 포커스(IMP-127), `disabledReason` 표시(IMP-128), 알림 `×` 크기(IMP-129)는 고치지 않았다.
+
+고친 뒤 전체를 다시 실행했다.
+
+| 명령 | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `cd backend && ./gradlew test --console=plain` | 0 | 1016건, 실패·오류·건너뜀 0 |
+| `cd frontend && npm run build:web` | 0 | |
+| `cd frontend && npm run build:admin` | 0 | |
+| `cd frontend && node --test --test-concurrency=1 tests/*.test.mjs` | 0 | 2907건 통과 |
+| `cd frontend && node scripts/frontend-api-contract.mjs --check` | 0 | 작업 414개, 스키마 271개 |
+| `python3 -B scripts/verify_agent_kit.py` | 0 | |
+| `python3 scripts/docs/verify_documentation.py` | 0 | errors 없음 |
+
 ## 브라우저 확인(RUN-416)
 
 - 환경: 2026-12-29, 격리 컨테이너 `mentor2-br-mysql`(mysql:8.4, tmpfs)·`mentor2-br-redis`(끝나고 지움), `chat-local` 백엔드 jar, 사용자 앱 5173·관리자 앱 5174 Vite 개발 서버. 설치된 Chrome을 `playwright-core`로 헤드리스 구동(390·320은 모바일·터치 에뮬레이션). 시험용 가짜 계정 4개.
@@ -50,7 +77,7 @@
 - 선배 밖 관찰(고치지 않음): 알림 목록의 `×` 버튼이 390·320에서 16×16px이고 글자 상자(30px)가 버튼보다 넓다. 알림 수 배지는 46>42px로 측정되나 화면에서 잘린 것은 없다.
 - NOT_RUN: 화면 낭독기, 실기기·Safari·Firefox, 200% 확대, 고대비·파스텔 테마, 영어 화면, 답변·댓글·프로필 신고, `무시`·`자격 해제`·반려 실행, 증빙 내려받기, 신청 취소, 관리자 화면 전체 Tab 순서, 내 질문에 다른 사람이 단 댓글의 알림.
 - 스크린샷: `.superpowers/sdd/2026-12-26-mentor-2-content/shots/`(커밋하지 않음).
-- 보안: 익명 작성자 노출과 차단 조건을 시험으로 확인. SW 49·웹 28·OWASP 전체 점검은 NOT_RUN.
-- 웹 접근성: KWCAG 점검 NOT_RUN.
+- 보안: 관련 항목의 판정과 근거는 [security-checklist.md](security-checklist.md). 고른 항목 밖의 SW 49·웹 28 전체 점검은 NOT_RUN.
+- 웹 접근성: 관련 KWCAG 항목의 판정은 [security-checklist.md](security-checklist.md). 33개 전체 점검은 NOT_RUN.
 - 오탐 제외: 없음.
-- 남은 위험과 승인 필요: DEC-253~DEC-256 사용자 확인, DEC-257의 배포 조건, IMP-123.
+- 남은 위험과 승인 필요: DEC-253~DEC-256 사용자 확인, DEC-257의 배포 조건, IMP-123, IMP-126, IMP-127.
