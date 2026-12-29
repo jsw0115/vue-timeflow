@@ -20,7 +20,7 @@
 3. 지운 기록을 휴지통에 30일 두고 복원하거나 완전히 지운다(FD-45, REQ-F17).
 
 제외 범위
-- (DEC-375로 바뀜: 일정·플래너 템플릿과 연락처는 휴지통 대상이다.) 휴지통: 캔버스(문서 하나를 저장해 삭제 경로가 없음), 일정·플래너 템플릿, 연락처, 집중 기록, 회고, 알림, 채팅, 커뮤니티, 첨부 파일(`feature_file`), 이력 비우기·연결 빼기, 로그인하지 않은 상태·시연 자료. 지금처럼 바로 지운다.
+- 휴지통: 캔버스(문서 하나를 저장해 삭제 경로가 없음), 집중 기록, 회고, 알림, 채팅, 커뮤니티, 첨부 파일(`feature_file`), 이력 비우기·연결 빼기, 로그인하지 않은 상태·시연 자료. 지금처럼 바로 지운다. 일정·플래너 템플릿과 연락처는 휴지통 대상이다(DEC-375로 바뀜, 빈칸 후속 설계 9절).
 - 사진: 동영상, 사진 편집(자르기 화면·필터), 다이어리 공유, 직접 백업에 사진 담기.
 - 프로필 사진을 커뮤니티·채팅·멘션 후보·일정 참석자 칩에 그리는 일(후속 과제). 남에게 보이는 곳은 프로필 창 하나다.
 
@@ -75,7 +75,7 @@
 **DEC-295 휴지통 저장 방식**
 - `trash_item` 표에 담는다. 할 일만 예외로 지금의 `task.d_at`을 그대로 쓰고 `trash_item`에는 목록용 행만 둔다(본문 없음). 하위 항목·담당자는 그대로 남아 있다.
 - 옮기는 곳은 사용자가 부른 삭제 경로다: `RecordService.delete`(대상 종류만), `RecordLinks.deleteSchedule`, `TaskService.delete`와 DEC-329의 업무·경력 삭제 서비스. 같은 트랜잭션에서 옮기고 지운다. 내부 정리가 쓰는 `FeatureStore.delete`는 건드리지 않는다.
-- (DEC-338~343으로 바뀜: 일정 나누기가 한 요청이 되면 되돌려 지우는 삭제가 없어 `trash=false` 인자를 만들지 않는다. 이 설계의 다른 `trash=false` 항목도 같다. 이미 구현했다면 서버 인자는 남기고 새 화면은 보내지 않는다. 옛 화면의 되돌린 일정이 보일 수 있다는 배포 안내는 그대로이고 새 화면에는 해당 없다.) 화면이 스스로 되돌려 지우는 삭제(`scheduleStore.mjs:69,154`)는 `trash=false`를 붙여 휴지통에 넣지 않는다.
+- 일정 나누기는 서버의 한 요청이라 화면이 스스로 되돌려 지우는 삭제가 없다. `trash=false` 인자를 만들지 않는다(DEC-338~343으로 바뀜). 이 인자를 이미 구현했다면 서버에는 남기고 새 화면은 보내지 않는다.
 
 **DEC-296 대상**
 - 개인 기록 7종(일정, 할 일, 루틴, 다이어리, 메모, D-Day, 가계부)과 업무·경력 자료(DEC-329 표). 다시 만들기 어려운 것들이다.
@@ -135,7 +135,7 @@
 - 다이어리를 휴지통에 보내면 그 사진에 휴지통 항목 ID를 적는다. 그 사진은 조회되지 않고, 같은 ID의 새 다이어리에도 붙지 않는다. 복원하면 표시를 지우고, 완전 삭제·만료 때 함께 지운다.
 - 사진 하나만 지우면 휴지통을 거치지 않고 바로 지운다.
 
-- 사진 읽기와 휴지통 목록·복원·완전 삭제·비우기, 장수·용량 세기는 모두 `owner_id`를 조건에 넣는다. 친구가 읽는 프로필 사진은 친구 판정을 통과한 `{userId}`가 `owner_id`다.
+- 사진 읽기와 휴지통 목록·복원·완전 삭제·비우기, 장수·용량 세기는 모두 `owner_id`를 조건에 넣는다. 다른 사람이 읽는 프로필 사진은 빈칸 후속 설계 7.1의 조건을 통과해야 한다(DEC-372로 바뀜).
 
 **DEC-299 사진 한도·가공**
 - 화면이 먼저 줄인다: `createImageBitmap`(방향 반영) → canvas → JPEG, 긴 변 2048px 이하. 브라우저가 여는 형식이면 올릴 수 있다.
@@ -146,8 +146,8 @@
 
 **DEC-300 공개 범위**
 - 다이어리 사진은 본인만 본다.
-- (DEC-372로 바뀜: 누가 보는지와 사진 경로는 빈칸 후속 설계 7.1·7.2를 따른다. 닉네임이 보이는 곳 모두가 기준이다. 아래 `friend: true` 조건과 `/api/share/people/{userId}/photo` 경로도 그 문서가 우선한다.) 프로필 사진은 본인과 **수락까지 끝난 친구**가 본다. 어느 쪽이든 차단했거나 대상이 탈퇴·정지 상태면 404다. 주소록에 계정을 연결하기만 한 사이에는 보이지 않는다(상대의 수락이 없어서다).
-- 판정은 DEC-285의 `ConnectedPeople`을 쓰고 `friend: true`인 사람만 통과시킨다.
+- 프로필 사진의 공개 범위와 요청 조건은 빈칸 후속 설계 7.1을 따른다. 닉네임이 보이는 곳 모두가 기준이고 차단 사이는 뺀다(DEC-372로 바뀜, 전에는 본인과 수락한 친구만).
+- 새 범위를 확인하지 않은 사진의 친구 판정은 DEC-285의 `ConnectedPeople`을 쓰고 `friend: true`인 사람만 통과시킨다.
 
 **DEC-301 내려받기·백업·개인정보**
 - 데이터 내려받기(JSON)에는 사진과 휴지통을 넣지 않는다. 휴지통은 복원하면 들어가고, 사진은 화면에서 하나씩 내려받는다.
@@ -283,7 +283,7 @@
 - `kind`: `SCHEDULE TASK ROUTINE_RECORD DIARY MEMO DDAY MONEY`와 DEC-329 표의 kind. 그 밖은 400. 화면의 "업무"·"경력" 필터는 `group=work|career`로 보낸다.
 - 복원·완전 삭제는 `trash_item` 행을 잠그고 처리한다. 동시에 온 두 번째 요청은 404.
 - 할 일 복원은 `d_at`을 비우고 할 일 버전을 1 올린다.
-- 기존 삭제 API(`DELETE …?version=`)의 응답은 같다. `DELETE /api/schedules/{id}`만 `trash=false`를 더 받는다(기본 true). 본인 일정에만 적용되고 화면은 스스로 되돌려 지울 때만 붙인다. 초대 행 처리는 `2026-12-29-people-connect-design.md` 288-d를 따른다. 버전 충돌은 지금처럼 409이고 휴지통에 아무것도 넣지 않는다.
+- 기존 삭제 API(`DELETE …?version=`)의 응답은 같다. `trash=false` 인자는 만들지 않는다(DEC-338~343으로 바뀜). 일정 삭제의 초대 행 처리는 `2026-12-29-people-connect-design.md` 288-d를 따른다. 버전 충돌은 지금처럼 409이고 휴지통에 아무것도 넣지 않는다.
 
 ### 사진
 
@@ -296,9 +296,9 @@
 | `PUT /api/user/photo` | multipart `file` → `{photoId}` | 400 |
 | `DELETE /api/user/photo` | 204(없어도 204) | |
 | `GET /api/user/photo` | `image/jpeg` | 404(사진 없음) |
-| `GET /api/share/people/{userId}/photo` | `image/jpeg` | 404(사진 없음·친구 아님·차단·닫힌 계정) |
+| `GET /api/user-photos/{photoId}` | `image/jpeg` | 404(사진 없음·차단·닫힌 계정·공개 조건 밖). 빈칸 후속 설계 7.1·7.2(DEC-372로 바뀜) |
 
-- `GET /api/user/profile` 응답에 `photoId`(없으면 null)를 더한다. `GET /api/share/people/connected`의 항목에도 `photoId`를 더하되 `friend: true`이고 사진이 있을 때만 값이 있다.
+- `GET /api/user/profile` 응답에 `photoId`(없으면 null)를 더한다. `photoId`를 더하는 다른 응답은 빈칸 후속 설계 7.3, 값을 담는 조건은 7.1을 따른다(DEC-372로 바뀜).
 - 그림 응답: `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`.
 - 같은 다이어리에 저장 결과(SHA-256)가 같은 사진을 다시 올리면 새로 만들지 않고 있는 것을 돌려준다(응답을 못 받은 뒤 다시 시도).
 - 업로드는 사용자 행과 다이어리 행을 잠그고 장수·합계를 확인한다. 동시에 올려도 한도를 넘지 않고, 같은 때의 다이어리 삭제와 섞이지 않는다.
@@ -371,7 +371,7 @@ CREATE TABLE IF NOT EXISTS user_photo (
 내려받기·백업: DEC-301. `BackupService`는 `EXCLUDED`에 한 항목을 더하고, 검사에서 지금 목록도 받아들이게 상수를 하나 더 남긴다(`BackupService.java:136`). 백업 복원은 새 ID를 주므로 휴지통 항목과 겹치지 않는다. 새 서버가 만든 백업 파일은 제외 목록이 달라 옛 서버가 거절한다.
 
 개인정보 문구(`LegalDocument.vue`, 문구는 사용자 승인 필요)
-- 수집 항목: "프로필 사진·다이어리 사진(이용자가 올린 경우)"을 더한다. 공개 범위에는 "프로필 사진은 친구 관계인 이용자의 프로필 창에 보입니다."를 더한다.
+- 수집 항목: "프로필 사진·다이어리 사진(이용자가 올린 경우)"을 더한다. 공개 범위에는 프로필 사진이 닉네임이 보이는 곳에 함께 보이고 차단한 사이에는 보이지 않는다는 안내를 더한다(DEC-372로 바뀜).
 - v2.6 개정 이력(`LegalDocument.vue:185`)의 "프로필 사진 삭제"를 문구에서 뺀다(새 판이면 새 이력 줄에 추가를 적는다).
 - 146줄 문장을 바꾼다: "이용자가 지운 일정·할 일·루틴·다이어리·메모·D-Day·가계부와 업무·경력 자료는 휴지통에 30일 보관한 뒤 늦어도 다음 날까지 지웁니다. 휴지통에서 바로 완전히 지울 수 있습니다. 직접 지운 사진과 그 밖의 기록은 늦어도 다음 날까지 지웁니다. 지운 경력의…"(뒤 문장 유지).
 - 판: 배포일이 v2.6 시행일(2027-01-01) 전이고 v2.6 동의를 받은 운영 계정이 없으면 v2.6 본문에 넣는다. 그 밖에는 새 판·시행일을 사용자가 정하고 `LegalEdition`, 사전, 판 문자열 시험을 함께 고친다. 판은 한 번만 올린다.
@@ -388,7 +388,7 @@ CREATE TABLE IF NOT EXISTS user_photo (
 | 업무·경력 화면 | 삭제 창: `views/work/`(`CareerDocsView`, `WbsView`, `WorkWikiView`), `views/career/`, `components/WorkRecords.vue`, `components/share/TeamResults.vue`, `components/worklog/logEditor.mjs`, `features/career/portfolioBundles.mjs`, 보고 양식 되돌리기 창, `components/CareerHistoryPanel.vue` |
 | 사진 서버 | `J/records/PhotoService.java`·`PhotoController.java`(새), `J/common/SafeImage.java`, `J/operations/SettingsService.java`(profile의 `photoId`), `J/social/ConnectedPeople.java`(people-connect가 만든 것에 `photoId`) |
 | 정리·백업 | `J/operations/AccountPurge.java`, `BackupService.java` |
-| 휴지통 화면 | `FE/views/trash/TrashView.vue`, `FE/features/records/trashClient.mjs`(새), `deleteNotice.mjs`, `failedSaves.mjs`, `recordClient.mjs`·`syncedCollection.mjs`·`scheduleStore.mjs`(`trash=false`), 개인 7종의 삭제 확인 창(`EventListView`, `TaskDetailView`, `RoutineListView`, `MemoInboxView`, `DdayManageView`, `DdayDetailView`, `MoneyLogView`) |
+| 휴지통 화면 | `FE/views/trash/TrashView.vue`, `FE/features/records/trashClient.mjs`(새), `deleteNotice.mjs`, `failedSaves.mjs`, `recordClient.mjs`·`syncedCollection.mjs`, 개인 7종의 삭제 확인 창(`EventListView`, `TaskDetailView`, `RoutineListView`, `MemoInboxView`, `DdayManageView`, `DdayDetailView`, `MoneyLogView`) |
 | 사진 화면 | `FE/features/records/photoClient.mjs`(새: 줄이기·올리기·받기), `views/diary/DiaryEntryView.vue`(사진, 삭제 버튼), `components/account/AccountProfile.vue`, `components/ProfileModal.vue` |
 | 공통 | `FE/features/i18n/dictionary.mjs`, `components/LegalDocument.vue`, `frontend/scripts/frontend-api-contract.mjs`, `docs/api/`, `docs/policy/personal-data-inventory.md`(96줄), 사용자 매뉴얼·기능 목록의 시연 표기 |
 
@@ -403,7 +403,7 @@ CREATE TABLE IF NOT EXISTS user_photo (
 - `i18n-dictionary.test.mjs`(새 문구), API 계약 검사, `backup.test.mjs`와 서버 백업 시험(제외 목록).
 
 ### 새 시험
-- 서버: 7종 삭제 → 목록 → 복원 왕복(ID·버전·내용), 날짜 다이어리 409, 404·만료, 남의 항목 404, `trash=false`, 내부 삭제는 휴지통에 안 감, 정리 작업(29일 남김·31일 지움), 탈퇴 파기 뒤 두 표가 빔, 관리자 삭제 → 정리 → 되돌리기 뒤에도 휴지통·사진 유지, 일기 없는 사진과 주인 없는 루틴 완료 이력만 정리됨(휴지통 루틴의 이력은 남음).
+- 서버: 7종 삭제 → 목록 → 복원 왕복(ID·버전·내용), 날짜 다이어리 409, 404·만료, 남의 항목 404, 내부 삭제는 휴지통에 안 감, 정리 작업(29일 남김·31일 지움), 탈퇴 파기 뒤 두 표가 빔, 관리자 삭제 → 정리 → 되돌리기 뒤에도 휴지통·사진 유지, 일기 없는 사진과 주인 없는 루틴 완료 이력만 정리됨(휴지통 루틴의 이력은 남음).
 - 서버 사진: 위장 형식·초과 크기·초과 화소·6번째 장·합계 초과 400, 저장 결과에 EXIF 없음, 다이어리 휴지통·복원·완전 삭제를 따라감, 같은 날짜의 새 다이어리에 옛 사진이 안 보임, 다른 계정의 다이어리 사진 404, 같은 사진 재전송은 한 장, 휴지통 사진은 5장에 안 셈, 이전 제외 목록 백업 복원.
 - 업무·경력: 종류마다 삭제 → 복원 왕복, 업무일지 이력 동반, WBS 하위 묶음(하위 버전·만든 시각 유지, 맨 위만 +1), 크기 한도를 넘는 기록 복원, 보고 양식 4종 ID, 409 사유별(같은 날 일지·개수 한도·그룹 권한·휴지통의 제출 버전), ID를 다시 쓴 새 버전에는 연결 안 됨, 휴지통 활동의 `activityIds` 유지, 휴지통 버전이 있을 때 새 버전 번호, 복원한 포트폴리오가 기존 공개 링크에 안 보이고 첨부 공개가 꺼짐, 휴지통 첨부는 목록·내려받기·공개·공개 설정·삭제에서 404이고 합계에 셈, 그룹 삭제 뒤 팀 결과물 휴지통 항목 없음, 가져오기 되돌리기는 휴지통에 안 감.
 - 화면: 휴지통 상태·포커스, 서버 저장일 때만 새 삭제 문구, 사진 일부 실패 뒤 다시 시도(저장 때의 다이어리 ID), 다이어리·계정 전환 때 저장 전 사진 비움, 프로필 창의 늦은 응답 버림과 URL 해제.
@@ -415,13 +415,13 @@ CREATE TABLE IF NOT EXISTS user_photo (
 4. 완전 삭제·비우기 뒤에는 어느 화면·API에서도 그 기록과 사진을 받을 수 없다.
 5. 다이어리에 올린 사진이 다른 브라우저에서 같은 계정으로 보인다. 다른 계정은 404다.
 6. 위치 정보가 든 사진을 올려도 내려받은 파일에 메타데이터가 없다.
-7. 프로필 사진을 올리면 설정 화면과 친구가 연 프로필 창에 보이고, 지우면 첫 글자로 돌아온다. 친구가 아니거나 차단한 사이면 404다.
+7. 프로필 사진을 올리면 설정 화면과 닉네임이 보이는 곳에 보이고(DEC-372, 빈칸 후속 설계 7.1), 지우면 첫 글자로 돌아온다. 차단한 사이면 404다.
 8. 로그인하지 않으면 휴지통 예시와 사진 저장이 나타나지 않는다.
 9. 320px에서 휴지통·다이어리·프로필에 가로 넘침이 없다(필터 칩 줄 제외).
 10. 경력을 완전 삭제하거나 비워도 그 경력의 변경 이력은 남고, '변경 이력 지우기'로 없앤다. 비우기 확인 창이 그렇게 알린다.
 
 ### 배포·되돌리기
-- 배포: 서버(V28) 먼저, 그다음 웹·앱. 그 사이 옛 화면의 삭제도 휴지통에 들어가지만 문구는 "되돌릴 수 없어요"로 남고, 일정 나누기를 되돌린 일정이 휴지통에 보일 수 있다.
+- 배포: 서버(V28) 먼저, 그다음 웹·앱. 그 사이 옛 화면의 삭제도 휴지통에 들어가지만 문구는 "되돌릴 수 없어요"로 남고, 일정 나누기를 되돌린 일정이 휴지통에 보일 수 있다(옛 화면에만 해당한다).
 - 되돌리기
   1. DB를 백업한다.
   2. 옛 서버를 올리기 전에 `app.withdrawal.purge-cron`을 `-`(환경변수 `APP_WITHDRAWAL_PURGE_CRON=-`)로 두어 정리 작업을 끈다(`J/operations/AccountPurge.java:84`). 켜 두면 옛 서버가 휴지통의 할 일을 다음 04:40에 지운다. 배포 설정이 이 값을 서버까지 전달하는지 확인한다.

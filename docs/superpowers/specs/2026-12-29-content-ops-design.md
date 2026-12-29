@@ -225,7 +225,7 @@
 
 - `2026-12-29-automation-bugreport-design.md`의 파일 표는 `faq.mjs`의 근거 메모를 고친다고 적는다. 그 묶음이 먼저면 V34가 고친 문구를 옮긴다. 이 문서가 먼저면 `faq-private-info` 행을 그 묶음의 마이그레이션이나 관리자 편집으로 고친다("자동으로 보내지지 않아요"가 사실과 달라지기 때문).
 - `2026-12-29-admin-moderation-design.md` 9절의 "(4) 편집 FAQ 제외"는 이 문서가 맡는다. `AdminCsView.vue`·`SettingsSupportView.vue`를 함께 고치므로 그 묶음과 `automation-bugreport` 뒤에 구현한다.
-- `2026-12-29-gap-followups-design.md` 5절의 "저장한 알림 제목은 다른 서버 알림처럼 한국어다"는 이 문서 뒤에는 "한국어 `title`에 DEC-358의 `i18n`을 더한다"로 바꾼다. 그 제목의 키는 `‘{name}’ {date} {time} 시작`이다. 일정 시작 알림에는 처리 버튼이 없어 `closed` 대상이 아니다.
+- `2026-12-29-gap-followups-design.md` 5절의 "저장한 알림 제목은 다른 서버 알림처럼 한국어다"는 이 문서 뒤에는 "한국어 `title`에 DEC-358의 `i18n`을 더한다"로 바꾼다. 그 제목의 키는 내 일정 `‘{name}’ {date} {time} 시작`, 초대 일정 `초대받은 일정 {date} {time} 시작`이다. 일정 시작 알림에는 처리 버튼이 없어 `closed` 대상이 아니다.
 
 ## 10. 남은 확인
 

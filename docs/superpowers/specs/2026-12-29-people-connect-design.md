@@ -139,9 +139,9 @@
 - "이 회차부터"는 새 일정(꼬리)이 생긴다. `POST /api/schedules/{id}/split` 안에서 서버가 원본 ID·나누는 회차 날짜를 알고 초대를 이어받으며, 앞뒤 자르기는 한 트랜잭션이다(입력 안전 설계, DEC-338~343으로 바뀜). 서버는 원본이 내 반복 일정이고, `splitDate`가 원본의 첫 회차 **뒤의 실제 회차 날짜**인지 확인한다. 꼬리의 시작 날짜는 사용자가 옮길 수 있어 기준으로 쓰지 않는다(`EventListView.vue:236`).
 - 원본+`splitDate`마다 이어받기는 한 번이다(되돌려 `CANCELLED`가 된 것은 빼고 센다). 주최자당 24시간에 이어받은 **서로 다른 꼬리 일정** 10개까지.
 - 꼬리의 `attendeeIds` 중 **지금 친구이고** 원본 행이 `CANCELLED`가 아닌 사람만 상태를 이어받고 `invited_at`은 이어받은 시각이다. 초대 알림은 없다. 새로 넣은 친구는 보통 초대다. 친구가 아니거나 원본에 행이 없는 ID는 저장만 하고 초대하지 않는다.
-- 이어받은 회차의 날짜·시간·반복이 원본과 다르면 변경 알림을, 꼬리에서 빠진 사람에게는 취소 알림을 보낸다. 곧이어 오는 원본(머리) 자르기는 꼬리를 이어받은 사람에게 다시 알리지 않는다.
+- 이어받은 회차의 날짜·시간·반복이 원본과 다르면 변경 알림을, 꼬리에서 빠진 사람에게는 취소 알림을 보낸다. 같은 요청의 원본(머리) 자르기는 꼬리를 이어받은 사람에게 다시 알리지 않는다.
 - 머리에 오늘(주최자 기준) 이후 회차가 남지 않으면 머리의 `PENDING`은 알림 없이 취소한다. 남으면 머리와 꼬리의 초대가 둘 다 남는다.
-- (DEC-338~343으로 바뀜: 분할이 한 요청이라 화면은 꼬리를 되돌려 지우지 않고, `splitFrom` 질의와 `trash=false`를 만들지 않으며 `split_from` 열은 split API가 채운다. 아래 6·8·9절의 `splitFrom`·`trash=false`·오프라인 분할 항목과 그 시험은 split API와 그 시험으로 읽는다. 일정은 오프라인 보관함을 쓰지 않는다. 이 설계가 먼저 구현됐다면 서버의 `trash=false`는 남기고 새 화면은 보내지 않는다.) 분할 실패로 화면이 꼬리를 되돌려 지울 때는 `trash=false`를 붙인다. `trash=false`는 본인 일정이면 언제나 휴지통에 넣지 않는다. **만든 지 24시간 안의 `splitFrom` 꼬리** 조건은 알림 생략에만 쓴다: 그 조건이면 알림 없이 초대 행을 `CANCELLED`로 두고 `source_deleted_at`을 적고, 아니면 초대 쪽은 보통 삭제처럼 처리한다. 초대 행이 하나도 없는 일정은 초대 쪽에 할 일이 없다. 이미 보낸 알림은 남는다(받아들임).
+- 분할이 한 요청이라 화면은 꼬리를 되돌려 지우지 않는다(DEC-338~343으로 바뀜). 초대 행이 하나도 없는 일정은 초대 쪽에 할 일이 없다. 이미 보낸 알림은 남는다(받아들임).
 
 **288-e 삭제·휴지통·계정**
 - 일정을 지우면 행에 `source_deleted_at`을 적는다(상태는 그대로). 원본이 없으니 상대에게 바로 안 보인다.
@@ -317,8 +317,7 @@
 - 검사: 새로 들어간 ID만. 서로 수락한 친구가 아니면 400 `VALIDATION_FAILED` "참석자는 친구만 넣을 수 있어요." 친구 아님, 없는 계정, 차단한 사이, 모르는 계정은 같은 응답이다. 본인 ID도 거절한다. 같은 ID는 하나로 합친다.
 - 인원 초과는 400 "참석자는 20명까지 넣을 수 있어요.", 24시간 초대·이어받기 한도는 429 `RATE_LIMITED`. 어느 오류든 일정도 저장하지 않는다. 건수는 주최자 사용자 행을 잠그고 센다.
 - 화면은 이 오류들에서 입력과 고른 참석자를 유지하고, 400이면 연결 목록을 다시 읽는다.
-- `POST ...?splitFrom={id}&splitDate={date}`: 288-d. 원본이 내 것이 아니면 404. 반복이 아님, 첫 회차이거나 실제 회차가 아닌 날짜, 이미 이어받은 날짜는 400.
-- `DELETE ...?trash=false`: 288-d의 되돌리기 조건에서만 알림을 생략한다.
+- `POST /api/schedules/{id}/split`(입력 안전 설계, DEC-338~343으로 바뀜): 288-d. 원본이 내 것이 아니면 404. 반복이 아님, 첫 회차이거나 실제 회차가 아닌 날짜, 이미 이어받은 날짜는 400.
 - 동시 수정은 지금의 `version`, 중복 요청은 지금의 `Idempotency-Key`를 따른다. 같은 키 재시도는 처음 결과를 돌려주고 초대를 다시 만들지 않는다(`BE/records/RecordService.java:42-44`).
 
 ### 6.3 다시 쓰는 것
@@ -348,7 +347,7 @@ CREATE TABLE IF NOT EXISTS event_invite (
     invitee_id VARCHAR(36) NOT NULL,
     status VARCHAR(20) NOT NULL,
     invited_at VARCHAR(40) NOT NULL,
-    split_from VARCHAR(100) NULL,        -- splitFrom으로 만든 꼬리의 원본 일정
+    split_from VARCHAR(100) NULL,        -- split API로 만든 꼬리의 원본 일정
     split_date VARCHAR(10) NULL,
     carried INT NOT NULL DEFAULT 0,       -- 상태를 이어받은 행
     notices VARCHAR(2000) NULL,           -- 24시간 안에 보낸 알림의 종류·시각(한도용)
@@ -380,8 +379,8 @@ CREATE TABLE IF NOT EXISTS event_invite (
 - 새 `social/ConnectedPeople.java`(목록·검사), `social/EventInvites.java`(초대 표·상태·알림), `contract/EventInviteController.java`, `db/workspace/V26__event_invite.sql`.
 - `social/SocialService.java`: 차단·친구 삭제 때 초대 취소. `planner/Rescheduler.java`: 수락한 초대를 고정 시간에 더한다. `operations/AccountPurge.java`, `operations/SettingsService.java`: 7절.
 - `contract/ShareController.java`: 6.1 경로.
-- `records/RecordService.java`: 일정 만들기·수정에 검사와 초대 반영. 기존 2·4인자 생성자는 남기고 검사기가 없으면 건너뛴다(`NotificationActionsTest`가 직접 만든다). `records/ScheduleController.java`: `splitFrom`·`splitDate`.
-- `records/RecordLinks.java`: 배치 경로에 같은 처리, 삭제 때 `source_deleted_at`·취소 알림·`trash=false`.
+- `records/RecordService.java`: 일정 만들기·수정에 검사와 초대 반영. 기존 2·4인자 생성자는 남기고 검사기가 없으면 건너뛴다(`NotificationActionsTest`가 직접 만든다). `records/ScheduleController.java`: `POST /api/schedules/{id}/split`.
+- `records/RecordLinks.java`: 배치 경로에 같은 처리, 삭제 때 `source_deleted_at`·취소 알림.
 
 프런트엔드
 - 새 `store/connectedPeople.js`: 조회·상태·계정 전환 비우기, 로그인/로그아웃에 따른 "멘션 이름 목록"과 "참석자 후보"를 여기서 만든다.
@@ -391,7 +390,7 @@ CREATE TABLE IF NOT EXISTS event_invite (
 - `views/events/EventListView.vue`(후보·칩·안내, 저장 오류 필드에 `attendeeIds: ['참석자']`), `views/address/ProfileCardView.vue`, `views/community/CommunityBoardView.vue`, `views/community/CommunityHomeView.vue`.
 - 연결 목록 다시 읽기: `store/accountContacts.js`(연결·해제), `views/share/FriendsView.vue`(수락·삭제·차단, 삭제·차단 확인 창에 "서로의 일정 초대도 취소돼요." 추가. 프로필 창의 차단 확인도 같다), `views/share/BlockListView.vue`(해제), `ProfileModal.vue`(차단·해제, 열 때), 참석자 선택창(열 때, 저장 400).
 - `views/planner/ProjectCanvasView.vue`(로그인 상태 담당자 ⓘ 없음). 업무 위키의 `나`는 `PersonTag.vue`에서 처리한다.
-- 새 `store/eventInvites.js`(읽기 전용 목록·응답), `features/records/scheduleStore.mjs`(분할에 `splitFrom`·`splitDate`, 되돌려 지울 때 `trash=false`), `features/planner/dayData.js`(합치기, 합계 제외), `views/home/CalendarView.vue`, `views/home/HomeView.vue`.
+- 새 `store/eventInvites.js`(읽기 전용 목록·응답), `features/records/scheduleStore.mjs`(분할은 split API 요청 하나), `features/planner/dayData.js`(합치기, 합계 제외), `views/home/CalendarView.vue`, `views/home/HomeView.vue`.
 - `features/i18n/dictionary.mjs`, `frontend/scripts/frontend-api-contract.mjs`(6.1·6.4 응답).
 
 문서: `docs/api/current-api-inventory.md`, `docs/api/frontend-backend-2026-10-10/specification.md`(새 경로, 참석자 검사·초대), `docs/database/current-database.md`, `docs/dev-docs/08-사용자-기능-및-테스트-케이스.md`(UF-13의 "공유 권한은 생기지 않는다"를 고친다. UT-24의 404는 유지), `docs/dev-docs/13-사용자-매뉴얼.md:128`, `docs/dev-docs/04-메뉴기능-목록서.md`(MN-20·MN-66).
@@ -405,7 +404,7 @@ CREATE TABLE IF NOT EXISTS event_invite (
 | `tests/browser-check-fixes.test.mjs:217-219` | `ProfileCardView`의 소스 문자열 검사. 로그인 분기를 넣으면 고친다 |
 | `tests/tb-modal-batch6.test.mjs:173` | 참석자 줄 마크업 정규식. `attendeeCandidates` 이름을 유지하면 그대로 |
 | `tests/tb-modal-batch4.test.mjs`, `tests/confirm-personal.test.mjs` | 참석자 작성 중 판정, `onBlock` 확인 창 |
-| `tests/schedule-store.test.mjs` | 계정 ID만 보내는 규칙은 유지. 분할 요청에 `splitFrom`·`splitDate`, 되돌리기에 `trash=false` |
+| `tests/schedule-store.test.mjs` | 계정 ID만 보내는 규칙은 유지. 분할은 split API 요청 하나 |
 | `NotificationActionsTest`, 차단·계정 삭제·재배치·내려받기의 서버 시험 | 새 표를 만지는 경로. 시험용 스키마 구성은 확인 안 함 |
 
 ### 8.3 새 시험
@@ -413,7 +412,7 @@ CREATE TABLE IF NOT EXISTS event_invite (
 - 서버: 연결된 사람 = 연결 연락처 ∪ 수락 친구. 보류 요청, 양방향 차단, 닫힌 계정, 나 자신 제외, 이메일 없음.
 - 서버: 참석자 검사. 친구 초대, 친구 아닌 연결 연락처·남의 ID 400, 같은 일정의 옛 ID는 초대 없이 저장, 21명째 400, 51번째 초대 429, 배치 경로.
 - 서버: 상태 전이 표의 허용·거절, 차단·친구 삭제 때 양방향 취소(해제·재수락 뒤에도 유지), 분할 이어받기(첫 회차·회차 아닌 날짜·중복·11번째 거절), 삭제·복원·완전 삭제, 계정 삭제.
-- 서버: 하루 5건·1시간 간격, 알림 문구에 닉네임 없음, 친구가 아닌 사람의 `status: null`, 다른 일정의 `trash=false` 무시.
+- 서버: 하루 5건·1시간 간격, 알림 문구에 닉네임 없음, 친구가 아닌 사람의 `status: null`.
 - 서버: 초대 응답에 `body`·`category`·`color`·다른 참석자가 없다. 그룹 캘린더·`/api/schedules/occurrences`에 초대 일정이 섞이지 않는다.
 - 화면: 로그인 상태의 후보·강조에 예시 이름 없음. 조회 실패 때 참석자 값 유지. 계정 전환 때 비움. 긴 이름 우선·이름 뒤 경계·공백 있는 닉네임·같은 이름 둘. 초대 일정이 계획 합계에 안 들어가고 수정 단추가 없음.
 
@@ -444,6 +443,5 @@ CREATE TABLE IF NOT EXISTS event_invite (
 ## 9. 남은 확인
 
 - 오프라인에서 만든 일정이 나중에 전송될 때 참석자 400·429가 나면 보관함이 어떻게 보이는지(확인 안 함). 기존 입력 오류 처리와 같게 둔다.
-- 오프라인 분할이 `splitFrom`·`splitDate`를 보관함에 함께 남기는지(확인 안 함). 안 남으면 남기도록 한다.
-- 휴지통(V28)이 먼저 배포되지 않으므로 `trash=false`는 이 설계에서 먼저 받고, 휴지통 설계가 같은 인자를 "휴지통에 안 넣음"으로 함께 쓴다.
+- 일정은 오프라인 보관함을 쓰지 않는다(`store/appState.js`는 할 일 저장소만 연결한다). `trash=false` 인자는 만들지 않는다(DEC-338~343으로 바뀜).
 - `friend`와 연락처를 합친 이름이 긴 320px 후보 목록의 말줄임은 브라우저로 확인한다.

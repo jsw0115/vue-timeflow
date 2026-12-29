@@ -163,7 +163,7 @@
 최근 관리자 조치 5건                                            [감사 로그]
 ```
 
-390·320px에서는 2열, 1열. 각 칸은 해당 목록으로 가는 링크다. 역할에 없는 칸은 서버가 보내지 않아 그리지 않는다. 0은 '0'으로 보인다. 서버 상태는 넣지 않는다(DEC-31).
+'새 글'과 '선배' 글 수에는 선배 2차 설계 뒤 면접 후기·선배의 하루도 든다. 390·320px에서는 2열, 1열. 각 칸은 해당 목록으로 가는 링크다. 역할에 없는 칸은 서버가 보내지 않아 그리지 않는다. 0은 '0'으로 보인다. 서버 상태는 넣지 않는다(DEC-31).
 
 ### 5-7. 문구 (`dictionary.mjs`)
 
@@ -323,7 +323,7 @@ CREATE TABLE IF NOT EXISTS community_sanction (
 |---|---|
 | 새 글·알림 | `BE/operations/AdminPostController.java`(새), `AdminPostService.java`(새), `NewPostAlert.java`(새), `AdminService.java`(신고 닫기 공유), `social/SocialService.java`, `feature/FeatureStore.java`(종류별 최신순 쪽·개수), `infra/deploy/compose.yml`, `.env.example` |
 | 가리기 | `mentor/MentorContentService.java`, `MentorReportService.java`, `MentorProfileService.java`(조건 호출), `db/workspace/V24…` |
-| 제재 | `operations/SanctionGate.java`·`SanctionAdminService.java`(새)·컨트롤러, `common/ErrorCode.java`, `social/SocialService.java`, `social/ChallengeService.java`, `mentor/MentorContentService.java`, `MentorProfileService.java`, `chat/application/ChatService.java`, `db/workspace/V25…` |
+| 제재 | `operations/SanctionGate.java`·`SanctionAdminService.java`(새)·컨트롤러, `common/ErrorCode.java`, `social/SocialService.java`, `social/ChallengeService.java`, `mentor/MentorContentService.java`, `MentorProfileService.java`, `chat/application/ChatService.java`, `db/workspace/V25…`, 선배 2차 설계 뒤 `mentor/MentorDirectService.java`·`MentorSessionService.java`·`MentorPublishJob.java` |
 | 신고 | `operations/ModerationController.java`, `chat/api/ChatReportController.java`, `mentor/MentorReportService.java` |
 | 문의·첫 화면·내려받기 | `mentor/MentorExport.java`(새), `feature/FeatureType.java`, `operations/AdminService.java`, `SupportController.java`, `SettingsService.java`, `AccountPurge.java`, `contract/AdminController.java` |
 | 관리자 화면 | `FE/admin/menu.js`·`router.js`(결제 메뉴 숨김 표시 포함), `FE/views/admin/AdminHomeView.vue`(새), `AdminPostsView.vue`(새), `AdminSanctions.vue`(새), `AdminModerationView.vue`, `AdminMentorReports.vue`, `AdminCsView.vue`, `FE/features/admin/postsClient.mjs`·`sanctionClient.mjs`·`homeClient.mjs`(새), `moderation.mjs`, `ticketAdmin.mjs`, `auditLog.mjs` |
