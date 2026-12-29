@@ -33,6 +33,7 @@
 | 신고 처리 뒤 포커스를 다음 행의 버튼이 아니라 행(없으면 제목)으로 | `mentor-report-admin.test.mjs` |
 | 연락처 확인 창의 첫 포커스를 `고치기`로 | `mentor-content.test.mjs`(`tone`) |
 | 탈퇴 화면·계정 삭제 안내에 유예 중·삭제 때의 선배 글 처리 | `mentor-me.test.mjs` |
+| 작성자 확인이 404·409로 행이 사라지면 다른 행의 버튼이 아니라 행(없으면 제목)으로 | `mentor-report-admin.test.mjs` |
 | 답글에 경로의 글 ID가 아니라 읽은 글의 ID 저장 | `MentorDeletionTest.replyStoresTheIdOfThePostRow` |
 | 누설 시험이 거절 응답을 건너뛰지 않게 | `MentorLeakTest` |
 
@@ -45,7 +46,7 @@
 | `cd backend && ./gradlew test --console=plain` | 0 | 1016건, 실패·오류·건너뜀 0 |
 | `cd frontend && npm run build:web` | 0 | |
 | `cd frontend && npm run build:admin` | 0 | |
-| `cd frontend && node --test --test-concurrency=1 tests/*.test.mjs` | 0 | 2907건 통과 |
+| `cd frontend && node --test --test-concurrency=1 tests/*.test.mjs` | 0 | 2908건 통과(작성자 확인 거절 뒤 포커스 수정까지 다시 실행) |
 | `cd frontend && node scripts/frontend-api-contract.mjs --check` | 0 | 작업 414개, 스키마 271개 |
 | `python3 -B scripts/verify_agent_kit.py` | 0 | |
 | `python3 scripts/docs/verify_documentation.py` | 0 | errors 없음 |

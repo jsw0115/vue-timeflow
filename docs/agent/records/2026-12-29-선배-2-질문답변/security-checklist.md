@@ -28,7 +28,7 @@
 | SC-19 인가 | PASS | `MentorTipTest.onlyActiveMentorWritesOrEditsTip`·`ownerEditsAndDeletes`, `MentorQuestionTest.onlyOwnerEditsReplyWithTheCurrentVersion`·`onlyAskerAcceptsAndCanChange`, `MentorReportTest.onlyOpsAndNotOwnContent`, `/api/admin/**` 규칙 |
 | SC-23 하드코드된 비밀 | PASS | 추가 줄에서 비밀번호·키·토큰 대입 검색 0건. 전용 비밀 검사 도구는 NOT_RUN |
 | SC-33 반복 시도 제한 | REVIEW | 하루 질문 수는 `MentorQuestionTest.eleventhQuestionInADayIsRefusedEvenAfterDeleting`. 그 밖은 운영 기준 정리(IMP-124) |
-| SC-34 경쟁조건 | PASS | 계정 행 잠금과 격리 MySQL 8.4 병렬 요청(verification.md RUN-415). 부르지 않은 API는 확인하지 않았다 |
+| SC-34 경쟁조건 | REVIEW | 계정 행 잠금과 격리 MySQL 8.4 병렬 요청(verification.md RUN-415)은 확인. 부르지 않은 API는 확인하지 않았고 동시 처리 뒤 정리 항목이 남아 있다(IMP-125) |
 | SC-36 오류 정보 노출 | PASS | 새 코드는 `ApiException`의 코드와 한국어 안내만 돌려준다(`mentor/*.java`) |
 | SC-44 사용자 분리 | PASS | 보는 사람 기준의 가림: `MentorLeakTest`, `MentorBlockTest`, `MentorQuestionTest.anonymousQuestionHasNoAuthorIdentity` |
 | SC-02·03·05~10·12·13·16·17 | N/A | 선배 2편에는 코드 실행, 파일 경로·업로드, 명령, XML, LDAP, 외부 URL 요청, 사용자 값 헤더, 네이티브 코드가 없다. 증빙 업로드는 선배 1편 범위다 |
