@@ -47,6 +47,12 @@ const requests = computed(() => requestFigures(data.value?.requests))
       <article><span>{{ tr('서버 오류(5xx)') }}</span><b class="figure">{{ requests.serverErrors }}</b><small>{{ tr('그중 503 응답 {n}건. 아직 연결하지 않은 기능의 응답도 들어 있어요', { n: requests.unavailable }) }}</small></article>
       <article><span>{{ tr('평균 응답 시간') }}</span><b class="figure">{{ requests.average }}<small v-if="requests.average !== '—'">ms</small></b><small>{{ tr('최근 1시간쯤의 최댓값 {n} ms', { n: requests.max }) }}</small></article>
     </div>
+    <h3>{{ tr('최근 응답 시간') }}</h3>
+    <p class="input-field-help monitor-note">{{ requests.recent === '—' ? tr('최근 20분쯤 요청이 없어요.') : tr('최근 20분쯤의 요청 {n}건으로 셌어요. 값은 구간의 위 끝이에요.', { n: requests.recent }) }}</p>
+    <div class="metrics monitor-metrics">
+      <article><span>{{ tr('중간값 응답 시간') }}</span><b class="figure">{{ requests.median }}<small v-if="requests.median !== '—'">{{ tr('ms 이하') }}</small></b><small>{{ tr('요청의 절반이 이 시간 안에 끝났어요') }}</small></article>
+      <article><span>{{ tr('95% 응답 시간') }}</span><b class="figure">{{ requests.p95 }}<small v-if="requests.p95 !== '—'">{{ tr('ms 이하') }}</small></b><small>{{ tr('요청 100건 중 95건이 이 시간 안에 끝났어요') }}</small></article>
+    </div>
     <p class="input-field-help monitor-checked" role="status">{{ tr('{time}에 확인했어요. 값은 자동으로 바뀌지 않으니 새로 불러오기를 눌러 주세요.', { time: checkedAt }) }}</p>
     <p class="callout">{{ tr('장애 기록과 알림 규칙은 이 화면에 없어요. 여러 서버를 운영하면 각 서버의 값이 다를 수 있어요.') }}</p>
   </template>

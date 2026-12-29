@@ -18,11 +18,13 @@ export function heapPercent(used, max) {
   return Number.isFinite(used) && Number.isFinite(max) && max > 0 ? Math.round((used / max) * 100) : null
 }
 
-/** 요청 수치를 화면 글자로. 값이 없으면 "—", 요청이 0건이면 응답 시간도 "—"이다. */
+/** 요청 수치를 화면 글자로. 값이 없으면 "—", 요청이 0건이면 응답 시간도 "—"이다. 최근 값 셋은 최근 요청이 있을 때만 값이다. */
 export function requestFigures(requests) {
   const text = (value) => (Number.isFinite(value) ? value.toLocaleString('en-US') : '—')
   const timed = requests?.count === 0 ? {} : requests
-  return { count: text(requests?.count), serverErrors: text(requests?.serverErrors), unavailable: text(requests?.unavailable), average: text(timed?.averageMs), max: text(timed?.maxMs) }
+  const recent = requests?.recentCount > 0 ? requests : {}
+  return { count: text(requests?.count), serverErrors: text(requests?.serverErrors), unavailable: text(requests?.unavailable), average: text(timed?.averageMs), max: text(timed?.maxMs),
+    recent: text(recent.recentCount), median: text(recent.medianMs), p95: text(recent.p95Ms) }
 }
 
 export const loadMonitoring = (request) => request('/api/admin/monitoring')
