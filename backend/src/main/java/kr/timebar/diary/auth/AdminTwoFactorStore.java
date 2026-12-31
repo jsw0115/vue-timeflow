@@ -1,4 +1,4 @@
-// 관리자 2단계 인증의 비밀 값(암호문)과 복구 코드(해시)를 V17 표에서 읽고 바꾼다.
+// 2단계 인증의 비밀 값(암호문)과 복구 코드(해시)를 V17 표에서 읽고 바꾼다. 표 이름은 admin_이지만 일반 사용자도 쓴다(DEC-270).
 package kr.timebar.diary.auth;
 
 import kr.timebar.diary.common.TokenHashSupporter;
@@ -11,7 +11,7 @@ import java.util.*;
 
 /**
  * 여러 문장을 쓰는 메서드가 있다. 부르는 쪽이 users 행을 잠근 READ_COMMITTED 트랜잭션 안에서 부른다.
- * REPEATABLE READ면 잠그기 전의 일반 조회가 읽기 시점을 고정해, 앞 요청이 만든 복구 코드를 보지 못하고 남긴다. 두 관리자가 동시에 다시 받을 때의 구간 잠금 교착도 READ_COMMITTED라야 없다.
+ * REPEATABLE READ면 잠그기 전의 일반 조회가 읽기 시점을 고정해, 앞 요청이 만든 복구 코드를 보지 못하고 남긴다. 두 계정이 동시에 다시 받을 때의 구간 잠금 교착도 READ_COMMITTED라야 없다.
  */
 @Component
 public class AdminTwoFactorStore {

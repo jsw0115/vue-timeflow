@@ -46,6 +46,7 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final AdminTwoFactorProperties twoFactor;
     private final AdminTwoFactorStore twoFactorStore;
+    private final LoginSessionStore sessions;
     /** 없는 이메일도 해시 비교 시간을 쓰게 하는 값. 가입 여부가 응답 시간으로 드러나지 않게 한다(IMP-051). */
     private final String absentPasswordHash;
     /** login·signup이 안쪽 메서드의 트랜잭션을 거치게 하는 자기 프록시. new로 만든 시험에서는 자기 자신이다. */
@@ -55,7 +56,7 @@ public class AuthService {
     public AuthService(UserRepository userRepository, RefreshTokenRepository refreshTokenRepository,
             LoginThrottleRepository loginThrottleRepository, PasswordEncoder passwordEncoder,
             PasswordPolicy passwordPolicy, JwtTokenProvider jwtTokenProvider,
-            AdminTwoFactorProperties twoFactor, AdminTwoFactorStore twoFactorStore) {
+            AdminTwoFactorProperties twoFactor, AdminTwoFactorStore twoFactorStore, LoginSessionStore sessions) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.loginThrottleRepository = loginThrottleRepository;
@@ -64,6 +65,7 @@ public class AuthService {
         this.jwtTokenProvider = jwtTokenProvider;
         this.twoFactor = twoFactor;
         this.twoFactorStore = twoFactorStore;
+        this.sessions = sessions;
         this.absentPasswordHash = passwordEncoder.encode(UlidGenerator.newUlid());
     }
 
@@ -190,7 +192,10 @@ public class AuthService {
      */
     public Map.Entry<TokenPairResponse, String> startSession(UserEntity user, String deviceId, Long a2) {
         if (needsTwoFactor(user) && a2 == null) throw new IllegalStateException("2단계 확인이 없는 관리자 로그인은 시작하지 않습니다.");
-        return Map.entry(newTokens(user, UlidGenerator.newUlid(), a2), jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), deviceId));
+        String family = UlidGenerator.newUlid();
+        TokenPairResponse tokens = newTokens(user, family, a2);
+        sessions.started(user.getId(), family);
+        return Map.entry(tokens, jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), deviceId));
     }
 
     /**
@@ -200,7 +205,9 @@ public class AuthService {
      */
     public TokenPairResponse renewSession(UserEntity user, String sid, long a2) {
         if (refreshTokenRepository.revokeFamily(user.getId(), sid, LocalDateTime.now()) == 0) throw new ApiException(ErrorCode.TOKEN_EXPIRED);
-        return newTokens(user, sid, a2);
+        TokenPairResponse tokens = newTokens(user, sid, a2);
+        sessions.seen(user.getId(), sid);
+        return tokens;
     }
 
     private TokenPairResponse newTokens(UserEntity user, String family, Long a2) {
@@ -284,6 +291,7 @@ public class AuthService {
 
         String newAccessToken = jwtTokenProvider.createAccessToken(user.getId(), user.getEmail(), user.getRole().name(), user.getAuthVersion(), a2, family);
         if (rotated) saveRefreshToken(userId, successor, family);
+        sessions.seen(userId, family); // 거절한 갱신은 마지막 이용으로 남기지 않는다
         return Optional.of(new TokenPairResponse(newAccessToken, successor));
     }
 

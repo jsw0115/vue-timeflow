@@ -86,7 +86,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql,classpath:db/workspace/V22__support_screenshot.sql",
+                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql,classpath:db/workspace/V22__support_screenshot.sql,classpath:db/workspace/V23__login_session.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -124,7 +124,7 @@ class AdminTwoFactorHttpTest {
     record Route(HttpMethod method, String path) { }
 
     @BeforeEach void clean() {
-        for (String table : List.of("mentor_report", "mentor_post", "mentor_evidence", "mentor_application", "admin_totp", "admin_recovery_code", "user_role", "refresh_token", "login_throttle", "support_screenshot", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+        for (String table : List.of("mentor_report", "mentor_post", "mentor_evidence", "mentor_application", "admin_totp", "admin_recovery_code", "user_role", "refresh_token", "login_session", "login_throttle", "support_screenshot", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
 
     private Reply call(HttpMethod method, String path, String token, Object body, Cookie cookie) throws Exception {
@@ -732,6 +732,20 @@ class AdminTwoFactorHttpTest {
     }
 
     /** 옛 토큰만 가진 사람이 남의 2단계 확인을 얻지 못한다. 옛 토큰으로 관리자를 로그아웃시키지도 못한다. */
+    /** 다시 확인은 같은 로그인을 이어 간다. 로그인 시각은 그대로이고 줄도 늘지 않는다. */
+    @Test void reverifyKeepsTheSignInTime() throws Exception {
+        var admin = enrolled();
+        var window = session(admin.user(), ago(MINUTE));
+        var old = java.time.LocalDateTime.of(2026, 1, 2, 3, 4, 5);
+        jdbc.update("UPDATE login_session SET created_utc=?, last_seen_utc=?", old, old);
+
+        ok(post("/api/admin/2fa/verify", window.accessToken(), Map.of("code", appCode(admin.id()))));
+
+        var row = jdbc.queryForMap("SELECT created_utc, last_seen_utc FROM login_session WHERE user_id=?", admin.id());
+        assertEquals(java.sql.Timestamp.valueOf(old), row.get("created_utc"));
+        assertNotEquals(row.get("created_utc"), row.get("last_seen_utc"));
+    }
+
     @Test void reverifiedTokenHasNoGrace() throws Exception {
         var admin = enrolled();
         String r0 = session(admin.user(), ago(CHECKED.plusHours(1))).refreshToken();

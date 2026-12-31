@@ -58,7 +58,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql",
+                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V23__login_session.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -79,6 +79,7 @@ class LoginSessionHttpTest {
     @Autowired AuthService auth;
     @Autowired SettingsService settings;
     @Autowired PlatformTransactionManager transactions;
+    private String userAgent;
 
     record Reply(int status, JsonNode body, String setCookie, Cookie cookie, String cacheControl) {
         JsonNode data() { return body.path("data"); }
@@ -90,13 +91,15 @@ class LoginSessionHttpTest {
     @BeforeEach void clean() {
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
         clock(Clock.systemDefaultZone());
-        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+        userAgent = null;
+        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
 
     private Reply call(HttpMethod method, String path, String token, Object body, Cookie cookie, boolean https) throws Exception {
         var request = request(method, path).secure(https);
         if (token != null) request.header("Authorization", "Bearer " + token);
         if (cookie != null) request.cookie(cookie);
+        if (userAgent != null) request.header("User-Agent", userAgent);
         if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body));
         var response = mvc.perform(request).andReturn().getResponse();
         String text = response.getContentAsString(StandardCharsets.UTF_8);
@@ -230,6 +233,75 @@ class LoginSessionHttpTest {
         clock(Clock.fixed(Instant.now().truncatedTo(ChronoUnit.SECONDS).plusNanos(999_999_700), ZoneId.systemDefault()));
         String second = next(me.refresh());
         assertEquals(second, next(me.refresh()));
+    }
+
+    // --- 로그인마다 한 줄 ---
+
+    private static final String CHROME_MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+            SAFARI_IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1";
+    private static final java.time.LocalDateTime LONG_AGO = java.time.LocalDateTime.of(2026, 1, 2, 3, 4, 5);
+
+    private Map<String, Object> loginRow(String refreshToken) { return jdbc.queryForMap("SELECT * FROM login_session WHERE family_id=?", family(refreshToken)); }
+    private void longAgo() { jdbc.update("UPDATE login_session SET created_utc=?, last_seen_utc=?", LONG_AGO, LONG_AGO); }
+    private java.time.LocalDateTime seenAt(String refreshToken) { return jdbc.queryForObject("SELECT last_seen_utc FROM login_session WHERE family_id=?", java.time.LocalDateTime.class, family(refreshToken)); }
+    private java.time.LocalDateTime signedInAt(String refreshToken) { return jdbc.queryForObject("SELECT created_utc FROM login_session WHERE family_id=?", java.time.LocalDateTime.class, family(refreshToken)); }
+
+    @Test void aSignInLeavesOneRowWithNamesOnly() throws Exception {
+        userAgent = CHROME_MAC;
+        var me = member();
+
+        var row = loginRow(me.refresh());
+        assertEquals(List.of(me.id(), "CHROME", "MACOS"), List.of(row.get("user_id"), row.get("client"), row.get("platform")));
+        assertEquals(row.get("created_utc"), row.get("last_seen_utc"));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_session", Integer.class));
+        for (Object value : row.values()) for (String raw : List.of("Mozilla", "143", "127.0.0.1")) assertFalse(String.valueOf(value).contains(raw), raw);
+    }
+
+    @Test void aRefreshChangesTheLastUseOnly() throws Exception {
+        userAgent = CHROME_MAC;
+        var me = member();
+        longAgo();
+        userAgent = SAFARI_IPHONE;
+
+        String second = next(me.refresh());
+
+        assertEquals(LONG_AGO, signedInAt(second));
+        assertTrue(seenAt(second).isAfter(LONG_AGO));
+        assertEquals("CHROME", loginRow(second).get("client"));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_session", Integer.class));
+    }
+
+    @Test void aRefusedRefreshKeepsTheLastUse() throws Exception {
+        var me = member();
+        var rotated = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        clock(Clock.fixed(rotated, ZoneId.systemDefault()));
+        String second = next(me.refresh());
+        next(second);
+        longAgo();
+
+        dead(me.refresh());
+        assertEquals(LONG_AGO, seenAt(me.refresh()));
+        clock(Clock.fixed(rotated.plusSeconds(120), ZoneId.systemDefault()));
+        dead(me.refresh());
+        assertEquals(LONG_AGO, seenAt(me.refresh()));
+
+        var closed = member();
+        longAgo();
+        jdbc.update("UPDATE users SET wd_req_utc=? WHERE id=?", java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusDays(31)), closed.id());
+        clock(Clock.systemDefaultZone());
+        assertEquals(403, refresh(closed.refresh()).status());
+        assertEquals(LONG_AGO, seenAt(closed.refresh()));
+    }
+
+    @Test void aLoginFromBeforeTheTableGetsARowOnItsNextRefresh() throws Exception {
+        var me = member();
+        jdbc.update("DELETE FROM login_session");
+        userAgent = SAFARI_IPHONE;
+
+        String second = next(me.refresh());
+
+        assertNull(signedInAt(second));
+        assertEquals(List.of("SAFARI", "IOS"), List.of(loginRow(second).get("client"), loginRow(second).get("platform")));
     }
 
     @Test void logoutWithAnAlreadyRotatedTokenEndsThatLoginOnly() throws Exception {
