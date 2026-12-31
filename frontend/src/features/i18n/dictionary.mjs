@@ -3860,6 +3860,8 @@ export const EN = {
   "코드가 맞지 않아요. 앱에 보이는 코드를 다시 입력해 주세요. 계속 맞지 않으면 휴대폰의 시각이 자동으로 맞춰져 있는지 확인해 주세요.": "That code isn't correct. Enter the code shown in your app again. If it keeps failing, check that your phone sets its time automatically.",
   "이미 쓴 코드예요. 앱의 숫자가 바뀌면 새 코드를 입력해 주세요.": "That code was already used. Wait for the number in your app to change, then enter the new code.",
   "코드를 여러 번 틀려 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.": "Too many incorrect codes, so checks are paused. Try again in 15 minutes.",
+  "코드를 여러 번 틀려 15분 동안 막았어요. 복구 코드는 쓸 수 있어요": "Too many wrong codes. Try again in 15 minutes, or use a recovery code.",
+  "이 서버에서는 인증 앱을 등록할 수 없어요.": "This server can't set up authenticator apps.",
   "복구 코드가 맞지 않아요. 이미 쓴 코드인지 확인해 주세요.": "That recovery code isn't correct. Check whether you've already used it.",
   "인증 앱 코드를 확인할 수 없는 상태예요. 복구 코드로 들어와 인증 앱을 다시 등록해 주세요.": "Authenticator codes can't be checked right now. Use a recovery code to get in, then set up your authenticator app again.",
   "인증 앱 코드와 복구 코드 가운데 하나만 입력해 주세요.": "Enter either an authenticator code or a recovery code, not both.",

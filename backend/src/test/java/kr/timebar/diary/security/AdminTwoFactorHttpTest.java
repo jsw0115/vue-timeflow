@@ -169,7 +169,7 @@ class AdminTwoFactorHttpTest {
             WRONG_CODE = "코드가 맞지 않아요. 앱에 보이는 코드를 다시 입력해 주세요. 계속 맞지 않으면 휴대폰의 시각이 자동으로 맞춰져 있는지 확인해 주세요.",
             WRONG_RECOVERY = "복구 코드가 맞지 않아요. 이미 쓴 코드인지 확인해 주세요.",
             USED_CODE = "이미 쓴 코드예요. 앱의 숫자가 바뀌면 새 코드를 입력해 주세요.",
-            LOCKED = "코드를 여러 번 틀려 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.",
+            LOCKED = "코드를 여러 번 틀려 15분 동안 막았어요. 복구 코드는 쓸 수 있어요", CONFIRM_LOCKED = "코드를 여러 번 틀려 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.",
             UNREADABLE = "인증 앱 코드를 확인할 수 없는 상태예요. 복구 코드로 들어와 인증 앱을 다시 등록해 주세요.",
             ALREADY = "이미 인증 앱을 등록했어요. 앱에 보이는 코드로 로그인해 주세요.", RESTART = "등록을 처음부터 다시 시작해 주세요.";
     private static final TwoFactorSecrets SECRETS = new TwoFactorSecrets(KEY);
@@ -209,9 +209,12 @@ class AdminTwoFactorHttpTest {
         for (var stored : List.of(twoFactor.secret(user), twoFactor.pending(user))) stored.map(SECRETS::decrypt).ifPresent(secret -> { for (long at = step() - 2; at <= step() + 2; at++) near.add(Totp.code(secret, at)); });
         for (int code = 0; ; code++) if (!near.contains("%06d".formatted(code))) return "%06d".formatted(code);
     }
-    private int failures(String user) {
-        return jdbc.queryForList("SELECT fail_cnt FROM login_throttle WHERE key_type='ADMIN_2FA' AND key_val=?", Integer.class, user).stream().findFirst().orElse(0);
+    /** 로그인 단계에서 틀린 횟수. */
+    private int failures(String user) { return failures("ADMIN_2FA", user); }
+    private int failures(String type, String user) {
+        return jdbc.queryForList("SELECT fail_cnt FROM login_throttle WHERE key_type=? AND key_val=?", Integer.class, type, user).stream().findFirst().orElse(0);
     }
+    private boolean shownLocked(String access) throws Exception { return ok(call(HttpMethod.GET, "/api/admin/2fa", access, null, null)).data().path("locked").asBoolean(); }
     private List<Map<String, Object>> audits(String action) {
         return features.all(FeatureStore.SYSTEM, FeatureType.AUDIT).stream().map(FeatureStore::payload).filter(row -> action.equals(row.get("action"))).toList();
     }
@@ -610,19 +613,15 @@ class AdminTwoFactorHttpTest {
         var window = session(admin.user(), ago(MINUTE));
         assertEquals(200, post("/api/admin/2fa/setup", window.accessToken(), Map.of("password", PASSWORD)).status());
         String wrong = wrongCode(admin.id());
-        refused(400, WRONG_CODE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", wrong)));
-        refused(400, WRONG_RECOVERY, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "recoveryCode", other.codes().get(0))));
-        refused(400, WRONG_CODE, post("/api/admin/2fa/verify", window.accessToken(), Map.of("code", wrong)));
-        refused(400, WRONG_CODE, post("/api/admin/2fa/confirm", window.accessToken(), Map.of("code", wrong)));
-        assertFalse(ok(call(HttpMethod.GET, "/api/admin/2fa", window.accessToken(), null, null)).data().path("locked").asBoolean());
+        for (int i = 0; i < 2; i++) refused(400, WRONG_CODE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", wrong)));
+        for (int i = 0; i < 2; i++) refused(400, WRONG_RECOVERY, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "recoveryCode", other.codes().get(0))));
         assertEquals(List.of(), audits("TWO_FACTOR_LOCK"));
         refused(400, WRONG_CODE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", wrong)));
 
         refused(403, LOCKED, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", appCode(admin.id()))));
-        refused(403, LOCKED, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "recoveryCode", admin.codes().get(0))));
-        refused(403, LOCKED, post("/api/admin/2fa/verify", window.accessToken(), Map.of("code", appCode(admin.id()))));
-        refused(403, LOCKED, post("/api/admin/2fa/confirm", window.accessToken(), Map.of("code", newAppCode(admin.id()))));
-        assertTrue(ok(call(HttpMethod.GET, "/api/admin/2fa", window.accessToken(), null, null)).data().path("locked").asBoolean());
+        refused(403, LOCKED, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", wrong)));
+        refused(403, LOCKED, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "recoveryCode", other.codes().get(0))));
+        assertEquals(5, failures(admin.id()), "잠긴 동안은 횟수를 더하지 않는다");
         assertEquals(List.of(Map.of("action", "TWO_FACTOR_LOCK", "actor", admin.id(), "target", admin.id(), "detail", Map.of())), audits("TWO_FACTOR_LOCK"));
         assertEquals(10, twoFactor.recoveryLeft(admin.id()));
 
@@ -631,8 +630,53 @@ class AdminTwoFactorHttpTest {
         ok(post("/api/auth/2fa/verify", null, Map.of("challenge", challenge(other.user()), "code", appCode(other.id()))));
 
         jdbc.update("UPDATE login_throttle SET lock_utc='2000-01-01 00:00:00' WHERE key_type='ADMIN_2FA'");
-        assertEquals(5, ok(post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", appCode(admin.id())))).data().path("failedBefore").asInt());
+        refused(400, WRONG_CODE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", wrong)));
+        assertEquals(1, audits("TWO_FACTOR_LOCK").size(), "다시 잠겨도 감사는 5번째에만 남긴다");
+        jdbc.update("UPDATE login_throttle SET lock_utc='2000-01-01 00:00:00' WHERE key_type='ADMIN_2FA'");
+        assertEquals(6, ok(post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", appCode(admin.id())))).data().path("failedBefore").asInt());
         assertEquals(0, failures(admin.id()));
+    }
+
+    /** 로그인의 코드 단계와 로그인한 뒤의 확인은 따로 센다. */
+    @Test void theLoginStepAndTheAdminScreenAreCountedApart() throws Exception {
+        var admin = enrolled();
+        String challenge = challenge(admin.user()), wrong = wrongCode(admin.id());
+        String access = session(admin.user(), ago(MINUTE)).accessToken();
+        ok(post("/api/admin/2fa/setup", access, Map.of("password", PASSWORD)));
+
+        for (int i = 0; i < 5; i++) refused(400, WRONG_CODE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", wrong)));
+        assertFalse(shownLocked(access), "관리자 화면은 자기 제한만 보인다");
+        access = ok(post("/api/admin/2fa/verify", access, Map.of("code", appCode(admin.id())))).text("accessToken");
+        assertEquals(List.of(5, 0), List.of(failures(admin.id()), failures("CODE_CHECK", admin.id())));
+
+        wrong = wrongCode(admin.id());
+        for (int i = 0; i < 3; i++) refused(400, WRONG_CODE, post("/api/admin/2fa/verify", access, Map.of("code", wrong)));
+        for (int i = 0; i < 2; i++) refused(400, WRONG_CODE, post("/api/admin/2fa/confirm", access, Map.of("code", wrong)));
+        assertTrue(shownLocked(access));
+        refused(403, LOCKED, post("/api/admin/2fa/verify", access, Map.of("code", freshCode(admin.id()))));
+        refused(403, CONFIRM_LOCKED, post("/api/admin/2fa/confirm", access, Map.of("code", newAppCode(admin.id()))));
+        assertEquals(2, audits("TWO_FACTOR_LOCK").size());
+        jdbc.update("UPDATE login_throttle SET lock_utc=NULL, fail_cnt=0 WHERE key_type='ADMIN_2FA'");
+        ok(post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", freshCode(admin.id()))));
+        assertEquals(List.of(0, 5), List.of(failures(admin.id()), failures("CODE_CHECK", admin.id())));
+    }
+
+    /** 잠긴 동안에도 맞는 복구 코드는 통하고 그 제한만 푼다. */
+    @Test void aRecoveryCodeWorksWhileLockedAndUnlocksOnlyThatLimit() throws Exception {
+        var admin = enrolled();
+        String challenge = challenge(admin.user());
+        String access = session(admin.user(), ago(MINUTE)).accessToken();
+        for (int i = 0; i < 5; i++) {
+            refused(400, WRONG_CODE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", wrongCode(admin.id()))));
+            refused(400, WRONG_CODE, post("/api/admin/2fa/verify", access, Map.of("code", wrongCode(admin.id()))));
+        }
+
+        assertEquals(5, ok(post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "recoveryCode", admin.codes().get(0)))).data().path("failedBefore").asInt());
+        assertEquals(List.of(0, 5), List.of(failures(admin.id()), failures("CODE_CHECK", admin.id())));
+        refused(403, LOCKED, post("/api/admin/2fa/verify", access, Map.of("recoveryCode", admin.codes().get(0))));
+        access = ok(post("/api/admin/2fa/verify", access, Map.of("recoveryCode", admin.codes().get(1)))).text("accessToken");
+        assertFalse(shownLocked(access));
+        ok(post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", appCode(admin.id()))));
     }
 
     @Test void recoveryCodeWorksOnce() throws Exception {
@@ -851,8 +895,13 @@ class AdminTwoFactorHttpTest {
     @Test void resetAlsoUnlocks() throws Exception {
         var target = enrolled();
         String challenge = challenge(target.user());
-        for (int i = 0; i < 5; i++) refused(400, WRONG_CODE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", wrongCode(target.id()))));
+        String window = session(target.user(), ago(MINUTE)).accessToken();
+        for (int i = 0; i < 5; i++) {
+            refused(400, WRONG_CODE, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", wrongCode(target.id()))));
+            refused(400, WRONG_CODE, post("/api/admin/2fa/verify", window, Map.of("code", wrongCode(target.id()))));
+        }
         ok(post("/api/admin/users/" + target.id() + "/2fa-reset", session(admin(), ago(MINUTE)).accessToken(), CONFIRM));
+        assertEquals(List.of(0, 0), List.of(failures(target.id()), failures("CODE_CHECK", target.id())));
         String next = challenge(target.user());
         ok(post("/api/auth/2fa/setup", null, Map.of("challenge", next)));
         ok(post("/api/auth/2fa/confirm", null, Map.of("challenge", next, "code", newAppCode(target.id()))));
@@ -1645,7 +1694,7 @@ class AdminTwoFactorHttpTest {
         var lines = new ArrayList<String>();
         var appender = new AbstractAppender("warnings", null, null, false, Property.EMPTY_ARRAY) {
             @Override public void append(LogEvent event) {
-                if (!event.getLoggerName().equals(kr.timebar.diary.operations.AdminTwoFactorService.class.getName()) || event.getLevel() != org.apache.logging.log4j.Level.WARN) return;
+                if (!event.getLoggerName().equals(kr.timebar.diary.operations.TwoFactorCodes.class.getName()) || event.getLevel() != org.apache.logging.log4j.Level.WARN) return;
                 lines.add(event.getMessage().getFormattedMessage() + (event.getThrown() == null ? "" : event.getThrown()));
             }
         };
@@ -1691,7 +1740,7 @@ class AdminTwoFactorHttpTest {
         String recorded = jdbc.queryForList("SELECT payload FROM feature_record", String.class) + mapper.writeValueAsString(settings.export(id)) + logged;
         for (String value : secret) assertFalse(recorded.contains(value), "비밀 값이 기록에 남았다(길이 " + value.length() + ")");
         assertFalse(recorded.contains("otpauth"));
-        org.slf4j.LoggerFactory.getLogger(kr.timebar.diary.operations.AdminTwoFactorService.class).info("갈무리 확인");
+        org.slf4j.LoggerFactory.getLogger(kr.timebar.diary.operations.TwoFactorCodes.class).info("갈무리 확인");
         assertTrue(logged.toString().contains("갈무리 확인"), "로그가 이 시험에 들어와야 한다");
     }
 }

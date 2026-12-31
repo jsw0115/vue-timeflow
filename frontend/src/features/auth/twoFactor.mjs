@@ -2,7 +2,7 @@
 
 /** 이만큼 남으면 복구 코드를 새로 받으라고 알린다. */
 export const LOW_RECOVERY = 3
-/** 등록 확인의 409는 이것과 '이미 등록했다' 둘이고, 서버의 문구로만 갈린다(AdminTwoFactorService.restart). */
+/** 등록 확인의 409는 이것과 '이미 등록했다' 둘이고, 서버의 문구로만 갈린다(TwoFactorCodes.restart). */
 export const START_OVER = '등록을 처음부터 다시 시작해 주세요.'
 
 export const cleanCode = (text) => String(text).replace(/\s/g, '')
