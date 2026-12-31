@@ -16,16 +16,19 @@ const asking = ref(false)
 const leaving = ref(false)
 // 지금 고른 것이 모든 기기에서 로그아웃인가. 보내는 중인지와 실패는 화면을 떠나도 남게 everywhere에 있다
 const all = ref(false)
+// 단추를 누른 계정. 고르는 사이 로그인이 끝나도 그 계정으로 끝낸다
+let pressed = ''
 async function signOut() { if (!(await confirmBoardSignOut())) return; if (outbox.state.items.length) asking.value = true; else void finish() }
 function signOutHere() { all.value = false; return signOut() }
 async function signOutEverywhere() {
+  pressed = session.userId
   if (!(await tbConfirm({ tone: 'destructive', title: tr('모든 기기에서 로그아웃할까요?'), description: tr('지금 쓰는 이 기기도 함께 로그아웃돼요. 다시 쓰려면 기기마다 로그인해야 해요.'), confirmLabel: tr('로그아웃') }))) return
   all.value = true
   await signOut()
 }
 async function finish(clear) {
   asking.value = false
-  if (all.value) { if (!(await logoutEverywhere(clear))) return }
+  if (all.value) { if (!(await logoutEverywhere(clear, session.userId || pressed))) return }
   else {
     leaving.value = true
     // 연결이 없어 서버에 알리지 못해도 이 기기의 로그인 정보는 지운다(logout의 finally)
