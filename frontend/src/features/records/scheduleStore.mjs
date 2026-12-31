@@ -47,9 +47,10 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
       send: (body, idempotencyKey) => synced.split(record, body, { idempotencyKey }),
       // 409는 처음 요청이 반영되지 않은 것이다. 그 뒤 비교 화면에서 최신 기준을 골랐으면 지금 입력을 보낸다
       forget: (error, first) => error.status === 400 || error.kind === 'notFound' || (error.status === 409 && record.version !== first.version),
-      async amend(found, next, first) {
-        // 나눌 날짜가 달라졌으면 처음 새 일정을 고치지 않고 새로 나눈다. 처음 요청이 반영돼 있었으면 409로 비교하게 된다
-        if (first.date !== next.date) { resender.clear(place); return resender.run(place, next, options) }
+      // 나눌 날짜가 다르면 다른 나누기다. 처음 요청이 반영돼 있었으면 409로 비교하게 된다(DEC-435)
+      fresh: (first, next) => first.date !== next.date,
+      made: (found, next) => ({ version: found.tail?.version, body: { date: next.date, tail: found.tail && scheduleBody(found.tail) } }),
+      async amend(found) {
         if (!found.tail) { resender.clear(place); throw Object.assign(new Error('저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'), { kind: 'server' }) }
         try {
           return { ...found, tail: await synced.update(found.tail, tail) }
@@ -60,7 +61,9 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
         }
       },
     }
-    const result = await resender.run(place, splitBody({ version: record.version, date, tail }), options)
+    const send = () => resender.run(place, splitBody({ version: record.version, date, tail }), options)
+    // 새 일정을 그사이 다른 곳에서 고쳤으면 덮지 않는다. 원래 일정은 이미 나뉘어 있어 새 키의 요청이 409로 비교하게 한다
+    const result = await send().catch((error) => { if (!error.changed) throw error; return send() })
     // 저장된 뒤 새 일정이 지워졌다. 목록을 다시 읽어 지금 모습을 보인다
     if (!result.tail) void synced.reload()
     return result
@@ -68,6 +71,8 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
   /** 보내는 중이거나 결과를 모르는 나누기. body는 지금 입력의 { date, tail }이다(resend.mjs의 pending). */
   const pendingSplit = (id, body) => resender.pending(slot(id), splitBody(body))
   const restoreSplit = (id, sent) => resender.restore(slot(id), sent)
+  /** 편집 창을 새로 열 때 부른다. 다음 나누기는 앞 요청을 다시 보내지 않고 새 키로 간다(DEC-435). */
+  const forgetSplit = (id) => resender.clear(slot(id))
 
   /** 로컬 자료 이전 항목. 시연 일정은 날짜가 앱을 연 날로 정해져 제목·시각으로 구분한다(Q-11). */
   function migrationEntry({ label, seeds }) {
@@ -81,5 +86,5 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
     }
   }
 
-  return { ...synced, split, pendingSplit, restoreSplit, migrationEntry }
+  return { ...synced, split, pendingSplit, restoreSplit, forgetSplit, migrationEntry }
 }

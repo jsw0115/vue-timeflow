@@ -153,6 +153,22 @@ test('저장 결과는 성공한 것이 확실할 때만 성공으로, 보내지
   ]) assert.deepEqual([saveResult(error), saveResult(error, { keyed: true })], [plain, keyed])
 })
 
+test('받은 기록이 만든 뒤 바뀌었으면 고치지 않는다. 내가 보낸 고치기로 바뀐 것이면 이어서 고친다', async () => {
+  const t = harness()
+  t.next.push({ applied: true, error: network() })
+  await t.run('가')
+  Object.assign(t.saved.get('k1'), { title: '남이 고침', version: 2 })
+  assert.equal((await t.run('나')).kind, 'server')
+  assert.deepEqual([t.amended, t.resender.pending('a', { title: '나' })], [[], null])
+  const mine = harness()
+  mine.next.push({ applied: true, error: network() })
+  await mine.run('가')
+  const amend = async (row, body) => { Object.assign(row, body, { version: 2 }); throw network() }
+  await mine.run('나', 'a', { amend })
+  await mine.run('다')
+  assert.deepEqual(mine.titles(), ['다'])
+})
+
 test('자리가 다르면 섞이지 않는다', async () => {
   const t = harness()
   t.next.push({ applied: true, error: network() })

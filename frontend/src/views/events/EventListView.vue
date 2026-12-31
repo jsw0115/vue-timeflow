@@ -253,6 +253,7 @@ function openDetail(date = '', kept) {
   if (!showDetailModal.value) detailFocus = listFocus('.event-row, .event-open', '.list-filter .filter button')
   const event = kept?.base ?? active.value
   base.value = { ...event }
+  eventStore.forgetSplit(event.id)
   conflict.value = null
   splitNotice.value = ''
   stash.value = {}
