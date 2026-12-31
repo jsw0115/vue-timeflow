@@ -243,11 +243,12 @@ keptAccount(userId)            // 기한 지난 것을 지우고, 다른 계정�
 registerKept(source) → 해제     // { key(), path(), label(), read() } — read()는 손대지 않았으면 null, 아니면 { data, base, sent, maybeSaved }
 collectKept(userId)            // 등록된 화면을 하나씩 동기로 모은다. 던지지 않는다. 하나라도 담지 못하면(표에 이름이 없거나 남는 칸이 없을 때 포함) notices.missed
 takeKept(key)                  // 같은 계정으로 로그인했을 때만 준다. 지우지 않는다
-openKept(key)                  // 줄의 `열기`. 이 항목을 채우라고 적어 둔다. 그 뒤 항목의 path로 옮긴다
+openKept(key)                  // 이 항목을 채우라고 적어 두고 항목의 path를 돌려준다. 화면은 직접 부르지 않고 openWaiting을 쓴다
 dropKept(key) / discardKept(userId) / settleKept(idempotencyKey, startedAt)
 keptPath()                     // 가장 최근 항목의 주소. 없으면 ''
 
 // useKeptDraft.mjs — 화면용 도우미 하나
+openWaiting(key, router)       // 줄의 `열기`. 항목의 화면으로 옮긴 뒤 채운다. 버릴지는 한 번만 묻고, 옮기지 못했으면 열지 않는다
 useKeptDraft(name, {
   id,        // () => 기록 ID. 새 입력이면 null — 창마다 임시 ID를 만들어 `이름:new:<임시 ID>`로 구분한다.
              // 편집 창이 닫혀 있으면 undefined — 등록하지 않고, 채울 항목만 찾는다

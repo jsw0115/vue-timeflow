@@ -555,6 +555,44 @@ test('채운 화면에서 다른 보관분을 열면 묻고 나서 바꾸고, �
   assert.deepEqual(keys(), ['note:new:a'])
 })
 
+test('줄의 열기는 버릴지 한 번만 묻고 고른 글을 채운다. 남기를 고르면 적던 글이 그대로다', async () => {
+  for (const [guard, path] of [[true, '/notes?d=b'], [false, '/notes?d=b'], [true, '/other']]) {
+    store.setItem(K.KEPT_KEY, JSON.stringify({ userId: 'u1', entries: [{ key: 'note:new:b', path, label: 'b', at: now(), data: { title: '보관한 글', body: '' }, base: { version: 1 } }] }))
+    K.setupKept({ storage: store, now })
+    const view = await screen({ guard, ready: false })
+    await login()
+    view.state.title = '적던 글'; view.state.ready = true; await nextTick()
+    const at = () => view.router.currentRoute.value.fullPath
+    for (const yes of [false, true]) {
+      let asked = 0
+      const opening = helper.openWaiting('note:new:b', view.router)
+      await settle()
+      while (confirmState.open) { asked++; confirmState.resolve(yes); await settle() }
+      await opening; await nextTick()
+      assert.equal(asked, 1, `${guard} ${path} ${yes}`)
+      if (!yes) assert.deepEqual([view.state.title, at(), K.kept.opening], ['적던 글', guard ? '/notes' : path, ''])
+      else if (path === '/other') assert.deepEqual([at(), K.kept.opening, keys()], [path, 'note:new:b', ['note:new:b']])
+      else assert.deepEqual([view.state.title, at(), K.kept.filled], ['보관한 글', path, ['note:new:b']])
+    }
+    view.leave(); auth.clearSession()
+  }
+})
+
+test('채운 글을 고치다 다시 만료되면, 로그인하지 않은 채 버려도 보관한 글은 남아 다시 채워진다', async () => {
+  await login()
+  const view = await screen()
+  view.state.title = '글'
+  await expire(); view.state.title = ''; await login(); await nextTick()
+  assert.deepEqual([view.state.title, view.kept.restored.value], ['글', true])
+  view.state.title = '글 고침'
+  await expire()
+  view.state.title = '글 고침 이어서'
+  view.kept.discard(); view.state.title = ''; await nextTick()
+  assert.equal(keys().length, 1)
+  await login(); await nextTick()
+  assert.deepEqual([view.state.title, view.kept.restored.value, keys().length], ['글 고침', true, 1])
+})
+
 test('담을 칸이 정해지지 않았거나 남는 칸이 없으면 보관하지 못했다고 알린다', () => {
   for (const [key, data] of [['없는이름:1', { title: '글' }], ['note:1', { unknown: '글' }]]) {
     K.setupKept({ storage: store = memory(), now })

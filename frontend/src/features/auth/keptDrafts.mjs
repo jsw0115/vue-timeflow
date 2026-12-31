@@ -11,9 +11,9 @@ export const KEPT_FIELDS = {}
 
 /**
  * account는 지금 로그인한 계정(없으면 ''), userId는 보관분의 계정이다. persistent는 새로 고쳐도 남는 웹인가, filled는 화면에 채운 항목의 key,
- * opening은 `열기`로 고른 항목의 key다. entries는 [{ key, path, label, at, data, base, sent, maybeSaved, gone }]다.
+ * opening은 `열기`로 고른 항목의 key, moving은 그 항목의 화면으로 옮기는 중인가다. entries는 [{ key, path, label, at, data, base, sent, maybeSaved, gone }]다.
  */
-export const kept = reactive({ account: '', userId: '', entries: [], persistent: false, filled: [], opening: '', notices: { missed: false, otherAccount: false, expired: false } })
+export const kept = reactive({ account: '', userId: '', entries: [], persistent: false, filled: [], opening: '', moving: false, notices: { missed: false, otherAccount: false, expired: false } })
 const sources = new Set()
 let storage = null, now = Date.now, timer, collected = new Set()
 
@@ -24,7 +24,7 @@ const BANNED = /password|passwd|token|phone|mobile|email|secret|code$|^(file|otp
 /** 담지 않는 칸이 값 어디에라도 있는가. phoneNumber·fileIds처럼 낱말로 든 것도 본다. */
 export function hasBanned(value) {
   if (!value || typeof value !== 'object') return false
-  return Object.entries(value).some(([key, inner]) => (!Array.isArray(value) && key.split(/(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[^A-Za-z]+/).some((word) => BANNED.test(word.toLowerCase().replace(/s$/, '')))) || hasBanned(inner))
+  return Object.entries(value).some(([key, inner]) => (!Array.isArray(value) && key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').split(/[^A-Za-z]+/).some((word) => BANNED.test(word.toLowerCase().replace(/s$/, '')))) || hasBanned(inner))
 }
 /** 허용한 칸과 기록의 id·version만 남긴다. */
 function allowed(name, value) {
@@ -79,7 +79,7 @@ export function setupKept({ storage: given = webStorage(), now: clock = Date.now
   let saved = null
   try { saved = JSON.parse(storage?.getItem(KEPT_KEY) ?? 'null') } catch { /* 깨졌거나 읽을 수 없는 값이다 */ }
   const entries = isText(saved?.userId) && saved.userId && Array.isArray(saved.entries) ? saved.entries.filter(isEntry) : []
-  Object.assign(kept, { account: '', userId: entries.length ? saved.userId : '', persistent, filled: [], opening: '', notices: { missed: false, otherAccount: false, expired: false } })
+  Object.assign(kept, { account: '', userId: entries.length ? saved.userId : '', persistent, filled: [], opening: '', moving: false, notices: { missed: false, otherAccount: false, expired: false } })
   put(entries)
   expire()
 }

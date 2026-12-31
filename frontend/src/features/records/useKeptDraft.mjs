@@ -1,17 +1,30 @@
 // 화면의 적던 입력을 만료 때 보관하고, 같은 계정으로 다시 로그인하면 채우는 화면용 도우미(DEC-341~343). 등록·채움·저장 결과를 여기서만 다룬다.
 import { computed, onScopeDispose, ref, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
+import { isNavigationFailure, NavigationFailureType, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { tr } from '../../store/locale'
 import { uuid } from '../../utils/uuid.mjs'
 import { ownSignOut, session } from '../auth/session.js'
-import { changeKept, dropKept, kept, keptAtEnd, keptEntries, registerKept, takeKept } from '../auth/keptDrafts.mjs'
+import { changeKept, dropKept, kept, keptAtEnd, keptEntries, openKept, registerKept, takeKept } from '../auth/keptDrafts.mjs'
 
 // 한 번의 이동에서 도우미가 여럿이어도 한 번만 묻는다. to는 이동마다 새 객체다
 let asked = { to: null, answer: false }
 async function mayLeave(to) {
   if (asked.to !== to) asked = { to, answer: await tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') }) }
   return asked.answer
+}
+let pressed = 0
+/** 보관한 글의 `열기`. 항목의 화면으로 옮긴 뒤에 채운다. 떠나는 화면이 버릴지 먼저 묻고, 옮기지 못했으면 열지 않는다. */
+export async function openWaiting(key, router) {
+  const path = openKept(key)
+  if (!path) return
+  const turn = ++pressed
+  let stayed = true
+  kept.moving = true
+  try { stayed = isNavigationFailure(await router.push(path), NavigationFailureType.aborted | NavigationFailureType.cancelled) } finally {
+    // 두 번 눌러 밀려난 앞의 이동은 뒤의 것이 이어 간다
+    if (turn === pressed) { kept.moving = false; if (stayed) kept.opening = '' }
+  }
 }
 /** 화면의 입력(data)이 보관한 것(entry.data)과 같은가. 보관할 때 뺀 칸은 견주지 않는다. */
 const sameText = (data, saved) => Object.keys(saved).every((key) => JSON.stringify(data?.[key]) === JSON.stringify(saved[key]))
@@ -28,7 +41,7 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
   // 새 입력은 창마다 다른 임시 ID로 구분한다. 보관한 새 입력을 채우면 그 ID를 이어받는다
   const draftId = ref(uuid()), restored = ref(false), maybeSaved = ref(false)
   // 키 없는 생성의 결과를 모르는가
-  let sending = 0, unsure = false, filled = '', left = '', owner = kept.account
+  let sending = 0, unsure = false, filled = '', left = '', dropped = '', owner = kept.account
   const key = computed(() => { const own = id(); return own === undefined ? '' : `${name}:${own ?? 'new:' + draftId.value}` })
   const isNew = (entry) => entry.key.startsWith(`${name}:new:`)
   const mine = () => Boolean(kept.account) && kept.account === kept.userId
@@ -65,7 +78,7 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
   function restore() {
     if (filled && (!kept.account || (key.value && key.value !== filled) || !kept.entries.some((entry) => entry.key === filled))) forget()
     // 채운 화면에서는 `열기`로 고른 다른 항목만 본다
-    if (!kept.account || !ready() || (filled && [filled, ''].includes(kept.opening))) return
+    if (!kept.account || !ready() || kept.moving || (filled && [filled, ''].includes(kept.opening))) return
     const found = find()
     if (filled && found?.key !== kept.opening) return
     const entry = found && takeKept(found.key)
@@ -92,10 +105,13 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
   /** 다른 글을 적은 화면에서 `열기`를 골랐다. 지금 입력을 버릴지 묻고 채운다. */
   async function replace(entry, own) {
     kept.opening = ''
-    if (!(await mayLeave({}))) return
+    // 옮기며 버리기로 한 바로 그 글이면 다시 묻지 않는다
+    const agreed = JSON.stringify(read().data) === dropped
+    dropped = ''
+    if (!agreed && !(await mayLeave({}))) return
     if (key.value === own && ready() && takeKept(entry.key)) put(entry)
   }
-  watch([() => kept.account, () => Boolean(ready()), key, () => kept.opening, () => kept.entries.map((entry) => entry.key).join()], restore, { immediate: true })
+  watch([() => kept.account, () => Boolean(ready()), key, () => kept.opening, () => kept.moving, () => kept.entries.map((entry) => entry.key).join()], restore, { immediate: true })
 
   // 로그인이 끝나 비워진 화면과 다른 계정이 들어온 화면의 다음 글은 앞 입력과 다른 기록이다
   watch([() => kept.account, () => Boolean(key.value && read())], ([account, typed]) => {
@@ -155,6 +171,7 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
     const leave = async (to) => {
       if (!dirty()) return true
       if (!(await mayLeave(to))) return false
+      if (kept.moving) dropped = JSON.stringify(read()?.data)
       discard()
       return true
     }
