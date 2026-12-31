@@ -105,8 +105,8 @@ function assertTokenOnly(css, where, only) {
     assert.doesNotMatch(decl.value, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i, at)
     for (const [px] of decl.value.matchAll(/\d*\.?\d+px/g)) assert.ok(['1px', '2px'].includes(px), at)
     for (const [, name] of decl.value.matchAll(/var\((--[\w-]+)/g)) {
-      // --vh는 디자인 토큰이 아니라 shell/viewport.js가 실행 중에 정하는 보이는 화면 높이의 1%다(D13 dvh 대체). 이 이름 하나만 뺀다
-      if (name === '--vh') continue
+      // --vh는 디자인 토큰이 아니라 shell/viewport.js가 실행 중에 정하는 보이는 화면 높이의 1%다(D13 dvh 대체). --tb-sheet-drag는 TbBottomSheet가 끄는 동안 정하는 거리다. 이 두 이름만 뺀다
+      if (name === '--vh' || name === '--tb-sheet-drag') continue
       assert.ok(defined.has(name), `${where} 정의되지 않은 토큰 ${name}`)
       if (only) assert.match(name, only, `${where} 옛 이름 토큰 ${name}`)
     }

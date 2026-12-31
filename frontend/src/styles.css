@@ -562,6 +562,9 @@ a.screen-card:hover{border-color:var(--color-foreground);transform:translateY(-1
 }
 .domain-count{margin-left:auto;font-size:0.8125rem;color:var(--color-muted)}
 
+/* 시트·대화상자·모달이 열린 동안 뒤 화면을 고정한다. 속성은 useOverlayFocus가 켜고 끈다 */
+html[data-overlay-open],html[data-overlay-open] #main-content{overflow:hidden}
+
 /* 화면 밀도 · 글자 크기 (설정 > 환경설정) */
 :root[data-reduce-motion='on'] *,:root[data-reduce-motion='on'] *::before,:root[data-reduce-motion='on'] *::after{transition-duration:0s!important;animation-duration:0s!important}
 .density-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}

@@ -48,6 +48,17 @@ MySQL 확인은 새로 만든 일회용 컨테이너(MySQL·Redis)와 이 브랜
 - 블록의 끝(일시정지 시각·보관된 종료 시각·지금)은 `recordingOn` 한 곳에서 정하고, 자리는 계정 시간대로 바꿔 그린다.
 - NOT_RUN: 실제 화면(320·390·1280px, 라이트·다크·고대비·강제 색, 동작 줄이기).
 
+## 과제 8: 바텀 시트 끌어 닫기와 뒤 화면 고정 (2026-12-31)
+
+| 명령(`frontend`) | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `node --test --test-concurrency=1 tests/tb-overlays.test.mjs tests/overlay-focus.test.mjs`(구현 전) | 1 | 46개 중 11개 FAIL |
+| 같은 명령(구현 뒤) | 0 | PASS(46개) |
+| 위 두 파일 + overlays·tb-modal-batch1·back-button·recording-shared·design-tokens·shell-layout | 0 | PASS(142개) |
+
+- 끌기 시험은 흉내 낸 포인터 이벤트다. 실제 손가락 끌기, 닫힘 움직임, 스크롤 고정과 위치 유지, 스크롤 막대가 늘 보이는 환경의 폭 변화는 화면에서 보지 않았다(NOT_RUN). `scrollbar-gutter`는 그 확인 뒤에 정한다(계획 13번).
+- `design-tokens.test.mjs`의 실행 중 값 예외에 `--tb-sheet-drag`를 더했다.
+
 ## 공통
 
 - 보안: 인증 없음 401, 다른 계정 404, `version` 외 필드 400, SQL 자리표시자, 동시 요청을 시험으로 확인. SW 49·웹 28 ID별 전수 점검은 NOT_RUN.

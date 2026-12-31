@@ -1,10 +1,11 @@
 <script setup>
 // 만들기 종류 고르기·필터·짧은 폼을 띄우는 바텀 시트(COMPONENT_SPECIFICATION 6-4). 600 미만은 아래 시트, 600 이상은 가운데 대화상자다.
-import { computed, ref, toRef, useId, watch } from 'vue'
+import { computed, nextTick, ref, toRef, useId, watch } from 'vue'
 import TbButton from './TbButton.vue'
 import TbIconButton from './TbIconButton.vue'
 import { tr } from '../../store/locale'
 import { useOverlayFocus } from '../../composables/useOverlayFocus.js'
+import { closesSheet } from '../../utils/sheetDrag.mjs'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -18,15 +19,34 @@ const titleId = useId()
 const box = ref(null)
 const pick = () => (props.detents.includes(props.initial) ? props.initial : props.detents[0])
 const detent = ref(pick())
-// 열 때마다 처음 단계로 돌아간다
-watch(() => props.open, (isOpen) => { if (isOpen) detent.value = pick() })
-// 끌기는 두지 않는다. 높이 단계는 이 버튼 하나로 바꾸고 키보드·화면 읽기로도 같다(명세 6-4 "끌기 대신 쓸 수 있는 버튼")
+// 끌어 내린 거리(px)와 끌고 있는 포인터
+const handle = ref(null)
+const drag = ref(0)
+let grab = null
+// 열 때마다 처음 단계와 제자리로 돌아간다
+watch(() => props.open, (isOpen) => { grab = null; if (isOpen) { detent.value = pick(); drag.value = 0 } })
+// 높이 단계는 끌기가 아니라 이 버튼 하나로 바꾸고 키보드·화면 읽기로도 같다(명세 6-4 "끌기 대신 쓸 수 있는 버튼")
 const canResize = computed(() => props.detents.includes('medium') && props.detents.includes('large'))
 const toggleDetent = () => { if (canResize.value) detent.value = detent.value === 'large' ? 'medium' : 'large' }
 // 닫을 수 없는 시트는 닫기 버튼을 그리지 않고 Esc·스크림·뒤로 가기도 무시한다(행동 slot이 끝낸다)
 const dismiss = () => { if (props.dismissible) emit('close') }
 // 처음 포커스는 제목(data-initial-focus, PLATFORM 4-6). 닫으면 연 요소로 돌아간다
 useOverlayFocus(toRef(props, 'open'), box, { onClose: dismiss })
+// 손잡이·머리를 아래로 끌면 따라 내려오고, 충분히 내려 놓으면 닫는다(DEC-316). 손잡이가 없거나(닫을 수 없음) 숨었으면(600 이상) 끌지 않는다
+function startDrag(event) {
+  if (!event.isPrimary || event.button || event.target.closest('button') || !handle.value?.getClientRects().length) return
+  grab = { id: event.pointerId, y: event.clientY }
+  event.currentTarget.setPointerCapture(event.pointerId)
+}
+const moveDrag = (event) => { if (grab?.id === event.pointerId) drag.value = Math.max(0, event.clientY - grab.y) }
+const cancelDrag = () => { grab = null; drag.value = 0 }
+async function endDrag(event) {
+  if (grab?.id !== event.pointerId) return
+  moveDrag(event); grab = null
+  // 닫히면 놓은 자리에서 이어 내려가고, 부모가 열어 두면 제자리로 돌아간다
+  if (closesSheet(drag.value, box.value.offsetHeight)) { dismiss(); await nextTick() }
+  if (props.open) drag.value = 0
+}
 // 스크림에서 누르기 시작해 스크림에서 뗀 경우만 닫는다(시트 안에서 글을 고르다 밖에서 손을 떼도 닫히지 않게)
 let pressedScrim = false
 const pressScrim = (event) => { pressedScrim = event.target === event.currentTarget }
@@ -37,20 +57,22 @@ const clickScrim = (event) => {
 </script>
 
 <template>
-  <Teleport v-if="open" to="body">
-    <div class="tb-sheet-scrim" @pointerdown="pressScrim" @click="clickScrim">
-      <div ref="box" class="tb-sheet" role="dialog" aria-modal="true" :aria-labelledby="titleId" :data-detent="detent">
-        <!-- 손잡이는 장식이다(끌기 없음). 닫을 수 없는 시트는 끌어 닫을 수 있을 것처럼 보이지 않게 그리지 않는다 -->
-        <span v-if="dismissible" class="tb-sheet-handle" aria-hidden="true"></span>
-        <div class="tb-sheet-head">
-          <h2 :id="titleId" class="tb-sheet-title" tabindex="-1" data-initial-focus>{{ title }}</h2>
-          <TbButton v-if="canResize" variant="ghost" class="tb-sheet-resize" @click="toggleDetent">{{ detent === 'large' ? tr('작게 보기') : tr('크게 보기') }}</TbButton>
-          <TbIconButton v-if="dismissible" icon="close" :label="tr('닫기')" @click="dismiss" />
+  <Teleport to="body">
+    <Transition name="tb-sheet">
+      <div v-if="open" class="tb-sheet-scrim" @pointerdown="pressScrim" @click="clickScrim">
+        <div ref="box" class="tb-sheet" role="dialog" aria-modal="true" :aria-labelledby="titleId" :data-detent="detent" :data-drag="drag ? '' : undefined" :style="drag ? { '--tb-sheet-drag': drag + 'px' } : undefined">
+          <!-- 끌어 닫는 손잡이. 닫을 수 없는 시트는 끌어 닫을 수 있을 것처럼 보이지 않게 그리지 않는다 -->
+          <span v-if="dismissible" ref="handle" class="tb-sheet-handle" aria-hidden="true" @pointerdown="startDrag" @pointermove="moveDrag" @pointerup="endDrag" @pointercancel="cancelDrag"></span>
+          <div class="tb-sheet-head" @pointerdown="startDrag" @pointermove="moveDrag" @pointerup="endDrag" @pointercancel="cancelDrag">
+            <h2 :id="titleId" class="tb-sheet-title" tabindex="-1" data-initial-focus>{{ title }}</h2>
+            <TbButton v-if="canResize" variant="ghost" class="tb-sheet-resize" @click="toggleDetent">{{ detent === 'large' ? tr('작게 보기') : tr('크게 보기') }}</TbButton>
+            <TbIconButton v-if="dismissible" icon="close" :label="tr('닫기')" @click="dismiss" />
+          </div>
+          <div class="tb-sheet-body"><slot /></div>
+          <div v-if="$slots.actions" class="tb-sheet-actions"><slot name="actions" /></div>
         </div>
-        <div class="tb-sheet-body"><slot /></div>
-        <div v-if="$slots.actions" class="tb-sheet-actions"><slot name="actions" /></div>
       </div>
-    </div>
+    </Transition>
   </Teleport>
 </template>
 
@@ -83,7 +105,9 @@ const clickScrim = (event) => {
   color: var(--c-ink);
   box-shadow: var(--shadow-modal);
   animation: tb-sheet-in var(--dur-enter) var(--ease-standard);
+  transition: transform var(--dur-state) var(--ease-standard);
 }
+.tb-sheet[data-drag] { transform: translateY(var(--tb-sheet-drag)); transition: none; }
 .tb-sheet[data-detent="medium"] { max-height: calc(var(--vh, 1vh) * 50); }
 .tb-sheet[data-detent="large"] { height: calc(var(--vh, 1vh) * 92); }
 @supports (height: 100dvh) {
@@ -91,17 +115,21 @@ const clickScrim = (event) => {
   .tb-sheet[data-detent="medium"] { max-height: 50dvh; }
   .tb-sheet[data-detent="large"] { height: 92dvh; }
 }
-/* 손잡이 36x4는 장식이다. 끌어서 바꾸지 않는다 */
+/* 손잡이와 머리는 끌어 닫는 자리라 브라우저의 스크롤·확대가 가로채지 않게 한다 */
+.tb-sheet-handle,
+.tb-sheet-head { touch-action: none; }
+/* 보이는 손잡이는 36x4다 */
 .tb-sheet-handle {
+  position: relative;
   flex: none;
   width: calc(var(--sp-32) + var(--sp-4));
   height: var(--sp-4);
   margin: var(--sp-8) auto 0;
   border-radius: var(--r-full);
   background: var(--c-line-strong);
-  /* 끌 수 있는 손잡이처럼 보이지 않게 커서·포인터를 받지 않는다 */
-  pointer-events: none;
 }
+/* 가는 막대를 손가락으로 잡을 수 있게 누르는 자리를 넓힌다 */
+.tb-sheet-handle::before { content: ""; position: absolute; top: calc(var(--sp-8) * -1); right: calc(var(--sp-48) * -1); bottom: calc(var(--sp-8) * -1); left: calc(var(--sp-48) * -1); }
 .tb-sheet-head {
   flex: none;
   display: flex;
@@ -168,4 +196,16 @@ const clickScrim = (event) => {
   .tb-sheet[data-detent] { animation-name: tb-sheet-fade; }
 }
 :root[data-reduce-motion="on"] .tb-sheet { animation-name: tb-sheet-fade; }
+/* 닫힘: 바탕은 옅어지고 시트는 (끌던 자리에서) 내려간다. 600 이상과 동작 줄이기는 옅어지기만 한다. 끌기·여는 움직임을 덮게 맨 뒤에 둔다 */
+.tb-sheet-leave-active { animation: none; transition: background-color var(--dur-exit) var(--ease-exit); pointer-events: none; }
+.tb-sheet-leave-active .tb-sheet { animation: none; transition: transform var(--dur-exit) var(--ease-exit), opacity var(--dur-exit) var(--ease-exit); }
+.tb-sheet-leave-to { background-color: transparent; }
+.tb-sheet-leave-to .tb-sheet { transform: translateY(100%); }
+@media (min-width: 600px) {
+  .tb-sheet-leave-to .tb-sheet { transform: none; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tb-sheet-leave-to .tb-sheet { transform: none; opacity: 0; }
+}
+:root[data-reduce-motion="on"] .tb-sheet-leave-to .tb-sheet { transform: none; opacity: 0; }
 </style>

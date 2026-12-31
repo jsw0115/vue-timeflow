@@ -1,6 +1,7 @@
 // useOverlayFocus가 포커스가 컨테이너 밖(body 등)에 있어도 Esc·Tab을 잡고, 닫을 때 숨김과 포커스를 되돌리는지 가짜 DOM으로 검사한다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { effectScope, nextTick, ref, shallowRef } from 'vue'
 import { useOverlayFocus } from '../src/composables/useOverlayFocus.js'
 
@@ -213,4 +214,38 @@ test('data-initial-focus가 있으면 그 요소에 먼저 포커스하고, Tab�
   s.container.querySelector = () => null
   s.open.value = true; await flush()
   assert.equal(s.doc.activeElement, s.items[1]) // 표시가 없으면 예전처럼 autofocus
+})
+
+// 겹침이 열린 동안 뒤 화면을 고정한다(DEC-316). 여러 겹이어도 마지막이 닫힐 때 푼다
+const withRoot = (doc) => { const attrs = new Set(); doc.documentElement = { toggleAttribute: (name, on) => { attrs[on ? 'add' : 'delete'](name) } }; return () => attrs.has('data-overlay-open') }
+test('focus returns as soon as open turns false, before the sheet leaves', async () => {
+  const s = setup(), locked = withRoot(s.doc)
+  s.open.value = true; await nextTick(); assert.equal(locked(), true); assert.equal(s.doc.activeElement, s.items[0])
+  s.open.value = false; await nextTick()
+  // 사라지는 움직임 동안 상자는 아직 문서에 있다
+  assert.ok(s.body.children.includes(s.container)); assert.equal(s.doc.activeElement, s.hamburger)
+  assert.equal(s.main.getAttribute('aria-hidden'), null); assert.equal(s.doc.count('keydown'), 0); assert.equal(locked(), false)
+})
+test('lock stays until the last overlay closes, in either order', async () => {
+  for (const order of [['inner', 'outer'], ['outer', 'inner']]) {
+    const { doc, make, overlay, mount, setBody } = fakeDom(), locked = withRoot(doc)
+    const a = overlay('drawer', 1), b = overlay('dialog', 1); setBody(make('body'), [a.container, b.container])
+    const open = { outer: mount(a.container).open, inner: mount(b.container).open }
+    assert.equal(locked(), false)
+    open.outer.value = true; await nextTick(); open.inner.value = true; await nextTick(); assert.equal(locked(), true)
+    open[order[0]].value = false; await nextTick(); assert.equal(locked(), true, order[0] + ' 먼저')
+    open[order[1]].value = false; await nextTick(); assert.equal(locked(), false)
+  }
+})
+test('a scope that ends releases the lock', async () => {
+  const s = setup(), locked = withRoot(s.doc)
+  s.open.value = true; await nextTick(); assert.equal(locked(), true)
+  s.scope.stop(); assert.equal(locked(), false)
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+  assert.match(css, /html\[data-overlay-open\],\s*html\[data-overlay-open\] #main-content\s*\{\s*overflow:\s*hidden;?\s*\}/)
+})
+test('a document without documentElement is tolerated', async () => {
+  const s = setup(); assert.equal(s.doc.documentElement, undefined)
+  s.open.value = true; await nextTick(); assert.equal(s.doc.activeElement, s.items[0])
+  s.open.value = false; await nextTick(); assert.equal(s.doc.activeElement, s.hamburger)
 })
