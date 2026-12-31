@@ -166,7 +166,7 @@ schemas.PORTFOLIO_BUNDLECreate.description = '목적별 포트폴리오 묶음(P
 schemas.TICKETCreate.description = '1:1 문의 유형 category는 일반 문의(GENERAL)·버그 제보(BUG)·개선 요청(IMPROVEMENT). 빼거나 null이면 서버가 GENERAL로 저장하고, 목록 밖 값(소문자·공백 포함)은 400이다. 예전 문의의 자유 글자는 그대로 두며 화면이 일반 문의로 읽는다. 관리자 답변 뒤에도 유형은 유지된다. screen(실제 ID가 없는 화면 주소 형태, 예 /tasks/:id)·appVersion·platform·viewport(가로x세로, 예 390x844)·userAgent(제어 문자 없음)는 BUG에만 보내는 선택 정보다. 다른 유형에 보내거나 형식이 다르면 400이고, 관리자 답변 뒤에도 남는다.'
 schemas.SCHEDULECreate.description = '종료 일시는 시작 이후, 최대 366일. 참석자 ID는 메타데이터이며 공유 권한을 만들지 않는다.'
 schemas.ROUTINE_RECORDCreate.description = '저장할 때 recurrence.exceptions에 새로 더한 쉬는 날(skip)이 이미 완료한 날이면 400 "이미 완료한 날은 쉬는 날로 정할 수 없어요."다. 이미 있던 쉬는 날은 다시 검사하지 않는다. 예외는 반복마다 최대 366개이며 넘으면 400 "쉬는 날·회차 변경은 반복마다 최대 366개입니다."다.'
-schemas.SETTINGCreate.description = 'JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. 자동화·AI 설정 저장은 실행을 의미하지 않는다.'
+schemas.SETTINGCreate.description = 'JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. AI 설정 저장은 실행을 의미하지 않는다. 자동화 설정은 켠 규칙만 POST /api/notifications/due-refresh 때 알림을 만들고 사용자의 기록은 바꾸지 않는다.'
 
 // 응답은 예전 문의의 자유 글자 유형도 담을 수 있어 enum으로 좁히지 않는다.
 schemas.TEAM_RESULTCreate.description = '캘린더 그룹의 팀 결과물(PR-26 ③). 그룹의 ACTIVE 멤버가 만든다. links는 http·https 최대 10개, 그룹당 20개까지(넘으면 409). 승인한 뒤에는 방장만 고친다.'
@@ -571,7 +571,8 @@ const operationNotes = {
   'PUT /api/work/cover-letter': singleDocNote,
   'GET /api/planner/reviews': '내 플래너 회고를 최근에 만든 순서로 준다. id는 날짜다. 검색·내 글처럼 지난 회고를 모아 보일 때 쓴다.',
   'POST /api/settings/{section}': 'automation 구역의 value는 객체이고 routineStreakAlert·overdueTaskAlert·eventReviewAlert·memoTodoAlert(true·false)와 routineStreakDays(1~14 정수)만 받는다. 모두 생략할 수 있고 다른 키나 형식은 400이다(DEC-262). 두 번째 저장부터 version이 필요하고 다르면 409다.',
-  'DELETE /api/notifications/{id}': '사용자가 지운 마감(due:)·루틴(routine:) 알림은 그 알림이 유효한 동안(루틴은 그날, 지원 마감은 최대 8일 안) 다시 만들지 않는다(DEC-79).',
+  'POST /api/notifications/due-refresh': '마감·루틴 알림, 선배 인증 만료 알림, 켜 둔 자동화 규칙의 알림(kind 자동화, id 머리말 auto:)을 만들고 새로 만든 수를 created로 준다. 마감·루틴과 자동화는 같은 사용자에게 각각 5분에 한 번만 계산한다. 자동화는 규칙마다 최근 5개까지만 본다(DEC-262).',
+  'DELETE /api/notifications/{id}': '사용자가 지운 마감(due:)·루틴(routine:) 알림은 그 알림이 유효한 동안(루틴은 그날, 지원 마감은 최대 8일 안) 다시 만들지 않는다(DEC-79). 지운 자동화(auto:) 알림은 같은 ID로 다시 만들지 않는다(DEC-263).',
 }
 // 선배 인증 신청은 파일과 글 칸이 모두 multipart 본문이라 쿼리 매개변수로 적지 않는다
 const mentorApply = object({

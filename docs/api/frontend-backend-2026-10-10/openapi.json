@@ -27839,7 +27839,7 @@
           "RecordActionsController"
         ],
         "summary": "DELETE /api/notifications/{id}",
-        "description": "사용자가 지운 마감(due:)·루틴(routine:) 알림은 그 알림이 유효한 동안(루틴은 그날, 지원 마감은 최대 8일 안) 다시 만들지 않는다(DEC-79).",
+        "description": "사용자가 지운 마감(due:)·루틴(routine:) 알림은 그 알림이 유효한 동안(루틴은 그날, 지원 마감은 최대 8일 안) 다시 만들지 않는다(DEC-79). 지운 자동화(auto:) 알림은 같은 ID로 다시 만들지 않는다(DEC-263).",
         "security": [
           {
             "bearerAuth": []
@@ -28179,6 +28179,7 @@
           "NotificationRefreshController"
         ],
         "summary": "POST /api/notifications/due-refresh",
+        "description": "마감·루틴 알림, 선배 인증 만료 알림, 켜 둔 자동화 규칙의 알림(kind 자동화, id 머리말 auto:)을 만들고 새로 만든 수를 created로 준다. 마감·루틴과 자동화는 같은 사용자에게 각각 5분에 한 번만 계산한다. 자동화는 규칙마다 최근 5개까지만 본다(DEC-262).",
         "security": [
           {
             "bearerAuth": []
@@ -72059,7 +72060,7 @@
           "value"
         ],
         "additionalProperties": false,
-        "description": "JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. 자동화·AI 설정 저장은 실행을 의미하지 않는다."
+        "description": "JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. AI 설정 저장은 실행을 의미하지 않는다. 자동화 설정은 켠 규칙만 POST /api/notifications/due-refresh 때 알림을 만들고 사용자의 기록은 바꾸지 않는다."
       },
       "SETTINGUpdate": {
         "type": "object",
@@ -72086,7 +72087,7 @@
           "version"
         ],
         "additionalProperties": false,
-        "description": "JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. 자동화·AI 설정 저장은 실행을 의미하지 않는다."
+        "description": "JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. AI 설정 저장은 실행을 의미하지 않는다. 자동화 설정은 켠 규칙만 POST /api/notifications/due-refresh 때 알림을 만들고 사용자의 기록은 바꾸지 않는다."
       },
       "SETTINGUpsert": {
         "type": "object",
@@ -72112,7 +72113,7 @@
           "value"
         ],
         "additionalProperties": false,
-        "description": "JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. 자동화·AI 설정 저장은 실행을 의미하지 않는다."
+        "description": "JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. AI 설정 저장은 실행을 의미하지 않는다. 자동화 설정은 켠 규칙만 POST /api/notifications/due-refresh 때 알림을 만들고 사용자의 기록은 바꾸지 않는다."
       },
       "SETTINGResponse": {
         "type": "object",

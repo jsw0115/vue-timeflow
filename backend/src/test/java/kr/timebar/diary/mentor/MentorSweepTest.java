@@ -9,6 +9,7 @@ import kr.timebar.diary.feature.FeatureTestConfig;
 import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.mentor.MentorApplicationService.Upload;
 import kr.timebar.diary.records.DayPolicy;
+import kr.timebar.diary.records.AutomationReminders;
 import kr.timebar.diary.records.DueReminders;
 import kr.timebar.diary.records.NotificationActions;
 import kr.timebar.diary.records.RecordService;
@@ -194,17 +195,19 @@ class MentorSweepTest {
         assertEquals(expires.toString(), store.get(user, FeatureType.DISMISSED_REMINDER, note).get("removeAfter"));
     }
 
-    @Test void dueRefreshAddsBothCounts() {
+    @Test void dueRefreshAddsAllThreeCounts() {
         String user = account();
         approved(user, now, Instant.now().plus(Duration.ofDays(3)));
         var due = mock(DueReminders.class);
         when(due.refresh(user)).thenReturn(2);
+        var automation = mock(AutomationReminders.class);
+        when(automation.refresh(user)).thenReturn(4);
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                 new AuthUserPrincipal(user, "test@example.test", "USER", null, null, 0), null, List.of()));
 
-        var response = new NotificationRefreshController(due, mock(NotificationActions.class), reminders).refresh();
+        var response = new NotificationRefreshController(due, mock(NotificationActions.class), reminders, automation).refresh();
 
-        assertEquals(Map.of("created", 3), response.data());
+        assertEquals(Map.of("created", 7), response.data());
     }
 
     private String account() {
