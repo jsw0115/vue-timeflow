@@ -48,6 +48,9 @@ test('a kept finish draws until its endedAt', async () => {
   near(number(await draw({ recording: running(), pending: finish(at('12:00')), now: ms('18:00') }), 'span'), 2 / 24 * 100)
   near(number(await draw({ recording: running(), pending: finish(at('09:00'), 'other'), now: ms('16:00') }), 'span'), 6 / 24 * 100)
   near(number(await draw({ recording: running(), pending: { kind: 'start', body: {} }, now: ms('16:00') }), 'span'), 6 / 24 * 100)
+  // 멈춘 채 끝낸 기록도 종료 시각까지 그린다. 경과는 멈춘 때까지다
+  const kept = await draw({ recording: paused('12:00'), pending: finish(at('14:00')), now: ms('18:00') })
+  near(number(kept, 'span'), 4 / 24 * 100); assert.match(kept, /일시정지: 자료 정리, 2시간 경과/)
 })
 
 test('a record from the previous day starts at the day start, one outside the day is not drawn', async () => {

@@ -3,6 +3,11 @@
 - 계정 잠금은 `common/AccountLock` 하나를 쓴다. 기록 시작·종료·일시정지·재개·되돌리기·취소, 프로젝트 연결, 경력 근거(실제 기록), 챌린지 인증(기록 첨부)이 같은 메서드를 부른다.
 - 되돌릴 수 있는 시간 60초는 `ActualRecordingService.REOPEN_SECONDS`다. 화면의 55초 한도는 과제 3이 만든다.
 - 거절 문구는 계획 과제 5의 사전 문구와 글자까지 같다. 문구를 바꾸면 사전도 같이 바꾼다.
-- 남은 작업: 과제 3~10. 앞 묶음(input-safety, history-labor, automation-bugreport)이 합쳐진 `origin/main` 위로 다시 올린 뒤 시작한다.
-- 겹칠 파일: `FeatureTestConfig.java`, `frontend-api-contract.mjs`. `docs/api/` 생성 문서는 손으로 합치지 말고 다시 만든다.
-- 재개할 때 첫 명령: `git fetch origin && git rebase origin/main`, 그다음 `cd backend && ./gradlew test --console=plain`.
+- 기록 중 블록의 끝은 `recordingOn`(`dayData.js`) 한 곳에서 정한다: 보관된 종료 시각, 일시정지 시각, 지금 순서다. 자리는 계정 시간대의 벽시계로 바꿔 그린다(계획의 `max(from, nowMs)`는 두 값의 단위가 달라 바꾼 뒤 비교한다).
+- 자라는 움직임은 `data-grow`, 지금선 맥동은 `data-pulse`로 켠다. 클래스 문자열은 기존 시험이 보고 있어 그대로 둔다.
+- 시트 손잡이의 누르는 자리를 보이는 막대보다 넓혔다. 보이는 크기 36x4는 그대로다.
+- `design-tokens.test.mjs`: 컴포넌트가 쓰는 토큰 이름에 `--tabbar-h`, 실행 중 값 예외에 `--tb-sheet-drag`를 더했다.
+- `DESIGN.md`와 `COMPONENT_SPECIFICATION.md`의 시트 끌기·토스트 문장은 과제 10에서 맞춘다.
+- 남은 작업: 과제 3·5·7·9·10. 과제 5가 `TbToast`를 셸에 붙인다. PR 전에 앞 묶음이 합쳐진 `origin/main` 위로 다시 올린다.
+- `docs/api/` 생성 문서는 손으로 합치지 말고 다시 만든다.
+- 재개할 때 첫 명령: `git fetch origin && git log --oneline -5`, 그다음 과제 3의 시험부터 쓴다.
