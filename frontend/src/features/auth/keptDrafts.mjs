@@ -20,11 +20,11 @@ let storage = null, now = Date.now, timer, collected = new Set()
 const copy = (value) => (value == null ? null : JSON.parse(JSON.stringify(value)))
 const isText = (value) => typeof value === 'string'
 const isEntry = (entry) => Boolean(entry) && [entry.key, entry.path, entry.label].every(isText) && Number.isFinite(entry.at) && Boolean(entry.data) && typeof entry.data === 'object'
-const BANNED = ['password', 'code', 'token', 'phone', 'email', 'file']
+const BANNED = /password|passwd|token|phone|mobile|email|secret|code$|^(file|otp|tel)$/
 /** 담지 않는 칸이 값 어디에라도 있는가. phoneNumber·fileIds처럼 낱말로 든 것도 본다. */
 export function hasBanned(value) {
   if (!value || typeof value !== 'object') return false
-  return Object.entries(value).some(([key, inner]) => (!Array.isArray(value) && key.split(/(?=[A-Z])|[^A-Za-z]+/).some((word) => BANNED.includes(word.toLowerCase().replace(/s$/, '')))) || hasBanned(inner))
+  return Object.entries(value).some(([key, inner]) => (!Array.isArray(value) && key.split(/(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|[^A-Za-z]+/).some((word) => BANNED.test(word.toLowerCase().replace(/s$/, '')))) || hasBanned(inner))
 }
 /** 허용한 칸과 기록의 id·version만 남긴다. */
 function allowed(name, value) {
@@ -65,7 +65,8 @@ function watchClock() {
 function expire() {
   const live = kept.entries.filter((entry) => Math.abs(now() - entry.at) < KEPT_MS)
   if (live.length === kept.entries.length) return watchClock()
-  kept.notices.expired = true
+  // 화면에 채운 글은 화면에 남아 있다
+  if (kept.entries.some((entry) => !live.includes(entry) && !kept.filled.includes(entry.key))) kept.notices.expired = true
   put(live)
 }
 
@@ -112,7 +113,9 @@ export function collectKept(userId) {
       const key = source.key(), name = key.split(':')[0]
       const entry = { key, path: source.path(), label: source.label(), at: now(), data: allowed(name, found.data), base: allowed(name, found.base), sent: copy(found.sent), maybeSaved: Boolean(found.maybeSaved) }
       const next = [...entries.filter((item) => item.key !== key), entry]
-      if (!isEntry(entry) || hasBanned([entry.data, entry.base, entry.sent?.body]) || JSON.stringify(next).length > KEPT_MAX) { missed = true; continue }
+      // 담을 칸이 없으면 보관한 것이 아니다
+      const empty = Object.keys(entry.data).every((field) => field === 'id' || field === 'version')
+      if (!isEntry(entry) || empty || hasBanned([entry.data, entry.base, entry.sent?.body, entry.sent?.tried]) || JSON.stringify(next).length > KEPT_MAX) { missed = true; continue }
       entries = next
       collected.add(key)
     } catch { missed = true }
