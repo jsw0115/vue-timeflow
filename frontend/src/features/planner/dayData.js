@@ -28,6 +28,18 @@ export function eventsOn(events, date) {
   return eventOccurrences(events, date, addDays(date, 1)).filter((event) => overlaps(day, eventSpan(event))).sort((a, b) => eventSpan(a).start - eventSpan(b).start)
 }
 
+/**
+ * 타임라인에 그릴 진행 중 기록과 그 블록의 끝(밀리초). 그 날짜의 하루에 걸치지 않으면 recording이 null이다.
+ * 일시정지면 멈춘 시각, 서버에 못 보낸 종료 요청(pending)이 있으면 그 종료 시각, 아니면 지금까지다.
+ */
+export function recordingOn({ date, recording, pending, now }) {
+  const paused = recording?.pauses?.find((pause) => !pause.to)
+  const nowMs = paused ? Date.parse(paused.from) : pending?.kind === 'finish' && pending.id === recording?.id ? Date.parse(pending.body.endedAt) : now
+  const day = accountDay(date), start = Date.parse(recording?.startedAt)
+  // 방금 시작한 기록은 지금 값이 시작보다 이를 수 있다. 하루 안에서 시작했으면 끝과 상관없이 그린다
+  return { recording: start < day.end && (start >= day.start || nowMs > day.start) ? recording : null, nowMs }
+}
+
 /** 끝낸 기록에서 일시정지를 뺀 구간들. 서버 ExecutionRate와 같은 규칙이다 */
 function activeSpans(record) {
   const end = Date.parse(record.endedAt), spans = []

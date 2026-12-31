@@ -563,7 +563,7 @@ a.screen-card:hover{border-color:var(--color-foreground);transform:translateY(-1
 .domain-count{margin-left:auto;font-size:0.8125rem;color:var(--color-muted)}
 
 /* 화면 밀도 · 글자 크기 (설정 > 환경설정) */
-:root[data-reduce-motion='on'] *{transition-duration:0s!important;animation-duration:0s!important}
+:root[data-reduce-motion='on'] *,:root[data-reduce-motion='on'] *::before,:root[data-reduce-motion='on'] *::after{transition-duration:0s!important;animation-duration:0s!important}
 .density-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
 .density-picker button{border:1px solid var(--color-hairline);border-radius:var(--radius-md);background:var(--color-card);padding:14px;text-align:left;cursor:pointer;transition:border-color .18s ease,background .18s ease}
 .density-picker button:hover{background:var(--color-surface)}

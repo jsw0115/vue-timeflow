@@ -283,6 +283,7 @@ nav button.active::before {
   :root :focus-visible { outline-color: Highlight; }
   /* 계획은 점선 윤곽이 남는다. 실제 기록의 잉크 채움은 사라지므로 실선 윤곽으로 구분한다 */
   :root .tl-actual, :root .tl-key-actual { border: 2px solid CanvasText; }
+  :root .tl-recording { border: 2px solid Highlight; }
   /* 지금선과 녹화 점 */
   :root .tl-now, :root .tl-now::before, :root .tb-recording-dot { forced-color-adjust: none; background: Highlight; }
 }

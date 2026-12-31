@@ -14,7 +14,7 @@ import LinkedRecords from '../../components/LinkedRecords.vue'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { wallClock } from '../../features/quickInput/parseQuickInput.mjs'
 import { session } from '../../features/auth/session.js'
-import { nowMinutes, useDayData, useNow } from '../../features/planner/dayData.js'
+import { nowMinutes, recordingOn, useDayData, useNow } from '../../features/planner/dayData.js'
 import DayTimeline from '../../features/planner/DayTimeline.vue'
 import RescheduleDialog from '../../components/RescheduleDialog.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
@@ -65,6 +65,7 @@ const nowMin = computed(() => nowMinutes(reviewDate.value, startHour.value, now.
 const timelineFilter = computed(() => (view.value === 'Plan' ? 'plan' : view.value === 'Actual' ? 'actual' : 'all'))
 // 못 읽은 것이 있으면 없다고 말하지 않는다. 하루 시작 시각을 모르면 그날 몫을 자를 기준이 없다(IMP-052 (5))
 const dayUnknown = computed(() => !!session.userId && ['loading', 'error'].includes(dayBoundary.state.status))
+const live = computed(() => recordingOn({ date: reviewDate.value, recording: recording.value, pending: pending.value, now: now.value }))
 const timelineUnknown = computed(() => (!!session.userId && !recordLoaded.value) || dayUnknown.value || (timelineFilter.value !== 'actual' && planState.value !== 'ready'))
 // 다시 시도: 결과가 올 때까지 안내와 단추를 남겨 포커스를 지키고, 안내가 사라질 때만 타임라인으로 옮긴다
 const retrying = ref(false)
@@ -123,7 +124,7 @@ const review = computed(() => reviewStore.find(reviewDate.value))
       <AccountDayNotice message="하루 시작 시각을 불러오지 못해 타임바를 0시 기준으로 그려요." />
       <TbStateView v-if="planFailed || retrying" ref="planError" state="error" :title="tr('계획을 불러오지 못했어요')" :body="retrying ? tr('불러오는 중') : tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: retry }" />
       <!-- 모두 보기에서는 같은 시간축 위에 계획(왼쪽)과 실제 기록(오른쪽) 두 줄을 나란히 그려 겹치지 않게 비교한다. 오늘 화면과 같은 타임라인이다 -->
-      <DayTimeline ref="timeline" class="planner-day-timeline" :date="reviewDate" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :filter="timelineFilter" :full-day="fullDay" :loading="timelineUnknown" />
+      <DayTimeline ref="timeline" class="planner-day-timeline" :date="reviewDate" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :recording="live.recording" :now-ms="live.nowMs" :filter="timelineFilter" :full-day="fullDay" :loading="timelineUnknown" />
 
       <div class="actual-list">
         <h4>{{ tr('실제 기록') }} <span class="figure">{{ dayRecords.length }}</span></h4>

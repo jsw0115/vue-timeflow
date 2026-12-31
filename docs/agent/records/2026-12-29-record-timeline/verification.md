@@ -37,6 +37,17 @@ MySQL 확인은 새로 만든 일회용 컨테이너(MySQL·Redis)와 이 브랜
 
 `design-tokens.test.mjs`의 컴포넌트 토큰 이름 목록에 DESIGN.md 5장의 `--tabbar-h`를 더했다.
 
+## 과제 6: 기록 중 블록과 지금선 맥동 (2026-12-31)
+
+| 명령(`frontend`) | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `node --test --test-concurrency=1 tests/timeline-recording.test.mjs tests/forced-colors.test.mjs`(구현 전) | 1 | 20개 중 15개 FAIL |
+| 같은 명령(구현 뒤) | 0 | PASS(20개) |
+| 위 두 파일 + today-view·reschedule·account-wall-clock·plan-actual-widget·i18n-dictionary·design-tokens·planner-today·day-boundary-dst | 0 | PASS(137개) |
+
+- 블록의 끝(일시정지 시각·보관된 종료 시각·지금)은 `recordingOn` 한 곳에서 정하고, 자리는 계정 시간대로 바꿔 그린다.
+- NOT_RUN: 실제 화면(320·390·1280px, 라이트·다크·고대비·강제 색, 동작 줄이기).
+
 ## 공통
 
 - 보안: 인증 없음 401, 다른 계정 404, `version` 외 필드 400, SQL 자리표시자, 동시 요청을 시험으로 확인. SW 49·웹 28 ID별 전수 점검은 NOT_RUN.

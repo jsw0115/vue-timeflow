@@ -47,5 +47,6 @@ test('사이드바 현재 위치는 포커스 링(outline)과 겹치지 않게 �
 test('포커스 링은 시스템 강조색, 실제 기록은 실선 윤곽(계획 점선과 구분), 지금선은 강조색', () => {
   assert.equal(find(':root :focus-visible')['outline-color'], 'Highlight')
   for (const s of [':root .tl-actual', ':root .tl-key-actual']) assert.equal(find(s).border, '2px solid CanvasText', s)
+  assert.equal(find(':root .tl-recording').border, '2px solid Highlight')
   for (const s of [':root .tl-now', ':root .tl-now::before']) { const d = find(s); assert.equal(d['forced-color-adjust'], 'none', s); assert.equal(d.background, 'Highlight', s) }
 })
