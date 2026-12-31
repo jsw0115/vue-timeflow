@@ -59,6 +59,17 @@ MySQL 확인은 새로 만든 일회용 컨테이너(MySQL·Redis)와 이 브랜
 - 끌기 시험은 흉내 낸 포인터 이벤트다. 실제 손가락 끌기, 닫힘 움직임, 스크롤 고정과 위치 유지, 스크롤 막대가 늘 보이는 환경의 폭 변화는 화면에서 보지 않았다(NOT_RUN). `scrollbar-gutter`는 그 확인 뒤에 정한다(계획 13번).
 - `design-tokens.test.mjs`의 실행 중 값 예외에 `--tb-sheet-drag`를 더했다.
 
+## 과제 4·6·8 뒤의 전체 확인 (2026-12-31, `43925a67`)
+
+| 명령 | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `npm run build:web`, `npm run build:admin` | 0 | PASS |
+| `node --test --test-concurrency=1 tests/*.test.mjs` | 0 | PASS(3072개, 실패 0, 건너뜀 0) |
+| `node scripts/frontend-api-contract.mjs --check`, `node scripts/api-inventory.mjs --check` | 0 | PASS(423개) |
+| `python3 -B scripts/verify_agent_kit.py`, `python3 scripts/docs/verify_documentation.py` | 0 | PASS |
+
+백엔드 전체 시험은 다시 올린 뒤 돌리지 않았다(NOT_RUN). 관련 시험 75개만 PASS다.
+
 ## 화면 확인 목록 (모두 NOT_RUN)
 
 따로 하는 화면 확인에서 본다. 자료는 로그인한 시험 계정 하나와 오늘 날짜의 일정·끝낸 실제 기록 한 건씩이면 된다.
