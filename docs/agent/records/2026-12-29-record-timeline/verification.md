@@ -26,6 +26,17 @@
 
 MySQL 확인은 새로 만든 일회용 컨테이너(MySQL·Redis)와 이 브랜치의 서버로 했고, 끝난 뒤 그 컨테이너만 지웠다.
 
+## 과제 4: 공용 토스트 (2026-12-31)
+
+앞 묶음의 작업 위(`55990d89`)로 다시 올린 뒤 시작했다. 올린 직후 관련 백엔드 시험 75개(기록·프로젝트 실적·활동 근거·챌린지·소셜 저장), 웹 빌드, 프런트 전체 시험 3033개가 모두 PASS였다. API 문서 충돌은 생성기로 다시 만들었고 `--check` 두 개가 0이다.
+
+| 명령(`frontend`) | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `node --test --test-concurrency=1 tests/tb-toast.test.mjs`(구현 전) | 1 | 12개 FAIL(컴포넌트 없음) |
+| `node --test --test-concurrency=1 tests/tb-toast.test.mjs tests/design-tokens.test.mjs tests/forced-colors.test.mjs` | 0 | PASS(31개) |
+
+`design-tokens.test.mjs`의 컴포넌트 토큰 이름 목록에 DESIGN.md 5장의 `--tabbar-h`를 더했다.
+
 ## 공통
 
 - 보안: 인증 없음 401, 다른 계정 404, `version` 외 필드 400, SQL 자리표시자, 동시 요청을 시험으로 확인. SW 49·웹 28 ID별 전수 점검은 NOT_RUN.
