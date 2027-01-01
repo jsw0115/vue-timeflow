@@ -313,3 +313,20 @@ test('앞서 고쳐 보낸 값을 지우고 다시 저장하면 지운 것까지
   assert.deepEqual([...t.made.values()].map((row) => row.mood), [undefined])
   t.store.stop?.()
 })
+
+test('값을 정하지 않고 보낸 칸을 다른 기기가 채웠으면, 이어 고치지 않고 그 값을 남긴다', async () => {
+  for (const [kind, draft, key, value] of [[diaryKind, { date: DAY, mood: undefined }, 'mood', 'good'], [memoKind, { body: '', color: undefined }, 'color', 'mint']]) {
+    const t = keyedStore(kind, () => {}), resender = createResender(t.store.toBody)
+    const save = (title, ...steps) => {
+      t.next.push(...steps)
+      return resender.run('a', { ...draft, title }, { send: (body, idempotencyKey) => t.store.create(body, { idempotencyKey }), amend: (row, body) => t.store.update(row, body) }).catch((error) => error)
+    }
+    await save('가', 'lost')
+    await save('나', undefined, 'lost')
+    const row = [...t.made.values()][0]
+    Object.assign(row, { [key]: value, version: 3 })
+    const blocked = await save('다')
+    assert.deepEqual([blocked.changed, row.title, row[key], t.made.size], [true, '나', value, 1], key)
+    t.store.stop?.()
+  }
+})

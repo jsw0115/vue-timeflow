@@ -33,8 +33,11 @@ export function createResender(toBody, { newKey = uuid } = {}) {
   }
   /** 두 본문이 다시 고칠 것 없이 같은가. */
   const same = (a, b) => match(a, b)
-  /** 서버의 기록(row)이 본문대로인가. 보내지 않은 칸은 서버가 채우므로(할 일의 소요 시간, 메모의 날짜) 보지 않는다. */
-  const holds = (row, body) => match(row, body, (sent, key) => sent[key] === undefined && body[key] === undefined)
+  /**
+   * 서버의 기록(row)이 본문대로인가. 본문에 아예 없는 칸은 서버가 채우므로(할 일의 소요 시간, 메모의 날짜) 보지 않는다.
+   * 값만 없는 칸은 고칠 때 기록의 값을 지우므로 견준다. 기억한 본문은 JSON 사본이라 그런 칸이 빠져 있어 지금 본문(now)의 칸도 함께 본다.
+   */
+  const holds = (row, body, now = body) => match(row, body, (sent, key) => sent[key] === undefined && !(key in body) && !(key in now))
 
   /**
    * 새 기록을 만든다. send(본문, 키)가 만들고, 앞서 결과를 모른 것이 있으면 그 키와 본문을 먼저 보낸다.
@@ -68,7 +71,7 @@ export function createResender(toBody, { newKey = uuid } = {}) {
         sent.edited = true
         const row = record(result, body), changed = row.version > 1
         // 내가 보낸 고치기로 바뀐 것이면 이어서 고친다
-        const mine = changed && sent.tried?.find((one) => holds(row, one))
+        const mine = changed && sent.tried?.find((one) => holds(row, one, body))
         if (changed && !mine && !holds(row, body)) { done(); throw failed({ kind: 'server', changed: true }) }
         if (!changed || (mine && !same(mine, body))) result = await attempt(sent, body, () => amend(result, body, sent.body))
       }
