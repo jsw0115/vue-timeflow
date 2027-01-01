@@ -79,7 +79,7 @@ public class AdminTwoFactorStore {
         return jdbc.queryForObject("SELECT COUNT(*) FROM admin_recovery_code WHERE user_id = ?", Integer.class, userId);
     }
 
-    /** 관리자 역할이 모두 빠지거나, 계정을 삭제하거나, 초기화할 때. */
+    /** 본인이 끄거나, 최고 관리자가 초기화하거나, 관리자 계정을 삭제할 때. 관리자 역할이 빠지는 것으로는 지우지 않는다(DEC-270). */
     public void deleteAll(String userId) {
         jdbc.update("DELETE FROM admin_totp WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM admin_recovery_code WHERE user_id = ?", userId);
