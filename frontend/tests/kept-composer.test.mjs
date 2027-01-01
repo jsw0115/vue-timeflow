@@ -172,6 +172,38 @@ test('글쓰기: 체크리스트를 보내다 만료돼도 할 일은 하나고 
   assert.deepEqual([items.map((one) => one.title), server.sent.filter((one) => one.method === 'DELETE').length, keys()], [['우유', '빵'], 0, []])
 })
 
+test('글쓰기: 다시 저장할 때 그사이 다른 기기가 더하고 완료한 체크리스트 항목은 남는다', async () => {
+  const items = []
+  server.lists[TASKS] = []
+  await login()
+  let screen = await openWindow('할 일')
+  Object.assign(screen.vm.draft, { title: '장보기', subtasks: [{ id: 'a', title: '우유', done: false }, { id: 'b', title: '빵', done: false }] })
+  let release = null, failOnce = true
+  server.on[`GET ${TASKS}/made*/checklist-items`] = () => items.map((row) => ({ ...row }))
+  server.on[`POST ${TASKS}/made*/checklist-items`] = async ({ title }) => {
+    if (title === '계란' && failOnce) { failOnce = false; return { status: 502 } }
+    const row = { id: 'i' + (items.length + 1), title, completed: false, assigneeId: null, version: 1 }
+    items.push(row)
+    if (items.length === 2) await new Promise((done) => { release = done })
+    return row
+  }
+  const saving = screen.vm.save()
+  await settle(12)
+  await expire(); clean()
+  release(); await saving; await settle()
+  Object.assign(items[0], { completed: true, version: 2 })
+  items.push({ id: 'other', title: '버터', completed: false, assigneeId: null, version: 1 })
+  refresh(); await login()
+  screen = await openWindow('할 일')
+  screen.vm.draft.subtasks.push({ id: 'c', title: '계란', done: false })
+  await screen.vm.save(); await settle(12)
+  assert.deepEqual(screen.vm.draft.subtasks.map((one) => [one.title, one.done]), [['우유', true], ['빵', false], ['계란', false], ['버터', false]])
+  await screen.vm.save(); await settle(12)
+  assert.deepEqual([items.map((one) => one.title), items[0].completed, server.sent.filter((one) => one.method === 'DELETE' || one.path.endsWith('/completion')).length], [['우유', '빵', '버터', '계란'], true, 0])
+  const { tasks, taskStore } = await load('store/appState.js')
+  assert.deepEqual(taskStore.checklist(tasks.value[0]).items.map((one) => one.title).sort(), ['계란', '버터', '빵', '우유'])
+})
+
 test('글쓰기: 먼저 만들어진 글이 다른 곳에서 바뀌었으면 덮어쓰지 않고 확인하라고 알린다', async () => {
   await login()
   const screen = await openWindow('다이어리')
@@ -270,4 +302,41 @@ test('닉네임: 기준값과 함께 다시 채우고, 비밀번호는 담지 �
     assert.equal(await screen.go('/more', true), true)
     assert.deepEqual(keys(), [])
   }
+})
+
+test('빠른 기록: 자정을 넘겨 다시 채워도 "내일"은 처음 적은 날을 따르고, 비운 뒤에는 오늘을 따른다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2027, 0, 10, 23, 50) })
+  refresh(); await login()
+  let screen = await open(CAPTURE, '/')
+  screen.vm.text = '내일 3시 치과'
+  await settle()
+  screen.vm.pickKind('일정')
+  screen.vm.chosenTime = '15:00'
+  server.breaks = 1
+  await screen.vm.save()
+  await expire(); clean()
+  t.mock.timers.setTime(+new Date(2027, 0, 11, 0, 10))
+  refresh(); await login()
+  screen = await open(CAPTURE, '/')
+  await settle()
+  assert.deepEqual([screen.vm.text, screen.vm.result.date], ['내일 3시 치과', '2027-01-11'])
+  await screen.vm.save()
+  const sent = server.writes('POST', EVENTS)
+  assert.deepEqual([server.lists[EVENTS].length, sent.length, sent[1].body, sent[1].key], [1, 2, sent[0].body, sent[0].key])
+  screen.vm.text = '내일 점심'
+  await settle()
+  assert.equal(screen.vm.result.date, '2027-01-12')
+})
+
+test('글쓰기: 업무 기록을 다시 채워도 연결 작업을 보고 바꿀 수 있다', async () => {
+  const projects = [{ id: 'p1', title: '설비 교체' }, { id: 'p2', title: '점검' }]
+  await login()
+  let screen = await openWindow('업무 기록', '', { projects })
+  Object.assign(screen.vm.draft, { title: '현장 방문', projectId: 'p2' })
+  await expire(); clean()
+  refresh(); await login()
+  app.composer.value = false
+  screen = await openWindow('업무 기록')
+  await settle()
+  assert.deepEqual([screen.vm.kind, screen.vm.draft.title, screen.vm.draft.projectId, screen.vm.draft.projects.map((one) => ({ ...one }))], ['업무 기록', '현장 방문', 'p2', projects])
 })
