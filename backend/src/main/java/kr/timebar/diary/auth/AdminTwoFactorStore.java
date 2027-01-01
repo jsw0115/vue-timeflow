@@ -1,4 +1,4 @@
-// 관리자 2단계 인증의 비밀 값(암호문)과 복구 코드(해시)를 V17 표에서 읽고 바꾼다.
+// 2단계 인증의 비밀 값(암호문)과 복구 코드(해시)를 V17 표에서 읽고 바꾼다. 표 이름은 admin_이지만 일반 사용자도 쓴다(DEC-270).
 package kr.timebar.diary.auth;
 
 import kr.timebar.diary.common.TokenHashSupporter;
@@ -11,7 +11,7 @@ import java.util.*;
 
 /**
  * 여러 문장을 쓰는 메서드가 있다. 부르는 쪽이 users 행을 잠근 READ_COMMITTED 트랜잭션 안에서 부른다.
- * REPEATABLE READ면 잠그기 전의 일반 조회가 읽기 시점을 고정해, 앞 요청이 만든 복구 코드를 보지 못하고 남긴다. 두 관리자가 동시에 다시 받을 때의 구간 잠금 교착도 READ_COMMITTED라야 없다.
+ * REPEATABLE READ면 잠그기 전의 일반 조회가 읽기 시점을 고정해, 앞 요청이 만든 복구 코드를 보지 못하고 남긴다. 두 계정이 동시에 다시 받을 때의 구간 잠금 교착도 READ_COMMITTED라야 없다.
  */
 @Component
 public class AdminTwoFactorStore {
@@ -24,8 +24,11 @@ public class AdminTwoFactorStore {
         return jdbc.queryForObject("SELECT COUNT(*) FROM admin_totp WHERE user_id = ? AND secret_enc IS NOT NULL", Integer.class, userId) > 0;
     }
 
-    public Set<String> registeredIds() {
-        return new HashSet<>(jdbc.queryForList("SELECT user_id FROM admin_totp WHERE secret_enc IS NOT NULL", String.class));
+    /** ids 가운데 등록을 마친 계정. */
+    public Set<String> registeredIds(Collection<String> ids) {
+        if (ids.isEmpty()) return Set.of();
+        String marks = String.join(",", Collections.nCopies(ids.size(), "?"));
+        return new HashSet<>(jdbc.queryForList("SELECT user_id FROM admin_totp WHERE secret_enc IS NOT NULL AND user_id IN (" + marks + ")", String.class, ids.toArray()));
     }
 
     /** 등록한 비밀 값의 암호문. */
@@ -76,7 +79,7 @@ public class AdminTwoFactorStore {
         return jdbc.queryForObject("SELECT COUNT(*) FROM admin_recovery_code WHERE user_id = ?", Integer.class, userId);
     }
 
-    /** 관리자 역할이 모두 빠지거나, 계정을 삭제하거나, 초기화할 때. */
+    /** 본인이 끄거나, 최고 관리자가 초기화하거나, 관리자 계정을 삭제할 때. 관리자 역할이 빠지는 것으로는 지우지 않는다(DEC-270). */
     public void deleteAll(String userId) {
         jdbc.update("DELETE FROM admin_totp WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM admin_recovery_code WHERE user_id = ?", userId);

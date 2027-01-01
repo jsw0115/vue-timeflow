@@ -1,9 +1,12 @@
 <script setup>
-// 회원 탈퇴를 신청하고 유예 30일 안에 취소한다(탈퇴 설계 4절). 비밀번호는 이 칸에만 있다가 보낸 뒤 비우고, 계정이 바뀌면 부모가 :key로 새로 만든다.
+// 회원 탈퇴를 신청하고 유예 30일 안에 취소한다(탈퇴 설계 4절). 비밀번호와 코드는 이 칸에만 있다가 보낸 뒤 비우고, 계정이 바뀌면 부모가 :key로 새로 만든다.
 import { computed, nextTick, ref } from 'vue'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { createMentorClient } from '../../features/mentor/mentorClient.mjs'
+import { accountTwoFactor, loadAccountTwoFactor } from '../../features/account/accountTwoFactor.mjs'
+import { CODE_REFUSALS, codeBody, emptyCodeText } from '../../features/auth/twoFactor.mjs'
+import TwoFactorField from '../../features/auth/TwoFactorField.vue'
 import { cancelWithdrawal, closesText, loadWithdrawal, requestWithdrawal, withdrawal } from '../../features/account/withdrawal.mjs'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import TbButton from '../../design-system/components/TbButton.vue'
@@ -13,6 +16,12 @@ import { tr } from '../../store/locale'
 const password = ref('')
 const failure = ref(null)
 const cancelled = ref(false)
+// 2단계 인증을 쓰는 계정만 코드를 받는다. 읽지 못했으면 칸 없이 보내고, 서버가 코드를 물으면 연다
+const entry = ref({ recovery: false, text: '' })
+const codeError = ref('')
+const codeAsked = ref(false)
+const codeEl = ref(null)
+const needsCode = computed(() => codeAsked.value || accountTwoFactor.required)
 const noteEl = ref(null)
 const note = computed(() => {
   if (withdrawal.closesAt) return tr('탈퇴를 신청했어요. {date}에 계정이 닫혀요. 그 전까지 언제든 취소할 수 있어요.', { date: closesText({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) })
@@ -20,6 +29,7 @@ const note = computed(() => {
 })
 // 다른 기기에서 신청하거나 취소했을 수 있어 열 때마다 다시 읽는다
 void loadWithdrawal()
+void loadAccountTwoFactor()
 // 선배 인증 중이거나 심사 중인 사람에게만 탈퇴가 선배 자격에 미치는 영향을 알린다. 읽지 못하면 알리지 않고 탈퇴는 그대로 할 수 있다
 const verified = ref(false)
 const pending = ref(false)
@@ -35,16 +45,30 @@ void loadMentor()
 
 async function request() {
   const typed = password.value
+  const proof = needsCode.value ? codeBody(entry.value) : {}
   const owner = session.userId
   cancelled.value = false
   failure.value = typed ? null : { status: 400, message: '현재 비밀번호를 입력해주세요.' }
+  codeError.value = proof ? '' : emptyCodeText(entry.value)
   if (!typed) return
+  if (!proof) return focusCode()
   const agreed = await tbConfirm({ tone: 'destructive', title: tr('탈퇴를 신청할까요?'), description: tr('30일 뒤에 계정이 닫혀요. 그 전에는 이 화면에서 취소할 수 있어요.'), confirmLabel: tr('탈퇴 신청') })
   password.value = ''
-  // 확인 창이 떠 있는 사이 계정이 바뀌었으면 앞 계정의 비밀번호를 보내지 않는다
+  entry.value = { ...entry.value, text: '' }
+  // 확인 창이 떠 있는 사이 계정이 바뀌었으면 앞 계정의 비밀번호와 코드를 보내지 않는다
   if (!agreed || session.userId !== owner) return
-  failure.value = await requestWithdrawal(typed)
+  const refused = await requestWithdrawal(typed, proof)
+  if (refused && CODE_REFUSALS.includes(refused.message)) {
+    codeAsked.value = true
+    codeError.value = refused.message
+    return focusCode()
+  }
+  failure.value = refused
   await focusNote()
+}
+async function focusCode() {
+  await nextTick()
+  codeEl.value?.focus()
 }
 async function cancel() {
   failure.value = await cancelWithdrawal()
@@ -86,6 +110,7 @@ async function focusNote() {
         </ul>
         <label class="input-field">{{ tr('현재 비밀번호') }}<input v-model="password" type="password" autocomplete="current-password" :aria-invalid="failure?.status === 400 ? 'true' : undefined" :aria-describedby="failure ? 'withdrawal-error' : undefined" /></label>
         <p v-if="failure" id="withdrawal-error" class="input-field-help withdrawal-error" data-state="error" role="alert">{{ tr(failure.message) }}</p>
+        <div v-if="needsCode" class="withdrawal-code"><TwoFactorField ref="codeEl" v-model="entry" v-model:error="codeError" :busy="withdrawal.busy" @update:model-value="codeError = ''" /></div>
         <TbButton class="withdrawal-submit" type="submit" :loading="withdrawal.busy">{{ withdrawal.busy ? tr('신청하는 중') : tr('탈퇴 신청') }}</TbButton>
       </form>
     </template>
@@ -100,5 +125,5 @@ async function focusNote() {
 .withdrawal .input-field input[type='password'] { padding: 0 var(--sp-16); border-color: var(--c-line-strong); border-radius: var(--r-6); font-size: var(--t-body-size); }
 .withdrawal-mentor { margin: 0 0 var(--sp-12); color: var(--c-ink-2); font-size: var(--t-label-size); line-height: var(--t-label-line); }
 .withdrawal-error { margin: var(--sp-8) 0; }
-.withdrawal-submit { margin-top: var(--sp-16); }
+.withdrawal-code, .withdrawal-submit { margin-top: var(--sp-16); }
 </style>

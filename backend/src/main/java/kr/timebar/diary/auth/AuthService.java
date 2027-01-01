@@ -46,6 +46,7 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final AdminTwoFactorProperties twoFactor;
     private final AdminTwoFactorStore twoFactorStore;
+    private final LoginSessionStore sessions;
     /** 없는 이메일도 해시 비교 시간을 쓰게 하는 값. 가입 여부가 응답 시간으로 드러나지 않게 한다(IMP-051). */
     private final String absentPasswordHash;
     /** login·signup이 안쪽 메서드의 트랜잭션을 거치게 하는 자기 프록시. new로 만든 시험에서는 자기 자신이다. */
@@ -55,7 +56,7 @@ public class AuthService {
     public AuthService(UserRepository userRepository, RefreshTokenRepository refreshTokenRepository,
             LoginThrottleRepository loginThrottleRepository, PasswordEncoder passwordEncoder,
             PasswordPolicy passwordPolicy, JwtTokenProvider jwtTokenProvider,
-            AdminTwoFactorProperties twoFactor, AdminTwoFactorStore twoFactorStore) {
+            AdminTwoFactorProperties twoFactor, AdminTwoFactorStore twoFactorStore, LoginSessionStore sessions) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.loginThrottleRepository = loginThrottleRepository;
@@ -64,6 +65,7 @@ public class AuthService {
         this.jwtTokenProvider = jwtTokenProvider;
         this.twoFactor = twoFactor;
         this.twoFactorStore = twoFactorStore;
+        this.sessions = sessions;
         this.absentPasswordHash = passwordEncoder.encode(UlidGenerator.newUlid());
     }
 
@@ -106,7 +108,7 @@ public class AuthService {
         return login(request, null).getKey();
     }
 
-    /** 돌려주는 값은 응답 본문과, 쿠키로만 보내는 새 기기 표시다. 본문이 관리자의 확인표면 표시는 null이다. record로 두면 API 문서 스크립트가 응답 형식으로 싣는다. */
+    /** 돌려주는 값은 응답 본문과, 쿠키로만 보내는 새 기기 표시다. 본문이 확인표면 표시는 null이다. record로 두면 API 문서 스크립트가 응답 형식으로 싣는다. */
     public Map.Entry<LoginResponse, String> login(LoginRequest request, String device) {
         String email = normalizeEmail(request.email());
         // 이 계정의 표시가 맞으면 이메일 대신 표시의 횟수를 센다. 남이 이메일을 잠가도 쓰던 브라우저는 들어온다(DEC-161)
@@ -136,8 +138,8 @@ public class AuthService {
         }
     }
 
-    /** 첫 문장은 제한 행 잠금, 그다음 users다. */
-    @Transactional(noRollbackFor = ApiException.class)
+    /** 첫 문장은 제한 행 잠금, 그다음 users다. READ_COMMITTED라야 앞 문장이 읽기 시점을 고정하지 않아, 계정을 잠근 뒤에 등록 여부를 지금 값으로 본다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     protected Map.Entry<LoginResponse, String> authenticate(String email, String password, ThrottleKeyType type, String key) {
         LoginThrottleEntity throttle = loginThrottleRepository.findForUpdate(type, key).orElseThrow();
         if (throttle.isLocked()) {
@@ -166,7 +168,7 @@ public class AuthService {
         String deviceId = type == ThrottleKeyType.DEVICE ? key : UUID.randomUUID().toString();
         if (needsTwoFactor(user)) {
             // 비밀번호만 맞은 것은 로그인이 아니다. 토큰·기기 표시·recordLogin은 코드가 맞은 뒤다(DEC-154).
-            // 등록 여부는 화면이 다음 단계를 고르는 데만 쓴다. 위의 일반 조회가 읽기 시점을 먼저 정해 옛 값일 수 있으므로, 코드를 받는 쪽이 계정을 잠그고 다시 본다
+            // setup은 관리자에게만 있다. 일반 사용자는 등록했을 때만 여기에 온다
             return new AbstractMap.SimpleImmutableEntry<>(new LoginResponse(null, null, null, null, null, null,
                     twoFactorStore.registered(user.getId()) ? "code" : "setup",
                     jwtTokenProvider.createChallengeToken(user.getId(), user.getAuthVersion(), deviceId)), null);
@@ -177,20 +179,26 @@ public class AuthService {
         return Map.entry(new LoginResponse(user.getId(), user.getEmail(), user.getNickname(), user.getRole().name(), tokens.accessToken(), tokens.refreshToken(), null, null), session.getValue());
     }
 
-    /** 2단계 인증이 켜진 서버의 관리자인지. SecurityConfig의 hasRole("ADMIN")과 같은 값을 본다. */
-    private boolean needsTwoFactor(UserEntity user) {
-        return twoFactor.isEnabled() && user.getRole() == UserRole.ADMIN;
+    /**
+     * 코드를 확인해야 하는 계정인지(DEC-270). users.role이 ADMIN이면 스위치 값(SecurityConfig의 hasRole("ADMIN")과 같은 값), 아니면 인증 앱을 등록했는지다.
+     * 등록한 일반 사용자의 확인은 스위치와 키를 보지 않는다. 계정을 잠근 READ_COMMITTED 트랜잭션에서 부른다.
+     */
+    public boolean needsTwoFactor(UserEntity user) {
+        return user.getRole() == UserRole.ADMIN ? twoFactor.isEnabled() : twoFactorStore.registered(user.getId());
     }
 
     /**
      * 새 로그인 하나(새 refresh 묶음)를 시작한다. 로그인과 비밀번호 변경이 함께 쓴다. 돌려주는 값은 본문의 토큰과, 쿠키로만 보내는 기기 표시다.
      * 부르는 쪽은 자기 트랜잭션에서 계정 행을 잠그고 본인과 계정 상태를 확인한 뒤에 부른다. 토큰은 잠근 계정의 지금 버전으로 만든다.
      * 여기서 ApiException을 던지면 부르는 쪽의 noRollbackFor가 그대로 커밋해, 새 토큰 없이 비밀번호만 바뀐다.
-     * a2는 2단계 코드가 맞은 시각(초)이다. 코드를 맞힌 곳만 지금 시각을 넣고 나머지는 받은 토큰의 값을 옮긴다. 일반 사용자는 null이다.
+     * a2는 2단계 코드가 맞은 시각(초)이다. 코드를 맞힌 곳만 지금 시각을 넣고 나머지는 받은 토큰의 값을 옮긴다. 코드를 확인하지 않는 계정은 null이다.
      */
     public Map.Entry<TokenPairResponse, String> startSession(UserEntity user, String deviceId, Long a2) {
-        if (needsTwoFactor(user) && a2 == null) throw new IllegalStateException("2단계 확인이 없는 관리자 로그인은 시작하지 않습니다.");
-        return Map.entry(newTokens(user, UlidGenerator.newUlid(), a2), jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), deviceId));
+        if (needsTwoFactor(user) && a2 == null) throw new IllegalStateException("2단계 확인이 필요한 계정의 로그인을 확인 없이 시작하지 않습니다.");
+        String family = UlidGenerator.newUlid();
+        TokenPairResponse tokens = newTokens(user, family, a2);
+        sessions.started(user.getId(), family);
+        return Map.entry(tokens, jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), deviceId));
     }
 
     /**
@@ -200,7 +208,9 @@ public class AuthService {
      */
     public TokenPairResponse renewSession(UserEntity user, String sid, long a2) {
         if (refreshTokenRepository.revokeFamily(user.getId(), sid, LocalDateTime.now()) == 0) throw new ApiException(ErrorCode.TOKEN_EXPIRED);
-        return newTokens(user, sid, a2);
+        TokenPairResponse tokens = newTokens(user, sid, a2);
+        sessions.seen(user.getId(), sid);
+        return tokens;
     }
 
     private TokenPairResponse newTokens(UserEntity user, String family, Long a2) {
@@ -257,7 +267,7 @@ public class AuthService {
             return Optional.empty();
         }
         // 확인 시각은 내민 토큰에서만 읽어 그대로 옮긴다. 나이는 보지 않는다(8시간이 지나도 일반 화면은 이어진다).
-        // 관리자인데 없으면 2단계 인증을 켜기 전의 로그인이라 다시 로그인하게 한다. 교체하기 전에 거절해 토큰을 소비하지 않는다
+        // 확인해야 하는 계정인데 없으면 2단계 인증을 켜기 전의 로그인이라 다시 로그인하게 한다. 교체하기 전에 거절해 토큰을 소비하지 않는다
         Long a2 = JwtTokenProvider.checkedAt(claims);
         if (needsTwoFactor(user) && a2 == null) {
             throw new ApiException(ErrorCode.TOKEN_EXPIRED);
@@ -284,6 +294,7 @@ public class AuthService {
 
         String newAccessToken = jwtTokenProvider.createAccessToken(user.getId(), user.getEmail(), user.getRole().name(), user.getAuthVersion(), a2, family);
         if (rotated) saveRefreshToken(userId, successor, family);
+        sessions.seen(userId, family); // 거절한 갱신은 마지막 이용으로 남기지 않는다
         return Optional.of(new TokenPairResponse(newAccessToken, successor));
     }
 

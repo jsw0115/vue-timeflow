@@ -36,8 +36,10 @@ public class SettingsService {
     private final RefreshTokenRepository tokens;
     private final LoginThrottleRepository throttles;
     private final AuthService auth;
-    public SettingsService(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth) {
-        this.store = store; this.users = users; this.encoder = encoder; this.passwords = passwords; this.tokens = tokens; this.throttles = throttles; this.auth = auth;
+    private final LoginSessionStore logins;
+    private final TwoFactorCodes codes;
+    public SettingsService(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth, LoginSessionStore logins, TwoFactorCodes codes) {
+        this.store = store; this.users = users; this.encoder = encoder; this.passwords = passwords; this.tokens = tokens; this.throttles = throttles; this.auth = auth; this.logins = logins; this.codes = codes;
     }
     public Map<String,Object> get(String user, String section) {
         section(section);
@@ -197,9 +199,9 @@ public class SettingsService {
      * authVersion은 요청한 토큰의 계정 버전이다. 잠금을 기다리는 사이 강제 로그아웃이나 2단계 인증 초기화가 끝났으면 그 토큰은 이미 무효라 새 토큰을 주지 않는다.
      * sid는 요청한 토큰의 로그인 묶음이다. 로그아웃은 계정 버전을 올리지 않으므로, 로그아웃한 토큰으로 새 로그인을 얻지 못하게 묶음이 살아 있는지도 본다.
      */
-    @Transactional(noRollbackFor = ApiException.class)
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public Map.Entry<TokenPairResponse, String> password(String user, Map<String,Object> body, Long a2, long authVersion, String sid) {
-        FeatureInput.keys(body, Set.of("currentPassword", "newPassword"));
+        FeatureInput.keys(body, Set.of("currentPassword", "newPassword", "code", "recoveryCode"));
         UserEntity account = locked(user);
         // 잠금을 기다리는 사이 정지되거나 닫힌 계정에는 토큰을 주지 않는다
         if (!account.isActive()) throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
@@ -209,11 +211,12 @@ public class SettingsService {
         if (!passwordMatches(account, FeatureInput.text(body, "currentPassword"), "비밀번호 변경")) FeatureInput.fail("비밀번호가 맞지 않아요.");
         // requiredText는 앞뒤 공백을 잘라, 입력한 그대로는 로그인되지 않는 비밀번호를 저장하게 된다
         String password = FeatureInput.text(body, "newPassword"); passwords.validateOrThrow(password);
+        confirmCode(account, body); // 거절될 요청이 코드를 쓰지 않게 마지막에 본다
         account.changePassword(encoder.encode(password)); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC));
         return auth.startSession(account, UUID.randomUUID().toString(), a2); // 폐기한 뒤에 만들어야 새 토큰이 남는다
     }
     /**
-     * 로그인한 사람의 현재 비밀번호 확인. 비밀번호 변경·탈퇴 신청·관리자의 인증 앱 바꾸기·복구 코드 재발급·계정 만들기·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화가 실패를 함께 센다.
+     * 로그인한 사람의 현재 비밀번호 확인. 비밀번호 변경·탈퇴 신청·인증 앱 등록과 바꾸기·복구 코드 재발급·2단계 인증 끄기·관리자의 계정 만들기·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화가 실패를 함께 센다.
      * 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 모두 막는다(로그인은 막지 않는다).
      * 부르는 쪽은 계정 행을 먼저 잠그고, 오류 응답에도 커밋해야 한다(noRollbackFor). action은 막혔을 때 보일 하려던 일이다.
      * 제한 행은 로그인처럼 잠그기 전에 만든다. 없는 행을 잠그면 MySQL은 빈 구간을 잠가, 여러 계정의 첫 시도끼리 교착한다(IMP-051).
@@ -231,6 +234,17 @@ public class SettingsService {
         if (throttle.getFailCount() > 0) { throttle.recordSuccess(); throttles.save(throttle); }
         return true;
     }
+    /**
+     * 2단계 인증을 쓰는 계정이면 앱 코드나 복구 코드도 확인한다(DEC-270). 쓰지 않는 계정이면 아무것도 하지 않는다.
+     * 부르는 쪽은 계정 행을 잠근 READ_COMMITTED 트랜잭션이고, 틀린 횟수가 남도록 오류 응답에도 커밋해야 한다(noRollbackFor). 코드를 쓰므로 다른 거절을 모두 끝낸 뒤에 부른다.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public void confirmCode(UserEntity account, Map<String,Object> body) {
+        if (!auth.needsTwoFactor(account)) return;
+        String code = FeatureInput.text(body, "code"), recoveryCode = FeatureInput.text(body, "recoveryCode");
+        if (code.isBlank() && recoveryCode.isBlank()) FeatureInput.fail("인증 앱 코드를 입력해 주세요");
+        codes.check(account, ThrottleKeyType.CODE_CHECK, code, recoveryCode);
+    }
     public Map<String,Object> export(String user) {
         Map<String,Object> result = new LinkedHashMap<>();
         result.put("profile", profile(user)); result.put("exportedAt", Instant.now().toString());
@@ -240,12 +254,29 @@ public class SettingsService {
         }
         return result;
     }
-    public List<Map<String,Object>> sessions(String user) {
-        return tokens.findByUserIdOrderByCreatedAtDesc(user).stream().filter(RefreshTokenEntity::isActive).map(token -> {
-            Map<String,Object> row = new LinkedHashMap<>(); row.put("id", token.getId()); row.put("deviceId", token.getDeviceId());
-            row.put("createdAt", token.getCreatedAt()); row.put("expiresAt", token.getExpiresAt()); row.put("lastUsedAt", token.getLastUsedAt()); return row;
-        }).toList();
+    /**
+     * 살아 있는 로그인마다 한 줄. sid는 요청한 토큰의 로그인 묶음이다. 지금 로그인, 최근에 쓴 순서, 시각을 모르는 것 순이다(DEC-273).
+     * V23 전부터 있던 로그인은 갱신하기 전까지, 묶음이 없는 옛 토큰은 언제나 이름과 시각을 모른다.
+     */
+    public List<Map<String,Object>> sessions(String user, String sid) {
+        var known = logins.byFamily(user);
+        var unknown = new LoginSessionStore.Row("OTHER", "OTHER", null, null);
+        var families = new HashSet<String>();
+        return tokens.findByUserIdAndRevokedAtIsNull(user).stream()
+            .filter(token -> token.isActive() && (token.getDeviceId() == null || families.add(token.getDeviceId())))
+            .map(token -> {
+                String family = token.getDeviceId();
+                var login = family == null ? unknown : known.getOrDefault(family, unknown);
+                Map<String,Object> row = new LinkedHashMap<>(); row.put("id", token.getId());
+                row.put("client", login.client()); row.put("platform", login.platform());
+                row.put("signedInAt", instant(login.createdUtc())); row.put("lastSeenAt", instant(login.lastSeenUtc()));
+                row.put("current", family != null && family.equals(sid)); return row;
+            })
+            .sorted(Comparator.comparing((Map<String,Object> row) -> !(Boolean) row.get("current"))
+                .thenComparing(row -> (Instant) row.get("lastSeenAt"), Comparator.nullsLast(Comparator.reverseOrder())))
+            .toList();
     }
+    private static Instant instant(LocalDateTime utc) { return utc == null ? null : utc.toInstant(ZoneOffset.UTC); }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void revokeSession(String user, String id) {
         locked(user); // 갱신과 같은 순서(users → refresh_token)

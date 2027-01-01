@@ -55,7 +55,6 @@ async function open(file, path) {
 const otherTheme = (vm) => { vm.draft.theme = vm.draft.theme === 'dark' ? 'contrast' : 'dark' }
 const SETTINGS = [
   ['notifications', 'SettingsNotificationsView', (vm) => { vm.dnd.on = false }, (vm) => vm.dnd.on === false],
-  ['security', 'SettingsSecurityView', (vm) => { vm.options.twoFactor = true }, (vm) => vm.options.twoFactor],
   ['forms', 'SettingsFormStyleView', (vm) => vm.toggleField('event', 'repeat', false), (vm) => vm.draftFields.event.includes('repeat')],
   ['theme', 'SettingsThemeView', otherTheme, (vm) => vm.draft.theme !== 'light'],
   ['profile', 'SettingsProfileView', (vm) => { vm.draft.nickname = '새 이름' }, (vm) => vm.draft.nickname === '새 이름'],

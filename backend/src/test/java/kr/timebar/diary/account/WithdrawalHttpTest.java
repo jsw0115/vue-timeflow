@@ -60,7 +60,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V10__record_link.sql,classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V12__challenge_checkin.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V15__portfolio_attachment.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql,classpath:db/workspace/V22__support_screenshot.sql",
+                + "classpath:db/workspace/V10__record_link.sql,classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V12__challenge_checkin.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V15__portfolio_attachment.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql,classpath:db/workspace/V22__support_screenshot.sql,classpath:db/workspace/V23__login_session.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -93,7 +93,7 @@ class WithdrawalHttpTest {
     }
     @BeforeEach void clean() {
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
-        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "login_throttle", "admin_totp", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
     @AfterEach void restoreClock() { clock(Clock.systemUTC()); }
 
@@ -240,11 +240,12 @@ class WithdrawalHttpTest {
         assertEquals(1, purge.sweep(requested.plus(GRACE)));
         assertEquals(0, purge.sweep(requested.plus(GRACE)), "한 번만 지운다");
 
-        for (String sql : List.of("feature_record WHERE owner_id", "feature_member WHERE user_id", "refresh_token WHERE user_id")) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + sql + "=?", Integer.class, me.id()), sql);
+        for (String sql : List.of("feature_record WHERE owner_id", "feature_member WHERE user_id", "refresh_token WHERE user_id", "login_session WHERE user_id")) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + sql + "=?", Integer.class, me.id()), sql);
         for (String text : List.of("내 글", "내 댓글", "내 채팅", "친구 댓글", me.email())) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE payload LIKE ?", Integer.class, "%" + text + "%"), text);
         for (String text : List.of("친구 글", "남는 자료", "욕설")) assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE payload LIKE ?", Integer.class, "%" + text + "%"), text);
         for (String sql : List.of("mentor_post WHERE author_id", "mentor_reply WHERE author_id", "mentor_report WHERE target_id", "support_screenshot WHERE owner_id"))
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + sql + "=?", Integer.class, me.id()), sql);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_session WHERE user_id=?", Integer.class, stays.id()));
         assertEquals("q1,q2", jdbc.queryForList("SELECT id FROM mentor_post WHERE accepted_reply_id IS NULL ORDER BY id", String.class).stream().collect(java.util.stream.Collectors.joining(",")));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM support_screenshot WHERE owner_id=?", Integer.class, stays.id()));
         var row = jdbc.queryForMap("SELECT * FROM users WHERE id=?", me.id());
@@ -262,10 +263,13 @@ class WithdrawalHttpTest {
     /** 관리자가 삭제한 계정도 30일 동안 되돌릴 수 있고 그 뒤에 지운다. 정지한 계정은 지우지 않는다. */
     @Test void anAccountDeletedByAnAdminIsPurgedAfterTheSameGrace() throws Exception {
         var boss = superAdmin(); var deleted = member(); var suspended = member();
+        for (var account : List.of(deleted, suspended)) jdbc.update("INSERT INTO admin_totp (user_id, secret_enc, last_step) VALUES (?, ?, 0)", account.id(), new byte[]{1});
         assertEquals(200, call(HttpMethod.PUT, "/api/admin/users/" + deleted.id(), boss.access(), Map.of("status", "DELETED", "currentPassword", PASSWORD)).status());
         assertEquals(200, call(HttpMethod.PUT, "/api/admin/users/" + suspended.id(), boss.access(), Map.of("status", "SUSPENDED")).status());
         assertEquals(0, purge.sweep(Instant.now().plus(GRACE).minus(Duration.ofHours(1))));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM admin_totp", Integer.class), "인증 앱 등록도 그때까지 남는다");
         assertEquals(1, purge.sweep(Instant.now().plus(GRACE).plus(Duration.ofHours(1))));
+        assertEquals(List.of(suspended.id()), jdbc.queryForList("SELECT user_id FROM admin_totp", String.class));
     }
 
     /** 할 일과 루틴은 지울 때 표시만 하므로 하루 한 번 하는 정리가 딸린 행까지 지운다. 지우지 않은 것은 남는다. */
@@ -275,6 +279,17 @@ class WithdrawalHttpTest {
         jdbc.update("UPDATE task SET d_at = CURRENT_TIMESTAMP WHERE title = '지울 할 일'");
         purge.scheduled();
         assertEquals(List.of("남길 할 일"), jdbc.queryForList("SELECT title FROM task WHERE user_id = ?", String.class, me.id()));
+    }
+
+    /** 날마다 도는 정리는 만료한 지 30일이 지난 토큰과 함께 그 로그인의 줄을 지운다. 토큰이 남은 로그인은 그대로다. */
+    @Test void endedLoginsAreClearedWithTheirTokens() throws Exception {
+        var gone = member(); var stays = member();
+        for (var account : List.of(gone, stays)) jdbc.update("UPDATE login_session SET last_seen_utc=? WHERE user_id=?", java.time.LocalDateTime.now(ZoneOffset.UTC).minusDays(31), account.id());
+        jdbc.update("UPDATE refresh_token SET exp_utc=? WHERE user_id=?", java.time.LocalDateTime.now().minusDays(31), gone.id());
+
+        purge.scheduled();
+
+        assertEquals(List.of(stays.id()), jdbc.queryForList("SELECT user_id FROM login_session", String.class));
     }
 
     @Test void signupNeedsTheAgeCheckAndACleanName() throws Exception {

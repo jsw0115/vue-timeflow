@@ -1,6 +1,6 @@
 # API 목록
 
-기준 2026-10-10. 총 424개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
+기준 2026-10-10. 총 429개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
 
 | 메서드 | 경로 | 인증 | 처리 | 소스 |
 |---|---|---|---|---|
@@ -339,6 +339,11 @@
 | POST | `/api/tasks/{taskId}/duplicate` | JWT | 실제 처리 소스 있음 | TaskController |
 | POST | `/api/tasks/{taskId}/schedules` | JWT | 실제 처리 소스 있음 | RecordLinkController |
 | PATCH | `/api/tasks/{taskId}/status` | JWT | 실제 처리 소스 있음 | TaskController |
+| GET | `/api/user/2fa` | JWT | 실제 처리 소스 있음 | UserTwoFactorController |
+| POST | `/api/user/2fa/confirm` | JWT | 실제 처리 소스 있음 | UserTwoFactorController |
+| POST | `/api/user/2fa/disable` | JWT | 실제 처리 소스 있음 | UserTwoFactorController |
+| POST | `/api/user/2fa/recovery-codes` | JWT | 실제 처리 소스 있음 | UserTwoFactorController |
+| POST | `/api/user/2fa/setup` | JWT | 실제 처리 소스 있음 | UserTwoFactorController |
 | GET | `/api/user/data/backup` | JWT | 실제 처리 소스 있음 | BackupController |
 | POST | `/api/user/data/backup/{jobId}/restore` | JWT | 실제 처리 소스 있음 | BackupController |
 | POST | `/api/user/data/backup/preview` | JWT | 실제 처리 소스 있음 | BackupController |

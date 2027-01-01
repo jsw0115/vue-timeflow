@@ -6,7 +6,7 @@ import { AUDIT_ACTIONS, auditCsv, createAuditClient, csvCell, describeAudit } fr
 import { EN } from '../src/features/i18n/dictionary.mjs'
 
 test('화면 동작 이름은 서버가 실제로 남기는 감사 코드와 같다', () => {
-  const service = ['AdminService', 'AdminTwoFactorService'].map((name) => readFileSync(new URL(`../../backend/src/main/java/kr/timebar/diary/operations/${name}.java`, import.meta.url), 'utf8')).join('\n')
+  const service = ['AdminService', 'AdminTwoFactorService', 'TwoFactorCodes', 'UserTwoFactorService'].map((name) => readFileSync(new URL(`../../backend/src/main/java/kr/timebar/diary/operations/${name}.java`, import.meta.url), 'utf8')).join('\n')
   const fixed = [...service.matchAll(/audit\("([A-Z_]+)"/g)].map((m) => m[1])
   // create/update/delete는 공지·콘텐츠 종류에 _CREATE·_UPDATE·_DELETE를 붙여 남긴다(AdminController가 부르는 종류만)
   const typed = ['NOTICE', 'CONTENT'].flatMap((type) => ['CREATE', 'UPDATE', 'DELETE'].map((verb) => `${type}_${verb}`))

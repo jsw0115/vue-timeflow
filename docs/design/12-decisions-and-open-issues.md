@@ -1675,11 +1675,11 @@ DEC-28은 DEC-387로 바뀜(2026-12-29 설계, 구현 안 함): 범용 SELECTED_
 | DEC-267 | 참여·끊김·나가기, 타이머는 각자 (DEC-371로 바뀜) | `docs/superpowers/specs/2026-12-29-focus-together-design.md` |
 | DEC-268 | 보이는 정보·차단·신고, 참여는 기존 방 구성원만 (DEC-371로 바뀜) | `docs/superpowers/specs/2026-12-29-focus-together-design.md` |
 | DEC-269 | 같이 집중은 집중 화면 안에 둠 | `docs/superpowers/specs/2026-12-29-focus-together-design.md` |
-| DEC-270 | 일반 사용자 2단계 인증의 적용 조건과 저장 (DEC-346·347로 바뀜: 민감 작업 추가) | `docs/superpowers/specs/2026-12-29-user-2fa-sessions-design.md` |
-| DEC-271 | 분실은 복구 코드와 최고 관리자 초기화 | `docs/superpowers/specs/2026-12-29-user-2fa-sessions-design.md` |
-| DEC-272 | 등록 화면에 QR 코드(DEC-157의 라이브러리 불가를 바꿈) | `docs/superpowers/specs/2026-12-29-user-2fa-sessions-design.md` |
-| DEC-273 | 로그인 목록 저장 (DEC-345로 바뀜: 계정 복구의 본인 확인 때만 최고 관리자도 봄) | `docs/superpowers/specs/2026-12-29-user-2fa-sessions-design.md` |
-| DEC-274 | 끊은 로그인은 다음 요청부터 거절 | `docs/superpowers/specs/2026-12-29-user-2fa-sessions-design.md` |
+| DEC-270 | 일반 사용자 2단계 인증의 적용 조건과 저장 (DEC-346·347로 바뀜: 민감 작업 추가) — 구현함(`feat/user-2fa-sessions`, 병합 전) | `docs/superpowers/specs/2026-12-29-user-2fa-sessions-design.md` |
+| DEC-271 | 분실은 복구 코드와 최고 관리자 초기화 — 구현함(`feat/user-2fa-sessions`, 병합 전) | `docs/superpowers/specs/2026-12-29-user-2fa-sessions-design.md` |
+| DEC-272 | 등록 화면에 QR 코드(DEC-157의 라이브러리 불가를 바꿈) — 구현함(`feat/user-2fa-sessions`, 병합 전) | `docs/superpowers/specs/2026-12-29-user-2fa-sessions-design.md` |
+| DEC-273 | 로그인 목록 저장 (DEC-345로 바뀜: 계정 복구의 본인 확인 때만 최고 관리자도 봄) — 구현함(`feat/user-2fa-sessions`, 병합 전) | `docs/superpowers/specs/2026-12-29-user-2fa-sessions-design.md` |
+| DEC-274 | 끊은 로그인은 다음 요청부터 거절 — 구현함(`feat/user-2fa-sessions`, 병합 전) | `docs/superpowers/specs/2026-12-29-user-2fa-sessions-design.md` |
 
 권장 개발 순서: 히스토리·공수, 자동화·버그 제보(V22), 2단계 인증(V23), 같이 집중(새 표 없음, V24는 쓰지 않음).
 
@@ -1891,3 +1891,13 @@ Flyway: 관리자 검토·제재 V24·V25, 일정 초대 V26, 휴지통·사진 
 Flyway: 계정 복구 V33, 콘텐츠 운영 V34, 기기 연동 V35, 설계 빈 곳 V36, 1:1 질문 V37, 첨삭·스터디 V38, 선배 지표 V39, 팀 프로젝트 V40, 코치 공유 V42, 관리 도구 V43. 이 범위의 설계는 V31·V32·V41·V44를 쓰지 않는다. 번호는 병합 순서가 바뀌면 구현 때 다음 빈 번호로 다시 매긴다.
 
 구현 순서 제약: `input-safety`는 V26(일정 초대)·V28(휴지통·사진)보다 **반드시 먼저** 한다(두 설계가 split API를 전제한다). 프로필 사진은 V28과 V36(공개 범위·안내)을 같은 배포로 낸다. `gap-followups`는 V28 뒤에 한다. 첨삭은 커뮤니티 제재(DEC-278)와 V37 뒤에 한다. `content-ops`는 `automation-bugreport`와 `admin-moderation` 뒤에 한다. 팀 모집의 이용 제한 검사는 `admin-moderation`이 만든 뒤에 붙인다.
+
+### DEC-445~DEC-447 2단계 인증과 로그인 목록을 만들며 정한 값
+
+날짜: 2027-01-01. 상태: 구현함(`feat/user-2fa-sessions`, 병합 전). 설계의 범위 안에서 정한 것이다.
+
+| 번호 | 정한 것 | 이유 |
+|---|---|---|
+| DEC-445 | 비밀번호와 코드를 함께 받는 폼은 서버의 문구로 오류를 둘 칸을 고른다. 목록은 `twoFactor.mjs`의 `CODE_REFUSALS`이고 시험이 서버 소스와 맞춰 본다 | 응답에 칸 이름이 없고 두 오류가 모두 400이다 |
+| DEC-446 | 키가 없는 서버에서는 켜기, 인증 앱 바꾸기, 복구 코드 다시 받기를 막고 끄기는 둔다 | 앱 코드를 확인할 수 없어도 복구 코드로 끌 수 있다 |
+| DEC-447 | 마지막 이용이 이틀이 지나면 상대 시각 대신 계정 시간대의 날짜로 쓴다 | 로그인한 날짜와 같은 시간대로 읽혀야 한다 |

@@ -29,6 +29,7 @@
     "backend/src/main/resources/db/workspace/V20__account_consent_and_purge.sql": "b8ffbbbe2ef0c913b08fb528a33a25452748689f3d39614699cab1a61d3feae9",
     "backend/src/main/resources/db/workspace/V21__mentor_content.sql": "93a98231b3f3cd4333cc6abeb12cffa22d8b657bc05326f86ffbc7cd13f49ab8",
     "backend/src/main/resources/db/workspace/V22__support_screenshot.sql": "ead0fe3fcfa5cbba38dc52ea9e31d6621c8463e544b6b3185a43a1d130d1d8aa",
+    "backend/src/main/resources/db/workspace/V23__login_session.sql": "8d745a295028321f5da27fe904ada325fec47ace5feda3462514044119455df4",
     "backend/src/main/resources/db/workspace/V4__task_checklist_and_planner_preferences.sql": "998dd947cc422c2f06af163cc52ba7067bb19b6d8572e6cd38e5df7c03c26b29",
     "backend/src/main/resources/db/workspace/V6__frontend_feature_records.sql": "e96b710e4a0f790f2671ac5d8392d575a69e18fcefd07a4bf8e94828643ea197",
     "backend/src/main/resources/db/workspace/V7__planner_item_version.sql": "8d407b2109b1f1a5327b2997b18fdf3ed499380bb9c2b2f5f01c781067d069ef",
@@ -172,6 +173,12 @@
       "engine": "InnoDB",
       "section": "table",
       "collation": "utf8mb4_0900_ai_ci"
+    },
+    {
+      "name": "login_session",
+      "engine": "InnoDB",
+      "section": "table",
+      "collation": "utf8mb4_unicode_ci"
     },
     {
       "name": "login_throttle",
@@ -1871,6 +1878,78 @@
       "type": "datetime(6)",
       "extra": "",
       "table": "idempotency_key",
+      "comment": "",
+      "default": null,
+      "ordinal": 6,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "PRI",
+      "name": "user_id",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "login_session",
+      "comment": "",
+      "default": null,
+      "ordinal": 1,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "PRI",
+      "name": "family_id",
+      "type": "varchar(128)",
+      "extra": "",
+      "table": "login_session",
+      "comment": "",
+      "default": null,
+      "ordinal": 2,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "client",
+      "type": "varchar(20)",
+      "extra": "",
+      "table": "login_session",
+      "comment": "",
+      "default": null,
+      "ordinal": 3,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "platform",
+      "type": "varchar(20)",
+      "extra": "",
+      "table": "login_session",
+      "comment": "",
+      "default": null,
+      "ordinal": 4,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "created_utc",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "login_session",
+      "comment": "",
+      "default": null,
+      "ordinal": 5,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "last_seen_utc",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "login_session",
       "comment": "",
       "default": null,
       "ordinal": 6,
@@ -5075,6 +5154,22 @@
     },
     {
       "name": "PRIMARY",
+      "table": "login_session",
+      "column": "user_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 0
+    },
+    {
+      "name": "PRIMARY",
+      "table": "login_session",
+      "column": "family_id",
+      "section": "index",
+      "position": 2,
+      "nonUnique": 0
+    },
+    {
+      "name": "PRIMARY",
       "table": "login_throttle",
       "column": "id",
       "section": "index",
@@ -6185,6 +6280,13 @@
       "success": 1,
       "version": "22",
       "description": "support screenshot"
+    },
+    {
+      "history": "core",
+      "section": "migration",
+      "success": 1,
+      "version": "23",
+      "description": "login session"
     },
     {
       "history": "chat",

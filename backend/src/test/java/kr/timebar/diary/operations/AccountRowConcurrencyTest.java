@@ -74,13 +74,13 @@ class AccountRowConcurrencyTest {
         @Bean UserRoleStore roles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
         @Bean AuthService auth(UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles) {
             var properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long");
-            return new AuthService(users, tokens, throttles, ENCODER, new PasswordPolicy(), new JwtTokenProvider(properties), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class));
+            return new AuthService(users, tokens, throttles, ENCODER, new PasswordPolicy(), new JwtTokenProvider(properties), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class), mock(LoginSessionStore.class));
         }
         @Bean SettingsService settings(FeatureStore store, UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth) {
-            return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles, auth);
+            return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles, auth, mock(LoginSessionStore.class), mock(TwoFactorCodes.class));
         }
         @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles, SettingsService settings) {
-            return new AdminService(users, store, tokens, ENCODER, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), settings, mock(kr.timebar.diary.mentor.MentorStore.class), new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), mock(kr.timebar.diary.social.SocialService.class), mock(SupportScreenshots.class));
+            return new AdminService(users, store, tokens, ENCODER, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), new kr.timebar.diary.security.AdminTwoFactorProperties(), settings, mock(kr.timebar.diary.mentor.MentorStore.class), new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), mock(kr.timebar.diary.social.SocialService.class), mock(SupportScreenshots.class));
         }
     }
 
@@ -172,7 +172,7 @@ class AccountRowConcurrencyTest {
         var user = account(UserRole.USER);
         assertEquals("TOKEN_EXPIRED", overlapped(user, UserEntity::invalidateSessions, () -> settings.password(user.getId(), Map.of("currentPassword", OLD, "newPassword", NEXT), null, 0, null)));
         assertRow(user, OLD, 1, UserRole.USER, UserStatus.ACTIVE);
-        assertEquals(List.of(), tokens.findByUserIdOrderByCreatedAtDesc(user.getId()));
+        assertEquals(List.of(), tokens.findByUserIdAndRevokedAtIsNull(user.getId()));
     }
 
     @Test void profileSaveKeepsAPasswordChange() throws Exception {

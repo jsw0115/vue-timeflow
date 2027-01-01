@@ -101,7 +101,7 @@ export const SCREENS = [
   { id: 'SET-002', name: '환경 설정', type: 'All', role: '시작 구성/화면 밀도/표시 언어/포맷', domain: 'SET', domainLabel: '설정', phase: 1, pattern: 'form', existingPath: '/settings/env' },
   { id: 'SET-003', name: '테마/디자인', type: 'All', role: '테마/팔레트/스티커', domain: 'SET', domainLabel: '설정', phase: 1, pattern: 'form', existingPath: '/settings/theme' },
   { id: 'SET-004', name: '알림 설정', type: 'All', role: '푸시/이메일/DND, 카테고리별 개별 토글', domain: 'SET', domainLabel: '설정', phase: 1, pattern: 'form', existingPath: '/settings/notifications' },
-  { id: 'SET-005', name: '보안/계정', type: 'All', role: '비밀번호/소셜/기기관리/로그인기록(옵션)', domain: 'SET', domainLabel: '설정', phase: 1, pattern: 'form', existingPath: '/settings/security' },
+  { id: 'SET-005', name: '보안/계정', type: 'All', role: '2단계 인증/로그인 목록/로그아웃/회원 탈퇴', domain: 'SET', domainLabel: '설정', phase: 1, pattern: 'form', existingPath: '/settings/security' },
   { id: 'SET-006', name: '카테고리 설정', type: 'All', role: '카테고리/업무 하위', domain: 'SET', domainLabel: '설정', phase: 1, pattern: 'list-detail', existingPath: '/settings/category' },
   { id: 'SET-007', name: '데이터 관리', type: 'All', role: '백업/복원/내보내기/가져오기', domain: 'SET', domainLabel: '설정', phase: 2, pattern: 'form', existingPath: '/settings/data' },
   { id: 'SET-008', name: '고객지원', type: 'All', role: 'FAQ/1:1 문의/약관', domain: 'SET', domainLabel: '설정', phase: 1, pattern: 'list-detail', existingPath: '/settings/support' },

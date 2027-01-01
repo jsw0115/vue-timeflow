@@ -27,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
@@ -58,7 +59,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql",
+                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V23__login_session.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -78,7 +79,9 @@ class LoginSessionHttpTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
     @Autowired SettingsService settings;
+    @Autowired AdminTwoFactorStore twoFactor;
     @Autowired PlatformTransactionManager transactions;
+    private String userAgent;
 
     record Reply(int status, JsonNode body, String setCookie, Cookie cookie, String cacheControl) {
         JsonNode data() { return body.path("data"); }
@@ -90,13 +93,15 @@ class LoginSessionHttpTest {
     @BeforeEach void clean() {
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
         clock(Clock.systemDefaultZone());
-        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+        userAgent = null;
+        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "login_throttle", "admin_totp", "admin_recovery_code", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
 
     private Reply call(HttpMethod method, String path, String token, Object body, Cookie cookie, boolean https) throws Exception {
         var request = request(method, path).secure(https);
         if (token != null) request.header("Authorization", "Bearer " + token);
         if (cookie != null) request.cookie(cookie);
+        if (userAgent != null) request.header("User-Agent", userAgent);
         if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body));
         var response = mvc.perform(request).andReturn().getResponse();
         String text = response.getContentAsString(StandardCharsets.UTF_8);
@@ -211,14 +216,23 @@ class LoginSessionHttpTest {
         var other = member();
         var rotated = Instant.now().truncatedTo(ChronoUnit.MICROS);
         clock(Clock.fixed(rotated, ZoneId.systemDefault()));
-        String second = next(me.refresh());
+        var rotatedPair = refresh(me.refresh()).data();
+        String second = rotatedPair.path("refreshToken").asString(), access = rotatedPair.path("accessToken").asString();
         if (reused) assertEquals(second, next(me.refresh()));
         String third = next(second);
+        assertEquals(List.of(200, 200, 200), List.of(profile(me.access()), profile(access), profile(elsewhere.access())));
+        assertEquals(2, list(elsewhere.access()).size());
+        jdbc.update("UPDATE login_session SET last_seen_utc=? WHERE user_id=?", LONG_AGO, me.id());
 
         clock(Clock.fixed(rotated.plusSeconds(120), ZoneId.systemDefault()));
         assertEquals(401, refresh(me.refresh()).status());
 
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM refresh_token WHERE device_id=? AND rev_utc IS NULL", Integer.class, family(me.refresh())));
+        // 그 로그인은 여기서 끝난다: access 토큰이 바로 막히고 목록에서 빠지며 마지막 이용도 바뀌지 않는다
+        assertEquals(List.of(401, 401, 200, 200), List.of(profile(me.access()), profile(access), profile(elsewhere.access()), profile(other.access())));
+        var left = list(elsewhere.access());
+        assertEquals(List.of(tokenId(elsewhere.refresh())), left.stream().map(row -> row.path("id").asString()).toList());
+        assertEquals(LONG_AGO, seenAt(me.refresh()));
         dead(third);
         next(elsewhere.refresh());
         next(other.refresh());
@@ -230,6 +244,170 @@ class LoginSessionHttpTest {
         clock(Clock.fixed(Instant.now().truncatedTo(ChronoUnit.SECONDS).plusNanos(999_999_700), ZoneId.systemDefault()));
         String second = next(me.refresh());
         assertEquals(second, next(me.refresh()));
+    }
+
+    // --- 로그인마다 한 줄 ---
+
+    private static final String CHROME_MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+            SAFARI_IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1";
+    private static final java.time.LocalDateTime LONG_AGO = java.time.LocalDateTime.of(2026, 1, 2, 3, 4, 5);
+
+    private Map<String, Object> loginRow(String refreshToken) { return jdbc.queryForMap("SELECT * FROM login_session WHERE family_id=?", family(refreshToken)); }
+    private void longAgo() { jdbc.update("UPDATE login_session SET created_utc=?, last_seen_utc=?", LONG_AGO, LONG_AGO); }
+    private java.time.LocalDateTime seenAt(String refreshToken) { return jdbc.queryForObject("SELECT last_seen_utc FROM login_session WHERE family_id=?", java.time.LocalDateTime.class, family(refreshToken)); }
+    private java.time.LocalDateTime signedInAt(String refreshToken) { return jdbc.queryForObject("SELECT created_utc FROM login_session WHERE family_id=?", java.time.LocalDateTime.class, family(refreshToken)); }
+
+    private List<JsonNode> list(String access) throws Exception {
+        var reply = call(HttpMethod.GET, "/api/user/sessions", access, null);
+        assertEquals(200, reply.status(), reply.body().toString());
+        var rows = new ArrayList<JsonNode>(); reply.data().forEach(rows::add);
+        return rows;
+    }
+    private String tokenId(String refreshToken) { return jdbc.queryForObject("SELECT id FROM refresh_token WHERE tok_hash=?", String.class, TokenHashSupporter.sha256Hex(refreshToken)); }
+
+    @Test void theListHasOneRowPerLogin() throws Exception {
+        userAgent = CHROME_MAC;
+        var me = member();
+        userAgent = SAFARI_IPHONE;
+        var phone = signedIn(me.email());
+        member();
+        String second = next(me.refresh());
+        next(second);
+
+        var rows = list(phone.access());
+
+        assertEquals(List.of(true, false), rows.stream().map(row -> row.path("current").asBoolean()).toList());
+        assertEquals(List.of("SAFARI IOS", "CHROME MACOS"), rows.stream().map(row -> row.path("client").asString() + " " + row.path("platform").asString()).toList());
+        for (var row : rows) {
+            assertEquals(java.util.Set.of("id", "client", "platform", "signedInAt", "lastSeenAt", "current"), new HashSet<>(row.propertyNames()));
+            for (String time : List.of("signedInAt", "lastSeenAt")) {
+                String text = row.path(time).asString();
+                assertTrue(text.endsWith("Z") && Duration.between(Instant.parse(text), Instant.now()).abs().toMinutes() < 2, text);
+            }
+        }
+        for (String raw : List.of("Mozilla", "127.0.0.1")) assertFalse(rows.toString().contains(raw), raw);
+        assertEquals(tokenId(phone.refresh()), rows.get(0).path("id").asString());
+    }
+
+    @Test void theListShowsThisLoginThenTheMostRecentlyUsed() throws Exception {
+        var me = member(); var first = signedIn(me.email()); var second = signedIn(me.email()); var unknown = signedIn(me.email());
+        for (var login : List.of(Map.entry(me, 1), Map.entry(first, 3), Map.entry(second, 2)))
+            jdbc.update("UPDATE login_session SET last_seen_utc=? WHERE family_id=?", LONG_AGO.plusDays(login.getValue()), family(login.getKey().refresh()));
+        jdbc.update("DELETE FROM login_session WHERE family_id=?", family(unknown.refresh()));
+
+        assertEquals(java.util.stream.Stream.of(me, first, second, unknown).map(login -> tokenId(login.refresh())).toList(),
+                list(me.access()).stream().map(row -> row.path("id").asString()).toList());
+    }
+
+    /** 표가 생기기 전부터 있던 로그인은 이름과 시각을 모른다. 갱신하면 로그인 시각만 빈 채 채워진다. */
+    @Test void aLoginFromBeforeTheTableIsListedAsUnknown() throws Exception {
+        userAgent = CHROME_MAC;
+        var me = member();
+        jdbc.update("DELETE FROM login_session");
+        jdbc.update("INSERT INTO refresh_token(id,user_id,tok_hash,exp_utc,c_at) VALUES ('no-family',?,'no-family-hash',?,CURRENT_TIMESTAMP)", me.id(), java.time.LocalDateTime.now().plusDays(1));
+
+        for (var row : list(me.access())) {
+            assertEquals(List.of("OTHER", "OTHER"), List.of(row.path("client").asString(), row.path("platform").asString()));
+            assertTrue(row.path("signedInAt").isNull() && row.path("lastSeenAt").isNull(), row.toString());
+        }
+        assertEquals(List.of(true, false), list(me.access()).stream().map(row -> row.path("current").asBoolean()).toList());
+
+        next(me.refresh());
+        var row = list(me.access()).get(0);
+        assertEquals("CHROME", row.path("client").asString());
+        assertTrue(row.path("signedInAt").isNull() && !row.path("lastSeenAt").isNull(), row.toString());
+        assertEquals(204, call(HttpMethod.DELETE, "/api/user/sessions/no-family", me.access(), null).status());
+        assertEquals(1, list(me.access()).size());
+    }
+
+    @Test void anExpiredLoginIsNotListed() throws Exception {
+        var me = member(); var expired = signedIn(me.email());
+        jdbc.update("UPDATE refresh_token SET exp_utc=? WHERE device_id=?", java.time.LocalDateTime.now().minusDays(1), family(expired.refresh()));
+        assertEquals(List.of(tokenId(me.refresh())), list(me.access()).stream().map(row -> row.path("id").asString()).toList());
+    }
+
+    /** 끊은 로그인은 다음 요청부터 401이다. 갱신으로 바뀐 옛 ID로 끊어도 같다. */
+    @ParameterizedTest(name = "{index}") @ValueSource(booleans = {false, true})
+    void aLoginThatWasSignedOutIsRefusedFromItsNextRequest(boolean byTheOldId) throws Exception {
+        var me = member(); var phone = signedIn(me.email()); var stranger = member();
+        String id = tokenId(phone.refresh()), second = next(phone.refresh());
+        assertEquals(200, profile(phone.access()), "갱신한 뒤에도 앞서 받은 access 토큰은 만료까지 통한다");
+
+        assertEquals(404, call(HttpMethod.DELETE, "/api/user/sessions/" + id, stranger.access(), null).status());
+        assertEquals(404, call(HttpMethod.DELETE, "/api/user/sessions/none", me.access(), null).status());
+        assertEquals(200, profile(phone.access()));
+        assertEquals(204, call(HttpMethod.DELETE, "/api/user/sessions/" + (byTheOldId ? id : tokenId(second)), me.access(), null).status());
+
+        assertEquals(List.of(401, 200, 200), List.of(profile(phone.access()), profile(me.access()), profile(stranger.access())));
+        assertEquals(1, list(me.access()).size());
+        dead(second);
+    }
+
+    @Test void aSignedOutAccessTokenIsRefused() throws Exception {
+        var me = member(); var elsewhere = signedIn(me.email());
+        succeeds(logout(me.refresh(), null));
+        assertEquals(List.of(401, 200), List.of(profile(me.access()), profile(elsewhere.access())));
+    }
+
+    @Test void aSignInLeavesOneRowWithNamesOnly() throws Exception {
+        userAgent = CHROME_MAC;
+        var me = member();
+
+        var row = loginRow(me.refresh());
+        assertEquals(List.of(me.id(), "CHROME", "MACOS"), List.of(row.get("user_id"), row.get("client"), row.get("platform")));
+        assertEquals(row.get("created_utc"), row.get("last_seen_utc"));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_session", Integer.class));
+        // 버전 같은 원문은 담을 칸 자체가 없어야 한다. 숫자로 찾으면 ID·시각에 우연히 걸린다.
+        assertEquals(java.util.Set.of("user_id", "family_id", "client", "platform", "created_utc", "last_seen_utc"),
+                row.keySet().stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).collect(java.util.stream.Collectors.toSet()));
+        for (Object value : row.values()) for (String raw : List.of("Mozilla", "127.0.0.1")) assertFalse(String.valueOf(value).contains(raw), raw);
+    }
+
+    @Test void aRefreshChangesTheLastUseOnly() throws Exception {
+        userAgent = CHROME_MAC;
+        var me = member();
+        longAgo();
+        userAgent = SAFARI_IPHONE;
+
+        String second = next(me.refresh());
+
+        assertEquals(LONG_AGO, signedInAt(second));
+        assertTrue(seenAt(second).isAfter(LONG_AGO));
+        assertEquals("CHROME", loginRow(second).get("client"));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_session", Integer.class));
+    }
+
+    @Test void aRefusedRefreshKeepsTheLastUse() throws Exception {
+        var me = member();
+        var rotated = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        clock(Clock.fixed(rotated, ZoneId.systemDefault()));
+        String second = next(me.refresh());
+        next(second);
+        longAgo();
+
+        dead(me.refresh());
+        assertEquals(LONG_AGO, seenAt(me.refresh()));
+        clock(Clock.fixed(rotated.plusSeconds(120), ZoneId.systemDefault()));
+        dead(me.refresh());
+        assertEquals(LONG_AGO, seenAt(me.refresh()));
+
+        var closed = member();
+        longAgo();
+        jdbc.update("UPDATE users SET wd_req_utc=? WHERE id=?", java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusDays(31)), closed.id());
+        clock(Clock.systemDefaultZone());
+        assertEquals(403, refresh(closed.refresh()).status());
+        assertEquals(LONG_AGO, seenAt(closed.refresh()));
+    }
+
+    @Test void aLoginFromBeforeTheTableGetsARowOnItsNextRefresh() throws Exception {
+        var me = member();
+        jdbc.update("DELETE FROM login_session");
+        userAgent = SAFARI_IPHONE;
+
+        String second = next(me.refresh());
+
+        assertNull(signedInAt(second));
+        assertEquals(List.of("SAFARI", "IOS"), List.of(loginRow(second).get("client"), loginRow(second).get("platform")));
     }
 
     @Test void logoutWithAnAlreadyRotatedTokenEndsThatLoginOnly() throws Exception {
@@ -635,7 +813,35 @@ class LoginSessionHttpTest {
         assertEquals(401, refresh(value).status());
     }
 
-    // --- 관리자 2단계 인증을 끈 서버 ---
+    // --- 관리자 2단계 인증을 끄고 키도 없는 서버 ---
+
+    /** 등록한 일반 사용자는 복구 코드로만 들어온다. */
+    @Test void withoutAKeyARegisteredUserSignsInWithARecoveryCodeOnly() throws Exception {
+        var me = member();
+        twoFactor.savePending(me.id(), new TwoFactorSecrets("fake-test-only-two-factor-key-32-bytes").encrypt(TwoFactorSecrets.newSecret()));
+        twoFactor.register(me.id(), 0);
+        var codes = TwoFactorSecrets.newRecoveryCodes();
+        twoFactor.replaceRecoveryCodes(me.id(), codes);
+
+        var first = login(me.email(), PASSWORD, null);
+        assertEquals("code", first.data().path("twoFactor").asString());
+        assertTrue(first.data().path("accessToken").isMissingNode());
+        assertNull(first.cookie());
+        String challenge = first.data().path("challenge").asString();
+        assertEquals(503, call(HttpMethod.POST, "/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", "000000")).status());
+        var done = call(HttpMethod.POST, "/api/auth/2fa/verify", null, Map.of("challenge", challenge, "recoveryCode", codes.get(0)));
+        assertEquals(200, done.status(), done.message());
+        String access = done.data().path("accessToken").asString();
+        assertEquals(200, profile(access));
+
+        var state = call(HttpMethod.GET, "/api/user/2fa", access, null).data();
+        assertEquals(List.of(true, true, false), List.of(state.path("enrolled").asBoolean(), state.path("required").asBoolean(), state.path("available").asBoolean()));
+        assertEquals(503, call(HttpMethod.POST, "/api/user/2fa/setup", access, Map.of("currentPassword", PASSWORD, "recoveryCode", codes.get(1))).status());
+        assertEquals(503, call(HttpMethod.POST, "/api/user/2fa/confirm", access, Map.of("code", "000000")).status());
+        var off = call(HttpMethod.POST, "/api/user/2fa/disable", access, Map.of("currentPassword", PASSWORD, "recoveryCode", codes.get(1)));
+        assertEquals(200, off.status(), off.message());
+        assertEquals("", login(me.email(), PASSWORD, null).data().path("twoFactor").asString(""));
+    }
 
     @Test void disabledServerBehavesAsBefore() throws Exception {
         var boss = superAdmin(); // 비밀번호만으로 토큰과 기기 표시를 바로 받는다
@@ -644,14 +850,18 @@ class LoginSessionHttpTest {
         assertEquals(200, call(HttpMethod.GET, "/api/admin/stats", boss.access(), null).status());
         var state = call(HttpMethod.GET, "/api/admin/2fa", boss.access(), null);
         assertEquals("{\"enabled\":false,\"locked\":false,\"recoveryLeft\":0}", mapper.writeValueAsString(new java.util.TreeMap<>(mapper.convertValue(state.data(), Map.class))));
-        for (String step : List.of("setup", "confirm", "verify")) {
-            for (var reply : List.of(call(HttpMethod.POST, "/api/auth/2fa/" + step, null, Map.of("challenge", "x", "code", "000000")), call(HttpMethod.POST, "/api/admin/2fa/" + step, boss.access(), Map.of()))) {
-                assertEquals(503, reply.status(), step);
-                assertEquals("이 서버에서는 2단계 인증을 쓰지 않아요.", reply.message());
-            }
+        for (String path : List.of("/api/auth/2fa/setup", "/api/auth/2fa/confirm", "/api/admin/2fa/setup", "/api/admin/2fa/confirm", "/api/admin/2fa/verify")) {
+            var reply = call(HttpMethod.POST, path, path.startsWith("/api/admin") ? boss.access() : null, path.startsWith("/api/admin") ? Map.of() : Map.of("challenge", "x", "code", "000000"));
+            assertEquals(503, reply.status(), path);
+            assertEquals("이 서버에서는 2단계 인증을 쓰지 않아요.", reply.message());
         }
+        // 등록한 일반 사용자도 쓰는 경로라 확인표를 본다
+        assertEquals(401, call(HttpMethod.POST, "/api/auth/2fa/verify", null, Map.of("challenge", "x", "code", "000000")).status());
         assertEquals(503, call(HttpMethod.POST, "/api/admin/2fa/recovery-codes", boss.access(), Map.of("password", PASSWORD)).status());
-        assertEquals(503, call(HttpMethod.POST, "/api/admin/users/" + superAdmin().id() + "/2fa-reset", boss.access(), Map.of("currentPassword", PASSWORD)).status());
+        // 초기화는 스위치와 키를 보지 않는다
+        var other = superAdmin();
+        assertEquals(200, call(HttpMethod.POST, "/api/admin/users/" + other.id() + "/2fa-reset", boss.access(), Map.of("currentPassword", PASSWORD)).status());
+        assertEquals(401, profile(other.access()));
         assertFalse(call(HttpMethod.GET, "/api/admin/policy", boss.access(), null).data().path("adminTwoFactor").asBoolean(true));
     }
 }

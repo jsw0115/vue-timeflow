@@ -71,7 +71,7 @@ class AdminCreateUserConcurrencyTest {
         @Bean FeatureStore store(JdbcTemplate jdbc) { return Mockito.spy(new FeatureStore(jdbc, new ObjectMapper())); }
         @Bean UserRoleStore roles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
         @Bean SettingsService settings(FeatureStore store, UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles) {
-            return new SettingsService(store, users, new BCryptPasswordEncoder(4), new PasswordPolicy(), tokens, throttles, mock(AuthService.class));
+            return new SettingsService(store, users, new BCryptPasswordEncoder(4), new PasswordPolicy(), tokens, throttles, mock(AuthService.class), mock(LoginSessionStore.class), mock(TwoFactorCodes.class));
         }
         @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles, SettingsService settings) {
             var bcrypt = new BCryptPasswordEncoder(4);
@@ -82,7 +82,7 @@ class AdminCreateUserConcurrencyTest {
                 }
                 @Override public boolean matches(CharSequence raw, String encoded) { return bcrypt.matches(raw, encoded); }
             };
-            return new AdminService(users, store, tokens, encoder, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), settings, mock(kr.timebar.diary.mentor.MentorStore.class), new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), mock(kr.timebar.diary.social.SocialService.class), mock(SupportScreenshots.class));
+            return new AdminService(users, store, tokens, encoder, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), new kr.timebar.diary.security.AdminTwoFactorProperties(), settings, mock(kr.timebar.diary.mentor.MentorStore.class), new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), mock(kr.timebar.diary.social.SocialService.class), mock(SupportScreenshots.class));
         }
     }
 

@@ -26,7 +26,7 @@ class LoginUnknownEmailTest {
         PasswordEncoder encoder = spy(new BCryptPasswordEncoder(4));
         var throttle = new LoginThrottleEntity(ThrottleKeyType.EMAIL, "none@example.test");
         when(throttles.findForUpdate(eq(ThrottleKeyType.EMAIL), any())).thenReturn(Optional.of(throttle));
-        var auth = new AuthService(users, mock(RefreshTokenRepository.class), throttles, encoder, new PasswordPolicy(), mock(JwtTokenProvider.class), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class));
+        var auth = new AuthService(users, mock(RefreshTokenRepository.class), throttles, encoder, new PasswordPolicy(), mock(JwtTokenProvider.class), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class), mock(LoginSessionStore.class));
 
         var failure = assertThrows(ApiException.class, () -> auth.login(new LoginRequest("none@example.test", "whatever-1")));
 

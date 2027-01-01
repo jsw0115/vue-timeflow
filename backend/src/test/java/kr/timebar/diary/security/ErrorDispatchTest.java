@@ -41,6 +41,7 @@ class ErrorDispatchTest {
             return new JwtTokenProvider(properties);
         }
         @Bean UserRepository users() { return mock(UserRepository.class); }
+        @Bean kr.timebar.diary.auth.RefreshTokenRepository refreshTokens() { return mock(kr.timebar.diary.auth.RefreshTokenRepository.class); }
     }
 
     @LocalServerPort int port;

@@ -46,7 +46,7 @@ public class UserProfileController {
         return ApiResponse.ok(service.export(CurrentUser.id()));
     }
     @GetMapping("/sessions")
-    public ApiResponse<?> sessions() { return ApiResponse.ok(service.sessions(CurrentUser.id())); }
+    public ApiResponse<?> sessions() { return ApiResponse.ok(service.sessions(CurrentUser.id(), CurrentUser.principal().sid())); }
     @DeleteMapping("/sessions/{id}")
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
     @Transactional(isolation = Isolation.READ_COMMITTED) // 안쪽 서비스의 격리 수준은 바깥 트랜잭션을 따른다
