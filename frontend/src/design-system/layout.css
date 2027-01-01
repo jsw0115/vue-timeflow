@@ -69,14 +69,6 @@
    600 이상은 막대 대신 헤더 칩이다 ---------- */
 .app-shell > .tb-recording[data-placement="bar"] { order: 1; flex: none; min-height: var(--tabbar-h); }
 .app-shell .tb-recording[data-placement="chip"] { display: none; }
-/* 390 미만 영어는 한 줄에 제목 자리가 남지 않고 320은 "Stop recording"이 잘린다. 좁은 막대는 높이 56 안에서 두 줄(상태 / 경과·제목)로 쓴다 */
-@media (max-width: 389.98px) {
-  .app-shell > .tb-recording[data-placement="bar"] { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-content: center; row-gap: 0; }
-  .app-shell > .tb-recording[data-placement="bar"] .tb-recording-state { grid-area: 1 / 2 / 2 / 4; }
-  .app-shell > .tb-recording[data-placement="bar"] .num { grid-area: 2 / 2; font-size: var(--t-label-size); line-height: var(--t-label-line); }
-  .app-shell > .tb-recording[data-placement="bar"] .tb-recording-title { grid-area: 2 / 3; }
-  .app-shell > .tb-recording[data-placement="bar"] .tb-recording-stop { grid-area: 1 / 4 / 3 / 5; }
-}
 /* 채팅 화면(헤더 없음)의 칩은 본문 맨 위 왼쪽에 내용 폭으로 둔다 */
 .app-shell .chat-recording { align-self: flex-start; margin-bottom: var(--sp-12); }
 
