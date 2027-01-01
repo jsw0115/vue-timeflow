@@ -5,7 +5,7 @@ import { reactive, watch } from 'vue'
 import { LEGACY_PATHS, MAX_FAVORITES, NOT_PINNABLE, cleanFavorites, moveFavorite, pinnableItems, toggleFavorite } from '../features/nav/favorites.mjs'
 import { LOCAL_KEYS, readLocalJson, writeLocalJson } from './startLocal.js'
 
-// /events/dday는 메뉴에서 빠졌지만 화면은 남았다. 고정해 둔 사용자는 그 화면으로 가는 링크가 있는 /dday로 옮긴다
+// /events/dday는 D-Day 화면의 표 보기가 됐다. 고정해 둔 사용자는 /dday로 옮긴다
 const ALIASES = { ...LEGACY_PATHS, '/events/dday': '/dday' }
 let groupsGiven = []
 let pinnable = []

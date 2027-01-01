@@ -83,10 +83,10 @@ test('설정 내 메뉴 목록은 숨긴 고정 항목도 상태 글자와 빼�
   assert.deepEqual(store.navFavorites.paths, ['/focus/together', ...visible])
   assert.match(read('views/settings/SettingsMenuView.vue'), /\[data-remove\][^{]*\{[^}]*min-height: var\(--hit-min\)/)
 })
-test('리다이렉트는 쿼리를 유지하고, /events/dday는 리다이렉트하지 않는다', () => {
+test('리다이렉트는 쿼리를 유지하고, /events/dday는 표 보기로 간다', () => {
   const r = router.getRoutes().find(x => x.path === '/chat/mentions')
   assert.deepEqual(r.redirect({ query: { q: '1' } }), { path: '/mentions', query: { q: '1' } })
-  assert.ok(router.getRoutes().find(x => x.path === '/events/dday').components)
+  assert.deepEqual(router.getRoutes().find(x => x.path === '/events/dday').redirect({ query: {} }), { path: '/dday', query: { view: 'table' } })
 })
 test('/more와 catch-all(마지막)', () => {
   const list = router.options.routes.flatMap(function f(r) { return [r, ...(r.children ?? []).flatMap(f)] }).map(r => r.path)

@@ -974,7 +974,6 @@ export const EN = {
   "날짜,내용,금액": "date,description,amount",
   "순서의 CSV로 저장한 뒤 올려주세요. 파일은 브라우저에서만 처리되고 서버로 전송되지 않아요.": ", then upload it. The file is processed only in your browser and isn't sent to the server.",
   "‘{title}’ D-Day를 삭제할까요?": "Delete the D-Day \"{title}\"?",
-  "D-Day 화면과 같은 목록이에요": "Same list as the D-Day page",
   "+ 새 D-Day": "+ New D-Day",
   "이름·분류 검색": "Search names and categories",
   "알림": "Reminders",
@@ -4041,7 +4040,9 @@ export const EN = {
   // 메뉴 모델·더보기·숨긴 화면·찾을 수 없음(UI 개편 T4a)
   "D-Day 관리": "Manage D-Days",
   "중요한 날짜를 관리해요": "Manage important dates",
-  "표로 관리": "Manage as table",
+  "D-Day 보기": "D-Day view",
+  "카드": "Cards",
+  "표": "Table",
   "고정 항목": "Pinned",
   "도움말·문의": "Help & contact",
   "약관·정책": "Terms & policies",
