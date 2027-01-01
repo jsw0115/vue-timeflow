@@ -11,6 +11,8 @@ export const KEPT_FIELDS = {
   diary: ['title', 'date', 'body', 'tags', 'mood'],
   task: ['title', 'body', 'date', 'dueTime', 'category', 'priority', 'subtasks'],
   dday: ['title', 'body', 'date', 'category'],
+  // inputs는 수정 범위마다의 입력이다. 안의 칸은 화면이 scheduleStore의 FIELDS로 고른다
+  event: ['scope', 'occurrence', 'inputs'],
 }
 
 /**

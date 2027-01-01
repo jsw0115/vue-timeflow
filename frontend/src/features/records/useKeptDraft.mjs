@@ -31,12 +31,12 @@ const sameText = (data, saved) => Object.keys(saved).every((key) => JSON.stringi
 
 /**
  * name은 KEPT_FIELDS의 이름이다.
- * id()는 기록 ID, 새 입력이면 null, 편집 창이 닫혀 있으면 undefined다. path()·label()은 항목의 주소와 제목이다.
+ * id()는 기록 ID, 새 입력이면 null, 편집 창이 닫혀 있으면 undefined다. 로그인한 채 창을 닫으면 보관한 것도 지운다. path()·label()은 항목의 주소와 제목이다.
  * read(slot)은 손대지 않았으면 null, 아니면 { data, base, sent }다. sent는 createResender의 pending이다.
  * ready()는 지금 계정의 불러오기가 끝났는가, fill(entry, slot)은 채웠으면 true, 기록이 지워졌으면 'gone', 최신 기록이 이미 보관한 것과 같으면 'saved'다. 창을 열어야 하면 fill이 연다.
  * slot은 이 새 입력의 임시 ID다. createResender의 자리로 쓴다. fill은 다른 글이 적힌 화면에서도 버리기를 고른 뒤에는 불리므로 모두 덮어 채운다.
  * clear()는 로그인이 끝나며 이 화면의 글을 보관했을 때 부른다. 다시 로그인하기 전에는 보이지 않게 화면의 글을 비운다.
- * guard가 참이면 나가기·새로 고침 확인을 단다.
+ * guard가 참이면 나가기·새로 고침 확인을 달고, 'unload'면 새로 고침 확인만 단다.
  */
 export function useKeptDraft(name, { id, path, label, read, ready = () => true, fill, clear = () => {}, guard = false }) {
   // 새 입력은 창마다 다른 임시 ID로 구분한다. 보관한 새 입력을 채우면 그 ID를 이어받는다
@@ -124,7 +124,9 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
   })
 
   // 로그인이 끝난 뒤 비우지 않은 화면의 글은 여기서 보관한 항목과 같은 입력이다. 채운 것과 같이 저장·버리기에서 지운다
-  watch([() => kept.account, key], ([account, own], [, last]) => {
+  watch([() => kept.account, key], ([account, own], [before, last]) => {
+    // 로그인한 채 편집 창이 닫혔다. 저장했거나 버린 것이라 보관한 것도 지운다
+    if (account && account === before && last && !own) discard()
     if (own !== last) taken = ''
     else if (!account && keptAtEnd(own)) { taken = own; clear() } else if (!account) taken = ''
   }, { flush: 'sync' })
@@ -186,9 +188,11 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
       discard()
       return true
     }
-    onBeforeRouteLeave(leave)
-    // 주소의 # 뒤만 바뀌면 입력은 그대로다. 질의는 기록을 고르는 화면이 있어 묻는다
-    onBeforeRouteUpdate((to, from) => to.fullPath.split('#')[0] === from.fullPath.split('#')[0] || leave(to))
+    if (guard !== 'unload') {
+      onBeforeRouteLeave(leave)
+      // 주소의 # 뒤만 바뀌면 입력은 그대로다. 질의는 기록을 고르는 화면이 있어 묻는다
+      onBeforeRouteUpdate((to, from) => to.fullPath.split('#')[0] === from.fullPath.split('#')[0] || leave(to))
+    }
     const unload = (event) => {
       if (!dirty()) return
       event.preventDefault()

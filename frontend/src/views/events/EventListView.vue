@@ -8,6 +8,10 @@ import { createSaveState } from '../../features/records/saveState.mjs'
 import { opening, reportFailedDelete, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
 import { session } from '../../features/auth/session.js'
 import { reveal } from '../../composables/reveal.js'
+import { saveResult } from '../../features/records/resend.mjs'
+import { FIELDS, scheduleBody } from '../../features/records/scheduleStore.mjs'
+import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import StorageNote from '../../components/StorageNote.vue'
@@ -226,8 +230,9 @@ function resetDrafts(e = active.value) {
   occurrenceDraft.value = { title: changed.title ?? e.title, startTime: changed.startTime ?? e.startTime, endTime: changed.endTime ?? e.endTime }
   pristine.value = snapshot()
 }
+const shown = () => ({ base: base.value, detail: detailDraft.value, occurrence: occurrenceDraft.value, tailDraft: tailDraft.value, filledRule, filledStart, pristine: pristine.value })
 function selectScope(id) {
-  if (snapshot() !== pristine.value) stash.value[scope.value] = { base: base.value, detail: detailDraft.value, occurrence: occurrenceDraft.value, tailDraft: tailDraft.value, filledRule, filledStart, pristine: pristine.value }
+  if (snapshot() !== pristine.value) stash.value[scope.value] = shown()
   scope.value = id
   const mine = stash.value[id]
   delete stash.value[id]
@@ -262,7 +267,7 @@ function openDetail(date = '', kept) {
   occurrenceDate.value = isRepeating(event) && date ? date : ''
   scope.value = kept?.scope ?? (occurrenceDate.value ? 'this' : 'all')
   resetDrafts(event)
-  if (kept) { detailDraft.value = kept.detail; occurrenceDraft.value = kept.occurrence }
+  if (kept?.detail) { detailDraft.value = kept.detail; occurrenceDraft.value = kept.occurrence }
   attendeeKeyword.value = ''
   showDetailModal.value = true
 }
@@ -320,6 +325,8 @@ onBeforeRouteLeave(async () => {
     return (await mayLeave(deleting ? removeMessage.value : '')) || !alive || !showDetailModal.value
   } finally { held = false }
 })
+// 위에서 떠나도 된다고 했을 때만 온다. 저장하는 중이면 결과를 보고 지운다
+onBeforeRouteLeave(() => { if (saving.state.status !== 'saving') keptDraft.discard() })
 // keepMine은 비교 화면을 지우기 전에 묻는다. 이어지는 run이 같은 것을 다시 묻지 않게 한다
 let asked = false
 async function run(task, retry, key) {
@@ -333,7 +340,9 @@ async function run(task, retry, key) {
   splitNotice.value = ''
   const opened = base.value, owner = session.userId, again = !!followingSplit.value
   const input = { base: opened, draft: scope.value === 'this' ? occurrenceDraft.value : detailDraft.value, scope: scope.value, date: occurrenceDate.value, detail: detailDraft.value, occurrence: occurrenceDraft.value, act: key }
+  const finish = keptDraft.begin(again ? pendingTail() : null)
   const result = await saving.run(task)
+  finish(result.ok ? 'saved' : saveResult(result.error, { keyed: again }))
   if (!stillOpen(opened, saving)) {
     if (!result.ok) reportFailedSave({ key: 'event:' + opened.id, name: opened.title, owner, error: result.error, input, store: eventStore, retry: task, open: () => router.push('/events'), again })
     return
@@ -349,6 +358,12 @@ async function run(task, retry, key) {
     if (lost.value) void reveal(splitNote)
   } else void reveal(saveNote)
 }
+const valuesOf = (d) => ({ ...d, title: d.title.trim(), date: d.startDate + ' ' + d.startTime, time: d.startTime, tag: d.category, attendeeIds: [...d.attendeeIds], recurrence: makeRecurrence(d.recurrence) })
+/** 보내는 중이거나 결과를 모르는 나누기. 다른 범위를 보고 있어도 "이 회차부터"의 입력과 견준다. */
+function pendingTail() {
+  const d = scope.value === 'following' ? detailDraft.value : stash.value.following?.detail
+  return d ? eventStore.pendingSplit(base.value.id, { version: base.value.version, date: occurrenceDate.value, tail: valuesOf(d) }) : null
+}
 function saveDetail() {
   if (!active.value || eventError(detailDraft.value)) return
   if (cannotSplit.value) {
@@ -356,8 +371,7 @@ function saveDetail() {
     void reveal(splitNote)
     return
   }
-  const d = detailDraft.value
-  const values = { ...d, title: d.title.trim(), date: d.startDate + ' ' + d.startTime, time: d.startTime, tag: d.category, attendeeIds: [...d.attendeeIds], recurrence: makeRecurrence(d.recurrence) }
+  const values = valuesOf(detailDraft.value)
   const split = followingSplit.value, from = base.value, date = occurrenceDate.value
   // 원래 반복은 회차 전날 끝내고, 이 회차부터는 새 일정으로 잇는다
   run(async () => (split ? { created: (await eventStore.split(from, split.head, values, date)).tail } : eventStore.update(from, values)), saveDetail, 'save')
@@ -466,6 +480,7 @@ function useLatest() {
   saving.reset()
   settle(removing)
   resetDrafts()
+  if (!typed()) keptDraft.discard()
   explainMisfit(true)
 }
 const removeMessage = computed(() => {
@@ -521,6 +536,46 @@ async function sendRemove(target) {
   closeDetail()
   activeId.value = events.value[0]?.id
 }
+// 로그인이 만료되면 적던 내용을 범위마다 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343). 참석자는 계정 ID만 담는다
+const pick = (row) => Object.fromEntries(FIELDS.filter((key) => row[key] !== undefined).map((key) => [key, key === 'attendeeIds' ? scheduleBody(row).attendeeIds : row[key]]))
+const keptDraft = useKeptDraft('event', {
+  id: () => (showDetailModal.value ? base.value.id : undefined),
+  path: () => '/events',
+  label: () => (scope.value === 'this' ? occurrenceDraft.value : detailDraft.value).title.trim() || base.value.title,
+  read() {
+    if (!typed()) return null
+    const inputs = Object.entries({ ...stash.value, [scope.value]: shown() }).map(([key, { base: from, detail, occurrence, tailDraft: tail }]) => [key, { base: { id: from.id, version: from.version, ...pick(from) }, detail: pick(detail), occurrence, tail }])
+    return { data: { scope: scope.value, occurrence: occurrenceDate.value, inputs: Object.fromEntries(inputs) }, base: base.value, sent: pendingTail() }
+  },
+  ready: () => eventStore.state.loaded,
+  fill({ data, sent }) {
+    const { scope: own, occurrence, inputs } = data, row = events.value.find((e) => e.id === inputs[own].base.id)
+    if (!row) return 'gone'
+    activeId.value = row.id
+    openDetail(occurrence, { base: { ...row, ...inputs[own].base }, scope: own })
+    // 보던 범위를 마지막에 채운다. 나머지는 범위를 바꿀 때처럼 들고 있는다
+    for (const id of [...Object.keys(inputs).filter((key) => key !== own), own]) {
+      scope.value = id
+      base.value = { ...row, ...inputs[id].base }
+      resetDrafts(base.value)
+      Object.assign(detailDraft.value, inputs[id].detail)
+      Object.assign(occurrenceDraft.value, inputs[id].occurrence)
+      tailDraft.value = inputs[id].tail
+      if (id !== own) stash.value[id] = shown()
+    }
+    if (sent) eventStore.restoreSplit(row.id, sent)
+    return true
+  },
+  clear() {
+    showDetailModal.value = false
+    base.value = conflict.value = null
+    stash.value = {}
+    occurrenceDate.value = ''
+    detailDraft.value = { title: '', category: '', color: '', attendeeIds: [] }
+    occurrenceDraft.value = { title: '', startTime: '', endTime: '' }
+  },
+  guard: 'unload',
+})
 // 캘린더에서 /events?id=…&occurrence=YYYY-MM-DD로 오면 그 일정(반복이면 그 회차)을 연다. 실제 회차가 아닌 날짜는 반복 전체로 연다
 // 로그인 상태에서는 목록을 불러온 뒤에 열 수 있어 목록 길이도 본다. 이미 연 일정이면 다시 열지 않는다
 watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id, occurrence]) => {
@@ -596,6 +651,7 @@ watch([opening, events], ([key]) => {
   </div>
 
 <TbModal v-if="showDetailModal" :title="occurrenceDate ? tr('일정 회차') : tr('일정 상세')" :edit-resource="'event:' + activeId" :locked="locked" :dirty="!locked && typed()" @close="closeDetail">
+    <KeptNotice :draft="keptDraft" />
     <template v-if="occurrenceDate">
       <p>{{ tr('{date} ({day}) 회차예요.', { date: occurrenceDate, day: weekdayOf(occurrenceDate) }) }}</p>
       <div class="segmented-tab" role="group" :aria-label="tr('수정 범위')">
