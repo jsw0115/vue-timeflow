@@ -17,7 +17,7 @@ import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import { createSaveState, saveFailureMessage } from '../../features/records/saveState.mjs'
 import { createSender, saveResult } from '../../features/records/resend.mjs'
-import { editMade, refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import { editMade, mergePicks, refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { session } from '../../features/auth/session.js'
 import {
   workPrivacy, VISIBILITY, isPortfolioShared, togglePortfolioShared, logAccess,
@@ -432,6 +432,8 @@ const portfolioCompareRows = computed(() => {
   ]
 })
 function keepMyPortfolio() {
+  // 근거는 비교 표에 없다
+  portfolioEditor.value.draft.activityIds = mergePicks(portfolioEditor.value.base.activityIds, portfolioEditor.value.draft.activityIds, portfolioConflict.value.latest.activityIds)
   portfolioEditor.value.base = { ...portfolioConflict.value.latest }
   portfolioConflict.value = null
   savePortfolio()

@@ -244,3 +244,19 @@ test('버전 남기기: 그 문서의 칸에만 다시 채우고, 답을 잃었�
   await screen.vm.save(); await settle()
   assert.deepEqual([screen.vm.label, keys()], ['', []])
 })
+
+test('포트폴리오: 내 내용으로 다시 저장해도 다른 곳에서 더하거나 뺀 근거를 옛 목록으로 덮지 않는다', async () => {
+  await prepare()
+  server.lists[ITEMS] = [item({ activityIds: ['a1', 'a2'] })]
+  let screen = await show('portfolio')
+  screen.vm.openPortfolio(screen.vm.portfolio[0]); await settle()
+  screen.vm.portfolioEditor.draft.title = '내 제목'
+  screen.vm.portfolioEditor.draft.activityIds = ['a1', 'a2', 'a4']
+  await settle(); await expire()
+  server.change(ITEMS, 'i1', { activityIds: ['a1', 'a3'] })
+  refresh(); await login()
+  screen = await show('portfolio')
+  await screen.vm.savePortfolio(); await settle()
+  screen.vm.keepMyPortfolio(); await settle()
+  assert.deepEqual([server.lists[ITEMS][0].title, server.lists[ITEMS][0].activityIds], ['내 제목', ['a1', 'a3', 'a4']])
+})

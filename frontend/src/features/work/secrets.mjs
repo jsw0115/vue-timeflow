@@ -96,7 +96,8 @@ export function hideSecrets(value, saved = null) {
   const known = secretsIn(saved)
   return eachText(value, (text) => text.split('\n').map((line) => (isSecretLine(line) ? '\0' + (known.includes(line) ? known.indexOf(line) : '') : line)).join('\n'))
 }
-export const hasHidden = (value) => JSON.stringify(value)?.includes('\\u0000') ?? false
+/** 계정에 없어 되살릴 수 없는 줄(번호 없는 자리표)이 있는지. 번호가 있는 자리표는 채울 때 돌아오므로 잃은 것이 아니다. */
+export const hasHidden = (value) => /\\u0000(?!\d)/.test(JSON.stringify(value) ?? '')
 /**
  * 자리표를 saved의 줄로 바꿔, 다시 저장할 때 계정의 줄이 남게 한다. saved가 없으면 자리표를 버린다.
  * 번호가 있으면 그 줄이고, 없으면 saved의 같은 칸에서 글에 없는 줄을 차례로 쓴다(마지막 자리표가 나머지를 모두 받는다).

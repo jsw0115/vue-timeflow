@@ -311,3 +311,20 @@ test('업무 보고: 계획과 고친 글에서 비밀번호로 보이는 줄은
   await now.current.save(); await settle()
   assert.deepEqual(rows['/api/work/weeks/' + WEEK].items.map(({ title }) => title), [SECRET, '고친 계획'])
 })
+
+test('업무일지·업무 보고: 저장돼 있던 비밀번호 줄을 두고 다른 칸만 고치면 잃은 것이 없다고 알리지 않는다', async () => {
+  rows['/api/work/logs/' + DAY] = record({ items: [item({ details: ['하나', SECRET] })] })
+  await login()
+  let screen = await openLog()
+  screen.vm.log.draft.items[0].title = '제목만 고침'; await settle(); await expire()
+  assert.deepEqual([keys().length, hasSecret(), notices().missed], [1, false, false])
+
+  await reset(); work()
+  rows['/api/work/weeks/' + WEEK] = { items: [{ projectId: 'p1', sub: '', title: SECRET, state: 'planned' }, { projectId: 'p1', sub: '', title: '배포', state: 'planned' }], version: 1 }
+  await login()
+  screen = await open(TABS, '/work'); await settle(12)
+  const { weekly } = screen.vm
+  if (weekly.state.monday !== WEEK) { await weekly.load(WEEK); await settle(12) }
+  weekly.current.state.draft.items[1].title = '고친 계획'; await settle(); await expire()
+  assert.deepEqual([keys().length, hasSecret(), notices().missed], [1, false, false])
+})

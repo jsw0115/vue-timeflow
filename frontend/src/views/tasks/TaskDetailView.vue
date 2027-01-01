@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { tasks, taskStore, eventStore } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
-import { sameChecklist } from '../../features/records/taskStore.mjs'
+import { mergeChecklist, sameChecklist } from '../../features/records/taskStore.mjs'
 import { mayDiscard, opening, reportFailedDelete, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
 import { ownSignOut, session } from '../../features/auth/session.js'
 import { taskFieldsChanged } from '../../features/records/taskRecords.mjs'
@@ -185,7 +185,7 @@ function resume(kept, items) {
   conflict.value = { latest: { ...latest }, checklist: items.map(item => ({ ...item })) }
   // 담당자는 비교 표에 없어 따로 본다
   const assignees = (list) => list.map(item => item.assigneeId ?? '').join()
-  if (compareRows.value.every(row => row.mine === row.latest) && assignees(kept.draft.subtasks) === assignees(items)) useLatest()
+  if (compareRows.value.every(row => row.label === '체크리스트' ? summary(draft.value.subtasks) === row.latest : row.mine === row.latest) && assignees(kept.draft.subtasks) === assignees(items)) useLatest()
 }
 
 // 지우지 못했다는 알림에서 열면 최신 내용을 다시 읽어 보인다. 지우려면 여기서 다시 확인한다
@@ -265,11 +265,14 @@ const compareRows = computed(() => {
     { label: '마감 시각', mine: mine.dueTime ?? '', latest: latest.dueTime ?? '' },
     { label: '우선순위', mine: mine.priority, latest: latest.priority },
     { label: '내용', mine: mine.body, latest: latest.body },
-    { label: '체크리스트', mine: summary(mine.subtasks), latest: summary(conflict.value.checklist) },
+    { label: '체크리스트', mine: summary(merged()), latest: summary(conflict.value.checklist) },
   ]
 })
 // 내 내용으로 다시 저장: 최신 version과 최신 체크리스트를 기준으로 내 입력을 다시 보낸다(UT-126)
+// 그사이 바뀐 체크리스트에 내가 고친 것만 얹는다. "내 내용"에 보이는 것과 다시 보내는 것이 같다
+const merged = () => mergeChecklist(baseline.value, draft.value.subtasks ?? [], conflict.value.checklist)
 function keepMine() {
+  draft.value = { ...draft.value, subtasks: merged() }
   base.value = { ...conflict.value.latest }
   baseline.value = conflict.value.checklist
   conflict.value = null
