@@ -292,7 +292,7 @@ test('기록 바 배치: 탭 바와 같은 흐름 안(order)이라 본문을 가
 
 test('App: R은 로그아웃·기록 중·그 밖을 가르고, 기록 바·칩의 정지와 같은 함수로 멈추며, 경과는 알리지 않는다', () => {
   const a = read('App.vue')
-  assert.match(a, /case 'record':[\s\S]*if \(!session\.userId\) loginSheet\.value = true[\s\S]*else if \(recording\.value \|\| recordingPending\.value\?\.kind === 'finish'\) confirmStopRecording\(\)[\s\S]*else router\.push/)
+  assert.match(a, /case 'record':[\s\S]*if \(!session\.userId\) loginSheet\.value = true[\s\S]*else if \(recording\.value \|\| recordingPending\.value\?\.kind === 'finish'\) stopRecording\(\{ byKey: true \}\)[\s\S]*else router\.push/)
   assert.match(a, /<AppNav :recording="recording" :elapsed="recordingElapsed" @stop-recording="stopRecording" \/>/)
   assert.match(a, /<AppHeader [^\n]*:recording="recording" :elapsed="recordingElapsed"[^\n]*@stop-recording="stopRecording"/)
   assert.match(a, /<p class="sr-only" role="status">\{\{ recordingAnnounce \}\}<\/p>/)
@@ -327,7 +327,7 @@ async function appWithRecording(url, active) {
   return { vm, html, r, scope, server, session }
 }
 const keyR = () => ({ key: 'r', code: 'KeyR', target: { tagName: 'BODY' }, repeat: false, defaultPrevented: false, preventDefault() {} })
-const fakeDocument = () => ({ activeElement: null, body: {}, getElementById: () => null })
+const fakeDocument = () => ({ activeElement: null, body: {}, documentElement: { dataset: {} }, getElementById: () => null })
 
 test('App(라우트): 채팅은 본문 맨 위 칩, 다른 화면은 헤더 칩·탭 바 위 막대 하나씩, 오늘(/)은 없음', async () => {
   const original = globalThis.fetch
@@ -352,29 +352,30 @@ test('App: 계정이 바뀌면 이전 계정의 종료 알림·오류가 보이�
   try {
     globalThis.document = fakeDocument()
     await vm.stopRecording()
-    assert.match(vm.recordingAnnounce, /A만 아는 제목 .*저장했어요/)
-    vm.recordingNotice = { owner: 'A', announce: vm.recordingAnnounce, error: 'A의 오류' }
+    assert.match(vm.undoText, /A만 아는 제목 .*저장했어요/)
+    vm.recordingNotice = { owner: 'A', announce: vm.undoText, error: 'A의 오류' }
     assert.equal(vm.recordingStopError, 'A의 오류')
     session.userId = 'B'; await nextTick()
-    assert.equal(vm.recordingAnnounce, ''); assert.equal(vm.recordingStopError, '')
+    assert.equal(vm.undoText, ''); assert.equal(vm.recordingAnnounce, ''); assert.equal(vm.recordingStopError, '')
   } finally { globalThis.document = originalDocument; scope.stop(); globalThis.fetch = original; session.userId = undefined; await nextTick() }
 })
 
-test('App: R(기록 중)은 먼저 묻는다. 취소하면 그대로, 확인하면 끝낸다', async () => {
-  const original = globalThis.fetch, originalDocument = globalThis.document
+test('App: R(기록 중)은 오프라인이면 먼저 묻고(취소하면 그대로), 온라인이면 바로 끝낸다', async () => {
+  const original = globalThis.fetch, originalDocument = globalThis.document, originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   const { nextTick } = await import('vue')
   const { confirmState } = await load('design-system/components/tbConfirm.js')
   const { vm, r, scope, server, session } = await appWithRecording('/tasks', { id: 'k1', title: '키로 멈출 기록', state: 'RUNNING', startedAt: '2026-12-18T09:00:00Z', version: 1 })
   try {
     globalThis.document = fakeDocument()
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: false } })
     vm.onShortcut(keyR()); await settle()
     assert.equal(confirmState.open, true); assert.equal(confirmState.opts.title, '기록을 멈출까요?'); assert.equal(confirmState.opts.confirmLabel, '기록 종료')
     confirmState.resolve(false); await settle()
     assert.deepEqual(server.finished, []); assert.equal(r.active.value?.id, 'k1')
-    vm.onShortcut(keyR()); await settle()
-    confirmState.resolve(true); await settle(); await settle()
-    assert.deepEqual(server.finished, ['k1']); assert.equal(r.active.value, null)
-  } finally { globalThis.document = originalDocument; scope.stop(); globalThis.fetch = original; session.userId = undefined; await nextTick() }
+    Object.defineProperty(globalThis, 'navigator', originalNavigator)
+    vm.onShortcut(keyR()); await settle(); await settle()
+    assert.equal(confirmState.open, false); assert.deepEqual(server.finished, ['k1']); assert.equal(r.active.value, null)
+  } finally { Object.defineProperty(globalThis, 'navigator', originalNavigator); globalThis.document = originalDocument; scope.stop(); globalThis.fetch = original; session.userId = undefined; await nextTick() }
 })
 
 test('App: 검색·만들기 단축키는 화면 밖으로 밀린 헤더 버튼으로 포커스를 옮기지 않는다(보던 위치 유지)', async () => {

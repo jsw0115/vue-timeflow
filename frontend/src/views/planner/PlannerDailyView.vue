@@ -33,7 +33,7 @@ const VIEWS = [{ id: '모두', label: '모두' }, { id: 'Plan', label: '계획' 
 const recordTitle = ref(tr('실제 기록'))
 // 기록 시작·종료 시각. 예전에는 언어와 상관없이 ko-KR 형식이었다
 const when = (iso) => formatDate(new Date(wallClock(Date.parse(iso), dayBoundary.state.timeZone)), bodyLocale.value, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' })
-const { active: recording, records, pending, error: recordError, busy: recordBusy, loaded: recordLoaded, saved, refresh: refreshRecords, toggle: toggleRecord } = useRecording()
+const { active: recording, records, pending, error: recordError, busy: recordBusy, loaded: recordLoaded, saved, undoable, refresh: refreshRecords, toggle: toggleRecord } = useRecording()
 // 기록을 시작하면 이 화면의 기록 버튼은 숨고 셸 기록 표시(막대·칩)가 신호색 면 하나가 된다(DESIGN.md 2장 Signal color rules). 누른 버튼이 사라지므로 포커스를 그 정지 버튼으로 옮긴다
 // 시작은 셸 공용 알림 영역에 한 번 알린다(COMPONENT_SPECIFICATION 10-6). 예전 화면 안 "기록 중" 상태 글자가 하던 일이다
 const recordingShell = inject('recordingShell', null)
@@ -109,7 +109,8 @@ const review = computed(() => reviewStore.find(reviewDate.value))
         </div>
         <p v-if="recordError" class="input-field-help" data-state="error" role="alert">{{ tr(recordError) }}</p>
         <TbButton v-if="recordError" variant="ghost" size="dense" :disabled="recordBusy" @click="refreshRecords">{{ tr('서버 기록 다시 확인') }}</TbButton>
-        <p v-if="saved" class="input-field-help" data-state="success" role="status">{{ tr('저장했어요.') }} <RouterLink :to="{ path: '/planner/daily', query: { date: reviewDate, recording: saved.id } }">{{ tr('{title} 상세 보기', { title: saved.title }) }}</RouterLink></p>
+        <!-- 되돌리기 알림이 같은 종료를 읽는 동안에는 여기서 다시 읽지 않는다 -->
+        <p v-if="saved" class="input-field-help" data-state="success" :role="undoable ? undefined : 'status'">{{ tr('저장했어요.') }} <RouterLink :to="{ path: '/planner/daily', query: { date: reviewDate, recording: saved.id } }">{{ tr('{title} 상세 보기', { title: saved.title }) }}</RouterLink></p>
       </form>
 
       <div class="timeline-tools">

@@ -144,4 +144,6 @@ test('styles use tokens only: hex 없음, px은 1·2만, --z-toast, 600px 분기
   assert.match(css, /background:\s*var\(--c-ink\)/); assert.match(css, /var\(--c-surface-raised\)/); assert.match(css, /var\(--c-line-strong\)/)
   assert.match(css, /var\(--dur-enter\) var\(--ease-standard\)/)
   assert.match(read(TOAST), /<script setup>\n\/\/ /, '한 줄 한국어 머리 주석')
+  // 전역 p 규칙(styles.css)의 본문색은 잉크 바탕에서 읽히지 않는다
+  assert.match(css, /\.tb-toast-message \{[^}]*color:\s*inherit;[^}]*font-size:\s*inherit;[^}]*line-height:\s*inherit;/)
 })

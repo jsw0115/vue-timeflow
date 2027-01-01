@@ -40,12 +40,13 @@ import { translate } from './features/i18n/translate.mjs'
 import { themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
 import { useRecording } from './features/recording/useRecording.js'
 import { recordingSeconds } from './features/recording/recordingClient.mjs'
+import { confirmStop } from './features/recording/confirmStop.js'
 import { clockText } from './features/recording/timer.mjs'
 import { formatMinutes } from './features/stats/statsClient.mjs'
 import TbBottomSheet from './design-system/components/TbBottomSheet.vue'
 import TbButton from './design-system/components/TbButton.vue'
 import TbRecordingBar from './design-system/components/TbRecordingBar.vue'
-import { tbConfirm } from './design-system/components/tbConfirm.js'
+import TbToast from './design-system/components/TbToast.vue'
 
 const route = useRoute()
 // 셸 밖 화면(로그인·약관)에서는 내비게이션이 사라져, 늘 떠 있는 여기서 경로를 지켜본다
@@ -131,7 +132,7 @@ function openComposer() {
 }
 
 // 기록 중 표시(IA 3-5). 상태는 useRecording 한 벌이고, 서버 기록만 있다(로그아웃이면 없음). 막대·칩은 AppNav·AppHeader가 그린다
-const { active: recording, pending: recordingPending, error: recordingError, elapsed: recordingTime, finish: finishRecording, retry: retryRecording } = useRecording()
+const { active: recording, pending: recordingPending, error: recordingError, elapsed: recordingTime, busy: recordingBusy, finish: finishRecording, retry: retryRecording, undoable, undoResult, reopen: reopenRecording, dismissUndo } = useRecording()
 const recordingElapsed = computed(() => (recording.value ? clockText(recordingTime.value) : ''))
 // 공용 알림 영역: 기록 시작(화면이 announceStart로)과 막대·칩·R로 끝낸 결과를 한 번씩 알린다. 경과 시간은 알리지 않는다.
 // 알림·실패 문구는 그 계정 것만 보인다. 계정이 바뀌면 이전 계정의 기록 제목·오류가 다시 나오지 않는다
@@ -139,22 +140,54 @@ const recordingNotice = ref({ owner: null, announce: '', error: '' })
 const recordingAnnounce = computed(() => (recordingNotice.value.owner === session.userId ? recordingNotice.value.announce : ''))
 const recordingStopError = computed(() => (recordingNotice.value.owner === session.userId ? recordingNotice.value.error : ''))
 const clearRecordingError = () => { recordingNotice.value = { ...recordingNotice.value, error: '' } }
-async function stopRecording() {
+const savedTime = (row) => ({ title: row.title, time: formatMinutes(Math.floor(recordingSeconds(row) / 60), tr) })
+// R로 끝낸 것인지. 알림은 종료 응답과 함께 떠서 stopRecording이 이어지기 전에 포커스를 정한다
+let stoppedByKey = false
+async function stopRecording({ byKey = false } = {}) {
+  // 보관된 종료 요청은 종료 시각이 이미 정해져 있어 묻지 않고 다시 보낸다. 묻는 사이 기록이 바뀌었으면 끝내지 않는다
+  if (recordingPending.value?.kind !== 'finish') {
+    const id = recording.value?.id
+    if (!id || !(await confirmStop()) || recording.value?.id !== id) return
+  }
   const owner = session.userId
   recordingNotice.value = { owner, announce: '', error: '' }
-  // 멈추는 길에서는 새 기록을 시작하지 않는다(toggle은 기록이 없으면 시작한다). 보관된 종료 요청이 있으면 그것을 다시 보낸다
-  const result = recordingPending.value?.kind === 'finish' ? await retryRecording() : recording.value ? await finishRecording() : null
-  if (!result) { recordingNotice.value = { owner, announce: '', error: recordingError.value }; return }
+  stoppedByKey = byKey
+  // 멈추는 길에서는 새 기록을 시작하지 않는다(toggle은 기록이 없으면 시작한다)
+  const result = recordingPending.value?.kind === 'finish' ? await retryRecording() : await finishRecording()
+  if (!result) { stoppedByKey = false; recordingNotice.value = { owner, announce: '', error: recordingError.value }; return }
   if (result.state !== 'COMPLETED') return
-  recordingNotice.value = { owner, announce: tr('{title} {time}을(를) 실제 기록으로 저장했어요.', { title: result.title, time: formatMinutes(Math.floor(recordingSeconds(result) / 60), tr) }), error: '' }
+  // 되돌리기 알림이 뜨면 그 글자가 읽히므로 여기서는 비운다
+  if (undoable.value?.record.id !== result.id) recordingNotice.value = { owner, announce: tr('{title} {time}을(를) 실제 기록으로 저장했어요.', savedTime(result)), error: '' }
   // 누른 종료 버튼이 막대와 함께 사라졌으면 본문으로 포커스를 옮긴다
+  await nextTick()
+  stoppedByKey = false
+  if (document.activeElement === document.body) document.getElementById('main-content')?.focus()
+}
+
+// 방금 끝낸 기록 되돌리기(DEC-313). 어느 화면에서 끝냈든 알림 하나이고, 실패는 알림이 아니라 오류 띠로 알린다
+const undoToast = ref(null)
+const undoText = computed(() => (!undoable.value ? '' : undoable.value.checking ? tr('되돌렸는지 확인하는 중이에요.') : tr('{title} {time}을(를) 저장했어요.', savedTime(undoable.value.record))))
+const undoHeld = computed(() => recordingBusy.value || !!undoable.value?.checking)
+/** 새 알림이 떴을 때: R로 끝냈거나 키보드로 누른 단추가 사라졌으면 "되돌리기"로 포커스를 옮긴다 */
+function onUndoShown(undo, old) {
+  if (!undo || undo.record.id === old?.record.id) return
+  const lost = document.activeElement === document.body && document.documentElement.dataset.pointer !== 'mouse'
+  if ((stoppedByKey || lost) && !hasOpenOverlay() && !recordingStopError.value) undoToast.value?.focusAction()
+  stoppedByKey = false
+}
+function onUndoSettled(result) {
+  if (!result) return
+  recordingNotice.value = { owner: session.userId, announce: result.ok ? tr('{title} 기록을 이어서 해요.', { title: result.record.title }) : '', error: result.ok ? '' : result.message }
+  // 결과를 늦게 안 사이 다른 곳을 쓰고 있으면 포커스를 빼앗지 않는다
+  if (result.ok && document.activeElement === document.body) [...document.querySelectorAll('.tb-recording button, .today-recording button')].find((button) => button.getClientRects().length)?.focus()
+}
+/** 포커스가 안에 있는 채 알림이 닫혔을 때. 다른 처리가 먼저 옮겼으면 그대로 둔다 */
+async function leaveUndo() {
   await nextTick()
   if (document.activeElement === document.body) document.getElementById('main-content')?.focus()
 }
-// R은 막대의 종료 버튼과 달리 실수로 누를 수 있어 먼저 묻는다(되돌리기 API가 없다). 취소하면 아무것도 바뀌지 않는다
-async function confirmStopRecording() {
-  if (await tbConfirm({ title: tr('기록을 멈출까요?'), confirmLabel: tr('기록 종료') })) await stopRecording()
-}
+watch(undoable, onUndoShown, { flush: 'post' })
+watch(undoResult, onUndoSettled, { flush: 'post' })
 // 로그아웃이면 기록은 서버 전용이라 로그인 안내 시트를 연다(IA 3-5, F4). 로그인 화면으로 가면 닫는다(로그인 뒤 다시 열리지 않게)
 const loginSheet = ref(false)
 watch(() => route.path, () => { loginSheet.value = false })
@@ -173,7 +206,7 @@ function onShortcut(e) {
     case 'record':
       // 기록 중(또는 보관된 종료 요청)이면 끝낸다. 아니면 오늘 화면의 기록 입력으로 간다(?record=1은 T6 오늘 화면이 읽는다)
       if (!session.userId) loginSheet.value = true
-      else if (recording.value || recordingPending.value?.kind === 'finish') confirmStopRecording()
+      else if (recording.value || recordingPending.value?.kind === 'finish') stopRecording({ byKey: true })
       else router.push({ path: '/', query: { record: '1' } })
       break
     case 'search':
@@ -241,6 +274,7 @@ onBeforeUnmount(() => {
     <LocalMigrationPrompt />
     <CommunityCreateModal v-if="communityComposer" @close="communityComposer = false" />
     <p class="sr-only" role="status">{{ recordingAnnounce }}</p>
+    <TbToast ref="undoToast" :open="!!undoable" :message="undoText" :action="{ label: tr('되돌리기'), disabled: undoHeld }" :duration="5000" :until="undoable?.until" :hold="undoHeld" @action="reopenRecording" @close="dismissUndo" @lost-focus="leaveUndo" />
     <TbBottomSheet :open="loginSheet" :title="tr('로그인이 필요해요')" :detents="['medium']" @close="loginSheet = false">
       <p>{{ tr('로그인하면 기록을 계정에 저장할 수 있어요.') }}</p>
       <template #actions><TbButton variant="primary" to="/auth/login">{{ tr('로그인') }}</TbButton></template>

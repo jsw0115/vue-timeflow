@@ -7,6 +7,7 @@ import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { useRecording } from '../../features/recording/useRecording.js'
+import { confirmStop } from '../../features/recording/confirmStop.js'
 import { recordingSeconds, targetEndAt } from '../../features/recording/recordingClient.mjs'
 import { MODES, POMODORO_MINUTES, modeLabel, minutesError, clockText, timerStatus, todayTimerRecords } from '../../features/recording/timer.mjs'
 import { formatMinutes } from '../../features/stats/statsClient.mjs'
@@ -14,7 +15,7 @@ import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { wallClock } from '../../features/quickInput/parseQuickInput.mjs'
 import { mediaState, currentStream, startRecording, stopRecording, saveRecording, stopShare, formatElapsed } from '../../store/mediaShare'
 
-const { active, records, pending, error, busy, loaded, saved, elapsed, serverNow, startTimer, pause, resume, finish, retry, cancel } = useRecording()
+const { active, records, pending, error, busy, loaded, saved, elapsed, serverNow, startTimer, pause, resume, finish, retry, cancel, undoable } = useRecording()
 const mode = ref('pomodoro')
 const countdownMinutes = ref(30)
 const title = ref('')
@@ -45,7 +46,11 @@ function onStart() {
   if (inputError.value) return
   startTimer(title.value.trim() || tr('집중 시간'), { mode: mode.value, targetMinutes: plannedMinutes.value ?? undefined })
 }
-// 확인 창이 열린 사이 타이머가 끝나거나 다른 기기에서 바뀔 수 있어, 묻기 전의 타이머와 같을 때만 취소한다
+// 확인 창이 열린 사이 타이머가 끝나거나 다른 기기에서 바뀔 수 있어, 묻기 전의 타이머와 같을 때만 끝내거나 취소한다
+async function onFinish() {
+  const id = active.value?.id
+  if (id && await confirmStop() && active.value?.id === id && !pending.value) finish()
+}
 async function onCancel() {
   const id = active.value?.id
   if (!id) return
@@ -109,7 +114,7 @@ onBeforeUnmount(() => stopShare())
           <template v-else>
             <button v-if="active.state === 'PAUSED'" type="button" :disabled="busy" @click="resume">{{ tr('다시 시작') }}</button>
             <button v-else type="button" :disabled="busy" @click="pause">{{ tr('일시정지') }}</button>
-            <button type="button" :disabled="busy" @click="finish()">{{ busy ? tr('저장하는 중') : tr('끝내고 저장') }}</button>
+            <button type="button" :disabled="busy" @click="onFinish()">{{ busy ? tr('저장하는 중') : tr('끝내고 저장') }}</button>
           </template>
         </div>
       </div>
@@ -121,7 +126,8 @@ onBeforeUnmount(() => stopShare())
       </label>
       <button v-if="active && !finishing" type="button" class="button-secondary timer-cancel" :disabled="busy" @click="onCancel">{{ tr('기록하지 않고 취소') }}</button>
       <p v-if="error" class="form-error" role="alert">{{ tr(error) }}</p>
-      <p v-if="saved" role="status">{{ tr('{title} {time}을(를) 실제 기록으로 저장했어요.', { title: saved.title, time: formatMinutes(minutesOf(saved), tr) }) }} <RouterLink class="inline-link" :to="{ path: '/planner/daily', query: { date: dayOf(saved.startedAt), recording: saved.id } }">{{ tr('플래너에서 보기') }}</RouterLink></p>
+      <!-- 되돌리기 알림이 같은 종료를 읽는 동안에는 여기서 다시 읽지 않는다 -->
+      <p v-if="saved" :role="undoable ? undefined : 'status'">{{ tr('{title} {time}을(를) 실제 기록으로 저장했어요.', { title: saved.title, time: formatMinutes(minutesOf(saved), tr) }) }} <RouterLink class="inline-link" :to="{ path: '/planner/daily', query: { date: dayOf(saved.startedAt), recording: saved.id } }">{{ tr('플래너에서 보기') }}</RouterLink></p>
       <p>{{ tr('OS 방해 금지 제어는 지원하지 않습니다. 필요한 경우 기기 설정에서 직접 켜주세요.') }}</p>
     </div>
     <div>

@@ -80,7 +80,7 @@ defineExpose({ focusAction })
   z-index: var(--z-toast);
   pointer-events: none;
 }
-.tb-toast-message { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.tb-toast-message { flex: 1 1 auto; min-width: 0; margin: 0; color: inherit; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; }
 /* 투명한 테두리는 강제 색에서 드러난다 */
 .tb-toast[data-open] {
   display: flex;

@@ -159,6 +159,12 @@ test('checking settles to failed when the record is still completed', async () =
   await r.reopen()
   await pass(5000)
   assert.equal(r.undoable.value, null); assert.deepEqual(r.undoResult.value, { ok: false, message: '서버 오류' })
+  // 브라우저의 영문 네트워크 오류는 그대로 보이지 않는다
+  await r.toggle('다음'); await r.finish()
+  server.fail.reopen = 'network'
+  await r.reopen()
+  await pass(5000)
+  assert.deepEqual(r.undoResult.value, { ok: false, message: '연결이 끊겨 기록을 되돌리지 못했어요.' })
 })
 
 test('checking re-reads every 5 seconds and on online, and stops after it settles', async () => {

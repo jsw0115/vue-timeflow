@@ -97,7 +97,8 @@ async function stopRecord() {
   if (recordingShell) await recordingShell.stop()
   else await (pending.value?.kind === 'finish' ? retry() : finish())
   await nextTick()
-  if (!recording.value) recordButton.value?.$el?.focus()
+  // "되돌리기"에 포커스가 있으면 빼앗지 않는다
+  if (!recording.value && !document.activeElement?.closest?.('.tb-toast')) recordButton.value?.$el?.focus()
 }
 // R 단축키(App.vue)는 /?record=1로 온다. 기록 입력에 포커스하고 주소에서 떼어 다시 눌러도 같은 길이 되게 한다
 async function focusRecord() {

@@ -151,7 +151,7 @@ function createState() {
       if (await run(current => current.reopen(target.record).catch(e => { failure = e; throw e }))) return 'done'
       if (expected !== generation || !failure) return 'kept'
       // 답을 못 받았으면 되돌려졌는지 모른다. 서버 상태를 읽을 때까지 단정하지 않는다
-      if (!failure.notSent && (!failure.status || failure.status >= 500)) { undoable.value = { ...target, checking: true, message: failure.message }; return 'checking' }
+      if (!failure.notSent && (!failure.status || failure.status >= 500)) { undoable.value = { ...target, checking: true, message: failure.status ? failure.message : '연결이 끊겨 기록을 되돌리지 못했어요.' }; return 'checking' }
       finishUndo({ ok: false, message: failure.message })
       return 'refused'
     } finally { if (reopening === expected) reopening = null }
