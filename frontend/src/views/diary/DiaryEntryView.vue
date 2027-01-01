@@ -9,7 +9,7 @@ import { diaries, diaryStore } from '../../store/writing'
 import { MOODS, moodCode } from '../../utils/mood.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { createSender, saveResult } from '../../features/records/resend.mjs'
-import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import { mergePicks, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
@@ -120,6 +120,8 @@ const compareRows = computed(() => {
   ]
 })
 function keepMine() {
+  // 태그는 비교 표에 없다
+  tags.value = mergePicks(base.value.tags, tags.value, conflict.value.latest.tags)
   base.value = { ...conflict.value.latest }
   conflict.value = null
   save()

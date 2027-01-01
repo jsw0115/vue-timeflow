@@ -2,7 +2,7 @@
 // 한계: helpers/kept.mjs에 적었다.
 import test, { after, before, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { clean, confirm, entries, expire, keys, login, notices, open, refresh, reset, server, settle, start, stop } from './helpers/kept.mjs'
+import { asking, clean, confirm, entries, expire, keys, login, notices, open, refresh, reset, server, settle, start, stop } from './helpers/kept.mjs'
 
 before(start)
 after(stop)
@@ -197,6 +197,54 @@ test('할 일: 그사이 내용이나 체크리스트가 바뀌었으면 채우�
   }
 })
 
+/** 다른 곳에서 항목 하나를 완료하고 하나를 더한다. */
+const elsewhere = () => { Object.assign(server.lists[ITEMS][1], { completed: true, version: 2 }); server.lists[ITEMS].push(item('i3', { title: '치즈' })) }
+const itemWrites = () => server.sent.filter((one) => one.path.startsWith(ITEMS)).map(({ method, path, body }) => [method, path.slice(ITEMS.length), body?.title ?? body?.completed])
+const rows = () => server.lists[ITEMS].map((one) => [one.title, one.completed])
+
+test('할 일: 손대지 않은 체크리스트는 그사이 바뀐 것을 따르고, 내 내용으로 다시 저장해도 지우거나 되돌리지 않는다', async () => {
+  taskServer(); await login()
+  const { vm } = await openTask()
+  vm.draft.body = '내 글'
+  await expire(); elsewhere(); await login()
+  assert.deepEqual([vm.draft.body, vm.compareRows.find((row) => row.label === '체크리스트').mine, Boolean(vm.conflict)], ['내 글', '우유\n완료 · 빵\n치즈', true])
+  vm.keepMine(); await settle()
+  assert.deepEqual([itemWrites(), rows(), server.lists[TASKS][0].note], [[], [['우유', false], ['빵', true], ['치즈', false]], '내 글'])
+})
+
+test('할 일: 항목 하나를 고쳤으면 그것만 보내고, 다른 곳에서 더하거나 완료한 항목은 남긴다', async () => {
+  taskServer(); await login()
+  server.on['PUT ' + ITEMS + '/i1'] = ({ title }) => Object.assign(server.lists[ITEMS][0], { title, version: 2 })
+  const { vm } = await openTask()
+  vm.draft.subtasks[0].title = '두유'
+  vm.draft.subtasks.push({ id: 'new-1', title: '사과', done: false })
+  await expire(); elsewhere(); await login()
+  vm.keepMine(); await settle()
+  assert.deepEqual(itemWrites(), [['PUT', '/i1', '두유'], ['POST', '', '사과']])
+  assert.deepEqual(rows(), [['두유', false], ['빵', true], ['치즈', false], ['사과', false]])
+})
+
+test('할 일: 답을 잃은 항목 추가는 채운 뒤 또 보내지 않는다', async () => {
+  taskServer(); await login()
+  const { vm } = await openTask()
+  vm.draft.body = '내 글'
+  vm.draft.subtasks.push({ id: 'new-1', title: '사과', done: false })
+  await expire(); server.lists[ITEMS].push(item('i9', { title: '사과' })); await login()
+  vm.keepMine(); await settle()
+  assert.deepEqual([itemWrites(), server.lists[ITEMS].length], [[], 3])
+})
+
+test('할 일: 저장 중 409에서도 손대지 않은 체크리스트를 옛 값으로 덮지 않는다', async () => {
+  taskServer(); await login()
+  const { vm } = await openTask()
+  vm.draft.body = '내 글'
+  server.change(TASKS, 't1', { note: '다른 기기' }); elsewhere()
+  await vm.save(); await settle()
+  assert.equal(Boolean(vm.conflict), true)
+  vm.keepMine(); await settle()
+  assert.deepEqual([itemWrites(), rows(), server.lists[TASKS][0].note], [[], [['우유', false], ['빵', true], ['치즈', false]], '내 글'])
+})
+
 test('할 일: 체크리스트를 읽기 전에 만료되면 체크리스트는 서버의 것을 그대로 쓴다', async () => {
   taskServer()
   let release
@@ -267,4 +315,28 @@ test('D-Day: 모든 칸을 다시 채우고 옛 version으로 저장하며, 그�
     assert.equal(server.writes('PUT', DDAYS)[0].body.version, changed ? 3 : 2)
     assert.deepEqual([screen.vm.saving.state.status, server.lists[DDAYS][0].body, keys()], ['saved', '준비물', []])
   }
+})
+
+test('다이어리: 내 내용으로 다시 저장해도 다른 곳에서 더한 태그를 옛 목록으로 덮지 않는다', async () => {
+  server.lists = { [DIARIES]: [diaryRow()] }
+  await login()
+  const { vm } = await openDiary('?id=d1')
+  vm.body = '고친 글'
+  await expire()
+  server.change(DIARIES, 'd1', { tags: ['산책', '독서'] })
+  await login()
+  await vm.save(); await settle()
+  vm.keepMine(); await settle()
+  assert.deepEqual([server.lists[DIARIES][0].body, server.lists[DIARIES][0].tags], ['고친 글', ['산책', '독서']])
+})
+
+test('"버릴까요?"를 묻는 사이 로그인이 끝나면 확인 창을 닫고 적던 글은 남긴다(늦은 "버리기"가 헛돌지 않게)', async () => {
+  taskServer(); await login()
+  const { vm } = await openTask()
+  vm.draft.body = '내 글'; await settle()
+  const answer = vm.mayLeave(); await settle()
+  assert.equal(asking(), true)
+  await expire()
+  assert.deepEqual([asking(), keys()], [false, ['task:t1']])
+  assert.equal(await answer, false)
 })

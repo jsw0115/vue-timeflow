@@ -1,5 +1,10 @@
 // 1:1 문의의 서버 상태 이름, 경과·48시간 초과 계산, 사용자·관리자 문의 API 호출을 정한다(PR-10 UF-117).
 
+import { localDate } from '../../utils/postValidation.mjs'
+
+/** 서버 시각(UTC)을 이 기기의 날짜로. 값이 없으면 빈 글자다. */
+export const dayOf = (at) => (at ? localDate(new Date(at)) : '')
+
 /** 서버 상태(AdminService.reply)와 화면 이름. 사용자가 막 남긴 문의는 상태가 없어 접수(OPEN)로 본다. */
 export const TICKET_STATUSES = [
   { id: 'OPEN', label: '접수' },

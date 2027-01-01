@@ -1,12 +1,16 @@
 // 화면의 적던 입력을 만료 때 보관하고, 같은 계정으로 다시 로그인하면 채우는 화면용 도우미(DEC-341~343). 등록·채움·저장 결과를 여기서만 다룬다.
-import { computed, onScopeDispose, ref, watch, getCurrentInstance, onBeforeMount } from 'vue'
+import { computed, effectScope, onScopeDispose, ref, watch, getCurrentInstance, onBeforeMount } from 'vue'
 import { isNavigationFailure, NavigationFailureType, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { confirmState, tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { tr } from '../../store/locale'
 import { uuid } from '../../utils/uuid.mjs'
 import { ownSignOut, session } from '../auth/session.js'
 import { changeKept, dropKept, goneKept, kept, keptAtEnd, keptEntries, openKept, registerKept, takeKept } from '../auth/keptDrafts.mjs'
 import { saveResult } from './resend.mjs'
+
+const DISCARD = '작성 중인 내용을 버릴까요?'
+// "버릴까요?"를 묻는 사이 로그인이 끝나면 답을 받지 않는다. 끝난 뒤의 "버리기"는 보관분에 닿지 않아, 버렸다고 여긴 글이 다시 채워진다
+effectScope(true).run(() => watch(() => session.userId, (userId) => { if (!userId && confirmState.opts?.title === tr(DISCARD)) confirmState.resolve?.(false) }, { flush: 'sync' }))
 
 // 한 번의 이동에서 묻는 화면이 여럿이어도 한 번만 묻는다. to는 이동마다 새 객체다
 let asked = { to: null, answer: false }
@@ -31,6 +35,10 @@ export async function openWaiting(key, router) {
  * 수정 창 화면의 fill. rows에서 기록을 찾아 그때의 version으로 창을 열고(open) 적던 것을 넣는다.
  * 그사이 바뀌었으면 비교 화면(conflict)을 붙이고, 적던 칸이 최신 기록과 모두 같으면 이미 저장된 것이라 닫는다(close).
  */
+/** 겹친 저장에서 고른 목록(참석자·태그). 내가 baseline에서 더하고 뺀 것만 latest에 얹어, 손대지 않은 것은 latest를 따른다. */
+export const mergePicks = (baseline = [], mine = [], latest = []) => [...latest.filter((one) => mine.includes(one) || !baseline.includes(one)), ...mine.filter((one) => !baseline.includes(one) && !latest.includes(one))]
+/** 겹친 저장의 "내 내용": 내가 안 고친 칸(base와 같은 칸)은 latest를 따른다. 보이는 비교 값과 다시 보내는 값이 같게 둘 다 이것을 쓴다. */
+export const keepTouched = (mine, base, latest) => Object.fromEntries(Object.entries(mine).map(([key, value]) => [key, JSON.stringify(value) === JSON.stringify(base[key]) ? latest[key] : value]))
 export function refillEditor({ data: { id, version, ...typed }, base }, { rows, open, draft, conflict, close }) {
   const latest = rows.find((row) => row.id === base.id)
   if (!latest) return 'gone'

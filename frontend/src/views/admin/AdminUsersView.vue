@@ -144,7 +144,7 @@ let askFocus = async () => {}
 function ask(action) {
   asking.value = action
   password.value = passwordError.value = roleError.value = ''
-  askFocus = listFocus('.user-status', '.list-filter .filter button.selected') // 정지 해제한 행은 거르기에서 빠질 수 있다
+  askFocus = listFocus(action.opener ?? '.user-status', '.list-filter .filter button.selected') // 정지 해제한 행은 거르기에서 빠질 수 있다
 }
 function closeAsk() {
   if (busy.value) return
@@ -168,7 +168,7 @@ async function sendAsk() {
     if (PASSWORD_REFUSALS.includes(e.message)) { passwordError.value = e.message; void reveal(passwordBox) }
     else roleError.value = (e.status == null && action.offline) || adminErrorText(e)
   } finally { password.value = busy.value = '' }
-  if (!asking.value) await askFocus()
+  if (!asking.value) await askFocus(action.same)
 }
 
 async function toggleBlock(u) {
@@ -207,6 +207,8 @@ function resetTwoFactor(u) {
   if (busy.value) return
   const admin = u.role === 'ADMIN'
   ask({
+    // 초기화하면 단추가 사라진다. 다른 사람의 초기화 단추가 아니라 같은 행으로 포커스를 돌린다
+    opener: '.user-reset', same: `.user-status[data-user="${u.id}"]`,
     key: '2fa:' + u.id, variant: 'destructive', sending: '처리하는 중', send: (given) => adminClient.resetTwoFactor(u, given),
     title: tr('‘{name}’의 2단계 인증을 초기화할까요?', { name: u.name }),
     description: admin
@@ -262,9 +264,9 @@ function resetTwoFactor(u) {
       <span v-else style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
         <button v-if="isSuper" class="review user-roles-edit" style="margin: 0" :disabled="!!busy" @click="openRoles(u)">{{ tr('역할 관리') }}</button>
         <template v-if="u.id !== session.userId && canManage(u)">
-          <button class="review user-status" style="margin: 0" v-bind="sending('status:' + u.id)" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
+          <button class="review user-status" :data-user="u.id" style="margin: 0" v-bind="sending('status:' + u.id)" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
           <button class="review" style="margin: 0" v-bind="sending('logout:' + u.id)" @click="forceLogout(u)">{{ busy === 'logout:' + u.id ? tr('처리하는 중') : tr('강제 로그아웃') }}</button>
-          <button v-if="canResetTwoFactor(u)" class="review" style="margin: 0" v-bind="sending('2fa:' + u.id)" @click="resetTwoFactor(u)">{{ busy === '2fa:' + u.id ? tr('처리하는 중') : tr('2단계 인증 초기화') }}</button>
+          <button v-if="canResetTwoFactor(u)" class="review user-reset" style="margin: 0" v-bind="sending('2fa:' + u.id)" @click="resetTwoFactor(u)">{{ busy === '2fa:' + u.id ? tr('처리하는 중') : tr('2단계 인증 초기화') }}</button>
         </template>
         <small v-else-if="u.id === session.userId" class="form-note" style="margin: 0">{{ tr('내 계정') }}</small>
         <small v-else class="form-note" style="margin: 0">{{ tr('관리자 계정은 최고 관리자만 바꿀 수 있어요') }}</small>

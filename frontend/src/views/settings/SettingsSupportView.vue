@@ -7,9 +7,10 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import { radioKeys } from '../../utils/radioKeys.mjs'
 import { FAQ } from '../../features/support/faq.mjs'
-import { TICKET_CATEGORIES, bugInfo, categoryLabel, createSupportClient, emptyDraft, statusLabel, statusOf } from '../../features/support/tickets.mjs'
+import { TICKET_CATEGORIES, bugInfo, categoryLabel, createSupportClient, dayOf, emptyDraft, statusLabel, statusOf } from '../../features/support/tickets.mjs'
 import { lastScreen } from '../../features/support/lastScreen.mjs'
 import { MAX_SCREENSHOTS, prepareScreenshot } from '../../features/support/screenshots.mjs'
 import { onDesktop } from '../../features/auth/appSession.js'
@@ -21,23 +22,37 @@ const client = createSupportClient({ request: apiRequest })
 const signedIn = computed(() => Boolean(session.userId))
 const tickets = ref([])
 const load = ref({ state: 'idle', message: '' })
+// 겹친 읽기는 마지막 것만 쓴다
+let turn = 0
 async function reload() {
+  const mine = ++turn
   if (!signedIn.value) { tickets.value = []; return }
   load.value = { state: 'loading', message: '' }
   try {
-    tickets.value = await client.mine()
+    const rows = await client.mine()
+    if (mine !== turn) return
+    tickets.value = rows
     load.value = { state: 'ready', message: '' }
   } catch {
+    if (mine !== turn) return
     load.value = { state: 'error', message: '내 문의를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.' }
   }
 }
 watch(() => session.userId, reload, { immediate: true })
+async function retry() {
+  const refocus = listFocus('.support-retry', '#support-mine')
+  await reload()
+  await refocus()
+}
 
 const writing = ref(false)
 const draft = ref(emptyDraft())
 const current = computed(() => TICKET_CATEGORIES.find((c) => c.id === draft.value.category) ?? TICKET_CATEGORIES[0])
 const send = ref({ state: 'idle', message: '' })
-const sending = computed(() => send.value.state === 'saving')
+// 답을 기다리는 전송의 번호. 안내 글(send)을 지워도 남아 같은 문의를 두 번 보내지 않는다
+const pending = ref(null)
+let sends = 0
+const sending = computed(() => pending.value !== null)
 const canSend = computed(() => draft.value.title.trim() && draft.value.body.trim() && !sending.value && !preparing.value)
 
 // 버그 제보에 함께 보내는 정보. 화면에 보인 것과 보내는 것이 같게 한 값을 같이 쓴다
@@ -61,7 +76,7 @@ function dropShots() {
   preparing.value = false
   shotError.value = ''
 }
-watch(() => session.userId, () => { dropShots(); send.value = { state: 'idle', message: '' }; listMessage.value = null }, { flush: 'sync' })
+watch(() => session.userId, () => { dropShots(); pending.value = null; send.value = { state: 'idle', message: '' }; listMessage.value = null }, { flush: 'sync' })
 onBeforeUnmount(() => { dropShots(); globalThis.window?.removeEventListener?.('resize', resized) })
 async function pick(event) {
   const files = [...event.target.files]
@@ -98,13 +113,17 @@ async function removeShot(index) {
 const listMessage = ref(null)
 async function removeScreenshots(ticket) {
   const owner = session.userId
+  const refocus = listFocus('.ticket-shots-delete', '#support-mine')
   const agreed = await tbConfirm({ tone: 'destructive', title: tr('스크린샷을 지울까요?'), description: tr('이 문의에 붙인 스크린샷을 모두 지워요. 되돌릴 수 없어요.'), confirmLabel: tr('지우기') })
   if (!agreed || owner !== session.userId) return
   try {
     await client.removeScreenshots(ticket.id)
+    if (owner !== session.userId) return
     listMessage.value = { failed: false, text: '스크린샷을 지웠어요.' }
     await reload()
+    await refocus()
   } catch {
+    if (owner !== session.userId) return
     listMessage.value = { failed: true, text: '스크린샷을 지우지 못했어요. 잠시 뒤에 다시 시도해 주세요.' }
   }
 }
@@ -143,12 +162,18 @@ async function submit() {
   send.value = { state: 'saving', message: '' }
   const sent = JSON.stringify(draft.value)
   try {
-    await keptDraft.send(() => client.create(draft.value, extra))
+    const mine = pending.value = ++sends
+    try {
+      await keptDraft.send(() => client.create(draft.value, extra))
+    } finally {
+      if (pending.value === mine) pending.value = null
+    }
     // 그사이 계정이 바뀌었으면 앞 계정의 결과를 새 화면에 적지 않는다
     if (owner !== session.userId) return
     // 답을 기다리는 사이 다시 채워 더 고친 글은 남긴다
-    if (JSON.stringify(draft.value) === sent) clearForm()
-    if (files.length) dropShots()
+    const cleared = JSON.stringify(draft.value) === sent
+    if (cleared) clearForm()
+    if (cleared || files.length) dropShots()
     send.value = { state: 'saved', message: '문의를 보냈어요. 답변이 오면 아래 목록에서 볼 수 있어요.' }
     await reload()
   } catch (error) {
@@ -159,7 +184,6 @@ async function submit() {
   }
 }
 const sorted = computed(() => [...tickets.value].sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''))))
-const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
 </script>
 
 <template>
@@ -233,24 +257,24 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
         <p class="form-note">{{ tr('문의 내용은 운영 관리자만 볼 수 있어요. 비밀번호나 결제 카드 번호는 적지 마세요.') }}</p>
         <div class="support-actions">
           <button type="button" class="button-secondary" @click="writing = false">{{ tr('취소') }}</button>
-          <button type="submit" class="primary" :disabled="!canSend" :aria-busy="send.state === 'saving' ? 'true' : undefined">{{ send.state === 'saving' ? tr('보내는 중') : tr('문의 보내기') }}</button>
+          <button type="submit" class="primary" :disabled="!canSend" :aria-busy="sending ? 'true' : undefined">{{ sending ? tr('보내는 중') : tr('문의 보내기') }}</button>
         </div>
       </form>
       <p v-if="send.message" class="input-field-help" role="status" :data-state="send.state === 'failed' ? 'error' : 'success'">{{ tr(send.message) }}</p>
 
-      <h3 class="support-subhead">{{ tr('내 문의') }}</h3>
+      <h3 id="support-mine" class="support-subhead" tabindex="-1">{{ tr('내 문의') }}</h3>
       <p v-if="listMessage" class="input-field-help" role="status" :data-state="listMessage.failed ? 'error' : 'success'">{{ tr(listMessage.text) }}</p>
       <p v-if="load.state === 'loading'" class="input-field-help" role="status">{{ tr('내 문의를 불러오는 중이에요.') }}</p>
-      <div v-else-if="load.state === 'error'" class="empty-state" role="status"><p>{{ tr(load.message) }}</p><button type="button" class="button-secondary" @click="reload">{{ tr('다시 시도') }}</button></div>
+      <div v-else-if="load.state === 'error'" class="empty-state" role="status"><p>{{ tr(load.message) }}</p><button type="button" class="button-secondary support-retry" @click="retry">{{ tr('다시 시도') }}</button></div>
       <p v-else-if="!sorted.length" class="empty-state">{{ tr('아직 남긴 문의가 없어요. 궁금한 점이 있으면 문의하기를 눌러 남겨 주세요.') }}</p>
       <ul v-else class="support-list">
         <li v-for="ticket in sorted" :key="ticket.id">
           <div class="support-row"><b>{{ ticket.title }}</b><span class="support-tags"><span class="tag tag-type">{{ tr(categoryLabel(ticket)) }}</span><span class="tag" :data-status="statusOf(ticket)">{{ tr(statusLabel(ticket)) }}</span></span></div>
-          <p class="input-field-help"><span class="figure">{{ dateOf(ticket) }}</span> {{ tr('접수') }}</p>
+          <p class="input-field-help"><span class="figure">{{ dayOf(ticket.createdAt) }}</span> {{ tr('접수') }}</p>
           <p class="support-body">{{ ticket.body }}</p>
           <p v-if="ticket.screenshotCount" class="support-shots">
             <span class="input-field-help">{{ tr('스크린샷 {n}장', { n: ticket.screenshotCount }) }}</span>
-            <button type="button" class="button-secondary" @click="removeScreenshots(ticket)">{{ tr('스크린샷 지우기') }}</button>
+            <button type="button" class="button-secondary ticket-shots-delete" @click="removeScreenshots(ticket)">{{ tr('스크린샷 지우기') }}</button>
           </p>
           <div v-if="ticket.reply" class="support-reply"><b>{{ tr('답변') }}</b><p>{{ ticket.reply }}</p></div>
         </li>

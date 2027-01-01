@@ -177,12 +177,12 @@ test('경력 화면: 창에 다른 글이 있을 때 열기를 골라도 그 글
 
 const project1 = { title: '고친 개편', period: '상반기', role: '리드', company: '나', stack: 'Java', achievementsText: '둘\n셋', employmentType: 'contract', department: '개발팀', startDate: '2026-02-01', endDate: '2026-03-01', employmentStatus: 'ended', duties: '설계' }
 editorTests({
-  label: '경력 프로젝트', name: 'careerproject', file: DOCS, url: '/work/career?tab=career', list: PROJECTS, lists, theirs: { title: '다른 기기' }, typed: project1, kept: 'projectKept',
+  label: '경력 프로젝트', name: 'careerproject', hidden: ['achievements'], file: DOCS, url: '/work/career?tab=career', list: PROJECTS, lists, theirs: { title: '다른 기기' }, typed: project1, kept: 'projectKept',
   edit: (vm) => vm.openProject(vm.projects[0]), draft: (vm) => vm.projectEditor?.draft, conflict: (vm) => vm.projectConflict, opened: (vm) => Boolean(vm.projectEditor),
   save: 'saveProject', close: 'closeProject', latest: (vm) => vm.useLatestProject(), create: { open: (vm) => vm.openProject(), keyed: true },
 })
 editorTests({
-  label: '포트폴리오 항목', name: 'portfolioitem', file: DOCS, url: '/work/career?tab=portfolio', list: ITEMS, lists, theirs: { title: '다른 기기' }, kept: 'portfolioKept',
+  label: '포트폴리오 항목', name: 'portfolioitem', hidden: ['links'], file: DOCS, url: '/work/career?tab=portfolio', list: ITEMS, lists, theirs: { title: '다른 기기' }, kept: 'portfolioKept',
   typed: { title: '고친 사례', kind: '회고', linksText: 'https://example.test/c', activityIds: ['a1'], experienceId: 'p1', body: '소개', problem: '문제', role: '역할', stack: '기술', process: '과정', outcome: '성과', contribution: '기여' },
   edit: (vm) => vm.openPortfolio(vm.portfolio[0]), draft: (vm) => vm.portfolioEditor?.draft, conflict: (vm) => vm.portfolioConflict, opened: (vm) => Boolean(vm.portfolioEditor),
   save: 'savePortfolio', close: 'closePortfolio', latest: (vm) => vm.useLatestPortfolio(), create: { open: (vm) => vm.openPortfolio(), keyed: false },
@@ -244,3 +244,63 @@ test('버전 남기기: 그 문서의 칸에만 다시 채우고, 답을 잃었�
   await screen.vm.save(); await settle()
   assert.deepEqual([screen.vm.label, keys()], ['', []])
 })
+
+test('포트폴리오: 내 내용으로 다시 저장해도 다른 곳에서 더하거나 뺀 근거를 옛 목록으로 덮지 않는다', async () => {
+  await prepare()
+  server.lists[ITEMS] = [item({ activityIds: ['a1', 'a2'] })]
+  let screen = await show('portfolio')
+  screen.vm.openPortfolio(screen.vm.portfolio[0]); await settle()
+  screen.vm.portfolioEditor.draft.title = '내 제목'
+  screen.vm.portfolioEditor.draft.activityIds = ['a1', 'a2', 'a4']
+  await settle(); await expire()
+  server.change(ITEMS, 'i1', { activityIds: ['a1', 'a3'] })
+  refresh(); await login()
+  screen = await show('portfolio')
+  await screen.vm.savePortfolio(); await settle()
+  screen.vm.keepMyPortfolio(); await settle()
+  assert.deepEqual([server.lists[ITEMS][0].title, server.lists[ITEMS][0].activityIds], ['내 제목', ['a1', 'a3', 'a4']])
+})
+
+// 겹친 저장에서 내가 안 고친 칸은 그때 계정의 값을 따른다. 채우기 전·후(만료) 모두 같다.
+const EDITORS = [
+  { tab: 'portfolio', path: ITEMS, id: 'i1', row: () => item({ experienceId: 'p1', body: '처음', activityIds: ['a1'] }), open: (vm) => vm.openPortfolio(vm.portfolio[0]), draft: (vm) => vm.portfolioEditor.draft, save: 'savePortfolio', mine: 'keepMyPortfolio', rows: 'portfolioCompareRows', theirs: { experienceId: 'p2', body: '다른 기기', links: ['https://example.test/z'] }, label: '프로젝트 소개' },
+  { tab: 'career', path: PROJECTS, id: 'p1', row: () => project(), open: (vm) => vm.openProject(vm.projects[0]), draft: (vm) => vm.projectEditor.draft, save: 'saveProject', mine: 'keepMyProject', rows: 'projectCompareRows', theirs: { stack: '다른 기기', duties: '다른 기기', achievements: ['다른 기기'] }, label: '담당 업무' },
+]
+for (const form of EDITORS) {
+  for (const expired of [false, true]) {
+    test(`${form.tab}: 내 내용으로 다시 저장해도 안 고친 칸은 다른 곳의 값을 둔다(${expired ? '만료 뒤' : '저장 중 409'})`, async () => {
+      await prepare()
+      server.lists[form.path] = [form.row()]
+      let screen = await show(form.tab)
+      form.open(screen.vm); await settle()
+      form.draft(screen.vm).title = '내 제목'
+      await settle()
+      if (expired) await expire()
+      server.change(form.path, form.id, form.theirs)
+      if (expired) { refresh(); await login(); screen = await show(form.tab) }
+      await screen.vm[form.save](); await settle()
+      const theirText = '다른 기기'
+      assert.equal(screen.vm[form.rows].find((row) => row.label === form.label).mine.includes(theirText), true)
+      screen.vm[form.mine](); await settle()
+      const saved = server.lists[form.path].find((one) => one.id === form.id)
+      assert.deepEqual([saved.title, Object.fromEntries(Object.keys(form.theirs).map((key) => [key, saved[key]]))], ['내 제목', form.theirs])
+    })
+  }
+}
+for (const form of FORMS) {
+  for (const expired of [false, true]) {
+    test(`${form.name}: 내 내용으로 다시 저장해도 안 고친 칸은 다른 곳의 값을 둔다(${expired ? '만료 뒤' : '저장 중 409'})`, async () => {
+      const docs = await prepare()
+      const [mineKey, theirKey] = form.tab === 'resume' ? ['name', 'headline'] : ['title', 'motivation']
+      let screen = await show(form.tab)
+      screen.vm[form.draft][mineKey] = '내 값'
+      await settle()
+      if (expired) await expire()
+      Object.assign(docs[form.tab], { [theirKey]: '다른 기기', version: form.version + 1 }, form.tab === 'resume' && { links: ['https://example.test/c'] })
+      if (expired) { refresh(); await login(); screen = await show(form.tab) } else { await screen.vm[form.save](); await settle() }
+      screen.vm[form.mine](); await settle()
+      assert.deepEqual([docs[form.tab][mineKey], docs[form.tab][theirKey]], ['내 값', '다른 기기'])
+      if (form.tab === 'resume') assert.deepEqual([docs.resume.links, screen.vm.resumeLinksText], [['https://example.test/c'], 'https://example.test/c'])
+    })
+  }
+}

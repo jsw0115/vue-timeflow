@@ -279,7 +279,7 @@ test('메모 수정: 저장과 삭제는 서로 막고, 최신 내용을 쓰면 
 test('최신 내용 쓰기로 다시 열 때는 처음 연 버튼의 자리를 지키고, 기준은 새로 잡는다', () => {
   const stubs = {
     listFocus: null, saving: { reset() {} }, projectSaving: { reset() {} }, portfolioSaving: { reset() {} }, conflict: ref(null), projectConflict: ref(null), portfolioConflict: ref(null),
-    localDate: () => '2026-01-01', portfolioDraft: (p) => ({ title: p?.title ?? '', activityIds: [] }), PORTFOLIO_KINDS: ['문서'],
+    localDate: () => '2026-01-01', portfolioDraft: (p) => ({ title: p?.title ?? '', activityIds: [] }), projectFields: (p) => ({ title: p?.title ?? '' }), PORTFOLIO_KINDS: ['문서'],
     FIELDS: ['title', 'company', 'status', 'postingUrl'], snapshot: () => 'now', projectSnapshot: () => 'now', portfolioSnapshot: () => 'now',
   }
   for (const [file, name, editor, focus, pristine] of [

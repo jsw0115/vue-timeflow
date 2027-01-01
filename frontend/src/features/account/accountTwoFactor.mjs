@@ -59,7 +59,8 @@ async function change(path, body, known) {
     return (status >= 400 && status < 500) || (status === 503 && message) ? { status: 'refused', code: status, message } : { status: 'unknown' }
   }
   const settle = (result) => {
-    if (owner !== account) return null
+    // 거절은 반영되지 않은 것이 확실해 로그인이 끝난 뒤에도 알린다
+    if (owner !== account) return result.status === 'refused' ? result : null
     accountTwoFactor.busy = false
     if (result.status === 'done') { reload(known(result)); void loadLoginSessions() } else if (result.status === 'unknown') reload()
     return result

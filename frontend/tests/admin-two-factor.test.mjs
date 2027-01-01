@@ -471,7 +471,7 @@ describe('화면', () => {
   })
 
   test('an expired challenge returns to the password step', async () => {
-    const view = await passwordStep('code'), ENDED = '로그인을 시작한 지 10분이 지났어요. 비밀번호부터 다시 입력해 주세요.'
+    const view = await passwordStep('code'), ENDED = '로그인을 이어갈 수 없어요. 비밀번호부터 다시 입력해 주세요.'
     refuse('POST /api/auth/2fa/verify', 401, ENDED)
     await type(view.inputs()[0], CODE); await press(view, '확인')
     const [email, password] = view.inputs()
@@ -576,6 +576,25 @@ describe('화면', () => {
       confirmState.resolve(true); await flush()
       assert.deepEqual(sent.find((each) => each.call === `PUT /api/admin/users/${id}`).given, { status }, label)
     }
+  })
+
+  test('일반 계정의 2단계 인증을 초기화해 단추가 사라지면 같은 행의 단추가 포커스를 받는다', async (t) => {
+    const LIST = 'GET /api/admin/users?page=0&size=100', RESET = 'POST /api/admin/users/u3/2fa-reset', { [LIST]: list, [RESET]: reset } = handle
+    const rows = (u3) => reply(200, { items: [PEOPLE[0], row('u3', { role: 'USER', roles: [], twoFactor: u3 }), row('u5', { role: 'USER', roles: [], twoFactor: true })], total: 3 })
+    let enrolled = true
+    handle[LIST] = () => rows(enrolled)
+    handle[RESET] = () => { enrolled = false; return reply(200, {}) }
+    t.after(() => { Object.assign(handle, { [LIST]: list, [RESET]: reset }) })
+    await shell()
+    const view = await draw('views/admin/AdminUsersView.vue')
+    // `.class`와 `.class[data-user="id"]`만 아는 querySelectorAll
+    document.querySelectorAll = (selector) => { const [, name, id] = selector.match(/^\.([\w-]+)(?:\[data-user="(.+)"\])?$/) ?? []; return view.find('button').filter((el) => name && String(el.class).split(' ').includes(name) && (!id || el['data-user'] === id)) }
+    const opener = exact(view, '2단계 인증 초기화')[0]
+    opener.focus(); opener.on.click(); await flush()
+    const title = '‘이름-u3’의 2단계 인증을 초기화할까요?'
+    await sendPassword(view, title, '초기화')
+    assert.deepEqual([dialog(view, title), exact(view, '2단계 인증 초기화').length], [undefined, 1])
+    assert.deepEqual([textOf(document.activeElement).trim(), document.activeElement['data-user']], ['정지', 'u3'])
   })
 
   for (const [name, open, title, label, call, action, note] of [

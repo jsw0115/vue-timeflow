@@ -139,8 +139,9 @@ public class AdminTwoFactorService {
         if (!properties.isEnabled()) throw new ApiException(ErrorCode.SERVICE_UNAVAILABLE, "이 서버에서는 2단계 인증을 쓰지 않아요.");
     }
 
+    /** 확인표가 통하지 않는 까닭은 여러 가지라 글자에 까닭을 적지 않는다. */
     private static ApiException challengeEnded() {
-        return new ApiException(ErrorCode.TOKEN_EXPIRED, "로그인을 시작한 지 10분이 지났어요. 비밀번호부터 다시 입력해 주세요.");
+        return new ApiException(ErrorCode.TOKEN_EXPIRED, "로그인을 이어갈 수 없어요. 비밀번호부터 다시 입력해 주세요.");
     }
 
     /** 기기 표시와 다른 토큰도 같은 키로 서명돼 있어 종류를 반드시 본다. */

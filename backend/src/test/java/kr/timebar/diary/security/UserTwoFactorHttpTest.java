@@ -77,7 +77,7 @@ class UserTwoFactorHttpTest {
     static final String KEY = "fake-test-only-two-factor-key-32-bytes";
     private static final TwoFactorSecrets SECRETS = new TwoFactorSecrets(KEY);
     private static final String PASSWORD = "right-pass-1",
-            CHALLENGE_ENDED = "로그인을 시작한 지 10분이 지났어요. 비밀번호부터 다시 입력해 주세요.",
+            CHALLENGE_ENDED = "로그인을 이어갈 수 없어요. 비밀번호부터 다시 입력해 주세요.",
             WRONG_RECOVERY = "복구 코드가 맞지 않아요. 이미 쓴 코드인지 확인해 주세요.";
 
     @Autowired MockMvc mvc;

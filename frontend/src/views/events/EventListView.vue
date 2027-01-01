@@ -10,7 +10,7 @@ import { session } from '../../features/auth/session.js'
 import { reveal } from '../../composables/reveal.js'
 import { saveResult } from '../../features/records/resend.mjs'
 import { FIELDS, scheduleBody } from '../../features/records/scheduleStore.mjs'
-import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import { mergePicks, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
@@ -465,6 +465,8 @@ async function keepMine() {
   // 취소하면 비교 화면까지 그대로여야 한다
   if (!untouched && stashedScopes().length && !(await confirmDrop())) return
   const theirRule = keepsTheirRule(conflict.value.latest)
+  // 참석자는 비교 표에 없다
+  detailDraft.value.attendeeIds = mergePicks(base.value.attendeeIds, detailDraft.value.attendeeIds, conflict.value.latest.attendeeIds)
   base.value = { ...conflict.value.latest }
   conflict.value = null
   if (theirRule && scope.value !== 'this' && !cannotSplit.value) fillRule(base.value)

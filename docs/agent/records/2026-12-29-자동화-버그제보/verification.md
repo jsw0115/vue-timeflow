@@ -30,7 +30,7 @@
 
 ### 결과 (2027-01-02, HEAD `88d346a4`)
 
-Headless Chromium, `chat-local` 서버, 일회용 MySQL 8.4·Redis 7.4(확인 뒤 지움). 코드는 고치지 않았다.
+Headless Chromium, `chat-local` 서버, 일회용 MySQL 8.4·Redis 7.4(확인 뒤 지움). 코드는 고치지 않았다. 이 표의 FAIL 일곱 줄은 아래 '화면 확인 뒤 고친 동작'에서 고쳐 다시 확인했다.
 
 | 항목 | 결과 | 비고 |
 | --- | --- | --- |
@@ -108,3 +108,38 @@ Headless Chromium, `chat-local` 서버, 일회용 MySQL 8.4·Redis 7.4(확인 �
 | 12 | PASS(자동, 화면) | `tenImagesPerDayIncludingRemovedOnes` |
 
 처리방침 새 시행본은 아직 없다. 스크린샷 화면의 배포 조건이다.
+
+## 화면 확인 뒤 고친 동작 (2027-01-02)
+
+`feat/input-safety`를 merge한 뒤의 코드에서 확인했다. 자동 시험은 `frontend/tests/support-screen-state.test.mjs`다. 브라우저는 headless Chromium(Playwright, 시간대 Asia/Seoul), Vite 개발 서버이고 API 응답은 흉내 냈다. 실제 서버로는 다시 확인하지 않았다.
+
+| 동작 | 결과 | 브라우저에서 본 것 |
+| --- | --- | --- |
+| 보내는 중에 취소하고 다시 열어도 한 번만 보낸다 | PASS(자동, 화면) | 단추가 '보내는 중'으로 잠기고 전송 1회. 그림이 있는 전송과 없는 전송 |
+| 일반 문의로 바꿔 보내면 골라 둔 그림도 비운다 | PASS(자동, 화면) | 다시 버그 제보를 골라도 그림 0장 |
+| 내 문의 목록은 지금 계정의 마지막 응답만 쓴다 | PASS(자동, 화면) | 계정을 바꾼 뒤 늦게 온 목록은 쓰지 않는다 |
+| 스크린샷을 지운 뒤와 자동화 '다시 시도' 뒤의 포커스 | PASS(자동, 화면) | 다음 지우기 단추, 없으면 '내 문의' 제목. 다시 실패하면 '다시 시도', 성공하면 첫 스위치. 고객지원 목록은 다시 실패하면 '다시 시도', 성공하면 '내 문의' 제목 |
+| 접수일과 지워지는 날은 이 기기의 날짜다 | PASS(자동, 화면) | `16:30Z`가 다음 날로 보인다 |
+| 알림함의 종류 이름은 한 줄이다 | PASS(화면) | 390·320px 한 줄, 가로 넘침 0 |
+| 관리자 [보기]의 긴 그림을 키보드로 넘긴다 | PASS(화면) | 600x900, 1440x700에서 Tab 뒤 End로 끝까지 |
+
+| 명령(위 코드, 2027-01-02) | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `node --test --test-concurrency=1 --test-timeout=60000 tests/*.test.mjs` | 1 | 3325건 중 3324건 통과. 실패 1건은 `category-select`의 "목록 화면은 영어에서도 사용자가 지은 분류 이름을 두고 …" |
+| `npm run build:web`, `npm run build:admin` | 0 | PASS |
+| `node --test tests/user-build-no-admin.test.mjs`(새 빌드) | 0 | 5건 통과 |
+| `TZ=UTC node --test tests/support-screen-state.test.mjs` | 0 | 16건 통과 |
+| `verify_agent_kit.py`, `verify_documentation.py` | 0 | PASS |
+| `./gradlew test` | NOT_RUN | merge와 이번 수정이 `backend/`를 바꾸지 않았다 |
+
+## input-safety 7ac5ea14 병합 뒤 (2027-01-02)
+
+병합 커밋 555a6663. 충돌은 `docs/releases/backlog.md`뿐이고 양쪽 내용을 남겼다.
+
+| 명령 | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `npm run build:web`, `npm run build:admin` | 0 | PASS |
+| `node --test --test-concurrency=1 tests/*.test.mjs` | 1 | 3419건 중 3418건 통과. 실패 1건은 `category-select` D-Day 시험 |
+| `node --test tests/user-build-no-admin.test.mjs`(새 빌드) | 0 | 5건 통과 |
+| `verify_agent_kit.py`, `verify_documentation.py` | 0 | PASS |
+| `./gradlew test` | NOT_RUN | 병합이 `backend/`를 바꾸지 않았다 |
