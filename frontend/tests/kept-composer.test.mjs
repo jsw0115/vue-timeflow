@@ -303,3 +303,40 @@ test('닉네임: 기준값과 함께 다시 채우고, 비밀번호는 담지 �
     assert.deepEqual(keys(), [])
   }
 })
+
+test('빠른 기록: 자정을 넘겨 다시 채워도 "내일"은 처음 적은 날을 따르고, 비운 뒤에는 오늘을 따른다', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2027, 0, 10, 23, 50) })
+  refresh(); await login()
+  let screen = await open(CAPTURE, '/')
+  screen.vm.text = '내일 3시 치과'
+  await settle()
+  screen.vm.pickKind('일정')
+  screen.vm.chosenTime = '15:00'
+  server.breaks = 1
+  await screen.vm.save()
+  await expire(); clean()
+  t.mock.timers.setTime(+new Date(2027, 0, 11, 0, 10))
+  refresh(); await login()
+  screen = await open(CAPTURE, '/')
+  await settle()
+  assert.deepEqual([screen.vm.text, screen.vm.result.date], ['내일 3시 치과', '2027-01-11'])
+  await screen.vm.save()
+  const sent = server.writes('POST', EVENTS)
+  assert.deepEqual([server.lists[EVENTS].length, sent.length, sent[1].body, sent[1].key], [1, 2, sent[0].body, sent[0].key])
+  screen.vm.text = '내일 점심'
+  await settle()
+  assert.equal(screen.vm.result.date, '2027-01-12')
+})
+
+test('글쓰기: 업무 기록을 다시 채워도 연결 작업을 보고 바꿀 수 있다', async () => {
+  const projects = [{ id: 'p1', title: '설비 교체' }, { id: 'p2', title: '점검' }]
+  await login()
+  let screen = await openWindow('업무 기록', '', { projects })
+  Object.assign(screen.vm.draft, { title: '현장 방문', projectId: 'p2' })
+  await expire(); clean()
+  refresh(); await login()
+  app.composer.value = false
+  screen = await openWindow('업무 기록')
+  await settle()
+  assert.deepEqual([screen.vm.kind, screen.vm.draft.title, screen.vm.draft.projectId, screen.vm.draft.projects.map((one) => ({ ...one }))], ['업무 기록', '현장 방문', 'p2', projects])
+})
