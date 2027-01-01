@@ -257,7 +257,7 @@ test('보관할 글에서 뺀 비밀번호 줄은 같은 기록을 주면 제자
   const saved = { items: [{ title: '배포', detail: '하나\n비밀번호: abc123!\n둘' }] }, typed = { items: [{ title: 'PW: zxc987!', detail: '새 줄\n하나\n비밀번호: abc123!\n둘' }], md: 1, none: null }
   const kept = hideSecrets(typed, saved)
   assert.deepEqual([/abc123|zxc987/.test(JSON.stringify(kept)), hasHidden(kept), hasHidden(saved)], [false, true, false])
-  assert.deepEqual(showSecrets(kept, saved), { ...typed, items: [{ title: '', detail: typed.items[0].detail }] })
+  assert.deepEqual(showSecrets(kept, saved), { ...typed, items: [{ title: '배포', detail: typed.items[0].detail }] })
   assert.deepEqual(showSecrets(kept), { ...typed, items: [{ title: '', detail: '새 줄\n하나\n둘' }] })
   assert.deepEqual([sameHidden(hideSecrets(saved, saved), saved), sameHidden(kept, saved), sameHidden({ title: 'PW: zxc987!' }, { title: '비밀번호: abc123!' })], [true, false, false])
 })

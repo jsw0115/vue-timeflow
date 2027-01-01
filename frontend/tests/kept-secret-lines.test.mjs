@@ -40,13 +40,17 @@ async function refilled(saved, typed, latest) {
 const SAVED = ['하나', '비번: old1234']
 for (const [name, saved, typed, latest, expected] of [
   ['손대지 않은 줄', SAVED, '하나 고침\n비번: old1234', null, ['하나 고침', '비번: old1234']],
-  ['고쳐 적은 줄은 저장돼 있던 줄', SAVED, '하나 고침\n비번: new5678', null, ['하나 고침', '비번: old1234']],
+  ['고쳐 적은 줄은 저장돼 있던 줄', SAVED, '하나 고침\n비번: new5678', null, ['하나 고침', '하나', '비번: old1234']],
   ['지운 줄', SAVED, '하나 고침', null, ['하나 고침']],
-  ['새로 적은 줄', ['하나'], '하나 고침\n비번: new5678', null, ['하나 고침']],
-  ['두 줄 가운데 하나를 고침', ['비번: aaa1111', '하나', '비번: bbb2222'], '비번: aaa1111\n하나 고침\n비번: ccc3333', null, ['비번: aaa1111', '하나 고침', '비번: bbb2222']],
+  ['새로 적은 줄', ['하나'], '하나\n비번: new5678', null, null],
+  ['평범한 줄을 비밀번호 줄로 고침', ['하나', '서버 접속 정보'], '하나\n비번: new5678', null, null],
+  ['평범한 줄을 비밀번호 줄로 고치고 다른 줄도 고침', ['하나', '서버 접속 정보'], '하나 고침\n비번: new5678', null, ['하나 고침', '하나', '서버 접속 정보']],
+  ['같은 줄 둘 가운데 하나를 비밀번호 줄로 고침', ['하나', '하나'], '둘\n하나\n비번: new5678', null, ['둘', '하나', '하나']],
+  ['그사이 바뀌었고 평범한 줄을 비밀번호 줄로 고침', ['하나', '서버 접속 정보'], '하나 고침\n비번: new5678', ['하나', '서버 접속 정보', '셋'], ['하나 고침', '하나', '서버 접속 정보', '셋']],
+  ['두 줄 가운데 하나를 고침', ['비번: aaa1111', '하나', '비번: bbb2222'], '비번: aaa1111\n하나 고침\n비번: ccc3333', null, ['비번: aaa1111', '하나 고침', '하나', '비번: bbb2222']],
   ['그사이 다른 줄이 늘어남', SAVED, '하나 고침\n비번: old1234', ['비번: ddd4444', '하나', '비번: old1234'], ['하나 고침', '비번: ddd4444', '비번: old1234']],
   ['그사이 그 줄이 바뀜', SAVED, '하나 고침\n비번: old1234', ['하나', '비번: ddd4444'], ['하나 고침', '비번: ddd4444']],
-  ['그사이 바뀌었고 내가 고쳐 적음', SAVED, '하나 고침\n비번: new5678', ['하나', '비번: old1234', '셋'], ['하나 고침', '비번: old1234']],
+  ['그사이 바뀌었고 내가 고쳐 적음', SAVED, '하나 고침\n비번: new5678', ['하나', '비번: old1234', '셋'], ['하나 고침', '하나', '비번: old1234', '셋']],
 ]) test(`업무일지를 다시 채워 저장: ${name}`, async () => {
   assert.deepEqual(await refilled(saved, typed, latest), expected)
 })
@@ -76,5 +80,51 @@ test('업무 보고: 그사이 바뀌었어도 내 내용 저장이 항목의 �
 test('작업·기능별 설명은 순서가 달라도 자기 칸의 비밀번호 줄을 남긴다', () => {
   const saved = { shares: [['p2', '비번: aaa1111'], ['p1', '설명\n비번: bbb2222']], features: [['p1', '나', '비번: ccc3333'], ['p1', '가', '설명\n비번: ddd4444']] }
   const typed = { shares: [['p1', '설명 고침\n비번: new5678']], features: [['p1', '가', '설명 고침\n비번: new5678']] }
-  assert.deepEqual(showSecrets(hideSecrets(typed, saved), saved, true), { shares: [['p1', '설명 고침\n비번: bbb2222']], features: [['p1', '가', '설명 고침\n비번: ddd4444']] })
+  assert.deepEqual(showSecrets(hideSecrets(typed, saved), saved, true), { shares: [['p1', '설명 고침\n설명\n비번: bbb2222']], features: [['p1', '가', '설명 고침\n설명\n비번: ddd4444']] })
+})
+
+/** saved를 fields처럼 고친 채 보관했다가 채워 저장할 때의 값. 보관분에는 새로 적은 값이 없다. */
+const restored = (saved, typed, changed = false) => {
+  const held = JSON.parse(JSON.stringify(hideSecrets(typed, saved)))
+  assert.doesNotMatch(JSON.stringify(held), SECRET)
+  return showSecrets(held, saved, changed)
+}
+
+for (const changed of [false, true]) {
+  test(`한 줄 칸을 비밀번호 줄로 고쳐 채워도 저장돼 있던 값이 남는다(${changed ? '그사이 바뀜' : '그대로'})`, () => {
+    const saved = { items: [{ id: 'i1', projectName: '가', sub: '로그인', title: '작업', detail: '' }] }
+    assert.deepEqual(restored(saved, { items: [{ id: 'i1', projectName: '가', sub: '비번: new5678', title: '비번: ccc3333', detail: '' }] }, changed), saved)
+  })
+  test(`양식의 여러 줄 칸을 비밀번호 줄로 고쳐 채워도 저장돼 있던 줄이 남는다(${changed ? '그사이 바뀜' : '그대로'})`, () => {
+    const saved = { project: '머리\n꼬리', sub: '- {소분류}' }
+    assert.deepEqual(restored(saved, { project: '머리\n비번: new5678', sub: '비번: ccc3333' }, changed), saved)
+  })
+  test(`분류의 낱말 목록은 순서가 바뀌어도 저장돼 있던 낱말을 남긴다(${changed ? '그사이 바뀜' : '그대로'})`, () => {
+    const saved = { categories: [{ id: 'c1', name: '운영', keywords: ['점검', '배포', '백업'], names: [] }], moves: [] }
+    const typed = { categories: [{ id: 'c1', name: '비번: new5678', keywords: ['배포', '비번: ccc3333'], names: [] }], moves: [] }
+    assert.deepEqual(restored(saved, typed, changed), { categories: [{ id: 'c1', name: '운영', keywords: ['배포', '점검', '백업'], names: [] }], moves: [] })
+  })
+}
+
+test('업무 보고: 평범한 값을 비밀번호 줄로 고친 채 다시 채워 저장해도 항목과 분류의 값이 남는다', async () => {
+  for (const [saved, edit] of [
+    [{ items: [{ id: 'w1', sub: '로그인', title: '계획' }] }, (draft) => { draft.items[0].sub = '비번: new5678'; draft.items[0].title = '계획 고침' }],
+    [{ categories: [{ id: 'c1', name: '운영', keywords: ['점검', '배포'], names: [] }], moves: [] }, (draft) => { draft.categories[0].keywords = ['점검', '비번: new5678'] }],
+  ]) {
+    const sent = []
+    const opened = async () => {
+      const record = workRecord({ read: async () => structuredClone({ version: 1, ...saved }), write: async (_, body) => { sent.push(JSON.parse(JSON.stringify(body))); return { ...sent.at(-1), version: 2 } }, toDraft: (row) => Object.fromEntries(Object.keys(saved).map((key) => [key, row?.[key] ?? []])) })
+      await record.load()
+      return record
+    }
+    const first = await opened()
+    edit(first.state.draft)
+    const held = JSON.parse(JSON.stringify(first.keep()))
+    assert.doesNotMatch(JSON.stringify(held), SECRET)
+    const after = await opened()
+    after.refill(held)
+    await after.save()
+    const { version, ...body } = sent.at(-1)
+    assert.deepEqual(body, saved.items ? { items: [{ id: 'w1', sub: '로그인', title: '계획 고침' }] } : saved)
+  }
 })
