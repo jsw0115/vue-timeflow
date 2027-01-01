@@ -150,12 +150,13 @@ test('새 글 작성: 저장 중에는 닫지 않고 본문을 잠그며, 종류
   assert.ok(tag.includes(' :locked="locked"') && tag.includes(' @close="close"'), tag)
   assert.match(read(COMPOSER), /const locked = computed\(\(\) => saving\.state\.status === 'saving'\)/)
   const composer = ref(true), locked = ref(true)
-  const close = extract(COMPOSER, 'close', { locked, composer })
+  let dropped = 0
+  const close = extract(COMPOSER, 'close', { locked, composer, keptDraft: { discard() { dropped++ } } })
   close()
-  assert.equal(composer.value, true)
+  assert.deepEqual([composer.value, dropped], [true, 0])
   locked.value = false
   close()
-  assert.equal(composer.value, false)
+  assert.deepEqual([composer.value, dropped], [false, 1])
   const footer = footerOf(b)
   assert.match(footer, /:disabled="locked" @click="close"/)
   assert.match(footer, /<TbButton variant="primary" type="submit" :form="formId" :disabled="!!error" :loading="locked">/)

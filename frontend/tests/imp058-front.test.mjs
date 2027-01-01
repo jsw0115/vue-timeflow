@@ -41,7 +41,7 @@ test('(4) 자세히 쓰기는 창을 열기 전에 입력 칸으로 포커스를
   const document = { activeElement: '자세히 쓰기' }
   let atOpen
   const openDetail = extract(CAPTURE, 'openDetail', {
-    draft: ref(null), result: ref({ raw: ' 치과 ' }), kind: ref('메모'), text: ref('치과'), kindTouched: ref(true),
+    draft: ref(null), result: ref({ raw: ' 치과 ' }), kind: ref('메모'), text: ref('치과'), kindTouched: ref(true), full: ref(null), keptDraft: { discard() {} },
     openPostComposer: () => { atOpen = document.activeElement }, inputEl: ref({ focus: () => { document.activeElement = '입력 칸' } }),
   })
   openDetail()

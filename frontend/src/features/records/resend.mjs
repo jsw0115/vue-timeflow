@@ -11,7 +11,8 @@ function notTaken(error) {
  * 키로 보낸 저장(keyed)은 처음 요청만 성공했을 수 있어 'saved'로 보지 않는다. 고친 것이 없으면 settleKept가 지운다.
  */
 export function saveResult(error, { keyed = false } = {}) {
-  if (notTaken(error)) return 'refused'
+  // 오류가 없으면 앞 저장이 끝나지 않아 보내지 않은 것이다(createSaveState의 busy)
+  if (!error || notTaken(error)) return 'refused'
   return error.saved && !keyed ? 'saved' : 'unknown'
 }
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b)

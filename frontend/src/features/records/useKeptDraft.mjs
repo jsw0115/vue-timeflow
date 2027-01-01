@@ -1,5 +1,5 @@
 // 화면의 적던 입력을 만료 때 보관하고, 같은 계정으로 다시 로그인하면 채우는 화면용 도우미(DEC-341~343). 등록·채움·저장 결과를 여기서만 다룬다.
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch, getCurrentInstance, onBeforeMount } from 'vue'
 import { isNavigationFailure, NavigationFailureType, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { tr } from '../../store/locale'
@@ -31,7 +31,7 @@ const sameText = (data, saved) => Object.keys(saved).every((key) => JSON.stringi
 
 /**
  * name은 KEPT_FIELDS의 이름이다.
- * id()는 기록 ID, 새 입력이면 null, 편집 창이 닫혀 있으면 undefined다. 로그인한 채 창을 닫으면 보관한 것도 지운다. path()·label()은 항목의 주소와 제목이다.
+ * id()는 기록 ID, 새 입력이면 null, 편집 창이 닫혀 있으면 undefined다. 로그인한 채 창을 닫거나 다른 기록으로 옮기거나 적은 것을 되돌리면 보관한 것도 지운다. path()·label()은 항목의 주소와 제목이다.
  * read(slot)은 손대지 않았으면 null, 아니면 { data, base, sent }다. sent는 createResender의 pending이다.
  * ready()는 지금 계정의 불러오기가 끝났는가, fill(entry, slot)은 채웠으면 true, 기록이 지워졌으면 'gone', 최신 기록이 이미 보관한 것과 같으면 'saved'다. 창을 열어야 하면 fill이 연다.
  * slot은 이 새 입력의 임시 ID다. createResender의 자리로 쓴다. fill은 다른 글이 적힌 화면에서도 버리기를 고른 뒤에는 불리므로 모두 덮어 채운다.
@@ -115,11 +115,16 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
     if (!agreed && !(await mayLeave({}))) return
     if (key.value === own && ready() && takeKept(entry.key)) put(entry)
   }
-  watch([() => kept.account, () => Boolean(ready()), key, () => kept.opening, () => kept.moving, () => kept.entries.map((entry) => entry.key).join()], restore, { immediate: true })
+  watch([() => kept.account, () => Boolean(ready()), key, () => kept.opening, () => kept.moving, () => kept.entries.map((entry) => entry.key).join()], restore)
+  // 화면의 준비가 모두 끝난 뒤에 채운다. fill이 아직 만들지 않은 값을 읽지 않는다
+  if (getCurrentInstance()) onBeforeMount(restore)
+  else restore()
 
   // 로그인이 끝나 비워진 화면과 다른 계정이 들어온 화면의 다음 글은 앞 입력과 다른 기록이다
-  watch([() => kept.account, () => Boolean(typed())], ([account, any]) => {
+  watch([() => kept.account, () => Boolean(typed())], ([account, any], [before, was]) => {
     if ((!account && !any) || (account && owner && account !== owner)) renew()
+    // 로그인한 채 적은 것이 없어졌다. 최신 내용을 골랐거나 되돌린 것이라 채울 것이 없다
+    else if (account && account === before && was && !any) drop()
     if (account) owner = account
   })
 
@@ -127,6 +132,8 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
   watch([() => kept.account, key], ([account, own], [before, last]) => {
     // 로그인한 채 편집 창이 닫혔다. 저장했거나 버린 것이라 보관한 것도 지운다
     if (account && account === before && last && !own) discard()
+    // 로그인한 채 다른 기록으로 옮겼다. 저장하는 중이면 결과를 보고 지운다
+    else if (account && account === before && own !== last && last === filled && !sending) drop()
     if (own !== last) taken = ''
     else if (!account && keptAtEnd(own)) { taken = own; clear() } else if (!account) taken = ''
   }, { flush: 'sync' })
@@ -141,9 +148,12 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
   const stop = registerKept(source)
   onScopeDispose(() => { stop(); forget() })
 
-  function discard() {
+  function drop() {
     if (mine()) for (const each of new Set([filled, taken])) if (each) dropKept(each)
     forget()
+  }
+  function discard() {
+    drop()
     draftId.value = uuid()
   }
   /** 저장을 보낼 때 부르고, 끝나면 돌려받은 함수를 'saved'·'refused'·'unknown'으로 한 번 부른다. 화면이 사라진 뒤에도 불러야 한다. sent는 보내기 전의 pending이다. */

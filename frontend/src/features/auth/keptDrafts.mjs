@@ -13,6 +13,12 @@ export const KEPT_FIELDS = {
   dday: ['title', 'body', 'date', 'category'],
   // inputs는 수정 범위마다의 입력이다. 안의 칸은 화면이 scheduleStore의 FIELDS로 고른다
   event: ['scope', 'occurrence', 'inputs'],
+  memo: ['title', 'body'],
+  routine: ['title', 'body', 'category', 'startDate', 'time', 'duration', 'days', 'goalCount', 'goalUnit', 'notify', 'reminderMinutes', 'recurrence'],
+  // drafts는 종류마다의 입력이다. 안의 칸은 화면이 makePostDraft의 것만 고른다
+  composer: ['kind', 'drafts'],
+  capture: ['kind', 'text', 'chosenTime'],
+  profile: ['nickname'],
 }
 
 /**

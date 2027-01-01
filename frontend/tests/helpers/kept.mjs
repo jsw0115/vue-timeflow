@@ -17,11 +17,13 @@ export const server = {
   /** 주소 → 기록 목록. 여기에 있는 주소만 목록·생성·수정·삭제를 답한다. */
   lists: {},
   /** 'GET /api/…' → (body, options) => 답할 data. 목록보다 먼저 본다. 던지면 그대로 실패한다. */
-  on: {},
+  on: {}, // 'GET /api/…' → 함수. 이 서버가 만든 기록의 ID는 made*로 적는다
   /** 받은 쓰기 요청. { method, path, key, body } */
   sent: [],
   /** 다음 쓰기를 처리한 뒤 답을 잃는다(결과를 모르는 저장). */
   loses: 0,
+  /** 다음 쓰기를 처리한 뒤 502로 답한다. 연결 실패와 달리 오프라인 대기열에 들어가지 않는다. */
+  breaks: 0,
   hold: null,
   change(path, id, patch) { const row = this.lists[path].find((item) => item.id === id); Object.assign(row, patch, { version: row.version + 1 }) },
   /** 다음 쓰기를 처리한 뒤 답을 붙잡는다. 돌려준 함수를 부르면 푼다. */
@@ -59,7 +61,7 @@ async function respond(url, options = {}) {
   if (!signedIn) return answer(401)
   const key = options.headers instanceof Headers ? options.headers.get('Idempotency-Key') : options.headers?.['Idempotency-Key']
   if (method !== 'GET') server.sent.push({ method, path, key: key ?? null, body })
-  const custom = server.on[`${method} ${path}`]
+  const custom = server.on[`${method} ${path}`] ?? server.on[`${method} ${path.replace(/\/made\d+/, '/made*')}`]
   const base = Object.keys(server.lists).filter((item) => path === item || path.startsWith(item + '/')).sort((a, b) => b.length - a.length)[0]
   const id = base && decodeURIComponent(path.slice(base.length + 1))
   let result
@@ -70,6 +72,7 @@ async function respond(url, options = {}) {
   else result = answer(method === 'GET' ? 404 : 200, {})
   if (method !== 'GET') {
     if (server.hold) { const held = server.hold; server.hold = null; await held }
+    if (server.breaks > 0) { server.breaks--; return answer(502) }
     if (server.loses > 0) { server.loses--; throw new TypeError('Failed to fetch') }
   }
   return result
@@ -88,7 +91,7 @@ export async function reset() {
   auth.clearSession()
   await settle()
   signedIn = false
-  Object.assign(server, { lists: {}, on: {}, sent: [], loses: 0, hold: null })
+  Object.assign(server, { lists: {}, on: {}, sent: [], loses: 0, breaks: 0, hold: null })
   made.clear()
   globalThis.fetch = respond
   K.setupKept({ storage: store = memory() })
@@ -106,9 +109,9 @@ export const notices = () => K.kept.notices
 export const session = () => auth.session
 export const openKept = (key, router) => load('features/records/useKeptDraft.mjs').then((helper) => helper.openWaiting(key, router))
 
-/** 화면 하나를 RouterView 아래에 붙인다. path는 주소 모양, url은 여는 주소다. */
+/** 화면 하나(파일이나 컴포넌트)를 RouterView 아래에 붙인다. path는 주소 모양, url은 여는 주소다. */
 export async function open(file, url, { path = url.split('?')[0], props = {} } = {}) {
-  const component = (await load(file)).default
+  const component = typeof file === 'string' ? (await load(file)).default : file
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path, component: { render: () => h(component, props) } }, { path: '/:p(.*)*', component: { render: () => null } }] })
   await router.push(url)
   const unload = new Set()

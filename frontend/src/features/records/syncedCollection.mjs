@@ -88,7 +88,7 @@ export function createSyncedCollection({ local, client, toLocal = (row) => row, 
     reload: () => server.load(),
     async create(fields, options = {}) {
       const { offline: allowQueue, ...rest } = options
-      if (onServer() && allowQueue && offline) return sendOrQueue(() => server.create(toBody(fields), rest), { op: 'create', body: toBody(fields), preview: { ...fields } })
+      if (onServer() && allowQueue && offline) return sendOrQueue(() => server.create(toBody(fields), rest), { id: rest.idempotencyKey, op: 'create', body: toBody(fields), preview: { ...fields } })
       if (onServer()) return server.create(toBody(fields), rest)
       local.value.unshift({ id: nextId(), ...fields })
       return local.value[0]
