@@ -24,7 +24,7 @@ test('규칙 탭: 안내와 모든 규칙 스위치가 함께 나온다', async 
   const { html, rules, domains } = await openTab('rules')
   assert.ok(html.includes(NOTE))
   assert.deepEqual(switches(html), rules.map((rule) => rule.title))
-  for (const domain of domains) assert.ok(html.includes(`<div class="section-label">${domain}</div>`), domain)
+  for (const domain of domains) assert.match(html, new RegExp(`<div class="section-label"[^>]*>${domain}</div>`))
 })
 test('AI 연동 탭: AI 항목만 나오고 규칙과 규칙 안내는 없다', async () => {
   const { html, features } = await openTab('ai')

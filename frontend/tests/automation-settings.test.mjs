@@ -80,7 +80,9 @@ test('두 규칙을 잇달아 켜도 둘 다 저장되고, 누른 것만 저장 
   await signIn('auto-b')
   const both = [store.saveAutomation({ overdueTaskAlert: true }), store.saveAutomation({ memoTodoAlert: true })]
   assert.deepEqual({ ...store.automationAccount.saving }, { overdueTaskAlert: true, memoTodoAlert: true })
+  assert.equal(await store.saveAutomation({ memoTodoAlert: false }), false)
   await Promise.all(both)
+  assert.equal(sent.length, 2)
   assert.deepEqual(row.value, { overdueTaskAlert: true, memoTodoAlert: true })
   assert.equal(store.automationAccount.values.overdueTaskAlert, true)
   assert.equal(store.automationAccount.values.memoTodoAlert, true)

@@ -115,8 +115,9 @@ export function loadAutomations() {
 
 /** 누른 값을 먼저 보이고 계정에 저장한다. 실패하면 그 값만 되돌린다. 저장했으면 true다. */
 export function saveAutomation(patch) {
-  if (!session.userId || automationAccount.status !== 'ready') return Promise.resolve(false)
-  const asked = generation, keys = Object.keys(patch)
+  const keys = Object.keys(patch)
+  if (!session.userId || automationAccount.status !== 'ready' || keys.some((key) => automationAccount.saving[key])) return Promise.resolve(false)
+  const asked = generation
   const before = Object.fromEntries(keys.map((key) => [key, automationAccount.values[key]]))
   Object.assign(automationAccount.values, patch)
   for (const key of keys) automationAccount.saving[key] = true

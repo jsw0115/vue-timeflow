@@ -17,7 +17,9 @@ loadAutomations()
 const ruleState = computed(() => (!session.userId ? '로그인하면 켤 수 있어요'
   : automationAccount.status === 'loading' ? '설정을 불러오는 중이에요'
     : automationAccount.status === 'failed' ? '설정을 불러오지 못했어요' : ''))
-const locked = (key) => automationAccount.status !== 'ready' || Boolean(automationAccount.saving[key])
+// 저장 중에는 disabled 대신 aria-disabled로 막아 키보드 포커스를 남긴다(같은 키의 두 번 누름은 저장소가 거른다)
+const locked = computed(() => automationAccount.status !== 'ready')
+const busy = (key) => (automationAccount.saving[key] ? 'true' : undefined)
 const hasWork = computed(() => categories.items.some((category) => category.id === 'work'))
 function saveDays(event) {
   const days = Number(event.target.value), saved = automationAccount.values.routineStreakDays
@@ -122,12 +124,12 @@ function onToggleFeature(f) {
             <small v-if="a.setting === 'eventReviewAlert' && session.userId && categories.status === 'ready'" class="automation-note">{{ tr(hasWork ? '카테고리 이름을 바꾸면 전에 만든 일정은 알림에서 빠져요' : '‘업무’ 카테고리가 없어 알림이 만들어지지 않아요') }}</small>
             <label v-if="a.param && isAutomationOn(a.id)" class="automation-param">
               {{ tr(a.param.label) }}
-              <input type="number" :min="a.param.min" :max="a.param.max" :value="automationAccount.values[a.param.key]" :disabled="locked(a.param.key)" @change="saveDays" />
+              <input type="number" :min="a.param.min" :max="a.param.max" :value="automationAccount.values[a.param.key]" :disabled="locked" :readonly="Boolean(automationAccount.saving[a.param.key])" @change="saveDays" />
               {{ tr(a.param.unit) }}
             </label>
           </span>
         </span>
-        <button type="button" role="switch" class="toggle automation-switch" :aria-label="tr(a.title)" :aria-describedby="ruleState ? `automation-desc-${a.id} automation-state` : `automation-desc-${a.id}`" :aria-checked="isAutomationOn(a.id)" :class="{ on: isAutomationOn(a.id) }" :disabled="locked(a.setting)" @click="saveAutomation({ [a.setting]: !isAutomationOn(a.id) })"><em></em></button>
+        <button type="button" role="switch" class="toggle automation-switch" :aria-label="tr(a.title)" :aria-describedby="ruleState ? `automation-desc-${a.id} automation-state` : `automation-desc-${a.id}`" :aria-checked="isAutomationOn(a.id)" :class="{ on: isAutomationOn(a.id) }" :disabled="locked" :aria-disabled="busy(a.setting)" @click="saveAutomation({ [a.setting]: !isAutomationOn(a.id) })"><em></em></button>
       </div>
     </template>
     </template>

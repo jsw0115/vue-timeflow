@@ -82,6 +82,9 @@ async function pick(event) {
     }
   }
   preparing.value = false
+  await nextTick()
+  // 준비하는 동안 파일 칸이 비활성이라 빠진 키보드 포커스를 돌려놓는다
+  if (globalThis.document && document.activeElement === document.body) document.getElementById('support-shots')?.focus()
 }
 async function removeShot(index) {
   URL.revokeObjectURL(shots.value[index].url)

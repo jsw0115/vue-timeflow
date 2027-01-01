@@ -60,8 +60,8 @@ function extract(file, name, state) {
 }
 const deferred = () => { let ok, no; const promise = new Promise((a, b) => { ok = a; no = b }); return { promise, ok, no } }
 
-test('호출 수: TbModal 72곳(선배 신고 창 추가), 남은 Modal 0곳', () => {
-  assert.equal(uses('TbModal').length, 72)
+test('호출 수: TbModal 73곳(문의 스크린샷 보기 추가), 남은 Modal 0곳', () => {
+  assert.equal(uses('TbModal').length, 73)
   assert.equal(uses('Modal').length, 0)
 })
 
@@ -106,7 +106,7 @@ const ASYNC = [
 
 test('저장 중에는 Esc·×·바깥·취소 어느 것도 닫지 않고, 끝나면 닫는다', () => {
   for (const [file, open, name, target, closed, during, idle] of ASYNC) {
-    const state = { restFocus: () => {}, rowFocus: () => {}, conflict: ref(null), password: ref(''), [target]: ref('열림') }
+    const state = { restFocus: () => {}, rowFocus: () => {}, closeShot: () => {}, conflict: ref(null), password: ref(''), [target]: ref('열림') }
     for (const [key, value] of Object.entries(during)) state[key] = ref(value)
     const close = extract(file, name, state)
     close()
