@@ -5,7 +5,8 @@ import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { tr } from '../../store/locale'
 import { uuid } from '../../utils/uuid.mjs'
 import { ownSignOut, session } from '../auth/session.js'
-import { changeKept, dropKept, kept, keptAtEnd, keptEntries, openKept, registerKept, takeKept } from '../auth/keptDrafts.mjs'
+import { changeKept, dropKept, goneKept, kept, keptAtEnd, keptEntries, openKept, registerKept, takeKept } from '../auth/keptDrafts.mjs'
+import { saveResult } from './resend.mjs'
 
 // 한 번의 이동에서 묻는 화면이 여럿이어도 한 번만 묻는다. to는 이동마다 새 객체다
 let asked = { to: null, answer: false }
@@ -129,7 +130,7 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
     if (result === true) return mark(entry)
     draftId.value = was
     if (result === 'saved') dropKept(entry.key)
-    if (result === 'gone') { changeKept(entry.key, { gone: true }); kept.opening = '' }
+    if (result === 'gone') goneKept(entry.key)
   }
   /** 다른 글을 적은 화면에서 `열기`를 골랐다. 지금 입력을 버릴지 묻고 채운다. */
   async function replace(entry, own) {
@@ -147,7 +148,11 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
 
   // 로그인이 끝나 비워진 화면과 다른 계정이 들어온 화면의 다음 글은 앞 입력과 다른 기록이다
   watch([() => kept.account, () => Boolean(typed())], ([account, any], [before, was]) => {
-    if ((!account && !any) || (account && owner && account !== owner)) renew()
+    if ((!account && !any) || (account && owner && account !== owner)) {
+      renew()
+      // 로그인 전에 이어 적어 남아 있던 앞 계정의 글이다
+      if (account && any) clear()
+    }
     // 로그인한 채 적은 것이 없어졌다. 최신 내용을 골랐거나 되돌린 것이라 채울 것이 없다
     else if (account && account === before && was && !any) drop()
     if (account) owner = account
@@ -181,8 +186,11 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
     drop()
     draftId.value = uuid()
   }
-  /** 저장을 보낼 때 부르고, 끝나면 돌려받은 함수를 'saved'·'refused'·'unknown'으로 한 번 부른다. 화면이 사라진 뒤에도 불러야 한다. sent는 보내기 전의 pending이다. */
-  function begin(sent = null) {
+  /**
+   * 저장을 보낼 때 부르고, 끝나면 돌려받은 함수를 'saved'·'refused'·'unknown'으로 한 번 부른다. 화면이 사라진 뒤에도 불러야 한다. sent는 보내기 전의 pending이다.
+   * 따로 보내는 글 여럿을 한 항목에 담는 화면은 left(data)를 준다. 보관한 data에서 이번에 보낸 글을 빼 돌려주고, 남은 것이 없으면 null이다.
+   */
+  function begin(sent = null, left = null) {
     // 보낸 뒤에 고친 글과 견주므로 사본을 둔다
     const account = kept.account, own = key.value, before = JSON.parse(JSON.stringify(source.read()?.data ?? null))
     const wasUnsure = unsure || Boolean(sent?.unsure), wasFilled = Boolean(own) && [filled, taken].includes(own)
@@ -196,13 +204,26 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
       const entry = account && account === kept.userId ? kept.entries.find((item) => item.key === own) : null
       // 보낸 뒤에 보관됐으면 그 뒤에 더 고친 글일 수 있다
       const later = entry && entry !== prior
-      if (result === 'saved') {
+      if (result === 'saved' && left) {
+        const rest = entry && left(JSON.parse(JSON.stringify(entry.data)))
+        if (rest) changeKept(own, { data: rest, ...(later && !wasUnsure && { maybeSaved: false }) })
+        else if (entry) dropKept(own)
+      } else if (result === 'saved') {
         if (entry && (later ? sameText(before, entry.data) : wasFilled)) dropKept(own)
         if (key.value === own || !key.value) { forget(); draftId.value = uuid() }
       } else if (result === 'refused') {
         if (later && !wasUnsure) changeKept(own, { sent: null, maybeSaved: false })
       } else if (key.value === own) unsure = true
     }
+  }
+  /** 키 없이 보내는 요청 하나를 begin()으로 감싼다. 답과 오류는 그대로 돌려준다. */
+  async function send(task, left) {
+    const finish = begin(null, left)
+    try {
+      const made = await task()
+      finish('saved')
+      return made
+    } catch (error) { finish(saveResult(error)); throw error }
   }
   /** 지금 적힌 것이 끝난 로그인에서 보관한 것과 같거나 적힌 것이 없는가. 그 뒤에 이어 적었으면 아니다. */
   function wasKept() {
@@ -236,5 +257,5 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
     globalThis.window?.addEventListener?.('beforeunload', unload)
     onScopeDispose(() => globalThis.window?.removeEventListener?.('beforeunload', unload))
   }
-  return { slot: draftId, restored, maybeSaved, begin, discard, wasKept }
+  return { slot: draftId, path, restored, maybeSaved, begin, send, discard, wasKept }
 }

@@ -32,6 +32,6 @@ test('보관하는 화면은 다시 채웠다는 안내를 보이고, 저장 결
     const own = [...text.matchAll(/(?:const|let) (\w+) = useKeptDraft\(/g)].map(([, name]) => name)
     if (file.endsWith('.vue')) for (const name of own) assert.ok(text.includes(`<KeptNotice :draft="${name}"`), `${file}: ${name}의 안내가 없다`)
     else if (own.length) assert.ok(notice.length, file)
-    for (const name of own) if (!MANY.includes(file)) assert.ok(text.includes(`${name}.begin(`), `${file}: ${name}의 저장을 알리지 않는다`)
+    for (const name of own) if (!MANY.includes(file)) assert.ok(text.includes(`${name}.begin(`) || text.includes(`${name}.send(`), `${file}: ${name}의 저장을 알리지 않는다`)
   }
 })

@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import SubPageHeader from '../../components/SubPageHeader.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
+import KeptNotice from '../../components/KeptNotice.vue'
 import CommunityPicker from '../../components/community/CommunityPicker.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
@@ -13,6 +14,7 @@ import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { challengeClient } from '../../features/community/community.js'
 import { useCommunity } from '../../features/community/useCommunity.js'
+import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { challengeBody, challengeDraftError, challengeErrorText, challengePeriod, challengeRule, checkinState, emptyChallengeDraft, sessionsForCheckin } from '../../features/community/challengeClient.mjs'
 import { localDate } from '../../utils/postValidation.mjs'
 
@@ -100,10 +102,32 @@ function openCreate() {
 function closeCreate() {
   if (!busy.value) creating.value = false
 }
+// 로그인이 만료되면 만들던 챌린지를 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('challenge', {
+  id: () => (creating.value ? null : undefined),
+  path: () => '/community/challenge?id=' + encodeURIComponent(id.value),
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read: () => (JSON.stringify(draft.value) !== pristine.value ? { data: { ...draft.value } } : null),
+  ready: () => ['missing', 'ready'].includes(status.value),
+  fill({ path, data }) {
+    if (path !== keptDraft.path()) return false
+    if (!isMember.value) return 'gone'
+    openCreate()
+    Object.assign(draft.value, data)
+    return true
+  },
+  clear() { creating.value = false },
+  guard: true,
+})
 async function create() {
   tried.value = true
   if (draftError.value) return
-  if (await run('create', () => challengeClient.create(id.value, challengeBody(draft.value)), tr('챌린지를 만들었어요. 참여하기를 눌러 함께 시작하세요.'))) { creating.value = false; await loadList() }
+  const sent = JSON.stringify(draft.value)
+  if (await run('create', () => keptDraft.send(() => challengeClient.create(id.value, challengeBody(draft.value))), tr('챌린지를 만들었어요. 참여하기를 눌러 함께 시작하세요.'))) {
+    // 답을 기다리는 사이 다시 채워 더 고친 글은 남긴다
+    if (JSON.stringify(draft.value) === sent) creating.value = false
+    await loadList()
+  }
 }
 
 // 참여·참여 취소. 기록 공개 챌린지는 동의 창을 거친다.
@@ -227,6 +251,7 @@ async function submitCheckin(withRecord) {
   </template>
 
   <TbModal v-if="creating" :title="tr('챌린지 만들기')" :dirty="!busy && JSON.stringify(draft) !== pristine" @close="closeCreate">
+    <KeptNotice :draft="keptDraft" />
     <form id="challenge-create" class="challenge-form" @submit.prevent="create">
       <label class="input-field">{{ tr('챌린지 이름') }}<input v-model="draft.title" maxlength="200" :placeholder="tr('예: 21일 아침 러닝')" /></label>
       <label class="input-field">{{ tr('설명') }}<input v-model="draft.desc" maxlength="200" :placeholder="tr('함께할 규칙을 짧게 적어 주세요')" /></label>

@@ -35,6 +35,14 @@ export const KEPT_FIELDS = {
   portfoliobundle: ['title', 'purpose', 'itemIds'],
   docversion: ['document', 'label', 'note', 'language'],
   careeractivity: ['title', 'activityType', 'date', 'endDate', 'experienceId', 'role', 'skillsText', 'achievementsText', 'linksText', 'body'],
+  // replies는 댓글을 쓰던 글마다의 { id, text }다
+  communitypost: ['draft', 'replies'],
+  challenge: ['title', 'desc', 'startDate', 'days', 'verify', 'minMinutes', 'useWindow', 'windowStart', 'windowEnd', 'openRecords'],
+  joinrequest: ['message'],
+  communitycreate: ['title', 'category', 'intro', 'capacity', 'deadline', 'visibility', 'joinPolicy'],
+  sharegroup: ['title', 'description'],
+  teamresult: ['title', 'kind', 'linksText', 'body', 'stack', 'problem', 'process', 'outcome'],
+  support: ['title', 'body', 'category'],
   jobapplication: ['title', 'company', 'status', 'postingUrl', 'employmentType', 'workType', 'salaryRange', 'deadline', 'appliedDate', 'interviewDate', 'body'],
 }
 
@@ -178,6 +186,11 @@ export const dropKept = (key) => { if (kept.entries.some((entry) => entry.key ==
 export function changeKept(key, change) {
   const entry = kept.entries.find((item) => item.key === key)
   if (entry) { Object.assign(entry, change); write() }
+}
+/** 채울 기록이나 자리가 없어졌다. 글은 줄로 남긴다. */
+export function goneKept(key) {
+  changeKept(key, { gone: true })
+  if (kept.opening === key) kept.opening = ''
 }
 /** 로그아웃·탈퇴처럼 이 계정의 보관분을 남기지 않을 때 부른다. */
 export function discardKept(userId) {
