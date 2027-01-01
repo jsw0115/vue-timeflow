@@ -38,9 +38,9 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 더함
 
-> 2단계 인증을 켜거나 끌 때, 인증 앱을 바꾸거나 복구 코드를 다시 받을 때, 코드를 여러 번 틀려 막힐 때: 그 일의 종류, 계정 번호, 시각(운영 기록)
+> 2단계 인증을 켜거나 끌 때, 인증 앱을 바꾸거나 복구 코드를 다시 받을 때, 코드를 여러 번 틀려 막힐 때, 관리자가 2단계 인증을 초기화할 때: 그 일의 종류, 계정 번호(초기화는 처리한 관리자의 계정 번호 포함), 시각(운영 기록)
 
-> When you turn two-factor authentication on or off, change the authenticator app, get new recovery codes, or are blocked after repeated wrong codes: the kind of event, your account number, and the time (operation records)
+> When you turn two-factor authentication on or off, change the authenticator app, get new recovery codes, or are blocked after repeated wrong codes, and when an administrator resets your two-factor authentication: the kind of event, your account number (for a reset, also the account number of the administrator), and the time (operation records)
 
 ### 2. 개인정보의 수집 및 이용 목적
 
@@ -104,9 +104,9 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 
 바꿈(브라우저 저장소)
 
-> 브라우저 저장소: 로그인 정보, 화면 설정, 아직 서버로 보내지 못한 기록, 로그아웃한 상태에서 쓴 기록, 로그인이 만료될 때 적던 내용(같은 계정에만 최대 1시간. 웹은 그 탭에, 휴대폰·데스크톱 앱은 메모리에만 두며, 저장하거나 버리거나 로그아웃하거나 탭·앱을 닫으면 지움. 비밀번호·인증 코드·전화번호·이메일·파일 칸은 담지 않음)
+> 브라우저 저장소: 로그인 정보, 화면 설정, 아직 서버로 보내지 못한 기록, 로그아웃한 상태에서 쓴 기록, 로그인이 만료될 때 적던 내용과, 저장한 것을 고치던 중이면 비교하려고 함께 두는 고치기 전의 저장된 내용(같은 계정에만 최대 1시간. 웹은 그 탭에, 휴대폰·데스크톱 앱은 메모리에만 두며, 저장하거나 버리거나 로그아웃하거나 탭·앱을 닫으면 지움. 비밀번호·인증 코드·전화번호·이메일·파일 칸은 담지 않음)
 
-> Browser storage: login information, display settings, records not yet sent to the server, records written while logged out, and what you were typing when your login expired (kept for at most one hour and only for the same account, in that tab on the web and in memory only in the mobile and desktop apps; removed when you save or discard it, log out, or close the tab or app; password, verification code, phone number, email, and file fields are not kept)
+> Browser storage: login information, display settings, records not yet sent to the server, records written while logged out, and what you were typing when your login expired, together with the previously saved content of the item you were editing, kept for comparison (kept for at most one hour and only for the same account, in that tab on the web and in memory only in the mobile and desktop apps; removed when you save or discard it, log out, or close the tab or app; password, verification code, phone number, email, and file fields are not kept)
 
 ### 7. 개인정보를 지키는 방법
 
