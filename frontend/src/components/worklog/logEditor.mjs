@@ -324,7 +324,7 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
   function refill({ data: kept, base: from }) {
     const latest = logOn(date.value), stored = packed(toDraft(latest, date.value)), changed = latest?.version !== from?.version
     fill(latest)
-    draft.value = { ...unpacked(showSecrets(kept, stored, changed)), date: date.value }
+    draft.value = { ...unpacked(showSecrets(kept, stored)), date: date.value }
     if (!dirty.value || (changed && sameHidden(toLog(unpacked(kept), nameOf), toLog(unpacked(stored), nameOf)))) { fill(latest); return false }
     if (!changed) return true
     base.value = latest && from?.version ? { ...latest, version: from.version } : null

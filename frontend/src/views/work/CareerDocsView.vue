@@ -17,7 +17,7 @@ import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import { createSaveState, saveFailureMessage } from '../../features/records/saveState.mjs'
 import { createSender, saveResult } from '../../features/records/resend.mjs'
-import { editMade, mergePicks, refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import { editMade, keepTouched, mergePicks, refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { session } from '../../features/auth/session.js'
 import {
   workPrivacy, VISIBILITY, isPortfolioShared, togglePortfolioShared, logAccess,
@@ -166,6 +166,11 @@ const projectLocked = computed(() => projectSaving.state.status === 'saving')
 const projectPristine = ref('')
 const projectSnapshot = () => JSON.stringify(projectEditor.value.draft)
 let projectFocus = () => {}
+const projectFields = (p) => ({
+  title: p?.title ?? '', period: p?.period ?? '', role: p?.role ?? '', company: p?.company ?? '', stack: p?.stack ?? '', achievementsText: (p?.achievements ?? []).join('\n'),
+  employmentType: p?.employmentType ?? '', department: p?.department ?? '', startDate: p?.startDate ?? '', endDate: p?.endDate ?? '', employmentStatus: p?.employmentStatus ?? '', duties: p?.duties ?? '',
+})
+const projectMine = () => keepTouched(projectEditor.value.draft, projectFields(projectEditor.value.base), projectFields(projectConflict.value.latest))
 function openProject(p = null) {
   // 최신 내용 쓰기로 다시 부를 때는 처음 연 버튼의 자리를 지킨다
   if (!projectEditor.value) projectFocus = listFocus('.career-project-open', '.career-project-add')
@@ -173,10 +178,7 @@ function openProject(p = null) {
   projectConflict.value = null
   projectEditor.value = {
     base: p ? { ...p } : null,
-    draft: {
-      title: p?.title ?? '', period: p?.period ?? '', role: p?.role ?? '', company: p?.company ?? '', stack: p?.stack ?? '', achievementsText: (p?.achievements ?? []).join('\n'),
-      employmentType: p?.employmentType ?? '', department: p?.department ?? '', startDate: p?.startDate ?? '', endDate: p?.endDate ?? '', employmentStatus: p?.employmentStatus ?? '', duties: p?.duties ?? '',
-    },
+    draft: projectFields(p),
   }
   projectPristine.value = projectSnapshot()
 }
@@ -207,7 +209,7 @@ async function saveProject() {
 }
 const projectCompareRows = computed(() => {
   if (!projectConflict.value) return []
-  const latest = projectConflict.value.latest, mine = projectEditor.value.draft
+  const latest = projectConflict.value.latest, mine = projectMine()
   return [
     { label: '프로젝트', mine: mine.title.trim(), latest: latest.title },
     { label: '기간 · 역할', mine: periodLabel(mine, tr) + ' · ' + mine.role, latest: periodLabel(latest, tr) + ' · ' + latest.role },
@@ -223,6 +225,7 @@ function detailLabel(p) {
 /* 기간 겹침·공백 안내(REQ-F25). 저장은 막지 않는다 */
 const periodNotes = computed(() => (onServer.value ? careerPeriodNotes(projects.value, localDate()) : { overlaps: [], gaps: [], compared: 0 }))
 function keepMyProject() {
+  projectEditor.value.draft = projectMine()
   projectEditor.value.base = { ...projectConflict.value.latest }
   projectConflict.value = null
   saveProject()
@@ -282,7 +285,7 @@ async function saveResume() {
 }
 const resumeCompareRows = computed(() => {
   if (!resumeConflict.value) return []
-  const latest = resumeConflict.value.latest, mine = resumeDraft.value
+  const latest = resumeConflict.value.latest, mine = resumeMine()
   const basic = ['name', 'headline', 'years', 'skills', 'education'].map((key) => ({ label: { name: '이름', headline: '한 줄 소개', years: '경력', skills: '보유 기술', education: '학력' }[key], mine: String(mine[key] ?? ''), latest: String(latest[key] ?? '') }))
   // 템플릿(PR-25) 칸: 미리보기와 같은 조립으로 항목별 내용을 나란히 보인다
   const lines = (r) => Object.fromEntries(composeResume(r, selectRecords(r, resumeLists.value), { t: tr }).filter((s) => s.id !== 'profile').map((s) => [s.id, [s.text, ...(s.lines ?? []), ...(s.table?.rows ?? []).map((row) => row.join(' · ')), ...(s.items ?? []).map((i) => i.title)].filter(Boolean).join('\n')]))
@@ -290,7 +293,13 @@ const resumeCompareRows = computed(() => {
   const ids = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((id) => id !== 'education' && id !== 'skills')
   return [...basic, { label: '템플릿', mine: tr(templateOf(mine.template).label), latest: tr(templateOf(latest.template).label) }, ...ids.map((id) => ({ label: templateOf(mine.template).headings[id], mine: a[id] ?? '', latest: b[id] ?? '' }))]
 })
+// 저장소의 값은 겹치기 전의 문서다(채운 뒤에는 compareDoc이 보관한 값으로 되돌린다)
+const resumeMine = () => keepTouched(resumeDraft.value, resumeStore.state.value, resumeConflict.value.latest)
 function keepMyResume() {
+  // 링크 글 칸은 손대지 않았으면 합친 링크를 따른다
+  const untouched = resumeLinksText.value === (resumeStore.state.value.links ?? []).join('\n')
+  resumeDraft.value = resumeMine()
+  if (untouched) resumeLinksText.value = (resumeDraft.value.links ?? []).join('\n')
   resumeStore.adopt(resumeConflict.value.latest, resumeConflict.value.version)
   resumeConflict.value = null
   saveResume()
@@ -301,23 +310,23 @@ function useLatestResume() {
   resumeConflict.value = null
   resumeSaving.reset()
 }
-/** 그사이 바뀐 문서의 비교 화면. 고르기 전에는 저장 기준을 옛 version으로 되돌려, 다시 만료돼도 바뀐 것을 안다. */
-function compareDoc(store, version) {
+/** 그사이 바뀐 문서의 비교 화면. 고르기 전에는 저장 기준을 보관한 문서(값·version)로 되돌려, 다시 만료돼도 바뀐 것과 안 고친 칸을 안다. */
+function compareDoc(store, { version, ...before }) {
   const { value, version: latestVersion } = store.state
-  store.adopt(value, version)
+  store.adopt({ ...value, ...before }, version)
   return { latest: { ...value }, version: latestVersion }
 }
 const resumeKept = useKeptDraft('resume', {
   id: () => 'me',
   path: () => '/work/career?tab=resume',
   label: () => tr('이력서'),
-  read: () => (resumeSnapshot() === resumePristine.value ? null : { data: { ...resumeDraft.value, linksText: resumeLinksText.value }, base: { version: resumeStore.state.version } }),
+  read: () => (resumeSnapshot() === resumePristine.value ? null : { data: { ...resumeDraft.value, linksText: resumeLinksText.value }, base: { ...resumeStore.state.value, version: resumeStore.state.version } }),
   ready: () => tab.value === 'resume' && resumeShown.value,
   fill({ data: { linksText, ...typed }, base }) {
     Object.assign(resumeDraft.value, typed)
     resumeLinksText.value = linksText
     if (resumeSnapshot() === resumePristine.value) return 'saved'
-    if (resumeStore.state.version !== base.version) resumeConflict.value = compareDoc(resumeStore, base.version)
+    if (resumeStore.state.version !== base.version) resumeConflict.value = compareDoc(resumeStore, base)
     return true
   },
   clear() {
@@ -341,10 +350,12 @@ async function saveCover() {
 }
 const coverCompareRows = computed(() => {
   if (!coverConflict.value) return []
-  const latest = coverConflict.value.latest, mine = coverDraft.value
+  const latest = coverConflict.value.latest, mine = coverMine()
   return [{ key: 'title', label: '제목' }, ...COVER_LETTER_SECTIONS].map((sec) => ({ label: sec.label, mine: String(mine[sec.key] ?? ''), latest: String(latest[sec.key] ?? '') }))
 })
+const coverMine = () => keepTouched(coverDraft.value, coverLetterStore.state.value, coverConflict.value.latest)
 function keepMyCover() {
+  coverDraft.value = coverMine()
   coverLetterStore.adopt(coverConflict.value.latest, coverConflict.value.version)
   coverConflict.value = null
   saveCover()
@@ -359,12 +370,12 @@ const coverKept = useKeptDraft('coverletter', {
   id: () => 'me',
   path: () => '/work/career?tab=cover',
   label: () => tr('자기소개서'),
-  read: () => (coverSnapshot() === coverPristine.value ? null : { data: coverDraft.value, base: { version: coverLetterStore.state.version } }),
+  read: () => (coverSnapshot() === coverPristine.value ? null : { data: coverDraft.value, base: { ...coverLetterStore.state.value, version: coverLetterStore.state.version } }),
   ready: () => tab.value === 'cover' && coverShown.value,
   fill({ data, base }) {
     Object.assign(coverDraft.value, data)
     if (coverSnapshot() === coverPristine.value) return 'saved'
-    if (coverLetterStore.state.version !== base.version) coverConflict.value = compareDoc(coverLetterStore, base.version)
+    if (coverLetterStore.state.version !== base.version) coverConflict.value = compareDoc(coverLetterStore, base)
     return true
   },
   clear() {
@@ -424,16 +435,21 @@ async function savePortfolio() {
 }
 const portfolioCompareRows = computed(() => {
   if (!portfolioConflict.value) return []
-  const latest = portfolioConflict.value.latest, mine = portfolioValues(portfolioEditor.value.draft)
+  const latest = portfolioConflict.value.latest, mine = portfolioValues(portfolioMine())
   return [
     { label: '항목 · 종류', mine: mine.title + ' · ' + mine.kind, latest: (latest.title ?? '') + ' · ' + (latest.kind ?? '') },
     ...PORTFOLIO_SECTIONS.map((sec) => ({ label: sec.label, mine: mine[sec.key], latest: String(latest[sec.key] ?? '') })),
     { label: '결과물 링크', mine: mine.links.join('\n'), latest: (latest.links ?? []).join('\n') },
   ]
 })
+// 근거는 목록이라 더하고 뺀 것만 얹는다
+function portfolioMine() {
+  const { base, draft } = portfolioEditor.value, latest = portfolioConflict.value.latest
+  const fields = (row) => portfolioDraft(row, PORTFOLIO_KINDS[0])
+  return { ...keepTouched(draft, fields(base), fields(latest)), activityIds: mergePicks(base.activityIds, draft.activityIds, latest.activityIds) }
+}
 function keepMyPortfolio() {
-  // 근거는 비교 표에 없다
-  portfolioEditor.value.draft.activityIds = mergePicks(portfolioEditor.value.base.activityIds, portfolioEditor.value.draft.activityIds, portfolioConflict.value.latest.activityIds)
+  portfolioEditor.value.draft = portfolioMine()
   portfolioEditor.value.base = { ...portfolioConflict.value.latest }
   portfolioConflict.value = null
   savePortfolio()

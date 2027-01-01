@@ -37,6 +37,8 @@ export async function openWaiting(key, router) {
  */
 /** 겹친 저장에서 고른 목록(참석자·태그). 내가 baseline에서 더하고 뺀 것만 latest에 얹어, 손대지 않은 것은 latest를 따른다. */
 export const mergePicks = (baseline = [], mine = [], latest = []) => [...latest.filter((one) => mine.includes(one) || !baseline.includes(one)), ...mine.filter((one) => !baseline.includes(one) && !latest.includes(one))]
+/** 겹친 저장의 "내 내용": 내가 안 고친 칸(base와 같은 칸)은 latest를 따른다. 보이는 비교 값과 다시 보내는 값이 같게 둘 다 이것을 쓴다. */
+export const keepTouched = (mine, base, latest) => Object.fromEntries(Object.entries(mine).map(([key, value]) => [key, JSON.stringify(value) === JSON.stringify(base[key]) ? latest[key] : value]))
 export function refillEditor({ data: { id, version, ...typed }, base }, { rows, open, draft, conflict, close }) {
   const latest = rows.find((row) => row.id === base.id)
   if (!latest) return 'gone'

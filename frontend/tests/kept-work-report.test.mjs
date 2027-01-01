@@ -279,13 +279,13 @@ test('업무일지: 비밀번호로 보이는 줄은 보관하지 않고 알리�
   assert.deepEqual(keys(), [])
 })
 
-test('업무일지: 비밀번호로 보이는 줄을 지운 것은 되살리지 않고, 그 줄까지 늦게 저장됐으면 비교하지 않고 끝낸다', async () => {
+test('업무일지: 저장돼 있던 비밀번호 줄은 지운 채 만료돼도 다시 남고, 새 줄까지 늦게 저장됐으면 비교하지 않고 끝낸다', async () => {
   rows['/api/work/logs/' + DAY] = record({ items: [item({ details: ['하나', SECRET] })] })
   await login()
   let screen = await openLog()
   screen.vm.log.draft.items[0].detail = '하나'; await settle(); await expire()
   refresh(); await login(); screen = await openLog('')
-  assert.deepEqual([screen.vm.log.draft.items[0].detail, screen.vm.log.dirty], ['하나', true])
+  assert.deepEqual([screen.vm.log.draft.items[0].detail, screen.vm.log.dirty], [`하나\n${SECRET}`, false])
   screen.vm.log.draft.items[0].detail = `둘\n${OTHER}`; await settle(); await expire()
   rows['/api/work/logs/' + DAY] = record({ version: 3, items: [item({ details: ['둘', OTHER] })] })
   refresh(); await login(); screen = await openLog('')

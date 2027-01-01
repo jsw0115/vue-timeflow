@@ -34,8 +34,8 @@ export const KEPT_FIELDS = {
   // 이메일과 전화번호는 담지 않는다. 채울 때 불러온 값을 그대로 둔다
   resume: ['name', 'headline', 'years', 'skills', 'education', 'template', 'hiddenSections', 'careerIds', 'activityIds', 'portfolioIds', 'certificates', 'languages', 'awards', 'links', 'linksText'],
   coverletter: ['title', 'motivation', 'competency', 'problemSolving', 'collaboration', 'growth'],
-  careerproject: ['title', 'period', 'role', 'company', 'stack', 'achievementsText', 'employmentType', 'department', 'startDate', 'endDate', 'employmentStatus', 'duties'],
-  portfolioitem: ['title', 'body', 'kind', 'role', 'stack', 'problem', 'process', 'outcome', 'contribution', 'linksText', 'activityIds', 'experienceId'],
+  careerproject: ['title', 'period', 'role', 'company', 'stack', 'achievementsText', 'employmentType', 'department', 'startDate', 'endDate', 'employmentStatus', 'duties', 'achievements'],
+  portfolioitem: ['title', 'body', 'kind', 'role', 'stack', 'problem', 'process', 'outcome', 'contribution', 'links', 'linksText', 'activityIds', 'experienceId'],
   portfoliobundle: ['title', 'purpose', 'itemIds'],
   docversion: ['document', 'label', 'note', 'language'],
   careeractivity: ['title', 'activityType', 'date', 'endDate', 'experienceId', 'role', 'skillsText', 'achievementsText', 'linksText', 'body'],

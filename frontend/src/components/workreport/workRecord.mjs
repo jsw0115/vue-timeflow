@@ -71,7 +71,7 @@ export function workRecord({ read, write, toDraft, toBody = (draft) => draft, on
   function refill({ draft, version }) {
     const { record } = state, changed = record?.version !== version
     if (changed && sameHidden(draft, toDraft(record))) return
-    state.draft = showSecrets(draft, toDraft(record), changed)
+    state.draft = showSecrets(draft, toDraft(record))
     if (!state.dirty || !changed) return
     Object.assign(state, { failure: 'conflict', latest: { record, draft: toDraft(record) }, record: record && version != null ? { ...record, version } : null })
   }
