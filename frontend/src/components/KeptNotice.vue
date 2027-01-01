@@ -19,5 +19,5 @@ function close() {
 </script>
 
 <template>
-  <p v-if="draft.restored.value && !closed" ref="note" class="callout" role="status" tabindex="-1">{{ tr('로그인 전에 적던 내용을 다시 채웠어요. 아직 저장되지 않았어요.') }}<template v-if="draft.maybeSaved.value"> {{ tr('이미 저장됐을 수 있어요. 목록을 확인한 뒤 저장해 주세요.') }}</template> <button type="button" class="button-text" @click="close">{{ tr('닫기') }}</button></p>
+  <p v-if="draft.restored.value && !closed" ref="note" class="callout" role="status" tabindex="-1" data-initial-focus>{{ tr('로그인 전에 적던 내용을 다시 채웠어요. 아직 저장되지 않았어요.') }}<template v-if="draft.maybeSaved.value"> {{ tr('이미 저장됐을 수 있어요. 목록을 확인한 뒤 저장해 주세요.') }}</template> <button type="button" class="button-text" @click="close">{{ tr('닫기') }}</button></p>
 </template>

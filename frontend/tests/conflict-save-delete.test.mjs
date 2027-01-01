@@ -425,7 +425,7 @@ test('할 일 삭제 409는 최신 체크리스트도 비교하고, 못 읽으�
   assert.match(vm.removeMessage, /최신 내용을 불러오지 못했으니/)
   server.fail = () => 0
   await remove()
-  assert.deepEqual([vm.compareRows.find((row) => row.label === '체크리스트')], [{ label: '체크리스트', mine: '', latest: '완료 · 남의 항목' }])
+  assert.deepEqual([vm.compareRows.find((row) => row.label === '체크리스트')], [{ label: '체크리스트', mine: '완료 · 남의 항목', latest: '완료 · 남의 항목' }])
   // 고르기 전에는 화면의 체크리스트와 기준을 바꾸지 않는다
   assert.deepEqual([vm.draft.subtasks.length, vm.baseline.length], [0, 0])
 })
