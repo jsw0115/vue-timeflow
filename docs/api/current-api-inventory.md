@@ -2,7 +2,7 @@
 
 기준 2026-10-10. 생성 명령: frontend에서 npm run docs:api. 현재 컨트롤러의 단일 문자열 매핑 형식에 한정된 생성기입니다.
 
-총 424개. 기존 지정 계약 검증 10, 서비스 연결 401, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
+총 429개. 기존 지정 계약 검증 10, 서비스 연결 406, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
 
 | 상태 | 의미 |
 |---|---|
@@ -162,6 +162,11 @@ ChatController의 19개 경로는 CHAT_ENABLED=true일 때 등록됩니다. [채
 | GET | /api/user/sessions | 서비스 연결 · 검증 범위 별도 | JWT | UserProfileController |
 | DELETE | /api/user/sessions/{id} | 서비스 연결 · 검증 범위 별도 | JWT | UserProfileController |
 | DELETE | /api/user/sessions | 서비스 연결 · 검증 범위 별도 | JWT | UserProfileController |
+| GET | /api/user/2fa | 서비스 연결 · 검증 범위 별도 | JWT | UserTwoFactorController |
+| POST | /api/user/2fa/setup | 서비스 연결 · 검증 범위 별도 | JWT | UserTwoFactorController |
+| POST | /api/user/2fa/confirm | 서비스 연결 · 검증 범위 별도 | JWT | UserTwoFactorController |
+| POST | /api/user/2fa/recovery-codes | 서비스 연결 · 검증 범위 별도 | JWT | UserTwoFactorController |
+| POST | /api/user/2fa/disable | 서비스 연결 · 검증 범위 별도 | JWT | UserTwoFactorController |
 | GET | /api/events | 서비스 연결 · 검증 범위 별도 | JWT | EventController |
 | POST | /api/events | 서비스 연결 · 검증 범위 별도 | JWT | EventController |
 | PUT | /api/events/{eventId} | 서비스 연결 · 검증 범위 별도 | JWT | EventController |

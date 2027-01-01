@@ -165,6 +165,6 @@ public class TwoFactorCodes {
 
     private static ApiException locked() { return new ApiException(ErrorCode.ACCOUNT_LOCKED, "코드를 여러 번 틀려 15분 동안 막았어요. 복구 코드는 쓸 수 있어요"); }
     private static ApiException restart() { return new ApiException(ErrorCode.CONFLICT, "등록을 처음부터 다시 시작해 주세요."); }
-    private static ApiException notRegistered() { return new ApiException(ErrorCode.CONFLICT, "아직 인증 앱을 등록하지 않았어요. 인증 앱을 먼저 등록해 주세요."); }
+    static ApiException notRegistered() { return new ApiException(ErrorCode.CONFLICT, "아직 인증 앱을 등록하지 않았어요. 인증 앱을 먼저 등록해 주세요."); }
     private static boolean blank(String text) { return text == null || text.isBlank(); }
 }

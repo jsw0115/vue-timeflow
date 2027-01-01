@@ -828,7 +828,16 @@ class LoginSessionHttpTest {
         assertEquals(503, call(HttpMethod.POST, "/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", "000000")).status());
         var done = call(HttpMethod.POST, "/api/auth/2fa/verify", null, Map.of("challenge", challenge, "recoveryCode", codes.get(0)));
         assertEquals(200, done.status(), done.message());
-        assertEquals(200, profile(done.data().path("accessToken").asString()));
+        String access = done.data().path("accessToken").asString();
+        assertEquals(200, profile(access));
+
+        var state = call(HttpMethod.GET, "/api/user/2fa", access, null).data();
+        assertEquals(List.of(true, true, false), List.of(state.path("enrolled").asBoolean(), state.path("required").asBoolean(), state.path("available").asBoolean()));
+        assertEquals(503, call(HttpMethod.POST, "/api/user/2fa/setup", access, Map.of("currentPassword", PASSWORD, "recoveryCode", codes.get(1))).status());
+        assertEquals(503, call(HttpMethod.POST, "/api/user/2fa/confirm", access, Map.of("code", "000000")).status());
+        var off = call(HttpMethod.POST, "/api/user/2fa/disable", access, Map.of("currentPassword", PASSWORD, "recoveryCode", codes.get(1)));
+        assertEquals(200, off.status(), off.message());
+        assertEquals("", login(me.email(), PASSWORD, null).data().path("twoFactor").asString(""));
     }
 
     @Test void disabledServerBehavesAsBefore() throws Exception {

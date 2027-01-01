@@ -15363,6 +15363,277 @@
   },
   {
     "method": "GET",
+    "route": "/api/user/2fa",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "UserTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "enrolled": {
+          "type": "boolean"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "managedByAdmin": {
+          "type": "boolean"
+        },
+        "recoveryLeft": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "locked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enrolled",
+        "required",
+        "available",
+        "managedByAdmin",
+        "recoveryLeft",
+        "locked"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/user/2fa/confirm",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorResponse",
+    "controller": "UserTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "accessToken": {
+          "type": "string"
+        },
+        "refreshToken": {
+          "type": "string"
+        },
+        "recoveryCodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 10,
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "accessToken",
+        "refreshToken",
+        "recoveryCodes"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/user/2fa/disable",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorResponse",
+    "controller": "UserTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "currentPassword": {
+          "type": "string",
+          "maxLength": 72
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "recoveryCode": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "currentPassword"
+      ],
+      "additionalProperties": false,
+      "description": "code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸다. 둘 다 있거나 없으면 400이다."
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "accessToken": {
+          "type": "string"
+        },
+        "refreshToken": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "accessToken",
+        "refreshToken"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/user/2fa/recovery-codes",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorResponse",
+    "controller": "UserTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "currentPassword": {
+          "type": "string",
+          "maxLength": 72
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "currentPassword",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "recoveryCodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 10,
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "recoveryCodes"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/user/2fa/setup",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorSetup",
+    "controller": "UserTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "currentPassword": {
+          "type": "string",
+          "maxLength": 72
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "recoveryCode": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "currentPassword"
+      ],
+      "additionalProperties": false,
+      "description": "등록 전이면 currentPassword만 보낸다. 등록한 앱을 바꿀 때는 code와 recoveryCode 가운데 하나를 함께 보낸다."
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "otpauthUri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "otpauthUri"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
     "route": "/api/user/data/backup",
     "parameters": [],
     "status": 200,

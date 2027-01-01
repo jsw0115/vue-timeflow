@@ -4409,6 +4409,71 @@ automation 구역의 value는 객체이고 routineStreakAlert·overdueTaskAlert�
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/user/2fa
+
+인증은 JWT이며 소스는 UserTwoFactorController.java다. 성공 HTTP는 200다.
+
+enrolled는 인증 앱을 등록했는지, required는 로그인·비밀번호 변경·탈퇴 신청에 코드가 필요한지, available은 서버가 새 앱을 등록할 수 있는지다. managedByAdmin이면 이 경로로 바꿀 수 없다. locked는 로그인한 뒤의 코드 확인 제한이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/user/2fa/confirm
+
+인증은 JWT이며 소스는 UserTwoFactorController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| code | string | 예 | 길이 ≤ 200 |
+
+켜기나 앱 바꾸기의 끝. 이 계정의 모든 로그인을 끊고 이 응답의 토큰 한 쌍과 tb_device 쿠키, 새 복구 코드 10개를 준다(예전 복구 코드는 무효). 코드가 틀리면 400, 5번이면 15분 403, 시작한 등록이 없거나 관리자 계정이면 409, 서버에 키가 없으면 503이다. 같은 요청을 다시 보내면 앞의 토큰이 끝나 401이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/user/2fa/disable
+
+인증은 JWT이며 소스는 UserTwoFactorController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| currentPassword | string | 예 | 길이 ≤ 72 |
+| code | string | 아니오 | 길이 ≤ 200 |
+| recoveryCode | string | 아니오 | 길이 ≤ 200 |
+
+code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸다. 둘 다 있거나 없으면 400이다.
+
+인증 앱과 복구 코드를 지우고 이 계정의 모든 로그인을 끊은 뒤 이 응답의 토큰 한 쌍과 tb_device 쿠키를 준다. 현재 비밀번호와 앱 코드(또는 복구 코드)가 필요하다. 등록 전이거나 관리자 계정이면 409, 서버에 키가 없으면 앱 코드만 503이다(복구 코드는 통한다).
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/user/2fa/recovery-codes
+
+인증은 JWT이며 소스는 UserTwoFactorController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| currentPassword | string | 예 | 길이 ≤ 72 |
+| code | string | 예 | 길이 ≤ 200 |
+
+복구 코드 10개를 새로 만든다(예전 것은 모두 무효). 현재 비밀번호와 앱 코드가 필요하고 복구 코드는 받지 않는다. 등록 전이거나 관리자 계정이면 409, 앱 코드를 확인할 수 없는 서버면 503이다. 토큰과 쿠키는 주지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/user/2fa/setup
+
+인증은 JWT이며 소스는 UserTwoFactorController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| currentPassword | string | 예 | 길이 ≤ 72 |
+| code | string | 아니오 | 길이 ≤ 200 |
+| recoveryCode | string | 아니오 | 길이 ≤ 200 |
+
+등록 전이면 currentPassword만 보낸다. 등록한 앱을 바꿀 때는 code와 recoveryCode 가운데 하나를 함께 보낸다.
+
+켜기나 앱 바꾸기의 시작. 새 앱의 코드를 확인할 때까지 예전 앱이 통하고, 다시 부르면 앞의 키는 통하지 않는다. 비밀번호나 코드가 틀리면 400이고 각각 따로 세어 5번 틀리면 15분 403이다. 코드가 잠긴 동안에도 맞는 복구 코드는 통한다. 관리자 계정은 409, 서버에 키가 없으면 503이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/user/data/backup
 
 인증은 JWT이며 소스는 BackupController.java다. 성공 HTTP는 200다.

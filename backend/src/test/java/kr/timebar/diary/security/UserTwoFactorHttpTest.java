@@ -1,4 +1,4 @@
-// 인증 앱을 등록한 일반 사용자의 로그인·갱신과 코드 확인을 실제 보안 필터·SQL 트랜잭션으로 검증한다(DEC-270).
+// 일반 사용자의 2단계 인증 켜기·바꾸기·끄기와, 등록한 뒤의 로그인·갱신·코드 확인을 실제 보안 필터·SQL 트랜잭션으로 검증한다(DEC-270).
 package kr.timebar.diary.security;
 
 import tools.jackson.databind.JsonNode;
@@ -13,6 +13,7 @@ import kr.timebar.diary.auth.TwoFactorSecrets;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.auth.dto.TokenPairResponse;
+import kr.timebar.diary.common.TokenHashSupporter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -274,5 +275,201 @@ class UserTwoFactorHttpTest {
                 () -> kind.equals("login") ? login(user) : refresh(refreshToken));
         if (kind.equals("login")) assertEquals(List.of("twoFactor", "challenge"), ok(reply).keys());
         else assertEquals(401, reply.status());
+    }
+
+    // --- 스스로 켜고 바꾸고 끄기 ---
+
+    private static final String LOCKED = "코드를 여러 번 틀려 15분 동안 막았어요. 복구 코드는 쓸 수 있어요", WRONG_PASSWORD = "비밀번호가 맞지 않아요.",
+            NOT_REGISTERED = "아직 인증 앱을 등록하지 않았어요. 인증 앱을 먼저 등록해 주세요.", ADMIN_ONLY = "관리자 계정은 관리자 화면에서 관리해요.";
+    private Reply my(String step, String access, Object body) throws Exception { return post("/api/user/2fa/" + step, access, body); }
+    private Reply status(String access) throws Exception { return ok(call(HttpMethod.GET, "/api/user/2fa", access, null)); }
+    private String newAppCode(String user) { return Totp.code(SECRETS.decrypt(twoFactor.pending(user).orElseThrow()), step()); }
+    private static Map<String, Object> with(String key, String value) { return Map.of("currentPassword", PASSWORD, key, value); }
+    private int failures(String type, String user) {
+        return jdbc.queryForList("SELECT fail_cnt FROM login_throttle WHERE key_type=? AND key_val=?", Integer.class, type, user).stream().findFirst().orElse(0);
+    }
+    private int rows(String user) {
+        return jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM admin_totp WHERE user_id=?) + (SELECT COUNT(*) FROM admin_recovery_code WHERE user_id=?)", Integer.class, user, user);
+    }
+    /** 등록하고 코드로 로그인한 상태. */
+    private String signedIn(Enrolled me) { return session(me.user(), ago(Duration.ofMinutes(1))).accessToken(); }
+
+    @Test void turningItOnKeepsOnlyThisLogin() throws Exception {
+        var user = member();
+        String here = session(user, null).accessToken(), elsewhere = session(user, null).accessToken();
+        assertEquals(mapper.readTree("{\"enrolled\":false,\"required\":false,\"available\":true,\"managedByAdmin\":false,\"recoveryLeft\":0,\"locked\":false}"), status(here).data());
+
+        var setup = ok(my("setup", here, Map.of("currentPassword", PASSWORD)));
+        assertEquals(List.of("key", "otpauthUri"), setup.keys());
+        assertTrue(setup.text("otpauthUri").contains(user.getEmail().replace("@", "%40")));
+        assertFalse(status(here).data().path("enrolled").asBoolean(), "코드를 확인하기 전에는 등록이 아니다");
+        assertEquals(List.of("userId", "email", "nickname", "role", "accessToken", "refreshToken"), ok(login(user)).keys());
+
+        long before = ago(Duration.ZERO);
+        var done = ok(my("confirm", here, Map.of("code", newAppCode(user.getId()))));
+        assertEquals(List.of("accessToken", "refreshToken", "recoveryCodes"), done.keys());
+        assertEquals(10, done.data().path("recoveryCodes").size());
+        assertNotNull(done.cookie());
+        assertTrue(a2(done.text("accessToken")) >= before);
+        assertEquals(List.of(200, 401, 401), List.of(profile(done.text("accessToken")), profile(here), profile(elsewhere)));
+        ok(refresh(done.text("refreshToken")));
+        assertEquals(List.of("twoFactor", "challenge"), ok(login(user)).keys());
+        assertEquals(mapper.readTree("{\"enrolled\":true,\"required\":true,\"available\":true,\"managedByAdmin\":false,\"recoveryLeft\":10,\"locked\":false}"), status(done.text("accessToken")).data());
+        assertEquals(1, audits("TWO_FACTOR_REGISTER"));
+    }
+
+    @Test void onlyTheLastSetupCounts() throws Exception {
+        var user = member();
+        String access = session(user, null).accessToken();
+        ok(my("setup", access, Map.of("currentPassword", PASSWORD)));
+        String first = newAppCode(user.getId());
+        ok(my("setup", access, Map.of("currentPassword", PASSWORD)));
+        if (!first.equals(newAppCode(user.getId()))) refused(400, null, my("confirm", access, Map.of("code", first)));
+        ok(my("confirm", access, Map.of("code", newAppCode(user.getId()))));
+        refused(401, null, my("confirm", access, Map.of("code", appCode(user.getId()))));
+    }
+
+    @ParameterizedTest(name = "{0}") @ValueSource(strings = {"code", "recoveryCode"})
+    void theOldAppWorksUntilTheNewOneIsConfirmed(String proof) throws Exception {
+        var me = enrolled();
+        String access = signedIn(me);
+        refused(400, null, my("setup", access, Map.of("currentPassword", PASSWORD)));
+        ok(my("setup", access, with(proof, proof.equals("code") ? appCode(me.id()) : me.codes().get(0))));
+        ok(verify(Map.of("challenge", challenge(me.user()), "code", appCode(me.id()))));
+        String old = appCode(me.id());
+
+        var done = ok(my("confirm", access, Map.of("code", newAppCode(me.id()))));
+
+        assertEquals(401, profile(access));
+        assertEquals(200, profile(done.text("accessToken")));
+        if (!old.equals(appCode(me.id()))) refused(400, null, verify(Map.of("challenge", challenge(me.user()), "code", old)));
+        ok(verify(Map.of("challenge", challenge(me.user()), "code", appCode(me.id()))));
+        refused(400, WRONG_RECOVERY, verify(Map.of("challenge", challenge(me.user()), "recoveryCode", me.codes().get(5))));
+    }
+
+    @ParameterizedTest(name = "{0}") @ValueSource(strings = {"code", "recoveryCode"})
+    void turningItOffKeepsOnlyThisLogin(String proof) throws Exception {
+        var me = enrolled();
+        String here = signedIn(me), elsewhere = signedIn(me);
+
+        var done = ok(my("disable", here, with(proof, proof.equals("code") ? appCode(me.id()) : me.codes().get(0))));
+
+        assertEquals(List.of("accessToken", "refreshToken"), done.keys());
+        assertNotNull(done.cookie());
+        assertNull(a2(done.text("accessToken")));
+        assertEquals(List.of(200, 401, 401), List.of(profile(done.text("accessToken")), profile(here), profile(elsewhere)));
+        ok(refresh(done.text("refreshToken")));
+        assertEquals(0, rows(me.id()));
+        assertEquals(List.of("userId", "email", "nickname", "role", "accessToken", "refreshToken"), ok(login(me.user())).keys());
+        assertEquals(1, audits("TWO_FACTOR_DISABLE"));
+    }
+
+    @Test void newRecoveryCodesNeedThePasswordAndTheApp() throws Exception {
+        var me = enrolled();
+        String access = signedIn(me);
+        refused(400, null, my("recovery-codes", access, with("recoveryCode", me.codes().get(0))));
+        refused(400, null, my("recovery-codes", access, Map.of("currentPassword", PASSWORD)));
+        var done = ok(my("recovery-codes", access, with("code", appCode(me.id()))));
+        assertEquals(List.of("recoveryCodes"), done.keys());
+        assertNull(done.cookie());
+        assertEquals(200, profile(access), "로그인은 그대로다");
+        refused(400, WRONG_RECOVERY, verify(Map.of("challenge", challenge(me.user()), "recoveryCode", me.codes().get(0))));
+        ok(verify(Map.of("challenge", challenge(me.user()), "recoveryCode", done.data().path("recoveryCodes").path(0).asString())));
+    }
+
+    /** 관리자 화면의 10분 재확인을 이 경로로 대신하지 못한다. */
+    @Test void administratorsOnlyReadHere() throws Exception {
+        var me = enrolled();
+        jdbc.update("UPDATE users SET role='ADMIN' WHERE id=?", me.id());
+        String access = signedIn(me);
+        var state = status(access).data();
+        assertEquals(List.of(true, true, true), List.of(state.path("managedByAdmin").asBoolean(), state.path("enrolled").asBoolean(), state.path("required").asBoolean()));
+        String code = appCode(me.id());
+        refused(409, ADMIN_ONLY, my("setup", access, with("code", code)));
+        refused(409, ADMIN_ONLY, my("confirm", access, Map.of("code", code)));
+        refused(409, ADMIN_ONLY, my("recovery-codes", access, with("code", code)));
+        refused(409, ADMIN_ONLY, my("disable", access, with("code", code)));
+        assertEquals(11, rows(me.id()));
+        ok(verify(Map.of("challenge", challenge(me.user()), "code", code)));
+    }
+
+    /** 거절될 요청은 코드를 쓰지 않는다. */
+    @Test void refusalsDoNotUseUpTheCode() throws Exception {
+        var user = member();
+        String plain = session(user, null).accessToken();
+        refused(400, null, my("setup", plain, with("code", "000000")));
+        refused(400, null, my("setup", plain, with("recoveryCode", "ABCD")));
+        refused(409, null, my("confirm", plain, Map.of("code", "000000")));
+        for (String step : List.of("recovery-codes", "disable")) refused(409, NOT_REGISTERED, my(step, plain, with("code", "000000")));
+
+        var me = enrolled();
+        String access = signedIn(me), code = appCode(me.id());
+        for (String step : List.of("setup", "disable")) {
+            refused(400, WRONG_PASSWORD, my(step, access, Map.of("currentPassword", "wrong-pass-1", "recoveryCode", me.codes().get(0))));
+            refused(400, null, my(step, access, Map.of("currentPassword", PASSWORD, "code", code, "recoveryCode", me.codes().get(0))));
+            refused(400, null, my(step, access, Map.of("currentPassword", PASSWORD, "code", code, "other", "x")));
+            refused(400, WRONG_PASSWORD, my(step, access, Map.of("currentPassword", "x".repeat(73), "code", code)));
+            refused(401, null, my(step, null, with("code", code)));
+        }
+        assertEquals(10, twoFactor.recoveryLeft(me.id()));
+        ok(my("disable", access, with("code", code)));
+    }
+
+    @Test void wrongPasswordsAndWrongCodesAreCountedApart() throws Exception {
+        var me = enrolled();
+        String access = signedIn(me);
+        for (int i = 0; i < 5; i++) refused(400, null, my("disable", access, with("code", wrongCode(me.id()))));
+        assertEquals(List.of(5, 0, 0), List.of(failures("CODE_CHECK", me.id()), failures("PASSWORD", me.id()), failures("ADMIN_2FA", me.id())));
+        assertTrue(status(access).data().path("locked").asBoolean());
+        refused(403, LOCKED, my("recovery-codes", access, with("code", appCode(me.id()))));
+        ok(verify(Map.of("challenge", challenge(me.user()), "code", appCode(me.id()))));
+        for (int i = 0; i < 4; i++) refused(400, WRONG_PASSWORD, my("disable", access, Map.of("currentPassword", "wrong-pass-1", "recoveryCode", me.codes().get(0))));
+        assertEquals(1, audits("TWO_FACTOR_LOCK"));
+        ok(my("disable", access, with("recoveryCode", me.codes().get(0))));
+
+        var other = enrolled();
+        String window = signedIn(other);
+        for (int i = 0; i < 5; i++) refused(400, WRONG_PASSWORD, my("disable", window, Map.of("currentPassword", "wrong-pass-1", "code", "000000")));
+        refused(403, "현재 비밀번호를 여러 번 틀려 2단계 인증 끄는 일을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.", my("disable", window, with("recoveryCode", other.codes().get(0))));
+        assertEquals(10, twoFactor.recoveryLeft(other.id()));
+    }
+
+    /** 잠금을 기다리는 사이 끝난 로그인은 아무것도 바꾸지 못한다. */
+    @ParameterizedTest(name = "{0}") @ValueSource(strings = {"setup", "confirm", "recovery-codes", "disable"})
+    void aLoginThatEndedWhileWaitingIsRefused(String step) throws Exception {
+        var me = enrolled();
+        String access = signedIn(me);
+        twoFactor.savePending(me.id(), SECRETS.encrypt(TwoFactorSecrets.newSecret()));
+        var body = step.equals("confirm") ? Map.<String, Object>of("code", newAppCode(me.id())) : with("code", appCode(me.id()));
+        var reply = overlapped(() -> { users.findByIdForUpdate(me.id()); jdbc.update("UPDATE refresh_token SET rev_utc=CURRENT_TIMESTAMP WHERE user_id=?", me.id()); }, () -> my(step, access, body));
+        refused(401, null, reply);
+        assertEquals(0, liveTokens(me.id()));
+        assertEquals(11, rows(me.id()));
+        assertTrue(twoFactor.pending(me.id()).isPresent());
+    }
+
+    @Test void withTheAdministratorSwitchOffItStillWorks() throws Exception {
+        properties.setEnabled(false);
+        var user = member();
+        String access = session(user, null).accessToken();
+        ok(my("setup", access, Map.of("currentPassword", PASSWORD)));
+        access = ok(my("confirm", access, Map.of("code", newAppCode(user.getId())))).text("accessToken");
+        assertTrue(status(access).data().path("required").asBoolean());
+        ok(my("disable", access, with("code", appCode(user.getId()))));
+    }
+
+    @Test void nothingSecretIsInTheAuditOrTheDownload() throws Exception {
+        var user = member();
+        String access = session(user, null).accessToken();
+        var secret = new ArrayList<String>(List.of(PASSWORD, KEY));
+        secret.add(ok(my("setup", access, Map.of("currentPassword", PASSWORD))).text("key"));
+        secret.add(newAppCode(user.getId()));
+        var done = ok(my("confirm", access, Map.of("code", secret.get(3))));
+        done.data().path("recoveryCodes").forEach(code -> { secret.add(code.asString()); secret.add(TokenHashSupporter.sha256Hex(code.asString())); });
+        String download = call(HttpMethod.GET, "/api/user/data/export", done.text("accessToken"), null).body().toString();
+        ok(my("disable", done.text("accessToken"), with("recoveryCode", secret.get(4))));
+        String recorded = download + jdbc.queryForList("SELECT payload FROM feature_record", String.class);
+        for (String value : secret) assertFalse(recorded.contains(value), "비밀 값이 기록에 남았다(길이 " + value.length() + ")");
+        assertFalse(recorded.contains("otpauth"));
     }
 }
