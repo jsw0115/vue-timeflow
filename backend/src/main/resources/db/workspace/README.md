@@ -90,3 +90,9 @@ H2 테스트(`MentorStoreTest`)와 격리 MySQL 8.4.13에서 확인했다(07 RUN
 `V21__mentor_content.sql`은 새 표 `mentor_post`, `mentor_reply`, `mentor_helpful`, `mentor_report`, `mentor_rules_agreement`를 만든다. 기존 표는 바꾸지 않고 FK를 두지 않는다. 시각은 UTC `DATETIME(6)`이다. `users`와는 collation이 달라 SQL로 조인하지 않고 계정 ID를 먼저 읽어 바인딩한다.
 
 H2 테스트(`MentorTipTest`)와 2026-12-29 빈 격리 MySQL 8.4의 전체 마이그레이션·`bootRun`으로 확인했다. 개발·운영 DB에는 적용하지 않았다. 운영 적용 조건은 V7과 같다.
+
+## 버그 제보 스크린샷 V22
+
+`V22__support_screenshot.sql`은 새 표 `support_screenshot`을 만든다(DEC-264·DEC-265). 기존 표는 바꾸지 않고 FK를 두지 않는다. 시각은 UTC `DATETIME(6)`이다. 계정을 지울 때 `AccountPurge`가 그 계정의 행을 함께 지운다.
+
+2027-01-02 빈 격리 MySQL 8.4에서 V21까지 적용한 뒤 V22를 적용해 확인했다. 개발·운영 DB에는 적용하지 않았다. 운영 적용 조건은 V7과 같다.
