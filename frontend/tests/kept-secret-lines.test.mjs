@@ -228,3 +228,8 @@ test('id 없는 항목의 앞 행을 지워도 남은 행은 자기 줄을 받�
   // 지운 행의 줄은 남은 행에 있으므로 행을 되살리지 않는다
   assert.deepEqual(showSecrets(held, saved), typed)
 })
+
+test('id 없는 행을 지워 순번이 밀려도, 지운 행의 비밀번호 줄은 남은 행에 붙지 않고 자기 행으로 돌아온다', () => {
+  const saved = { items: [{ title: OLD, note: '하나' }, { title: '배포', note: '둘' }] }, typed = { items: [structuredClone(saved.items[1])] }
+  assert.deepEqual(showSecrets(JSON.parse(JSON.stringify(hideSecrets(typed, saved))), saved), { items: [...typed.items, saved.items[0]] })
+})

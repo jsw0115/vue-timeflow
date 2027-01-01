@@ -119,7 +119,8 @@ function putBack(value, saved, missing, key) {
     if (saved.every((part) => typeof part === 'string' && !part.includes('\n'))) return putBack((value ?? []).join('\n'), saved.join('\n'), missing).split('\n')
     const out = [...(value ?? [])]
     saved.forEach((part, index) => {
-      const mate = twin(part, index, out), at = out.indexOf(mate)
+      // 순번이 밀린 행은 짝이 아니다. 저장본의 이 행으로 되짚어지는 것만 짝으로 본다
+      const mate = twin(part, index, value), at = saved.indexOf(twin(mate, value?.indexOf(mate), saved)) === index ? value.indexOf(mate) : -1
       // 짝이 없는 행은 빠진 줄을 담은 것만 되살린다
       if (at < 0) {
         const held = secretsIn(part).filter((line) => missing.has(line))

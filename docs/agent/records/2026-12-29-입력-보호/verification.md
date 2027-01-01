@@ -137,4 +137,4 @@
 - 경력·포트폴리오·이력서·자기소개서 비교 화면: "내 내용"과 "내 내용으로 다시 저장"은 내가 고친 칸만 내 값을 쓰고 나머지는 최신 값을 따른다(저장 중 409와 만료 뒤 모두).
 - 다시 채운 업무 글을 저장하면 계정에 저장돼 있던 비밀번호 줄이 저장 본문에 남는다. 지운 줄도 다시 나타날 수 있고, 다시 지우면 된다.
 - 화면 확인(실제 백엔드, headless Chromium, 1440px 라이트): 포트폴리오 저장 중 409 PASS, 만료 뒤 PASS. 업무일지에서 비밀번호 줄을 다른 칸으로 옮긴 뒤 만료 → 안내, 원래 칸에 채움, 저장 본문 유지 PASS. 이력서·자기소개서·경력 프로젝트 화면은 NOT_RUN(자동 시험만).
-- 자동 검사: `node --test --test-concurrency=1 tests/*.test.mjs` 3370건 중 3368건 PASS, 2건 FAIL. 하나는 알려진 `category-select` D-Day 항목이고, 하나는 `tb-modal-batch4` 시험의 준비 코드였다. 준비 코드를 고친 뒤 그 파일과 `user-build-no-admin` 35건 PASS. `build:web`·`build:admin` PASS.
+- 자동 검사: `node --test --test-concurrency=1 tests/*.test.mjs` 3371건 중 3370건 PASS, 1건 FAIL(알려진 `category-select` D-Day 항목). `build:web`·`build:admin`, `user-build-no-admin`, `verify_agent_kit.py`, `verify_documentation.py` PASS.
