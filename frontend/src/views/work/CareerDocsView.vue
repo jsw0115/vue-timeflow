@@ -301,7 +301,12 @@ function useLatestResume() {
   resumeConflict.value = null
   resumeSaving.reset()
 }
-const latestOf = ({ state }) => ({ latest: { ...state.value }, version: state.version })
+/** 그사이 바뀐 문서의 비교 화면. 고르기 전에는 저장 기준을 옛 version으로 되돌려, 다시 만료돼도 바뀐 것을 안다. */
+function compareDoc(store, version) {
+  const { value, version: latestVersion } = store.state
+  store.adopt(value, version)
+  return { latest: { ...value }, version: latestVersion }
+}
 const resumeKept = useKeptDraft('resume', {
   id: () => 'me',
   path: () => '/work/career?tab=resume',
@@ -312,7 +317,7 @@ const resumeKept = useKeptDraft('resume', {
     Object.assign(resumeDraft.value, typed)
     resumeLinksText.value = linksText
     if (resumeSnapshot() === resumePristine.value) return 'saved'
-    if (resumeStore.state.version !== base.version) resumeConflict.value = latestOf(resumeStore)
+    if (resumeStore.state.version !== base.version) resumeConflict.value = compareDoc(resumeStore, base.version)
     return true
   },
   clear() {
@@ -359,7 +364,7 @@ const coverKept = useKeptDraft('coverletter', {
   fill({ data, base }) {
     Object.assign(coverDraft.value, data)
     if (coverSnapshot() === coverPristine.value) return 'saved'
-    if (coverLetterStore.state.version !== base.version) coverConflict.value = latestOf(coverLetterStore)
+    if (coverLetterStore.state.version !== base.version) coverConflict.value = compareDoc(coverLetterStore, base.version)
     return true
   },
   clear() {

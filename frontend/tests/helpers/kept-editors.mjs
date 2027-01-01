@@ -43,6 +43,12 @@ export function editorTests(spec) {
         assert.equal(spec.opened(screen.vm), true)
         assert.deepEqual(shown(draft(screen.vm), typed), plain(typed))
         assert.deepEqual([Boolean(conflict(screen.vm)), notice(screen.vm).restored.value, screen.blocksUnload(), put().length], [changed, true, true, 0])
+        if (changed) {
+          // 고르기 전에 다시 만료돼도 비교할 version을 잃지 않는다
+          await expire(); refresh(); await login()
+          screen = await show()
+          assert.deepEqual([shown(draft(screen.vm), typed), Boolean(conflict(screen.vm)), put().length], [plain(typed), true, 0])
+        }
         if (changed) { (spec.latest ?? ((vm) => vm.useLatest()))(screen.vm); await settle(); assert.deepEqual(keys(), []); continue }
         await screen.vm[spec.save](); await settle()
         assert.deepEqual([put()[0].body.version, server.lists[list].find((row) => row.id === id).title, spec.opened(screen.vm), keys()], [version, typed.title, false, []])

@@ -2,7 +2,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { KEPT_FIELDS } from '../src/features/auth/keptDrafts.mjs'
-import { asking, clean, entries, expire, keys, login, open, openKept, refresh, reset, server, settle, start, stop } from './helpers/kept.mjs'
+import { asking, clean, confirm, entries, expire, keys, login, open, openKept, refresh, reset, server, settle, start, stop } from './helpers/kept.mjs'
 import { editorTests } from './helpers/kept-editors.mjs'
 import { load } from './helpers/ssr.mjs'
 
@@ -40,15 +40,15 @@ const show = async (tab) => { const screen = await open(DOCS, '/work/career?tab=
 const typedResume = { name: '김지수수', headline: '고친 소개', years: 4, skills: 'Vue · Java', education: '대학원', template: 'entry', hiddenSections: ['skills'], careerIds: ['p2'], activityIds: ['a1'], portfolioIds: ['i1'], certificates: [{ name: '기사', issuer: '공단', date: '2020-01' }], languages: [{ test: '시험', score: '900', date: '' }], awards: [{ name: '상', issuer: '회사', date: '' }], links: ['https://example.test/b'] }
 const typedCover = { title: '고친 제목', motivation: '고친 동기', competency: '역량', problemSolving: '해결', collaboration: '협업', growth: '성장' }
 const FORMS = [
-  { tab: 'resume', name: 'resume', draft: 'resumeDraft', kept: 'resumeKept', conflict: 'resumeConflict', save: 'saveResume', latest: 'useLatestResume', path: RESUME, typed: typedResume, left: ['email', 'phone'], version: 5 },
-  { tab: 'cover', name: 'coverletter', draft: 'coverDraft', kept: 'coverKept', conflict: 'coverConflict', save: 'saveCover', latest: 'useLatestCover', path: COVER, typed: typedCover, left: [], version: 2 },
+  { tab: 'resume', name: 'resume', draft: 'resumeDraft', kept: 'resumeKept', conflict: 'resumeConflict', save: 'saveResume', latest: 'useLatestResume', mine: 'keepMyResume', path: RESUME, typed: typedResume, left: ['email', 'phone'], version: 5 },
+  { tab: 'cover', name: 'coverletter', draft: 'coverDraft', kept: 'coverKept', conflict: 'coverConflict', save: 'saveCover', latest: 'useLatestCover', mine: 'keepMyCover', path: COVER, typed: typedCover, left: [], version: 2 },
 ]
 for (const form of FORMS) {
   // 링크 칸은 자식 컴포넌트가 글과 배열을 함께 바꾼다
   const type = (vm) => { Object.assign(vm[form.draft], plain(form.typed)); if (form.tab === 'resume') vm.resumeLinksText = form.typed.links.join('\n') }
   const shown = (vm) => plain(Object.fromEntries(Object.keys(form.typed).map((key) => [key, vm[form.draft][key]])))
   test(`${form.name}: 모든 칸을 다시 채우고 옛 version으로 저장하며, 그사이 바뀌었으면 비교한다`, async () => {
-    for (const changed of [false, true]) {
+    for (const changed of ['', 'latest', 'mine']) {
       const docs = await prepare()
       let screen = await show(form.tab)
       assert.deepEqual(Object.keys(screen.vm[form.draft]).filter((key) => !form.left.includes(key)).sort(), Object.keys(form.typed).sort())
@@ -63,8 +63,18 @@ for (const form of FORMS) {
       refresh(); await login()
       screen = await show(form.tab)
       assert.deepEqual(shown(screen.vm), form.typed)
-      assert.deepEqual([Boolean(screen.vm[form.conflict]), screen.vm[form.kept].restored.value, server.writes('PUT', form.path).length], [changed, true, 0])
-      if (changed) { screen.vm[form.latest](); await settle(); assert.deepEqual([keys(), screen.blocksUnload()], [[], false]); continue }
+      assert.deepEqual([Boolean(screen.vm[form.conflict]), screen.vm[form.kept].restored.value, server.writes('PUT', form.path).length], [Boolean(changed), true, 0])
+      if (changed) {
+        // 고르기 전에 다시 만료돼도 비교할 version을 잃지 않는다
+        await expire(); refresh(); await login()
+        screen = await show(form.tab)
+        assert.deepEqual([shown(screen.vm), Boolean(screen.vm[form.conflict]), keys().length], [form.typed, true, 1])
+        await screen.vm[form.save](); await settle()
+        assert.deepEqual([server.writes('PUT', form.path).map(({ body }) => body.version), docs[form.tab].version, Boolean(screen.vm[form.conflict])], [[form.version], form.version + 1, true])
+        screen.vm[form[changed]](); await settle()
+        assert.deepEqual([keys(), screen.blocksUnload(), docs[form.tab].version], [[], false, form.version + (changed === 'mine' ? 2 : 1)])
+        continue
+      }
       await screen.vm[form.save](); await settle()
       assert.deepEqual([server.writes('PUT', form.path)[0].body.version, keys(), screen.blocksUnload()], [form.version, [], false])
     }
@@ -131,6 +141,38 @@ test('경력 화면: 탭만 옮기면 묻지 않고 그 탭을 열 때 채우며
   for (const tab of ['resume', 'cover']) assert.equal(await screen.go('/work/career?tab=' + tab), false)
   assert.deepEqual([screen.vm.resumeDraft.headline, screen.vm.coverDraft.growth], ['고친 소개', '고친 성장'])
   assert.deepEqual([await screen.go('/more', true), asking(), screen.at(), keys()], [true, false, '/more', []])
+})
+
+test('경력 화면: 창에 다른 글이 있을 때 열기를 골라도 그 글을 말없이 바꾸지 않는다', async () => {
+  for (const first of ['기록', '새 입력']) {
+    await prepare()
+    let screen = await show('career')
+    screen.vm.openProject(first === '기록' ? screen.vm.projects[0] : null); screen.vm.projectEditor.draft.title = '먼저 적던 일'
+    await expire(); refresh(); await login()
+    const [old] = keys()
+    screen = await show('resume')
+    screen.vm.openProject(); screen.vm.projectEditor.draft.title = '나중에 적던 일'
+    await expire(); refresh(); await login()
+    const added = keys().find((key) => key !== old)
+    assert.equal(keys().length, 2)
+    screen = await show('career')
+    const title = () => screen.vm.projectEditor?.draft.title
+    await openKept(added, screen.router); await settle()
+    assert.equal(title(), '나중에 적던 일')
+    await openKept(old, screen.router); await settle()
+    assert.deepEqual([asking(), title(), keys().length], [first === '새 입력', '나중에 적던 일', 2])
+    if (first === '기록') {
+      // 다른 기록의 것은 지금 창을 닫은 뒤에 연다
+      screen.vm.closeProject(); await settle()
+      assert.deepEqual([title(), keys()], ['먼저 적던 일', [old]])
+      continue
+    }
+    confirm(false); await settle()
+    assert.deepEqual([title(), keys().length], ['나중에 적던 일', 2])
+    await openKept(old, screen.router); await settle()
+    confirm(true); await settle()
+    assert.equal(title(), '먼저 적던 일')
+  }
 })
 
 const project1 = { title: '고친 개편', period: '상반기', role: '리드', company: '나', stack: 'Java', achievementsText: '둘\n셋', employmentType: 'contract', department: '개발팀', startDate: '2026-02-01', endDate: '2026-03-01', employmentStatus: 'ended', duties: '설계' }
