@@ -2,7 +2,8 @@
 
 ## 1. 상태
 
-- 상태: 설계(구현 전)
+- 상태: 구현함(2027-01-01, 브랜치 `feat/input-safety`, 07 RUN-425~RUN-427, 병합 전). 브라우저·앱 확인은 NOT_RUN(backlog IMP-135)
+- 계획에서 정하거나 코드에 맞춘 것: [구현 계획의 "계획에서 정한 것"](../plans/2026-12-29-input-safety.md#계획에서-정한-것설계에-없거나-코드에-맞춘-값), [작업 기록](../../agent/records/2026-12-29-입력-보호/context-notes.md)
 - 작성일: 2026-12-29
 - 기준 커밋: `7c2e353f`
 - 대상: IMP-072 (4)(5), IMP-076 (3), IMP-080 ②⑱, IMP-125의 '세션이 끝나면 쓰던 글이 사라짐'
@@ -143,7 +144,7 @@
 | 업무 `components/WorkRecords`, `views/work/WbsView`, `views/work/WorkWikiView` | 제목, 본문 |
 | 경력 `views/work/CareerDocsView`(`ResumeTemplateEditor`, `DocumentVersionPanel`의 버전 이름·바뀐 점 포함), `views/career/CareerActivitiesView`, `views/career/JobApplicationsView`, `components/PortfolioBundlePanel` | 글 칸(전화번호·이메일 제외) |
 | 플래너 템플릿 `views/planner/PlannerTemplatesView` | 제목, 블록 글 |
-| 업무 히스토리 `views/work/WorkHistoryView`, 공수 `views/work/LaborReportView` | 인계 창과 공수 항목. 지금은 시연이라 `history-labor` 설계(서버 저장) 구현 뒤 대상 |
+| 업무 히스토리 `views/work/WorkHistoryView`, 공수 `views/work/LaborReportView` | 인계 창(연락처 칸 제외)과 공수 항목. 인계 문서·업무일지·업무 보고에서는 비밀번호로 보이는 줄(`features/work/secrets.mjs`)도 담지 않는다 |
 | 커뮤니티 `views/community/CommunityBoardView`, `ChallengeView`, `JoinRequestView`, `components/CommunityCreateModal` | 글, 댓글, 소개, 신청 글 |
 | 선배 `views/mentor/MentorWriteView`, `MentorPostView`, `MentorMeView` | 글, 댓글, 소개(회사·재직 확인 제외) |
 | 선배의 하루 작성 화면(선배 인사이트 설계, DEC-394~400으로 더함) | 켠 항목의 공개 제목·설명·시각만. '편집할 수 있는 칸 전부'의 예외다 |
