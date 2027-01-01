@@ -20,7 +20,7 @@ test('설정 묶음 4개와 이름', async () => { const { visibleSettingsGroups
 test('설정 내비게이션은 select 없이 TbListRow', () => { const v = read('views/settings/SettingsView.vue'); assert.doesNotMatch(v, /<select/); assert.match(v, /<TbListRow/); assert.match(v, /visibleSettingsGroups\(\)/) })
 test('설정 안 confirm()은 tbConfirm(destructive)', () => {
   assert.doesNotMatch(read('views/settings/SettingsProfileView.vue'), /confirm\(/)
-  for (const f of ['SettingsSecurityView', 'SettingsCategoryView']) { const s = read(`views/settings/${f}.vue`); assert.doesNotMatch(s, /window\.confirm/, f); assert.match(s, /await tbConfirm\(/, f) }
+  for (const f of ['components/account/LoginSessionList.vue', 'views/settings/SettingsCategoryView.vue']) { const s = read(f); assert.doesNotMatch(s, /window\.confirm/, f); assert.match(s, /await tbConfirm\(/, f) }
 })
 // 브리프는 T4a 숨김 안내 문구("준비 중인 화면이에요")였다. billing·integrations는 준비 중이 아니라 제공자 미연결(IA 6절 표)이라 연결 전 띠로 알린다
 test('숨긴 설정 구역을 URL로 열면 안내', () => assert.match(read('views/settings/SettingsView.vue'), /<TbBanner v-if="section\?\.hidden" tone="unconnected"/))
@@ -89,12 +89,11 @@ test('배치: 기본 한 열(구역을 열면 목록 display:none, 목록이면 
   for (const px of css.match(/\b\d+(?:\.\d+)?px/g) ?? []) assert.ok(['1px', '2px', '840px'].includes(px), px)
 })
 
-// 확인 창이 false로 끝나면 아무것도 바뀌지 않고, true면 그때만 바뀐다. 이 처리기들은 모두 시연이라 보내는 요청이 없다(화면 주석)
-async function confirmCase(file, call, expect, prep = () => {}) {
+// 확인 창이 false로 끝나면 아무것도 바뀌지 않고, true면 그때만 바뀐다
+async function confirmCase(file, call, expect) {
   const { confirmState } = await load('design-system/components/tbConfirm.js')
   const { vm } = await mount('views/settings/' + file + '.vue')
-  prep(vm)
-  const snap = () => JSON.stringify({ cats: vm.cats, devices: vm.devices, socials: vm.socials, notice: vm.notice })
+  const snap = () => JSON.stringify({ cats: vm.cats })
   const before = snap()
   const cancel = call(vm)
   assert.equal(confirmState.open, true, file)
@@ -108,7 +107,7 @@ async function confirmCase(file, call, expect, prep = () => {}) {
   assert.notEqual(snap(), before, file + ' 확인하면 바뀜')
   return vm
 }
-// 카테고리 삭제는 계정에 저장하는 동작이라 로그인하고 서버를 흉내 내 확인한다(FD-72). 로그아웃은 읽기만 한다
+// 카테고리 삭제는 계정에 저장하는 동작이라 로그인하고 서버를 흉내 내 확인한다(FD-72)
 test('카테고리 삭제: 취소면 보내지 않고 목록 그대로, 확인하면 그 카테고리만 빠진다(destructive, 지우기)', async () => {
   const { session } = await load('features/auth/session.js')
   const original = globalThis.fetch, posts = []
@@ -138,23 +137,6 @@ test('프로필은 없는 이메일 변경 기능을 보안 · 계정에서 할 
   assert.doesNotMatch(html, /변경할 수 있어요/)
   assert.match(html, /이메일은 아직 바꿀 수 없어요\./)
 })
-test('보안 · 계정: 회원 탈퇴는 로그아웃 아래, 시연 안내 위에 있다', () => {
-  assert.match(read('views/settings/SettingsSecurityView.vue'), /<SignOutSection \/>\s*<WithdrawalSection [^>]*\/>\s*<p class="sample-label">/)
-})
-test('시연 기기 목록에는 모두 로그아웃 단추가 없다. 실제로 끊는 단추(SignOutSection)와 헷갈리지 않게 한다', async () => {
-  const { vm, html } = await mount('views/settings/SettingsSecurityView.vue')
-  assert.equal(vm.logoutAll, undefined)
-  assert.doesNotMatch(html, /다른 기기 모두 로그아웃/)
-  assert.match(html, /아래 소셜 연동·로그인 기기·보안 옵션은 시연용 예시예요/)
-  assert.equal(vm.devices.length, 3)
-})
-test('기기 로그아웃은 destructive 로그아웃, 소셜 연동 해제는 기본 tone 연동 해제', async () => {
-  await confirmCase('SettingsSecurityView', v => v.logout(v.devices[1]), { tone: 'destructive', label: '로그아웃' })
-  // 연동이 하나뿐이면 확인 없이 막으므로(최소 1개 유지) 하나를 더 연동해 둔다
-  const social = await confirmCase('SettingsSecurityView', v => v.toggleSocial(v.socials[0]), { tone: undefined, label: '연동 해제' }, v => { v.socials[1].linked = true })
-  assert.equal(social.socials[0].linked, false)
-})
-
 test('테마 모드 카드: 고른 카드에만 보이는 "선택됨" 글자, 적용·취소·복원은 TbButton', async () => {
   const html = await (await import('./helpers/ssr.mjs')).render('views/settings/SettingsThemeView.vue')
   assert.equal((html.match(/class="option-selected"/g) ?? []).length, 1)
