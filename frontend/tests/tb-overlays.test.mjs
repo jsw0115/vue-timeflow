@@ -279,3 +279,8 @@ test('TbConfirmHost: 마지막 호스트가 떨어지면 열린 확인은 false�
   assert.equal(await q, false); assert.equal(confirmState.open, false)
   assert.match(read('design-system/components/TbConfirmHost.vue'), /onBeforeUnmount\(release\)/)
 })
+
+// `.tb-sheet-title:focus`만 쓰면 styles.css의 `[tabindex]:focus-visible`과 우선순위가 같아 뒤에 온 쪽이 이겨, 키보드로 열 때 링이 그려진다
+test('TbBottomSheet: 첫 포커스인 제목에는 키보드로 열어도 링이 없다', () => {
+  assert.match(style('TbBottomSheet.vue'), /\.tb-sheet \.tb-sheet-title:focus\s*\{\s*outline:\s*none;?\s*\}/)
+})

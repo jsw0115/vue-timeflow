@@ -147,7 +147,7 @@ const clickScrim = (event) => {
   letter-spacing: var(--t-title-3-track);
 }
 /* 제목은 열 때 포커스만 받는 자리라(조작 요소가 아니다) 링을 그리지 않는다 */
-.tb-sheet-title:focus { outline: none; }
+.tb-sheet .tb-sheet-title:focus { outline: none; }
 .tb-sheet-resize { flex: none; }
 .tb-sheet-body {
   flex: 1 1 auto;
