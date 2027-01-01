@@ -150,7 +150,7 @@ watch(() => [props.date, props.fullDay], scrollToNow)
         <div class="tl-body">
           <ol class="tl-items" :aria-label="tr('시작 시각 순 계획과 실제 기록')">
             <li v-for="item in items" :key="item.key" :class="KIND_CLASS[item.kind]" :style="item.style" :data-grow="item.kind === 'recording' && growing ? '' : undefined" @animationend="growing = false">
-              <component :is="item.link ? 'RouterLink' : 'div'" class="tl-box" :class="{ 'tl-link': item.link }" :to="item.link" @click="openRecord($event, item.record)">
+              <component :is="item.link ? 'RouterLink' : 'div'" class="tl-box" :class="{ 'tl-link': item.link }" :to="item.link" :aria-current="undefined" @click="openRecord($event, item.record)">
                 <span class="sr-only">{{ item.label }}</span>
                 <span class="tl-text" aria-hidden="true"><small v-if="item.kind === 'block'" class="tl-tag">{{ tr('블록') }}</small><small v-if="item.kind === 'recording'" class="tl-tag">{{ recording.state === 'PAUSED' ? tr('일시정지') : tr('기록 중') }}</small><small v-if="item.demo" class="tl-tag">{{ tr('예시') }}</small><b>{{ item.title }}</b><small v-if="item.extra" class="tl-length">{{ item.extra }}</small></span>
               </component>

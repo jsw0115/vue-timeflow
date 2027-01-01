@@ -208,6 +208,12 @@ test('event, actual and running blocks are links, plan blocks are not', async ()
   assert.equal(href('계획 블록: 13:00'), undefined)
 })
 
+// RouterLink는 쿼리를 빼고 현재 주소를 가려, 플래너 일간에서는 기록 블록마다 "현재 페이지"라고 읽힌다
+test('blocks are not announced as the current page on the daily planner', async () => {
+  const h = await render(DT, { date: DAY, fullDay: true, events: [meeting], records: [done], recording: running({ startedAt: at('11:00') }), nowMs: ms('11:30') }, `/planner/daily?date=${DAY}&recording=d1`)
+  assert.equal((h.match(/<a /g) || []).length, 3); assert.doesNotMatch(h, /aria-current/)
+})
+
 test('link names end with 열기 and the visible text stays hidden from assistive tech', async () => {
   const h = await draw({ recording: null, now: ms('11:30'), events: [meeting], blocks: [block], records: [done] })
   assert.match(h, /<a [^>]*><span class="sr-only">계획: 09:00–10:30 기획 회의, 열기<\/span><span class="tl-text" aria-hidden="true">/)
