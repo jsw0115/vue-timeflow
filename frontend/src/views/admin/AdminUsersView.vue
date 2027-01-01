@@ -202,7 +202,7 @@ async function forceLogout(u) {
   act('logout:' + u.id, () => adminClient.forceLogout(u), tr('{name}님을 모든 기기에서 로그아웃했어요.', { name: u.name }))
 }
 /** 관리자는 2단계 인증을 쓰는 서버에서, 일반 사용자는 스스로 켰을 때 초기화할 수 있다. */
-const canResetTwoFactor = (u) => (u.role === 'ADMIN' ? twoFactorStatus.enabled : u.twoFactor === true)
+const canResetTwoFactor = (u) => isSuper.value && (u.role === 'ADMIN' ? twoFactorStatus.enabled : u.twoFactor === true)
 function resetTwoFactor(u) {
   if (busy.value) return
   const admin = u.role === 'ADMIN'

@@ -703,6 +703,9 @@ describe('화면', () => {
     const view = await draw('views/admin/AdminUsersView.vue'), resets = () => view.find('button').filter((el) => textOf(el).includes('2단계 인증 초기화'))
     const marks = () => view.text().split('2단계 인증 등록 전').length - 1
     assert.deepEqual([resets().length, marks()], [2, 1], 'u5와 u6, 등록 전 표시는 관리자에게만')
+    A.adminAccess.roles = ['ADMIN_OPS']; await flush()
+    assert.equal(resets().length, 0, '최고 관리자가 아니면 초기화 단추가 없다')
+    A.adminAccess.roles = ['SUPER_ADMIN']; await flush()
     A.twoFactorStatus.enabled = false; await flush()
     assert.deepEqual([resets().length, marks()], [1, 0], '스위치가 꺼지면 u5만')
     resets()[0].on.click(); await flush()
