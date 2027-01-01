@@ -4,6 +4,7 @@ import { tr } from '../store/locale'
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { logout, session } from '../features/auth/session.js'
+import { discardKept } from '../features/auth/keptDrafts.mjs'
 import { everywhere, logoutEverywhere } from '../features/auth/logoutEverywhere.js'
 import { outbox } from '../features/offline/offlineQueue.js'
 import { confirmBoardSignOut } from '../store/canvas'
@@ -19,7 +20,7 @@ const all = ref(false)
 // 단추를 누른 계정. 고르는 사이 로그인이 끝나도 그 계정으로 끝낸다
 let pressed = ''
 async function signOut() { if (!(await confirmBoardSignOut())) return; if (outbox.state.items.length) asking.value = true; else void finish() }
-function signOutHere() { all.value = false; return signOut() }
+function signOutHere() { pressed = session.userId; all.value = false; return signOut() }
 async function signOutEverywhere() {
   pressed = session.userId
   if (!(await tbConfirm({ tone: 'destructive', title: tr('모든 기기에서 로그아웃할까요?'), description: tr('지금 쓰는 이 기기도 함께 로그아웃돼요. 다시 쓰려면 기기마다 로그인해야 해요.'), confirmLabel: tr('로그아웃') }))) return
@@ -37,11 +38,13 @@ async function finish(clear) {
   }
   await router.push('/auth/login')
 }
-// 기록 창은 로그인이 끝나면 고르기 전에 사라진다. 모든 기기에서 로그아웃하려던 사람에게는 끊지 못했다고 알린다
+// 기록 창은 로그인이 끝나면 고르기 전에 사라진다. 로그아웃하려던 사람의 글은 남기지 않고(DEC-343), 모든 기기에서 로그아웃하려던 사람에게는 끊지 못했다고 알린다
 watch(() => session.userId, (userId) => {
   if (!asking.value) return
   asking.value = false
-  if (!userId && all.value) void finish()
+  if (userId) return
+  if (all.value) void finish()
+  else discardKept(pressed)
 })
 </script>
 

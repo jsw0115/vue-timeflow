@@ -535,14 +535,14 @@ test('답을 기다리는 사이 같은 계정으로 다시 로그인했으면 �
   release(done204()); await leaving; await flush()
   assert.deepEqual([auth.session.userId, t.kept(), t.heard], [undefined, 1, []])
 }))
-test('기록 창에서 고르는 사이 로그인이 끝나도 보관한 글이 남지 않는다', () => writing(async (t) => {
+for (const [at, name, failure] of [[-1, '모든 기기에서', ENDED], [0, '이 기기에서', '']]) test(`${name} 로그아웃하려고 기록 창에서 고르는 사이 로그인이 끝나도 보관한 글이 남지 않는다`, () => writing(async (t) => {
   outbox.state.items = [{ id: 'q1' }]
   const Dialog = { render: () => h('dialog') }
   const view = await drawn(SECTION, {}, { TbButton: await tbButton(), OutboxLogoutDialog: Dialog }, [{ install(app) { app.config.warnHandler = () => {} } }])
-  view.find('button').at(-1).on.click(); await flush()
-  confirmState.resolve(true); await flush()
+  view.find('button').at(at).on.click(); await flush()
+  if (confirmState.open) confirmState.resolve(true); await flush()
   assert.equal(view.find('dialog').length, 1)
   await t.refused()
-  assert.deepEqual([auth.session.userId, t.kept(), everywhere.failure], [undefined, 0, ENDED])
+  assert.deepEqual([auth.session.userId, t.kept(), everywhere.failure], [undefined, 0, failure])
   view.app.unmount()
 }))
