@@ -43,6 +43,8 @@ export const KEPT_FIELDS = {
   sharegroup: ['title', 'description'],
   teamresult: ['title', 'kind', 'linksText', 'body', 'stack', 'problem', 'process', 'outcome'],
   support: ['title', 'body', 'category'],
+  // 방마다 하나다. pending은 보냈는지 모르는 메시지의 { clientMessageId, body, mentionUserIds }다
+  chat: ['roomId', 'draft', 'mentionIds', 'pending'],
   mentorpost: ['kind', 'title', 'body', 'topic', 'jobGroup', 'anonymous'],
   // editing은 고치던 답글의 { id, body, version }, lost는 쓸 자리가 없어져 화면에 옮겨 둔 글이다
   mentorreply: ['kind', 'body', 'editing', 'lost'],
@@ -137,7 +139,7 @@ export function keptAccount(userId) {
   kept.account = userId || ''
 }
 
-/** 적던 입력을 내놓을 화면을 등록한다. { key(), path(), label(), read() }이고, read()는 손대지 않았으면 null이다. */
+/** 적던 입력을 내놓을 화면을 등록한다. { key(), path(), label(), read() }이고, read()는 손대지 않았으면 null이다. 여러 입력을 쥔 곳은 그 목록을 돌려주는 함수를 등록한다. */
 export function registerKept(source) {
   sources.add(source)
   return () => { sources.delete(source) }
@@ -147,7 +149,11 @@ export function collectKept(userId) {
   collected = new Set()
   if (!userId) return
   let entries = kept.userId === userId ? [...kept.entries] : [], missed = false
-  for (const source of sources) {
+  const each = [...sources].flatMap((source) => {
+    if (typeof source !== 'function') return source
+    try { return source() } catch { missed = true; return [] }
+  })
+  for (const source of each) {
     try {
       const found = source.read()
       if (!found) continue

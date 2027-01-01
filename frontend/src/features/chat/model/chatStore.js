@@ -4,8 +4,11 @@ import { chatApi } from '../api/chatApi'
 import { chatUserId, isChatPreview } from './chatIdentity'
 import { createSseParser, mergeMessages } from '../domain/messages'
 import { uuid } from '../../../utils/uuid.mjs'
+import { tr } from '../../../store/locale'
+import { changeKept, dropKept, goneKept, kept, registerKept, takeKept } from '../../auth/keptDrafts.mjs'
+import { mayLeave } from '../../records/useKeptDraft.mjs'
 
-export const chat = reactive({ rooms: [], roomCursor: null, selectedId: null, messages: {}, synced: {}, older: {}, pending: {}, drafts: {}, typing: {}, presence: {}, searchHit: null, loading: false, historyLoading: false, error: '', connection: 'idle' })
+export const chat = reactive({ rooms: [], roomCursor: null, selectedId: null, messages: {}, synced: {}, older: {}, pending: {}, drafts: {}, mentions: {}, typing: {}, presence: {}, searchHit: null, loading: false, historyLoading: false, error: '', connection: 'idle' })
 export const activeRoom = computed(() => chat.rooms.find(room => room.id === chat.selectedId))
 export const unreadChats = computed(() => chat.rooms.reduce((total, room) => total + room.unreadCount, 0))
 // 더보기 배지(IA O-IA-6)는 서버 대화만 센다. 로그아웃 시연 대화는 서버 값처럼 보이지 않게 0이다
@@ -65,6 +68,50 @@ export async function loadRooms(more = false) {
   chat.roomCursor = page.nextCursor
   void refreshMentionBadge()
 }
+// 로그인이 만료되면 방마다 쓰던 글과 보내지 못한 메시지를 보관했다가, 같은 계정으로 다시 로그인해 그 방을 열면 채운다(DEC-341~343)
+const keptKey = (id) => 'chat:' + id
+export const keptInRoom = (id) => kept.filled.includes(keptKey(id))
+const arrived = (id) => new Set((chat.messages[id] || []).map(message => message.clientMessageId))
+function unsent(id) {
+  const known = arrived(id)
+  return { roomId: id, draft: chat.drafts[id] || '', mentionIds: chat.mentions[id] || [], pending: (chat.pending[id] || []).filter(item => !known.has(item.clientMessageId)).map(({ clientMessageId, body, mentionUserIds }) => ({ clientMessageId, body, mentionUserIds: mentionUserIds || [] })) }
+}
+const hasText = (data) => !!data.draft.trim() || data.pending.length > 0
+function rewrite(id, data) {
+  if (hasText(data)) changeKept(keptKey(id), { data })
+  else dropKept(keptKey(id))
+}
+registerKept(() => (isChatPreview.value ? [] : [...new Set([...Object.keys(chat.drafts), ...Object.keys(chat.pending)])].map(id => ({
+  key: () => keptKey(id), path: () => '/chat?room=' + encodeURIComponent(id), label: () => chat.rooms.find(room => room.id === id)?.name || tr('대화'),
+  read() { const data = unsent(id); return hasText(data) ? { data } : null },
+}))))
+async function refill(id) {
+  const key = keptKey(id), entry = takeKept(key), own = chat.drafts[id] || ''
+  if (!entry || keptInRoom(id)) return
+  // 다시 로그인한 뒤 쓴 글은 덮지 않는다. `열기`를 골랐으면 버릴지 묻는다
+  if (own.trim() && own !== entry.data.draft) {
+    if (kept.opening !== key) return
+    kept.opening = ''
+    if (!(await mayLeave({})) || !takeKept(key)) return
+  }
+  const known = arrived(id), now = (chat.pending[id] || []).filter(item => !entry.data.pending.some(each => each.clientMessageId === item.clientMessageId))
+  chat.drafts[id] = entry.data.draft
+  chat.mentions[id] = entry.data.mentionIds
+  chat.pending[id] = [...entry.data.pending.filter(item => !known.has(item.clientMessageId)).map(item => ({ ...item, status: 'failed', error: '보내지 못했어요.' })), ...now]
+  kept.filled.push(key)
+  if (kept.opening === key) kept.opening = ''
+}
+// 채운 방에서 보내거나 지운 글은 보관한 것에서도 뺀다
+watch(() => JSON.stringify(kept.filled.filter(key => key.startsWith('chat:')).map(key => { const { roomId, draft, pending } = unsent(key.slice(5)); return [roomId, !draft.trim(), pending.map(item => item.clientMessageId)] })), filled => {
+  for (const [id] of JSON.parse(filled)) rewrite(id, unsent(id))
+})
+// 이미 보고 있는 방의 `열기`는 주소가 바뀌지 않는다
+watch([() => kept.opening, () => kept.moving], ([key, moving]) => {
+  if (moving || !key.startsWith('chat:')) return
+  const id = key.slice(5)
+  if (chat.selectedId === id && chat.messages[id]) void refill(id)
+  else if (chat.selectedId !== id) void selectRoom(id)
+})
 export async function selectRoom(id) {
   chat.selectedId = id
   chat.error = ''
@@ -77,7 +124,11 @@ export async function selectRoom(id) {
     chat.messages[id] = page.items
     chat.synced[id] = page.items[page.items.length - 1]?.sequence || '0'
     chat.older[id] = page.nextCursor
-  } catch (error) { if (id === chat.selectedId) chat.error = error.message }
+    void refill(id)
+  } catch (error) {
+    if (user === chatUserId.value && [403, 404].includes(error.status)) goneKept(keptKey(id))
+    if (id === chat.selectedId) chat.error = error.message
+  }
   finally { if (id === chat.selectedId) chat.loading = false }
 }
 export async function loadOlder() {
@@ -135,9 +186,12 @@ export async function sendMessage(roomId, body, retry, mentionUserIds = []) {
   const user = chatUserId.value
   try {
     const saved = await chatApi.send(roomId, { clientMessageId: pending.clientMessageId, body: pending.body, mentionUserIds: pending.mentionUserIds || [] })
+    // 보내는 사이 로그인이 끝나 보관됐으면 이 메시지만 뺀다
+    const entry = kept.userId === user && kept.entries.find(item => item.key === keptKey(roomId))
+    if (entry) rewrite(roomId, { ...entry.data, pending: entry.data.pending.filter(item => item.clientMessageId !== pending.clientMessageId) })
     if (user !== chatUserId.value) return false
     chat.messages[roomId] = mergeMessages(chat.messages[roomId] || [], [saved])
-    chat.pending[roomId] = chat.pending[roomId].filter(item => item.clientMessageId !== pending.clientMessageId)
+    chat.pending[roomId] = (chat.pending[roomId] || []).filter(item => item.clientMessageId !== pending.clientMessageId)
     void chatApi.room(roomId).then(room => { if (user === chatUserId.value) upsert(room) }).catch(() => {})
     return true
   } catch (error) { pending.status = 'failed'; pending.error = error.message; return false }
@@ -239,7 +293,7 @@ watch(() => chatUserId.value, value => {
   const wasActive = messengerActive
   halt(); owner = value
   hasUnreadMentions.value = false
-  Object.assign(chat, { rooms: [], roomCursor: null, selectedId: null, messages: {}, synced: {}, older: {}, pending: {}, drafts: {}, typing: {}, presence: {}, searchHit: null, error: '' })
+  Object.assign(chat, { rooms: [], roomCursor: null, selectedId: null, messages: {}, synced: {}, older: {}, pending: {}, drafts: {}, mentions: {}, typing: {}, presence: {}, searchHit: null, error: '' })
   if (restart && value) { messengerActive = wasActive; void run() }
 })
 // 로그인한 동안 셸이 대화 동기화를 붙잡아 둔다. /chat 밖에서도 안 읽은 대화 수가 살아 있게(떠 있는 채팅 버튼이 하던 일, IA O-IA-6)

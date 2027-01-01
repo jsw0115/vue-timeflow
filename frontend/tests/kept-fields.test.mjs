@@ -9,7 +9,9 @@ import { hasBanned, KEPT_FIELDS } from '../src/features/auth/keptDrafts.mjs'
 const src = fileURLToPath(new URL('../src/', import.meta.url))
 const HELPERS = ['features/auth/keptDrafts.mjs', 'features/records/useKeptDraft.mjs']
 const files = readdirSync(src, { recursive: true }).map((file) => file.replaceAll('\\', '/')).filter((file) => /\.(vue|m?js)$/.test(file) && !HELPERS.includes(file)).map((file) => [file, readFileSync(src + file, 'utf8')])
-const calls = files.flatMap(([file, text]) => [...text.matchAll(/\b(?:useKeptDraft|registerKept)\(\s*(?:'([\w-]+)')?/g)].map(([call, name]) => ({ file, call, name })))
+// 입력 여럿을 쥔 저장소는 registerKept로 직접 등록한다. 이름은 키 앞에 적는다
+const STORES = { 'features/chat/model/chatStore.js': ['chat'] }
+const calls = files.flatMap(([file, text]) => [...text.matchAll(/\b(?:useKeptDraft|registerKept)\(\s*(?:'([\w-]+)')?/g)].flatMap(([call, name]) => (call.startsWith('registerKept') && STORES[file] ? STORES[file].map((own) => ({ file, call: 'useKeptDraft', name: own })) : { file, call, name })))
 
 test('적던 글을 보관하는 화면은 모두 KEPT_FIELDS에 있고, 표의 이름은 모두 쓰는 화면이 있다', () => {
   for (const { file, call, name } of calls) {
