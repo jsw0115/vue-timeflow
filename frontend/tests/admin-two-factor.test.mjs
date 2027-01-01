@@ -682,6 +682,38 @@ describe('화면', () => {
     assert.deepEqual(scrolled, [], '비밀번호가 까닭이 아니면 옮기지 않는다')
   })
 
+  test('역할 저장의 409는 서버의 까닭을 역할 창 안에 보인다', async () => {
+    const message = '2단계 인증을 켠 계정이에요. 서버의 2단계 인증을 켠 뒤에 관리자로 바꿔 주세요.'
+    await shell()
+    const users = await draw('views/admin/AdminUsersView.vue')
+    users.find('button').filter((el) => textOf(el).includes('역할 관리'))[1].on.click(); await flush()
+    await type(rolePassword(users), PASSWORD)
+    refuse(ROLES, 409, message); await press(users, '역할 저장')
+    let box = rolePassword(users); while (box.up && box.tag !== 'dialog') box = box.up
+    assert.ok(textOf(box).includes(message)); assert.ok(EN[message])
+  })
+
+  test('일반 사용자는 등록했을 때만 초기화할 수 있고, 관리자용 스위치가 꺼져 있어도 된다. 안내와 완료 문구가 관리자와 다르다', async (t) => {
+    const LIST = 'GET /api/admin/users?page=0&size=100', { [LIST]: list } = handle, USER_RESET = 'POST /api/admin/users/u5/2fa-reset'
+    t.after(() => { handle[LIST] = list; delete handle[USER_RESET] })
+    // u6은 역할이 아직 없는 관리자다. 역할 목록이 아니라 계정의 종류로 가른다
+    handle[LIST] = () => reply(200, { items: [PEOPLE[0], row('u5', { role: 'USER', roles: [], twoFactor: true }), row('u3', { role: 'USER', roles: [], twoFactor: undefined }), row('u6', { roles: [], twoFactor: false })], total: 4 })
+    handle[USER_RESET] = () => reply(200, {})
+    await shell(); A.adminAccess.roles = ['SUPER_ADMIN']
+    const view = await draw('views/admin/AdminUsersView.vue'), resets = () => view.find('button').filter((el) => textOf(el).includes('2단계 인증 초기화'))
+    const marks = () => view.text().split('2단계 인증 등록 전').length - 1
+    assert.deepEqual([resets().length, marks()], [2, 1], 'u5와 u6, 등록 전 표시는 관리자에게만')
+    A.twoFactorStatus.enabled = false; await flush()
+    assert.deepEqual([resets().length, marks()], [1, 0], '스위치가 꺼지면 u5만')
+    resets()[0].on.click(); await flush()
+    const TITLE = '‘이름-u5’의 2단계 인증을 초기화할까요?', asked = textOf(dialog(view, TITLE))
+    assert.match(asked, /가입한 이메일 주소에서 온 요청인지, 감사 로그에 이 계정의 2단계 인증 잠김이 있는지 먼저 확인해 주세요\./)
+    assert.match(asked, /비밀번호가 새었을 수 있으면 초기화하지 말고 계정을 정지해 주세요\./)
+    assert.doesNotMatch(asked, /먼저 등록한 사람이/)
+    await sendPassword(view, TITLE, '초기화')
+    assert.match(view.text(), /2단계 인증을 초기화했어요\. 비밀번호만으로 로그인돼요\. 비밀번호를 바꾸고 다시 켜도록 안내해 주세요\./)
+  })
+
   test('every admin screen uses adminRequest', () => {
     const dir = new URL('../src/views/admin/', import.meta.url), files = readdirSync(dir).filter((file) => file.endsWith('.vue'))
     const sources = files.map((file) => [file, readFileSync(new URL(file, dir), 'utf8')])
