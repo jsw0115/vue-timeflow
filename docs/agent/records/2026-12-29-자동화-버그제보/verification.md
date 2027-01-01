@@ -131,3 +131,15 @@ Headless Chromium, `chat-local` 서버, 일회용 MySQL 8.4·Redis 7.4(확인 �
 | `TZ=UTC node --test tests/support-screen-state.test.mjs` | 0 | 16건 통과 |
 | `verify_agent_kit.py`, `verify_documentation.py` | 0 | PASS |
 | `./gradlew test` | NOT_RUN | merge와 이번 수정이 `backend/`를 바꾸지 않았다 |
+
+## input-safety 7ac5ea14 병합 뒤 (2027-01-02)
+
+병합 커밋 555a6663. 충돌은 `docs/releases/backlog.md`뿐이고 양쪽 내용을 남겼다.
+
+| 명령 | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `npm run build:web`, `npm run build:admin` | 0 | PASS |
+| `node --test --test-concurrency=1 tests/*.test.mjs` | 1 | 3419건 중 3418건 통과. 실패 1건은 `category-select` D-Day 시험 |
+| `node --test tests/user-build-no-admin.test.mjs`(새 빌드) | 0 | 5건 통과 |
+| `verify_agent_kit.py`, `verify_documentation.py` | 0 | PASS |
+| `./gradlew test` | NOT_RUN | 병합이 `backend/`를 바꾸지 않았다 |
