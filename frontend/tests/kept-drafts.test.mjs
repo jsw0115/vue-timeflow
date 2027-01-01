@@ -65,7 +65,7 @@ function mountRoutes(router) {
 /** 제목·본문을 적는 화면. 새 입력(id 없음)은 같은 키로 다시 보내고, 있는 기록은 version으로 고친다. */
 async function screen({ closed = false, id = closed ? undefined : null, path = '/notes', name = 'note', guard = false, ready = true, plain = false, send = async () => ({ id: 'n1', version: 1 }), amend = async (row) => row, exists = () => true, classify = (error) => resend.saveResult(error, { keyed: !plain }) } = {}) {
   const state = reactive({ id, ready, title: '', body: '', extra: '', version: 3, sentTo: [], fills: 0 })
-  const sender = resend.createResender()
+  const sender = resend.createResender((body) => body)
   let kept
   const slot = () => kept?.slot.value ?? 'slot'
   const body = () => ({ title: state.title, body: state.body })
@@ -591,6 +591,41 @@ test('채운 글을 고치다 다시 만료되면, 로그인하지 않은 채 �
   assert.equal(keys().length, 1)
   await login(); await nextTick()
   assert.deepEqual([view.state.title, view.kept.restored.value, keys().length], ['글 고침', true, 1])
+})
+
+test('로그인이 끝난 뒤에도 남은 화면에서 이어 적은 글을 저장하거나 버리면, 그 화면에서 보관한 항목도 지운다', async () => {
+  for (const id of [null, 'n7']) for (const act of ['save', 'discard']) {
+    await login()
+    const view = await screen({ id })
+    view.state.title = '글'
+    await expire()
+    view.state.title = '글 이어서'; await nextTick()
+    assert.equal(keys().length, 1)
+    await login(); await nextTick()
+    assert.deepEqual([view.state.title, keys().length], ['글 이어서', 1])
+    if (act === 'save') await view.save()
+    else view.kept.discard()
+    assert.deepEqual(keys(), [], `${id} ${act}`)
+    view.leave(); auth.clearSession()
+  }
+})
+
+test('로그인이 끝나 비워졌거나 다른 기록에 다녀온 화면에 새로 적은 글을 저장해도, 앞에서 보관한 항목은 남는다', async () => {
+  for (const moved of [false, true]) {
+    await login()
+    const view = await screen({ id: 'n7' })
+    view.state.title = '보관한 글'
+    await expire()
+    if (moved) view.state.title = '보관한 글 이어서'
+    else { view.state.title = ''; view.state.ready = false }
+    await nextTick()
+    await login()
+    if (moved) { Object.assign(view.state, { id: 'n8', title: '', ready: false }); await nextTick(); view.state.id = 'n7'; await nextTick() }
+    view.state.title = '새 글'; view.state.ready = true; await nextTick()
+    await view.save()
+    assert.deepEqual([view.kept.restored.value, keys()], [false, ['note:n7']], `${moved}`)
+    view.leave(); K.setupKept({ storage: store = memory(), now }); auth.clearSession()
+  }
 })
 
 test('담을 칸이 정해지지 않았거나 남는 칸이 없으면 보관하지 못했다고 알린다', () => {

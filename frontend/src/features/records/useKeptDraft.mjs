@@ -41,7 +41,7 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
   // 새 입력은 창마다 다른 임시 ID로 구분한다. 보관한 새 입력을 채우면 그 ID를 이어받는다
   const draftId = ref(uuid()), restored = ref(false), maybeSaved = ref(false)
   // 키 없는 생성의 결과를 모르는가
-  let sending = 0, unsure = false, filled = '', left = '', dropped = '', owner = kept.account
+  let sending = 0, unsure = false, filled = '', taken = '', left = '', dropped = '', owner = kept.account
   const key = computed(() => { const own = id(); return own === undefined ? '' : `${name}:${own ?? 'new:' + draftId.value}` })
   const isNew = (entry) => entry.key.startsWith(`${name}:new:`)
   const mine = () => Boolean(kept.account) && kept.account === kept.userId
@@ -57,6 +57,7 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
     const last = `${name}:new:${draftId.value}`
     if (kept.entries.some((entry) => entry.key === last)) left = last
     draftId.value = uuid()
+    taken = ''
     unsure = false
   }
   function mark(entry) {
@@ -119,6 +120,12 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
     if (account) owner = account
   })
 
+  // 로그인이 끝난 뒤 비우지 않은 화면의 글은 여기서 보관한 항목과 같은 입력이다. 채운 것과 같이 저장·버리기에서 지운다
+  watch([() => kept.account, key], ([account, own], [, last]) => {
+    if (own !== last) taken = ''
+    else if (!account) taken = keptAtEnd(own) ? own : ''
+  }, { flush: 'sync' })
+
   const source = {
     key: () => key.value, path, label,
     read() {
@@ -130,14 +137,14 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
   onScopeDispose(() => { stop(); forget() })
 
   function discard() {
-    if (filled && mine()) dropKept(filled)
+    if (mine()) for (const each of new Set([filled, taken])) if (each) dropKept(each)
     forget()
     draftId.value = uuid()
   }
   /** 저장을 보낼 때 부르고, 끝나면 돌려받은 함수를 'saved'·'refused'·'unknown'으로 한 번 부른다. 화면이 사라진 뒤에도 불러야 한다. sent는 보내기 전의 pending이다. */
   function begin(sent = null) {
     const account = kept.account, own = key.value, before = source.read()
-    const wasUnsure = unsure || Boolean(sent?.unsure), wasFilled = Boolean(own) && filled === own
+    const wasUnsure = unsure || Boolean(sent?.unsure), wasFilled = Boolean(own) && [filled, taken].includes(own)
     const prior = kept.entries.find((item) => item.key === own)
     let open = true
     sending++
