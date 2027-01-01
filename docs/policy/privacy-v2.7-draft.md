@@ -4,7 +4,7 @@
 
 ## 배포 조건
 
-아래 문구가 설명하는 기능(업무 기록의 공수 계산표·인수인계 문서, 버그 제보 첨부, 로그인 목록, 2단계 인증, 만료 때 입력 보관)은 v2.7을 싣기 전에 배포하지 않는다. 코드는 예정 판과 날짜에 따른 자동 전환을 지원하지 않으므로, 시행일에 [아래 파일](#시행일에-고칠-곳)을 한 번에 고쳐 배포한다.
+아래 문구가 설명하는 기능(업무 기록의 공수 계산표·인수인계 문서, 버그 제보에 함께 보내는 정보와 첨부, 로그인 목록, 2단계 인증, 만료 때 입력 보관)은 v2.7을 싣기 전에 배포하지 않는다. 코드는 예정 판과 날짜에 따른 자동 전환을 지원하지 않으므로, 시행일에 [아래 파일](#시행일에-고칠-곳)을 한 번에 고쳐 배포한다.
 
 ## 바꾸는 문장
 
@@ -36,13 +36,19 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 > When you turn on two-factor authentication: the authenticator app secret (stored encrypted) and recovery codes (stored as one-way values)
 
+더함
+
+> 2단계 인증을 켜거나 끌 때, 인증 앱을 바꾸거나 복구 코드를 다시 받을 때, 코드를 여러 번 틀려 막힐 때: 그 일의 종류, 계정 번호, 시각(운영 기록)
+
+> When you turn two-factor authentication on or off, change the authenticator app, get new recovery codes, or are blocked after repeated wrong codes: the kind of event, your account number, and the time (operation records)
+
 ### 2. 개인정보의 수집 및 이용 목적
 
 바꿈
 
-> 운영자는 수집한 정보를 회원 확인과 계정 관리, 로그인한 곳 확인, 기록 저장과 공유, 문의 답변과 버그 확인, 신고 처리와 이용 제한, 재직 확인, 비밀번호 추측과 대량 가입 방지, 장애 확인에만 씁니다.
+> 운영자는 수집한 정보를 회원 확인과 계정 관리, 로그인한 곳 확인, 기록 저장과 공유, 이용자 기록으로 알림 만들기, 문의 답변과 버그 확인, 신고 처리와 이용 제한, 재직 확인, 비밀번호 추측과 대량 가입 방지, 장애 확인에만 씁니다.
 
-> We use the information only to identify members and manage accounts, show where you are logged in, store and share records, answer inquiries and check bugs, handle reports and restrictions, verify employment, prevent password guessing and mass sign-ups, and diagnose failures.
+> We use the information only to identify members and manage accounts, show where you are logged in, store and share records, create notifications from your records, answer inquiries and check bugs, handle reports and restrictions, verify employment, prevent password guessing and mass sign-ups, and diagnose failures.
 
 ### 3. 개인정보의 보유 및 이용 기간
 
@@ -60,15 +66,29 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 더함
 
-> 버그 제보의 스크린샷은 올린 뒤 180일이 지나면 볼 수 없고, 답변을 마치면 그 기한을 답변 뒤 90일로 앞당깁니다(180일을 넘기지 않습니다). 문의를 다시 열면 올린 때부터 180일로 돌아갑니다. 기간이 지난 그림은 늦어도 다음 날까지 지웁니다. 이용자는 내 문의에서 바로 지울 수 있습니다.
+> 버그 제보의 스크린샷은 올린 뒤 180일이 지나면 볼 수 없고, 답변을 마치면 그 기한을 답변 뒤 90일로 앞당깁니다(180일을 넘기지 않습니다). 운영 관리자가 문의를 답변 완료가 아닌 상태로 되돌리면, 아직 기한이 남은 그림은 올린 때부터 180일로 돌아갑니다. 기간이 지난 그림은 늦어도 다음 날까지 지웁니다. 백업 사본에는 백업 보관 기간이 끝날 때까지 남습니다. 이용자는 내 문의에서 바로 지울 수 있습니다.
 
-> Bug report screenshots can no longer be viewed 180 days after upload. Once the inquiry is answered, the limit moves up to 90 days after the answer (never beyond the 180 days). Reopening the inquiry restores the 180 days from upload. Expired images are deleted by the next day at the latest. You can delete them at any time from My inquiries.
+> Bug report screenshots can no longer be viewed 180 days after upload. Once the inquiry is answered, the limit moves up to 90 days after the answer (never beyond the 180 days). If an operations administrator moves the inquiry back from the answered state, images that have not yet expired return to 180 days from upload. Expired images are deleted by the next day at the latest. Copies in backups remain until the backup retention period ends. You can delete them at any time from My inquiries.
+
+더함
+
+> 2단계 인증의 운영 기록(1절)은 계정 자료를 지운 뒤에도 남습니다.
+
+> The two-factor authentication operation records (section 1) remain after your account data is deleted.
+
+### 4. 개인정보를 지우는 절차와 방법
+
+바꿈(첫 항목의 마지막 문장)
+
+> 이메일과 닉네임도 지우고 계정 번호와 지운 시각, 2단계 인증의 운영 기록(3절)만 남깁니다.
+
+> We also delete your email and nickname, and keep only your account number, the time of deletion, and the two-factor authentication operation records (section 3).
 
 ### 5. 다른 사람에게 보이는 정보
 
 더함
 
-> 버그 제보의 스크린샷은 문의를 담당하는 운영 관리자와 최고 관리자만 볼 수 있고, 열어 본 기록을 남깁니다.
+> 버그 제보의 스크린샷은 운영 관리자와 최고 관리자만 볼 수 있고, 열어 본 기록을 남깁니다.
 
 > Bug report screenshots can be viewed only by operations administrators and super administrators, and each view is logged.
 
@@ -78,9 +98,9 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 
 바꿈(쿠키)
 
-> 쿠키(tb_device): 로그인 실패 횟수를 기기별로 세는 데만 씁니다. 로그인에 성공하면 저장하고 90일 동안 남으며, 로그인 요청에만 보내고 화면의 스크립트는 읽을 수 없습니다. 광고나 이용 분석에는 쓰지 않습니다. 브라우저 설정에서 쿠키를 막거나 지울 수 있고, 그래도 로그인할 수 있습니다. 다만 다른 사람이 내 이메일로 로그인에 여러 번 실패하면 내 로그인도 잠시 막힐 수 있습니다.
+> 쿠키(tb_device): 로그인 실패 횟수를 기기별로 세는 데만 씁니다. 로그인에 성공하거나 비밀번호를 바꾸거나 2단계 인증을 켜고 끄고 인증 앱을 바꿀 때 새로 저장하고 90일 동안 남으며, 로그인 요청에만 보내고 화면의 스크립트는 읽을 수 없습니다. 광고나 이용 분석에는 쓰지 않습니다. 브라우저 설정에서 쿠키를 막거나 지울 수 있고, 그래도 로그인할 수 있습니다. 다만 다른 사람이 내 이메일로 로그인에 여러 번 실패하면 내 로그인도 잠시 막힐 수 있습니다.
 
-> Cookie (tb_device): used only to count failed logins per device. It is saved when you log in successfully, lasts 90 days, is sent only with login requests, and cannot be read by page scripts. It is not used for advertising or analytics. You can block or delete cookies in your browser settings and still log in. However, if someone else repeatedly fails to log in with your email, your own login may be blocked for a while.
+> Cookie (tb_device): used only to count failed logins per device. It is saved anew when you log in successfully, change your password, turn two-factor authentication on or off, or change the authenticator app, lasts 90 days, is sent only with login requests, and cannot be read by page scripts. It is not used for advertising or analytics. You can block or delete cookies in your browser settings and still log in. However, if someone else repeatedly fails to log in with your email, your own login may be blocked for a while.
 
 바꿈(브라우저 저장소)
 
@@ -100,9 +120,9 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 
 개정 이력 맨 앞에 더함
 
-> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간 추가
+> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간 추가
 
-> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication, input kept on your device when a login expires, and the retention period of the login cookie
+> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, and the retention period of the login cookie
 
 ## 시행일에 고칠 곳
 
