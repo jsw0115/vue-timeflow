@@ -46,7 +46,7 @@ export const KEPT_FIELDS = {
   communitycreate: ['title', 'category', 'intro', 'capacity', 'deadline', 'visibility', 'joinPolicy'],
   sharegroup: ['title', 'description'],
   teamresult: ['title', 'kind', 'linksText', 'body', 'stack', 'problem', 'process', 'outcome'],
-  support: ['title', 'body', 'category'],
+  support: ['title', 'body', 'category', 'includeInfo'],
   // 방마다 하나다. pending은 보냈는지 모르는 메시지의 { clientMessageId, body, mentionUserIds }다
   chat: ['roomId', 'draft', 'mentionIds', 'pending'],
   mentorpost: ['kind', 'title', 'body', 'topic', 'jobGroup', 'anonymous'],

@@ -63,7 +63,7 @@ const FORMS = [
   },
   {
     name: 'support', show: () => open('views/settings/SettingsSupportView.vue', '/settings/support'), path: TICKETS,
-    type: (vm) => { vm.writing = true; vm.draft = { title: '문의', body: '로그인이 안 돼요', category: 'bug' } }, written: (vm) => vm.writing && plain(vm.draft), blank: false, save: (vm) => vm.submit(), body: { title: '문의', body: '로그인이 안 돼요' }, edit: (vm) => { vm.draft.title += ' 더' },
+    type: (vm) => { vm.writing = true; vm.draft = { title: '문의', body: '로그인이 안 돼요', category: 'bug', includeInfo: true } }, written: (vm) => vm.writing && plain(vm.draft), blank: false, save: (vm) => vm.submit(), body: { title: '문의', body: '로그인이 안 돼요' }, edit: (vm) => { vm.draft.title += ' 더' },
   },
 ]
 for (const form of FORMS) {
