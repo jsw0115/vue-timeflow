@@ -257,3 +257,57 @@ test('업무 리포트: 보고와 초안을 모두 고쳤어도 나가기는 한
   assert.equal(await screen.go('/more', true), true)
   assert.equal(screen.at(), '/more')
 })
+
+const SECRET = '비밀번호: abc123!', OTHER = 'PW: zxc987!'
+const hasSecret = () => /abc123|zxc987/.test(JSON.stringify(entries()))
+
+test('업무일지: 비밀번호로 보이는 줄은 보관하지 않고 알리며, 계정에 저장돼 있던 줄은 채울 때 제자리에 되돌린다', async () => {
+  const saved = [item({ details: ['하나', SECRET, '둘'] }), item({ id: 'i2', title: SECRET, sub: SECRET })]
+  rows['/api/work/logs/' + DAY] = record({ items: saved })
+  await login()
+  let screen = await openLog()
+  const [first] = screen.vm.log.draft.items
+  first.detail = `새 줄\n${first.detail}\n${OTHER}\n끝`
+  await settle(); await expire()
+  assert.deepEqual([hasSecret(), notices().missed, lost.lostDraft, entries()[0].base], [false, true, false, { version: 2 }])
+  clean(); refresh(); await login()
+  screen = await openLog('')
+  assert.deepEqual(screen.vm.log.draft.items.map(({ title, sub, detail }) => [title, sub, detail]), [[first.title, first.sub, `새 줄\n하나\n${SECRET}\n둘\n끝`], [SECRET, SECRET, '조건']])
+  const saving = screen.vm.log.save(); await settle(); await confirm(true)
+  assert.deepEqual([await saving, rows['/api/work/logs/' + DAY].items[0].details], ['saved', ['새 줄', '하나', SECRET, '둘', '끝']])
+  await settle()
+  assert.deepEqual(keys(), [])
+})
+
+test('업무일지: 비밀번호로 보이는 줄을 지운 것은 되살리지 않고, 그 줄까지 늦게 저장됐으면 비교하지 않고 끝낸다', async () => {
+  rows['/api/work/logs/' + DAY] = record({ items: [item({ details: ['하나', SECRET] })] })
+  await login()
+  let screen = await openLog()
+  screen.vm.log.draft.items[0].detail = '하나'; await settle(); await expire()
+  refresh(); await login(); screen = await openLog('')
+  assert.deepEqual([screen.vm.log.draft.items[0].detail, screen.vm.log.dirty], ['하나', true])
+  screen.vm.log.draft.items[0].detail = `둘\n${OTHER}`; await settle(); await expire()
+  rows['/api/work/logs/' + DAY] = record({ version: 3, items: [item({ details: ['둘', OTHER] })] })
+  refresh(); await login(); screen = await openLog('')
+  assert.deepEqual([screen.vm.log.conflict, screen.vm.log.draft.items[0].detail, keys()], [null, `둘\n${OTHER}`, []])
+})
+
+test('업무 보고: 계획과 고친 글에서 비밀번호로 보이는 줄은 보관하지 않고, 저장돼 있던 줄은 되돌린다', async () => {
+  const plan = { items: [{ projectId: 'p1', sub: '', title: SECRET, state: 'planned' }, { projectId: 'p1', sub: '', title: '배포', state: 'planned' }], version: 1 }
+  rows['/api/work/weeks/' + WEEK] = plan
+  await login()
+  let screen = await open(TABS, '/work/report'); await settle(12)
+  const { weekly } = screen.vm
+  if (weekly.state.monday !== WEEK) { await weekly.load(WEEK); await settle(12) }
+  weekly.current.state.draft.items[1].title = '고친 계획'
+  weekly.current.own.title = OTHER
+  weekly.text = `첫 줄\n${OTHER}\n끝 줄`
+  await settle(); await expire()
+  assert.deepEqual([hasSecret(), notices().missed], [false, true])
+  refresh(); await login()
+  screen = await open(TABS, '/work/report'); await settle(12)
+  const now = screen.vm.weekly
+  assert.deepEqual([now.current.state.draft.items.map(({ title }) => title), now.current.own.title, now.text, now.current.state.failure], [[SECRET, '고친 계획'], '', '첫 줄\n끝 줄', ''])
+  await now.current.save(); await settle()
+  assert.deepEqual(rows['/api/work/weeks/' + WEEK].items.map(({ title }) => title), [SECRET, '고친 계획'])
+})

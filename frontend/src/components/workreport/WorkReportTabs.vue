@@ -15,6 +15,7 @@ import { apiRequest } from '../../features/auth/apiRequest.js'
 import { keptEntries } from '../../features/auth/keptDrafts.mjs'
 import { session, sessionNotice } from '../../features/auth/session.js'
 import { mayLeave as askLeave, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import { hasHidden, hideSecrets, showSecrets } from '../../features/work/secrets.mjs'
 import { createWorkDaysClient } from '../../features/work/workDaysClient.mjs'
 import { tr } from '../../store/locale'
 
@@ -46,15 +47,19 @@ const keptDraft = useKeptDraft('workreport', {
   id: () => 'me',
   path: () => '/work/report',
   label: () => tr('업무 리포트'),
-  read: () => (unsaved() ? { data: {
-    monday: weekly.state.monday, text: weekly.state.override ?? undefined,
-    own: [weekly.current, weekly.next].some((plan) => plan.own.title.trim()) ? [weekly.current.own, weekly.next.own] : undefined,
-    ...Object.fromEntries(Object.entries(parts).map(([name, record]) => [name, record.keep()])),
-  } } : null),
+  read() {
+    if (!unsaved()) return null
+    const data = {
+      monday: weekly.state.monday,
+      ...hideSecrets({ text: weekly.state.override ?? undefined, own: [weekly.current, weekly.next].some((plan) => plan.own.title.trim()) ? [weekly.current.own, weekly.next.own] : undefined }),
+      ...Object.fromEntries(Object.entries(parts).map(([name, record]) => [name, record.keep()])),
+    }
+    return { data, missed: hasHidden(data) }
+  },
   ready: () => weekly.state.status === 'ready' && weekly.state.monday === (waiting.monday ?? weekly.state.monday) && Object.entries(parts).every(([name, record]) => !waiting[name] || record.state.status === 'ready'),
   fill({ data }) {
-    if (data.text != null) weekly.text = data.text
-    data.own?.forEach((own, i) => Object.assign([weekly.current, weekly.next][i].own, own))
+    if (data.text != null) weekly.text = showSecrets(data.text)
+    showSecrets(data.own)?.forEach((own, i) => Object.assign([weekly.current, weekly.next][i].own, own))
     for (const [name, record] of Object.entries(parts)) if (data[name]) record.refill(data[name])
     return unsaved() || 'saved'
   },

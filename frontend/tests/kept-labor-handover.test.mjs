@@ -173,3 +173,22 @@ test('인계 문서: 창을 닫거나 떠나며 버리면 지우고, 남은 글�
   screen = await again(dialog)
   assert.deepEqual([await screen.go('/more', true), keys()], [true, []])
 })
+
+test('인계 문서: 비밀번호로 보이는 줄은 어느 칸에 있어도 보관하지 않고, 뺀 것이 있으면 알린다', async () => {
+  const secret = '비밀번호: abc123!'
+  for (const key of ['title', 'receiver', 'pending', 'cautions']) {
+    made.clear(); server.sent = []
+    let screen = await dialog(), vm = screen.panel()
+    Object.assign(vm.draft, typed, { [key]: ['title', 'receiver'].includes(key) ? secret : `앞줄\n${secret}\n뒷줄` }); await settle()
+    // 결과를 모르는 저장의 본문에도 남지 않는다
+    server.breaks = 1
+    const saving = vm.save(); await settle()
+    if (['pending', 'cautions'].includes(key)) await confirm(true)
+    await saving; await settle(); await expire()
+    assert.deepEqual([JSON.stringify(entries()).includes('abc123'), entries()[0].sent, entries()[0].maybeSaved, notices().missed], [false, null, true, true], key)
+    clean()
+    screen = await again(dialog); vm = screen.panel()
+    assert.deepEqual(plain(vm.draft), { ...plain(vm.draft), ...typed, [key]: ['title', 'receiver'].includes(key) ? '' : '앞줄\n뒷줄' }, key)
+    vm.close(); await settle()
+  }
+})

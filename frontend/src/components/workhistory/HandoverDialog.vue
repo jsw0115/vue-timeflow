@@ -11,6 +11,7 @@ import { session } from '../../features/auth/session.js'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { handoverItems, handoverSections, projectName, secretCount } from '../../features/work/handover.mjs'
+import { hasHidden, hideSecrets, isSecretLine, showSecrets } from '../../features/work/secrets.mjs'
 import { mdText } from '../../features/work/workSummary.mjs'
 import { tr } from '../../store/locale'
 import { uuid } from '../../utils/uuid.mjs'
@@ -61,18 +62,18 @@ const saving = ref(false), failure = ref('')
 // 같은 내용을 다시 보내면 같은 키라 문서가 둘이 되지 않는다. 내용을 바꾸면 새 키다
 let key = uuid(), sent = ''
 // 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343). 창은 히스토리 화면이 연다.
-// 연락처는 담지 않는다. 연락처를 넣어 보낸 본문도 담지 않아, 그 저장은 같은 키로 이어 보낼 수 없다
+// 연락처와 비밀번호로 보이는 줄은 담지 않는다. 그것을 넣어 보낸 본문도 담지 않아, 그 저장은 같은 키로 이어 보낼 수 없다
 const keptDraft = useKeptDraft('handover', {
   id: () => null,
   path: () => '/work/history',
-  label: () => draft.value.title.trim() || tr('제목 없음'),
+  label: () => (!isSecretLine(draft.value.title) && draft.value.title.trim()) || tr('제목 없음'),
   read() {
     if (JSON.stringify(draft.value) === pristine) return null
-    const { contacts, ...data } = draft.value
-    return { data: { ...data, ...wanted }, missed: Boolean(contacts.trim()), sent: sent && !contacts.trim() && sent === JSON.stringify(body.value) ? { key, body: body.value } : null }
+    const { contacts, ...rest } = draft.value, data = hideSecrets({ ...rest, ...wanted }), missed = Boolean(contacts.trim()) || hasHidden(data)
+    return { data, missed, sent: sent && !missed && !hasHidden(hideSecrets(body.value)) && sent === JSON.stringify(body.value) ? { key, body: body.value } : null }
   },
   fill({ data, sent: first }) {
-    const { from, to, includeIds, ...texts } = data
+    const { from, to, includeIds, ...texts } = showSecrets(data)
     Object.assign(draft.value, texts)
     if (from === period.state.from && to === period.state.to) draft.value.includeIds = includeIds
     else {

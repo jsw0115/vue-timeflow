@@ -1,5 +1,6 @@
 // 계정 기록 한 건의 초안·저장·충돌을 맡는다. 저장이 실패하거나 409여도 적던 초안은 지우지 않는다.
 import { computed, reactive } from 'vue'
+import { hideSecrets, sameHidden, showSecrets } from '../../features/work/secrets.mjs'
 
 const copyOf = (value) => JSON.parse(JSON.stringify(value))
 
@@ -64,13 +65,14 @@ export function workRecord({ read, write, toDraft, toBody = (draft) => draft, on
     return save()
   }
   const useLatest = () => open(state.latest.record)
-  /** 적던 초안과 기준 version. 고친 것이 없으면 undefined다. */
-  const keep = () => (state.dirty ? { draft: copyOf(state.draft), version: state.record?.version } : undefined)
+  /** 적던 초안과 기준 version. 비밀번호로 보이는 줄은 자리만 남기고 뺀다. 고친 것이 없으면 undefined다. */
+  const keep = () => (state.dirty ? { draft: hideSecrets(state.draft, toDraft(state.record)), version: state.record?.version } : undefined)
   /** keep이 준 초안을 되돌린다. 그사이 바뀌었으면 409와 같이 비교하게 한다. */
   function refill({ draft, version }) {
-    const { record } = state
-    state.draft = copyOf(draft)
-    if (!state.dirty || record?.version === version) return
+    const { record } = state, changed = record?.version !== version
+    if (changed && sameHidden(draft, toDraft(record))) return
+    state.draft = showSecrets(draft, changed ? null : toDraft(record))
+    if (!state.dirty || !changed) return
     Object.assign(state, { failure: 'conflict', latest: { record, draft: toDraft(record) }, record: record && version != null ? { ...record, version } : null })
   }
   const dispose = () => { run++ }

@@ -1,7 +1,7 @@
 // 업무일지 화면의 상태와 동작(설계 5-1·11-1·11-2). 요청·확인 창·계정을 밖에서 받아 DOM 없이 시험한다. 공수는 workSummary로만 센다.
 import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 import { addDays, norm, summarize, weekStart, workedItems } from '../../features/work/workSummary.mjs'
-import { secretLines } from '../../features/work/secrets.mjs'
+import { hasHidden, hideSecrets, sameHidden, secretLines, showSecrets } from '../../features/work/secrets.mjs'
 import { createSaveState, saveFailureMessage } from '../../features/records/saveState.mjs'
 import { errorKind } from '../../features/records/recordClient.mjs'
 import { saveResult } from '../../features/records/resend.mjs'
@@ -32,6 +32,14 @@ export function toDraft(record, date) {
     shares: Object.fromEntries((record?.shares ?? []).map((share) => [share.projectId, share.md])),
     features,
   }
+}
+
+/** 만료 때 보관하는 모양. 하위 구분은 사용자가 지은 이름이라 키로 두지 않고 줄로 바꾼다. */
+const packed = ({ shares, features, ...rest }) => ({ ...rest, shares: Object.entries(shares), features: Object.entries(features).flatMap(([projectId, subs]) => Object.entries(subs).map(([sub, md]) => [projectId, sub, md])) })
+function unpacked({ shares, features: rows, ...rest }) {
+  const features = {}
+  for (const [projectId, sub, md] of rows) (features[projectId] ??= {})[sub] = md
+  return { ...rest, shares: Object.fromEntries(shares), features }
 }
 
 /** 공수로 세는 항목을 프로젝트별로 묶고 하위 구분을 모은다(빈 것도 한 가지). */
@@ -306,23 +314,19 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     saving.value.reset()
   }
 
-  /** 보관할 글. 하위 구분은 사용자가 지은 이름이라 키로 두지 않고 줄로 바꾼다. 적은 것이 없으면 null이다. */
+  /** 보관할 글. 비밀번호로 보이는 줄은 자리만 남기고 뺀다. 적은 것이 없으면 null이다. */
   function keep() {
     if (!dirty.value) return null
-    const { shares, features, ...rest } = draft.value
-    return {
-      data: { ...rest, shares: Object.entries(shares), features: Object.entries(features).flatMap(([projectId, subs]) => Object.entries(subs).map(([sub, md]) => [projectId, sub, md])) },
-      base: base.value,
-    }
+    const data = hideSecrets(packed(draft.value), packed(toDraft(base.value, date.value)))
+    return { data, base: base.value && { version: base.value.version }, missed: hasHidden(data) }
   }
   /** keep이 준 글로 그 날을 채운다. 그사이 바뀌었으면 비교하고, 지워졌으면 다음 저장이 새로 만든다. 이미 저장된 그대로면 false다. */
   function refill({ data: kept, base: from }) {
-    const latest = logOn(date.value), features = {}
-    for (const [projectId, sub, md] of kept.features) (features[projectId] ??= {})[sub] = md
+    const latest = logOn(date.value), stored = packed(toDraft(latest, date.value)), changed = latest?.version !== from?.version
     fill(latest)
-    draft.value = { ...kept, date: date.value, shares: Object.fromEntries(kept.shares), features }
-    if (!dirty.value) { fill(latest); return false }
-    if (latest?.version === from?.version) return true
+    draft.value = { ...unpacked(showSecrets(kept, changed ? null : stored)), date: date.value }
+    if (!dirty.value || (changed && sameHidden(toLog(unpacked(kept), nameOf), toLog(unpacked(stored), nameOf)))) { fill(latest); return false }
+    if (!changed) return true
     base.value = latest && from?.version ? { ...latest, version: from.version } : null
     if (latest) conflict.value = latest
     else removeError.value = GONE_KEPT
