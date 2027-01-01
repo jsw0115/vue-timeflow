@@ -168,3 +168,56 @@ NOT_RUN: 실제 백엔드를 붙인 되돌리기, 화면 읽기 프로그램 낭
 - 오탐 제외: 없음.
 - 과제 3·5·7은 새 저장이 없고 새 요청은 `POST /api/planner/recordings/{id}/reopen`(과제 2) 하나다. 서버 문구와 제목은 Vue 글자 묶기로만 그린다.
 - NOT_RUN: 실제 백엔드를 붙인 화면 확인, 실기기. 과제 9·10은 아직 하지 않았다.
+
+## 과제 9·10과 작은 지적 (2027-01-02)
+
+`feat/user-2fa-sessions`를 merge 한 뒤 진행했다. 병합으로 `lean-qr`가 늘어 `npm ci --before=2026-12-28T00:00:00Z`를 다시 돌렸다(종료 코드 0, 잠금 파일 변화 없음).
+
+| 명령 | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `node --test --test-concurrency=1 tests/dday-table-view.test.mjs tests/menu-model.test.mjs tests/touch-targets-imp026.test.mjs`(구현 전) | 1 | 36개 중 7개 FAIL |
+| 위 파일과 category-select·confirm-personal·browser-check-fixes·account-wall-clock·selection-aria-pressed-filters·critical-fixes·i18n-dictionary(구현 뒤) | 0 | PASS(169개) |
+| `node --test --test-concurrency=1 tests/tb-toast.test.mjs tests/recording-undo.test.mjs`(Esc, 구현 전) | 1 | 2개 FAIL |
+| `node --test --test-concurrency=1 tests/tb-toast.test.mjs tests/recording-*.test.mjs`(구현 뒤) | 0 | PASS(75개) |
+| `node --test tests/plan-gaps.test.mjs`(하루를 넘는 일정, 구현 전) | 1 | 1개 FAIL |
+| `node --test --test-concurrency=1 tests/plan-gaps.test.mjs tests/timeline-recording.test.mjs`(구현 뒤) | 0 | PASS(37개) |
+
+`category-select.test.mjs`는 `fix/npm-ci-lock`의 내용을 그대로 가져왔다. 계획의 표 화면 경로 인자 변경은 하지 않았고, 표 보기 주소는 `dday-table-view.test.mjs`가 본다.
+
+### 전체 확인 (`2fa464b5`)
+
+| 명령 | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `./gradlew test --rerun --console=plain`(`backend`) | 0 | PASS. 1335개, 실패·오류·건너뜀 0 |
+| `npm run build:web`(`frontend`) | 0 | PASS |
+| `node --test --test-concurrency=1 tests/*.test.mjs` | 0 | PASS. 3452개, 실패 0 |
+| `node scripts/frontend-api-contract.mjs --check` | 0 | PASS(430개) |
+| `node scripts/api-inventory.mjs --check` | 0 | PASS(430개) |
+| `node scripts/audit-api-docs.mjs --check` | 1 | FAIL. `Current operations JSON is stale`. 이 묶음 전부터 같다 |
+| `python3 -B scripts/verify_agent_kit.py` | 0 | PASS |
+| `python3 scripts/docs/verify_documentation.py` | 0 | PASS |
+
+## 남은 화면 확인 (NOT_RUN)
+
+준비: 격리 MySQL·Redis와 이 브랜치의 chat-local 백엔드(`ADMIN_2FA_ENABLED`는 chat-local 기본값), 임시 포트의 화면. 직접 띄운 것만 끈다. 제목에 개인 정보를 쓰지 않는다.
+
+자료: 시험 계정 1개. 오늘 09:00~10:00 일정 1건, 오늘을 포함해 이틀보다 긴 일정 1건, D-Day 2건(하나는 고정, 분류 있음), 390px에서 열 대화방 1개.
+
+| 번호 | 확인 | 상태 |
+| --- | --- | --- |
+| 1 | 기록 종료 뒤 5초 안에 "되돌리기". 새 항목 없이 같은 기록이 이어진다 | NOT_RUN |
+| 2 | 일시정지 상태에서 끝낸 기록을 되돌리면 일시정지이고 경과 시간이 같다 | NOT_RUN |
+| 3 | 키보드만으로 되돌리기. 알림 안에서 Esc로 닫힌다. 서버를 끊고 되돌리기를 눌러 확인 중일 때도 Esc로 닫히고 결과가 나중에 읽힌다 | NOT_RUN |
+| 4 | 기록 중 블록이 타임라인에 보이고 합계는 바뀌지 않는다 | NOT_RUN |
+| 5 | 일정에서 시작한 기록에 "계획보다 30분 적어요"가 한 번 보인다. 이틀보다 긴 일정에는 그 일정이 걸친 어느 날에도 차이 문장이 없다 | NOT_RUN |
+| 6 | 일정·실제 블록을 Tab·Enter로 연다 | NOT_RUN |
+| 7 | 390px 시트를 끌어 닫는다. 열려 있는 동안 뒤 화면이 움직이지 않는다 | NOT_RUN |
+| 8 | `/events/dday`가 `/dday?view=table`로 간다. 320·390·1280px에서 두 보기의 머리 줄바꿈, 새로 고침, 상세에 갔다가 뒤로, 고정 메뉴. 표 보기에 저장 위치 안내·목록 상태가 한 벌이다 | NOT_RUN |
+| 9 | "카드 / 표"를 방향키로 바꾸면 고른 단추에 포커스가 남는다 | NOT_RUN |
+| 10 | 동작 줄이기에서 토스트·맥동·시트 움직임 | NOT_RUN |
+| 11 | 오프라인에서 끝내면 확인 창이 뜨고 되돌리기가 없다 | NOT_RUN |
+| 12 | 쓰인 기록과 뒤에 끝낸 기록이 있으면 되돌리지 않는다(MySQL) | NOT_RUN |
+
+배포 순서: 서버를 먼저, 화면을 나중에 낸다. 되돌릴 때는 화면이 먼저다. 이 묶음 자체의 DB 변경은 없다.
+
+알려진 남은 점: 390px 대화방에서 되돌리기 알림이 떠 있는 동안 보내기 줄을 가린다(backlog IMP-150). 5초가 화면 읽기 사용자에게 충분한지는 실기기 확인 전까지 REVIEW, 옛 iOS의 뒤 화면 고정은 NOT_RUN이다.

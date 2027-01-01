@@ -648,7 +648,7 @@ flowchart LR
 
 | 기존 경로 | 새 경로 | 쿼리 | 이유 |
 | --- | --- | --- | --- |
-| `/events/dday` | `/dday` | 그대로 전달 | 같은 저장소의 D-Day 화면 둘을 하나로 |
+| `/events/dday` | `/dday?view=table` | 그대로 전달 | 같은 저장소의 D-Day 화면 둘을 하나로 |
 | `/chat/mentions` | `/mentions` | 그대로 전달 | 호출부 없는 중복 경로 |
 | `/chat/tags` | `/tags` | 그대로 전달 | 호출부 없는 중복 경로 |
 

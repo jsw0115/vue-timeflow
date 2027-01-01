@@ -57,7 +57,7 @@
 | `/diary/entry` | 일간 다이어리 | [DiaryEntryView](../../frontend/src/views/diary/DiaryEntryView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/diary/summary` | 기간 요약 | [DiarySummaryView](../../frontend/src/views/diary/DiarySummaryView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/events` | 일정 | [EventListView](../../frontend/src/views/events/EventListView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
-| `/events/dday` | D-Day 관리 | [DdayManageView](../../frontend/src/views/events/DdayManageView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
+| `/dday?view=table` | D-Day 표 보기(옛 주소 `/events/dday`) | [DdayManageView](../../frontend/src/views/events/DdayManageView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/events/templates` | 일정 템플릿 | [EventTemplatesView](../../frontend/src/views/events/EventTemplatesView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/focus` | 집중 모드 | [FocusView](../../frontend/src/views/focus/FocusView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/focus/together` | 같이 집중 | [CoFocusView](../../frontend/src/views/focus/CoFocusView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
