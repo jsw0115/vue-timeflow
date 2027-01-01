@@ -88,7 +88,7 @@ MySQL 확인은 새로 만든 일회용 컨테이너(MySQL·Redis)와 이 브랜
 | 같은 시트 1280px | 끌리지 않고 옅어지기만 한다 | PASS |
 | 시트·만들기·검색 모달·종료 확인 대화상자, 1440·390·320px | 잠금 중 뒤 화면 스크롤 위치 그대로, 닫으면 풀림. 만들기 모달 위 버리기 확인을 겹쳐 닫기, 모달 안 스크롤 | PASS(고친 뒤) |
 | 같은 겹침, 폭을 차지하는 스크롤 막대(8px로 강제) | 고치기 전 본문 폭 +8px, 고친 뒤 0px. macOS "항상 표시"·Windows 실기에서는 보지 않았다 | PASS(흉내) |
-| `TbToast` | 과제 5에서 셸에 붙인 뒤 본다 | NOT_RUN |
+| `TbToast` | 과제 5에서 셸에 붙인 뒤 보았다(아래 "과제 3·5·7") | PASS |
 | iOS·Android | 시트 끌기, 뒤 화면 고정, 토스트 자리 | NOT_RUN |
 
 화면에서 찾아 고친 결함 (시험을 먼저 실패시킨 뒤 고쳤다)
@@ -117,9 +117,54 @@ MySQL 확인은 새로 만든 일회용 컨테이너(MySQL·Redis)와 이 브랜
 | `node --test --test-concurrency=1 tests/*.test.mjs` | 1 | FAIL. 3076개 중 3075개 PASS. `category-select.test.mjs`의 D-Day 1건은 고정 자료 날짜 `2026-12-31`이 실행일(2027-01-01)에 지난 날짜가 되어 목록에서 빠진다. `TZ=Etc/GMT+12`(아직 2026-12-31)에서는 이 파일 18개가 모두 PASS다. 이 묶음에서 바꾼 파일이 아니라 고치지 않았다 |
 | `python3 -B scripts/verify_agent_kit.py`, `python3 scripts/docs/verify_documentation.py` | 0 | PASS |
 
+## 과제 3·5·7 (2027-01-01)
+
+| 명령(`frontend`) | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `node --test --test-concurrency=1 tests/recording-undo.test.mjs`(구현 전) | 1 | FAIL(기대한 실패) |
+| 과제 3: recording-undo·recording-shared·recording·record-client·timer-client | 0 | PASS(77개) |
+| 과제 5: recording-undo-shell·recording-shared(구현 전) | 1 | FAIL(기대한 실패) |
+| 과제 5: 위 둘과 recording-undo·tb-toast·today-view·i18n-dictionary·overlay-focus·recording·design-tokens·shell-layout | 0 | PASS(159개) |
+| 과제 7: plan-gaps·timeline-recording(구현 전) | 1 | FAIL(기대한 실패) |
+| 과제 7: 위 둘과 today-view·reschedule·plan-actual-widget·i18n-dictionary·stats*·design-tokens·forced-colors·ios14-compat | 0 | PASS(188개) |
+
+### 화면 확인
+
+방법은 앞의 "화면 확인"과 같다(개발 서버 5211, 헤드리스 Chromium, 브라우저 안 가짜 API). 실제 백엔드·DB와는 확인하지 않았다.
+
+| 경로 | 확인한 것 | 결과 |
+| --- | --- | --- |
+| `/tasks` 1280·390·320px | 키보드만으로 `R` → Enter: 묻지 않고 끝나고 "되돌리기"에 포커스, 되돌린 뒤 보이는 정지 단추로 포커스, 낭독 문장 하나 | PASS |
+| `/`·`/planner/daily`·`/focus`·`/tasks` | 정지 단추를 키보드로 누르면 "되돌리기", 마우스·터치(390px, `/planner/daily` 제외)로 누르면 본문(오늘은 기록 시작 단추)으로 포커스. 5초 뒤 닫힘, 포커스·hover면 멈춤 | PASS |
+| `/tasks` | 거절(409)은 오류 띠에 이유. 응답을 잃으면 "확인하는 중", 서버를 읽은 뒤 되돌려졌으면 성공, 아니면 오류 띠 | PASS |
+| `/tasks` | 오프라인이면 먼저 묻고 취소하면 그대로. 다른 화면으로 가도 알림이 남음 | PASS |
+| 알림 1280·390·320px | 라이트·다크·고대비·파스텔 글자 대비 14:1 이상(문장·단추), 긴 제목은 줄바꿈, 가로 넘침 없음. 강제 색에서 테두리와 포커스 선 | PASS(고친 뒤) |
+| `/chat` 대화방 390px | 입력칸은 가리지 않지만 그 아래 보내기 단추 줄을 알림이 떠 있는 동안 덮는다. 1280px은 겹치지 않는다 | REVIEW |
+| `/`·`/planner/daily` 1280·390·320px | 차이 문장이 한 번 보이고 마지막 실제 블록 이름에 붙음, Tab이 시작 순, 겹친 블록이 앞으로 나오고 포커스 선이 잘리지 않음, 긴 제목 줄바꿈, 가로 넘침 없음. 라이트·다크·고대비·파스텔·강제 색 | PASS |
+| `/planner/daily` 1280·390px | 기록 블록을 누르면 상세 제목으로 포커스, 같은 블록을 다시 눌러도 같음, 목록에서 누르면 옮기지 않음, 기록 중 블록도 Enter로 열림 | PASS |
+| `/` | 일정 블록을 Enter로 열면 그 일정 상세가 뜸 | PASS |
+
+화면에서 찾아 고친 결함: 알림 문장이 전역 `p` 색을 써 라이트·파스텔에서 읽히지 않았다(글자색을 물려받게 함). 응답을 잃은 되돌리기의 실패 이유가 브라우저 영문 오류였다(우리말 문구로 바꿈). 플래너 일간에서 기록 블록마다 `aria-current="page"`가 붙었다(지움). 셋 다 시험을 먼저 실패시킨 뒤 고쳤다.
+
+NOT_RUN: 실제 백엔드를 붙인 되돌리기, 화면 읽기 프로그램 낭독, iOS·Android 실기, 200% 확대, 두 탭·두 기기 동시 사용.
+
+### 전체 확인
+
+커밋 `81083ab8`에서 돌렸다.
+
+| 명령 | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `npm run build:web`, `npm run build:admin` | 0 | PASS |
+| `node --test --test-concurrency=1 tests/*.test.mjs` | 1 | FAIL. 3134개 중 3133개 PASS. 남은 1건은 앞과 같은 `category-select.test.mjs`의 D-Day 날짜(고정 자료 `2026-12-31`)이고 다른 브랜치에서 고친다. `TZ=Etc/GMT+12`에서는 이 파일 18개가 모두 PASS다 |
+| `node scripts/frontend-api-contract.mjs --check`, `node scripts/api-inventory.mjs --check` | 0 | PASS(423개) |
+| `python3 -B scripts/verify_agent_kit.py`, `python3 scripts/docs/verify_documentation.py` | 0 | PASS |
+
+백엔드는 이번에 바꾸지 않아 시험을 돌리지 않았다(NOT_RUN).
+
 ## 공통
 
 - 보안: 인증 없음 401, 다른 계정 404, `version` 외 필드 400, SQL 자리표시자, 동시 요청을 시험으로 확인. 과제 4·6·8은 새 입력·API·저장이 없고 제목·문구는 Vue 글자 묶기로만 그린다. SW 49·웹 28 ID별 전수 점검은 NOT_RUN.
 - 웹 접근성: 과제 4·6·8의 낭독 문장, 포커스 복귀, 끌기 대신 쓰는 단추, 동작 줄이기, 강제 색 규칙을 시험으로 확인. KWCAG ID별 점검과 화면 읽기 프로그램 확인은 NOT_RUN.
 - 오탐 제외: 없음.
-- NOT_RUN: `TbToast` 화면, 실제 백엔드를 붙인 화면 확인, 실기기. 과제 3·5·7·9·10은 아직 하지 않았다.
+- 과제 3·5·7은 새 저장이 없고 새 요청은 `POST /api/planner/recordings/{id}/reopen`(과제 2) 하나다. 서버 문구와 제목은 Vue 글자 묶기로만 그린다.
+- NOT_RUN: 실제 백엔드를 붙인 화면 확인, 실기기. 과제 9·10은 아직 하지 않았다.
