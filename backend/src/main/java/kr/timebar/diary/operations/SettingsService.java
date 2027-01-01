@@ -198,7 +198,7 @@ public class SettingsService {
      * authVersion은 요청한 토큰의 계정 버전이다. 잠금을 기다리는 사이 강제 로그아웃이나 2단계 인증 초기화가 끝났으면 그 토큰은 이미 무효라 새 토큰을 주지 않는다.
      * sid는 요청한 토큰의 로그인 묶음이다. 로그아웃은 계정 버전을 올리지 않으므로, 로그아웃한 토큰으로 새 로그인을 얻지 못하게 묶음이 살아 있는지도 본다.
      */
-    @Transactional(noRollbackFor = ApiException.class)
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public Map.Entry<TokenPairResponse, String> password(String user, Map<String,Object> body, Long a2, long authVersion, String sid) {
         FeatureInput.keys(body, Set.of("currentPassword", "newPassword"));
         UserEntity account = locked(user);

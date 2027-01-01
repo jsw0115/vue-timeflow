@@ -67,7 +67,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         throw new IllegalArgumentException("2단계 인증을 켜기 전에 받은 관리자 토큰입니다.");
                     }
                     var authorities = new ArrayList<>(List.of(new SimpleGrantedAuthority("ROLE_" + role)));
-                    if (a2 != null) {
+                    if (a2 != null && account.getRole() == UserRole.ADMIN) {
                         Instant checked = Instant.ofEpochSecond(a2), now = Instant.now();
                         if (checked.isAfter(now.minus(CHECK_TTL))) authorities.add(new SimpleGrantedAuthority(CHECKED));
                         if (checked.isAfter(now.minus(RECENT_TTL))) authorities.add(new SimpleGrantedAuthority(CHECKED_RECENTLY));

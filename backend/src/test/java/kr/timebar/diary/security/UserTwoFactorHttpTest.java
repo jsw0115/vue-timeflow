@@ -1,0 +1,278 @@
+// 인증 앱을 등록한 일반 사용자의 로그인·갱신과 코드 확인을 실제 보안 필터·SQL 트랜잭션으로 검증한다(DEC-270).
+package kr.timebar.diary.security;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
+import kr.timebar.diary.TimebarDiaryApplication;
+import kr.timebar.diary.auth.AdminTwoFactorStore;
+import kr.timebar.diary.auth.AuthService;
+import kr.timebar.diary.auth.SignupLimiter;
+import kr.timebar.diary.auth.Totp;
+import kr.timebar.diary.auth.TwoFactorSecrets;
+import kr.timebar.diary.auth.UserEntity;
+import kr.timebar.diary.auth.UserRepository;
+import kr.timebar.diary.auth.dto.TokenPairResponse;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+
+@SpringBootTest(classes = TimebarDiaryApplication.class, properties = {
+        "spring.config.location=optional:classpath:/user-two-factor-isolation-test.yml",
+        "spring.datasource.driver-class-name=org.h2.Driver",
+        "spring.datasource.url=jdbc:h2:mem:user_two_factor;MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        // MySQL의 기본 수준(REPEATABLE READ)은 첫 일반 조회에서 모든 표의 읽기 시점을 고정한다. H2는 그 수준에서 표마다 처음 읽을 때 고정하고, SERIALIZABLE이라야 첫 문장에서 모두 고정한다
+        "spring.datasource.hikari.transaction-isolation=TRANSACTION_SERIALIZABLE",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.open-in-view=false",
+        "spring.jpa.properties.hibernate.jdbc.time_zone=UTC",
+        "spring.jpa.defer-datasource-initialization=true",
+        "spring.sql.init.mode=always",
+        "spring.sql.init.continue-on-error=true",
+        "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
+                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V23__login_session.sql",
+        "spring.flyway.enabled=false",
+        "app.chat.enabled=false",
+        "app.holidays.refresh=false",
+        "app.security.jwt.secret=user-two-factor-test-secret-at-least-32-bytes",
+        "app.security.admin-2fa.enabled=true",
+        "app.security.admin-2fa.key=" + UserTwoFactorHttpTest.KEY,
+        "management.health.redis.enabled=false"})
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE) // 실패할 때 요청 본문(코드·확인표)을 출력에 남기지 않는다
+@Timeout(120)
+class UserTwoFactorHttpTest {
+    static final String KEY = "fake-test-only-two-factor-key-32-bytes";
+    private static final TwoFactorSecrets SECRETS = new TwoFactorSecrets(KEY);
+    private static final String PASSWORD = "right-pass-1",
+            CHALLENGE_ENDED = "로그인을 시작한 지 10분이 지났어요. 비밀번호부터 다시 입력해 주세요.",
+            WRONG_RECOVERY = "복구 코드가 맞지 않아요. 이미 쓴 코드인지 확인해 주세요.";
+
+    @Autowired MockMvc mvc;
+    @Autowired SignupLimiter signupLimiter;
+    @Autowired ObjectMapper mapper;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired AuthService auth;
+    @Autowired UserRepository users;
+    @Autowired AdminTwoFactorStore twoFactor;
+    @Autowired AdminTwoFactorProperties properties;
+    @Autowired JwtTokenProvider jwt;
+    @Autowired PlatformTransactionManager transactions;
+
+    record Reply(int status, JsonNode body, Cookie cookie) {
+        JsonNode data() { return body.path("data"); }
+        List<String> keys() { var keys = new ArrayList<String>(); data().propertyNames().forEach(keys::add); return keys; }
+        String text(String key) { return data().path(key).asString(); }
+    }
+    /** 인증 앱을 등록한 일반 사용자. codes는 복구 코드다. */
+    record Enrolled(UserEntity user, List<String> codes) { String id() { return user.getId(); } }
+
+    @BeforeEach void clean() {
+        properties.setEnabled(true);
+        ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
+        for (String table : List.of("mentor_evidence", "mentor_application", "admin_totp", "admin_recovery_code", "user_role", "refresh_token", "login_session", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+    }
+
+    private Reply call(HttpMethod method, String path, String token, Object body) throws Exception {
+        var request = request(method, path);
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(body));
+        var response = mvc.perform(request).andReturn().getResponse();
+        String text = response.getContentAsString(StandardCharsets.UTF_8);
+        return new Reply(response.getStatus(), text.isEmpty() ? mapper.createObjectNode() : mapper.readTree(text), response.getCookie("tb_device"));
+    }
+    private Reply post(String path, String token, Object body) throws Exception { return call(HttpMethod.POST, path, token, body); }
+    private Reply login(UserEntity user) throws Exception { return post("/api/auth/login", null, Map.of("email", user.getEmail(), "password", PASSWORD)); }
+    private Reply verify(Object body) throws Exception { return post("/api/auth/2fa/verify", null, body); }
+    private Reply refresh(String token) throws Exception { return post("/api/auth/refresh", null, Map.of("refreshToken", token)); }
+    private static Reply ok(Reply reply) { assertEquals(200, reply.status(), reply.body().path("message").asString()); return reply; }
+    private static void refused(int status, String message, Reply reply) {
+        assertEquals(status, reply.status(), reply.body().path("message").asString()); // 본문 전체는 남기지 않는다(토큰·복구 코드)
+        if (message != null) assertEquals(message, reply.body().path("message").asString());
+        assertTrue(reply.data().isNull() || reply.data().isMissingNode(), "거절한 답에는 아무것도 없다");
+        assertNull(reply.cookie());
+    }
+    private int profile(String access) throws Exception { return call(HttpMethod.GET, "/api/user/profile", access, null).status(); }
+
+    private UserEntity member() throws Exception {
+        String email = UUID.randomUUID() + "@example.test";
+        assertEquals(201, post("/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true, "over14", true)).status());
+        return users.findByEmail(email).orElseThrow();
+    }
+    private Enrolled enrolled() throws Exception {
+        var user = member();
+        var codes = TwoFactorSecrets.newRecoveryCodes();
+        enroll(user.getId(), codes);
+        return new Enrolled(user, codes);
+    }
+    private void enroll(String id, List<String> codes) {
+        twoFactor.savePending(id, SECRETS.encrypt(TwoFactorSecrets.newSecret()));
+        twoFactor.register(id, 0);
+        twoFactor.replaceRecoveryCodes(id, codes);
+    }
+    private static long ago(Duration age) { return Instant.now().minus(age).getEpochSecond(); }
+    /** 코드를 a2에 확인한 로그인. */
+    private TokenPairResponse session(UserEntity user, Long a2) { return auth.startSession(users.findById(user.getId()).orElseThrow(), UUID.randomUUID().toString(), a2).getKey(); }
+    private Long a2(String token) { var value = jwt.parse(token).get("a2", Number.class); return value == null ? null : value.longValue(); }
+    private static long step() { return Instant.now().getEpochSecond() / 30; }
+    /** 등록한 앱에 지금 보이는 코드. 이미 쓴 칸을 지워 30초를 기다리지 않는다. */
+    private String appCode(String user) {
+        jdbc.update("UPDATE admin_totp SET last_step=0 WHERE user_id=? AND last_step IS NOT NULL", user);
+        return Totp.code(SECRETS.decrypt(twoFactor.secret(user).orElseThrow()), step());
+    }
+    private String wrongCode(String user) {
+        var near = new HashSet<String>();
+        for (var stored : List.of(twoFactor.secret(user), twoFactor.pending(user))) stored.map(SECRETS::decrypt).ifPresent(secret -> { for (long at = step() - 2; at <= step() + 2; at++) near.add(Totp.code(secret, at)); });
+        for (int code = 0; ; code++) if (!near.contains("%06d".formatted(code))) return "%06d".formatted(code);
+    }
+    private String challenge(UserEntity user) throws Exception { return ok(login(user)).text("challenge"); }
+    private int liveTokens(String user) { return jdbc.queryForObject("SELECT COUNT(*) FROM refresh_token WHERE user_id=? AND rev_utc IS NULL", Integer.class, user); }
+    private int audits(String action) { return jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE payload LIKE ?", Integer.class, "%" + action + "%"); }
+
+    /** change를 한 다른 요청이 커밋하기 전에 request를 시작하고 그 답을 돌려준다. */
+    private Reply overlapped(Runnable change, Callable<Reply> request) throws Exception {
+        var pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Reply> running = new TransactionTemplate(transactions).execute(status -> {
+                change.run();
+                var started = pool.submit(request);
+                try { Thread.sleep(500); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+                assertFalse(started.isDone(), "앞 요청이 커밋하기 전에 끝나면 겹친 것이 아니다");
+                return started;
+            });
+            return running.get(20, TimeUnit.SECONDS);
+        } finally { pool.shutdownNow(); }
+    }
+
+    // --- 로그인과 갱신 ---
+
+    @Test void withoutAnAppTheSignInIsUnchanged() throws Exception {
+        var user = member();
+        var done = ok(login(user));
+        assertEquals(List.of("userId", "email", "nickname", "role", "accessToken", "refreshToken"), done.keys());
+        assertNotNull(done.cookie());
+        assertNull(a2(done.text("accessToken")));
+        ok(refresh(done.text("refreshToken")));
+    }
+
+    @Test void aRegisteredUserSignsInWithACode() throws Exception {
+        var me = enrolled();
+        var first = ok(login(me.user()));
+        assertEquals(List.of("twoFactor", "challenge"), first.keys());
+        assertEquals("code", first.text("twoFactor"));
+        assertNull(first.cookie());
+        assertEquals(0, liveTokens(me.id()));
+
+        long before = ago(Duration.ZERO);
+        var done = ok(verify(Map.of("challenge", first.text("challenge"), "code", appCode(me.id()))));
+        assertEquals(List.of("userId", "email", "nickname", "role", "accessToken", "refreshToken", "failedBefore", "recoveryLeft"), done.keys());
+        assertEquals("USER", done.text("role"));
+        assertNotNull(done.cookie());
+        assertTrue(a2(done.text("accessToken")) >= before);
+        assertEquals(200, profile(done.text("accessToken")));
+        var next = ok(refresh(done.text("refreshToken")));
+        assertEquals(a2(done.text("accessToken")), a2(next.text("accessToken")), "갱신은 확인 시각을 그대로 옮긴다");
+    }
+
+    @Test void aRecoveryCodeSignsInOnce() throws Exception {
+        var me = enrolled();
+        String challenge = challenge(me.user());
+        var done = ok(verify(Map.of("challenge", challenge, "recoveryCode", me.codes().get(0))));
+        assertEquals(9, done.data().path("recoveryLeft").asInt());
+        assertEquals(200, profile(done.text("accessToken")));
+        refused(400, WRONG_RECOVERY, verify(Map.of("challenge", challenge, "recoveryCode", me.codes().get(0))));
+    }
+
+    /** 로그인 단계의 등록은 관리자에게만 있다. */
+    @Test void theSignInSetupIsForAdministratorsOnly() throws Exception {
+        var me = enrolled();
+        String challenge = challenge(me.user());
+        refused(401, CHALLENGE_ENDED, post("/api/auth/2fa/setup", null, Map.of("challenge", challenge)));
+        refused(401, CHALLENGE_ENDED, post("/api/auth/2fa/confirm", null, Map.of("challenge", challenge, "code", appCode(me.id()))));
+    }
+
+    @Test void aChallengeEndsWhenTheAppIsGone() throws Exception {
+        var me = enrolled();
+        String challenge = challenge(me.user());
+        twoFactor.deleteAll(me.id());
+        refused(401, CHALLENGE_ENDED, verify(Map.of("challenge", challenge, "recoveryCode", me.codes().get(0))));
+    }
+
+    @Test void aRegisteredAccountNeedsACheckedToken() throws Exception {
+        var user = member();
+        var plain = session(user, null);
+        enroll(user.getId(), TwoFactorSecrets.newRecoveryCodes());
+        assertEquals(401, refresh(plain.refreshToken()).status());
+        assertEquals(1, liveTokens(user.getId()), "거절한 갱신은 토큰을 바꾸지 않는다");
+        assertThrows(IllegalStateException.class, () -> session(user, null));
+        ok(refresh(session(user, ago(Duration.ofDays(20))).refreshToken()));
+    }
+
+    /** 확인 시각이 있어도 일반 사용자에게 관리자 화면은 열리지 않고, 로그인마다 감사에 남기지 않는다. */
+    @Test void aCodeGivesNoAdministratorAuthority() throws Exception {
+        var me = enrolled();
+        String access = ok(verify(Map.of("challenge", challenge(me.user()), "code", appCode(me.id())))).text("accessToken");
+        for (String path : List.of("/api/admin/stats", "/api/admin/users", "/api/admin/2fa")) assertEquals(403, call(HttpMethod.GET, path, access, null).status(), path);
+        assertEquals(403, post("/api/admin/2fa/verify", access, Map.of("code", appCode(me.id()))).status());
+        assertEquals(0, audits("TWO_FACTOR_VERIFY"));
+    }
+
+    /** ADMIN_2FA_ENABLED는 관리자에게만 적용된다. */
+    @Test void turningTheAdministratorSwitchOffKeepsTheCheck() throws Exception {
+        var me = enrolled();
+        properties.setEnabled(false);
+        var first = ok(login(me.user()));
+        assertEquals(List.of("twoFactor", "challenge"), first.keys());
+        ok(verify(Map.of("challenge", first.text("challenge"), "code", appCode(me.id()))));
+        ok(verify(Map.of("challenge", first.text("challenge"), "recoveryCode", me.codes().get(0))));
+        assertEquals(401, refresh(unchecked(me)).status());
+    }
+    /** 등록하기 전에 받은 것과 같은, 확인 시각이 없는 refresh 토큰. */
+    private String unchecked(Enrolled me) {
+        byte[] secret = twoFactor.secret(me.id()).orElseThrow();
+        jdbc.update("UPDATE admin_totp SET secret_enc=NULL WHERE user_id=?", me.id());
+        String token = session(me.user(), null).refreshToken();
+        jdbc.update("UPDATE admin_totp SET secret_enc=? WHERE user_id=?", secret, me.id());
+        return token;
+    }
+
+    @ParameterizedTest(name = "{0}") @ValueSource(strings = {"login", "refresh"})
+    void aRequestThatWaitedForTheRegistrationNeedsTheCode(String kind) throws Exception {
+        var user = member();
+        String refreshToken = session(user, null).refreshToken();
+        var reply = overlapped(() -> { users.findByIdForUpdate(user.getId()); enroll(user.getId(), TwoFactorSecrets.newRecoveryCodes()); },
+                () -> kind.equals("login") ? login(user) : refresh(refreshToken));
+        if (kind.equals("login")) assertEquals(List.of("twoFactor", "challenge"), ok(reply).keys());
+        else assertEquals(401, reply.status());
+    }
+}

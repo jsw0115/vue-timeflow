@@ -577,7 +577,7 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | challenge | string | 예 | 기능 규약 참조 |
 | code | string | 예 | 길이 ≤ 200 |
 
-첫 등록을 마치고 로그인한다. 복구 코드 10개는 이 응답에서만 보인다. tb_device 쿠키를 준다. 코드가 틀리면 400(횟수를 셈), 5번 틀리면 15분 403, 이미 등록했거나 시작한 등록이 없으면 409다.
+첫 등록을 마치고 로그인한다. 복구 코드 10개는 이 응답에서만 보인다. tb_device 쿠키를 준다. 코드가 틀리면 400(횟수를 셈), 5번 틀리면 15분 403, 이미 등록했거나 시작한 등록이 없으면 409, 일반 사용자의 확인표면 401이다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -589,7 +589,7 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 |---|---|---|---|
 | challenge | string | 예 | 기능 규약 참조 |
 
-등록 전 관리자가 확인표로 인증 앱의 키(Base32)와 otpauth 주소를 받는다. 이미 등록했으면 409다. 확인표가 끝났거나 틀리면 401이다.
+등록 전 관리자가 확인표로 인증 앱의 키(Base32)와 otpauth 주소를 받는다. 이미 등록했으면 409다. 확인표가 끝났거나 틀리거나 일반 사용자의 것이면 401이다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -605,7 +605,7 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 
 code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸다. 둘 다 있거나 없으면 400이다.
 
-코드나 복구 코드로 로그인을 마친다. tb_device 쿠키를 준다. 틀리면 400(횟수를 셈. 401이 아니다), 이미 쓴 앱 코드도 400(세지 않음), 5번 틀리면 15분 403(그동안에도 맞는 복구 코드는 통하고 제한을 푼다), 등록 전이면 409, 저장한 비밀 값을 풀 수 없으면 앱 코드만 503이다(복구 코드는 통한다). failedBefore는 지난 확인 뒤에 틀린 횟수다.
+등록한 일반 사용자도 쓴다. 코드나 복구 코드로 로그인을 마친다. tb_device 쿠키를 준다. 틀리면 400(횟수를 셈. 401이 아니다), 이미 쓴 앱 코드도 400(세지 않음), 5번 틀리면 15분 403(그동안에도 맞는 복구 코드는 통하고 제한을 푼다), 등록 전이면 409, 저장한 비밀 값을 풀 수 없거나 서버에 키가 없으면 앱 코드만 503이다(복구 코드는 통한다). 2단계 인증을 끈 서버에서도 등록한 일반 사용자는 확인하고, 관리자의 확인표는 401이다. failedBefore는 지난 확인 뒤에 틀린 횟수다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -618,7 +618,7 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 | email | string | 예 | email |
 | password | string | 예 | 기능 규약 참조 |
 
-성공 응답은 두 모양이고 null인 칸은 보내지 않는다. 토큰을 받는 답은 userId·email·nickname·role·accessToken·refreshToken과 tb_device 쿠키다. 2단계 인증을 켠 서버의 관리자 계정은 비밀번호가 맞아도 토큰과 쿠키가 없고 twoFactor(code는 등록한 계정, setup은 등록 전)와 challenge(10분 확인표)만 받는다. 이어서 /api/auth/2fa/* 를 부른다. 확인표는 access·refresh 토큰이 아니며 다른 API를 열지 못한다.
+성공 응답은 두 모양이고 null인 칸은 보내지 않는다. 토큰을 받는 답은 userId·email·nickname·role·accessToken·refreshToken과 tb_device 쿠키다. 2단계 인증을 켠 서버의 관리자와, 서버 설정에 상관없이 인증 앱을 등록한 일반 사용자는 비밀번호가 맞아도 토큰과 쿠키가 없고 twoFactor(code는 등록한 계정, setup은 등록 전 관리자)와 challenge(10분 확인표)만 받는다. 이어서 /api/auth/2fa/* 를 부른다. 확인표는 access·refresh 토큰이 아니며 다른 API를 열지 못한다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

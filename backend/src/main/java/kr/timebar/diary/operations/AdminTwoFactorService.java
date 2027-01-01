@@ -54,19 +54,22 @@ public class AdminTwoFactorService {
                 codes.available() ? "" : " ADMIN_2FA_KEY가 없거나 짧아 등록한 일반 사용자는 복구 코드로만 들어옵니다.");
     }
 
-    // --- 로그인의 둘째 단계. 토큰이 없고 확인표가 증명이다 ---
+    // --- 로그인의 둘째 단계. 토큰이 없고 확인표가 증명이다. 등록은 관리자만, 코드 확인은 등록한 일반 사용자도 쓴다 ---
 
     public TwoFactorSetup loginSetup(TwoFactorRequest request) {
-        return codes.begin(unregistered(challenged(challenge(request))));
+        requireEnabled();
+        return codes.begin(unregistered(administrator(challenge(request))));
     }
 
     /** 돌려주는 값은 응답 본문과, 쿠키로만 보내는 기기 표시다(AuthService.login과 같다). */
     public Map.Entry<TwoFactorResponse, String> loginConfirm(TwoFactorRequest request) {
+        requireEnabled();
         var claims = challenge(request);
-        var account = unregistered(challenged(claims));
+        var account = unregistered(administrator(claims));
         return signIn(account, claims, codes.register(account, ThrottleKeyType.ADMIN_2FA, request.code()), null, null);
     }
 
+    /** 스위치를 끈 서버에서도 등록한 일반 사용자는 확인한다. */
     public Map.Entry<TwoFactorResponse, String> loginVerify(TwoFactorRequest request) {
         var claims = challenge(request);
         var account = challenged(claims);
@@ -143,18 +146,23 @@ public class AdminTwoFactorService {
 
     /** 기기 표시와 다른 토큰도 같은 키로 서명돼 있어 종류를 반드시 본다. */
     private Claims challenge(TwoFactorRequest request) {
-        requireEnabled();
         Claims claims;
         try { claims = jwt.parse(request.challenge()); } catch (ApiException invalid) { throw challengeEnded(); }
         if (!"2fa".equals(claims.get("typ", String.class))) throw challengeEnded();
         return claims;
     }
 
-    /** 확인표의 계정을 잠근다. 비밀번호·역할 변경, 강제 로그아웃, 초기화 전에 받은 확인표는 받지 않는다. */
+    private UserEntity administrator(Claims claims) {
+        var account = challenged(claims);
+        if (account.getRole() != UserRole.ADMIN) throw challengeEnded();
+        return account;
+    }
+
+    /** 확인표의 계정을 잠근다. 비밀번호·역할 변경, 강제 로그아웃, 초기화 전에 받은 확인표와, 이제 코드를 확인하지 않는 계정의 확인표는 받지 않는다. */
     private UserEntity challenged(Claims claims) {
         var account = users.findByIdForUpdate(claims.getSubject()).orElseThrow(AdminTwoFactorService::challengeEnded);
         Number version = claims.get("av", Number.class);
-        if (version == null || version.longValue() != account.getAuthVersion() || account.getRole() != UserRole.ADMIN) throw challengeEnded();
+        if (version == null || version.longValue() != account.getAuthVersion() || !auth.needsTwoFactor(account)) throw challengeEnded();
         if (!account.isActive()) throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
         return account;
     }

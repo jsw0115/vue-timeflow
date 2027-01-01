@@ -79,6 +79,7 @@ class LoginSessionHttpTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
     @Autowired SettingsService settings;
+    @Autowired AdminTwoFactorStore twoFactor;
     @Autowired PlatformTransactionManager transactions;
     private String userAgent;
 
@@ -93,7 +94,7 @@ class LoginSessionHttpTest {
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
         clock(Clock.systemDefaultZone());
         userAgent = null;
-        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "login_throttle", "admin_totp", "admin_recovery_code", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
 
     private Reply call(HttpMethod method, String path, String token, Object body, Cookie cookie, boolean https) throws Exception {
@@ -809,7 +810,26 @@ class LoginSessionHttpTest {
         assertEquals(401, refresh(value).status());
     }
 
-    // --- 관리자 2단계 인증을 끈 서버 ---
+    // --- 관리자 2단계 인증을 끄고 키도 없는 서버 ---
+
+    /** 등록한 일반 사용자는 복구 코드로만 들어온다. */
+    @Test void withoutAKeyARegisteredUserSignsInWithARecoveryCodeOnly() throws Exception {
+        var me = member();
+        twoFactor.savePending(me.id(), new TwoFactorSecrets("fake-test-only-two-factor-key-32-bytes").encrypt(TwoFactorSecrets.newSecret()));
+        twoFactor.register(me.id(), 0);
+        var codes = TwoFactorSecrets.newRecoveryCodes();
+        twoFactor.replaceRecoveryCodes(me.id(), codes);
+
+        var first = login(me.email(), PASSWORD, null);
+        assertEquals("code", first.data().path("twoFactor").asString());
+        assertTrue(first.data().path("accessToken").isMissingNode());
+        assertNull(first.cookie());
+        String challenge = first.data().path("challenge").asString();
+        assertEquals(503, call(HttpMethod.POST, "/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", "000000")).status());
+        var done = call(HttpMethod.POST, "/api/auth/2fa/verify", null, Map.of("challenge", challenge, "recoveryCode", codes.get(0)));
+        assertEquals(200, done.status(), done.message());
+        assertEquals(200, profile(done.data().path("accessToken").asString()));
+    }
 
     @Test void disabledServerBehavesAsBefore() throws Exception {
         var boss = superAdmin(); // 비밀번호만으로 토큰과 기기 표시를 바로 받는다
@@ -818,12 +838,13 @@ class LoginSessionHttpTest {
         assertEquals(200, call(HttpMethod.GET, "/api/admin/stats", boss.access(), null).status());
         var state = call(HttpMethod.GET, "/api/admin/2fa", boss.access(), null);
         assertEquals("{\"enabled\":false,\"locked\":false,\"recoveryLeft\":0}", mapper.writeValueAsString(new java.util.TreeMap<>(mapper.convertValue(state.data(), Map.class))));
-        for (String step : List.of("setup", "confirm", "verify")) {
-            for (var reply : List.of(call(HttpMethod.POST, "/api/auth/2fa/" + step, null, Map.of("challenge", "x", "code", "000000")), call(HttpMethod.POST, "/api/admin/2fa/" + step, boss.access(), Map.of()))) {
-                assertEquals(503, reply.status(), step);
-                assertEquals("이 서버에서는 2단계 인증을 쓰지 않아요.", reply.message());
-            }
+        for (String path : List.of("/api/auth/2fa/setup", "/api/auth/2fa/confirm", "/api/admin/2fa/setup", "/api/admin/2fa/confirm", "/api/admin/2fa/verify")) {
+            var reply = call(HttpMethod.POST, path, path.startsWith("/api/admin") ? boss.access() : null, path.startsWith("/api/admin") ? Map.of() : Map.of("challenge", "x", "code", "000000"));
+            assertEquals(503, reply.status(), path);
+            assertEquals("이 서버에서는 2단계 인증을 쓰지 않아요.", reply.message());
         }
+        // 등록한 일반 사용자도 쓰는 경로라 확인표를 본다
+        assertEquals(401, call(HttpMethod.POST, "/api/auth/2fa/verify", null, Map.of("challenge", "x", "code", "000000")).status());
         assertEquals(503, call(HttpMethod.POST, "/api/admin/2fa/recovery-codes", boss.access(), Map.of("password", PASSWORD)).status());
         assertEquals(503, call(HttpMethod.POST, "/api/admin/users/" + superAdmin().id() + "/2fa-reset", boss.access(), Map.of("currentPassword", PASSWORD)).status());
         assertFalse(call(HttpMethod.GET, "/api/admin/policy", boss.access(), null).data().path("adminTwoFactor").asBoolean(true));
