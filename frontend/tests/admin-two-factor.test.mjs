@@ -290,7 +290,7 @@ describe('화면', () => {
     S = await load('features/auth/session.js'); A = await load('features/admin/admin.js'); confirmState = (await load('design-system/components/tbConfirm.js')).confirmState
     const base = { AppIcon: none, BrandMark: none, TbIconButton: none, RouterLink: none, ListFilterBar: none, TbModal }
     for (const name of ['TbButton', 'TbField', 'TbBanner', 'TbStateView']) base[name] = await whole(`design-system/components/${name}.vue`, { ...base })
-    for (const file of ['auth/TwoFactorCode', 'auth/TwoFactorQr', 'auth/TwoFactorSetup', 'admin/MyTwoFactor']) base[file.split('/')[1]] = await whole(`features/${file}.vue`, { ...base })
+    for (const file of ['auth/TwoFactorField', 'auth/TwoFactorCode', 'auth/TwoFactorQr', 'auth/TwoFactorSetup', 'admin/MyTwoFactor']) base[file.split('/')[1]] = await whole(`features/${file}.vue`, { ...base })
     parts = base
     await load('views/auth/LoginView.vue'); await load('views/admin/AdminUsersView.vue'); await load('AdminApp.vue')
     // 가짜 window를 두기 전에 불러온다. 뒤에 부르면 브라우저 기록을 만들려 한다
@@ -345,7 +345,7 @@ describe('화면', () => {
     await press(view, '확인')
     assert.deepEqual(got, [{ code: '123456' }])
     // 복구 코드로 바꾸면 글자 키보드이고, 앞의 오류와 쓴 값이 남지 않는다
-    await press(view, '복구 코드로 들어가기')
+    await press(view, '복구 코드 쓰기')
     assert.deepEqual([textOf(label()), field().inputmode, field().autocomplete, field().value, field()['aria-invalid']], ['복구 코드', 'text', 'off', '', undefined])
     await press(view, '확인')
     assert.deepEqual([got.length, field()['aria-invalid']], [1, 'true'], '빈 칸은 보내지 않는다')
@@ -1011,9 +1011,9 @@ describe('화면', () => {
   })
 
   test('코드 칸의 숫자는 폭이 같다. .num은 input의 font: inherit에 져서 칸의 규칙에 직접 둔다', () => {
-    for (const name of ['TwoFactorCode', 'TwoFactorSetup']) {
+    for (const name of ['TwoFactorField', 'TwoFactorSetup']) {
       const source = readFileSync(new URL(`../src/features/auth/${name}.vue`, import.meta.url), 'utf8')
-      assert.match(source, /\n\.two-factor-(code input|setup input\[type='text'\]) \{[^}]*font-variant-numeric: tabular-nums;/, name)
+      assert.match(source, /\n\.two-factor-(field \.tb-field|setup) input\[type='text'\] \{[^}]*font-variant-numeric: tabular-nums;/, name)
     }
   })
 
@@ -1028,7 +1028,7 @@ describe('화면', () => {
     assert.ok(messages.length >= 14 && actions.length === 6 && refusals.length === 2)
     assert.deepEqual([...messages, ...actions, ...refusals, VERIFY_TITLE, UNKNOWN].filter((text) => !EN[text]), [])
     // 새 화면의 한국어 글자는 변수에 담아 tr에 넘기는 것까지 사전에 있다
-    for (const file of ['features/auth/TwoFactorCode.vue', 'features/auth/TwoFactorQr.vue', 'features/auth/TwoFactorSetup.vue', 'features/admin/MyTwoFactor.vue', 'features/auth/twoFactor.mjs', 'views/auth/LoginView.vue', 'views/admin/AdminUsersView.vue', 'AdminApp.vue']) {
+    for (const file of ['features/auth/TwoFactorField.vue', 'features/auth/TwoFactorCode.vue', 'features/auth/TwoFactorQr.vue', 'features/auth/TwoFactorSetup.vue', 'features/admin/MyTwoFactor.vue', 'features/auth/twoFactor.mjs', 'views/auth/LoginView.vue', 'views/admin/AdminUsersView.vue', 'AdminApp.vue']) {
       const source = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8').replace(/^\s*(\/\/|\/?\*|<!--).*$/gm, '')
       assert.deepEqual([...source.matchAll(/'([^'\n]*[가-힣][^'\n]*)'/g)].map((m) => m[1]).filter((text) => !EN[text]), [], file)
     }
