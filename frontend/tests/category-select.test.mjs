@@ -194,7 +194,7 @@ test('제목만 고쳐 저장하면 목록에 없는 분류는 선택지에 남�
     ['할 일', '/api/tasks', { title: '회의', status: 'TODO', categoryName: '회의' }, 'categoryName', { file: 'views/tasks/TaskDetailView.vue', props: { id: 'd1' }, url: '/tasks/d1', draft: 'draft', save: 'save' }],
     ['일정', '/api/schedules', { title: '회의', category: '회의', startDate: '2026-12-21', endDate: '2026-12-21', startTime: '09:00', endTime: '10:00' }, 'category',
       { file: 'views/events/EventListView.vue', url: '/events', open: (vm) => { vm.activeId = 'd1'; vm.openDetail() }, draft: 'detailDraft', save: 'saveDetail' }],
-    ['D-Day', '/api/ddays', { title: '회의', date: '2026-12-31', category: '회의', body: '' }, 'category', { file: 'views/home/DdayDetailView.vue', url: '/dday/d1', draft: 'draft', save: 'save' }],
+    ['D-Day', '/api/ddays', { title: '회의', date: '2099-12-31', category: '회의', body: '' }, 'category', { file: 'views/home/DdayDetailView.vue', url: '/dday/d1', draft: 'draft', save: 'save' }],
   ]
   for (const [name, base, row, key, screen] of screens) {
     const { shown, body } = await retitle(base, row, screen)
@@ -232,8 +232,8 @@ test('분류 없는 기록은 이름 없는 거르기 칩과 빈 태그를 만�
 const NAMED = ['운동', '업무', '']
 const LISTS = [
   ['views/tasks/TaskListView.vue', '/api/tasks', '/tasks', { title: '기록', status: 'TODO' }, 'categoryName', { chips: true, tags: true }],
-  ['views/home/DdayView.vue', '/api/ddays', '/dday', { title: '기록', date: '2026-12-31' }, 'category', { tags: true }],
-  ['views/events/DdayManageView.vue', '/api/ddays', '/events/dday', { title: '기록', date: '2026-12-31' }, 'category', { chips: true, tags: true }],
+  ['views/home/DdayView.vue', '/api/ddays', '/dday', { title: '기록', date: '2099-12-31' }, 'category', { tags: true }],
+  ['views/events/DdayManageView.vue', '/api/ddays', '/events/dday', { title: '기록', date: '2099-12-31' }, 'category', { chips: true, tags: true }],
   ['views/events/EventListView.vue', '/api/schedules', '/events', { title: '기록', startDate: '2026-12-21', endDate: '2026-12-21', startTime: '09:00', endTime: '10:00' }, 'category', { chips: true, tags: true }],
   ['views/routines/RoutineListView.vue', '/api/routine-records', '/routines', { title: '기록', time: '07:00', duration: 30, days: [1], startDate: '2026-12-01', goal: { count: 1, unit: '회' } }, 'category', { chips: true }],
   ['views/events/EventTemplatesView.vue', '/api/events/templates', '/events/templates', { title: '기록', duration: 30, color: 'mint' }, 'category', { chips: true, tags: true }],
