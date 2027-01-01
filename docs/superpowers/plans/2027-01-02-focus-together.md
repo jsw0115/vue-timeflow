@@ -30,13 +30,15 @@
 5. **고정 메뉴:** `store/navFavorites.js`의 `ALIASES`에 `'/focus/together': '/focus'`를 더한다(`/events/dday` 선례). 이미 `/focus`가 있으면 하나만 남는지 시험한다.
 6. **녹화 문구:** 설계 표에 없는 남은 '공유' 문구도 미리 보기 말로 맞춘다. `공유 종료`→`미리 보기 끝내기`, `동의하고 공유 시작`→`동의하고 미리 보기 시작`, `공유할 소스`→`미리 볼 대상`, `화면 공유`/`캠 공유`→`화면`/`캠`, `공유되는 범위를 확인해주세요`→`녹화되는 범위를 확인해 주세요`, 녹화 꺼짐 안내의 "다시 공유를 시작하면"→"미리 보기를 다시 시작하면", 녹화 동의의 "세션 녹화"→"녹화". `store/mediaShare.js`의 오류 문구는 그대로.
 7. **설계 목록에 없는 파일:** `ChatEphemeral`(FOCUS 신호 메서드), `DESIGN.md`(숨긴 화면 목록·변경 이력), `INFORMATION_ARCHITECTURE.md:543`, `personal-data-inventory.md`, `store/navFavorites.js`.
+8. **기록 시간 계산:** 설계 5.1은 열린 일시정지를 끝 시각에서 닫으라고 하지만 길이 0인 구간은 `pauses()` 검사를 통과하지 못한다. PAUSED는 열린 구간을 빼고 그 시작 시각까지 계산한다. 목표를 지난 RUNNING은 `seconds()` 없이 `targetMinutes * 60`을 쓴다.
+9. **닉네임 출처:** 설계 8·9의 구성원 조회는 닉네임도 읽지만, 이 계획은 구성원 조회에서 `userId`·`joined_at`만 읽고 닉네임은 `requireActive`의 현재 값을 쓴다.
 
 ## 과제
 
 ### 1. 기록 상태 계산 (설계 5.1)
 - 파일: `records/RecordingTime.java`, 새 시험 `backend/src/test/java/kr/timebar/diary/records/RecordingTimeFocusTest.java`
-- 동작: 기록 하나와 지금 시각으로 `(FOCUSING|RESTING, 초)` 또는 숨김을 돌려주는 순수 함수. 표를 위에서부터 적용한다. 목표 시각 = 시작 + 목표 + 닫힌 일시정지. 열린 일시정지는 끝 시각에서 닫고 계산한다.
-- 시험: RUNNING(목표 없음, 목표 전), PAUSED, 일시정지·재개가 있는 RUNNING, COMPLETED 900초와 901초, 목표 경과 900초와 901초(시간은 목표 시간).
+- 동작: 기록 하나와 지금 시각으로 `(FOCUSING|RESTING, 초)` 또는 숨김을 돌려주는 순수 함수. 표를 위에서부터 적용한다. 목표 시각 = 시작 + 목표 + 닫힌 일시정지. PAUSED와 목표 경과의 시간 계산은 '다른 점' 8.
+- 시험: RUNNING(목표 없음, 목표 전), PAUSED(앞선 일시정지가 있는 경우 포함), 일시정지·재개가 있는 RUNNING, 목표 시각 뒤에 일시정지·재개한 RUNNING, COMPLETED 900초와 901초, 목표 경과 900초와 901초(시간은 목표 시간).
 - 완료: 새 시험과 기존 `records` 시험 통과.
 
 ### 2. 저장과 참여 서비스 (설계 5.2, 5.3, 7, 8)
@@ -47,7 +49,7 @@
 - Redis 예외는 `RedisFocusStore`에서 503으로 바꾼다.
 - 신호는 `PUT`·`DELETE` 성공 뒤 보낸다. 방을 옮기면 두 방.
 - 읽기 비용 자리에 `shortcut:` 주석(참여자마다 계정·차단·기록 조회, 100명 넘는 방이 생기면 묶음 조회).
-- 시험: 비구성원 404, 남의 기록·숨김 기록 409, 구성원에서 빠짐·재가입(`joinedAt` 바뀜), 방 옮기기와 신호 두 방, 나간 뒤·옮긴 뒤·재가입 뒤 `join:false` 409이고 상태 불변, 갱신이 만료를 늘리지 않음, `join:true` 재전송은 만료를 새로 셈, 숨겨진 참여의 `joined:true`, 만료·재가입 뒤 `joined:false`와 내 방 `null`, 비활성 참여자만 제외, `DELETE` 두 번, 신호 실패에도 성공.
+- 시험: 비구성원 404, 남의 기록·숨김 기록 409, 구성원에서 빠짐·재가입(`joinedAt` 바뀜), 방 옮기기와 신호 두 방, 나간 뒤·옮긴 뒤·재가입 뒤 `join:false` 409이고 상태 불변, 갱신이 만료를 늘리지 않음, `join:true` 재전송은 만료를 새로 셈, 숨겨진 참여의 `joined:true`, 만료·재가입 뒤 `joined:false`와 내 방 `null`, 비활성 참여자만 제외, `DELETE` 두 번, 구성원에서 빠진 뒤의 `DELETE` 204, 신호 실패에도 성공.
 - 완료: 시험 통과. Lua와 TTL은 과제 11에서 확인한다.
 
 ### 3. 차단 판정: 명단과 `total` (설계 5.1-4, DEC-268)
@@ -73,17 +75,18 @@
 - 완료: 새 시험과 `chat*.test.mjs`, `kept-chat.test.mjs` 통과.
 
 ### 6. 클라이언트와 카드 (설계 6)
-- 파일: 새 `features/focus/focusRoomClient.mjs`, 새 `components/focus/FocusTogether.vue`, `features/i18n/dictionary.mjs`, 새 시험 `frontend/tests/focus-together.test.mjs`
+- 파일: 새 `features/focus/focusRoomClient.mjs`, 새 `components/focus/FocusTogether.vue`, `features/i18n/dictionary.mjs`, `frontend/scripts/frontend-api-contract.mjs`(API 4개, PUT 본문 `recordingId`·`join`), 새 시험 `frontend/tests/focus-together.test.mjs`
 - 동작: 설계 6의 상태 표·키보드·포커스·낭독 전부. `GET /api/focus/room` 성공 뒤에만 방 목록, 방을 고르고 읽기가 성공한 뒤에만 `startChat({live:true, screen:false})` 한 번, 404·503·해제 때 `stopChat`. 인원 수는 서버의 `total`. 차단 성공 뒤 바로 다시 읽고 줄이 사라지면 카드 제목으로 포커스. 관리 창은 `TbModal size="sm"` + `tbConfirm` + `ReportModal`. 토큰만 쓴다.
 - 카드 입력: 진행 중 기록, 방금 끝낸 기록(`useRecording`의 `active`·`saved`), 타이머 확보 함수, 입력 오류 여부.
-- 자동 갱신: 참여 중이고 `id:state:version`이 바뀌면 참여 방에 `join:false`. 409면 `GET /api/focus/room`을 다시 읽고 `join:true`를 보내지 않는다.
-- 시험: 상태별 화면, 숨겨진 참여 중과 참여 끝남, 인원 수가 `participants.length`가 아닌 `total`, 차단 뒤 다시 읽어 줄과 수가 함께 줄어듦, 일시정지 뒤 `PUT`, 종료 → 되돌리기에 각각 `PUT`, 취소에는 `PUT` 없음, 타이머 없이 참여하면 시작 뒤 참여(시작 실패면 `PUT` 없음), 카드가 사라져도 `DELETE` 없음, 503·방 고르기 전에는 `/api/chat/events` 호출 없음.
+- 자동 갱신: 참여 중이고 `id:state:version`이 바뀌면 참여 방에 `join:false`. 화면을 열어 참여 방과 기록을 모두 읽었을 때 참여 중이고 진행 중 기록이 있으면 `join:false`를 한 번 보낸다(다른 곳에서 시작한 타이머 붙이기). 409면 `GET /api/focus/room`만 다시 읽고 같은 값을 다시 보내지 않으며 `join:true`를 보내지 않는다. 계정이 바뀌면 카드 상태를 비우고 이전 계정의 늦은 응답은 버린다.
+- 시험: 상태별 화면, 숨겨진 참여 중과 참여 끝남, 인원 수가 `participants.length`가 아닌 `total`, 차단 뒤 다시 읽어 줄과 수가 함께 줄어듦, 열 때 첫 `join:false` 한 번, 409 뒤 재전송 없음, 계정 전환 뒤 늦은 응답 무시, 일시정지 뒤 `PUT`, 종료 → 되돌리기에 각각 `PUT`, 취소에는 `PUT` 없음, 타이머 없이 참여하면 시작 뒤 참여(시작 실패면 `PUT` 없음), 카드가 사라져도 `DELETE` 없음, 503·방 고르기 전에는 `/api/chat/events` 호출 없음.
 - 완료: 새 시험과 `i18n-dictionary.test.mjs` 통과.
 
 ### 7. 집중 화면에 배치 (설계 6, 9)
 - 파일: `views/focus/FocusView.vue`
 - 동작: 오른쪽 열 맨 위에 카드(비로그인이면 그리지 않음), 타이머 확보 함수 전달(`startTimer`가 돌려주는 기록 사용). `route.path`가 `/focus/together`면 처음과 경로 변경 때 카드 제목에 초점·스크롤.
 - 시험: 과제 6 시험 파일에 SSR로 카드 위치(같이 하기 → 오늘 집중 기록 → 내 화면 녹화)와 비로그인 확인.
+- 완료: 위 시험과 `recording*.test.mjs` 통과.
 
 ### 8. 주소·메뉴 정리와 시연 화면 삭제 (DEC-269)
 - 파일: `router/index.js`(`navGroups`에서 빼고 `routes`에 `{ path: '/focus/together', component: FocusView, meta: { label: '같이 집중', title: '함께라서 더 잘 되는 집중' } }`), `features/start/personas.mjs`, `store/navFavorites.js`, `styles.css`(`cofocus-*`만), 삭제 `views/focus/CoFocusView.vue`
@@ -96,7 +99,7 @@
 - 완료: `build:web`과 `node --test --test-concurrency=1 tests/*.test.mjs` 전체 통과.
 
 ### 10. 계약과 문서 (설계 8, 9)
-- `frontend/scripts/frontend-api-contract.mjs`에 4개(PUT 본문 `recordingId`, `join`). `docs/api/`는 `api-inventory.mjs`로 다시 만들고 catalog·openapi에 추가. `integrations.md`는 그대로. `audit-api-docs.mjs --check`는 기준에서도 실패한다(IMP-120). 기준과 비교해 적는다.
+- 계약 스크립트는 과제 6에서 고친다. `docs/api/`는 `api-inventory.mjs`로 다시 만들고 catalog·openapi에 추가. `integrations.md`는 그대로. `audit-api-docs.mjs --check`는 기준에서도 실패한다(IMP-120). 기준과 비교해 적는다.
 - `docs/policy/privacy-v2.7-draft.md`
   - 1절 더함: "같이 하기에 참여할 때: 참여한 채팅방과 화면에 보일 타이머 기록 번호. 참여를 끝내거나 참여한 지 12시간이 지나면 지웁니다." / "When you join Focus together: the chat room you joined and the ID of the timer record to show. Deleted when you leave, or 12 hours after joining."
   - 5절 더함: "채팅방에서 '같이 하기'에 참여하면 그 방 구성원에게 닉네임, 집중·쉼 상태, 기록한 시간이 보입니다. 타이머 제목과 기록 내용, 화면과 영상은 보이지 않고, 서로 차단한 사람에게는 보이지 않습니다. 앱을 닫아도 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 계속 보이고, 그 사이 다음 타이머를 시작하면 다시 보입니다. 참여한 지 12시간이 지나거나 '참여 끝내기'를 누르면 사라집니다." / "When you join Focus together in a chat room, its members can see your nickname, whether you are focusing or resting, and recorded time. Your timer title, record contents, screen and video are not shown, and people who have blocked each other do not see each other. Even if you close the app, you stay visible while your timer runs or is paused and for 15 minutes after it ends, and starting another timer in that time shows you again. You disappear 12 hours after joining or when you choose Leave."
@@ -114,15 +117,16 @@
 - 브라우저: 320·390·1200px 가로 넘침 없음, 키보드만으로 참여·끝내기·차단·신고, 응답·화면에 남의 타이머 제목 없음, Light/Dark/High Contrast.
 - `security/templates/PR_SECURITY_CHECKLIST.md` 확인(PR 본문용).
 - 결과는 07에 적고 못 한 것은 NOT_RUN(Android·iOS·Electron 실기).
+- 완료: 수용 기준 1~14마다 PASS/FAIL/NOT_RUN이 07에 있고 `tf2-focus-together-*` 컨테이너를 지움.
 
 ## 구현 덩어리 (순서대로 A → B → C → D)
 
 | 덩어리 | 과제 | 비고 |
 |---|---|---|
 | A 백엔드 | 1~4 | 차단 과제 3 포함 |
-| B 프런트 기반 | 5, 6 | chatStore, 클라이언트, 카드 |
+| B 프런트 기반 | 5, 6 | chatStore, 클라이언트, 카드, API 계약 |
 | C 화면 통합 | 7~9 | 배치, 주소·메뉴, 삭제, 문구 |
-| D 계약·문서·확인 | 10, 11 | A~C 뒤 |
+| D 문서·확인 | 10, 11 | A~C 뒤 |
 
 ## 고치는 파일 전체 목록
 
