@@ -172,6 +172,38 @@ test('글쓰기: 체크리스트를 보내다 만료돼도 할 일은 하나고 
   assert.deepEqual([items.map((one) => one.title), server.sent.filter((one) => one.method === 'DELETE').length, keys()], [['우유', '빵'], 0, []])
 })
 
+test('글쓰기: 다시 저장할 때 그사이 다른 기기가 더하고 완료한 체크리스트 항목은 남는다', async () => {
+  const items = []
+  server.lists[TASKS] = []
+  await login()
+  let screen = await openWindow('할 일')
+  Object.assign(screen.vm.draft, { title: '장보기', subtasks: [{ id: 'a', title: '우유', done: false }, { id: 'b', title: '빵', done: false }] })
+  let release = null, failOnce = true
+  server.on[`GET ${TASKS}/made*/checklist-items`] = () => items.map((row) => ({ ...row }))
+  server.on[`POST ${TASKS}/made*/checklist-items`] = async ({ title }) => {
+    if (title === '계란' && failOnce) { failOnce = false; return { status: 502 } }
+    const row = { id: 'i' + (items.length + 1), title, completed: false, assigneeId: null, version: 1 }
+    items.push(row)
+    if (items.length === 2) await new Promise((done) => { release = done })
+    return row
+  }
+  const saving = screen.vm.save()
+  await settle(12)
+  await expire(); clean()
+  release(); await saving; await settle()
+  Object.assign(items[0], { completed: true, version: 2 })
+  items.push({ id: 'other', title: '버터', completed: false, assigneeId: null, version: 1 })
+  refresh(); await login()
+  screen = await openWindow('할 일')
+  screen.vm.draft.subtasks.push({ id: 'c', title: '계란', done: false })
+  await screen.vm.save(); await settle(12)
+  assert.deepEqual(screen.vm.draft.subtasks.map((one) => [one.title, one.done]), [['우유', true], ['빵', false], ['계란', false], ['버터', false]])
+  await screen.vm.save(); await settle(12)
+  assert.deepEqual([items.map((one) => one.title), items[0].completed, server.sent.filter((one) => one.method === 'DELETE' || one.path.endsWith('/completion')).length], [['우유', '빵', '버터', '계란'], true, 0])
+  const { tasks, taskStore } = await load('store/appState.js')
+  assert.deepEqual(taskStore.checklist(tasks.value[0]).items.map((one) => one.title).sort(), ['계란', '버터', '빵', '우유'])
+})
+
 test('글쓰기: 먼저 만들어진 글이 다른 곳에서 바뀌었으면 덮어쓰지 않고 확인하라고 알린다', async () => {
   await login()
   const screen = await openWindow('다이어리')

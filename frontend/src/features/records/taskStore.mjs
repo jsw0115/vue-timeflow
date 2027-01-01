@@ -116,15 +116,16 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
     }
   }
 
-  /** 앞서 만든 항목은 제목으로 찾아 이어 쓴다. 답을 잃어 서버 ID를 모르는 항목을 또 만들지 않는다. */
+  /** 앞서 만든 항목은 제목으로 찾아 이어 쓴다. 답을 잃어 서버 ID를 모르는 항목을 또 만들지 않는다. 그사이 서버에 생긴 항목·완료·담당자는 남긴다. */
   function adoptItems(subtasks, current) {
     const left = [...current]
-    return subtasks.map((item) => {
+    const adopted = subtasks.map((item) => {
       const at = left.findIndex((one) => one.title === item.title.trim())
       if (at < 0) return item
-      const [{ id, version }] = left.splice(at, 1)
-      return { ...item, id, version }
+      const [{ id, version, done, assigneeId }] = left.splice(at, 1)
+      return { ...item, id, version, done: item.done || done, assigneeId: item.assigneeId || assigneeId }
     })
+    return [...adopted, ...left]
   }
   /**
    * 새 할 일. previous는 할 일을 만든 뒤 체크리스트가 실패했을 때의 진행 상태이며, 이때는 할 일을 다시 만들지 않는다.
