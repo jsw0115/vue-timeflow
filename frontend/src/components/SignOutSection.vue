@@ -35,6 +35,8 @@ async function finish(clear) {
     // 연결이 없어 서버에 알리지 못해도 이 기기의 로그인 정보는 지운다(logout의 finally)
     await logout().catch(() => { /* 서버 토큰은 만료되면 끝난다 */ })
     leaving.value = false
+    // 고르는 사이 로그인이 끝났으면 logout이 계정을 몰라 지우지 못한다(DEC-343)
+    if (!session.userId) discardKept(pressed)
   }
   await router.push('/auth/login')
 }

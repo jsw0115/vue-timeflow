@@ -546,3 +546,20 @@ for (const [at, name, failure] of [[-1, '모든 기기에서', ENDED], [0, '이 
   assert.deepEqual([auth.session.userId, t.kept(), everywhere.failure], [undefined, 0, failure])
   view.app.unmount()
 }))
+for (const [at, name, failure] of [[-1, '모든 기기에서', ENDED], [0, '이 기기에서', '']]) for (const waiting of [false, true]) test(`${name} 로그아웃하려고 캔버스 확인을 고르는 사이 로그인이 끝나도 보관한 글이 남지 않는다(보내지 않은 기록 ${waiting ? '있음' : '없음'})`, () => writing(async (t) => {
+  outbox.state.items = waiting ? [{ id: 'q1' }] : []
+  canvas.boardSaving.value.state.status = 'failed'
+  const went = [], { createRouter, createMemoryHistory } = await import('vue-router')
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:all(.*)*', component: { render: () => null } }] })
+  router.afterEach((to) => went.push(to.path))
+  const view = await drawn(SECTION, {}, { TbButton: await tbButton(), OutboxLogoutDialog: { render: () => h('dialog') } }, [router, { install(app) { app.config.warnHandler = () => {} } }])
+  view.find('button').at(at).on.click(); await flush()
+  if (at === -1) { confirmState.resolve(true); await flush() }
+  assert.match(confirmState.opts.title, /저장하지 못한 캔버스 변경이 있어요/)
+  await t.refused()
+  assert.deepEqual([auth.session.userId, t.kept()], [undefined, 1])
+  confirmState.resolve(true); await flush()
+  assert.deepEqual([t.kept(), everywhere.failure, view.find('dialog').length], [0, failure, 0])
+  canvas.boardSaving.value.state.status = 'idle'
+  view.app.unmount()
+}))
