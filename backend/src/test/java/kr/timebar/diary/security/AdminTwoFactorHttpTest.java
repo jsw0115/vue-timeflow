@@ -923,20 +923,21 @@ class AdminTwoFactorHttpTest {
         ok(post("/api/auth/2fa/confirm", null, Map.of("challenge", next, "code", newAppCode(target.id()))));
     }
 
-    @Test void losingAdminRolesDeletesTheRows() throws Exception {
+    /** 관리자 역할이 빠져도 등록은 남고, 관리자 계정을 삭제하면 지운다. */
+    @Test void onlyDeletingAnAdminDeletesTheRows() throws Exception {
         var demoted = enrolled(); var deleted = enrolled(); var moved = enrolled(); var member = member();
         String boss = session(admin(), ago(MINUTE)).accessToken();
         assertTrue(call(HttpMethod.PUT, "/api/admin/users/" + moved.id() + "/roles", boss, Map.of("roles", List.of("ADMIN_OPS"), "currentPassword", PASSWORD), null).data().path("twoFactor").asBoolean());
         var row = call(HttpMethod.PUT, "/api/admin/users/" + demoted.id() + "/roles", boss, Map.of("roles", List.of(), "currentPassword", PASSWORD), null);
         assertEquals(200, row.status());
-        assertFalse(row.data().has("twoFactor"), "관리자가 아니면 칸이 없다");
+        assertTrue(row.data().path("twoFactor").asBoolean());
         ok(put(deleted.id(), boss, DELETE));
-        for (var gone : List.of(demoted, deleted)) {
-            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM admin_totp WHERE user_id=?", Integer.class, gone.id()));
-            assertEquals(0, twoFactor.recoveryLeft(gone.id()));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM admin_totp WHERE user_id=?", Integer.class, deleted.id()));
+        assertEquals(0, twoFactor.recoveryLeft(deleted.id()));
+        for (var kept : List.of(demoted, moved)) {
+            assertTrue(twoFactor.registered(kept.id()));
+            assertEquals(10, twoFactor.recoveryLeft(kept.id()));
         }
-        assertTrue(twoFactor.registered(moved.id()));
-        assertEquals(10, twoFactor.recoveryLeft(moved.id()));
 
         var unregistered = admin();
         var listed = ok(call(HttpMethod.GET, "/api/admin/users?size=100", boss, null, null)).data().path("items");

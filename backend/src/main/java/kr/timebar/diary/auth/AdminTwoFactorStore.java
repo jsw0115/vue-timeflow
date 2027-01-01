@@ -24,8 +24,11 @@ public class AdminTwoFactorStore {
         return jdbc.queryForObject("SELECT COUNT(*) FROM admin_totp WHERE user_id = ? AND secret_enc IS NOT NULL", Integer.class, userId) > 0;
     }
 
-    public Set<String> registeredIds() {
-        return new HashSet<>(jdbc.queryForList("SELECT user_id FROM admin_totp WHERE secret_enc IS NOT NULL", String.class));
+    /** ids 가운데 등록을 마친 계정. */
+    public Set<String> registeredIds(Collection<String> ids) {
+        if (ids.isEmpty()) return Set.of();
+        String marks = String.join(",", Collections.nCopies(ids.size(), "?"));
+        return new HashSet<>(jdbc.queryForList("SELECT user_id FROM admin_totp WHERE secret_enc IS NOT NULL AND user_id IN (" + marks + ")", String.class, ids.toArray()));
     }
 
     /** 등록한 비밀 값의 암호문. */

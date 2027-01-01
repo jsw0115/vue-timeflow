@@ -93,7 +93,7 @@ class WithdrawalHttpTest {
     }
     @BeforeEach void clean() {
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
-        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "login_throttle", "admin_totp", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
     @AfterEach void restoreClock() { clock(Clock.systemUTC()); }
 
@@ -263,10 +263,13 @@ class WithdrawalHttpTest {
     /** 관리자가 삭제한 계정도 30일 동안 되돌릴 수 있고 그 뒤에 지운다. 정지한 계정은 지우지 않는다. */
     @Test void anAccountDeletedByAnAdminIsPurgedAfterTheSameGrace() throws Exception {
         var boss = superAdmin(); var deleted = member(); var suspended = member();
+        for (var account : List.of(deleted, suspended)) jdbc.update("INSERT INTO admin_totp (user_id, secret_enc, last_step) VALUES (?, ?, 0)", account.id(), new byte[]{1});
         assertEquals(200, call(HttpMethod.PUT, "/api/admin/users/" + deleted.id(), boss.access(), Map.of("status", "DELETED", "currentPassword", PASSWORD)).status());
         assertEquals(200, call(HttpMethod.PUT, "/api/admin/users/" + suspended.id(), boss.access(), Map.of("status", "SUSPENDED")).status());
         assertEquals(0, purge.sweep(Instant.now().plus(GRACE).minus(Duration.ofHours(1))));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM admin_totp", Integer.class), "인증 앱 등록도 그때까지 남는다");
         assertEquals(1, purge.sweep(Instant.now().plus(GRACE).plus(Duration.ofHours(1))));
+        assertEquals(List.of(suspended.id()), jdbc.queryForList("SELECT user_id FROM admin_totp", String.class));
     }
 
     /** 할 일과 루틴은 지울 때 표시만 하므로 하루 한 번 하는 정리가 딸린 행까지 지운다. 지우지 않은 것은 남는다. */

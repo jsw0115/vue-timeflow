@@ -82,7 +82,7 @@ class AdminCreateUserConcurrencyTest {
                 }
                 @Override public boolean matches(CharSequence raw, String encoded) { return bcrypt.matches(raw, encoded); }
             };
-            return new AdminService(users, store, tokens, encoder, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), settings, mock(kr.timebar.diary.mentor.MentorStore.class), new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), mock(kr.timebar.diary.social.SocialService.class), mock(SupportScreenshots.class));
+            return new AdminService(users, store, tokens, encoder, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), new kr.timebar.diary.security.AdminTwoFactorProperties(), settings, mock(kr.timebar.diary.mentor.MentorStore.class), new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), mock(kr.timebar.diary.social.SocialService.class), mock(SupportScreenshots.class));
         }
     }
 

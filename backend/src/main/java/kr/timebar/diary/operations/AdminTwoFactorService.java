@@ -120,13 +120,12 @@ public class AdminTwoFactorService {
         return new TwoFactorResponse(null, null, null, null, null, null, codes.renewRecoveryCodes(account), null, null);
     }
 
-    // --- 다른 관리자 ---
+    // --- 다른 계정 ---
 
-    /** 현재 비밀번호를 확인한 뒤(DEC-195) 인증 앱과 복구 코드를 지우고 모든 로그인을 끊는다. 남이 틀려 잠근 것도 풀어 바로 다시 등록할 수 있게 한다. */
+    /** 현재 비밀번호를 확인한 뒤(DEC-195) 인증 앱과 복구 코드를 지우고 모든 로그인을 끊는다. 남이 틀려 잠근 것도 풀어 바로 다시 등록할 수 있게 한다. 등록한 일반 사용자도 대상이라 스위치와 키를 보지 않는다. */
     public Map<String, Object> reset(String id, Map<String, Object> body) {
-        requireEnabled();
         var account = admin.lockForTwoFactorReset(id);
-        var actor = me(); // 로그아웃했거나 잠금을 기다리는 사이 끊긴 로그인은 거절한다. 먼저 부르면 자기 행부터 잠가 서로 초기화할 때 교착한다
+        var actor = liveAdministrator(); // 로그아웃했거나 잠금을 기다리는 사이 끊긴 로그인은 거절한다. 먼저 부르면 자기 행부터 잠가 서로 초기화할 때 교착한다
         confirmPassword(actor, body, "currentPassword", "2단계 인증 초기화 작업");
         codes.deleteAndUnlock(id);
         endLogins(account);
@@ -173,13 +172,17 @@ public class AdminTwoFactorService {
      */
     private UserEntity me() {
         requireEnabled();
+        return liveAdministrator();
+    }
+
+    private UserEntity liveAdministrator() {
         var me = CurrentUser.principal();
         return users.findByIdForUpdate(me.userId())
                 .filter(account -> account.isActive() && account.getRole() == UserRole.ADMIN && account.getAuthVersion() == me.authVersion() && tokens.existsLiveFamily(me.userId(), me.sid()))
                 .orElseThrow(() -> new ApiException(ErrorCode.TOKEN_EXPIRED));
     }
 
-    /** 인증 앱 바꾸기·복구 코드 재발급·다른 관리자 초기화 전에 요청하는 사람의 현재 비밀번호를 확인한다. 틀린 횟수는 비밀번호 변경과 함께 센다. */
+    /** 인증 앱 바꾸기·복구 코드 재발급·다른 계정 초기화 전에 요청하는 사람의 현재 비밀번호를 확인한다. 틀린 횟수는 비밀번호 변경과 함께 센다. */
     private void confirmPassword(UserEntity account, Map<String, Object> body, String key, String action) {
         FeatureInput.keys(body, Set.of(key));
         FeatureInput.requiredText(body, key); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다

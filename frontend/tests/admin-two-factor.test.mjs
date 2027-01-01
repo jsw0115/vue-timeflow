@@ -582,8 +582,8 @@ describe('화면', () => {
       assert.equal(sent.at(-1).given.currentPassword, ` ${PASSWORD} `, '앞뒤 공백을 자르지 않는다')
       assert.deepEqual([described().length, described().every(Boolean)], [3, true], '안내·도움말·오류가 모두 이어진다')
     }
-    refuse(call, 409, '관리자 계정이 아니에요.'); await sendPassword(view, title, label)
-    assert.deepEqual([alerts().includes('관리자 계정이 아니에요.'), field().value, field()['aria-invalid']], [true, '', undefined])
+    refuse(call, 409, '인증 앱을 등록하지 않은 계정이에요.'); await sendPassword(view, title, label)
+    assert.deepEqual([alerts().includes('인증 앱을 등록하지 않은 계정이에요.'), field().value, field()['aria-invalid']], [true, '', undefined])
     await type(field(), PASSWORD); await press(inWindow(), '취소')
     assert.equal(box(), undefined)
     await start()

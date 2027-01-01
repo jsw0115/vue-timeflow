@@ -6,6 +6,7 @@ import kr.timebar.diary.feature.*;
 import kr.timebar.diary.common.*;
 import io.micrometer.core.instrument.MeterRegistry;
 import kr.timebar.diary.mentor.MentorStore;
+import kr.timebar.diary.security.AdminTwoFactorProperties;
 import kr.timebar.diary.security.CurrentUser;
 import kr.timebar.diary.social.SocialService;
 import kr.timebar.diary.work.PortfolioAttachmentService;
@@ -33,6 +34,7 @@ public class AdminService {
     private final PasswordPolicy passwords;
     private final UserRoleStore roles;
     private final AdminTwoFactorStore twoFactor;
+    private final AdminTwoFactorProperties twoFactorSwitch;
     private final SettingsService settings;
     private final MentorStore mentors;
     private final MeterRegistry meters;
@@ -40,8 +42,8 @@ public class AdminService {
     private final SupportScreenshots screenshots;
     /** 계정 만들기의 트랜잭션을 프록시로 부른다(AuthService.signup과 같다). */
     @Autowired @Lazy private AdminService self;
-    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, SettingsService settings, MentorStore mentors, MeterRegistry meters, SocialService social, SupportScreenshots screenshots) {
-        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.settings = settings; this.mentors = mentors; this.meters = meters; this.social = social; this.screenshots = screenshots;
+    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, AdminTwoFactorProperties twoFactorSwitch, SettingsService settings, MentorStore mentors, MeterRegistry meters, SocialService social, SupportScreenshots screenshots) {
+        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.twoFactorSwitch = twoFactorSwitch; this.settings = settings; this.mentors = mentors; this.meters = meters; this.social = social; this.screenshots = screenshots;
     }
     /** 관리자 역할이 하나라도 있는 활성 계정인지 확인한다(관리자 창 입장·통계). */
     public void requireAdmin() {
@@ -65,12 +67,12 @@ public class AdminService {
             try { accountRole = AccountRole.valueOf(role); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 역할입니다."); }
         }
         if (status != null) { try { UserStatus.valueOf(status); } catch (IllegalArgumentException unknown) { FeatureInput.fail("모르는 상태입니다."); } }
-        var stored = roles.storedByUser(); var registered = twoFactor.registeredIds(); final AccountRole wanted = accountRole;
+        var stored = roles.storedByUser(); final AccountRole wanted = accountRole;
         // 관리자 화면은 거르지 않고 모든 쪽을 차례로 읽는다. 그때는 그 쪽의 계정만 읽는다(IMP-108)
         if (role == null && status == null && (q == null || q.isEmpty())) {
             FeaturePage.check(page, size);
             var found = users.findAll(PageRequest.of(page, size, Sort.by("id")));
-            return new FeaturePage(found.stream().map(user -> userResponse(user, UserRoleStore.effective(user, stored.getOrDefault(user.getId(), Set.of())), registered.contains(user.getId()))).toList(), page, size, found.getTotalElements());
+            return withTwoFactor(new FeaturePage(found.stream().map(user -> userRow(user, UserRoleStore.effective(user, stored.getOrDefault(user.getId(), Set.of())))).toList(), page, size, found.getTotalElements()));
         }
         var records = users.findAll().stream()
             // 탈퇴로 닫힌 계정은 저장된 상태가 ACTIVE여도 ACTIVE로 거를 때는 뺀다
@@ -79,8 +81,8 @@ public class AdminService {
             .sorted(Comparator.comparing(UserEntity::getId))
             .map(user -> Map.entry(user, UserRoleStore.effective(user, stored.getOrDefault(user.getId(), Set.of()))))
             .filter(entry -> role == null || (wanted != null ? entry.getValue().contains(wanted) : role.equals(entry.getKey().getRole().name())))
-            .map(entry -> userResponse(entry.getKey(), entry.getValue(), registered.contains(entry.getKey().getId()))).toList();
-        return FeaturePage.of(records, null, null, q, null, page, size);
+            .map(entry -> userRow(entry.getKey(), entry.getValue())).toList();
+        return withTwoFactor(FeaturePage.of(records, null, null, q, null, page, size));
     }
     public Map<String,Object> getUser(String id) { require(OPS, REVIEW, SYSTEM); return userResponse(account(id)); }
     /** 계정 만들기는 최고 관리자만 한다(DEC-51). 역할은 만든 뒤 역할 바꾸기로 준다. 현재 비밀번호를 확인한다(confirmPassword). */
@@ -137,7 +139,8 @@ public class AdminService {
         boolean revivesAdmin = account.getStatus() != UserStatus.ACTIVE && status == UserStatus.ACTIVE && AccountRole.hasAdmin(roles.effective(account));
         if (revivesAdmin || status == UserStatus.DELETED) confirmPassword(locked.get(CurrentUser.id()), body, "상태 변경");
         if (body.get("nickname") != null) { String nickname = FeatureInput.requiredText(body, "nickname"); if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다."); account.changeProfile(nickname); }
-        if (status == UserStatus.DELETED) twoFactor.deleteAll(id);
+        // 일반 계정의 등록은 되살릴 때를 위해 남긴다. 30일 뒤 AccountPurge가 지운다
+        if (status == UserStatus.DELETED && account.getRole() == UserRole.ADMIN) twoFactor.deleteAll(id);
         if (closes) mentors.revokeAll(id, CurrentUser.id(), Instant.now()); // 다시 ACTIVE로 바꿔도 선배 자격은 돌아오지 않는다
         if (deleted) {
             var removed = roles.effective(account).stream().map(Enum::name).sorted().toList();
@@ -177,8 +180,10 @@ public class AdminService {
         // 줄 수 없는 역할(선배 등)이 이미 있으면 그대로 둔다
         var next = EnumSet.copyOf(requested);
         roles.stored(id).stream().filter(role -> !role.isGrantable()).forEach(next::add);
-        roles.replace(id, next, CurrentUser.id());
-        if (!AccountRole.hasAdmin(next)) twoFactor.deleteAll(id);
+        // 스위치를 끈 서버의 관리자는 코드를 묻지 않으므로, 스스로 켠 사람의 확인이 역할을 받는 것만으로 없어지지 않게 한다
+        if (!twoFactorSwitch.isEnabled() && account.getRole() == UserRole.USER && AccountRole.hasAdmin(next) && twoFactor.registered(id))
+            throw new ApiException(ErrorCode.CONFLICT, "2단계 인증을 켠 계정이에요. 서버의 2단계 인증을 켠 뒤에 관리자로 바꿔 주세요.");
+        roles.replace(id, next, CurrentUser.id()); // 관리자 역할이 빠져도 인증 앱 등록은 그대로다(DEC-270)
         account.changeAdminState(AccountRole.hasAdmin(next) ? UserRole.ADMIN : UserRole.USER, account.getStatus()); revoke(account);
         var added = next.stream().filter(role -> !before.contains(role)).map(Enum::name).sorted().toList();
         var removed = before.stream().filter(role -> !next.contains(role)).map(Enum::name).sorted().toList();
@@ -186,7 +191,7 @@ public class AdminService {
         return userResponse(account, next);
     }
     /**
-     * 2단계 인증을 초기화할 다른 관리자의 계정을 잠그고, 최고 관리자의 요청인지 잠근 뒤의 값으로 확인한다. 지우고 끊는 일은 AdminTwoFactorService가 한다.
+     * 2단계 인증을 초기화할 다른 계정을 잠그고, 최고 관리자의 요청인지 잠근 뒤의 값으로 확인한다. 지우고 끊는 일은 AdminTwoFactorService가 한다.
      * 부르는 쪽이 READ_COMMITTED여야 한다(lockedWithActor). 거절해도 부르는 쪽이 틀린 횟수를 커밋할 수 있게 되돌림으로 표시하지 않는다.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
@@ -194,7 +199,7 @@ public class AdminService {
         var account = lockedWithActor(id, false).get(id);
         require();
         if (id.equals(CurrentUser.id())) throw new ApiException(ErrorCode.CONFLICT, "자신의 2단계 인증은 초기화할 수 없어요. 인증 앱 바꾸기를 써 주세요.");
-        if (!AccountRole.hasAdmin(roles.effective(account))) throw new ApiException(ErrorCode.CONFLICT, "관리자 계정이 아니에요.");
+        if (account.getRole() != UserRole.ADMIN && !twoFactor.registered(id)) throw new ApiException(ErrorCode.CONFLICT, "인증 앱을 등록하지 않은 계정이에요.");
         return account;
     }
     /**
@@ -358,12 +363,22 @@ public class AdminService {
         }
     }
     private Map<String,Object> userResponse(UserEntity user) { return userResponse(user, roles.effective(user)); }
-    private Map<String,Object> userResponse(UserEntity user, Set<AccountRole> accountRoles) { return userResponse(user, accountRoles, twoFactor.registered(user.getId())); }
-    private Map<String,Object> userResponse(UserEntity user, Set<AccountRole> accountRoles, boolean registered) {
+    private Map<String,Object> userResponse(UserEntity user, Set<AccountRole> accountRoles) { return withTwoFactor(userRow(user, accountRoles), twoFactor.registered(user.getId())); }
+    /** 인증 앱을 등록했는지. 관리자는 참·거짓, 일반 사용자는 등록했을 때만 칸이 있다. */
+    private static Map<String,Object> withTwoFactor(Map<String,Object> row, boolean registered) {
+        if (registered || UserRole.ADMIN.name().equals(row.get("role"))) row.put("twoFactor", registered);
+        return row;
+    }
+    /** 보이는 쪽의 계정만 조회한다. */
+    private FeaturePage withTwoFactor(FeaturePage found) {
+        var registered = twoFactor.registeredIds(found.items().stream().map(row -> row.get("id").toString()).toList());
+        found.items().forEach(row -> withTwoFactor(row, registered.contains(row.get("id").toString())));
+        return found;
+    }
+    private static Map<String,Object> userRow(UserEntity user, Set<AccountRole> accountRoles) {
         var result = new LinkedHashMap<String,Object>();
         result.put("id", user.getId()); result.put("name", user.getNickname()); result.put("nickname", user.getNickname()); result.put("email", user.getEmail());
         result.put("role", user.getRole().name()); result.put("roles", accountRoles.stream().map(Enum::name).sorted().toList());
-        if (AccountRole.hasAdmin(accountRoles)) result.put("twoFactor", registered); // 인증 앱을 등록했는지. 관리자가 아니면 칸이 없다
         result.put("status", user.getStatus().name()); result.put("closed", user.isClosedByWithdrawal()); result.put("createdAt", Objects.toString(user.getCreatedAt(), ""));
         return result;
     }

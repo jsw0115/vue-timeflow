@@ -1,4 +1,4 @@
-// 일반 사용자의 2단계 인증 켜기·바꾸기·끄기와, 등록한 뒤의 로그인·갱신·비밀번호 변경·탈퇴 신청의 코드 확인을 실제 보안 필터·SQL 트랜잭션으로 검증한다(DEC-270).
+// 일반 사용자의 2단계 인증 켜기·바꾸기·끄기와, 등록한 뒤의 로그인·갱신·비밀번호 변경·탈퇴 신청의 코드 확인, 최고 관리자의 초기화를 실제 보안 필터·SQL 트랜잭션으로 검증한다(DEC-270).
 package kr.timebar.diary.security;
 
 import tools.jackson.databind.JsonNode;
@@ -12,6 +12,7 @@ import kr.timebar.diary.auth.Totp;
 import kr.timebar.diary.auth.TwoFactorSecrets;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
+import kr.timebar.diary.auth.UserRole;
 import kr.timebar.diary.auth.dto.TokenPairResponse;
 import kr.timebar.diary.common.TokenHashSupporter;
 import org.junit.jupiter.api.BeforeEach;
@@ -547,5 +548,115 @@ class UserTwoFactorHttpTest {
 
         properties.setEnabled(false);
         ok(call(HttpMethod.PUT, "/api/user/password", access, Map.of("currentPassword", NEW_PASSWORD, "newPassword", PASSWORD)));
+    }
+
+    // --- 최고 관리자의 초기화와 역할·상태 ---
+
+    private static final Map<String, Object> CONFIRM = Map.of("currentPassword", PASSWORD);
+    /** 인증 앱을 등록한 최고 관리자. */
+    private Enrolled superAdmin() throws Exception {
+        var boss = enrolled();
+        jdbc.update("UPDATE users SET role='ADMIN' WHERE id=?", boss.id());
+        return boss;
+    }
+    private Reply reset(String user, String access, Object body) throws Exception { return post("/api/admin/users/" + user + "/2fa-reset", access, body); }
+    private Reply roles(String user, String access, List<String> roles) throws Exception {
+        return call(HttpMethod.PUT, "/api/admin/users/" + user + "/roles", access, Map.of("roles", roles, "currentPassword", PASSWORD));
+    }
+    private int storedRoles(String user) { return jdbc.queryForObject("SELECT COUNT(*) FROM user_role WHERE user_id=?", Integer.class, user); }
+
+    @ParameterizedTest(name = "스위치 {0}") @ValueSource(booleans = {true, false})
+    void aSuperAdminResetsAnOrdinaryAccount(boolean enabled) throws Exception {
+        properties.setEnabled(enabled);
+        var target = enrolled(); var boss = superAdmin(); var ops = superAdmin(); var plain = member();
+        jdbc.update("INSERT INTO user_role (user_id, role, granted_at) VALUES (?, 'ADMIN_OPS', CURRENT_TIMESTAMP)", ops.id());
+        String asBoss = signedIn(boss), window = signedIn(target), challenge = challenge(target.user());
+        for (int i = 0; i < 5; i++) {
+            refused(400, null, verify(Map.of("challenge", challenge, "code", wrongCode(target.id()))));
+            refused(400, null, my("disable", window, with("code", wrongCode(target.id()))));
+        }
+        refused(403, null, reset(target.id(), signedIn(ops), CONFIRM));
+        refused(409, null, reset(boss.id(), asBoss, CONFIRM));
+        refused(409, "인증 앱을 등록하지 않은 계정이에요.", reset(plain.getId(), asBoss, CONFIRM));
+        refused(400, WRONG_PASSWORD, reset(target.id(), asBoss, Map.of("currentPassword", "wrong-pass-1")));
+        assertEquals(11, rows(target.id()));
+
+        var row = ok(reset(target.id(), asBoss, CONFIRM));
+
+        assertFalse(row.data().has("twoFactor"));
+        assertEquals(List.of(0, 0, 0), List.of(rows(target.id()), failures("ADMIN_2FA", target.id()), failures("CODE_CHECK", target.id())));
+        assertEquals(401, profile(window));
+        refused(401, CHALLENGE_ENDED, verify(Map.of("challenge", challenge, "recoveryCode", target.codes().get(0))));
+        assertEquals(List.of("userId", "email", "nickname", "role", "accessToken", "refreshToken"), ok(login(target.user())).keys());
+        assertEquals(1, audits("TWO_FACTOR_RESET"));
+    }
+
+    /** 로그아웃한 관리자의 토큰으로는 스위치를 끈 서버에서도 초기화하지 못한다. */
+    @Test void aResetNeedsALiveLoginWithTheSwitchOffToo() throws Exception {
+        properties.setEnabled(false);
+        var target = enrolled(); var boss = superAdmin();
+        String access = signedIn(boss);
+        var reply = overlapped(() -> { users.findByIdForUpdate(boss.id()); jdbc.update("UPDATE refresh_token SET rev_utc=CURRENT_TIMESTAMP WHERE user_id=?", boss.id()); }, () -> reset(target.id(), access, CONFIRM));
+        refused(401, null, reply);
+        assertEquals(11, rows(target.id()));
+    }
+
+    @ParameterizedTest(name = "스위치 {0}") @ValueSource(booleans = {true, false})
+    void losingEveryAdministratorRoleKeepsTheApp(boolean enabled) throws Exception {
+        properties.setEnabled(enabled);
+        var target = superAdmin();
+        var row = ok(roles(target.id(), signedIn(superAdmin()), List.of()));
+        assertEquals("USER", row.text("role"));
+        assertTrue(row.data().path("twoFactor").asBoolean());
+        assertEquals(11, rows(target.id()));
+        ok(verify(Map.of("challenge", challenge(target.user()), "code", appCode(target.id()))));
+    }
+
+    @Test void aNewAdministratorKeepsTheSameApp() throws Exception {
+        var target = enrolled();
+        assertTrue(ok(roles(target.id(), signedIn(superAdmin()), List.of("ADMIN_OPS"))).data().path("twoFactor").asBoolean());
+        var done = ok(verify(Map.of("challenge", challenge(target.user()), "code", appCode(target.id()))));
+        assertEquals("ADMIN", done.text("role"));
+        assertEquals(200, call(HttpMethod.GET, "/api/admin/stats", done.text("accessToken"), null).status());
+    }
+
+    /** 스위치를 끈 서버의 관리자는 코드를 묻지 않으므로, 등록한 사용자를 그대로 올리지 않는다. */
+    @Test void withTheSwitchOffARegisteredUserIsNotPromoted() throws Exception {
+        properties.setEnabled(false);
+        var target = enrolled(); var boss = superAdmin(); var ops = superAdmin();
+        String access = signedIn(boss);
+        refused(409, "2단계 인증을 켠 계정이에요. 서버의 2단계 인증을 켠 뒤에 관리자로 바꿔 주세요.", roles(target.id(), access, List.of("ADMIN_OPS")));
+        assertEquals(0, storedRoles(target.id()));
+        assertEquals(UserRole.USER, users.findById(target.id()).orElseThrow().getRole());
+        ok(roles(target.id(), access, List.of()));
+        ok(roles(ops.id(), access, List.of("ADMIN_OPS")));
+        ok(roles(member().getId(), access, List.of("ADMIN_OPS")));
+    }
+
+    /** 되살리면 같은 앱으로 로그인한다. 30일 뒤에 지우는 것은 WithdrawalHttpTest가 본다. */
+    @Test void deletingAnOrdinaryAccountKeepsTheApp() throws Exception {
+        var target = enrolled();
+        String access = signedIn(superAdmin());
+        ok(call(HttpMethod.PUT, "/api/admin/users/" + target.id(), access, Map.of("status", "DELETED", "currentPassword", PASSWORD)));
+        assertEquals(11, rows(target.id()));
+        ok(call(HttpMethod.PUT, "/api/admin/users/" + target.id(), access, Map.of("status", "ACTIVE")));
+        ok(verify(Map.of("challenge", challenge(target.user()), "code", appCode(target.id()))));
+    }
+
+    /** 일반 사용자는 등록했을 때만 칸이 있다. 거르기를 쓴 목록도 같다. */
+    @Test void theUserListTellsWhoRegistered() throws Exception {
+        var target = enrolled(); var plain = member(); var boss = superAdmin(); var fresh = superAdmin();
+        twoFactor.deleteAll(fresh.id());
+        String access = signedIn(boss);
+        for (String query : List.of("?size=100", "?size=100&status=ACTIVE", "?size=100&q=홍길동")) {
+            var shown = new java.util.HashMap<String, JsonNode>();
+            ok(call(HttpMethod.GET, "/api/admin/users" + query, access, null)).data().path("items").forEach(row -> shown.put(row.path("id").asString(), row));
+            assertEquals(4, shown.size(), query);
+            assertTrue(shown.get(target.id()).path("twoFactor").asBoolean(), query);
+            assertTrue(shown.get(boss.id()).path("twoFactor").asBoolean(), query);
+            assertFalse(shown.get(fresh.id()).path("twoFactor").asBoolean(true), query);
+            assertFalse(shown.get(plain.getId()).has("twoFactor"), query);
+        }
+        assertEquals(0, ok(call(HttpMethod.GET, "/api/admin/users?size=100&page=9", access, null)).data().path("items").size());
     }
 }

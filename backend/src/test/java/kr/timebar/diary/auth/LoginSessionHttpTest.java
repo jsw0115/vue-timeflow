@@ -855,7 +855,10 @@ class LoginSessionHttpTest {
         // 등록한 일반 사용자도 쓰는 경로라 확인표를 본다
         assertEquals(401, call(HttpMethod.POST, "/api/auth/2fa/verify", null, Map.of("challenge", "x", "code", "000000")).status());
         assertEquals(503, call(HttpMethod.POST, "/api/admin/2fa/recovery-codes", boss.access(), Map.of("password", PASSWORD)).status());
-        assertEquals(503, call(HttpMethod.POST, "/api/admin/users/" + superAdmin().id() + "/2fa-reset", boss.access(), Map.of("currentPassword", PASSWORD)).status());
+        // 초기화는 스위치와 키를 보지 않는다
+        var other = superAdmin();
+        assertEquals(200, call(HttpMethod.POST, "/api/admin/users/" + other.id() + "/2fa-reset", boss.access(), Map.of("currentPassword", PASSWORD)).status());
+        assertEquals(401, profile(other.access()));
         assertFalse(call(HttpMethod.GET, "/api/admin/policy", boss.access(), null).data().path("adminTwoFactor").asBoolean(true));
     }
 }
