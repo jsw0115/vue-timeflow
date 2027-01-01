@@ -4,13 +4,15 @@ import AppIcon from '../../components/icons/AppIcon.vue'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { appearance } from '../../store/appearance'
-import { isAutomationOn, toggleAutomation } from '../../store/automations'
+import { automationById, isAutomationOn, toggleAutomation } from '../../store/automations'
 import HelpPopover from '../../components/HelpPopover.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { formatMinutes, periodText, statsErrorText } from '../../features/stats/statsClient.mjs'
 import { ITEM_LABELS, WEIGHTS, WEEK_FOCUS_TARGET, allDone, godlifeScore, goldenHour, hourTotals, longestRun, readReport, scoreChange, useLoad } from '../../features/stats/godlife.mjs'
+
+const weeklyMailHidden = automationById('weekly-report').hidden
 
 /**
  * 갓생 리포트 — 루틴·할 일·집중 시간을 가중 합산해 점수를 낸다. 로그인 계정의 실제 기록만 쓴다.
@@ -163,7 +165,7 @@ const earnedCount = computed(() => badges.value.filter((b) => b.earned).length)
   </div>
   </template>
 
-  <section class="card" style="margin-top: 16px; display: flex; align-items: center; gap: 12px">
+  <section v-if="!weeklyMailHidden" class="card" style="margin-top: 16px; display: flex; align-items: center; gap: 12px">
     <span class="godlife-mail" aria-hidden="true"><AppIcon name="mail" /></span>
     <span style="flex: 1">
       <b>{{ tr('주간 갓생 리포트 메일 (준비 중)') }}</b><br />

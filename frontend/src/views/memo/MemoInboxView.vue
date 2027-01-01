@@ -2,7 +2,8 @@
 import { tr } from '../../store/locale'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { isAutomationOn } from '../../store/automations'
+import { isAutomationOn, loadAutomations } from '../../store/automations'
+import { isTaskCandidate } from '../../store/tagging'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
@@ -45,11 +46,12 @@ const FILTER_GROUPS = [
   },
 ]
 
+loadAutomations()
 const visibleMemos = computed(() => {
   const keyword = query.value.trim().toLowerCase()
   return memos.value.filter((m) => {
-    if (filters.value.kind === '할일 후보' && !m.actionable) return false
-    if (filters.value.kind === '아이디어' && m.actionable) return false
+    if (filters.value.kind === '할일 후보' && !isTaskCandidate(m)) return false
+    if (filters.value.kind === '아이디어' && isTaskCandidate(m)) return false
     if (!keyword) return true
     return `${m.title} ${m.body}`.toLowerCase().includes(keyword)
   })
@@ -259,7 +261,7 @@ async function convertToTasks() {
     :total-count="memos.length"
   />
   <div class="form-note" v-if="isAutomationOn('memo-to-task')">
-    {{ tr('자동화 켜짐 · 실행 가능한 메모는 자동으로 표시돼요 ·') }}
+    {{ tr('자동화 켜짐 · #할일 을 적은 메모는 알림함에 알려드려요') }} ·
     <RouterLink to="/settings/automation" class="inline-link">{{ tr('설정') }}</RouterLink>
   </div>
   <div class="memo-grid">

@@ -15,7 +15,6 @@ import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import StorageNote from '../../components/StorageNote.vue'
 import AccountDayNotice from '../../components/AccountDayNotice.vue'
-import { isAutomationOn, automationParam } from '../../store/automations'
 import RepeatSettings from '../../components/RepeatSettings.vue'
 import { makeRecurrence, skipDates, addSkipDates, removeSkipDate, recurrenceError, datesBetween, MAX_EXCEPTIONS, RETRO_SKIPS_PER_YEAR, retroSkipCount } from '../../utils/recurrence.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
@@ -350,13 +349,6 @@ async function removeRoutine(r) {
     />
     <span></span>
     <PageActions><button class="primary" @click="openModal">{{ tr('+ 새 루틴') }}</button></PageActions>
-  </div>
-
-  <div class="callout" v-if="isAutomationOn('routine-streak-alert')">
-    <b>{{ tr('자동화 켜짐') }}</b>
-    <p>{{ tr('{n}일 이상 연속으로 놓치면 알림을 보내드려요 ·', { n: automationParam('routine-streak-alert') }) }}
-      <RouterLink to="/settings/automation" class="inline-link">{{ tr('설정 바꾸기') }}</RouterLink>
-    </p>
   </div>
 
   <StorageNote :mode="routineMode" />

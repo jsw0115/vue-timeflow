@@ -47,6 +47,7 @@ test('⑧ 주간 리포트 자동화는 메일을 보내지 않는다고 말하�
   const { AUTOMATION_CATALOG, isAutomationOn } = await load('store/automations.js')
   const weekly = AUTOMATION_CATALOG.find((item) => item.id === 'weekly-report')
   assert.equal(isAutomationOn('weekly-report'), false)
+  assert.equal(weekly.hidden, true)
   assert.doesNotMatch(weekly.desc, /보내드려요/)
   assert.match(weekly.desc, /메일은 가지 않아요/)
   for (const text of [weekly.title, weekly.desc]) assert.notEqual(translate(text, 'en'), text, '영어 사전: ' + text)

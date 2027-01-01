@@ -17,7 +17,7 @@ async function openTab(tab) {
   const groups = automationsByDomain()
   return { html, rules: Object.values(groups).flat(), domains: Object.keys(groups), features: AI_FEATURES }
 }
-const NOTE = '자동화 규칙은 켜고 끈 상태만 이 브라우저에 남아요'
+const NOTE = '알림은 앱이나 알림함을 열 때 만들어져요'
 const switches = (html) => [...html.matchAll(/role="switch"[^>]*aria-label="([^"]+)"/g)].map((m) => m[1])
 
 test('규칙 탭: 안내와 모든 규칙 스위치가 함께 나온다', async () => {
