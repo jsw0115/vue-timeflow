@@ -64,10 +64,11 @@ export function secretLines(log) {
   ].filter(([, , text]) => isSecretLine(text)).map(([field, index, text]) => ({ itemId: item.id, field, index, text })))
 }
 
-const eachText = (value, change) => {
-  if (typeof value === 'string') return change(value)
-  if (Array.isArray(value)) return value.map((part) => eachText(part, change))
-  return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, part]) => [key, eachText(part, change)])) : value
+// 글마다 change(글, saved의 같은 칸)를 적용한다. 배열의 원소는 id로, id가 없으면 순번으로 짝짓는다
+const eachText = (value, change, saved) => {
+  if (typeof value === 'string') return change(value, saved)
+  if (Array.isArray(value)) return value.map((part, index) => eachText(part, change, part?.id == null ? saved?.[index] : saved?.find?.((one) => one?.id === part.id)))
+  return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, part]) => [key, eachText(part, change, saved?.[key])])) : value
 }
 function secretsIn(value) {
   const found = []
@@ -82,10 +83,25 @@ export function hideSecrets(value, saved = null) {
   return eachText(value, (text) => text.split('\n').map((line) => (isSecretLine(line) ? '\0' + (known.includes(line) ? known.indexOf(line) : '') : line)).join('\n'))
 }
 export const hasHidden = (value) => JSON.stringify(value)?.includes('\\u0000') ?? false
-/** 자리표를 없앤다. 보관할 때와 같은 version의 saved를 주면 저장돼 있던 줄은 제자리에 되돌려, 저장할 때 지워지지 않게 한다. */
-export function showSecrets(value, saved = null) {
+/**
+ * 자리표를 saved의 비밀번호 줄로 바꿔, 다시 저장할 때 계정의 줄이 남게 한다. saved가 없으면 자리표를 버린다.
+ * 번호가 있으면 그 줄이고, 없으면 saved의 같은 칸에 남은 줄을 차례로 쓴다(마지막 자리표가 나머지를 모두 받는다).
+ * changed는 보관한 뒤 saved가 바뀐 것이라 번호를 쓰지 않는다. 자리표가 없는 칸에는 줄을 되살리지 않는다.
+ */
+export function showSecrets(value, saved = null, changed = false) {
   const known = secretsIn(saved)
-  return eachText(value, (text) => text.split('\n').flatMap((line) => { const at = HELD.exec(line)?.[1]; return at === undefined ? [line] : known[at] ?? [] }).join('\n'))
+  return eachText(value, (text, before) => {
+    const rest = typeof before === 'string' ? before.split('\n').filter(isSecretLine) : []
+    let open = 0
+    const lines = text.split('\n').map((line) => {
+      const at = HELD.exec(line)?.[1]
+      if (at === undefined) return line
+      if (changed || at === '') { open++; return null }
+      if (rest.includes(known[at])) rest.splice(rest.indexOf(known[at]), 1)
+      return known[at] ?? []
+    })
+    return lines.flatMap((line) => (line === null ? rest.splice(0, --open ? 1 : rest.length) : line)).join('\n')
+  }, saved)
 }
 /** 보관한 글(kept)의 자리표를 saved의 비밀번호 줄로 보면 둘이 같은지. 뺀 줄까지 이미 저장됐는지 볼 때 쓴다. */
 export const sameHidden = (kept, saved) => JSON.stringify(eachText(kept, (text) => text.replace(/^\0\d+$/gm, '\0'))) === JSON.stringify(hideSecrets(saved))
