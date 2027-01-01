@@ -77,7 +77,7 @@ class AccountRowConcurrencyTest {
             return new AuthService(users, tokens, throttles, ENCODER, new PasswordPolicy(), new JwtTokenProvider(properties), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class), mock(LoginSessionStore.class));
         }
         @Bean SettingsService settings(FeatureStore store, UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth) {
-            return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles, auth, mock(LoginSessionStore.class));
+            return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles, auth, mock(LoginSessionStore.class), mock(TwoFactorCodes.class));
         }
         @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles, SettingsService settings) {
             return new AdminService(users, store, tokens, ENCODER, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), settings, mock(kr.timebar.diary.mentor.MentorStore.class), new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), mock(kr.timebar.diary.social.SocialService.class), mock(SupportScreenshots.class));

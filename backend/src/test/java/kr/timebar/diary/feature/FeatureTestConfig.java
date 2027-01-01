@@ -89,6 +89,6 @@ public class FeatureTestConfig {
         org.mockito.Mockito.when(throttles.findForUpdate(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenAnswer(call -> java.util.Optional.of(new LoginThrottleEntity(call.getArgument(0), call.getArgument(1))));
         return throttles;
     }
-    @Bean SettingsService settings(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles, JdbcTemplate jdbc) { return new SettingsService(store, users, encoder, passwords, tokens, throttles, mock(AuthService.class), new LoginSessionStore(jdbc)); }
+    @Bean SettingsService settings(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles, JdbcTemplate jdbc) { return new SettingsService(store, users, encoder, passwords, tokens, throttles, mock(AuthService.class), new LoginSessionStore(jdbc), mock(TwoFactorCodes.class)); }
     @Bean WithdrawalService withdrawals(UserRepository users, UserRoleStore roles, SettingsService settings, kr.timebar.diary.mentor.MentorStore mentors) { return new WithdrawalService(users, roles, settings, mentors); }
 }

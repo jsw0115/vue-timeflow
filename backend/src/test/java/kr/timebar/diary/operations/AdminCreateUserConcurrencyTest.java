@@ -71,7 +71,7 @@ class AdminCreateUserConcurrencyTest {
         @Bean FeatureStore store(JdbcTemplate jdbc) { return Mockito.spy(new FeatureStore(jdbc, new ObjectMapper())); }
         @Bean UserRoleStore roles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
         @Bean SettingsService settings(FeatureStore store, UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles) {
-            return new SettingsService(store, users, new BCryptPasswordEncoder(4), new PasswordPolicy(), tokens, throttles, mock(AuthService.class), mock(LoginSessionStore.class));
+            return new SettingsService(store, users, new BCryptPasswordEncoder(4), new PasswordPolicy(), tokens, throttles, mock(AuthService.class), mock(LoginSessionStore.class), mock(TwoFactorCodes.class));
         }
         @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles, SettingsService settings) {
             var bcrypt = new BCryptPasswordEncoder(4);

@@ -384,9 +384,10 @@ class AdminTwoFactorHttpTest {
 
     @Test void passwordChangeKeepsA2() throws Exception {
         long checked = ago(CHECKED.plusHours(1));
-        var pair = session(admin(), checked);
+        var admin = enrolled();
+        var pair = session(admin.user(), checked);
 
-        var changed = call(HttpMethod.PUT, "/api/user/password", pair.accessToken(), Map.of("currentPassword", PASSWORD, "newPassword", NEXT), null);
+        var changed = call(HttpMethod.PUT, "/api/user/password", pair.accessToken(), Map.of("currentPassword", PASSWORD, "newPassword", NEXT, "code", appCode(admin.id())), null);
 
         assertEquals(200, changed.status(), changed.body().toString());
         String access = changed.text("accessToken"), next = changed.text("refreshToken");
@@ -400,12 +401,13 @@ class AdminTwoFactorHttpTest {
 
     /** ApiException으로 거절하면 noRollbackFor가 비밀번호만 바뀐 채 커밋한다. */
     @Test void aSessionWithoutACheckIsNeverStartedForAnAdmin() throws Exception {
-        var admin = admin();
-        var pair = session(admin, ago(MINUTE));
+        var admin = enrolled();
+        var pair = session(admin.user(), ago(MINUTE));
+        var body = Map.<String, Object>of("currentPassword", PASSWORD, "newPassword", NEXT, "code", appCode(admin.id()));
 
-        assertThrows(IllegalStateException.class, () -> settings.password(admin.getId(), Map.of("currentPassword", PASSWORD, "newPassword", NEXT), null, 0, null));
+        assertThrows(IllegalStateException.class, () -> settings.password(admin.id(), body, null, 0, null));
 
-        assertEquals(admin.getPasswordHash(), users.findById(admin.getId()).orElseThrow().getPasswordHash());
+        assertEquals(admin.user().getPasswordHash(), users.findById(admin.id()).orElseThrow().getPasswordHash());
         assertNull(stored(pair.refreshToken()).get("rev_utc"));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM refresh_token", Integer.class));
     }
@@ -536,7 +538,7 @@ class AdminTwoFactorHttpTest {
         }
         refused(401, CHALLENGE_ENDED, post("/api/auth/2fa/verify", null, Map.of("code", appCode(admin.id()))));
 
-        assertEquals(200, call(HttpMethod.PUT, "/api/user/password", signed.text("accessToken"), Map.of("currentPassword", PASSWORD, "newPassword", NEXT), null).status());
+        assertEquals(200, call(HttpMethod.PUT, "/api/user/password", signed.text("accessToken"), Map.of("currentPassword", PASSWORD, "newPassword", NEXT, "code", freshCode(admin.id())), null).status());
         refused(401, CHALLENGE_ENDED, post("/api/auth/2fa/verify", null, Map.of("challenge", challenge, "code", freshCode(admin.id()))));
         String next = ok(login(admin.user(), NEXT, null)).text("challenge");
         String boss = session(admin(), ago(MINUTE)).accessToken();

@@ -37,8 +37,9 @@ public class SettingsService {
     private final LoginThrottleRepository throttles;
     private final AuthService auth;
     private final LoginSessionStore logins;
-    public SettingsService(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth, LoginSessionStore logins) {
-        this.store = store; this.users = users; this.encoder = encoder; this.passwords = passwords; this.tokens = tokens; this.throttles = throttles; this.auth = auth; this.logins = logins;
+    private final TwoFactorCodes codes;
+    public SettingsService(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth, LoginSessionStore logins, TwoFactorCodes codes) {
+        this.store = store; this.users = users; this.encoder = encoder; this.passwords = passwords; this.tokens = tokens; this.throttles = throttles; this.auth = auth; this.logins = logins; this.codes = codes;
     }
     public Map<String,Object> get(String user, String section) {
         section(section);
@@ -200,7 +201,7 @@ public class SettingsService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public Map.Entry<TokenPairResponse, String> password(String user, Map<String,Object> body, Long a2, long authVersion, String sid) {
-        FeatureInput.keys(body, Set.of("currentPassword", "newPassword"));
+        FeatureInput.keys(body, Set.of("currentPassword", "newPassword", "code", "recoveryCode"));
         UserEntity account = locked(user);
         // 잠금을 기다리는 사이 정지되거나 닫힌 계정에는 토큰을 주지 않는다
         if (!account.isActive()) throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
@@ -210,6 +211,7 @@ public class SettingsService {
         if (!passwordMatches(account, FeatureInput.text(body, "currentPassword"), "비밀번호 변경")) FeatureInput.fail("비밀번호가 맞지 않아요.");
         // requiredText는 앞뒤 공백을 잘라, 입력한 그대로는 로그인되지 않는 비밀번호를 저장하게 된다
         String password = FeatureInput.text(body, "newPassword"); passwords.validateOrThrow(password);
+        confirmCode(account, body); // 거절될 요청이 코드를 쓰지 않게 마지막에 본다
         account.changePassword(encoder.encode(password)); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC));
         return auth.startSession(account, UUID.randomUUID().toString(), a2); // 폐기한 뒤에 만들어야 새 토큰이 남는다
     }
@@ -231,6 +233,17 @@ public class SettingsService {
         }
         if (throttle.getFailCount() > 0) { throttle.recordSuccess(); throttles.save(throttle); }
         return true;
+    }
+    /**
+     * 2단계 인증을 쓰는 계정이면 앱 코드나 복구 코드도 확인한다(DEC-270). 쓰지 않는 계정이면 아무것도 하지 않는다.
+     * 부르는 쪽은 계정 행을 잠근 READ_COMMITTED 트랜잭션이고, 틀린 횟수가 남도록 오류 응답에도 커밋해야 한다(noRollbackFor). 코드를 쓰므로 다른 거절을 모두 끝낸 뒤에 부른다.
+     */
+    @Transactional(noRollbackFor = ApiException.class)
+    public void confirmCode(UserEntity account, Map<String,Object> body) {
+        if (!auth.needsTwoFactor(account)) return;
+        String code = FeatureInput.text(body, "code"), recoveryCode = FeatureInput.text(body, "recoveryCode");
+        if (code.isBlank() && recoveryCode.isBlank()) FeatureInput.fail("인증 앱 코드를 입력해 주세요");
+        codes.check(account, ThrottleKeyType.CODE_CHECK, code, recoveryCode);
     }
     public Map<String,Object> export(String user) {
         Map<String,Object> result = new LinkedHashMap<>();

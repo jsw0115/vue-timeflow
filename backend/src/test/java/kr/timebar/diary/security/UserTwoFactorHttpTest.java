@@ -1,4 +1,4 @@
-// 일반 사용자의 2단계 인증 켜기·바꾸기·끄기와, 등록한 뒤의 로그인·갱신·코드 확인을 실제 보안 필터·SQL 트랜잭션으로 검증한다(DEC-270).
+// 일반 사용자의 2단계 인증 켜기·바꾸기·끄기와, 등록한 뒤의 로그인·갱신·비밀번호 변경·탈퇴 신청의 코드 확인을 실제 보안 필터·SQL 트랜잭션으로 검증한다(DEC-270).
 package kr.timebar.diary.security;
 
 import tools.jackson.databind.JsonNode;
@@ -471,5 +471,81 @@ class UserTwoFactorHttpTest {
         String recorded = download + jdbc.queryForList("SELECT payload FROM feature_record", String.class);
         for (String value : secret) assertFalse(recorded.contains(value), "비밀 값이 기록에 남았다(길이 " + value.length() + ")");
         assertFalse(recorded.contains("otpauth"));
+    }
+
+    // --- 비밀번호 변경과 탈퇴 신청 ---
+
+    private static final String NEW_PASSWORD = "changed-pass-1", CODE_NEEDED = "인증 앱 코드를 입력해 주세요", WITHDRAWAL = "/api/user/withdrawal";
+    private Reply change(String access, Map<String, Object> proof) throws Exception {
+        var body = new java.util.HashMap<String, Object>(Map.of("currentPassword", PASSWORD, "newPassword", NEW_PASSWORD));
+        body.putAll(proof);
+        return call(HttpMethod.PUT, "/api/user/password", access, body);
+    }
+    private Reply withdraw(String access, Map<String, Object> proof) throws Exception {
+        var body = new java.util.HashMap<String, Object>(Map.of("password", PASSWORD));
+        body.putAll(proof);
+        return post(WITHDRAWAL, access, body);
+    }
+    private String hash(String user) { return users.findById(user).orElseThrow().getPasswordHash(); }
+    private boolean requested(String user) { return users.findById(user).orElseThrow().getWithdrawalRequestedUtc() != null; }
+
+    @Test void withoutAnAppThePasswordAloneIsEnough() throws Exception {
+        var user = member();
+        var changed = ok(change(session(user, null).accessToken(), Map.of()));
+        assertEquals(List.of("accessToken", "refreshToken"), changed.keys());
+        var other = member();
+        ok(withdraw(session(other, null).accessToken(), Map.of()));
+        assertTrue(requested(other.getId()));
+    }
+
+    @Test void changingThePasswordNeedsTheCode() throws Exception {
+        var me = enrolled();
+        long checkedAt = ago(Duration.ofDays(3));
+        String access = session(me.user(), checkedAt).accessToken(), before = hash(me.id()), code = appCode(me.id());
+        refused(400, CODE_NEEDED, change(access, Map.of()));
+        refused(400, null, change(access, Map.of("code", code, "recoveryCode", me.codes().get(0))));
+        refused(400, null, change(access, Map.of("code", wrongCode(me.id()))));
+        assertEquals(List.of(1, 0), List.of(failures("CODE_CHECK", me.id()), failures("PASSWORD", me.id())));
+        refused(400, null, change(access, Map.of("code", code, "newPassword", "short"))); // 규칙에 맞지 않는 새 비밀번호는 코드를 쓰지 않는다
+        assertEquals(before, hash(me.id()));
+
+        var done = ok(change(access, Map.of("code", code)));
+
+        assertNotEquals(before, hash(me.id()));
+        assertEquals(checkedAt, a2(done.text("accessToken")), "확인 시각은 요청한 토큰의 것이다");
+        assertEquals(List.of(200, 401), List.of(profile(done.text("accessToken")), profile(access)));
+    }
+
+    @Test void aRecoveryCodeAlsoConfirmsAPasswordChange() throws Exception {
+        var me = enrolled();
+        ok(change(signedIn(me), Map.of("recoveryCode", me.codes().get(0))));
+        assertEquals(9, twoFactor.recoveryLeft(me.id()));
+        refused(400, WRONG_RECOVERY, withdraw(signedIn(me), Map.of("password", NEW_PASSWORD, "recoveryCode", me.codes().get(0))));
+    }
+
+    @Test void withdrawingNeedsTheCodeOnce() throws Exception {
+        var me = enrolled();
+        String access = signedIn(me);
+        refused(400, CODE_NEEDED, withdraw(access, Map.of()));
+        refused(400, null, withdraw(access, Map.of("code", wrongCode(me.id()))));
+        assertEquals(1, failures("CODE_CHECK", me.id()), "틀린 횟수는 오류 응답에도 남는다");
+        assertFalse(requested(me.id()));
+
+        var first = ok(withdraw(access, Map.of("code", appCode(me.id()))));
+        assertTrue(requested(me.id()));
+        assertEquals(first.data(), ok(withdraw(access, Map.of())).data(), "이미 신청했으면 코드 없이 처음 시각을 준다");
+    }
+
+    /** 남는 최고 관리자가 없어 거절된 신청은 코드를 쓰지 않는다. */
+    @Test void anAdministratorNeedsTheCodeWhileTheSwitchIsOn() throws Exception {
+        var me = enrolled();
+        jdbc.update("UPDATE users SET role='ADMIN' WHERE id=?", me.id());
+        String access = signedIn(me), code = appCode(me.id());
+        refused(400, CODE_NEEDED, change(access, Map.of()));
+        refused(409, null, withdraw(access, Map.of("code", code)));
+        access = ok(change(access, Map.of("code", code))).text("accessToken");
+
+        properties.setEnabled(false);
+        ok(call(HttpMethod.PUT, "/api/user/password", access, Map.of("currentPassword", NEW_PASSWORD, "newPassword", PASSWORD)));
     }
 }
