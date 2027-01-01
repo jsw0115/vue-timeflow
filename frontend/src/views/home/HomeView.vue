@@ -16,7 +16,7 @@ import RoutineUnread from '../routines/RoutineUnread.vue'
 import AppIcon from '../../components/icons/AppIcon.vue'
 import DayTimeline from '../../features/planner/DayTimeline.vue'
 import PlanActualSummary from '../../features/planner/PlanActualSummary.vue'
-import { eventsOn, nowMinutes, recordingOn, useDayData, useNow } from '../../features/planner/dayData.js'
+import { eventsOn, nowMinutes, planGaps, recordingOn, useDayData, useNow } from '../../features/planner/dayData.js'
 import { wallClock } from '../../features/quickInput/parseQuickInput.mjs'
 import { useRecording } from '../../features/recording/useRecording.js'
 import { clockText } from '../../features/recording/timer.mjs'
@@ -77,6 +77,7 @@ const retryDay = () => Promise.all([dayFailed.value && dayBoundary.load(), retry
 // 모르는 쪽이 있으면 시간표도 없다고 말하지 않는다. 실제만 볼 때는 계획을 못 읽은 것과 상관없다
 const unknown = (state) => state === 'loading' || state === 'error'
 const timelineUnknown = computed(() => unknown(actualState.value) || (filter.value !== 'actual' && unknown(planState.value)))
+const gaps = computed(() => (timelineUnknown.value ? [] : planGaps({ date: date.value, events: dayEvents.value, records: dayRecords.value, recording: live.value.recording })))
 const recordingShell = inject('recordingShell', null)
 const recordTitle = ref(tr('실제 기록'))
 const recordInput = ref(null)
@@ -242,7 +243,7 @@ function onDrop(id) {
         <!-- 못 읽은 이유와 다시 시도. 이 화면은 쓰던 내용을 보관하지 않으므로 TbStateView 기본 본문(쓴 내용 보존 약속)을 쓰지 않는다 -->
         <TbStateView v-if="noticeTitle" ref="planError" state="error" :title="noticeTitle" :body="retrying ? tr('불러오는 중') : tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: retryNotice }" />
         <TbSegmented v-model="filter" :options="FILTERS" :label="tr('타임라인에 보일 기록')" />
-        <DayTimeline ref="timeline" :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :recording="live.recording" :now-ms="live.nowMs" :filter="filter" :loading="timelineUnknown" full-day />
+        <DayTimeline ref="timeline" :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :recording="live.recording" :now-ms="live.nowMs" :filter="filter" :loading="timelineUnknown" :gaps="gaps" full-day />
       </section>
 
       <div class="today-side">

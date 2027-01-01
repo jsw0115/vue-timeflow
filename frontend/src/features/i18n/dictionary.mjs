@@ -4008,6 +4008,7 @@ export const EN = {
   "계획: {from}–{to} {title}": "Plan: {from}–{to} {title}",
   "계획 블록: {from}–{to} {title}": "Plan block: {from}–{to} {title}",
   "실제: {from}–{to} {title}, {length}": "Actual: {from}–{to} {title}, {length}",
+  "{label}, 열기": "{label}, open",
   "기록 중: {title}, {time} 경과": "Recording: {title}, {time} so far",
   "일시정지: {title}, {time} 경과": "Paused: {title}, {time} so far",
   "실제": "Actual",

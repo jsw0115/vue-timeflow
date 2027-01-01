@@ -3,8 +3,8 @@ import test, { before, after, afterEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parse } from '@vue/compiler-sfc'
-import { effectScope, nextTick, ref } from 'vue'
-import { drawn, load, render, startSsr, stopSsr } from './helpers/ssr.mjs'
+import { effectScope, h as el, nextTick, ref } from 'vue'
+import { drawn, load, mount, render, startSsr, stopSsr } from './helpers/ssr.mjs'
 
 const DT = 'features/planner/DayTimeline.vue', DAY = '2026-12-18'
 const read = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
@@ -30,7 +30,7 @@ const draw = async ({ recording, pending = null, now, ...props }) => (await rend
 
 test('a running record is drawn from start to now with its label', async () => {
   const h = await draw({ recording: running(), now: ms('10:25') })
-  assert.match(h, /<li class="tl-item tl-recording"/); assert.match(h, /<span class="sr-only">기록 중: 자료 정리, 25분 경과<\/span>/)
+  assert.match(h, /<li class="tl-item tl-recording"/); assert.match(h, /<span class="sr-only">기록 중: 자료 정리, 25분 경과, 열기<\/span>/)
   assert.match(h, /aria-hidden="true"><small class="tl-tag">기록 중<\/small><b>자료 정리<\/b>/)
   near(number(h, 'start'), 10 / 24 * 100); near(number(h, 'span'), Math.max(2, 25 / 1440 * 100))
   assert.doesNotMatch(await render(DT, { date: DAY, fullDay: true }), /tl-recording/)
@@ -89,11 +89,12 @@ test('now earlier than the start still draws one line', async () => {
 })
 
 /** 살아 있는 화면으로 그린다. set은 부모처럼 속성을 바꾸고, back은 화면이 다시 보이게 한다. */
+const Link = { props: ['to'], render() { return el('a', { to: this.to }, this.$slots.default()) } }
 async function live(props, now = at('10:00')) {
   const heard = {}
   globalThis.document = { body: {}, activeElement: null, visibilityState: 'visible', addEventListener(type, run) { heard[type] = run }, removeEventListener(type) { delete heard[type] } }
   await load(DT); mock.timers.enable({ apis: ['Date'], now: Date.parse(now) })
-  view = await drawn(DT, { date: DAY, fullDay: true, nowMinutes: 600, nowMs: Date.parse(now), ...props })
+  view = await drawn(DT, { date: DAY, fullDay: true, nowMinutes: 600, nowMs: Date.parse(now), ...props }, { RouterLink: Link })
   await nextTick()
   const line = () => view.find('div').find((el) => el.class === 'tl-now')
   return {
@@ -190,4 +191,89 @@ test('both views pass the running record through recordingOn', () => {
     assert.match(source, /recordingOn\(\{ date: \w+\.value, recording: recording\.value, pending: pending\.value, now: now\.value \}\)/, file)
     assert.match(source, /<DayTimeline[^>]*:recording="live\.recording" :now-ms="live\.nowMs"/, file)
   }
+})
+
+const meeting = { id: 'e1', sourceId: 'e1', occurrenceKey: 'e1:' + DAY, title: '기획 회의', startDate: DAY, startTime: '09:00', endDate: DAY, endTime: '10:30', recurrence: { frequency: 'daily' } }
+const block = { id: 'b1', title: '보고서', date: DAY, startTime: '13:00', endTime: '14:00' }
+const done = { id: 'd1', title: '기획 회의', state: 'COMPLETED', startedAt: at('09:10'), endedAt: at('10:20'), pauses: [] }
+const gap = { key: meeting.occurrenceKey, title: '기획 회의', minutes: -20, lastRecordId: 'd1' }
+
+test('event, actual and running blocks are links, plan blocks are not', async () => {
+  const h = await draw({ recording: running({ startedAt: at('11:00') }), now: ms('11:30'), events: [meeting], blocks: [block], records: [done] })
+  const items = h.match(/<li[\s\S]*?<\/li>/g)
+  const href = (text) => items.find((item) => item.includes(text)).match(/<a href="([^"]*)"/)?.[1]?.replaceAll('&amp;', '&')
+  assert.equal(href('계획: 09:00'), `/events?id=e1&occurrence=${DAY}`)
+  assert.equal(href('실제: 09:10'), `/planner/daily?date=${DAY}&recording=d1`)
+  assert.equal(href('기록 중: 자료 정리'), `/planner/daily?date=${DAY}&recording=r1`)
+  assert.equal(href('계획 블록: 13:00'), undefined)
+})
+
+test('link names end with 열기 and the visible text stays hidden from assistive tech', async () => {
+  const h = await draw({ recording: null, now: ms('11:30'), events: [meeting], blocks: [block], records: [done] })
+  assert.match(h, /<a [^>]*><span class="sr-only">계획: 09:00–10:30 기획 회의, 열기<\/span><span class="tl-text" aria-hidden="true">/)
+  assert.match(h, /<span class="sr-only">실제: 09:10–10:20 기획 회의, 1시간 10분, 열기<\/span>/)
+  assert.match(h, /<span class="sr-only">계획 블록: 13:00–14:00 보고서<\/span>/)
+})
+
+test('the gap list is under the box, hidden from assistive tech, and the last block reads it', async () => {
+  const h = await draw({ recording: null, now: ms('11:30'), events: [meeting], records: [done], gaps: [gap] })
+  assert.match(h, /<ul class="tl-gaps"><li aria-hidden="true">기획 회의: 계획보다 20분 적어요<\/li><\/ul><\/div>$/)
+  assert.match(h, /1시간 10분, 계획보다 20분 적어요, 열기<\/span>/); assert.match(h, /계획: 09:00–10:30 기획 회의, 열기/)
+  const more = await draw({ recording: null, now: ms('11:30'), records: [done], gaps: [{ ...gap, minutes: 75 }] }), same = await draw({ recording: null, now: ms('11:30'), records: [done], gaps: [{ ...gap, minutes: 0 }] })
+  assert.match(more, /기획 회의: 계획보다 1시간 15분 많아요/); assert.match(same, /기획 회의: 계획한 시간과 같아요/)
+  assert.doesNotMatch(await draw({ recording: null, now: ms('11:30'), records: [done] }), /tl-gaps/)
+})
+
+test('a gap whose block is outside the visible hours is read from the list', async () => {
+  const early = { ...done, startedAt: at('06:00'), endedAt: at('07:10') }
+  const h = await draw({ recording: null, now: ms('11:30'), fullDay: false, records: [early], gaps: [gap] })
+  assert.match(h, /<ul class="tl-gaps"><li>기획 회의: 계획보다 20분 적어요<\/li>/)
+})
+
+test('the plan filter hides gaps', async () => {
+  const props = { recording: null, now: ms('11:30'), events: [meeting], records: [done], gaps: [gap] }
+  assert.doesNotMatch(await draw({ ...props, filter: 'plan' }), /적어요|tl-gaps/); assert.match(await draw({ ...props, filter: 'actual' }), /tl-gaps/)
+})
+
+test('a modified click does not move focus', async () => {
+  const opened = [], s = await live({ recording: running(), now: at('10:00'), events: [meeting], records: [done], onOpenRecord: (id) => opened.push(id) })
+  const press = (key, more = {}) => s.items().find((li) => li.kids.some((a) => a.to?.query?.recording === key || a.to === key)).kids.find((a) => a.tag === 'a').on.click({ button: 0, ...more })
+  for (const key of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) press('d1', { [key]: true })
+  press('d1', { button: 1 }); assert.deepEqual(opened, [])
+  press('d1'); press('r1'); assert.deepEqual(opened, ['d1', 'r1'])
+  press(`/events?id=e1&occurrence=${DAY}`); assert.deepEqual(opened, ['d1', 'r1'], '일정은 그 화면으로 갈 뿐이다')
+})
+
+const DAILY = 'views/planner/PlannerDailyView.vue'
+test('pressing the same record block twice focuses the detail title both times', async () => {
+  const { useRecording } = await load('features/recording/useRecording.js'), { records } = useRecording(), before = records.value
+  try {
+    records.value = [done]
+    const { vm, html } = await mount(DAILY, {}, `/planner/daily?date=${DAY}&recording=d1`), moved = []
+    assert.match(html, /<section class="record-detail"[^>]*><h3 tabindex="-1"[^>]*>기획 회의<\/h3>/)
+    vm.detailTitle = { scrollIntoView: () => moved.push('scroll'), focus: () => moved.push('focus') }
+    vm.showDetail(); assert.deepEqual(moved, [], '목록이나 다른 화면에서 온 이동은 옮기지 않는다')
+    for (let i = 0; i < 2; i += 1) { vm.wanted = 'd1'; vm.showDetail(); vm.showDetail() }
+    assert.deepEqual(moved, ['scroll', 'focus', 'scroll', 'focus'])
+    vm.wanted = 'other'; vm.showDetail(); assert.equal(moved.length, 4, '주소가 아직 바뀌지 않았다'); assert.equal(vm.wanted, 'other')
+  } finally { records.value = before }
+  const source = read(DAILY)
+  assert.match(source, /<DayTimeline[^>]*@open-record="wanted = \$event"/); assert.match(source, /watch\(\[wanted, selectedRecord\], showDetail, \{ flush: 'post' \}\)/)
+})
+
+test('both views pass gaps only when everything is read', () => {
+  for (const file of ['views/home/HomeView.vue', DAILY]) {
+    assert.match(read(file), /const gaps = computed\(\(\) => \(timelineUnknown\.value \? \[\] : planGaps\(\{ date: \w+\.value, events: dayEvents\.value, records: dayRecords\.value, recording: live\.value\.recording \}\)\)\)/, file)
+    assert.match(read(file), /<DayTimeline[^>]*:gaps="gaps"/, file)
+  }
+})
+
+test('styles: the link fills the block, its focus ring is drawn inside in the text colour, and a focused block comes forward', () => {
+  const css = parse(read(DT)).descriptor.styles.map((s) => s.content).join('\n')
+  assert.match(css, /\n\.tl-item:focus-within\s*\{\s*z-index:\s*1;?\s*\}/)
+  // 실제 블록은 잉크 바탕이라 잉크 선이 보이지 않는다
+  assert.match(css, /\n\.tl-link:focus\s*\{[^}]*outline:\s*2px solid currentColor;[^}]*outline-offset:\s*calc\(var\(--sp-2\) \* -1\)/)
+  assert.match(css, /\n\.tl-link:focus:not\(:focus-visible\)\s*\{\s*outline:\s*none/); assert.match(css, /\n\[data-pointer="mouse"\] \.tl-link:focus\s*\{\s*outline:\s*none/)
+  const gaps = css.match(/\n\.tl-gaps\s*\{([^}]*)\}/)[1]
+  assert.match(gaps, /color:\s*var\(--c-muted\)/); assert.match(gaps, /overflow-wrap:\s*anywhere/)
 })

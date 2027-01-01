@@ -4,6 +4,7 @@ import { events as allEvents, eventStore } from '../../store/appState'
 import { eventOccurrences } from '../../utils/recurrence.mjs'
 import { addDays, instantAt, wallClock } from '../quickInput/parseQuickInput.mjs'
 import { useRecording } from '../recording/useRecording.js'
+import { recordingSeconds } from '../recording/recordingClient.mjs'
 import { dayBoundary, dayRange } from '../records/dayBoundary.mjs'
 import { session } from '../auth/session.js'
 import { apiRequest } from '../auth/apiRequest.js'
@@ -66,6 +67,22 @@ export function dayTotals({ date, events, blocks, records }) {
     plan: minutesIn(day, [...events.filter((event) => event.origin !== 'demo').map(eventSpan), ...blocks.map(blockSpan)]),
     actual: minutesIn(day, records.flatMap(activeSpans)),
   }
+}
+
+/**
+ * 일정에서 시작한 그날 기록의 합계와 그 회차 전체 시간의 차이(실제 - 계획, 분). 저장된 원본 연결로만 잇고 하루 경계로 자르지 않는다(DEC-315).
+ * 어느 회차의 기록인지 모르거나(그날 회차가 둘 이상) 아직 기록 중이면 비교하지 않는다. lastRecordId는 더한 기록 중 가장 늦게 시작한 것이다.
+ */
+export function planGaps({ date, events, records, recording }) {
+  const day = accountDay(date), ids = events.map((event) => String(event.sourceId ?? event.id)), startOf = (row) => Date.parse(row.startedAt)
+  return events.flatMap((event, index) => {
+    const id = ids[index], mine = (row) => row?.sourceKind === 'schedule' && String(row.sourceId) === id
+    const own = records.filter((row) => mine(row) && startOf(row) >= day.start && startOf(row) < day.end)
+    if (event.origin === 'demo' || !own.length || mine(recording) || ids.filter((other) => other === id).length > 1) return []
+    const { start, end } = eventSpan(event), seconds = own.reduce((sum, row) => sum + recordingSeconds(row), 0)
+    const last = own.reduce((a, b) => (startOf(b) > startOf(a) ? b : a))
+    return [{ key: event.occurrenceKey, title: event.title, minutes: Math.floor((seconds - (end - start) / 1000) / 60), lastRecordId: last.id }]
+  })
 }
 
 /** 화면이 떠 있는 동안 30초마다 바뀌는 지금 시각(밀리초). 타이머는 마운트한 뒤에만 돈다(서버 렌더에서 남지 않는다) */

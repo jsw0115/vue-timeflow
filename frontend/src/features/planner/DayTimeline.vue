@@ -4,7 +4,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { dayBoundary } from '../records/dayBoundary.mjs'
 import { wallClock } from '../quickInput/parseQuickInput.mjs'
 import { recordingSeconds } from '../recording/recordingClient.mjs'
-import { formatMinutes } from '../stats/statsClient.mjs'
+import { formatMinutes, gapText } from '../stats/statsClient.mjs'
+import { occurrenceLink } from '../../utils/recurrence.mjs'
 import { tr } from '../../store/locale'
 
 const props = defineProps({
@@ -21,7 +22,11 @@ const props = defineProps({
   fullDay: { type: Boolean, default: false },
   // 실제 기록을 아직 못 읽었으면 비어 있다고 말하지 않는다(서버 사실만 보인다)
   loading: { type: Boolean, default: false },
+  // 일정과 거기서 시작한 기록의 차이(dayData의 planGaps). 모르는 것이 있으면 화면이 비워 넘긴다
+  gaps: { type: Array, default: () => [] },
 })
+// 이 화면에서 누른 기록 블록. 주소가 그대로여도(같은 블록을 다시 누름) 플래너 일간이 상세로 옮긴다
+const emit = defineEmits(['open-record'])
 
 const startHour = computed(() => dayBoundary.state.startHour)
 // 자리는 계정 시간대의 벽시계로 잡는다(값은 UTC 필드로 읽는다). 서머타임이 없는 눈금이라 시각 글자와 어긋나지 않는다
@@ -45,15 +50,18 @@ const view = computed(() => {
   const { start: begin, end } = range.value
   const rows = []
   let outside = 0
-  const add = (key, kind, from, to, title, label, extra = '', demo = false) => {
+  const recordLink = (id) => ({ path: '/planner/daily', query: { date: props.date, recording: id } })
+  const gapOf = new Map(props.gaps.map((gap) => ['r:' + gap.lastRecordId, gapText(gap.minutes, tr)]))
+  const add = (key, kind, from, to, title, label, { extra = '', demo = false, link, record } = {}) => {
     const s = Math.max(begin, from), f = Math.min(end, to)
     // 0분 기록(시작 = 끝)은 범위 안이면 최소 높이로 그린다. 하루 시작에 꼭 맞춰 끝난 앞날 기록은 0분이 아니므로 빠진다
     if (!(f > s || (to === from && from >= begin && from < end))) { outside += 1; return }
-    rows.push({ key, kind, from, title, label, extra, demo, style: { '--tl-start': ((s - begin) / (end - begin)) * 100 + '%', '--tl-span': Math.max(2, ((f - s) / (end - begin)) * 100) + '%' } })
+    const said = gapOf.has(key) ? label + ', ' + gapOf.get(key) : label
+    rows.push({ key, kind, from, title, label: link ? tr('{label}, 열기', { label: said }) : said, extra, demo, link, record, style: { '--tl-start': ((s - begin) / (end - begin)) * 100 + '%', '--tl-span': Math.max(2, ((f - s) / (end - begin)) * 100) + '%' } })
   }
   if (showPlan.value) {
     // 로그아웃 시연 기본 일정(origin 'demo')은 "예시"로 표시한다(P7)
-    for (const e of props.events) { const from = wall(e.startDate, e.startTime), to = wall(e.endDate, e.endTime), demo = e.origin === 'demo'; add('e:' + e.occurrenceKey, 'plan', from, to, e.title, tr(demo ? '계획(예시): {from}–{to} {title}' : '계획: {from}–{to} {title}', { from: e.startTime, to: e.endTime, title: e.title }), '', demo) }
+    for (const e of props.events) { const from = wall(e.startDate, e.startTime), to = wall(e.endDate, e.endTime), demo = e.origin === 'demo'; add('e:' + e.occurrenceKey, 'plan', from, to, e.title, tr(demo ? '계획(예시): {from}–{to} {title}' : '계획: {from}–{to} {title}', { from: e.startTime, to: e.endTime, title: e.title }), { demo, link: occurrenceLink(e) }) }
     for (const b of props.blocks) {
       add('b:' + b.id, 'block', wall(b.date, b.startTime), wall(b.date, b.endTime), b.title, tr('계획 블록: {from}–{to} {title}', { from: b.startTime, to: b.endTime, title: b.title }))
     }
@@ -63,19 +71,25 @@ const view = computed(() => {
       const zone = dayBoundary.state.timeZone
       const from = wallClock(Date.parse(r.startedAt), zone), to = wallClock(Date.parse(r.endedAt), zone), length = formatMinutes(Math.floor(recordingSeconds(r) / 60), tr)
       // 시계를 되돌리는 시간의 기록은 벽시계 끝이 시작보다 이를 수 있어 자리는 시작에서 멈춘다
-      add('r:' + r.id, 'actual', from, Math.max(from, to), r.title, tr('실제: {from}–{to} {title}, {length}', { from: hhmm(from), to: hhmm(to), title: r.title, length }), length)
+      add('r:' + r.id, 'actual', from, Math.max(from, to), r.title, tr('실제: {from}–{to} {title}, {length}', { from: hhmm(from), to: hhmm(to), title: r.title, length }), { extra: length, link: recordLink(r.id), record: r.id })
     }
     const live = props.recording
     // 끝낸 기록과 키가 같아 종료하면 같은 항목이 실제 블록으로 바뀐다. 목록이 먼저 끝낸 기록을 받았으면 그쪽만 그린다
     if (live && !props.records.some((r) => r.id === live.id)) {
       const zone = dayBoundary.state.timeZone, from = wallClock(Date.parse(live.startedAt), zone)
       const time = formatMinutes(Math.floor(recordingSeconds(live, props.nowMs) / 60), tr)
-      add('r:' + live.id, 'recording', from, Math.max(from, wallClock(props.nowMs, zone)), live.title, tr(live.state === 'PAUSED' ? '일시정지: {title}, {time} 경과' : '기록 중: {title}, {time} 경과', { title: live.title, time }))
+      add('r:' + live.id, 'recording', from, Math.max(from, wallClock(props.nowMs, zone)), live.title, tr(live.state === 'PAUSED' ? '일시정지: {title}, {time} 경과' : '기록 중: {title}, {time} 경과', { title: live.title, time }), { link: recordLink(live.id), record: live.id })
     }
   }
   return { items: rows.sort((a, b) => a.from - b.from), outside }
 })
 const items = computed(() => view.value.items)
+// 차이는 블록 높이와 상관없이 읽히게 상자 아래에 한 줄씩 둔다. 같은 말을 읽어 줄 블록이 그려져 있을 때만 화면 읽기에서 숨긴다
+const gapLines = computed(() => (showActual.value ? props.gaps : []).map((gap) => ({ key: gap.key, text: gap.title + ': ' + gapText(gap.minutes, tr), read: items.value.some((item) => item.record === gap.lastRecordId) })))
+/** 새 탭·새 창으로 여는 누름은 이 화면의 일이 아니다 */
+function openRecord(event, id) {
+  if (id && !event.button && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) emit('open-record', id)
+}
 // 그린 항목이 없을 때의 문구. 범위 밖에 있으면 그 수를, 필터가 한 종류만 보이면 그 종류만 없다고 말한다
 const emptyText = computed(() => {
   if (view.value.outside) return tr('보이는 시간 밖에 {n}개가 있어요', { n: view.value.outside })
@@ -136,8 +150,10 @@ watch(() => [props.date, props.fullDay], scrollToNow)
         <div class="tl-body">
           <ol class="tl-items" :aria-label="tr('시작 시각 순 계획과 실제 기록')">
             <li v-for="item in items" :key="item.key" :class="KIND_CLASS[item.kind]" :style="item.style" :data-grow="item.kind === 'recording' && growing ? '' : undefined" @animationend="growing = false">
-              <span class="sr-only">{{ item.label }}</span>
-              <span class="tl-text" aria-hidden="true"><small v-if="item.kind === 'block'" class="tl-tag">{{ tr('블록') }}</small><small v-if="item.kind === 'recording'" class="tl-tag">{{ recording.state === 'PAUSED' ? tr('일시정지') : tr('기록 중') }}</small><small v-if="item.demo" class="tl-tag">{{ tr('예시') }}</small><b>{{ item.title }}</b><small v-if="item.extra" class="tl-length">{{ item.extra }}</small></span>
+              <component :is="item.link ? 'RouterLink' : 'div'" class="tl-box" :class="{ 'tl-link': item.link }" :to="item.link" @click="openRecord($event, item.record)">
+                <span class="sr-only">{{ item.label }}</span>
+                <span class="tl-text" aria-hidden="true"><small v-if="item.kind === 'block'" class="tl-tag">{{ tr('블록') }}</small><small v-if="item.kind === 'recording'" class="tl-tag">{{ recording.state === 'PAUSED' ? tr('일시정지') : tr('기록 중') }}</small><small v-if="item.demo" class="tl-tag">{{ tr('예시') }}</small><b>{{ item.title }}</b><small v-if="item.extra" class="tl-length">{{ item.extra }}</small></span>
+              </component>
             </li>
           </ol>
           <p v-if="!items.length && !loading" class="tl-empty">{{ emptyText }}</p>
@@ -146,6 +162,7 @@ watch(() => [props.date, props.fullDay], scrollToNow)
         <div v-if="now" :key="pulse" class="tl-now" :data-pulse="pulse > 0 ? '' : undefined" aria-hidden="true" :style="now.style"><span class="tl-now-time">{{ now.text }}</span></div>
       </div>
     </div>
+    <ul v-if="gapLines.length" class="tl-gaps"><li v-for="line in gapLines" :key="line.key" :aria-hidden="line.read ? 'true' : undefined">{{ line.text }}</li></ul>
   </div>
 </template>
 
@@ -174,11 +191,19 @@ watch(() => [props.date, props.fullDay], scrollToNow)
 .tl-items { margin: 0; padding: 0; list-style: none; }
 .tl-item {
   position: absolute; top: var(--tl-start); height: var(--tl-span); left: var(--sp-4); right: var(--sp-4);
-  display: flex; align-items: flex-start; min-height: var(--sp-4); padding: var(--sp-2) var(--sp-8);
+  display: flex; min-height: var(--sp-4);
   border-radius: var(--r-4); overflow: hidden;
   font-size: var(--t-label-size); line-height: var(--t-label-line);
   transition: background-color var(--dur-state) var(--ease-standard), border-color var(--dur-state) var(--ease-standard), color var(--dur-state) var(--ease-standard);
 }
+/* 링크가 블록을 가득 채운다. 포커스 선은 잘리지 않게 안쪽에, 잉크 채움 위에서도 보이게 글자색으로 그린다 */
+.tl-box { flex: 1 1 auto; min-width: 0; padding: var(--sp-2) var(--sp-8); color: inherit; text-decoration: none; }
+.tl-item:focus-within { z-index: 1; }
+.tl-link:focus { outline: 2px solid currentColor; outline-offset: calc(var(--sp-2) * -1); border-radius: var(--r-4); }
+.tl-link:focus:not(:focus-visible) { outline: none; }
+[data-pointer="mouse"] .tl-link:focus { outline: none; }
+[data-theme="contrast"] .tl-link:focus-visible { outline-width: calc(var(--sp-2) + 1px); outline-offset: calc(var(--sp-2) * -1 - 1px); }
+@media (hover: hover) { .tl-link:hover b { text-decoration: underline; } }
 /* 모두 보기: 계획은 왼쪽 줄, 실제는 오른쪽 줄. 하나만 보면 전체 폭 */
 .tl[data-filter="all"] .tl-plan { right: calc(50% + var(--sp-2)); }
 .tl[data-filter="all"] .tl-actual, .tl[data-filter="all"] .tl-recording { left: calc(50% + var(--sp-2)); }
@@ -200,6 +225,8 @@ watch(() => [props.date, props.fullDay], scrollToNow)
 .tl-text b { font-weight: var(--t-body-strong-weight); }
 .tl-tag, .tl-length { font-size: var(--t-caption-size); line-height: var(--t-caption-line); font-variant-numeric: tabular-nums; }
 .tl-tag { color: var(--c-muted); }
+/* 차이는 탓하지 않는 중립 글자다(DESIGN.md 1장 P6) */
+.tl-gaps { display: grid; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; color: var(--c-muted); font-size: var(--t-label-size); line-height: var(--t-label-line); overflow-wrap: anywhere; }
 .tl-empty { position: absolute; top: var(--sp-8); left: var(--sp-12); right: var(--sp-12); margin: 0; color: var(--c-muted); font-size: var(--t-label-size); line-height: var(--t-label-line); }
 /* 지금선 = 2px 신호색 + 원형 머리 + 시각. 실제 채움을 지날 때 구분되게 위아래 1px canvas 띠(모든 모드) */
 .tl-now {
