@@ -102,6 +102,8 @@ class ApplicationStartupTest {
             while ((registry.find("http.server.requests").tag("uri", "/actuator/health").timer() == null || requestCount(registry) < before + 2)
                     && System.nanoTime() < deadline) Thread.sleep(20);
             assertNotNull(registry.find("http.server.requests").tag("uri", "/actuator/health").timer());
+            // 구간 설정이 바인딩되지 않으면 오류 없이 구간이 0개가 된다
+            assertEquals(11, registry.find("http.server.requests").tag("uri", "/actuator/health").timer().takeSnapshot().histogramCounts().length);
             assertEquals(before + 2, requestCount(registry));
         }
     }

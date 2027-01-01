@@ -75,7 +75,7 @@ class SuperAdminConcurrencyTest {
     }
 
     @Test void deletingWhileAnotherIsDemotedLeavesOneSuperAdmin() throws Exception {
-        assertEquals("CONFLICT", overlapped(as(leavingA, () -> admin.updateRoles(stayingX.getId(), NO_ROLES)), as(leavingB, () -> admin.deleteUser(stayingY.getId()))));
+        assertEquals("CONFLICT", overlapped(as(leavingA, () -> admin.updateRoles(stayingX.getId(), NO_ROLES)), as(leavingB, () -> admin.updateUser(stayingY.getId(), Map.of("status", "DELETED", "currentPassword", "right-pass-1")))));
         assertEquals(1, staying());
     }
 

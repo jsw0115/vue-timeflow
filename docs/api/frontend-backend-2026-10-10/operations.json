@@ -1066,6 +1066,18 @@
             "maxMs": {
               "type": "integer",
               "minimum": 0
+            },
+            "recentCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "medianMs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "p95Ms": {
+              "type": "integer",
+              "minimum": 0
             }
           },
           "required": [
@@ -1073,7 +1085,10 @@
             "serverErrors",
             "unavailable",
             "averageMs",
-            "maxMs"
+            "maxMs",
+            "recentCount",
+            "medianMs",
+            "p95Ms"
           ],
           "additionalProperties": false
         }
@@ -1518,31 +1533,11 @@
         "currentPassword"
       ],
       "additionalProperties": false,
-      "description": "최고 관리자만 만든다. 역할은 만든 뒤 PUT /api/admin/users/{id}/roles로 준다(S1). password는 새 계정의 비밀번호다. currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다."
+      "description": "최고 관리자만 만든다. 역할은 만든 뒤 PUT /api/admin/users/{id}/roles로 준다(S1). password는 새 계정의 비밀번호다. currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다."
     },
     "responseSchema": {
       "$ref": "#/components/schemas/AdminUser"
     },
-    "externalBoundary": false
-  },
-  {
-    "method": "DELETE",
-    "route": "/api/admin/users/{id}",
-    "parameters": [
-      {
-        "name": "id",
-        "type": "String",
-        "location": "path",
-        "required": true
-      }
-    ],
-    "status": 204,
-    "responseType": "void",
-    "controller": "AdminController",
-    "kind": "서비스 연결",
-    "implementationStatus": "서비스 연결 · 검증 범위 별도",
-    "public": false,
-    "responseSchema": {},
     "externalBoundary": false
   },
   {
@@ -1612,7 +1607,7 @@
       },
       "required": [],
       "additionalProperties": false,
-      "description": "정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다."
+      "description": "정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때와 계정을 삭제할 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, DEC-420, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 삭제한 계정은 최고 관리자가 자료를 지우기 전에 ACTIVE로만 바꾼다. 닉네임 변경·재삭제·정지는 409다. 탈퇴로 닫힌 계정은 저장된 상태와 상관없이 ACTIVE로 바꿀 수 없다(409). 되살린 계정은 일반 계정이며 역할은 다시 준다. status 없이 nickname만 보내면 상태와 로그인은 그대로다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다."
     },
     "responseSchema": {
       "$ref": "#/components/schemas/AdminUser"
@@ -1733,7 +1728,7 @@
         "currentPassword"
       ],
       "additionalProperties": false,
-      "description": "최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1). 역할을 더하든 빼든 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·계정 만들기·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다."
+      "description": "최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1). 역할을 더하든 빼든 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·계정 만들기·계정 삭제·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다."
     },
     "responseSchema": {
       "$ref": "#/components/schemas/AdminUser"
@@ -16152,6 +16147,264 @@
         "holidayYears"
       ],
       "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/work/handovers",
+    "parameters": [
+      {
+        "name": "page",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "0"
+      },
+      {
+        "name": "size",
+        "type": "int",
+        "location": "query",
+        "required": false,
+        "default": "20"
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/WORK_HANDOVERResponse"
+          },
+          "maxItems": 500
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "size",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/work/handovers",
+    "parameters": [
+      {
+        "name": "Idempotency-Key",
+        "type": "String",
+        "location": "header",
+        "required": false
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 201,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "$ref": "#/components/schemas/WORK_HANDOVERCreate"
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/WORK_HANDOVERResponse"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/work/handovers/{id}",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "version",
+        "type": "long",
+        "location": "query",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/work/labor/{month}",
+    "parameters": [
+      {
+        "name": "month",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "anyOf": [
+        {
+          "$ref": "#/components/schemas/WORK_LABORResponse"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/work/labor/{month}",
+    "parameters": [
+      {
+        "name": "month",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "$ref": "#/components/schemas/WORK_LABORUpsert"
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/WORK_LABORResponse"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/work/labor/{month}/confirm",
+    "parameters": [
+      {
+        "name": "month",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/WORK_LABORResponse"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/work/labor/{month}/unlock",
+    "parameters": [
+      {
+        "name": "month",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String, Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "WorkLogController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/WORK_LABORResponse"
     },
     "externalBoundary": false
   },

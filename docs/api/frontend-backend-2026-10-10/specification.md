@@ -42,7 +42,7 @@
 |---|---|---|---|
 | password | string | 예 | 길이 ≤ 200 |
 
-인증 앱 바꾸기의 시작. 10분 안에 코드를 확인했고 현재 비밀번호가 맞아야 한다. 비밀번호가 틀리면 400, 5번이면 15분 403이며 비밀번호 변경·탈퇴 신청·복구 코드 재발급·계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화와 횟수를 함께 센다. 새 앱의 코드를 확인할 때까지 예전 앱이 통한다.
+인증 앱 바꾸기의 시작. 10분 안에 코드를 확인했고 현재 비밀번호가 맞아야 한다. 비밀번호가 틀리면 400, 5번이면 15분 403이며 비밀번호 변경·탈퇴 신청·복구 코드 재발급·계정 만들기·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화와 횟수를 함께 센다. 새 앱의 코드를 확인할 때까지 예전 앱이 통한다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -413,17 +413,7 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | password | string | 예 | 길이 ≤ 72 · 공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트). |
 | currentPassword | string | 예 | 길이 ≤ 72 |
 
-최고 관리자만 만든다. 역할은 만든 뒤 PUT /api/admin/users/{id}/roles로 준다(S1). password는 새 계정의 비밀번호다. currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.
-
-응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
-
-## DELETE /api/admin/users/{id}
-
-인증은 JWT + ADMIN이며 소스는 AdminController.java다. 성공 HTTP는 204다.
-
-| 위치 | 이름 | 타입 | 필수 | 기본값 |
-|---|---|---|---|---|
-| path | id | String | 예 | 없음 |
+최고 관리자만 만든다. 역할은 만든 뒤 PUT /api/admin/users/{id}/roles로 준다(S1). password는 새 계정의 비밀번호다. currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -453,7 +443,7 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | status | string | 아니오 | ACTIVE/SUSPENDED/DELETED |
 | currentPassword | string | 아니오 | 길이 ≤ 72 |
 
-정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다.
+정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때와 계정을 삭제할 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, DEC-420, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 삭제한 계정은 최고 관리자가 자료를 지우기 전에 ACTIVE로만 바꾼다. 닉네임 변경·재삭제·정지는 409다. 탈퇴로 닫힌 계정은 저장된 상태와 상관없이 ACTIVE로 바꿀 수 없다(409). 되살린 계정은 일반 계정이며 역할은 다시 준다. status 없이 nickname만 보내면 상태와 로그인은 그대로다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -496,7 +486,7 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | roles | array | 예 | 기능 규약 참조 |
 | currentPassword | string | 예 | 길이 ≤ 72 |
 
-최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1). 역할을 더하든 빼든 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·계정 만들기·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.
+최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1). 역할을 더하든 빼든 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·계정 만들기·계정 삭제·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -642,7 +632,7 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 |---|---|---|---|
 | refreshToken | string | 예 | 기능 규약 참조 |
 
-토큰에 실린 2단계 확인 시각은 그대로 옮긴다(시간이 늘지 않는다). 2단계 인증을 켠 서버에서 관리자 계정의 refresh 토큰에 확인 시각이 없으면 401이고 토큰은 소비되지 않는다.
+토큰에 실린 2단계 확인 시각은 그대로 옮긴다(시간이 늘지 않는다). 2단계 인증을 켠 서버에서 관리자 계정의 refresh 토큰에 확인 시각이 없으면 401이고 토큰은 소비되지 않는다. 이미 교체된 토큰은 교체 뒤 120초 안에 한 번만 같은 후속 토큰을 다시 받는다. 120초가 지나 다시 오면 401이고 그 로그인에서 나온 토큰을 모두 폐기한다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -4692,6 +4682,119 @@ version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있�
 | query | to | String | 예 | 없음 |
 
 from~to는 최대 400일. leaves는 기간과 겹치는 연차·반차·휴무 업무 기록이며 취소·다른 담당자 것도 준다(화면이 거른다). holidayYears는 서버가 공휴일 목록을 가진 연도 전부다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/work/handovers
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | page | int | 아니오 | 0 |
+| query | size | int | 아니오 | 20 |
+
+최신이 먼저다. 목록이 문서 전체를 주며 단건 조회와 수정은 없다. size는 1~100(기본 20)이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/work/handovers
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 201다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| header | Idempotency-Key | String | 아니오 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| title | string | 예 | 길이 ≤ 200 |
+| receiver | string | 예 | 길이 ≤ 100 |
+| author | string 또는 null | 아니오 | 기능 규약 참조 |
+| from | string | 예 | date |
+| to | string | 예 | date |
+| items | array | 예 | 기능 규약 참조 |
+| pending | string 또는 null | 아니오 | 기능 규약 참조 |
+| contacts | string 또는 null | 아니오 | 기능 규약 참조 |
+| cautions | string 또는 null | 아니오 | 기능 규약 참조 |
+
+저장한 때의 프로젝트 이름·MD·작업 제목을 그대로 담는다. from~to는 최대 400일이다. 저장 크기는 최대 1 MiB다. 비밀번호로 보이는 줄은 화면이 저장 전에 묻고 내보낼 때 빼며 서버는 막지 않는다.
+
+같은 Idempotency-Key로 다시 보내면 처음 만든 문서를 준다. 같은 키의 다른 본문과 101번째 문서는 409, 같은 키로 만든 문서를 지웠으면 404다. 재전송은 100건에 세지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/work/handovers/{id}
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| query | version | long | 예 | 없음 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/work/labor/{month}
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | month | String | 예 | 없음 |
+
+month는 YYYY-MM이다. 저장한 적이 없으면 null이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/work/labor/{month}
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | month | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| items | array | 예 | 기능 규약 참조 |
+| version | integer | 아니오 | 최소 1 |
+
+한 달의 공수 계산표. items는 문서 전체를 바꾸며 빈 배열이면 비운 달이다. id는 문서 안에서 겹치지 않아야 한다. actualMd는 직접 적은 값이고 업무일지가 바뀌어도 따라가지 않는다. rate는 빈 값이면 보내지 않는다. 저장 크기는 최대 128 KiB다.
+
+version은 처음 저장할 때만 생략한다. 이미 저장된 문서가 있는데 생략하면 다른 기기가 먼저 만든 것으로 보고 409를 준다. 확정한 달이면 409다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/work/labor/{month}/confirm
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | month | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| version | integer | 예 | 최소 1 |
+
+저장한 계산표를 확정해 저장을 막는다. 항목이 없으면 400, 문서가 없으면 404, version이 다르면 409. 이미 확정했으면 version과 관계없이 지금 문서를 200으로 준다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/work/labor/{month}/unlock
+
+인증은 JWT이며 소스는 WorkLogController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | month | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| version | integer | 예 | 최소 1 |
+
+확정을 풀어 다시 저장할 수 있게 한다. 문서가 없으면 404, version이 다르면 409. 이미 풀려 있으면 version과 관계없이 지금 문서를 200으로 준다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

@@ -200,8 +200,28 @@ class LoginSessionHttpTest {
         clock(Clock.fixed(rotated.plusSeconds(119), ZoneId.systemDefault()));
         assertEquals(second, next(me.refresh()));
         clock(Clock.fixed(rotated.plusSeconds(121), ZoneId.systemDefault()));
-        dead(late.refresh());
-        next(other);
+        dead(late.refresh(), other);
+    }
+
+    /** 폐기는 401과 함께 커밋된다. 경계(120초)부터이고, 한 번 더 받은 적이 있어도 같다. */
+    @ParameterizedTest(name = "{index}") @ValueSource(booleans = {false, true})
+    void aRotatedTokenAfterTheWindowEndsThatLoginOnly(boolean reused) throws Exception {
+        var me = member();
+        var elsewhere = signedIn(me.email());
+        var other = member();
+        var rotated = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        clock(Clock.fixed(rotated, ZoneId.systemDefault()));
+        String second = next(me.refresh());
+        if (reused) assertEquals(second, next(me.refresh()));
+        String third = next(second);
+
+        clock(Clock.fixed(rotated.plusSeconds(120), ZoneId.systemDefault()));
+        assertEquals(401, refresh(me.refresh()).status());
+
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM refresh_token WHERE device_id=? AND rev_utc IS NULL", Integer.class, family(me.refresh())));
+        dead(third);
+        next(elsewhere.refresh());
+        next(other.refresh());
     }
 
     /** 저장 칸은 마이크로초까지라, 자르지 않고 넣으면 반올림돼 다음 초가 되고 후속 토큰을 다시 만들 수 없다. */

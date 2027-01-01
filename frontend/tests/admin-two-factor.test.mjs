@@ -80,6 +80,8 @@ const refuse = (call, status, message) => (gates[call] ??= []).push({ instead: (
 const calls = (...only) => sent.map((each) => each.call).filter((call) => !only.length || only.includes(call))
 const flush = async () => { for (let n = 0; n < 30; n++) await new Promise(setImmediate) }
 async function until(ready) { const stop = Date.now() + 5000; while (!ready() && Date.now() < stop) await new Promise(setImmediate); assert.ok(ready(), '기다리던 일이 일어나지 않았다') }
+/** 서버가 갱신을 받을 때까지 기다린다. 갱신은 다른 창에 묻고 200ms 뒤에 보낸다. */
+async function refreshSent(t) { await flush(); t.mock.timers.tick(200); await until(() => calls(REFRESH).length); await flush() }
 function follow(promise) { const seen = { state: 'pending' }; promise.then((value) => Object.assign(seen, { state: 'done', value }), (error) => Object.assign(seen, { state: 'failed', error })); return seen }
 
 // 창마다 session.js가 따로다(password-change.test.mjs와 같은 방식)
@@ -162,7 +164,7 @@ for (const first of ['주 창', '관리자 창']) test(`re-verify reaches the ma
   const r2 = main.session.refreshToken
   gate.unlock(); gate.release()
   assert.deepEqual(await checking, { status: 200, data: { failedBefore: 0, recoveryLeft: 9 } })
-  const r3 = admin.session.refreshToken, held = first === '주 창' ? parked : parked.toReversed()
+  const r3 = admin.session.refreshToken, told = parked.filter(({ data }) => data.type === 'tokens'), held = first === '주 창' ? told : told.toReversed()
   parked = null
   assert.deepEqual(held.map(({ data }) => [data.from, data.refreshToken]).toSorted(), [[r1, r2], [r1, r3]].toSorted(), '두 알림은 모두 R1에서 나온다')
   assert.deepEqual([live.has(r2), live.has(r3)], [false, true])
@@ -178,7 +180,7 @@ test('the main window survives losing its refresh to a re-verify', async (t) => 
   await until(() => calls(VERIFY).length); await flush()
   live.delete(main.session.accessToken)
   const reading = follow(read(main))
-  await until(() => calls(REFRESH).length); await flush()
+  await refreshSent(t)
   t.mock.timers.tick(500); await flush()
   assert.deepEqual([reading.state, main.session.userId], ['pending', 'admin1'])
   gate.release()
@@ -211,13 +213,13 @@ test('the main window racing an app change stays signed in', async (t) => {
   const [main, admin] = await pair(), gate = hold(CONFIRM), changing = changeApp(admin)
   await until(() => calls(CONFIRM).length); await flush()
   const reading = follow(read(main))
-  await until(() => calls(REFRESH).length); await flush()
+  await refreshSent(t)
   t.mock.timers.tick(900); await flush()
   assert.deepEqual([reading.state, main.session.userId], ['pending', 'admin1'])
   gate.release()
   assert.deepEqual((await changing).data.recoveryCodes, CODES)
   await until(() => live.has(main.session.refreshToken))
-  t.mock.timers.tick(100)
+  await flush(); t.mock.timers.tick(200)
   await until(() => reading.state !== 'pending' && main.session.refreshToken === admin.session.refreshToken)
   assert.deepEqual([reading.value, alive(main), alive(admin)], [200, SIGNED_IN, SIGNED_IN])
 })
@@ -227,7 +229,7 @@ test('a late app change signs out only the main window', async (t) => {
   const [main, admin] = await pair(), gate = hold(CONFIRM), changing = changeApp(admin)
   await until(() => calls(CONFIRM).length); await flush()
   const reading = follow(read(main))
-  await until(() => calls(REFRESH).length); await flush()
+  await refreshSent(t)
   t.mock.timers.tick(1000); await flush()
   assert.deepEqual([reading.state, main.session.userId, main.sessionNotice.ended], ['done', undefined, true])
   gate.release()

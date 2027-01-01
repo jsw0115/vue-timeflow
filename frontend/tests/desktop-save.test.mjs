@@ -66,27 +66,28 @@ after(async () => {
 /** window의 다리를 지금 화면의 것으로 둔다 */
 const on = (window) => { current = window; globalThis.timeflowDesktop = bridge(window) }
 
-test('업무 히스토리: 저장 창을 취소하거나 저장에 실패하면 기록을 남기지 않고 쓰던 내용을 그대로 둔다', async () => {
-  const { vm } = await mount('views/work/WorkHistoryView.vue')
+const HANDOVER = { id: 'h1', version: 0, title: '인수인계', receiver: '서연', author: '별명', from: '2026-12-01', to: '2026-12-28', items: [{ name: '타임바', md: 1, tasks: '개발' }], createdAt: '2026-12-28T20:00:00Z' }
+
+test('업무 히스토리: 저장 창을 취소하거나 저장에 실패하면 접근 기록을 남기지 않고, 저장한 문서는 남아 다시 내보낼 수 있다', async () => {
+  const { vm } = await mount('components/workhistory/WorkHistoryPanel.vue')
   const { workPrivacy } = await load('store/workPrivacy.js')
   on(main)
-  vm.openCreate()
-  Object.assign(vm.draft, { title: '인수인계', to: '서연' })
-  const before = [vm.docs.length, workPrivacy.accessLog.length]
-  const state = () => [vm.docs.length, workPrivacy.accessLog.length, vm.showCreate, vm.draft.title]
+  vm.docs.items = [HANDOVER]
+  const before = workPrivacy.accessLog.length
+  const state = () => [vm.docs.items.length, workPrivacy.accessLog.length]
 
   for (const [result, said] of [['cancelled', CANCELLED], ['interrupted', FAILED]]) {
-    const done = vm.download('word')
-    assert.deepEqual([state(), vm.exporting], [[...before, true, '인수인계'], 'word'], '결과를 기다리는 동안')
+    const done = vm.exportDoc(HANDOVER, 'word')
+    assert.deepEqual([state(), vm.exporting], [[1, before], 'h1:word'], '결과를 기다리는 동안')
     answer(result)
     await done
-    assert.deepEqual([state(), vm.notice, vm.sent, vm.exporting], [[...before, true, '인수인계'], said, '', ''], result)
+    assert.deepEqual([state(), vm.notice, vm.sent, vm.exporting], [[1, before], said, '', ''], result)
   }
 
-  const done = vm.download('word')
+  const done = vm.exportDoc(HANDOVER, 'word')
   answer('completed')
   await done
-  assert.deepEqual([state().slice(0, 3), vm.sent], [[before[0] + 1, before[1] + 1, false], ''])
+  assert.deepEqual([state(), vm.notice], [[1, before + 1], ''])
 })
 
 test('경력 문서: 저장 창을 취소하거나 저장에 실패하면 열람 기록을 남기지 않고 성공 색을 쓰지 않는다', async () => {

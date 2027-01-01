@@ -28,6 +28,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.AbstractMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -223,8 +224,14 @@ public class AuthService {
         });
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
     public TokenPairResponse refresh(String refreshToken) {
+        // 묶음 폐기가 커밋된 뒤에 던진다. 안에서 던지면 폐기도 되돌아간다
+        return self.rotateOrRevoke(refreshToken).orElseThrow(() -> new ApiException(ErrorCode.TOKEN_EXPIRED));
+    }
+
+    /** 새 토큰 한 쌍을 준다. 재사용 시간이 지난 옛 토큰이면 그 로그인의 토큰을 모두 폐기하고 빈 값을 준다. 나머지 거절은 던져서 되돌린다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    protected Optional<TokenPairResponse> rotateOrRevoke(String refreshToken) {
         Claims claims = jwtTokenProvider.parse(refreshToken);
         if (!"refresh".equals(claims.get("typ", String.class))) {
             throw new ApiException(ErrorCode.TOKEN_INVALID);
@@ -243,6 +250,12 @@ public class AuthService {
         if (!stored.getExpiresAt().isAfter(now)) {
             throw new ApiException(ErrorCode.TOKEN_EXPIRED);
         }
+        // 경계는 reuseOnce의 조건(revokedAt > since)과 맞물린다
+        LocalDateTime reusableSince = now.minusSeconds(REUSE_SECONDS);
+        if (stored.getRevokedAt() != null && !stored.getRevokedAt().isAfter(reusableSince)) {
+            refreshTokenRepository.revokeFamily(userId, stored.getDeviceId(), now);
+            return Optional.empty();
+        }
         // 확인 시각은 내민 토큰에서만 읽어 그대로 옮긴다. 나이는 보지 않는다(8시간이 지나도 일반 화면은 이어진다).
         // 관리자인데 없으면 2단계 인증을 켜기 전의 로그인이라 다시 로그인하게 한다. 교체하기 전에 거절해 토큰을 소비하지 않는다
         Long a2 = JwtTokenProvider.checkedAt(claims);
@@ -257,7 +270,7 @@ public class AuthService {
         // 다시 주는 것은 그 후속이 아직 살아 있을 때 딱 한 번이다. 아래 계정 확인에서 거절되면 트랜잭션이 되돌린다
         if (!rotated && !(refreshTokenRepository.findByTokenHash(TokenHashSupporter.sha256Hex(successor))
                 .filter(next -> next.getUserId().equals(userId) && family.equals(next.getDeviceId()) && next.isActive()).isPresent()
-                && refreshTokenRepository.reuseOnce(tokenHash, now, now.minusSeconds(REUSE_SECONDS)) == 1)) {
+                && refreshTokenRepository.reuseOnce(tokenHash, now, reusableSince) == 1)) {
             throw new ApiException(ErrorCode.TOKEN_EXPIRED);
         }
         if (!user.isActive()) {
@@ -271,7 +284,7 @@ public class AuthService {
 
         String newAccessToken = jwtTokenProvider.createAccessToken(user.getId(), user.getEmail(), user.getRole().name(), user.getAuthVersion(), a2, family);
         if (rotated) saveRefreshToken(userId, successor, family);
-        return new TokenPairResponse(newAccessToken, successor);
+        return Optional.of(new TokenPairResponse(newAccessToken, successor));
     }
 
     @Transactional(readOnly = true)

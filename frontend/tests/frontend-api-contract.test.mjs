@@ -104,3 +104,62 @@ test('refresh는 401·403을 적고, 인증 앱 등록 시작의 응답 두 칸�
   for (const status of ['401', '403']) assert.ok(statuses('/api/auth/refresh', 'post').includes(status), status)
   for (const route of ['/api/auth/2fa/setup', '/api/admin/2fa/setup']) assert.deepEqual(data(route, 'post').required, ['key', 'otpauthUri'], route)
 })
+
+const schemas = api.components.schemas
+const requestOf = (route, method) => api.paths[route][method].requestBody.content['application/json'].schema
+const dataOf = (route, method, status = '200') => api.paths[route][method].responses[status].content['application/json'].schema.properties.data
+const nullable = (definition) => ({ anyOf: [definition, { type: 'null' }] })
+
+test('공수 저장의 요청 스키마는 items와 version뿐이고 확정 시각은 응답에만 있다', () => {
+  const upsert = schemas.WORK_LABORUpsert
+  assert.deepEqual(Object.keys(upsert.properties), ['items', 'version'])
+  assert.deepEqual(upsert.required, ['items'])
+  assert.equal(upsert.additionalProperties, false)
+  assert.deepEqual(requestOf('/api/work/labor/{month}', 'put'), { $ref: '#/components/schemas/WORK_LABORUpsert' })
+  assert.equal(schemas.WORK_LABORCreate, undefined)
+  assert.equal(schemas.WORK_LABORUpdate, undefined)
+  assert.deepEqual(schemas.WORK_LABORResponse.properties.confirmedAt, nullable({ type: 'string', format: 'date-time' }))
+  assert.equal(schemas.WORK_LABORResponse.properties.date.format, 'date')
+  assert.deepEqual(dataOf('/api/work/labor/{month}', 'get'), nullable({ $ref: '#/components/schemas/WORK_LABORResponse' }))
+  for (const [route, method] of [['/api/work/labor/{month}', 'put'], ['/api/work/labor/{month}/confirm', 'post'], ['/api/work/labor/{month}/unlock', 'post']])
+    assert.deepEqual(dataOf(route, method), { $ref: '#/components/schemas/WORK_LABORResponse' }, route)
+})
+
+test('공수·인계 항목 스키마의 한도가 서버와 같다', () => {
+  const text = (maxLength, minLength) => ({ type: 'string', maxLength, ...(minLength ? { minLength } : {}) })
+  const labor = schemas.WorkLaborItem
+  assert.equal(labor.additionalProperties, false)
+  assert.deepEqual(labor.required, ['id', 'title', 'people', 'days', 'ratio', 'actualMd'])
+  assert.deepEqual(labor.properties, {
+    id: text(100, 1), title: text(200, 1), role: nullable(text(100)), projectId: nullable(text(100)),
+    people: { type: 'integer', minimum: 1, maximum: 100 }, days: { type: 'integer', minimum: 1, maximum: 31 }, ratio: { type: 'integer', minimum: 1, maximum: 100 },
+    rate: nullable({ type: 'integer', minimum: 0, maximum: 100000000 }), actualMd: { type: 'number', minimum: 0, maximum: 3100, multipleOf: 0.01 },
+  })
+  assert.equal(schemas.WORK_LABORUpsert.properties.items.maxItems, 100)
+  const handover = schemas.WorkHandoverItem
+  assert.equal(handover.additionalProperties, false)
+  assert.deepEqual(handover.required, ['name', 'md'])
+  assert.deepEqual(handover.properties, { projectId: nullable(text(100)), name: text(200, 1), md: { type: 'number', minimum: 0, maximum: 400, multipleOf: 0.01 }, tasks: nullable(text(1000)) })
+  const doc = schemas.WORK_HANDOVERCreate
+  assert.deepEqual(doc.required, ['title', 'receiver', 'from', 'to', 'items'])
+  assert.deepEqual([doc.properties.items.minItems, doc.properties.items.maxItems], [1, 100])
+  assert.deepEqual([doc.properties.title.minLength, doc.properties.title.maxLength, doc.properties.receiver.minLength, doc.properties.receiver.maxLength], [1, 200, 1, 100])
+  assert.deepEqual(doc.properties.author, nullable(text(100)))
+  for (const key of ['pending', 'contacts', 'cautions']) assert.deepEqual(doc.properties[key], nullable(text(5000)), key)
+})
+
+test('인계 문서 생성은 Idempotency-Key를 적고 목록은 쪽 응답이다', () => {
+  const create = api.paths['/api/work/handovers'].post
+  assert.ok(create.parameters.some((item) => item.in === 'header' && item.name === 'Idempotency-Key'))
+  assert.deepEqual(requestOf('/api/work/handovers', 'post'), { $ref: '#/components/schemas/WORK_HANDOVERCreate' })
+  assert.deepEqual(dataOf('/api/work/handovers', 'post', '201'), { $ref: '#/components/schemas/WORK_HANDOVERResponse' })
+  const list = dataOf('/api/work/handovers', 'get')
+  assert.deepEqual(list.required, ['items', 'page', 'size', 'total'])
+  assert.deepEqual(list.properties.items.items, { $ref: '#/components/schemas/WORK_HANDOVERResponse' })
+  assert.deepEqual(Object.keys(api.paths['/api/work/handovers/{id}']), ['delete'])
+})
+
+test('확정·해제 요청은 version만 받는다', () => {
+  for (const action of ['confirm', 'unlock'])
+    assert.deepEqual(requestOf(`/api/work/labor/{month}/${action}`, 'post'), { type: 'object', properties: { version: { type: 'integer', minimum: 1 } }, required: ['version'], additionalProperties: false }, action)
+})

@@ -11,7 +11,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const reply = (status, data) => ({ ok: status < 400, status, json: async () => ({ success: status < 400, data }) })
 
 /**
- * 서버의 약속: 로그인 한 번의 토큰은 한 묶음이다. 갱신으로 바뀐 지 60초 안의 옛 토큰은 묶음이 살아 있으면 한 번 더 받는다.
+ * 서버의 약속: 로그인 한 번의 토큰은 한 묶음이다. 갱신으로 바뀐 지 120초 안의 옛 토큰은 묶음이 살아 있으면 한 번 더 받고, 그 뒤에 오면 묶음을 모두 폐기한다.
  * 로그아웃은 토큰 없이 받고 묶음을 모두 폐기한다. bundle=false는 보낸 토큰 하나만 폐기하는 예전 서버다.
  */
 function serve({ bundle = true } = {}) {
@@ -21,7 +21,7 @@ function serve({ bundle = true } = {}) {
     count += 1
     const accessToken = `${user}-access-${count}`, refreshToken = `${user}-refresh-${count}`
     tokens.set(refreshToken, { user, group, rotated: null, reused: false, dead: false })
-    access.set(accessToken, { expired: false })
+    access.set(accessToken, { expired: false, group })
     return { accessToken, refreshToken }
   }
   const alive = () => [...tokens].filter(([, t]) => !t.dead && t.rotated === null)
@@ -37,11 +37,17 @@ function serve({ bundle = true } = {}) {
       const row = tokens.get(body.refreshToken)
       let data = null
       if (row && !row.dead && row.rotated === null) { row.rotated = clock; data = issue(row.user, row.group) }
-      else if (row && !row.dead && !row.reused && clock - row.rotated < 60 && alive().some(([, t]) => t.group === row.group)) { row.reused = true; data = issue(row.user, row.group) }
+      else if (row && !row.dead && !row.reused && clock - row.rotated < 120 && alive().some(([, t]) => t.group === row.group)) { row.reused = true; data = issue(row.user, row.group) }
+      else if (row && row.rotated !== null && clock - row.rotated >= 120) for (const other of tokens.values()) if (other.group === row.group) other.dead = true
       const held = gate
       gate = null
       await held
       return data ? reply(200, data) : reply(401)
+    }
+    if (path === '/api/admin/2fa/verify') {
+      const { group } = access.get(bearer)
+      for (const row of tokens.values()) if (row.group === group) { row.rotated ??= clock; row.reused = true }
+      return reply(200, issue('u1', group))
     }
     if (path === '/api/auth/logout') {
       if (bearer && access.get(bearer)?.expired) return reply(401)
@@ -79,6 +85,8 @@ async function pair(email = 'u1@example.test') {
   await user.login(email, 'password-1')
   return [user, await open(copyOf(user))]
 }
+/** 서버가 갱신을 n번 받을 때까지 기다린다. */
+const refreshed = async (server, n) => { const stop = Date.now() + 5000; while (server.refreshes() < n && Date.now() < stop) await sleep(5); assert.ok(server.refreshes() >= n, '갱신이 서버에 닿지 않았다') }
 const get = async (w) => (await w.authorizedFetch('/api/tasks')).status
 afterEach(() => { for (const w of opened) w.clearSession(); opened = [] })
 
@@ -121,6 +129,78 @@ test('알림을 놓친 창은 로그인을 끝내기 전에 다른 창에 묻는
   assert.equal(await get(reloaded), 200, '답해 준 창도 계속 쓸 수 있다')
 })
 
+test('뒤처진 창이 먼저 답해도 가장 새로운 토큰을 가진 창까지 물은 뒤에 갱신한다', async () => {
+  const server = serve()
+  const user = await open()
+  await user.login('u1@example.test', 'password-1')
+  const oldest = copyOf(user)
+  server.expire(); await get(user)
+  const older = copyOf(user)
+  server.expire(); await get(user)
+  // 먼저 연 창이 먼저 답한다
+  const late = await open(older), newest = await open(copyOf(user))
+  user.clearSession()
+  const behind = await open(oldest)
+  server.pass(3600); server.expire()
+  assert.equal(await get(behind), 200)
+  await sleep(20)
+  for (const w of [late, newest]) { server.expire(); assert.equal(await get(w), 200) }
+})
+
+test('관리자의 다시 확인을 놓친 창도 그 창의 새 토큰을 받아 갱신한다', async () => {
+  const server = serve()
+  const [user, admin] = await pair()
+  const stale = copyOf(user)
+  await admin.renewTokens('/api/admin/2fa/verify', { method: 'POST', body: '{}' })
+  user.clearSession()
+  const behind = await open(stale)
+  server.pass(3600); server.expire()
+  assert.equal(await get(behind), 200)
+  await sleep(20)
+  server.expire()
+  assert.equal(await get(admin), 200)
+})
+
+test('답할 창이 없으면 잠깐만 기다리고 지금 토큰으로 한 번 갱신한다', async () => {
+  const server = serve()
+  const user = await open()
+  await user.login('u1@example.test', 'password-1')
+  server.expire()
+  const started = Date.now()
+  assert.deepEqual(await Promise.all([get(user), get(user)]), [200, 200])
+  assert.ok(Date.now() - started < 1000)
+  assert.equal(server.refreshes(), 1)
+})
+
+test('갱신이 거절될 때마다 다른 창에 묻고, 마지막 거절 뒤에 받은 토큰으로도 로그인을 잇는다', async () => {
+  serve()
+  const user = await open()
+  await user.login('u1@example.test', 'password-1')
+  globalThis.fetch = async (url, { headers }) => reply(headers?.Authorization === 'Bearer access-4' ? 200 : 401)
+  // 보내기 전에 물을 때는 답하지 않고, 거절된 뒤에 물을 때만 답하는 창
+  const peer = new BroadcastChannel('timeflow.auth.v1')
+  let asks = 0
+  peer.onmessage = ({ data }) => {
+    if (data.type !== 'ask' || ++asks % 2) return
+    peer.postMessage({ type: 'tokens', userId: 'u1', from: data.from, accessToken: `access-${asks}`, refreshToken: `refresh-${asks}` })
+  }
+  try { assert.equal(await get(user), 200) } finally { peer.close() }
+  assert.deepEqual([asks, user.session.userId, user.session.refreshToken, user.sessionNotice.ended], [4, 'u1', 'refresh-4', false])
+})
+
+test('다른 창의 답을 기다리는 사이에 다른 계정으로 로그인하면 새 계정의 토큰은 갱신하지 않는다', async () => {
+  const server = serve()
+  const user = await open()
+  await user.login('u1@example.test', 'password-1')
+  server.expire()
+  const waiting = get(user)
+  await sleep(50)
+  user.clearSession()
+  await user.login('u2@example.test', 'password-1')
+  await waiting
+  assert.deepEqual([server.refreshes(), user.session.userId], [0, 'u2'])
+})
+
 test('갱신 도중 새로 고친 창은 서버가 옛 토큰을 한 번 더 받아 주어 로그인이 유지된다', async () => {
   const server = serve()
   const user = await open()
@@ -128,7 +208,7 @@ test('갱신 도중 새로 고친 창은 서버가 옛 토큰을 한 번 더 받
   server.expire()
   const release = server.hold()
   const lost = get(user)
-  await sleep(20)
+  await refreshed(server, 1)
   const reloaded = await open(copyOf(user))
   assert.equal(await get(reloaded), 200)
   assert.equal(reloaded.session.userId, 'u1')
@@ -141,7 +221,7 @@ test('갱신 중에 다른 창의 새 토큰을 받아 써도 기다리던 요�
   server.expire()
   const release = server.hold()
   const waiting = get(admin)
-  await sleep(20)
+  await refreshed(server, 1)
   assert.equal(await get(user), 200)
   await sleep(20)
   release()
@@ -204,7 +284,7 @@ test('로그아웃하는 동안 갱신이 거절돼도 로그인이 끝났다고
   server.expire(); server.revokeAll()
   const release = server.hold()
   const waiting = get(user)
-  await sleep(20)
+  await refreshed(server, 1)
   const leaving = user.logout()
   release()
   await Promise.all([waiting, leaving])
@@ -280,12 +360,12 @@ test('창 셋에서 새 토큰을 가진 창의 답이 늦어 둘이 같은 토�
   server.pass(3600); server.expire()
   const releaseNewest = server.hold()
   const first = get(newest)
-  await sleep(20)
+  await refreshed(server, 2)
   const others = Promise.all(behind.map(get))
-  // 두 창이 받은 토큰으로 다시 갱신하기 전에, 먼저 받아 가는 답 하나를 붙잡는다
-  await sleep(500)
+  // 두 창이 받은 토큰으로 갱신하기 전에, 먼저 받아 가는 답 하나를 붙잡는다
   const releaseReuse = server.hold()
-  await sleep(800)
+  await refreshed(server, 4)
+  await sleep(300)
   releaseReuse()
   assert.deepEqual(await others, [200, 200])
   releaseNewest()

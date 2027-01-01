@@ -32,6 +32,10 @@ public enum FeatureType {
     WORK_RATE("enabled rates", "enabled rates"),
     // 실적 분류와 옮긴 작업(record_id=categories), 결함·개선 유형(record_id=defects). ID마다 받는 칸은 WorkLogService가 확인한다(설계 11-4)
     WORK_CLASSIFY("categories moves items", ""),
+    // 공수 계산표(한 달 1건, record_id=그 달 1일). confirmedAt은 서버만 넣고 뺀다(DEC-259)
+    WORK_LABOR("date items confirmedAt", "date items"),
+    // 인수인계 문서: 저장한 때의 이름·MD·작업 제목을 그대로 담고 고치지 않는다(DEC-260)
+    WORK_HANDOVER("title receiver author from to items pending contacts cautions", "title receiver from to items"),
     CAREER("title period role company stack achievements employmentType department startDate endDate employmentStatus duties", "title role"),
     // 경력 수정·삭제 이력(PR-24): 바꾸기 직전 내용. 서버만 만들고 record_id는 경력ID@바꾸기 전 버전(10자리)이다
     CAREER_HISTORY("careerId action sourceVersion snapshot", "careerId action snapshot"),

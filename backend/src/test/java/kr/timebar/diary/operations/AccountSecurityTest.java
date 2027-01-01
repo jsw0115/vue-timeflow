@@ -51,7 +51,7 @@ class AccountSecurityTest {
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(new AuthUserPrincipal(user.getId(), user.getEmail(), "ADMIN"), null, List.of()));
         assertEquals(ErrorCode.FORBIDDEN, assertThrows(ApiException.class, () -> admin.getUser(operator.getId())).errorCode());
     }
-    @Test void administratorCannotDeleteTheirOwnAccount() { assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> admin.deleteUser(operator.getId())).errorCode()); }
+    @Test void administratorCannotDeleteTheirOwnAccount() { assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> admin.updateUser(operator.getId(), Map.of("status", "DELETED", "currentPassword", PASSWORD))).errorCode()); }
     /** MySQL의 REPEATABLE READ는 첫 일반 조회에서 읽기 시점이 정해진다. 잠그기 전에 읽으면 잠근 뒤에도 옛 user_role이 보인다. */
     @Test void adminChangesLockTheTargetBeforeTheirFirstPlainRead() {
         for (Runnable change : List.<Runnable>of(

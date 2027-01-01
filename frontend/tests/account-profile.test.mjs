@@ -287,6 +287,8 @@ test('보내기 전에 로그인을 잇지 못하면(연결 끊김·503·504) �
     await fill(view, NOW, NEXT, NEXT)
     t.mock.timers.enable({ apis: ['setTimeout'] })
     await view.submit('새 비밀번호')
+    // 갱신은 다른 창에 묻고 200ms 뒤에 보낸다
+    t.mock.timers.tick(200); await flush()
     if (name === '504') { assert.equal(busy(view), true); t.mock.timers.tick(30000); await flush() }
     t.mock.timers.reset()
     assert.deepEqual([view.status(), busy(view), typed(view), calls(CHANGE).length], [shown, false, [NOW, NEXT, NEXT], 1], name)

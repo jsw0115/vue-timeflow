@@ -38,17 +38,13 @@ test('BUG-007 화면: D-Day·D-Day 관리·메모·다이어리·머니로그가
   assert.ok('다시 시도' in EN)
 })
 
-test('BUG-008 업무 히스토리의 고정 예시 값에 시연 표시가 있다', () => {
-  const source = read('views/work/WorkHistoryView.vue')
-  const label = source.match(/<p class="sample-label">\{\{ tr\('([^']+)'\) \}\}<\/p>/)
-  assert.ok(label, '시연 표시가 있어야 한다')
-  assert.match(label[1], /시연용 예시/)
-  assert.ok(label[1] in EN)
+test('업무 히스토리에 예시 문구와 고정 예시 값이 없다', () => {
+  for (const file of ['views/work/WorkHistoryView.vue', 'components/workhistory/WorkHistoryPanel.vue', 'components/workhistory/HandoverDialog.vue']) assert.doesNotMatch(read(file), /sample-label|시연용|지수|2026-08/, file)
 })
 
 test('BUG-009 입력칸 7곳에 이름(aria-label)이 있다', () => {
   const checks = [
-    ['views/work/LaborReportView.vue', ["'{name} 인원'", "'{name} 기간(일)'", "'{name} 투입률'", "'{name} 실제 MD'"]],
+    ['components/labor/LaborSheet.vue', ["'{name} 인원'", "'{name} 기간(일)'", "'{name} 투입률'", "'{name} 실제 MD'"]],
     ['views/work/WbsView.vue', ["'{name} 공수(MD)'"]],
     ['views/money/MoneyLogView.vue', ["'조회할 달'"]],
     ['views/auth/PasswordResetView.vue', ["'이메일 주소'"]],
@@ -63,7 +59,7 @@ test('BUG-009 입력칸 7곳에 이름(aria-label)이 있다', () => {
       assert.ok(name.slice(1, -1) in EN, name)
     }
   }
-  assert.doesNotMatch(read('views/work/LaborReportView.vue'), /<input class="labor-input"(?![^>]*aria-label)[^>]*>/)
+  assert.doesNotMatch(read('components/labor/LaborSheet.vue'), /<input class="labor-input"(?![^>]*aria-label)[^>]*>/)
 })
 
 test('BUG-010 글양식 설정 스위치가 켜짐·꺼짐을 role="switch"와 aria-checked로 알린다', () => {
@@ -84,8 +80,8 @@ test('IMP-015 소셜 연동 "G" 글자는 기본 글자색 토큰을 쓴다', ()
   assert.match(source, /color: var\(--color-foreground\); font-weight: 600; display: flex; align-items: center; justify-content: center; font-style: normal">G</)
 })
 
-test('IMP-016 일정 템플릿·공수 계산의 고정 예시 값에 시연 표시가 있다', () => {
-  for (const file of ['views/events/EventTemplatesView.vue', 'views/work/LaborReportView.vue']) {
+test('IMP-016 일정 템플릿의 고정 예시 값에 시연 표시가 있다', () => {
+  for (const file of ['views/events/EventTemplatesView.vue']) {
     const label = read(file).match(/<p class="sample-label">\{\{ tr\('([^']+)'\) \}\}<\/p>/)
     assert.ok(label, file)
     assert.match(label[1], /시연용 예시/)

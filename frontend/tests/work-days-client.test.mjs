@@ -43,3 +43,33 @@ test('저장은 PUT 본문 version이고, 서버가 거절하는 id·createdAt·
     ['PUT', '/api/work/rates', { enabled: true, rates: [] }],
   ])
 })
+
+test('공수 계산표는 달마다 읽고, 읽은 문서를 통째로 넘겨도 items와 version만 보낸다', async () => {
+  const { client, calls } = recorder()
+  const record = { ...meta, id: '2026-12-01', date: '2026-12-01', confirmedAt: 't', items: [{ id: 'r1' }], version: 4 }
+  await client.labor('2026-12')
+  await client.saveLabor('2026-12', record)
+  await client.saveLabor('2026-12', { items: [] })
+  await client.confirmLabor('2026-12', 4)
+  await client.unlockLabor('2026-12', 5)
+  assert.deepEqual(calls, [
+    ['GET', '/api/work/labor/2026-12', undefined],
+    ['PUT', '/api/work/labor/2026-12', { items: [{ id: 'r1' }], version: 4 }],
+    ['PUT', '/api/work/labor/2026-12', { items: [] }],
+    ['POST', '/api/work/labor/2026-12/confirm', { version: 4 }],
+    ['POST', '/api/work/labor/2026-12/unlock', { version: 5 }],
+  ])
+})
+
+test('인계 문서는 첫 쪽을 크기만 늘려 읽고, 만들 때 Idempotency-Key를 보낸다', async () => {
+  const calls = []
+  const client = createWorkDaysClient(async (path, options = {}) => { calls.push([path, options.method ?? 'GET', options.headers, options.body && JSON.parse(options.body)]); return null })
+  await client.handovers(40)
+  await client.createHandover({ title: '문서' }, 'key-1')
+  await client.removeHandover('h/1', 2)
+  assert.deepEqual(calls, [
+    ['/api/work/handovers?page=0&size=40', 'GET', undefined, undefined],
+    ['/api/work/handovers', 'POST', { 'Idempotency-Key': 'key-1' }, { title: '문서' }],
+    ['/api/work/handovers/h%2F1?version=2', 'DELETE', undefined, undefined],
+  ])
+})

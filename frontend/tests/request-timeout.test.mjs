@@ -26,6 +26,8 @@ async function follow(promise) {
   await flush()
   return seen
 }
+/** 갱신은 다른 창에 묻고 200ms 뒤에 보낸다. */
+const asked = () => wait(200)
 const timedOut = (seen, note) => assert.deepEqual([seen.state, seen.error?.status, seen.error?.timeout], ['failed', 504, true], note)
 
 mock.timers.enable({ apis: ['setTimeout'] })
@@ -61,8 +63,9 @@ test('401 뒤 다시 보낸 요청이 멈추면 처음부터 30초에 끝난다'
     return headers.Authorization === 'Bearer a2' ? hang(signal) : reply(401)
   })
   const seen = await follow(apiRequest('/api/tasks'))
+  await asked()
   assert.equal(calls.length, 3)
-  await wait(30000)
+  await wait(29800)
   timedOut(seen)
 })
 
@@ -99,20 +102,22 @@ test('토큰 갱신이 30초를 넘으면 부른 쪽만 시간 초과로 끝난�
 test('갱신의 답이 끝내 오지 않으면 60초에 끊고, 다음 요청이 새로 갱신한다', async () => {
   lateRefresh()
   const seen = await follow(authorizedFetch('/api/chat/events'))
-  await wait(30000)
+  await asked(); await wait(30000)
   timedOut(seen, '시간 제한이 없는 요청도 갱신을 끝없이 기다리지 않는다')
   await wait(29999)
   assert.equal(refreshes()[0].options.signal.aborted, false)
   await wait(1)
   assert.deepEqual([refreshes()[0].options.signal.aborted, session.refreshToken, sessionNotice.ended], [true, 'r1', false])
   answer((url, { headers }) => (url.endsWith('/refresh') ? reply(200, { accessToken: 'a2', refreshToken: 'r2' }) : reply(headers.Authorization === 'Bearer a2' ? 200 : 401, 'ok')))
-  assert.equal(await apiRequest('/api/tasks'), 'ok')
+  const next = await follow(apiRequest('/api/tasks'))
+  await asked()
+  assert.deepEqual([next.state, next.value], ['done', 'ok'])
 })
 
 test('401로 거절된 쓰기가 갱신을 기다리다 시간 초과하면 반영되지 않은 것이 확실하고, 다시 보낸 뒤의 시간 초과와 섞지 않는다', async () => {
   const late = lateRefresh()
   for (const method of ['POST', 'PUT', 'DELETE']) {
-    const seen = await follow(apiRequest('/api/tasks', { method })); await wait(30000)
+    const seen = await follow(apiRequest('/api/tasks', { method })); await asked(); await wait(29800)
     timedOut(seen, method)
     assert.match(seen.error.message, /요청을 끝냈어요.*다시 시도/, method)
     assert.equal(seen.error.notApplied, true)
@@ -123,7 +128,7 @@ test('401로 거절된 쓰기가 갱신을 기다리다 시간 초과하면 반�
     return headers.Authorization === 'Bearer a2' ? hang(signal) : reply(401)
   })
   const resent = await follow(apiRequest('/api/tasks', { method: 'POST', body: '{}' }))
-  await wait(30000)
+  await asked(); await wait(29800)
   timedOut(resent)
   assert.match(resent.error.message, /서버에 반영됐는지 알 수 없어요/)
   assert.equal(resent.error.notApplied, false)
@@ -172,6 +177,7 @@ test('갱신을 기다리다 다른 계정으로 바뀌면 늦은 갱신이 새 
     let late
     answer((url) => (url.endsWith('/refresh') ? new Promise((resolve) => { late = () => resolve(reply(status, { accessToken: 'late', refreshToken: 'late' })) }) : reply(401)))
     const seen = await follow(apiRequest('/api/tasks'))
+    await asked()
     clearSession(); Object.assign(session, { accessToken: 'b1', refreshToken: 'rb', userId: 'u2' })
     late(); await flush()
     assert.equal(seen.state, 'failed')
@@ -181,10 +187,10 @@ test('갱신을 기다리다 다른 계정으로 바뀌면 늦은 갱신이 새 
 
 test('답을 기다리는 갱신이 있을 때 다른 계정으로 로그인하면, 새 계정의 갱신은 앞 계정의 갱신을 기다리지 않는다', async () => {
   const late = lateRefresh()
-  await follow(apiRequest('/api/tasks'))
+  await follow(apiRequest('/api/tasks')); await asked()
   clearSession(); Object.assign(session, { accessToken: 'b1', refreshToken: 'rb', userId: 'u2' })
   answer((url, { headers }) => (url.endsWith('/refresh') ? reply(200, { accessToken: 'b2', refreshToken: 'rb2' }) : reply(headers.Authorization === 'Bearer b2' ? 200 : 401, 'ok')))
-  const seen = await follow(apiRequest('/api/tasks'))
+  const seen = await follow(apiRequest('/api/tasks')); await asked()
   assert.deepEqual([seen.state, seen.value], ['done', 'ok'])
   late.reply(200, { accessToken: 'late', refreshToken: 'late' }); await flush()
   assert.deepEqual([session.userId, session.accessToken, session.refreshToken], ['u2', 'b2', 'rb2'])
@@ -228,7 +234,7 @@ test('로그아웃은 서버가 답하지 않아도 3초 안에 이 기기의 �
 
 test('로그아웃한 뒤 늦게 온 갱신은 로그인을 되살리지 않는다', async () => {
   const late = lateRefresh()
-  await follow(apiRequest('/api/tasks'))
+  await follow(apiRequest('/api/tasks')); await asked()
   const seen = await follow(logout())
   await wait(3000)
   assert.notEqual(seen.state, 'pending')

@@ -1,4 +1,4 @@
-// 업무일지(와 수정 이력)·차주 계획·주간보고 양식·단가·실적 분류 API를 제공한다. 없는 기록의 조회는 data가 null이다.
+// 업무일지(와 수정 이력)·차주 계획·주간보고 양식·단가·실적 분류·공수 계산표·인계 문서 API를 제공한다. 없는 기록의 조회는 data가 null이다.
 package kr.timebar.diary.work;
 
 import kr.timebar.diary.common.ApiResponse;
@@ -7,8 +7,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -53,4 +55,20 @@ public class WorkLogController {
     public ApiResponse<?> classify(@PathVariable String kind) { return ApiResponse.ok(logs.classify(CurrentUser.id(), kind)); }
     @PutMapping("/classify/{kind}")
     public ApiResponse<?> saveClassify(@PathVariable String kind, @RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.saveClassify(CurrentUser.id(), kind, body)); }
+    @GetMapping("/labor/{month}")
+    public ApiResponse<?> labor(@PathVariable String month) { return ApiResponse.ok(logs.labor(CurrentUser.id(), month)); }
+    @PutMapping("/labor/{month}")
+    public ApiResponse<?> saveLabor(@PathVariable String month, @RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.saveLabor(CurrentUser.id(), month, body)); }
+    @PostMapping("/labor/{month}/confirm")
+    public ApiResponse<?> confirmLabor(@PathVariable String month, @RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.confirmLabor(CurrentUser.id(), month, body, true)); }
+    @PostMapping("/labor/{month}/unlock")
+    public ApiResponse<?> unlockLabor(@PathVariable String month, @RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.confirmLabor(CurrentUser.id(), month, body, false)); }
+    @GetMapping("/handovers")
+    public ApiResponse<?> handovers(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) { return ApiResponse.ok(logs.handovers(CurrentUser.id(), page, size)); }
+    @PostMapping("/handovers")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<?> createHandover(@RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.createHandover(CurrentUser.id(), body, key)); }
+    @DeleteMapping("/handovers/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteHandover(@PathVariable String id, @RequestParam long version) { logs.deleteHandover(CurrentUser.id(), id, version); }
 }

@@ -5,6 +5,7 @@ import kr.timebar.diary.feature.*;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.IdempotencyKeys;
+import kr.timebar.diary.common.UlidGenerator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
@@ -37,6 +38,12 @@ public class RecordService {
         if (type == FeatureType.ROUTINE_RECORD && routines != null) data = routines.prepare(user, null, data);
         // 연락처의 계정 연결은 연결 API(ContactAccounts.link)로만 정한다(Q-21)
         if (type == FeatureType.CONTACT) data = ContactAccounts.prepare(null, data);
+        if (type == FeatureType.WORK_HANDOVER) {
+            // shortcut: 100건 검사는 잠금 없이 센다. 동시 요청으로 한두 건 넘을 수 있다. 정확한 한도가 필요해지면 계정 행을 잠근다
+            if (store.ids(user, type).size() >= FeatureInput.WORK_HANDOVER_LIMIT) throw new ApiException(ErrorCode.CONFLICT, "문서는 100건까지 저장해요. 지난 문서를 지워 주세요.");
+            // 한도 안의 한글 문서가 기본 128 KiB를 넘는다
+            return store.create(user, type, UlidGenerator.newUlid(), data, 1 << 20);
+        }
         return store.create(user, type, data);
     }
     /** 멱등 키가 있으면 같은 키로 다시 온 요청에 처음 만든 기록을 돌려준다(로컬 자료 이전, Q-13). */

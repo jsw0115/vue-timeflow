@@ -163,7 +163,7 @@ docker compose version
 | APP_DOMAIN·APP_ORIGIN·WEB_PORT | HTTPS 도메인·웹 출처·loopback 포트 | 실제 환경값 |
 | HOLIDAYS_REFRESH | 공휴일 자료를 하루 한 번 받을지. 기본 true | 설정값 |
 | MAIL_HOST·MAIL_PORT·MAIL_USERNAME·MAIL_PASSWORD·MAIL_SMTP_AUTH·MAIL_STARTTLS·MAIL_HEALTH_ENABLED | 메일 서버 설정 자리(포트 기본 587). 메일을 보내는 기능은 아직 없음 | 비밀번호 비밀 |
-| ALERT_DISCORD_WEBHOOK_URL | 멈춤·백업 실패 알림을 보낼 주소. 비우면 보내지 않음 | 비밀 |
+| ALERT_DISCORD_WEBHOOK_URL | 멈춤·백업 실패·백업 누락 알림을 보낼 주소. 비우면 보내지 않음 | 비밀 |
 | COMPOSE_PROFILES·WATCH_URL | 선택 서비스(`watch`, `kuma`)와 감시할 주소. [운영 매뉴얼](../operations/runbook.md#모니터링과-알림) | 설정값 |
 | CHAT_DEV_ROOT_PASSWORD | 격리 Compose의 MySQL 관리 계정 | 개발 전용 |
 | VITE_DEPLOY_TARGET·VITE_ROUTER_MODE | 웹 빌드의 배포 대상과 주소 방식(Linux는 `linux`·`history`) | 공개 값 |

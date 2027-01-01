@@ -125,6 +125,8 @@ test('SSE가 닫히면 2–3.5초 안에 다시 붙고, 만료 토큰 401은 토
     assert.ok(wait[0] >= 2000 && wait[0] <= 3500, `2–3.5초 안: ${wait[0]}`)
     assert.equal(h.store.chat.connection, 'reconnecting')
     await h.advance(4000)
+    // 갱신은 다른 창에 묻고 200ms 뒤에 보낸다
+    await new Promise((done) => setTimeout(done, 250)); await flush()
     assert.equal(h.count('/api/auth/refresh'), 1, 'SSE 401은 보통 요청처럼 토큰을 갱신한다')
     assert.equal(h.count('/api/chat/events'), 3, '갱신한 토큰으로 바로 다시 요청한다')
     assert.match(h.calls.filter((c) => c.includes('/api/chat/events')).at(-1), /Bearer new-token/)

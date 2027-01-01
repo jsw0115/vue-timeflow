@@ -20,9 +20,6 @@ public class AdminController {
     public ApiResponse<?> createUser(@RequestBody Map<String,Object> body) { return ApiResponse.ok(service.createUser(body)); }
     @PutMapping("/users/{id}")
     public ApiResponse<?> updateUser(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(service.updateUser(id, body)); }
-    @DeleteMapping("/users/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteUser(@PathVariable String id) { service.deleteUser(id); }
     /** 역할 바꾸기(최고 관리자만, S1). 본문 {roles: [...], currentPassword}의 roles는 바꾼 뒤의 관리자 역할 전체다. */
     @PutMapping("/users/{id}/roles")
     public ApiResponse<?> updateRoles(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(service.updateRoles(id, body)); }

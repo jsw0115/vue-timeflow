@@ -57,12 +57,24 @@ const SPEC = {
     }],
   },
   labor: {
-    file: 'src/views/work/LaborReportView.vue',
-    calls: [{
-      name: '공수 항목 삭제', head: /^async function removeRow\(id\) \{$/, before: /\n  if \(row && !\(\s*$/, after: NEGATED.after, wrap: /rows\.value = rows\.value\.filter/, scope: "'demo'",
-      tone: null, label: "tr('항목 삭제'),", title: "tr('‘{name}’ 공수 항목을 삭제할까요?', { name: row.title + ' · ' + row.role }),",
-      desc: "deleteScopeText('demo'),",
-    }],
+    file: 'src/components/labor/LaborSheet.vue',
+    calls: [
+      {
+        name: '공수 항목 삭제', head: /^async function removeRow\(id\) \{$/, before: /\n  if \(row && !\(\s*$/, after: NEGATED.after, wrap: /state\.draft\.items = rows\.value\.filter/,
+        tone: null, label: "tr('항목 삭제'),", title: "tr('‘{name}’ 공수 항목을 삭제할까요?', { name: [row.title, row.role].filter(Boolean).join(' · ') }),",
+        desc: "tr('저장해야 계정에 반영돼요.'),",
+      },
+      {
+        name: '업무일지 공수 불러오기', head: /^async function loadEffort\(row\) \{$/, before: /\n  if \(\(found\.kind === 'replace' \|\| found\.overlap\) && !\(\s*$/, after: NEGATED.after, wrap: /row\.actualMd = found\.md/,
+        tone: null, label: "tr('불러오기'),", title: "found.kind === 'replace' ? tr('{old} MD를 {md} MD로 바꿀까요?', { old: mdText(row.actualMd), md }) : tr('{md} MD를 넣을까요?', { md }),",
+        desc: "(found.overlap ? tr('내 업무일지 공수 전체라 겹쳐 셀 수 있어요.') + ' ' : '') + tr('저장해야 계정에 반영돼요.'),",
+      },
+      {
+        name: '확정 해제', head: /^async function unlock\(\) \{$/, ...NEGATED, wrap: /await setConfirmed\(false\)/,
+        tone: null, label: "tr('확정 해제'),", title: "tr('{month} 확정을 해제할까요?', { month: monthLabel.value }),",
+        desc: "tr('해제하면 이 달의 공수를 다시 고칠 수 있어요.'),",
+      },
+    ],
   },
   job: {
     file: 'src/views/career/JobApplicationsView.vue',
@@ -131,9 +143,9 @@ const SPEC = {
     }],
   },
 }
-const COUNTS = { wiki: 2, career: 2, wbs: 1, labor: 1, job: 1, activity: 1, records: 1, report: 1, bundle: 1, attachment: 1, version: 1, history: 1 }
-// deleteScopeText를 쓰는 파일(첨부 파일·초안 다시 만들기는 저장 범위 문구가 없다)
-const SCOPE_USERS = ['wiki', 'career', 'wbs', 'labor', 'job', 'activity', 'records', 'bundle', 'version', 'history']
+const COUNTS = { wiki: 2, career: 2, wbs: 1, labor: 3, job: 1, activity: 1, records: 1, report: 1, bundle: 1, attachment: 1, version: 1, history: 1 }
+// deleteScopeText를 쓰는 파일(첨부 파일·초안 다시 만들기·공수 초안은 저장 범위 문구가 없다)
+const SCOPE_USERS = ['wiki', 'career', 'wbs', 'job', 'activity', 'records', 'bundle', 'version', 'history']
 
 // 호출을 감싼 함수의 머리 줄(그 호출 앞에서 가장 가까운 함수·화살표 선언)
 const headOf = (src, index) => {
@@ -150,7 +162,7 @@ const eachCall = (fn) => {
   }
 }
 
-test('호출 수가 파일별로 2·2·1·1·1·1·1·1·1·1·1·1, 모두 14곳이다', () => {
+test('호출 수가 파일별로 2·2·1·3·1·1·1·1·1·1·1·1, 모두 16곳이다', () => {
   let total = 0
   for (const [key, { file, calls }] of Object.entries(SPEC)) {
     assert.equal(callsOf(read(file)).length, COUNTS[key], `${key}: tbConfirm 호출 수`)
@@ -158,7 +170,7 @@ test('호출 수가 파일별로 2·2·1·1·1·1·1·1·1·1·1·1, 모두 14�
     total += COUNTS[key]
   }
   assert.equal(Object.keys(SPEC).length, 12)
-  assert.equal(total, 14)
+  assert.equal(total, 16)
 })
 
 test('12개 화면에 window.confirm·맨 confirm이 없고 tbConfirm을 import한다', () => {
@@ -181,7 +193,7 @@ test('확인 호출은 질문형 제목·설명·행동 이름을 갖고, 부르
 })
 
 test('async로 바뀐 함수(위키 초기화·공수 삭제·초안 다시 만들기)는 클릭 처리기로만 불러 반환값을 쓰지 않는다', () => {
-  const NAMES = [['onReset', 'src/views/work/WorkWikiView.vue'], ['removeRow', 'src/views/work/LaborReportView.vue'], ['regenerate', 'src/components/ProjectReportPanel.vue']]
+  const NAMES = [['onReset', 'src/views/work/WorkWikiView.vue'], ['removeRow', 'src/components/labor/LaborSheet.vue'], ['regenerate', 'src/components/ProjectReportPanel.vue']]
   for (const [name, file] of NAMES) {
     const src = read(file)
     const uses = [...src.matchAll(new RegExp('(.{0,20})\\b' + name + '\\b', 'g'))]
@@ -240,7 +252,7 @@ test('저장 방식에 맞는 설명: 도우미를 import하고 호출 수만큼
     assert.equal([...src.matchAll(/deleteScopeText\(/g)].length, SPEC[key].calls.length, `${key}: deleteScopeText 호출 수`)
     assert.doesNotMatch(src, /deleteScopeText\([\w.]*[mM]ode\)/, `${key}: ref 객체를 그대로 넘기면 항상 로컬 문구가 나온다`)
   }
-  for (const key of ['report', 'attachment']) assert.doesNotMatch(read(SPEC[key].file), /deleteScopeText/, `${key}: 저장 범위 문구가 없다`)
+  for (const key of ['report', 'attachment', 'labor']) assert.doesNotMatch(read(SPEC[key].file), /deleteScopeText/, `${key}: 저장 범위 문구가 없다`)
   // 저장소 mode는 computed(syncedCollection)라 .value가 필요하다
   assert.match(read('src/features/records/syncedCollection.mjs'), /mode: computed\(\(\) => \(onServer\(\) \? 'server' : 'local'\)\)/, '저장소 mode는 computed')
   for (const [key, expr] of [['wiki', 'wikiStore.mode.value'], ['wbs', 'wbsStore.mode.value'], ['records', 'workRecordStore.mode.value']]) {
@@ -248,7 +260,7 @@ test('저장 방식에 맞는 설명: 도우미를 import하고 호출 수만큼
   }
 })
 
-test('저장 범위별 문구: 서버 전용(3·4·7·8·11·13·14)은 server, 이 브라우저(2)는 local, 예시(6)는 demo를 쓴다', () => {
+test('저장 범위별 문구: 서버 전용(3·4·7·8·11·13·14)은 server, 이 브라우저(2)는 local을 쓰고, 공수(6)는 저장해야 반영된다고 한다', () => {
   const server = [['career', 0], ['career', 1], ['job', 0], ['activity', 0], ['bundle', 0], ['version', 0], ['history', 0]]
   for (const [key, i] of server) assert.match(fields(callsOf(read(SPEC[key].file))[i][1]).description, /deleteScopeText\('server'\),$/, `${key}[${i}]: 서버 문구`)
   const wikiReset = fields(callsOf(read(SPEC.wiki.file))[1][1]).description
@@ -256,9 +268,8 @@ test('저장 범위별 문구: 서버 전용(3·4·7·8·11·13·14)은 server, 
   assert.doesNotMatch(wikiReset, /server|\.mode/, '위키 초기화는 서버 문구를 쓰지 않는다(local에서만 보이는 버튼)')
   assert.match(read(SPEC.wiki.file), /v-if="wikiStore\.mode\.value === 'local'"[^>]*@click="onReset"/, '초기화 버튼은 local에서만 보인다')
   const labor = read(SPEC.labor.file)
-  assert.equal(fields(callsOf(labor)[0][1]).description, "deleteScopeText('demo'),")
-  assert.doesNotMatch(labor, /deleteScopeText\([^)]*server/, '공수 항목은 예시라 서버 문구를 쓰지 않는다')
-  assert.doesNotMatch(labor, /apiRequest|localStorage|Store\b/, '공수 화면에 저장소가 생기면 local·server로 바꿔야 한다')
+  assert.match(fields(callsOf(labor)[0][1]).description, /저장해야 계정에 반영돼요/, '행 삭제는 저장하기 전의 초안만 바꾼다')
+  assert.doesNotMatch(labor, /localStorage/, '공수는 브라우저에 두지 않는다')
 })
 
 test('새 확인 문구는 모두 영어 사전에 있다', () => {
@@ -280,7 +291,7 @@ test('영어 사전 객체에 같은 키가 두 번 나오지 않는다', () => 
 })
 
 test('영어 확인 단추 글자가 뜻이 겹치지 않고, 옛 한국어 키가 남아 있지 않다', () => {
-  const labels = { '문서 삭제': 'Delete page', '위키 초기화': 'Reset wiki', '프로젝트 삭제': 'Delete project', '항목 삭제': 'Delete item', '작업 삭제': 'Delete work item', '지원 기록 삭제': 'Delete application', '활동 삭제': 'Delete activity', '업무 기록 삭제': 'Delete work record', '다시 만들기': 'Rebuild', '묶음 삭제': 'Delete bundle', '파일 삭제': 'Delete file', '버전 삭제': 'Delete version', '이력 지우기': 'Clear history' }
+  const labels = { '문서 삭제': 'Delete page', '위키 초기화': 'Reset wiki', '프로젝트 삭제': 'Delete project', '항목 삭제': 'Delete item', '작업 삭제': 'Delete work item', '지원 기록 삭제': 'Delete application', '활동 삭제': 'Delete activity', '업무 기록 삭제': 'Delete work record', '다시 만들기': 'Rebuild', '묶음 삭제': 'Delete bundle', '파일 삭제': 'Delete file', '버전 삭제': 'Delete version', '이력 지우기': 'Clear history', '불러오기': 'Load effort', '확정 해제': 'Unlock' }
   for (const [ko, en] of Object.entries(labels)) {
     assert.equal(EN[ko], en, ko)
     // 같은 영어 글자가 다른 한국어 키에 붙어 있으면 뜻이 겹친다

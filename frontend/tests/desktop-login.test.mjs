@@ -122,6 +122,17 @@ test('화면이 읽기: 새로 고쳐도 같은 값을 받는다', async () => {
   assert.deepEqual(login(await reload(app)), value)
 })
 
+test('창이 하나라 다른 창에 묻지 않고 바로 갱신한다', async () => {
+  const posted = [], Channel = globalThis.BroadcastChannel
+  globalThis.BroadcastChannel = class { postMessage({ type }) { posted.push(type) } }
+  try {
+    const { page } = await start()
+    await signIn(page, 'u1')
+    await refresh(page)
+  } finally { globalThis.BroadcastChannel = Channel }
+  assert.deepEqual(posted, ['tokens'])
+})
+
 test('로그인·토큰 갱신·비밀번호 변경·이름 바꾸기: 암호화한 값을 임시 파일에 쓴 뒤 이름을 바꾸고, 껐다 켜도 그 값이다', async () => {
   const steps = {
     로그인: (page) => signIn(page, 'u1'),

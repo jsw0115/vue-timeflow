@@ -99,7 +99,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class AdminTwoFactorHttpTest {
     static final String JWT_SECRET = "admin-two-factor-test-secret-at-least-32-bytes", KEY = "fake-test-only-two-factor-key-32-bytes";
     private static final String PASSWORD = "right-pass-1", NEXT = "new-pass-456", COOKIE = "tb_device";
-    private static final Map<String, Object> CONFIRM = Map.of("currentPassword", PASSWORD);
+    private static final Map<String, Object> CONFIRM = Map.of("currentPassword", PASSWORD), DELETE = Map.of("status", "DELETED", "currentPassword", PASSWORD);
     private static final Duration MINUTE = Duration.ofMinutes(1), RECENT = Duration.ofMinutes(10), CHECKED = Duration.ofHours(8);
 
     @Autowired MockMvc mvc;
@@ -865,7 +865,7 @@ class AdminTwoFactorHttpTest {
         var row = call(HttpMethod.PUT, "/api/admin/users/" + demoted.id() + "/roles", boss, Map.of("roles", List.of(), "currentPassword", PASSWORD), null);
         assertEquals(200, row.status());
         assertFalse(row.data().has("twoFactor"), "관리자가 아니면 칸이 없다");
-        assertEquals(204, status(HttpMethod.DELETE, "/api/admin/users/" + deleted.id(), boss));
+        ok(put(deleted.id(), boss, DELETE));
         for (var gone : List.of(demoted, deleted)) {
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM admin_totp WHERE user_id=?", Integer.class, gone.id()));
             assertEquals(0, twoFactor.recoveryLeft(gone.id()));
@@ -988,7 +988,7 @@ class AdminTwoFactorHttpTest {
         return List.of(
                 new Change(new Route(HttpMethod.POST, "/api/admin/users"), Map.of("email", UUID.randomUUID() + "@example.test", "nickname", "새", "password", PASSWORD, "currentPassword", PASSWORD), 201),
                 new Change(new Route(HttpMethod.PUT, user), Map.of("status", "SUSPENDED"), 200),
-                new Change(new Route(HttpMethod.DELETE, user), null, 204),
+                new Change(new Route(HttpMethod.PUT, user), DELETE, 200),
                 new Change(new Route(HttpMethod.PUT, user + "/roles"), Map.of("roles", List.of("ADMIN_OPS"), "currentPassword", PASSWORD), 200),
                 new Change(new Route(HttpMethod.POST, user + "/force-logout"), null, 200));
     }
@@ -1125,12 +1125,14 @@ class AdminTwoFactorHttpTest {
             assertEquals(List.of(1), passwordFailures(boss.getId()));
             var renamed = revive("wrong-pass-1");
             renamed.put("nickname", "바뀜");
-            refused(400, WRONG_PASSWORD, put(target.id(), access, renamed));
-            assertEquals(List.of(2), passwordFailures(boss.getId()));
+            // 삭제한 계정의 닉네임은 비밀번호를 보기 전에 거절한다
+            boolean deleted = closed.equals("DELETED");
+            assertEquals(deleted ? 409 : 400, put(target.id(), access, renamed).status());
+            assertEquals(List.of(deleted ? 1 : 2), passwordFailures(boss.getId()));
             // 비밀번호가 맞아도 다른 칸이 틀리면 아무것도 바뀌지 않는다
             var tooLong = revive(PASSWORD);
             tooLong.put("nickname", "가".repeat(81));
-            assertEquals(400, put(target.id(), access, tooLong).status());
+            assertEquals(deleted ? 409 : 400, put(target.id(), access, tooLong).status());
 
             assertEquals(before, accountState(target.id()), closed);
             assertTrue(twoFactor.registered(target.id()));
@@ -1144,6 +1146,23 @@ class AdminTwoFactorHttpTest {
         }
     }
 
+    /** 삭제는 요청하는 최고 관리자의 현재 비밀번호를 확인한다(DEC-420). */
+    @Test void deletingAnAccountNeedsTheCurrentPassword() throws Exception {
+        var target = member(); var boss = admin();
+        String access = session(boss, ago(MINUTE)).accessToken();
+        var before = accountState(target.getId());
+
+        assertEquals(400, put(target.getId(), access, Map.of("status", "DELETED")).status());
+        assertEquals(List.of(), passwordFailures(boss.getId()));
+        refused(400, WRONG_PASSWORD, put(target.getId(), access, Map.of("status", "DELETED", "currentPassword", "wrong-pass-1")));
+        assertEquals(List.of(1), passwordFailures(boss.getId()));
+        assertEquals(before, accountState(target.getId()));
+
+        assertEquals("DELETED", ok(put(target.getId(), access, DELETE)).text("status"));
+        assertEquals(List.of(0), passwordFailures(boss.getId()));
+        assertFalse(audits("USER_UPDATE").toString().contains(PASSWORD));
+    }
+
     @Test void otherStatusChangesAskNoPassword() throws Exception {
         var target = member(); var other = admin(); var boss = admin();
         String access = session(boss, ago(MINUTE)).accessToken();
@@ -1154,7 +1173,6 @@ class AdminTwoFactorHttpTest {
         ok(put(other.getId(), access, Map.of("nickname", "바뀜")));
         ok(put(other.getId(), access, Map.of("status", "SUSPENDED")));
         ok(put(other.getId(), access, Map.of("nickname", "또 바뀜")));
-        assertEquals(204, status(HttpMethod.DELETE, "/api/admin/users/" + other.getId(), access));
 
         assertEquals(List.of(), passwordFailures(boss.getId()));
     }

@@ -19,7 +19,7 @@ function keptRange(userId) {
 function keepRange(userId, { from, to }) {
   try { localStorage.setItem(RANGE_KEY, JSON.stringify({ userId, from, to })) } catch { /* 저장할 수 없으면 다음에 다시 고른다 */ }
 }
-function problemOf({ from, to }) {
+export function problemOf({ from, to }) {
   if (![from, to].every((date) => /^\d{4}-\d{2}-\d{2}$/.test(date ?? ''))) return 'empty'
   if (to < from) return 'order'
   return addDays(from, MAX_DAYS - 1) < to ? 'long' : ''

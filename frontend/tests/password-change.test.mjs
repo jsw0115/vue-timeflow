@@ -46,6 +46,8 @@ const dropped = () => { throw new TypeError('Failed to fetch') }
 const calls = (...only) => sent.map((each) => each.call).filter((call) => !only.length || only.includes(call))
 const flush = async () => { for (let n = 0; n < 30; n++) await new Promise(setImmediate) }
 async function until(ready) { const end = Date.now() + 5000; while (!ready() && Date.now() < end) await new Promise(setImmediate); assert.ok(ready(), '기다리던 일이 일어나지 않았다') }
+/** 서버가 갱신을 받을 때까지 기다린다. 갱신은 다른 창에 묻고 200ms 뒤에 보낸다. */
+async function refreshSent(t) { await flush(); t.mock.timers.tick(200); await until(() => calls(REFRESH).length); await flush() }
 /** 끝났는지 기다리지 않고 볼 수 있게 한다. */
 function follow(promise) { const seen = { state: 'pending' }; promise.then((value) => Object.assign(seen, { state: 'done', value }), (error) => Object.assign(seen, { state: 'failed', error })); return seen }
 
@@ -128,13 +130,13 @@ for (const own of [true, false]) test(`바꾼 창의 답이 900ms 늦는 동안 
   const gate = hold(CHANGE), changing = change(w)
   await until(() => calls(CHANGE).length); await flush()
   const reading = follow(read(other))
-  await until(() => calls(REFRESH).length); await flush()
+  await refreshSent(t)
   t.mock.timers.tick(900); await flush()
   assert.deepEqual([reading.state, other.session.userId], ['pending', 'u1'])
   gate.release()
   assert.deepEqual(await changing, { status: 'changed' })
   await until(() => live.has(other.session.refreshToken))
-  t.mock.timers.tick(100)
+  await flush(); t.mock.timers.tick(200)
   await until(() => reading.state !== 'pending' && w.session.refreshToken === other.session.refreshToken)
   assert.deepEqual([reading.value, alive(other), alive(w)], [200, SIGNED_IN, SIGNED_IN])
 })
@@ -171,7 +173,7 @@ test('변경의 답을 기다리는 동안 다른 요청이 401을 받고 갱신
   const w = await signedIn(), gate = hold(CHANGE), changing = change(w)
   await until(() => calls(CHANGE).length)
   const other = follow(read(w))
-  await until(() => calls(REFRESH).length); await flush()
+  await refreshSent(t)
   // 다른 창에 묻고 기다리는 1초를 훌쩍 넘긴다
   t.mock.timers.tick(20000); await flush()
   assert.deepEqual([w.session.userId, w.sessionNotice.ended, other.state], ['u1', false, 'pending'])
@@ -193,7 +195,7 @@ for (const [name, end] of Object.entries(ends)) test(`변경이 ${name} 그동�
   const w = await signedIn(), gate = hold(CHANGE), changing = follow(change(w))
   await until(() => calls(CHANGE).length)
   const other = follow(read(w))
-  await until(() => calls(REFRESH).length); await flush()
+  await refreshSent(t)
   assert.equal(w.session.userId, 'u1')
   end(gate, (ms) => t.mock.timers.tick(ms)); await flush()
   assert.notEqual(changing.state, 'pending')
@@ -241,7 +243,7 @@ test('바꾸기 전의 갱신이 답이 없으면 바뀌지 않은 것이 확실
   live.delete(w.session.accessToken)
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const changing = follow(change(w))
-  await until(() => calls(REFRESH).length); await flush()
+  await refreshSent(t)
   t.mock.timers.tick(30000); await flush()
   assert.deepEqual([changing.state, changing.error?.notApplied], ['failed', true])
   gate.release(); await flush()

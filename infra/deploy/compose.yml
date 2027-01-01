@@ -93,6 +93,7 @@ services:
       WATCH_URL: ${WATCH_URL:-}
     volumes:
       - ../../scripts/deploy:/deploy:ro
+      - ./backups:/backups:ro
     init: true
     read_only: true
     user: "65534:65534"
