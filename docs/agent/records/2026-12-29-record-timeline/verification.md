@@ -261,3 +261,15 @@ NOT_RUN: 실제 백엔드를 붙인 되돌리기, 화면 읽기 프로그램 낭
 `backend`는 바꾸지 않아 다시 돌리지 않았다(N/A).
 
 남은 NOT_RUN은 D·E·F·H다. M3(390px 대화방에서 알림이 보내기 줄을 가림, IMP-150)은 고치지 않았다. `TbTabs`는 같은 안쪽 링 규칙을 쓰지만 이번에 확인하지 않았다(NOT_RUN).
+
+## 앞 브랜치 병합 뒤 (2027-01-02, `e671d04a`)
+
+`feat/user-2fa-sessions` `103790d5`(`feat/input-safety` `7ac5ea14` 포함)를 충돌 없이 합쳤다.
+
+| 명령 | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `./gradlew test --rerun --console=plain`(`a6809f69`, 이후 `backend/` 변경 없음) | 0 | PASS. 1335건, 실패·오류·건너뜀 0 |
+| `node --test --test-concurrency=1 tests/*.test.mjs` | 0 | PASS. 3569건, 실패 0 |
+| `npm run build:web`, `npm run build:admin` | 0 | PASS |
+| `node --test tests/user-build-no-admin.test.mjs`(새 빌드) | 0 | 5건 통과 |
+| `verify_agent_kit.py`, `verify_documentation.py` | 0 | PASS |
