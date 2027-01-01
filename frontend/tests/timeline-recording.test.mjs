@@ -178,6 +178,12 @@ test('styles: signal tint, 2px left line, settle over --dur-state, no new values
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/)
 })
 
+test('the now line passes behind the recording text, not through it', () => {
+  const css = parse(read(DT)).descriptor.styles.map((s) => s.content).join('\n')
+  // 최소 높이 블록은 지금보다 아래까지 내려가서, 글자가 지금선 위에 있지 않으면 시작 10~35분에 선이 글자를 긋는다
+  assert.match(css, /\n\.tl-recording \.tl-text\s*\{\s*position:\s*relative;\s*z-index:\s*1;\s*background:\s*var\(--c-signal-tint\);?\s*\}/)
+  assert.doesNotMatch(css.match(/\n\.tl-now\s*\{([^}]*)\}/)[1], /z-index/)
+})
 test('both views pass the running record through recordingOn', () => {
   for (const file of ['views/home/HomeView.vue', 'views/planner/PlannerDailyView.vue']) {
     const source = read(file)

@@ -192,6 +192,8 @@ watch(() => [props.date, props.fullDay], scrollToNow)
   top: min(var(--tl-start), calc(100% - var(--t-label-line) - var(--sp-2) * 2)); min-height: calc(var(--t-label-line) + var(--sp-2) * 2);
   border-left: 2px solid var(--c-signal); background: var(--c-signal-tint); color: var(--c-ink);
 }
+/* 최소 높이 블록은 지금선 아래까지 내려간다. 글자만 선 위에 둬서 선이 글자를 긋지 않게 한다 */
+.tl-recording .tl-text { position: relative; z-index: 1; background: var(--c-signal-tint); }
 .tl-item[data-grow] { animation: tl-grow var(--dur-enter) var(--ease-standard); }
 @keyframes tl-grow { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
 .tl-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-8); min-width: 0; overflow-wrap: anywhere; }
