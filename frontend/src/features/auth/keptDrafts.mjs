@@ -19,6 +19,10 @@ export const KEPT_FIELDS = {
   composer: ['kind', 'drafts'],
   capture: ['kind', 'text', 'chosenTime'],
   profile: ['nickname'],
+  worklog: ['date', 'startTime', 'endTime', 'items', 'split', 'shares', 'features'],
+  // current부터는 기록마다의 { draft, version }이다. 고친 것만 담는다
+  workreport: ['monday', 'text', 'own', 'current', 'next', 'template', 'rates', 'categories', 'defects'],
+  projectreport: ['projectId', 'period', 'range', 'text'],
 }
 
 /**

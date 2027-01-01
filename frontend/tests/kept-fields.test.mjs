@@ -24,12 +24,14 @@ test('이름 하나는 화면 하나만 쓰고, 담는 칸에 비밀번호·코�
   for (const [name, fields] of Object.entries(KEPT_FIELDS)) assert.equal(hasBanned(Object.fromEntries(fields.map((field) => [field, 1]))), false, name)
 })
 
+// 한 항목에 따로 저장하는 기록 여섯이 들어 저장마다 지우지 않는다. 고친 것이 모두 없어지면 도우미가 지운다(kept-work-report.test.mjs)
+const MANY = ['components/workreport/WorkReportTabs.vue']
 test('보관하는 화면은 다시 채웠다는 안내를 보이고, 저장 결과를 모두 알린다', () => {
   const notice = files.filter(([, text]) => text.includes('<KeptNotice')).map(([file]) => file)
   for (const [file, text] of files) {
     const own = [...text.matchAll(/(?:const|let) (\w+) = useKeptDraft\(/g)].map(([, name]) => name)
     if (file.endsWith('.vue')) for (const name of own) assert.ok(text.includes(`<KeptNotice :draft="${name}"`), `${file}: ${name}의 안내가 없다`)
     else if (own.length) assert.ok(notice.length, file)
-    for (const name of own) assert.ok(text.includes(`${name}.begin(`), `${file}: ${name}의 저장을 알리지 않는다`)
+    for (const name of own) if (!MANY.includes(file)) assert.ok(text.includes(`${name}.begin(`), `${file}: ${name}의 저장을 알리지 않는다`)
   }
 })

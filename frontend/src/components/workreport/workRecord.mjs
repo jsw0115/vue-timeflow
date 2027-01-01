@@ -64,6 +64,15 @@ export function workRecord({ read, write, toDraft, toBody = (draft) => draft, on
     return save()
   }
   const useLatest = () => open(state.latest.record)
+  /** 적던 초안과 기준 version. 고친 것이 없으면 undefined다. */
+  const keep = () => (state.dirty ? { draft: copyOf(state.draft), version: state.record?.version } : undefined)
+  /** keep이 준 초안을 되돌린다. 그사이 바뀌었으면 409와 같이 비교하게 한다. */
+  function refill({ draft, version }) {
+    const { record } = state
+    state.draft = copyOf(draft)
+    if (!state.dirty || record?.version === version) return
+    Object.assign(state, { failure: 'conflict', latest: { record, draft: toDraft(record) }, record: record && version != null ? { ...record, version } : null })
+  }
   const dispose = () => { run++ }
-  return { state, open, load, ensure, submit, save, keepMine, useLatest, dispose }
+  return { state, open, load, ensure, submit, save, keepMine, useLatest, keep, refill, dispose }
 }

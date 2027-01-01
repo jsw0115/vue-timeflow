@@ -4,6 +4,7 @@ import { addDays, norm, summarize, weekStart, workedItems } from '../../features
 import { secretLines } from '../../features/work/secrets.mjs'
 import { createSaveState, saveFailureMessage } from '../../features/records/saveState.mjs'
 import { errorKind } from '../../features/records/recordClient.mjs'
+import { saveResult } from '../../features/records/resend.mjs'
 import { korean } from '../../features/i18n/translate.mjs'
 
 export const STATUS_TEXT = { done: '완료', doing: '진행 중', planned: '예정' }
@@ -72,8 +73,8 @@ const shiftMonth = (month, delta) => { const d = new Date(`${month}-01T00:00:00Z
 
 const isDate = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(+new Date(value + 'T00:00:00Z'))
 
-/** first()는 처음 열 날짜다. 날짜가 아니면 오늘을 연다. lost()는 로그인이 끝나거나 계정이 바뀌어 적던 글이 사라질 때 부른다. */
-export function createLogEditor({ client, owner, today, first = () => '', settled, projects, confirm, dismiss, createLeave, createProject, newId, lost = () => {}, tr = korean, dayText = (date) => date }) {
+/** first()는 처음 열 날짜다. 날짜가 아니면 오늘을 연다. lost()는 로그인이 끝나거나 계정이 바뀌어 적던 글이 사라질 때 부른다. 화면이 글을 보관했으면 먼저 empty()로 비워 부르지 않는다. begin()은 useKeptDraft의 것이다. */
+export function createLogEditor({ client, owner, today, first = () => '', settled, projects, confirm, dismiss, createLeave, createProject, newId, lost = () => {}, begin = () => () => {}, tr = korean, dayText = (date) => date }) {
   const month = ref(''), date = ref(''), status = ref('login'), stale = ref(false)
   const data = shallowRef(null), base = shallowRef(null), conflict = shallowRef(null)
   const draft = ref(toDraft(null, '')), tried = ref(false)
@@ -266,9 +267,10 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     if (Object.keys(errors.value).length) return 'invalid'
     const at = view, sent = log.value
     if (!(await allowSecrets(sent)) || at !== view) return 'cancelled'
-    const job = saving.value.run(() => put(sent))
+    const finish = begin(), job = saving.value.run(() => put(sent))
     pending = job
     const result = await job
+    finish(result.ok ? 'saved' : saveResult(result.error))
     if (at !== view) return 'cancelled'
     if (!result.ok) {
       if (result.error?.kind === 'conflict') conflict.value = result.error.latest
@@ -304,6 +306,28 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     saving.value.reset()
   }
 
+  /** 보관할 글. 하위 구분은 사용자가 지은 이름이라 키로 두지 않고 줄로 바꾼다. 적은 것이 없으면 null이다. */
+  function keep() {
+    if (!dirty.value) return null
+    const { shares, features, ...rest } = draft.value
+    return {
+      data: { ...rest, shares: Object.entries(shares), features: Object.entries(features).flatMap(([projectId, subs]) => Object.entries(subs).map(([sub, md]) => [projectId, sub, md])) },
+      base: base.value,
+    }
+  }
+  /** keep이 준 글로 그 날을 채운다. 그사이 바뀌었으면 비교하고, 지워졌으면 다음 저장이 새로 만든다. 이미 저장된 그대로면 false다. */
+  function refill({ data: kept, base: from }) {
+    const latest = logOn(date.value), features = {}
+    for (const [projectId, sub, md] of kept.features) (features[projectId] ??= {})[sub] = md
+    fill(latest)
+    draft.value = { ...kept, date: date.value, shares: Object.fromEntries(kept.shares), features }
+    if (!dirty.value) { fill(latest); return false }
+    if (latest?.version === from?.version) return true
+    base.value = latest && from?.version ? { ...latest, version: from.version } : null
+    if (latest) conflict.value = latest
+    else removeError.value = GONE_KEPT
+    return true
+  }
   /** 적던 글은 두고, 없어진 기록의 기준만 버린다. */
   function dropBase() {
     base.value = null
@@ -530,6 +554,6 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     day, cells, worked, featureProjects, errors, compareRows,
     missingYears: computed(() => summary.value?.missingHolidayYears ?? []),
     holidayName, load, go, moveMonth, mayLeave, save, keepMine, useLatest, remove, openHistory, restore, clearHistory,
-    addLeave, addItem, removeItem, setFeature, addProject, subsOf, describe,
+    keep, refill, empty: () => fill(null), addLeave, addItem, removeItem, setFeature, addProject, subsOf, describe,
   })
 }

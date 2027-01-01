@@ -7,9 +7,9 @@ import { uuid } from '../../utils/uuid.mjs'
 import { ownSignOut, session } from '../auth/session.js'
 import { changeKept, dropKept, kept, keptAtEnd, keptEntries, openKept, registerKept, takeKept } from '../auth/keptDrafts.mjs'
 
-// 한 번의 이동에서 도우미가 여럿이어도 한 번만 묻는다. to는 이동마다 새 객체다
+// 한 번의 이동에서 묻는 화면이 여럿이어도 한 번만 묻는다. to는 이동마다 새 객체다
 let asked = { to: null, answer: false }
-async function mayLeave(to) {
+export async function mayLeave(to = {}) {
   if (asked.to !== to) asked = { to, answer: await tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') }) }
   return asked.answer
 }
