@@ -3,9 +3,9 @@ import test, { before, after, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { startSsr, stopSsr, load, render, mount } from './helpers/ssr.mjs'
+import { fakeServer, settle } from './helpers/recording-server.mjs'
 
 const read = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 before(startSsr)
 after(stopSsr)
 
@@ -68,28 +68,7 @@ test('1초 타이머는 기록이 없으면(로그아웃 포함) 돌지 않고, 
   } finally { mock.timers.reset() }
 })
 
-// 서버 가짜: 요청을 보낸 순간의 로그인 계정으로 답한다. gate[계정]을 걸면 그 계정의 /current 응답을 붙잡아 둔다.
-function fakeServer(session) {
-  const server = { current: 0, starts: 0, active: {}, gate: {}, finished: [] }
-  const json = (data, status = 200) => ({ status, ok: status < 400, json: async () => ({ success: status < 400, data }) })
-  globalThis.fetch = async (url, options = {}) => {
-    const user = session.userId
-    if (url.endsWith('/api/planner/recordings/current')) {
-      server.current += 1
-      // 응답 내용은 요청한 순간의 서버 상태다(늦게 도착해도)
-      const snapshot = server.active[user] ?? null
-      await server.gate[user]
-      return json({ active: snapshot, serverTime: new Date().toISOString() })
-    }
-    if (url.endsWith('/api/planner/recordings') && (options.method ?? 'GET') === 'GET') return json(server.active[user] ? [server.active[user]] : [])
-    const finish = url.match(/\/api\/planner\/recordings\/([^/]+)\/finish$/)
-    if (finish) { const done = { ...server.active[user], state: 'COMPLETED', endedAt: JSON.parse(options.body).endedAt }; server.active[user] = null; server.finished.push(done.id); return json(done) }
-    if (url.endsWith('/api/planner/recordings/start')) { server.starts += 1; const body = JSON.parse(options.body); return json(server.active[user] = { id: body.requestId, title: body.title, state: 'RUNNING', startedAt: new Date().toISOString(), version: 1 }) }
-    return json(null, 404)
-  }
-  return server
-}
-
+// 서버 가짜(helpers/recording-server.mjs): 요청을 보낸 순간의 로그인 계정으로 답한다. gate[계정]을 걸면 그 계정의 /current 응답을 붙잡아 둔다.
 test('화면이 들어올 때마다 서버를 다시 읽는다(읽는 중이면 그 응답을 쓴다). 쓰는 화면이 없으면 읽지 않고, 로그아웃 뒤 로그인하면 다시 읽는다', async () => {
   const { useRecording } = await load('features/recording/useRecording.js')
   const { session } = await load('features/auth/session.js')

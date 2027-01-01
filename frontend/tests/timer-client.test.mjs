@@ -57,6 +57,12 @@ test('일시정지·재개·취소는 version만 보내고, 저장하지 못한 
   await assert.rejects(client.pause(active), /종료 요청/)
   await assert.rejects(client.cancel(active), /종료 요청/)
   assert.equal(calls.length, before)
+  // 되돌리기도 version만 보낸다. 보내기 전에 막힌 것은 결과를 모르는 것이 아니라 거절이다
+  await assert.rejects(client.reopen(active), (error) => error.notSent === true && /종료 요청/.test(error.message))
+  assert.equal(calls.length, before)
+  cache.removeItem('timebar.recording.pending.v1.one'); lose = false
+  await client.reopen({ ...active, state: 'COMPLETED', version: 7 })
+  assert.deepEqual(calls[calls.length - 1], { path: '/api/planner/recordings/r/reopen', body: { version: 7 } })
 })
 
 test('종료 시각은 정한 값(목표 도달)을 쓰고, 아니면 마지막 일시정지·재개보다 이르지 않게 한다', async () => {
