@@ -1348,7 +1348,7 @@ Core·workspace 마이그레이션 이력.
 | chat | 4 | legacy account ids | 1 |
 | chat | 5 | community rooms | 1 |
 
-기준은 Core V3, workspace V4·V6~V22, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
+기준은 Core V3, workspace V4·V6~V23, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
 
 [스키마 메타데이터](current-schema.json)에 수집일·마이그레이션 소스의 UTF-8·LF 정규화 SHA-256을 함께 보관합니다. 운영체제 개행 차이는 해시 차이로 취급하지 않습니다. 생성기는 DB 사용자 행을 조회하거나 DDL을 실행하지 않습니다.
 
