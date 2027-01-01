@@ -32,7 +32,7 @@ const log = createLogEditor({
   owner: () => session.userId,
   today: () => dayBoundary.today(),
   // 날짜를 고르지 않고 왔으면 로그인 전에 적던 날부터 연다
-  first: () => route.query.date ?? keptEntries().findLast((entry) => entry.key.startsWith('worklog:'))?.data.date,
+  first: () => route.query.date ?? keptEntries().filter((entry) => entry.key.startsWith('worklog:')).pop()?.data.date,
   settled: () => dayBoundary.settled(),
   projects: () => projects.value,
   confirm: tbConfirm,

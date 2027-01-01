@@ -19,7 +19,7 @@ const client = createProjectReportClient(apiRequest)
 const today = accountToday({ timeZone: dayBoundary.state.timeZone, startHour: dayBoundary.state.startHour })
 const projects = computed(() => wbsNodes.value.filter((n) => typeof n.id === 'string' && !n.parentId))
 // 로그인 전에 적던 초안이 있으면 그 프로젝트와 기간부터 연다
-const waiting = keptEntries().findLast((entry) => entry.key.startsWith('projectreport:'))?.data
+const waiting = keptEntries().filter((entry) => entry.key.startsWith('projectreport:')).pop()?.data
 const projectId = ref(waiting?.projectId ?? '')
 const period = ref(waiting?.period ?? 'this-week')
 const range = ref(waiting?.range ?? periodRange('this-week', today))
