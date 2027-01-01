@@ -1,6 +1,7 @@
 <script setup>
 // 인수인계 문서를 만들어 계정에 저장하는 창(DEC-260). 저장만 하고 내보내기는 저장한 문서의 줄에서 한다. 고치는 기능은 없다.
 import { computed, ref, watch } from 'vue'
+import KeptNotice from '../KeptNotice.vue'
 import PeriodPicker from '../workreport/PeriodPicker.vue'
 import { useHistoryPeriod } from './useHistoryPeriod.mjs'
 import TbButton from '../../design-system/components/TbButton.vue'
@@ -8,6 +9,7 @@ import TbModal from '../../design-system/components/TbModal.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { session } from '../../features/auth/session.js'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
+import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { handoverItems, handoverSections, projectName, secretCount } from '../../features/work/handover.mjs'
 import { mdText } from '../../features/work/workSummary.mjs'
 import { tr } from '../../store/locale'
@@ -31,7 +33,13 @@ const draft = ref({ title: '', receiver: '', ...picked(), pending: '', contacts:
 // 연 직후의 값. 달라졌으면 닫기 전에 묻는다
 const pristine = JSON.stringify(draft.value)
 // 기간이 바뀌면 그 기간의 프로젝트를 모두 고른다
-watch(() => [period.state.from, period.state.to, period.summary], () => Object.assign(draft.value, picked()))
+let wanted = null // 다시 채울 기간과 그때 고른 프로젝트. 그 기간을 다 읽으면 비운다
+watch(() => [period.state.from, period.state.to, period.summary], () => {
+  Object.assign(draft.value, picked())
+  if (!wanted || !period.summary || wanted.from !== period.state.from || wanted.to !== period.state.to) return
+  draft.value.includeIds = draft.value.includeIds.filter((id) => wanted.includeIds.includes(id))
+  wanted = null
+})
 
 const reason = computed(() => {
   if (!draft.value.title.trim() || !draft.value.receiver.trim()) return tr('문서 제목과 인수자를 적어 주세요.')
@@ -52,6 +60,30 @@ const preview = computed(() => (reason.value ? [] : handoverSections(body.value,
 const saving = ref(false), failure = ref('')
 // 같은 내용을 다시 보내면 같은 키라 문서가 둘이 되지 않는다. 내용을 바꾸면 새 키다
 let key = uuid(), sent = ''
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343). 창은 히스토리 화면이 연다.
+// 연락처는 담지 않는다. 연락처를 넣어 보낸 본문도 담지 않아, 그 저장은 같은 키로 이어 보낼 수 없다
+const keptDraft = useKeptDraft('handover', {
+  id: () => null,
+  path: () => '/work/history',
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read() {
+    if (JSON.stringify(draft.value) === pristine) return null
+    const { contacts, ...data } = draft.value
+    return { data: { ...data, ...wanted }, missed: Boolean(contacts.trim()), sent: sent && !contacts.trim() && sent === JSON.stringify(body.value) ? { key, body: body.value } : null }
+  },
+  fill({ data, sent: first }) {
+    const { from, to, includeIds, ...texts } = data
+    Object.assign(draft.value, texts)
+    if (from === period.state.from && to === period.state.to) draft.value.includeIds = includeIds
+    else {
+      wanted = { from, to, includeIds }
+      void period.setRange(from, to)
+    }
+    if (first) { key = first.key; sent = JSON.stringify(first.body) }
+    return true
+  },
+  guard: true,
+})
 async function save() {
   if (saving.value || reason.value) return
   const owner = session.userId, doc = body.value, n = secretCount(doc)
@@ -62,7 +94,7 @@ async function save() {
   sent = JSON.stringify(doc)
   saving.value = true
   try {
-    emit('saved', await props.client.createHandover(doc, key))
+    emit('saved', await keptDraft.send(() => props.client.createHandover(doc, key)))
   } catch (error) {
     // 앞서 저장된 문서가 그 사이 지워졌다. 같은 키로는 다시 저장되지 않는다
     if (error?.status === 404) key = uuid()
@@ -70,11 +102,16 @@ async function save() {
     failure.value = [400, 409].includes(error?.status) || error?.timeout ? tr(error.message) : tr('문서를 저장하지 못했어요. 적은 내용은 그대로 있어요. 잠시 뒤 다시 저장해 주세요.')
   } finally { saving.value = false }
 }
-function close() { if (!saving.value) emit('close') }
+function close() {
+  if (saving.value) return
+  keptDraft.discard()
+  emit('close')
+}
 </script>
 
 <template>
   <TbModal :title="tr('인수인계 문서 생성')" :dirty="JSON.stringify(draft) !== pristine" :locked="saving" @close="close">
+    <KeptNotice :draft="keptDraft" />
     <label class="input-field">{{ tr('문서 제목') }}<input v-model="draft.title" maxlength="200" :placeholder="tr('예: 타임바 리뉴얼 인수인계')" autofocus /></label>
     <label class="input-field">{{ tr('인수자') }}<input v-model="draft.receiver" maxlength="100" :placeholder="tr('예: 서연')" /></label>
 

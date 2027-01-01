@@ -27,6 +27,10 @@ export const KEPT_FIELDS = {
   wiki: ['title', 'body', 'space', 'parentId'],
   plannertemplate: ['title', 'color', 'blockText'],
   projectreport: ['projectId', 'period', 'range', 'text'],
+  // adding은 추가 창에 적던 항목이다
+  labor: ['items', 'adding'],
+  // 연락처 칸은 담지 않는다
+  handover: ['title', 'receiver', 'from', 'to', 'includeIds', 'pending', 'cautions'],
   // 이메일과 전화번호는 담지 않는다. 채울 때 불러온 값을 그대로 둔다
   resume: ['name', 'headline', 'years', 'skills', 'education', 'template', 'hiddenSections', 'careerIds', 'activityIds', 'portfolioIds', 'certificates', 'languages', 'awards', 'links', 'linksText'],
   coverletter: ['title', 'motivation', 'competency', 'problemSolving', 'collaboration', 'growth'],
@@ -157,6 +161,8 @@ export function collectKept(userId) {
     try {
       const found = source.read()
       if (!found) continue
+      // 일부러 담지 않는 칸에도 적은 글이 있었다
+      if (found.missed) missed = true
       const key = source.key(), name = key.split(':')[0]
       const entry = { key, path: source.path(), label: source.label(), at: now(), data: allowed(name, found.data), base: allowed(name, found.base), sent: copy(found.sent), maybeSaved: Boolean(found.maybeSaved), ...(found.gone && { gone: true }) }
       const next = [...entries.filter((item) => item.key !== key), entry]
