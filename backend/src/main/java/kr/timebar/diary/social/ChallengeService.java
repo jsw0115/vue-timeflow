@@ -3,6 +3,7 @@ package kr.timebar.diary.social;
 
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
+import kr.timebar.diary.common.AccountLock;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.BlockedWords;
 import kr.timebar.diary.common.ErrorCode;
@@ -89,6 +90,7 @@ public class ChallengeService {
             if ("record".equals(challenge.get("verify"))) FeatureInput.fail("이 챌린지는 실시간으로 남긴 실제 기록으로 인증합니다.");
             jdbc.update("INSERT INTO challenge_checkin(challenge_id,user_id,check_date,method,created_at) VALUES (?,?,?,'self',?)", id, user, day, now());
         } else {
+            AccountLock.hold(jdbc, user);
             var proof = evidence(user, challenge, day, zone, sessionId);
             if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT COUNT(*)>0 FROM challenge_checkin WHERE challenge_id=? AND user_id=? AND session_id=?", Boolean.class, id, user, sessionId)))
                 throw new ApiException(ErrorCode.CONFLICT, "이 기록은 이미 다른 날짜의 인증에 썼습니다.");
@@ -160,7 +162,7 @@ public class ChallengeService {
      * 일시정지한 시간은 어느 경우든 뺀다(PR-09 UF-122).
      */
     private Evidence evidence(String user, Map<String,Object> challenge, LocalDate day, ZoneId zone, String sessionId) {
-        var session = store.optional(user, FeatureType.ACTUAL_SESSION, sessionId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "실제 기록을 찾을 수 없습니다."));
+        var session = store.lockIfPresent(user, FeatureType.ACTUAL_SESSION, sessionId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND, "실제 기록을 찾을 수 없습니다."));
         if (!"COMPLETED".equals(session.get("state")) || FeatureInput.text(session, "finishKey").isEmpty()) FeatureInput.fail("실시간으로 시작하고 끝낸 실제 기록만 인증에 쓸 수 있습니다.");
         Instant from = Instant.parse(session.get("startedAt").toString()), to = Instant.parse(session.get("endedAt").toString());
         String windowStart = FeatureInput.text(challenge, "windowStart");

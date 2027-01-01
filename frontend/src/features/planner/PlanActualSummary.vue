@@ -3,7 +3,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { dayBoundary, dayRange } from '../records/dayBoundary.mjs'
-import { formatMinutes } from '../stats/statsClient.mjs'
+import { formatMinutes, gapText } from '../stats/statsClient.mjs'
 import { dayTotals } from './dayData.js'
 import { tr } from '../../store/locale'
 
@@ -50,9 +50,7 @@ const result = computed(() => {
   if (props.actualState === 'login') return tr('실제 기록은 로그인하면 남길 수 있어요')
   if (!props.records.length) return hasPlan.value ? tr('이 날짜에 실제 기록이 없어요') : tr('이 날짜에 계획한 일과 실제 기록이 없어요')
   if (!hasPlan.value) return tr('계획한 시간이 없어서 비교하지 않았어요')
-  const gap = totals.value.actual - totals.value.plan
-  if (!gap) return tr('계획한 시간과 같아요')
-  return gap < 0 ? tr('계획보다 {time} 적어요', { time: time(-gap) }) : tr('계획보다 {time} 많아요', { time: time(gap) })
+  return gapText(totals.value.actual - totals.value.plan, tr)
 })
 /* 다시 시도: 결과가 올 때까지 단추를 남겨 포커스를 지키고, 단추가 사라질 때만 결과 문장으로 옮긴다 */
 const root = ref(null), resultLine = ref(null)

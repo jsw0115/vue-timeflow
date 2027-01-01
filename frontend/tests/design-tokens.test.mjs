@@ -105,8 +105,8 @@ function assertTokenOnly(css, where, only) {
     assert.doesNotMatch(decl.value, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i, at)
     for (const [px] of decl.value.matchAll(/\d*\.?\d+px/g)) assert.ok(['1px', '2px'].includes(px), at)
     for (const [, name] of decl.value.matchAll(/var\((--[\w-]+)/g)) {
-      // --vh는 디자인 토큰이 아니라 shell/viewport.js가 실행 중에 정하는 보이는 화면 높이의 1%다(D13 dvh 대체). 이 이름 하나만 뺀다
-      if (name === '--vh') continue
+      // --vh는 디자인 토큰이 아니라 shell/viewport.js가 실행 중에 정하는 보이는 화면 높이의 1%다(D13 dvh 대체). --tb-sheet-drag는 TbBottomSheet가 끄는 동안 정하는 거리다. 이 두 이름만 뺀다
+      if (name === '--vh' || name === '--tb-sheet-drag') continue
       assert.ok(defined.has(name), `${where} 정의되지 않은 토큰 ${name}`)
       if (only) assert.match(name, only, `${where} 옛 이름 토큰 ${name}`)
     }
@@ -116,8 +116,8 @@ test('공통 컴포넌트는 색 코드·임의 px 없이 정의된 토큰만 �
 
 // T5a 공통 컴포넌트(design-system/components/*.vue)의 <style>도 같은 규칙이고, 옛 이름(--color-*·--space-* 등) 대신 새 토큰만 쓴다.
 // 새 토큰: --c-·--sp-·--r-·--t-·--dur-·--ease-·--z- 묶음과 이름을 하나씩 적은 치수·글꼴·그림자. --control-height·--row-height·--shadow-card·--font-mono 같은 옛 별칭은 막는다.
-// --row-h(목록 행 56px, DESIGN.md 5장 치수 토큰)는 T5c TbListRow가 처음 쓴다.
-const NEW_TOKEN = /^--(?:(?:c|sp|r|t|dur|ease|z)-[\w-]+|hit-min|control-h|control-h-dense|row-h|font-sans|shadow-overlay|shadow-modal)$/
+// --row-h(목록 행 56px, DESIGN.md 5장 치수 토큰)는 T5c TbListRow가 처음 쓴다. --tabbar-h(하단 탭 높이, 같은 표)는 탭 위에 뜨는 TbToast가 쓴다.
+const NEW_TOKEN = /^--(?:(?:c|sp|r|t|dur|ease|z)-[\w-]+|hit-min|control-h|control-h-dense|row-h|tabbar-h|font-sans|shadow-overlay|shadow-modal)$/
 test('design-system/components/*.vue의 <style>은 색 코드·임의 px 없이 새 토큰만 쓴다', async () => {
   const { parse } = await import('@vue/compiler-sfc')
   const dir = path.join(repo, 'frontend/src/design-system/components')

@@ -3,9 +3,9 @@ import test, { before, after, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { startSsr, stopSsr, load, render, mount } from './helpers/ssr.mjs'
+import { fakeServer, settle } from './helpers/recording-server.mjs'
 
 const read = (path) => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 before(startSsr)
 after(stopSsr)
 
@@ -68,28 +68,7 @@ test('1초 타이머는 기록이 없으면(로그아웃 포함) 돌지 않고, 
   } finally { mock.timers.reset() }
 })
 
-// 서버 가짜: 요청을 보낸 순간의 로그인 계정으로 답한다. gate[계정]을 걸면 그 계정의 /current 응답을 붙잡아 둔다.
-function fakeServer(session) {
-  const server = { current: 0, starts: 0, active: {}, gate: {}, finished: [] }
-  const json = (data, status = 200) => ({ status, ok: status < 400, json: async () => ({ success: status < 400, data }) })
-  globalThis.fetch = async (url, options = {}) => {
-    const user = session.userId
-    if (url.endsWith('/api/planner/recordings/current')) {
-      server.current += 1
-      // 응답 내용은 요청한 순간의 서버 상태다(늦게 도착해도)
-      const snapshot = server.active[user] ?? null
-      await server.gate[user]
-      return json({ active: snapshot, serverTime: new Date().toISOString() })
-    }
-    if (url.endsWith('/api/planner/recordings') && (options.method ?? 'GET') === 'GET') return json(server.active[user] ? [server.active[user]] : [])
-    const finish = url.match(/\/api\/planner\/recordings\/([^/]+)\/finish$/)
-    if (finish) { const done = { ...server.active[user], state: 'COMPLETED', endedAt: JSON.parse(options.body).endedAt }; server.active[user] = null; server.finished.push(done.id); return json(done) }
-    if (url.endsWith('/api/planner/recordings/start')) { server.starts += 1; const body = JSON.parse(options.body); return json(server.active[user] = { id: body.requestId, title: body.title, state: 'RUNNING', startedAt: new Date().toISOString(), version: 1 }) }
-    return json(null, 404)
-  }
-  return server
-}
-
+// 서버 가짜(helpers/recording-server.mjs): 요청을 보낸 순간의 로그인 계정으로 답한다. gate[계정]을 걸면 그 계정의 /current 응답을 붙잡아 둔다.
 test('화면이 들어올 때마다 서버를 다시 읽는다(읽는 중이면 그 응답을 쓴다). 쓰는 화면이 없으면 읽지 않고, 로그아웃 뒤 로그인하면 다시 읽는다', async () => {
   const { useRecording } = await load('features/recording/useRecording.js')
   const { session } = await load('features/auth/session.js')
@@ -313,7 +292,7 @@ test('기록 바 배치: 탭 바와 같은 흐름 안(order)이라 본문을 가
 
 test('App: R은 로그아웃·기록 중·그 밖을 가르고, 기록 바·칩의 정지와 같은 함수로 멈추며, 경과는 알리지 않는다', () => {
   const a = read('App.vue')
-  assert.match(a, /case 'record':[\s\S]*if \(!session\.userId\) loginSheet\.value = true[\s\S]*else if \(recording\.value \|\| recordingPending\.value\?\.kind === 'finish'\) confirmStopRecording\(\)[\s\S]*else router\.push/)
+  assert.match(a, /case 'record':[\s\S]*if \(!session\.userId\) loginSheet\.value = true[\s\S]*else if \(recording\.value \|\| recordingPending\.value\?\.kind === 'finish'\) stopRecording\(\{ byKey: true \}\)[\s\S]*else router\.push/)
   assert.match(a, /<AppNav :recording="recording" :elapsed="recordingElapsed" @stop-recording="stopRecording" \/>/)
   assert.match(a, /<AppHeader [^\n]*:recording="recording" :elapsed="recordingElapsed"[^\n]*@stop-recording="stopRecording"/)
   assert.match(a, /<p class="sr-only" role="status">\{\{ recordingAnnounce \}\}<\/p>/)
@@ -348,7 +327,7 @@ async function appWithRecording(url, active) {
   return { vm, html, r, scope, server, session }
 }
 const keyR = () => ({ key: 'r', code: 'KeyR', target: { tagName: 'BODY' }, repeat: false, defaultPrevented: false, preventDefault() {} })
-const fakeDocument = () => ({ activeElement: null, body: {}, getElementById: () => null })
+const fakeDocument = () => ({ activeElement: null, body: {}, documentElement: { dataset: {} }, getElementById: () => null })
 
 test('App(라우트): 채팅은 본문 맨 위 칩, 다른 화면은 헤더 칩·탭 바 위 막대 하나씩, 오늘(/)은 없음', async () => {
   const original = globalThis.fetch
@@ -373,28 +352,45 @@ test('App: 계정이 바뀌면 이전 계정의 종료 알림·오류가 보이�
   try {
     globalThis.document = fakeDocument()
     await vm.stopRecording()
-    assert.match(vm.recordingAnnounce, /A만 아는 제목 .*저장했어요/)
-    vm.recordingNotice = { owner: 'A', announce: vm.recordingAnnounce, error: 'A의 오류' }
+    assert.match(vm.undoText, /A만 아는 제목 .*저장했어요/)
+    vm.recordingNotice = { owner: 'A', announce: vm.undoText, error: 'A의 오류' }
     assert.equal(vm.recordingStopError, 'A의 오류')
     session.userId = 'B'; await nextTick()
-    assert.equal(vm.recordingAnnounce, ''); assert.equal(vm.recordingStopError, '')
+    assert.equal(vm.undoText, ''); assert.equal(vm.recordingAnnounce, ''); assert.equal(vm.recordingStopError, '')
   } finally { globalThis.document = originalDocument; scope.stop(); globalThis.fetch = original; session.userId = undefined; await nextTick() }
 })
 
-test('App: R(기록 중)은 먼저 묻는다. 취소하면 그대로, 확인하면 끝낸다', async () => {
-  const original = globalThis.fetch, originalDocument = globalThis.document
+test('App: R(기록 중)은 오프라인이면 먼저 묻고(취소하면 그대로), 온라인이면 바로 끝낸다', async () => {
+  const original = globalThis.fetch, originalDocument = globalThis.document, originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   const { nextTick } = await import('vue')
   const { confirmState } = await load('design-system/components/tbConfirm.js')
   const { vm, r, scope, server, session } = await appWithRecording('/tasks', { id: 'k1', title: '키로 멈출 기록', state: 'RUNNING', startedAt: '2026-12-18T09:00:00Z', version: 1 })
   try {
     globalThis.document = fakeDocument()
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: false } })
     vm.onShortcut(keyR()); await settle()
     assert.equal(confirmState.open, true); assert.equal(confirmState.opts.title, '기록을 멈출까요?'); assert.equal(confirmState.opts.confirmLabel, '기록 종료')
     confirmState.resolve(false); await settle()
     assert.deepEqual(server.finished, []); assert.equal(r.active.value?.id, 'k1')
-    vm.onShortcut(keyR()); await settle()
-    confirmState.resolve(true); await settle(); await settle()
-    assert.deepEqual(server.finished, ['k1']); assert.equal(r.active.value, null)
+    Object.defineProperty(globalThis, 'navigator', originalNavigator)
+    vm.onShortcut(keyR()); await settle(); await settle()
+    assert.equal(confirmState.open, false); assert.deepEqual(server.finished, ['k1']); assert.equal(r.active.value, null)
+  } finally { Object.defineProperty(globalThis, 'navigator', originalNavigator); globalThis.document = originalDocument; scope.stop(); globalThis.fetch = original; session.userId = undefined; await nextTick() }
+})
+
+test('App: 검색·만들기 단축키는 화면 밖으로 밀린 헤더 버튼으로 포커스를 옮기지 않는다(보던 위치 유지)', async () => {
+  const original = globalThis.fetch, originalDocument = globalThis.document
+  const { nextTick } = await import('vue')
+  const { vm, scope, session } = await appWithRecording('/tasks', null)
+  try {
+    let focused = 0, top = -120
+    const body = {}
+    globalThis.document = { ...fakeDocument(), body, activeElement: body, querySelector: () => ({ focus: () => { focused += 1 }, getBoundingClientRect: () => ({ top }) }) }
+    const press = (key) => vm.onShortcut({ ...keyR(), key, code: '' })
+    press('/'); press('n')
+    assert.equal(focused, 0, '포커스를 옮기면 본문이 맨 위로 스크롤된다')
+    top = 24; press('/')
+    assert.equal(focused, 1, '보이는 버튼이면 닫을 때 그 버튼으로 돌아가게 포커스를 둔다')
   } finally { globalThis.document = originalDocument; scope.stop(); globalThis.fetch = original; session.userId = undefined; await nextTick() }
 })
 

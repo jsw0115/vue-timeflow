@@ -285,6 +285,7 @@
 - **플랫폼**: iOS는 HIG 시트(medium·large detent)와 같은 비율. Android는 M3 modal bottom sheet(손잡이 막대, 위 모서리 28dp가 기준이지만 우리 `--r-16`을 쓴다). 웹 medium 이상에서는 같은 내용을 `TbPopover` 또는 `TbModal sm`으로 띄운다.
 - **대체**: `PermissionRequestView.vue`의 가짜 시트, 모바일에서 화면을 덮는 `Modal.vue`, `PostComposer`·`QuickCapture`의 모달.
 - **props 스케치**: `title`, `detents: ('medium'|'large')[] = ['medium','large']`, `initial = 'medium'`, `dismissible = true`, 슬롯 `actions`.
+- **지금 구현(DEC-316)**: 600px 미만에서 손잡이·머리를 아래로 끌어 닫는다. 끌어서 단계(detent)를 바꾸지는 않는다. 겹쳐 뜨는 화면이 열려 있는 동안 뒤 화면 스크롤을 막는다.
 
 ### 6-5. TbSidePanel
 
@@ -422,7 +423,7 @@
 ### 10-4. TbActualBlock
 
 - **해부도**: `--c-ink` 채움, `--c-on-ink` 글자, `--r-4`, 왼쪽 4px 카테고리 막대(채움 위에서는 막대 앞 1px canvas 간격). medium 이상은 Plan 열 오른쪽 Actual 열, compact는 같은 열에서 Plan 윤곽 안쪽에 겹친다(윤곽이 계속 보이도록 좌우 4px 안쪽).
-- **차이 표기**: 계획과 연결된 실제면 블록 옆에 "계획보다 20분 짧아요"를 muted 글자로(빨강 금지). 계획 없는 실제는 "계획 없이 기록" caption.
+- **차이 표기**: 계획과 연결된 실제면 타임라인 상자 아래 목록에 일정마다 "계획보다 20분 적어요"를 muted 글자로(빨강 금지). 하루(24시간)보다 긴 회차는 적지 않는다. 계획 없는 실제는 "계획 없이 기록" caption.
 - **기록 중**: 아직 끝나지 않은 실제는 `TbActualBlock`이 아니라 `--c-signal-tint` 블록 + 왼쪽 2px signal로 그리고, 멈추면 ink 채움으로 정착한다(시그니처 모션 3).
 - **props 스케치**: `actual: { id, title, start, end, planId?, category? }`, `recording = false`.
 
@@ -450,10 +451,10 @@
 - **목적**: 화면 이동 없이 끝난 **성공**을 짧게 알리고, 되돌리기를 제공한다("할 일을 완료했어요 · 되돌리기").
 - **규칙**: 서버 성공 응답 뒤에만 띄운다. 로컬 저장이면 "이 브라우저에 저장했어요"라고 쓴다. 오류·저장 실패는 토스트로 알리지 않는다(사라지면 읽기 전에 놓친다) → 그 자리의 `TbSaveStatus` 또는 `TbBanner danger`. 한 번에 하나.
 - **해부도**: `--c-ink` 바탕 + `--c-on-ink` 글자(라이트), 다크는 `--c-surface-raised` + ink 글자 + 1px `--c-line-strong`. `--r-6`, 최대 폭 480, 행동 버튼 하나.
-- **시간**: 6초, 포인터가 올라가거나 포커스가 들어오면 멈춤. 기록 정지의 "되돌리기" 시간은 [정보구조 3-5절](INFORMATION_ARCHITECTURE.md#3-5-기록-중-상태-전역)의 5초를 따른다(5초가 화면 읽기 사용자에게 짧은지는 15절 남은 결정).
-- **위치**: compact는 하단 탭·기록 바 위 `--sp-8`, large는 왼쪽 아래. Android는 M3 snackbar 위치와 같다. iOS는 같은 위치(HIG에 토스트 표준은 없다).
+- **시간**: 6초, 포인터가 올라가거나 포커스가 들어오면 멈춤. 기록 정지의 "되돌리기" 시간은 [정보구조 3-5절](INFORMATION_ARCHITECTURE.md#3-5-기록-중-상태-전역)의 5초를 따른다(5초가 화면 읽기 사용자에게 짧은지는 15절 남은 결정). 기록 종료 알림은 포커스가 안에 있을 때 Esc로도 닫는다.
+- **위치**: 600px 미만은 하단 탭 바로 위 `--sp-8`(좌우 `--sp-16`), 600px 이상은 오른쪽 아래. Android·iOS도 같은 위치다(HIG에 토스트 표준은 없다).
 - **접근성**: 공용 `role="status"` 영역으로 낭독. 행동 버튼에 Tab으로 갈 수 있고, 같은 되돌리기가 다른 곳(휴지통, 기록 기록)에도 있어야 한다.
-- **props 스케치**: `message`, `action?: { label, handler }`, `duration = 6000`.
+- **props**: `open`, `message`, `action?: { label, disabled? }`, `duration = 6000`, `until`(멈춰 있어도 닫는 기기 시각), `hold`(참이면 시간으로 닫지 않음). 이벤트는 `action`, `close`, `lost-focus`.
 
 ### 11-2. TbBanner(화면 안 알림)
 

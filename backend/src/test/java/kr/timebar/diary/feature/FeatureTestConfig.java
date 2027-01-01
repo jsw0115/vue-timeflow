@@ -54,7 +54,7 @@ public class FeatureTestConfig {
     @Bean PortfolioAttachmentService portfolioAttachments(JdbcTemplate jdbc, FeatureStore store) { return new PortfolioAttachmentService(jdbc, store); }
     @Bean WorkService work(FeatureStore store, kr.timebar.diary.common.IdempotencyKeys idempotency, PortfolioAttachmentService attachments) { return new WorkService(store, idempotency, attachments); }
     @Bean kr.timebar.diary.career.CareerService career(FeatureStore store, kr.timebar.diary.common.IdempotencyKeys idempotency, RecordLinks links) { return new kr.timebar.diary.career.CareerService(store, idempotency, links); }
-    @Bean kr.timebar.diary.career.ActivitySources activitySources(RecordLinks links, JdbcTemplate jdbc) { return new kr.timebar.diary.career.ActivitySources(links, jdbc); }
+    @Bean kr.timebar.diary.career.ActivitySources activitySources(RecordLinks links, JdbcTemplate jdbc, FeatureStore store) { return new kr.timebar.diary.career.ActivitySources(links, jdbc, store); }
     @Bean kr.timebar.diary.career.DocumentVersions documentVersions(FeatureStore store, RecordLinks links, JdbcTemplate jdbc) { return new kr.timebar.diary.career.DocumentVersions(store, links, jdbc); }
     @Bean UserRepository users() {
         var users = mock(UserRepository.class);

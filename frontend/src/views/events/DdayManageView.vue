@@ -75,7 +75,8 @@ async function remove(d) {
 
 <template>
   <div class="page-tools">
-    <span class="form-note" style="margin: 0">{{ tr('D-Day 화면과 같은 목록이에요') }}</span>
+    <!-- D-Day 화면이 카드/표 보기 전환을 넣는 자리 -->
+    <slot />
     <span></span>
     <PageActions><button class="primary" @click="openModal">{{ tr('+ 새 D-Day') }}</button></PageActions>
   </div>

@@ -54,7 +54,7 @@ export const SCREENS = [
   { id: 'EVT-001', name: '일정 리스트', type: 'All', role: '일정 필터/정렬/검색', domain: 'EVT', domainLabel: '일정', phase: 1, pattern: 'list-detail', existingPath: '/events' },
   { id: 'EVT-002', name: '일정 상세', type: 'All', role: '일정 상세/참석자/공유 요청', domain: 'EVT', domainLabel: '일정', phase: 1, pattern: 'list-detail', existingPath: '/events' },
   { id: 'EVT-003', name: '일정 등록/수정', type: 'All', role: '일정 CRUD/반복/알림/공개범위/공유', domain: 'EVT', domainLabel: '일정', phase: 1, pattern: 'form', existingPath: '/events' },
-  { id: 'EVT-004', name: 'D-Day 목록', type: 'All', role: 'D-Day 관리', domain: 'EVT', domainLabel: '일정', phase: 1, pattern: 'list-detail', existingPath: '/events/dday' },
+  { id: 'EVT-004', name: 'D-Day 목록', type: 'All', role: 'D-Day 관리', domain: 'EVT', domainLabel: '일정', phase: 1, pattern: 'list-detail', existingPath: '/dday?view=table' },
   { id: 'EVT-005', name: '일정 템플릿', type: 'All', role: '일정 템플릿 CRUD/적용', domain: 'EVT', domainLabel: '일정', phase: 2, pattern: 'list-detail', existingPath: '/events/templates' },
   { id: 'TASK-001', name: '할 일 리스트', type: 'All', role: '할 일 필터/정렬/검색', domain: 'TASK', domainLabel: '할 일', phase: 1, pattern: 'list-detail', existingPath: '/tasks' },
   { id: 'TASK-002', name: '할 일 상세/등록', type: 'All', role: 'CRUD/일정연동/복습/Plan 입력/서브태스크', domain: 'TASK', domainLabel: '할 일', phase: 1, pattern: 'form', existingPath: '/tasks' },

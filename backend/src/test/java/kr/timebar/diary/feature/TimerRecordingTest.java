@@ -307,6 +307,20 @@ class TimerRecordingTest {
         mvc.perform(get("/api/planner/recordings/" + id)).andExpect(status().isNotFound());
     }
 
+    /** HTTP: 되돌리기는 로그인 없이는 401, 허용하지 않은 필드는 400, 다른 계정 기록은 404이고, 되면 다시 진행 중인 기록을 돌려준다. */
+    @Test void httpReopen() throws Exception {
+        var mvc = MockMvcBuilders.standaloneSetup(new ActualRecordingController(service)).setControllerAdvice(new ApiExceptionHandler()).build();
+        String other = UUID.randomUUID().toString(); jdbc.update("INSERT INTO users(id) VALUES (?)", other);
+        String url = "/api/planner/recordings/" + finish(service.start(user, body("stopwatch", null)), Instant.now()).get("id") + "/reopen";
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"version\":2}")).andExpect(status().isUnauthorized());
+        authenticate(other);
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"version\":2}")).andExpect(status().isNotFound());
+        authenticate(user);
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"version\":2,\"ownerId\":\"x\"}")).andExpect(status().isBadRequest());
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"version\":2}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.state").value("RUNNING")).andExpect(jsonPath("$.data.version").value(3)).andExpect(jsonPath("$.data.endedAt").doesNotExist());
+    }
+
     private void authenticate(String owner) {
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
                 org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated(

@@ -1,0 +1,141 @@
+# 개인정보처리방침 v2.7 초안
+
+작성일 2027-01-02. **시행 전 초안이며 화면에 싣지 않았다.** 지금 시행하는 판은 v2.6(2027-01-01)이다. 시행일 2027-01-15는 추천값이고 **미확정**이다. 법률 검토는 받지 않았다.
+
+## 배포 조건
+
+아래 문구가 설명하는 기능(업무 기록의 공수 계산표·인수인계 문서, 버그 제보에 함께 보내는 정보와 첨부, 로그인 목록, 2단계 인증, 만료 때 입력 보관)은 v2.7을 싣기 전에 배포하지 않는다. 코드는 예정 판과 날짜에 따른 자동 전환을 지원하지 않으므로, 시행일에 [아래 파일](#시행일에-고칠-곳)을 한 번에 고쳐 배포한다.
+
+## 바꾸는 문장
+
+v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 갈아 끼우고, '더함'은 그 절에 새 줄을 넣는다. 화면의 본문은 한국어만 제공하며 영어는 확인용 번역이다.
+
+### 1. 수집하는 개인정보 항목
+
+바꿈(이용자가 직접 적거나 올릴 때)
+
+> 이용자가 직접 적거나 올릴 때: 일정·할 일·루틴·일기와 기분·메모·머니로그·집중 기록, 업무 기록(공수 계산표, 인수인계 문서 포함. 인수인계 문서에 이용자가 적은 인수자 이름과 담당자·연락처 같은 다른 사람의 정보 포함), 채팅과 커뮤니티 글, 첨부파일
+
+> What you write or upload: events, tasks, routines, diary and mood, memos, money logs, focus records, work records (including effort sheets and handover documents, and information about other people that you write there, such as the successor's name and contact persons), chat and community posts, and attachments
+
+바꿈(문의하거나 신고할 때)
+
+> 문의하거나 신고할 때: 문의 내용, 신고 사유, 신고한 글이나 채팅 메시지. 버그를 제보할 때는 화면에 보이는 값을 켜 둔 경우에만 직전 화면의 주소 형태(실제 번호 제외), 앱 버전, 기기 종류와 화면 크기, 브라우저 정보를 함께 받습니다. 직접 고른 스크린샷도 받습니다.
+
+> When you contact us or report something: your message, the report reason, and the reported post or chat message. With a bug report, and only while the switch on the form is on, we also receive the previous screen's address pattern (without IDs), app version, device type and screen size, and browser details. We also receive the screenshots you choose to attach.
+
+더함
+
+> 로그인할 때: 브라우저나 앱의 종류, 운영체제 종류, 로그인한 시각, 마지막 이용 시각. 로그인 목록에는 접속 IP와 브라우저가 보내는 원래 문자열을 저장하지 않습니다.
+
+> When you log in: the kind of browser or app, the kind of operating system, the login time, and the last time it was used. The login list does not store your IP address or the raw browser identification string.
+
+더함
+
+> 2단계 인증을 켤 때: 인증 앱의 비밀 값(암호화해 저장), 복구 코드(되돌릴 수 없는 값으로 바꿔 저장)
+
+> When you turn on two-factor authentication: the authenticator app secret (stored encrypted) and recovery codes (stored as one-way values)
+
+더함
+
+> 2단계 인증을 켜거나 끌 때, 인증 앱을 바꾸거나 복구 코드를 다시 받을 때, 코드를 여러 번 틀려 막힐 때, 관리자가 2단계 인증을 초기화할 때: 그 일의 종류, 계정 번호(초기화는 처리한 관리자의 계정 번호 포함), 시각(운영 기록)
+
+> When you turn two-factor authentication on or off, change the authenticator app, get new recovery codes, or are blocked after repeated wrong codes, and when an administrator resets your two-factor authentication: the kind of event, your account number (for a reset, also the account number of the administrator), and the time (operation records)
+
+### 2. 개인정보의 수집 및 이용 목적
+
+바꿈
+
+> 운영자는 수집한 정보를 회원 확인과 계정 관리, 로그인한 곳 확인, 기록 저장과 공유, 이용자 기록으로 알림 만들기, 문의 답변과 버그 확인, 신고 처리와 이용 제한, 재직 확인, 비밀번호 추측과 대량 가입 방지, 장애 확인에만 씁니다.
+
+> We use the information only to identify members and manage accounts, show where you are logged in, store and share records, create notifications from your records, answer inquiries and check bugs, handle reports and restrictions, verify employment, prevent password guessing and mass sign-ups, and diagnose failures.
+
+### 3. 개인정보의 보유 및 이용 기간
+
+더함
+
+> 로그인 목록은 그 로그인이 만료하고(마지막 이용에서 14일) 30일이 지나면 지웁니다. 로그아웃한 로그인도 같습니다.
+
+> A login list entry is deleted 30 days after that login expires (14 days after it was last used). The same applies to logins you have logged out of.
+
+더함
+
+> 2단계 인증 정보는 2단계 인증을 끄거나 초기화하거나 계정 자료를 지울 때 지웁니다. 설정을 끝내지 않은 인증 앱의 비밀 값은 다시 설정해 바꾸거나 계정 자료를 지울 때까지 남습니다.
+
+> Two-factor authentication data is deleted when you turn it off, when it is reset, or when your account data is deleted. An authenticator secret from a setup you did not finish stays until you replace it by starting setup again or your account data is deleted.
+
+더함
+
+> 버그 제보의 스크린샷은 올린 뒤 180일이 지나면 볼 수 없고, 답변을 마치면 그 기한을 답변 뒤 90일로 앞당깁니다(180일을 넘기지 않습니다). 운영 관리자가 문의를 답변 완료가 아닌 상태로 되돌리면, 아직 기한이 남은 그림은 올린 때부터 180일로 돌아갑니다. 기간이 지난 그림은 늦어도 다음 날까지 지웁니다. 백업 사본에는 백업 보관 기간이 끝날 때까지 남습니다. 이용자는 내 문의에서 바로 지울 수 있습니다.
+
+> Bug report screenshots can no longer be viewed 180 days after upload. Once the inquiry is answered, the limit moves up to 90 days after the answer (never beyond the 180 days). If an operations administrator moves the inquiry back from the answered state, images that have not yet expired return to 180 days from upload. Expired images are deleted by the next day at the latest. Copies in backups remain until the backup retention period ends. You can delete them at any time from My inquiries.
+
+더함
+
+> 2단계 인증의 운영 기록(1절)은 계정 자료를 지운 뒤에도 남습니다.
+
+> The two-factor authentication operation records (section 1) remain after your account data is deleted.
+
+### 4. 개인정보를 지우는 절차와 방법
+
+바꿈(첫 항목의 마지막 문장)
+
+> 이메일과 닉네임도 지우고 계정 번호와 지운 시각, 2단계 인증의 운영 기록(3절)만 남깁니다.
+
+> We also delete your email and nickname, and keep only your account number, the time of deletion, and the two-factor authentication operation records (section 3).
+
+### 5. 다른 사람에게 보이는 정보
+
+더함
+
+> 버그 제보의 스크린샷은 운영 관리자와 최고 관리자만 볼 수 있고, 열어 본 기록을 남깁니다.
+
+> Bug report screenshots can be viewed only by operations administrators and super administrators, and each view is logged.
+
+### 6. 이용자의 기기에 저장하는 정보
+
+v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더한다.
+
+바꿈(쿠키)
+
+> 쿠키(tb_device): 로그인 실패 횟수를 기기별로 세는 데만 씁니다. 로그인에 성공하거나 비밀번호를 바꾸거나 2단계 인증을 켜고 끄고 인증 앱을 바꿀 때 새로 저장하고 90일 동안 남으며, 로그인 요청에만 보내고 화면의 스크립트는 읽을 수 없습니다. 광고나 이용 분석에는 쓰지 않습니다. 브라우저 설정에서 쿠키를 막거나 지울 수 있고, 그래도 로그인할 수 있습니다. 다만 다른 사람이 내 이메일로 로그인에 여러 번 실패하면 내 로그인도 잠시 막힐 수 있습니다.
+
+> Cookie (tb_device): used only to count failed logins per device. It is saved anew when you log in successfully, change your password, turn two-factor authentication on or off, or change the authenticator app, lasts 90 days, is sent only with login requests, and cannot be read by page scripts. It is not used for advertising or analytics. You can block or delete cookies in your browser settings and still log in. However, if someone else repeatedly fails to log in with your email, your own login may be blocked for a while.
+
+바꿈(브라우저 저장소)
+
+> 브라우저 저장소: 로그인 정보, 화면 설정, 아직 서버로 보내지 못한 기록, 로그아웃한 상태에서 쓴 기록, 로그인이 만료될 때 적던 내용과, 저장한 것을 고치던 중이면 비교하려고 함께 두는 고치기 전의 저장된 내용(같은 계정에만 최대 1시간. 웹은 그 탭에, 휴대폰·데스크톱 앱은 메모리에만 두며, 저장하거나 버리거나 로그아웃하거나 탭·앱을 닫으면 지움. 비밀번호·인증 코드·전화번호·이메일·파일 칸은 담지 않음)
+
+> Browser storage: login information, display settings, records not yet sent to the server, records written while logged out, and what you were typing when your login expired, together with the previously saved content of the item you were editing, kept for comparison (kept for at most one hour and only for the same account, in that tab on the web and in memory only in the mobile and desktop apps; removed when you save or discard it, log out, or close the tab or app; password, verification code, phone number, email, and file fields are not kept)
+
+### 7. 개인정보를 지키는 방법
+
+바꿈
+
+> 비밀번호는 원래 값을 알 수 없게 바꿔 저장하고, 인증 앱의 비밀 값은 암호화합니다.
+
+> Passwords are stored as one-way values, and authenticator app secrets are encrypted.
+
+### 10. 처리방침 변경과 개정 이력
+
+개정 이력 맨 앞에 더함
+
+> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간 추가
+
+> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, and the retention period of the login cookie
+
+## 시행일에 고칠 곳
+
+시행일을 정하고, [본문을 고치는 순서](terms.md#본문을-고치는-순서)대로 아래를 한 커밋에서 고친다.
+
+| 파일 | 고칠 것 |
+| --- | --- |
+| `frontend/src/components/LegalDocument.vue` | 위 문장, `EDITIONS`의 `v2.7 · 2027.01.15 시행`, 개정 이력 |
+| `backend/src/main/java/kr/timebar/diary/auth/LegalEdition.java` | `PRIVACY = "2.7"` |
+| `frontend/src/features/i18n/dictionary.mjs` | `v2.7 · 2027.01.15 시행`의 영어 |
+| `frontend/tests/withdrawal-view.test.mjs`, `frontend/tests/work-history.test.mjs` | v2.6을 단정하는 줄 |
+| `docs/policy/README.md` | 화면에 실은 판 |
+
+- 시행하기 전에 서비스 공지로 알린다(처리방침 10절).
+- 이미 가입한 사람의 동의 판(`users.privacy_ver`)은 바뀌지 않는다. 다시 동의받는 화면은 없다.
+- 이전 판을 다시 보는 화면은 없다. 개정 이력에 요약만 남는다.

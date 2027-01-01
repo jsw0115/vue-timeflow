@@ -104,7 +104,8 @@ const current = computed(() => {
 /* 트랙이 가로 스크롤이라 바깥 링이 잘린다. 링을 안쪽으로 그린다 */
 .tb-segment:focus { outline: 2px solid var(--c-ink); outline-offset: calc(var(--sp-2) * -1); }
 .tb-segment:focus:not(:focus-visible) { outline: none; }
-.tb-segment:focus-visible { outline: 2px solid var(--c-ink); outline-offset: calc(var(--sp-2) * -1); }
+/* 전역 [tabindex]:focus-visible의 바깥 링보다 특정도를 높인다 */
+.tb-segmented .tb-segment:focus-visible { outline: 2px solid var(--c-ink); outline-offset: calc(var(--sp-2) * -1); }
 [data-pointer="mouse"] .tb-segment:focus { outline: none; }
 [data-theme="contrast"] .tb-segment:focus-visible { outline-width: calc(var(--sp-2) + 1px); }
 @media (prefers-reduced-motion: reduce) { .tb-segment { transition: none; } }

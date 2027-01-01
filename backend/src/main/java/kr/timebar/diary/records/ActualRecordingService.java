@@ -1,6 +1,7 @@
-// 플래너의 실제 기록과 집중 타이머를 서버 시각으로 시작·일시정지·재개하고 계정별 멱등 종료·취소와 복구를 제공한다.
+// 플래너의 실제 기록과 집중 타이머를 서버 시각으로 시작·일시정지·재개하고 계정별 멱등 종료·되돌리기·취소와 복구를 제공한다.
 package kr.timebar.diary.records;
 
+import kr.timebar.diary.common.AccountLock;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.*;
@@ -15,6 +16,8 @@ import java.util.*;
 @Service
 @Transactional
 public class ActualRecordingService {
+    /** 끝낸 기록을 되돌릴 수 있는 시간(초). */
+    private static final long REOPEN_SECONDS = 60;
     private final FeatureStore store;
     private final JdbcTemplate jdbc;
     private final RecordLinks links;
@@ -48,7 +51,7 @@ public class ActualRecordingService {
         RecordingTime.validateTimer(body);
         String mode = FeatureInput.text(body, "mode");
         Integer target = body.get("targetMinutes") instanceof Number number ? number.intValue() : null;
-        lockAccount(user);
+        AccountLock.hold(jdbc, user);
         var previous = store.optional(user, FeatureType.ACTUAL_SESSION, id);
         if (previous.isPresent()) {
             if (!title.equals(previous.get().get("title")) || !zone.equals(previous.get().get("timeZone"))
@@ -74,7 +77,7 @@ public class ActualRecordingService {
         String key = requestId(body, "requestId");
         long version = FeatureInput.version(body);
         Instant end = FeatureInput.instant(FeatureInput.requiredText(body, "endedAt"));
-        lockAccount(user);
+        AccountLock.hold(jdbc, user);
         var row = store.lock(user, FeatureType.ACTUAL_SESSION, id);
         if ("COMPLETED".equals(row.get("state"))) {
             if (!key.equals(row.get("finishKey")) || !end.toString().equals(row.get("endedAt"))) conflict();
@@ -114,17 +117,44 @@ public class ActualRecordingService {
         data.put("pauses", closeLast(row, now)); data.put("state", "RUNNING");
         return store.replace(user, FeatureType.ACTUAL_SESSION, id, FeatureInput.version(body), data);
     }
+    /** 방금 끝낸 기록을 다시 잇는다(DEC-313). 끝낸 뒤 60초까지, 다른 항목에 넣지 않은 마지막 기록만 받는다. 원본 연결과 타이머 설정은 그대로다. */
+    public Map<String,Object> reopen(String user, String id, Map<String,Object> body) {
+        var row = command(user, id, body, "COMPLETED", "끝낸 기록만 되돌릴 수 있습니다.");
+        if (FeatureInput.text(row, "finishKey").isEmpty()) throw new ApiException(ErrorCode.CONFLICT, "끝낸 기록만 되돌릴 수 있습니다.");
+        Instant end = Instant.parse(row.get("endedAt").toString());
+        if (clock.instant().isAfter(end.plusSeconds(REOPEN_SECONDS))) throw new ApiException(ErrorCode.CONFLICT, "되돌릴 수 있는 시간이 지났어요.");
+        var all = list(user);
+        if (all.stream().anyMatch(ActualRecordingService::active)) throw new ApiException(ErrorCode.CONFLICT, "다른 기록이 진행 중이라 되돌리지 않았어요.");
+        if (all.stream().anyMatch(other -> "COMPLETED".equals(other.get("state")) && Instant.parse(other.get("endedAt").toString()).isAfter(end)))
+            throw new ApiException(ErrorCode.CONFLICT, "이 뒤에 끝낸 기록이 있어 되돌리지 않았어요.");
+        if (used(user, id)) throw new ApiException(ErrorCode.CONFLICT, "다른 항목에 넣은 기록이라 되돌리지 않았어요.");
+        var data = FeatureStore.payload(row);
+        data.keySet().removeAll(List.of("endedAt", "finishKey", "elapsedSeconds"));
+        data.put("state", "RUNNING");
+        // 마지막 일시정지가 종료 시각에서 닫혔으면 일시정지 중에 끝낸 기록이다. 다시 열고 PAUSED로 돌린다
+        if (row.get("pauses") instanceof List<?> list && !list.isEmpty() && list.get(list.size() - 1) instanceof Map<?,?> last && row.get("endedAt").equals(last.get("to"))) {
+            var pauses = new ArrayList<Object>(list);
+            pauses.set(pauses.size() - 1, new LinkedHashMap<>(Map.of("from", last.get("from"))));
+            data.put("pauses", pauses); data.put("state", "PAUSED");
+        }
+        return store.replace(user, FeatureType.ACTUAL_SESSION, id, FeatureInput.version(body), data);
+    }
+    /** 프로젝트에 넣었거나 경력 활동의 근거·챌린지 인증에 쓴 기록인지. 기록을 시작한 할 일·일정과의 연결은 세지 않는다. */
+    private boolean used(String user, String id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM record_link WHERE owner_id=? AND (source_kind=? AND source_id=? OR source_kind=? AND target_kind=? AND target_id=?)) OR EXISTS(SELECT 1 FROM challenge_checkin WHERE user_id=? AND session_id=?)",
+                Boolean.class, user, RecordLinks.ACTUAL, id, RecordLinks.ACTIVITY, RecordLinks.ACTUAL, id, user, id));
+    }
     /** 끝내지 않은 기록을 버린다. 기록과 원본 연결을 남기지 않는다(UT-215). 끝낸 기록은 취소할 수 없다. */
     public void cancel(String user, String id, Map<String,Object> body) {
         command(user, id, body, null, "끝낸 기록은 취소할 수 없습니다.");
         store.delete(user, FeatureType.ACTUAL_SESSION, id, FeatureInput.version(body));
         links.forget(user, RecordLinks.ACTUAL, id);
     }
-    /** 일시정지·재개·취소 공통. 본인 기록을 잠그고 version과 상태를 확인한다. expected가 null이면 끝내지 않은 기록이면 된다. */
+    /** 일시정지·재개·되돌리기·취소 공통. 본인 기록을 잠그고 version과 상태를 확인한다. expected가 null이면 끝내지 않은 기록이면 된다. */
     private Map<String,Object> command(String user, String id, Map<String,Object> body, String expected, String message) {
         FeatureInput.keys(body, Set.of("version"));
         long version = FeatureInput.version(body);
-        lockAccount(user);
+        AccountLock.hold(jdbc, user);
         var row = store.lock(user, FeatureType.ACTUAL_SESSION, id);
         if (((Number)row.get("version")).longValue() != version) throw new ApiException(ErrorCode.CONFLICT, "기록이 다른 곳에서 바뀌었습니다. 기록 상태를 다시 확인해주세요.");
         if (expected == null ? !active(row) : !expected.equals(row.get("state"))) throw new ApiException(ErrorCode.CONFLICT, message);
@@ -163,9 +193,6 @@ public class ActualRecordingService {
     }
     /** 진행 중이거나 일시정지한 기록. 한 계정에 하나만 있을 수 있다. */
     private static boolean active(Map<String,Object> row) { return "RUNNING".equals(row.get("state")) || "PAUSED".equals(row.get("state")); }
-    private void lockAccount(String user) {
-        if (jdbc.queryForList("SELECT id FROM users WHERE id=? FOR UPDATE", user).isEmpty()) throw new ApiException(ErrorCode.NOT_FOUND);
-    }
     private String requestId(Map<String,Object> body, String field) {
         String value = FeatureInput.requiredText(body, field);
         if (!value.matches("[a-zA-Z0-9_-]{16,80}")) FeatureInput.fail("요청 식별자는 16~80자의 영문·숫자·밑줄·하이픈입니다.");

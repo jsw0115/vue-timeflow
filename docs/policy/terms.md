@@ -63,3 +63,5 @@
 2. 서버의 `LegalEdition.java`를 같은 판으로 바꾼다. 가입할 때 `users.terms_ver`와 `users.privacy_ver`에 남긴다. 둘이 다르면 `LegalEditionTest`가 실패한다.
 3. 영어 사전에 새 판의 문구를 더한다.
 4. 바꾸는 내용을 공지로 먼저 알린다.
+
+다음 판의 문장은 [처리방침 v2.7 초안](privacy-v2.7-draft.md)에 모은다. 시행일 전에는 본문과 `LegalEdition.java`를 바꾸지 않는다.

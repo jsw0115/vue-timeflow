@@ -4,6 +4,7 @@ import { events as allEvents, eventStore } from '../../store/appState'
 import { eventOccurrences } from '../../utils/recurrence.mjs'
 import { addDays, instantAt, wallClock } from '../quickInput/parseQuickInput.mjs'
 import { useRecording } from '../recording/useRecording.js'
+import { recordingSeconds } from '../recording/recordingClient.mjs'
 import { dayBoundary, dayRange } from '../records/dayBoundary.mjs'
 import { session } from '../auth/session.js'
 import { apiRequest } from '../auth/apiRequest.js'
@@ -26,6 +27,18 @@ const overlaps = (day, { start, end }) => start < day.end && end > day.start
 export function eventsOn(events, date) {
   const day = accountDay(date)
   return eventOccurrences(events, date, addDays(date, 1)).filter((event) => overlaps(day, eventSpan(event))).sort((a, b) => eventSpan(a).start - eventSpan(b).start)
+}
+
+/**
+ * 타임라인에 그릴 진행 중 기록과 그 블록의 끝(밀리초). 그 날짜의 하루에 걸치지 않으면 recording이 null이다.
+ * 서버에 못 보낸 종료 요청(pending)이 있으면 그 종료 시각, 일시정지면 멈춘 시각, 아니면 지금까지다.
+ */
+export function recordingOn({ date, recording, pending, now }) {
+  const paused = recording?.pauses?.find((pause) => !pause.to)
+  const nowMs = pending?.kind === 'finish' && pending.id === recording?.id ? Date.parse(pending.body.endedAt) : paused ? Date.parse(paused.from) : now
+  const day = accountDay(date), start = Date.parse(recording?.startedAt)
+  // 방금 시작한 기록은 지금 값이 시작보다 이를 수 있다. 하루 안에서 시작했으면 끝과 상관없이 그린다
+  return { recording: start < day.end && (start >= day.start || nowMs > day.start) ? recording : null, nowMs }
 }
 
 /** 끝낸 기록에서 일시정지를 뺀 구간들. 서버 ExecutionRate와 같은 규칙이다 */
@@ -54,6 +67,25 @@ export function dayTotals({ date, events, blocks, records }) {
     plan: minutesIn(day, [...events.filter((event) => event.origin !== 'demo').map(eventSpan), ...blocks.map(blockSpan)]),
     actual: minutesIn(day, records.flatMap(activeSpans)),
   }
+}
+
+/**
+ * 일정에서 시작한 그날 기록의 합계와 그 회차 전체 시간의 차이(실제 - 계획, 분). 저장된 원본 연결로만 잇고 하루 경계로 자르지 않는다(DEC-315).
+ * 어느 회차의 기록인지 모르거나(그날 회차가 둘 이상) 아직 기록 중이거나 회차가 하루(24시간)보다 길면 비교하지 않는다. lastRecordId는 더한 기록 중 가장 늦게 시작한 것이다.
+ */
+export function planGaps({ date, events, records, recording }) {
+  const day = accountDay(date), ids = events.map((event) => String(event.sourceId ?? event.id)), startOf = (row) => Date.parse(row.startedAt)
+  return events.flatMap((event, index) => {
+    const id = ids[index], mine = (row) => row?.sourceKind === 'schedule' && String(row.sourceId) === id
+    const own = records.filter((row) => mine(row) && startOf(row) >= day.start && startOf(row) < day.end)
+    if (event.origin === 'demo' || !own.length || mine(recording) || ids.filter((other) => other === id).length > 1) return []
+    const { start, end } = eventSpan(event)
+    // 여러 날짜의 일정은 그날 기록만으로 전체 길이와 견주면 사실과 다르게 읽힌다
+    if (end - start > 86400000) return []
+    const seconds = own.reduce((sum, row) => sum + recordingSeconds(row), 0)
+    const last = own.reduce((a, b) => (startOf(b) > startOf(a) ? b : a))
+    return [{ key: event.occurrenceKey, title: event.title, minutes: Math.floor((seconds - (end - start) / 1000) / 60), lastRecordId: last.id }]
+  })
 }
 
 /** 화면이 떠 있는 동안 30초마다 바뀌는 지금 시각(밀리초). 타이머는 마운트한 뒤에만 돈다(서버 렌더에서 남지 않는다) */

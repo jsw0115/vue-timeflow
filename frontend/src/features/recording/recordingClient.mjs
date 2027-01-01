@@ -25,7 +25,8 @@ export function createRecordingClient({ request, storage, owner, uuid = randomId
   }
   /** version만 보내는 상태 명령. 실패해도 보관하지 않는다. 화면이 서버 상태를 다시 불러 판단한다. */
   const command = (kind) => async (active) => {
-    settled(active)
+    // 보내기 전에 막힌 것은 서버가 처리했는지 모르는 실패와 다르다
+    try { settled(active) } catch (error) { throw Object.assign(error, { notSent: true }) }
     return request(`/api/planner/recordings/${encodeURIComponent(active.id)}/${kind}`, { method: 'POST', body: JSON.stringify({ version: active.version }) })
   }
   return {
@@ -75,6 +76,8 @@ export function createRecordingClient({ request, storage, owner, uuid = randomId
     },
     pause: command('pause'),
     resume: command('resume'),
+    /** 방금 끝낸 기록을 다시 잇는다(DEC-313). 진행 중으로 돌아온 기록을 돌려준다. */
+    reopen: command('reopen'),
     /** 끝내지 않은 기록을 지운다. 성공하면 null이다(204). */
     cancel: command('cancel'),
   }

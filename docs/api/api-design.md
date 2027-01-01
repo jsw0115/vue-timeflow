@@ -51,7 +51,7 @@ signup: email, nickname, password, consents[{type,version,accepted}]. 이메일 
 
 login: email/password/deviceId. accessToken(15분)과 user{id,nickname,role}, expiresIn, sessionId를 반환한다. 브라우저 refresh는 HttpOnly+Secure cookie로 두고 refresh/logout에 Origin/CSRF 검증을 적용한다. 네이티브는 별도 서버 허용 클라이언트 흐름에서 refresh를 전달하고 OS 보안 저장소에 보관한다. query parameter의 platform 값만으로 세션 정책을 완화하지 않는다.
 
-refresh: refresh rotation, 해시 저장, 재사용 탐지 시 해당 토큰 계열 폐기. logout은 현재 세션을 폐기하고 여러 번 호출해도 204. 분실 기기 폐기는 세션 ID와 소유자를 함께 확인한다. accessToken의 즉시 차단이 필요하면 session version 검사 또는 폐기 캐시가 필요하다.
+refresh: 호출할 때마다 refresh 토큰을 새로 바꾸고 해시로 저장한다. 응답을 받지 못한 클라이언트를 위해, 바꾼 지 120초 안에 옛 토큰이 다시 오면 그때 낸 새 토큰을 한 번 더 준다(새 토큰이 아직 쓰이지 않고 유효할 때만). 그 밖의 재요청은 401 `TOKEN_EXPIRED`이고, 만료 전의 옛 토큰이 120초가 지나 오면 그 로그인의 토큰을 모두 폐기한다. logout은 현재 세션을 폐기하고 여러 번 호출해도 204. 분실 기기 폐기는 세션 ID와 소유자를 함께 확인한다. accessToken의 즉시 차단이 필요하면 session version 검사 또는 폐기 캐시가 필요하다.
 
 비밀번호 재설정 요청은 항상 202로 이메일 존재 여부를 감춘다. 단회 토큰은 해시만 저장하고 15분 만료; 변경 완료와 토큰 소비·세션 폐기를 하나의 트랜잭션으로 처리한다. 로그인·가입·이메일 발송에 IP+계정별 제한과 Retry-After를 제공한다.
 

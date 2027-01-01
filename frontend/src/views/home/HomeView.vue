@@ -16,7 +16,7 @@ import RoutineUnread from '../routines/RoutineUnread.vue'
 import AppIcon from '../../components/icons/AppIcon.vue'
 import DayTimeline from '../../features/planner/DayTimeline.vue'
 import PlanActualSummary from '../../features/planner/PlanActualSummary.vue'
-import { eventsOn, nowMinutes, useDayData, useNow } from '../../features/planner/dayData.js'
+import { eventsOn, nowMinutes, planGaps, recordingOn, useDayData, useNow } from '../../features/planner/dayData.js'
 import { wallClock } from '../../features/quickInput/parseQuickInput.mjs'
 import { useRecording } from '../../features/recording/useRecording.js'
 import { clockText } from '../../features/recording/timer.mjs'
@@ -70,11 +70,14 @@ const recordsFailed = computed(() => recordsUnknown.value && !!recordError.value
 const dayLoading = computed(() => !!session.userId && dayBoundary.state.status === 'loading')
 const dayFailed = computed(() => !!session.userId && dayBoundary.state.status === 'error')
 const actualState = computed(() => (!session.userId ? 'login' : dayFailed.value || recordsFailed.value ? 'error' : dayLoading.value || recordsUnknown.value ? 'loading' : 'ready'))
+// 타임라인의 기록 중 블록. 보는 날짜와 겹칠 때만 넘긴다
+const live = computed(() => recordingOn({ date: date.value, recording: recording.value, pending: pending.value, now: now.value }))
 /** 못 읽은 것만 다시 읽는다 */
 const retryDay = () => Promise.all([dayFailed.value && dayBoundary.load(), retryPlan(), recordsFailed.value && refreshRecords()])
 // 모르는 쪽이 있으면 시간표도 없다고 말하지 않는다. 실제만 볼 때는 계획을 못 읽은 것과 상관없다
 const unknown = (state) => state === 'loading' || state === 'error'
 const timelineUnknown = computed(() => unknown(actualState.value) || (filter.value !== 'actual' && unknown(planState.value)))
+const gaps = computed(() => (timelineUnknown.value ? [] : planGaps({ date: date.value, events: dayEvents.value, records: dayRecords.value, recording: live.value.recording })))
 const recordingShell = inject('recordingShell', null)
 const recordTitle = ref(tr('실제 기록'))
 const recordInput = ref(null)
@@ -95,7 +98,8 @@ async function stopRecord() {
   if (recordingShell) await recordingShell.stop()
   else await (pending.value?.kind === 'finish' ? retry() : finish())
   await nextTick()
-  if (!recording.value) recordButton.value?.$el?.focus()
+  // "되돌리기"에 포커스가 있으면 빼앗지 않는다
+  if (!recording.value && !document.activeElement?.closest?.('.tb-toast')) recordButton.value?.$el?.focus()
 }
 // R 단축키(App.vue)는 /?record=1로 온다. 기록 입력에 포커스하고 주소에서 떼어 다시 눌러도 같은 길이 되게 한다
 async function focusRecord() {
@@ -239,7 +243,7 @@ function onDrop(id) {
         <!-- 못 읽은 이유와 다시 시도. 이 화면은 쓰던 내용을 보관하지 않으므로 TbStateView 기본 본문(쓴 내용 보존 약속)을 쓰지 않는다 -->
         <TbStateView v-if="noticeTitle" ref="planError" state="error" :title="noticeTitle" :body="retrying ? tr('불러오는 중') : tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: retryNotice }" />
         <TbSegmented v-model="filter" :options="FILTERS" :label="tr('타임라인에 보일 기록')" />
-        <DayTimeline ref="timeline" :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :filter="filter" :loading="timelineUnknown" full-day />
+        <DayTimeline ref="timeline" :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :recording="live.recording" :now-ms="live.nowMs" :filter="filter" :loading="timelineUnknown" :gaps="gaps" full-day />
       </section>
 
       <div class="today-side">

@@ -25,7 +25,6 @@ import CoFocusView from '../views/focus/CoFocusView.vue'
 
 // 기록
 import EventListView from '../views/events/EventListView.vue'
-import DdayManageView from '../views/events/DdayManageView.vue'
 import EventTemplatesView from '../views/events/EventTemplatesView.vue'
 import TaskListView from '../views/tasks/TaskListView.vue'
 import RoutineListView from '../views/routines/RoutineListView.vue'
@@ -239,13 +238,8 @@ export const routes = [
     component: item.component,
     meta: { label: item.name, title: item.name, bare: true },
   })),
-  // D-Day 표 보기·삭제. 메뉴에서는 빼고 /dday 화면 머리에서 연다(리다이렉트하지 않는다)
-  {
-    path: '/events/dday',
-    name: 'D-Day 관리',
-    component: DdayManageView,
-    meta: { label: 'D-Day 관리', title: '중요한 날짜를 관리해요' },
-  },
+  // 옛 표 화면 주소는 D-Day 화면의 표 보기로 간다. 쿼리는 그대로 넘긴다
+  { path: '/events/dday', redirect: to => ({ path: '/dday', query: { ...to.query, view: 'table' } }) },
   {
     path: '/dday/:id',
     name: 'D-Day 상세',

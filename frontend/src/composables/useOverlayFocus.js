@@ -81,6 +81,13 @@ export function listFocus(selector, fallback, doc = globalThis.document) {
   }
 }
 
+// 열려 있는 겹침 수. 하나라도 있으면 뒤 화면의 스크롤을 막는다(styles.css의 html[data-overlay-open])
+let locks = 0
+function lockScroll(doc, by) {
+  locks += by
+  doc.documentElement?.toggleAttribute?.('data-overlay-open', locks > 0)
+}
+
 /**
  * open과 container가 모두 참일 때 활성화한다(마운트 때 이미 열린 오버레이도 DOM이 생긴 뒤 켜진다).
  * 키 처리는 document에 붙인다. 빈 영역을 눌러 포커스가 body로 가도 Esc·Tab이 오버레이를 벗어나지 않게 하려는 것이다.
@@ -111,6 +118,7 @@ export function useOverlayFocus(open, container, { onClose, returnTo } = {}) {
     // 포커스를 안으로 옮긴 뒤에 바깥을 숨긴다(숨겨진 조상 안에 포커스가 남지 않게)
     focusFirst()
     const unhide = hideOutside(el)
+    lockScroll(doc, 1)
     const onKeydown = (e) => {
       // 안쪽 위젯(멘션 목록 등)이 이미 처리한 키는 두고, 한글 조합 중 Esc는 조합 취소로 둔다
       if (!isTop() || e.defaultPrevented) return
@@ -132,6 +140,7 @@ export function useOverlayFocus(open, container, { onClose, returnTo } = {}) {
       doc.removeEventListener('keydown', onKeydown)
       doc.removeEventListener('focusin', onFocusin)
       unhide()
+      lockScroll(doc, -1)
     }
   }
   // 닫힐 때와 스코프가 끝날 때(경로 이동 언마운트) 모두 이것 하나로 푼다

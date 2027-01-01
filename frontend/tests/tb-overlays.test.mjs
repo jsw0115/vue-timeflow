@@ -1,5 +1,5 @@
 // 공통 겹침 컴포넌트(TbBottomSheet·TbDialog)와 함수형 확인 tbConfirm·TbConfirmHost의 역할·첫 포커스·닫기 규칙·높이 대체를 검사한다(COMPONENT_SPECIFICATION 6-2·6-4).
-// 한계: 가짜 DOM이 없어 닫기·확인 처리는 setupState의 핸들러를 직접 부르고, 경로 이동 감시와 실제 포커스 이동은 소스 검사와 브라우저 확인으로 본다.
+// 한계: 가짜 DOM이 없어 닫기·확인·끌기 처리는 setupState의 핸들러를 직접 부르고, 경로 이동 감시와 실제 포커스 이동은 소스 검사와 브라우저 확인으로 본다.
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -91,10 +91,7 @@ test('TbBottomSheet: 제목이 첫 포커스(tabindex=-1)이고 손잡이는 장
   assert.match(h, new RegExp(`<h2[^>]*id="${label}"[^>]*>만들기</h2>`))
   assert.match(h, /<h2[^>]*tabindex="-1"[^>]*data-initial-focus|<h2[^>]*data-initial-focus[^>]*tabindex="-1"/)
   assert.match(h, /class="tb-sheet-handle"[^>]*aria-hidden="true"/)
-  // 닫을 수 없는 시트는 끌어 닫을 수 있을 것처럼 보이는 손잡이를 그리지 않는다. 손잡이는 포인터를 받지 않는다(끌기 없음)
-  assert.doesNotMatch(await render('design-system/components/TbBottomSheet.vue', { open: true, title: '만들기', dismissible: false }), /tb-sheet-handle/)
-  assert.match(style('TbBottomSheet.vue'), /\.tb-sheet-handle\s*\{[^}]*pointer-events:\s*none/)
-  assert.doesNotMatch(await render('design-system/components/TbBottomSheet.vue', { open: false, title: '만들기' }), /role="dialog"/)
+  assert.doesNotMatch(await render('design-system/components/TbBottomSheet.vue', { open: false, title: '만들기' }), /role="dialog"|tb-sheet-scrim/)
 })
 test('TbBottomSheet: dismissible이면 닫기 버튼·스크림·Esc가 close, 아니면 닫기 버튼이 없고 셋 다 무시', async () => {
   assert.match(read('design-system/components/TbBottomSheet.vue'), /useOverlayFocus\(.*\{\s*onClose:\s*dismiss\s*\}\)/) // Esc·뒤로 가기도 같은 길
@@ -110,7 +107,7 @@ test('TbBottomSheet: dismissible이면 닫기 버튼·스크림·Esc가 close, �
     assert.equal(closes.length, dismissible ? 2 : 0, String(dismissible))
   }
 })
-test('TbBottomSheet: 끌기 없이 "크게 보기"·"작게 보기" 버튼으로 높이 단계를 바꾼다. 단계가 하나면 버튼이 없다', async () => {
+test('TbBottomSheet: "크게 보기"·"작게 보기" 버튼으로 높이 단계를 바꾼다. 단계가 하나면 버튼이 없다', async () => {
   const h = await render('design-system/components/TbBottomSheet.vue', { open: true, title: 't' })
   assert.match(h, /data-detent="medium"/); assert.match(h, />(?:<[^>]*>)*크게 보기/)
   const { vm } = await mount('design-system/components/TbBottomSheet.vue', { open: true, title: 't' })
@@ -119,7 +116,68 @@ test('TbBottomSheet: 끌기 없이 "크게 보기"·"작게 보기" 버튼으로
   assert.match(big, /data-detent="large"/); assert.match(big, />(?:<[^>]*>)*작게 보기/)
   const one = await render('design-system/components/TbBottomSheet.vue', { open: true, title: 't', detents: ['large'], initial: 'medium' })
   assert.match(one, /data-detent="large"/); assert.doesNotMatch(one, /크게 보기|작게 보기/)
-  assert.doesNotMatch(read('design-system/components/TbBottomSheet.vue'), /pointermove|touchmove|@drag/)
+})
+
+// ── 끌어 닫기(DEC-316). 포인터 이벤트는 흉내이고 실제 손가락 끌기는 기기에서 본다 ──
+const SHEET = 'design-system/components/TbBottomSheet.vue'
+/** 시트를 열고 손잡이·상자를 넣은 뒤, y만큼 끄는 도구를 준다. 부모는 open을 그대로 둔다. */
+async function grabbed({ height = 400, shown = true, ...props } = {}) {
+  const closes = [], captured = []
+  const { vm } = await mount(SHEET, { open: true, title: 't', onClose: () => closes.push(1), ...props })
+  vm.box = { offsetHeight: height }; vm.handle = props.dismissible === false ? null : { getClientRects: () => (shown ? [1] : []) }
+  const at = (clientY, over = {}) => ({ clientY, pointerId: 1, isPrimary: true, button: 0, target: { closest: () => null }, currentTarget: { setPointerCapture: (id) => captured.push(id) }, ...over })
+  return { vm, closes, captured, at, down: (y = 100, over) => vm.startDrag(at(y, over)), move: (y, over) => vm.moveDrag(at(y, over)), up: (y, over) => vm.endDrag(at(y, over)) }
+}
+test('a drag closes past a quarter of the sheet or 80px, and returns otherwise', async () => {
+  const { closesSheet } = await load('utils/sheetDrag.mjs')
+  assert.deepEqual([[80, 400], [81, 400], [50, 200], [51, 200], [0, 0]].map(([d, h]) => closesSheet(d, h)), [false, true, false, true, false])
+  for (const [y, height, count] of [[180, 400, 0], [181, 400, 1], [150, 200, 0], [151, 200, 1]]) {
+    const s = await grabbed({ height })
+    s.down(); assert.deepEqual(s.captured, [1]); s.move(120); assert.equal(s.vm.drag, 20)
+    const done = s.up(y); assert.equal(s.closes.length, count, `${y - 100}/${height}`)
+    if (count) assert.equal(s.vm.drag, y - 100, '닫히는 움직임은 놓은 자리에서 이어진다')
+    await done; assert.equal(s.vm.drag, 0)
+    s.move(300); assert.equal(s.vm.drag, 0, '놓은 뒤에는 따라가지 않는다')
+  }
+  const src = read(SHEET)
+  for (const part of ['tb-sheet-handle', 'tb-sheet-head']) assert.match(src, new RegExp(`class="${part}"[^>]*@pointerdown="startDrag" @pointermove="moveDrag" @pointerup="endDrag" @pointercancel="cancelDrag"`))
+  assert.match(style('TbBottomSheet.vue'), /\.tb-sheet-handle,\s*\.tb-sheet-head\s*\{\s*touch-action:\s*none;?\s*\}/)
+})
+test('an upward drag does not move the sheet', async () => {
+  const s = await grabbed(); s.down(); s.move(20); assert.equal(s.vm.drag, 0); await s.up(20); assert.equal(s.closes.length, 0)
+})
+test('a press that starts on a head button is not a drag', async () => {
+  const s = await grabbed()
+  for (const over of [{ target: { closest: (tag) => (tag === 'button' ? {} : null) } }, { isPrimary: false }, { button: 2 }]) {
+    s.down(100, over); s.move(300); assert.equal(s.vm.drag, 0); await s.up(300); assert.equal(s.closes.length, 0)
+  }
+  // 끄는 중에 닿은 다른 손가락은 자리를 바꾸지 않는다
+  s.down(); s.move(300, { pointerId: 2 }); await s.up(300, { pointerId: 2 }); assert.equal(s.vm.drag, 0); assert.equal(s.closes.length, 0)
+})
+test('pointercancel returns the sheet', async () => {
+  const s = await grabbed(); s.down(); s.move(300); s.vm.cancelDrag(); assert.equal(s.vm.drag, 0); await s.up(300); assert.equal(s.closes.length, 0)
+})
+test('the sheet returns when the owner keeps it open', async () => {
+  const s = await grabbed(); s.down(); await s.up(300); assert.equal(s.closes.length, 1); assert.equal(s.vm.drag, 0)
+})
+test('a sheet that cannot be dismissed has no handle and no drag', async () => {
+  assert.doesNotMatch(await render(SHEET, { open: true, title: 't', dismissible: false }), /tb-sheet-handle/)
+  const s = await grabbed({ dismissible: false }); s.down(); s.move(300); assert.equal(s.vm.drag, 0); await s.up(300); assert.equal(s.closes.length, 0); assert.deepEqual(s.captured, [])
+})
+test('at 600px and wider there is no drag', async () => {
+  const s = await grabbed({ shown: false }); s.down(); s.move(300); assert.equal(s.vm.drag, 0); await s.up(300); assert.equal(s.closes.length, 0)
+  assert.match(style('TbBottomSheet.vue'), /@media \(min-width: 600px\)[\s\S]*\.tb-sheet-handle,\s*\.tb-sheet-resize\s*\{\s*display:\s*none/, '손잡이가 보이는지로 가린다')
+})
+test('a leaving sheet takes no pointer events and slides for --dur-exit', () => {
+  const src = read(SHEET), css = style('TbBottomSheet.vue'), leave = css.slice(css.indexOf('.tb-sheet-leave-active {'))
+  assert.match(src, /<Teleport to="body">\s*<Transition name="tb-sheet">\s*<div v-if="open" class="tb-sheet-scrim"/)
+  // Vue는 뿌리(바탕)의 움직임이 끝날 때 지운다. 여는 keyframes가 남아 있으면 그 길이만큼 늦는다
+  assert.match(leave, /\.tb-sheet-leave-active\s*\{[^}]*animation:\s*none;[^}]*transition:\s*background-color var\(--dur-exit\) var\(--ease-exit\);[^}]*pointer-events:\s*none/)
+  assert.match(leave, /\.tb-sheet-leave-active \.tb-sheet\s*\{[^}]*animation:\s*none;[^}]*transition:\s*transform var\(--dur-exit\) var\(--ease-exit\), opacity var\(--dur-exit\) var\(--ease-exit\)/)
+  assert.match(leave, /\.tb-sheet-leave-to\s*\{\s*background-color:\s*transparent/); assert.match(leave, /\.tb-sheet-leave-to \.tb-sheet\s*\{\s*transform:\s*translateY\(100%\)/)
+  const fades = [...leave.matchAll(/\.tb-sheet-leave-to \.tb-sheet\s*\{\s*transform:\s*none;\s*opacity:\s*0;?\s*\}/g)]
+  assert.equal(fades.length, 3, '600 이상과 동작 줄이기(운영체제·앱)는 옅어지기만 한다')
+  assert.ok(css.indexOf('.tb-sheet[data-drag]') < css.indexOf('.tb-sheet-leave-active {'), '닫힘 규칙이 끌기 규칙을 덮는다')
 })
 test('TbBottomSheet CSS: 600 미만은 아래 시트(medium 50·large 92), 600 이상은 가운데 대화상자, 동작 줄이기를 따른다', () => {
   const css = style('TbBottomSheet.vue')
@@ -220,4 +278,9 @@ test('TbConfirmHost: 마지막 호스트가 떨어지면 열린 확인은 false�
   next.unmount()
   assert.equal(await q, false); assert.equal(confirmState.open, false)
   assert.match(read('design-system/components/TbConfirmHost.vue'), /onBeforeUnmount\(release\)/)
+})
+
+// `.tb-sheet-title:focus`만 쓰면 styles.css의 `[tabindex]:focus-visible`과 우선순위가 같아 뒤에 온 쪽이 이겨, 키보드로 열 때 링이 그려진다
+test('TbBottomSheet: 첫 포커스인 제목에는 키보드로 열어도 링이 없다', () => {
+  assert.match(style('TbBottomSheet.vue'), /\.tb-sheet \.tb-sheet-title:focus\s*\{\s*outline:\s*none;?\s*\}/)
 })

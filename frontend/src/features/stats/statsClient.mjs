@@ -30,6 +30,13 @@ export function formatMinutes(total, t = korean) {
   return m ? t('{n}시간 {m}분', { n: h, m }) : t('{n}시간', { n: h })
 }
 
+/** 실제에서 계획을 뺀 분을 탓하지 않는 문장으로 */
+export function gapText(minutes, t = korean) {
+  if (!minutes) return t('계획한 시간과 같아요')
+  const time = formatMinutes(Math.abs(minutes), t)
+  return minutes < 0 ? t('계획보다 {time} 적어요', { time }) : t('계획보다 {time} 많아요', { time })
+}
+
 export const periodText = (stats) => (stats.from === stats.to ? stats.from : `${stats.from} ~ ${stats.to}`)
 
 /** 집계 기준 시간대와 하루 시작 시각. 하루가 0시에 시작하면 시작 시각은 적지 않는다. */
