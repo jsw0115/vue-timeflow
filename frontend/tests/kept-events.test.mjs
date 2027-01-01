@@ -137,3 +137,17 @@ test('일정: 만료된 뒤에 나누기가 저장됐다는 답을 받으면 보
   await login()
   assert.deepEqual([keys(), vm.keptDraft.restored.value, vm.typed(), server.lists[API].map((one) => one.title)], [[], false, false, ['회의', '이후로']])
 })
+
+test('일정: 내 내용으로 다시 저장해도 다른 곳에서 더하거나 뺀 참석자를 옛 목록으로 덮지 않는다', async () => {
+  server.lists = { [API]: [row({ attendeeIds: ['acct1', 'acct2'] })] }
+  await login()
+  const { vm } = await openEvent()
+  vm.detailDraft.title = '내 제목'
+  vm.detailDraft.attendeeIds.push('acct4')
+  await expire()
+  server.change(API, 'e1', { attendeeIds: ['acct1', 'acct3'] })
+  await login()
+  vm.saveDetail(); await settle()
+  vm.keepMine(); await settle()
+  assert.deepEqual([server.lists[API][0].title, server.lists[API][0].attendeeIds], ['내 제목', ['acct1', 'acct3', 'acct4']])
+})

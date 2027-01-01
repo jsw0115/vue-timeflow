@@ -22,6 +22,30 @@ const TOGGLE_FAILURE = {
   offline: '아직 보내지 않은 변경이 있어 연결된 뒤에 완료 표시를 바꿀 수 있어요.',
 }
 
+/**
+ * 그사이 서버의 체크리스트(latest)가 바뀌었을 때 다시 보낼 목록. 내가 baseline에서 고친 칸만 내 값을 쓰고 나머지는 latest를 따른다.
+ * 내가 지운 항목은 지운 채 두고, 남이 더한 항목은 남긴다. 서버 ID를 모르는 내 항목은 제목으로 찾아 이어 써, 답을 잃은 항목을 또 만들지 않는다.
+ */
+export function mergeChecklist(baseline, mine, latest) {
+  const before = new Map(baseline.map((item) => [item.id, item])), now = new Map(latest.map((item) => [item.id, item]))
+  const added = latest.filter((item) => !before.has(item.id))
+  const merged = mine.flatMap((item) => {
+    const old = before.get(item.id), current = now.get(item.id)
+    if (!old) {
+      let at = added.findIndex((one) => one.id === item.id)
+      if (at < 0) at = added.findIndex((one) => one.title === item.title.trim())
+      if (at < 0) return [item]
+      const [{ id, version, done, assigneeId }] = added.splice(at, 1)
+      return [{ ...item, id, version, done: item.done || done, assigneeId: item.assigneeId || assigneeId }]
+    }
+    const changed = ['title', 'done', 'assigneeId'].filter((key) => (item[key] ?? null) !== (old[key] ?? null))
+    // 다른 곳에서 지운 항목은 내가 고쳤을 때만 남긴다
+    if (!current) return changed.length ? [item] : []
+    return [{ ...current, ...Object.fromEntries(changed.map((key) => [key, item[key]])) }]
+  })
+  return [...merged, ...added.map((item) => ({ ...item }))]
+}
+
 export function createTaskStore({ local, request = apiRequest, owner = () => session.userId, offline = null }) {
   const synced = createSyncedCollection({ local, client: createRecordClient({ request, path: '/api/tasks' }), owner, toLocal: taskFromServer, toBody: taskBody, offline: offline && { kind: 'task', queue: offline } })
   // 서버 체크리스트는 할 일 목록 응답에 없어서 할 일별로 따로 불러 둔다. 키는 할 일 ID다
@@ -116,17 +140,6 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
     }
   }
 
-  /** 앞서 만든 항목은 제목으로 찾아 이어 쓴다. 답을 잃어 서버 ID를 모르는 항목을 또 만들지 않는다. 그사이 서버에 생긴 항목·완료·담당자는 남긴다. */
-  function adoptItems(subtasks, current) {
-    const left = [...current]
-    const adopted = subtasks.map((item) => {
-      const at = left.findIndex((one) => one.title === item.title.trim())
-      if (at < 0) return item
-      const [{ id, version, done, assigneeId }] = left.splice(at, 1)
-      return { ...item, id, version, done: item.done || done, assigneeId: item.assigneeId || assigneeId }
-    })
-    return [...adopted, ...left]
-  }
   /**
    * 새 할 일. previous는 할 일을 만든 뒤 체크리스트가 실패했을 때의 진행 상태이며, 이때는 할 일을 다시 만들지 않는다.
    * previous에 baseline이 없으면 처음 키로 다시 받은 할 일이라 지금 체크리스트를 읽어 기준으로 삼는다.
@@ -140,7 +153,7 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
     let baseline = previous?.baseline ?? [], draft = subtasks ?? []
     if (previous && !previous.baseline) {
       baseline = await fetchChecklist({ request: scoped(expected), taskId: task.id, me: owner() })
-      draft = adoptItems(draft, baseline)
+      draft = mergeChecklist([], draft, baseline)
     }
     const result = await syncChecklist({ request: scoped(expected), taskId: task.id, baseline, draft, me: owner() })
     // 새 할 일 창에는 비교 화면이 없다. 충돌(개수 상한 등)이면 서버가 준 이유를 보인다
