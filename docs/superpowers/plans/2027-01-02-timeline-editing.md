@@ -51,8 +51,8 @@
 ### 2. 자료·보조 준비 (§8, DEC-378·379)
 
 - 파일: `FE/features/planner/reschedule.mjs`, `dayData.js`, `FE/components/PostComposer.vue`, `FE/components/icons/iconPaths.mjs`, `frontend/tests/helpers/ssr.mjs`, `frontend/tests/reschedule.test.mjs`.
-- 동작: `timedBlocks`가 `category`와 `item`(서버 항목 원본)을 남긴다. `reloadBlocks`는 성패(boolean)를 돌려주고 실패 때 같은 계정의 앞 값을 남긴다. `PostComposer`는 `const { sent: handed, stay, ...context }`로 `stay`를 초안에서 빼고, 저장 성공 뒤 `stay`면 창만 닫는다. `minus` 아이콘. 시험의 가짜 노드에 `removeEventListener`, pointer capture, `getBoundingClientRect`를 더한다.
-- 시험: `timedBlocks` 새 모양(29행), 실패한 다시 읽기 뒤 블록 유지·`false`, `stay`면 이동 없음, 저장 값에 `stay` 없음, 없으면 지금처럼 이동. `plan-actual-widget.test.mjs`가 그대로 통과하는지 본다.
+- 동작: `timedBlocks`가 `category`와 `item`(서버 항목 원본)을 남긴다. `reloadBlocks`는 성패(boolean)를 돌려주고 실패 때 같은 계정의 앞 값을 남긴다. 더 새 호출에 밀려 버려진 호출은 실패가 아니다(`true`). `PostComposer`는 `const { sent: handed, stay, ...context }`로 `stay`를 초안에서 빼고, 저장 성공 뒤 `stay`면 창만 닫는다. `minus` 아이콘. 시험의 가짜 노드에 `removeEventListener`, pointer capture, `getBoundingClientRect`를 더한다.
+- 시험: `timedBlocks` 새 모양(29행), 실패한 다시 읽기 뒤 블록 유지·`false`, 밀린 호출은 `true`, `stay`면 이동 없음, 저장 값에 `stay` 없음, 없으면 지금처럼 이동. `plan-actual-widget.test.mjs`가 그대로 통과하는지 본다.
 - 완료: Node 시험 전체 통과.
 
 ### 3. 블록 버튼·분류 막대 (DEC-379, §5 키보드)
@@ -65,19 +65,23 @@
 ### 4. 상세 시트 `PlanSheet.vue` (DEC-379, §5)
 
 - 파일: 새 `FE/features/planner/PlanSheet.vue`, `DayTimeline.vue`, 영어 사전.
-- 동작: `TbBottomSheet` 하나. 순서: 제목과 "예시"·"블록" 표시 → 날짜·시각·분류 → 시작·종료 `type="time"`과 "저장"(끌 수 있는 종류만, 분 단위 그대로, 날짜 유지, 종료 ≤ 시작이면 문구) → 반복이면 "이 회차만 바뀌어요…" 늘 표시 → 겹치는 다른 계획 버튼 목록(있으면) → "이 계획으로 기록 시작"(데모 아닌 일정·블록, 로그인, `nowMinutes !== null`) → "일정 열기"(일정, `occurrenceLink`). 여러 날짜 일정·데모는 읽기. 기록 시작은 일정이면 `startRecordingFrom(제목, { kind: 'schedule', id: 원본 ID })`, 블록이면 출처 없이. `started: false`면 "이미 기록 중이에요", 실패면 오류 문구, 시작하면 시트를 닫는다. 320px에서 입력은 위아래, 글자 16px 이상.
+- 동작: `TbBottomSheet` 하나. 순서: 제목과 "예시"·"블록" 표시 → 날짜·시각·분류 → 시작·종료 `type="time"`과 "저장"(끌 수 있는 종류만, 분 단위 그대로, 날짜 유지, 종료 ≤ 시작이면 문구) → 반복이면 "이 회차만 바뀌어요…" 늘 표시 → 겹치는 다른 계획 버튼 목록(있으면) → "이 계획으로 기록 시작"(데모 아닌 일정·블록, 로그인, `nowMinutes !== null`) → "일정 열기"(일정, `occurrenceLink`). 여러 날짜 일정·데모는 읽기. 기록 시작은 일정이면 `startRecordingFrom(제목, { kind: 'schedule', id: 원본 ID })`, 블록이면 출처 없이. `started: false`면 "이미 기록 중이에요", 실패면 오류 문구, 시작하면 `recordingShell?.started(...)`로 알리고(`PlannerDailyView`와 같음) 시트를 닫는다. 출처 없는 시작은 `recordingClient.start`가 `source` 없이 받는지 먼저 확인한다. 320px에서 입력은 위아래, 글자 16px 이상.
 - 시험: 종류별 보이는 요소, 읽기 전용, 겹친 두 계획(같은 시각 포함)을 목록으로 모두 열기, 이미 기록 중.
 - 완료: 키보드만으로 열고 닫을 수 있다.
 
 ### 5. 저장·결과·되돌리기 한 길 (DEC-376·377 저장·결과 표)
 
-- 파일: `DayTimeline.vue`(필요하면 저장 함수를 새 `FE/features/planner/timelineSave.mjs`로), `PlanSheet.vue`, `HomeView.vue`(`reloadBlocks`를 꺼내 넘김), `PlannerDailyView.vue`, 영어 사전, 새 `frontend/tests/timeline-save.test.mjs`.
+- 파일: `DayTimeline.vue`, 저장 함수는 새 `FE/features/planner/timelineSave.mjs`, `PlanSheet.vue`, `HomeView.vue`(`reloadBlocks`를 꺼내 넘김), `PlannerDailyView.vue`, 영어 사전, 새 `frontend/tests/timeline-save.test.mjs`.
 - 동작: 시트(이후 끌기도)가 같은 함수를 쓴다. 보내기 직전의 최신 원본(일정은 `sourceId ?? id`로 `eventStore` 목록에서)에 시각만 덮는다. 참석자 확인(다른 점 11)에서 취소하면 요청 없음. 블록은 `PUT /api/planner/items/{id}` 뒤 `reloadBlocks`. 블록 요청 전후의 `session.userId`가 다르면 결과를 버린다(일정은 `stale` 오류를 버린다).
+- 참석자 확인: 확인 창이 열린 동안 블록을 잠그고, 최신 원본은 `tbConfirm`이 끝난 뒤에 찾는다.
+- 블록 저장 성공: 다시 읽기 성패와 상관없이 `PUT` 응답 행(새 `version`)을 목록에 먼저 반영한다(`useDayData`에 반영 함수를 두고 prop으로 넘긴다).
+- 다시 읽기 판정: 일정은 `await eventStore.reload()` 뒤 `eventStore.state.error`로 본다. 블록 다시 읽기가 실패하면 화면의 `planFailed` 상자가 "다시 시도"를 맡으므로 인라인 안내에는 저장 문구만 둔다(버튼 중복 없음).
+- 계정 전환: `session.userId`가 바뀌면 떠 있는 토스트를 닫고 되돌리기 값을 버린다.
 - 결과 분기 순서: `stale` → 401(원래 자리, 지금 만료 흐름) → 409(`conflict`: 다시 읽고 문구 / `unread`: "최신 내용을 불러오지 못했어요" + 다시 불러오기) → 404 → 400(서버 문구) → 상태 없음·시간 초과·5xx(다시 읽고 "저장됐는지 확인하지 못했어요", 실패면 원래 자리 + 다시 불러오기). 자동 재전송 없음. 오프라인 대기열 안 씀.
 - 성공: `TbToast` 6초 "{제목}: {날짜} {from}–{to}로 바꿨어요"(로그아웃은 "이 브라우저에 저장했어요") + 되돌리기. 확인 창을 거쳤으면 되돌리기 없음. 되돌리기는 **저장 응답 행**(그 `version`)에 이전 값을 다시 저장한다(목록에서 새로 찾지 않는다). 로그아웃 저장은 행을 제자리에서 바꾸므로 보내기 전에 이전 값을 복사한다. 반복은 이전 `recurrence`.
 - 실패 안내: 끌기는 타임라인 위 `role="alert"`, 시트는 시트 안(입력 유지, 충돌이면 "지금 저장된 시각은 {from}–{to}예요", 다시 눌러야 보냄, 성공하면 닫음). 저장 중 날짜를 옮겼으면 문구에 제목·날짜를 넣고 포커스를 옮기지 않는다. 저장 중 블록은 새 자리 "저장 중" + 잠금. 저장 뒤 옮긴 블록에 포커스(범위 밖이면 `.tl-scroll`).
 - 토스트·시트·안내는 `.tl-gaps`보다 앞에 둔다.
-- 시험: 결과 표의 행마다 화면 상태, 되돌리기가 응답 `version` 사용, 409 뒤 다시 저장해도 다른 곳에서 바꾼 제목·메모 유지, 로그아웃 저장 뒤 `time`·`date`와 되돌리기, 확인 취소면 요청 없음, 확인 거치면 되돌리기 없음, 계정 전환이면 결과 버림, `toastBlocked`.
+- 시험: 결과 표의 행마다 화면 상태, 되돌리기가 응답 `version` 사용, 409 뒤 다시 저장해도 다른 곳에서 바꾼 제목·메모 유지, 로그아웃 저장 뒤 `time`·`date`와 되돌리기, 확인 취소면 요청 없음, 확인 거치면 되돌리기 없음, 계정 전환이면 결과 버림, 토스트가 떠 있는 중 계정 전환이면 닫힘(되돌리기 요청 없음), `PUT` 성공 + 다시 읽기 실패면 새 시각·새 `version` 유지, `toastBlocked`.
 - 완료: 수용 기준 3·4(§8).
 
 ### 6. 확대 (DEC-378)
@@ -85,24 +89,28 @@
 - 파일: `DayTimeline.vue`, 영어 사전, 새 시험(`timeline-editing.test.mjs`).
 - 동작: `data-zoom` → `--tl-hour`, 눈금·선·높이는 모두 `--tl-hour`에서. `TbIconButton` 두 개(`minus`·`plus`, 끝 단계 비활성, 44px). Ctrl+휠(`passive: false`, Ctrl일 때만 `preventDefault`), 두 손가락 핀치, `.tl-scroll`에 `touch-action: pan-x pan-y`. 버튼은 상자 가운데, 휠·핀치는 포인터의 시각을 같은 자리에 남긴다. 기기 저장.
 - 시험: 기본 64, 모르는 값 64, 끝 단계 비활성, 휠 200ms 묶음, 시각 고정 계산.
+- 완료: 확대 시험 통과, 확대 뒤에도 기준 시각이 같은 자리.
 
 ### 7. 빈 칸과 "계획 추가" (DEC-378)
 
 - 파일: `DayTimeline.vue`, 영어 사전, 시험.
 - 동작: 타임라인 상자 앞 한 줄에 확대 버튼 → "계획 추가"(좁으면 줄바꿈). 둘 다 `openPostComposer('일정', '', { startDate, startTime, endDate, endTime, stay: true })`. 빈 칸은 계획 줄만(모두 보기는 왼쪽 절반, 계획 보기는 전체, 실제 보기 없음), 불러오는 중·끌기·핀치 뒤에는 열지 않는다. 빈 칸에 탭 정지 없음.
 - 시험: 시작값(자정 넘김 포함), 보기별 반응, 불러오는 중, Tab 순서.
+- 완료: 수용 기준 6(§8).
 
 ### 8. 마우스·펜 끌기와 길이 조절 (DEC-376)
 
 - 파일: `DayTimeline.vue`, `components.css`(강제 색 미리보기), 시험.
 - 동작: 과제 1의 판정·계산, 과제 5의 저장. 손잡이·미리보기(`09:15–10:15`)는 `aria-hidden`. Esc·`pointercancel` 취소, 4px 미만은 저장 없음, 끌고 난 `click` 무시, 자동 스크롤. 놓을 때 한 번만 저장. 불러오는 중·저장 중 끔.
 - 시험: 가짜 pointer 이벤트로 집기·놓기·취소·잘린 블록·24px 미만 손잡이 없음·실제 블록에 손잡이 없음.
+- 완료: 수용 기준 1·2.
 
 ### 9. 터치 끌기 (DEC-376)
 
 - 파일: `DayTimeline.vue`, 시험.
 - 동작: 400ms 길게 눌러 옮기기만(길이는 시트). `passive: false` `touchmove`는 마운트 때 붙이고 집은 상태에서만 `preventDefault`. 블록의 글 선택·길게 누르기 메뉴 끔. `touchcancel` 취소. 두 손가락이면 집기를 버리고 핀치.
 - 시험: `mock.timers`로 400ms 전 이동은 스크롤(저장 없음), 뒤에는 옮김.
+- 완료: 브라우저 터치 에뮬레이션에서 수용 기준 5. iOS 실기기는 NOT_RUN으로 기록.
 
 ### 10. 문서·확인 (§8, "앞 설계에서 고칠 문장")
 
@@ -111,6 +119,7 @@
 - `security/SECURITY_POLICY.md` 적용: 새 서버 진입점 없음, 소유·`version` 검사는 서버 그대로, 제목·메모는 Vue 보간만(`v-html` 없음). `security/templates/PR_SECURITY_CHECKLIST.md`를 채워 PR 본문 재료로 남긴다.
 - 검증(`frontend`): `npm run build:web`, `node --test --test-concurrency=1 tests/*.test.mjs`. 루트: `python -B scripts/verify_agent_kit.py`, `python scripts/docs/verify_documentation.py`.
 - 화면: 1280·390·320px, 라이트·다크·고대비, 마우스·키보드·터치 에뮬레이션, 움직임 줄이기, 가로 스크롤 없음, 수용 기준 1~7. iOS 실기기(길게 누른 뒤 스크롤 막힘), Android WebView, 실제 화면 읽기 프로그램은 실행하지 못하면 NOT_RUN.
+- 완료: 전체 시험·빌드 결과를 작업 기록에 남기고 수용 기준 7(320px 가로 스크롤 없음)을 확인한다.
 
 ## 구현 덩어리
 
@@ -123,7 +132,7 @@
 
 ## 고치는 파일
 
-- 새 파일: `FE/features/planner/timelineEdit.mjs`, `PlanSheet.vue`, (`timelineSave.mjs`), `frontend/tests/timeline-edit.test.mjs`, `timeline-save.test.mjs`, `timeline-editing.test.mjs`
+- 새 파일: `FE/features/planner/timelineEdit.mjs`, `PlanSheet.vue`, `timelineSave.mjs`, `frontend/tests/timeline-edit.test.mjs`, `timeline-save.test.mjs`, `timeline-editing.test.mjs`
 - `FE/features/planner/DayTimeline.vue`, `reschedule.mjs`, `dayData.js`
 - `FE/views/home/HomeView.vue`, `FE/views/planner/PlannerDailyView.vue`
 - `FE/components/PostComposer.vue`, `FE/components/icons/iconPaths.mjs`
