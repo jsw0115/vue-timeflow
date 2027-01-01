@@ -23,7 +23,10 @@ const kind = ref('메모')
 const chosenTime = ref(null)
 const kindTouched = ref(false)
 onMounted(() => { if (dayBoundary.state.status === 'idle') dayBoundary.load() })
-const today = computed(() => accountToday({ timeZone: dayBoundary.state.timeZone, startHour: dayBoundary.state.startHour }))
+// 다시 채운 글의 "내일"은 처음 적은 날(day)을 따른다. 글을 비우면 오늘로 돌아온다
+const day = ref('')
+watch(text, (value) => { if (!value.trim()) day.value = '' }, { flush: 'sync' })
+const today = computed(() => day.value || accountToday({ timeZone: dayBoundary.state.timeZone, startHour: dayBoundary.state.startHour }))
 const result = computed(() => parseQuickInput(text.value, today.value))
 watch(() => result.value.raw, () => {
   chosenTime.value = result.value.timeChosen
@@ -76,9 +79,10 @@ const keptDraft = useKeptDraft('capture', {
   id: () => null,
   path: () => route.fullPath,
   label: () => text.value.trim().slice(0, 40),
-  read: (slot) => (text.value.trim() ? { data: { kind: kind.value, text: text.value, chosenTime: chosenTime.value }, sent: full.value && pendingPost(slot, kind.value, full.value) } : null),
+  read: (slot) => (text.value.trim() ? { data: { kind: kind.value, text: text.value, chosenTime: chosenTime.value, day: today.value }, sent: full.value && pendingPost(slot, kind.value, full.value) } : null),
   fill({ data, sent }, slot) {
     // 글을 넣으면 종류와 시각을 다시 정하므로 고른 것을 뒤에 넣는다
+    day.value = data.day ?? ''
     text.value = data.text
     kind.value = data.kind
     kindTouched.value = true

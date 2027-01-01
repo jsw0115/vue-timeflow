@@ -118,8 +118,8 @@ watch(() => session.userId, (_, before) => {
 })
 // 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343). 창은 앱 셸(App.vue)이 연다
 const pick = (key) => {
-  const { base } = drafts[key], own = Object.fromEntries(Object.keys(makePostDraft(key)).map((name) => [name, drafts[key][name]]))
-  return { ...own, attendeeIds: own.attendeeIds.filter((id) => typeof id === 'string'), ...(key === '회고' && base && { base: { id: base.id, version: base.version, body: base.body } }) }
+  const { base, projects } = drafts[key], own = Object.fromEntries(Object.keys(makePostDraft(key)).map((name) => [name, drafts[key][name]]))
+  return { ...own, attendeeIds: own.attendeeIds.filter((id) => typeof id === 'string'), ...(projects && { projects: projects.map(({ id, title }) => ({ id, title })) }), ...(key === '회고' && base && { base: { id: base.id, version: base.version, body: base.body } }) }
 }
 const keptDraft = useKeptDraft('composer', {
   id: () => null,

@@ -4,7 +4,6 @@ import { tr } from '../store/locale'
 import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { logout, session } from '../features/auth/session.js'
-import { discardKept } from '../features/auth/keptDrafts.mjs'
 import { everywhere, logoutEverywhere } from '../features/auth/logoutEverywhere.js'
 import { outbox } from '../features/offline/offlineQueue.js'
 import { confirmBoardSignOut } from '../store/canvas'
@@ -33,7 +32,7 @@ async function finish(clear) {
   else {
     leaving.value = true
     // 연결이 없어 서버에 알리지 못해도 이 기기의 로그인 정보는 지운다(logout의 finally)
-    await logout().catch(() => { /* 서버 토큰은 만료되면 끝난다 */ })
+    await logout(pressed).catch(() => { /* 서버 토큰은 만료되면 끝난다 */ })
     leaving.value = false
   }
   await router.push('/auth/login')
@@ -44,7 +43,7 @@ watch(() => session.userId, (userId) => {
   asking.value = false
   if (userId) return
   if (all.value) void finish()
-  else discardKept(pressed)
+  else void logout(pressed)
 })
 </script>
 

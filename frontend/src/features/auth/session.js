@@ -216,8 +216,10 @@ async function finishSession() {
 }
 /** 이 계정에서 스스로 로그아웃했다고 다른 창에 알린다. */
 export const announceSignOut = (userId) => authChannel?.postMessage({ type: 'logout', userId })
-export async function logout() {
+export async function logout(owner) {
   const userId = session.userId
+  // 단추를 누른 뒤 고르는 사이 로그인이 끝났으면 누른 계정(owner)의 보관한 글을 지우고 다른 창에 알린다(DEC-343)
+  if (!userId && owner) { discardKept(owner); announceSignOut(owner); return }
   ownSignOut.active = true
   try { await endSession() }
   finally { ownSignOut.active = false; announceSignOut(userId) }

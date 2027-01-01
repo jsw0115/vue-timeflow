@@ -15,9 +15,9 @@ export const KEPT_FIELDS = {
   event: ['scope', 'occurrence', 'inputs'],
   memo: ['title', 'body'],
   routine: ['title', 'body', 'category', 'startDate', 'time', 'duration', 'days', 'goalCount', 'goalUnit', 'notify', 'reminderMinutes', 'recurrence'],
-  // drafts는 종류마다의 입력이다. 안의 칸은 화면이 makePostDraft의 것만 고른다
+  // drafts는 종류마다의 입력이다. 안의 칸은 화면이 makePostDraft의 것과 업무 기록의 연결 작업 목록(projects)만 고른다
   composer: ['kind', 'drafts'],
-  capture: ['kind', 'text', 'chosenTime'],
+  capture: ['kind', 'text', 'chosenTime', 'day'],
   profile: ['nickname'],
   worklog: ['date', 'startTime', 'endTime', 'items', 'split', 'shares', 'features'],
   // current부터는 기록마다의 { draft, version }이다. 고친 것만 담는다

@@ -158,8 +158,11 @@ async function leave() {
 }
 // 보내지 않은 기록이 있으면 먼저 어떻게 할지 묻는다(PR-12, UF-105)
 const confirmSignOut = ref(false)
+// 단추를 누른 계정. 고르는 사이 로그인이 끝나도 그 계정으로 끝낸다
+let pressed = ''
+function pressSignOut() { pressed = session.userId; return signOut() }
 async function signOut() { if (!(await confirmBoardSignOut())) return; if (outbox.state.items.length) confirmSignOut.value = true; else void finishSignOut() }
-async function finishSignOut() { confirmSignOut.value = false; try { await logout() } catch { /* 연결이 없어도 이 기기의 로그인 정보는 지웠다 */ } finally { await router.push('/auth/login?redirect=/chat') } }
+async function finishSignOut() { confirmSignOut.value = false; try { await logout(pressed) } catch { /* 연결이 없어도 이 기기의 로그인 정보는 지웠다 */ } finally { await router.push('/auth/login?redirect=/chat') } }
 function backToList() {
   if (props.embedded) chat.selectedId = null
   else void router.replace('/chat')
@@ -211,7 +214,7 @@ onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clo
         <button class="chat-primary" @click="showNew = true"><span aria-hidden="true">＋</span> {{ tr('새 대화') }}</button>
       </div>
     </header>
-    <nav v-if="!embedded" class="chat-nav" :aria-label="tr('채팅 기능')"><router-link to="/chat" aria-current="page">{{ tr('대화') }}</router-link><router-link to="/mentions">{{ tr('멘션함') }}</router-link><router-link to="/tags">{{ tr('태그함') }}</router-link><button v-if="session.accessToken" class="chat-signout" @click="signOut">{{ tr('로그아웃') }}</button></nav>
+    <nav v-if="!embedded" class="chat-nav" :aria-label="tr('채팅 기능')"><router-link to="/chat" aria-current="page">{{ tr('대화') }}</router-link><router-link to="/mentions">{{ tr('멘션함') }}</router-link><router-link to="/tags">{{ tr('태그함') }}</router-link><button v-if="session.accessToken" class="chat-signout" @click="pressSignOut">{{ tr('로그아웃') }}</button></nav>
       <div v-if="chat.error" class="chat-banner" role="alert"><span>{{ tr(chat.error) }}</span><button @click="reconcile">{{ tr('다시 불러오기') }}</button></div>
       <section class="chat-layout" :class="{ 'has-room': activeRoom }" :aria-label="tr('채팅')">
         <aside class="chat-sidebar" :aria-label="tr('대화 목록')">
