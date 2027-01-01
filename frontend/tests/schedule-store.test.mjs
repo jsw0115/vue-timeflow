@@ -196,6 +196,18 @@ test('다시 저장하는 사이 다른 기기가 새 일정을 고쳤으면 덮
   }
 })
 
+test('새 일정을 고치는 요청이 반영된 뒤 다음 고치기가 거절돼도, 내가 고친 것이므로 비교 없이 이어서 저장한다', async () => {
+  const t = await splitter()
+  t.next.push(lost())
+  await t.split()
+  t.puts.push({ ...lost() }, { error: failure(400) })
+  await t.split({ title: '고친 회의 ' })
+  await t.split({ title: '거절된 회의' })
+  const { tail } = await t.split({ title: '마지막 회의' })
+  assert.deepEqual([tail?.title, t.tails().map((row) => row.title)], ['마지막 회의', ['마지막 회의']])
+  t.store.stop()
+})
+
 test('편집 창을 다시 연 뒤에는 처음 요청을 다시 보내지 않고 지금 입력을 새 키로 보낸다', async () => {
   for (const applied of [false, true]) {
     const t = await splitter()

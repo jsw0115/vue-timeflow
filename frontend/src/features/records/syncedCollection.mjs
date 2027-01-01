@@ -80,7 +80,7 @@ export function createSyncedCollection({ local, client, toLocal = (row) => row, 
   const withoutMeta = ({ offline: _offline, ...row }) => row
 
   return {
-    list,
+    list, toBody,
     state: server.state,
     mode: computed(() => (onServer() ? 'server' : 'local')),
     onServer,

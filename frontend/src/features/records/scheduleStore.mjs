@@ -25,13 +25,12 @@ export function scheduleBody(fields) {
   return body
 }
 const localAttendees = (event) => (event.attendeeIds ?? []).filter((id) => typeof id !== 'string').length
-const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 export function createScheduleStore({ local, request = apiRequest, owner = () => session.userId }) {
   const synced = createSyncedCollection({ local, client: createRecordClient({ request, path: '/api/schedules', paged: true }), owner, toLocal: scheduleFromServer, toBody: scheduleBody })
 
   // 결과를 모르는 나누기. 자리는 `계정:원래 일정`이다. version은 목록을 다시 읽으면 달라져 견주지 않는다
-  const resender = createResender({ same: (a, b) => a.date === b.date && equal(a.tail, b.tail) })
+  const resender = createResender(({ date, tail }) => ({ date, ...scheduleBody(tail) }))
   const slot = (id) => `${owner()}:${id}`
   const splitBody = ({ version, date, tail }) => ({ version, date, tail: scheduleBody(tail) })
 
@@ -49,7 +48,7 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
       forget: (error, first) => error.status === 400 || error.kind === 'notFound' || (error.status === 409 && record.version !== first.version),
       // 나눌 날짜가 다르면 다른 나누기다. 처음 요청이 반영돼 있었으면 409로 비교하게 된다(DEC-435)
       fresh: (first, next) => first.date !== next.date,
-      made: (found, next) => ({ version: found.tail?.version, body: { date: next.date, tail: found.tail && scheduleBody(found.tail) } }),
+      record: (found, next) => ({ version: found.tail?.version, date: next.date, tail: found.tail }),
       async amend(found) {
         if (!found.tail) { resender.clear(place); throw Object.assign(new Error('저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'), { kind: 'server' }) }
         try {
