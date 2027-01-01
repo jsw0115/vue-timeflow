@@ -46,7 +46,7 @@ GNU의 [GPLv2 질문과 답](https://www.gnu.org/licenses/old-licenses/gpl-2.0-f
 
 원문이 있는 곳은 세 군데다.
 
-- **화면과 앱**: `frontend/public/licenses.txt`. 처리방침 화면의 오픈소스 탭에서 읽을 수 있다. 데스크톱 포장물에는 Electron과 Chromium의 원문 파일이 저절로 들어간다.
+- **화면과 앱**: `frontend/public/licenses.txt`. 처리방침 화면의 오픈소스 탭에서 읽을 수 있다. 인증 앱 등록 화면의 QR 코드를 그리는 `lean-qr` 2.7.4(MIT, 2027-01-01 더함)도 여기에 있다. 데스크톱 포장물에는 Electron과 Chromium의 원문 파일이 저절로 들어간다.
 - **API 이미지**: `/app/licenses`의 `LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses.txt`(저장소의 `backend/licenses.txt`). 라이브러리 JAR 가운데 28개에는 원문이 없어 따로 모았다.
 - **글꼴**: `frontend/src/assets/fonts/pretendard/LICENSE.txt`.
 

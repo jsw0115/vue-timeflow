@@ -290,7 +290,7 @@ describe('화면', () => {
     S = await load('features/auth/session.js'); A = await load('features/admin/admin.js'); confirmState = (await load('design-system/components/tbConfirm.js')).confirmState
     const base = { AppIcon: none, BrandMark: none, TbIconButton: none, RouterLink: none, ListFilterBar: none, TbModal }
     for (const name of ['TbButton', 'TbField', 'TbBanner', 'TbStateView']) base[name] = await whole(`design-system/components/${name}.vue`, { ...base })
-    for (const file of ['auth/TwoFactorCode', 'auth/TwoFactorSetup', 'admin/MyTwoFactor']) base[file.split('/')[1]] = await whole(`features/${file}.vue`, { ...base })
+    for (const file of ['auth/TwoFactorCode', 'auth/TwoFactorQr', 'auth/TwoFactorSetup', 'admin/MyTwoFactor']) base[file.split('/')[1]] = await whole(`features/${file}.vue`, { ...base })
     parts = base
     await load('views/auth/LoginView.vue'); await load('views/admin/AdminUsersView.vue'); await load('AdminApp.vue')
     // 가짜 window를 두기 전에 불러온다. 뒤에 부르면 브라우저 기록을 만들려 한다
@@ -357,20 +357,26 @@ describe('화면', () => {
     const copied = [], got = []
     Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async (text) => { copied.push(text) } } }, configurable: true, writable: true })
     t.after(() => { delete globalThis.navigator })
-    const on = { onConfirm: (code) => got.push(code), onDone: () => got.push('마침') }
+    const on = { onConfirm: (code) => got.push(code), onDone: () => got.push('마침'), onSaved: (saved) => got.push(saved) }
     const first = await draw('features/auth/TwoFactorSetup.vue', { setup: { key: 'ABCDEFGHIJ', otpauthUri: 'otpauth://totp/fake' }, recoveryCodes: [], doneLabel: '로그인 마치기', ...on })
     assert.match(first.text(), /ABCD EFGH IJ/)
     assert.equal(first.find('a')[0].href, 'otpauth://totp/fake')
+    assert.equal(first.find('canvas')[0]['aria-label'], '인증 앱에 등록할 QR 코드')
     await press(first, '키 복사')
     assert.deepEqual([copied, first.text().includes('복사했어요')], [['ABCDEFGHIJ'], true])
     await type(first.inputs()[0], '123 456'); await press(first, '등록하기')
     assert.deepEqual([got, textOf(first.find('label')[0]), first.inputs()[0].inputmode, first.inputs()[0].autocomplete], [['123456'], '인증 앱에 보이는 6자리 코드', 'numeric', 'one-time-code'])
     const last = await draw('features/auth/TwoFactorSetup.vue', { recoveryCodes: CODES, doneLabel: '로그인 마치기', ...on })
     for (const code of CODES) assert.ok(last.text().includes(grouped(code)))
+    await press(last, '복구 코드 복사')
+    assert.deepEqual([copied.at(-1), last.text().includes('복사했어요')], [CODES.join('\n'), true])
+    navigator.clipboard.writeText = async () => { throw new Error('막힘') }
+    await press(last, '복구 코드 복사')
+    assert.match(last.text(), /복사하지 못했어요. 글을 직접 골라 복사해 주세요./)
     await press(last, '로그인 마치기')
     assert.deepEqual(got, ['123456'])
     await check(last); await press(last, '로그인 마치기')
-    assert.deepEqual(got, ['123456', '마침'])
+    assert.deepEqual(got, ['123456', true, '마침'])
   })
 
   const { 'POST /api/auth/login': LOGIN } = handle
@@ -1022,7 +1028,7 @@ describe('화면', () => {
     assert.ok(messages.length >= 14 && actions.length === 6 && refusals.length === 2)
     assert.deepEqual([...messages, ...actions, ...refusals, VERIFY_TITLE, UNKNOWN].filter((text) => !EN[text]), [])
     // 새 화면의 한국어 글자는 변수에 담아 tr에 넘기는 것까지 사전에 있다
-    for (const file of ['features/auth/TwoFactorCode.vue', 'features/auth/TwoFactorSetup.vue', 'features/admin/MyTwoFactor.vue', 'features/auth/twoFactor.mjs', 'views/auth/LoginView.vue', 'views/admin/AdminUsersView.vue', 'AdminApp.vue']) {
+    for (const file of ['features/auth/TwoFactorCode.vue', 'features/auth/TwoFactorQr.vue', 'features/auth/TwoFactorSetup.vue', 'features/admin/MyTwoFactor.vue', 'features/auth/twoFactor.mjs', 'views/auth/LoginView.vue', 'views/admin/AdminUsersView.vue', 'AdminApp.vue']) {
       const source = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8').replace(/^\s*(\/\/|\/?\*|<!--).*$/gm, '')
       assert.deepEqual([...source.matchAll(/'([^'\n]*[가-힣][^'\n]*)'/g)].map((m) => m[1]).filter((text) => !EN[text]), [], file)
     }

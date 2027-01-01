@@ -1,9 +1,10 @@
 <script setup>
-// 인증 앱 등록의 2·3단계: 키를 앱에 넣고 코드를 확인한 뒤, 복구 코드를 적는다. 로그인과 앱 바꾸기가 함께 쓴다. 키와 복구 코드는 저장소·주소에 넣지 않는다.
+// 인증 앱 등록의 2·3단계: QR이나 키로 앱에 등록하고 코드를 확인한 뒤, 복구 코드를 적는다. 관리자 로그인·앱 바꾸기와 일반 사용자의 보안 화면이 함께 쓴다. 키와 복구 코드는 저장소·주소에 넣지 않는다.
 import { nextTick, onMounted, ref, watch } from 'vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbField from '../../design-system/components/TbField.vue'
 import { tr } from '../../store/locale'
+import TwoFactorQr from './TwoFactorQr.vue'
 import { cleanCode, groupKey } from './twoFactor.mjs'
 
 const props = defineProps({
@@ -15,7 +16,8 @@ const props = defineProps({
   error: { type: String, default: '' },
   doneLabel: { type: String, required: true },
 })
-const emit = defineEmits(['confirm', 'done'])
+/** saved는 '복구 코드를 저장했어요'를 표시하거나 푼 것이다. */
+const emit = defineEmits(['confirm', 'done', 'saved'])
 const typed = ref('')
 const problem = ref('')
 const copied = ref('')
@@ -32,10 +34,11 @@ watch(() => props.error, (text) => { problem.value = text; if (text) toField() }
 // 단계가 바뀌면 누른 단추가 사라진다. 새 단계의 제목부터 읽게 한다
 const toTitle = () => title.value?.focus()
 onMounted(toTitle)
-watch(() => props.recoveryCodes.length, toTitle, { flush: 'post' })
+watch(() => props.recoveryCodes.length, () => { copied.value = ''; toTitle() }, { flush: 'post' })
+watch(saved, (value) => emit('saved', value))
 
-async function copy() {
-  try { await navigator.clipboard.writeText(props.setup.key); copied.value = 'done' } catch { copied.value = 'failed' }
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); copied.value = 'done' } catch { copied.value = 'failed' }
 }
 function confirm() {
   if (props.busy) return
@@ -48,14 +51,16 @@ function confirm() {
 
 <template>
   <form v-if="!recoveryCodes.length" class="two-factor-setup" novalidate @submit.prevent="confirm">
-    <h3 ref="title" tabindex="-1" data-initial-focus>{{ tr('인증 앱에 이 키를 넣어 주세요') }}</h3>
+    <h3 ref="title" tabindex="-1" data-initial-focus>{{ tr('인증 앱에 계정을 등록해 주세요') }}</h3>
+    <TwoFactorQr :uri="setup.otpauthUri" />
+    <p class="two-factor-note">{{ tr('휴대폰에서 보고 있거나 QR 코드를 찍을 수 없으면 [인증 앱 열기]를 누르거나 이 키를 앱에 넣어 주세요.') }}</p>
     <p class="two-factor-key num" translate="no">{{ groupKey(setup.key) }}</p>
     <div class="two-factor-actions">
-      <TbButton @click="copy">{{ tr('키 복사') }}</TbButton>
+      <TbButton @click="copy(setup.key)">{{ tr('키 복사') }}</TbButton>
       <a class="tb-button" data-variant="secondary" data-size="md" :href="setup.otpauthUri">{{ tr('인증 앱 열기') }}</a>
       <p class="two-factor-note" role="status">{{ copied === 'done' ? tr('복사했어요') : copied === 'failed' ? tr('복사하지 못했어요. 글을 직접 골라 복사해 주세요.') : '' }}</p>
     </div>
-    <p class="two-factor-note">{{ tr('휴대폰에서 보고 있다면 [인증 앱 열기]를 누르세요.') }}</p>
+    <slot name="note" />
     <div aria-live="polite">
       <TbField v-slot="{ id, describedby, invalid }" :label="tr('인증 앱에 보이는 6자리 코드')" :error="tr(problem)">
         <input :id="id" ref="field" v-model="typed" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" :readonly="busy" :aria-describedby="describedby" :aria-invalid="invalid ? 'true' : undefined" />
@@ -67,6 +72,10 @@ function confirm() {
     <h3 ref="title" tabindex="-1" data-initial-focus>{{ tr('복구 코드를 안전한 곳에 적어 두세요') }}</h3>
     <p class="two-factor-note">{{ tr('휴대폰을 잃어버렸을 때 한 번씩 쓸 수 있어요. 이 화면을 닫으면 다시 볼 수 없어요.') }}</p>
     <ul class="two-factor-codes num" translate="no"><li v-for="code in recoveryCodes" :key="code">{{ groupKey(code) }}</li></ul>
+    <div class="two-factor-actions">
+      <TbButton @click="copy(recoveryCodes.join('\n'))">{{ tr('복구 코드 복사') }}</TbButton>
+      <p class="two-factor-note" role="status">{{ copied === 'done' ? tr('복사했어요') : copied === 'failed' ? tr('복사하지 못했어요. 글을 직접 골라 복사해 주세요.') : '' }}</p>
+    </div>
     <label class="two-factor-saved"><input v-model="saved" type="checkbox" /><span>{{ tr('복구 코드를 저장했어요') }}</span></label>
     <TbButton type="submit" variant="primary" :loading="busy" :disabled="!saved" :disabled-reason="tr('복구 코드를 저장했다고 표시하면 누를 수 있어요.')">{{ doneLabel }}</TbButton>
   </form>
