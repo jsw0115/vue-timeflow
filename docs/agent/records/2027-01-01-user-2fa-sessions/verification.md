@@ -110,3 +110,15 @@
 | frontend `node --test --test-concurrency=1 tests/*.test.mjs` | 3366건 중 3365 통과, 1 실패(`category-select` D-Day 시험, 이번 변경과 무관) |
 | `npm run build:web`, `npm run build:admin`, `tests/user-build-no-admin.test.mjs`(5건) | PASS |
 | `scripts/verify_agent_kit.py`, `scripts/docs/verify_documentation.py` | PASS(오류 0) |
+
+## 앞 브랜치 병합 뒤 (2027-01-02, `0c74d7cd`)
+
+`feat/automation-bugreport` `3b510c82`(`feat/input-safety` `7ac5ea14` 포함)를 충돌 없이 합쳤다.
+
+| 명령 | 종료 코드 | 결과 |
+| --- | --- | --- |
+| `npm run build:web`, `npm run build:admin` | 0 | PASS |
+| `node --test --test-concurrency=1 tests/*.test.mjs` | 1 | 3460건 중 3459건 통과. 실패 1건은 `category-select` D-Day 시험 |
+| `node --test tests/user-build-no-admin.test.mjs`(새 빌드) | 0 | 5건 통과 |
+| `verify_agent_kit.py`, `verify_documentation.py` | 0 | PASS |
+| `./gradlew test` | NOT_RUN | `backend/`가 앞서 검사한 `da5d24ae`와 같다 |
