@@ -197,6 +197,8 @@ NOT_RUN: 실제 백엔드를 붙인 되돌리기, 화면 읽기 프로그램 낭
 | `python3 -B scripts/verify_agent_kit.py` | 0 | PASS |
 | `python3 scripts/docs/verify_documentation.py` | 0 | PASS |
 
+전체 확인 뒤에는 문서만 고쳤다. 문서를 읽는 화면 시험 285개와 문서 검사 두 개를 다시 돌려 PASS다.
+
 ## 남은 화면 확인 (NOT_RUN)
 
 준비: 격리 MySQL·Redis와 이 브랜치의 chat-local 백엔드(`ADMIN_2FA_ENABLED`는 chat-local 기본값), 임시 포트의 화면. 직접 띄운 것만 끈다. 제목에 개인 정보를 쓰지 않는다.

@@ -452,9 +452,9 @@
 - **규칙**: 서버 성공 응답 뒤에만 띄운다. 로컬 저장이면 "이 브라우저에 저장했어요"라고 쓴다. 오류·저장 실패는 토스트로 알리지 않는다(사라지면 읽기 전에 놓친다) → 그 자리의 `TbSaveStatus` 또는 `TbBanner danger`. 한 번에 하나.
 - **해부도**: `--c-ink` 바탕 + `--c-on-ink` 글자(라이트), 다크는 `--c-surface-raised` + ink 글자 + 1px `--c-line-strong`. `--r-6`, 최대 폭 480, 행동 버튼 하나.
 - **시간**: 6초, 포인터가 올라가거나 포커스가 들어오면 멈춤. 기록 정지의 "되돌리기" 시간은 [정보구조 3-5절](INFORMATION_ARCHITECTURE.md#3-5-기록-중-상태-전역)의 5초를 따른다(5초가 화면 읽기 사용자에게 짧은지는 15절 남은 결정). 기록 종료 알림은 포커스가 안에 있을 때 Esc로도 닫는다.
-- **위치**: compact는 하단 탭·기록 바 위 `--sp-8`, large는 왼쪽 아래. Android는 M3 snackbar 위치와 같다. iOS는 같은 위치(HIG에 토스트 표준은 없다).
+- **위치**: 600px 미만은 하단 탭 바로 위 `--sp-8`(좌우 `--sp-16`), 600px 이상은 오른쪽 아래. Android·iOS도 같은 위치다(HIG에 토스트 표준은 없다).
 - **접근성**: 공용 `role="status"` 영역으로 낭독. 행동 버튼에 Tab으로 갈 수 있고, 같은 되돌리기가 다른 곳(휴지통, 기록 기록)에도 있어야 한다.
-- **props 스케치**: `message`, `action?: { label, handler }`, `duration = 6000`.
+- **props**: `open`, `message`, `action?: { label, disabled? }`, `duration = 6000`, `until`(멈춰 있어도 닫는 기기 시각), `hold`(참이면 시간으로 닫지 않음). 이벤트는 `action`, `close`, `lost-focus`.
 
 ### 11-2. TbBanner(화면 안 알림)
 
