@@ -662,9 +662,9 @@ Windows 강제 색 모드(`forced-colors: active`)에서는 시스템 색을 따
 |---|---|---|
 | `TbPlanBlock` | 1.5px dashed `--c-plan` 윤곽(타임라인 안은 SVG `stroke-dasharray: 4 3`), 선택적 plan-fill, `--r-4`, 왼쪽 4px 카테고리 막대, "계획" 라벨 | 예정·의도한 시간 |
 | `TbActualBlock` | `--c-ink` 채움, `--c-on-ink` 글자, `--r-4`, 왼쪽 4px 카테고리 막대, "실제" 라벨 | 실제로 기록한 시간 |
-| 기록 중 블록 | `--c-signal-tint` + 왼쪽 2px signal, 멈추면 ink 채움으로 정착 | 아직 끝나지 않은 실제 |
+| 기록 중 블록 | `--c-signal-tint` + 왼쪽 2px signal, 멈추면 ink 채움으로 정착 | 아직 끝나지 않은 실제. 600 미만은 제목을 "기록 중" 앞에 두어 낮은 블록에서도 제목이 보인다(상태 글자는 기록 막대에 있다) |
 | `TbNowLine` | 2px signal 가로선 + 원형 머리 8px + 현재 시각 caption. Actual 채움 위에서는 1px canvas 띠 | 지금 |
-| `TbRecordingBar` | 높이 56, signal-tint 배경, 위 1px signal 선, "기록 중"(일시정지면 "일시정지") + 제목 + 경과 시간(tnum) + 기록 종료 | 어느 화면에서나 기록 중임을 알림 |
+| `TbRecordingBar` | 높이 56, signal-tint 배경, 위 1px signal 선, "기록 중"(일시정지면 "일시정지") + 제목 + 경과 시간(tnum) + 기록 종료 | 어느 화면에서나 기록 중임을 알림. 390 미만은 높이 56 안에서 두 줄(상태 / 경과·제목)이고 종료 버튼은 오른쪽에 둔다 |
 
 - Plan과 Actual은 패턴(점선/채움)과 라벨로 구분한다. 색만으로 구분하지 않는다.
 - 보조기술에는 타임라인을 시간순 `<ol>`로 준다. 항목 이름은 "계획: 09:00–10:30 기획 회의", "실제: 09:10–10:20 기획 회의, 계획보다 20분 짧아요". 눈금과 지금선은 `aria-hidden`이다.

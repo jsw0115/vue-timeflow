@@ -59,4 +59,12 @@ const label = computed(() => (props.recording?.state === 'PAUSED' ? tr('일시�
 .tb-recording .tb-recording-stop { flex: none; padding: 0 var(--sp-12); }
 /* 정지 모양(사각형)은 글자색을 따른다 */
 .tb-recording-square { width: var(--sp-12); height: var(--sp-12); border-radius: var(--r-4); background: currentColor; }
+/* 390 미만 영어는 한 줄에 제목 자리가 남지 않고 320은 "Stop recording"이 잘린다. 좁은 막대는 높이 56 안에서 두 줄(상태 / 경과·제목)로 쓴다 */
+@media (max-width: 389.98px) {
+  .tb-recording[data-placement="bar"] { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-content: center; row-gap: 0; }
+  .tb-recording[data-placement="bar"] .tb-recording-state { grid-area: 1 / 2 / 2 / 4; }
+  .tb-recording[data-placement="bar"] .num { grid-area: 2 / 2; font-size: var(--t-label-size); line-height: var(--t-label-line); }
+  .tb-recording[data-placement="bar"] .tb-recording-title { grid-area: 2 / 3; }
+  .tb-recording[data-placement="bar"] .tb-recording-stop { grid-area: 1 / 4 / 3 / 5; }
+}
 </style>
