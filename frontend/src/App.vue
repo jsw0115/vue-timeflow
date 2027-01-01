@@ -179,7 +179,11 @@ function onShortcut(e) {
     case 'search':
     case 'create':
       // 본문에 포커스가 없을 때 키로 열었으면, 닫을 때 같은 일을 하는 헤더 버튼으로 포커스가 돌아오게 한다
-      if (document.activeElement === document.body) document.querySelector(action === 'search' ? '.header-search' : '.header-create')?.focus()
+      // 헤더가 화면 밖으로 밀렸으면 옮기지 않는다. 포커스가 본문을 맨 위로 끌어올려 보던 위치를 잃는다
+      if (document.activeElement === document.body) {
+        const opener = document.querySelector(action === 'search' ? '.header-search' : '.header-create')
+        if (opener?.getBoundingClientRect().top >= 0) opener.focus()
+      }
       if (action === 'search') showSearch.value = true
       else openComposer()
   }

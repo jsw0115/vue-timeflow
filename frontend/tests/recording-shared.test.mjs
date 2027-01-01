@@ -398,6 +398,22 @@ test('App: R(기록 중)은 먼저 묻는다. 취소하면 그대로, 확인하�
   } finally { globalThis.document = originalDocument; scope.stop(); globalThis.fetch = original; session.userId = undefined; await nextTick() }
 })
 
+test('App: 검색·만들기 단축키는 화면 밖으로 밀린 헤더 버튼으로 포커스를 옮기지 않는다(보던 위치 유지)', async () => {
+  const original = globalThis.fetch, originalDocument = globalThis.document
+  const { nextTick } = await import('vue')
+  const { vm, scope, session } = await appWithRecording('/tasks', null)
+  try {
+    let focused = 0, top = -120
+    const body = {}
+    globalThis.document = { ...fakeDocument(), body, activeElement: body, querySelector: () => ({ focus: () => { focused += 1 }, getBoundingClientRect: () => ({ top }) }) }
+    const press = (key) => vm.onShortcut({ ...keyR(), key, code: '' })
+    press('/'); press('n')
+    assert.equal(focused, 0, '포커스를 옮기면 본문이 맨 위로 스크롤된다')
+    top = 24; press('/')
+    assert.equal(focused, 1, '보이는 버튼이면 닫을 때 그 버튼으로 돌아가게 포커스를 둔다')
+  } finally { globalThis.document = originalDocument; scope.stop(); globalThis.fetch = original; session.userId = undefined; await nextTick() }
+})
+
 test('App: 멈추는 길(막대·칩·R)은 기록이 없으면 새 기록을 시작하지 않는다', async () => {
   const original = globalThis.fetch
   const { nextTick } = await import('vue')
