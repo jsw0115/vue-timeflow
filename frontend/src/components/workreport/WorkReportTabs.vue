@@ -45,7 +45,7 @@ const unsaved = () => weekly.unsaved || Object.values(parts).some((record) => re
 // 저장은 기록마다 따로라 그때마다 지우지 않는다. 고친 것이 모두 없어지면 지우고, 채울 때 이미 저장된 것은 최신과 같아 건너뛴다
 const keptDraft = useKeptDraft('workreport', {
   id: () => 'me',
-  path: () => '/work/report',
+  path: () => '/work',
   label: () => tr('업무 리포트'),
   read() {
     if (!unsaved()) return null

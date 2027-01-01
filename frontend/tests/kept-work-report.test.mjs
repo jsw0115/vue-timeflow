@@ -149,7 +149,7 @@ test('업무 보고: 보던 주로 옮겨 고친 글·계획·양식·단가·�
   rows['/api/work/weeks/' + WEEK] = { id: 'r', version: 4, items: [plan()] }
   rows['/api/work/rates'] = { id: 'r', version: 7, enabled: false, rates: [] }
   await login()
-  let screen = await open(TABS, '/work/report')
+  let screen = await open(TABS, '/work')
   await editReport(screen.vm)
   const typed = shape(screen.vm)
   assert.equal(screen.blocksUnload(), true)
@@ -157,7 +157,7 @@ test('업무 보고: 보던 주로 옮겨 고친 글·계획·양식·단가·�
   assert.deepEqual([keys(), lost.lostDraft], [['workreport:me'], false])
   clean()
   refresh(); await login()
-  screen = await open(TABS, '/work/report')
+  screen = await open(TABS, '/work')
   await settle()
   assert.deepEqual(shape(screen.vm), typed)
   assert.deepEqual([screen.vm.keptDraft.restored.value, screen.vm.weekly.current.state.latest, server.sent.length], [true, null, 0])
@@ -175,7 +175,7 @@ test('업무 보고: 보던 주로 옮겨 고친 글·계획·양식·단가·�
 test('업무 보고: 고친 것만 담고, 그사이 바뀐 기록만 비교하게 한다', async () => {
   rows['/api/work/weeks/' + WEEK] = { id: 'r', version: 4, items: [plan()] }
   await login()
-  let screen = await open(TABS, '/work/report')
+  let screen = await open(TABS, '/work')
   await screen.vm.weekly.load(WEEK)
   screen.vm.weekly.current.state.draft.items[0].state = 'hold'
   screen.vm.weekly.template.state.draft.project = '<{프로젝트}>'
@@ -183,7 +183,7 @@ test('업무 보고: 고친 것만 담고, 그사이 바뀐 기록만 비교하�
   assert.deepEqual(Object.keys(entries()[0].data).sort(), ['current', 'monday', 'template'])
   rows['/api/work/weeks/' + WEEK] = { id: 'r', version: 5, items: [plan({ title: '다른 기기' })] }
   await login()
-  screen = await open(TABS, '/work/report')
+  screen = await open(TABS, '/work')
   const { current, template } = screen.vm.weekly
   assert.deepEqual([current.state.draft.items[0].state, current.state.failure, current.state.latest.draft.items[0].title, template.state.failure], ['hold', 'conflict', '다른 기기', ''])
   assert.equal(await current.keepMine(), true)
@@ -192,7 +192,7 @@ test('업무 보고: 고친 것만 담고, 그사이 바뀐 기록만 비교하�
 
 test('업무 보고: 담지 못하거나 계정이 바뀌면 사라졌다고 알리고, 두 구획을 고쳤어도 한 번만 묻는다', async () => {
   await login()
-  let screen = await open(TABS, '/work/report')
+  let screen = await open(TABS, '/work')
   await screen.vm.weekly.load(WEEK)
   screen.vm.weekly.text = 'ㄱ'.repeat(200001)
   assert.deepEqual([await screen.go('/more')], [true])
@@ -220,7 +220,7 @@ test('프로젝트 보고서: 고른 프로젝트와 기간을 되돌려 초안�
     await reset(); work(); reports()
     rows[SAVED] = { body: '앞 초안', version: 3 }
     await login()
-    let screen = await open(REPORT, '/work/report')
+    let screen = await open(REPORT, '/work')
     await pickReport(screen.vm)
     assert.equal(screen.vm.text, '앞 초안')
     screen.vm.text = '고친 초안'
@@ -230,7 +230,7 @@ test('프로젝트 보고서: 고른 프로젝트와 기간을 되돌려 초안�
     clean()
     if (changed) rows[SAVED] = { body: '다른 기기', version: 4 }
     refresh(); await login()
-    screen = await open(REPORT, '/work/report')
+    screen = await open(REPORT, '/work')
     await settle()
     assert.deepEqual([screen.vm.projectId, screen.vm.period, { ...screen.vm.range }, screen.vm.text, screen.vm.keptDraft.restored.value], ['p1', 'custom', { from: WEEK, to: '2026-12-20' }, '고친 초안', true])
     await screen.vm.saveDraft(); await settle()
@@ -249,7 +249,7 @@ test('업무 리포트: 보고와 초안을 모두 고쳤어도 나가기는 한
   assert.ok(session().userId)
   const { defineComponent, h } = await import('vue'), tabs = (await load(TABS)).default, panel = (await load(REPORT)).default, vms = {}
   const both = defineComponent({ render: () => h('div', [h(tabs, { ref: (one) => { if (one) vms.tabs = one.$.setupState } }), h(panel, { ref: (one) => { if (one) vms.panel = one.$.setupState } })]) })
-  const screen = await open(both, '/work/report')
+  const screen = await open(both, '/work')
   await vms.tabs.weekly.load(WEEK)
   vms.tabs.weekly.text = '고친 보고'
   await pickReport(vms.panel)
@@ -296,7 +296,7 @@ test('업무 보고: 계획과 고친 글에서 비밀번호로 보이는 줄은
   const plan = { items: [{ projectId: 'p1', sub: '', title: SECRET, state: 'planned' }, { projectId: 'p1', sub: '', title: '배포', state: 'planned' }], version: 1 }
   rows['/api/work/weeks/' + WEEK] = plan
   await login()
-  let screen = await open(TABS, '/work/report'); await settle(12)
+  let screen = await open(TABS, '/work'); await settle(12)
   const { weekly } = screen.vm
   if (weekly.state.monday !== WEEK) { await weekly.load(WEEK); await settle(12) }
   weekly.current.state.draft.items[1].title = '고친 계획'
@@ -305,7 +305,7 @@ test('업무 보고: 계획과 고친 글에서 비밀번호로 보이는 줄은
   await settle(); await expire()
   assert.deepEqual([hasSecret(), notices().missed], [false, true])
   refresh(); await login()
-  screen = await open(TABS, '/work/report'); await settle(12)
+  screen = await open(TABS, '/work'); await settle(12)
   const now = screen.vm.weekly
   assert.deepEqual([now.current.state.draft.items.map(({ title }) => title), now.current.own.title, now.text, now.current.state.failure], [[SECRET, '고친 계획'], '', '첫 줄\n끝 줄', ''])
   await now.current.save(); await settle()

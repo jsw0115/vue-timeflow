@@ -38,3 +38,11 @@ test('보관하는 화면은 다시 채웠다는 안내를 보이고, 저장 결
     for (const name of own) if (!MANY.includes(file)) assert.ok(text.includes(`${name}.begin(`) || text.includes(`${name}.send(`), `${file}: ${name}의 저장을 알리지 않는다`)
   }
 })
+
+test('보관한 글의 주소는 모두 있는 화면이다. 열기가 그 주소로 간다', () => {
+  const routes = [...readFileSync(new URL('../src/router/index.js', import.meta.url), 'utf8').matchAll(/path: '(\/[^']*)'/g)].map(([, path]) => path).filter((path) => !path.includes('pathMatch'))
+  const known = routes.map((path) => new RegExp('^' + path.replace(/\/:\w+\?/g, '(/[^/]+)?').replace(/:\w+/g, '[^/]+') + '$'))
+  const paths = files.flatMap(([file, text]) => [...text.matchAll(/\bpath: (?:\(\) => )?'(\/[^']*)'( \+)?/g)].filter(() => /useKeptDraft\(|registerKept\(|reportFailedSave\(/.test(text)).map(([, path, more]) => [file, path.includes('?') ? path.split('?')[0] : path + (more && path.endsWith('/') ? 'x' : '')]))
+  assert.ok(paths.length > 20)
+  assert.deepEqual(paths.filter(([, path]) => !known.some((route) => route.test(path))), [])
+})

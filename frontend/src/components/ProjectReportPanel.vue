@@ -60,7 +60,7 @@ if (waiting) void load()
 // 로그인이 만료되면 고친 초안을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343)
 const keptDraft = useKeptDraft('projectreport', {
   id: () => key.value ?? undefined,
-  path: () => '/work/report',
+  path: () => '/work',
   label: () => tr('프로젝트 업무 보고서 초안'),
   read: () => (key.value && shown.value === key.value && edited.value ? { data: { projectId: projectId.value, period: period.value, range: range.value, text: text.value }, base: saved.value } : null),
   ready: () => status.value === 'ready' && shown.value === key.value,
