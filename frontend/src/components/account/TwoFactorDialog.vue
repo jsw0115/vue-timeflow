@@ -1,6 +1,6 @@
 <script setup>
-// 2단계 인증을 켜고, 앱을 바꾸고, 복구 코드를 다시 받고, 끄는 창. 비밀번호·키·복구 코드는 이 창의 메모리에만 있다가 닫히면 사라진다. 계정이 바뀌면 부모가 :key로 새로 만든다.
-import { nextTick, onBeforeUnmount, reactive, ref } from 'vue'
+// 2단계 인증을 켜고, 앱을 바꾸고, 복구 코드를 다시 받고, 끄는 창. 비밀번호·키·복구 코드는 이 창의 메모리에만 있다가 닫히면 사라진다. 계정이 바뀌면 부모가 :key로 새로 만든다. 보낸 뒤에 로그인이 끝난 때만 남아 다음에 할 일을 알린다.
+import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { session } from '../../features/auth/session.js'
 import { confirmSetup, loadAccountTwoFactor, renewCodes, startSetup, turnOff } from '../../features/account/accountTwoFactor.mjs'
 import { CODE_REFUSALS, codeBody, emptyCodeText, twoFactorErrorText } from '../../features/auth/twoFactor.mjs'
@@ -21,8 +21,8 @@ const MODES = {
 }
 const WRONG_PASSWORD = ['비밀번호가 맞지 않아요.', '현재 비밀번호를 입력해주세요.']
 const props = defineProps({ mode: { type: String, required: true, validator: (v) => ['on', 'app', 'codes', 'off'].includes(v) } })
-/** 닫으면서 구역에 남길 글자를 준다. 바뀐 것이 없으면 빈 글자다. */
-const emit = defineEmits(['close'])
+/** close는 닫으면서 구역에 남길 글자를 준다(바뀐 것이 없으면 빈 글자). hold는 답을 알기 전에 로그인이 끝나도 남아야 하는 계정이다(없으면 빈 글자). */
+const emit = defineEmits(['close', 'hold'])
 const text = MODES[props.mode]
 const password = ref('')
 const entry = ref({ recovery: false, text: '' })
@@ -57,17 +57,38 @@ function take(recoveryCodes) {
   codes.value = recoveryCodes
 }
 async function settle(result) {
-  if (!open || !result) return
-  unknown.value = result.status === 'unknown'
-  if (result.status === 'refused') await refuse(result)
-  else if (result.status === 'done') { if (props.mode === 'off') emit('close', text.done); else take(result.recoveryCodes) }
-  else { await nextTick(); unknownEl.value?.$el?.focus?.() }
+  // 로그인한 채 받은 null은 아무것도 하지 않은 것이다. 로그인이 끝난 뒤의 null은 반영됐는지 모른다
+  if (!open || (!result && session.userId)) return
+  const status = result?.status ?? 'unknown'
+  if (status === 'refused' && !session.userId) return emit('close', '')
+  unknown.value = status === 'unknown'
+  if (!unknown.value) emit('hold', '')
+  if (status === 'refused') await refuse(result)
+  else if (status === 'done') { if (props.mode === 'off') emit('close', text.done); else take(result.recoveryCodes) }
+  else await showUnknown()
 }
+async function showUnknown() {
+  if (!session.userId) forget()
+  await nextTick()
+  unknownEl.value?.$el?.focus?.()
+}
+function forget() {
+  password.value = ''
+  entry.value = { recovery: false, text: '' }
+  setup.value = null
+}
+// 보낸 뒤에 로그인이 끝나면 반영됐는지 모른다. 안내만 남기고 적은 것과 키는 버린다
+watch(() => session.userId, (id) => {
+  if (id || !(busy.value || unknown.value)) return
+  unknown.value = true
+  void showUnknown()
+})
 /** 켜기·바꾸기의 확인과 끄기를 보낸다. 30초에 모른다고 해도 늦게 온 답으로 고친다. */
 async function change(request) {
   if (busy.value) return
   clear()
   busy.value = true
+  emit('hold', session.userId)
   const result = await request()
   busy.value = false
   await settle(result)
@@ -98,7 +119,7 @@ async function submit() {
 
 // ×·Esc·바깥 누르기·앱의 뒤로 가기·[완료]가 모두 여기로 온다
 async function close() {
-  if (busy.value) return
+  if (busy.value && !unknown.value) return
   if (codes.value.length && !saved.value) {
     const agreed = await tbConfirm({ tone: 'destructive', title: tr('복구 코드를 저장하지 않고 닫을까요?'), description: tr('2단계 인증은 켜져 있어요. 이 코드는 다시 볼 수 없고, 필요하면 새로 받을 수 있어요.'), confirmLabel: tr('닫기') })
     // 확인 창이 먼저 떨어지며 포커스를 돌려준 뒤에 이 창을 닫아야 연 단추로 돌아간다

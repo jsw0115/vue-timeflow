@@ -165,7 +165,7 @@ class AdminTwoFactorHttpTest {
     private Long a2(String token) { var value = jwt.parse(token).get("a2", Number.class); return value == null ? null : value.longValue(); }
     private Map<String, Object> stored(String refreshToken) { return jdbc.queryForMap("SELECT device_id, rev_utc FROM refresh_token WHERE tok_hash=?", TokenHashSupporter.sha256Hex(refreshToken)); }
 
-    private static final String CHALLENGE_ENDED = "로그인을 시작한 지 10분이 지났어요. 비밀번호부터 다시 입력해 주세요.",
+    private static final String CHALLENGE_ENDED = "로그인을 이어갈 수 없어요. 비밀번호부터 다시 입력해 주세요.",
             WRONG_CODE = "코드가 맞지 않아요. 앱에 보이는 코드를 다시 입력해 주세요. 계속 맞지 않으면 휴대폰의 시각이 자동으로 맞춰져 있는지 확인해 주세요.",
             WRONG_RECOVERY = "복구 코드가 맞지 않아요. 이미 쓴 코드인지 확인해 주세요.",
             USED_CODE = "이미 쓴 코드예요. 앱의 숫자가 바뀌면 새 코드를 입력해 주세요.",

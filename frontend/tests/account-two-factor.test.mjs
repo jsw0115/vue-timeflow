@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { compile, h, onScopeDispose } from 'vue'
 import { drawn, load, startSsr, stopSsr } from './helpers/ssr.mjs'
 
-const SECTION = 'components/account/TwoFactorSection.vue'
+const SECTION = 'components/account/TwoFactorSection.vue', PAGE = 'views/settings/SettingsSecurityView.vue'
 const PASSWORD = 'password-now-1', APP = '123456', NEW_APP = '654321', RECOVERY = 'abcdefghjkmn'
 const KEY = 'FAKESETUPKEYFAKESETUPKEY', CODES = Array.from({ length: 10 }, (_, n) => `recovery${n}code`)
 const STATUS = 'GET /api/user/2fa', SETUP = 'POST /api/user/2fa/setup', CONFIRM = 'POST /api/user/2fa/confirm', RENEW = 'POST /api/user/2fa/recovery-codes', OFF = 'POST /api/user/2fa/disable', LIST = 'GET /api/user/sessions'
@@ -16,7 +16,7 @@ const flush = async () => { for (let n = 0; n < 40; n++) await new Promise((done
 const reply = (status, data = null, message = null) => ({ ok: status < 400, status, json: async () => ({ success: status < 400, data, message }) })
 
 // ── 가짜 서버: 계정 하나의 2단계 인증과 살아 있는 토큰. answers에 함수를 넣으면 그 요청만 그 결과로 답한다 ──
-let me, live, sent, answers, views, auth, T, confirmState, parts, count = 0
+let me, live, sent, answers, views, auth, T, confirmState, parts, pageParts, count = 0
 const issue = () => { live = `access/${++count}`; return { accessToken: live, refreshToken: `refresh/${count}` } }
 const proof = ({ code, recoveryCode }) => (recoveryCode ? (recoveryCode === RECOVERY ? null : WRONG_RECOVERY) : code === APP ? null : WRONG_CODE)
 globalThis.fetch = async (url, { method = 'GET', body, headers } = {}) => {
@@ -64,7 +64,8 @@ before(async () => {
   for (const name of ['TbButton', 'TbField', 'TbBadge', 'TbBanner', 'TbStateView']) base[name] = await whole(`design-system/components/${name}.vue`, { ...base })
   for (const file of ['features/auth/TwoFactorField', 'features/auth/TwoFactorQr', 'features/auth/TwoFactorSetup', 'components/account/TwoFactorDialog']) base[file.split('/').at(-1)] = await whole(`${file}.vue`, { ...base })
   parts = base
-  await load(SECTION)
+  const blank = { render: () => null }
+  pageParts = { ...base, TwoFactorSection: await whole(SECTION, { ...base }), LoginSessionList: blank, SignOutSection: blank, WithdrawalSection: blank }
 })
 after(stopSsr)
 const original = globalThis.document
@@ -300,5 +301,76 @@ test('로그인하지 않았으면 그리지도 읽지도 않고, 보안 화면�
   auth.clearSession(); sent = []
   const view = await open()
   assert.deepEqual([view.text(), sent], ['', []])
-  assert.match(readFileSync(new URL('../src/views/settings/SettingsSecurityView.vue', import.meta.url), 'utf8'), /<TwoFactorSection :key="session\.userId" \/>\s*<LoginSessionList /)
+  assert.match(readFileSync(new URL('../src/views/settings/SettingsSecurityView.vue', import.meta.url), 'utf8'), /<TwoFactorSection :key="session\.userId \|\| unsettled" @hold="unsettled = \$event" \/>\s*<LoginSessionList /)
+})
+
+// ── 답이 끊기면 로그인까지 끝난다. 안내는 남고, 다른 계정에는 보이지 않는다 ──
+async function openPage(state = {}) {
+  Object.assign(me, state)
+  const main = { focus() { document.activeElement = this } }
+  document.getElementById = (id) => (id === 'main-content' ? main : null)
+  const view = await drawn(PAGE, {}, pageParts); views.push(view); await flush()
+  return { view, main }
+}
+/** 서버는 반영하고 앞 토큰을 끊었는데 답이 오다 끊긴다. 갱신도 거절된다. */
+const cut = (call) => { answers[call] = () => { issue(); return Promise.reject(new TypeError('Failed to fetch')) } }
+/** 갱신을 거절받기 전에 다른 창의 답을 실제 시간으로 기다린다(session.js의 ask). */
+const ended = async () => { for (let n = 0; n < 60 && auth.session.userId; n++) await new Promise((done) => setTimeout(done, 50)); await flush() }
+const STEPS = {
+  켜기: [{}, CONFIRM, /켜졌는지 알 수 없어요/, async (view) => { await confirmStep(view, '켜기', '다음'); await type(inputs(view)[0], NEW_APP); await press(view, '인증 앱 등록하기') }],
+  '앱 바꾸기': [{ enrolled: true, left: 7 }, CONFIRM, /새 앱의 코드로 다시 로그인한 뒤/, async (view) => { await confirmStep(view, '인증 앱 바꾸기', '다음', APP); await type(inputs(view)[0], NEW_APP); await press(view, '인증 앱 등록하기') }],
+  끄기: [{ enrolled: true, left: 7 }, OFF, /꺼졌는지 알 수 없어요/, async (view) => { await confirmStep(view, '2단계 인증 끄기', '끄기', APP) }],
+}
+for (const [name, [state, call, guide, run]] of Object.entries(STEPS)) {
+  test(`${name}의 답이 끊겨 로그인이 끝나도 다음에 할 일이 남고, 닫으면 본문으로 포커스가 간다`, async () => {
+    const { view, main } = await openPage(state)
+    cut(call); await run(view); await ended()
+    assert.ok(!auth.session.userId, '로그인은 끝났다')
+    assert.match(words(dialog(view)), guide)
+    assert.equal(inputs(view).length, 0, '비밀번호·코드 칸은 남지 않는다')
+    assert.ok(!view.text().includes(KEY.slice(0, 4)))
+    await press(view, '확인했어요')
+    assert.equal(dialog(view), undefined)
+    assert.match(view.text(), /로그인하면 계정의 보안을 관리할 수 있어요/)
+    assert.equal(document.activeElement, main)
+  })
+}
+
+test('남은 안내는 다른 계정이 들어오면 사라지고, 같은 계정이 다시 들어오면 상태를 새로 읽는다', async () => {
+  const [state, call, guide, run] = STEPS.끄기
+  for (const next of ['b', 'a']) {
+    const { view } = await openPage({ ...state })
+    cut(call); await run(view); await ended()
+    assert.match(words(dialog(view)), guide)
+    delete answers[call]
+    signIn(next); await flush()
+    if (next === 'b') assert.equal(dialog(view), undefined)
+    else await press(view, '확인했어요')
+    assert.match(view.text(), /켜짐/, '불러오는 중에 머물지 않는다')
+    view.app.unmount(); views = []; signIn()
+  }
+})
+
+test('답을 기다리는 사이 로그인이 끝나도 안내가 남고, 보내기 전에 끝나면 창이 닫힌다', async () => {
+  const { view } = await openPage()
+  await press(view, '켜기'); await type(inputs(view)[0], PASSWORD)
+  auth.clearSession(); await flush()
+  assert.equal(dialog(view), undefined, '보낸 것이 없다')
+  signIn(); await flush()
+  await confirmStep(view, '켜기', '다음'); await type(inputs(view)[0], NEW_APP)
+  const release = hold(CONFIRM)
+  await press(view, '인증 앱 등록하기')
+  auth.clearSession(); await flush()
+  assert.match(words(dialog(view)), /켜졌는지 알 수 없어요/)
+  await release(reply(500))
+  assert.match(words(dialog(view)), /켜졌는지 알 수 없어요/)
+})
+
+test('로그인이 이미 끝나 거절된 요청은 알 수 없다고 하지 않고 창을 닫는다', async () => {
+  const { view } = await openPage({ enrolled: true, left: 7 })
+  await press(view, '2단계 인증 끄기'); await type(inputs(view)[0], PASSWORD); await type(inputs(view)[1], APP)
+  live = 'revoked'
+  await press(view, '끄기'); await ended()
+  assert.ok(!auth.session.userId)
+  assert.equal(dialog(view), undefined)
 })

@@ -1,6 +1,6 @@
 <script setup>
-// 내 계정의 2단계 인증이 켜졌는지 보이고, 켜기·앱 바꾸기·복구 코드 다시 받기·끄기 창을 연다(DEC-270). 읽지 못했으면 꺼짐이라고 하지 않는다. 계정이 바뀌면 부모가 :key로 새로 만든다.
-import { computed, nextTick, ref } from 'vue'
+// 내 계정의 2단계 인증이 켜졌는지 보이고, 켜기·앱 바꾸기·복구 코드 다시 받기·끄기 창을 연다(DEC-270). 읽지 못했으면 꺼짐이라고 하지 않는다. 계정이 바뀌면 부모가 :key로 새로 만든다. 창은 로그인이 끝나도 안내를 남길 수 있게 구역 밖에 둔다.
+import { computed, nextTick, ref, watch } from 'vue'
 import { session } from '../../features/auth/session.js'
 import { accountTwoFactor, loadAccountTwoFactor } from '../../features/account/accountTwoFactor.mjs'
 import { LOW_RECOVERY } from '../../features/auth/twoFactor.mjs'
@@ -10,6 +10,7 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
 import { tr } from '../../store/locale'
 
+const emit = defineEmits(['hold'])
 const mode = ref('')
 const note = ref('')
 const titleEl = ref(null)
@@ -17,6 +18,8 @@ const titleEl = ref(null)
 const noKey = computed(() => !accountTwoFactor.available)
 const reason = computed(() => (noKey.value ? 'two-factor-no-key' : undefined))
 void loadAccountTwoFactor()
+// 안내를 남긴 채 같은 계정이 다시 로그인하면 이 구역이 그대로라 여기서 새로 읽는다
+watch(() => session.userId, (id) => { if (id) void loadAccountTwoFactor() })
 
 function open(next) {
   note.value = ''
@@ -27,7 +30,8 @@ async function closed(text) {
   note.value = text
   await nextTick()
   // 창이 연 단추로 포커스를 돌려준다. 켜기·끄기로 그 단추가 사라졌으면 제목이 받는다
-  if (document.activeElement === document.body) titleEl.value?.focus()
+  if (document.activeElement === document.body) (titleEl.value ?? document.getElementById('main-content'))?.focus()
+  emit('hold', '')
 }
 </script>
 
@@ -56,8 +60,8 @@ async function closed(text) {
       </div>
     </template>
     <p class="two-factor-result" role="status">{{ tr(note) }}</p>
-    <TwoFactorDialog v-if="mode" :mode="mode" @close="closed" />
   </section>
+  <TwoFactorDialog v-if="mode" :mode="mode" @close="closed" @hold="emit('hold', $event)" />
 </template>
 
 <style scoped>

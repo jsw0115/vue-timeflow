@@ -7,6 +7,10 @@ import SignOutSection from '../../components/SignOutSection.vue'
 import WithdrawalSection from '../../components/account/WithdrawalSection.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
 import { session } from '../../features/auth/session.js'
+import { ref } from 'vue'
+
+// 2단계 인증 요청의 답을 알기 전에 로그인이 끝나면, 안내 창이 남도록 그 계정의 구역을 그대로 둔다. 다른 계정이 들어오면 새로 만든다
+const unsettled = ref('')
 </script>
 
 <template>
@@ -19,7 +23,7 @@ import { session } from '../../features/auth/session.js'
     </div>
 
     <TbStateView v-if="!session.userId" state="login" :title="tr('로그인하면 계정의 보안을 관리할 수 있어요')" :action="{ label: tr('로그인'), to: '/auth/login' }" />
-    <TwoFactorSection :key="session.userId" />
+    <TwoFactorSection :key="session.userId || unsettled" @hold="unsettled = $event" />
     <LoginSessionList :key="session.userId" />
     <SignOutSection />
     <WithdrawalSection :key="session.userId" />
