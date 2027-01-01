@@ -542,8 +542,8 @@ for (const [at, name, failure] of [[-1, '모든 기기에서', ENDED], [0, '이 
   view.find('button').at(at).on.click(); await flush()
   if (confirmState.open) confirmState.resolve(true); await flush()
   assert.equal(view.find('dialog').length, 1)
-  await t.refused()
-  assert.deepEqual([auth.session.userId, t.kept(), everywhere.failure], [undefined, 0, failure])
+  await t.refused(); await flush()
+  assert.deepEqual([auth.session.userId, t.kept(), everywhere.failure, t.heard], [undefined, 0, failure, at === 0 ? [t.owner] : []])
   view.app.unmount()
 }))
 for (const [at, name, failure] of [[-1, '모든 기기에서', ENDED], [0, '이 기기에서', '']]) for (const waiting of [false, true]) test(`${name} 로그아웃하려고 캔버스 확인을 고르는 사이 로그인이 끝나도 보관한 글이 남지 않는다(보내지 않은 기록 ${waiting ? '있음' : '없음'})`, () => writing(async (t) => {
@@ -559,7 +559,7 @@ for (const [at, name, failure] of [[-1, '모든 기기에서', ENDED], [0, '이 
   await t.refused()
   assert.deepEqual([auth.session.userId, t.kept()], [undefined, 1])
   confirmState.resolve(true); await flush()
-  assert.deepEqual([t.kept(), everywhere.failure, view.find('dialog').length], [0, failure, 0])
+  assert.deepEqual([t.kept(), everywhere.failure, view.find('dialog').length, t.heard], [0, failure, 0, at === 0 ? [t.owner] : []])
   canvas.boardSaving.value.state.status = 'idle'
   view.app.unmount()
 }))
