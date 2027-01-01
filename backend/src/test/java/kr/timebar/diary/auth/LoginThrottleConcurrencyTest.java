@@ -73,7 +73,7 @@ class LoginThrottleConcurrencyTest {
             return new AuthService(users, tokens, throttles, new BCryptPasswordEncoder(4), new PasswordPolicy(), new JwtTokenProvider(properties), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class), mock(LoginSessionStore.class));
         }
         @Bean SettingsService settings(UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth) {
-            return new SettingsService(mock(FeatureStore.class), users, new BCryptPasswordEncoder(4), new PasswordPolicy(), tokens, throttles, auth);
+            return new SettingsService(mock(FeatureStore.class), users, new BCryptPasswordEncoder(4), new PasswordPolicy(), tokens, throttles, auth, mock(LoginSessionStore.class));
         }
     }
 

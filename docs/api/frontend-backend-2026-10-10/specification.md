@@ -4505,6 +4505,8 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 
 인증은 JWT이며 소스는 UserProfileController.java다. 성공 HTTP는 200다.
 
+살아 있는 로그인마다 한 줄이다(한 브라우저에 여러 줄이 있을 수 있다). 지금 로그인, 최근에 쓴 순서, 시각을 모르는 것 순이다. client와 platform은 로그인할 때의 User-Agent에서 고른 이름이고 모르면 OTHER다. 접속 주소와 User-Agent 원문은 저장하지도 주지도 않는다.
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## DELETE /api/user/sessions/{id}
@@ -4514,6 +4516,8 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 | 위치 | 이름 | 타입 | 필수 | 기본값 |
 |---|---|---|---|---|
 | path | id | String | 예 | 없음 |
+
+로그인 하나를 끝낸다. 그 로그인의 access 토큰은 다음 요청부터 401이고 다른 로그인은 그대로다. 갱신으로 바뀐 옛 id도 받는다. 남의 것과 없는 것은 404다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

@@ -36,8 +36,9 @@ public class SettingsService {
     private final RefreshTokenRepository tokens;
     private final LoginThrottleRepository throttles;
     private final AuthService auth;
-    public SettingsService(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth) {
-        this.store = store; this.users = users; this.encoder = encoder; this.passwords = passwords; this.tokens = tokens; this.throttles = throttles; this.auth = auth;
+    private final LoginSessionStore logins;
+    public SettingsService(FeatureStore store, UserRepository users, PasswordEncoder encoder, PasswordPolicy passwords, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth, LoginSessionStore logins) {
+        this.store = store; this.users = users; this.encoder = encoder; this.passwords = passwords; this.tokens = tokens; this.throttles = throttles; this.auth = auth; this.logins = logins;
     }
     public Map<String,Object> get(String user, String section) {
         section(section);
@@ -240,12 +241,29 @@ public class SettingsService {
         }
         return result;
     }
-    public List<Map<String,Object>> sessions(String user) {
-        return tokens.findByUserIdOrderByCreatedAtDesc(user).stream().filter(RefreshTokenEntity::isActive).map(token -> {
-            Map<String,Object> row = new LinkedHashMap<>(); row.put("id", token.getId()); row.put("deviceId", token.getDeviceId());
-            row.put("createdAt", token.getCreatedAt()); row.put("expiresAt", token.getExpiresAt()); row.put("lastUsedAt", token.getLastUsedAt()); return row;
-        }).toList();
+    /**
+     * 살아 있는 로그인마다 한 줄. sid는 요청한 토큰의 로그인 묶음이다. 지금 로그인, 최근에 쓴 순서, 시각을 모르는 것 순이다(DEC-273).
+     * V23 전부터 있던 로그인은 갱신하기 전까지, 묶음이 없는 옛 토큰은 언제나 이름과 시각을 모른다.
+     */
+    public List<Map<String,Object>> sessions(String user, String sid) {
+        var known = logins.byFamily(user);
+        var unknown = new LoginSessionStore.Row("OTHER", "OTHER", null, null);
+        var families = new HashSet<String>();
+        return tokens.findByUserIdAndRevokedAtIsNull(user).stream()
+            .filter(token -> token.isActive() && (token.getDeviceId() == null || families.add(token.getDeviceId())))
+            .map(token -> {
+                String family = token.getDeviceId();
+                var login = family == null ? unknown : known.getOrDefault(family, unknown);
+                Map<String,Object> row = new LinkedHashMap<>(); row.put("id", token.getId());
+                row.put("client", login.client()); row.put("platform", login.platform());
+                row.put("signedInAt", instant(login.createdUtc())); row.put("lastSeenAt", instant(login.lastSeenUtc()));
+                row.put("current", family != null && family.equals(sid)); return row;
+            })
+            .sorted(Comparator.comparing((Map<String,Object> row) -> !(Boolean) row.get("current"))
+                .thenComparing(row -> (Instant) row.get("lastSeenAt"), Comparator.nullsLast(Comparator.reverseOrder())))
+            .toList();
     }
+    private static Instant instant(LocalDateTime utc) { return utc == null ? null : utc.toInstant(ZoneOffset.UTC); }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void revokeSession(String user, String id) {
         locked(user); // 갱신과 같은 순서(users → refresh_token)

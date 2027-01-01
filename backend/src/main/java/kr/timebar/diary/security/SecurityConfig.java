@@ -48,7 +48,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtTokenProvider jwtTokenProvider, ObjectMapper objectMapper, kr.timebar.diary.auth.UserRepository users, AdminTwoFactorProperties twoFactor) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtTokenProvider jwtTokenProvider, ObjectMapper objectMapper, kr.timebar.diary.auth.UserRepository users, kr.timebar.diary.auth.RefreshTokenRepository tokens, AdminTwoFactorProperties twoFactor) throws Exception {
         http
                 .cors(org.springframework.security.config.Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
@@ -77,7 +77,7 @@ public class SecurityConfig {
                         // 관리자 역할이 있는데 막혔으면 모자란 것은 2단계 확인뿐이다. 401이면 화면이 갱신해 다시 보내고, 403이면 권한 없음으로 읽는다
                         .accessDeniedHandler((request, response, accessDeniedException) -> writeError(response, objectMapper,
                                 twoFactor.isEnabled() && request.isUserInRole("ADMIN") ? ErrorCode.TWO_FACTOR_REQUIRED : ErrorCode.FORBIDDEN)))
-                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider, users, twoFactor.isEnabled()), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider, users, tokens, twoFactor.isEnabled()), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 

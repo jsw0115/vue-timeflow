@@ -295,6 +295,7 @@ schemas.ActualRecording.description = '서버가 시작·일시정지·재개 �
 const backupTypes = ['DIARY', 'MEMO', 'DDAY', 'MONEY', 'REVIEW', 'FOCUS', 'ACTUAL_SESSION']
 const actualBackup = object({ title: string(200), startedAt: instant, endedAt: instant, timeZone: string(200), state: { const: 'COMPLETED' }, elapsedSeconds: { ...integer(0, 3155760000), description: '일시정지를 뺀 초.' }, ...actualTimer }, ['title', 'startedAt', 'endedAt', 'timeZone', 'state', 'elapsedSeconds'])
 schemas.BackupRecord = { oneOf: backupTypes.map(kind => object({ kind: { const: kind }, id: { ...string(100), pattern: '^[A-Za-z0-9_@-]+$' }, version: integer(1), data: kind === 'ACTUAL_SESSION' ? actualBackup : ref(kind + 'Create') }, ['kind', 'id', 'version', 'data'])) }
+schemas.LoginSession = object({ id: string(26), client: choice('CHROME', 'SAFARI', 'EDGE', 'FIREFOX', 'SAMSUNG', 'OPERA', 'APP', 'DESKTOP', 'OTHER'), platform: choice('MACOS', 'WINDOWS', 'LINUX', 'ANDROID', 'IOS', 'IPADOS', 'CHROMEOS', 'OTHER'), signedInAt: { ...instantOrNull, description: '로그인 기록이 생기기 전부터 있던 로그인은 null이다.' }, lastSeenAt: { ...instantOrNull, description: '마지막으로 토큰을 받은 시각이다. access 토큰의 수명만큼 늦을 수 있다. 갱신한 적이 없는 옛 로그인은 null이다.' }, current: { ...boolean, description: '이 요청의 로그인인지.' } }, ['id', 'client', 'platform', 'signedInAt', 'lastSeenAt', 'current'])
 schemas.BackupAttachment = object({ id: string(100), name: string(200), sizeBytes: integer(1, 5242880), expiresAt: { type: ['string', 'null'], format: 'date-time' }, contentBase64: { type: 'string', maxLength: 8388608 }, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' } }, ['id', 'name', 'sizeBytes', 'expiresAt', 'contentBase64', 'sha256'])
 schemas.BackupFile = object({ schemaVersion: { const: 1 }, backupId: string(80), exportedAt: instant, timeZone: { const: 'UTC' }, includedTypes: { type: 'array', items: choice(...backupTypes) }, excluded: array(string()), records: array(ref('BackupRecord')), attachments: { type: 'array', maxItems: 50, items: ref('BackupAttachment') }, checksum: { type: 'string', pattern: '^[a-f0-9]{64}$' } }, ['schemaVersion', 'backupId', 'exportedAt', 'timeZone', 'includedTypes', 'excluded', 'records', 'attachments', 'checksum'])
 schemas.BackupFile.description = '전체 계정 백업이 아닌 7종 서버 기록·개인 첨부의 수동 백업. 최대 JSON 8 MiB, 기록 500개, 첨부 50개·총 5 MiB. checksum 제외 키를 재귀 정렬한 UTF-8 JSON의 SHA-256. 토큰·설정·공유 권한·진행 중 기록·만료/그룹 첨부·포트폴리오 첨부 파일 제외. 서명이나 파일 작성자 인증이 아니므로 입력·소유권 검사를 별도로 수행한다.'
@@ -454,6 +455,7 @@ const responseOverrides = {
   'GET /api/work/classify/{kind}': orNull('WORK_CLASSIFYResponse'), 'PUT /api/work/classify/{kind}': ref('WORK_CLASSIFYResponse'),
   'GET /api/work/labor/{month}': orNull('WORK_LABORResponse'), 'PUT /api/work/labor/{month}': ref('WORK_LABORResponse'), 'POST /api/work/labor/{month}/confirm': ref('WORK_LABORResponse'), 'POST /api/work/labor/{month}/unlock': ref('WORK_LABORResponse'),
   'GET /api/work/handovers': pageOf(ref('WORK_HANDOVERResponse')), 'POST /api/work/handovers': ref('WORK_HANDOVERResponse'),
+  'GET /api/user/sessions': array(ref('LoginSession')),
   'GET /api/user/withdrawal': ref('Withdrawal'), 'POST /api/user/withdrawal': ref('Withdrawal'), 'DELETE /api/user/withdrawal': ref('Withdrawal'),
   'GET /api/work/wiki/{id}/history': array(ref('WIKIResponse')),
   'GET /api/work/resume': flexible({ ...schemas.RESUMEResponse.properties, version: integer(0) }), 'PUT /api/work/resume': ref('RESUMEResponse'),
@@ -546,6 +548,8 @@ const operationNotes = {
   'POST /api/schedules/{id}/split': '원본 반복을 date 전날에서 끝내고 tail을 새 일정으로 만든다. 한 트랜잭션이라 거절되면 아무것도 바뀌지 않는다. 원본은 앞부분의 예외만 남긴다. version이 다르면 409, 반복이 아니거나 date가 첫 회차 뒤의 회차가 아니면 400이다. 같은 Idempotency-Key와 같은 본문으로 다시 보내면 version을 보지 않고 처음 결과를 지금 값으로 준다. 그 뒤에 지운 쪽은 null이다. 같은 키의 다른 본문이나 다른 일정은 409다.',
   'PATCH /api/user/profile': '바꾼 항목만 저장한다. 항목마다 지금 값이 새 값과 같으면 통과, 기준값(base)과 같으면 적용한다. 그 밖의 항목이 하나라도 있으면 409이고 아무것도 바뀌지 않는다. 저장값이 없는 dayStartHour는 0으로 비교한다. 바뀌는 항목만 PUT과 같은 규칙으로 검사하고, 소개 같은 다른 추가 정보는 그대로 둔다. 응답은 GET과 같다.',
   'POST /api/work/handovers': '같은 Idempotency-Key로 다시 보내면 처음 만든 문서를 준다. 같은 키의 다른 본문과 101번째 문서는 409, 같은 키로 만든 문서를 지웠으면 404다. 재전송은 100건에 세지 않는다.',
+  'GET /api/user/sessions': '살아 있는 로그인마다 한 줄이다(한 브라우저에 여러 줄이 있을 수 있다). 지금 로그인, 최근에 쓴 순서, 시각을 모르는 것 순이다. client와 platform은 로그인할 때의 User-Agent에서 고른 이름이고 모르면 OTHER다. 접속 주소와 User-Agent 원문은 저장하지도 주지도 않는다.',
+  'DELETE /api/user/sessions/{id}': '로그인 하나를 끝낸다. 그 로그인의 access 토큰은 다음 요청부터 401이고 다른 로그인은 그대로다. 갱신으로 바뀐 옛 id도 받는다. 남의 것과 없는 것은 404다.',
   'DELETE /api/user/sessions': '지금 기기를 포함해 이 계정의 모든 로그인을 끝낸다. 앞서 준 access·refresh 토큰이 모두 무효가 되어, 어느 기기든 다음 요청부터 401이고 다시 로그인해야 한다. 화면은 204를 받은 뒤에만 이 기기를 로그아웃한다.',
   'GET /api/user/withdrawal': '신청하지 않았으면 두 값이 null이다. closesAt은 신청 30일 뒤다.',
   'POST /api/user/withdrawal': '비밀번호는 로그인처럼 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이고 실패 횟수를 센다. 이미 신청했으면 처음 시각을 그대로 돌려준다. 남는 최고 관리자가 없으면 409다. 30일이 지나면 로그인과 토큰을 막고 공개 링크를 닫지만 자료는 지우지 않는다.',

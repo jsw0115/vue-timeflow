@@ -27,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
@@ -214,14 +215,23 @@ class LoginSessionHttpTest {
         var other = member();
         var rotated = Instant.now().truncatedTo(ChronoUnit.MICROS);
         clock(Clock.fixed(rotated, ZoneId.systemDefault()));
-        String second = next(me.refresh());
+        var rotatedPair = refresh(me.refresh()).data();
+        String second = rotatedPair.path("refreshToken").asString(), access = rotatedPair.path("accessToken").asString();
         if (reused) assertEquals(second, next(me.refresh()));
         String third = next(second);
+        assertEquals(List.of(200, 200, 200), List.of(profile(me.access()), profile(access), profile(elsewhere.access())));
+        assertEquals(2, list(elsewhere.access()).size());
+        jdbc.update("UPDATE login_session SET last_seen_utc=? WHERE user_id=?", LONG_AGO, me.id());
 
         clock(Clock.fixed(rotated.plusSeconds(120), ZoneId.systemDefault()));
         assertEquals(401, refresh(me.refresh()).status());
 
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM refresh_token WHERE device_id=? AND rev_utc IS NULL", Integer.class, family(me.refresh())));
+        // 그 로그인은 여기서 끝난다: access 토큰이 바로 막히고 목록에서 빠지며 마지막 이용도 바뀌지 않는다
+        assertEquals(List.of(401, 401, 200, 200), List.of(profile(me.access()), profile(access), profile(elsewhere.access()), profile(other.access())));
+        var left = list(elsewhere.access());
+        assertEquals(List.of(tokenId(elsewhere.refresh())), left.stream().map(row -> row.path("id").asString()).toList());
+        assertEquals(LONG_AGO, seenAt(me.refresh()));
         dead(third);
         next(elsewhere.refresh());
         next(other.refresh());
@@ -245,6 +255,98 @@ class LoginSessionHttpTest {
     private void longAgo() { jdbc.update("UPDATE login_session SET created_utc=?, last_seen_utc=?", LONG_AGO, LONG_AGO); }
     private java.time.LocalDateTime seenAt(String refreshToken) { return jdbc.queryForObject("SELECT last_seen_utc FROM login_session WHERE family_id=?", java.time.LocalDateTime.class, family(refreshToken)); }
     private java.time.LocalDateTime signedInAt(String refreshToken) { return jdbc.queryForObject("SELECT created_utc FROM login_session WHERE family_id=?", java.time.LocalDateTime.class, family(refreshToken)); }
+
+    private List<JsonNode> list(String access) throws Exception {
+        var reply = call(HttpMethod.GET, "/api/user/sessions", access, null);
+        assertEquals(200, reply.status(), reply.body().toString());
+        var rows = new ArrayList<JsonNode>(); reply.data().forEach(rows::add);
+        return rows;
+    }
+    private String tokenId(String refreshToken) { return jdbc.queryForObject("SELECT id FROM refresh_token WHERE tok_hash=?", String.class, TokenHashSupporter.sha256Hex(refreshToken)); }
+
+    @Test void theListHasOneRowPerLogin() throws Exception {
+        userAgent = CHROME_MAC;
+        var me = member();
+        userAgent = SAFARI_IPHONE;
+        var phone = signedIn(me.email());
+        member();
+        String second = next(me.refresh());
+        next(second);
+
+        var rows = list(phone.access());
+
+        assertEquals(List.of(true, false), rows.stream().map(row -> row.path("current").asBoolean()).toList());
+        assertEquals(List.of("SAFARI IOS", "CHROME MACOS"), rows.stream().map(row -> row.path("client").asString() + " " + row.path("platform").asString()).toList());
+        for (var row : rows) {
+            assertEquals(java.util.Set.of("id", "client", "platform", "signedInAt", "lastSeenAt", "current"), new HashSet<>(row.propertyNames()));
+            for (String time : List.of("signedInAt", "lastSeenAt")) {
+                String text = row.path(time).asString();
+                assertTrue(text.endsWith("Z") && Duration.between(Instant.parse(text), Instant.now()).abs().toMinutes() < 2, text);
+            }
+        }
+        for (String raw : List.of("Mozilla", "127.0.0.1")) assertFalse(rows.toString().contains(raw), raw);
+        assertEquals(tokenId(phone.refresh()), rows.get(0).path("id").asString());
+    }
+
+    @Test void theListShowsThisLoginThenTheMostRecentlyUsed() throws Exception {
+        var me = member(); var first = signedIn(me.email()); var second = signedIn(me.email()); var unknown = signedIn(me.email());
+        for (var login : List.of(Map.entry(me, 1), Map.entry(first, 3), Map.entry(second, 2)))
+            jdbc.update("UPDATE login_session SET last_seen_utc=? WHERE family_id=?", LONG_AGO.plusDays(login.getValue()), family(login.getKey().refresh()));
+        jdbc.update("DELETE FROM login_session WHERE family_id=?", family(unknown.refresh()));
+
+        assertEquals(java.util.stream.Stream.of(me, first, second, unknown).map(login -> tokenId(login.refresh())).toList(),
+                list(me.access()).stream().map(row -> row.path("id").asString()).toList());
+    }
+
+    /** 표가 생기기 전부터 있던 로그인은 이름과 시각을 모른다. 갱신하면 로그인 시각만 빈 채 채워진다. */
+    @Test void aLoginFromBeforeTheTableIsListedAsUnknown() throws Exception {
+        userAgent = CHROME_MAC;
+        var me = member();
+        jdbc.update("DELETE FROM login_session");
+        jdbc.update("INSERT INTO refresh_token(id,user_id,tok_hash,exp_utc,c_at) VALUES ('no-family',?,'no-family-hash',?,CURRENT_TIMESTAMP)", me.id(), java.time.LocalDateTime.now().plusDays(1));
+
+        for (var row : list(me.access())) {
+            assertEquals(List.of("OTHER", "OTHER"), List.of(row.path("client").asString(), row.path("platform").asString()));
+            assertTrue(row.path("signedInAt").isNull() && row.path("lastSeenAt").isNull(), row.toString());
+        }
+        assertEquals(List.of(true, false), list(me.access()).stream().map(row -> row.path("current").asBoolean()).toList());
+
+        next(me.refresh());
+        var row = list(me.access()).get(0);
+        assertEquals("CHROME", row.path("client").asString());
+        assertTrue(row.path("signedInAt").isNull() && !row.path("lastSeenAt").isNull(), row.toString());
+        assertEquals(204, call(HttpMethod.DELETE, "/api/user/sessions/no-family", me.access(), null).status());
+        assertEquals(1, list(me.access()).size());
+    }
+
+    @Test void anExpiredLoginIsNotListed() throws Exception {
+        var me = member(); var expired = signedIn(me.email());
+        jdbc.update("UPDATE refresh_token SET exp_utc=? WHERE device_id=?", java.time.LocalDateTime.now().minusDays(1), family(expired.refresh()));
+        assertEquals(List.of(tokenId(me.refresh())), list(me.access()).stream().map(row -> row.path("id").asString()).toList());
+    }
+
+    /** 끊은 로그인은 다음 요청부터 401이다. 갱신으로 바뀐 옛 ID로 끊어도 같다. */
+    @ParameterizedTest(name = "{index}") @ValueSource(booleans = {false, true})
+    void aLoginThatWasSignedOutIsRefusedFromItsNextRequest(boolean byTheOldId) throws Exception {
+        var me = member(); var phone = signedIn(me.email()); var stranger = member();
+        String id = tokenId(phone.refresh()), second = next(phone.refresh());
+        assertEquals(200, profile(phone.access()), "갱신한 뒤에도 앞서 받은 access 토큰은 만료까지 통한다");
+
+        assertEquals(404, call(HttpMethod.DELETE, "/api/user/sessions/" + id, stranger.access(), null).status());
+        assertEquals(404, call(HttpMethod.DELETE, "/api/user/sessions/none", me.access(), null).status());
+        assertEquals(200, profile(phone.access()));
+        assertEquals(204, call(HttpMethod.DELETE, "/api/user/sessions/" + (byTheOldId ? id : tokenId(second)), me.access(), null).status());
+
+        assertEquals(List.of(401, 200, 200), List.of(profile(phone.access()), profile(me.access()), profile(stranger.access())));
+        assertEquals(1, list(me.access()).size());
+        dead(second);
+    }
+
+    @Test void aSignedOutAccessTokenIsRefused() throws Exception {
+        var me = member(); var elsewhere = signedIn(me.email());
+        succeeds(logout(me.refresh(), null));
+        assertEquals(List.of(401, 200), List.of(profile(me.access()), profile(elsewhere.access())));
+    }
 
     @Test void aSignInLeavesOneRowWithNamesOnly() throws Exception {
         userAgent = CHROME_MAC;

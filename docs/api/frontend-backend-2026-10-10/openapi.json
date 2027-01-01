@@ -45430,6 +45430,7 @@
           "UserProfileController"
         ],
         "summary": "GET /api/user/sessions",
+        "description": "살아 있는 로그인마다 한 줄이다(한 브라우저에 여러 줄이 있을 수 있다). 지금 로그인, 최근에 쓴 순서, 시각을 모르는 것 순이다. client와 platform은 로그인할 때의 User-Agent에서 고른 이름이고 모르면 OTHER다. 접속 주소와 User-Agent 원문은 저장하지도 주지도 않는다.",
         "security": [
           {
             "bearerAuth": []
@@ -45448,8 +45449,11 @@
                       "const": true
                     },
                     "data": {
-                      "type": "object",
-                      "additionalProperties": true
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/LoginSession"
+                      },
+                      "maxItems": 500
                     },
                     "message": {
                       "type": [
@@ -45532,6 +45536,7 @@
           "UserProfileController"
         ],
         "summary": "DELETE /api/user/sessions/{id}",
+        "description": "로그인 하나를 끝낸다. 그 로그인의 access 토큰은 다음 요청부터 401이고 다른 로그인은 그대로다. 갱신으로 바뀐 옛 id도 받는다. 남의 것과 없는 것은 404다.",
         "security": [
           {
             "bearerAuth": []
@@ -55206,6 +55211,80 @@
       }
     },
     "schemas": {
+      "LoginClient": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "Row": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdUtc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastSeenUtc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
       "LoginRequest": {
         "type": "object",
         "properties": {
@@ -73013,6 +73092,79 @@
             "additionalProperties": false
           }
         ]
+      },
+      "LoginSession": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 26
+          },
+          "client": {
+            "type": "string",
+            "enum": [
+              "CHROME",
+              "SAFARI",
+              "EDGE",
+              "FIREFOX",
+              "SAMSUNG",
+              "OPERA",
+              "APP",
+              "DESKTOP",
+              "OTHER"
+            ]
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "MACOS",
+              "WINDOWS",
+              "LINUX",
+              "ANDROID",
+              "IOS",
+              "IPADOS",
+              "CHROMEOS",
+              "OTHER"
+            ]
+          },
+          "signedInAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "로그인 기록이 생기기 전부터 있던 로그인은 null이다."
+          },
+          "lastSeenAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "마지막으로 토큰을 받은 시각이다. access 토큰의 수명만큼 늦을 수 있다. 갱신한 적이 없는 옛 로그인은 null이다."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "이 요청의 로그인인지."
+          }
+        },
+        "required": [
+          "id",
+          "client",
+          "platform",
+          "signedInAt",
+          "lastSeenAt",
+          "current"
+        ],
+        "additionalProperties": false
       },
       "BackupAttachment": {
         "type": "object",
