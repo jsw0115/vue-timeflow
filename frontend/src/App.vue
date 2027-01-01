@@ -283,7 +283,7 @@ onBeforeUnmount(() => {
     <LocalMigrationPrompt />
     <CommunityCreateModal v-if="communityComposer" @close="communityComposer = false" />
     <p class="sr-only" role="status">{{ recordingAnnounce }}</p>
-    <TbToast ref="undoToast" :open="!!undoable" :message="undoText" :action="{ label: tr('되돌리기'), disabled: undoHeld }" :duration="5000" :until="undoable?.until" :hold="undoHeld" @action="reopenRecording" @close="dismissUndo" @lost-focus="leaveUndo" />
+    <TbToast ref="undoToast" :open="!!undoable && !undoable.hidden" :message="undoText" :action="{ label: tr('되돌리기'), disabled: undoHeld }" :duration="5000" :until="undoable?.until" :hold="undoHeld" @action="reopenRecording" @close="dismissUndo" @lost-focus="leaveUndo" />
     <TbBottomSheet :open="loginSheet" :title="tr('로그인이 필요해요')" :detents="['medium']" @close="loginSheet = false">
       <p>{{ tr('로그인하면 기록을 계정에 저장할 수 있어요.') }}</p>
       <template #actions><TbButton variant="primary" to="/auth/login">{{ tr('로그인') }}</TbButton></template>

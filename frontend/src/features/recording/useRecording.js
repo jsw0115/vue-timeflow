@@ -157,7 +157,12 @@ function createState() {
     } finally { if (reopening === expected) reopening = null }
   }
   /** 되돌리기 알림을 닫는다. 처리 중이거나 확인 중이면 그대로 둔다 */
-  const dismissUndo = () => { if (!busy.value && !undoable.value?.checking) undoable.value = null }
+  // 확인 중에 닫으면(Esc) 알림만 숨긴다. 확인은 이어 가고 결과는 알린다
+  const dismissUndo = () => {
+    const target = undoable.value
+    if (target?.checking) undoable.value = { ...target, hidden: true }
+    else if (!busy.value) undoable.value = null
+  }
   const serverNow = computed(() => now.value + offset.value)
   const elapsed = computed(() => recordingSeconds(active.value, pending.value?.kind === 'finish' ? Date.parse(pending.value.body.endedAt) : serverNow.value))
   /**

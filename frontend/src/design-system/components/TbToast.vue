@@ -64,7 +64,7 @@ defineExpose({ focusAction })
 
 <template>
   <!-- 낭독 영역은 늘 있어야 새 글자를 읽는다. 닫히면 글자·단추만 비운다 -->
-  <div ref="box" class="tb-toast" :data-open="open ? '' : undefined" @pointerenter="point(true)" @pointerleave="point(false)" @focusin="focus(true)" @focusout="focus(false)" @keydown.esc.prevent="hold || close()">
+  <div ref="box" class="tb-toast" :data-open="open ? '' : undefined" @pointerenter="point(true)" @pointerleave="point(false)" @focusin="focus(true)" @focusout="focus(false)" @keydown.esc.prevent="close()">
     <p class="tb-toast-message" role="status">{{ open ? message : '' }}</p>
     <TbButton v-if="open && action" ref="button" variant="ghost" :disabled="action.disabled" @click="emit('action')">{{ action.label }}</TbButton>
   </div>

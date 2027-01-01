@@ -152,6 +152,15 @@ test('checking survives failed reads and settles on the next successful one: act
   assert.equal(r.undoResult.value.ok, true); assert.equal(r.undoResult.value.record.id, 'u1'); assert.equal(r.active.value.id, 'u1')
 })
 
+test('a hidden check still settles', async () => {
+  await open()
+  await r.finish()
+  server.lose = true
+  await r.reopen(); r.busy.value = true; r.dismissUndo(); r.busy.value = false
+  await pass(5000)
+  assert.equal(r.undoable.value, null); assert.equal(r.undoResult.value.ok, true)
+})
+
 test('checking settles to failed when the record is still completed', async () => {
   await open()
   await r.finish()
@@ -283,13 +292,14 @@ test('undoable and undoResult change in the same step', async () => {
   }
 })
 
-test('dismissUndo ignores busy and checking', async () => {
+test('dismissUndo ignores busy and only hides while checking', async () => {
   await open()
   await r.finish()
   r.busy.value = true; r.dismissUndo(); assert.ok(r.undoable.value)
   r.busy.value = false
   server.fail = { reopen: 'network', read: 'network' }
-  await r.reopen(); r.dismissUndo(); assert.ok(r.undoable.value)
+  await r.reopen(); r.dismissUndo(); assert.equal(r.undoable.value.hidden, true, '확인 중에 닫으면 알림만 숨긴다')
+  assert.equal(r.undoable.value.checking, true); assert.equal(r.undoResult.value, null)
   server.fail = {}
   await pass(5000)
   await r.toggle('다음'); await r.finish(); assert.ok(r.undoable.value)

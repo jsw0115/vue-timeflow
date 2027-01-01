@@ -97,7 +97,7 @@ test('Esc closes only from inside', async () => {
   const key = (name) => s.root.on.keydown({ key: name, preventDefault: () => { prevented += 1 } })
   key('Enter'); assert.deepEqual([s.seen, prevented], [[], 0])
   key('Escape'); assert.deepEqual([s.seen, prevented], [['close'], 1])
-  await s.set({ hold: true }); key('Escape'); assert.deepEqual(s.seen, ['close'], '결과를 기다리는 동안에는 닫지 않는다')
+  await s.set({ hold: true }); key('Escape'); assert.deepEqual(s.seen, ['close', 'close'], 'hold는 시간으로 닫는 것만 막는다. Esc는 알리고 닫을지는 화면이 정한다')
 })
 
 test('closing with focus inside emits lost-focus once', async () => {
