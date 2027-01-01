@@ -4252,7 +4252,6 @@ export const EN = {
   "실적": "Results",
   "점검": "Check",
   "로그인하면 업무일지로 보고서를 만들 수 있어요": "Sign in to build reports from your work log",
-  "업무 내용은 계정에만 저장하고 이 브라우저에는 두지 않아요.": "Work content is saved only to your account, not in this browser.",
   "주 고르기": "Choose a week",
   "이번 주에 하기로 한 것": "Planned for this week",
   "이번 주 계획 저장": "Save this week's plan",

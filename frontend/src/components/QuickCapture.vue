@@ -3,14 +3,18 @@
 // 오전·오후가 모호하면 고를 때까지 일정 저장을 막는다. 해석하지 못하면 원문 그대로 메모로 둔다. 저장은 작성 창과 같은 경로(savePostDraft)다.
 import { tr } from '../store/locale'
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import SaveStatus from './SaveStatus.vue'
 import { newCategory } from './CategorySelect.vue'
 import { openPostComposer } from '../store/appState'
-import { makePostDraft, savePostDraft, postDraftError, postStorageMode } from '../store/postComposer'
+import { makePostDraft, pendingPost, postDraftError, postResult, postStorageMode, restorePost, savePostDraft } from '../store/postComposer'
+import { useKeptDraft } from '../features/records/useKeptDraft.mjs'
+import KeptNotice from './KeptNotice.vue'
 import { createSaveState } from '../features/records/saveState.mjs'
 import { dayBoundary } from '../features/records/dayBoundary.mjs'
 import { accountToday, dateLabel, draftFor, parseQuickInput, timeLabel } from '../features/quickInput/parseQuickInput.mjs'
 
+const route = useRoute()
 defineProps({ placeholder: { type: String, default: '' } })
 const KINDS = ['일정', '할 일', '메모']
 const text = ref('')
@@ -24,7 +28,7 @@ const result = computed(() => parseQuickInput(text.value, today.value))
 watch(() => result.value.raw, () => {
   chosenTime.value = result.value.timeChosen
   if (!kindTouched.value) kind.value = result.value.suggestedKind
-})
+}, { flush: 'sync' })
 const parsed = computed(() => ({ ...result.value, timeChosen: chosenTime.value }))
 const draft = computed(() => draftFor(kind.value, parsed.value))
 const full = computed(() => {
@@ -46,8 +50,10 @@ const saving = createSaveState({ fields: { title: ['제목'], date: ['마감', '
 const savedKind = ref('')
 async function save() {
   if (!text.value.trim() || problem.value || !full.value) return
-  const which = kind.value
-  const outcome = await saving.run(() => savePostDraft(which, full.value))
+  const which = kind.value, slot = keptDraft.slot.value, sent = full.value
+  const finish = keptDraft.begin(pendingPost(slot, which, sent))
+  const outcome = await saving.run(() => savePostDraft(which, sent, null, { slot }))
+  finish(postResult(outcome, slot, which, sent))
   if (outcome.ok && outcome.value) {
     savedKind.value = which
     text.value = ''
@@ -59,16 +65,37 @@ function openDetail() {
   const values = draft.value ?? { title: result.value.raw.trim() }
   // 입력을 비우면 이 단추가 사라진다. 창이 닫힐 때 돌아올 자리를 남기려고 먼저 입력 칸으로 옮긴다
   inputEl.value?.focus()
-  openPostComposer(kind.value, values.title ?? '', values)
+  const sent = full.value && pendingPost(keptDraft.slot.value, kind.value, full.value)
+  openPostComposer(kind.value, values.title ?? '', { ...values, ...(sent && { sent }) })
+  keptDraft.discard()
   text.value = ''
   kindTouched.value = false
 }
+// 로그인이 만료되면 적던 글을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('capture', {
+  id: () => null,
+  path: () => route.fullPath,
+  label: () => text.value.trim().slice(0, 40),
+  read: (slot) => (text.value.trim() ? { data: { kind: kind.value, text: text.value, chosenTime: chosenTime.value }, sent: full.value && pendingPost(slot, kind.value, full.value) } : null),
+  fill({ data, sent }, slot) {
+    // 글을 넣으면 종류와 시각을 다시 정하므로 고른 것을 뒤에 넣는다
+    text.value = data.text
+    kind.value = data.kind
+    kindTouched.value = true
+    chosenTime.value = data.chosenTime
+    if (sent) restorePost(slot, data.kind, sent)
+    return true
+  },
+  clear() { text.value = ''; kindTouched.value = false },
+  guard: true,
+})
 const storage = computed(() => postStorageMode(kind.value))
 const PATHS = { '일정': '/events', '할 일': '/tasks', '메모': '/memos' }
 </script>
 
 <template>
   <form class="quick-capture-form" @submit.prevent="save">
+    <KeptNotice :draft="keptDraft" />
     <label for="quick-capture-input" class="quick-label">{{ tr('빠른 기록') }}</label>
     <div class="quick-row">
       <input id="quick-capture-input" ref="inputEl" v-model="text" :placeholder="placeholder" autocomplete="off" aria-describedby="quick-capture-help" @input="savedKind = ''; saving.reset()" />

@@ -116,14 +116,32 @@ export function createTaskStore({ local, request = apiRequest, owner = () => ses
     }
   }
 
-  /** 새 할 일. previous는 할 일을 만든 뒤 체크리스트가 실패했을 때의 진행 상태이며, 이때는 할 일을 다시 만들지 않는다. */
+  /** 앞서 만든 항목은 제목으로 찾아 이어 쓴다. 답을 잃어 서버 ID를 모르는 항목을 또 만들지 않는다. */
+  function adoptItems(subtasks, current) {
+    const left = [...current]
+    return subtasks.map((item) => {
+      const at = left.findIndex((one) => one.title === item.title.trim())
+      if (at < 0) return item
+      const [{ id, version }] = left.splice(at, 1)
+      return { ...item, id, version }
+    })
+  }
+  /**
+   * 새 할 일. previous는 할 일을 만든 뒤 체크리스트가 실패했을 때의 진행 상태이며, 이때는 할 일을 다시 만들지 않는다.
+   * previous에 baseline이 없으면 처음 키로 다시 받은 할 일이라 지금 체크리스트를 읽어 기준으로 삼는다.
+   */
   async function createWithChecklist(values, subtasks, previous = null) {
     if (!synced.onServer()) return { task: await synced.create({ ...fields(values), done: false, subtasks: trimmed(subtasks) }) }
     const expected = generation
     // 체크리스트가 없을 때만 연결 실패를 대기열에 넣는다(PR-12)
     const task = previous?.task ?? await synced.create(fields(values), { offline: !(subtasks ?? []).length })
     if (task.offline) return { task }
-    const result = await syncChecklist({ request: scoped(expected), taskId: task.id, baseline: previous?.baseline ?? [], draft: subtasks ?? [], me: owner() })
+    let baseline = previous?.baseline ?? [], draft = subtasks ?? []
+    if (previous && !previous.baseline) {
+      baseline = await fetchChecklist({ request: scoped(expected), taskId: task.id, me: owner() })
+      draft = adoptItems(draft, baseline)
+    }
+    const result = await syncChecklist({ request: scoped(expected), taskId: task.id, baseline, draft, me: owner() })
     // 새 할 일 창에는 비교 화면이 없다. 충돌(개수 상한 등)이면 서버가 준 이유를 보인다
     if (result.error?.kind === 'conflict') result.error.kind = 'invalid'
     await finishChecklist(task, expected, result, PARTIAL)

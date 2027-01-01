@@ -5,11 +5,13 @@ import { ref, useId } from 'vue'
 import { useRouter } from 'vue-router'
 import SubPageHeader from '../../components/SubPageHeader.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
+import KeptNotice from '../../components/KeptNotice.vue'
 import { session } from '../../features/auth/session.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { communityClient } from '../../features/community/community.js'
 import { communityErrorText } from '../../features/community/communityClient.mjs'
 import { useCommunity } from '../../features/community/useCommunity.js'
+import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 
 const router = useRouter()
 const { id, community, status, tabs, load } = useCommunity()
@@ -19,13 +21,33 @@ const error = ref('')
 const notice = ref('')
 const helpId = useId()
 
+// 로그인이 만료되면 적던 말을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('joinrequest', {
+  id: () => null,
+  path: () => '/community/join?id=' + encodeURIComponent(id.value),
+  label: () => message.value.trim().slice(0, 40),
+  read: () => (message.value.trim() ? { data: { message: message.value } } : null),
+  ready: () => ['missing', 'ready'].includes(status.value),
+  fill({ path, data }) {
+    if (path !== keptDraft.path()) return false
+    if (status.value === 'missing') return 'gone'
+    if (['PENDING', 'ACTIVE'].includes(community.value.membership)) return 'saved'
+    message.value = data.message
+    return true
+  },
+  clear() { message.value = '' },
+  guard: true,
+})
+let asked = '' // 보낸 말. 신청을 취소하면 다시 쓸 수 있게 되돌린다
 async function submit() {
   if (busy.value) return
   busy.value = true
   error.value = ''
   notice.value = ''
   try {
-    const result = await communityClient.join(id.value, message.value.trim())
+    const text = message.value, result = await keptDraft.send(() => communityClient.join(id.value, text.trim()))
+    asked = text
+    if (message.value === text) message.value = ''
     // 자유 가입이면 바로 회원이 된다
     if (result?.membership === 'ACTIVE') { router.push({ path: '/community/home', query: { id: id.value } }); return }
     notice.value = tr('가입을 신청했어요. 방장이 승인하면 알림으로 알려 드려요.')
@@ -40,7 +62,7 @@ async function cancel() {
   }))) return
   busy.value = true
   error.value = ''
-  try { await communityClient.removeMember(id.value, session.userId); notice.value = tr('가입 신청을 취소했어요.'); await load() } catch (e) { error.value = communityErrorText(e) } finally { busy.value = false }
+  try { await communityClient.removeMember(id.value, session.userId); notice.value = tr('가입 신청을 취소했어요.'); message.value ||= asked; await load() } catch (e) { error.value = communityErrorText(e) } finally { busy.value = false }
 }
 </script>
 
@@ -64,6 +86,7 @@ async function cancel() {
         </template>
         <p v-else-if="community.membership === 'ACTIVE'" class="input-field-help" role="status">{{ tr('이미 이 커뮤니티 회원이에요. 게시판에서 인증 글을 남겨 보세요.') }}</p>
         <form v-else @submit.prevent="submit">
+          <KeptNotice :draft="keptDraft" />
           <p v-if="notice" class="input-field-help" data-state="success" role="status">{{ tr(notice) }}</p>
           <p v-if="community.membership === 'REJECTED'" class="input-field-help" role="status">{{ tr('이전 신청은 승인되지 않았어요. 다시 신청할 수 있어요.') }}</p>
           <label class="input-field">{{ tr('방장에게 남길 말(선택)') }}<textarea v-model="message" maxlength="2000" rows="4" :placeholder="tr('어떤 목표로 함께하고 싶은지 적어 주세요')" :aria-describedby="helpId"></textarea><span :id="helpId" class="input-field-help">{{ tr('방장의 가입 요청함에 그대로 보여요. 최대 2,000자예요.') }}</span></label>

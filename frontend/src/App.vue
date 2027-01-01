@@ -34,7 +34,7 @@ import { hasOpenOverlay } from './composables/useOverlayFocus.js'
 import { holdChatWhileSignedIn } from './features/chat/model/chatStore'
 import PlannerViewSettings from './components/PlannerViewSettings.vue'
 import { session, sessionNotice } from './features/auth/session.js'
-import { closeKeptNotices, endNotices } from './features/auth/keptDrafts.mjs'
+import { closeKeptNotices, endNotices, kept, keptEntries } from './features/auth/keptDrafts.mjs'
 import { everywhere } from './features/auth/logoutEverywhere.js'
 import { translate } from './features/i18n/translate.mjs'
 import { themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
@@ -129,6 +129,15 @@ function openComposer() {
   const kind = route.path.startsWith('/tasks') ? '할 일' : route.path.startsWith('/diary') ? '다이어리' : route.path.startsWith('/memos') ? '메모' : route.path.startsWith('/routines') ? '루틴' : route.path.startsWith('/money') ? '머니로그' : route.path.startsWith('/dday') || route.path === '/events/dday' ? 'D-Day' : route.path === '/work/wiki' ? '업무 위키' : route.path === '/work/wbs' ? '업무 기록' : '일정'
   openPostComposer(kind)
 }
+
+// 로그인 전에 적던 글쓰기 창과 커뮤니티 만들기 창은 그 주소로 돌아오거나 `열기`를 고르면 다시 연다. 채우는 일은 창이 한다(DEC-341)
+const waitingWindow = (name, open) => () => {
+  if (isBare.value || open.value || kept.moving) return null
+  const rows = keptEntries().filter((entry) => entry.key.startsWith(name + ':')), here = rows.filter((entry) => entry.path === route.fullPath)
+  return rows.find((entry) => entry.key === kept.opening) ?? (here.length === 1 ? here[0] : null)
+}
+watch(waitingWindow('composer', composer), (entry) => { if (entry) openPostComposer(entry.data.kind) }, { immediate: true })
+watch(waitingWindow('communitycreate', communityComposer), (entry) => { if (entry) communityComposer.value = true }, { immediate: true })
 
 // 기록 중 표시(IA 3-5). 상태는 useRecording 한 벌이고, 서버 기록만 있다(로그아웃이면 없음). 막대·칩은 AppNav·AppHeader가 그린다
 const { active: recording, pending: recordingPending, error: recordingError, elapsed: recordingTime, finish: finishRecording, retry: retryRecording } = useRecording()

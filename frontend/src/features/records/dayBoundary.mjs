@@ -78,7 +78,7 @@ export function createDayBoundary({ request = apiRequest, owner = () => session.
     lastSave = done.catch(() => {})
     return done
   }
-  /** 저장 직전에 다시 읽어 바꾸지 않은 값을 최신 값으로 보낸다. 읽지 못하면 보내지 않는다. 계정이 바뀌는 사이에 온 응답은 반영하지 않는다. */
+  /** 바꾼 값과 그 기준값만 보낸다. 서버의 값이 기준값과 다르면(409) 다시 읽어 최신 값을 함께 돌려준다. 계정이 바뀌는 사이에 온 응답은 반영하지 않는다. */
   async function write(changes, base, mine) {
     const moved = () => Object.assign(new Error('계정이 바뀌어 저장하지 않았어요.'), { kind: 'stale' })
     // 요청에는 지금 계정의 토큰이 실린다. 앞 계정의 값을 새 계정에 쓰지 않는다

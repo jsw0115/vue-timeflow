@@ -10,6 +10,7 @@ import ReportModal from '../../components/ReportModal.vue'
 import PersonFinder from '../../components/share/PersonFinder.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import TeamResults from '../../components/share/TeamResults.vue'
+import { goneKept, keptEntries } from '../../features/auth/keptDrafts.mjs'
 import { session } from '../../features/auth/session.js'
 import { categoryName } from '../../features/planner/weekData.js'
 import { shareClient } from '../../features/share/share.js'
@@ -65,6 +66,11 @@ async function loadPreview() {
 }
 watch(() => [session.userId, id.value], () => { status.value = 'idle'; previewFor.value = ''; showInvite.value = false; notice.value = ''; error.value = ''; load() }, { immediate: true })
 watch(previewFor, loadPreview)
+// 그룹을 볼 수 없으면 팀 결과물 창도 없다. 로그인 전에 거기 적던 글은 줄로 남긴다
+watch(status, (now) => {
+  if (now !== 'denied') return
+  for (const { key, path } of [...keptEntries()]) if (key.startsWith('teamresult:') && path === '/share/groups/' + encodeURIComponent(id.value)) goneKept(key)
+})
 
 /** 서버 변경 하나를 보내고 다시 불러온다. 성공하면 true다. */
 async function act(key, run, done) {

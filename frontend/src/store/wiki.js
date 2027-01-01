@@ -97,11 +97,10 @@ export const wikiTags = computed(() => {
   wiki.docs.forEach((d) => parseTags(d.title + ' ' + d.body).forEach((t) => map.set(t, (map.get(t) ?? 0) + 1)))
   return [...map.entries()].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count)
 })
-/** 로그인 상태는 서버 성공 응답 뒤에 목록에 들어간다. 로그아웃 상태는 이 브라우저에 쓰고 변경 메모를 남긴다. */
-export async function addDoc({ space, title, body, parentId = null }) {
+/** 새 문서의 값. 로그인 상태는 서버 성공 응답 뒤에 목록에 들어간다. 로그아웃 상태는 이 브라우저에 쓰고 변경 메모를 남긴다. */
+export function newDoc({ space, title, body, parentId = null }) {
   const fields = { space, title: title.trim(), body: body ?? '', parentId: parentId ?? null, pinned: false }
-  if (wikiStore.onServer()) return wikiStore.create(fields)
-  return wikiStore.create({ ...fields, author: '나', updatedAt: today(), history: [{ at: today(), by: '나', note: '최초 작성' }] })
+  return wikiStore.onServer() ? fields : { ...fields, author: '나', updatedAt: today(), history: [{ at: today(), by: '나', note: '최초 작성' }] }
 }
 export async function updateDoc(doc, patch, note = '내용 수정') {
   if (wikiStore.onServer()) return wikiStore.update(doc, patch)

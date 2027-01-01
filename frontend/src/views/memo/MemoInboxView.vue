@@ -19,6 +19,9 @@ import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import RecordsNav from '../records/RecordsNav.vue'
 import TagMentionInput from '../../components/TagMentionInput.vue'
+import { saveResult } from '../../features/records/resend.mjs'
+import { refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import { createSaveState } from '../../features/records/saveState.mjs'
@@ -97,10 +100,12 @@ async function saveEdit() {
   conflict.value = null
   const opened = editing.value, input = editDraft.value, owner = session.userId
   const send = () => memoStore.update(opened, { title: input.title.trim(), body: input.body })
+  const finish = keptDraft.begin()
   const result = await saving.run(send)
+  finish(result.ok ? 'saved' : saveResult(result.error))
   if (!alive || editing.value !== opened) {
     saving.reset()
-    if (!result.ok) reportFailedSave({ key: 'memo:' + opened.id, name: opened.title, owner, error: result.error, input: { base: opened, draft: input }, store: memoStore, retry: send, open: () => router.push('/memos') })
+    if (!result.ok) reportFailedSave({ key: 'memo:' + opened.id, name: opened.title, owner, error: result.error, input: { base: opened, draft: input }, store: memoStore, retry: send, path: '/memos', open: () => router.push('/memos') })
     return
   }
   if (result.ok) { editing.value = null; editFocus(); return }
@@ -122,6 +127,7 @@ function keepMine() {
   saveEdit()
 }
 function useLatest() {
+  keptDraft.discard()
   const latest = conflict.value.latest
   editing.value = { ...editing.value, ...latest }
   conflict.value = null
@@ -130,6 +136,20 @@ function useLatest() {
   editDraft.value = { title: latest.title, body: latest.body ?? '' }
   pristine.value = snapshot()
 }
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('memo', {
+  id: () => editing.value?.id,
+  path: () => '/memos',
+  label: () => editDraft.value.title.trim() || tr('제목 없음'),
+  read: () => (snapshot() === pristine.value ? null : { data: editDraft.value, base: editing.value }),
+  ready: () => memoStore.state.loaded,
+  fill: (entry) => refillEditor(entry, { rows: memos.value, open: openEdit, draft: editDraft, conflict, close: () => { editing.value = null } }),
+  clear() {
+    editing.value = null
+    editDraft.value = { title: '', body: '' }
+  },
+  guard: true,
+})
 // 알림에서 열었으면 남겨 둔 입력으로 창을 연다. 그사이 바뀌었으면 비교하고, 내 입력이 이미 들어 있으면 저장된 것이다
 watch([opening, memos], ([key]) => {
   const latest = memos.value.find((memo) => key === 'memo:' + memo.id || key === 'remove:memo:' + memo.id)
@@ -258,6 +278,7 @@ async function convertToTasks() {
   </div>
 
 <TbModal v-if="editing" :title="tr('메모 수정')" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeEdit">
+    <KeptNotice :draft="keptDraft" />
     <label class="input-field">{{ tr('제목') }}<input v-model="editDraft.title" maxlength="200" /></label>
     <label class="input-field">{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="editDraft.body" :rows="6" /></label>
     <p v-if="saving.state.fieldMessage" class="input-field-help" data-state="error" role="alert">{{ tr(saving.state.fieldMessage) }}</p>

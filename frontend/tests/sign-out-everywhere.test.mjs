@@ -499,3 +499,50 @@ test('보내는 요청이 API 계약에 본문 없는 204로 있고, 무엇을 �
   assert.deepEqual(Object.keys(operation.responses).filter((status) => status < 400), ['204'])
   assert.match(operation.description ?? '', /지금 기기/)
 })
+
+// ── 스스로 로그아웃했으면 로그인이 먼저 끝나며 보관한 글도 남기지 않는다(DEC-343) ──
+/** 적던 글이 있는 화면과 다른 창을 두고 run을 돌린다. heard는 다른 창이 받은 로그아웃 알림의 계정이다. */
+async function writing(run) {
+  const K = await load('features/auth/keptDrafts.mjs'), { logoutEverywhere } = await load('features/auth/logoutEverywhere.js')
+  const heard = [], peer = new BroadcastChannel('timeflow.auth.v1'), owner = auth.session.userId
+  peer.onmessage = ({ data }) => { if (data.type === 'logout') heard.push(data.userId) }
+  K.KEPT_FIELDS.note = ['title']
+  const stop = K.registerKept({ key: () => 'note:1', path: () => '/', label: () => '글', read: () => ({ data: { title: '글' } }) })
+  // 서버의 로그인이 끝난 뒤 다른 요청이 거절된다
+  const refused = async () => { live.clear(); await auth.authorizedFetch('/api/any').catch(() => {}); await flush() }
+  try { await run({ logoutEverywhere, heard, owner, refused, kept: () => K.kept.entries.length }) }
+  finally { stop(); peer.close(); K.discardKept(owner); delete K.KEPT_FIELDS.note }
+}
+test('이미 끝난 로그인에서 모든 기기에서 로그아웃을 눌러도 보관한 글이 남지 않는다', () => writing(async (t) => {
+  live.clear()
+  assert.equal(await t.logoutEverywhere(), false)
+  await flush()
+  assert.deepEqual([auth.session.userId, everywhere.failure, t.kept(), t.heard], [undefined, ENDED, 0, []])
+}))
+test('서버가 끊었다는 답보다 다른 요청의 거절이 먼저 와도 보관한 글을 지우고 다른 창에 알린다', () => writing(async (t) => {
+  const release = hold(), leaving = t.logoutEverywhere()
+  await flush(); await t.refused()
+  assert.deepEqual([auth.session.userId, t.kept()], [undefined, 1])
+  release(done204())
+  assert.equal(await leaving, true)
+  await until(() => t.heard.length)
+  assert.deepEqual([t.kept(), t.heard], [0, [t.owner]])
+}))
+test('답을 기다리는 사이 같은 계정으로 다시 로그인했으면 그 로그인에서 보관한 글은 둔다', () => writing(async (t) => {
+  const release = hold(), leaving = t.logoutEverywhere()
+  await flush(); await t.refused()
+  await auth.login('a@example.test', 'password-1'); await flush(); await t.refused()
+  release(done204()); await leaving; await flush()
+  assert.deepEqual([auth.session.userId, t.kept(), t.heard], [undefined, 1, []])
+}))
+for (const [at, name, failure] of [[-1, '모든 기기에서', ENDED], [0, '이 기기에서', '']]) test(`${name} 로그아웃하려고 기록 창에서 고르는 사이 로그인이 끝나도 보관한 글이 남지 않는다`, () => writing(async (t) => {
+  outbox.state.items = [{ id: 'q1' }]
+  const Dialog = { render: () => h('dialog') }
+  const view = await drawn(SECTION, {}, { TbButton: await tbButton(), OutboxLogoutDialog: Dialog }, [{ install(app) { app.config.warnHandler = () => {} } }])
+  view.find('button').at(at).on.click(); await flush()
+  if (confirmState.open) confirmState.resolve(true); await flush()
+  assert.equal(view.find('dialog').length, 1)
+  await t.refused()
+  assert.deepEqual([auth.session.userId, t.kept(), everywhere.failure], [undefined, 0, failure])
+  view.app.unmount()
+}))

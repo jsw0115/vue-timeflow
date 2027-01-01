@@ -6,6 +6,9 @@ import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import PageActions from '../../components/PageActions.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
+import { saveResult } from '../../features/records/resend.mjs'
+import { refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { session } from '../../features/auth/session.js'
@@ -135,14 +138,17 @@ async function save() {
   const blocks = blocksOf()
   if (onServer.value) {
     editorFailure.value = ''
+    const finish = keptDraft.begin()
     saving.value = true
     try {
       const values = { title: draft.value.title.trim(), color: draft.value.color, blocks }
       if (editing.value === 'new') { const row = await plannerTemplateStore.create(values); activeId.value = row?.id ?? activeId.value }
       else await plannerTemplateStore.update(editingBase.value, values)
+      finish('saved')
       editing.value = null
       rowFocus()
     } catch (error) {
+      finish(saveResult(error))
       if (error.kind === 'conflict' && error.latest) conflict.value = { latest: error.latest }
       else { editorFailure.value = saveFailureMessage(error); editorError.value = error }
     } finally { saving.value = false }
@@ -186,6 +192,25 @@ function useLatest() {
   openEdit(conflict.value.latest)
   focusTitle()
 }
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('plannertemplate', {
+  id: () => (editing.value === 'new' ? null : editing.value ?? undefined),
+  path: () => '/planner/templates',
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read: () => (JSON.stringify(draft.value) === pristine.value ? null : { data: draft.value, base: editing.value === 'new' ? null : editingBase.value }),
+  ready: () => plannerTemplateStore.state.loaded,
+  fill(entry) {
+    if (entry.base) return refillEditor(entry, { rows: templates.value, open: openEdit, draft, conflict, close: closeEditor })
+    openAdd()
+    draft.value = entry.data
+    return true
+  },
+  clear() {
+    editing.value = conflict.value = null
+    draft.value = { title: '', color: 'mint', blockText: '' }
+  },
+  guard: true,
+})
 async function remove(t) {
   if (!(await tbConfirm({
     tone: onServer.value ? 'destructive' : 'default',
@@ -271,6 +296,7 @@ async function applyToday(t) {
   </div>
 
   <TbModal v-if="editing" :title="editing === 'new' ? tr('템플릿 추가') : tr('템플릿 수정')" :locked="saving" :dirty="!saving && JSON.stringify(draft) !== pristine" @close="closeEditor">
+    <KeptNotice :draft="keptDraft" />
     <label class="input-field">{{ tr('템플릿 이름') }}<input ref="titleInput" v-model="draft.title" :placeholder="tr('예: 재택 근무 하루')" autofocus /></label>
     <div class="input-field" role="group" :aria-label="tr('색상')">
       {{ tr('색상') }}

@@ -1,10 +1,12 @@
 <script setup>
 // 고객지원. 로그인하면 1:1 문의를 서버(/api/support/tickets)에 남기고 내 문의의 처리 상태와 답변을 본다(PR-10 UF-117).
 import OperatorContact from '../../components/OperatorContact.vue'
+import KeptNotice from '../../components/KeptNotice.vue'
 import { tr } from '../../store/locale'
 import { computed, reactive, ref, watch } from 'vue'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
+import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { radioKeys } from '../../utils/radioKeys.mjs'
 import { FAQ } from '../../features/support/faq.mjs'
 import { TICKET_CATEGORIES, categoryLabel, createSupportClient, emptyDraft, statusLabel, statusOf } from '../../features/support/tickets.mjs'
@@ -32,13 +34,32 @@ const draft = ref(emptyDraft())
 const current = computed(() => TICKET_CATEGORIES.find((c) => c.id === draft.value.category) ?? TICKET_CATEGORIES[0])
 const send = ref({ state: 'idle', message: '' })
 const canSend = computed(() => draft.value.title.trim() && draft.value.body.trim() && send.value.state !== 'saving')
+function clearForm() {
+  draft.value = emptyDraft()
+  writing.value = false
+}
+// 로그인이 만료되면 쓰던 문의를 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('support', {
+  id: () => (writing.value ? null : undefined),
+  path: () => '/settings/support',
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read: () => (draft.value.title || draft.value.body ? { data: { ...draft.value } } : null),
+  fill({ data }) {
+    draft.value = { ...data }
+    writing.value = true
+    return true
+  },
+  clear: clearForm,
+  guard: true,
+})
 async function submit() {
   if (!canSend.value) return
   send.value = { state: 'saving', message: '' }
+  const sent = JSON.stringify(draft.value)
   try {
-    await client.create(draft.value)
-    draft.value = emptyDraft()
-    writing.value = false
+    await keptDraft.send(() => client.create(draft.value))
+    // 답을 기다리는 사이 다시 채워 더 고친 글은 남긴다
+    if (JSON.stringify(draft.value) === sent) clearForm()
     send.value = { state: 'saved', message: '문의를 보냈어요. 답변이 오면 아래 목록에서 볼 수 있어요.' }
     await reload()
   } catch (error) {
@@ -72,6 +93,7 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
     <template v-else>
       <button v-if="!writing" type="button" class="button-secondary" @click="writing = true; send = { state: 'idle', message: '' }">{{ tr('문의하기') }}</button>
       <form v-else class="support-form" aria-labelledby="support-inquiry" @submit.prevent="submit">
+        <KeptNotice :draft="keptDraft" />
         <div class="section-label">{{ tr('문의 유형') }}</div>
         <div class="policy-row type-row" role="radiogroup" :aria-label="tr('문의 유형')" @keydown="radioKeys">
           <button
