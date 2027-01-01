@@ -27,7 +27,8 @@ const trash = ({ removal, action }) => removal && action === 'retry'
 const router = useRouter()
 // 보관한 글 중 화면에 아직 채우지 않은 것. 같은 계정으로 로그인한 뒤에만 있다
 const waiting = computed(() => keptEntries().filter((entry) => !kept.filled.includes(entry.key)))
-const texts = (value) => (typeof value === 'string' ? [value] : Object.entries(value ?? {}).flatMap(([key, inner]) => (key === 'id' || !inner || !['string', 'object'].includes(typeof inner) ? [] : texts(inner))))
+// 내부 ID와 종류는 사용자가 적은 글이 아니다
+const texts = (value) => (typeof value === 'string' ? [value] : Object.entries(value ?? {}).flatMap(([key, inner]) => (/^(id|kind)$|Ids?$/.test(key) || !inner || !['string', 'object'].includes(typeof inner) ? [] : texts(inner))))
 const written = (entry) => texts(entry.data).filter(Boolean).join('\n')
 const copied = ref({ key: '', text: '' })
 async function copyText(entry) {
