@@ -10,10 +10,16 @@ import {
 } from '../../store/aiSettings'
 import { useCapabilityStatus } from '../../features/integrations/useCapabilityStatus.mjs'
 import { session } from '../../features/auth/session.js'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import { radioKeys } from '../../utils/radioKeys.mjs'
 
 const groups = automationsByDomain()
 loadAutomations()
+async function retry() {
+  const refocus = listFocus('.automation-retry', '.automation-switch')
+  await loadAutomations()
+  await refocus()
+}
 const ruleState = computed(() => (!session.userId ? '로그인하면 켤 수 있어요'
   : automationAccount.status === 'loading' ? '설정을 불러오는 중이에요'
     : automationAccount.status === 'failed' ? '설정을 불러오지 못했어요' : ''))
@@ -111,7 +117,7 @@ function onToggleFeature(f) {
     <template v-if="tab === 'rules'">
     <p class="form-note">{{ tr('알림은 앱이나 알림함을 열 때 만들어져요. 메일이나 푸시는 보내지 않아요') }}</p>
     <p v-if="ruleState" id="automation-state" class="input-field-help" role="status" :data-state="session.userId && automationAccount.status === 'failed' ? 'error' : undefined">{{ tr(ruleState) }}</p>
-    <TbButton v-if="session.userId && automationAccount.status === 'failed'" class="automation-retry" variant="secondary" @click="loadAutomations">{{ tr('다시 시도') }}</TbButton>
+    <TbButton v-if="session.userId && automationAccount.status === 'failed'" class="automation-retry" variant="secondary" @click="retry">{{ tr('다시 시도') }}</TbButton>
     <p v-if="automationAccount.message" class="input-field-help" role="status" :data-state="automationAccount.failed ? 'error' : 'success'">{{ tr(automationAccount.message) }}</p>
     <template v-for="(items, domain) in groups" :key="domain">
       <div class="section-label">{{ tr(domain) }}</div>

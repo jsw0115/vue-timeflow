@@ -10,7 +10,7 @@ import { authorizedFetch } from '../../features/auth/session.js'
 import { formatBytes } from '../../features/attachments/attachmentClient.mjs'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import {
-  REPLY_TEMPLATES, TICKET_CATEGORIES, TICKET_STATUSES, categoryLabel, daysOpen, filterTickets, isOverdue, sortForTriage, statusLabel, statusOf, ticketMetrics,
+  REPLY_TEMPLATES, TICKET_CATEGORIES, TICKET_STATUSES, categoryLabel, dayOf, daysOpen, filterTickets, isOverdue, sortForTriage, statusLabel, statusOf, ticketMetrics,
 } from '../../features/support/tickets.mjs'
 import { createSupportAdminClient, ticketDetails } from '../../features/admin/ticketAdmin.mjs'
 
@@ -131,7 +131,7 @@ async function reloadAfterConflict() { closeReply(); await load(); await rowFocu
       <div v-for="ticket in visible" :key="ticket.ownerId + ':' + ticket.id" class="row cs-row">
         <label>{{ who(ticket) }}</label>
         <span class="cs-title">{{ ticket.title }}<small v-if="ticket.reply">{{ tr('답변 있음') }}</small></span>
-        <span class="figure">{{ String(ticket.createdAt ?? '').slice(0, 10) }}</span>
+        <span class="figure">{{ dayOf(ticket.createdAt) }}</span>
         <span class="figure">{{ daysOpen(ticket, now) ?? '—' }}{{ unit('일', daysOpen(ticket, now)) }}<small v-if="isOverdue(ticket, now)" class="cs-over">{{ tr('48시간 초과') }}</small></span>
         <span class="cs-actions"><span class="tag tag-type">{{ tr(categoryLabel(ticket)) }}</span><span class="tag">{{ tr(statusLabel(ticket)) }}</span><button type="button" class="review cs-reply" style="margin: 0" :aria-label="tr('{name} 문의 {title} 처리', { name: who(ticket), title: ticket.title })" @click="openReply(ticket)">{{ tr('처리') }}</button></span>
       </div>
@@ -151,7 +151,7 @@ async function reloadAfterConflict() { closeReply(); await load(); await rowFocu
       <b>{{ tr('스크린샷') }}</b>
       <ul class="cs-shots">
         <li v-for="(shot, index) in replying.ticket.screenshots" :key="shot.id">
-          <span>{{ shot.width }}x{{ shot.height }} · {{ formatBytes(shot.sizeBytes) }} · {{ tr('{date}에 지워져요', { date: String(shot.expiresAt).slice(0, 10) }) }}</span>
+          <span>{{ shot.width }}x{{ shot.height }} · {{ formatBytes(shot.sizeBytes) }} · {{ tr('{date}에 지워져요', { date: dayOf(shot.expiresAt) }) }}</span>
           <TbButton variant="ghost" :aria-label="tr('스크린샷 {n} 보기', { n: index + 1 })" @click="openShot(shot, index + 1)">{{ tr('보기') }}</TbButton>
         </li>
       </ul>
@@ -178,7 +178,7 @@ async function reloadAfterConflict() { closeReply(); await load(); await rowFocu
       <p class="input-field-help" data-state="error">{{ tr('불러오지 못했어요') }}</p>
       <TbButton variant="secondary" @click="openShot(viewing.shot, viewing.number)">{{ tr('다시 시도') }}</TbButton>
     </div>
-    <img v-else class="cs-shot" :src="viewing.url" :alt="tr('스크린샷 {n}', { n: viewing.number })" />
+    <img v-else class="cs-shot" tabindex="0" :src="viewing.url" :alt="tr('스크린샷 {n}', { n: viewing.number })" />
   </TbModal>
 </template>
 
