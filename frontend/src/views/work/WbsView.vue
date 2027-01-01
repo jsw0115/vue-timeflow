@@ -3,6 +3,9 @@ import { bodyLocale, tr } from '../../store/locale'
 // 지표 단위는 한국어에만 붙인다(영어는 숫자만 보인다)
 import { computed, nextTick, ref, watch } from 'vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
+import { createSender, saveResult } from '../../features/records/resend.mjs'
+import { editMade, refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import WorkRecords from '../../components/WorkRecords.vue'
 import TagMentionInput from '../../components/TagMentionInput.vue'
@@ -164,11 +167,15 @@ function closeTask() {
   adding.value = null
   taskFocus()
 }
+const sender = createSender(wbsStore)
+const fieldsOf = () => ({ title: draft.value.title.trim(), md: draft.value.md, progress: draft.value.progress, owner: draft.value.owner.trim() || '미지정', body: draft.value.body, startDate: draft.value.startDate, endDate: draft.value.endDate })
 async function addNode() {
   if (draftError.value || locked.value || conflict.value) return
-  const fields = { title: draft.value.title.trim(), md: draft.value.md, progress: draft.value.progress, owner: draft.value.owner.trim() || '미지정', body: draft.value.body, startDate: draft.value.startDate, endDate: draft.value.endDate }
+  const fields = fieldsOf()
   if (editingId.value) {
+    const finish = keptDraft.begin()
     const result = await formSaving.run(() => wbsStore.update(editingBase.value, fields))
+    finish(result.ok ? 'saved' : saveResult(result.error))
     if (result.ok) { adding.value = null; taskFocus(); return }
     // 비교 화면은 목록을 다시 읽기 전에 붙인다. 읽는 동안 다른 창을 열면 늦은 충돌이 그 창에 붙는다
     if (result.error.kind === 'conflict' && result.error.latest) conflict.value = { latest: result.error.latest }
@@ -176,7 +183,14 @@ async function addNode() {
     return
   }
   const parentId = adding.value.id ?? null
-  const result = await persist(() => wbsStore.create({ ...fields, parentId }), formSaving)
+  const slot = keptDraft.slot.value, finish = keptDraft.begin(sender.pending(slot, { ...fields, parentId }))
+  const result = await persist(() => sender.create(slot, { ...fields, parentId }), formSaving)
+  finish(result.ok ? 'saved' : saveResult(result.error, { keyed: true }))
+  // 먼저 만들어진 작업이 다른 곳에서 바뀌었다. 그 작업의 수정으로 바꿔 비교한다
+  if (result.error?.changed) {
+    editMade(result.error.made, { kept: keptDraft, open: openEdit, draft })
+    return addNode()
+  }
   if (!result.ok) return
   // 창은 여기서 닫는다. 부모 펼치기를 기다리면 잠금이 풀린 창에서 한 번 더 추가할 수 있다
   adding.value = null
@@ -212,6 +226,32 @@ function useLatest() {
   openEdit(conflict.value.latest)
   focusTitle()
 }
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('wbs', {
+  id: () => (adding.value ? editingId.value : undefined),
+  path: () => '/work/wbs',
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read(slot) {
+    if (snapshot() === pristine.value) return null
+    if (editingId.value) return { data: draft.value, base: editingBase.value }
+    const parentId = adding.value.id ?? null
+    return { data: { ...draft.value, parentId }, sent: sender.pending(slot, { ...fieldsOf(), parentId }) }
+  },
+  ready: () => wbsStore.state.loaded,
+  fill(entry, slot) {
+    if (entry.base) return refillEditor(entry, { rows: nodes.value, open: openEdit, draft, conflict, close: () => { adding.value = null } })
+    const { parentId, ...values } = entry.data
+    openAdd(nodes.value.find((n) => same(n.id, parentId)))
+    draft.value = values
+    if (entry.sent) sender.restore(slot, entry.sent)
+    return true
+  },
+  clear() {
+    adding.value = null
+    draft.value = { title: '', md: 1, owner: '', progress: 0, body: '', startDate: '', endDate: '' }
+  },
+  guard: true,
+})
 </script>
 
 <template>
@@ -288,6 +328,7 @@ function useLatest() {
   <WorkRecords :projects="nodes" />
 
   <TbModal v-if="adding" :title="editingId ? tr('작업 수정') : adding.id ? tr('{title} 하위 작업 추가', { title: adding.title }) : tr('최상위 작업 추가')" :edit-resource="editingId ? 'wbs:' + editingId : ''" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeTask">
+    <KeptNotice :draft="keptDraft" />
     <label class="input-field">{{ tr('작업 이름') }}<input ref="titleInput" v-model="draft.title" :placeholder="tr('예: API 연동')" autofocus /></label>
     <div class="form-row">
       <label class="input-field" style="flex: 1">{{ tr('담당') }}<input v-model="draft.owner" :placeholder="tr('이름')" /></label>

@@ -2,6 +2,8 @@ import { createRouter, createWebHistory, createWebHashHistory, createMemoryHisto
 import { plannerLanding } from '../store/plannerPreferences'
 import { scrollTopOnPathChange } from './scrollTop.mjs'
 import { holdWhileAsking } from './holdWhileAsking.mjs'
+import { rememberScreen } from '../features/support/lastScreen.mjs'
+import { session } from '../features/auth/session.js'
 
 // 메인
 import HomeView from '../views/home/HomeView.vue'
@@ -353,4 +355,6 @@ export const router = createRouter({
   routes,
 })
 router.afterEach(scrollTopOnPathChange)
+// 버그 제보의 '직전 화면'. 막히거나 취소된 이동은 기억하지 않는다
+router.afterEach((to, from, failure) => { if (!failure) rememberScreen(to, session.userId) })
 holdWhileAsking(router)

@@ -724,7 +724,7 @@ test('차주 계획에 적다 만 할 일은 탭을 옮겨도 남고, 나가기 
 test('고친 글이 있는 채로 로그인이 끝나면 사라졌다고 알리고, 다시 로그인하면 안내를 지운다', async () => {
   const { session, sessionNotice, clearSession } = await load('features/auth/session.js')
   const tabs = read('components/workreport/WorkReportTabs.vue')
-  assert.match(tabs, /onBeforeUnmount\(\(\) => \{ if \(session\.userId !== owner && unsaved\(\)\) sessionNotice\.lostDraft = true \}\)/)
+  assert.match(tabs, /onBeforeUnmount\(\(\) => \{ if \(session\.userId !== owner && unsaved\(\) && !keptDraft\.wasKept\(\)\) sessionNotice\.lostDraft = true \}\)/)
   const { endNotices } = await load('features/auth/keptDrafts.mjs'), login = read('views/auth/LoginView.vue')
   assert.match(read('App.vue'), /\.\.\.endNotices\(Boolean\(session\.userId\), sessionNotice\)/)
   assert.deepEqual([false, true].map((signedIn) => endNotices(signedIn, { lostDraft: true })), [['draftLost'], ['draftLostSwitched']])

@@ -17,6 +17,7 @@ export const AUDIT_ACTIONS = {
   TWO_FACTOR_RESET: { category: '계정', label: '2단계 인증 초기화' },
   TWO_FACTOR_DISABLE: { category: '계정', label: '2단계 인증 끄기' },
   TICKET_REPLY: { category: 'CS', label: '문의 처리' },
+  TICKET_SCREENSHOT_VIEW: { category: 'CS', label: '스크린샷 열람' },
   MODERATION: { category: '신고', label: '신고 처리' },
   NOTICE_CREATE: { category: '공지', label: '공지 등록' },
   NOTICE_UPDATE: { category: '공지', label: '공지 수정' },

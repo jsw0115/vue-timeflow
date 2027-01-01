@@ -63,3 +63,29 @@ export function secretLines(log) {
     ...(item.details ?? []).map((text, index) => ['details', index, text]),
   ].filter(([, , text]) => isSecretLine(text)).map(([field, index, text]) => ({ itemId: item.id, field, index, text })))
 }
+
+const eachText = (value, change) => {
+  if (typeof value === 'string') return change(value)
+  if (Array.isArray(value)) return value.map((part) => eachText(part, change))
+  return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, part]) => [key, eachText(part, change)])) : value
+}
+function secretsIn(value) {
+  const found = []
+  eachText(value, (text) => { found.push(...text.split('\n').filter(isSecretLine)) })
+  return found
+}
+// 뺀 줄의 자리표. 번호는 계정에 저장된 기록(saved)의 몇 번째 비밀번호 줄인지이고, 저장된 적이 없으면 번호가 없다
+const HELD = /^\0(\d*)$/
+/** 만료 때 보관할 글에서 비밀번호로 보이는 줄을 자리표로 바꾼다. 줄의 글자는 남지 않는다. */
+export function hideSecrets(value, saved = null) {
+  const known = secretsIn(saved)
+  return eachText(value, (text) => text.split('\n').map((line) => (isSecretLine(line) ? '\0' + (known.includes(line) ? known.indexOf(line) : '') : line)).join('\n'))
+}
+export const hasHidden = (value) => JSON.stringify(value)?.includes('\\u0000') ?? false
+/** 자리표를 없앤다. 보관할 때와 같은 version의 saved를 주면 저장돼 있던 줄은 제자리에 되돌려, 저장할 때 지워지지 않게 한다. */
+export function showSecrets(value, saved = null) {
+  const known = secretsIn(saved)
+  return eachText(value, (text) => text.split('\n').flatMap((line) => { const at = HELD.exec(line)?.[1]; return at === undefined ? [line] : known[at] ?? [] }).join('\n'))
+}
+/** 보관한 글(kept)의 자리표를 saved의 비밀번호 줄로 보면 둘이 같은지. 뺀 줄까지 이미 저장됐는지 볼 때 쓴다. */
+export const sameHidden = (kept, saved) => JSON.stringify(eachText(kept, (text) => text.replace(/^\0\d+$/gm, '\0'))) === JSON.stringify(hideSecrets(saved))

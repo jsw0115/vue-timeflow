@@ -108,7 +108,7 @@ export const SCREENS = [
   { id: 'SET-009', name: '위젯 설정', type: 'All', role: '홈 위젯 ON/OFF, 순서/크기 조정', domain: 'SET', domainLabel: '설정', phase: 1, pattern: 'form', existingPath: '/settings/widgets' },
   { id: 'SET-010', name: '연동 설정', type: 'All', role: '외부 캘린더 양방향 Sync', domain: 'SET', domainLabel: '설정', phase: 3, pattern: 'list-detail', existingPath: '/settings/integrations' },
   { id: 'SET-011', name: '글양식 설정', type: 'All', role: '일정/할일/루틴 작성 화면에 어떤 항목을 보여줄지 직접 구성, 버전 스냅샷 보존', domain: 'SET', domainLabel: '설정', phase: 1, pattern: 'form', existingPath: '/settings/forms' },
-  { id: 'SET-012', name: '자동화', type: 'All', role: '메모→할일 전환, 회고 카드 자동 생성, 루틴 연속 실패 알림, 지연 할일 재배치 제안, 정기 리포트 발송 등 추천 자동화 규칙을 개인화해서 on/off', domain: 'SET', domainLabel: '설정', phase: 4, pattern: 'form', existingPath: '/settings/automation' },
+  { id: 'SET-012', name: '자동화', type: 'All', role: '메모→할일 전환, 회고 카드 자동 생성, 루틴 연속 실패 알림, 밀린 할 일 알림, 정기 리포트 발송 등 추천 자동화 규칙을 개인화해서 on/off', domain: 'SET', domainLabel: '설정', phase: 4, pattern: 'form', existingPath: '/settings/automation' },
   { id: 'TRASH-001', name: '휴지통/복구(30일)', type: 'All', role: '소프트삭제 복구/영구삭제', domain: 'TRASH', domainLabel: '휴지통', phase: 2, pattern: 'list-detail', existingPath: '/settings/trash' },
   { id: 'SYNC-001', name: '동기화 상태/충돌 해결', type: 'All', role: '동기화 로그/충돌 해결 UI', domain: 'SYNC', domainLabel: '동기화', phase: 3, pattern: 'list-detail', existingPath: '/sync' },
   { id: 'ADM-001', name: '사용자 관리', type: 'Web', role: '사용자 검색/상태/강제 로그아웃', domain: 'ADM', domainLabel: '관리자', phase: 5, pattern: 'admin-table', existingPath: '/admin' },

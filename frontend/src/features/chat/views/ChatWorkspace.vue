@@ -9,8 +9,9 @@ import SearchPanel from '../../../components/SearchPanel.vue'
 import { logout, session } from '../../auth/session'
 import { chatApi } from '../api/chatApi'
 import { chatUserId, isChatPreview } from '../model/chatIdentity'
-import { activeRoom, chat, loadOlder, loadRooms, markRead, reconcile, selectRoom, sendMessage, setMessengerActive, startChat, stopChat, unreadChats } from '../model/chatStore'
+import { activeRoom, chat, keptInRoom, loadOlder, loadRooms, markRead, reconcile, selectRoom, sendMessage, setMessengerActive, startChat, stopChat, unreadChats } from '../model/chatStore'
 import ChatComposer from '../components/ChatComposer.vue'
+import KeptNotice from '../../../components/KeptNotice.vue'
 import NewConversationDialog from '../components/NewConversationDialog.vue'
 import '../styles/chat.css'
 import { confirmBoardSignOut } from '../../../store/canvas'
@@ -47,9 +48,10 @@ watch(messageQuery, () => { searchVersion++; clearTimeout(searchTimer); searchRe
 const query = ref(''), filter = ref('ALL'), showNew = ref(false), showDetails = ref(false), nextOwner = ref(''), confirmLeave = ref(false), detailError = ref('')
 const scroll = ref(null), nearBottom = ref(true), hasNew = ref(false), now = ref(Date.now())
 const messages = computed(() => chat.messages[chat.selectedId] || [])
-const mentionDrafts = ref({}), tagFilter = ref(''), tagQuery = ref(''), tagResults = ref([]), tagCursor = ref(null), tagBusy = ref(false), tagError = ref('')
+const tagFilter = ref(''), tagQuery = ref(''), tagResults = ref([]), tagCursor = ref(null), tagBusy = ref(false), tagError = ref('')
 let tagRequest = 0
-const mentionIds = computed(() => mentionDrafts.value[chat.selectedId] || [])
+const mentionIds = computed(() => chat.mentions[chat.selectedId] || [])
+const keptDraft = { restored: computed(() => keptInRoom(chat.selectedId)), maybeSaved: ref(false) }
 const displayed = computed(() => messageQuery.value.trim() ? searchResults.value : chat.searchHit?.message.roomId === chat.selectedId ? [chat.searchHit.message] : tagFilter.value ? tagResults.value : messages.value)
 async function filterTag(tag, more = false) {
   tagFilter.value = tag; tagQuery.value = tag; tagError.value = ''
@@ -65,11 +67,11 @@ async function filterTag(tag, more = false) {
   finally { if (request === tagRequest) tagBusy.value = false }
 }
 function mention(member) {
-  mentionDrafts.value[chat.selectedId] = [...new Set([...mentionIds.value, member.userId])]
+  chat.mentions[chat.selectedId] = [...new Set([...mentionIds.value, member.userId])]
 }
 const pending = computed(() => (chat.pending[chat.selectedId] || []).filter(item => !messages.value.some(message => message.clientMessageId === item.clientMessageId && message.senderId === chatUserId.value)))
 const draft = computed({ get: () => chat.drafts[chat.selectedId] || '', set: value => { chat.drafts[chat.selectedId] = value } })
-watch(draft, value => { if (chat.selectedId) mentionDrafts.value[chat.selectedId] = mentionIds.value.filter(id => activeRoom.value?.members.some(member => member.userId === id && value.includes('@' + member.nickname))) })
+watch(draft, value => { if (chat.selectedId) chat.mentions[chat.selectedId] = mentionIds.value.filter(id => activeRoom.value?.members.some(member => member.userId === id && value.includes('@' + member.nickname))) })
 const visible = computed(() => chat.rooms.filter(room => {
   if (filter.value === 'UNREAD' && !room.unreadCount) return false
   if (['DM', 'GROUP'].includes(filter.value) && room.kind !== filter.value) return false
@@ -116,7 +118,7 @@ function send() {
   const body = draft.value, id = chat.selectedId
   if (!id || !body.trim() || body.length > 4000) return
   draft.value = ''; nearBottom.value = true
-  const recipients = mentionIds.value.filter(userId => activeRoom.value?.members.some(member => member.userId === userId && body.includes('@' + member.nickname))); mentionDrafts.value[id] = []
+  const recipients = mentionIds.value.filter(userId => activeRoom.value?.members.some(member => member.userId === userId && body.includes('@' + member.nickname))); chat.mentions[id] = []
   void sendMessage(id, body, null, recipients).then(() => { if (id === chat.selectedId) { void bottom(); if (tagFilter.value) void filterTag(tagFilter.value) } })
   void bottom()
 }
@@ -265,7 +267,8 @@ onBeforeUnmount(() => { setMessengerActive(false); stopChat(); clearInterval(clo
           <button v-if="hasNew" class="chat-new-messages" @click="bottom">{{ tr('새 메시지 ↓') }}</button>
           <p v-if="reported" class="chat-note" role="status">{{ tr('신고했어요. 운영자가 확인하면 알림으로 결과를 알려 드려요.') }}</p>
           <div class="chat-typing" role="status">{{ typing ? tr('{name}님이 입력 중이에요…', { name: typing }) : '' }}</div>
-          <ChatComposer v-model="draft" :disabled="chat.loading" :members="activeRoom.members.filter(member => member.userId !== chatUserId)" :mentions="mentionIds" @mention="mention" @unmention="id => mentionDrafts[chat.selectedId] = mentionIds.filter(item => item !== id)" @send="send" @typing="chatApi.typing(chat.selectedId).catch(() => {})" />
+          <KeptNotice :key="chat.selectedId" :draft="keptDraft" />
+          <ChatComposer v-model="draft" :disabled="chat.loading" :members="activeRoom.members.filter(member => member.userId !== chatUserId)" :mentions="mentionIds" @mention="mention" @unmention="id => chat.mentions[chat.selectedId] = mentionIds.filter(item => item !== id)" @send="send" @typing="chatApi.typing(chat.selectedId).catch(() => {})" />
         </section>
         <section v-else class="chat-no-selection"><span class="chat-empty-symbol" aria-hidden="true"><AppIcon name="message" :size="32" /></span><h2>{{ tr('오늘의 이야기를 나눠요') }}</h2><p>{{ tr('대화를 선택하거나 새로 시작해보세요.') }}<br />{{ tr('함께하는 계획은 조금 더 가벼워질 거예요.') }}</p><button @click="showNew = true">{{ tr('새 대화 시작하기 ↗') }}</button></section>
       </section>

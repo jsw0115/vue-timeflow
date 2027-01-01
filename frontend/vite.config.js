@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { devicePreviewPlugin } from './dev-preview/plugin.mjs'
@@ -46,7 +47,10 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const apiTarget = env.DEV_API_TARGET || 'http://127.0.0.1:8080'
   if (!/^https?:\/\//.test(apiTarget)) throw new Error('DEV_API_TARGET must be an HTTP(S) URL')
+  const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
   return {
+    // 버그 제보에 함께 보내는 앱 버전
+    define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(version) },
     plugins: [vue(), devicePreviewPlugin(), mode === 'desktop' && desktopApp(env.VITE_API_BASE_URL), htmlEntry(admin)],
     server: {
       host: '127.0.0.1',

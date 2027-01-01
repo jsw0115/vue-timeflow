@@ -141,7 +141,7 @@ test('아직 채우지 않은 글은 같은 계정으로 로그인한 뒤에만 
 })
 
 test('원래 기록이 없어진 글은 열기 대신 읽기 전용 글과 복사를 준다', async () => {
-  put([['note:1', '/a', '첫 글', { title: '제목', body: '', rows: [{ id: 'x1', text: '항목' }] }]])
+  put([['note:1', '/a', '첫 글', { kind: 'COMMENT', roomId: 'r1', title: '제목', body: '', mentionIds: ['u2'], rows: [{ id: 'x1', clientMessageId: 'c1', text: '항목' }] }]])
   K.keptAccount('u1'); K.changeKept('note:1', { gone: true })
   await show('components/FailedSaves.vue')
   const area = find((el) => el.tag === 'textarea')

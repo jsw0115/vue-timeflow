@@ -4,7 +4,8 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { tr } from '../store/locale'
 import { failedSaves, retryFailedSave, openFailedSave, dismissFailedSave } from '../features/records/failedSaves.mjs'
-import { dropKept, kept, keptEntries, openKept } from '../features/auth/keptDrafts.mjs'
+import { dropKept, kept, keptEntries } from '../features/auth/keptDrafts.mjs'
+import { openWaiting } from '../features/records/useKeptDraft.mjs'
 import TbButton from '../design-system/components/TbButton.vue'
 import { tbConfirm } from '../design-system/components/tbConfirm.js'
 
@@ -26,7 +27,8 @@ const trash = ({ removal, action }) => removal && action === 'retry'
 const router = useRouter()
 // 보관한 글 중 화면에 아직 채우지 않은 것. 같은 계정으로 로그인한 뒤에만 있다
 const waiting = computed(() => keptEntries().filter((entry) => !kept.filled.includes(entry.key)))
-const texts = (value) => (typeof value === 'string' ? [value] : Object.entries(value ?? {}).flatMap(([key, inner]) => (key === 'id' || !inner || !['string', 'object'].includes(typeof inner) ? [] : texts(inner))))
+// 내부 ID와 종류는 사용자가 적은 글이 아니다
+const texts = (value) => (typeof value === 'string' ? [value] : Object.entries(value ?? {}).flatMap(([key, inner]) => (/^(id|kind)$|Ids?$/.test(key) || !inner || !['string', 'object'].includes(typeof inner) ? [] : texts(inner))))
 const written = (entry) => texts(entry.data).filter(Boolean).join('\n')
 const copied = ref({ key: '', text: '' })
 async function copyText(entry) {
@@ -34,10 +36,6 @@ async function copyText(entry) {
 }
 async function discard(key) {
   if (await tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })) dropKept(key)
-}
-function openWaiting(key) {
-  const path = openKept(key)
-  if (path) router.push(path)
 }
 const root = ref(null)
 const firstButton = () => root.value?.querySelector('button')
@@ -74,7 +72,7 @@ async function press(run, key) {
       <div class="failed-save-actions">
         <span v-if="entry.gone && copied.key === entry.key" class="input-field-help" role="status">{{ tr(copied.text) }}</span>
         <TbButton v-if="entry.gone" :aria-describedby="'kept-' + entry.key" @click="copyText(entry)">{{ tr('복사') }}</TbButton>
-        <TbButton v-else :aria-describedby="'kept-' + entry.key" @click="openWaiting(entry.key)">{{ tr('열기') }}</TbButton>
+        <TbButton v-else :aria-describedby="'kept-' + entry.key" @click="openWaiting(entry.key, router)">{{ tr('열기') }}</TbButton>
         <button type="button" class="button-text" :aria-describedby="'kept-' + entry.key" @click="discard(entry.key)">{{ tr('버리기') }}</button>
       </div>
     </div>

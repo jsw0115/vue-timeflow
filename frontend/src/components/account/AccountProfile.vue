@@ -10,8 +10,11 @@ import { accountTwoFactor, loadAccountTwoFactor } from '../../features/account/a
 import { session } from '../../features/auth/session.js'
 import { dayBoundary, useProfileDraft } from '../../features/records/dayBoundary.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
+import { saveResult } from '../../features/records/resend.mjs'
+import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import AppIcon from '../icons/AppIcon.vue'
+import KeptNotice from '../KeptNotice.vue'
 import SaveStatus from '../SaveStatus.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbField from '../../design-system/components/TbField.vue'
@@ -21,7 +24,7 @@ import { tr } from '../../store/locale'
 const account = dayBoundary.state
 
 /* 닉네임 */
-const { draft: profileDraft, touched, save: saveProfile } = useProfileDraft(['nickname'])
+const { draft: profileDraft, base: profileBase, touched, save: saveProfile } = useProfileDraft(['nickname'])
 const nickname = computed({ get: () => profileDraft.value.nickname, set: (value) => { profileDraft.value.nickname = value } })
 const saving = createSaveState({ fields: { nickname: ['닉네임'] } })
 const renamed = computed(() => touched.value.length > 0)
@@ -32,11 +35,27 @@ const nicknameProblem = computed(() => {
   if (!name) return '닉네임을 입력해주세요.'
   return name.length > 80 ? '닉네임은 80자까지 쓸 수 있어요.' : saving.state.fieldMessage
 })
-function saveNickname() {
+async function saveNickname() {
   if (!renamed.value || nicknameProblem.value) return
   nickname.value = nickname.value.trim()
-  saving.run(saveProfile)
+  const finish = keptDraft.begin()
+  const result = await saving.run(saveProfile)
+  finish(result.ok ? 'saved' : saveResult(result.error))
 }
+// 로그인이 만료되면 적던 닉네임만 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343). 비밀번호는 담지 않는다
+const keptDraft = useKeptDraft('profile', {
+  id: () => 'me',
+  path: () => '/settings',
+  label: () => nickname.value.trim(),
+  read: () => (renamed.value ? { data: { nickname: nickname.value }, base: { nickname: profileBase.value.nickname } } : null),
+  ready: () => Boolean(account.profile) && account.profile.id === session.userId,
+  fill({ data, base }) {
+    if (data.nickname.trim() === profileBase.value.nickname) return 'saved'
+    profileBase.value.nickname = base.nickname
+    nickname.value = data.nickname
+    return true
+  },
+})
 // 앞의 결과는 고친 값의 결과가 아니다
 function editNickname() { if (saving.state.status !== 'saving') saving.reset() }
 
@@ -115,8 +134,13 @@ onBeforeUnmount(editPassword)
 // 현재 비밀번호는 비밀번호 관리자가 채우기도 하고 코드는 곧 쓸 수 없게 되어 그것만으로는 묻지 않는다. 보내는 중이거나 바뀌었는지 모르면 '저장되지 않아요'가 거짓일 수 있다
 const owner = session.userId
 const passwordTyped = () => !passwordChange.busy && [undefined, 'refused'].includes(passwordChange.result?.status) && Boolean(typed.value.next || typed.value.confirm)
-const unsaved = () => session.userId === owner && (Boolean(account.profile && renamed.value) || passwordTyped())
-const mayLeave = async () => !unsaved() || await tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
+const unsaved = () => session.userId === owner && (Boolean(account.profile && renamed.value && !keptDraft.wasKept()) || passwordTyped())
+async function mayLeave() {
+  if (!unsaved()) return true
+  const leaving = await tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
+  if (leaving) keptDraft.discard()
+  return leaving
+}
 onBeforeRouteLeave(mayLeave)
 // 설정 구역을 옮기면 leave가 아니라 update다. /settings는 프로필을 그려 그 둘은 같은 화면이다(SettingsView)
 onBeforeRouteUpdate((to, from) => (to.params.section || 'profile') === (from.params.section || 'profile') || mayLeave())
@@ -138,6 +162,7 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', gua
       </div>
     </div>
 
+    <KeptNotice :draft="keptDraft" />
     <TbStateView v-if="!account.profile && account.status === 'error'" state="error" :title="tr('계정 설정을 불러오지 못했어요.')" :action="{ label: tr('다시 불러오기'), onClick: dayBoundary.load }" />
     <TbStateView v-else-if="!account.profile" state="loading" :title="tr('계정 설정을 불러오는 중이에요.')" />
     <template v-else>

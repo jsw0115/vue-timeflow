@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import SubPageHeader from '../../components/SubPageHeader.vue'
 import ReportModal from '../../components/ReportModal.vue'
 import RichText from '../../components/RichText.vue'
+import KeptNotice from '../../components/KeptNotice.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
 import { session } from '../../features/auth/session.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
@@ -13,6 +14,7 @@ import { communityClient } from '../../features/community/community.js'
 import { communityErrorText, localTime } from '../../features/community/communityClient.mjs'
 import { shareClient } from '../../features/share/share.js'
 import { useCommunity } from '../../features/community/useCommunity.js'
+import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 
 const router = useRouter()
 const { id, community, status, isMember, isOwner, tabs, load } = useCommunity()
@@ -37,6 +39,35 @@ async function loadPosts() {
 }
 watch(() => [status.value, isMember.value, id.value], loadPosts, { immediate: true })
 
+// 로그인이 만료되면 쓰던 글과 댓글을 한 항목으로 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343)
+const unsent = (data) => (data.draft.trim() || data.replies.length ? data : null)
+const keptDraft = useKeptDraft('communitypost', {
+  id: () => null,
+  path: () => '/community/board?id=' + encodeURIComponent(id.value),
+  label: () => [draft.value, ...Object.values(replies)].map((text) => text.trim()).find(Boolean).slice(0, 40),
+  read() {
+    const data = unsent({ draft: draft.value, replies: Object.entries(replies).filter(([, text]) => text.trim()).map(([post, text]) => ({ id: post, text })) })
+    return data && { data }
+  },
+  ready: () => status.value === 'missing' || (status.value === 'ready' && (!isMember.value || postStatus.value === 'ready')),
+  fill({ path, data }) {
+    if (path !== keptDraft.path()) return false
+    // 댓글을 쓰던 글이 없어졌으면 그 댓글을 보일 곳이 없어 모두 줄로 남긴다
+    if (!isMember.value || data.replies.some((reply) => !posts.value.some((post) => post.id === reply.id))) return 'gone'
+    draft.value = data.draft
+    for (const reply of data.replies) {
+      replies[reply.id] = reply.text
+      if (!open[reply.id]) void toggleComments({ id: reply.id })
+    }
+    return true
+  },
+  clear() {
+    draft.value = draftError.value = ''
+    for (const post of Object.keys(replies)) delete replies[post]
+  },
+  guard: true,
+})
+
 async function run(key, task, done) {
   if (busy.value) return false
   busy.value = key
@@ -47,7 +78,12 @@ async function run(key, task, done) {
 async function write() {
   if (!draft.value.trim()) { draftError.value = tr('인증 내용을 입력해 주세요.'); return }
   draftError.value = ''
-  if (await run('post', () => communityClient.createPost(id.value, draft.value.trim()), tr('인증 글을 남겼어요.'))) { draft.value = ''; await loadPosts() }
+  const body = draft.value.trim()
+  const left = (data) => unsent({ ...data, draft: data.draft.trim() === body ? '' : data.draft })
+  if (!(await run('post', () => keptDraft.send(() => communityClient.createPost(id.value, body), left), tr('인증 글을 남겼어요.')))) return
+  // 보내는 동안 더 적은 글은 남긴다
+  if (draft.value.trim() === body) draft.value = ''
+  await loadPosts()
 }
 async function toggleLike(post) {
   if (await run('like:' + post.id, () => communityClient.like(id.value, post.id, !post.liked))) await loadPosts()
@@ -88,14 +124,18 @@ async function block(author) {
 async function toggleComments(post) {
   if (open[post.id]) { delete open[post.id]; return }
   open[post.id] = { status: 'loading', items: [] }
+  await loadComments(post)
+}
+async function loadComments(post) {
   try { open[post.id] = { status: 'ready', items: await communityClient.comments(id.value, post.id) } } catch { open[post.id] = { status: 'error', items: [] } }
 }
 async function reply(post) {
   const text = (replies[post.id] ?? '').trim()
   if (!text) return
-  if (await run('comment:' + post.id, () => communityClient.comment(id.value, post.id, text))) {
-    replies[post.id] = ''
-    open[post.id] = { status: 'ready', items: await communityClient.comments(id.value, post.id) }
+  const left = (data) => unsent({ ...data, replies: data.replies.filter((each) => each.id !== post.id || each.text.trim() !== text) })
+  if (await run('comment:' + post.id, () => keptDraft.send(() => communityClient.comment(id.value, post.id, text), left))) {
+    if (replies[post.id]?.trim() === text) replies[post.id] = ''
+    await loadComments(post)
     await loadPosts()
   }
 }
@@ -117,6 +157,7 @@ const canDelete = (post) => post.authorId === session.userId || isOwner.value
       <div class="empty-state" role="status"><p>{{ tr('게시판 글은 회원만 볼 수 있어요. 커뮤니티 홈에서 가입하면 글을 보고 남길 수 있어요.') }}</p><button type="button" class="button-secondary" @click="router.push({ path: '/community/home', query: { id } })">{{ tr('커뮤니티 홈으로') }}</button></div>
     </section>
     <template v-else>
+      <KeptNotice :draft="keptDraft" />
       <form class="card board-compose" @submit.prevent="write">
         <label class="input-field">{{ tr('오늘의 인증') }}<textarea v-model="draft" maxlength="20000" rows="3" :placeholder="tr('오늘 한 일을 남겨 보세요')" :aria-invalid="draftError ? 'true' : undefined" :aria-describedby="draftHelp"></textarea><span :id="draftHelp" class="input-field-help" :data-state="draftError ? 'error' : undefined">{{ draftError || tr('회원에게만 보여요.') }}</span></label>
         <button type="submit" class="primary" :disabled="busy === 'post'" :aria-busy="busy === 'post' ? 'true' : undefined">{{ busy === 'post' ? tr('남기는 중') : tr('인증 남기기') }}</button>

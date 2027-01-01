@@ -224,7 +224,7 @@ public class SupportScreenshots {
         return image;
     }
 
-    /** 화소만 옮겨 적는다. 촬영 정보·글·색 프로필 같은 부가 정보는 넘기지 않는다(색은 읽을 때 sRGB로 바뀐다). */
+    /** 화소만 옮겨 적는다. 촬영 정보·글·색 프로필 같은 부가 정보는 넘기지 않는다(JPEG의 색은 읽을 때 sRGB로 바뀌고, PNG의 색 프로필은 버린다). */
     static void encode(BufferedImage image, String mediaType, ByteArrayOutputStream bytes) throws IOException {
         var writer = ImageIO.getImageWritersByMIMEType(mediaType).next();
         try (var output = new StoredSizeOutput(bytes)) {

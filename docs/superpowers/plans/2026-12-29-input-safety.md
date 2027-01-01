@@ -36,7 +36,7 @@
 ## 계획에서 정한 것(설계에 없거나 코드에 맞춘 값)
 
 1. **서버 날짜 검사:** `date`는 `RecurrenceRule.plannedDates`에 있는 날이고 그보다 앞선 회차가 하나 이상 있어야 한다. 화면의 `splitRecurrence`와 같은 계산이라 쉬는 날(skip)로 정한 회차도 API는 받는다(화면은 그 회차를 열지 못한다). 앞선 회차는 원본 시작일부터 `min(date 전날, 시작일 + 100주)`까지만 센다. 매일·매월·매년 반복은 시작일이 첫 회차이고, 매주 반복의 첫 회차는 시작일에서 99주와 며칠 안에 나오기 때문이다.
-2. **나누는 날짜를 바꿔 다시 저장한 경우:** 처음 요청의 결과를 먼저 확인한 뒤, 뒷부분을 고치지 않고 지금 입력으로 새 나누기 요청을 보낸다. 처음 요청이 반영돼 있었다면 원본 `version`이 달라 409가 되고 비교 화면으로 간다. 내용만 바꿨으면 설계대로 뒷부분을 `PUT`으로 맞춘다.
+2. **나누는 날짜가 달라졌거나 편집 창을 닫았다 다시 연 뒤에 저장한 경우(DEC-435, 추천안 적용, 사용자 확인 전):** 처음 요청을 다시 보내지 않고 잊은 뒤, 지금 입력을 새 키로 보낸다. 처음 요청이 반영돼 있었다면 원본 `version`이 달라 409가 되고 비교 화면으로 간다. 같은 날짜로 창을 연 채 내용만 바꿨으면 설계대로 처음 키를 먼저 보내고 뒷부분을 `PUT`으로 맞춘다. 받은 뒷부분의 `version`이 1이 아니고 이 창이 보낸 `PUT`의 결과도 아니면 `PUT`하지 않고 비교 화면으로 간다.
 3. **처음 요청을 다시 보내 409를 받은 경우:** 지금 창의 기준 `version`이 처음 본문의 `version`과 같으면 비교 화면을 보인다. 이미 비교 화면에서 최신 기준을 골랐으면(다르면) 처음 요청을 잊고 새 키로 지금 입력을 보낸다.
 4. **같은 키의 답에서 `tail`이 `null`인 경우:** 입력이 처음과 같으면 저장된 것으로 끝내고 목록을 다시 읽는다. 입력을 고쳤으면 입력을 남기고 저장 실패로 알린다.
 5. **"처음 키·본문 먼저"는 도우미 하나로 만든다**(`FE/features/records/resend.mjs`). 나누기와 6.4-9의 생성이 함께 쓴다. 일정 템플릿의 `applyTemplate`은 규칙이 조금 달라 고치지 않는다.
@@ -158,21 +158,25 @@
 
 ```js
 // resend.mjs — 결과를 모르는 생성의 키·본문을 자리(slot)별로 기억하고, 다음 저장 때 그것부터 다시 보낸다
-createResender({ newKey = uuid }) → {
-  run(slot, body, { send, amend, same, forget }), // send(body, key) → 결과, amend(결과, body) → 고친 결과
-  pending(slot, body),  // { key, body, edited, unsure } | null. 보관(Task 5)의 sent로 쓴다. 보내는 중에도 돌려준다
-                        // edited: 지금 본문(body)이 보낸 본문과 다름, unsure: 이 키의 결과를 모른 적이 있음
+createResender(toBody, { newKey = uuid }) → {   // toBody는 저장소의 것(store.toBody). 화면 값과 서버 기록을 같은 요청 본문 모양으로 바꿔 견준다
+  run(slot, body, { send, amend, forget, fresh, record }), // send(body, key) → 결과, amend(결과, body) → 고친 결과
+                        // fresh(처음 본문, 지금 본문)가 참이면 처음 것을 다시 보내지 않고 새 키로 지금 본문을 보낸다
+                        // record(결과, 지금 본문)는 결과에서 만든 기록을 꺼낸다(기본은 결과 그대로). 만든 뒤 다른 곳에서 바뀐 기록이면 amend하지 않고 잊은 뒤 changed를 단 실패를 던진다
+  pending(slot, body),  // { key, body, edited, unsure, tried } | null. 보관(Task 5)의 sent로 쓴다. 보내는 중에도 돌려준다
+                        // edited: 지금 본문(body)이 보낸 본문과 다름, unsure: 이 키의 결과를 모른 적이 있음, tried: 반영됐을 수 있는 amend의 본문들
   restore(slot, sent),  // 보관했던 것을 되돌린다
   clear(slot),
 }
 // scheduleStore
 split(record, head, tailFields, date) → { original, tail }   // 로그아웃 상태는 지금처럼 이 브라우저 목록에서 나눈다
 pendingSplit(id, body) / restoreSplit(id, sent)
+forgetSplit(id)         // 편집 창을 새로 열 때 부른다. 보관한 것을 채울 때는 창을 연 뒤에 restoreSplit을 부른다
 ```
 
 동작
 
-- `run`: 기억한 것이 없으면 새 키와 본문을 **보내기 전에** 자리에 적고 `send`한다. 성공하거나 확실히 거절되면(4xx) 지우고, 결과를 모르면(시간 초과·끊김·5xx) `unsure`로 남긴다. `unsure`인 것이 있으면 처음 키·본문을 먼저 보낸다. 성공했고 본문이 같으면 끝, 다르면 `amend`. 400·404면 잊고 새 키로 지금 본문을 보낸다. 그 밖의 실패(401·429·끊김)는 처음 결과를 여전히 모르므로 `unsure`인 채로 계속 기억한다. `amend`가 실패하면 기억을 남기고 다음에도 `amend`까지 한다.
+- `run`: 기억한 것이 없으면 새 키와 본문을 **보내기 전에** 자리에 적고 `send`한다. 성공하거나 확실히 거절되면(4xx) 지우고, 결과를 모르면(시간 초과·끊김·5xx) `unsure`로 남긴다. `unsure`인 것이 있으면 처음 키·본문을 먼저 보낸다. 성공했고 본문이 같으면 끝, 다르면 `amend`(받은 기록이 만든 뒤 다른 곳에서 바뀌었으면 하지 않는다). 400·404면 잊고 새 키로 지금 본문을 보낸다. 그 밖의 실패(401·429·끊김)는 처음 결과를 여전히 모르므로 `unsure`인 채로 계속 기억한다. `amend`가 실패하면 기억을 남기고 다음에도 `amend`까지 한다.
+- 견주기: 제목·이름의 앞뒤 공백과 빈 값(`''`·`null`·없음)의 차이는 같은 것으로 본다(서버가 저장하며 다듬는다). 본문에 아예 없는 칸은 서버가 채우므로 보지 않는다. 칸은 있고 값이 `undefined`면 비운 것으로 보고 견주므로, 서버가 채우는 칸(메모 `date`, 할 일 `durationMin`)은 본문에 넣지 않는다. 결과를 모르는 `amend`의 본문은 모두 기억하고, 거절된 것은 뺀다.
 - 나누기는 `recordClient`의 새 메서드 `split(record, body, { idempotencyKey })`로 보낸다. `create`와 `split`은 키를 붙여 보내는 내부 함수 하나를 함께 쓴다(Task 5가 그 자리에 `settleKept`를 넣는다).
 - 나누기의 409와 날짜 변경, `tail: null`은 '계획에서 정한 것' 2~4를 따른다. 본문 비교는 `date`와 `tail`로 한다(`version`은 목록을 다시 읽으면 달라진다).
 - 나누기의 404는 원본을 다시 읽어 없을 때만 `notFound`다. 있거나 읽지 못하면, 그리고 405면 `server`다.
@@ -238,29 +242,34 @@ setupKept({ storage, now, persistent }) // 시험용. 기본은 웹 sessionStora
 keptAccount(userId)            // 기한 지난 것을 지우고, 다른 계정의 것이면 모두 지운 뒤 account를 바꾼다.
                                // 빈 userId(로그인 끝)는 다른 계정이 아니다. account만 비우고 보관분은 둔다
 registerKept(source) → 해제     // { key(), path(), label(), read() } — read()는 손대지 않았으면 null, 아니면 { data, base, sent, maybeSaved }
-collectKept(userId)            // 등록된 화면을 하나씩 동기로 모은다. 던지지 않는다. 하나라도 담지 못하면 notices.missed
+collectKept(userId)            // 등록된 화면을 하나씩 동기로 모은다. 던지지 않는다. 하나라도 담지 못하면(표에 이름이 없거나 남는 칸이 없을 때 포함) notices.missed
 takeKept(key)                  // 같은 계정으로 로그인했을 때만 준다. 지우지 않는다
-openKept(key)                  // 줄의 `열기`. 이 항목을 채우라고 적어 둔다. 그 뒤 항목의 path로 옮긴다
+openKept(key)                  // 이 항목을 채우라고 적어 두고 항목의 path를 돌려준다. 화면은 직접 부르지 않고 openWaiting을 쓴다
 dropKept(key) / discardKept(userId) / settleKept(idempotencyKey, startedAt)
 keptPath()                     // 가장 최근 항목의 주소. 없으면 ''
 
 // useKeptDraft.mjs — 화면용 도우미 하나
+openWaiting(key, router)       // 줄의 `열기`. 항목의 화면으로 옮긴 뒤 채운다. 버릴지는 한 번만 묻고, 옮기지 못했으면 열지 않는다
 useKeptDraft(name, {
   id,        // () => 기록 ID. 새 입력이면 null — 창마다 임시 ID를 만들어 `이름:new:<임시 ID>`로 구분한다.
              // 편집 창이 닫혀 있으면 undefined — 등록하지 않고, 채울 항목만 찾는다
   path, label, read,
   ready,     // () => 지금 계정의 불러오기가 끝나 채울 수 있는가
   fill,      // (entry) => true | 'gone'. 창을 열어야 하는 화면은 여기서 연다
+             // 다른 글이 적힌 화면에서도 `열기` 뒤 버리기를 고르면 불리므로 담는 칸을 모두 덮어 채운다
   guard,     // true면 나가기·새로 고침 확인을 이 도우미가 단다(확인이 없는 화면)
 }) → {
+  slot,                        // ref. 새 입력의 임시 ID. createResender의 자리로 `slot.value`를 쓴다.
+                               // 저장 성공, 버리기, 로그인이 끝나 비워진 때 새로 만들고, 새 입력을 채울 때는 fill보다 먼저 이어받는다
   restored, maybeSaved,        // 채움 안내에 쓴다
   begin(sent) → finish(result),// 저장을 보낼 때 부른다. result는 'saved' | 'refused' | 'unknown'
-  discard(),                   // 버리기, 나가기 확인의 버리기
-  wasKept(),                   // 이 화면이 적던 것이 보관됐는가. 나가기 확인과 lostDraft를 건너뛸 때 본다
+  discard(),                   // 버리기, 나가기 확인의 버리기. 로그인한 계정의 것이고 이 화면에 채웠거나 이 화면에서 보관한 항목만 지운다
+  wasKept(),                   // 로그인이 끝난 뒤, 지금 적힌 것이 보관한 것과 같거나 적힌 것이 없는가. 이어 적었으면 거짓이다
+                               // 나가기 확인과 lostDraft를 건너뛸 때 본다
 }
 ```
 
-세션이 부르는 자리(이 넷뿐이다)
+세션이 부르는 자리(이 다섯뿐이다)
 
 | 자리 | 부르는 것 |
 |---|---|
@@ -268,6 +277,7 @@ useKeptDraft(name, {
 | `refresh()`가 거절로 끝나 로그인을 끝내는 갈래, `clearSession()` 바로 앞(`ending`이면 부르지 않는다) | `collectKept(userId)` |
 | `finishSession()`의 `leave`(창을 닫으며 끝낼 때 포함) | `discardKept(userId)` |
 | `authChannel.onmessage`의 맨 앞, `userId` 검사보다 먼저. `type`이 `logout`이면 | `discardKept(data.userId)` |
+| `logoutEverywhere()`가 끝났을 때 로그인이 먼저 끝나 있고 그사이 다시 로그인하지 않았으면 | `discardKept(누른 계정)` |
 
 - `withdrawal.mjs`는 탈퇴 신청이 받아들여지면 `discardKept(session.userId)`를 부른다.
 - `recordClient`의 키를 붙여 보내는 함수(`create`·`split`이 함께 쓴다)는 요청이 성공하면 답을 돌려주기 전에 `settleKept(키, 보낸 시각)`을 부른다.
@@ -277,7 +287,7 @@ useKeptDraft(name, {
 - 거르기는 `keptDrafts`가 한 곳에서 한다. `data`와 `base`는 둘 다 `KEPT_FIELDS`의 칸(과 `id`·`version`)만 남긴다. `sent.body`는 한 글자도 바꾸지 않는다(바꾸면 같은 키의 다른 내용이 되어 거절된다). 대신 `sent.body`에 금지 칸이 있으면 그 항목을 담지 않고 `missed`를 켠다.
 - `[account, ready(), key, 열기로 고른 항목]`이 바뀔 때마다 본다. 처음 만들어질 때만 보지 않는다. 로그인 뒤 화면이 다시 만들어지지 않아도 채운다.
 - 찾는 순서: `열기`로 고른 항목 → 기록 ID가 있으면 그 항목, 새 입력이면 이 창의 임시 ID → 창이 닫혀 있거나(`undefined`) 새 입력이면 이름과 주소가 같은 항목이 하나뿐일 때 그 항목. 여럿이면 채우지 않고 줄로 둔다. 창이 닫혀 있으면 `fill(entry)`가 그 기록의 창을 열고 채운다.
-- 이미 손댄 화면은 덮어 채우지 않는다. 채운 뒤에도 항목은 남고, `begin()`의 계정과 보관분의 계정이 같은 저장 성공, `discard()`, 기한 경과 때만 지운다.
+- 이미 손댄 화면은 덮어 채우지 않는다. `열기`로 고른 항목이면 지금 입력을 버릴지 묻고 채운다. 채운 뒤에도 항목은 남고, `begin()`의 계정과 보관분의 계정이 같은 저장 성공, `discard()`, 기한 경과 때만 지운다. 저장 성공과 `discard()`는 이 화면에 채운 항목과, 로그인이 끝날 때 이 화면에서 보관한 뒤 비우지 않은 항목(저장은 보낸 뒤에 같은 내용으로 보관된 항목도)만 지운다.
 - 채운 화면은 옛 `version`이나 기준값을 그대로 쓴다. `sent`가 있으면 Task 3의 `restore`로 되돌려 처음 키·본문이 먼저 나간다.
 
 - [ ] **Step 1: 실패하는 시험을 쓴다**(`kept-drafts.test.mjs`).
@@ -513,7 +523,7 @@ useKeptDraft(name, {
 ### Task 18: 전체 검증과 문서
 
 **Files:**
-- Modify: `docs/design/12-decisions-and-open-issues.md`(DEC-338~343 상태), `docs/releases/backlog.md`(IMP-072 (4)(5), IMP-076 (3), IMP-080 ②⑱, IMP-125의 해당 부분), `docs/superpowers/specs/2026-12-29-input-safety-design.md`(상태 줄과 '계획에서 정한 것' 연결), `docs/dev-docs/07-테스트-시나리오-및-결과서.md`(새 RUN), `docs/dev-docs/13-사용자-매뉴얼.md`(만료 뒤 다시 채우기, 1시간·같은 계정)
+- Modify: `docs/design/12-decisions-and-open-issues.md`(DEC-338~343 상태, DEC-435), `docs/releases/backlog.md`(IMP-072 (4)(5), IMP-076 (3), IMP-080 ②⑱, IMP-125의 해당 부분), `docs/superpowers/specs/2026-12-29-input-safety-design.md`(상태 줄과 '계획에서 정한 것' 연결), `docs/dev-docs/07-테스트-시나리오-및-결과서.md`(새 RUN), `docs/dev-docs/13-사용자-매뉴얼.md`(만료 뒤 다시 채우기, 1시간·같은 계정)
 - Create: `docs/agent/records/2026-12-29-입력-보호/`(plan·checklist·context-notes·verification, `python scripts/start_task.py`)
 
 - [ ] **Step 1:** 백엔드 전체 시험, 프런트엔드 전체 시험, `npm run build:web`, `npm run build:admin`, API 계약 `--check`, `npm run docs:api` 뒤 변경 없음, `python -B scripts/verify_agent_kit.py`, `python scripts/docs/verify_documentation.py`. 명령·종료 코드·결과를 `verification.md`에 적는다.

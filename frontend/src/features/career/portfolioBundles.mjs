@@ -119,6 +119,7 @@ export function createBundleEditor({ store, items, ready, owner }) {
   function dismiss(entry) { kept.value = kept.value.filter((other) => other !== entry) }
   function dismissDelete(id) { delete deleteErrors.value[id] }
   const bodyOf = (draft) => ({ title: draft.title.trim(), purpose: draft.purpose, itemIds: [...draft.itemIds] })
+  /** 보낸 결과({ ok, error })를 돌려준다. 보내지 않았으면 없다. */
   async function save() {
     const current = editor.value
     if (!canSave.value || busy.value || store.isPending(current.base)) return
@@ -131,7 +132,7 @@ export function createBundleEditor({ store, items, ready, owner }) {
     sending.value = current
     const result = await current.saving.run(() => (base ? store.update(base, values) : store.create(values).catch(rejectCreate)))
     // 그사이 계정이 바뀌어 비웠으면 결과를 버린다
-    if (sending.value !== current) return
+    if (sending.value !== current) return result
     sending.value = null
     if (result.ok) {
       dismiss(current)
@@ -140,15 +141,16 @@ export function createBundleEditor({ store, items, ready, owner }) {
       kept.value = kept.value.filter((entry) => entry.base?.id !== base?.id || JSON.stringify(bodyOf(entry.draft)) !== JSON.stringify(values))
       if (editor.value === current) editor.value = null
       saved.value = values.title
-      return
+      return result
     }
     if (result.error.kind === 'conflict') current.conflict = { latest: { ...result.error.latest } }
     if (!kept.value.includes(current)) kept.value.push(current)
+    return result
   }
   function keepMine() {
     editor.value.base = { ...editor.value.conflict.latest }
     editor.value.conflict = null
-    save()
+    return save()
   }
   /** 실패해도 던지지 않고 deleteErrors에 남긴다. */
   async function remove(bundle) {

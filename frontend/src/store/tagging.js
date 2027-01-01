@@ -22,6 +22,10 @@ export function parseTags(text) {
   return [...new Set(found)]
 }
 
+/** 메모가 '할일 후보'인가. 표시를 켰거나 제목·본문에 #할일·#todo가 있다(서버 알림 조건과 같다). */
+export const isTaskCandidate = (memo) => memo?.actionable === true
+  || [memo?.title, memo?.body].some((text) => parseTags(text).some((tag) => tag === '할일' || tag === 'todo'))
+
 /** 실제 존재하는(차단되지 않은) 사용자만 멘션으로 인정한다 */
 export function parseMentions(text) {
   const names = [myName.value, ...contacts.value.filter((c) => !isBlocked(c.id)).map((c) => c.name)]

@@ -93,9 +93,9 @@ test('버그 제보를 고르면 안내와 placeholder가 "무엇을 하다가 �
   for (const id of ids) { const r = await renderBody(id); assert.ok(r.hintId && r.describedby === r.hintId, `${id}: textarea가 안내와 연결됨`) }
 })
 
-test('안내가 본문을 채우거나 전송 형식을 바꾸지 않는다: 본문은 body 한 칸이고 보내는 키는 제목·내용·유형뿐이다', () => {
+test('안내가 본문을 채우거나 전송 형식을 바꾸지 않는다: 본문은 body 한 칸이고 초안은 제목·내용·유형·정보 스위치뿐이다', () => {
   assert.equal([...VIEW.matchAll(/<textarea/g)].length, 1)
-  assert.deepEqual(Object.keys(emptyDraft()).sort(), ['body', 'category', 'title'])
+  assert.deepEqual(Object.keys(emptyDraft()).sort(), ['body', 'category', 'includeInfo', 'title'])
   assert.doesNotMatch(VIEW, /draft\.value\.body\s*=|draft\.body\s*=/)
   // 스크립트 쪽 연결(SSR이 그리지 못하는 부분)은 소스 줄이 정확히 한 번 있는지만 본다. 줄을 지우거나 바꾸면 여기서 실패한다.
   const once = (re) => assert.equal(VIEW.match(new RegExp(re.source, 'g'))?.length, 1, `SettingsSupportView 스크립트에 ${re} 줄이 정확히 한 번 있어야 함`)

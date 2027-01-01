@@ -7,7 +7,7 @@ import { tr } from '../../store/locale'
 </script>
 
 <template>
-  <TbStateView v-if="!session.userId" state="login" :title="tr('로그인하면 업무 히스토리를 볼 수 있어요')" :body="tr('업무 내용은 계정에만 저장하고 이 브라우저에는 두지 않아요.')" :action="{ label: tr('로그인'), to: '/auth/login' }" />
+  <TbStateView v-if="!session.userId" state="login" :title="tr('로그인하면 업무 히스토리를 볼 수 있어요')" :action="{ label: tr('로그인'), to: '/auth/login' }" />
   <!-- 계정이 바뀌면 새로 만들어 앞 계정의 내용이 남지 않는다 -->
   <WorkHistoryPanel v-else :key="session.userId" />
 </template>

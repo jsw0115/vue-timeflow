@@ -7,24 +7,71 @@ export const KEPT_KEY = 'timeflow.kept.v1', KEPT_MS = 3_600_000, KEPT_MAX = 200_
  * 화면 이름 → 담는 칸. 여기에 없는 칸은 담기지 않는다. 화면을 붙일 때 자기 줄을 더한다.
  * 비밀번호·인증 코드·토큰·전화번호·이메일·파일 칸은 넣지 않는다. 목록·객체로 든 값은 화면의 read()가 필요한 칸만 골라 넣는다.
  */
-export const KEPT_FIELDS = {}
+export const KEPT_FIELDS = {
+  diary: ['title', 'date', 'body', 'tags', 'mood'],
+  task: ['title', 'body', 'date', 'dueTime', 'category', 'priority', 'subtasks'],
+  dday: ['title', 'body', 'date', 'category'],
+  // inputs는 수정 범위마다의 입력이다. 안의 칸은 화면이 scheduleStore의 FIELDS로 고른다
+  event: ['scope', 'occurrence', 'inputs'],
+  memo: ['title', 'body'],
+  routine: ['title', 'body', 'category', 'startDate', 'time', 'duration', 'days', 'goalCount', 'goalUnit', 'notify', 'reminderMinutes', 'recurrence'],
+  // drafts는 종류마다의 입력이다. 안의 칸은 화면이 makePostDraft의 것만 고른다
+  composer: ['kind', 'drafts'],
+  capture: ['kind', 'text', 'chosenTime'],
+  profile: ['nickname'],
+  worklog: ['date', 'startTime', 'endTime', 'items', 'split', 'shares', 'features'],
+  // current부터는 기록마다의 { draft, version }이다. 고친 것만 담는다
+  workreport: ['monday', 'text', 'own', 'current', 'next', 'template', 'rates', 'categories', 'defects'],
+  workrecord: ['title', 'body', 'type', 'owner', 'projectId', 'status', 'startDate', 'endDate', 'startTime', 'endTime', 'half', 'leaveDays', 'location', 'partner', 'transport', 'expense', 'booking', 'approval', 'claim', 'fromCompany', 'toCompany', 'role', 'handover'],
+  wbs: ['title', 'body', 'md', 'owner', 'progress', 'startDate', 'endDate', 'parentId'],
+  wiki: ['title', 'body', 'space', 'parentId'],
+  plannertemplate: ['title', 'color', 'blockText'],
+  projectreport: ['projectId', 'period', 'range', 'text'],
+  // adding은 추가 창에 적던 항목이다
+  labor: ['items', 'adding'],
+  // 연락처 칸은 담지 않는다
+  handover: ['title', 'receiver', 'from', 'to', 'includeIds', 'pending', 'cautions'],
+  // 이메일과 전화번호는 담지 않는다. 채울 때 불러온 값을 그대로 둔다
+  resume: ['name', 'headline', 'years', 'skills', 'education', 'template', 'hiddenSections', 'careerIds', 'activityIds', 'portfolioIds', 'certificates', 'languages', 'awards', 'links', 'linksText'],
+  coverletter: ['title', 'motivation', 'competency', 'problemSolving', 'collaboration', 'growth'],
+  careerproject: ['title', 'period', 'role', 'company', 'stack', 'achievementsText', 'employmentType', 'department', 'startDate', 'endDate', 'employmentStatus', 'duties'],
+  portfolioitem: ['title', 'body', 'kind', 'role', 'stack', 'problem', 'process', 'outcome', 'contribution', 'linksText', 'activityIds', 'experienceId'],
+  portfoliobundle: ['title', 'purpose', 'itemIds'],
+  docversion: ['document', 'label', 'note', 'language'],
+  careeractivity: ['title', 'activityType', 'date', 'endDate', 'experienceId', 'role', 'skillsText', 'achievementsText', 'linksText', 'body'],
+  // replies는 댓글을 쓰던 글마다의 { id, text }다
+  communitypost: ['draft', 'replies'],
+  challenge: ['title', 'desc', 'startDate', 'days', 'verify', 'minMinutes', 'useWindow', 'windowStart', 'windowEnd', 'openRecords'],
+  joinrequest: ['message'],
+  communitycreate: ['title', 'category', 'intro', 'capacity', 'deadline', 'visibility', 'joinPolicy'],
+  sharegroup: ['title', 'description'],
+  teamresult: ['title', 'kind', 'linksText', 'body', 'stack', 'problem', 'process', 'outcome'],
+  support: ['title', 'body', 'category', 'includeInfo'],
+  // 방마다 하나다. pending은 보냈는지 모르는 메시지의 { clientMessageId, body, mentionUserIds }다
+  chat: ['roomId', 'draft', 'mentionIds', 'pending'],
+  mentorpost: ['kind', 'title', 'body', 'topic', 'jobGroup', 'anonymous'],
+  // editing은 고치던 답글의 { id, body, version }, lost는 쓸 자리가 없어져 화면에 옮겨 둔 글이다
+  mentorreply: ['kind', 'body', 'editing', 'lost'],
+  mentorprofile: ['employment', 'jobSub', 'industry', 'companySize', 'intro', 'topics', 'showCompany', 'showEmployment', 'status'],
+  jobapplication: ['title', 'company', 'status', 'postingUrl', 'employmentType', 'workType', 'salaryRange', 'deadline', 'appliedDate', 'interviewDate', 'body'],
+}
 
 /**
  * account는 지금 로그인한 계정(없으면 ''), userId는 보관분의 계정이다. persistent는 새로 고쳐도 남는 웹인가, filled는 화면에 채운 항목의 key,
- * opening은 `열기`로 고른 항목의 key다. entries는 [{ key, path, label, at, data, base, sent, maybeSaved, gone }]다.
+ * opening은 `열기`로 고른 항목의 key, moving은 그 항목의 화면으로 옮기는 중인가다. entries는 [{ key, path, label, at, data, base, sent, maybeSaved, gone }]다.
  */
-export const kept = reactive({ account: '', userId: '', entries: [], persistent: false, filled: [], opening: '', notices: { missed: false, otherAccount: false, expired: false } })
+export const kept = reactive({ account: '', userId: '', entries: [], persistent: false, filled: [], opening: '', moving: false, notices: { missed: false, otherAccount: false, expired: false } })
 const sources = new Set()
 let storage = null, now = Date.now, timer, collected = new Set()
 
 const copy = (value) => (value == null ? null : JSON.parse(JSON.stringify(value)))
 const isText = (value) => typeof value === 'string'
 const isEntry = (entry) => Boolean(entry) && [entry.key, entry.path, entry.label].every(isText) && Number.isFinite(entry.at) && Boolean(entry.data) && typeof entry.data === 'object'
-const BANNED = ['password', 'code', 'token', 'phone', 'email', 'file']
+const BANNED = /password|passwd|token|phone|mobile|email|secret|code$|^(file|otp|tel)$/
 /** 담지 않는 칸이 값 어디에라도 있는가. phoneNumber·fileIds처럼 낱말로 든 것도 본다. */
 export function hasBanned(value) {
   if (!value || typeof value !== 'object') return false
-  return Object.entries(value).some(([key, inner]) => (!Array.isArray(value) && key.split(/(?=[A-Z])|[^A-Za-z]+/).some((word) => BANNED.includes(word.toLowerCase().replace(/s$/, '')))) || hasBanned(inner))
+  return Object.entries(value).some(([key, inner]) => (!Array.isArray(value) && key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').split(/[^A-Za-z]+/).some((word) => BANNED.test(word.toLowerCase().replace(/s$/, '')))) || hasBanned(inner))
 }
 /** 허용한 칸과 기록의 id·version만 남긴다. */
 function allowed(name, value) {
@@ -65,7 +112,8 @@ function watchClock() {
 function expire() {
   const live = kept.entries.filter((entry) => Math.abs(now() - entry.at) < KEPT_MS)
   if (live.length === kept.entries.length) return watchClock()
-  kept.notices.expired = true
+  // 화면에 채운 글은 화면에 남아 있다
+  if (kept.entries.some((entry) => !live.includes(entry) && !kept.filled.includes(entry.key))) kept.notices.expired = true
   put(live)
 }
 
@@ -78,7 +126,7 @@ export function setupKept({ storage: given = webStorage(), now: clock = Date.now
   let saved = null
   try { saved = JSON.parse(storage?.getItem(KEPT_KEY) ?? 'null') } catch { /* 깨졌거나 읽을 수 없는 값이다 */ }
   const entries = isText(saved?.userId) && saved.userId && Array.isArray(saved.entries) ? saved.entries.filter(isEntry) : []
-  Object.assign(kept, { account: '', userId: entries.length ? saved.userId : '', persistent, filled: [], opening: '', notices: { missed: false, otherAccount: false, expired: false } })
+  Object.assign(kept, { account: '', userId: entries.length ? saved.userId : '', persistent, filled: [], opening: '', moving: false, notices: { missed: false, otherAccount: false, expired: false } })
   put(entries)
   expire()
 }
@@ -95,7 +143,7 @@ export function keptAccount(userId) {
   kept.account = userId || ''
 }
 
-/** 적던 입력을 내놓을 화면을 등록한다. { key(), path(), label(), read() }이고, read()는 손대지 않았으면 null이다. */
+/** 적던 입력을 내놓을 화면을 등록한다. { key(), path(), label(), read() }이고, read()는 손대지 않았으면 null이다. 여러 입력을 쥔 곳은 그 목록을 돌려주는 함수를 등록한다. */
 export function registerKept(source) {
   sources.add(source)
   return () => { sources.delete(source) }
@@ -105,14 +153,22 @@ export function collectKept(userId) {
   collected = new Set()
   if (!userId) return
   let entries = kept.userId === userId ? [...kept.entries] : [], missed = false
-  for (const source of sources) {
+  const each = [...sources].flatMap((source) => {
+    if (typeof source !== 'function') return source
+    try { return source() } catch { missed = true; return [] }
+  })
+  for (const source of each) {
     try {
       const found = source.read()
       if (!found) continue
+      // 일부러 담지 않는 칸에도 적은 글이 있었다
+      if (found.missed) missed = true
       const key = source.key(), name = key.split(':')[0]
-      const entry = { key, path: source.path(), label: source.label(), at: now(), data: allowed(name, found.data), base: allowed(name, found.base), sent: copy(found.sent), maybeSaved: Boolean(found.maybeSaved) }
+      const entry = { key, path: source.path(), label: source.label(), at: now(), data: allowed(name, found.data), base: allowed(name, found.base), sent: copy(found.sent), maybeSaved: Boolean(found.maybeSaved), ...(found.gone && { gone: true }) }
       const next = [...entries.filter((item) => item.key !== key), entry]
-      if (!isEntry(entry) || hasBanned([entry.data, entry.base, entry.sent?.body]) || JSON.stringify(next).length > KEPT_MAX) { missed = true; continue }
+      // 담을 칸이 없으면 보관한 것이 아니다
+      const empty = Object.keys(entry.data).every((field) => field === 'id' || field === 'version')
+      if (!isEntry(entry) || empty || hasBanned([entry.data, entry.base, entry.sent?.body, entry.sent?.tried]) || JSON.stringify(next).length > KEPT_MAX) { missed = true; continue }
       entries = next
       collected.add(key)
     } catch { missed = true }
@@ -146,6 +202,11 @@ export const dropKept = (key) => { if (kept.entries.some((entry) => entry.key ==
 export function changeKept(key, change) {
   const entry = kept.entries.find((item) => item.key === key)
   if (entry) { Object.assign(entry, change); write() }
+}
+/** 채울 기록이나 자리가 없어졌다. 글은 줄로 남긴다. */
+export function goneKept(key) {
+  changeKept(key, { gone: true })
+  if (kept.opening === key) kept.opening = ''
 }
 /** 로그아웃·탈퇴처럼 이 계정의 보관분을 남기지 않을 때 부른다. */
 export function discardKept(userId) {

@@ -144,7 +144,8 @@ test('갓생 리포트: 내 기록으로 점수·지난주 차이·골든타임�
   assert.match(view.text(), /9시에 기록이 가장 많았어요/)
   assert.match(view.text(), /주간 집중 목표는 900분/)
   assert.match(view.text(), /업무 카테고리의 할 일·루틴·집중 시간은 점수에 들어가요/)
-  assert.match(view.text(), /켜 두어도 메일은 오지 않아요/)
+  // 주간 메일 카드는 보이지 않는다(DEC-337)
+  assert.doesNotMatch(view.text(), /메일/)
   assert.doesNotMatch(view.text(), /예시|MVP|12일 연속|82/)
   // 뱃지는 고른 기간으로 판단한다. 이번 주: 3일 연속·아침형(모두 9~11시), 놓친 루틴이 있어 모두 완료는 아니다
   assert.match(view.text(), /획득 뱃지 2\/3/)

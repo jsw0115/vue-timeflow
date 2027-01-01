@@ -214,11 +214,13 @@ async function finishSession() {
     if (inApp || onDesktop) await withTimeout(() => erased, 'POST', APP_STORE_WAIT_MS).catch(() => {})
   }
 }
+/** 이 계정에서 스스로 로그아웃했다고 다른 창에 알린다. */
+export const announceSignOut = (userId) => authChannel?.postMessage({ type: 'logout', userId })
 export async function logout() {
   const userId = session.userId
   ownSignOut.active = true
   try { await endSession() }
-  finally { ownSignOut.active = false; authChannel?.postMessage({ type: 'logout', userId }) }
+  finally { ownSignOut.active = false; announceSignOut(userId) }
 }
 /**
  * 부른 쪽은 30초까지만 기다리지만 갱신은 끊지 않고, 늦게 온 토큰도 저장한다. 서버가 이미 새 토큰을 줬는데 버리면 옛 토큰은 폐기돼 다음 갱신이 401을 받는다(IMP-062 (2)).

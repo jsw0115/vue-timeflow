@@ -3,7 +3,10 @@
 import { computed, onMounted, ref } from 'vue'
 import DocumentVersionViewer from './DocumentVersionViewer.vue'
 import DocumentVersionCompare from './DocumentVersionCompare.vue'
+import KeptNotice from './KeptNotice.vue'
 import { apiRequest } from '../features/auth/apiRequest.js'
+import { saveResult } from '../features/records/resend.mjs'
+import { useKeptDraft } from '../features/records/useKeptDraft.mjs'
 import { LANGUAGES, MAX_VERSIONS, createDocumentVersionClient, languageLabel, documentLabel, savedAt, versionErrorText, versionName as plainName } from '../features/career/documentVersions.mjs'
 import { tr } from '../store/locale'
 import { tbConfirm } from '../design-system/components/tbConfirm.js'
@@ -32,15 +35,33 @@ async function load() {
   try { versions.value = (await client.list(props.document)) ?? []; status.value = 'ready'; resetCompare() } catch (error) { status.value = 'error'; message.value = versionErrorText(error) }
 }
 onMounted(load)
+function clearForm() { label.value = ''; note.value = ''; language.value = 'ko' }
+// 로그인이 만료되면 적던 칸을 보관했다가 같은 계정으로 다시 로그인하면 그 문서의 칸에 채운다(DEC-341~343)
+const TAB = { 'cover-letter': 'cover' }
+const keptDraft = useKeptDraft('docversion', {
+  id: () => null,
+  path: () => '/work/career?tab=' + (TAB[props.document] ?? props.document),
+  label: () => label.value.trim() || tr('{name} 버전', { name: name.value }),
+  read: () => (label.value || note.value || language.value !== 'ko' ? { data: { document: props.document, label: label.value, note: note.value, language: language.value } } : null),
+  fill({ data }) {
+    if (data.document !== props.document) return
+    label.value = data.label; note.value = data.note; language.value = data.language
+    return true
+  },
+  clear: clearForm,
+  guard: true,
+})
 async function save() {
   busy.value = true; message.value = ''; announce.value = ''
+  const finish = keptDraft.begin()
   try {
     const created = await client.create(props.document, { label: label.value, note: note.value, language: language.value })
+    finish('saved')
     // 언어도 기본값(한국어)으로 되돌려, 다음 버전이 모르는 사이 영어로 남지 않게 한다
-    label.value = ''; note.value = ''; language.value = 'ko'
+    clearForm()
     announce.value = tr('‘{name}’ 버전을 저장했어요.', { name: versionName(created) })
     await load()
-  } catch (error) { message.value = versionErrorText(error) } finally { busy.value = false }
+  } catch (error) { finish(saveResult(error)); message.value = versionErrorText(error) } finally { busy.value = false }
 }
 async function remove(version) {
   if (!(await tbConfirm({
@@ -59,6 +80,7 @@ async function remove(version) {
     <h3 :id="'versions-' + document">{{ tr('{name} 버전', { name }) }} <span class="figure">{{ versions.length }}/{{ MAX_VERSIONS }}</span></h3>
     <p class="input-field-help">{{ tr('지금 저장된 {name} 내용을 그대로 고정해 둬요. 나중에 고쳐도 저장한 버전은 바뀌지 않고, 지원 기록에 제출본으로 연결할 수 있어요. 저장하지 않은 수정은 버전에 들어가지 않아요.', { name }) }}</p>
     <p class="input-field-help">{{ tr('영어본은 지금 문서를 영어로 고쳐 저장한 뒤 언어를 \'영어\'로 골라 버전으로 남겨요. 한국어 원문은 그 전에 한국어 버전으로 남겨 두면 덮어써도 버전에 그대로 있어요.') }}</p>
+    <KeptNotice :draft="keptDraft" />
     <div class="version-form">
       <label>{{ tr('버전 이름(선택)') }}<input v-model="label" maxlength="100" :placeholder="tr('예: 가나다 제출용')" /></label>
       <label>{{ tr('바뀐 점(선택)') }}<input v-model="note" maxlength="500" :placeholder="tr('예: 성과 문장 수정')" /></label>

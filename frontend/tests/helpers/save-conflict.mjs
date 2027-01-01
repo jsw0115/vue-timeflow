@@ -1,6 +1,7 @@
 // 저장 충돌 시험 도구: version을 검사하는 가짜 서버와 화면 스크립트 실행기.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { createSender, saveResult } from '../../src/features/records/resend.mjs'
 
 const src = fileURLToPath(new URL('../../src/', import.meta.url))
 export const read = (file) => readFileSync(src + file, 'utf8')
@@ -59,7 +60,9 @@ export function fakeServer(rows) {
  * 화면의 <script setup>을 import만 빼고 그대로 실행한다. 돌려준 함수로 안의 이름을 읽는다.
  * new Function·eval에는 저장소 안의 화면 소스와 시험이 넘긴 이름만 들어간다(시험 전용, 외부 입력 없음).
  */
-export function runScript(file, deps) {
+export function runScript(file, more) {
+  // 만료 뒤 다시 채우기는 kept-*.test.mjs가 실제 화면으로 본다
+  const deps = { createSender, saveResult, refillEditor: () => 'gone', editMade: () => {}, useKeptDraft: () => ({ slot: { value: 'slot' }, begin: () => () => {}, discard() {} }), ...more }
   const script = read(file).match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import\b[\s\S]*?from\s+'[^']+';?[ \t]*$/gm, '')
   return new Function(...Object.keys(deps), `${script}\nreturn (wanted) => eval(wanted)`)(...Object.values(deps))
 }

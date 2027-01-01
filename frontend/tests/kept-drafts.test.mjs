@@ -65,18 +65,19 @@ function mountRoutes(router) {
 /** 제목·본문을 적는 화면. 새 입력(id 없음)은 같은 키로 다시 보내고, 있는 기록은 version으로 고친다. */
 async function screen({ closed = false, id = closed ? undefined : null, path = '/notes', name = 'note', guard = false, ready = true, plain = false, send = async () => ({ id: 'n1', version: 1 }), amend = async (row) => row, exists = () => true, classify = (error) => resend.saveResult(error, { keyed: !plain }) } = {}) {
   const state = reactive({ id, ready, title: '', body: '', extra: '', version: 3, sentTo: [], fills: 0 })
-  const sender = resend.createResender(), slot = 'slot'
+  const sender = resend.createResender((body) => body)
   let kept
+  const slot = () => kept?.slot.value ?? 'slot'
   const body = () => ({ title: state.title, body: state.body })
   const draft = () => {
     kept = helper.useKeptDraft(name, {
       id: () => state.id, path: () => path, label: () => state.title || '제목 없음', ready: () => state.ready, guard,
-      read: () => (state.title || state.body ? { data: { ...body(), password: '비밀', extra: state.extra }, base: { version: state.version, title: '원본', email: 'x@y.z' }, sent: plain ? null : sender.pending(slot, body()) } : null),
+      read: () => (state.title || state.body ? { data: { ...body(), password: '비밀', extra: state.extra }, base: { version: state.version, title: '원본', email: 'x@y.z' }, sent: plain ? null : sender.pending(slot(), body()) } : null),
       fill(entry) {
         if (!exists(entry)) return 'gone'
         if (state.id === undefined) state.id = entry.key.includes(':new:') ? null : entry.key.split(':')[1]
         Object.assign(state, { title: entry.data.title, body: entry.data.body, version: entry.base.version })
-        if (entry.sent) sender.restore(slot, entry.sent)
+        if (entry.sent) sender.restore(slot(), entry.sent)
         state.fills++
         return true
       },
@@ -88,9 +89,9 @@ async function screen({ closed = false, id = closed ? undefined : null, path = '
   const real = mountRoutes(router)
   apps.push(real)
   async function save() {
-    const finish = kept.begin(plain ? null : sender.pending(slot, body()))
+    const finish = kept.begin(plain ? null : sender.pending(slot(), body()))
     try {
-      const row = plain ? await send(body()) : await sender.run(slot, body(), { send: async (sent, key) => { state.sentTo.push([key, sent.title]); return send(sent, key) }, amend })
+      const row = plain ? await send(body()) : await sender.run(slot(), body(), { send: async (sent, key) => { state.sentTo.push([key, sent.title]); return send(sent, key) }, amend })
       finish('saved')
       return row
     } catch (error) {
@@ -259,7 +260,7 @@ test('담는 칸은 허용 목록뿐이고 base도 같다. 보낸 본문은 그�
 
 test('허용 목록에는 비밀번호·코드·토큰·전화번호·이메일·파일 칸이 없다', () => {
   for (const [name, fields] of Object.entries(K.KEPT_FIELDS)) assert.equal(K.hasBanned(Object.fromEntries(fields.map((field) => [field, 1]))), false, name)
-  for (const field of ['password', 'newPassword', 'code', 'refreshToken', 'phone', 'phoneNumber', 'email', 'fileIds', 'files']) assert.equal(K.hasBanned({ a: [{ [field]: 1 }] }), true, field)
+  for (const field of ['password', 'newPassword', 'code', 'refreshToken', 'phone', 'phoneNumber', 'email', 'fileIds', 'files', 'newpassword', 'verificationcode', 'PHONE', 'otp', 'OTP', 'passwd', 'mobile', 'tel', 'secret']) assert.equal(K.hasBanned({ a: [{ [field]: 1 }] }), true, field)
   for (const field of ['profile', 'title', 'body', 'barcodeless']) assert.equal(K.hasBanned({ [field]: 1 }), false, field)
 })
 
@@ -465,4 +466,192 @@ test('한 화면에 도우미가 여럿이어도 나갈 때 한 번만 묻고, �
   stop()
   assert.deepEqual([asked, router.currentRoute.value.path, keys()], [1, '/other', []])
   apps.push(app)
+})
+
+test('로그인이 끝나 비워진 화면의 새 글은 앞 글과 다른 기록이 되고, 이어 적거나 다시 저장한 글은 한 기록이 된다', async () => {
+  for (const [name, next, titles] of [['비워진 뒤의 새 글', '둘째 글', ['첫 글', '둘째 글']], ['같은 글', '첫 글', ['첫 글']], ['보낸 뒤 고친 글', '첫 글 고침', ['첫 글 고침']]]) {
+    const { useRecordCollection } = await load('features/records/useRecordCollection.mjs')
+    const made = new Map()
+    let answer
+    const request = (path, options) => {
+      if (options?.method !== 'POST') return Promise.resolve({ items: [], total: 0 })
+      const key = options.headers['Idempotency-Key'], reply = () => { if (!made.has(key)) made.set(key, { id: 'n' + (made.size + 1), version: 1, ...JSON.parse(options.body) }); return made.get(key) }
+      return answer ? Promise.resolve(reply()) : new Promise((resolve) => { answer = () => resolve(reply()) })
+    }
+    await login()
+    const rows = useRecordCollection(client.createRecordClient({ request, path: '/api/notes', paged: true }), { owner: () => auth.session.userId })
+    const view = await screen({ send: (body, idempotencyKey) => rows.create(body, { idempotencyKey }), amend: async (row, body) => { for (const each of made.values()) if (each.id === row.id) Object.assign(each, body); return row } })
+    view.state.title = '첫 글'
+    const saving = view.save()
+    await settle()
+    if (name === '보낸 뒤 고친 글') view.state.title = next
+    await expire()
+    if (name === '비워진 뒤의 새 글') view.state.title = ''
+    await nextTick()
+    answer(); await saving
+    await login(); await nextTick()
+    view.state.title = next
+    await view.save()
+    assert.deepEqual([...made.values()].map((row) => row.title), titles, name)
+    view.leave()
+  }
+})
+
+test('만료된 뒤 이어 적은 글이 있으면 떠날 때 묻고, 버려도 처음 보관한 글은 다시 채워진다', async () => {
+  await login()
+  const view = await screen({ guard: true })
+  view.state.title = '글'
+  await expire()
+  assert.equal(view.kept.wasKept(), true)
+  view.state.title = '글 이어서'
+  assert.equal(view.kept.wasKept(), false)
+  const moving = view.router.push('/other'); await settle()
+  assert.equal(confirmState.open, true)
+  confirmState.resolve(true); await moving
+  assert.equal(keys().length, 1)
+  view.state.title = ''
+  await login(); await view.router.push('/notes'); await nextTick()
+  assert.equal(view.state.title, '글')
+})
+
+test('채우지 않은 보관분은 같은 기록의 저장·버리기에 지워지지 않고, 열기는 묻고 나서 채운다', async () => {
+  for (const act of ['save', 'discard', 'open']) {
+    await login()
+    let view = await screen({ id: 'n7' })
+    view.state.title = '보관한 긴 글'
+    await expire(); reload()
+    view = await screen({ id: 'n7', ready: false })
+    await login()
+    view.state.title = '짧은 글'; view.state.ready = true; await nextTick()
+    assert.equal(view.kept.restored.value, false)
+    if (act === 'save') await view.save()
+    if (act === 'discard') view.kept.discard()
+    if (act === 'open') {
+      for (const yes of [false, true]) {
+        K.openKept('note:n7'); await settle()
+        assert.equal(confirmState.open, true)
+        confirmState.resolve(yes); await settle()
+        assert.deepEqual([view.state.title, view.kept.restored.value], yes ? ['보관한 긴 글', true] : ['짧은 글', false])
+      }
+    }
+    assert.deepEqual(keys(), ['note:n7'], act)
+    view.leave(); K.setupKept({ storage: store = memory(), now }); auth.clearSession()
+  }
+})
+
+test('채운 화면에서 다른 보관분을 열면 묻고 나서 바꾸고, 앞 항목은 줄로 남는다', async () => {
+  store.setItem(K.KEPT_KEY, JSON.stringify({ userId: 'u1', entries: ['a', 'b'].map((at, i) => ({ key: 'note:new:' + at, path: '/' + at, label: at, at: now() + i, data: { title: at, body: '' }, base: { version: 1 } })) }))
+  K.setupKept({ storage: store, now })
+  const view = await screen({ path: '/a' })
+  await login(); await nextTick()
+  assert.equal(view.state.title, 'a')
+  for (const yes of [false, true]) {
+    K.openKept('note:new:b'); await settle()
+    assert.equal(confirmState.open, true)
+    confirmState.resolve(yes); await settle()
+    assert.deepEqual([view.state.title, K.kept.filled], yes ? ['b', ['note:new:b']] : ['a', ['note:new:a']])
+  }
+  await view.save()
+  assert.deepEqual(keys(), ['note:new:a'])
+})
+
+test('줄의 열기는 버릴지 한 번만 묻고 고른 글을 채운다. 남기를 고르면 적던 글이 그대로다', async () => {
+  for (const [guard, path] of [[true, '/notes?d=b'], [false, '/notes?d=b'], [true, '/other']]) {
+    store.setItem(K.KEPT_KEY, JSON.stringify({ userId: 'u1', entries: [{ key: 'note:new:b', path, label: 'b', at: now(), data: { title: '보관한 글', body: '' }, base: { version: 1 } }] }))
+    K.setupKept({ storage: store, now })
+    const view = await screen({ guard, ready: false })
+    await login()
+    view.state.title = '적던 글'; view.state.ready = true; await nextTick()
+    const at = () => view.router.currentRoute.value.fullPath
+    for (const yes of [false, true]) {
+      let asked = 0
+      const opening = helper.openWaiting('note:new:b', view.router)
+      await settle()
+      while (confirmState.open) { asked++; confirmState.resolve(yes); await settle() }
+      await opening; await nextTick()
+      assert.equal(asked, 1, `${guard} ${path} ${yes}`)
+      if (!yes) assert.deepEqual([view.state.title, at(), K.kept.opening], ['적던 글', guard ? '/notes' : path, ''])
+      else if (path === '/other') assert.deepEqual([at(), K.kept.opening, keys()], [path, 'note:new:b', ['note:new:b']])
+      else assert.deepEqual([view.state.title, at(), K.kept.filled], ['보관한 글', path, ['note:new:b']])
+    }
+    view.leave(); auth.clearSession()
+  }
+})
+
+test('채운 글을 고치다 다시 만료되면, 로그인하지 않은 채 버려도 보관한 글은 남아 다시 채워진다', async () => {
+  await login()
+  const view = await screen()
+  view.state.title = '글'
+  await expire(); view.state.title = ''; await login(); await nextTick()
+  assert.deepEqual([view.state.title, view.kept.restored.value], ['글', true])
+  view.state.title = '글 고침'
+  await expire()
+  view.state.title = '글 고침 이어서'
+  view.kept.discard(); view.state.title = ''; await nextTick()
+  assert.equal(keys().length, 1)
+  await login(); await nextTick()
+  assert.deepEqual([view.state.title, view.kept.restored.value, keys().length], ['글 고침', true, 1])
+})
+
+test('로그인이 끝난 뒤에도 남은 화면에서 이어 적은 글을 저장하거나 버리면, 그 화면에서 보관한 항목도 지운다', async () => {
+  for (const id of [null, 'n7']) for (const act of ['save', 'discard']) {
+    await login()
+    const view = await screen({ id })
+    view.state.title = '글'
+    await expire()
+    view.state.title = '글 이어서'; await nextTick()
+    assert.equal(keys().length, 1)
+    await login(); await nextTick()
+    assert.deepEqual([view.state.title, keys().length], ['글 이어서', 1])
+    if (act === 'save') await view.save()
+    else view.kept.discard()
+    assert.deepEqual(keys(), [], `${id} ${act}`)
+    view.leave(); auth.clearSession()
+  }
+})
+
+test('로그인이 끝나 비워졌거나 다른 기록에 다녀온 화면에 새로 적은 글을 저장해도, 앞에서 보관한 항목은 남는다', async () => {
+  for (const moved of [false, true]) {
+    await login()
+    const view = await screen({ id: 'n7' })
+    view.state.title = '보관한 글'
+    await expire()
+    if (moved) view.state.title = '보관한 글 이어서'
+    else { view.state.title = ''; view.state.ready = false }
+    await nextTick()
+    await login()
+    if (moved) { Object.assign(view.state, { id: 'n8', title: '', ready: false }); await nextTick(); view.state.id = 'n7'; await nextTick() }
+    view.state.title = '새 글'; view.state.ready = true; await nextTick()
+    await view.save()
+    assert.deepEqual([view.kept.restored.value, keys()], [false, ['note:n7']], `${moved}`)
+    view.leave(); K.setupKept({ storage: store = memory(), now }); auth.clearSession()
+  }
+})
+
+test('담을 칸이 정해지지 않았거나 남는 칸이 없으면 보관하지 못했다고 알린다', () => {
+  for (const [key, data] of [['없는이름:1', { title: '글' }], ['note:1', { unknown: '글' }]]) {
+    K.setupKept({ storage: store = memory(), now })
+    const stop = K.registerKept({ key: () => key, path: () => '/', label: () => '글', read: () => ({ data }) })
+    K.collectKept('u1'); stop()
+    assert.deepEqual([keys(), K.endNotices(false, { ended: true })], [[], ['keptMissed', 'sessionEnded']])
+  }
+})
+
+test('화면에 채운 항목만 기한이 지나면 지웠다고 알리지 않는다', () => {
+  store.setItem(K.KEPT_KEY, JSON.stringify({ userId: 'u1', entries: [{ key: 'note:r1', path: '/', label: '글', at: now(), data: { title: '글' } }] }))
+  K.setupKept({ storage: store, now }); K.keptAccount('u1'); K.kept.filled.push('note:r1')
+  late += K.KEPT_MS; K.keptAccount('u1')
+  assert.deepEqual([keys(), K.kept.notices.expired], [[], false])
+})
+
+test('주소의 # 뒤만 바뀌는 이동에서는 묻지 않고, 기록을 고르는 질의가 바뀌면 묻는다', async () => {
+  await login()
+  const view = await screen({ guard: true })
+  view.state.title = '적던 글'
+  await view.router.push('/notes#part')
+  assert.deepEqual([Boolean(confirmState.open), view.router.currentRoute.value.fullPath], [false, '/notes#part'])
+  const moving = view.router.push('/notes?id=2'); await settle()
+  assert.equal(confirmState.open, true)
+  confirmState.resolve(false); await moving
+  assert.equal(view.router.currentRoute.value.fullPath, '/notes#part')
 })

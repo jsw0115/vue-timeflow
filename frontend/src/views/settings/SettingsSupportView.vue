@@ -1,13 +1,19 @@
 <script setup>
 // 고객지원. 로그인하면 1:1 문의를 서버(/api/support/tickets)에 남기고 내 문의의 처리 상태와 답변을 본다(PR-10 UF-117).
 import OperatorContact from '../../components/OperatorContact.vue'
+import KeptNotice from '../../components/KeptNotice.vue'
 import { tr } from '../../store/locale'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { session } from '../../features/auth/session.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
+import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { radioKeys } from '../../utils/radioKeys.mjs'
 import { FAQ } from '../../features/support/faq.mjs'
-import { TICKET_CATEGORIES, categoryLabel, createSupportClient, emptyDraft, statusLabel, statusOf } from '../../features/support/tickets.mjs'
+import { TICKET_CATEGORIES, bugInfo, categoryLabel, createSupportClient, emptyDraft, statusLabel, statusOf } from '../../features/support/tickets.mjs'
+import { lastScreen } from '../../features/support/lastScreen.mjs'
+import { MAX_SCREENSHOTS, prepareScreenshot } from '../../features/support/screenshots.mjs'
+import { onDesktop } from '../../features/auth/appSession.js'
+import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 
 // FAQ 열림은 이 화면 안에서만 기억하고 저장하지 않는다(여러 개 동시에 열 수 있다)
 const openFaq = reactive({})
@@ -31,18 +37,123 @@ const writing = ref(false)
 const draft = ref(emptyDraft())
 const current = computed(() => TICKET_CATEGORIES.find((c) => c.id === draft.value.category) ?? TICKET_CATEGORIES[0])
 const send = ref({ state: 'idle', message: '' })
-const canSend = computed(() => draft.value.title.trim() && draft.value.body.trim() && send.value.state !== 'saving')
+const sending = computed(() => send.value.state === 'saving')
+const canSend = computed(() => draft.value.title.trim() && draft.value.body.trim() && !sending.value && !preparing.value)
+
+// 버그 제보에 함께 보내는 정보. 화면에 보인 것과 보내는 것이 같게 한 값을 같이 쓴다
+const platform = ref(onDesktop ? 'desktop' : 'web')
+import('@capacitor/core').then(({ Capacitor }) => { if (Capacitor.getPlatform() !== 'web') platform.value = Capacitor.getPlatform() }).catch(() => {})
+const sizeNow = () => (globalThis.innerWidth ? `${Math.round(globalThis.innerWidth)}x${Math.round(globalThis.innerHeight)}` : '')
+const viewport = ref(sizeNow())
+const resized = () => { viewport.value = sizeNow() }
+globalThis.window?.addEventListener?.('resize', resized)
+const info = computed(() => bugInfo({ screen: lastScreen(session.userId), appVersion: import.meta.env.VITE_APP_VERSION ?? '', platform: platform.value, viewport: viewport.value, userAgent: globalThis.navigator?.userAgent }))
+
+// 고른 스크린샷은 이 화면 메모리에만 있고 만료 때 보관하지 않는다
+const shots = ref([])
+const preparing = ref(false)
+const shotError = ref('')
+let batch = 0
+function dropShots() {
+  batch += 1
+  for (const shot of shots.value) URL.revokeObjectURL(shot.url)
+  shots.value = []
+  preparing.value = false
+  shotError.value = ''
+}
+watch(() => session.userId, () => { dropShots(); send.value = { state: 'idle', message: '' }; listMessage.value = null }, { flush: 'sync' })
+onBeforeUnmount(() => { dropShots(); globalThis.window?.removeEventListener?.('resize', resized) })
+async function pick(event) {
+  const files = [...event.target.files]
+  // 같은 파일을 다시 고를 수 있게 비운다
+  event.target.value = ''
+  const mine = batch
+  shotError.value = files.length > MAX_SCREENSHOTS - shots.value.length ? '스크린샷은 3장까지 붙일 수 있어요.' : ''
+  preparing.value = true
+  for (const file of files.slice(0, MAX_SCREENSHOTS - shots.value.length)) {
+    try {
+      const shot = await prepareScreenshot(file)
+      // 그사이 계정이 바뀌었거나 화면을 떠났으면 버린다
+      if (mine !== batch) return URL.revokeObjectURL(shot.url)
+      shots.value = [...shots.value, shot]
+    } catch (error) {
+      if (mine !== batch) return
+      shotError.value = error.message
+    }
+  }
+  preparing.value = false
+  await nextTick()
+  // 준비하는 동안 파일 칸이 비활성이라 빠진 키보드 포커스를 돌려놓는다
+  if (globalThis.document && document.activeElement === document.body) document.getElementById('support-shots')?.focus()
+}
+async function removeShot(index) {
+  URL.revokeObjectURL(shots.value[index].url)
+  shots.value = shots.value.filter((_, at) => at !== index)
+  shotError.value = ''
+  await nextTick()
+  const next = globalThis.document?.querySelectorAll('.shot-remove')[index] ?? globalThis.document?.getElementById('support-shots')
+  next?.focus()
+}
+
+const listMessage = ref(null)
+async function removeScreenshots(ticket) {
+  const owner = session.userId
+  const agreed = await tbConfirm({ tone: 'destructive', title: tr('스크린샷을 지울까요?'), description: tr('이 문의에 붙인 스크린샷을 모두 지워요. 되돌릴 수 없어요.'), confirmLabel: tr('지우기') })
+  if (!agreed || owner !== session.userId) return
+  try {
+    await client.removeScreenshots(ticket.id)
+    listMessage.value = { failed: false, text: '스크린샷을 지웠어요.' }
+    await reload()
+  } catch {
+    listMessage.value = { failed: true, text: '스크린샷을 지우지 못했어요. 잠시 뒤에 다시 시도해 주세요.' }
+  }
+}
+function clearForm() {
+  draft.value = emptyDraft()
+  writing.value = false
+}
+// 로그인이 만료되면 쓰던 문의를 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('support', {
+  id: () => (writing.value ? null : undefined),
+  path: () => '/settings/support',
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read: () => (draft.value.title || draft.value.body ? { data: { ...draft.value } } : null),
+  fill({ data }) {
+    draft.value = { ...emptyDraft(), ...data }
+    writing.value = true
+    return true
+  },
+  clear: clearForm,
+  guard: true,
+})
+/** 보내지 못한 이유. 그림이 있을 때만 나오는 상태 코드는 따로 말한다. */
+function failure(error, withShots) {
+  if (error?.timeout) return error.message
+  if (error?.status === 413) return '파일이 너무 커요. 더 작은 그림을 골라 주세요.'
+  if (withShots && error?.status === 429) return '지금은 스크린샷을 더 보낼 수 없어요. 잠시 뒤에 다시 시도하거나 그림을 빼고 보내 주세요. 24시간에 10장까지 보낼 수 있어요.'
+  if (withShots && error?.status === 503) return '지금 그림을 처리하는 요청이 많아요. 잠시 뒤에 다시 보내 주세요.'
+  if (error?.status === 400) return withShots ? '보내지 못했어요. 그림과 내용을 확인해 주세요. 제목은 200자, 내용은 20,000자까지 쓸 수 있어요.' : '보내지 못했어요. 제목은 200자, 내용은 20,000자까지 쓸 수 있어요.'
+  return '문의를 보내지 못했어요. 쓴 내용은 그대로 두었으니 다시 시도해 주세요.'
+}
 async function submit() {
   if (!canSend.value) return
+  const owner = session.userId, bug = draft.value.category === 'BUG'
+  const files = bug ? shots.value.map((shot) => shot.blob) : []
+  const extra = { info: bug && draft.value.includeInfo ? info.value : {}, files }
   send.value = { state: 'saving', message: '' }
+  const sent = JSON.stringify(draft.value)
   try {
-    await client.create(draft.value)
-    draft.value = emptyDraft()
-    writing.value = false
+    await keptDraft.send(() => client.create(draft.value, extra))
+    // 그사이 계정이 바뀌었으면 앞 계정의 결과를 새 화면에 적지 않는다
+    if (owner !== session.userId) return
+    // 답을 기다리는 사이 다시 채워 더 고친 글은 남긴다
+    if (JSON.stringify(draft.value) === sent) clearForm()
+    if (files.length) dropShots()
     send.value = { state: 'saved', message: '문의를 보냈어요. 답변이 오면 아래 목록에서 볼 수 있어요.' }
     await reload()
   } catch (error) {
-    send.value = { state: 'failed', message: error?.timeout ? error.message : error?.status === 400 ? '보내지 못했어요. 제목은 200자, 내용은 20,000자까지 쓸 수 있어요.' : '문의를 보내지 못했어요. 쓴 내용은 그대로 두었으니 다시 시도해 주세요.' }
+    if (owner !== session.userId) return
+    send.value = { state: 'failed', message: failure(error, files.length > 0) }
     // 시간 초과는 접수됐을 수 있어 내 문의를 다시 읽어 확인하게 한다. 쓴 내용은 남긴다
     if (error?.timeout) await reload()
   }
@@ -72,6 +183,7 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
     <template v-else>
       <button v-if="!writing" type="button" class="button-secondary" @click="writing = true; send = { state: 'idle', message: '' }">{{ tr('문의하기') }}</button>
       <form v-else class="support-form" aria-labelledby="support-inquiry" @submit.prevent="submit">
+        <KeptNotice :draft="keptDraft" />
         <div class="section-label">{{ tr('문의 유형') }}</div>
         <div class="policy-row type-row" role="radiogroup" :aria-label="tr('문의 유형')" @keydown="radioKeys">
           <button
@@ -90,6 +202,34 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
         <label>{{ tr('제목') }}<input v-model="draft.title" maxlength="200" required /></label>
         <label>{{ tr('내용') }}<textarea v-model="draft.body" rows="5" maxlength="20000" required :placeholder="tr(current.placeholder)" aria-describedby="support-body-hint"></textarea></label>
         <p id="support-body-hint" class="input-field-help">{{ tr(current.hint) }}</p>
+        <template v-if="draft.category === 'BUG'">
+          <div class="bug-info">
+            <div class="bug-info-head">
+              <b id="bug-info-title">{{ tr('함께 보내는 정보') }}</b>
+              <button type="button" role="switch" class="toggle" aria-labelledby="bug-info-title" :aria-checked="draft.includeInfo" :class="{ on: draft.includeInfo }" @click="draft.includeInfo = !draft.includeInfo"><em></em></button>
+            </div>
+            <dl v-if="draft.includeInfo">
+              <dt>{{ tr('직전 화면') }}</dt><dd>{{ info.screen ?? tr('알 수 없음') }}</dd>
+              <template v-if="info.appVersion"><dt>{{ tr('앱 버전') }}</dt><dd>{{ info.appVersion }}</dd></template>
+              <dt>{{ tr('기기') }}</dt><dd>{{ [info.platform, info.viewport].filter(Boolean).join(' · ') }}</dd>
+              <template v-if="info.userAgent"><dt>{{ tr('브라우저') }}</dt><dd>{{ info.userAgent }}</dd></template>
+            </dl>
+            <p v-else class="form-note">{{ tr('이 정보는 보내지 않아요') }}</p>
+          </div>
+          <label for="support-shots">{{ tr('스크린샷 (선택, 최대 3장)') }}<input id="support-shots" class="shot-input" type="file" accept="image/png,image/jpeg,image/webp" multiple :disabled="preparing || sending" aria-describedby="support-shots-note" @change="pick" /></label>
+          <div id="support-shots-note">
+            <p class="form-note">{{ tr('일기·돈·업무·대화나 다른 사람 정보가 보이면 가리거나 빼 주세요') }}</p>
+            <p class="form-note">{{ tr('스크린샷은 운영 관리자만 볼 수 있고, 답변 후 90일(최대 180일) 뒤 지워져요') }}</p>
+          </div>
+          <p v-if="preparing" class="input-field-help" role="status">{{ tr('이미지를 준비하는 중이에요') }}</p>
+          <p v-if="shotError" class="input-field-help" role="alert" data-state="error">{{ tr(shotError) }}</p>
+          <ul v-if="shots.length" class="shot-list">
+            <li v-for="(shot, index) in shots" :key="shot.url">
+              <img :src="shot.url" :alt="tr('스크린샷 {n}', { n: index + 1 })" />
+              <button type="button" class="button-secondary shot-remove" :aria-label="tr('스크린샷 {n} 빼기', { n: index + 1 })" :disabled="sending" @click="removeShot(index)">×</button>
+            </li>
+          </ul>
+        </template>
         <p class="form-note">{{ tr('문의 내용은 운영 관리자만 볼 수 있어요. 비밀번호나 결제 카드 번호는 적지 마세요.') }}</p>
         <div class="support-actions">
           <button type="button" class="button-secondary" @click="writing = false">{{ tr('취소') }}</button>
@@ -99,6 +239,7 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
       <p v-if="send.message" class="input-field-help" role="status" :data-state="send.state === 'failed' ? 'error' : 'success'">{{ tr(send.message) }}</p>
 
       <h3 class="support-subhead">{{ tr('내 문의') }}</h3>
+      <p v-if="listMessage" class="input-field-help" role="status" :data-state="listMessage.failed ? 'error' : 'success'">{{ tr(listMessage.text) }}</p>
       <p v-if="load.state === 'loading'" class="input-field-help" role="status">{{ tr('내 문의를 불러오는 중이에요.') }}</p>
       <div v-else-if="load.state === 'error'" class="empty-state" role="status"><p>{{ tr(load.message) }}</p><button type="button" class="button-secondary" @click="reload">{{ tr('다시 시도') }}</button></div>
       <p v-else-if="!sorted.length" class="empty-state">{{ tr('아직 남긴 문의가 없어요. 궁금한 점이 있으면 문의하기를 눌러 남겨 주세요.') }}</p>
@@ -107,6 +248,10 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
           <div class="support-row"><b>{{ ticket.title }}</b><span class="support-tags"><span class="tag tag-type">{{ tr(categoryLabel(ticket)) }}</span><span class="tag" :data-status="statusOf(ticket)">{{ tr(statusLabel(ticket)) }}</span></span></div>
           <p class="input-field-help"><span class="figure">{{ dateOf(ticket) }}</span> {{ tr('접수') }}</p>
           <p class="support-body">{{ ticket.body }}</p>
+          <p v-if="ticket.screenshotCount" class="support-shots">
+            <span class="input-field-help">{{ tr('스크린샷 {n}장', { n: ticket.screenshotCount }) }}</span>
+            <button type="button" class="button-secondary" @click="removeScreenshots(ticket)">{{ tr('스크린샷 지우기') }}</button>
+          </p>
           <div v-if="ticket.reply" class="support-reply"><b>{{ tr('답변') }}</b><p>{{ ticket.reply }}</p></div>
         </li>
       </ul>
@@ -145,4 +290,18 @@ const dateOf = (ticket) => String(ticket.createdAt ?? '').slice(0, 10)
 .support-reply { padding: var(--space-sm) var(--space-md); border-left: 3px solid var(--color-accent); background: var(--color-surface); border-radius: var(--radius-sm); }
 .support-reply p { margin: var(--space-xs) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .figure { font-size: var(--type-time-size); font-variant-numeric: tabular-nums; }
+.bug-info { display: grid; gap: var(--space-xs); padding: var(--space-sm) var(--space-md); border: 1px solid var(--color-hairline); border-radius: var(--radius-sm); }
+.bug-info-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.bug-info-head .toggle { flex: none; }
+.bug-info dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-xs) var(--space-md); margin: 0; font-size: var(--type-body-sm-size); }
+.bug-info dt { color: var(--color-muted); }
+.bug-info dd { margin: 0; overflow-wrap: anywhere; }
+.bug-info p, #support-shots-note p { margin: 0; }
+.shot-input { min-height: var(--hit-min); max-width: 100%; }
+.shot-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(120px, 100%), 1fr)); gap: var(--space-sm); margin: 0; padding: 0; list-style: none; }
+.shot-list li { display: grid; gap: var(--space-xs); }
+.shot-list img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border: 1px solid var(--color-hairline); border-radius: var(--radius-sm); }
+.shot-remove { min-height: var(--hit-min); }
+.support-shots { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+@media (max-width: 599.98px) { .bug-info dl { grid-template-columns: minmax(0, 1fr); } .support-actions > button { width: 100%; } }
 </style>

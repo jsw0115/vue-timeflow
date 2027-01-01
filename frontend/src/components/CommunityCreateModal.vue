@@ -9,11 +9,13 @@ import { useRoute, useRouter } from 'vue-router'
 import TbButton from '../design-system/components/TbButton.vue'
 import TbModal from '../design-system/components/TbModal.vue'
 import TagMentionInput from './TagMentionInput.vue'
+import KeptNotice from './KeptNotice.vue'
 import { integerBetween, localDate } from '../utils/postValidation.mjs'
 import { radioKeys } from '../utils/radioKeys.mjs'
 import { session } from '../features/auth/session.js'
 import { communityClient } from '../features/community/community.js'
 import { COMMUNITY_CATEGORIES, communityErrorText } from '../features/community/communityClient.mjs'
+import { useKeptDraft } from '../features/records/useKeptDraft.mjs'
 const emit = defineEmits(['close'])
 
 const router = useRouter()
@@ -49,22 +51,36 @@ const error = computed(() => {
   if (draft.value.deadline && draft.value.deadline < localDate()) return tr('모집 마감은 오늘 이후로 선택해주세요.')
   return ''
 })
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343). 창은 앱 셸(App.vue)이 연다
+const keptDraft = useKeptDraft('communitycreate', {
+  id: () => null,
+  path: () => route.fullPath,
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read: () => (JSON.stringify(draft.value) !== pristine ? { data: { ...draft.value } } : null),
+  fill({ data }) { Object.assign(draft.value, data); return true },
+  clear: () => emit('close'),
+  guard: 'unload',
+})
 const busy = ref(false)
 const saveError = ref('')
 async function create() {
   if (error.value || busy.value) return
   busy.value = true
   saveError.value = ''
+  const owner = session.userId
   const { title, intro, category, capacity, deadline, visibility, joinPolicy } = draft.value
   try {
-    const created = await communityClient.create({ title: title.trim(), desc: intro.trim(), category, capacity, visibility, joinPolicy, ...(deadline ? { deadline } : {}) })
+    const created = await keptDraft.send(() => communityClient.create({ title: title.trim(), desc: intro.trim(), category, capacity, visibility, joinPolicy, ...(deadline ? { deadline } : {}) }))
     emit('close')
+    if (session.userId !== owner) return
     router.push({ path: '/community/home', query: { id: created.id } })
   } catch (e) { saveError.value = communityErrorText(e) } finally { busy.value = false }
 }
 // 만드는 중에는 닫지 않는다. 성공했을 때 create는 emit('close')를 직접 부른다
 function close() {
-  if (!busy.value) emit('close')
+  if (busy.value) return
+  keptDraft.discard()
+  emit('close')
 }
 </script>
 
@@ -72,6 +88,7 @@ function close() {
   <TbModal :title="tr('커뮤니티 만들기')" :dirty="!busy && JSON.stringify(draft) !== pristine" :locked="busy" @close="close">
     <div v-if="!session.userId" class="empty-state" role="status"><p>{{ tr('커뮤니티는 로그인한 계정끼리 함께해요. 로그인하면 커뮤니티를 만들 수 있어요.') }}</p></div>
     <form v-else @submit.prevent="create" :id="modalFormId1">
+        <KeptNotice :draft="keptDraft" />
         <label class="input-field">{{ tr('커뮤니티 이름') }}<input v-model="draft.title" :placeholder="tr('예: 주말 러닝 크루')" autofocus /></label>
         <label class="input-field">{{ tr('카테고리') }}<select v-model="draft.category"><option v-for="c in CATEGORIES" :key="c" :value="c">{{ tr(c) }}</option></select></label>
         <label class="input-field">{{ tr('소개 · 태그 · 멘션') }}<TagMentionInput v-model="draft.intro" :placeholder="tr('함께할 활동을 소개해주세요. #태그 @이름')" /></label>

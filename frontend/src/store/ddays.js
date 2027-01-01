@@ -69,9 +69,9 @@ export function toggleNotifyDay(item, days) {
   else item.notifyDays.push(days)
 }
 
-/** 새 D-Day. 로그아웃 상태에서도 ISO 날짜(isoDate)를 함께 남겨, 로그인할 때 연도까지 옮길 수 있게 한다. */
-export async function addDday({ title, category, date, notifyDays, body = '' }) {
-  const created = await ddayStore.create({
+/** 새 D-Day의 값. 로그아웃 상태에서도 ISO 날짜(isoDate)를 함께 남겨, 로그인할 때 연도까지 옮길 수 있게 한다. */
+export function newDday({ title, category, date, notifyDays, body = '' }) {
+  return {
     title,
     body,
     category,
@@ -80,8 +80,7 @@ export async function addDday({ title, category, date, notifyDays, body = '' }) 
     dday: dDayLabel(date),
     pinned: false,
     notifyDays: notifyDays ?? [1],
-  })
-  return created.id
+  }
 }
 
 /** base는 상세를 연 때의 D-Day다. 그 version으로 보내 다른 곳의 변경을 모르고 덮어쓰지 않는다. */
