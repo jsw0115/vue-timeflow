@@ -50,8 +50,9 @@ async function change(options, applied) {
   withdrawal.busy = false
   return failure
 }
-export async function requestWithdrawal(password) {
-  const userId = session.userId, failure = await change({ method: 'POST', body: JSON.stringify({ password }) }, (closesAt) => !!closesAt)
+/** 2단계 인증을 쓰면 proof에 code나 recoveryCode를 받는다(codeBody). */
+export async function requestWithdrawal(password, proof) {
+  const userId = session.userId, failure = await change({ method: 'POST', body: JSON.stringify({ password, ...proof }) }, (closesAt) => !!closesAt)
   // 신청이 받아들여졌으면 이 기기의 보관분도 남기지 않는다
   if (!failure && session.userId === userId) discardKept(userId)
   return failure

@@ -10,6 +10,7 @@ import { SHELL } from '../../features/i18n/messages.mjs'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import TwoFactorCode from '../../features/auth/TwoFactorCode.vue'
 import TwoFactorSetup from '../../features/auth/TwoFactorSetup.vue'
+import OperatorContact from '../../components/OperatorContact.vue'
 import { LOW_RECOVERY, START_OVER, twoFactorErrorText } from '../../features/auth/twoFactor.mjs'
 import TbBanner from '../../design-system/components/TbBanner.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
@@ -149,6 +150,11 @@ function social(provider) {
           <TbButton variant="primary" @click="arrive">{{ tr('계속') }}</TbButton>
         </template>
         <TbButton v-if="step !== 'notes' && !recoveryCodes.length" variant="ghost" :disabled="busy" @click="restart()">{{ tr('비밀번호 다시 입력') }}</TbButton>
+        <details v-if="step === 'code'" class="login-lost">
+          <summary>{{ tr('인증 앱과 복구 코드를 모두 잃었어요') }}</summary>
+          <p>{{ tr('가입한 이메일 주소로 운영자에게 알려 주세요. 본인 확인 뒤 초기화해요.') }}</p>
+          <OperatorContact />
+        </details>
       </div>
       <div v-else class="auth-form-inner">
         <h2>{{ tr('로그인') }}</h2>
@@ -204,4 +210,6 @@ form .input-field-help { margin: var(--space-sm) 0 0; }
 .login-steps h3 { font-size: var(--t-title-3-size); line-height: var(--t-title-3-line); font-weight: var(--t-title-3-weight); }
 .login-step-head { display: grid; gap: var(--sp-16); }
 .login-warnings { display: grid; gap: var(--sp-8); }
+.login-lost summary { min-height: var(--hit-min); align-content: center; cursor: pointer; }
+.login-steps .login-lost p { margin: 0 0 var(--sp-12); }
 </style>

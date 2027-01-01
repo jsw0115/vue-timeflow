@@ -291,6 +291,7 @@ describe('화면', () => {
     const base = { AppIcon: none, BrandMark: none, TbIconButton: none, RouterLink: none, ListFilterBar: none, TbModal }
     for (const name of ['TbButton', 'TbField', 'TbBanner', 'TbStateView']) base[name] = await whole(`design-system/components/${name}.vue`, { ...base })
     for (const file of ['auth/TwoFactorField', 'auth/TwoFactorCode', 'auth/TwoFactorQr', 'auth/TwoFactorSetup', 'admin/MyTwoFactor']) base[file.split('/')[1]] = await whole(`features/${file}.vue`, { ...base })
+    base.OperatorContact = await whole('components/OperatorContact.vue')
     parts = base
     await load('views/auth/LoginView.vue'); await load('views/admin/AdminUsersView.vue'); await load('AdminApp.vue')
     // 가짜 window를 두기 전에 불러온다. 뒤에 부르면 브라우저 기록을 만들려 한다
@@ -486,6 +487,22 @@ describe('화면', () => {
     assert.match(view.text(), /지난 확인 뒤 틀린 코드가 2번 있었어요[^]*복구 코드가 3개 남았어요/)
     await press(view, '계속')
     assert.equal(view.router.currentRoute.value.path, '/')
+  })
+
+  test('코드 단계에서만, 로그인하지 않은 채로 앱과 복구 코드를 모두 잃었을 때의 안내와 운영자 연락처가 보인다', async () => {
+    const { operator } = await load('features/legal/operator.mjs'), unset = { ...operator }, LOST = '인증 앱과 복구 코드를 모두 잃었어요'
+    try {
+      for (const [values, shown] of [[{}, /운영자 이름과 연락처를 아직 정하지 않았어요/], [{ name: '운영자', email: 'operator@example.test', ready: true }, /operator@example\.test/]]) {
+        Object.assign(operator, unset, values)
+        const view = await passwordStep('code'), details = view.find('details')
+        assert.equal(details.length, 1)
+        assert.equal(textOf(view.find('summary')[0]), LOST)
+        assert.match(textOf(details[0]), /가입한 이메일 주소로 운영자에게 알려 주세요\. 본인 확인 뒤 초기화해요\./); assert.match(textOf(details[0]), shown)
+        nothingKept()
+        await press(view, '비밀번호 다시 입력')
+        assert.ok(!view.text().includes(LOST))
+      }
+    } finally { Object.assign(operator, unset) }
   })
 
   test('일반 사용자의 로그인은 전과 같이 바로 들어간다', async () => {

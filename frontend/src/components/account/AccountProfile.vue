@@ -1,9 +1,12 @@
 <script setup>
-// 로그인한 사람의 프로필(DEC-175). 이메일을 보이고 닉네임과 비밀번호를 바꾼다. 비밀번호는 이 칸에만 있고, 계정이 바뀌면 부모가 :key로 새로 만들어 비운다.
+// 로그인한 사람의 프로필(DEC-175). 이메일을 보이고 닉네임과 비밀번호를 바꾼다. 비밀번호와 코드는 이 칸에만 있고, 계정이 바뀌면 부모가 :key로 새로 만들어 비운다.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { changePassword, passwordChange } from '../../features/auth/passwordChange.mjs'
 import { passwordProblem } from '../../features/auth/passwordPolicy.mjs'
+import { CODE_REFUSALS, codeBody, emptyCodeText } from '../../features/auth/twoFactor.mjs'
+import TwoFactorField from '../../features/auth/TwoFactorField.vue'
+import { accountTwoFactor, loadAccountTwoFactor } from '../../features/account/accountTwoFactor.mjs'
 import { session } from '../../features/auth/session.js'
 import { dayBoundary, useProfileDraft } from '../../features/records/dayBoundary.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
@@ -47,6 +50,13 @@ const blank = () => ({ current: '', next: '', confirm: '' })
 const typed = ref(blank())
 const tried = ref(false)
 const sentHere = ref(false)
+// 2단계 인증을 쓰는 계정만 코드를 받는다. 읽지 못했으면 칸 없이 보내고, 서버가 코드를 물으면 연다
+const entry = ref({ recovery: false, text: '' })
+const codeError = ref('')
+const codeAsked = ref(false)
+const codeEl = ref(null)
+const needsCode = computed(() => codeAsked.value || accountTwoFactor.required)
+void loadAccountTwoFactor()
 const problems = computed(() => ({
   current: typed.value.current.trim() ? '' : '현재 비밀번호를 입력해주세요.',
   next: passwordProblem(typed.value.next),
@@ -55,7 +65,9 @@ const problems = computed(() => ({
 // 칸 아래에는 지금 칸의 값으로 보낸 답만 둔다. 화면을 떠났다 돌아왔으면 앞의 입력에 대한 답이라 아래 안내에 둔다
 const refused = computed(() => {
   const { code, message } = passwordChange.result ?? {}
-  if (code !== 400 || !sentHere.value) return {}
+  if (!sentHere.value) return {}
+  if (CODE_REFUSALS.includes(message)) return { code: message }
+  if (code !== 400) return {}
   return { [message === '비밀번호가 맞지 않아요.' ? 'current' : 'next']: message }
 })
 const errorOf = (key) => (tried.value && problems.value[key]) || refused.value[key]
@@ -72,27 +84,35 @@ async function submitPassword() {
   if (passwordChange.busy) return
   passwordChange.result = null
   tried.value = true
-  if (Object.values(problems.value).some(Boolean)) return focusProblem()
+  const proof = needsCode.value ? codeBody(entry.value) : {}
+  codeError.value = proof ? '' : emptyCodeText(entry.value)
+  if (!proof || Object.values(problems.value).some(Boolean)) return focusProblem()
   sentHere.value = true
-  await changePassword({ currentPassword: typed.value.current, newPassword: typed.value.next }).catch(() => { /* 이유는 passwordChange.result로 보인다 */ })
+  entry.value = { ...entry.value, text: '' } // 한 번 보낸 코드는 다시 쓸 수 없다
+  await changePassword({ currentPassword: typed.value.current, newPassword: typed.value.next, ...proof }).catch(() => { /* 이유는 passwordChange.result로 보인다 */ })
 }
 // 30초 뒤에 늦게 온 답도 바로 온 답처럼 다룬다
 watch(() => passwordChange.result, (result) => {
   if (!result) return
   if (result.status === 'changed') { typed.value = blank(); tried.value = false }
+  codeError.value = refused.value.code ?? ''
+  if (codeError.value) codeAsked.value = true
   void focusProblem()
 })
 async function focusProblem() {
   await nextTick()
   // 기다리는 사이 다른 칸으로 옮겨 갔으면 포커스를 빼앗지 않는다
-  if (document.activeElement === document.body || form.value?.contains(document.activeElement)) inputs[FIELDS.find(({ key }) => errorOf(key))?.key]?.focus()
+  if (document.activeElement !== document.body && !form.value?.contains(document.activeElement)) return
+  const field = FIELDS.find(({ key }) => errorOf(key))
+  if (field) inputs[field.key]?.focus()
+  else if (codeError.value) codeEl.value?.focus()
 }
 function editPassword() { if (!passwordChange.busy) passwordChange.result = null }
 // 이미 본 결과는 다시 열었을 때 보이지 않게 한다. 기다리는 중이면 돌아와서 볼 수 있게 둔다
 onBeforeUnmount(editPassword)
 
 // 저장하지 않은 닉네임이나 새 비밀번호가 있으면 떠나거나 새로 고치기 전에 묻는다. 계정이 바뀌면(로그아웃·만료) 부모가 이 칸을 없애 지킬 값이 없다
-// 현재 비밀번호는 비밀번호 관리자가 채우기도 해서 그것만으로는 묻지 않는다. 보내는 중이거나 바뀌었는지 모르면 '저장되지 않아요'가 거짓일 수 있다
+// 현재 비밀번호는 비밀번호 관리자가 채우기도 하고 코드는 곧 쓸 수 없게 되어 그것만으로는 묻지 않는다. 보내는 중이거나 바뀌었는지 모르면 '저장되지 않아요'가 거짓일 수 있다
 const owner = session.userId
 const passwordTyped = () => !passwordChange.busy && [undefined, 'refused'].includes(passwordChange.result?.status) && Boolean(typed.value.next || typed.value.confirm)
 const unsaved = () => session.userId === owner && (Boolean(account.profile && renamed.value) || passwordTyped())
@@ -148,6 +168,7 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', gua
       <TbField v-for="field in FIELDS" :key="field.key" v-slot="{ id, describedby, invalid }" :label="tr(field.label)" :help="field.help && tr(field.help)" :error="tr(errorOf(field.key))">
         <input :id="id" :ref="(el) => { inputs[field.key] = el }" v-model="typed[field.key]" type="password" :autocomplete="field.autocomplete" :readonly="passwordChange.busy" :aria-describedby="describedby" :aria-invalid="invalid ? 'true' : undefined" />
       </TbField>
+      <TwoFactorField v-if="needsCode" ref="codeEl" v-model="entry" v-model:error="codeError" :busy="passwordChange.busy" @update:model-value="codeError = ''" />
       <div>
         <p id="account-password-warning" class="account-note">{{ tr('바꾸면 이 기기를 뺀 모든 기기에서 로그아웃돼요.') }}</p>
         <div role="status">

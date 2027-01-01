@@ -2212,6 +2212,8 @@ export const EN = {
   "2단계 인증 켜기": "Turn on two-step verification",
   "2단계 인증 끄기": "Turn off two-step verification",
   "복구 코드 쓰기": "Use a recovery code",
+  "인증 앱과 복구 코드를 모두 잃었어요": "I lost my authenticator app and recovery codes",
+  "가입한 이메일 주소로 운영자에게 알려 주세요. 본인 확인 뒤 초기화해요.": "Contact the operator from your sign-up email. We reset it after verifying it is you.",
   "인증 앱 코드 쓰기": "Use an app code",
   "초기화 요청은 이 주소에서 온 것만 받아요": "We only accept reset requests sent from this address.",
   "이 계정은 최신 버전의 앱에서만 로그인할 수 있어요.": "You can sign in to this account only with the latest app version.",
