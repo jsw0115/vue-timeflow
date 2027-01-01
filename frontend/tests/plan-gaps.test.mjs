@@ -75,6 +75,12 @@ test('repeating events compare with that day only', () => {
   assert.deepEqual(gaps([daily], rows, { date: '2026-12-19' }).map((gap) => [gap.key, gap.minutes]), [['e1:2026-12-19', 30]])
 })
 
+test('says nothing about an occurrence longer than a day, on any of its dates', () => {
+  const long = event({ endDate: '2026-12-20', endTime: '18:00' })
+  for (const date of [DAY, '2026-12-19', '2026-12-20']) assert.deepEqual(gaps([long], [record('a', at('09:00', date), at('11:00', date))], { date }), [], date)
+  assert.deepEqual(minutes([event({ endDate: '2026-12-19', endTime: '09:00' })], [record('a', '09:00', '11:00')]), [-1320], '꼭 하루는 비교한다')
+})
+
 test('equal time gives 0', () => {
   assert.deepEqual(minutes([event()], [record('a', '09:00', '10:30')]), [0])
 })
