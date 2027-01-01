@@ -98,8 +98,8 @@
 
 | 확인 | 결과 |
 |---|---|
-| 새 화면 시험을 고치기 전에 실행 | 실패 확인 |
-| 켜기·앱 바꾸기·끄기: 서버에 반영한 뒤 응답을 끊음. 25초 뒤에도 안내가 남고 입력 칸 0, [확인했어요] 뒤 초점 `main-content`, 콘솔 오류 0 | PASS |
+| 새 화면 시험을 고치기 전 `frontend/src`(사본)에 실행 | 실패 확인. 켜기·앱 바꾸기·끄기 등 안내 시험은 안내 창이 없어서, 초기화 시험은 초점이 화면 요소에 없어서 실패 |
+| 켜기·앱 바꾸기·끄기: 서버에 반영한 뒤 응답을 끊음. 25초 뒤에도 안내가 남고 입력 칸 0, [확인했어요] 뒤 초점 `main-content`, 페이지 오류(pageerror) 0 | PASS |
 | 안내가 남은 채 같은 탭에서 다른 계정 로그인: 창이 사라지고 새 계정의 상태를 읽음. 같은 계정 로그인: 안내가 남고 닫으면 상태를 새로 읽어 초점이 구역 제목. 로그인은 앱의 세션 모듈을 직접 불러 만들었다 | PASS |
 | 끄기 요청을 45초 늦게 서버에 보냄: 33초에 안내, 51초에 '2단계 인증을 껐어요' | PASS |
 | 끄기를 서버에 반영한 뒤 답을 45초 늦춤: 로그인이 끝난 뒤에도 안내가 남음 | PASS |
@@ -107,3 +107,6 @@
 | 확인표가 통하지 않게 한 뒤 코드 제출: 새 문구 | PASS |
 | `./gradlew test --rerun` | PASS, 1311건(실패 0, 건너뜀 0) |
 | Safari·Firefox·실기기, 390px에서의 이번 변경 | NOT_RUN |
+| frontend `node --test --test-concurrency=1 tests/*.test.mjs` | 3366건 중 3365 통과, 1 실패(`category-select` D-Day 시험, 이번 변경과 무관) |
+| `npm run build:web`, `npm run build:admin`, `tests/user-build-no-admin.test.mjs`(5건) | PASS |
+| `scripts/verify_agent_kit.py`, `scripts/docs/verify_documentation.py` | PASS(오류 0) |
