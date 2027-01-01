@@ -54,7 +54,9 @@ Headless Chromium, `chat-local` 서버, 일회용 MySQL 8.4·Redis 7.4(확인 �
 | 관리자: 실제 서버 응답(`application/octet-stream`)의 그림 표시 | PASS | Chromium, PNG·JPEG. 답변 뒤 보관 기한 90일도 확인 |
 | 관리자: 창보다 긴 그림을 키보드로 스크롤 | FAIL | 화살표·PageDown·End가 듣지 않는다. 마우스 휠은 된다 |
 | Chromium·WebKit 27.2(Playwright)의 캔버스 JPEG·PNG 업로드, 배포 설정 CSP에서 `blob:` 미리보기 | PASS | 관리자 그림의 CSP 확인은 Chromium |
-| 폭 1440·768·390·320, 라이트·다크·고대비 가로 넘침, 영어 표시 | PASS | 768px 관리자 목록은 카드 안 가로 스크롤(기존 구조) |
+| 폭 1440·768·390·320 × 라이트·다크·고대비의 페이지 가로 넘침: 자동화 설정, 알림함, 메모, 루틴, 고객지원, 관리자 문의 목록·답변 창·그림 창 | PASS | 768px 관리자 목록은 카드 안 가로 스크롤(기존 구조) |
+| 영어 표시: 자동화 설정, 알림함, 메모, 버그 제보, 관리자 문의 | PASS | 화면 문구 기준. 서버가 만드는 알림 제목은 기존 마감 알림처럼 한국어로 남는다 |
+| 390·320px 알림함의 '자동화' 종류 이름 | FAIL | 글자 중간에서 2~3줄로 나뉜다(320px에서 최대 3줄) |
 | Firefox | NOT_RUN | 시험 환경에서 브라우저가 시작하지 않았다 |
 | 실제 Safari | NOT_RUN |  |
 | HEIC 선택 뒤 변환, iOS·Android 웹뷰·Electron 파일 선택, 화면 낭독기, 실기기 | NOT_RUN | Chromium의 HEIC 거부 문구만 확인 |
