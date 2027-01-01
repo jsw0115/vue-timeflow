@@ -51,7 +51,8 @@ test('[보기]를 누를 때만 파일을 받고, 닫거나 다른 문의로 바
   vm.closeShot()
   assert.deepEqual([vm.viewing, revoked, vm.replying.reply], [null, [url], '확인 중'])
   await vm.openShot(ticket.screenshots[0], 1)
-  vm.closeReply()
+  vm.replying.status = 'HOLD'
+  await vm.save()
   await flush()
   assert.equal(vm.viewing, null)
   assert.equal(revoked.length, 2)

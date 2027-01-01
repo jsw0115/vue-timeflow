@@ -61,17 +61,17 @@
 
 | 번호 | 결과 | 근거 |
 | --- | --- | --- |
-| 1 | PASS(자동, MySQL) | 설정 시험, 켜기 전 0건 |
-| 2 | PASS(자동, MySQL) / 화면 NOT_RUN | `AutomationRemindersTest` |
-| 3 | PASS(자동, MySQL) | 지운 뒤 0건 |
-| 4 | PASS(자동) / 화면 NOT_RUN | 링크·구간 시험 |
-| 5 | PASS(자동) / 화면 NOT_RUN | 링크 시험 |
-| 6 | PASS(자동) / 화면 NOT_RUN | `support-bug-report`, `admin-ticket-screenshots` |
-| 7 | PASS(자동) / 화면 NOT_RUN | `support-last-screen` |
-| 8 | PASS(자동) | `SupportScreenshotFlowTest` |
+| 1 | PASS(자동, MySQL) | `nothingIsCreatedUntilARuleIsOn`, `automation-settings`의 꺼짐 기본값 시험, MySQL 켜기 전 0건 |
+| 2 | PASS(자동) / 화면 NOT_RUN | `refreshWaitsFiveMinutesOnlyWhenARuleIsOn`, `reviewIsOnePerDateAndNoneWhenReviewed`의 다시 실행 0건 |
+| 3 | PASS(자동, MySQL) | `dismissedOnesStayAwayForGood`, MySQL 지운 뒤 0건 |
+| 4 | PASS(자동) / 누르기 NOT_RUN | `overdueStartsWhereTheDueReminderEnds`, MySQL 알림의 `/tasks/{id}` 링크 |
+| 5 | PASS(자동) / 누르기 NOT_RUN | `reviewIsOnePerDateAndNoneWhenReviewed`의 링크 단언 |
+| 6 | PASS(자동) / 화면 NOT_RUN | `support-bug-report`, `admin-ticket-screenshots`, `TicketInputTest` |
+| 7 | PASS(자동) | `support-last-screen`, `TicketInputTest.screenIsAnAddressPatternWithoutRealIds` |
+| 8 | 관리자 열람·감사: PASS(자동). 파일 목록·백업: NOT_RUN | `adminListsAndOpensAndLeavesAnAuditRow`, `membersAndOtherAdminRolesAreForbidden`. 파일 목록과 백업에 없음을 직접 단언하는 시험은 없다(전용 표를 쓴다) |
 | 9 | NOT_RUN | 브라우저 |
-| 10 | PASS(자동, MySQL의 알림) / 화면 NOT_RUN | 거르기 시험 |
-| 11 | PASS(자동) | `AutomationRemindersTest` |
-| 12 | PASS(자동) | `SupportScreenshotFlowTest` |
+| 10 | PASS(자동, MySQL) / 화면 NOT_RUN | `memoMatchesFlagOrTag`(링크 포함), `automation-settings`의 후보 판정, MySQL 메모 알림. '메모 내용이 바뀌지 않는다'를 직접 단언하는 시험은 없다 |
+| 11 | PASS(자동) | `overdueIgnoresDoneCanceledAndUndated`, `streakIgnoresMutedPausedDoneTodayAndOldRoutines` |
+| 12 | PASS(자동) | `tenImagesPerDayIncludingRemovedOnes` |
 
 처리방침 새 시행본은 아직 없다. 스크린샷 화면의 배포 조건이다.

@@ -67,6 +67,7 @@ async function save() {
   try {
     const row = await support.reply(ticket, { reply, status: next })
     tickets.value = tickets.value.map((item) => (item.id === ticket.id && item.ownerId === ticket.ownerId ? { ...row, ownerId: ticket.ownerId } : item))
+    closeShot()
     replying.value = null
     saving.value = { state: 'idle', message: '' }
     await rowFocus() // 거르기에서 빠진 줄은 버튼도 사라진다
