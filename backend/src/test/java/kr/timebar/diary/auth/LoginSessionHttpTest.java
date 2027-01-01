@@ -357,7 +357,10 @@ class LoginSessionHttpTest {
         assertEquals(List.of(me.id(), "CHROME", "MACOS"), List.of(row.get("user_id"), row.get("client"), row.get("platform")));
         assertEquals(row.get("created_utc"), row.get("last_seen_utc"));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_session", Integer.class));
-        for (Object value : row.values()) for (String raw : List.of("Mozilla", "143", "127.0.0.1")) assertFalse(String.valueOf(value).contains(raw), raw);
+        // 버전 같은 원문은 담을 칸 자체가 없어야 한다. 숫자로 찾으면 ID·시각에 우연히 걸린다.
+        assertEquals(java.util.Set.of("user_id", "family_id", "client", "platform", "created_utc", "last_seen_utc"),
+                row.keySet().stream().map(name -> name.toLowerCase(java.util.Locale.ROOT)).collect(java.util.stream.Collectors.toSet()));
+        for (Object value : row.values()) for (String raw : List.of("Mozilla", "127.0.0.1")) assertFalse(String.valueOf(value).contains(raw), raw);
     }
 
     @Test void aRefreshChangesTheLastUseOnly() throws Exception {
