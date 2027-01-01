@@ -113,7 +113,7 @@ async function close() {
   <TbModal size="md" :title="tr(text.title)" @close="close">
     <TwoFactorSetup v-if="codes.length" :recovery-codes="codes" :done-label="tr('완료')" @saved="saved = $event" @done="close" />
     <div v-else-if="unknown" class="two-factor-dialog">
-      <TbBanner ref="unknownEl" tone="warning" tabindex="-1">{{ mode === 'off' ? tr('꺼졌는지 알 수 없어요. 로그아웃되면 다시 로그인해 확인해 주세요.') : tr('켜졌는지 알 수 없어요. 로그아웃되면 인증 앱 코드로 로그인한 뒤 복구 코드를 새로 받아 주세요.') }}</TbBanner>
+      <TbBanner ref="unknownEl" tone="warning" tabindex="-1">{{ mode === 'off' ? tr('꺼졌는지 알 수 없어요. 로그아웃되면 다시 로그인해 확인해 주세요.') : mode === 'app' ? tr('앱을 바꿨는지 확인하지 못했어요. 새 앱이 이미 등록됐을 수 있으니 새 앱의 코드로 다시 로그인한 뒤 복구 코드를 새로 받아 두세요. 로그인되지 않으면 예전 앱의 코드를 써 주세요.') : tr('켜졌는지 알 수 없어요. 로그아웃되면 인증 앱 코드로 로그인한 뒤 복구 코드를 새로 받아 주세요.') }}</TbBanner>
       <TbButton variant="primary" @click="close">{{ tr('확인했어요') }}</TbButton>
     </div>
     <TwoFactorSetup v-else-if="setup" :setup="setup" :busy="busy" :error="errors.code || errors.form" :done-label="tr('완료')" @confirm="(code) => change(() => confirmSetup(code))">

@@ -238,6 +238,16 @@ test('답을 모르면 켜졌다고도 꺼졌다고도 하지 않고, 겹쳐 보
   t.mock.timers.reset()
 })
 
+test('앱 바꾸기의 답을 모르면 켜졌는지가 아니라 어느 앱이 통하는지 모른다고 한다', async (t) => {
+  const view = await open({ enrolled: true, left: 7 })
+  await confirmStep(view, '인증 앱 바꾸기', '다음', APP); await type(inputs(view)[0], NEW_APP)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const release = hold(CONFIRM)
+  await press(view, '인증 앱 등록하기'); t.mock.timers.tick(30000); await flush()
+  assert.match(words(dialog(view)), /앱을 바꿨는지 확인하지 못했어요\./); assert.doesNotMatch(words(dialog(view)), /켜졌는지/)
+  await release(reply(500)); t.mock.timers.reset()
+})
+
 test('끄기의 답을 모를 때도 알리고, 닫은 뒤 늦게 온 답은 상태에만 반영한다', async (t) => {
   const view = await open({ enrolled: true, left: 7 })
   await press(view, '2단계 인증 끄기'); await type(inputs(view)[0], PASSWORD); await type(inputs(view)[1], APP)
