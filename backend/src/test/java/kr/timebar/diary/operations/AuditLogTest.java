@@ -54,7 +54,7 @@ class AuditLogTest {
         member = user.getId(); operator = manager.getId();
         when(users.findById(member)).thenReturn(Optional.of(user));
         when(users.findById(operator)).thenReturn(Optional.of(manager));
-        mvc = MockMvcBuilders.standaloneSetup(new SupportController(records, store, days, mock(LiveLogin.class)), new AdminController(admin))
+        mvc = MockMvcBuilders.standaloneSetup(new SupportController(records, store, days, mock(LiveLogin.class), mock(SupportScreenshots.class)), new AdminController(admin))
                 .setControllerAdvice(new ApiExceptionHandler()).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }

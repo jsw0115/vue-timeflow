@@ -469,7 +469,7 @@ test('달력을 처음 못 읽으면 오류로 알리고 다시 시도하면 연
 test('화면은 떠나기 확인과 실제 저장 경로를 잇고, 금지한 코드를 쓰지 않는다', async () => {
   const src = new URL('../src/', import.meta.url), read = (file) => readFileSync(new URL(file, src), 'utf8')
   const view = read('views/work/WorkLogView.vue')
-  assert.match(view, /onBeforeRouteLeave\(\(\) => log\.mayLeave\(\)\)/)
+  assert.match(view, /onBeforeRouteLeave\(async \(\) => \{\s+const leaving = await log\.mayLeave\(\)[\s\S]*?return leaving\s+\}\)/)
   assert.match(view, /beforeunload/)
   assert.match(view, /createLeave: \(fields\) => workRecordStore\.create\(fields\)/)
   assert.match(view, /wbsStore\.create\(/)

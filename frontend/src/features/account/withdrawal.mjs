@@ -1,6 +1,7 @@
 // 탈퇴 신청 상태 하나를 보안 · 계정 화면과 셸 안내 줄이 함께 쓴다(탈퇴 설계 4절). 상태는 서버가 정하고 이 브라우저에는 남기지 않는다.
 import { reactive, watch } from 'vue'
 import { session } from '../auth/session.js'
+import { discardKept } from '../auth/keptDrafts.mjs'
 import { apiRequest } from '../auth/apiRequest.js'
 import { formatDate } from '../i18n/locale.mjs'
 import { dayBoundary } from '../records/dayBoundary.mjs'
@@ -49,7 +50,12 @@ async function change(options, applied) {
   withdrawal.busy = false
   return failure
 }
-export const requestWithdrawal = (password) => change({ method: 'POST', body: JSON.stringify({ password }) }, (closesAt) => !!closesAt)
+export async function requestWithdrawal(password) {
+  const userId = session.userId, failure = await change({ method: 'POST', body: JSON.stringify({ password }) }, (closesAt) => !!closesAt)
+  // 신청이 받아들여졌으면 이 기기의 보관분도 남기지 않는다
+  if (!failure && session.userId === userId) discardKept(userId)
+  return failure
+}
 export const cancelWithdrawal = () => change({ method: 'DELETE' }, (closesAt) => !closesAt)
 
 /** 닫히는 날짜를 계정 시간대로 쓴다. 계정 정보를 불러오기 전에는 이 브라우저 시간대다. */

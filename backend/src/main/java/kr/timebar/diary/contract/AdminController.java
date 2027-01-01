@@ -1,10 +1,12 @@
 // 관리자 사용자 관리와 운영 기능의 권한 검사를 적용한 API를 제공한다.
 package kr.timebar.diary.contract;
 import kr.timebar.diary.operations.AdminService;
+import kr.timebar.diary.work.PortfolioAttachmentController;
 import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.common.ApiResponse;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import java.util.Map;
 @RestController
 @RequestMapping("/api/admin")
@@ -27,6 +29,8 @@ public class AdminController {
     public ApiResponse<?> logout(@PathVariable String id) { service.logout(id); return ApiResponse.ok(null); }
     @GetMapping("/tickets")
     public ApiResponse<?> tickets() { return ApiResponse.ok(service.tickets()); }
+    @GetMapping("/tickets/screenshots/{fileId}")
+    public ResponseEntity<byte[]> ticketScreenshot(@PathVariable String fileId) { return PortfolioAttachmentController.fileResponse(service.ticketScreenshot(fileId)); }
     @PutMapping("/tickets/{id}")
     public ApiResponse<?> reply(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(service.reply(id, body)); }
     @GetMapping("/stats")

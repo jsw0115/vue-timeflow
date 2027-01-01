@@ -166,7 +166,7 @@ function serve(t, { offline = false } = {}) {
   let profile = { id: 'user-1', email: 'a@example.com', nickname: '지수', timeZone: 'Asia/Seoul', extra: {} }
   t.mock.method(globalThis, 'fetch', async (url, { method = 'GET', body } = {}) => {
     if (offline || !String(url).includes('/api/user/profile')) throw new Error('offline')
-    if (method === 'PUT') { const { nickname, timeZone, ...extra } = JSON.parse(body); profile = { ...profile, nickname, timeZone, extra } }
+    if (method === 'PATCH') profile = { ...profile, ...JSON.parse(body).changes }
     return { ok: true, status: 200, json: async () => ({ success: true, data: profile }) }
   })
 }

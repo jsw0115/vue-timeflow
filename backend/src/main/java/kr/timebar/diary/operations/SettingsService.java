@@ -27,6 +27,8 @@ public class SettingsService {
     /** 카테고리(FD-72). 색은 화면의 분류색 6종 이름이다. 이름 길이는 가장 좁은 분류 칸(할 일·루틴의 cat_name 60)에 맞춘다. */
     public static final List<String> CATEGORY_COLORS = List.of("slate", "sage", "ochre", "rose", "violet", "teal");
     public static final int MAX_CATEGORIES = 30, MAX_CATEGORY_NAME = 60, MAX_SUBCATEGORIES = 20;
+    /** PATCH로 하나씩 바꿀 수 있는 프로필 항목(DEC-340). */
+    private static final Set<String> PROFILE_FIELDS = Set.of("nickname", "timeZone", "dayStartHour");
     private final FeatureStore store;
     private final UserRepository users;
     private final PasswordEncoder encoder;
@@ -50,6 +52,7 @@ public class SettingsService {
         if (section.equals("start")) validateStart(data.get("value"));
         if (section.equals("dashboard")) validateDashboard(data.get("value"));
         if (section.equals("categories")) validateCategories(data.get("value"));
+        if (section.equals("automation")) validateAutomation(data.get("value"));
         // 표시 언어(PR-32 1단계). 화면 문구만 바꾸고 저장된 기록은 바꾸지 않는다
         if (section.equals("general") && data.get("value") instanceof Map<?,?> value && value.get("locale") != null && !LOCALES.contains(value.get("locale"))) FeatureInput.fail("표시 언어는 ko 또는 en입니다.");
         // 랭킹 참여(PR-19 UF-136). false면 다른 회원의 챌린지 랭킹 응답에서 빠진다(ChallengeService.ranking)
@@ -104,6 +107,13 @@ public class SettingsService {
             }
         }
     }
+    /** 자동화 규칙 넷의 켜기 값과 루틴 연속 놓침 횟수(DEC-262). 없는 키는 꺼짐과 기본 횟수를 뜻한다. */
+    private static void validateAutomation(Object raw) {
+        var value = FeatureInput.object(raw);
+        FeatureInput.keys(value, Set.of("routineStreakAlert", "routineStreakDays", "overdueTaskAlert", "eventReviewAlert", "memoTodoAlert"));
+        value.forEach((key, entry) -> { if (!key.equals("routineStreakDays") && !(entry instanceof Boolean)) FeatureInput.fail("자동화 규칙 켜기 값은 true 또는 false입니다."); });
+        if (value.containsKey("routineStreakDays")) FeatureInput.number(value, "routineStreakDays", 1, 14, true);
+    }
     private static boolean categoryName(Object raw) {
         return raw instanceof String text && !text.isEmpty() && text.length() <= MAX_CATEGORY_NAME && text.equals(text.strip());
     }
@@ -115,23 +125,65 @@ public class SettingsService {
     public Map<String,Object> profile(String user, Map<String,Object> body) {
         // mode(하루 모드 J·P·B)는 없앴다(설계 12 DEC-01). 이미 배포된 예전 앱이 보내도 실패하지 않게 키는 받되 검사·저장하지 않는다
         FeatureInput.keys(body, Set.of("nickname", "timeZone", "intro", "mode", "dayStartHour"));
-        String nickname = FeatureInput.requiredText(body, "nickname");
-        if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다.");
-        BlockedWords.check(nickname);
+        String nickname = checkedNickname(body);
         UserEntity account = locked(user);
         String zone = FeatureInput.text(body, "timeZone");
         if (zone.isEmpty()) zone = account.getTimeZone();
-        try { ZoneId.of(zone); } catch (DateTimeException e) { FeatureInput.fail("유효한 IANA 시간대가 필요합니다."); }
+        checkZone(zone);
         if (body.get("intro") != null) FeatureInput.requiredText(body, "intro");
-        // 하루 경계는 0~6시 정시 하나다. 날짜 배정에만 쓰고 저장된 시각은 바꾸지 않는다(Q-12)
-        if (body.get("dayStartHour") != null) FeatureInput.number(body, "dayStartHour", 0, kr.timebar.diary.records.DayPolicy.MAX_START_HOUR, true);
+        if (body.get("dayStartHour") != null) checkStartHour(body);
         account.changeProfile(nickname); account.changeTimeZone(zone);
         Map<String,Object> extra = new LinkedHashMap<>();
         for (String key : List.of("intro", "dayStartHour")) if (body.containsKey(key)) extra.put(key, body.get(key));
+        saveExtra(user, store.optional(user, FeatureType.SETTING, "profile"), extra);
+        return profile(user);
+    }
+    /**
+     * 바꾼 항목만 저장한다(DEC-340). 지금 값이 새 값과 같으면 통과, 기준값(base)과 같으면 적용, 그 밖이면 요청 전체가 409이고 아무것도 바뀌지 않는다.
+     * 격리 수준은 READ_COMMITTED다. 계정 잠금을 기다리는 사이 다른 요청이 커밋한 값을 뒤이은 읽기가 보도록 한다.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String,Object> changeProfile(String user, Map<String,Object> body) {
+        FeatureInput.keys(body, Set.of("changes", "base"));
+        var changes = FeatureInput.object(body.get("changes")); var base = FeatureInput.object(body.get("base"));
+        FeatureInput.keys(changes, PROFILE_FIELDS); FeatureInput.keys(base, PROFILE_FIELDS);
+        if (changes.isEmpty()) FeatureInput.fail("바꿀 값이 필요합니다.");
+        Map<String,Object> next = new LinkedHashMap<>(), from = new LinkedHashMap<>();
+        for (String key : changes.keySet()) { next.put(key, profileValue(changes, key)); from.put(key, profileValue(base, key)); }
+        UserEntity account = locked(user);
         var previous = store.optional(user, FeatureType.SETTING, "profile");
+        Map<String,Object> extra = previous.isEmpty() ? new LinkedHashMap<>() : new LinkedHashMap<>(FeatureInput.object(previous.get().get("value")));
+        Map<String,Object> now = Map.of("nickname", account.getNickname().trim(), "timeZone", account.getTimeZone(), "dayStartHour", extra.get("dayStartHour") instanceof Number hour ? hour.longValue() : 0L);
+        next.entrySet().removeIf(change -> change.getValue().equals(now.get(change.getKey())));
+        for (String key : next.keySet()) if (!from.get(key).equals(now.get(key))) throw new ApiException(ErrorCode.CONFLICT);
+        String nickname = next.containsKey("nickname") ? checkedNickname(next) : null;
+        if (next.containsKey("timeZone")) checkZone(next.get("timeZone").toString());
+        if (next.containsKey("dayStartHour")) checkStartHour(next);
+        if (nickname != null) account.changeProfile(nickname);
+        if (next.containsKey("timeZone")) account.changeTimeZone(next.get("timeZone").toString());
+        if (next.containsKey("dayStartHour")) { extra.put("dayStartHour", next.get("dayStartHour")); saveExtra(user, previous, extra); }
+        return profile(user);
+    }
+    /** 비교할 값. 형식만 보고 규칙은 바뀌는 항목에서만 본다. */
+    private static Object profileValue(Map<String,Object> values, String key) {
+        if (key.equals("dayStartHour")) return (long) FeatureInput.number(values, key, Long.MIN_VALUE, Long.MAX_VALUE, true);
+        if (!(values.get(key) instanceof String text)) { FeatureInput.fail(key + " 값을 확인해주세요."); return null; }
+        return text.trim();
+    }
+    private static String checkedNickname(Map<String,Object> body) {
+        String nickname = FeatureInput.requiredText(body, "nickname");
+        if (nickname.length() > 80) FeatureInput.fail("닉네임은 최대 80자입니다.");
+        BlockedWords.check(nickname);
+        return nickname;
+    }
+    private static void checkZone(String zone) {
+        try { ZoneId.of(zone); } catch (DateTimeException e) { FeatureInput.fail("유효한 IANA 시간대가 필요합니다."); }
+    }
+    /** 하루 경계는 0~6시 정시 하나다. 날짜 배정에만 쓰고 저장된 시각은 바꾸지 않는다(Q-12). */
+    private static void checkStartHour(Map<String,Object> body) { FeatureInput.number(body, "dayStartHour", 0, kr.timebar.diary.records.DayPolicy.MAX_START_HOUR, true); }
+    private void saveExtra(String user, Optional<Map<String,Object>> previous, Map<String,Object> extra) {
         if (previous.isEmpty()) store.create(user, FeatureType.SETTING, "profile", Map.of("value", extra));
         else store.replace(user, FeatureType.SETTING, "profile", ((Number) previous.get().get("version")).longValue(), Map.of("value", extra));
-        return profile(user);
     }
     /** 잠근 계정의 버전이 토큰과 같고, sid가 있는 토큰이면 그 로그인이 로그아웃되지 않았어야 한다. 잠근 뒤에 부른다(AdminService도 쓴다). */
     static void requireLiveLogin(UserEntity account, long authVersion, String sid, RefreshTokenRepository tokens) {

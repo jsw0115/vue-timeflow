@@ -41,6 +41,7 @@ class SupportTicketFlowTest {
     @Autowired FeatureStore store;
     @Autowired AdminService admin;
     @Autowired UserRepository users;
+    @Autowired SupportScreenshots screenshots;
     @Autowired ObjectMapper mapper;
     MockMvc mvc;
     String member;
@@ -52,7 +53,7 @@ class SupportTicketFlowTest {
         member = user.getId(); operator = manager.getId();
         when(users.findById(member)).thenReturn(Optional.of(user));
         when(users.findById(operator)).thenReturn(Optional.of(manager));
-        mvc = MockMvcBuilders.standaloneSetup(new SupportController(records, store, days, mock(LiveLogin.class)), new AdminController(admin))
+        mvc = MockMvcBuilders.standaloneSetup(new SupportController(records, store, days, mock(LiveLogin.class), screenshots), new AdminController(admin))
                 .setControllerAdvice(new ApiExceptionHandler()).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
@@ -124,6 +125,26 @@ class SupportTicketFlowTest {
         mvc.perform(get("/api/support/tickets")).andExpect(jsonPath("$.data.items[0].category").value("BUG")).andExpect(jsonPath("$.data.items[0].reply").value("확인했어요"));
         authenticate("other-account", "USER");
         mvc.perform(get("/api/support/tickets")).andExpect(jsonPath("$.data.total").value(0));
+    }
+
+    @Test void bugReportInfoStaysAfterTheAdminAnswers() throws Exception {
+        authenticate(member, "USER");
+        var info = Map.of("screen", "/tasks/:id", "appVersion", "0.1.0", "platform", "web", "viewport", "390x844", "userAgent", "Mozilla/5.0 (Test)");
+        var ticket = new java.util.HashMap<String, Object>(Map.of("title", "t", "body", "b", "category", "BUG"));
+        ticket.putAll(info);
+        String created = mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content(body(ticket)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String id = mapper.readTree(created).path("data").path("id").asString();
+        authenticate(operator, "ADMIN");
+        var answered = mvc.perform(put("/api/admin/tickets/" + id).contentType(MediaType.APPLICATION_JSON).content(body(Map.of("userId", member, "version", 1, "reply", "확인했어요", "status", "ANSWERED")))).andExpect(status().isOk());
+        for (var field : info.entrySet()) {
+            answered.andExpect(jsonPath("$.data." + field.getKey()).value(field.getValue()));
+            mvc.perform(get("/api/admin/tickets")).andExpect(jsonPath("$.data[?(@.id == '" + id + "')]." + field.getKey()).value(field.getValue()));
+        }
+        authenticate(member, "USER");
+        ticket.put("category", "IMPROVEMENT");
+        mvc.perform(post("/api/support/tickets").contentType(MediaType.APPLICATION_JSON).content(body(ticket))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/support/tickets")).andExpect(jsonPath("$.data.total").value(1));
     }
 
     private String body(Map<String, Object> value) throws Exception { return mapper.writeValueAsString(value); }

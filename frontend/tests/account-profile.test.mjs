@@ -1,14 +1,16 @@
 // 프로필 화면(DEC-174·DEC-175): 실제 이메일·닉네임, 닉네임 저장, 비밀번호 변경의 결과마다 보이는 것, 화면을 떠났다 돌아온 때와 계정이 바뀐 때를 검사한다.
-// 한계: 가짜 DOM이라 색·크기·포커스 링·비밀번호 관리자는 브라우저에서 확인한다. 늦은 답과 겹친 갱신은 password-change.test.mjs, 저장 직전의 다시 읽기는 day-boundary.test.mjs가 맡는다.
+// 한계: 가짜 DOM이라 색·크기·포커스 링·비밀번호 관리자는 브라우저에서 확인한다. 늦은 답과 겹친 갱신은 password-change.test.mjs, 바꾼 값만 보내는 저장과 충돌은 day-boundary.test.mjs가 맡는다.
 import test, { after, afterEach, before, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { compile } from 'vue'
 import { drawn, load, mount, render, startSsr, stopSsr } from './helpers/ssr.mjs'
+import { patched } from './helpers/patchProfile.mjs'
+import { translate } from '../src/features/i18n/translate.mjs'
 import { EN } from '../src/features/i18n/dictionary.mjs'
 
 const VIEW = 'views/settings/SettingsProfileView.vue', PANEL = 'components/account/AccountProfile.vue'
-const READ = 'GET /api/user/profile', WRITE = 'PUT /api/user/profile', CHANGE = 'PUT /api/user/password'
+const READ = 'GET /api/user/profile', WRITE = 'PATCH /api/user/profile', CHANGE = 'PUT /api/user/password'
 const NOW = 'fake-now-1', NEXT = 'fake-next-2'
 const CHANGED = '비밀번호를 바꿨어요. 이 기기는 로그인된 채로 있어요.'
 const UNKNOWN = '비밀번호가 바뀌었는지 알 수 없어요. 로그아웃되면 새 비밀번호로 먼저 로그인해 보세요.'
@@ -29,7 +31,7 @@ globalThis.fetch = async (url, { method = 'GET', body, headers } = {}) => {
   sent.push(given ? { call, who, ...given } : { call, who })
   const answered = await answers[call]?.()
   if (answered) return answered
-  if (call === WRITE) { const { nickname, timeZone, ...extra } = given; Object.assign(rows[who], { nickname, timeZone, extra }) }
+  if (call === WRITE) { try { rows[who] = patched(rows[who], given) } catch (error) { return reply(error.status, null, error.message) } }
   if (call !== CHANGE) return reply(200, structuredClone(rows[who]))
   if (given.currentPassword !== passwords[who]) return reply(400, null, '비밀번호가 맞지 않아요.')
   passwords[who] = given.newPassword
@@ -131,11 +133,12 @@ test('불러오는 중에는 예시 값을 보이지 않고, 실패하면 이유
   assert.equal(view.input('닉네임').value, '지수')
 })
 
-test('nickname save keeps the latest intro and day start: 다른 화면이 바꾼 뒤 저장해도 최신 값으로 간다', async () => {
+test('닉네임만 보내 다른 기기가 바꾼 시간대·하루 시작·소개가 남는다', async () => {
   const view = await open()
   rows.a = { ...rows.a, timeZone: 'Pacific/Auckland', extra: { intro: '새 소개', dayStartHour: 5 } }
   await view.type('닉네임', '  지수2 '); await view.submit('닉네임')
-  assert.deepEqual(sent, [{ call: READ, who: 'a' }, { call: WRITE, who: 'a', nickname: '지수2', timeZone: 'Pacific/Auckland', dayStartHour: 5, intro: '새 소개' }])
+  assert.deepEqual(sent, [{ call: WRITE, who: 'a', changes: { nickname: '지수2' }, base: { nickname: '지수' } }])
+  assert.deepEqual([rows.a.timeZone, rows.a.extra], ['Pacific/Auckland', { intro: '새 소개', dayStartHour: 5 }])
   assert.match(view.status(), /닉네임을 저장했어요\./)
   assert.equal(view.input('닉네임').value, '지수2')
 })
@@ -146,6 +149,18 @@ test('nickname save updates the header: 이 창의 이름이 바뀌고 새로 �
   assert.equal(auth.session.nickname, '지수2')
   assert.deepEqual(stored(), { ...before, nickname: '지수2' })
   assert.match(await render('shell/AppNav.vue', {}, '/settings/profile'), /<b>지수2<\/b>/)
+})
+
+test('다른 기기가 닉네임을 바꿨으면 지금 값을 알리고 입력을 남긴다. 다시 저장하면 내 값이 된다', async () => {
+  const view = await open()
+  rows.a.nickname = '다른 이름'
+  await view.type('닉네임', '지수2'); await view.submit('닉네임')
+  const notice = all(view.root).find((el) => el.role === 'alert')
+  assert.equal(words(notice), '다른 기기에서 닉네임이 바뀌었어요(지금: 다른 이름). 내 값으로 바꾸려면 다시 저장해 주세요.')
+  assert.deepEqual([view.input('닉네임').value, auth.session.nickname], ['지수2', '다른 이름'])
+  await view.submit('닉네임')
+  assert.deepEqual([calls(WRITE).at(-1).base, rows.a.nickname], [{ nickname: '다른 이름' }, '지수2'])
+  assert.match(view.status(), /닉네임을 저장했어요\./)
 })
 
 test('저장하지 못하면 이름을 바꾸지 않고 이유를 알리며, 입력이 남아 다시 시도할 수 있다', async () => {
@@ -168,7 +183,7 @@ test('닉네임은 비었거나 80자를 넘으면 그 칸 아래에 이유가 �
   }
   assert.deepEqual(sent, [])
   await view.type('닉네임', '가'.repeat(80)); await view.submit('닉네임')
-  assert.equal(calls(WRITE)[0].nickname.length, 80)
+  assert.equal(calls(WRITE)[0].changes.nickname.length, 80)
 })
 
 test('바꾼 것이 없으면 보내지 않고, 저장하는 동안 다시 눌러도 요청은 하나다', async () => {
@@ -355,17 +370,32 @@ test('기다리는 사이 계정이 바뀌면 앞 계정의 입력·진행·결�
   assert.deepEqual([auth.session.userId, auth.session.nickname, stored().nickname, rows.b.nickname], ['b', '민준', '민준', '민준'])
 })
 
-test('환경 설정의 하루의 기준은 바꾼 값만 보내고 나머지는 최신 값이다. 저장하지 못하면 이유가 보이고 고른 값이 남는다', async () => {
+test('환경 설정의 하루의 기준은 바꾼 값만 보낸다. 저장하지 못하면 이유가 보이고 고른 값이 남는다', async () => {
   const { vm } = await mount('components/DayBoundarySettings.vue')
   rows.a = { ...rows.a, nickname: '다른 이름', timeZone: 'Pacific/Auckland' }
   vm.draft.dayStartHour = 4
-  answers[READ] = () => reply(500)
+  answers[WRITE] = () => reply(500)
   vm.save(); await flush()
-  assert.deepEqual([calls(WRITE), vm.saving.state.message, vm.draft.dayStartHour], [[], '계정 설정을 불러오지 못했어요. 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.', 4])
-  delete answers[READ]
+  assert.deepEqual([vm.saving.state.message, vm.draft.dayStartHour], ['저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.', 4])
+  delete answers[WRITE]; sent = []
   vm.save(); await flush()
-  assert.deepEqual(calls(WRITE), [{ call: WRITE, who: 'a', nickname: '다른 이름', timeZone: 'Pacific/Auckland', dayStartHour: 4, intro: '안녕하세요' }])
+  assert.deepEqual(sent, [{ call: WRITE, who: 'a', changes: { dayStartHour: 4 }, base: { dayStartHour: 2 } }])
   assert.deepEqual([vm.saving.state.status, auth.session.nickname], ['saved', '다른 이름'])
+})
+
+test('하루의 기준이 다른 기기에서 바뀌었으면 바뀐 값을 모두 알리고 고른 값을 남긴다', async () => {
+  const { vm } = await mount('components/DayBoundarySettings.vue')
+  rows.a = { ...rows.a, timeZone: 'UTC', extra: { dayStartHour: 0 } }
+  Object.assign(vm.draft, { timeZone: 'Asia/Tokyo', dayStartHour: 4 })
+  vm.save(); await flush()
+  assert.equal(vm.conflictText, '다른 기기에서 하루의 기준이 바뀌었어요(지금: UTC, 자정(00:00)). 내 값으로 바꾸려면 다시 저장해 주세요.')
+  assert.deepEqual({ ...vm.draft }, { timeZone: 'Asia/Tokyo', dayStartHour: 4 })
+  vm.save(); await flush()
+  assert.deepEqual([vm.conflictText, rows.a.timeZone, rows.a.extra.dayStartHour], ['', 'Asia/Tokyo', 4])
+})
+
+test('충돌 안내는 영어로도 나온다', () => {
+  for (const what of ['닉네임이', '하루의 기준이']) assert.match(translate(`다른 기기에서 ${what} 바뀌었어요(지금: {value}). 내 값으로 바꾸려면 다시 저장해 주세요.`, 'en', { value: 'X' }), /^Your .* \(now: X\)\. Save again to use yours\.$/)
 })
 
 test('로그아웃되면 시연 화면으로 돌아가고, 다시 로그인해도 앞의 결과와 입력이 없다', async () => {

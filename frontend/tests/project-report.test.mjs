@@ -59,7 +59,8 @@ test('화면: 자동 발송 없음·원본 그대로 안내, 다시 만들기 �
   const panel = read('src/components/ProjectReportPanel.vue')
   assert.match(panel, /자동으로 보내지 않고, 초안을 고쳐도 원본 기록은 바뀌지 않아요/)
   assert.match(panel, /asked && !\(await tbConfirm\(\{[\s\S]*?title: tr\('초안을 다시 만들까요\?'\)/)
-  assert.doesNotMatch(panel, /mail|send|fetch\(/i)
+  // 재전송 도우미(resend.mjs)의 파일 이름은 자동 발송이 아니다
+  assert.doesNotMatch(panel.replace(/^import .*$/gm, ''), /mail|send|fetch\(/i)
   const view = read('src/views/work/WorkReportView.vue')
   assert.match(view, /<ProjectReportPanel \/>/)
   assert.doesNotMatch(view, /아래 업무 유형별 통계와 업무보고는 화면 예시예요/)

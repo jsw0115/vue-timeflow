@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { apiEndpoint } from './apiEndpoint.mjs'
 import { onDesktop, readLogin, writeLogin } from './appSession.js'
+import { collectKept, discardKept, keptAccount } from './keptDrafts.mjs'
 
 const key = 'timeflow.session.v1'
 // 앱은 끄면 sessionStorage가 지워지고, Android 웹뷰는 그것도 파일로 남긴다. 그래서 보안 저장소만 쓴다
@@ -13,6 +14,7 @@ function restore() {
   try { return JSON.parse(sessionStorage.getItem(key) || 'null') || {} } catch { return {} }
 }
 export const session = reactive(restore())
+keptAccount(session.userId)
 /** 서버가 세션을 끝냈을 때(정지·강제 로그아웃·refresh 만료) 화면에 알리기 위한 표시. 사용자가 로그아웃하면 켜지 않는다(BUG-015) */
 // lostBoard: 묻지 못하고 로그인이 끝나거나 계정이 바뀌어 저장하지 못한 캔버스 변경이 사라졌다(store/canvas가 계정이 바뀔 때마다 켜고 끈다). 내용은 남기지 않는다(IMP-046, DEC-103)
 // lostDraft: 같은 일로 저장하지 않은 업무일지·업무 리포트 내용이 사라졌다. 로그아웃된 뒤 다시 로그인하면 끈다
@@ -35,6 +37,8 @@ for (const type of ['input', 'change', 'paste', 'drop', 'click', 'keydown']) glo
 // 마지막으로 보낸, 앞 토큰을 끊는 요청의 답(sendForTokens). 실패해도 거절하지 않는다. 401을 받으면 갱신하기 전에 이미 끝나, 그 갱신과 서로 기다리다 멈추지 않는다
 let changing = null
 function show(value) {
+  // 화면이 새 계정을 보기 전에 앞 계정의 보관분을 지운다(DEC-343)
+  keptAccount(value.userId)
   // 기록 저장소는 userId를 동기로 감시해 바로 목록을 부른다. 토큰을 먼저 넣고 userId를 마지막에 넣어야 첫 요청에 토큰이 실린다.
   // 같은 계정의 토큰 갱신은 userId를 지웠다 다시 넣지 않아 목록을 비우고 다시 부르지 않는다(BUG-003)
   for (const field of Object.keys(session)) if (!(field in value)) delete session[field]
@@ -74,6 +78,8 @@ function ask(userId, from, ms) {
   return new Promise((resolve) => { heard = resolve; setTimeout(resolve, ms) })
 }
 if (authChannel) authChannel.onmessage = ({ data }) => {
+  // 로그인이 이미 끝난 창에도 그 계정의 보관분이 남아 있을 수 있어 userId보다 먼저 본다
+  if (data?.type === 'logout') discardKept(data.userId)
   // 같은 계정의 창끼리만 주고받는다(IMP-042)
   if (!data?.userId || data.userId !== session.userId) return
   if (data.type === 'logout') endSession().catch(() => {})
@@ -192,7 +198,7 @@ async function finishSession() {
   const revoke = () => (revoked ??= (async () => fetch(apiEndpoint('/api/auth/logout'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: session.refreshToken }), keepalive: true }))())
   const userId = session.userId
   // 토큰을 지우기 전에 폐기 요청을 보내고, 끊지 않아(signal 없음) 늦게라도 처리될 수 있다
-  const leave = () => { revoke().catch(() => {}); return clearSession() }
+  const leave = () => { revoke().catch(() => {}); discardKept(userId); return clearSession() }
   // 마지막 저장을 기다리는 사이에 창을 닫거나 새로 고치면 뒤의 코드는 돌지 않는다. 여기서 끝내고, 단추로 나가는 중이면 다른 창에도 알린다
   const bye = () => { if (ownSignOut.active) authChannel?.postMessage({ type: 'logout', userId }); leave() }
   const page = typeof window === 'undefined' ? null : window
@@ -208,11 +214,15 @@ async function finishSession() {
     if (inApp || onDesktop) await withTimeout(() => erased, 'POST', APP_STORE_WAIT_MS).catch(() => {})
   }
 }
-export async function logout() {
+/** 이 계정에서 스스로 로그아웃했다고 다른 창에 알린다. */
+export const announceSignOut = (userId) => authChannel?.postMessage({ type: 'logout', userId })
+export async function logout(owner) {
   const userId = session.userId
+  // 단추를 누른 뒤 고르는 사이 로그인이 끝났으면 누른 계정(owner)의 보관한 글을 지우고 다른 창에 알린다(DEC-343)
+  if (!userId && owner) { discardKept(owner); announceSignOut(owner); return }
   ownSignOut.active = true
   try { await endSession() }
-  finally { ownSignOut.active = false; authChannel?.postMessage({ type: 'logout', userId }) }
+  finally { ownSignOut.active = false; announceSignOut(userId) }
 }
 /**
  * 부른 쪽은 30초까지만 기다리지만 갱신은 끊지 않고, 늦게 온 토큰도 저장한다. 서버가 이미 새 토큰을 줬는데 버리면 옛 토큰은 폐기돼 다음 갱신이 401을 받는다(IMP-062 (2)).
@@ -247,7 +257,8 @@ async function refresh(askPeers = true) {
       if (moved()) return Boolean(session.refreshToken)
       // 아래 clearSession이 unproven을 끄므로 먼저 본다
       if (!ending && unproven) savedRejected?.()
-      if (!ending) { clearSession(); sessionNotice.ended = true }
+      // 적던 입력은 화면이 비우기 전에 모은다
+      if (!ending) { collectKept(userId); clearSession(); sessionNotice.ended = true }
       return false
     })
     // 앱은 창이 하나라 묻지 않는다

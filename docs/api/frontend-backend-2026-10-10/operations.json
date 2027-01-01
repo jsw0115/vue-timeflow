@@ -1343,8 +1343,11 @@
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false,
     "responseSchema": {
-      "type": "object",
-      "additionalProperties": true
+      "type": "array",
+      "items": {
+        "$ref": "#/components/schemas/AdminTicket"
+      },
+      "maxItems": 500
     },
     "externalBoundary": false
   },
@@ -1404,9 +1407,28 @@
       "additionalProperties": false
     },
     "responseSchema": {
-      "type": "object",
-      "additionalProperties": true
+      "$ref": "#/components/schemas/AdminTicket"
     },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/admin/tickets/screenshots/{fileId}",
+    "parameters": [
+      {
+        "name": "fileId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "void",
+    "controller": "AdminController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
     "externalBoundary": false
   },
   {
@@ -12783,6 +12805,91 @@
     "externalBoundary": false
   },
   {
+    "method": "POST",
+    "route": "/api/schedules/{id}/split",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "Idempotency-Key",
+        "type": "String",
+        "location": "header",
+        "required": false
+      },
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 201,
+    "responseType": "?",
+    "controller": "ScheduleController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "date": {
+          "type": "string",
+          "format": "date",
+          "description": "나눌 회차의 날짜. 첫 회차 뒤의 회차여야 한다."
+        },
+        "tail": {
+          "$ref": "#/components/schemas/SCHEDULECreate",
+          "description": "이 회차부터의 새 일정. 일정 생성과 같게 검사한다."
+        }
+      },
+      "required": [
+        "version",
+        "date",
+        "tail"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "original": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/SCHEDULEResponse"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tail": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/SCHEDULEResponse"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "original",
+        "tail"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
     "method": "GET",
     "route": "/api/schedules/occurrences",
     "parameters": [
@@ -14552,7 +14659,35 @@
     "public": false,
     "responseSchema": {
       "type": "object",
-      "additionalProperties": true
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/SupportTicket"
+          },
+          "maxItems": 500
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "size",
+        "total"
+      ],
+      "additionalProperties": false
     },
     "externalBoundary": false
   },
@@ -14577,9 +14712,28 @@
       "$ref": "#/components/schemas/TICKETCreate"
     },
     "responseSchema": {
-      "type": "object",
-      "additionalProperties": true
+      "$ref": "#/components/schemas/SupportTicket"
     },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/support/tickets/{id}/screenshots",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "SupportController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
     "externalBoundary": false
   },
   {
@@ -15401,6 +15555,79 @@
     "kind": "서비스 연결",
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false,
+    "responseSchema": {
+      "$ref": "#/components/schemas/Profile"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "PATCH",
+    "route": "/api/user/profile",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "UserProfileController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "changes": {
+          "type": "object",
+          "properties": {
+            "nickname": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "timeZone": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "dayStartHour": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "바꾼 항목만 넣는다."
+        },
+        "base": {
+          "type": "object",
+          "properties": {
+            "nickname": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "timeZone": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "dayStartHour": {
+              "type": "integer"
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "description": "바꾸기 시작할 때의 값. changes에 있는 항목은 여기에도 있어야 한다."
+        }
+      },
+      "required": [
+        "changes",
+        "base"
+      ],
+      "additionalProperties": false
+    },
     "responseSchema": {
       "$ref": "#/components/schemas/Profile"
     },

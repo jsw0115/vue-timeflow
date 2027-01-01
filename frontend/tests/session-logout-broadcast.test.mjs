@@ -38,3 +38,21 @@ test('로그아웃 알림을 받은 같은 계정 창은 자기 토큰을 서버
     peer.close(); globalThis.fetch = original; delete globalThis.sessionStorage
   }
 })
+
+test('로그아웃을 고르는 사이 로그인이 끝났어도 누른 계정의 로그아웃을 다른 창에 알리고, 서버에는 보내지 않는다', async () => {
+  const stored = new Map(), sent = []
+  globalThis.sessionStorage = { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v) }
+  const original = globalThis.fetch
+  globalThis.fetch = async (url) => { sent.push(url); return { ok: true, status: 200, json: async () => ({ success: true, data: {} }) } }
+  const peer = new BroadcastChannel('timeflow.auth.v1'), heard = []
+  peer.onmessage = ({ data }) => heard.push(data)
+  try {
+    const { session, clearSession, logout } = await import('../src/features/auth/session.js')
+    await clearSession()
+    await logout('u1')
+    await settle()
+    assert.deepEqual([session.userId, sent, heard], [undefined, [], [{ type: 'logout', userId: 'u1' }]])
+  } finally {
+    peer.close(); globalThis.fetch = original; delete globalThis.sessionStorage
+  }
+})

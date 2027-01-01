@@ -8,6 +8,9 @@ import { ownSignOut, session } from '../../features/auth/session.js'
 import { diaries, diaryStore } from '../../store/writing'
 import { MOODS, moodCode } from '../../utils/mood.mjs'
 import { createSaveState } from '../../features/records/saveState.mjs'
+import { createSender, saveResult } from '../../features/records/resend.mjs'
+import { mergePicks, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import StorageNote from '../../components/StorageNote.vue'
@@ -43,17 +46,22 @@ const TEMPLATES = [
 ]
 
 const isDirty = computed(() => entryTitle.value !== saved.value.title || entryDate.value !== saved.value.date || body.value !== saved.value.body || mood.value !== saved.value.mood || JSON.stringify(tags.value) !== JSON.stringify(saved.value.tags))
-// 뒤로 가기나 새로 고침에 쓰던 글이 사라지지 않게 떠나기 전에 묻는다. 이 창에서 로그아웃해 떠날 때만 묻지 않고, 로그인 만료나 다른 창의 로그아웃은 글이 화면에 남아 있어 묻는다
+// 뒤로 가기나 새로 고침에 쓰던 글이 사라지지 않게 떠나기 전에 묻는다. 이 창에서 로그아웃해 떠날 때와 만료 때 보관한 글만 묻지 않고, 보관하지 못했거나 그 뒤에 적은 글은 화면에 남아 있어 묻는다
 // ownSignOut은 계정이 바뀌는 순간에만 켜져 있어 그때 적어 둔다
 let signedOut = false
 watch(() => session.userId, () => { signedOut = ownSignOut.active }, { flush: 'sync' })
-const unsaved = () => isDirty.value && !signedOut
-const mayLeave = async () => !unsaved() || await tbConfirm({
-  tone: 'destructive',
-  title: tr('작성 중인 내용을 버릴까요?'),
-  description: tr('지금까지 입력한 내용은 저장되지 않아요.'),
-  confirmLabel: tr('버리기'),
-})
+const unsaved = () => isDirty.value && !signedOut && !keptDraft.wasKept()
+async function mayLeave() {
+  if (!unsaved()) return true
+  const leaving = await tbConfirm({
+    tone: 'destructive',
+    title: tr('작성 중인 내용을 버릴까요?'),
+    description: tr('지금까지 입력한 내용은 저장되지 않아요.'),
+    confirmLabel: tr('버리기'),
+  })
+  if (leaving) keptDraft.discard()
+  return leaving
+}
 onBeforeRouteLeave(mayLeave)
 // 다른 다이어리를 열면 같은 화면에서 글이 바뀐다
 onBeforeRouteUpdate(mayLeave)
@@ -70,11 +78,20 @@ const diaryMode = diaryStore.mode
 const base = ref(null)
 const saving = createSaveState({ fields: { title: ['title', '제목'], date: ['date', '날짜'] } })
 const conflict = ref(null)
+// 새 글의 결과를 모르면 처음 키와 본문을 기억했다가 먼저 다시 보낸다
+const sender = createSender(diaryStore)
+const typed = () => ({ title: entryTitle.value, date: entryDate.value, body: body.value, tags: [...tags.value], mood: mood.value })
+const values = () => ({ ...typed(), title: entryTitle.value.trim() })
+// 화면의 글이 다른 것으로 바뀐 횟수. 저장하는 사이 바뀌었으면 결과를 지금 글에 붙이지 않는다
+let visit = 0
 async function save() {
-  if (!isDirty.value || !entryTitle.value.trim() || !entryDate.value) return
-  const payload = { title: entryTitle.value.trim(), date: entryDate.value, body: body.value, tags: [...tags.value], mood: mood.value }
+  if (saving.state.status === 'saving' || !isDirty.value || !entryTitle.value.trim() || !entryDate.value) return
+  const payload = values(), opened = base.value, slot = keptDraft.slot.value, mine = visit
   conflict.value = null
-  const result = await saving.run(() => (base.value ? diaryStore.update(base.value, payload) : diaryStore.create(payload)))
+  const finish = keptDraft.begin(opened ? null : sender.pending(slot, payload))
+  const result = await saving.run(() => (opened ? diaryStore.update(opened, payload) : sender.create(slot, payload)))
+  finish(result.ok ? 'saved' : saveResult(result.error, { keyed: !opened }))
+  if (visit !== mine) return saving.reset()
   if (result.ok) {
     base.value = { ...result.value }
     entryId.value = result.value.id
@@ -82,6 +99,12 @@ async function save() {
     // 휴대폰 키보드 등이 제목 끝에 붙인 빈칸은 저장하지 않는다. 남겨 두면 저장한 뒤 떠날 때도 묻는다
     if (entryTitle.value.trim() === payload.title) entryTitle.value = payload.title
     return
+  }
+  // 만든 글을 다른 곳에서 먼저 고쳤다. 다음 저장은 그 글의 수정으로 보내 비교하게 한다
+  if (result.error.changed) {
+    keptDraft.discard()
+    base.value = result.error.made
+    entryId.value = result.error.made.id
   }
   if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
 }
@@ -97,30 +120,15 @@ const compareRows = computed(() => {
   ]
 })
 function keepMine() {
+  // 태그는 비교 표에 없다
+  tags.value = mergePicks(base.value.tags, tags.value, conflict.value.latest.tags)
   base.value = { ...conflict.value.latest }
   conflict.value = null
   save()
 }
-function useLatest() {
-  const latest = conflict.value.latest
-  base.value = { ...latest }
-  conflict.value = null
-  saving.reset()
-  entryTitle.value = latest.title
-  entryDate.value = latest.date
-  body.value = latest.body ?? ''
-  tags.value = [...(latest.tags ?? [])]
-  mood.value = moodCode(latest.mood) ?? 'calm'
-  saved.value = { title: entryTitle.value, date: entryDate.value, body: body.value, tags: [...tags.value], mood: mood.value }
-}
-
-// 로그인 상태에서는 목록을 불러온 뒤에 열 수 있어 목록 길이도 본다. 같은 주소를 이미 열었으면(목록을 다시 불러왔거나 방금 저장함) 입력을 지우지 않는다
-let openedFor
-watch(() => [route.query.id, diaries.value.length], ([id]) => {
-  const entry = diaries.value.find(d => String(d.id) === String(id))
-  if (openedFor === String(id ?? '') && (entry || id == null)) return
-  if (id != null && !entry) return
-  openedFor = String(id ?? '')
+/** 저장된 글(없으면 새 글)을 화면과 저장 기준에 놓는다. */
+function put(entry) {
+  visit++
   base.value = entry ? { ...entry } : null
   conflict.value = null
   saving.reset()
@@ -130,8 +138,50 @@ watch(() => [route.query.id, diaries.value.length], ([id]) => {
   body.value = entry?.body ?? ''
   tags.value = [...(entry?.tags ?? [])]
   mood.value = moodCode(entry?.mood) ?? 'calm'
-  saved.value = { title: entryTitle.value, date: entryDate.value, body: body.value, tags: [...tags.value], mood: mood.value }
+  saved.value = typed()
+}
+function useLatest() {
+  keptDraft.discard()
+  put(conflict.value.latest)
+}
+
+// 로그인 상태에서는 목록을 불러온 뒤에 열 수 있어 목록 길이도 본다. 같은 주소를 이미 열었으면(목록을 다시 불러왔거나 방금 저장함) 입력을 지우지 않는다
+let openedFor
+watch(() => [route.query.id, diaries.value.length], ([id]) => {
+  const entry = diaries.value.find(d => String(d.id) === String(id))
+  if (openedFor === String(id ?? '') && (entry || id == null)) return
+  if (id != null && !entry) return
+  openedFor = String(id ?? '')
+  put(entry)
 }, { immediate: true })
+// 로그인이 만료되면 적던 글을 보관했다가 같은 계정으로 다시 로그인하면 채운다. 고른 사진은 담지 않는다(DEC-341~343)
+const keptDraft = useKeptDraft('diary', {
+  id: () => entryId.value ?? route.query.id ?? null,
+  path: () => '/diary/entry' + (base.value ? '?id=' + encodeURIComponent(base.value.id) : ''),
+  label: () => entryTitle.value.trim() || tr('제목 없음'),
+  read: (slot) => (isDirty.value ? { data: typed(), base: base.value, sent: base.value ? null : sender.pending(slot, values()) } : null),
+  ready: () => diaryStore.state.loaded,
+  fill(entry, slot) {
+    const row = entry.base && diaries.value.find((d) => d.id === entry.base.id)
+    if (entry.base && !row) return 'gone'
+    put(row && { ...row, ...entry.base })
+    openedFor = String(route.query.id ?? '')
+    entryTitle.value = entry.data.title
+    entryDate.value = entry.data.date
+    body.value = entry.data.body
+    tags.value = entry.data.tags
+    mood.value = entry.data.mood
+    if (entry.sent) sender.restore(slot, entry.sent)
+    return true
+  },
+  clear() {
+    // 저장한 뒤 이어 적던 글은 주소에 ID가 없다. 다시 로그인하면 그 글을 찾게 ID는 둔다
+    const own = entryId.value
+    put(null)
+    entryId.value = own
+    if (route.query.id != null) openedFor = undefined
+  },
+})
 // 계정 정보가 늦게 오면 새 일기의 손대지 않은 날짜만 옮긴다. 고친 것으로 치지 않게 저장 기준도 함께 옮긴다
 followToday(() => (base.value ? null : entryDate.value), (day) => { entryDate.value = day; saved.value = { ...saved.value, date: day } })
 // 요일 머리글(일요일부터). 2024-01-07은 일요일이다
@@ -201,6 +251,7 @@ function linkPlannerItem(title) {
     <PageActions><button class="primary" :disabled="!isDirty || !entryTitle.trim() || !entryDate || !!conflict" :aria-busy="saving.state.status === 'saving' ? 'true' : undefined" @click="save">{{ saving.state.status === 'saving' ? tr('저장하는 중') : !entryId || isDirty ? tr('저장하기') : tr('저장됨') }}</button></PageActions>
   </div>
   <StorageNote :mode="diaryMode" />
+  <KeptNotice :draft="keptDraft" />
   <p v-if="saving.state.fieldMessage" class="input-field-help" data-state="error" role="alert">{{ saving.state.fieldMessage }}</p>
   <ConflictCompare v-if="conflict" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
   <SaveStatus :state="saving.state" :mode="diaryMode" @retry="save" />

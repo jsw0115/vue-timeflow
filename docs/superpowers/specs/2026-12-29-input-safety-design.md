@@ -2,7 +2,8 @@
 
 ## 1. 상태
 
-- 상태: 설계(구현 전)
+- 상태: 구현함(2027-01-01, 브랜치 `feat/input-safety`, 07 RUN-425~RUN-427, 병합 전). 브라우저·앱 확인은 NOT_RUN(backlog IMP-135)
+- 계획에서 정하거나 코드에 맞춘 것: [구현 계획의 "계획에서 정한 것"](../plans/2026-12-29-input-safety.md#계획에서-정한-것설계에-없거나-코드에-맞춘-값), [작업 기록](../../agent/records/2026-12-29-입력-보호/context-notes.md)
 - 작성일: 2026-12-29
 - 기준 커밋: `7c2e353f`
 - 대상: IMP-072 (4)(5), IMP-076 (3), IMP-080 ②⑱, IMP-125의 '세션이 끝나면 쓰던 글이 사라짐'
@@ -91,6 +92,8 @@
   - 원본 `version`이 다르면 409이고 아무것도 만들지 않는다. 그래서 앞 요청이 늦게 도착해도 일정이 둘 생기지 않는다.
   - 결과를 모르면 **성공은 서버가 돌려준 결과로만 판정한다.** 같은 입력의 재시도는 같은 `Idempotency-Key`와 본문을 보내 처음 결과를 받는다. 목록을 다시 읽는 것은 화면 갱신용이다(다른 기기가 반복을 끝낸 것과 구별할 수 없다).
   - 결과를 모른 뒤 입력을 고쳤으면 **처음 키와 본문을 먼저 다시 보낸다**(지금 `createTail`의 방식, `scheduleStore.mjs:82-117`). 성공하면 받은 뒷부분을 `PUT /api/schedules/{id}`로 지금 입력에 맞춰 고친다. 409면 처음 요청은 반영되지 않은 것이므로 보통의 비교 화면을 보인다. 400이면 처음 것은 만들어지지 않았으므로 새 키로 지금 입력을 보낸다. 뒷부분 `PUT`의 충돌은 원본의 비교 화면으로 다루지 않는다.
+  - **DEC-435(추천안 적용, 사용자 확인 전) 처음 키를 다시 보내지 않는 경우.** 결과를 모른 뒤 (a) 나누는 날짜가 달라졌거나 (b) 편집 창을 닫았다 다시 열었으면, 처음 키와 본문을 다시 보내지 않고 지금 입력을 새 키로 보낸다. 처음 요청이 반영돼 있었으면 원본 `version`이 달라 409가 되고 비교 화면을 보인다. 늦게 도착한 처음 요청도 같은 검사로 409가 되므로 뒷부분은 하나다. 같은 날짜로 창을 연 채 `다시 시도`하면 위의 순서를 그대로 따른다.
+  - 처음 키로 받은 뒷부분의 `version`이 생성값(1)에서 바뀌어 있으면 `PUT`하지 않는다. 지금 입력과 이미 같으면 저장된 것으로 끝내고, 이 창이 앞서 보낸 `PUT`으로 바뀐 것이면 이어서 고친다. 그 밖에는 다른 곳에서 고친 것이므로 입력을 남기고 비교 화면을 보인다.
 - **DEC-340 프로필은 바꾼 값만 저장한다.** 새 `PATCH /api/user/profile`. 항목마다 지금 값이 새 값과 같으면 통과, 기준값과 같으면 적용, 그 밖이면 요청 전체를 409로 돌려주고 아무것도 바꾸지 않는다.
 - **DEC-342 보관 범위**: 6.3의 표. 긴 글과 여러 칸 입력을 서버에 저장하는 화면을 보관한다. 대상 화면은 **편집할 수 있는 칸 전부**(글, 선택, 날짜, 참석자·담당자의 계정 ID)를 정해 둔 목록으로 담는다. 비밀번호·인증 코드·파일·전화번호·이메일은 담지 않고, 담지 않은 칸은 채울 때 불러온 값 그대로다.
 - **DEC-343 보관 규칙**
@@ -141,7 +144,7 @@
 | 업무 `components/WorkRecords`, `views/work/WbsView`, `views/work/WorkWikiView` | 제목, 본문 |
 | 경력 `views/work/CareerDocsView`(`ResumeTemplateEditor`, `DocumentVersionPanel`의 버전 이름·바뀐 점 포함), `views/career/CareerActivitiesView`, `views/career/JobApplicationsView`, `components/PortfolioBundlePanel` | 글 칸(전화번호·이메일 제외) |
 | 플래너 템플릿 `views/planner/PlannerTemplatesView` | 제목, 블록 글 |
-| 업무 히스토리 `views/work/WorkHistoryView`, 공수 `views/work/LaborReportView` | 인계 창과 공수 항목. 지금은 시연이라 `history-labor` 설계(서버 저장) 구현 뒤 대상 |
+| 업무 히스토리 `views/work/WorkHistoryView`, 공수 `views/work/LaborReportView` | 인계 창(연락처 칸 제외)과 공수 항목. 인계 문서·업무일지·업무 보고에서는 비밀번호로 보이는 줄(`features/work/secrets.mjs`)도 담지 않는다 |
 | 커뮤니티 `views/community/CommunityBoardView`, `ChallengeView`, `JoinRequestView`, `components/CommunityCreateModal` | 글, 댓글, 소개, 신청 글 |
 | 선배 `views/mentor/MentorWriteView`, `MentorPostView`, `MentorMeView` | 글, 댓글, 소개(회사·재직 확인 제외) |
 | 선배의 하루 작성 화면(선배 인사이트 설계, DEC-394~400으로 더함) | 켠 항목의 공개 제목·설명·시각만. '편집할 수 있는 칸 전부'의 예외다 |

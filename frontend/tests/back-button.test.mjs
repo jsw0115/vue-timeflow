@@ -494,3 +494,14 @@ test('web keeps the new tab link: 웹의 링크와 문구는 그대로다', asyn
   // 본문은 한 벌이다. 약관 화면도 같은 컴포넌트를 쓴다
   assert.match(text('src/views/legal/LegalViewerView.vue'), /<LegalDocument [^>]*:doc="route\.query\.doc"/)
 })
+
+test('창 안에서 다시 채우면 첫 초점은 채움 안내다(창이 뜰 때 채웠든, 뜬 뒤에 채웠든)', async () => {
+  for (const filledFirst of [true, false]) {
+    const app = await open()
+    const draft = { restored: ref(filledFirst), maybeSaved: ref(false) }
+    await app.show(({ TbModal, KeptNotice }) => h(TbModal, { title: '새 할 일', onClose() {} }, { default: () => [h(KeptNotice, { draft }), h('input', { autofocus: '' })] }), { KeptNotice: 'components/KeptNotice.vue' })
+    draft.restored.value = true
+    await settle()
+    assert.equal(app.doc.activeElement?.attrs.role, 'status', `filledFirst ${filledFirst}`)
+  }
+})

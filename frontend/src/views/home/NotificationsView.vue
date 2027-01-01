@@ -130,6 +130,7 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
 /* 버튼이 늘어난 좁은 화면에서 행이 넘치지 않게 줄바꿈한다. 같은 클래스를 쓰는 SidePanel은 건드리지 않는다 */
 .notif-row { flex-wrap: wrap; }
 .notif-main { flex: 1 1 auto; }
+.notif-main .tag { flex: none; white-space: nowrap; }
 .notif-undo { flex-basis: 100%; }
 /* 409로 처리 버튼이 사라진 행: 긴 글자 배지가 아래 줄로 내려가도 제목 줄의 종류 글자와 같은 왼쪽 선에서 시작한다 */
 .notif-row.notif-stale .notif-main { padding-inline-start: var(--space-sm); }

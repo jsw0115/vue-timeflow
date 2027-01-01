@@ -64,9 +64,10 @@ export function createOutbox({ storage, request, owner, uuid = randomId }) {
 
   /**
    * 변경 하나를 넣는다. 생성은 offline: 임시 ID를 대상으로 받는다.
+   * id는 보낼 때의 멱등 키다. 앞서 바로 보낸 생성의 키를 받으면 그 답만 잃었을 때도 하나만 생긴다.
    * 같은 대상에 아직 보내지 않은 변경이 있으면 기준 version을 비워 두고, 앞 변경이 끝날 때 응답 version으로 채운다.
    */
-  async function enqueue({ kind, op, ref = null, baseVersion = null, body, preview = null }) {
+  async function enqueue({ id = uuid(), kind, op, ref = null, baseVersion = null, body, preview = null }) {
     const user = owner()
     if (!user) throw new Error('로그인한 뒤에 기기에 보관할 수 있어요.')
     if (!OUTBOX_PATHS[kind] || !['create', 'update'].includes(op)) throw new Error('대기열에 넣을 수 없는 변경이에요.')
@@ -74,7 +75,7 @@ export function createOutbox({ storage, request, owner, uuid = randomId }) {
     const target = op === 'create' ? OFFLINE_PREFIX + uuid() : String(ref)
     const waiting = items.some((item) => item.ref === target)
     const item = plain({
-      owner: user, seq: items.reduce((max, entry) => Math.max(max, entry.seq), 0) + 1, id: uuid(), kind, op, ref: target,
+      owner: user, seq: items.reduce((max, entry) => Math.max(max, entry.seq), 0) + 1, id, kind, op, ref: target,
       baseVersion: op === 'update' && !waiting ? baseVersion : null, body, preview, status: 'pending', error: null, latest: null,
       queuedAt: new Date().toISOString(),
     })

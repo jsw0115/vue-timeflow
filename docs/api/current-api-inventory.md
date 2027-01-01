@@ -2,7 +2,7 @@
 
 기준 2026-10-10. 생성 명령: frontend에서 npm run docs:api. 현재 컨트롤러의 단일 문자열 매핑 형식에 한정된 생성기입니다.
 
-총 420개. 기존 지정 계약 검증 10, 서비스 연결 397, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
+총 424개. 기존 지정 계약 검증 10, 서비스 연결 401, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
 
 | 상태 | 의미 |
 |---|---|
@@ -71,6 +71,7 @@ ChatController의 19개 경로는 CHAT_ENABLED=true일 때 등록됩니다. [채
 | PUT | /api/admin/users/{id}/roles | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminController |
 | POST | /api/admin/users/{id}/force-logout | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminController |
 | GET | /api/admin/tickets | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminController |
+| GET | /api/admin/tickets/screenshots/{fileId} | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminController |
 | PUT | /api/admin/tickets/{id} | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminController |
 | GET | /api/admin/stats | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminController |
 | GET | /api/admin/monitoring | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | AdminController |
@@ -152,6 +153,7 @@ ChatController의 19개 경로는 CHAT_ENABLED=true일 때 등록됩니다. [채
 | POST | /api/share/groups/{id}/team-results/{resultId}/copy | 서비스 연결 · 검증 범위 별도 | JWT | TeamResultController |
 | GET | /api/user/profile | 서비스 연결 · 검증 범위 별도 | JWT | UserProfileController |
 | PUT | /api/user/profile | 서비스 연결 · 검증 범위 별도 | JWT | UserProfileController |
+| PATCH | /api/user/profile | 서비스 연결 · 검증 범위 별도 | JWT | UserProfileController |
 | PUT | /api/user/password | 서비스 연결 · 검증 범위 별도 | JWT | UserProfileController |
 | GET | /api/user/withdrawal | 서비스 연결 · 검증 범위 별도 | JWT | UserProfileController |
 | POST | /api/user/withdrawal | 서비스 연결 · 검증 범위 별도 | JWT | UserProfileController |
@@ -219,6 +221,7 @@ ChatController의 19개 경로는 CHAT_ENABLED=true일 때 등록됩니다. [채
 | PUT | /api/admin/moderation/{id} | 서비스 연결 · 검증 범위 별도 | JWT + ADMIN | ModerationController |
 | GET | /api/support/tickets | 서비스 연결 · 검증 범위 별도 | JWT | SupportController |
 | POST | /api/support/tickets | 서비스 연결 · 검증 범위 별도 | JWT | SupportController |
+| DELETE | /api/support/tickets/{id}/screenshots | 서비스 연결 · 검증 범위 별도 | JWT | SupportController |
 | GET | /api/notices | 서비스 연결 · 검증 범위 별도 | JWT | SupportController |
 | GET | /api/content | 서비스 연결 · 검증 범위 별도 | JWT | SupportController |
 | GET | /api/planner/items | 서비스 연결 · 검증 범위 별도 | JWT | PlannerController |
@@ -315,6 +318,7 @@ ChatController의 19개 경로는 CHAT_ENABLED=true일 때 등록됩니다. [채
 | GET | /api/schedules/{id} | 서비스 연결 · 검증 범위 별도 | JWT | ScheduleController |
 | POST | /api/schedules | 서비스 연결 · 검증 범위 별도 | JWT | ScheduleController |
 | PUT | /api/schedules/{id} | 서비스 연결 · 검증 범위 별도 | JWT | ScheduleController |
+| POST | /api/schedules/{id}/split | 서비스 연결 · 검증 범위 별도 | JWT | ScheduleController |
 | DELETE | /api/schedules/{id} | 서비스 연결 · 검증 범위 별도 | JWT | ScheduleController |
 | GET | /api/routine-records | 서비스 연결 · 검증 범위 별도 | JWT | ScheduleController |
 | GET | /api/routine-records/{id} | 서비스 연결 · 검증 범위 별도 | JWT | ScheduleController |

@@ -1,16 +1,38 @@
 <script setup>
 import { tr } from '../../store/locale'
 import { computed, ref } from 'vue'
-import { automationsByDomain, isAutomationOn, toggleAutomation, automationParam, setAutomationParam } from '../../store/automations'
+import { automationAccount, automationsByDomain, isAutomationOn, loadAutomations, saveAutomation } from '../../store/automations'
+import { categories } from '../../store/categories'
+import TbButton from '../../design-system/components/TbButton.vue'
 import {
   AI_PROVIDERS, AI_FEATURES, AI_SCOPES, aiSettings, isAiReady, isFeatureOn, toggleFeature, setAllowSensitive,
   aiStatusBadge, takeClearedKeyNotice,
 } from '../../store/aiSettings'
 import { useCapabilityStatus } from '../../features/integrations/useCapabilityStatus.mjs'
 import { session } from '../../features/auth/session.js'
+import { listFocus } from '../../composables/useOverlayFocus.js'
 import { radioKeys } from '../../utils/radioKeys.mjs'
 
 const groups = automationsByDomain()
+loadAutomations()
+async function retry() {
+  const refocus = listFocus('.automation-retry', '.automation-switch')
+  await loadAutomations()
+  await refocus()
+}
+const ruleState = computed(() => (!session.userId ? '로그인하면 켤 수 있어요'
+  : automationAccount.status === 'loading' ? '설정을 불러오는 중이에요'
+    : automationAccount.status === 'failed' ? '설정을 불러오지 못했어요' : ''))
+// 저장 중에는 disabled 대신 aria-disabled로 막아 키보드 포커스를 남긴다(같은 키의 두 번 누름은 저장소가 거른다)
+const locked = computed(() => automationAccount.status !== 'ready')
+const busy = (key) => (automationAccount.saving[key] ? 'true' : undefined)
+const hasWork = computed(() => categories.items.some((category) => category.id === 'work'))
+function saveDays(event) {
+  const days = Number(event.target.value), saved = automationAccount.values.routineStreakDays
+  // 범위 밖은 저장하지 않고 이전 값을 다시 적는다(상태가 그대로라 화면이 스스로 되돌리지 않는다)
+  if (!Number.isInteger(days) || days < 1 || days > 14) event.target.value = saved
+  else if (days !== saved) saveAutomation({ routineStreakDays: days })
+}
 const tab = ref('rules')
 const blockedNotice = ref('')
 // AI 준비 여부는 서버 제공 상태로만 정한다. 로컬 설정만으로 "연동됨"을 보이지 않는다(BUG-002)
@@ -92,36 +114,41 @@ function onToggleFeature(f) {
       <p id="ai-feature-note" class="form-note">{{ tr(aiReady ? '켠 산출물만 고른 범위 안의 데이터로 만들어요.' : aiStatus.available === false ? 'AI 기능은 준비 중이라 지금은 켤 수 없어요.' : aiStatus.available === true ? '연동 방식을 ‘기본 제공(서버)’로 고르면 켤 수 있어요.' : '서버의 AI 제공 상태를 확인한 뒤 켤 수 있어요.') }}</p>
     </template>
 
-    <!-- 규칙은 켜짐 여부만 이 브라우저(localStorage)에 남고, 이 값으로 메일·알림을 보내거나 기록을 만드는 코드는 없다(PR-32 12단계 확인) -->
     <template v-if="tab === 'rules'">
-    <p class="sample-label">{{ tr('자동화 규칙은 켜고 끈 상태만 이 브라우저에 남아요. 아직 이 설정으로 실제 메일·알림을 보내거나 기록을 만들지는 않아요.') }}</p>
+    <p class="form-note">{{ tr('알림은 앱이나 알림함을 열 때 만들어져요. 메일이나 푸시는 보내지 않아요') }}</p>
+    <p v-if="ruleState" id="automation-state" class="input-field-help" role="status" :data-state="session.userId && automationAccount.status === 'failed' ? 'error' : undefined">{{ tr(ruleState) }}</p>
+    <TbButton v-if="session.userId && automationAccount.status === 'failed'" class="automation-retry" variant="secondary" @click="retry">{{ tr('다시 시도') }}</TbButton>
+    <p v-if="automationAccount.message" class="input-field-help" role="status" :data-state="automationAccount.failed ? 'error' : 'success'">{{ tr(automationAccount.message) }}</p>
     <template v-for="(items, domain) in groups" :key="domain">
       <div class="section-label">{{ tr(domain) }}</div>
       <div class="trow" v-for="a in items" :key="a.id">
-        <span style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0">
-          <i style="width: 30px; height: 30px; border-radius: 9px; background: var(--color-surface); color: var(--color-foreground); font-style: normal; display: flex; align-items: center; justify-content: center; flex: none">{{ a.icon }}</i>
-          <span style="min-width: 0">
-            <b style="display: block">{{ tr(a.title) }}</b>
-            <small>{{ tr(a.desc) }}</small>
-            <div v-if="a.param && isAutomationOn(a.id)" style="display: flex; align-items: center; gap: 8px; margin-top: 8px">
-              <small style="color: var(--color-muted)">{{ tr(a.param.label) }}</small>
-              <input
-                type="number"
-                :min="a.param.min"
-                :max="a.param.max"
-                :value="automationParam(a.id)"
-                @input="setAutomationParam(a.id, Number($event.target.value))"
-                style="width: 56px; padding: 5px 7px; font-size: 0.8125rem"
-              />
-              <small style="color: var(--color-muted)">{{ tr('{unit} 이상', { unit: tr(a.param.unit) }) }}</small>
-            </div>
+        <span class="automation-rule">
+          <i class="automation-icon" aria-hidden="true">{{ a.icon }}</i>
+          <span class="automation-text">
+            <b>{{ tr(a.title) }}</b>
+            <small :id="`automation-desc-${a.id}`">{{ tr(a.desc) }}</small>
+            <small v-if="a.setting === 'eventReviewAlert' && session.userId && categories.status === 'ready'" class="automation-note">{{ tr(hasWork ? '카테고리 이름을 바꾸면 전에 만든 일정은 알림에서 빠져요' : '‘업무’ 카테고리가 없어 알림이 만들어지지 않아요') }}</small>
+            <label v-if="a.param && isAutomationOn(a.id)" class="automation-param">
+              {{ tr(a.param.label) }}
+              <input type="number" :min="a.param.min" :max="a.param.max" :value="automationAccount.values[a.param.key]" :disabled="locked" :readonly="Boolean(automationAccount.saving[a.param.key])" @change="saveDays" />
+              {{ tr(a.param.unit) }}
+            </label>
           </span>
         </span>
-        <button type="button" role="switch" class="toggle" :aria-label="tr(a.title)" :aria-checked="isAutomationOn(a.id)" :class="{ on: isAutomationOn(a.id) }" @click="toggleAutomation(a.id)" style="flex: none"><em></em></button>
+        <button type="button" role="switch" class="toggle automation-switch" :aria-label="tr(a.title)" :aria-describedby="ruleState ? `automation-desc-${a.id} automation-state` : `automation-desc-${a.id}`" :aria-checked="isAutomationOn(a.id)" :class="{ on: isAutomationOn(a.id) }" :disabled="locked" :aria-disabled="busy(a.setting)" @click="saveAutomation({ [a.setting]: !isAutomationOn(a.id) })"><em></em></button>
       </div>
     </template>
-
-    <p class="form-note" style="margin-top: 16px">{{ tr('더 세밀한 발송 채널·시간대는 알림 설정에서 조절할 수 있어요.') }}</p>
     </template>
   </section>
 </template>
+
+<style scoped>
+.automation-rule { display: flex; align-items: center; gap: var(--space-sm); flex: 1; min-width: 0; }
+.automation-icon { display: flex; align-items: center; justify-content: center; flex: none; width: 30px; height: 30px; border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-foreground); font-style: normal; }
+.automation-text { display: grid; gap: var(--space-xs); min-width: 0; overflow-wrap: anywhere; }
+.automation-note { color: var(--color-muted); }
+.automation-param { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); color: var(--color-muted); font-size: var(--type-body-sm-size); }
+.automation-param input { width: 5em; min-height: var(--hit-min); font-size: var(--type-body-size); }
+.automation-switch { flex: none; }
+.automation-retry { align-self: flex-start; }
+</style>

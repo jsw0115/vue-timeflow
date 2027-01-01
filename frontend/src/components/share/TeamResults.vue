@@ -7,7 +7,9 @@ import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import AppIcon from '../icons/AppIcon.vue'
+import KeptNotice from '../KeptNotice.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
+import { refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { shareClient } from '../../features/share/share.js'
 import { shareErrorText } from '../../features/share/shareClient.mjs'
 import { TEAM_RESULT_SECTIONS, teamResultActions, teamResultDeleteText, teamResultDraft, teamResultValues } from '../../features/share/teamResults.mjs'
@@ -124,24 +126,48 @@ function openEditor(row = null) {
 function closeEditor() {
   if (!saving.value) editor.value = null
 }
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('teamresult', {
+  id: () => (editor.value ? editor.value.base?.id ?? null : undefined),
+  path: () => '/share/groups/' + encodeURIComponent(props.groupId),
+  label: () => editor.value.draft.title.trim() || tr('제목 없음'),
+  read() {
+    const { base, draft, pristine } = editor.value
+    return JSON.stringify(draft) === pristine ? null : { data: { ...draft }, base: base && { id: base.id, version: base.version } }
+  },
+  ready: () => ['ready', 'denied'].includes(status.value),
+  fill(entry) {
+    if (status.value === 'denied') return 'gone'
+    if (entry.base) return refillEditor(entry, { rows: rows.value, open: openEditor, draft: { get value() { return editor.value.draft } }, close: closeEditor,
+      // 비교 화면이 없어, 저장이 겹쳤을 때와 같이 옛 version의 저장을 막고 알린다
+      conflict: { set value(_) { Object.assign(editor.value, { stale: true, reopen: true }) } } })
+    openEditor()
+    Object.assign(editor.value.draft, entry.data)
+    return true
+  },
+  clear() { editor.value = null },
+  guard: true,
+})
 async function save() {
   if (busy.value || !editor.value || editor.value.stale || linkError.value) return
-  const { base, draft } = editor.value
+  const own = editor.value, { base, draft } = own
   if (!draft.title.trim()) { formError.value = tr('제목을 입력해 주세요.'); return showFormError() }
   busy.value = 'save'
   formError.value = ''
   let answered = true
   try {
     const values = teamResultValues(draft)
-    await (base ? shareClient.updateTeamResult(props.groupId, base, values) : shareClient.createTeamResult(props.groupId, values))
-    editor.value = null
+    const sent = JSON.stringify(draft)
+    await keptDraft.send(() => (base ? shareClient.updateTeamResult(props.groupId, base, values) : shareClient.createTeamResult(props.groupId, values)))
+    // 답을 기다리는 사이 다시 채워 더 고친 글은 남긴다
+    if (editor.value && JSON.stringify(editor.value.draft) === sent) editor.value = null
     notice.value = base ? tr('팀 결과물을 저장했어요.') : tr('팀 결과물을 추가했어요.')
   } catch (e) {
     formError.value = shareErrorText(e)
     answered = !!e?.status
     // 옛 version을 그대로 둬 남이 고친 내용을 덮어쓰지 않는다. 입력은 창에 남는다.
     // 그 사이 승인(403)·삭제(404)된 행도 다시 보내면 계속 실패한다. 다시 열어 고칠 수 있는 것은 409뿐이다
-    if (base && [403, 404, 409].includes(e?.status)) Object.assign(editor.value, { stale: true, reopen: e.status === 409 })
+    if (base && [403, 404, 409].includes(e?.status)) Object.assign(own, { stale: true, reopen: e.status === 409 })
   }
   if (answered) await load()
   // 왜 못 고치는지는 다시 불러온 행으로 알린다
@@ -201,6 +227,7 @@ const openPortfolio = () => router.push({ path: '/work/career', query: { tab: 'p
   </section>
 
   <TbModal v-if="editor" size="md" :title="editor.base ? tr('팀 결과물 수정') : tr('팀 결과물 추가')" :locked="saving" :dirty="!saving && JSON.stringify(editor.draft) !== editor.pristine" @close="closeEditor">
+    <KeptNotice :draft="keptDraft" />
     <form :id="formId" @submit.prevent="save">
       <label class="input-field">{{ tr('제목') }}<input v-model="editor.draft.title" maxlength="200" autofocus :aria-invalid="titleMissing ? 'true' : undefined" :aria-describedby="titleMissing ? errorId : undefined" /></label>
       <label class="input-field">{{ tr('종류') }}<select v-model="editor.draft.kind"><option v-for="kind in PORTFOLIO_KINDS" :key="kind" :value="kind">{{ tr(kind) }}</option></select></label>

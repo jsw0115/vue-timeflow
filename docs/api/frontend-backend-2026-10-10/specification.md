@@ -353,7 +353,7 @@ REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 �
 | value | object 또는 array | 예 | 기능 규약 참조 |
 | version | integer | 아니오 | 최소 1 |
 
-JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. 자동화·AI 설정 저장은 실행을 의미하지 않는다.
+JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. AI 설정 저장은 실행을 의미하지 않는다. 자동화 설정은 켠 규칙만 POST /api/notifications/due-refresh 때 알림을 만들고 사용자의 기록은 바꾸지 않는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -383,6 +383,20 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | version | integer | 예 | 최소 1 |
 | reply | string | 아니오 | 길이 ≤ 20000 |
 | status | string | 예 | OPEN/IN_PROGRESS/ANSWERED/HOLD |
+
+문의 답변과 상태 변경. ANSWERED로 바꾸면 남은 스크린샷의 지우는 날을 90일 뒤로 앞당기고(원래 날이 더 빠르면 그대로), 다시 열면 올린 때부터 180일로 되돌린다. 지웠거나 만료된 그림은 되살아나지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/admin/tickets/screenshots/{fileId}
+
+인증은 JWT + ADMIN이며 소스는 AdminController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | fileId | String | 예 | 없음 |
+
+제보에 붙은 스크린샷 파일(운영 관리자). 열 때마다 감사 로그에 TICKET_SCREENSHOT_VIEW를 남긴다. 첨부 파일로 내려주고 저장하지 않게 한다(no-store). 없거나 지웠거나 만료된 그림은 404다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -2704,7 +2718,7 @@ KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.
 | path | id | String | 예 | 없음 |
 | query | version | long | 예 | 없음 |
 
-사용자가 지운 마감(due:)·루틴(routine:) 알림은 그 알림이 유효한 동안(루틴은 그날, 지원 마감은 최대 8일 안) 다시 만들지 않는다(DEC-79).
+사용자가 지운 마감(due:)·루틴(routine:) 알림은 그 알림이 유효한 동안(루틴은 그날, 지원 마감은 최대 8일 안) 다시 만들지 않는다(DEC-79). 지운 자동화(auto:) 알림은 같은 ID로 다시 만들지 않는다(DEC-263).
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -2732,6 +2746,8 @@ KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.
 ## POST /api/notifications/due-refresh
 
 인증은 JWT이며 소스는 NotificationRefreshController.java다. 성공 HTTP는 200다.
+
+마감·루틴 알림, 선배 인증 만료 알림, 켜 둔 자동화 규칙의 알림(kind 자동화, id 머리말 auto:)을 만들고 새로 만든 수를 created로 준다. 마감·루틴과 자동화는 같은 사용자에게 각각 5분에 한 번만 계산한다. 자동화는 규칙마다 최근 5개까지만 본다(DEC-262).
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -3602,6 +3618,25 @@ KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## POST /api/schedules/{id}/split
+
+인증은 JWT이며 소스는 ScheduleController.java다. 성공 HTTP는 201다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| header | Idempotency-Key | String | 아니오 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| version | integer | 예 | 최소 1 |
+| date | string | 예 | date · 나눌 회차의 날짜. 첫 회차 뒤의 회차여야 한다. |
+| tail | SCHEDULECreate | 예 | 이 회차부터의 새 일정. 일정 생성과 같게 검사한다. |
+
+원본 반복을 date 전날에서 끝내고 tail을 새 일정으로 만든다. 한 트랜잭션이라 거절되면 아무것도 바뀌지 않는다. 원본은 앞부분의 예외만 남긴다. version이 다르면 409, 반복이 아니거나 date가 첫 회차 뒤의 회차가 아니면 400이다. 같은 Idempotency-Key와 같은 본문으로 다시 보내면 version을 보지 않고 처음 결과를 지금 값으로 준다. 그 뒤에 지운 쪽은 null이다. 같은 키의 다른 본문이나 다른 일정은 409다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/schedules/occurrences
 
 인증은 JWT이며 소스는 ScheduleController.java다. 성공 HTTP는 200다.
@@ -3648,7 +3683,7 @@ KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.
 | value | object 또는 array | 예 | 기능 규약 참조 |
 | version | integer | 아니오 | 최소 1 |
 
-JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. 자동화·AI 설정 저장은 실행을 의미하지 않는다.
+JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. AI 설정 저장은 실행을 의미하지 않는다. 자동화 설정은 켠 규칙만 POST /api/notifications/due-refresh 때 알림을 만들고 사용자의 기록은 바꾸지 않는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -3675,7 +3710,9 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | value | object 또는 array | 예 | 기능 규약 참조 |
 | version | integer | 아니오 | 최소 1 |
 
-JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. 자동화·AI 설정 저장은 실행을 의미하지 않는다.
+JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB. apiKey/password/secret/cardNumber/accessToken/refreshToken은 중첩 위치에서도 거부한다. AI 설정 저장은 실행을 의미하지 않는다. 자동화 설정은 켠 규칙만 POST /api/notifications/due-refresh 때 알림을 만들고 사용자의 기록은 바꾸지 않는다.
+
+automation 구역의 value는 객체이고 routineStreakAlert·overdueTaskAlert·eventReviewAlert·memoTodoAlert(true·false)와 routineStreakDays(1~14 정수)만 받는다. 모두 생략할 수 있고 다른 키나 형식은 400이다(DEC-262). 두 번째 저장부터 version이 필요하고 다르면 409다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -4105,8 +4142,27 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | title | string | 예 | 길이 ≤ 200 |
 | body | string | 예 | 길이 ≤ 20000 |
 | category | string 또는 null | 아니오 | 기능 규약 참조 |
+| screen | string 또는 null | 아니오 | 기능 규약 참조 |
+| appVersion | string 또는 null | 아니오 | 기능 규약 참조 |
+| platform | string 또는 null | 아니오 | 기능 규약 참조 |
+| viewport | string 또는 null | 아니오 | 기능 규약 참조 |
+| userAgent | string 또는 null | 아니오 | 기능 규약 참조 |
 
-1:1 문의 유형 category는 일반 문의(GENERAL)·버그 제보(BUG)·개선 요청(IMPROVEMENT). 빼거나 null이면 서버가 GENERAL로 저장하고, 목록 밖 값(소문자·공백 포함)은 400이다. 예전 문의의 자유 글자는 그대로 두며 화면이 일반 문의로 읽는다. 관리자 답변 뒤에도 유형은 유지된다.
+1:1 문의 유형 category는 일반 문의(GENERAL)·버그 제보(BUG)·개선 요청(IMPROVEMENT). 빼거나 null이면 서버가 GENERAL로 저장하고, 목록 밖 값(소문자·공백 포함)은 400이다. 예전 문의의 자유 글자는 그대로 두며 화면이 일반 문의로 읽는다. 관리자 답변 뒤에도 유형은 유지된다. screen(실제 ID가 없는 화면 주소 형태, 예 /tasks/:id)·appVersion·platform·viewport(가로x세로, 예 390x844)·userAgent(제어 문자 없음)는 BUG에만 보내는 선택 정보다. 다른 유형에 보내거나 형식이 다르면 400이고, 관리자 답변 뒤에도 남는다.
+
+문의 접수. 버그 제보(BUG)는 스크린샷 1~3장을 multipart/form-data로 함께 보낼 수 있다(ticket은 application/json, files는 파일마다 반복). 모두 검사한 뒤 문의와 그림을 함께 저장하며 하나라도 틀리면 400이고 아무것도 남지 않는다. PNG·JPEG만, 한 장 3 MiB, 한 변 10000px, 2000만 화소까지다. 펼친 크기가 80 MB를 넘는 그림(색마다 16비트인 큰 PNG)과 여러 스캔으로 나눈 JPEG(progressive)도 400이다. 이름과 보낸 형식은 보지 않고 내용으로 판단한다. 서버가 그림을 다시 만들어 촬영 정보를 지운다. 24시간에 10장을 넘으면 429이고 지운 그림도 센다. 거절된 것까지(503은 빼고) 10분에 20번을 넘게 보내도, 같은 계정이 앞서 보낸 그림을 처리하는 중이어도 429다. 로그인·문의 내용·한도를 먼저 본 뒤 그림을 읽으며, 서버가 다른 그림을 처리하느라 5초 넘게 기다리면 503이다. 그림은 올린 뒤 180일 안에 지운다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/support/tickets/{id}/screenshots
+
+인증은 JWT이며 소스는 SupportController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+내 문의에 붙인 스크린샷을 모두 지운다. 문의는 남는다. 이미 지웠어도 204이고, 없거나 다른 계정의 문의는 404다. 지운 그림도 24시간 10장 한도에 센다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -4407,6 +4463,19 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 ## GET /api/user/profile
 
 인증은 JWT이며 소스는 UserProfileController.java다. 성공 HTTP는 200다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PATCH /api/user/profile
+
+인증은 JWT이며 소스는 UserProfileController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| changes | object | 예 | 바꾼 항목만 넣는다. |
+| base | object | 예 | 바꾸기 시작할 때의 값. changes에 있는 항목은 여기에도 있어야 한다. |
+
+바꾼 항목만 저장한다. 항목마다 지금 값이 새 값과 같으면 통과, 기준값(base)과 같으면 적용한다. 그 밖의 항목이 하나라도 있으면 409이고 아무것도 바뀌지 않는다. 저장값이 없는 dayStartHour는 0으로 비교한다. 바뀌는 항목만 PUT과 같은 규칙으로 검사하고, 소개 같은 다른 추가 정보는 그대로 둔다. 응답은 GET과 같다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

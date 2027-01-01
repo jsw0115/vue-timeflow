@@ -55,9 +55,6 @@ test('실패한 까닭마다 문구와 할 일이 다르다', () => {
     [failure({ status: 504 }), 'unknown', 'open', []],
     // 바뀐 것이 없는 것이 확실한 시간 초과는 모른다고 하지 않는다
     [failure({ status: 504, timeout: true, notApplied: true }), 'failed', 'retry', []],
-    // 새 일정이 남은 나누기를 다시 보내면 하나 더 생긴다
-    [failure({ orphan: { id: 'n1' } }), 'unknown', 'open', []],
-    [failure({ status: 409, kind: 'conflict', orphan: { id: 'n1' } }), 'unknown', 'open', []],
     [failure({ status: 400, kind: 'invalid' }), 'failed', 'open', ['안내']],
     [failure({ status: 404, kind: 'notFound' }), 'failed', '', ['다른 곳에서 삭제되어 저장하지 못했어요.']],
     [failure({ partialMessage: '일부만 저장했어요.' }), 'failed', 'retry', ['일부만 저장했어요.']],
@@ -65,6 +62,11 @@ test('실패한 까닭마다 문구와 할 일이 다르다', () => {
   for (const [error, reason, action, notes] of cases) {
     report('a', { error })
     assert.deepEqual([shown(), late.failedSaves[0].notes], [[['task:a', reason, action]], notes], JSON.stringify(error))
+  }
+  // 같은 키로 다시 보내는 저장은 결과를 몰라도 다시 저장하면 된다. 충돌은 비교하게 한다
+  for (const [error, reason, action] of [[failure({ status: 504, timeout: true }), 'unknown', 'retry'], [failure({ status: 409, kind: 'conflict' }), 'conflict', 'open']]) {
+    report('a', { error, again: true })
+    assert.deepEqual(shown(), [['task:a', reason, action]])
   }
   report('a', { error: failure({ kind: 'notFound' }), input: { base: { id: 'a' }, draft: { title: '적은 제목', body: '', subtasks: [{ title: '적은 항목' }] } } })
   assert.equal(late.failedSaves[0].typed, '적은 제목\n적은 항목', '지워진 기록은 열 수 없어 적은 글을 알림에 둔다')
@@ -95,9 +97,20 @@ test('실패가 남은 기록이 목록에서 달라지면 알림이 "비교하�
   }
 })
 
-test('저장됐는지 모르면 첫 "확인하기"는 다시 읽기만 하고, 새 기록을 만들었을지 모르는 저장은 version이 같아도 저장하지 못했다고 하지 않는다', async () => {
+test('같은 키로 다시 보내는 저장은 그 기록의 version이 올라도 "다시 저장"이 남고, 처음 요청을 다시 보낸다', async () => {
+  const store = storeOf('a')
+  let sent = 0
+  report('a', { store, again: true, error: failure({ status: 502 }), retry: () => { sent++ } })
+  Object.assign(store.state.items[0], { version: 2 })
+  await nextTick()
+  assert.deepEqual(shown(), [['task:a', 'failed', 'retry']])
+  await late.retryFailedSave('task:a')
+  assert.deepEqual([sent, shown()], [1, []])
+})
+
+test('저장됐는지 모르면 첫 "확인하기"는 다시 읽기만 한다. version이 같으면 저장하지 못한 것이고, 체크리스트는 열어서 확인한다', async () => {
   const lost = failure({ status: 504, timeout: true }), READ = '최신 내용을 불러왔어요. 열어서 확인해 주세요.', PARTLY = '할 일은 저장했지만 체크리스트는 확인이 필요해요.'
-  for (const [more, reason] of [[{}, 'failed'], [{ creates: true }, 'unknown'], [{ error: Object.assign(failure({ status: 504, timeout: true }), { progress: {}, partialMessage: PARTLY }) }, 'unknown']]) {
+  for (const [more, reason] of [[{}, 'failed'], [{ error: Object.assign(failure({ status: 504, timeout: true }), { progress: {}, partialMessage: PARTLY }) }, 'unknown']]) {
     let opened = 0, read = 0
     const store = Object.assign(storeOf('a'), { reload: async () => { read++ } })
     report('a', { store, error: lost, open: () => { opened++ }, ...more })

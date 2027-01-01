@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { summarize } from '../src/features/work/workSummary.mjs'
-import { isSecretLine, secretLines } from '../src/features/work/secrets.mjs'
+import { hasHidden, hideSecrets, isSecretLine, sameHidden, secretLines, showSecrets } from '../src/features/work/secrets.mjs'
 import { carryOver } from '../src/features/work/weekPlan.mjs'
 import { DEFAULT_TEMPLATE, renderWeekly } from '../src/features/work/weeklyReport.mjs'
 import { renderCost } from '../src/features/work/costReport.mjs'
@@ -251,4 +251,13 @@ test('단가를 켜면 MD × 단가를 원 단위로 반올림하고, 없는 프
   const all = renderCost({ summary: half, from: '2026-12-01', to: '2026-12-03', rates: { enabled: true, rates: [...rates.rates, { projectId: 'b', rate: 0 }] } })
   assert.match(all.text, /합계 150,002원\n/)
   assert.equal(renderCost({ summary: half, from: '2026-12-01', to: '2026-12-03', rates: { enabled: true, rates: [] } }).total, null)
+})
+
+test('보관할 글에서 뺀 비밀번호 줄은 같은 기록을 주면 제자리에 돌아오고, 없으면 그 줄만 빠진다', () => {
+  const saved = { items: [{ title: '배포', detail: '하나\n비밀번호: abc123!\n둘' }] }, typed = { items: [{ title: 'PW: zxc987!', detail: '새 줄\n하나\n비밀번호: abc123!\n둘' }], md: 1, none: null }
+  const kept = hideSecrets(typed, saved)
+  assert.deepEqual([/abc123|zxc987/.test(JSON.stringify(kept)), hasHidden(kept), hasHidden(saved)], [false, true, false])
+  assert.deepEqual(showSecrets(kept, saved), { ...typed, items: [{ title: '배포', detail: typed.items[0].detail }] })
+  assert.deepEqual(showSecrets(kept), { ...typed, items: [{ title: '', detail: '새 줄\n하나\n둘' }] })
+  assert.deepEqual([sameHidden(hideSecrets(saved, saved), saved), sameHidden(kept, saved), sameHidden({ title: 'PW: zxc987!' }, { title: '비밀번호: abc123!' })], [true, false, false])
 })

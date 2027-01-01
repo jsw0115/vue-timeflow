@@ -1,18 +1,20 @@
 <script setup>
 // 1:1 문의 관리. 서버의 모든 계정 문의를 불러 상태를 바꾸고 답변을 저장한다. 감사 로그는 서버가 남긴다(PR-10 UF-117).
 import { bodyLocale, tr, unit } from '../../store/locale'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
-import { adminClient, adminRequest } from '../../features/admin/admin.js'
+import { adminClient, adminRequest, adminVerify } from '../../features/admin/admin.js'
+import { authorizedFetch } from '../../features/auth/session.js'
+import { formatBytes } from '../../features/attachments/attachmentClient.mjs'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
 import {
-  REPLY_TEMPLATES, TICKET_CATEGORIES, TICKET_STATUSES, categoryLabel, daysOpen, filterTickets, isOverdue, sortForTriage, statusLabel, statusOf, ticketMetrics,
+  REPLY_TEMPLATES, TICKET_CATEGORIES, TICKET_STATUSES, categoryLabel, dayOf, daysOpen, filterTickets, isOverdue, sortForTriage, statusLabel, statusOf, ticketMetrics,
 } from '../../features/support/tickets.mjs'
-import { createSupportAdminClient } from '../../features/admin/ticketAdmin.mjs'
+import { createSupportAdminClient, ticketDetails } from '../../features/admin/ticketAdmin.mjs'
 
-const support = createSupportAdminClient({ request: adminRequest })
+const support = createSupportAdminClient({ request: adminRequest, fetcher: authorizedFetch })
 const tickets = ref([])
 const names = ref(new Map())
 const status = ref('loading')
@@ -46,13 +48,16 @@ const saving = ref({ state: 'idle', message: '' })
 const pristine = ref('')
 let rowFocus = async () => {}
 function openReply(ticket) {
+  closeShot()
   saving.value = { state: 'idle', message: '' }
   replying.value = { ticket, reply: ticket.reply ?? '', status: statusOf(ticket) === 'OPEN' ? 'ANSWERED' : statusOf(ticket) }
   pristine.value = JSON.stringify([replying.value.reply, replying.value.status])
   rowFocus = listFocus('.cs-reply', '.filter button.selected')
 }
 function closeReply() {
-  if (saving.value.state !== 'saving') replying.value = null
+  if (saving.value.state === 'saving') return
+  closeShot()
+  replying.value = null
 }
 const needsReply = computed(() => replying.value?.status === 'ANSWERED' && !replying.value.reply.trim())
 async function save() {
@@ -62,6 +67,7 @@ async function save() {
   try {
     const row = await support.reply(ticket, { reply, status: next })
     tickets.value = tickets.value.map((item) => (item.id === ticket.id && item.ownerId === ticket.ownerId ? { ...row, ownerId: ticket.ownerId } : item))
+    closeShot()
     replying.value = null
     saving.value = { state: 'idle', message: '' }
     await rowFocus() // 거르기에서 빠진 줄은 버튼도 사라진다
@@ -69,7 +75,30 @@ async function save() {
     saving.value = { state: 'failed', message: error?.status === 409 ? tr('다른 관리자가 먼저 이 문의를 고쳤어요. 목록을 새로 불러온 뒤 다시 답변해 주세요.') : tr(adminErrorText(error)) }
   }
 }
-async function reloadAfterConflict() { replying.value = null; await load(); await rowFocus() }
+// 스크린샷은 [보기]를 누를 때만 받고, 닫으면 임시 주소를 해제한다
+const viewing = ref(null)
+let turn = 0
+function closeShot() {
+  turn += 1
+  if (viewing.value?.url) URL.revokeObjectURL(viewing.value.url)
+  viewing.value = null
+}
+async function openShot(shot, number) {
+  closeShot()
+  const mine = turn
+  viewing.value = { shot, number, state: 'loading', url: '' }
+  try {
+    const blob = await support.screenshot(shot.id)
+    if (mine !== turn) return
+    viewing.value = { shot, number, state: 'ready', url: URL.createObjectURL(blob) }
+  } catch (error) {
+    if (mine !== turn) return
+    if (error.status === 428) adminVerify.open = true
+    viewing.value = { shot, number, state: error.status === 404 ? 'gone' : 'error', url: '' }
+  }
+}
+onBeforeUnmount(closeShot)
+async function reloadAfterConflict() { closeReply(); await load(); await rowFocus() }
 </script>
 
 <template>
@@ -102,7 +131,7 @@ async function reloadAfterConflict() { replying.value = null; await load(); awai
       <div v-for="ticket in visible" :key="ticket.ownerId + ':' + ticket.id" class="row cs-row">
         <label>{{ who(ticket) }}</label>
         <span class="cs-title">{{ ticket.title }}<small v-if="ticket.reply">{{ tr('답변 있음') }}</small></span>
-        <span class="figure">{{ String(ticket.createdAt ?? '').slice(0, 10) }}</span>
+        <span class="figure">{{ dayOf(ticket.createdAt) }}</span>
         <span class="figure">{{ daysOpen(ticket, now) ?? '—' }}{{ unit('일', daysOpen(ticket, now)) }}<small v-if="isOverdue(ticket, now)" class="cs-over">{{ tr('48시간 초과') }}</small></span>
         <span class="cs-actions"><span class="tag tag-type">{{ tr(categoryLabel(ticket)) }}</span><span class="tag">{{ tr(statusLabel(ticket)) }}</span><button type="button" class="review cs-reply" style="margin: 0" :aria-label="tr('{name} 문의 {title} 처리', { name: who(ticket), title: ticket.title })" @click="openReply(ticket)">{{ tr('처리') }}</button></span>
       </div>
@@ -112,6 +141,21 @@ async function reloadAfterConflict() { replying.value = null; await load(); awai
 
   <TbModal v-if="replying" :title="who(replying.ticket) + ' · ' + replying.ticket.title" :dirty="saving.state !== 'saving' && JSON.stringify([replying.reply, replying.status]) !== pristine" @close="closeReply">
     <div class="cs-question"><b>{{ tr('문의 내용') }}</b><p>{{ replying.ticket.body }}</p></div>
+    <template v-if="ticketDetails(replying.ticket).length">
+      <b>{{ tr('함께 온 정보') }}</b>
+      <dl class="cs-info">
+        <template v-for="[label, value] in ticketDetails(replying.ticket)" :key="label"><dt>{{ tr(label) }}</dt><dd>{{ value }}</dd></template>
+      </dl>
+    </template>
+    <template v-if="replying.ticket.screenshots?.length">
+      <b>{{ tr('스크린샷') }}</b>
+      <ul class="cs-shots">
+        <li v-for="(shot, index) in replying.ticket.screenshots" :key="shot.id">
+          <span>{{ shot.width }}x{{ shot.height }} · {{ formatBytes(shot.sizeBytes) }} · {{ tr('{date}에 지워져요', { date: dayOf(shot.expiresAt) }) }}</span>
+          <TbButton variant="ghost" :aria-label="tr('스크린샷 {n} 보기', { n: index + 1 })" @click="openShot(shot, index + 1)">{{ tr('보기') }}</TbButton>
+        </li>
+      </ul>
+    </template>
     <label class="input-field">{{ tr('처리 상태') }}<select v-model="replying.status"><option v-for="s in TICKET_STATUSES" :key="s.id" :value="s.id">{{ tr(s.label) }}</option></select></label>
     <span class="cs-template-label">{{ tr('답변 템플릿') }}</span>
     <div class="filter" style="width: fit-content; margin: 6px 0 12px">
@@ -125,6 +169,16 @@ async function reloadAfterConflict() { replying.value = null; await load(); awai
       <TbButton variant="secondary" :disabled="saving.state === 'saving'" @click="closeReply">{{ tr('취소') }}</TbButton>
       <TbButton variant="primary" :disabled="needsReply" :loading="saving.state === 'saving'" @click="save">{{ saving.state === 'saving' ? tr('저장하는 중') : tr('저장하기') }}</TbButton>
     </template>
+  </TbModal>
+
+  <TbModal v-if="viewing" size="lg" :title="tr('스크린샷 {n}', { n: viewing.number })" @close="closeShot">
+    <p v-if="viewing.state === 'loading'" class="input-field-help" role="status">{{ tr('불러오는 중이에요') }}</p>
+    <p v-else-if="viewing.state === 'gone'" class="input-field-help" role="status">{{ tr('지워진 파일이에요') }}</p>
+    <div v-else-if="viewing.state === 'error'" role="alert">
+      <p class="input-field-help" data-state="error">{{ tr('불러오지 못했어요') }}</p>
+      <TbButton variant="secondary" @click="openShot(viewing.shot, viewing.number)">{{ tr('다시 시도') }}</TbButton>
+    </div>
+    <img v-else class="cs-shot" tabindex="0" :src="viewing.url" :alt="tr('스크린샷 {n}', { n: viewing.number })" />
   </TbModal>
 </template>
 
@@ -142,4 +196,11 @@ async function reloadAfterConflict() { replying.value = null; await load(); awai
 .cs-question { margin-bottom: var(--space-md); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-sm); background: var(--color-surface); }
 .cs-question p { margin: var(--space-xs) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cs-template-label { display: block; margin-top: var(--space-lg); font-weight: 600; }
+.cs-info { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-xs) var(--space-md); margin: var(--space-xs) 0 var(--space-md); }
+.cs-info dt { color: var(--color-muted); }
+.cs-info dd { margin: 0; overflow-wrap: anywhere; }
+.cs-shots { display: grid; gap: var(--space-xs); margin: var(--space-xs) 0 var(--space-md); padding: 0; list-style: none; }
+.cs-shots li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); overflow-wrap: anywhere; }
+.cs-shot { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+@media (max-width: 599.98px) { .cs-info { grid-template-columns: minmax(0, 1fr); } }
 </style>

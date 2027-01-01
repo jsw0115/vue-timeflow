@@ -1,5 +1,5 @@
 {
-  "capturedOn": "2026-12-29",
+  "capturedOn": "2027-01-02",
   "sourceHashNormalization": "UTF8_LF",
   "scope": "격리 개발 DB 메타데이터만 조회. 사용자 데이터 미조회.",
   "sourceHashes": {
@@ -28,6 +28,7 @@
     "backend/src/main/resources/db/workspace/V19__feature_list_index.sql": "4374b2b4752b162ad9273b655b2144faf92b5fbb7dddf8f4a0ec66c7e9fd23ad",
     "backend/src/main/resources/db/workspace/V20__account_consent_and_purge.sql": "b8ffbbbe2ef0c913b08fb528a33a25452748689f3d39614699cab1a61d3feae9",
     "backend/src/main/resources/db/workspace/V21__mentor_content.sql": "93a98231b3f3cd4333cc6abeb12cffa22d8b657bc05326f86ffbc7cd13f49ab8",
+    "backend/src/main/resources/db/workspace/V22__support_screenshot.sql": "ead0fe3fcfa5cbba38dc52ea9e31d6621c8463e544b6b3185a43a1d130d1d8aa",
     "backend/src/main/resources/db/workspace/V4__task_checklist_and_planner_preferences.sql": "998dd947cc422c2f06af163cc52ba7067bb19b6d8572e6cd38e5df7c03c26b29",
     "backend/src/main/resources/db/workspace/V6__frontend_feature_records.sql": "e96b710e4a0f790f2671ac5d8392d575a69e18fcefd07a4bf8e94828643ea197",
     "backend/src/main/resources/db/workspace/V7__planner_item_version.sql": "8d407b2109b1f1a5327b2997b18fdf3ed499380bb9c2b2f5f01c781067d069ef",
@@ -267,6 +268,12 @@
       "engine": "InnoDB",
       "section": "table",
       "collation": "utf8mb4_unicode_ci"
+    },
+    {
+      "name": "support_screenshot",
+      "engine": "InnoDB",
+      "section": "table",
+      "collation": "utf8mb4_0900_ai_ci"
     },
     {
       "name": "task",
@@ -3601,6 +3608,126 @@
     {
       "key": "PRI",
       "name": "id",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "support_screenshot",
+      "comment": "",
+      "default": null,
+      "ordinal": 1,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "MUL",
+      "name": "owner_id",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "support_screenshot",
+      "comment": "",
+      "default": null,
+      "ordinal": 2,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "ticket_id",
+      "type": "varchar(100)",
+      "extra": "",
+      "table": "support_screenshot",
+      "comment": "",
+      "default": null,
+      "ordinal": 3,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "content_type",
+      "type": "varchar(20)",
+      "extra": "",
+      "table": "support_screenshot",
+      "comment": "",
+      "default": null,
+      "ordinal": 4,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "width",
+      "type": "int",
+      "extra": "",
+      "table": "support_screenshot",
+      "comment": "",
+      "default": null,
+      "ordinal": 5,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "height",
+      "type": "int",
+      "extra": "",
+      "table": "support_screenshot",
+      "comment": "",
+      "default": null,
+      "ordinal": 6,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "size_bytes",
+      "type": "int",
+      "extra": "",
+      "table": "support_screenshot",
+      "comment": "",
+      "default": null,
+      "ordinal": 7,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "content",
+      "type": "mediumblob",
+      "extra": "",
+      "table": "support_screenshot",
+      "comment": "",
+      "default": null,
+      "ordinal": 8,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "created_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "support_screenshot",
+      "comment": "",
+      "default": null,
+      "ordinal": 9,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "MUL",
+      "name": "expires_at",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "support_screenshot",
+      "comment": "",
+      "default": null,
+      "ordinal": 10,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "PRI",
+      "name": "id",
       "type": "varchar(26)",
       "extra": "",
       "table": "task",
@@ -5451,6 +5578,54 @@
       "nonUnique": 0
     },
     {
+      "name": "ix_support_screenshot_expiry",
+      "table": "support_screenshot",
+      "column": "expires_at",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 1
+    },
+    {
+      "name": "ix_support_screenshot_quota",
+      "table": "support_screenshot",
+      "column": "owner_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 1
+    },
+    {
+      "name": "ix_support_screenshot_quota",
+      "table": "support_screenshot",
+      "column": "created_at",
+      "section": "index",
+      "position": 2,
+      "nonUnique": 1
+    },
+    {
+      "name": "ix_support_screenshot_ticket",
+      "table": "support_screenshot",
+      "column": "owner_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 1
+    },
+    {
+      "name": "ix_support_screenshot_ticket",
+      "table": "support_screenshot",
+      "column": "ticket_id",
+      "section": "index",
+      "position": 2,
+      "nonUnique": 1
+    },
+    {
+      "name": "PRIMARY",
+      "table": "support_screenshot",
+      "column": "id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 0
+    },
+    {
       "name": "ix_task_user_due",
       "table": "task",
       "column": "user_id",
@@ -6003,6 +6178,13 @@
       "success": 1,
       "version": "21",
       "description": "mentor content"
+    },
+    {
+      "history": "core",
+      "section": "migration",
+      "success": 1,
+      "version": "22",
+      "description": "support screenshot"
     },
     {
       "history": "chat",

@@ -12,17 +12,18 @@ export function useRecordCollection(client, { owner = () => session.userId, toLo
   // 목록을 읽는 동안 끝난 저장·추가·삭제. id → 행, 삭제는 null
   let touched = new Map()
 
-  const staleError = () => Object.assign(new Error('계정이 바뀌어 이전 요청의 결과를 반영하지 않았어요.'), { kind: 'stale' })
+  // cause는 버린 실패다. saved면 요청은 성공했고 답만 버린 것이다(resend.mjs가 본다)
+  const staleError = (cause) => Object.assign(new Error('계정이 바뀌어 이전 요청의 결과를 반영하지 않았어요.', { cause }), { kind: 'stale' })
   async function guarded(run) {
     const expected = generation
     let result
     try {
       result = await run()
     } catch (error) {
-      if (expected !== generation) throw staleError()
+      if (expected !== generation) throw staleError(error)
       throw error
     }
-    if (expected !== generation) throw staleError()
+    if (expected !== generation) throw Object.assign(staleError(), { saved: true })
     return result
   }
   const place = (row) => {
@@ -31,11 +32,18 @@ export function useRecordCollection(client, { owner = () => session.userId, toLo
     if (index >= 0) state.items.splice(index, 1, row)
     return row
   }
+  // 멱등 키로 다시 보낸 생성은 이미 목록에 있는 기록을 돌려줄 수 있다
+  const add = (row) => {
+    if (state.items.some((item) => item.id === row.id)) return place(row)
+    touched.set(row.id, row)
+    state.items.unshift(row)
+    return row
+  }
   const drop = (id) => { touched.set(id, null); state.items = state.items.filter((item) => item.id !== id) }
   // 충돌이면 목록을 최신 서버 값으로, 다른 곳에서 지워졌으면 목록에서 뺀다. 입력 중인 내용은 화면이 따로 보관한다
-  async function mutate(record, run) {
+  async function mutate(record, run, put = (row) => place(toLocal(row))) {
     try {
-      return place(toLocal(await guarded(run)))
+      return put(await guarded(run))
     } catch (error) {
       if (error.kind === 'conflict' && error.latest) error.latest = place(toLocal(error.latest))
       if (error.kind === 'notFound') drop(record.id)
@@ -98,12 +106,13 @@ export function useRecordCollection(client, { owner = () => session.userId, toLo
         if (error.kind === 'conflict') error.kind = 'invalid'
         throw error
       }))
-      // 멱등 키로 다시 보낸 생성은 이미 목록에 있는 기록을 돌려줄 수 있다
-      if (state.items.some((item) => item.id === row.id)) return place(row)
-      touched.set(row.id, row)
-      state.items.unshift(row)
-      return row
+      return add(row)
     },
+    /** 한 기록을 둘로 나누고 { original, tail }을 돌려준다. 다시 보낸 요청이면 그사이 지워진 쪽은 null이다. */
+    split: (record, body, options) => mutate(record, () => client.split(record, body, options), ({ original, tail }) => {
+      if (!original) drop(record.id)
+      return { original: original && place(toLocal(original)), tail: tail && add(toLocal(tail)) }
+    }),
     update: (record, body) => mutate(record, () => client.update(record, body)),
     command: (record, action, method) => mutate(record, () => client.command(record, action, method)),
     async remove(record) {

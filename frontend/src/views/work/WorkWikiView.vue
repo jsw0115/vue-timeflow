@@ -5,6 +5,9 @@ import { bodyLocale, tr } from '../../store/locale'
 import PageActions from '../../components/PageActions.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
+import { saveResult } from '../../features/records/resend.mjs'
+import { refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import StorageNote from '../../components/StorageNote.vue'
 import { createSaveState } from '../../features/records/saveState.mjs'
@@ -113,7 +116,9 @@ const parentMissing = computed(() => wikiStore.onServer() && draft.value.parentI
 const canSave = computed(() => Boolean(draft.value.title.trim()) && !parentMissing.value)
 async function save() {
   if (!canSave.value || locked.value || conflict.value) return
+  const finish = keptDraft.begin()
   const result = await formSaving.run(() => updateDoc(editingBase.value, { ...draft.value, title: draft.value.title.trim() }))
+  finish(result.ok ? 'saved' : saveResult(result.error))
   if (result.ok) { editing.value = null; docFocus(); return }
   // 비교 화면은 목록을 다시 읽기 전에 붙인다. 읽는 동안 다른 창을 열면 늦은 충돌이 그 창에 붙는다
   if (result.error.kind === 'conflict' && result.error.latest) conflict.value = { latest: result.error.latest }
@@ -145,6 +150,20 @@ function useLatest() {
   openEdit(conflict.value.latest)
   focusTitle()
 }
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('wiki', {
+  id: () => editing.value ?? undefined,
+  path: () => '/work/wiki',
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read: () => (snapshot() === pristine.value ? null : { data: draft.value, base: editingBase.value }),
+  ready: () => wikiStore.state.loaded,
+  fill: (entry) => refillEditor(entry, { rows: wiki.docs, open: openEdit, draft, conflict, close: () => { editing.value = null } }),
+  clear() {
+    editing.value = null
+    draft.value = empty()
+  },
+  guard: true,
+})
 async function onRemove(doc) {
   if (!(await tbConfirm({
     tone: 'destructive',
@@ -303,6 +322,7 @@ function pickTag(tag) {
   </div>
 
   <TbModal v-if="editing" :title="editing === 'new' ? tr('새 문서') : tr('문서 수정')" :edit-resource="editing !== 'new' ? 'wiki:' + editing : ''" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeDoc">
+    <KeptNotice :draft="keptDraft" />
     <label class="input-field">{{ tr('제목') }}<input ref="titleInput" v-model="draft.title" :placeholder="tr('예: 배포 절차')" autofocus /></label>
     <div class="form-row">
       <label class="input-field" style="flex: 1">{{ tr('공간') }}<select v-model="draft.space"><option v-for="s in WIKI_SPACES" :key="s">{{ s }}</option></select></label>

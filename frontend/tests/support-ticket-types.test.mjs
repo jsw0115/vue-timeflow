@@ -9,7 +9,7 @@ const ids = ['GENERAL', 'BUG', 'IMPROVEMENT']
 test('유형 목록은 서버 값 세 가지와 화면 이름이고 기본값은 GENERAL이다', () => {
   assert.deepEqual(TICKET_CATEGORIES.map((c) => [c.id, c.label]), [['GENERAL', '일반 문의'], ['BUG', '버그 제보'], ['IMPROVEMENT', '개선 요청']])
   assert.equal(DEFAULT_CATEGORY, 'GENERAL')
-  assert.deepEqual(emptyDraft(), { title: '', body: '', category: 'GENERAL' })
+  assert.deepEqual(emptyDraft(), { title: '', body: '', category: 'GENERAL', includeInfo: true })
   assert.notEqual(emptyDraft(), emptyDraft())
 })
 

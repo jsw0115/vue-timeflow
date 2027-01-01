@@ -7,10 +7,12 @@ import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
+import KeptNotice from '../../components/KeptNotice.vue'
 import { session } from '../../features/auth/session.js'
 import { shareClient } from '../../features/share/share.js'
 import { levelLabel, shareErrorText } from '../../features/share/shareClient.mjs'
 import PageActions from '../../components/PageActions.vue'
+import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 
 const router = useRouter()
 const groups = ref([])
@@ -42,13 +44,30 @@ function openCreate() {
 function closeCreate() {
   if (!busy.value) showModal.value = false
 }
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('sharegroup', {
+  id: () => (showModal.value ? null : undefined),
+  path: () => '/share/groups',
+  label: () => draftTitle.value.trim() || tr('제목 없음'),
+  read: () => (draftTitle.value || draftDesc.value ? { data: { title: draftTitle.value, description: draftDesc.value } } : null),
+  fill({ data }) {
+    openCreate()
+    draftTitle.value = data.title; draftDesc.value = data.description
+    return true
+  },
+  clear() { showModal.value = false },
+  guard: true,
+})
 async function createGroup() {
   if (busy.value) return
   if (!draftTitle.value.trim()) { createError.value = tr('그룹 이름을 입력해 주세요.'); return }
+  const owner = session.userId, title = draftTitle.value.trim(), description = draftDesc.value.trim()
   busy.value = 'create'
   createError.value = ''
   try {
-    const created = await shareClient.createGroup({ title: draftTitle.value.trim(), description: draftDesc.value.trim() })
+    const created = await keptDraft.send(() => shareClient.createGroup({ title, description }))
+    // 답을 기다리는 사이 계정이 바뀌었거나 다시 채워 더 고친 글은 남긴다
+    if (session.userId !== owner || draftTitle.value.trim() !== title || draftDesc.value.trim() !== description) return void load()
     showModal.value = false
     router.push(`/share/groups/${encodeURIComponent(created.id)}`)
   } catch (e) { createError.value = shareErrorText(e) } finally { busy.value = '' }
@@ -116,6 +135,7 @@ function open(g) {
     </template>
 
     <TbModal v-if="showModal" size="sm" :title="tr('그룹 만들기')" :dirty="!busy && !!(draftTitle || draftDesc)" @close="closeCreate">
+      <KeptNotice :draft="keptDraft" />
       <form id="group-create" @submit.prevent="createGroup">
         <label class="input-field">{{ tr('그룹 이름') }}<input v-model="draftTitle" :placeholder="tr('예: 갓생 크루')" maxlength="200" autofocus /></label>
         <label class="input-field">{{ tr('설명(선택)') }}<textarea v-model="draftDesc" :placeholder="tr('어떤 그룹인지 한 줄로 소개해 보세요')"></textarea></label>

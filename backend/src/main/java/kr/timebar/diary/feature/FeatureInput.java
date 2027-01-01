@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.*;
+import java.util.regex.Pattern;
 
 public final class FeatureInput {
     private static final Set<String> BOOLEANS = Set.of("pinned", "actionable", "open", "favorite", "read", "live", "published", "popup", "paused", "notify", "completed", "openRecords", "enabled");
@@ -36,6 +37,13 @@ public final class FeatureInput {
     private static final Set<String> DATES = Set.of("date", "startDate", "endDate", "from", "to", "deadline", "appliedDate", "interviewDate");
     /** 1:1 문의 유형: 일반 문의(기본)·버그 제보·개선 요청(DEC-29). 예전 문의의 자유 글자는 저장을 바꾸지 않고 화면이 일반 문의로 읽는다. */
     public static final List<String> TICKET_CATEGORIES = List.of("GENERAL", "BUG", "IMPROVEMENT");
+    /** 버그 제보에만 함께 보내는 선택 정보와 형식(DEC-264). screen은 실제 ID가 없는 화면 주소 형태다. */
+    private static final Map<String, Pattern> BUG_INFO = Map.of(
+        "screen", Pattern.compile("/|(/(:[A-Za-z]{1,30}|[a-z][a-z0-9-]{0,30})){1,6}"),
+        "appVersion", Pattern.compile("[0-9A-Za-z.+-]{1,20}"),
+        "platform", Pattern.compile("web|ios|android|desktop"),
+        "viewport", Pattern.compile("[0-9]{1,5}x[0-9]{1,5}"),
+        "userAgent", Pattern.compile("\\P{Cc}{1,200}"));
     /** 커리어 활동 유형. 회사 업무·인턴·아르바이트·프리랜서·개인 프로젝트·학습·커뮤니티 활동(docs/design 04 FD-85). */
     public static final List<String> ACTIVITY_TYPES = List.of("work", "intern", "part-time", "freelance", "project", "study", "community");
     /** 지원 상태. 관심·준비 중·지원 완료·서류 통과·면접 예정·최종 합격·불합격·보류·철회(docs/design 04 FD-88). 상태 전이 제한은 문서에 정해지지 않아 두지 않는다. */
@@ -146,11 +154,20 @@ public final class FeatureInput {
                 choice(body, "status", APPLICATION_STATUSES.toArray(String[]::new));
                 if (!text(body, "postingUrl").isEmpty()) webUrl(text(body, "postingUrl"));
             }
-            case TICKET -> { if (body.get("category") == null) body.put("category", TICKET_CATEGORIES.get(0)); else choice(body, "category", TICKET_CATEGORIES.toArray(String[]::new)); }
+            case TICKET -> validateTicket(body);
             case NOTICE -> { if (!text(body, "from").isEmpty() && !text(body, "to").isEmpty()) range(text(body, "from"), text(body, "to")); }
             default -> { }
         }
         return body;
+    }
+
+    private static void validateTicket(Map<String, Object> body) {
+        if (body.get("category") == null) body.put("category", TICKET_CATEGORIES.get(0)); else choice(body, "category", TICKET_CATEGORIES.toArray(String[]::new));
+        BUG_INFO.forEach((key, format) -> {
+            if (body.get(key) == null) { body.remove(key); return; }
+            if (!body.get("category").equals("BUG")) fail(key + "는 버그 제보에만 보냅니다.");
+            if (!format.matcher(text(body, key)).matches()) fail(key + " 형식을 확인해주세요.");
+        });
     }
 
     /** 인증 방식(직접·실제 기록), 최소 기록 시간, 인증 시간대, 기록 공개 여부를 확인한다(PR-10 3b, Q-26). */

@@ -1,12 +1,13 @@
 <script setup>
 // 선배 질문·팁 상세(/mentors/questions/:id, /mentors/tips/:id): 답변·댓글 쓰기, 채택, 도움됐어요, 신고. 권한은 서버가 정한다.
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { session } from '../../features/auth/session.js'
 import { createMentorClient, mentorErrorText, staleError } from '../../features/mentor/mentorClient.mjs'
 import { LEGAL_NOTE, PERSONAL_NOTE, confirmContact } from '../../features/mentor/mentorContent.mjs'
 import { relativeTimeIn } from '../../features/notifications/notificationClient.mjs'
+import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { bodyLocale, tr } from '../../store/locale'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import TbBadge from '../../design-system/components/TbBadge.vue'
@@ -14,6 +15,7 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import TbField from '../../design-system/components/TbField.vue'
 import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
+import KeptNotice from '../../components/KeptNotice.vue'
 import MentorAuthor from '../../components/mentor/MentorAuthor.vue'
 import MentorReport from '../../components/mentor/MentorReport.vue'
 import MentorRules from '../../components/mentor/MentorRules.vue'
@@ -155,7 +157,7 @@ async function send() {
   const kind = replyKind.value
   const mine = turn
   if (!body || busy.value || !(await confirmContact(tbConfirm, tr, body)) || mine !== turn) return
-  await act('form', () => client.reply(post.value.id, { kind, body }), () => { draft.body = ''; return refresh() })
+  await act('form', () => keptDraft.send(() => client.reply(post.value.id, { kind, body }), (data) => unsent({ ...data, body: data.body.trim() === body ? '' : data.body })), () => { draft.body = ''; return refresh() })
 }
 async function startEdit(reply) {
   editing.value = { id: reply.id, kind: reply.kind, body: reply.body, original: reply.body, version: reply.version }
@@ -175,7 +177,8 @@ async function saveEdit() {
   const body = target.body.trim()
   const mine = turn
   if (!body || busy.value || !(await confirmContact(tbConfirm, tr, body)) || mine !== turn) return
-  await act(target.id, () => client.editReply(target.id, { body, version: target.version }), async () => {
+  const left = (data) => unsent({ ...data, editing: data.editing?.id === target.id && data.editing.body.trim() === body ? null : data.editing })
+  await act(target.id, () => keptDraft.send(() => client.editReply(target.id, { body, version: target.version }), left), async () => {
     editing.value = null
     await refresh()
     await focusOn(`reply-${target.id}`)
@@ -220,19 +223,32 @@ watch([() => session.userId, postId], ([userId, id], old) => {
   if (userId && id) { void load(); void loadMe() }
 }, { immediate: true })
 
-const unsent = () => !!draft.body.trim() || !!lost.value.length || (!!editing.value && editing.value.body !== editing.value.original)
-const mayLeave = () => !unsent() || !session.userId || tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
-onBeforeRouteLeave(mayLeave)
-onBeforeRouteUpdate(mayLeave)
-function guardUnload(event) {
-  if (!unsent()) return
-  event.preventDefault()
-  event.returnValue = ''
-}
-onMounted(() => globalThis.window?.addEventListener('beforeunload', guardUnload))
+// 로그인이 만료되면 새 답글과 고치던 답글을 한 항목으로 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343)
+const unsent = (data) => (data.body.trim() || data.editing || data.lost.length ? data : null)
+const keptDraft = useKeptDraft('mentorreply', {
+  id: () => null,
+  path: () => route.path,
+  label: () => [draft.body, editing.value?.body ?? '', ...lost.value].map((text) => text.trim()).find(Boolean)?.slice(0, 40) ?? tr('제목 없음'),
+  read() {
+    const edit = editing.value
+    const data = unsent({ kind: replyKind.value, body: draft.body, editing: edit && edit.body !== edit.original ? { id: edit.id, body: edit.body, version: edit.version } : null, lost: lost.value })
+    return data && { data }
+  },
+  ready: () => state.value === 'missing' || (state.value === 'ready' && !!me.value),
+  fill({ path, data }) {
+    if (path !== route.path) return false
+    if (state.value === 'missing' || post.value.deleted) return 'gone'
+    const { editing: edit } = data, reply = edit && post.value.replies.find((each) => each.id === edit.id)
+    Object.assign(draft, { kind: data.kind, body: data.body })
+    lost.value = edit && !reply ? [...data.lost, edit.body] : data.lost
+    // 그사이 바뀐 답글은 처음 본 version으로 보내 서버가 겹침을 알린다
+    editing.value = reply && reply.body !== edit.body ? { ...edit, kind: reply.kind, original: reply.body } : null
+    return keptDraft.typed() ? true : 'saved'
+  },
+  guard: true,
+})
 onBeforeUnmount(() => {
   turn++ // 떠난 뒤의 늦은 응답이 화면을 옮기지 않게
-  globalThis.window?.removeEventListener('beforeunload', guardUnload)
 })
 </script>
 
@@ -240,6 +256,7 @@ onBeforeUnmount(() => {
   <div class="mnt">
     <TbPageHeader :title="title" />
 
+    <KeptNotice :draft="keptDraft" />
     <div v-if="session.userId && lost.length" :ref="(el) => { els.lost = el }" class="card mnt-form" role="alert" tabindex="-1">
       <p v-if="lostReason" class="mnt-error">{{ tr(lostReason) }}</p>
       <p>{{ tr('글을 쓸 자리가 없어졌어요. 필요하면 아래 글을 복사해 두세요.') }}</p>

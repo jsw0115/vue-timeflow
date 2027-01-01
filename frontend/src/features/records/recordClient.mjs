@@ -1,4 +1,5 @@
 // 서버 기록의 조회·생성·수정·삭제·상태 명령을 한곳에서 처리하고, 응답의 version을 다음 요청에 그대로 보낸다(PR-07, UF-80).
+import { settleKept } from '../auth/keptDrafts.mjs'
 
 /** 실패를 화면이 다르게 다룰 종류로 나눈다. 409는 다른 곳에서 바뀜, 400은 입력 확인, 상태 코드가 없으면 연결 실패다. 409인데 최신 값을 못 읽었으면 호출한 쪽이 'unread'로 바꾼다. */
 export function errorKind(error) {
@@ -66,10 +67,28 @@ export function createRecordClient({ request, path, paged = false }) {
       throw error
     }
   }
+  /** 새 기록을 만드는 요청. 키를 붙이면 같은 키로 다시 보내도 서버가 처음 만든 결과를 돌려준다. */
+  async function make(url, body, idempotencyKey) {
+    const startedAt = Date.now()
+    const saved = await request(url, { method: 'POST', body: JSON.stringify(body), ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) })
+    // 계정이 바뀌어 부른 쪽이 답을 버려도, 저장된 것은 보관분에서 지운다
+    if (idempotencyKey) settleKept(idempotencyKey, startedAt)
+    return saved
+  }
   return {
     list: () => call(async () => (paged ? (await readAllPages(request, path)).items : request(path))),
     get: (id) => call(() => request(item(id))),
-    create: ({ version, ...body }, { idempotencyKey } = {}) => call(() => request(path, { method: 'POST', body: JSON.stringify(body), ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}) })),
+    create: ({ version, ...body }, { idempotencyKey } = {}) => call(() => make(path, body, idempotencyKey)),
+    /** 한 기록을 둘로 나눈다(DEC-338). body.version이 기준이라 다시 보낼 때는 처음 보낸 version이 그대로 나간다. */
+    async split(record, body, { idempotencyKey } = {}) {
+      try {
+        return await call(() => make(`${item(record.id)}/split`, body, idempotencyKey), { id: record.id, version: body.version })
+      } catch (error) {
+        // 이 경로가 없는 서버도 404로 답한다. 원본을 다시 읽어 없을 때만 지워진 것이다
+        if (error.status === 404 && !(await request(item(record.id)).then(() => false, (cause) => errorKind(cause) === 'notFound'))) error.kind = 'server'
+        throw error
+      }
+    },
     update: (record, body) => call(() => request(item(record.id), { method: 'PUT', body: JSON.stringify({ ...body, version: record.version }) }), record),
     remove: (record) => call(() => request(versioned(item(record.id), record), { method: 'DELETE' }), record),
     command: (record, action, method = 'PATCH') => call(() => request(versioned(`${item(record.id)}/${action}`, record), { method }), record),

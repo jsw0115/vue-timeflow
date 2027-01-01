@@ -33,7 +33,7 @@ export const FAQ = [
   {
     id: 'private-info',
     question: '1:1 문의에 쓰면 안 되는 내용이 있나요?',
-    answer: '비밀번호와 결제 카드 번호는 적지 마세요. 문의 내용은 운영 관리자만 볼 수 있어요. 버그 제보에 화면 주소나 기기 정보는 자동으로 보내지지 않으니, 필요하면 직접 적어 주세요.',
-    source: 'SettingsSupportView.vue form-note(비밀번호·카드 번호, 운영 관리자만), tickets.mjs 버그 제보 안내(자동 첨부 없음)',
+    answer: '비밀번호와 결제 카드 번호는 적지 마세요. 문의 내용은 운영 관리자만 볼 수 있어요. 버그 제보에는 화면에 보이는 화면·기기 정보만 함께 보내며 끌 수 있고, 스크린샷은 직접 고른 것만 보내요.',
+    source: 'SettingsSupportView.vue form-note(비밀번호·카드 번호, 운영 관리자만), SettingsSupportView.vue 함께 보내는 정보·스크린샷, tickets.mjs bugInfo',
   },
 ]

@@ -1,6 +1,6 @@
 <script setup>
 // 업무일지에서 누적한 프로젝트별 MD와, 계정에 저장한 인수인계 문서의 목록·내보내기·삭제(DEC-258·DEC-260).
-import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import HandoverDialog from './HandoverDialog.vue'
 import { HISTORY_PERIODS, useHistoryPeriod } from './useHistoryPeriod.mjs'
 import HelpPopover from '../HelpPopover.vue'
@@ -13,6 +13,7 @@ import TbStateView from '../../design-system/components/TbStateView.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { savedText } from '../../features/attachments/saveBlob.mjs'
 import { apiRequest } from '../../features/auth/apiRequest.js'
+import { kept, keptEntries } from '../../features/auth/keptDrafts.mjs'
 import { inApp, session } from '../../features/auth/session.js'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
@@ -67,6 +68,12 @@ async function more() {
 const notice = ref(''), sent = ref('')
 const creating = ref(false)
 function openCreate() { notice.value = sent.value = ''; creating.value = true }
+// 로그인 전에 적던 문서가 있으면 창을 다시 연다. 채우는 일은 창이 한다(DEC-341)
+watch(() => {
+  if (creating.value || kept.moving || period.state.status !== 'ready') return false
+  const rows = keptEntries().filter((entry) => entry.key.startsWith('handover:'))
+  return rows.length === 1 || rows.some((entry) => entry.key === kept.opening)
+}, (waiting) => { if (waiting) openCreate() }, { immediate: true })
 async function onSaved() {
   // 접근 기록은 이 브라우저에 남는다. 문서의 제목·인수자·내용을 적지 않는다
   logAccess('인수인계 문서 생성')

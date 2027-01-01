@@ -5,6 +5,9 @@ import { useRoute, useRouter } from 'vue-router'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
+import { createSender, saveResult } from '../../features/records/resend.mjs'
+import { editMade, refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import PageActions from '../../components/PageActions.vue'
@@ -78,12 +81,17 @@ function values() {
     links: achievementsFromText(draft.linksText), body: draft.body,
   }
 }
+const sender = createSender(activityStore)
 async function save() {
   if (!canSave.value || locked.value) return
-  const { base } = editor.value
+  const { base } = editor.value, slot = keptDraft.slot.value, fields = values()
   conflict.value = null
-  const result = await saving.run(() => (base ? activityStore.update(base, values()) : activityStore.create(values())))
+  const finish = keptDraft.begin(base ? null : sender.pending(slot, fields))
+  const result = await saving.run(() => (base ? activityStore.update(base, fields) : sender.create(slot, fields)))
+  finish(result.ok ? 'saved' : saveResult(result.error, { keyed: !base }))
   if (result.ok) { editor.value = null; editorFocus(base && `.activity-edit[data-id="${base.id}"]`); return }
+  // 먼저 만들어진 기록이 다른 곳에서 바뀌었다. 그 기록의 수정으로 바꿔 비교한다
+  if (result.error.changed) { editMade(result.error.made, { kept: keptDraft, open, draft }); return save() }
   if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
 }
 const compareRows = computed(() => {
@@ -97,6 +105,27 @@ const compareRows = computed(() => {
 })
 function keepMine() { editor.value.base = { ...conflict.value.latest }; conflict.value = null; save() }
 function useLatest() { open(conflict.value.latest) }
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343)
+const draft = computed(() => editor.value?.draft)
+const keptDraft = useKeptDraft('careeractivity', {
+  id: () => (editor.value ? editor.value.base?.id ?? null : undefined),
+  path: () => '/career/activities',
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read(slot) {
+    if (snapshot() === pristine.value) return null
+    return { data: draft.value, base: editor.value.base, sent: editor.value.base ? null : sender.pending(slot, values()) }
+  },
+  ready: () => activityStore.state.loaded,
+  fill(entry, slot) {
+    if (entry.base) return refillEditor(entry, { rows: items.value, open, draft, conflict, close: () => { editor.value = null } })
+    open()
+    Object.assign(draft.value, entry.data)
+    if (entry.sent) sender.restore(slot, entry.sent)
+    return true
+  },
+  clear() { editor.value = null },
+  guard: 'path',
+})
 async function remove(item) {
   if (!(await tbConfirm({
     tone: 'destructive',
@@ -110,7 +139,8 @@ async function remove(item) {
   }
 }
 onMounted(() => {
-  if (route.query.new && signedIn.value) open()
+  // 보관했던 활동을 이미 채운 창은 비우지 않는다
+  if (route.query.new && signedIn.value && !editor.value) open()
   if (route.query.new) router.replace({ query: {} })
 })
 </script>
@@ -164,6 +194,7 @@ onMounted(() => {
   </template>
 
   <TbModal v-if="editor" :title="editor.base ? tr('활동 수정') : tr('활동 기록하기')" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeEditor">
+    <KeptNotice :draft="keptDraft" />
     <label class="input-field">{{ tr('제목') }}<input v-model="editor.draft.title" maxlength="200" required /></label>
     <div class="form-row">
       <label class="input-field" style="flex: 1">{{ tr('유형') }}<select v-model="editor.draft.activityType"><option v-for="type in ACTIVITY_TYPES" :key="type.id" :value="type.id">{{ tr(type.label) }}</option></select></label>
