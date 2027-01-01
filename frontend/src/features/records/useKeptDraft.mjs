@@ -257,5 +257,5 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
     globalThis.window?.addEventListener?.('beforeunload', unload)
     onScopeDispose(() => globalThis.window?.removeEventListener?.('beforeunload', unload))
   }
-  return { slot: draftId, path, restored, maybeSaved, begin, send, discard, wasKept }
+  return { slot: draftId, path, typed, restored, maybeSaved, begin, send, discard, wasKept }
 }

@@ -43,6 +43,10 @@ export const KEPT_FIELDS = {
   sharegroup: ['title', 'description'],
   teamresult: ['title', 'kind', 'linksText', 'body', 'stack', 'problem', 'process', 'outcome'],
   support: ['title', 'body', 'category'],
+  mentorpost: ['kind', 'title', 'body', 'topic', 'jobGroup', 'anonymous'],
+  // editing은 고치던 답글의 { id, body, version }, lost는 쓸 자리가 없어져 화면에 옮겨 둔 글이다
+  mentorreply: ['kind', 'body', 'editing', 'lost'],
+  mentorprofile: ['employment', 'jobSub', 'industry', 'companySize', 'intro', 'topics', 'showCompany', 'showEmployment', 'status'],
   jobapplication: ['title', 'company', 'status', 'postingUrl', 'employmentType', 'workType', 'salaryRange', 'deadline', 'appliedDate', 'interviewDate', 'body'],
 }
 

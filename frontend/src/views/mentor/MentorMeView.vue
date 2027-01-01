@@ -9,6 +9,7 @@ import { formatBytes } from '../../features/attachments/attachmentClient.mjs'
 import { COMPANY_SIZES, EMPLOYMENTS, JOB_GROUPS, PROFILE_STATUSES, TOPICS, YEARS_BANDS, createMentorClient, evidenceProblem, mentorErrorText } from '../../features/mentor/mentorClient.mjs'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
+import { mayLeave, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { bodyLocale, tr } from '../../store/locale'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import TbBadge from '../../design-system/components/TbBadge.vue'
@@ -16,6 +17,7 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import TbField from '../../design-system/components/TbField.vue'
 import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
+import KeptNotice from '../../components/KeptNotice.vue'
 
 const client = createMentorClient({ request: apiRequest })
 let turn = 0 // 계정이 바뀔 때마다 올려 앞 계정의 늦은 응답을 버린다
@@ -230,7 +232,7 @@ async function save() {
   profileNotice.value = ''
   profileDone.value = false
   try {
-    const profile = await client.saveProfile(draft.value)
+    const profile = await keptDraft.send(() => client.saveProfile(draft.value))
     if (mine !== turn) return
     // 보내는 동안 더 고친 값은 남기고 version만 따라간다
     if (JSON.stringify(draft.value) === sent) adopt(profile)
@@ -263,9 +265,34 @@ watch(() => session.userId, () => {
   if (session.userId) void load()
 }, { immediate: true, flush: 'sync' })
 
+// 로그인이 만료되면 고치던 프로필을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343). 인증 신청은 증빙 파일이 있어 보관하지 않는다
+const keptDraft = useKeptDraft('mentorprofile', {
+  id: () => 'me',
+  path: () => '/mentors/me',
+  label: () => tr('내 선배 프로필'),
+  read() {
+    const { version, ...data } = draft.value ?? {}
+    return dirty.value ? { data, base: { version } } : null
+  },
+  ready: () => !!draft.value || (!!me.value && !member.value),
+  fill({ data, base }) {
+    if (!member.value || hidden.value) return 'gone'
+    const latest = draft.value.version
+    Object.assign(draft.value, data)
+    if (!dirty.value) return 'saved'
+    // 그사이 바뀐 프로필은 처음 본 version을 두고, 최신 내용을 불러올 때까지 저장을 막는다
+    draft.value.version = base.version
+    conflict.value = base.version !== latest
+    return true
+  },
+})
 const unsaved = () => dirty.value || !!(form.company.trim() || form.files.length)
-const mayLeave = async () => !unsaved() || await tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
-onBeforeRouteLeave(mayLeave)
+onBeforeRouteLeave(async (to) => {
+  if (!unsaved()) return true
+  if (!(await mayLeave(to))) return false
+  keptDraft.discard()
+  return true
+})
 function guardUnload(event) {
   if (!unsaved()) return
   event.preventDefault()
@@ -342,6 +369,7 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener?.('beforeunload', g
         <TbStateView v-if="profileFailed && !draft" state="error" :title="tr('프로필을 불러오지 못했어요')" :action="{ label: tr('다시 시도'), onClick: reloadProfile }" />
         <TbStateView v-else-if="!draft" state="loading" :title="tr('프로필을 불러오는 중이에요')" />
         <form v-else class="mentor-form" novalidate @submit.prevent="save" @input="profileDone = false">
+          <KeptNotice :draft="keptDraft" />
           <p v-if="hidden" class="mentor-warning">{{ tr('관리자가 숨긴 프로필은 바꿀 수 없어요.') }}</p>
           <fieldset class="mentor-fields" :disabled="hidden">
             <TbField v-slot="{ id }" :label="tr('재직 상태')">

@@ -65,7 +65,7 @@ async function respond(url, options = {}) {
   const base = Object.keys(server.lists).filter((item) => path === item || path.startsWith(item + '/')).sort((a, b) => b.length - a.length)[0]
   const id = base && decodeURIComponent(path.slice(base.length + 1))
   let result
-  if (custom) { const data = await custom(body, options); result = data?.status ? answer(data.status, data.data) : answer(200, data) }
+  if (custom) { const data = await custom(body, options); result = Number.isInteger(data?.status) ? answer(data.status, data.data) : answer(200, data) }
   else if (base && method === 'GET' && !id) result = answer(200, query.includes('page=') ? { items: clone(server.lists[base]), total: server.lists[base].length } : clone(server.lists[base]))
   else if (base && method === 'GET') { const row = server.lists[base].find((item) => item.id === id); result = row ? answer(200, clone(row)) : answer(404) }
   else if (base) result = write(method, base, id, body, key)
