@@ -238,3 +238,26 @@ NOT_RUN: 실제 백엔드를 붙인 되돌리기, 화면 읽기 프로그램 낭
 배포 순서: 서버를 먼저, 화면을 나중에 낸다. 되돌릴 때는 화면이 먼저다. 이 묶음 자체의 DB 변경은 없다.
 
 알려진 남은 점: 위 B·C·G, 390px 대화방에서 되돌리기 알림이 떠 있는 동안 보내기 줄을 가린다(backlog IMP-150). 5초가 화면 읽기 사용자에게 충분한지는 실기기 확인 전까지 REVIEW, 옛 iOS의 뒤 화면 고정은 NOT_RUN이다.
+
+## 결함 B·C·G 수정과 재확인 (2027-01-02, 커밋 `cf36a574`·`03821da4`·`7c1dd16e`)
+
+위 표의 FAIL 3건은 수정 전 결과다. 같은 구성(격리 MySQL 8.4·Redis 7.4, chat-local 백엔드, headless Chromium, ko-KR·Asia/Seoul, 타임라인 24시간 보기)에서 수정 전 상태를 다시 재현하고 고친 뒤 확인했다.
+
+| 항목 | 수정 | 재확인 | 한 것 |
+|---|---|---|---|
+| C 포커스 링 | `TbSegmented`의 포커스 규칙 특정도를 전역 `[tabindex]:focus-visible`보다 높였다. `interaction.css`는 그대로다 | PASS | 빌드한 번들. 라디오("카드 / 표")와 링크(기록 하위 메뉴) 방식, 선택하지 않은 칸, 라이트·다크·고대비, 1440px. 네 변이 모두 보인다. 쓰는 곳은 세 곳이다: `DdayView`·`RecordsNav`는 브라우저에서 봤고 `HomeView`는 같은 컴포넌트라 코드로만 확인했다 |
+| B "Stop recording" 잘림 | 390px 미만의 기록 막대를 높이 56 안에서 두 줄(상태 / 경과·제목)로 바꿨다. 360·375px 영어는 한 줄에서 제목이 반 글자만 남아 같은 배치에 넣었다 | PASS | 320·360·390·1440px × 한·영 × 세 테마(40분 경과, 진행 중): 단추 잘림·가로 넘침 없음, compact 막대 높이 56. 일시정지·2시간 경과는 320·390px 라이트(360·375px 영어는 2시간 경과만)에서 봤다. 이때는 규칙이 아직 막대 컴포넌트 파일에 있었다 |
+| G 진행 블록 제목 가림 | 600px 미만에서 제목을 "기록 중" 앞에 둔다. 접근 이름은 그대로다 | PASS | 320·390px 한·영, 시작 직후·40분·2시간·일시정지. 제목이 첫 줄에 보인다. 24px 블록에서는 상태 글자가 보이지 않고, 제목이 세 줄이 되는 약 67px(2시간) 블록에서도 상태 글자가 잘린다. 상태는 기록 막대가 알린다. 긴 제목은 말줄임 없이 블록에서 잘린다 |
+
+| 명령 | 종료 코드 | 결과 |
+|---|---|---|
+| `node --test --test-concurrency=1 tests/*.test.mjs`(`frontend`, `7c1dd16e`) | 0 | PASS. 3452개, 실패 0 |
+| `npm run build:web` | 0 | PASS |
+| `npm run build:admin` | 0 | PASS |
+| `node --test tests/user-build-no-admin.test.mjs` | 0 | PASS. 5개 |
+| `python3 -B scripts/verify_agent_kit.py` | 0 | PASS |
+| `python3 -B scripts/docs/verify_documentation.py` | 0 | PASS |
+
+`backend`는 바꾸지 않아 다시 돌리지 않았다(N/A).
+
+남은 NOT_RUN은 D·E·F·H다. M3(390px 대화방에서 알림이 보내기 줄을 가림, IMP-150)은 고치지 않았다. `TbTabs`는 같은 안쪽 링 규칙을 쓰지만 이번에 확인하지 않았다(NOT_RUN).
