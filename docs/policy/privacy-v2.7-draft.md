@@ -48,15 +48,15 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 더함
 
-> 로그인 목록은 그 로그인이 만료하고(마지막 이용에서 14일) 30일이 지나면 지웁니다.
+> 로그인 목록은 그 로그인이 만료하고(마지막 이용에서 14일) 30일이 지나면 지웁니다. 로그아웃한 로그인도 같습니다.
 
-> A login list entry is deleted 30 days after that login expires (14 days after it was last used).
+> A login list entry is deleted 30 days after that login expires (14 days after it was last used). The same applies to logins you have logged out of.
 
 더함
 
-> 2단계 인증 정보는 2단계 인증을 끄거나 초기화하거나 계정 자료를 지울 때 지웁니다.
+> 2단계 인증 정보는 2단계 인증을 끄거나 초기화하거나 계정 자료를 지울 때 지웁니다. 설정을 끝내지 않은 인증 앱의 비밀 값은 다시 설정해 바꾸거나 계정 자료를 지울 때까지 남습니다.
 
-> Two-factor authentication data is deleted when you turn it off, when it is reset, or when your account data is deleted.
+> Two-factor authentication data is deleted when you turn it off, when it is reset, or when your account data is deleted. An authenticator secret from a setup you did not finish stays until you replace it by starting setup again or your account data is deleted.
 
 더함
 
