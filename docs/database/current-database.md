@@ -1,10 +1,10 @@
 # 현재 데이터베이스 ERD와 테이블 정의서
 
-작성일 2026-11-22. 수정일 2026-12-29. 상태는 빈 격리 DB에 V21까지 전체 마이그레이션을 적용한 물리 스키마입니다.
+작성일 2026-11-22. 수정일 2027-01-01. 상태는 빈 격리 DB에 V23까지 전체 마이그레이션을 적용한 물리 스키마입니다.
 
-수정 이력: 2026-12-29(`mentor_post`·`mentor_reply`·`mentor_helpful`·`mentor_report`·`mentor_rules_agreement` 추가, V21. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-27(`users`의 `terms_ver`·`privacy_ver`·`agreed_utc`·`purged_utc` 추가, V20. 전체 마이그레이션을 적용한 격리 DB에서 다시 캡처). 이전: 2026-12-27(`feature_record`의 목록 색인 추가, V19. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).
+수정 이력: 2027-01-01(`support_screenshot`·`login_session` 추가, V22·V23. 일반 사용자도 쓰게 된 `admin_totp`·`admin_recovery_code`의 뜻과 `login_throttle`의 `CODE_CHECK` 반영. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-29(`mentor_post`·`mentor_reply`·`mentor_helpful`·`mentor_report`·`mentor_rules_agreement` 추가, V21. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-27(`users`의 `terms_ver`·`privacy_ver`·`agreed_utc`·`purged_utc` 추가, V20. 전체 마이그레이션을 적용한 격리 DB에서 다시 캡처). 이전: 2026-12-27(`feature_record`의 목록 색인 추가, V19. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).
 
-MySQL 8.4.13에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 43개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 41개이며, 컬럼 330개와 물리 FK 15개를 확인했습니다. 원본은 2026-12-29에 새로 만든 격리 MySQL 8.4 DB입니다. 개발·운영 DB는 읽지 않았고 V21도 적용하지 않았습니다.
+MySQL 8.4.13에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 45개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 43개이며, 컬럼 346개와 물리 FK 15개를 확인했습니다. 원본은 2027-01-01에 새로 만든 격리 MySQL 8.4 DB입니다. 개발·운영 DB는 읽지 않았고 V22·V23도 적용하지 않았습니다.
 
 운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.
 
@@ -95,6 +95,10 @@ erDiagram
         varchar owner_id PK
         varchar idem_key PK
     }
+    login_session {
+        varchar user_id PK
+        varchar family_id PK
+    }
     login_throttle {
         varchar id PK
     }
@@ -149,6 +153,9 @@ erDiagram
     routine_log {
         varchar id PK
     }
+    support_screenshot {
+        varchar id PK
+    }
     task {
         varchar id PK
     }
@@ -201,8 +208,8 @@ erDiagram
 
 | 테이블 | 역할 |
 | --- | --- |
-| [admin_recovery_code](#admin-recovery-code) | 관리자 2단계 인증의 복구 코드 해시 |
-| [admin_totp](#admin-totp) | 관리자 인증 앱의 암호화한 비밀 값 |
+| [admin_recovery_code](#admin-recovery-code) | 2단계 인증의 복구 코드 해시 |
+| [admin_totp](#admin-totp) | 2단계 인증 앱의 암호화한 비밀 값 |
 | [challenge_checkin](#challenge-checkin) | 커뮤니티 챌린지의 날짜별 직접 인증과 실제 기록 인증 |
 | [chat_member](#chat-member) | 대화방 참여·탈퇴와 읽음 위치 |
 | [chat_mention](#chat-mention) | 메시지의 사용자 멘션과 읽음 상태 |
@@ -223,6 +230,7 @@ erDiagram
 | [flyway_chat_history](#flyway-chat-history) | 채팅 전용 마이그레이션 이력 |
 | [flyway_schema_history](#flyway-schema-history) | Core·workspace 마이그레이션 이력 |
 | [idempotency_key](#idempotency-key) | 계정별 생성 요청 멱등 키와 처음 만든 기록 ID(7일 보관) |
+| [login_session](#login-session) | 로그인 목록에 보일 로그인 하나의 정보 |
 | [login_throttle](#login-throttle) | 로그인 시도 제한과 잠금 상태 |
 | [mentor_application](#mentor-application) | 선배 인증 신청과 심사 결과 |
 | [mentor_evidence](#mentor-evidence) | 선배 인증 증빙 파일. 심사·취소·30일 경과 때 지움 |
@@ -239,6 +247,7 @@ erDiagram
 | [refresh_token](#refresh-token) | 해시된 갱신 토큰과 폐기·만료 이력 |
 | [routine](#routine) | 구형 루틴 정의 |
 | [routine_log](#routine-log) | 루틴의 날짜별 수행 상태 |
+| [support_screenshot](#support-screenshot) | 오류 신고에 붙인 화면 사진 |
 | [task](#task) | 구형 할 일과 분류 스냅샷 |
 | [task_assignee](#task-assignee) | 할 일별 담당자 후보 |
 | [task_checklist_item](#task-checklist-item) | 할 일 체크리스트와 담당자·낙관적 버전 |
@@ -252,7 +261,7 @@ NULL 허용은 DB 정의이며 API의 필수 입력과 다를 수 있습니다. 
 <a id="admin-recovery-code"></a>
 ### `admin_recovery_code`
 
-관리자 2단계 인증의 복구 코드(DEC-156). 코드 원문은 저장하지 않고 SHA-256 해시만 두며, 한 번 쓴 행은 지웁니다.
+관리자와 일반 사용자의 복구 코드(DEC-156·270). 코드 원문은 저장하지 않고 SHA-256 해시만 두며, 한 번 쓴 행은 지웁니다.
 
 엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
 
@@ -268,7 +277,7 @@ NULL 허용은 DB 정의이며 API의 필수 입력과 다를 수 있습니다. 
 <a id="admin-totp"></a>
 ### `admin_totp`
 
-관리자 인증 앱의 비밀 값(DEC-156). 비밀 값은 `ADMIN_2FA_KEY`로 AES-256-GCM 암호화해 둡니다.
+관리자와 일반 사용자의 인증 앱 비밀 값(DEC-156·270). 이름은 관리자만 쓰던 때의 것입니다. 비밀 값은 `ADMIN_2FA_KEY`로 AES-256-GCM 암호화해 둡니다.
 
 엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
 
@@ -734,6 +743,26 @@ Core·workspace 마이그레이션 이력.
 - `ix_idempotency_key_created`. 일반 인덱스 `(created_at)`.
 - `PRIMARY`. 고유 인덱스 `(owner_id, idem_key)`.
 
+<a id="login-session"></a>
+### `login_session`
+
+로그인한 곳의 이름과 시각(V23, DEC-273). IP 주소와 User-Agent 원문은 저장하지 않습니다. 시각은 UTC입니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_unicode_ci`입니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `user_id` | varchar(36) | NO | NULL | PRI | 계정 ID(`users.id`, FK 없음) |
+| `family_id` | varchar(128) | NO | NULL | PRI | `refresh_token.device_id`와 같은 로그인 묶음 ID |
+| `client` | varchar(20) | NO | NULL | 없음 | 브라우저나 앱의 종류(`CHROME`·`APP` 등) |
+| `platform` | varchar(20) | NO | NULL | 없음 | 운영체제의 종류(`MACOS` 등) |
+| `created_utc` | datetime(6) | YES | NULL | 없음 | 로그인 시각. 이 표가 생기기 전의 로그인은 NULL |
+| `last_seen_utc` | datetime(6) | NO | NULL | 없음 | 마지막으로 토큰을 갱신한 시각 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `PRIMARY`. 고유 인덱스 `(user_id, family_id)`.
+
 <a id="login-throttle"></a>
 ### `login_throttle`
 
@@ -744,7 +773,7 @@ Core·workspace 마이그레이션 이력.
 | 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
 | --- | --- | --- | --- | --- | --- |
 | `id` | varchar(26) | NO | NULL | PRI | 행 식별자 |
-| `key_type` | varchar(10) | NO | NULL | MUL | 제한 키의 종류. 로그인은 `EMAIL`·`IP`, 로그인한 뒤의 현재 비밀번호 확인(비밀번호 변경·탈퇴 신청·관리자의 인증 앱 바꾸기·복구 코드 재발급·계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화)은 `PASSWORD`(키 값은 계정 ID)로 함께 센다. 로그인에 성공했던 브라우저는 `EMAIL` 대신 `DEVICE`(키 값은 서명한 기기 표시의 ID)로 센다(2026-12-23, DEC-161). 관리자의 2단계 코드·복구 코드 확인은 `ADMIN_2FA`(키 값은 계정 ID)로 센다(2026-12-25, 스키마 변경 없음) |
+| `key_type` | varchar(10) | NO | NULL | MUL | 제한 키의 종류. 로그인은 `EMAIL`·`IP`, 로그인한 뒤의 현재 비밀번호 확인(비밀번호 변경·탈퇴 신청·관리자의 인증 앱 바꾸기·복구 코드 재발급·계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화)은 `PASSWORD`(키 값은 계정 ID)로 함께 센다. 로그인에 성공했던 브라우저는 `EMAIL` 대신 `DEVICE`(키 값은 서명한 기기 표시의 ID)로 센다(2026-12-23, DEC-161). 로그인과 관리자 화면의 2단계 코드 확인은 `ADMIN_2FA`, 로그인한 뒤 계정 설정에서 하는 코드 확인은 `CODE_CHECK`(둘 다 키 값은 계정 ID)로 센다(스키마 변경 없음) |
 | `key_val` | varchar(255) | NO | NULL | 없음 | 로그인 제한 키 값 |
 | `fail_cnt` | int | NO | 0 | 없음 | 실패 횟수 |
 | `lock_utc` | datetime(6) | YES | NULL | 없음 | 잠금 종료 UTC 시각 |
@@ -1126,6 +1155,33 @@ Core·workspace 마이그레이션 이력.
 - `uk_routine_log_date`. 고유 인덱스 `(routine_id, dt)`.
 - `fk_routine_log_routine`. `(routine_id)` → `routine(id)`. DELETE `NO ACTION`, UPDATE `NO ACTION`.
 
+<a id="support-screenshot"></a>
+### `support_screenshot`
+
+문의에 붙인 화면 사진(V22). 시각은 UTC입니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_0900_ai_ci`입니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `id` | varchar(36) | NO | NULL | PRI | 행 식별자 |
+| `owner_id` | varchar(36) | NO | NULL | MUL | 올린 계정 ID(`users.id`, FK 없음) |
+| `ticket_id` | varchar(100) | NO | NULL | 없음 | 문의 기록 ID |
+| `content_type` | varchar(20) | NO | NULL | 없음 | 해당 도메인의 저장 필드. 아래 소스와 API 계약 참조 |
+| `width` | int | NO | NULL | 없음 | 해당 도메인의 저장 필드. 아래 소스와 API 계약 참조 |
+| `height` | int | NO | NULL | 없음 | 해당 도메인의 저장 필드. 아래 소스와 API 계약 참조 |
+| `size_bytes` | int | NO | NULL | 없음 | 파일 바이트 크기 |
+| `content` | mediumblob | YES | NULL | 없음 | 사진 원본. 지우면 NULL |
+| `created_at` | datetime(6) | NO | NULL | 없음 | 생성 시각. 실제 저장 타입·API 시간대 규칙 확인 |
+| `expires_at` | datetime(6) | NO | NULL | MUL | 지울 시각 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `ix_support_screenshot_expiry`. 일반 인덱스 `(expires_at)`.
+- `ix_support_screenshot_quota`. 일반 인덱스 `(owner_id, created_at)`.
+- `ix_support_screenshot_ticket`. 일반 인덱스 `(owner_id, ticket_id)`.
+- `PRIMARY`. 고유 인덱스 `(id)`.
+
 <a id="task"></a>
 ### `task`
 
@@ -1283,6 +1339,8 @@ Core·workspace 마이그레이션 이력.
 | core | 19 | feature list index | 1 |
 | core | 20 | account consent and purge | 1 |
 | core | 21 | mentor content | 1 |
+| core | 22 | support screenshot | 1 |
+| core | 23 | login session | 1 |
 | chat | 0 | << Flyway Baseline >> | 1 |
 | chat | 1 | chat schema | 1 |
 | chat | 2 | mentions and tags | 1 |
@@ -1297,7 +1355,7 @@ Core·workspace 마이그레이션 이력.
 ```powershell
 python scripts/docs/build_current_database.py --check
 # 격리 MySQL이 실행 중일 때만 메타데이터를 다시 캡처합니다.
-python scripts/docs/build_current_database.py --capture-container timeflow-chat-mysql-1 --as-of 2026-12-29
+python scripts/docs/build_current_database.py --capture-container timeflow-chat-mysql-1 --as-of 2027-01-01
 ```
 
 기존 DB의 변경·복구는 [DB 환경과 마이그레이션 안내](environment.md)를 따릅니다. 운영 스키마와 자동 동기화하거나 과거 검토용 DDL을 적용하지 않습니다.
