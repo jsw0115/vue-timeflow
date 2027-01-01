@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { effectScope, ref } from 'vue'
 import { createLogEditor } from '../src/components/worklog/logEditor.mjs'
 import { workRecord } from '../src/components/workreport/workRecord.mjs'
+import { hideSecrets, showSecrets } from '../src/features/work/secrets.mjs'
 
 const TODAY = '2026-12-17'
 const SECRET = /old1234|new5678|aaa1111|bbb2222|ccc3333|ddd4444/
@@ -70,4 +71,10 @@ test('업무 보고: 그사이 바뀌었어도 내 내용 저장이 항목의 �
   after.record.refill(held)
   await after.record.keepMine()
   assert.deepEqual(after.sent.at(-1).items, [{ id: 'w1', sub: '비번: old1234', title: '계획 고침' }])
+})
+
+test('작업·기능별 설명은 순서가 달라도 자기 칸의 비밀번호 줄을 남긴다', () => {
+  const saved = { shares: [['p2', '비번: aaa1111'], ['p1', '설명\n비번: bbb2222']], features: [['p1', '나', '비번: ccc3333'], ['p1', '가', '설명\n비번: ddd4444']] }
+  const typed = { shares: [['p1', '설명 고침\n비번: new5678']], features: [['p1', '가', '설명 고침\n비번: new5678']] }
+  assert.deepEqual(showSecrets(hideSecrets(typed, saved), saved, true), { shares: [['p1', '설명 고침\n비번: bbb2222']], features: [['p1', '가', '설명 고침\n비번: ddd4444']] })
 })

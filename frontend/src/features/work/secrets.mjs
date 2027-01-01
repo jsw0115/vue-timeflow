@@ -64,10 +64,15 @@ export function secretLines(log) {
   ].filter(([, , text]) => isSecretLine(text)).map(([field, index, text]) => ({ itemId: item.id, field, index, text })))
 }
 
-// 글마다 change(글, saved의 같은 칸)를 적용한다. 배열의 원소는 id로, id가 없으면 순번으로 짝짓는다
+// 배열 원소의 짝. id가 있으면 id, [projectId, md]처럼 배열이면 마지막 값(글)을 뺀 앞부분, 나머지는 순번이다
+const twin = (part, index, saved) => {
+  if (Array.isArray(part)) return saved?.find?.((one) => String(one.slice(0, -1)) === String(part.slice(0, -1)))
+  return part?.id == null ? saved?.[index] : saved?.find?.((one) => one?.id === part.id)
+}
+// 글마다 change(글, saved의 같은 칸)를 적용한다
 const eachText = (value, change, saved) => {
   if (typeof value === 'string') return change(value, saved)
-  if (Array.isArray(value)) return value.map((part, index) => eachText(part, change, part?.id == null ? saved?.[index] : saved?.find?.((one) => one?.id === part.id)))
+  if (Array.isArray(value)) return value.map((part, index) => eachText(part, change, twin(part, index, saved)))
   return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, part]) => [key, eachText(part, change, saved?.[key])])) : value
 }
 function secretsIn(value) {
