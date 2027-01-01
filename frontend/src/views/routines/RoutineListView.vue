@@ -9,7 +9,7 @@ import {
 } from '../../store/appState'
 import { createSaveState, saveFailureMessage } from '../../features/records/saveState.mjs'
 import { saveResult } from '../../features/records/resend.mjs'
-import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import { refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
@@ -225,14 +225,7 @@ const keptDraft = useKeptDraft('routine', {
   label: () => draft.value.title.trim() || tr('제목 없음'),
   read: () => (snapshot() === pristine.value ? null : { data: draft.value, base: editingBase.value }),
   ready: () => routineStore.state.loaded,
-  fill({ data, base }) {
-    const latest = routines.value.find((r) => r.id === base.id)
-    if (!latest) return 'gone'
-    openEdit({ ...latest, ...base })
-    draft.value = { ...data }
-    if (latest.version !== base.version) conflict.value = { latest: { ...latest } }
-    return true
-  },
+  fill: (entry) => refillEditor(entry, { rows: routines.value, open: openEdit, draft, conflict, close: () => { showModal.value = false } }),
   clear() {
     showModal.value = false
     draft.value = emptyDraft()

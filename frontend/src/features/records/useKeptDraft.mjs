@@ -26,6 +26,31 @@ export async function openWaiting(key, router) {
     if (turn === pressed) { kept.moving = false; if (stayed) kept.opening = '' }
   }
 }
+/**
+ * 수정 창 화면의 fill. rows에서 기록을 찾아 그때의 version으로 창을 열고(open) 적던 것을 넣는다.
+ * 그사이 바뀌었으면 비교 화면(conflict)을 붙이고, 적던 칸이 최신 기록과 모두 같으면 이미 저장된 것이라 닫는다(close).
+ */
+export function refillEditor({ data: { id, version, ...typed }, base }, { rows, open, draft, conflict, close }) {
+  const latest = rows.find((row) => row.id === base.id)
+  if (!latest) return 'gone'
+  const changed = latest.version !== base.version
+  if (changed) {
+    open({ ...latest })
+    // 비교 화면에 안 나오는 칸도 있어 줄이 아니라 칸으로 견준다
+    if (sameText(draft.value, typed)) { close(); return 'saved' }
+  }
+  open({ ...latest, ...base })
+  Object.assign(draft.value, typed)
+  if (changed) conflict.value = { latest: { ...latest } }
+  return true
+}
+/** 먼저 만들어진 기록이 다른 곳에서 바뀌었다(error.changed). 그 기록(made)의 수정으로 바꾸고 적던 것은 남긴다. 이어서 저장하면 비교한다. */
+export function editMade(made, { kept: own, open, draft }) {
+  const mine = { ...draft.value }
+  own.discard()
+  open(made)
+  Object.assign(draft.value, mine)
+}
 /** 화면의 입력(data)이 보관한 것(entry.data)과 같은가. 보관할 때 뺀 칸은 견주지 않는다. */
 const sameText = (data, saved) => Object.keys(saved).every((key) => JSON.stringify(data?.[key]) === JSON.stringify(saved[key]))
 

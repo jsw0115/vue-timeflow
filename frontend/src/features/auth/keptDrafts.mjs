@@ -22,6 +22,10 @@ export const KEPT_FIELDS = {
   worklog: ['date', 'startTime', 'endTime', 'items', 'split', 'shares', 'features'],
   // current부터는 기록마다의 { draft, version }이다. 고친 것만 담는다
   workreport: ['monday', 'text', 'own', 'current', 'next', 'template', 'rates', 'categories', 'defects'],
+  workrecord: ['title', 'body', 'type', 'owner', 'projectId', 'status', 'startDate', 'endDate', 'startTime', 'endTime', 'half', 'leaveDays', 'location', 'partner', 'transport', 'expense', 'booking', 'approval', 'claim', 'fromCompany', 'toCompany', 'role', 'handover'],
+  wbs: ['title', 'body', 'md', 'owner', 'progress', 'startDate', 'endDate', 'parentId'],
+  wiki: ['title', 'body', 'space', 'parentId'],
+  plannertemplate: ['title', 'color', 'blockText'],
   projectreport: ['projectId', 'period', 'range', 'text'],
 }
 

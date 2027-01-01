@@ -14,6 +14,9 @@ import RichText from './RichText.vue'
 import { workRecords as records, workRecordStore } from '../store/workRecords'
 import { TRIP_STATES, TRIP_STATE_TEXT, WORK_TYPES, isTrip } from '../features/records/featureKinds.mjs'
 import { createSaveState } from '../features/records/saveState.mjs'
+import { saveResult } from '../features/records/resend.mjs'
+import { refillEditor, useKeptDraft } from '../features/records/useKeptDraft.mjs'
+import KeptNotice from './KeptNotice.vue'
 import StorageNote from './StorageNote.vue'
 import ConflictCompare from './ConflictCompare.vue'
 import SaveStatus from './SaveStatus.vue'
@@ -75,7 +78,9 @@ async function save() {
   if (data.type !== '이직') Object.assign(data, { fromCompany: '', toCompany: '', role: '', handover: '' })
   if (!['연차','반차'].includes(data.type)) data.leaveDays = 0
   // 로그인 상태는 서버 성공 응답 뒤에 목록에 들어가고, 실패하면 입력을 그대로 둔다(UF-82·UF-83)
+  const finish = keptDraft.begin()
   const result = await saving.run(() => workRecordStore.update(editingBase.value, data))
+  finish(result.ok ? 'saved' : saveResult(result.error))
   if (result.ok) { show.value = false; recordFocus(); return }
   if (result.error.kind === 'conflict' && result.error.latest) conflict.value = { latest: result.error.latest }
 }
@@ -132,6 +137,20 @@ function useLatest() {
   open(conflict.value.latest)
   focusTitle()
 }
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('workrecord', {
+  id: () => (show.value ? editing.value : undefined),
+  path: () => '/work/wbs',
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read: () => (snapshot() === pristine.value ? null : { data: draft.value, base: editingBase.value }),
+  ready: () => workRecordStore.state.loaded,
+  fill: (entry) => refillEditor(entry, { rows: records.value, open, draft, conflict, close: () => { show.value = false } }),
+  clear() {
+    show.value = false
+    draft.value = fresh()
+  },
+  guard: true,
+})
 const removeError = ref('')
 async function remove(record) {
   if (!(await tbConfirm({
@@ -170,6 +189,7 @@ async function remove(record) {
     <p v-else-if="!visible.length" class="empty-state">{{ tr('등록된 업무 기록이 없어요. 연차부터 이직 준비까지 \'기록 추가\'로 한곳에 정리해 보세요.') }}</p>
   </section>
   <TbModal v-if="show" :title="editing ? tr('업무 기록 수정') : tr('업무 기록 작성')" :edit-resource="editing ? 'work-record:' + editing : ''" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeRecord">
+    <KeptNotice :draft="keptDraft" />
     <form @submit.prevent="save" :id="modalFormId1">
       <div class="form-row"><label class="input-field">{{ tr('유형') }}<select v-model="draft.type" @change="setHalf"><option v-for="type in types" :key="type" :value="type">{{ tr(type) }}</option></select></label>
         <label class="input-field">{{ tr('상태') }}<select v-model="draft.status"><option value="예정">{{ tr('예정') }}</option><option value="신청">{{ tr('신청') }}</option><option value="승인">{{ tr('승인') }}</option><option value="진행중">{{ tr('진행중') }}</option><option value="완료">{{ tr('완료') }}</option><option value="취소">{{ tr('취소') }}</option></select></label></div>

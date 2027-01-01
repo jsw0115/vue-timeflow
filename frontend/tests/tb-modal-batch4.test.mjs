@@ -177,6 +177,7 @@ test('WBS: 창의 저장 상태는 진척·접기·삭제와 따로이고, 하�
   const state = {
     locked: ref(false), draftError: ref(''), editingId: ref(null), adding, taskFocus: () => {}, formSaving: 'form', conflict: ref(null), follow: () => {},
     draft: ref({ title: '하위', md: 1, progress: 0, owner: '', body: '', startDate: '', endDate: '' }),
+    keptDraft: { slot: ref('s'), begin: () => () => {} }, sender: { pending: () => null, create: () => {} }, saveResult: () => 'saved', fieldsOf: () => ({ title: '하위' }),
     nodes: ref([{ id: 'p', open: false }]), same: (a, b) => a === b, wbsStore: { create: () => {}, update: () => {} },
     persist: async (task, target) => { seen.push([target ?? 'page', adding.value === null]); return { ok: true } },
   }

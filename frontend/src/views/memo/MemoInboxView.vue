@@ -20,7 +20,7 @@ import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import RecordsNav from '../records/RecordsNav.vue'
 import TagMentionInput from '../../components/TagMentionInput.vue'
 import { saveResult } from '../../features/records/resend.mjs'
-import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import { refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
@@ -143,17 +143,7 @@ const keptDraft = useKeptDraft('memo', {
   label: () => editDraft.value.title.trim() || tr('제목 없음'),
   read: () => (snapshot() === pristine.value ? null : { data: editDraft.value, base: editing.value }),
   ready: () => memoStore.state.loaded,
-  fill({ data, base }) {
-    const latest = memos.value.find((memo) => memo.id === base.id)
-    if (!latest) return 'gone'
-    openEdit({ ...latest, ...base })
-    editDraft.value = { ...data }
-    if (latest.version === base.version) return true
-    conflict.value = { latest: { ...latest } }
-    if (compareRows.value.some((row) => row.mine !== row.latest)) return true
-    editing.value = null
-    return 'saved'
-  },
+  fill: (entry) => refillEditor(entry, { rows: memos.value, open: openEdit, draft: editDraft, conflict, close: () => { editing.value = null } }),
   clear() {
     editing.value = null
     editDraft.value = { title: '', body: '' }
