@@ -19,7 +19,8 @@
 }
 /* 본문은 남은 높이를 채우고 안에서 스크롤한다. 하단 탭은 흐름 안 형제라 본문 끝을 가리지 않는다.
    위치 기준도 본문이다. 아니면 본문 속 .sr-only(absolute)가 스크롤에 잘리지 않고 문서를 그 자리까지 늘려 탭 바가 위로 밀린다(IMP-074) */
-.app-shell > main { position: relative; flex: 1; height: auto; min-height: 0; }
+/* 겹침이 열려 스크롤을 잠가도 본문 폭이 그대로이게 스크롤 막대 자리를 남긴다 */
+.app-shell > main { position: relative; flex: 1; height: auto; min-height: 0; scrollbar-gutter: stable; }
 
 /* ---------- 하단 탭(compact) ---------- */
 .app-tabbar {
