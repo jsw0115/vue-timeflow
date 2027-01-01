@@ -105,7 +105,7 @@ async function saveEdit() {
   finish(result.ok ? 'saved' : saveResult(result.error))
   if (!alive || editing.value !== opened) {
     saving.reset()
-    if (!result.ok) reportFailedSave({ key: 'memo:' + opened.id, name: opened.title, owner, error: result.error, input: { base: opened, draft: input }, store: memoStore, retry: send, open: () => router.push('/memos') })
+    if (!result.ok) reportFailedSave({ key: 'memo:' + opened.id, name: opened.title, owner, error: result.error, input: { base: opened, draft: input }, store: memoStore, retry: send, path: '/memos', open: () => router.push('/memos') })
     return
   }
   if (result.ok) { editing.value = null; editFocus(); return }

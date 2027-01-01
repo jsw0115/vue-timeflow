@@ -133,6 +133,11 @@ async function begin(id) {
   if (typed() && !(await drop())) return
   if (here()) resume(takeFailedSave('task:' + id), entry.items)
 }
+/** 보관할 입력. 체크리스트를 읽기 전이면(ready가 거짓) 빈 목록을 내 입력으로 담지 않는다. */
+function toKeep(input, ready = true) {
+  const pick = (items) => (ready ? { subtasks: items.map(({ id, version, title, done, assigneeId = null }) => ({ id, version, title, done, assigneeId })) } : {})
+  return { data: { ...input.draft, subtasks: undefined, ...pick(input.draft.subtasks) }, base: { ...input.base, subtasks: undefined, ...pick(input.baseline) } }
+}
 // 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343)
 const keptDraft = useKeptDraft('task', {
   id: () => currentId.value,
@@ -140,9 +145,7 @@ const keptDraft = useKeptDraft('task', {
   label: () => draft.value.title.trim() || tr('제목 없음'),
   read() {
     if (!base.value || !typed()) return null
-    // 체크리스트를 읽기 전이면 빈 목록을 내 입력으로 담지 않는다
-    const pick = (items) => (checklist.value.status === 'ready' ? { subtasks: items.map(({ id, version, title, done, assigneeId = null }) => ({ id, version, title, done, assigneeId })) } : {})
-    return { data: { ...draft.value, subtasks: undefined, ...pick(draft.value.subtasks) }, base: { ...base.value, subtasks: undefined, ...pick(baseline.value) } }
+    return toKeep({ base: base.value, draft: draft.value, baseline: baseline.value }, checklist.value.status === 'ready')
   },
   ready: () => taskStore.state.loaded && (!task.value || (base.value?.id === task.value.id && checklist.value.status === 'ready')),
   fill({ data, base: old }) {
@@ -230,7 +233,7 @@ async function save() {
   // 돌아와 저장 전 내용으로 다시 채운 입력도 같다. 새 기준을 붙이면 다음 저장이 방금 저장한 내용을 모르고 덮는다. 실패는 위쪽 알림이 맡는다
   if (!stillOn(id, saving) || visit !== opened) {
     saving.reset()
-    if (!result.ok) reportFailedSave({ key: 'task:' + id, name: kept.base.title, owner, error: result.error, input: kept, store: taskStore, retry, moved, open: () => router.push('/tasks/' + id) })
+    if (!result.ok) reportFailedSave({ key: 'task:' + id, name: kept.base.title, owner, error: result.error, input: kept, store: taskStore, retry, moved, path: '/tasks/' + encodeURIComponent(id), keep: () => toKeep(kept), open: () => router.push('/tasks/' + id) })
     return
   }
   if (result.ok) {

@@ -158,7 +158,7 @@ export function collectKept(userId) {
       const found = source.read()
       if (!found) continue
       const key = source.key(), name = key.split(':')[0]
-      const entry = { key, path: source.path(), label: source.label(), at: now(), data: allowed(name, found.data), base: allowed(name, found.base), sent: copy(found.sent), maybeSaved: Boolean(found.maybeSaved) }
+      const entry = { key, path: source.path(), label: source.label(), at: now(), data: allowed(name, found.data), base: allowed(name, found.base), sent: copy(found.sent), maybeSaved: Boolean(found.maybeSaved), ...(found.gone && { gone: true }) }
       const next = [...entries.filter((item) => item.key !== key), entry]
       // 담을 칸이 없으면 보관한 것이 아니다
       const empty = Object.keys(entry.data).every((field) => field === 'id' || field === 'version')

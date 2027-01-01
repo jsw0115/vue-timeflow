@@ -340,11 +340,14 @@ async function run(task, retry, key) {
   splitNotice.value = ''
   const opened = base.value, owner = session.userId, again = !!followingSplit.value
   const input = { base: opened, draft: scope.value === 'this' ? occurrenceDraft.value : detailDraft.value, scope: scope.value, date: occurrenceDate.value, detail: detailDraft.value, occurrence: occurrenceDraft.value, act: key }
+  // 나누기의 처음 요청은 보낸 뒤에 생기므로 보관할 때 다시 읽는다
+  const own = keptDraft.typed(), tail = again && { version: opened.version, date: occurrenceDate.value, tail: valuesOf(detailDraft.value) }
+  const keep = () => own && { ...own, sent: tail && eventStore.pendingSplit(opened.id, tail) }
   const finish = keptDraft.begin(again ? pendingTail() : null)
   const result = await saving.run(task)
   finish(result.ok ? 'saved' : saveResult(result.error, { keyed: again }))
   if (!stillOpen(opened, saving)) {
-    if (!result.ok) reportFailedSave({ key: 'event:' + opened.id, name: opened.title, owner, error: result.error, input, store: eventStore, retry: task, open: () => router.push('/events'), again })
+    if (!result.ok) reportFailedSave({ key: 'event:' + opened.id, name: opened.title, owner, error: result.error, input, store: eventStore, retry: task, path: '/events', keep, open: () => router.push('/events'), again })
     return
   }
   if (result.ok) {

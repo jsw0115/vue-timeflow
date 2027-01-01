@@ -67,7 +67,7 @@ async function save() {
   // 그사이 다른 D-Day로 옮겼으면(돌아와 입력을 새로 채운 때도) 결과를 지금의 기준·입력에 넣지 않는다(다음 저장이 덮지 않게). 실패는 위쪽 알림이 맡는다
   if (!alive || base.value !== opened) {
     saving.reset()
-    if (!result.ok) reportFailedSave({ key: 'dday:' + opened.id, name: opened.title, owner, error: result.error, input: { base: opened, draft: input }, store: ddayStore, retry: send, open: () => router.push('/dday/' + opened.id) })
+    if (!result.ok) reportFailedSave({ key: 'dday:' + opened.id, name: opened.title, owner, error: result.error, input: { base: opened, draft: input }, store: ddayStore, retry: send, path: '/dday/' + encodeURIComponent(opened.id), open: () => router.push('/dday/' + opened.id) })
     return
   }
   if (result.ok) { base.value = { ...result.value }; return }
