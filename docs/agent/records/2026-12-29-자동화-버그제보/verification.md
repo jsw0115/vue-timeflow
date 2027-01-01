@@ -7,8 +7,8 @@
 | 검사 | 결과 | 내용 |
 | --- | --- | --- |
 | `(cd backend && ./gradlew test --rerun --console=plain)` | PASS | 130개 클래스, 1226건, 실패 0, 건너뜀 0 |
-| `node --test --test-concurrency=1 --test-timeout=60000 tests/*.test.mjs` | FAIL 1건 | 3279건 중 5건 실패. 4건(주간 메일 카드 숨김, `TbModal` 수, 관리자 창 함수 시험)은 시험을 고친 뒤 해당 파일만 다시 실행해 PASS. 남은 `category-select`의 D-Day 화면 시험 1건은 `feat/input-safety`에서도 같은 실패다. 고친 뒤 전체 재실행은 하지 않았다 |
-| `npm run build:web`, `npm run build:admin` | PASS | |
+| `node --test --test-concurrency=1 --test-timeout=60000 tests/*.test.mjs` | FAIL 1건 | 코드 수정이 끝난 상태에서 3279건 중 3278건 통과. 남은 `category-select`의 D-Day 화면 시험 1건은 `feat/input-safety`에서도 같은 실패이고 원인은 확인하지 않았다 |
+| `npm run build:web`, `npm run build:admin` | PASS | 사용자 앱 묶음에 앱 버전이 들어가고 관리자 문의 API 경로는 없다 |
 | `frontend-api-contract.mjs --check`, `api-inventory.mjs --check` | PASS | 424 작업, 281 스키마 |
 | `build_current_database.py --check` | PASS | |
 | `verify_agent_kit.py`, `verify_documentation.py`, `git diff --check` | PASS | |
