@@ -27,6 +27,15 @@ export const KEPT_FIELDS = {
   wiki: ['title', 'body', 'space', 'parentId'],
   plannertemplate: ['title', 'color', 'blockText'],
   projectreport: ['projectId', 'period', 'range', 'text'],
+  // 이메일과 전화번호는 담지 않는다. 채울 때 불러온 값을 그대로 둔다
+  resume: ['name', 'headline', 'years', 'skills', 'education', 'template', 'hiddenSections', 'careerIds', 'activityIds', 'portfolioIds', 'certificates', 'languages', 'awards', 'links', 'linksText'],
+  coverletter: ['title', 'motivation', 'competency', 'problemSolving', 'collaboration', 'growth'],
+  careerproject: ['title', 'period', 'role', 'company', 'stack', 'achievementsText', 'employmentType', 'department', 'startDate', 'endDate', 'employmentStatus', 'duties'],
+  portfolioitem: ['title', 'body', 'kind', 'role', 'stack', 'problem', 'process', 'outcome', 'contribution', 'linksText', 'activityIds', 'experienceId'],
+  portfoliobundle: ['title', 'purpose', 'itemIds'],
+  docversion: ['document', 'label', 'note', 'language'],
+  careeractivity: ['title', 'activityType', 'date', 'endDate', 'experienceId', 'role', 'skillsText', 'achievementsText', 'linksText', 'body'],
+  jobapplication: ['title', 'company', 'status', 'postingUrl', 'employmentType', 'workType', 'salaryRange', 'deadline', 'appliedDate', 'interviewDate', 'body'],
 }
 
 /**

@@ -341,7 +341,8 @@ test('묶음 창: 저장 중에도 닫을 수 있고, 닫은 뒤 실패한 입�
   const tag = tagOf(block(BUNDLE, 'editor'))
   assert.ok(tag.includes(' :locked="busy"') && tag.includes(' :dirty="dirty()"') && tag.includes(' @close="leave"'), tag)
   assert.doesNotMatch(read(BUNDLE), /\.app-dialog/)
-  assert.match(footerOf(block(BUNDLE, 'editor')), /:loading="busy"[^>]*@click="save"/)
+  assert.match(footerOf(block(BUNDLE, 'editor')), /:loading="busy"[^>]*@click="send\(\)"/)
+  assert.match(read(BUNDLE), /async function send\(run = save\)/)
 })
 
 test('재배치 창: 옮기거나 되돌리는 중에는 닫지 않고, 안을 보는 중에는 닫는다', () => {

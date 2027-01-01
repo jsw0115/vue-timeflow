@@ -36,7 +36,7 @@ const wbs = {
   label: 'WBS', name: 'wbs', file: WBS, url: '/work/wbs', list: NODES, theirs,
   lists: () => ({ [NODES]: [node(), node({ id: 'n2', title: '개발' })], [RECORDS]: [] }),
   typed: { title: '화면 설계', body: '내용', md: 3, owner: '이', progress: 40, startDate: '2027-02-02', endDate: '2027-02-03' },
-  save: 'addNode', close: 'closeTask', opened: (vm) => Boolean(vm.adding),
+  hidden: ['parentId'], save: 'addNode', close: 'closeTask', opened: (vm) => Boolean(vm.adding),
 }
 editorTests({ ...wbs, edit: (vm) => vm.openEdit(vm.nodes[0]), create: { open: (vm) => vm.openAdd(vm.nodes[1]), keyed: true } })
 

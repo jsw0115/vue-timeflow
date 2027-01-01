@@ -4,6 +4,9 @@ import { computed, ref, watch } from 'vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
+import { createSender, saveResult } from '../../features/records/resend.mjs'
+import { editMade, refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import PageActions from '../../components/PageActions.vue'
@@ -78,12 +81,17 @@ function closeEditor() {
 const urlOk = computed(() => !editor.value?.draft.postingUrl.trim() || isWebUrl(editor.value.draft.postingUrl))
 const canSave = computed(() => Boolean(editor.value?.draft.title.trim() && editor.value.draft.company.trim()) && urlOk.value)
 const values = () => ({ ...editor.value.draft, title: editor.value.draft.title.trim(), company: editor.value.draft.company.trim(), postingUrl: editor.value.draft.postingUrl.trim() })
+const sender = createSender(applicationStore)
 async function save() {
   if (!canSave.value || locked.value) return
-  const { base } = editor.value
+  const { base } = editor.value, slot = keptDraft.slot.value, fields = values()
   conflict.value = null
-  const result = await saving.run(() => (base ? applicationStore.update(base, values()) : applicationStore.create(values())))
+  const finish = keptDraft.begin(base ? null : sender.pending(slot, fields))
+  const result = await saving.run(() => (base ? applicationStore.update(base, fields) : sender.create(slot, fields)))
+  finish(result.ok ? 'saved' : saveResult(result.error, { keyed: !base }))
   if (result.ok) { editor.value = null; editorFocus(base && `.apply-edit[data-id="${base.id}"]`); return }
+  // 먼저 만들어진 기록이 다른 곳에서 바뀌었다. 그 기록의 수정으로 바꿔 비교한다
+  if (result.error.changed) { editMade(result.error.made, { kept: keptDraft, open, draft }); return save() }
   if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
 }
 const compareRows = computed(() => {
@@ -97,6 +105,27 @@ const compareRows = computed(() => {
 })
 function keepMine() { editor.value.base = { ...conflict.value.latest }; conflict.value = null; save() }
 function useLatest() { open(conflict.value.latest) }
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343)
+const draft = computed(() => editor.value?.draft)
+const keptDraft = useKeptDraft('jobapplication', {
+  id: () => (editor.value ? editor.value.base?.id ?? null : undefined),
+  path: () => '/career/applications',
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read(slot) {
+    if (snapshot() === pristine.value) return null
+    return { data: draft.value, base: editor.value.base, sent: editor.value.base ? null : sender.pending(slot, values()) }
+  },
+  ready: () => applicationStore.state.loaded,
+  fill(entry, slot) {
+    if (entry.base) return refillEditor(entry, { rows: items.value, open, draft, conflict, close: () => { editor.value = null } })
+    open()
+    Object.assign(draft.value, entry.data)
+    if (entry.sent) sender.restore(slot, entry.sent)
+    return true
+  },
+  clear() { editor.value = null },
+  guard: true,
+})
 async function remove(item) {
   if (!(await tbConfirm({
     tone: 'destructive',
@@ -197,6 +226,7 @@ async function remove(item) {
   </template>
 
   <TbModal v-if="editor" :title="editor.base ? tr('지원 기록 수정') : tr('지원 추가')" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeEditor">
+    <KeptNotice :draft="keptDraft" />
     <div class="form-row">
       <label class="input-field">{{ tr('회사') }}<input v-model="editor.draft.company" maxlength="200" required /></label>
       <label class="input-field">{{ tr('포지션') }}<input v-model="editor.draft.title" maxlength="200" required :placeholder="tr('예: 프런트엔드 개발자')" /></label>
