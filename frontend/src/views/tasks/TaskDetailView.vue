@@ -19,6 +19,9 @@ import ChecklistEditor from '../../components/ChecklistEditor.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import EditPresence from '../../components/EditPresence.vue'
 import LinkedRecords from '../../components/LinkedRecords.vue'
+import { saveResult } from '../../features/records/resend.mjs'
+import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import StorageNote from '../../components/StorageNote.vue'
 import TagMentionInput from '../../components/TagMentionInput.vue'
@@ -76,6 +79,12 @@ watch(() => session.userId, () => { signedOut = ownSignOut.active }, { flush: 's
 // 다른 계정이 됐으면 앞 계정의 입력이라 묻지 않는다. 로그인이 만료됐으면 입력이 아직 이 화면에 남아 있어 묻는다
 const unsaved = () => !!base.value && !removed && !signedOut && (session.userId ? session.userId === draftOwner && !!task.value : true) && typed()
 const sentAs = () => JSON.stringify([currentId.value, draft.value])
+/** 적던 것을 버릴지 묻는다. 버리면 보관한 것도 지운다. */
+async function drop(failed) {
+  if (!(await mayDiscard(failed))) return false
+  keptDraft.discard()
+  return true
+}
 // 누른 그대로 저장하는 중이면 묻지 않는다. 실패하면 위쪽 알림이 입력을 들고 있다(DEC-177)
 const mayLeave = async () => {
   if (!unsaved()) return true
@@ -87,7 +96,7 @@ const mayLeave = async () => {
     if (!unsaved()) return true
     failed = removeMessage.value
   }
-  return (saving.state.status === 'saving' && sentAs() === pressed) || mayDiscard(failed)
+  return (saving.state.status === 'saving' && sentAs() === pressed) || drop(failed)
 }
 onBeforeRouteLeave(mayLeave)
 // 같은 화면에서 다른 할 일로 바뀐다
@@ -121,9 +130,34 @@ async function begin(id) {
   draft.value.subtasks = entry.items.map(item => ({ ...item }))
   if (opening.value !== 'task:' + id) return
   // 읽는 사이 새로 적은 것이 있으면 먼저 묻는다
-  if (typed() && !(await mayDiscard())) return
+  if (typed() && !(await drop())) return
   if (here()) resume(takeFailedSave('task:' + id), entry.items)
 }
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('task', {
+  id: () => currentId.value,
+  path: () => '/tasks/' + encodeURIComponent(currentId.value),
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read() {
+    if (!base.value || !typed()) return null
+    // 체크리스트를 읽기 전이면 빈 목록을 내 입력으로 담지 않는다
+    const pick = (items) => (checklist.value.status === 'ready' ? { subtasks: items.map(({ id, version, title, done, assigneeId = null }) => ({ id, version, title, done, assigneeId })) } : {})
+    return { data: { ...draft.value, subtasks: undefined, ...pick(draft.value.subtasks) }, base: { ...base.value, subtasks: undefined, ...pick(baseline.value) } }
+  },
+  ready: () => taskStore.state.loaded && (!task.value || (base.value?.id === task.value.id && checklist.value.status === 'ready')),
+  fill({ data, base: old }) {
+    if (!task.value) return 'gone'
+    const items = taskStore.checklist(task.value).items
+    resume({ base: { ...task.value, ...old }, baseline: old.subtasks ?? items, draft: { ...data, subtasks: data.subtasks ?? items.map((item) => ({ ...item })) } }, items)
+    return typed() || 'saved'
+  },
+  clear() {
+    visit++
+    base.value = conflict.value = null
+    baseline.value = []
+    draft.value = toDraft({ title: '', category: '' }, [])
+  },
+})
 // 목록을 다시 불러와도 같은 할 일이면 입력 중인 내용을 지우지 않는다
 watch(() => task.value?.id, begin, { immediate: true })
 // 이미 이 할 일을 보고 있을 때 알림에서 열면 최신 체크리스트부터 다시 읽는다
@@ -131,20 +165,20 @@ watch(opening, async (key) => {
   if (!task.value || key !== 'task:' + task.value.id) return
   if (typed()) {
     // 체크리스트를 읽는 중이면 다 읽은 begin()이 묻는다. 여기서도 물으면 두 창이 겹쳐 '버리기'가 듣지 않는다
-    if (checklist.value.status === 'loading' || !(await mayDiscard())) return
+    if (checklist.value.status === 'loading' || !(await drop())) return
     draft.value = toDraft(base.value, baseline.value)
   }
   begin(task.value?.id)
 })
 
-// 알림에서 열었으면 남겨 둔 입력으로 잇는다. 그사이 바뀌었으면 비교하고, 내 입력이 이미 들어 있으면 저장된 것이다
+// 알림에서 열었거나 로그인 전에 보관한 것이 있으면 그 입력으로 잇는다. 그사이 바뀌었으면 비교하고, 내 입력이 이미 들어 있으면 저장된 것이다
 function resume(kept, items) {
   const latest = task.value
   base.value = kept.base
   baseline.value = kept.baseline
   draft.value = kept.draft
   // 대기열에 든 수정은 version이 아직 그대로다
-  if (!latest.offline && latest.version === kept.base.version && stamps(items) === stamps(kept.baseline)) return void saving.run(() => Promise.reject(kept.error)).then(() => reveal(saveNote))
+  if (!latest.offline && latest.version === kept.base.version && stamps(items) === stamps(kept.baseline)) return void (kept.error && saving.run(() => Promise.reject(kept.error)).then(() => reveal(saveNote)))
   conflict.value = { latest: { ...latest }, checklist: items.map(item => ({ ...item })) }
   // 담당자는 비교 표에 없어 따로 본다
   const assignees = (list) => list.map(item => item.assigneeId ?? '').join()
@@ -153,7 +187,7 @@ function resume(kept, items) {
 
 // 지우지 못했다는 알림에서 열면 최신 내용을 다시 읽어 보인다. 지우려면 여기서 다시 확인한다
 watch([opening, () => task.value?.id], async ([key, id]) => {
-  if (!id || key !== 'remove:task:' + id || (typed() && !(await mayDiscard()))) return
+  if (!id || key !== 'remove:task:' + id || (typed() && !(await drop()))) return
   takeFailedSave(key)
   base.value = null
   begin(id)
@@ -165,7 +199,7 @@ let quiet = false
 watch(draft, () => { if (quiet) { quiet = false; return } if (saving.state.status === 'saved') saving.reset() }, { deep: true })
 
 async function save() {
-  if (!task.value || !canSave.value) return
+  if (!task.value || !canSave.value || saving.state.status === 'saving') return
   const id = currentId.value, opened = visit, owner = session.userId
   const kept = { base: base.value, draft: draft.value, baseline: baseline.value }
   const send = () => taskStore.saveDetail(kept.base, kept.draft, kept.baseline).catch((error) => {
@@ -188,11 +222,12 @@ async function save() {
     if (moved()) throw { kind: 'changed' }
     return send()
   }
-  if (saving.state.status !== 'saving') pressed = sentAs()
+  pressed = sentAs()
+  const finish = keptDraft.begin()
   const result = await saving.run(send)
+  finish(result.ok ? 'saved' : saveResult(result.error))
   // 그사이 다른 할 일로 옮겼으면 앞 할 일의 결과를 새 할 일의 기준(version)·입력에 넣지 않는다(다음 저장이 앞 할 일을 덮지 않게)
   // 돌아와 저장 전 내용으로 다시 채운 입력도 같다. 새 기준을 붙이면 다음 저장이 방금 저장한 내용을 모르고 덮는다. 실패는 위쪽 알림이 맡는다
-  if (result.busy) return
   if (!stillOn(id, saving) || visit !== opened) {
     saving.reset()
     if (!result.ok) reportFailedSave({ key: 'task:' + id, name: kept.base.title, owner, error: result.error, input: kept, store: taskStore, retry, moved, open: () => router.push('/tasks/' + id) })
@@ -239,6 +274,7 @@ function keepMine() {
   save()
 }
 function useLatest() {
+  keptDraft.discard()
   const { latest, checklist: items } = conflict.value
   base.value = { ...latest }
   baseline.value = items.map(item => ({ ...item }))
@@ -317,7 +353,7 @@ async function remove() {
     if (!result.ok) reportFailedDelete({ key: 'task:' + id, name: target.title, owner, error: result.error, base: target, store: taskStore, warning: tr('하위 항목도 함께 사라져요.'), open: () => router.push('/tasks/' + id) })
     return
   }
-  if (result.ok || result.error?.kind === 'notFound') { removed = true; if (!held) router.replace('/tasks') }
+  if (result.ok || result.error?.kind === 'notFound') { removed = true; keptDraft.discard(); if (!held) router.replace('/tasks') }
   else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest }, checklist: result.error.latestChecklist.map(item => ({ ...item })) }
   else void reveal(removeNote)
 }
@@ -347,6 +383,7 @@ async function remove() {
       <StorageNote :mode="taskMode" />
     </template>
 
+    <KeptNotice :draft="keptDraft" />
     <div class="task-detail-form">
       <label class="input-field">{{ tr('제목') }}<input v-model="draft.title" :aria-invalid="saving.state.field === 'title' ? 'true' : undefined" :aria-describedby="saving.state.field === 'title' ? 'task-title-error' : undefined" /><span v-if="saving.state.field === 'title'" id="task-title-error" class="input-field-help" data-state="error">{{ tr(saving.state.fieldMessage) }}</span></label>
       <label class="input-field">{{ tr('카테고리') }}<CategorySelect v-model="draft.category" :saved="base?.category ?? ''" /></label>

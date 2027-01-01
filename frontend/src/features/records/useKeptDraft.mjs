@@ -32,17 +32,19 @@ const sameText = (data, saved) => Object.keys(saved).every((key) => JSON.stringi
 /**
  * name은 KEPT_FIELDS의 이름이다.
  * id()는 기록 ID, 새 입력이면 null, 편집 창이 닫혀 있으면 undefined다. path()·label()은 항목의 주소와 제목이다.
- * read()는 손대지 않았으면 null, 아니면 { data, base, sent }다. sent는 createResender의 pending이다.
- * ready()는 지금 계정의 불러오기가 끝났는가, fill(entry)은 채웠으면 true, 기록이 지워졌으면 'gone'이다. 창을 열어야 하면 fill이 연다.
- * 돌려주는 slot은 이 새 입력의 임시 ID다. createResender의 자리로 쓴다. fill은 다른 글이 적힌 화면에서도 버리기를 고른 뒤에는 불리므로 모두 덮어 채운다.
+ * read(slot)은 손대지 않았으면 null, 아니면 { data, base, sent }다. sent는 createResender의 pending이다.
+ * ready()는 지금 계정의 불러오기가 끝났는가, fill(entry, slot)은 채웠으면 true, 기록이 지워졌으면 'gone', 최신 기록이 이미 보관한 것과 같으면 'saved'다. 창을 열어야 하면 fill이 연다.
+ * slot은 이 새 입력의 임시 ID다. createResender의 자리로 쓴다. fill은 다른 글이 적힌 화면에서도 버리기를 고른 뒤에는 불리므로 모두 덮어 채운다.
+ * clear()는 로그인이 끝나며 이 화면의 글을 보관했을 때 부른다. 다시 로그인하기 전에는 보이지 않게 화면의 글을 비운다.
  * guard가 참이면 나가기·새로 고침 확인을 단다.
  */
-export function useKeptDraft(name, { id, path, label, read, ready = () => true, fill, guard = false }) {
+export function useKeptDraft(name, { id, path, label, read, ready = () => true, fill, clear = () => {}, guard = false }) {
   // 새 입력은 창마다 다른 임시 ID로 구분한다. 보관한 새 입력을 채우면 그 ID를 이어받는다
   const draftId = ref(uuid()), restored = ref(false), maybeSaved = ref(false)
   // 키 없는 생성의 결과를 모르는가
   let sending = 0, unsure = false, filled = '', taken = '', left = '', dropped = '', owner = kept.account
   const key = computed(() => { const own = id(); return own === undefined ? '' : `${name}:${own ?? 'new:' + draftId.value}` })
+  const typed = () => (key.value ? read(draftId.value) : null)
   const isNew = (entry) => entry.key.startsWith(`${name}:new:`)
   const mine = () => Boolean(kept.account) && kept.account === kept.userId
 
@@ -84,7 +86,7 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
     if (filled && found?.key !== kept.opening) return
     const entry = found && takeKept(found.key)
     if (!entry) return
-    const current = key.value ? read() : null
+    const current = typed()
     if (current) {
       // 로그인이 끝나도 입력을 비우지 않은 화면이다. 다른 글을 적었으면 덮지 않는다
       if (sameText(current.data, entry.data)) mark(entry)
@@ -98,16 +100,17 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
     // fill이 처음 요청을 slot에 되돌리므로 임시 ID부터 이어받는다
     const was = draftId.value
     adopt(entry)
-    const result = fill(entry)
+    const result = fill(entry, draftId.value)
     if (result === true) return mark(entry)
     draftId.value = was
+    if (result === 'saved') dropKept(entry.key)
     if (result === 'gone') { changeKept(entry.key, { gone: true }); kept.opening = '' }
   }
   /** 다른 글을 적은 화면에서 `열기`를 골랐다. 지금 입력을 버릴지 묻고 채운다. */
   async function replace(entry, own) {
     kept.opening = ''
     // 옮기며 버리기로 한 바로 그 글이면 다시 묻지 않는다
-    const agreed = JSON.stringify(read().data) === dropped
+    const agreed = JSON.stringify(typed().data) === dropped
     dropped = ''
     if (!agreed && !(await mayLeave({}))) return
     if (key.value === own && ready() && takeKept(entry.key)) put(entry)
@@ -115,21 +118,21 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
   watch([() => kept.account, () => Boolean(ready()), key, () => kept.opening, () => kept.moving, () => kept.entries.map((entry) => entry.key).join()], restore, { immediate: true })
 
   // 로그인이 끝나 비워진 화면과 다른 계정이 들어온 화면의 다음 글은 앞 입력과 다른 기록이다
-  watch([() => kept.account, () => Boolean(key.value && read())], ([account, typed]) => {
-    if ((!account && !typed) || (account && owner && account !== owner)) renew()
+  watch([() => kept.account, () => Boolean(typed())], ([account, any]) => {
+    if ((!account && !any) || (account && owner && account !== owner)) renew()
     if (account) owner = account
   })
 
   // 로그인이 끝난 뒤 비우지 않은 화면의 글은 여기서 보관한 항목과 같은 입력이다. 채운 것과 같이 저장·버리기에서 지운다
   watch([() => kept.account, key], ([account, own], [, last]) => {
     if (own !== last) taken = ''
-    else if (!account) taken = keptAtEnd(own) ? own : ''
+    else if (!account && keptAtEnd(own)) { taken = own; clear() } else if (!account) taken = ''
   }, { flush: 'sync' })
 
   const source = {
     key: () => key.value, path, label,
     read() {
-      const found = key.value ? read() : null
+      const found = typed()
       return found && { ...found, maybeSaved: found.maybeSaved ?? (!found.sent && id() === null && (sending > 0 || unsure)) }
     },
   }
@@ -143,7 +146,8 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
   }
   /** 저장을 보낼 때 부르고, 끝나면 돌려받은 함수를 'saved'·'refused'·'unknown'으로 한 번 부른다. 화면이 사라진 뒤에도 불러야 한다. sent는 보내기 전의 pending이다. */
   function begin(sent = null) {
-    const account = kept.account, own = key.value, before = source.read()
+    // 보낸 뒤에 고친 글과 견주므로 사본을 둔다
+    const account = kept.account, own = key.value, before = JSON.parse(JSON.stringify(source.read()?.data ?? null))
     const wasUnsure = unsure || Boolean(sent?.unsure), wasFilled = Boolean(own) && [filled, taken].includes(own)
     const prior = kept.entries.find((item) => item.key === own)
     let open = true
@@ -156,7 +160,7 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
       // 보낸 뒤에 보관됐으면 그 뒤에 더 고친 글일 수 있다
       const later = entry && entry !== prior
       if (result === 'saved') {
-        if (entry && (later ? sameText(before?.data, entry.data) : wasFilled)) dropKept(own)
+        if (entry && (later ? sameText(before, entry.data) : wasFilled)) dropKept(own)
         if (key.value === own || !key.value) { forget(); draftId.value = uuid() }
       } else if (result === 'refused') {
         if (later && !wasUnsure) changeKept(own, { sent: null, maybeSaved: false })
@@ -166,7 +170,7 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
   /** 지금 적힌 것이 끝난 로그인에서 보관한 것과 같거나 적힌 것이 없는가. 그 뒤에 이어 적었으면 아니다. */
   function wasKept() {
     if (kept.account) return false
-    const found = key.value ? read() : null
+    const found = typed()
     return !found || (keptAtEnd(key.value) && sameText(found.data, kept.entries.find((entry) => entry.key === key.value).data))
   }
 
@@ -174,11 +178,11 @@ export function useKeptDraft(name, { id, path, label, read, ready = () => true, 
     // 이 창에서 로그아웃해 떠날 때는 단추를 누를 때 이미 물었다. ownSignOut은 계정이 바뀌는 순간에만 켜져 있다
     let signedOut = false
     watch(() => session.userId, () => { signedOut = ownSignOut.active }, { flush: 'sync' })
-    const dirty = () => Boolean(key.value && read()) && !signedOut && !wasKept()
+    const dirty = () => Boolean(typed()) && !signedOut && !wasKept()
     const leave = async (to) => {
       if (!dirty()) return true
       if (!(await mayLeave(to))) return false
-      if (kept.moving) dropped = JSON.stringify(read()?.data)
+      if (kept.moving) dropped = JSON.stringify(typed()?.data)
       discard()
       return true
     }

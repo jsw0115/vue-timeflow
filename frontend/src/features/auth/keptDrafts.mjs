@@ -7,7 +7,11 @@ export const KEPT_KEY = 'timeflow.kept.v1', KEPT_MS = 3_600_000, KEPT_MAX = 200_
  * 화면 이름 → 담는 칸. 여기에 없는 칸은 담기지 않는다. 화면을 붙일 때 자기 줄을 더한다.
  * 비밀번호·인증 코드·토큰·전화번호·이메일·파일 칸은 넣지 않는다. 목록·객체로 든 값은 화면의 read()가 필요한 칸만 골라 넣는다.
  */
-export const KEPT_FIELDS = {}
+export const KEPT_FIELDS = {
+  diary: ['title', 'date', 'body', 'tags', 'mood'],
+  task: ['title', 'body', 'date', 'dueTime', 'category', 'priority', 'subtasks'],
+  dday: ['title', 'body', 'date', 'category'],
+}
 
 /**
  * account는 지금 로그인한 계정(없으면 ''), userId는 보관분의 계정이다. persistent는 새로 고쳐도 남는 웹인가, filled는 화면에 채운 항목의 key,

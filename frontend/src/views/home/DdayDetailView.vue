@@ -12,6 +12,9 @@ import { mayDiscard, opening, reportFailedDelete, reportFailedSave, takeFailedSa
 import { ownSignOut, session } from '../../features/auth/session.js'
 import { reveal } from '../../composables/reveal.js'
 import TagMentionInput from '../../components/TagMentionInput.vue'
+import { saveResult } from '../../features/records/resend.mjs'
+import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
@@ -53,13 +56,14 @@ watchEffect(() => {
 })
 
 async function save() {
-  if (!item.value || !draft.value.title.trim()) return
+  if (!item.value || !draft.value.title.trim() || saving.state.status === 'saving') return
   conflict.value = null
   const opened = base.value, input = draft.value, owner = session.userId
   const send = () => updateDday(opened.id, { title: input.title.trim(), category: input.category, date: input.date, body: input.body }, opened)
-  if (saving.state.status !== 'saving') pressed = sentAs()
+  pressed = sentAs()
+  const finish = keptDraft.begin()
   const result = await saving.run(send)
-  if (result.busy) return
+  finish(result.ok ? 'saved' : saveResult(result.error))
   // 그사이 다른 D-Day로 옮겼으면(돌아와 입력을 새로 채운 때도) 결과를 지금의 기준·입력에 넣지 않는다(다음 저장이 덮지 않게). 실패는 위쪽 알림이 맡는다
   if (!alive || base.value !== opened) {
     saving.reset()
@@ -91,6 +95,12 @@ watch(() => session.userId, () => { signedOut = ownSignOut.active }, { flush: 's
 // 다른 계정이 됐으면 앞 계정의 입력이라 묻지 않는다. 로그인이 만료됐으면 입력이 아직 이 화면에 남아 있어 묻는다
 const unsaved = () => !!base.value && !removed && !signedOut && (session.userId ? session.userId === draftOwner && !!item.value : true) && !typedIs(base.value)
 const sentAs = () => JSON.stringify([base.value?.id, draft.value])
+/** 적던 것을 버릴지 묻는다. 버리면 보관한 것도 지운다. */
+async function drop(failed) {
+  if (!(await mayDiscard(failed))) return false
+  keptDraft.discard()
+  return true
+}
 // 누른 그대로 저장하는 중이면 묻지 않는다. 실패하면 위쪽 알림이 입력을 들고 있다(DEC-177)
 const mayLeave = async () => {
   if (!unsaved()) return true
@@ -102,7 +112,7 @@ const mayLeave = async () => {
     if (!unsaved()) return true
     failed = removeMessage.value
   }
-  return (saving.state.status === 'saving' && sentAs() === pressed) || mayDiscard(failed)
+  return (saving.state.status === 'saving' && sentAs() === pressed) || drop(failed)
 }
 onBeforeRouteLeave(mayLeave)
 // 같은 화면에서 다른 D-Day로 바뀐다
@@ -110,9 +120,31 @@ onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || mayLeave())
 const guardUnload = (event) => { if (unsaved()) { event.preventDefault(); event.returnValue = '' } }
 onMounted(() => globalThis.window?.addEventListener('beforeunload', guardUnload))
 onBeforeUnmount(() => globalThis.window?.removeEventListener('beforeunload', guardUnload))
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('dday', {
+  id: () => String(route.params.id),
+  path: () => '/dday/' + encodeURIComponent(route.params.id),
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read: () => (base.value && !typedIs(base.value) ? { data: draft.value, base: base.value } : null),
+  ready: () => ddayStore.state.loaded && (!item.value || base.value?.id === item.value.id),
+  fill(entry) {
+    const latest = item.value
+    if (!latest) return 'gone'
+    base.value = { ...latest, ...entry.base }
+    draft.value = { ...entry.data }
+    conflict.value = latest.version === entry.base.version ? null : { latest: { ...latest } }
+    if (!typedIs(latest)) return true
+    useLatest()
+    return 'saved'
+  },
+  clear() {
+    base.value = conflict.value = null
+    draft.value = { title: '', category: '', date: '', body: '' }
+  },
+})
 // 알림에서 열었으면 남겨 둔 입력으로 잇는다. 그사이 바뀌었으면 비교하고, 내 입력이 이미 들어 있으면 저장된 것이다
 watch([opening, () => item.value?.id], async ([key, id]) => {
-  if (!id || (key !== 'dday:' + id && key !== 'remove:dday:' + id) || (!typedIs(base.value) && !(await mayDiscard()))) return
+  if (!id || (key !== 'dday:' + id && key !== 'remove:dday:' + id) || (!typedIs(base.value) && !(await drop()))) return
   const kept = takeFailedSave(key), latest = item.value
   // 지우지 못했다는 알림에서 열면 최신 내용만 보인다. 지우려면 여기서 다시 확인한다
   if (key.startsWith('remove:')) {
@@ -133,6 +165,7 @@ function keepMine() {
   save()
 }
 function useLatest() {
+  keptDraft.discard()
   const latest = conflict.value.latest
   base.value = { ...latest }
   conflict.value = null
@@ -167,7 +200,7 @@ async function remove() {
     if (result.error) reportFailedDelete({ key: 'dday:' + id, name: target.title, owner, error: result.error, base: target, store: ddayStore, open: () => router.push('/dday/' + id) })
     return
   }
-  if (result.ok || result.error?.kind === 'notFound') { removed = true; if (!held) router.push('/dday') }
+  if (result.ok || result.error?.kind === 'notFound') { removed = true; keptDraft.discard(); if (!held) router.push('/dday') }
   else if (result.error?.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
   else void reveal(removeNote)
 }
@@ -187,6 +220,7 @@ async function remove() {
     <b class="dday-num" style="display: block; margin: 12px 0">{{ ddayText(item) }}</b>
     <p v-if="ddayNotice.message" class="input-field-help" data-state="error" role="status">{{ tr(ddayNotice.message) }}</p>
     <StorageNote :mode="ddayMode" />
+    <KeptNotice :draft="keptDraft" />
 
     <div style="margin-top: 10px; padding-top: 20px; border-top: 1px solid var(--color-hairline)">
       <label>{{ tr('제목') }}<input v-model="draft.title" /></label>

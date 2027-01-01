@@ -45,6 +45,7 @@ export function createResender(toBody, { newKey = uuid } = {}) {
    * forget(오류, 처음 본문)이 참이면 처음 것은 만들어지지 않았다고 보고 새 키로 지금 본문을 보낸다.
    * fresh(처음 본문, 지금 본문)가 참이면 다른 입력이다. 처음 것을 다시 보내지 않고 새 키로 지금 본문만 보낸다.
    * record(결과, 지금 본문)는 결과에서 만든 기록을 꺼낸다. 만든 뒤(version 1) 다른 곳에서 바뀐 기록은 고치지 않고 잊은 뒤 changed를 단 실패를 던진다.
+   * 그 실패의 made는 만든 때의 version으로 돌린 기록이다. 화면이 이것을 기준으로 고치기로 바꾸면 다음 저장에서 비교 화면이 뜬다.
    */
   async function run(slot, body, options) {
     const { send, amend, forget = (error) => [400, 404].includes(error.status), fresh = () => false, record = (result) => result } = options
@@ -72,7 +73,7 @@ export function createResender(toBody, { newKey = uuid } = {}) {
         const row = record(result, body), changed = row.version > 1
         // 내가 보낸 고치기로 바뀐 것이면 이어서 고친다
         const mine = changed && sent.tried?.find((one) => holds(row, one, body))
-        if (changed && !mine && !holds(row, body)) { done(); throw failed({ kind: 'server', changed: true }) }
+        if (changed && !mine && !holds(row, body)) { done(); throw failed({ kind: 'server', changed: true, made: { ...row, version: 1 } }) }
         if (!changed || (mine && !same(mine, body))) result = await attempt(sent, body, () => amend(result, body, sent.body))
       }
       done()
@@ -101,4 +102,10 @@ export function createResender(toBody, { newKey = uuid } = {}) {
     restore(slot, { key, body, edited, tried }) { slots.set(slot, { key, body: copy(body), edited: Boolean(edited), unsure: true, tried: tried && copy(tried) }) },
     clear: (slot) => { slots.delete(slot) },
   }
+}
+
+/** 저장소 하나에 새 기록을 만드는 보내기. 화면은 create(자리, 화면 값)만 부른다. */
+export function createSender(store) {
+  const sender = createResender(store.toBody)
+  return { ...sender, create: (slot, body) => sender.run(slot, body, { send: (sent, idempotencyKey) => store.create(sent, { idempotencyKey }), amend: (row, now) => store.update(row, now) }) }
 }

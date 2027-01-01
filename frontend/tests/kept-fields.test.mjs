@@ -1,0 +1,35 @@
+// 적던 글을 보관하는 화면이 빠짐없이 KEPT_FIELDS에 등록돼 있는지 소스에서 검사한다(DEC-341~343). 등록하지 않은 화면의 글은 만료 때 담기지 않는다.
+// 한계: 소스의 글자만 본다. 실제로 담기고 채워지는지는 화면마다의 kept-*.test.mjs가 본다.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { hasBanned, KEPT_FIELDS } from '../src/features/auth/keptDrafts.mjs'
+
+const src = fileURLToPath(new URL('../src/', import.meta.url))
+const HELPERS = ['features/auth/keptDrafts.mjs', 'features/records/useKeptDraft.mjs']
+const files = readdirSync(src, { recursive: true }).map((file) => file.replaceAll('\\', '/')).filter((file) => /\.(vue|m?js)$/.test(file) && !HELPERS.includes(file)).map((file) => [file, readFileSync(src + file, 'utf8')])
+const calls = files.flatMap(([file, text]) => [...text.matchAll(/\b(?:useKeptDraft|registerKept)\(\s*(?:'([\w-]+)')?/g)].map(([call, name]) => ({ file, call, name })))
+
+test('적던 글을 보관하는 화면은 모두 KEPT_FIELDS에 있고, 표의 이름은 모두 쓰는 화면이 있다', () => {
+  for (const { file, call, name } of calls) {
+    assert.ok(call.startsWith('useKeptDraft') && name, `${file}: 이름을 글자로 적어 useKeptDraft로 등록한다`)
+    assert.ok(KEPT_FIELDS[name]?.length, `${file}: KEPT_FIELDS에 '${name}'이 없어 적던 글이 보관되지 않는다`)
+  }
+  assert.deepEqual([...new Set(calls.map(({ name }) => name))].sort(), Object.keys(KEPT_FIELDS).sort())
+})
+
+test('이름 하나는 화면 하나만 쓰고, 담는 칸에 비밀번호·코드·토큰·연락처·파일이 없다', () => {
+  assert.equal(new Set(calls.map(({ name }) => name)).size, calls.length)
+  for (const [name, fields] of Object.entries(KEPT_FIELDS)) assert.equal(hasBanned(Object.fromEntries(fields.map((field) => [field, 1]))), false, name)
+})
+
+test('보관하는 화면은 다시 채웠다는 안내를 보이고, 저장 결과를 모두 알린다', () => {
+  const notice = files.filter(([, text]) => text.includes('<KeptNotice')).map(([file]) => file)
+  for (const [file, text] of files) {
+    const own = [...text.matchAll(/(?:const|let) (\w+) = useKeptDraft\(/g)].map(([, name]) => name)
+    if (file.endsWith('.vue')) for (const name of own) assert.ok(text.includes(`<KeptNotice :draft="${name}"`), `${file}: ${name}의 안내가 없다`)
+    else if (own.length) assert.ok(notice.length, file)
+    for (const name of own) assert.ok(text.includes(`${name}.begin(`), `${file}: ${name}의 저장을 알리지 않는다`)
+  }
+})
