@@ -1343,8 +1343,11 @@
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false,
     "responseSchema": {
-      "type": "object",
-      "additionalProperties": true
+      "type": "array",
+      "items": {
+        "$ref": "#/components/schemas/AdminTicket"
+      },
+      "maxItems": 500
     },
     "externalBoundary": false
   },
@@ -1404,9 +1407,28 @@
       "additionalProperties": false
     },
     "responseSchema": {
-      "type": "object",
-      "additionalProperties": true
+      "$ref": "#/components/schemas/AdminTicket"
     },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/admin/tickets/screenshots/{fileId}",
+    "parameters": [
+      {
+        "name": "fileId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "void",
+    "controller": "AdminController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
     "externalBoundary": false
   },
   {
@@ -1728,7 +1750,7 @@
         "currentPassword"
       ],
       "additionalProperties": false,
-      "description": "최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1). 역할을 더하든 빼든 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·계정 만들기·계정 삭제·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다."
+      "description": "최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1). 관리자 역할을 모두 빼도 인증 앱 등록은 남는다. 2단계 인증을 끈 서버에서는 인증 앱을 등록한 일반 사용자에게 관리자 역할을 줄 수 없다(409). 역할을 더하든 빼든 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·계정 만들기·계정 삭제·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다."
     },
     "responseSchema": {
       "$ref": "#/components/schemas/AdminUser"
@@ -14679,7 +14701,35 @@
     "public": false,
     "responseSchema": {
       "type": "object",
-      "additionalProperties": true
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/SupportTicket"
+          },
+          "maxItems": 500
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "size",
+        "total"
+      ],
+      "additionalProperties": false
     },
     "externalBoundary": false
   },
@@ -14704,9 +14754,28 @@
       "$ref": "#/components/schemas/TICKETCreate"
     },
     "responseSchema": {
-      "type": "object",
-      "additionalProperties": true
+      "$ref": "#/components/schemas/SupportTicket"
     },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/support/tickets/{id}/screenshots",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "SupportController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
     "externalBoundary": false
   },
   {
@@ -15336,6 +15405,277 @@
   },
   {
     "method": "GET",
+    "route": "/api/user/2fa",
+    "parameters": [],
+    "status": 200,
+    "responseType": "?",
+    "controller": "UserTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "enrolled": {
+          "type": "boolean"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "managedByAdmin": {
+          "type": "boolean"
+        },
+        "recoveryLeft": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "locked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enrolled",
+        "required",
+        "available",
+        "managedByAdmin",
+        "recoveryLeft",
+        "locked"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/user/2fa/confirm",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorResponse",
+    "controller": "UserTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "accessToken": {
+          "type": "string"
+        },
+        "refreshToken": {
+          "type": "string"
+        },
+        "recoveryCodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 10,
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "accessToken",
+        "refreshToken",
+        "recoveryCodes"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/user/2fa/disable",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorResponse",
+    "controller": "UserTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "currentPassword": {
+          "type": "string",
+          "maxLength": 72
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "recoveryCode": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "currentPassword"
+      ],
+      "additionalProperties": false,
+      "description": "code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸다. 둘 다 있거나 없으면 400이다."
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "accessToken": {
+          "type": "string"
+        },
+        "refreshToken": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "accessToken",
+        "refreshToken"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/user/2fa/recovery-codes",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorResponse",
+    "controller": "UserTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "currentPassword": {
+          "type": "string",
+          "maxLength": 72
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "currentPassword",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "recoveryCodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 10,
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "recoveryCodes"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/user/2fa/setup",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "TwoFactorSetup",
+    "controller": "UserTwoFactorController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "currentPassword": {
+          "type": "string",
+          "maxLength": 72
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "recoveryCode": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "currentPassword"
+      ],
+      "additionalProperties": false,
+      "description": "등록 전이면 currentPassword만 보낸다. 등록한 앱을 바꿀 때는 code와 recoveryCode 가운데 하나를 함께 보낸다."
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "otpauthUri": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "otpauthUri"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
     "route": "/api/user/data/backup",
     "parameters": [],
     "status": 200,
@@ -15504,6 +15844,14 @@
           "maxLength": 72,
           "minLength": 8,
           "description": "공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트)."
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "recoveryCode": {
+          "type": "string",
+          "maxLength": 200
         }
       },
       "required": [
@@ -15511,7 +15859,7 @@
         "newPassword"
       ],
       "additionalProperties": false,
-      "description": "현재 비밀번호를 확인한 뒤 바꾸고 앞서 준 access·refresh 토큰을 모두 무효로 한다. 바꾼 기기에는 새 토큰 한 쌍을 돌려주고(DEC-174) tb_device 쿠키도 새로 준다. 다른 기기는 다음 요청부터 401이고 다시 로그인해야 한다. 오류 응답에는 토큰이 없고 앞의 로그인이 그대로 남는다. 현재 비밀번호는 로그인처럼 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이다(401이면 화면이 로그인을 다시 시도한다). 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 403(잠김)이며, 이 잠금은 로그인을 막지 않는다. 앞 요청을 기다리는 사이 정지되거나 닫힌 계정도 403(비활성화된 계정)이고 바뀌지 않는다. 로그아웃한 로그인의 토큰은 401이며, 새 토큰은 앞의 2단계 확인 시각을 그대로 옮긴다."
+      "description": "GET /api/user/2fa의 required가 true인 계정은 code(인증 앱의 6자리)나 recoveryCode(복구 코드) 중 하나를 함께 보낸다(DEC-270). 아니면 보내지 않아도 된다. 코드는 다른 확인이 모두 끝난 뒤에 보므로 그 앞에서 거절된 요청은 코드를 쓰지 않는다. 없거나 틀리면 400이고, 5번 틀리면 15분 403이다(맞는 복구 코드는 그동안에도 통한다). 앱 코드를 확인할 수 없는 서버면 503이다. 현재 비밀번호를 확인한 뒤 바꾸고 앞서 준 access·refresh 토큰을 모두 무효로 한다. 바꾼 기기에는 새 토큰 한 쌍을 돌려주고(DEC-174) tb_device 쿠키도 새로 준다. 다른 기기는 다음 요청부터 401이고 다시 로그인해야 한다. 오류 응답에는 토큰이 없고 앞의 로그인이 그대로 남는다. 현재 비밀번호는 로그인처럼 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이다(401이면 화면이 로그인을 다시 시도한다). 확인 실패는 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 403(잠김)이며, 이 잠금은 로그인을 막지 않는다. 앞 요청을 기다리는 사이 정지되거나 닫힌 계정도 403(비활성화된 계정)이고 바뀌지 않는다. 로그아웃한 로그인의 토큰은 401이며, 새 토큰은 앞의 2단계 확인 시각을 그대로 옮긴다."
     },
     "responseSchema": {
       "$ref": "#/components/schemas/TokenPairResponse"
@@ -15684,8 +16032,11 @@
     "implementationStatus": "서비스 연결 · 검증 범위 별도",
     "public": false,
     "responseSchema": {
-      "type": "object",
-      "additionalProperties": true
+      "type": "array",
+      "items": {
+        "$ref": "#/components/schemas/LoginSession"
+      },
+      "maxItems": 500
     },
     "externalBoundary": false
   },
@@ -15803,12 +16154,21 @@
           "type": "string",
           "maxLength": 200,
           "minLength": 1
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "recoveryCode": {
+          "type": "string",
+          "maxLength": 200
         }
       },
       "required": [
         "password"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "GET /api/user/2fa의 required가 true인 계정은 code(인증 앱의 6자리)나 recoveryCode(복구 코드) 중 하나를 함께 보낸다(DEC-270). 아니면 보내지 않아도 된다. 코드는 다른 확인이 모두 끝난 뒤에 보므로 그 앞에서 거절된 요청은 코드를 쓰지 않는다. 없거나 틀리면 400이고, 5번 틀리면 15분 403이다(맞는 복구 코드는 그동안에도 통한다). 앱 코드를 확인할 수 없는 서버면 503이다."
     },
     "responseSchema": {
       "$ref": "#/components/schemas/Withdrawal"

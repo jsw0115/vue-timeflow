@@ -14,11 +14,12 @@ const text = (html) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, 
 const flush = async () => { for (let n = 0; n < 12; n++) await new Promise((done) => setImmediate(done)) }
 
 // ── 가짜 서버: 계정마다 신청 상태를 갖고, before로 답을 붙잡거나 오류를 낸다 ──
-let rows, calls, intercept
+let rows, calls, intercept, twoFactor
 const reply = (status, data, message = '') => ({ status, ok: status < 400, json: async () => ({ success: status < 400, data, message }) })
 globalThis.fetch = async (url, { method = 'GET', body, headers } = {}) => {
   const { pathname } = new URL(String(url), 'http://test')
   if (pathname === '/api/user/profile') return reply(200, { nickname: '홍길동', timeZone: 'America/New_York', extra: {} })
+  if (pathname === '/api/user/2fa' && twoFactor !== undefined) return reply(200, { enrolled: twoFactor, required: twoFactor, available: true, managedByAdmin: false, recoveryLeft: 7, locked: false })
   if (pathname !== PATH) return reply(200, null)
   const who = headers.Authorization.slice(7)
   calls.push({ who, method, body: body ? JSON.parse(body) : undefined })
@@ -56,10 +57,11 @@ async function failedSection() {
   try { return await render(SECTION) } finally { w.busy = false }
 }
 /** 섹션을 붙이고 비밀번호를 넣어 신청을 누른다. 확인 창이 열린 채로 돌려준다. */
-async function press(password = 'right-pw') {
+async function press(password = 'right-pw', code) {
   const { vm } = await mount(SECTION)
   await flush()
   vm.password = password
+  if (code) vm.entry = code
   const done = vm.request()
   const { confirmState } = await load('design-system/components/tbConfirm.js')
   return { vm, done, confirm: confirmState }
@@ -68,7 +70,7 @@ async function press(password = 'right-pw') {
 before(startSsr)
 after(stopSsr)
 beforeEach(async () => {
-  rows = {}; calls = []; intercept = null
+  rows = {}; calls = []; intercept = null; twoFactor = undefined
   await load('features/account/withdrawal.mjs')
   await signIn(undefined); await signIn('a'); await flush()
 })
@@ -132,6 +134,35 @@ test('거절되면 서버 문구를 보이고 칸을 비운다. 비밀번호가 
   assert.match(source, /:aria-invalid="failure\?\.status === 400 \? 'true' : undefined"/)
   assert.match(source, /:aria-describedby="failure \? 'withdrawal-error' : undefined"/)
   assert.match(source, /id="withdrawal-error"[^>]*role="alert">\{\{ tr\(failure\.message\) \}\}/)
+})
+
+test('2단계 인증을 쓰면 코드 칸이 보이고, 비밀번호와 코드를 함께 보낸다. 확인을 취소해도 둘 다 비운다', async () => {
+  twoFactor = false
+  const plain = await press()
+  plain.confirm.resolve(false); await plain.done
+  assert.doesNotMatch(await render(SECTION), /one-time-code/)
+  await signIn(undefined); await signIn('a'); twoFactor = true
+  const empty = await mount(SECTION); await flush()
+  empty.vm.password = 'right-pw'
+  await empty.vm.request()
+  assert.deepEqual([empty.vm.codeError, empty.vm.failure, sent('POST')], ['인증 앱 코드를 입력해 주세요.', null, []])
+  assert.match(await render(SECTION), /type="password"[\s\S]*one-time-code[\s\S]*복구 코드 쓰기/)
+  const left = await press('right-pw', { recovery: false, text: '123456' })
+  left.confirm.resolve(false); await left.done
+  assert.deepEqual([left.vm.password, left.vm.entry.text, sent('POST')], ['', '', []])
+  const done = await press('right-pw', { recovery: true, text: 'abcd efgh jkmn' })
+  done.confirm.resolve(true); await done.done
+  assert.deepEqual([sent('POST').map((call) => call.body), done.vm.password, done.vm.entry.text], [[{ password: 'right-pw', recoveryCode: 'abcdefghjkmn' }], '', ''])
+})
+
+test('코드가 거절되면 이유가 코드 칸에만 붙고, 상태를 읽지 못했어도 서버가 코드를 물으면 칸을 연다', async () => {
+  for (const [status, message] of [[400, '인증 앱 코드를 입력해 주세요'], [400, '복구 코드가 맞지 않아요. 이미 쓴 코드인지 확인해 주세요.'], [503, '인증 앱 코드를 확인할 수 없는 상태예요. 복구 코드로 들어와 인증 앱을 다시 등록해 주세요.']]) {
+    intercept = ({ method }) => (method === 'POST' ? reply(status, null, message) : undefined)
+    const { vm, done, confirm } = await press()
+    assert.equal(vm.needsCode, false)
+    confirm.resolve(true); await done
+    assert.deepEqual([vm.needsCode, vm.codeError, vm.failure], [true, message, null])
+  }
 })
 
 test('신청하는 동안 다시 눌러도 요청은 한 번이다', async () => {

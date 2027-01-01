@@ -163,3 +163,41 @@ test('확정·해제 요청은 version만 받는다', () => {
   for (const action of ['confirm', 'unlock'])
     assert.deepEqual(requestOf(`/api/work/labor/{month}/${action}`, 'post'), { type: 'object', properties: { version: { type: 'integer', minimum: 1 } }, required: ['version'], additionalProperties: false }, action)
 })
+
+test('버그 제보의 선택 정보 다섯은 형식이 있고 필수가 아니다', () => {
+  const ticket = schemas.TICKETCreate
+  assert.deepEqual(ticket.required, ['title', 'body'])
+  const [screen] = ticket.properties.screen.anyOf
+  assert.match('/tasks/:id', new RegExp(screen.pattern))
+  assert.doesNotMatch('/tasks/01JABCDEFGHJKMNPQRSTVWXYZ0', new RegExp(screen.pattern))
+  assert.deepEqual(ticket.properties.platform.anyOf[0].enum, ['web', 'ios', 'android', 'desktop'])
+  for (const field of ['appVersion', 'viewport', 'userAgent']) assert.ok(schemas.TICKETResponse.properties[field], field)
+})
+
+test('문의 접수는 JSON과 스크린샷을 붙인 형식을 한 경로에서 받는다', () => {
+  const create = api.paths['/api/support/tickets'].post
+  assert.deepEqual(Object.keys(create.requestBody.content), ['application/json', 'multipart/form-data'])
+  assert.equal(requestOf('/api/support/tickets', 'post').$ref, '#/components/schemas/TICKETCreate')
+  const form = create.requestBody.content['multipart/form-data'].schema
+  assert.deepEqual(form.required, ['ticket', 'files'])
+  assert.equal(form.properties.ticket.$ref, '#/components/schemas/TICKETCreate')
+  assert.deepEqual([form.properties.files.minItems, form.properties.files.maxItems, form.properties.files.items.format], [1, 3, 'binary'])
+  assert.equal(create.responses['429'].description, '스크린샷 24시간 10장 또는 10분 20번 한도 초과, 또는 같은 계정의 앞 요청을 처리하는 중.')
+  assert.equal(create.responses['503'].description, '그림을 처리하는 요청이 몰림. 잠시 뒤 다시 보낸다.')
+  assert.ok(create.responses['413'])
+  assert.equal(dataOf('/api/support/tickets', 'post', '201').$ref, '#/components/schemas/SupportTicket')
+  assert.equal(dataOf('/api/support/tickets', 'get').properties.items.items.$ref, '#/components/schemas/SupportTicket')
+  assert.equal(schemas.SupportTicket.properties.screenshotCount.type, 'integer')
+  assert.equal(operations.filter(operation => operation.method === 'POST' && operation.route === '/api/support/tickets').length, 1)
+})
+
+test('스크린샷 지우기와 관리자 열람이 명세에 있다', () => {
+  const remove = api.paths['/api/support/tickets/{id}/screenshots'].delete
+  assert.ok(remove.responses['204'] && remove.responses['404'])
+  const file = api.paths['/api/admin/tickets/screenshots/{fileId}'].get
+  assert.deepEqual(Object.keys(file.responses['200'].content), ['application/octet-stream'])
+  assert.ok(file['x-admin-required'] && file.responses['403'] && file.responses['404'] && file.responses['428'])
+  assert.equal(dataOf('/api/admin/tickets', 'get').items.$ref, '#/components/schemas/AdminTicket')
+  assert.equal(dataOf('/api/admin/tickets/{id}', 'put').$ref, '#/components/schemas/AdminTicket')
+  assert.deepEqual(schemas.AdminTicket.properties.screenshots.items.required, ['id', 'width', 'height', 'sizeBytes', 'expiresAt'])
+})

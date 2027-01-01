@@ -10,7 +10,7 @@ import { translate } from '../src/features/i18n/translate.mjs'
 import { EN } from '../src/features/i18n/dictionary.mjs'
 
 const VIEW = 'views/settings/SettingsProfileView.vue', PANEL = 'components/account/AccountProfile.vue'
-const READ = 'GET /api/user/profile', WRITE = 'PATCH /api/user/profile', CHANGE = 'PUT /api/user/password'
+const READ = 'GET /api/user/profile', TWO_FACTOR = 'GET /api/user/2fa', WRITE = 'PATCH /api/user/profile', CHANGE = 'PUT /api/user/password'
 const NOW = 'fake-now-1', NEXT = 'fake-next-2'
 const CHANGED = '비밀번호를 바꿨어요. 이 기기는 로그인된 채로 있어요.'
 const UNKNOWN = '비밀번호가 바뀌었는지 알 수 없어요. 로그아웃되면 새 비밀번호로 먼저 로그인해 보세요.'
@@ -55,6 +55,7 @@ before(async () => {
   ;({ dayBoundary } = await load('features/records/dayBoundary.mjs'))
   const TbButton = await whole('design-system/components/TbButton.vue', { RouterLink: none, AppIcon })
   const shared = { TbButton, AppIcon, TbField: await whole('design-system/components/TbField.vue', { AppIcon }), TbStateView: await whole('design-system/components/TbStateView.vue', { AppIcon, TbButton }), SaveStatus: await whole('components/SaveStatus.vue') }
+  shared.TwoFactorField = await whole('features/auth/TwoFactorField.vue', shared)
   parts = { TbButton, TbModal: none, AccountProfile: await whole(PANEL, shared) }
 })
 after(stopSsr)
@@ -310,6 +311,74 @@ test('보내기 전에 로그인을 잇지 못하면(연결 끊김·503·504) �
     assert.equal(passwords.a, NOW)
     view.close()
   }
+})
+
+const CODE = '인증 앱 코드를 입력해 주세요', RECOVERY = '복구 코드'
+const WRONG_CODE = '코드가 맞지 않아요. 앱에 보이는 코드를 다시 입력해 주세요. 계속 맞지 않으면 휴대폰의 시각이 자동으로 맞춰져 있는지 확인해 주세요.'
+/** 이 계정의 2단계 인증을 켜거나 끈 것으로 답하고, 켰으면 변경에 코드를 요구한다. */
+function twoFactor(required) {
+  answers[TWO_FACTOR] = () => reply(200, { enrolled: required, required, available: true, managedByAdmin: false, recoveryLeft: 7, locked: false })
+}
+
+test('2단계 인증을 쓰지 않으면 코드 칸이 없고 보내는 것도 전과 같다', async () => {
+  twoFactor(false)
+  const view = await open()
+  assert.ok(!view.input(CODE) && !view.button('복구 코드 쓰기'))
+  await fill(view, NOW, NEXT, NEXT); await view.submit('새 비밀번호')
+  assert.deepEqual([calls(CHANGE), view.status()], [[{ call: CHANGE, who: 'a', currentPassword: NOW, newPassword: NEXT }], CHANGED])
+})
+
+test('2단계 인증을 쓰면 코드 칸이 보이고, 앱 코드나 복구 코드 하나만 보낸 뒤 비운다', async () => {
+  twoFactor(true)
+  const view = await open()
+  await fill(view, NOW, NEXT, NEXT); await view.submit('새 비밀번호')
+  assert.ok(view.about(view.input(CODE)).includes('인증 앱 코드를 입력해 주세요.'))
+  assert.ok(document.activeElement === view.input(CODE)); assert.deepEqual(calls(CHANGE), [])
+  await view.type(CODE, '123 456')
+  assert.equal(view.input(CODE)['aria-invalid'], undefined, '고치면 사라진다')
+  const release = hold(CHANGE)
+  await view.submit('새 비밀번호')
+  assert.deepEqual([calls(CHANGE)[0].code, calls(CHANGE)[0].recoveryCode, view.input(CODE).value, view.input(CODE)['aria-invalid']], ['123456', undefined, '', undefined])
+  await release(reply(400, null, WRONG_CODE))
+  assert.deepEqual([wrong(view), typed(view), view.status()], [[false, false, false], [NOW, NEXT, NEXT], ''])
+  assert.ok(view.about(view.input(CODE)).includes(WRONG_CODE)); assert.ok(document.activeElement === view.input(CODE))
+  view.button('복구 코드 쓰기').on.click({ preventDefault() {} }); await flush()
+  assert.equal(view.input(RECOVERY)['aria-invalid'], undefined)
+  await view.type(RECOVERY, 'abcd efgh jkmn'); await view.submit('새 비밀번호')
+  assert.deepEqual([calls(CHANGE)[1].code, calls(CHANGE)[1].recoveryCode, view.status()], [undefined, 'abcdefghjkmn', CHANGED])
+})
+
+test('2단계 인증을 쓰는지 읽지 못했으면 칸 없이 보내고, 서버가 코드를 물으면 칸을 열어 포커스를 옮긴다', async () => {
+  const view = await open()
+  assert.ok(!view.input(CODE))
+  await fill(view, NOW, NEXT, NEXT)
+  answers[CHANGE] = () => reply(400, null, '인증 앱 코드를 입력해 주세요')
+  await view.submit('새 비밀번호')
+  assert.ok(document.activeElement === view.input(CODE)); assert.equal(view.input(CODE)['aria-invalid'], 'true')
+  assert.deepEqual(typed(view), [NOW, NEXT, NEXT])
+  delete answers[CHANGE]
+  await view.type(CODE, '123456'); await view.submit('새 비밀번호')
+  assert.deepEqual([calls(CHANGE).at(-1).code, view.status()], ['123456', CHANGED])
+})
+
+test('코드를 확인할 수 없는 서버의 503은 코드 칸에, 코드 잠김(403)은 폼 아래 안내에 보인다', async () => {
+  twoFactor(true)
+  const view = await open()
+  for (const [status, message, inField] of [[503, '인증 앱 코드를 확인할 수 없는 상태예요. 복구 코드로 들어와 인증 앱을 다시 등록해 주세요.', true], [403, '코드를 여러 번 틀려 15분 동안 막았어요. 복구 코드는 쓸 수 있어요', false]]) {
+    await fill(view, NOW, NEXT, NEXT); await view.type(CODE, '123456')
+    answers[CHANGE] = () => reply(status, null, message)
+    await view.submit('새 비밀번호')
+    assert.deepEqual([view.about(view.input(CODE)).includes(message), view.status()], [inField, inField ? '' : message])
+  }
+})
+
+test('코드 칸만 채운 것으로는 떠나기 전에 묻지 않는다', async () => {
+  twoFactor(true)
+  const { confirmState } = await load('design-system/components/tbConfirm.js'), { vm } = await mount(PANEL)
+  await flush()
+  vm.entry = { recovery: false, text: '123456' }
+  assert.equal(await vm.mayLeave(), true)
+  assert.equal(confirmState.open, false)
 })
 
 test('unknown never says changed or not changed', async () => {

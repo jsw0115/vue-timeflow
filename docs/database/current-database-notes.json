@@ -1,8 +1,8 @@
 {
   "created": "2026-11-22",
-  "history": "수정 이력: 2026-12-29(`mentor_post`·`mentor_reply`·`mentor_helpful`·`mentor_report`·`mentor_rules_agreement` 추가, V21. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-27(`users`의 `terms_ver`·`privacy_ver`·`agreed_utc`·`purged_utc` 추가, V20. 전체 마이그레이션을 적용한 격리 DB에서 다시 캡처). 이전: 2026-12-27(`feature_record`의 목록 색인 추가, V19. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).",
-  "status": "상태는 빈 격리 DB에 V21까지 전체 마이그레이션을 적용한 물리 스키마입니다.",
-  "source": "원본은 2026-12-29에 새로 만든 격리 MySQL 8.4 DB입니다. 개발·운영 DB는 읽지 않았고 V21도 적용하지 않았습니다.",
+  "history": "수정 이력: 2027-01-02(V22·V23을 합친 소스로 빈 격리 DB에서 다시 캡처). 이전: 2027-01-01(`support_screenshot`·`login_session` 추가, V22·V23. 일반 사용자도 쓰게 된 `admin_totp`·`admin_recovery_code`의 뜻과 `login_throttle`의 `CODE_CHECK` 반영. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-29(`mentor_post`·`mentor_reply`·`mentor_helpful`·`mentor_report`·`mentor_rules_agreement` 추가, V21. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-27(`users`의 `terms_ver`·`privacy_ver`·`agreed_utc`·`purged_utc` 추가, V20. 전체 마이그레이션을 적용한 격리 DB에서 다시 캡처). 이전: 2026-12-27(`feature_record`의 목록 색인 추가, V19. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).",
+  "status": "상태는 빈 격리 DB에 V23까지 전체 마이그레이션을 적용한 물리 스키마입니다.",
+  "source": "원본은 2027-01-02에 새로 만든 격리 MySQL 8.4 DB입니다. 개발·운영 DB는 읽지 않았고 V22·V23도 적용하지 않았습니다.",
   "logical": [
     "- `kind`=`CAREER_HISTORY`는 경력 프로젝트를 고치거나 지우기 전 내용입니다(2026-12-14, 스키마 변경 없음). `record_id`는 `경력ID@버전(10자리)`, `payload`는 `careerId`·`action`(updated·deleted)·`sourceVersion`·`snapshot`이며 시각은 행의 `created_at`입니다. 경력마다 최근 20건만 남기고, 서버의 수정·삭제 처리만 만듭니다. 본인이 지울 수 있고, 내 자료 내보내기에는 들어가며 수동 백업에는 들어가지 않습니다. 문서 버전(`DOC_VERSION`)에 복사된 내용은 이력 지우기로 없어지지 않습니다.",
     "- `kind`=`PORTFOLIO_BUNDLE`은 목적별 포트폴리오 묶음입니다(2026-12-14, 스키마 변경 없음). `payload`는 `title`·`purpose`·`itemIds`이며 `itemIds`의 배열 순서가 보이는 순서입니다. 저장할 때 내 `PORTFOLIO` 항목 ID만 남기고(1~50개), 계정당 20개까지입니다. 20개 상한은 세고 나서 넣는 방식이라 동시 생성이면 넘을 수 있습니다. 항목을 지워도 묶음은 고치지 않고 다음 저장 때 빠집니다. 내 자료 내보내기는 모든 종류를 돌아 함께 나가고, 수동 백업에는 들어가지 않습니다.",
@@ -12,17 +12,33 @@
     "- `users.wd_req_utc`는 본인이 탈퇴를 신청한 UTC 시각입니다(V16). NULL이면 신청하지 않은 계정입니다. 신청 뒤 30일이 지나면 서버가 로그인과 토큰 갱신, 공개 링크를 막습니다. 그 뒤 날마다 도는 작업이 자료를 지우고 `purged_utc`를 남깁니다(V20). 이때 행은 두되 이메일·닉네임·비밀번호 값·동의 기록을 비웁니다. 관리자가 삭제한 계정도 30일 뒤 같은 방식으로 지웁니다."
   ],
   "tables": {
+    "support_screenshot": {
+      "purpose": "버그 제보의 스크린샷",
+      "note": "버그 제보의 스크린샷(DEC-264·DEC-265). 사용자 첨부 표와 나누고 운영 관리자만 읽습니다.",
+      "columns": {
+        "id": "파일 ID",
+        "owner_id": "올린 계정 ID(`users.id`, FK 없음)",
+        "ticket_id": "문의 ID(`feature_record`, FK 없음)",
+        "content_type": "저장 형식(`image/png`·`image/jpeg`)",
+        "width": "가로 화소",
+        "height": "세로 화소",
+        "size_bytes": "저장한 바이트 수",
+        "content": "다시 만든 그림. 지웠거나 만료되면 NULL",
+        "expires_at": "지워지는 UTC 시각",
+        "created_at": "올린 UTC 시각(24시간 한도 계산)"
+      }
+    },
     "admin_recovery_code": {
-      "purpose": "관리자 2단계 인증의 복구 코드 해시",
-      "note": "관리자 2단계 인증의 복구 코드(DEC-156). 코드 원문은 저장하지 않고 SHA-256 해시만 두며, 한 번 쓴 행은 지웁니다.",
+      "purpose": "2단계 인증의 복구 코드 해시",
+      "note": "관리자와 일반 사용자의 복구 코드(DEC-156·270). 코드 원문은 저장하지 않고 SHA-256 해시만 두며, 한 번 쓴 행은 지웁니다.",
       "columns": {
         "user_id": "계정 ID(`users.id`, FK 없음)",
         "code_hash": "복구 코드의 SHA-256 해시"
       }
     },
     "admin_totp": {
-      "purpose": "관리자 인증 앱의 암호화한 비밀 값",
-      "note": "관리자 인증 앱의 비밀 값(DEC-156). 비밀 값은 `ADMIN_2FA_KEY`로 AES-256-GCM 암호화해 둡니다.",
+      "purpose": "2단계 인증 앱의 암호화한 비밀 값",
+      "note": "관리자와 일반 사용자의 인증 앱 비밀 값(DEC-156·270). 이름은 관리자만 쓰던 때의 것입니다. 비밀 값은 `ADMIN_2FA_KEY`로 AES-256-GCM 암호화해 둡니다.",
       "columns": {
         "user_id": "계정 ID(`users.id`, FK 없음)",
         "secret_enc": "등록한 비밀 값의 암호문. 있으면 등록한 계정",
@@ -33,7 +49,7 @@
     },
     "login_throttle": {
       "columns": {
-        "key_type": "제한 키의 종류. 로그인은 `EMAIL`·`IP`, 로그인한 뒤의 현재 비밀번호 확인(비밀번호 변경·탈퇴 신청·관리자의 인증 앱 바꾸기·복구 코드 재발급·계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화)은 `PASSWORD`(키 값은 계정 ID)로 함께 센다. 로그인에 성공했던 브라우저는 `EMAIL` 대신 `DEVICE`(키 값은 서명한 기기 표시의 ID)로 센다(2026-12-23, DEC-161). 관리자의 2단계 코드·복구 코드 확인은 `ADMIN_2FA`(키 값은 계정 ID)로 센다(2026-12-25, 스키마 변경 없음)"
+        "key_type": "제한 키의 종류. 로그인은 `EMAIL`·`IP`, 로그인한 뒤의 현재 비밀번호 확인(비밀번호 변경·탈퇴 신청·관리자의 인증 앱 바꾸기·복구 코드 재발급·계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화)은 `PASSWORD`(키 값은 계정 ID)로 함께 센다. 로그인에 성공했던 브라우저는 `EMAIL` 대신 `DEVICE`(키 값은 서명한 기기 표시의 ID)로 센다(2026-12-23, DEC-161). 로그인할 때의 2단계 코드 확인은 `ADMIN_2FA`, 로그인한 뒤의 코드 확인(계정 설정과 관리자 화면)은 `CODE_CHECK`(둘 다 키 값은 계정 ID)로 센다(스키마 변경 없음). 일반 사용자의 인증 앱 등록·복구 코드 재발급·2단계 인증 끄기도 `PASSWORD`로 함께 센다."
       }
     },
     "mentor_application": {
@@ -187,6 +203,18 @@
       "columns": {
         "user_id": "동의한 계정 ID(`users.id`, FK 없음)",
         "agreed_at": "동의 시각"
+      }
+    },
+    "login_session": {
+      "purpose": "로그인 목록에 보일 로그인 하나의 정보",
+      "note": "로그인한 곳의 이름과 시각(V23, DEC-273). IP 주소와 User-Agent 원문은 저장하지 않습니다. 시각은 UTC입니다.",
+      "columns": {
+        "user_id": "계정 ID(`users.id`, FK 없음)",
+        "family_id": "`refresh_token.device_id`와 같은 로그인 묶음 ID",
+        "client": "브라우저나 앱의 종류(`CHROME`·`APP` 등)",
+        "platform": "운영체제의 종류(`MACOS` 등)",
+        "created_utc": "로그인 시각. 이 표가 생기기 전의 로그인은 NULL",
+        "last_seen_utc": "마지막으로 토큰을 갱신한 시각"
       }
     }
   }

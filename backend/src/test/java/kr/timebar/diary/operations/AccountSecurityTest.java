@@ -41,6 +41,12 @@ class AccountSecurityTest {
         assertFalse(authenticated(token));
         assertTrue(authenticated(provider.createAccessToken(user.getId(), user.getEmail(), "USER", user.getAuthVersion())));
     }
+    @Test void aTokenOfAnEndedLoginIsRejected() throws Exception {
+        String token = provider.createAccessToken(user.getId(), user.getEmail(), "USER", user.getAuthVersion(), null, "family");
+        when(tokens.existsLiveFamily(user.getId(), "family")).thenReturn(true, false);
+        assertTrue(authenticated(token));
+        assertFalse(authenticated(token));
+    }
     @Test void suspensionAndRoleChangesInvalidateAccessTokensAndWriteAudit() throws Exception {
         String token = provider.createAccessToken(user.getId(), user.getEmail(), "USER", user.getAuthVersion());
         admin.updateUser(user.getId(), Map.of("status", "SUSPENDED"));
@@ -78,7 +84,7 @@ class AccountSecurityTest {
     private boolean authenticated(String token) throws Exception {
         var original = SecurityContextHolder.getContext().getAuthentication(); SecurityContextHolder.clearContext();
         MockHttpServletRequest request = new MockHttpServletRequest(); request.addHeader("Authorization", "Bearer " + token);
-        new JwtAuthenticationFilter(provider, users, false).doFilter(request, new MockHttpServletResponse(), (req, res) -> { });
+        new JwtAuthenticationFilter(provider, users, tokens, false).doFilter(request, new MockHttpServletResponse(), (req, res) -> { });
         boolean result = SecurityContextHolder.getContext().getAuthentication() != null;
         SecurityContextHolder.getContext().setAuthentication(original); return result;
     }

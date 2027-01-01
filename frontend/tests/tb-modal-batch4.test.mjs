@@ -66,8 +66,8 @@ function extract(file, name, state) {
   return new Function(...names, `${fn(file, name)}\nreturn ${name}`)(...names.map((n) => state[n]))
 }
 
-test('호출 수: TbModal 72곳(선배 신고 창 추가), 남은 Modal 0곳', () => {
-  assert.equal(uses('TbModal').length, 72)
+test('호출 수: TbModal 74곳(2단계 인증 창과 문의 스크린샷 보기 추가), 남은 Modal 0곳', () => {
+  assert.equal(uses('TbModal').length, 74)
   assert.equal(uses('Modal').length, 0)
 })
 
@@ -177,6 +177,7 @@ test('WBS: 창의 저장 상태는 진척·접기·삭제와 따로이고, 하�
   const state = {
     locked: ref(false), draftError: ref(''), editingId: ref(null), adding, taskFocus: () => {}, formSaving: 'form', conflict: ref(null), follow: () => {},
     draft: ref({ title: '하위', md: 1, progress: 0, owner: '', body: '', startDate: '', endDate: '' }),
+    keptDraft: { slot: ref('s'), begin: () => () => {} }, sender: { pending: () => null, create: () => {} }, saveResult: () => 'saved', fieldsOf: () => ({ title: '하위' }),
     nodes: ref([{ id: 'p', open: false }]), same: (a, b) => a === b, wbsStore: { create: () => {}, update: () => {} },
     persist: async (task, target) => { seen.push([target ?? 'page', adding.value === null]); return { ok: true } },
   }
@@ -340,7 +341,8 @@ test('묶음 창: 저장 중에도 닫을 수 있고, 닫은 뒤 실패한 입�
   const tag = tagOf(block(BUNDLE, 'editor'))
   assert.ok(tag.includes(' :locked="busy"') && tag.includes(' :dirty="dirty()"') && tag.includes(' @close="leave"'), tag)
   assert.doesNotMatch(read(BUNDLE), /\.app-dialog/)
-  assert.match(footerOf(block(BUNDLE, 'editor')), /:loading="busy"[^>]*@click="save"/)
+  assert.match(footerOf(block(BUNDLE, 'editor')), /:loading="busy"[^>]*@click="send\(\)"/)
+  assert.match(read(BUNDLE), /async function send\(run = save\)/)
 })
 
 test('재배치 창: 옮기거나 되돌리는 중에는 닫지 않고, 안을 보는 중에는 닫는다', () => {

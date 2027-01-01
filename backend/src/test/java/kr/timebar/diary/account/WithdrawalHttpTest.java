@@ -18,6 +18,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -42,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 /** 표는 JPA와 workspace 마이그레이션이 함께 만든다. V6의 ALTER는 JPA가 이미 만든 열이라 건너뛴다(continue-on-error). */
@@ -58,7 +60,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V10__record_link.sql,classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V12__challenge_checkin.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V15__portfolio_attachment.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql",
+                + "classpath:db/workspace/V10__record_link.sql,classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V12__challenge_checkin.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V15__portfolio_attachment.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql,classpath:db/workspace/V22__support_screenshot.sql,classpath:db/workspace/V23__login_session.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -91,7 +93,7 @@ class WithdrawalHttpTest {
     }
     @BeforeEach void clean() {
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
-        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_throttle", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "login_throttle", "admin_totp", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
     @AfterEach void restoreClock() { clock(Clock.systemUTC()); }
 
@@ -105,6 +107,15 @@ class WithdrawalHttpTest {
         var response = mvc.perform(request).andReturn().getResponse();
         String text = response.getContentAsString(StandardCharsets.UTF_8);
         return new Reply(response.getStatus(), text.isEmpty() ? mapper.createObjectNode() : mapper.readTree(text));
+    }
+    /** 스크린샷 한 장을 붙인 버그 제보. */
+    private JsonNode bugReport(Account account) throws Exception {
+        var image = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", image);
+        var response = mvc.perform(multipart("/api/support/tickets").file(new MockMultipartFile("ticket", "", "application/json", mapper.writeValueAsBytes(Map.of("title", "제보", "body", "내용", "category", "BUG"))))
+                .file(new MockMultipartFile("files", "a.png", "image/png", image.toByteArray())).header("Authorization", "Bearer " + account.access())).andReturn().getResponse();
+        assertEquals(201, response.getStatus());
+        return mapper.readTree(response.getContentAsString(StandardCharsets.UTF_8)).path("data");
     }
     private Reply login(String email, String password) throws Exception { return call(HttpMethod.POST, "/api/auth/login", null, Map.of("email", email, "password", password)); }
     private Reply withdraw(Account account, String password) throws Exception { return call(HttpMethod.POST, WITHDRAWAL, account.access(), Map.of("password", password)); }
@@ -209,6 +220,8 @@ class WithdrawalHttpTest {
         assertEquals(201, call(HttpMethod.POST, posts + "/" + myPost + "/comments", friend.access(), Map.of("body", "친구 댓글")).status());
         assertEquals(201, call(HttpMethod.POST, "/api/work/portfolio", me.access(), Map.of("title", "내 자료", "kind", "사례")).status());
         assertEquals(201, call(HttpMethod.POST, "/api/work/portfolio", stays.access(), Map.of("title", "남는 자료", "kind", "사례")).status());
+        assertEquals(1, bugReport(me).path("screenshotCount").asInt());
+        assertEquals(1, bugReport(stays).path("screenshotCount").asInt());
         jdbc.update("INSERT INTO feature_record(owner_id,kind,record_id,payload,version,created_at,updated_at) VALUES (?,'MODERATION','m1',?,1,'2026','2026')", friend.id(), "{\"messageId\":\"m1\",\"senderId\":\"" + me.id() + "\",\"messageBody\":\"내 채팅\",\"reason\":\"욕설\"}");
         // 선배 글: 내 팁, 친구가 답한 내 질문, 친구 질문의 채택된 내 답변, 내 프로필 신고
         String post = "INSERT INTO mentor_post(id,kind,author_id,title,body,topic,job_group,status,accepted_reply_id,created_at) VALUES (?,?,?,'제목','본문','기타','개발','VISIBLE',?,CURRENT_TIMESTAMP)";
@@ -227,12 +240,14 @@ class WithdrawalHttpTest {
         assertEquals(1, purge.sweep(requested.plus(GRACE)));
         assertEquals(0, purge.sweep(requested.plus(GRACE)), "한 번만 지운다");
 
-        for (String sql : List.of("feature_record WHERE owner_id", "feature_member WHERE user_id", "refresh_token WHERE user_id")) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + sql + "=?", Integer.class, me.id()), sql);
+        for (String sql : List.of("feature_record WHERE owner_id", "feature_member WHERE user_id", "refresh_token WHERE user_id", "login_session WHERE user_id")) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + sql + "=?", Integer.class, me.id()), sql);
         for (String text : List.of("내 글", "내 댓글", "내 채팅", "친구 댓글", me.email())) assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE payload LIKE ?", Integer.class, "%" + text + "%"), text);
         for (String text : List.of("친구 글", "남는 자료", "욕설")) assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE payload LIKE ?", Integer.class, "%" + text + "%"), text);
-        for (String sql : List.of("mentor_post WHERE author_id", "mentor_reply WHERE author_id", "mentor_report WHERE target_id"))
+        for (String sql : List.of("mentor_post WHERE author_id", "mentor_reply WHERE author_id", "mentor_report WHERE target_id", "support_screenshot WHERE owner_id"))
             assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + sql + "=?", Integer.class, me.id()), sql);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM login_session WHERE user_id=?", Integer.class, stays.id()));
         assertEquals("q1,q2", jdbc.queryForList("SELECT id FROM mentor_post WHERE accepted_reply_id IS NULL ORDER BY id", String.class).stream().collect(java.util.stream.Collectors.joining(",")));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM support_screenshot WHERE owner_id=?", Integer.class, stays.id()));
         var row = jdbc.queryForMap("SELECT * FROM users WHERE id=?", me.id());
         assertEquals("deleted-" + me.id() + "@invalid", row.get("email"));
         assertEquals("탈퇴한 사용자", row.get("nick"));
@@ -248,10 +263,13 @@ class WithdrawalHttpTest {
     /** 관리자가 삭제한 계정도 30일 동안 되돌릴 수 있고 그 뒤에 지운다. 정지한 계정은 지우지 않는다. */
     @Test void anAccountDeletedByAnAdminIsPurgedAfterTheSameGrace() throws Exception {
         var boss = superAdmin(); var deleted = member(); var suspended = member();
+        for (var account : List.of(deleted, suspended)) jdbc.update("INSERT INTO admin_totp (user_id, secret_enc, last_step) VALUES (?, ?, 0)", account.id(), new byte[]{1});
         assertEquals(200, call(HttpMethod.PUT, "/api/admin/users/" + deleted.id(), boss.access(), Map.of("status", "DELETED", "currentPassword", PASSWORD)).status());
         assertEquals(200, call(HttpMethod.PUT, "/api/admin/users/" + suspended.id(), boss.access(), Map.of("status", "SUSPENDED")).status());
         assertEquals(0, purge.sweep(Instant.now().plus(GRACE).minus(Duration.ofHours(1))));
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM admin_totp", Integer.class), "인증 앱 등록도 그때까지 남는다");
         assertEquals(1, purge.sweep(Instant.now().plus(GRACE).plus(Duration.ofHours(1))));
+        assertEquals(List.of(suspended.id()), jdbc.queryForList("SELECT user_id FROM admin_totp", String.class));
     }
 
     /** 할 일과 루틴은 지울 때 표시만 하므로 하루 한 번 하는 정리가 딸린 행까지 지운다. 지우지 않은 것은 남는다. */
@@ -261,6 +279,17 @@ class WithdrawalHttpTest {
         jdbc.update("UPDATE task SET d_at = CURRENT_TIMESTAMP WHERE title = '지울 할 일'");
         purge.scheduled();
         assertEquals(List.of("남길 할 일"), jdbc.queryForList("SELECT title FROM task WHERE user_id = ?", String.class, me.id()));
+    }
+
+    /** 날마다 도는 정리는 만료한 지 30일이 지난 토큰과 함께 그 로그인의 줄을 지운다. 토큰이 남은 로그인은 그대로다. */
+    @Test void endedLoginsAreClearedWithTheirTokens() throws Exception {
+        var gone = member(); var stays = member();
+        for (var account : List.of(gone, stays)) jdbc.update("UPDATE login_session SET last_seen_utc=? WHERE user_id=?", java.time.LocalDateTime.now(ZoneOffset.UTC).minusDays(31), account.id());
+        jdbc.update("UPDATE refresh_token SET exp_utc=? WHERE user_id=?", java.time.LocalDateTime.now().minusDays(31), gone.id());
+
+        purge.scheduled();
+
+        assertEquals(List.of(stays.id()), jdbc.queryForList("SELECT user_id FROM login_session", String.class));
     }
 
     @Test void signupNeedsTheAgeCheckAndACleanName() throws Exception {

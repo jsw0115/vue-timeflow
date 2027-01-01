@@ -1,17 +1,19 @@
 <script setup>
-// 선배 질문·팁 쓰기와 고치기(/mentors/write, ?kind=tip, ?id=글). 입력은 이 화면에만 두고 계정이 바뀌면 비운다.
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { RouterLink, onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+// 선배 질문·팁 쓰기와 고치기(/mentors/write, ?kind=tip, ?id=글). 입력은 이 화면에만 두고 계정이 바뀌면 비운다. 로그인이 만료될 때만 같은 계정에 보관한다.
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { inApp, onDesktop, session } from '../../features/auth/session.js'
 import { JOB_GROUPS, TOPICS, createMentorClient, mentorErrorText, staleError } from '../../features/mentor/mentorClient.mjs'
 import { confirmContact } from '../../features/mentor/mentorContent.mjs'
+import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { tr } from '../../store/locale'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import TbButton from '../../design-system/components/TbButton.vue'
 import TbField from '../../design-system/components/TbField.vue'
 import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
+import KeptNotice from '../../components/KeptNotice.vue'
 import MentorRules from '../../components/mentor/MentorRules.vue'
 
 const client = createMentorClient({ request: apiRequest })
@@ -86,7 +88,7 @@ async function submit() {
   if (!(await confirmContact(tbConfirm, tr, sent.title, sent.body)) || mine !== turn || sending.value) return
   sending.value = true
   try {
-    const post = await (id ? client.edit(id, sent) : client.write(sent))
+    const post = await keptDraft.send(() => (id ? client.edit(id, sent) : client.write(sent)))
     if (mine !== turn) return
     // 이동하기 전에 저장된 것으로 두어야 이탈 확인이 뜨지 않는다
     saved.value = JSON.stringify(draft)
@@ -120,22 +122,36 @@ watch([() => session.userId, () => (route.path === '/mentors/write' ? `${route.q
   similar.value = []
   sending.value = tried.value = false
   failure.value = ''
+  state.value = 'loading'
   if (userId && key !== null) void load()
 }, { immediate: true })
 
-const mayLeave = () => !dirty.value || !session.userId || tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
-onBeforeRouteLeave(mayLeave)
-onBeforeRouteUpdate(mayLeave)
-function guardUnload(event) {
-  if (!dirty.value) return
-  event.preventDefault()
-  event.returnValue = ''
-}
-onMounted(() => globalThis.window?.addEventListener('beforeunload', guardUnload))
+// 로그인이 만료되면 쓰던 글을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('mentorpost', {
+  id: () => editId.value || null,
+  path: () => '/mentors/write' + (editId.value ? '?id=' + encodeURIComponent(editId.value) : tip.value ? '?kind=tip' : ''),
+  label: () => draft.title.trim() || tr('제목 없음'),
+  read() {
+    const { version, ...data } = draft
+    return dirty.value ? { data, base: editId.value ? { version } : null } : null
+  },
+  ready: () => ['missing', 'ready'].includes(state.value),
+  fill({ path, data, base }) {
+    if (path !== keptDraft.path()) return false
+    if (state.value === 'missing' || refused.value) return 'gone'
+    const latest = draft.version
+    Object.assign(draft, data)
+    if (!dirty.value) return 'saved'
+    // 그사이 바뀐 글은 처음 본 version을 두고, 최신 내용을 불러올 때까지 저장을 막는다
+    if (base) draft.version = base.version
+    conflict.value = draft.version !== latest
+    return true
+  },
+  guard: true,
+})
 onBeforeUnmount(() => {
   turn++ // 떠난 뒤의 늦은 응답이 화면을 옮기지 않게
   clearTimeout(timer)
-  globalThis.window?.removeEventListener('beforeunload', guardUnload)
 })
 </script>
 
@@ -150,6 +166,7 @@ onBeforeUnmount(() => {
     <TbStateView v-else-if="refused" state="forbidden" :title="tr('팁은 인증 선배만 쓸 수 있어요')" :action="{ label: tr('선배 되기'), to: '/mentors/me' }" />
     <MentorRules v-else-if="!me.rulesAgreed" @agreed="agreed" />
     <form v-else class="mnt-form" novalidate @submit.prevent="submit">
+      <KeptNotice :draft="keptDraft" />
       <TbField v-slot="{ id, describedby, invalid }" :label="tr('제목')" :error="errorOf('title')" required>
         <input :id="id" :ref="(el) => { els.title = el }" v-model="draft.title" :readonly="sending" type="text" maxlength="100" :aria-describedby="describedby" :aria-invalid="invalid ? 'true' : undefined" />
       </TbField>

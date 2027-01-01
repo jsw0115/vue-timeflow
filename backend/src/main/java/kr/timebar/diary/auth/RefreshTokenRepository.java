@@ -10,7 +10,7 @@ import java.util.Optional;
 
 public interface RefreshTokenRepository extends JpaRepository<RefreshTokenEntity, String> {
     Optional<RefreshTokenEntity> findByTokenHash(String tokenHash);
-    java.util.List<RefreshTokenEntity> findByUserIdOrderByCreatedAtDesc(String userId);
+    java.util.List<RefreshTokenEntity> findByUserIdAndRevokedAtIsNull(String userId);
 
     @Query("select t.userId from RefreshTokenEntity t where t.tokenHash = :tokenHash")
     Optional<String> findUserIdByTokenHash(@Param("tokenHash") String tokenHash);

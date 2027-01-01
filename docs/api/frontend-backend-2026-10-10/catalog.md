@@ -1,6 +1,6 @@
 # API 목록
 
-기준 2026-10-10. 총 423개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
+기준 2026-10-10. 총 430개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
 
 | 메서드 | 경로 | 인증 | 처리 | 소스 |
 |---|---|---|---|---|
@@ -37,6 +37,7 @@
 | GET | `/api/admin/stats` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | GET | `/api/admin/tickets` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | PUT | `/api/admin/tickets/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
+| GET | `/api/admin/tickets/screenshots/{fileId}` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | GET | `/api/admin/users` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | POST | `/api/admin/users` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | GET | `/api/admin/users/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
@@ -320,6 +321,7 @@
 | GET | `/api/stat/plan-actual` | JWT | 실제 처리 소스 있음 | InsightController |
 | GET | `/api/support/tickets` | JWT | 실제 처리 소스 있음 | SupportController |
 | POST | `/api/support/tickets` | JWT | 실제 처리 소스 있음 | SupportController |
+| DELETE | `/api/support/tickets/{id}/screenshots` | JWT | 실제 처리 소스 있음 | SupportController |
 | POST | `/api/sync/{provider}/run` | JWT | 외부 연동 경계 | IntegrationController |
 | GET | `/api/sync/status` | JWT | 외부 연동 경계 | IntegrationController |
 | GET | `/api/tasks` | JWT | 실제 처리 소스 있음 | TaskController |
@@ -338,6 +340,11 @@
 | POST | `/api/tasks/{taskId}/duplicate` | JWT | 실제 처리 소스 있음 | TaskController |
 | POST | `/api/tasks/{taskId}/schedules` | JWT | 실제 처리 소스 있음 | RecordLinkController |
 | PATCH | `/api/tasks/{taskId}/status` | JWT | 실제 처리 소스 있음 | TaskController |
+| GET | `/api/user/2fa` | JWT | 실제 처리 소스 있음 | UserTwoFactorController |
+| POST | `/api/user/2fa/confirm` | JWT | 실제 처리 소스 있음 | UserTwoFactorController |
+| POST | `/api/user/2fa/disable` | JWT | 실제 처리 소스 있음 | UserTwoFactorController |
+| POST | `/api/user/2fa/recovery-codes` | JWT | 실제 처리 소스 있음 | UserTwoFactorController |
+| POST | `/api/user/2fa/setup` | JWT | 실제 처리 소스 있음 | UserTwoFactorController |
 | GET | `/api/user/data/backup` | JWT | 실제 처리 소스 있음 | BackupController |
 | POST | `/api/user/data/backup/{jobId}/restore` | JWT | 실제 처리 소스 있음 | BackupController |
 | POST | `/api/user/data/backup/preview` | JWT | 실제 처리 소스 있음 | BackupController |

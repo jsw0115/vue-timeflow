@@ -3,6 +3,7 @@ import { effectScope, nextTick, reactive, ref, watch } from 'vue'
 import { NavigationFailureType, isNavigationFailure } from 'vue-router'
 import { tr } from '../../store/locale'
 import { confirmState, tbConfirm } from '../../design-system/components/tbConfirm.js'
+import { registerKept } from '../auth/keptDrafts.mjs'
 import { session } from '../auth/session.js'
 import { errorKind } from './recordClient.mjs'
 import { saveFailureMessage } from './saveState.mjs'
@@ -40,6 +41,14 @@ const show = (save, entry) => {
   else failedSaves.splice(at, 1, entry)
 }
 const report = (save) => (save.removal ? reportRemoval : reportFailedSave)(save)
+// 로그인이 만료되면 남겨 둔 입력도 그 화면의 이름과 키로 보관한다(DEC-341~343). 화면보다 먼저 등록해, 같은 기록이 화면에도 열려 있으면 화면의 것이 이긴다
+registerKept(() => [...saves.values()].filter((save) => !save.removal).map((save) => ({
+  key: () => save.key, path: () => save.path, label: () => save.name,
+  read() {
+    const found = save.keep ? save.keep() : { data: save.input.draft, base: save.input.base }
+    return found && { ...found, gone: Boolean(failedSaves.find((item) => item.key === save.key)?.typed) }
+  },
+})))
 effectScope(true).run(() => {
   // 앞 계정의 입력과 기록 이름이 다음 계정에 보이지 않게 한다
   watch(() => session.userId, () => {
@@ -58,6 +67,7 @@ effectScope(true).run(() => {
  * 옮긴 뒤 끝난 저장의 실패를 알린다. key가 같으면 앞 알림을 바꾼다.
  * owner는 저장을 누를 때의 계정, input은 { base: 저장 기준 기록, draft: 입력 }에 화면이 더 필요한 값을 붙인 것, store는 그 기록의 목록이다.
  * retry()는 남겨 둔 입력으로 다시 저장하고, open()은 그 기록의 화면으로 간다. again은 같은 키로 다시 보내 저장됐는지 몰라도 다시 저장하면 될 때, moved()는 version만으로 알 수 없는 변경이 있을 때 준다.
+ * path는 그 화면의 주소이고, keep()은 로그인이 만료될 때 보관할 { data, base, sent }다. 없으면 draft와 base를 담고, 적은 글이 없으면 null을 준다.
  */
 export function reportFailedSave(save) {
   const { key, name, owner, error, again, input: { draft } } = save, kind = error.kind ?? errorKind(error)

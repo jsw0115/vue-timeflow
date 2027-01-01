@@ -39,7 +39,7 @@ public class WithdrawalService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     public Map<String, Object> request(String user, Map<String, Object> body) {
-        FeatureInput.keys(body, Set.of("password"));
+        FeatureInput.keys(body, Set.of("password", "code", "recoveryCode"));
         FeatureInput.requiredText(body, "password"); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다
         var locked = new ArrayList<UserEntity>();
         for (String id : rowsToLock(user)) users.findByIdForUpdate(id).ifPresent(locked::add);
@@ -49,6 +49,7 @@ public class WithdrawalService {
         if (account.getWithdrawalRequestedUtc() == null) {
             if (superAdmin(account) && !roles.hasOtherSuperAdmin(account, locked))
                 throw new ApiException(ErrorCode.CONFLICT, "다른 최고 관리자가 있어야 탈퇴를 신청할 수 있어요. 탈퇴를 신청한 사람은 세지 않아요.");
+            settings.confirmCode(account, body); // 거절될 신청이 코드를 쓰지 않게 마지막에 본다
             account.requestWithdrawal();
             mentors.cancelPending(user, Instant.now()); // 승인은 남는다. 탈퇴를 취소하면 다시 선배다
         }

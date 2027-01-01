@@ -128,6 +128,21 @@ test('다른 기기가 원래 반복을 바꿔 이 회차부터 나눌 수 없�
   assert.doesNotMatch(translate(GONE, 'en'), /[가-힣]/)
 })
 
+test('나누기의 결과를 모른 채 창을 닫았다 다시 열어 저장하면 지금 입력을 새로 보내고, 이미 나뉘어 있으면 비교하게 한다', async () => {
+  for (const reopen of [false, true]) {
+    const { vm, server, id } = await saveEvent({ lose: true })
+    assert.equal(server.db.size, 2)
+    if (reopen) { vm.closeDetail(); vm.openDetail(DAY); vm.selectScope('following') }
+    vm.detailDraft.title = '다시 고친 회의'
+    vm.saveDetail()
+    await flush()
+    const tail = [...server.db.values()].find((row) => row.id !== id)
+    assert.equal(server.db.size, 2)
+    assert.deepEqual([Boolean(vm.conflict), vm.showDetailModal, tail.title], reopen ? [true, true, '바꾼 회의'] : [false, false, '다시 고친 회의'])
+    if (reopen) assert.equal(vm.detailDraft.title, '다시 고친 회의')
+  }
+})
+
 test('이 회차가 없어진 최신 내용을 쓰거나 "이 회차부터"를 다시 골라도 첫 회차로 보고 전체를 고치지 않는다', async () => {
   const { vm, server, row } = await saveEvent({ change: cut })
   server.take()

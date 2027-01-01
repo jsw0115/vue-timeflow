@@ -299,6 +299,17 @@ test('서버가 거절하면 그 이유와 상태를 던지고 로그인은 그�
   assert.deepEqual([tokens(w), await read(w), calls(REFRESH)], [old, 200, []])
 })
 
+test('2단계 인증을 쓰면 코드를 함께 보낸다. 서버가 코드를 확인할 수 없다고 한 503은 바꾸지 않은 것이 확실하다', async () => {
+  const NO_KEY = '인증 앱 코드를 확인할 수 없는 상태예요. 복구 코드로 들어와 인증 앱을 다시 등록해 주세요.'
+  const w = await signedIn(), other = await signedIn('u2')
+  hold(CHANGE).release(() => reply(503, null, NO_KEY))
+  await assert.rejects(change(w, { code: '123456' }), { status: 503, message: NO_KEY })
+  hold(CHANGE).release(() => reply(503, null, '잠시 후 다시 시도해 주세요.'))
+  password = NOW
+  assert.deepEqual(await change(other, { recoveryCode: 'abcdefghjkmn' }), { status: 'unknown' })
+  assert.deepEqual(sent.map((each) => each.given), [{ currentPassword: NOW, newPassword: NEXT, code: '123456' }, { currentPassword: NOW, newPassword: NEXT, recoveryCode: 'abcdefghjkmn' }])
+})
+
 const leave = {
   '로그아웃했으면': (w) => w.logout(),
   '다른 계정으로 로그인했으면': (w) => w.login('u2', password),

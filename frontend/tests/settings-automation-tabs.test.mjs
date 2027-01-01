@@ -17,14 +17,14 @@ async function openTab(tab) {
   const groups = automationsByDomain()
   return { html, rules: Object.values(groups).flat(), domains: Object.keys(groups), features: AI_FEATURES }
 }
-const NOTE = '자동화 규칙은 켜고 끈 상태만 이 브라우저에 남아요'
+const NOTE = '알림은 앱이나 알림함을 열 때 만들어져요'
 const switches = (html) => [...html.matchAll(/role="switch"[^>]*aria-label="([^"]+)"/g)].map((m) => m[1])
 
 test('규칙 탭: 안내와 모든 규칙 스위치가 함께 나온다', async () => {
   const { html, rules, domains } = await openTab('rules')
   assert.ok(html.includes(NOTE))
   assert.deepEqual(switches(html), rules.map((rule) => rule.title))
-  for (const domain of domains) assert.ok(html.includes(`<div class="section-label">${domain}</div>`), domain)
+  for (const domain of domains) assert.match(html, new RegExp(`<div class="section-label"[^>]*>${domain}</div>`))
 })
 test('AI 연동 탭: AI 항목만 나오고 규칙과 규칙 안내는 없다', async () => {
   const { html, features } = await openTab('ai')

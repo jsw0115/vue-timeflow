@@ -2,7 +2,7 @@
 
 `scripts/docs/build_third_party_notices.py`가 만든 파일이다. 직접 고치지 않는다. 이름·버전·라이선스 이름은 각 패키지가 스스로 적은 값(`package-lock.json`, Maven POM)을 옮긴 것이며 법률 검토 결과가 아니다.
 
-원본 해시: package-lock.json `398b276d80e21f693f2d9d5442d7b6e67ffc77caa8becba16d616ffdc3736c10`, build.gradle `f78bd2a0f493ba0417ffddad89ea7f6ae40ec79e71714f98778cde8b91f0fe05`
+원본 해시: package-lock.json `38453b6ed61b5ab3f5163dcb950e040a34b2b4d18af94043dd1f899b53977165`, build.gradle `f78bd2a0f493ba0417ffddad89ea7f6ae40ec79e71714f98778cde8b91f0fe05`
 
 ## 글꼴과 자료
 
@@ -11,7 +11,7 @@
 | Pretendard 1.3.9 | 화면 글꼴. 원본 파일을 `frontend/src/assets/fonts/pretendard`에 넣어 함께 배포한다 | [SIL Open Font License 1.1](frontend/src/assets/fonts/pretendard/LICENSE.txt) |
 | 공휴일 자료 | 서버에 넣은 2025~2027년 목록 | [고지 원문](backend/src/main/resources/holidays/NOTICE.txt) |
 
-## 웹·앱 라이브러리 128개
+## 웹·앱 라이브러리 129개
 
 운영 의존성 전체와 데스크톱 앱에 넣는 Electron이다. Capacitor 명령줄 도구가 쓰는 라이브러리도 들어 있어 실제 화면 파일에 포함하는 것보다 많다. 화면과 앱에 들어가는 것의 라이선스 원문은 `frontend/public/licenses.txt`에 모아 함께 배포한다.
 
@@ -95,6 +95,7 @@
 | jsonfile | 6.2.1 | MIT |
 | kleur | 3.0.3 | MIT |
 | kleur | 4.1.5 | MIT |
+| lean-qr | 2.7.4 | MIT |
 | magic-string | 0.30.21 | MIT |
 | minimatch | 11.0.28 | BlueOak-1.0.0 |
 | ms | 2.1.3 | MIT |

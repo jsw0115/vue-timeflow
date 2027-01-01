@@ -170,6 +170,58 @@ test('결과를 모른 뒤 나누는 날짜를 바꾸면 처음 새 일정을 �
   t.store.stop()
 })
 
+test('서버에 닿지 않은 나누기 뒤에 다른 날짜로 나누면 지금 고른 날짜로만 나뉜다', async () => {
+  const t = await splitter()
+  t.next.push({ error: new TypeError('Failed to fetch') })
+  await t.split({ title: '앞 입력' })
+  const { original, tail } = await t.split({ title: '지금 입력' }, '2026-11-25')
+  assert.deepEqual([original.recurrence.until, tail.title, tail.startDate], ['2026-11-24', '지금 입력', '2026-11-25'])
+  assert.deepEqual([t.tails().length, t.server.sent.map((entry) => entry.body.date)], [1, ['2026-11-23', '2026-11-25']])
+  t.store.stop()
+})
+
+test('다시 저장하는 사이 다른 기기가 새 일정을 고쳤으면 덮지 않고 비교하게 한다. 같은 내용이면 저장된 것이다', async () => {
+  for (const same of [false, true]) {
+    const t = await splitter()
+    t.next.push(lost())
+    await t.split()
+    Object.assign(t.server.rows.get('s2'), { body: '다른 기기의 메모', version: 2, ...(same ? { body: '', title: '고친 회의' } : {}) })
+    const result = await t.split({ title: '고친 회의' })
+    assert.equal(t.sent().includes('PUT'), false)
+    if (same) assert.equal(result.tail.title, '고친 회의')
+    else assert.deepEqual([result.kind, result.latest.id, result.latest.version], ['conflict', 's1', 2])
+    assert.equal(t.server.rows.get('s2').body, same ? '' : '다른 기기의 메모')
+    assert.equal(t.tails().length, 1)
+    t.store.stop()
+  }
+})
+
+test('새 일정을 고치는 요청이 반영된 뒤 다음 고치기가 거절돼도, 내가 고친 것이므로 비교 없이 이어서 저장한다', async () => {
+  const t = await splitter()
+  t.next.push(lost())
+  await t.split()
+  t.puts.push({ ...lost() }, { error: failure(400) })
+  await t.split({ title: '고친 회의 ' })
+  await t.split({ title: '거절된 회의' })
+  const { tail } = await t.split({ title: '마지막 회의' })
+  assert.deepEqual([tail?.title, t.tails().map((row) => row.title)], ['마지막 회의', ['마지막 회의']])
+  t.store.stop()
+})
+
+test('편집 창을 다시 연 뒤에는 처음 요청을 다시 보내지 않고 지금 입력을 새 키로 보낸다', async () => {
+  for (const applied of [false, true]) {
+    const t = await splitter()
+    t.next.push(applied ? lost() : { error: new TypeError('Failed to fetch') })
+    await t.split({ title: '앞 입력' })
+    t.store.forgetSplit('s1')
+    const result = await t.split({ title: '지금 입력' })
+    assert.equal(new Set(t.keys()).size, 2)
+    assert.equal(t.sent().includes('PUT'), false)
+    assert.deepEqual([result.kind, t.tails().map((row) => row.title)], applied ? ['conflict', ['앞 입력']] : [undefined, ['지금 입력']])
+    t.store.stop()
+  }
+})
+
 test('나누기가 409면 최신 일정을 주고 아무것도 만들지 않는다. 비교 화면에서 최신 기준을 고르면 새 키로 보낸다', async () => {
   // 처음 요청이 반영되지 않은 채 다른 기기가 고쳤다
   const t = await splitter()

@@ -12,9 +12,11 @@ import CategorySelect, { newCategory } from './CategorySelect.vue'
 import SaveStatus from './SaveStatus.vue'
 import ConflictCompare from './ConflictCompare.vue'
 import StorageNote from './StorageNote.vue'
+import KeptNotice from './KeptNotice.vue'
+import { useKeptDraft } from '../features/records/useKeptDraft.mjs'
 import AccountDayNotice from './AccountDayNotice.vue'
 import { composer, composerKind, composerSeed, composerContext, ROUTINE_DAYS } from '../store/appState'
-import { postKinds as kinds, makePostDraft, syncPristine, postDraftError, savePostDraft, postStorageMode } from '../store/postComposer'
+import { postKinds as kinds, makePostDraft, syncPristine, postDraftError, savePostDraft, postStorageMode, pendingPost, postResult, restorePost } from '../store/postComposer'
 import { dayBoundary } from '../features/records/dayBoundary.mjs'
 import { createSaveState } from '../features/records/saveState.mjs'
 import { session } from '../features/auth/session.js'
@@ -35,7 +37,9 @@ const drafts = reactive(Object.fromEntries(kinds.map(k => [k, makePostDraft(k)])
 const routineStart = drafts['루틴'].startDate
 // 열면서 받은 날짜(달력·회고)는 계정 오늘로 옮기지 않는다
 const kept = { [kind.value]: Object.keys(composerContext.value) }
-Object.assign(drafts[kind.value], composerContext.value, { title: composerSeed.value })
+// sent는 빠른 기록에서 답을 잃은 저장이다. 이 창이 처음 키를 이어받는다
+const { sent: handed, ...context } = composerContext.value
+Object.assign(drafts[kind.value], context, { title: composerSeed.value })
 // 화면이 바뀌면(뒤로 가기 포함) 쓴 내용이 없을 때만 창을 닫는다. 쓰던 내용이 있으면 잃지 않게 열어 둔다(IMP-025)
 let pristine = JSON.stringify(drafts)
 void dayBoundary.settled().then(() => { pristine = syncPristine(drafts, pristine, routineStart, kept) })
@@ -84,7 +88,9 @@ function setHalf() {
 const saving = createSaveState({ fields: { title: ['제목'], date: ['마감', '날짜'] } })
 const locked = computed(() => saving.state.status === 'saving')
 function close() {
-  if (!locked.value) composer.value = false
+  if (locked.value) return
+  keptDraft.discard()
+  composer.value = false
 }
 const storageMode = computed(() => postStorageMode(kind.value))
 const progress = {}
@@ -100,6 +106,7 @@ function useLatestReview() {
   // 서버 내용을 그대로 받은 회고만 버릴 것이 없다. 다른 종류에 쓴 글은 작성 중으로 남긴다
   pristine = JSON.stringify({ ...JSON.parse(pristine), 회고: draft.value })
   saving.reset()
+  if (!unsaved()) keptDraft.discard()
 }
 // 계정이 바뀌거나 로그아웃하면 앞 계정의 회고를 창에 남기지 않는다
 watch(() => session.userId, (_, before) => {
@@ -109,8 +116,45 @@ watch(() => session.userId, (_, before) => {
   composerContext.value = {}
   composer.value = false
 })
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343). 창은 앱 셸(App.vue)이 연다
+const pick = (key) => {
+  const { base, projects } = drafts[key], own = Object.fromEntries(Object.keys(makePostDraft(key)).map((name) => [name, drafts[key][name]]))
+  return { ...own, attendeeIds: own.attendeeIds.filter((id) => typeof id === 'string'), ...(projects && { projects: projects.map(({ id, title }) => ({ id, title })) }), ...(key === '회고' && base && { base: { id: base.id, version: base.version, body: base.body } }) }
+}
+const keptDraft = useKeptDraft('composer', {
+  id: () => null,
+  path: () => route.fullPath,
+  label: () => draft.value.title.trim() || draft.value.body.trim().slice(0, 40) || tr('제목 없음'),
+  read(slot) {
+    if (!unsaved()) return null
+    const before = JSON.parse(pristine), sent = pendingPost(slot, kind.value, draft.value)
+    const typed = kinds.filter((key) => key === kind.value || comparable(JSON.stringify(drafts[key])) !== comparable(JSON.stringify(before[key])))
+    // 보고 있지 않은 종류의 결과를 모르면 확인하라고만 알린다
+    const unsure = typed.some((key) => key !== kind.value && pendingPost(slot, key, drafts[key]))
+    return { data: { kind: kind.value, drafts: Object.fromEntries(typed.map((key) => [key, pick(key)])) }, sent, ...(unsure ? { maybeSaved: true } : kind.value === '회고' && { maybeSaved: false }) }
+  },
+  fill({ data, sent }, slot) {
+    for (const [key, values] of Object.entries(data.drafts)) {
+      Object.assign(drafts[key], values)
+      kept[key] = Object.keys(values)
+    }
+    kind.value = data.kind
+    if (sent) restorePost(slot, data.kind, sent)
+    return true
+  },
+  clear() {
+    composerSeed.value = ''
+    composerContext.value = {}
+    composer.value = false
+  },
+  guard: 'unload',
+})
+if (handed) restorePost(keptDraft.slot.value, kind.value, handed)
 async function save() {
-  const result = await saving.run(() => savePostDraft(kind.value, draft.value, progress[kind.value]))
+  const which = kind.value, slot = keptDraft.slot.value
+  const finish = keptDraft.begin(pendingPost(slot, which, draft.value))
+  const result = await saving.run(() => savePostDraft(which, draft.value, progress[which], { slot }))
+  finish(postResult(result, slot, which, drafts[which]))
   if (!result.ok) {
     const partial = result.error?.progress
     if (partial) { progress[kind.value] = partial; draft.value.subtasks = partial.subtasks }
@@ -126,6 +170,7 @@ async function save() {
 </script>
 <template>
   <TbModal :title="tr('새 글 작성')" :dirty="!locked && unsaved()" :locked="locked" @close="close">
+    <KeptNotice :draft="keptDraft" />
     <label class="composer-kind-select" :for="tabsId + '-kind'">{{ tr('작성 종류') }}<select :id="tabsId + '-kind'" v-model="kind"><option v-for="option in kinds" :key="option" :value="option">{{ tr(option) }}</option></select></label>
     <form ref="formRoot" :id="formId" :aria-label="tr('{kind} 작성', { kind: tr(kind) })" @submit.prevent="save">
       <p class="form-note">{{ tr('종류를 바꿔도 작성 중인 내용이 유지돼요.') }}</p>

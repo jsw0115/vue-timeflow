@@ -2,6 +2,7 @@
 package kr.timebar.diary.chat.infrastructure;
 
 import tools.jackson.databind.ObjectMapper;
+import kr.timebar.diary.auth.RefreshTokenRepository;
 import kr.timebar.diary.auth.UserEntity;
 import kr.timebar.diary.auth.UserRepository;
 import kr.timebar.diary.auth.UserRole;
@@ -110,6 +111,7 @@ class ChatConnectionTest {
             return new JwtTokenProvider(properties);
         }
         @Bean UserRepository users() { return mock(UserRepository.class); }
+        @Bean RefreshTokenRepository refreshTokens() { return mock(RefreshTokenRepository.class); }
         @Bean SocialService social() { return mock(SocialService.class); }
         @Bean ChatRepository chatRepository() { return mock(ChatRepository.class); }
         @Bean ChatCommunities communities() { return mock(ChatCommunities.class); }
@@ -119,6 +121,7 @@ class ChatConnectionTest {
 
     @LocalServerPort int port;
     @Autowired UserRepository users;
+    @Autowired RefreshTokenRepository refreshTokens;
     @Autowired ChatRepository repo;
     @Autowired ChatEventHub hub;
     @Autowired ChatService service;
@@ -187,6 +190,19 @@ class ChatConnectionTest {
             streams.add(stream);
         }
         return streams;
+    }
+
+    /** 끊은 로그인은 새로 열 수 없고, 이미 열린 연결도 60초 안에 닫혀 다시 열 때 거절된다(DEC-274). */
+    @Test void anEndedLoginCannotOpenTheStreamAgain() throws Exception {
+        var me = user();
+        String login = tokens.createAccessToken(me.getId(), me.getEmail(), "USER", 0, null, "family");
+        when(refreshTokens.existsLiveFamily(me.getId(), "family")).thenReturn(true);
+        assertEquals(200, new Stream(login).status);
+        when(refreshTokens.existsLiveFamily(me.getId(), "family")).thenReturn(false);
+        assertEquals(401, new Stream(login).status);
+
+        var emitter = hub.connect(me.getId(), Instant.now().plus(Duration.ofHours(1))).get(5, TimeUnit.SECONDS);
+        assertTrue(emitter.getTimeout() <= 60_000, "연결의 수명: " + emitter.getTimeout());
     }
 
     @Test void windowsTheBrowserClosedDoNotCountTowardTheLimit() throws Exception {

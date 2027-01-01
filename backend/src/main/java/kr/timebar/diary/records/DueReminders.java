@@ -44,10 +44,10 @@ public class DueReminders {
     /** 지운 알림 표지를 남기는 기간. 마감·루틴 알림이 만들어지는 구간(할 일 마감 하루 뒤까지)보다 길다. */
     static final Duration DISMISSED_KEEP = Duration.ofDays(7);
 
-    /** 사용자가 알림 행을 지울 때 부른다. due:·routine: 알림이면 같은 ID를 다시 만들지 않도록 표지를 남긴다. 알림이 사라질 때(expiresAt)와 지운 뒤 7일 중 늦은 때까지 둔다. */
+    /** 사용자가 알림 행을 지울 때 부른다. due:·routine:·auto: 알림이면 같은 ID를 다시 만들지 않도록 표지를 남긴다. 알림이 사라질 때(expiresAt)와 지운 뒤 7일 중 늦은 때까지 둔다. */
     static void markDismissed(FeatureStore store, String user, Map<String,Object> note, Instant at) {
         String id = note.get("id").toString();
-        if (!id.startsWith("due:") && !id.startsWith("routine:")) return;
+        if (!id.startsWith("due:") && !id.startsWith("routine:") && !id.startsWith("auto:")) return;
         Instant until = at.plus(DISMISSED_KEEP);
         try { Instant expires = Instant.parse(String.valueOf(note.get("expiresAt"))); if (expires.isAfter(until)) until = expires; } catch (java.time.format.DateTimeParseException e) { /* expiresAt 없음 */ }
         if (store.optional(user, FeatureType.DISMISSED_REMINDER, id).isEmpty()) store.create(user, FeatureType.DISMISSED_REMINDER, id, Map.of("removeAfter", until.toString()));
@@ -60,7 +60,7 @@ public class DueReminders {
             try { store.delete(user, FeatureType.DISMISSED_REMINDER, mark.get("id").toString(), ((Number) mark.get("version")).longValue()); }
             catch (ApiException e) { if (e.errorCode() != ErrorCode.NOT_FOUND && e.errorCode() != ErrorCode.CONFLICT) throw e; }
         }
-        var settings = settings(user);
+        var settings = settings(store, user, "notifications");
         return generateDue(user, day, now, settings) + generateRoutines(user, day, now, settings);
     }
 
@@ -83,7 +83,7 @@ public class DueReminders {
                 title = "‘" + task.getTitle() + "’ 오늘 마감이에요";
             }
             if (!now.isBefore(remindAt) && now.isBefore(until))
-                created += create(user, "due:task:" + task.getId() + ":" + task.getDue() + (task.getDueTime() == null ? "" : "T" + task.getDueTime()), title, "/tasks/" + task.getId(),
+                created += create(store, user, "due:task:" + task.getId() + ":" + task.getDue() + (task.getDueTime() == null ? "" : "T" + task.getDueTime()), title, "/tasks/" + task.getId(), "마감",
                         Map.of("action", Map.of("kind", "task", "id", task.getId()), "expiresAt", until.toString()));
         }
         for (var app : store.all(user, FeatureType.JOB_APPLICATION)) {
@@ -96,7 +96,7 @@ public class DueReminders {
                 Instant remindAt = day.start(date.minusDays(leadDays)), until = day.start(date.plusDays(1));
                 if (now.isBefore(remindAt) || !now.isBefore(until)) continue;
                 String what = field.equals("deadline") ? "지원 마감" : "면접";
-                created += create(user, "due:" + field + ":" + app.get("id") + ":" + date, "‘" + name + "’ " + what + "이 " + date + "이에요", "/career/applications", Map.of("expiresAt", until.toString()));
+                created += create(store, user, "due:" + field + ":" + app.get("id") + ":" + date, "‘" + name + "’ " + what + "이 " + date + "이에요", "/career/applications", "마감", Map.of("expiresAt", until.toString()));
             }
         }
         // D-Day마다 고른 시점(notifyDays) 가운데 지금 해당하는 가장 가까운 하나만 알린다. 오래 열지 않았어도 지난 시점을 몰아서 만들지 않는다(IMP-103)
@@ -106,7 +106,7 @@ public class DueReminders {
             if (today.isAfter(date) || !(dday.get("notifyDays") instanceof List<?> leads)) continue;
             var lead = leads.stream().mapToInt(value -> ((Number) value).intValue()).filter(value -> !today.isBefore(date.minusDays(value))).min();
             if (lead.isEmpty()) continue;
-            created += create(user, "due:dday:" + dday.get("id") + ":" + date + ":" + lead.getAsInt(), "‘" + dday.get("title") + "’ D-Day가 " + date + "이에요", "/dday/" + dday.get("id"),
+            created += create(store, user, "due:dday:" + dday.get("id") + ":" + date + ":" + lead.getAsInt(), "‘" + dday.get("title") + "’ D-Day가 " + date + "이에요", "/dday/" + dday.get("id"), "마감",
                     Map.of("expiresAt", day.start(date.plusDays(1)).toString()));
         }
         return created;
@@ -129,7 +129,7 @@ public class DueReminders {
             if (now.isBefore(remindAt) || !now.isBefore(until)) continue;
             if (store.optional(user, FeatureType.ROUTINE_COMPLETION, id + "@" + today).map(row -> Boolean.TRUE.equals(row.get("completed"))).orElse(false)) continue;
             if (reviveSkipped(user, id, "routine:" + id + ":" + today, today, now)) continue;
-            created += create(user, "routine:" + id + ":" + today, "오늘 ‘" + routine.get("title") + "’ 루틴 " + time, "/routines", "루틴",
+            created += create(store, user, "routine:" + id + ":" + today, "오늘 ‘" + routine.get("title") + "’ 루틴 " + time, "/routines", "루틴",
                     Map.of("action", Map.of("kind", "routine", "id", id, "date", today.toString()), "expiresAt", until.toString()));
         }
         return created;
@@ -157,8 +157,7 @@ public class DueReminders {
     }
 
     /** 같은 마감에는 알림을 한 번만 만든다. ID가 같으면 저장소 유일 키로 막힌다. */
-    private int create(String user, String id, String title, String link, Map<String,Object> extra) { return create(user, id, title, link, "마감", extra); }
-    private int create(String user, String id, String title, String link, String kind, Map<String,Object> extra) {
+    static int create(FeatureStore store, String user, String id, String title, String link, String kind, Map<String,Object> extra) {
         String recordId = id.length() <= 100 ? id : id.substring(0, 100);
         var data = new LinkedHashMap<String,Object>(Map.of("title", title.length() > 200 ? title.substring(0, 200) : title, "kind", kind, "link", link, "read", false));
         // action: 알림에서 바로 처리할 대상(UF-126). expiresAt이 지나면 처리하지 않는다
@@ -173,8 +172,8 @@ public class DueReminders {
         }
     }
 
-    private Map<?,?> settings(String user) {
-        return store.optional(user, FeatureType.SETTING, "notifications").map(row -> row.get("value")).filter(Map.class::isInstance).map(value -> (Map<?,?>) value).orElse(Map.of());
+    static Map<?,?> settings(FeatureStore store, String user, String section) {
+        return store.optional(user, FeatureType.SETTING, section).map(row -> row.get("value")).filter(Map.class::isInstance).map(value -> (Map<?,?>) value).orElse(Map.of());
     }
     /** 취업·이직 준비 중이면 지원 일정을 더 일찍(3일 전) 알린다. 그 밖은 하루 전이다. */
     private int defaultLeadDays(String user) {

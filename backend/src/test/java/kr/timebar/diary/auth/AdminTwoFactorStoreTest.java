@@ -39,7 +39,7 @@ class AdminTwoFactorStoreTest {
         store.savePending("admin", bytes(2));
 
         assertFalse(store.registered("admin"));
-        assertTrue(store.registeredIds().isEmpty());
+        assertTrue(store.registeredIds(List.of("admin")).isEmpty());
         assertTrue(store.secret("admin").isEmpty());
         assertArrayEquals(bytes(2), store.pending("admin").orElseThrow());
     }
@@ -51,7 +51,9 @@ class AdminTwoFactorStoreTest {
         assertTrue(store.register("admin", 100));
 
         assertTrue(store.registered("admin"));
-        assertEquals(Set.of("admin"), store.registeredIds());
+        assertEquals(Set.of("admin"), store.registeredIds(List.of("other", "admin")));
+        assertEquals(Set.of(), store.registeredIds(List.of("other")));
+        assertEquals(Set.of(), store.registeredIds(List.of()));
         assertArrayEquals(bytes(1), store.secret("admin").orElseThrow());
         assertTrue(store.pending("admin").isEmpty());
         assertNotNull(jdbc.queryForObject("SELECT registered_at FROM admin_totp WHERE user_id = 'admin'", java.sql.Timestamp.class));

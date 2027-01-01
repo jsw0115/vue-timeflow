@@ -3,6 +3,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import HelpPopover from '../HelpPopover.vue'
+import KeptNotice from '../KeptNotice.vue'
 import ListLoadState from '../ListLoadState.vue'
 import TermHint from '../TermHint.vue'
 import RecordSave from '../workreport/RecordSave.vue'
@@ -15,9 +16,11 @@ import TbModal from '../../design-system/components/TbModal.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { apiRequest } from '../../features/auth/apiRequest.js'
+import { keptEntries } from '../../features/auth/keptDrafts.mjs'
 import { session, sessionNotice } from '../../features/auth/session.js'
 import { formatDate, formatWon } from '../../features/i18n/locale.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
+import { mayLeave, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { MAX_ROWS, byProject, costOf, diffMd, logEffort, offPlan, plannedMd, rowProblems, sameItems, toBody, toDraft, totals, withRate } from '../../features/work/labor.mjs'
 import { addDays, mdText, summarize } from '../../features/work/workSummary.mjs'
 import { createWorkDaysClient } from '../../features/work/workDaysClient.mjs'
@@ -31,7 +34,7 @@ const MD_PER_MM = 20 // 1 MM = 20 MD (월 평균 근무일)
 const owner = session.userId
 const client = createWorkDaysClient((path, options) => (session.userId === owner ? apiRequest(path, options) : Promise.reject(new Error('stale account'))))
 
-const record = workRecord({ read: (month) => client.labor(month), write: (month, body) => client.saveLabor(month, body), toDraft, toBody })
+const record = workRecord({ read: (month) => client.labor(month), write: (month, body) => keptDraft.send(() => client.saveLabor(month, body)), toDraft, toBody })
 const state = record.state
 const rows = computed(() => state.draft?.items ?? [])
 const locked = computed(() => !!state.record?.confirmedAt)
@@ -42,7 +45,9 @@ const confirmedElsewhere = computed(() => !!state.latest?.record?.confirmedAt)
 let alive = true
 async function start() {
   await dayBoundary.settled()
-  if (alive) void record.load(dayBoundary.today().slice(0, 7))
+  // 로그인 전에 적던 달이 있으면 그 달을 연다
+  const waiting = keptEntries().find((entry) => entry.key.startsWith('labor:'))
+  if (alive) void record.load(waiting?.key.slice('labor:'.length) ?? dayBoundary.today().slice(0, 7))
 }
 void start()
 const shifted = (month, n) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + n, 1)).toISOString().slice(0, 7)
@@ -64,9 +69,41 @@ const showAdd = ref(false)
 const emptyDraft = () => ({ title: '', role: '', projectId: '', people: 1, days: 5, ratio: 100, rate: '', actualMd: 0 })
 const draft = ref(emptyDraft())
 const pristine = ref('')
-const unsaved = () => state.dirty || (showAdd.value && JSON.stringify(draft.value) !== pristine.value)
+const unsaved = () => state.dirty || addingTyped()
+const addingTyped = () => showAdd.value && JSON.stringify(draft.value) !== pristine.value
+// 로그인이 만료되면 고친 항목과 추가하던 항목을 보관했다가 같은 계정으로 다시 로그인하면 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('labor', {
+  id: () => state.key || undefined,
+  path: () => '/work/labor',
+  label: () => `${monthLabel.value} ${tr('공수')}`,
+  read: () => (unsaved() ? {
+    data: { items: state.dirty ? state.draft.items : undefined, adding: addingTyped() ? draft.value : undefined },
+    base: { version: state.record?.version, items: state.draft ? JSON.parse(state.base).items : [] },
+  } : null),
+  // 확정한 달에는 항목을 더할 수 없다. 추가하던 항목만 있으면 해제한 뒤에 채운다
+  ready: () => state.status === 'ready' && (!locked.value || Boolean(keptEntries().find((entry) => entry.key === 'labor:' + state.key)?.data.items)),
+  fill({ data, base }) {
+    if (data.items) record.refill({ draft: { items: data.items }, version: base.version })
+    if (state.latest) {
+      // 비교할 때까지 처음 본 항목과 확정하기 전 상태를 기준으로 둔다
+      state.base = JSON.stringify({ items: base.items })
+      if (state.record) state.record.confirmedAt = null
+    }
+    if (data.adding) {
+      if (locked.value) return false
+      openAdd()
+      Object.assign(draft.value, data.adding)
+    }
+    return unsaved() || 'saved'
+  },
+})
 // 로그아웃하거나 계정이 바뀌었으면 남길 것이 없으므로 묻지 않는다
-const mayDrop = async () => session.userId !== owner || !unsaved() || tbConfirm({ tone: 'destructive', title: tr('작성 중인 내용을 버릴까요?'), description: tr('지금까지 입력한 내용은 저장되지 않아요.'), confirmLabel: tr('버리기') })
+const mayDrop = async (to) => {
+  if (session.userId !== owner || !unsaved()) return true
+  if (!(await mayLeave(to))) return false
+  keptDraft.discard()
+  return true
+}
 onBeforeRouteLeave(mayDrop)
 function guardUnload(event) {
   if (!unsaved()) return
@@ -78,7 +115,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', guardUnload)
   alive = false
   // 계정이 바뀌면 이 화면은 묻지 못하고 사라진다. 사라진 사실만 알린다
-  if (session.userId !== owner && unsaved()) sessionNotice.lostDraft = true
+  if (session.userId !== owner && unsaved() && !keptDraft.wasKept()) sessionNotice.lostDraft = true
   record.dispose()
 })
 
@@ -283,6 +320,7 @@ function conflictRows(mine, latest) {
 
 <template>
   <div class="labor-sheet">
+    <KeptNotice :draft="keptDraft" />
     <div class="labor-head">
       <TbIconButton icon="chevronLeft" :label="tr('이전 달')" @click="moveMonth(-1)" />
       <h2 ref="monthTitle" tabindex="-1">{{ monthLabel || tr('공수') }}</h2>

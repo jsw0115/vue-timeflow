@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { listFocus } from '../../composables/useOverlayFocus.js'
+import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import { bundleStore, careerStore, coverLetterStore, portfolioAttachmentStore, portfolioStore, resumeStore } from '../../store/career'
@@ -15,6 +16,9 @@ import { tr } from '../../store/locale'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import { createSaveState, saveFailureMessage } from '../../features/records/saveState.mjs'
+import { createSender, saveResult } from '../../features/records/resend.mjs'
+import { editMade, refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import { session } from '../../features/auth/session.js'
 import {
   workPrivacy, VISIBILITY, isPortfolioShared, togglePortfolioShared, logAccess,
 } from '../../store/workPrivacy'
@@ -54,7 +58,8 @@ const tab = ref(tabOf(route?.query))
 // 화면이 열린 채 통합 검색 결과를 눌러도 따라간다. 단추로 바꾼 탭이 주소와 어긋나면 같은 주소의 결과가 먹지 않아 주소에도 남긴다
 const router = useRouter()
 watch(() => route?.query?.tab, () => { tab.value = tabOf(route?.query) })
-watch(tab, (value) => { if (value !== tabOf(route?.query)) void router?.replace({ query: { ...route.query, tab: value } }) })
+const showTab = (value) => router?.replace({ query: { ...route.query, tab: value } })
+watch(tab, (value) => { if (value !== tabOf(route?.query)) void showTab(value) })
 
 const demoProjects = ref([
   {
@@ -108,18 +113,37 @@ const resume = computed(() => (onServer.value ? resumeDraft.value : demoResume.v
 // 이력서 템플릿(PR-25) 입력은 새 객체로 바꿔 넣는다. 로그아웃 예시는 이 화면 안에서만 바뀐다
 const resumeModel = computed({ get: () => resume.value, set: (value) => { if (onServer.value) resumeDraft.value = value; else demoResume.value = value } })
 const resumeLinksInvalid = ref(false)
+const resumeLinksText = ref('')
+// 불러온(저장한) 문서를 화면에 옮길 때의 값. 적던 것이 있는지 견준다
+const resumeSnapshot = () => JSON.stringify([resumeDraft.value, resumeLinksText.value]), coverSnapshot = () => JSON.stringify(coverDraft.value)
+const resumePristine = ref(''), coverPristine = ref(''), resumeShown = ref(false), coverShown = ref(false)
+function showResume() {
+  resumeDraft.value = { ...resumeStore.state.value }
+  resumeLinksText.value = (resumeDraft.value.links ?? []).join('\n')
+  resumePristine.value = resumeSnapshot()
+}
+function showCover() {
+  coverDraft.value = { ...coverLetterStore.state.value }
+  coverPristine.value = coverSnapshot()
+}
 const resumeBlankRows = computed(() => blankEntries(resume.value))
 // 예전 이력서(선택 없음)는 경력 목록을 받아야 '경력 전체'를 배열로 고정할 수 있다
 const resumeSelectionReady = computed(() => Array.isArray(resume.value.careerIds) || !!careerStore.state.loaded)
 const resumeBlocked = computed(() => !resume.value.name.trim() || resumeBlankRows.value > 0 || resumeLinksInvalid.value || !resumeSelectionReady.value)
 const resumeLists = computed(() => ({ careers: projects.value, activities: onServer.value ? activityStore.list.value : [], portfolio: portfolio.value }))
 const resumeSections = computed(() => composeResume(resume.value, selectRecords(resume.value, resumeLists.value), { maskCompany: workPrivacy.maskCompanyNames, t: tr }))
-watch(careerMode, async (mode) => {
+watch([careerMode, () => session.userId], async ([mode]) => {
+  resumeShown.value = coverShown.value = false
+  // 로그인이 끝났거나 계정이 바뀌었으면 저장소가 비었다. 앞 계정의 문서를 남기지 않는다
+  showResume()
+  showCover()
   if (mode !== 'server') return
   await resumeStore.load()
-  resumeDraft.value = { ...resumeStore.state.value }
+  showResume()
+  resumeShown.value = resumeStore.state.loaded
   await coverLetterStore.load()
-  coverDraft.value = { ...coverLetterStore.state.value }
+  showCover()
+  coverShown.value = coverLetterStore.state.loaded
 }, { immediate: true })
 const listMessage = ref('')
 // 항목 줄의 첨부 건수는 포트폴리오 탭을 서버 상태로 열 때 한 번 불러온다. 실패해도 건수만 안 보이고 수정 창 패널이 다시 시도를 안내한다
@@ -161,16 +185,24 @@ function closeProject() {
   projectEditor.value = null
   projectFocus()
 }
-async function saveProject() {
-  const { base, draft } = projectEditor.value
-  if (!projectCanSave.value || projectLocked.value) return
-  const values = {
+function projectValues() {
+  const { draft } = projectEditor.value
+  return {
     title: draft.title.trim(), period: draft.period, role: draft.role.trim(), company: draft.company, stack: draft.stack, achievements: achievementsFromText(draft.achievementsText),
     employmentType: draft.employmentType, department: draft.department, startDate: draft.startDate, endDate: draft.employmentStatus === 'current' ? '' : draft.endDate, employmentStatus: draft.employmentStatus, duties: draft.duties,
   }
+}
+const projectSender = createSender(careerStore)
+async function saveProject() {
+  if (!projectCanSave.value || projectLocked.value) return
+  const { base } = projectEditor.value, slot = projectKept.slot.value, values = projectValues()
   projectConflict.value = null
-  const result = await projectSaving.run(() => (base ? careerStore.update(base, values) : careerStore.create(values)))
+  const finish = projectKept.begin(base ? null : projectSender.pending(slot, values))
+  const result = await projectSaving.run(() => (base ? careerStore.update(base, values) : projectSender.create(slot, values)))
+  finish(result.ok ? 'saved' : saveResult(result.error, { keyed: !base }))
   if (result.ok) { projectEditor.value = null; projectFocus(); return }
+  // 먼저 만들어진 프로젝트가 다른 곳에서 바뀌었다. 그 기록의 수정으로 바꿔 비교한다
+  if (result.error.changed) { editMade(result.error.made, { kept: projectKept, open: openProject, draft: projectDraft }); return saveProject() }
   if (result.error.kind === 'conflict') projectConflict.value = { latest: { ...result.error.latest } }
 }
 const projectCompareRows = computed(() => {
@@ -198,6 +230,31 @@ function keepMyProject() {
 function useLatestProject() {
   openProject(projectConflict.value.latest)
 }
+/*
+ * 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인해 그 탭을 열면 채운다(DEC-341~343).
+ * 탭만 옮기면 이 화면의 입력은 남으므로 묻지 않는다(guard: 'path').
+ */
+const projectDraft = computed(() => projectEditor.value?.draft)
+const projectKept = useKeptDraft('careerproject', {
+  id: () => (projectEditor.value ? projectEditor.value.base?.id ?? null : undefined),
+  path: () => '/work/career?tab=career',
+  label: () => projectDraft.value.title.trim() || tr('제목 없음'),
+  read(slot) {
+    if (projectSnapshot() === projectPristine.value) return null
+    const { base, draft } = projectEditor.value
+    return { data: draft, base, sent: base ? null : projectSender.pending(slot, projectValues()) }
+  },
+  ready: () => tab.value === 'career' && careerStore.state.loaded,
+  fill(entry, slot) {
+    if (entry.base) return refillEditor(entry, { rows: projects.value, open: openProject, draft: projectDraft, conflict: projectConflict, close: () => { projectEditor.value = null } })
+    openProject()
+    Object.assign(projectDraft.value, entry.data)
+    if (entry.sent) projectSender.restore(slot, entry.sent)
+    return true
+  },
+  clear() { projectEditor.value = null },
+  guard: 'path',
+})
 async function removeProject(p) {
   if (!(await tbConfirm({
     tone: 'destructive',
@@ -217,8 +274,10 @@ const resumeConflict = ref(null)
 async function saveResume() {
   resumeConflict.value = null
   if (resumeBlocked.value) return
+  const finish = resumeKept.begin()
   const result = await resumeSaving.run(() => resumeStore.save(resumeSaveBody(resumeDraft.value, careerStore.list.value)))
-  if (result.ok) { resumeDraft.value = { ...result.value }; return }
+  finish(result.ok ? 'saved' : saveResult(result.error))
+  if (result.ok) { showResume(); return }
   if (result.error.kind === 'conflict' && result.error.latest) resumeConflict.value = { latest: result.error.latest, version: result.error.latestVersion }
 }
 const resumeCompareRows = computed(() => {
@@ -238,18 +297,46 @@ function keepMyResume() {
 }
 function useLatestResume() {
   resumeStore.adopt(resumeConflict.value.latest, resumeConflict.value.version)
-  resumeDraft.value = { ...resumeConflict.value.latest }
+  showResume()
   resumeConflict.value = null
   resumeSaving.reset()
 }
+/** 그사이 바뀐 문서의 비교 화면. 고르기 전에는 저장 기준을 옛 version으로 되돌려, 다시 만료돼도 바뀐 것을 안다. */
+function compareDoc(store, version) {
+  const { value, version: latestVersion } = store.state
+  store.adopt(value, version)
+  return { latest: { ...value }, version: latestVersion }
+}
+const resumeKept = useKeptDraft('resume', {
+  id: () => 'me',
+  path: () => '/work/career?tab=resume',
+  label: () => tr('이력서'),
+  read: () => (resumeSnapshot() === resumePristine.value ? null : { data: { ...resumeDraft.value, linksText: resumeLinksText.value }, base: { version: resumeStore.state.version } }),
+  ready: () => tab.value === 'resume' && resumeShown.value,
+  fill({ data: { linksText, ...typed }, base }) {
+    Object.assign(resumeDraft.value, typed)
+    resumeLinksText.value = linksText
+    if (resumeSnapshot() === resumePristine.value) return 'saved'
+    if (resumeStore.state.version !== base.version) resumeConflict.value = compareDoc(resumeStore, base.version)
+    return true
+  },
+  clear() {
+    resumeStore.adopt({}, 0)
+    resumeConflict.value = null
+    showResume()
+  },
+  guard: 'path',
+})
 
 /* 자기소개서 저장(로그인 상태). 이력서와 같은 version·충돌 처리다 */
 const coverSaving = createSaveState({ fields: { title: ['title', '제목'] } })
 const coverConflict = ref(null)
 async function saveCover() {
   coverConflict.value = null
+  const finish = coverKept.begin()
   const result = await coverSaving.run(() => coverLetterStore.save(coverDraft.value))
-  if (result.ok) { coverDraft.value = { ...result.value }; return }
+  finish(result.ok ? 'saved' : saveResult(result.error))
+  if (result.ok) { showCover(); return }
   if (result.error.kind === 'conflict' && result.error.latest) coverConflict.value = { latest: result.error.latest, version: result.error.latestVersion }
 }
 const coverCompareRows = computed(() => {
@@ -264,10 +351,29 @@ function keepMyCover() {
 }
 function useLatestCover() {
   coverLetterStore.adopt(coverConflict.value.latest, coverConflict.value.version)
-  coverDraft.value = { ...coverConflict.value.latest }
+  showCover()
   coverConflict.value = null
   coverSaving.reset()
 }
+const coverKept = useKeptDraft('coverletter', {
+  id: () => 'me',
+  path: () => '/work/career?tab=cover',
+  label: () => tr('자기소개서'),
+  read: () => (coverSnapshot() === coverPristine.value ? null : { data: coverDraft.value, base: { version: coverLetterStore.state.version } }),
+  ready: () => tab.value === 'cover' && coverShown.value,
+  fill({ data, base }) {
+    Object.assign(coverDraft.value, data)
+    if (coverSnapshot() === coverPristine.value) return 'saved'
+    if (coverLetterStore.state.version !== base.version) coverConflict.value = compareDoc(coverLetterStore, base.version)
+    return true
+  },
+  clear() {
+    coverLetterStore.adopt({}, 0)
+    coverConflict.value = null
+    showCover()
+  },
+  guard: 'path',
+})
 
 /* 포트폴리오 항목 추가·수정·삭제(로그인 상태). 구성 칸·결과물 링크·근거 연결은 PR-26 */
 // 종류는 한국어로 저장한다. 정해진 종류만 화면 언어로 보이고, 예전에 직접 적은 값은 그대로 둔다
@@ -310,7 +416,9 @@ async function savePortfolio() {
   const { base, draft } = portfolioEditor.value
   const values = portfolioValues(draft)
   portfolioConflict.value = null
+  const finish = portfolioKept.begin()
   const result = await portfolioSaving.run(() => (base ? portfolioStore.update(base, values) : portfolioStore.create(values)))
+  finish(result.ok ? 'saved' : saveResult(result.error))
   if (result.ok) { portfolioEditor.value = null; portfolioFocus(); return }
   if (result.error.kind === 'conflict') portfolioConflict.value = { latest: { ...result.error.latest } }
 }
@@ -331,6 +439,22 @@ function keepMyPortfolio() {
 function useLatestPortfolio() {
   openPortfolio(portfolioConflict.value.latest)
 }
+const portfolioFields = computed(() => portfolioEditor.value?.draft)
+const portfolioKept = useKeptDraft('portfolioitem', {
+  id: () => (portfolioEditor.value ? portfolioEditor.value.base?.id ?? null : undefined),
+  path: () => '/work/career?tab=portfolio',
+  label: () => portfolioFields.value.title.trim() || tr('제목 없음'),
+  read: () => (portfolioSnapshot() === portfolioPristine.value ? null : { data: portfolioFields.value, base: portfolioEditor.value.base }),
+  ready: () => tab.value === 'portfolio' && portfolioStore.state.loaded,
+  fill(entry) {
+    if (entry.base) return refillEditor(entry, { rows: portfolio.value, open: openPortfolio, draft: portfolioFields, conflict: portfolioConflict, close: () => { portfolioEditor.value = null } })
+    openPortfolio()
+    Object.assign(portfolioFields.value, entry.data)
+    return true
+  },
+  clear() { portfolioEditor.value = null },
+  guard: 'path',
+})
 async function removePortfolio(p) {
   if (!(await tbConfirm({
     tone: 'destructive',
@@ -478,7 +602,7 @@ function onVisibilityChange(v) {
   <div role="status"><p v-if="exportNotice" :class="['badge', exportTone]" style="display: inline-block; margin-bottom: 12px">{{ tr(exportNotice) }}</p></div>
 
   <div class="tabs" role="group" :aria-label="tr('경력 문서 종류')" style="width: fit-content; margin-bottom: 16px">
-    <button v-for="t in TABS" :key="t.id" :class="{ selected: tab === t.id }" :aria-pressed="tab === t.id" @click="tab = t.id">{{ tr(t.label) }}</button>
+    <button v-for="t in TABS" :key="t.id" :class="{ selected: tab === t.id }" :aria-pressed="tab === t.id" @click="showTab(t.id)">{{ tr(t.label) }}</button>
   </div>
 
   <!-- 경력기술서 -->
@@ -531,6 +655,7 @@ function onVisibilityChange(v) {
   <template v-else-if="tab === 'resume'">
     <div class="resume-layout">
     <section class="card resume-form">
+      <KeptNotice :draft="resumeKept" />
       <h3>{{ tr('기본 정보') }}</h3>
       <div class="form-row" style="margin-top: 12px">
         <label class="input-field" style="flex: 1">{{ tr('이름') }}<input v-model="resume.name" /></label>
@@ -538,7 +663,7 @@ function onVisibilityChange(v) {
       </div>
       <label class="input-field">{{ tr('한 줄 소개') }}<input v-model="resume.headline" /></label>
       <label class="input-field">{{ tr('보유 기술') }}<input v-model="resume.skills" /></label>
-      <ResumeTemplateEditor v-model="resumeModel" v-model:links-invalid="resumeLinksInvalid" :careers="projects" :activities="resumeLists.activities" :portfolio="portfolio" :editable="onServer" :careers-ready="!onServer || !!careerStore.state.loaded" class="resume-template-editor" />
+      <ResumeTemplateEditor v-model="resumeModel" v-model:links-text="resumeLinksText" v-model:links-invalid="resumeLinksInvalid" :careers="projects" :activities="resumeLists.activities" :portfolio="portfolio" :editable="onServer" :careers-ready="!onServer || !!careerStore.state.loaded" class="resume-template-editor" />
       <p class="form-note">{{ tr('이력서는 어떤 경우에도 커뮤니티·랭킹·공유 화면에 나타나지 않아요.') }}</p>
       <template v-if="onServer">
         <p v-if="resumeBlankRows" class="input-field-help" data-state="error" role="status">{{ tr('이름이 빈 줄이 있어요. 채우거나 삭제해야 저장할 수 있어요.') }}</p>
@@ -558,6 +683,7 @@ function onVisibilityChange(v) {
   <template v-else-if="tab === 'cover'">
     <div v-if="!onServer" class="empty-state" role="status"><p>{{ tr('자기소개서는 로그인하면 쓰고 계정에 저장할 수 있어요. 로그인한 뒤 이 탭을 다시 열어 주세요.') }}</p></div>
     <section v-else class="card cover-letter">
+      <KeptNotice :draft="coverKept" />
       <h3>{{ tr('자기소개서') }}</h3>
       <p class="form-note">{{ tr('회사별로 고친 글은 아래 \'버전\'에 이름을 붙여 남기고, 지원 기록에 제출본으로 이어 두세요. 자기소개서도 커뮤니티·랭킹·공유 화면에 나타나지 않아요.') }}</p>
       <label>{{ tr('제목') }}<input v-model="coverDraft.title" maxlength="200" :placeholder="tr('예: 기본 자기소개서')" /></label>
@@ -667,6 +793,7 @@ function onVisibilityChange(v) {
     </template>
   </TbModal>
   <TbModal v-if="projectEditor" :title="projectEditor.base ? tr('경력 프로젝트 수정') : tr('경력 프로젝트 추가')" :locked="projectLocked" :dirty="!projectLocked && projectSnapshot() !== projectPristine" @close="closeProject">
+    <KeptNotice :draft="projectKept" />
     <label class="input-field">{{ tr('프로젝트') }}<input v-model="projectEditor.draft.title" maxlength="200" /></label>
     <div class="career-detail-grid">
       <label class="input-field">{{ tr('회사') }}<input v-model="projectEditor.draft.company" maxlength="200" /></label>
@@ -695,6 +822,7 @@ function onVisibilityChange(v) {
     </template>
   </TbModal>
   <TbModal v-if="portfolioEditor" :title="portfolioEditor.base ? tr('포트폴리오 항목 수정') : tr('포트폴리오 항목 추가')" :locked="portfolioLocked" :dirty="!portfolioLocked && portfolioSnapshot() !== portfolioPristine" @close="closePortfolio">
+    <KeptNotice :draft="portfolioKept" />
     <div class="career-detail-grid">
       <label class="input-field">{{ tr('항목') }}<input v-model="portfolioEditor.draft.title" maxlength="200" /></label>
       <label class="input-field">{{ tr('종류') }}<select v-model="portfolioEditor.draft.kind"><option v-for="kind in PORTFOLIO_KINDS" :key="kind" :value="kind">{{ tr(kind) }}</option></select></label>

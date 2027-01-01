@@ -115,12 +115,12 @@ test('커뮤니티 만들기: 쓴 것이 있으면 닫기 전에 묻고, 만드�
   assert.ok(tag.includes(' :locked="busy"') && tag.includes(' @close="close"'), tag)
   const sent = []
   const busy = ref(true)
-  const close = extract(CREATE, 'close', { busy, emit: (name) => sent.push(name) })
+  const close = extract(CREATE, 'close', { busy, keptDraft: { discard: () => sent.push('discard') }, emit: (name) => sent.push(name) })
   close()
   assert.deepEqual(sent, [])
   busy.value = false
   close()
-  assert.deepEqual(sent, ['close'])
+  assert.deepEqual(sent, ['discard', 'close'])
   const footer = footerOf(block(CREATE))
   assert.match(footer, /:disabled="busy" @click="close"/)
   assert.match(footer, /<TbButton v-if="session\.userId" variant="primary" type="submit" :form="modalFormId1" :disabled="Boolean\(error\)" :loading="busy">/)
@@ -131,6 +131,7 @@ test('커뮤니티 만들기: 성공하면 만드는 중이어도 창을 닫고 
   for (const fails of [false, true]) {
     const sent = [], went = []
     const state = {
+      session: { userId: 'u1' }, keptDraft: { send: (task) => task() },
       error: ref(''), busy: ref(false), saveError: ref(''), communityErrorText: () => '오류', emit: (name) => sent.push(name), router: { push: (to) => went.push(to) },
       draft: ref({ title: '러닝', intro: '', category: '운동', capacity: 50, deadline: '', visibility: 'public', joinPolicy: 'approval' }),
       communityClient: { create: async () => { if (fails) throw new Error('x'); return { id: 'c1' } } },
@@ -150,12 +151,13 @@ test('새 글 작성: 저장 중에는 닫지 않고 본문을 잠그며, 종류
   assert.ok(tag.includes(' :locked="locked"') && tag.includes(' @close="close"'), tag)
   assert.match(read(COMPOSER), /const locked = computed\(\(\) => saving\.state\.status === 'saving'\)/)
   const composer = ref(true), locked = ref(true)
-  const close = extract(COMPOSER, 'close', { locked, composer })
+  let dropped = 0
+  const close = extract(COMPOSER, 'close', { locked, composer, keptDraft: { discard() { dropped++ } } })
   close()
-  assert.equal(composer.value, true)
+  assert.deepEqual([composer.value, dropped], [true, 0])
   locked.value = false
   close()
-  assert.equal(composer.value, false)
+  assert.deepEqual([composer.value, dropped], [false, 1])
   const footer = footerOf(b)
   assert.match(footer, /:disabled="locked" @click="close"/)
   assert.match(footer, /<TbButton variant="primary" type="submit" :form="formId" :disabled="!!error" :loading="locked">/)

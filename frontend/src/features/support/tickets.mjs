@@ -16,15 +16,21 @@ export const statusLabel = (ticket) => TICKET_STATUSES.find((status) => status.i
  */
 export const TICKET_CATEGORIES = [
   { id: 'GENERAL', label: '일반 문의', hint: '궁금한 점이나 불편한 점을 적어 주세요.', placeholder: '궁금한 점을 적어 주세요' },
-  { id: 'BUG', label: '버그 제보', hint: '무엇을 하다가 → 어떤 일이 생겼는지 → 기대한 결과 순서로 적어 주세요. 화면 주소나 기기 정보는 자동으로 보내지지 않으니 필요하면 함께 적어 주세요.', placeholder: '무엇을 하다가: 예) 일정을 저장하려고 했어요\n어떤 일이 생겼는지: 예) 저장 버튼이 반응하지 않았어요\n기대한 결과: 예) 일정이 목록에 나타나야 해요' },
+  { id: 'BUG', label: '버그 제보', hint: '무엇을 하다가 → 어떤 일이 생겼는지 → 기대한 결과 순서로 적어 주세요. 화면 주소와 기기 정보는 아래에 보이는 값만 함께 보내요.', placeholder: '무엇을 하다가: 예) 일정을 저장하려고 했어요\n어떤 일이 생겼는지: 예) 저장 버튼이 반응하지 않았어요\n기대한 결과: 예) 일정이 목록에 나타나야 해요' },
   { id: 'IMPROVEMENT', label: '개선 요청', hint: '바라는 기능과 그것이 필요한 상황을 적어 주세요.', placeholder: '예) 이런 화면에서 이런 기능이 있으면 좋겠어요' },
 ]
 export const DEFAULT_CATEGORY = 'GENERAL'
 /** 목록에 없는 값(옛 문의의 자유 글자·없음)은 일반 문의로 읽는다. 저장값은 바꾸지 않는다. */
 export const categoryOf = (ticket) => (TICKET_CATEGORIES.some((category) => category.id === ticket?.category) ? ticket.category : DEFAULT_CATEGORY)
 export const categoryLabel = (ticket) => TICKET_CATEGORIES.find((category) => category.id === categoryOf(ticket)).label
-/** 문의 쓰기 초안. 보내거나 처음 열 때 이 값으로 돌아간다. */
-export const emptyDraft = () => ({ title: '', body: '', category: DEFAULT_CATEGORY })
+/** 문의 쓰기 초안. 보내거나 처음 열 때 이 값으로 돌아간다. includeInfo는 버그 제보의 '함께 보내는 정보' 스위치다. */
+export const emptyDraft = () => ({ title: '', body: '', category: DEFAULT_CATEGORY, includeInfo: true })
+
+/** 버그 제보에 함께 보낼 값. 빈 값은 넣지 않고 브라우저 이름은 서버 상한인 200자로 자른다. */
+export function bugInfo({ screen, appVersion, platform, viewport, userAgent } = {}) {
+  const info = { screen, appVersion, platform, viewport, userAgent: String(userAgent ?? '').slice(0, 200) }
+  return Object.fromEntries(Object.entries(info).filter(([, value]) => value))
+}
 
 const HOUR = 3600000
 /** 접수 뒤 지난 날수(내림). 접수 시각을 읽지 못하면 null이다. */
@@ -72,9 +78,16 @@ export function createSupportClient({ request }) {
       const page = await request('/api/support/tickets?page=0&size=100')
       return page?.items ?? []
     },
-    create: ({ title, body, category }) => request('/api/support/tickets', {
-      method: 'POST',
-      body: JSON.stringify({ title: String(title ?? '').trim(), body: String(body ?? '').trim(), category: categoryOf({ category }) }),
-    }),
+    /** 함께 보내는 정보(info)와 스크린샷(files)은 버그 제보에만 붙인다. 파일이 있으면 multipart다. */
+    create({ title, body, category }, { info = {}, files = [] } = {}) {
+      const kind = categoryOf({ category }), bug = kind === 'BUG'
+      const ticket = JSON.stringify({ title: String(title ?? '').trim(), body: String(body ?? '').trim(), category: kind, ...(bug && info) })
+      if (!bug || !files.length) return request('/api/support/tickets', { method: 'POST', body: ticket })
+      const form = new FormData()
+      form.append('ticket', new Blob([ticket], { type: 'application/json' }))
+      files.forEach((blob, index) => form.append('files', blob, `screenshot-${index + 1}.${blob.type === 'image/png' ? 'png' : 'jpg'}`))
+      return request('/api/support/tickets', { method: 'POST', body: form })
+    },
+    removeScreenshots: (id) => request(`/api/support/tickets/${encodeURIComponent(id)}/screenshots`, { method: 'DELETE' }),
   }
 }

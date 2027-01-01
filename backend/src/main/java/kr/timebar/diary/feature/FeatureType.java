@@ -63,7 +63,7 @@ public enum FeatureType {
     // 사용자가 지운 마감·루틴 알림의 ID 표지(PR-09 후속). 서버만 만들며 record_id가 알림 ID다. removeAfter 이후 DueReminders가 정리한다. 내보내기에는 싣지 않는다
     DISMISSED_REMINDER("removeAfter", "removeAfter"),
     REPORT("title body date category parentId", "title date"),
-    TICKET("title body category", "title body"),
+    TICKET("title body category screen appVersion platform viewport userAgent", "title body"),
     CONTENT("title body kind where live", "title body kind"),
     NOTICE("title body from to published popup", "title body"),
     AUDIT("action target actor detail", "action target actor"),

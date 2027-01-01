@@ -3,11 +3,14 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import TbModal from '../design-system/components/TbModal.vue'
 import TbButton from '../design-system/components/TbButton.vue'
+import KeptNotice from './KeptNotice.vue'
 import SaveStatus from './SaveStatus.vue'
 import ConflictCompare from './ConflictCompare.vue'
 import { listFocus } from '../composables/useOverlayFocus.js'
 import { bundleEditor, bundleStore, portfolioStore } from '../store/career'
 import { MAX_BUNDLE_ITEMS, bundleItems, missingCount, moveItem, rescueFocus, toggleItem } from '../features/career/portfolioBundles.mjs'
+import { saveResult } from '../features/records/resend.mjs'
+import { refillEditor, useKeptDraft } from '../features/records/useKeptDraft.mjs'
 import { tr } from '../store/locale'
 import { tbConfirm } from '../design-system/components/tbConfirm.js'
 import { deleteScopeText } from '../features/records/deleteNotice.mjs'
@@ -49,6 +52,30 @@ const compareRows = computed(() => {
 const dirty = () => !busy.value && JSON.stringify(editor.value.draft) !== editor.value.pristine
 // 작성 중이면 TbModal이 '버리기'를 고른 뒤에만 닫기를 알린다
 const leave = () => (dirty() ? discard() : close())
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343)
+const draft = computed(() => editor.value?.draft)
+const keptDraft = useKeptDraft('portfoliobundle', {
+  id: () => (editor.value ? editor.value.base?.id ?? null : undefined),
+  path: () => '/work/career?tab=portfolio',
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read: () => (JSON.stringify(draft.value) === editor.value.pristine ? null : { data: draft.value, base: editor.value.base }),
+  ready: () => ready.value && !busy.value,
+  fill(entry) {
+    // 그사이 지운 항목은 뺀다
+    const data = { ...entry.data, itemIds: bundleItems(entry.data, props.items).map((item) => item.id) }
+    if (entry.base) return refillEditor({ ...entry, data }, { rows: bundles.value, open, draft, conflict: { set value(latest) { editor.value.conflict = latest } }, close })
+    open()
+    Object.assign(draft.value, data)
+    return true
+  },
+  clear: close,
+  guard: true,
+})
+async function send(run = save) {
+  const finish = keptDraft.begin()
+  const result = await run()
+  finish(result?.ok ? 'saved' : saveResult(result?.error))
+}
 const orderList = ref(null)
 async function move(index, delta) {
   const draft = editor.value.draft
@@ -132,6 +159,7 @@ async function remove(bundle, event) {
     <p v-else-if="bundleStore.state.loaded" class="empty-state">{{ tr('아직 묶음이 없어요. 자주 함께 보여 주는 항목을 묶어 두면 링크를 만들거나 내보낼 때 한 번에 고를 수 있어요.') }}</p>
 
     <TbModal v-if="editor" :title="editor.base ? tr('묶음 수정') : tr('묶음 만들기')" :locked="busy" :dirty="dirty()" @close="leave">
+      <KeptNotice :draft="keptDraft" />
       <label class="input-field">{{ tr('이름') }}<input v-model="editor.draft.title" maxlength="200" /></label>
       <label class="input-field">{{ tr('목적 메모(나만 보여요)') }}<input v-model="editor.draft.purpose" maxlength="200" /></label>
       <fieldset class="bundle-pick">
@@ -153,11 +181,11 @@ async function remove(bundle, event) {
       </template>
       <p class="sr-only" role="status">{{ announce }}</p>
       <p v-if="!editor.draft.title.trim() || !editor.draft.itemIds.length" class="form-note">{{ tr('이름을 넣고 담을 항목을 하나 이상 골라야 저장할 수 있어요.') }}</p>
-      <ConflictCompare v-if="editor.conflict" :rows="compareRows" :busy="busy" @keep-mine="keepMine" @use-latest="open(editor.conflict.latest)" />
-      <SaveStatus :state="editor.saving.state" mode="server" @retry="save" />
+      <ConflictCompare v-if="editor.conflict" :rows="compareRows" :busy="busy" @keep-mine="send(keepMine)" @use-latest="open(editor.conflict.latest)" />
+      <SaveStatus :state="editor.saving.state" mode="server" @retry="send()" />
       <template #footer>
         <TbButton variant="secondary" class="bundle-target" @click="close">{{ tr('취소') }}</TbButton>
-        <TbButton variant="primary" class="bundle-target" :disabled="!canSave || !!editor.conflict" :loading="busy" @click="save">{{ busy ? tr('저장하는 중') : editor.base ? tr('저장하기') : tr('묶음 만들기') }}</TbButton>
+        <TbButton variant="primary" class="bundle-target" :disabled="!canSave || !!editor.conflict" :loading="busy" @click="send()">{{ busy ? tr('저장하는 중') : editor.base ? tr('저장하기') : tr('묶음 만들기') }}</TbButton>
       </template>
     </TbModal>
   </section>

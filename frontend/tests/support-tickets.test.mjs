@@ -49,7 +49,7 @@ test('고객지원·CS 관리 화면은 서버 문의 API를 쓰고 관리 화�
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
   assert.match(read('../src/views/settings/SettingsSupportView.vue'), /createSupportClient/)
   const cs = read('../src/views/admin/AdminCsView.vue')
-  assert.match(cs, /createSupportAdminClient\(\{ request: adminRequest \}\)/)
+  assert.match(cs, /createSupportAdminClient\(\{ request: adminRequest, fetcher: authorizedFetch \}\)/)
   assert.doesNotMatch(cs, /store\/adminOps/)
   assert.match(read('../src/AdminApp.vue'), /SERVER_PATHS = new Set\(\[[^\]]*'\/admin\/cs'/)
 })

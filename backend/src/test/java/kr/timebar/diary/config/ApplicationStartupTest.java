@@ -85,6 +85,14 @@ class ApplicationStartupTest {
         }
     }
 
+    /** 스위치를 끈 서버는 키가 있든 없든 뜬다. */
+    @Test
+    void aTurnedOffServerStartsWithOrWithoutAKey() {
+        for (String key : List.of("", "fake-short-key", "fake-test-only-two-factor-key-32-bytes")) {
+            try (var context = start("--app.security.admin-2fa.enabled=false", "--app.security.admin-2fa.key=" + key)) { assertTrue(context.isActive()); }
+        }
+    }
+
     @Test
     void realRequestsAreCounted() throws Exception {
         try (var context = startWithRealManagementSettings()) {

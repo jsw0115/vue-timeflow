@@ -138,7 +138,8 @@ public class PortfolioAttachmentService {
         return byContent;
     }
 
-    private static String sniff(byte[] b) {
+    /** 앞 바이트로 본 형식. 아는 형식이 아니면 null이다. */
+    public static String sniff(byte[] b) {
         if (startsWith(b, 0, "%PDF-".getBytes(StandardCharsets.US_ASCII))) return "application/pdf";
         if (startsWith(b, 0, new byte[] {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A})) return "image/png";
         if (startsWith(b, 0, new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF})) return "image/jpeg";

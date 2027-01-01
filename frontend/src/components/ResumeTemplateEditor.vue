@@ -1,6 +1,6 @@
 <script setup>
 // 이력서 템플릿(PR-25) 입력: 템플릿·연락처·학력·자격증·어학·수상·넣을 기록·넣지 않을 항목·보유 기술 추천.
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { tr } from '../store/locale'
 import { periodLabel } from '../features/career/careerPeriods.mjs'
 import { linksFromText, MAX_LINKS } from '../features/career/portfolioItems.mjs'
@@ -56,8 +56,9 @@ const removeRow = (key, index) => set({ [key]: rows(key).filter((_, i) => i !== 
 const editRow = (key, index, field, value) => set({ [key]: rows(key).map((row, i) => (i === index ? { ...row, [field]: value } : row)) })
 
 /* 링크는 한 줄에 하나. http·https가 아닌 줄은 저장을 막는다 */
-const linksText = ref((r.value.links ?? []).join('\n'))
-watch(() => r.value.links, (links) => { if (linksFromText(linksText.value).links.join('\n') !== (links ?? []).join('\n')) linksText.value = (links ?? []).join('\n') })
+// 아직 주소가 아닌 줄도 화면이 보관할 수 있게 적던 글은 부모가 함께 든다
+const linksText = defineModel('linksText', { type: String, default: '' })
+watch(() => r.value.links, (links) => { if (linksFromText(linksText.value).links.join('\n') !== (links ?? []).join('\n')) linksText.value = (links ?? []).join('\n') }, { immediate: true })
 const parsedLinks = computed(() => linksFromText(linksText.value))
 const linksError = computed(() => (parsedLinks.value.invalid.length ? tr('http 또는 https 주소만 넣을 수 있어요: {links}', { links: parsedLinks.value.invalid.join(', ') }) : parsedLinks.value.links.length > MAX_LINKS ? tr('링크는 {n}개까지예요.', { n: MAX_LINKS }) : ''))
 watch(linksError, (error) => emit('update:linksInvalid', !!error), { immediate: true })

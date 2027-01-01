@@ -8,11 +8,13 @@ import {
   isRestToday, routineRule, routinePlannedDates, routineStore,
 } from '../../store/appState'
 import { createSaveState, saveFailureMessage } from '../../features/records/saveState.mjs'
+import { saveResult } from '../../features/records/resend.mjs'
+import { refillEditor, useKeptDraft } from '../../features/records/useKeptDraft.mjs'
+import KeptNotice from '../../components/KeptNotice.vue'
 import SaveStatus from '../../components/SaveStatus.vue'
 import ConflictCompare from '../../components/ConflictCompare.vue'
 import StorageNote from '../../components/StorageNote.vue'
 import AccountDayNotice from '../../components/AccountDayNotice.vue'
-import { isAutomationOn, automationParam } from '../../store/automations'
 import RepeatSettings from '../../components/RepeatSettings.vue'
 import { makeRecurrence, skipDates, addSkipDates, removeSkipDate, recurrenceError, datesBetween, MAX_EXCEPTIONS, RETRO_SKIPS_PER_YEAR, retroSkipCount } from '../../utils/recurrence.mjs'
 import { dayBoundary } from '../../features/records/dayBoundary.mjs'
@@ -176,9 +178,11 @@ async function saveRoutine() {
     notify: draft.value.notify,
   }
   conflict.value = null
+  const finish = keptDraft.begin()
   const result = await saving.run(() => editingId.value
     ? routineStore.update(editingBase.value, payload)
     : routineStore.create({ ...payload, done: false, streak: 0, best: 0, history: [0, 0, 0, 0, 0, 0, 0], paused: false }))
+  finish(result.ok ? 'saved' : saveResult(result.error))
   if (result.ok) { showModal.value = false; editFocus(); return }
   if (result.error.kind === 'conflict') conflict.value = { latest: { ...result.error.latest } }
 }
@@ -206,12 +210,27 @@ function keepMine() {
   saveRoutine()
 }
 function useLatest() {
+  keptDraft.discard()
   const latest = conflict.value.latest
   editingBase.value = { ...latest }
   conflict.value = null
   saving.reset()
   openEdit(latest)
 }
+// 로그인이 만료되면 적던 내용을 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343)
+const keptDraft = useKeptDraft('routine', {
+  id: () => (showModal.value ? editingId.value : undefined),
+  path: () => '/routines',
+  label: () => draft.value.title.trim() || tr('제목 없음'),
+  read: () => (snapshot() === pristine.value ? null : { data: draft.value, base: editingBase.value }),
+  ready: () => routineStore.state.loaded,
+  fill: (entry) => refillEditor(entry, { rows: routines.value, open: openEdit, draft, conflict, close: () => { showModal.value = false } }),
+  clear() {
+    showModal.value = false
+    draft.value = emptyDraft()
+  },
+  guard: true,
+})
 function togglePause(r) {
   quick(() => routineStore.update(r, { paused: !r.paused }))
 }
@@ -332,13 +351,6 @@ async function removeRoutine(r) {
     <PageActions><button class="primary" @click="openModal">{{ tr('+ 새 루틴') }}</button></PageActions>
   </div>
 
-  <div class="callout" v-if="isAutomationOn('routine-streak-alert')">
-    <b>{{ tr('자동화 켜짐') }}</b>
-    <p>{{ tr('{n}일 이상 연속으로 놓치면 알림을 보내드려요 ·', { n: automationParam('routine-streak-alert') }) }}
-      <RouterLink to="/settings/automation" class="inline-link">{{ tr('설정 바꾸기') }}</RouterLink>
-    </p>
-  </div>
-
   <StorageNote :mode="routineMode" />
   <AccountDayNotice />
   <p v-if="routineStore.notice.message || actionMessage" class="input-field-help" data-state="error" role="status">{{ tr(routineStore.notice.message || actionMessage) }}</p>
@@ -395,6 +407,7 @@ async function removeRoutine(r) {
   </section>
 
   <TbModal v-if="showModal" :title="editingId ? tr('루틴 수정') : tr('새 루틴 만들기')" :edit-resource="editingId ? 'routine:' + editingId : ''" :locked="locked" :dirty="!locked && snapshot() !== pristine" @close="closeRoutine">
+    <KeptNotice :draft="keptDraft" />
     <label class="input-field">{{ tr('루틴 이름') }}<input v-model="draft.title" :placeholder="tr('예: 저녁 러닝 30분')" autofocus /></label>
     <div class="form-row">
       <label class="input-field">{{ tr('시작 시간') }}<input v-model="draft.time" type="time" /></label>

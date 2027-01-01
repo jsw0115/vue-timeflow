@@ -60,8 +60,8 @@ function extract(file, name, state) {
 }
 const deferred = () => { let ok, no; const promise = new Promise((a, b) => { ok = a; no = b }); return { promise, ok, no } }
 
-test('호출 수: TbModal 72곳(선배 신고 창 추가), 남은 Modal 0곳', () => {
-  assert.equal(uses('TbModal').length, 72)
+test('호출 수: TbModal 74곳(2단계 인증 창과 문의 스크린샷 보기 추가), 남은 Modal 0곳', () => {
+  assert.equal(uses('TbModal').length, 74)
   assert.equal(uses('Modal').length, 0)
 })
 
@@ -106,7 +106,7 @@ const ASYNC = [
 
 test('저장 중에는 Esc·×·바깥·취소 어느 것도 닫지 않고, 끝나면 닫는다', () => {
   for (const [file, open, name, target, closed, during, idle] of ASYNC) {
-    const state = { restFocus: () => {}, rowFocus: () => {}, conflict: ref(null), password: ref(''), [target]: ref('열림') }
+    const state = { restFocus: () => {}, rowFocus: () => {}, closeShot: () => {}, conflict: ref(null), password: ref(''), [target]: ref('열림') }
     for (const [key, value] of Object.entries(during)) state[key] = ref(value)
     const close = extract(file, name, state)
     close()
@@ -124,7 +124,7 @@ test('플래너 템플릿 저장: 두 번 눌러도 한 번만 보내고, 실패
   const wait = deferred()
   let sent = 0
   const state = {
-    canSave: ref(true), saving: ref(false), onServer: ref(true), editorFailure: ref(''), editorError: ref(null), conflict: ref(null), rowFocus: () => {}, editing: ref('new'), activeId: ref(null),
+    keptDraft: { begin: () => () => {} }, saveResult: () => 'unknown', canSave: ref(true), saving: ref(false), onServer: ref(true), editorFailure: ref(''), editorError: ref(null), conflict: ref(null), rowFocus: () => {}, editing: ref('new'), activeId: ref(null),
     draft: ref({ title: '하루', color: 'mint', blockText: '' }), blocksOf: () => [], templates: ref([]), demoTemplates: ref([]),
     plannerTemplateStore: { create: () => { sent++; return wait.promise }, update: () => wait.promise }, saveFailureMessage: () => '저장 실패',
   }
@@ -143,7 +143,7 @@ test('플래너 템플릿: 다른 템플릿 적용의 늦은 실패는 편집 �
   assert.doesNotMatch(block(PLANNER, 'editing'), /(v-if="|tr\()failure\b/)
   assert.match(read(PLANNER), /<p v-if="failure" class="input-field-help"/)
   const state = {
-    canSave: ref(true), saving: ref(false), onServer: ref(true), editorFailure: ref(''), editorError: ref(null), conflict: ref(null), rowFocus: () => {}, failure: ref('적용 실패'), editing: ref('new'), activeId: ref(null),
+    keptDraft: { begin: () => () => {} }, saveResult: () => 'unknown', canSave: ref(true), saving: ref(false), onServer: ref(true), editorFailure: ref(''), editorError: ref(null), conflict: ref(null), rowFocus: () => {}, failure: ref('적용 실패'), editing: ref('new'), activeId: ref(null),
     draft: ref({ title: '하루', color: 'mint' }), blocksOf: () => [], templates: ref([]), demoTemplates: ref([]),
     plannerTemplateStore: { create: async () => { throw new Error('x') } }, saveFailureMessage: () => '저장 실패',
   }

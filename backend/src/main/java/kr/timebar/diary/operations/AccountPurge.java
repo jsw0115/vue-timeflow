@@ -1,6 +1,7 @@
 // 탈퇴 신청 30일 뒤 닫힌 계정과 관리자가 삭제한 지 30일이 지난 계정의 자료를 날마다 지운다(IMP-101·IMP-102, 개인정보 보호법 제21조).
 package kr.timebar.diary.operations;
 
+import kr.timebar.diary.auth.LoginSessionStore;
 import kr.timebar.diary.auth.LoginThrottleRepository;
 import kr.timebar.diary.auth.RefreshTokenRepository;
 import kr.timebar.diary.auth.UserEntity;
@@ -23,6 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
@@ -48,6 +50,7 @@ public class AccountPurge {
         "DELETE FROM portfolio_attachment WHERE owner_id = ?",
         "DELETE FROM feature_file WHERE owner_id = ?",
         "DELETE FROM feature_record WHERE owner_id = ?",
+        "DELETE FROM support_screenshot WHERE owner_id = ?",
         "DELETE FROM mentor_evidence WHERE application_id IN (SELECT id FROM mentor_application WHERE user_id = ?)",
         "DELETE FROM mentor_application WHERE user_id = ?",
         "DELETE FROM mentor_profile WHERE user_id = ?",
@@ -55,6 +58,7 @@ public class AccountPurge {
         "DELETE FROM admin_totp WHERE user_id = ?",
         "DELETE FROM admin_recovery_code WHERE user_id = ?",
         "DELETE FROM refresh_token WHERE user_id = ?",
+        "DELETE FROM login_session WHERE user_id = ?",
         "DELETE FROM login_throttle WHERE key_val = ?");
 
     /** 이용자가 지운 할 일과 루틴. 지울 때는 표시만 하므로 하루 한 번 행까지 지운다. */
@@ -67,6 +71,7 @@ public class AccountPurge {
 
     private final UserRepository users;
     private final RefreshTokenRepository tokens;
+    private final LoginSessionStore sessions;
     private final LoginThrottleRepository throttles;
     private final SocialService social;
     private final MentorContentService mentorContent;
@@ -75,8 +80,8 @@ public class AccountPurge {
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transaction;
 
-    public AccountPurge(UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, SocialService social, MentorContentService mentorContent, FeatureStore store, JdbcTemplate jdbc, ApplicationEventPublisher events, PlatformTransactionManager transactions) {
-        this.users = users; this.tokens = tokens; this.throttles = throttles; this.social = social; this.mentorContent = mentorContent; this.store = store; this.jdbc = jdbc; this.events = events;
+    public AccountPurge(UserRepository users, RefreshTokenRepository tokens, LoginSessionStore sessions, LoginThrottleRepository throttles, SocialService social, MentorContentService mentorContent, FeatureStore store, JdbcTemplate jdbc, ApplicationEventPublisher events, PlatformTransactionManager transactions) {
+        this.users = users; this.tokens = tokens; this.sessions = sessions; this.throttles = throttles; this.social = social; this.mentorContent = mentorContent; this.store = store; this.jdbc = jdbc; this.events = events;
         this.transaction = new TransactionTemplate(transactions);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
@@ -86,7 +91,8 @@ public class AccountPurge {
         sweep(Instant.now());
         LocalDateTime before = LocalDateTime.now().minus(LOGIN_TRACE);
         transaction.executeWithoutResult(status -> TRASH.forEach(jdbc::update));
-        transaction.executeWithoutResult(status -> { tokens.deleteByExpiresAtBefore(before); throttles.deleteByUpdatedAtBefore(before); });
+        // 토큰의 만료는 서버 시각, 로그인의 마지막 이용은 UTC로 적는다
+        transaction.executeWithoutResult(status -> { tokens.deleteByExpiresAtBefore(before); sessions.deleteEnded(LocalDateTime.now(ZoneOffset.UTC).minus(LOGIN_TRACE)); throttles.deleteByUpdatedAtBefore(before); });
     }
 
     /** 자료를 지운 계정 수. 계정마다 따로 커밋하며, 실패한 계정은 다음 날 다시 한다. */

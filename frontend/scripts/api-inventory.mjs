@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { API_DOCUMENT_DATE, API_STATUS, implementationStatus, statusSummary } from './api-status.mjs'
+import { API_DOCUMENT_DATE, API_STATUS, implementationStatus, isMultipartTwin, statusSummary } from './api-status.mjs'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const source = path.join(root, 'backend/src/main/java/kr/timebar/diary')
 function walk(dir) {
@@ -14,7 +14,9 @@ for (const file of walk(source).filter(name => name.endsWith('Controller.java'))
   const prefix = java.match(/@RequestMapping\("([^"]+)"\)/)?.[1]
   if (!prefix) throw new Error('Unsupported controller mapping: ' + file)
   const controller = path.basename(file, '.java')
-  for (const match of java.matchAll(/@(Get|Post|Put|Patch|Delete)Mapping(?:\(([^\r\n]*?)\))?/g)) {
+  const matches = [...java.matchAll(/@(Get|Post|Put|Patch|Delete)Mapping(?:\(([^\r\n]*?)\))?/g)]
+  for (const match of matches) {
+    if (isMultipartTwin(match, matches)) continue
     const route = prefix + (match[2]?.match(/"([^"]*)"/)?.[1] || '')
     const method = match[1].toUpperCase()
     const status = implementationStatus(controller, java, method, route)
