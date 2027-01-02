@@ -4991,6 +4991,8 @@ export const EN = {
   "가져오기 전 상태로 되돌릴까요?": "Restore the state before this import?",
   "가져온 뒤 고치지 않은 날만 되돌려요. 새로 만든 프로젝트는 남아요.": "Only days you haven't edited since are restored. New projects stay.",
   "최근 가져오기: {at} · {n}일": "Last import: {at} · {n} days",
+  "이미 저장됐을 수 있어요.": "It may already have been saved.",
+  "되돌려졌을 수 있어요. 기존 업무일지를 확인해 주세요.": "It may have been undone. Check your work logs.",
   "가져오던 글을 버리고 나갈까요?": "Discard the text you are importing and leave?",
   "기록 가져오기": "Import records",
   "업무일지로 돌아가기": "Back to work log",

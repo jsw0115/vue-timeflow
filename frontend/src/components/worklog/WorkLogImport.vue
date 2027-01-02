@@ -31,7 +31,7 @@ const s = createImportSession({
 const { state, parsed, options, names, rows, writing, reason, locked } = s
 
 const id = useId()
-const area = ref(null), banner = ref(null), sourceOpen = ref(true), skippedOpen = ref(false), lostOpen = ref(false)
+const area = ref(null), picker = ref(null), banner = ref(null), sourceOpen = ref(true), skippedOpen = ref(false), lostOpen = ref(false)
 const filter = ref(''), opened = ref(new Set())
 
 // 치는 동안에는 읽지 않고 멈춘 뒤에 한 번 읽는다
@@ -126,7 +126,8 @@ const unsaved = () => !!state.text.trim() || state.uncertain || state.busy === '
 async function leave(to) {
   if (to?.query?.mode === 'import' && to.path === '/work/log') return true
   if (!unsaved()) return true
-  return tbConfirm({ title: tr('가져오던 글을 버리고 나갈까요?'), confirmLabel: tr('나가기'), tone: 'destructive' })
+  const description = state.uncertain || state.busy === 'import' ? tr('이미 저장됐을 수 있어요.') : undefined
+  return tbConfirm({ title: tr('가져오던 글을 버리고 나갈까요?'), description, confirmLabel: tr('나가기'), tone: 'destructive' })
 }
 onBeforeRouteLeave(leave)
 onBeforeRouteUpdate(leave)
@@ -176,7 +177,11 @@ onBeforeUnmount(() => {
         <legend class="sr-only">{{ tr('원문') }}</legend>
         <h3>1 {{ tr('원문') }}</h3>
         <div class="import-fields">
-          <label class="input-field">{{ tr('파일 고르기') }}<input type="file" accept=".txt,.md,.log,.csv,text/*" @change="choose" /></label>
+          <div class="import-file">
+            <input ref="picker" type="file" accept=".txt,.md,.log,.csv,text/*" hidden @change="choose" />
+            <TbButton variant="secondary" @click="picker.click()">{{ tr('파일 고르기') }}</TbButton>
+            <span role="status">{{ state.fileName }}</span>
+          </div>
           <label v-if="state.hasFile" class="input-field">{{ tr('인코딩') }}
             <select :value="state.encoding" @change="s.setEncoding($event.target.value)">
               <option value="utf-8">UTF-8</option><option value="euc-kr">CP949</option><option value="utf-16le">UTF-16 LE</option><option value="utf-16be">UTF-16 BE</option>
@@ -195,7 +200,7 @@ onBeforeUnmount(() => {
           <TbButton variant="ghost" :aria-expanded="skippedOpen ? 'true' : 'false'" @click="skippedOpen = !skippedOpen">{{ tr('넣지 않은 줄 {n}', { n: parsed.skipped.length }) }}</TbButton>
           <ul v-if="skippedOpen" class="import-list">
             <li v-for="row in parsed.skipped" :key="row.line">
-              <button type="button" class="import-jump" :aria-label="tr('원문 {n}번째 줄로 가기', { n: row.line })" @click="goToLine(row.line)">{{ row.line }}</button>
+              <TbButton variant="ghost" size="dense" :aria-label="tr('원문 {n}번째 줄로 가기', { n: row.line })" @click="goToLine(row.line)">{{ row.line }}</TbButton>
               <span>{{ row.text }}</span>
             </li>
           </ul>
@@ -204,7 +209,7 @@ onBeforeUnmount(() => {
           <p>{{ tr('넣지 않은 주간보고 구간') }}</p>
           <ul class="import-list">
             <li v-for="block in parsed.weekly" :key="block.line">
-              <button type="button" class="import-jump" :aria-label="tr('원문 {n}번째 줄로 가기', { n: block.line })" @click="goToLine(block.line)">{{ block.line }}</button>
+              <TbButton variant="ghost" size="dense" :aria-label="tr('원문 {n}번째 줄로 가기', { n: block.line })" @click="goToLine(block.line)">{{ block.line }}</TbButton>
               <span>{{ dateText(block.date) }}</span>
             </li>
           </ul>
@@ -247,7 +252,7 @@ onBeforeUnmount(() => {
                 </div>
                 <p v-if="flags(row).length || row.on && row.choice === null" class="import-flags">{{ [...flags(row), row.on && row.choice === null && '골라 주세요'].filter(Boolean).map((text) => tr(text)).join(' · ') }}</p>
                 <p v-if="row.day.leave && !row.day.items.length" class="input-field-help">{{ tr('업무 기록은 만들지 않아요.') }} <RouterLink :to="`/work/log?date=${row.date}`">{{ tr('업무일지로 가기') }}</RouterLink></p>
-                <p v-if="row.built.over" class="input-field-help" data-state="error">{{ tr('저장 한도를 넘어 넣을 수 없어요.') }} <button type="button" class="import-jump" @click="goToLine(row.built.overLine)">{{ tr('원문 {n}번째 줄로 가기', { n: row.built.overLine }) }}</button></p>
+                <p v-if="row.built.over" class="input-field-help" data-state="error">{{ tr('저장 한도를 넘어 넣을 수 없어요.') }} <TbButton variant="ghost" size="dense" @click="goToLine(row.built.overLine)">{{ tr('원문 {n}번째 줄로 가기', { n: row.built.overLine }) }}</TbButton></p>
                 <p v-if="row.merged.needsSplit && row.choice === 'merge'" class="input-field-help">{{ tr('합치면 프로젝트가 늘어 공수를 나눠야 해요.') }}</p>
                 <ul v-if="row.built.dropped.length" class="input-field-help">
                   <li v-for="(drop, at) in row.built.dropped" :key="at">{{ tr('넣지 않은 공수') }}: {{ drop.name }} {{ drop.md }} — {{ tr(DROP_TEXT[drop.why]) }}</li>
@@ -318,16 +323,17 @@ onBeforeUnmount(() => {
 .import-right { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-16); min-width: 0; }
 .import-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); min-width: 0; margin: 0; padding: var(--sp-16); }
 .import-box .input-field { min-width: 0; }
-.import-box :is(input[type="file"], select, textarea) { max-width: 100%; min-width: 0; }
+.import-box :is(select, textarea) { max-width: 100%; min-width: 0; }
 .import-fields { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
 .import-fields > * { flex: 1 1 140px; }
+.import-file { display: flex; flex-wrap: wrap; align-items: center; align-self: flex-end; gap: var(--sp-8); min-width: 0; }
+.import-file > span { min-width: 0; }
 .import-source { width: 100%; resize: vertical; }
 .import summary { min-height: var(--hit-min); display: flex; align-items: center; cursor: pointer; }
 .import-check { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--hit-min); }
 .import-list { display: grid; gap: var(--sp-4); max-height: 240px; overflow: auto; }
 .import-list > li { display: flex; align-items: center; gap: var(--sp-8); }
 .import-list > li > span { min-width: 0; }
-.import-jump { flex: none; min-width: var(--hit-min); min-height: var(--hit-min); padding: 0 var(--sp-8); border: 1px solid var(--c-line); border-radius: var(--r-6); background: transparent; color: var(--c-ink); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
 .import-filter { flex-wrap: wrap; }
 .import-days { display: grid; gap: var(--sp-8); }
 .import-days > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); padding-top: var(--sp-8); border-top: 1px solid var(--c-line); content-visibility: auto; contain-intrinsic-size: auto 96px; }

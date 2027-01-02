@@ -175,3 +175,39 @@ test('화면에 보이는 까닭·오류·버린 공수 이름은 사전에 있�
   assert.match(html, /파일을 고르거나 붙여 넣어 주세요\./)
   assert.match(html, /업무일지로 돌아가기/)
 })
+
+test('되돌리기의 응답을 못 받으면 되돌려졌을 수 있다고 알린다', async () => {
+  const t = setup({ last: { createdAt: '2027-03-20T00:00:00Z', count: 2 } })
+  await settle()
+  for (const status of [undefined, 502]) {
+    t.fails.undoImport = fail(status)
+    await t.s.undo()
+    assert.equal(t.s.state.error, MESSAGES.undoUnsure)
+  }
+})
+
+test('다시 읽을 때 version이 같아도 다시 쓴 날의 선택은 비운다', async () => {
+  const t = setup({ logs: [{ ...log('2027-03-16', ['다른 작업']), updatedAt: 'a' }] })
+  await t.paste(TEXT)
+  t.s.setChoice('2027-03-16', 'replace')
+  t.db.set('2027-03-16', { ...log('2027-03-16', ['새로 쓴 작업']), updatedAt: 'b' })
+  await t.s.reload()
+  assert.equal(t.s.reason.value, MESSAGES.choose)
+})
+
+test('고른 파일의 이름을 보이고, 글을 고치면 지운다', async () => {
+  const t = setup()
+  const bytes = new TextEncoder().encode(TEXT)
+  await t.s.pickFile({ name: '3월.txt', size: bytes.length, arrayBuffer: async () => bytes.buffer })
+  assert.equal(t.s.state.fileName, '3월.txt')
+  t.s.setText(TEXT + '- 더\n')
+  assert.equal(t.s.state.fileName, '')
+})
+
+test('날짜 역행 모두 선택은 역행한 날을 모두 고른다', async () => {
+  const t = setup()
+  await t.paste('[업무보고 3.16]\n[A프로젝트]\n- 나\n[업무보고 3.15]\n[A프로젝트]\n- 가\n[업무보고 3.12]\n[A프로젝트]\n- 다\n')
+  assert.deepEqual(t.s.rows.value.map((row) => row.on), [true, false, false])
+  t.s.selectBackwards()
+  assert.deepEqual(t.s.rows.value.map((row) => row.on), [true, true, true])
+})

@@ -24,6 +24,7 @@ export const MESSAGES = {
   unsure: '저장됐는지 확인하지 못했어요. 같은 요청으로 다시 시도해 주세요.',
   conflict: '다른 곳에서 바뀐 날이 있어 아무것도 저장하지 않았어요. 다시 비교해 주세요.',
   maybeSaved: '저장됐을 수 있어요. 아래에서 기존 일지와 다시 비교해 확인해 주세요.',
+  undoUnsure: '되돌려졌을 수 있어요. 기존 업무일지를 확인해 주세요.',
   alreadySent: '이미 처리한 가져오기예요. 아래에서 기존 일지와 다시 비교해 확인해 주세요.',
   undoGone: '이미 되돌렸거나 되돌릴 것이 없어요.',
   undoFailed: '되돌리지 못했어요. 연결을 확인하고 다시 시도해 주세요.',
@@ -46,7 +47,7 @@ export function marked(items, other) {
 
 /** client는 createWorkDaysClient, projects()는 WBS 최상위 [{ id, title }], createProject(title)은 만든 프로젝트를 돌려준다. */
 export function createImportSession({ client, owner, today, projects, projectsReady = () => true, createProject, confirm, lost = () => {}, changed = () => {}, newId = uuid, tr = korean }) {
-  const initial = () => ({ text: '', source: '', encoding: '', hasFile: false, year: Number(today().slice(0, 4)), includeSecrets: false, mapping: {}, created: [], picks: {}, status: 'idle', busy: '', error: '', uncertain: false, done: null, undone: null, last: null })
+  const initial = () => ({ text: '', source: '', encoding: '', hasFile: false, fileName: '', year: Number(today().slice(0, 4)), includeSecrets: false, mapping: {}, created: [], picks: {}, status: 'idle', busy: '', error: '', uncertain: false, done: null, undone: null, last: null })
   const state = reactive(initial())
   const nothingRead = () => ({ logs: new Map(), capacity: new Map() })
   const read = shallowRef(nothingRead())
@@ -88,30 +89,36 @@ export function createImportSession({ client, owner, today, projects, projectsRe
     return same.length === 1 ? same[0].id : ''
   }
   const names = computed(() => [...written.value.values()].map((row) => ({ ...row, value: valueOf(row.key), creatable: creatable(row.name) })))
-  function projectOf(name) {
-    const key = nameKey(name), value = valueOf(key)
-    // 'new:'는 미리보기에만 쓴다. 보내기 전에 만든 프로젝트 ID로 바뀐다
-    if (value === 'new') return { id: `new:${key}`, title: written.value.get(key).name }
-    return options.value.find((option) => option.id === value) ?? null
-  }
-
-  const rows = computed(() => {
+  // 날마다 해석하고 견준다. 날짜별 선택(picks)은 여기서 읽지 않아 선택을 바꿔도 다시 계산하지 않는다
+  const built = computed(() => {
     if (state.status !== 'ready') return []
+    const known = new Map()
+    const find = (name) => {
+      const key = nameKey(name), value = valueOf(key)
+      // 'new:'는 미리보기에만 쓴다. 보내기 전에 만든 프로젝트 ID로 바뀐다
+      if (value === 'new') return { id: `new:${key}`, title: written.value.get(key).name }
+      return options.value.find((option) => option.id === value) ?? null
+    }
+    const projectOf = (name) => (known.has(name) ? known : known.set(name, find(name))).get(name)
     return parsed.value.days.map((day) => {
       const capacity = read.value.capacity.get(day.date) ?? 0, existing = read.value.logs.get(day.date) ?? null
-      const built = buildDay(day, { projectOf, capacity, includeSecrets: state.includeSecrets, newId })
-      const merged = mergeDay(existing, built.log, { date: day.date, capacity })
-      const pick = state.picks[day.date] ?? {}
-      // 거르고 나서 항목이 없는 날은 쓰지 않는다. '바꾸기'가 기존 일지를 비우게 된다
-      const empty = !built.log.items.length
-      const blocked = empty || (merged.over.merge && merged.over.replace)
-      let choice = pick.choice ?? merged.choice
-      if ((choice === 'merge' && merged.over.merge) || (choice === 'replace' && merged.over.replace)) choice = null
-      const selected = !blocked && (pick.selected ?? (day.selected && merged.kind !== 'same'))
-      const on = selected && choice !== 'keep'
-      return { date: day.date, day, built, merged, existing, empty, blocked, choice, on, writing: on && choice !== null }
+      const result = buildDay(day, { projectOf, capacity, includeSecrets: state.includeSecrets, newId })
+      return { date: day.date, day, existing, built: result, merged: mergeDay(existing, result.log, { date: day.date, capacity }) }
     })
   })
+
+  const rows = computed(() => built.value.map((one) => {
+    const { day, merged } = one
+    const pick = state.picks[day.date] ?? {}
+    // 거르고 나서 항목이 없는 날은 쓰지 않는다. '바꾸기'가 기존 일지를 비우게 된다
+    const empty = !one.built.log.items.length
+    const blocked = empty || (merged.over.merge && merged.over.replace)
+    let choice = pick.choice ?? merged.choice
+    if ((choice === 'merge' && merged.over.merge) || (choice === 'replace' && merged.over.replace)) choice = null
+    const selected = !blocked && (pick.selected ?? (day.selected && merged.kind !== 'same'))
+    const on = selected && choice !== 'keep'
+    return { ...one, empty, blocked, choice, on, writing: on && choice !== null }
+  }))
   const writing = computed(() => rows.value.filter((row) => row.writing))
   const chosen = (row) => (row.choice === 'replace' ? row.merged.replaced : row.merged.merged)
 
@@ -158,13 +165,15 @@ export function createImportSession({ client, owner, today, projects, projectsRe
   /** 기존 일지와 최근 가져오기를 다시 읽는다. 그사이 바뀐 날의 선택은 비운다. */
   async function reread() {
     const before = read.value.logs
-    if (await load()) for (const date of Object.keys(state.picks)) if (before.get(date)?.version !== read.value.logs.get(date)?.version) delete state.picks[date]
+    // 지우고 다시 쓴 일지는 version이 같을 수 있어 updatedAt도 본다
+    const stamp = (logs, date) => { const log = logs.get(date); return log && `${log.version} ${log.updatedAt}` }
+    if (await load()) for (const date of Object.keys(state.picks)) if (stamp(before, date) !== stamp(read.value.logs, date)) delete state.picks[date]
     await loadLast()
   }
 
   function clearSource() {
     bytes = null
-    Object.assign(state, { text: '', source: '', encoding: '', hasFile: false, picks: {} })
+    Object.assign(state, { text: '', source: '', encoding: '', hasFile: false, fileName: '', picks: {} })
   }
 
   function commit() {
@@ -173,7 +182,7 @@ export function createImportSession({ client, owner, today, projects, projectsRe
   }
   function setText(value) {
     bytes = null
-    Object.assign(state, { text: value, encoding: '', hasFile: false })
+    Object.assign(state, { text: value, encoding: '', hasFile: false, fileName: '' })
   }
   function useDecoded(result) {
     if (result.error) { state.error = result.error; return false }
@@ -187,7 +196,10 @@ export function createImportSession({ client, owner, today, projects, projectsRe
     const who = owner()
     let data
     try { data = file.size > MAX_BYTES ? { byteLength: file.size } : await file.arrayBuffer() } catch { state.error = MESSAGES.fileFailed; return }
-    if (who === owner() && useDecoded(decodeText(data))) bytes = data
+    if (who === owner() && useDecoded(decodeText(data))) {
+      bytes = data
+      state.fileName = file.name
+    }
   }
   const setEncoding = (encoding) => { if (bytes && !locked.value) useDecoded(decodeText(bytes, encoding)) }
 
@@ -199,15 +211,13 @@ export function createImportSession({ client, owner, today, projects, projectsRe
   }
   const pick = (date, change) => { state.picks[date] = { ...state.picks[date], ...change } }
   const setChoice = (date, choice) => pick(date, { choice, selected: true })
-  function setSelected(date, on) {
-    const row = rows.value.find((one) => one.date === date)
-    pick(date, { selected: on, ...(on && row?.choice === 'keep' ? { choice: 'merge' } : {}) })
-  }
+  const select = (row, on) => pick(row.date, { selected: on, ...(on && row.choice === 'keep' ? { choice: 'merge' } : {}) })
+  const setSelected = (date, on) => select(rows.value.find((one) => one.date === date), on)
   function mergeAll() {
     for (const row of rows.value.filter((one) => one.existing && one.merged.kind !== 'same' && !one.empty && !one.merged.over.merge)) setChoice(row.date, 'merge')
   }
   function selectBackwards() {
-    for (const row of rows.value.filter((one) => one.day.backwards && !one.blocked)) setSelected(row.date, true)
+    for (const row of rows.value.filter((one) => one.day.backwards && !one.blocked)) select(row, true)
   }
 
   /** 확인을 받고 새 프로젝트를 만든 뒤 보낼 요청을 한 번 만든다. */
@@ -286,6 +296,7 @@ export function createImportSession({ client, owner, today, projects, projectsRe
     if (who !== owner()) return
     if (!agreed) { state.busy = ''; return }
     state.error = ''
+    let unknown = false
     try {
       const result = await client.undoImport()
       if (who !== owner()) return
@@ -294,7 +305,11 @@ export function createImportSession({ client, owner, today, projects, projectsRe
     } catch (error) {
       if (who !== owner()) return
       if (error?.status === 404) Object.assign(state, { error: MESSAGES.undoGone, done: null, last: null })
-      else state.error = MESSAGES.undoFailed
+      // 응답이 없거나 5xx면 서버가 되돌렸는지 모른다
+      else {
+        unknown = !error?.status || error.status >= 500
+        state.error = unknown ? MESSAGES.undoUnsure : MESSAGES.undoFailed
+      }
     }
     await reread()
     changed()
