@@ -828,6 +828,26 @@ class LoginSessionHttpTest {
         assertNull(again.setCookie(), "끝난 로그인에는 주지 않는다");
     }
 
+    /** 다른 요청이 그 로그인을 끝내는 동안 기다린 요청에는 표시를 주지 않는다. */
+    @Test void signingOutEverywhereNeedsALiveLoginOnceTheAccountIsFree() throws Exception {
+        for (String ending : List.of("UPDATE users SET auth_version=auth_version+1 WHERE id=?", "UPDATE refresh_token SET rev_utc=CURRENT_TIMESTAMP WHERE user_id=?")) {
+            var me = member();
+            var pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+            try {
+                var waiting = new TransactionTemplate(transactions).execute(status -> {
+                    jdbc.queryForList("SELECT id FROM users WHERE id=? FOR UPDATE", me.id());
+                    jdbc.update(ending, me.id());
+                    var started = pool.submit(() -> call(HttpMethod.DELETE, "/api/user/sessions", me.access(), null));
+                    try { Thread.sleep(500); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+                    return started;
+                });
+                var reply = waiting.get(20, java.util.concurrent.TimeUnit.SECONDS);
+                assertEquals(401, reply.status(), ending);
+                assertNull(reply.setCookie(), ending);
+            } finally { pool.shutdownNow(); }
+        }
+    }
+
     @Test void oneAddressIsAskedToWaitAfterFiftyFailedLogins() throws Exception {
         var me = member();
         for (int i = 0; i < 50; i++) assertEquals(401, login("nobody" + i + "@example.test", PASSWORD, null).status());
