@@ -359,3 +359,8 @@ test('포트폴리오 탭을 연 채 이 창으로 돌아오면 항목을 다시
   app.unmount()
   assert.equal(listeners.size, 0, '화면을 떠나면 듣지 않는다')
 })
+
+test('링크를 만든 뒤의 안내는 공개 범위마다 한 문장이다("링크"를 두 번 쓰지 않는다)', () => {
+  const panel = readFileSync(new URL('../src/components/PortfolioLinkPanel.vue', import.meta.url), 'utf8')
+  assert.match(panel, /<b>\{\{ created\.scope === 'link' \? tr\('공개 링크를 만들었어요\.'\) : tr\('전체 공개 링크를 만들었어요\.'\) \}\}<\/b>/)
+})

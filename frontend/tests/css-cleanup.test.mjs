@@ -131,3 +131,13 @@ test('IMP-039 (1)(2): 할 일 표식은 둥글림 없는 사각형이고 통계 
   // 도넛 조각 색은 세 화면이 함께 쓰는 곳에 있다(IMP-059 (11))
   assert.match(read('design-system/donut.mjs'), /건강: 'var\(--color-content-ochre\)'/)
 })
+
+test('옛 단추의 hover는 aria-disabled로 막은 단추에는 걸리지 않고, 작은 단추도 막힌 모양이 있다', () => {
+  const hovers = []
+  postcss.parse(read('design-system/components.css')).walkRules((rule) => {
+    hovers.push(...rule.selectors.filter((selector) => /^(\.primary|\.button-text|button\.review):hover/.test(selector.trim())))
+  })
+  assert.equal(hovers.length, 3)
+  for (const selector of hovers) assert.match(selector, /:not\(:disabled, \[aria-disabled='true'\]\)/, selector)
+  assert.match(read('design-system/components.css'), /button\.review:is\(:disabled, \[aria-disabled='true'\]\) \{ opacity: var\(--opacity-disabled\); cursor: not-allowed; \}/)
+})

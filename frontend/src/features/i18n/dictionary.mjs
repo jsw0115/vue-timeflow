@@ -260,7 +260,6 @@ export const EN = {
   "넣으면 받는 사람이 이 비밀번호를 알아야 볼 수 있어요. {min}~{max}자이고, 열 번 틀리면 링크가 잠겨요. 비밀번호는 링크와 다른 길로 알려 주세요.": "If you set one, people need this password to view the link. Use {min}–{max} characters. The link locks after 10 wrong tries. Share the password separately from the link.",
   "만드는 중": "Creating",
   "링크 만들기": "Create link",
-  "{scope} 링크를 만들었어요.": "Created a link ({scope}).",
   "이 주소는 지금만 보여요. 복사해 두세요.": "This address is shown only now. Copy it.",
   "공개 링크 주소": "Share link address",
   "주소 복사": "Copy address",
