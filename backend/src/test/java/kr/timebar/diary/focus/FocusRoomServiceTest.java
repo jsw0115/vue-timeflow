@@ -165,6 +165,37 @@ class FocusRoomServiceTest {
         fails(ErrorCode.FORBIDDEN, () -> service.current("a"));
     }
 
+    /** a와 b는 차단 관계, c는 무관하다. 누가 차단했든 두 사람은 서로의 줄과 인원 수에서 빠진다. */
+    @Test void blockedPeopleDoNotSeeOrCountEachOther() {
+        f.member(ROOM, "c");
+        var joined = new HashMap<String,String>();
+        for (String user : List.of("a", "b", "c")) joined.put(user, f.join(ROOM, user));
+        for (var block : List.of(List.of("a", "b"), List.of("b", "a"))) {
+            f.blocks.clear();
+            f.blocks.add(block);
+            for (var pair : List.of(List.of("a", "b"), List.of("b", "a"))) {
+                String me = pair.get(0), other = pair.get(1);
+                for (var seen : List.of(service.room(me, ROOM), service.put(me, ROOM, joined.get(me), true), service.put(me, ROOM, joined.get(me), false))) {
+                    assertEquals(2, seen.total());
+                    assertEquals(List.of(me, "c"), ids(seen));
+                    assertFalse(ids(seen).contains(other));
+                }
+            }
+            assertEquals(3, service.room("c", ROOM).total());
+        }
+    }
+
+    @Test void theListStopsAtOneHundredAfterFiltering() {
+        f.join(ROOM, "a");
+        for (int i = 0; i < 101; i++) f.join(ROOM, "p%03d".formatted(i));
+        f.blocks.add(List.of("a", "p000"));
+        var seen = service.room("a", ROOM);
+        assertEquals(101, seen.total());
+        assertEquals(100, seen.participants().size());
+        assertEquals("a", seen.participants().get(0).userId());
+        assertFalse(ids(seen).contains("p000"));
+    }
+
     @Test void aFailedSignalDoesNotFailTheRequest() {
         doThrow(new IllegalStateException("down")).when(f.redis).convertAndSend(anyString(), anyString());
         f.join(ROOM, "a");

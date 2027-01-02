@@ -26,6 +26,7 @@ public class FocusRoomService {
     public record FocusRoom(boolean joined, int total, List<Participant> participants) {}
 
     private static final String ROOM_ID = "[0-9A-HJKMNP-TV-Z]{26}";
+    private static final int LIST_LIMIT = 100;
 
     private final FocusStore store;
     private final ChatRepository chat;
@@ -86,7 +87,7 @@ public class FocusRoomService {
         return records.optional(user, FeatureType.ACTUAL_SESSION, recordingId).flatMap(row -> RecordingTime.focus(row, now));
     }
 
-    /** 모든 응답의 명단은 여기서만 만든다. */
+    /** 모든 응답의 명단은 여기서만 만든다. 거른 뒤에 세고, 정렬한 다음 자른다(설계 5.1-4, DEC-268-b). */
     private FocusRoom view(String viewer, String room, Map<String,String> members) {
         var entries = store.room(room);
         Instant now = clock.instant();
@@ -97,7 +98,7 @@ public class FocusRoomService {
         shown.sort(Comparator.<Participant,Boolean>comparing(p -> !p.userId().equals(viewer))
                 .thenComparing(p -> !"FOCUSING".equals(p.state()))
                 .thenComparing(Participant::nickname).thenComparing(Participant::userId));
-        return new FocusRoom(mine != null && mine.memberSince().equals(members.get(viewer)), shown.size(), List.copyOf(shown));
+        return new FocusRoom(mine != null && mine.memberSince().equals(members.get(viewer)), shown.size(), shown.stream().limit(LIST_LIMIT).toList());
     }
 
     private Optional<Participant> visible(String viewer, String user, FocusStore.Entry entry, Map<String,String> members, Instant now) {
@@ -105,6 +106,7 @@ public class FocusRoomService {
         String nickname;
         try { nickname = identity.requireActive(user).nickname(); }
         catch (ApiException unusable) { return Optional.empty(); }
+        if (!user.equals(viewer) && identity.blocked(viewer, user)) return Optional.empty();
         return focus(user, entry.recordingId(), now).map(time -> new Participant(user, nickname, time.state(), time.elapsedSeconds()));
     }
 }
