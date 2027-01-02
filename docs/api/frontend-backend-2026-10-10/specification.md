@@ -338,6 +338,59 @@ REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 �
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/admin/posts/community
+
+인증은 JWT + ADMIN이며 소스는 AdminPostController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | page | int | 아니오 | 0 |
+| query | size | int | 아니오 | 20 |
+
+새 커뮤니티 글(비공개 포함, 새것부터). ADMIN_OPS만. size는 1~100, 기본 20.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/admin/posts/community/{communityId}/{postId}
+
+인증은 JWT + ADMIN이며 소스는 AdminPostController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | communityId | String | 예 | 없음 |
+| path | postId | String | 예 | 없음 |
+| query | version | long | 예 | 없음 |
+
+글과 댓글·좋아요를 지운다. ADMIN_OPS만. 그 글의 대기 신고(댓글 신고 포함)를 함께 닫고 신고자와 작성자에게 알린다. 되돌릴 수 없다. 이미 지운 글은 404, 그 사이 바뀐 글은 409. 감사 로그 POST_REMOVE를 남긴다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/admin/posts/mentor
+
+인증은 JWT + ADMIN이며 소스는 AdminPostController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | page | int | 아니오 | 0 |
+| query | size | int | 아니오 | 20 |
+
+새 선배 팁·질문(새것부터, 작성자가 지운 글 제외). ADMIN_OPS만. 익명 글에는 작성자 칸이 없다. size는 1~100, 기본 20.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## DELETE /api/admin/posts/mentor/{id}
+
+인증은 JWT + ADMIN이며 소스는 AdminPostController.java다. 성공 HTTP는 204다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+| query | version | long | 예 | 없음 |
+
+선배 글을 숨긴다. ADMIN_OPS만. 글의 대기 신고를 함께 닫고 작성자와 신고자에게 알린다. 없으면 404, 이미 숨긴 글·그 사이 바뀐 글·신고된 내 글은 409. 감사 로그 POST_REMOVE를 남긴다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/admin/settings
 
 인증은 JWT + ADMIN이며 소스는 AdminController.java다. 성공 HTTP는 200다.

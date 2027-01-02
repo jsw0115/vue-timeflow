@@ -388,7 +388,12 @@ const mentorReply = object({
 }, ['id', 'kind', 'body', 'author', 'createdAt', 'edited', 'mine', 'accepted', 'helpfulCount', 'helped', 'version'])
 const mentorPost = object({ ...mentorPostItem, body: string(5000), version: integer(1), helped: boolean, replies: { type: 'array', items: mentorReply, description: '채택한 답변이 맨 앞, 나머지는 쓴 순서.' } }, [...Object.keys(mentorPostItem), 'body', 'version', 'helped', 'replies'])
 const mentorHelpful = object({ helpfulCount: integer(0), helped: boolean }, ['helpfulCount', 'helped'])
+// 관리자의 새 글 목록. 익명 선배 글에는 작성자 칸이 없다
+const adminPostCommon = { id: string(100), title: string(), body: string(5000), createdAt: instant, pendingReports: integer(0), version: integer(1) }
+const adminCommunityPost = object({ ...adminPostCommon, communityId: string(100), communityTitle: string(), visibility: choice('public', 'private'), authorId: string(36), authorName: string(80), hiddenAt: instantOrNull, commentCount: integer(0) }, [...Object.keys(adminPostCommon), 'communityId', 'communityTitle', 'visibility', 'authorId', 'authorName', 'hiddenAt', 'commentCount'])
+const adminMentorPost = object({ ...adminPostCommon, kind: choice('TIP', 'QUESTION'), status: choice('VISIBLE', 'HIDDEN'), anonymous: boolean, authorId: string(36), authorName: string(80) }, [...Object.keys(adminPostCommon), 'kind', 'status', 'anonymous'])
 const responseOverrides = {
+  'GET /api/admin/posts/community': pageOf(adminCommunityPost), 'GET /api/admin/posts/mentor': pageOf(adminMentorPost),
   'GET /api/admin/tickets': array(ref('AdminTicket')), 'PUT /api/admin/tickets/{id}': ref('AdminTicket'),
   'GET /api/support/tickets': pageOf(ref('SupportTicket')), 'POST /api/support/tickets': ref('SupportTicket'),
   'PUT /api/mentor/helpful/{kind}/{id}': mentorHelpful, 'DELETE /api/mentor/helpful/{kind}/{id}': mentorHelpful,
@@ -533,6 +538,10 @@ const operationNotes = {
   'DELETE /api/mentor/helpful/{kind}/{id}': '내 도움됐어요를 되돌린다. 남긴 적이 없어도 200이고 대상 검사는 PUT과 같다.',
   'GET /api/mentor/questions/similar': 'title에 든 2자 이상 낱말(서로 다른 앞의 다섯 개)이 제목에 많이 들어간 순, 같으면 최신순으로 다섯 건까지. 보이는 질문만 나오고 지운 질문은 빠진다. 맞는 낱말이 없으면 빈 목록이다.',
   'POST /api/mentor/reports': '선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 모르는 사유·종류는 400, 정지 계정은 403.',
+  'GET /api/admin/posts/community': '새 커뮤니티 글(비공개 포함, 새것부터). ADMIN_OPS만. size는 1~100, 기본 20.',
+  'DELETE /api/admin/posts/community/{communityId}/{postId}': '글과 댓글·좋아요를 지운다. ADMIN_OPS만. 그 글의 대기 신고(댓글 신고 포함)를 함께 닫고 신고자와 작성자에게 알린다. 되돌릴 수 없다. 이미 지운 글은 404, 그 사이 바뀐 글은 409. 감사 로그 POST_REMOVE를 남긴다.',
+  'GET /api/admin/posts/mentor': '새 선배 팁·질문(새것부터, 작성자가 지운 글 제외). ADMIN_OPS만. 익명 글에는 작성자 칸이 없다. size는 1~100, 기본 20.',
+  'DELETE /api/admin/posts/mentor/{id}': '선배 글을 숨긴다. ADMIN_OPS만. 글의 대기 신고를 함께 닫고 작성자와 신고자에게 알린다. 없으면 404, 이미 숨긴 글·그 사이 바뀐 글·신고된 내 글은 409. 감사 로그 POST_REMOVE를 남긴다.',
   'GET /api/admin/mentor/reports': '대기 중인 선배 신고(오래된 순). ADMIN_OPS만. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.',
   'POST /api/admin/mentor/reports/{id}/author': '익명 글의 작성자 확인. ADMIN_OPS만. 감사 로그 MENTOR_ANON_AUTHOR_VIEW(대상은 글·답글 ID)를 남긴다. 익명이 아니거나 처리한 신고, 자료를 지운 글은 409.',
   'PUT /api/admin/mentor/reports/{id}': '신고 처리. ADMIN_OPS만. HIDE(채택한 답변이면 채택을 푼다. 작성자가 지운 글도 숨겨 답변·댓글까지 안 보인다. 지운 답글은 그대로)·IGNORE·WARN(작성자에게 알림)·REVOKE(숨기고 선배 자격 해제). HIDE로 숨겼거나 REVOKE하면 작성자에게 알린다. 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다(대상이 지워졌으면 이미 지워졌다고 알린다). 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.',
