@@ -351,3 +351,21 @@ test('다이어리: 다시 채울 글이 계정에 이미 있으면 저장된 �
   await login()
   assert.deepEqual([vm.entryTitle, vm.body, vm.base.version, vm.isDirty, vm.keptDraft.restored.value, keys()], ['어제', '고친 글', 4, false, false, []])
 })
+
+test('다이어리: Enter를 누르지 않은 태그도 저장하지 않은 입력이라 떠날 때 묻고, 저장과 보관에 들어간다(IMP-081 ⑪)', async () => {
+  server.lists = { [DIARIES]: [diaryRow()] }
+  await login()
+  let screen = await openDiary('?id=d1')
+  screen.vm.tagInput = ' 저녁 '
+  assert.deepEqual([screen.vm.isDirty, screen.blocksUnload(), await screen.go('/more')], [true, true, true])
+  await screen.vm.save()
+  assert.deepEqual([server.lists[DIARIES][0].tags, [...screen.vm.tags], screen.vm.tagInput, screen.vm.isDirty], [['산책', '저녁'], ['산책', '저녁'], '', false])
+  screen.vm.tagInput = '산책'
+  assert.equal(screen.vm.isDirty, false, '이미 있는 태그는 더할 것이 없다')
+  screen.vm.tagInput = '아침'
+  await expire()
+  assert.deepEqual([screen.vm.tagInput, entries()[0].data.tags], ['', ['산책', '저녁', '아침']])
+  refresh(); await login()
+  screen = await openDiary('?id=d1')
+  assert.deepEqual([[...screen.vm.tags], screen.vm.tagInput, screen.vm.isDirty], [['산책', '저녁', '아침'], '', true])
+})

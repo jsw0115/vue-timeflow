@@ -45,7 +45,12 @@ const TEMPLATES = [
   { label: '감사 일기', text: '오늘 감사한 일 세 가지\n1. \n2. \n3. ' },
 ]
 
-const isDirty = computed(() => entryTitle.value !== saved.value.title || entryDate.value !== saved.value.date || body.value !== saved.value.body || mood.value !== saved.value.mood || JSON.stringify(tags.value) !== JSON.stringify(saved.value.tags))
+// Enter를 누르지 않고 칸에 적어 둔 태그도 저장하지 않은 입력이고 저장에 넣는다(IMP-081 ⑪)
+function withPending() {
+  const value = tagInput.value.trim()
+  return value && !tags.value.includes(value) ? [...tags.value, value] : [...tags.value]
+}
+const isDirty = computed(() => entryTitle.value !== saved.value.title || entryDate.value !== saved.value.date || body.value !== saved.value.body || mood.value !== saved.value.mood || JSON.stringify(withPending()) !== JSON.stringify(saved.value.tags))
 // 뒤로 가기나 새로 고침에 쓰던 글이 사라지지 않게 떠나기 전에 묻는다. 이 창에서 로그아웃해 떠날 때와 만료 때 보관한 글만 묻지 않고, 보관하지 못했거나 그 뒤에 적은 글은 화면에 남아 있어 묻는다
 // ownSignOut은 계정이 바뀌는 순간에만 켜져 있어 그때 적어 둔다
 let signedOut = false
@@ -80,12 +85,13 @@ const saving = createSaveState({ fields: { title: ['title', '제목'], date: ['d
 const conflict = ref(null)
 // 새 글의 결과를 모르면 처음 키와 본문을 기억했다가 먼저 다시 보낸다
 const sender = createSender(diaryStore)
-const typed = () => ({ title: entryTitle.value, date: entryDate.value, body: body.value, tags: [...tags.value], mood: mood.value })
+const typed = () => ({ title: entryTitle.value, date: entryDate.value, body: body.value, tags: withPending(), mood: mood.value })
 const values = () => ({ ...typed(), title: entryTitle.value.trim() })
 // 화면의 글이 다른 것으로 바뀐 횟수. 저장하는 사이 바뀌었으면 결과를 지금 글에 붙이지 않는다
 let visit = 0
 async function save() {
   if (saving.state.status === 'saving' || !isDirty.value || !entryTitle.value.trim() || !entryDate.value) return
+  addTag()
   const payload = values(), opened = base.value, slot = keptDraft.slot.value, mine = visit
   conflict.value = null
   const finish = keptDraft.begin(opened ? null : sender.pending(slot, payload))
@@ -137,6 +143,7 @@ function put(entry) {
   entryTitle.value = entry?.title ?? ''
   body.value = entry?.body ?? ''
   tags.value = [...(entry?.tags ?? [])]
+  tagInput.value = ''
   mood.value = moodCode(entry?.mood) ?? 'calm'
   saved.value = typed()
 }
@@ -178,6 +185,7 @@ const keptDraft = useKeptDraft('diary', {
     entryDate.value = entry.data.date
     body.value = entry.data.body
     tags.value = entry.data.tags
+    tagInput.value = ''
     mood.value = entry.data.mood
     if (entry.sent) sender.restore(slot, entry.sent)
     return true
@@ -222,8 +230,7 @@ async function insertTemplate(text) {
 }
 
 function addTag() {
-  const value = tagInput.value.trim()
-  if (value && !tags.value.includes(value)) tags.value.push(value)
+  tags.value = withPending()
   tagInput.value = ''
 }
 function removeTag(tag) {
