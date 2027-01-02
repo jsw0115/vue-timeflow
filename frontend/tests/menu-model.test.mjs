@@ -115,7 +115,7 @@ test('숨긴 화면 딥링크: 안내와 돌아가기 링크, 아닌 화면은 �
   assert.doesNotMatch(await render('shell/HiddenScreenNotice.vue', { path: '/tasks' }), /준비 중/)
   // 앱 셸 본문(main-content) 안에서 화면(router-view)보다 위에 둔다. 앞쪽 bare 레이아웃의 router-view와 헷갈리지 않게 본문부터 자른다
   // (T4c: /chat 안내 문단을 지워 router-view의 v-else가 없어졌다)
-  const shell = read('App.vue').slice(read('App.vue').indexOf('id="main-content"'))
+  const shell = read('App.vue').slice(read('App.vue').indexOf('class="app-shell"'))
   assert.ok(shell.indexOf('<HiddenScreenNotice') > 0)
   assert.ok(shell.indexOf('<router-view') > 0)
   assert.ok(shell.indexOf('<HiddenScreenNotice') < shell.indexOf('<router-view'))
