@@ -1,6 +1,9 @@
 // 로그인 전에 이 브라우저에 남긴 기록을 계정으로 옮기는 흐름을 검사한다(PR-07 3단계, UF-86, UT-128~UT-130, Q-11·Q-13).
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { reactive, ref } from 'vue'
 import { createTaskStore } from '../src/features/records/taskStore.mjs'
 import { createLocalMigration, isDemoRecord } from '../src/features/records/localMigration.mjs'
@@ -263,22 +266,75 @@ test('서버가 받지 않은 기록이면 연결 문제라고 하지 않고 이
   assert.equal(migration.state.reason, '')
 })
 
-test('"나중에"는 앱을 다시 켜도 남고, 켤 때 로그인 정보를 아직 읽지 못해도 지우지 않는다', async () => {
-  const before = { local: globalThis.localStorage, session: globalThis.sessionStorage }
-  const put = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
-  put('localStorage', memoryStorage())
-  put('sessionStorage', memoryStorage())
-  const owner = ref(ME), stores = []
-  const start = () => { const tasks = createTaskStore({ local: ref([{ id: 4, title: '보관', category: '개인', done: false }]), request: fakeServer().request, owner: () => owner.value }); const migration = createLocalMigration({ owner: () => owner.value, entries: [tasks.migrationEntry({ label: '할 일', seeds: SEEDS })] }); stores.push(tasks, migration); return migration }
-  try {
-    const first = start(); await settle(); first.dismiss()
-    // 앱을 껐다 켜면 탭 저장소는 비고, 로그인 정보는 조금 뒤에 온다
-    first.stop(); put('sessionStorage', memoryStorage()); owner.value = ''
-    const again = start(); await settle()
-    owner.value = ME; await settle()
-    assert.equal(again.visible.value, false)
-  } finally {
-    stores.forEach((store) => store.stop())
-    put('localStorage', before.local); put('sessionStorage', before.session)
-  }
+/* ---------- "나중에"는 로그인이 남는 곳에 맞춰 기억한다(DEC-483) ---------- */
+const DISMISSED = 'timeflow.migration.dismissed.v1'
+// 켤 때마다 모듈을 새 폴더에 복사해 불러온다(session-app 시험과 같은 방식). node_modules 안이라 vue는 같은 것을 쓴다
+const box = mkdtempSync(fileURLToPath(new URL('../node_modules/.local-migration-', import.meta.url)))
+writeFileSync(path.join(box, 'package.json'), '{"type":"module"}')
+after(() => rmSync(box, { recursive: true, force: true }))
+let opened = 0
+/** 탭이나 앱을 새로 연다. 탭 저장소는 비고 기기 저장소(disk)만 남는다. main.js처럼 옮기기를 먼저 만들고 로그인을 되살린다. */
+async function open({ disk, native = false, saved }) {
+  const tab = memoryStorage()
+  const given = { sessionStorage: tab, localStorage: disk, BroadcastChannel: undefined, Capacitor: native ? { isNativePlatform: () => true } : undefined, timeflowDesktop: saved && { readLogin: async () => saved, writeLogin: async () => {} } }
+  for (const [name, value] of Object.entries(given)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+  const copy = path.join(box, String(++opened)), src = (file) => fileURLToPath(new URL('../src/features/' + file, import.meta.url))
+  cpSync(src('auth'), path.join(copy, 'auth'), { recursive: true })
+  for (const file of ['localMigration.mjs', 'recordClient.mjs']) cpSync(src('records/' + file), path.join(copy, 'records', file))
+  const load = (file) => import(pathToFileURL(path.join(copy, file)))
+  const auth = await load('auth/session.js')
+  const migration = (await load('records/localMigration.mjs')).createLocalMigration({ entries: [{ kind: 'task', label: '할 일', local: ref([{ id: 4 }]), seeds: [], fields: [], adopt: async () => {} }] })
+  if (saved) await new Promise((drawn) => auth.drawSignedIn(drawn))
+  const signIn = async (userId) => { auth.session.userId = userId; await settle() }
+  await settle()
+  return { auth, migration, signIn, tab }
+}
+const restoreGlobals = (t) => {
+  const names = ['sessionStorage', 'localStorage', 'BroadcastChannel', 'Capacitor', 'timeflowDesktop'], before = names.map((name) => Object.getOwnPropertyDescriptor(globalThis, name))
+  t.after(() => names.forEach((name, i) => { delete globalThis[name]; if (before[i]) Object.defineProperty(globalThis, name, before[i]) }))
+}
+
+test('웹: "나중에"는 이 탭에서만 기억해, 탭을 새로 열어 로그인하면 다시 묻는다', async (t) => {
+  restoreGlobals(t)
+  const disk = memoryStorage(), first = await open({ disk })
+  await first.signIn(ME)
+  first.migration.dismiss()
+  assert.deepEqual([first.migration.visible.value, first.tab.getItem(DISMISSED), disk.getItem(DISMISSED)], [false, ME, null])
+  first.migration.stop()
+  const next = await open({ disk })
+  await next.signIn(ME)
+  assert.equal(next.migration.visible.value, true)
+  next.migration.stop()
 })
+
+test('앱: "나중에"는 다시 켜도 남고, 로그아웃하면 지워 다음 로그인 때 다시 묻는다', async (t) => {
+  restoreGlobals(t)
+  const disk = memoryStorage(), first = await open({ disk, native: true })
+  await first.signIn(ME)
+  first.migration.dismiss()
+  first.migration.stop()
+  // 로그인 정보는 옮기기를 만든 뒤에 온다
+  const again = await open({ disk, native: true })
+  await again.signIn(ME)
+  assert.deepEqual([again.migration.visible.value, again.tab.getItem(DISMISSED)], [false, null])
+  await again.signIn('')
+  assert.equal(disk.getItem(DISMISSED), null)
+  await again.signIn(ME)
+  assert.equal(again.migration.visible.value, true)
+  again.migration.stop()
+})
+
+for (const keeps of [true, false]) {
+  test(`데스크톱: 로그인을 ${keeps ? '저장하면 다시 켜도 묻지 않는다' : '저장하지 못하면 다시 켰을 때 묻는다'}`, async (t) => {
+    restoreGlobals(t)
+    const disk = memoryStorage(), saved = { value: JSON.stringify({ userId: ME, accessToken: 'a', refreshToken: 'r' }), keeps }
+    const first = await open({ disk, saved })
+    assert.deepEqual([first.auth.keepsLogin, first.migration.visible.value], [keeps, true])
+    first.migration.dismiss()
+    assert.equal(disk.getItem(DISMISSED), keeps ? ME : null)
+    first.migration.stop()
+    const again = await open({ disk, saved })
+    assert.equal(again.migration.visible.value, !keeps)
+    again.migration.stop()
+  })
+}
