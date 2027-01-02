@@ -4,7 +4,7 @@
 
 ## 배포 조건
 
-아래 문구가 설명하는 기능(업무 기록의 공수 계산표·인수인계 문서, 버그 제보에 함께 보내는 정보와 첨부, 로그인 목록, 2단계 인증, 만료 때 입력 보관)은 v2.7을 싣기 전에 배포하지 않는다. 코드는 예정 판과 날짜에 따른 자동 전환을 지원하지 않으므로, 시행일에 [아래 파일](#시행일에-고칠-곳)을 한 번에 고쳐 배포한다.
+아래 문구가 설명하는 기능(업무 기록의 공수 계산표·인수인계 문서, 버그 제보에 함께 보내는 정보와 첨부, 로그인 목록, 2단계 인증, 만료 때 입력 보관, 비밀번호 재설정 코드와 임시 비밀번호)은 v2.7을 싣기 전에 배포하지 않는다. 코드는 예정 판과 날짜에 따른 자동 전환을 지원하지 않으므로, 시행일에 [아래 파일](#시행일에-고칠-곳)을 한 번에 고쳐 배포한다.
 
 ## 바꾸는 문장
 
@@ -41,6 +41,12 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 > 2단계 인증을 켜거나 끌 때, 인증 앱을 바꾸거나 복구 코드를 다시 받을 때, 코드를 여러 번 틀려 막힐 때, 관리자가 2단계 인증을 초기화할 때: 그 일의 종류, 계정 번호(초기화는 처리한 관리자의 계정 번호 포함), 시각(운영 기록)
 
 > When you turn two-factor authentication on or off, change the authenticator app, get new recovery codes, or are blocked after repeated wrong codes, and when an administrator resets your two-factor authentication: the kind of event, your account number (for a reset, also the account number of the administrator), and the time (operation records)
+
+더함(**사용자 승인 전**)
+
+> 비밀번호 재설정 코드와 임시 비밀번호는 되돌릴 수 없는 값으로 저장하고, 본인 확인 요청의 메일은 운영자가 받습니다.
+
+> Password reset codes and temporary passwords are stored as one-way values, and the operator receives the email you send to verify your identity.
 
 ### 2. 개인정보의 수집 및 이용 목적
 
@@ -92,6 +98,12 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 > Bug report screenshots can be viewed only by operations administrators and super administrators, and each view is logged.
 
+더함
+
+> 비밀번호를 잃은 계정을 복구할 때, 본인 확인을 위해 최고 관리자가 그 계정의 마지막 로그인 시각과 로그인한 기기 목록(기기·브라우저 종류와 시각)을 봅니다.
+
+> When we recover an account whose password was lost, a super administrator views that account's last login time and the list of logged-in devices (kind of device and browser, and times) to verify the owner's identity.
+
 ### 6. 이용자의 기기에 저장하는 정보
 
 v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더한다.
@@ -120,9 +132,9 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 
 개정 이력 맨 앞에 더함
 
-> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간 추가
+> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간, 비밀번호 재설정 코드와 임시 비밀번호의 저장, 계정 복구 때의 본인 확인 추가
 
-> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, and the retention period of the login cookie
+> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, the retention period of the login cookie, how password reset codes and temporary passwords are stored, and identity checks during account recovery
 
 ## 시행일에 고칠 곳
 

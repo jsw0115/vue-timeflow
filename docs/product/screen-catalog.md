@@ -32,7 +32,7 @@
 | `/admin/stats` | 관리자 통계 | [AdminStatsView](../../frontend/src/views/admin/AdminStatsView.vue) | 관리자 셸·서버 ADMIN·운영 프록시 확인 |
 | `/auth/login` | 로그인 | [LoginView](../../frontend/src/views/auth/LoginView.vue) | 가입·로그인 서버 연결과 화면별 실제 저장 확인 |
 | `/auth/onboarding` | 온보딩 | [OnboardingView](../../frontend/src/views/auth/OnboardingView.vue) | 가입·로그인 서버 연결과 화면별 실제 저장 확인 |
-| `/auth/reset-password` | 비밀번호 재설정 | [PasswordResetView](../../frontend/src/views/auth/PasswordResetView.vue) | 화면 존재와 제공자 실행 가능 여부 구분 |
+| `/auth/reset-password` | 비밀번호 재설정 | [PasswordResetView](../../frontend/src/views/auth/PasswordResetView.vue) | 재설정 코드로 바꾸기는 서버 연결. 메일은 보내지 않음. 운영자 연락처 빌드 값이 없을 때의 안내도 확인 |
 | `/auth/signup` | 회원가입 | [SignupView](../../frontend/src/features/auth/views/SignupView.vue) | 가입·로그인 서버 연결과 화면별 실제 저장 확인 |
 | `/auth/social` | 소셜 로그인 연동 | [SocialLoginView](../../frontend/src/views/auth/SocialLoginView.vue) | 화면 존재와 제공자 실행 가능 여부 구분 |
 | `/calendar` | 캘린더 | [CalendarView](../../frontend/src/views/home/CalendarView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
