@@ -312,7 +312,7 @@ DESIGN.md에서 바꿔야 하는 곳(사실: 2026-12-18 기준 785줄의 줄 번
 - **목표.** 개편 중 남겨 둔 별칭과 죽은 코드를 지운다.
 - **범위(파일).**
   - 죽은 CSS: `styles.css`의 `.side-panel`·`.confirm-card`·`.subrow`·`.switch` 등(D4).
-  - 고아 뷰: `views/chat/ChatListView.vue`, `features/chat/views/ChatInbox.vue`, `views/settings/SettingsMenu.vue`(D2).
+  - 고아 뷰: `views/chat/ChatListView.vue`, `features/chat/views/ChatInbox.vue`, `views/settings/SettingsMenu.vue`(2027-01-02 삭제)(D2).
   - 기획 미리보기 계층: `components/patterns/Pattern*.vue` 12개, `ScreenDetail`, `ScreenDirectory`, `data/screens.js`(D1). 관리자 셸의 `/sitemap`·`/screens/:id`가 쓰므로 관리자 개편(D15, 사용자 화면 개편 뒤) 때 판단.
   - 인라인 스타일 589건, 클래스 별칭, 옛 `--color-*`·`--space-*` 별칭, 글리프·이모지 아이콘.
   - 내부 기획 코드 노출(D5)과 하루 모드 잔여 문구(D6).
