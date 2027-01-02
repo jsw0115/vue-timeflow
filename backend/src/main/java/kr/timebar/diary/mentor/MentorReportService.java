@@ -174,22 +174,49 @@ public class MentorReportService {
         if (action.equals("REVOKE")) reviews.revoke(authorId, reportId);
         if (action.equals("WARN")) MentorNotices.send(store, authorId, "신고가 들어온 내 글이나 프로필을 확인한 운영자가 경고했어요. 글쓰기 규칙을 지켜 주세요.", "/mentors");
         // 가리거나 해제한 사실은 쓴 사람에게도 알린다(정보통신망법 제44조의2 제2항). 누가 신고했는지는 알리지 않는다
-        if (!authorId.isEmpty() && (hidden || action.equals("REVOKE")))
-            MentorNotices.send(store, authorId, "운영 기준에 맞지 않아 " + (!action.equals("REVOKE") ? "내 선배 글이나 프로필을 숨겼어요."
-                : hidden ? "내 선배 글이나 프로필을 숨기고 선배 자격을 해제했어요." : "선배 자격을 해제했어요.") + " 이의가 있으면 문의로 알려 주세요.", "/settings/support");
+        if (!authorId.isEmpty() && action.equals("REVOKE"))
+            MentorNotices.send(store, authorId, "운영 기준에 맞지 않아 " + (hidden ? "내 선배 글이나 프로필을 숨기고 선배 자격을 해제했어요." : "선배 자격을 해제했어요.")
+                + " 이의가 있으면 문의로 알려 주세요.", "/settings/support");
+        else if (!authorId.isEmpty() && hidden) tellHidden(authorId);
 
         // 신고자에게는 바뀐 행 수가 아니라 대상의 상태를 말한다. 지운 질문을 가리면 남은 답변이 가려지므로 조치한 것이다
         boolean gone = !target.hidden() && (target.purged() || target.deleted() && !(hides && report.targetKind().equals("POST")));
         String result = gone ? "신고한 내용은 이미 지워졌어요."
             : action.equals("IGNORE") && !target.hidden() ? "신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요." : "신고한 내용을 확인하고 조치했어요.";
-        var now = MentorStore.utc(Instant.now());
-        // 잠근 뒤에 들어온 신고는 대기로 남긴다. 조건으로 닫으면 그 신고자는 결과를 못 받는다
-        for (var row : waiting) {
-            jdbc.update("UPDATE mentor_report SET status = 'DONE', handler_id = ?, action = ?, handled_at = ? WHERE id = ?", me, action, now, row.get("id"));
-            MentorNotices.send(store, (String) row.get("reporter_id"), result, "/mentors");
-        }
+        close(waiting, action, result);
         admin.audit("MENTOR_REPORT", reportId, Map.of("action", action));
         return Map.of("id", reportId, "action", action);
+    }
+
+    /** 새 글 목록에서 선배 글을 숨긴다. 그 글의 대기 신고를 함께 닫고 작성자와 신고자에게 알린다. 거절은 모두 쓰기 전에 한다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void removePost(String postId, long version) {
+        String authorId = lockAccounts(target(new Report("", "POST", postId, "", null, Instant.EPOCH, true)));
+        admin.require(OPS);
+        var waiting = jdbc.queryForList("SELECT id, reporter_id FROM mentor_report WHERE target_kind = 'POST' AND target_id = ? AND status = 'PENDING' ORDER BY id FOR UPDATE", postId);
+        var post = jdbc.queryForList("SELECT id, status, version FROM mentor_post WHERE id = ? FOR UPDATE", postId)
+            .stream().findFirst().orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        if (List.of("HIDDEN", "DELETED").contains((String) post.get("status"))) throw new ApiException(ErrorCode.CONFLICT, "이미 숨기거나 지운 글이에요.");
+        if (((Number) post.get("version")).longValue() != version) throw new ApiException(ErrorCode.CONFLICT);
+        if (!waiting.isEmpty() && CurrentUser.id().equals(authorId)) throw new ApiException(ErrorCode.CONFLICT, "내 글의 신고는 직접 처리할 수 없어요.");
+        String id = (String) post.get("id"); // 경로의 글자는 대소문자가 다를 수 있다
+        jdbc.update("UPDATE mentor_post SET status = 'HIDDEN', version = version + 1 WHERE id = ?", id);
+        if (!authorId.isEmpty()) tellHidden(authorId);
+        close(waiting, "HIDE", "신고한 내용을 확인하고 조치했어요.");
+        admin.audit("POST_REMOVE", id, Map.of("kind", "MENTOR", "id", id));
+    }
+
+    private void tellHidden(String authorId) {
+        MentorNotices.send(store, authorId, "운영 기준에 맞지 않아 내 선배 글이나 프로필을 숨겼어요. 이의가 있으면 문의로 알려 주세요.", "/settings/support");
+    }
+
+    /** 잠근 대기 신고를 닫고 신고자마다 결과를 알린다. 잠근 뒤에 들어온 신고는 대기로 남긴다(조건으로 닫으면 그 신고자는 결과를 못 받는다). */
+    private void close(List<Map<String, Object>> waiting, String action, String result) {
+        var now = MentorStore.utc(Instant.now());
+        for (var row : waiting) {
+            jdbc.update("UPDATE mentor_report SET status = 'DONE', handler_id = ?, action = ?, handled_at = ? WHERE id = ?", CurrentUser.id(), action, now, row.get("id"));
+            MentorNotices.send(store, (String) row.get("reporter_id"), result, "/mentors");
+        }
     }
 
     /** 이름이 보이는 글·답글·프로필이 받은 신고 수(상태와 상관없이). 익명의 판단은 {@link MentorContentService#anonymous}와 같다. */

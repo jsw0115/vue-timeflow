@@ -113,6 +113,16 @@ public class FeatureStore {
         return where.toString();
     }
 
+    /** 주인과 관계없이 한 종류를 새것부터 한 쪽만 읽는다. 항목마다 ownerId를 붙인다. */
+    @Transactional(readOnly = true)
+    public FeaturePage newest(FeatureType type, int page, int size) {
+        FeaturePage.check(page, size);
+        var items = jdbc.query("SELECT * FROM feature_record WHERE kind=?" + ORDER + " LIMIT ? OFFSET ?", (rs, index) -> {
+            var data = row(rs, index); data.put("ownerId", rs.getString("owner_id")); return data;
+        }, type.name(), size, (long) page * size);
+        return new FeaturePage(items, page, size, count(type));
+    }
+
     @Transactional(readOnly = true)
     public long count(FeatureType type) { return jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE kind=?", Long.class, type.name()); }
 

@@ -316,13 +316,19 @@ public class AdminService {
             var waiting = new LinkedHashMap<>(report); waiting.put("hiddenAt", hidden.since()); return waiting;
         }
         // 지운 사실은 쓴 사람에게, 결과는 신고한 사람에게 바로 알린다(정보통신망법 제44조의2 제2항). 누가 신고했는지는 알리지 않는다
-        if (body.get("action").equals("REMOVE")) social.removeReported(community, postId, comment).ifPresent(author -> tell(author, "운영 기준에 맞지 않아 내 글이나 댓글을 지웠어요. 이의가 있으면 문의로 알려 주세요."));
+        if (body.get("action").equals("REMOVE")) social.removeReported(community, postId, comment).ifPresent(this::tellRemoved);
         else if (post) social.hideReported(community, postId, comment, false);
-        var data = FeatureStore.payload(report); data.put("decision", body.get("action")); data.put("decidedBy", CurrentUser.id());
-        var row = store.replace(user, FeatureType.MODERATION, id, FeatureInput.version(body), data);
-        social.notify(user, "커뮤니티", body.get("action").equals("IGNORE") ? "신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요." : "신고한 내용을 확인하고 조치했어요.", "/community");
+        var row = closeReport(user, report, body.get("action").toString());
         audit("MODERATION", id, Map.of("action", body.get("action"))); return row;
     }
+    /** 신고를 결정으로 닫고 신고자에게 결과를 알린다. 신고 행은 부르는 쪽이 먼저 잠근다. 신고 처리와 새 글 지우기가 함께 쓴다. */
+    Map<String,Object> closeReport(String reporter, Map<String,Object> report, String decision) {
+        var data = FeatureStore.payload(report); data.put("decision", decision); data.put("decidedBy", CurrentUser.id());
+        var row = store.replace(reporter, FeatureType.MODERATION, report.get("id").toString(), ((Number) report.get("version")).longValue(), data);
+        social.notify(reporter, "커뮤니티", decision.equals("IGNORE") ? "신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요." : "신고한 내용을 확인하고 조치했어요.", "/community");
+        return row;
+    }
+    void tellRemoved(String author) { tell(author, "운영 기준에 맞지 않아 내 글이나 댓글을 지웠어요. 이의가 있으면 문의로 알려 주세요."); }
     private void tell(String author, String title) { if (users.findById(author).isPresent()) social.notify(author, "커뮤니티", title, "/settings/support"); }
     private void revoke(UserEntity account) { tokens.revokeAllActiveByUserId(account.getId(), LocalDateTime.now(ZoneOffset.UTC)); }
     private UserEntity account(String id) { return users.findById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
@@ -343,7 +349,7 @@ public class AdminService {
         return rows;
     }
     /** 관리자 자신의 행을 잠그고 로그인이 살아 있는지 본다. 기록을 바꾸는 쓰기의 첫 줄이다. */
-    private UserEntity requireLiveActor() {
+    UserEntity requireLiveActor() {
         var actor = locked(CurrentUser.id());
         requireLiveActor(actor);
         return actor;
