@@ -91,7 +91,7 @@ test('요청 중 다른 커뮤니티·그룹으로 옮기면 늦은 결과·오�
     for (const moved of [true, false]) {
       const id = ref('A'), busy = ref(''), notice = ref(''), error = ref('')
       const request = async () => { if (moved) id.value = 'B'; if (fails) throw new Error('x') }
-      const invite = extract(MEMBERS, 'invite', { busy, notice, error, id, tr: (t) => t, communityClient: { invite: request }, communityErrorText: () => '오류' })
+      const invite = extract(MEMBERS, 'invite', { restricted: ref(false), busy, notice, error, id, tr: (t) => t, communityClient: { invite: request }, communityErrorText: () => '오류' })
       await invite({ id: 'u1', nickname: '민' })
       assert.deepEqual([!!notice.value, !!error.value, busy.value], [!moved && !fails, !moved && fails, ''], `초대 ${fails} ${moved}`)
 
@@ -105,7 +105,7 @@ test('요청 중 다른 커뮤니티·그룹으로 옮기면 늦은 결과·오�
 
 test('다른 요청이 도는 동안에는 초대·찾기 창을 열 수 없다(열리면 그 요청에 얽힌다)', () => {
   for (const [file, open] of [[MEMBERS, 'openInvite'], [FRIENDS, 'openFinder'], [GROUP, 'openInvite']]) {
-    assert.match(read(file), new RegExp(`<button type="button" class="primary" :disabled="!!busy" @click="${open}">`), file)
+    assert.match(read(file), new RegExp(`<button type="button" class="primary"(?: v-bind="blocked")? :disabled="!!busy" @click="${open}">`), file)
   }
 })
 
@@ -123,7 +123,7 @@ test('커뮤니티 만들기: 쓴 것이 있으면 닫기 전에 묻고, 만드�
   assert.deepEqual(sent, ['discard', 'close'])
   const footer = footerOf(block(CREATE))
   assert.match(footer, /:disabled="busy" @click="close"/)
-  assert.match(footer, /<TbButton v-if="session\.userId" variant="primary" type="submit" :form="modalFormId1" :disabled="Boolean\(error\)" :loading="busy">/)
+  assert.match(footer, /<TbButton v-if="session\.userId" variant="primary" type="submit" :form="modalFormId1" :disabled="Boolean\(error\) \|\| restricted" v-bind="blocked" :loading="busy">/)
   assert.match(bodyOf(block(CREATE)), /<form v-else @submit\.prevent="create" :id="modalFormId1">/)
 })
 
@@ -131,7 +131,7 @@ test('커뮤니티 만들기: 성공하면 만드는 중이어도 창을 닫고 
   for (const fails of [false, true]) {
     const sent = [], went = []
     const state = {
-      session: { userId: 'u1' }, keptDraft: { send: (task) => task() },
+      restricted: ref(false), session: { userId: 'u1' }, keptDraft: { send: (task) => task() },
       error: ref(''), busy: ref(false), saveError: ref(''), communityErrorText: () => '오류', emit: (name) => sent.push(name), router: { push: (to) => went.push(to) },
       draft: ref({ title: '러닝', intro: '', category: '운동', capacity: 50, deadline: '', visibility: 'public', joinPolicy: 'approval' }),
       communityClient: { create: async () => { if (fails) throw new Error('x'); return { id: 'c1' } } },
