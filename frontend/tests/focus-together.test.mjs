@@ -107,6 +107,9 @@ async function card(t, { hold = [], joined = null, people = { r1: [person('민�
   await flush()
   const h2 = {
     server, started, root: app.root, text: app.text,
+    // 초점. 가짜 요소는 서로를 가리키므로 참·거짓으로 견준다
+    on: (el) => globalThis.document.activeElement === el, away: () => globalThis.document.activeElement === globalThis.document.body,
+    title: () => app.find('h3')[0],
     set: async (name, value) => { app.app._instance.props[name] = value; await flush() },
     buttons: () => app.find('button'),
     button: (label) => app.find('button').find((b) => words(b).trim() === label || b['aria-label'] === label),
@@ -373,10 +376,13 @@ test('계정이 바뀌면 비우고, 이전 계정의 늦은 응답은 버린다
   await c.choose('r1')
   const release = c.gate(GET1)
   await c.tick()
-  session.userId = null
+  session.userId = 'other'
   await flush()
+  assert.match(c.text(), /방을 골라 주세요/)
+  const opened = c.events()
   await release()
-  assert.doesNotMatch(c.text(), /참여 중|스터디/)
+  assert.doesNotMatch(c.text(), /명 참여 중/)
+  assert.equal(c.events(), opened, '이전 계정의 응답으로 연결을 열지 않는다')
 })
 
 test('404면 구성원이 아니라고 알리고 방 고르기로 돌아간다', async (t) => {
@@ -451,6 +457,71 @@ test('카드가 사라져도 참여는 끝내지 않고 더 읽지 않는다', a
   await c.advance(6000)
   assert.equal(c.server.calls.length, count)
   assert.equal(c.server.calls.some((call) => call.key.startsWith('DELETE ')), false)
+})
+
+test('주기 읽기는 초점을 옮기지 않고, 초점 있던 줄이 사라지면 카드 제목으로 옮긴다', async (t) => {
+  const c = await card(t, { people: { r1: [person('민준'), person('서연')] } })
+  await c.choose('r1')
+  const manage = c.button('민준님 차단·신고')
+  manage.focus()
+  await c.tick()
+  assert.ok(c.on(manage))
+  c.server.people.r1 = [person('서연')]
+  await c.tick()
+  assert.ok(c.on(c.title()))
+})
+
+test('404·503으로 초점 있던 것이 사라지면 카드 제목으로 옮기고, 카드 밖에 있던 초점은 두고 본다', async (t) => {
+  const c = await card(t)
+  await c.choose('r1')
+  c.button('민준님 차단·신고').focus()
+  c.server.fail[GET1] = [{ status: 404, message: '없어요' }]
+  await c.tick()
+  assert.ok(c.on(c.title()))
+  await c.choose('r1')
+  globalThis.document.activeElement = globalThis.document.body
+  c.server.fail[GET1] = [{ status: 404, message: '없어요' }]
+  await c.tick()
+  assert.ok(c.away())
+  await c.choose('r1')
+  c.button('타이머 시작하고 참여').focus()
+  c.server.fail[GET1] = [{ status: 503, message: '잠시' }]
+  await c.tick()
+  assert.ok(c.on(c.title()))
+  c.button('다시 시도').focus()
+  await c.press('다시 시도')
+  assert.ok(c.on(c.title()))
+})
+
+test('읽기 실패의 다시 시도 단추가 사라지면 카드 제목으로 옮긴다', async (t) => {
+  const c = await card(t)
+  await c.choose('r1')
+  c.server.fail[GET1] = [{ status: 429, message: '잠시 뒤' }]
+  await c.tick()
+  c.button('다시 시도').focus()
+  await c.press('다시 시도')
+  assert.ok(c.on(c.title()))
+})
+
+test('참여하고 끝내도 초점은 같은 단추에 있다', async (t) => {
+  const c = await card(t, { props: { active: record() } })
+  await c.choose('r1')
+  const button = c.button('참여하기')
+  button.focus()
+  await c.press('참여하기')
+  assert.ok(c.on(button) && c.button('참여 끝내기') === button)
+  await c.press('참여 끝내기')
+  assert.ok(c.on(button) && c.button('참여하기') === button)
+})
+
+test('차단이 성공해 줄이 사라지면 카드 제목에 초점을 둔다', async (t) => {
+  const c = await card(t)
+  await c.choose('r1')
+  await c.press('민준님 차단·신고')
+  await c.press('차단하기')
+  confirmState.resolve(true)
+  await flush()
+  assert.ok(c.on(c.title()))
 })
 
 test('서버 문구와 카드 문구는 영어 사전에 있다', () => {

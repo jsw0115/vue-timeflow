@@ -33,7 +33,7 @@ const phase = ref('loading'), unavailable = ref('')
 const viewed = ref(''), joined = ref(''), list = ref(null), extra = ref(null)
 const busy = ref(false), failed = ref(false), problem = ref(''), notice = ref('')
 const managing = ref(null), reporting = ref(null)
-const title = ref(null), people = ref(null)
+const card = ref(null), title = ref(null)
 // account: 계정·화면 수명, view: 방 바꾸기·참여·나가기, reads: 읽기 순서. 늦게 온 응답을 가른다
 let account = 0, view = 0, reads = 0, lastRead = 0, later = null, poll = null, unsubscribe = null, held = false
 // 자동 갱신: 마지막으로 처리한 타이머(id:state:version)와 보내는 중인 요청
@@ -64,13 +64,15 @@ function reset() {
 // 서버가 답한 문구는 그대로, 답이 없으면 연결 안내를 보인다
 const errorText = (error) => (error.status ? error.message : shareErrorText(error))
 function close(error) {
+  const inside = focusInside()
   release(); view += 1
   viewed.value = ''; list.value = null
   phase.value = 'unavailable'; unavailable.value = errorText(error)
+  if (inside) void rescue()
 }
 async function open() {
   if (!session.userId) return
-  const mine = account
+  const mine = account, inside = focusInside()
   phase.value = 'loading'
   try {
     const { roomId } = await client.current()
@@ -82,7 +84,13 @@ async function open() {
     phase.value = 'ready'
     joined.value = roomId || ''
     if (roomId) { void pick(roomId); sync() }
-  } catch (error) { if (mine === account) close(error) }
+    // '다시 시도' 단추가 사라졌다
+    if (inside) void rescue()
+  } catch (error) {
+    if (mine !== account) return
+    close(error)
+    if (inside) void rescue()
+  }
 }
 function pick(id) {
   view += 1
@@ -91,13 +99,16 @@ function pick(id) {
 }
 /** 보던 방의 구성원이 아니게 됐다. 방 고르기로 돌아간다. */
 function lost() {
-  const id = viewed.value
+  const id = viewed.value, inside = focusInside()
   if (joined.value === id) joined.value = ''
   release(); view += 1
   viewed.value = ''; list.value = null; notice.value = tr('이 방의 구성원이 아니에요')
   chat.rooms = chat.rooms.filter(room => room.id !== id)
   if (extra.value?.id === id) extra.value = null
+  if (inside) void rescue()
 }
+// 화면을 바꾸기 전에 초점이 카드 안에 있었는지 본다. 카드 밖에 있던 초점은 건드리지 않는다
+const focusInside = () => !!card.value?.contains?.(document.activeElement)
 /** 초점이 있던 것이 사라졌으면 카드 제목으로 옮긴다. */
 async function rescue() {
   await nextTick()
@@ -106,11 +117,11 @@ async function rescue() {
 function apply(result) {
   if (result.joined) joined.value = viewed.value
   else if (joinedHere.value) { joined.value = ''; notice.value = tr('참여가 끝났어요') }
-  const focused = people.value?.contains?.(document.activeElement)
+  const inside = focusInside()
   list.value = result
   // 방을 읽은 응답이면 어느 것이든(주기 읽기·갱신·참여) 실시간 연결을 붙잡는다
   hold()
-  if (focused) void rescue()
+  if (inside) void rescue()
 }
 async function read() {
   const id = viewed.value
@@ -262,7 +273,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="card focus-together" aria-labelledby="focus-together-title">
+  <section ref="card" class="card focus-together" aria-labelledby="focus-together-title">
     <h3 id="focus-together-title" ref="title" tabindex="-1">{{ tr('같이 하기') }}</h3>
     <p v-if="notice" role="status">{{ notice }}</p>
     <TbStateView v-if="phase === 'loading'" state="loading" :title="tr('같이 하기를 불러오는 중이에요')" />
@@ -284,7 +295,7 @@ onBeforeUnmount(() => {
       <template v-if="list">
         <!-- 낭독은 인원 수가 바뀔 때만. 목록은 알리지 않는다 -->
         <p aria-live="polite">{{ list.total ? tr('{n}명 참여 중', { n: list.total }) : tr('아직 집중하는 사람이 없어요') }}</p>
-        <ul v-if="list.participants.length" ref="people">
+        <ul v-if="list.participants.length">
           <li v-for="person in list.participants" :key="person.userId">
             <span class="name">{{ person.userId === session.userId ? tr('나') : person.nickname }}</span>
             <span class="state"><TbBadge variant="status" :label="person.state === 'FOCUSING' ? tr('집중') : tr('쉼')" /><span>{{ time(person.elapsedSeconds) }}</span></span>
