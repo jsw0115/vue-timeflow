@@ -117,6 +117,30 @@ async function signedIn(answers, run) {
 const fail = () => { throw new Error('500') }
 const row = (date, title) => ({ id: title, type: 'EVENT', title, date, startTime: '09:00:00', endTime: '10:00:00', status: 'TODO', version: 0 })
 
+test('계획 블록: 다시 읽기는 성패를 돌려주고 실패하면 앞 값을 남기며, 저장 응답 행은 바로 반영한다', async () => {
+  const { useDayData } = await load('features/planner/dayData.js')
+  const answers = { [BLOCKS]: [row(DAY, '초안')] }
+  await signedIn(answers, async () => {
+    const scope = effectScope(), day = scope.run(() => useDayData(ref(DAY)))
+    try {
+      await settle()
+      assert.equal(await day.reloadBlocks(), true)
+      answers[BLOCKS] = fail
+      assert.equal(await day.reloadBlocks(), false)
+      assert.equal(day.blocksStatus.value, 'error')
+      assert.deepEqual(day.blocks.value.map((b) => b.title), ['초안'])
+      day.applyBlock({ ...row(DAY, '초안'), startTime: '11:00:00', endTime: '12:00:00', version: 1 })
+      assert.deepEqual([day.blocks.value[0].startTime, day.blocks.value[0].item.version], ['11:00', 1])
+      const held = []
+      answers[BLOCKS] = () => new Promise((resolve, reject) => held.push({ resolve, reject }))
+      const old = day.reloadBlocks(); await settle()
+      const newest = day.reloadBlocks(); await settle()
+      held[0].reject(new Error('늦은 실패')); held[1].resolve([row(DAY, '새 값')])
+      assert.deepEqual(await Promise.all([old, newest]), [true, true])
+    } finally { scope.stop() }
+  })
+})
+
 test('계획 블록: 못 읽으면 error, 다시 읽으면 ready이고, 날짜를 바꾼 뒤 늦게 온 앞 날짜의 응답은 버린다', async () => {
   const { useDayData } = await load('features/planner/dayData.js')
   const answers = { [BLOCKS]: fail }

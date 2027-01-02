@@ -28,7 +28,7 @@ export const hhmm = (value) => (/^\d{2}:\d{2}/.test(String(value ?? '')) ? Strin
 export function timedBlocks(items) {
   return (items ?? [])
     .filter((item) => item?.date && hhmm(item.startTime) && hhmm(item.endTime) && item.status !== 'CANCELLED' && item.type !== 'ACTUAL')
-    .map((item) => ({ id: item.id, title: item.title, date: item.date, startTime: hhmm(item.startTime), endTime: hhmm(item.endTime) }))
+    .map((item) => ({ id: item.id, title: item.title, date: item.date, startTime: hhmm(item.startTime), endTime: hhmm(item.endTime), category: item.category ?? '', item }))
 }
 
 /**
