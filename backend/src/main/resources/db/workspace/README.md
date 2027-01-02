@@ -109,4 +109,4 @@ H2 테스트(`LoginSessionStoreTest`, `LoginSessionHttpTest`)와 2027-01-01 일�
 
 같은 파일이 `mentor_report`에 `reported_title VARCHAR(100) NULL`, `reported_body VARCHAR(5000) NULL`을 더한다. 글·답글 신고를 받은 때의 제목(글만)과 본문이다. 프로필 신고와 V24 전에 받은 신고는 비어 있다. 신고 처리를 마칠 때와 글쓴이의 계정 자료를 지울 때 비운다. 커뮤니티 신고는 같은 내용을 `feature_record`의 `MODERATION` 기록(`reportedTitle`, `reportedBody`, `reportedAuthorId`)에 둔다.
 
-H2 테스트(`MentorTempHideTest`, `MentorReportTest`, `MentorDeletionTest`)에서 확인했다. MySQL에는 아직 적용하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.
+H2 테스트(`MentorTempHideTest`, `MentorReportTest`, `MentorDeletionTest`)에서 확인했다. 2027-01-02에 임시 MySQL 8.4.13에서도 이 SQL을 적용해 같은 시험을 돌렸다(H2의 대소문자 구분에 기대는 3개는 대상이 아니다). Flyway로 적용하는 것은 아직 확인하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.
