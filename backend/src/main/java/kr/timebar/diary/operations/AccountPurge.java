@@ -56,6 +56,7 @@ public class AccountPurge {
         "DELETE FROM mentor_application WHERE user_id = ?",
         "DELETE FROM mentor_profile WHERE user_id = ?",
         "DELETE FROM user_role WHERE user_id = ?",
+        "DELETE FROM community_sanction WHERE user_id = ?",
         "DELETE FROM admin_totp WHERE user_id = ?",
         "DELETE FROM admin_recovery_code WHERE user_id = ?",
         "DELETE FROM refresh_token WHERE user_id = ?",

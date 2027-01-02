@@ -404,6 +404,53 @@ REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 �
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/admin/sanctions
+
+인증은 JWT + ADMIN이며 소스는 SanctionController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| query | state | String | 아니오 | active |
+| query | userId | String | 아니오 | 없음 |
+| query | page | int | 아니오 | 0 |
+| query | size | int | 아니오 | 20 |
+
+커뮤니티 제재 한 쪽(새것부터). ADMIN_OPS만. state는 active(적용 중인 정지와 영구 정지, 기본)·all(경고와 끝난 것까지), userId로 한 계정만 거른다. size는 1~100, 기본 20. 누가 처리했는지는 넣지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/admin/sanctions
+
+인증은 JWT + ADMIN이며 소스는 SanctionController.java다. 성공 HTTP는 201다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| userId | string | 예 | 길이 ≤ 36 |
+| kind | string | 예 | WARN/SUSPEND/BAN |
+| days | integer | 아니오 | 1/7/30 · SUSPEND에만 쓰고 그때는 필수다. |
+| reason | string | 예 | 길이 ≤ 200 · 대상에게 그대로 보인다. |
+| replaceId | string | 아니오 | 길이 ≤ 26 · 끝내고 바꿀 적용 중 제재. WARN에는 쓰지 않는다. |
+
+커뮤니티 이용을 경고하거나 제한한다. ADMIN_OPS만, 관리자 역할이 있는 계정은 최고 관리자만. 자기 자신은 400, 없는 계정과 자료를 지운 계정은 404다. 적용 중인 정지나 영구 정지가 있으면 replaceId로 그것을 가리켜야 하고(아니면 409), 영구 정지이거나 더 늦게 끝나는 것으로만 바꾼다(아니면 400). 바꾸면 지금 제재는 끝난다. 경고는 제한 중에도 된다. 대상에게 사유나 끝나는 날을 한 번 알리고 감사 로그 SANCTION_CREATE를 남긴다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## PUT /api/admin/sanctions/{id}/lift
+
+인증은 JWT + ADMIN이며 소스는 SanctionController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| reason | string | 예 | 길이 ≤ 200 |
+
+적용 중인 정지나 영구 정지를 해제한다. ADMIN_OPS만, 관리자 역할이 있는 계정은 최고 관리자만. 경고와 이미 끝난 것은 409다. 대상에게 알리고 감사 로그 SANCTION_LIFT를 남긴다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/admin/settings
 
 인증은 JWT + ADMIN이며 소스는 AdminController.java다. 성공 HTTP는 200다.
@@ -4553,6 +4600,14 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 등록 전이면 currentPassword만 보낸다. 등록한 앱을 바꿀 때는 code와 recoveryCode 가운데 하나를 함께 보낸다.
 
 켜기나 앱 바꾸기의 시작. 새 앱의 코드를 확인할 때까지 예전 앱이 통하고, 다시 부르면 앞의 키는 통하지 않는다. 비밀번호나 코드가 틀리면 400이고 각각 따로 세어 5번 틀리면 15분 403이다. 코드가 잠긴 동안에도 맞는 복구 코드는 통한다. 관리자 계정은 409, 서버에 키가 없으면 503이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/user/community-restriction
+
+인증은 JWT이며 소스는 SanctionController.java다. 성공 HTTP는 200다.
+
+지금 내 커뮤니티 이용 제한. 없으면 null이다. 경고는 제한이 아니라 넣지 않는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

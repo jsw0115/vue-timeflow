@@ -212,8 +212,8 @@ public class AdminService {
         FeatureInput.requiredText(body, "currentPassword"); // 비었는지만 본다. 비교는 로그인처럼 받은 그대로 한다
         if (!settings.passwordMatches(actor, FeatureInput.text(body, "currentPassword"), action)) FeatureInput.fail("비밀번호가 맞지 않아요.");
     }
-    /** 관리자 역할이 있는 계정의 상태는 최고 관리자만 바꾼다. */
-    private void guardAdminTarget(Set<AccountRole> mine, UserEntity target) {
+    /** 관리자 역할이 있는 계정의 상태와 커뮤니티 제재는 최고 관리자만 바꾼다. */
+    void guardAdminTarget(Set<AccountRole> mine, UserEntity target) {
         if (!mine.contains(AccountRole.SUPER_ADMIN) && AccountRole.hasAdmin(roles.effective(target))) throw new ApiException(ErrorCode.FORBIDDEN);
     }
     /** 잠근 행 안에서만 센다. 잠그지 않은 최고 관리자는 겹친 요청이 지금 내리고 있을 수 있다. */
@@ -334,7 +334,7 @@ public class AdminService {
         return row;
     }
     void tellRemoved(String author) { tell(author, "운영 기준에 맞지 않아 내 글이나 댓글을 지웠어요. 이의가 있으면 문의로 알려 주세요."); }
-    private void tell(String author, String title) { if (users.findById(author).isPresent()) social.notify(author, "커뮤니티", title, "/settings/support"); }
+    void tell(String author, String title) { if (users.findById(author).isPresent()) social.notify(author, "커뮤니티", title, "/settings/support"); }
     private void revoke(UserEntity account) { tokens.revokeAllActiveByUserId(account.getId(), LocalDateTime.now(ZoneOffset.UTC)); }
     private UserEntity account(String id) { return users.findById(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
     /** 계정 행을 바꿀 때 읽는다(UserRowLock). 읽기만 할 때는 account를 쓴다. */

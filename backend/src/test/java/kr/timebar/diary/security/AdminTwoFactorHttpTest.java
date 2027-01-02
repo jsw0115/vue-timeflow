@@ -86,7 +86,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql,classpath:db/workspace/V22__support_screenshot.sql,classpath:db/workspace/V23__login_session.sql,classpath:db/workspace/V24__mentor_temp_hide.sql",
+                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql,classpath:db/workspace/V22__support_screenshot.sql,classpath:db/workspace/V23__login_session.sql,classpath:db/workspace/V24__mentor_temp_hide.sql,classpath:db/workspace/V25__community_sanction.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -1322,7 +1322,7 @@ class AdminTwoFactorHttpTest {
 
     // --- 그 밖의 관리자 쓰기의 로그인 확인(DEC-193) ---
 
-    /** 공지·콘텐츠·설정·문의 답변·신고 처리·선배 심사와 해제·새 글 지우기. 고치거나 지울 기록은 부를 때마다 새로 만든다. */
+    /** 공지·콘텐츠·설정·문의 답변·신고 처리·선배 심사와 해제·새 글 지우기·커뮤니티 제재. 고치거나 지울 기록은 부를 때마다 새로 만든다. */
     private List<Change> recordChanges() {
         Map<String, Object> notice = Map.of("title", "공지", "body", "본문"), content = Map.of("title", "글", "body", "본문", "kind", "guide");
         String ticket = features.create("writer", FeatureType.TICKET, Map.of("title", "문의", "body", "본문", "category", "GENERAL")).get("id").toString();
@@ -1352,6 +1352,10 @@ class AdminTwoFactorHttpTest {
         String question = UlidGenerator.newUlid();
         jdbc.update("INSERT INTO mentor_post (id, kind, author_id, anonymous, title, body, topic, job_group, status, created_at) VALUES (?, 'QUESTION', ?, TRUE, '질문', '본문', '면접', '개발', 'VISIBLE', CURRENT_TIMESTAMP)", question, applicant());
         changes.add(new Change(new Route(HttpMethod.DELETE, "/api/admin/posts/mentor/" + question + "?version=1"), null, 204));
+        String restricted = applicant(), sanction = UlidGenerator.newUlid();
+        jdbc.update("INSERT INTO community_sanction (id, user_id, kind, reason, starts_at, created_by) VALUES (?, ?, 'BAN', '광고', CURRENT_TIMESTAMP, 'admin')", sanction, restricted);
+        changes.add(new Change(new Route(HttpMethod.POST, "/api/admin/sanctions"), Map.of("userId", restricted, "kind", "WARN", "reason", "광고"), 201));
+        changes.add(new Change(new Route(HttpMethod.PUT, "/api/admin/sanctions/" + sanction + "/lift"), Map.of("reason", "확인함"), 200));
         return changes;
     }
     /** 익명 질문 하나의 대기 신고. */
@@ -1389,6 +1393,7 @@ class AdminTwoFactorHttpTest {
         rows.addAll(jdbc.queryForList("SELECT id, status, version FROM mentor_post ORDER BY id"));
         rows.addAll(jdbc.queryForList("SELECT id, owner_id, ticket_id, size_bytes, content IS NULL AS removed, expires_at FROM support_screenshot ORDER BY id"));
         rows.addAll(jdbc.queryForList("SELECT user_id, role FROM user_role ORDER BY user_id, role"));
+        rows.addAll(jdbc.queryForList("SELECT * FROM community_sanction ORDER BY id"));
         return rows;
     }
     private static String answered(Change change, int status) { return change.route().method() + " " + change.route().path() + " " + status; }

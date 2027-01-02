@@ -260,6 +260,11 @@ const custom = {
   'POST /api/users/{userId}/report': { ...object({ reason: string(200) }, ['reason']), description: '이용자 신고. 운영자가 앞 신고를 처리하기 전에는 409, 자신을 신고하면 400.' },
   'PUT /api/admin/moderation/{id}': { ...object({ userId: string(36), version: integer(1), action: choice('REMOVE', 'HIDE', 'RESOLVE', 'IGNORE') }, ['userId', 'version', 'action']), description: 'REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 가린 적이 있으면 IGNORE로 풀기 전에는 409다. 나머지는 신고를 끝내고 신고한 사람에게 알린다.' },
   'POST /api/mentor/reports': object({ targetKind: choice('POST', 'REPLY', 'PROFILE'), targetId: { ...string(36), minLength: 1, description: 'POST·REPLY는 글·답글 ID, PROFILE은 계정 ID.' }, reason: choice('광고·영업', '개인정보 요구', '부적절한 조언', '회사 기밀', '욕설') }, ['targetKind', 'targetId', 'reason']),
+  'POST /api/admin/sanctions': object({
+    userId: string(36), kind: choice('WARN', 'SUSPEND', 'BAN'), days: { type: 'integer', enum: [1, 7, 30], description: 'SUSPEND에만 쓰고 그때는 필수다.' },
+    reason: { ...string(200), minLength: 1, description: '대상에게 그대로 보인다.' }, replaceId: { ...string(26), description: '끝내고 바꿀 적용 중 제재. WARN에는 쓰지 않는다.' }
+  }, ['userId', 'kind', 'reason']),
+  'PUT /api/admin/sanctions/{id}/lift': object({ reason: { ...string(200), minLength: 1 } }, ['reason']),
   'PUT /api/admin/mentor/reports/{id}': object({ action: choice('TEMP_HIDE', 'HIDE', 'IGNORE', 'WARN', 'REVOKE') }, ['action']),
   'PUT /api/admin/mentor/applications/{id}': object({ action: choice('APPROVE', 'REJECT'), reason: { ...string(500), description: 'REJECT에서 필수. 앞뒤 공백은 잘라 낸다. 줄바꿈·제어·서식 문자가 있거나 보이는 글자가 없으면 400.' }, version: integer(0) }, ['action', 'version']),
   'PUT /api/routine-records/{id}/history/{date}': object({ completed: boolean, version: integer(1) }, ['completed']),
@@ -402,7 +407,13 @@ const mentorHelpful = object({ helpfulCount: integer(0), helped: boolean }, ['he
 const adminPostCommon = { id: string(100), title: string(), body: string(5000), createdAt: instant, pendingReports: integer(0), version: integer(1) }
 const adminCommunityPost = object({ ...adminPostCommon, communityId: string(100), communityTitle: string(), visibility: choice('public', 'private'), authorId: string(36), authorName: string(80), hiddenAt: instantOrNull, commentCount: integer(0) }, [...Object.keys(adminPostCommon), 'communityId', 'communityTitle', 'visibility', 'authorId', 'authorName', 'hiddenAt', 'commentCount'])
 const adminMentorPost = object({ ...adminPostCommon, kind: choice('TIP', 'QUESTION'), status: choice('VISIBLE', 'HIDDEN'), hiddenAt: { ...instantOrNull, description: '30일 가리기를 한 때. 가리지 않았거나 30일이 지났거나 숨긴 글이면 null.' }, anonymous: boolean, authorId: string(36), authorName: string(80) }, [...Object.keys(adminPostCommon), 'kind', 'status', 'hiddenAt', 'anonymous'])
+const sanction = object({
+  id: string(26), userId: string(36), nickname: string(80), kind: choice('WARN', 'SUSPEND', 'BAN'), reason: string(200), startsAt: instant,
+  endsAt: { ...instantOrNull, description: 'SUSPEND에만 있다.' }, liftedAt: instantOrNull, liftReason: { type: ['string', 'null'], maxLength: 200 }
+}, ['id', 'userId', 'nickname', 'kind', 'reason', 'startsAt', 'endsAt', 'liftedAt', 'liftReason'])
 const responseOverrides = {
+  'GET /api/admin/sanctions': pageOf(sanction), 'POST /api/admin/sanctions': sanction, 'PUT /api/admin/sanctions/{id}/lift': sanction,
+  'GET /api/user/community-restriction': { anyOf: [object({ kind: choice('SUSPEND', 'BAN'), endsAt: { ...instantOrNull, description: '영구 정지면 null.' }, reason: string(200) }, ['kind', 'endsAt', 'reason']), { type: 'null' }] },
   'GET /api/admin/posts/community': pageOf(adminCommunityPost), 'GET /api/admin/posts/mentor': pageOf(adminMentorPost),
   'GET /api/admin/tickets': array(ref('AdminTicket')), 'PUT /api/admin/tickets/{id}': ref('AdminTicket'),
   'GET /api/support/tickets': pageOf(ref('SupportTicket')), 'POST /api/support/tickets': ref('SupportTicket'),
@@ -582,6 +593,10 @@ const operationNotes = {
   'GET /api/user/sessions': '살아 있는 로그인마다 한 줄이다(한 브라우저에 여러 줄이 있을 수 있다). 지금 로그인, 최근에 쓴 순서, 시각을 모르는 것 순이다. client와 platform은 로그인할 때의 User-Agent에서 고른 이름이고 모르면 OTHER다. 접속 주소와 User-Agent 원문은 저장하지도 주지도 않는다.',
   'DELETE /api/user/sessions/{id}': '로그인 하나를 끝낸다. 그 로그인의 access 토큰은 다음 요청부터 401이고 다른 로그인은 그대로다. 갱신으로 바뀐 옛 id도 받는다. 남의 것과 없는 것은 404다.',
   'DELETE /api/user/sessions': '지금 기기를 포함해 이 계정의 모든 로그인을 끝낸다. 앞서 준 access·refresh 토큰이 모두 무효가 되어, 어느 기기든 다음 요청부터 401이고 다시 로그인해야 한다. 화면은 204를 받은 뒤에만 이 기기를 로그아웃한다.',
+  'GET /api/admin/sanctions': '커뮤니티 제재 한 쪽(새것부터). ADMIN_OPS만. state는 active(적용 중인 정지와 영구 정지, 기본)·all(경고와 끝난 것까지), userId로 한 계정만 거른다. size는 1~100, 기본 20. 누가 처리했는지는 넣지 않는다.',
+  'POST /api/admin/sanctions': '커뮤니티 이용을 경고하거나 제한한다. ADMIN_OPS만, 관리자 역할이 있는 계정은 최고 관리자만. 자기 자신은 400, 없는 계정과 자료를 지운 계정은 404다. 적용 중인 정지나 영구 정지가 있으면 replaceId로 그것을 가리켜야 하고(아니면 409), 영구 정지이거나 더 늦게 끝나는 것으로만 바꾼다(아니면 400). 바꾸면 지금 제재는 끝난다. 경고는 제한 중에도 된다. 대상에게 사유나 끝나는 날을 한 번 알리고 감사 로그 SANCTION_CREATE를 남긴다.',
+  'PUT /api/admin/sanctions/{id}/lift': '적용 중인 정지나 영구 정지를 해제한다. ADMIN_OPS만, 관리자 역할이 있는 계정은 최고 관리자만. 경고와 이미 끝난 것은 409다. 대상에게 알리고 감사 로그 SANCTION_LIFT를 남긴다.',
+  'GET /api/user/community-restriction': '지금 내 커뮤니티 이용 제한. 없으면 null이다. 경고는 제한이 아니라 넣지 않는다.',
   'GET /api/user/withdrawal': '신청하지 않았으면 두 값이 null이다. closesAt은 신청 30일 뒤다.',
   'POST /api/user/withdrawal': '비밀번호는 로그인처럼 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이고 실패 횟수를 센다. 이미 신청했으면 코드를 보지 않고 처음 시각을 그대로 돌려준다. 남는 최고 관리자가 없으면 409다. 30일이 지나면 로그인과 토큰을 막고 공개 링크를 닫지만 자료는 지우지 않는다.',
   'DELETE /api/user/withdrawal': '유예 기간에만 취소할 수 있다. 신청하지 않은 계정에도 200이다.',
