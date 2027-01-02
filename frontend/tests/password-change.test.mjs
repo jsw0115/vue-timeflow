@@ -186,11 +186,11 @@ test('변경의 답을 기다리는 동안 다른 요청이 401을 받고 갱신
 })
 
 const ends = {
-  '거절됐으면': (gate) => gate.release(() => reply(400, null, '비밀번호가 맞지 않아요.')),
-  '연결이 끊겼으면': (gate) => gate.release(dropped),
-  '30초 동안 답이 없으면': (gate, tick) => tick(30000),
+  '거절됐으면': [(gate) => gate.release(() => reply(400, null, '비밀번호가 맞지 않아요.')), false],
+  '연결이 끊겼으면': [(gate) => gate.release(dropped), true],
+  '60초 동안 답이 없으면': [(gate, tick) => tick(60000), true],
 }
-for (const [name, end] of Object.entries(ends)) test(`변경이 ${name} 그동안 거절된 갱신을 그대로 따라 로그인을 끝낸다`, async (t) => {
+for (const [name, [end, unknown]] of Object.entries(ends)) test(`변경이 ${name} 그동안 거절된 갱신을 그대로 따라 로그인을 끝낸다`, async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const w = await signedIn(), gate = hold(CHANGE), changing = follow(change(w))
   await until(() => calls(CHANGE).length)
@@ -201,11 +201,14 @@ for (const [name, end] of Object.entries(ends)) test(`변경이 ${name} 그동�
   assert.notEqual(changing.state, 'pending')
   // 다른 창에 묻고 1초 기다린다
   t.mock.timers.tick(1000); await flush()
-  assert.deepEqual([w.session.userId, w.sessionNotice.ended, stored()], [undefined, true, {}])
+  assert.deepEqual([w.session.userId, w.sessionNotice.ended, w.sessionNotice.changeUnknown, stored()], [undefined, true, unknown, {}])
   assert.notEqual(other.state, 'pending')
   // 그 뒤에 온 성공 답은 계정 없는 토큰을 남기지 않는다
   gate.release(); await flush()
   assert.deepEqual([{ ...w.session }, stored()], [{}, {}])
+  // 다시 로그인하면 안내를 끈다
+  await w.login('u1', password)
+  assert.equal(w.sessionNotice.changeUnknown, false)
 })
 
 for (const first of ['갱신', '변경']) test(`겹친 갱신이 200을 받아도 변경이 준 토큰이 이긴다: ${first}의 답이 먼저`, async () => {
@@ -250,28 +253,25 @@ test('바꾸기 전의 갱신이 답이 없으면 바뀌지 않은 것이 확실
   assert.deepEqual([calls(CHANGE).length, password, alive(w)[1]], [1, NOW, true])
 })
 
-test('30초 동안 답이 없으면 unknown이다. 요청은 끊지 않고, 늦게 온 새 토큰을 받아들인다', async (t) => {
+for (const seconds of [31, 59]) test(`${seconds}초에 온 성공도 받아 로그인을 잇는다`, async (t) => {
   const w = await signedIn(), gate = hold(CHANGE), old = tokens(w)
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const changing = follow(change(w))
   await until(() => calls(CHANGE).length); await flush()
-  t.mock.timers.tick(29999); await flush()
-  assert.equal(changing.state, 'pending')
-  t.mock.timers.tick(1); await flush()
-  assert.deepEqual([changing.value, tokens(w)], [{ status: 'unknown' }, old])
-  assert.equal(sent[0].signal.aborted, false)
+  t.mock.timers.tick(seconds * 1000); await flush()
+  assert.deepEqual([changing.state, tokens(w), sent[0].signal.aborted], ['pending', old, false])
   gate.release(); await flush()
-  assert.deepEqual([alive(w), await read(w)], [SIGNED_IN, 200])
+  assert.deepEqual([changing.value, alive(w), await read(w)], [{ status: 'changed' }, SIGNED_IN, 200])
 })
 
-test('60초가 지나면 요청을 끊는다', async (t) => {
+test('60초가 지나면 요청을 끊고 unknown이다. 로그인은 그대로다', async (t) => {
   const w = await signedIn()
   hold(CHANGE)
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  void change(w)
+  const changing = follow(change(w))
   await until(() => calls(CHANGE).length); await flush()
   t.mock.timers.tick(60000); await flush()
-  assert.equal(sent[0].signal.aborted, true)
+  assert.deepEqual([sent[0].signal.aborted, changing.value, w.session.userId], [true, { status: 'unknown' }, 'u1'])
 })
 
 const unclear = {
@@ -316,16 +316,130 @@ const leave = {
   '로그아웃하고 같은 계정으로 다시 로그인했으면': async (w) => { await w.logout(); await w.login('u1', password) },
   '같은 계정으로 바로 다시 로그인했으면': (w) => w.login('u1', password),
 }
-for (const [name, act] of Object.entries(leave)) for (const late of [false, true]) test(`답이 오기 전에 ${name} 새 토큰을 버린다${late ? '(30초가 지난 뒤)' : ''}`, async (t) => {
+for (const [name, act] of Object.entries(leave)) for (const late of [false, true]) test(`답이 오기 전에 ${name} 새 토큰을 버리고 서버에서 끊는다${late ? '(59초에 온 답)' : ''}`, async (t) => {
   const w = await signedIn(), gate = hold(CHANGE)
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const changing = follow(change(w))
   await until(() => calls(CHANGE).length); await flush()
   await act(w)
   const kept = { ...w.session }, saved = tab.get(KEY)
-  if (late) { t.mock.timers.tick(30000); await flush() }
+  if (late) { t.mock.timers.tick(59000); await flush() }
+  const before = calls('POST /api/auth/logout').length
   gate.release(); await flush()
-  assert.deepEqual([changing.value, { ...w.session }, tab.get(KEY)], [{ status: late ? 'unknown' : 'changed' }, kept, saved])
+  assert.deepEqual([changing.value, { ...w.session }, tab.get(KEY)], [{ status: 'changed' }, kept, saved])
+  const dropping = sent.filter(({ call }) => call === 'POST /api/auth/logout').slice(before)
+  assert.equal(dropping.length, 1)
+  assert.match(dropping[0].given.refreshToken, /^u1-refresh-/)
+  assert.ok(!Object.values(kept).includes(dropping[0].given.refreshToken))
+  assert.equal(dropping[0].access, undefined)
+})
+
+// ── 다른 창에서 바꾸는 중(DEC-348) ──
+/** 바꾸는 창과, 그 시작을 들은 뒤 갱신을 거절당한 다른 창. */
+async function peers(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const w = await signedIn(), other = await open(w), gate = hold(CHANGE), changing = follow(change(w))
+  await until(() => calls(CHANGE).length); await flush()
+  const reading = follow(read(other)), kept = []
+  watch(() => other.sessionNotice.ended, () => kept.push('ended'), { flush: 'sync' })
+  await refreshSent(t)
+  return { w, other, gate, changing, reading, kept }
+}
+for (const seconds of [2, 59]) test(`다른 창은 바꾸는 창의 답이 ${seconds}초 늦어도 로그인을 끝내지 않고 새 토큰을 받는다`, async (t) => {
+  const { w, other, gate, kept } = await peers(t)
+  t.mock.timers.tick(seconds * 1000); await flush()
+  assert.deepEqual([other.session.userId, kept], ['u1', []])
+  gate.release()
+  await until(() => other.session.refreshToken === w.session.refreshToken && live.has(other.session.refreshToken))
+  await flush()
+  assert.deepEqual([alive(other), alive(w)], [SIGNED_IN, SIGNED_IN])
+})
+
+for (const [name, answer, unknown] of [['거절', () => reply(400, null, '비밀번호가 맞지 않아요.'), false], ['연결 끊김', dropped, true]]) test(`바꾸는 창이 ${name}으로 끝나면 기다리던 창은 바로 정하고, 결과를 모를 때만 알린다`, async (t) => {
+  const { other, gate, kept } = await peers(t)
+  t.mock.timers.tick(2000); await flush()
+  assert.deepEqual(kept, [])
+  gate.release(answer); await flush()
+  await new Promise((done) => { let n = 0; (function turn() { n++ < 200 ? setImmediate(turn) : done() })() })
+  t.mock.timers.tick(1000); await flush()
+  assert.deepEqual([other.session.userId, other.sessionNotice.ended, other.sessionNotice.changeUnknown], [undefined, true, unknown])
+})
+
+test('끝을 알리지 않고 사라진 창은 60초까지만 기다린다', async (t) => {
+  const other = await signedIn(), channel = new BroadcastChannel('timeflow.auth.v1')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    channel.postMessage({ type: 'changing', userId: 'u1', id: 'gone', password: true }); await flush()
+    live.clear()
+    const reading = follow(read(other))
+    await refreshSent(t)
+    t.mock.timers.tick(59000); await flush()
+    assert.deepEqual([other.session.userId, reading.state === 'done'], ['u1', false])
+    t.mock.timers.tick(1000); await flush(); t.mock.timers.tick(1000); await flush()
+    assert.deepEqual([other.session.userId, other.sessionNotice.changeUnknown], [undefined, true])
+  } finally { channel.close() }
+})
+
+test('같은 시작 알림이 되풀이돼도 처음 것의 60초만 기다린다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const w = await signedIn(), channel = new BroadcastChannel('timeflow.auth.v1'), began = async () => { channel.postMessage({ type: 'changing', userId: 'u1', id: 'same', password: true }); await flush() }
+  try {
+    await began()
+    live.clear()
+    const reading = follow(read(w))
+    await refreshSent(t)
+    await began()
+    for (const ms of [60000, 1000]) { t.mock.timers.tick(ms); await flush() }
+    assert.notEqual(reading.state, 'pending')
+    assert.deepEqual([w.session.userId, w.sessionNotice.ended], [undefined, true])
+  } finally { channel.close() }
+})
+
+test('다른 계정으로 바꾼 창은 앞 계정의 변경을 기다리지 않는다', async () => {
+  const w = await signedIn(), gate = hold(CHANGE), changing = change(w)
+  await until(() => calls(CHANGE).length); await flush()
+  await w.login('u2', password)
+  live.delete(w.session.accessToken)
+  assert.equal(await read(w), 200)
+  live.clear()
+  assert.equal(await read(w), 401)
+  assert.deepEqual([w.session.userId, w.sessionNotice.ended, w.sessionNotice.changeUnknown], [undefined, true, false])
+  gate.release(); await changing
+})
+
+test('결과를 모른 뒤에도 갱신이 되면, 나중에 로그인이 끝날 때 그 안내를 보이지 않는다', async () => {
+  const w = await signedIn()
+  hold(CHANGE).release(dropped)
+  const before = new Set(live) // 서버에는 반영되지 않았다
+  await change(w)
+  live = before
+  live.delete(w.session.accessToken)
+  assert.equal(await read(w), 200)
+  live.clear()
+  await read(w)
+  assert.deepEqual([w.sessionNotice.ended, w.sessionNotice.changeUnknown], [true, false])
+})
+
+/** 계정 버전이 든 토큰. 서버의 토큰처럼 가운데 칸이 base64url JSON이다. */
+const versioned = (av, name) => ({ accessToken: `u1-${name}.${Buffer.from(JSON.stringify({ av, email: '홍길동@example.test' })).toString('base64url')}.s`, refreshToken: `u1-refresh-${name}` })
+test('더 옛 계정 버전의 토큰은 다른 창의 알림이든 늦게 온 답이든 저장하지 않는다', async () => {
+  const w = await signedIn(), gate = hold(CHANGE), changing = change(w), channel = new BroadcastChannel('timeflow.auth.v1'), heard = []
+  channel.onmessage = ({ data }) => heard.push(data.type)
+  const say = async (pair) => { channel.postMessage({ type: 'tokens', userId: 'u1', from: 'x', all: true, ...pair }); await flush(); await new Promise((done) => setTimeout(done, 20)) }
+  try {
+    await until(() => calls(CHANGE).length); await flush()
+    await say(versioned(3, 'new'))
+    assert.equal(w.session.refreshToken, 'u1-refresh-new')
+    await say(versioned(2, 'old'))
+    assert.equal(w.session.refreshToken, 'u1-refresh-new')
+    gate.release(() => reply(200, versioned(2, 'late')))
+    assert.deepEqual(await changing, { status: 'changed' })
+    await flush()
+    assert.deepEqual([w.session.refreshToken, sent.at(-1).call, sent.at(-1).given], ['u1-refresh-new', 'POST /api/auth/logout', { refreshToken: 'u1-refresh-late' }])
+    assert.ok(!heard.includes('tokens'))
+    await say(versioned(4, 'newer'))
+    assert.equal(w.session.refreshToken, 'u1-refresh-newer')
+  } finally { channel.close() }
 })
 
 // ── 화면이 보이는 상태(passwordChange). 화면을 떠났다 돌아와도 남게 모듈에 있다 ──
@@ -343,7 +457,7 @@ test('기다리는 동안 busy이고, 답이 오면 결과가 남으며, 다시 
   assert.deepEqual(seen(w), [false, { status: 'changed' }])
 })
 
-test('30초에 unknown을 준 뒤에도 요청이 살아 있는 동안은 busy다. 늦게 온 성공·거절은 결과를 고치고, 5xx나 60초에 끊긴 것은 unknown으로 남긴다', async (t) => {
+test('30초가 지나도 답이 올 때까지 busy이고 결과를 비워 둔다. 5xx나 60초에 끊긴 것은 unknown이다', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const late = [
     [undefined, { status: 'changed' }],
@@ -355,10 +469,10 @@ test('30초에 unknown을 준 뒤에도 요청이 살아 있는 동안은 busy�
   ]
   for (const [answer, result] of late) {
     const w = await signedIn(), gate = hold(CHANGE)
-    void change(w, { currentPassword: password })
+    change(w, { currentPassword: password }).catch(() => {}) // 거절은 상태로 본다
     await until(() => calls(CHANGE).length); await flush()
     t.mock.timers.tick(30000); await flush()
-    assert.deepEqual(seen(w), [true, { status: 'unknown' }])
+    assert.deepEqual(seen(w), [true, null])
     if (answer !== '끊김') gate.release(answer)
     else { t.mock.timers.tick(29999); await flush(); assert.equal(w.passwordChange.busy, true); t.mock.timers.tick(1) }
     await flush()

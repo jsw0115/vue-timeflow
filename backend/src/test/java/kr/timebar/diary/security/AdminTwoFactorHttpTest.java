@@ -86,7 +86,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql,classpath:db/workspace/V22__support_screenshot.sql,classpath:db/workspace/V23__login_session.sql,classpath:db/workspace/V24__mentor_temp_hide.sql,classpath:db/workspace/V25__community_sanction.sql",
+                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V21__mentor_content.sql,classpath:db/workspace/V22__support_screenshot.sql,classpath:db/workspace/V23__login_session.sql,classpath:db/workspace/V24__mentor_temp_hide.sql,classpath:db/workspace/V25__community_sanction.sql,classpath:db/workspace/V26__account_recovery.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -104,6 +104,7 @@ class AdminTwoFactorHttpTest {
 
     @Autowired MockMvc mvc;
     @Autowired kr.timebar.diary.auth.SignupLimiter signupLimiter;
+    @Autowired kr.timebar.diary.auth.AuthController authController;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
@@ -124,7 +125,7 @@ class AdminTwoFactorHttpTest {
     record Route(HttpMethod method, String path) { }
 
     @BeforeEach void clean() {
-        for (String table : List.of("mentor_report", "mentor_post", "mentor_evidence", "mentor_application", "admin_totp", "admin_recovery_code", "user_role", "refresh_token", "login_session", "login_throttle", "support_screenshot", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+        for (String table : List.of("mentor_report", "mentor_post", "mentor_evidence", "mentor_application", "admin_totp", "admin_recovery_code", "user_role", "refresh_token", "login_session", "account_recovery", "login_throttle", "support_screenshot", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
 
     private Reply call(HttpMethod method, String path, String token, Object body, Cookie cookie) throws Exception {
@@ -151,6 +152,7 @@ class AdminTwoFactorHttpTest {
         String email = UUID.randomUUID() + "@example.test";
         // 한 시험에서 20번 넘게 가입한다
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
+        ReflectionTestUtils.setField(ReflectionTestUtils.getField(authController, "loginFailures"), "tries", new java.util.HashMap<>());
         assertEquals(201, call(HttpMethod.POST, "/api/auth/signup", null, Map.of("email", email, "nickname", "홍길동", "password", PASSWORD, "agreeTerms", true, "agreePrivacy", true, "over14", true), null).status());
         return users.findByEmail(email).orElseThrow();
     }
@@ -1056,7 +1058,8 @@ class AdminTwoFactorHttpTest {
                 new Change(new Route(HttpMethod.PUT, user), Map.of("status", "SUSPENDED"), 200),
                 new Change(new Route(HttpMethod.PUT, user), DELETE, 200),
                 new Change(new Route(HttpMethod.PUT, user + "/roles"), Map.of("roles", List.of("ADMIN_OPS"), "currentPassword", PASSWORD), 200),
-                new Change(new Route(HttpMethod.POST, user + "/force-logout"), null, 200));
+                new Change(new Route(HttpMethod.POST, user + "/force-logout"), null, 200),
+                new Change(new Route(HttpMethod.POST, user + "/temporary-password"), Map.of("currentPassword", PASSWORD), 200));
     }
     private Reply send(Change change, String access) throws Exception { return call(change.route().method(), change.route().path(), access, change.body(), null); }
     /** 계정 변경이 남기는 것: 대상 계정 행과 살아 있는 로그인, 계정 수, 역할 행, 감사 기록. */

@@ -1,6 +1,6 @@
 # API 목록
 
-기준 2026-10-10. 총 449개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
+기준 2026-10-10. 총 455개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
 
 | 메서드 | 경로 | 인증 | 처리 | 소스 |
 |---|---|---|---|---|
@@ -52,7 +52,9 @@
 | PUT | `/api/admin/users/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | POST | `/api/admin/users/{id}/2fa-reset` | JWT + ADMIN | 실제 처리 소스 있음 | AdminTwoFactorController |
 | POST | `/api/admin/users/{id}/force-logout` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
+| GET | `/api/admin/users/{id}/recovery-check` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | PUT | `/api/admin/users/{id}/roles` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
+| POST | `/api/admin/users/{id}/temporary-password` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | GET | `/api/attachments` | JWT | 실제 처리 소스 있음 | AttachmentController |
 | POST | `/api/attachments` | JWT | 실제 처리 소스 있음 | AttachmentController |
 | DELETE | `/api/attachments/{id}` | JWT | 실제 처리 소스 있음 | AttachmentController |
@@ -65,6 +67,8 @@
 | POST | `/api/auth/login` | 공개 | 실제 처리 소스 있음 | AuthController |
 | POST | `/api/auth/logout` | 공개 | 실제 처리 소스 있음 | AuthController |
 | GET | `/api/auth/me` | JWT | 실제 처리 소스 있음 | AuthController |
+| POST | `/api/auth/password-reset` | 공개 | 실제 처리 소스 있음 | PasswordRecoveryController |
+| POST | `/api/auth/password-reset/temporary` | 공개 | 실제 처리 소스 있음 | PasswordRecoveryController |
 | POST | `/api/auth/refresh` | 공개 | 실제 처리 소스 있음 | AuthController |
 | POST | `/api/auth/signup` | 공개 | 실제 처리 소스 있음 | AuthController |
 | POST | `/api/billing/cancel` | JWT | 외부 연동 경계 | IntegrationController |
@@ -364,6 +368,8 @@
 | GET | `/api/user/data/backup/status` | JWT | 실제 처리 소스 있음 | BackupController |
 | GET | `/api/user/data/export` | JWT | 실제 처리 소스 있음 | UserProfileController |
 | PUT | `/api/user/password` | JWT | 실제 처리 소스 있음 | UserProfileController |
+| GET | `/api/user/password-reset-code` | JWT | 실제 처리 소스 있음 | PasswordRecoveryController |
+| POST | `/api/user/password-reset-code` | JWT | 실제 처리 소스 있음 | PasswordRecoveryController |
 | GET | `/api/user/profile` | JWT | 실제 처리 소스 있음 | UserProfileController |
 | PATCH | `/api/user/profile` | JWT | 실제 처리 소스 있음 | UserProfileController |
 | PUT | `/api/user/profile` | JWT | 실제 처리 소스 있음 | UserProfileController |

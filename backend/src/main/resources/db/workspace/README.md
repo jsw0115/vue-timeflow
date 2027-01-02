@@ -116,3 +116,11 @@ H2 테스트(`MentorTempHideTest`, `MentorReportTest`, `MentorDeletionTest`)에�
 `V25__community_sanction.sql`은 새 표 `community_sanction`을 만든다(DEC-278). 경고(`WARN`), 기간 정지(`SUSPEND`, `ends_at` 있음), 영구 정지(`BAN`)를 계정마다 쌓고, 해제하면 `lifted_at`과 사유를 적는다. 적용 중인지는 읽을 때 정하며 만료를 처리하는 작업은 없다. 기존 표는 바꾸지 않고 FK를 두지 않는다. 시각은 UTC `DATETIME(6)`이다. `users`와는 정렬 규칙이 달라 조인하지 않는다. 계정을 지울 때 `AccountPurge`가 그 계정의 행을 함께 지운다.
 
 H2 테스트(`SanctionFlowTest`, `AccountRowConcurrencyTest`, `WithdrawalHttpTest`)에서 확인했다. 개발·운영 DB에는 적용하지 않았다. 운영 적용 조건은 V7과 같다.
+
+## 계정 복구 V26
+
+`V26__account_recovery.sql`은 새 표 `account_recovery(user_id, code_hash, code_changed_utc, temp_hash, temp_expires_utc, temp_issued_utc, two_factor_reset_utc)`를 만든다(DEC-344·346·347). 계정마다 한 행이고 기존 표는 바꾸지 않으며 FK를 두지 않는다. 재설정 코드와 임시 비밀번호는 SHA-256 해시만 저장한다. 쓰거나 지우면 해시 칸만 비우고 행은 남긴다. 시각은 UTC `DATETIME(6)`이다. `AccountRecoveryStore`가 `JdbcTemplate`으로 다룬다. 표마다 ID의 정렬 규칙이 다를 수 있어 `users`와 JOIN하지 않는다.
+
+V24·V25를 먼저 적용한 DB에 적용한다. 백업을 복원하거나 옛 서버로 되돌렸다가 다시 올릴 때는 `code_hash`와 `temp_hash`를 비운다.
+
+H2 테스트(`AccountRecoveryStoreTest`, `WithdrawalHttpTest`)와 2027-01-02 일회용 격리 MySQL 8.4.13(빈 DB에 전체 적용)에서 확인했다. 개발·운영 DB에는 적용하지 않았다. 운영 DB 적용은 따로 승인받는다. 운영 적용 조건은 V7과 같다.

@@ -5,6 +5,7 @@ import kr.timebar.diary.work.PortfolioAttachmentController;
 import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.common.ApiResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import java.util.Map;
@@ -27,6 +28,12 @@ public class AdminController {
     public ApiResponse<?> updateRoles(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(service.updateRoles(id, body)); }
     @PostMapping("/users/{id}/force-logout")
     public ApiResponse<?> logout(@PathVariable String id) { service.logout(id); return ApiResponse.ok(null); }
+    /** 임시 비밀번호를 발급하기 전에 본인인지 견줄 자료(최고 관리자만, DEC-345). */
+    @GetMapping("/users/{id}/recovery-check")
+    public ApiResponse<?> recoveryCheck(@PathVariable String id) { return ApiResponse.ok(service.recoveryCheck(id)); }
+    /** 본문은 칸 검사 애너테이션 없이 받는다(PasswordRecoveryController). 원문은 이 응답에만 있다. */
+    @PostMapping("/users/{id}/temporary-password")
+    public ResponseEntity<?> temporaryPassword(@PathVariable String id, @RequestBody Map<String,Object> body) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.ok(service.issueTemporaryPassword(id, body))); }
     @GetMapping("/tickets")
     public ApiResponse<?> tickets() { return ApiResponse.ok(service.tickets()); }
     @GetMapping("/tickets/screenshots/{fileId}")

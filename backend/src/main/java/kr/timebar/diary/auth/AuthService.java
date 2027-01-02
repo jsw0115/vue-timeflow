@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.AbstractMap;
 import java.util.Map;
@@ -47,6 +48,7 @@ public class AuthService {
     private final AdminTwoFactorProperties twoFactor;
     private final AdminTwoFactorStore twoFactorStore;
     private final LoginSessionStore sessions;
+    private final AccountRecoveryStore recovery;
     /** 없는 이메일도 해시 비교 시간을 쓰게 하는 값. 가입 여부가 응답 시간으로 드러나지 않게 한다(IMP-051). */
     private final String absentPasswordHash;
     /** login·signup이 안쪽 메서드의 트랜잭션을 거치게 하는 자기 프록시. new로 만든 시험에서는 자기 자신이다. */
@@ -56,7 +58,7 @@ public class AuthService {
     public AuthService(UserRepository userRepository, RefreshTokenRepository refreshTokenRepository,
             LoginThrottleRepository loginThrottleRepository, PasswordEncoder passwordEncoder,
             PasswordPolicy passwordPolicy, JwtTokenProvider jwtTokenProvider,
-            AdminTwoFactorProperties twoFactor, AdminTwoFactorStore twoFactorStore, LoginSessionStore sessions) {
+            AdminTwoFactorProperties twoFactor, AdminTwoFactorStore twoFactorStore, LoginSessionStore sessions, AccountRecoveryStore recovery) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.loginThrottleRepository = loginThrottleRepository;
@@ -66,10 +68,11 @@ public class AuthService {
         this.twoFactor = twoFactor;
         this.twoFactorStore = twoFactorStore;
         this.sessions = sessions;
+        this.recovery = recovery;
         this.absentPasswordHash = passwordEncoder.encode(UlidGenerator.newUlid());
     }
 
-    private static String normalizeEmail(String email) {
+    public static String normalizeEmail(String email) {
         return email == null ? null : email.trim().toLowerCase();
     }
 
@@ -142,14 +145,19 @@ public class AuthService {
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     protected Map.Entry<LoginResponse, String> authenticate(String email, String password, ThrottleKeyType type, String key) {
         LoginThrottleEntity throttle = loginThrottleRepository.findForUpdate(type, key).orElseThrow();
-        if (throttle.isLocked()) {
+        // 잠긴 동안에는 맞는 임시 비밀번호만 받는다(DEC-349). 다른 값은 계정이 있든 없든 같은 조회로 끝나고 더 세지 않는다
+        boolean locked = throttle.isLocked();
+        if (locked && !temporaryMatches(userRepository.findIdByEmail(email).orElse(""), password)) {
             throw new ApiException(ErrorCode.ACCOUNT_LOCKED);
         }
 
         // 잠가서 읽는다. 비밀번호 변경·계정 정지가 진행 중이면 끝난 뒤의 값을 확인하고, recordLogin이 옛 값을 저장하지 않는다(IMP-050)
         UserEntity user = userRepository.findIdByEmail(email).flatMap(userRepository::findByIdForUpdate).orElse(null);
-        boolean passwordMatches = passwordEncoder.matches(password, user != null ? user.getPasswordHash() : absentPasswordHash) && user != null;
-        if (!passwordMatches) {
+        boolean passwordMatches = !locked && passwordEncoder.matches(password, user != null ? user.getPasswordHash() : absentPasswordHash) && user != null;
+        // 관리자는 임시 비밀번호의 대상이 아니다(DEC-347)
+        boolean temporary = !passwordMatches && temporaryMatches(user != null ? user.getId() : "", password) && user.getRole() != UserRole.ADMIN;
+        if (!passwordMatches && !temporary) {
+            if (locked) throw new ApiException(ErrorCode.ACCOUNT_LOCKED);
             throttle.recordFailure();
             loginThrottleRepository.save(throttle);
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
@@ -163,6 +171,12 @@ public class AuthService {
 
         throttle.recordSuccess();
         loginThrottleRepository.save(throttle);
+
+        if (temporary) {
+            // 로그인이 아니다. 새 비밀번호를 저장할 때까지 임시 비밀번호는 그대로 둔다(DEC-344)
+            return new AbstractMap.SimpleImmutableEntry<>(new LoginResponse(null, null, null, null, null, null,
+                    "newPassword", jwtTokenProvider.createNewPasswordToken(user.getId(), user.getAuthVersion())), null);
+        }
 
         // 표시 ID를 이어 써야 다시 받은 표시가 새 횟수를 주지 않는다
         String deviceId = type == ThrottleKeyType.DEVICE ? key : UUID.randomUUID().toString();
@@ -178,6 +192,8 @@ public class AuthService {
         TokenPairResponse tokens = session.getKey();
         return Map.entry(new LoginResponse(user.getId(), user.getEmail(), user.getNickname(), user.getRole().name(), tokens.accessToken(), tokens.refreshToken(), null, null), session.getValue());
     }
+
+    private boolean temporaryMatches(String userId, String password) { return recovery.temporaryMatches(userId, password, LocalDateTime.now(ZoneOffset.UTC)); }
 
     /**
      * 코드를 확인해야 하는 계정인지(DEC-270). users.role이 ADMIN이면 스위치 값(SecurityConfig의 hasRole("ADMIN")과 같은 값), 아니면 인증 앱을 등록했는지다.
@@ -198,7 +214,13 @@ public class AuthService {
         String family = UlidGenerator.newUlid();
         TokenPairResponse tokens = newTokens(user, family, a2);
         sessions.started(user.getId(), family);
-        return Map.entry(tokens, jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), deviceId));
+        recovery.dropTemporary(user.getId()); // 본인이 들어왔으므로 더 쓸 일이 없다(DEC-344)
+        return Map.entry(tokens, deviceMarker(user, deviceId));
+    }
+
+    /** 지금 계정 버전의 기기 표시. 로그인은 아니고, 이메일 제한이 잠긴 동안에도 이 브라우저가 따로 세어지게 한다(DEC-161). */
+    public String deviceMarker(UserEntity user, String deviceId) {
+        return jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), deviceId);
     }
 
     /**
@@ -211,6 +233,16 @@ public class AuthService {
         TokenPairResponse tokens = newTokens(user, sid, a2);
         sessions.seen(user.getId(), sid);
         return tokens;
+    }
+
+    /**
+     * 새 비밀번호를 저장하고 모든 로그인을 끊고 재설정 코드와 임시 비밀번호를 비운다(DEC-346). 비밀번호를 바꾸는 모든 길이 쓴다.
+     * 부르는 쪽은 자기 트랜잭션에서 계정 행을 잠그고 새 비밀번호의 규칙까지 확인한 뒤에 부른다.
+     */
+    public void changePassword(UserEntity user, String password) {
+        user.changePassword(passwordEncoder.encode(password));
+        refreshTokenRepository.revokeAllActiveByUserId(user.getId(), LocalDateTime.now(ZoneOffset.UTC));
+        recovery.clear(user.getId());
     }
 
     private TokenPairResponse newTokens(UserEntity user, String family, Long a2) {

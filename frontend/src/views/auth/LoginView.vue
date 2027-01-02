@@ -3,11 +3,12 @@ import { tr } from '../../store/locale'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BrandMark from '../../components/brand/BrandMark.vue'
-import { checkTwoFactor, keepsLogin, login, onDesktop, session, sessionNotice, startTwoFactor } from '../../features/auth/session'
+import { checkTwoFactor, keepsLogin, login, onDesktop, resetTemporaryPassword, session, sessionNotice, startTwoFactor } from '../../features/auth/session'
 import { everywhere } from '../../features/auth/logoutEverywhere.js'
 import { discardKept, endedKey, kept, keptPath } from '../../features/auth/keptDrafts.mjs'
 import { SHELL } from '../../features/i18n/messages.mjs'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
+import NewPasswordFields from '../../features/auth/NewPasswordFields.vue'
 import TwoFactorCode from '../../features/auth/TwoFactorCode.vue'
 import TwoFactorSetup from '../../features/auth/TwoFactorSetup.vue'
 import OperatorContact from '../../components/OperatorContact.vue'
@@ -23,6 +24,8 @@ const password = ref('')
 const busy = ref(false)
 const notice = ref('')
 const joined = route.query.joined === '1'
+// 비밀번호를 새로 정하고 돌아왔다. 다시 로그인하면 지운다
+const changed = ref(route.query.reset === '1' ? '비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요.' : '')
 const attempted = ref(false)
 const socialNotice = ref('')
 
@@ -47,7 +50,7 @@ const error = computed(() => {
 async function signIn() {
   attempted.value = true
   if (error.value || busy.value) return
-  busy.value = true; notice.value = ''
+  busy.value = true; notice.value = changed.value = ''
   try {
     const next = await login(email.value.trim(), password.value)
     if (!next) { await arrive(); return }
@@ -66,7 +69,7 @@ function arrive() {
 }
 
 // ── 관리자의 2단계 인증. 확인표·키·복구 코드는 이 화면의 변수에만 있고, 마치기 전에는 로그인되지 않는다 ──
-// password → code → notes(알릴 것이 있을 때), 또는 password → setup → key(등록 2·3단계)
+// password → code → notes(알릴 것이 있을 때), 또는 password → setup → key(등록 2·3단계). 임시 비밀번호면 password → newPassword → password
 const step = ref('password')
 let challenge = ''
 let finish = null
@@ -87,7 +90,7 @@ async function run(task) {
   try { await task() } catch (err) { recover(err) } finally { busy.value = false }
 }
 /** 확인표와 키를 버리고 비밀번호부터 다시 한다. */
-function restart(message = '') { challenge = ''; setup.value = null; notice.value = message; go('password') }
+function restart(message = '') { challenge = ''; setup.value = null; refusals.value = []; notice.value = message; go('password') }
 function recover(err) {
   if (err.status === 401) restart(err.message)
   else if (err.status !== 409) problem.value = twoFactorErrorText(err, step.value === 'setup' ? '등록을 시작하지 못했어요. 연결을 확인하고 다시 시도해 주세요.' : undefined)
@@ -110,6 +113,25 @@ const checkCode = (body) => run(async () => {
   warnings.value = { failed: answer.failedBefore, left: answer.recoveryLeft }
   go('notes')
 })
+// 임시 비밀번호로 들어왔다. 확인표로 새 비밀번호를 정하고 비밀번호부터 다시 로그인한다(DEC-344)
+const fields = ref(null)
+const refusals = ref([])
+async function setNewPassword() {
+  if (busy.value) return
+  refusals.value = []
+  const body = fields.value.check()
+  if (!body) return
+  busy.value = true
+  try {
+    await resetTemporaryPassword({ challenge, ...body })
+    restart()
+    changed.value = '새 비밀번호로 로그인해 주세요. 재설정 코드는 새로 받아 주세요.'
+  } catch (error) {
+    const texts = fields.value.refuse(error)
+    if (error.status === 401) restart(texts[texts.length - 1])
+    else refusals.value = texts
+  } finally { busy.value = false }
+}
 function social(provider) {
   // 소셜 로그인은 아직 연결되지 않았다. 오류가 아니라 안내로 보인다
   socialNotice.value = tr('{provider} 로그인은 아직 연결되지 않았어요. 이메일로 로그인해 주세요.', { provider })
@@ -131,7 +153,7 @@ function social(provider) {
       <div v-if="step !== 'password'" class="login-steps">
         <!-- 포커스는 다음 칸으로 가므로 단계가 바뀐 까닭은 따로 읽게 한다 -->
         <div class="login-step-head" aria-live="polite">
-          <h2>{{ tr('2단계 인증') }}</h2>
+          <h2>{{ step === 'newPassword' ? tr('새 비밀번호를 정해 주세요.') : tr('2단계 인증') }}</h2>
           <TbBanner v-if="stepNote" tone="info">{{ tr(stepNote) }}</TbBanner>
         </div>
         <TwoFactorCode v-if="step === 'code'" :busy="busy" :error="problem" @submit="checkCode" />
@@ -142,6 +164,13 @@ function social(provider) {
           <TbButton variant="primary" :loading="busy" @click="begin">{{ tr('계속') }}</TbButton>
         </template>
         <TwoFactorSetup v-else-if="step === 'key'" :setup="setup" :recovery-codes="recoveryCodes" :busy="busy" :error="problem" :done-label="tr('로그인 마치기')" @confirm="confirmApp" @done="finishSetup" />
+        <form v-else-if="step === 'newPassword'" class="login-new-password" novalidate @submit.prevent="setNewPassword">
+          <!-- 비밀번호 관리자가 어느 계정의 비밀번호인지 알게 한다(AccountProfile과 같다) -->
+          <input type="text" autocomplete="username" :value="email.trim()" readonly hidden />
+          <TbBanner v-if="refusals.length" tone="danger"><span v-for="text in refusals" :key="text" class="login-refusal">{{ tr(text) }}</span></TbBanner>
+          <NewPasswordFields ref="fields" :busy="busy" data-initial-focus />
+          <TbButton type="submit" variant="primary" :loading="busy">{{ busy ? tr('바꾸는 중') : tr('비밀번호 바꾸기') }}</TbButton>
+        </form>
         <template v-else>
           <div class="login-warnings" tabindex="-1" data-initial-focus>
             <TbBanner v-if="warnings.failed > 0" tone="warning">{{ tr('지난 확인 뒤 틀린 코드가 {n}번 있었어요. 직접 한 일이 아니면 비밀번호를 바꿔 주세요.', { n: warnings.failed }) }}</TbBanner>
@@ -160,6 +189,7 @@ function social(provider) {
         <h2>{{ tr('로그인') }}</h2>
         <p v-if="sessionNotice.lostBoard && !session.userId" class="input-field-help" role="status">{{ tr('로그인이 끝나서, 저장을 확인하지 못한 프로젝트 캔버스 변경이 사라졌어요. 다시 로그인하면 마지막으로 저장된 보드를 볼 수 있어요.') }}</p>
         <p v-if="sessionNotice.lostDraft && !session.userId" class="input-field-help" role="status">{{ tr('로그인이 끝나서, 저장하지 않은 업무 내용이 사라졌어요. 다시 로그인하면 마지막으로 저장한 내용을 볼 수 있어요.') }}</p>
+        <p v-if="sessionNotice.changeUnknown && !session.userId" class="input-field-help" role="status">{{ tr(SHELL.changeUnknown.ko) }}</p>
         <template v-if="!route.meta.adminSite && !session.userId">
           <p v-if="kept.notices.missed" class="input-field-help" role="status">{{ tr('로그인이 끝나서, 적던 내용 중 보관하지 못한 것이 있어요.') }}</p>
           <p v-if="kept.notices.expired" class="input-field-help" role="status">{{ tr('보관 시간이 지나 적던 내용을 지웠어요.') }}</p>
@@ -167,6 +197,7 @@ function social(provider) {
         <p v-if="sessionNotice.ended || keeps" class="input-field-help" role="status">{{ tr(endText) }}</p>
         <TbButton v-if="keeps" @click="deleteKept">{{ tr('보관한 내용 지우기') }}</TbButton>
         <p v-if="joined" class="input-field-help login-joined" data-state="success" role="status">{{ tr('가입을 마쳤어요. 가입한 이메일과 비밀번호로 로그인해 주세요.') }}</p>
+        <p v-if="changed" class="input-field-help login-joined" data-state="success" role="status">{{ tr(changed) }}</p>
         <form novalidate @submit.prevent="signIn">
           <label for="login-email">{{ tr('이메일') }}</label>
           <input id="login-email" v-model="email" type="email" autocomplete="email" inputmode="email" :aria-invalid="attempted && !!error && error.startsWith('이메일')" />
@@ -209,6 +240,9 @@ form .input-field-help { margin: var(--space-sm) 0 0; }
 .login-steps :is(h2, h3, p) { margin: 0; }
 .login-steps h3 { font-size: var(--t-title-3-size); line-height: var(--t-title-3-line); font-weight: var(--t-title-3-weight); }
 .login-step-head { display: grid; gap: var(--sp-16); }
+.login-new-password { gap: var(--sp-16); }
+.login-new-password > .tb-button { justify-self: start; }
+.login-refusal { display: block; }
 .login-warnings { display: grid; gap: var(--sp-8); }
 .login-lost summary { min-height: var(--hit-min); align-content: center; cursor: pointer; }
 .login-steps .login-lost p { margin: 0 0 var(--sp-12); }

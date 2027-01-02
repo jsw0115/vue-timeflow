@@ -5,6 +5,9 @@ import kr.timebar.diary.auth.*;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.feature.FeatureStore;
+import kr.timebar.diary.security.AdminTwoFactorProperties;
+import kr.timebar.diary.security.JwtProperties;
+import kr.timebar.diary.security.JwtTokenProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -23,9 +26,16 @@ class PasswordChangeThrottleTest {
     private final RefreshTokenRepository tokens = mock(RefreshTokenRepository.class);
     private final LoginThrottleRepository throttles = mock(LoginThrottleRepository.class);
     private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
-    private final SettingsService service = new SettingsService(mock(FeatureStore.class), users, encoder, new PasswordPolicy(), tokens, throttles, mock(AuthService.class), mock(LoginSessionStore.class), mock(TwoFactorCodes.class), mock(kr.timebar.diary.mentor.MentorExport.class), mock(kr.timebar.diary.operations.SanctionGate.class));
+    private final AccountRecoveryStore recovery = mock(AccountRecoveryStore.class);
+    private final AuthService auth = new AuthService(users, tokens, throttles, encoder, new PasswordPolicy(), jwt(), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class), mock(LoginSessionStore.class), recovery);
+    private final SettingsService service = new SettingsService(mock(FeatureStore.class), users, encoder, new PasswordPolicy(), tokens, throttles, auth, mock(LoginSessionStore.class), mock(TwoFactorCodes.class), mock(kr.timebar.diary.mentor.MentorExport.class), mock(kr.timebar.diary.operations.SanctionGate.class));
     private final UserEntity account = new UserEntity("me@example.test", "나", encoder.encode("current-pass-1"), UserRole.USER, UserStatus.ACTIVE);
     private LoginThrottleEntity stored;
+
+    private static JwtTokenProvider jwt() {
+        var properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long");
+        return new JwtTokenProvider(properties);
+    }
 
     @BeforeEach
     void setUp() {
@@ -49,6 +59,7 @@ class PasswordChangeThrottleTest {
         assertEquals(ErrorCode.ACCOUNT_LOCKED, change("current-pass-1"), "잠긴 동안에는 맞는 비밀번호로도 바꾸지 못한다");
         assertEquals(hash, account.getPasswordHash());
         verify(tokens, never()).revokeAllActiveByUserId(any(), any());
+        verify(recovery, never()).clear(any());
         verify(throttles, never()).findForUpdate(eq(ThrottleKeyType.EMAIL), any());
         verify(throttles, never()).findForUpdate(eq(ThrottleKeyType.IP), any());
     }
@@ -60,6 +71,7 @@ class PasswordChangeThrottleTest {
         assertEquals(0, stored.getFailCount());
         assertTrue(encoder.matches("new-pass-123", account.getPasswordHash()));
         verify(tokens).revokeAllActiveByUserId(eq(account.getId()), any());
+        verify(recovery).clear(account.getId());
     }
 
     /** 행은 로그인처럼 먼저 만든다(IMP-051). 성공만 한 계정에는 실패 횟수도 잠금도 남지 않는다. */

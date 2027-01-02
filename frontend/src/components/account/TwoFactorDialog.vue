@@ -83,7 +83,7 @@ watch(() => session.userId, (id) => {
   unknown.value = true
   void showUnknown()
 })
-/** 켜기·바꾸기의 확인과 끄기를 보낸다. 30초에 모른다고 해도 늦게 온 답으로 고친다. */
+/** 켜기·바꾸기의 확인과 끄기를 보낸다. */
 async function change(request) {
   if (busy.value) return
   clear()
@@ -92,7 +92,6 @@ async function change(request) {
   const result = await request()
   busy.value = false
   await settle(result)
-  result?.late?.then(settle)
 }
 
 async function submit() {

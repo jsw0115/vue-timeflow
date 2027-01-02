@@ -12,6 +12,7 @@ import OutboxPanel from './components/OutboxPanel.vue'
 import FailedSaves from './components/FailedSaves.vue'
 import NoticeBanner from './components/NoticeBanner.vue'
 import WithdrawalBanner from './components/account/WithdrawalBanner.vue'
+import ResetCodeBanner from './components/account/ResetCodeBanner.vue'
 import { withdrawal } from './features/account/withdrawal.mjs'
 import './store/postIndex'
 import { storageWarning } from './store/localCollection'
@@ -37,7 +38,7 @@ import { session, sessionNotice } from './features/auth/session.js'
 import { closeKeptNotices, endNotices, kept, keptEntries } from './features/auth/keptDrafts.mjs'
 import { everywhere } from './features/auth/logoutEverywhere.js'
 import { translate } from './features/i18n/translate.mjs'
-import { themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
+import { contrastHintVisible, themeMigrationNotice, dismissThemeMigrationNotice } from './store/theme'
 import { useRecording } from './features/recording/useRecording.js'
 import { recordingSeconds } from './features/recording/recordingClient.mjs'
 import { confirmStop } from './features/recording/confirmStop.js'
@@ -76,7 +77,7 @@ const endLines = computed(() => [
 /** 안내만 닫는다. 보관한 내용은 남는다. */
 function closeEnd() {
   if (session.userId) everywhere.failure = ''
-  sessionNotice.ended = sessionNotice.lostBoard = sessionNotice.lostDraft = false
+  sessionNotice.ended = sessionNotice.lostBoard = sessionNotice.lostDraft = sessionNotice.changeUnknown = false
   closeKeptNotices()
 }
 // 본문 바로가기: 주소(해시 라우터 포함)를 건드리지 않고 본문 영역으로 초점만 옮긴다
@@ -267,6 +268,8 @@ onBeforeUnmount(() => {
       <p v-if="themeMigrationNotice" class="callout" role="status" :lang="locale">{{ t('themeMigrated') }} <button type="button" class="button-text" @click="dismissThemeMigrationNotice">{{ t('close') }}</button></p>
       <!-- 시스템이 높은 대비를 원하면 고대비 모드를 한 번 제안한다. 자동으로 바꾸지 않고, 배너는 한 번에 하나만 보이도록 세피아 이관·탈퇴 안내가 있으면 뒤로 미룬다 -->
       <ContrastHint v-if="!isChat && !themeMigrationNotice && !withdrawal.closesAt" />
+      <!-- 재설정 코드 안내는 홈에서, 위의 안내가 모두 없을 때만 보인다 -->
+      <ResetCodeBanner v-if="route.path === '/' && !themeMigrationNotice && !withdrawal.closesAt && withdrawal.status !== 'loading' && !contrastHintVisible" />
       <p v-if="storageWarning" class="callout" role="alert">{{ storageWarning }}</p>
       <p v-if="recordingStopError" class="callout" role="alert">{{ tr(recordingStopError) }} <button type="button" class="button-text" @click="clearRecordingError">{{ tr('닫기') }}</button></p>
       <FailedSaves />

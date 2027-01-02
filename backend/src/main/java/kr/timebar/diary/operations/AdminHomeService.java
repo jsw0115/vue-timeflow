@@ -13,10 +13,13 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
 public class AdminHomeService {
+    /** 본인이 자기 계정에 한 일. 최근 관리자 조치에는 넣지 않고 감사 로그에서 본다. */
+    private static final List<String> SELF_RECOVERY = List.of("RESET_CODE_ISSUE", "PASSWORD_RESET");
     private final AdminService admin;
     private final FeatureStore store;
     private final JdbcTemplate jdbc;
@@ -43,7 +46,7 @@ public class AdminHomeService {
         }
         var metrics = admin.metrics();
         result.put("members", Map.of("total", metrics.get("users"), "active", metrics.get("activeUsers")));
-        if (all || mine.contains(AccountRole.ADMIN_SYSTEM)) result.put("recentAudit", store.page(FeatureStore.SYSTEM, FeatureType.AUDIT, 0, 5).items().stream()
+        if (all || mine.contains(AccountRole.ADMIN_SYSTEM)) result.put("recentAudit", store.latestExcept(FeatureStore.SYSTEM, FeatureType.AUDIT, "action", SELF_RECOVERY, 5).stream()
             .map(row -> Map.of("action", row.get("action"), "actor", row.get("actor"), "createdAt", row.get("createdAt"))).toList());
         return result;
     }

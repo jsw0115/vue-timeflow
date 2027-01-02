@@ -42,7 +42,12 @@ public final class TwoFactorSecrets {
 
     /** 복구 코드 10개. 하나에 80비트(Base32 16자)다. 저장은 AdminTwoFactorStore가 해시로 한다. */
     public static List<String> newRecoveryCodes() {
-        return Stream.generate(() -> Totp.base32(random(10))).limit(10).toList();
+        return Stream.generate(TwoFactorSecrets::newCode).limit(10).toList();
+    }
+
+    /** 무작위 80비트 코드 하나(Base32 16자). 재설정 코드와 임시 비밀번호도 쓴다. */
+    static String newCode() {
+        return Totp.base32(random(10));
     }
 
     private static byte[] random(int length) {

@@ -32,6 +32,7 @@
     "backend/src/main/resources/db/workspace/V23__login_session.sql": "8d745a295028321f5da27fe904ada325fec47ace5feda3462514044119455df4",
     "backend/src/main/resources/db/workspace/V24__mentor_temp_hide.sql": "311063afa2236fa55e04cc06cdc31131e643d218dda2579a4b67a52331e7d363",
     "backend/src/main/resources/db/workspace/V25__community_sanction.sql": "6a8d34152b628bf2a694c4b3cae44a725997c30c24617f6462fbaf2f41bb4e74",
+    "backend/src/main/resources/db/workspace/V26__account_recovery.sql": "873d173c616707e79f33e0284380a66036fcd37101a5a5e1331287c0612fdb29",
     "backend/src/main/resources/db/workspace/V4__task_checklist_and_planner_preferences.sql": "998dd947cc422c2f06af163cc52ba7067bb19b6d8572e6cd38e5df7c03c26b29",
     "backend/src/main/resources/db/workspace/V6__frontend_feature_records.sql": "e96b710e4a0f790f2671ac5d8392d575a69e18fcefd07a4bf8e94828643ea197",
     "backend/src/main/resources/db/workspace/V7__planner_item_version.sql": "8d407b2109b1f1a5327b2997b18fdf3ed499380bb9c2b2f5f01c781067d069ef",
@@ -43,6 +44,12 @@
       "schema": "timeflow_chat_dev",
       "section": "server",
       "mysqlVersion": "8.4.13"
+    },
+    {
+      "name": "account_recovery",
+      "engine": "InnoDB",
+      "section": "table",
+      "collation": "utf8mb4_unicode_ci"
     },
     {
       "name": "admin_recovery_code",
@@ -319,6 +326,90 @@
       "engine": "InnoDB",
       "section": "table",
       "collation": "utf8mb4_unicode_ci"
+    },
+    {
+      "key": "PRI",
+      "name": "user_id",
+      "type": "varchar(36)",
+      "extra": "",
+      "table": "account_recovery",
+      "comment": "",
+      "default": null,
+      "ordinal": 1,
+      "section": "column",
+      "nullable": "NO"
+    },
+    {
+      "key": "",
+      "name": "code_hash",
+      "type": "char(64)",
+      "extra": "",
+      "table": "account_recovery",
+      "comment": "",
+      "default": null,
+      "ordinal": 2,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "code_changed_utc",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "account_recovery",
+      "comment": "",
+      "default": null,
+      "ordinal": 3,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "temp_hash",
+      "type": "char(64)",
+      "extra": "",
+      "table": "account_recovery",
+      "comment": "",
+      "default": null,
+      "ordinal": 4,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "temp_expires_utc",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "account_recovery",
+      "comment": "",
+      "default": null,
+      "ordinal": 5,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "temp_issued_utc",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "account_recovery",
+      "comment": "",
+      "default": null,
+      "ordinal": 6,
+      "section": "column",
+      "nullable": "YES"
+    },
+    {
+      "key": "",
+      "name": "two_factor_reset_utc",
+      "type": "datetime(6)",
+      "extra": "",
+      "table": "account_recovery",
+      "comment": "",
+      "default": null,
+      "ordinal": 7,
+      "section": "column",
+      "nullable": "YES"
     },
     {
       "key": "PRI",
@@ -4642,6 +4733,14 @@
     },
     {
       "name": "PRIMARY",
+      "table": "account_recovery",
+      "column": "user_id",
+      "section": "index",
+      "position": 1,
+      "nonUnique": 0
+    },
+    {
+      "name": "PRIMARY",
       "table": "admin_recovery_code",
       "column": "user_id",
       "section": "index",
@@ -6501,6 +6600,13 @@
       "success": 1,
       "version": "25",
       "description": "community sanction"
+    },
+    {
+      "history": "core",
+      "section": "migration",
+      "success": 1,
+      "version": "26",
+      "description": "account recovery"
     },
     {
       "history": "chat",

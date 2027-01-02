@@ -10,6 +10,7 @@ import kr.timebar.diary.auth.dto.RefreshRequest;
 import kr.timebar.diary.auth.dto.SignupRequest;
 import kr.timebar.diary.auth.dto.SignupResponse;
 import kr.timebar.diary.auth.dto.TokenPairResponse;
+import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ApiResponse;
 import kr.timebar.diary.security.CurrentUser;
 import kr.timebar.diary.security.JwtTokenProvider;
@@ -27,6 +28,8 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.util.WebUtils;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -37,6 +40,7 @@ public class AuthController {
     private final UserRepository users;
     private final UserRoleStore roles;
     private final SignupLimiter signupLimiter;
+    private final SignupLimiter loginFailures = new SignupLimiter(50, "로그인 시도가 너무 많았어요. 10분 뒤에 다시 해 주세요.");
 
     public AuthController(AuthService authService, UserRepository users, UserRoleStore roles, SignupLimiter signupLimiter) {
         this.authService = authService;
@@ -48,8 +52,7 @@ public class AuthController {
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<SignupResponse> signup(@Valid @RequestBody SignupRequest request) {
-        // 접속 주소는 Nginx가 확인해 덮어쓴 X-Forwarded-For다(infra/deploy/nginx.conf). 사용자가 보낸 값은 버린다
-        signupLimiter.check(currentRequest().getRemoteAddr());
+        signupLimiter.check(clientAddress());
         return ApiResponse.ok(authService.signup(request), "회원가입이 완료되었습니다.");
     }
 
@@ -58,7 +61,17 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<LoginResponse>> login(@Valid @RequestBody LoginRequest request) {
         Cookie device = WebUtils.getCookie(currentRequest(), DEVICE_COOKIE);
-        var result = authService.login(request, device == null ? null : device.getValue());
+        loginFailures.check(clientAddress());
+        Map.Entry<LoginResponse, String> result;
+        try {
+            result = authService.login(request, device == null ? null : device.getValue());
+        } catch (ApiException refused) {
+            throw refused;
+        } catch (RuntimeException failed) {
+            loginFailures.forget(clientAddress()); // 서버 오류는 로그인 실패가 아니다
+            throw failed;
+        }
+        loginFailures.forget(clientAddress());
         // 코드를 확인해야 하는 계정은 확인표만 받는다. 아직 로그인이 아니라 기기 표시가 없다
         if (result.getValue() == null) return ResponseEntity.ok(ApiResponse.ok(result.getKey()));
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, deviceCookie(result.getValue())).body(ApiResponse.ok(result.getKey(), "로그인되었습니다."));
@@ -70,6 +83,9 @@ public class AuthController {
         return ResponseCookie.from(DEVICE_COOKIE, token).httpOnly(true).secure(http.isSecure()).sameSite("Strict")
                 .path(http.getContextPath() + "/api/auth/login").maxAge(JwtTokenProvider.DEVICE_TTL).build().toString();
     }
+
+    /** 횟수를 셀 접속 주소. Nginx가 확인해 덮어쓴 X-Forwarded-For다(infra/deploy/nginx.conf). 사용자가 보낸 값은 버린다. */
+    public static String clientAddress() { return currentRequest().getRemoteAddr(); }
 
     private static HttpServletRequest currentRequest() {
         return ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();

@@ -8,7 +8,7 @@ import {
   sidePanel, closePanel, notifications, unreadNotifications, markRead, markAllRead, removeNotification, actOnNotification, notificationState,
 
 } from '../store/people'
-import { actionKind, canAct, handledLabel, isActionStale, relativeLabelIn, relativeTimeIn, staleLabel } from '../features/notifications/notificationClient.mjs'
+import { actionKind, canAct, handledLabel, isActionStale, relativeLabelIn, relativeTimeIn, staleLabel, titleText } from '../features/notifications/notificationClient.mjs'
 
 /** 우측에서 슬라이드로 열리는 채팅·알림 패널 (화면 전환 없이 고정 영역에 표시) */
 const router = useRouter()
@@ -54,7 +54,7 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
         <div v-for="n in visibleNotifs" :key="n.id" class="notif-row" :class="{ unread: !n.read, 'notif-routine': canAct(n) && actionKind(n) === 'routine', 'notif-stale': isActionStale(n) && !n.handled }">
           <button class="notif-main" @click="goNotif(n)">
             <span class="tag">{{ tr(n.kind) }}</span>
-            <span><b>{{ n.title }}</b><small>{{ atText(n) }}</small></span>
+            <span><b>{{ titleText(n, tr) }}</b><small>{{ atText(n) }}</small></span>
           </button>
           <!-- 알림에서 바로 처리(UF-126). 처리 결과는 서버 알림에 남아 다른 기기에서도 처리됨으로 보인다 -->
           <span v-if="canAct(n)" class="notif-actions">

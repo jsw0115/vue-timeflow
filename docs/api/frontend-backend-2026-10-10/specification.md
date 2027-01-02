@@ -42,7 +42,7 @@
 |---|---|---|---|
 | password | string | 예 | 길이 ≤ 200 |
 
-인증 앱 바꾸기의 시작. 10분 안에 코드를 확인했고 현재 비밀번호가 맞아야 한다. 비밀번호가 틀리면 400, 5번이면 15분 403이며 비밀번호 변경·탈퇴 신청·복구 코드 재발급·계정 만들기·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화와 횟수를 함께 센다. 새 앱의 코드를 확인할 때까지 예전 앱이 통한다.
+인증 앱 바꾸기의 시작. 10분 안에 코드를 확인했고 현재 비밀번호가 맞아야 한다. 비밀번호가 틀리면 400, 5번이면 15분 403이며 비밀번호 변경·탈퇴 신청·복구 코드 재발급·계정 만들기·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화·임시 비밀번호 발급과 횟수를 함께 센다. 새 앱의 코드를 확인할 때까지 예전 앱이 통한다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -153,7 +153,7 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 
 인증은 JWT + ADMIN이며 소스는 AdminHomeController.java다. 성공 HTTP는 200다.
 
-관리자 첫 화면의 수. 관리자 역할이면 누구나 부르고, 역할에 없는 칸은 응답에 없다. mentorApplications는 ADMIN_MENTOR_REVIEW, reports·overdueTickets·openBugs·newPosts와 weekly(7일)는 ADMIN_OPS, recentAudit(최근 5건)는 ADMIN_SYSTEM이고 SUPER_ADMIN은 모두 받는다. reports는 커뮤니티·채팅·이용자 신고와 선배 신고의 대기 합, overdueTickets는 답변 완료가 아닌 48시간 넘은 문의다.
+관리자 첫 화면의 수. 관리자 역할이면 누구나 부르고, 역할에 없는 칸은 응답에 없다. mentorApplications는 ADMIN_MENTOR_REVIEW, reports·overdueTickets·openBugs·newPosts와 weekly(7일)는 ADMIN_OPS, recentAudit(최근 5건, 본인이 한 RESET_CODE_ISSUE·PASSWORD_RESET 제외)는 ADMIN_SYSTEM이고 SUPER_ADMIN은 모두 받는다. reports는 커뮤니티·채팅·이용자 신고와 선배 신고의 대기 합, overdueTickets는 답변 완료가 아닌 48시간 넘은 문의다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -553,7 +553,7 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | password | string | 예 | 길이 ≤ 72 · 공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트). |
 | currentPassword | string | 예 | 길이 ≤ 72 |
 
-최고 관리자만 만든다. 역할은 만든 뒤 PUT /api/admin/users/{id}/roles로 준다(S1). password는 새 계정의 비밀번호다. currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.
+최고 관리자만 만든다. 역할은 만든 뒤 PUT /api/admin/users/{id}/roles로 준다(S1). password는 새 계정의 비밀번호다. currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화·임시 비밀번호 발급과 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -583,7 +583,7 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | status | string | 아니오 | ACTIVE/SUSPENDED/DELETED |
 | currentPassword | string | 아니오 | 길이 ≤ 72 |
 
-정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때와 계정을 삭제할 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, DEC-420, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 삭제한 계정은 최고 관리자가 자료를 지우기 전에 ACTIVE로만 바꾼다. 닉네임 변경·재삭제·정지는 409다. 탈퇴로 닫힌 계정은 저장된 상태와 상관없이 ACTIVE로 바꿀 수 없다(409). 되살린 계정은 일반 계정이며 역할은 다시 준다. status 없이 nickname만 보내면 상태와 로그인은 그대로다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다.
+정지·복구(ACTIVE·SUSPENDED)는 운영·CS도, 삭제(DELETED)와 닉네임 변경은 최고 관리자만 한다. 관리자 역할이 있는 계정은 최고 관리자만 바꾼다(S1). 관리자 역할이 있는 계정의 상태를 ACTIVE가 아닌 것에서 ACTIVE로 바꿀 때와 계정을 삭제할 때는 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수이고(DEC-194, DEC-420, 2단계 인증 설정과 무관) 다른 때는 보지 않는다. 삭제한 계정은 최고 관리자가 자료를 지우기 전에 ACTIVE로만 바꾼다. 닉네임 변경·재삭제·정지는 409다. 탈퇴로 닫힌 계정은 저장된 상태와 상관없이 ACTIVE로 바꿀 수 없다(409). 되살린 계정은 일반 계정이며 역할은 다시 준다. 관리자 계정을 삭제하면 2단계 인증 등록과 재설정 코드를 지운다. status 없이 nickname만 보내면 상태와 로그인은 그대로다. 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 계정 만들기 등 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -599,7 +599,7 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 |---|---|---|---|
 | currentPassword | string | 예 | 길이 ≤ 72 |
 
-최고 관리자가 다른 관리자나 인증 앱을 등록한 일반 사용자의 인증 앱과 복구 코드를 지우고 모든 로그인을 끊는다. 로그인 단계와 로그인한 뒤의 코드 제한도 모두 푼다. 자기 계정과 등록하지 않은 일반 사용자는 409다. 2단계 인증을 끈 서버에서도 되고, 켠 서버면 확인은 10분 안의 것이어야 한다. 초기화한 일반 사용자는 비밀번호만으로 로그인한다. currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-195). 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다.
+최고 관리자가 다른 관리자나 인증 앱을 등록한 일반 사용자의 인증 앱과 복구 코드를 지우고 모든 로그인을 끊는다. 로그인 단계와 로그인한 뒤의 코드 제한도 모두 푼다. 자기 계정과 등록하지 않은 일반 사용자, 임시 비밀번호를 발급한 지 72시간이 지나지 않은 계정은 409다. 초기화한 뒤 72시간 동안은 임시 비밀번호를 발급할 수 없다. 2단계 인증을 끈 서버에서도 되고, 켠 서버면 확인은 10분 안의 것이어야 한다. 초기화한 일반 사용자는 비밀번호만으로 로그인한다. currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-195). 받은 그대로 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -610,6 +610,18 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | 위치 | 이름 | 타입 | 필수 | 기본값 |
 |---|---|---|---|---|
 | path | id | String | 예 | 없음 |
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## GET /api/admin/users/{id}/recovery-check
+
+인증은 JWT + ADMIN이며 소스는 AdminController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+비밀번호를 잃은 사람이 본인인지 견줄 자료다. 최고 관리자만 보고, 볼 때마다 감사 로그(RECOVERY_CHECK)에 남는다. 마지막 로그인(lastLoginAt)과 로그인 목록(sessions, 끝난 로그인도 정리 전까지 있음, 최근에 쓴 순서)이며 접속 주소는 없다. 2단계 인증을 초기화한 지 72시간이 지나지 않았으면 blockedUntil에 발급할 수 있는 시각이 있고, 아니면 null이다. 자기 계정, 관리자, 삭제했거나 탈퇴로 닫힌 계정은 409다. 정지한 계정은 볼 수 있다. 2단계 인증을 켠 서버면 확인은 8시간 안의 것이어야 한다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -626,7 +638,25 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | roles | array | 예 | 기능 규약 참조 |
 | currentPassword | string | 예 | 길이 ≤ 72 |
 
-최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1). 관리자 역할을 모두 빼도 인증 앱 등록은 남는다. 2단계 인증을 끈 서버에서는 인증 앱을 등록한 일반 사용자에게 관리자 역할을 줄 수 없다(409). 역할을 더하든 빼든 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·계정 만들기·계정 삭제·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.
+최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1). 관리자 역할을 모두 빼도 인증 앱 등록은 남는다. 2단계 인증을 끈 서버에서는 인증 앱을 등록한 일반 사용자에게 관리자 역할을 줄 수 없다(409). 임시 비밀번호가 남아 있는 계정에도 만료와 관계없이 관리자 역할을 줄 수 없다(409). 관리자 역할이 있었거나 생기는 계정의 재설정 코드를 지운다. 역할을 더하든 빼든 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·계정 만들기·계정 삭제·관리자 계정 복구·2단계 인증 초기화·임시 비밀번호 발급과 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/admin/users/{id}/temporary-password
+
+인증은 JWT + ADMIN이며 소스는 AdminController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| currentPassword | string | 예 | 길이 ≤ 72 |
+| discardPassword | boolean | 아니오 | 기존 비밀번호와 재설정 코드를 못 쓰게 한다. 기본은 false다. |
+| unsuspend | boolean | 아니오 | 정지한 계정에만, discardPassword와 함께만 true로 보낸다. |
+
+최고 관리자가 한 번 쓰는 임시 비밀번호를 발급한다. 원문은 이 응답에만 있고 Cache-Control은 no-store다. 24시간 동안 쓸 수 있고(expiresAt), 다시 발급하면 앞의 것은 통하지 않는다. 그 계정의 모든 로그인을 끊고 알림함에 알린다. 원래 비밀번호는 그대로 통하고, 원래 비밀번호로 로그인하면 임시 비밀번호가 지워진다. discardPassword가 true면 기존 비밀번호와 재설정 코드를 못 쓰게 한다. 정지한 계정은 unsuspend와 discardPassword를 함께 true로 보내야 하고, 다른 조합은 400이다. 자기 계정, 관리자, 삭제했거나 탈퇴로 닫힌 계정, unsuspend 없는 정지 계정, 2단계 인증을 초기화한 지 72시간이 지나지 않은 계정은 409다. 2단계 인증을 켠 서버면 확인은 10분 안의 것이어야 한다. currentPassword는 요청하는 관리자의 현재 비밀번호다. 틀리면 400이고 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -744,7 +774,7 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 | email | string | 예 | email |
 | password | string | 예 | 기능 규약 참조 |
 
-성공 응답은 두 모양이고 null인 칸은 보내지 않는다. 토큰을 받는 답은 userId·email·nickname·role·accessToken·refreshToken과 tb_device 쿠키다. 2단계 인증을 켠 서버의 관리자와, 서버 설정에 상관없이 인증 앱을 등록한 일반 사용자는 비밀번호가 맞아도 토큰과 쿠키가 없고 twoFactor(code는 등록한 계정, setup은 등록 전 관리자)와 challenge(10분 확인표)만 받는다. 이어서 /api/auth/2fa/* 를 부른다. 확인표는 access·refresh 토큰이 아니며 다른 API를 열지 못한다.
+성공 응답은 세 모양이고 null인 칸은 보내지 않는다. 토큰을 받는 답은 userId·email·nickname·role·accessToken·refreshToken과 tb_device 쿠키다. 2단계 인증을 켠 서버의 관리자와, 서버 설정에 상관없이 인증 앱을 등록한 일반 사용자는 비밀번호가 맞아도 토큰과 쿠키가 없고 twoFactor(code는 등록한 계정, setup은 등록 전 관리자)와 challenge(10분 확인표)만 받는다. 이어서 /api/auth/2fa/* 를 부른다. 관리자가 발급한 임시 비밀번호가 맞으면 twoFactor가 newPassword이고 challenge(10분 확인표)만 받아 /api/auth/password-reset/temporary를 부른다. 임시 비밀번호는 로그인 시도 제한이 잠긴 동안에도 받고 그 제한을 푼다. 확인표는 access·refresh 토큰이 아니며 다른 API를 열지 못한다. 같은 접속 주소에서 10분에 50번 실패하면 429이고, 성공한 로그인과 서버 오류는 세지 않는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -761,6 +791,41 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 ## GET /api/auth/me
 
 인증은 JWT이며 소스는 AuthController.java다. 성공 HTTP는 200다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/auth/password-reset
+
+인증은 공개이며 소스는 PasswordRecoveryController.java다. 성공 HTTP는 204다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| email | string | 예 | email · 길이 ≤ 255 |
+| resetCode | string | 예 | 길이 ≤ 200 · 공백·하이픈·대소문자는 무시한다. |
+| newPassword | string | 예 | 길이 ≤ 72 · 공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트). |
+| code | string | 아니오 | 길이 ≤ 200 |
+| recoveryCode | string | 아니오 | 길이 ≤ 200 |
+
+2단계 인증을 쓰는 계정만 code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나를 함께 보낸다.
+
+로그인하지 않은 사람이 재설정 코드로 새 비밀번호를 정한다. 성공하면 204이고 모든 로그인이 끊기며 코드는 지워진다. 로그인 시도 제한도 풀린다. 토큰과 쿠키는 주지 않으므로 이어서 로그인한다. 계정이 없거나 코드가 다르거나 쓸 수 없는 계정이면 모두 같은 400이다. 재설정 코드까지 맞은 2단계 인증 계정만 코드가 없을 때 428, 틀리면 400(횟수는 로그인의 코드 단계와 함께 셈), 5번 틀리면 15분 403이다(그동안에도 맞는 복구 코드는 통한다). 거절하면 재설정 코드는 남는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/auth/password-reset/temporary
+
+인증은 공개이며 소스는 PasswordRecoveryController.java다. 성공 HTTP는 204다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| challenge | string | 예 | 길이 ≤ 200 |
+| newPassword | string | 예 | 길이 ≤ 72 · 공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트). |
+| code | string | 아니오 | 길이 ≤ 200 |
+| recoveryCode | string | 아니오 | 길이 ≤ 200 |
+
+2단계 인증을 쓰는 계정만 code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나를 함께 보낸다.
+
+임시 비밀번호로 로그인해 받은 확인표(twoFactor가 newPassword인 답의 challenge, 10분)로 새 비밀번호를 정한다. 성공하면 204이고 임시 비밀번호와 재설정 코드가 지워지며 로그인 시도 제한도 풀린다. 토큰과 쿠키는 주지 않으므로 이어서 로그인한다. 확인표나 임시 비밀번호가 통하지 않으면 401이라 비밀번호부터 다시 한다. 임시 비밀번호와 같은 값은 400이다. 확인표까지 맞은 2단계 인증 계정만 코드가 없을 때 428, 틀리면 400(횟수는 로그인의 코드 단계와 함께 셈), 5번 틀리면 15분 403이다(그동안에도 맞는 복구 코드는 통한다). 거절하면 임시 비밀번호는 남는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -4734,6 +4799,30 @@ GET /api/user/2fa의 required가 true인 계정은 code(인증 앱의 6자리)�
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/user/password-reset-code
+
+인증은 JWT이며 소스는 PasswordRecoveryController.java다. 성공 HTTP는 200다.
+
+재설정 코드를 받아 두었는지(issued)와 마지막으로 받거나 지운 때(changedAt, UTC)다. 받은 적이 없으면 changedAt은 null이다. 코드 값은 주지 않는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/user/password-reset-code
+
+인증은 JWT이며 소스는 PasswordRecoveryController.java다. 성공 HTTP는 200다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| currentPassword | string | 예 | 길이 ≤ 72 |
+| code | string | 아니오 | 길이 ≤ 200 |
+| recoveryCode | string | 아니오 | 길이 ≤ 200 |
+
+GET /api/user/2fa의 required가 true인 계정은 code(인증 앱의 6자리)나 recoveryCode(복구 코드) 중 하나를 함께 보낸다(DEC-270). 아니면 보내지 않아도 된다. 코드는 다른 확인이 모두 끝난 뒤에 보므로 그 앞에서 거절된 요청은 코드를 쓰지 않는다. 없거나 틀리면 400이고, 5번 틀리면 15분 403이다(맞는 복구 코드는 그동안에도 통한다). 앱 코드를 확인할 수 없는 서버면 503이다.
+
+비밀번호를 잊었을 때 쓸 재설정 코드를 새로 만든다(앞의 코드는 무효). 원문은 이 응답에만 있고 Cache-Control은 no-store다. 계정마다 하나이고 기한이 없으며, 재설정에 쓰거나 비밀번호를 바꾸면 지워진다. 비밀번호가 틀리면 400이고 5번이면 15분 403이다. 관리자 계정은 409다. 로그인은 그대로 둔다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## GET /api/user/profile
 
 인증은 JWT이며 소스는 UserProfileController.java다. 성공 HTTP는 200다.
@@ -4771,7 +4860,7 @@ GET /api/user/2fa의 required가 true인 계정은 code(인증 앱의 6자리)�
 
 인증은 JWT이며 소스는 UserProfileController.java다. 성공 HTTP는 204다.
 
-지금 기기를 포함해 이 계정의 모든 로그인을 끝낸다. 앞서 준 access·refresh 토큰이 모두 무효가 되어, 어느 기기든 다음 요청부터 401이고 다시 로그인해야 한다. 화면은 204를 받은 뒤에만 이 기기를 로그아웃한다.
+지금 기기를 포함해 이 계정의 모든 로그인을 끝낸다. 앞서 준 access·refresh 토큰이 모두 무효가 되어, 어느 기기든 다음 요청부터 401이고 다시 로그인해야 한다. 이 브라우저에는 새 tb_device 쿠키를 준다. 로그인 제한의 횟수와 시간은 바꾸지 않는다. 화면은 204를 받은 뒤에만 이 기기를 로그아웃한다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

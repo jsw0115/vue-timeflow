@@ -46,8 +46,8 @@ export async function renewCodes(body) {
 }
 
 /**
- * 토큰이 바뀌는 요청을 보낸다. { status: 'done', recoveryCodes }, { status: 'refused', code, message }, { status: 'unknown', late } 가운데 하나를 준다.
- * late는 그 요청이 정말 끝날 때 같은 모양으로 끝난다. 그사이 계정이 바뀌었거나 앞의 답을 기다리는 중이면 null이다.
+ * 토큰이 바뀌는 요청을 보낸다. { status: 'done', recoveryCodes }, { status: 'refused', code, message }, { status: 'unknown' } 가운데 하나를 준다.
+ * 그사이 계정이 바뀌었거나 앞의 답을 기다리는 중이면 null이다.
  */
 async function change(path, body, known) {
   if (accountTwoFactor.busy) return null
@@ -65,11 +65,8 @@ async function change(path, body, known) {
     if (result.status === 'done') { reload(known(result)); void loadLoginSessions() } else if (result.status === 'unknown') reload()
     return result
   }
-  let answer
   // 던져진 것은 로그인을 갱신하지 못해 보내지 않은 것이다
-  try { answer = await replaceTokens(...post(path, body)) } catch (error) { return settle({ status: 'refused', code: error.status, message: error.message }) }
-  if (!answer.late) return settle(read(answer))
-  return owner === account ? { status: 'unknown', late: answer.late.then(read, () => ({ status: 'unknown' })).then(settle) } : null
+  return settle(await replaceTokens(...post(path, body)).then(read, (error) => ({ status: 'refused', code: error.status, message: error.message })))
 }
 /** 새 앱의 코드를 확인해 켜거나 앱을 바꾼다. */
 export const confirmSetup = (code) => change('/confirm', { code }, ({ recoveryCodes }) => ({ enrolled: true, required: true, locked: false, recoveryLeft: recoveryCodes.length }))

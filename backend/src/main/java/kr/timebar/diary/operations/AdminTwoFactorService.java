@@ -39,6 +39,7 @@ public class AdminTwoFactorService {
     private final AdminTwoFactorProperties properties;
     private final TwoFactorCodes codes;
     private final AdminTwoFactorStore store;
+    private final AccountRecoveryStore recovery;
     private final UserRepository users;
     private final RefreshTokenRepository tokens;
     private final JwtTokenProvider jwt;
@@ -46,9 +47,9 @@ public class AdminTwoFactorService {
     private final SettingsService settings;
     private final AdminService admin;
 
-    public AdminTwoFactorService(AdminTwoFactorProperties properties, TwoFactorCodes codes, AdminTwoFactorStore store, UserRepository users, RefreshTokenRepository tokens,
+    public AdminTwoFactorService(AdminTwoFactorProperties properties, TwoFactorCodes codes, AdminTwoFactorStore store, AccountRecoveryStore recovery, UserRepository users, RefreshTokenRepository tokens,
             JwtTokenProvider jwt, AuthService auth, SettingsService settings, AdminService admin) {
-        this.properties = properties; this.codes = codes; this.store = store; this.users = users; this.tokens = tokens;
+        this.properties = properties; this.codes = codes; this.store = store; this.recovery = recovery; this.users = users; this.tokens = tokens;
         this.jwt = jwt; this.auth = auth; this.settings = settings; this.admin = admin;
         if (!properties.isEnabled()) LOGGER.warn("관리자 2단계 인증이 꺼져 있습니다(ADMIN_2FA_ENABLED=false). 관리자가 비밀번호만으로 로그인됩니다.{}",
                 codes.available() ? "" : " ADMIN_2FA_KEY가 없거나 짧아 등록한 일반 사용자는 복구 코드로만 들어옵니다.");
@@ -128,6 +129,7 @@ public class AdminTwoFactorService {
         var actor = liveAdministrator(); // 로그아웃했거나 잠금을 기다리는 사이 끊긴 로그인은 거절한다. 먼저 부르면 자기 행부터 잠가 서로 초기화할 때 교착한다
         confirmPassword(actor, body, "currentPassword", "2단계 인증 초기화 작업");
         codes.deleteAndUnlock(id);
+        recovery.twoFactorReset(id); // 임시 비밀번호 발급은 72시간 뒤부터다(DEC-347)
         endLogins(account);
         codes.audit("TWO_FACTOR_RESET", CurrentUser.id(), id, Map.of());
         return admin.getUser(id);

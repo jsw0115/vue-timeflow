@@ -6,7 +6,7 @@ import { AUDIT_ACTIONS, auditCsv, createAuditClient, csvCell, describeAudit } fr
 import { EN } from '../src/features/i18n/dictionary.mjs'
 
 test('화면 동작 이름은 서버가 실제로 남기는 감사 코드와 같다', () => {
-  const service = ['AdminService', 'AdminPostService', 'SanctionAdminService', 'AdminTwoFactorService', 'TwoFactorCodes', 'UserTwoFactorService'].map((name) => readFileSync(new URL(`../../backend/src/main/java/kr/timebar/diary/operations/${name}.java`, import.meta.url), 'utf8')).join('\n')
+  const service = ['AdminService', 'AdminPostService', 'SanctionAdminService', 'AdminTwoFactorService', 'TwoFactorCodes', 'UserTwoFactorService', 'PasswordRecoveryService'].map((name) => readFileSync(new URL(`../../backend/src/main/java/kr/timebar/diary/operations/${name}.java`, import.meta.url), 'utf8')).join('\n')
   const fixed = [...service.matchAll(/audit\("([A-Z_]+)"/g)].map((m) => m[1])
   // create/update/delete는 공지·콘텐츠 종류에 _CREATE·_UPDATE·_DELETE를 붙여 남긴다(AdminController가 부르는 종류만)
   const typed = ['NOTICE', 'CONTENT'].flatMap((type) => ['CREATE', 'UPDATE', 'DELETE'].map((verb) => `${type}_${verb}`))
@@ -26,6 +26,10 @@ test('행을 화면 값으로 바꾸고 모르는 코드는 그대로 보인다'
   assert.equal(describeAudit({ action: 'TWO_FACTOR_VERIFY', detail: { method: 'APP' } }).detail, '확인 방법: 인증 앱')
   assert.deepEqual(describeAudit({ action: 'MENTOR_EVIDENCE_VIEW', detail: { userId: 'u1', fileId: 'f1' } }),
     { category: '선배', label: '증빙 파일 열람', detail: '대상 계정: u1, 파일 ID: f1', at: '' })
+  assert.deepEqual(describeAudit({ action: 'TEMP_PASSWORD_ISSUE', detail: { discardPassword: true, unsuspend: false } }), { category: '계정', label: '임시 비밀번호 발급', detail: '기존 비밀번호 폐기: 예, 정지 해제: 아니요', at: '' })
+  assert.deepEqual(['CODE', 'TEMP'].map((method) => describeAudit({ action: 'PASSWORD_RESET', detail: { method } })).map(({ category, label, detail }) => [category, label, detail]), [['계정', '비밀번호 재설정', '확인 방법: 재설정 코드'], ['계정', '비밀번호 재설정', '확인 방법: 임시 비밀번호']])
+  assert.deepEqual(describeAudit({ action: 'RESET_CODE_ISSUE', detail: {} }), { category: '계정', label: '재설정 코드 받기', detail: '', at: '' })
+  for (const ko of ['기존 비밀번호 폐기', '정지 해제', '예', '아니요', '재설정 코드', '임시 비밀번호', '비밀번호 재설정', '재설정 코드 받기']) assert.ok(ko in EN, ko)
   for (const ko of ['선배', '선배 인증 승인', '선배 인증 반려', '증빙 파일 열람', '선배 자격 해제', '대상 계정', '파일 ID']) assert.ok(ko in EN, ko)
   assert.equal(describeAudit({ action: 'NEW_THING' }).label, 'NEW_THING')
   assert.equal(describeAudit({ action: 'NEW_THING' }).category, '기타')

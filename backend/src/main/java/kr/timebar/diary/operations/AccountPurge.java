@@ -59,6 +59,7 @@ public class AccountPurge {
         "DELETE FROM community_sanction WHERE user_id = ?",
         "DELETE FROM admin_totp WHERE user_id = ?",
         "DELETE FROM admin_recovery_code WHERE user_id = ?",
+        "DELETE FROM account_recovery WHERE user_id = ?",
         "DELETE FROM refresh_token WHERE user_id = ?",
         "DELETE FROM login_session WHERE user_id = ?",
         "DELETE FROM login_throttle WHERE key_val = ?");

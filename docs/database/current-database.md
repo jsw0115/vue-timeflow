@@ -1,10 +1,10 @@
 # 현재 데이터베이스 ERD와 테이블 정의서
 
-작성일 2026-11-22. 수정일 2027-01-02. 상태는 빈 격리 DB에 V25까지 전체 마이그레이션을 적용한 물리 스키마입니다.
+작성일 2026-11-22. 수정일 2027-01-02. 상태는 빈 격리 DB에 V26까지 전체 마이그레이션을 적용한 물리 스키마입니다.
 
-수정 이력: 2027-01-02(`community_sanction` 추가, `mentor_post`·`mentor_reply`의 `hidden_at`과 `mentor_report`의 `reported_title`·`reported_body` 추가, V24·V25. `feature_record` 종류 `TICKET_TRIAGE` 설명. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2027-01-02(V22·V23을 합친 소스로 빈 격리 DB에서 다시 캡처). 이전: 2027-01-01(`support_screenshot`·`login_session` 추가, V22·V23. 일반 사용자도 쓰게 된 `admin_totp`·`admin_recovery_code`의 뜻과 `login_throttle`의 `CODE_CHECK` 반영. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-29(`mentor_post`·`mentor_reply`·`mentor_helpful`·`mentor_report`·`mentor_rules_agreement` 추가, V21. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-27(`users`의 `terms_ver`·`privacy_ver`·`agreed_utc`·`purged_utc` 추가, V20. 전체 마이그레이션을 적용한 격리 DB에서 다시 캡처). 이전: 2026-12-27(`feature_record`의 목록 색인 추가, V19. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).
+수정 이력: 2027-01-02(`account_recovery` 추가, V26. V24·V25를 합친 소스로 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2027-01-02(`community_sanction` 추가, `mentor_post`·`mentor_reply`의 `hidden_at`과 `mentor_report`의 `reported_title`·`reported_body` 추가, V24·V25. `feature_record` 종류 `TICKET_TRIAGE` 설명. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2027-01-02(V22·V23을 합친 소스로 빈 격리 DB에서 다시 캡처). 이전: 2027-01-01(`support_screenshot`·`login_session` 추가, V22·V23. 일반 사용자도 쓰게 된 `admin_totp`·`admin_recovery_code`의 뜻과 `login_throttle`의 `CODE_CHECK` 반영. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-29(`mentor_post`·`mentor_reply`·`mentor_helpful`·`mentor_report`·`mentor_rules_agreement` 추가, V21. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-27(`users`의 `terms_ver`·`privacy_ver`·`agreed_utc`·`purged_utc` 추가, V20. 전체 마이그레이션을 적용한 격리 DB에서 다시 캡처). 이전: 2026-12-27(`feature_record`의 목록 색인 추가, V19. 빈 격리 DB에 전체 마이그레이션을 적용해 다시 캡처). 이전: 2026-12-26(V17·V18까지 다시 캡처). 이전: 2026-12-26(`mentor_application`·`mentor_evidence`·`mentor_profile` 추가, V18. 일회용 MySQL 8.4 컨테이너에서 SQL만 실행해 열·형식·키를 확인했고 개발·운영 DB에는 적용하지 않았습니다). 이전: 2026-12-26(`login_throttle`의 `PASSWORD`로 함께 세는 요청에 관리자의 계정 만들기·역할 바꾸기·관리자 계정 복구·2단계 인증 초기화를 더함, 스키마 변경 없음). 이전: 2026-12-25(`admin_totp`·`admin_recovery_code` 추가, V17. 2026-12-26에 로컬 검증 DB(MySQL 8.4)에 적용해 확인했고 운영 DB에는 적용하지 않았습니다). 이전: 2026-12-24(스키마 변경 없이 `login_throttle.key_type`의 `DEVICE` 값과 `refresh_token.device_id`의 뜻을 반영). 이전: 2026-12-23(`users.wd_req_utc` 추가, V16. `feature_record` 종류 `TEAM_RESULT`·`TEAM_RESULT_APPROVAL`·`WORK_LOG` 계열 설명). 이전: 2026-12-15(`portfolio_attachment` 추가, V15), 2026-12-14(`feature_record` 종류 `CAREER_HISTORY`·`PORTFOLIO_BUNDLE` 설명, 스키마 변경 없음), 2026-11-28(`user_role` 추가, V14).
 
-MySQL 8.4.13에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 46개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 44개이며, 컬럼 360개와 물리 FK 15개를 확인했습니다. 원본은 2027-01-02에 새로 만든 격리 MySQL 8.4 DB입니다. 개발·운영 DB는 읽지 않았고 V22~V25도 적용하지 않았습니다.
+MySQL 8.4.13에서 메타데이터만 읽었습니다. 사용자 데이터와 비밀값은 포함하지 않습니다. 총 47개 테이블 중 Flyway 이력 2개를 제외한 애플리케이션 테이블은 45개이며, 컬럼 367개와 물리 FK 15개를 확인했습니다. 원본은 2027-01-02에 새로 만든 격리 MySQL 8.4 DB입니다. 개발·운영 DB는 읽지 않았고 V22~V26도 적용하지 않았습니다.
 
 운영 DB가 동일하다는 보장은 아닙니다. 기존 DB는 실제 Flyway 이력과 별도 비교합니다. 과거 V1의 37개 `tbl_*`와 40개 목표 설계는 이 문서의 현재 설치와 다릅니다. 현재 앱은 신규 기록 다수를 `feature_record`의 종류별 JSON으로 저장합니다.
 
@@ -22,6 +22,9 @@ MySQL 8.4.13에서 메타데이터만 읽었습니다. 사용자 데이터와 �
 
 ```mermaid
 erDiagram
+    account_recovery {
+        varchar user_id PK
+    }
     admin_recovery_code {
         varchar user_id PK
         char code_hash PK
@@ -214,6 +217,7 @@ erDiagram
 
 | 테이블 | 역할 |
 | --- | --- |
+| [account_recovery](#account-recovery) | 비밀번호 재설정 코드와 임시 비밀번호의 해시 |
 | [admin_recovery_code](#admin-recovery-code) | 2단계 인증의 복구 코드 해시 |
 | [admin_totp](#admin-totp) | 2단계 인증 앱의 암호화한 비밀 값 |
 | [challenge_checkin](#challenge-checkin) | 커뮤니티 챌린지의 날짜별 직접 인증과 실제 기록 인증 |
@@ -264,6 +268,27 @@ erDiagram
 ## 테이블 정의
 
 NULL 허용은 DB 정의이며 API의 필수 입력과 다를 수 있습니다. 기본값 NULL과 값 없음의 차이는 `SHOW CREATE TABLE` 및 실제 마이그레이션으로 최종 확인합니다. 시각의 문자열 저장과 구형 축약 필드는 현재 구조를 그대로 기록한 것이며 신규 표준을 뜻하지 않습니다.
+
+<a id="account-recovery"></a>
+### `account_recovery`
+
+비밀번호를 잊은 계정을 되찾는 값과 시각(V26, DEC-344·346·347). 계정마다 한 행이고 원문은 저장하지 않습니다. 쓰거나 지우면 해시 칸만 비우고 행은 남깁니다. 시각은 UTC입니다. 백업을 복원하면 `code_hash`와 `temp_hash`를 비웁니다.
+
+엔진 `InnoDB`, 비교 규칙 `utf8mb4_unicode_ci`입니다.
+
+| 컬럼 | DB 타입 | NULL 허용 | 기본값 | 키·추가 속성 | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `user_id` | varchar(36) | NO | NULL | PRI | 계정 ID(`users.id`, FK 없음) |
+| `code_hash` | char(64) | YES | NULL | 없음 | 재설정 코드의 SHA-256. 받지 않았거나 쓴 뒤에는 NULL |
+| `code_changed_utc` | datetime(6) | YES | NULL | 없음 | 재설정 코드를 받거나 지운 시각 |
+| `temp_hash` | char(64) | YES | NULL | 없음 | 임시 비밀번호의 SHA-256. 없거나 쓴 뒤에는 NULL |
+| `temp_expires_utc` | datetime(6) | YES | NULL | 없음 | 임시 비밀번호가 끝나는 시각 |
+| `temp_issued_utc` | datetime(6) | YES | NULL | 없음 | 임시 비밀번호를 마지막으로 발급한 시각. 쓴 뒤에도 남음 |
+| `two_factor_reset_utc` | datetime(6) | YES | NULL | 없음 | 2단계 인증을 마지막으로 초기화한 시각 |
+
+인덱스와 제약은 다음과 같습니다.
+
+- `PRIMARY`. 고유 인덱스 `(user_id)`.
 
 <a id="admin-recovery-code"></a>
 ### `admin_recovery_code`
@@ -1379,6 +1404,7 @@ Core·workspace 마이그레이션 이력.
 | core | 23 | login session | 1 |
 | core | 24 | mentor temp hide | 1 |
 | core | 25 | community sanction | 1 |
+| core | 26 | account recovery | 1 |
 | chat | 0 | << Flyway Baseline >> | 1 |
 | chat | 1 | chat schema | 1 |
 | chat | 2 | mentions and tags | 1 |
@@ -1386,7 +1412,7 @@ Core·workspace 마이그레이션 이력.
 | chat | 4 | legacy account ids | 1 |
 | chat | 5 | community rooms | 1 |
 
-기준은 Core V3, workspace V4·V6~V23, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
+기준은 Core V3, workspace V4·V6~V26, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.
 
 [스키마 메타데이터](current-schema.json)에 수집일·마이그레이션 소스의 UTF-8·LF 정규화 SHA-256을 함께 보관합니다. 운영체제 개행 차이는 해시 차이로 취급하지 않습니다. 생성기는 DB 사용자 행을 조회하거나 DDL을 실행하지 않습니다.
 

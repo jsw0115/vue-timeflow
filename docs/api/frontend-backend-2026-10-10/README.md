@@ -44,7 +44,7 @@
 ## 공통 계약.
 
 - Base URL은 기본 `http://localhost:8080/api`다. `Content-Type: application/json`을 사용하고 multipart·파일·SSE는 예외다.
-- 공개 회원가입·로그인·로그인의 2단계(`/api/auth/2fa/setup`·`confirm`·`verify`, 본문의 확인표가 증명)·refresh·로그아웃·포트폴리오 링크 조회 외에는 `Authorization: Bearer <accessToken>`이 필요하다. 사용자 ID는 JWT에서 결정하며 개인 데이터의 owner를 본문으로 지정할 수 없다.
+- 공개 회원가입·로그인·로그인의 2단계(`/api/auth/2fa/setup`·`confirm`·`verify`, 본문의 확인표가 증명)·비밀번호 재설정(`/api/auth/password-reset`은 재설정 코드, `/temporary`는 확인표가 증명)·refresh·로그아웃·포트폴리오 링크 조회 외에는 `Authorization: Bearer <accessToken>`이 필요하다. 사용자 ID는 JWT에서 결정하며 개인 데이터의 owner를 본문으로 지정할 수 없다.
 - `/admin/**`는 Spring Security와 서비스에서 현재 DB 계정의 ACTIVE·ADMIN 권한을 검사한다. 개인 ID를 타인이 조회/변경하면 404, 회원/역할 부족은 403이다.
 - 2단계 인증을 켠 서버(`ADMIN_2FA_ENABLED`, 기본 켬)의 관리자는 비밀번호만으로 토큰을 받지 못하고 로그인 응답의 `twoFactor`·`challenge`로 `/api/auth/2fa/*`를 이어 부른다. `/api/admin/**`는 코드를 확인한 지 8시간(`/api/admin/users/**`의 변경과 앱 바꾸기·복구 코드 다시 받기는 10분)이 지나면 428이며, 토큰을 갱신해도 확인 시각은 늘지 않는다. `GET /api/admin/2fa`와 `POST /api/admin/2fa/verify`만 428이 없다. 끈 서버는 `GET /api/admin/2fa` 말고 2단계 인증 요청이 503이다.
 - 일반 성공은 `{ "success": true, "data": ..., "message": null }`, 오류는 `{ "success": false, "data": null, "message": "설명" }`이다. 오류 JSON에 ErrorCode 이름은 없다. 삭제 204는 본문이 없다. 파일 다운로드는 바이트, 채팅 SSE는 `text/event-stream`이다.

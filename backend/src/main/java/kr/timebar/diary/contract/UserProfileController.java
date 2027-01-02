@@ -55,10 +55,9 @@ public class UserProfileController {
         service.revokeSession(CurrentUser.id(), id);
     }
     @DeleteMapping("/sessions")
-    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
     @Transactional
-    public void revokeSessions() {
+    public ResponseEntity<Void> revokeSessions() {
         liveLogin.require();
-        service.revokeSessions(CurrentUser.id());
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, AuthController.deviceCookie(service.revokeSessions(CurrentUser.id()))).build();
     }
 }

@@ -59,6 +59,8 @@ export const canAct = (n, now = Date.now()) => actionKind(n) !== null && !n.hand
 
 // 처리 요청이 409로 거부된 알림 ID. 서버는 쓰기 전에 거부해 행이 그대로라, 다시 읽어도 버튼이 남는다. 그래서 이 화면에서만 버튼을 숨기고 글자 배지를 보인다.
 const staleIds = reactive(new Set())
+/** 보일 제목. 서버가 정한 보안 알림만 사전을 거치고, 사용자가 쓴 글이 든 나머지는 그대로다. t는 화면의 tr이다. */
+export const titleText = ({ kind, title }, t) => (kind === '보안' ? t(title) : title)
 export const staleLabel = '이미 처리됐거나 처리할 수 없는 알림이에요'
 /** 이 알림이 409를 받아 처리 버튼을 숨겨야 하는지. */
 export const isActionStale = (n) => staleIds.has(n?.id)

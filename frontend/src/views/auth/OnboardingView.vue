@@ -4,8 +4,9 @@
 // 유형은 메뉴·위젯 구성만 바꾸고 권한·공개 범위는 바꾸지 않는다(docs/design 03 §5, DEC-02).
 import { tr } from '../../store/locale'
 import { ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import BrandMark from '../../components/brand/BrandMark.vue'
+import TbBanner from '../../design-system/components/TbBanner.vue'
 import { session } from '../../features/auth/session.js'
 import { careerGoal } from '../../store/careerGoal'
 import PersonaPicker from '../../components/PersonaPicker.vue'
@@ -16,6 +17,8 @@ import { personaOf } from '../../features/start/personas.mjs'
 import { splitSentences } from '../../features/i18n/sentences.mjs'
 
 const router = useRouter()
+// 가입하며 재설정 코드를 받았는지 모르는 채 넘어왔다(DEC-468). 로그인의 joined·reset처럼 주소에는 표시만 온다
+const codeUnsure = useRoute().query.resetCode === 'unknown'
 const current = () => personaStart.persona || careerGoal.goal || ''
 const persona = ref(current())
 // 계정이 바뀌거나 고른 값을 비우면 고르던 유형도 비운다
@@ -34,6 +37,7 @@ async function start() {
   <div class="auth-page onboarding">
     <div class="onboarding-inner">
       <div class="auth-brand-row"><BrandMark class="auth-mark" label="" /><span>Timebar Diary</span></div>
+      <TbBanner v-if="codeUnsure && session.userId" class="onboarding-notice" tone="info">{{ tr('재설정 코드를 받았는지 확인하지 못했어요. 환경설정의 보안 · 계정에서 다시 받을 수 있어요.') }}</TbBanner>
       <p class="eyebrow">{{ tr('가입 완료 · 시작하기') }}</p>
       <h1>{{ session.nickname ? tr('{name}님에게 맞는 화면을 준비할게요', { name: session.nickname }) : tr('지금 맞는 화면을 준비할게요') }}</h1>
       <p class="onboarding-lead">{{ tr('고르면 맞는 메뉴와 홈 화면을 준비해요. 환경설정에서 언제든 바꿀 수 있어요.') }}</p>
@@ -52,6 +56,7 @@ async function start() {
 <style scoped>
 .onboarding-inner { width: min(720px, 100%); }
 .auth-brand-row { display: inline-flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-block); font-weight: 600; }
+.onboarding-notice { margin-bottom: var(--sp-24); }
 .onboarding h1 { margin: var(--space-sm) 0; font-size: var(--type-display-size); }
 .onboarding-lead { margin: 0 0 var(--space-xl); }
 .onboarding-actions { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-md); margin-top: var(--space-xxl); }

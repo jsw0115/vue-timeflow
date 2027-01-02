@@ -59,7 +59,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.sql.init.mode=always",
         "spring.sql.init.continue-on-error=true",
         "spring.sql.init.schema-locations=classpath:db/workspace/V6__frontend_feature_records.sql,classpath:db/workspace/V9__idempotency_key.sql,"
-                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V23__login_session.sql",
+                + "classpath:db/workspace/V11__group_share_level.sql,classpath:db/workspace/V14__user_roles.sql,classpath:db/workspace/V17__admin_two_factor.sql,classpath:db/workspace/V18__mentor_verification.sql,classpath:db/workspace/V23__login_session.sql,classpath:db/workspace/V26__account_recovery.sql",
         "spring.flyway.enabled=false",
         "app.chat.enabled=false",
         "app.holidays.refresh=false",
@@ -75,6 +75,7 @@ class LoginSessionHttpTest {
 
     @Autowired MockMvc mvc;
     @Autowired SignupLimiter signupLimiter;
+    @Autowired AuthController authController;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthService auth;
@@ -92,9 +93,10 @@ class LoginSessionHttpTest {
 
     @BeforeEach void clean() {
         ReflectionTestUtils.setField(signupLimiter, "tries", new java.util.HashMap<>());
+        ReflectionTestUtils.setField(ReflectionTestUtils.getField(authController, "loginFailures"), "tries", new java.util.HashMap<>());
         clock(Clock.systemDefaultZone());
         userAgent = null;
-        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "login_throttle", "admin_totp", "admin_recovery_code", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
+        for (String table : List.of("mentor_evidence", "mentor_application", "user_role", "refresh_token", "login_session", "account_recovery", "login_throttle", "admin_totp", "admin_recovery_code", "feature_record", "users")) jdbc.update("DELETE FROM " + table);
     }
 
     private Reply call(HttpMethod method, String path, String token, Object body, Cookie cookie, boolean https) throws Exception {
@@ -802,6 +804,59 @@ class LoginSessionHttpTest {
         assertFalse(changed.body().toString().contains(changed.cookie().getValue()), "본문에는 싣지 않는다");
 
         succeeds(login(me.email(), "new-pass-456", changed.cookie()));
+    }
+
+    /** 이메일이 잠긴 동안 모두 로그아웃해도, 로그아웃한 그 브라우저는 바로 다시 들어온다(DEC-349). */
+    @Test void signingOutEverywhereGivesThisBrowserANewMarker() throws Exception {
+        var me = member();
+        fail5(me.email(), null);
+        var limit = jdbc.queryForMap("SELECT * FROM login_throttle WHERE key_type='EMAIL' AND key_val=?", me.email());
+
+        var done = call(HttpMethod.DELETE, "/api/user/sessions", me.access(), null);
+
+        assertEquals(204, done.status());
+        String header = String.valueOf(done.setCookie());
+        for (String part : List.of(COOKIE + "=", "HttpOnly", "SameSite=Strict", "Path=/api/auth/login;", "Max-Age="))
+            assertTrue(header.contains(part), header);
+        assertEquals(limit, jdbc.queryForMap("SELECT * FROM login_throttle WHERE key_type='EMAIL' AND key_val=?", me.email()), "잠김 횟수와 시간은 그대로다");
+        assertEquals(LOCKED, login(me.email(), PASSWORD, null).message());
+        assertEquals(LOCKED, login(me.email(), PASSWORD, me.device()).message(), "앞의 표시는 끝났다");
+        succeeds(login(me.email(), PASSWORD, done.cookie()));
+
+        var again = call(HttpMethod.DELETE, "/api/user/sessions", me.access(), null);
+        assertEquals(401, again.status());
+        assertNull(again.setCookie(), "끝난 로그인에는 주지 않는다");
+    }
+
+    /** 다른 요청이 그 로그인을 끝내는 동안 기다린 요청에는 표시를 주지 않는다. */
+    @Test void signingOutEverywhereNeedsALiveLoginOnceTheAccountIsFree() throws Exception {
+        for (String ending : List.of("UPDATE users SET auth_version=auth_version+1 WHERE id=?", "UPDATE refresh_token SET rev_utc=CURRENT_TIMESTAMP WHERE user_id=?")) {
+            var me = member();
+            var pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+            try {
+                var waiting = new TransactionTemplate(transactions).execute(status -> {
+                    jdbc.queryForList("SELECT id FROM users WHERE id=? FOR UPDATE", me.id());
+                    jdbc.update(ending, me.id());
+                    var started = pool.submit(() -> call(HttpMethod.DELETE, "/api/user/sessions", me.access(), null));
+                    try { Thread.sleep(500); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+                    return started;
+                });
+                var reply = waiting.get(20, java.util.concurrent.TimeUnit.SECONDS);
+                assertEquals(401, reply.status(), ending);
+                assertNull(reply.setCookie(), ending);
+            } finally { pool.shutdownNow(); }
+        }
+    }
+
+    @Test void oneAddressIsAskedToWaitAfterFiftyFailedLogins() throws Exception {
+        var me = member();
+        for (int i = 0; i < 50; i++) assertEquals(401, login("nobody" + i + "@example.test", PASSWORD, null).status());
+
+        var waiting = login(me.email(), PASSWORD, me.device());
+
+        assertEquals(429, waiting.status());
+        assertEquals("로그인 시도가 너무 많았어요. 10분 뒤에 다시 해 주세요.", waiting.message());
+        succeeds(call(HttpMethod.GET, "/api/user/profile", me.access(), null));
     }
 
     @Test void theMarkerOpensNoApi() throws Exception {

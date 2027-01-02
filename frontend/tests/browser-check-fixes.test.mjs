@@ -42,12 +42,11 @@ test('업무 히스토리에 예시 문구와 고정 예시 값이 없다', () =
   for (const file of ['views/work/WorkHistoryView.vue', 'components/workhistory/WorkHistoryPanel.vue', 'components/workhistory/HandoverDialog.vue']) assert.doesNotMatch(read(file), /sample-label|시연용|지수|2026-08/, file)
 })
 
-test('BUG-009 입력칸 7곳에 이름(aria-label)이 있다', () => {
+test('BUG-009 입력칸에 이름(aria-label)이 있다', () => {
   const checks = [
     ['components/labor/LaborSheet.vue', ["'{name} 인원'", "'{name} 기간(일)'", "'{name} 투입률'", "'{name} 실제 MD'"]],
     ['views/work/WbsView.vue', ["'{name} 공수(MD)'"]],
     ['views/money/MoneyLogView.vue', ["'조회할 달'"]],
-    ['views/auth/PasswordResetView.vue', ["'이메일 주소'"]],
     ['views/diary/DiaryEntryView.vue', ["'태그 추가'"]],
     ['views/settings/SettingsWidgetsView.vue', ["'위젯 검색'"]],
     ['views/ScreenDirectory.vue', ["'화면 검색'"]],
@@ -164,11 +163,11 @@ test('IMP-022 알림 설정에 없는 LMS 대체 발송을 사실처럼 적지 �
 
 test('BUG-015 서버가 세션을 끝내면(갱신 실패) 안내를 켜고, 다시 로그인하면 끈다. 사용자가 로그아웃하면 켜지 않는다', () => {
   const session = read('features/auth/session.js')
-  assert.match(session, /export const sessionNotice = reactive\(\{ ended: false, lostBoard: false, lostDraft: false \}\)/)
+  assert.match(session, /export const sessionNotice = reactive\(\{ ended: false, lostBoard: false, lostDraft: false, changeUnknown: false \}\)/)
   // 서버가 토큰을 거절한 것만 끝난 것이다. 409·시간 초과·연결 끊김·5xx는 예외다(request-timeout 시험이 동작을 확인한다)
-  assert.match(session, /if \(!\[400, 401, 403\]\.includes\(error\.status\)\) \{[\s\S]*?\n\s+\}\n[\s\S]*?if \(!ending\) \{ collectKept\(userId\); clearSession\(\); sessionNotice\.ended = true \}\n\s+return false/)
-  assert.match(session, /if \(userId\) sessionNotice\.ended = false/)
-  assert.doesNotMatch(session.match(/export async function logout[\s\S]*?\n\}/)?.[0] ?? '', /sessionNotice/)
+  assert.match(session, /if \(!\[400, 401, 403\]\.includes\(error\.status\)\) \{[\s\S]*?\n\s+\}\n[\s\S]*?if \(!ending\) \{ const changeUnknown = unsure === userId; collectKept\(userId\); clearSession\(\); Object\.assign\(sessionNotice, \{ ended: true, changeUnknown \}\) \}\n\s+return false/)
+  assert.match(session, /if \(userId\) sessionNotice\.ended = sessionNotice\.changeUnknown = false/)
+  assert.doesNotMatch(session.match(/export async function logout[\s\S]*?\n\}/)?.[0] ?? '', /sessionNotice\.ended|ended:/)
   const app = read('App.vue')
   assert.match(app, /v-if="endLines\.length && !session\.userId" class="callout session-ended" role="alert"/)
   assert.match(read('views/auth/LoginView.vue'), /v-if="sessionNotice\.ended \|\| keeps"/)

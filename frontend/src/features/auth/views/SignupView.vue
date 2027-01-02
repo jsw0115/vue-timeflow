@@ -1,11 +1,14 @@
 <script setup>
-// 회원가입: POST /api/auth/signup으로 계정을 만들고, 같은 정보로 바로 로그인한 뒤 시작 구성 고르기(온보딩)로 간다.
+// 회원가입: POST /api/auth/signup으로 계정을 만들고, 같은 정보로 바로 로그인한 뒤 재설정 코드를 한 번 보이고 시작 구성 고르기(온보딩)로 간다.
 // 동의는 서버 SignupRequest처럼 이용약관·개인정보 처리방침을 따로 받는다(예전에는 체크 하나로 둘 다 보냈다).
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import BrandMark from '../../../components/brand/BrandMark.vue'
 import LegalDocument from '../../../components/LegalDocument.vue'
+import ResetCodeValue from '../../../components/account/ResetCodeValue.vue'
+import TbButton from '../../../design-system/components/TbButton.vue'
 import TbModal from '../../../design-system/components/TbModal.vue'
+import { issueResetCode, issueUnsure } from '../../account/resetCode.mjs'
 import { inApp, login, onDesktop, signup } from '../session'
 import { passwordProblem } from '../passwordPolicy.mjs'
 import { tr } from '../../../store/locale'
@@ -46,20 +49,40 @@ async function submit() {
   }
   try {
     await login(email, form.password)
-    await router.push('/auth/onboarding')
   } catch {
     // 계정은 만들어졌다. 자동 로그인만 실패했으니 로그인 화면으로 보내 이메일을 채워 둔다
     await router.push({ path: '/auth/login', query: { email, joined: '1' } })
-  } finally {
     busy.value = false
+    return
   }
+  // 방금 넣은 비밀번호로 재설정 코드를 받는다. 받지 못해도 가입은 끝났고, 보안 · 계정에서 다시 받을 수 있다(DEC-346)
+  let unsure = false
+  resetCode.value = await issueResetCode({ currentPassword: form.password }).catch((error) => { unsure = issueUnsure(error); return null })
+  busy.value = false
+  // 받았는지 모르면 다음 화면이 다시 받을 곳을 알린다(DEC-468)
+  if (!resetCode.value) return router.push({ path: '/auth/onboarding', query: unsure ? { resetCode: 'unknown' } : {} })
+  form.password = form.confirm = ''
+  await nextTick()
+  codeTitle.value?.focus()
 }
+const resetCode = ref(null)
+const codeTitle = ref(null)
+const start = () => router.push('/auth/onboarding')
 </script>
 
 <template>
   <div class="auth-page">
     <div class="auth-form-inner signup">
       <RouterLink to="/auth/login" class="auth-brand-row" :aria-label="tr('Timebar Diary 로그인 화면으로')"><BrandMark class="auth-mark" label="" /><span>Timebar Diary</span></RouterLink>
+      <section v-if="resetCode" class="signup-code">
+        <h1 ref="codeTitle" class="auth-title" tabindex="-1">{{ tr('비밀번호 재설정 코드') }}</h1>
+        <p>{{ tr('가입을 마쳤어요.') }} {{ tr('비밀번호를 잊었을 때 이 코드로 새로 정할 수 있어요.') }}</p>
+        <ResetCodeValue :value="resetCode" />
+        <p>{{ tr('이 코드는 다시 볼 수 없어요. 안전한 곳에 보관해 주세요.') }} {{ tr('보안 · 계정에서 언제든 새로 받을 수 있어요.') }}</p>
+        <TbButton variant="primary" block @click="start">{{ tr('저장했어요, 계속') }}</TbButton>
+        <TbButton variant="ghost" block @click="start">{{ tr('나중에') }}</TbButton>
+      </section>
+      <template v-else>
       <h1 class="auth-title">{{ tr('계정 만들기') }}</h1>
       <p class="auth-lead">{{ tr('이메일과 비밀번호로 가입해요. 가입하면 기록을 계정에 저장하고 다른 기기에서도 볼 수 있어요.') }}</p>
 
@@ -72,7 +95,7 @@ async function submit() {
         <div class="input-field">
           <label for="signup-email">{{ tr('이메일') }}</label>
           <input id="signup-email" v-model="form.email" type="email" autocomplete="email" inputmode="email" :aria-invalid="!!show('email')" aria-describedby="signup-email-help" @blur="touched.email = true" />
-          <span id="signup-email-help" class="input-field-help" :data-state="show('email') ? 'error' : undefined">{{ show('email') || tr('로그인할 때 쓰는 주소예요.') }}</span>
+          <span id="signup-email-help" class="input-field-help" :data-state="show('email') ? 'error' : undefined">{{ show('email') || `${tr('로그인할 때 쓰는 주소예요.')} ${tr('받을 수 있는 이메일로 가입해 주세요. 받을 수 없는 주소면 비밀번호를 잊었을 때 재설정 코드로만 되찾아요.')}` }}</span>
         </div>
         <div class="input-field">
           <label for="signup-password">{{ tr('비밀번호') }}</label>
@@ -100,6 +123,7 @@ async function submit() {
       </form>
 
       <p class="auth-switch">{{ tr('이미 계정이 있으신가요?') }} <RouterLink to="/auth/login" class="inline-link">{{ tr('로그인') }}</RouterLink></p>
+      </template>
     </div>
     <TbModal v-if="showTerms" :title="tr('약관/정책 뷰어')" @close="showTerms = false"><LegalDocument doc="이용약관" /></TbModal>
   </div>
@@ -123,5 +147,7 @@ button.consent-link { min-height: var(--hit-min); padding: 0; }
 .signup-consent .input-field-help { margin: 0; }
 .signup-server-error { margin: 0; }
 form .primary { width: 100%; margin: 0; }
+.signup-code { display: grid; gap: var(--sp-16); min-width: 0; }
+.signup-code p { margin: 0; }
 .auth-switch { margin-top: var(--space-xxl); text-align: center; }
 </style>

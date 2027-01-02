@@ -43,7 +43,7 @@ class RefreshRotationTest {
         JwtProperties properties = new JwtProperties();
         properties.setSecret(SECRET);
         provider = new JwtTokenProvider(properties);
-        auth = new AuthService(users, tokens, mock(LoginThrottleRepository.class), new BCryptPasswordEncoder(), new PasswordPolicy(), provider, twoFactor, mock(AdminTwoFactorStore.class), mock(LoginSessionStore.class));
+        auth = new AuthService(users, tokens, mock(LoginThrottleRepository.class), new BCryptPasswordEncoder(), new PasswordPolicy(), provider, twoFactor, mock(AdminTwoFactorStore.class), mock(LoginSessionStore.class), mock(AccountRecoveryStore.class));
         twoFactor.setEnabled(false);
         user = new UserEntity("user@example.test", "사용자", "hash", UserRole.USER, UserStatus.ACTIVE);
         when(users.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));

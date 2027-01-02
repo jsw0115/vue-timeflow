@@ -36,7 +36,7 @@ export const DOMAINS = [
 export const SCREENS = [
   { id: 'AUTH-001', name: '로그인 화면', type: 'All', role: '이메일/비밀번호 로그인, 자동 로그인, 소셜 로그인 진입', domain: 'AUTH', domainLabel: '인증/온보딩', phase: 1, pattern: 'form', existingPath: '/auth/login' },
   { id: 'AUTH-002', name: '회원가입 화면', type: 'All', role: '이메일/비밀번호/닉네임 + 휴대폰 인증 포함 회원가입', domain: 'AUTH', domainLabel: '인증/온보딩', phase: 1, pattern: 'form', existingPath: '/auth/signup' },
-  { id: 'AUTH-003', name: '비밀번호 재설정', type: 'All', role: '재설정 요청/토큰 검증/재설정', domain: 'AUTH', domainLabel: '인증/온보딩', phase: 1, pattern: 'form', existingPath: '/auth/reset-password' },
+  { id: 'AUTH-003', name: '비밀번호 재설정', type: 'All', role: '재설정 코드로 새 비밀번호 정하기, 코드가 없을 때의 운영자 연락처', domain: 'AUTH', domainLabel: '인증/온보딩', phase: 1, pattern: 'form', existingPath: '/auth/reset-password' },
   { id: 'AUTH-004', name: '소셜 로그인 연동', type: 'All', role: 'Google/Apple/Kakao OAuth 연동/해제', domain: 'AUTH', domainLabel: '인증/온보딩', phase: 3, pattern: 'form', existingPath: '/auth/social' },
   { id: 'AUTH-005', name: '온보딩', type: 'All', role: '시작 구성(분류·커리어 목표) 선택', domain: 'AUTH', domainLabel: '인증/온보딩', phase: 1, pattern: 'form', existingPath: '/auth/onboarding' },
   { id: 'AUTH-007', name: '권한 요청', type: 'Mobile', role: '기능을 처음 사용하는 시점에 푸시/마이크/카메라/연락처 접근 동의를 요청', domain: 'AUTH', domainLabel: '인증/온보딩', phase: 3, pattern: 'modal', existingPath: '/system/permission' },

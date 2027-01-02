@@ -12,8 +12,8 @@ import { EN } from '../src/features/i18n/dictionary.mjs'
 const VIEW = 'views/settings/SettingsProfileView.vue', PANEL = 'components/account/AccountProfile.vue'
 const READ = 'GET /api/user/profile', TWO_FACTOR = 'GET /api/user/2fa', WRITE = 'PATCH /api/user/profile', CHANGE = 'PUT /api/user/password'
 const NOW = 'fake-now-1', NEXT = 'fake-next-2'
-const CHANGED = '비밀번호를 바꿨어요. 이 기기는 로그인된 채로 있어요.'
-const UNKNOWN = '비밀번호가 바뀌었는지 알 수 없어요. 로그아웃되면 새 비밀번호로 먼저 로그인해 보세요.'
+const KEPT = '비밀번호를 바꿨어요. 이 기기는 로그인된 채로 있어요.', NEW_CODE = '재설정 코드는 새로 받아 주세요.', CHANGED = `${KEPT} ${NEW_CODE}`
+const UNKNOWN = '결과를 알 수 없어요. 새 비밀번호로 먼저 로그인해 보고, 안 되면 이전 비밀번호를 써 주세요.'
 const NOT_CHANGED = '비밀번호를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'
 const LOCKED = '현재 비밀번호를 여러 번 틀려 비밀번호 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.'
 const RULE = '8~72자, 공백 없이, 영문·숫자·특수문자 중 2가지 이상'
@@ -248,6 +248,13 @@ test('wrong current password stays in the form: 이유가 현재 비밀번호 �
   assert.equal(view.status(), CHANGED)
 })
 
+test('관리자 계정은 재설정 코드를 쓰지 않으므로 새로 받으라고 하지 않는다', async () => {
+  auth.session.role = 'ADMIN'
+  const view = await open()
+  await fill(view, NOW, NEXT, NEXT); await view.submit('새 비밀번호')
+  assert.equal(view.status(), KEPT)
+})
+
 test('서버가 새 비밀번호를 거절하면 새 비밀번호 칸 아래에, 잠기면(403) 이유가 그대로 보인다', async () => {
   const view = await open()
   await fill(view, NOW, NEXT, NEXT)
@@ -269,7 +276,7 @@ test('다른 요청과 겹쳐 막히면(409) 서버 문장 대신 바꾸지 못�
   assert.deepEqual([view.status(), wrong(view), typed(view)], [NOT_CHANGED, [false, false, false], [NOW, NEXT, NEXT]])
 })
 
-test('30초 뒤에 온 늦은 답도 화면에 반영한다. 바뀌었으면 세 칸을 비우고, 거절이면 그 칸에 이유를 보이며, 5xx면 모른다고 둔다', async (t) => {
+test('59초에 온 답도 화면에 반영한다. 바뀌었으면 세 칸을 비우고, 거절이면 그 칸에 이유를 보이며, 5xx면 모른다고 둔다', async (t) => {
   for (const [answer, status, values, invalid] of [
     [undefined, CHANGED, ['', '', ''], [false, false, false]],
     [reply(400, null, '비밀번호가 맞지 않아요.'), '', [NOW, NEXT, NEXT], [true, false, false]],
@@ -280,8 +287,8 @@ test('30초 뒤에 온 늦은 답도 화면에 반영한다. 바뀌었으면 세
     await fill(view, NOW, NEXT, NEXT)
     t.mock.timers.enable({ apis: ['setTimeout'] })
     await view.submit('새 비밀번호')
-    t.mock.timers.tick(30000); await flush()
-    assert.deepEqual([view.status(), busy(view), typed(view)], [UNKNOWN, true, [NOW, NEXT, NEXT]])
+    t.mock.timers.tick(59000); await flush()
+    assert.deepEqual([view.status(), busy(view), typed(view)], ['', true, [NOW, NEXT, NEXT]])
     await release(answer)
     assert.deepEqual([view.status(), busy(view), typed(view), wrong(view)], [status, false, values, invalid])
     if (invalid[0]) assert.ok(document.activeElement === view.input('현재 비밀번호'), '바로 온 거절처럼 고칠 칸으로 옮긴다')
@@ -476,5 +483,5 @@ test('로그아웃되면 시연 화면으로 돌아가고, 다시 로그인해�
 })
 
 test('새 문구는 모두 영어 사전에 있다. 변수로 넘기는 문구는 tr 검사가 보지 못한다', () => {
-  for (const key of [CHANGED, UNKNOWN, NOT_CHANGED, LOCKED, RULE, ...FIELDS, '바꾸면 이 기기를 뺀 모든 기기에서 로그아웃돼요.', '비밀번호를 바꾸지 못했어요.', '비밀번호가 맞지 않아요.', '닉네임을 저장했어요.', '닉네임을 입력해주세요.', '닉네임은 80자까지 쓸 수 있어요.', '계정 설정을 불러오지 못했어요.', '비활성화된 계정입니다.']) assert.ok(EN[key], key)
+  for (const key of [KEPT, NEW_CODE, UNKNOWN, NOT_CHANGED, LOCKED, RULE, ...FIELDS, '바꾸면 이 기기를 뺀 모든 기기에서 로그아웃돼요.', '비밀번호를 바꾸지 못했어요.', '비밀번호가 맞지 않아요.', '닉네임을 저장했어요.', '닉네임을 입력해주세요.', '닉네임은 80자까지 쓸 수 있어요.', '계정 설정을 불러오지 못했어요.', '비활성화된 계정입니다.']) assert.ok(EN[key], key)
 })

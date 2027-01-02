@@ -219,11 +219,11 @@ public class SettingsService {
         // requiredText는 앞뒤 공백을 잘라, 입력한 그대로는 로그인되지 않는 비밀번호를 저장하게 된다
         String password = FeatureInput.text(body, "newPassword"); passwords.validateOrThrow(password);
         confirmCode(account, body); // 거절될 요청이 코드를 쓰지 않게 마지막에 본다
-        account.changePassword(encoder.encode(password)); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC));
+        auth.changePassword(account, password);
         return auth.startSession(account, UUID.randomUUID().toString(), a2); // 폐기한 뒤에 만들어야 새 토큰이 남는다
     }
     /**
-     * 로그인한 사람의 현재 비밀번호 확인. 비밀번호 변경·탈퇴 신청·인증 앱 등록과 바꾸기·복구 코드 재발급·2단계 인증 끄기·관리자의 계정 만들기·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화가 실패를 함께 센다.
+     * 로그인한 사람의 현재 비밀번호 확인. 비밀번호 변경·탈퇴 신청·재설정 코드 받기·인증 앱 등록과 바꾸기·복구 코드 재발급·2단계 인증 끄기·관리자의 계정 만들기·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화·임시 비밀번호 발급이 실패를 함께 센다.
      * 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 모두 막는다(로그인은 막지 않는다).
      * 부르는 쪽은 계정 행을 먼저 잠그고, 오류 응답에도 커밋해야 한다(noRollbackFor). action은 막혔을 때 보일 하려던 일이다.
      * 제한 행은 로그인처럼 잠그기 전에 만든다. 없는 행을 잠그면 MySQL은 빈 구간을 잠가, 여러 계정의 첫 시도끼리 교착한다(IMP-051).
@@ -297,7 +297,7 @@ public class SettingsService {
                 .thenComparing(row -> (Instant) row.get("lastSeenAt"), Comparator.nullsLast(Comparator.reverseOrder())))
             .toList();
     }
-    private static Instant instant(LocalDateTime utc) { return utc == null ? null : utc.toInstant(ZoneOffset.UTC); }
+    static Instant instant(LocalDateTime utc) { return utc == null ? null : utc.toInstant(ZoneOffset.UTC); }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void revokeSession(String user, String id) {
         locked(user); // 갱신과 같은 순서(users → refresh_token)
@@ -305,7 +305,12 @@ public class SettingsService {
         // 세션 하나는 로그인 하나다. 그 로그인의 갱신·재사용으로 나온 토큰까지 함께 끊는다
         if (token.getDeviceId() != null) tokens.revokeFamily(user, token.getDeviceId(), LocalDateTime.now(ZoneOffset.UTC));
     }
-    public void revokeSessions(String user) { locked(user).invalidateSessions(); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC)); }
+    /** 모든 로그인을 끊고, 앞의 것이 모두 끝난 기기 표시 대신 이 브라우저에 줄 새 표시를 돌려준다(DEC-349). */
+    public String revokeSessions(String user) {
+        var account = locked(user);
+        account.invalidateSessions(); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC));
+        return auth.deviceMarker(account, UUID.randomUUID().toString());
+    }
     private UserEntity account(String user) { return users.findById(user).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
     /** 계정 행을 바꿀 때 읽는다(UserRowLock). */
     private UserEntity locked(String user) { return users.findByIdForUpdate(user).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }

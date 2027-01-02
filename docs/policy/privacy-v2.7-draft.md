@@ -4,7 +4,7 @@
 
 ## 배포 조건
 
-아래 문구가 설명하는 기능(업무 기록의 공수 계산표·인수인계 문서, 버그 제보에 함께 보내는 정보와 첨부, 로그인 목록, 2단계 인증, 만료 때 입력 보관, 같이 하기)은 v2.7을 싣기 전에 배포하지 않는다. 코드는 예정 판과 날짜에 따른 자동 전환을 지원하지 않으므로, 시행일에 [아래 파일](#시행일에-고칠-곳)을 한 번에 고쳐 배포한다.
+아래 문구가 설명하는 기능(업무 기록의 공수 계산표·인수인계 문서, 버그 제보에 함께 보내는 정보와 첨부, 로그인 목록, 2단계 인증, 만료 때 입력 보관, 같이 하기, 비밀번호 재설정 코드와 임시 비밀번호)은 v2.7을 싣기 전에 배포하지 않는다. 코드는 예정 판과 날짜에 따른 자동 전환을 지원하지 않으므로, 시행일에 [아래 파일](#시행일에-고칠-곳)을 한 번에 고쳐 배포한다.
 
 관리자 새 글 확인과 커뮤니티 이용 제한(경고·정지)이 들어간 `main`은 아래를 모두 마친 뒤에 배포한다.
 
@@ -53,6 +53,18 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 > When you turn two-factor authentication on or off, change the authenticator app, get new recovery codes, or are blocked after repeated wrong codes, and when an administrator resets your two-factor authentication: the kind of event, your account number (for a reset, also the account number of the administrator), and the time (operation records)
 
+더함(**사용자 승인 전**)
+
+> 비밀번호 재설정 코드와 임시 비밀번호는 되돌릴 수 없는 값으로 저장하고, 본인 확인 요청의 메일은 운영자가 받습니다.
+
+> Password reset codes and temporary passwords are stored as one-way values, and the operator receives the email you send to verify your identity.
+
+더함(**사용자 승인 전**)
+
+> 비밀번호 재설정 코드를 받을 때, 재설정 코드나 임시 비밀번호로 새 비밀번호를 정할 때, 최고 관리자가 계정을 복구하려고 본인 확인 자료를 보거나 임시 비밀번호를 발급할 때: 그 일의 종류, 계정 번호(관리자가 한 일은 처리한 관리자의 계정 번호 포함), 새 비밀번호를 정한 방법, 발급하면서 기존 비밀번호를 폐기하거나 정지를 풀었는지, 시각(운영 기록). 코드와 비밀번호는 운영 기록에 적지 않습니다.
+
+> When you get a password reset code, when you set a new password with a reset code or a temporary password, and when a super administrator views identity check information or issues a temporary password to recover your account: the kind of event, your account number (for actions by an administrator, also the account number of the administrator), how the new password was set, whether the existing password was discarded or a suspension was lifted when the temporary password was issued, and the time (operation records). Codes and passwords are not written in the operation records.
+
 더함
 
 > 같이 하기에 참여할 때: 참여한 채팅방, 화면에 보일 타이머 기록 번호, 그 방에 들어온 시각. 참여를 끝내거나 참여한 지 12시간이 지나면 지웁니다. 방별 참여자 목록의 계정 번호는 아무도 그 방의 목록을 읽지 않으면 최대 24시간 가까이 남을 수 있습니다.
@@ -99,19 +111,25 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 > Bug report screenshots can no longer be viewed 180 days after upload. Once the inquiry is answered, the limit moves up to 90 days after the answer (never beyond the 180 days). If an operations administrator moves the inquiry back from the answered state, images that have not yet expired return to 180 days from upload. Expired images are deleted by the next day at the latest. Copies in backups remain until the backup retention period ends. You can delete them at any time from My inquiries.
 
-더함
+더함(**사용자 승인 전**. 본인 확인 메일의 보관 기간은 아직 정하지 않았고, 싣기 전에 정해 더한다)
 
-> 2단계 인증의 운영 기록(1절)과 관리자가 계정, 신고, 문의, 게시글, 선배 인증에 한 조치(첨부 열람 포함)의 기록(조치의 종류와 내용, 이용자와 관리자의 계정 번호, 시각)은 계정 자료를 지운 뒤에도 남습니다. 커뮤니티 이용 제한과 해제도 이 조치에 들어가며 사유는 남기지 않습니다.
+> 비밀번호 재설정 코드와 임시 비밀번호는 쓰거나 비밀번호를 바꾸거나 관리자 역할이 바뀌거나 계정 자료를 지울 때 지웁니다. 임시 비밀번호는 발급한 지 24시간이 지나면 쓸 수 없습니다.
 
-> The two-factor authentication operation records (section 1) and the records of actions administrators took on accounts, reports, inquiries, posts, and mentor verification, including viewing attachments (the kind and details of the action, the account numbers of the user and the administrator, and the time) remain after your account data is deleted. These actions include placing and lifting community restrictions; the reason is not kept.
+> Password reset codes and temporary passwords are deleted when they are used, when your password changes, when an administrator role is added or removed, or when your account data is deleted. A temporary password can no longer be used 24 hours after it is issued.
+
+더함(계정 복구 부분은 **사용자 승인 전**)
+
+> 2단계 인증과 계정 복구의 운영 기록(1절)과 관리자가 계정, 신고, 문의, 게시글, 선배 인증에 한 조치(첨부 열람 포함)의 기록(조치의 종류와 내용, 이용자와 관리자의 계정 번호, 시각)은 계정 자료를 지운 뒤에도 남습니다. 커뮤니티 이용 제한과 해제도 이 조치에 들어가며 사유는 남기지 않습니다.
+
+> The two-factor authentication and account recovery operation records (section 1) and the records of actions administrators took on accounts, reports, inquiries, posts, and mentor verification, including viewing attachments (the kind and details of the action, the account numbers of the user and the administrator, and the time) remain after your account data is deleted. These actions include placing and lifting community restrictions; the reason is not kept.
 
 ### 4. 개인정보를 지우는 절차와 방법
 
-바꿈(첫 항목의 마지막 문장)
+바꿈(첫 항목의 마지막 문장. 계정 복구 부분은 **사용자 승인 전**)
 
-> 이메일과 닉네임도 지우고 계정 번호와 지운 시각, 2단계 인증의 운영 기록, 관리자가 한 조치의 기록(3절)만 남깁니다.
+> 이메일과 닉네임도 지우고 계정 번호와 지운 시각, 2단계 인증과 계정 복구의 운영 기록, 관리자가 한 조치의 기록(3절)만 남깁니다.
 
-> We also delete your email and nickname, and keep only your account number, the time of deletion, the two-factor authentication operation records, and the records of administrator actions (section 3).
+> We also delete your email and nickname, and keep only your account number, the time of deletion, the two-factor authentication and account recovery operation records, and the records of administrator actions (section 3).
 
 ### 5. 다른 사람에게 보이는 정보
 
@@ -122,6 +140,10 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 > Bug report screenshots can be viewed only by operations administrators and super administrators, and each view is logged.
 
 더함
+
+> 비밀번호를 잃은 계정을 복구할 때, 본인 확인을 위해 최고 관리자가 그 계정의 마지막 로그인 시각과 로그인한 기기 목록(기기·브라우저 종류와 시각)을 봅니다.
+
+> When we recover an account whose password was lost, a super administrator views that account's last login time and the list of logged-in devices (kind of device and browser, and times) to verify the owner's identity.
 
 > 운영자는 운영 기준을 확인하려고 커뮤니티(비공개 포함)와 선배 게시글을 볼 수 있습니다.
 
@@ -159,9 +181,9 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 
 개정 이력 맨 앞에 더함
 
-> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간, 신고한 글의 신고 시점 내용과 보관 기간, 커뮤니티 이용 제한 기록과 보관 기간, 운영자의 커뮤니티(비공개 포함)·선배 게시글 확인, 계정 자료를 지운 뒤에도 남는 관리자 조치 기록, 같이 하기에서 다루는 정보와 보이는 범위 추가
+> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간, 신고한 글의 신고 시점 내용과 보관 기간, 커뮤니티 이용 제한 기록과 보관 기간, 운영자의 커뮤니티(비공개 포함)·선배 게시글 확인, 계정 자료를 지운 뒤에도 남는 관리자 조치 기록, 같이 하기에서 다루는 정보와 보이는 범위, 비밀번호 재설정 코드와 임시 비밀번호의 저장, 계정 복구 때의 본인 확인과 그 운영 기록 추가
 
-> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, the retention period of the login cookie, reported posts as they were when reported and how long they are kept, community restriction records and their retention, operators viewing community (including private) and mentor posts, records of administrator actions that remain after account data is deleted, and information handled and shown in Focus together
+> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, the retention period of the login cookie, reported posts as they were when reported and how long they are kept, community restriction records and their retention, operators viewing community (including private) and mentor posts, records of administrator actions that remain after account data is deleted, information handled and shown in Focus together, how password reset codes and temporary passwords are stored, and identity checks during account recovery and their operation records
 
 ## 약관 제8조 문구
 
