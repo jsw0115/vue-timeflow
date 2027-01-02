@@ -1,4 +1,4 @@
-// 선배 팁·질문·답글·프로필의 신고를 받고, 관리자가 숨김·무시·경고·자격 해제로 처리한다.
+// 선배 팁·질문·답글·프로필의 신고를 받고, 관리자가 30일 가리기·숨김·무시·경고·자격 해제로 처리한다.
 package kr.timebar.diary.mentor;
 
 import kr.timebar.diary.auth.AccountRole;
@@ -11,6 +11,7 @@ import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.operations.AdminService;
 import kr.timebar.diary.security.CurrentUser;
+import kr.timebar.diary.social.SocialService;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -42,13 +43,13 @@ public class MentorReportService {
 
     /**
      * body가 null이면 대상 행이 없다. authorId가 비면 자료를 지운 계정의 글이거나 대상이 없다(purged).
-     * hidden은 운영자가 이미 가린 것(답글은 가린 글 아래도), deleted는 작성자가 지운 것이다.
+     * hidden은 운영자가 이미 숨긴 것(답글은 숨긴 글 아래도), deleted는 작성자가 지운 것이다. hiddenAt은 30일 가리기를 한 때이고 기간이 지나도 남는다.
      */
-    private record Target(String postId, String authorId, boolean anonymous, String title, String body, boolean hidden, boolean deleted) {
+    private record Target(String postId, String authorId, boolean anonymous, String title, String body, boolean hidden, boolean deleted, LocalDateTime hiddenAt) {
         boolean purged() { return authorId.isEmpty(); }
     }
 
-    private static final Target MISSING = new Target(null, "", false, null, null, false, false);
+    private static final Target MISSING = new Target(null, "", false, null, null, false, false, null);
 
     private final AdminService admin;
     private final UserRepository users;
@@ -117,6 +118,7 @@ public class MentorReportService {
             view.put("body", target.body());
             view.put("reportedTitle", report.reportedTitle());
             view.put("reportedBody", report.reportedBody());
+            view.put("hiddenAt", MentorContentService.hiddenAt(target.hiddenAt()));
             view.put("anonymous", target.anonymous());
             view.put("authorChecked", me.equals(report.checkedBy()));
             view.put("purged", target.purged());
@@ -153,8 +155,9 @@ public class MentorReportService {
         String authorId = lockAccounts(target(found));
         admin.require(OPS);
         FeatureInput.keys(body, Set.of("action"));
-        FeatureInput.choice(body, "action", "HIDE", "IGNORE", "WARN", "REVOKE");
+        FeatureInput.choice(body, "action", "TEMP_HIDE", "HIDE", "IGNORE", "WARN", "REVOKE");
         String action = FeatureInput.text(body, "action"), me = CurrentUser.id();
+        if (action.equals("TEMP_HIDE") && found.targetKind().equals("PROFILE")) FeatureInput.fail("30일 가리기는 글과 답변·댓글에만 쓸 수 있어요.");
 
         var waiting = jdbc.queryForList("SELECT id, reporter_id FROM mentor_report WHERE target_kind = ? AND target_id = ? AND status = 'PENDING' ORDER BY id FOR UPDATE",
             found.targetKind(), found.targetId());
@@ -173,9 +176,11 @@ public class MentorReportService {
         if ((action.equals("REVOKE") || action.equals("WARN")) && authorId.isEmpty())
             throw new ApiException(ErrorCode.CONFLICT, "작성자 자료가 없어 이 처리를 할 수 없어요.");
         if (action.equals("REVOKE") && mentors.approval(authorId).isEmpty()) throw new ApiException(ErrorCode.CONFLICT, "선배가 아닌 작성자예요.");
+        if (action.equals("TEMP_HIDE")) return hideForNow(report, target, authorId);
 
         boolean hides = action.equals("HIDE") || action.equals("REVOKE");
         boolean hidden = hides && hide(report, target) > 0;
+        if (!hides && !report.targetKind().equals("PROFILE")) jdbc.update("UPDATE " + table(report) + " SET hidden_at = NULL WHERE id = ?", report.targetId());
         if (action.equals("REVOKE")) reviews.revoke(authorId, reportId);
         if (action.equals("WARN")) MentorNotices.send(store, authorId, "신고가 들어온 내 글이나 프로필을 확인한 운영자가 경고했어요. 글쓰기 규칙을 지켜 주세요.", "/mentors");
         // 가리거나 해제한 사실은 쓴 사람에게도 알린다(정보통신망법 제44조의2 제2항). 누가 신고했는지는 알리지 않는다
@@ -192,6 +197,23 @@ public class MentorReportService {
         admin.audit("MENTOR_REPORT", reportId, Map.of("action", action));
         return Map.of("id", reportId, "action", action);
     }
+
+    /** 판단하기 어려운 글을 30일 동안 쓴 사람에게만 보인다(정보통신망법 제44조의2 제4항). 신고는 대기로 두고 신고자에게는 처리를 마칠 때 알린다. 채택은 지우지 않는다. */
+    private Map<String, Object> hideForNow(Report report, Target target, String authorId) {
+        if (target.purged() || target.deleted() || target.hidden()) throw new ApiException(ErrorCode.CONFLICT, "이미 숨기거나 지운 글이에요.");
+        if (target.hiddenAt() != null) throw new ApiException(ErrorCode.CONFLICT, SocialService.ALREADY_HIDDEN);
+        var at = MentorStore.utc(Instant.now());
+        jdbc.update("UPDATE " + table(report) + " SET hidden_at = ? WHERE id = ?", at, report.targetId());
+        if (!authorId.isEmpty()) MentorNotices.send(store, authorId, AdminService.HIDDEN_NOTICE, "/settings/support");
+        admin.audit("MENTOR_REPORT", report.id(), Map.of("action", "TEMP_HIDE"));
+        var view = new LinkedHashMap<String, Object>();
+        view.put("id", report.id());
+        view.put("action", "TEMP_HIDE");
+        view.put("hiddenAt", at.toInstant(ZoneOffset.UTC).toString());
+        return view;
+    }
+
+    private static String table(Report report) { return report.targetKind().equals("POST") ? "mentor_post" : "mentor_reply"; }
 
     /** 새 글 목록에서 선배 글을 숨긴다. 그 글의 대기 신고를 함께 닫고 작성자와 신고자에게 알린다. 거절은 모두 쓰기 전에 한다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -273,19 +295,19 @@ public class MentorReportService {
 
     private Target target(String kind, String id) {
         return switch (kind) {
-            case "POST" -> jdbc.query("SELECT id, author_id, anonymous, title, body, status FROM mentor_post WHERE id = ?", (rs, row) -> new Target(rs.getString("id"), rs.getString("author_id"),
+            case "POST" -> jdbc.query("SELECT id, author_id, anonymous, title, body, status, hidden_at FROM mentor_post WHERE id = ?", (rs, row) -> new Target(rs.getString("id"), rs.getString("author_id"),
                     MentorContentService.anonymous(rs.getBoolean("anonymous"), rs.getString("author_id"), rs.getString("author_id")), rs.getString("title"), rs.getString("body"),
-                    "HIDDEN".equals(rs.getString("status")), "DELETED".equals(rs.getString("status"))), id)
+                    "HIDDEN".equals(rs.getString("status")), "DELETED".equals(rs.getString("status")), rs.getObject("hidden_at", LocalDateTime.class)), id)
                 .stream().findFirst().orElse(MISSING);
-            case "REPLY" -> jdbc.query("SELECT p.id, p.author_id AS asker, p.anonymous, p.title, p.status AS post_status, r.author_id, r.body, r.status FROM mentor_reply r JOIN mentor_post p ON p.id = r.post_id WHERE r.id = ?",
+            case "REPLY" -> jdbc.query("SELECT p.id, p.author_id AS asker, p.anonymous, p.title, p.status AS post_status, r.author_id, r.body, r.status, r.hidden_at FROM mentor_reply r JOIN mentor_post p ON p.id = r.post_id WHERE r.id = ?",
                     (rs, row) -> new Target(rs.getString("id"), rs.getString("author_id"),
                         MentorContentService.anonymous(rs.getBoolean("anonymous"), rs.getString("asker"), rs.getString("author_id")), rs.getString("title"), rs.getString("body"),
                         "HIDDEN".equals(rs.getString("status")) || "VISIBLE".equals(rs.getString("status")) && "HIDDEN".equals(rs.getString("post_status")),
-                        "DELETED".equals(rs.getString("status"))), id)
+                        "DELETED".equals(rs.getString("status")), rs.getObject("hidden_at", LocalDateTime.class)), id)
                 .stream().findFirst().orElse(MISSING);
             default -> jdbc.query("SELECT user_id, intro, job_sub, industry, status FROM mentor_profile WHERE user_id = ?", (rs, row) -> new Target(null, rs.getString("user_id"), false, null,
                     Stream.of(rs.getString("intro"), rs.getString("job_sub"), rs.getString("industry")).filter(java.util.Objects::nonNull).collect(Collectors.joining("\n")),
-                    "HIDDEN".equals(rs.getString("status")), false), id)
+                    "HIDDEN".equals(rs.getString("status")), false, null), id)
                 .stream().findFirst().orElse(MISSING);
         };
     }

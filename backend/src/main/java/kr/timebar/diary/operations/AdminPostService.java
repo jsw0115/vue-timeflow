@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -101,7 +102,7 @@ public class AdminPostService {
         admin.audit("POST_REMOVE", id, Map.of("kind", "COMMUNITY", "id", id));
     }
 
-    private record MentorPost(String id, String kind, String authorId, boolean anonymous, String title, String body, String createdAt, String status, long pendingReports, long version) { }
+    private record MentorPost(String id, String kind, String authorId, boolean anonymous, String title, String body, String createdAt, String status, LocalDateTime hiddenAt, long pendingReports, long version) { }
 
     /** 선배 팁·질문을 새것부터 준다. 작성자가 지운 글은 빼고, 익명 글에는 작성자 칸을 넣지 않는다. */
     @Transactional(readOnly = true)
@@ -110,11 +111,13 @@ public class AdminPostService {
         FeaturePage.check(page, size);
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM mentor_post WHERE status <> 'DELETED'", Long.class);
         var posts = jdbc.query("SELECT p.id, p.kind, p.author_id, p.anonymous, p.title, p.body, p.created_at, p.status, p.version,"
+                // 숨긴 글은 상태로 보이므로 30일 가리기는 따로 알리지 않는다
+                + " CASE WHEN p.status = 'VISIBLE' AND p.hidden_at > ? THEN p.hidden_at END AS hidden_at,"
                 + " (SELECT COUNT(*) FROM mentor_report x WHERE x.target_kind = 'POST' AND x.target_id = p.id AND x.status = 'PENDING') AS pending"
                 + " FROM mentor_post p WHERE p.status <> 'DELETED' ORDER BY p.created_at DESC, p.id LIMIT ? OFFSET ?",
             (rs, index) -> new MentorPost(rs.getString("id"), rs.getString("kind"), rs.getString("author_id"), rs.getBoolean("anonymous"), rs.getString("title"), rs.getString("body"),
-                rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(), rs.getString("status"), rs.getLong("pending"), rs.getLong("version")),
-            size, (long) page * size);
+                rs.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(), rs.getString("status"), rs.getObject("hidden_at", LocalDateTime.class), rs.getLong("pending"), rs.getLong("version")),
+            LocalDateTime.ofInstant(Instant.now().minus(SocialService.HIDDEN), ZoneOffset.UTC), size, (long) page * size);
         var names = users.findAllById(posts.stream().filter(post -> !post.anonymous() && !post.authorId().isEmpty()).map(MentorPost::authorId).distinct().toList())
             .stream().collect(Collectors.toMap(UserEntity::getId, UserEntity::getNickname));
         return new FeaturePage(posts.stream().map(post -> {
@@ -130,6 +133,7 @@ public class AdminPostService {
             }
             row.put("createdAt", post.createdAt());
             row.put("status", post.status());
+            row.put("hiddenAt", post.hiddenAt() == null ? null : post.hiddenAt().toInstant(ZoneOffset.UTC).toString());
             row.put("pendingReports", post.pendingReports());
             row.put("version", post.version());
             return (Map<String, Object>) row;

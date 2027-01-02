@@ -2433,7 +2433,19 @@
                           },
                           "purged": {
                             "type": "boolean",
-                            "description": "자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·WARN·REVOKE를 할 수 없다."
+                            "description": "자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·TEMP_HIDE·WARN·REVOKE를 할 수 없다."
+                          },
+                          "hiddenAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "30일 가리기를 한 때. 가리지 않았거나 30일이 지났으면 null."
                           },
                           "author": {
                             "type": "object",
@@ -2470,6 +2482,7 @@
                           "anonymous",
                           "authorChecked",
                           "purged",
+                          "hiddenAt",
                           "createdAt"
                         ],
                         "additionalProperties": false
@@ -2567,7 +2580,7 @@
           "MentorReportController"
         ],
         "summary": "PUT /api/admin/mentor/reports/{id}",
-        "description": "신고 처리. ADMIN_OPS만. HIDE(채택한 답변이면 채택을 푼다. 작성자가 지운 글도 숨겨 답변·댓글까지 안 보인다. 지운 답글은 그대로)·IGNORE·WARN(작성자에게 알림)·REVOKE(숨기고 선배 자격 해제). HIDE로 숨겼거나 REVOKE하면 작성자에게 알린다. 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다(대상이 지워졌으면 이미 지워졌다고 알린다). 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.",
+        "description": "신고 처리. ADMIN_OPS만. TEMP_HIDE(글·답변·댓글을 30일 동안 작성자에게만 보이고 신고는 대기로 둔다. 작성자에게 알린다. 프로필은 400, 이미 가린 적이 있거나 숨기거나 지운 대상은 409)·HIDE(채택한 답변이면 채택을 푼다. 작성자가 지운 글도 숨겨 답변·댓글까지 안 보인다. 지운 답글은 그대로)·IGNORE·WARN(작성자에게 알림. 둘 다 30일 가리기를 푼다)·REVOKE(숨기고 선배 자격 해제). HIDE로 숨겼거나 REVOKE하면 작성자에게 알린다. 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다(대상이 지워졌으면 이미 지워졌다고 알린다). 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.",
         "security": [
           {
             "bearerAuth": []
@@ -2593,6 +2606,7 @@
                   "action": {
                     "type": "string",
                     "enum": [
+                      "TEMP_HIDE",
                       "HIDE",
                       "IGNORE",
                       "WARN",
@@ -2629,11 +2643,17 @@
                         "action": {
                           "type": "string",
                           "enum": [
+                            "TEMP_HIDE",
                             "HIDE",
                             "IGNORE",
                             "WARN",
                             "REVOKE"
                           ]
+                        },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "TEMP_HIDE에만 있다."
                         }
                       },
                       "required": [
@@ -3027,7 +3047,7 @@
                   "action"
                 ],
                 "additionalProperties": false,
-                "description": "REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 나머지는 신고를 끝내고 신고한 사람에게 알린다."
+                "description": "REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 가린 적이 있으면 IGNORE로 풀기 전에는 409다. 나머지는 신고를 끝내고 신고한 사람에게 알린다."
               }
             }
           }
@@ -4374,6 +4394,18 @@
                                   "HIDDEN"
                                 ]
                               },
+                              "hiddenAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "30일 가리기를 한 때. 가리지 않았거나 30일이 지났거나 숨긴 글이면 null."
+                              },
                               "anonymous": {
                                 "type": "boolean"
                               },
@@ -4395,6 +4427,7 @@
                               "version",
                               "kind",
                               "status",
+                              "hiddenAt",
                               "anonymous"
                             ],
                             "additionalProperties": false
@@ -23776,6 +23809,11 @@
                               },
                               "solved": {
                                 "type": "boolean"
+                              },
+                              "hiddenAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
                               }
                             },
                             "required": [
@@ -24098,6 +24136,11 @@
                         "solved": {
                           "type": "boolean"
                         },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+                        },
                         "body": {
                           "type": "string",
                           "maxLength": 5000
@@ -24204,6 +24247,11 @@
                               },
                               "helped": {
                                 "type": "boolean"
+                              },
+                              "hiddenAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
                               },
                               "version": {
                                 "type": "integer",
@@ -24421,7 +24469,7 @@
           "MentorContentController"
         ],
         "summary": "GET /api/mentor/posts/{id}",
-        "description": "글 하나와 답변·댓글. 지웠거나 숨겼거나 작성자 계정이 닫힌 팁은 404. 익명 질문의 작성자는 author.kind=anonymous, 그가 단 답글은 asker이고 둘 다 userId·nickname이 없다.",
+        "description": "글 하나와 답변·댓글. 지웠거나 숨겼거나 작성자 계정이 닫힌 팁은 404. 신고로 가린 글·답변·댓글은 30일 동안 작성자에게만 보이고, 가린 채택 답변은 채택·해결 표시에서 빠진다. 익명 질문의 작성자는 author.kind=anonymous, 그가 단 답글은 asker이고 둘 다 userId·nickname이 없다.",
         "security": [
           {
             "bearerAuth": []
@@ -24569,6 +24617,11 @@
                         "solved": {
                           "type": "boolean"
                         },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+                        },
                         "body": {
                           "type": "string",
                           "maxLength": 5000
@@ -24675,6 +24728,11 @@
                               },
                               "helped": {
                                 "type": "boolean"
+                              },
+                              "hiddenAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
                               },
                               "version": {
                                 "type": "integer",
@@ -25008,6 +25066,11 @@
                         "solved": {
                           "type": "boolean"
                         },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+                        },
                         "body": {
                           "type": "string",
                           "maxLength": 5000
@@ -25114,6 +25177,11 @@
                               },
                               "helped": {
                                 "type": "boolean"
+                              },
+                              "hiddenAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
                               },
                               "version": {
                                 "type": "integer",
@@ -25411,6 +25479,11 @@
                         "solved": {
                           "type": "boolean"
                         },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
+                        },
                         "body": {
                           "type": "string",
                           "maxLength": 5000
@@ -25517,6 +25590,11 @@
                               },
                               "helped": {
                                 "type": "boolean"
+                              },
+                              "hiddenAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
                               },
                               "version": {
                                 "type": "integer",
@@ -25792,6 +25870,11 @@
                         },
                         "helped": {
                           "type": "boolean"
+                        },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
                         },
                         "version": {
                           "type": "integer",
@@ -26809,6 +26892,11 @@
                         },
                         "helped": {
                           "type": "boolean"
+                        },
+                        "hiddenAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "신고로 가린 때. 30일 동안 작성자 본인에게만 있다."
                         },
                         "version": {
                           "type": "integer",

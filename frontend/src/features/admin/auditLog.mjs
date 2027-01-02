@@ -39,7 +39,7 @@ export const AUDIT_CATEGORIES = [...new Set(Object.values(AUDIT_ACTIONS).map((ac
 const DETAIL_VALUES = {
   role: { USER: '일반', ADMIN: '관리자' },
   status: { ACTIVE: '사용 중', SUSPENDED: '정지', DELETED: '삭제됨', OPEN: '접수', IN_PROGRESS: '처리 중', ANSWERED: '답변 완료', HOLD: '보류' },
-  action: { REMOVE: '글 삭제', HIDE: '가리기', RESOLVE: '조치함', IGNORE: '문제없음', WARN: '경고', REVOKE: '자격 해제' },
+  action: { REMOVE: '글 삭제', HIDE: '가리기', TEMP_HIDE: '30일 가리기', RESOLVE: '조치함', IGNORE: '문제없음', WARN: '경고', REVOKE: '자격 해제' },
   method: { APP: '인증 앱', RECOVERY: '복구 코드' },
   kind: { COMMUNITY: '커뮤니티', MENTOR: '선배' },
 }

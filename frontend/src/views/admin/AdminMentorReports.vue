@@ -1,5 +1,5 @@
 <script setup>
-// 커뮤니티 관리의 "선배" 탭. 대기 중인 선배 신고를 숨김·경고·자격 해제·무시로 처리한다. 권한과 규칙은 서버가 확인한다.
+// 커뮤니티 관리의 "선배" 탭. 대기 중인 선배 신고를 30일 가리기·숨김·경고·자격 해제·무시로 처리한다. 권한과 규칙은 서버가 확인한다.
 // 신고자는 받지 않고, 익명 작성자는 "작성자 확인"을 누른 동안에만 이 화면에 둔다(서버가 감사 기록을 남긴다).
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bodyLocale, tr } from '../../store/locale'
@@ -56,6 +56,7 @@ function reload() {
 watch(() => adminVerify.done, (done) => { if (done) listError.value = '' })
 const date = (value) => formatDate(value, bodyLocale.value, { year: 'numeric', month: 'long', day: 'numeric' })
 const author = (row) => row.author ?? authors.value[row.id]
+const canHideForNow = (row) => row.targetKind !== 'PROFILE' && !row.purged && Boolean(row.body) && !row.hiddenAt
 const needsCheck = (row) => row.anonymous && !row.authorChecked && !authors.value[row.id]
 /** 같은 버튼이 행마다 있어, 화면의 글자를 앞에 두고 몇 번째 신고인지 덧붙인다. */
 const named = (action, row, index) => tr('{action}: {n}번째 신고, {kind}, {reason}', { action: tr(action), n: index + 1, kind: tr(KINDS[row.targetKind]), reason: tr(row.reason) })
@@ -96,7 +97,7 @@ async function handle(row, action) {
   listError.value = notice.value = ''
   try {
     await client.handle(row.id, action)
-    if (!stale()) notice.value = tr('신고를 처리했어요.')
+    if (!stale()) notice.value = action === 'TEMP_HIDE' ? tr('30일 동안 가렸어요.') : tr('신고를 처리했어요.')
   } catch (error) {
     if (stale()) return
     listError.value = adminErrorText(error)
@@ -139,9 +140,11 @@ async function handle(row, action) {
           <TbBadge v-if="row.anonymous" variant="status" :label="tr('익명')" />
           <span v-if="author(row)">{{ tr('작성자: {name}', { name: author(row).nickname || tr('계정 {id}', { id: author(row).userId.slice(0, 8) }) }) }}</span>
         </p>
+        <p v-if="row.hiddenAt" class="mr-note">{{ tr('{date}부터 가렸어요. 30일이 지나면 다시 보여요.', { date: date(row.hiddenAt) }) }}</p>
         <p v-if="!row.purged && needsCheck(row)" class="mr-note">{{ tr('작성자를 확인한 뒤에 자격을 해제할 수 있어요. 확인한 기록은 감사 로그에 남아요.') }}</p>
         <div class="mr-actions">
           <TbButton v-if="!row.purged && row.anonymous && !authors[row.id]" class="mr-check" :aria-label="named('작성자 확인', row, index)" :loading="busy === 'author:' + row.id" :disabled="Boolean(busy)" @click="check(row)">{{ tr('작성자 확인') }}</TbButton>
+          <TbButton v-if="canHideForNow(row)" class="mr-temp_hide" :aria-label="named('30일 가리기', row, index)" :loading="busy === 'TEMP_HIDE:' + row.id" :disabled="Boolean(busy)" @click="handle(row, 'TEMP_HIDE')">{{ tr('30일 가리기') }}</TbButton>
           <TbButton class="mr-hide" :aria-label="named('숨김', row, index)" :loading="busy === 'HIDE:' + row.id" :disabled="Boolean(busy)" @click="handle(row, 'HIDE')">{{ tr('숨김') }}</TbButton>
           <template v-if="!row.purged">
             <TbButton class="mr-warn" :aria-label="named('경고', row, index)" :loading="busy === 'WARN:' + row.id" :disabled="Boolean(busy)" @click="handle(row, 'WARN')">{{ tr('경고') }}</TbButton>

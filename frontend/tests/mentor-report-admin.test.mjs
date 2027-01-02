@@ -25,6 +25,12 @@ before(async () => {
     if (answered) return answered
     if (method === 'GET') return reply(200, rows)
     if (method === 'POST') return reply(200, { userId: 'u7', nickname: '익명이' })
+    const action = body && JSON.parse(body).action
+    if (action === 'TEMP_HIDE') {
+      const hiddenAt = '2026-12-21T01:00:00Z'
+      rows = rows.map((each) => (`reports/${each.id}` === path ? { ...each, hiddenAt } : each))
+      return reply(200, { id: path.slice('reports/'.length), action, hiddenAt })
+    }
     rows = rows.filter((each) => `reports/${each.id}` !== path)
     return reply(200, {})
   }
@@ -99,6 +105,30 @@ test('숨김과 자격 해제는 확인한 뒤에만 보내고, 경고와 무시
     assert.deepEqual(sent('PUT reports/r1')[0][1], { action })
     assert.match(screen.text(), /처리할 선배 신고가 없어요/)
   }
+})
+
+test('30일 가리기는 바로 보내고 신고를 목록에 남기며, 가린 때와 나머지 단추를 보인다', async () => {
+  const screen = await open()
+  await screen.press('30일 가리기')
+  assert.deepEqual(sent('PUT reports/r1')[0][1], { action: 'TEMP_HIDE' })
+  assert.match(screen.text(), /30일 동안 가렸어요\./)
+  assert.match(screen.text(), /2026년 12월 21일부터 가렸어요\. 30일이 지나면 다시 보여요\./)
+  assert.equal(screen.button('30일 가리기'), undefined)
+  for (const label of ['숨김', '경고', '자격 해제', '무시']) assert.ok(screen.button(label), label)
+  await screen.press('무시')
+  assert.match(screen.text(), /신고를 처리했어요/)
+})
+
+test('30일 가리기는 남아 있는 글과 답변·댓글에만 있고, 이미 가렸던 글이면 서버 문구를 보인다', async () => {
+  for (const [more, shown] of [[{}, true], [{ targetKind: 'REPLY', title: undefined }, true], [{ targetKind: 'PROFILE' }, false], [{ body: '' }, false], [{ body: null, purged: true }, false]]) {
+    rows = [row(more)]
+    assert.equal(Boolean((await open()).button('30일 가리기')), shown, JSON.stringify(more))
+  }
+  rows = [row()]
+  intercept = (call) => call === 'PUT reports/r1' && reply(409, null, '이미 30일 동안 가렸어요. 삭제하거나 문제없음으로 마쳐 주세요.')
+  const screen = await open()
+  await screen.press('30일 가리기')
+  assert.match(screen.text(), /이미 30일 동안 가렸어요\. 삭제하거나 문제없음으로 마쳐 주세요\./)
 })
 
 test('익명 신고는 작성자를 확인하기 전에는 해제할 수 없고, 확인한 이름은 그때만 보인다', async () => {
@@ -205,8 +235,8 @@ test('행마다 버튼 이름이 다르고, 막힌 자격 해제에는 까닭이
   rows = [anonymous(), anonymous({ id: 'r2' })]
   const screen = await open()
   const names = screen.find('button').map((each) => each['aria-label']).filter(Boolean)
-  assert.equal(names.length, 10)
-  assert.equal(new Set(names).size, 10)
+  assert.equal(names.length, 12)
+  assert.equal(new Set(names).size, 12)
   assert.match(names[0], /^작성자 확인/)
   assert.match(screen.button('자격 해제').reason, /작성자를 확인한 뒤에/)
 })
@@ -287,6 +317,24 @@ test('커뮤니티 신고도 신고 시점과 지금이 다르면 둘 다 보인
   } finally { globalThis.fetch = before }
 })
 
+test('이미 가렸던 커뮤니티 글을 다시 가리면 까닭을 그대로 보인다', async () => {
+  const before = globalThis.fetch
+  const refused = (message) => { globalThis.fetch = async (url, options) => String(url).includes('/api/admin/moderation') ? (options?.method === 'PUT' ? reply(409, null, message) : reply(200, [{ id: 'c1', ownerId: 'u2', postId: 'p9', reason: '명예훼손', version: 1, createdAt: '2026-12-20T00:00:00Z', postBody: '글' }]))
+    : String(url).includes('/api/admin/users') ? reply(200, { items: [], total: 0 }) : before(url, options) }
+  try {
+    for (const [message, shown] of [['이미 30일 동안 가렸어요. 삭제하거나 문제없음으로 마쳐 주세요.', /이미 30일 동안 가렸어요\. 삭제하거나/], ['요청이 현재 상태와 충돌합니다.', /다른 관리자가 먼저 처리했거나/]]) {
+      refused(message)
+      const components = { ...STUBS, TbTabs: await real('design-system/components/TbTabs.vue'), AdminMentorReports: { render: () => null } }
+      const screen = await drawn('views/admin/AdminModerationView.vue', {}, components)
+      apps.push(screen.app)
+      await flush()
+      screen.find('button').find((each) => each['aria-label'] === '신고된 글 가리기: 명예훼손').on.click()
+      await flush()
+      assert.match(screen.text(), shown)
+    }
+  } finally { globalThis.fetch = before }
+})
+
 test('불러오기 실패는 다시 시도할 수 있다', async () => {
   intercept = () => reply(500, null)
   const screen = await open()
@@ -304,7 +352,7 @@ test('커뮤니티 관리에 탭이 있고, 선배 심사는 탈퇴 신청 중�
   assert.ok(keys.length > 15)
   const server = ['이미 처리한 신고예요.', '익명 글의 신고에서만 작성자를 확인해요.', '작성자 자료가 없어요.', '내 글의 신고는 직접 처리할 수 없어요.',
     '익명 글은 작성자를 확인한 뒤에 자격을 해제할 수 있어요.', '작성자 자료가 없어 이 처리를 할 수 없어요.', '선배가 아닌 작성자예요.', '이미 신고했어요.', '내 글은 신고할 수 없어요.',
-    '광고·영업', '개인정보 요구', '부적절한 조언', '회사 기밀', '욕설', '탈퇴 신청 중', '커뮤니티', '선배', '익명 작성자 확인', '선배 신고 처리',
+    '광고·영업', '개인정보 요구', '부적절한 조언', '회사 기밀', '욕설', '탈퇴 신청 중', '커뮤니티', '선배', '익명 작성자 확인', '선배 신고 처리', '이미 숨기거나 지운 글이에요.', '이미 30일 동안 가렸어요. 삭제하거나 문제없음으로 마쳐 주세요.', '30일 가리기는 글과 답변·댓글에만 쓸 수 있어요.',
     '신고한 내용을 확인하고 조치했어요.', '신고한 내용을 확인했고, 운영 기준에 어긋나지 않아 그대로 두었어요.', '신고가 들어온 내 글이나 프로필을 확인한 운영자가 경고했어요. 글쓰기 규칙을 지켜 주세요.', '신고한 내용은 이미 지워졌어요.',
     '운영 기준에 맞지 않아 내 선배 글이나 프로필을 숨겼어요. 이의가 있으면 문의로 알려 주세요.',
     '운영 기준에 맞지 않아 내 선배 글이나 프로필을 숨기고 선배 자격을 해제했어요. 이의가 있으면 문의로 알려 주세요.',
@@ -315,7 +363,7 @@ test('커뮤니티 관리에 탭이 있고, 선배 심사는 탈퇴 신청 중�
 
 test('감사 로그는 선배 신고 처리의 결정을 말로 보인다', () => {
   assert.match(describeAudit({ action: 'MENTOR_REPORT', detail: { action: 'REVOKE' } }).detail, /자격 해제/)
-  for (const [action, mentor, community] of [['HIDE', '숨김', '가리기'], ['IGNORE', '무시', '문제없음']]) {
+  for (const [action, mentor, community] of [['TEMP_HIDE', '30일 가리기', '30일 가리기'], ['HIDE', '숨김', '가리기'], ['IGNORE', '무시', '문제없음']]) {
     assert.ok(describeAudit({ action: 'MENTOR_REPORT', detail: { action } }).detail.endsWith(mentor))
     assert.ok(describeAudit({ action: 'MODERATION', detail: { action } }).detail.endsWith(community))
   }

@@ -278,6 +278,7 @@ onBeforeUnmount(() => {
           <span v-if="post.edited">· {{ tr('수정됨') }}</span>
           <span v-if="post.mine && post.author.kind === 'anonymous'">· {{ tr('내 질문') }}</span>
         </div>
+        <p v-if="post.hiddenAt" class="mnt-meta">{{ tr('운영자가 확인하는 동안 다른 사람에게 보이지 않아요.') }}</p>
         <p v-if="!post.deleted" class="mnt-body">{{ post.body }}</p>
         <div class="mnt-row">
           <template v-if="!question">
@@ -309,6 +310,7 @@ onBeforeUnmount(() => {
               <span>· {{ when(reply.createdAt) }}</span>
               <span v-if="reply.edited">· {{ tr('수정됨') }}</span>
             </div>
+            <p v-if="reply.hiddenAt" class="mnt-meta">{{ tr('운영자가 확인하는 동안 다른 사람에게 보이지 않아요.') }}</p>
             <form v-if="editing && editing.id === reply.id" class="mnt-form" @submit.prevent="saveEdit">
               <TbField v-slot="{ id }" :label="tr('고칠 내용')">
                 <textarea :id="id" :ref="(el) => { els.edit = el }" v-model="editing.body" rows="5" :maxlength="reply.kind === 'ANSWER' ? 5000 : 1000" :readonly="busy"></textarea>

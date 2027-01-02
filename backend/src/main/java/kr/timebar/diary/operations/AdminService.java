@@ -27,6 +27,8 @@ import java.util.*;
 @Transactional
 public class AdminService {
     private static final AccountRole OPS = AccountRole.ADMIN_OPS, REVIEW = AccountRole.ADMIN_MENTOR_REVIEW, CONTENT = AccountRole.ADMIN_CONTENT, SYSTEM = AccountRole.ADMIN_SYSTEM;
+    /** 커뮤니티와 선배 글을 30일 동안 가릴 때 쓴 사람에게 알리는 문구. */
+    public static final String HIDDEN_NOTICE = "신고가 들어와 운영자가 확인하는 동안 내 글이나 댓글을 다른 사람에게 보이지 않게 했어요. 길어도 30일이에요. 의견이 있으면 문의로 알려 주세요.";
     private final UserRepository users;
     private final FeatureStore store;
     private final RefreshTokenRepository tokens;
@@ -313,7 +315,7 @@ public class AdminService {
         if (body.get("action").equals("HIDE")) {
             // 판단하기 어려운 글은 최대 30일 동안 가려 두고 신고는 열어 둔다(정보통신망법 제44조의2 제4항, SocialService.HIDDEN)
             var hidden = social.hideReported(community, postId, comment, true).orElseThrow(() -> new ApiException(ErrorCode.CONFLICT, "글이 이미 지워졌습니다."));
-            tell(hidden.author(), "신고가 들어와 운영자가 확인하는 동안 내 글이나 댓글을 다른 사람에게 보이지 않게 했어요. 길어도 30일이에요. 의견이 있으면 문의로 알려 주세요.");
+            tell(hidden.author(), HIDDEN_NOTICE);
             audit("MODERATION", id, Map.of("action", "HIDE"));
             var waiting = ReportedWording.remove(report); waiting.put("hiddenAt", hidden.since()); return waiting;
         }

@@ -182,7 +182,8 @@ public class SocialService {
         return new FeaturePage(counted(user, id, found.items()), found.page(), found.size(), found.total());
     }
     /** 운영자가 가린 글을 다른 사람에게 보이지 않는 기간. 지나면 저절로 다시 보인다. */
-    private static final Duration HIDDEN = Duration.ofDays(30);
+    public static final Duration HIDDEN = Duration.ofDays(30);
+    public static final String ALREADY_HIDDEN = "이미 30일 동안 가렸어요. 삭제하거나 문제없음으로 마쳐 주세요.";
     public static boolean hidden(Map<String,Object> row) { return row.get("hiddenAt") != null && Instant.parse(row.get("hiddenAt").toString()).plus(HIDDEN).isAfter(Instant.now()); }
     /** 차단한 사람의 글과 내가 신고한 글은 나에게 보이지 않는다(IMP-101). */
     private List<Map<String,Object>> visible(String user, String id, FeatureType type) {
@@ -240,13 +241,14 @@ public class SocialService {
         });
     }
     public record Hidden(String author, String since) { }
-    /** 신고된 글이나 댓글을 가리거나 다시 보인다. 이미 없으면 비어 있다. 다시 가려도 처음 가린 시각이 남아 30일이 늘어나지 않는다. */
+    /** 신고된 글이나 댓글을 가리거나 다시 보인다. 이미 없으면 비어 있다. 한 번 가린 글은 30일이 지나도 문제없음으로 풀기 전에는 다시 가리지 않는다(409, DEC-277). */
     public Optional<Hidden> hideReported(String community, String post, String comment, boolean hide) {
         FeatureType type = comment.isEmpty() ? FeatureType.POST : FeatureType.COMMENT;
         String id = comment.isEmpty() ? post : comment;
         return store.lockIfPresent(community, type, id).map(row -> {
             var data = FeatureStore.payload(row);
-            if (hide) data.putIfAbsent("hiddenAt", Instant.now().toString()); else data.remove("hiddenAt");
+            if (hide && data.putIfAbsent("hiddenAt", Instant.now().toString()) != null) throw new ApiException(ErrorCode.CONFLICT, ALREADY_HIDDEN);
+            if (!hide) data.remove("hiddenAt");
             if (!data.equals(FeatureStore.payload(row))) store.replace(community, type, id, ((Number) row.get("version")).longValue(), data);
             return new Hidden(Objects.toString(row.get("authorId"), ""), Objects.toString(data.get("hiddenAt"), ""));
         });

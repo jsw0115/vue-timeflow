@@ -197,6 +197,26 @@ class ModerationFlowTest {
         org.junit.jupiter.api.Assertions.assertFalse(SocialService.hidden(Map.of("hiddenAt", java.time.Instant.now().minus(java.time.Duration.ofDays(31)).toString())));
     }
 
+    /** 한 번 가린 글은 30일이 지나도 문제없음으로 풀기 전에는 다시 가리지 않는다. */
+    @Test void aPostIsHiddenOnceUntilItIsReleased() throws Exception {
+        String id = social.createSpace(writer, FeatureType.COMMUNITY, Map.of("title", "모임", "joinPolicy", "open", "visibility", "public", "capacity", 10)).get("id").toString();
+        social.join(reporter, FeatureType.COMMUNITY, id, Map.of());
+        String postId = social.createPost(writer, id, FeatureType.POST, Map.of("body", "다툼이 있는 글")).get("id").toString();
+        authenticate(reporter, "USER");
+        mvc.perform(post("/api/communities/" + id + "/posts/" + postId + "/report").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"명예훼손\"}")).andExpect(status().isCreated());
+        authenticate(operator, "ADMIN");
+        String hide = mapper.writeValueAsString(Map.of("userId", reporter, "version", 1, "action", "HIDE"));
+        mvc.perform(put("/api/admin/moderation/" + postId).contentType(MediaType.APPLICATION_JSON).content(hide)).andExpect(status().isOk()).andExpect(jsonPath("$.data.hiddenAt").isNotEmpty());
+        for (int days : List.of(0, 31)) {
+            var row = store.get(id, FeatureType.POST, postId); var data = FeatureStore.payload(row);
+            data.put("hiddenAt", java.time.Instant.now().minus(java.time.Duration.ofDays(days)).toString());
+            store.replace(id, FeatureType.POST, postId, ((Number) row.get("version")).longValue(), data);
+            mvc.perform(put("/api/admin/moderation/" + postId).contentType(MediaType.APPLICATION_JSON).content(hide)).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value("이미 30일 동안 가렸어요. 삭제하거나 문제없음으로 마쳐 주세요."));
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(1, store.all(writer, FeatureType.NOTIFICATION).size());
+    }
+
     @Test void blockedWordsAreRefusedBeforeTheyAreStored() {
         String id = social.createSpace(writer, FeatureType.COMMUNITY, Map.of("title", "글방", "joinPolicy", "open", "visibility", "public", "capacity", 10)).get("id").toString();
         for (String bad : List.of("이 병신아", "씨1발", "FUCK off"))

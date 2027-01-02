@@ -258,9 +258,9 @@ const custom = {
   'POST /api/communities/{id}/posts/{postId}/report': { ...object({ reason: string(200) }, ['reason']), description: '신고한 글은 신고한 사람의 목록에서 빠진다. 같은 글을 다시 신고하면 409.' },
   'POST /api/communities/{id}/posts/{postId}/comments/{commentId}/report': { ...object({ reason: string(200) }, ['reason']), description: '댓글 신고. 신고한 댓글은 신고한 사람의 목록에서 빠지고, 같은 댓글을 다시 신고하면 409.' },
   'POST /api/users/{userId}/report': { ...object({ reason: string(200) }, ['reason']), description: '이용자 신고. 운영자가 앞 신고를 처리하기 전에는 409, 자신을 신고하면 400.' },
-  'PUT /api/admin/moderation/{id}': { ...object({ userId: string(36), version: integer(1), action: choice('REMOVE', 'HIDE', 'RESOLVE', 'IGNORE') }, ['userId', 'version', 'action']), description: 'REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 나머지는 신고를 끝내고 신고한 사람에게 알린다.' },
+  'PUT /api/admin/moderation/{id}': { ...object({ userId: string(36), version: integer(1), action: choice('REMOVE', 'HIDE', 'RESOLVE', 'IGNORE') }, ['userId', 'version', 'action']), description: 'REMOVE·HIDE는 글·댓글 신고, RESOLVE는 채팅·이용자 신고에만 쓴다. HIDE는 글을 30일까지 쓴 사람에게만 보이게 하고 신고는 대기로 둔다. 가린 적이 있으면 IGNORE로 풀기 전에는 409다. 나머지는 신고를 끝내고 신고한 사람에게 알린다.' },
   'POST /api/mentor/reports': object({ targetKind: choice('POST', 'REPLY', 'PROFILE'), targetId: { ...string(36), minLength: 1, description: 'POST·REPLY는 글·답글 ID, PROFILE은 계정 ID.' }, reason: choice('광고·영업', '개인정보 요구', '부적절한 조언', '회사 기밀', '욕설') }, ['targetKind', 'targetId', 'reason']),
-  'PUT /api/admin/mentor/reports/{id}': object({ action: choice('HIDE', 'IGNORE', 'WARN', 'REVOKE') }, ['action']),
+  'PUT /api/admin/mentor/reports/{id}': object({ action: choice('TEMP_HIDE', 'HIDE', 'IGNORE', 'WARN', 'REVOKE') }, ['action']),
   'PUT /api/admin/mentor/applications/{id}': object({ action: choice('APPROVE', 'REJECT'), reason: { ...string(500), description: 'REJECT에서 필수. 앞뒤 공백은 잘라 낸다. 줄바꿈·제어·서식 문자가 있거나 보이는 글자가 없으면 400.' }, version: integer(0) }, ['action', 'version']),
   'PUT /api/routine-records/{id}/history/{date}': object({ completed: boolean, version: integer(1) }, ['completed']),
   'POST /api/settings': ref('SETTINGUpsert'), 'POST /api/settings/{section}': ref('SETTINGUpsert'), 'PUT /api/admin/settings': ref('SETTINGUpsert'),
@@ -355,9 +355,9 @@ const mentorRow = object({ userId: string(36), nickname: string(80), company: st
 const mentorReport = object({
   id: string(26), targetKind: choice('POST', 'REPLY', 'PROFILE'), targetId: string(36), reason: choice('광고·영업', '개인정보 요구', '부적절한 조언', '회사 기밀', '욕설'),
   title: string(100), body: { type: ['string', 'null'], description: '대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열.' }, reportedTitle: { type: ['string', 'null'], description: '신고를 받은 때의 제목. 글(POST) 신고에만 있다.' }, reportedBody: { type: ['string', 'null'], description: '신고를 받은 때의 본문. 프로필 신고에는 없다. 처리를 마치거나 작성자의 자료를 지울 때 비운다.' },
-  anonymous: boolean, authorChecked: boolean, purged: { ...boolean, description: '자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·WARN·REVOKE를 할 수 없다.' },
+  anonymous: boolean, authorChecked: boolean, purged: { ...boolean, description: '자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·TEMP_HIDE·WARN·REVOKE를 할 수 없다.' }, hiddenAt: { ...instantOrNull, description: '30일 가리기를 한 때. 가리지 않았거나 30일이 지났으면 null.' },
   author: { ...object({ userId: string(36), nickname: string(80) }, ['userId', 'nickname']), description: '익명이 아닐 때만 있다.' }, createdAt: instant
-}, ['id', 'targetKind', 'targetId', 'reason', 'body', 'reportedTitle', 'reportedBody', 'anonymous', 'authorChecked', 'purged', 'createdAt'])
+}, ['id', 'targetKind', 'targetId', 'reason', 'body', 'reportedTitle', 'reportedBody', 'anonymous', 'authorChecked', 'purged', 'hiddenAt', 'createdAt'])
 const mentorProfile = object({
   ...mentorProfileFields, status: choice('DRAFT', 'PUBLIC', 'RESTING', 'HIDDEN'),
   badge: object({ company: string(80), jobGroup: string(10), yearsBand: string(10), expiresAt: instant }, ['company', 'jobGroup', 'yearsBand', 'expiresAt'])
@@ -371,6 +371,7 @@ const mentorPostItem = {
   id: string(26), kind: choice('TIP', 'QUESTION'), title: string(100), topic: mentorProfileFields.topics.items, jobGroup: mentorJobGroup,
   author: mentorAuthor, createdAt: instant, edited: boolean, mine: boolean, answerCount: integer(0), helpfulCount: integer(0), solved: boolean
 }
+const mentorHiddenAt = { ...instant, description: '신고로 가린 때. 30일 동안 작성자 본인에게만 있다.' }
 // 남이 보는 프로필. 활동에는 작성자 칸이 없고 팁과 답변만 넣는다
 const mentorActivity = { id: string(26), title: string(100), topic: mentorProfileFields.topics.items, jobGroup: mentorJobGroup, createdAt: instant, helpfulCount: integer(0) }
 const mentorAnswerActivity = { ...mentorActivity, postId: string(26), accepted: boolean }
@@ -382,17 +383,17 @@ const mentorPublicProfile = object({
   tips: { ...array(object(mentorActivity, Object.keys(mentorActivity))), maxItems: 20 },
   answers: { ...array(object(mentorAnswerActivity, Object.keys(mentorAnswerActivity))), maxItems: 20, description: 'title·topic·jobGroup·postId는 답변이 달린 질문의 값이다.' }
 }, ['userId', 'nickname', 'badge', 'intro', 'jobSub', 'industry', 'companySize', 'topics', 'tips', 'answers'])
-const mentorPostList = object({ items: { ...array(object(mentorPostItem, Object.keys(mentorPostItem))), maxItems: 20 }, page: integer(0), hasNext: boolean }, ['items', 'page', 'hasNext'])
+const mentorPostList = object({ items: { ...array(object({ ...mentorPostItem, hiddenAt: mentorHiddenAt }, Object.keys(mentorPostItem))), maxItems: 20 }, page: integer(0), hasNext: boolean }, ['items', 'page', 'hasNext'])
 const mentorReply = object({
   id: string(26), kind: choice('ANSWER', 'COMMENT'), body: string(5000), author: mentorAuthor, createdAt: instant, edited: boolean, mine: boolean,
-  accepted: boolean, helpfulCount: integer(0), helped: boolean, version: integer(1)
+  accepted: boolean, helpfulCount: integer(0), helped: boolean, hiddenAt: mentorHiddenAt, version: integer(1)
 }, ['id', 'kind', 'body', 'author', 'createdAt', 'edited', 'mine', 'accepted', 'helpfulCount', 'helped', 'version'])
-const mentorPost = object({ ...mentorPostItem, body: string(5000), version: integer(1), helped: boolean, replies: { type: 'array', items: mentorReply, description: '채택한 답변이 맨 앞, 나머지는 쓴 순서.' } }, [...Object.keys(mentorPostItem), 'body', 'version', 'helped', 'replies'])
+const mentorPost = object({ ...mentorPostItem, hiddenAt: mentorHiddenAt, body: string(5000), version: integer(1), helped: boolean, replies: { type: 'array', items: mentorReply, description: '채택한 답변이 맨 앞, 나머지는 쓴 순서.' } }, [...Object.keys(mentorPostItem), 'body', 'version', 'helped', 'replies'])
 const mentorHelpful = object({ helpfulCount: integer(0), helped: boolean }, ['helpfulCount', 'helped'])
 // 관리자의 새 글 목록. 익명 선배 글에는 작성자 칸이 없다
 const adminPostCommon = { id: string(100), title: string(), body: string(5000), createdAt: instant, pendingReports: integer(0), version: integer(1) }
 const adminCommunityPost = object({ ...adminPostCommon, communityId: string(100), communityTitle: string(), visibility: choice('public', 'private'), authorId: string(36), authorName: string(80), hiddenAt: instantOrNull, commentCount: integer(0) }, [...Object.keys(adminPostCommon), 'communityId', 'communityTitle', 'visibility', 'authorId', 'authorName', 'hiddenAt', 'commentCount'])
-const adminMentorPost = object({ ...adminPostCommon, kind: choice('TIP', 'QUESTION'), status: choice('VISIBLE', 'HIDDEN'), anonymous: boolean, authorId: string(36), authorName: string(80) }, [...Object.keys(adminPostCommon), 'kind', 'status', 'anonymous'])
+const adminMentorPost = object({ ...adminPostCommon, kind: choice('TIP', 'QUESTION'), status: choice('VISIBLE', 'HIDDEN'), hiddenAt: { ...instantOrNull, description: '30일 가리기를 한 때. 가리지 않았거나 30일이 지났거나 숨긴 글이면 null.' }, anonymous: boolean, authorId: string(36), authorName: string(80) }, [...Object.keys(adminPostCommon), 'kind', 'status', 'hiddenAt', 'anonymous'])
 const responseOverrides = {
   'GET /api/admin/posts/community': pageOf(adminCommunityPost), 'GET /api/admin/posts/mentor': pageOf(adminMentorPost),
   'GET /api/admin/tickets': array(ref('AdminTicket')), 'PUT /api/admin/tickets/{id}': ref('AdminTicket'),
@@ -408,7 +409,7 @@ const responseOverrides = {
   'PUT /api/admin/mentor/applications/{id}': object({ id: string(26), status: choice('APPROVED', 'REJECTED') }, ['id', 'status']),
   'POST /api/mentor/reports': object({ id: string(26) }, ['id']), 'GET /api/admin/mentor/reports': array(mentorReport),
   'POST /api/admin/mentor/reports/{id}/author': object({ userId: string(36), nickname: string(80) }, ['userId', 'nickname']),
-  'PUT /api/admin/mentor/reports/{id}': object({ id: string(26), action: choice('HIDE', 'IGNORE', 'WARN', 'REVOKE') }, ['id', 'action']),
+  'PUT /api/admin/mentor/reports/{id}': object({ id: string(26), action: choice('TEMP_HIDE', 'HIDE', 'IGNORE', 'WARN', 'REVOKE'), hiddenAt: { ...instant, description: 'TEMP_HIDE에만 있다.' } }, ['id', 'action']),
   'GET /api/admin/monitoring': flexible({ requests: filled({ count: integer(0), serverErrors: integer(0), unavailable: integer(0), averageMs: integer(0), maxMs: integer(0), recentCount: integer(0), medianMs: integer(0), p95Ms: integer(0) }) }),
   'POST /api/auth/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }), 'POST /api/admin/2fa/setup': filled({ key: { type: 'string' }, otpauthUri: { type: 'string' } }),
   'POST /api/auth/2fa/confirm': filled({ ...signedIn, recoveryCodes }),
@@ -530,7 +531,7 @@ const operationNotes = {
   'POST /api/mentor/rules/agreement': '선배 글쓰기 규칙에 동의한다. 이미 동의했어도 204다. 정지 계정은 403이고, 탈퇴 신청 중에도 질문·댓글을 쓰려면 동의할 수 있다. 동의 여부는 GET /api/mentor/me의 rulesAgreed다.',
   'GET /api/mentor/users/{userId}': '남이 보는 선배 프로필. 승인이 있고(만료면 badge.state=expired) 계정이 열려 있으며 소개·답변 주제가 있는 PUBLIC 프로필만 준다. 작성 중·쉬는 중·숨김·해제·닫힌 계정·차단 관계는 404. tips·answers는 보이는 것만 최신순 20개씩이고, 익명 질문과 댓글은 넣지 않는다(남의 익명 질문에 단 답변은 넣는다).',
   'GET /api/mentor/posts': '보이는 팁·질문을 20개씩 준다. kind는 TIP·QUESTION, sort는 latest(기본)·helpful이고 모르는 값이나 음수 page는 400. q는 제목·본문의 부분 일치이며 %와 _도 글자로 찾는다. 정지·삭제·탈퇴 신청 작성자의 팁은 나오지 않는다. helpfulCount는 팁은 받은 수, 질문은 답변들이 받은 수의 합이다.',
-  'GET /api/mentor/posts/{id}': '글 하나와 답변·댓글. 지웠거나 숨겼거나 작성자 계정이 닫힌 팁은 404. 익명 질문의 작성자는 author.kind=anonymous, 그가 단 답글은 asker이고 둘 다 userId·nickname이 없다.',
+  'GET /api/mentor/posts/{id}': '글 하나와 답변·댓글. 지웠거나 숨겼거나 작성자 계정이 닫힌 팁은 404. 신고로 가린 글·답변·댓글은 30일 동안 작성자에게만 보이고, 가린 채택 답변은 채택·해결 표시에서 빠진다. 익명 질문의 작성자는 author.kind=anonymous, 그가 단 답글은 asker이고 둘 다 userId·nickname이 없다.',
   'POST /api/mentor/posts': '팁·질문 쓰기. 팁은 선배 인증이 만료 전인 계정만 되고 아니면 403. 질문은 로그인한 사용자(탈퇴 신청 중 포함)가 쓰며 지난 24시간에 10개까지(지우거나 숨긴 것도 센다, 넘으면 429). 글쓰기 규칙에 동의하지 않았으면 409. 정지 계정은 403. 모르는 칸·금칙어는 400.',
   'POST /api/mentor/posts/{id}/replies': '답변·댓글 달기. 답변은 질문에만(팁이면 400) 선배 인증이 만료 전인 계정이 달고, 자기 질문에는 403. 댓글은 팁·질문에 로그인한 사용자(탈퇴 신청 중 포함)가 단다. 규칙에 동의하지 않았으면 409, 없거나 보이지 않는 글은 404.',
   'PUT /api/mentor/replies/{id}': '내 답변·댓글 고치기. 남의 것은 403, 지웠거나 숨겼거나 글이 보이지 않으면 404, version이 다르면 409. 답변은 선배 인증이 만료 전일 때만 고친다.',
@@ -545,7 +546,7 @@ const operationNotes = {
   'DELETE /api/admin/posts/mentor/{id}': '선배 글을 숨긴다. ADMIN_OPS만. 글의 대기 신고를 함께 닫고 작성자와 신고자에게 알린다. 없으면 404, 이미 숨긴 글·그 사이 바뀐 글·신고된 내 글은 409. 감사 로그 POST_REMOVE를 남긴다.',
   'GET /api/admin/mentor/reports': '대기 중인 선배 신고(오래된 순). ADMIN_OPS만. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.',
   'POST /api/admin/mentor/reports/{id}/author': '익명 글의 작성자 확인. ADMIN_OPS만. 감사 로그 MENTOR_ANON_AUTHOR_VIEW(대상은 글·답글 ID)를 남긴다. 익명이 아니거나 처리한 신고, 자료를 지운 글은 409.',
-  'PUT /api/admin/mentor/reports/{id}': '신고 처리. ADMIN_OPS만. HIDE(채택한 답변이면 채택을 푼다. 작성자가 지운 글도 숨겨 답변·댓글까지 안 보인다. 지운 답글은 그대로)·IGNORE·WARN(작성자에게 알림)·REVOKE(숨기고 선배 자격 해제). HIDE로 숨겼거나 REVOKE하면 작성자에게 알린다. 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다(대상이 지워졌으면 이미 지워졌다고 알린다). 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.',
+  'PUT /api/admin/mentor/reports/{id}': '신고 처리. ADMIN_OPS만. TEMP_HIDE(글·답변·댓글을 30일 동안 작성자에게만 보이고 신고는 대기로 둔다. 작성자에게 알린다. 프로필은 400, 이미 가린 적이 있거나 숨기거나 지운 대상은 409)·HIDE(채택한 답변이면 채택을 푼다. 작성자가 지운 글도 숨겨 답변·댓글까지 안 보인다. 지운 답글은 그대로)·IGNORE·WARN(작성자에게 알림. 둘 다 30일 가리기를 푼다)·REVOKE(숨기고 선배 자격 해제). HIDE로 숨겼거나 REVOKE하면 작성자에게 알린다. 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다(대상이 지워졌으면 이미 지워졌다고 알린다). 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.',
   'PUT /api/mentor/posts/{id}/accepted': '질문자가 답변 하나를 채택하거나 바꾸거나(replyId) 푼다(null). 질문자가 아니면 403, 팁이거나 이 질문의 보이는 답변이 아니면 400.',
   'PUT /api/mentor/posts/{id}': '내 글 고치기. 남의 글은 403, 없거나 보이지 않는 글은 404, version이 다르면 409. 팁은 선배 인증이 만료 전이고 탈퇴 신청 중이 아닐 때만 고친다. kind·anonymous는 바꿀 수 없고 보내면 400. 정지 계정은 403.',
   'DELETE /api/mentor/posts/{id}': '내 글 지우기. 행은 남기고 제목·본문을 비운다. 선배 인증이 끝났거나 탈퇴 신청 중이어도 된다. 남의 글은 403, 이미 지웠거나 숨긴 글은 404.',

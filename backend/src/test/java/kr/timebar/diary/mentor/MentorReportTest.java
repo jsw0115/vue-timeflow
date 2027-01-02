@@ -130,7 +130,7 @@ class MentorReportTest {
         assertEquals(Map.of("userId", mentor.getId(), "nickname", "선배닉"), rows.get(1).get("author"));
         assertEquals(false, rows.get(1).get("anonymous"));
         assertEquals("답글", rows.get(1).get("body"));
-        assertEquals(Set.of("id", "targetKind", "targetId", "reason", "title", "body", "anonymous", "authorChecked", "purged", "author", "createdAt", "reportedTitle", "reportedBody"), rows.get(2).keySet());
+        assertEquals(Set.of("id", "targetKind", "targetId", "reason", "title", "body", "anonymous", "authorChecked", "purged", "author", "createdAt", "hiddenAt", "reportedTitle", "reportedBody"), rows.get(2).keySet());
     }
 
     /** 신고를 받은 때의 글은 처리를 마칠 때까지만 남는다. 답글의 질문 제목은 남의 글이라 남기지 않는다. */

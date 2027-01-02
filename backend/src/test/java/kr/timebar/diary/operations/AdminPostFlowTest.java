@@ -157,6 +157,17 @@ class AdminPostFlowTest {
         assertEquals(2, data(get("/api/admin/posts/mentor?size=2")).path("items").size());
     }
 
+    /** 30일 가리기는 그동안만 보인다. 숨긴 글은 상태로만 보인다. */
+    @Test void temporarilyHiddenMentorPostsShowWhenTheyWereHidden() throws Exception {
+        var now = java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).withNano(0);
+        for (var each : List.of(Map.entry("VISIBLE", now), Map.entry("VISIBLE", now.minusDays(31)), Map.entry("HIDDEN", now)))
+            jdbc.update("UPDATE mentor_post SET hidden_at = ? WHERE id = ?", each.getValue(), mentorPost("TIP", writer, false, each.getKey(), "2027-01-01T00:00:01Z"));
+        as(operator);
+        var shown = new java.util.ArrayList<String>();
+        for (JsonNode item : data(get("/api/admin/posts/mentor")).path("items")) { assertTrue(item.has("hiddenAt")); if (!item.path("hiddenAt").isNull()) shown.add(text(item, "status") + text(item, "hiddenAt")); }
+        assertEquals(List.of("VISIBLE" + now.toInstant(java.time.ZoneOffset.UTC)), shown);
+    }
+
     @Test void deletingAMentorPostHidesItAndClosesItsReports() throws Exception {
         String question = mentorPost("QUESTION", second, true, "VISIBLE", "2027-01-01T00:00:01Z");
         String reply = UlidGenerator.newUlid();

@@ -38,6 +38,7 @@ const visible = computed(() => reports.value
   .filter((report) => (filter.value === 'pending' ? isPending(report) : !isPending(report)))
   .sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? ''))))
 
+const ALREADY_HIDDEN = '이미 30일 동안 가렸어요. 삭제하거나 문제없음으로 마쳐 주세요.'
 async function decide(report, action) {
   if (action === 'REMOVE' && !(await tbConfirm({
     tone: 'destructive',
@@ -51,7 +52,7 @@ async function decide(report, action) {
     const row = await client.decide(report, action)
     reports.value = reports.value.map((item) => (item.id === report.id && item.ownerId === report.ownerId ? { ...item, ...row, postBody: action === 'REMOVE' ? null : item.postBody, hiddenAt: action === 'HIDE' ? row.hiddenAt : null } : item))
   } catch (error) {
-    listMessage.value = error?.status === 409 ? tr('다른 관리자가 먼저 처리했거나 내용이 바뀌었어요. 목록을 새로 불러왔어요.') : tr(adminErrorText(error))
+    listMessage.value = error?.status === 409 && error.message !== ALREADY_HIDDEN ? tr('다른 관리자가 먼저 처리했거나 내용이 바뀌었어요. 목록을 새로 불러왔어요.') : tr(adminErrorText(error))
     if (error?.status === 409) await load()
   } finally { busy.value = '' }
 }
