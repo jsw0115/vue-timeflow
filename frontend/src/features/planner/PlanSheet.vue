@@ -82,7 +82,7 @@ async function record() {
 </template>
 
 <style>
-.plan-sheet { display: grid; gap: var(--sp-12); justify-items: start; min-width: 0; overflow-wrap: anywhere; }
+.plan-sheet { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); justify-items: start; min-width: 0; overflow-wrap: anywhere; }
 .plan-sheet:focus { outline: none; }
 .plan-sheet p { margin: 0; }
 .plan-sheet-tags { display: flex; gap: var(--sp-8); color: var(--c-muted); font-size: var(--t-caption-size); line-height: var(--t-caption-line); }
@@ -99,3 +99,4 @@ async function record() {
 .plan-sheet-others ul { margin: 0; padding: 0; list-style: none; }
 .plan-sheet-link { display: inline-flex; align-items: center; min-height: var(--hit-min); }
 </style>
+.plan-sheet-others .tb-button { max-width: 100%; height: auto; white-space: normal; text-align: left; }

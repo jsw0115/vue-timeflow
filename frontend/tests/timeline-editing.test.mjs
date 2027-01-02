@@ -232,3 +232,9 @@ test('시트에 적던 시각은 목록을 다시 읽어도 남고, 다른 계�
     assert.deepEqual([vm.times.from, vm.times.to], ['14:00', '15:00'])
   } finally { sheet.app.unmount(); globalThis.document = doc }
 })
+
+test('겹치는 계획의 긴 제목은 줄을 바꿔 시트 폭 안에 남는다', () => {
+  const source = readFileSync(new URL('../src/' + SHEET, import.meta.url), 'utf8')
+  assert.match(source, /\.plan-sheet \{[^}]*grid-template-columns: minmax\(0, 1fr\)/)
+  assert.match(source, /\.plan-sheet-others \.tb-button \{[^}]*white-space: normal/)
+})
