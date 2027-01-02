@@ -316,3 +316,44 @@ test('창과 서버의 문구는 모두 사전에 있고, 잠김 문구는 서�
   assert.ok(PASSWORD_REFUSALS.includes(LOCKED))
   assert.deepEqual([...refusals, left, ...PASSWORD_REFUSALS].filter((text) => !EN[text]), [])
 })
+
+const PUT = (id) => `PUT /api/admin/users/${id}`
+const rowButton = (label, id) => exact(label).find((el) => el.up.kids.some((each) => each['data-user'] === id))
+
+test('서버가 받아들이면 목록을 다시 읽기 전에 비밀번호 값을 비운다', async () => {
+  let seen
+  rowButton('2단계 인증 초기화', 'ops').on.click(); await flush()
+  await type(PASSWORD)
+  next(LIST, () => { seen = view.app._instance.setupState.password; return reply(200, { items: people, total: people.length }) })
+  await press('초기화')
+  assert.equal(seen, '')
+})
+
+test('목록이 낡아 비밀번호가 필요하다는 답을 받으면 목록을 새로 읽고 비밀번호 창으로 다시 묻는다', async () => {
+  const { confirmState } = await load('design-system/components/tbConfirm.js')
+  next(PUT('stopped'), () => { people = people.map((each) => (each.id === 'stopped' ? { ...each, role: 'ADMIN', roles: ['ADMIN_OPS'] } : each)); return reply(400, null, 'currentPassword를 입력해주세요.') })
+  rowButton('정지 해제', 'stopped').on.click(); await flush()
+  confirmState.resolve(true); await flush()
+  assert.equal(calls(LIST).length, 1)
+  assert.equal(box()?.title, '이름-stopped님을 활성 상태로 바꿀까요?')
+  assert.ok(describes(field()).includes('현재 비밀번호를 입력해주세요.'))
+  assert.ok(!view.text().includes('currentPassword'))
+  await type(PASSWORD); await press('상태 바꾸기')
+  assert.deepEqual(calls(PUT('stopped')).map((each) => each.given), [{ status: 'ACTIVE' }, { status: 'ACTIVE', currentPassword: PASSWORD }])
+  assert.equal(box(), undefined)
+})
+
+test('72시간 거절 문구는 서버가 적은 시각을 그대로 넣어 영어로도 보인다', async () => {
+  const REFUSAL = '2단계 인증 초기화나 임시 비밀번호 발급 뒤 72시간이 지나야 해요. 1월 4일 14:07부터 할 수 있어요.'
+  for (const [opening, confirm] of [[() => open('active'), SEND], [async () => { rowButton('2단계 인증 초기화', 'ops').on.click(); await flush() }, '초기화']]) {
+    L.setBodyLocale('ko')
+    await flush()
+    next(ISSUE('active'), () => reply(409, null, REFUSAL))
+    next('POST /api/admin/users/ops/2fa-reset', () => reply(409, null, REFUSAL))
+    await opening(); await type(PASSWORD); await press(confirm)
+    assert.ok(alerts().includes(REFUSAL), alerts())
+    L.setBodyLocale('en'); await flush()
+    assert.ok(alerts().includes('Wait 72 hours after a two-step reset or temporary password. Available from January 4 at 2:07 PM.'), alerts())
+    box().on.close(); await flush()
+  }
+})

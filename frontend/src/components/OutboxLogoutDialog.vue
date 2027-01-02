@@ -30,7 +30,11 @@ async function clearThenLogout() {
   if (busy.value) return
   if (props.clearLater) { emit('logout', outbox.clear); return }
   busy.value = 'clear'
-  try { await outbox.clear(); emit('logout') } finally { busy.value = '' }
+  notice.value = ''
+  try {
+    try { await outbox.clear() } catch { notice.value = '보내지 않은 기록을 지우지 못해 로그아웃하지 않았어요. 잠시 뒤 다시 눌러 주세요.'; return }
+    emit('logout')
+  } finally { busy.value = '' }
 }
 </script>
 

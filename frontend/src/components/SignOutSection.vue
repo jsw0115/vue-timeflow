@@ -49,7 +49,7 @@ watch(() => session.userId, (userId) => {
 
 <template>
   <section v-if="session.userId" class="sign-out" aria-labelledby="sign-out-title">
-    <div id="sign-out-title" class="section-label">{{ tr('이 기기의 로그인') }}</div>
+    <div id="sign-out-title" class="section-label">{{ tr('로그아웃') }}</div>
     <p class="form-note">{{ tr('{email} 계정으로 로그인했어요.', { email: session.email }) }}</p>
     <div class="sign-out-actions">
       <TbButton :loading="leaving" :disabled="everywhere.busy" @click="signOutHere">{{ leaving ? tr('로그아웃하는 중') : tr('이 기기에서 로그아웃') }}</TbButton>

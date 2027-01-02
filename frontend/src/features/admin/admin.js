@@ -79,6 +79,9 @@ export async function renewRecoveryCodes(password) {
   showCodes(mine, recoveryCodes)
 }
 
+/** 로그인 화면의 주소. 서버가 로그인을 끝냈을 때만 다시 로그인한 뒤 돌아올 곳(from)을 남긴다. */
+export const loginRoute = (from) => (sessionNotice.ended ? { path: '/auth/login', query: { redirect: from } } : '/auth/login')
+
 /**
  * 로그인이 끝나면 로그인 화면으로 간다. 다만 서버가 끝낸 것이고 복구 코드를 아직 적지 못했으면 그대로 둔다. 옮기면 볼 수 없다.
  * 직접 로그아웃했으면 복구 코드는 위의 감시가 지운다.

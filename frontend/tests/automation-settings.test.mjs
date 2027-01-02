@@ -99,6 +99,28 @@ test('저장 실패와 409에서는 그 값만 이전으로 되돌리고 문구�
   }
 })
 
+test('다시 읽는 동안 누른 스위치는 누른 값을 지키고 나머지만 새로 읽으며, 저장이 실패하면 읽어 온 값으로 돌아간다', async () => {
+  await signIn('auto-g')
+  for (const [status, stored, after] of [[200, false, true], [500, true, true], [500, false, false]]) {
+    Object.assign(store.automationAccount.values, { overdueTaskAlert: false, routineStreakDays: 3 })
+    let release
+    reply = { get: () => new Promise((resolve) => { release = () => resolve(answer({ value: { overdueTaskAlert: stored, routineStreakDays: 5 }, version: 7 })) }) }
+    const loading = store.loadAutomations()
+    await flush()
+    const saving = store.saveAutomation({ overdueTaskAlert: true })
+    // 줄 선 저장이 다시 읽는 요청까지 붙잡지 않게 여기서부터는 바로 답한다
+    const first = release
+    reply = status === 200 ? null : { post: () => answer(null, status) }
+    let seen
+    first()
+    await loading
+    seen = { ...store.automationAccount.values }
+    assert.deepEqual([seen.overdueTaskAlert, seen.routineStreakDays], [true, 5], '저장 중인 값은 그대로, 나머지는 새 값')
+    await saving
+    assert.equal(store.automationAccount.values.overdueTaskAlert, after, JSON.stringify([status, stored]))
+  }
+})
+
 test('요청하는 동안 계정이 바뀌면 이전 계정의 응답을 버리고 보내지 않는다', async () => {
   await signIn('auto-d')
   let release

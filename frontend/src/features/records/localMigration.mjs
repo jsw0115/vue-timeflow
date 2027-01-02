@@ -23,11 +23,11 @@ function browserStore(name) {
 /**
  * entries는 기록 종류별 { kind, label, local, seeds, fields, adopt(item), notes?(items) }이다.
  * adopt는 기록 하나를 계정으로 옮기고 성공하면 로컬 목록에서 뺀다. 실패하면 던진다.
- * "나중에"는 이번 로그인 동안만 기억하고, 로그아웃하면 지워 다음 로그인 때 다시 묻는다(UT-130).
+ * "나중에"는 로그인해 있는 동안 앱을 다시 켜도 기억하고, 로그아웃하면 지워 다음 로그인 때 다시 묻는다(UT-130).
  * 계정에 하나만 둘 수 있는 기록(날짜별 회고, 보드)은 overlaps(item)·keptText를 더 준다. 계정에 이미 있으면 옮기지 않고 남긴 건수를 알린다(DEC-99).
  * adopt가 kind 'kept'로 던져도 겹친 것이다. pending()은 겹치는지 아직 모르는 동안, count(item)은 한 항목에 든 기록 수다.
  */
-export function createLocalMigration({ entries, owner = () => session.userId, storage = browserStore('sessionStorage'), keptStorage = browserStore('localStorage') }) {
+export function createLocalMigration({ entries, owner = () => session.userId, storage = browserStore('localStorage'), keptStorage = browserStore('localStorage') }) {
   const read = () => { try { return storage?.getItem(DISMISSED_KEY) ?? '' } catch { return '' } }
   const write = (value) => { try { value ? storage?.setItem(DISMISSED_KEY, value) : storage?.removeItem(DISMISSED_KEY) } catch { /* 저장하지 못해도 이번 화면에서는 기억한다 */ } }
   const dismissedFor = ref(owner() && read() === owner() ? owner() : '')

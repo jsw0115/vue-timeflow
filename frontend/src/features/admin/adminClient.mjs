@@ -94,6 +94,18 @@ export function adminErrorText(error) {
   return error.message || '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 }
 
+const RECOVERY_WAIT = /^2단계 인증 초기화나 임시 비밀번호 발급 뒤 72시간이 지나야 해요\. (\d+)월 (\d+)일 (\d{2}):(\d{2})부터 할 수 있어요\.$/
+/** 오류 문구를 화면 언어로. 72시간 거절은 문구 안의 시각(서버가 관리자 시간대로 적은 것)을 떼어 틀의 {time}에 넣는다. */
+export function adminErrorLine(message, tr, locale) {
+  const found = RECOVERY_WAIT.exec(message)
+  if (!found) return tr(message)
+  const [, month, day, hour, minute] = found
+  // 적힌 월·일·시·분을 옮기지 않게 UTC로 만들어 UTC로 읽는다
+  const time = locale === 'ko' ? `${month}월 ${day}일 ${hour}:${minute}`
+    : new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(Date.UTC(2000, month - 1, day, hour, minute))
+  return tr('2단계 인증 초기화나 임시 비밀번호 발급 뒤 72시간이 지나야 해요. {time}부터 할 수 있어요.', { time })
+}
+
 /** 비밀번호 칸에 보일 서버의 거절(틀림·잠김). 서버가 오류 코드를 주지 않아 문구로 가린다 */
 export const PASSWORD_REFUSALS = [
   '비밀번호가 맞지 않아요.',

@@ -8,7 +8,7 @@ import TbField from '../../design-system/components/TbField.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
 import { tr } from '../../store/locale'
-import { adminRequest, adminVerify, changeApp, finishCodes, loadTwoFactor, myTwoFactor, renewRecoveryCodes, twoFactorStatus } from './admin.js'
+import { adminRequest, adminVerify, changeApp, finishCodes, loadTwoFactor, loginRoute, myTwoFactor, renewRecoveryCodes, twoFactorStatus } from './admin.js'
 import { adminErrorText } from './adminClient.mjs'
 import TwoFactorSetup from '../auth/TwoFactorSetup.vue'
 import { twoFactorErrorText } from '../auth/twoFactor.mjs'
@@ -24,7 +24,7 @@ const error = ref('')
 const box = ref(null)
 const unknown = computed(() => myTwoFactor.pending && !busy.value)
 const router = useRouter()
-const finish = () => finishCodes(() => router.replace('/auth/login'))
+const finish = () => finishCodes(() => router.replace(loginRoute(router.currentRoute.value.fullPath)))
 
 watch([view, unknown, () => twoFactorStatus.state], async () => {
   await nextTick()

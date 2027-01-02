@@ -18,12 +18,16 @@ import { challengeClient } from '../../features/community/community.js'
 import { useCommunity } from '../../features/community/useCommunity.js'
 import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 import { challengeBody, challengeDraftError, challengeErrorText, challengePeriod, challengeRule, checkinState, emptyChallengeDraft, sessionsForCheckin } from '../../features/community/challengeClient.mjs'
-import { localDate } from '../../utils/postValidation.mjs'
+import { dayBoundary } from '../../features/records/dayBoundary.mjs'
+import { accountToday } from '../../features/quickInput/parseQuickInput.mjs'
 
 const router = useRouter()
 const { restricted, blocked } = useRestriction()
 const { id, community, status, isMember, tabs, load } = useCommunity()
-const today = ref(localDate())
+// 챌린지 날짜는 서버가 하루 시작 시각을 빼지 않은 계정 시간대의 달력 날짜로 견준다(ChallengeService). dayBoundary.today()를 쓰지 않는다
+const calendarToday = () => accountToday({ timeZone: dayBoundary.state.timeZone })
+const today = ref(calendarToday())
+watch(calendarToday, (day) => { today.value = day })
 const list = ref([])
 const listStatus = ref('idle')
 const notice = ref('')
@@ -38,7 +42,7 @@ const sorted = computed(() => list.value
 async function loadList() {
   if (status.value !== 'ready' || !isMember.value) { list.value = []; listStatus.value = 'idle'; return }
   if (listStatus.value !== 'ready') listStatus.value = 'loading'
-  today.value = localDate()
+  today.value = calendarToday()
   const here = id.value // 늦게 온 앞 커뮤니티의 응답은 버린다
   try {
     const rows = await challengeClient.list(here)
@@ -91,12 +95,12 @@ function clock(iso) {
 
 // 만들기
 const creating = ref(false)
-const draft = ref(emptyChallengeDraft(localDate()))
+const draft = ref(emptyChallengeDraft(calendarToday()))
 const draftError = computed(() => challengeDraftError(draft.value))
 const tried = ref(false)
 const pristine = ref('')
 function openCreate() {
-  draft.value = emptyChallengeDraft(localDate())
+  draft.value = emptyChallengeDraft(calendarToday())
   pristine.value = JSON.stringify(draft.value)
   tried.value = false
   error.value = ''

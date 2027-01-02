@@ -97,6 +97,8 @@ export const automationAccount = reactive({ status: session.userId ? 'loading' :
 // 계정이 바뀔 때마다 올려 앞 계정의 늦은 응답을 버린다. queue는 읽기·저장을 순서대로 세워 같은 version을 두 번 쓰지 않게 한다
 let generation = 0, queue = Promise.resolve()
 const inOrder = (task) => (queue = queue.then(task, task))
+// 저장 중인 키가 실패하면 돌아갈 값. 누르기 전 값이고, 그 뒤에 다시 읽으면 읽은 값이다
+const rollback = {}
 
 export function loadAutomations() {
   if (!session.userId) return Promise.resolve()
@@ -106,7 +108,10 @@ export function loadAutomations() {
     if (asked !== generation) return
     try {
       const values = await client.load()
-      if (asked === generation) Object.assign(automationAccount, { status: 'ready', values })
+      if (asked !== generation) return
+      // 저장 중인 스위치는 누른 값을 그대로 보인다
+      for (const key of Object.keys(automationAccount.saving)) { rollback[key] = values[key]; values[key] = automationAccount.values[key] }
+      Object.assign(automationAccount, { status: 'ready', values })
     } catch {
       if (asked === generation && automationAccount.status !== 'ready') automationAccount.status = 'failed'
     }
@@ -118,7 +123,7 @@ export function saveAutomation(patch) {
   const keys = Object.keys(patch)
   if (!session.userId || automationAccount.status !== 'ready' || keys.some((key) => automationAccount.saving[key])) return Promise.resolve(false)
   const asked = generation
-  const before = Object.fromEntries(keys.map((key) => [key, automationAccount.values[key]]))
+  for (const key of keys) rollback[key] = automationAccount.values[key]
   Object.assign(automationAccount.values, patch)
   for (const key of keys) automationAccount.saving[key] = true
   Object.assign(automationAccount, { message: '', failed: false })
@@ -136,7 +141,7 @@ export function saveAutomation(patch) {
     } catch (error) {
       if (asked !== generation) return false
       settle()
-      Object.assign(automationAccount.values, before)
+      for (const key of keys) automationAccount.values[key] = rollback[key]
       const message = error?.timeout ? error.message : error?.status === 409 ? '다른 기기에서 설정이 바뀌었어요. 화면을 새로 고친 뒤 다시 바꿔 주세요.' : '저장하지 못했어요. 이전 설정을 유지했어요.'
       Object.assign(automationAccount, { message, failed: true })
       // 시간 초과는 저장됐을 수 있어 서버 값을 다시 읽는다

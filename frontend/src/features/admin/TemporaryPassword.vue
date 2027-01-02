@@ -11,7 +11,7 @@ import { bodyLocale, tr } from '../../store/locale'
 import { sessionName } from '../account/loginSessions.mjs'
 import { formatDate } from '../i18n/locale.mjs'
 import { adminClient, adminVerify } from './admin.js'
-import { PASSWORD_REFUSALS, adminErrorText } from './adminClient.mjs'
+import { PASSWORD_REFUSALS, adminErrorLine, adminErrorText } from './adminClient.mjs'
 
 /** refresh는 사용자 목록을 다시 불러와 user를 새 줄로 바꾼다. 발급하면 정지가 풀리기도 한다. */
 const props = defineProps({ user: { type: Object, required: true }, refresh: { type: Function, required: true } })
@@ -122,7 +122,7 @@ async function copy() {
           </TbField>
         </div>
       </form>
-      <p v-if="error" ref="errorBox" class="input-field-help" data-state="error" role="alert">{{ tr(error) }}</p>
+      <p v-if="error" ref="errorBox" class="input-field-help" data-state="error" role="alert">{{ adminErrorLine(error, tr, bodyLocale) }}</p>
     </div>
     <template #footer>
       <TbButton v-if="issued" variant="primary" @click="close">{{ tr('닫기') }}</TbButton>

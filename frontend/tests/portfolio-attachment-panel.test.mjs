@@ -398,7 +398,7 @@ test('진행 중인 줄만 aria-disabled이고 이유 문구가 보인다. disab
   const html = await renderPanel({ busy: { a: true } })
   const [rowA, rowB] = html.split('<li').slice(1)
   assert.match(rowA, /이 파일을 처리하는 중이에요\./)
-  assert.equal((rowA.match(/aria-disabled="true"/g) ?? []).length, 2) // 내려받기·삭제
+  assert.equal((rowA.match(/aria-disabled="true"/g) ?? []).length, 3) // 공개 스위치·내려받기·삭제
   assert.match(rowA, /role="switch"[^>]*aria-busy="true"|aria-busy="true"[^>]*role="switch"/)
   assert.doesNotMatch(rowB, /aria-disabled|aria-busy|처리하는 중/)
   assert.doesNotMatch(html, /\sdisabled(=|\s|>)/)
