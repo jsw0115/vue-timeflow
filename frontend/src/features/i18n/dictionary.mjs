@@ -4965,6 +4965,7 @@ export const EN = {
   "최신 내용을 불러오지 못했어요": "Couldn't load the latest version",
   "이미 지워졌어요": "It has already been deleted",
   "이 날짜에 없어요": "It is not on this date",
+  "계획 추가": "Add plan",
   "타임라인 확대": "Zoom in timeline",
   "타임라인 축소": "Zoom out timeline",
   "저장됐는지 확인하지 못했어요": "Couldn't confirm whether it was saved",

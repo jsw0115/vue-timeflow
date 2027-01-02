@@ -7,7 +7,7 @@ import { recordingSeconds } from '../recording/recordingClient.mjs'
 import { formatMinutes, gapText } from '../stats/statsClient.mjs'
 import { categoryColor, categoryText } from '../../store/categories.js'
 import { tr } from '../../store/locale'
-import { events as allEvents, eventStore } from '../../store/appState'
+import { events as allEvents, eventStore, openPostComposer } from '../../store/appState'
 import { occurrenceLink } from '../../utils/recurrence.mjs'
 import { session } from '../auth/session.js'
 import { apiRequest } from '../auth/apiRequest.js'
@@ -18,7 +18,7 @@ import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import PlanSheet from './PlanSheet.vue'
 import { createTimelineSaver } from './timelineSave.mjs'
 import { useTimelineGestures } from './timelineGestures.mjs'
-import { dragHandles, isRecurring, toMinutes } from './timelineEdit.mjs'
+import { cellSeed, dragHandles, isRecurring, newPlanSeed, toMinutes } from './timelineEdit.mjs'
 
 const props = defineProps({
   date: { type: String, required: true },
@@ -260,6 +260,18 @@ async function zoomBy(step, clientY) {
   el.scrollTop = top
 }
 
+// 타임라인에서 만드는 일정(DEC-378). stay는 저장 뒤 이 화면에 남으라는 표시다
+const addAt = (seed) => openPostComposer('일정', '', { ...seed, stay: true })
+const body = ref(null)
+/** 계획 줄의 빈 곳만 반응한다. 모두 보기의 오른쪽 절반은 실제 줄이다 */
+function emptyPress(event) {
+  if (props.loading || !showPlan.value || event.target.closest?.('.tl-item')) return
+  const rect = body.value.getBoundingClientRect()
+  if (props.filter === 'all' && event.clientX - rect.left >= rect.width / 2) return
+  const minute = viewStartMin.value + ((event.clientY - rect.top) / rect.height) * viewSpanMin.value
+  addAt(cellSeed(props.date, Math.min(Math.max(minute, viewStartMin.value), viewStartMin.value + viewSpanMin.value - 15)))
+}
+
 // 처음 열 때와 날짜를 바꿀 때 지금선이 보이는 높이의 1/3 지점에 오게 안쪽을 스크롤한다(매분 옮기지 않는다)
 const scroller = ref(null)
 useTimelineGestures({ scroller, zoomBy })
@@ -278,6 +290,7 @@ watch(() => [props.date, props.fullDay], scrollToNow)
     <div class="tl-tools">
       <TbIconButton icon="minus" :label="tr('타임라인 축소')" :aria-disabled="zoom === ZOOMS[0] ? 'true' : undefined" @click="zoomBy(-1)" />
       <TbIconButton icon="plus" :label="tr('타임라인 확대')" :aria-disabled="zoom === ZOOMS[ZOOMS.length - 1] ? 'true' : undefined" @click="zoomBy(1)" />
+      <TbButton variant="secondary" @click="addAt(newPlanSeed(date, nowMinutes))">{{ tr('계획 추가') }}</TbButton>
     </div>
     <!-- 레인 머리: 색이 아니라 글자로 두 줄을 가른다. 목록 항목마다 "계획:"·"실제:"로 읽히므로 화면 읽기에서는 숨긴다 -->
     <div class="tl-heads" aria-hidden="true">
@@ -288,7 +301,7 @@ watch(() => [props.date, props.fullDay], scrollToNow)
     <div ref="scroller" class="tl-scroll" role="region" tabindex="0" :aria-label="tr('타임라인')">
       <div class="tl-inner">
         <div class="tl-hours" aria-hidden="true"><small v-for="h in hourLabels" :key="h" class="tl-hour">{{ h }}:00</small></div>
-        <div class="tl-body">
+        <div ref="body" class="tl-body" @click="emptyPress">
           <ol class="tl-items" :aria-label="tr('시작 시각 순 계획과 실제 기록')">
             <li v-for="item in items" :key="item.key" :class="KIND_CLASS[item.kind]" :style="item.style" :data-grow="item.kind === 'recording' && growing ? '' : undefined" :data-cat="item.cat ? '' : undefined" @animationend="growing = false">
               <component :is="item.link ? 'RouterLink' : 'button'" class="tl-box tl-link" :class="{ 'tl-open': !item.link }" :type="item.link ? undefined : 'button'" :to="item.link" :aria-current="undefined" :data-key="item.link ? undefined : item.key" :aria-disabled="item.busy ? 'true' : undefined" @click="item.link ? openRecord($event, item.record) : openPlan(item.key)">

@@ -122,3 +122,40 @@ test('두 손가락을 1.25배 벌리면 한 단계 확대하고 0.8배로 모�
   assert.equal(s.zoom(), 64)
   s.scroller.on.touchend(touch())
 })
+
+test('"계획 추가"는 9시나 지금 다음 15분 칸에서 시작하는 일정 창을 열고 저장 뒤 화면을 옮기지 않는다', async () => {
+  const { composer, composerContext } = await load('store/appState.js')
+  const s = await timeline({ loading: true })
+  s.click('계획 추가')
+  assert.equal(composer.value, true)
+  assert.deepEqual(composerContext.value, { startDate: DAY, startTime: '09:00', endDate: DAY, endTime: '10:00', stay: true })
+  view.app.unmount()
+  const again = await timeline({ nowMinutes: 23 * 60 + 40 })
+  again.click('계획 추가')
+  assert.deepEqual(composerContext.value, { startDate: DAY, startTime: '23:45', endDate: NEXT, endTime: '00:45', stay: true })
+})
+
+test('계획 줄의 빈 곳만 15분 칸에서 시작하는 창을 연다', async () => {
+  const { composer, composerContext } = await load('store/appState.js')
+  const press = async (props, over) => {
+    view?.app.unmount()
+    composer.value = false
+    const s = await timeline(props)
+    s.body.on.click(ev({ clientY: Y(9, 20), ...over }))
+    return composer.value
+  }
+  assert.equal(await press({}), true)
+  assert.deepEqual(composerContext.value, { startDate: DAY, startTime: '09:15', endDate: DAY, endTime: '10:15', stay: true })
+  assert.equal(await press({}, { clientX: 300 }), false, '실제 줄')
+  assert.equal(await press({ filter: 'plan' }, { clientX: 300 }), true, '계획만 보면 전체 폭')
+  assert.equal(await press({ filter: 'actual' }), false)
+  assert.equal(await press({ loading: true }), false)
+  assert.equal(await press({}, { target: { closest: () => ({}) } }), false, '블록 위')
+})
+
+test('Tab 순서는 축소·확대, "계획 추가", 타임라인 상자다', async () => {
+  const html = await render(DT, { date: DAY, blocks: [shownBlock()] })
+  const at = ['aria-label="타임라인 축소"', 'aria-label="타임라인 확대"', '계획 추가', 'class="tl-scroll"', 'data-key="b:7"'].map((part) => html.indexOf(part))
+  assert.deepEqual(at, [...at].sort((a, b) => a - b))
+  assert.ok(at[0] >= 0)
+})
