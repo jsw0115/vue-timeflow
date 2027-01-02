@@ -85,6 +85,44 @@ public final class RecordingTime {
         return last;
     }
 
+    /** 끝난 타이머를 쉼으로 보여 주는 시간(DEC-267-b). */
+    private static final long RESTING_SECONDS = 900;
+
+    /** 같이 하기에 보이는 상태(FOCUSING·RESTING)와 기록한 초. */
+    public record FocusTime(String state, long elapsedSeconds) {}
+
+    /** 지금 시각에 타이머가 보이는 상태. 비어 있으면 숨긴다. */
+    public static Optional<FocusTime> focus(Map<String,Object> row, Instant now) {
+        Instant start = Instant.parse(row.get("startedAt").toString());
+        Object state = row.get("state");
+        if ("COMPLETED".equals(state))
+            return resting(Instant.parse(row.get("endedAt").toString()), now, () -> seconds(row));
+        var pauses = pauses(row, start, null);
+        if ("PAUSED".equals(state)) {
+            // 열린 일시정지는 길이가 0이 될 수 있어 빼고, 그 시작 시각까지 계산한다
+            var copy = new HashMap<>(row);
+            var raw = (List<?>) row.get("pauses");
+            copy.put("pauses", raw.subList(0, raw.size() - 1));
+            copy.put("endedAt", pauses.get(pauses.size() - 1)[0].toString());
+            return Optional.of(new FocusTime("RESTING", seconds(copy)));
+        }
+        if (!"RUNNING".equals(state)) return Optional.empty();
+        if (row.get("targetMinutes") instanceof Number target) {
+            long targetSeconds = target.longValue() * 60;
+            Instant targetEnd = start.plusSeconds(targetSeconds);
+            for (var pause : pauses) if (pause[1] != null) targetEnd = targetEnd.plus(Duration.between(pause[0], pause[1]));
+            if (!now.isBefore(targetEnd)) return resting(targetEnd, now, () -> targetSeconds);
+        }
+        var copy = new HashMap<>(row);
+        Instant boundary = lastBoundary(row);
+        copy.put("endedAt", (now.isAfter(boundary) ? now : boundary).toString());
+        return Optional.of(new FocusTime("FOCUSING", seconds(copy)));
+    }
+
+    private static Optional<FocusTime> resting(Instant end, Instant now, java.util.function.LongSupplier seconds) {
+        return now.isAfter(end.plusSeconds(RESTING_SECONDS)) ? Optional.empty() : Optional.of(new FocusTime("RESTING", seconds.getAsLong()));
+    }
+
     private static long overlap(Instant a, Instant b, Instant from, Instant to) {
         Instant left = a.isAfter(from) ? a : from, right = b.isBefore(to) ? b : to;
         return right.isAfter(left) ? Duration.between(left, right).getSeconds() : 0;
