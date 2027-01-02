@@ -149,6 +149,7 @@ public class AdminService {
         if (status == UserStatus.DELETED && account.getRole() == UserRole.ADMIN) {
             if (twoFactor.registered(id)) recovery.twoFactorReset(id); // 임시 비밀번호는 이때부터 72시간 뒤에 발급한다(DEC-347)
             twoFactor.deleteAll(id);
+            recovery.clear(id);
         }
         if (closes) recovery.dropTemporary(id); // 다시 활성으로 바꿔도 통하지 않는다. 필요하면 새로 발급한다
         if (closes) mentors.revokeAll(id, CurrentUser.id(), Instant.now()); // 다시 ACTIVE로 바꿔도 선배 자격은 돌아오지 않는다
@@ -198,7 +199,7 @@ public class AdminService {
             throw new ApiException(ErrorCode.CONFLICT, "임시 비밀번호가 남아 있는 계정이에요. 그 사람이 로그인하거나 새 비밀번호를 정한 뒤에 관리자 역할을 주세요.");
         roles.replace(id, next, CurrentUser.id()); // 관리자 역할이 빠져도 인증 앱 등록은 그대로다(DEC-270)
         account.changeAdminState(AccountRole.hasAdmin(next) ? UserRole.ADMIN : UserRole.USER, account.getStatus()); revoke(account);
-        if (AccountRole.hasAdmin(next)) recovery.clear(id);
+        if (AccountRole.hasAdmin(before) || AccountRole.hasAdmin(next)) recovery.clear(id); // 관리자가 될 때와 그만둘 때 모두. 일반 계정이 되면 새로 받는다(DEC-469)
         var added = next.stream().filter(role -> !before.contains(role)).map(Enum::name).sorted().toList();
         var removed = before.stream().filter(role -> !next.contains(role)).map(Enum::name).sorted().toList();
         audit("USER_ROLES", id, Map.of("added", added, "removed", removed));

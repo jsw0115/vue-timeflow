@@ -145,6 +145,7 @@ class AdminRecoveryHttpTest {
         for (int i = 0; i < more.length; i += 2) body.put((String) more[i], more[i + 1]);
         return call(HttpMethod.POST, path(id, "temporary-password"), admin.access(), body);
     }
+    private Reply reset(Member me, String code) throws Exception { return call(HttpMethod.POST, "/api/auth/password-reset", null, Map.of("email", me.email(), "resetCode", code, "newPassword", NEXT)); }
     private String resetCode(Member me) { return new TransactionTemplate(transactions).execute(status -> recovery.issueCode(me.id())); }
     private boolean left(Member me) { return recovery.find(me.id()).temporaryLeft(); }
     private String status(Member me) { return jdbc.queryForObject("SELECT st FROM users WHERE id=?", String.class, me.id()); }
@@ -403,6 +404,29 @@ class AdminRecoveryHttpTest {
         ok(200, update(boss, target.id(), "DELETED"));
         ok(200, update(boss, target.id(), "ACTIVE"));
         ok(200, issue(boss, target.id()));
+    }
+
+    /** 역할을 DB에서 지정했어도 같다. 본인은 일반 계정이 된 뒤 새로 받는다. */
+    @Test void leavingAnAdministratorRoleEndsTheResetCode() throws Exception {
+        var boss = boss(); var target = member();
+        String code = resetCode(target);
+        jdbc.update("UPDATE users SET role='ADMIN' WHERE id=?", target.id());
+        ok(200, call(HttpMethod.PUT, path(target.id(), "roles"), boss.access(), Map.of("roles", List.of(), "currentPassword", PASSWORD)));
+        refused(400, null, reset(target, code));
+        ok(200, login(target.email(), PASSWORD));
+        assertEquals(204, reset(target, resetCode(target)).status());
+    }
+
+    @Test void aRestoredAdministratorAccountHasNoResetCode() throws Exception {
+        var boss = boss(); var target = member();
+        String code = resetCode(target);
+        enroll(target.id());
+        jdbc.update("UPDATE users SET role='ADMIN' WHERE id=?", target.id());
+        ok(200, update(boss, target.id(), "DELETED"));
+        assertNotNull(recovery.find(target.id()).twoFactorResetUtc(), "72시간을 세는 시각은 남는다");
+        ok(200, update(boss, target.id(), "ACTIVE"));
+        refused(400, null, reset(target, code));
+        ok(200, login(target.email(), PASSWORD));
     }
 
     @Test void suspendingOrDeletingEndsTheTemporaryPassword() throws Exception {
