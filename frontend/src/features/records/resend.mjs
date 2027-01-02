@@ -101,7 +101,12 @@ export function createResender(toBody, { newKey = uuid } = {}) {
     },
     /** 보관했던 pending을 되돌린다. 보내는 중에 보관한 것도 결과를 모르므로 다음 저장이 먼저 다시 보낸다. */
     restore(slot, { key, body, edited, tried }) { slots.set(slot, { key, body: copy(body), edited: Boolean(edited), unsure: true, tried: tried && copy(tried) }) },
-    clear: (slot) => { slots.delete(slot) },
+    /** 자리를 비운다. 잊은 요청의 결과를 몰랐으면 true다. */
+    clear(slot) {
+      const sent = slots.get(slot)
+      slots.delete(slot)
+      return Boolean(sent && (sent.unsure || sent.busy))
+    },
   }
 }
 

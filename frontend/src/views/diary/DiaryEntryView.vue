@@ -154,6 +154,8 @@ watch(() => [route.query.id, diaries.value.length], ([id]) => {
   openedFor = String(id ?? '')
   put(entry)
 }, { immediate: true })
+const savedAlready = (row, { title, date, body: text, tags: picked, mood: feeling }) =>
+  JSON.stringify([title.trim(), date, text, picked, feeling]) === JSON.stringify([row.title, row.date, row.body ?? '', row.tags ?? [], moodCode(row.mood) ?? 'calm'])
 // 로그인이 만료되면 적던 글을 보관했다가 같은 계정으로 다시 로그인하면 채운다. 고른 사진은 담지 않는다(DEC-341~343)
 const keptDraft = useKeptDraft('diary', {
   id: () => entryId.value ?? route.query.id ?? null,
@@ -164,6 +166,12 @@ const keptDraft = useKeptDraft('diary', {
   fill(entry, slot) {
     const row = entry.base && diaries.value.find((d) => d.id === entry.base.id)
     if (entry.base && !row) return 'gone'
+    // 적던 글이 계정에 이미 있으면 저장된 것이라 최신 글만 연다(IMP-137)
+    if (row && row.version !== entry.base.version && savedAlready(row, entry.data)) {
+      put(row)
+      openedFor = String(route.query.id ?? '')
+      return 'saved'
+    }
     put(row && { ...row, ...entry.base })
     openedFor = String(route.query.id ?? '')
     entryTitle.value = entry.data.title

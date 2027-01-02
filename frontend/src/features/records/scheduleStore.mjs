@@ -70,7 +70,7 @@ export function createScheduleStore({ local, request = apiRequest, owner = () =>
   /** 보내는 중이거나 결과를 모르는 나누기. body는 지금 입력의 { date, tail }이다(resend.mjs의 pending). */
   const pendingSplit = (id, body) => resender.pending(slot(id), splitBody(body))
   const restoreSplit = (id, sent) => resender.restore(slot(id), sent)
-  /** 편집 창을 새로 열 때 부른다. 다음 나누기는 앞 요청을 다시 보내지 않고 새 키로 간다(DEC-435). */
+  /** 편집 창을 새로 열 때 부른다. 다음 나누기는 앞 요청을 다시 보내지 않고 새 키로 간다(DEC-435). 잊은 요청의 결과를 몰랐으면 true다. */
   const forgetSplit = (id) => resender.clear(slot(id))
 
   /** 로컬 자료 이전 항목. 시연 일정은 날짜가 앱을 연 날로 정해져 제목·시각으로 구분한다(Q-11). */

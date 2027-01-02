@@ -340,3 +340,14 @@ test('"버릴까요?"를 묻는 사이 로그인이 끝나면 확인 창을 닫�
   assert.deepEqual([asking(), keys()], [false, ['task:t1']])
   assert.equal(await answer, false)
 })
+
+test('다이어리: 다시 채울 글이 계정에 이미 있으면 저장된 것으로 보고 최신 글을 연 채 보관한 것을 지운다(IMP-137)', async () => {
+  server.lists = { [DIARIES]: [diaryRow()] }
+  await login()
+  const { vm } = await openDiary('?id=d1')
+  Object.assign(vm, { entryTitle: '어제 ', body: '고친 글', tags: ['산책', '저녁'] })
+  await expire()
+  server.change(DIARIES, 'd1', { body: '고친 글', tags: ['산책', '저녁'] })
+  await login()
+  assert.deepEqual([vm.entryTitle, vm.body, vm.base.version, vm.isDirty, vm.keptDraft.restored.value, keys()], ['어제', '고친 글', 4, false, false, []])
+})

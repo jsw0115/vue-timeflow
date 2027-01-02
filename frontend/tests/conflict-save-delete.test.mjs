@@ -132,7 +132,10 @@ test('나누기의 결과를 모른 채 창을 닫았다 다시 열어 저장하
   for (const reopen of [false, true]) {
     const { vm, server, id } = await saveEvent({ lose: true })
     assert.equal(server.db.size, 2)
+    assert.equal(vm.maybeSplit, '')
     if (reopen) { vm.closeDetail(); vm.openDetail(DAY); vm.selectScope('following') }
+    // 다시 연 창은 앞 요청이 저장됐을 수 있다고 알리고, 범위를 바꿔도 남긴다(IMP-138)
+    assert.equal(vm.maybeSplit, reopen ? '이미 저장됐을 수 있어요. 목록을 확인한 뒤 저장해 주세요.' : '')
     vm.detailDraft.title = '다시 고친 회의'
     vm.saveDetail()
     await flush()
