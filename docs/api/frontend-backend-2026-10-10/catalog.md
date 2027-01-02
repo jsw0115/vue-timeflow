@@ -1,6 +1,6 @@
 # API 목록
 
-기준 2026-10-10. 총 430개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
+기준 2026-10-10. 총 434개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
 
 | 메서드 | 경로 | 인증 | 처리 | 소스 |
 |---|---|---|---|---|
@@ -164,6 +164,10 @@
 | GET | `/api/events/templates/{id}` | JWT | 실제 처리 소스 있음 | RecordsController |
 | PUT | `/api/events/templates/{id}` | JWT | 실제 처리 소스 있음 | RecordsController |
 | POST | `/api/events/templates/{id}/apply` | JWT | 실제 처리 소스 있음 | RecordActionsController |
+| GET | `/api/focus/room` | JWT | 실제 처리 소스 있음 | FocusRoomController |
+| DELETE | `/api/focus/rooms/{roomId}` | JWT | 실제 처리 소스 있음 | FocusRoomController |
+| GET | `/api/focus/rooms/{roomId}` | JWT | 실제 처리 소스 있음 | FocusRoomController |
+| PUT | `/api/focus/rooms/{roomId}` | JWT | 실제 처리 소스 있음 | FocusRoomController |
 | GET | `/api/focus/sessions` | JWT | 실제 처리 소스 있음 | RecordsController |
 | POST | `/api/focus/sessions` | JWT | 실제 처리 소스 있음 | RecordsController |
 | DELETE | `/api/focus/sessions/{id}` | JWT | 실제 처리 소스 있음 | RecordsController |

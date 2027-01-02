@@ -6334,6 +6334,121 @@
   },
   {
     "method": "GET",
+    "route": "/api/focus/room",
+    "parameters": [],
+    "status": 200,
+    "responseType": "Map<String,String>",
+    "controller": "FocusRoomController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "roomId"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "DELETE",
+    "route": "/api/focus/rooms/{roomId}",
+    "parameters": [
+      {
+        "name": "roomId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "FocusRoomController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
+    "route": "/api/focus/rooms/{roomId}",
+    "parameters": [
+      {
+        "name": "roomId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "FocusRoomService.FocusRoom",
+    "controller": "FocusRoomController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "$ref": "#/components/schemas/FocusRoom"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "PUT",
+    "route": "/api/focus/rooms/{roomId}",
+    "parameters": [
+      {
+        "name": "roomId",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "FocusRoomService.FocusRoom",
+    "controller": "FocusRoomController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "recordingId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{16,80}$"
+        },
+        "join": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "recordingId",
+        "join"
+      ],
+      "additionalProperties": false,
+      "description": "join true는 참여(12시간을 새로 센다). false는 자동 갱신으로, 같은 방에 참여 중일 때만 기록 번호를 바꾸고 만료는 그대로다. 다른 칸이 있으면 400이다."
+    },
+    "responseSchema": {
+      "$ref": "#/components/schemas/FocusRoom"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "GET",
     "route": "/api/focus/sessions",
     "parameters": [
       {
