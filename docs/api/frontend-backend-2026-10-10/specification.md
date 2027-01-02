@@ -4622,7 +4622,7 @@ GET /api/user/2fa의 required가 true인 계정은 code(인증 앱의 6자리)�
 
 인증은 JWT이며 소스는 UserProfileController.java다. 성공 HTTP는 204다.
 
-지금 기기를 포함해 이 계정의 모든 로그인을 끝낸다. 앞서 준 access·refresh 토큰이 모두 무효가 되어, 어느 기기든 다음 요청부터 401이고 다시 로그인해야 한다. 화면은 204를 받은 뒤에만 이 기기를 로그아웃한다.
+지금 기기를 포함해 이 계정의 모든 로그인을 끝낸다. 앞서 준 access·refresh 토큰이 모두 무효가 되어, 어느 기기든 다음 요청부터 401이고 다시 로그인해야 한다. 이 브라우저에는 새 tb_device 쿠키를 준다. 로그인 제한의 횟수와 시간은 바꾸지 않는다. 화면은 204를 받은 뒤에만 이 기기를 로그아웃한다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

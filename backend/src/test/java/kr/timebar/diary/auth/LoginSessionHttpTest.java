@@ -804,6 +804,28 @@ class LoginSessionHttpTest {
         succeeds(login(me.email(), "new-pass-456", changed.cookie()));
     }
 
+    /** 이메일이 잠긴 동안 모두 로그아웃해도, 로그아웃한 그 브라우저는 바로 다시 들어온다(DEC-349). */
+    @Test void signingOutEverywhereGivesThisBrowserANewMarker() throws Exception {
+        var me = member();
+        fail5(me.email(), null);
+        var limit = jdbc.queryForMap("SELECT * FROM login_throttle WHERE key_type='EMAIL' AND key_val=?", me.email());
+
+        var done = call(HttpMethod.DELETE, "/api/user/sessions", me.access(), null);
+
+        assertEquals(204, done.status());
+        String header = String.valueOf(done.setCookie());
+        for (String part : List.of(COOKIE + "=", "HttpOnly", "SameSite=Strict", "Path=/api/auth/login;", "Max-Age="))
+            assertTrue(header.contains(part), header);
+        assertEquals(limit, jdbc.queryForMap("SELECT * FROM login_throttle WHERE key_type='EMAIL' AND key_val=?", me.email()), "잠김 횟수와 시간은 그대로다");
+        assertEquals(LOCKED, login(me.email(), PASSWORD, null).message());
+        assertEquals(LOCKED, login(me.email(), PASSWORD, me.device()).message(), "앞의 표시는 끝났다");
+        succeeds(login(me.email(), PASSWORD, done.cookie()));
+
+        var again = call(HttpMethod.DELETE, "/api/user/sessions", me.access(), null);
+        assertEquals(401, again.status());
+        assertNull(again.setCookie(), "끝난 로그인에는 주지 않는다");
+    }
+
     @Test void theMarkerOpensNoApi() throws Exception {
         var me = member();
         String value = me.device().getValue();

@@ -284,7 +284,12 @@ public class SettingsService {
         // 세션 하나는 로그인 하나다. 그 로그인의 갱신·재사용으로 나온 토큰까지 함께 끊는다
         if (token.getDeviceId() != null) tokens.revokeFamily(user, token.getDeviceId(), LocalDateTime.now(ZoneOffset.UTC));
     }
-    public void revokeSessions(String user) { locked(user).invalidateSessions(); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC)); }
+    /** 모든 로그인을 끊고, 앞의 것이 모두 끝난 기기 표시 대신 이 브라우저에 줄 새 표시를 돌려준다(DEC-349). */
+    public String revokeSessions(String user) {
+        var account = locked(user);
+        account.invalidateSessions(); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC));
+        return auth.deviceMarker(account, UUID.randomUUID().toString());
+    }
     private UserEntity account(String user) { return users.findById(user).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }
     /** 계정 행을 바꿀 때 읽는다(UserRowLock). */
     private UserEntity locked(String user) { return users.findByIdForUpdate(user).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND)); }

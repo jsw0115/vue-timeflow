@@ -201,7 +201,12 @@ public class AuthService {
         String family = UlidGenerator.newUlid();
         TokenPairResponse tokens = newTokens(user, family, a2);
         sessions.started(user.getId(), family);
-        return Map.entry(tokens, jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), deviceId));
+        return Map.entry(tokens, deviceMarker(user, deviceId));
+    }
+
+    /** 지금 계정 버전의 기기 표시. 로그인은 아니고, 이메일 제한이 잠긴 동안에도 이 브라우저가 따로 세어지게 한다(DEC-161). */
+    public String deviceMarker(UserEntity user, String deviceId) {
+        return jwtTokenProvider.createDeviceToken(user.getId(), user.getAuthVersion(), deviceId);
     }
 
     /**
