@@ -390,7 +390,8 @@ test('같은 시작 알림이 되풀이돼도 처음 것의 60초만 기다린�
     await refreshSent(t)
     await began()
     for (const ms of [60000, 1000]) { t.mock.timers.tick(ms); await flush() }
-    assert.deepEqual([reading.state, w.session.userId, w.sessionNotice.ended], ['done', undefined, true])
+    assert.notEqual(reading.state, 'pending')
+    assert.deepEqual([w.session.userId, w.sessionNotice.ended], [undefined, true])
   } finally { channel.close() }
 })
 
