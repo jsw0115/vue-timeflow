@@ -352,7 +352,7 @@ PR-09 남은 것 가운데 루틴 알림과 "오늘 건너뛰기"를 구현하�
 
 ## 2027-01-02 업무일지 가져오기와 일일 보고
 
-근거는 [설계](../superpowers/specs/2026-12-29-worklog-import-design.md)와 [구현 계획](../superpowers/plans/2027-01-02-worklog-import.md), 실행 결과는 07 RUN-460~RUN-463이다. 브랜치 `feat/worklog-import`, 병합 전이다.
+근거는 [설계](../superpowers/specs/2026-12-29-worklog-import-design.md)와 [구현 계획](../superpowers/plans/2027-01-02-worklog-import.md), 실행 결과는 07 RUN-460~RUN-464다. 브랜치 `feat/worklog-import`, 병합 전이다.
 
 - [x] IMP-170. 접수·완료 2027-01-02, P2, 프런트엔드·백엔드 담당. 업무일지 기록 가져오기(`/work/log?mode=import`). 텍스트 파일이나 붙여 넣은 글을 브라우저에서 읽고, 같은 날은 비교해 고른 뒤 한 번에 저장하며, 가장 최근 가져오기를 되돌린다(DEC-302~DEC-304, DEC-306, DEC-470).
 - [x] IMP-171. 접수·완료 2027-01-02, P2, 프런트엔드 담당. 업무일지 하루치를 일일 보고 글로 만들고 일일 양식을 고친다(DEC-305, DEC-471, DEC-472). 기본 양식으로 만든 글은 다시 가져올 수 있다. 제목 끝이 `예정`·`진행 중`인 항목은 가져올 때 그 낱말이 상태로 읽힌다(설계 6절).
