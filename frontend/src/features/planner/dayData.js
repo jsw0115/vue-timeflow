@@ -123,21 +123,28 @@ export function useDayData(date) {
   const blockRows = ref([])
   // 못 읽은 것을 계획이 없는 것으로 보이지 않게 상태를 따로 알린다: loading·ready·error
   const blocksStatus = ref('ready')
-  let asks = 0, owner = session.userId
+  let asks = 0, owner = session.userId, newest = null
   // 다음 날 새벽의 블록도 이 날 것이면 두 날짜를 읽는다(IMP-052 (2))
   const crossesMidnight = computed(() => dayBoundary.state.startHour > 0)
-  async function reloadBlocks() {
+  /** 성패를 돌려준다. 실패하면 같은 계정의 앞 값을 남기고, 더 새 호출에 밀린 호출은 가장 새 읽기의 결과를 돌려준다. */
+  const reloadBlocks = () => (newest = readBlocks())
+  async function readBlocks() {
     const asked = ++asks
     // 계정이 바뀌면 새 응답을 기다리기 전에 앞 계정의 블록부터 지운다
     if (owner !== session.userId) { owner = session.userId; blockRows.value = [] }
-    if (!session.userId) { blockRows.value = []; blocksStatus.value = 'ready'; return }
+    if (!session.userId) { blockRows.value = []; blocksStatus.value = 'ready'; return true }
     blocksStatus.value = 'loading'
-    let rows = [], status = 'ready'
+    let rows = null
     const dates = crossesMidnight.value ? [date.value, nextDate.value] : [date.value]
-    try { rows = (await Promise.all(dates.map((d) => rescheduleClient.blocks(d)))).flatMap((list) => list ?? []) } catch { status = 'error' }
+    try { rows = (await Promise.all(dates.map((d) => rescheduleClient.blocks(d)))).flatMap((list) => list ?? []) } catch { /* 앞 값을 남긴다 */ }
     // 날짜나 계정이 바뀐 뒤 늦게 온 응답은 버린다
-    if (asked === asks) { blockRows.value = rows; blocksStatus.value = status }
+    if (asked !== asks) return newest
+    if (rows) blockRows.value = rows
+    blocksStatus.value = rows ? 'ready' : 'error'
+    return !!rows
   }
+  /** 저장 응답 행(새 version)을 다시 읽기 전에 목록에 반영한다 */
+  const applyBlock = (row) => { blockRows.value = blockRows.value.map((old) => (old.id === row.id ? row : old)) }
   watch([date, () => session.userId, crossesMidnight], reloadBlocks, { immediate: true })
   const blocks = computed(() => timedBlocks(blockRows.value).filter((block) => inDay(blockSpan(block))))
   // 계획(블록·일정)을 못 읽었으면 없다고 말하지 않는다. 오늘 화면과 플래너 일간이 같은 판단을 쓴다. 로그아웃이면 이 브라우저 값이라 언제나 ready다
@@ -151,5 +158,5 @@ export function useDayData(date) {
   })
   /** 못 읽은 계획만 다시 읽는다. 계정 정보(하루 시작 시각)는 화면이 따로 다시 읽는다 */
   const retryPlan = () => Promise.all([blocksStatus.value === 'error' && reloadBlocks(), eventsFailed.value && eventStore.reload()])
-  return { blocks, blocksStatus, records, events, reloadBlocks, planState, planFailed, planPending, retryPlan }
+  return { blocks, blocksStatus, records, events, reloadBlocks, applyBlock, planState, planFailed, planPending, retryPlan }
 }

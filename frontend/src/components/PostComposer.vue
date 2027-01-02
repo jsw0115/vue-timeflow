@@ -37,8 +37,8 @@ const drafts = reactive(Object.fromEntries(kinds.map(k => [k, makePostDraft(k)])
 const routineStart = drafts['루틴'].startDate
 // 열면서 받은 날짜(달력·회고)는 계정 오늘로 옮기지 않는다
 const kept = { [kind.value]: Object.keys(composerContext.value) }
-// sent는 빠른 기록에서 답을 잃은 저장이다. 이 창이 처음 키를 이어받는다
-const { sent: handed, ...context } = composerContext.value
+// sent는 빠른 기록에서 답을 잃은 저장이다. 이 창이 처음 키를 이어받는다. stay는 저장 뒤 지금 화면에 남으라는 표시라 초안에 넣지 않는다
+const { sent: handed, stay, ...context } = composerContext.value
 Object.assign(drafts[kind.value], context, { title: composerSeed.value })
 // 화면이 바뀌면(뒤로 가기 포함) 쓴 내용이 없을 때만 창을 닫는다. 쓰던 내용이 있으면 잃지 않게 열어 둔다(IMP-025)
 let pristine = JSON.stringify(drafts)
@@ -163,6 +163,7 @@ async function save() {
   if (!result.value) { saving.reset(); return }
   delete progress[kind.value]
   composer.value = false
+  if (stay) return
   const paths = { '일정': '/events', '할 일': '/tasks', '루틴': '/routines', '다이어리': '/diary', '메모': '/memos', 'D-Day': '/dday', '머니로그': '/money', '회고': '/planner/daily', '업무 기록': '/work/wbs', '업무 위키': '/work/wiki' }
   const query = kind.value === '다이어리' || kind.value === '머니로그' ? { month: draft.value.date.slice(0, 7) } : kind.value === '회고' ? { date: draft.value.date } : {}
   void router.push({ path: paths[kind.value], query })

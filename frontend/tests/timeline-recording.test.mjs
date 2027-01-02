@@ -182,8 +182,11 @@ test('styles: signal tint, 2px left line, settle over --dur-state, no new values
 test('the now line passes behind the recording text, not through it', () => {
   const css = parse(read(DT)).descriptor.styles.map((s) => s.content).join('\n')
   // 최소 높이 블록은 지금보다 아래까지 내려가서, 글자가 지금선 위에 있지 않으면 시작 10~35분에 선이 글자를 긋는다
-  assert.match(css, /\n\.tl-recording \.tl-text\s*\{\s*position:\s*relative;\s*z-index:\s*1;\s*background:\s*var\(--c-signal-tint\);?\s*\}/)
-  assert.doesNotMatch(css.match(/\n\.tl-now\s*\{([^}]*)\}/)[1], /z-index/)
+  assert.match(css, /\n\.tl-recording \.tl-text\s*\{\s*position:\s*relative;\s*z-index:\s*102;\s*background:\s*var\(--c-signal-tint\);?\s*\}/)
+  // 계획끼리의 순위(1~99)는 지금선 아래, 기록 중 글자는 지금선 위다
+  const level = (rule) => Number(css.match(rule)?.[1])
+  assert.equal(level(/\n\.tl-now\s*\{[^}]*z-index:\s*(\d+)/), 101)
+  assert.match(css, /\n\.tl-inner\s*\{[^}]*isolation:\s*isolate/)
 })
 test('both views pass the running record through recordingOn', () => {
   for (const file of ['views/home/HomeView.vue', 'views/planner/PlannerDailyView.vue']) {
@@ -198,27 +201,27 @@ const block = { id: 'b1', title: '보고서', date: DAY, startTime: '13:00', end
 const done = { id: 'd1', title: '기획 회의', state: 'COMPLETED', startedAt: at('09:10'), endedAt: at('10:20'), pauses: [] }
 const gap = { key: meeting.occurrenceKey, title: '기획 회의', minutes: -20, lastRecordId: 'd1' }
 
-test('event, actual and running blocks are links, plan blocks are not', async () => {
+test('actual and running blocks are links, event and plan blocks are buttons', async () => {
   const h = await draw({ recording: running({ startedAt: at('11:00') }), now: ms('11:30'), events: [meeting], blocks: [block], records: [done] })
   const items = h.match(/<li[\s\S]*?<\/li>/g)
   const href = (text) => items.find((item) => item.includes(text)).match(/<a href="([^"]*)"/)?.[1]?.replaceAll('&amp;', '&')
-  assert.equal(href('계획: 09:00'), `/events?id=e1&occurrence=${DAY}`)
+  for (const text of ['계획: 09:00', '계획 블록: 13:00']) assert.match(items.find((item) => item.includes(text)), /<button[^>]*type="button"/)
   assert.equal(href('실제: 09:10'), `/planner/daily?date=${DAY}&recording=d1`)
   assert.equal(href('기록 중: 자료 정리'), `/planner/daily?date=${DAY}&recording=r1`)
-  assert.equal(href('계획 블록: 13:00'), undefined)
+  assert.equal(href('계획: 09:00'), undefined)
 })
 
 // RouterLink는 쿼리를 빼고 현재 주소를 가려, 플래너 일간에서는 기록 블록마다 "현재 페이지"라고 읽힌다
 test('blocks are not announced as the current page on the daily planner', async () => {
   const h = await render(DT, { date: DAY, fullDay: true, events: [meeting], records: [done], recording: running({ startedAt: at('11:00') }), nowMs: ms('11:30') }, `/planner/daily?date=${DAY}&recording=d1`)
-  assert.equal((h.match(/<a /g) || []).length, 3); assert.doesNotMatch(h, /aria-current/)
+  assert.equal((h.match(/<a /g) || []).length, 2); assert.doesNotMatch(h, /aria-current/)
 })
 
-test('link names end with 열기 and the visible text stays hidden from assistive tech', async () => {
+test('block names end with 열기 and the visible text stays hidden from assistive tech', async () => {
   const h = await draw({ recording: null, now: ms('11:30'), events: [meeting], blocks: [block], records: [done] })
-  assert.match(h, /<a [^>]*><span class="sr-only">계획: 09:00–10:30 기획 회의, 열기<\/span><span class="tl-text" aria-hidden="true">/)
+  assert.match(h, /<button [^>]*><span class="sr-only">계획: 09:00–10:30 기획 회의, 열기<\/span><span class="tl-text" aria-hidden="true">/)
   assert.match(h, /<span class="sr-only">실제: 09:10–10:20 기획 회의, 1시간 10분, 열기<\/span>/)
-  assert.match(h, /<span class="sr-only">계획 블록: 13:00–14:00 보고서<\/span>/)
+  assert.match(h, /<span class="sr-only">계획 블록: 13:00–14:00 보고서, 열기<\/span>/)
 })
 
 test('the gap list is under the box, hidden from assistive tech, and the last block reads it', async () => {
@@ -243,11 +246,11 @@ test('the plan filter hides gaps', async () => {
 
 test('a modified click does not move focus', async () => {
   const opened = [], s = await live({ recording: running(), now: at('10:00'), events: [meeting], records: [done], onOpenRecord: (id) => opened.push(id) })
-  const press = (key, more = {}) => s.items().find((li) => li.kids.some((a) => a.to?.query?.recording === key || a.to === key)).kids.find((a) => a.tag === 'a').on.click({ button: 0, ...more })
+  const press = (key, more = {}) => s.items().find((li) => li.kids.some((a) => a.to?.query?.recording === key)).kids.find((a) => a.tag === 'a').on.click({ button: 0, ...more })
   for (const key of ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']) press('d1', { [key]: true })
   press('d1', { button: 1 }); assert.deepEqual(opened, [])
   press('d1'); press('r1'); assert.deepEqual(opened, ['d1', 'r1'])
-  press(`/events?id=e1&occurrence=${DAY}`); assert.deepEqual(opened, ['d1', 'r1'], '일정은 그 화면으로 갈 뿐이다')
+  s.items().flatMap((li) => li.kids).find((a) => a.tag === 'button').on.click({ button: 0 }); assert.deepEqual(opened, ['d1', 'r1'], '일정은 시트를 열 뿐이다')
 })
 
 const DAILY = 'views/planner/PlannerDailyView.vue'
@@ -276,7 +279,7 @@ test('both views pass gaps only when everything is read', () => {
 
 test('styles: the link fills the block, its focus ring is drawn inside in the text colour, and a focused block comes forward', () => {
   const css = parse(read(DT)).descriptor.styles.map((s) => s.content).join('\n')
-  assert.match(css, /\n\.tl-item:focus-within\s*\{\s*z-index:\s*1;?\s*\}/)
+  assert.match(css, /\n\.tl-item:focus-within\s*\{\s*z-index:\s*103;?\s*\}/)
   // 실제 블록은 잉크 바탕이라 잉크 선이 보이지 않는다
   assert.match(css, /\n\.tl-link:focus\s*\{[^}]*outline:\s*2px solid currentColor;[^}]*outline-offset:\s*calc\(var\(--sp-2\) \* -1\)/)
   assert.match(css, /\n\.tl-link:focus:not\(:focus-visible\)\s*\{\s*outline:\s*none/); assert.match(css, /\n\[data-pointer="mouse"\] \.tl-link:focus\s*\{\s*outline:\s*none/)

@@ -1,4 +1,4 @@
-// 업무일지(와 수정 이력)·차주 계획·주간보고 양식·단가·실적 분류·공수 계산표·인계 문서 API를 제공한다. 없는 기록의 조회는 data가 null이다.
+// 업무일지(와 수정 이력·가져오기)·차주 계획·일일·주간 보고 양식·단가·실적 분류·공수 계산표·인계 문서 API를 제공한다. 없는 기록의 조회는 data가 null이다.
 package kr.timebar.diary.work;
 
 import kr.timebar.diary.common.ApiResponse;
@@ -41,12 +41,25 @@ public class WorkLogController {
     @PutMapping("/weeks/{monday}")
     public ApiResponse<?> saveWeek(@PathVariable String monday, @RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.saveWeek(CurrentUser.id(), monday, body)); }
     @GetMapping("/report-template")
-    public ApiResponse<?> template() { return ApiResponse.ok(logs.template(CurrentUser.id())); }
+    public ApiResponse<?> template() { return ApiResponse.ok(logs.template(CurrentUser.id(), false)); }
     @PutMapping("/report-template")
-    public ApiResponse<?> saveTemplate(@RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.saveTemplate(CurrentUser.id(), body)); }
+    public ApiResponse<?> saveTemplate(@RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.saveTemplate(CurrentUser.id(), false, body)); }
     @DeleteMapping("/report-template")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void resetTemplate(@RequestParam(required = false) Long version) { logs.resetTemplate(CurrentUser.id(), version); }
+    public void resetTemplate(@RequestParam(required = false) Long version) { logs.resetTemplate(CurrentUser.id(), false, version); }
+    @GetMapping("/daily-template")
+    public ApiResponse<?> dailyTemplate() { return ApiResponse.ok(logs.template(CurrentUser.id(), true)); }
+    @PutMapping("/daily-template")
+    public ApiResponse<?> saveDailyTemplate(@RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.saveTemplate(CurrentUser.id(), true, body)); }
+    @DeleteMapping("/daily-template")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetDailyTemplate(@RequestParam(required = false) Long version) { logs.resetTemplate(CurrentUser.id(), true, version); }
+    @PostMapping("/imports")
+    public ApiResponse<?> importLogs(@RequestHeader(value = "Idempotency-Key", required = false) String key, @RequestBody Map<String, Object> body) { return ApiResponse.ok(logs.importLogs(CurrentUser.id(), body, key)); }
+    @GetMapping("/imports/last")
+    public ApiResponse<?> lastImport() { return ApiResponse.ok(logs.lastImport(CurrentUser.id())); }
+    @PostMapping("/imports/last/undo")
+    public ApiResponse<?> undoImport() { return ApiResponse.ok(logs.undoImport(CurrentUser.id())); }
     @GetMapping("/rates")
     public ApiResponse<?> rates() { return ApiResponse.ok(logs.rates(CurrentUser.id())); }
     @PutMapping("/rates")
