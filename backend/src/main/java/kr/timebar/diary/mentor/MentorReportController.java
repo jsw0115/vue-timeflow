@@ -2,6 +2,7 @@
 package kr.timebar.diary.mentor;
 
 import kr.timebar.diary.common.ApiResponse;
+import kr.timebar.diary.common.LockRetry;
 import kr.timebar.diary.security.CurrentUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -26,5 +27,5 @@ public class MentorReportController {
     public ApiResponse<?> author(@PathVariable String id) { return ApiResponse.ok(reports.author(id)); }
 
     @PutMapping("/admin/mentor/reports/{id}")
-    public ApiResponse<?> handle(@PathVariable String id, @RequestBody Map<String, Object> body) { return ApiResponse.ok(reports.handle(id, body)); }
+    public ApiResponse<?> handle(@PathVariable String id, @RequestBody Map<String, Object> body) { return ApiResponse.ok(LockRetry.once(() -> reports.handle(id, body))); }
 }

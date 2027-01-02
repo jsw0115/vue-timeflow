@@ -7,6 +7,7 @@ import kr.timebar.diary.security.CurrentUser;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ApiResponse;
 import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.common.LockRetry;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.HttpStatus;
 import java.util.*;
@@ -55,5 +56,5 @@ public class ModerationController {
     @GetMapping("/admin/moderation")
     public ApiResponse<?> list() { return ApiResponse.ok(admin.moderation()); }
     @PutMapping("/admin/moderation/{id}")
-    public ApiResponse<?> decide(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(admin.moderate(id, body)); }
+    public ApiResponse<?> decide(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(LockRetry.once(() -> admin.moderate(id, body))); }
 }
