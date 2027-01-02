@@ -262,3 +262,23 @@ test('서버가 받지 않은 기록이면 연결 문제라고 하지 않고 이
   await migration.run()
   assert.equal(migration.state.reason, '')
 })
+
+test('"나중에"는 앱을 다시 켜도 남고, 켤 때 로그인 정보를 아직 읽지 못해도 지우지 않는다', async () => {
+  const before = { local: globalThis.localStorage, session: globalThis.sessionStorage }
+  const put = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+  put('localStorage', memoryStorage())
+  put('sessionStorage', memoryStorage())
+  const owner = ref(ME), stores = []
+  const start = () => { const tasks = createTaskStore({ local: ref([{ id: 4, title: '보관', category: '개인', done: false }]), request: fakeServer().request, owner: () => owner.value }); const migration = createLocalMigration({ owner: () => owner.value, entries: [tasks.migrationEntry({ label: '할 일', seeds: SEEDS })] }); stores.push(tasks, migration); return migration }
+  try {
+    const first = start(); await settle(); first.dismiss()
+    // 앱을 껐다 켜면 탭 저장소는 비고, 로그인 정보는 조금 뒤에 온다
+    first.stop(); put('sessionStorage', memoryStorage()); owner.value = ''
+    const again = start(); await settle()
+    owner.value = ME; await settle()
+    assert.equal(again.visible.value, false)
+  } finally {
+    stores.forEach((store) => store.stop())
+    put('localStorage', before.local); put('sessionStorage', before.session)
+  }
+})
