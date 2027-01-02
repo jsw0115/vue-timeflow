@@ -27,13 +27,20 @@ const times = reactive({ from: '', to: '' })
 const rangeError = ref(''), recordNote = ref(''), starting = ref(false), body = ref(null)
 const canRecord = computed(() => !!props.plan && !props.plan.demo && !!session.userId && props.nowMinutes !== null)
 
-// 열거나 다른 계획으로 바꿀 때만 입력을 채운다. 목록을 다시 읽어도 적던 값은 남는다
-watch([() => props.open, () => props.plan?.id], ([open], before) => {
-  if (!open) return
-  times.from = props.plan.startTime; times.to = props.plan.endTime
+const endInput = ref(null)
+// 열거나 다른 계획으로 바꾸면 입력을 채운다. 목록을 다시 읽으면 손대지 않은 입력만 새 값을 따라간다
+watch([() => props.open, () => props.plan?.id, () => props.plan?.startTime, () => props.plan?.endTime], ([open, id, from, to], before) => {
+  if (!open || !props.plan) return
+  const [wasOpen, wasId, wasFrom, wasTo] = before
+  if (wasOpen && wasId === id) {
+    if (times.from === wasFrom) times.from = from
+    if (times.to === wasTo) times.to = to
+    return
+  }
+  times.from = from; times.to = to
   rangeError.value = recordNote.value = ''
   // 겹치는 계획 목록에서 옮겨 오면 누른 버튼이 사라지므로 본문으로 포커스를 둔다
-  if (before?.[0]) nextTick(() => body.value?.focus())
+  if (wasOpen) nextTick(() => body.value?.focus())
 }, { immediate: true })
 
 function submit() {

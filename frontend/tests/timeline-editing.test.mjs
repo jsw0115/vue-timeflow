@@ -260,3 +260,26 @@ test('저장이 끝나면 블록으로 포커스를 돌리되, 화면 밖 다른
   gate.release(); await saved; await nextTick()
   assert.ok(document.activeElement === outside, '바깥 포커스는 그대로다')
 })
+
+/** PlanSheet를 실제 입력·버튼과 함께 그린다 */
+async function sheetView(props) {
+  globalThis.document = { activeElement: null, body: null, addEventListener() {}, removeEventListener() {} }
+  // v-model의 갱신 훅이 보는 전역
+  globalThis.Document ??= class {}; globalThis.ShadowRoot ??= class {}
+  const TbBottomSheet = { setup: (_, { slots }) => () => h('section', slots.default?.()) }
+  const TbField = { setup: (_, { slots }) => () => h('div', slots.default?.({ id: 'f' })) }
+  const TbButton = { setup: (_, { slots }) => () => h('button', slots.default?.()) }
+  view = await drawn(SHEET, { open: true, plan: plan(), ...props }, { TbBottomSheet, TbButton, TbField, RouterLink: { render: () => null } })
+  const vm = view.app._instance.setupState
+  return { vm, set: async (key, value) => { view.app._instance.props[key] = value; await nextTick() } }
+}
+
+test('시트는 손대지 않은 시각만 새 값을 따라가고 고친 시각은 남긴다', async () => {
+  const s = await sheetView()
+  s.vm.times.to = '10:30'
+  await s.set('plan', plan({ startTime: '09:30', endTime: '11:00' }))
+  assert.deepEqual([s.vm.times.from, s.vm.times.to], ['09:30', '10:30'])
+  s.vm.times.from = '08:00'; s.vm.times.to = '11:30'
+  await s.set('plan', plan({ startTime: '12:00', endTime: '13:00' }))
+  assert.deepEqual([s.vm.times.from, s.vm.times.to], ['08:00', '11:30'], '앞 값과 다르게 둔 입력은 남는다')
+})
