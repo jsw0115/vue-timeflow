@@ -107,7 +107,8 @@ class AdminRolesTest {
         for (var allowed : List.of(ops, superAdmin)) { as(allowed); for (String path : reads) mvc.perform(get(path)).andExpect(status().isOk()); }
         jdbc.update("INSERT INTO community_sanction (id, user_id, kind, reason, starts_at, created_by) VALUES ('roles-s1', ?, 'BAN', '광고', CURRENT_TIMESTAMP, ?)", superAdmin.getId(), ops.getId());
         jdbc.update("INSERT INTO mentor_report (id, target_kind, target_id, reporter_id, reason, status, created_at) VALUES ('roles-r1', 'PROFILE', ?, ?, 'SPAM', 'PENDING', CURRENT_TIMESTAMP)", superAdmin.getId(), ops.getId());
-        for (var refused : List.of(content, system, member)) {
+        var mentorReview = account("mentor-review", UserRole.ADMIN); roles.replace(mentorReview.getId(), EnumSet.of(AccountRole.ADMIN_MENTOR_REVIEW), null);
+        for (var refused : List.of(content, system, mentorReview, member)) {
             as(refused);
             for (String path : reads) mvc.perform(get(path)).andExpect(status().isForbidden());
             mvc.perform(delete("/api/admin/posts/community/c1/p1?version=1")).andExpect(status().isForbidden());
@@ -118,7 +119,7 @@ class AdminRolesTest {
             for (var write : Map.of("/api/admin/sanctions", "{\"userId\":\"" + superAdmin.getId() + "\",\"kind\":\"WARN\",\"reason\":\"광고\"}", "/api/admin/mentor/reports/roles-r1/author", "{}").entrySet())
                 mvc.perform(post(write.getKey()).contentType(MediaType.APPLICATION_JSON).content(write.getValue())).andExpect(status().isForbidden());
         }
-        for (var anyAdmin : List.of(ops, content, system, superAdmin)) { as(anyAdmin); mvc.perform(get("/api/admin/home")).andExpect(status().isOk()); }
+        for (var anyAdmin : List.of(ops, content, system, mentorReview, superAdmin)) { as(anyAdmin); mvc.perform(get("/api/admin/home")).andExpect(status().isOk()); }
         as(member);
         mvc.perform(get("/api/admin/home")).andExpect(status().isForbidden());
         jdbc.update("DELETE FROM community_sanction WHERE id = 'roles-s1'");

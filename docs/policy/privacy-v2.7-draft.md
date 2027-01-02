@@ -8,7 +8,7 @@
 
 관리자 새 글 확인과 커뮤니티 이용 제한(경고·정지)이 들어간 `main`은 아래를 모두 마친 뒤에 배포한다.
 
-- 이 문서의 해당 문장(1·3·5절)과 [약관 제8조 문구](#약관-제8조-문구)를 화면에 싣는다.
+- 이 문서의 해당 문장(1·3·4·5·10절)과 [약관 제8조 문구](#약관-제8조-문구)를 화면에 싣는다.
 - 약관 제8조 변경은 회원에게 불리한 변경이므로 **시행 30일 전부터** 서비스 공지로 알린다(약관 제2조). 따라서 약관의 시행일은 공지한 날부터 30일 뒤보다 빠를 수 없다.
 
 ## 바꾸는 문장
@@ -95,17 +95,17 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 더함
 
-> 2단계 인증의 운영 기록(1절)은 계정 자료를 지운 뒤에도 남습니다.
+> 2단계 인증의 운영 기록(1절)과 관리자가 계정, 신고, 문의에 한 조치의 기록(조치의 종류와 내용, 이용자와 관리자의 계정 번호, 시각)은 계정 자료를 지운 뒤에도 남습니다. 커뮤니티 이용 제한과 해제도 이 조치에 들어가며 사유는 남기지 않습니다.
 
-> The two-factor authentication operation records (section 1) remain after your account data is deleted.
+> The two-factor authentication operation records (section 1) and the records of actions administrators took on accounts, reports, and inquiries (the kind and details of the action, the account numbers of the user and the administrator, and the time) remain after your account data is deleted. These actions include placing and lifting community restrictions; the reason is not kept.
 
 ### 4. 개인정보를 지우는 절차와 방법
 
 바꿈(첫 항목의 마지막 문장)
 
-> 이메일과 닉네임도 지우고 계정 번호와 지운 시각, 2단계 인증의 운영 기록(3절)만 남깁니다.
+> 이메일과 닉네임도 지우고 계정 번호와 지운 시각, 2단계 인증의 운영 기록, 관리자가 한 조치의 기록(3절)만 남깁니다.
 
-> We also delete your email and nickname, and keep only your account number, the time of deletion, and the two-factor authentication operation records (section 3).
+> We also delete your email and nickname, and keep only your account number, the time of deletion, the two-factor authentication operation records, and the records of administrator actions (section 3).
 
 ### 5. 다른 사람에게 보이는 정보
 
@@ -149,9 +149,9 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 
 개정 이력 맨 앞에 더함
 
-> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간, 신고한 글의 신고 시점 내용과 보관 기간 추가
+> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간, 신고한 글의 신고 시점 내용과 보관 기간, 커뮤니티 이용 제한 기록과 보관 기간, 운영자의 커뮤니티(비공개 포함)·선배 게시글 확인, 계정 자료를 지운 뒤에도 남는 관리자 조치 기록 추가
 
-> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, the retention period of the login cookie, and reported posts as they were when reported and how long they are kept
+> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, the retention period of the login cookie, reported posts as they were when reported and how long they are kept, community restriction records and their retention, operators viewing community (including private) and mentor posts, and records of administrator actions that remain after account data is deleted
 
 ## 약관 제8조 문구
 
