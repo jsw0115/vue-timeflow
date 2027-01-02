@@ -26,13 +26,13 @@
 | 감사 | `POST_REMOVE {kind, id}`, `MENTOR_REPORT {action: TEMP_HIDE}`, `SANCTION_CREATE {kind, replaceId?}`, `SANCTION_LIFT {kind}` |
 
 **권한·트랜잭션**
-- 관리자 읽기는 `require(역할)`, 쓰기는 `requireLiveActor` 뒤 `require(역할)`이다. 새 글·신고·제재·문의는 `ADMIN_OPS`.
+- 관리자 읽기는 `require(역할)`을 거친다. 관리자 행만 잠그는 쓰기는 `requireLiveActor`, 다른 계정 행도 잠그는 쓰기(선배 글 지우기·신고 처리, 제재 만들기·해제)는 `lockedWithActor`로 한 번에 ID 순으로 잠그고, 그 뒤 `require(역할)`을 한다. 새 글·신고·제재·문의는 `ADMIN_OPS`.
 - 세거나 상태를 확인하고 쓰는 트랜잭션은 `READ_COMMITTED`이고 잠금을 먼저 잡는다.
 - 잠금 순서는 계정 행(ID 순) → 신고 행(ID 순) → 글·답글 행이다. 새 글 지우기와 신고 처리가 같은 순서와 같은 '신고 닫기' 함수를 쓴다.
 - 외부 전송은 DB 트랜잭션 밖에서 한다. 웹훅 주소는 로그·오류 문구에 남기지 않는다.
 
 **관리자 앱과 사용자 앱의 분리**
-- `/api/admin` 호출과 관리자 코드는 `FE/admin`, `FE/features/admin`, `FE/views/admin`, `FE/AdminApp.vue`에만 둔다. 이미 있는 `FE/features/mentor/mentorReportAdmin.mjs`는 관리자 화면만 가져온다.
+- `/api/admin` 호출과 관리자 코드는 `FE/admin`, `FE/features/admin`, `FE/views/admin`, `FE/AdminApp.vue`에만 둔다. 이미 있는 `FE/features/mentor/mentorReportAdmin.mjs`와 `mentorReviewClient.mjs`는 예외이며 관리자 화면만 가져온다.
 - 사용자 앱도 쓰는 `FE/features/support/tickets.mjs`에는 사용자에게 보이는 단계 이름만 둔다. 심각도·묶기·처리 번호는 `FE/features/admin/ticketAdmin.mjs`에 둔다.
 - **덩어리마다** `frontend/`에서 아래를 실행하고 모두 통과해야 한다.
 
@@ -45,6 +45,7 @@ test -d dist-admin
 ```
 
 **그 밖**
+- API를 더하거나 바꾼 덩어리가 `frontend/scripts/frontend-api-contract.mjs`, `docs/api/`, 계약 시험을 함께 고친다. 과제 14는 마지막 확인만 한다.
 - 사용자에게 보이는 문구는 §5-7의 한국어·영어를 `dictionary.mjs`에 함께 넣는다. UI를 고치기 전에 `DESIGN.md`를 끝까지 읽는다. 새 색·간격 값은 만들지 않는다.
 - 처리방침·약관 화면과 판 상수는 바꾸지 않는다. 문구는 `docs/policy/privacy-v2.7-draft.md`에만 쓴다.
 - 시험을 먼저 쓰고 실패를 확인한 뒤 고친다. 실행하지 않은 검사는 NOT_RUN으로 적는다.
