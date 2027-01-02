@@ -45,6 +45,7 @@ const TOGGLE_FAILURE = {
   network: '오늘 완료를 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.',
 }
 const SAVED_BUT_STALE = '바꾼 내용은 저장했어요. 연속 기록과 달성률은 다시 읽지 못했어요.'
+const DAY_CHANGED = '날이 바뀌어 오늘 완료 여부를 다시 불러왔어요. 확인한 뒤 눌러 주세요.'
 /** 계정 정보(프로필)를 못 불러와 계정의 오늘을 모르는 상태(DEC-95). 브라우저 날짜로 보내면 하루 어긋나므로 보내지 않는다. */
 const ACCOUNT_UNKNOWN = '계정 정보를 불러오지 못해 오늘 완료를 저장하지 않았어요. 다시 불러온 뒤 눌러 주세요.'
 
@@ -59,18 +60,29 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
   const busy = reactive(new Set())
   const scope = effectScope(true)
   let generation = 0, settling = Promise.resolve()
-  // 이력 읽기에 실패한 루틴. 아직 읽는 중인 것과 가른다
-  const failedHistory = reactive(new Set())
+  // 이력 읽기에 실패한 루틴과 읽으려던 날. 아직 읽는 중인 것과 가른다
+  const failedHistory = reactive(new Map())
+  const latest = new Map() // id → 마지막 이력 요청
 
-  async function loadHistory(routine) {
+  /** 같은 루틴의 응답은 마지막 요청 것만 쓴다. 밀린 요청은 마지막 요청의 결과를 돌려준다. */
+  function loadHistory(routine) {
+    const job = {}
+    latest.set(routine.id, job)
+    job.done = readHistory(routine, () => (latest.get(routine.id) === job ? null : latest.get(routine.id).done))
+    return job.done
+  }
+
+  async function readHistory(routine, newer) {
     const expected = generation
     failedHistory.delete(routine.id) // 기다리기 전에 지워야 다시 읽는 동안이 바로 '읽는 중'이 된다
     await ready()
     if (expected !== generation) return
+    if (newer()) return newer()
     const day = today()
     try {
       const history = await request(`/api/routine-records/${encodeURIComponent(routine.id)}/history?from=${shift(day, -364)}&to=${day}`)
       if (expected !== generation) return
+      if (newer()) return newer()
       if (day !== today()) return loadHistory(routine) // 읽는 동안 계정의 오늘이 바뀌면 다시 읽는다
       const values = { ...routineDerived(history, day), historyDay: day }
       derived.set(routine.id, values)
@@ -78,12 +90,25 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
       if (row) Object.assign(row, values)
     } catch (error) {
       // 이력을 불러오지 못하면 historyLoaded가 false로 남아 화면이 수치를 비워 둔다
-      if (expected === generation) failedHistory.add(routine.id)
+      if (expected !== generation) return error
+      if (newer()) return newer()
+      failedHistory.set(routine.id, day)
       return error
     }
   }
+
+  /** 읽었거나 읽으려던 날이 오늘이 아닌 루틴은 어제 값을 바로 비우고 새 오늘을 읽는다. 실패했던 루틴도 다시 읽는다. */
+  function refreshDay() {
+    const day = today()
+    const passed = synced.state.items.filter((item) => (derived.get(item.id)?.historyDay ?? failedHistory.get(item.id) ?? day) !== day)
+    return Promise.all(passed.map((item) => {
+      derived.delete(item.id)
+      Object.assign(item, EMPTY)
+      return loadHistory(item)
+    }))
+  }
   scope.run(() => {
-    watch(owner, () => { generation++; derived.clear(); failedHistory.clear(); notice.message = '' }, { flush: 'sync' })
+    watch(owner, () => { generation++; derived.clear(); failedHistory.clear(); latest.clear(); notice.message = '' }, { flush: 'sync' })
     // 계정 정보 불러오기가 실패했다가 다시 불러오기로 성공하면 그때까지의 실패 안내(400·차단)를 지운다(IMP-041 (c-5)). 실패한 적 없는 재조회는 건드리지 않는다
     let accountFailed = false
     watch(accountStatus, (status) => {
@@ -95,10 +120,8 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
       if (ids === null) return
       settling = Promise.all(synced.state.items.filter((item) => !item.historyLoaded).map(loadHistory))
     })
-    // 계정 정보가 뒤에 바뀌어 오늘이 달라지면 읽어 둔 이력을 다시 읽는다
-    watch(() => today(), (day) => {
-      for (const item of synced.state.items) if (derived.has(item.id) && derived.get(item.id).historyDay !== day) void loadHistory(item)
-    })
+    // 계정 정보가 뒤에 바뀌어 오늘이 달라지면 바로 다시 읽는다. 시간이 지나 바뀐 날은 화면이 refreshDay를 부른다
+    watch(() => today(), () => void refreshDay(), { flush: 'sync' })
   })
 
   function toggleLocal(routine) {
@@ -119,6 +142,13 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     if (busy.has(routine.id)) return routine
     const completed = !routine.done // 누른 순간의 의도. 기다리는 동안 이력이 도착해도 뒤집지 않는다
     const expected = generation
+    // 누른 순간에 한 번만 본다. 화면의 값이 지난 날짜 것이면 보내지 않고 다시 읽는다. 누른 뒤에 날이 바뀌면 새 오늘에 보낸다
+    const shown = derived.get(routine.id)?.historyDay
+    let reread = null
+    if (shown && shown !== today() && accountStatus() !== 'error') {
+      void refreshDay()
+      reread = latest.get(routine.id).done
+    }
     busy.add(routine.id)
     notice.message = ''
     try {
@@ -130,13 +160,18 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
       }
       // 오늘 기준 이력이 없으면 먼저 읽는다
       let failed
-      if (derived.get(routine.id)?.historyDay !== today()) failed = await loadHistory(routine)
+      if (reread) failed = await reread
+      else if (derived.get(routine.id)?.historyDay !== today()) failed = await loadHistory(routine)
       if (expected !== generation) return routine
       const day = today() // 읽는 동안 바뀌었을 수 있다
       const seen = derived.get(routine.id)
       // 오늘 이력을 읽지 못했으면 보내지 않는다. version 없이 보내면 서버가 기록이 있을 때 400을 준다
       if (seen?.historyDay !== day) {
         notice.message = failed && errorKind(failed) === 'notFound' ? TOGGLE_FAILURE.notFound : TOGGLE_FAILURE.network
+        return routine
+      }
+      if (reread) {
+        notice.message = DAY_CHANGED
         return routine
       }
       const body = { completed, ...(seen.todayVersion ? { version: seen.todayVersion } : {}) }
@@ -231,6 +266,7 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
     update,
     toggleToday,
     loadHistory,
+    refreshDay,
     refreshRoutine,
     readOne,
     isBusy: (routine) => busy.has(routine?.id),

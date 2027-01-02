@@ -1,7 +1,7 @@
 <script setup>
 import { bodyLocale, tr, unit } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   routines, openPostComposer, ROUTINE_DAYS, isRoutineToday, routineRate, dayLabel, toggleRoutine,
@@ -34,9 +34,16 @@ import { deleteScopeText } from '../../features/records/deleteNotice.mjs'
 import RecordsNav from '../records/RecordsNav.vue'
 import ListLoadState from '../../components/ListLoadState.vue'
 import RoutineUnread from './RoutineUnread.vue'
+import { useNow } from '../../features/planner/dayData.js'
 
 const route = useRoute()
 const router = useRouter()
+
+// 화면을 켜 둔 채 날이 바뀌면 어제 체크를 비우고 다시 읽는다. 루틴 안내는 이 화면에서만 보인다
+const now = useNow()
+const today = computed(() => dayBoundary.today(new Date(now.value))) // 서버로 보내는 쉬는 날·완료 비교 기준이라 계정 기준 오늘이다
+watch(now, () => void routineStore.refreshDay(), { immediate: true })
+onBeforeUnmount(() => { routineStore.notice.message = '' })
 
 /* ---------- 검색 · 필터 ---------- */
 const query = ref('')
@@ -67,6 +74,7 @@ const unread = (routine) => routine.historyLoaded === false
 // 다시 읽기에 실패한 연속·달성률은 낡았을 수 있어 숫자를 비운다
 const unsure = (routine) => unread(routine) || routineStore.historyFailed(routine)
 const visible = computed(() => {
+  today.value // 날이 바뀌면 '오늘' 거르기를 다시 한다
   const k = query.value.trim()
   return routines.value.filter((r) => {
     const scope = filters.value.scope
@@ -78,7 +86,7 @@ const visible = computed(() => {
     return true
   })
 })
-const todayList = computed(() => routines.value.filter((r) => isRoutineToday(r)))
+const todayList = computed(() => (today.value, routines.value.filter((r) => isRoutineToday(r))))
 const doneCount = computed(() => todayList.value.filter((r) => r.done).length)
 const progress = computed(() => (todayList.value.length ? Math.round((doneCount.value / todayList.value.length) * 100) : 0))
 const todayUnread = computed(() => todayList.value.some(unread))
@@ -251,7 +259,6 @@ function closeRest() {
   restTargetId.value = null
   restFocus() // 오늘을 쉬는 날로 정하면 '오늘' 거르기에서 줄이 빠져 연 버튼이 사라진다
 }
-const today = computed(() => dayBoundary.today()) // 서버로 보내는 쉬는 날·완료 비교 기준이라 계정 기준 오늘이다
 function openRest(r) {
   restFocus = listFocus('.rest-open', '.list-filter .filter button.selected')
   restTargetId.value = r.id

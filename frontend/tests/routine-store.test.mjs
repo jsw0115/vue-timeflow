@@ -306,7 +306,9 @@ test('PR-09 후속 5: 기다리는 동안 이력이 도착해도 누른 의도(�
   store.stop()
 })
 
-test('PR-09 후속 5: 다른 날짜 기준 이력을 가진 루틴은 새 오늘의 이력을 읽고 그 version으로 보낸다', async () => {
+const DAY_CHANGED = '날이 바뀌어 오늘 완료 여부를 다시 불러왔어요. 확인한 뒤 눌러 주세요.'
+
+test('PR-09 후속 5: 화면의 값이 지난 날짜 것이면 누른 것을 보내지 않고 새 오늘을 읽은 뒤 알린다. 다시 누르면 그 version으로 보낸다', async () => {
   const server = fakeServer()
   const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
   await server.request(`/api/routine-records/${created.id}/history/${TODAY}`, { method: 'PUT', body: JSON.stringify({ completed: true }) })
@@ -316,12 +318,83 @@ test('PR-09 후속 5: 다른 날짜 기준 이력을 가진 루틴은 새 오늘
   await store.whenSettled()
   day = iso(1)
   const from = server.sent.length
+  const pending = store.toggleToday(store.list.value[0])
+  assert.deepEqual([store.list.value[0].done, store.list.value[0].historyLoaded], [false, false], '어제 체크는 바로 비우고 확인하는 중이 된다')
+  await pending
+  assert.deepEqual(putBodies(server, from), [])
+  assert.equal(store.notice.message, DAY_CHANGED)
+  assert.equal(store.list.value[0].done, true, '새 오늘의 값이다')
   await store.toggleToday(store.list.value[0])
   assert.deepEqual(putBodies(server, from), [{ completed: false, version: 3 }])
   assert.equal(store.notice.message, '', '409가 나지 않는다')
-  assert.equal(store.list.value[0].done, false)
   store.stop()
 })
+
+test('IMP-041 (c-4): 날이 바뀐 것을 확인하면 어제 체크를 비우고 새 오늘의 이력을 읽는다. 같은 날이면 읽지 않는다', async () => {
+  const server = fakeServer()
+  const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  await server.request(`/api/routine-records/${created.id}/history/${TODAY}`, { method: 'PUT', body: JSON.stringify({ completed: true }) })
+  let day = TODAY
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => ME, today: () => day })
+  await store.whenSettled()
+  await store.refreshDay()
+  assert.equal(historyCalls(server).length, 1)
+  day = iso(1)
+  const pending = store.refreshDay()
+  const [row] = store.list.value
+  assert.deepEqual([row.done, row.historyLoaded, store.history.state.loading], [false, false, true])
+  await store.refreshDay() // 읽는 중에 다시 불러도 또 보내지 않는다
+  await pending
+  assert.equal(historyCalls(server).length, 2)
+  assert.match(historyCalls(server)[1].path, new RegExp(`to=${iso(1)}$`))
+  assert.deepEqual([row.done, row.historyLoaded], [false, true])
+  store.stop()
+})
+
+test('IMP-041 (c-3): 이력을 못 읽은 루틴은 날이 바뀌면 다시 읽고, 같은 날에는 되풀이하지 않는다', async () => {
+  let broken = true
+  const server = fakeServer({ fail: ({ method, path }) => (broken && method === 'GET' && path.includes('/history') ? failure(500) : null) })
+  await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+  let day = TODAY
+  const store = createRoutineStore({ local: ref([]), request: server.request, owner: () => ME, today: () => day })
+  await store.whenSettled()
+  broken = false
+  await store.refreshDay()
+  assert.equal(historyCalls(server).length, 1)
+  day = iso(1)
+  await store.refreshDay()
+  assert.equal(historyCalls(server).length, 2)
+  assert.deepEqual([store.list.value[0].historyLoaded, store.historyFailed(store.list.value[0])], [true, false])
+  store.stop()
+})
+
+for (const [label, oldFails] of [['늦게 온 옛 응답', false], ['늦게 온 옛 실패', true]]) {
+  test(`IMP-041 (c-1): 같은 루틴의 이력은 마지막 요청 것만 쓴다(${label})`, async () => {
+    const server = fakeServer()
+    const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
+    let holding = false, release
+    const request = async (path, options) => {
+      if (!holding || !path.includes('/history?')) return server.request(path, options)
+      holding = false
+      const old = server.request(path, options)
+      await new Promise((resolve) => { release = resolve })
+      if (oldFails) throw failure(500)
+      return old
+    }
+    const store = createRoutineStore({ local: ref([]), request, owner: () => ME, today: () => TODAY })
+    await store.whenSettled()
+    const [row] = store.list.value
+    holding = true
+    const first = store.loadHistory(row)
+    await settle()
+    server.completions.set(`${created.id}@${TODAY}`, { completed: true, version: 2 })
+    await store.loadHistory(row)
+    release()
+    assert.equal(await first, undefined, '밀린 요청은 마지막 요청의 결과를 돌려준다')
+    assert.deepEqual([row.done, row.todayVersion, store.historyFailed(row)], [true, 2, false])
+    store.stop()
+  })
+}
 
 test('PR-09 후속 5: 계정의 오늘이 뒤에 바뀌면 읽어 둔 이력을 새 범위로 한 번 다시 읽고, 로그아웃 뒤에는 읽지 않는다', async () => {
   const server = fakeServer()
@@ -379,7 +452,8 @@ test('PR-09 후속 5: 완료를 누른 뒤 이력 읽기가 실패하면 PUT 없
 })
 
 test('PR-09 후속 5: 누른 뒤 이력을 읽는 동안 오늘이 바뀌면 새 오늘에 그 version으로 보낸다', async () => {
-  const server = fakeServer()
+  let broken = true // 누를 때 아직 못 읽은 줄이게 한다
+  const server = fakeServer({ fail: ({ method, path }) => (broken && method === 'GET' && path.includes('/history') ? failure(500) : null) })
   const created = await server.request('/api/routine-records', { method: 'POST', body: JSON.stringify(routine()) })
   server.completions.set(`${created.id}@${iso(2)}`, { completed: false, version: 3 })
   let day = TODAY, duringRead = null
@@ -390,6 +464,7 @@ test('PR-09 후속 5: 누른 뒤 이력을 읽는 동안 오늘이 바뀌면 새
   }
   const store = createRoutineStore({ local: ref([]), request, owner: () => ME, today: () => day })
   await store.whenSettled()
+  broken = false
   day = iso(1)
   duringRead = () => { day = iso(2) }
   const from = server.sent.length
