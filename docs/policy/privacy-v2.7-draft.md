@@ -1,6 +1,6 @@
 # 개인정보처리방침 v2.7 초안
 
-작성일 2027-01-02. **시행 전 초안이며 화면에 싣지 않았다.** 지금 시행하는 판은 v2.6(2027-01-01)이다. 시행일 2027-01-15는 추천값이고 **미확정**이다. 법률 검토는 받지 않았다.
+작성일 2027-01-02. **시행 전 초안이며 화면에 싣지 않았다.** 지금 시행하는 판은 v2.6(2027-01-01)이다. 시행일은 서비스를 처음 공개하는 날이다(DEC-482). 아래 `<시행일>`은 공개하기 직전에 그 날짜로 바꾼다. 법률 검토는 받지 않았고, 3차 개발로 문구가 모두 모인 뒤 공개 전에 한 번 받는다.
 
 ## 배포 조건
 
@@ -9,7 +9,7 @@
 관리자 새 글 확인과 커뮤니티 이용 제한(경고·정지)이 들어간 `main`은 아래를 모두 마친 뒤에 배포한다.
 
 - 이 문서의 해당 문장(1·3·4·5·10절)과 [약관 제8조 문구](#약관-제8조-문구)를 화면에 싣는다.
-- 약관 제8조 변경은 회원에게 불리한 변경이므로 **시행 30일 전부터** 서비스 공지로 알린다(약관 제2조). 따라서 약관의 시행일은 공지한 날부터 30일 뒤보다 빠를 수 없다.
+- 2027-01-02 현재 서비스를 공개하지 않아 가입한 회원이 없다. 그래서 약관 제8조는 30일 전 공지 없이 처음 공개하는 날부터 적용한다(DEC-482, 법률 검토 때 함께 확인한다). 공개한 뒤에 회원에게 불리하게 바꾸면 **시행 30일 전부터** 서비스 공지로 알린다(약관 제2조).
 
 ## 바꾸는 문장
 
@@ -53,13 +53,13 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 > When you turn two-factor authentication on or off, change the authenticator app, get new recovery codes, or are blocked after repeated wrong codes, and when an administrator resets your two-factor authentication: the kind of event, your account number (for a reset, also the account number of the administrator), and the time (operation records)
 
-더함(**사용자 승인 전**)
+더함
 
 > 비밀번호 재설정 코드와 임시 비밀번호는 되돌릴 수 없는 값으로 저장하고, 본인 확인 요청의 메일은 운영자가 받습니다.
 
 > Password reset codes and temporary passwords are stored as one-way values, and the operator receives the email you send to verify your identity.
 
-더함(**사용자 승인 전**)
+더함
 
 > 비밀번호 재설정 코드를 받을 때, 재설정 코드나 임시 비밀번호로 새 비밀번호를 정할 때, 최고 관리자가 계정을 복구하려고 본인 확인 자료를 보거나 임시 비밀번호를 발급할 때: 그 일의 종류, 계정 번호(관리자가 한 일은 처리한 관리자의 계정 번호 포함), 새 비밀번호를 정한 방법, 발급하면서 기존 비밀번호를 폐기하거나 정지를 풀었는지, 시각(운영 기록). 코드와 비밀번호는 운영 기록에 적지 않습니다.
 
@@ -111,13 +111,13 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 > Bug report screenshots can no longer be viewed 180 days after upload. Once the inquiry is answered, the limit moves up to 90 days after the answer (never beyond the 180 days). If an operations administrator moves the inquiry back from the answered state, images that have not yet expired return to 180 days from upload. Expired images are deleted by the next day at the latest. Copies in backups remain until the backup retention period ends. You can delete them at any time from My inquiries.
 
-더함(**사용자 승인 전**. 본인 확인 메일의 보관 기간은 아직 정하지 않았고, 싣기 전에 정해 더한다)
+더함
 
-> 비밀번호 재설정 코드와 임시 비밀번호는 쓰거나 비밀번호를 바꾸거나 관리자 역할이 바뀌거나 계정 자료를 지울 때 지웁니다. 임시 비밀번호는 발급한 지 24시간이 지나면 쓸 수 없습니다.
+> 비밀번호 재설정 코드와 임시 비밀번호는 쓰거나 비밀번호를 바꾸거나 관리자 역할이 바뀌거나 계정 자료를 지울 때 지웁니다. 임시 비밀번호는 발급한 지 24시간이 지나면 쓸 수 없습니다. 본인 확인을 위해 받은 메일은 복구를 마친 뒤 30일이 지나면 지웁니다.
 
-> Password reset codes and temporary passwords are deleted when they are used, when your password changes, when an administrator role is added or removed, or when your account data is deleted. A temporary password can no longer be used 24 hours after it is issued.
+> Password reset codes and temporary passwords are deleted when they are used, when your password changes, when an administrator role is added or removed, or when your account data is deleted. A temporary password can no longer be used 24 hours after it is issued. The email you send to verify your identity is deleted 30 days after the recovery is completed.
 
-더함(계정 복구 부분은 **사용자 승인 전**)
+더함
 
 > 2단계 인증과 계정 복구의 운영 기록(1절)과 관리자가 계정, 신고, 문의, 게시글, 선배 인증에 한 조치(첨부 열람 포함)의 기록(조치의 종류와 내용, 이용자와 관리자의 계정 번호, 시각)은 계정 자료를 지운 뒤에도 남습니다. 커뮤니티 이용 제한과 해제도 이 조치에 들어가며 사유는 남기지 않습니다.
 
@@ -125,7 +125,7 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 ### 4. 개인정보를 지우는 절차와 방법
 
-바꿈(첫 항목의 마지막 문장. 계정 복구 부분은 **사용자 승인 전**)
+바꿈(첫 항목의 마지막 문장)
 
 > 이메일과 닉네임도 지우고 계정 번호와 지운 시각, 2단계 인증과 계정 복구의 운영 기록, 관리자가 한 조치의 기록(3절)만 남깁니다.
 
@@ -181,9 +181,9 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 
 개정 이력 맨 앞에 더함
 
-> 2027.01.15 v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간, 신고한 글의 신고 시점 내용과 보관 기간, 커뮤니티 이용 제한 기록과 보관 기간, 운영자의 커뮤니티(비공개 포함)·선배 게시글 확인, 계정 자료를 지운 뒤에도 남는 관리자 조치 기록, 같이 하기에서 다루는 정보와 보이는 범위, 비밀번호 재설정 코드와 임시 비밀번호의 저장, 계정 복구 때의 본인 확인과 그 운영 기록 추가
+> <시행일> v2.7 — 업무 기록의 공수 계산표와 인수인계 문서, 버그 제보에 함께 받는 정보와 스크린샷의 보관 기간, 로그인 목록, 2단계 인증과 그 운영 기록, 이용자 기록으로 알림을 만드는 목적, 로그인이 만료될 때 기기에 남는 입력, 로그인 쿠키의 보관 기간, 신고한 글의 신고 시점 내용과 보관 기간, 커뮤니티 이용 제한 기록과 보관 기간, 운영자의 커뮤니티(비공개 포함)·선배 게시글 확인, 계정 자료를 지운 뒤에도 남는 관리자 조치 기록, 같이 하기에서 다루는 정보와 보이는 범위, 비밀번호 재설정 코드와 임시 비밀번호의 저장, 계정 복구 때의 본인 확인과 그 운영 기록 추가
 
-> 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, the retention period of the login cookie, reported posts as they were when reported and how long they are kept, community restriction records and their retention, operators viewing community (including private) and mentor posts, records of administrator actions that remain after account data is deleted, information handled and shown in Focus together, how password reset codes and temporary passwords are stored, and identity checks during account recovery and their operation records
+> <시행일> v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, the retention period of the login cookie, reported posts as they were when reported and how long they are kept, community restriction records and their retention, operators viewing community (including private) and mentor posts, records of administrator actions that remain after account data is deleted, information handled and shown in Focus together, how password reset codes and temporary passwords are stored, and identity checks during account recovery and their operation records
 
 ## 약관 제8조 문구
 
@@ -199,13 +199,13 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 
 | 파일 | 고칠 것 |
 | --- | --- |
-| `frontend/src/components/LegalDocument.vue` | 위 문장, `EDITIONS`의 `v2.7 · 2027.01.15 시행`, 개정 이력 |
+| `frontend/src/components/LegalDocument.vue` | 위 문장, `EDITIONS`의 `v2.7 · <시행일> 시행`, 개정 이력 |
 | `backend/src/main/java/kr/timebar/diary/auth/LegalEdition.java` | `PRIVACY = "2.7"` |
-| `frontend/src/features/i18n/dictionary.mjs` | `v2.7 · 2027.01.15 시행`의 영어 |
+| `frontend/src/features/i18n/dictionary.mjs` | `v2.7 · <시행일> 시행`의 영어 |
 | `frontend/tests/withdrawal-view.test.mjs`, `frontend/tests/work-history.test.mjs` | v2.6을 단정하는 줄 |
 | `docs/policy/README.md` | 화면에 실은 판 |
-| `docs/policy/terms.md`, `LegalDocument.vue`의 약관 | 제8조 문구, 약관 판과 시행일(30일 전 공지 뒤) |
+| `docs/policy/terms.md`, `LegalDocument.vue`의 약관 | 제8조 문구, 약관 판과 시행일(처음 공개하는 날) |
 
-- 시행하기 전에 서비스 공지로 알린다(처리방침 10절).
+- 처음 공개하는 날 시행하므로 미리 알릴 회원이 없다. 공개한 뒤에 바꿀 때는 시행하기 전에 서비스 공지로 알린다(처리방침 10절).
 - 이미 가입한 사람의 동의 판(`users.privacy_ver`)은 바뀌지 않는다. 다시 동의받는 화면은 없다.
 - 이전 판을 다시 보는 화면은 없다. 개정 이력에 요약만 남는다.
