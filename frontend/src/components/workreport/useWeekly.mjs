@@ -9,12 +9,12 @@ import { DEFAULT_TEMPLATE, renderWeekly } from '../../features/work/weeklyReport
 import { addDays, summarize, weekStart } from '../../features/work/workSummary.mjs'
 import { tr } from '../../store/locale'
 import { wbsNodes, wbsStore } from '../../store/wbs'
-import { workRecord } from './workRecord.mjs'
+import { resetTemplate, templateDraft, workRecord } from './workRecord.mjs'
 
-const TEMPLATE_KEYS = Object.keys(DEFAULT_TEMPLATE)
-const templateDraft = (record) => Object.fromEntries(TEMPLATE_KEYS.map((key) => [key, record?.[key] ?? DEFAULT_TEMPLATE[key]]))
 const usesPhase = (shape) => /\{단계(공수)?\}/.test(shape?.project ?? '')
 
+/** 보고 글의 {이름}. 일일 보고도 같은 값을 쓴다. */
+export const reportName = () => dayBoundary.state.profile?.nickname || session.nickname || ''
 const blankOwn = () => ({ projectId: '', sub: '', title: '' })
 
 export function useWeekly(client) {
@@ -43,7 +43,7 @@ export function useWeekly(client) {
   const current = weekPlan((record) => {
     if (!next.state.record && !next.state.dirty && !next.state.saving) openWeek(next, next.state.key, { plan: null, previous: record })
   })
-  const template = workRecord({ read: () => client.template(), write: (_, body) => client.saveTemplate(body), toDraft: templateDraft })
+  const template = workRecord({ read: () => client.template(), write: (_, body) => client.saveTemplate(body), toDraft: templateDraft(DEFAULT_TEMPLATE) })
 
   /** monday를 주지 않으면 보던 주(처음이면 이번 주)를 다시 읽는다. */
   async function load(monday = state.monday) {
@@ -115,7 +115,7 @@ export function useWeekly(client) {
   })
   const retryPhases = () => (wbsStore.state.error ? wbsStore.reload() : loadPhases())
 
-  const name = computed(() => dayBoundary.state.profile?.nickname || session.nickname || '')
+  const name = computed(reportName)
   const renderWith = (shape) => (ready.value
     ? renderWeekly({ template: shape, name: name.value, weekStart: state.monday, logs: state.days.logs, summary: summary.value, nextPlan: next.state.draft.items, phases: phases.value })
     : { text: '', removedLines: 0 })
@@ -150,38 +150,11 @@ export function useWeekly(client) {
     }) && at === run) state.override = null
   }
   let left = false
-  async function resetTemplate() {
+  function resetForm() {
     const at = run
-    if (!(await tbConfirm({
-      tone: 'destructive',
-      title: tr('기본 양식으로 되돌릴까요?'),
-      description: tr('저장한 양식을 지워요. 업무일지와 계획은 그대로예요.'),
-      confirmLabel: tr('되돌리기'),
-    })) || at !== run) return
-    const form = template.state
-    let refused = false, latest = null
-    // 409여도 비교 화면으로 보내지 않는다. 그 화면의 '내 내용으로 다시 저장'은 되돌리기가 아니라 고치던 양식을 저장한다
-    const reset = async (version) => {
-      try { return await client.resetTemplate(version) } catch (error) { if (error?.status !== 409) throw error }
-      refused = true
-      latest = null
-      latest = await client.template()
-      if (left) throw new Error('left') // 화면을 떠났으면 다른 화면에서 묻지 않는다
-      if (latest && !(await tbConfirm({
-        tone: 'destructive',
-        title: tr('그래도 기본 양식으로 되돌릴까요?'),
-        description: tr('다른 곳에서 양식을 먼저 바꿨어요. 되돌리면 그 양식을 지워요.'),
-        confirmLabel: tr('되돌리기'),
-      }))) throw new Error('declined')
-      refused = false
-      return latest ? reset(latest.version) : null // null이면 다른 곳에서 이미 되돌렸다
-    }
-    if (!form.record || await template.submit(reset, templateDraft(null))) return template.open(null)
-    if (!refused || left) return
-    if (latest && !form.dirty) template.open(latest)
-    else form.detail = tr('다른 곳에서 양식을 먼저 바꿔서 되돌리지 않았어요. 다시 시도해 주세요.')
+    return resetTemplate(template, { read: () => client.template(), remove: (version) => client.resetTemplate(version), blank: DEFAULT_TEMPLATE, confirm: tbConfirm, tr, moved: () => at !== run, left: () => left })
   }
 
   onScopeDispose(() => { left = true; run++; phaseRun++; for (const record of [current, next, template]) record.dispose() })
-  return reactive({ state, current, next, template, summary, report, preview, text, unsaved, saving, sunday, phaseNote, load, ensure, moveTo, regenerate, resetTemplate, retryPhases })
+  return reactive({ state, current, next, template, summary, report, preview, text, unsaved, saving, sunday, phaseNote, load, ensure, moveTo, regenerate, resetTemplate: resetForm, retryPhases })
 }

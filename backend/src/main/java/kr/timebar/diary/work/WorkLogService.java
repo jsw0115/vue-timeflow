@@ -1,13 +1,16 @@
-// 업무일지·차주 계획·주간보고 양식·단가·실적 분류·공수 계산표·인계 문서를 로그인 계정 소유로 조회·저장하고 일지의 수정 이력을 남긴다. 계산과 보고 글은 화면이 만든다(업무일지 설계 8절·11-1).
+// 업무일지(가져오기·되돌리기 포함)·차주 계획·일일·주간 보고 양식·단가·실적 분류·공수 계산표·인계 문서를 로그인 계정 소유로 조회·저장하고 일지의 수정 이력을 남긴다. 계산과 보고 글은 화면이 만든다(업무일지 설계 8절·11-1).
 package kr.timebar.diary.work;
 
+import kr.timebar.diary.common.AccountLock;
 import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
+import kr.timebar.diary.common.IdempotencyKeys;
 import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.feature.FeaturePage;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.records.RecordService;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,11 +19,17 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 @Service
 @Transactional
@@ -28,7 +37,8 @@ public class WorkLogService {
     private static final int MAX_DAYS = FeatureInput.WORK_RANGE_DAYS;
     /** 날짜 하나에 남기는 이력 수(DEC-146). */
     private static final int HISTORY_LIMIT = 20;
-    private static final String TEMPLATE_ID = "weekly", RATES_ID = "rates";
+    private static final int IMPORT_DAYS = 800;
+    private static final String WEEKLY_TEMPLATE = "weekly", DAILY_TEMPLATE = "daily", RATES_ID = "rates";
     /** 분류 기록의 크기 한도. 화면이 만들 수 있는 옮김 500개(한글 약 650 KiB)가 들어가야 한다(IMP-061 (5)). */
     private static final int CATEGORY_BYTES = 1 << 20;
     /** 분류 기록 두 건의 ID와 칸. 저장할 때 모두 보내야 한다. */
@@ -38,11 +48,15 @@ public class WorkLogService {
     private final FeatureStore store;
     private final RecordService records;
     private final HolidayCalendar holidays;
+    private final IdempotencyKeys idempotency;
+    private final JdbcTemplate jdbc;
 
-    public WorkLogService(FeatureStore store, RecordService records, HolidayCalendar holidays) {
+    public WorkLogService(FeatureStore store, RecordService records, HolidayCalendar holidays, IdempotencyKeys idempotency, JdbcTemplate jdbc) {
         this.store = store;
         this.records = records;
         this.holidays = holidays;
+        this.idempotency = idempotency;
+        this.jdbc = jdbc;
     }
 
     @Transactional(readOnly = true)
@@ -79,7 +93,122 @@ public class WorkLogService {
     public void deleteLog(String user, String date, long version) {
         store.delete(user, FeatureType.WORK_LOG, date, version);
         clearHistory(user, date);
+        store.lockIfPresent(user, FeatureType.WORK_IMPORT_UNDO, date).ifPresent(row -> store.delete(user, FeatureType.WORK_IMPORT_UNDO, date, 1));
     }
+
+    /**
+     * 가져온 날들을 한 번에 저장한다. 모두 저장되거나 아무것도 바뀌지 않는다.
+     * 되돌릴 수 있는 것은 마지막 한 번이라, 앞 되돌리기 자료를 지우고 이번 자료를 남긴다.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> importLogs(String user, Map<String, Object> body, String idempotencyKey) {
+        // 같은 계정의 가져오기·되돌리기는 차례로 한다. 되돌리기 자료에는 한 번의 가져오기만 남는다
+        AccountLock.hold(jdbc, user);
+        var days = importDays(body);
+        return idempotency.apply(user, idempotencyKey, body, 200, () -> applyImport(user, days), result -> "work-import", id -> {
+            var summary = lastImport(user);
+            if (summary == null) throw new ApiException(ErrorCode.NOT_FOUND, "이미 처리한 가져오기이고 되돌리기 자료는 남아 있지 않습니다.");
+            return summary;
+        });
+    }
+
+    /** 되돌릴 수 있는 가져오기의 시각과 날 수. 없으면 null이다. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> lastImport(String user) {
+        var page = store.page(user, FeatureType.WORK_IMPORT_UNDO, 0, 1);
+        return page.total() == 0 ? null : Map.of("createdAt", page.items().get(0).get("createdAt"), "count", page.total());
+    }
+
+    /** 가져온 뒤 고치지 않은 날만 앞 내용으로 돌리거나 지운다. 고친 날은 kept로 알려 준다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> undoImport(String user) {
+        AccountLock.hold(jdbc, user);
+        var dates = store.ids(user, FeatureType.WORK_IMPORT_UNDO);
+        // 일지를 먼저 잠근다. deleteLog와 잠그는 순서가 같다
+        var current = new LinkedHashMap<String, Optional<Map<String, Object>>>();
+        for (String date : dates) current.put(date, store.lockIfPresent(user, FeatureType.WORK_LOG, date));
+        int restored = 0, removed = 0, found = 0;
+        var kept = new ArrayList<String>();
+        for (String date : dates) {
+            // 잠그는 동안 다른 요청이 되돌렸거나 일지를 지웠으면 자료가 없다
+            var row = store.lockIfPresent(user, FeatureType.WORK_IMPORT_UNDO, date).orElse(null);
+            if (row == null) continue;
+            found++;
+            store.delete(user, FeatureType.WORK_IMPORT_UNDO, date, 1);
+            var log = current.get(date).orElse(null);
+            // 지우고 다시 쓴 일지는 version이 같을 수 있어 updatedAt도 본다
+            if (log == null || number(log.get("version")) != number(row.get("importedVersion")) || !log.get("updatedAt").equals(row.get("importedUpdatedAt"))) kept.add(date);
+            else if (row.get("before") instanceof Map<?, ?> before) {
+                var body = new LinkedHashMap<String, Object>();
+                before.forEach((key, value) -> body.put((String) key, value));
+                body.put("version", log.get("version"));
+                saveLog(user, date, body);
+                restored++;
+            } else {
+                deleteLog(user, date, number(log.get("version")));
+                removed++;
+            }
+        }
+        if (found == 0) throw new ApiException(ErrorCode.NOT_FOUND);
+        return Map.of("restored", restored, "removed", removed, "kept", kept);
+    }
+
+    private record ImportDay(Long version, Map<String, Object> log) { }
+
+    /** 저장하기 전에 본문 전체를 확인한다. 날짜순으로 돌려줘 잠그는 순서가 늘 같다. */
+    private SortedMap<String, ImportDay> importDays(Map<String, Object> body) {
+        if (!body.keySet().equals(Set.of("days")) || !(body.get("days") instanceof List<?> list) || list.isEmpty() || list.size() > IMPORT_DAYS)
+            FeatureInput.fail("days는 1~" + IMPORT_DAYS + "일 배열입니다.");
+        var days = new TreeMap<String, ImportDay>();
+        for (Object element : (List<?>) body.get("days")) {
+            if (!(element instanceof Map<?, ?> day) || !Set.of("date", "version", "log").containsAll(day.keySet()) || !(day.get("date") instanceof String date))
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "날짜마다 date·version·log만 보냅니다.");
+            try {
+                FeatureInput.date(date);
+                if (days.containsKey(date)) FeatureInput.fail("같은 날짜가 두 번 있습니다.");
+                if (!(day.get("log") instanceof Map<?, ?> raw) || raw.containsKey("date") || raw.containsKey("version")) FeatureInput.fail("log에는 일지 내용만 담습니다.");
+                var log = new LinkedHashMap<String, Object>();
+                ((Map<?, ?>) day.get("log")).forEach((key, value) -> log.put((String) key, value));
+                var sized = new LinkedHashMap<>(log);
+                sized.put("date", date);
+                if (store.encodedSize(FeatureInput.validate(FeatureType.WORK_LOG, sized)) > 131072) FeatureInput.fail("기록 크기는 최대 128 KiB입니다.");
+                Long version = null;
+                if (day.containsKey("version")) {
+                    var given = new LinkedHashMap<String, Object>();
+                    given.put("version", day.get("version"));
+                    version = FeatureInput.existingVersion(given);
+                }
+                days.put(date, new ImportDay(version, log));
+            } catch (ApiException e) {
+                // 형식이 틀린 날짜는 길이를 알 수 없어 앞 10자만 적는다
+                throw new ApiException(e.errorCode(), date.substring(0, Math.min(10, date.length())) + ": " + e.getMessage());
+            }
+        }
+        return days;
+    }
+
+    private Map<String, Object> applyImport(String user, SortedMap<String, ImportDay> days) {
+        var before = new HashMap<String, Map<String, Object>>();
+        days.forEach((date, day) -> {
+            var log = store.lockIfPresent(user, FeatureType.WORK_LOG, date).orElse(null);
+            // saveDate는 일지가 없으면 version을 보지 않고 만들므로 여기서 모두 확인한 뒤에 쓴다
+            Long now = log == null ? null : number(log.get("version"));
+            if (!Objects.equals(now, day.version())) throw new ApiException(ErrorCode.CONFLICT, date + ": 다른 곳에서 바뀌었습니다. 다시 비교해주세요.");
+            if (log != null) before.put(date, log);
+        });
+        store.deleteAll(user, FeatureType.WORK_IMPORT_UNDO);
+        days.forEach((date, day) -> {
+            var body = new LinkedHashMap<>(day.log());
+            if (day.version() != null) body.put("version", day.version());
+            var saved = saveLog(user, date, body);
+            var undo = new LinkedHashMap<String, Object>(Map.of("date", date, "importedVersion", saved.get("version"), "importedUpdatedAt", saved.get("updatedAt")));
+            if (before.containsKey(date)) undo.put("before", FeatureStore.payload(before.get(date)));
+            store.create(user, FeatureType.WORK_IMPORT_UNDO, date, undo, 131072 + 1024);
+        });
+        return lastImport(user);
+    }
+
+    private static long number(Object value) { return ((Number) value).longValue(); }
 
     /** 최신 먼저. savedAt은 그 내용을 저장했던 시각이다. */
     @Transactional(readOnly = true)
@@ -134,16 +263,18 @@ public class WorkLogService {
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Object> template(String user) { return store.optional(user, FeatureType.WORK_TEMPLATE, TEMPLATE_ID).orElse(null); }
+    public Map<String, Object> template(String user, boolean daily) { return store.optional(user, FeatureType.WORK_TEMPLATE, templateId(daily)).orElse(null); }
 
-    public Map<String, Object> saveTemplate(String user, Map<String, Object> body) { return saveSingle(user, FeatureType.WORK_TEMPLATE, TEMPLATE_ID, body); }
+    public Map<String, Object> saveTemplate(String user, boolean daily, Map<String, Object> body) { return saveSingle(user, FeatureType.WORK_TEMPLATE, templateId(daily), body); }
 
     /** 저장한 양식을 지워 기본 양식으로 돌린다. version을 보내지 않았으면 지금 있는 것을 지우고, 없어도 된다. */
-    public void resetTemplate(String user, Long version) {
-        if (version != null) store.delete(user, FeatureType.WORK_TEMPLATE, TEMPLATE_ID, version);
-        else store.optional(user, FeatureType.WORK_TEMPLATE, TEMPLATE_ID)
-                .ifPresent(row -> store.delete(user, FeatureType.WORK_TEMPLATE, TEMPLATE_ID, ((Number) row.get("version")).longValue()));
+    public void resetTemplate(String user, boolean daily, Long version) {
+        if (version != null) store.delete(user, FeatureType.WORK_TEMPLATE, templateId(daily), version);
+        else store.optional(user, FeatureType.WORK_TEMPLATE, templateId(daily))
+                .ifPresent(row -> store.delete(user, FeatureType.WORK_TEMPLATE, templateId(daily), ((Number) row.get("version")).longValue()));
     }
+
+    private static String templateId(boolean daily) { return daily ? DAILY_TEMPLATE : WEEKLY_TEMPLATE; }
 
     @Transactional(readOnly = true)
     public Map<String, Object> rates(String user) { return store.optional(user, FeatureType.WORK_RATE, RATES_ID).orElse(null); }

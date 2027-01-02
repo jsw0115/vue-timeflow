@@ -21,6 +21,9 @@ export function createWorkDaysClient(request) {
     template: () => request('/api/work/report-template'),
     saveTemplate: (record) => put('/api/work/report-template', record),
     resetTemplate: (version) => remove('/api/work/report-template', version),
+    dailyTemplate: () => request('/api/work/daily-template'),
+    saveDailyTemplate: (record) => put('/api/work/daily-template', record),
+    resetDailyTemplate: (version) => remove('/api/work/daily-template', version),
     rates: () => request('/api/work/rates'),
     saveRates: (record) => put('/api/work/rates', record),
     history: (date) => request(`${logPath(date)}/history`),
@@ -37,5 +40,8 @@ export function createWorkDaysClient(request) {
     handovers: (size) => request(`/api/work/handovers?page=0&size=${size}`),
     createHandover: (body, idempotencyKey) => post('/api/work/handovers', body, { 'Idempotency-Key': idempotencyKey }),
     removeHandover: (id, version) => remove(`/api/work/handovers/${q(id)}`, version),
+    importLogs: (body, idempotencyKey) => post('/api/work/imports', body, { 'Idempotency-Key': idempotencyKey }),
+    lastImport: () => request('/api/work/imports/last'),
+    undoImport: () => request('/api/work/imports/last/undo', { method: 'POST' }),
   }
 }
