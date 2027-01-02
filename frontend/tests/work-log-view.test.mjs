@@ -1034,4 +1034,3 @@ test('가져오기 화면의 날짜 링크로 돌아오면 그 날을 연다', a
     delete globalThis.window
   }
 })
-
