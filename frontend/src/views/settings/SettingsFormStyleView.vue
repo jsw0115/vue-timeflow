@@ -2,7 +2,7 @@
 // 글양식(작성 항목)과 홈·통계 포틀릿 구성을 고르는 설정 화면. 하루 모드(J·P·B)는 없앴고 설정은 한 가지다(설계 12 DEC-01).
 import { bodyLocale, tr } from '../../store/locale'
 import { ref, computed, watch, onBeforeUnmount, onMounted } from 'vue'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ownSignOut, session } from '../../features/auth/session.js'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { FIELD_CATALOG, formProfile, currentVersion, saveNewVersion } from '../../store/formProfile'
@@ -10,7 +10,6 @@ import LocalPickNote from '../../components/LocalPickNote.vue'
 import { WIDGET_CATALOG, dashboardState, readLayout, writeLayout, templateFor } from '../../store/dashboard'
 import { STATS_CATALOG, readStatsPortlets, writeStatsPortlets, statsTemplateFor } from '../../store/statsPortlets'
 
-const router = useRouter()
 const domains = Object.keys(FIELD_CATALOG)
 
 const tab = ref('form') // form | screen
@@ -32,9 +31,9 @@ function toggleField(domain, key, locked) {
 function isOn(domain, key) {
   return draftFields.value[domain].includes(key)
 }
-const isDirty = computed(
-  () => JSON.stringify(draftFields.value) !== JSON.stringify(currentVersion().fields),
-)
+// 켠 항목이 같으면 순서가 달라도 바꾼 것이 아니다(다시 켠 항목은 맨 뒤에 붙는다)
+const chosen = (fields) => JSON.stringify(domains.map((domain) => [...(fields[domain] ?? [])].sort()))
+const isDirty = computed(() => chosen(draftFields.value) !== chosen(currentVersion().fields))
 
 // 저장하지 않은 값이 있으면 떠나거나 새로 고치기 전에 묻는다. 이 창에서 로그아웃해 떠날 때만 묻지 않는다(ownSignOut은 계정이 바뀌는 순간에만 켜져 있다)
 let signedOut = false
@@ -121,7 +120,7 @@ const statsOn = computed(() => statsLayout.value.filter((p) => p.visible).length
 
 <template>
   <section class="card setting-content form-style">
-    <div class="crumbs"><a @click="router.push('/settings/env')">{{ tr('환경 설정') }}</a> {{ tr('/ 글양식 · 화면 구성') }}</div>
+    <div class="crumbs"><router-link to="/settings/env">{{ tr('환경 설정') }}</router-link> {{ tr('/ 글양식 · 화면 구성') }}</div>
 
     <div class="setting-head">
       <div>
