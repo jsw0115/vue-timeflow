@@ -897,6 +897,37 @@ test('지우는 중에는 실패한 저장의 다시 시도를 보이지 않고,
   assert.match(await day(), /class="save-status"[\s\S]*다시 시도/)
 })
 
+test('삭제 결과를 다시 읽지 못했어도 그때 읽던 달은 다시 읽어, 읽히면 옛 달력 띠를 남기지 않는다', async () => {
+  const t = await opened({ logs: [record()] })
+  const releaseMonth = t.hold('days'), loading = t.editor.load()
+  const releaseDay = t.hold('days') // 뒤의 한 날짜 읽기만 따로 붙잡는다
+  t.fails.removeLog = slow()
+  const removing = t.editor.remove()
+  await settle()
+  let reads = 2 // 한 날짜 읽기 한 번만 실패한다(한 번에 두 번 본다)
+  Object.defineProperty(t.fails, 'days', { configurable: true, get: () => (reads-- > 0 ? fail(500) : undefined) })
+  releaseDay()
+  assert.equal(await removing, false)
+  releaseMonth()
+  await loading
+  await settle()
+  assert.deepEqual([t.editor.status, t.editor.stale, t.editor.removeError], ['ready', false, SLOW])
+})
+
+test('충돌한 동안에는 듣지 않는 다시 시도를 보이지 않는다', async () => {
+  const t = await opened({ logs: [record()] })
+  const html = async () => render('components/worklog/WorkLogDay.vue', { log: t.editor, projects: t.projects.value })
+  t.editor.draft.items[0].title = '내 제목'
+  t.fails.saveLog = fail(500)
+  assert.equal(await t.editor.save(), 'failed')
+  delete t.fails.saveLog
+  assert.match(await html(), /class="button-secondary"[^>]*>다시 시도</)
+  t.db.set(TODAY, record({ version: 2 }))
+  await t.editor.remove()
+  assert.ok(t.editor.conflict)
+  assert.doesNotMatch(await html(), /class="button-secondary"[^>]*>다시 시도</)
+})
+
 test('삭제가 시간 초과한 뒤 다시 읽는 동안에는 지우는 중만 보이고, 까닭은 읽고 나서 보인다', async () => {
   const t = await opened({ logs: [record()] })
   t.fails.removeLog = slow()
