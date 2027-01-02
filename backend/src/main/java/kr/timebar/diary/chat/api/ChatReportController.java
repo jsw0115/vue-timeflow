@@ -39,10 +39,13 @@ public class ChatReportController {
     public ApiResponse<Void> report(@PathVariable String id, @PathVariable String messageId, @Valid @RequestBody Report body) {
         String user = CurrentUser.id();
         redis.limit(user, "report", 10, 60);
-        Message message = service.received(user, id, messageId);
-        intake.file(user, "이미 신고한 메시지예요.", () -> store.optional(user, FeatureType.MODERATION, messageId).isPresent(),
-                () -> store.create(user, FeatureType.MODERATION, messageId, Map.of("roomId", id, "messageId", messageId, "senderId", message.senderId(),
-                        "messageBody", message.body(), "sentAt", message.createdAt().toString(), "reason", body.reason().strip())));
+        String sender = service.received(user, id, messageId).senderId();
+        intake.file(user, sender, "이미 신고한 메시지예요.", () -> store.optional(user, FeatureType.MODERATION, messageId).isPresent(),
+                () -> {
+                    Message message = service.received(user, id, messageId);
+                    return store.create(user, FeatureType.MODERATION, messageId, Map.of("roomId", id, "messageId", messageId, "senderId", sender,
+                            "messageBody", message.body(), "sentAt", message.createdAt().toString(), "reason", body.reason().strip()));
+                });
         return ApiResponse.ok(null, "신고했어요. 운영자가 확인해요.");
     }
 }

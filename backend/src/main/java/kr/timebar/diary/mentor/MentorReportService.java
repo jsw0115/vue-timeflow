@@ -78,19 +78,20 @@ public class MentorReportService {
     /** 보이는 대상만(404), 남의 것만(400), 한 사람이 한 번만(409), 다른 신고와 합쳐 하루 20건까지(429) 신고한다. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> report(String userId, Map<String, Object> body) {
-        var account = users.findByIdForUpdate(userId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-        if (!account.isActive()) throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
         FeatureInput.keys(body, FIELDS);
         FeatureInput.choice(body, "targetKind", "POST", "REPLY", "PROFILE");
         FeatureInput.choice(body, "reason", MentorValues.REPORT_REASONS.toArray(String[]::new));
-        String kind = FeatureInput.text(body, "targetKind"), asked = FeatureInput.requiredText(body, "targetId");
+        String kind = FeatureInput.text(body, "targetKind"), asked = FeatureInput.requiredText(body, "targetId"), authorId = target(kind, asked).authorId();
+        intake.lock(userId, authorId);
+        var account = users.findByIdForUpdate(userId).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+        if (!account.isActive()) throw new ApiException(ErrorCode.ACCOUNT_DISABLED);
         // MySQL은 ID를 대소문자 없이 비교한다. 읽은 행의 ID를 저장한다
         var target = kind.equals("PROFILE") ? profiles.visible(userId, asked) : content.reportable(userId, kind, asked);
         if (userId.equals(target.authorId())) FeatureInput.fail("내 글은 신고할 수 없어요.");
         String id = UlidGenerator.newUlid();
         // 신고를 받은 때의 글을 함께 남긴다. 답글의 질문 제목은 남의 글이라 남기지 않고, 프로필은 글이 아니다
         var wording = kind.equals("PROFILE") ? MISSING : target(kind, target.id());
-        intake.file(userId, "이미 신고했어요.",
+        intake.file(userId, authorId, "이미 신고했어요.",
             () -> jdbc.queryForObject("SELECT COUNT(*) FROM mentor_report WHERE target_kind = ? AND target_id = ? AND reporter_id = ?", Integer.class, kind, target.id(), userId) > 0,
             () -> jdbc.update("INSERT INTO mentor_report (id, target_kind, target_id, reporter_id, reason, reported_title, reported_body, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)",
                 id, kind, target.id(), userId, body.get("reason"), kind.equals("POST") ? wording.title() : null, wording.body(), MentorStore.utc(Instant.now())));

@@ -1,4 +1,4 @@
-// 커뮤니티 글·댓글, 이용자, 채팅, 선배 신고를 합쳐 계정마다 24시간에 20건까지 받고, 겹친 요청도 한도를 넘지 않는지 확인한다.
+// 커뮤니티 글·댓글, 이용자, 채팅, 선배 신고를 합쳐 계정마다 24시간에 20건까지 받고, 겹친 요청도 한도를 넘지 않는지 확인한다. 글쓴이의 계정 행을 기다렸다가 글을 다시 읽는지도 본다.
 package kr.timebar.diary.mentor;
 
 import kr.timebar.diary.auth.UserEntity;
@@ -66,6 +66,7 @@ class ReportLimitTest {
     private MentorTestAccounts accounts;
     private UserEntity writer, reporter;
     private String space;
+    private final java.util.Set<String> gone = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /** 신고 경로 하나. 부를 때마다 새 대상을 신고하고, 같은 대상을 다시 신고하는 동작을 돌려준다. */
     private interface Path { Runnable file(); }
@@ -79,7 +80,10 @@ class ReportLimitTest {
         space = social.createSpace(writer.getId(), FeatureType.COMMUNITY, Map.of("title", "모임", "joinPolicy", "open", "visibility", "public", "capacity", 10)).get("id").toString();
         social.join(reporter.getId(), FeatureType.COMMUNITY, space, Map.of());
         var messages = Mockito.mock(ChatService.class);
-        Mockito.when(messages.received(eq(reporter.getId()), eq("r1"), any())).thenAnswer(call -> new ChatModels.Message(call.getArgument(2), "r1", "3", writer.getId(), "글쓴이", "c", "말", Instant.now(), List.of(), List.of()));
+        Mockito.when(messages.received(eq(reporter.getId()), eq("r1"), any())).thenAnswer(call -> {
+            if (gone.contains(call.<String>getArgument(2))) throw new ApiException(ErrorCode.NOT_FOUND);
+            return new ChatModels.Message(call.getArgument(2), "r1", "3", writer.getId(), "글쓴이", "c", "말", Instant.now(), List.of(), List.of());
+        });
         community = new ModerationController(store, social, admin, intake);
         chat = new ChatReportController(messages, Mockito.mock(ChatEphemeral.class), store, intake);
         signIn();
@@ -94,7 +98,7 @@ class ReportLimitTest {
     private final Path user = () -> { String id = accounts.user(UlidGenerator.newUlid(), "이용자").getId(); return again(() -> community.reportUser(id, REASON)); };
     private final Path message = () -> { String id = UlidGenerator.newUlid(); return again(() -> chat.report("r1", id, new ChatReportController.Report("광고"))); };
     private final Path mentor = () -> {
-        String id = content.create(writer.getId(), Map.of("kind", "QUESTION", "title", "질문", "body", "본문", "topic", "면접", "jobGroup", "개발")).get("id").toString();
+        String id = question();
         // 질문은 하루 10개까지라 쓴 때를 옮긴다
         jdbc.update("UPDATE mentor_post SET created_at = ?", MentorStore.utc(Instant.now().minus(Duration.ofDays(2))));
         return again(() -> mentorReports.report(reporter.getId(), Map.of("targetKind", "POST", "targetId", id, "reason", "욕설")));
@@ -141,6 +145,34 @@ class ReportLimitTest {
         }
     }
 
+    /** 글쓴이의 자료를 바꾸는 일이 먼저면 그 일이 끝난 뒤의 글로 접수한다. 사라진 글은 404이고 기록을 남기지 않는다. */
+    @Test void reportsWaitForTheWriterAndReadTheTargetAgain() throws Exception {
+        String post = post(), parent = post(), comment = social.comment(writer.getId(), space, parent, Map.of("body", "댓글")).get("id").toString();
+        String message = UlidGenerator.newUlid(), question = question();
+        var cases = new java.util.LinkedHashMap<Runnable, Runnable>();
+        cases.put(() -> store.delete(space, FeatureType.POST, post, 1), () -> community.report(space, post, REASON));
+        cases.put(() -> store.delete(space, FeatureType.COMMENT, comment, 1), () -> community.reportComment(space, parent, comment, REASON));
+        cases.put(() -> gone.add(message), () -> chat.report("r1", message, new ChatReportController.Report("광고")));
+        cases.put(() -> jdbc.update("DELETE FROM mentor_post WHERE id = ?", question),
+                () -> mentorReports.report(reporter.getId(), Map.of("targetKind", "POST", "targetId", question, "reason", "욕설")));
+        for (var each : cases.entrySet()) {
+            var pool = Executors.newSingleThreadExecutor();
+            try {
+                Future<String> report = new TransactionTemplate(transactionManager).execute(status -> {
+                    jdbc.queryForList("SELECT id FROM users WHERE id = ? FOR UPDATE", writer.getId());
+                    Future<String> started = pool.submit(() -> { signIn(); return fails(ErrorCode.NOT_FOUND, each.getValue()::run); });
+                    try { Thread.sleep(500); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+                    assertFalse(started.isDone(), "글쓴이의 계정 행을 기다린다");
+                    each.getKey().run();
+                    return started;
+                });
+                report.get(20, TimeUnit.SECONDS);
+            } finally { pool.shutdownNow(); }
+            assertEquals(0, filed());
+        }
+    }
+
+    private String question() { return content.create(writer.getId(), Map.of("kind", "QUESTION", "title", "질문", "body", "본문", "topic", "면접", "jobGroup", "개발")).get("id").toString(); }
     private String post() { return social.createPost(writer.getId(), space, FeatureType.POST, Map.of("body", "글")).get("id").toString(); }
     private static Runnable again(Runnable report) { report.run(); return report; }
     private long filed() { return store.all(reporter.getId(), FeatureType.MODERATION).size() + jdbc.queryForObject("SELECT COUNT(*) FROM mentor_report", Long.class); }
