@@ -74,7 +74,9 @@ function showToday(force) {
   const box = scroller.value
   if (!box || (!force && box.scrollLeft !== placed)) return
   const head = box.querySelector('.week-day-head.today')
-  box.scrollLeft = head ? Math.max(0, head.offsetLeft - head.parentElement.offsetLeft + head.offsetWidth - box.clientWidth) : 0
+  // 오늘 열의 오른쪽 끝을 맞춘다. 열이 상자보다 넓으면 왼쪽 끝을 맞춘다
+  const left = head ? head.offsetLeft - head.parentElement.offsetLeft : 0
+  box.scrollLeft = head ? Math.max(0, Math.min(left, left + head.offsetWidth - box.clientWidth)) : 0
   placed = box.scrollLeft
 }
 onMounted(() => showToday(true))

@@ -335,6 +335,11 @@ test('주간: 이번 주를 열면 오늘 열이 보이게 가로 위치만 맞�
   const { useRecording } = await load('features/recording/useRecording.js')
   await useRecording().refresh(); await tick()
   assert.equal(box.scrollLeft, 10)
+  // 상자보다 넓은 열은 왼쪽 끝이 보인다
+  head.offsetWidth = 500
+  date.shift('week', 1); await tick()
+  date.shift('week', -1); await tick()
+  assert.equal(box.scrollLeft, 900 - 24)
 })
 
 test('주간: 기록이 끝나거나 바뀌면 옆 카드 둘을 다시 읽고, 처음 읽을 때와 진행 중일 때는 한 번만 읽는다(IMP-110 ②)', async () => {
