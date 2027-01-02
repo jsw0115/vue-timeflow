@@ -5503,6 +5503,187 @@
         "x-test-evidence": "verification.md"
       }
     },
+    "/api/admin/users/{id}/recovery-check": {
+      "get": {
+        "operationId": "AdminController_get__api_admin_users__id__recovery_check",
+        "tags": [
+          "AdminController"
+        ],
+        "summary": "GET /api/admin/users/{id}/recovery-check",
+        "description": "비밀번호를 잃은 사람이 본인인지 견줄 자료다. 최고 관리자만 보고, 볼 때마다 감사 로그(RECOVERY_CHECK)에 남는다. 마지막 로그인(lastLoginAt)과 로그인 목록(sessions, 끝난 로그인도 정리 전까지 있음, 최근에 쓴 순서)이며 접속 주소는 없다. 2단계 인증을 초기화한 지 72시간이 지나지 않았으면 blockedUntil에 발급할 수 있는 시각이 있고, 아니면 null이다. 자기 계정, 관리자, 삭제했거나 탈퇴로 닫힌 계정은 409다. 정지한 계정은 볼 수 있다. 2단계 인증을 켠 서버면 확인은 8시간 안의 것이어야 한다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "lastLoginAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "sessions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "client": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "platform": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "signedInAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "lastSeenAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "client",
+                              "platform",
+                              "signedInAt",
+                              "lastSeenAt"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 500
+                        },
+                        "blockedUntil": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "lastLoginAt",
+                        "sessions",
+                        "blockedUntil"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "AdminController.java",
+        "x-admin-required": true,
+        "x-test-evidence": "verification.md"
+      }
+    },
     "/api/admin/users/{id}/roles": {
       "put": {
         "operationId": "AdminController_put__api_admin_users__id__roles",
@@ -5614,6 +5795,170 @@
           },
           "403": {
             "description": "역할·회원 권한 부족.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "없음·타인 리소스·만료.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "버전·현재 상태 충돌.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-implementation-status": "서비스 연결 · 검증 범위 별도",
+        "x-source": "AdminController.java",
+        "x-admin-required": true,
+        "x-test-evidence": "verification.md"
+      }
+    },
+    "/api/admin/users/{id}/temporary-password": {
+      "post": {
+        "operationId": "AdminController_post__api_admin_users__id__temporary_password",
+        "tags": [
+          "AdminController"
+        ],
+        "summary": "POST /api/admin/users/{id}/temporary-password",
+        "description": "최고 관리자가 한 번 쓰는 임시 비밀번호를 발급한다. 원문은 이 응답에만 있고 Cache-Control은 no-store다. 24시간 동안 쓸 수 있고(expiresAt), 다시 발급하면 앞의 것은 통하지 않는다. 그 계정의 모든 로그인을 끊고 알림함에 알린다. 원래 비밀번호는 그대로 통하고, 원래 비밀번호로 로그인하면 임시 비밀번호가 지워진다. discardPassword가 true면 기존 비밀번호와 재설정 코드를 못 쓰게 한다. 정지한 계정은 unsuspend와 discardPassword를 함께 true로 보내야 하고, 다른 조합은 400이다. 자기 계정, 관리자, 삭제했거나 탈퇴로 닫힌 계정, unsuspend 없는 정지 계정, 2단계 인증을 초기화한 지 72시간이 지나지 않은 계정은 409다. 2단계 인증을 켠 서버면 확인은 10분 안의 것이어야 한다. currentPassword는 요청하는 관리자의 현재 비밀번호다. 틀리면 400이고 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "currentPassword": {
+                    "type": "string",
+                    "maxLength": 72
+                  },
+                  "discardPassword": {
+                    "type": "boolean",
+                    "description": "기존 비밀번호와 재설정 코드를 못 쓰게 한다. 기본은 false다."
+                  },
+                  "unsuspend": {
+                    "type": "boolean",
+                    "description": "정지한 계정에만, discardPassword와 함께만 true로 보낸다."
+                  }
+                },
+                "required": [
+                  "currentPassword"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "temporaryPassword": {
+                          "type": "string",
+                          "pattern": "^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "temporaryPassword",
+                        "expiresAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "입력 검증 오류.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증 필요 또는 폐기된 토큰.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "역할 부족 또는 비밀번호를 여러 번 틀려 잠김.",
             "content": {
               "application/json": {
                 "schema": {

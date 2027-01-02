@@ -99,6 +99,17 @@ test('재설정 코드는 로그인해서 받고, 재설정은 토큰 없이 부
   assert.ok(!temporary.responses['429'])
 })
 
+test('임시 비밀번호 발급과 확인 자료는 관리자 경로이고 정한 칸만 있다', () => {
+  const check = '/api/admin/users/{id}/recovery-check', issue = '/api/admin/users/{id}/temporary-password'
+  assert.deepEqual(data(check, 'get').required, ['lastLoginAt', 'sessions', 'blockedUntil'])
+  assert.deepEqual(Object.keys(data(check, 'get').properties.sessions.items.properties), ['client', 'platform', 'signedInAt', 'lastSeenAt'])
+  assert.deepEqual(data(issue, 'post').required, ['temporaryPassword', 'expiresAt'])
+  const body = api.paths[issue].post.requestBody.content['application/json'].schema
+  assert.deepEqual(body.required, ['currentPassword'])
+  assert.deepEqual(Object.keys(body.properties), ['currentPassword', 'discardPassword', 'unsuspend'])
+  for (const status of ['400', '403', '404', '409', '428']) { assert.ok(statuses(issue, 'post').includes(status), status); assert.ok(statuses(check, 'get').includes(status), status) }
+})
+
 test('로그인 응답은 관리자 확인 단계를, 2단계 요청은 본문과 응답 필드를 적는다', () => {
   assert.ok(api.paths['/api/auth/login'].post.responses['429'])
   const login = api.components.schemas.LoginResponse.properties

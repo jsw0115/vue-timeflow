@@ -487,6 +487,18 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
+## GET /api/admin/users/{id}/recovery-check
+
+인증은 JWT + ADMIN이며 소스는 AdminController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+비밀번호를 잃은 사람이 본인인지 견줄 자료다. 최고 관리자만 보고, 볼 때마다 감사 로그(RECOVERY_CHECK)에 남는다. 마지막 로그인(lastLoginAt)과 로그인 목록(sessions, 끝난 로그인도 정리 전까지 있음, 최근에 쓴 순서)이며 접속 주소는 없다. 2단계 인증을 초기화한 지 72시간이 지나지 않았으면 blockedUntil에 발급할 수 있는 시각이 있고, 아니면 null이다. 자기 계정, 관리자, 삭제했거나 탈퇴로 닫힌 계정은 409다. 정지한 계정은 볼 수 있다. 2단계 인증을 켠 서버면 확인은 8시간 안의 것이어야 한다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
 ## PUT /api/admin/users/{id}/roles
 
 인증은 JWT + ADMIN이며 소스는 AdminController.java다. 성공 HTTP는 200다.
@@ -501,6 +513,24 @@ JSON 최대 깊이 8, 객체 100필드, 배열 500항목, 저장 크기 128 KiB.
 | currentPassword | string | 예 | 길이 ≤ 72 |
 
 최고 관리자만 바꾼다. 바꾼 뒤의 관리자 역할 전체를 보낸다. 선배·채용 파트너(MENTOR·RECRUITER)는 아직 줄 수 없다. 자기 최고 관리자는 뺄 수 없다. 바꾸면 그 계정의 로그인을 모두 끊는다(S1). 관리자 역할을 모두 빼도 인증 앱 등록은 남는다. 2단계 인증을 끈 서버에서는 인증 앱을 등록한 일반 사용자에게 관리자 역할을 줄 수 없다(409). 역할을 더하든 빼든 currentPassword(요청하는 관리자의 현재 비밀번호)가 필수다(DEC-191, 2단계 인증 설정과 무관). 받은 그대로(앞뒤 공백도 자르지 않고) 비교하고, 틀리면 400이며 아무것도 바뀌지 않는다. 확인 실패는 비밀번호 변경·탈퇴 신청·인증 앱 바꾸기·복구 코드 재발급·계정 만들기·계정 삭제·관리자 계정 복구·2단계 인증 초기화와 함께 계정별로 세어 5번이면 15분 403(잠김)이다. 로그아웃한 로그인의 토큰은 401이다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/admin/users/{id}/temporary-password
+
+인증은 JWT + ADMIN이며 소스는 AdminController.java다. 성공 HTTP는 200다.
+
+| 위치 | 이름 | 타입 | 필수 | 기본값 |
+|---|---|---|---|---|
+| path | id | String | 예 | 없음 |
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| currentPassword | string | 예 | 길이 ≤ 72 |
+| discardPassword | boolean | 아니오 | 기존 비밀번호와 재설정 코드를 못 쓰게 한다. 기본은 false다. |
+| unsuspend | boolean | 아니오 | 정지한 계정에만, discardPassword와 함께만 true로 보낸다. |
+
+최고 관리자가 한 번 쓰는 임시 비밀번호를 발급한다. 원문은 이 응답에만 있고 Cache-Control은 no-store다. 24시간 동안 쓸 수 있고(expiresAt), 다시 발급하면 앞의 것은 통하지 않는다. 그 계정의 모든 로그인을 끊고 알림함에 알린다. 원래 비밀번호는 그대로 통하고, 원래 비밀번호로 로그인하면 임시 비밀번호가 지워진다. discardPassword가 true면 기존 비밀번호와 재설정 코드를 못 쓰게 한다. 정지한 계정은 unsuspend와 discardPassword를 함께 true로 보내야 하고, 다른 조합은 400이다. 자기 계정, 관리자, 삭제했거나 탈퇴로 닫힌 계정, unsuspend 없는 정지 계정, 2단계 인증을 초기화한 지 72시간이 지나지 않은 계정은 409다. 2단계 인증을 켠 서버면 확인은 10분 안의 것이어야 한다. currentPassword는 요청하는 관리자의 현재 비밀번호다. 틀리면 400이고 다른 비밀번호 확인과 함께 세어 5번이면 15분 403(잠김)이다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

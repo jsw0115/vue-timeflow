@@ -1058,7 +1058,8 @@ class AdminTwoFactorHttpTest {
                 new Change(new Route(HttpMethod.PUT, user), Map.of("status", "SUSPENDED"), 200),
                 new Change(new Route(HttpMethod.PUT, user), DELETE, 200),
                 new Change(new Route(HttpMethod.PUT, user + "/roles"), Map.of("roles", List.of("ADMIN_OPS"), "currentPassword", PASSWORD), 200),
-                new Change(new Route(HttpMethod.POST, user + "/force-logout"), null, 200));
+                new Change(new Route(HttpMethod.POST, user + "/force-logout"), null, 200),
+                new Change(new Route(HttpMethod.POST, user + "/temporary-password"), Map.of("currentPassword", PASSWORD), 200));
     }
     private Reply send(Change change, String access) throws Exception { return call(change.route().method(), change.route().path(), access, change.body(), null); }
     /** 계정 변경이 남기는 것: 대상 계정 행과 살아 있는 로그인, 계정 수, 역할 행, 감사 기록. */

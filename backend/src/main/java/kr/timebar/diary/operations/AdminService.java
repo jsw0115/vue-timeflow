@@ -21,12 +21,15 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 @Service
 @Transactional
 public class AdminService {
     private static final AccountRole OPS = AccountRole.ADMIN_OPS, REVIEW = AccountRole.ADMIN_MENTOR_REVIEW, CONTENT = AccountRole.ADMIN_CONTENT, SYSTEM = AccountRole.ADMIN_SYSTEM;
+    /** 임시 비밀번호의 유효 시간과, 2단계 인증 초기화와 임시 비밀번호 발급 사이의 간격(DEC-344·347). */
+    private static final Duration TEMPORARY_TTL = Duration.ofHours(24), RECOVERY_GAP = Duration.ofHours(72);
     private final UserRepository users;
     private final FeatureStore store;
     private final RefreshTokenRepository tokens;
@@ -40,10 +43,13 @@ public class AdminService {
     private final MeterRegistry meters;
     private final SocialService social;
     private final SupportScreenshots screenshots;
+    private final AuthService auth;
+    private final LoginSessionStore logins;
+    private final AccountRecoveryStore recovery;
     /** 계정 만들기의 트랜잭션을 프록시로 부른다(AuthService.signup과 같다). */
     @Autowired @Lazy private AdminService self;
-    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, AdminTwoFactorProperties twoFactorSwitch, SettingsService settings, MentorStore mentors, MeterRegistry meters, SocialService social, SupportScreenshots screenshots) {
-        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.twoFactorSwitch = twoFactorSwitch; this.settings = settings; this.mentors = mentors; this.meters = meters; this.social = social; this.screenshots = screenshots;
+    public AdminService(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, PasswordEncoder encoder, PasswordPolicy passwords, UserRoleStore roles, AdminTwoFactorStore twoFactor, AdminTwoFactorProperties twoFactorSwitch, SettingsService settings, MentorStore mentors, MeterRegistry meters, SocialService social, SupportScreenshots screenshots, AuthService auth, LoginSessionStore logins, AccountRecoveryStore recovery) {
+        this.users = users; this.store = store; this.tokens = tokens; this.encoder = encoder; this.passwords = passwords; this.roles = roles; this.twoFactor = twoFactor; this.twoFactorSwitch = twoFactorSwitch; this.settings = settings; this.mentors = mentors; this.meters = meters; this.social = social; this.screenshots = screenshots; this.auth = auth; this.logins = logins; this.recovery = recovery;
     }
     /** 관리자 역할이 하나라도 있는 활성 계정인지 확인한다(관리자 창 입장·통계). */
     public void requireAdmin() {
@@ -202,8 +208,75 @@ public class AdminService {
         if (account.getRole() != UserRole.ADMIN && !twoFactor.registered(id)) throw new ApiException(ErrorCode.CONFLICT, "인증 앱을 등록하지 않은 계정이에요.");
         return account;
     }
+    /** 비밀번호를 잃은 사람이 본인인지 견줄 자료(DEC-345). 끝난 로그인도 정리 전까지 들어 있고, 볼 때마다 감사 로그에 남긴다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public Map<String,Object> recoveryCheck(String id) {
+        var account = lockedWithActor(id, false).get(id);
+        require(); requireRecoverable(account);
+        audit("RECOVERY_CHECK", id, Map.of());
+        var result = new LinkedHashMap<String,Object>();
+        // recordLogin은 서버 시간대의 시각을, login_session은 UTC를 적는다
+        result.put("lastLoginAt", account.getLastLoginUtc() == null ? null : account.getLastLoginUtc().atZone(ZoneId.systemDefault()).toInstant());
+        result.put("sessions", logins.byFamily(id).values().stream()
+            .sorted(Comparator.comparing(LoginSessionStore.Row::lastSeenUtc, Comparator.nullsLast(Comparator.reverseOrder())))
+            .map(login -> {
+                var row = new LinkedHashMap<String,Object>();
+                row.put("client", login.client()); row.put("platform", login.platform());
+                row.put("signedInAt", SettingsService.instant(login.createdUtc())); row.put("lastSeenAt", SettingsService.instant(login.lastSeenUtc()));
+                return row;
+            }).toList());
+        result.put("blockedUntil", blockedUntil(recovery.find(id).twoFactorResetUtc()));
+        return result;
+    }
     /**
-     * 계정을 만들거나 역할을 바꾸거나 계정을 삭제하거나 관리자 계정을 다시 살리기 전에 요청하는 관리자의 현재 비밀번호를 확인한다(DEC-191·194·420). 틀린 횟수는 비밀번호를 확인하는 다른 작업과 함께 센다.
+     * 한 번 쓰는 임시 비밀번호를 발급하고 모든 로그인을 끊는다(DEC-344). 원문은 이 응답에만 있다.
+     * 원래 비밀번호와 재설정 코드는 그대로 두고, discardPassword면 둘 다 못 쓰게 한다. 정지한 계정은 unsuspend와 discardPassword를 함께 보내야 한다.
+     */
+    // createAccount와 같다. 첫 쓰기(changeAdminState) 뒤에는 ApiException을 던지지 않는다
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
+    public Map<String,Object> issueTemporaryPassword(String id, Map<String,Object> body) {
+        var locked = lockedWithActor(id, false); var account = locked.get(id); var actor = locked.get(CurrentUser.id());
+        require(); FeatureInput.keys(body, Set.of("currentPassword", "discardPassword", "unsuspend"));
+        boolean discard = flag(body, "discardPassword"), unsuspend = flag(body, "unsuspend"), suspended = account.getStatus() == UserStatus.SUSPENDED;
+        if (unsuspend && !(suspended && discard)) FeatureInput.fail("정지 해제는 정지한 계정에, 기존 비밀번호 폐기와 함께만 할 수 있어요.");
+        requireRecoverable(account);
+        if (suspended && !unsuspend) throw new ApiException(ErrorCode.CONFLICT, "정지한 계정이에요. 정지를 풀면서 발급해 주세요.");
+        requireRecoveryGap(actor, recovery.find(id).twoFactorResetUtc());
+        confirmPassword(actor, body, "임시 비밀번호 발급");
+        if (unsuspend) account.changeAdminState(account.getRole(), UserStatus.ACTIVE);
+        if (discard) auth.changePassword(account, UUID.randomUUID().toString()); // 아무도 모르는 값. 임시 비밀번호도 비우므로 발급보다 먼저 한다
+        else { account.invalidateSessions(); revoke(account); }
+        var expires = LocalDateTime.now(ZoneOffset.UTC).plus(TEMPORARY_TTL);
+        String temporary = recovery.issueTemporary(id, expires);
+        social.notify(id, "보안", "운영자가 임시 비밀번호를 발급했어요. 요청한 적이 없으면 운영자에게 알려 주세요.", "/settings/security");
+        audit("TEMP_PASSWORD_ISSUE", id, Map.of("discardPassword", discard, "unsuspend", unsuspend));
+        return Map.of("temporaryPassword", temporary, "expiresAt", SettingsService.instant(expires));
+    }
+    /** 임시 비밀번호의 대상인지. 관리자는 역할을 먼저 빼고 발급한다(DEC-347). */
+    private void requireRecoverable(UserEntity account) {
+        if (account.getId().equals(CurrentUser.id())) throw new ApiException(ErrorCode.CONFLICT, "자신에게는 임시 비밀번호를 발급할 수 없어요.");
+        if (AccountRole.hasAdmin(roles.effective(account))) throw new ApiException(ErrorCode.CONFLICT, "관리자 계정에는 임시 비밀번호를 발급할 수 없어요. 관리자 역할을 먼저 빼 주세요.");
+        if (account.getStatus() == UserStatus.DELETED || account.isClosedByWithdrawal()) throw new ApiException(ErrorCode.CONFLICT, "삭제했거나 탈퇴로 닫힌 계정이에요.");
+    }
+    /** 2단계 인증 초기화와 임시 비밀번호 발급 가운데 앞의 것을 lastUtc에 했을 때 다른 것을 할 수 있는 시각. 지금 할 수 있으면 null이다. */
+    private static Instant blockedUntil(LocalDateTime lastUtc) {
+        if (lastUtc == null) return null;
+        Instant until = SettingsService.instant(lastUtc).plus(RECOVERY_GAP);
+        return until.isAfter(Instant.now()) ? until : null;
+    }
+    private static void requireRecoveryGap(UserEntity actor, LocalDateTime lastUtc) {
+        Instant until = blockedUntil(lastUtc);
+        if (until == null) return;
+        // 분까지만 보이므로 올림한다. 적힌 시각에는 할 수 있어야 한다
+        String time = until.plusSeconds(59).atZone(ZoneId.of(actor.getTimeZone())).format(DateTimeFormatter.ofPattern("M월 d일 HH:mm"));
+        throw new ApiException(ErrorCode.CONFLICT, "2단계 인증 초기화나 임시 비밀번호 발급 뒤 72시간이 지나야 해요. " + time + "부터 할 수 있어요.");
+    }
+    private static boolean flag(Map<String,Object> body, String key) {
+        if (body.get(key) != null && !(body.get(key) instanceof Boolean)) FeatureInput.fail(key + " 값은 true 또는 false입니다.");
+        return Boolean.TRUE.equals(body.get(key));
+    }
+    /**
+     * 계정을 만들거나 역할을 바꾸거나 계정을 삭제하거나 임시 비밀번호를 발급하거나 관리자 계정을 다시 살리기 전에 요청하는 관리자의 현재 비밀번호를 확인한다(DEC-191·194·420). 틀린 횟수는 비밀번호를 확인하는 다른 작업과 함께 센다.
      * 권한을 확인한 뒤, 아무것도 쓰기 전에 부른다. 부르는 쪽은 오류 응답에도 커밋해야(noRollbackFor) 횟수가 남는다.
      */
     private void confirmPassword(UserEntity actor, Map<String,Object> body, String action) {

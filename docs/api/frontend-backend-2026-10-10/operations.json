@@ -1701,6 +1701,88 @@
     "externalBoundary": false
   },
   {
+    "method": "GET",
+    "route": "/api/admin/users/{id}/recovery-check",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "?",
+    "controller": "AdminController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "lastLoginAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "client": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "platform": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "signedInAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "lastSeenAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "client",
+              "platform",
+              "signedInAt",
+              "lastSeenAt"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 500
+        },
+        "blockedUntil": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "lastLoginAt",
+        "sessions",
+        "blockedUntil"
+      ],
+      "additionalProperties": false
+    },
+    "externalBoundary": false
+  },
+  {
     "method": "PUT",
     "route": "/api/admin/users/{id}/roles",
     "parameters": [
@@ -1754,6 +1836,70 @@
     },
     "responseSchema": {
       "$ref": "#/components/schemas/AdminUser"
+    },
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
+    "route": "/api/admin/users/{id}/temporary-password",
+    "parameters": [
+      {
+        "name": "id",
+        "type": "String",
+        "location": "path",
+        "required": true
+      },
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 200,
+    "responseType": "void",
+    "controller": "AdminController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": false,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "currentPassword": {
+          "type": "string",
+          "maxLength": 72
+        },
+        "discardPassword": {
+          "type": "boolean",
+          "description": "기존 비밀번호와 재설정 코드를 못 쓰게 한다. 기본은 false다."
+        },
+        "unsuspend": {
+          "type": "boolean",
+          "description": "정지한 계정에만, discardPassword와 함께만 true로 보낸다."
+        }
+      },
+      "required": [
+        "currentPassword"
+      ],
+      "additionalProperties": false
+    },
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "temporaryPassword": {
+          "type": "string",
+          "pattern": "^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "temporaryPassword",
+        "expiresAt"
+      ],
+      "additionalProperties": false
     },
     "externalBoundary": false
   },
