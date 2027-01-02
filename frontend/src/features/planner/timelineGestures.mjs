@@ -65,7 +65,10 @@ export function useTimelineGestures({ scroller, body, range, find, drop, zoomBy 
 
   const WINDOW = {
     pointermove(event) {
-      if (!grip || grip.cancelled) return
+      if (!grip) return
+      // 버튼을 뗀 채 움직이면 놓기를 못 받은 것이다
+      if (event.buttons === 0) return cancel()
+      if (grip.cancelled) return
       grip.y = event.clientY
       if (!grip.active) {
         if (Math.hypot(event.clientX - grip.x, event.clientY - grip.y0) >= GRAB) activate()
@@ -96,7 +99,10 @@ export function useTimelineGestures({ scroller, body, range, find, drop, zoomBy 
 
   /** 터치로 블록을 누른다. 옮기기만 하고 길이는 시트에서 바꾼다 */
   function hold(event, key) {
-    if (grip || event.touches.length !== 1) return
+    if (event.touches.length !== 1) return
+    // 요소가 사라지면 touchend가 오지 않을 수 있다. 새 손가락 하나는 앞 집기가 끝났다는 뜻이다
+    if (grip?.touch) cancel()
+    if (grip) return
     ignoring = false
     const held = take(key, 'move', event.touches[0])
     if (!held) return

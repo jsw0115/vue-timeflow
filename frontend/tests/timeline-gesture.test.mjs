@@ -300,3 +300,21 @@ test('터치 취소와 두 번째 손가락은 저장 없이 집기를 버린다
   await settle()
   assert.equal(sent.length, 0)
 })
+
+test('놓기 신호 없이 끝난 집기는 남지 않아 다음 끌기를 막지 않는다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const s = await timeline()
+  // 마우스: 버튼을 뗀 채 움직이면(메뉴가 놓기를 가로챈 경우) 집기를 버린다
+  s.block().on.pointerdown(ev({ clientY: Y(9, 30) }))
+  windowOn.pointermove(ev({ clientY: Y(11), buttons: 0 }))
+  assert.equal(windowOn.pointermove, undefined)
+  // 터치: touchend가 오지 않았어도 새로 누르면 새로 집는다
+  s.block().on.touchstart(touch([10, Y(9, 30)]))
+  t.mock.timers.tick(400)
+  s.block().on.touchstart(touch([10, Y(9, 30)]))
+  t.mock.timers.tick(400)
+  s.scroller.on.touchmove(touch([10, Y(10, 30)]))
+  s.scroller.on.touchend(ev({ touches: [] }))
+  await settle()
+  assert.deepEqual(times(), [[DAY, '10:00', '11:00']])
+})
