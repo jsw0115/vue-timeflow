@@ -85,7 +85,7 @@ async function timeline(props) {
   const seen = {}
   const capture = (name) => ({ inheritAttrs: false, setup: (_, { attrs }) => () => { seen[name] = { ...attrs }; return null } })
   const TbButton = { setup: (_, { slots }) => () => h('button', slots.default?.()) }
-  view = await drawn(DT, { date: DAY, fullDay: true, ...props }, { PlanSheet: capture('sheet'), TbToast: capture('toast'), TbButton, RouterLink: capture('link') })
+  view = await drawn(DT, { date: DAY, fullDay: true, ...props }, { PlanSheet: capture('sheet'), TbToast: capture('toast'), TbButton, TbIconButton: { render: () => null }, RouterLink: capture('link') })
   const button = (name) => view.find('button').find((el) => text(el).includes(name) && el.class?.includes('tl-open'))
   return { seen, button, open: async (name) => { button(name).on.click({}); await nextTick() }, notice: () => view.find('div').filter((el) => el.class === 'tl-notice').map(text).join(''), sheet: () => seen.sheet, toast: () => seen.toast }
 }

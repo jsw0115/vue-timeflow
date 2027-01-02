@@ -12,10 +12,12 @@ import { occurrenceLink } from '../../utils/recurrence.mjs'
 import { session } from '../auth/session.js'
 import { apiRequest } from '../auth/apiRequest.js'
 import TbButton from '../../design-system/components/TbButton.vue'
+import TbIconButton from '../../design-system/components/TbIconButton.vue'
 import TbToast from '../../design-system/components/TbToast.vue'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import PlanSheet from './PlanSheet.vue'
 import { createTimelineSaver } from './timelineSave.mjs'
+import { useTimelineGestures } from './timelineGestures.mjs'
 import { dragHandles, isRecurring, toMinutes } from './timelineEdit.mjs'
 
 const props = defineProps({
@@ -243,8 +245,24 @@ const now = computed(() => {
   return { style: { '--tl-now': at * 100 + '%' }, text: String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'), at }
 })
 
+// 확대(DEC-378): 한 시간의 높이. 개인 내용이 없어 이 기기에만 남긴다
+const ZOOMS = [48, 64, 96], ZOOM_KEY = 'timebar.planner.timelineZoom.v1'
+const zoom = ref((() => { try { const saved = Number(localStorage.getItem(ZOOM_KEY)); return ZOOMS.includes(saved) ? saved : 64 } catch { return 64 } })())
+/** clientY(없으면 상자 가운데)의 시각이 같은 자리에 남게 한 단계 바꾼다 */
+async function zoomBy(step, clientY) {
+  const next = ZOOMS[ZOOMS.indexOf(zoom.value) + step], el = scroller.value
+  if (!next || !el) return
+  const y = clientY === undefined ? el.clientHeight / 2 : clientY - el.getBoundingClientRect().top
+  const top = (el.scrollTop + y) * next / zoom.value - y
+  zoom.value = next
+  try { localStorage.setItem(ZOOM_KEY, String(next)) } catch { /* 저장하지 못해도 이번 화면에는 적용된다 */ }
+  await nextTick()
+  el.scrollTop = top
+}
+
 // 처음 열 때와 날짜를 바꿀 때 지금선이 보이는 높이의 1/3 지점에 오게 안쪽을 스크롤한다(매분 옮기지 않는다)
 const scroller = ref(null)
+useTimelineGestures({ scroller, zoomBy })
 async function scrollToNow() {
   await nextTick()
   const el = scroller.value
@@ -256,7 +274,11 @@ watch(() => [props.date, props.fullDay], scrollToNow)
 </script>
 
 <template>
-  <div ref="root" class="tl" :data-filter="filter" :data-full="fullDay ? 'true' : undefined">
+  <div ref="root" class="tl" :data-filter="filter" :data-full="fullDay ? 'true' : undefined" :data-zoom="zoom">
+    <div class="tl-tools">
+      <TbIconButton icon="minus" :label="tr('타임라인 축소')" :aria-disabled="zoom === ZOOMS[0] ? 'true' : undefined" @click="zoomBy(-1)" />
+      <TbIconButton icon="plus" :label="tr('타임라인 확대')" :aria-disabled="zoom === ZOOMS[ZOOMS.length - 1] ? 'true' : undefined" @click="zoomBy(1)" />
+    </div>
     <!-- 레인 머리: 색이 아니라 글자로 두 줄을 가른다. 목록 항목마다 "계획:"·"실제:"로 읽히므로 화면 읽기에서는 숨긴다 -->
     <div class="tl-heads" aria-hidden="true">
       <span v-if="showPlan" class="tl-head"><i class="tl-key tl-key-plan"></i>{{ tr('계획') }}</span>
@@ -288,27 +310,32 @@ watch(() => [props.date, props.fullDay], scrollToNow)
 </template>
 
 <style>
-/* 전역 .timeline·.grid·.plan·.block 규칙(styles.css)이 번지지 않게 tl- 이름만 쓴다. 한 시간 높이는 --sp-32 */
-.tl { display: grid; gap: var(--sp-8); min-width: 0; }
+/* 전역 .timeline·.grid·.plan·.block 규칙(styles.css)이 번지지 않게 tl- 이름만 쓴다. 한 시간 높이는 --tl-hour(48·64·96px) */
+.tl { --tl-hour: calc(var(--sp-32) * 2); display: grid; gap: var(--sp-8); min-width: 0; }
+.tl[data-zoom="48"] { --tl-hour: var(--sp-48); }
+.tl[data-zoom="96"] { --tl-hour: calc(var(--sp-32) * 3); }
+.tl-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); min-width: 0; }
+/* 끝 단계는 포커스를 잃지 않게 disabled 대신 aria-disabled다 */
+.tl-tools [aria-disabled="true"] { color: var(--c-disabled-fg); cursor: not-allowed; }
 .tl-heads { display: flex; gap: var(--sp-8); padding-left: var(--sp-48); color: var(--c-ink); font-size: var(--t-label-size); line-height: var(--t-label-line); font-weight: var(--t-body-strong-weight); }
 .tl-head { display: inline-flex; flex: 1 1 0; align-items: center; gap: var(--sp-8); min-width: 0; }
 .tl-key { flex: none; width: var(--sp-20); height: var(--sp-12); border-radius: var(--r-4); }
 .tl-key-plan { border-width: 1.5px; border-style: dashed; border-color: var(--c-plan); background: var(--c-plan-fill); }
 .tl-key-actual { background: var(--c-ink); }
-/* 하루 전체는 안쪽 스크롤(DESIGN.md 8장 compact: 제한된 내부 스크롤). 기본 보기(15시간)는 스크롤 없이 다 보인다 */
-.tl-scroll { max-height: calc(var(--sp-32) * 15); overflow-y: auto; border-top: 1px solid var(--c-line); border-bottom: 1px solid var(--c-line); }
+/* 눈금이 상자보다 크면 안쪽 스크롤(DESIGN.md 8장 compact: 제한된 내부 스크롤). 상자 높이는 확대와 상관없이 같다 */
+.tl-scroll { max-height: calc(var(--sp-32) * 15); overflow-y: auto; touch-action: pan-x pan-y; border-top: 1px solid var(--c-line); border-bottom: 1px solid var(--c-line); }
 .tl-scroll:focus { outline: 2px solid var(--c-ink); outline-offset: var(--sp-2); }
 .tl-scroll:focus:not(:focus-visible) { outline: none; }
 [data-pointer="mouse"] .tl-scroll:focus { outline: none; }
 [data-theme="contrast"] .tl-scroll:focus-visible { outline-width: calc(var(--sp-2) + 1px); }
 /* 안쪽 z-index(계획 순위 1~99, 지금선 101, 기록 중 글자 102, 포커스 103)가 밖으로 번지지 않게 가둔다 */
-.tl-inner { position: relative; display: flex; height: calc(var(--sp-32) * 15); isolation: isolate; }
-.tl[data-full="true"] .tl-inner { height: calc(var(--sp-32) * 24); }
-.tl-hours { flex: none; display: grid; grid-auto-rows: var(--sp-32); width: var(--sp-48); padding-right: var(--sp-8); color: var(--c-muted); font-size: var(--t-caption-size); line-height: var(--t-caption-line); font-variant-numeric: tabular-nums; text-align: right; }
+.tl-inner { position: relative; display: flex; height: calc(var(--tl-hour) * 15); isolation: isolate; }
+.tl[data-full="true"] .tl-inner { height: calc(var(--tl-hour) * 24); }
+.tl-hours { flex: none; display: grid; grid-auto-rows: var(--tl-hour); width: var(--sp-48); padding-right: var(--sp-8); color: var(--c-muted); font-size: var(--t-caption-size); line-height: var(--t-caption-line); font-variant-numeric: tabular-nums; text-align: right; }
 .tl-body {
   position: relative; flex: 1 1 auto; min-width: 0;
   border-left: 1px solid var(--c-line);
-  background-image: repeating-linear-gradient(to bottom, var(--c-line) 0, var(--c-line) 1px, transparent 1px, transparent var(--sp-32));
+  background-image: repeating-linear-gradient(to bottom, var(--c-line) 0, var(--c-line) 1px, transparent 1px, transparent var(--tl-hour));
 }
 .tl-items { margin: 0; padding: 0; list-style: none; }
 .tl-item {

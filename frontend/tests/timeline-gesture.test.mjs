@@ -1,0 +1,124 @@
+// 타임라인의 확대, 빈 칸·"계획 추가", 마우스·터치 끌기를 검사한다(DEC-376·378). 요소 크기는 흉내 낸 값이다.
+import test, { before, after, afterEach, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { h, nextTick } from 'vue'
+import { drawn, load, render, startSsr, stopSsr } from './helpers/ssr.mjs'
+
+before(startSsr)
+after(stopSsr)
+
+const DAY = '2026-12-18', NEXT = '2026-12-19'
+const DT = 'features/planner/DayTimeline.vue'
+const ZOOM_KEY = 'timebar.planner.timelineZoom.v1'
+const blockRow = (over = {}) => ({ id: 7, version: 1, type: 'TASK', title: '보고서', category: '', date: DAY, startTime: '09:00:00', endTime: '10:00:00', status: 'TODO', note: '메모', ...over })
+const shownBlock = (over) => { const row = blockRow(over); return { id: row.id, title: row.title, date: row.date, startTime: row.startTime.slice(0, 5), endTime: row.endTime.slice(0, 5), category: row.category, item: row } }
+
+const sent = []
+const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve)); await nextTick() }
+let view, windowOn
+
+beforeEach(async () => {
+  localStorage.clear()
+  windowOn = {}
+  globalThis.window = { addEventListener: (name, run) => { windowOn[name] = run }, removeEventListener: (name, run) => { if (windowOn[name] === run) delete windowOn[name] } }
+  globalThis.document = { activeElement: null, body: null, visibilityState: 'visible', addEventListener() {}, removeEventListener() {} }
+  const { session } = await load('features/auth/session.js')
+  sent.length = 0
+  globalThis.fetch = async (url, options = {}) => {
+    const method = options.method ?? 'GET', body = options.body ? JSON.parse(options.body) : null
+    if (method !== 'GET') sent.push(body)
+    const data = method === 'PUT' ? { ...body, version: body.version + 1 } : []
+    return new Response(JSON.stringify({ success: true, data }), { headers: { 'Content-Type': 'application/json' } })
+  }
+  session.accessToken = 'token'
+  session.userId = 'u1'
+})
+afterEach(async () => {
+  view?.app.unmount(); view = null
+  const { session } = await load('features/auth/session.js')
+  session.accessToken = ''; session.userId = ''
+  const { composer } = await load('store/appState.js')
+  composer.value = false
+  delete globalThis.window
+})
+
+const text = (el) => el.text + el.kids.map(text).join('')
+const all = (el) => [el, ...el.kids.flatMap(all)]
+/** DayTimeline을 그리고 눈금 본문과 스크롤 상자에 크기를 준다. 24시간 64px이면 본문은 1536px이다 */
+async function timeline(props = {}) {
+  const seen = { opened: 0 }
+  const capture = (name) => ({ inheritAttrs: false, setup: (_, { attrs }) => () => { seen[name] = attrs; return h('i') } })
+  const button = { setup: (_, { slots }) => () => h('button', slots.default?.()) }
+  const icon = { inheritAttrs: false, setup: (_, { attrs }) => () => h('button', { ...attrs, 'data-icon': attrs.icon }) }
+  view = await drawn(DT, { date: DAY, fullDay: true, blocks: [shownBlock()], ...props }, { PlanSheet: capture('sheet'), TbToast: capture('toast'), TbButton: button, TbIconButton: icon, RouterLink: capture('link') })
+  const byClass = (name) => all(view.root).find((el) => String(el.class ?? '').split(' ').includes(name))
+  const root = byClass('tl'), body = byClass('tl-body'), scroller = byClass('tl-scroll')
+  const zoom = () => Number(root['data-zoom'])
+  const hours = (props.fullDay ?? true) ? 24 : 15
+  Object.assign(scroller, { scrollTop: 0, clientHeight: 2000, getBoundingClientRect: () => ({ top: 0, bottom: 2000, left: 0, width: 400, height: 2000 }) })
+  body.getBoundingClientRect = () => ({ top: -scroller.scrollTop, left: 0, width: 400, height: hours * zoom() })
+  const block = () => byClass('tl-open')
+  const handle = (edge) => byClass('tl-handle-' + edge)
+  const click = (name) => view.find('button').find((el) => el['data-icon'] === name || text(el) === name).on.click({})
+  return { seen, root, body, scroller, byClass, zoom, block, handle, click }
+}
+const ev = (over = {}) => {
+  const e = { button: 0, pointerType: 'mouse', clientX: 10, clientY: 0, prevented: false, preventDefault() { e.prevented = true }, stopPropagation() {}, target: { closest: () => null }, ...over }
+  return e
+}
+const Y = (hour, minute = 0) => (hour * 60 + minute) / 60 * 64
+/** 마우스로 el을 from에서 to까지 끈다. release를 끄면 놓지 않는다 */
+async function drag(el, from, to, { release = true } = {}) {
+  el.on.pointerdown(ev({ clientY: from }))
+  windowOn.pointermove?.(ev({ clientY: to }))
+  await nextTick()
+  if (release) { windowOn.pointerup?.(ev({ clientY: to })); await settle() }
+}
+const times = () => sent.map((body) => [body.date, body.startTime, body.endTime])
+
+test('확대는 기본 64이고 모르는 저장값도 64다. 끝 단계 버튼은 비활성이고 고른 단계는 기기에 남는다', async () => {
+  localStorage.setItem(ZOOM_KEY, '77')
+  const s = await timeline()
+  const minus = () => view.find('button').find((el) => el['data-icon'] === 'minus')
+  const plus = () => view.find('button').find((el) => el['data-icon'] === 'plus')
+  assert.equal(s.zoom(), 64)
+  s.click('plus'); await nextTick()
+  assert.deepEqual([s.zoom(), localStorage.getItem(ZOOM_KEY), plus()['aria-disabled']], [96, '96', 'true'])
+  s.click('plus'); await nextTick()
+  assert.equal(s.zoom(), 96)
+  s.click('minus'); await nextTick(); s.click('minus'); await nextTick()
+  assert.deepEqual([s.zoom(), minus()['aria-disabled'], plus()['aria-disabled']], [48, 'true', undefined])
+})
+
+test('버튼 확대는 상자 가운데의 시각을, Ctrl+휠은 포인터의 시각을 같은 자리에 남기고 휠은 200ms에 한 단계다', async () => {
+  const s = await timeline()
+  s.scroller.clientHeight = 480; s.scroller.scrollTop = 400
+  s.click('plus'); await settle()
+  assert.equal(s.scroller.scrollTop, (400 + 240) * 1.5 - 240)
+  s.click('minus'); await settle()
+  assert.equal(s.scroller.scrollTop, 400)
+
+  const plain = ev({ deltaY: -100, timeStamp: 1000 })
+  s.scroller.on.wheel(plain); await settle()
+  assert.deepEqual([s.zoom(), plain.prevented], [64, false])
+  const wheel = ev({ ctrlKey: true, deltaY: 100, clientY: 100, timeStamp: 1000 })
+  s.scroller.on.wheel(wheel); await settle()
+  assert.deepEqual([s.zoom(), wheel.prevented, s.scroller.scrollTop], [48, true, (400 + 100) * 0.75 - 100])
+  s.scroller.on.wheel(ev({ ctrlKey: true, deltaY: -100, timeStamp: 1100 })); await settle()
+  assert.equal(s.zoom(), 48)
+  s.scroller.on.wheel(ev({ ctrlKey: true, deltaY: -100, timeStamp: 1300 })); await settle()
+  assert.equal(s.zoom(), 64)
+})
+
+const touch = (...points) => ev({ touches: points.map(([clientX, clientY]) => ({ clientX, clientY })) })
+
+test('두 손가락을 1.25배 벌리면 한 단계 확대하고 0.8배로 모으면 축소한다', async () => {
+  const s = await timeline()
+  s.scroller.on.touchstart(touch([100, 100], [100, 200]))
+  const apart = touch([100, 100], [100, 230])
+  s.scroller.on.touchmove(apart); await settle()
+  assert.deepEqual([s.zoom(), apart.prevented], [96, true])
+  s.scroller.on.touchmove(touch([100, 100], [100, 200])); await settle()
+  assert.equal(s.zoom(), 64)
+  s.scroller.on.touchend(touch())
+})
