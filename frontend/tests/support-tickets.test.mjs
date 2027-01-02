@@ -58,3 +58,10 @@ test('쓰는 곳이 없던 시연 문의 목록과 상태는 관리자 저장소
   const names = Object.keys(await import('../src/store/adminOps.js'))
   assert.deepEqual(['tickets', 'CS_STATES', 'replyTicket', 'setTicketState', 'csMetrics'].filter((name) => names.includes(name)), [])
 })
+
+test('보내는 동안 문의 단추는 disabled가 아니라 진행 상태라 포커스가 남고, 다시 눌러도 보내지 않는다', () => {
+  const view = readFileSync(new URL('../src/views/settings/SettingsSupportView.vue', import.meta.url), 'utf8')
+  assert.match(view, /<TbButton type="submit" variant="primary" :loading="sending" :disabled="!sending && !canSend">/)
+  assert.match(view, /async function submit\(\) \{\s*if \(!canSend\.value\) return/)
+  assert.match(view, /const canSend = computed\(\(\) => [^\n]*!sending\.value/)
+})

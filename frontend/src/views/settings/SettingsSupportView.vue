@@ -2,6 +2,7 @@
 // 고객지원. 로그인하면 1:1 문의를 서버(/api/support/tickets)에 남기고 내 문의의 처리 상태와 답변을 본다(PR-10 UF-117).
 import OperatorContact from '../../components/OperatorContact.vue'
 import KeptNotice from '../../components/KeptNotice.vue'
+import TbButton from '../../design-system/components/TbButton.vue'
 import { tr } from '../../store/locale'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { session } from '../../features/auth/session.js'
@@ -259,7 +260,7 @@ const sorted = computed(() => [...tickets.value].sort((a, b) => String(b.created
         <p class="form-note">{{ tr('문의 내용은 운영 관리자만 볼 수 있어요. 비밀번호나 결제 카드 번호는 적지 마세요.') }}</p>
         <div class="support-actions">
           <button type="button" class="button-secondary" @click="writing = false">{{ tr('취소') }}</button>
-          <button type="submit" class="primary" :disabled="!canSend" :aria-busy="sending ? 'true' : undefined">{{ sending ? tr('보내는 중') : tr('문의 보내기') }}</button>
+          <TbButton type="submit" variant="primary" :loading="sending" :disabled="!sending && !canSend">{{ sending ? tr('보내는 중') : tr('문의 보내기') }}</TbButton>
         </div>
       </form>
       <p v-if="send.message" class="input-field-help" role="status" :data-state="send.state === 'failed' ? 'error' : 'success'">{{ tr(send.message) }}</p>
