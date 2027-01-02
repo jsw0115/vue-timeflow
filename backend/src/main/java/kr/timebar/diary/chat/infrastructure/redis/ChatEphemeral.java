@@ -36,6 +36,11 @@ public class ChatEphemeral {
                 redis.convertAndSend(ChatConfiguration.CHANNEL,mapper.writeValueAsString(new Signal(room,"TYPING",user)));
         } catch(Exception ignored) { /* Typing is transient, never a reason to reject a saved message. */ }
     }
+    /** 같이 하기 명단이 바뀌었다는 신호. 누가 바뀌었는지는 싣지 않는다. */
+    public void focus(String room) {
+        try { redis.convertAndSend(ChatConfiguration.CHANNEL,mapper.writeValueAsString(new Signal(room,"FOCUS",null))); }
+        catch(Exception ignored) { /* 신호가 없어도 화면이 주기적으로 다시 읽는다. */ }
+    }
     public void presence(String user,String client,boolean active) {
         long now=System.currentTimeMillis();
         redis.execute(PRESENCE,List.of("timeflow:chat:presence:"+user),Long.toString(now),Long.toString(now+35000),active?"1":"0",client);
