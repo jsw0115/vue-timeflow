@@ -1,7 +1,7 @@
 // 타임라인의 확대, 빈 칸·"계획 추가", 마우스·터치 끌기를 검사한다(DEC-376·378). 요소 크기는 흉내 낸 값이다.
 import test, { before, after, afterEach, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { h, nextTick } from 'vue'
+import { h, nextTick, watch } from 'vue'
 import { drawn, load, render, startSsr, stopSsr } from './helpers/ssr.mjs'
 
 before(startSsr)
@@ -317,4 +317,60 @@ test('놓기 신호 없이 끝난 집기는 남지 않아 다음 끌기를 막�
   s.scroller.on.touchend(ev({ touches: [] }))
   await settle()
   assert.deepEqual(times(), [[DAY, '10:00', '11:00']])
+})
+
+test('끄는 중에 불러오는 중이 되면 저장하지 않고, 놓을 때의 누름도 시트나 창을 열지 않는다', async (t) => {
+  const { composer } = await load('store/appState.js')
+  const s = await timeline()
+  const block = s.block()
+  await drag(block, Y(9, 30), Y(12), { release: false })
+  view.app._instance.props.loading = true; await nextTick()
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  windowOn.pointerup?.(ev({ clientY: Y(12) }))
+  block.on.click(ev())
+  s.body.on.click(ev({ clientY: Y(12) }))
+  await settle()
+  assert.deepEqual([sent.length, s.seen.sheet.open, composer.value], [0, false, false])
+
+  view.app._instance.props.loading = false; await nextTick()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  s.block().on.touchstart(touch([10, Y(9, 30)]))
+  t.mock.timers.tick(400)
+  view.app._instance.props.loading = true; await nextTick()
+  const end = ev({ touches: [] })
+  s.scroller.on.touchend(end)
+  assert.deepEqual([end.prevented, sent.length], [true, 0])
+})
+
+test('자정 너머로 옮긴 일정은 되돌리는 동안에도 저장 중으로 보이고 새 키의 블록에 포커스가 간다', async () => {
+  const { dayBoundary } = await load('features/records/dayBoundary.mjs')
+  const { eventStore } = await load('store/appState.js')
+  const row = { id: 5, version: 1, title: '점검', startDate: DAY, startTime: '22:00', endDate: DAY, endTime: '23:00' }
+  let hold = null
+  globalThis.fetch = async (url, options = {}) => {
+    const body = options.body ? JSON.parse(options.body) : null
+    if (options.method === 'PUT') { sent.push(body); await hold; Object.assign(row, body, { version: row.version + 1 }) }
+    const data = options.method === 'PUT' ? { ...row } : String(url).startsWith('/api/schedules') ? { items: [{ ...row }], total: 1 } : []
+    return new Response(JSON.stringify({ success: true, data }), { headers: { 'Content-Type': 'application/json' } })
+  }
+  const shown = () => [{ ...row, sourceId: 5, occurrenceKey: '5:' + row.startDate, date: row.startDate + ' ' + row.startTime }]
+  dayBoundary.state.startHour = 4
+  try {
+    await eventStore.reload()
+    const s = await timeline({ blocks: [], events: shown() })
+    const y = (hour) => (hour - 4) * 64
+    // 부모처럼 목록이 바뀌면 새 회차 키의 행을 내려준다
+    const stop = watch(eventStore.list, () => { view.app._instance.props.events = shown() }, { deep: true, flush: 'sync' })
+    await drag(s.block(), y(22), y(25))
+    assert.ok(document.activeElement === s.block(), '옮긴 블록에 포커스')
+    assert.deepEqual(sent.map((b) => [b.startDate, b.startTime, b.endDate, b.endTime]), [[NEXT, '01:00', NEXT, '02:00']])
+    let release; hold = new Promise((resolve) => { release = resolve })
+    const undone = s.seen.toast.onAction(); await nextTick()
+    assert.match(text(s.block()), /저장 중/)
+    assert.match(text(s.block()), /점검/)
+    release(); await undone; await settle()
+    stop()
+    assert.ok(document.activeElement === s.block(), '되돌린 블록에 포커스')
+    assert.deepEqual([sent.at(-1).startDate, sent.at(-1).startTime], [DAY, '22:00'])
+  } finally { dayBoundary.state.startHour = 0 }
 })

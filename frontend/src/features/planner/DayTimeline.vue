@@ -170,6 +170,7 @@ const saver = createTimelineSaver({
   nowWall: () => new Date(wallClock(Date.now(), dayBoundary.state.timeZone)).toISOString().slice(0, 16),
 })
 const FAILURE = { conflict: '다른 곳에서 먼저 바뀌었어요. 최신 내용을 보여요.', unread: '최신 내용을 불러오지 못했어요', gone: '이미 지워졌어요', missing: '이 날짜에 없어요', unconfirmed: '저장됐는지 확인하지 못했어요' }
+const keyOf = (id) => [...plans.value.values()].find((p) => p.id === id)?.key
 /** 저장(또는 되돌리기) 한 번. 결과를 토스트·시트·타임라인 위 안내 가운데 한 곳에 보인다. */
 async function keep(target, next, job) {
   const { lock, key, title, startTime, endTime } = target, owner = session.userId, date = props.date
@@ -187,7 +188,9 @@ async function keep(target, next, job) {
     const message = owner ? tr('{title}: {date} {from}–{to}로 바꿨어요', { title, date: day, from: next.startTime, to: next.endTime }) : tr('이 브라우저에 저장했어요')
     // 날짜를 옮긴 저장(끌기)은 되돌릴 때 날짜도 돌린다
     const back = { ...(next.startDate && { startDate: target.startDate, endDate: target.endDate }), startTime, endTime }
-    toast.value = { lock, message, undo: result.undo && (() => keep({ ...target, startDate: day, endDate: next.endDate ?? target.endDate, startTime: next.startTime, endTime: next.endTime }, back, result.undo)) }
+    const moved = { ...target, startDate: day, endDate: next.endDate ?? target.endDate, startTime: next.startTime, endTime: next.endTime }
+    // 일정의 키에는 날짜가 있어, 되돌릴 때의 키는 그때 찾는다
+    toast.value = { lock, message, undo: result.undo && (() => keep({ ...moved, key: keyOf(target.id) ?? key }, back, result.undo)) }
     // 날짜를 옮겨 보고 있으면 포커스를 건드리지 않는다
     if (props.date !== date || openKey.value) return
     await nextTick()
@@ -195,7 +198,7 @@ async function keep(target, next, job) {
     const at = document.activeElement
     if (!closedSheet && at && at !== document.body && !(root.value?.contains(at) && !at.closest?.('.tb-toast'))) return
     // 날짜가 바뀌면 일정의 키도 바뀌므로 원본 ID로 지금 키를 찾는다
-    const shown = [...plans.value.values()].find((p) => p.id === target.id)?.key ?? key
+    const shown = keyOf(target.id) ?? key
     ;(root.value?.querySelector(`[data-key="${shown}"]`) ?? scroller.value)?.focus()
     return
   }
@@ -231,8 +234,8 @@ function drop(held, span) {
 }
 const body = ref(null)
 const scroller = ref(null)
-const { preview, grab, hold, contextmenu, cancel: cancelDrag, ignores } = useTimelineGestures({ scroller, body, range: viewRange, find: dragInfo, drop, zoomBy })
-watch(() => [props.date, props.loading, props.fullDay, session.userId], cancelDrag)
+const { preview, grab, hold, contextmenu, abandon, ignores } = useTimelineGestures({ scroller, body, range: viewRange, find: dragInfo, drop, zoomBy })
+watch(() => [props.date, props.loading, props.fullDay, session.userId], abandon)
 /** 블록마다 끌 수 있는 것. 손잡이는 보이는 높이가 24px 이상일 때만 둔다 */
 const handles = computed(() => new Map(items.value.flatMap((item) => {
   const info = dragInfo(item.key)

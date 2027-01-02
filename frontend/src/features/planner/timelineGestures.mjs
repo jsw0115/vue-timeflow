@@ -49,6 +49,12 @@ export function useTimelineGestures({ scroller, body, range, find, drop, zoomBy 
     halt()
     grip = null
   }
+  /** 누르고 있는 채로 그만둔다. 놓을 때의 click까지 버려야 해서 손을 뗄 때까지 남겨 둔다 */
+  function abandon() {
+    if (!grip?.active) return cancel()
+    grip.cancelled = true
+    halt()
+  }
   function release(point) {
     if (!grip) return
     const { active, cancelled, plan, base } = grip
@@ -79,13 +85,11 @@ export function useTimelineGestures({ scroller, body, range, find, drop, zoomBy 
     },
     pointerup: release,
     pointercancel: cancel,
-    // 누른 채로 취소하면 놓을 때의 click까지 버려야 해서 놓을 때까지 남겨 둔다
     keydown(event) {
       if (event.key !== 'Escape' || !grip?.active) return
       event.preventDefault()
       event.stopPropagation()
-      grip.cancelled = true
-      halt()
+      abandon()
     },
   }
 
@@ -170,5 +174,5 @@ export function useTimelineGestures({ scroller, body, range, find, drop, zoomBy 
     for (const [name, run] of Object.entries(BOX)) box?.removeEventListener(name, run)
   })
 
-  return { preview, grab, hold, contextmenu, cancel, ignores: () => ignoring }
+  return { preview, grab, hold, contextmenu, abandon, ignores: () => ignoring }
 }
