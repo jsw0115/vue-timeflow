@@ -5,11 +5,13 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import SubPageHeader from '../../components/SubPageHeader.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
+import RestrictionBanner from '../../components/community/RestrictionBanner.vue'
 import KeptNotice from '../../components/KeptNotice.vue'
 import CommunityPicker from '../../components/community/CommunityPicker.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import { session } from '../../features/auth/session.js'
+import { useRestriction } from '../../features/community/restriction.mjs'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 import { challengeClient } from '../../features/community/community.js'
@@ -19,6 +21,7 @@ import { challengeBody, challengeDraftError, challengeErrorText, challengePeriod
 import { localDate } from '../../utils/postValidation.mjs'
 
 const router = useRouter()
+const { restricted, blocked } = useRestriction()
 const { id, community, status, isMember, tabs, load } = useCommunity()
 const today = ref(localDate())
 const list = ref([])
@@ -120,6 +123,7 @@ const keptDraft = useKeptDraft('challenge', {
   guard: true,
 })
 async function create() {
+  if (restricted.value) return
   tried.value = true
   if (draftError.value) return
   const sent = JSON.stringify(draft.value)
@@ -169,7 +173,10 @@ const recordOnly = computed(() => checking.value?.verify === 'record')
 function closeCheckin() {
   if (!busy.value) checking.value = null
 }
+// 기록 공개 챌린지의 인증만 기록 제목과 시각이 남에게 보인다
+const checkinLocked = (c) => restricted.value && !!c.openRecords
 async function openCheckin(c) {
+  if (checkinLocked(c)) return
   checking.value = c
   checkDate.value = lastDate.value
   picked.value = ''
@@ -191,6 +198,7 @@ watch(checkDate, () => { picked.value = '' })
 async function submitCheckin(withRecord) {
   if (withRecord && !picked.value) return
   const c = checking.value
+  if (checkinLocked(c)) return
   if (await run(withRecord ? 'checkin:record' : 'checkin:direct', () => challengeClient.checkin(id.value, c.id, checkDate.value, withRecord ? picked.value : ''), withRecord ? tr('실제 기록으로 인증했어요.') : tr('인증을 남겼어요.'))) {
     checking.value = null
     await loadList()
@@ -209,6 +217,7 @@ async function submitCheckin(withRecord) {
     <div class="empty-state" role="status"><p>{{ tr('커뮤니티를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="load">{{ tr('다시 시도') }}</button></div>
   </section>
   <template v-else-if="community">
+    <RestrictionBanner />
     <SubPageHeader :title="tr('챌린지')" :parent="community.title" fallback="/community" :tabs="tabs" />
     <section v-if="!isMember" class="card">
       <div class="empty-state" role="status"><p>{{ tr('챌린지는 회원만 볼 수 있어요. 커뮤니티 홈에서 가입하면 챌린지에 참여할 수 있어요.') }}</p><button type="button" class="button-secondary" @click="router.push({ path: '/community/home', query: { id } })">{{ tr('커뮤니티 홈으로') }}</button></div>
@@ -216,7 +225,7 @@ async function submitCheckin(withRecord) {
     <template v-else>
       <div class="challenge-tools">
         <p class="input-field-help">{{ tr('실제 기록 확인 챌린지는 플래너에서 \'실제 기록\'으로 시작하고 끝낸 기록만 인증으로 받아요.') }}</p>
-        <button type="button" class="primary" :disabled="!!busy" @click="openCreate">{{ tr('챌린지 만들기') }}</button>
+        <button type="button" class="primary" v-bind="blocked" :disabled="!!busy" @click="restricted || openCreate()">{{ tr('챌린지 만들기') }}</button>
       </div>
       <p v-if="notice" class="input-field-help challenge-message" data-state="success" role="status">{{ tr(notice) }}</p>
       <p v-if="error && !creating && !checking && !consentFor" class="input-field-help challenge-message" data-state="error" role="alert">{{ tr(error) }}</p>
@@ -240,7 +249,7 @@ async function submitCheckin(withRecord) {
           </template>
           <div class="challenge-actions">
             <button v-if="!c.joined && c.period.state !== 'ended'" type="button" class="button-secondary" :disabled="!!busy" @click="join(c)">{{ tr('참여하기') }}</button>
-            <button v-if="c.joined && c.period.state === 'ongoing'" type="button" class="button-secondary" :disabled="!!busy" @click="openCheckin(c)">{{ tr('인증하기') }}</button>
+            <button v-if="c.joined && c.period.state === 'ongoing'" type="button" class="button-secondary" v-bind="checkinLocked(c) ? blocked : {}" :disabled="!!busy" @click="openCheckin(c)">{{ tr('인증하기') }}</button>
             <button type="button" class="button-secondary" @click="router.push({ path: '/community/ranking', query: { id, challenge: c.id } })">{{ tr('랭킹·인증 내역') }}</button>
             <button v-if="c.joined" type="button" class="button-secondary" :disabled="!!busy" @click="leave(c)">{{ tr('참여 취소') }}</button>
           </div>
@@ -278,7 +287,7 @@ async function submitCheckin(withRecord) {
     </form>
     <template #footer>
       <TbButton variant="secondary" :disabled="!!busy" @click="closeCreate">{{ tr('취소') }}</TbButton>
-      <TbButton variant="primary" type="submit" form="challenge-create" :loading="busy === 'create'">{{ busy === 'create' ? tr('만드는 중') : tr('챌린지 만들기') }}</TbButton>
+      <TbButton variant="primary" type="submit" form="challenge-create" :disabled="restricted" v-bind="blocked" :loading="busy === 'create'">{{ busy === 'create' ? tr('만드는 중') : tr('챌린지 만들기') }}</TbButton>
     </template>
   </TbModal>
 

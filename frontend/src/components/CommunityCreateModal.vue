@@ -1,6 +1,6 @@
 <!-- 새 커뮤니티를 서버에 만들고 커뮤니티 홈으로 이동한다. 로그아웃 상태에서는 로그인 안내만 보인다(PR-10 3단계). -->
 <script setup>
-import { tr } from '../store/locale'
+import { bodyLocale, tr } from '../store/locale'
 import { useId as modalUseId } from 'vue'
 const modalFormId1 = modalUseId()
 
@@ -13,12 +13,16 @@ import KeptNotice from './KeptNotice.vue'
 import { integerBetween, localDate } from '../utils/postValidation.mjs'
 import { radioKeys } from '../utils/radioKeys.mjs'
 import { session } from '../features/auth/session.js'
+import { restriction, restrictionText, useRestriction } from '../features/community/restriction.mjs'
 import { communityClient } from '../features/community/community.js'
 import { COMMUNITY_CATEGORIES, communityErrorText } from '../features/community/communityClient.mjs'
 import { useKeptDraft } from '../features/records/useKeptDraft.mjs'
 const emit = defineEmits(['close'])
 
 const router = useRouter()
+// 창 뒤 화면에는 배너가 없을 수 있어 창 안의 안내를 가리킨다
+const restrictedId = modalUseId()
+const { restricted, blocked } = useRestriction(restrictedId)
 const CATEGORIES = COMMUNITY_CATEGORIES
 const VISIBILITY = [
   { id: 'public', label: '공개', desc: '누구나 찾고 둘러볼 수 있어요' },
@@ -64,7 +68,7 @@ const keptDraft = useKeptDraft('communitycreate', {
 const busy = ref(false)
 const saveError = ref('')
 async function create() {
-  if (error.value || busy.value) return
+  if (error.value || busy.value || restricted.value) return
   busy.value = true
   saveError.value = ''
   const owner = session.userId
@@ -88,6 +92,7 @@ function close() {
   <TbModal :title="tr('커뮤니티 만들기')" :dirty="!busy && JSON.stringify(draft) !== pristine" :locked="busy" @close="close">
     <div v-if="!session.userId" class="empty-state" role="status"><p>{{ tr('커뮤니티는 로그인한 계정끼리 함께해요. 로그인하면 커뮤니티를 만들 수 있어요.') }}</p></div>
     <form v-else @submit.prevent="create" :id="modalFormId1">
+        <p v-if="restriction" :id="restrictedId" class="input-field-help" data-state="error">{{ restrictionText(restriction, tr, bodyLocale) }}</p>
         <KeptNotice :draft="keptDraft" />
         <label class="input-field">{{ tr('커뮤니티 이름') }}<input v-model="draft.title" :placeholder="tr('예: 주말 러닝 크루')" autofocus /></label>
         <label class="input-field">{{ tr('카테고리') }}<select v-model="draft.category"><option v-for="c in CATEGORIES" :key="c" :value="c">{{ tr(c) }}</option></select></label>
@@ -136,7 +141,7 @@ function close() {
 
     <template #footer>
       <TbButton variant="secondary" :disabled="busy" @click="close">{{ tr('취소') }}</TbButton>
-      <TbButton v-if="session.userId" variant="primary" type="submit" :form="modalFormId1" :disabled="Boolean(error)" :loading="busy">{{ busy ? tr('만드는 중') : tr('커뮤니티 만들기') }}</TbButton>
+      <TbButton v-if="session.userId" variant="primary" type="submit" :form="modalFormId1" :disabled="Boolean(error) || restricted" v-bind="blocked" :loading="busy">{{ busy ? tr('만드는 중') : tr('커뮤니티 만들기') }}</TbButton>
     </template>
   </TbModal>
 </template>

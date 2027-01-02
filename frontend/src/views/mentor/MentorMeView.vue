@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { onBeforeRouteLeave } from 'vue-router'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { session } from '../../features/auth/session.js'
+import { useRestriction } from '../../features/community/restriction.mjs'
 import { ACCEPT } from '../../features/career/portfolioAttachments.mjs'
 import { formatBytes } from '../../features/attachments/attachmentClient.mjs'
 import { COMPANY_SIZES, EMPLOYMENTS, JOB_GROUPS, PROFILE_STATUSES, TOPICS, YEARS_BANDS, createMentorClient, evidenceProblem, mentorErrorText } from '../../features/mentor/mentorClient.mjs'
@@ -17,9 +18,11 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import TbField from '../../design-system/components/TbField.vue'
 import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
+import RestrictionBanner from '../../components/community/RestrictionBanner.vue'
 import KeptNotice from '../../components/KeptNotice.vue'
 
 const client = createMentorClient({ request: apiRequest })
+const { restricted, blocked } = useRestriction()
 let turn = 0 // 계정이 바뀔 때마다 올려 앞 계정의 늦은 응답을 버린다
 
 const me = ref(null)
@@ -78,6 +81,9 @@ const missingText = computed(() => {
 })
 const publishBlocked = computed(() => expiredPublic.value || !!missingText.value)
 const hidden = computed(() => draft.value?.status === 'HIDDEN')
+// 이용이 제한된 동안에는 다른 값을 그대로 두고 공개를 내리는 저장만 된다
+const values = ({ status, version, ...rest }) => JSON.stringify(rest)
+const locked = computed(() => restricted.value && !!draft.value && (!['DRAFT', 'RESTING'].includes(draft.value.status) || values(draft.value) !== values(JSON.parse(saved.value))))
 const dirty = computed(() => !!draft.value && JSON.stringify(draft.value) !== saved.value)
 
 const toDraft = (p) => ({
@@ -225,7 +231,7 @@ async function refreshRefused() {
 }
 
 async function save() {
-  if (saving.value || conflict.value || hidden.value || publishBlocked.value) return
+  if (saving.value || conflict.value || hidden.value || publishBlocked.value || locked.value) return
   const mine = turn
   const sent = JSON.stringify(draft.value)
   saving.value = true
@@ -305,6 +311,7 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener?.('beforeunload', g
 <template>
   <div class="mentor-me">
     <TbPageHeader :title="tr('선배 인증')" :description="tr('인증을 신청하고 내 선배 프로필을 관리해요')" />
+    <RestrictionBanner />
 
     <TbStateView v-if="!session.userId" state="login" :title="tr('로그인하면 선배 인증을 신청할 수 있어요')" :action="{ label: tr('로그인'), to: '/auth/login' }" />
     <TbStateView v-else-if="loadFailed" state="error" :title="tr('선배 인증 상태를 불러오지 못했어요')" :action="{ label: tr('다시 시도'), onClick: load }" />
@@ -417,7 +424,7 @@ onBeforeUnmount(() => globalThis.window?.removeEventListener?.('beforeunload', g
           <p v-if="profileNotice" class="mentor-error" role="alert">{{ tr(profileNotice) }}</p>
           <p v-if="profileDone" class="mentor-note" role="status">{{ tr('프로필을 저장했어요.') }}</p>
           <div v-if="!hidden" class="mentor-actions">
-            <TbButton type="submit" variant="primary" :loading="saving" :disabled="conflict || publishBlocked" :disabled-reason="conflict ? tr('최신 내용을 불러온 뒤 저장할 수 있어요.') : expiredPublic ? tr('인증이 만료돼 공개로 저장할 수 없어요. 작성 중이나 쉬는 중을 골라 주세요.') : tr(missingText)">{{ saving ? tr('저장하는 중') : tr('프로필 저장') }}</TbButton>
+            <TbButton type="submit" variant="primary" :loading="saving" :disabled="conflict || publishBlocked || locked" v-bind="locked ? blocked : {}" :disabled-reason="conflict ? tr('최신 내용을 불러온 뒤 저장할 수 있어요.') : expiredPublic ? tr('인증이 만료돼 공개로 저장할 수 없어요. 작성 중이나 쉬는 중을 골라 주세요.') : tr(missingText)">{{ saving ? tr('저장하는 중') : tr('프로필 저장') }}</TbButton>
           </div>
         </form>
       </section>

@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { session } from '../../features/auth/session.js'
+import { useRestriction } from '../../features/community/restriction.mjs'
 import { createMentorClient, mentorErrorText, staleError } from '../../features/mentor/mentorClient.mjs'
 import { LEGAL_NOTE, PERSONAL_NOTE, confirmContact } from '../../features/mentor/mentorContent.mjs'
 import { relativeTimeIn } from '../../features/notifications/notificationClient.mjs'
@@ -15,6 +16,7 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import TbField from '../../design-system/components/TbField.vue'
 import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
+import RestrictionBanner from '../../components/community/RestrictionBanner.vue'
 import KeptNotice from '../../components/KeptNotice.vue'
 import MentorAuthor from '../../components/mentor/MentorAuthor.vue'
 import MentorReport from '../../components/mentor/MentorReport.vue'
@@ -23,6 +25,7 @@ import MentorRules from '../../components/mentor/MentorRules.vue'
 const client = createMentorClient({ request: apiRequest })
 const route = useRoute()
 const router = useRouter()
+const { restricted, blocked } = useRestriction()
 let turn = 0 // 글이나 계정이 바뀔 때마다 올려 늦은 응답을 버린다
 
 const postId = computed(() => (route.path.startsWith('/mentors/') ? route.params.id : undefined))
@@ -156,7 +159,7 @@ async function send() {
   const body = draft.body.trim()
   const kind = replyKind.value
   const mine = turn
-  if (!body || busy.value || !(await confirmContact(tbConfirm, tr, body)) || mine !== turn) return
+  if (!body || busy.value || restricted.value || !(await confirmContact(tbConfirm, tr, body)) || mine !== turn) return
   await act('form', () => keptDraft.send(() => client.reply(post.value.id, { kind, body }), (data) => unsent({ ...data, body: data.body.trim() === body ? '' : data.body })), () => { draft.body = ''; return refresh() })
 }
 async function startEdit(reply) {
@@ -176,7 +179,7 @@ async function saveEdit() {
   const target = editing.value
   const body = target.body.trim()
   const mine = turn
-  if (!body || busy.value || !(await confirmContact(tbConfirm, tr, body)) || mine !== turn) return
+  if (!body || busy.value || restricted.value || !(await confirmContact(tbConfirm, tr, body)) || mine !== turn) return
   const left = (data) => unsent({ ...data, editing: data.editing?.id === target.id && data.editing.body.trim() === body ? null : data.editing })
   await act(target.id, () => keptDraft.send(() => client.editReply(target.id, { body, version: target.version }), left), async () => {
     editing.value = null
@@ -255,6 +258,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="mnt">
     <TbPageHeader :title="title" />
+    <RestrictionBanner />
 
     <KeptNotice :draft="keptDraft" />
     <div v-if="session.userId && lost.length" :ref="(el) => { els.lost = el }" class="card mnt-form" role="alert" tabindex="-1">
@@ -286,7 +290,7 @@ onBeforeUnmount(() => {
             <TbButton v-else :icon="post.helped ? 'success' : undefined" :aria-pressed="String(post.helped)" @click="helpful('TIP', post)">{{ tr('도움됐어요 {n}', { n: post.helpfulCount }) }}</TbButton>
           </template>
           <template v-if="post.mine && !post.deleted">
-            <TbButton v-if="question || verified" variant="ghost" :to="`/mentors/write?id=${post.id}`">{{ tr('수정') }}</TbButton>
+            <TbButton v-if="question || verified" variant="ghost" :to="`/mentors/write?id=${post.id}`" :disabled="restricted" v-bind="blocked">{{ tr('수정') }}</TbButton>
             <TbButton variant="ghost" icon="trash" @click="removePost">{{ tr('삭제') }}</TbButton>
           </template>
           <MentorReport v-if="!post.mine && !post.deleted" :key="post.id" target-kind="POST" :target-id="post.id" />
@@ -316,7 +320,7 @@ onBeforeUnmount(() => {
                 <textarea :id="id" :ref="(el) => { els.edit = el }" v-model="editing.body" rows="5" :maxlength="reply.kind === 'ANSWER' ? 5000 : 1000" :readonly="busy"></textarea>
               </TbField>
               <div class="mnt-row">
-                <TbButton type="submit" :loading="busy">{{ tr('저장') }}</TbButton>
+                <TbButton type="submit" :loading="busy" :disabled="restricted" v-bind="blocked">{{ tr('저장') }}</TbButton>
                 <TbButton variant="ghost" @click="cancelEdit">{{ tr('그만두기') }}</TbButton>
               </div>
             </form>
@@ -333,7 +337,7 @@ onBeforeUnmount(() => {
                   <TbButton variant="ghost" @click="accept(reply.accepted ? null : reply.id)">{{ reply.accepted ? tr('채택 풀기') : tr('채택하기') }}</TbButton>
                 </template>
               </template>
-              <TbButton v-if="canEdit(reply) && !editing" variant="ghost" @click="startEdit(reply)">{{ tr('수정') }}</TbButton>
+              <TbButton v-if="canEdit(reply) && !editing" variant="ghost" :disabled="restricted" v-bind="blocked" @click="startEdit(reply)">{{ tr('수정') }}</TbButton>
               <TbButton v-if="reply.mine" variant="ghost" icon="trash" @click="removeReply(reply)">{{ tr('삭제') }}</TbButton>
               <MentorReport v-else :key="reply.id" target-kind="REPLY" :target-id="reply.id" />
             </div>
@@ -356,7 +360,7 @@ onBeforeUnmount(() => {
           <TbField v-slot="{ id }" :label="replyKind === 'ANSWER' ? tr('답변 본문') : tr('댓글 내용')">
             <textarea :id="id" :ref="(el) => { els.body = el }" v-model="draft.body" :rows="replyKind === 'ANSWER' ? 6 : 3" :maxlength="replyKind === 'ANSWER' ? 5000 : 1000" :readonly="busy"></textarea>
           </TbField>
-          <TbButton type="submit" variant="primary" :loading="busy" :disabled="!draft.body.trim()" :disabled-reason="tr('내용을 써 주세요.')">{{ replyKind === 'ANSWER' ? tr('답변 올리기') : tr('댓글 올리기') }}</TbButton>
+          <TbButton type="submit" variant="primary" :loading="busy" :disabled="!draft.body.trim() || restricted" :disabled-reason="tr('내용을 써 주세요.')" v-bind="blocked">{{ replyKind === 'ANSWER' ? tr('답변 올리기') : tr('댓글 올리기') }}</TbButton>
         </form>
       </template>
       <!-- 폼이 사라져도 보이도록 폼 바깥에 둔다 -->

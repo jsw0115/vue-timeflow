@@ -1,12 +1,14 @@
 <!-- 승인제 커뮤니티에 가입을 신청한다. 신청 메시지는 방장의 가입 요청함에 그대로 보이고, 승인 전에는 신청을 취소할 수 있다(PR-10 3단계, UF-114). -->
 <script setup>
 import { tr } from '../../store/locale'
-import { ref, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useRouter } from 'vue-router'
 import SubPageHeader from '../../components/SubPageHeader.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
+import RestrictionBanner from '../../components/community/RestrictionBanner.vue'
 import KeptNotice from '../../components/KeptNotice.vue'
 import { session } from '../../features/auth/session.js'
+import { useRestriction } from '../../features/community/restriction.mjs'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { communityClient } from '../../features/community/community.js'
 import { communityErrorText } from '../../features/community/communityClient.mjs'
@@ -14,6 +16,7 @@ import { useCommunity } from '../../features/community/useCommunity.js'
 import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 
 const router = useRouter()
+const { restricted, blocked } = useRestriction()
 const { id, community, status, tabs, load } = useCommunity()
 const message = ref('')
 const busy = ref(false)
@@ -38,14 +41,16 @@ const keptDraft = useKeptDraft('joinrequest', {
   clear() { message.value = '' },
   guard: true,
 })
+// 이용이 제한되면 방장이 읽는 신청은 막히고, 바로 들어가는 가입은 남길 말 없이 된다
+const locked = computed(() => restricted.value && community.value?.joinPolicy === 'approval' && community.value.membership !== 'INVITED')
 let asked = '' // 보낸 말. 신청을 취소하면 다시 쓸 수 있게 되돌린다
 async function submit() {
-  if (busy.value) return
+  if (busy.value || locked.value) return
   busy.value = true
   error.value = ''
   notice.value = ''
   try {
-    const text = message.value, result = await keptDraft.send(() => communityClient.join(id.value, text.trim()))
+    const text = message.value, mute = restricted.value, result = await keptDraft.send(() => communityClient.join(id.value, mute ? '' : text.trim()))
     asked = text
     if (message.value === text) message.value = ''
     // 자유 가입이면 바로 회원이 된다
@@ -76,6 +81,7 @@ async function cancel() {
     <div class="empty-state" role="status"><p>{{ tr('커뮤니티를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="load">{{ tr('다시 시도') }}</button></div>
   </section>
   <template v-else-if="community">
+    <RestrictionBanner />
     <SubPageHeader :title="tr('가입 신청')" :parent="community.title" :fallback="'/community/home?id=' + encodeURIComponent(id)" :tabs="tabs" />
     <div class="form-pattern">
       <section class="card form-card">
@@ -89,9 +95,9 @@ async function cancel() {
           <KeptNotice :draft="keptDraft" />
           <p v-if="notice" class="input-field-help" data-state="success" role="status">{{ tr(notice) }}</p>
           <p v-if="community.membership === 'REJECTED'" class="input-field-help" role="status">{{ tr('이전 신청은 승인되지 않았어요. 다시 신청할 수 있어요.') }}</p>
-          <label class="input-field">{{ tr('방장에게 남길 말(선택)') }}<textarea v-model="message" maxlength="2000" rows="4" :placeholder="tr('어떤 목표로 함께하고 싶은지 적어 주세요')" :aria-describedby="helpId"></textarea><span :id="helpId" class="input-field-help">{{ tr('방장의 가입 요청함에 그대로 보여요. 최대 2,000자예요.') }}</span></label>
+          <label v-if="!restricted" class="input-field">{{ tr('방장에게 남길 말(선택)') }}<textarea v-model="message" maxlength="2000" rows="4" :placeholder="tr('어떤 목표로 함께하고 싶은지 적어 주세요')" :aria-describedby="helpId"></textarea><span :id="helpId" class="input-field-help">{{ tr('방장의 가입 요청함에 그대로 보여요. 최대 2,000자예요.') }}</span></label>
           <p v-if="error" class="input-field-help" data-state="error" role="alert">{{ tr(error) }}</p>
-          <button type="submit" class="primary" :disabled="busy" :aria-busy="busy ? 'true' : undefined">{{ busy ? '보내는 중' : community.joinPolicy === 'approval' ? tr('신청 보내기') : tr('가입하기') }}</button>
+          <button type="submit" class="primary" v-bind="locked ? blocked : {}" :disabled="busy" :aria-busy="busy ? 'true' : undefined">{{ busy ? '보내는 중' : community.joinPolicy === 'approval' ? tr('신청 보내기') : tr('가입하기') }}</button>
         </form>
       </section>
     </div>

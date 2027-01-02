@@ -4,6 +4,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { session } from '../../features/auth/session.js'
+import { useRestriction } from '../../features/community/restriction.mjs'
 import { JOB_GROUPS, TOPICS, createMentorClient } from '../../features/mentor/mentorClient.mjs'
 import { authorLabel } from '../../features/mentor/mentorContent.mjs'
 import { tr } from '../../store/locale'
@@ -12,11 +13,13 @@ import TbField from '../../design-system/components/TbField.vue'
 import TbListRow from '../../design-system/components/TbListRow.vue'
 import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
+import RestrictionBanner from '../../components/community/RestrictionBanner.vue'
 import TbTabs from '../../design-system/components/TbTabs.vue'
 
 const client = createMentorClient({ request: apiRequest })
 const route = useRoute()
 const router = useRouter()
+const { restricted, blocked } = useRestriction()
 let turn = 0 // 조건이 바뀔 때마다 올려 앞 요청의 늦은 응답을 버린다
 
 const tab = computed({
@@ -114,8 +117,9 @@ watch([() => session.userId, tab, () => filters.q, () => filters.topic, () => fi
 <template>
   <div class="mnt">
     <TbPageHeader :title="tr('선배')" :description="tr('먼저 겪은 사람의 팁을 읽고 궁금한 것을 물어봐요')">
-      <template v-if="session.userId && action" #primary><TbButton variant="primary" :to="action.to">{{ action.label }}</TbButton></template>
+      <template v-if="session.userId && action" #primary><TbButton variant="primary" :to="action.to" :disabled="restricted" v-bind="blocked">{{ action.label }}</TbButton></template>
     </TbPageHeader>
+    <RestrictionBanner />
 
     <TbStateView v-if="!session.userId" state="login" :title="tr('로그인하면 선배의 팁과 질문을 볼 수 있어요')" :action="{ label: tr('로그인'), to: '/auth/login' }" />
     <template v-else>

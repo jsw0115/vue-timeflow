@@ -4989,6 +4989,8 @@ export const EN = {
   "다음 쪽": "Next page",
   "새 글 지우기": "Delete new post",
   "대상 ID": "Target ID",
+  "커뮤니티 이용이 제한됐어요. {date}까지 글과 댓글을 쓸 수 없어요.": "Community use is restricted. You can't post or comment until {date}.",
+  "커뮤니티 이용이 제한됐어요. 글과 댓글을 쓸 수 없어요.": "Community use is restricted. You can't post or comment.",
   "작성자 제재": "Restrict author",
   "제재하기": "Restrict",
   "제재 해제": "Lift",
