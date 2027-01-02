@@ -138,7 +138,7 @@ for (const { name, file, start, end, values, setup, multi, groupName } of C_GROU
 
 test('HomeView 보기·화면 편집: aria-pressed가 편집 상태와 함께 바뀐다', async () => {
   for (const editing of [false, true]) {
-    const { buttons } = await renderCut('views/home/HomeView.vue', /<div class="filter">\s*<button :class="\{ selected: !dashboardState\.editing/, '</div>', { dashboardState: { editing } })
+    const { buttons } = await renderCut('views/home/HomeView.vue', /<div class="filter"[^>]*>\s*<button :class="\{ selected: !dashboardState\.editing/, '</div>', { dashboardState: { editing } })
     assert.deepEqual(buttons.map((b) => [b.text, b.pressed, b.selected]), [['보기', String(!editing), !editing], ['화면 편집', String(editing), editing]])
   }
 })
