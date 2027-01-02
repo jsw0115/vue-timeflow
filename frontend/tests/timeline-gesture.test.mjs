@@ -262,3 +262,41 @@ test('상자 아래 32px에 닿으면 스크롤하고 블록도 따라간다', a
   assert.equal(sent.length, 1)
   assert.ok(sent[0].startTime > '10:15', sent[0].startTime)
 })
+
+test('터치는 400ms 전에 8px 넘게 움직이면 스크롤이고, 길게 눌러 집은 뒤에는 옮긴다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const s = await timeline()
+  const start = (y) => { s.block().on.touchstart(touch([10, y])); s.scroller.on.touchstart(touch([10, y])) }
+  start(Y(9, 30))
+  const scroll = touch([10, Y(9, 30) - 20])
+  s.scroller.on.touchmove(scroll)
+  t.mock.timers.tick(500)
+  s.scroller.on.touchmove(touch([10, Y(12)]))
+  s.scroller.on.touchend(touch())
+  await settle()
+  assert.deepEqual([sent.length, scroll.prevented], [0, false])
+
+  start(Y(9, 30))
+  s.block().on.touchstart(touch([10, Y(9, 30)]))
+  t.mock.timers.tick(400)
+  const move = touch([10, Y(10, 30)])
+  s.scroller.on.touchmove(move)
+  const end = ev({ touches: [], changedTouches: [{ clientX: 10, clientY: Y(10, 30) }] })
+  s.scroller.on.touchend(end)
+  await settle()
+  assert.deepEqual([move.prevented, end.prevented], [true, true])
+  assert.deepEqual(times(), [[DAY, '10:00', '11:00']])
+})
+
+test('터치 취소와 두 번째 손가락은 저장 없이 집기를 버린다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const s = await timeline()
+  const grab = () => { s.block().on.touchstart(touch([10, Y(9, 30)])); t.mock.timers.tick(400); s.scroller.on.touchmove(touch([10, Y(11)])) }
+  grab()
+  s.scroller.on.touchcancel(touch())
+  grab()
+  s.scroller.on.touchstart(touch([10, Y(11)], [100, Y(11)]))
+  s.scroller.on.touchend(touch())
+  await settle()
+  assert.equal(sent.length, 0)
+})

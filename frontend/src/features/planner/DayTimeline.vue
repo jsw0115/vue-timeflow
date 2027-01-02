@@ -231,7 +231,7 @@ function drop(held, span) {
 }
 const body = ref(null)
 const scroller = ref(null)
-const { preview, grab, cancel: cancelDrag, ignores } = useTimelineGestures({ scroller, body, range: viewRange, find: dragInfo, drop, zoomBy })
+const { preview, grab, hold, contextmenu, cancel: cancelDrag, ignores } = useTimelineGestures({ scroller, body, range: viewRange, find: dragInfo, drop, zoomBy })
 watch(() => [props.date, props.loading, props.fullDay, session.userId], cancelDrag)
 /** 블록마다 끌 수 있는 것. 손잡이는 보이는 높이가 24px 이상일 때만 둔다 */
 const handles = computed(() => new Map(items.value.flatMap((item) => {
@@ -351,7 +351,7 @@ watch(() => [props.date, props.fullDay], scrollToNow)
         <div ref="body" class="tl-body" @click="emptyPress">
           <ol class="tl-items" :aria-label="tr('시작 시각 순 계획과 실제 기록')">
             <li v-for="item in items" :key="item.key" :class="KIND_CLASS[item.kind]" :style="styleOf(item)" :data-dragging="preview?.key === item.key ? '' : undefined" :data-grow="item.kind === 'recording' && growing ? '' : undefined" :data-cat="item.cat ? '' : undefined" @animationend="growing = false">
-              <component :is="item.link ? 'RouterLink' : 'button'" class="tl-box tl-link" :class="{ 'tl-open': !item.link }" :type="item.link ? undefined : 'button'" :to="item.link" :aria-current="undefined" :data-key="item.link ? undefined : item.key" :aria-disabled="item.busy ? 'true' : undefined" :data-drag="handles.get(item.key)?.move ? '' : undefined" @click="press($event, item)" @pointerdown="grab($event, item.key, 'move')">
+              <component :is="item.link ? 'RouterLink' : 'button'" class="tl-box tl-link" :class="{ 'tl-open': !item.link }" :type="item.link ? undefined : 'button'" :to="item.link" :aria-current="undefined" :data-key="item.link ? undefined : item.key" :aria-disabled="item.busy ? 'true' : undefined" :data-drag="handles.get(item.key)?.move ? '' : undefined" @click="press($event, item)" @pointerdown="grab($event, item.key, 'move')" @touchstart="hold($event, item.key)" @contextmenu="contextmenu">
                 <span class="sr-only">{{ item.label }}</span>
                 <span class="tl-text" aria-hidden="true"><b v-if="preview?.key === item.key" class="tl-preview">{{ previewText }}</b><small v-if="item.kind === 'block'" class="tl-tag">{{ tr('블록') }}</small><small v-if="item.kind === 'recording'" class="tl-tag">{{ recording.state === 'PAUSED' ? tr('일시정지') : tr('기록 중') }}</small><small v-if="item.demo" class="tl-tag">{{ tr('예시') }}</small><small v-if="item.busy" class="tl-tag">{{ tr('저장 중') }}</small><b>{{ item.title }}</b><small v-if="item.cat" class="tl-tag">{{ item.cat }}</small><small v-if="item.extra" class="tl-length">{{ item.extra }}</small></span>
                 <!-- 손잡이는 포인터만의 길이다. 키보드·터치는 시트의 시각 입력을 쓴다 -->
