@@ -246,11 +246,12 @@ test('로그인한 프로필: 로그아웃·만료·계정 전환으로 계정�
 
 test('글양식: 껐다 다시 켜 처음과 같은 항목이면 저장 단추를 켜지 않고 묻지 않는다', async () => {
   const screen = await open('views/settings/SettingsFormStyleView.vue', '/settings/forms')
-  const vm = screen.vm(), first = vm.draftFields.event[0]
+  const vm = screen.vm(), saved = [...vm.draftFields.event], first = saved[0]
   vm.toggleField('event', first, false)
   assert.equal(vm.isDirty, true)
   vm.toggleField('event', first, false)
   assert.equal(vm.isDirty, false)
+  assert.deepEqual([...vm.draftFields.event], saved, '다시 켠 항목은 제자리에 들어간다')
   assert.deepEqual([await screen.go('/more'), screen.at()], [false, '/more'])
 })
 

@@ -25,13 +25,18 @@ function toggleField(domain, key, locked) {
   const list = draftFields.value[domain]
   const i = list.indexOf(key)
   if (i >= 0) list.splice(i, 1)
-  else list.push(key)
+  else {
+    // 항목 목록의 순서대로 넣는다. 저장본과 버전 이력의 글이 같은 순서가 된다
+    const order = FIELD_CATALOG[domain].fields.map((field) => field.key)
+    list.push(key)
+    list.sort((a, b) => order.indexOf(a) - order.indexOf(b))
+  }
   justSavedVersion.value = null
 }
 function isOn(domain, key) {
   return draftFields.value[domain].includes(key)
 }
-// 켠 항목이 같으면 순서가 달라도 바꾼 것이 아니다(다시 켠 항목은 맨 뒤에 붙는다)
+// 켠 항목이 같으면 순서가 달라도 바꾼 것이 아니다(예전에 저장한 버전은 순서가 다를 수 있다)
 const chosen = (fields) => JSON.stringify(domains.map((domain) => [...(fields[domain] ?? [])].sort()))
 const isDirty = computed(() => chosen(draftFields.value) !== chosen(currentVersion().fields))
 
