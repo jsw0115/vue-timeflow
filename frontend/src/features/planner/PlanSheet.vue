@@ -28,7 +28,7 @@ const rangeError = ref(''), recordNote = ref(''), starting = ref(false), body = 
 const canRecord = computed(() => !!props.plan && !props.plan.demo && !!session.userId && props.nowMinutes !== null)
 
 // 열거나 다른 계획으로 바꿀 때만 입력을 채운다. 목록을 다시 읽어도 적던 값은 남는다
-watch(() => [props.open, props.plan?.id], ([open], before) => {
+watch([() => props.open, () => props.plan?.id], ([open], before) => {
   if (!open) return
   times.from = props.plan.startTime; times.to = props.plan.endTime
   rangeError.value = recordNote.value = ''

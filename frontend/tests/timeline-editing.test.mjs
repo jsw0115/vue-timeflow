@@ -216,3 +216,19 @@ test('저장 중인 입력은 읽기 전용이라 포커스를 지키고, 안내
   assert.match(html, /role="status"/)
   assert.doesNotMatch(readFileSync(new URL('../src/' + SHEET, import.meta.url), 'utf8'), /:empty\s*\{[^}]*display:\s*none/)
 })
+
+test('시트에 적던 시각은 목록을 다시 읽어도 남고, 다른 계획으로 바꾸면 새로 채운다', async () => {
+  const doc = globalThis.document
+  globalThis.document = { activeElement: null, body: null, addEventListener() {}, removeEventListener() {} }
+  const TbBottomSheet = { setup: (_, { slots }) => () => h('section', slots.default?.()) }
+  const sheet = await drawn(SHEET, { open: true, plan: plan() }, { TbBottomSheet, TbButton: { render: () => null }, TbField: { render: () => null }, RouterLink: { render: () => null } })
+  try {
+    const vm = sheet.app._instance.setupState, show = async (next) => { sheet.app._instance.props.plan = next; await nextTick() }
+    vm.times.from = '11:30'; vm.times.to = '12:30'
+    // 충돌 뒤 다시 읽으면 같은 계획이 새 객체·새 시각으로 온다
+    await show(plan({ startTime: '11:00', endTime: '12:00' }))
+    assert.deepEqual([vm.times.from, vm.times.to], ['11:30', '12:30'])
+    await show(plan({ id: 'b:1', kind: 'block', startTime: '14:00', endTime: '15:00' }))
+    assert.deepEqual([vm.times.from, vm.times.to], ['14:00', '15:00'])
+  } finally { sheet.app.unmount(); globalThis.document = doc }
+})
