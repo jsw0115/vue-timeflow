@@ -185,6 +185,52 @@ class FocusRoomServiceTest {
         }
     }
 
+    /** 커뮤니티 이용이 제한되면 읽기와 나가기만 된다. 다른 회원에게도 보이지 않는다(DEC-371). */
+    @Test void aRestrictedAccountCannotTakePartInACommunityRoom() {
+        f.communityRooms.add(ROOM);
+        String id = f.join(ROOM, "a");
+        f.join(ROOM, "b");
+        f.restricted.add("a");
+        var others = service.room("b", ROOM);
+        assertEquals(1, others.total());
+        assertEquals(List.of("b"), ids(others));
+        f.verifySignals(ROOM, 3);
+        service.room("b", ROOM);
+        f.verifySignals(ROOM, 3);
+        var mine = service.room("a", ROOM);
+        assertFalse(mine.joined());
+        assertEquals(List.of("b"), ids(mine));
+        for (boolean join : List.of(true, false)) fails(ErrorCode.COMMUNITY_RESTRICTED, () -> service.put("a", ROOM, id, join));
+        fails(ErrorCode.COMMUNITY_RESTRICTED, () -> service.put("a", ROOM, "no-such-recording", true));
+        assertDoesNotThrow(() -> service.leave("a", ROOM));
+        // 풀린 뒤에는 저절로 돌아오지 않고 다시 참여한다
+        f.restricted.clear();
+        assertNull(service.current("a"));
+        assertEquals(2, service.put("a", ROOM, id, true).total());
+    }
+
+    @Test void aRestrictionEndsMyEntryOnRefreshAndOnCurrent() {
+        f.communityRooms.add(ROOM);
+        String id = f.join(ROOM, "a");
+        f.restricted.add("a");
+        fails(ErrorCode.COMMUNITY_RESTRICTED, () -> service.put("a", ROOM, id, false));
+        assertTrue(f.store.find("a").isEmpty());
+        f.restricted.clear();
+        service.put("a", ROOM, id, true);
+        f.restricted.add("a");
+        assertNull(service.current("a"));
+        assertTrue(f.store.find("a").isEmpty());
+    }
+
+    @Test void aRestrictionDoesNotReachOtherRooms() {
+        f.communityRooms.add(OTHER_ROOM);
+        f.restricted.add("a");
+        String id = f.join(ROOM, "a");
+        assertEquals(ROOM, service.current("a"));
+        assertTrue(service.put("a", ROOM, id, false).joined());
+        assertEquals(1, service.room("b", ROOM).total());
+    }
+
     @Test void theListStopsAtOneHundredAfterFiltering() {
         f.join(ROOM, "a");
         for (int i = 0; i < 101; i++) f.join(ROOM, "p%03d".formatted(i));

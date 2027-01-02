@@ -751,6 +751,7 @@ for (const operation of operations) {
   const reportRoute = key === 'POST /api/mentor/reports' || operation.method === 'POST' && operation.route.endsWith('/report')
   const descriptions = { 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 428: '2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.', 413: '파일이나 요청 전체가 서버 상한(11 MiB)을 넘음. 앞단 프록시가 답하면 본문이 JSON이 아닐 수 있어 상태 코드로 판단한다.', 429: focusRoute ? '계정당 분당 한도 초과(읽기 60, PUT 30, DELETE 30).' : ticketRoute ? '스크린샷 24시간 10장 또는 10분 20번 한도 초과, 또는 같은 계정의 앞 요청을 처리하는 중.' : dailyRoute ? '하루 질문 한도 초과.' : reportRoute ? '최근 24시간 신고 20건(커뮤니티 글·댓글, 이용자, 채팅, 선배를 합침) 초과.' + (operation.route.startsWith('/api/chat/') ? ' 채팅은 1분 10번 제한도 있다.' : '') : '열린 채팅 창 한도 초과.', 503: ticketRoute ? '그림을 처리하는 요청이 몰림. 잠시 뒤 다시 보낸다.' : '외부 제공자 및 어댑터 미설정.',
     ...(restrictedRoutes.has(key) ? { 403: '역할·회원 권한 부족, 또는 커뮤니티 이용 제한(문구에 끝나는 날).' } : {}),
+    ...(key === 'PUT /api/focus/rooms/{roomId}' ? { 403: '사용할 수 없는 계정, 또는 커뮤니티 이용 제한 중 커뮤니티 방 참여(문구에 끝나는 날). 그 방의 참여도 끝난다.' } : {}),
     ...(challengeRoute ? { 401: '확인표가 끝났거나 무효(10분, 비밀번호·역할 변경 등). 비밀번호부터 다시 로그인한다.' } : {}),
     ...(temporaryReset ? { 401: '확인표나 임시 비밀번호가 끝났거나 무효. 비밀번호부터 다시 로그인한다.' } : {}),
     ...(loginRoute ? { 429: '같은 접속 주소의 로그인 실패가 10분 50번을 넘음.' } : {}),

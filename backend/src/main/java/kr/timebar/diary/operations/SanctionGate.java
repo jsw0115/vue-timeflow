@@ -13,10 +13,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 /** AdminService가 SocialService를 받으므로 여기서는 JdbcTemplate만 쓴다. 만들기와 해제는 SanctionAdminService가 한다. */
 @Component
@@ -31,6 +28,22 @@ public class SanctionGate {
     /** 남이 보는 글을 쓰는 요청이 부른다. 제한 중이면 끝나는 날과 함께 403이다. */
     public void requireWritable(String userId) {
         current(userId).ifPresent(row -> { throw new ApiException(ErrorCode.COMMUNITY_RESTRICTED, notice((Instant) row.get("endsAt"))); });
+    }
+
+    /** 커뮤니티 방의 같이 하기에 참여하는 요청이 부른다(DEC-371). */
+    public void requireJoinable(String userId) {
+        current(userId).ifPresent(row -> {
+            var endsAt = (Instant) row.get("endsAt");
+            throw new ApiException(ErrorCode.COMMUNITY_RESTRICTED, "커뮤니티 이용이 정지된 동안에는 커뮤니티 방에 참여할 수 없어요." + (endsAt == null ? "" : " (" + DAY.format(endsAt) + "까지)"));
+        });
+    }
+
+    /** 이 가운데 지금 제한된 계정. 여러 명을 한 번에 조회한다. */
+    public Set<String> restricted(Collection<String> userIds) {
+        if (userIds.isEmpty()) return Set.of();
+        var args = new ArrayList<Object>(userIds);
+        args.add(utc(Instant.now()));
+        return new HashSet<>(jdbc.queryForList("SELECT user_id FROM community_sanction WHERE user_id IN (" + String.join(",", Collections.nCopies(userIds.size(), "?")) + ") AND " + ACTIVE, String.class, args.toArray()));
     }
 
     public boolean restricted(String userId) { return current(userId).isPresent(); }

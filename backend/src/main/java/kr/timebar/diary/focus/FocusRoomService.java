@@ -44,11 +44,12 @@ public class FocusRoomService {
         this.store = store; this.chat = chat; this.identity = identity; this.records = records; this.signals = signals; this.clock = clock;
     }
 
-    /** 지금도 유효한 내 참여 방. 없으면 null이다. */
+    /** 지금도 유효한 내 참여 방. 없으면 null이다. 커뮤니티 이용이 제한됐으면 커뮤니티 방의 참여를 끝낸다(DEC-371). */
     public String current(String user) {
         identity.requireActive(user);
-        return store.find(user).filter(entry -> entry.memberSince().equals(members(entry.roomId()).get(user)))
+        var room = store.find(user).filter(entry -> entry.memberSince().equals(members(entry.roomId()).get(user)))
                 .map(FocusStore.Entry::roomId).orElse(null);
+        return room != null && !endRestricted(room, List.of(user)).isEmpty() ? null : room;
     }
 
     public FocusRoom room(String user, String room) {
@@ -60,6 +61,10 @@ public class FocusRoomService {
     public FocusRoom put(String user, String room, String recordingId, boolean join) {
         identity.requireActive(user);
         var members = requireMember(user, room);
+        if (chat.isCommunityRoom(room)) {
+            try { identity.requireCommunityJoinable(user); }
+            catch (ApiException restricted) { leave(user, room); throw restricted; }
+        }
         if (focus(user, recordingId, clock.instant()).isEmpty()) throw new ApiException(ErrorCode.CONFLICT, "진행 중인 타이머가 없어요.");
         var entry = new FocusStore.Entry(room, recordingId, members.get(user));
         if (join) store.join(user, entry).ifPresent(signals::focus);
@@ -71,6 +76,14 @@ public class FocusRoomService {
     /** 구성원에서 빠진 뒤에도 나갈 수 있다. 참여 중이 아니었으면 신호를 보내지 않는다. */
     public void leave(String user, String room) {
         if (store.leave(user, room)) signals.focus(room);
+    }
+
+    /** 커뮤니티 방에 참여한 계정 가운데 이용이 제한된 계정의 참여를 끝내고 그 계정을 돌려준다. */
+    private Set<String> endRestricted(String room, Collection<String> users) {
+        if (users.isEmpty() || !chat.isCommunityRoom(room)) return Set.of();
+        var restricted = identity.communityRestricted(users);
+        restricted.forEach(user -> leave(user, room));
+        return restricted;
     }
 
     private Map<String,String> members(String room) {
@@ -89,7 +102,8 @@ public class FocusRoomService {
 
     /** 모든 응답의 명단은 여기서만 만든다. 거른 뒤에 세고, 정렬한 다음 자른다(설계 5.1-4, DEC-268-b). */
     private FocusRoom view(String viewer, String room, Map<String,String> members) {
-        var entries = store.room(room);
+        var entries = new HashMap<>(store.room(room));
+        entries.keySet().removeAll(endRestricted(room, Set.copyOf(entries.keySet())));
         Instant now = clock.instant();
         // shortcut: 참여자마다 계정·차단·기록을 따로 읽는다. 참여자가 100명을 넘는 방이 생기면 묶음 조회로 바꾼다.
         var shown = new ArrayList<Participant>();

@@ -43,7 +43,7 @@ const record = (over) => ({ id: 'recording-000000001', state: 'RUNNING', version
 const rooms = [{ id: 'r1', name: '스터디', unreadCount: 0, members: [] }, { id: 'r2', name: '동아리', unreadCount: 0, members: [] }]
 
 /** 가짜 서버·시계·문서를 두고 카드를 그린다. options로 서버 상태와 카드 입력을 정한다. */
-async function card(t, { hold = [], joined = null, people = { r1: [person('민준')], r2: [] }, roomList = rooms, offPage = [], props = {}, fail = {} } = {}) {
+async function card(t, { hold = [], joined = null, people = { r1: [person('민준')], r2: [] }, roomList = rooms, offPage = [], props = {}, fail = {}, restriction = null } = {}) {
   const server = { joined, people: structuredClone(people), total: {}, calls: [], fail: { ...fail }, gates: {}, release: {} }
   for (const key of hold) server.gates[key] = [(resolve) => { server.release[key] = resolve }]
   const timers = [], intervals = [], heard = {}
@@ -76,6 +76,7 @@ async function card(t, { hold = [], joined = null, people = { r1: [person('민�
     return { joined: server.joined === roomId, total: server.total[roomId] ?? list.length, participants: list }
   }
   const answer = (method, path, data) => {
+    if (path === '/api/user/community-restriction') return restriction
     if (path === '/api/focus/room') return { roomId: server.joined }
     const focus = path.match(/^\/api\/focus\/rooms\/(\w+)$/)
     if (focus && method === 'DELETE') { if (server.joined === focus[1]) server.joined = null; return undefined }
@@ -687,4 +688,49 @@ test('혼자 타이머의 녹화 문구는 이 기기 안의 미리 보기라고
   for (const ko of ['미리 보는 중', '미리 보기 끝내기', '녹화는 동의하지 않아 꺼져 있어요. 미리 보기를 다시 시작하면 선택할 수 있어요.']) assert.ok(source.includes(`tr('${ko}')`) && EN[ko], ko)
   assert.equal(EN['미리 보는 중'], 'Previewing')
   assert.doesNotMatch(source + consent, /공유 (시작|중|종료)|세션에/)
+})
+
+const communityRooms = [{ ...rooms[0], communityId: 'c1' }, rooms[1]]
+const RESTRICTED = '커뮤니티 이용이 정지된 동안에는 커뮤니티 방에 참여할 수 없어요.'
+
+test('커뮤니티 이용이 정지되면 커뮤니티 방의 참여만 막고 단추에 이유를 잇는다', async (t) => {
+  const c = await card(t, { roomList: communityRooms, restriction: { kind: 'SUSPEND', endsAt: '2027-01-08T15:00:00Z', reason: '광고' }, props: { active: record() } })
+  await c.choose('r1')
+  const button = c.button('참여하기'), note = all(c.root).find((el) => el.id === 'focus-join-restricted')
+  assert.equal(button['aria-disabled'], 'true')
+  assert.equal(button['aria-describedby'], note.id)
+  assert.equal(words(note), '커뮤니티 이용이 정지된 동안에는 커뮤니티 방에 참여할 수 없어요. (1월 9일까지)')
+  await c.press('참여하기')
+  assert.equal(c.puts().length, 0)
+  await c.choose('r2')
+  assert.doesNotMatch(c.text(), /정지된 동안/)
+  await c.press('참여하기')
+  assert.equal(c.puts().length, 1)
+})
+
+test('영구 정지 안내에는 날짜가 없다', async (t) => {
+  const c = await card(t, { roomList: communityRooms, restriction: { kind: 'BAN', endsAt: null, reason: '광고' } })
+  await c.choose('r1')
+  assert.ok(c.text().includes(RESTRICTED))
+  assert.doesNotMatch(c.text(), /참여할 수 없어요\. \(/)
+})
+
+test('제한을 읽지 못하면 단추를 켜 두고 서버 문구를 보인다', async (t) => {
+  const c = await card(t, { roomList: communityRooms, props: { active: record() }, fail: { 'GET /api/user/community-restriction': { status: 500 }, [PUT1]: [{ status: 403, message: RESTRICTED }] } })
+  await c.choose('r1')
+  assert.notEqual(c.button('참여하기')['aria-disabled'], 'true')
+  await c.press('참여하기')
+  assert.ok(c.text().includes(RESTRICTED))
+})
+
+test('참여 중에 정지되면 갱신을 되풀이하지 않고 참여가 끝났다고 알린다', async (t) => {
+  const c = await card(t, { roomList: communityRooms, joined: 'r1', props: { active: record() } })
+  c.server.fail[PUT1] = { status: 403, message: RESTRICTED }
+  c.server.joined = null
+  await c.set('active', record({ state: 'PAUSED', version: 2 }))
+  assert.equal(c.puts().length, 2)
+  assert.match(c.text(), /참여가 끝났어요/)
+  await c.tick()
+  await c.set('active', record({ version: 3 }))
+  assert.equal(c.puts().length, 2)
 })

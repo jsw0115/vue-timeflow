@@ -5044,6 +5044,8 @@ export const EN = {
   "새 글 지우기": "Delete new post",
   "대상 ID": "Target ID",
   "커뮤니티 이용이 제한됐어요. {date}까지 글과 댓글을 쓸 수 없어요.": "Community use is restricted. You can't post or comment until {date}.",
+  "커뮤니티 이용이 정지된 동안에는 커뮤니티 방에 참여할 수 없어요. ({date}까지)": "You can't join community rooms while your community access is suspended. (Until {date})",
+  "커뮤니티 이용이 정지된 동안에는 커뮤니티 방에 참여할 수 없어요.": "You can't join community rooms while your community access is suspended.",
   "커뮤니티 이용이 제한됐어요. 글과 댓글을 쓸 수 없어요.": "Community use is restricted. You can't post or comment.",
   "작성자 제재": "Restrict author",
   "제재하기": "Restrict",
