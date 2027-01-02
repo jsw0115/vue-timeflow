@@ -341,3 +341,11 @@ test('한 날에 항목이 아주 많아도 멈추지 않는다', () => {
   assert.equal(first(text).over, true)
   assert.ok(performance.now() - started < 2000)
 })
+
+test('출퇴근 시각을 적지 않은 날은 빈 시각 칸 없이 보낸다', async () => {
+  const { toDraft, toLog } = await import('../src/components/worklog/logEditor.mjs')
+  const log = { startTime: '', endTime: '', items: [], shares: [] }
+  const [day] = buildRequest([{ date: '2026-12-14', existing: null, log }]).body.days
+  for (const sent of [day.log, toLog(toDraft(null, '2026-12-14'))]) assert.deepEqual(['startTime', 'endTime'].filter((key) => key in sent), [])
+  assert.equal(toLog(toDraft({ startTime: '09:00', items: [] }, '2026-12-14')).startTime, '09:00')
+})

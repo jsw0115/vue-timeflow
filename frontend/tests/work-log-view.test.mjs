@@ -161,7 +161,7 @@ test('저장은 읽은 version과 서버가 아는 필드만 보내고, 그 사�
   assert.equal(await saving, 'saved')
   const [, date, body] = t.sent('saveLog')[0]
   assert.equal(date, TODAY)
-  assert.deepEqual(body, { date: TODAY, startTime: '09:00', endTime: '', version: 1, shares: [], items: [{ id: 'i1', projectId: 'p1', projectName: 'A프로젝트', sub: '예약', title: '고친 제목', details: ['첫 줄', '둘째 줄'], status: 'doing', excluded: true }] })
+  assert.deepEqual(body, { date: TODAY, startTime: '09:00', version: 1, shares: [], items: [{ id: 'i1', projectId: 'p1', projectName: 'A프로젝트', sub: '예약', title: '고친 제목', details: ['첫 줄', '둘째 줄'], status: 'doing', excluded: true }] })
   assert.match(t.editor.draft.items[0].detail, /셋째 줄$/)
   assert.equal(t.editor.dirty, true)
   assert.equal(await t.editor.save(), 'saved')

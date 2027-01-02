@@ -204,7 +204,8 @@ function settle({ startTime = '', endTime = '', items, shares, features }) {
   const counted = countedProjects(items)
   const subsOf = (projectId) => new Set(workedItems({ items }).filter((item) => item.projectId === projectId).map((item) => norm(item.sub)))
   const log = {
-    startTime, endTime,
+    // 서버는 빈 시각 글자를 받지 않는다. 적지 않은 시각은 칸을 두지 않는다
+    ...(startTime ? { startTime } : {}), ...(endTime ? { endTime } : {}),
     items: items.map(({ id, projectId, projectName, sub, title, details, status, excluded }) => ({ id, projectId, projectName: projectName ?? '', sub: sub ?? '', title, details: details ?? [], status, excluded: excluded === true })),
     shares: counted.flatMap((projectId) => shares.filter((share) => share.projectId === projectId)),
   }
