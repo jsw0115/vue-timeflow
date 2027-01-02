@@ -1002,3 +1002,36 @@ test('가져오기로 버리기를 고르면 초안을 저장된 내용으로 �
   t.editor.discard()
   assert.deepEqual([t.editor.dirty, t.editor.base.version], [false, 1])
 })
+
+test('가져오기 화면의 날짜 링크로 돌아오면 그 날을 연다', async () => {
+  const { session } = await load('features/auth/session.js')
+  const reply = (status, data) => ({ ok: status < 400, status, json: async () => ({ success: status < 400, data }) })
+  const originalFetch = globalThis.fetch
+  let editor
+  globalThis.fetch = async (url) => (String(url).includes('/api/work/days')
+    ? reply(200, { logs: [], leaves: [], holidays: [], holidayYears: [2026, 2027] })
+    : reply(200, { items: [], total: 0, value: {}, version: 1 }))
+  globalThis.window = { addEventListener() {}, removeEventListener() {} }
+  Object.assign(session, { accessToken: 'a', refreshToken: 'r', userId: 'u1' })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }] })
+  await router.push('/work/log?mode=import')
+  const stubs = {
+    TbBanner: { render: () => null }, TbButton: { render: () => null },
+    WorkLogDay: { props: ['log', 'projects'], setup: (props) => { editor = props.log; return () => null } },
+    WorkLogImport: { render: () => null }, WorkLogCalendar: { render: () => null }, ListLoadState: { render: () => null }, TbStateView: { render: () => null }, RouterLink: { render: () => null },
+  }
+  const wait = async () => { for (let i = 0; i < 5; i++) await settle() }
+  try {
+    const view = await drawn('views/work/WorkLogView.vue', {}, stubs, [router])
+    await wait()
+    await router.push(`/work/log?date=${OTHER}`)
+    await wait()
+    assert.equal(editor?.date, OTHER)
+    view.app.unmount()
+  } finally {
+    session.userId = null
+    globalThis.fetch = originalFetch
+    delete globalThis.window
+  }
+})
+

@@ -79,6 +79,12 @@ watch(() => (kept.moving ? '' : kept.opening), async (key) => {
   if (log.date !== day) kept.opening = ''
 })
 
+// 가져오기 화면의 날짜 링크는 이 화면이 그대로 남아 있어 주소의 날짜를 여기서 따라간다
+watch(importing, (on) => {
+  const day = route.query.date
+  if (!on && day && day !== log.date) void log.go(day, day.slice(0, 7))
+})
+
 onBeforeRouteLeave(async () => {
   const leaving = await log.mayLeave()
   if (leaving && log.dirty) keptDraft.discard()
