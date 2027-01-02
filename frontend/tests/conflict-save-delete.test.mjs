@@ -132,7 +132,10 @@ test('나누기의 결과를 모른 채 창을 닫았다 다시 열어 저장하
   for (const reopen of [false, true]) {
     const { vm, server, id } = await saveEvent({ lose: true })
     assert.equal(server.db.size, 2)
+    assert.equal(vm.maybeSplit, '')
     if (reopen) { vm.closeDetail(); vm.openDetail(DAY); vm.selectScope('following') }
+    // 다시 연 창은 앞 요청이 저장됐을 수 있다고 알리고, 범위를 바꿔도 남긴다(IMP-138)
+    assert.equal(vm.maybeSplit, reopen ? '이미 저장됐을 수 있어요. 목록을 확인한 뒤 저장해 주세요.' : '')
     vm.detailDraft.title = '다시 고친 회의'
     vm.saveDetail()
     await flush()
@@ -1073,7 +1076,7 @@ test('비교 화면이 뜰 때, 저장·삭제가 됐을 때, 창을 열거나 �
 
 test('일정 창의 문구 자리가 실제 화면과 이어져 있고, "이 일정 기록 시작"은 "다시 불러오기"와 다른 줄에 간격을 두고 놓인다', () => {
   const source = readFileSync(new URL('../src/views/events/EventListView.vue', import.meta.url), 'utf8')
-  assert.match(source, /<p v-if="lost \|\| splitNotice" ref="splitNote" [^>]*role="alert"/)
+  assert.match(source, /<p v-if="lost \|\| splitNotice \|\| maybeSplit" ref="splitNote" [^>]*role="alert"/)
   assert.match(source, /<SaveStatus ref="saveNote" /)
   assert.match(source, /<p v-if="removeMessage" ref="removeNote" /)
   assert.match(source, /class="button-secondary" style="display: flex; margin-top: var\(--space-lg\)"[^\n]*tr\('이 일정 기록 시작'\)/)
@@ -2002,7 +2005,8 @@ test('"이 회차만"의 동작이 409로 막힌 뒤 범위를 바꾸면 그 동
       assert.deepEqual([Boolean(vm.conflict), alert()], [true, ''], at)
       server.take()
       await press(scope)
-      assert.equal(alert(), DROPPED, at)
+      // 막힌 저장의 글이 다시 보이면 저장하지 않았다는 안내를 남기지 않는다(IMP-081 ②)
+      assert.equal(alert(), label === '저장하기' && scope === '이 회차만' ? '' : DROPPED, at)
       // 글을 적은 범위를 다시 골랐으면 적던 것이 남아 있어, 다시 저장이 그것을 보낸다(IMP-076 (1))
       if (label === '저장하기' && scope === '이 회차만') {
         await press(KEEP)
@@ -2019,6 +2023,19 @@ test('"이 회차만"의 동작이 409로 막힌 뒤 범위를 바꾸면 그 동
     }
   }
   assert.doesNotMatch(translate(DROPPED, 'en'), /[가-힣]/)
+})
+
+test('IMP-081 ②: 저장이 409로 막힌 범위로 돌아오면 범위를 바꿔 저장하지 않았다는 안내를 지우고, 다시 떠나면 다시 알린다', async (t) => {
+  const { vm, server, id, press, alert, type } = await eventWindow(t, { series: { recurrence: daily() } })
+  await type('내 회차 제목')
+  server.change(id, { body: '남의 내용' })
+  await press('저장하기')
+  await press('전체 반복')
+  assert.equal(alert(), DROPPED)
+  await press('이 회차만')
+  assert.deepEqual([alert(), vm.occurrenceDraft.title, Boolean(vm.conflict)], ['', '내 회차 제목', true])
+  await press('전체 반복')
+  assert.equal(alert(), DROPPED)
 })
 
 test('실패한 건너뛰기 뒤나 건너뛰는 중에 범위를 바꾸면, 그 뒤의 삭제 409나 늦은 실패에서 다시 저장해도 건너뛰기를 되풀이하지 않는다', async (t) => {
@@ -3196,4 +3213,16 @@ test('옮긴 뒤 409인데 최신 값을 못 읽으면 "다시 삭제"를 주지
     opened.unmount()
     if (opened !== app) app.unmount()
   }
+})
+
+test('IMP-081 ②: 알림에서 열어 비교하는 "이 회차만" 저장도 그 범위로 돌아오면 범위를 바꿔 저장하지 않았다는 안내를 지운다', async () => {
+  const row = { recurrence: daily() }, edit = onOccurrence((vm) => { vm.occurrenceDraft.title = '내 회차 제목' })
+  const left = await leftSaving('일정', '다른 화면', { row, edit, save: (vm) => vm.saveOccurrence(), change: { body: '남의 내용' }, answer: () => 0 })
+  await left.answer()
+  const { app, vm } = await left.open()
+  vm.selectScope('all')
+  assert.match(vm.splitNotice, /저장하지 않았어요/)
+  vm.selectScope('this')
+  assert.deepEqual([vm.splitNotice, vm.occurrenceDraft.title, Boolean(vm.conflict)], ['', '내 회차 제목', true])
+  app.unmount()
 })

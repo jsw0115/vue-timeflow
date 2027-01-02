@@ -1,6 +1,6 @@
 <script setup>
 // 오늘 화면(IA 12-1): 계획 대비 실제 타임라인·지금 시각·"지금부터 기록"이 주 열, 오늘 한눈에·빠른 기록·하루 마무리·위젯이 보조 열이다.
-import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AccountDayNotice from '../../components/AccountDayNotice.vue'
 import ListLoadState from '../../components/ListLoadState.vue'
@@ -55,6 +55,9 @@ const clock = computed(() => wall.value.slice(11, 16))
 // 하루 시작 시각 뒤 새벽이면 보이는 날짜(date)는 전날이라, <time>의 기계 값은 지금의 달력 날짜로 쓴다
 const clockIso = computed(() => wall.value.slice(0, 16))
 const nowMin = computed(() => nowMinutes(date.value, startHour.value, now.value))
+// 화면을 켜 둔 채 날이 바뀌면 루틴의 어제 체크를 비우고 다시 읽는다. 루틴 안내는 이 화면에서만 보인다
+watch(now, () => void routineStore.refreshDay(), { immediate: true })
+onBeforeUnmount(() => { routineStore.notice.message = '' })
 
 /* 타임라인: 플래너 일간과 같은 데이터·컴포넌트 */
 const { blocks: dayBlocks, records: dayRecords, events: dayEvents, reloadBlocks, applyBlock, planState, planFailed, planPending, retryPlan } = useDayData(date)
@@ -118,7 +121,7 @@ const careerUpcoming = computed(() => (session.userId ? upcomingDates(applicatio
 const careerRecent = computed(() => (session.userId ? recentActivities(activityStore.list.value, 1)[0] ?? null : null))
 const bestStreak = computed(() => Math.max(0, ...routines.value.map((r) => r.streak ?? 0)))
 const bestEver = computed(() => Math.max(0, ...routines.value.map((r) => r.best ?? 0)))
-const todayRoutines = computed(() => routines.value.filter((r) => isRoutineToday(r)))
+const todayRoutines = computed(() => (today.value, routines.value.filter((r) => isRoutineToday(r))))
 const doneRate = computed(() => tasks.value.length ? Math.round(tasks.value.filter(x => x.done).length / tasks.value.length * 100) : 0)
 const routineDone = computed(() => todayRoutines.value.filter(r => r.done).length)
 const routinePercent = computed(() => todayRoutines.value.length ? Math.round(routineDone.value / todayRoutines.value.length * 100) : 0)
@@ -272,7 +275,7 @@ function onDrop(id) {
         <section class="dashboard" aria-labelledby="dashboard-title">
         <div class="widget-toolbar">
           <div class="widget-toolbar-copy"><h2 id="dashboard-title">{{ tr('나의 대시보드') }}</h2><p>{{ dashboardState.editing ? tr('이동 버튼이나 드래그로 순서를 바꾸세요. 숨긴 카드는 위젯 관리에서 복원할 수 있어요.') : tr('오늘의 할 일을 한눈에 보고 바로 실행하세요.') }}</p><StartSyncNote v-if="session.userId" /></div>
-          <div class="filter">
+          <div class="filter" role="group" :aria-label="tr('대시보드 보기 방식')">
             <button :class="{ selected: !dashboardState.editing }" :aria-pressed="!dashboardState.editing" @click="dashboardState.editing = false">{{ tr('보기') }}</button>
             <button :class="{ selected: dashboardState.editing }" :aria-pressed="dashboardState.editing" @click="dashboardState.editing = true">{{ tr('화면 편집') }}</button>
           </div>

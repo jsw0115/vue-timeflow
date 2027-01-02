@@ -293,6 +293,7 @@ watch(() => session.userId, () => {
   </section>
 
   <TbModal v-if="editing" :title="editing === 'new' ? tr('템플릿 저장') : tr('템플릿 수정')" :locked="saving" :dirty="!saving && JSON.stringify(draft) !== pristine" @close="closeEditor">
+    <p v-if="!onServer" class="sample-label">{{ tr('지금 보이는 템플릿은 시연용 예시예요. 바꾼 내용은 저장되지 않아요. 로그인하면 계정에 저장하고 템플릿으로 일정을 만들 수 있어요.') }}</p>
     <label class="input-field">{{ tr('템플릿 이름') }}<input ref="titleInput" v-model="draft.title" :placeholder="tr('예: 주간 팀 회의')" autofocus /></label>
     <div class="form-row">
       <label class="input-field">{{ tr('분류') }}<CategorySelect v-model="draft.category" :saved="editing === 'new' ? undefined : editingBase?.category ?? ''" /></label>

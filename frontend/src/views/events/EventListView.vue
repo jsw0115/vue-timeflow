@@ -2,7 +2,7 @@
 import { bodyLocale, tr } from '../../store/locale'
 import { formatDate } from '../../features/i18n/locale.mjs'
 import { ref, computed, onBeforeUnmount, watch } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { events, eventStore, openPostComposer } from '../../store/appState'
 import { createSaveState } from '../../features/records/saveState.mjs'
 import { opening, reportFailedDelete, reportFailedSave, takeFailedSave } from '../../features/records/failedSaves.mjs'
@@ -127,6 +127,8 @@ const removing = createSaveState()
 const conflict = ref(null)
 const splitNotice = ref('')
 const splitNote = ref(null)
+// 결과를 모르는 나누기를 잊고 창을 열었다는 안내. 수정 범위를 바꿔도 남는다(IMP-138)
+const maybeSplit = ref('')
 // 결과 문구는 누른 결과일 때만 보이게 옮긴다(창을 열 때와 비교 화면이 뜰 때는 아니다)
 const saveNote = ref(null), removeNote = ref(null)
 const locked = computed(() => saving.state.status === 'saving' || removing.state.status === 'saving')
@@ -236,8 +238,8 @@ function selectScope(id) {
   scope.value = id
   const mine = stash.value[id]
   delete stash.value[id]
-  // 입력이 바뀌면 앞에서 막힌 동작은 비교 화면의 "다시 저장"에도 없다. 저장된 줄 알지 않게 먼저 알린다
-  splitNotice.value = conflict.value ? droppedText() : ''
+  // 입력이 바뀌면 앞에서 막힌 동작은 비교 화면의 "다시 저장"에도 없다. 저장된 줄 알지 않게 먼저 알린다. 막힌 저장의 글이 다시 보이면 알리지 않는다
+  splitNotice.value = conflict.value && !(mine && id === conflictScope) ? droppedText() : ''
   // 앞의 회차 동작을 되풀이하면 없는 회차가 되살아난다. 이제부터는 지금 보이는 입력을 저장한다
   retryAction = saveShown
   // 입력이 바뀌므로 앞에서 실패한 저장의 "다시 시도"를 남기지 않는다. 하지 않은 일을 저장한 것처럼 창이 닫힌다
@@ -251,6 +253,8 @@ function selectScope(id) {
   filledStart = mine.filledStart
   pristine.value = mine.pristine
 }
+// 저장이 409로 막힌 범위. 건너뛰기·되돌리기·삭제는 범위를 되돌려도 다시 보이는 입력이 없어 적지 않는다
+let conflictScope = ''
 const droppedText = () => tr('수정 범위를 바꾸기 전의 변경은 저장하지 않았어요. 필요하면 원래 범위를 골라 다시 해 주세요.')
 /** kept는 알림에서 돌려받은 입력이다. 그때의 일정을 기준으로 삼아, 저장이 최신 일정을 모르고 덮지 않게 한다. */
 function openDetail(date = '', kept) {
@@ -258,8 +262,9 @@ function openDetail(date = '', kept) {
   if (!showDetailModal.value) detailFocus = listFocus('.event-row, .event-open', '.list-filter .filter button')
   const event = kept?.base ?? active.value
   base.value = { ...event }
-  eventStore.forgetSplit(event.id)
+  maybeSplit.value = eventStore.forgetSplit(event.id) ? tr('이미 저장됐을 수 있어요. 목록을 확인한 뒤 저장해 주세요.') : ''
   conflict.value = null
+  conflictScope = ''
   splitNotice.value = ''
   stash.value = {}
   settle(saving)
@@ -304,7 +309,7 @@ watch([showDetailModal, base, () => session.userId, locked], (_, [wasOpen]) => {
 // 기록 시작 때 버려도 된다고 답한 입력. 시작한 뒤의 이동에서 같은 것을 다시 묻지 않는다
 let approved = ''
 // 삭제 요청과, 답을 기다리며 붙잡아 둔 이동이 있는지. 붙잡은 동안 창이 닫혀도 주소를 바꾸지 않는다(이동을 밀어내고 앞 화면의 기록을 덮는다)
-let removal = null, held = false
+let removal = null, sending = null, held = false
 /** 적던 일정 창을 두고 다른 화면으로 가도 되면 true. 저장하는 중이면 실패해도 알림에 입력이 남아 묻지 않는다. */
 async function mayLeave(reason = '') {
   if (!showDetailModal.value || saving.state.status === 'saving' || !typed() || inputKey() === approved) return true
@@ -325,6 +330,21 @@ onBeforeRouteLeave(async () => {
     return (await mayLeave(deleting ? removeMessage.value : '')) || !alive || !showDetailModal.value
   } finally { held = false }
 })
+// 창을 둔 채 주소가 다른 일정을 가리키면 적던 것을 버릴지 묻는다(IMP-083 ③). 저장·삭제하는 중이면 결과를 보고 정한다
+onBeforeRouteUpdate(async (to) => {
+  const id = String(to.query.id ?? '')
+  if (!showDetailModal.value || id === String(activeId.value) || !events.value.some((e) => String(e.id) === id)) return true
+  held = true
+  try {
+    const deleting = removing.state.status === 'saving'
+    if (deleting) await removal
+    else if (saving.state.status === 'saving') await sending
+    if (!alive || !showDetailModal.value) return true
+    if (!(await mayLeave(deleting ? removeMessage.value : ''))) return false
+    keptDraft.discard()
+    return true
+  } finally { held = false }
+})
 // 위에서 떠나도 된다고 했을 때만 온다. 저장하는 중이면 결과를 보고 지운다
 onBeforeRouteLeave(() => { if (saving.state.status !== 'saving') keptDraft.discard() })
 // keepMine은 비교 화면을 지우기 전에 묻는다. 이어지는 run이 같은 것을 다시 묻지 않게 한다
@@ -338,13 +358,14 @@ async function run(task, retry, key) {
   retryAction = retry
   conflict.value = null
   splitNotice.value = ''
+  maybeSplit.value = ''
   const opened = base.value, owner = session.userId, again = !!followingSplit.value
   const input = { base: opened, draft: scope.value === 'this' ? occurrenceDraft.value : detailDraft.value, scope: scope.value, date: occurrenceDate.value, detail: detailDraft.value, occurrence: occurrenceDraft.value, act: key }
   // 나누기의 처음 요청은 보낸 뒤에 생기므로 보관할 때 다시 읽는다
   const own = keptDraft.typed(), tail = again && { version: opened.version, date: occurrenceDate.value, tail: valuesOf(detailDraft.value) }
   const keep = () => own && { ...own, sent: tail && eventStore.pendingSplit(opened.id, tail) }
   const finish = keptDraft.begin(again ? pendingTail() : null)
-  const result = await saving.run(task)
+  const result = await (sending = saving.run(task))
   finish(result.ok ? 'saved' : saveResult(result.error, { keyed: again }))
   if (!stillOpen(opened, saving)) {
     if (!result.ok) reportFailedSave({ key: 'event:' + opened.id, name: opened.title, owner, error: result.error, input, store: eventStore, retry: task, path: '/events', keep, open: () => router.push('/events'), again })
@@ -358,6 +379,7 @@ async function run(task, retry, key) {
   const error = result.error
   if (error.kind === 'conflict') {
     conflict.value = { latest: { ...error.latest } }
+    conflictScope = key === 'save' ? input.scope : ''
     if (lost.value) void reveal(splitNote)
   } else void reveal(saveNote)
 }
@@ -534,12 +556,29 @@ async function sendRemove(target) {
   } else if (!result.ok && result.error?.kind !== 'notFound') {
     if (result.error?.kind !== 'conflict') return
     conflict.value = { latest: { ...result.error.latest } }
+    conflictScope = ''
     // "내 내용으로 다시 저장"이 앞서 실패한 건너뛰기 등을 다시 하지 않고, 그때 고른 범위의 입력을 저장하게 한다
     retryAction = saveShown
     return
   }
   closeDetail()
   activeId.value = events.value[0]?.id
+}
+/** 범위마다 보이는 입력(이 회차만은 회차 칸, 그 밖은 상세 칸)이 최신 일정을 막 연 것과 같은가. 창이 열려 있지 않을 때의 입력 칸을 써서 견준다. */
+function alreadySaved(row, date, inputs) {
+  const text = (value) => JSON.stringify(Object.entries(value).map(([key, one]) => [key, key === 'title' ? one.trim() : key === 'attendeeIds' ? [...one].sort() : one]))
+  return Object.entries(inputs).every(([id, input]) => {
+    if (id !== 'all' && !hasOccurrence(row, date)) return false
+    scope.value = id
+    occurrenceDate.value = date
+    base.value = { ...row }
+    resetDrafts(base.value)
+    const changed = overrideFor(row.recurrence, date) ?? {}
+    const [mine, latest] = id === 'this'
+      ? [input.occurrence, { title: changed.title ?? row.title, startTime: changed.startTime ?? row.startTime, endTime: changed.endTime ?? row.endTime }]
+      : [input.detail, pick(detailDraft.value)]
+    return text(mine) === text(Object.fromEntries(Object.keys(mine).map((key) => [key, latest[key]])))
+  })
 }
 // 로그인이 만료되면 적던 내용을 범위마다 보관했다가 같은 계정으로 다시 로그인하면 창을 열어 채운다(DEC-341~343). 참석자는 계정 ID만 담는다
 const pick = (row) => Object.fromEntries(FIELDS.filter((key) => row[key] !== undefined).map((key) => [key, key === 'attendeeIds' ? scheduleBody(row).attendeeIds : row[key]]))
@@ -556,6 +595,12 @@ const keptDraft = useKeptDraft('event', {
   fill({ data, sent }) {
     const { scope: own, occurrence, inputs } = data, row = events.value.find((e) => e.id === inputs[own].base.id)
     if (!row) return 'gone'
+    // 보낸 나누기 없이 모든 범위의 입력이 최신 일정에 이미 있으면 저장된 것이다(IMP-137)
+    if (!sent && row.version !== inputs[own].base.version && alreadySaved(row, occurrence, inputs)) {
+      // 주소의 id로 이미 열린 창도 닫고 주소를 지운다
+      closeDetail()
+      return 'saved'
+    }
     activeId.value = row.id
     openDetail(occurrence, { base: { ...row, ...inputs[own].base }, scope: own })
     // 보던 범위를 마지막에 채운다. 나머지는 범위를 바꿀 때처럼 들고 있는다
@@ -568,7 +613,11 @@ const keptDraft = useKeptDraft('event', {
       tailDraft.value = inputs[id].tail
       if (id !== own) stash.value[id] = shown()
     }
-    if (sent) eventStore.restoreSplit(row.id, sent)
+    // 앞 요청을 되살리므로 저장됐을 수 있다고 알리지 않는다
+    if (sent) {
+      eventStore.restoreSplit(row.id, sent)
+      maybeSplit.value = ''
+    }
     return true
   },
   clear() {
@@ -609,6 +658,7 @@ watch([opening, events], ([key]) => {
   retryAction = { skip: skipOccurrence, revert: revertOccurrence }[kept.act] ?? saveShown
   if (latest.version === kept.base.version) return void saving.run(() => Promise.reject(kept.error)).then(() => reveal(saveNote))
   conflict.value = { latest: { ...latest } }
+  conflictScope = kept.act === 'save' ? kept.scope : ''
   if (DONE[kept.act](latest.recurrence, kept.date)) openDetail(kept.scope === 'this' && kept.act !== 'skip' ? kept.date : '')
 }, { immediate: true })
 </script>
@@ -725,7 +775,7 @@ watch([opening, events], ([key]) => {
     </template>
     <p v-if="saving.state.field" id="event-field-error" class="input-field-help" data-state="error" role="alert">{{ tr({ title: '제목', end: '종료 시간', recurrence: '반복' }[saving.state.field]) }}: {{ tr(saving.state.fieldMessage) }}</p>
     <ConflictCompare v-if="conflict && !lost" :rows="compareRows" :busy="saving.state.status === 'saving'" @keep-mine="keepMine" @use-latest="useLatest" />
-    <p v-if="lost || splitNotice" ref="splitNote" tabindex="-1" class="input-field-help" data-state="error" role="alert">{{ lost || splitNotice }}</p>
+    <p v-if="lost || splitNotice || maybeSplit" ref="splitNote" tabindex="-1" class="input-field-help" data-state="error" role="alert">{{ lost || splitNotice || maybeSplit }}</p>
     <SaveStatus ref="saveNote" :state="saving.state" :mode="eventMode" @retry="retryAction?.()" />
     <template v-if="eventMode === 'server' && active">
       <button type="button" class="button-secondary" style="display: flex; margin-top: var(--space-lg)" :aria-busy="recordStart.state.status === 'saving' ? 'true' : undefined" @click="startRecord">{{ recordStart.state.status === 'saving' ? tr('기록을 시작하는 중') : tr('이 일정 기록 시작') }}</button>

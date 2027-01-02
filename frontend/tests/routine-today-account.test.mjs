@@ -123,3 +123,14 @@ test('PR-09 후속 4: 시작일 동기화는 손대지 않은 창의 pristine �
     } finally { Object.assign(dayBoundary.state, { timeZone: '', startHour: 0 }) }
   })
 })
+
+test('IMP-041 (c-4)·(e-4): 두 루틴 화면은 30초마다 날이 바뀌었는지 확인하고, 오늘 목록을 그 날짜로 다시 세며, 떠날 때 루틴 안내를 지운다', () => {
+  for (const file of ['views/home/HomeView.vue', 'views/routines/RoutineListView.vue']) {
+    const view = readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
+    assert.match(view, /const now = useNow\(\)/, file)
+    assert.match(view, /watch\(now, \(\) => void routineStore\.refreshDay\(\), \{ immediate: true \}\)/, file)
+    assert.match(view, /const today = computed\(\(\) => dayBoundary\.today\(new Date\(now\.value\)\)\)/, file)
+    assert.match(view, /today\.value[^\n]*\n?[^\n]*isRoutineToday\(/, file)
+    assert.match(view, /onBeforeUnmount\(\(\) => \{ routineStore\.notice\.message = '' \}\)/, file)
+  }
+})

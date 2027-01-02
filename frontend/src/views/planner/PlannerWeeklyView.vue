@@ -1,6 +1,6 @@
 <script setup>
 // 주간 플래너: 일곱 날의 일정·계획 블록·실제 기록 시간표, 분류별 시간, 계획 대비 실제(FD-11). 로그아웃 상태는 이 브라우저의 일정만 그린다.
-import { computed, reactive } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import AccountDayNotice from '../../components/AccountDayNotice.vue'
 import ListLoadState from '../../components/ListLoadState.vue'
 import { apiRequest } from '../../features/auth/apiRequest.js'
@@ -27,7 +27,7 @@ const days = Array.from({ length: 7 }, (_, i) => {
   const date = computed(() => weekDays.value[i].key)
   return { date, ...useDayData(date) }
 })
-const { loaded: recordsLoaded, error: recordError, refresh: refreshRecords } = useRecording()
+const { records, loaded: recordsLoaded, error: recordError, refresh: refreshRecords } = useRecording()
 const planStore = {
   mode: 'server',
   state: reactive({
@@ -51,6 +51,14 @@ const range = () => [weekDays.value[0].key, weekDays.value[6].key]
 const stats = useAccountData(() => range()[0], () => createStatsClient({ request: apiRequest }).period(...range()))
 const execution = useAccountData(() => range()[0], () => fetchExecution(apiRequest, ...range()))
 
+// 기록이 끝나거나 바뀌면 옆 카드의 수치를 다시 읽는다. 처음 읽을 때와 진행 중인 기록의 시간이 흐를 때는 읽지 않는다(IMP-110 ②)
+const finished = computed(() => (recordsLoaded.value ? records.value.filter((row) => row.state === 'COMPLETED').map((row) => [row.id, row.version, row.endedAt].join()).sort().join() : null))
+watch(finished, (next, before) => {
+  if (next === null || before === null) return
+  stats.reload()
+  execution.reload()
+})
+
 const week = computed(() => weekLayout(
   days.map((d) => ({ date: d.date.value, events: d.events.value, blocks: d.blocks.value, records: d.records.value })),
   { startHour: dayBoundary.state.startHour, timeZone: dayBoundary.state.timeZone },
@@ -59,6 +67,20 @@ const grid = computed(() => ({
   gridTemplateColumns: 'var(--sp-48) ' + week.value.days.map((d) => `minmax(${d.lanes * 88}px, ${d.lanes}fr)`).join(' '),
   gridTemplateRows: `auto calc(var(--sp-48) * ${week.value.hours.length})`,
 }))
+// 이번 주를 열면 오늘 열이 보이게 가로 위치만 맞춘다. 열 폭이 달라져도 따라가되, 사용자가 옮긴 뒤에는 두고 주를 바꾸면 다시 맞춘다(IMP-110 ①)
+const scroller = ref(null)
+let placed = 0
+function showToday(force) {
+  const box = scroller.value
+  if (!box || (!force && box.scrollLeft !== placed)) return
+  const head = box.querySelector('.week-day-head.today')
+  // 오늘 열의 오른쪽 끝을 맞춘다. 열이 상자보다 넓으면 왼쪽 끝을 맞춘다
+  const left = head ? head.offsetLeft - head.parentElement.offsetLeft : 0
+  box.scrollLeft = head ? Math.max(0, Math.min(left, left + head.offsetWidth - box.clientWidth)) : 0
+  placed = box.scrollLeft
+}
+onMounted(() => showToday(true))
+watch([() => range()[0], () => grid.value.gridTemplateColumns], ([start], [before]) => showToday(start !== before), { flush: 'post' })
 const failed = (i) => !!session.userId && days[i].planFailed.value
 const empty = computed(() => planStore.state.loaded && recordsLoaded.value && week.value.days.every((d) => !d.items.length))
 function label(item) {
@@ -92,7 +114,7 @@ const barMax = computed(() => Math.max(1, totals.value?.plannedMinutes ?? 0, tot
         <ListLoadState :store="recordStore" loading="실제 기록을 불러오는 중이에요." failed="실제 기록을 불러오지 못했어요" />
         <p v-if="empty" class="input-field-help" role="status">{{ tr('이 주에는 계획한 일과 실제 기록이 없어요') }}</p>
       </template>
-      <div class="week-scroll" role="region" tabindex="0" :aria-label="tr('주간 시간표')">
+      <div ref="scroller" class="week-scroll" role="region" tabindex="0" :aria-label="tr('주간 시간표')">
         <div class="week-table" :style="grid">
           <div class="week-corner" aria-hidden="true"></div>
           <div v-for="d in weekDays" :key="d.key" class="week-day-head" :class="{ today: d.key === today }">

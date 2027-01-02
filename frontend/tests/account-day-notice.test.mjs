@@ -28,7 +28,7 @@ test('AccountDayNotice는 로그인했고 계정 정보가 실패했을 때만 �
   assert.match(source, /session\.userId/, '로그아웃(시연) 화면에는 보이지 않는다')
   assert.match(source, /dayBoundary\.state\.status === 'error'/)
   assert.match(source, /dayBoundary\.load\(\)/, '다시 불러오기는 dayBoundary.load()를 부른다')
-  assert.match(source, /class="input-field-help"[^>]*data-state="error"/, 'DayBoundarySettings와 같은 오류 표시')
+  assert.match(source, /class="input-field-help"[^>]*:data-state="done \? undefined : 'error'"/, 'DayBoundarySettings와 같은 오류 표시')
   assert.match(source, /class="button-secondary"/)
   assert.match(source, /aria-busy/, '불러오는 동안 aria-busy')
   assert.match(source, /aria-disabled/, '비활성화는 포커스를 잃지 않게 aria-disabled로 한다')
@@ -52,8 +52,24 @@ test('세 화면에 안내가 붙는다: 루틴 목록, 홈 오늘의 루틴, �
   const composer = read('components/PostComposer.vue')
   assert.match(composer, /import AccountDayNotice/)
   assert.match(composer, /<AccountDayNotice[^>]*:id=/, '시작일 입력과 aria-describedby로 잇는다')
-  assert.match(composer, /aria-describedby/)
+  assert.match(composer, /:aria-describedby="startNotice\?\.shown \? startNoticeId : undefined"/, '안내가 보일 때만 잇는다')
   assert.match(composer, /계정 기준 오늘을 확인하지 못해 이 기기의 날짜를 넣었어요\. 시작일이 맞는지 확인해 주세요\./)
+})
+
+test('IMP-041 (e-2): 낭독 영역에는 글만 두고 다시 불러오기 단추는 밖에 둔다', async () => {
+  const { session } = await server.ssrLoadModule('/src/features/auth/session.js')
+  const { dayBoundary } = await server.ssrLoadModule('/src/features/records/dayBoundary.mjs')
+  const { renderToString } = await import('vue/server-renderer')
+  const { createSSRApp } = await import('vue')
+  const Notice = (await server.ssrLoadModule('/src/components/AccountDayNotice.vue')).default
+  session.userId = 'u-notice'
+  Object.assign(dayBoundary.state, { status: 'error' })
+  try {
+    const html = await renderToString(createSSRApp(Notice))
+    assert.equal(html.match(/role="status"/g).length, 1)
+    assert.match(html, /<p[^>]*role="status"[^>]*>[^<]*계정 정보\(시간대·하루 시작 시각\)를 불러오지 못해[^<]*<\/p>/)
+    assert.match(html, /^<div[^>]*tabindex="-1"/)
+  } finally { session.userId = ''; Object.assign(dayBoundary.state, { status: 'idle' }) }
 })
 
 test('PostComposer는 계정 정보 상태가 ready가 되면 손대지 않은 시작일만 계정 오늘로 다시 맞춘다', () => {

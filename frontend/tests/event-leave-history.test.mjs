@@ -46,9 +46,9 @@ after(async () => { session.userId = null; await settle(); globalThis.fetch = or
 afterEach(async () => { app?.unmount(); app = undefined; confirmState.resolve?.(false); held.splice(0).forEach((release) => release()); gates = {}; await settle(); delete globalThis.window; delete globalThis.document })
 
 /** 캘린더에서 url로 온 일정 화면. 일정 창이 열려 있고 제목을 고쳤다. */
-async function open(url) {
+async function open(url, list = [ROW]) {
   sent = []
-  rows = [{ ...ROW }]
+  rows = list.map((row) => ({ ...row }))
   globalThis.window = fakeWindow()
   globalThis.document = { visibilityState: 'visible', activeElement: null, body: {}, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener() {}, removeEventListener() {} }
   session.userId = null
@@ -70,7 +70,7 @@ async function open(url) {
   const at = () => ({ url: window.location.pathname + window.location.search, screen: router.currentRoute.value.fullPath, position: window.history.state.position, asking: confirmState.open })
   const back = async () => { window.history.back(); await settle() }
   const answer = async (value) => { confirmState.resolve(value); await settle() }
-  return { vm, start, at, back, answer }
+  return { vm, router, start, at, back, answer }
 }
 const there = (url, position) => ({ url, screen: url, position, asking: false })
 
@@ -135,4 +135,52 @@ test('뒤로 가서 묻는 사이 창이 닫히면 잃을 입력이 없어 가�
   vm.showDetailModal = false
   await settle()
   assert.deepEqual(at(), there('/calendar', start - 1))
+})
+
+/* ---------- 창을 둔 채 같은 화면의 다른 일정 주소로 갈 때(IMP-083 ③) ---------- */
+const OTHER = { ...ROW, id: 'e2', title: '점심' }
+async function switching() {
+  const screen = await open('/events?id=e1', [ROW, OTHER])
+  const go = async (url) => { const job = screen.router.push(url); await settle(); return { job } }
+  const shown = () => [screen.vm.activeId, screen.vm.showDetailModal, screen.vm.detailDraft.title]
+  return { ...screen, go, shown }
+}
+
+for (const discard of [true, false]) {
+  test(`적던 일정 창에서 다른 일정 주소로 가면 묻고, ${discard ? '버리기면 그 일정을 연다' : '취소면 주소와 입력이 그대로다'}`, async () => {
+    const { start, at, answer, go, shown } = await switching()
+    await go('/events?id=e2')
+    assert.deepEqual([at().asking, confirmState.opts.description, shown()], [true, DISCARD, ['e1', true, '적던 제목']])
+    await answer(discard)
+    assert.deepEqual([at(), shown()], discard
+      ? [there('/events?id=e2', start + 1), ['e2', true, '점심']]
+      : [there('/events?id=e1', start), ['e1', true, '적던 제목']])
+    assert.deepEqual(sent, [])
+  })
+}
+
+test('같은 일정의 주소로 가거나 창을 닫으며 주소의 id를 지울 때는 묻지 않는다', async () => {
+  const { vm, at, go, shown } = await switching()
+  await go('/events?id=e1&occurrence=2026-12-21')
+  assert.deepEqual([at().asking, shown()], [false, ['e1', true, '적던 제목']])
+  vm.closeDetail()
+  await settle()
+  assert.deepEqual([at().asking, at().url, vm.showDetailModal], [false, '/events', false])
+})
+
+test('저장하는 중에 다른 일정 주소로 가면 결과를 보고, 실패했으면 묻는다', async () => {
+  for (const status of [200, 500]) {
+    const { vm, at, answer, go, shown } = await switching()
+    const release = hold('PUT'), saving = vm.saveDetail()
+    await settle()
+    await go('/events?id=e2')
+    assert.deepEqual([at().asking, vm.activeId], [false, 'e1'], '결과를 기다린다')
+    release(status)
+    await settle()
+    await saving
+    assert.equal(at().asking, status === 500)
+    if (status === 500) { assert.deepEqual(shown(), ['e1', true, '적던 제목']); await answer(true) }
+    assert.deepEqual([at().url, shown()], ['/events?id=e2', ['e2', true, '점심']])
+    app.unmount(); app = undefined
+  }
 })

@@ -5301,6 +5301,25 @@ export const EN = {
   "일정 열기": "Open event",
   "이 브라우저에 저장했어요": "Saved in this browser",
   "종료 시각": "End time",
+  // 루틴 완료 날짜, 로그아웃, 관리자 코드 확인, 공개 링크, 거르기 묶음 이름
+  "루틴 회차 날짜를 확인해주세요.": "Check the routine date.",
+  "쉬는 날로 정한 날짜입니다. 쉬는 날을 해제한 뒤 기록해주세요.": "This date is set as a day off. Remove the day off, then record it.",
+  "날이 바뀌어 오늘 완료 여부를 다시 불러왔어요. 확인한 뒤 눌러 주세요.": "The day changed, so today's completion was reloaded. Check it, then press.",
+  "대시보드 보기 방식": "Dashboard view mode",
+  "글 틀 넣기": "Insert a writing template",
+  "보내지 않은 기록을 지우지 못해 로그아웃하지 않았어요. 잠시 뒤 다시 눌러 주세요.": "Couldn't delete the unsent records, so you're still signed in. Press again in a moment.",
+  "모든 기기에서 로그아웃하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "Couldn't sign out on all devices. Try again in a moment.",
+  "이 작업을 하려면 10분 안에 확인한 코드가 필요해요.": "This action needs a code confirmed within the last 10 minutes.",
+  "로그인하지 않고 둘러보기": "Look around without signing in",
+  "공개 링크를 만들었어요.": "Public link created.",
+  "전체 공개 링크를 만들었어요.": "Created a link that's open to everyone.",
+  "범위": "Scope",
+  "거르기": "Filter",
+  "알림 거르기": "Filter notifications",
+  "문서 종류": "Document type",
+  "D-Day 거르기": "Filter D-Days",
+  "개발 단계": "Development phase",
+  "결제 상태": "Payment status"
 }
 
 /** 숫자 뒤 단위("12일", "9건"). 이름표와 같은 글자라도 뜻이 달라 사전과 따로 둔다. 없으면 영어에서는 단위를 붙이지 않는다. */
