@@ -286,6 +286,20 @@ test('계정을 바꾼 뒤에는 늦게 온 응답으로 옮기지 않으며, �
   assert.notEqual(posts(db)[1].key, posts(db)[0].key)
 })
 
+test('IMP-110 ⑥: 로그아웃 상태에서는 편집 창 안에도 예시 안내를 보인다', async () => {
+  server()
+  const box = { render() { return h('div', this.$slots.default?.()) } }
+  const empty = { render: () => null }
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:pathMatch(.*)*', component: empty }] })
+  const view = await drawn(VIEW, {}, { TbModal: box, TbButton: empty, ListFilterBar: empty, PageActions: empty, ConflictCompare: empty, SaveStatus: empty, CategorySelect: empty }, [router])
+  const shown = () => view.text().split('지금 보이는 템플릿은 시연용 예시예요.').length - 1
+  assert.equal(shown(), 1)
+  view.find('button').find((el) => el.text.trim() === '수정').on.click()
+  await tick()
+  assert.equal(shown(), 2)
+  view.app.unmount()
+})
+
 /** 실제 template을 그려 누른다. SSR mount에서는 watch가 돌지 않아 계정 전환은 여기서 본다. */
 async function screen(user, faults = {}) {
   const db = Object.assign(server({ templates: [TEMPLATE] }), faults) // 프로필은 로그인하자마자 읽으므로 로그인 전에 둔다
