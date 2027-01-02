@@ -30,9 +30,11 @@ test('회원 신고는 다듬은 사유만, 관리자 처리는 신고자·versi
   const request = async (path, options = {}) => { sent.push([options.method ?? 'GET', path, options.body && JSON.parse(options.body)]); return {} }
   await createCommunityClient({ request }).report('c/1', 'p1', ' 광고 ')
   await createModerationClient({ request }).decide({ id: 'r1', ownerId: 'u9', version: 1 }, 'REMOVE')
+  await createModerationClient({ request }).list('done', 2)
   assert.deepEqual(sent, [
     ['POST', '/api/communities/c%2F1/posts/p1/report', { reason: '광고' }],
     ['PUT', '/api/admin/moderation/r1', { userId: 'u9', version: 1, action: 'REMOVE' }],
+    ['GET', '/api/admin/moderation?state=done&page=2', undefined],
   ])
 })
 

@@ -123,6 +123,20 @@ public class FeatureStore {
         return new FeaturePage(items, page, size, count(type));
     }
 
+    /**
+     * payload에 field 칸이 있는(marked) 기록은 새것부터, 없는 기록은 오래된 것부터 주인과 관계없이 한 쪽만 읽는다.
+     * 글자 값 속의 따옴표는 \"로 저장되므로 "field": 는 칸 이름에만 맞는다. 안쪽 객체에 같은 이름을 쓰는 종류에는 쓰지 않는다.
+     */
+    @Transactional(readOnly = true)
+    public FeaturePage marked(FeatureType type, String field, boolean marked, int page, int size) {
+        FeaturePage.check(page, size);
+        String where = " FROM feature_record WHERE kind=? AND payload " + (marked ? "LIKE" : "NOT LIKE") + " ?", order = marked ? " DESC" : "", key = "%\"" + field + "\":%";
+        var items = jdbc.query("SELECT *" + where + " ORDER BY created_at" + order + ",owner_id" + order + ",record_id" + order + " LIMIT ? OFFSET ?", (rs, index) -> {
+            var data = row(rs, index); data.put("ownerId", rs.getString("owner_id")); return data;
+        }, type.name(), key, size, (long) page * size);
+        return new FeaturePage(items, page, size, jdbc.queryForObject("SELECT COUNT(*)" + where, Long.class, type.name(), key));
+    }
+
     /** 만든 시각(Instant 글자)이 from 이상 to 미만인 한 종류의 개수. */
     @Transactional(readOnly = true)
     public long countCreated(FeatureType type, String from, String to) {

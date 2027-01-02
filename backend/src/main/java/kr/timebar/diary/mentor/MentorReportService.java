@@ -8,6 +8,7 @@ import kr.timebar.diary.common.ApiException;
 import kr.timebar.diary.common.ErrorCode;
 import kr.timebar.diary.common.UlidGenerator;
 import kr.timebar.diary.feature.FeatureInput;
+import kr.timebar.diary.feature.FeaturePage;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.operations.AdminService;
 import kr.timebar.diary.operations.ReportIntake;
@@ -96,17 +97,18 @@ public class MentorReportService {
         return Map.of("id", id);
     }
 
-    /** 대기 신고(오래된 순). 익명이 아닐 때만 작성자를 넣는다. authorChecked는 지금 관리자가 확인했는지다. */
+    /** 대기 신고 한 쪽(오래된 순). 익명이 아닐 때만 작성자를 넣는다. authorChecked는 지금 관리자가 확인했는지다. */
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> list() {
+    public FeaturePage list(int page, int size) {
         admin.require(OPS);
+        FeaturePage.check(page, size);
         String me = CurrentUser.id();
-        var reports = jdbc.query("SELECT * FROM mentor_report WHERE status = 'PENDING' ORDER BY created_at, id", (rs, row) -> report(rs));
-        // shortcut: 신고마다 대상 글을 따로 읽는다. 대기 신고가 수백 건이 되면 한 번에 읽는다
+        var reports = jdbc.query("SELECT * FROM mentor_report WHERE status = 'PENDING' ORDER BY created_at, id LIMIT ? OFFSET ?", (rs, row) -> report(rs), size, (long) page * size);
+        long total = jdbc.queryForObject("SELECT COUNT(*) FROM mentor_report WHERE status = 'PENDING'", Long.class);
         var targets = reports.stream().map(this::target).toList();
         var names = users.findAllById(targets.stream().filter(target -> !target.anonymous() && !target.authorId().isEmpty())
             .map(Target::authorId).distinct().toList()).stream().collect(Collectors.toMap(UserEntity::getId, UserEntity::getNickname));
-        return java.util.stream.IntStream.range(0, reports.size()).mapToObj(index -> {
+        return new FeaturePage(java.util.stream.IntStream.range(0, reports.size()).mapToObj(index -> {
             var report = reports.get(index);
             var target = targets.get(index);
             var view = new LinkedHashMap<String, Object>();
@@ -126,7 +128,7 @@ public class MentorReportService {
                 view.put("author", Map.of("userId", target.authorId(), "nickname", names.get(target.authorId())));
             view.put("createdAt", report.createdAt().toString());
             return (Map<String, Object>) view;
-        }).toList();
+        }).toList(), page, size, total);
     }
 
     /** 익명 글의 작성자를 확인한다. 누가 어느 글을 봤는지만 감사 기록에 남긴다. */

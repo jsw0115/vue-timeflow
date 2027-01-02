@@ -57,7 +57,9 @@ public class ModerationController {
                 () -> store.create(me, FeatureType.MODERATION, id, ReportedWording.add(data, target))));
     }
     @GetMapping("/admin/moderation")
-    public ApiResponse<?> list() { return ApiResponse.ok(admin.moderation()); }
+    public ApiResponse<?> list(@RequestParam(defaultValue = "pending") String state, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.ok(admin.moderation(state, page, size));
+    }
     @PutMapping("/admin/moderation/{id}")
     public ApiResponse<?> decide(@PathVariable String id, @RequestBody Map<String,Object> body) { return ApiResponse.ok(LockRetry.once(() -> admin.moderate(id, body))); }
 }

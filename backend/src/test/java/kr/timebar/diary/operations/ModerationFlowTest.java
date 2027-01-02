@@ -38,6 +38,7 @@ class ModerationFlowTest {
     @Autowired SocialService social;
     @Autowired AdminService admin;
     @Autowired ReportIntake intake;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired SettingsService settings;
     @Autowired UserRepository users;
     @Autowired ObjectMapper mapper;
@@ -48,6 +49,7 @@ class ModerationFlowTest {
 
     @BeforeEach void setup() {
         store.deleteAll(FeatureStore.SYSTEM, FeatureType.AUDIT);
+        jdbc.update("DELETE FROM feature_record WHERE kind = 'MODERATION'");
         var author = new UserEntity("writer@example.test", "작성자", "hash", UserRole.USER, UserStatus.ACTIVE);
         var viewer = new UserEntity("reporter@example.test", "신고자", "hash", UserRole.USER, UserStatus.ACTIVE);
         var manager = new UserEntity("admin@example.test", "운영자", "hash", UserRole.ADMIN, UserStatus.ACTIVE);
@@ -74,14 +76,14 @@ class ModerationFlowTest {
 
         authenticate(operator, "ADMIN");
         mvc.perform(get("/api/admin/moderation")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[?(@.id == '" + reportId + "')].postBody").value("광고 링크입니다"))
-                .andExpect(jsonPath("$.data[?(@.id == '" + reportId + "')].communityTitle").value("운동 인증방"))
-                .andExpect(jsonPath("$.data[?(@.id == '" + reportId + "')].ownerId").value(reporter));
+                .andExpect(jsonPath("$.data.items[?(@.id == '" + reportId + "')].postBody").value("광고 링크입니다"))
+                .andExpect(jsonPath("$.data.items[?(@.id == '" + reportId + "')].communityTitle").value("운동 인증방"))
+                .andExpect(jsonPath("$.data.items[?(@.id == '" + reportId + "')].ownerId").value(reporter));
         String decide = mapper.writeValueAsString(Map.of("userId", reporter, "version", 1, "action", "REMOVE"));
         mvc.perform(put("/api/admin/moderation/" + reportId).contentType(MediaType.APPLICATION_JSON).content(decide)).andExpect(status().isOk()).andExpect(jsonPath("$.data.decision").value("REMOVE"));
         // 글은 지워지고, 같은 신고를 다시 처리하면 409다
         org.junit.jupiter.api.Assertions.assertTrue(store.optional(id, FeatureType.POST, postId).isEmpty());
-        mvc.perform(get("/api/admin/moderation")).andExpect(jsonPath("$.data[?(@.id == '" + reportId + "')].postBody").value(org.hamcrest.Matchers.contains((Object) null)));
+        mvc.perform(get("/api/admin/moderation?state=done")).andExpect(jsonPath("$.data.items[?(@.id == '" + reportId + "')].postBody").value(org.hamcrest.Matchers.contains((Object) null)));
         String again = mapper.writeValueAsString(Map.of("userId", reporter, "version", 2, "action", "IGNORE"));
         mvc.perform(put("/api/admin/moderation/" + reportId).contentType(MediaType.APPLICATION_JSON).content(again)).andExpect(status().isConflict());
     }
@@ -104,10 +106,10 @@ class ModerationFlowTest {
         org.junit.jupiter.api.Assertions.assertTrue(download.contains("비방") && !download.contains("처음") && !download.contains("지울 본문") && !download.contains("reported"), download);
 
         authenticate(operator, "ADMIN");
-        mvc.perform(get("/api/admin/moderation")).andExpect(jsonPath("$.data[?(@.id == '" + edited + "')].postBody").value("고친 본문")).andExpect(jsonPath("$.data[?(@.id == '" + edited + "')].reportedBody").value("처음 본문"))
-                .andExpect(jsonPath("$.data[?(@.id == '" + edited + "')].postTitle").value("고친 제목")).andExpect(jsonPath("$.data[?(@.id == '" + edited + "')].reportedTitle").value("처음 제목"))
-                .andExpect(jsonPath("$.data[?(@.id == '" + comment + "')].reportedBody").value("처음 댓글")).andExpect(jsonPath("$.data[?(@.id == '" + erased + "')].reportedBody").value("지울 본문"))
-                .andExpect(jsonPath("$.data[*].reportedAuthorId").doesNotExist());
+        mvc.perform(get("/api/admin/moderation")).andExpect(jsonPath("$.data.items[?(@.id == '" + edited + "')].postBody").value("고친 본문")).andExpect(jsonPath("$.data.items[?(@.id == '" + edited + "')].reportedBody").value("처음 본문"))
+                .andExpect(jsonPath("$.data.items[?(@.id == '" + edited + "')].postTitle").value("고친 제목")).andExpect(jsonPath("$.data.items[?(@.id == '" + edited + "')].reportedTitle").value("처음 제목"))
+                .andExpect(jsonPath("$.data.items[?(@.id == '" + comment + "')].reportedBody").value("처음 댓글")).andExpect(jsonPath("$.data.items[?(@.id == '" + erased + "')].reportedBody").value("지울 본문"))
+                .andExpect(jsonPath("$.data.items[*].reportedAuthorId").doesNotExist());
         // 가리기는 신고를 닫지 않으므로 남는다
         for (var step : List.of(Map.entry("HIDE", true), Map.entry("IGNORE", false))) {
             mvc.perform(put("/api/admin/moderation/" + edited).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("userId", reporter, "version", 1, "action", step.getKey()))))
@@ -115,6 +117,28 @@ class ModerationFlowTest {
             org.junit.jupiter.api.Assertions.assertEquals(step.getValue(), store.get(reporter, FeatureType.MODERATION, edited).containsKey("reportedBody"));
         }
         org.junit.jupiter.api.Assertions.assertTrue(store.get(reporter, FeatureType.MODERATION, edited).keySet().stream().noneMatch(key -> key.startsWith("reported")));
+    }
+
+    /** 대기는 오래된 것부터, 처리함은 새것부터 20건씩 준다. 사유나 글에 칸 이름과 같은 글자가 있어도 대기로 센다. */
+    @Test void pendingAndDoneReportsComeInPages() throws Exception {
+        String lookalike = "\"decision\":\"IGNORE\"";
+        for (int i = 0; i < 41; i++) {
+            String id = "r%02d".formatted(i);
+            store.create(reporter, FeatureType.MODERATION, id, i % 2 == 0 ? Map.of("targetUserId", writer, "reason", lookalike, "reportedBody", lookalike) : Map.of("targetUserId", writer, "reason", "광고", "decision", "IGNORE"));
+            jdbc.update("UPDATE feature_record SET created_at = ? WHERE kind = 'MODERATION' AND record_id = ?", "2027-01-01T00:00:%02dZ".formatted(i), id);
+        }
+        authenticate(operator, "ADMIN");
+        var pending = java.util.stream.IntStream.range(0, 21).mapToObj(i -> "r%02d".formatted(i * 2)).toList();
+        var done = java.util.stream.IntStream.range(0, 20).mapToObj(i -> "r%02d".formatted(39 - i * 2)).toList();
+        for (var each : List.of(Map.entry("", pending.subList(0, 20)), Map.entry("?state=pending", pending.subList(0, 20)), Map.entry("?page=1", pending.subList(20, 21)), Map.entry("?page=2", List.<String>of()),
+                Map.entry("?state=done", done), Map.entry("?state=done&page=1", List.<String>of()), Map.entry("?state=done&page=1&size=15", done.subList(15, 20)))) {
+            var data = mapper.readTree(mvc.perform(get("/api/admin/moderation" + each.getKey())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).path("data");
+            var ids = new java.util.ArrayList<String>();
+            for (var item : data.path("items")) ids.add(item.path("id").asString());
+            org.junit.jupiter.api.Assertions.assertEquals(each.getValue(), ids, each.getKey());
+            org.junit.jupiter.api.Assertions.assertEquals(each.getKey().contains("done") ? 20 : 21, data.path("total").asInt(), each.getKey());
+        }
+        for (String wrong : List.of("?state=all", "?page=-1", "?size=0", "?size=101")) mvc.perform(get("/api/admin/moderation" + wrong)).andExpect(status().isBadRequest());
     }
 
     /** 가장 긴 글도 신고할 수 있다. */
@@ -142,7 +166,7 @@ class ModerationFlowTest {
         chat.perform(post("/api/chat/rooms/r1/messages/m1/report").contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"또\"}")).andExpect(status().isConflict());
 
         authenticate(operator, "ADMIN");
-        String row = "$.data[?(@.messageId == 'm1' && @.ownerId == '" + reporter + "')]";
+        String row = "$.data.items[?(@.messageId == 'm1' && @.ownerId == '" + reporter + "')]";
         mvc.perform(get("/api/admin/moderation")).andExpect(jsonPath(row + ".messageBody").value("불쾌한 말")).andExpect(jsonPath(row + ".senderId").value(writer)).andExpect(jsonPath(row + ".reason").value("욕설"));
         for (var step : List.of(Map.entry("REMOVE", 400), Map.entry("RESOLVE", 200)))
             mvc.perform(put("/api/admin/moderation/m1").contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("userId", reporter, "version", 1, "action", step.getKey())))).andExpect(status().is(step.getValue()));
@@ -170,8 +194,8 @@ class ModerationFlowTest {
         org.junit.jupiter.api.Assertions.assertEquals(1, social.comments(writer, id, postId).size());
 
         authenticate(operator, "ADMIN");
-        mvc.perform(get("/api/admin/moderation")).andExpect(jsonPath("$.data[?(@.id == '" + commentId + "')].postBody").value("광고 댓글")).andExpect(jsonPath("$.data[?(@.id == '" + commentId + "')].authorId").value(writer))
-                .andExpect(jsonPath("$.data[?(@.id == '" + userReport + "')].targetUserId").value(writer));
+        mvc.perform(get("/api/admin/moderation")).andExpect(jsonPath("$.data.items[?(@.id == '" + commentId + "')].postBody").value("광고 댓글")).andExpect(jsonPath("$.data.items[?(@.id == '" + commentId + "')].authorId").value(writer))
+                .andExpect(jsonPath("$.data.items[?(@.id == '" + userReport + "')].targetUserId").value(writer));
         for (var step : List.of(List.of(commentId, "RESOLVE", 400), List.of(commentId, "REMOVE", 200), List.of(userReport, "REMOVE", 400), List.of(userReport, "RESOLVE", 200)))
             mvc.perform(put("/api/admin/moderation/" + step.get(0)).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(Map.of("userId", reporter, "version", 1, "action", step.get(1))))).andExpect(status().is((Integer) step.get(2)));
         org.junit.jupiter.api.Assertions.assertTrue(store.optional(id, FeatureType.COMMENT, commentId).isEmpty() && store.optional(id, FeatureType.POST, postId).isPresent());

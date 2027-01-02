@@ -372,6 +372,14 @@ const mentorPostItem = {
   author: mentorAuthor, createdAt: instant, edited: boolean, mine: boolean, answerCount: integer(0), helpfulCount: integer(0), solved: boolean
 }
 const mentorHiddenAt = { ...instant, description: '신고로 가린 때. 30일 동안 작성자 본인에게만 있다.' }
+// 커뮤니티 글·댓글, 이용자, 채팅 신고가 한 목록에 온다. 이용자·채팅 신고에는 각자의 칸이 더 있다
+const moderationReport = { ...flexible({
+  id: string(200), ownerId: { ...string(36), description: '신고자.' }, version: integer(1), createdAt: instant, reason: string(200), decision: { ...choice('REMOVE', 'RESOLVE', 'IGNORE'), description: '처리한 신고에만 있다.' },
+  communityId: string(200), communityTitle: { type: ['string', 'null'] }, postId: string(200), commentId: string(200), authorId: { type: ['string', 'null'] },
+  postTitle: { type: ['string', 'null'], description: '지금 글의 제목.' }, postBody: { type: ['string', 'null'], description: '지금 글의 본문. 지워졌으면 null.' }, hiddenAt: { ...instantOrNull, description: '30일 가리기를 한 때. 가리지 않았거나 30일이 지났으면 null.' },
+  reportedTitle: { type: 'string', description: '신고를 받은 때의 제목. 처리를 마치면 없다.' }, reportedBody: { type: 'string', description: '신고를 받은 때의 본문. 처리를 마치면 없다.' },
+  targetUserId: { ...string(36), description: '이용자 신고의 대상.' }, messageId: { type: 'string', description: '채팅 신고의 메시지.' }, messageBody: { type: 'string', description: '신고를 받은 때의 채팅 원문.' }, senderId: { type: 'string', description: '채팅을 보낸 사람.' }
+}), required: ['id', 'ownerId', 'version', 'createdAt', 'reason'] }
 // 남이 보는 프로필. 활동에는 작성자 칸이 없고 팁과 답변만 넣는다
 const mentorActivity = { id: string(26), title: string(100), topic: mentorProfileFields.topics.items, jobGroup: mentorJobGroup, createdAt: instant, helpfulCount: integer(0) }
 const mentorAnswerActivity = { ...mentorActivity, postId: string(26), accepted: boolean }
@@ -407,7 +415,7 @@ const responseOverrides = {
   'GET /api/mentor/me': mentorState, 'POST /api/mentor/applications': mentorState,
   'GET /api/admin/mentor/applications': array(mentorPending), 'GET /api/admin/mentor/mentors': array(mentorRow),
   'PUT /api/admin/mentor/applications/{id}': object({ id: string(26), status: choice('APPROVED', 'REJECTED') }, ['id', 'status']),
-  'POST /api/mentor/reports': object({ id: string(26) }, ['id']), 'GET /api/admin/mentor/reports': array(mentorReport),
+  'POST /api/mentor/reports': object({ id: string(26) }, ['id']), 'GET /api/admin/mentor/reports': pageOf(mentorReport), 'GET /api/admin/moderation': pageOf(moderationReport),
   'POST /api/admin/mentor/reports/{id}/author': object({ userId: string(36), nickname: string(80) }, ['userId', 'nickname']),
   'PUT /api/admin/mentor/reports/{id}': object({ id: string(26), action: choice('TEMP_HIDE', 'HIDE', 'IGNORE', 'WARN', 'REVOKE'), hiddenAt: { ...instant, description: 'TEMP_HIDE에만 있다.' } }, ['id', 'action']),
   'GET /api/admin/monitoring': flexible({ requests: filled({ count: integer(0), serverErrors: integer(0), unavailable: integer(0), averageMs: integer(0), maxMs: integer(0), recentCount: integer(0), medianMs: integer(0), p95Ms: integer(0) }) }),
@@ -540,11 +548,12 @@ const operationNotes = {
   'DELETE /api/mentor/helpful/{kind}/{id}': '내 도움됐어요를 되돌린다. 남긴 적이 없어도 200이고 대상 검사는 PUT과 같다.',
   'GET /api/mentor/questions/similar': 'title에 든 2자 이상 낱말(서로 다른 앞의 다섯 개)이 제목에 많이 들어간 순, 같으면 최신순으로 다섯 건까지. 보이는 질문만 나오고 지운 질문은 빠진다. 맞는 낱말이 없으면 빈 목록이다.',
   'POST /api/mentor/reports': '선배 팁·질문(POST)·답변·댓글(REPLY)·프로필(PROFILE) 신고. 보이지 않는 대상은 404, 내 글은 400, 같은 대상을 다시 신고하면 409, 다른 신고와 합쳐 24시간에 20건을 넘으면 429, 모르는 사유·종류는 400, 정지 계정은 403.',
+  'GET /api/admin/moderation': '커뮤니티 글·댓글, 이용자, 채팅 신고 한 쪽. ADMIN_OPS만. state는 pending(처리 대기, 오래된 순, 기본)·done(처리함, 새것부터), 다른 값은 400. size는 1~100, 기본 20. total은 그 상태의 전체 수다.',
   'GET /api/admin/posts/community': '새 커뮤니티 글(비공개 포함, 새것부터). ADMIN_OPS만. size는 1~100, 기본 20.',
   'DELETE /api/admin/posts/community/{communityId}/{postId}': '글과 댓글·좋아요를 지운다. ADMIN_OPS만. 그 글의 대기 신고(댓글 신고 포함)를 함께 닫고 신고자, 글 작성자, 신고된 댓글의 작성자에게 알린다. 되돌릴 수 없다. 이미 지운 글은 404, 그 사이 바뀐 글은 409. 감사 로그 POST_REMOVE를 남긴다.',
   'GET /api/admin/posts/mentor': '새 선배 팁·질문(새것부터, 작성자가 지운 글 제외). ADMIN_OPS만. 익명 글에는 작성자 칸이 없다. size는 1~100, 기본 20.',
   'DELETE /api/admin/posts/mentor/{id}': '선배 글을 숨긴다. ADMIN_OPS만. 글의 대기 신고를 함께 닫고 작성자와 신고자에게 알린다. 없으면 404, 이미 숨긴 글·그 사이 바뀐 글·신고된 내 글은 409. 감사 로그 POST_REMOVE를 남긴다.',
-  'GET /api/admin/mentor/reports': '대기 중인 선배 신고(오래된 순). ADMIN_OPS만. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.',
+  'GET /api/admin/mentor/reports': '대기 중인 선배 신고 한 쪽(오래된 순). ADMIN_OPS만. size는 1~100, 기본 20. total은 대기 신고 전체 수다. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.',
   'POST /api/admin/mentor/reports/{id}/author': '익명 글의 작성자 확인. ADMIN_OPS만. 감사 로그 MENTOR_ANON_AUTHOR_VIEW(대상은 글·답글 ID)를 남긴다. 익명이 아니거나 처리한 신고, 자료를 지운 글은 409.',
   'PUT /api/admin/mentor/reports/{id}': '신고 처리. ADMIN_OPS만. TEMP_HIDE(글·답변·댓글을 30일 동안 작성자에게만 보이고 신고는 대기로 둔다. 작성자에게 알린다. 프로필은 400, 이미 가린 적이 있거나 숨기거나 지운 대상은 409)·HIDE(채택한 답변이면 채택을 푼다. 작성자가 지운 글도 숨겨 답변·댓글까지 안 보인다. 지운 답글은 그대로)·IGNORE·WARN(작성자에게 알림. 둘 다 30일 가리기를 푼다)·REVOKE(숨기고 선배 자격 해제). HIDE로 숨겼거나 REVOKE하면 작성자에게 알린다. 같은 대상의 대기 신고를 함께 닫고 신고자에게 알린다(대상이 지워졌으면 이미 지워졌다고 알린다). 내 글, 확인 전의 익명 글 REVOKE, 선배가 아닌 작성자의 REVOKE, 작성자 자료가 없는 WARN·REVOKE, 처리한 신고는 409.',
   'PUT /api/mentor/posts/{id}/accepted': '질문자가 답변 하나를 채택하거나 바꾸거나(replyId) 푼다(null). 질문자가 아니면 403, 팁이거나 이 질문의 보이는 답변이 아니면 400.',

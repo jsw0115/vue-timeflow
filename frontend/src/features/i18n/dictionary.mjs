@@ -3057,6 +3057,7 @@ export const EN = {
   "처리 상태 거르기": "Filter by status",
   "처리 대기": "Pending",
   "처리 완료": "Done",
+  "처리함": "Done",
   "새로 불러오기": "Reload",
   "신고된 글": "Reported post",
   "사유 · 신고자": "Reason · reporter",

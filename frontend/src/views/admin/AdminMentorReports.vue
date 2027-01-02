@@ -1,7 +1,7 @@
 <script setup>
 // 커뮤니티 관리의 "선배" 탭. 대기 중인 선배 신고를 30일 가리기·숨김·경고·자격 해제·무시로 처리한다. 권한과 규칙은 서버가 확인한다.
 // 신고자는 받지 않고, 익명 작성자는 "작성자 확인"을 누른 동안에만 이 화면에 둔다(서버가 감사 기록을 남긴다).
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bodyLocale, tr } from '../../store/locale'
 import { adminRequest, adminVerify } from '../../features/admin/admin.js'
 import { adminErrorText } from '../../features/admin/adminClient.mjs'
@@ -26,27 +26,35 @@ onBeforeUnmount(() => { gone = true })
 /** 화면을 떠났거나 계정이 바뀐 뒤의 늦은 응답·확인은 버린다. */
 const stale = () => gone || session.userId !== owner
 
-const rows = ref([])
+const data = ref({ items: [], total: 0, size: 20 })
+const rows = computed(() => data.value.items)
+const page = ref(0)
+const pages = computed(() => Math.max(1, Math.ceil(data.value.total / data.value.size)))
 const authors = ref({})
 const status = ref('loading')
 const loadError = ref('')
 const listError = ref('')
 const notice = ref('')
 const busy = ref('')
-async function load() {
+let latest = 0
+async function load(at = page.value) {
+  const ticket = ++latest
   if (status.value !== 'ready') status.value = 'loading'
   try {
-    const found = await client.list()
-    if (stale()) return
-    rows.value = found ?? []
+    const found = await client.list(at)
+    if (stale() || ticket !== latest) return
+    // 마지막 쪽을 다 처리했으면 앞쪽을 읽는다
+    if (!found.items.length && at > 0) return await load(at - 1)
+    data.value = found
+    page.value = at
     status.value = 'ready'
   } catch (error) {
-    if (stale()) return
+    if (stale() || ticket !== latest) return
     if (status.value === 'ready') listError.value = adminErrorText(error)
     else { loadError.value = adminErrorText(error); status.value = 'error' }
   }
 }
-onMounted(load)
+onMounted(() => load())
 /** 사용자가 다시 읽을 때는 지난 안내를 지운다. 처리 뒤의 load()는 결과 안내를 남긴다. */
 function reload() {
   listError.value = notice.value = ''
@@ -64,6 +72,17 @@ const named = (action, row, index) => tr('{action}: {n}번째 신고, {kind}, {r
 function rowFocus(row, at) {
   const next = rows.value.find((each) => each.id === row.id) ?? rows.value[Math.min(at, rows.value.length - 1)]
   return next ? `#mr-row-${next.id}` : '.mr-heading'
+}
+
+async function turn(step) {
+  if (busy.value) return
+  listError.value = notice.value = ''
+  busy.value = 'page'
+  const from = page.value
+  await load(from + step)
+  busy.value = ''
+  await nextTick()
+  if (!stale() && page.value !== from && rows.value.length) document.querySelector('#mr-row-' + rows.value[0].id)?.focus()
 }
 
 async function check(row) {
@@ -115,10 +134,10 @@ async function handle(row, action) {
 <template>
   <h3 class="mr-heading" tabindex="-1">{{ tr('선배 신고') }}</h3>
   <TbStateView v-if="status === 'loading'" state="loading" :title="tr('선배 신고를 불러오는 중이에요')" />
-  <TbStateView v-else-if="status === 'error'" state="error" :title="tr(loadError)" :action="{ label: tr('다시 시도'), onClick: load }" />
+  <TbStateView v-else-if="status === 'error'" state="error" :title="tr(loadError)" :action="{ label: tr('다시 시도'), onClick: () => load() }" />
   <template v-else>
     <div class="mr-tools">
-      <TbBadge variant="status" :label="tr('처리 대기 {n}건', { n: rows.length })" />
+      <TbBadge variant="status" :label="tr('처리 대기 {n}건', { n: data.total })" />
       <TbButton @click="reload">{{ tr('새로 불러오기') }}</TbButton>
     </div>
     <p v-if="notice" class="mr-note" role="status">{{ notice }}</p>
@@ -154,6 +173,11 @@ async function handle(row, action) {
         </div>
       </li>
     </ul>
+    <div v-if="pages > 1" class="mr-pages">
+      <TbButton :disabled="page === 0 || Boolean(busy)" @click="turn(-1)">{{ tr('이전 쪽') }}</TbButton>
+      <span role="status">{{ page + 1 }} / {{ pages }}</span>
+      <TbButton :disabled="page + 1 >= pages || Boolean(busy)" @click="turn(1)">{{ tr('다음 쪽') }}</TbButton>
+    </div>
   </template>
 </template>
 
@@ -165,5 +189,6 @@ async function handle(row, action) {
 .mr-meta { display: flex; flex-wrap: wrap; gap: var(--sp-8); align-items: center; color: var(--c-muted); }
 .mr-note { color: var(--c-muted); }
 .mr-error { color: var(--c-danger); }
+.mr-pages { display: flex; gap: var(--sp-12); align-items: center; justify-content: center; margin-top: var(--sp-12); }
 .mr-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
 </style>

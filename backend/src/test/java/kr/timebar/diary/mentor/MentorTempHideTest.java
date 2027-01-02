@@ -211,7 +211,7 @@ class MentorTempHideTest {
     private Map<String, Object> handle(String report, String action) { as(ops); return reports.handle(report, Map.of("action", action)); }
     private Map<String, Object> row(String report) {
         as(ops);
-        return reports.list().stream().filter(row -> report.equals(row.get("id"))).findFirst().orElseThrow();
+        return reports.list(0, 100).items().stream().filter(row -> report.equals(row.get("id"))).findFirst().orElseThrow();
     }
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> items(UserEntity viewer) { return (List<Map<String, Object>>) content.list(viewer.getId(), null, null, null, null, "latest", 0).get("items"); }

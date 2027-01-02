@@ -21,7 +21,7 @@ public class MentorReportController {
     public ApiResponse<?> report(@RequestBody Map<String, Object> body) { return ApiResponse.ok(reports.report(CurrentUser.id(), body)); }
 
     @GetMapping("/admin/mentor/reports")
-    public ApiResponse<?> list() { return ApiResponse.ok(reports.list()); }
+    public ApiResponse<?> list(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) { return ApiResponse.ok(reports.list(page, size)); }
 
     @PostMapping("/admin/mentor/reports/{id}/author")
     public ApiResponse<?> author(@PathVariable String id) { return ApiResponse.ok(reports.author(id)); }

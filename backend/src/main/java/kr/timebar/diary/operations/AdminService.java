@@ -281,12 +281,13 @@ public class AdminService {
     }
     public void audit(String action, String target, Map<String,Object> detail) { store.create(FeatureStore.SYSTEM, FeatureType.AUDIT, Map.of("action", action, "target", target, "actor", CurrentUser.id(), "detail", detail)); }
     /**
-     * 신고 목록. 관리자는 커뮤니티 회원이 아니라 글을 따로 볼 수 없으므로, 지금의 글(postTitle·postBody)과 커뮤니티 이름(communityTitle)을 붙인다.
+     * 신고 목록. 대기(pending)는 오래된 것부터, 처리함(done)은 새것부터 한 쪽씩 준다. 관리자는 커뮤니티 회원이 아니라 글을 따로 볼 수 없으므로, 지금의 글(postTitle·postBody)과 커뮤니티 이름(communityTitle)을 붙인다.
      * 신고를 받은 때의 글(reportedTitle·reportedBody)은 신고 기록에 있고 처리를 마치면 비운다(ReportedWording). 글이 지워졌으면 postBody는 null이다(PR-10 7-7).
      */
-    public List<Map<String,Object>> moderation() {
-        require(OPS);
-        return store.allOwners(FeatureType.MODERATION).stream().map(report -> {
+    public FeaturePage moderation(String state, int page, int size) {
+        require(OPS); FeatureInput.choice(Map.of("state", state), "state", "pending", "done");
+        var found = store.marked(FeatureType.MODERATION, "decision", state.equals("done"), page, size);
+        return new FeaturePage(found.items().stream().map(report -> {
             Map<String,Object> row = new LinkedHashMap<>(report);
             // 채팅 신고는 신고할 때 복사한 원문을 이미 갖고 있고(ChatReportController), 이용자 신고에는 글이 없다
             if (!report.containsKey("postId")) return row;
@@ -299,7 +300,7 @@ public class AdminService {
             row.put("authorId", target.map(item -> item.get("authorId")).orElse(null));
             row.put("communityTitle", store.optional(FeatureStore.SYSTEM, FeatureType.COMMUNITY, community).map(item -> item.get("title")).orElse(null));
             return row;
-        }).toList();
+        }).toList(), page, size, found.total());
     }
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String,Object> moderate(String id, Map<String,Object> body) {

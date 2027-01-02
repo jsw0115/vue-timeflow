@@ -197,6 +197,23 @@ class MentorReportTest {
         assertEquals(report, audit("MENTOR_REVOKE").get("target"));
     }
 
+    @Test void pendingReportsComeInPagesOldestFirst() throws Exception {
+        String question = ask(asker, false);
+        var ids = new java.util.ArrayList<String>();
+        for (int i = 0; i < 21; i++) {
+            ids.add(report(other, "REPLY", reply(mentor, question, "COMMENT")));
+            jdbc.update("UPDATE mentor_report SET reporter_id = ?, created_at = ? WHERE id = ?", "r" + i, java.time.LocalDateTime.of(2027, 1, 1, 0, 0, i), ids.get(i));
+        }
+        as(ops);
+        for (var each : List.of(Map.entry("", ids.subList(0, 20)), Map.entry("?page=1", ids.subList(20, 21)), Map.entry("?page=2", List.<String>of()), Map.entry("?page=1&size=15", ids.subList(15, 21)))) {
+            var page = page(each.getKey());
+            assertEquals(List.of(21, each.getValue()), List.of(page.get("total"), ((List<?>) page.get("items")).stream().map(row -> ((Map<?, ?>) row).get("id")).toList()), each.getKey());
+        }
+        assertEquals(200, handle(ids.get(20), "IGNORE").status());
+        assertEquals(Map.of("items", List.of(), "page", 1, "size", 20, "total", 20), page("?page=1"));
+        for (String wrong : List.of("?page=-1", "?size=0", "?size=101")) assertEquals(400, send(get("/api/admin/mentor/reports" + wrong), null).status());
+    }
+
     @Test void askerCommentOnAnonymousQuestionIsTreatedAsAnonymous() throws Exception {
         String anonymous = ask(mentor, true), comment = reply(mentor, anonymous, "COMMENT");
         String report = report(other, "REPLY", comment);
@@ -467,7 +484,9 @@ class MentorReportTest {
     @SuppressWarnings("unchecked")
     private Map<String, Object> json(String body) throws Exception { return new ObjectMapper().readValue(body, Map.class); }
     @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> rows() throws Exception { return (List<Map<String, Object>>) json(send(get("/api/admin/mentor/reports"), null).body()).get("data"); }
+    private List<Map<String, Object>> rows() throws Exception { return (List<Map<String, Object>>) page("").get("items"); }
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> page(String query) throws Exception { return (Map<String, Object>) json(send(get("/api/admin/mentor/reports" + query), null).body()).get("data"); }
 
     private static void assertNoTrace(String text, UserEntity account) {
         assertFalse(text.contains(account.getId()), text);

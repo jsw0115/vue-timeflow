@@ -15,7 +15,7 @@ const flush = async () => { for (let n = 0; n < 12; n++) await new Promise((done
 const row = (more = {}) => ({ id: 'r1', targetKind: 'POST', targetId: 'p1', reason: '욕설', title: '질문 제목', body: '질문 본문', anonymous: false, authorChecked: false, author: { userId: 'u1', nickname: '홍길동' }, createdAt: '2026-12-20T03:00:00Z', ...more })
 const anonymous = (more = {}) => { const { author, ...rest } = row({ anonymous: true, ...more }); return rest }
 
-let rows, calls, intercept, apps
+let rows, calls, asked, intercept, apps
 before(async () => {
   await startSsr()
   globalThis.fetch = async (url, { method = 'GET', body } = {}) => {
@@ -23,7 +23,7 @@ before(async () => {
     calls.push([`${method} ${path}`, body && JSON.parse(body)])
     const answered = intercept?.(`${method} ${path}`)
     if (answered) return answered
-    if (method === 'GET') return reply(200, rows)
+    if (method === 'GET') { asked.push(new URL(String(url), 'http://test').search); return reply(200, paged(rows, url)) }
     if (method === 'POST') return reply(200, { userId: 'u7', nickname: '익명이' })
     const action = body && JSON.parse(body).action
     if (action === 'TEMP_HIDE') {
@@ -35,10 +35,12 @@ before(async () => {
     return reply(200, {})
   }
 })
+/** 서버처럼 page 쪽의 20건과 전체 수를 준다. */
+const paged = (items, url) => { const page = Number(new URL(String(url), 'http://test').searchParams.get('page') ?? 0); return { items: items.slice(page * 20, page * 20 + 20), page, size: 20, total: items.length } }
 const reply = (status, data, message) => ({ status, ok: status < 400, json: async () => ({ success: status < 400, data, message }), headers: new Headers({ 'content-type': 'application/json' }) })
 after(stopSsr)
 beforeEach(async () => {
-  rows = [row()]; calls = []; intercept = null; apps = []
+  rows = [row()]; calls = []; asked = []; intercept = null; apps = []
   globalThis.document = { body: { appendChild() {} }, activeElement: null, querySelectorAll: () => [], querySelector: () => null }
   globalThis.Document = globalThis.ShadowRoot = class {}
   await signIn('admin')
@@ -74,11 +76,11 @@ const sent = (name) => calls.filter(([call]) => call === name)
 test('클라이언트는 정해진 경로·메서드·본문으로 부른다', async () => {
   const seen = []
   const client = createMentorReportClient({ request: async (path, options) => { seen.push([options?.method ?? 'GET', path, options?.body && JSON.parse(options.body)]); return [] } })
-  await client.list()
+  await client.list(2)
   await client.author('r/1')
   await client.handle('r/1', 'HIDE')
   assert.deepEqual(seen, [
-    ['GET', '/api/admin/mentor/reports', undefined],
+    ['GET', '/api/admin/mentor/reports?page=2', undefined],
     ['POST', '/api/admin/mentor/reports/r%2F1/author', undefined],
     ['PUT', '/api/admin/mentor/reports/r%2F1', { action: 'HIDE' }],
   ])
@@ -265,7 +267,7 @@ test('새로 불러오거나 코드를 다시 확인하면 지난 안내를 지�
 test('커뮤니티 관리는 실제 탭으로 커뮤니티 신고를 먼저 보이고 선배 탭으로 바꾼다', async () => {
   const community = { id: 'c1', ownerId: 'u2', postId: 'p9', postBody: '커뮤니티 신고 글', reason: '광고', createdAt: '2026-12-20T00:00:00Z' }
   const before = globalThis.fetch
-  globalThis.fetch = async (url, options) => String(url).includes('/api/admin/moderation') ? reply(200, [community])
+  globalThis.fetch = async (url, options) => String(url).includes('/api/admin/moderation') ? reply(200, paged([community], url))
     : String(url).includes('/api/admin/users') ? reply(200, { items: [], total: 0 }) : before(url, options)
   try {
     const components = { ...STUBS, TbTabs: await real('design-system/components/TbTabs.vue'), AdminMentorReports: await real(VIEW) }
@@ -302,7 +304,7 @@ test('신고 시점과 지금이 다르면 둘 다, 같으면 하나만 보인�
 test('커뮤니티 신고도 신고 시점과 지금이 다르면 둘 다 보인다', async () => {
   const before = globalThis.fetch
   const shown = async (more) => {
-    globalThis.fetch = async (url, options) => String(url).includes('/api/admin/moderation') ? reply(200, [{ id: 'c1', ownerId: 'u2', postId: 'p9', reason: '광고', createdAt: '2026-12-20T00:00:00Z', postTitle: null, ...more }])
+    globalThis.fetch = async (url, options) => String(url).includes('/api/admin/moderation') ? reply(200, paged([{ id: 'c1', ownerId: 'u2', postId: 'p9', reason: '광고', createdAt: '2026-12-20T00:00:00Z', postTitle: null, ...more }], url))
       : String(url).includes('/api/admin/users') ? reply(200, { items: [], total: 0 }) : before(url, options)
     const components = { ...STUBS, TbTabs: await real('design-system/components/TbTabs.vue'), AdminMentorReports: { render: () => null } }
     const screen = await drawn('views/admin/AdminModerationView.vue', {}, components)
@@ -319,7 +321,7 @@ test('커뮤니티 신고도 신고 시점과 지금이 다르면 둘 다 보인
 
 test('이미 가렸던 커뮤니티 글을 다시 가리면 까닭을 그대로 보인다', async () => {
   const before = globalThis.fetch
-  const refused = (message) => { globalThis.fetch = async (url, options) => String(url).includes('/api/admin/moderation') ? (options?.method === 'PUT' ? reply(409, null, message) : reply(200, [{ id: 'c1', ownerId: 'u2', postId: 'p9', reason: '명예훼손', version: 1, createdAt: '2026-12-20T00:00:00Z', postBody: '글' }]))
+  const refused = (message) => { globalThis.fetch = async (url, options) => String(url).includes('/api/admin/moderation') ? (options?.method === 'PUT' ? reply(409, null, message) : reply(200, paged([{ id: 'c1', ownerId: 'u2', postId: 'p9', reason: '명예훼손', version: 1, createdAt: '2026-12-20T00:00:00Z', postBody: '글' }], url)))
     : String(url).includes('/api/admin/users') ? reply(200, { items: [], total: 0 }) : before(url, options) }
   try {
     for (const [message, shown] of [['이미 30일 동안 가렸어요. 삭제하거나 문제없음으로 마쳐 주세요.', /이미 30일 동안 가렸어요\. 삭제하거나/], ['요청이 현재 상태와 충돌합니다.', /다른 관리자가 먼저 처리했거나/]]) {
@@ -332,6 +334,86 @@ test('이미 가렸던 커뮤니티 글을 다시 가리면 까닭을 그대로 
       await flush()
       assert.match(screen.text(), shown)
     }
+  } finally { globalThis.fetch = before }
+})
+
+/** 그린 화면을 document.querySelector로 찾게 한다. 아이디와 클래스 하나만 쓴다. */
+function findable(screen) {
+  const kids = (el) => [el, ...el.kids.flatMap(kids)]
+  const matching = (selector) => kids(screen.root).filter((el) => selector[0] === '#' ? el.id === selector.slice(1) : String(el.class ?? '').split(' ').includes(selector.slice(1)))
+  Object.assign(document, { querySelectorAll: matching, querySelector: (selector) => matching(selector)[0] ?? null })
+  return matching
+}
+
+test('선배 신고는 20건씩 보이고 대기 수는 전체이며, 마지막 쪽의 마지막 신고를 처리하면 앞쪽으로 간다', async () => {
+  rows = Array.from({ length: 20 }, (_, n) => row({ id: 'r' + (n + 1) }))
+  const single = await open()
+  assert.equal(single.button('다음 쪽'), undefined)
+  rows.push(row({ id: 'r21', body: '스물한 번째 본문' }))
+  const screen = await open(), matching = findable(screen)
+  assert.match(screen.text(), /처리 대기 21건/)
+  assert.match(screen.text(), /1 \/ 2/)
+  assert.equal(screen.find('li').length, 20)
+  assert.equal(screen.button('이전 쪽').disabled, true)
+  await screen.press('다음 쪽')
+  assert.match(screen.text(), /2 \/ 2/)
+  assert.match(screen.text(), /스물한 번째 본문/)
+  assert.ok(document.activeElement === matching('#mr-row-r21')[0], '넘긴 쪽의 첫 신고로 포커스를 옮긴다')
+  assert.equal(screen.button('다음 쪽').disabled, true)
+  asked = []
+  screen.button('무시').focus()
+  await screen.press('무시')
+  assert.deepEqual(asked, ['?page=1', '?page=0'])
+  assert.match(screen.text(), /처리 대기 20건/)
+  assert.ok(document.activeElement === matching('#mr-row-r1')[0])
+})
+
+test('커뮤니티 신고는 대기와 처리함을 따로 20건씩 읽고, 처리하면 다음 신고로 포커스를 옮긴다', async () => {
+  const before = globalThis.fetch, report = (n) => ({ id: 'c' + n, ownerId: 'u2', postId: 'p' + n, reason: '광고', version: 1, createdAt: '2026-12-20T00:00:00Z', postBody: `글 ${n}번` })
+  let waiting = Array.from({ length: 21 }, (_, n) => report(n + 1)), done = [{ ...report(99), decision: 'IGNORE' }], users = 0
+  const seen = []
+  globalThis.fetch = async (url, options) => {
+    const at = new URL(String(url), 'http://test')
+    if (at.pathname === '/api/admin/users') { users += 1; return reply(200, { items: [{ id: 'u2', nickname: '신고한이' }], total: 1 }) }
+    if (!at.pathname.startsWith('/api/admin/moderation')) return before(url, options)
+    if (options?.method === 'PUT') {
+      const closed = waiting.find((each) => at.pathname.endsWith('/' + each.id))
+      waiting = waiting.filter((each) => each !== closed)
+      done = [{ ...closed, decision: 'IGNORE' }, ...done]
+      return reply(200, done[0])
+    }
+    seen.push(at.search)
+    return reply(200, paged(at.searchParams.get('state') === 'done' ? done : waiting, url))
+  }
+  try {
+    const components = { ...STUBS, TbTabs: await real('design-system/components/TbTabs.vue'), AdminMentorReports: { render: () => null } }
+    const screen = await drawn('views/admin/AdminModerationView.vue', {}, components)
+    apps.push(screen.app)
+    await flush()
+    const matching = findable(screen), text = (el) => [el, ...el.kids].map((kid) => kid.text).join('').trim()
+    const press = async (label) => { const found = screen.find('button').find((each) => text(each) === label); assert.ok(found, label); found.focus(); found.on.click(); await flush() }
+    const focused = (id, why) => assert.ok(document.activeElement === matching(id)[0] && matching(id)[0], why)
+    assert.match(screen.text(), /처리 대기 21건/)
+    assert.equal(matching('.mod-item').length, 20)
+    await press('다음 쪽')
+    assert.match(screen.text(), /글 21번[\s\S]*신고한이/)
+    focused('#mod-row-u2-c21', '넘긴 쪽의 첫 신고')
+    await press('문제없음')
+    assert.deepEqual(seen, ['?state=pending&page=0', '?state=pending&page=1', '?state=pending&page=1', '?state=pending&page=0'])
+    focused('#mod-row-u2-c1', '앞쪽의 첫 신고')
+    await press('문제없음')
+    focused('#mod-row-u2-c2', '다음 신고')
+    assert.match(screen.text(), /처리 대기 19건/)
+    await press('처리함')
+    assert.equal(seen.at(-1), '?state=done&page=0')
+    assert.match(screen.text(), /글 1번[\s\S]*글 21번[\s\S]*글 99번/, '서버가 준 순서 그대로다')
+    assert.match(screen.text(), /처리 대기 19건/, '처리함에서도 대기 수를 보인다')
+    waiting = [report(1)]
+    await press('처리 대기')
+    await press('문제없음')
+    assert.match(screen.text(), /처리할 신고가 없어요/)
+    focused('.mod-heading', '남은 신고가 없으면 제목')
+    assert.equal(users, 1, '이름은 쪽을 넘길 때마다 다시 읽지 않는다')
   } finally { globalThis.fetch = before }
 })
 

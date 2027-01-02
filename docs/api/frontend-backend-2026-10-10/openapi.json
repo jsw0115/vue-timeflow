@@ -2351,13 +2351,32 @@
           "MentorReportController"
         ],
         "summary": "GET /api/admin/mentor/reports",
-        "description": "대기 중인 선배 신고(오래된 순). ADMIN_OPS만. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.",
+        "description": "대기 중인 선배 신고 한 쪽(오래된 순). ADMIN_OPS만. size는 1~100, 기본 20. total은 대기 신고 전체 수다. 신고자는 주지 않고 익명 글의 작성자도 주지 않는다. authorChecked는 요청한 관리자가 작성자를 확인했는지다.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
@@ -2370,124 +2389,149 @@
                       "const": true
                     },
                     "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "maxLength": 26
-                          },
-                          "targetKind": {
-                            "type": "string",
-                            "enum": [
-                              "POST",
-                              "REPLY",
-                              "PROFILE"
-                            ]
-                          },
-                          "targetId": {
-                            "type": "string",
-                            "maxLength": 36
-                          },
-                          "reason": {
-                            "type": "string",
-                            "enum": [
-                              "광고·영업",
-                              "개인정보 요구",
-                              "부적절한 조언",
-                              "회사 기밀",
-                              "욕설"
-                            ]
-                          },
-                          "title": {
-                            "type": "string",
-                            "maxLength": 100
-                          },
-                          "body": {
-                            "type": [
-                              "string",
-                              "null"
-                            ],
-                            "description": "대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열."
-                          },
-                          "reportedTitle": {
-                            "type": [
-                              "string",
-                              "null"
-                            ],
-                            "description": "신고를 받은 때의 제목. 글(POST) 신고에만 있다."
-                          },
-                          "reportedBody": {
-                            "type": [
-                              "string",
-                              "null"
-                            ],
-                            "description": "신고를 받은 때의 본문. 프로필 신고에는 없다. 처리를 마치거나 작성자의 자료를 지울 때 비운다."
-                          },
-                          "anonymous": {
-                            "type": "boolean"
-                          },
-                          "authorChecked": {
-                            "type": "boolean"
-                          },
-                          "purged": {
-                            "type": "boolean",
-                            "description": "자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·TEMP_HIDE·WARN·REVOKE를 할 수 없다."
-                          },
-                          "hiddenAt": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "format": "date-time"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ],
-                            "description": "30일 가리기를 한 때. 가리지 않았거나 30일이 지났으면 null."
-                          },
-                          "author": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
                             "type": "object",
                             "properties": {
-                              "userId": {
+                              "id": {
+                                "type": "string",
+                                "maxLength": 26
+                              },
+                              "targetKind": {
+                                "type": "string",
+                                "enum": [
+                                  "POST",
+                                  "REPLY",
+                                  "PROFILE"
+                                ]
+                              },
+                              "targetId": {
                                 "type": "string",
                                 "maxLength": 36
                               },
-                              "nickname": {
+                              "reason": {
                                 "type": "string",
-                                "maxLength": 80
+                                "enum": [
+                                  "광고·영업",
+                                  "개인정보 요구",
+                                  "부적절한 조언",
+                                  "회사 기밀",
+                                  "욕설"
+                                ]
+                              },
+                              "title": {
+                                "type": "string",
+                                "maxLength": 100
+                              },
+                              "body": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "대상 행이 없으면 null, 자료를 지운 글이면 빈 문자열."
+                              },
+                              "reportedTitle": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "신고를 받은 때의 제목. 글(POST) 신고에만 있다."
+                              },
+                              "reportedBody": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "신고를 받은 때의 본문. 프로필 신고에는 없다. 처리를 마치거나 작성자의 자료를 지울 때 비운다."
+                              },
+                              "anonymous": {
+                                "type": "boolean"
+                              },
+                              "authorChecked": {
+                                "type": "boolean"
+                              },
+                              "purged": {
+                                "type": "boolean",
+                                "description": "자료를 지운 계정의 글이거나 대상이 없다. 작성자 확인·TEMP_HIDE·WARN·REVOKE를 할 수 없다."
+                              },
+                              "hiddenAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "30일 가리기를 한 때. 가리지 않았거나 30일이 지났으면 null."
+                              },
+                              "author": {
+                                "type": "object",
+                                "properties": {
+                                  "userId": {
+                                    "type": "string",
+                                    "maxLength": 36
+                                  },
+                                  "nickname": {
+                                    "type": "string",
+                                    "maxLength": 80
+                                  }
+                                },
+                                "required": [
+                                  "userId",
+                                  "nickname"
+                                ],
+                                "additionalProperties": false,
+                                "description": "익명이 아닐 때만 있다."
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
                               }
                             },
                             "required": [
-                              "userId",
-                              "nickname"
+                              "id",
+                              "targetKind",
+                              "targetId",
+                              "reason",
+                              "body",
+                              "reportedTitle",
+                              "reportedBody",
+                              "anonymous",
+                              "authorChecked",
+                              "purged",
+                              "hiddenAt",
+                              "createdAt"
                             ],
-                            "additionalProperties": false,
-                            "description": "익명이 아닐 때만 있다."
+                            "additionalProperties": false
                           },
-                          "createdAt": {
-                            "type": "string",
-                            "format": "date-time"
-                          }
+                          "maxItems": 500
                         },
-                        "required": [
-                          "id",
-                          "targetKind",
-                          "targetId",
-                          "reason",
-                          "body",
-                          "reportedTitle",
-                          "reportedBody",
-                          "anonymous",
-                          "authorChecked",
-                          "purged",
-                          "hiddenAt",
-                          "createdAt"
-                        ],
-                        "additionalProperties": false
+                        "page": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "size": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
                       },
-                      "maxItems": 500
+                      "required": [
+                        "items",
+                        "page",
+                        "size",
+                        "total"
+                      ],
+                      "additionalProperties": false
                     },
                     "message": {
                       "type": [
@@ -2889,12 +2933,41 @@
           "ModerationController"
         ],
         "summary": "GET /api/admin/moderation",
+        "description": "커뮤니티 글·댓글, 이용자, 채팅 신고 한 쪽. ADMIN_OPS만. state는 pending(처리 대기, 오래된 순, 기본)·done(처리함, 새것부터), 다른 값은 400. size는 1~100, 기본 20. total은 그 상태의 전체 수다.",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "pending"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "성공. 세부 정책은 README와 기능 규약을 따른다.",
@@ -2908,7 +2981,150 @@
                     },
                     "data": {
                       "type": "object",
-                      "additionalProperties": true
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "ownerId": {
+                                "type": "string",
+                                "maxLength": 36,
+                                "description": "신고자."
+                              },
+                              "version": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "decision": {
+                                "type": "string",
+                                "enum": [
+                                  "REMOVE",
+                                  "RESOLVE",
+                                  "IGNORE"
+                                ],
+                                "description": "처리한 신고에만 있다."
+                              },
+                              "communityId": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "communityTitle": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "postId": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "commentId": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "authorId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "postTitle": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "지금 글의 제목."
+                              },
+                              "postBody": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "지금 글의 본문. 지워졌으면 null."
+                              },
+                              "hiddenAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "30일 가리기를 한 때. 가리지 않았거나 30일이 지났으면 null."
+                              },
+                              "reportedTitle": {
+                                "type": "string",
+                                "description": "신고를 받은 때의 제목. 처리를 마치면 없다."
+                              },
+                              "reportedBody": {
+                                "type": "string",
+                                "description": "신고를 받은 때의 본문. 처리를 마치면 없다."
+                              },
+                              "targetUserId": {
+                                "type": "string",
+                                "maxLength": 36,
+                                "description": "이용자 신고의 대상."
+                              },
+                              "messageId": {
+                                "type": "string",
+                                "description": "채팅 신고의 메시지."
+                              },
+                              "messageBody": {
+                                "type": "string",
+                                "description": "신고를 받은 때의 채팅 원문."
+                              },
+                              "senderId": {
+                                "type": "string",
+                                "description": "채팅을 보낸 사람."
+                              }
+                            },
+                            "additionalProperties": true,
+                            "required": [
+                              "id",
+                              "ownerId",
+                              "version",
+                              "createdAt",
+                              "reason"
+                            ]
+                          },
+                          "maxItems": 500
+                        },
+                        "page": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "size": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "page",
+                        "size",
+                        "total"
+                      ],
+                      "additionalProperties": false
                     },
                     "message": {
                       "type": [
