@@ -1,6 +1,6 @@
 # 채팅 API 목록서
 
-2026-10-03 · 기본 경로 `/api/chat` · **아래 18개 엔드포인트 구현됨** · Bearer access JWT 필수
+2027-01-02 · 기본 경로 `/api/chat` · **아래 20개 엔드포인트 구현됨** · Bearer access JWT 필수
 
 | ID | 메서드 | 경로 | 목적 | 정상 응답 | Redis |
 |---|---|---|---|---|---|
@@ -22,8 +22,10 @@
 | CHAT-16 | GET | /search?q=&roomId=&before=&limit= | 현재 참여 대화의 전체 메시지 검색, 선택적 방 범위 | 200 SearchPage(InboxItem) | 검색 제한 |
 | CHAT-17 | PUT | /presence | 클라이언트별 메신저 활성 상태 갱신 | 204 | TTL·ZSET |
 | CHAT-18 | GET | /presence?userIds= | 함께 대화하는 사용자들의 메신저 활성 상태 | 200 List(Presence) | TTL·ZSET |
+| CHAT-19 | PUT | /communities/{communityId}/room | 커뮤니티 채팅방을 열고 구성원을 커뮤니티 활성 회원과 맞춤 | 200 Room | 구성원이 바뀌면 outbox |
+| CHAT-20 | POST | /rooms/{id}/messages/{messageId}/report | 받은 메시지 신고 | 201 null | 신고 제한 |
 
-목록은 18개 경로/메서드 조합이다. CHAT-05의 태그 필터도 같은 엔드포인트로 제공하며 별도 HTTP API로 세지 않는다.
+목록은 20개 경로/메서드 조합이다. CHAT-05의 태그 필터도 같은 엔드포인트로 제공하며 별도 HTTP API로 세지 않는다.
 
 CHAT-16의 `q`는 1~100자이며 NFKC·소문자로 정규화한다. `limit`은 1~100, `before`는 이전 결과의 메시지 ULID, `roomId`는 선택적 참여 방 ID다. 응답은 `items`, `nextCursor`, `hasNext`, `indexing`을 포함한다. `indexing=true`이면 기존 메시지의 초기 색인을 만드는 중이다. gram 색인으로 후보를 좁힌 뒤 정확한 부분 문자열을 검사한다. 탈퇴한 방과 멤버 외의 메시지는 반환하지 않는다.
 

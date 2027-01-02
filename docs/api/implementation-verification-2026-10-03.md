@@ -42,7 +42,7 @@ node frontend/scripts/audit-api-docs.mjs --check --date=2026-10-03
 
 최초 API 구현 단계에서는 DB·Redis 통합 검증을 하지 않았다. 후속 부팅 오류 수정에서는 실제 MySQL 9.0.1·Redis 7.4에 연결해 guarded baseline 2·core V3·workspace V4·core V5·chat V1~V4, JPA validate, 실제 로그인/JWT, DB 잠금·낙관 버전·동시 요청 200/409, DM·멘션·검색·활성 상태와 재기동을 검증했다. 검증 스키마에만 테스트 계정을 만들었다. 별도의 기존 26자 schema에서는 계정·할 일 값과 FK 보존도 확인했다. [사전 설계·13개 실제 검사·원본 DB 적용 기록](../development/database-recovery-2026-10-03.md)을 참고한다.
 
-기존 V1의 `tbl_`/JPA 불일치는 역사적 [DB 정합성 보고서](../design/04-schema-gaps.md)에 보존한다. V1을 수정·재실행하지 않고 안전한 V3를 추가했다. 기존 데이터와 회원 ID·비밀번호 해시를 보존해 실제 timeflow에 반영했으며 원본 auth_db는 유지한다. [V4 SQL](../../backend/src/main/resources/db/workspace/V4__task_checklist_and_planner_preferences.sql)의 외부 FK 추가는 여전히 미뤄 서비스 잠금·권한 검사를 적용한다. 기존 물리 FK 확장 경로는 실제 검증했다.
+기존 V1의 `tbl_`/JPA 불일치는 역사적 [DB 정합성 보고서](../database/schema-alignment.md)에 보존한다. V1을 수정·재실행하지 않고 안전한 V3를 추가했다. 기존 데이터와 회원 ID·비밀번호 해시를 보존해 실제 timeflow에 반영했으며 원본 auth_db는 유지한다. [V4 SQL](../../backend/src/main/resources/db/workspace/V4__task_checklist_and_planner_preferences.sql)의 외부 FK 추가는 여전히 미뤄 서비스 잠금·권한 검사를 적용한다. 기존 물리 FK 확장 경로는 실제 검증했다.
 
 실제 MariaDB 엔진, 프런트엔드 전체 API 연결, 공유·친구·관리자 stub 기능은 검증하거나 완료하지 않았다. 모든 기존 50개 Service API의 동작을 재검증했다는 뜻도 아니다. 공용 메모리 플래너 API도 영속 구현으로 표시하지 않는다.
 

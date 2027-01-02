@@ -23271,7 +23271,7 @@
             }
           },
           "403": {
-            "description": "역할·회원 권한 부족.",
+            "description": "사용할 수 없는 계정, 또는 커뮤니티 이용 제한 중 커뮤니티 방 참여(문구에 끝나는 날). 그 방의 참여도 끝난다.",
             "content": {
               "application/json": {
                 "schema": {

@@ -2,7 +2,7 @@
 
 작성일: 2026-09-26 · 상태: 검토용 목표 설계 · 대상: MySQL 8.4 / InnoDB / utf8mb4
 
-기준 문서는 [current-ddl-relationships.md](../design/diagrams/current-ddl-relationships.md)다. 이 관계도에는 키 컬럼만 있으므로, 나머지 컬럼·기본값은 [V1__initial_schema.sql](../../backend/src/main/resources/db/migration/V1__initial_schema.sql)에서 확인했다. [기존 분석 자료](../design/04-schema-gaps.md)와 Java 엔티티·상태 enum을 대조했다. 실행 중인 업무 DB를 조사한 결과가 아니라 저장소를 바탕으로 한 설계다.
+기준 문서는 당시의 DDL 관계도다(지웠다. 지금 구조는 [현재 DB 문서](current-database.md)). 그 관계도에는 키 컬럼만 있으므로, 나머지 컬럼·기본값은 [V1__initial_schema.sql](../../backend/src/main/resources/db/migration/V1__initial_schema.sql)에서 확인했다. [기존 분석 자료](schema-alignment.md)와 Java 엔티티·상태 enum을 대조했다. 실행 중인 업무 DB를 조사한 결과가 아니라 저장소를 바탕으로 한 설계다.
 
 **원본 37개 엔티티를 모두 다루고, 반복 시리즈·루틴 요일·할 일 반복 요일 3개를 추가한 총 40개 테이블을 제안한다.** 아래 테이블 정의와 DDL은 개선 후 목표 구조이며, 현재 운영 스키마와 동일하다는 의미가 아니다. 이 작업은 기존 Flyway V1이나 애플리케이션을 변경하지 않는다.
 

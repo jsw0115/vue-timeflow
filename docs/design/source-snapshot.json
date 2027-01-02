@@ -9,11 +9,11 @@
     },
     {
       "file": "backend/src/main/java/kr/timebar/diary/security/SecurityConfig.java",
-      "sha256": "83a4c7d58525e5ead52c5b8a431c6b25990cf8d1777b1032ededb3dc2e5f47af"
+      "sha256": "a123bbcbdd4cd6d48e222d91cf357e093087a7c0a7c1561fa5343dc0312cab33"
     },
     {
       "file": "docs/api/api-catalog.md",
-      "sha256": "be5f3bf60256ecfd858c0ff865ffd556533b4342e583ad55e7414fd3710fcf7c"
+      "sha256": "dca77029159733dff52a7e40c9ca7f5ad77f09c6931b955c39a9dce055bc7197"
     }
   ]
 }

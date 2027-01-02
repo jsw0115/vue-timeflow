@@ -51,7 +51,7 @@ flowchart TD
 
 ## 저장 및 동시성
 
-새 `task_checklist_item`, `task_assignee`, `planner_preference` 테이블을 증가 migration으로 생성한다. 이전 V1은 수정하지 않는다. 현재 V1의 `tbl_` 이름과 JPA의 이름이 다른 문제는 기존 [DB 정합성 문서](../design/04-schema-gaps.md)를 따른다. 기존 DB에 이번 SQL을 자동 실행하지 않는다. 새 migration은 JPA 호환 `task`/`users`가 이미 존재한다는 전제다. 격리 `chat-local` 프로필도 동일 증가 migration을 읽도록 별도 경로를 추가한다.
+새 `task_checklist_item`, `task_assignee`, `planner_preference` 테이블을 증가 migration으로 생성한다. 이전 V1은 수정하지 않는다. 현재 V1의 `tbl_` 이름과 JPA의 이름이 다른 문제는 기존 [DB 정합성 문서](../database/schema-alignment.md)를 따른다. 기존 DB에 이번 SQL을 자동 실행하지 않는다. 새 migration은 JPA 호환 `task`/`users`가 이미 존재한다는 전제다. 격리 `chat-local` 프로필도 동일 증가 migration을 읽도록 별도 경로를 추가한다.
 
 체크리스트는 `(task_id, created_at, id)` 인덱스, 담당자 후보는 `(task_id, user_id)` UNIQUE 인덱스로 조회한다. 후보의 PK는 기존 ULID 생성기를 재사용한다. 외부 FK에는 기존 CHAR/VARCHAR 타입 차이를 임의로 추측하지 않고 서비스 소유권 검사를 적용한다. 신규 두 테이블 간 담당자 참조 무결성은 서비스 트랜잭션으로 보장한다. 모든 후보·항목 변경은 먼저 부모 할 일 행을 잠가 한도·후보 해제·항목 추가 간 경쟁을 직렬화한다. 기존 할 일 수정·완료·삭제도 같은 잠금을 사용해 삭제를 오래된 수정이 되돌리지 못하도록 한다. 항목 변경·완료·삭제는 호출자가 읽은 `version`을 요구하며 JPA `@Version`을 함께 사용한다. 삭제의 버전은 쿼리 `version`으로 전달한다. 체크리스트와 설정의 공개 버전은 저장된 JPA 버전 + 1이며 최초 저장 응답은 1이다. 동일 값 저장은 버전을 증가시키지 않을 수 있다.
 

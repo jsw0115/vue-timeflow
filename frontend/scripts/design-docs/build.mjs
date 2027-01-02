@@ -30,7 +30,7 @@ generateCurrent(root, (file, value) => {
   if (file.endsWith('current-operations.json')) currentOperations = JSON.parse(value)
 })
 const currentCount = currentOperations.length
-const chatCount = currentOperations.filter(operation => operation.controller === 'ChatController').length
+const chatCount = currentOperations.filter(operation => operation.route.startsWith('/api/chat/')).length
 const json=value=>JSON.stringify(value,null,2)
 const cell=value=>String(value??'—').replaceAll('|','&#124;').replaceAll('\n',' ')
 const resolve=s=>s?.$ref?schemas[s.$ref.split('/').at(-1)]:s
