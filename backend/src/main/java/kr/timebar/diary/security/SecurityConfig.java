@@ -32,6 +32,8 @@ public class SecurityConfig {
             "/api/auth/signup", "/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
             // 로그인의 둘째 단계. 토큰이 아직 없어 본문의 확인표가 증명이다. 새 경로가 저절로 열리지 않게 하나씩 적는다
             "/api/auth/2fa/setup", "/api/auth/2fa/confirm", "/api/auth/2fa/verify",
+            // 비밀번호를 잊은 사람은 토큰이 없다. 재설정 코드나 임시 비밀번호의 확인표가 증명이다(DEC-344·346)
+            "/api/auth/password-reset", "/api/auth/password-reset/temporary",
             "/v3/api-docs/**", "/demo-ui.html", "/swagger-ui/**",
             "/actuator/health",
             "/api/public/portfolios/*", "/api/public/portfolios/*/unlock", "/api/public/portfolios/*/attachments/*",

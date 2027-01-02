@@ -71,7 +71,7 @@ class LoginThrottleConcurrencyTest {
         }
         @Bean AuthService auth(UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles) {
             var properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long");
-            return new AuthService(users, tokens, throttles, new BCryptPasswordEncoder(4), new PasswordPolicy(), new JwtTokenProvider(properties), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class), mock(LoginSessionStore.class));
+            return new AuthService(users, tokens, throttles, new BCryptPasswordEncoder(4), new PasswordPolicy(), new JwtTokenProvider(properties), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class), mock(LoginSessionStore.class), mock(AccountRecoveryStore.class));
         }
         @Bean SettingsService settings(UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth) {
             return new SettingsService(mock(FeatureStore.class), users, new BCryptPasswordEncoder(4), new PasswordPolicy(), tokens, throttles, auth, mock(LoginSessionStore.class), mock(TwoFactorCodes.class));

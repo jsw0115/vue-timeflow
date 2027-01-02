@@ -48,8 +48,7 @@ public class AuthController {
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<SignupResponse> signup(@Valid @RequestBody SignupRequest request) {
-        // 접속 주소는 Nginx가 확인해 덮어쓴 X-Forwarded-For다(infra/deploy/nginx.conf). 사용자가 보낸 값은 버린다
-        signupLimiter.check(currentRequest().getRemoteAddr());
+        signupLimiter.check(clientAddress());
         return ApiResponse.ok(authService.signup(request), "회원가입이 완료되었습니다.");
     }
 
@@ -70,6 +69,9 @@ public class AuthController {
         return ResponseCookie.from(DEVICE_COOKIE, token).httpOnly(true).secure(http.isSecure()).sameSite("Strict")
                 .path(http.getContextPath() + "/api/auth/login").maxAge(JwtTokenProvider.DEVICE_TTL).build().toString();
     }
+
+    /** 횟수를 셀 접속 주소. Nginx가 확인해 덮어쓴 X-Forwarded-For다(infra/deploy/nginx.conf). 사용자가 보낸 값은 버린다. */
+    public static String clientAddress() { return currentRequest().getRemoteAddr(); }
 
     private static HttpServletRequest currentRequest() {
         return ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();

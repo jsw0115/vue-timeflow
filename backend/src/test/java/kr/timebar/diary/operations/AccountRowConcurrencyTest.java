@@ -74,7 +74,7 @@ class AccountRowConcurrencyTest {
         @Bean UserRoleStore roles(JdbcTemplate jdbc) { return new UserRoleStore(jdbc); }
         @Bean AuthService auth(UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles) {
             var properties = new JwtProperties(); properties.setSecret("test-secret-at-least-32-bytes-long");
-            return new AuthService(users, tokens, throttles, ENCODER, new PasswordPolicy(), new JwtTokenProvider(properties), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class), mock(LoginSessionStore.class));
+            return new AuthService(users, tokens, throttles, ENCODER, new PasswordPolicy(), new JwtTokenProvider(properties), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class), mock(LoginSessionStore.class), mock(AccountRecoveryStore.class));
         }
         @Bean SettingsService settings(FeatureStore store, UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth) {
             return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles, auth, mock(LoginSessionStore.class), mock(TwoFactorCodes.class));

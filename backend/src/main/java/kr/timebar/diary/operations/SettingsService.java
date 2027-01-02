@@ -212,11 +212,11 @@ public class SettingsService {
         // requiredText는 앞뒤 공백을 잘라, 입력한 그대로는 로그인되지 않는 비밀번호를 저장하게 된다
         String password = FeatureInput.text(body, "newPassword"); passwords.validateOrThrow(password);
         confirmCode(account, body); // 거절될 요청이 코드를 쓰지 않게 마지막에 본다
-        account.changePassword(encoder.encode(password)); tokens.revokeAllActiveByUserId(user, LocalDateTime.now(ZoneOffset.UTC));
+        auth.changePassword(account, password);
         return auth.startSession(account, UUID.randomUUID().toString(), a2); // 폐기한 뒤에 만들어야 새 토큰이 남는다
     }
     /**
-     * 로그인한 사람의 현재 비밀번호 확인. 비밀번호 변경·탈퇴 신청·인증 앱 등록과 바꾸기·복구 코드 재발급·2단계 인증 끄기·관리자의 계정 만들기·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화가 실패를 함께 센다.
+     * 로그인한 사람의 현재 비밀번호 확인. 비밀번호 변경·탈퇴 신청·재설정 코드 받기·인증 앱 등록과 바꾸기·복구 코드 재발급·2단계 인증 끄기·관리자의 계정 만들기·역할 바꾸기·계정 삭제·관리자 계정 복구·2단계 인증 초기화가 실패를 함께 센다.
      * 로그인과 따로 계정별로 세어 5번 틀리면 15분 동안 모두 막는다(로그인은 막지 않는다).
      * 부르는 쪽은 계정 행을 먼저 잠그고, 오류 응답에도 커밋해야 한다(noRollbackFor). action은 막혔을 때 보일 하려던 일이다.
      * 제한 행은 로그인처럼 잠그기 전에 만든다. 없는 행을 잠그면 MySQL은 빈 구간을 잠가, 여러 계정의 첫 시도끼리 교착한다(IMP-051).

@@ -211,6 +211,8 @@ const custom = {
   'POST /api/user/2fa/confirm': object({ code: string() }, ['code']),
   'POST /api/user/2fa/recovery-codes': object({ currentPassword: string(72), code: string() }, ['currentPassword', 'code']),
   'POST /api/user/2fa/disable': { ...object({ currentPassword: string(72), code: string(), recoveryCode: string() }, ['currentPassword']), description: oneCode },
+  'POST /api/user/password-reset-code': { ...object({ currentPassword: string(72), code: string(), recoveryCode: string() }, ['currentPassword']), description: needsCode },
+  'POST /api/auth/password-reset': { ...object({ email: { ...string(255), format: 'email' }, resetCode: { ...string(), description: '공백·하이픈·대소문자는 무시한다.' }, newPassword, code: string(), recoveryCode: string() }, ['email', 'resetCode', 'newPassword']), description: '2단계 인증을 쓰는 계정만 code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나를 함께 보낸다.' },
   'POST /api/admin/2fa/verify': { ...object({ code: string(), recoveryCode: string() }), description: oneCode },
   'POST /api/admin/2fa/setup': object({ password }, ['password']),
   'POST /api/admin/2fa/confirm': object({ code: string() }, ['code']),
@@ -467,6 +469,8 @@ const responseOverrides = {
   'GET /api/work/labor/{month}': orNull('WORK_LABORResponse'), 'PUT /api/work/labor/{month}': ref('WORK_LABORResponse'), 'POST /api/work/labor/{month}/confirm': ref('WORK_LABORResponse'), 'POST /api/work/labor/{month}/unlock': ref('WORK_LABORResponse'),
   'GET /api/work/handovers': pageOf(ref('WORK_HANDOVERResponse')), 'POST /api/work/handovers': ref('WORK_HANDOVERResponse'),
   'GET /api/user/sessions': array(ref('LoginSession')),
+  'GET /api/user/password-reset-code': object({ issued: boolean, changedAt: { type: ['string', 'null'], format: 'date-time' } }, ['issued', 'changedAt']),
+  'POST /api/user/password-reset-code': object({ resetCode: { type: 'string', pattern: '^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$' } }, ['resetCode']),
   'GET /api/user/withdrawal': ref('Withdrawal'), 'POST /api/user/withdrawal': ref('Withdrawal'), 'DELETE /api/user/withdrawal': ref('Withdrawal'),
   'GET /api/work/wiki/{id}/history': array(ref('WIKIResponse')),
   'GET /api/work/resume': flexible({ ...schemas.RESUMEResponse.properties, version: integer(0) }), 'PUT /api/work/resume': ref('RESUMEResponse'),
@@ -576,6 +580,9 @@ const operationNotes = {
   'POST /api/auth/2fa/confirm': '첫 등록을 마치고 로그인한다. 복구 코드 10개는 이 응답에서만 보인다. tb_device 쿠키를 준다. 코드가 틀리면 400(횟수를 셈), 5번 틀리면 15분 403, 이미 등록했거나 시작한 등록이 없으면 409, 일반 사용자의 확인표면 401이다.',
   'POST /api/auth/2fa/verify': '등록한 일반 사용자도 쓴다. 코드나 복구 코드로 로그인을 마친다. tb_device 쿠키를 준다. 틀리면 400(횟수를 셈. 401이 아니다), 이미 쓴 앱 코드도 400(세지 않음), 5번 틀리면 15분 403(그동안에도 맞는 복구 코드는 통하고 제한을 푼다), 등록 전이면 409, 저장한 비밀 값을 풀 수 없거나 서버에 키가 없으면 앱 코드만 503이다(복구 코드는 통한다). 2단계 인증을 끈 서버에서도 등록한 일반 사용자는 확인하고, 관리자의 확인표는 401이다. failedBefore는 지난 확인 뒤에 틀린 횟수다.',
   'GET /api/user/2fa': 'enrolled는 인증 앱을 등록했는지, required는 로그인·비밀번호 변경·탈퇴 신청에 코드가 필요한지, available은 서버가 새 앱을 등록할 수 있는지다. managedByAdmin이면 이 경로로 바꿀 수 없다. locked는 로그인한 뒤의 코드 확인 제한이다.',
+  'GET /api/user/password-reset-code': '재설정 코드를 받아 두었는지(issued)와 마지막으로 받거나 지운 때(changedAt, UTC)다. 받은 적이 없으면 changedAt은 null이다. 코드 값은 주지 않는다.',
+  'POST /api/user/password-reset-code': '비밀번호를 잊었을 때 쓸 재설정 코드를 새로 만든다(앞의 코드는 무효). 원문은 이 응답에만 있고 Cache-Control은 no-store다. 계정마다 하나이고 기한이 없으며, 재설정에 쓰거나 비밀번호를 바꾸면 지워진다. 비밀번호가 틀리면 400이고 5번이면 15분 403이다. 관리자 계정은 409다. 로그인은 그대로 둔다.',
+  'POST /api/auth/password-reset': '로그인하지 않은 사람이 재설정 코드로 새 비밀번호를 정한다. 성공하면 204이고 모든 로그인이 끊기며 코드는 지워진다. 로그인 시도 제한도 풀린다. 토큰과 쿠키는 주지 않으므로 이어서 로그인한다. 계정이 없거나 코드가 다르거나 쓸 수 없는 계정이면 모두 같은 400이다. 재설정 코드까지 맞은 2단계 인증 계정만 코드가 없을 때 428, 틀리면 400(횟수는 로그인의 코드 단계와 함께 셈), 5번 틀리면 15분 403이다(그동안에도 맞는 복구 코드는 통한다). 거절하면 재설정 코드는 남는다.',
   'POST /api/user/2fa/setup': '켜기나 앱 바꾸기의 시작. 새 앱의 코드를 확인할 때까지 예전 앱이 통하고, 다시 부르면 앞의 키는 통하지 않는다. 비밀번호나 코드가 틀리면 400이고 각각 따로 세어 5번 틀리면 15분 403이다. 코드가 잠긴 동안에도 맞는 복구 코드는 통한다. 관리자 계정은 409, 서버에 키가 없으면 503이다.',
   'POST /api/user/2fa/confirm': '켜기나 앱 바꾸기의 끝. 이 계정의 모든 로그인을 끊고 이 응답의 토큰 한 쌍과 tb_device 쿠키, 새 복구 코드 10개를 준다(예전 복구 코드는 무효). 코드가 틀리면 400, 5번이면 15분 403, 시작한 등록이 없거나 관리자 계정이면 409, 서버에 키가 없으면 503이다. 같은 요청을 다시 보내면 앞의 토큰이 끝나 401이다.',
   'POST /api/user/2fa/recovery-codes': '복구 코드 10개를 새로 만든다(예전 것은 모두 무효). 현재 비밀번호와 앱 코드가 필요하고 복구 코드는 받지 않는다. 등록 전이거나 관리자 계정이면 409, 앱 코드를 확인할 수 없는 서버면 503이다. 토큰과 쿠키는 주지 않는다.',
@@ -620,7 +627,9 @@ for (const operation of operations) {
   // 초기화는 스위치와 키를 보지 않아 503이 없다
   const resetRoute = operation.route === '/api/admin/users/{id}/2fa-reset'
   // 2단계 인증을 쓰는 계정만 코드를 본다
-  const codeRoute = ['PUT /api/user/password', 'POST /api/user/withdrawal'].includes(key)
+  const codeRoute = ['PUT /api/user/password', 'POST /api/user/withdrawal', 'POST /api/user/password-reset-code', 'POST /api/auth/password-reset'].includes(key)
+  // 로그인하지 않은 사람의 비밀번호 재설정. 2단계 인증 계정만 403·428·503이 있다
+  const passwordReset = key === 'POST /api/auth/password-reset'
   // 확인 시각이 오래되면 428이다. SecurityConfig가 역할만 보는 두 요청은 뺀다
   const checkedRoute = operation.route.startsWith('/api/admin/') && !['GET /api/admin/2fa', 'POST /api/admin/2fa/verify'].includes(key)
   const parameters = operation.parameters.filter(parameter => !['body', 'multipart'].includes(parameter.location)).map(parameter => ({ name: parameter.name, in: parameter.location, required: parameter.required, schema: { ...javaType(parameter.type), ...(parameter.default == null ? {} : { default: parameter.type === 'int' ? Number(parameter.default) : parameter.default }) } }))
@@ -651,9 +660,10 @@ for (const operation of operations) {
   const dailyRoute = key === 'POST /api/mentor/posts'
   const descriptions = { 400: '입력 검증 오류.', 401: '인증 필요 또는 폐기된 토큰.', 403: '역할·회원 권한 부족.', 404: '없음·타인 리소스·만료.', 409: '버전·현재 상태 충돌.', 428: '2단계 코드를 확인한 지 오래됨. POST /api/admin/2fa/verify로 다시 확인한다.', 413: '파일이나 요청 전체가 서버 상한(11 MiB)을 넘음. 앞단 프록시가 답하면 본문이 JSON이 아닐 수 있어 상태 코드로 판단한다.', 429: ticketRoute ? '스크린샷 24시간 10장 또는 10분 20번 한도 초과, 또는 같은 계정의 앞 요청을 처리하는 중.' : dailyRoute ? '하루 질문 한도 초과.' : '열린 채팅 창 한도 초과.', 503: ticketRoute ? '그림을 처리하는 요청이 몰림. 잠시 뒤 다시 보낸다.' : '외부 제공자 및 어댑터 미설정.',
     ...(challengeRoute ? { 401: '확인표가 끝났거나 무효(10분, 비밀번호·역할 변경 등). 비밀번호부터 다시 로그인한다.' } : {}),
+    ...(passwordReset ? { 403: '2단계 코드를 여러 번 틀려 잠김.', 428: '2단계 인증을 쓰는 계정인데 코드가 없음. code나 recoveryCode를 함께 보낸다.', 429: '같은 접속 주소의 요청이 10분 20번을 넘음.' } : {}),
     ...(codeRoute ? { 503: '앱 코드를 확인할 수 없는 서버(키 없음, 저장한 비밀 값을 풀 수 없음). 복구 코드는 통한다.' } : {}),
     ...(twoFactorRoute || resetRoute ? { 403: '역할 부족, 정지 계정, 또는 코드·비밀번호를 여러 번 틀려 잠김.', 503: ['POST /api/user/2fa/setup', 'POST /api/user/2fa/confirm'].includes(key) ? '새 앱을 등록할 수 없는 서버(키 없음).' : key === 'POST /api/auth/2fa/verify' || operation.route.startsWith('/api/user/2fa/') ? '앱 코드를 확인할 수 없는 서버(키 없음, 저장한 비밀 값을 풀 수 없음). 복구 코드는 통한다.' : '2단계 인증을 끈 서버. 코드 확인은 저장한 비밀 값을 풀 수 없을 때도 같다.' } : {}) }
-  for (const status of ['400', ...(publicRoute && !passwordRoute && !challengeRoute && !refreshRoute ? [] : ['401', '403']), '404', '409', ...(checkedRoute ? ['428'] : []), ...(external || operation.controller === 'SettingsController' || twoFactorRoute || codeRoute || ticketRoute ? ['503'] : []), ...(ticketRoute ? ['413'] : []), ...(sse || dailyRoute || ticketRoute ? ['429'] : [])]) responses[status] = { description: descriptions[status], content: { 'application/json': { schema: ref('Error') } } }
+  for (const status of ['400', ...(publicRoute && !passwordRoute && !challengeRoute && !refreshRoute ? (passwordReset ? ['403'] : []) : ['401', '403']), '404', '409', ...(checkedRoute || passwordReset ? ['428'] : []), ...(external || operation.controller === 'SettingsController' || twoFactorRoute || codeRoute || ticketRoute ? ['503'] : []), ...(ticketRoute ? ['413'] : []), ...(sse || dailyRoute || ticketRoute || passwordReset ? ['429'] : [])]) responses[status] = { description: descriptions[status], content: { 'application/json': { schema: ref('Error') } } }
   const specification = { operationId: operation.controller + '_' + operation.method.toLowerCase() + '_' + operation.route.replace(/[^A-Za-z0-9]/g, '_'), tags: [operation.controller], summary: key, ...(operationNotes[key] ? { description: operationNotes[key] } : {}), security: publicRoute ? [] : [{ bearerAuth: [] }], parameters, ...(requestBody ? { requestBody } : {}), responses, 'x-implementation-status': operation.implementationStatus, 'x-source': operation.controller + '.java', 'x-admin-required': operation.route.startsWith('/api/admin/'), 'x-test-evidence': 'verification.md' }
   ;(paths[operation.route] ??= {})[operation.method.toLowerCase()] = specification
   contract.push({ ...operation, ...(mentorForm ? { parameters: [] } : {}), public: publicRoute, requestSchema: request, responseSchema: data, externalBoundary: external })

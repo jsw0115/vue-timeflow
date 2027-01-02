@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.AbstractMap;
 import java.util.Map;
@@ -47,6 +48,7 @@ public class AuthService {
     private final AdminTwoFactorProperties twoFactor;
     private final AdminTwoFactorStore twoFactorStore;
     private final LoginSessionStore sessions;
+    private final AccountRecoveryStore recovery;
     /** 없는 이메일도 해시 비교 시간을 쓰게 하는 값. 가입 여부가 응답 시간으로 드러나지 않게 한다(IMP-051). */
     private final String absentPasswordHash;
     /** login·signup이 안쪽 메서드의 트랜잭션을 거치게 하는 자기 프록시. new로 만든 시험에서는 자기 자신이다. */
@@ -56,7 +58,7 @@ public class AuthService {
     public AuthService(UserRepository userRepository, RefreshTokenRepository refreshTokenRepository,
             LoginThrottleRepository loginThrottleRepository, PasswordEncoder passwordEncoder,
             PasswordPolicy passwordPolicy, JwtTokenProvider jwtTokenProvider,
-            AdminTwoFactorProperties twoFactor, AdminTwoFactorStore twoFactorStore, LoginSessionStore sessions) {
+            AdminTwoFactorProperties twoFactor, AdminTwoFactorStore twoFactorStore, LoginSessionStore sessions, AccountRecoveryStore recovery) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.loginThrottleRepository = loginThrottleRepository;
@@ -66,10 +68,11 @@ public class AuthService {
         this.twoFactor = twoFactor;
         this.twoFactorStore = twoFactorStore;
         this.sessions = sessions;
+        this.recovery = recovery;
         this.absentPasswordHash = passwordEncoder.encode(UlidGenerator.newUlid());
     }
 
-    private static String normalizeEmail(String email) {
+    public static String normalizeEmail(String email) {
         return email == null ? null : email.trim().toLowerCase();
     }
 
@@ -211,6 +214,16 @@ public class AuthService {
         TokenPairResponse tokens = newTokens(user, sid, a2);
         sessions.seen(user.getId(), sid);
         return tokens;
+    }
+
+    /**
+     * 새 비밀번호를 저장하고 모든 로그인을 끊고 재설정 코드와 임시 비밀번호를 비운다(DEC-346). 비밀번호를 바꾸는 모든 길이 쓴다.
+     * 부르는 쪽은 자기 트랜잭션에서 계정 행을 잠그고 새 비밀번호의 규칙까지 확인한 뒤에 부른다.
+     */
+    public void changePassword(UserEntity user, String password) {
+        user.changePassword(passwordEncoder.encode(password));
+        refreshTokenRepository.revokeAllActiveByUserId(user.getId(), LocalDateTime.now(ZoneOffset.UTC));
+        recovery.clear(user.getId());
     }
 
     private TokenPairResponse newTokens(UserEntity user, String family, Long a2) {
