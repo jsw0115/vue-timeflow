@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -43,6 +44,20 @@ public class SanctionGate {
             view.put("reason", rs.getString("reason"));
             return view;
         }, userId, utc(Instant.now())).stream().findFirst();
+    }
+
+    /** 본인이 내려받는 제재 기록. 만들고 해제한 운영자는 넣지 않는다. */
+    List<Map<String, Object>> history(String userId) {
+        return jdbc.query("SELECT kind, reason, starts_at, ends_at, lifted_at, lift_reason FROM community_sanction WHERE user_id = ? ORDER BY starts_at, id", (rs, row) -> {
+            Map<String, Object> view = new LinkedHashMap<>();
+            view.put("kind", rs.getString("kind"));
+            view.put("reason", rs.getString("reason"));
+            view.put("startsAt", instant(rs, "starts_at"));
+            view.put("endsAt", instant(rs, "ends_at"));
+            view.put("liftedAt", instant(rs, "lifted_at"));
+            view.put("liftReason", rs.getString("lift_reason"));
+            return view;
+        }, userId);
     }
 
     /** 거절 문구와 알림이 함께 쓴다. 화면(restriction.mjs)도 앞 문장으로 이 거절을 알아본다. */

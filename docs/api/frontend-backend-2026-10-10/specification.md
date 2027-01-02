@@ -4672,6 +4672,8 @@ file을 multipart/form-data로 전달한다. boundary는 HTTP 클라이언트가
 
 인증은 JWT이며 소스는 UserProfileController.java다. 성공 HTTP는 200다.
 
+내 자료 전체(JSON). 기록이 있는 항목만 담는다. mentor는 프로필·신청(증빙 파일 제외)·글(익명·숨김 포함, 지운 글 제외)·답변·도움이 돼요·신고·운영 규칙 동의 시각, communityPosts·communityComments는 내가 쓴 것, communitySanctions는 종류·사유·시각·해제 사유다. moderation은 id·reason·createdAt·decision과 신고한 글·메시지의 번호만 담는다. 다른 사람의 번호와 글, 처리한 운영자는 담지 않는다.
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## PUT /api/user/password
