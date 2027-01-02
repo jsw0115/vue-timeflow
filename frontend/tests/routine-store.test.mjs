@@ -39,7 +39,6 @@ function fakeServer({ fail = () => null } = {}) {
       const key = id + '@' + date, previous = completions.get(key)
       if (!previous) { const row = { completed: body.completed, version: 1 }; completions.set(key, row); return { id: key, ...row } }
       if (previous.completed === body.completed) return { id: key, ...previous }
-      if (typeof body.version !== 'number') throw failure(400, 'version는 숫자여야 합니다.')
       if (body.version !== previous.version) throw failure(409)
       Object.assign(previous, { completed: body.completed, version: previous.version + 1 })
       return { id: key, ...previous }
@@ -172,6 +171,28 @@ test('로컬 루틴 이전: 시연 루틴은 제목·시각으로 빼고, 오늘
   assert.equal(server.completions.get(row.id + '@' + TODAY)?.completed, true)
   assert.deepEqual(local.value.map((item) => item.id), [1])
   store.stop(); migration.stop()
+})
+
+/** 앞서 루틴만 계정에 만들어진 뒤 오늘 완료한 로컬 루틴을 다시 옮긴다. */
+async function migrateAgain(server, { completion } = {}) {
+  const local = ref([{ id: 4, ...routine({ startDate: iso(-3) }), done: true }])
+  const store = createRoutineStore({ local, request: server.request, owner: () => ME, today: () => TODAY })
+  const migration = createLocalMigration({ owner: () => ME, storage: memoryStorage(), keptStorage: memoryStorage(), entries: [store.migrationEntry({ label: '루틴', seeds: [] })] })
+  await store.whenSettled()
+  const created = await server.request('/api/routine-records', { method: 'POST', headers: { 'Idempotency-Key': 'local:routine:4' }, body: JSON.stringify(routineBody(local.value[0])) })
+  const key = `${created.id}@${TODAY}`
+  if (completion) server.completions.set(key, completion)
+  await migration.run()
+  store.stop(); migration.stop()
+  return { moved: migration.state.moved, failed: migration.state.failed, left: local.value.length, rows: server.rows.size, completion: server.completions.get(key) }
+}
+test('로컬 루틴 이전: 계정에 오늘 기록이 이미 있으면 그 값을 두고 루틴을 옮긴 것으로 센다', async () => {
+  const completion = { completed: false, version: 2 }
+  assert.deepEqual(await migrateAgain(fakeServer(), { completion }), { moved: 1, failed: 0, left: 0, rows: 1, completion: { completed: false, version: 2 } })
+})
+test('로컬 루틴 이전: 오늘 기록이 없는데 409면 옮기지 못한 것으로 세고 로컬 루틴을 남긴다', async () => {
+  const server = fakeServer({ fail: ({ method, path }) => (method === 'PUT' && path.includes('/history/') ? failure(409) : null) })
+  assert.deepEqual(await migrateAgain(server), { moved: 0, failed: 1, left: 1, rows: 1, completion: undefined })
 })
 
 test('PR-09 후속 3: 오늘 완료 PUT의 날짜는 주입한 오늘(계정 기준)이다', async () => {
@@ -327,6 +348,7 @@ test('PR-09 후속 5: 화면의 값이 지난 날짜 것이면 누른 것을 보
   await store.toggleToday(store.list.value[0])
   assert.deepEqual(putBodies(server, from), [{ completed: false, version: 3 }])
   assert.equal(store.notice.message, '', '409가 나지 않는다')
+  assert.equal(store.list.value[0].done, false)
   store.stop()
 })
 

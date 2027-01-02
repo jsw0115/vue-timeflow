@@ -165,7 +165,7 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
       if (expected !== generation) return routine
       const day = today() // 읽는 동안 바뀌었을 수 있다
       const seen = derived.get(routine.id)
-      // 오늘 이력을 읽지 못했으면 보내지 않는다. version 없이 보내면 서버가 기록이 있을 때 400을 준다
+      // 오늘 이력을 읽지 못했으면 보내지 않는다. version 없이 보내면 서버가 기록이 있을 때 409를 준다
       if (seen?.historyDay !== day) {
         notice.message = failed && errorKind(failed) === 'notFound' ? TOGGLE_FAILURE.notFound : TOGGLE_FAILURE.network
         return routine
@@ -234,11 +234,15 @@ export function createRoutineStore({ local, request = apiRequest, owner = () => 
         await ready()
         const created = await synced.create({ ...item, startDate: item.startDate ?? today(), duration: item.duration ?? 30 }, { idempotencyKey: `local:routine:${item.id}` })
         if (item.done) {
+          const day = today(), path = `/api/routine-records/${encodeURIComponent(created.id)}/history`
           try {
-            await request(`/api/routine-records/${encodeURIComponent(created.id)}/history/${today()}`, { method: 'PUT', body: JSON.stringify({ completed: true }) })
+            await request(`${path}/${day}`, { method: 'PUT', body: JSON.stringify({ completed: true }) })
           } catch (error) {
             // 오늘이 회차가 아니거나 쉬는 날이면(400) 완료 기록만 옮기지 않는다
-            if ((error.kind ?? errorKind(error)) !== 'invalid') throw error
+            const kind = error.kind ?? errorKind(error)
+            // 409는 계정에 그 회차 기록이 정말 있을 때만 그 값을 두고 넘어간다
+            const recorded = async () => (await request(`${path}?from=${day}&to=${day}`))?.items?.some((row) => row.date === day && row.version > 0)
+            if (kind !== 'invalid' && !(kind === 'conflict' && await recorded())) throw error
           }
         }
         synced.forgetLocal(item)
