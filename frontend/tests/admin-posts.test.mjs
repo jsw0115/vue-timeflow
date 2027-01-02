@@ -146,6 +146,29 @@ test('선배 탭의 익명 글은 익명으로 보이고, 숨긴 글에는 지�
   assert.ok(calls.includes('DELETE mentor/m1?version=1'))
 })
 
+test('선배 글을 숨긴 뒤에는 남아 있는 그 줄이 아니라 다음 줄의 단추로, 다음 줄이 없으면 목록 제목으로 포커스를 옮긴다', async () => {
+  mentor = [question({ body: '긴 글\n둘\n셋\n넷' }), question({ id: 'm2', title: '다음 글' })]
+  intercept = (call) => {
+    if (!call.startsWith('DELETE')) return null
+    mentor = mentor.map((row) => (call.includes('/' + row.id + '?') ? { ...row, status: 'HIDDEN' } : row))
+    return { status: 204, ok: true }
+  }
+  const screen = await open()
+  const firstButton = (el) => (el.tag === 'button' ? el : el.kids.map(firstButton).find(Boolean))
+  globalThis.document.querySelector = (selector) => {
+    const id = selector.match(/^\[data-row="(.+)"\] button$/)?.[1]
+    const row = screen.find('li').find((el) => el['data-row'] === id)
+    return row ? firstButton(row) : null
+  }
+  await screen.press('선배')
+  await screen.press('지우기')
+  await answer(true)
+  assert.equal(globalThis.document.activeElement, firstButton(screen.find('li')[1]))
+  await screen.press('지우기')
+  await answer(true)
+  assert.equal(globalThis.document.activeElement?.tag, 'h2')
+})
+
 test('404와 409는 무슨 일인지 알리고 목록을 다시 읽는다', async () => {
   for (const [status, message] of [[404, '이미 지워진 글이에요'], [409, '내용이 바뀌었어요']]) {
     calls = []

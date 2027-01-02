@@ -55,6 +55,8 @@ async function remove(row, index) {
   if (!(await tbConfirm({ tone: 'destructive', title: tr('지우기'), description: tr(description), confirmLabel: tr('지우기') }))) return
   busy.value = row.id
   actionError.value = ''
+  // 숨긴 선배 글은 그 자리에 남아, 지금 줄이 아니라 뒤에 있던 줄을 찾는다
+  const after = data.value.items.slice(index + 1).map((item) => item.id)
   try {
     await client.remove(kind, row)
   } catch (error) {
@@ -66,8 +68,8 @@ async function remove(row, index) {
   busy.value = ''
   // 다음 줄의 첫 단추, 줄이 없으면 목록 제목으로 포커스를 옮긴다
   await nextTick()
-  const next = data.value.items[Math.min(index, data.value.items.length - 1)]
-  ;((next && document.querySelector(`[data-row="${next.id}"] button`)) || heading.value)?.focus()
+  const next = after.map((id) => document.querySelector(`[data-row="${id}"] button`)).find(Boolean)
+  ;(next || heading.value)?.focus()
 }
 
 const long = (body) => String(body ?? '').length > 120 || String(body ?? '').split('\n').length > 3

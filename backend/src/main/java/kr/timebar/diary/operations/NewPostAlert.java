@@ -70,7 +70,7 @@ public class NewPostAlert {
     /** 전송이 다른 정기 작업을 붙잡지 않도록 따로 돌린다. */
     @Scheduled(fixedDelay = 5, timeUnit = TimeUnit.MINUTES)
     void tick() {
-        CompletableFuture.runAsync(this::check).exceptionally(e -> { LOGGER.warn("새 글 알림을 확인하지 못했습니다. {}", e.getClass().getSimpleName()); return null; });
+        CompletableFuture.runAsync(this::check).exceptionally(e -> { LOGGER.warn("새 글 알림을 확인하지 못했습니다. {}", e.getCause().getClass().getSimpleName()); return null; }); // runAsync는 원인을 감싸서 준다
     }
 
     /** 지난 기준 시각부터 1분 전까지의 새 글을 센다. 보내기에 성공했거나 셀 글이 없을 때만 기준 시각을 옮긴다. */
