@@ -72,12 +72,18 @@ function stateClass(s) {
 const busy = ref('')
 const notice = ref('')
 const actionError = ref('')
-async function act(key, task, done) {
+// 목록이 낡아 비밀번호 없이 보냈을 때의 서버 답(AdminService.confirmPassword)
+const PASSWORD_NEEDED = 'currentPassword를 입력해주세요.'
+/** needsPassword를 주면 비밀번호가 필요하다는 답에 목록을 새로 읽고 그것을 부른다. */
+async function act(key, task, done, needsPassword) {
   if (busy.value) return
   busy.value = key
   actionError.value = ''
   notice.value = ''
-  try { await task(); notice.value = done; await load() } catch (e) { actionError.value = adminErrorText(e) } finally { busy.value = '' }
+  try { await task(); notice.value = done; await load() } catch (e) {
+    if (needsPassword && e.message === PASSWORD_NEEDED) { await load(); needsPassword() }
+    else actionError.value = adminErrorText(e)
+  } finally { busy.value = '' }
 }
 /** act()를 부르는 단추의 막힘. 누른 단추는 보내는 동안에도 disabled로 막지 않는다. 막으면 포커스가 풀려, 다시 확인하는 창을 닫아도 돌아오지 못한다 */
 const sending = (key) => (busy.value === key ? { 'aria-disabled': 'true', 'aria-busy': 'true' } : { disabled: !!busy.value })
@@ -156,6 +162,7 @@ async function sendAsk() {
   notice.value = actionError.value = ''
   try {
     await action.send(password.value)
+    password.value = ''
     asking.value = null
     notice.value = action.done
     await load()
@@ -172,19 +179,20 @@ async function toggleBlock(u) {
   const label = tr(next === 'SUSPENDED' ? '정지' : '활성')
   const key = 'status:' + u.id
   const done = tr('{name}님을 {state} 상태로 바꿨어요.', { name: u.name, state: label })
-  if (next === 'ACTIVE' && hasAdminRole(u.roles)) return ask({
+  const askPassword = () => ask({
     key, done, sending: '바꾸는 중', send: (given) => adminClient.setStatus(u, next, given),
     title: tr('{name}님을 {state} 상태로 바꿀까요?', { name: u.name, state: label }),
     description: tr('그 계정은 모든 기기에서 다시 로그인해야 해요. 상태는 언제든 다시 바꿀 수 있어요.'),
     confirmLabel: tr('상태 바꾸기'),
   })
+  if (next === 'ACTIVE' && hasAdminRole(u.roles)) return askPassword()
   if (!(await tbConfirm({
     tone: next === 'SUSPENDED' ? 'destructive' : 'default',
     title: tr('{name}님을 {state} 상태로 바꿀까요?', { name: u.name, state: label }),
     description: tr('그 계정은 모든 기기에서 다시 로그인해야 해요. 상태는 언제든 다시 바꿀 수 있어요.') + (next === 'SUSPENDED' ? ' ' + tr('선배 자격과 대기 신청은 사라지고 다시 활성으로 바꿔도 돌아오지 않아요.') : ''),
     confirmLabel: tr('상태 바꾸기'),
   }))) return
-  act(key, () => adminClient.setStatus(u, next), done)
+  act(key, () => adminClient.setStatus(u, next), done, () => { askPassword(); passwordError.value = '현재 비밀번호를 입력해주세요.' })
 }
 async function forceLogout(u) {
   if (busy.value) return

@@ -1795,6 +1795,7 @@ export const EN = {
   "커리어 목표는 지금 값으로 뒀어요.": "The career goal was kept as it is now.",
   "이 화면에서만 바꿨어요. 계정에는 저장되지 않아요.": "Changed on this page only. Nothing is saved to your account.",
   "현재 비밀번호를 입력해주세요.": "Enter your current password.",
+  "currentPassword를 입력해주세요.": "Enter your current password.",
   "새 비밀번호는 8자 이상이어야 해요.": "The new password must be at least 8 characters.",
   "새 비밀번호가 서로 달라요.": "The new passwords don't match.",
   "시연 화면이라 실제 비밀번호는 바뀌지 않았어요.": "This is a demo page, so your actual password wasn't changed.",
