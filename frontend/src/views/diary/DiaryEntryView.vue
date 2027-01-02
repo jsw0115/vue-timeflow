@@ -270,7 +270,7 @@ function linkPlannerItem(title) {
         <button v-for="m in MOODS" :key="m.code" type="button" :aria-pressed="mood === m.code" @click="mood = m.code">{{ tr(m.label) }}</button>
       </div>
 
-      <div class="filter" style="width: fit-content; margin-bottom: 10px">
+      <div class="filter" role="group" :aria-label="tr('글 틀 넣기')" style="width: fit-content; margin-bottom: 10px">
         <button v-for="t in TEMPLATES" :key="t.label" @click="insertTemplate(tr(t.text))">{{ tr('{name} 삽입', { name: tr(t.label) }) }}</button>
       </div>
       <label>{{ tr('내용 · 태그 · 멘션') }}<TagMentionInput v-model="body" :rows="10" :placeholder="tr('오늘 하루는 어땠나요? #회고 @이름')" /></label>

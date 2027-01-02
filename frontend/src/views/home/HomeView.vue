@@ -275,7 +275,7 @@ function onDrop(id) {
         <section class="dashboard" aria-labelledby="dashboard-title">
         <div class="widget-toolbar">
           <div class="widget-toolbar-copy"><h2 id="dashboard-title">{{ tr('나의 대시보드') }}</h2><p>{{ dashboardState.editing ? tr('이동 버튼이나 드래그로 순서를 바꾸세요. 숨긴 카드는 위젯 관리에서 복원할 수 있어요.') : tr('오늘의 할 일을 한눈에 보고 바로 실행하세요.') }}</p><StartSyncNote v-if="session.userId" /></div>
-          <div class="filter">
+          <div class="filter" role="group" :aria-label="tr('대시보드 보기 방식')">
             <button :class="{ selected: !dashboardState.editing }" :aria-pressed="!dashboardState.editing" @click="dashboardState.editing = false">{{ tr('보기') }}</button>
             <button :class="{ selected: dashboardState.editing }" :aria-pressed="dashboardState.editing" @click="dashboardState.editing = true">{{ tr('화면 편집') }}</button>
           </div>
