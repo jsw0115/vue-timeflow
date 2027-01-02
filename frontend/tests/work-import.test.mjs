@@ -274,3 +274,20 @@ test('요청에는 서버가 아는 칸만 담고 11 MiB를 넘으면 알린다'
   const heavy = { ...log, items: [{ ...log.items[0], details: ['가'.repeat(500)] }] }
   assert.equal(buildRequest(Array.from({ length: 8000 }, () => ({ date: DATE, existing: null, log: heavy }))).tooLarge, true)
 })
+
+test('같은 날짜의 공수는 블록끼리 더하지 않고 먼저 적은 것을 쓰며 다른 값은 알린다', () => {
+  const twice = first(`${DATE} A 1\n- 가\n${DATE} A 1\n- 가`)
+  assert.deepEqual([twice.log.shares, twice.dropped], [[], []])
+  const differ = first(`${DATE} A 0.5\n- 가\n${DATE}\n공수 : A 0.25\n- 나`)
+  assert.deepEqual(differ.log.shares, [{ projectId: 'p-A', md: 0.5 }])
+  assert.deepEqual(differ.dropped, [{ name: 'A', md: 0.25, why: 'duplicate' }])
+  const later = first(`${DATE}\n[A]\n- 가\n${DATE} A 0.5\n- 나`)
+  assert.deepEqual([later.log.shares, later.dropped], [[{ projectId: 'p-A', md: 0.5 }], []])
+})
+
+test('공수 없는 프로젝트가 남으면 나누기를 알린다', () => {
+  const some = compare(stored(built('[A]\n- 가\n[C]\n- 다', 'A 0.5, C 0.5')), built('[B]\n- 나\n[D]\n- 라'))
+  assert.equal(some.needsSplit, true)
+  const auto = compare(stored(built('[A]\n- 가')), built('[B]\n- 나', 'B 0.5'))
+  assert.deepEqual([auto.merged.shares, auto.needsSplit], [[{ projectId: 'p-B', md: 0.5 }], true])
+})
