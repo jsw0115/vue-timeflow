@@ -127,7 +127,7 @@
 ### 죽은 계층과 고아 (사실)
 
 - `components/patterns/Pattern*.vue` 12개는 `views/ScreenDetail.vue`(`/screens/:id`, 관리자 셸)에서만 import된다. 실제 화면은 쓰지 않는다.
-- 어디서도 import되지 않는 뷰가 3개다. `views/chat/ChatListView.vue`, `features/chat/views/ChatInbox.vue`, `views/settings/SettingsMenu.vue`.
+- 어디서도 import되지 않는 뷰가 3개다. `views/chat/ChatListView.vue`, `features/chat/views/ChatInbox.vue`, `views/settings/SettingsMenu.vue`(2027-01-02 삭제).
 - 사용처가 없는 CSS가 있다. `.side-panel`·`.side-panel-scrim`, `.confirm-scrim`·`.confirm-card`, `.subrow` 등(`styles.css`).
 
 ### 큰 화면 파일 (사실, 줄 수)
