@@ -1,4 +1,4 @@
-// 비밀번호 재설정 코드의 상태·받기와, 로그인하지 않은 사람의 비밀번호 재설정 API를 제공한다(DEC-346).
+// 비밀번호 재설정 코드의 상태·받기와, 로그인하지 않은 사람의 비밀번호 재설정 API를 제공한다(DEC-344·346).
 package kr.timebar.diary.contract;
 
 import kr.timebar.diary.auth.AuthController;
@@ -30,4 +30,7 @@ public class PasswordRecoveryController {
         limiter.check(AuthController.clientAddress());
         service.reset(body);
     }
+    @PostMapping("/auth/password-reset/temporary")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetTemporary(@RequestBody Map<String,Object> body) { service.resetTemporary(body); }
 }

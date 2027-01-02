@@ -101,6 +101,11 @@ public class JwtTokenProvider {
         return createDeviceBound("2fa", CHALLENGE_TTL, userId, authVersion, deviceId);
     }
 
+    /** 임시 비밀번호가 맞았다는 확인표. 새 비밀번호를 정하는 데만 쓴다. 받는 곳은 typ이 new-password인지 반드시 본다(DEC-344). */
+    public String createNewPasswordToken(String userId, long authVersion) {
+        return createDeviceBound("new-password", CHALLENGE_TTL, userId, authVersion, java.util.UUID.randomUUID().toString());
+    }
+
     private String createDeviceBound(String type, Duration ttl, String userId, long authVersion, String deviceId) {
         Instant now = Instant.now();
         return Jwts.builder()

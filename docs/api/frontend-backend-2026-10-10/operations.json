@@ -2277,6 +2277,55 @@
   },
   {
     "method": "POST",
+    "route": "/api/auth/password-reset/temporary",
+    "parameters": [
+      {
+        "name": "body",
+        "type": "Map<String,Object>",
+        "location": "body",
+        "required": true
+      }
+    ],
+    "status": 204,
+    "responseType": "void",
+    "controller": "PasswordRecoveryController",
+    "kind": "서비스 연결",
+    "implementationStatus": "서비스 연결 · 검증 범위 별도",
+    "public": true,
+    "requestSchema": {
+      "type": "object",
+      "properties": {
+        "challenge": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "newPassword": {
+          "type": "string",
+          "maxLength": 72,
+          "minLength": 8,
+          "description": "공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트)."
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "recoveryCode": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "challenge",
+        "newPassword"
+      ],
+      "additionalProperties": false,
+      "description": "2단계 인증을 쓰는 계정만 code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나를 함께 보낸다."
+    },
+    "responseSchema": {},
+    "externalBoundary": false
+  },
+  {
+    "method": "POST",
     "route": "/api/auth/refresh",
     "parameters": [
       {

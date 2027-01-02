@@ -1,6 +1,7 @@
-// 비밀번호 재설정 코드를 주고, 로그인하지 못하는 사람이 그 코드로 새 비밀번호를 정하게 한다(DEC-346·347).
+// 비밀번호 재설정 코드를 주고, 로그인하지 못하는 사람이 그 코드나 임시 비밀번호의 확인표로 새 비밀번호를 정하게 한다(DEC-344·346·347).
 package kr.timebar.diary.operations;
 
+import io.jsonwebtoken.Claims;
 import jakarta.validation.Validator;
 import kr.timebar.diary.auth.*;
 import kr.timebar.diary.auth.dto.LoginRequest;
@@ -11,6 +12,7 @@ import kr.timebar.diary.feature.FeatureInput;
 import kr.timebar.diary.feature.FeatureStore;
 import kr.timebar.diary.feature.FeatureType;
 import kr.timebar.diary.security.CurrentUser;
+import kr.timebar.diary.security.JwtTokenProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -36,12 +38,13 @@ public class PasswordRecoveryService {
     private final SettingsService settings;
     private final FeatureStore records;
     private final Validator validator;
-    /** reset이 안쪽 메서드의 트랜잭션을 거치게 하는 자기 프록시(AuthService와 같다). */
+    private final JwtTokenProvider jwt;
+    /** reset과 resetTemporary가 안쪽 메서드의 트랜잭션을 거치게 하는 자기 프록시(AuthService와 같다). */
     @Autowired @Lazy
     private PasswordRecoveryService self;
 
-    public PasswordRecoveryService(AccountRecoveryStore recovery, TwoFactorCodes codes, UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, PasswordPolicy passwords, AuthService auth, SettingsService settings, FeatureStore records, Validator validator) {
-        this.recovery = recovery; this.codes = codes; this.users = users; this.tokens = tokens; this.throttles = throttles; this.passwords = passwords; this.auth = auth; this.settings = settings; this.records = records; this.validator = validator;
+    public PasswordRecoveryService(AccountRecoveryStore recovery, TwoFactorCodes codes, UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, PasswordPolicy passwords, AuthService auth, SettingsService settings, FeatureStore records, Validator validator, JwtTokenProvider jwt) {
+        this.recovery = recovery; this.codes = codes; this.users = users; this.tokens = tokens; this.throttles = throttles; this.passwords = passwords; this.auth = auth; this.settings = settings; this.records = records; this.validator = validator; this.jwt = jwt;
     }
 
     /** 코드를 받아 두었는지와 마지막으로 받거나 지운 때. */
@@ -95,10 +98,42 @@ public class PasswordRecoveryService {
         confirmTwoFactor(account, body);
         // 여기부터는 ApiException을 던지지 않는다. 거절해도 커밋하므로 앞의 쓰기가 남는다
         if (!recovery.useCode(id, resetCode)) throw new IllegalStateException("잠근 계정의 재설정 코드가 바뀌었습니다.");
+        save(account, body, throttle, "CODE");
+    }
+
+    /** 임시 비밀번호로 로그인을 시작한 사람이 새 비밀번호를 정한다. 확인표가 증명이고 토큰은 주지 않는다. */
+    public void resetTemporary(Map<String, Object> body) {
+        FeatureInput.keys(body, Set.of("challenge", "newPassword", "code", "recoveryCode"));
+        passwords.validateOrThrow(FeatureInput.text(body, "newPassword"));
+        Claims claims;
+        try { claims = jwt.parse(FeatureInput.text(body, "challenge")); } catch (ApiException invalid) { throw challengeEnded(); }
+        if (!"new-password".equals(claims.get("typ", String.class))) throw challengeEnded();
+        // 확인표에는 계정 ID만 있다. 이메일 제한 행을 먼저 잠그도록 잠그지 않고 이메일을 읽는다
+        String email = AuthService.normalizeEmail(users.findById(claims.getSubject()).orElseThrow(PasswordRecoveryService::challengeEnded).getEmail());
+        throttles.createIfAbsent(UlidGenerator.newUlid(), ThrottleKeyType.EMAIL.name(), email, LocalDateTime.now());
+        self.resetWithTemporary(email, claims, body);
+    }
+
+    /** resetWithCode와 같은 순서로 잠그고 모두 다시 확인한다. 통하지 않는 까닭은 나누어 알리지 않는다. */
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
+    protected void resetWithTemporary(String email, Claims claims, Map<String, Object> body) {
+        var throttle = throttles.findForUpdate(ThrottleKeyType.EMAIL, email).orElseThrow();
+        var account = users.findByIdForUpdate(claims.getSubject()).orElseThrow(PasswordRecoveryService::challengeEnded);
+        Number version = claims.get("av", Number.class);
+        var now = LocalDateTime.now(ZoneOffset.UTC);
+        if (version == null || version.longValue() != account.getAuthVersion() || !recovery.temporaryUsable(account.getId(), now)
+                || !account.isActive() || account.getRole() == UserRole.ADMIN) throw challengeEnded();
+        if (recovery.temporaryMatches(account.getId(), FeatureInput.text(body, "newPassword"), now)) FeatureInput.fail("임시 비밀번호와 다른 비밀번호를 정해 주세요.");
+        confirmTwoFactor(account, body);
+        save(account, body, throttle, "TEMP");
+    }
+
+    /** 두 재설정의 끝. 여기서는 ApiException을 던지지 않는다. */
+    private void save(UserEntity account, Map<String, Object> body, LoginThrottleEntity throttle, String method) {
         auth.changePassword(account, FeatureInput.text(body, "newPassword"));
         throttle.recordSuccess(); throttles.save(throttle);
-        notice(id, "비밀번호가 바뀌었어요. 직접 한 일이 아니면 운영자에게 알려 주세요.");
-        codes.audit("PASSWORD_RESET", id, id, Map.of("method", "CODE"));
+        notice(account.getId(), "비밀번호가 바뀌었어요. 직접 한 일이 아니면 운영자에게 알려 주세요.");
+        codes.audit("PASSWORD_RESET", account.getId(), account.getId(), Map.of("method", method));
     }
 
     /** 2단계 인증을 쓰는 계정이면 앱 코드나 복구 코드도 확인한다. 틀린 횟수는 로그인의 코드 단계와 함께 센다. 코드를 쓰므로 다른 거절을 모두 끝낸 뒤에 부른다. */
@@ -113,5 +148,6 @@ public class PasswordRecoveryService {
         records.create(userId, FeatureType.NOTIFICATION, Map.of("title", title, "kind", "보안", "link", "/settings/security", "read", false));
     }
 
+    private static ApiException challengeEnded() { return new ApiException(ErrorCode.TOKEN_EXPIRED, "로그인을 이어갈 수 없어요. 비밀번호부터 다시 입력해 주세요."); }
     private static ApiException refused() { return new ApiException(ErrorCode.VALIDATION_FAILED, "이메일 또는 재설정 코드가 맞지 않아요."); }
 }

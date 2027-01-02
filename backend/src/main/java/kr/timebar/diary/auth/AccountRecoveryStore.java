@@ -53,6 +53,11 @@ public class AccountRecoveryStore {
         return jdbc.queryForObject("SELECT COUNT(*) FROM account_recovery WHERE user_id = ? AND temp_hash = ? AND temp_expires_utc > ?", Integer.class, userId, AdminTwoFactorStore.hash(typed), nowUtc) > 0;
     }
 
+    /** 만료 전의 임시 비밀번호가 남아 있으면 true. */
+    public boolean temporaryUsable(String userId, LocalDateTime nowUtc) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM account_recovery WHERE user_id = ? AND temp_hash IS NOT NULL AND temp_expires_utc > ?", Integer.class, userId, nowUtc) > 0;
+    }
+
     public void dropTemporary(String userId) {
         if (find(userId).temporaryLeft()) jdbc.update("UPDATE account_recovery SET temp_hash = NULL, temp_expires_utc = NULL WHERE user_id = ?", userId);
     }

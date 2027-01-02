@@ -77,7 +77,7 @@ test('2단계 인증의 로그인 단계 셋은 공개이고 확인표 오류(40
 test('관리자 API는 확인 시각을 보지 않는 두 요청 말고 모두 428이 있고, 그 밖에는 비밀번호 재설정만 있다', () => {
   const unchecked = ['get /api/admin/2fa', 'post /api/admin/2fa/verify']
   for (const [route, methods] of Object.entries(api.paths)) for (const method of Object.keys(methods)) {
-    const expected = route === '/api/auth/password-reset' || (route.startsWith('/api/admin/') && !unchecked.includes(`${method} ${route}`))
+    const expected = route.startsWith('/api/auth/password-reset') || (route.startsWith('/api/admin/') && !unchecked.includes(`${method} ${route}`))
     assert.equal(statuses(route, method).includes('428'), expected, `${method} ${route}`)
   }
   assert.ok(!statuses('/api/admin/2fa', 'get').includes('503'))
@@ -92,12 +92,17 @@ test('재설정 코드는 로그인해서 받고, 재설정은 토큰 없이 부
   assert.deepEqual(reset.requestBody.content['application/json'].schema.required, ['email', 'resetCode', 'newPassword'])
   assert.deepEqual(['204', '400', '403', '428', '429', '503'].filter((status) => !reset.responses[status]), [])
   assert.ok(!reset.responses['401'])
+  const temporary = api.paths['/api/auth/password-reset/temporary'].post
+  assert.deepEqual(temporary.security, [])
+  assert.deepEqual(temporary.requestBody.content['application/json'].schema.required, ['challenge', 'newPassword'])
+  assert.deepEqual(['204', '400', '401', '403', '428', '503'].filter((status) => !temporary.responses[status]), [])
+  assert.ok(!temporary.responses['429'])
 })
 
 test('로그인 응답은 관리자 확인 단계를, 2단계 요청은 본문과 응답 필드를 적는다', () => {
   assert.ok(api.paths['/api/auth/login'].post.responses['429'])
   const login = api.components.schemas.LoginResponse.properties
-  assert.deepEqual(login.twoFactor?.anyOf[0].enum, ['code', 'setup'])
+  assert.deepEqual(login.twoFactor?.anyOf[0].enum, ['code', 'setup', 'newPassword'])
   assert.ok(login.challenge)
   const codes = api.paths['/api/admin/2fa/recovery-codes'].post.requestBody.content['application/json'].schema
   assert.deepEqual(codes.required, ['password'])

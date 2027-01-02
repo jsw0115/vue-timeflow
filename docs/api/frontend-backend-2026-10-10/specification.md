@@ -618,7 +618,7 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 | email | string | 예 | email |
 | password | string | 예 | 기능 규약 참조 |
 
-성공 응답은 두 모양이고 null인 칸은 보내지 않는다. 토큰을 받는 답은 userId·email·nickname·role·accessToken·refreshToken과 tb_device 쿠키다. 2단계 인증을 켠 서버의 관리자와, 서버 설정에 상관없이 인증 앱을 등록한 일반 사용자는 비밀번호가 맞아도 토큰과 쿠키가 없고 twoFactor(code는 등록한 계정, setup은 등록 전 관리자)와 challenge(10분 확인표)만 받는다. 이어서 /api/auth/2fa/* 를 부른다. 확인표는 access·refresh 토큰이 아니며 다른 API를 열지 못한다. 같은 접속 주소에서 10분에 50번 실패하면 429이고, 성공한 로그인은 세지 않는다.
+성공 응답은 세 모양이고 null인 칸은 보내지 않는다. 토큰을 받는 답은 userId·email·nickname·role·accessToken·refreshToken과 tb_device 쿠키다. 2단계 인증을 켠 서버의 관리자와, 서버 설정에 상관없이 인증 앱을 등록한 일반 사용자는 비밀번호가 맞아도 토큰과 쿠키가 없고 twoFactor(code는 등록한 계정, setup은 등록 전 관리자)와 challenge(10분 확인표)만 받는다. 이어서 /api/auth/2fa/* 를 부른다. 관리자가 발급한 임시 비밀번호가 맞으면 twoFactor가 newPassword이고 challenge(10분 확인표)만 받아 /api/auth/password-reset/temporary를 부른다. 임시 비밀번호는 로그인 시도 제한이 잠긴 동안에도 받고 그 제한을 푼다. 확인표는 access·refresh 토큰이 아니며 다른 API를 열지 못한다. 같은 접속 주소에서 10분에 50번 실패하면 429이고, 성공한 로그인과 서버 오류는 세지 않는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
@@ -653,6 +653,23 @@ code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나만 보낸�
 2단계 인증을 쓰는 계정만 code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나를 함께 보낸다.
 
 로그인하지 않은 사람이 재설정 코드로 새 비밀번호를 정한다. 성공하면 204이고 모든 로그인이 끊기며 코드는 지워진다. 로그인 시도 제한도 풀린다. 토큰과 쿠키는 주지 않으므로 이어서 로그인한다. 계정이 없거나 코드가 다르거나 쓸 수 없는 계정이면 모두 같은 400이다. 재설정 코드까지 맞은 2단계 인증 계정만 코드가 없을 때 428, 틀리면 400(횟수는 로그인의 코드 단계와 함께 셈), 5번 틀리면 15분 403이다(그동안에도 맞는 복구 코드는 통한다). 거절하면 재설정 코드는 남는다.
+
+응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
+
+## POST /api/auth/password-reset/temporary
+
+인증은 공개이며 소스는 PasswordRecoveryController.java다. 성공 HTTP는 204다.
+
+| 본문 필드 | 타입 | 필수 | 제약 |
+|---|---|---|---|
+| challenge | string | 예 | 길이 ≤ 200 |
+| newPassword | string | 예 | 길이 ≤ 72 · 공백 없이 영문·숫자·특수문자 중 2종 이상. 앞뒤 공백도 잘라 내지 않고 400으로 거절한다. UTF-8로 72바이트까지다(한글은 한 글자가 3바이트). |
+| code | string | 아니오 | 길이 ≤ 200 |
+| recoveryCode | string | 아니오 | 길이 ≤ 200 |
+
+2단계 인증을 쓰는 계정만 code(인증 앱의 6자리)와 recoveryCode(복구 코드) 중 하나를 함께 보낸다.
+
+임시 비밀번호로 로그인해 받은 확인표(twoFactor가 newPassword인 답의 challenge, 10분)로 새 비밀번호를 정한다. 성공하면 204이고 임시 비밀번호와 재설정 코드가 지워지며 로그인 시도 제한도 풀린다. 토큰과 쿠키는 주지 않으므로 이어서 로그인한다. 확인표나 임시 비밀번호가 통하지 않으면 401이라 비밀번호부터 다시 한다. 임시 비밀번호와 같은 값은 400이다. 확인표까지 맞은 2단계 인증 계정만 코드가 없을 때 428, 틀리면 400(횟수는 로그인의 코드 단계와 함께 셈), 5번 틀리면 15분 403이다(그동안에도 맞는 복구 코드는 통한다). 거절하면 임시 비밀번호는 남는다.
 
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 

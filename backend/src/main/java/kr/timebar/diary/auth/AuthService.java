@@ -145,14 +145,19 @@ public class AuthService {
     @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = ApiException.class)
     protected Map.Entry<LoginResponse, String> authenticate(String email, String password, ThrottleKeyType type, String key) {
         LoginThrottleEntity throttle = loginThrottleRepository.findForUpdate(type, key).orElseThrow();
-        if (throttle.isLocked()) {
+        // 잠긴 동안에는 맞는 임시 비밀번호만 받는다(DEC-349). 다른 값은 계정이 있든 없든 같은 조회로 끝나고 더 세지 않는다
+        boolean locked = throttle.isLocked();
+        if (locked && !temporaryMatches(userRepository.findIdByEmail(email).orElse(""), password)) {
             throw new ApiException(ErrorCode.ACCOUNT_LOCKED);
         }
 
         // 잠가서 읽는다. 비밀번호 변경·계정 정지가 진행 중이면 끝난 뒤의 값을 확인하고, recordLogin이 옛 값을 저장하지 않는다(IMP-050)
         UserEntity user = userRepository.findIdByEmail(email).flatMap(userRepository::findByIdForUpdate).orElse(null);
-        boolean passwordMatches = passwordEncoder.matches(password, user != null ? user.getPasswordHash() : absentPasswordHash) && user != null;
-        if (!passwordMatches) {
+        boolean passwordMatches = !locked && passwordEncoder.matches(password, user != null ? user.getPasswordHash() : absentPasswordHash) && user != null;
+        // 관리자는 임시 비밀번호의 대상이 아니다(DEC-347)
+        boolean temporary = !passwordMatches && temporaryMatches(user != null ? user.getId() : "", password) && user.getRole() != UserRole.ADMIN;
+        if (!passwordMatches && !temporary) {
+            if (locked) throw new ApiException(ErrorCode.ACCOUNT_LOCKED);
             throttle.recordFailure();
             loginThrottleRepository.save(throttle);
             throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
@@ -166,6 +171,12 @@ public class AuthService {
 
         throttle.recordSuccess();
         loginThrottleRepository.save(throttle);
+
+        if (temporary) {
+            // 로그인이 아니다. 새 비밀번호를 저장할 때까지 임시 비밀번호는 그대로 둔다(DEC-344)
+            return new AbstractMap.SimpleImmutableEntry<>(new LoginResponse(null, null, null, null, null, null,
+                    "newPassword", jwtTokenProvider.createNewPasswordToken(user.getId(), user.getAuthVersion())), null);
+        }
 
         // 표시 ID를 이어 써야 다시 받은 표시가 새 횟수를 주지 않는다
         String deviceId = type == ThrottleKeyType.DEVICE ? key : UUID.randomUUID().toString();
@@ -181,6 +192,8 @@ public class AuthService {
         TokenPairResponse tokens = session.getKey();
         return Map.entry(new LoginResponse(user.getId(), user.getEmail(), user.getNickname(), user.getRole().name(), tokens.accessToken(), tokens.refreshToken(), null, null), session.getValue());
     }
+
+    private boolean temporaryMatches(String userId, String password) { return recovery.temporaryMatches(userId, password, LocalDateTime.now(ZoneOffset.UTC)); }
 
     /**
      * 코드를 확인해야 하는 계정인지(DEC-270). users.role이 ADMIN이면 스위치 값(SecurityConfig의 hasRole("ADMIN")과 같은 값), 아니면 인증 앱을 등록했는지다.
@@ -201,6 +214,7 @@ public class AuthService {
         String family = UlidGenerator.newUlid();
         TokenPairResponse tokens = newTokens(user, family, a2);
         sessions.started(user.getId(), family);
+        recovery.dropTemporary(user.getId()); // 본인이 들어왔으므로 더 쓸 일이 없다(DEC-344)
         return Map.entry(tokens, deviceMarker(user, deviceId));
     }
 
