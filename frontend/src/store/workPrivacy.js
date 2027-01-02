@@ -45,7 +45,7 @@ function load(key) {
   }
 }
 
-// 계정을 구분하지 않던 옛 칸은 지운다
+// 쓰지 않는 v1 칸은 지운다
 try {
   localStorage.removeItem('timeflow.workPrivacy.v1')
 } catch {
