@@ -7,13 +7,16 @@ import SubPageHeader from '../../components/SubPageHeader.vue'
 import TbModal from '../../design-system/components/TbModal.vue'
 import TbButton from '../../design-system/components/TbButton.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
+import RestrictionBanner from '../../components/community/RestrictionBanner.vue'
 import { session } from '../../features/auth/session.js'
+import { useRestriction } from '../../features/community/restriction.mjs'
 import { communityClient } from '../../features/community/community.js'
 import { communityErrorText } from '../../features/community/communityClient.mjs'
 import { useCommunity } from '../../features/community/useCommunity.js'
 import { listFocus } from '../../composables/useOverlayFocus.js'
 
 const router = useRouter()
+const { restricted } = useRestriction()
 const { id, community, status, isOwner, tabs, load } = useCommunity()
 const requests = ref([])
 const listStatus = ref('idle')
@@ -77,6 +80,7 @@ function openReject(r) {
     <div class="empty-state" role="status"><p>{{ tr('커뮤니티를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="load">{{ tr('다시 시도') }}</button></div>
   </section>
   <template v-else-if="community">
+    <RestrictionBanner />
     <SubPageHeader :title="tr('가입 요청함')" :parent="community.title" :meta="tr('대기 {n}건', { n: requests.length })" fallback="/community" :tabs="tabs" />
     <section v-if="!isOwner" class="card">
       <div class="empty-state" role="status"><p>{{ tr('가입 요청함은 방장만 볼 수 있어요. 커뮤니티 홈에서 소개와 가입 상태를 확인해 보세요.') }}</p><button type="button" class="button-secondary" @click="router.push({ path: '/community/home', query: { id } })">{{ tr('커뮤니티 홈으로') }}</button></div>
@@ -100,11 +104,11 @@ function openReject(r) {
 
     <TbModal v-if="rejecting" size="sm" :title="tr('가입 거절')" :dirty="!busy && !!rejectReason.trim()" @close="closeReject">
       <p class="input-field-help">{{ tr('{name}님의 신청을 거절해요. 신청자는 다시 신청할 수 있어요.', { name: rejecting.nickname || tr('신청자') }) }}</p>
-      <label class="input-field">{{ tr('거절 사유(선택)') }}<textarea v-model="rejectReason" maxlength="2000" :placeholder="tr('예: 이번 기수 모집이 마감됐어요')" autofocus></textarea></label>
+      <label v-if="!restricted" class="input-field">{{ tr('거절 사유(선택)') }}<textarea v-model="rejectReason" maxlength="2000" :placeholder="tr('예: 이번 기수 모집이 마감됐어요')" autofocus></textarea></label>
       <p v-if="error" class="input-field-help" data-state="error" role="alert">{{ tr(error) }}</p>
       <template #footer>
         <TbButton variant="secondary" :disabled="!!busy" @click="closeReject">{{ tr('취소') }}</TbButton>
-        <TbButton variant="primary" :loading="!!busy" @click="decide(rejecting, false, rejectReason.trim())">{{ tr('거절하기') }}</TbButton>
+        <TbButton variant="primary" :loading="!!busy" @click="decide(rejecting, false, restricted ? '' : rejectReason.trim())">{{ tr('거절하기') }}</TbButton>
       </template>
     </TbModal>
   </template>

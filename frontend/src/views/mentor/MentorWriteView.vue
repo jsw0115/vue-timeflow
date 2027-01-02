@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { inApp, onDesktop, session } from '../../features/auth/session.js'
+import { useRestriction } from '../../features/community/restriction.mjs'
 import { JOB_GROUPS, TOPICS, createMentorClient, mentorErrorText, staleError } from '../../features/mentor/mentorClient.mjs'
 import { confirmContact } from '../../features/mentor/mentorContent.mjs'
 import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
@@ -13,12 +14,14 @@ import TbButton from '../../design-system/components/TbButton.vue'
 import TbField from '../../design-system/components/TbField.vue'
 import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
+import RestrictionBanner from '../../components/community/RestrictionBanner.vue'
 import KeptNotice from '../../components/KeptNotice.vue'
 import MentorRules from '../../components/mentor/MentorRules.vue'
 
 const client = createMentorClient({ request: apiRequest })
 const route = useRoute()
 const router = useRouter()
+const { restricted, blocked } = useRestriction()
 let turn = 0 // 대상 글이나 계정이 바뀔 때마다 올려 늦은 응답을 버린다
 let lookup = 0
 let timer
@@ -77,7 +80,7 @@ async function agreed() {
   await focusOn('title')
 }
 async function submit() {
-  if (sending.value || conflict.value) return
+  if (sending.value || conflict.value || restricted.value) return
   tried.value = true
   failure.value = ''
   const invalid = ['title', 'topic', 'jobGroup', 'body'].find((key) => problems.value[key]) // 화면 순서
@@ -158,6 +161,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="mnt">
     <TbPageHeader :title="title" />
+    <RestrictionBanner />
 
     <TbStateView v-if="!session.userId" state="login" :title="tr('로그인하면 질문을 쓸 수 있어요')" :action="{ label: tr('로그인'), to: '/auth/login' }" />
     <TbStateView v-else-if="state === 'loading'" state="loading" :title="tr('글쓰기 상태를 불러오는 중이에요')" />
@@ -197,7 +201,7 @@ onBeforeUnmount(() => {
         <TbButton @click="load">{{ tr('최신 내용 불러오기') }}</TbButton>
       </div>
       <p v-if="failure" class="mnt-error" role="alert">{{ tr(failure) }}</p>
-      <TbButton type="submit" variant="primary" :loading="sending" :disabled="conflict" :disabled-reason="tr('최신 내용을 불러온 뒤 저장할 수 있어요.')">{{ editId ? tr('저장') : tr('글 올리기') }}</TbButton>
+      <TbButton type="submit" variant="primary" :loading="sending" :disabled="conflict || restricted" :disabled-reason="tr('최신 내용을 불러온 뒤 저장할 수 있어요.')" v-bind="blocked">{{ editId ? tr('저장') : tr('글 올리기') }}</TbButton>
     </form>
   </div>
 </template>

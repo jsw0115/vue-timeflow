@@ -42,8 +42,12 @@ export function localTime(iso) {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
 }
 
+/** 이용 제한 403은 서버가 끝나는 날까지 말한다. 회원 안내로 바꾸지 않는다. */
+export const restrictedError = (error) => error?.status === 403 && String(error.message ?? '').startsWith('커뮤니티 이용이 제한됐어요')
+
 export function communityErrorText(error) {
   if (error?.status == null || error.status === 0) return '서버에 연결하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+  if (restrictedError(error)) return error.message
   if (error.status === 403) return '이 커뮤니티 회원만 할 수 있어요. 가입했거나 방장인지 확인해 주세요.'
   if (error.status === 404) return '커뮤니티를 찾을 수 없어요. 비공개이거나 없어진 커뮤니티일 수 있어요.'
   return error.message || '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.'

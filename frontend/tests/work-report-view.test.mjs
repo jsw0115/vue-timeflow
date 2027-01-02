@@ -738,3 +738,82 @@ test('고친 글이 있는 채로 로그인이 끝나면 사라졌다고 알리�
   assert.equal(session.userId, 'user-1')
   assert.equal(sessionNotice.lostDraft, false)
 })
+
+// ── 일일 보고 양식 ──
+const DAILY_PATH = '/api/work/daily-template', WEEKLY_PATH = '/api/work/report-template'
+async function daily(over = {}) {
+  const { createWorkDaysClient } = await load('features/work/workDaysClient.mjs')
+  const { apiRequest } = await load('features/auth/apiRequest.js')
+  const { useDaily } = await load('components/workreport/useDaily.mjs')
+  const log = { date: TODAY, items: [item('a', '오늘 한 일')], shares: [] }
+  const scope = effectScope(); scopes.push(scope)
+  const value = scope.run(() => useDaily(createWorkDaysClient(apiRequest), () => ({ name: '홍길동', log, day: { kind: 'work', shares: [] }, ...over })))
+  await flush()
+  return Object.assign(value, { $stop: () => scope.stop() })
+}
+
+test('일일 양식은 주간 양식과 따로 저장하고 되돌린다', async () => {
+  store[WEEKLY_PATH] = { ...DEFAULT_TEMPLATE, body: '주간 {작업}', id: 'weekly', version: 3 }
+  const d = await daily()
+  assert.match(d.report.text, /^\[ 업무보고 2026\.12\.23 \] 홍길동\n/)
+  d.template.state.draft.body = '일일 {작업}'
+  assert.match(d.preview.text, /^일일 \[A프로젝트\]/)
+  assert.doesNotMatch(d.report.text, /^일일/, '저장하기 전의 글은 저장된 양식을 쓴다')
+  await d.template.save()
+  assert.match(d.report.text, /^일일 /)
+  assert.deepEqual([store[DAILY_PATH].body, store[WEEKLY_PATH].body], ['일일 {작업}', '주간 {작업}'])
+  assert.equal('version' in puts()[0].body, false)
+  const reset = d.resetTemplate()
+  await answer(true); await reset
+  assert.deepEqual([store[DAILY_PATH], store[WEEKLY_PATH].version], [undefined, 3])
+  assert.match(d.template.state.draft.body, /<예정>/)
+  assert.match(d.report.text, /^\[ 업무보고 /)
+})
+
+test('일일 양식 되돌리기가 409면 최신 양식을 지울지 다시 묻는다', async () => {
+  store[DAILY_PATH] = { ...DEFAULT_TEMPLATE, id: 'daily', version: 1 }
+  const d = await daily()
+  store[DAILY_PATH] = { ...DEFAULT_TEMPLATE, body: '다른 곳의 양식', id: 'daily', version: 2 }
+  const reset = d.resetTemplate()
+  await answer(true); await flush(); await answer(false); await reset
+  assert.equal(store[DAILY_PATH].version, 2)
+  assert.equal(d.template.state.draft.body, '다른 곳의 양식')
+})
+
+test('일일 양식 창은 일일 칸만 보이고, 읽지 못하면 기본 양식으로 글을 만들지 않고 다시 시도를 보인다', async () => {
+  const d = await daily()
+  const { DAILY_FIELDS } = await load('components/workreport/useDaily.mjs')
+  const html = text(await panel('TemplateDialog', { weekly: d, title: '일일 보고 양식', fields: DAILY_FIELDS }))
+  assert.match(html, /일일 보고 양식/)
+  assert.match(html, /\{예정\}/)
+  assert.doesNotMatch(html, /\{차주\}|\{단계\}|\{주차\}/)
+  broken.add(DAILY_PATH)
+  const failed = await daily()
+  assert.deepEqual([failed.template.state.status, failed.report.text], ['error', ''])
+})
+
+test('고치던 일일 양식이 있는 채로 계정이 바뀌면 보관하지 않고 사라졌다고만 알린다', async () => {
+  const { session, sessionNotice } = await load('features/auth/session.js')
+  for (const [edit, told] of [[false, false], [true, true]]) {
+    session.userId = 'user-1'; sessionNotice.lostDraft = false
+    const d = await daily()
+    if (edit) d.template.state.draft.body = '고치던 글'
+    session.userId = null
+    d.$stop()
+    assert.equal(sessionNotice.lostDraft, told)
+  }
+  session.userId = 'user-1'; sessionNotice.lostDraft = false
+})
+
+test('양식 되돌리기의 둘째 확인 중에 화면을 떠나면 지우지 않는다', async () => {
+  const { resetTemplate } = await load('components/workreport/workRecord.mjs')
+  let gone = false, asked = 0, removed = 0
+  const template = { state: { record: { version: 1 }, dirty: false }, submit: async (send) => { try { await send(1); return true } catch { return false } }, open() {} }
+  await resetTemplate(template, {
+    read: async () => ({ version: 2 }),
+    remove: async () => { removed++; throw Object.assign(new Error(), { status: 409 }) },
+    blank: {}, tr: (value) => value, moved: () => false, left: () => gone,
+    confirm: async () => { if (++asked === 2) gone = true; return true },
+  })
+  assert.deepEqual([asked, removed], [2, 1])
+})

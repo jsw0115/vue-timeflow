@@ -136,7 +136,7 @@ class UserTodayTest {
 
     /** 6. 모집 마감은 지원자가 아니라 모집장의 오늘과 비교한다(마감일 당일까지 가능). 서울 모집장이면 마감, 로스앤젤레스 모집장이면 열려 있다. */
     @Test void recruitmentDeadlineUsesTheRecruitersToday() {
-        var social = new SocialService(store, jdbc, users, mock(ApplicationEventPublisher.class), at(MID));
+        var social = new SocialService(store, jdbc, users, mock(ApplicationEventPublisher.class), at(MID), mock(kr.timebar.diary.operations.SanctionGate.class));
         String seoulOwned = community(social, account("Asia/Seoul")), laOwned = community(social, account("America/Los_Angeles"));
         for (String applicantZone : List.of("America/Los_Angeles", "Asia/Seoul")) {
             String applicant = account(applicantZone);
@@ -147,7 +147,7 @@ class UserTodayTest {
 
     /** 지원자가 프로필로 시간대·하루 시작 시각을 바꿔도 마감 결과는 같다. */
     @Test void applicantCannotMoveTheDeadlineByChangingTheProfile() {
-        var social = new SocialService(store, jdbc, users, mock(ApplicationEventPublisher.class), at(MID));
+        var social = new SocialService(store, jdbc, users, mock(ApplicationEventPublisher.class), at(MID), mock(kr.timebar.diary.operations.SanctionGate.class));
         String community = community(social, account("Asia/Seoul")), applicant = account("Asia/Seoul");
         // 서울 지원자의 오늘은 12-17(마감 지남)이지만 Pago_Pago·시작 6시로 바꾸면 12-16이 되어 지원자 기준이면 열린다. 모집장 기준이라 그대로 닫혀 있다.
         assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class, () -> social.join(account("Asia/Seoul"), FeatureType.COMMUNITY, community, Map.of())).errorCode());
@@ -157,7 +157,7 @@ class UserTodayTest {
 
     /** 모집장 행이 없으면 서울 기준 시스템 시계로 비교한다. 먼 과거 마감일은 닫히고 먼 미래 마감일은 열린다. */
     @Test void withoutARecruiterRowTheDeadlineFallsBackToSeoulSystemClock() {
-        var social = new SocialService(store, jdbc, users, mock(ApplicationEventPublisher.class), at(MID));
+        var social = new SocialService(store, jdbc, users, mock(ApplicationEventPublisher.class), at(MID), mock(kr.timebar.diary.operations.SanctionGate.class));
         String applicant = account("America/Los_Angeles");
         String past = community(social, account("Asia/Seoul"), "2000-01-01"), future = community(social, account("Asia/Seoul"), "2999-01-01");
         jdbc.update("DELETE FROM feature_member WHERE space_type='COMMUNITY' AND space_id IN (?,?) AND role='owner'", past, future);

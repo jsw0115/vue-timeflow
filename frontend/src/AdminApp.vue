@@ -85,18 +85,14 @@ async function checkCode(body) {
 }
 function closeVerify() { if (!checking.value) adminVerify.open = false }
 // 역할별 메뉴(S1): 내 관리자 역할로 쓸 수 있는 메뉴만 보인다. 숨김은 편의이고, 서버가 요청마다 역할을 다시 확인한다
-const visibleGroups = computed(() => adminGroups.map((group) => ({ ...group, items: group.items.filter((item) => canUse(adminAccess.roles, item.roles)) })).filter((group) => group.items.length))
+const visibleGroups = computed(() => adminGroups.map((group) => ({ ...group, items: group.items.filter((item) => !item.hidden && canUse(adminAccess.roles, item.roles)) })).filter((group) => group.items.length))
 const firstMenu = computed(() => visibleGroups.value[0]?.items[0]?.path ?? null)
 const routeAllowed = computed(() => canUse(adminAccess.roles, route.meta?.adminRoles))
 const canSeeAudit = computed(() => canUse(adminAccess.roles, ['ADMIN_SYSTEM']))
 const roleNames = computed(() => (adminAccess.roles ?? []).filter((id) => id !== 'MENTOR' && id !== 'RECRUITER').map((id) => tr(roleLabel(id))).join(' · '))
-// 관리자 앱 첫 화면(/admin, 사용자 관리)을 쓸 수 없는 역할이면 쓸 수 있는 첫 메뉴로 옮긴다
-watch([allowed, () => route.path, firstMenu], () => {
-  if (allowed.value && route.path === '/admin' && !routeAllowed.value && firstMenu.value && firstMenu.value !== '/admin') router.replace(firstMenu.value)
-}, { immediate: true })
 const skipToMain = () => document.getElementById('main-content')?.focus()
 // 서버에 연결한 관리 화면. 나머지는 아직 시연 데이터라 화면 위에 알린다
-const SERVER_PATHS = new Set(['/admin', '/admin/stats', '/admin/cs', '/admin/notices', '/admin/content', '/admin/audit', '/admin/logs', '/admin/moderation', '/admin/mentor-review', '/admin/settings'])
+const SERVER_PATHS = new Set(['/admin', '/admin/users', '/admin/stats', '/admin/cs', '/admin/notices', '/admin/content', '/admin/audit', '/admin/logs', '/admin/moderation', '/admin/mentor-review', '/admin/posts', '/admin/settings'])
 const demo = computed(() => route.path.startsWith('/admin') && !SERVER_PATHS.has(route.path))
 const accountName = computed(() => session.nickname || session.email || tr('관리자'))
 </script>

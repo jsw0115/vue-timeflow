@@ -763,7 +763,7 @@ L056 | | `/events` | 일정 | [EventListView](../../frontend/src/views/events/Ev
 L057 | | `/events/dday` | D-Day 관리 | [DdayManageView](../../frontend/src/views/events/DdayManageView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 L058 | | `/events/templates` | 일정 템플릿 | [EventTemplatesView](../../frontend/src/views/events/EventTemplatesView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 L059 | | `/focus` | 집중 모드 | [FocusView](../../frontend/src/views/focus/FocusView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
-L060 | | `/focus/together` | 같이 집중 | [CoFocusView](../../frontend/src/views/focus/CoFocusView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
+L060 | | `/focus/together` | 같이 집중 | [FocusView](../../frontend/src/views/focus/FocusView.vue)의 같이 하기 카드 | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 L061 | | `/insight` | AI 리포트 | [AiInsightView](../../frontend/src/views/insight/AiInsightView.vue) | 화면 존재와 제공자 실행 가능 여부 구분 |
 L062 | | `/legal` | 약관/정책 뷰어 | [LegalViewerView](../../frontend/src/views/legal/LegalViewerView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 L063 | | `/memos` | 메모 | [MemoInboxView](../../frontend/src/views/memo/MemoInboxView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |

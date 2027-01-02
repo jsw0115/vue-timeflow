@@ -49,6 +49,7 @@ PURPOSES = {
     'support_screenshot': '오류 신고에 붙인 화면 사진',
     'login_session': '로그인 목록에 보일 로그인 하나의 정보',
     'mentor_rules_agreement': '선배 글쓰기 규칙 동의',
+    'community_sanction': '커뮤니티 이용 제재(경고·정지)와 해제',
     'support_screenshot': '버그 제보에 붙인 스크린샷',
     'chat_user': '통합 계정과 연결되는 채팅 사용자 표시 정보',
     'chat_room': 'DM·그룹 대화방과 방별 순번',
@@ -238,7 +239,7 @@ def render(data):
     lines += ['## 마이그레이션과 재생성', '', '| 이력 | 버전 | 설명 | 성공 |', '| --- | --- | --- | --- |']
     for row in sections['migration']:
         lines.append(f"| {row['history']} | {row['version']} | {row['description']} | {row['success']} |")
-    lines += ['', '기준은 Core V3, workspace V4·V6~V23·V26, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.', '',
+    lines += ['', '기준은 Core V3, workspace V4·V6~V26, Java Core V5, Chat V1~V5입니다. V2 baseline은 과거 V1을 재실행하지 않기 위한 이력이며 마이그레이션 SQL을 수동 실행하라는 뜻이 아닙니다.', '',
               '[스키마 메타데이터](current-schema.json)에 수집일·마이그레이션 소스의 UTF-8·LF 정규화 SHA-256을 함께 보관합니다. 운영체제 개행 차이는 해시 차이로 취급하지 않습니다. 생성기는 DB 사용자 행을 조회하거나 DDL을 실행하지 않습니다.', '',
               '```powershell', 'python scripts/docs/build_current_database.py --check',
               '# 격리 MySQL이 실행 중일 때만 메타데이터를 다시 캡처합니다.',

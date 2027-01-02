@@ -284,6 +284,9 @@ nav button.active::before {
   /* 계획은 점선 윤곽이 남는다. 실제 기록의 잉크 채움은 사라지므로 실선 윤곽으로 구분한다 */
   :root .tl-actual, :root .tl-key-actual { border: 2px solid CanvasText; }
   :root .tl-recording { border: 2px solid Highlight; }
+  /* 타임라인 분류 막대. 분류 이름은 글자로도 있다 */
+  :root .tl-plan[data-cat] { border-left-color: CanvasText; }
+  :root .tl-item[data-dragging] { outline: 2px solid Highlight; }
   /* 시트 손잡이는 배경색뿐이라 바탕에 묻힌다 */
   :root .tb-sheet-handle { background: CanvasText; }
   /* 지금선과 녹화 점 */

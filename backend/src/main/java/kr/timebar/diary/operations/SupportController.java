@@ -33,10 +33,12 @@ public class SupportController {
     }
     @PostMapping(value = "/support/tickets", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ApiResponse<?> ticket(@RequestBody Map<String,Object> body) {
         liveLogin.require();
-        return ApiResponse.ok(SupportScreenshots.counted(records.create(CurrentUser.id(), FeatureType.TICKET, body), 0));
+        String user = CurrentUser.id();
+        screenshots.checkDailyTickets(user, Instant.now());
+        return ApiResponse.ok(SupportScreenshots.counted(records.create(user, FeatureType.TICKET, body), 0));
     }
     /** 스크린샷을 붙인 버그 제보. 그림을 다시 만드는 동안 계정 행을 잠그지 않게 여기서는 트랜잭션을 열지 않는다. */
     @PostMapping(value = "/support/tickets", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

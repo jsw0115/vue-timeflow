@@ -61,6 +61,7 @@ services:
       HOLIDAYS_REFRESH: ${HOLIDAYS_REFRESH:-true}
       ACCOUNT_PURGE_CRON: "${ACCOUNT_PURGE_CRON:-0 40 4 * * *}"
       MODERATION_BLOCKED_WORDS: ${MODERATION_BLOCKED_WORDS:-}
+      ALERT_DISCORD_WEBHOOK_URL: ${ALERT_DISCORD_WEBHOOK_URL:-}
     depends_on:
       db:
         condition: service_healthy

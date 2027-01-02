@@ -37,6 +37,14 @@ export function bugInfo({ screen, appVersion, platform, viewport, userAgent } = 
   return Object.fromEntries(Object.entries(info).filter(([, value]) => value))
 }
 
+/** 운영자가 적는 처리 단계. 유형마다 다르고 일반 문의에는 없다(TicketTriage.java의 STAGES와 같다). */
+export const TICKET_STAGES = {
+  BUG: [{ id: 'REPRODUCED', label: '재현 확인' }, { id: 'FIXING', label: '수정 중' }, { id: 'RELEASED', label: '배포 완료' }],
+  IMPROVEMENT: [{ id: 'REVIEWING', label: '검토 중' }, { id: 'PLANNED', label: '계획됨' }, { id: 'APPLIED', label: '반영함' }],
+}
+/** 단계 이름. 단계가 없으면 빈 글자다. */
+export const stageLabel = (ticket) => TICKET_STAGES[categoryOf(ticket)]?.find((stage) => stage.id === ticket?.stage)?.label ?? ''
+
 const HOUR = 3600000
 /** 접수 뒤 지난 날수(내림). 접수 시각을 읽지 못하면 null이다. */
 export function daysOpen(ticket, now = Date.now()) {

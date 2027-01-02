@@ -60,7 +60,7 @@
 | `/dday?view=table` | D-Day 표 보기(옛 주소 `/events/dday`) | [DdayManageView](../../frontend/src/views/events/DdayManageView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/events/templates` | 일정 템플릿 | [EventTemplatesView](../../frontend/src/views/events/EventTemplatesView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/focus` | 집중 모드 | [FocusView](../../frontend/src/views/focus/FocusView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
-| `/focus/together` | 같이 집중 | [CoFocusView](../../frontend/src/views/focus/CoFocusView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
+| `/focus/together` | 같이 집중 | [FocusView](../../frontend/src/views/focus/FocusView.vue)의 같이 하기 카드 | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/insight` | AI 리포트 | [AiInsightView](../../frontend/src/views/insight/AiInsightView.vue) | 화면 존재와 제공자 실행 가능 여부 구분 |
 | `/legal` | 약관/정책 뷰어 | [LegalViewerView](../../frontend/src/views/legal/LegalViewerView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |
 | `/legal/delete-account` | 계정 삭제 안내 | [DeleteAccountView](../../frontend/src/views/legal/DeleteAccountView.vue) | 로컬 store·API·소유권·갱신 실패를 실제 호출로 확인 |

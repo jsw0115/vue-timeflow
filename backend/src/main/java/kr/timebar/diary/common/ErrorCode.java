@@ -11,6 +11,7 @@ public enum ErrorCode {
     TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "인증 토큰이 유효하지 않습니다."),
     TOKEN_EXPIRED(HttpStatus.UNAUTHORIZED, "인증 토큰이 만료되었습니다."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "접근 권한이 없습니다."),
+    COMMUNITY_RESTRICTED(HttpStatus.FORBIDDEN, "커뮤니티 이용이 제한됐어요."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 리소스를 찾을 수 없습니다."),
     CONFLICT(HttpStatus.CONFLICT, "요청이 현재 상태와 충돌합니다."),
     TWO_FACTOR_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "코드를 한 번 더 확인해 주세요"),

@@ -1,4 +1,4 @@
-// 업무일지와 차주 계획을 사용자의 양식에 넣어 주간보고 글을 만든다(설계 4-5·6-5).
+// 업무일지와 차주 계획을 사용자의 양식에 넣어 주간보고 글과 일일 보고 글을 만든다(설계 4-5·6-5, 가져오기 설계 8-5).
 import { isSecretLine } from './secrets.mjs'
 import { addDays, collectTasks, mdText, norm, weekLabel } from './workSummary.mjs'
 
@@ -81,4 +81,28 @@ export function renderWeekly({ template, name, weekStart, logs, summary, nextPla
   }).join('\n')
   const missing = summary.missingHolidayYears.map((year) => `${year}년`).join(', ')
   return { text: missing ? `${text}\n\n공휴일 자료 없음: ${missing}` : text, removedLines: removed.size }
+}
+
+/** 일일 기본 양식. 머리에 연도를 남겨야 다시 가져올 때 같은 날이 된다(가져오기 설계 8-5). */
+export const DAILY_TEMPLATE = { ...DEFAULT_TEMPLATE, body: '[ 업무보고 {날짜} ] {이름}\n연차 : {연차}\n공수 : {공수}\n\n{작업}\n\n<예정>\n{예정}' }
+
+/** log는 적고 있는 업무일지(toLog 모양), day는 그 날을 summarize한 것이다. */
+export function renderDaily({ template, name, log, day }) {
+  const shape = { ...DAILY_TEMPLATE, ...(template ?? {}) }
+  // 제목이 없으면 세부 줄이 앞 작업의 것으로, 프로젝트가 없으면 앞 프로젝트의 것으로 읽힌다
+  const items = (log.items ?? []).filter((item) => String(item.title ?? '').trim())
+    .sort((a, b) => Boolean(a.projectId) - Boolean(b.projectId))
+  // 예정은 따로 모은다. 한 번에 모으면 제목이 같은 한 일과 합쳐진다
+  const done = collectTasks([{ ...log, items }])
+  const planned = collectTasks([{ ...log, items: items.filter((item) => item.status === 'planned').map((item) => ({ ...item, status: 'done' })) }])
+  const names = new Map((log.items ?? []).map((item) => [item.projectId, item.projectName]))
+  const text = fill(shape.body, {
+    날짜: log.date.split('-').join('.'),
+    이름: name ?? '',
+    연차: day.kind === 'leave' ? monthDay(log.date) : day.kind === 'half' ? `${monthDay(log.date)}(반차)` : '',
+    공수: day.shares.map((share) => `${names.get(share.projectId) ?? share.projectId} ${mdText(share.md)}`).join(', '),
+    작업: block(done.tasks, shape),
+    예정: block(planned.tasks, shape),
+  }).join('\n')
+  return { text, removedLines: new Map([...done.removed, ...planned.removed]).size }
 }

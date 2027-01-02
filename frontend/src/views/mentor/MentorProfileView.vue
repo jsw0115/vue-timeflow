@@ -4,16 +4,19 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiRequest } from '../../features/auth/apiRequest.js'
 import { session } from '../../features/auth/session.js'
+import { useRestriction } from '../../features/community/restriction.mjs'
 import { createMentorClient } from '../../features/mentor/mentorClient.mjs'
 import { tr } from '../../store/locale'
 import TbBadge from '../../design-system/components/TbBadge.vue'
 import TbListRow from '../../design-system/components/TbListRow.vue'
 import TbPageHeader from '../../design-system/components/TbPageHeader.vue'
 import TbStateView from '../../design-system/components/TbStateView.vue'
+import RestrictionBanner from '../../components/community/RestrictionBanner.vue'
 import MentorReport from '../../components/mentor/MentorReport.vue'
 
 const client = createMentorClient({ request: apiRequest })
 const route = useRoute()
+useRestriction()
 let turn = 0 // 대상이나 계정이 바뀔 때마다 올려 늦은 응답을 버린다
 
 const userId = computed(() => (route.path.startsWith('/mentors/') ? route.params.userId : undefined))
@@ -60,6 +63,7 @@ watch([() => session.userId, userId], ([viewer, id], old) => {
 <template>
   <div class="mnt">
     <TbPageHeader :title="profile ? profile.nickname : tr('선배 프로필')" />
+    <RestrictionBanner />
 
     <TbStateView v-if="!session.userId" state="login" :title="tr('로그인하면 선배 프로필을 볼 수 있어요')" :action="{ label: tr('로그인'), to: '/auth/login' }" />
     <TbStateView v-else-if="state === 'loading'" state="loading" :title="tr('프로필을 불러오는 중이에요')" />

@@ -48,6 +48,14 @@ class AdminRolesTest {
     @Autowired UserRoleStore roles;
     @Autowired FeatureStore store;
     @Autowired ObjectMapper mapper;
+    @Autowired AdminHomeService home;
+    @Autowired AdminPostService posts;
+    @Autowired SanctionAdminService sanctions;
+    @Autowired SanctionGate gate;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired kr.timebar.diary.social.SocialService social;
+    @Autowired ReportIntake intake;
+    @Autowired kr.timebar.diary.mentor.MentorReportService mentorReports;
     MockMvc mvc;
     UserEntity superAdmin, ops, content, system, member;
 
@@ -60,7 +68,8 @@ class AdminRolesTest {
         system = account("system", UserRole.ADMIN); roles.replace(system.getId(), EnumSet.of(AccountRole.ADMIN_SYSTEM), null);
         member = account("member", UserRole.USER);
         when(users.findAll()).thenReturn(List.of(superAdmin, ops, content, system, member)); when(users.findAll(any(Pageable.class))).thenAnswer(call -> pageOf(users.findAll(), call.getArgument(0)));
-        mvc = MockMvcBuilders.standaloneSetup(new AdminController(admin)).setControllerAdvice(new ApiExceptionHandler()).build();
+        mvc = MockMvcBuilders.standaloneSetup(new AdminController(admin), new AdminHomeController(home), new AdminPostController(posts), new SanctionController(sanctions, gate),
+            new ModerationController(store, social, admin, intake), new kr.timebar.diary.mentor.MentorReportController(mentorReports)).setControllerAdvice(new ApiExceptionHandler()).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
 
@@ -91,6 +100,30 @@ class AdminRolesTest {
 
         as(superAdmin);
         for (String path : List.of("/api/admin/tickets", "/api/admin/content", "/api/admin/audit", "/api/admin/users", "/api/admin/monitoring")) mvc.perform(get(path)).andExpect(status().isOk());
+    }
+
+    @Test void onlyOpsAndSuperAdminsReachPostsReportsAndSanctions() throws Exception {
+        var reads = List.of("/api/admin/posts/community", "/api/admin/posts/mentor", "/api/admin/sanctions", "/api/admin/sanctions?state=all", "/api/admin/moderation", "/api/admin/moderation?state=done", "/api/admin/mentor/reports");
+        for (var allowed : List.of(ops, superAdmin)) { as(allowed); for (String path : reads) mvc.perform(get(path)).andExpect(status().isOk()); }
+        jdbc.update("INSERT INTO community_sanction (id, user_id, kind, reason, starts_at, created_by) VALUES ('roles-s1', ?, 'BAN', '광고', CURRENT_TIMESTAMP, ?)", superAdmin.getId(), ops.getId());
+        jdbc.update("INSERT INTO mentor_report (id, target_kind, target_id, reporter_id, reason, status, created_at) VALUES ('roles-r1', 'PROFILE', ?, ?, 'SPAM', 'PENDING', CURRENT_TIMESTAMP)", superAdmin.getId(), ops.getId());
+        var mentorReview = account("mentor-review", UserRole.ADMIN); roles.replace(mentorReview.getId(), EnumSet.of(AccountRole.ADMIN_MENTOR_REVIEW), null);
+        for (var refused : List.of(content, system, mentorReview, member)) {
+            as(refused);
+            for (String path : reads) mvc.perform(get(path)).andExpect(status().isForbidden());
+            mvc.perform(delete("/api/admin/posts/community/c1/p1?version=1")).andExpect(status().isForbidden());
+            mvc.perform(delete("/api/admin/posts/mentor/p1?version=1")).andExpect(status().isForbidden());
+            for (var write : Map.of("/api/admin/sanctions/roles-s1/lift", "{\"reason\":\"확인함\"}", "/api/admin/moderation/r1", "{\"userId\":\"u1\",\"version\":1,\"action\":\"IGNORE\"}", "/api/admin/mentor/reports/roles-r1", "{\"version\":1,\"action\":\"IGNORE\"}",
+                "/api/admin/tickets/t1", "{\"userId\":\"u1\",\"version\":1,\"reply\":\"\",\"status\":\"HOLD\"}").entrySet())
+                mvc.perform(put(write.getKey()).contentType(MediaType.APPLICATION_JSON).content(write.getValue())).andExpect(status().isForbidden());
+            for (var write : Map.of("/api/admin/sanctions", "{\"userId\":\"" + superAdmin.getId() + "\",\"kind\":\"WARN\",\"reason\":\"광고\"}", "/api/admin/mentor/reports/roles-r1/author", "{}").entrySet())
+                mvc.perform(post(write.getKey()).contentType(MediaType.APPLICATION_JSON).content(write.getValue())).andExpect(status().isForbidden());
+        }
+        for (var anyAdmin : List.of(ops, content, system, mentorReview, superAdmin)) { as(anyAdmin); mvc.perform(get("/api/admin/home")).andExpect(status().isOk()); }
+        as(member);
+        mvc.perform(get("/api/admin/home")).andExpect(status().isForbidden());
+        jdbc.update("DELETE FROM community_sanction WHERE id = 'roles-s1'");
+        jdbc.update("DELETE FROM mentor_report WHERE id = 'roles-r1'");
     }
 
     @Test void opsSuspendsMembersButOnlySuperAdminDeletesOrTouchesAdmins() throws Exception {

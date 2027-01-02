@@ -222,6 +222,18 @@ test('채택한 답변이 가려져도 질문자는 풀거나 다른 답변을 �
   assert.deepEqual(sent('PUT posts/p1/accepted').at(-1)[1], { replyId: 'r2' })
 })
 
+test('확인하는 동안 가린 글과 답변에는 쓴 사람에게 안내를 보인다', async () => {
+  const notice = '운영자가 확인하는 동안 다른 사람에게 보이지 않아요.'
+  const shown = async () => (await open('MentorPostView', '/mentors/questions/p1')).text().split(notice).length - 1
+  post = question({ mine: true, hiddenAt: '2026-12-21T00:00:00Z' })
+  assert.equal(await shown(), 1)
+  post = question({ replies: [answer('r1', { mine: true, hiddenAt: '2026-12-21T00:00:00Z' }), answer('r2')] })
+  assert.equal(await shown(), 1)
+  post = question()
+  assert.equal(await shown(), 0)
+  assert.ok(notice in EN)
+})
+
 test('지운 질문은 제목 대신 안내를 보이고 쓰기·채택·글 신고가 없다. 만료 배지와 닫힌 계정도 보인다', async () => {
   me = { state: 'verified', rulesAgreed: true }
   post = question({ deleted: true, title: undefined, body: undefined, mine: true, replies: [answer('r1', { author: { kind: 'closed' } }), answer('r2', { author: { ...author('옛선배'), badge: { state: 'expired', jobGroup: '개발', yearsBand: '4~6년' } } })] })

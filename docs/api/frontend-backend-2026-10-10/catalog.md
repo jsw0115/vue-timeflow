@@ -1,6 +1,6 @@
 # API 목록
 
-기준 2026-10-10. 총 436개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
+기준 2026-10-10. 총 455개 매핑이며 wildcard 경로는 허용된 값을 선택한다. 채팅은 CHAT_ENABLED=true 조건부 등록이다. 구현·검증 범위는 [검증 기록](verification.md)을 확인한다.
 
 | 메서드 | 경로 | 인증 | 처리 | 소스 |
 |---|---|---|---|---|
@@ -16,6 +16,7 @@
 | POST | `/api/admin/content` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | DELETE | `/api/admin/content/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | PUT | `/api/admin/content/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
+| GET | `/api/admin/home` | JWT + ADMIN | 실제 처리 소스 있음 | AdminHomeController |
 | GET | `/api/admin/mentor/applications` | JWT + ADMIN | 실제 처리 소스 있음 | MentorReviewController |
 | PUT | `/api/admin/mentor/applications/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | MentorReviewController |
 | GET | `/api/admin/mentor/applications/{id}/evidence/{fileId}` | JWT + ADMIN | 실제 처리 소스 있음 | MentorReviewController |
@@ -32,6 +33,13 @@
 | DELETE | `/api/admin/notices/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | PUT | `/api/admin/notices/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | GET | `/api/admin/policy` | JWT + ADMIN | 실제 처리 소스 있음 | AdminPolicyController |
+| GET | `/api/admin/posts/community` | JWT + ADMIN | 실제 처리 소스 있음 | AdminPostController |
+| DELETE | `/api/admin/posts/community/{communityId}/{postId}` | JWT + ADMIN | 실제 처리 소스 있음 | AdminPostController |
+| GET | `/api/admin/posts/mentor` | JWT + ADMIN | 실제 처리 소스 있음 | AdminPostController |
+| DELETE | `/api/admin/posts/mentor/{id}` | JWT + ADMIN | 실제 처리 소스 있음 | AdminPostController |
+| GET | `/api/admin/sanctions` | JWT + ADMIN | 실제 처리 소스 있음 | SanctionController |
+| POST | `/api/admin/sanctions` | JWT + ADMIN | 실제 처리 소스 있음 | SanctionController |
+| PUT | `/api/admin/sanctions/{id}/lift` | JWT + ADMIN | 실제 처리 소스 있음 | SanctionController |
 | GET | `/api/admin/settings` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | PUT | `/api/admin/settings` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
 | GET | `/api/admin/stats` | JWT + ADMIN | 실제 처리 소스 있음 | AdminController |
@@ -168,6 +176,10 @@
 | GET | `/api/events/templates/{id}` | JWT | 실제 처리 소스 있음 | RecordsController |
 | PUT | `/api/events/templates/{id}` | JWT | 실제 처리 소스 있음 | RecordsController |
 | POST | `/api/events/templates/{id}/apply` | JWT | 실제 처리 소스 있음 | RecordActionsController |
+| GET | `/api/focus/room` | JWT | 실제 처리 소스 있음 | FocusRoomController |
+| DELETE | `/api/focus/rooms/{roomId}` | JWT | 실제 처리 소스 있음 | FocusRoomController |
+| GET | `/api/focus/rooms/{roomId}` | JWT | 실제 처리 소스 있음 | FocusRoomController |
+| PUT | `/api/focus/rooms/{roomId}` | JWT | 실제 처리 소스 있음 | FocusRoomController |
 | GET | `/api/focus/sessions` | JWT | 실제 처리 소스 있음 | RecordsController |
 | POST | `/api/focus/sessions` | JWT | 실제 처리 소스 있음 | RecordsController |
 | DELETE | `/api/focus/sessions/{id}` | JWT | 실제 처리 소스 있음 | RecordsController |
@@ -349,6 +361,7 @@
 | POST | `/api/user/2fa/disable` | JWT | 실제 처리 소스 있음 | UserTwoFactorController |
 | POST | `/api/user/2fa/recovery-codes` | JWT | 실제 처리 소스 있음 | UserTwoFactorController |
 | POST | `/api/user/2fa/setup` | JWT | 실제 처리 소스 있음 | UserTwoFactorController |
+| GET | `/api/user/community-restriction` | JWT | 실제 처리 소스 있음 | SanctionController |
 | GET | `/api/user/data/backup` | JWT | 실제 처리 소스 있음 | BackupController |
 | POST | `/api/user/data/backup/{jobId}/restore` | JWT | 실제 처리 소스 있음 | BackupController |
 | POST | `/api/user/data/backup/preview` | JWT | 실제 처리 소스 있음 | BackupController |
@@ -380,10 +393,16 @@
 | PUT | `/api/work/classify/{kind}` | JWT | 실제 처리 소스 있음 | WorkLogController |
 | GET | `/api/work/cover-letter` | JWT | 실제 처리 소스 있음 | RecordActionsController |
 | PUT | `/api/work/cover-letter` | JWT | 실제 처리 소스 있음 | RecordActionsController |
+| DELETE | `/api/work/daily-template` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| GET | `/api/work/daily-template` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| PUT | `/api/work/daily-template` | JWT | 실제 처리 소스 있음 | WorkLogController |
 | GET | `/api/work/days` | JWT | 실제 처리 소스 있음 | WorkLogController |
 | GET | `/api/work/handovers` | JWT | 실제 처리 소스 있음 | WorkLogController |
 | POST | `/api/work/handovers` | JWT | 실제 처리 소스 있음 | WorkLogController |
 | DELETE | `/api/work/handovers/{id}` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| POST | `/api/work/imports` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| GET | `/api/work/imports/last` | JWT | 실제 처리 소스 있음 | WorkLogController |
+| POST | `/api/work/imports/last/undo` | JWT | 실제 처리 소스 있음 | WorkLogController |
 | GET | `/api/work/labor/{month}` | JWT | 실제 처리 소스 있음 | WorkLogController |
 | PUT | `/api/work/labor/{month}` | JWT | 실제 처리 소스 있음 | WorkLogController |
 | POST | `/api/work/labor/{month}/confirm` | JWT | 실제 처리 소스 있음 | WorkLogController |

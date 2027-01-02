@@ -28,7 +28,7 @@ class PasswordChangeThrottleTest {
     private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
     private final AccountRecoveryStore recovery = mock(AccountRecoveryStore.class);
     private final AuthService auth = new AuthService(users, tokens, throttles, encoder, new PasswordPolicy(), jwt(), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class), mock(LoginSessionStore.class), recovery);
-    private final SettingsService service = new SettingsService(mock(FeatureStore.class), users, encoder, new PasswordPolicy(), tokens, throttles, auth, mock(LoginSessionStore.class), mock(TwoFactorCodes.class));
+    private final SettingsService service = new SettingsService(mock(FeatureStore.class), users, encoder, new PasswordPolicy(), tokens, throttles, auth, mock(LoginSessionStore.class), mock(TwoFactorCodes.class), mock(kr.timebar.diary.mentor.MentorExport.class), mock(kr.timebar.diary.operations.SanctionGate.class));
     private final UserEntity account = new UserEntity("me@example.test", "나", encoder.encode("current-pass-1"), UserRole.USER, UserStatus.ACTIVE);
     private LoginThrottleEntity stored;
 

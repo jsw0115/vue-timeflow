@@ -139,3 +139,23 @@ test('로그인하지 않은 미리보기 채팅의 글은 보관하지 않는�
   K.collectKept('u1')
   assert.deepEqual([keys(), Boolean(vm)], [[], true])
 })
+
+test('차단한 사이의 메시지가 있어도 받은 데까지는 방의 끝까지 읽음으로 보낸다', async () => {
+  const order = []
+  const row = (sequence) => ({ id: 'm' + sequence, senderId: 'u2', clientMessageId: 'c' + sequence, body: '글', sequence, createdAt: '2026-12-31T00:00:00Z' })
+  let last = '5', pages = [{ items: [row('3')], hasNext: false, nextCursor: null }]
+  server.on[`GET ${ROOMS}/r1`] = () => { order.push('방'); return { ...room('r1'), lastSequence: last } }
+  server.on[`GET ${ROOMS}/r1/messages`] = () => { order.push('메시지'); return pages.length > 1 ? pages.shift() : pages[0] }
+  await show('r1')
+  // 방을 먼저 읽어야 그 뒤에 온 메시지를 읽음으로 넘기지 않는다
+  assert.deepEqual(order.slice(0, 2), ['방', '메시지'])
+  assert.equal(store.chat.synced.r1, '5')
+  assert.deepEqual(server.writes('PUT', `${ROOMS}/r1/read`).at(-1).body, { sequence: '5' })
+
+  // 새로 맞출 때도 더 받을 것이 없을 때만 방의 끝으로 옮긴다
+  last = '9'
+  pages = [{ items: [row('6')], hasNext: true, nextCursor: '6' }, { items: [], hasNext: false, nextCursor: null }]
+  await store.reconcile(); await settle()
+  assert.equal(store.chat.synced.r1, '9')
+  assert.deepEqual(server.writes('PUT', `${ROOMS}/r1/read`).at(-1).body, { sequence: '9' })
+})

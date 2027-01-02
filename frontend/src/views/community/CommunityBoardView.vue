@@ -8,7 +8,9 @@ import ReportModal from '../../components/ReportModal.vue'
 import RichText from '../../components/RichText.vue'
 import KeptNotice from '../../components/KeptNotice.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
+import RestrictionBanner from '../../components/community/RestrictionBanner.vue'
 import { session } from '../../features/auth/session.js'
+import { useRestriction } from '../../features/community/restriction.mjs'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { communityClient } from '../../features/community/community.js'
 import { communityErrorText, localTime } from '../../features/community/communityClient.mjs'
@@ -17,6 +19,7 @@ import { useCommunity } from '../../features/community/useCommunity.js'
 import { useKeptDraft } from '../../features/records/useKeptDraft.mjs'
 
 const router = useRouter()
+const { restricted, blocked } = useRestriction()
 const { id, community, status, isMember, isOwner, tabs, load } = useCommunity()
 const posts = ref([])
 const postStatus = ref('idle')
@@ -76,6 +79,7 @@ async function run(key, task, done) {
   try { await task(); if (done) notice.value = done; return true } catch (e) { error.value = communityErrorText(e); return false } finally { busy.value = '' }
 }
 async function write() {
+  if (restricted.value) return
   if (!draft.value.trim()) { draftError.value = tr('인증 내용을 입력해 주세요.'); return }
   draftError.value = ''
   const body = draft.value.trim()
@@ -131,7 +135,7 @@ async function loadComments(post) {
 }
 async function reply(post) {
   const text = (replies[post.id] ?? '').trim()
-  if (!text) return
+  if (!text || restricted.value) return
   const left = (data) => unsent({ ...data, replies: data.replies.filter((each) => each.id !== post.id || each.text.trim() !== text) })
   if (await run('comment:' + post.id, () => keptDraft.send(() => communityClient.comment(id.value, post.id, text), left))) {
     if (replies[post.id]?.trim() === text) replies[post.id] = ''
@@ -152,6 +156,7 @@ const canDelete = (post) => post.authorId === session.userId || isOwner.value
     <div class="empty-state" role="status"><p>{{ tr('커뮤니티를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="load">{{ tr('다시 시도') }}</button></div>
   </section>
   <template v-else-if="community">
+    <RestrictionBanner />
     <SubPageHeader :title="tr('인증 게시판')" :parent="community.title" fallback="/community" :tabs="tabs" />
     <section v-if="!isMember" class="card">
       <div class="empty-state" role="status"><p>{{ tr('게시판 글은 회원만 볼 수 있어요. 커뮤니티 홈에서 가입하면 글을 보고 남길 수 있어요.') }}</p><button type="button" class="button-secondary" @click="router.push({ path: '/community/home', query: { id } })">{{ tr('커뮤니티 홈으로') }}</button></div>
@@ -160,7 +165,7 @@ const canDelete = (post) => post.authorId === session.userId || isOwner.value
       <KeptNotice :draft="keptDraft" />
       <form class="card board-compose" @submit.prevent="write">
         <label class="input-field">{{ tr('오늘의 인증') }}<textarea v-model="draft" maxlength="20000" rows="3" :placeholder="tr('오늘 한 일을 남겨 보세요')" :aria-invalid="draftError ? 'true' : undefined" :aria-describedby="draftHelp"></textarea><span :id="draftHelp" class="input-field-help" :data-state="draftError ? 'error' : undefined">{{ draftError || tr('회원에게만 보여요.') }}</span></label>
-        <button type="submit" class="primary" :disabled="busy === 'post'" :aria-busy="busy === 'post' ? 'true' : undefined">{{ busy === 'post' ? tr('남기는 중') : tr('인증 남기기') }}</button>
+        <button type="submit" class="primary" v-bind="blocked" :disabled="busy === 'post'" :aria-busy="busy === 'post' ? 'true' : undefined">{{ busy === 'post' ? tr('남기는 중') : tr('인증 남기기') }}</button>
       </form>
       <p v-if="notice" class="input-field-help board-message" data-state="success" role="status">{{ tr(notice) }}</p>
       <p v-if="error" class="input-field-help board-message" data-state="error" role="alert">{{ tr(error) }}</p>
@@ -188,7 +193,7 @@ const canDelete = (post) => post.authorId === session.userId || isOwner.value
             <p v-if="open[p.id].status === 'ready' && !open[p.id].items.length" class="input-field-help">{{ tr('아직 댓글이 없어요.') }}</p>
             <form class="board-reply" @submit.prevent="reply(p)">
               <label class="input-field">{{ tr('댓글') }}<input v-model="replies[p.id]" maxlength="20000" :placeholder="tr('응원 한마디를 남겨 보세요')" /></label>
-              <button type="submit" class="button-secondary" :disabled="!!busy">{{ tr('댓글 남기기') }}</button>
+              <button type="submit" class="button-secondary" v-bind="blocked" :disabled="!!busy">{{ tr('댓글 남기기') }}</button>
             </form>
           </div>
         </section>

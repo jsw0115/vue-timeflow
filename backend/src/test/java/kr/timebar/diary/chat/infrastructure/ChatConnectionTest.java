@@ -113,6 +113,7 @@ class ChatConnectionTest {
         @Bean UserRepository users() { return mock(UserRepository.class); }
         @Bean RefreshTokenRepository refreshTokens() { return mock(RefreshTokenRepository.class); }
         @Bean SocialService social() { return mock(SocialService.class); }
+        @Bean kr.timebar.diary.operations.SanctionGate gate() { return mock(kr.timebar.diary.operations.SanctionGate.class); }
         @Bean ChatRepository chatRepository() { return mock(ChatRepository.class); }
         @Bean ChatCommunities communities() { return mock(ChatCommunities.class); }
         @Bean ChatEphemeral ephemeral() { return mock(ChatEphemeral.class); }
@@ -123,6 +124,7 @@ class ChatConnectionTest {
     @Autowired UserRepository users;
     @Autowired RefreshTokenRepository refreshTokens;
     @Autowired ChatRepository repo;
+    @Autowired SocialService social;
     @Autowired ChatEventHub hub;
     @Autowired ChatService service;
     @Autowired JwtTokenProvider tokens;
@@ -448,6 +450,25 @@ class ChatConnectionTest {
         for (var stream : mine) assertTrue(stream.receives("changed"));
         verify(repo, times(1)).isMember("room", me.getId());
         verify(users, times(1)).findById(me.getId());
+    }
+
+    /** 커뮤니티 채팅방의 입력 중 표시는 차단한 사이에 가지 않는다. 그룹 대화와 다른 사람에게는 간다. */
+    @Test void typingInACommunityRoomFollowsBlocks() throws Exception {
+        var writer = user(); var apart = user(); var other = user();
+        var theirs = open(apart, 1).get(0); var others = open(other, 1).get(0);
+        when(social.blocked(apart.getId(), writer.getId())).thenReturn(true);
+        when(repo.isCommunityRoom("room")).thenReturn(true);
+        var typing = new DefaultMessage(new byte[0], mapper.writeValueAsBytes(new Signal("room", "TYPING", writer.getId())));
+        hub.onMessage(typing, null);
+        assertTrue(others.receives("changed"));
+        // 차단한 사이에는 다음 메시지 신호가 먼저 닿는다
+        hub.onMessage(new DefaultMessage(new byte[0], mapper.writeValueAsBytes(new Signal("room", "MESSAGE", writer.getId()))), null);
+        assertTrue(theirs.receives("changed"));
+        assertTrue(theirs.in.readLine().contains("MESSAGE"));
+        when(repo.isCommunityRoom("room")).thenReturn(false);
+        hub.onMessage(typing, null);
+        assertTrue(theirs.receives("changed"));
+        assertTrue(theirs.in.readLine().contains("TYPING"));
     }
 
     /** 창을 닫는 것은 늘 있는 일이라 ERROR가 아니다. DB 연결이 끊긴 것처럼 서버가 고쳐야 하는 끊김은 그대로 남긴다. */

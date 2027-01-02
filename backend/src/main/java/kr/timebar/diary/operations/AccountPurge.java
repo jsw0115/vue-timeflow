@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -55,6 +56,7 @@ public class AccountPurge {
         "DELETE FROM mentor_application WHERE user_id = ?",
         "DELETE FROM mentor_profile WHERE user_id = ?",
         "DELETE FROM user_role WHERE user_id = ?",
+        "DELETE FROM community_sanction WHERE user_id = ?",
         "DELETE FROM admin_totp WHERE user_id = ?",
         "DELETE FROM admin_recovery_code WHERE user_id = ?",
         "DELETE FROM account_recovery WHERE user_id = ?",
@@ -115,9 +117,13 @@ public class AccountPurge {
         UserEntity account = users.findByIdForUpdate(id).orElse(null);
         if (account == null || !account.isPurgeDue(now)) return false;
         String email = account.getEmail();
+        // 신고를 먼저 잠근다. 신고 처리도 신고, 글 순으로 잠근다
+        clearReported(id);
         social.forget(id);
-        clearReportedMessages(id);
         mentorContent.forget(id);
+        // 문의의 심각도·묶기는 시스템이 주인이라 문의와 함께 지운다. 문의를 잠가 답변과 차례로 끝낸다
+        for (String ticket : jdbc.queryForList("SELECT record_id FROM feature_record WHERE owner_id = ? AND kind = 'TICKET' ORDER BY record_id FOR UPDATE", String.class, id))
+            jdbc.update("DELETE FROM feature_record WHERE owner_id = ? AND kind = 'TICKET_TRIAGE' AND record_id = ?", FeatureStore.SYSTEM, ticket);
         for (String sql : OWNED) jdbc.update(sql, id);
         jdbc.update("DELETE FROM login_throttle WHERE key_val = ?", email);
         events.publishEvent(new AccountPurged(id));
@@ -127,12 +133,14 @@ public class AccountPurge {
         return true;
     }
 
-    /** 다른 사람이 이 계정의 채팅을 신고하며 복사한 원문을 지운다. 신고 사유와 처리 결과는 남는다. */
-    private void clearReportedMessages(String id) {
-        for (var report : store.mentioning(FeatureType.MODERATION, "senderId", id)) {
-            var data = FeatureStore.payload(report);
+    /** 다른 사람이 이 계정의 채팅과 글을 신고할 때 남긴 원문을 지운다. 신고 사유와 처리 결과는 남는다. */
+    private void clearReported(String id) {
+        var reports = new ArrayList<>(store.mentioning(FeatureType.MODERATION, "senderId", id));
+        reports.addAll(store.mentioning(FeatureType.MODERATION, ReportedWording.AUTHOR, id));
+        for (var report : reports) {
+            var data = ReportedWording.remove(FeatureStore.payload(report));
             String reporter = data.remove("ownerId").toString();
-            data.put("messageBody", "");
+            if (data.containsKey("messageBody")) data.put("messageBody", "");
             store.replace(reporter, FeatureType.MODERATION, report.get("id").toString(), ((Number) report.get("version")).longValue(), data);
         }
     }

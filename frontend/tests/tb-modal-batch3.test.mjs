@@ -60,8 +60,8 @@ function extract(file, name, state) {
 }
 const deferred = () => { let ok, no; const promise = new Promise((a, b) => { ok = a; no = b }); return { promise, ok, no } }
 
-test('호출 수: TbModal 76곳(2단계 인증 창, 문의 스크린샷 보기, 임시 비밀번호 발급 창, 재설정 코드 창 추가), 남은 Modal 0곳', () => {
-  assert.equal(uses('TbModal').length, 76)
+test('호출 수: TbModal 79곳(제재와 제재 해제, 일일 보고, 같이 하기 관리, 임시 비밀번호 발급, 재설정 코드 창 추가, 시연 방 만들기 창 삭제), 남은 Modal 0곳', () => {
+  assert.equal(uses('TbModal').length, 79)
   assert.equal(uses('Modal').length, 0)
 })
 
@@ -188,7 +188,7 @@ test('파일 올리기: 다른 동작이 끝나도 잠금이 풀리지 않고, �
 })
 
 test('만들기 창: 다른 요청이 도는 동안에는 열 수 없다(열리면 그 요청이 끝날 때까지 닫지 못한다)', () => {
-  for (const file of [CHALLENGE, GROUPS]) assert.match(read(file), /<button type="button" class="primary" :disabled="!!busy" @click="openCreate">/, file)
+  for (const file of [CHALLENGE, GROUPS]) assert.match(read(file), /<button type="button" class="primary"(?: v-bind="blocked")? :disabled="!!busy" @click="(?:openCreate|restricted \|\| openCreate\(\))">/, file)
 })
 
 test('루틴 쉬는 날 창: 닫은 뒤 연 줄이 사라졌으면 다음 줄로 포커스를 옮긴다', () => {
@@ -264,7 +264,7 @@ test('목록 읽기: 다른 커뮤니티로 옮긴 뒤 늦게 온 응답·실패
 test('인증 창: 누른 버튼에만 진행 표시가 뜬다', async () => {
   for (const [withRecord, key] of [[false, 'checkin:direct'], [true, 'checkin:record']]) {
     const keys = []
-    const state = { picked: ref('s1'), checking: ref({ id: 'c' }), id: ref('A'), checkDate: ref(''), tr: (t) => t, loadList: async () => {}, run: async (k) => { keys.push(k); return false }, challengeClient: {} }
+    const state = { checkinLocked: () => false, picked: ref('s1'), checking: ref({ id: 'c' }), id: ref('A'), checkDate: ref(''), tr: (t) => t, loadList: async () => {}, run: async (k) => { keys.push(k); return false }, challengeClient: {} }
     await extract(CHALLENGE, 'submitCheckin', state)(withRecord)
     assert.deepEqual(keys, [key])
   }
@@ -277,7 +277,7 @@ test('인증 창: 누른 버튼에만 진행 표시가 뜬다', async () => {
 test('인증 창: 먼저 연 창의 늦은 응답이 나중에 연 창을 덮지 않는다', async () => {
   const waits = []
   const state = {
-    checking: ref(null), checkDate: ref(''), lastDate: ref('2026-01-01'), picked: ref(''), error: ref(''), sessionStatus: ref('idle'), sessions: ref([]),
+    checkinLocked: () => false, checking: ref(null), checkDate: ref(''), lastDate: ref('2026-01-01'), picked: ref(''), error: ref(''), sessionStatus: ref('idle'), sessions: ref([]),
     challengeClient: { recordings: () => { const d = deferred(); waits.push(d); return d.promise } },
   }
   const open = extract(CHALLENGE, 'openCheckin', state)

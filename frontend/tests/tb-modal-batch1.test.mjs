@@ -15,7 +15,6 @@ const uses = (tag) => vueFiles.flatMap((f) => (read(f).match(new RegExp(`<${tag}
 const BATCH = [
   ['features/chat/views/ChatWorkspace.vue', 0, 'showPresence'],
   ['views/address/AddressBookView.vue', 0, 'inviteFor'],
-  ['views/focus/CoFocusView.vue', 0, 'showCreate'],
   ['views/money/MoneyLogView.vue', 0, 'showIntegration'],
   ['views/settings/SettingsProfileView.vue', 0, 'showPassword'],
   ['views/share/SharedFilesView.vue', 0, 'showBulk'],
@@ -23,7 +22,7 @@ const BATCH = [
 ]
 const block = (file, open) => read(file).match(new RegExp(`<TbModal v-if="${open}"[\\s\\S]*?</TbModal>`))?.[0] ?? ''
 
-test('첫 묶음 7곳은 TbModal이고 발 버튼은 TbButton이다', () => {
+test('첫 묶음 6곳은 TbModal이고 발 버튼은 TbButton이다', () => {
   for (const [file, left, open] of BATCH) {
     const code = read(file)
     assert.equal(uses('Modal').filter((f) => f === file).length, left, file)
@@ -76,12 +75,9 @@ test('닫기 확인: 묻는 중의 두 번째 요청과, 묻는 사이 사라진
   assert.equal(closed, 0)
 })
 
-test('작성 중 닫기 확인은 입력이 있는 두 창에만 건다', () => {
-  assert.match(block('views/focus/CoFocusView.vue', 'showCreate'), /:dirty="/)
+test('작성 중 닫기 확인은 입력이 있는 창에만 건다', () => {
   assert.match(block('views/settings/SettingsProfileView.vue', 'showPassword'), /:dirty="/)
-  assert.equal(BATCH.filter(([f, , o]) => block(f, o).includes(':dirty=')).length, 2)
-  // 버리면 다음에 열 때 남아 있지 않다
-  assert.match(read('views/focus/CoFocusView.vue'), /function closeCreate\(\) \{[\s\S]*?newRoomTitle\.value = ''/)
+  assert.equal(BATCH.filter(([f, , o]) => block(f, o).includes(':dirty=')).length, 1)
 })
 
 test('일괄 기간: 누른 순간의 기간을 쓰고, 저장 중에는 닫지 않는다', () => {

@@ -66,7 +66,7 @@ class MentorLeakTest {
         // 질문자가 낸 신고. 신고 목록에는 신고자가 없다
         see(seen, reports.report(asker.getId(), Map.of("targetKind", "REPLY", "targetId", answer, "reason", "욕설")));
         as(ops);
-        var waiting = reports.list();
+        var waiting = reports.list(0, 20).items();
         assertEquals(3, waiting.size());
         see(seen, waiting);
         assertEquals(0L, reviews.mentors().stream().filter(row -> row.get("userId").equals(asker.getId())).findFirst().orElseThrow().get("reportCount"));
@@ -85,7 +85,7 @@ class MentorLeakTest {
 
         as(ops);
         // 질문자 댓글은 경고, 질문은 숨김. 답변 신고는 질문을 숨기기 전에 무시로 닫는다
-        for (var report : reports.list().stream().sorted(Comparator.comparing((Map<String, Object> row) -> "POST".equals(row.get("targetKind")))).toList()) {
+        for (var report : reports.list(0, 20).items().stream().sorted(Comparator.comparing((Map<String, Object> row) -> "POST".equals(row.get("targetKind")))).toList()) {
             String action = "POST".equals(report.get("targetKind")) ? "HIDE" : replyId(report).equals(answer) ? "IGNORE" : "WARN";
             see(seen, reports.handle((String) report.get("id"), Map.of("action", action)));
         }

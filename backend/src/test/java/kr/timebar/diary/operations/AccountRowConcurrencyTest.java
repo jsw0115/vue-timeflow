@@ -70,6 +70,7 @@ class AccountRowConcurrencyTest {
             var jdbc = new JdbcTemplate(source);
             jdbc.execute("ALTER TABLE login_throttle ADD CONSTRAINT uk_login_throttle_key UNIQUE (key_type, key_val)");
             jdbc.execute("CREATE TABLE user_role(user_id VARCHAR(36) NOT NULL, role VARCHAR(30) NOT NULL, granted_by VARCHAR(36), granted_at TIMESTAMP(6) NOT NULL, PRIMARY KEY (user_id, role))");
+            new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(new org.springframework.core.io.ClassPathResource("db/workspace/V25__community_sanction.sql")).execute(source);
             return jdbc;
         }
         @Bean FeatureStore store() { return mock(FeatureStore.class); }
@@ -79,18 +80,21 @@ class AccountRowConcurrencyTest {
             return new AuthService(users, tokens, throttles, ENCODER, new PasswordPolicy(), new JwtTokenProvider(properties), mock(AdminTwoFactorProperties.class), mock(AdminTwoFactorStore.class), mock(LoginSessionStore.class), mock(AccountRecoveryStore.class));
         }
         @Bean SettingsService settings(FeatureStore store, UserRepository users, RefreshTokenRepository tokens, LoginThrottleRepository throttles, AuthService auth) {
-            return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles, auth, mock(LoginSessionStore.class), mock(TwoFactorCodes.class));
+            return new SettingsService(store, users, ENCODER, new PasswordPolicy(), tokens, throttles, auth, mock(LoginSessionStore.class), mock(TwoFactorCodes.class), mock(kr.timebar.diary.mentor.MentorExport.class), mock(kr.timebar.diary.operations.SanctionGate.class));
         }
         @Bean AdminService admin(UserRepository users, FeatureStore store, RefreshTokenRepository tokens, UserRoleStore roles, SettingsService settings) {
             var recovery = mock(AccountRecoveryStore.class); // 역할 바꾸기가 남은 임시 비밀번호를 본다
             when(recovery.find(any())).thenReturn(new AccountRecoveryStore.Row(false, null, false, null, null));
             return new AdminService(users, store, tokens, ENCODER, new PasswordPolicy(), roles, mock(AdminTwoFactorStore.class), new kr.timebar.diary.security.AdminTwoFactorProperties(), settings, mock(kr.timebar.diary.mentor.MentorStore.class), new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), mock(kr.timebar.diary.social.SocialService.class), mock(SupportScreenshots.class), mock(AuthService.class), mock(LoginSessionStore.class), recovery);
         }
+        @Bean SanctionAdminService sanctions(AdminService admin, UserRepository users, JdbcTemplate jdbc) { return new SanctionAdminService(admin, users, jdbc); }
     }
 
     @Autowired AuthService auth;
     @Autowired SettingsService settings;
     @Autowired AdminService admin;
+    @Autowired SanctionAdminService sanctions;
+    @Autowired JdbcTemplate jdbc;
     @Autowired UserRepository users;
     @Autowired RefreshTokenRepository tokens;
     @Autowired PlatformTransactionManager transactionManager;
@@ -233,6 +237,17 @@ class AccountRowConcurrencyTest {
         assertEquals("NOT_FOUND", outcome(as(boss, () -> admin.updateUser(lower, Map.of("status", "SUSPENDED")))));
         assertEquals("NOT_FOUND", outcome(as(boss, () -> admin.updateRoles(lower, Map.of("roles", List.of("ADMIN_SYSTEM"), "currentPassword", OLD)))));
         assertRow(boss, OLD, 0, UserRole.ADMIN, UserStatus.ACTIVE);
+    }
+
+    /** 두 운영자가 같은 계정을 함께 제재하면 먼저 끝난 하나만 남고, 경고는 둘 다 남는다. */
+    @Test void onlyOneOfTwoOverlappingSanctionsIsMade() throws Exception {
+        var boss = account(UserRole.ADMIN); var other = account(UserRole.ADMIN); var user = account(UserRole.USER);
+        for (var each : Map.of("BAN", "CONFLICT", "WARN", "OK").entrySet()) {
+            jdbc.update("DELETE FROM community_sanction");
+            var body = Map.<String, Object>of("userId", user.getId(), "kind", each.getKey(), "reason", "광고");
+            assertEquals(each.getValue(), overlapped(user, row -> assertEquals("OK", outcome(as(boss, () -> sanctions.create(body)))), as(other, () -> sanctions.create(body))));
+            assertEquals(each.getKey().equals("BAN") ? 1 : 2, jdbc.queryForObject("SELECT COUNT(*) FROM community_sanction", Integer.class));
+        }
     }
 
     /** 권한 확인이 자기 계정을 먼저 읽어 두므로, 잠근 뒤에 다시 읽지 않으면 옛 값이 남는다. 그 사이 비밀번호가 바뀐 토큰은 거절한다. */

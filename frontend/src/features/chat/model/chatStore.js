@@ -112,17 +112,20 @@ watch([() => kept.opening, () => kept.moving], ([key, moving]) => {
   if (chat.selectedId === id && chat.messages[id]) void refill(id)
   else if (chat.selectedId !== id) void selectRoom(id)
 })
+/** 둘 중 뒤의 순번. 차단한 사이의 메시지는 목록에 없어 방의 끝까지 받았는지는 방의 마지막 순번으로 안다. */
+const later = (a = '0', b = '0') => (BigInt(a) > BigInt(b) ? a : b)
 export async function selectRoom(id) {
   chat.selectedId = id
   chat.error = ''
   chat.loading = true
   const user = chatUserId.value
   try {
-    const [room, page] = await Promise.all([chatApi.room(id), chatApi.messages(id)])
+    // 방을 먼저 읽는다. 방의 끝보다 앞선 메시지는 뒤에 읽는 목록에 모두 있다
+    const room = await chatApi.room(id), page = await chatApi.messages(id)
     if (user !== chatUserId.value) return
     upsert(room)
     chat.messages[id] = page.items
-    chat.synced[id] = page.items[page.items.length - 1]?.sequence || '0'
+    chat.synced[id] = later(page.items[page.items.length - 1]?.sequence, room.lastSequence)
     chat.older[id] = page.nextCursor
     void refill(id)
   } catch (error) {
@@ -152,8 +155,8 @@ export async function reconcile() {
       again = false
       await loadRooms()
       const id = chat.selectedId
-      // 방 단계는 대화 화면이 있을 때만. 셸 폴링(배지)은 목록만 맞추고, /chat을 떠난 뒤 마지막 방을 매번 부르지 않는다
-      if (!id || !viewers) continue
+      // 방 단계는 대화 화면이 있을 때만. 셸 폴링(배지)과 같이 하기 카드는 목록만 맞추고, /chat을 떠난 뒤 마지막 방을 매번 부르지 않는다
+      if (!id || !screens) continue
       const room = await chatApi.room(id)
       if (user !== chatUserId.value) return
       upsert(room)
@@ -166,6 +169,7 @@ export async function reconcile() {
         if (page.items.length) chat.synced[id] = page.items[page.items.length - 1].sequence
         after = page.nextCursor
       } while (page.hasNext && running && id === chat.selectedId)
+      if (!page.hasNext) chat.synced[id] = later(chat.synced[id], room.lastSequence)
     } while (again && running)
     chat.error = ''
   } catch (error) {
@@ -206,6 +210,10 @@ export async function markRead(id, sequence) {
     room.unreadCount = (chat.messages[id] || []).filter(message => message.senderId !== chatUserId.value && BigInt(message.sequence) > BigInt(state.lastReadSequence)).length
   } catch (error) { chat.error = error.message }
 }
+// 대화 화면 밖에서 실시간 신호가 필요한 곳(같이 하기 카드). 돌려준 함수로 그만 듣는다
+const listeners = new Set()
+export function onChatSignal(listener) { listeners.add(listener); return () => { listeners.delete(listener) } }
+const tell = (signal) => listeners.forEach(listener => listener(signal))
 async function listen(epoch) {
   stream = new AbortController()
   // 창 한도 안내는 다시 시도하는 동안에도 둔다. 문구가 깜빡이거나 화면 읽기가 되풀이하지 않는다
@@ -217,10 +225,12 @@ async function listen(epoch) {
     if (!response.ok) throw new Error('연결을 다시 확인하고 있어요.')
     chat.connection = 'connected'
     const parse = createSseParser((event, data) => {
-      if (event === 'connected') void reconcile()
+      if (event === 'connected') { void reconcile(); tell({ type: 'connected' }) }
       if (event !== 'changed') return
       if (data.type === 'TYPING') { if (data.userId !== chatUserId.value) { chat.typing[data.roomId] ||= {}; chat.typing[data.roomId][data.userId] = Date.now() + 3500 } }
-      else void reconcile()
+      // 같이 하기 신호는 대화 내용이 바뀐 것이 아니라서 다시 읽지 않는다
+      else if (data.type === 'FOCUS') tell(data)
+      else { void reconcile(); if (data.type === 'ROOM') tell(data) }
     })
     const reader = response.body.getReader(), decoder = new TextDecoder()
     while (epoch === streamEpoch) {
@@ -240,9 +250,9 @@ async function listen(epoch) {
     }
   }
 }
-// SSE는 대화 화면(viewers)이 붙어 있을 때만 연다. 셸은 목록 폴링만 해서 빈 탭이 사용자당 SSE 5개 한도를 쓰지 않는다
+// SSE는 실시간을 쓰는 쪽(viewers: 대화 화면, 같이 하기 카드)이 붙어 있을 때만 연다. 셸은 목록 폴링만 해서 빈 탭이 사용자당 SSE 5개 한도를 쓰지 않는다
 // 마지막 화면이 떠나면 STREAM_GRACE_MS 뒤에 닫고, 그 안에 돌아오면 같은 스트림을 쓴다. now면 유예 없이 맞춘다
-let viewers = 0, streaming = false, streamEpoch = 0, streamGrace = null
+let viewers = 0, screens = 0, streaming = false, streamEpoch = 0, streamGrace = null
 function syncStream(now = false) {
   const want = running && viewers > 0 && !isChatPreview.value
   if (want || now) { clearTimeout(streamGrace); streamGrace = null }
@@ -253,17 +263,17 @@ function syncStream(now = false) {
   if (want) void listen(streamEpoch); else chat.connection = isChatPreview.value && running ? 'preview' : 'idle'
 }
 // startChat·stopChat은 붙잡은 쪽 수를 센다(셸 + /chat 화면). 마지막 쪽이 놓을 때만 멈추고, 이미 돌고 있으면 SSE·폴링을 다시 만들지 않는다
-// live: 대화 화면(SSE 필요)인지. 셸 동기화는 live: false로 붙잡는다
+// live: SSE가 필요한지. screen: 대화 화면(방·메시지 읽기)인지. 셸 동기화는 live: false, 같이 하기 카드는 screen: false로 붙잡는다
 let holders = 0
 // 유예 중(같은 SSE를 계속 쓰는 중)에 돌아오면 connected 이벤트가 없으니, 떠나 있는 동안 온 메시지를 한 번 맞춘다
-export function startChat({ live = true } = {}) {
-  const resume = live && viewers === 0 && streaming
-  holders += 1; if (live) viewers += 1
+export function startChat({ live = true, screen = live } = {}) {
+  const resume = screen && screens === 0 && streaming
+  holders += 1; if (live) viewers += 1; if (screen) screens += 1
   const started = run(); syncStream()
   if (resume) void reconcile()
   return started
 }
-export function stopChat({ live = true } = {}) { holders = Math.max(0, holders - 1); if (live) viewers = Math.max(0, viewers - 1); if (!holders) halt(); else syncStream() }
+export function stopChat({ live = true, screen = live } = {}) { holders = Math.max(0, holders - 1); if (live) viewers = Math.max(0, viewers - 1); if (screen) screens = Math.max(0, screens - 1); if (!holders) halt(); else syncStream() }
 async function run() {
   if (running) return
   running = true

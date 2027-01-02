@@ -199,7 +199,7 @@ const D_RADIO = [
     values: ['titles', 'stats', 'body'], setup: (v) => ({ AI_SCOPES: ['titles', 'stats', 'body'].map((id) => ({ id, label: id })), aiSettings: { scope: v } }) },
   { name: 'SharePreviewView 이미지 모양', file: 'views/share/SharePreviewView.vue', start: /<div class="filter"[^>]*>\s*<button v-for="s in SHAPES"/, label: '이미지 모양', click: 'shape = s.id',
     values: ['square', 'story', 'card'], setup: (v) => ({ SHAPES: ['square', 'story', 'card'].map((id) => ({ id, label: id })), shape: v }) },
-  { name: 'ShareConsentModal 공유할 소스', file: 'components/ShareConsentModal.vue', start: /<div class="filter"[^>]*>\s*<button type="button"[^>]*kind === 'screen'/, label: '공유할 소스', click: "kind = 'screen'",
+  { name: 'ShareConsentModal 미리 볼 대상', file: 'components/ShareConsentModal.vue', start: /<div class="filter"[^>]*>\s*<button type="button"[^>]*kind === 'screen'/, label: '미리 볼 대상', click: "kind = 'screen'",
     values: ['screen', 'camera'], setup: (v) => ({ kind: v }) },
   { name: 'ProjectCanvasView 우선순위', file: 'views/planner/ProjectCanvasView.vue', start: /<div class="filter"[^>]*>\s*(?:<!--[^>]*-->\s*)?<button v-for="\(?p(?:, i\))?[ \S]* in PRIORITIES"/, label: '우선순위', click: 'draft.priority = p.id',
     values: ['high', 'normal', 'low'], setup: (v) => ({ PRIORITIES: ['high', 'normal', 'low'].map((id) => ({ id, label: id })), draft: { priority: v } }) },

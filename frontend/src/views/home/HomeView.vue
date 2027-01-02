@@ -57,12 +57,12 @@ const clockIso = computed(() => wall.value.slice(0, 16))
 const nowMin = computed(() => nowMinutes(date.value, startHour.value, now.value))
 
 /* 타임라인: 플래너 일간과 같은 데이터·컴포넌트 */
-const { blocks: dayBlocks, records: dayRecords, events: dayEvents, planState, planFailed, planPending, retryPlan } = useDayData(date)
+const { blocks: dayBlocks, records: dayRecords, events: dayEvents, reloadBlocks, applyBlock, planState, planFailed, planPending, retryPlan } = useDayData(date)
 const filter = ref('all')
 const FILTERS = computed(() => [{ value: 'all', label: tr('모두') }, { value: 'plan', label: tr('계획') }, { value: 'actual', label: tr('실제') }])
 
 /* 지금부터 기록: 서버 기록(useRecording) 하나. 기록 중이면 버튼 대신 기록 막대가 신호색 면 하나다(DESIGN.md 2장) */
-const { active: recording, pending, error: recordError, busy: recordBusy, loaded: recordLoaded, elapsed, refresh: refreshRecords, toggle, finish, retry } = useRecording()
+const { active: recording, pending, error: recordError, busy: recordBusy, loaded: recordLoaded, elapsed, undoable, refresh: refreshRecords, toggle, finish, retry } = useRecording()
 // 로그인했는데 서버 기록을 아직 못 읽었으면 타임라인의 "없어요"는 사실이 아니다. 못 읽었으면 오류 상태와 다시 시도를 보인다
 const recordsUnknown = computed(() => !!session.userId && !recordLoaded.value)
 const recordsFailed = computed(() => recordsUnknown.value && !!recordError.value)
@@ -243,7 +243,7 @@ function onDrop(id) {
         <!-- 못 읽은 이유와 다시 시도. 이 화면은 쓰던 내용을 보관하지 않으므로 TbStateView 기본 본문(쓴 내용 보존 약속)을 쓰지 않는다 -->
         <TbStateView v-if="noticeTitle" ref="planError" state="error" :title="noticeTitle" :body="retrying ? tr('불러오는 중') : tr('연결을 확인한 뒤 다시 시도해 주세요')" :action="{ label: tr('다시 시도'), onClick: retryNotice }" />
         <TbSegmented v-model="filter" :options="FILTERS" :label="tr('타임라인에 보일 기록')" />
-        <DayTimeline ref="timeline" :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :recording="live.recording" :now-ms="live.nowMs" :filter="filter" :loading="timelineUnknown" :gaps="gaps" full-day />
+        <DayTimeline ref="timeline" :date="date" :blocks="dayBlocks" :events="dayEvents" :records="dayRecords" :now-minutes="nowMin" :recording="live.recording" :now-ms="live.nowMs" :filter="filter" :loading="timelineUnknown" :gaps="gaps" full-day :reload-blocks="reloadBlocks" :apply-block="applyBlock" :toast-blocked="!!undoable && !undoable.hidden" />
       </section>
 
       <div class="today-side">

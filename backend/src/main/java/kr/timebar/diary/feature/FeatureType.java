@@ -27,6 +27,8 @@ public enum FeatureType {
     WORK_LOG("date startTime endTime items shares features", "date items"),
     // 업무일지 수정 이력: 덮어 저장하기 직전 내용. 서버만 만들고 record_id는 날짜@덮어쓴 버전(10자리)이다
     WORK_LOG_HISTORY("date savedAt log", "date savedAt log"),
+    // 최근 가져오기 한 번의 되돌리기 자료. 서버만 만들고 record_id는 날짜다. before가 없으면 그 가져오기가 새로 만든 날이다
+    WORK_IMPORT_UNDO("date importedVersion importedUpdatedAt before", "date importedVersion importedUpdatedAt"),
     WORK_WEEK("date items", "date items"),
     WORK_TEMPLATE("body project sub item detail", "body"),
     WORK_RATE("enabled rates", "enabled rates"),
@@ -64,6 +66,8 @@ public enum FeatureType {
     DISMISSED_REMINDER("removeAfter", "removeAfter"),
     REPORT("title body date category parentId", "title date"),
     TICKET("title body category screen appVersion platform viewport userAgent", "title body"),
+    // 운영자만 보는 문의의 심각도·묶기·처리 번호(관리자 운영 설계 6-6). 주인은 시스템이고 record_id가 문의 ID다
+    TICKET_TRIAGE("severity duplicateOf ref", ""),
     CONTENT("title body kind where live", "title body kind"),
     NOTICE("title body from to published popup", "title body"),
     AUDIT("action target actor detail", "action target actor"),

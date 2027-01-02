@@ -47,6 +47,13 @@ test('새 변수는 비어 있어도 Compose가 멈추지 않고, 감시는 백�
   assert.equal(environment, '      ALERT_DISCORD_WEBHOOK_URL: ${ALERT_DISCORD_WEBHOOK_URL:-}\n      WATCH_URL: ${WATCH_URL:-}\n')
 })
 
+test('API에도 웹훅 주소를 넘겨 새 글 개수를 알리고, 비어 있으면 꺼진다', () => {
+  const api = services(read('infra/deploy/compose.yml')).find(({ name }) => name === 'api')?.block ?? ''
+  assert.match(api, /^ {6}ALERT_DISCORD_WEBHOOK_URL: \$\{ALERT_DISCORD_WEBHOOK_URL:-\}$/m)
+  assert.match(read('backend/src/main/resources/application.yml'), /discord-webhook-url: \$\{ALERT_DISCORD_WEBHOOK_URL:\}/)
+  assert.match(read('infra/deploy/.env.example'), /새 글 알림/)
+})
+
 test('예시 파일의 새 값은 빈칸이다', () => {
   const example = read('infra/deploy/.env.example')
   for (const name of ['COMPOSE_PROFILES', 'ALERT_DISCORD_WEBHOOK_URL', 'WATCH_URL']) assert.match(example, new RegExp(`^${name}=$`, 'm'), name)

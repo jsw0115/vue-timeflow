@@ -6,22 +6,27 @@ import { useRouter } from 'vue-router'
 import SubPageHeader from '../../components/SubPageHeader.vue'
 import RichText from '../../components/RichText.vue'
 import ShareSignIn from '../../components/share/ShareSignIn.vue'
+import RestrictionBanner from '../../components/community/RestrictionBanner.vue'
 import { session } from '../../features/auth/session.js'
+import { useRestriction } from '../../features/community/restriction.mjs'
 import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import { communityClient } from '../../features/community/community.js'
 import { communityErrorText, membershipAction } from '../../features/community/communityClient.mjs'
 import { useCommunity } from '../../features/community/useCommunity.js'
 
 const router = useRouter()
+const { restricted, blocked } = useRestriction()
 const { community, status, isMember, tabs, load } = useCommunity()
 const notice = ref('')
 const error = ref('')
 const busy = ref(false)
 
+// 승인이 필요한 신청만 막힌다. 바로 가입과 초대 수락은 된다
+const locked = (action) => action === 'apply' && restricted.value
 async function act() {
   const c = community.value
   const { action } = membershipAction(c)
-  if (busy.value || action === 'none') return
+  if (busy.value || action === 'none' || locked(action)) return
   if (action === 'apply') { router.push({ path: '/community/join', query: { id: c.id } }); return }
   if (action === 'leave' && !(await tbConfirm({
     tone: 'destructive',
@@ -56,9 +61,10 @@ async function act() {
     <div class="empty-state" role="status"><p>{{ tr('커뮤니티를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.') }}</p><button type="button" class="button-secondary" @click="load">{{ tr('다시 시도') }}</button></div>
   </section>
   <template v-else-if="community">
+    <RestrictionBanner />
     <SubPageHeader :title="community.title" parent="커뮤니티" :meta="tr('멤버 {n}명', { n: community.members })" fallback="/community" :tabs="tabs">
       <template #actions>
-        <button v-if="membershipAction(community).action !== 'none'" type="button" class="primary" :disabled="busy" :aria-busy="busy ? 'true' : undefined" @click="act">{{ tr(membershipAction(community).label) }}</button>
+        <button v-if="membershipAction(community).action !== 'none'" type="button" class="primary" v-bind="locked(membershipAction(community).action) ? blocked : {}" :disabled="busy" :aria-busy="busy ? 'true' : undefined" @click="act">{{ tr(membershipAction(community).label) }}</button>
       </template>
     </SubPageHeader>
     <p v-if="notice" class="input-field-help home-message" data-state="success" role="status">{{ tr(notice) }}</p>
