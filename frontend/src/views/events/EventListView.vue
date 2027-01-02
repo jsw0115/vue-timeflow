@@ -236,8 +236,8 @@ function selectScope(id) {
   scope.value = id
   const mine = stash.value[id]
   delete stash.value[id]
-  // 입력이 바뀌면 앞에서 막힌 동작은 비교 화면의 "다시 저장"에도 없다. 저장된 줄 알지 않게 먼저 알린다
-  splitNotice.value = conflict.value ? droppedText() : ''
+  // 입력이 바뀌면 앞에서 막힌 동작은 비교 화면의 "다시 저장"에도 없다. 저장된 줄 알지 않게 먼저 알린다. 막힌 저장의 글이 다시 보이면 알리지 않는다
+  splitNotice.value = conflict.value && !(mine && id === conflictScope) ? droppedText() : ''
   // 앞의 회차 동작을 되풀이하면 없는 회차가 되살아난다. 이제부터는 지금 보이는 입력을 저장한다
   retryAction = saveShown
   // 입력이 바뀌므로 앞에서 실패한 저장의 "다시 시도"를 남기지 않는다. 하지 않은 일을 저장한 것처럼 창이 닫힌다
@@ -251,6 +251,8 @@ function selectScope(id) {
   filledStart = mine.filledStart
   pristine.value = mine.pristine
 }
+// 저장이 409로 막힌 범위. 건너뛰기·되돌리기·삭제는 범위를 되돌려도 다시 보이는 입력이 없어 적지 않는다
+let conflictScope = ''
 const droppedText = () => tr('수정 범위를 바꾸기 전의 변경은 저장하지 않았어요. 필요하면 원래 범위를 골라 다시 해 주세요.')
 /** kept는 알림에서 돌려받은 입력이다. 그때의 일정을 기준으로 삼아, 저장이 최신 일정을 모르고 덮지 않게 한다. */
 function openDetail(date = '', kept) {
@@ -260,6 +262,7 @@ function openDetail(date = '', kept) {
   base.value = { ...event }
   eventStore.forgetSplit(event.id)
   conflict.value = null
+  conflictScope = ''
   splitNotice.value = ''
   stash.value = {}
   settle(saving)
@@ -358,6 +361,7 @@ async function run(task, retry, key) {
   const error = result.error
   if (error.kind === 'conflict') {
     conflict.value = { latest: { ...error.latest } }
+    conflictScope = key === 'save' ? input.scope : ''
     if (lost.value) void reveal(splitNote)
   } else void reveal(saveNote)
 }
@@ -534,6 +538,7 @@ async function sendRemove(target) {
   } else if (!result.ok && result.error?.kind !== 'notFound') {
     if (result.error?.kind !== 'conflict') return
     conflict.value = { latest: { ...result.error.latest } }
+    conflictScope = ''
     // "내 내용으로 다시 저장"이 앞서 실패한 건너뛰기 등을 다시 하지 않고, 그때 고른 범위의 입력을 저장하게 한다
     retryAction = saveShown
     return

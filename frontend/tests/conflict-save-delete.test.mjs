@@ -2002,7 +2002,8 @@ test('"이 회차만"의 동작이 409로 막힌 뒤 범위를 바꾸면 그 동
       assert.deepEqual([Boolean(vm.conflict), alert()], [true, ''], at)
       server.take()
       await press(scope)
-      assert.equal(alert(), DROPPED, at)
+      // 막힌 저장의 글이 다시 보이면 저장하지 않았다는 안내를 남기지 않는다(IMP-081 ②)
+      assert.equal(alert(), label === '저장하기' && scope === '이 회차만' ? '' : DROPPED, at)
       // 글을 적은 범위를 다시 골랐으면 적던 것이 남아 있어, 다시 저장이 그것을 보낸다(IMP-076 (1))
       if (label === '저장하기' && scope === '이 회차만') {
         await press(KEEP)
@@ -2019,6 +2020,19 @@ test('"이 회차만"의 동작이 409로 막힌 뒤 범위를 바꾸면 그 동
     }
   }
   assert.doesNotMatch(translate(DROPPED, 'en'), /[가-힣]/)
+})
+
+test('IMP-081 ②: 저장이 409로 막힌 범위로 돌아오면 범위를 바꿔 저장하지 않았다는 안내를 지우고, 다시 떠나면 다시 알린다', async (t) => {
+  const { vm, server, id, press, alert, type } = await eventWindow(t, { series: { recurrence: daily() } })
+  await type('내 회차 제목')
+  server.change(id, { body: '남의 내용' })
+  await press('저장하기')
+  await press('전체 반복')
+  assert.equal(alert(), DROPPED)
+  await press('이 회차만')
+  assert.deepEqual([alert(), vm.occurrenceDraft.title, Boolean(vm.conflict)], ['', '내 회차 제목', true])
+  await press('전체 반복')
+  assert.equal(alert(), DROPPED)
 })
 
 test('실패한 건너뛰기 뒤나 건너뛰는 중에 범위를 바꾸면, 그 뒤의 삭제 409나 늦은 실패에서 다시 저장해도 건너뛰기를 되풀이하지 않는다', async (t) => {
