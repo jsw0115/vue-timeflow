@@ -33,9 +33,9 @@ test('사용자 앱이 가져오는 파일에 views/admin, AdminApp, features/ad
   assert.deepEqual(files.filter((file) => ADMIN_FILE.test(file)), [])
 })
 
-test('사용자 앱이 가져오는 파일에 /api/admin 문자열이 없다', () => {
-  const found = reachable('main.js').filter((file) => /\.(vue|m?js|json|css)$/.test(file) && readFileSync(new URL(file, new URL('../src/', import.meta.url)), 'utf8').includes('/api/admin'))
-  assert.deepEqual(found, [])
+test('사용자 앱이 가져오는 파일에 관리자 API 주소가 없다', () => {
+  const files = reachable('main.js').filter((file) => /\.(vue|m?js|json|css)$/.test(file)).map((file) => [file, readFileSync(new URL(file, new URL('../src/', import.meta.url)), 'utf8')])
+  for (const word of ['/api/admin', 'recovery-check', 'temporary-password']) assert.deepEqual(files.filter(([, text]) => text.includes(word)).map(([file]) => file), [], word)
 })
 
 test("사용자 라우터의 '/admin'과 '/sitemap'은 '찾을 수 없음'이다", async () => {

@@ -1,5 +1,5 @@
 // 서버 감사 로그(FeatureType.AUDIT: action·target·actor·detail)의 화면 이름·분류, 조회, CSV 내보내기를 정한다(PR-10 UF-117 7-4).
-// 동작 이름은 AdminService·AdminTwoFactorService·MentorReviewService·AccountPurge가 실제로 남기는 코드만 적는다. 모르는 코드는 원래 코드 그대로 보인다.
+// 동작 이름은 AdminService·AdminTwoFactorService·PasswordRecoveryService·MentorReviewService·AccountPurge가 실제로 남기는 코드만 적는다. 모르는 코드는 원래 코드 그대로 보인다.
 import { korean } from '../i18n/translate.mjs'
 import { readAllPages } from '../records/recordClient.mjs'
 import { roleLabel } from './adminClient.mjs'
@@ -18,6 +18,8 @@ export const AUDIT_ACTIONS = {
   TWO_FACTOR_DISABLE: { category: '계정', label: '2단계 인증 끄기' },
   RECOVERY_CHECK: { category: '계정', label: '본인 확인 자료 열람' },
   TEMP_PASSWORD_ISSUE: { category: '계정', label: '임시 비밀번호 발급' },
+  RESET_CODE_ISSUE: { category: '계정', label: '재설정 코드 받기' },
+  PASSWORD_RESET: { category: '계정', label: '비밀번호 재설정' },
   TICKET_REPLY: { category: 'CS', label: '문의 처리' },
   TICKET_SCREENSHOT_VIEW: { category: 'CS', label: '스크린샷 열람' },
   MODERATION: { category: '신고', label: '신고 처리' },
@@ -41,11 +43,13 @@ const DETAIL_VALUES = {
   role: { USER: '일반', ADMIN: '관리자' },
   status: { ACTIVE: '사용 중', SUSPENDED: '정지', DELETED: '삭제됨', OPEN: '접수', IN_PROGRESS: '처리 중', ANSWERED: '답변 완료', HOLD: '보류' },
   action: { REMOVE: '글 삭제', HIDE: '가리기', RESOLVE: '조치함', IGNORE: '문제없음', WARN: '경고', REVOKE: '자격 해제' },
-  method: { APP: '인증 앱', RECOVERY: '복구 코드' },
+  method: { APP: '인증 앱', RECOVERY: '복구 코드', CODE: '재설정 코드', TEMP: '임시 비밀번호' },
+  discardPassword: { true: '예', false: '아니요' },
+  unsuspend: { true: '예', false: '아니요' },
 }
 // 선배 신고의 결정은 그 화면의 버튼 이름으로 보인다(커뮤니티의 같은 코드는 그대로)
 const MENTOR_DECISIONS = { HIDE: '숨김', IGNORE: '무시' }
-const DETAIL_NAMES = { role: '역할', status: '상태', action: '처리', added: '준 역할', removed: '뺀 역할', method: '확인 방법', recoveryLeft: '남은 복구 코드', userId: '대상 계정', fileId: '파일 ID' }
+const DETAIL_NAMES = { role: '역할', status: '상태', action: '처리', added: '준 역할', removed: '뺀 역할', method: '확인 방법', recoveryLeft: '남은 복구 코드', discardPassword: '기존 비밀번호 폐기', unsuspend: '정지 해제', userId: '대상 계정', fileId: '파일 ID' }
 // 역할 변경(S1)의 added·removed는 역할 목록이다. 화면 이름으로 잇고, 비었으면 '없음'이다
 const listText = (values, t) => (values.length ? values.map((id) => t(roleLabel(id))).join(' · ') : t('없음'))
 

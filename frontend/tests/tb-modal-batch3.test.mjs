@@ -61,7 +61,7 @@ function extract(file, name, state) {
 const deferred = () => { let ok, no; const promise = new Promise((a, b) => { ok = a; no = b }); return { promise, ok, no } }
 
 test('호출 수: TbModal 74곳(2단계 인증 창과 문의 스크린샷 보기 추가), 남은 Modal 0곳', () => {
-  assert.equal(uses('TbModal').length, 74)
+  assert.equal(uses('TbModal').length, 75)
   assert.equal(uses('Modal').length, 0)
 })
 

@@ -94,6 +94,15 @@ export function adminErrorText(error) {
   return error.message || '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.'
 }
 
+/** 비밀번호 칸에 보일 서버의 거절(틀림·잠김). 서버가 오류 코드를 주지 않아 문구로 가린다 */
+export const PASSWORD_REFUSALS = [
+  '비밀번호가 맞지 않아요.',
+  '현재 비밀번호를 여러 번 틀려 역할 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.',
+  '현재 비밀번호를 여러 번 틀려 상태 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.',
+  '현재 비밀번호를 여러 번 틀려 2단계 인증 초기화 작업을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.',
+  '현재 비밀번호를 여러 번 틀려 임시 비밀번호 발급을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.',
+]
+
 /** request는 apiRequest처럼 성공 응답의 data를 돌려주고 실패면 status를 담아 던지는 함수다. */
 export function createAdminClient({ request }) {
   const q = encodeURIComponent
@@ -118,5 +127,9 @@ export function createAdminClient({ request }) {
     setRoles: (user, roles, currentPassword) => request(`/api/admin/users/${q(user.id)}/roles`, { method: 'PUT', body: JSON.stringify({ roles, currentPassword }) }),
     /** 다른 관리자의 인증 앱과 복구 코드를 지우고 모두 로그아웃시킨다(최고 관리자만). currentPassword는 요청하는 관리자의 비밀번호다(DEC-195). */
     resetTwoFactor: (user, currentPassword) => request(`/api/admin/users/${q(user.id)}/2fa-reset`, { method: 'POST', body: JSON.stringify({ currentPassword }) }),
+    /** 임시 비밀번호를 발급하기 전에 본인인지 견줄 자료(최고 관리자만, DEC-345). 볼 때마다 감사 로그에 남는다. */
+    recoveryCheck: (user) => request(`/api/admin/users/${q(user.id)}/recovery-check`),
+    /** 한 번 쓰는 임시 비밀번호 발급(최고 관리자만, DEC-344). body는 { currentPassword, discardPassword, unsuspend }이고, 값은 이 답에만 있다. */
+    issueTemporaryPassword: (user, body) => request(`/api/admin/users/${q(user.id)}/temporary-password`, { method: 'POST', body: JSON.stringify(body) }),
   }
 }

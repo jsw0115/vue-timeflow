@@ -10,12 +10,14 @@ import { listFocus } from '../../composables/useOverlayFocus.js'
 import { reveal } from '../../composables/reveal.js'
 import { session } from '../../features/auth/session.js'
 import { adminAccess, adminClient, adminVerify, twoFactorStatus } from '../../features/admin/admin.js'
-import { ACCOUNT_ROLES, CLOSED_STATE, adminErrorText, hasAdminRole, toUserRow } from '../../features/admin/adminClient.mjs'
+import TemporaryPassword from '../../features/admin/TemporaryPassword.vue'
+import { ACCOUNT_ROLES, CLOSED_STATE, PASSWORD_REFUSALS, adminErrorText, hasAdminRole, toUserRow } from '../../features/admin/adminClient.mjs'
 
 /**
  * 사용자 관리. 서버 계정 목록을 불러 정지·해제와 강제 로그아웃을 한다. 감사 로그는 서버가 남긴다(PR-10 5단계, UF-117).
  * 역할(S1): 계정마다 가진 역할을 보이고, 최고 관리자만 관리자 역할을 바꾼다. 바꿀 때 현재 비밀번호를 묻는다(DEC-191). 관리자 역할이 있는 계정의 상태는 최고 관리자만 바꾼다.
  * 2단계 인증 초기화와 관리자 계정의 정지 해제도 현재 비밀번호를 묻는다(DEC-194·195).
+ * 관리자가 아닌 계정에는 최고 관리자가 임시 비밀번호를 발급한다(DEC-344). 발급한 값은 TemporaryPassword.vue 안에만 있고 이 화면은 받지 않는다.
  */
 const users = ref([])
 const total = ref(0)
@@ -84,13 +86,6 @@ const isSuper = computed(() => (adminAccess.roles ?? []).includes('SUPER_ADMIN')
 const canManage = (u) => isSuper.value || !hasAdminRole(u.roles)
 
 // 역할 관리 창(최고 관리자만)
-/** 비밀번호 칸에 보일 서버의 거절(틀림·잠김). 서버가 오류 코드를 주지 않아 문구로 가린다 */
-const PASSWORD_REFUSALS = [
-  '비밀번호가 맞지 않아요.',
-  '현재 비밀번호를 여러 번 틀려 역할 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.',
-  '현재 비밀번호를 여러 번 틀려 상태 변경을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.',
-  '현재 비밀번호를 여러 번 틀려 2단계 인증 초기화 작업을 잠시 막았어요. 15분 뒤에 다시 시도해 주세요.',
-]
 const editingRoles = ref(null)
 const draftRoles = ref([])
 const password = ref('')
@@ -219,6 +214,27 @@ function resetTwoFactor(u) {
     offline: '초기화하지 못했어요. 연결을 확인하고 다시 시도해 주세요.',
   })
 }
+
+// 임시 비밀번호 발급 창(최고 관리자만)
+const issuing = ref(null)
+let issueFocus = async () => {}
+const canIssue = (u) => isSuper.value && u.role !== 'ADMIN' && !hasAdminRole(u.roles)
+function openIssue(u) {
+  if (busy.value) return
+  notice.value = actionError.value = ''
+  issuing.value = u
+  issueFocus = listFocus('.user-temporary', '.list-filter .filter button.selected')
+}
+/** 창을 연 채 목록을 다시 불러온다. 그 계정이 목록에서 빠져도 창은 남는다. */
+async function refreshIssuing() {
+  await load()
+  if (issuing.value) issuing.value = users.value.find((u) => u.id === issuing.value.id) ?? issuing.value
+}
+async function closeIssue() {
+  const { id } = issuing.value
+  issuing.value = null
+  await issueFocus(`.user-status[data-user="${id}"]`)
+}
 </script>
 
 <template>
@@ -267,6 +283,7 @@ function resetTwoFactor(u) {
           <button class="review user-status" :data-user="u.id" style="margin: 0" v-bind="sending('status:' + u.id)" @click="toggleBlock(u)">{{ busy === 'status:' + u.id ? tr('바꾸는 중') : u.status === 'SUSPENDED' ? tr('정지 해제') : tr('정지') }}</button>
           <button class="review" style="margin: 0" v-bind="sending('logout:' + u.id)" @click="forceLogout(u)">{{ busy === 'logout:' + u.id ? tr('처리하는 중') : tr('강제 로그아웃') }}</button>
           <button v-if="canResetTwoFactor(u)" class="review user-reset" style="margin: 0" v-bind="sending('2fa:' + u.id)" @click="resetTwoFactor(u)">{{ busy === '2fa:' + u.id ? tr('처리하는 중') : tr('2단계 인증 초기화') }}</button>
+          <button v-if="canIssue(u)" class="review user-temporary" :disabled="!!busy" @click="openIssue(u)">{{ u.status === 'SUSPENDED' ? tr('정지 해제하고 임시 비밀번호') : tr('임시 비밀번호') }}</button>
         </template>
         <small v-else-if="u.id === session.userId" class="form-note" style="margin: 0">{{ tr('내 계정') }}</small>
         <small v-else class="form-note" style="margin: 0">{{ tr('관리자 계정은 최고 관리자만 바꿀 수 있어요') }}</small>
@@ -315,9 +332,12 @@ function resetTwoFactor(u) {
       <TbButton :variant="asking.variant ?? 'primary'" :disabled="!!busy" :loading="busy === asking.key" @click="sendAsk">{{ busy === asking.key ? tr(asking.sending) : asking.confirmLabel }}</TbButton>
     </template>
   </TbModal>
+
+  <TemporaryPassword v-if="issuing" :user="issuing" :refresh="refreshIssuing" @close="closeIssue" />
 </template>
 
 <style scoped>
+.user-temporary { margin: 0; }
 .user-roles { display: flex; flex-wrap: wrap; gap: var(--space-xxs); }
 .role-options { display: grid; margin: 0; padding: 0; border: 0; min-width: 0; }
 .role-password { margin-top: var(--sp-16); }
