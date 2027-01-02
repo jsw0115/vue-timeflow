@@ -37,5 +37,8 @@ export function createWorkDaysClient(request) {
     handovers: (size) => request(`/api/work/handovers?page=0&size=${size}`),
     createHandover: (body, idempotencyKey) => post('/api/work/handovers', body, { 'Idempotency-Key': idempotencyKey }),
     removeHandover: (id, version) => remove(`/api/work/handovers/${q(id)}`, version),
+    importLogs: (body, idempotencyKey) => post('/api/work/imports', body, { 'Idempotency-Key': idempotencyKey }),
+    lastImport: () => request('/api/work/imports/last'),
+    undoImport: () => request('/api/work/imports/last/undo', { method: 'POST' }),
   }
 }

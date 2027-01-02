@@ -161,9 +161,9 @@ export function capacities(ranges) {
 }
 
 // 예정 항목과 한 일 항목은 제목이 같아도 다른 항목이다
-const itemKey = (item) => JSON.stringify([item.status === 'planned', item.projectId || `?${nameKey(item.projectName)}`, nameKey(item.sub), nameKey(item.title)])
+export const itemKey = (item) => JSON.stringify([item.status === 'planned', item.projectId || `?${nameKey(item.projectName)}`, nameKey(item.sub), nameKey(item.title)])
 /** 항목 키 → 그 키의 항목들에 있는 세부 줄 */
-function linesByKey(items) {
+export function linesByKey(items) {
   const found = new Map()
   for (const item of items) {
     const lines = found.get(itemKey(item)) ?? found.set(itemKey(item), new Set()).get(itemKey(item))

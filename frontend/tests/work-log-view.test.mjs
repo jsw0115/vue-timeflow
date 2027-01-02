@@ -868,7 +868,7 @@ test('화면: 다른 날을 보는 동안 지우지 못하면 띠 하나로 날�
     const banners = () => view.find('div').filter((el) => el.tone)
     assert.deepEqual(banners().map((el) => el.tone), ['danger'])
     assert.match(view.text(), /12월 17일.*업무일지.*삭제하지 못했어요/)
-    view.find('button')[0].on.click()
+    view.find('button').find((el) => el.on.click).on.click()
     await wait()
     assert.deepEqual([editor.date, banners().length, editor.removeError, focused], [TODAY, 0, CANNOT, 1])
     view.app.unmount()
@@ -981,4 +981,12 @@ test('지우는 중에 화면이 버려지면 떠나기를 기다리던 것은 �
   assert.equal(await leaving, true)
   assert.equal(t.asked.length, 1, '지우기 확인뿐이다')
   await removing
+})
+
+test('가져오기로 버리기를 고르면 초안을 저장된 내용으로 되돌린다', async () => {
+  const t = await opened({ logs: [record()] })
+  t.editor.draft.items[0].title = '적던 글'
+  assert.equal(t.editor.dirty, true)
+  t.editor.discard()
+  assert.deepEqual([t.editor.dirty, t.editor.base.version], [false, 1])
 })

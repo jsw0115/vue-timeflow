@@ -559,6 +559,6 @@ export function createLogEditor({ client, owner, today, first = () => '', settle
     day, cells, worked, featureProjects, errors, compareRows,
     missingYears: computed(() => summary.value?.missingHolidayYears ?? []),
     holidayName, load, go, moveMonth, mayLeave, save, keepMine, useLatest, remove, openHistory, restore, clearHistory,
-    keep, refill, empty: () => fill(null), addLeave, addItem, removeItem, setFeature, addProject, subsOf, describe,
+    keep, refill, empty: () => fill(null), discard: () => fill(base.value), addLeave, addItem, removeItem, setFeature, addProject, subsOf, describe,
   })
 }
