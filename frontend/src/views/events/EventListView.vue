@@ -597,8 +597,8 @@ const keptDraft = useKeptDraft('event', {
     if (!row) return 'gone'
     // 보낸 나누기 없이 모든 범위의 입력이 최신 일정에 이미 있으면 저장된 것이다(IMP-137)
     if (!sent && row.version !== inputs[own].base.version && alreadySaved(row, occurrence, inputs)) {
-      showDetailModal.value = false
-      occurrenceDate.value = ''
+      // 주소의 id로 이미 열린 창도 닫고 주소를 지운다
+      closeDetail()
       return 'saved'
     }
     activeId.value = row.id
@@ -658,6 +658,7 @@ watch([opening, events], ([key]) => {
   retryAction = { skip: skipOccurrence, revert: revertOccurrence }[kept.act] ?? saveShown
   if (latest.version === kept.base.version) return void saving.run(() => Promise.reject(kept.error)).then(() => reveal(saveNote))
   conflict.value = { latest: { ...latest } }
+  conflictScope = kept.act === 'save' ? kept.scope : ''
   if (DONE[kept.act](latest.recurrence, kept.date)) openDetail(kept.scope === 'this' && kept.act !== 'skip' ? kept.date : '')
 }, { immediate: true })
 </script>

@@ -173,3 +173,21 @@ test('일정: 다시 채울 모든 범위의 내용이 최신 일정에 이미 �
     assert.deepEqual([vm.showDetailModal, keys(), server.writes('PUT', API)], [!same, same ? [] : ['event:e1'], []], name)
   }
 })
+
+test('일정: 주소에 그 일정이 남아 있어도, 이미 저장된 내용은 창과 주소를 함께 닫거나 최신 일정을 손대지 않은 창으로 보인다(IMP-137)', async () => {
+  for (const remount of [true, false]) for (const same of [true, false]) {
+    await reset(); server.lists = { [API]: [row()] }; await login()
+    let screen = await openEvent()
+    screen.vm.detailDraft.title = '모두'
+    await settle(); await expire()
+    server.change(API, 'e1', { title: same ? '모두' : '남의 제목' })
+    if (remount) { clean(); refresh() }
+    await login()
+    if (remount) screen = await openEvent()
+    await settle()
+    const { vm } = screen, at = `remount ${remount} same ${same}`
+    if (!same) assert.deepEqual([keys(), vm.showDetailModal, vm.typed(), vm.detailDraft.title], [['event:e1'], true, true, '모두'], at)
+    else if (vm.showDetailModal) assert.deepEqual([keys(), vm.typed(), vm.detailDraft.title, vm.base.version], [[], false, '모두', 4], at)
+    else assert.deepEqual([keys(), screen.at()], [[], '/events'], at)
+  }
+})

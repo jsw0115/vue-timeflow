@@ -3214,3 +3214,15 @@ test('옮긴 뒤 409인데 최신 값을 못 읽으면 "다시 삭제"를 주지
     if (opened !== app) app.unmount()
   }
 })
+
+test('IMP-081 ②: 알림에서 열어 비교하는 "이 회차만" 저장도 그 범위로 돌아오면 범위를 바꿔 저장하지 않았다는 안내를 지운다', async () => {
+  const row = { recurrence: daily() }, edit = onOccurrence((vm) => { vm.occurrenceDraft.title = '내 회차 제목' })
+  const left = await leftSaving('일정', '다른 화면', { row, edit, save: (vm) => vm.saveOccurrence(), change: { body: '남의 내용' }, answer: () => 0 })
+  await left.answer()
+  const { app, vm } = await left.open()
+  vm.selectScope('all')
+  assert.match(vm.splitNotice, /저장하지 않았어요/)
+  vm.selectScope('this')
+  assert.deepEqual([vm.splitNotice, vm.occurrenceDraft.title, Boolean(vm.conflict)], ['', '내 회차 제목', true])
+  app.unmount()
+})
