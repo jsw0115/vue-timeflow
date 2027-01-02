@@ -1,13 +1,99 @@
-// 타임라인 상자의 몸짓: 두 손가락 핀치와 Ctrl+휠 확대(DEC-378). 상자를 마운트할 때 듣기 시작한다.
-import { onBeforeUnmount, onMounted } from 'vue'
+// 타임라인 상자의 몸짓: 마우스·펜 끌기와 길이 조절(DEC-376), 두 손가락 핀치와 Ctrl+휠 확대(DEC-378).
+import { onBeforeUnmount, onMounted, shallowRef } from 'vue'
+import { moveSpan, resizeSpan } from './timelineEdit.mjs'
 
 const apart = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+// 집기까지의 거리, 자동 스크롤이 시작되는 가장자리와 한 번에 옮기는 양(px)
+const GRAB = 4, EDGE = 32, SPEED = 8
 
-export function useTimelineGestures({ scroller, zoomBy }) {
-  let pinch = null, wheeled = -Infinity
+/**
+ * find(key)는 { plan, start, end, handles, onlyDay }, range()는 보이는 분 범위 { from, to }다.
+ * 놓으면 drop(집을 때의 plan, { start, end })를 한 번 부른다. preview는 끄는 동안의 { key, start, end }다.
+ */
+export function useTimelineGestures({ scroller, body, range, find, drop, zoomBy }) {
+  const preview = shallowRef(null)
+  let grip = null, pinch = null, wheeled = -Infinity, scrolling = null, ignoring = false
+
+  // 끌기·핀치에 이어 오는 click 한 번을 버린다
+  function ignoreClick() { ignoring = true; setTimeout(() => { ignoring = false }, 0) }
+  function minuteAt(clientY) {
+    const rect = body.value.getBoundingClientRect(), { from, to } = range()
+    return from + ((clientY - rect.top) / rect.height) * (to - from)
+  }
+  function spanNow() {
+    const { mode, base, onlyDay } = grip, delta = minuteAt(grip.y) - grip.at
+    return (mode === 'move' ? moveSpan(base, base.start + delta, range(), onlyDay) : resizeSpan(base, mode, base[mode] + delta, range())) ?? base
+  }
+  const follow = () => { if (grip?.active && !grip.cancelled) preview.value = { key: grip.key, ...spanNow() } }
+  function autoScroll() {
+    const el = scroller.value, rect = el.getBoundingClientRect()
+    const step = grip.y < rect.top + EDGE ? -SPEED : grip.y > rect.bottom - EDGE ? SPEED : 0
+    if (!step) return
+    el.scrollTop += step
+    follow()
+  }
+  function take(key, mode, point) {
+    const info = find(key)
+    if (!info?.handles?.[mode]) return null
+    return { key, mode, plan: info.plan, base: { start: info.start, end: info.end }, onlyDay: info.onlyDay, x: point.clientX, y: point.clientY, y0: point.clientY, at: minuteAt(point.clientY), active: false, cancelled: false }
+  }
+  function activate() { grip.active = true; scrolling = setInterval(autoScroll, 16); follow() }
+  function halt() { clearInterval(scrolling); preview.value = null }
+  /** 저장 없이 끝낸다 */
+  function cancel() {
+    if (!grip) return
+    if (grip.active) ignoreClick()
+    for (const [name, run] of Object.entries(WINDOW)) window.removeEventListener(name, run, true)
+    halt()
+    grip = null
+  }
+  function release(point) {
+    if (!grip) return
+    const { active, cancelled, plan, base } = grip
+    let span = null
+    if (active && !cancelled) {
+      grip.y = point.clientY
+      // 제자리(4px 미만)에 놓으면 칸 밖의 시각도 그대로 둔다
+      const height = body.value.getBoundingClientRect().height, { from, to } = range()
+      if (Math.abs(minuteAt(grip.y) - grip.at) * height / (to - from) >= GRAB) span = spanNow()
+    }
+    cancel()
+    if (span && (span.start !== base.start || span.end !== base.end)) drop(plan, span)
+  }
+
+  const WINDOW = {
+    pointermove(event) {
+      if (!grip || grip.cancelled) return
+      grip.y = event.clientY
+      if (!grip.active) {
+        if (Math.hypot(event.clientX - grip.x, event.clientY - grip.y0) >= GRAB) activate()
+        return
+      }
+      event.preventDefault()
+      follow()
+    },
+    pointerup: release,
+    pointercancel: cancel,
+    // 누른 채로 취소하면 놓을 때의 click까지 버려야 해서 놓을 때까지 남겨 둔다
+    keydown(event) {
+      if (event.key !== 'Escape' || !grip?.active) return
+      event.preventDefault()
+      event.stopPropagation()
+      grip.cancelled = true
+      halt()
+    },
+  }
+
+  /** 마우스·펜으로 블록(mode 'move')이나 손잡이('start'·'end')를 누른다. 터치는 길게 누르기가 맡는다 */
+  function grab(event, key, mode) {
+    if (grip || event.pointerType === 'touch' || event.button) return
+    ignoring = false
+    grip = take(key, mode, event)
+    if (grip) for (const [name, run] of Object.entries(WINDOW)) window.addEventListener(name, run, true)
+  }
 
   function touchstart(event) {
-    if (event.touches.length >= 2) pinch = { distance: apart(event.touches) }
+    if (event.touches.length >= 2) { cancel(); pinch = { distance: apart(event.touches) } }
   }
   function touchmove(event) {
     if (!pinch || event.touches.length < 2) return
@@ -21,22 +107,27 @@ export function useTimelineGestures({ scroller, zoomBy }) {
     if (!pinch) return
     // 핀치를 마친 손가락이 누름이 되지 않게 한다
     event.preventDefault?.()
-    if (!event.touches.length) pinch = null
+    if (!event.touches.length) { pinch = null; ignoreClick() }
   }
   // 트랙패드 핀치도 Ctrl+휠로 온다. 이어지는 휠은 200ms에 한 단계다
   function wheel(event) {
     if (!event.ctrlKey) return
     event.preventDefault()
-    if (!event.deltaY || event.timeStamp - wheeled < 200) return
+    if (grip?.active || !event.deltaY || event.timeStamp - wheeled < 200) return
     wheeled = event.timeStamp
     zoomBy(event.deltaY < 0 ? 1 : -1, event.clientY)
   }
 
-  const LISTEN = { touchstart, touchmove, touchend, touchcancel: touchend, wheel }
+  const BOX = { touchstart, touchmove, touchend, touchcancel: touchend, wheel, scroll: follow }
   let box = null
   onMounted(() => {
     box = scroller.value
-    for (const [name, run] of Object.entries(LISTEN)) box.addEventListener(name, run, { passive: false })
+    for (const [name, run] of Object.entries(BOX)) box.addEventListener(name, run, { passive: false })
   })
-  onBeforeUnmount(() => { for (const [name, run] of Object.entries(LISTEN)) box?.removeEventListener(name, run) })
+  onBeforeUnmount(() => {
+    cancel()
+    for (const [name, run] of Object.entries(BOX)) box?.removeEventListener(name, run)
+  })
+
+  return { preview, grab, cancel, ignores: () => ignoring }
 }

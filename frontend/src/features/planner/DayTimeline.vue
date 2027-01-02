@@ -18,7 +18,7 @@ import { tbConfirm } from '../../design-system/components/tbConfirm.js'
 import PlanSheet from './PlanSheet.vue'
 import { createTimelineSaver } from './timelineSave.mjs'
 import { useTimelineGestures } from './timelineGestures.mjs'
-import { cellSeed, dragHandles, isRecurring, newPlanSeed, toMinutes } from './timelineEdit.mjs'
+import { cellSeed, dragHandles, fromMinutes, isRecurring, newPlanSeed, toMinutes } from './timelineEdit.mjs'
 
 const props = defineProps({
   date: { type: String, required: true },
@@ -132,7 +132,8 @@ const saving = reactive(new Map())
 const openKey = ref(''), held = ref(null), sheetError = ref(null), notice = ref(null), toast = ref(null)
 function pendingOn(rowKey, row) {
   const entry = [...saving.values()].find((value) => value.key === rowKey)
-  return entry ? { ...row, ...entry.next, busy: true } : row
+  // 계획 블록의 날짜 칸은 date다
+  return entry ? { ...row, ...entry.next, date: entry.next.startDate ?? row.date, busy: true } : row
 }
 const editable = (p) => !!dragHandles({ demo: p.demo, startDate: p.startDate, endDate: p.endDate, start: toMinutes(p.startDate, p.startDate, p.startTime), end: toMinutes(p.startDate, p.endDate, p.endTime) }, { from: 0, to: 1440 })
 const plans = computed(() => {
@@ -182,15 +183,20 @@ async function keep(target, next, job) {
   if (result.status === 'saved') {
     const closedSheet = openKey.value === key
     if (closedSheet) closeSheet()
-    const message = owner ? tr('{title}: {date} {from}–{to}로 바꿨어요', { title, date: target.startDate, from: next.startTime, to: next.endTime }) : tr('이 브라우저에 저장했어요')
-    toast.value = { lock, message, undo: result.undo && (() => keep({ ...target, startTime: next.startTime, endTime: next.endTime }, { startTime, endTime }, result.undo)) }
+    const day = next.startDate ?? target.startDate
+    const message = owner ? tr('{title}: {date} {from}–{to}로 바꿨어요', { title, date: day, from: next.startTime, to: next.endTime }) : tr('이 브라우저에 저장했어요')
+    // 날짜를 옮긴 저장(끌기)은 되돌릴 때 날짜도 돌린다
+    const back = { ...(next.startDate && { startDate: target.startDate, endDate: target.endDate }), startTime, endTime }
+    toast.value = { lock, message, undo: result.undo && (() => keep({ ...target, startDate: day, endDate: next.endDate ?? target.endDate, startTime: next.startTime, endTime: next.endTime }, back, result.undo)) }
     // 날짜를 옮겨 보고 있으면 포커스를 건드리지 않는다
     if (props.date !== date || openKey.value) return
     await nextTick()
     // 그사이 다른 곳에 치고 있으면 포커스를 가져오지 않는다. 이 저장이 시트를 닫았거나 body·타임라인 안일 때만 옮긴다
     const at = document.activeElement
     if (!closedSheet && at && at !== document.body && !(root.value?.contains(at) && !at.closest?.('.tb-toast'))) return
-    ;(root.value?.querySelector(`[data-key="${key}"]`) ?? scroller.value)?.focus()
+    // 날짜가 바뀌면 일정의 키도 바뀌므로 원본 ID로 지금 키를 찾는다
+    const shown = [...plans.value.values()].find((p) => p.id === target.id)?.key ?? key
+    ;(root.value?.querySelector(`[data-key="${shown}"]`) ?? scroller.value)?.focus()
     return
   }
   const said = result.status === 'invalid' ? result.message : FAILURE[result.status]
@@ -203,6 +209,50 @@ async function keep(target, next, job) {
   else notice.value = { ...shown, text: title + ' (' + target.startDate + '): ' + text }
 }
 const savePlan = (next) => { const target = plan.value; return keep(target, next, () => saver.save(target.target, next)) }
+// 끌기(DEC-376). 좌표는 화면 날짜 0시부터의 분이다
+const viewRange = () => ({ from: viewStartMin.value, to: viewStartMin.value + viewSpanMin.value })
+const minutes = (date, time) => toMinutes(props.date, date, time)
+function dragInfo(key) {
+  const p = plans.value.get(key)
+  if (!p) return null
+  const start = minutes(p.startDate, p.startTime), end = minutes(p.endDate, p.endTime)
+  const pending = saving.has(p.lock) || (p.kind === 'event' && eventStore.isPending({ id: p.target.id }))
+  const handles = dragHandles({ demo: p.demo, startDate: p.startDate, endDate: p.endDate, start, end, pending, loading: props.loading }, viewRange())
+  // 반복 일정의 회차는 자기 날짜를 벗어나지 않는다
+  return { plan: p, start, end, handles, onlyDay: p.recurring ? Math.floor(start / 1440) : undefined }
+}
+function drop(held, span) {
+  const info = dragInfo(held.key)
+  // 끄는 동안 다른 곳의 변경을 읽어 왔으면 그 값을 두고 저장하지 않는다
+  if (!info?.handles || info.plan.startDate !== held.startDate || info.plan.startTime !== held.startTime || info.plan.endTime !== held.endTime) return
+  const from = fromMinutes(props.date, span.start), to = fromMinutes(props.date, span.end)
+  const next = info.plan.recurring ? { startTime: from.time, endTime: to.time } : { startDate: from.date, startTime: from.time, endDate: to.date, endTime: to.time }
+  return keep(info.plan, next, () => saver.save(info.plan.target, next))
+}
+const body = ref(null)
+const scroller = ref(null)
+const { preview, grab, cancel: cancelDrag, ignores } = useTimelineGestures({ scroller, body, range: viewRange, find: dragInfo, drop, zoomBy })
+watch(() => [props.date, props.loading, props.fullDay, session.userId], cancelDrag)
+/** 블록마다 끌 수 있는 것. 손잡이는 보이는 높이가 24px 이상일 때만 둔다 */
+const handles = computed(() => new Map(items.value.flatMap((item) => {
+  const info = dragInfo(item.key)
+  if (!info?.handles) return []
+  const { from, to } = viewRange(), tall = ((Math.min(info.end, to) - Math.max(info.start, from)) / 60) * zoom.value >= 24
+  return [[item.key, { move: info.handles.move, start: tall && info.handles.start, end: tall && info.handles.end }]]
+})))
+/** 끄는 블록은 새 자리에 그린다. 목록 순서는 그대로라 끄는 요소가 옮겨지지 않는다 */
+function styleOf(item) {
+  const at = preview.value
+  if (at?.key !== item.key) return item.style
+  const { from, to } = viewRange(), start = Math.max(at.start, from)
+  return { ...item.style, '--tl-start': ((start - from) / (to - from)) * 100 + '%', '--tl-span': ((Math.min(at.end, to) - start) / (to - from)) * 100 + '%', '--tl-z': 100 }
+}
+const previewText = computed(() => preview.value && fromMinutes(props.date, preview.value.start).time + '–' + fromMinutes(props.date, preview.value.end).time)
+function press(event, item) {
+  if (ignores()) return
+  if (item.link) openRecord(event, item.record)
+  else openPlan(item.key)
+}
 function undo() {
   const run = toast.value?.undo
   toast.value = null
@@ -262,10 +312,9 @@ async function zoomBy(step, clientY) {
 
 // 타임라인에서 만드는 일정(DEC-378). stay는 저장 뒤 이 화면에 남으라는 표시다
 const addAt = (seed) => openPostComposer('일정', '', { ...seed, stay: true })
-const body = ref(null)
 /** 계획 줄의 빈 곳만 반응한다. 모두 보기의 오른쪽 절반은 실제 줄이다 */
 function emptyPress(event) {
-  if (props.loading || !showPlan.value || event.target.closest?.('.tl-item')) return
+  if (ignores() || props.loading || !showPlan.value || event.target.closest?.('.tl-item')) return
   const rect = body.value.getBoundingClientRect()
   if (props.filter === 'all' && event.clientX - rect.left >= rect.width / 2) return
   const minute = viewStartMin.value + ((event.clientY - rect.top) / rect.height) * viewSpanMin.value
@@ -273,8 +322,6 @@ function emptyPress(event) {
 }
 
 // 처음 열 때와 날짜를 바꿀 때 지금선이 보이는 높이의 1/3 지점에 오게 안쪽을 스크롤한다(매분 옮기지 않는다)
-const scroller = ref(null)
-useTimelineGestures({ scroller, zoomBy })
 async function scrollToNow() {
   await nextTick()
   const el = scroller.value
@@ -303,10 +350,13 @@ watch(() => [props.date, props.fullDay], scrollToNow)
         <div class="tl-hours" aria-hidden="true"><small v-for="h in hourLabels" :key="h" class="tl-hour">{{ h }}:00</small></div>
         <div ref="body" class="tl-body" @click="emptyPress">
           <ol class="tl-items" :aria-label="tr('시작 시각 순 계획과 실제 기록')">
-            <li v-for="item in items" :key="item.key" :class="KIND_CLASS[item.kind]" :style="item.style" :data-grow="item.kind === 'recording' && growing ? '' : undefined" :data-cat="item.cat ? '' : undefined" @animationend="growing = false">
-              <component :is="item.link ? 'RouterLink' : 'button'" class="tl-box tl-link" :class="{ 'tl-open': !item.link }" :type="item.link ? undefined : 'button'" :to="item.link" :aria-current="undefined" :data-key="item.link ? undefined : item.key" :aria-disabled="item.busy ? 'true' : undefined" @click="item.link ? openRecord($event, item.record) : openPlan(item.key)">
+            <li v-for="item in items" :key="item.key" :class="KIND_CLASS[item.kind]" :style="styleOf(item)" :data-dragging="preview?.key === item.key ? '' : undefined" :data-grow="item.kind === 'recording' && growing ? '' : undefined" :data-cat="item.cat ? '' : undefined" @animationend="growing = false">
+              <component :is="item.link ? 'RouterLink' : 'button'" class="tl-box tl-link" :class="{ 'tl-open': !item.link }" :type="item.link ? undefined : 'button'" :to="item.link" :aria-current="undefined" :data-key="item.link ? undefined : item.key" :aria-disabled="item.busy ? 'true' : undefined" :data-drag="handles.get(item.key)?.move ? '' : undefined" @click="press($event, item)" @pointerdown="grab($event, item.key, 'move')">
                 <span class="sr-only">{{ item.label }}</span>
-                <span class="tl-text" aria-hidden="true"><small v-if="item.kind === 'block'" class="tl-tag">{{ tr('블록') }}</small><small v-if="item.kind === 'recording'" class="tl-tag">{{ recording.state === 'PAUSED' ? tr('일시정지') : tr('기록 중') }}</small><small v-if="item.demo" class="tl-tag">{{ tr('예시') }}</small><small v-if="item.busy" class="tl-tag">{{ tr('저장 중') }}</small><b>{{ item.title }}</b><small v-if="item.cat" class="tl-tag">{{ item.cat }}</small><small v-if="item.extra" class="tl-length">{{ item.extra }}</small></span>
+                <span class="tl-text" aria-hidden="true"><b v-if="preview?.key === item.key" class="tl-preview">{{ previewText }}</b><small v-if="item.kind === 'block'" class="tl-tag">{{ tr('블록') }}</small><small v-if="item.kind === 'recording'" class="tl-tag">{{ recording.state === 'PAUSED' ? tr('일시정지') : tr('기록 중') }}</small><small v-if="item.demo" class="tl-tag">{{ tr('예시') }}</small><small v-if="item.busy" class="tl-tag">{{ tr('저장 중') }}</small><b>{{ item.title }}</b><small v-if="item.cat" class="tl-tag">{{ item.cat }}</small><small v-if="item.extra" class="tl-length">{{ item.extra }}</small></span>
+                <!-- 손잡이는 포인터만의 길이다. 키보드·터치는 시트의 시각 입력을 쓴다 -->
+                <span v-if="handles.get(item.key)?.start" class="tl-handle tl-handle-start" aria-hidden="true" @pointerdown="grab($event, item.key, 'start')"></span>
+                <span v-if="handles.get(item.key)?.end" class="tl-handle tl-handle-end" aria-hidden="true" @pointerdown="grab($event, item.key, 'end')"></span>
               </component>
             </li>
           </ol>
@@ -361,7 +411,13 @@ watch(() => [props.date, props.fullDay], scrollToNow)
 /* 링크·버튼이 블록을 가득 채운다. 포커스 선은 잘리지 않게 안쪽에, 잉크 채움 위에서도 보이게 글자색으로 그린다 */
 .tl-box { flex: 1 1 auto; min-width: 0; padding: var(--sp-2) var(--sp-8); color: inherit; text-decoration: none; }
 .tl-item:focus-within { z-index: 103; }
-.tl-open { display: flex; flex-direction: column; align-items: flex-start; width: 100%; line-height: inherit; text-align: left; }
+.tl-open { position: relative; display: flex; flex-direction: column; align-items: flex-start; width: 100%; line-height: inherit; text-align: left; }
+.tl-open[data-drag] { cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tl-item[data-dragging] .tl-open { cursor: grabbing; }
+.tl-handle { position: absolute; left: 0; right: 0; height: var(--sp-8); cursor: ns-resize; }
+.tl-handle-start { top: 0; }
+.tl-handle-end { bottom: 0; }
+.tl-preview { font-variant-numeric: tabular-nums; }
 .tl-link:focus { outline: 2px solid currentColor; outline-offset: calc(var(--sp-2) * -1); border-radius: var(--r-4); }
 .tl-link:focus:not(:focus-visible) { outline: none; }
 [data-pointer="mouse"] .tl-link:focus { outline: none; }

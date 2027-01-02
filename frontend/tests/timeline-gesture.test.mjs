@@ -74,7 +74,7 @@ async function drag(el, from, to, { release = true } = {}) {
   await nextTick()
   if (release) { windowOn.pointerup?.(ev({ clientY: to })); await settle() }
 }
-const times = () => sent.map((body) => [body.date, body.startTime, body.endTime])
+const times = () => sent.map((body) => [body.date, body.startTime.slice(0, 5), body.endTime.slice(0, 5)])
 
 test('확대는 기본 64이고 모르는 저장값도 64다. 끝 단계 버튼은 비활성이고 고른 단계는 기기에 남는다', async () => {
   localStorage.setItem(ZOOM_KEY, '77')
@@ -158,4 +158,107 @@ test('Tab 순서는 축소·확대, "계획 추가", 타임라인 상자다', as
   const at = ['aria-label="타임라인 축소"', 'aria-label="타임라인 확대"', '계획 추가', 'class="tl-scroll"', 'data-key="b:7"'].map((part) => html.indexOf(part))
   assert.deepEqual(at, [...at].sort((a, b) => a - b))
   assert.ok(at[0] >= 0)
+})
+
+test('끌어 옮기면 15분에 맞춰 놓을 때 한 번 저장하고, 끌고 난 click은 시트를 열지 않는다', async () => {
+  const s = await timeline()
+  const block = s.block()
+  await drag(block, Y(9, 30), Y(10, 40), { release: false })
+  assert.match(text(s.block()), /10:15–11:15/)
+  assert.equal(sent.length, 0)
+  windowOn.pointerup(ev({ clientY: Y(10, 40) }))
+  block.on.click(ev())
+  await settle()
+  assert.deepEqual(times(), [[DAY, '10:15', '11:15']])
+  assert.equal(s.seen.sheet.open, false)
+  assert.equal(s.seen.toast.open, true)
+})
+
+test('4px 못 움직이면 저장하지 않고 누른 것으로 시트를 연다', async () => {
+  const s = await timeline()
+  await drag(s.block(), Y(9, 30), Y(9, 30) + 3)
+  s.block().on.click(ev()); await nextTick()
+  assert.deepEqual([sent.length, s.seen.sheet.open], [0, true])
+})
+
+test('Esc와 pointercancel은 저장 없이 원래 자리로 두고, 이어지는 click은 무시한다', async () => {
+  const s = await timeline()
+  const place = () => s.byClass('tl-item').style['--tl-start']
+  const before = place()
+  await drag(s.block(), Y(9, 30), Y(12), { release: false })
+  assert.notEqual(place(), before)
+  const key = ev({ key: 'Escape' })
+  windowOn.keydown(key); await nextTick()
+  assert.deepEqual([place(), key.prevented], [before, true])
+  windowOn.pointermove(ev({ clientY: Y(13) }))
+  windowOn.pointerup(ev({ clientY: Y(13) }))
+  s.block().on.click(ev())
+  await settle()
+  assert.deepEqual([sent.length, s.seen.sheet.open, place()], [0, false, before])
+
+  await drag(s.block(), Y(9, 30), Y(12), { release: false })
+  windowOn.pointercancel(ev()); await settle()
+  assert.deepEqual([sent.length, place()], [0, before])
+})
+
+test('손잡이는 그 끝만 움직이고 최소 15분이다', async () => {
+  const s = await timeline()
+  await drag(s.handle('end'), Y(10), Y(10, 30))
+  assert.deepEqual(times(), [[DAY, '09:00', '10:30']])
+  sent.length = 0
+  await drag(s.handle('start'), Y(9), Y(12))
+  assert.deepEqual(times(), [[DAY, '09:45', '10:00']])
+})
+
+test('높이 24px 미만과 실제 기록에는 손잡이가 없다', async () => {
+  const s = await timeline({ blocks: [shownBlock({ endTime: '09:15:00' })], records: [{ id: 'r', title: '기록', startedAt: DAY + 'T01:00:00Z', endedAt: DAY + 'T03:00:00Z', pauses: [] }] })
+  assert.equal(s.handle('start'), undefined)
+  s.click('plus'); await nextTick()
+  assert.ok(s.handle('start'), '96px이면 15분이 24px이다')
+  assert.equal(all(view.root).filter((el) => String(el.class).includes('tl-handle-start')).length, 1)
+})
+
+test('불러오는 중에는 끌 수 없다', async () => {
+  const s = await timeline({ loading: true })
+  assert.equal(s.handle('end'), undefined)
+  await drag(s.block(), Y(9, 30), Y(12))
+  assert.equal(sent.length, 0)
+})
+
+test('보이는 시간에서 잘린 블록은 옮기지 못하고 보이는 끝만 조절한다', async () => {
+  const s = await timeline({ fullDay: false, blocks: [shownBlock({ startTime: '07:00:00', endTime: '09:00:00' })] })
+  assert.equal(s.handle('start'), undefined)
+  const y = (hour) => (hour - 8) * 64
+  await drag(s.block(), y(8.5), y(11))
+  assert.equal(sent.length, 0)
+  await drag(s.handle('end'), y(9), y(10))
+  assert.deepEqual(times(), [[DAY, '07:00', '10:00']])
+})
+
+test('하루 시작이 4시면 자정 너머로 옮긴 블록은 다음 날짜로 저장하고, 되돌리면 날짜까지 돌아온다', async () => {
+  const { dayBoundary } = await load('features/records/dayBoundary.mjs')
+  dayBoundary.state.startHour = 4
+  try {
+    const s = await timeline({ blocks: [shownBlock({ startTime: '22:00:00', endTime: '23:00:00' })] })
+    const y = (hour) => (hour - 4) * 64
+    await drag(s.block(), y(22), y(25))
+    assert.deepEqual(times(), [[NEXT, '01:00', '02:00']])
+    assert.match(s.seen.toast.message, /2026-12-19 01:00–02:00/)
+    await s.seen.toast.onAction(); await settle()
+    assert.deepEqual(times().at(-1), [DAY, '22:00', '23:00'])
+    assert.match(s.seen.toast.message, /2026-12-18 22:00–23:00/)
+  } finally { dayBoundary.state.startHour = 0 }
+})
+
+test('상자 아래 32px에 닿으면 스크롤하고 블록도 따라간다', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const s = await timeline()
+  s.scroller.getBoundingClientRect = () => ({ top: 0, bottom: 700, left: 0, width: 400, height: 700 })
+  await drag(s.block(), Y(9, 30), 690, { release: false })
+  t.mock.timers.tick(160)
+  await nextTick()
+  assert.ok(s.scroller.scrollTop > 0)
+  windowOn.pointerup(ev({ clientY: 690 })); await settle()
+  assert.equal(sent.length, 1)
+  assert.ok(sent[0].startTime > '10:15', sent[0].startTime)
 })
