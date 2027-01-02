@@ -1,11 +1,11 @@
-// 업무일지 텍스트 가져오기의 디코드·해석(가져오기 설계 6·7·9절). 화면과 계정을 모르는 순수 함수다.
+// 업무일지 텍스트 가져오기의 디코드·해석·비교·합치기·요청 만들기(가져오기 설계 6·7·9절). 화면과 계정을 모르는 순수 함수다.
 import { cents, norm, summarize, workedItems } from './workSummary.mjs'
 import { isSecretLine } from './secrets.mjs'
 import { uuid } from '../../utils/uuid.mjs'
 
 const MAX_BYTES = 2 * 1024 * 1024, MAX_CHARS = 1_000_000, MAX_LINES = 20_000, MAX_DAYS = 800
 /** 서버(FeatureInput·WorkLogService·nginx) 상한과 같다. */
-const MAX_ITEMS = 50, MAX_DETAILS = 50, MAX_LINE = 500, MAX_TEXT = 200, MAX_DAY_BYTES = 131072
+const MAX_ITEMS = 50, MAX_DETAILS = 50, MAX_LINE = 500, MAX_TEXT = 200, MAX_DAY_BYTES = 131072, MAX_BODY_BYTES = 11 * 1024 * 1024, RANGE_DAYS = 400
 const TOO_BIG = '2MiB, 2만 줄까지 읽어요. 나눠서 가져와 주세요.', TOO_MANY_DAYS = '한 번에 800일까지예요.', NOT_TEXT = '텍스트 파일이 아니에요.'
 
 const HEAD_REPORT = /^ ?\[\s*업무\s*보고\s+(?:(\d{4})\.\s*)?(\d{1,2})\.\s*(\d{1,2})\.?\s*(?:\(\s*([일월화수목금토])(?:요일)?\s*\))?\s*\]/
@@ -24,6 +24,7 @@ const spaced = (value) => String(value ?? '').normalize('NFC').trim().replace(/\
 /** 프로젝트 이름과 항목 제목을 견줄 때 쓴다. 공백을 정리하고 대소문자를 보지 않는다. */
 export const nameKey = (value) => spaced(value).toLowerCase()
 const bytes = (value) => new TextEncoder().encode(JSON.stringify(value)).length
+const dayNumber = (date) => Date.parse(`${date}T00:00:00Z`) / 86_400_000
 
 /** encoding을 주지 않으면 BOM, UTF-8, CP949 순으로 읽는다. 돌려주는 값은 { text, encoding } 또는 { error }다. */
 export function decodeText(input, encoding) {
@@ -190,7 +191,8 @@ function mergeItems(base, incoming) {
 const countedProjects = (items) => [...new Set(workedItems({ items }).map((item) => item.projectId).filter(Boolean))]
 
 /** 일반 저장(toLog)이 남기는 모양으로 맞춘다. 공수로 세는 프로젝트·하위 구분의 값만 두고 그 순서를 따른다. */
-function settle({ startTime = '', endTime = '', items, shares = [], features = [] }) {
+function settle({ startTime = '', endTime = '', items, shares, features }) {
+  shares ||= []; features ||= []
   const counted = countedProjects(items)
   const subsOf = (projectId) => new Set(workedItems({ items }).filter((item) => item.projectId === projectId).map((item) => norm(item.sub)))
   const log = {
@@ -276,3 +278,81 @@ export function buildDay(day, { projectOf, capacity, includeSecrets = false, new
   return { log, secretCount: found.size, unmatched: [...unmatched], dropped, conflict, mismatch, over: tooBig, overLine: tooBig ? long?.line ?? day.line : 0 }
 }
 
+/** 하루 공수: 적은 값, 없으면 프로젝트가 하나일 때의 자동 계산. 정해지지 않으면 null이다. */
+function effective(log, capacity) {
+  const counted = countedProjects(log.items ?? [])
+  const shares = (log.shares ?? []).filter((share) => counted.includes(share.projectId))
+  if (shares.length) return new Map(shares.map((share) => [share.projectId, cents(share.md)]))
+  return counted.length === 1 && capacity > 0 ? new Map([[counted[0], cents(capacity)]]) : null
+}
+
+/** 바꾸면 사라지는 것. 항목은 ID로, 세부는 공백을 정리한 글로 본다. */
+function lostBy(existing, replaced) {
+  const kept = new Map(replaced.items.map((item) => [item.id, item]))
+  const lost = { items: [], details: [], status: [], features: [], shares: [] }
+  for (const item of existing.items ?? []) {
+    const next = kept.get(item.id)
+    if (!next) { lost.items.push(item); continue }
+    const lines = new Set(next.details.map(spaced))
+    for (const line of item.details ?? []) if (!lines.has(spaced(line))) lost.details.push({ title: item.title, line })
+    if (item.status !== next.status) lost.status.push({ title: item.title, from: item.status, to: next.status })
+  }
+  lost.features = (existing.features ?? []).filter((row) => !(replaced.features ?? []).some((one) => one.projectId === row.projectId && norm(one.sub) === norm(row.sub)))
+  lost.shares = (existing.shares ?? []).filter((share) => !replaced.shares.some((one) => one.projectId === share.projectId && cents(one.md) === cents(share.md)))
+  return lost
+}
+
+/**
+ * 계정의 일지(없으면 null)와 가져온 일지를 견준다. incoming은 buildDay의 log다.
+ * kind는 new·same·added·different, choice는 처음 선택(merge·keep, 다름은 null)이다. merged와 replaced가 선택별 저장 내용이다.
+ */
+export function mergeDay(existing, incoming, { date, capacity }) {
+  if (!existing) return { kind: 'new', choice: 'merge', diffs: [], merged: incoming, replaced: incoming, lost: null, over: { merge: over(date, incoming), replace: over(date, incoming) }, needsSplit: false }
+  const before = linesByKey(existing.items ?? []), after = linesByKey(incoming.items)
+  const missing = (from, to) => [...from].some(([key, lines]) => !to.has(key) || [...lines].some((line) => !to.get(key).has(line)))
+  const added = missing(after, before), extra = missing(before, after)
+  const was = new Map((existing.items ?? []).map((item) => [itemKey(item), item]))
+  const diffs = []
+  if (incoming.items.some((item) => was.has(itemKey(item)) && was.get(itemKey(item)).status !== item.status)) diffs.push('status')
+  const mine = effective(existing, capacity), theirs = effective(incoming, capacity)
+  if (mine && theirs && (mine.size !== theirs.size || [...mine].some(([id, value]) => theirs.get(id) !== value))) diffs.push('shares')
+  // '나누기 필요'인 날에 값이 생기면 늘어난 것이다
+  const gained = !mine && incoming.shares.length > 0
+  const kind = diffs.length || (added && extra) ? 'different' : added || gained ? 'added' : 'same'
+
+  const merged = settle({ ...existing, items: mergeItems(existing.items ?? [], incoming.items), shares: existing.shares?.length ? existing.shares : incoming.shares })
+  const used = new Set(), matched = new Set()
+  const items = incoming.items.map((item) => {
+    const old = (existing.items ?? []).find((one) => !used.has(one.id) && itemKey(one) === itemKey(item))
+    if (!old) return item
+    used.add(old.id)
+    matched.add(JSON.stringify([item.projectId, norm(item.sub)]))
+    return { ...item, id: old.id, excluded: old.excluded === true }
+  })
+  const replaced = settle({
+    startTime: existing.startTime, endTime: existing.endTime, items, shares: collapse(items, incoming.shares.filter((share) => countedProjects(items).includes(share.projectId)), capacity),
+    features: (existing.features ?? []).filter((row) => matched.has(JSON.stringify([row.projectId, norm(row.sub)]))),
+  })
+  return {
+    kind, choice: { same: 'keep', added: 'merge', different: null }[kind], diffs, merged, replaced, lost: lostBy(existing, replaced),
+    over: { merge: over(date, merged), replace: over(date, replaced) },
+    needsSplit: capacity > 0 && merged.shares.length === 0 && countedProjects(merged.items).length > 1,
+  }
+}
+
+/** GET /api/work/days로 읽을 구간. 날짜가 있는 곳만 400일 이하로 나눈다. */
+export function ranges(dates) {
+  const out = []
+  for (const date of [...dates].sort()) {
+    const last = out[out.length - 1]
+    if (last && dayNumber(date) - dayNumber(last.from) < RANGE_DAYS) last.to = date
+    else out.push({ from: date, to: date })
+  }
+  return out
+}
+
+/** POST /api/work/imports 본문. entries는 쓰기로 고른 날의 { date, existing, log }다. tooLarge면 보내지 않는다. */
+export function buildRequest(entries) {
+  const body = { days: entries.map(({ date, existing, log }) => ({ date, ...(existing ? { version: existing.version } : {}), log: settle(log) })) }
+  return { body, tooLarge: bytes(body) > MAX_BODY_BYTES }
+}

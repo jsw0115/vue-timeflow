@@ -1,7 +1,8 @@
 // 업무일지 가져오기의 디코드·해석·공수·비밀번호 줄 처리와 비교·합치기·요청 만들기를 검증한다.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildDay, capacities, decodeText, parseImport } from '../src/features/work/importText.mjs'
+import { buildDay, buildRequest, capacities, decodeText, mergeDay, parseImport, ranges } from '../src/features/work/importText.mjs'
+import { toDraft, toLog } from '../src/components/worklog/logEditor.mjs'
 
 const opts = { year: 2027, today: '2027-05-01' }
 const parse = (text, extra) => parseImport(text, { ...opts, ...extra })
@@ -178,4 +179,98 @@ test('비밀번호로 보이는 줄은 기본으로 빼고 켜면 넣는다', ()
 test('하루 몫은 휴가·공휴일·주말로 센다', () => {
   const map = capacities([{ from: '2027-03-01', to: '2027-03-06', holidays: [{ date: '2027-03-01' }], leaves: [{ type: '반차', startDate: '2027-03-02', owner: '나' }] }])
   assert.deepEqual(['01', '02', '03', '06'].map((day) => map.get('2027-03-' + day)), [0, 0.5, 1, 0])
+})
+
+const DATE = '2027-03-17'
+const built = (body, head = '') => first(`${DATE} ${head}\n${body}`).log
+const stored = (log, version = 1) => ({ id: DATE, date: DATE, version, createdAt: 'c', updatedAt: 'u', ...log })
+const compare = (existing, incoming) => mergeDay(existing, incoming, { date: DATE, capacity: 1 })
+/** 저장한 일지를 편집기에서 다시 저장해도 그대로여야 한다. */
+const stable = (log) => assert.deepEqual(toLog(toDraft(log, DATE)), { date: DATE, ...log })
+const BASE = '[A]\n(설정)\n- 알림\n   . 기본값 저장'
+
+test('새 날·같음·늘어남·다름과 처음 선택', () => {
+  const base = built(BASE)
+  const fresh = compare(null, base)
+  assert.deepEqual([fresh.kind, fresh.choice, fresh.merged], ['new', 'merge', base])
+  const same = compare(stored(base), built('[A]\n(설정)\n-  알림\n   . 기본값  저장'))
+  assert.deepEqual([same.kind, same.choice], ['same', 'keep'])
+  const added = compare(stored(base), built(BASE + '\n   . 둘째\n- 새 항목'))
+  assert.deepEqual([added.kind, added.choice], ['added', 'merge'])
+  assert.deepEqual(added.merged.items.map((item) => [item.title, item.details]), [['알림', ['기본값 저장', '둘째']], ['새 항목', []]])
+  assert.equal(added.merged.items[0].id, base.items[0].id)
+  const different = compare(stored(base), built('[A]\n(설정)\n- 알림\n   . 다른 줄'))
+  assert.deepEqual([different.kind, different.choice], ['different', null])
+  assert.deepEqual(different.merged.items[0].details, ['기본값 저장', '다른 줄'])
+  assert.deepEqual(different.replaced.items[0].details, ['다른 줄'])
+  assert.deepEqual(different.lost.details, [{ title: '알림', line: '기본값 저장' }])
+  for (const log of [fresh.merged, added.merged, different.merged, different.replaced]) stable(log)
+})
+
+test('가져온 것이 기존의 일부면 같음이고 같은 파일의 중복 날짜도 다시 가져오면 같음이다', () => {
+  assert.equal(compare(stored(built(BASE + '\n- 더 있음')), built(BASE)).kind, 'same')
+  const text = `${DATE} A 0.5\n- 가\n${DATE}\n- 가\n- 나`
+  assert.equal(compare(stored(first(text).log), first(text).log).kind, 'same')
+})
+
+test('상태·공수 차이와 선택별 결과', () => {
+  const existing = stored({ ...built('[A]\n- 가\n[B]\n- 나', 'A 0.5, B 0.5'), startTime: '09:00', endTime: '18:00' })
+  existing.items[0] = { ...existing.items[0], excluded: false, status: 'done' }
+  const result = compare(existing, built('[A]\n- 가 진행 중\n[B]\n- 나', 'A 0.25, B 0.75'))
+  assert.deepEqual([result.kind, result.diffs], ['different', ['status', 'shares']])
+  assert.deepEqual([result.merged.items[0].status, result.merged.shares.map((share) => share.md), result.merged.startTime], ['done', [0.5, 0.5], '09:00'])
+  assert.deepEqual([result.replaced.items[0].status, result.replaced.shares.map((share) => share.md), result.replaced.endTime], ['doing', [0.25, 0.75], '18:00'])
+  assert.deepEqual(result.lost.status, [{ title: '가', from: 'done', to: 'doing' }])
+  assert.equal(result.lost.shares.length, 2)
+  assert.equal(compare(existing, built('[A]\n- 가\n[B]\n- 나')).kind, 'same') // 가져온 공수가 정해지지 않으면 차이가 아니다
+  stable(result.merged); stable(result.replaced)
+})
+
+test('나누기 필요인 날에 값이 생기면 늘어남이고, 프로젝트가 늘면 나누기를 알린다', () => {
+  const both = '[A]\n- 가\n[B]\n- 나'
+  const filled = compare(stored(built(both)), built(both, 'A 0.5, B 0.5'))
+  assert.deepEqual([filled.kind, filled.merged.shares.map((share) => share.md)], ['added', [0.5, 0.5]])
+  const grown = compare(stored(built('[A]\n- 가')), built(both))
+  assert.deepEqual([grown.kind, grown.needsSplit, grown.merged.shares], ['added', true, []])
+  stable(filled.merged); stable(grown.merged)
+})
+
+test('바꾸기는 일치하는 항목의 ID·보고 제외와 남는 기능별 공수를 지키고 비밀번호 줄도 사라지는 목록에 넣는다', () => {
+  const base = built('[A]\n(화면)\n- 가\n(서버)\n- 나\n- 다')
+  const existing = stored({ ...base, items: base.items.map((item) => item.title === '다' ? { ...item, excluded: true } : { ...item, details: item.title === '가' ? ['비밀번호 : Zxcv!9876'] : [] }), features: [{ projectId: 'p-A', sub: '화면', md: 0.5 }, { projectId: 'p-A', sub: '서버', md: 0.5 }] })
+  const result = compare(existing, built('[A]\n(화면)\n- 가\n(서버)\n- 다\n- 라'))
+  assert.deepEqual(result.replaced.items.map((item) => [item.title, item.excluded]), [['가', false], ['다', true], ['라', false]])
+  assert.equal(result.replaced.items[1].id, existing.items[2].id)
+  assert.deepEqual(result.replaced.features, [{ projectId: 'p-A', sub: '화면', md: 0.5 }, { projectId: 'p-A', sub: '서버', md: 0.5 }])
+  assert.deepEqual(result.lost.items.map((item) => item.title), ['나'])
+  assert.deepEqual(result.lost.details, [{ title: '가', line: '비밀번호 : Zxcv!9876' }])
+  assert.deepEqual(result.merged.items[0].details, ['비밀번호 : Zxcv!9876'])
+  stable(result.replaced); stable(result.merged)
+})
+
+test('하루 한도(항목·세부·길이·128 KiB)를 넘으면 알린다', () => {
+  const lines = (count, text) => Array.from({ length: count }, (_, i) => `- 항목 ${i}\n   . ${text}`).join('\n')
+  assert.equal(first(`${DATE}\n${lines(50, '짧게')}`).over, false)
+  assert.equal(first(`${DATE}\n${lines(51, '짧게')}`).over, true)
+  const long = first(`${DATE}\n- 가\n- ${'가'.repeat(201)}`)
+  assert.deepEqual([long.over, long.overLine], [true, 3])
+  const big = first(`${DATE}\n` + Array.from({ length: 45 }, (_, i) => `- 항목 ${i}\n   . ${'가'.repeat(500)}\n   . ${'나'.repeat(500)}`).join('\n'))
+  assert.equal(big.over, true)
+  const half = (mark) => built(Array.from({ length: 30 }, (_, i) => `- ${mark} ${i}`).join('\n'))
+  const merged = compare(stored(half('앞')), half('뒤'))
+  assert.deepEqual(merged.over, { merge: true, replace: false })
+})
+
+test('조회 구간은 날짜가 있는 곳만 400일 이하로 나눈다', () => {
+  assert.deepEqual(ranges(['2027-03-01', '2026-01-01', '2027-02-04', '2027-02-05']), [{ from: '2026-01-01', to: '2027-02-04' }, { from: '2027-02-05', to: '2027-03-01' }])
+  assert.deepEqual(ranges([]), [])
+})
+
+test('요청에는 서버가 아는 칸만 담고 11 MiB를 넘으면 알린다', () => {
+  const log = built('[A]\n- 가')
+  const { body, tooLarge } = buildRequest([{ date: DATE, existing: null, log }, { date: '2027-03-18', existing: stored(log, 7), log: { ...stored(log), items: [{ ...log.items[0], extra: 1 }], shares: [{ projectId: '없음', md: 1 }] } }])
+  assert.equal(tooLarge, false)
+  assert.deepEqual(body.days, [{ date: DATE, log }, { date: '2027-03-18', version: 7, log }])
+  const heavy = { ...log, items: [{ ...log.items[0], details: ['가'.repeat(500)] }] }
+  assert.equal(buildRequest(Array.from({ length: 8000 }, () => ({ date: DATE, existing: null, log: heavy }))).tooLarge, true)
 })
