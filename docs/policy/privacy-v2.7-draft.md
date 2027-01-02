@@ -6,6 +6,11 @@
 
 아래 문구가 설명하는 기능(업무 기록의 공수 계산표·인수인계 문서, 버그 제보에 함께 보내는 정보와 첨부, 로그인 목록, 2단계 인증, 만료 때 입력 보관)은 v2.7을 싣기 전에 배포하지 않는다. 코드는 예정 판과 날짜에 따른 자동 전환을 지원하지 않으므로, 시행일에 [아래 파일](#시행일에-고칠-곳)을 한 번에 고쳐 배포한다.
 
+관리자 새 글 확인과 커뮤니티 이용 제한(경고·정지)이 들어간 `main`은 아래를 모두 마친 뒤에 배포한다.
+
+- 이 문서의 해당 문장(1·3·5절)과 [약관 제8조 문구](#약관-제8조-문구)를 화면에 싣는다.
+- 약관 제8조 변경은 회원에게 불리한 변경이므로 **시행 30일 전부터** 서비스 공지로 알린다(약관 제2조). 따라서 약관의 시행일은 공지한 날부터 30일 뒤보다 빠를 수 없다.
+
 ## 바꾸는 문장
 
 v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 갈아 끼우고, '더함'은 그 절에 새 줄을 넣는다. 화면의 본문은 한국어만 제공하며 영어는 확인용 번역이다.
@@ -29,6 +34,12 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 > 로그인할 때: 브라우저나 앱의 종류, 운영체제 종류, 로그인한 시각, 마지막 이용 시각. 로그인 목록에는 접속 IP와 브라우저가 보내는 원래 문자열을 저장하지 않습니다.
 
 > When you log in: the kind of browser or app, the kind of operating system, the login time, and the last time it was used. The login list does not store your IP address or the raw browser identification string.
+
+더함
+
+> 커뮤니티 이용을 제한할 때: 커뮤니티 이용 제한 기록(종류·사유·기간)
+
+> When community use is restricted: a community restriction record (type, reason, and period)
 
 더함
 
@@ -57,6 +68,12 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 > 로그인 목록은 그 로그인이 만료하고(마지막 이용에서 14일) 30일이 지나면 지웁니다. 로그아웃한 로그인도 같습니다.
 
 > A login list entry is deleted 30 days after that login expires (14 days after it was last used). The same applies to logins you have logged out of.
+
+더함
+
+> 커뮤니티 이용 제한 기록은 계정 자료를 지울 때까지 보관합니다.
+
+> Community restriction records are kept until your account data is deleted.
 
 더함
 
@@ -92,6 +109,12 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 > Bug report screenshots can be viewed only by operations administrators and super administrators, and each view is logged.
 
+더함
+
+> 운영자는 운영 기준을 확인하려고 커뮤니티(비공개 포함)와 선배 게시글을 볼 수 있습니다.
+
+> To check that the community rules are followed, operators can view posts in communities (including private ones) and mentor posts.
+
 ### 6. 이용자의 기기에 저장하는 정보
 
 v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더한다.
@@ -124,6 +147,14 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 
 > 2027.01.15 v2.7 — Added effort sheets and handover documents in work records, information and screenshots received with bug reports and their retention, the login list, two-factor authentication and its operation records, creating notifications from your records as a purpose, input kept on your device when a login expires, and the retention period of the login cookie
 
+## 약관 제8조 문구
+
+개인정보처리방침이 아니라 [약관](terms.md) 변경이다. 제8조에 아래 항을 더한다. 제7조의 30일 가리기는 그대로 둔다.
+
+> 커뮤니티 규칙을 어기면 운영자는 경고, 1일·7일·30일 이용 정지, 영구 정지를 할 수 있습니다. 이 제한은 계정 정지와 다르며 개인 기록 기능은 계속 쓸 수 있습니다.
+
+> If you break the community rules, the operator can warn you, restrict your community use for 1, 7, or 30 days, or restrict it permanently. This restriction is different from account suspension, and you can keep using your personal records.
+
 ## 시행일에 고칠 곳
 
 시행일을 정하고, [본문을 고치는 순서](terms.md#본문을-고치는-순서)대로 아래를 한 커밋에서 고친다.
@@ -135,6 +166,7 @@ v2.6에 tb_device 쿠키 안내가 이미 있다. 보관 기간과 속성을 더
 | `frontend/src/features/i18n/dictionary.mjs` | `v2.7 · 2027.01.15 시행`의 영어 |
 | `frontend/tests/withdrawal-view.test.mjs`, `frontend/tests/work-history.test.mjs` | v2.6을 단정하는 줄 |
 | `docs/policy/README.md` | 화면에 실은 판 |
+| `docs/policy/terms.md`, `LegalDocument.vue`의 약관 | 제8조 문구, 약관 판과 시행일(30일 전 공지 뒤) |
 
 - 시행하기 전에 서비스 공지로 알린다(처리방침 10절).
 - 이미 가입한 사람의 동의 판(`users.privacy_ver`)은 바뀌지 않는다. 다시 동의받는 화면은 없다.
