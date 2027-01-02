@@ -2,7 +2,7 @@
 
 기준 2026-10-10. 생성 명령: frontend에서 npm run docs:api. 현재 컨트롤러의 단일 문자열 매핑 형식에 한정된 생성기입니다.
 
-총 430개. 기존 지정 계약 검증 10, 서비스 연결 407, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
+총 434개. 기존 지정 계약 검증 10, 서비스 연결 411, 외부 제공자 경계 13, 미구현 stub 0, 공용 메모리 시연 0.
 
 | 상태 | 의미 |
 |---|---|
@@ -174,6 +174,10 @@ ChatController의 19개 경로는 CHAT_ENABLED=true일 때 등록됩니다. [채
 | POST | /api/events/recurring | 서비스 연결 · 검증 범위 별도 | JWT | EventController |
 | PUT | /api/events/{eventId}/following | 서비스 연결 · 검증 범위 별도 | JWT | EventController |
 | DELETE | /api/events/{eventId}/following | 서비스 연결 · 검증 범위 별도 | JWT | EventController |
+| GET | /api/focus/room | 서비스 연결 · 검증 범위 별도 | JWT | FocusRoomController |
+| GET | /api/focus/rooms/{roomId} | 서비스 연결 · 검증 범위 별도 | JWT | FocusRoomController |
+| PUT | /api/focus/rooms/{roomId} | 서비스 연결 · 검증 범위 별도 | JWT | FocusRoomController |
+| DELETE | /api/focus/rooms/{roomId} | 서비스 연결 · 검증 범위 별도 | JWT | FocusRoomController |
 | GET | /api/integrations/capabilities | 외부 제공자 경계 · 연동 대기 | JWT | IntegrationController |
 | POST | /api/insight/generate | 외부 제공자 경계 · 연동 대기 | JWT | IntegrationController |
 | POST | /api/memos/stt | 외부 제공자 경계 · 연동 대기 | JWT | IntegrationController |
