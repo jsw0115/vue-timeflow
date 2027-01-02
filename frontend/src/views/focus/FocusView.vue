@@ -1,5 +1,5 @@
 <script setup>
-// 집중 타이머 세 가지(포모도로·카운트다운·스톱워치)를 실제 기록 API로 서버 시각에 맞춰 돌리고(PR-09 2단계), 화면 공유·녹화를 제공한다.
+// 집중 타이머 세 가지(포모도로·카운트다운·스톱워치)를 실제 기록 API로 서버 시각에 맞춰 돌리고(PR-09 2단계), 같이 하기 카드와 이 기기에서만 하는 화면·캠 녹화를 둔다.
 import { tr } from '../../store/locale'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -84,7 +84,7 @@ const showConsent = ref(false)
 const videoEl = ref(null)
 const recordingAllowed = ref(false)
 
-// 공유가 시작되면 로컬 미리보기 <video>에 스트림을 연결한다
+// 미리 보기가 시작되면 로컬 <video>에 스트림을 연결한다
 watch(
   () => mediaState.sharing,
   async (sharing) => {
@@ -151,12 +151,12 @@ onBeforeUnmount(() => stopShare())
 
       <section class="card" style="margin-top: 20px">
         <div class="head">
-          <div><h3>{{ tr('화면 공유·녹화') }}</h3><p>{{ tr('동의하면 내 화면이나 캠을 세션에 올릴 수 있어요') }}</p></div>
-          <span class="badge" :class="{ ok: mediaState.sharing }">{{ mediaState.sharing ? tr('공유 중') : tr('대기') }}</span>
+          <div><h3>{{ tr('내 화면 녹화') }}</h3><p>{{ tr('이 기기에서만 미리 보고 녹화해요. 다른 사람에게는 보이지 않아요.') }}</p></div>
+          <span class="badge" :class="{ ok: mediaState.sharing }">{{ mediaState.sharing ? tr('미리 보는 중') : tr('대기') }}</span>
         </div>
 
         <div v-if="!mediaState.sharing" style="margin-top: 12px">
-          <button class="primary" @click="showConsent = true">{{ tr('화면 공유 시작') }}</button>
+          <button class="primary" @click="showConsent = true">{{ tr('화면 미리 보기 시작') }}</button>
         </div>
 
         <div v-else style="margin-top: 12px">
@@ -169,9 +169,9 @@ onBeforeUnmount(() => stopShare())
           <div class="form-row" style="margin-top: 10px">
             <button v-if="recordingAllowed && !mediaState.recording" class="review" style="margin: 0; flex: 1" @click="startRecording">{{ tr('녹화 시작') }}</button>
             <button v-else-if="mediaState.recording" class="review" style="margin: 0; flex: 1" @click="stopRecording">{{ tr('녹화 중지') }}</button>
-            <button class="review" style="margin: 0; flex: 1" @click="stopShare">{{ tr('공유 종료') }}</button>
+            <button class="review" style="margin: 0; flex: 1" @click="stopShare">{{ tr('미리 보기 끝내기') }}</button>
           </div>
-          <p v-if="!recordingAllowed" class="form-note" style="margin-top: 8px">{{ tr('녹화는 동의하지 않아 꺼져 있어요. 다시 공유를 시작하면 선택할 수 있어요.') }}</p>
+          <p v-if="!recordingAllowed" class="form-note" style="margin-top: 8px">{{ tr('녹화는 동의하지 않아 꺼져 있어요. 미리 보기를 다시 시작하면 선택할 수 있어요.') }}</p>
           <button v-if="mediaState.lastRecording" type="button" class="review" style="margin-top: 10px" @click="saveRecording">{{ tr('녹화본 내려받기') }}</button>
         </div>
         <p v-if="mediaState.error" class="form-error">{{ tr(mediaState.error) }}</p>

@@ -15,7 +15,7 @@ const BATCH = [
   ['components/DocumentVersionViewer.vue', '문서 버전', 'lg', 0],
   ['components/GlobalSearchModal.vue', '통합 검색', 'md', 0],
   ['components/HelpPopover.vue', null, 'md', 0],
-  ['components/ShareConsentModal.vue', '화면 공유·녹화 동의', 'md', 0],
+  ['components/ShareConsentModal.vue', '내 화면 녹화 동의', 'md', 0],
   ['features/chat/views/ChatWorkspace.vue', '통합 검색', 'md', 0],
   ['features/chat/views/ChatWorkspace.vue', '대화 참여자', 'md', 0],
   ['views/address/AddressBookView.vue', '참석자 선택', 'md', 0],

@@ -548,7 +548,7 @@ test('집중 화면: 카드는 오른쪽 열 맨 위에 있고 로그인했을 �
   assert.doesNotMatch(await render(VIEW, {}, '/focus'), /focus-together-title/)
   session.userId = 'me'
   const html = await render(VIEW, {}, '/focus')
-  const at = ['focus-together-title', '오늘 집중 기록', '화면 공유·녹화'].map((each) => html.indexOf(each))
+  const at = ['focus-together-title', '오늘 집중 기록', '내 화면 녹화'].map((each) => html.indexOf(each))
   assert.ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2], String(at))
 })
 
@@ -599,4 +599,32 @@ test('타이머를 읽는 동안에는 참여를 막고, 타이머 확보는 진
   assert.equal(first.state, 'RUNNING')
   assert.equal((await v.seen.card.ensureTimer()).id, first.id)
   assert.equal(v.server.starts, 1)
+})
+
+test('혼자 타이머의 녹화 문구는 이 기기 안의 미리 보기라고 말하고 영어도 있다(설계 6)', async (t) => {
+  t.after(() => { session.userId = '' })
+  session.userId = ''
+  const view = await render(VIEW, {}, '/focus'), consent = await render('components/ShareConsentModal.vue')
+  for (const [html, ko, en] of [
+    [view, '내 화면 녹화', 'Record my screen'],
+    [view, '이 기기에서만 미리 보고 녹화해요. 다른 사람에게는 보이지 않아요.', 'Preview and record on this device only. No one else can see it.'],
+    [view, '화면 미리 보기 시작', 'Start preview'],
+    [consent, '내 화면 녹화 동의', 'Consent to record my screen'],
+    [consent, '내 화면이나 캠을 이 기기에서 미리 보고 녹화할 수 있어요. 동의한 뒤 브라우저 권한 창에서 대상을 직접 고릅니다.', 'You can preview and record your screen or camera on this device. After agreeing, choose the source in the browser prompt.'],
+    [consent, '미리 볼 대상', 'What to preview'],
+    [consent, '녹화되는 범위를 확인해 주세요', 'Check what gets recorded'],
+    [consent, '영상은 이 기기 밖으로 보내지 않아요. 녹화에 알림 팝업이나 다른 창이 담길 수 있으니 민감한 창을 닫아 주세요.', 'Video never leaves this device. Notifications or other windows may be recorded, so close anything sensitive.'],
+    [consent, '화면·캠 사용에 동의합니다', 'I agree to use my screen or camera'],
+    [consent, '동의해야 미리 보기를 시작해요(필수)', 'Required to start the preview'],
+    [consent, '녹화에 동의합니다', 'I agree to recording'],
+    [consent, '동의하고 미리 보기 시작', 'Agree and start preview'],
+  ]) {
+    assert.ok(html.includes(ko), ko)
+    assert.equal(EN[ko], en, ko)
+  }
+  // 공유 중일 때만 보이는 문구
+  const source = readFileSync(new URL('../src/' + VIEW, import.meta.url), 'utf8')
+  for (const ko of ['미리 보는 중', '미리 보기 끝내기', '녹화는 동의하지 않아 꺼져 있어요. 미리 보기를 다시 시작하면 선택할 수 있어요.']) assert.ok(source.includes(`tr('${ko}')`) && EN[ko], ko)
+  assert.equal(EN['미리 보는 중'], 'Previewing')
+  assert.doesNotMatch(source + consent, /공유 (시작|중|종료)|세션에/)
 })
