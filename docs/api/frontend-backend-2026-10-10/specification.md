@@ -3686,6 +3686,8 @@ KRW 정수. type=in은 양수, out은 음수. 0은 거부한다.
 | completed | boolean | 예 | 기능 규약 참조 |
 | version | integer | 아니오 | 최소 1 |
 
+그날 기록이 없으면 version 없이 만든다. 이미 같은 값이면 그 기록을 그대로 준다. 다른 값인데 version이 없거나 지금 version과 다르면 409이고, 화면은 이력을 다시 읽는다.
+
 응답 schema는 OpenAPI의 해당 operation을 확인한다. 오류는 HTTP 상태와 `{success:false,data:null,message}`로 구분한다. 내부 ErrorCode 이름은 JSON에 포함되지 않는다.
 
 ## GET /api/routines
