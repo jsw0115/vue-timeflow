@@ -5549,10 +5549,6 @@
           "status": {
             "const": "ACTIVE"
           },
-          "message": {
-            "type": "string",
-            "maxLength": 2000
-          },
           "nickname": {
             "type": "string",
             "maxLength": 80
@@ -14949,10 +14945,6 @@
               "ACTIVE",
               "INVITED"
             ]
-          },
-          "message": {
-            "type": "string",
-            "maxLength": 2000
           },
           "nickname": {
             "type": "string",

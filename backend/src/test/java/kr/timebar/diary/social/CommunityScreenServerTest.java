@@ -64,6 +64,8 @@ class CommunityScreenServerTest {
         assertEquals("함께 달리고 싶어요", requests.get(0).get("message"));
         social.removeMember(applicant, FeatureType.COMMUNITY, c, applicant);
         assertTrue(social.members(owner, FeatureType.COMMUNITY, c, true).isEmpty());
+        // 남긴 말은 방장이 보는 대기 목록에서만 준다
+        for (var row : social.members(owner, FeatureType.COMMUNITY, c, false)) assertFalse(row.containsKey("message"));
         assertEquals("NONE", social.space(applicant, FeatureType.COMMUNITY, c).get("membership"));
     }
 

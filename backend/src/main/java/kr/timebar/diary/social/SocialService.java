@@ -127,8 +127,10 @@ public class SocialService {
         require(user, type, id, true);
         return memberRows(type, id, "INVITED");
     }
+    /** 남긴 말은 가입을 정하는 대기 목록에서만 준다. */
     private List<Map<String,Object>> memberRows(FeatureType type, String id, String status) {
-        return named(jdbc.queryForList("SELECT user_id AS userId,role,status,message FROM feature_member WHERE space_type=? AND space_id=? AND status=? ORDER BY user_id", type.name(), id, status).stream().map(row -> SqlResponses.fields(row, "userId", "role", "status", "message")).toList());
+        String[] fields = status.equals("PENDING") ? new String[]{"userId", "role", "status", "message"} : new String[]{"userId", "role", "status"};
+        return named(jdbc.queryForList("SELECT user_id AS userId,role,status,message FROM feature_member WHERE space_type=? AND space_id=? AND status=? ORDER BY user_id", type.name(), id, status).stream().map(row -> SqlResponses.fields(row, fields)).toList());
     }
     public void addMember(String user, FeatureType type, String id, Map<String,Object> body) {
         FeatureInput.keys(body, Set.of("userId", "role"));
