@@ -46,7 +46,7 @@ const atText = (n) => (bodyLocale.value === 'ko' ? n.at : n.createdAt ? relative
         <button class="review" style="margin: 0" @click="markAllRead">{{ tr('모두 읽음') }}</button>
       </div>
       <div class="side-panel-subhead">
-        <div class="filter">
+        <div class="filter" role="group" :aria-label="tr('알림 거르기')">
           <button v-for="f in NOTIF_FILTERS" :key="f" :class="{ selected: notifFilter === f }" :aria-pressed="notifFilter === f" @click="notifFilter = f">{{ tr(f) }}</button>
         </div>
       </div>

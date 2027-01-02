@@ -51,7 +51,7 @@ function stateClass(s) {
   </div>
 
   <div class="page-tools">
-    <div class="filter">
+    <div class="filter" role="group" :aria-label="tr('결제 상태')">
       <button v-for="s in STATES" :key="s" :class="{ selected: filter === s }" :aria-pressed="filter === s" @click="filter = s">{{ tr(s) }}</button>
     </div>
   </div>

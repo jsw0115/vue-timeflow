@@ -180,7 +180,7 @@ async function reloadAfterConflict() { closeReply(); await load(); await rowFocu
     <label class="input-field">{{ tr('처리 번호') }}<input v-model.trim="replying.ref" type="text" maxlength="12" autocomplete="off" :aria-invalid="badRef ? 'true' : undefined" aria-describedby="cs-ref-help" /></label>
     <p id="cs-ref-help" class="input-field-help" :data-state="badRef ? 'error' : undefined">{{ tr('BUG-12처럼 영어 대문자와 숫자로 적어요. 문의한 사람에게는 보이지 않아요.') }}</p>
     <span class="cs-template-label">{{ tr('답변 템플릿') }}</span>
-    <div class="filter" style="width: fit-content; margin: 6px 0 12px">
+    <div class="filter" role="group" :aria-label="tr('답변 템플릿')" style="width: fit-content; margin: 6px 0 12px">
       <button v-for="tpl in REPLY_TEMPLATES" :key="tpl.id" type="button" @click="replying.reply = tpl.body">{{ tr(tpl.label) }}</button>
     </div>
     <label class="input-field">{{ tr('답변 내용') }}<textarea v-model="replying.reply" rows="6" maxlength="20000" :aria-invalid="needsReply ? 'true' : undefined" aria-describedby="cs-reply-help"></textarea></label>

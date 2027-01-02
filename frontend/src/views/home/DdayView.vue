@@ -46,7 +46,7 @@ watch(() => route.query.new, value => { if (value) openPostComposer('D-Day') }, 
   </DdayManageView>
   <template v-else>
     <div class="page-tools">
-      <div class="filter">
+      <div class="filter" role="group" :aria-label="tr('D-Day 거르기')">
         <button :class="{ selected: filter === '전체' }" :aria-pressed="filter === '전체'" @click="filter = '전체'">{{ tr('전체 {n}', { n: ddays.filter((d) => !isPast(ddayText(d))).length }) }}</button>
         <button :class="{ selected: filter === '고정됨' }" :aria-pressed="filter === '고정됨'" @click="filter = '고정됨'">{{ tr('고정됨 {n}', { n: ddays.filter((d) => d.pinned).length }) }}</button>
         <button :class="{ selected: filter === '지난 일정' }" :aria-pressed="filter === '지난 일정'" @click="filter = '지난 일정'">{{ tr('지난 일정') }}</button>

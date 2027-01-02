@@ -4,7 +4,7 @@
 // 블록 추출은 첫 `</div>`에서 끊으므로 `.filter` 안에 중첩 div가 생기면 시험 수정이 필요하다.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
@@ -103,13 +103,13 @@ test('WorkWikiView 문서 목록: 지금 열린 문서만 aria-current="true"이
 test('ListFilterBar(14개 화면 공용): valueOf(g)와 같은 옵션만 aria-pressed="true"이다', async () => {
   const groups = [{ id: 'owner', options: [{ value: 'all', label: '전체' }, { value: 'me', label: '나' }] }, { id: 'state', options: [{ value: 'all', label: '전체' }, { value: 'open', label: '열림' }, { value: 'done', label: '완료' }] }]
   const picks = { owner: 'me', state: 'done' }
-  const { buttons } = await renderCut('components/ListFilterBar.vue', /<div class="filter" v-for="g in groups"/, '</div>', { groups, valueOf: (g) => picks[g.id], setFilter() {} })
+  const { buttons } = await renderCut('components/ListFilterBar.vue', /<div class="filter" v-for="g in groups"/, '</div>', { groups, valueOf: (g) => picks[g.id], nameOf: () => '거르기', setFilter() {} })
   // v-for 가 .filter 묶음마다 하나씩 그려 버튼 5개가 순서대로 나온다
   assert.deepEqual(buttons.map((b) => [b.text, b.pressed, b.selected]), [['전체', 'false', false], ['나', 'true', true], ['전체', 'false', false], ['열림', 'false', false], ['완료', 'true', true]])
 })
 
 const C_GROUPS = [
-  { name: 'SidePanel 알림 거르기', file: 'components/SidePanel.vue', start: /<div class="filter">/, end: '</div>', values: ['전체', '안 읽음'], setup: (v) => ({ NOTIF_FILTERS: ['전체', '안 읽음'], notifFilter: v }) },
+  { name: 'SidePanel 알림 거르기', file: 'components/SidePanel.vue', start: /<div class="filter"[^>]*>/, end: '</div>', values: ['전체', '안 읽음'], setup: (v) => ({ NOTIF_FILTERS: ['전체', '안 읽음'], notifFilter: v }) },
   { name: 'DiarySummaryView 기간', file: 'views/diary/DiarySummaryView.vue', start: /<div class="filter"[ >]/, end: '</div>', groupName: '기간', values: ['week', 'month', 'custom'], setup: (v) => ({ PRESETS: ['week', 'month', 'custom'].map((id) => ({ id, label: id })), preset: v, applyPreset() {} }) },
   { name: 'WorkReportView 기간', file: 'components/workreport/PeriodPicker.vue', start: /<div class="filter"[ >]/, end: '</div>', groupName: '기간', values: ['this-week', 'this-month', 'custom'], setup: (v) => ({ options: ['this-week', 'this-month', 'custom'].map((id) => ({ id, label: id })), period: { state: { id: v }, pick() {} } }) },
   { name: 'ProjectCanvasView 라벨(여러 개)', file: 'views/planner/ProjectCanvasView.vue', start: /<div class="filter"[^>]*>\s*<button v-for="l in LABELS"/, end: '</div>', multi: true, groupName: '라벨', values: ['버그', '디자인', '문서'], setup: (v) => ({ LABELS: ['버그', '디자인', '문서'], draft: { labels: v }, toggleDraftLabel() {} }) },
@@ -138,7 +138,7 @@ for (const { name, file, start, end, values, setup, multi, groupName } of C_GROU
 
 test('HomeView 보기·화면 편집: aria-pressed가 편집 상태와 함께 바뀐다', async () => {
   for (const editing of [false, true]) {
-    const { buttons } = await renderCut('views/home/HomeView.vue', /<div class="filter">\s*<button :class="\{ selected: !dashboardState\.editing/, '</div>', { dashboardState: { editing } })
+    const { buttons } = await renderCut('views/home/HomeView.vue', /<div class="filter"[^>]*>\s*<button :class="\{ selected: !dashboardState\.editing/, '</div>', { dashboardState: { editing } })
     assert.deepEqual(buttons.map((b) => [b.text, b.pressed, b.selected]), [['보기', String(!editing), !editing], ['화면 편집', String(editing), editing]])
   }
 })
@@ -268,3 +268,28 @@ test('CareerDocsView 공개 범위: radio가 아니라 group+aria-label+aria-pre
   assert.doesNotMatch(text.slice(from, text.indexOf('</div>', from)), /radioKeys|@keydown/)
 })
 // ---- 묶음 D 끝 ----
+
+// 이름을 붙이지 않는 묶음: 홈·다이어리는 덩어리가 다른 작업, 휴지통은 photo-trash 설계, components/patterns는 실제 화면이 아닌 시연 부품이다
+const UNNAMED_OK = /^(views\/home\/HomeView|views\/diary\/DiaryEntryView|views\/trash\/TrashView)\.vue$|^components\/patterns\//
+test('버튼 묶음(.filter)은 모두 role="group"과 이름이 있다', () => {
+  const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true }).map((file) => file.replaceAll('\\', '/')).filter((file) => file.endsWith('.vue') && !UNNAMED_OK.test(file))
+  const unnamed = files.flatMap((file) => (src(file).match(/<div class="filter"[^\n]*?>/g) ?? []).filter((tag) => !(/ role="(radio)?group"/.test(tag) && / :?aria-label="[^"]+"/.test(tag))).map((tag) => `${file} ${tag}`))
+  assert.deepEqual(unnamed, [])
+})
+
+test('목록 거르기 줄은 묶음마다 이름이 있고, 검색 칸에도 이름이 있다', async () => {
+  const { load, render, startSsr, stopSsr } = await import('./helpers/ssr.mjs')
+  const { EN } = await import('../src/features/i18n/dictionary.mjs')
+  await startSsr()
+  try {
+    await load('components/ListFilterBar.vue')
+    const ids = ['category', 'state', 'kind', 'scope', 'type', 'source', 'sort', 'space', 'assignee', 'label', 'priority', 'other']
+    const groups = [...ids.map((id) => ({ id, options: [{ value: '전체', label: '전체' }] })), { id: 'kind', label: '문서 종류', options: [] }]
+    const html = await render('components/ListFilterBar.vue', { groups, placeholder: '메모 검색' })
+    const names = [...html.matchAll(/<div class="filter" role="group" aria-label="([^"]*)"/g)].map((m) => m[1])
+    assert.deepEqual(names, ['분류', '상태', '종류', '범위', '유형', '출처', '정렬', '공간', '담당', '라벨', '우선순위', '거르기', '문서 종류'])
+    assert.deepEqual(names.filter((name) => !EN[name]), [])
+    assert.match(html, /<input[^>]*aria-label="메모 검색"/)
+    assert.match(await render('components/ListFilterBar.vue', {}), /<input[^>]*aria-label="검색"/)
+  } finally { await stopSsr() }
+})

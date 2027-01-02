@@ -89,7 +89,7 @@ const earnedCount = computed(() => badges.value.filter((b) => b.earned).length)
       :tips="[tr('업무 카테고리의 할 일·루틴·집중 시간은 점수에 들어가요. 업무 화면의 업무 기록은 셈하지 않아요.')]"
     />
     <span></span>
-    <div class="filter">
+    <div class="filter" role="group" :aria-label="tr('기간')">
       <button v-for="r in RANGES" :key="r" :class="{ selected: range === r }" :aria-pressed="range === r" @click="range = r">{{ tr(r) }}</button>
     </div>
   </div>

@@ -123,7 +123,7 @@ const score = computed(() => (routines.data ? godlifeScore(stats.value, routines
 
 <template>
   <div class="page-tools">
-    <div class="filter">
+    <div class="filter" role="group" :aria-label="tr('기간')">
       <button v-for="r in RANGES" :key="r" :class="{ selected: range === r }" :aria-pressed="range === r" @click="range = r">{{ tr(r) }}</button>
     </div>
     <span class="form-note" style="margin: 0">
