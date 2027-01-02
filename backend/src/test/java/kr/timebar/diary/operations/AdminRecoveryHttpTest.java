@@ -429,6 +429,18 @@ class AdminRecoveryHttpTest {
         ok(200, login(target.email(), PASSWORD));
     }
 
+    /** DB로 역할을 뺀 계정은 역할 표에 행이 남아 있다. */
+    @Test void restoringAnAccountWithLeftoverAdministratorRolesEndsTheResetCode() throws Exception {
+        var boss = boss(); var target = member();
+        jdbc.update("INSERT INTO user_role(user_id,role,granted_at) VALUES (?,'ADMIN_OPS',CURRENT_TIMESTAMP)", target.id());
+        jdbc.update("UPDATE users SET role='USER' WHERE id=?", target.id());
+        String code = resetCode(target);
+        ok(200, update(boss, target.id(), "DELETED"));
+        ok(200, update(boss, target.id(), "ACTIVE"));
+        refused(400, null, reset(target, code));
+        ok(200, login(target.email(), PASSWORD));
+    }
+
     @Test void suspendingOrDeletingEndsTheTemporaryPassword() throws Exception {
         var boss = boss();
         for (String closed : List.of("SUSPENDED", "DELETED")) {

@@ -157,9 +157,11 @@ public class AdminService {
         if (closes) recovery.dropTemporary(id); // 다시 활성으로 바꿔도 통하지 않는다. 필요하면 새로 발급한다
         if (closes) mentors.revokeAll(id, CurrentUser.id(), Instant.now()); // 다시 ACTIVE로 바꿔도 선배 자격은 돌아오지 않는다
         if (deleted) {
+            boolean hadAdmin = AccountRole.hasAdmin(roles.effective(account));
             var removed = roles.effective(account).stream().map(Enum::name).sorted().toList();
             roles.replace(id, Set.of(), CurrentUser.id());
             if (!removed.isEmpty()) audit("USER_ROLES", id, Map.of("added", List.of(), "removed", removed));
+            if (hadAdmin) recovery.clear(id); // 역할 관리에서 뺄 때와 같다(DEC-469)
         }
         if (body.get("status") != null) { account.changeAdminState(deleted ? UserRole.USER : account.getRole(), status); revoke(account); }
         audit("USER_UPDATE", id, Map.of("status", status.name())); return userResponse(account);

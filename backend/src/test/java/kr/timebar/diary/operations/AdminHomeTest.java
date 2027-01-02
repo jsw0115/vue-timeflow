@@ -103,6 +103,14 @@ class AdminHomeTest {
         assertEquals(Map.of("action", "ACTION6", "actor", "admin", "createdAt", "2027-01-07T00:00:00Z"), rows.get(0));
     }
 
+    /** 본인이 재설정 코드를 받거나 새 비밀번호를 정한 기록은 감사 로그에서 본다. */
+    @Test void recentAuditShowsWhatAdministratorsDid() {
+        store.create(FeatureStore.SYSTEM, FeatureType.AUDIT, Map.of("action", "USER_ROLES", "target", "u1", "actor", "admin", "detail", Map.of()));
+        for (int i = 0; i < 6; i++) store.create(FeatureStore.SYSTEM, FeatureType.AUDIT, Map.of("action", i % 2 == 0 ? "RESET_CODE_ISSUE" : "PASSWORD_RESET", "target", "u" + i, "actor", "u" + i, "detail", Map.of()));
+        as(AccountRole.ADMIN_SYSTEM);
+        assertEquals(List.of("USER_ROLES"), ((List<?>) home.home().get("recentAudit")).stream().map(row -> ((Map<?, ?>) row).get("action")).toList());
+    }
+
     private String account(UserRole role) {
         var user = new UserEntity(UUID.randomUUID() + "@example.test", "이름", "hash", role, UserStatus.ACTIVE);
         when(users.findById(user.getId())).thenReturn(Optional.of(user));

@@ -92,6 +92,11 @@ public class FeatureStore {
         return new FeaturePage(jdbc.query("SELECT * FROM feature_record WHERE owner_id=? AND kind=?" + where + ORDER + " LIMIT ? OFFSET ?", this::row, args.toArray()), page, size, total);
     }
 
+    /** payload의 field가 값 가운데 하나인 기록을 뺀 최근 기록. 안쪽 객체에 같은 이름과 값을 쓰는 종류에는 쓰지 않는다. */
+    public List<Map<String, Object>> latestExcept(String owner, FeatureType type, String field, List<String> values, int size) {
+        return page(owner, type, " AND payload NOT LIKE ?".repeat(values.size()), values.stream().map(value -> (Object) ("%\"" + field + "\":\"" + value + "\"%")).toList(), null, null, 0, size).items();
+    }
+
     private List<Map<String, Object>> rows(String owner, FeatureType type, String where, List<Object> values, String q, String category) {
         List<Object> args = new ArrayList<>(List.of(owner, type.name())); args.addAll(values);
         String narrowed = where + narrow(q, category, args);

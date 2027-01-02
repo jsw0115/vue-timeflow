@@ -111,6 +111,12 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 > Bug report screenshots can no longer be viewed 180 days after upload. Once the inquiry is answered, the limit moves up to 90 days after the answer (never beyond the 180 days). If an operations administrator moves the inquiry back from the answered state, images that have not yet expired return to 180 days from upload. Expired images are deleted by the next day at the latest. Copies in backups remain until the backup retention period ends. You can delete them at any time from My inquiries.
 
+더함(**사용자 승인 전**. 본인 확인 메일의 보관 기간은 아직 정하지 않았고, 싣기 전에 정해 더한다)
+
+> 비밀번호 재설정 코드와 임시 비밀번호는 쓰거나 비밀번호를 바꾸거나 관리자 역할이 바뀌거나 계정 자료를 지울 때 지웁니다. 임시 비밀번호는 발급한 지 24시간이 지나면 쓸 수 없습니다.
+
+> Password reset codes and temporary passwords are deleted when they are used, when your password changes, when an administrator role is added or removed, or when your account data is deleted. A temporary password can no longer be used 24 hours after it is issued.
+
 더함(계정 복구 부분은 **사용자 승인 전**)
 
 > 2단계 인증과 계정 복구의 운영 기록(1절)과 관리자가 계정, 신고, 문의, 게시글, 선배 인증에 한 조치(첨부 열람 포함)의 기록(조치의 종류와 내용, 이용자와 관리자의 계정 번호, 시각)은 계정 자료를 지운 뒤에도 남습니다. 커뮤니티 이용 제한과 해제도 이 조치에 들어가며 사유는 남기지 않습니다.
