@@ -95,9 +95,9 @@ v2.6의 절 번호를 그대로 쓴다. '바꿈'은 같은 항목의 문장을 �
 
 더함
 
-> 2단계 인증의 운영 기록(1절)과 관리자가 계정, 신고, 문의에 한 조치의 기록(조치의 종류와 내용, 이용자와 관리자의 계정 번호, 시각)은 계정 자료를 지운 뒤에도 남습니다. 커뮤니티 이용 제한과 해제도 이 조치에 들어가며 사유는 남기지 않습니다.
+> 2단계 인증의 운영 기록(1절)과 관리자가 계정, 신고, 문의, 게시글, 선배 인증에 한 조치(첨부 열람 포함)의 기록(조치의 종류와 내용, 이용자와 관리자의 계정 번호, 시각)은 계정 자료를 지운 뒤에도 남습니다. 커뮤니티 이용 제한과 해제도 이 조치에 들어가며 사유는 남기지 않습니다.
 
-> The two-factor authentication operation records (section 1) and the records of actions administrators took on accounts, reports, and inquiries (the kind and details of the action, the account numbers of the user and the administrator, and the time) remain after your account data is deleted. These actions include placing and lifting community restrictions; the reason is not kept.
+> The two-factor authentication operation records (section 1) and the records of actions administrators took on accounts, reports, inquiries, posts, and mentor verification, including viewing attachments (the kind and details of the action, the account numbers of the user and the administrator, and the time) remain after your account data is deleted. These actions include placing and lifting community restrictions; the reason is not kept.
 
 ### 4. 개인정보를 지우는 절차와 방법
 
