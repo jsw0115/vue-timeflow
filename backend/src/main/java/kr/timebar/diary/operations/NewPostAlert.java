@@ -37,6 +37,8 @@ public class NewPostAlert {
     /** community 글의 created_at은 Instant 문자열이라 Z 없이 초까지 적어 글자로 견준다. */
     private static final DateTimeFormatter SECONDS = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss");
     private static final String ID = "new-post-alert";
+    // 리다이렉트는 따라가지 않는다
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(TIMEOUT).followRedirects(HttpClient.Redirect.NEVER).build();
 
     private final FeatureStore store;
     private final JdbcTemplate jdbc;
@@ -106,8 +108,6 @@ public class NewPostAlert {
     private static int post(URI target, String body) throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(target).timeout(TIMEOUT).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
-        // 리다이렉트는 기본값(따라가지 않음)을 그대로 쓴다
-        return HttpClient.newBuilder().connectTimeout(TIMEOUT).followRedirects(HttpClient.Redirect.NEVER).build()
-                .send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+        return HTTP.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 }
