@@ -340,7 +340,8 @@ onBeforeRouteUpdate(async (to) => {
     if (deleting) await removal
     else if (saving.state.status === 'saving') await sending
     if (!alive || !showDetailModal.value) return true
-    if (!(await mayLeave(deleting ? removeMessage.value : ''))) return false
+    // 묻는 사이 창이 닫혔으면 잃을 입력이 없어 거절하지 않는다
+    if (!(await mayLeave(deleting ? removeMessage.value : ''))) return !alive || !showDetailModal.value
     keptDraft.discard()
     return true
   } finally { held = false }
@@ -632,10 +633,12 @@ const keptDraft = useKeptDraft('event', {
 })
 // 캘린더에서 /events?id=…&occurrence=YYYY-MM-DD로 오면 그 일정(반복이면 그 회차)을 연다. 실제 회차가 아닌 날짜는 반복 전체로 연다
 // 로그인 상태에서는 목록을 불러온 뒤에 열 수 있어 목록 길이도 본다. 이미 연 일정이면 다시 열지 않는다
-watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id, occurrence]) => {
+// 주소는 그대로이고 목록만 바뀌었으면 적던 창을 그대로 둔다. 주소가 바뀔 때는 위의 onBeforeRouteUpdate가 묻는다
+watch(() => [route.query.id, route.query.occurrence, events.value.length], ([id, occurrence], [oldId, oldOccurrence] = []) => {
   if (id == null) return
   const target = events.value.find((e) => String(e.id) === String(id))
   if (!target || (showDetailModal.value && activeId.value === target.id)) return
+  if (showDetailModal.value && id === oldId && occurrence === oldOccurrence && typed()) return
   activeId.value = target.id
   const real = typeof occurrence === 'string' && hasOccurrence(target, occurrence)
   openDetail(real ? occurrence : '')

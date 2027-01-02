@@ -184,3 +184,45 @@ test('저장하는 중에 다른 일정 주소로 가면 결과를 보고, 실�
     app.unmount(); app = undefined
   }
 })
+
+/* ---------- 주소의 일정이 나중에 목록에 들어올 때(IMP-083 ③) ---------- */
+/** 목록에 없는 일정의 주소로 간 뒤, 다시 읽은 목록에 그 일정이 들어온다. */
+async function arriving(typed) {
+  const screen = await open('/events?id=e1')
+  if (!typed) screen.vm.detailDraft.title = ROW.title
+  void screen.router.push('/events?id=e2')
+  await settle()
+  assert.deepEqual([screen.at(), screen.vm.activeId], [there('/events?id=e2', screen.start + 1), 'e1'])
+  rows = [ROW, OTHER].map((row) => ({ ...row }))
+  await screen.vm.eventStore.reload()
+  await settle()
+  assert.equal(screen.vm.events.length, 2)
+  return [screen.vm.activeId, screen.vm.showDetailModal, screen.vm.detailDraft.title, screen.at().asking]
+}
+test('적던 입력이 있으면 주소의 일정이 목록에 들어와도 창과 입력을 그대로 둔다', async () => {
+  assert.deepEqual(await arriving(true), ['e1', true, '적던 제목', false])
+})
+test('적던 입력이 없으면 주소의 일정이 목록에 들어왔을 때 연다', async () => {
+  assert.deepEqual(await arriving(false), ['e2', true, '점심', false])
+})
+test('창을 열지 않은 화면에서는 주소의 일정이 나중에 목록에 들어와도 연다', async () => {
+  const { vm } = await open('/events?id=e1')
+  vm.closeDetail()
+  await settle()
+  void vm.router.push('/events?id=e2')
+  await settle()
+  assert.equal(vm.showDetailModal, false)
+  rows = [ROW, OTHER].map((row) => ({ ...row }))
+  await vm.eventStore.reload()
+  await settle()
+  assert.deepEqual([vm.activeId, vm.showDetailModal, vm.detailDraft.title], ['e2', true, '점심'])
+})
+
+test('다른 일정 주소로 가며 묻는 사이 창이 닫히면 잃을 입력이 없어 그 일정을 연다', async () => {
+  const { vm, start, at, go, shown } = await switching()
+  await go('/events?id=e2')
+  assert.equal(at().asking, true)
+  vm.showDetailModal = false
+  await settle()
+  assert.deepEqual([at(), shown()], [there('/events?id=e2', start + 1), ['e2', true, '점심']])
+})
