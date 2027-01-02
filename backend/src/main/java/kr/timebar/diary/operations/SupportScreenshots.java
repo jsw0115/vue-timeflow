@@ -50,7 +50,7 @@ import java.util.concurrent.TimeUnit;
 
 @Component
 public class SupportScreenshots {
-    private static final int MAX_FILES = 3, DAILY_LIMIT = 10, MAX_SIDE = 10_000, MAX_PIXELS = 20_000_000;
+    private static final int MAX_FILES = 3, DAILY_LIMIT = 10, DAILY_TICKETS = 20, MAX_SIDE = 10_000, MAX_PIXELS = 20_000_000;
     private static final int MAX_UPLOAD = 3 << 20, MAX_STORED = 5 << 20;
     /** 펼친 그림의 바이트. API 컨테이너의 메모리 1 GB(infra/deploy/compose.yml) 안에서 한 번에 한 요청씩 읽는 것을 전제로 한다. */
     private static final int MAX_DECODED = 80_000_000;
@@ -85,6 +85,7 @@ public class SupportScreenshots {
         liveLogin.require();
         countTry(user, now);
         FeatureInput.validate(FeatureType.TICKET, ticket);
+        checkDailyTickets(user, now);
         checkDailyLimit(user, images, now);
     }
 
@@ -95,6 +96,12 @@ public class SupportScreenshots {
     }
 
     private synchronized void returnTry(String user) { tries.computeIfPresent(user, (key, count) -> count - 1); }
+
+    /** 그림이 있든 없든 계정마다 24시간에 받는 문의 수. 계정 행을 잠근 뒤에 부른다. */
+    void checkDailyTickets(String user, Instant now) {
+        int recent = jdbc.queryForObject("SELECT COUNT(*) FROM feature_record WHERE owner_id = ? AND kind = 'TICKET' AND created_at >= ?", Integer.class, user, ReportIntake.TEXT.format(utc(now.minus(DAY))));
+        if (recent >= DAILY_TICKETS) throw new ApiException(ErrorCode.RATE_LIMITED, "문의는 24시간에 " + DAILY_TICKETS + "건까지 보낼 수 있어요. 나중에 다시 보내 주세요.");
+    }
 
     private void checkDailyLimit(String user, int images, Instant now) {
         int recent = jdbc.queryForObject("SELECT COUNT(*) FROM support_screenshot WHERE owner_id = ? AND created_at > ?", Integer.class, user, utc(now.minus(DAY)));
@@ -260,6 +267,7 @@ public class SupportScreenshots {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> create(String user, Map<String, Object> ticket, List<Prepared> images, Instant now) {
         liveLogin.require();
+        checkDailyTickets(user, now);
         checkDailyLimit(user, images.size(), now);
         var row = records.create(user, FeatureType.TICKET, ticket);
         for (int i = 0; i < images.size(); i++) {

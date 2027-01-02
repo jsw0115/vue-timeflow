@@ -2001,6 +2001,7 @@ export const EN = {
   "PNG, JPG, WebP 그림만 붙일 수 있어요.": "Only PNG, JPG or WebP images can be attached.",
   "그림을 읽을 수 없어요. 다른 파일을 골라 주세요.": "Could not read the image. Please choose another file.",
   "파일이 너무 커요. 더 작은 그림을 골라 주세요.": "The file is too large. Please choose a smaller image.",
+  "문의는 24시간에 20건까지 보낼 수 있어요. 쓴 내용은 그대로 두었으니 나중에 다시 보내 주세요.": "You can send up to 20 tickets per 24 hours. Your text is still here, so send it again later.",
   "지금은 스크린샷을 더 보낼 수 없어요. 잠시 뒤에 다시 시도하거나 그림을 빼고 보내 주세요. 24시간에 10장까지 보낼 수 있어요.": "You can't send more screenshots right now. Try again later or send without images. Up to 10 images per 24 hours.",
   "지금 그림을 처리하는 요청이 많아요. 잠시 뒤에 다시 보내 주세요.": "Many images are being processed right now. Please send again shortly.",
   "보내지 못했어요. 그림과 내용을 확인해 주세요. 제목은 200자, 내용은 20,000자까지 쓸 수 있어요.": "Not sent. Check the images and text. Titles can be 200 characters and messages 20,000.",

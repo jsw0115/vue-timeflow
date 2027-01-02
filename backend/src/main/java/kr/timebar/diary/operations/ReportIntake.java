@@ -22,7 +22,8 @@ import java.util.function.Supplier;
 @Service
 public class ReportIntake {
     private static final int LIMIT = 20;
-    private static final DateTimeFormatter TEXT = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss");
+    /** feature_record.created_at과 초까지 견줄 UTC 시각 글자. 저장된 값은 소수 자리가 있거나 없다. */
+    static final DateTimeFormatter TEXT = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss");
     private final JdbcTemplate jdbc;
 
     public ReportIntake(JdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -46,7 +47,6 @@ public class ReportIntake {
     }
 
     private long recent(String reporter) {
-        // feature_record.created_at은 소수 자리가 있거나 없는 글자라 초까지만 견준다
         LocalDateTime since = LocalDateTime.ofInstant(Instant.now().minus(Duration.ofHours(24)), ZoneOffset.UTC).truncatedTo(ChronoUnit.SECONDS);
         return jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM feature_record WHERE owner_id = ? AND kind = 'MODERATION' AND created_at >= ?)"
             + " + (SELECT COUNT(*) FROM mentor_report WHERE reporter_id = ? AND created_at >= ?)", Long.class, reporter, TEXT.format(since), reporter, since);
