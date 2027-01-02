@@ -317,7 +317,7 @@ onBeforeUnmount(() => {
         </ul>
         <p v-if="hiddenHere">{{ tr('타이머를 시작하면 다시 보여요') }}</p>
         <p v-if="!joinedHere" class="form-note">{{ tr('이 방 구성원에게 닉네임, 집중·쉼, 기록한 시간이 보여요. 참여하지 않은 구성원도 볼 수 있어요. 타이머 제목은 보이지 않아요.') }}</p>
-        <p class="form-note">{{ tr('앱을 닫거나 로그아웃해도, 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 보여요(참여한 지 12시간까지). 그 뒤에는 숨겨지지만 참여는 남아 있어요. 참여한 지 12시간 안에 집중 화면에서 타이머를 시작하거나, 다른 화면에서 시작한 타이머가 있는 채로 집중 화면을 열거나 돌아오면 다시 보여요. 바로 사라지려면 \'참여 끝내기\'를 누르세요. 타이머는 계속 돌아요.') }}</p>
+        <p class="form-note">{{ tr('앱을 닫거나 로그아웃해도, 타이머가 돌거나 멈춰 있는 동안과 끝낸 뒤 15분 동안 보여요(참여한 지 12시간까지). 끝낸 지 15분이 지나면 숨겨지지만 참여는 남아 있어요. 참여한 지 12시간 안에 집중 화면에서 타이머를 시작하거나, 다른 화면에서 시작한 타이머가 있는 채로 집중 화면을 열거나 돌아오면 다시 보여요. 바로 사라지려면 \'참여 끝내기\'를 누르세요. 타이머는 계속 돌아요.') }}</p>
         <TbButton block :variant="joinedHere ? 'secondary' : 'primary'" :loading="busy" :disabled="!joinedHere && !!inputError" @click="toggle">{{ joinedHere ? tr('참여 끝내기') : !active ? tr('타이머 시작하고 참여') : joined ? tr('이 방으로 옮기기') : tr('참여하기') }}</TbButton>
       </template>
       <p v-if="problem" class="form-error" role="alert">{{ tr(problem) }}</p>
