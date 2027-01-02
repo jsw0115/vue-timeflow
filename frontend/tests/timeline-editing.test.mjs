@@ -1,6 +1,7 @@
 // 타임라인에서 계획을 만들고 고치는 화면 동작을 검사한다(DEC-376~379).
 import test, { before, after, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { h, nextTick } from 'vue'
 import { drawn, load, mount, render, startSsr, stopSsr } from './helpers/ssr.mjs'
 
@@ -205,4 +206,13 @@ test('로그아웃 일정은 이 브라우저 목록에 저장하고 되돌리�
     await s.toast().onAction()
     assert.deepEqual([events.value[0].startTime, events.value[0].date], ['09:00', DAY + ' 09:00'])
   } finally { events.value = before }
+})
+
+test('저장 중인 입력은 읽기 전용이라 포커스를 지키고, 안내 영역은 비어 있어도 남는다', async () => {
+  const html = await render(SHEET, { open: true, plan: plan(), locked: true })
+  const inputs = html.match(/<input[^>]*type="time"[^>]*>/g)
+  assert.equal(inputs.length, 2)
+  for (const input of inputs) { assert.match(input, /\sreadonly/); assert.doesNotMatch(input, /\sdisabled/) }
+  assert.match(html, /role="status"/)
+  assert.doesNotMatch(readFileSync(new URL('../src/' + SHEET, import.meta.url), 'utf8'), /:empty\s*\{[^}]*display:\s*none/)
 })

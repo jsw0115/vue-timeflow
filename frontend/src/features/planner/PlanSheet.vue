@@ -64,8 +64,8 @@ async function record() {
       <p class="plan-sheet-when">{{ plan.startDate }} {{ plan.startTime }}–<template v-if="plan.endDate !== plan.startDate">{{ plan.endDate }} </template>{{ plan.endTime }}</p>
       <p v-if="plan.category" class="plan-sheet-cat" :style="{ '--tl-cat': categoryColor(plan.category) }">{{ categoryText(plan.category) }}</p>
       <form v-if="plan.editable" class="plan-sheet-form" novalidate @submit.prevent="submit">
-        <TbField v-slot="field" :label="tr('시작 시각')"><input :id="field.id" v-model="times.from" type="time" :disabled="locked" /></TbField>
-        <TbField v-slot="field" :label="tr('종료 시각')" :error="rangeError || undefined"><input :id="field.id" v-model="times.to" type="time" :disabled="locked" :aria-describedby="field.describedby" :aria-invalid="field.invalid ? 'true' : undefined" /></TbField>
+        <TbField v-slot="field" :label="tr('시작 시각')"><input :id="field.id" v-model="times.from" type="time" :readonly="locked" /></TbField>
+        <TbField v-slot="field" :label="tr('종료 시각')" :error="rangeError || undefined"><input :id="field.id" v-model="times.to" type="time" :readonly="locked" :aria-describedby="field.describedby" :aria-invalid="field.invalid ? 'true' : undefined" /></TbField>
         <TbButton type="submit" variant="primary" :loading="locked">{{ tr('저장') }}</TbButton>
       </form>
       <div v-if="error" class="plan-sheet-error" role="alert"><span>{{ error.text }}</span><TbButton v-if="error.reload" variant="ghost" size="dense" @click="emit('reload')">{{ tr('다시 불러오기') }}</TbButton></div>
@@ -94,7 +94,6 @@ async function record() {
 .plan-sheet-form input { width: 100%; min-height: var(--hit-min); padding: 0 var(--sp-12); border: 1px solid var(--c-line-strong); border-radius: var(--r-6); background: var(--c-surface); color: var(--c-ink); font-size: max(1rem, var(--t-body-size)); }
 .plan-sheet-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); color: var(--c-danger); }
 .plan-sheet-note { color: var(--c-muted); font-size: var(--t-label-size); line-height: var(--t-label-line); }
-.plan-sheet-note:empty { display: none; }
 .plan-sheet-others { width: 100%; }
 .plan-sheet-others h3 { margin: 0 0 var(--sp-4); font-size: var(--t-label-size); line-height: var(--t-label-line); }
 .plan-sheet-others ul { margin: 0; padding: 0; list-style: none; }
