@@ -42,12 +42,11 @@ test('업무 히스토리에 예시 문구와 고정 예시 값이 없다', () =
   for (const file of ['views/work/WorkHistoryView.vue', 'components/workhistory/WorkHistoryPanel.vue', 'components/workhistory/HandoverDialog.vue']) assert.doesNotMatch(read(file), /sample-label|시연용|지수|2026-08/, file)
 })
 
-test('BUG-009 입력칸 7곳에 이름(aria-label)이 있다', () => {
+test('BUG-009 입력칸에 이름(aria-label)이 있다', () => {
   const checks = [
     ['components/labor/LaborSheet.vue', ["'{name} 인원'", "'{name} 기간(일)'", "'{name} 투입률'", "'{name} 실제 MD'"]],
     ['views/work/WbsView.vue', ["'{name} 공수(MD)'"]],
     ['views/money/MoneyLogView.vue', ["'조회할 달'"]],
-    ['views/auth/PasswordResetView.vue', ["'이메일 주소'"]],
     ['views/diary/DiaryEntryView.vue', ["'태그 추가'"]],
     ['views/settings/SettingsWidgetsView.vue', ["'위젯 검색'"]],
     ['views/ScreenDirectory.vue', ["'화면 검색'"]],

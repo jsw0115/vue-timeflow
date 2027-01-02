@@ -173,13 +173,14 @@ async function publicRequest(path, body, signal) {
     // 네트워크가 끊겼거나 서버가 꺼져 있다. 브라우저 영문 오류('Failed to fetch')를 그대로 보이지 않는다
     throw new Error('서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.')
   }
+  if (response.status === 204) return null // 본문 없이 끝나는 성공
   const payload = await response.json().catch(() => ({}))
   // 서버가 답했지만 JSON 안내가 없으면(허용되지 않은 출처 403, 프록시 502 등) 연결 실패가 아니라 상태 코드로 알린다
   if (!response.ok || !payload.success) throw Object.assign(new Error(payload.message || `서버가 요청을 처리하지 못했어요(HTTP ${response.status}). 잠시 후 다시 시도해주세요.`), { status: response.status })
   return payload.data
 }
 // 로그인은 다시 하면 그만이라 읽기와 같은 시간 초과 문구를 쓴다
-/** 관리자는 인증 앱까지 확인해야 로그인된다. 비밀번호만 맞은 때는 아무것도 저장하지 않고 { twoFactor: 'code' | 'setup', challenge }를 준다. */
+/** 관리자는 인증 앱까지 확인해야 로그인된다. 비밀번호만 맞은 때는 아무것도 저장하지 않고 { twoFactor: 'code' | 'setup', challenge }를 준다. 임시 비밀번호면 'newPassword'다. */
 export async function login(email, password) {
   const next = await withTimeout((signal) => publicRequest('login', { email, password }, signal))
   if (next.twoFactor) return { twoFactor: next.twoFactor, challenge: next.challenge }
@@ -189,6 +190,10 @@ export async function login(email, password) {
 }
 /** 로그인하면서 인증 앱을 등록할 키를 받는다. { key, otpauthUri } */
 export function startTwoFactor(challenge) { return withTimeout((signal) => publicRequest('2fa/setup', { challenge }, signal)) }
+/** 로그인하지 않고 새 비밀번호를 정한다(DEC-344·346). 토큰을 받지 않으므로 로그인과 보관한 글은 그대로다. 실패를 읽는 일은 NewPasswordFields가 맡는다. */
+export function resetPassword(body) { return withTimeout((signal) => publicRequest('password-reset', body, signal), 'POST') }
+/** 임시 비밀번호로 로그인해 받은 확인표(challenge)로 정한다. */
+export function resetTemporaryPassword(body) { return withTimeout((signal) => publicRequest('password-reset/temporary', body, signal), 'POST') }
 const SESSION_FIELDS = ['userId', 'email', 'nickname', 'role', 'accessToken', 'refreshToken']
 /**
  * 로그인의 마지막 단계. step은 'verify'(코드나 복구 코드) 또는 'confirm'(새로 등록한 앱의 코드)이다.
